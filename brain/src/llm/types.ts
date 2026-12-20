@@ -1,5 +1,6 @@
 // 模型调用层对外的统一类型。这一层不知道 Minecraft，也不知道 agent。
 
+import type { QueryFn } from './claude-code.ts'
 import type { ProviderKind } from './registry.ts'
 
 export interface TextPart {
@@ -160,12 +161,16 @@ export interface RemoteModel {
 export interface AdapterDeps {
   /** 可替换的 fetch，默认用内置的。 */
   fetch?: typeof fetch
+  /** Replaces the Agent SDK's query() for the claude-code adapter (tests). */
+  claudeQuery?: QueryFn
 }
 
 /** 一家接口的适配器。新增一家 = 写一个这样的对象并在 registry.ts 登记。 */
 export interface Adapter {
   label: string
   baseUrlExample: string
+  /** Runs on this machine with its own login: the provider has no base URL and no API key. */
+  local?: boolean
   options: AdapterOptionInfo[]
   create(config: ProviderConfig, deps: AdapterDeps): LlmClient
   /** 问这一家接口有哪些模型。不是每家都有这个接口，没有的不写；拉不到时抛 LlmError。config.model 用不上。 */

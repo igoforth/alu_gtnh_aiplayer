@@ -46,7 +46,7 @@ export function isLlmError(e: unknown): e is LlmError {
   return e instanceof LlmError
 }
 
-const CONTEXT_LENGTH_RE =
+export const CONTEXT_LENGTH_RE =
   /context[_ ]length|maximum context|context window|prompt is too long|too many tokens|input is too long|reduce the length|exceeds? the (model'?s? )?(maximum|max) (context|input|token)/i
 
 const QUOTA_RE = /insufficient_quota|quota exceeded|billing|credit balance/i

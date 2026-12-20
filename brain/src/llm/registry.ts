@@ -2,17 +2,20 @@
 // ProviderKind 类型、面板里的“接口类型”下拉框都从这张表来，别处不用改。
 
 import { anthropicMessages } from './anthropic-messages.ts'
+import { claudeCode } from './claude-code.ts'
 import { LlmError } from './errors.ts'
 import { openaiChat } from './openai-chat.ts'
 import { withRetry } from './retry.ts'
 import type { RetryOptions } from './retry.ts'
 import type { LlmErrorKind } from './errors.ts'
+import type { QueryFn } from './claude-code.ts'
 import type { Adapter, AdapterOptionInfo, GenerateRequest, LlmClient, ProviderConfig, RemoteModel, UsageRecord } from './types.ts'
 import { errorText } from '../util.ts'
 
 export const ADAPTERS = {
   'openai-chat': openaiChat,
   'anthropic-messages': anthropicMessages,
+  'claude-code': claudeCode,
 } satisfies Record<string, Adapter>
 
 export type ProviderKind = keyof typeof ADAPTERS
@@ -25,13 +28,14 @@ export interface AdapterInfo {
   kind: ProviderKind
   label: string
   baseUrlExample: string
+  local: boolean
   options: AdapterOptionInfo[]
 }
 
 export function listAdapters(): AdapterInfo[] {
   return (Object.keys(ADAPTERS) as ProviderKind[]).map((kind) => {
     const a: Adapter = ADAPTERS[kind]
-    return { kind, label: a.label, baseUrlExample: a.baseUrlExample, options: a.options }
+    return { kind, label: a.label, baseUrlExample: a.baseUrlExample, local: a.local === true, options: a.options }
   })
 }
 
@@ -71,6 +75,7 @@ export interface CreateClientOptions {
   /** 重试参数；传 false 关掉重试（测试连接时用）。 */
   retry?: RetryOptions | false
   fetch?: typeof fetch
+  claudeQuery?: QueryFn
 }
 
 /** 按配置造一个可用的客户端：适配器 → 用量回调 → 重试。 */
@@ -79,7 +84,7 @@ export function createClient(config: ProviderConfig, opts: CreateClientOptions =
     throw new LlmError('bad_request', `unknown provider kind: ${String(config.kind)}`)
   }
   const adapter: Adapter = ADAPTERS[config.kind]
-  const raw = adapter.create(config, opts.fetch ? { fetch: opts.fetch } : {})
+  const raw = adapter.create(config, { ...(opts.fetch ? { fetch: opts.fetch } : {}), ...(opts.claudeQuery ? { claudeQuery: opts.claudeQuery } : {}) })
   const metered: LlmClient = {
     async generate(req: GenerateRequest) {
       const started = performance.now()

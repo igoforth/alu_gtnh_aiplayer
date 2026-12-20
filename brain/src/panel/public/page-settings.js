@@ -165,8 +165,17 @@ function providerForm(provider) {
   const renderOptions = () => {
     const adapter = adapters.find((a) => a.kind === kind.value)
     baseUrl.placeholder = adapter ? `例如 ${adapter.baseUrlExample}` : ''
+    // 本机的接口（Claude Code）没有地址和 key：用的是这台机器上登录的 Claude 订阅
+    const local = adapter?.local === true
+    baseUrl.required = !local
+    for (const node of [urlField, keyField, headersField]) if (node) node.hidden = local
+    if (localHint) localHint.hidden = !local
     readOptions = optionFields(optionsBox, kind.value, 'provider', kind.value === p.kind ? p.options : undefined)
   }
+  const urlField = h('div', { class: 'field-wide' }, h('label', { for: 'pf-url', text: '服务地址' }), baseUrl)
+  const keyField = field('API key', apiKey, '只写不读：保存后这里只显示掩码。')
+  const headersField = h('div', { class: 'field-wide' }, h('label', { for: 'pf-headers', text: '额外请求头（JSON 对象，可留空）' }), headers)
+  const localHint = h('p', { class: 'hint field-wide', text: '不用填地址和 key：大脑通过本机的 Claude Code 调用模型，用的是运行大脑的那个系统用户登录的 Claude 订阅（先在那个用户下运行 claude auth login）。' })
   kind.addEventListener('change', renderOptions)
   renderOptions()
 
@@ -204,11 +213,12 @@ function providerForm(provider) {
       { class: 'fields' },
       field('接口类型', kind),
       field('显示名', label),
-      h('div', { class: 'field-wide' }, h('label', { for: 'pf-url', text: '服务地址' }), baseUrl),
-      field('API key', apiKey, '只写不读：保存后这里只显示掩码。'),
+      urlField,
+      keyField,
+      localHint,
       first ? first.node : null,
       optionsBox,
-      h('div', { class: 'field-wide' }, h('label', { for: 'pf-headers', text: '额外请求头（JSON 对象，可留空）' }), headers),
+      headersField,
     ),
     ...(isNew ? [h('p', { class: 'hint', text: '输出上限、温度、思考相关的参数是跟着模型走的：添加以后在模型上设。' })] : []),
     h('div', { class: 'row' }, saveBtn, cancelBtn),
@@ -356,6 +366,7 @@ function renderModels() {
   const { providers, adapters } = providerState
   const lines = lineChoices()
   const kindLabel = (kind) => adapters.find((a) => a.kind === kind)?.label ?? kind
+  const isLocalKind = (kind) => adapters.find((a) => a.kind === kind)?.local === true
   const busy = editingModels !== null
   const addBtn = button('添加服务商', { class: 'primary', disabled: busy }, () => {
     editingModels = { provider: 'new' }
@@ -431,10 +442,12 @@ function renderModels() {
       'div',
       { class: 'card' },
       h('div', { class: 'provider-head' }, h('span', { class: 'name', text: p.label }), badge(kindLabel(p.kind)), h('span', { class: 'spacer' }), editBtn, delBtn),
-      kv([
-        ['服务地址', h('span', { class: 'mono', text: p.baseUrl })],
-        ['API key', p.apiKeySet ? h('span', { class: 'mono', text: `已设置 ${p.apiKeyMasked}` }) : h('span', { class: 'error', text: '没设置' })],
-      ]),
+      isLocalKind(p.kind)
+        ? kv([['登录', h('span', { text: '本机 Claude Code 的 Claude 订阅' })]])
+        : kv([
+            ['服务地址', h('span', { class: 'mono', text: p.baseUrl })],
+            ['API key', p.apiKeySet ? h('span', { class: 'mono', text: `已设置 ${p.apiKeyMasked}` }) : h('span', { class: 'error', text: '没设置' })],
+          ]),
       h('div', { class: 'row models-head' }, h('h3', { class: 'spacer', text: `模型（${p.models.length}）` }), addModelBtn),
       p.models.length === 0 && !adding ? h('p', { class: 'muted', text: '这个服务商下面还没有模型。' }) : h('ul', { class: 'plain' }, p.models.map((m) => modelRow(p, m))),
       adding ? h('div', null, h('h3', { text: '添加模型' }), modelForm(p, editingModels.from ?? null, true)) : null,

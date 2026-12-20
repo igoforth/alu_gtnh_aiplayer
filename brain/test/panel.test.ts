@@ -403,7 +403,7 @@ describe('面板：API key 只写不读', () => {
     assert.equal(afterDelete.json.providers.length, 1)
     assert.equal(s.config.get().activeProviderId, a)
     // 接口类型下拉框的内容来自适配器注册表
-    assert.deepEqual(afterDelete.json.adapters.map((x: { kind: string }) => x.kind), ['openai-chat', 'anthropic-messages'])
+    assert.deepEqual(afterDelete.json.adapters.map((x: { kind: string }) => x.kind), ['openai-chat', 'anthropic-messages', 'claude-code'])
   })
 
   it('不合法的服务商配置被拒绝并说明原因', async (t) => {
