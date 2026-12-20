@@ -4,6 +4,7 @@ import net from 'node:net'
 import { BridgeError, MAX_LINE_BYTES, PROTOCOL_VERSION } from './protocol.ts'
 import type { BridgeEvent, HelloResult } from './protocol.ts'
 import { errorText } from '../util.ts'
+import { _ } from '../i18n/agent.ts'
 
 /** unconfigured：没有配置口令，所以根本不去连，也不重试；配置改了以后由上层调 restart()。 */
 export type BridgeConnState = 'stopped' | 'unconfigured' | 'connecting' | 'connected' | 'waiting'
@@ -306,8 +307,9 @@ export class BridgeClient {
     const code = e instanceof BridgeError ? e.code : 'internal'
     // 连接断开导致的失败由 close 处理，这里不覆盖它记下的原因
     if (code === 'disconnected') return
-    this.lastError = code === 'unauthorized' ? `口令被拒绝（unauthorized）：${e.message}` : `握手失败：${e.message}`
-    this.log(this.lastError)
+    // lastError is kept as the status the panel shows, in the bot's language; the log line is plain English
+    this.lastError = code === 'unauthorized' ? _('The token was refused (unauthorized): {{error}}', { error: e.message }) : _('The handshake failed: {{error}}', { error: e.message })
+    this.log(code === 'unauthorized' ? `token refused (unauthorized): ${e.message}` : `handshake failed: ${e.message}`)
     // 口令不对时快速重试没有意义，直接用最长的间隔
     if (code === 'unauthorized') this.attempt = 30
     socket.destroy()

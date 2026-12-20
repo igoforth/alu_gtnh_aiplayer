@@ -58,7 +58,7 @@ export function readJson(file: string): unknown {
     const backup = `${file}.corrupt-${Date.now()}`
     try {
       fs.renameSync(file, backup)
-      console.error(`[store] ${file} 不是合法 JSON，已改名为 ${backup}，按空文件处理`)
+      console.error(`[store] ${file} is not valid JSON: renamed it to ${backup} and treating it as empty`)
     } catch {
       /* ignore */
     }

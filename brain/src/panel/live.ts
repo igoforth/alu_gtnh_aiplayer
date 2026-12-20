@@ -25,6 +25,8 @@ import type { RGB } from '../render/index.ts'
 import type { ConfigStore } from '../store/config.ts'
 import { fluidName, nameOf } from '../tools/format.ts'
 import { errorText } from '../util.ts'
+import { N_ } from '../i18n/index.ts'
+import type { Translate } from '../i18n/index.ts'
 
 export type ItemLook = { icon: number } | { tex: number; tint?: RGB } | { color: RGB; known: boolean }
 
@@ -99,6 +101,11 @@ const LIVE_CACHE_MS = 700
 const ICONS_RECHECK_MS = 5000
 const NAMES_PER_REQUEST = 200
 
+/** A cached answer in the request's language: `reason` is an English key (N_), or a bridge error that reads as it is. */
+function withReason(data: Record<string, unknown>, t: Translate): Record<string, unknown> {
+  return typeof data.reason === 'string' ? { ...data, reason: t(data.reason) } : data
+}
+
 function finite(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v)
 }
@@ -134,8 +141,8 @@ export class PanelLive {
   private iconsLooked = false
   private iconsCheckedAt = 0
   private looks: { table: object; looks: BlockLooks } | undefined
-  private liveCache: { at: number; data: unknown } | undefined
-  private mapCache: { at: number; key: string; data: unknown } | undefined
+  private liveCache: { at: number; data: Record<string, unknown> } | undefined
+  private mapCache: { at: number; key: string; data: Record<string, unknown> } | undefined
 
   constructor(deps: LiveDeps) {
     this.deps = deps
@@ -159,7 +166,7 @@ export class PanelLive {
       this.iconsCheckedAt = this.deps.now()
       if (!itemIconsStillValid(this.icons)) {
         this.icons = undefined
-        log('物品图标在大脑运行期间被重新导出了，和内存里的物品表对不上：面板先用替代的画法，重启大脑后再用新的图标。')
+        log('the item icons were exported again while the brain was running and no longer match the item table in memory: the panel draws stand-ins until the brain restarts and picks up the new icons')
       }
     }
     return this.icons
@@ -254,18 +261,18 @@ export class PanelLive {
    * “现在”页的数据。没连上游戏、它不在线时也回一个完整的对象（online: false 加原因），面板照着画“看不到”的样子。
    * 同一秒里问几次只问身体一次。
    */
-  async live(): Promise<unknown> {
+  async live(t: Translate): Promise<unknown> {
     const now = this.deps.now()
-    if (this.liveCache && now - this.liveCache.at < LIVE_CACHE_MS) return this.liveCache.data
+    if (this.liveCache && now - this.liveCache.at < LIVE_CACHE_MS) return withReason(this.liveCache.data, t)
     const data = await this.build(now)
     this.liveCache = { at: now, data }
-    return data
+    return withReason(data, t)
   }
 
-  private async build(now: number): Promise<unknown> {
+  private async build(now: number): Promise<Record<string, unknown>> {
     const name = this.deps.config.get().bot.name
     const base = { time: now, name, looks: this.looksInfo() }
-    if (this.deps.bridgeStatus().state !== 'connected') return { ...base, connected: false, online: false, reason: '没连上游戏' }
+    if (this.deps.bridgeStatus().state !== 'connected') return { ...base, connected: false, online: false, reason: N_('Not connected to the game') }
 
     const [st, si] = await Promise.allSettled([this.deps.bridge.botStatus(name), this.deps.bridge.serverInfo()])
     if (st.status !== 'fulfilled') {
@@ -366,27 +373,27 @@ export class PanelLive {
    * 脚下一片地的俯视图：以它为中心、半径 radius 格的地表。每一列给“是什么方块”（调色板下标）和高度，
    * 调色板里每种方块带名字和顶面的颜色；面板自己上色、画明暗。它不在线、没连上、区块没加载时 available 是 false。
    */
-  async minimap(radiusText: string | null): Promise<unknown> {
+  async minimap(radiusText: string | null, t: Translate): Promise<unknown> {
     const wanted = Number(radiusText ?? MINIMAP_DEFAULT_RADIUS)
     const radius = Number.isFinite(wanted) ? Math.max(4, Math.min(MINIMAP_MAX_RADIUS, Math.round(wanted))) : MINIMAP_DEFAULT_RADIUS
     const now = this.deps.now()
     const name = this.deps.config.get().bot.name
     const key = `${name}/${radius}`
-    if (this.mapCache && this.mapCache.key === key && now - this.mapCache.at < MINIMAP_CACHE_MS) return this.mapCache.data
+    if (this.mapCache && this.mapCache.key === key && now - this.mapCache.at < MINIMAP_CACHE_MS) return withReason(this.mapCache.data, t)
     const data = await this.buildMinimap(name, radius, now)
     this.mapCache = { at: now, key, data }
-    return data
+    return withReason(data, t)
   }
 
-  private async buildMinimap(name: string, radius: number, now: number): Promise<unknown> {
-    const none = (reason: string): unknown => ({ time: now, available: false, reason })
-    if (this.deps.bridgeStatus().state !== 'connected') return none('没连上游戏')
+  private async buildMinimap(name: string, radius: number, now: number): Promise<Record<string, unknown>> {
+    const none = (reason: string): Record<string, unknown> => ({ time: now, available: false, reason })
+    if (this.deps.bridgeStatus().state !== 'connected') return none(N_('Not connected to the game'))
     let status: BotStatus
     let scan: ScanResult
     let server: ServerInfo | undefined
     try {
       status = await this.deps.bridge.botStatus(name)
-      if (!status.online || !status.block) return none('它不在线')
+      if (!status.online || !status.block) return none(N_('It is not online'))
       const { x, z } = status.block
       const dim = status.dim
       ;[scan, server] = await Promise.all([
@@ -398,7 +405,7 @@ export class PanelLive {
     }
     const width = scan.x2 - scan.x1 + 1
     const depth = scan.z2 - scan.z1 + 1
-    if (!(width > 0 && depth > 0) || !Array.isArray(scan.heights) || scan.heights.length !== depth) return none('身体给的地表数据不对')
+    if (!(width > 0 && depth > 0) || !Array.isArray(scan.heights) || scan.heights.length !== depth) return none(N_('The surface data from the body is wrong'))
     const looks = this.blockLooks()
     const liquid = new Set(scan.liquidPalette ?? [])
     const palette = (scan.palette ?? []).map((id, n) => {

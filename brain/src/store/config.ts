@@ -7,7 +7,7 @@ import { ADAPTERS, isProviderKind } from '../llm/index.ts'
 import type { Adapter, ProviderConfig, ProviderKind } from '../llm/index.ts'
 import { FILE_MODE, readJson, writeJsonAtomic } from './files.ts'
 import { errorText, isRecord } from '../util.ts'
-import { defaultLanguage, isLanguage } from '../i18n/index.ts'
+import { N_, TextError, defaultLanguage, isLanguage, translator } from '../i18n/index.ts'
 import type { Language } from '../i18n/index.ts'
 
 export interface PanelConfig {
@@ -306,12 +306,12 @@ export function modelDisplayName(model: Pick<ModelConfig, 'name' | 'label'>): st
  * kind 是它所在服务商的接口类型：决定哪些开关算它的。
  */
 export function sanitizeModel(raw: unknown, kind: ProviderKind): ModelConfig {
-  if (!isRecord(raw)) throw new Error('模型配置必须是对象')
+  if (!isRecord(raw)) throw new TextError(N_('A model config must be an object'))
   const id = str(raw.id, '').trim()
-  if (!isValidModelId(id)) throw new Error('模型的 id 不合法')
+  if (!isValidModelId(id)) throw new TextError(N_('The model id is not valid'))
   const name = str(raw.name, '').trim()
-  if (name.length === 0) throw new Error('模型名不能为空')
-  if (name.length > 200) throw new Error('模型名太长')
+  if (name.length === 0) throw new TextError(N_('The model name cannot be empty'))
+  if (name.length > 200) throw new TextError(N_('The model name is too long'))
   const label = str(raw.label, '').trim().slice(0, 60)
   const out: ModelConfig = { id, name, label: label === name ? '' : label }
   if (raw.maxOutputTokens !== undefined && raw.maxOutputTokens !== null && raw.maxOutputTokens !== '') {
@@ -342,10 +342,10 @@ export function sanitizeModel(raw: unknown, kind: ProviderKind): ModelConfig {
  * lenient：某个模型不合法时跳过它而不是整条作废（读配置文件时用，免得一处手误把整家服务商连同 key 丢掉）。
  */
 export function sanitizeProvider(raw: unknown, opts: { lenient?: boolean } = {}): StoredProvider {
-  if (!isRecord(raw)) throw new Error('服务商配置必须是对象')
+  if (!isRecord(raw)) throw new TextError(N_('A provider config must be an object'))
   const id = str(raw.id, '').trim()
-  if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new Error('服务商 id 不合法')
-  if (!isProviderKind(raw.kind)) throw new Error(`不支持的接口类型：${String(raw.kind)}`)
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new TextError(N_('The provider id is not valid'))
+  if (!isProviderKind(raw.kind)) throw new TextError(N_('Unsupported interface kind: {{kind}}'), { kind: String(raw.kind) })
   const kind = raw.kind
   // A local adapter (Claude Code) has no address and no key: it runs on this machine with its own login.
   const local = (ADAPTERS[kind] as Adapter).local === true
@@ -356,9 +356,9 @@ export function sanitizeProvider(raw: unknown, opts: { lenient?: boolean } = {})
     try {
       url = new URL(baseUrl)
     } catch {
-      throw new Error('服务地址不是合法的 URL')
+      throw new TextError(N_('The service URL is not a valid URL'))
     }
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('服务地址必须以 http:// 或 https:// 开头')
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new TextError(N_('The service URL must start with http:// or https://'))
     host = url.host
   }
 
@@ -366,11 +366,11 @@ export function sanitizeProvider(raw: unknown, opts: { lenient?: boolean } = {})
   const addModel = (rawModel: unknown): void => {
     try {
       const model = sanitizeModel(rawModel, kind)
-      if (models.some((m) => m.id === model.id)) throw new Error(`有两个模型的 id 都是 ${model.id}`)
+      if (models.some((m) => m.id === model.id)) throw new TextError(N_('Two models have the id {{id}}'), { id: model.id })
       models.push(model)
     } catch (e) {
       if (!opts.lenient) throw e
-      console.error(`[config] 忽略服务商 ${id} 下面一个不合法的模型：${errorText(e)}`)
+      console.error(`[config] ignoring an invalid model of provider ${id}: ${errorText(e)}`)
     }
   }
   if (Array.isArray(raw.models)) {
@@ -432,7 +432,7 @@ export function normalizeConfig(raw: unknown): BrainConfig {
         const clean = sanitizeProvider(p, { lenient: true })
         if (!providers.some((x) => x.id === clean.id)) providers.push(clean)
       } catch (e) {
-        console.error(`[config] 忽略一条不合法的服务商配置：${errorText(e)}`)
+        console.error(`[config] ignoring an invalid provider config: ${errorText(e)}`)
       }
     }
   }
@@ -547,6 +547,7 @@ export class ConfigStore {
   /**
    * 这次启动把旧配置升成了现在的格式时做了什么，要让主人知道的（main 记进活动日志）。
    * 目前只有一件：主人改过的旧人设被清空了（它是分成两条线之前的整段核心提示词，不能当“说话风格”用），原文在哪份备份里。
+   * Written in the bot's language from the config just read, since the log keeps them as text.
    */
   readonly upgradeNotes: string[] = []
   private config: BrainConfig
@@ -572,19 +573,29 @@ export class ConfigStore {
         kept = true
         console.log(
           legacy
-            ? `[config] 配置里的服务商是旧格式（一个服务商一个模型），已转成新格式；原文件留在 ${backup}`
-            : `[config] 配置是只有一条线时的格式，已补上对话线的模型和上限（和原来选的一样）；原文件留在 ${backup}`,
+            ? `[config] the providers were in the old format (one model per provider) and are converted to the new one; the original file is kept at ${backup}`
+            : `[config] the config was in the single-line format: added the talk line's model and limits (the same as chosen before); the original file is kept at ${backup}`,
         )
       } catch (e) {
-        console.error(`[config] 没能给旧配置留底：${errorText(e)}`)
+        console.error(`[config] could not back up the old config: ${errorText(e)}`)
       }
       // 主人改过的旧人设是整段核心提示词（里面写着“用 say 说话”“干活靠任务”）：现在这个字段只是对话线的说话风格，
       // 照旧用会让对话线读到一堆不再成立的话。清空、改用默认风格；原文在备份里（没留成底就不动它）。
       const oldPersona = isRecord(raw.bot) && typeof raw.bot.systemPrompt === 'string' ? raw.bot.systemPrompt.trim() : ''
       if (oldPersona.length > 0 && kept) {
         this.config.bot.systemPrompt = ''
+        const text = translator('agent', this.config.bot.language)
+        const vars = { count: oldPersona.length, backup }
         this.upgradeNotes.push(
-          `配置升级：原来面板上改过的人设提示词是分成对话线、干活线之前的整段核心提示词，不能当对话线的“说话风格”用，已经清空、改用默认风格。原文（${oldPersona.length} 字）留在 ${backup} 的 bot.systemPrompt 里，要用的部分可以在面板上重新填进说话风格。`,
+          oldPersona.length === 1
+            ? text(
+                N_('Config upgrade: the persona prompt edited on the panel was the whole core prompt from before the split into a talk line and a work line, and cannot serve as the talk line\'s "speaking style", so it was cleared and the default style is used. The original (1 character) is kept in bot.systemPrompt in {{backup}}; you can put the parts you want back into the speaking style on the panel.'),
+                vars,
+              )
+            : text(
+                N_('Config upgrade: the persona prompt edited on the panel was the whole core prompt from before the split into a talk line and a work line, and cannot serve as the talk line\'s "speaking style", so it was cleared and the default style is used. The original ({{count}} characters) is kept in bot.systemPrompt in {{backup}}; you can put the parts you want back into the speaking style on the panel.'),
+                vars,
+              ),
         )
       }
     }

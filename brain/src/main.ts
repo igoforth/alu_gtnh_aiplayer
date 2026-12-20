@@ -2,8 +2,10 @@
 //   node src/main.ts
 // 环境变量：AIPLAYER_DATA_DIR、AIPLAYER_PANEL_HOST、AIPLAYER_PANEL_PORT、
 //          AIPLAYER_BRIDGE_HOST、AIPLAYER_BRIDGE_PORT、AIPLAYER_BRIDGE_TOKEN、AIPLAYER_BRIDGE_TOKEN_FILE、AIPLAYER_PACKDATA
+// i18n-domain: agent (its text goes to the activity log, which the model reads back)
 
 import { useBotLanguage } from './i18n/index.ts'
+import { _ } from './i18n/agent.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { AgentSettings, PersistedAgentState } from './agent/agent.ts'
@@ -163,7 +165,10 @@ async function main(): Promise<void> {
   // 对话线的状态文件头一次启动就写下：以后凭它知道“已经是两条线了”，不会把后来才出现的 history.json 当成老数据
   if (!fs.existsSync(talkStateFile)) talkState.set(talkState.get())
   if (migrated) {
-    log.add({ kind: 'info', text: '大脑升级：从这次启动起分成对话线和干活线。原来的对话历史和没处理完的事归干活线（里面排着的“有人说话”归对话线），对话线从空历史开始；记忆和手册两条线共用，照常在。' })
+    log.add({
+      kind: 'info',
+      text: _('Brain upgrade: from this start on, the brain has a talk line and a work line. The old conversation history and unfinished events go to the work line (the queued "someone spoke" events go to the talk line), and the talk line starts with an empty history; memory and manuals are shared by both lines and are still there.'),
+    })
   }
   for (const note of config.upgradeNotes) log.add({ kind: 'info', text: note })
 
@@ -212,7 +217,7 @@ async function main(): Promise<void> {
       llms[line].client = provider ? createClient(provider, { onUsage: (record) => usage.add(record.usage) }) : undefined
     } catch (e) {
       llms[line].client = undefined
-      info(`[llm] ${line === 'talk' ? '对话线' : '干活线'}选的服务商配置用不了：${errorText(e)}`)
+      info(`[llm] the provider chosen for the ${line} line cannot be used: ${errorText(e)}`)
     }
     return true
   }
@@ -229,7 +234,7 @@ async function main(): Promise<void> {
       helperLlm.client = provider ? createClient(provider, { onUsage: (record) => usage.add(record.usage) }) : undefined
     } catch (e) {
       helperLlm.client = undefined
-      info(`[llm] 子思维选的服务商配置用不了（先用对话线的）：${errorText(e)}`)
+      info(`[llm] the provider chosen for helpers cannot be used (they use the talk line's for now): ${errorText(e)}`)
     }
   }
   refreshHelperLlm()
@@ -247,7 +252,7 @@ async function main(): Promise<void> {
   let presence: Presence | undefined
   const reminders = new ReminderScheduler(reminderStore, (r) => {
     // 它是自动下线的话先让它上来，提醒照常叫醒
-    void (presence?.comeBack('它定的提醒到点了') ?? Promise.resolve()).finally(() => agent.handleEvent(reminderEvent(r, Date.now())))
+    void (presence?.comeBack(_('A reminder it set is due')) ?? Promise.resolve()).finally(() => agent.handleEvent(reminderEvent(r, Date.now())))
   })
   agent = new Lines({
     settings: (line) => toAgentSettings(config.get(), line),
@@ -325,9 +330,9 @@ async function main(): Promise<void> {
       // 握手后补发的事件里可能有“它被踢了”，那会把选择改成下线：以查完之后的为准
       if (!config.get().bot.wantOnline) return
       await bridge.botSpawn({ name })
-      log.add({ kind: 'info', text: `连上游戏后发现 ${name} 不在线，已经让它上线。` })
+      log.add({ kind: 'info', text: _('{{name}} was not online after connecting to the game, so it was brought online.', { name }) })
     } catch (e) {
-      log.add({ kind: 'error', text: `想让 ${name} 上线但没成功：${errorText(e)}` })
+      log.add({ kind: 'error', text: _('Tried to bring {{name}} online, but it failed: {{error}}', { name, error: errorText(e) }) })
     }
   }
 
@@ -345,7 +350,12 @@ async function main(): Promise<void> {
         config.update((c) => {
           c.bot.wantOnline = false
         })
-        log.add({ kind: 'error', text: `${name} 被弄下线了（${reason || '原因不明'}）。它会一直保持下线，直到有人在面板上点“上线”。` })
+        log.add({
+          kind: 'error',
+          text: reason
+            ? _('{{name}} was taken offline ({{reason}}). It stays offline until someone clicks "Go online" on the panel.', { name, reason })
+            : _('{{name}} was taken offline (reason unknown). It stays offline until someone clicks "Go online" on the panel.', { name }),
+        })
       }
     }
     presence?.onEvent(event)
@@ -353,7 +363,7 @@ async function main(): Promise<void> {
   })
   bridgeClient.onReady((ready) => {
     serverStopping = false
-    log.add({ kind: 'info', text: `已连上游戏服务器（mod ${ready.hello.modVersion ?? '?'}）。` })
+    log.add({ kind: 'info', text: _('Connected to the game server (mod {{version}}).', { version: ready.hello.modVersion ?? '?' }) })
     void ensureBotOnline()
       .then(() => agent.onBridgeReady(ready))
       .then(() => presence?.onReady())
@@ -368,7 +378,12 @@ async function main(): Promise<void> {
     presence?.onDisconnected()
     if (wasConnected) {
       wasConnected = false
-      log.add({ kind: 'error', text: `和游戏服务器的连接断了${status.lastError ? `（${status.lastError}）` : ''}，正在重连。` })
+      log.add({
+        kind: 'error',
+        text: status.lastError
+          ? _('Lost the connection to the game server ({{error}}); reconnecting.', { error: status.lastError })
+          : _('Lost the connection to the game server; reconnecting.'),
+      })
     }
   })
   let bridgeFingerprint = JSON.stringify(config.bridgeSettings())
@@ -380,7 +395,7 @@ async function main(): Promise<void> {
     const next = JSON.stringify(config.bridgeSettings())
     if (next !== bridgeFingerprint) {
       bridgeFingerprint = next
-      log.add({ kind: 'info', text: 'bridge 的连接设置改了，正在按新的设置重连。' })
+      log.add({ kind: 'info', text: _('The bridge connection settings changed; reconnecting with the new settings.') })
       bridgeClient.restart()
     }
   })
@@ -419,18 +434,18 @@ async function main(): Promise<void> {
   const want = config.panelAddress()
   const bound = await panel.listen(want.host, want.port)
   const shownHost = bound.host.includes(':') ? `[${bound.host}]` : bound.host
-  info(`[panel] 面板地址：http://${shownHost}:${bound.port}/`)
+  info(`[panel] panel address: http://${shownHost}:${bound.port}/`)
   if (config.passwordGenerated) {
-    info(`[panel] 首次启动，已生成面板访问口令：${config.get().panel.password}`)
-    info(`[panel] 口令保存在 ${config.file}（panel.password），可以直接改这个文件换口令`)
+    info(`[panel] first start: generated the panel password: ${config.get().panel.password}`)
+    info(`[panel] the password is saved in ${config.file} (panel.password); edit that file to change it`)
   } else {
-    info(`[panel] 访问口令在 ${config.file} 的 panel.password`)
+    info(`[panel] the panel password is panel.password in ${config.file}`)
   }
-  info(`[store] 数据目录：${dataDir}`)
-  if (!config.lineProvider('work') || !config.lineProvider('talk')) info('[llm] 还没有配置模型服务，请到面板“设置”里的“模型”页添加')
+  info(`[store] data directory: ${dataDir}`)
+  if (!config.lineProvider('work') || !config.lineProvider('talk')) info('[llm] no model provider is configured yet: add one on the panel under Settings → Models')
   const b = config.bridgeSettings()
   if (b.token.length === 0 && b.tokenFile.length === 0) {
-    info('[bridge] 还没配置 bridge 口令文件，暂时不连游戏。在面板的“设置”页填，或用环境变量 AIPLAYER_BRIDGE_TOKEN_FILE 指定')
+    info('[bridge] no bridge token file is configured yet, so the brain is not connecting to the game: set it on the panel under Settings, or with the AIPLAYER_BRIDGE_TOKEN_FILE environment variable')
   }
 
   bridgeClient.start()
@@ -442,7 +457,7 @@ async function main(): Promise<void> {
   const shutdown = (signal: string): void => {
     if (stopping) return
     stopping = true
-    info(`收到 ${signal}，正在退出`)
+    info(`received ${signal}, shutting down`)
     const force = setTimeout(() => process.exit(1), 8000)
     force.unref()
     void (async () => {
@@ -463,6 +478,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((e) => {
-  console.error('[main] 启动失败：', e instanceof Error ? (e.stack ?? e.message) : e)
+  console.error('[main] startup failed:', e instanceof Error ? (e.stack ?? e.message) : e)
   process.exit(1)
 })

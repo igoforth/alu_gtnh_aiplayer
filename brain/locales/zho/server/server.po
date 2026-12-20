@@ -1,0 +1,452 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid ", "
+msgstr "、"
+
+msgid "A large schematic ({{x}}×{{y}}×{{z}}, {{cells}} cells) gets no thumbnail in the list: click \"View\" to read it"
+msgstr "大图纸（{{x}}×{{y}}×{{z}}，{{cells}} 格），列表里不画小图：点“查看”才读"
+
+msgid "A model config must be an object"
+msgstr "模型配置必须是对象"
+
+msgid "A name is 1–16 characters with no spaces, slashes or § (it can be Chinese on an offline-mode server)"
+msgstr "名字是 1–16 个字符，不能有空格、斜杠和 §（不开正版验证的服务器上可以是中文）"
+
+msgid "A provider config must be an object"
+msgstr "服务商配置必须是对象"
+
+msgid "A provider holds at most {{max}} models"
+msgstr "一个服务商下面最多 {{max}} 个模型"
+
+msgid "A schematic name cannot contain a path or any of / \\ : * ? \" < > |, cannot start with ., and is at most {{max}} characters"
+msgstr "图纸名字不能带路径或 / \\ : * ? \" < > | 这些字符，不能以 . 开头，最长 {{max}} 个字符"
+
+msgid "Anthropic-compatible (Messages)"
+msgstr "Anthropic 兼容（Messages）"
+
+msgid "As a schematic this draft is {{size}} MiB; a schematic is at most {{max}} MiB"
+msgstr "这张草稿转成图纸有 {{size}} MiB，图纸最大 {{max}} MiB"
+
+msgid "At most {{max}} cells per side can be viewed at once; {{axis}} {{low}} to {{high}} is {{cells}} cells"
+msgstr "一次最多看每边 {{max}} 格，{{axis}} {{low}} 到 {{high}} 是 {{cells}} 格"
+
+msgid "Both lines' conversation histories were cleared on the panel (memory is not affected)."
+msgstr "两条线的对话历史已在面板上清空（记忆不受影响）。"
+
+msgid "Both lines' models were switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
+msgstr "在面板上把两条线的模型都换成了 {{provider}} / {{model}}，下一轮起生效。"
+
+msgid "Cache the conversation history too: saves more when a turn makes several tool calls. Needs the option above turned on"
+msgstr "同时缓存对话历史：一轮里多步工具调用时更省。需要上一项开着"
+
+msgid "Claude Code (Claude subscription, no API key)"
+msgstr "Claude Code（Claude 订阅，不用 API key）"
+
+msgid "Config upgrade: the persona prompt edited on the panel was the whole core prompt from before the split into a talk line and a work line, and cannot serve as the talk line's \"speaking style\", so it was cleared and the default style is used. The original (1 character) is kept in bot.systemPrompt in {{backup}}; you can put the parts you want back into the speaking style on the panel."
+msgstr "配置升级：原来面板上改过的人设提示词是分成对话线、干活线之前的整段核心提示词，不能当对话线的“说话风格”用，已经清空、改用默认风格。原文（1 字）留在 {{backup}} 的 bot.systemPrompt 里，要用的部分可以在面板上重新填进说话风格。"
+
+msgid "Config upgrade: the persona prompt edited on the panel was the whole core prompt from before the split into a talk line and a work line, and cannot serve as the talk line's \"speaking style\", so it was cleared and the default style is used. The original ({{count}} characters) is kept in bot.systemPrompt in {{backup}}; you can put the parts you want back into the speaking style on the panel."
+msgstr "配置升级：原来面板上改过的人设提示词是分成对话线、干活线之前的整段核心提示词，不能当对话线的“说话风格”用，已经清空、改用默认风格。原文（{{count}} 字）留在 {{backup}} 的 bot.systemPrompt 里，要用的部分可以在面板上重新填进说话风格。"
+
+msgid "Draft {{name}} was deleted on the panel."
+msgstr "在面板上删除了草稿 {{name}}。"
+
+msgid "Draft {{name}} was published as a schematic on the panel (1 block)."
+msgstr "在面板上把草稿 {{name}} 发布成了图纸（1 个方块）。"
+
+msgid "Draft {{name}} was published as a schematic on the panel ({{blocks}} blocks)."
+msgstr "在面板上把草稿 {{name}} 发布成了图纸（{{blocks}} 个方块）。"
+
+msgid "For the isometric view, from is one of the four corners: {{corners}}"
+msgstr "立体图的 from 是四个角之一：{{corners}}"
+
+msgid "For the side view, from is one of the four sides: {{sides}}"
+msgstr "立面图的 from 是四边之一：{{sides}}"
+
+msgid "Helper {{id}} was stopped on the panel; what it has thought so far goes back to the talk line."
+msgstr "在面板上停掉了子思维 {{id}}；它到现在想到的会交回对话线。"
+
+msgid "Image {{name}} was deleted on the panel."
+msgstr "在面板上删除了图片 {{name}}。"
+
+msgid "Image {{name}} was uploaded on the panel ({{width}}×{{height}})."
+msgstr "在面板上传了图片 {{name}}（{{width}}×{{height}}）。"
+
+msgid "In a thumbnail address, t must be the \"size-blocks\" from the list, such as 11×12×12-496"
+msgstr "小图的地址里 t 要写成列表里的“尺寸-方块数”，如 11×12×12-496"
+
+msgid "It is not online"
+msgstr "它不在线"
+
+msgid "Log in first"
+msgstr "请先登录"
+
+msgid "Manual {{name}} was deleted on the panel."
+msgstr "在面板上删除了手册 {{name}}。"
+
+msgid "Manual {{name}} was edited on the panel (the edited copy is in use now, not the default)."
+msgstr "在面板上改了手册 {{name}}（现在用的是改过的这份，不是默认的）。"
+
+msgid "Manual {{name}} was restored to the default on the panel."
+msgstr "在面板上把手册 {{name}} 恢复成了默认的。"
+
+msgid "Manual {{name}} was saved on the panel."
+msgstr "在面板上保存了手册 {{name}}。"
+
+msgid "Mark the system prompt and tool definitions for caching (saves money)"
+msgstr "给系统提示词和工具定义加缓存标记（省钱）"
+
+msgid "No file content was received"
+msgstr "没有收到文件内容"
+
+msgid "No helper {{id}} (only the last 60 finished ones are kept)"
+msgstr "没有 {{id}} 这个子思维（想完了的只留最近 60 个）"
+
+msgid "No image content was received"
+msgstr "没有收到图片内容"
+
+msgid "No run record has the id {{id}}"
+msgstr "没有编号是 {{id}} 的运行记录"
+
+msgid "No settings to change"
+msgstr "没有要改的设置"
+
+msgid "No such draft"
+msgstr "没有这张草稿"
+
+msgid "No such endpoint"
+msgstr "没有这个接口"
+
+msgid "No such image"
+msgstr "没有这张图片"
+
+msgid "No such item icon sheet"
+msgstr "没有这张物品图标"
+
+msgid "No such provider"
+msgstr "没有这个服务商"
+
+msgid "No such run record (only the last 300 runs are kept)"
+msgstr "没有这份运行记录（只留最近 300 次）"
+
+msgid "Not connected to the body in the game"
+msgstr "没连上游戏里的身体"
+
+msgid "Not connected to the game"
+msgstr "没连上游戏"
+
+msgid "Not saved: {{error}}"
+msgstr "没存上：{{error}}"
+
+msgid "OpenAI-compatible (Chat Completions)"
+msgstr "OpenAI 兼容（Chat Completions）"
+
+msgid "Schematic {{name}} was deleted on the panel."
+msgstr "在面板上删除了图纸 {{name}}。"
+
+msgid "Schematic {{name}} was uploaded on the panel (1 block)."
+msgstr "在面板上传了图纸 {{name}}（1 个方块）。"
+
+msgid "Schematic {{name}} was uploaded on the panel ({{blocks}} blocks)."
+msgstr "在面板上传了图纸 {{name}}（{{blocks}} 个方块）。"
+
+msgid "Schematic {{name}} was uploaded on the panel ({{x}}×{{y}}×{{z}}, 1 block)."
+msgstr "在面板上传了图纸 {{name}}（{{x}}×{{y}}×{{z}}，1 个方块）。"
+
+msgid "Schematic {{name}} was uploaded on the panel ({{x}}×{{y}}×{{z}}, {{blocks}} blocks)."
+msgstr "在面板上传了图纸 {{name}}（{{x}}×{{y}}×{{z}}，{{blocks}} 个方块）。"
+
+msgid "Send the reasoning_content from responses back in later requests (a few services require it)"
+msgstr "把响应里的 reasoning_content 在后续请求里带回去（个别服务要求）"
+
+msgid "Talk line"
+msgstr "对话线"
+
+msgid "Task {{id}} was canceled on the panel."
+msgstr "在面板上取消了任务 {{id}}。"
+
+msgid "The block data saved with this picture cannot be read"
+msgstr "这张图存下的方块数据读不出来"
+
+msgid "The bridge settings were changed on the panel: port {{port}}, no token file."
+msgstr "在面板上改了 bridge 设置：端口 {{port}}，口令文件 （未配置）。"
+
+msgid "The bridge settings were changed on the panel: port {{port}}, token file {{file}}."
+msgstr "在面板上改了 bridge 设置：端口 {{port}}，口令文件 {{file}}。"
+
+msgid "The current password is wrong"
+msgstr "当前口令不对"
+
+msgid "The current task and the queue were canceled on the panel."
+msgstr "在面板上取消了当前任务和队列。"
+
+msgid "The draft name is required"
+msgstr "需要草稿的名字"
+
+msgid "The feedback book has no such entry"
+msgstr "意见簿里没有这一条"
+
+msgid "The file content must be base64"
+msgstr "文件内容必须是 base64"
+
+msgid "The file is too large: a schematic is at most {{max}} MiB"
+msgstr "文件太大，图纸最大 {{max}} MiB"
+
+msgid "The game side did not accept this schematic: {{message}}"
+msgstr "游戏那边没收下这张图纸：{{message}}"
+
+msgid "The guide has no book {{book}}"
+msgstr "指南里没有 {{book}} 这本书"
+
+msgid "The guide has no page {{page}}"
+msgstr "指南里没有 {{page}} 这一页"
+
+msgid "The helpers' model was set back to \"same as the talk line\" on the panel; it takes effect from the next helper sent out."
+msgstr "在面板上把子思维的模型改回了“和对话线一样”，下一个派出去的起生效。"
+
+msgid "The helpers' model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next helper sent out."
+msgstr "在面板上把子思维的模型换成了 {{provider}} / {{model}}，下一个派出去的起生效。"
+
+msgid "The image content must be base64"
+msgstr "图片内容必须是 base64"
+
+msgid "The instruction cannot be empty"
+msgstr "指令不能为空"
+
+msgid "The instruction is too long (at most {{max}} characters)"
+msgstr "指令太长（最多 {{max}} 字）"
+
+msgid "The model id is not valid"
+msgstr "模型的 id 不合法"
+
+msgid "The model name cannot be empty"
+msgstr "模型名不能为空"
+
+msgid "The model name is too long"
+msgstr "模型名太长"
+
+msgid "The name list is in the wrong format"
+msgstr "名单格式不对"
+
+msgid "The new password cannot start or end with a space or contain a line break, and is at most 200 characters"
+msgstr "新口令不能以空格开头或结尾，不能换行，最长 200 个字符"
+
+msgid "The new password needs at least {{min}} characters"
+msgstr "新口令至少 {{min}} 个字符"
+
+msgid "The owner sent an instruction from the panel"
+msgstr "主人在面板上发了指令"
+
+msgid "The panel password was changed on the panel; every other login is now signed out."
+msgstr "面板口令已在面板上修改，其他地方的登录都已失效。"
+
+msgid "The persona prompt must be text"
+msgstr "人设提示词必须是文本"
+
+msgid "The port must be a whole number from 1 to 65535"
+msgstr "端口必须是 1–65535 的整数"
+
+msgid "The provider id is not valid"
+msgstr "服务商 id 不合法"
+
+msgid "The request is not valid"
+msgstr "请求内容不对"
+
+msgid "The running routine was stopped on the panel."
+msgstr "在面板上停掉了正在跑的例程。"
+
+msgid "The schematic data from the game side cannot be read: {{error}}"
+msgstr "游戏那边给的图纸数据读不出来：{{error}}"
+
+msgid "The schematic name (without a path) is required"
+msgstr "需要图纸的名字（不带路径）"
+
+msgid "The schematic name is required"
+msgstr "需要图纸的名字"
+
+msgid "The schematic {{name}} from the game side has no size"
+msgstr "游戏那边给的图纸 {{name}} 没有尺寸"
+
+msgid "The service URL is not a valid URL"
+msgstr "服务地址不是合法的 URL"
+
+msgid "The service URL moved to another host: enter the API key again (and the masked request headers)"
+msgstr "服务地址换了主机，请重新填写 API key（和打了码的请求头）"
+
+msgid "The service URL must start with http:// or https://"
+msgstr "服务地址必须以 http:// 或 https:// 开头"
+
+msgid "The surface data from the body is wrong"
+msgstr "身体给的地表数据不对"
+
+msgid "The talk line's conversation history was cleared on the panel (memory is not affected)."
+msgstr "对话线的对话历史已在面板上清空（记忆不受影响）。"
+
+msgid "The talk line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
+msgstr "在面板上把对话线的模型换成了 {{provider}} / {{model}}，下一轮起生效。"
+
+msgid "The token file path is not valid"
+msgstr "口令文件路径不合法"
+
+msgid "The token file path is required (it can be empty)"
+msgstr "需要口令文件路径（可以留空）"
+
+msgid "The work line's conversation history was cleared on the panel (memory is not affected)."
+msgstr "干活线的对话历史已在面板上清空（记忆不受影响）。"
+
+msgid "The work line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
+msgstr "在面板上把干活线的模型换成了 {{provider}} / {{model}}，下一轮起生效。"
+
+msgid "There are no block textures"
+msgstr "没有方块贴图"
+
+msgid "There is no structure for this multiblock"
+msgstr "没有这台多方块机器的结构"
+
+msgid "Thinking effort. default is Claude Code's own default"
+msgstr "思考力度。default 是 Claude Code 自己的默认值"
+
+msgid "This brain cannot compact history from the panel"
+msgstr "这个大脑不支持在面板上压缩历史"
+
+msgid "This brain cannot stop everything"
+msgstr "这个大脑没有总停止"
+
+msgid "This brain has no \"base methods\" store"
+msgstr "这个大脑上没有“基地的做法”这份存储"
+
+msgid "This brain has no helpers"
+msgstr "这个大脑没有子思维"
+
+msgid "This brain has no in-game guide data (guide.jsonl was not exported)"
+msgstr "这个大脑没有游戏内指南的资料（guide.jsonl 没导出）"
+
+msgid "This brain has no production planner"
+msgstr "这台大脑没有接入产线计算模块"
+
+msgid "This brain has no todo list"
+msgstr "这个大脑上没有工作清单"
+
+msgid "This brain keeps no program run records"
+msgstr "这个大脑没有存程序运行的明细"
+
+msgid "This file is {{size}} MiB; a schematic is at most {{max}} MiB"
+msgstr "这个文件有 {{size}} MiB，图纸最大 {{max}} MiB"
+
+msgid "This machine has no tier {{tier}}; it has: {{tiers}}"
+msgstr "这台机器没有 {{tier}} 级，它有：{{tiers}}"
+
+msgid "This picture has been cleaned up"
+msgstr "这张图已经清理掉了"
+
+msgid "This picture has no 3D preview (it may have been cleaned up)"
+msgstr "这张图没有三维预览（可能已经清理掉了）"
+
+msgid "This picture's layers are {{from}} to {{to}}"
+msgstr "这一张的层是 {{from}} 到 {{to}}"
+
+msgid "This provider has no such model"
+msgstr "这个服务商下面没有这个模型"
+
+msgid "Too many wrong passwords: try again in 1 second"
+msgstr "口令输错太多次，请 1 秒后再试"
+
+msgid "Too many wrong passwords: try again in {{seconds}} seconds"
+msgstr "口令输错太多次，请 {{seconds}} 秒后再试"
+
+msgid "Two models have the id {{id}}"
+msgstr "有两个模型的 id 都是 {{id}}"
+
+msgid "Unsupported interface kind: {{kind}}"
+msgstr "不支持的接口类型：{{kind}}"
+
+msgid "What to look for: q"
+msgstr "要找什么：q"
+
+msgid "Which field name sets the output limit. Newer OpenAI models need max_completion_tokens"
+msgstr "输出上限用哪个字段名。较新的 OpenAI 模型要 max_completion_tokens"
+
+msgid "Which page to read: path (book:path)"
+msgstr "要读哪一页：path（book:path）"
+
+msgid "Which request header carries the API key. Third-party gateways often use bearer"
+msgstr "API key 放在哪个请求头。第三方网关常用 bearer"
+
+msgid "Which role sends the system prompt"
+msgstr "系统提示词用哪个角色发送"
+
+msgid "Work line"
+msgstr "干活线"
+
+msgid "Writes must come from the panel page itself (the Origin does not match)"
+msgstr "写操作必须来自面板页面本身（Origin 不匹配）"
+
+msgid "Wrong password"
+msgstr "口令不对"
+
+msgid "dryRun must be true or false"
+msgstr "dryRun 要写 true 或 false"
+
+msgid "file (run.file in a log entry) or id (r3, p12) is required"
+msgstr "需要 file（日志条目里的 run.file）或者 id（r3、p12）"
+
+msgid "id and status (new, seen or handled) are required"
+msgstr "需要 id 和 status（new、seen 或 handled）"
+
+msgid "id must look like h3"
+msgstr "id 要写成 h3 这样"
+
+msgid "key and text are required"
+msgstr "需要 key 和 text"
+
+msgid "key is required"
+msgstr "需要 key"
+
+msgid "language must be one of: {{languages}}"
+msgstr "language 是 {{languages}} 之一"
+
+msgid "line can only be talk or work"
+msgstr "line 只能是 talk 或 work"
+
+msgid "line can only be talk, work or helper"
+msgstr "line 只能是 talk、work 或 helper"
+
+msgid "line must be talk or work"
+msgstr "line 要写 talk 或 work"
+
+msgid "modelId is required"
+msgstr "需要 modelId"
+
+msgid "name is required"
+msgstr "需要 name"
+
+msgid "name, summary and body are required"
+msgstr "需要 name、summary 和 body"
+
+msgid "providerId and modelId are required"
+msgstr "需要 providerId 和 modelId"
+
+msgid "providerId is required (an empty string means the talk line's)"
+msgstr "需要 providerId（空字符串是用对话线的）"
+
+msgid "view is one of iso, top, side, layer"
+msgstr "view 是 iso、top、side、layer 之一"
+
+msgid "{{axis}}1 is {{low}}, but this schematic's {{axis}} runs from 0 to {{max}}"
+msgstr "{{axis}}1 是 {{low}}，这张图纸的 {{axis}} 是 0 到 {{max}}"
+
+msgid "{{axis}}2 ({{high}}) is less than {{axis}}1 ({{low}})"
+msgstr "{{axis}}2（{{high}}）比 {{axis}}1（{{low}}）小"
+
+msgid "{{name}} must be 0 or a positive whole number (a position in the schematic, counted from 0 at the lowest corner)"
+msgstr "{{name}} 要写成 0 或正的整数（图纸里的位置，从最低角的 0 数起）"
+
+msgid "{{name}} was brought online from the panel."
+msgstr "在面板上让 {{name}} 上线了。"
+
+msgid "{{name}} was taken offline from the panel."
+msgstr "在面板上让 {{name}} 下线了。"

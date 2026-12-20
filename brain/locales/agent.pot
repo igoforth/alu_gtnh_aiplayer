@@ -7,8 +7,35 @@ msgstr ""
 msgid ", "
 msgstr ""
 
+#: src/main.ts:255
+msgid "A reminder it set is due"
+msgstr ""
+
 #: src/agent/presence.ts:125
 msgid "Automatic presence was turned off"
+msgstr ""
+
+#: src/main.ts:170
+msgid "Brain upgrade: from this start on, the brain has a talk line and a work line. The old conversation history and unfinished events go to the work line (the queued \"someone spoke\" events go to the talk line), and the talk line starts with an empty history; memory and manuals are shared by both lines and are still there."
+msgstr ""
+
+#. Keep the placeholders: {{code}} {{file}}
+#: src/bridge/token.ts:28
+msgid "Cannot read the bridge token file {{file}} ({{code}}). The file appears once the game server has started with the mod"
+msgstr ""
+
+#. Keep the placeholders: {{version}}
+#: src/main.ts:366
+msgid "Connected to the game server (mod {{version}})."
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/main.ts:384
+msgid "Lost the connection to the game server ({{error}}); reconnecting."
+msgstr ""
+
+#: src/main.ts:385
+msgid "Lost the connection to the game server; reconnecting."
 msgstr ""
 
 #. Keep the placeholders: {{players}}
@@ -16,9 +43,33 @@ msgstr ""
 msgid "Real players are on the server ({{players}})"
 msgstr ""
 
+#: src/main.ts:398
+msgid "The bridge connection settings changed; reconnecting with the new settings."
+msgstr ""
+
+#. Keep the placeholders: {{file}}
+#: src/bridge/token.ts:30
+msgid "The bridge token file {{file}} is empty"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/bridge/client.ts:311
+msgid "The handshake failed: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/bridge/client.ts:311
+msgid "The token was refused (unauthorized): {{error}}"
+msgstr ""
+
 #. Keep the placeholders: {{bot}} {{error}} {{reason}}
 #: src/agent/presence.ts:159
 msgid "Tried to bring {{bot}} online by itself ({{reason}}), but it failed: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{name}}
+#: src/main.ts:335
+msgid "Tried to bring {{name}} online, but it failed: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{bot}} {{error}}
@@ -36,7 +87,32 @@ msgstr ""
 msgid "{{bot}} went offline by itself: no real players on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a real player joins, the owner sends an instruction from the panel, or one of its reminders is due."
 msgstr ""
 
+#. Keep the placeholders: {{file}}
+#: src/bridge/token.ts:33
+msgid "{{file}} does not look like a bridge token file (the token is one line of characters with no spaces)"
+msgstr ""
+
 #. Keep the placeholders: {{name}}
 #: src/agent/presence.ts:106
 msgid "{{name}} joined the server"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/main.ts:333
+msgid "{{name}} was not online after connecting to the game, so it was brought online."
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/main.ts:357
+msgid "{{name}} was taken offline (reason unknown). It stays offline until someone clicks \"Go online\" on the panel."
+msgstr ""
+
+#. Keep the placeholders: {{name}} {{reason}}
+#: src/main.ts:356
+msgid "{{name}} was taken offline ({{reason}}). It stays offline until someone clicks \"Go online\" on the panel."
+msgstr ""
+
+#. Keep the placeholders: {{length}}
+#: src/store/activity-log.ts:198
+msgid "… (truncated; originally {{length}} characters)"
 msgstr ""

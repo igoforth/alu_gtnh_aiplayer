@@ -2,6 +2,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { _ } from '../i18n/agent.ts'
 
 export interface TokenSource {
   /** 直接写的口令；非空时优先。 */
@@ -14,6 +15,7 @@ export interface TokenSource {
  * 读 bridge 口令。
  * - 没配置（既没直接写口令，也没给口令文件）：返回 undefined，那时不连接、不重试。
  * - 配置了口令文件但读不到、是空的、或者内容不像口令：抛 Error（消息给人看），bridge 客户端会按退避重试。
+ * The message is in the bot's language: the bridge client keeps it as the status the panel shows.
  */
 export function readBridgeToken(source: TokenSource, baseDir: string): string | undefined {
   if (source.token.length > 0) return source.token
@@ -23,12 +25,12 @@ export function readBridgeToken(source: TokenSource, baseDir: string): string | 
   try {
     token = fs.readFileSync(file, 'utf8').trim()
   } catch (e) {
-    throw new Error(`读不到 bridge 口令文件 ${file}（${(e as NodeJS.ErrnoException).code ?? 'error'}）。游戏服务器带着 mod 启动过一次才会有这个文件`)
+    throw new Error(_('Cannot read the bridge token file {{file}} ({{code}}). The file appears once the game server has started with the mod', { file, code: (e as NodeJS.ErrnoException).code ?? 'error' }))
   }
-  if (token.length === 0) throw new Error(`bridge 口令文件 ${file} 是空的`)
+  if (token.length === 0) throw new Error(_('The bridge token file {{file}} is empty', { file }))
   // 口令是 mod 生成的一行可打印字符。别的文件（路径被人填错或故意填成别的）不该被当成口令发出去。
   if (token.length > 256 || !/^[\x21-\x7e]+$/.test(token)) {
-    throw new Error(`${file} 看起来不是 bridge 口令文件（口令应该是一行不带空格的字符）`)
+    throw new Error(_('{{file}} does not look like a bridge token file (the token is one line of characters with no spaces)', { file }))
   }
   return token
 }

@@ -1,3 +1,4 @@
+// i18n-domain: server (the adapter's label and option descriptions are shown in the panel's provider settings)
 // Claude through Claude Code on the logged-in Claude subscription, via the Agent SDK.
 //
 // No base URL and no API key: Claude Code uses the login of the user the brain runs as
@@ -48,6 +49,7 @@ import type {
   Usage,
 } from './types.ts'
 import { errorText } from '../util.ts'
+import { N_ } from '../i18n/index.ts'
 
 export const CLAUDE_CODE_KIND = 'claude-code'
 /** MCP server name; Claude Code shows the brain's tools to the model as mcp__brain__<name>. */
@@ -421,13 +423,13 @@ async function listClaudeCodeModels(config: ProviderConfig, deps: AdapterDeps & 
 }
 
 export const claudeCode: Adapter = {
-  label: 'Claude Code（Claude 订阅，不用 API key）',
+  label: N_('Claude Code (Claude subscription, no API key)'),
   baseUrlExample: '',
   local: true,
   options: [
     {
       key: 'effort',
-      description: '思考力度。default 是 Claude Code 自己的默认值',
+      description: N_("Thinking effort. default is Claude Code's own default"),
       type: 'enum',
       values: ['default', ...EFFORTS],
       default: 'default',

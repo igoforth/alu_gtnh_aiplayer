@@ -3,8 +3,11 @@
 // API key 只写不读：任何接口都不返回完整 key。
 
 import { createRequire } from 'node:module'
-import { N_, defaultLanguage, isLanguage, languageOf, panelCatalog, translator } from '../i18n/index.ts'
+import { LANGUAGES, N_, TextError, defaultLanguage, isLanguage, languageOf, panelCatalog, translator } from '../i18n/index.ts'
 import type { Language, Translate, Vars } from '../i18n/index.ts'
+// Activity-log notes are stored, and the model reads them back (read_log), so they are written in the bot's language
+// with _(). Answers to the panel are N_() keys, translated into the request's language when they are sent.
+import { _ } from '../i18n/agent.ts'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -56,9 +59,9 @@ import {
   sessionCookie,
   verifySessionValue,
 } from './auth.ts'
-import type { HelperStatus, MethodsEnv, TodoPanelAccess } from './data-api.ts'
+import type { HelperStatus, MethodsEnv, PanelVars, Reject, TodoPanelAccess } from './data-api.ts'
 import type { MethodAccess } from '../tools/methods.ts'
-import { blueprintRead, guideBooks, guidePage, guideSearch, helperStop, helperView, historyCompact, itemTooltips, logPage, methodsDelete, methodsList, methodsPut, panelStatus, runList, runRecords, todoDelete, todoEdit, todoList } from './data-api.ts'
+import { CAUSE_ONLY, blueprintRead, guideBooks, guidePage, guideSearch, helperStop, helperView, historyCompact, itemTooltips, logPage, methodsDelete, methodsList, methodsPut, panelStatus, runList, runRecords, todoDelete, todoEdit, todoList } from './data-api.ts'
 import type { HistorySize } from './data-api.ts'
 import { errorText, isRecord } from '../util.ts'
 
@@ -170,14 +173,18 @@ const SECURITY_HEADERS: Record<string, string> = {
 }
 
 /** 给人看的错误：带 HTTP 状态码，消息直接显示在面板上。 */
-/** `message` is an English key (marked with N_), translated into the request's language when it is sent. */
+/**
+ * `message` is an English key (marked with N_), translated into the request's language when it is sent. A list in
+ * `vars` is joined with that language's separator; a `cause` (a lower layer's error) fills the key's {{error}}, a
+ * TextError by its own key. CAUSE_ONLY as the message passes the cause on as the whole text.
+ */
 class HttpError extends Error {
   status: number
   code: string
-  vars: Vars | undefined
+  vars: PanelVars | undefined
 
-  constructor(status: number, code: string, message: string, vars?: Vars) {
-    super(message)
+  constructor(status: number, code: string, message: string, vars?: PanelVars, cause?: unknown) {
+    super(message, cause === undefined ? undefined : { cause })
     this.status = status
     this.code = code
     this.vars = vars
@@ -185,8 +192,29 @@ class HttpError extends Error {
 }
 
 /** data-api.ts 里的接口出错时用它回。 */
-const panelReject = (status: number, code: string, message: string): never => {
-  throw new HttpError(status, code, message)
+const panelReject: Reject = (status, code, message, vars, cause) => {
+  throw new HttpError(status, code, message, vars, cause)
+}
+
+/** What an error says in one language: a TextError by its key, anything else as it reads. */
+function errorIn(t: Translate, e: unknown): string {
+  return e instanceof TextError ? t(e.key, e.vars) : errorText(e)
+}
+
+/** An HttpError's text in one language. */
+function messageIn(t: Translate, e: HttpError): string {
+  const vars: Vars = {}
+  for (const [name, value] of Object.entries(e.vars ?? {})) vars[name] = typeof value === 'object' ? value.join(t(N_(', '))) : value
+  if (e.cause !== undefined) vars.error = errorIn(t, e.cause)
+  return t(e.message, vars)
+}
+
+/** The answer while the login limiter holds a client back: how many seconds it waits. */
+function tooManyAttempts(waitMs: number): HttpError {
+  const seconds = Math.ceil(waitMs / 1000)
+  return seconds === 1
+    ? new HttpError(429, 'too_many_attempts', N_('Too many wrong passwords: try again in 1 second'))
+    : new HttpError(429, 'too_many_attempts', N_('Too many wrong passwords: try again in {{seconds}} seconds'), { seconds })
 }
 
 const SENSITIVE_HEADER_RE = /key|token|secret|auth|cookie|password/i
@@ -219,7 +247,7 @@ function sameHost(a: string, b: string): boolean {
  * - 没带 models 的：已有的服务商，下面的模型原样留着（模型有自己的接口来增删改）；新建的可以用 model 顺手带上第一个模型。
  */
 export function mergeProvider(input: unknown, existing: StoredProvider | undefined, id: string): StoredProvider {
-  if (!isRecord(input)) throw new HttpError(400, 'bad_request', '请求内容不对')
+  if (!isRecord(input)) throw new HttpError(400, 'bad_request', N_('The request is not valid'))
   const raw: Record<string, unknown> = { ...input, id }
   if (existing && !Array.isArray(raw.models)) {
     raw.models = existing.models
@@ -246,10 +274,10 @@ export function mergeProvider(input: unknown, existing: StoredProvider | undefin
   try {
     clean = sanitizeProvider(raw)
   } catch (e) {
-    throw new HttpError(400, 'bad_request', errorText(e))
+    throw new HttpError(400, 'bad_request', CAUSE_ONLY, undefined, e)
   }
   if (existing && (keepsSecret || keepsHeaderSecret) && !sameHost(existing.baseUrl, clean.baseUrl)) {
-    throw new HttpError(400, 'key_required', '服务地址换了主机，请重新填写 API key（和打了码的请求头）')
+    throw new HttpError(400, 'key_required', N_('The service URL moved to another host: enter the API key again (and the masked request headers)'))
   }
   return clean
 }
@@ -341,20 +369,19 @@ export class PanelServer {
         res.end()
         return
       }
-      // t() translates a key held in a variable (marked with N_ where it was written); _() takes a literal key.
+      // Answers are in the request's language: t() translates a key marked with N_ where it was written.
       const t = this.textFor(req)
-      const _ = t
       if (e instanceof HttpError) {
-        this.json(res, e.status, { error: { code: e.code, message: t(e.message, e.vars) } })
+        this.json(res, e.status, { error: { code: e.code, message: messageIn(t, e) } })
       } else if (e instanceof PlannerStoreError) {
         const status = e.code === 'not_found' ? 404 : e.code === 'unavailable' ? 503 : e.code === 'too_large' ? 413 : e.code.startsWith('invalid_') ? 400 : 409
-        this.json(res, status, { error: { code: e.code, message: e.message } })
+        this.json(res, status, { error: { code: e.code, message: errorIn(t, e) } })
       } else if (e instanceof BridgeError) {
         const status = e.code === 'disconnected' || e.code === 'timeout' ? 503 : 502
-        this.json(res, status, { error: { code: e.code, message: _('The game side did not do it: {{message}} ({{code}})', { message: e.message, code: e.code }) } })
+        this.json(res, status, { error: { code: e.code, message: t(N_('The game side did not do it: {{message}} ({{code}})'), { message: e.message, code: e.code }) } })
       } else {
         console.error('[panel] request failed:', e)
-        this.json(res, 500, { error: { code: 'internal', message: _('The panel hit an internal error; the details are in the brain process output') } })
+        this.json(res, 500, { error: { code: 'internal', message: t(N_('The panel hit an internal error; the details are in the brain process output')) } })
       }
     }
   }
@@ -408,14 +435,14 @@ export class PanelServer {
     return verifySessionValue(parseCookies(req.headers.cookie)[sessionCookieName(req)], panel.sessionSecret, panel.password, this.now())
   }
 
-  private async readBody(req: http.IncomingMessage, maxBytes = MAX_BODY_BYTES, tooLarge = N_('The request body is too large')): Promise<Record<string, unknown>> {
+  private async readBody(req: http.IncomingMessage, maxBytes = MAX_BODY_BYTES, tooLarge = N_('The request body is too large'), tooLargeVars?: PanelVars): Promise<Record<string, unknown>> {
     const type = String(req.headers['content-type'] ?? '')
     const chunks: Buffer[] = []
     let size = 0
     for await (const chunk of req) {
       const buf = chunk as Buffer
       size += buf.length
-      if (size > maxBytes) throw new HttpError(413, 'too_large', tooLarge)
+      if (size > maxBytes) throw new HttpError(413, 'too_large', tooLarge, tooLargeVars)
       chunks.push(buf)
     }
     if (size === 0) return {}
@@ -430,7 +457,7 @@ export class PanelServer {
   }
 
   private productionPlanner(): PlannerWorkspace {
-    if (!this.deps.planner) throw new HttpError(503, 'unavailable', '这台大脑没有接入产线计算模块')
+    if (!this.deps.planner) throw new HttpError(503, 'unavailable', N_('This brain has no production planner'))
     return this.deps.planner
   }
 
@@ -439,7 +466,7 @@ export class PanelServer {
     const route = url.pathname.slice('/api'.length)
     const isWrite = method !== 'GET' && method !== 'HEAD'
     if (isWrite && !originAllowed(req)) {
-      throw new HttpError(403, 'bad_origin', '写操作必须来自面板页面本身（Origin 不匹配）')
+      throw new HttpError(403, 'bad_origin', N_('Writes must come from the panel page itself (the Origin does not match)'))
     }
 
     // 不需要会话的两个接口。服务器的名字没登录也给：登录页上就分得清是哪个服务器的面板（规矩不给）
@@ -453,7 +480,7 @@ export class PanelServer {
       return
     }
 
-    if (!this.hasSession(req)) throw new HttpError(401, 'unauthorized', '请先登录')
+    if (!this.hasSession(req)) throw new HttpError(401, 'unauthorized', N_('Log in first'))
 
     if (route === '/logout' && method === 'POST') {
       res.setHeader('Set-Cookie', sessionCookie('', { secure: this.isSecure(req), clear: true, name: sessionCookieName(req) }))
@@ -510,13 +537,13 @@ export class PanelServer {
     const body = !isWrite
       ? {}
       : uploadsBlueprint
-        ? await this.readBody(req, BLUEPRINT_BODY_MAX_BYTES, `文件太大，图纸最大 ${BLUEPRINT_MAX_BYTES / 1024 / 1024} MiB`)
+        ? await this.readBody(req, BLUEPRINT_BODY_MAX_BYTES, N_('The file is too large: a schematic is at most {{max}} MiB'), { max: BLUEPRINT_MAX_BYTES / 1024 / 1024 })
         : await this.readBody(req)
     if (route === '/settings/password' && method === 'PUT') {
       this.changePassword(req, res, body)
       return
     }
-    const result = await this.dispatch(method, route, body, url)
+    const result = await this.dispatch(method, route, body, url, this.textFor(req))
     this.json(res, 200, result)
   }
 
@@ -530,13 +557,13 @@ export class PanelServer {
     const wait = this.limiter.retryAfter(key, now)
     if (wait > 0) {
       res.setHeader('Retry-After', String(Math.ceil(wait / 1000)))
-      throw new HttpError(429, 'too_many_attempts', `口令输错太多次，请 ${Math.ceil(wait / 1000)} 秒后再试`)
+      throw tooManyAttempts(wait)
     }
     const body = await this.readBody(req)
     const panel = this.deps.config.get().panel
     if (!checkPassword(body.password, panel.password)) {
       this.limiter.fail(key, now)
-      throw new HttpError(401, 'wrong_password', '口令不对')
+      throw new HttpError(401, 'wrong_password', N_('Wrong password'))
     }
     this.limiter.succeed(key)
     res.setHeader(
@@ -577,15 +604,16 @@ export class PanelServer {
 
   // ── 路由 ──
 
-  private async dispatch(method: string, route: string, body: Record<string, unknown>, url: URL): Promise<unknown> {
+  /** `t` is the request's language, for what an answer says besides its errors. */
+  private async dispatch(method: string, route: string, body: Record<string, unknown>, url: URL, t: Translate): Promise<unknown> {
     const key = `${method} ${route}`
     switch (key) {
       case 'GET /overview':
         return this.overview()
       case 'GET /live':
-        return this.live.live()
+        return this.live.live(t)
       case 'GET /minimap':
-        return this.live.minimap(url.searchParams.get('radius'))
+        return this.live.minimap(url.searchParams.get('radius'), t)
       case 'GET /items/names':
         return this.live.itemNames(url.searchParams.get('q') ?? '')
       case 'GET /items/tooltips':
@@ -610,19 +638,20 @@ export class PanelServer {
             ...(this.deps.agent.helperOverview ? { helpers: () => this.helperStatus(8)! } : {}),
           },
           this.now(),
+          t,
         )
       // 对话线派出去的子思维：列表（不带过程）、一个的完整过程、停掉一个
       case 'GET /helpers': {
         const limit = Math.min(60, Math.max(1, Number(url.searchParams.get('limit') ?? 20) || 20))
         const helpers = this.helperStatus(limit)
-        if (!helpers) throw new HttpError(404, 'not_found', '这个大脑没有子思维')
+        if (!helpers) throw new HttpError(404, 'not_found', N_('This brain has no helpers'))
         return helpers
       }
       case 'GET /helpers/view':
         return helperView(this.deps.agent, url.searchParams, panelReject)
       case 'POST /helpers/stop': {
         const res = helperStop(this.deps.agent, body, panelReject)
-        if (res.stopped) this.deps.log.add({ kind: 'info', text: `在面板上停掉了子思维 ${String(body.id).trim()}；它到现在想到的会交回对话线。` })
+        if (res.stopped) this.deps.log.add({ kind: 'info', text: _('Helper {{id}} was stopped on the panel; what it has thought so far goes back to the talk line.', { id: String(body.id).trim() }) })
         return res
       }
       case 'GET /runs':
@@ -663,15 +692,15 @@ export class PanelServer {
       case 'POST /command':
         return this.command(body)
       case 'GET /providers':
-        return this.providers()
+        return this.providers(t)
       case 'POST /providers':
-        return this.createProvider(body)
+        return this.createProvider(body, t)
       case 'POST /providers/test':
         return this.testProvider(body)
       case 'POST /providers/remote-models':
         return this.remoteModels(body)
       case 'POST /models/use':
-        return this.useModel(body)
+        return this.useModel(body, t)
       case 'GET /bot':
         return this.botInfo()
       case 'PUT /bot':
@@ -687,7 +716,7 @@ export class PanelServer {
       case 'POST /routine/stop': {
         // 例程：它写的程序在后台一步步调工具。停掉以后它正在做的任务也取消，模型会被叫醒看结果
         const stopped = this.deps.agent.stopRoutine?.() ?? false
-        if (stopped) this.deps.log.add({ kind: 'info', text: '在面板上停掉了正在跑的例程。' })
+        if (stopped) this.deps.log.add({ kind: 'info', text: _('The running routine was stopped on the panel.') })
         this.overviewCache = undefined
         return { stopped }
       }
@@ -742,17 +771,23 @@ export class PanelServer {
       case 'POST /history/clear': {
         // 两条线各有一份历史：line 说清哪一份，不带就是两份都清
         const line = body.line
-        if (line !== undefined && line !== 'talk' && line !== 'work') throw new HttpError(400, 'bad_request', 'line 只能是 talk 或 work')
+        if (line !== undefined && line !== 'talk' && line !== 'work') throw new HttpError(400, 'bad_request', N_('line can only be talk or work'))
         if (line !== 'talk') this.deps.history.clear()
         if (line !== 'work') this.deps.talkHistory?.clear()
         this.overviewCache = undefined
-        this.deps.log.add({ kind: 'info', text: `${line === 'talk' ? '对话线的' : line === 'work' ? '干活线的' : '两条线的'}对话历史已在面板上清空（记忆不受影响）。` })
+        this.deps.log.add({
+          kind: 'info',
+          text:
+            line === 'talk'
+              ? _("The talk line's conversation history was cleared on the panel (memory is not affected).")
+              : line === 'work'
+                ? _("The work line's conversation history was cleared on the panel (memory is not affected).")
+                : _("Both lines' conversation histories were cleared on the panel (memory is not affected)."),
+        })
         return { ok: true }
       }
       case 'POST /history/compact':
-        return historyCompact(this.deps.agent, body, (status, code, message) => {
-          throw new HttpError(status, code, message)
-        }).finally(() => {
+        return historyCompact(this.deps.agent, body, panelReject).finally(() => {
           this.overviewCache = undefined
         })
       case 'DELETE /reminders':
@@ -766,18 +801,18 @@ export class PanelServer {
     const m = /^\/providers\/([A-Za-z0-9_-]{1,40})(\/activate)?$/.exec(route)
     if (m) {
       const id = m[1]!
-      if (m[2] && method === 'POST') return this.activateProvider(id)
-      if (!m[2] && method === 'PUT') return this.updateProvider(id, body)
-      if (!m[2] && method === 'DELETE') return this.deleteProvider(id)
+      if (m[2] && method === 'POST') return this.activateProvider(id, t)
+      if (!m[2] && method === 'PUT') return this.updateProvider(id, body, t)
+      if (!m[2] && method === 'DELETE') return this.deleteProvider(id, t)
     }
     const mm = /^\/providers\/([A-Za-z0-9_-]{1,40})\/models(?:\/([A-Za-z0-9_-]{1,40}))?$/.exec(route)
     if (mm) {
       const [, providerId, modelId] = mm
-      if (modelId === undefined && method === 'POST') return this.addModel(providerId!, body)
-      if (modelId !== undefined && method === 'PUT') return this.updateModel(providerId!, modelId, body)
-      if (modelId !== undefined && method === 'DELETE') return this.deleteModel(providerId!, modelId)
+      if (modelId === undefined && method === 'POST') return this.addModel(providerId!, body, t)
+      if (modelId !== undefined && method === 'PUT') return this.updateModel(providerId!, modelId, body, t)
+      if (modelId !== undefined && method === 'DELETE') return this.deleteModel(providerId!, modelId, t)
     }
-    throw new HttpError(404, 'not_found', '没有这个接口')
+    throw new HttpError(404, 'not_found', N_('No such endpoint'))
   }
 
   // ── 概览 ──
@@ -878,7 +913,7 @@ export class PanelServer {
 
   /** 总停止（和对话线的 stop_work 是同一件事，另外连在想的子思维一起停）：取消身体的全部任务、停掉例程、打断干活线正在想的那一步。 */
   private async stopWork(body: Record<string, unknown>): Promise<unknown> {
-    if (!this.deps.agent.stopWork) throw new HttpError(501, 'not_supported', '这个大脑没有总停止')
+    if (!this.deps.agent.stopWork) throw new HttpError(501, 'not_supported', N_('This brain cannot stop everything'))
     const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) : ''
     const res = await this.deps.agent.stopWork(reason, 'panel')
     this.overviewCache = undefined
@@ -889,17 +924,18 @@ export class PanelServer {
 
   private async command(body: Record<string, unknown>): Promise<unknown> {
     const text = typeof body.text === 'string' ? body.text.trim() : ''
-    if (text.length === 0) throw new HttpError(400, 'bad_request', '指令不能为空')
-    if (text.length > COMMAND_MAX_CHARS) throw new HttpError(400, 'bad_request', `指令太长（最多 ${COMMAND_MAX_CHARS} 字）`)
+    if (text.length === 0) throw new HttpError(400, 'bad_request', N_('The instruction cannot be empty'))
+    if (text.length > COMMAND_MAX_CHARS) throw new HttpError(400, 'bad_request', N_('The instruction is too long (at most {{max}} characters)'), { max: COMMAND_MAX_CHARS })
     // 它是自动下线的话先让它上来，指令照常交给它
-    await this.deps.comeBack?.('主人在面板上发了指令')
+    await this.deps.comeBack?.(_('The owner sent an instruction from the panel'))
     this.deps.agent.handleEvent({ type: 'panel_command', time: this.now(), text })
     return { ok: true }
   }
 
   // ── 模型：服务商（接口地址、类型、key）和它下面的模型分开管 ──
 
-  private providers(): unknown {
+  /** The providers, and the adapters with their labels and option descriptions in the request's language. */
+  private providers(t: Translate): unknown {
     const cfg = this.deps.config.get()
     return {
       providers: cfg.providers.map(maskProvider),
@@ -912,85 +948,85 @@ export class PanelServer {
         work: { providerId: cfg.activeProviderId, modelId: cfg.activeModelId },
         helper: { providerId: cfg.helperProviderId, modelId: cfg.helperModelId, followsTalk: cfg.helperProviderId === '' },
       },
-      adapters: listAdapters(),
+      adapters: listAdapters().map((a) => ({ ...a, label: t(a.label), options: a.options.map((o) => ({ ...o, description: t(o.description) })) })),
     }
   }
 
   private findProvider(id: string): StoredProvider {
     const p = this.deps.config.get().providers.find((x) => x.id === id)
-    if (!p) throw new HttpError(404, 'not_found', '没有这个服务商')
+    if (!p) throw new HttpError(404, 'not_found', N_('No such provider'))
     return p
   }
 
   private findModel(provider: StoredProvider, modelId: string): ModelConfig {
     const m = provider.models.find((x) => x.id === modelId)
-    if (!m) throw new HttpError(404, 'not_found', '这个服务商下面没有这个模型')
+    if (!m) throw new HttpError(404, 'not_found', N_('This provider has no such model'))
     return m
   }
 
   /** 新建服务商。可以用 model（和输出上限这些）顺手带上它的第一个模型。 */
-  private createProvider(body: Record<string, unknown>): unknown {
+  private createProvider(body: Record<string, unknown>, t: Translate): unknown {
     const id = `p_${crypto.randomBytes(5).toString('hex')}`
     const provider = mergeProvider(body, undefined, id)
     this.deps.config.update((c) => {
       c.providers.push(provider)
       if (c.activeProviderId === '') c.activeProviderId = id
     })
-    return { provider: maskProvider(provider), ...(this.providers() as object) }
+    return { provider: maskProvider(provider), ...(this.providers(t) as object) }
   }
 
-  private updateProvider(id: string, body: Record<string, unknown>): unknown {
+  private updateProvider(id: string, body: Record<string, unknown>, t: Translate): unknown {
     const provider = mergeProvider(body, this.findProvider(id), id)
     this.deps.config.update((c) => {
       c.providers = c.providers.map((p) => (p.id === id ? provider : p))
     })
-    return { provider: maskProvider(provider), ...(this.providers() as object) }
+    return { provider: maskProvider(provider), ...(this.providers(t) as object) }
   }
 
-  private deleteProvider(id: string): unknown {
+  private deleteProvider(id: string, t: Translate): unknown {
     this.findProvider(id)
     this.deps.config.update((c) => {
       c.providers = c.providers.filter((p) => p.id !== id)
       if (c.activeProviderId === id) c.activeProviderId = c.providers[0]?.id ?? ''
     })
-    return this.providers()
+    return this.providers(t)
   }
 
   /** 改用这个服务商（用它下面的第一个模型）。要指定模型用 useModel。 */
-  private activateProvider(id: string): unknown {
+  private activateProvider(id: string, t: Translate): unknown {
     const provider = this.findProvider(id)
-    return this.switchTo(provider, provider.models[0])
+    return this.switchTo(t, provider, provider.models[0])
   }
 
   /**
    * 页头和“模型”页的切换：哪条线改用哪个服务商的哪个模型。line 是 talk 或 work；不带就是两条线一起换。
    * 那条线的下一轮起生效，不用重启。
    */
-  private useModel(body: Record<string, unknown>): unknown {
-    if (body.line === 'helper') return this.useHelperModel(body)
-    if (typeof body.providerId !== 'string' || typeof body.modelId !== 'string') throw new HttpError(400, 'bad_request', '需要 providerId 和 modelId')
-    if (body.line !== undefined && body.line !== 'talk' && body.line !== 'work') throw new HttpError(400, 'bad_request', 'line 只能是 talk、work 或 helper')
+  private useModel(body: Record<string, unknown>, t: Translate): unknown {
+    if (body.line === 'helper') return this.useHelperModel(body, t)
+    if (typeof body.providerId !== 'string' || typeof body.modelId !== 'string') throw new HttpError(400, 'bad_request', N_('providerId and modelId are required'))
+    if (body.line !== undefined && body.line !== 'talk' && body.line !== 'work') throw new HttpError(400, 'bad_request', N_('line can only be talk, work or helper'))
     const provider = this.findProvider(body.providerId)
-    return this.switchTo(provider, this.findModel(provider, body.modelId), body.line)
+    return this.switchTo(t, provider, this.findModel(provider, body.modelId), body.line)
   }
 
   /**
    * 子思维用哪个模型：{ line: 'helper', providerId, modelId }；providerId 给空字符串就是不单独选、用对话线的（对话线换了它跟着换）。
    * 下一个派出去的起生效，在想的照旧用它开始时的。
    */
-  private useHelperModel(body: Record<string, unknown>): unknown {
-    if (typeof body.providerId !== 'string') throw new HttpError(400, 'bad_request', '需要 providerId（空字符串是用对话线的）')
+  private useHelperModel(body: Record<string, unknown>, t: Translate): unknown {
+    if (typeof body.providerId !== 'string') throw new HttpError(400, 'bad_request', N_("providerId is required (an empty string means the talk line's)"))
     const before = this.deps.config.get()
     if (body.providerId === '') {
       this.deps.config.update((c) => {
         c.helperProviderId = ''
         c.helperModelId = ''
       })
-      if (before.helperProviderId !== '') this.deps.log.add({ kind: 'info', text: '在面板上把子思维的模型改回了“和对话线一样”，下一个派出去的起生效。' })
+      if (before.helperProviderId !== '') this.deps.log.add({ kind: 'info', text: _('The helpers\' model was set back to "same as the talk line" on the panel; it takes effect from the next helper sent out.') })
       this.overviewCache = undefined
-      return this.providers()
+      return this.providers(t)
     }
-    if (typeof body.modelId !== 'string') throw new HttpError(400, 'bad_request', '需要 modelId')
+    if (typeof body.modelId !== 'string') throw new HttpError(400, 'bad_request', N_('modelId is required'))
     const provider = this.findProvider(body.providerId)
     const model = this.findModel(provider, body.modelId)
     this.deps.config.update((c) => {
@@ -998,13 +1034,13 @@ export class PanelServer {
       c.helperModelId = model.id
     })
     if (before.helperProviderId !== provider.id || before.helperModelId !== model.id) {
-      this.deps.log.add({ kind: 'info', text: `在面板上把子思维的模型换成了 ${provider.label} / ${modelDisplayName(model)}，下一个派出去的起生效。` })
+      this.deps.log.add({ kind: 'info', text: _("The helpers' model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next helper sent out.", { provider: provider.label, model: modelDisplayName(model) }) })
     }
     this.overviewCache = undefined
-    return this.providers()
+    return this.providers(t)
   }
 
-  private switchTo(provider: StoredProvider, model: ModelConfig | undefined, line?: LineName): unknown {
+  private switchTo(t: Translate, provider: StoredProvider, model: ModelConfig | undefined, line?: LineName): unknown {
     const before = this.deps.config.get()
     const modelId = model?.id ?? ''
     const workChanged = line !== 'talk' && (before.activeProviderId !== provider.id || before.activeModelId !== modelId)
@@ -1021,10 +1057,16 @@ export class PanelServer {
     })
     this.overviewCache = undefined
     if ((workChanged || talkChanged) && model) {
-      const which = workChanged && talkChanged ? '两条线的模型都' : workChanged ? '干活线的模型' : '对话线的模型'
-      this.deps.log.add({ kind: 'info', text: `在面板上把${which}换成了 ${provider.label} / ${modelDisplayName(model)}，下一轮起生效。` })
+      const vars = { provider: provider.label, model: modelDisplayName(model) }
+      const text =
+        workChanged && talkChanged
+          ? _("Both lines' models were switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn.", vars)
+          : workChanged
+            ? _("The work line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn.", vars)
+            : _("The talk line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn.", vars)
+      this.deps.log.add({ kind: 'info', text })
     }
-    return this.providers()
+    return this.providers(t)
   }
 
   /** 面板提交的模型设置 → 一个合法的模型配置。 */
@@ -1033,7 +1075,7 @@ export class PanelServer {
       // 模型名可以叫 name，也可以叫 model（和测试连接、旧接口的写法一致）
       return sanitizeModel({ ...body, id, name: body.name ?? body.model }, provider.kind)
     } catch (e) {
-      throw new HttpError(400, 'bad_request', errorText(e))
+      throw new HttpError(400, 'bad_request', CAUSE_ONLY, undefined, e)
     }
   }
 
@@ -1044,28 +1086,28 @@ export class PanelServer {
     this.overviewCache = undefined
   }
 
-  private addModel(providerId: string, body: Record<string, unknown>): unknown {
+  private addModel(providerId: string, body: Record<string, unknown>, t: Translate): unknown {
     const provider = this.findProvider(providerId)
-    if (provider.models.length >= MODELS_PER_PROVIDER_MAX) throw new HttpError(400, 'bad_request', `一个服务商下面最多 ${MODELS_PER_PROVIDER_MAX} 个模型`)
+    if (provider.models.length >= MODELS_PER_PROVIDER_MAX) throw new HttpError(400, 'bad_request', N_('A provider holds at most {{max}} models'), { max: MODELS_PER_PROVIDER_MAX })
     const model = this.modelFrom(body, provider, `m_${crypto.randomBytes(4).toString('hex')}`)
     this.saveModels(provider, [...provider.models, model])
-    return { model, ...(this.providers() as object) }
+    return { model, ...(this.providers(t) as object) }
   }
 
-  private updateModel(providerId: string, modelId: string, body: Record<string, unknown>): unknown {
+  private updateModel(providerId: string, modelId: string, body: Record<string, unknown>, t: Translate): unknown {
     const provider = this.findProvider(providerId)
     this.findModel(provider, modelId)
     const model = this.modelFrom(body, provider, modelId)
     this.saveModels(provider, provider.models.map((m) => (m.id === modelId ? model : m)))
-    return { model, ...(this.providers() as object) }
+    return { model, ...(this.providers(t) as object) }
   }
 
   /** 删掉正在用的那个模型时，改用这个服务商下面剩下的第一个；一个都不剩就是“没配模型”，不会自己跳到别的服务商去。 */
-  private deleteModel(providerId: string, modelId: string): unknown {
+  private deleteModel(providerId: string, modelId: string, t: Translate): unknown {
     const provider = this.findProvider(providerId)
     this.findModel(provider, modelId)
     this.saveModels(provider, provider.models.filter((m) => m.id !== modelId))
-    return this.providers()
+    return this.providers(t)
   }
 
   /**
@@ -1101,16 +1143,19 @@ export class PanelServer {
 
   private updateBot(body: Record<string, unknown>): unknown {
     if (body.name !== undefined && (typeof body.name !== 'string' || !isValidPlayerName(body.name.trim()))) {
-      throw new HttpError(400, 'bad_request', '名字是 1–16 个字符，不能有空格、斜杠和 §（不开正版验证的服务器上可以是中文）')
+      throw new HttpError(400, 'bad_request', N_('A name is 1–16 characters with no spaces, slashes or § (it can be Chinese on an offline-mode server)'))
     }
     if (body.systemPrompt !== undefined && typeof body.systemPrompt !== 'string') {
-      throw new HttpError(400, 'bad_request', '人设提示词必须是文本')
+      throw new HttpError(400, 'bad_request', N_('The persona prompt must be text'))
+    }
+    if (body.language !== undefined && !isLanguage(body.language)) {
+      throw new HttpError(400, 'bad_request', N_('language must be one of: {{languages}}'), { languages: LANGUAGES })
     }
     const list = (v: unknown): string[] | undefined => {
       if (v === undefined) return undefined
       if (typeof v === 'string') return v.split(/[\s,，、]+/).filter((x) => x.length > 0)
       if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string')
-      throw new HttpError(400, 'bad_request', '名单格式不对')
+      throw new HttpError(400, 'bad_request', N_('The name list is in the wrong format'))
     }
     const aliases = list(body.aliases)
     const owners = list(body.owners)
@@ -1126,6 +1171,7 @@ export class PanelServer {
       if (isRecord(body.limits)) Object.assign(c.bot.limits, body.limits)
       if (isRecord(body.presence)) Object.assign(c.bot.presence, body.presence)
       if (isRecord(body.environment)) Object.assign(c.bot.environment, body.environment)
+      if (isLanguage(body.language)) c.bot.language = body.language
     })
     return { bot: next.bot, defaultPersona: DEFAULT_PERSONA }
   }
@@ -1141,7 +1187,7 @@ export class PanelServer {
     let status = await this.deps.bridge.botStatus(name).catch(() => undefined)
     if (!status?.online) {
       status = await this.deps.bridge.botSpawn({ name })
-      this.deps.log.add({ kind: 'info', text: `在面板上让 ${name} 上线了。` })
+      this.deps.log.add({ kind: 'info', text: _('{{name}} was brought online from the panel.', { name }) })
     }
     this.overviewCache = undefined
     return { status }
@@ -1155,7 +1201,7 @@ export class PanelServer {
     })
     await this.deps.bridge.botDespawn(name)
     this.overviewCache = undefined
-    this.deps.log.add({ kind: 'info', text: `在面板上让 ${name} 下线了。` })
+    this.deps.log.add({ kind: 'info', text: _('{{name}} was taken offline from the panel.', { name }) })
     return { ok: true }
   }
 
@@ -1164,7 +1210,7 @@ export class PanelServer {
     for (const key of ['invulnerable', 'hunger'] as const) {
       if (typeof body[key] === 'boolean') settings[key] = body[key]
     }
-    if (Object.keys(settings).length === 0) throw new HttpError(400, 'bad_request', '没有要改的设置')
+    if (Object.keys(settings).length === 0) throw new HttpError(400, 'bad_request', N_('No settings to change'))
     const res = await this.deps.bridge.botConfigure(this.deps.config.get().bot.name, settings)
     this.overviewCache = undefined
     return { settings: res.settings ?? settings }
@@ -1176,7 +1222,7 @@ export class PanelServer {
     const name = this.deps.config.get().bot.name
     const res = await this.deps.agent.ownCancel(() => this.deps.bridge.taskCancel(name, id))
     this.overviewCache = undefined
-    this.deps.log.add({ kind: 'info', text: id ? `在面板上取消了任务 ${id}。` : '在面板上取消了当前任务和队列。' })
+    this.deps.log.add({ kind: 'info', text: id ? _('Task {{id}} was canceled on the panel.', { id }) : _('The current task and the queue were canceled on the panel.') })
     return { canceled: res.canceled ?? 0 }
   }
 
@@ -1197,7 +1243,7 @@ export class PanelServer {
   /** 新建或改写一本主人的手册。名字和默认手册一样就是盖住那本默认的。名字的校验在 ManualStore 里（出不了手册目录）。 */
   private manualSave(body: Record<string, unknown>): unknown {
     if (typeof body.name !== 'string' || typeof body.summary !== 'string' || typeof body.body !== 'string') {
-      throw new HttpError(400, 'bad_request', '需要 name、summary 和 body')
+      throw new HttpError(400, 'bad_request', N_('name, summary and body are required'))
     }
     const previous = typeof body.previousName === 'string' ? body.previousName.trim() : ''
     try {
@@ -1206,28 +1252,30 @@ export class PanelServer {
       if (previous.length > 0 && previous !== saved.name) this.deps.manuals.remove(previous)
       this.deps.log.add({
         kind: 'info',
-        text: saved.overridesDefault ? `在面板上改了手册 ${saved.name}（现在用的是改过的这份，不是默认的）。` : `在面板上保存了手册 ${saved.name}。`,
+        text: saved.overridesDefault
+          ? _('Manual {{name}} was edited on the panel (the edited copy is in use now, not the default).', { name: saved.name })
+          : _('Manual {{name}} was saved on the panel.', { name: saved.name }),
       })
       return { saved, ...(this.manualList() as object) }
     } catch (e) {
-      if (e instanceof ManualError) throw new HttpError(400, 'bad_request', e.message)
+      if (e instanceof ManualError) throw new HttpError(400, 'bad_request', CAUSE_ONLY, undefined, e)
       throw e
     }
   }
 
   /** 删掉主人的那本。它盖着一本默认手册时，这就是“恢复默认”。默认手册本身删不掉。 */
   private manualDelete(body: Record<string, unknown>): unknown {
-    if (typeof body.name !== 'string') throw new HttpError(400, 'bad_request', '需要 name')
+    if (typeof body.name !== 'string') throw new HttpError(400, 'bad_request', N_('name is required'))
     const name = body.name.trim()
     let removed: boolean
     try {
       removed = this.deps.manuals.remove(name)
     } catch (e) {
-      if (e instanceof ManualError) throw new HttpError(400, 'bad_request', e.message)
+      if (e instanceof ManualError) throw new HttpError(400, 'bad_request', CAUSE_ONLY, undefined, e)
       throw e
     }
     const restoredDefault = removed && this.deps.manuals.defaults().some((m) => m.name === name)
-    if (removed) this.deps.log.add({ kind: 'info', text: restoredDefault ? `在面板上把手册 ${name} 恢复成了默认的。` : `在面板上删除了手册 ${name}。` })
+    if (removed) this.deps.log.add({ kind: 'info', text: restoredDefault ? _('Manual {{name}} was restored to the default on the panel.', { name }) : _('Manual {{name}} was deleted on the panel.', { name }) })
     return { removed, restoredDefault, ...(this.manualList() as object) }
   }
 
@@ -1241,9 +1289,9 @@ export class PanelServer {
   /** 图纸名就是身体那边的文件名（不带后缀）。身体自己也会查；这里先把带路径的挡掉，不让它出这个进程。 */
   private blueprintName(raw: unknown): string {
     const name = typeof raw === 'string' ? raw.trim().replace(/\.schematic$/i, '') : ''
-    if (name.length === 0) throw new HttpError(400, 'bad_request', '需要图纸的名字')
+    if (name.length === 0) throw new HttpError(400, 'bad_request', N_('The schematic name is required'))
     if (name.length > BLUEPRINT_NAME_MAX_CHARS || name.startsWith('.') || name.includes('..') || /[/\\:*?"<>|\u0000-\u001f]/.test(name)) {
-      throw new HttpError(400, 'bad_request', `图纸名字不能带路径或 / \\ : * ? " < > | 这些字符，不能以 . 开头，最长 ${BLUEPRINT_NAME_MAX_CHARS} 个字符`)
+      throw new HttpError(400, 'bad_request', N_('A schematic name cannot contain a path or any of / \\ : * ? " < > |, cannot start with ., and is at most {{max}} characters'), { max: BLUEPRINT_NAME_MAX_CHARS })
     }
     return name
   }
@@ -1252,23 +1300,30 @@ export class PanelServer {
   private async uploadBlueprint(body: Record<string, unknown>): Promise<unknown> {
     const name = this.blueprintName(body.name)
     const data = typeof body.data === 'string' ? body.data : ''
-    if (data.length === 0) throw new HttpError(400, 'bad_request', '没有收到文件内容')
-    if (data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, 'bad_request', '文件内容必须是 base64')
+    if (data.length === 0) throw new HttpError(400, 'bad_request', N_('No file content was received'))
+    if (data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, 'bad_request', N_('The file content must be base64'))
     const bytes = (data.length / 4) * 3 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0)
     if (bytes > BLUEPRINT_MAX_BYTES) {
-      throw new HttpError(413, 'too_large', `这个文件有 ${(bytes / 1024 / 1024).toFixed(1)} MiB，图纸最大 ${BLUEPRINT_MAX_BYTES / 1024 / 1024} MiB`)
+      throw new HttpError(413, 'too_large', N_('This file is {{size}} MiB; a schematic is at most {{max}} MiB'), { size: (bytes / 1024 / 1024).toFixed(1), max: BLUEPRINT_MAX_BYTES / 1024 / 1024 })
     }
     let saved: Awaited<ReturnType<BridgeApi['blueprintPut']>>
     try {
       saved = await this.deps.bridge.blueprintPut(name, data)
     } catch (e) {
       // 不是能用的图纸：身体会说明原因，原话给人看
-      if (e instanceof BridgeError && e.code === 'bad_request') throw new HttpError(400, 'bad_blueprint', `游戏那边没收下这张图纸：${e.message}`)
+      if (e instanceof BridgeError && e.code === 'bad_request') throw new HttpError(400, 'bad_blueprint', N_('The game side did not accept this schematic: {{message}}'), { message: e.message })
       throw e
     }
     this.blueprintViews.forget(saved.name ?? name)
-    const size = saved.size ? `${saved.size.x}×${saved.size.y}×${saved.size.z}，` : ''
-    this.deps.log.add({ kind: 'info', text: `在面板上传了图纸 ${saved.name ?? name}（${size}${saved.blocks ?? '?'} 个方块）。` })
+    const vars = { name: saved.name ?? name, blocks: saved.blocks ?? '?', ...(saved.size ?? {}) }
+    const text = saved.size
+      ? saved.blocks === 1
+        ? _('Schematic {{name}} was uploaded on the panel ({{x}}×{{y}}×{{z}}, 1 block).', vars)
+        : _('Schematic {{name}} was uploaded on the panel ({{x}}×{{y}}×{{z}}, {{blocks}} blocks).', vars)
+      : saved.blocks === 1
+        ? _('Schematic {{name}} was uploaded on the panel (1 block).', vars)
+        : _('Schematic {{name}} was uploaded on the panel ({{blocks}} blocks).', vars)
+    this.deps.log.add({ kind: 'info', text })
     return { saved, ...((await this.blueprints()) as object) }
   }
 
@@ -1277,7 +1332,7 @@ export class PanelServer {
     const res = await this.deps.bridge.blueprintRemove(name)
     this.blueprintViews.forget(name)
     const removed = res.removed === true
-    if (removed) this.deps.log.add({ kind: 'info', text: `在面板上删除了图纸 ${name}。` })
+    if (removed) this.deps.log.add({ kind: 'info', text: _('Schematic {{name}} was deleted on the panel.', { name }) })
     return { removed, ...((await this.blueprints()) as object) }
   }
 
@@ -1290,7 +1345,7 @@ export class PanelServer {
   /** 一张草稿的全部内容，给面板画预览：每种方块的颜色和数量，格子是“下标, 连续几格”的序列（顺序同 .schematic）。 */
   private draftView(name: string): unknown {
     const record = this.deps.design.drafts.get(name)
-    if (!record) throw new HttpError(404, 'not_found', '没有这张草稿')
+    if (!record) throw new HttpError(404, 'not_found', N_('No such draft'))
     const { draft } = record
     const design = this.deps.design
     const looks = this.blockLooks()
@@ -1326,7 +1381,7 @@ export class PanelServer {
   private draftPicture(res: http.ServerResponse, url: URL): void {
     const q = url.searchParams
     const record = this.deps.design.drafts.get(q.get('name') ?? '')
-    if (!record) throw new HttpError(404, 'not_found', '没有这张草稿')
+    if (!record) throw new HttpError(404, 'not_found', N_('No such draft'))
     const { draft } = record
     // 怎么看：和图纸的图同一套读法（blueprint-view.ts），草稿的层是 0 到高 - 1
     const { spec, size, plain } = pictureRequest(q, [0, draft.size.y - 1], panelReject)
@@ -1336,7 +1391,7 @@ export class PanelServer {
       try {
         png = renderView(gridFromDraft(draft), this.blockLooks(), spec, { maxSize: size, plain, title: /^[\x20-\x7e]+$/.test(draft.name) ? `Draft "${draft.name}"` : 'Draft' }).png
       } catch (e) {
-        if (e instanceof GridError) throw new HttpError(400, 'bad_request', e.message)
+        if (e instanceof GridError) throw new HttpError(400, 'bad_request', CAUSE_ONLY, undefined, e)
         throw e
       }
       this.draftPictures.set(key, png)
@@ -1368,16 +1423,16 @@ export class PanelServer {
   /** 一台多方块机器某个等级的结构：材料清单、说明文字，和三维预览要的数据（和草稿的预览同一种）。 */
   private structureModel(id: string, meta: number, tierText: string | null): unknown {
     const machine = this.deps.structures?.get(id, meta)
-    if (!machine) throw new HttpError(404, 'not_found', '没有这台多方块机器的结构')
+    if (!machine) throw new HttpError(404, 'not_found', N_('There is no structure for this multiblock'))
     const tiers = StructureBook.tiersOf(machine)
     const tier = tierText === null || tierText === '' ? tiers[0]! : Number(tierText)
     const row = StructureBook.rowOf(machine, tier)
-    if (!row) throw new HttpError(404, 'not_found', `这台机器没有 ${tierText} 级，它有：${tiers.join('、')}`)
+    if (!row) throw new HttpError(404, 'not_found', N_('This machine has no tier {{tier}}; it has: {{tiers}}'), { tier: String(tierText), tiers: tiers.map(String) })
     let grid: VoxelGrid
     try {
       grid = gridFromBlocks({ x: 0, y: 0, z: 0, sx: row.size[0], sy: row.size[1], sz: row.size[2], palette: row.palette, runs: Array.from(row.runs) })
     } catch (e) {
-      if (e instanceof GridError) throw new HttpError(400, 'bad_request', e.message)
+      if (e instanceof GridError) throw new HttpError(400, 'bad_request', CAUSE_ONLY, undefined, e)
       throw e
     }
     return { id: machine.id, meta: machine.meta, name: machine.name, tier, tiers, sameAs: row.tiers, controller: row.controller, blocks: row.blocks, info: machine.info, structureInfo: machine.structureInfo, ...this.model(grid) }
@@ -1385,18 +1440,18 @@ export class PanelServer {
 
   private draftModel(name: string): unknown {
     const record = this.deps.design.drafts.get(name)
-    if (!record) throw new HttpError(404, 'not_found', '没有这张草稿')
+    if (!record) throw new HttpError(404, 'not_found', N_('No such draft'))
     return { name: record.draft.name, ...this.model(gridFromDraft(record.draft)) }
   }
 
   /** 对话日志里一张简图的三维预览：画那张图时存下的盒子。主人传的图片这类没有盒子的是 404。 */
   private pictureModel(id: string): unknown {
     const blocks = this.deps.pictures?.blocks(id)
-    if (blocks === undefined) throw new HttpError(404, 'not_found', '这张图没有三维预览（可能已经清理掉了）')
+    if (blocks === undefined) throw new HttpError(404, 'not_found', N_('This picture has no 3D preview (it may have been cleaned up)'))
     try {
       return this.model(gridFromBlocks(blocks, DRAFT_MAX_SIDE))
     } catch (e) {
-      if (e instanceof GridError) throw new HttpError(404, 'not_found', '这张图存下的方块数据读不出来')
+      if (e instanceof GridError) throw new HttpError(404, 'not_found', N_('The block data saved with this picture cannot be read'))
       throw e
     }
   }
@@ -1410,7 +1465,7 @@ export class PanelServer {
     } catch {
       /* 文件没了：当没有 */
     }
-    if (!png) throw new HttpError(404, 'not_found', '没有方块贴图')
+    if (!png) throw new HttpError(404, 'not_found', N_('There are no block textures'))
     res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'private, max-age=604800, immutable' })
     res.end(png)
   }
@@ -1418,7 +1473,7 @@ export class PanelServer {
   /** 物品图标图集的一张图，原样给。地址里带着版本，所以可以让浏览器一直留着。 */
   private iconSheet(res: http.ServerResponse, url: URL): void {
     const png = this.live.iconSheet(Number(url.searchParams.get('n') ?? 0))
-    if (!png) throw new HttpError(404, 'not_found', '没有这张物品图标')
+    if (!png) throw new HttpError(404, 'not_found', N_('No such item icon sheet'))
     res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'private, max-age=604800, immutable' })
     res.end(png)
   }
@@ -1426,20 +1481,20 @@ export class PanelServer {
   /** 它看过的一张图（对话日志里的）。 */
   private pictureFile(res: http.ServerResponse, url: URL): void {
     const bytes = this.deps.pictures?.get(url.searchParams.get('id') ?? '')
-    if (!bytes) throw new HttpError(404, 'not_found', '这张图已经清理掉了')
+    if (!bytes) throw new HttpError(404, 'not_found', N_('This picture has been cleaned up'))
     res.writeHead(200, { 'Content-Type': pictureMediaType(bytes), 'Content-Length': bytes.length, 'Cache-Control': 'private, max-age=3600' })
     res.end(bytes)
   }
 
   private draftName(raw: unknown): string {
-    if (typeof raw !== 'string' || raw.length === 0) throw new HttpError(400, 'bad_request', '需要草稿的名字')
+    if (typeof raw !== 'string' || raw.length === 0) throw new HttpError(400, 'bad_request', N_('The draft name is required'))
     return raw
   }
 
   private draftDelete(body: Record<string, unknown>): unknown {
     const name = this.draftName(body.name)
     const removed = this.deps.design.drafts.remove(name)
-    if (removed) this.deps.log.add({ kind: 'info', text: `在面板上删除了草稿 ${name}。` })
+    if (removed) this.deps.log.add({ kind: 'info', text: _('Draft {{name}} was deleted on the panel.', { name }) })
     return { removed, ...(this.draftList() as object) }
   }
 
@@ -1447,18 +1502,22 @@ export class PanelServer {
   private async draftPublish(body: Record<string, unknown>): Promise<unknown> {
     const name = this.draftName(body.name)
     const record = this.deps.design.drafts.get(name)
-    if (!record) throw new HttpError(404, 'not_found', '没有这张草稿')
+    if (!record) throw new HttpError(404, 'not_found', N_('No such draft'))
     const file = toSchematic(record.draft)
-    if (file.length > SCHEMATIC_MAX_BYTES) throw new HttpError(413, 'too_large', `这张草稿转成图纸有 ${(file.length / 1024 / 1024).toFixed(1)} MiB，图纸最大 ${SCHEMATIC_MAX_BYTES / 1024 / 1024} MiB`)
+    if (file.length > SCHEMATIC_MAX_BYTES) throw new HttpError(413, 'too_large', N_('As a schematic this draft is {{size}} MiB; a schematic is at most {{max}} MiB'), { size: (file.length / 1024 / 1024).toFixed(1), max: SCHEMATIC_MAX_BYTES / 1024 / 1024 })
     let saved: Awaited<ReturnType<BridgeApi['blueprintPut']>>
     try {
       saved = await this.deps.bridge.blueprintPut(this.blueprintName(name), file.toString('base64'))
     } catch (e) {
-      if (e instanceof BridgeError && e.code === 'bad_request') throw new HttpError(400, 'bad_blueprint', `游戏那边没收下这张图纸：${e.message}`)
+      if (e instanceof BridgeError && e.code === 'bad_request') throw new HttpError(400, 'bad_blueprint', N_('The game side did not accept this schematic: {{message}}'), { message: e.message })
       throw e
     }
     this.blueprintViews.forget(saved.name ?? this.blueprintName(name))
-    this.deps.log.add({ kind: 'info', text: `在面板上把草稿 ${name} 发布成了图纸（${saved.blocks ?? '?'} 个方块）。` })
+    const vars = { name, blocks: saved.blocks ?? '?' }
+    this.deps.log.add({
+      kind: 'info',
+      text: saved.blocks === 1 ? _('Draft {{name}} was published as a schematic on the panel (1 block).', vars) : _('Draft {{name}} was published as a schematic on the panel ({{blocks}} blocks).', vars),
+    })
     return { saved }
   }
 
@@ -1471,14 +1530,14 @@ export class PanelServer {
   private imageUpload(body: Record<string, unknown>): unknown {
     const name = typeof body.name === 'string' ? body.name.trim() : ''
     const data = typeof body.data === 'string' ? body.data : ''
-    if (data.length === 0) throw new HttpError(400, 'bad_request', '没有收到图片内容')
-    if (data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, 'bad_request', '图片内容必须是 base64')
+    if (data.length === 0) throw new HttpError(400, 'bad_request', N_('No image content was received'))
+    if (data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, 'bad_request', N_('The image content must be base64'))
     try {
       const saved = this.deps.design.images.save(name, Buffer.from(data, 'base64'))
-      this.deps.log.add({ kind: 'info', text: `在面板上传了图片 ${saved.name}（${saved.width}×${saved.height}）。` })
+      this.deps.log.add({ kind: 'info', text: _('Image {{name}} was uploaded on the panel ({{width}}×{{height}}).', { name: saved.name, width: saved.width, height: saved.height }) })
       return { saved, ...(this.imageList() as object) }
     } catch (e) {
-      if (e instanceof DesignStoreError) throw new HttpError(400, 'bad_image', e.message)
+      if (e instanceof DesignStoreError) throw new HttpError(400, 'bad_image', CAUSE_ONLY, undefined, e)
       throw e
     }
   }
@@ -1486,14 +1545,14 @@ export class PanelServer {
   private imageDelete(body: Record<string, unknown>): unknown {
     const name = typeof body.name === 'string' ? body.name : ''
     const removed = this.deps.design.images.remove(name)
-    if (removed) this.deps.log.add({ kind: 'info', text: `在面板上删除了图片 ${name}。` })
+    if (removed) this.deps.log.add({ kind: 'info', text: _('Image {{name}} was deleted on the panel.', { name }) })
     return { removed, ...(this.imageList() as object) }
   }
 
   /** 图片本身（给页面上的 <img> 用）。名字由 ImageStore 校验，出不了图片目录。 */
   private imageFile(res: http.ServerResponse, url: URL): void {
     const png = this.deps.design.images.png(url.searchParams.get('name') ?? '')
-    if (!png) throw new HttpError(404, 'not_found', '没有这张图片')
+    if (!png) throw new HttpError(404, 'not_found', N_('No such image'))
     res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length })
     res.end(png)
   }
@@ -1524,17 +1583,17 @@ export class PanelServer {
 
   private feedbackGet(id: string): FeedbackReport {
     const report = this.deps.feedback.get(id)
-    if (!report) throw new HttpError(404, 'not_found', '意见簿里没有这一条')
+    if (!report) throw new HttpError(404, 'not_found', N_('The feedback book has no such entry'))
     return report
   }
 
   private feedbackStatus(body: Record<string, unknown>): unknown {
     const status = body.status
     if (typeof body.id !== 'string' || (status !== 'new' && status !== 'seen' && status !== 'handled')) {
-      throw new HttpError(400, 'bad_request', '需要 id 和 status（new、seen 或 handled）')
+      throw new HttpError(400, 'bad_request', N_('id and status (new, seen or handled) are required'))
     }
     const report = this.deps.feedback.setStatus(body.id, status)
-    if (!report) throw new HttpError(404, 'not_found', '意见簿里没有这一条')
+    if (!report) throw new HttpError(404, 'not_found', N_('The feedback book has no such entry'))
     this.overviewCache = undefined
     return { report, unread: this.deps.feedback.unread() }
   }
@@ -1584,17 +1643,22 @@ export class PanelServer {
   private updateBridge(body: Record<string, unknown>): unknown {
     const port = typeof body.port === 'string' && body.port.trim() !== '' ? Number(body.port) : body.port
     if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) {
-      throw new HttpError(400, 'bad_request', '端口必须是 1–65535 的整数')
+      throw new HttpError(400, 'bad_request', N_('The port must be a whole number from 1 to 65535'))
     }
-    if (typeof body.tokenFile !== 'string') throw new HttpError(400, 'bad_request', '需要口令文件路径（可以留空）')
+    if (typeof body.tokenFile !== 'string') throw new HttpError(400, 'bad_request', N_('The token file path is required (it can be empty)'))
     const tokenFile = body.tokenFile.trim()
-    if (tokenFile.length > 1000 || /[\0\r\n]/.test(tokenFile)) throw new HttpError(400, 'bad_request', '口令文件路径不合法')
+    if (tokenFile.length > 1000 || /[\0\r\n]/.test(tokenFile)) throw new HttpError(400, 'bad_request', N_('The token file path is not valid'))
     this.deps.config.update((c) => {
       c.bridge.port = port
       c.bridge.tokenFile = tokenFile
     })
     this.overviewCache = undefined
-    this.deps.log.add({ kind: 'info', text: `在面板上改了 bridge 设置：端口 ${port}，口令文件 ${tokenFile || '（未配置）'}。` })
+    this.deps.log.add({
+      kind: 'info',
+      text: tokenFile
+        ? _('The bridge settings were changed on the panel: port {{port}}, token file {{file}}.', { port, file: tokenFile })
+        : _('The bridge settings were changed on the panel: port {{port}}, no token file.', { port }),
+    })
     return this.settings()
   }
 
@@ -1603,21 +1667,21 @@ export class PanelServer {
     const key = req.socket.remoteAddress ?? 'unknown'
     const now = this.now()
     const wait = this.limiter.retryAfter(key, now)
-    if (wait > 0) throw new HttpError(429, 'too_many_attempts', `口令输错太多次，请 ${Math.ceil(wait / 1000)} 秒后再试`)
+    if (wait > 0) throw tooManyAttempts(wait)
     const panel = this.deps.config.get().panel
     if (!checkPassword(body.current, panel.password)) {
       this.limiter.fail(key, now)
-      throw new HttpError(403, 'wrong_password', '当前口令不对')
+      throw new HttpError(403, 'wrong_password', N_('The current password is wrong'))
     }
     const next = typeof body.next === 'string' ? body.next : ''
-    if (next.length < PASSWORD_MIN_CHARS) throw new HttpError(400, 'bad_request', `新口令至少 ${PASSWORD_MIN_CHARS} 个字符`)
+    if (next.length < PASSWORD_MIN_CHARS) throw new HttpError(400, 'bad_request', N_('The new password needs at least {{min}} characters'), { min: PASSWORD_MIN_CHARS })
     if (next.length > 200 || next !== next.trim() || /[\0\r\n]/.test(next)) {
-      throw new HttpError(400, 'bad_request', '新口令不能以空格开头或结尾，不能换行，最长 200 个字符')
+      throw new HttpError(400, 'bad_request', N_('The new password cannot start or end with a space or contain a line break, and is at most 200 characters'))
     }
     const updated = this.deps.config.update((c) => {
       c.panel.password = next
     }).panel
-    this.deps.log.add({ kind: 'info', text: '面板口令已在面板上修改，其他地方的登录都已失效。' })
+    this.deps.log.add({ kind: 'info', text: _('The panel password was changed on the panel; every other login is now signed out.') })
     res.setHeader('Set-Cookie', sessionCookie(createSessionValue(updated.sessionSecret, updated.password, now), { secure: this.isSecure(req), name: sessionCookieName(req) }))
     this.json(res, 200, { ok: true })
   }
@@ -1634,12 +1698,12 @@ export class PanelServer {
 
   private memorySet(body: Record<string, unknown>): unknown {
     if (typeof body.key !== 'string' || typeof body.text !== 'string') {
-      throw new HttpError(400, 'bad_request', '需要 key 和 text')
+      throw new HttpError(400, 'bad_request', N_('key and text are required'))
     }
     try {
       this.deps.memory.set(body.key, body.text, this.now())
     } catch (e) {
-      throw new HttpError(400, 'bad_request', `没存上：${errorText(e)}`)
+      throw new HttpError(400, 'bad_request', N_('Not saved: {{error}}'), undefined, e)
     }
     // 改名：新键存好后删掉旧键
     if (typeof body.previousKey === 'string' && body.previousKey.trim() !== body.key.trim()) {
@@ -1649,7 +1713,7 @@ export class PanelServer {
   }
 
   private memoryDelete(body: Record<string, unknown>): unknown {
-    if (typeof body.key !== 'string') throw new HttpError(400, 'bad_request', '需要 key')
+    if (typeof body.key !== 'string') throw new HttpError(400, 'bad_request', N_('key is required'))
     this.deps.memory.delete(body.key)
     return this.memoryList()
   }

@@ -121,7 +121,7 @@ async function main(): Promise<number> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aiplayer-live-'))
   fs.chmodSync(dataDir, 0o700)
   let brain = await startBrain(dataDir)
-  const password = /已生成面板访问口令：(\S+)/.exec(brain.output())![1]!
+  const password = /generated the panel password: (\S+)/.exec(brain.output())![1]!
   say(`大脑已启动，面板 ${brain.origin}，数据目录 ${dataDir}`)
 
   const outcomes: Outcome[] = []

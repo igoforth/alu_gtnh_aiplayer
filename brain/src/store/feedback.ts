@@ -172,7 +172,7 @@ export class FeedbackStore {
     try {
       appendLine(this.file, JSON.stringify(event))
     } catch (e) {
-      console.error('[feedback] 写意见簿失败：', e instanceof Error ? e.message : e)
+      console.error('[feedback] could not write the feedback book:', e instanceof Error ? e.message : e)
     }
   }
 

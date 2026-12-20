@@ -15,6 +15,8 @@ import type { BlockKind, BlockLooks, Corner, Scene, Side, ViewSpec, VoxelGrid } 
 import { BLUEPRINT_READ_MAX_CELLS, PLAN_PICTURE_MAX_SIDE, boxSize, readPlanCells, readPlanHead } from '../tools/blueprint.ts'
 import type { BlueprintData, PlanBox } from '../tools/blueprint.ts'
 import { dataWithLocalNames, nameOf } from '../tools/format.ts'
+import { N_ } from '../i18n/index.ts'
+import { CAUSE_ONLY } from './data-api.ts'
 import type { Reject } from './data-api.ts'
 
 /** 怎么看（简图那四种）：从地址里读出来。层号是盒子里的 y（layers 是这个盒子从第几层到第几层），换成画的时候的第几层。 */
@@ -23,19 +25,19 @@ export function pictureRequest(q: URLSearchParams, layers: [number, number], rej
   const from = q.get('from')
   let spec: ViewSpec
   if (view === 'iso') {
-    if (from !== null && !(CORNERS as readonly string[]).includes(from)) return reject(400, 'bad_request', `立体图的 from 是四个角之一：${CORNERS.join('、')}`)
+    if (from !== null && !(CORNERS as readonly string[]).includes(from)) return reject(400, 'bad_request', N_('For the isometric view, from is one of the four corners: {{corners}}'), { corners: CORNERS })
     spec = { view, from: (from as Corner | null) ?? 'southeast' }
   } else if (view === 'side') {
-    if (from !== null && !(SIDES as readonly string[]).includes(from)) return reject(400, 'bad_request', `立面图的 from 是四边之一：${SIDES.join('、')}`)
+    if (from !== null && !(SIDES as readonly string[]).includes(from)) return reject(400, 'bad_request', N_('For the side view, from is one of the four sides: {{sides}}'), { sides: SIDES })
     spec = { view, from: (from as Side | null) ?? 'south' }
   } else if (view === 'layer') {
     const layer = Number(q.get('layer') ?? String(layers[0]))
-    if (!Number.isInteger(layer) || layer < layers[0] || layer > layers[1]) return reject(400, 'bad_request', `这一张的层是 ${layers[0]} 到 ${layers[1]}`)
+    if (!Number.isInteger(layer) || layer < layers[0] || layer > layers[1]) return reject(400, 'bad_request', N_("This picture's layers are {{from}} to {{to}}"), { from: layers[0], to: layers[1] })
     spec = { view, layer: layer - layers[0] }
   } else if (view === 'top') {
     spec = { view }
   } else {
-    return reject(400, 'bad_request', 'view 是 iso、top、side、layer 之一')
+    return reject(400, 'bad_request', N_('view is one of iso, top, side, layer'))
   }
   const wanted = Number(q.get('size') ?? PICTURE_MAX_SIZE)
   const size = Number.isFinite(wanted) ? Math.max(64, Math.min(PICTURE_MAX_SIZE, Math.round(wanted))) : PICTURE_MAX_SIZE
@@ -164,10 +166,10 @@ export class BlueprintViews {
     const name = this.planName(q)
     const stamp = q.get('t') ?? ''
     const m = /^(\d+)×(\d+)×(\d+)-(\d+)$/.exec(stamp)
-    if (!m) return reject(400, 'bad_request', '小图的地址里 t 要写成列表里的“尺寸-方块数”，如 11×12×12-496')
+    if (!m) return reject(400, 'bad_request', N_('In a thumbnail address, t must be the "size-blocks" from the list, such as 11×12×12-496'))
     const [x, y, z] = [Number(m[1]), Number(m[2]), Number(m[3])]
     if (x * y * z > BLUEPRINT_READ_MAX_CELLS || Math.max(x, y, z) > PLAN_PICTURE_MAX_SIDE) {
-      return reject(400, 'too_large', `大图纸（${x}×${y}×${z}，${x * y * z} 格），列表里不画小图：点“查看”才读`)
+      return reject(400, 'too_large', N_('A large schematic ({{x}}×{{y}}×{{z}}, {{cells}} cells) gets no thumbnail in the list: click "View" to read it'), { x, y, z, cells: x * y * z })
     }
     const { spec, size, plain } = pictureRequest(q, [0, Math.max(0, y - 1)], reject)
     const how = JSON.stringify([spec, size, plain])
@@ -190,7 +192,7 @@ export class BlueprintViews {
     try {
       png = renderView(got.grid, this.deps.looks(), spec, { maxSize: size, plain, title: /^[\x20-\x7e]+$/.test(got.head.name) ? `Blueprint "${got.head.name}"` : 'Blueprint' }).png
     } catch (e) {
-      if (e instanceof GridError) return reject(400, 'bad_request', e.message)
+      if (e instanceof GridError) return reject(400, 'bad_request', CAUSE_ONLY, undefined, e)
       throw e
     }
     // 记在读到的那一份的“尺寸-方块数”下（列表要是旧的，下次带着新的来就对上了）
@@ -216,7 +218,7 @@ export class BlueprintViews {
   /** 地址里的图纸名（不带路径；带着 .schematic 的去掉）。 */
   private planName(q: URLSearchParams): string {
     const name = (q.get('name') ?? '').trim().replace(/\.schematic$/i, '')
-    if (name.length === 0 || name.length > NAME_MAX_CHARS || name.includes('..') || /[/\\]/.test(name)) return this.deps.reject(400, 'bad_request', '需要图纸的名字（不带路径）')
+    if (name.length === 0 || name.length > NAME_MAX_CHARS || name.includes('..') || /[/\\]/.test(name)) return this.deps.reject(400, 'bad_request', N_('The schematic name (without a path) is required'))
     return name
   }
 
@@ -232,7 +234,7 @@ export class BlueprintViews {
       const text = q.get(k)
       if (text === null || text === '') continue
       const n = Number(text)
-      if (!Number.isInteger(n) || n < 0) return reject(400, 'bad_request', `${k} 要写成 0 或正的整数（图纸里的位置，从最低角的 0 数起）`)
+      if (!Number.isInteger(n) || n < 0) return reject(400, 'bad_request', N_('{{name}} must be 0 or a positive whole number (a position in the schematic, counted from 0 at the lowest corner)'), { name: k })
       asked[k] = n
     }
     const key = `${name}\n${JSON.stringify(asked)}`
@@ -267,15 +269,15 @@ export class BlueprintViews {
     const reject = this.deps.reject
     const head = await readPlanHead(this.deps.bridge, name)
     const { size } = head
-    if (!(size.x > 0 && size.y > 0 && size.z > 0)) return reject(502, 'bad_answer', `游戏那边给的图纸 ${name} 没有尺寸`)
+    if (!(size.x > 0 && size.y > 0 && size.z > 0)) return reject(502, 'bad_answer', N_('The schematic {{name}} from the game side has no size'), { name })
     // 每根轴：从给的那一头起（不给是 0），到给的另一头（不给就到边，但最多 256 格）
     const range = (axis: 'x' | 'y' | 'z'): [number, number] => {
       const max = size[axis] - 1
       const lo = asked[`${axis}1`] ?? 0
       const hi = Math.min(max, asked[`${axis}2`] ?? lo + PLAN_PICTURE_MAX_SIDE - 1)
-      if (lo > max) return reject(400, 'bad_request', `${axis}1 是 ${lo}，这张图纸的 ${axis} 是 0 到 ${max}`)
-      if (hi < lo) return reject(400, 'bad_request', `${axis}2（${hi}）比 ${axis}1（${lo}）小`)
-      if (hi - lo + 1 > PLAN_PICTURE_MAX_SIDE) return reject(400, 'bad_request', `一次最多看每边 ${PLAN_PICTURE_MAX_SIDE} 格，${axis} ${lo} 到 ${hi} 是 ${hi - lo + 1} 格`)
+      if (lo > max) return reject(400, 'bad_request', N_('{{axis}}1 is {{low}}, but this schematic\'s {{axis}} runs from 0 to {{max}}'), { axis, low: lo, max })
+      if (hi < lo) return reject(400, 'bad_request', N_('{{axis}}2 ({{high}}) is less than {{axis}}1 ({{low}})'), { axis, high: hi, low: lo })
+      if (hi - lo + 1 > PLAN_PICTURE_MAX_SIDE) return reject(400, 'bad_request', N_('At most {{max}} cells per side can be viewed at once; {{axis}} {{low}} to {{high}} is {{cells}} cells'), { max: PLAN_PICTURE_MAX_SIDE, axis, low: lo, high: hi, cells: hi - lo + 1 })
       return [lo, hi]
     }
     const [x1, x2] = range('x')
@@ -286,7 +288,7 @@ export class BlueprintViews {
     try {
       cells = await readPlanCells(this.deps.bridge, name, box)
     } catch (e) {
-      if (e instanceof GridError) return reject(502, 'bad_answer', `游戏那边给的图纸数据读不出来：${e.message}`)
+      if (e instanceof GridError) return reject(502, 'bad_answer', N_('The schematic data from the game side cannot be read: {{error}}'), undefined, e)
       throw e
     }
     const hash = crypto.createHash('sha1')

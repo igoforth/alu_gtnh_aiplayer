@@ -1,0 +1,53 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "A reminder it set is due"
+msgstr "它定的提醒到点了"
+
+msgid "Brain upgrade: from this start on, the brain has a talk line and a work line. The old conversation history and unfinished events go to the work line (the queued \"someone spoke\" events go to the talk line), and the talk line starts with an empty history; memory and manuals are shared by both lines and are still there."
+msgstr "大脑升级：从这次启动起分成对话线和干活线。原来的对话历史和没处理完的事归干活线（里面排着的“有人说话”归对话线），对话线从空历史开始；记忆和手册两条线共用，照常在。"
+
+msgid "Cannot read the bridge token file {{file}} ({{code}}). The file appears once the game server has started with the mod"
+msgstr "读不到 bridge 口令文件 {{file}}（{{code}}）。游戏服务器带着 mod 启动过一次才会有这个文件"
+
+msgid "Connected to the game server (mod {{version}})."
+msgstr "已连上游戏服务器（mod {{version}}）。"
+
+msgid "Lost the connection to the game server ({{error}}); reconnecting."
+msgstr "和游戏服务器的连接断了（{{error}}），正在重连。"
+
+msgid "Lost the connection to the game server; reconnecting."
+msgstr "和游戏服务器的连接断了，正在重连。"
+
+msgid "The bridge connection settings changed; reconnecting with the new settings."
+msgstr "bridge 的连接设置改了，正在按新的设置重连。"
+
+msgid "The bridge token file {{file}} is empty"
+msgstr "bridge 口令文件 {{file}} 是空的"
+
+msgid "The handshake failed: {{error}}"
+msgstr "握手失败：{{error}}"
+
+msgid "The token was refused (unauthorized): {{error}}"
+msgstr "口令被拒绝（unauthorized）：{{error}}"
+
+msgid "Tried to bring {{name}} online, but it failed: {{error}}"
+msgstr "想让 {{name}} 上线但没成功：{{error}}"
+
+msgid "{{file}} does not look like a bridge token file (the token is one line of characters with no spaces)"
+msgstr "{{file}} 看起来不是 bridge 口令文件（口令应该是一行不带空格的字符）"
+
+msgid "{{name}} was not online after connecting to the game, so it was brought online."
+msgstr "连上游戏后发现 {{name}} 不在线，已经让它上线。"
+
+msgid "{{name}} was taken offline (reason unknown). It stays offline until someone clicks \"Go online\" on the panel."
+msgstr "{{name}} 被弄下线了（原因不明）。它会一直保持下线，直到有人在面板上点“上线”。"
+
+msgid "{{name}} was taken offline ({{reason}}). It stays offline until someone clicks \"Go online\" on the panel."
+msgstr "{{name}} 被弄下线了（{{reason}}）。它会一直保持下线，直到有人在面板上点“上线”。"
+
+msgid "… (truncated; originally {{length}} characters)"
+msgstr "…（已截断，原长 {{length}} 字符）"

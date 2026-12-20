@@ -1,10 +1,13 @@
 // 活动日志：聊天、模型文本、工具调用和结果、错误。
 // 内存里留最近一段给面板实时看（SSE），同时按天追加到 logs/activity-YYYY-MM-DD.jsonl。
+// i18n-domain: agent
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { appendLine, ensureDir } from './files.ts'
 import { isRecord, localDateKey } from '../util.ts'
+import { LANGUAGES, N_, translator } from '../i18n/index.ts'
+import { t } from '../i18n/agent.ts'
 
 export type ActivityKind =
   | 'chat' // 游戏里别人说的话
@@ -188,6 +191,30 @@ export const DETAIL_MAX = 8000
 /** 按天存的文件留最近这么多个（有记录的日子才有文件）。 */
 export const LOG_KEEP_DAYS = 14
 
+/**
+ * The note add() leaves at the end of a cut detail. Entries are stored as text and the model reads them back
+ * (read_log), so the note is written in the bot's language when the entry is added.
+ */
+const CUT_NOTE = N_('… (truncated; originally {{length}} characters)')
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** The cut note in every language: an entry keeps the language it was written in. */
+let cutNotes: RegExp[] | undefined
+
+/** A detail without the note add() left at its end, and how long it was before it was cut. */
+export function cutDetail(detail: string): { text: string; original?: number } {
+  cutNotes ??= LANGUAGES.map((lang) => {
+    const [before = '', after = ''] = translator('agent', lang)(CUT_NOTE, { length: '\u0000' }).split('\u0000')
+    return new RegExp(`\\n${escapeRegExp(before)}(\\d+)${escapeRegExp(after)}$`)
+  })
+  for (const note of cutNotes) {
+    const m = note.exec(detail)
+    if (m) return { text: detail.slice(0, m.index), original: Number(m[1]) }
+  }
+  return { text: detail }
+}
+
 export class ActivityLog {
   private readonly dir: string | undefined
   private readonly memoryLimit: number
@@ -209,7 +236,7 @@ export class ActivityLog {
   add(input: ActivityInput): ActivityEntry {
     const entry: ActivityEntry = { ...input, id: this.nextId++, time: input.time ?? Date.now() }
     if (entry.detail !== undefined && entry.detail.length > DETAIL_MAX) {
-      entry.detail = `${entry.detail.slice(0, DETAIL_MAX)}\n…（已截断，原长 ${entry.detail.length} 字符）`
+      entry.detail = `${entry.detail.slice(0, DETAIL_MAX)}\n${t(CUT_NOTE, { length: entry.detail.length })}`
     }
     this.entries.push(entry)
     if (this.entries.length > this.memoryLimit) this.entries.splice(0, this.entries.length - this.memoryLimit)
@@ -217,7 +244,7 @@ export class ActivityLog {
       try {
         appendLine(path.join(this.dir, `activity-${localDateKey(entry.time)}.jsonl`), JSON.stringify(entry))
       } catch (e) {
-        console.error('[log] 写活动日志失败：', e instanceof Error ? e.message : e)
+        console.error('[log] could not write the activity log:', e instanceof Error ? e.message : e)
       }
     }
     for (const fn of this.listeners) {
@@ -244,7 +271,7 @@ export class ActivityLog {
       try {
         appendLine(path.join(this.dir, `activity-${localDateKey(entry.time)}.jsonl`), JSON.stringify(entry))
       } catch (e) {
-        console.error('[log] 写活动日志失败：', e instanceof Error ? e.message : e)
+        console.error('[log] could not write the activity log:', e instanceof Error ? e.message : e)
       }
     }
     for (const fn of this.listeners) {

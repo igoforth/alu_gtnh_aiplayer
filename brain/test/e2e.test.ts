@@ -94,8 +94,8 @@ it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启
 
   // 1. 启动输出里有面板地址和首次生成的口令
   const started = await waitFor('brain startup output', () => {
-    const url = /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())
-    const pw = /已生成面板访问口令：(\S+)/.exec(brain.output())
+    const url = /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())
+    const pw = /generated the panel password: (\S+)/.exec(brain.output())
     return url && pw ? { origin: url[1]!, password: pw[1]! } : undefined
   }, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   const { origin, password } = started
@@ -361,7 +361,7 @@ it('端到端：主人在面板上传图纸 → 叫它照着盖 → 先对比（
     tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
-  const origin = await waitFor('panel address', () => /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
 
   // 1. 主人登录面板，在“图纸”页上传一张图纸：4×3×4 的石砖小屋（地板加两层墙），屋里一个箱子
@@ -649,7 +649,7 @@ it('端到端：主人在面板写了一本手册，然后问“任务书下一�
     tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
-  const origin = await waitFor('panel address', () => /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
 
   // 1. 面板的“手册”页：默认手册都在；主人新写一本
@@ -795,7 +795,7 @@ it('端到端：主人在面板传一张图，叫它做成像素画 → 它写�
     tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
-  const origin = await waitFor('panel address', () => /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   let cookie = ''
   const call = async (method: string, route: string, body?: unknown) => {
@@ -904,7 +904,7 @@ it('端到端：它干活时往意见簿里记了一条 → 主人在面板上�
     tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
-  const origin = await waitFor('panel address', () => /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
 
   llm.enqueue(
@@ -984,7 +984,7 @@ it('端到端：两条线各用各的模型，主人在面板上只换了干活�
     tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
-  const origin = await waitFor('panel address', () => /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   let cookie = ''
   const call = async (method: string, route: string, body?: unknown) => {
@@ -1082,7 +1082,7 @@ it('端到端：主人让它看看周围 → 它要一张简图 → 能看图的
     tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}\n--- rejected by the mock llm ---\n${JSON.stringify(llm.rejected)}`
-  const origin = await waitFor('panel address', () => /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   let cookie = ''
   const call = async (method: string, route: string, body?: unknown) => {
@@ -1553,7 +1553,7 @@ it('端到端：例程在后台跑的时候，主人在面板概览页看得到�
     tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
-  const origin = await waitFor('panel address', () => /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   let cookie = ''
   const call = async (method: string, route: string, body?: unknown) => {
@@ -1832,7 +1832,7 @@ it('端到端：自动上下线开着 → 服务器上没有真人、它也没�
     assert.equal(res.status, 200, `${method} ${route} → ${res.status} ${JSON.stringify(json)}${diag()}`)
     return { json, headers: res.headers }
   }
-  const panelUp = () => waitFor('the panel address', () => /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  const panelUp = () => waitFor('the panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   const logged = async (): Promise<string[]> => ((await call('GET', '/log')).json.entries as { text: string }[]).map((e) => e.text)
   /** 活动日志里出现这一条为止（下线、上线的那一条是身体答应以后才记的）。 */
   const untilLogged = async (text: string): Promise<string[]> => {
@@ -2026,7 +2026,7 @@ it('端到端：面板拿到的数据——模型还在想时状态里看得出�
     tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
-  const origin = await waitFor('panel address', () => /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   let cookie = ''
   const call = async (method: string, route: string, body?: unknown) => {
@@ -2240,7 +2240,7 @@ it('端到端：带着只有一条线时留下的数据目录启动 → 配置�
     tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
-  const origin = await waitFor('panel address', () => /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   let cookie = ''
   const call = async (method: string, route: string, body?: unknown) => {
     const res = await fetch(`${origin}/api${route}`, {
@@ -2294,7 +2294,7 @@ it('端到端：带着只有一条线时留下的数据目录启动 → 配置�
   t.onTestFinished(() => {
     if (again.child.exitCode === null) again.child.kill('SIGKILL')
   })
-  const origin2 = await waitFor('panel address after the restart', () => /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(again.output())?.[1], 15_000)
+  const origin2 = await waitFor('panel address after the restart', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(again.output())?.[1], 15_000)
   const res = await fetch(`${origin2}/api/login`, { method: 'POST', headers: { origin: origin2, 'content-type': 'application/json' }, body: JSON.stringify({ password: 'preset-password-for-e2e' }) })
   const cookie2 = res.headers.getSetCookie()[0]!.split(';')[0]!
   const page2 = (await (await fetch(`${origin2}/api/log`, { headers: { cookie: cookie2 } })).json()) as { entries: { text: string }[] }

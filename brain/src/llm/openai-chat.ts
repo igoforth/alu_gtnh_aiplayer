@@ -1,3 +1,4 @@
+// i18n-domain: server (the adapter's label and option descriptions are shown in the panel's provider settings)
 // OpenAI 兼容的 Chat Completions 接口：POST {baseUrl}/chat/completions
 //
 // 开关（ProviderConfig.options）：
@@ -25,6 +26,7 @@ import type {
   Usage,
 } from './types.ts'
 import { errorText } from '../util.ts'
+import { N_ } from '../i18n/index.ts'
 
 export const OPENAI_CHAT_KIND = 'openai-chat'
 
@@ -271,26 +273,26 @@ async function listOpenAiModels(config: ProviderConfig, deps: AdapterDeps & { si
 }
 
 export const openaiChat: Adapter = {
-  label: 'OpenAI 兼容（Chat Completions）',
+  label: N_('OpenAI-compatible (Chat Completions)'),
   baseUrlExample: 'https://api.openai.com/v1',
   options: [
     {
       key: 'maxTokensField',
-      description: '输出上限用哪个字段名。较新的 OpenAI 模型要 max_completion_tokens',
+      description: N_('Which field name sets the output limit. Newer OpenAI models need max_completion_tokens'),
       type: 'enum',
       values: ['max_tokens', 'max_completion_tokens'],
       default: 'max_tokens',
     },
     {
       key: 'systemRole',
-      description: '系统提示词用哪个角色发送',
+      description: N_('Which role sends the system prompt'),
       type: 'enum',
       values: ['system', 'developer'],
       default: 'system',
     },
     {
       key: 'replayReasoning',
-      description: '把响应里的 reasoning_content 在后续请求里带回去（个别服务要求）',
+      description: N_('Send the reasoning_content from responses back in later requests (a few services require it)'),
       type: 'boolean',
       default: false,
     },

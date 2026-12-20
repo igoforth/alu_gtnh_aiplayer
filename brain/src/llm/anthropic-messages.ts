@@ -1,3 +1,4 @@
+// i18n-domain: server (the adapter's label and option descriptions are shown in the panel's provider settings)
 // Anthropic 兼容的 Messages 接口：POST {baseUrl}/v1/messages
 //
 // 开关（ProviderConfig.options）：
@@ -24,6 +25,7 @@ import type {
   StopReason,
   Usage,
 } from './types.ts'
+import { N_ } from '../i18n/index.ts'
 
 export const ANTHROPIC_KIND = 'anthropic-messages'
 export const ANTHROPIC_VERSION = '2023-06-01'
@@ -229,12 +231,12 @@ async function listAnthropicModels(config: ProviderConfig, deps: AdapterDeps & {
 }
 
 export const anthropicMessages: Adapter = {
-  label: 'Anthropic 兼容（Messages）',
+  label: N_('Anthropic-compatible (Messages)'),
   baseUrlExample: 'https://api.anthropic.com',
   options: [
     {
       key: 'authStyle',
-      description: 'API key 放在哪个请求头。第三方网关常用 bearer',
+      description: N_('Which request header carries the API key. Third-party gateways often use bearer'),
       type: 'enum',
       values: ['x-api-key', 'bearer'],
       default: 'x-api-key',
@@ -242,13 +244,13 @@ export const anthropicMessages: Adapter = {
     },
     {
       key: 'promptCaching',
-      description: '给系统提示词和工具定义加缓存标记（省钱）',
+      description: N_('Mark the system prompt and tool definitions for caching (saves money)'),
       type: 'boolean',
       default: true,
     },
     {
       key: 'cacheConversation',
-      description: '同时缓存对话历史：一轮里多步工具调用时更省。需要上一项开着',
+      description: N_('Cache the conversation history too: saves more when a turn makes several tool calls. Needs the option above turned on'),
       type: 'boolean',
       default: false,
     },

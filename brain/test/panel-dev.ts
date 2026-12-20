@@ -1221,7 +1221,7 @@ async function main(): Promise<void> {
     const text = chunk.toString()
     // 口令不往终端上打
     for (const line of text.split('\n')) if (line.trim() && !line.includes('访问口令')) console.log(`[brain] ${line}`)
-    if (!ready && text.includes('面板地址')) {
+    if (!ready && text.includes('panel address')) {
       ready = true
       void seedBrain().then(
         () => console.log(`[dev] 面板：http://127.0.0.1:${PROXY_PORT}/  （${SHAPE !== 'real' ? `假数据，${LINES} 条线，场景 ${scene}` : '大脑真实给的数据'}；口令在 GET /__dev 里）`),

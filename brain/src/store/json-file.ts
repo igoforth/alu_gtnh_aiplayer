@@ -48,7 +48,7 @@ export class JsonFile<T> {
     try {
       this.flush()
     } catch (e) {
-      console.error(`[store] 写 ${this.file} 失败，${this.retryMs} ms 后重试：${(e as Error).message}`)
+      console.error(`[store] could not write ${this.file}, retrying in ${this.retryMs} ms: ${(e as Error).message}`)
       this.schedule(this.retryMs)
     }
   }

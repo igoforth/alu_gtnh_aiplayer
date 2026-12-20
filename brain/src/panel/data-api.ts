@@ -22,9 +22,21 @@ import type { TodoApplied, TodoBy, TodoEdit, TodoItem } from '../store/todo.ts'
 import { todoLine } from '../tools/todo.ts'
 import type { LineName } from '../tools/index.ts'
 import { errorText } from '../util.ts'
+import { N_ } from '../i18n/index.ts'
+import type { Translate } from '../i18n/index.ts'
 
-/** 出错时怎么回（server.ts 给的是抛它自己的 HttpError）。 */
-export type Reject = (status: number, code: string, message: string) => never
+/** Placeholders of a panel error. A list is joined with the request language's separator when the error is sent. */
+export type PanelVars = Record<string, string | number | boolean | readonly string[]>
+
+/**
+ * 出错时怎么回（server.ts 给的是抛它自己的 HttpError）。
+ * `message` is an English key marked with N_, translated into the request's language when the answer is sent. A `cause`
+ * (a lower layer's error) fills the key's {{error}}: a TextError by its own key, any other error as it reads.
+ */
+export type Reject = (status: number, code: string, message: string, vars?: PanelVars, cause?: unknown) => never
+
+/** A message that is only its cause: the lower layer's error passed on as it is (see Reject). */
+export const CAUSE_ONLY = '{{error}}'
 
 export const LOG_PAGE_DEFAULT = 300
 export const LOG_PAGE_MAX = 500
@@ -63,13 +75,13 @@ export function runList(runs: RunLogStore | undefined, params: URLSearchParams):
  * next 是下一页的 after；还在跑的运行，文件在长，拿 next 接着读就是新追加的。
  */
 export function runRecords(runs: RunLogStore | undefined, params: URLSearchParams, reject: Reject): { file: string; total: number; next: number; records: unknown[] } {
-  if (!runs) return reject(404, 'not_found', '这个大脑没有存程序运行的明细')
+  if (!runs) return reject(404, 'not_found', N_('This brain keeps no program run records'))
   const id = params.get('id') ?? ''
   const file = params.get('file') ?? (/^[a-z]\d+$/.test(id) ? runs.find(id) : undefined)
-  if (!file) return reject(404, 'not_found', id ? `没有编号是 ${id} 的运行记录` : '需要 file（日志条目里的 run.file）或者 id（r3、p12）')
+  if (!file) return reject(404, 'not_found', id ? N_('No run record has the id {{id}}') : N_('file (run.file in a log entry) or id (r3, p12) is required'), { id })
   const after = whole(params.get('after'), 0, 0, Number.MAX_SAFE_INTEGER)
   const { records, total } = runs.read(file, after, whole(params.get('limit'), RUN_RECORDS_DEFAULT, 1, RUN_RECORDS_MAX))
-  if (total === 0) return reject(404, 'not_found', '没有这份运行记录（只留最近 300 次）')
+  if (total === 0) return reject(404, 'not_found', N_('No such run record (only the last 300 runs are kept)'))
   return { file, total, next: after + records.length, records }
 }
 
@@ -99,9 +111,9 @@ export async function historyCompact(
   reject: Reject,
 ): Promise<unknown> {
   const line = body.line
-  if (line !== 'talk' && line !== 'work') return reject(400, 'bad_request', 'line 要写 talk 或 work')
-  if (body.dryRun !== undefined && typeof body.dryRun !== 'boolean') return reject(400, 'bad_request', 'dryRun 要写 true 或 false')
-  if (!agent.compactNow) return reject(404, 'not_found', '这个大脑不支持在面板上压缩历史')
+  if (line !== 'talk' && line !== 'work') return reject(400, 'bad_request', N_('line must be talk or work'))
+  if (body.dryRun !== undefined && typeof body.dryRun !== 'boolean') return reject(400, 'bad_request', N_('dryRun must be true or false'))
+  if (!agent.compactNow) return reject(404, 'not_found', N_('This brain cannot compact history from the panel'))
   const res = await agent.compactNow(line, { dryRun: body.dryRun === true })
   if (!res.ok) return reject(res.reason === 'busy' ? 409 : 503, res.reason, res.message)
   const { ok: _ok, ...rest } = res
@@ -171,13 +183,13 @@ function taskState(task: TaskInfo): Record<string, unknown> {
   }
 }
 
-const LINE_TITLE: Record<LineName, string> = { talk: '对话线', work: '干活线' }
+const LINE_TITLE: Record<LineName, string> = { talk: N_('Talk line'), work: N_('Work line') }
 
 /**
  * GET /api/status：两条线各一项，固定顺序 talk、work。每项有自己的模型（空闲 / 正在想 / 在执行工具 / 接口故障）、
  * 正在跑的一轮、排着的事、历史有多长。例程和身体（在做的任务和排队的）只有一份，挂在干活线下面；对话线那一项没有这几个键。
  */
-export async function panelStatus(deps: StatusDeps, now: number): Promise<unknown> {
+export async function panelStatus(deps: StatusDeps, now: number, t: Translate): Promise<unknown> {
   const status = deps.agent.status()
   const stateOf = (line: LineName): AgentState =>
     deps.agent.state?.(line) ?? { agent: line, model: { state: line === 'work' && status.busy ? 'tools' : 'idle' }, turn: null, pending: line === 'work' ? status.pending : 0, botOnline: status.botOnline }
@@ -188,7 +200,7 @@ export async function panelStatus(deps: StatusDeps, now: number): Promise<unknow
   if (deps.awayIdle?.() === true) body.awayIdle = true
   if (!deps.connected()) {
     body.online = false
-    body.error = '没连上游戏里的身体'
+    body.error = t(N_('Not connected to the body in the game'))
   } else {
     try {
       const tasks = await deps.bridge.taskList(deps.botName())
@@ -203,7 +215,7 @@ export async function panelStatus(deps: StatusDeps, now: number): Promise<unknow
     return {
       agent: name,
       name: deps.botName(),
-      title: LINE_TITLE[name],
+      title: t(LINE_TITLE[name]),
       model: { ...state.model, ...(deps.model(name) ?? {}) },
       turn: state.turn,
       pending: state.pending,
@@ -240,17 +252,17 @@ export async function panelStatus(deps: StatusDeps, now: number): Promise<unknow
 /** GET /api/helpers/view?id=h3：一个子思维的完整记录（任务、每一步写的字和调的工具、交回的话）；在想的是到现在为止的。 */
 export function helperView(agent: { helperView?(id: string): HelperRecord | undefined }, params: URLSearchParams, reject: Reject): HelperRecord {
   const id = (params.get('id') ?? '').trim()
-  if (!/^h\d+$/.test(id)) return reject(400, 'bad_request', 'id 要写成 h3 这样')
+  if (!/^h\d+$/.test(id)) return reject(400, 'bad_request', N_('id must look like h3'))
   const record = agent.helperView?.(id)
-  if (!record) return reject(404, 'not_found', `没有 ${id} 这个子思维（想完了的只留最近 60 个）`)
+  if (!record) return reject(404, 'not_found', N_('No helper {{id}} (only the last 60 finished ones are kept)'), { id })
   return record
 }
 
 /** POST /api/helpers/stop {id}：停掉一个在想的子思维。它到现在想到的照样交回对话线（写明是主人在面板上停的）。 */
 export function helperStop(agent: { stopHelper?(id: string): boolean }, body: Record<string, unknown>, reject: Reject): { stopped: boolean } {
   const id = typeof body.id === 'string' ? body.id.trim() : ''
-  if (!/^h\d+$/.test(id)) return reject(400, 'bad_request', 'id 要写成 h3 这样')
-  if (!agent.stopHelper) return reject(404, 'not_found', '这个大脑没有子思维')
+  if (!/^h\d+$/.test(id)) return reject(400, 'bad_request', N_('id must look like h3'))
+  if (!agent.stopHelper) return reject(404, 'not_found', N_('This brain has no helpers'))
   return { stopped: agent.stopHelper(id) }
 }
 
@@ -260,7 +272,7 @@ export function helperStop(agent: { stopHelper?(id: string): boolean }, body: Re
  */
 export async function blueprintRead(deps: { bridge: BridgeApi; design: DesignWorkspace }, params: URLSearchParams, reject: Reject): Promise<unknown> {
   const name = (params.get('name') ?? '').trim()
-  if (name.length === 0 || name.length > 80 || name.includes('..') || /[/\\]/.test(name)) return reject(400, 'bad_request', '需要图纸的名字（不带路径）')
+  if (name.length === 0 || name.length > 80 || name.includes('..') || /[/\\]/.test(name)) return reject(400, 'bad_request', N_('The schematic name (without a path) is required'))
   const data = await blueprintData(deps, { name, draft: params.get('draft') === '1', cells: params.get('cells') === '1' })
   if ('content' in data) return reject(404, 'not_found', data.content)
   return dataWithLocalNames(data)
@@ -296,7 +308,7 @@ export function guideBooks(guide: GuideBook | undefined, params: URLSearchParams
   const books = guide.books()
   const book = params.get('book')
   if (book === null) return { available: true, pages: guide.size, books }
-  if (guide.entries(book).length === 0) return reject(404, 'not_found', `指南里没有 ${book} 这本书`)
+  if (guide.entries(book).length === 0) return reject(404, 'not_found', N_('The guide has no book {{book}}'), { book })
   return { available: true, pages: guide.size, books, book, list: guide.entries(book).map((e) => guidePageRef(guide, e)) }
 }
 
@@ -305,9 +317,9 @@ const GUIDE_HITS_MAX = 100
 
 /** GET /api/guide/search?q=…&book=…&limit=…：按词找页（标题、读成字的正文、讲的物品的名字；每个词都要有）。标题对上的在前。 */
 export function guideSearch(guide: GuideBook | undefined, params: URLSearchParams, reject: Reject): unknown {
-  if (!guide) return reject(404, 'not_found', '这个大脑没有游戏内指南的资料（guide.jsonl 没导出）')
+  if (!guide) return reject(404, 'not_found', N_('This brain has no in-game guide data (guide.jsonl was not exported)'))
   const q = (params.get('q') ?? '').trim()
-  if (q.length === 0) return reject(400, 'bad_request', '要找什么：q')
+  if (q.length === 0) return reject(400, 'bad_request', N_('What to look for: q'))
   const book = params.get('book') ?? undefined
   const hits = guide.search(q, book !== undefined ? { book } : {})
   const limit = whole(params.get('limit'), GUIDE_HITS_DEFAULT, 1, GUIDE_HITS_MAX)
@@ -319,10 +331,10 @@ export function guideSearch(guide: GuideBook | undefined, params: URLSearchParam
  * “中文名 [id/meta]”，配方框、立体图、图片各是一句“游戏里这里显示的是什么”，页间链接是 book:path），sections 是各小节从第几个字符起。
  */
 export function guidePage(guide: GuideBook | undefined, params: URLSearchParams, reject: Reject): unknown {
-  if (!guide) return reject(404, 'not_found', '这个大脑没有游戏内指南的资料（guide.jsonl 没导出）')
+  if (!guide) return reject(404, 'not_found', N_('This brain has no in-game guide data (guide.jsonl was not exported)'))
   const ref = (params.get('path') ?? '').trim()
   const entry = guide.get(ref)
-  if (!entry) return reject(404, 'not_found', ref.length > 0 ? `指南里没有 ${ref} 这一页` : '要读哪一页：path（book:path）')
+  if (!entry) return reject(404, 'not_found', ref.length > 0 ? N_('The guide has no page {{page}}') : N_('Which page to read: path (book:path)'), { page: ref })
   const english = ['1', 'true'].includes(params.get('english') ?? '') && entry.english !== undefined
   const page = english ? entry.english! : entry.page
   const rendered = guide.render(entry, english)
@@ -390,21 +402,21 @@ export function methodsList(methods: MethodAccess | undefined, env: MethodsEnv):
  * 面板上写的算主人定的（by 不给就是 owner）。查对和工具用的是同一个：做法的名字认不认得、配方做不做得出那样东西。
  */
 export function methodsPut(methods: MethodAccess | undefined, body: Record<string, unknown>, env: MethodsEnv, now: number, reject: Reject): unknown {
-  if (!methods) return reject(503, 'unavailable', '这个大脑上没有“基地的做法”这份存储')
+  if (!methods) return reject(503, 'unavailable', N_('This brain has no "base methods" store'))
   const built = buildMethod({ ...(body as MethodInput), by: body.by === 'self' ? 'self' : 'owner' }, { ...env, now })
   if ('error' in built) return reject(400, 'bad_request', built.error)
   const replaced = methods.get(built.entry.key)
   try {
     methods.set(built.entry)
   } catch (e) {
-    return reject(400, 'bad_request', errorText(e))
+    return reject(400, 'bad_request', CAUSE_ONLY, undefined, e)
   }
   return { entry: { ...built.entry, ...methodState(built.entry, env), line: methodLine(built.entry, env) }, replaced: replaced !== undefined }
 }
 
 /** DELETE /api/methods { key }：删一条。 */
 export function methodsDelete(methods: MethodAccess | undefined, body: Record<string, unknown>, reject: Reject): unknown {
-  if (!methods) return reject(503, 'unavailable', '这个大脑上没有“基地的做法”这份存储')
+  if (!methods) return reject(503, 'unavailable', N_('This brain has no "base methods" store'))
   return { removed: typeof body.key === 'string' && methods.remove(body.key) }
 }
 
@@ -437,7 +449,7 @@ export function todoList(todo: TodoPanelAccess | undefined, now: number): unknow
  * { add?: [{ text, note? }], change?: [{ id, text?, note?, state?, waitingFor?, remove? }] }。有一处不对整次不做，400 说清哪几处。
  */
 export function todoEdit(todo: TodoPanelAccess | undefined, body: Record<string, unknown>, now: number, reject: Reject): unknown {
-  if (!todo) return reject(503, 'unavailable', '这个大脑上没有工作清单')
+  if (!todo) return reject(503, 'unavailable', N_('This brain has no todo list'))
   const add = body.add ?? []
   const change = body.change ?? []
   if (!Array.isArray(add) || !add.every((a) => typeof a === 'object' && a !== null && typeof (a as { text?: unknown }).text === 'string' && ['string', 'undefined'].includes(typeof (a as { note?: unknown }).note))) {
@@ -463,13 +475,14 @@ export function todoEdit(todo: TodoPanelAccess | undefined, body: Record<string,
     const res = todo.apply({ add: add as TodoEdit['add'], change: change as TodoEdit['change'] }, 'owner', now)
     return { ...res, counts: todoCounts(res.items), items: todoView(res.items, now) }
   } catch (e) {
-    return reject(400, 'bad_request', e instanceof TodoRefused ? e.problems.join(' ') : errorText(e))
+    if (e instanceof TodoRefused) return reject(400, 'bad_request', e.problems.join(' '))
+    return reject(400, 'bad_request', CAUSE_ONLY, undefined, e)
   }
 }
 
 /** DELETE /api/todo { id }：删一条。 */
 export function todoDelete(todo: TodoPanelAccess | undefined, body: Record<string, unknown>, now: number, reject: Reject): unknown {
-  if (!todo) return reject(503, 'unavailable', '这个大脑上没有工作清单')
+  if (!todo) return reject(503, 'unavailable', N_('This brain has no todo list'))
   if (typeof body.id !== 'number' || !todo.list().some((i) => i.id === body.id)) return { removed: false }
   todo.apply({ change: [{ id: body.id, remove: true }] }, 'owner', now)
   return { removed: true }

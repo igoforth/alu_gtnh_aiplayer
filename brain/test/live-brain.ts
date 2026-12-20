@@ -169,8 +169,8 @@ export async function startBrain(dataDir: string, password?: string, panelPort =
   child.stdout!.on('data', (d: Buffer) => (out += d.toString()))
   child.stderr!.on('data', (d: Buffer) => (out += d.toString()))
   const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)))
-  const origin = await until('大脑打印面板地址', () => /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(out)?.[1], 15_000)
-  const pw = password ?? (await until('大脑打印面板口令', () => /已生成面板访问口令：(\S+)/.exec(out)?.[1], 5000))
+  const origin = await until('大脑打印面板地址', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(out)?.[1], 15_000)
+  const pw = password ?? (await until('大脑打印面板口令', () => /generated the panel password: (\S+)/.exec(out)?.[1], 5000))
   let cookie = ''
   const call = async (method: string, route: string, body?: unknown) => {
     const res = await fetch(`${origin}/api${route}`, {
