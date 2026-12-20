@@ -6,10 +6,11 @@
 
 import { BridgeError } from '../bridge/protocol.ts'
 import type { BlockPos, StockQuery, StockResult } from '../bridge/protocol.ts'
+import { N_ } from '../i18n/agent.ts'
 import { formatItemSearch, formatMachines, formatRecipes, formatStock, itemKey, mergeStockPlaces, nameOf, tankText } from './format.ts'
 import type { OtherMachineLine } from './format.ts'
-import { carried, craftGrid, findItemLocal, findRecipesLocal, findTables, findUsesLocal, fitsPocketGrid, fluidInside, isHandCraft, isMachineWay, otherMachines, processPlan, quantity, whereItStands } from './recipe-book.ts'
-import type { Carried } from './recipe-book.ts'
+import { carried, craftGrid, findItemLocal, findRecipesLocal, findTables, findUsesLocal, fitsPocketGrid, fluidInside, isHandCraft, isMachineWay, namer, otherMachines, processPlan, quantity, whereItStands } from './recipe-book.ts'
+import type { Carried, Namer } from './recipe-book.ts'
 import { guideNote, itemOfBlock } from './guide.ts'
 import { thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
 import { methodNoteForMachine, methodNoteForThing } from './methods.ts'
@@ -47,11 +48,11 @@ export const PROCESS_WAIT_MAX_SEC = 3600
 
 export const findItem: Tool = {
   name: 'find_item',
-  description:
-    'Find items, and fluids, by name: words of the Chinese or English name, the id, or an ore-dictionary name (every word must match). Gives the name, id/meta, how many recipes make and use each, its ore names, and its chisel group if it is in one; a fluid with its internal name. Names are the Chinese ones shown in the game, the ones your owner says. ' +
-    'With 5 or fewer items listed, each also has its tooltip (what a player reads hovering over it) and its page in the in-game guide; an id/meta as query is that one item.',
+  description: N_(
+    'Find items, and fluids, by name: words of the English or Chinese name, the id, or an ore-dictionary name (every word must match). Gives the name, id/meta, how many recipes make and use each, its ore names, and its chisel group if it is in one; a fluid with its internal name. Names are the English ones shown in the game, the ones your owner says. With 5 or fewer items listed, each also has its tooltip (what a player reads hovering over it) and its page in the in-game guide; an id/meta as query is that one item.',
+  ),
   inputSchema: obj({
-    query: str('Words to look for, e.g. "钢板", "electric motor", "plateSteel".', { maxLength: 80 }),
+    query: str(N_('Words to look for, e.g. "steel plate", "electric motor", "plateSteel".'), { maxLength: 80 }),
     tip: str('Words that must be in its tooltip, e.g. "覆盖板"; alone or with query.', { maxLength: 80 }),
     page: int('Page of the matches (default 1).', { min: 1 }),
     limit: int('Matches per page (default 12).', { min: 1, max: SEARCH_MAX_LIMIT }),
@@ -70,9 +71,9 @@ export const findItem: Tool = {
 const recipeQuery = {
   id: str('Item id, e.g. "gregtech:gt.metaitem.01".'),
   meta: int('Item meta (default 0).', { min: 0 }),
-  fluid: str('Instead of "id": a fluid, by name or internal name, e.g. "熔融钢", "molten.steel".', { maxLength: 80 }),
+  fluid: str(N_('Instead of "id": a fluid, by name or internal name, e.g. "molten steel", "molten.steel".'), { maxLength: 80 }),
   way: str('Only this way: a name from the summary, e.g. "卷板机".', { maxLength: 120 }),
-  contains: str('Only recipes with an ingredient whose name, id or ore name contains this, e.g. "钢".', { maxLength: 60 }),
+  contains: str(N_('Only recipes with an ingredient whose name, id or ore name contains this, e.g. "steel".'), { maxLength: 60 }),
   circuit: int('Only recipes with this programmed circuit.', { min: 0, max: 24 }),
   page: int('Page of the recipes (10 per page).', { min: 1 }),
 }
@@ -135,7 +136,7 @@ export const findUses: Tool = {
   brief: '{id | fluid, meta?, way?, contains?, circuit?, page?}: recipes that use an item or fluid -> ways[{way, recipes}]; with way/contains/circuit/page: recipes[{recipe, in, out, fluidsIn, fluidsOut}]',
   description:
     'What an item or a fluid is used for (NEI\'s "U"): the ways that take it as an ingredient and how many recipes each has. With "way", "contains", "circuit" or "page": the exact recipes, with everything they take and give.',
-  inputSchema: obj({ ...recipeQuery, contains: str('Only recipes with a product or another ingredient whose name, id or ore name contains this, e.g. "钢".', { maxLength: 60 }) }),
+  inputSchema: obj({ ...recipeQuery, contains: str(N_('Only recipes with a product or another ingredient whose name, id or ore name contains this, e.g. "steel".'), { maxLength: 60 }) }),
   async run(ctx, i: { id?: string; meta?: number; fluid?: string; way?: string; contains?: string; circuit?: number; page?: number }) {
     if (!ctx.packdata?.recipes) return fail('There is no recipe book on this brain, so uses cannot be looked up. find_recipes still works (it asks the game server).')
     return findUsesLocal(ctx, i)
@@ -261,7 +262,7 @@ export const findMachines: Tool = {
   name: 'find_machines',
   description: `The machines around you or around "at", nearest first. GregTech machines and multiblock controllers: what recipes each runs, its tier, power, whether it is busy; for a multiblock also whether it is formed, its buses and hatches. Then other mods' machines and furnaces, whose state cannot be read.`,
   inputSchema: obj({
-    name: str('Only machines whose name or recipe type contains this, Chinese or English, e.g. "车床", "Lathe".', { maxLength: 60 }),
+    name: str(N_('Only machines whose name or recipe type contains this, English or Chinese, e.g. "Lathe".'), { maxLength: 60 }),
     radius: int('Search radius in blocks (default 32).', { min: 1, max: MACHINES_MAX_RADIUS }),
     limit: int('How many to return (default 30).', { min: 1, max: MACHINES_MAX_LIMIT }),
     at: AT,
@@ -285,7 +286,7 @@ export const findMachines: Tool = {
     if (chinese) {
       const word = name!.toLowerCase()
       const all = asked.machines ?? []
-      const kept = all.filter((m) => `${nameOf(m) ?? ''}\n${typeof m.recipeKey === 'string' ? (wayName(m.recipeKey) ?? '') : ''}`.toLowerCase().includes(word))
+      const kept = all.filter((m) => `${nameOf(m) ?? ''}\n${nameOf(m, { lang: 'zho' }) ?? ''}\n${typeof m.recipeKey === 'string' ? (wayName(m.recipeKey) ?? '') : ''}`.toLowerCase().includes(word))
       res = { ...asked, machines: kept.slice(0, i.limit ?? MACHINES_DEFAULT_LIMIT), total: kept.length }
       const inRange = asked.total ?? all.length
       if (inRange > all.length) unseen = `\nOnly the nearest ${all.length} of the ${inRange} machines in range were looked at for that Chinese name: a smaller radius, or the English name, covers the others.`
@@ -299,7 +300,7 @@ export const findMachines: Tool = {
         // 网络的存储总线读到的范围外的方块不算“这里的”机器
         others = otherMachines((seen.containers ?? []).filter((c) => !c.outOfRange), asked.machines ?? [], book, ctx.packdata?.items)
           .map((o) => ({ ...o, wayNames: o.ways.map((key) => wayName(key) ?? key) }))
-          .filter((o) => word === undefined || `${o.name ?? ''}\n${nameOf(o.item) ?? ''}\n${o.wayNames.join('\n')}`.toLowerCase().includes(word))
+          .filter((o) => word === undefined || `${o.name ?? ''}\n${nameOf(o.item) ?? ''}\n${nameOf(o.item, { lang: 'zho' }) ?? ''}\n${o.wayNames.join('\n')}`.toLowerCase().includes(word))
       } catch (e) {
         // 容器看不了时，身体认识的那些机器照样给
         if (!(e instanceof BridgeError)) throw e
@@ -335,7 +336,7 @@ export const findMachines: Tool = {
 }
 
 /** 一台机器的罐里现在有没有配方要的那几种流体：读得到就说有多少，读不到就说读不到。 */
-async function tankNote(ctx: ToolContext, machine: unknown, fluids: readonly { f: string; name: string; mb: number }[]): Promise<string> {
+async function tankNote(ctx: ToolContext, machine: unknown, fluids: readonly { f: string; name: string; mb: number }[], nm: Namer): Promise<string> {
   const at = machine as { x?: unknown; y?: unknown; z?: unknown }
   if (typeof at.x !== 'number' || typeof at.y !== 'number' || typeof at.z !== 'number') return ''
   const pos = { x: at.x, y: at.y, z: at.z }
@@ -344,13 +345,13 @@ async function tankNote(ctx: ToolContext, machine: unknown, fluids: readonly { f
     const near = await ctx.bridge.worldMachines(pos, { radius: 2 })
     const m = (near.machines ?? []).find((x) => x.x === pos.x && x.y === pos.y && x.z === pos.z)
     if (m && (m.kind === 'multiblock' || m.tanks !== undefined)) {
-      const have = fluids.map((f) => `${quantity(fluidInside(m, f.f) ?? 0)} mB ${f.name}`)
+      const have = fluids.map((f) => `${quantity(fluidInside(m, f.f) ?? 0)} mB ${nm.fluid(f)}`)
       return `${m.kind === 'multiblock' ? 'Its input hatches' : 'Its tanks'} now hold ${have.join(', ')}.`
     }
     // 别的方块：它自己报的罐
     const block = await ctx.bridge.worldBlock(pos)
     if (block.tanks !== undefined) {
-      const have = fluids.map((f) => `${quantity(block.tanks!.filter((t) => t.fluid === f.f).reduce((n, t) => n + (t.amount ?? 0), 0))} mB ${f.name}`)
+      const have = fluids.map((f) => `${quantity(block.tanks!.filter((t) => t.fluid === f.f).reduce((n, t) => n + (t.amount ?? 0), 0))} mB ${nm.fluid(f)}`)
       return `Its tanks now hold ${have.join(', ')} (${block.tanks.map(tankText).join('; ')}).`
     }
     return 'What its tanks hold is not reported; inspect_block with "detail" shows everything the machine keeps.'
@@ -423,8 +424,9 @@ export const processItems: Tool = {
       expect ??= plan.expect.length > 0 ? plan.expect : undefined
       // 配方要的流体不替它准备：没给装满的单元时，照实说这台机器的罐里现在有什么（读得到的话），免得不开工时它不知道差在哪
       if (plan.fluids.length > 0 && i.fluids === undefined) {
-        const need = plan.fluids.map((f) => `${quantity(f.mb)} mB ${f.name}`).join(' and ')
-        fluidNote = ` This recipe also takes ${need} in all, from inside the machine (its tank, or a multiblock's input hatch). ${await tankNote(ctx, i.machine, plan.fluids)}`
+        const nm = namer(ctx.packdata?.items, ctx.packdata?.fluids)
+        const need = plan.fluids.map((f) => `${quantity(f.mb)} mB ${nm.fluid(f)}`).join(' and ')
+        fluidNote = ` This recipe also takes ${need} in all, from inside the machine (its tank, or a multiblock's input hatch). ${await tankNote(ctx, i.machine, plan.fluids, nm)}`
       }
     }
     if (inputs === undefined) return fail('Give "recipe" (the # number from find_recipes) or "inputs".')

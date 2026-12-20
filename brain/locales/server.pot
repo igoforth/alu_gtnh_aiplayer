@@ -13,6 +13,41 @@ msgstr ""
 msgid "No such page"
 msgstr ""
 
+#: src/design/png.ts:63
+#: src/design/png.ts:66
+#: src/design/png.ts:91
+msgid "The PNG file has a bad header"
+msgstr ""
+
+#: src/design/png.ts:61
+msgid "The PNG file is damaged (a checksum does not match)"
+msgstr ""
+
+#: src/design/png.ts:162
+msgid "The PNG file is damaged (a color is not in the palette)"
+msgstr ""
+
+#: src/design/png.ts:94
+msgid "The PNG file is damaged (it has no palette)"
+msgstr ""
+
+#: src/design/png.ts:102
+msgid "The PNG file is damaged (its pixel data cannot be unpacked)"
+msgstr ""
+
+#: src/design/png.ts:104
+msgid "The PNG file is damaged (its pixel data does not match its size)"
+msgstr ""
+
+#: src/design/png.ts:123
+msgid "The PNG file is damaged (unknown filter type)"
+msgstr ""
+
+#: src/design/png.ts:55
+#: src/design/png.ts:59
+msgid "The PNG file is incomplete"
+msgstr ""
+
 #. Keep the placeholders: {{code}} {{message}}
 #: src/panel/server.ts:354
 msgid "The game side did not do it: {{message}} ({{code}})"
@@ -32,4 +67,29 @@ msgstr ""
 
 #: src/panel/server.ts:422
 msgid "The request body must be JSON"
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/design/store.ts:106
+msgid "There are already {{max}} drafts: delete some you do not need first"
+msgstr ""
+
+#: src/design/png.ts:70
+msgid "This PNG is interlaced and cannot be read: save it without interlacing and upload it again"
+msgstr ""
+
+#: src/design/store.ts:215
+msgid "This image cannot be read"
+msgstr ""
+
+#: src/design/png.ts:71
+msgid "This image has no size"
+msgstr ""
+
+#: src/design/png.ts:47
+msgid "This is not a PNG file"
+msgstr ""
+
+#: src/design/png.ts:69
+msgid "This kind of PNG cannot be read (unknown color format)"
 msgstr ""

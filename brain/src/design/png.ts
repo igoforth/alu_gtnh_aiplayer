@@ -1,8 +1,11 @@
 // PNG 解码：把一个 PNG 文件读成 RGBA 像素。只用内置的 zlib。
 // 面板上传图片时浏览器已经把图缩小并转成了 PNG，所以大脑只需要会读 PNG（不碰 JPEG）。
 // 支持：灰度、RGB、调色板、灰度+透明、RGBA；位深 1/2/4/8/16（16 位取高 8 位）。不支持隔行扫描（Adam7）。
+// i18n-domain: server
 
 import zlib from 'node:zlib'
+import { N_, TextError } from '../i18n/index.ts'
+import type { Vars } from '../i18n/index.ts'
 import { PNG_SIGNATURE } from '../render/png.ts'
 
 export interface DecodedImage {
@@ -13,9 +16,9 @@ export interface DecodedImage {
 }
 
 /** 不是能读的 PNG：消息是给上传的人看的。 */
-export class PngError extends Error {
-  constructor(message: string) {
-    super(message)
+export class PngError extends TextError {
+  constructor(key: string, vars?: Vars) {
+    super(key, vars)
     this.name = 'PngError'
   }
 }
@@ -41,7 +44,7 @@ function paeth(a: number, b: number, c: number): number {
  * 解码。maxPixels 是宽×高的上限：超过就拒绝，不去解压（免得一个小文件解出一大片内存）。
  */
 export function decodePng(bytes: Buffer, limits: { maxPixels: number } = { maxPixels: 4_000_000 }): DecodedImage {
-  if (bytes.length < PNG_SIGNATURE.length || !bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) throw new PngError('这不是 PNG 文件')
+  if (bytes.length < PNG_SIGNATURE.length || !bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) throw new PngError(N_('This is not a PNG file'))
   let at = PNG_SIGNATURE.length
   let header: { width: number; height: number; depth: number; colorType: number } | undefined
   let palette: Buffer | undefined
@@ -49,23 +52,23 @@ export function decodePng(bytes: Buffer, limits: { maxPixels: number } = { maxPi
   const data: Buffer[] = []
   let ended = false
   while (!ended) {
-    if (at + 12 > bytes.length) throw new PngError('PNG 文件不完整')
+    if (at + 12 > bytes.length) throw new PngError(N_('The PNG file is incomplete'))
     const length = bytes.readUInt32BE(at)
     const type = bytes.toString('latin1', at + 4, at + 8)
     const end = at + 8 + length
-    if (end + 4 > bytes.length) throw new PngError('PNG 文件不完整')
+    if (end + 4 > bytes.length) throw new PngError(N_('The PNG file is incomplete'))
     const body = bytes.subarray(at + 8, end)
-    if (zlib.crc32(bytes.subarray(at + 4, end)) !== bytes.readUInt32BE(end)) throw new PngError('PNG 文件损坏了（校验和对不上）')
+    if (zlib.crc32(bytes.subarray(at + 4, end)) !== bytes.readUInt32BE(end)) throw new PngError(N_('The PNG file is damaged (a checksum does not match)'))
     at = end + 4
-    if (header === undefined && type !== 'IHDR') throw new PngError('PNG 文件开头不对')
+    if (header === undefined && type !== 'IHDR') throw new PngError(N_('The PNG file has a bad header'))
     switch (type) {
       case 'IHDR': {
-        if (length !== 13) throw new PngError('PNG 文件开头不对')
+        if (length !== 13) throw new PngError(N_('The PNG file has a bad header'))
         header = { width: body.readUInt32BE(0), height: body.readUInt32BE(4), depth: body[8]!, colorType: body[9]! }
         const kind = COLOR_TYPES[header.colorType]
-        if (!kind || !kind.depths.includes(header.depth) || body[10] !== 0 || body[11] !== 0) throw new PngError('这种 PNG 读不了（颜色格式不认识）')
-        if (body[12] !== 0) throw new PngError('这张 PNG 是隔行扫描的，读不了：另存成不隔行的再传')
-        if (header.width === 0 || header.height === 0) throw new PngError('这张图没有大小')
+        if (!kind || !kind.depths.includes(header.depth) || body[10] !== 0 || body[11] !== 0) throw new PngError(N_('This kind of PNG cannot be read (unknown color format)'))
+        if (body[12] !== 0) throw new PngError(N_('This PNG is interlaced and cannot be read: save it without interlacing and upload it again'))
+        if (header.width === 0 || header.height === 0) throw new PngError(N_('This image has no size'))
         if (header.width * header.height > limits.maxPixels) throw new PngError(`这张图有 ${header.width}×${header.height} 像素，太大了`)
         break
       }
@@ -85,10 +88,10 @@ export function decodePng(bytes: Buffer, limits: { maxPixels: number } = { maxPi
         break // 其余的块（时间、注释、色彩空间……）用不上
     }
   }
-  if (!header) throw new PngError('PNG 文件开头不对')
+  if (!header) throw new PngError(N_('The PNG file has a bad header'))
   const { width, height, depth, colorType } = header
   const samples = COLOR_TYPES[colorType]!.samples
-  if (colorType === 3 && (!palette || palette.length < 3)) throw new PngError('PNG 文件损坏了（没有调色板）')
+  if (colorType === 3 && (!palette || palette.length < 3)) throw new PngError(N_('The PNG file is damaged (it has no palette)'))
 
   const rowBytes = Math.ceil((width * samples * depth) / 8)
   const expected = height * (rowBytes + 1)
@@ -96,9 +99,9 @@ export function decodePng(bytes: Buffer, limits: { maxPixels: number } = { maxPi
   try {
     raw = zlib.inflateSync(Buffer.concat(data), { maxOutputLength: expected })
   } catch {
-    throw new PngError('PNG 文件损坏了（像素数据解不开）')
+    throw new PngError(N_('The PNG file is damaged (its pixel data cannot be unpacked)'))
   }
-  if (raw.length !== expected) throw new PngError('PNG 文件损坏了（像素数据和尺寸对不上）')
+  if (raw.length !== expected) throw new PngError(N_('The PNG file is damaged (its pixel data does not match its size)'))
 
   // 逐行还原滤波。bpp：一个像素占几个字节（不足一个字节的算一个）。
   const bpp = Math.max(1, (samples * depth) >> 3)
@@ -117,7 +120,7 @@ export function decodePng(bytes: Buffer, limits: { maxPixels: number } = { maxPi
       else if (filter === 2) predicted = up
       else if (filter === 3) predicted = (left + up) >> 1
       else if (filter === 4) predicted = paeth(left, up, upLeft)
-      else throw new PngError('PNG 文件损坏了（不认识的滤波方式）')
+      else throw new PngError(N_('The PNG file is damaged (unknown filter type)'))
       pixels[dst + i] = (raw[src + i]! + predicted) & 0xff
     }
   }
@@ -156,7 +159,7 @@ export function decodePng(bytes: Buffer, limits: { maxPixels: number } = { maxPi
         else if (grayKey !== undefined && v === grayKey) a = 0
       } else if (colorType === 3) {
         const index = sample(y, x)
-        if (index * 3 + 2 >= palette!.length) throw new PngError('PNG 文件损坏了（颜色不在调色板里）')
+        if (index * 3 + 2 >= palette!.length) throw new PngError(N_('The PNG file is damaged (a color is not in the palette)'))
         r = palette![index * 3]!
         g = palette![index * 3 + 1]!
         b = palette![index * 3 + 2]!

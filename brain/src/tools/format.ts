@@ -35,6 +35,8 @@ import type {
   Vec3,
   WornItem,
 } from '../bridge/protocol.ts'
+import type { Language } from '../i18n/index.ts'
+import { gameName, localName } from '../packdata/names.ts'
 import { isRecord } from '../util.ts'
 
 /** 超长截断，并说明截掉了多少。 */
@@ -125,9 +127,9 @@ export function displayName(name: string | undefined): string | undefined {
 /** 物品表里查名字用的接口（packdata 的 ItemTable 满足）。 */
 export interface LocalNames {
   get(id: string, meta?: number): { name: string; en?: string; variants?: number } | undefined
-  byEnglishName(id: string, english: string): { name: string } | undefined
+  byEnglishName(id: string, english: string): { name: string; en?: string } | undefined
   /** 只有英文名、没有 id 的东西（接着的管道、东西所在的容器）：整张表里英文名正好是它的那个。 */
-  byEnglishNameAlone?(english: string): { name: string } | undefined
+  byEnglishNameAlone?(english: string): { name: string; en?: string } | undefined
 }
 
 /**
@@ -153,7 +155,9 @@ export function useLocalNames(names: LocalNames | undefined, fluids?: LocalFluid
  * fluid 是注册名（molten.steel），given 是身体给的显示名。
  */
 export function fluidName(fluid: string | undefined, given?: string): string {
-  return (fluid !== undefined ? localFluids?.get(fluid)?.name : undefined) ?? displayName(given) ?? fluid ?? 'fluid'
+  const local = fluid !== undefined ? localFluids?.get(fluid) : undefined
+  // In English the body's name beats a Chinese one when packdata has no English name for this fluid
+  return (local !== undefined ? localName(local) : undefined) ?? displayName(given) ?? local?.name ?? fluid ?? 'fluid'
 }
 
 /** 一个流体罐：有多少、能装多少、是什么（带注册名，查配方用得上）；空罐只有容量。 */
@@ -198,19 +202,19 @@ export const holdsCoverItems = (x: { covers?: readonly Cover[] }): boolean => (x
  * - 还对不上、或者压根没有 id（身体只报了名字：接着的管道、东西所在的容器），拿英文名在整张表里对；
  * - 都没有就是服务器给的名字（没翻译的语言键不算名字）。
  */
-export function nameOf(x: { id?: unknown; meta?: unknown; name?: unknown }, opts: { block?: boolean } = {}): string | undefined {
+export function nameOf(x: { id?: unknown; meta?: unknown; name?: unknown }, opts: { block?: boolean; lang?: Language } = {}): string | undefined {
   const server = typeof x.name === 'string' ? displayName(x.name) : undefined
   if (localNames && typeof x.id === 'string') {
     const byName = server !== undefined ? localNames.byEnglishName(x.id, server) : undefined
-    if (byName) return byName.name
+    if (byName) return gameName(byName, opts.lang)
     if (!opts.block) {
       const exact = localNames.get(x.id, typeof x.meta === 'number' ? x.meta : undefined)
-      if (exact && !(exact.variants && server !== undefined)) return exact.name
+      if (exact && !(exact.variants && server !== undefined)) return gameName(exact, opts.lang)
     }
   }
   if (localNames && server !== undefined) {
     const alone = localNames.byEnglishNameAlone?.(server)
-    if (alone) return alone.name
+    if (alone) return gameName(alone, opts.lang)
   }
   return server
 }
@@ -253,7 +257,8 @@ export function dataWithLocalNames(value: unknown, depth = 0, key = ''): unknown
   for (const [k, v] of Object.entries(value)) out[k] = dataWithLocalNames(v, depth + 1, k)
   // 流体（罐、输入输出仓里的）：同一个规矩，名字是游戏里的中文名，身体给的英文名留在 en（仓上是 fluidEn）
   if (typeof thing.fluid === 'string') {
-    const local = localFluids?.get(thing.fluid)?.name
+    const info = localFluids?.get(thing.fluid)
+    const local = info !== undefined ? localName(info) : undefined
     if (local !== undefined) {
       if (typeof thing.fluidName === 'string') {
         if (local !== thing.fluidName && thing.fluidEn === undefined) out.fluidEn = thing.fluidName

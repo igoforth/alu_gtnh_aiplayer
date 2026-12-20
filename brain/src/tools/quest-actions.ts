@@ -9,6 +9,7 @@
 import { BridgeError } from '../bridge/protocol.ts'
 import type { QuestPressItem, QuestPressResult } from '../bridge/protocol.ts'
 import { normalizeQuestId } from '../packdata/index.ts'
+import { gameName } from '../packdata/names.ts'
 import { formatItem } from './format.ts'
 import { partyText } from './quest-book.ts'
 import { int, obj, str } from './schema.ts'
@@ -104,7 +105,8 @@ async function settle(ctx: ToolContext, id: string): Promise<{ state: string; ms
 
 function pressedText(ctx: ToolContext, r: QuestPressResult, what: string, shape: Shape | undefined, settled: { state: string; ms: number } | undefined | 'not waited'): string {
   // 任务名用本地资料里的（中文，和 get_quest、find_quests 一样）；没有就是服务器给的英文
-  const q = { ...r.quest, name: ctx.packdata?.quests?.get(r.quest.id)?.name ?? r.quest.name }
+  const local = ctx.packdata?.quests?.get(r.quest.id)
+  const q = { ...r.quest, name: local ? gameName(local) : r.quest.name }
   const lines: string[] = []
   if (!r.pressed) {
     lines.push(`Not pressed: the ${r.button ?? ''} button of quest ${q.id} "${q.name}" is greyed out in your quest book: ${r.why ?? 'no reason given'}. Its state for you: ${q.state}.`)

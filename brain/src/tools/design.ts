@@ -4,6 +4,7 @@
 // 列图纸、草稿、图片合成了一个 list_designs；旧的三个名字（list_blueprints、list_drafts、list_images）不在清单里了，调到照常执行。
 
 import { BridgeError } from '../bridge/protocol.ts'
+import { _ } from '../i18n/agent.ts'
 import { BLUEPRINT_READ_MAX_CELLS, PLAN_PICTURE_MAX_SIDE, blueprintListing, boxInPlan, boxSize, materialLine, readPlanCells, readPlanHead } from './blueprint.ts'
 import type { BlueprintData } from './blueprint.ts'
 import { nameOf } from './format.ts'
@@ -230,7 +231,7 @@ function imageListing(design: DesignWorkspace): { text: string; images: { name: 
   const images = design.images.list().map((i) => ({ name: i.name, width: i.width, height: i.height }))
   const text =
     images.length === 0
-      ? 'There are no images. Your owner can upload some on the "图纸" page of the control panel.'
+      ? _('There are no images. Your owner can upload some on the "Schematics" page of the control panel.')
       : `${images.length} image(s) (name: width×height in pixels):\n${images.map((i) => `- ${i.name}: ${i.width}×${i.height}`).join('\n')}`
   return { text, images }
 }

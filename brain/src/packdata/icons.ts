@@ -84,28 +84,28 @@ export function itemLines(itemsJsonl: string): ItemLines {
 }
 
 function whole(v: unknown, what: string, max: number): number {
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > max) throw new Error(`icons.json 的 ${what} 不对`)
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > max) throw new Error(`the ${what} of icons.json is wrong`)
   return v
 }
 
 /** icons.json 的内容 + 物品表的行 → 图集。对不上时抛 Error（消息给人看）。 */
 export function parseItemIcons(raw: unknown, dir: string, lines: ItemLines): ItemIcons {
-  if (!isRecord(raw)) throw new Error('icons.json 不是一个 JSON 对象')
-  if (raw.format !== undefined && raw.format !== 1) throw new Error(`icons.json 是第 ${String(raw.format)} 版格式，这个大脑只认第 1 版`)
+  if (!isRecord(raw)) throw new Error('icons.json is not a JSON object')
+  if (raw.format !== undefined && raw.format !== 1) throw new Error(`icons.json is in format version ${String(raw.format)}, but this brain reads only version 1`)
   const cell = whole(raw.cell, 'cell', 256)
   const columns = whole(raw.columns, 'columns', 1024)
   const rows = whole(raw.rows, 'rows', 1024)
   const count = whole(raw.count, 'count', 16 * 1024 * 1024)
-  if (!Array.isArray(raw.files) || raw.files.length === 0) throw new Error('icons.json 里没有 files')
+  if (!Array.isArray(raw.files) || raw.files.length === 0) throw new Error('icons.json has no files')
   const files: string[] = []
   for (const name of raw.files) {
     // 只认 icons/ 目录里的一层文件名
-    if (typeof name !== 'string' || !/^[A-Za-z0-9._-]+\.png$/.test(name) || name.startsWith('.')) throw new Error(`icons.json 的 files 里有不认识的文件名：${String(name).slice(0, 60)}`)
+    if (typeof name !== 'string' || !/^[A-Za-z0-9._-]+\.png$/.test(name) || name.startsWith('.')) throw new Error(`the files of icons.json have a name that is not understood: ${String(name).slice(0, 60)}`)
     files.push(path.join(dir, name))
   }
-  if (count > files.length * columns * rows) throw new Error(`icons.json 说有 ${count} 个图标，但 ${files.length} 张图放不下`)
-  if (count !== lines.count) throw new Error(`图集里有 ${count} 个图标，物品表（items.jsonl）有 ${lines.count} 行，不是同一次导出的`)
-  if (typeof raw.itemsSha1 === 'string' && raw.itemsSha1.length > 0 && raw.itemsSha1.toLowerCase() !== lines.sha1) throw new Error('图集和物品表（items.jsonl）对不上（itemsSha1 不一样），不是同一次导出的')
+  if (count > files.length * columns * rows) throw new Error(`icons.json says there are ${count} icons, more than ${files.length === 1 ? '1 sheet holds' : `${files.length} sheets hold`}`)
+  if (count !== lines.count) throw new Error(`the atlas has ${count} icons and the item table (items.jsonl) ${lines.count} lines: they are not from the same export`)
+  if (typeof raw.itemsSha1 === 'string' && raw.itemsSha1.length > 0 && raw.itemsSha1.toLowerCase() !== lines.sha1) throw new Error('the atlas does not match the item table (items.jsonl): itemsSha1 differs, so they are not from the same export')
   const missing = new Set<number>(Array.isArray(raw.missing) ? raw.missing.filter((n): n is number => typeof n === 'number') : [])
   // 超时没画完时：这个编号以后的都没画
   const cutShort = typeof raw.cutShort === 'number' && Number.isInteger(raw.cutShort) && raw.cutShort >= 0 ? raw.cutShort : count
@@ -130,7 +130,7 @@ export function parseItemIcons(raw: unknown, dir: string, lines: ItemLines): Ite
 
 /** 读 packdata 目录下的 icons/。没有、读不了、和物品表对不上时返回 undefined，原因交给 log。图本身不读，只看文件在不在。 */
 export function loadItemIcons(packdataDir: string, log: (message: string) => void = () => {}): ItemIcons | undefined {
-  const fallback = '面板的物品栏用替代的画法（方块贴图，或者色块加一个字）'
+  const fallback = "the panel's inventory draws items another way (block textures, or a colored square with a letter)"
   const dir = path.join(packdataDir, 'icons')
   const read = (file: string): string | undefined => {
     try {
@@ -143,25 +143,25 @@ export function loadItemIcons(packdataDir: string, log: (message: string) => voi
   try {
     const manifest = read(path.join(dir, 'icons.json'))
     if (manifest === undefined) {
-      log(`没有物品图标（icons/icons.json），${fallback}。`)
+      log(`No item icons (icons/icons.json); ${fallback}.`)
       return undefined
     }
     const items = read(path.join(packdataDir, 'items.jsonl'))
     if (items === undefined) {
-      log(`有物品图标但没有物品表（items.jsonl），不知道哪个图标是哪样东西，${fallback}。`)
+      log(`There are item icons but no item table (items.jsonl), so which icon is which item is not known; ${fallback}.`)
       return undefined
     }
     const icons = parseItemIcons(JSON.parse(manifest), dir, itemLines(items))
     icons.loadedMtimeMs = fs.statSync(path.join(dir, 'icons.json')).mtimeMs
     const gone = icons.files.filter((file) => !fs.existsSync(file))
     if (gone.length > 0) {
-      log(`物品图标少了 ${gone.length} 张图（头一张是 ${path.basename(gone[0]!)}），${fallback}。`)
+      log(`The item icons lack ${gone.length === 1 ? '1 sheet' : `${gone.length} sheets`} (the first is ${path.basename(gone[0]!)}); ${fallback}.`)
       return undefined
     }
-    log(`物品图标：${icons.count} 个（每个 ${icons.cell} 像素，${icons.files.length} 张图）。`)
+    log(`Item icons: ${icons.count} (${icons.cell} pixels each, ${icons.files.length === 1 ? '1 sheet' : `${icons.files.length} sheets`}).`)
     return icons
   } catch (e) {
-    log(`物品图标用不了（${errorText(e)}），${fallback}。`)
+    log(`The item icons cannot be used (${errorText(e)}); ${fallback}.`)
     return undefined
   }
 }

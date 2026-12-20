@@ -62,9 +62,9 @@ function setup(t: { onTestFinished(fn: () => void): void }, opts: { inventory?: 
 describe('配方册：读进来', () => {
   it('启动时读一遍建索引：游戏标成“NEI 里显示用”的配方照常进索引、照常读得到（带着这个标记），日志里说有几条；坏行跳过并说明，编号就是行号', (t) => {
     const s = setup(t)
-    assert.ok(s.lines.includes('物品表：52 种物品。'), s.lines.join('\n'))
-    const loaded = s.lines.find((l) => l.startsWith('配方册：'))!
-    assert.match(loaded, /^配方册：30 条配方、11 个配方页，做得出 13 种物品（读了 \d+ 毫秒；其中 2 条游戏标成了“NEI 里显示用的”，照常查得到；1 行认不出来，跳过了）。$/)
+    assert.ok(s.lines.includes('Item table: 52 items.'), s.lines.join('\n'))
+    const loaded = s.lines.find((l) => l.startsWith('Recipe book: '))!
+    assert.match(loaded, /^Recipe book: 30 recipes, 11 recipe pages, 13 items made \(read in \d+ ms; 2 of the recipes the game marks as "shown in NEI for display", looked up as usual; skipped 1 unreadable line\)\.$/)
     const book = s.packdata.recipes!
     assert.equal(book.size, RECIPE_LINES.length)
     // 钢板：0–5 这六条做它；第 5 条（板材切割机）是游戏标了 fake 的，一样在里面
@@ -86,7 +86,7 @@ describe('配方册：读进来', () => {
     t.onTestFinished(tmp.cleanup)
     const lines: string[] = []
     assert.equal(loadPackData(tmp.dir, (l) => lines.push(l)).recipes, undefined)
-    assert.ok(lines.includes('没有配方册（recipes.jsonl），查做法、查用途退回去问服务器（只有英文，也不全）。'), lines.join('\n'))
+    assert.ok(lines.includes('No recipe book (recipes.jsonl); how things are made and used is asked of the server instead (English only, and incomplete).'), lines.join('\n'))
   })
 })
 

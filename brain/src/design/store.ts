@@ -1,9 +1,12 @@
 // 数据目录里和“它自己出设计”有关的两样东西：
 //   drafts/<名字>.json   图纸草稿：它写程序设计出来、还没发到游戏里的建筑
 //   images/<名字>.png    主人在面板上传的图片；旁边的 <名字>.rgba 是解好的像素，沙箱里的程序读的是它
+// i18n-domain: server
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { N_, TextError } from '../i18n/index.ts'
+import type { Vars } from '../i18n/index.ts'
 import { FILE_MODE, ensureDir, writeFileAtomic } from '../store/files.ts'
 import { blockCount, parseDraft, storeDraft } from './draft.ts'
 import type { Draft, StoredDraft } from './draft.ts'
@@ -20,9 +23,9 @@ export const IMAGE_MAX_BYTES = 512 * 1024
 export const DRAFT_PROGRAM_MAX_CHARS = 20_000
 
 /** 存不了、名字不对、超了上限：消息给面板上的人看（中文）。 */
-export class DesignStoreError extends Error {
-  constructor(message: string) {
-    super(message)
+export class DesignStoreError extends TextError {
+  constructor(key: string, vars?: Vars) {
+    super(key, vars)
     this.name = 'DesignStoreError'
   }
 }
@@ -100,7 +103,7 @@ export class DraftStore {
   save(draft: Draft, extra: { now: number; program?: string }): DraftSummary {
     const existing = this.list()
     if (!existing.some((d) => d.name === draft.name) && existing.length >= DRAFTS_MAX) {
-      throw new DesignStoreError(`草稿已经有 ${DRAFTS_MAX} 张了，先删掉几张不要的`)
+      throw new DesignStoreError(N_('There are already {{max}} drafts: delete some you do not need first'), { max: DRAFTS_MAX })
     }
     const blocks = blockCount(draft)
     const file: DraftFile = { ...storeDraft(draft), savedAt: extra.now, blocks }
@@ -208,7 +211,8 @@ export class ImageStore {
     try {
       image = decodePng(png, { maxPixels: IMAGE_MAX_SIDE * IMAGE_MAX_SIDE })
     } catch (e) {
-      throw new DesignStoreError(e instanceof PngError ? e.message : '这张图读不了')
+      if (e instanceof PngError) throw new DesignStoreError(e.key, e.vars)
+      throw new DesignStoreError(N_('This image cannot be read'))
     }
     if (image.width > IMAGE_MAX_SIDE || image.height > IMAGE_MAX_SIDE) {
       throw new DesignStoreError(`这张图是 ${image.width}×${image.height}，每一边最大 ${IMAGE_MAX_SIDE} 像素`)

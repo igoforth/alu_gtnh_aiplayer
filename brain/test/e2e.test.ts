@@ -562,7 +562,7 @@ it('端到端：大脑带着本地配方册启动，主人指着箱子说“做�
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  assert.match(brain.output(), /\[packdata\] 配方册：1 条配方、1 个配方页/)
+  assert.match(brain.output(), /\[packdata\] Recipe book: 1 recipe, 1 recipe page,/)
   /** 第 n 次请求里模型看到的最后一条消息里的文字。 */
   const seen = (n: number): string => {
     const last = llm.requests[n]!.body.messages.at(-1)
@@ -693,7 +693,7 @@ it('端到端：主人在面板写了一本手册，然后问“任务书下一�
   assert.match(seen(1), /Manual \\"quests\\": /)
   assert.match(seen(1), /任务书的内容你本地有一份中文的/)
   // 这个大脑启动时没有本地资料（日志里说了一句），所以任务书是问服务器的
-  assert.match(brain.output(), /\[packdata\] 没有本地资料（[^）]*no-packdata 不存在）：任务书改问服务器/)
+  assert.match(brain.output(), /\[packdata\] No packdata \([^)]*no-packdata does not exist\): the quest book is asked of the server/)
   // 没设主人名单：看刚才跟它说话的那个人的进度
   assert.deepEqual(bridge.requestsOf('quest.search'), [{ state: 'available', player: 'Steve' }])
   assert.match(seen(2), /3 quest\(s\) match \(state available\) for Steve:/)
@@ -740,7 +740,7 @@ it.skipIf(pythonMissing())('端到端：大脑带着本地任务书资料启动�
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  assert.match(brain.output(), /\[packdata\] 任务书：12 个任务、3 章（来自 Fixture-client\.zip/, diag())
+  assert.match(brain.output(), /\[packdata\] Quest book: 12 quests, 3 chapters \(from Fixture-client\.zip/, diag())
 
   llm.enqueue(
     { toolCalls: [{ name: 'find_quests', input: { state: 'available' } }] },

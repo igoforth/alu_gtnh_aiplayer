@@ -161,7 +161,7 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       const packdata = loadPackData(path.join(made.packdata, 'no-such-dir'), (m) => said.push(m))
       assert.equal(packdata.quests, undefined)
       assert.equal(packdata.items, undefined)
-      assert.match(said.join('\n'), /没有本地资料.*任务书改问服务器/)
+      assert.match(said.join('\n'), /No packdata.*the quest book is asked of the server/)
 
       const s = setup(t, packdata)
       s.game.handlers['quest.lines'] = () => ({ lines: [{ name: 'Tier 0 - Stone Age', quests: 52, complete: 45, available: 3 }], quests: 3814 })
@@ -175,8 +175,8 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       const packdata = loadPackData(made.packdata, (m) => said.push(m))
       assert.equal(packdata.quests?.size, 12)
       assert.equal(packdata.items, undefined)
-      assert.match(said.join('\n'), /任务书：12 个任务、3 章（来自 Fixture-client\.zip/)
-      assert.match(said.join('\n'), /没有物品表（items\.jsonl）/)
+      assert.match(said.join('\n'), /Quest book: 12 quests, 3 chapters \(from Fixture-client\.zip/)
+      assert.match(said.join('\n'), /No item table \(items\.jsonl\)/)
     })
   })
 
@@ -364,7 +364,7 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       )
       const said: string[] = []
       const withItems = loadPackData(tmp.dir, (m) => said.push(m))
-      assert.match(said.join('\n'), /物品表：3 种物品/)
+      assert.match(said.join('\n'), /Item table: 3 items/)
       const s = setup(t, withItems)
       const motors = (await s.run('get_quest', { id: '47' })).content
       assert.match(motors, /^- task 1: crafting, the player has to make it \(craft or smelt\): 2× gregtech:gt\.metaitem\.01\/32600 "电动马达（LV）"$/m)

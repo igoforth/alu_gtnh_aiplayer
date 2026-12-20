@@ -2,9 +2,11 @@
 // 四种问法：有哪些书和页（目录）、按词找、按物品找讲它的页、读一页（标签已经读成字，见 packdata/guide.ts）。
 // 别的工具（find_item、inspect_block、find_machines、find_structure）在说到一件物品时带一行“指南里有这一页”（guideNote）。
 
-import { guideSlug } from '../packdata/guide.ts'
+import { N_ } from '../i18n/agent.ts'
+import { guideSlug, inOtherLanguageOnly, otherLanguageMark, shownPage } from '../packdata/guide.ts'
 import type { GuideBook, GuideEntry } from '../packdata/guide.ts'
 import type { ItemTable } from '../packdata/items.ts'
+import { englishNames } from '../packdata/names.ts'
 import { displayName, itemKey } from './format.ts'
 import { bool, int, obj, str } from './schema.ts'
 import { DEFAULT_RESULT_MAX_CHARS, fail } from './types.ts'
@@ -16,7 +18,10 @@ const HITS_PER_PAGE = 10
 const READ_OVERHEAD = 700
 
 const isEnglish = (e: GuideEntry): boolean => !e.page.lang.toLowerCase().startsWith('zh')
-const mark = (e: GuideEntry): string => (isEnglish(e) ? ' [en]' : '')
+const mark = otherLanguageMark
+const title = (e: GuideEntry): string => shownPage(e).title
+/** The language the guide is given in (the bot's) and the other one, as words for the model. */
+const languages = (): { own: string; other: string } => (englishNames() ? { own: 'English', other: 'Chinese' } : { own: 'Chinese', other: 'English' })
 
 /**
  * 说到一件物品时带的那一行：指南里讲它的页叫什么、怎么读。没有讲它的页（或者没有指南）返回 undefined。
@@ -28,7 +33,7 @@ export function guideNote(guide: GuideBook | undefined, id: string | undefined, 
   const first = pages[0]
   if (!first) return undefined
   const more = pages.length > 1 ? ` (+${pages.length - 1} more: read_guide {id: "${id}"${meta !== undefined ? `, meta: ${meta}` : ''}})` : ''
-  return `in the guide: "${first.page.title}"${mark(first)} — read_guide {path: "${first.ref}"}${more}`
+  return `in the guide: "${title(first)}"${mark(first)} — read_guide {path: "${first.ref}"}${more}`
 }
 
 /**
@@ -46,11 +51,12 @@ export function itemOfBlock(items: ItemTable | undefined, block: { id?: string |
 
 function entryData(guide: GuideBook, e: GuideEntry): Record<string, unknown> {
   const parent = guide.parentOf(e)
+  const page = shownPage(e)
   return {
     path: e.ref,
     book: e.book,
-    title: e.page.title,
-    lang: e.page.lang,
+    title: page.title,
+    lang: page.lang,
     ...(e.english ? { english: true } : {}),
     ...(parent ? { parent: parent.ref } : {}),
     ...(e.page.items.length > 0 ? { items: e.page.items } : {}),
@@ -60,22 +66,25 @@ function entryData(guide: GuideBook, e: GuideEntry): Record<string, unknown> {
 /** 没有任何参数：有哪几本书，各多少页，顶上有哪几章。 */
 function listBooks(guide: GuideBook): ToolResult {
   const books = guide.books()
+  const { own, other } = languages()
+  const otherOnly = (book: string): number => guide.entries(book).filter(inOtherLanguageOnly).length
   const lines = books.map((b) => {
     const roots = guide.roots(b.book)
     // 顶上那一页（index.md）下面的几章，加上别的没有上一级的页
     const top = roots.flatMap((r) => (r.path === 'index.md' && guide.childrenOf(r).length > 0 ? guide.childrenOf(r) : [r]))
-    const english = b.englishOnly > 0 ? `, ${b.englishOnly} of them in English only` : ''
+    const only = otherOnly(b.book)
+    const onlyText = only > 0 ? `, ${only} of them in ${other} only` : ''
     if (b.pages === 1) return `- ${b.book} "${b.title}": 1 page (${roots[0]?.ref ?? b.book})`
-    return `- ${b.book} "${b.title}": ${b.pages} pages${english}. Top: ${top
+    return `- ${b.book} "${b.title}": ${b.pages} pages${onlyText}. Top: ${top
       .slice(0, 10)
-      .map((e) => e.page.title)
+      .map(title)
       .join(', ')}${top.length > 10 ? `, … (${top.length})` : ''}`
   })
   const total = books.reduce((n, b) => n + b.pages, 0)
-  const english = books.reduce((n, b) => n + b.englishOnly, 0)
+  const allOnly = books.reduce((n, b) => n + otherOnly(b.book), 0)
   return {
     content: [
-      `The in-game guide of this pack (the book players open with G): ${books.length} book(s), ${total} pages. A page that exists in Chinese is given in Chinese${english > 0 ? `; ${english} exist in English only` : ''}.`,
+      `The in-game guide of this pack (the book players open with G): ${books.length} book(s), ${total} pages. A page that exists in ${own} is given in ${own}${allOnly > 0 ? `; ${allOnly} exist in ${other} only` : ''}.`,
       ...lines,
       'book: a book\'s pages. query: search. id (+meta): the pages about an item. path: read a page.',
     ].join('\n'),
@@ -93,12 +102,12 @@ function listPages(guide: GuideBook, book: string, under: string | undefined, ca
     const at = guide.get(under.includes(':') ? under : `${book}:${under}`)
     if (!at || at.book !== book) return fail(`There is no page "${under}" in the book ${book}. read_guide {book: "${book}"} lists its pages.`)
     roots = [at]
-    scope = ` under "${at.page.title}"`
+    scope = ` under "${title(at)}"`
   }
   const below = (e: GuideEntry): number => guide.childrenOf(e).reduce((n, c) => n + 1 + below(c), 0)
   const count = roots.reduce((n, r) => n + 1 + below(r), 0)
   const data = { book, pages: (under !== undefined ? roots.flatMap((r) => [r, ...descendants(guide, r)]) : [...all]).map((e) => entryData(guide, e)) }
-  const head = `Pages of the guide book ${book}${scope}: ${count}. Each line is title — path; read one with path: "${book}:<path>".${all.some(isEnglish) ? ' [en]: in English only.' : ''}`
+  const head = `Pages of the guide book ${book}${scope}: ${count}. Each line is title — path; read one with path: "${book}:<path>".${all.some(inOtherLanguageOnly) ? ` ${englishNames() ? '[zh]' : '[en]'}: in ${languages().other} only.` : ''}`
   const budget = Math.max(200, cap - head.length - 200)
   // 先整棵给；放不下就一层层收，收起来的那一页后面写着它下面还有几页
   for (let depth = 12; depth >= 1; depth--) {
@@ -106,7 +115,7 @@ function listPages(guide: GuideBook, book: string, under: string | undefined, ca
     const walk = (e: GuideEntry, level: number): void => {
       const kids = guide.childrenOf(e)
       const folded = level >= depth && kids.length > 0
-      lines.push(`${'  '.repeat(level)}- ${e.page.title}${mark(e)} — ${e.path}${folded ? ` (+${below(e)} below: under: "${e.path}")` : ''}`)
+      lines.push(`${'  '.repeat(level)}- ${title(e)}${mark(e)} — ${e.path}${folded ? ` (+${below(e)} below: under: "${e.path}")` : ''}`)
       if (!folded) for (const kid of kids) walk(kid, level + 1)
     }
     for (const root of roots) walk(root, 0)
@@ -131,11 +140,11 @@ function searchPages(guide: GuideBook, query: string, book: string | undefined, 
   const hits = guide.search(query, book !== undefined ? { book } : {})
   const where = book !== undefined ? ` in the book ${book}` : ''
   const data = { matched: hits.length, hits: hits.map((h) => ({ ...entryData(guide, h.entry), score: h.score, ...(h.snippet !== undefined ? { snippet: h.snippet } : {}) })) }
-  if (hits.length === 0) return { content: `No guide page${where} has all the words of "${query}" in its title, its text or the name of the item it is about. The guide is searched in the language of each page (Chinese where there is one).`, data }
+  if (hits.length === 0) return { content: `No guide page${where} has all the words of "${query}" in its title, its text or the name of the item it is about. The guide is searched in the language of each page (${languages().own} where there is one).`, data }
   const pages = Math.ceil(hits.length / HITS_PER_PAGE)
   if (page > pages) return fail(`"${query}" matches ${hits.length} guide page(s): there is no page ${page} of the results (${pages} page(s)).`)
   const shown = hits.slice((page - 1) * HITS_PER_PAGE, page * HITS_PER_PAGE)
-  const lines = shown.map((h) => `- ${h.entry.page.title}${mark(h.entry)} — ${h.entry.ref}${h.snippet !== undefined ? `\n    ${h.snippet}` : ''}`)
+  const lines = shown.map((h) => `- ${title(h.entry)}${mark(h.entry)} — ${h.entry.ref}${h.snippet !== undefined ? `\n    ${h.snippet}` : ''}`)
   const first = (page - 1) * HITS_PER_PAGE + 1
   const head =
     hits.length > shown.length
@@ -155,7 +164,7 @@ function pagesAbout(ctx: ToolContext, guide: GuideBook, id: string, meta: number
       data,
     }
   }
-  return { content: [`${pages.length} guide page(s) about ${item}. Read one with path.`, ...pages.map((e) => `- ${e.page.title}${mark(e)} — ${e.ref}`)].join('\n'), data }
+  return { content: [`${pages.length} guide page(s) about ${item}. Read one with path.`, ...pages.map((e) => `- ${title(e)}${mark(e)} — ${e.ref}`)].join('\n'), data }
 }
 
 /** path 里写的页：book:path，可以带 #节；没写 .md 的补上。 */
@@ -178,11 +187,12 @@ function readPage(guide: GuideBook, i: { path: string; book?: string; offset?: n
     const name = (i.path.split('#')[0] ?? '').split(/[:/]/).pop()?.replace(/\.md$/, '') ?? ''
     const near = name.length > 1 ? guide.books().flatMap((b) => guide.entries(b.book).filter((e) => e.path.split('/').pop()?.replace(/\.md$/, '') === name)) : []
     return fail(
-      `There is no guide page "${i.path}". A page is written book:path, e.g. "gregtech:index.md".${near.length > 0 ? ` Pages with that file name: ${near.slice(0, 6).map((e) => `${e.ref} "${e.page.title}"`).join(', ')}.` : ''} read_guide {book} lists a book's pages; {query} searches.`,
+      `There is no guide page "${i.path}". A page is written book:path, e.g. "gregtech:index.md".${near.length > 0 ? ` Pages with that file name: ${near.slice(0, 6).map((e) => `${e.ref} "${title(e)}"`).join(', ')}.` : ''} read_guide {book} lists a book's pages; {query} searches.`,
     )
   }
   const { entry } = found
-  const english = i.english === true && entry.english !== undefined
+  // Without "english": the version in the bot's language
+  const english = (i.english ?? englishNames()) && entry.english !== undefined
   const page = english ? entry.english! : entry.page
   const rendered = guide.render(entry, english)
   const text = rendered.text
@@ -201,13 +211,17 @@ function readPage(guide: GuideBook, i: { path: string; book?: string; offset?: n
 
   const about = page.items.map((ref) => guide.itemText(ref.meta !== undefined ? `${ref.id}:${ref.meta}` : ref.id) + (ref.metas ? ` (metas ${ref.metas.map((m) => (typeof m === 'number' ? m : `${m[0]}–${m[1]}`)).join(', ')})` : ''))
   const others = page.items.flatMap((ref) => guide.about(ref.id, ref.meta)).filter((e, n, all) => e !== entry && all.indexOf(e) === n)
-  const lang = isEnglish(entry) ? 'English (there is no Chinese version)' : english ? 'the English version' : `Chinese${entry.english ? '; english: true gives the English version' : ''}`
+  const lang = isEnglish(entry)
+    ? 'English (there is no Chinese version)'
+    : !englishNames()
+      ? english ? 'the English version' : `Chinese${entry.english ? '; english: true gives the English version' : ''}`
+      : entry.english === undefined ? 'Chinese (there is no English version)' : english ? 'English; english: false gives the Chinese version' : 'the Chinese version'
   const head = [
     `Guide page "${page.title}" — ${entry.ref}, ${lang}.${page.date !== undefined || page.author !== undefined ? ` Written${page.date !== undefined ? ` ${page.date}` : ''}${page.author !== undefined ? ` by ${page.author}` : ''}.` : ''}${anchorNote}`,
     about.length > 0 ? `About: ${about.slice(0, 8).join(', ')}${about.length > 8 ? `, … (${about.length})` : ''}.` : '',
-    parent ? `Under: "${parent.page.title}" (${parent.ref}).` : '',
-    kids.length > 0 ? `Sub-pages: ${kids.length}${kids.length <= 6 ? ` — ${kids.map((k) => `"${k.page.title}" (${k.ref})`).join(', ')}` : ` (read_guide {book: "${entry.book}", under: "${entry.path}"})`}.` : '',
-    others.length > 0 ? `Other pages about the same item: ${others.slice(0, 4).map((e) => `"${e.page.title}"${mark(e)} (${e.ref})`).join(', ')}.` : '',
+    parent ? `Under: "${title(parent)}" (${parent.ref}).` : '',
+    kids.length > 0 ? `Sub-pages: ${kids.length}${kids.length <= 6 ? ` — ${kids.map((k) => `"${title(k)}" (${k.ref})`).join(', ')}` : ` (read_guide {book: "${entry.book}", under: "${entry.path}"})`}.` : '',
+    others.length > 0 ? `Other pages about the same item: ${others.slice(0, 4).map((e) => `"${title(e)}"${mark(e)} (${e.ref})`).join(', ')}.` : '',
   ].filter((line) => line.length > 0)
 
   const data = {
@@ -253,7 +267,7 @@ export const readGuide: Tool = {
   inputSchema: obj({
     path: str('A page, "book:path" as listed; "#heading" starts at that section.', { maxLength: 300 }),
     offset: int('With path: start at this character (a long page says where its rest starts).', { min: 0 }),
-    english: bool('With path: the English version, where a page has both.'),
+    english: bool(N_('With path: false gives the Chinese version, where a page has both (the English one is given otherwise).')),
     query: str('Words to search for.', { maxLength: 200 }),
     id: str('An item id.'),
     meta: int(undefined, { min: 0 }),

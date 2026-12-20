@@ -9,6 +9,7 @@
 import type { FluidTable, Recipe, RecipeBook, RecipeHandler, RecipeSlot } from '../packdata/index.ts'
 import type { ItemTable } from '../packdata/items.ts'
 import { ANY_META } from '../packdata/index.ts'
+import { gameName } from '../packdata/names.ts'
 import { METHOD_TEXT_MAX_CHARS, METHOD_WHY_MAX_CHARS, ORDER_KEY, machineKey, partKey, readyKey, sameKey, thingKey } from '../store/methods.ts'
 import type { MachineMethod, Method, MethodBy, MethodPos, OrderMethod, PartMethod, ReadyMethod, RecipeMark, ThingMethod } from '../store/methods.ts'
 import { serves, thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
@@ -72,16 +73,16 @@ export function recipeText(recipe: Recipe, nm: Namer): string {
   const slots = mergedSlots(recipe.in)
   const ins = [
     ...slots.filter((s) => s.n > 0 && !isTool(s)).map((s) => `${quantity(s.n)}× ${slotName(s, nm, false)}`),
-    ...recipe.fin.map((f) => `${quantity(f.mb)} mB ${f.name}`),
+    ...recipe.fin.map((f) => `${quantity(f.mb)} mB ${nm.fluid(f)}`),
     ...slots.filter((s) => circuitOf(s) !== undefined).map((s) => `circuit ${circuitOf(s)}`),
     ...slots.filter((s) => circuitOf(s) === undefined && (s.n === 0 || isTool(s))).map((s) => `${slotName(s, nm, false)} (not used up)`),
   ]
-  const outs = [...recipe.out.map((o) => `${quantity(o.n)}× ${o.name ?? nm.name(o.id, o.meta)}${o.chance !== undefined ? ` (${quantity(o.chance * 100)}%)` : ''}`), ...recipe.fout.map((f) => `${quantity(f.mb)} mB ${f.name}`)]
+  const outs = [...recipe.out.map((o) => `${quantity(o.n)}× ${o.name ?? nm.name(o.id, o.meta)}${o.chance !== undefined ? ` (${quantity(o.chance * 100)}%)` : ''}`), ...recipe.fout.map((f) => `${quantity(f.mb)} mB ${nm.fluid(f)}`)]
   return `${ins.join(' + ') || 'nothing'} → ${outs.join(' + ') || 'nothing'}`
 }
 
 /** 把一条配方记成认得回来的特征：做法 + 原料 + 产物 + 流体（电路号在原料里）。 */
-export function recipeMark(recipe: Recipe, items: ItemTable | undefined): RecipeMark {
+export function recipeMark(recipe: Recipe, items: ItemTable | undefined, fluids?: FluidTable): RecipeMark {
   return {
     ref: recipe.ref,
     way: recipe.handler.key,
@@ -90,7 +91,7 @@ export function recipeMark(recipe: Recipe, items: ItemTable | undefined): Recipe
     out: sorted(recipe.out.filter((o) => o.chance === undefined).map((o) => [`${o.id}/${o.meta}`, o.n])),
     fin: sorted(recipe.fin.map((f) => [f.f, f.mb])),
     fout: sorted(recipe.fout.map((f) => [f.f, f.mb])),
-    text: recipeText(recipe, namer(items)),
+    text: recipeText(recipe, namer(items, fluids)),
   }
 }
 
@@ -335,7 +336,7 @@ export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method
       const id = meta !== undefined ? wanted.slice(0, cut) : wanted
       const item = env.items?.get(id, meta ?? 0)
       if (env.items && !item) return { error: `No item ${meta !== undefined ? `${id}/${meta}` : id} is known: give an item id as find_item shows it, or an ore-dictionary prefix such as "ingot".` }
-      return { entry: { ...common, kind: 'ready', key: readyKey(id, meta), match: 'item', text: id, ...(meta !== undefined ? { meta } : {}), ...(item ? { name: item.name } : {}) } }
+      return { entry: { ...common, kind: 'ready', key: readyKey(id, meta), match: 'item', text: id, ...(meta !== undefined ? { meta } : {}), ...(item ? { name: gameName(item) } : {}) } }
     }
     if (!PREFIX_RE.test(wanted)) return { error: `"${wanted}" is neither an ore-dictionary prefix ("ingot", "dust", "gem"), an ore name ("ingotSteel"), nor an item id ("mod:name" or "mod:name/meta").` }
     // 正好是一个矿辞名就是那一个；不然是前缀，得真有以它开头的矿辞名
@@ -395,14 +396,14 @@ export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method
   if (input.recipe === undefined) return { error: 'A particular thing needs "recipe": the # number of the recipe that makes it (from find_recipes).' }
   const recipe = book.get(input.recipe)
   if (!recipe) return { error: `There is no recipe #${input.recipe}. Take the number from find_recipes (numbers change when the recipe book is re-exported).` }
-  const nm = namer(env.items)
+  const nm = namer(env.items, env.fluids)
   if (input.fluid !== undefined) {
     const wanted = input.fluid.trim()
     const found = env.fluids?.get(wanted) ? [env.fluids.get(wanted)!] : (env.fluids?.search(wanted).exact ?? [])
     if (found.length !== 1) return { error: found.length === 0 ? `No fluid is named "${wanted}": give its internal name (find_item shows it in brackets).` : `${found.length} fluids are named "${wanted}": ${found.map(fluidLabel).join(', ')}. Give the internal name in the brackets.` }
     const fluid = found[0]!
     if (!recipe.fout.some((f) => f.f === fluid.fluid)) return { error: `Recipe #${recipe.ref} (${recipe.handler.name}) does not give ${fluidLabel(fluid)}: it is ${recipeText(recipe, nm)}.` }
-    return { entry: { ...common, kind: 'thing', key: thingKey(thingKeyOfFluid(fluid.fluid)), thing: thingKeyOfFluid(fluid.fluid), name: fluid.name, recipe: recipeMark(recipe, env.items) } }
+    return { entry: { ...common, kind: 'thing', key: thingKey(thingKeyOfFluid(fluid.fluid)), thing: thingKeyOfFluid(fluid.fluid), name: gameName(fluid), recipe: recipeMark(recipe, env.items, env.fluids) } }
   }
   const id = (input.id ?? '').trim()
   const meta = input.meta ?? 0
@@ -410,7 +411,7 @@ export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method
   // 做得出它：产物里有它，或者有登记在同一个材料件矿辞名下的
   const makes = recipe.out.some((o) => o.chance === undefined && thingKeyOfSlot({ kind: 'item', id: o.id, meta: o.meta, n: 1 }, env.items) === thing)
   if (!makes) return { error: `Recipe #${recipe.ref} (${recipe.handler.name}) does not make ${nm.label(id, meta)}: it is ${recipeText(recipe, nm)}.` }
-  return { entry: { ...common, kind: 'thing', key: thingKey(thing), thing, name: nm.name(id, meta), recipe: recipeMark(recipe, env.items) } }
+  return { entry: { ...common, kind: 'thing', key: thingKey(thing), thing, name: nm.name(id, meta), recipe: recipeMark(recipe, env.items, env.fluids) } }
 }
 
 // ── 带在别处的那一条 ──
@@ -526,7 +527,7 @@ export const setBaseMethod: Tool = {
       const around = await lookAround(ctx).catch(() => undefined)
       const seen = around?.machines.find((m) => m.x === i.machine!.x && m.y === i.machine!.y && m.z === i.machine!.z)
       const info = seen?.id !== undefined ? ctx.packdata?.items?.get(seen.id, seen.meta ?? 0) : undefined
-      machineName = info?.name ?? seen?.name
+      machineName = (info ? gameName(info) : undefined) ?? seen?.name
     }
     const built = buildMethod(i, { ...env, fluids: ctx.packdata?.fluids, now: ctx.now(), ...(machineName ? { machineName } : {}) })
     if ('error' in built) return fail(built.error)

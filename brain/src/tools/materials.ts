@@ -15,13 +15,15 @@
 // 机器里的不算。stock: false 是从零算。
 // 走树和算数在 material-tree.ts；这里是选择函数、查库存、和把结果排出来。
 
+import { _, t as tr } from '../i18n/agent.ts'
 import { ANY_META } from '../packdata/index.ts'
+import { gameName } from '../packdata/names.ts'
 import type { FluidInfo, Recipe, RecipeHandler, RecipeSlot } from '../packdata/index.ts'
 import type { ItemTable } from '../packdata/items.ts'
 import { BridgeError } from '../bridge/protocol.ts'
 import type { AttachedBlock, MachineInfo, StockQuery } from '../bridge/protocol.ts'
 import type { MachineMethod, Method, PartMethod, ReadyMethod, SameMethod, ThingMethod } from '../store/methods.ts'
-import { CHISEL_COST } from './chisel.ts'
+import { CHISEL_COST, CHISEL_WAY } from './chisel.ts'
 import { formatPos, itemKey, mergeStockPlaces } from './format.ts'
 import { MaterialTree, TREE_MAX_THINGS, isRecycling } from './material-tree.ts'
 import type { Choose, Options, TreeResult, TreeThing } from './material-tree.ts'
@@ -299,13 +301,13 @@ interface Input {
 
 /** 一样东西叫什么：做出来的是哪一种就叫哪一种（“任何钢板”做出来的是 GregTech 的钢板）。 */
 function thingName(t: TreeThing<Note>, nm: Namer, ids: boolean): string {
-  if (t.fluid) return t.fluid.name
+  if (t.fluid) return nm.fluid(t.fluid)
   if (t.made) return ids ? nm.label(t.made.id, t.made.meta) : nm.name(t.made.id, t.made.meta)
   return slotName(t.slot!, nm, ids)
 }
 
 function thingData(t: TreeThing<Note>, nm: Namer): Record<string, unknown> {
-  if (t.fluid) return { fluid: t.fluid.f, name: t.fluid.name }
+  if (t.fluid) return { fluid: t.fluid.f, name: nm.fluid(t.fluid) }
   if (t.made) return { id: t.made.id, meta: t.made.meta, name: nm.name(t.made.id, t.made.meta) }
   const slot = t.slot!
   const which = slot.kind === 'item' ? { id: slot.id, ...(slot.meta === ANY_META ? {} : { meta: slot.meta }) } : slot.kind === 'ore' ? { ore: slot.ore } : { any: slot.any.map(([id, meta]) => itemKey({ id, meta })) }
@@ -352,7 +354,7 @@ export const totalMaterials: Tool = {
     const asked = i.recipes ?? []
     const carved = i.chisel ?? []
     if (!book) return fail('There is no recipe book on this brain, so nothing can be added up.')
-    const nm = namer(items)
+    const nm = namer(items, ctx.packdata?.fluids)
     // 目标是一个物品，或者一种流体（数量按 mB）
     const wantsItem = typeof i.id === 'string' && i.id.trim().length > 0
     const wantsFluid = typeof i.fluid === 'string' && i.fluid.trim().length > 0
@@ -453,7 +455,7 @@ export const totalMaterials: Tool = {
 
     // ── 文字 ──
     // 流体带着注册名：不同的流体会重名（两种“熔融钢”）
-    const fluidText = (t: TreeThing<Note>): string => `${t.fluid!.name} [fluid ${t.fluid!.f}]`
+    const fluidText = (t: TreeThing<Note>): string => `${nm.fluid(t.fluid!)} [fluid ${t.fluid!.f}]`
     const amount = (t: TreeThing<Note>, n: number): string => (t.fluid ? `${quantity(n)} mB ${fluidText(t)}` : `${quantity(n)}× ${thingName(t, nm, true)}`)
     const haveText = (t: TreeThing<Note>): string => {
       if (!held || t.fluid) return ''
@@ -550,7 +552,7 @@ export const totalMaterials: Tool = {
         lacking.push(`- fluids to supply (a fluid is made only by a recipe you name or one the base's methods record for it): ${listed(fluids, (t) => `${amount(t, short(t))}${tank(t)}`, '; ')}`)
       }
       if (keptMissing.length > 0) lacking.push(`- needed at hand but not used up, one of each${held ? ', none in storage' : ''}: ${listed(keptMissing, (t) => thingName(t, nm, true))}`)
-      if (usesChisel) lacking.push(`- for the chisel steps: a chisel (an item; find_item "凿子"), which is not used up as an ingredient — ${CHISEL_COST}.`)
+      if (usesChisel) lacking.push(_('- for the chisel steps: a chisel (an item; find_item "chisel"), which is not used up as an ingredient — {{cost}}.', { cost: CHISEL_COST }))
       if (lacking.length > 0) out.push('Missing capability:', ...lacking)
       if (around.error && jobs.length > 0) out.push(`Which machines and crafting tables stand in the base could not be checked (${around.error}).`)
       else if (around.machinesTotal > around.machines.length) out.push(`(Only ${around.machines.length} of about ${around.machinesTotal} machines within ${MACHINES_REACH} blocks were checked.)`)
@@ -665,7 +667,7 @@ export const totalMaterials: Tool = {
     return {
       content: lines.join('\n'),
       data: {
-        target: liquid ? { fluid: liquid.fluid, name: liquid.name, count } : { ...target, count },
+        target: liquid ? { fluid: liquid.fluid, name: gameName(liquid), count } : { ...target, count },
         summary: { toMake: jobs.length, waves, byMethods: byMethod, named: byRule('named'), onlyRecipe: byRule('only'), undecided: undecided.length, missing: missing.length, stock: !wantStock ? 'off' : stockError !== undefined ? 'unknown' : 'used' },
         undecided: undecided.map((t) => ({
           ...thingData(t, nm),
@@ -680,8 +682,8 @@ export const totalMaterials: Tool = {
         steps,
         jobs: grouped.map(jobData),
         raw: tree.raw.map((t) => ({ ...thingData(t, nm), count: t.needed, why: why(t), ...(t.fromStock > 0 ? { fromStock: t.fromStock } : {}) })),
-        kept: [...tree.kept.map((t) => ({ ...thingData(t, nm), ...(held ? { inStorage: held.get(t)?.free ?? 0 } : {}) })), ...(usesChisel ? [{ tool: 'chisel', name: '凿子' }] : [])],
-        fluids: tree.fluids.map((t) => ({ fluid: t.fluid!.f, name: t.fluid!.name, mb: t.needed })),
+        kept: [...tree.kept.map((t) => ({ ...thingData(t, nm), ...(held ? { inStorage: held.get(t)?.free ?? 0 } : {}) })), ...(usesChisel ? [{ tool: 'chisel', name: tr(CHISEL_WAY) }] : [])],
+        fluids: tree.fluids.map((t) => ({ fluid: t.fluid!.f, name: nm.fluid(t.fluid!), mb: t.needed })),
         stocked: tree.stocked.map((t) => ({ ...thingData(t, nm), count: t.fromStock, ...heldData(t) })),
         ...(stale.length > 0 ? { stale: stale.map((t) => ({ ...thingData(t, nm), key: t.note!.stale!.key, was: t.note!.stale!.recipe.text })) } : {}),
         unused,

@@ -10,6 +10,8 @@ import { BridgeError } from '../bridge/protocol.ts'
 import type { PlayerInfo } from '../bridge/protocol.ts'
 import { decodePng } from '../design/index.ts'
 import { blockColors } from '../packdata/index.ts'
+import { blockColorName } from '../packdata/blocks.ts'
+import { gameName } from '../packdata/names.ts'
 import type { BlockColor, PackData } from '../packdata/index.ts'
 import {
   AREA_MAX_SIDE,
@@ -52,7 +54,7 @@ export function canSee(ctx: ToolContext): boolean {
 
 // 一份方块颜色表建一次“长什么样”的查找表，名字的查找表也一样
 const looksCache = new WeakMap<object, BlockLooks>()
-const namesCache = new WeakMap<object, Map<string, string>>()
+const namesCache = new WeakMap<object, Map<string, BlockColor>>()
 
 export function looksForTable(table: readonly BlockColor[]): BlockLooks {
   let looks = looksCache.get(table)
@@ -73,10 +75,16 @@ export function blockNames(packdata: PackData | undefined): NameOf {
   let names = namesCache.get(table)
   if (!names) {
     names = new Map()
-    for (const row of table) if (row.name && !names.has(`${row.id}/${row.meta}`)) names.set(`${row.id}/${row.meta}`, row.name)
+    for (const row of table) if ((row.name || row.en) && !names.has(`${row.id}/${row.meta}`)) names.set(`${row.id}/${row.meta}`, row)
     namesCache.set(table, names)
   }
-  return (kind: BlockKind) => packdata?.items?.get(kind.id, kind.meta)?.name ?? names.get(`${kind.id}/${kind.meta}`)
+  const rows = names
+  return (kind: BlockKind) => {
+    const item = packdata?.items?.get(kind.id, kind.meta)
+    if (item) return gameName(item)
+    const row = rows.get(`${kind.id}/${kind.meta}`)
+    return row ? blockColorName(row) : undefined
+  }
 }
 
 /**

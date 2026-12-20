@@ -8,7 +8,11 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { _ } from '../i18n/agent.ts'
+import { currentBotLanguage } from '../i18n/index.ts'
+import type { Language } from '../i18n/index.ts'
 import { FLUID_DISPLAY_ID } from './fluids.ts'
+import { englishNames, gameName } from './names.ts'
 import type { FluidTable } from './fluids.ts'
 import type { ItemTable } from './items.ts'
 import { normalizeQuestId } from './quests.ts'
@@ -82,6 +86,23 @@ export interface GuideHit {
   score: number
   /** 正文里对上的那一处前后的一小段（标题对上的可能没有）。 */
   snippet?: string
+}
+
+const isChinese = (page: GuidePage): boolean => page.lang.toLowerCase().startsWith('zh')
+
+/** The version of a page the bot reads: the English one in English when the page has both, else the page as listed. `english` chooses. */
+export function shownPage(entry: GuideEntry, english: boolean = englishNames()): GuidePage {
+  return english && entry.english ? entry.english : entry.page
+}
+
+/** Whether the page exists only in the language the bot does not read: English only in Chinese, Chinese only in English. */
+export function inOtherLanguageOnly(entry: GuideEntry): boolean {
+  return englishNames() ? isChinese(entry.page) && entry.english === undefined : !isChinese(entry.page)
+}
+
+/** The mark after such a page's title in a list: [en] (English only) in Chinese, [zh] (Chinese only) in English. */
+export function otherLanguageMark(entry: GuideEntry): string {
+  return inOtherLanguageOnly(entry) ? (englishNames() ? ' [zh]' : ' [en]') : ''
 }
 
 /** 物品、任务的名字从哪来。哪样没有，指南里对应的地方就原样留 id。 */
@@ -333,7 +354,7 @@ export class GuideBook {
   private readonly byCategory = new Map<string, GuideEntry[]>()
   private readonly rendered = new Map<string, RenderedGuidePage>()
   private names: GuideNames = {}
-  private haystacks: { entry: GuideEntry; title: string; about: string; body: string; text: string }[] | undefined
+  private haystacks: { lang: Language; rows: { entry: GuideEntry; title: string; about: string; body: string; text: string }[] } | undefined
 
   constructor(pages: readonly GuidePage[]) {
     this.pages = pages
@@ -431,9 +452,9 @@ export class GuideBook {
   books(): GuideBookInfo[] {
     return [...this.byBook].map(([book, list]) => ({
       book,
-      title: list[0]?.page.title ?? book,
+      title: list[0] ? shownPage(list[0]).title : book,
       pages: list.length,
-      englishOnly: list.filter((e) => !e.page.lang.toLowerCase().startsWith('zh')).length,
+      englishOnly: list.filter((e) => !isChinese(e.page)).length,
     }))
   }
 
@@ -459,11 +480,11 @@ export class GuideBook {
     return this.kids.get(entry.ref) ?? []
   }
 
-  /** 讲这件物品的页（页自己写明讲的是它）。meta 不给：只看 id。中文的在前。 */
+  /** 讲这件物品的页（页自己写明讲的是它）。meta 不给：只看 id。中文的在前。 (In English: those with an English version first.) */
   about(id: string, meta?: number): GuideEntry[] {
     const list = (this.byItem.get(id) ?? []).filter((e) => e.page.items.some((ref) => refMatches(ref, id, meta)))
-    const chinese = (e: GuideEntry): number => (e.page.lang.toLowerCase().startsWith('zh') ? 0 : 1)
-    return [...list].sort((a, b) => chinese(a) - chinese(b))
+    const later = (e: GuideEntry): number => (inOtherLanguageOnly(e) ? 1 : 0)
+    return [...list].sort((a, b) => later(a) - later(b))
   }
 
   // ── 名字 ──
@@ -473,10 +494,11 @@ export class GuideBook {
     const item = parseGuideItem(raw)
     const meta = item.meta ?? (metaAttr !== undefined && /^\d+$/.test(metaAttr) ? Number(metaAttr) : undefined)
     const key = `${item.id}${meta !== undefined ? `/${meta}` : ''}${item.nbt !== undefined ? ` ${item.nbt}` : ''}`
-    const name = this.names.items?.get(item.id, meta)?.name
+    const info = this.names.items?.get(item.id, meta)
+    const name = info ? gameName(info) : undefined
     if (item.id === FLUID_DISPLAY_ID && meta !== undefined) {
       const fluids = this.names.fluids?.ofDisplayItem(item.id, meta) ?? []
-      if (fluids.length === 1) return `${fluids[0]!.name} [fluid ${fluids[0]!.fluid}]`
+      if (fluids.length === 1) return `${gameName(fluids[0]!)} [fluid ${fluids[0]!.fluid}]`
       return name !== undefined ? `${name} (fluid) [${key}]` : `[${key}]`
     }
     return name !== undefined ? `${name} [${key}]` : `[${key}]`
@@ -485,16 +507,17 @@ export class GuideBook {
   private questText(raw: string): string {
     const id = questIdFromGuide(raw)
     const quest = id !== undefined ? this.names.quests?.get(id) : undefined
-    if (quest) return `“${quest.name}” [quest ${quest.id}]`
+    if (quest) return _('"{{quest}}" [quest {{id}}]', { quest: gameName(quest), id: quest.id })
     return `[quest ${id ?? raw}]`
   }
 
   // ── 读成字 ──
 
-  /** 一页读成字。english：要英文那一版（只有两种语言都有的页才有得选）。结果留着，下次直接给。 */
-  render(entry: GuideEntry, english = false): RenderedGuidePage {
-    const page = english && entry.english ? entry.english : entry.page
-    const key = `${entry.ref}\n${page.lang}`
+  /** 一页读成字。english：要英文那一版（只有两种语言都有的页才有得选）。结果留着，下次直接给。 (Without `english`: the version in the bot's language.) */
+  render(entry: GuideEntry, english: boolean = englishNames()): RenderedGuidePage {
+    const page = shownPage(entry, english)
+    // The names in it follow the bot's language too
+    const key = `${entry.ref}\n${page.lang}\n${currentBotLanguage()}`
     const had = this.rendered.get(key)
     if (had) return had
     const text = this.renderNodes(parseGuideText(page.text), { entry, page })
@@ -572,7 +595,7 @@ export class GuideBook {
   }
 
   private pageList(entries: readonly GuideEntry[]): string {
-    return entries.map((e) => `- ${e.page.title}${e.page.lang.toLowerCase().startsWith('zh') ? '' : ' [en]'} (${e.ref})`).join('\n')
+    return entries.map((e) => `- ${shownPage(e).title}${otherLanguageMark(e)} (${e.ref})`).join('\n')
   }
 
   /** 标注里的字。 */
@@ -758,9 +781,11 @@ export class GuideBook {
 
   // ── 找 ──
 
-  private index(): NonNullable<GuideBook['haystacks']> {
-    if (this.haystacks) return this.haystacks
-    const rows: NonNullable<GuideBook['haystacks']> = []
+  private index(): NonNullable<GuideBook['haystacks']>['rows'] {
+    // The text searched is the version in the bot's language, so the index is built again when it changes
+    const lang = currentBotLanguage()
+    if (this.haystacks?.lang === lang) return this.haystacks.rows
+    const rows: NonNullable<GuideBook['haystacks']>['rows'] = []
     for (const list of this.byBook.values()) {
       for (const entry of list) {
         const text = this.render(entry).text
@@ -773,7 +798,7 @@ export class GuideBook {
         rows.push({ entry, title: `${entry.page.title}\n${entry.english?.title ?? ''}`.toLowerCase(), about: about.toLowerCase(), body: `${text}\n${entry.path}`.toLowerCase(), text })
       }
     }
-    this.haystacks = rows
+    this.haystacks = { lang, rows }
     return rows
   }
 

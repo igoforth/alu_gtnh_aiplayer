@@ -79,7 +79,7 @@ async function program(h: AgentHarness, code: string): Promise<any> {
 describe('凿子的组', () => {
   it('查一种花纹怎么来：配方册里没有它的配方时，照实说它是凿子哪一组里的一种、同组还有哪些、凿子怎么用；全部变体在 way "凿子" 和 data 里', async (t) => {
     const h = setup(t)
-    assert.ok(h.loaded.includes('凿子的组：2 组、7 种方块（1 行认不出来，跳过了）。'), h.loaded.join('\n'))
+    assert.ok(h.loaded.includes('Chisel groups: 2 groups, 7 blocks (skipped 1 unreadable line).'), h.loaded.join('\n'))
     const res = await modelCalls(h, 'find_recipes', { id: 'chisel:nucrete', meta: 3 })
     assert.equal(res.isError, false)
     assert.deepEqual(res.content.split('\n'), [
@@ -221,7 +221,7 @@ describe('凿子的组', () => {
 
   it('没有这份资料（carving.jsonl 不在）时：一切照旧，查做法不提凿子，程序里查组是空的', async (t) => {
     const h = setup(t, { carving: false })
-    assert.equal(h.loaded.some((line) => line.includes('凿子')), false)
+    assert.equal(h.loaded.some((line) => /chisel/i.test(line)), false)
     assert.equal((await modelCalls(h, 'find_recipes', { id: 'chisel:nucrete', meta: 3 })).content, "The recipe book has no recipe that makes 结构混凝土 [chisel:nucrete/3] (the recipe book is what this client's NEI shows, exported). The library function find_uses shows what it is used for.")
     assert.deepEqual(await program(h, `return [data.available(), data.chiselGroups(), data.chiselGroupsOf('chisel:nucrete', 3)]`), [['items'], [], []])
     const sum = await program(h, `const r = await tool('total_materials', { id: 'chisel:nucrete', meta: 3, chisel: [{ id: 'chisel:nucrete', meta: 3, from: { id: 'chisel:nucrete' } }] }); return [r.ok, r.text]`)
