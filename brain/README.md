@@ -68,6 +68,7 @@ pnpm dev:testserver
 | `AIPLAYER_PACKDATA` | 本地资料（任务书、物品表、配方册等）的目录（相对路径相对 `brain/`） | `brain/packdata/` |
 | `AIPLAYER_VIEW_CHROME` | 第一人称重建使用的Chrome/Chromium可执行文件；仅该模式需要 | 探测常见安装位置 |
 | `AIPLAYER_VIEW_TIMEOUT_MS` | 一次第一人称观察的总时限，正整数毫秒 | `45000` |
+| `AIPLAYER_LANGUAGE` | 设置里没写语言时用哪种：`eng` 或 `zho`。bot 自己的语言是 `bot.language`（设置 → 玩家 → 语言），面板的语言每个人在同一张卡片里自己选 | `eng` |
 
 环境变量优先于 `config.json`，而且不会写回文件；被环境变量盖住的项，面板“设置 → 游戏连接”会标出来。面板自己的监听地址和 bridge 的主机只能在 `config.json`（`panel`、`bridge` 两节）或环境变量里改，改完要重启大脑。
 

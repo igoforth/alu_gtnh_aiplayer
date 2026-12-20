@@ -68,6 +68,7 @@ The data directory is the separate `brain/data/testserver/`, so memory, conversa
 | `AIPLAYER_PACKDATA` | Directory of the local packdata (quest book, item table, recipe book, etc.) (relative paths are relative to `brain/`) | `brain/packdata/` |
 | `AIPLAYER_VIEW_CHROME` | Chrome/Chromium executable used for first-person reconstruction; only that mode needs it | Probes common install locations |
 | `AIPLAYER_VIEW_TIMEOUT_MS` | Total time limit for one first-person observation, positive integer milliseconds | `45000` |
+| `AIPLAYER_LANGUAGE` | Language used when a setting has none: `eng` or `zho`. The bot's own language is `bot.language` (Settings → Player → Language), and each panel viewer picks the panel's language in the same card | `eng` |
 
 Environment variables take precedence over `config.json` and are never written back to the file; items overridden by an environment variable are marked in the panel's "Settings → Game connection". The panel's own listen address and the bridge host can only be changed in `config.json` (the `panel` and `bridge` sections) or by environment variable, and changing them requires restarting the brain.
 
