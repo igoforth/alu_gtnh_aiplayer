@@ -18,7 +18,7 @@ The body and the brain are two separately deployed programs that communicate onl
 | `world/` | Read-only queries: blocks, containers, inventory, quest book, schematics |
 | `export/` | Loaded only in the client; exports packdata from NEI |
 
-**`brain/`: the brain**. Node 24 runs the TypeScript directly; there is no build step.
+**`brain/`: the brain**. Node 24 runs the TypeScript directly; there is no build step. pnpm manages its dependencies (Node pinned in `brain/.tool-versions`).
 
 | Directory | Contents |
 |---|---|
@@ -32,7 +32,7 @@ The body and the brain are two separately deployed programs that communicate onl
 | `src/panel/` | Server and frontend of the web panel |
 | `src/script/` | The sandbox that runs programs the model writes |
 | `manuals/` | The manuals Alu (小阿露) reads in-game. They determine how she does things, so they are product behavior, not developer docs |
-| `test/` | `node:test` tests, with a mock body and a mock model |
+| `test/` | Vitest tests (`*.test.ts`, assertions with `node:assert/strict`), with a mock body and a mock model; `live-*.ts` and `mock-*.ts` are scripts run with `node` |
 
 `tools/` holds the maintainer's development, test-server and deployment scripts for Linux + systemd. Local paths and ports go in `tools/local.env`, which is not committed.
 
@@ -51,8 +51,10 @@ The body and the brain are two separately deployed programs that communicate onl
 ## Checks
 
 ```bash
-cd brain && npm test                        # all unit tests; a few are skipped when real packdata or Chrome is missing
-cd brain && npm install && npm run typecheck
+cd brain && pnpm install                    # once and after dependency changes: runtime deps plus TypeScript, Vitest, Biome
+cd brain && pnpm test                       # Vitest, all unit tests; a few are skipped when real packdata or Chrome is missing
+cd brain && pnpm typecheck                  # tsc --noEmit
+cd brain && pnpm lint                       # Biome lint; the formatter is off so the code keeps upstream's hand formatting
 cd mod && ./gradlew build                   # JDK 25; output in mod/build/libs/
 ```
 

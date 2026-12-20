@@ -7,7 +7,7 @@ Once installed, it looks like this: the server has one extra mod, and a Node pro
 ## What you need
 
 - A GTNH 2.9.0 server where you can put files in `mods/` and restart it. Other versions have not been tried.
-- A machine to run the brain, with Node 24 installed. Putting it on the same machine as the game server is easiest.
+- A machine to run the brain, with Node 24 and [pnpm](https://pnpm.io/installation) installed. Putting it on the same machine as the game server is easiest.
 - Only if you build the mod yourself: JDK 25 and internet access. The first build downloads Minecraft and Forge development dependencies, several hundred MB.
 - A model API: either OpenAI-compatible (Chat Completions) or Anthropic-compatible (Messages). It must support tool calls; the larger the context, the better.
 - Recommended: the GTNH 2.9.0 client modpack zip and Python 3, used to generate the Chinese quest book, item names and recipes.
@@ -45,11 +45,12 @@ The body listens only on localhost, so you don't need to open any firewall ports
 
 ## Step 2: start the brain
 
-The brain needs no build and no `npm install`:
+The brain needs no build. Install its runtime dependencies once before the first start:
 
 ```bash
 cd alu_gtnh_aiplayer/brain   # if you used the source archive, it's the brain/ under the extracted directory
-npm start
+pnpm install --prod          # run once the first time and after each update
+pnpm start
 ```
 
 The first start prints the panel address and a random password:
@@ -130,7 +131,7 @@ Then just say its name and talk to it in game.
 
 After pulling the latest code:
 
-- **Only the brain changed**: just restart the brain; no need to stop the game.
+- **Only the brain changed**: run `pnpm install --prod` in `brain/` once, then restart the brain; no need to stop the game.
 - **The body changed**: get the new jar (download from a Release or build it yourself), replace the old jar in the server's `mods/`, and restart the server. Tasks it hadn't finished continue after the restart.
 
 On our own Linux production server we release and roll back the brain with `tools/live`; see [DEPLOY.en.md](DEPLOY.en.md) for how.

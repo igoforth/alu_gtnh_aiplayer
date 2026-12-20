@@ -5,7 +5,7 @@
 ## 要准备什么
 
 - 一台 GTNH 2.9.0 服务器，你能往 `mods/` 里放文件，也能重启。别的版本没试过。
-- 跑大脑的机器，装好 Node 24。和游戏服务器放在同一台最省事。
+- 跑大脑的机器，装好 Node 24 和 [pnpm](https://pnpm.io/installation)。和游戏服务器放在同一台最省事。
 - 只有自己编译 mod 时才要：JDK 25，并且能联网。第一次编译要下载 Minecraft 和 Forge 的开发依赖，几百 MB。
 - 一个大模型接口：OpenAI 兼容（Chat Completions）或 Anthropic 兼容（Messages）都行，要支持工具调用，上下文越大越好。
 - 建议准备：GTNH 2.9.0 的客户端整合包 zip 和 Python 3，用来生成中文的任务书、物品名和配方。
@@ -43,11 +43,12 @@ Bridge listening on 127.0.0.1:25590
 
 ## 第二步：启动大脑
 
-大脑不用编译，也不用 `npm install`：
+大脑不用编译。第一次启动前装一次运行依赖：
 
 ```bash
 cd alu_gtnh_aiplayer/brain   # 用源码压缩包的话，是解压出来的那个目录下的 brain/
-npm start
+pnpm install --prod          # 第一次和每次更新以后跑一次
+pnpm start
 ```
 
 第一次启动会打印面板地址和一个随机口令：
@@ -126,7 +127,7 @@ API key、记忆和对话历史都存在 `brain/data/` 里。别把它提交到 
 
 拉取最新代码以后：
 
-- **只改了大脑**：重启大脑就行，不用停游戏。
+- **只改了大脑**：在 `brain/` 下跑一次 `pnpm install --prod`，再重启大脑就行，不用停游戏。
 - **改了身体**：换上新版的 jar（从 Release 下载或自己编译），替换服务器 `mods/` 里的旧 jar，再重启服务器。它没做完的任务会在重启后接着做。
 
 我们自己在 Linux 正式服上用 `tools/live` 发布和回滚大脑，做法见 [DEPLOY.md](DEPLOY.md)。

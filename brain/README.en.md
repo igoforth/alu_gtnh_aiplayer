@@ -11,11 +11,12 @@ Changing prompts, swapping models or changing decision logic touches only this p
 
 ## How to run
 
-Requires Node 24. Node runs the brain's TypeScript directly. The production line planner's upstream calculator, validation code and HiGHS WASM ship in `vendor/gtnh-planner/`, so there is no runtime package or Java sidecar to install; they only need rebuilding when you update those pinned upstream files.
+Requires Node 24 and pnpm. Node runs the brain's TypeScript directly. The production line planner's upstream calculator, validation code and HiGHS WASM ship in `vendor/gtnh-planner/`, so there is no runtime package or Java sidecar to install; they only need rebuilding when you update those pinned upstream files.
 
 ```sh
 cd brain
-npm start                 # same as node --disable-sigusr1 src/main.ts
+pnpm install --prod       # once before the first run: runtime dependencies (the Agent SDK for the Claude Code adapter)
+pnpm start                # same as node --disable-sigusr1 src/main.ts
 ```
 
 On first start it prints the panel address and a randomly generated access password to standard output:
@@ -29,7 +30,7 @@ On first start it prints the panel address and a randomly generated access passw
 
 Then open the panel → fill in the bridge password file under "Settings → Game connection (设置 → 游戏连接)" → add a provider and test the connection under "Settings → Models (设置 → 模型)" → click "Go online (上线)" in the top-left corner. Change the panel password under "Settings → Panel password (设置 → 面板口令)"; if you forget it, look at `panel.password` in `data/config.json`. Editing that value directly also works (all existing logins become invalid afterwards).
 
-`npm install` is only needed for type checking (it installs `typescript` and `@types/node`).
+A plain `pnpm install` (without `--prod`) also installs TypeScript, Vitest and Biome for development; it is only needed for tests and checks.
 
 ### Production line planning
 
@@ -53,7 +54,7 @@ The password file is `config/aiplayer/bridge-token.txt` under the game server di
 **During development, run the working-tree source directly in the foreground** (port 25591, password file under `../testserver/`; this cannot run at the same time as the one above, since the panel port is the same):
 
 ```sh
-npm run dev:testserver
+pnpm dev:testserver
 ```
 
 It is equivalent to `AIPLAYER_PANEL_HOST=0.0.0.0 AIPLAYER_DATA_DIR=data/testserver AIPLAYER_BRIDGE_PORT=25591 AIPLAYER_BRIDGE_TOKEN_FILE=../testserver/config/aiplayer/bridge-token.txt node --disable-sigusr1 src/main.ts`.
@@ -116,8 +117,8 @@ When the model API has to go through a proxy, add `NODE_USE_ENV_PROXY=1` before 
 ### Look at the panel first, without a game or a real model
 
 ```sh
-npm run mock-bridge       # simulated body, 127.0.0.1:25600, password mock-token, with an online Alu, a chest, a set of drawers, a crafting table, a schematic "hut", a small recipe book, a six-quest quest book, and two GT machines (a powered lathe and an unpowered assembler)
-npm run mock-llm          # simulated model, 127.0.0.1:25601: the talk line only relays (what you say goes to the work line verbatim, and what the work line says is told to you); the work line only understands the words "平 / 跟 / 停 / 看看" (level / follow / stop / look)
+pnpm mock-bridge          # simulated body, 127.0.0.1:25600, password mock-token, with an online Alu, a chest, a set of drawers, a crafting table, a schematic "hut", a small recipe book, a six-quest quest book, and two GT machines (a powered lathe and an unpowered assembler)
+pnpm mock-llm             # simulated model, 127.0.0.1:25601: the talk line only relays (what you say goes to the work line verbatim, and what the work line says is told to you); the work line only understands the words "平 / 跟 / 停 / 看看" (level / follow / stop / look)
 AIPLAYER_DATA_DIR=/tmp/aiplayer-demo AIPLAYER_BRIDGE_PORT=25600 AIPLAYER_BRIDGE_TOKEN=mock-token node src/main.ts
 ```
 
@@ -158,7 +159,7 @@ Default `brain/data/`, directory mode 700, file mode 600. Everything is readable
 
 ## Panel
 
-Default `http://127.0.0.1:28765/`, listening on this machine only; after setting `AIPLAYER_PANEL_HOST` to `0.0.0.0` (`npm run dev:testserver` and the systemd template already do this), open it on the LAN at `http://这台机器的地址:28765/` (this machine's address).
+Default `http://127.0.0.1:28765/`, listening on this machine only; after setting `AIPLAYER_PANEL_HOST` to `0.0.0.0` (`pnpm dev:testserver` and the systemd template already do this), open it on the LAN at `http://这台机器的地址:28765/` (this machine's address).
 
 The interface is organized around "this one AI player". It is dark-themed and loads no external resources; when the window is narrow (with the game open beside it) the status area moves to the top and the pages stack into one column. The interface's fields are in the "Panel data interface (面板的数据接口)" section of `docs/BRAIN_SPEC.md`.
 
@@ -231,7 +232,7 @@ src/
   panel/           the panel's HTTP API (server.ts; the data the UI needs for log paging, status and program run details is in data-api.ts, fields in the "Panel data interface" section of docs/BRAIN_SPEC.md) and static pages (panel/public/, hand-written HTML/CSS/JS)
   store/           persistence for config, memory, history, usage, reminders, activity log, chat records and manuals
 manuals/           default manuals shipped with the code (Markdown, one per kind of work)
-test/              node:test; mock bridge (mock-bridge.ts) and mock model service (mock-llm.ts)
+test/              Vitest (*.test.ts); mock bridge (mock-bridge.ts) and mock model service (mock-llm.ts)
 ```
 
 Dependency direction: `main` → `panel` / `agent` → `tools` → `bridge` / `packdata` / `design` / `render` → `script`; `agent` → `llm`; anything may use `store`. `llm/` and `packdata/` import no other layer; `render/` uses only the block color table from `packdata/` and the draft types from `design/`.
@@ -505,8 +506,9 @@ The switches of the two existing adapters are described in the comments at the t
 ## Tests
 
 ```sh
-npm test            # node:test, about half a minute
-npm run typecheck   # tsc --noEmit
+pnpm test           # Vitest, about a minute and a half
+pnpm typecheck      # tsc --noEmit
+pnpm lint           # Biome; the formatter is off, the code keeps its hand-written formatting
 ```
 
 - `test/mock-bridge.ts`: a server implementing the protocol, standing in for the in-game mod. Tests can push events, make tasks end as configured, disconnect, simulate server restarts, and make the bot die or get kicked. Its behavior (which fields responses have, whether events or responses come first, command echoes, the shape of task results) was checked against the real mod on the test server; the world itself is fake.
@@ -515,7 +517,7 @@ npm run typecheck   # tsc --noEmit
   the paging and `attached` of `world.containers`, `world.drawers`, `world.player` and the `speaker` in chat events, the `use` task, and carried bags as containers (`container: {item}`) were also written from the protocol and not checked against the test server; with `recipesReady = false` the first two methods return `busy`. `world.machines` and the `process` task are also in this part: a machine starts only if it is powered, idle, of a sufficient tier, and the given ingredients make up one of its recipes (without fluids); otherwise it fails with `invalid` and the machine state, as the real mod does.
   The quest book (`quest.lines/search/get`) was also written from the protocol and the mod's source: two chapters with six quests, with Steve's progress built in; `questBook = undefined` means the server has no quest book installed.
   `quest.progress` (who has finished which quests) was written from the agreed design and has not been checked since the real mod implemented it.
-- `test/fixture-pack.ts`: a small "client modpack" containing only a quest book, with file shapes copied from the real GTNH client pack. `packdata.test.ts` and one end-to-end test run `tools/make-packdata.py` on it, then have the brain read the generated packdata; these tests need `python3` and are skipped with a note when it is absent.
+- `test/fixture-pack.ts`: a small "client modpack" containing only a quest book, with file shapes copied from the real GTNH client pack. `packdata.test.ts` and one end-to-end test run `tools/make-packdata.py` on it, then have the brain read the generated packdata; these tests need `python3` and are skipped when it is absent.
 - `test/mock-llm.ts`: an HTTP service that speaks both the OpenAI chat completions and Anthropic messages wire formats and responds from a script. Like the real APIs it rejects malformed requests (tool calls not directly followed by results, roles not alternating, etc., returning 400), so tests fail when an adapter skips normalization or history compaction breaks pairs apart.
 - `test/design.test.ts`: model-written program → sandbox → draft → preview → publish. The sandbox cases really spawn child processes to try: infinite loops, eating memory, reading config files, writing files, spawning processes, networking must all be blocked while the brain stays fine. The `.schematic` is read back by the reader in the mock bridge written to match the mod, and also compared against a reference file made by `tools/make-test-schematic.py` (this one needs `python3`).
 - `test/feedback.test.ts`: the feedback book: the situation attached when the model records an entry in a turn, merged counts for the same problem, truncating overly long entries, scrubbing secrets, surviving a restart.
@@ -529,15 +531,15 @@ npm run typecheck   # tsc --noEmit
 - `test/chisel.test.ts`: chisel groups: looking up methods and uses lists the variants in the same group as they are, programs look up groups by item, and total materials include the chisel step. The data is a small set made up inside the test.
 - `test/e2e.test.ts`: mock bridge + mock model + a real `src/main.ts` child process, logging in to the panel as the owner would, configuring models, bringing the bot online, then going from one chat line to the talk line acknowledging and handing off, the work line starting a task, the task ending and waking it again, and the talk line replying. In the first run both lines are scripted (each line connected to its own mock API); the later scenarios are meant to prove how the work line gets things done, so the talk line is connected to the relay-only one (`talkRelay` in `mock-llm.ts`: the owner's words are handed to the work line verbatim, and messages from the work line are whispered to the owner). Another run starts with a data directory left over from the single-line days, to check the upgrade. Several runs follow the owner's acceptance cases: "make a helicopter blade" from planning to done (the blast furnace's input bus is fed by a hopper; ask the owner before acting), pointing at a chest and saying "make a helicopter blade" (local recipe book), "move everything in the drawers with fewer than 128 into this chest" (a routine; the program is the example in the routines manual), "make a small backpack and put things in it" (carried bag as container).
 
-`npm test` does not touch real model APIs and does not connect to the game servers on this machine.
+`pnpm test` does not touch real model APIs and does not connect to the game servers on this machine.
 
 ### Integration testing against the real mod
 
 ```sh
-npm run live:testserver                         # about 2.5 minutes
-npm run live:testserver -- --restart-server     # adds a final "test server restart" run, about 1 more minute
-npm run live:testserver -- --only flatten,home  # run only scenarios whose names contain these words
-npm run live:testserver -- --transcript /tmp/live.txt   # write everything shown to the model and its responses to a file
+pnpm live:testserver                            # about 2.5 minutes
+pnpm live:testserver --restart-server           # adds a final "test server restart" run, about 1 more minute
+pnpm live:testserver --only flatten,home        # run only scenarios whose names contain these words
+pnpm live:testserver --transcript /tmp/live.txt   # write everything shown to the model and its responses to a file
 ```
 
 `test/live-testserver.ts` drives a really started brain process with a scripted mock model, connected to the test server's bridge (25591 only). The script is written for the work line; the talk line is connected to the relay-only mock model (messages from the panel and whispers go to the work line verbatim, and the work line's reports are said in public chat). **This script was changed after the split into two lines and has not been rerun against the test server since.** It goes through 16 scenarios in order:
@@ -561,7 +563,7 @@ Prerequisites:
 
 Scenarios whose prerequisites are not met are marked "skipped, not verified (跳过，没有验证)" and do not count as passed; the exit code is non-zero when anything fails or is skipped.
 
-It really acts in the world: each time it levels a 4×4 uneven patch on the slope southeast of the chests, and walks back and forth a few dozen blocks. Chests and inventory it touched are restored, the temporary home `braintest` is deleted at the end, and finally it prints how the inventory and chests changed compared with the start (dirt and stone dug out and filled in, and the 3 snowballs given away, remain on the ledger). It is not part of `npm test`.
+It really acts in the world: each time it levels a 4×4 uneven patch on the slope southeast of the chests, and walks back and forth a few dozen blocks. Chests and inventory it touched are restored, the temporary home `braintest` is deleted at the end, and finally it prints how the inventory and chests changed compared with the start (dirt and stone dug out and filled in, and the 3 snowballs given away, remain on the ledger). It is not part of `pnpm test`.
 
 The mock model service checks the message format of every request as the real APIs do (alternating roles, tool calls paired with results) and returns 400 for non-compliant ones; the script also lowers the history compaction threshold so that compaction definitely happens during the run.
 
@@ -582,6 +584,7 @@ The integration scripts connect to the test server of this checkout: the bridge 
 `aiplayer-brain.service` is a systemd user service template (not installed). To use it:
 
 ```sh
+pnpm install --prod                         # runtime dependencies; run again after each code update
 cp aiplayer-brain.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now aiplayer-brain

@@ -9,11 +9,12 @@ GTNH 服务器里那个 AI 玩家的“大脑”：一个独立的后台进程�
 
 ## 怎么跑
 
-需要 Node 24。大脑的 TypeScript 由 Node 直接执行。产线规划的原版计算器、校验代码和 HiGHS WASM 已随 `vendor/gtnh-planner/` 发布，不需再装运行包或 Java sidecar；更新这些固定上游文件时才需要重建它们。
+需要 Node 24 和 pnpm。大脑的 TypeScript 由 Node 直接执行。产线规划的原版计算器、校验代码和 HiGHS WASM 已随 `vendor/gtnh-planner/` 发布，不需再装运行包或 Java sidecar；更新这些固定上游文件时才需要重建它们。
 
 ```sh
 cd brain
-npm start                 # 等于 node --disable-sigusr1 src/main.ts
+pnpm install --prod       # 第一次跑之前装一次运行依赖（Claude Code 适配器用的 Agent SDK）
+pnpm start                # 等于 node --disable-sigusr1 src/main.ts
 ```
 
 首次启动会在标准输出打印面板地址和随机生成的访问口令：
@@ -25,7 +26,7 @@ npm start                 # 等于 node --disable-sigusr1 src/main.ts
 
 之后打开面板 → “设置 → 游戏连接”填 bridge 的口令文件 → “设置 → 模型”添加服务商并测试连接 → 左上角点“上线”。面板口令在“设置 → 面板口令”里改；忘了就看 `data/config.json` 里的 `panel.password`，直接改这个值也行（改完旧的登录全部失效）。
 
-`npm install` 只在要跑类型检查时才需要（装 `typescript` 和 `@types/node`）。
+不带 `--prod` 的 `pnpm install` 再装上开发用的 TypeScript、Vitest 和 Biome，跑测试和检查时才需要。
 
 ### 产线规划
 
@@ -49,7 +50,7 @@ npm start                 # 等于 node --disable-sigusr1 src/main.ts
 **开发时在前台直接跑工作区的源码**（端口 25591，口令文件在 `../testserver/`；和上面那个不能同时开，面板端口相同）：
 
 ```sh
-npm run dev:testserver
+pnpm dev:testserver
 ```
 
 它等于 `AIPLAYER_PANEL_HOST=0.0.0.0 AIPLAYER_DATA_DIR=data/testserver AIPLAYER_BRIDGE_PORT=25591 AIPLAYER_BRIDGE_TOKEN_FILE=../testserver/config/aiplayer/bridge-token.txt node --disable-sigusr1 src/main.ts`。
@@ -108,8 +109,8 @@ bot 的皮肤不归大脑管：服务器上的 PierceSkinRestorer 认 bot，主�
 ### 不连游戏、不用真模型，先看看面板
 
 ```sh
-npm run mock-bridge       # 模拟身体，127.0.0.1:25600，口令 mock-token，带一个在线的 Alu、一个箱子、一组抽屉、一个工作台、一张图纸 hut、一本小配方书、一本六个任务的任务书、两台 GT 机器（一台有电的车床、一台没电的组装机）
-npm run mock-llm          # 模拟模型，127.0.0.1:25601：对话线只传话（你说的话原样交给干活线，干活线的话说给你听），干活线只认“平 / 跟 / 停 / 看看”几个字
+pnpm mock-bridge          # 模拟身体，127.0.0.1:25600，口令 mock-token，带一个在线的 Alu、一个箱子、一组抽屉、一个工作台、一张图纸 hut、一本小配方书、一本六个任务的任务书、两台 GT 机器（一台有电的车床、一台没电的组装机）
+pnpm mock-llm             # 模拟模型，127.0.0.1:25601：对话线只传话（你说的话原样交给干活线，干活线的话说给你听），干活线只认“平 / 跟 / 停 / 看看”几个字
 AIPLAYER_DATA_DIR=/tmp/aiplayer-demo AIPLAYER_BRIDGE_PORT=25600 AIPLAYER_BRIDGE_TOKEN=mock-token node src/main.ts
 ```
 
@@ -150,7 +151,7 @@ AIPLAYER_DATA_DIR=/tmp/aiplayer-demo AIPLAYER_BRIDGE_PORT=25600 AIPLAYER_BRIDGE_
 
 ## 面板
 
-默认 `http://127.0.0.1:28765/`，只监听本机；把 `AIPLAYER_PANEL_HOST` 设成 `0.0.0.0`（`npm run dev:testserver` 和 systemd 模板已经这样设）后，局域网里用 `http://这台机器的地址:28765/` 打开。
+默认 `http://127.0.0.1:28765/`，只监听本机；把 `AIPLAYER_PANEL_HOST` 设成 `0.0.0.0`（`pnpm dev:testserver` 和 systemd 模板已经这样设）后，局域网里用 `http://这台机器的地址:28765/` 打开。
 
 界面围绕“这一个 AI 玩家”来组织。深色，不引任何外部资源；窗口窄（游戏开在旁边）时状态区挪到顶上、各页排成一列。接口的字段见 `docs/BRAIN_SPEC.md` 的“面板的数据接口”。
 
@@ -223,7 +224,7 @@ src/
   panel/           面板的 HTTP API（server.ts；界面要的日志翻页、状态、程序运行明细这几样数据在 data-api.ts，字段见 docs/BRAIN_SPEC.md 的“面板的数据接口”）和静态页面（panel/public/，手写的 HTML/CSS/JS）
   store/           配置、记忆、历史、用量、提醒、活动日志、聊天记录、手册的落盘
 manuals/           随代码发布的默认手册（Markdown，一类活一本）
-test/              node:test；模拟 bridge（mock-bridge.ts）和模拟模型服务（mock-llm.ts）
+test/              Vitest（*.test.ts）；模拟 bridge（mock-bridge.ts）和模拟模型服务（mock-llm.ts）
 ```
 
 依赖方向：`main` → `panel` / `agent` → `tools` → `bridge` / `packdata` / `design` / `render` → `script`；`agent` → `llm`；谁都可以用 `store`。`llm/` 和 `packdata/` 不导入其他任何一层；`render/` 只用 `packdata/` 的方块颜色表和 `design/` 的草稿类型。
@@ -497,8 +498,9 @@ test/              node:test；模拟 bridge（mock-bridge.ts）和模拟模型�
 ## 测试
 
 ```sh
-npm test            # node:test，约半分钟
-npm run typecheck   # tsc --noEmit
+pnpm test           # Vitest，约一分半
+pnpm typecheck      # tsc --noEmit
+pnpm lint           # Biome 检查；格式化关着，代码保留原来手写的排版
 ```
 
 - `test/mock-bridge.ts`：按协议实现的服务端，代替游戏里的 mod。测试里可以推事件、让任务按设定结束、断开连接、模拟服务器重启、让 bot 死亡或被踢。它的行为（响应里有哪些字段、事件和响应谁先谁后、指令的回显、任务结果的形状）是对着测试服上的真实 mod 校对过的；世界本身是假的。
@@ -507,7 +509,7 @@ npm run typecheck   # tsc --noEmit
   `world.containers` 的翻页和 `attached`、`world.drawers`、`world.player` 和聊天事件里的 `speaker`、`use` 任务、随身的包当容器（`container: {item}`）也都是照协议写的，没对着测试服校对过；`recipesReady = false` 时前两个方法返回 `busy`。`world.machines` 和 `process` 任务也在这部分：机器有电、空闲、等级够、给的原料凑得出它的一条配方（不带流体）才开工，否则像真实 mod 那样以 `invalid` 失败并带上机器状态。
   任务书（`quest.lines/search/get`）也是照协议和 mod 的源码写的：两章六个任务，自带 Steve 的进度；`questBook = undefined` 就是服务器没装任务书。
   `quest.progress`（谁做完了哪些）是照约定写的，真实 mod 实现之后还没对过。
-- `test/fixture-pack.ts`：一个只有任务书的小“客户端整合包”，文件形状照真实的 GTNH 客户端包抄的。`packdata.test.ts` 和一场端到端测试拿它跑 `tools/make-packdata.py`，再让大脑读生成出来的资料；这些测试要 `python3`，没有时会跳过并写明。
+- `test/fixture-pack.ts`：一个只有任务书的小“客户端整合包”，文件形状照真实的 GTNH 客户端包抄的。`packdata.test.ts` 和一场端到端测试拿它跑 `tools/make-packdata.py`，再让大脑读生成出来的资料；这些测试要 `python3`，没有时会跳过。
 - `test/mock-llm.ts`：一个 HTTP 服务，同时会说 OpenAI chat completions 和 Anthropic messages 两种线格式，按脚本回应。它像真实接口那样拒绝格式不对的请求（工具调用没有紧跟结果、角色不交替等，回 400），所以适配器漏了整理、历史压缩把配对拆散时，测试会失败。
 - `test/design.test.ts`：模型写的程序 → 沙箱 → 草稿 → 预览 → 发布。沙箱那几条是真的起子进程去试：死循环、吃内存、读配置文件、写文件、起进程、联网，都要被拦住而大脑没事。`.schematic` 由模拟 bridge 里那个照 mod 写的读取器读回来，另外和 `tools/make-test-schematic.py` 做的参考文件对了一遍（这一条要 `python3`）。
 - `test/feedback.test.ts`：意见簿——模型在一轮里记一条时附带的现场、同一个问题合并计数、太长的裁短、密钥被抹掉、重启后还在。
@@ -521,15 +523,15 @@ npm run typecheck   # tsc --noEmit
 - `test/chisel.test.ts`：凿子的组——查做法、查用途里照实列出同组的变体，程序里按物品查组，算总料时带上凿子的一步。资料是测试里自造的一小份。
 - `test/e2e.test.ts`：模拟 bridge + 模拟模型 + 真实启动 `src/main.ts` 子进程，像主人那样登录面板、配模型、让 bot 上线，然后从一条聊天走到对话线应一声并交出去、干活线启动任务、任务结束再唤醒、对话线回话。头一场两条线都按脚本回（两条线各接一家模拟接口）；后面那些场景要证明的是干活线怎么把事办成，对话线接的是只传话的那个（`mock-llm.ts` 的 `talkRelay`：主人的话原样交给干活线，干活线送来的话用悄悄话说给主人）。另有一场带着只有一条线时留下的数据目录启动，看升级。其中几场对着主人的验收用例：“做一个直升机桨叶”从规划到做成（高炉的输入总线接着漏斗，先问主人再动手）、指着箱子说“做一个直升机桨叶”（本地配方册）、“把抽屉里不到 128 个的都搬到这个箱子”（例程，程序就是 routines 手册里的那个例子）、“做一个小背包再把东西放进去”（随身的包当容器）。
 
-`npm test` 不碰真实的模型接口，也不连这台机器上的游戏服务器。
+`pnpm test` 不碰真实的模型接口，也不连这台机器上的游戏服务器。
 
 ### 对着真实 mod 联调
 
 ```sh
-npm run live:testserver                         # 约 2 分半
-npm run live:testserver -- --restart-server     # 最后加一场“测试服重启”，多花约 1 分钟
-npm run live:testserver -- --only flatten,home  # 只跑名字里含这些词的场景
-npm run live:testserver -- --transcript /tmp/live.txt   # 把每次给模型看的内容和它的回应写进文件
+pnpm live:testserver                            # 约 2 分半
+pnpm live:testserver --restart-server           # 最后加一场“测试服重启”，多花约 1 分钟
+pnpm live:testserver --only flatten,home        # 只跑名字里含这些词的场景
+pnpm live:testserver --transcript /tmp/live.txt   # 把每次给模型看的内容和它的回应写进文件
 ```
 
 `test/live-testserver.ts` 用按脚本回应的模拟模型驱动一个真实启动的大脑进程，连测试服的 bridge（只连 25591）。脚本写的是干活线；对话线接的是只传话的模拟模型（面板和悄悄话发来的话原样交给干活线，干活线汇报的话在公共聊天里说出去）。**分成两条线以后这个脚本改过、还没有对着测试服重新跑过。** 依次走 16 场：
@@ -553,7 +555,7 @@ npm run live:testserver -- --transcript /tmp/live.txt   # 把每次给模型看�
 
 前提不满足的场景会标成“跳过，没有验证”，不算通过；有失败或跳过时退出码不是 0。
 
-它会真的在世界里动手：每次在箱子东南方向那片坡上平掉一块 4×4 的不平地，来回走几十格。动过的箱子和背包都会还原，临时设的 home `braintest` 结束时会删掉，最后打印背包和箱子与开始时相比的变化（挖出来和填进去的土石、送出去的 3 个雪球会留在账上）。它不属于 `npm test`。
+它会真的在世界里动手：每次在箱子东南方向那片坡上平掉一块 4×4 的不平地，来回走几十格。动过的箱子和背包都会还原，临时设的 home `braintest` 结束时会删掉，最后打印背包和箱子与开始时相比的变化（挖出来和填进去的土石、送出去的 3 个雪球会留在账上）。它不属于 `pnpm test`。
 
 模拟模型服务会像真实接口那样检查每个请求的消息格式（角色交替、工具调用和结果配对），不合规的直接回 400；脚本还把历史压缩的阈值调低，让压缩在这一趟里一定发生。
 
@@ -574,6 +576,7 @@ npm run live:testserver -- --transcript /tmp/live.txt   # 把每次给模型看�
 `aiplayer-brain.service` 是 systemd 用户服务的模板（没有安装）。要用的话：
 
 ```sh
+pnpm install --prod                         # 运行依赖；以后每次更新代码也要跑
 cp aiplayer-brain.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now aiplayer-brain
