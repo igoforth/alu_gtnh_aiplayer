@@ -12,6 +12,8 @@ import { VENDING_HANDLER } from '../packdata/recipes.ts'
 import type { CarvingBook, FluidInfo, FluidTable, GuideBook, PackData, Recipe, RecipeBook, RecipeHandler, RecipeSlot } from '../packdata/index.ts'
 import type { ItemTable, PackItemInfo } from '../packdata/items.ts'
 import type { ItemTooltip, TooltipHit, TooltipTable } from '../packdata/tooltips.ts'
+import { englishNames, gameName, otherName, ownName } from '../packdata/names.ts'
+import { t } from '../i18n/agent.ts'
 import { CHISEL_WAY, chiselData, chiselDetail, chiselMatches, chiselSummary, isChiselWay } from './chisel.ts'
 import { formatPos, itemKey, nameOf } from './format.ts'
 import { guideNote } from './guide.ts'
@@ -81,6 +83,12 @@ export interface Namer {
   name(id: string, meta: number): string
   /** "钢板 [gregtech:gt.metaitem.01/17305]" */
   label(id: string, meta: number, special?: string): string
+  /** A thing whose own record names it in Chinese (a chisel variant): in English its item's English name, else that name. */
+  own(id: string, meta: number, own: string | undefined): string
+  /** A fluid of a recipe (its registry name and the recipe book's Chinese name), by its name in the bot's language. */
+  fluid(f: { f: string; name: string }): string
+  /** Whether a fluid of a recipe has this text (lower case) in its registry name or in its name in either language. */
+  fluidHas(f: { f: string; name: string }, text: string): boolean
   item(id: string, meta: number): PackItemInfo | undefined
   interchangeable(id: string, meta: number): { ore: string; others: PackItemInfo[] } | undefined
 }
@@ -89,14 +97,21 @@ function idText(id: string, meta: number): string {
   return meta === ANY_META ? `${id} (any meta)` : itemKey({ id, meta })
 }
 
-export function namer(items: ItemTable | undefined): Namer {
-  const name = (id: string, meta: number): string => items?.get(id, meta)?.name ?? idText(id, meta)
+export function namer(items: ItemTable | undefined, fluids?: FluidTable): Namer {
+  const known = (id: string, meta: number): string | undefined => {
+    const info = items?.get(id, meta)
+    return info ? gameName(info) : undefined
+  }
+  const name = (id: string, meta: number): string => known(id, meta) ?? idText(id, meta)
   return {
     name,
     label: (id, meta, special) => {
-      const known = special ?? items?.get(id, meta)?.name
-      return known ? `${known} [${idText(id, meta)}]` : idText(id, meta)
+      const shown = special ?? known(id, meta)
+      return shown ? `${shown} [${idText(id, meta)}]` : idText(id, meta)
     },
+    own: (id, meta, own) => (own !== undefined ? ownName(own, () => items?.get(id, meta)?.en) : name(id, meta)),
+    fluid: (f) => ownName(f.name, () => fluids?.get(f.f)?.en),
+    fluidHas: (f, text) => [f.f, f.name, fluids?.get(f.f)?.en ?? ''].some((n) => n.toLowerCase().includes(text)),
     item: (id, meta) => items?.get(id, meta),
     interchangeable: (id, meta) => interchangeable(items, id, meta),
   }
@@ -572,13 +587,13 @@ export function fluidInside(m: MachineInfo, fluid: string): number | undefined {
  * 这条配方要的流体，附近做它的机器里现在有没有：多方块看输入仓，单方块看它自己的罐（身体报的 tanks）。
  * 罐里有什么就说什么；身体没报这台机器的罐才说读不到。
  */
-function fluidFact(recipe: Recipe, candidates: readonly MachineInfo[]): string {
+function fluidFact(recipe: Recipe, candidates: readonly MachineInfo[], nm: Namer): string {
   if (recipe.fin.length === 0 || candidates.length === 0) return ''
   // 先看多方块，再看报了罐的单方块；都没有就是读不到
   const m = candidates.find((c) => c.kind === 'multiblock') ?? candidates.find((c) => c.tanks !== undefined) ?? candidates[0]!
   const where = m.kind === 'multiblock' ? `the input hatches of the ${nameOf(m) ?? 'machine'} at ${formatPos(m)}` : `the tanks of the ${nameOf(m) ?? 'machine'} at ${formatPos(m)}`
   if (m.kind !== 'multiblock' && m.tanks === undefined) return ` [what ${where} hold cannot be read; inspect_block with "detail" shows everything the machine keeps]`
-  const have = recipe.fin.map((f) => `${quantity(fluidInside(m, f.f) ?? 0)} mB ${f.name} (one round takes ${quantity(f.mb)})`)
+  const have = recipe.fin.map((f) => `${quantity(fluidInside(m, f.f) ?? 0)} mB ${nm.fluid(f)} (one round takes ${quantity(f.mb)})`)
   return ` [${where} now hold ${have.join(', ')}]`
 }
 
@@ -592,7 +607,7 @@ interface LineOptions {
 
 function outputText(recipe: Recipe, nm: Namer): string {
   const items = recipe.out.map((o) => `${quantity(o.n)}× ${o.name ?? nm.name(o.id, o.meta)}${o.chance !== undefined ? ` (${quantity(o.chance * 100)}% chance)` : ''}`)
-  const fluids = recipe.fout.map((f) => `${quantity(f.mb)} mB ${f.name}`)
+  const fluids = recipe.fout.map((f) => `${quantity(f.mb)} mB ${nm.fluid(f)}`)
   return [...items, ...fluids].join(', ') || 'nothing listed'
 }
 
@@ -616,7 +631,7 @@ export function recipeLine(recipe: Recipe, nm: Namer, opts: LineOptions = {}): s
     const same = nm.interchangeable(s.id, s.meta)
     return same ? ` (or any ${same.ore})` : ''
   }
-  const parts = [...consumed.map((s) => `${quantity(s.n)}× ${slotName(s, nm, true)}${orAny(s)}${have(s)}`), ...recipe.fin.map((f) => `${quantity(f.mb)} mB ${f.name} (fluid)`)]
+  const parts = [...consumed.map((s) => `${quantity(s.n)}× ${slotName(s, nm, true)}${orAny(s)}${have(s)}`), ...recipe.fin.map((f) => `${quantity(f.mb)} mB ${nm.fluid(f)} (fluid)`)]
   const needs: string[] = []
   for (const s of slots) {
     if (circuitOf(s) !== undefined) needs.push(`programmed circuit ${circuitOf(s)}`)
@@ -627,7 +642,7 @@ export function recipeLine(recipe: Recipe, nm: Namer, opts: LineOptions = {}): s
   if (opts.target) {
     const made = yieldOf(recipe, opts.target)
     if (made > 0 && made !== 1) {
-      const each = [...consumed.map((s) => `${quantity(s.n / made)} ${slotName(s, nm, false)}`), ...recipe.fin.map((f) => `${quantity(f.mb / made)} mB ${f.name}`)]
+      const each = [...consumed.map((s) => `${quantity(s.n / made)} ${slotName(s, nm, false)}`), ...recipe.fin.map((f) => `${quantity(f.mb / made)} mB ${nm.fluid(f)}`)]
       if (each.length > 0) line += ` (per ${nm.name(opts.target.id, opts.target.meta)}: ${each.join(' + ')})`
     }
   }
@@ -653,7 +668,7 @@ function requireBook(ctx: ToolContext): { items: ItemTable | undefined; recipes:
 }
 
 /** 一种流体给模型看的写法：名字加注册名（查配方时两个都认）。 */
-export const fluidLabel = (f: FluidInfo): string => `${f.name} [fluid ${f.fluid}]`
+export const fluidLabel = (f: FluidInfo): string => `${gameName(f)} [fluid ${f.fluid}]`
 
 /** 产出（或者用到）这种流体的配方：GregTech 的页写在 fout / fin 里；别的页把流体画成“流体展示”物品，也算上。 */
 export function fluidRefs(recipes: RecipeBook, fluids: FluidTable | undefined, fluid: string, which: 'makes' | 'uses'): number[] {
@@ -669,7 +684,8 @@ const FLUIDS_SHOWN = 8
 function fluidLines(fluids: FluidTable, recipes: RecipeBook | undefined, found: readonly FluidInfo[]): string[] {
   const lines = found.slice(0, FLUIDS_SHOWN).map((f) => {
     const facts = recipes ? `: ${fluidRefs(recipes, fluids, f.fluid, 'makes').length} recipe(s) make it; used in ${fluidRefs(recipes, fluids, f.fluid, 'uses').length}` : ''
-    return `- ${fluidLabel(f)}${f.en ? ` (${f.en})` : ''}${facts}`
+    const other = otherName(f)
+    return `- ${fluidLabel(f)}${other ? ` (${other})` : ''}${facts}`
   })
   if (found.length > FLUIDS_SHOWN) lines.push(`- … and ${found.length - FLUIDS_SHOWN} more fluid(s): add a word to narrow it`)
   return lines
@@ -758,25 +774,27 @@ export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined,
     if (fluidPart.length > 0) return { content: [`No item matches "${query}".`, ...fluidPart].join('\n'), keepWhole: true }
     if (tip.length > 0) return `No item has ${what} (every word must be there; a tooltip is the text a player reads hovering over the item, in Chinese here).${query.length > 0 ? ` ${matched.size} item(s) have "${tip}" in their tooltip under any name.` : ''}`
     // 什么都没对上：名字只差一两个字的（记错、打错一个字）列出来
-    const near = [...items.closest(query, 5).map((i) => `${i.name} [${itemKey(i)}]`), ...(fluids?.closest(query, 5) ?? []).map(fluidLabel)]
+    const near = [...items.closest(query, 5).map((i) => `${gameName(i)} [${itemKey(i)}]`), ...(fluids?.closest(query, 5) ?? []).map(fluidLabel)]
     return `No item or fluid matches "${query}".${near.length > 0 ? ` Names one or two characters away: ${near.join(', ')}.` : ''} Try fewer or other words: part of the Chinese name, of the English name, of the id, or an ore-dictionary name such as plateSteel.`
   }
   if (hits.length === 0) return fail(`${what} matches ${total} item(s): there is no page ${page} (${Math.ceil(total / limit)} page(s)).`)
   // 英文名只在帮得上忙时带：这一页里中文名重了，或者是拿英文搜的
+  // (In English the other name is the Chinese one, shown when English names repeat or the query is in Chinese.)
   const names = new Map<string, number>()
-  for (const h of hits) names.set(h.name, (names.get(h.name) ?? 0) + 1)
+  for (const h of hits) names.set(gameName(h), (names.get(gameName(h)) ?? 0) + 1)
   const asked = query.toLowerCase()
-  const english = /[a-z]{2}/i.test(query)
+  const inOther = englishNames() ? /[^\x00-\x7f]/.test(query) : /[a-z]{2}/i.test(query)
   // 物品少的时候每个带上提示文字和“指南里有这一页”；多了不逐个带，结尾说有几个有、怎么看某一个的
   const few = hits.length <= FEW_ITEMS
   let tipsShown = false
   const lines = hits.flatMap((h) => {
-    const en = h.en && (names.get(h.name)! > 1 || (english && h.en.toLowerCase().includes(asked.split(/\s+/)[0]!))) ? ` (${h.en})` : ''
+    const other = otherName(h)
+    const en = other && (names.get(gameName(h))! > 1 || (inOther && other.toLowerCase().includes(asked.split(/\s+/)[0]!))) ? ` (${other})` : ''
     // NEI 的“流体展示”物品不是能拿在手里的东西：它是配方画面上代表一种流体的那张图。说它是哪种流体，不说“没有配方”
     const pictured = fluids?.ofDisplayItem(h.id, h.meta)
     if (pictured !== undefined) {
       const which = pictured.length > 0 ? `the fluid ${pictured.map(fluidLabel).join(' or ')}` : 'a fluid no recipe in the book handles'
-      return [`- ${h.name} [${itemKey(h)}]${en}: not an item you can hold — NEI's picture of ${which}`]
+      return [`- ${gameName(h)} [${itemKey(h)}]${en}: not an item you can hold — NEI's picture of ${which}`]
     }
     const facts: string[] = []
     if (recipes) {
@@ -796,7 +814,7 @@ export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined,
     // 物品多、又是按提示找的：只给对上的那一行
     const hit = matched.get(itemKey(h))
     if (!few && hit && hit.line.length > 0) facts.push(`tooltip${hit.screen === 'tip' ? '' : ` while ${hit.screen === 'shift' ? 'Shift' : 'Ctrl'} is held`} has: "${hit.line.trim()}"`)
-    const head = `- ${h.name} [${itemKey(h)}]${en}${facts.length > 0 ? `: ${facts.join('; ')}` : ''}`
+    const head = `- ${gameName(h)} [${itemKey(h)}]${en}${facts.length > 0 ? `: ${facts.join('; ')}` : ''}`
     if (!few || !tooltip) return [head]
     tipsShown = true
     return [head, ...tooltipLines(tooltip, h, hits.length === 1)]
@@ -826,7 +844,7 @@ export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined,
     ...(unitNote ? { unitNotes: [unitNote] } : {}),
     items: hits.map((h) => {
       const tooltip = tooltips?.get(h.id, h.meta)
-      return { id: h.id, meta: h.meta, name: h.name, ...(h.en !== undefined ? { en: h.en } : {}), ...(h.ores && h.ores.length > 0 ? { ores: h.ores } : {}), ...(tooltip ? { tooltip } : {}) }
+      return { id: h.id, meta: h.meta, name: gameName(h), ...(h.en !== undefined ? { en: h.en } : {}), ...(h.ores && h.ores.length > 0 ? { ores: h.ores } : {}), ...(tooltip ? { tooltip } : {}) }
     }),
   }
   return { content: [head, ...lines, ...fluidPart, ...tail].join('\n'), data, keepWhole: true }
@@ -977,7 +995,7 @@ export async function findRecipesLocal(ctx: ToolContext, input: RecipeQuery): Pr
   const result = await findRecipesInBook(ctx, input)
   if (typeof result !== 'string' && result.isError) return result
   const { items, recipes, packdata } = requireBook(ctx)
-  const asked = resolveAsked(packdata, recipes, input, namer(items))
+  const asked = resolveAsked(packdata, recipes, input, namer(items, packdata.fluids))
   if ('content' in asked || asked.kind !== 'item') return result
   const vending = recipes.makesOf(asked.id, asked.meta).some((ref) => recipes.handlerOfRecipe(ref)?.key === VENDING_HANDLER)
   const way = input.way?.toLowerCase()
@@ -1010,7 +1028,7 @@ async function withTradeRules(ctx: ToolContext, result: ToolResult | string, pro
 
 async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<ToolResult | string> {
   const { items, recipes, packdata } = requireBook(ctx)
-  const nm = namer(items)
+  const nm = namer(items, packdata.fluids)
   const asked = resolveAsked(packdata, recipes, input, nm)
   if ('content' in asked) return asked
   const label = asked.label
@@ -1066,11 +1084,11 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<
     let chosen = ways
     if (input.way !== undefined && input.way.trim().length > 0) {
       chosen = pickWays(ways, input.way)
-      if (chosen.length === 0) return fail(`${label} is not made by any way matching "${input.way.trim()}". Its ways: ${ways.map((w) => `"${wayLabel(w.handler, ways)}" (${w.recipes.length})`).join(', ')}${carve.length > 0 ? `, "${CHISEL_WAY}" (chisel group)` : ''}.`)
+      if (chosen.length === 0) return fail(`${label} is not made by any way matching "${input.way.trim()}". Its ways: ${ways.map((w) => `"${wayLabel(w.handler, ways)}" (${w.recipes.length})`).join(', ')}${carve.length > 0 ? `, "${t(CHISEL_WAY)}" (chisel group)` : ''}.`)
     }
     let list = chosen.flatMap((w) => w.recipes)
     const inWays = list.length
-    if (contains) list = list.filter((r) => r.in.some((s) => slotMatches(s, contains, nm)) || r.fin.some((f) => f.name.toLowerCase().includes(contains) || f.f.toLowerCase().includes(contains)))
+    if (contains) list = list.filter((r) => r.in.some((s) => slotMatches(s, contains, nm)) || r.fin.some((f) => nm.fluidHas(f, contains)))
     if (input.circuit !== undefined) list = list.filter((r) => circuitNumber(r) === input.circuit)
     const scope = `${chosen.length === ways.length ? '' : ` by ${chosen.map((w) => `"${wayLabel(w.handler, ways)}"`).join(', ')}`}${contains ? ` with an ingredient containing "${input.contains!.trim()}"` : ''}${input.circuit !== undefined ? ` with programmed circuit ${input.circuit}` : ''}`
     if (list.length === 0) return `No recipe for ${label}${scope} (${inWays} recipe(s) before the "contains"${input.circuit !== undefined ? ' and "circuit"' : ''} filter; ${total} in all). Try another word: part of an ingredient's Chinese or English name, id or ore name.`
@@ -1107,7 +1125,7 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<
       if (r.fake) anyFake = true
       const blocked = candidates.length > 0 && w.avail.rank === 0 ? candidates.map((m) => machineProblems(m, r)) : []
       const cannot = blocked.length > 0 && blocked.every((p) => p.length > 0) ? ` [NOT on the machine(s) here: ${blocked[0]!.join(', ')}]` : ''
-      lines.push(`   ${recipeLine(r, nm, wanted)}${cannot}${fluidFact(r, candidates)}`)
+      lines.push(`   ${recipeLine(r, nm, wanted)}${cannot}${fluidFact(r, candidates, nm)}`)
     }
     if (count > shown.length) {
       lines.push(`   … ${count - shown.length} more recipe(s) of this way are not shown (often one per material). See them with way "${wayLabel(w.handler, ways)}", narrowed with "contains" (a word of an ingredient), page by page.`)
@@ -1134,7 +1152,7 @@ export function recipeData(r: Recipe, nm: Namer): Record<string, unknown> {
     name: slotName(s, nm, false),
     count: s.n,
   })
-  const fluid = (f: { f: string; name: string; mb: number }): Record<string, unknown> => ({ fluid: f.f, name: f.name, mb: f.mb })
+  const fluid = (f: { f: string; name: string; mb: number }): Record<string, unknown> => ({ fluid: f.f, name: nm.fluid(f), mb: f.mb })
   return {
     recipe: r.ref,
     way: r.handler.name,
@@ -1156,7 +1174,7 @@ export function recipeData(r: Recipe, nm: Namer): Record<string, unknown> {
  */
 export async function findUsesLocal(ctx: ToolContext, input: RecipeQuery): Promise<ToolResult | string> {
   const { items, recipes, packdata } = requireBook(ctx)
-  const nm = namer(items)
+  const nm = namer(items, packdata.fluids)
   const asked = resolveAsked(packdata, recipes, input, nm)
   if ('content' in asked || asked.kind !== 'item') return findIngredientUses(ctx, input)
   const performed = recipes.performedBy(asked.id, asked.meta)
@@ -1215,7 +1233,7 @@ export async function findUsesLocal(ctx: ToolContext, input: RecipeQuery): Promi
 
 async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise<ToolResult | string> {
   const { items, recipes, packdata } = requireBook(ctx)
-  const nm = namer(items)
+  const nm = namer(items, packdata.fluids)
   const asked = resolveAsked(packdata, recipes, input, nm)
   if ('content' in asked) return asked
   const label = asked.label
@@ -1230,7 +1248,7 @@ async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise
     refs = same ? [...new Set([...own, ...same.others.flatMap((o) => recipes.usesOf(o.id, o.meta))])].sort((a, b) => a - b) : own
   }
   // data 里问的是哪样东西：物品在 item，流体在 fluid
-  const item = asked.kind === 'item' ? { item: { id: asked.id, meta: asked.meta, name: nm.name(asked.id, asked.meta) } } : { fluid: { ...asked.fluid } }
+  const item = asked.kind === 'item' ? { item: { id: asked.id, meta: asked.meta, name: nm.name(asked.id, asked.meta) } } : { fluid: { ...asked.fluid, name: gameName(asked.fluid) } }
   // 凿子：它在某个组里（或者带着某个组认的矿辞名）时，能凿成那个组里别的方块。不是配方，照实另列
   const carve = asked.kind === 'item' ? chiselMatches(packdata.carving, { id: asked.id, meta: asked.meta, ores: asked.info?.ores ?? [] }, 'uses') : []
   const carveData = carve.length > 0 ? { chisel: chiselData(carve, nm) } : {}
@@ -1255,7 +1273,7 @@ async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise
     let chosen = ways
     if (input.way !== undefined && input.way.trim().length > 0) {
       chosen = pickWays(ways, input.way)
-      if (chosen.length === 0) return fail(`${label} is not used by any way matching "${input.way.trim()}". Ways that use it: ${ways.slice(0, 40).map((w) => `"${wayLabel(w.handler, ways)}" (${w.refs.length})`).join(', ')}${ways.length > 40 ? `, and ${ways.length - 40} more` : ''}${carve.length > 0 ? `, "${CHISEL_WAY}" (chisel group)` : ''}.`)
+      if (chosen.length === 0) return fail(`${label} is not used by any way matching "${input.way.trim()}". Ways that use it: ${ways.slice(0, 40).map((w) => `"${wayLabel(w.handler, ways)}" (${w.refs.length})`).join(', ')}${ways.length > 40 ? `, and ${ways.length - 40} more` : ''}${carve.length > 0 ? `, "${t(CHISEL_WAY)}" (chisel group)` : ''}.`)
     }
     let list = chosen.flatMap((w) => w.refs)
     const inWays = list.length
@@ -1271,7 +1289,7 @@ async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise
           (!contains ||
             r.out.some((o) => slotMatches({ kind: 'item', id: o.id, meta: o.meta, n: o.n, ...(o.name ? { name: o.name } : {}) }, contains, nm)) ||
             r.in.some((s) => slotMatches(s, contains, nm)) ||
-            [...r.fin, ...r.fout].some((f) => f.name.toLowerCase().includes(contains) || f.f.toLowerCase().includes(contains))) &&
+            [...r.fin, ...r.fout].some((f) => nm.fluidHas(f, contains))) &&
           (input.circuit === undefined || circuitNumber(r) === input.circuit)
         if (hit) loaded!.set(ref, r)
         return hit
@@ -1303,7 +1321,7 @@ async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise
       const r = recipes.get(ref)
       const first = r?.out[0]
       // 只出流体的配方（蒸馏）：拿它出的第一种流体当例子
-      const name = first ? (first.name ?? nm.name(first.id, first.meta)) : r?.fout[0]?.name
+      const name = first ? (first.name ?? nm.name(first.id, first.meta)) : r?.fout[0] !== undefined ? nm.fluid(r.fout[0]) : undefined
       if (name && !examples.includes(name)) examples.push(name)
       if (examples.length >= 3) break
     }

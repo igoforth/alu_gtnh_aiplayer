@@ -1,0 +1,47 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "The PNG file has a bad header"
+msgstr "PNG 文件开头不对"
+
+msgid "The PNG file is damaged (a checksum does not match)"
+msgstr "PNG 文件损坏了（校验和对不上）"
+
+msgid "The PNG file is damaged (a color is not in the palette)"
+msgstr "PNG 文件损坏了（颜色不在调色板里）"
+
+msgid "The PNG file is damaged (it has no palette)"
+msgstr "PNG 文件损坏了（没有调色板）"
+
+msgid "The PNG file is damaged (its pixel data cannot be unpacked)"
+msgstr "PNG 文件损坏了（像素数据解不开）"
+
+msgid "The PNG file is damaged (its pixel data does not match its size)"
+msgstr "PNG 文件损坏了（像素数据和尺寸对不上）"
+
+msgid "The PNG file is damaged (unknown filter type)"
+msgstr "PNG 文件损坏了（不认识的滤波方式）"
+
+msgid "The PNG file is incomplete"
+msgstr "PNG 文件不完整"
+
+msgid "There are already {{max}} drafts: delete some you do not need first"
+msgstr "草稿已经有 {{max}} 张了，先删掉几张不要的"
+
+msgid "This PNG is interlaced and cannot be read: save it without interlacing and upload it again"
+msgstr "这张 PNG 是隔行扫描的，读不了：另存成不隔行的再传"
+
+msgid "This image cannot be read"
+msgstr "这张图读不了"
+
+msgid "This image has no size"
+msgstr "这张图没有大小"
+
+msgid "This is not a PNG file"
+msgstr "这不是 PNG 文件"
+
+msgid "This kind of PNG cannot be read (unknown color format)"
+msgstr "这种 PNG 读不了（颜色格式不认识）"

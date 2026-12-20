@@ -2,6 +2,8 @@
 // 两个用处：像素画把图片上的一个颜色换成颜色最接近的方块；简图（render/）按它给方块上色。
 // 文件不在时用下面这份内置的小表。
 
+import { englishNames } from './names.ts'
+
 export interface BlockColor {
   id: string
   meta: number
@@ -20,6 +22,8 @@ export interface BlockColor {
 }
 
 const COLOR_NAMES = ['白色', '橙色', '品红色', '淡蓝色', '黄色', '黄绿色', '粉红色', '灰色', '淡灰色', '青色', '紫色', '蓝色', '棕色', '绿色', '红色', '黑色']
+/** The same colors as the 1.7.10 client names them in English, meta 0–15. */
+const COLOR_NAMES_EN = ['White', 'Orange', 'Magenta', 'Light Blue', 'Yellow', 'Lime', 'Pink', 'Gray', 'Light Gray', 'Cyan', 'Purple', 'Blue', 'Brown', 'Green', 'Red', 'Black']
 
 // 原版 1.7.10 客户端贴图（wool_colored_*.png、hardened_clay_stained_*.png，都是 16×16）逐像素取平均、四舍五入得到的；
 // 顺序就是 meta 0–15。
@@ -62,9 +66,14 @@ const STAINED_CLAY: [number, number, number][] = [
 
 /** 内置的小表：16 色羊毛和 16 色染色粘土。blocks.jsonl 不在时，像素画靠它也能做。 */
 export const BUILTIN_BLOCK_COLORS: readonly BlockColor[] = [
-  ...WOOL.map((color, meta): BlockColor => ({ id: 'minecraft:wool', meta, name: `${COLOR_NAMES[meta]}羊毛`, color })),
-  ...STAINED_CLAY.map((color, meta): BlockColor => ({ id: 'minecraft:stained_hardened_clay', meta, name: `${COLOR_NAMES[meta]}染色粘土`, color })),
+  ...WOOL.map((color, meta): BlockColor => ({ id: 'minecraft:wool', meta, name: `${COLOR_NAMES[meta]}羊毛`, en: `${COLOR_NAMES_EN[meta]} Wool`, color })),
+  ...STAINED_CLAY.map((color, meta): BlockColor => ({ id: 'minecraft:stained_hardened_clay', meta, name: `${COLOR_NAMES[meta]}染色粘土`, en: `${COLOR_NAMES_EN[meta]} Stained Clay`, color })),
 ]
+
+/** A row's name in the bot's language: the English one in English when the row has it, else the Chinese one; undefined when it has neither. */
+export function blockColorName(row: BlockColor): string | undefined {
+  return (englishNames() ? row.en : undefined) ?? row.name
+}
 
 function isColor(c: unknown): c is [number, number, number] {
   return Array.isArray(c) && c.length === 3 && c.every((v) => typeof v === 'number' && v >= 0 && v <= 255)

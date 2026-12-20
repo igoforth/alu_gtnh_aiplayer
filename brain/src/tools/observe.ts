@@ -21,6 +21,7 @@ import {
   tanksText,
 } from './format.ts'
 import { guideNote, itemOfBlock } from './guide.ts'
+import { gameName } from '../packdata/names.ts'
 import { methodNoteForMachine } from './methods.ts'
 import { arr, bool, int, obj, str } from './schema.ts'
 import { DEFAULT_RESULT_MAX_CHARS, ToolFailure, fail } from './types.ts'
@@ -177,7 +178,7 @@ function glossary(ctx: ToolContext, block: BlockInfo): string[] {
   const asFluid = (text: string): void => {
     if (!fluids || out.size >= GLOSSARY_MAX || text.length === 0 || text.length > 80 || out.has(text)) return
     const info = fluids.get(text) ?? (text.startsWith('fluid.') ? fluids.get(text.slice(6)) : undefined)
-    if (info) out.set(text, info.name)
+    if (info) out.set(text, gameName(info))
   }
   const walk = (v: unknown, depth: number): void => {
     if (depth > 14 || out.size >= GLOSSARY_MAX) return
@@ -188,7 +189,8 @@ function glossary(ctx: ToolContext, block: BlockInfo): string[] {
       // 物品：存档里换好的 {item, meta, count, name}
       if (typeof o.item === 'string' && o.item.includes(':')) {
         const key = itemKey({ id: o.item, meta: typeof o.meta === 'number' ? o.meta : 0 })
-        const local = ctx.packdata?.items?.get(o.item, typeof o.meta === 'number' ? o.meta : 0)?.name
+        const info = ctx.packdata?.items?.get(o.item, typeof o.meta === 'number' ? o.meta : 0)
+        const local = info ? gameName(info) : undefined
         if (local !== undefined && local !== o.name && !out.has(key)) out.set(key, local)
       }
       for (const x of Object.values(v)) walk(x, depth + 1)
@@ -198,7 +200,7 @@ function glossary(ctx: ToolContext, block: BlockInfo): string[] {
     for (const word of line.split(/[\s,;:()]+/)) asFluid(word)
     // 整行就是一种流体的英文名（"Chlorine"）
     const named = fluids?.search(line).exact ?? []
-    if (named.length === 1 && named[0]!.name !== line && !out.has(line) && out.size < GLOSSARY_MAX) out.set(line, named[0]!.name)
+    if (named.length === 1 && gameName(named[0]!) !== line && !out.has(line) && out.size < GLOSSARY_MAX) out.set(line, gameName(named[0]!))
   }
   walk(block.saved, 0)
   return [...out.entries()].map(([key, name]) => `${key} = ${name}`)

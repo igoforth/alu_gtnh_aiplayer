@@ -332,7 +332,7 @@ export const listStock: Tool = {
     let list = [...merged.values()].sort((a, b) => b.count - a.count || a.id.localeCompare(b.id))
     const kinds = list.length
     const word = i.contains?.trim().toLowerCase()
-    if (word) list = list.filter((l) => `${nameOf(l) ?? ''}\n${l.name ?? ''}\n${itemKey(l)}`.toLowerCase().includes(word))
+    if (word) list = list.filter((l) => `${nameOf(l) ?? ''}\n${nameOf(l, { lang: 'zho' }) ?? ''}\n${l.name ?? ''}\n${itemKey(l)}`.toLowerCase().includes(word))
     if (i.below !== undefined) list = list.filter((l) => l.count < i.below!)
     const skipped = unioned.filter((c) => c.kind === 'drawer_controller' || (c.kind === 'machine' && !countedMachine(c))).length
     // ME 网络：一个网络算一处（带着东西的那个终端）；黑着的终端看不到里面

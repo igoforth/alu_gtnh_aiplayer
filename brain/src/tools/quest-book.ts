@@ -5,6 +5,7 @@ import { BridgeError } from '../bridge/protocol.ts'
 import type { QuestDetail, QuestParty } from '../bridge/protocol.ts'
 import type { PackItem, PackQuest, PackQuestReward, PackQuestTask, QuestBook, QuestState } from '../packdata/index.ts'
 import { isQuestId, normalizeQuestId } from '../packdata/index.ts'
+import { gameDescription, gameName, otherName } from '../packdata/names.ts'
 import { compactJson, dimName, formatPos, questItemText } from './format.ts'
 import { QuestProgressCache } from './quest-progress.ts'
 import { ToolFailure, fail } from './types.ts'
@@ -73,8 +74,9 @@ export async function listQuestLinesLocal(ctx: ToolContext, book: QuestBook, giv
       ? `Progress of ${progress.player} per chapter: done / can be done now / total.`
       : `Quests per chapter${progress.why === undefined ? ' (no player given, so no progress)' : ''}:`)
   const rows = book.lines.map((line) => {
-    const name = line.en ? `${line.name} (${line.en})` : line.name
-    const entry: QuestLinesData['lines'][number] = { name: line.name, ...(line.en ? { en: line.en } : {}), quests: line.quests.length }
+    const other = otherName(line)
+    const name = other ? `${gameName(line)} (${other})` : gameName(line)
+    const entry: QuestLinesData['lines'][number] = { name: gameName(line), ...(line.en ? { en: line.en } : {}), quests: line.quests.length }
     data.lines.push(entry)
     if (!done) return `- ${name}: ${line.quests.length}`
     const { complete, available } = book.progressOf(line, done)
@@ -144,7 +146,7 @@ export async function findQuestsLocal(ctx: ToolContext, book: QuestBook, i: Find
         }.`
   const rows = shown.map((m) => {
     const marks = bookMarks(m.quest, m.state, m.unclaimed === true)
-    return `- ${m.quest.id} "${m.quest.name}" [${m.line.name}]${m.quest.main ? ' (main)' : ''}${m.state ? `: ${m.state}${m.unclaimed ? UNCLAIMED : ''}` : ''}${marks.length > 0 ? ` {${marks.join(', ')}}` : ''}`
+    return `- ${m.quest.id} "${gameName(m.quest)}" [${gameName(m.line)}]${m.quest.main ? ' (main)' : ''}${m.state ? `: ${m.state}${m.unclaimed ? UNCLAIMED : ''}` : ''}${marks.length > 0 ? ` {${marks.join(', ')}}` : ''}`
   })
   const marked = rows.some((r) => r.endsWith('}'))
   const legend = marked ? `; {…}: what is done by hand in the quest book: "hand in" (Detect/Submit takes items), "tick" (a checkbox), "pick one" (a reward to choose)` : ''
@@ -166,7 +168,8 @@ export function bookMarks(quest: PackQuest, state: QuestState | undefined, uncla
 
 /** 任务要的或奖励的一样物品；物品表在的话配上中文名。 */
 function itemText(ctx: ToolContext, item: PackItem, withNbt: boolean): string {
-  const name = item.id !== undefined ? ctx.packdata?.items?.get(item.id, item.meta)?.name : undefined
+  const info = item.id !== undefined ? ctx.packdata?.items?.get(item.id, item.meta) : undefined
+  const name = info ? gameName(info) : undefined
   let s = questItemText({
     count: item.count,
     ...(item.id !== undefined ? { id: item.id } : {}),
@@ -241,7 +244,7 @@ function rewardLine(ctx: ToolContext, book: QuestBook, r: PackQuestReward, n: nu
   const items = (r.items ?? []).map((i) => itemText(ctx, i, true))
   if (r.quest !== undefined) {
     const other = book.get(r.quest)
-    return `${head}: also completes quest ${r.quest}${other ? ` "${other.name}"` : ''}`
+    return `${head}: also completes quest ${r.quest}${other ? ` "${gameName(other)}"` : ''}`
   }
   if (items.length === 0 && r.amount !== undefined) return `${head}: ${r.amount} ${r.levels ? 'level(s)' : 'point(s)'}`
   if (items.length === 0) return head
@@ -285,8 +288,9 @@ export function partyText(player: string, party: QuestParty): string {
 
 function formatLocalQuest(ctx: ToolContext, book: QuestBook, quest: PackQuest, progress: Progress, detail?: QuestDetail): string {
   const out: string[] = []
-  const chapters = book.linesOf(quest).map((l) => `"${l.name}"`)
-  let head = `Quest ${quest.id} "${quest.name}"${quest.en ? ` (${quest.en})` : ''}, `
+  const chapters = book.linesOf(quest).map((l) => `"${gameName(l)}"`)
+  const otherTitle = otherName(quest)
+  let head = `Quest ${quest.id} "${gameName(quest)}"${otherTitle ? ` (${otherTitle})` : ''}, `
   head += chapters.length === 0 ? 'in no chapter (an internal quest the book never shows).' : `chapter${chapters.length > 1 ? 's' : ''} ${chapters.join(', ')}.`
   if (quest.main) head += ' On the main line.'
   if (quest.visibility === 'SECRET') head += ' Secret: the book hides it until it is unlocked.'
@@ -311,7 +315,7 @@ function formatLocalQuest(ctx: ToolContext, book: QuestBook, quest: PackQuest, p
     for (const id of quest.pre) {
       const other = book.get(id)
       if (!other) out.push(`- ${id} (not in the quest book, so it can never be complete)`)
-      else out.push(`- ${id} "${other.name}"${progress.done ? (progress.done.has(id) ? ': done' : ': NOT done') : ''}`)
+      else out.push(`- ${id} "${gameName(other)}"${progress.done ? (progress.done.has(id) ? ': done' : ': NOT done') : ''}`)
     }
   }
 
@@ -328,10 +332,11 @@ function formatLocalQuest(ctx: ToolContext, book: QuestBook, quest: PackQuest, p
   }
 
   // 描述放最后：前面那些是办事要用的硬信息，描述长
-  if (quest.desc.length > 0) {
-    const cut = quest.desc.length > QUEST_DESCRIPTION_MAX_CHARS
+  const desc = gameDescription(quest)
+  if (desc.length > 0) {
+    const cut = desc.length > QUEST_DESCRIPTION_MAX_CHARS
     out.push('Description:')
-    out.push(cut ? `${quest.desc.slice(0, QUEST_DESCRIPTION_MAX_CHARS)}\n…[the description goes on for ${quest.desc.length - QUEST_DESCRIPTION_MAX_CHARS} more characters]` : quest.desc)
+    out.push(cut ? `${desc.slice(0, QUEST_DESCRIPTION_MAX_CHARS)}\n…[the description goes on for ${desc.length - QUEST_DESCRIPTION_MAX_CHARS} more characters]` : desc)
   }
   return out.join('\n')
 }

@@ -130,19 +130,19 @@ function setup(t: { onTestFinished(fn: () => void): void }, opts: { tooltips?: b
 describe('物品的提示文字', () => {
   it('启动时读进来，日志里一行：多少个物品有提示（只剩界面提示的不算）、另有 Shift 版和 Ctrl 版的各多少', (t) => {
     const f = setup(t)
-    assert.deepEqual(f.log.filter((line) => line.includes('提示')), ['物品的提示文字：14 个物品有（按住 Shift 另有一版的 2 个、按住 Ctrl 的 1 个；文件里 15 行，去掉只是界面提示的行以后剩这些）。'])
+    assert.deepEqual(f.log.filter((line) => line.includes('tooltip')), ['Item tooltips: 14 items have them (2 with another version while Shift is held, 1 while Ctrl is held; that is what is left of the 15 lines of the file after dropping the lines that are only interface hints).'])
   })
 
   it('它不是照现在这份物品表取的：日志里说一声，按 id/meta 照用；没记是照哪一份取的就不说', async (t) => {
     const other = setup(t, { sha: 'other' })
-    assert.match(other.log.find((line) => line.includes('提示'))!, /^物品的提示文字：14 个物品有（[^）]*）；它不是照现在这份物品表取的（itemsSha1 对不上），按 id\/meta 照用。$/)
+    assert.match(other.log.find((line) => line.includes('tooltip'))!, /^Item tooltips: 14 items have them \([^)]*\); they were not taken against the current item table \(itemsSha1 differs\), so they are matched by id\/meta anyway\.$/)
     assert.ok((await other.find({ query: '基础槽位扩展' })).text.includes('      | 作为覆盖板在机器GUI中使用，可容纳9个物品'))
-    assert.equal(setup(t, { sha: 'none' }).log.find((line) => line.includes('提示'))!.includes('对不上'), false)
+    assert.equal(setup(t, { sha: 'none' }).log.find((line) => line.includes('tooltip'))!.includes('itemsSha1 differs'), false)
   })
 
   it('这份资料没导出：find_item 照常找物品、不带提示；按提示里的字找时照实说没有这份资料', async (t) => {
     const f = setup(t, { tooltips: false })
-    assert.deepEqual(f.log.filter((line) => line.includes('提示')), [])
+    assert.deepEqual(f.log.filter((line) => line.includes('tooltip')), [])
     assert.equal((await f.find({ query: '基础卷板机' })).text, '"基础卷板机" matches 1 item(s), most alike first.\n- 基础卷板机 [gregtech:gt.blockmachines/221]')
     const res = await f.find({ tip: '覆盖板' })
     assert.deepEqual([res.isError, res.text], [true, 'This brain has no tooltips of the items: that data (tooltips.jsonl) was not exported for it. "query" searches names.'])

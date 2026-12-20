@@ -1,3 +1,4 @@
+import { _ } from '../i18n/agent.ts'
 import { COMMANDS, COMMAND_MAX_CHARS, PLAYER_NAME_RE, SAY_LINE_CHARS, SAY_MAX_CHARS, WHISPER_ECHO_RE, WHISPER_FAILED_RE, WHISPER_MAX_CHARS } from './commands.ts'
 import type { BridgeApi } from '../bridge/api.ts'
 import { obj, str } from './schema.ts'
@@ -82,12 +83,30 @@ export async function speakInChat(bridge: BridgeApi, botName: string, text: stri
 
 /** 这次说话有什么不寻常（没发出去、截了尾、丢了几行），写成一句话（给模型看，也记进日志）；一切正常是 undefined。 */
 export function spokenTrouble(s: Spoken): string | undefined {
-  if (s.outcome === 'unsent') return `这段话一行都没说出去：你还有太多行聊天排着没发完，这 ${s.droppedLines} 行排不进去。过几秒再说。`
+  if (s.outcome === 'unsent') {
+    return s.droppedLines === 1
+      ? _('Nothing of this was said: too many of your chat lines are still waiting to be sent, so its 1 line could not be queued. Say it again in a few seconds.')
+      : _('Nothing of this was said: too many of your chat lines are still waiting to be sent, so its {{lines}} lines could not be queued. Say it again in a few seconds.', { lines: s.droppedLines })
+  }
+  const sent = s.lines === undefined ? '' : s.lines === 1 ? _(', sent as 1 line this time') : _(', sent as {{lines}} lines this time', { lines: s.lines })
+  const limits = { max: SAY_MAX_CHARS, perLine: SAY_LINE_CHARS, sent }
   const notes = [
-    ...(s.cutChars > 0 ? [`最后 ${s.cutChars} 个字被截掉了（一次最多说 ${SAY_MAX_CHARS} 字，每 ${SAY_LINE_CHARS} 字一行${s.lines !== undefined ? `，这次发成了 ${s.lines} 行` : ''}）`] : []),
-    ...(s.droppedLines > 0 ? [`最后 ${s.droppedLines} 行没发出去（你还有太多行聊天排着没发完）`] : []),
+    ...(s.cutChars > 0
+      ? [
+          s.cutChars === 1
+            ? _('the last character was cut off (at most {{max}} characters at a time, {{perLine}} to a line{{sent}})', limits)
+            : _('the last {{chars}} characters were cut off (at most {{max}} characters at a time, {{perLine}} to a line{{sent}})', { chars: s.cutChars, ...limits }),
+        ]
+      : []),
+    ...(s.droppedLines > 0
+      ? [
+          s.droppedLines === 1
+            ? _('the last line was not sent (too many of your chat lines are still waiting to be sent)')
+            : _('the last {{lines}} lines were not sent (too many of your chat lines are still waiting to be sent)', { lines: s.droppedLines }),
+        ]
+      : []),
   ]
-  return notes.length > 0 ? `这段话没有全部说出去：${notes.join('；')}。没说出去的可以之后再说。` : undefined
+  return notes.length > 0 ? _('Not all of this was said: {{notes}}. What was not said can be said later.', { notes: notes.join(_('; ')) }) : undefined
 }
 
 /**

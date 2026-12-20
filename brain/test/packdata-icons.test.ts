@@ -40,7 +40,7 @@ describe('物品图标：哪样东西是第几个', () => {
     assert.equal(icons.indexOf('minecraft:stone', 0), 0)
     assert.equal(icons.indexOf('minecraft:dirt', 2), 2)
     assert.equal(icons.indexOf('mod:gem', 7), 5)
-    assert.match(p.logs.join('\n'), /物品图标：6 个/)
+    assert.match(p.logs.join('\n'), /Item icons: 6 /)
   })
 
   it('按 id/meta 找不到时：用这个 id 的 meta 0 那一行（磨损了的工具），再没有用不限 meta 的那一行，再没有用它的头一行；表里压根没有的没有图标', (t) => {
@@ -64,14 +64,14 @@ describe('物品图标：和物品表对不上时宁可没有', () => {
   it('图集里的个数和物品表的行数不一样（不是同一次导出的）：当没有图标，日志里写明原因', (t) => {
     const p = pack(t, {}, { items: [...ITEMS, { id: 'mod:new', meta: 0, name: '新加的' }] })
     assert.equal(loadItemIcons(p.dir, (m) => p.logs.push(m)), undefined)
-    assert.match(p.logs.join('\n'), /图集里有 6 个图标，物品表（items\.jsonl）有 7 行/)
+    assert.match(p.logs.join('\n'), /the atlas has 6 icons and the item table \(items\.jsonl\) 7 lines/)
   })
 
   it('行数一样但顺序变了（itemsSha1 对不上）：当没有图标', (t) => {
     const swapped = [ITEMS[1]!, ITEMS[0]!, ...ITEMS.slice(2)]
     const p = pack(t, {}, { items: swapped })
     assert.equal(loadItemIcons(p.dir, (m) => p.logs.push(m)), undefined)
-    assert.match(p.logs.join('\n'), /itemsSha1 不一样/)
+    assert.match(p.logs.join('\n'), /itemsSha1 differs/)
   })
 
   it('没有 icons 目录、少了一张图、说明文件写坏了：都当没有图标，不报错', (t) => {
@@ -82,7 +82,7 @@ describe('物品图标：和物品表对不上时宁可没有', () => {
     const broken = pack(t)
     fs.writeFileSync(path.join(broken.dir, 'icons', 'icons.json'), '{not json')
     assert.equal(loadItemIcons(broken.dir, (m) => broken.logs.push(m)), undefined)
-    assert.match(broken.logs.join('\n'), /物品图标用不了/)
+    assert.match(broken.logs.join('\n'), /The item icons cannot be used/)
     // 说明文件点到 icons 目录外面的文件：不认
     assert.equal(loadItemIcons(pack(t, { files: ['../items.jsonl'] }).dir), undefined)
   })

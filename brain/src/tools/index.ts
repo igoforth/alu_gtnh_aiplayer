@@ -18,6 +18,7 @@
 // 不做成专用工具；“查一查、算一算”的做成库函数。test/tool-list.test.ts 里有一条按字符数防回涨的测试。
 
 import { BridgeError } from '../bridge/protocol.ts'
+import { t } from '../i18n/agent.ts'
 import type { ToolSpec } from '../llm/index.ts'
 import { buildBlueprint, checkBlueprint, listBlueprints, readBlueprint } from './blueprint.ts'
 import { say, whisper } from './chat.ts'
@@ -387,25 +388,29 @@ export function libraryIndex(tools: readonly Tool[], view: ModelView): string {
  * 发给模型的那份参数 schema：去掉对“调对这个工具”没有用的键——additionalProperties:false（多给的字段本来就被忽略）、
  * 字符串的 minLength:1（空串照样被校验拦下并说明）、空的 required。这三样在整份清单里有三千多字符，每一轮都发。
  * 校验用的还是工具自己那份完整的 schema（runTool），行为不变。
+ * Descriptions are keys marked with N_() where the tool is defined: they are translated here, for each request, into
+ * the bot's language at that moment.
  */
 export function schemaForModel(schema: Schema): Record<string, unknown> {
+  const described = <T extends { description?: string }>(s: T): T => (s.description ? { ...s, description: t(s.description) } : s)
   switch (schema.type) {
     case 'object': {
       const out: Record<string, unknown> = { type: 'object' }
-      if (schema.description) out.description = schema.description
+      if (schema.description) out.description = t(schema.description)
       out.properties = Object.fromEntries(Object.entries(schema.properties).map(([key, sub]) => [key, schemaForModel(sub)]))
       if (schema.required && schema.required.length > 0) out.required = schema.required
       if (schema.additionalProperties === true) out.additionalProperties = true
       return out
     }
     case 'array':
-      return { ...schema, items: schemaForModel(schema.items) }
+      return { ...described(schema), items: schemaForModel(schema.items) }
     case 'string': {
-      const { minLength, ...rest } = schema
-      return minLength === 1 ? rest : { ...schema }
+      const shown = described(schema)
+      const { minLength, ...rest } = shown
+      return minLength === 1 ? rest : { ...shown }
     }
     default:
-      return { ...schema }
+      return { ...described(schema) }
   }
 }
 
@@ -417,11 +422,12 @@ export function schemaForModel(schema: Schema): Record<string, unknown> {
  */
 export function modelToolSpecs(tools: readonly Tool[], view: ModelView): ToolSpec[] {
   const specs: ToolSpec[] = []
-  for (const t of tools) {
-    if (!listedFor(t, view)) continue
-    const shown = !view.canSee && t.picture === true && t.textOnly ? t.textOnly : t
-    const description = t.name === runProgramTool.name ? `${shown.description}\n${libraryIndex(tools, view)}` : shown.description
-    specs.push({ name: t.name, description, inputSchema: schemaForModel(shown.inputSchema) })
+  for (const tool of tools) {
+    if (!listedFor(tool, view)) continue
+    const shown = !view.canSee && tool.picture === true && tool.textOnly ? tool.textOnly : tool
+    const text = t(shown.description)
+    const description = tool.name === runProgramTool.name ? `${text}\n${libraryIndex(tools, view)}` : text
+    specs.push({ name: tool.name, description, inputSchema: schemaForModel(shown.inputSchema) })
   }
   return specs
 }

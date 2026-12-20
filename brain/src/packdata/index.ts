@@ -42,6 +42,7 @@ export type { CarvingGroup, CarvingMatch, CarvingVariant } from './carving.ts'
 export type { Structure, StructurePart, StructureRow } from './structures.ts'
 export type { PackItemInfo } from './items.ts'
 export { QuestBook, isQuestId, logicHolds, normalizeQuestId } from './quests.ts'
+export { englishNames, gameDescription, gameName, localName } from './names.ts'
 export type { PackItem, PackQuest, PackQuestLine, PackQuestReward, PackQuestTask, QuestFilter, QuestMatch, QuestSearchResult, QuestState } from './quests.ts'
 
 export interface PackData {
@@ -73,6 +74,10 @@ export interface PackData {
 export function blockColors(data: PackData | undefined): readonly BlockColor[] {
   return data?.blocks ?? BUILTIN_BLOCK_COLORS
 }
+
+/** "1 recipe", "2 recipes": counts in the log lines. */
+const counted = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
+const skipped = (bad: number, of = ''): string => `skipped ${counted(bad, 'unreadable line')}${of}`
 
 /** 这个大脑读得懂的 quests.jsonl / questlines.json 的格式版本（meta.json 的 quests.format）。 */
 export const QUESTS_FORMAT = 1
@@ -106,33 +111,33 @@ function parseJsonLines<T>(content: string, parse: (raw: unknown) => T | undefin
 }
 
 function loadQuests(dir: string, meta: Record<string, unknown>, log: (message: string) => void): QuestBook | undefined {
-  const fallback = '任务书改问服务器（内容是英文的）'
+  const fallback = 'the quest book is asked of the server instead (its content is in English)'
   try {
     const questsText = readText(path.join(dir, 'quests.jsonl'))
     const linesText = readText(path.join(dir, 'questlines.json'))
     if (questsText === undefined || linesText === undefined) {
       const missing = [questsText === undefined ? 'quests.jsonl' : '', linesText === undefined ? 'questlines.json' : ''].filter((n) => n.length > 0)
-      log(`没有任务书资料（${dir} 里缺 ${missing.join(' 和 ')}），${fallback}。`)
+      log(`No quest book data (${dir} lacks ${missing.join(' and ')}); ${fallback}.`)
       return undefined
     }
     const info = isRecord(meta.quests) ? meta.quests : {}
     if (typeof info.format === 'number' && info.format !== QUESTS_FORMAT) {
-      log(`任务书资料是第 ${info.format} 版格式，这个大脑只认第 ${QUESTS_FORMAT} 版，${fallback}。用 tools/make-packdata.py 重新生成。`)
+      log(`The quest book data is in format version ${info.format}, but this brain reads only version ${QUESTS_FORMAT}; ${fallback}. Regenerate it with tools/make-packdata.py.`)
       return undefined
     }
     const { rows: quests, bad } = parseJsonLines<PackQuest>(questsText, parseQuest)
     const rawLines: unknown = JSON.parse(linesText)
     const lines = (isRecord(rawLines) && Array.isArray(rawLines.lines) ? rawLines.lines : []).map(parseQuestLine).filter((l): l is PackQuestLine => l !== undefined)
     if (quests.length === 0 || lines.length === 0) {
-      log(`任务书资料是空的（${quests.length} 个任务、${lines.length} 章），${fallback}。`)
+      log(`The quest book data is empty (${counted(quests.length, 'quest')}, ${counted(lines.length, 'chapter')}); ${fallback}.`)
       return undefined
     }
     const book = new QuestBook(quests, lines)
-    const from = [typeof info.source === 'string' ? `来自 ${info.source}` : '', typeof info.generatedAt === 'string' ? `${info.generatedAt} 生成` : ''].filter((s) => s.length > 0)
-    log(`任务书：${book.size} 个任务、${book.lines.length} 章${from.length > 0 ? `（${from.join('，')}）` : ''}${bad > 0 ? `；quests.jsonl 里有 ${bad} 行认不出来，跳过了` : ''}。`)
+    const from = [typeof info.source === 'string' ? `from ${info.source}` : '', typeof info.generatedAt === 'string' ? `generated ${info.generatedAt}` : ''].filter((s) => s.length > 0)
+    log(`Quest book: ${counted(book.size, 'quest')}, ${counted(book.lines.length, 'chapter')}${from.length > 0 ? ` (${from.join(', ')})` : ''}${bad > 0 ? `; ${skipped(bad, ' of quests.jsonl')}` : ''}.`)
     return book
   } catch (e) {
-    log(`任务书资料读不了（${errorText(e)}），${fallback}。`)
+    log(`Cannot read the quest book data (${errorText(e)}); ${fallback}.`)
     return undefined
   }
 }
@@ -141,80 +146,80 @@ function loadItems(dir: string, log: (message: string) => void): ItemTable | und
   try {
     const content = readText(path.join(dir, 'items.jsonl'))
     if (content === undefined) {
-      log('没有物品表（items.jsonl）：找物品改问服务器（只认英文名），物品的名字都是服务器给的英文名。')
+      log('No item table (items.jsonl): items are searched on the server instead (English names only), and item names are the English ones the server gives.')
       return undefined
     }
     const { rows, bad } = parseJsonLines<PackItemInfo>(content, parseItem)
     if (rows.length === 0) {
-      log('物品表（items.jsonl）是空的：找物品改问服务器（只认英文名），物品的名字都是服务器给的英文名。')
+      log('The item table (items.jsonl) is empty: items are searched on the server instead (English names only), and item names are the English ones the server gives.')
       return undefined
     }
     const table = new ItemTable(rows)
-    log(`物品表：${table.size} 种物品${bad > 0 ? `；items.jsonl 里有 ${bad} 行认不出来，跳过了` : ''}。`)
+    log(`Item table: ${counted(table.size, 'item')}${bad > 0 ? `; ${skipped(bad, ' of items.jsonl')}` : ''}.`)
     return table
   } catch (e) {
-    log(`物品表读不了（${errorText(e)}）：找物品改问服务器（只认英文名），物品的名字都是服务器给的英文名。`)
+    log(`Cannot read the item table (${errorText(e)}): items are searched on the server instead (English names only), and item names are the English ones the server gives.`)
     return undefined
   }
 }
 
 function loadBlocks(dir: string, log: (message: string) => void): BlockColor[] | undefined {
-  const builtin = `像素画用内置的 ${BUILTIN_BLOCK_COLORS.length} 种（羊毛和染色粘土）`
+  const builtin = `pixel art uses the ${BUILTIN_BLOCK_COLORS.length} built-in blocks (wool and stained clay)`
   try {
     const content = readText(path.join(dir, 'blocks.jsonl'))
     if (content === undefined) {
-      log(`没有方块颜色表（blocks.jsonl），${builtin}。`)
+      log(`No block color table (blocks.jsonl); ${builtin}.`)
       return undefined
     }
     const { rows, bad } = parseJsonLines<BlockColor>(content, parseBlockColor)
     if (rows.length === 0) {
-      log(`方块颜色表（blocks.jsonl）是空的，${builtin}。`)
+      log(`The block color table (blocks.jsonl) is empty; ${builtin}.`)
       return undefined
     }
-    log(`方块颜色表：${rows.length} 种方块${bad > 0 ? `；blocks.jsonl 里有 ${bad} 行认不出来，跳过了` : ''}。`)
+    log(`Block color table: ${counted(rows.length, 'block')}${bad > 0 ? `; ${skipped(bad, ' of blocks.jsonl')}` : ''}.`)
     return rows
   } catch (e) {
-    log(`方块颜色表读不了（${errorText(e)}），${builtin}。`)
+    log(`Cannot read the block color table (${errorText(e)}); ${builtin}.`)
     return undefined
   }
 }
 
 function loadRecipes(dir: string, log: (message: string) => void): RecipeBook | undefined {
-  const fallback = '查做法、查用途退回去问服务器（只有英文，也不全）'
+  const fallback = 'how things are made and used is asked of the server instead (English only, and incomplete)'
   try {
     const loaded = RecipeBook.load(dir)
     if (!loaded) {
-      log(`没有配方册（recipes.jsonl），${fallback}。`)
+      log(`No recipe book (recipes.jsonl); ${fallback}.`)
       return undefined
     }
     const { book, bad, ms } = loaded
     if (book.size - bad <= 0) {
       book.close()
-      log(`配方册（recipes.jsonl）是空的，${fallback}。`)
+      log(`The recipe book (recipes.jsonl) is empty; ${fallback}.`)
       return undefined
     }
-    log(`配方册：${book.size - bad} 条配方、${book.handlers.length} 个配方页，做得出 ${book.counts.products} 种物品（读了 ${ms} 毫秒${book.fake > 0 ? `；其中 ${book.fake} 条游戏标成了“NEI 里显示用的”，照常查得到` : ''}${bad > 0 ? `；${bad} 行认不出来，跳过了` : ''}）。`)
+    log(`Recipe book: ${counted(book.size - bad, 'recipe')}, ${counted(book.handlers.length, 'recipe page')}, ${counted(book.counts.products, 'item')} made (read in ${ms} ms${book.fake > 0 ? `; ${book.fake} of the recipes the game marks as "shown in NEI for display", looked up as usual` : ''}${bad > 0 ? `; ${skipped(bad)}` : ''}).`)
     return book
   } catch (e) {
-    log(`配方册读不了（${errorText(e)}），${fallback}。`)
+    log(`Cannot read the recipe book (${errorText(e)}); ${fallback}.`)
     return undefined
   }
 }
 
 function loadTextures(dir: string, log: (message: string) => void): TextureAtlas | undefined {
-  const flat = '面板的三维预览按方块颜色画'
+  const flat = "the panel's 3D preview is drawn in block colors"
   try {
     const index = readText(path.join(dir, 'textures', 'atlas.json'))
     const file = path.join(dir, 'textures', 'atlas.png')
     if (index === undefined || !fs.existsSync(file)) {
-      log(`没有方块贴图（textures/atlas.json 和 atlas.png），${flat}。生成办法见 docs/PACKDATA.md。`)
+      log(`No block textures (textures/atlas.json and atlas.png); ${flat}. docs/PACKDATA.md says how to generate them.`)
       return undefined
     }
     const atlas = parseAtlas(JSON.parse(index), file)
-    log(`方块贴图：${atlas.tiles.size} 张（每张 ${atlas.tile} 像素）。`)
+    log(`Block textures: ${counted(atlas.tiles.size, 'tile')} (${atlas.tile} pixels each).`)
     return atlas
   } catch (e) {
-    log(`方块贴图读不了（${errorText(e)}），${flat}。`)
+    log(`Cannot read the block textures (${errorText(e)}); ${flat}.`)
     return undefined
   }
 }
@@ -223,7 +228,7 @@ function loadTextures(dir: string, log: (message: string) => void): TextureAtlas
 export function loadPackData(dir: string, log: (message: string) => void = () => {}): PackData {
   const data: PackData = { dir }
   if (!fs.existsSync(dir)) {
-    log(`没有本地资料（${dir} 不存在）：任务书改问服务器，内容是英文的。生成办法见 docs/PACKDATA.md。`)
+    log(`No packdata (${dir} does not exist): the quest book is asked of the server, in English. docs/PACKDATA.md says how to generate it.`)
     return data
   }
   let meta: Record<string, unknown> = {}
@@ -231,7 +236,7 @@ export function loadPackData(dir: string, log: (message: string) => void = () =>
     const raw: unknown = JSON.parse(readText(path.join(dir, 'meta.json')) ?? '{}')
     if (isRecord(raw)) meta = raw
   } catch (e) {
-    log(`meta.json 读不了（${errorText(e)}），当它没有。`)
+    log(`Cannot read meta.json (${errorText(e)}); going on without it.`)
   }
   const quests = loadQuests(dir, meta, log)
   if (quests) data.quests = quests
@@ -248,7 +253,7 @@ export function loadPackData(dir: string, log: (message: string) => void = () =>
     const fluids = new FluidTable(recipes.fluidEntries(), items)
     if (fluids.size > 0) {
       data.fluids = fluids
-      log(`流体：配方册里有 ${fluids.size} 种。`)
+      log(`Fluids: ${counted(fluids.size, 'fluid')} in the recipe book.`)
     }
   }
   try {
@@ -256,20 +261,20 @@ export function loadPackData(dir: string, log: (message: string) => void = () =>
     // 文件不在就当没有，不用说
     if (loaded) {
       data.structures = loaded.book
-      log(`多方块结构：${loaded.book.machines.length} 台机器、${loaded.rows} 种等级的结构${loaded.bad > 0 ? `（${loaded.bad} 行认不出来，跳过了）` : ''}。`)
+      log(`Multiblock structures: ${counted(loaded.book.machines.length, 'machine')}, ${counted(loaded.rows, 'tier structure')}${loaded.bad > 0 ? ` (${skipped(loaded.bad)})` : ''}.`)
     }
   } catch (e) {
-    log(`多方块结构（structures.jsonl）读不了（${errorText(e)}），当它没有。`)
+    log(`Cannot read the multiblock structures in structures.jsonl (${errorText(e)}); going on without them.`)
   }
   try {
     const loaded = CarvingBook.load(dir)
     // 文件不在就当没有，不用说
     if (loaded) {
       data.carving = loaded.book
-      log(`凿子的组：${loaded.book.groups.length} 组、${loaded.book.variants} 种方块${loaded.bad > 0 ? `（${loaded.bad} 行认不出来，跳过了）` : ''}。`)
+      log(`Chisel groups: ${counted(loaded.book.groups.length, 'group')}, ${counted(loaded.book.variants, 'block')}${loaded.bad > 0 ? ` (${skipped(loaded.bad)})` : ''}.`)
     }
   } catch (e) {
-    log(`凿子的组（carving.jsonl）读不了（${errorText(e)}），当它没有。`)
+    log(`Cannot read the chisel groups in carving.jsonl (${errorText(e)}); going on without them.`)
   }
   try {
     const loaded = GuideBook.load(dir)
@@ -280,10 +285,10 @@ export function loadPackData(dir: string, log: (message: string) => void = () =>
       data.guide = loaded.guide
       const books = loaded.guide.books()
       const english = books.reduce((n, b) => n + b.englishOnly, 0)
-      log(`游戏内指南：${books.length} 本书、${loaded.guide.size} 页（${english > 0 ? `其中 ${english} 页只有英文；` : ''}文件里两种语言一共 ${loaded.rows} 行${loaded.bad > 0 ? `，${loaded.bad} 行认不出来，跳过了` : ''}）。`)
+      log(`In-game guide: ${counted(books.length, 'book')}, ${counted(loaded.guide.size, 'page')} (${english > 0 ? `${english} of them in English only; ` : ''}${counted(loaded.rows, 'line')} in the file for both languages${loaded.bad > 0 ? `, ${skipped(loaded.bad)}` : ''}).`)
     }
   } catch (e) {
-    log(`游戏内指南（guide.jsonl）读不了（${errorText(e)}），当它没有。`)
+    log(`Cannot read the in-game guide in guide.jsonl (${errorText(e)}); going on without it.`)
   }
   try {
     const loaded = TooltipTable.load(dir)
@@ -296,11 +301,11 @@ export function loadPackData(dir: string, log: (message: string) => void = () =>
       const itemsText = typeof info.itemsSha1 === 'string' && info.itemsSha1.length > 0 ? readText(path.join(dir, 'items.jsonl')) : undefined
       const other = itemsText !== undefined && itemLines(itemsText).sha1 !== String(info.itemsSha1).toLowerCase()
       log(
-        `物品的提示文字：${loaded.table.size} 个物品有（按住 Shift 另有一版的 ${shift} 个、按住 Ctrl 的 ${ctrl} 个；文件里 ${loaded.rows} 行，去掉只是界面提示的行以后剩这些${loaded.bad > 0 ? `；${loaded.bad} 行认不出来，跳过了` : ''}）${other ? '；它不是照现在这份物品表取的（itemsSha1 对不上），按 id/meta 照用' : ''}。`,
+        `Item tooltips: ${counted(loaded.table.size, 'item has them', 'items have them')} (${shift} with another version while Shift is held, ${ctrl} while Ctrl is held; that is what is left of the ${counted(loaded.rows, 'line')} of the file after dropping the lines that are only interface hints${loaded.bad > 0 ? `; ${skipped(loaded.bad)}` : ''})${other ? '; they were not taken against the current item table (itemsSha1 differs), so they are matched by id/meta anyway' : ''}.`,
       )
     }
   } catch (e) {
-    log(`物品的提示文字（tooltips.jsonl）读不了（${errorText(e)}），当它没有。`)
+    log(`Cannot read the item tooltips in tooltips.jsonl (${errorText(e)}); going on without them.`)
   }
   return data
 }

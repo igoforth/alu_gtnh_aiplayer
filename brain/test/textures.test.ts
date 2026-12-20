@@ -147,7 +147,7 @@ describe.skipIf(pythonMissing())('方块贴图', () => {
     assert.equal(generate(['--client', f.client, '--jar', f.vanilla, '--out', f.out]).status, 0)
     const lines: string[] = []
     const data = loadPackData(f.out, (line) => lines.push(line))
-    assert.ok(lines.includes('方块贴图：7 张（每张 16 像素）。'), lines.join('\n'))
+    assert.ok(lines.includes('Block textures: 7 tiles (16 pixels each).'), lines.join('\n'))
     const textures = data.textures!
     assert.deepEqual([textures.tile, textures.columns, textures.rows, textures.tiles.get('ztones:sets/kryp/kryp_ (7)'), textures.file], [16, 7, 1, 2, path.join(f.out, 'textures', 'atlas.png')])
 
@@ -186,7 +186,7 @@ describe.skipIf(pythonMissing())('方块贴图', () => {
     }
     const none = load()
     assert.equal(none.textures, undefined)
-    assert.ok(none.lines.some((l) => /^没有方块贴图（textures\/atlas\.json 和 atlas\.png），面板的三维预览按方块颜色画。/.test(l)), none.lines.join('\n'))
+    assert.ok(none.lines.some((l) => /^No block textures \(textures\/atlas\.json and atlas\.png\); the panel's 3D preview is drawn in block colors\./.test(l)), none.lines.join('\n'))
     // 有目录没有图
     fs.writeFileSync(path.join(dir, 'textures', 'atlas.json'), JSON.stringify({ tile: 16, columns: 1, rows: 1, tiles: { stone: 0 } }))
     assert.equal(load().textures, undefined)
@@ -197,7 +197,7 @@ describe.skipIf(pythonMissing())('方块贴图', () => {
       fs.writeFileSync(path.join(dir, 'textures', 'atlas.json'), bad)
       const broken = load()
       assert.equal(broken.textures, undefined, bad)
-      assert.ok(broken.lines.some((l) => l.startsWith('方块贴图读不了（')), broken.lines.join('\n'))
+      assert.ok(broken.lines.some((l) => l.startsWith('Cannot read the block textures (')), broken.lines.join('\n'))
     }
     // 指到图集外面的那几条不要，别的照用
     fs.writeFileSync(path.join(dir, 'textures', 'atlas.json'), JSON.stringify({ tile: 16, columns: 2, rows: 1, tiles: { stone: 0, dirt: 1, far: 2, odd: 'x' } }))

@@ -13,7 +13,9 @@
 
 import { BridgeError } from '../bridge/protocol.ts'
 import type { InventoryItem } from '../bridge/protocol.ts'
+import { N_ } from '../i18n/agent.ts'
 import { StructureBook, structureCells } from '../packdata/index.ts'
+import { ownName } from '../packdata/names.ts'
 import type { ItemTable, Structure, StructurePart, StructureRow } from '../packdata/index.ts'
 import { formatPos, itemKey, mergeStockPlaces, nameOf } from './format.ts'
 import { guideNote } from './guide.ts'
@@ -33,6 +35,8 @@ const NO_DATA = 'There is no multiblock structure data on this brain (packdata/s
 
 const partName = (p: StructurePart): string => nameOf({ id: p.id, meta: p.meta }) ?? p.name ?? itemKey(p)
 const partLabel = (p: StructurePart): string => `${partName(p)} [${itemKey(p)}]`
+/** A machine by its name in the bot's language: the structure data names it in Chinese, the item table has its English name. */
+const machineName = (m: Structure, items: ItemTable | undefined): string => ownName(m.name, () => items?.get(m.id, m.meta)?.en)
 const sameItem = (a: StructurePart, b: StructurePart): boolean => a.id === b.id && a.meta === b.meta
 const tiersText = (tiers: readonly number[]): string => (tiers.length === 1 ? `tier ${tiers[0]}` : `tiers ${tiers[0]}–${tiers.at(-1)}`)
 const materials = (blocks: readonly (StructurePart & { n: number })[]): string => blocks.map((b) => `${b.n}× ${partLabel(b)}`).join(', ') || 'nothing'
@@ -105,7 +109,7 @@ function resolve(book: StructureBook, q: StructureQuery, items?: ItemTable): Str
   if (hits.length === 0) return fail(`No multiblock machine whose Chinese or English name contains "${q.name.trim()}" is in the structure data. Try a shorter part of the name, or find the controller with find_item and give its id and meta.`)
   if (exact.length === 1) return exact[0]!
   if (hits.length === 1) return hits[0]!
-  const lines = hits.slice(0, MATCHES_LISTED).map((m) => `- ${m.name} [${itemKey(m)}], ${StructureBook.tiersOf(m).length} tier(s)`)
+  const lines = hits.slice(0, MATCHES_LISTED).map((m) => `- ${machineName(m, items)} [${itemKey(m)}], ${StructureBook.tiersOf(m).length} tier(s)`)
   return `${hits.length} multiblock machines match "${q.name.trim()}"${exact.length > 1 ? ' (several machines share that very name)' : ''}. Ask again with the id and meta of the one you mean:\n${lines.join('\n')}${hits.length > MATCHES_LISTED ? `\n- … and ${hits.length - MATCHES_LISTED} more: narrow the name` : ''}`
 }
 
@@ -119,7 +123,7 @@ export const findStructure: Tool = {
   description:
     'How a multiblock machine is built (what players see as its hologram projection): its tiers, the size and the list of blocks of each tier, the machine\'s own structure notes, and what changes from one tier to another. Give the machine by name or by the id and meta of its controller; "tier" for one tier in full, "from" and "tier" for the difference between two. To compare with a machine that already stands in the world use check_structure.',
   inputSchema: obj({
-    name: str('The machine\'s name or part of it, Chinese or English, e.g. "大型蒸汽离心机".', { maxLength: 80 }),
+    name: str(N_('The machine\'s name or part of it, English or Chinese, e.g. "Electric Blast Furnace".'), { maxLength: 80 }),
     id: str('Instead of "name": the item id of its controller.'),
     meta: int('With "id": the controller\'s meta.', { min: 0 }),
     tier: int('One tier in full; with "from", the tier to change to.', { min: 1 }),
@@ -131,9 +135,10 @@ export const findStructure: Tool = {
     const machine = resolve(book, i, ctx.packdata?.items)
     if (typeof machine === 'string' || 'content' in machine) return machine
     const tiers = StructureBook.tiersOf(machine)
-    const head = `${machine.name} [${itemKey(machine)}]`
+    const name = machineName(machine, ctx.packdata?.items)
+    const head = `${name} [${itemKey(machine)}]`
     const rowOf = (tier: number): StructureRow | ToolResult => StructureBook.rowOf(machine, tier) ?? fail(`${head} has no tier ${tier}: its tiers are ${tiers.join(', ')}.`)
-    const data = { id: machine.id, meta: machine.meta, name: machine.name, tiers, rows: machine.rows.map((r) => ({ tiers: r.tiers, size: r.size, blocks: r.blocks })) }
+    const data = { id: machine.id, meta: machine.meta, name, tiers, rows: machine.rows.map((r) => ({ tiers: r.tiers, size: r.size, blocks: r.blocks })) }
 
     if (i.from !== undefined && i.tier === undefined) return fail('"from" goes with "tier": the tier it has now, and the tier to change to.')
     if (i.tier !== undefined) {
@@ -372,10 +377,11 @@ export const checkStructure: Tool = {
     if (!book) return fail(NO_DATA)
     const machine = await structureAt(ctx, book, i.at, i)
     if ('content' in machine) return machine
-    if (!StructureBook.rowOf(machine, i.tier)) return fail(`${machine.name} has no tier ${i.tier}: its tiers are ${StructureBook.tiersOf(machine).join(', ')}.`)
+    const name = machineName(machine, ctx.packdata?.items)
+    if (!StructureBook.rowOf(machine, i.tier)) return fail(`${name} has no tier ${i.tier}: its tiers are ${StructureBook.tiersOf(machine).join(', ')}.`)
     const c = await compareStructure(ctx, i.at, machine, i.tier)
     const lines: string[] = [
-      `${machine.name} at ${formatPos(i.at)}: its front faces ${c.facing}. Right now it looks like ${tiersText(c.looksLike.tiers)} (${c.looksLike.right} of ${c.looksLike.total} blocks of that build are in place).`,
+      `${name} at ${formatPos(i.at)}: its front faces ${c.facing}. Right now it looks like ${tiersText(c.looksLike.tiers)} (${c.looksLike.right} of ${c.looksLike.total} blocks of that build are in place).`,
       c.changes.length === 0
         ? `It already is a complete tier ${i.tier}: all ${c.total} blocks are in place.`
         : `Against tier ${i.tier}: ${c.right} of ${c.total} positions are already right, ${c.changes.length} have to change.`,
@@ -431,7 +437,7 @@ export const checkStructure: Tool = {
     }
     return {
       content: lines.join('\n'),
-      data: { machine: { id: machine.id, meta: machine.meta, name: machine.name }, tier: i.tier, facing: c.facing, looksLike: c.looksLike.tiers, total: c.total, right: c.right, changes: c.changes, need: needs },
+      data: { machine: { id: machine.id, meta: machine.meta, name }, tier: i.tier, facing: c.facing, looksLike: c.looksLike.tiers, total: c.total, right: c.right, changes: c.changes, need: needs },
       keepWhole: true,
     }
   },

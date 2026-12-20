@@ -4,6 +4,8 @@
 
 import path from 'node:path'
 import { blockColors } from '../packdata/index.ts'
+import { blockColorName } from '../packdata/blocks.ts'
+import { gameName } from '../packdata/names.ts'
 import type { PackData } from '../packdata/index.ts'
 import { DEFAULT_SANDBOX_LIMITS, runProgram } from '../script/sandbox.ts'
 import type { SandboxHooks, SandboxLimits, SandboxOutcome } from '../script/sandbox.ts'
@@ -71,7 +73,10 @@ export class DesignWorkspace {
 
   /** 方块的显示名：物品表里有就用它的，否则看方块颜色表里有没有。 */
   nameOf(kind: DraftKind): string | undefined {
-    return this.packdata?.items?.get(kind.id, kind.meta)?.name ?? blockColors(this.packdata).find((b) => b.id === kind.id && b.meta === kind.meta)?.name
+    const item = this.packdata?.items?.get(kind.id, kind.meta)
+    if (item) return gameName(item)
+    const row = blockColors(this.packdata).find((b) => b.id === kind.id && b.meta === kind.meta)
+    return row ? blockColorName(row) : undefined
   }
 
   /** 程序的日志一共留多少字符（写“日志满了”的说明时用）。 */
@@ -116,7 +121,11 @@ export class DesignWorkspace {
       const outcome = await runProgram(
         {
           code,
-          palette: this.colors(),
+          // Programs read the names in the bot's language too
+          palette: this.colors().map((row) => {
+            const name = blockColorName(row)
+            return name !== undefined ? { ...row, name } : row
+          }),
           images: this.images.list().map((i) => ({ name: i.name, width: i.width, height: i.height })),
           imagesDir: this.images.dir,
           data: this.dataFiles(),

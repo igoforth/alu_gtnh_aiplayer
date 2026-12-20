@@ -70,13 +70,13 @@ const EBF_PAGE = 'gregtech:multiblocks/lv/electric_blast_furnace.md'
 describe.skipIf(skip)('游戏内指南', () => {
   it('启动时读进来，日志里一行：几本书、几页（同一路径两种语言算一页）、几页只有英文', (t) => {
     const f = setup(t)
-    assert.deepEqual(f.log.filter((line) => line.includes('指南')), ['游戏内指南：2 本书、7 页（其中 1 页只有英文；文件里两种语言一共 11 行）。'])
+    assert.deepEqual(f.log.filter((line) => line.includes('guide')), ['In-game guide: 2 books, 7 pages (1 of them in English only; 11 lines in the file for both languages).'])
   })
 
   it('这份资料没导出：工具照实说没有，别的工具照常、不提指南；日志里不提', async (t) => {
     const f = setup(t, { guide: false })
     assert.equal(f.packdata.guide, undefined)
-    assert.deepEqual(f.log.filter((line) => line.includes('指南')), [])
+    assert.deepEqual(f.log.filter((line) => line.includes('guide')), [])
     const res = await f.read({ query: '冷冻' })
     assert.deepEqual([res.isError, res.text], [true, 'This brain has no in-game guide: that data (guide.jsonl) was not exported for it.'])
     assert.equal((await f.call('find_item', { query: '真空冷冻机' })).text.includes('guide'), false)

@@ -1,6 +1,7 @@
 // 手册：各类活具体怎么做，以及主人写的关于这个服务器、这个基地的说明。
 // 提示词里只列手册的名字和“什么时候看”；模型要干那类事时用 read_manual 读整本。
 
+import { N_ } from '../i18n/agent.ts'
 import { ManualError, SELF_MANUAL_BODY_MAX_CHARS, manualText } from '../store/manuals.ts'
 import { obj, str } from './schema.ts'
 import { fail } from './types.ts'
@@ -39,7 +40,7 @@ export const writeManual: Tool = {
   description: `Write down how to do a kind of thing as a manual of your own, so it is not lost: what your owner taught you (how to look something up, how they want something done, what goes where in this base). It joins the other manuals: listed with a line saying when to read it, read with read_manual, and your owner can see, edit and delete it on the control panel. Writing under the name of one of your own manuals replaces it. At most ${SELF_MANUAL_BODY_MAX_CHARS} characters. Short single facts still go to remember.`,
   inputSchema: obj(
     {
-      name: str('A short name without spaces, e.g. "模具从哪来".', { maxLength: 40 }),
+      name: str(N_('A short name without spaces, e.g. "mold-sources".'), { maxLength: 40 }),
       when: str('One line: when this manual should be read.', { maxLength: 150 }),
       text: str('The manual itself: what to do, step by step, and what your owner said about it.', { maxLength: SELF_MANUAL_BODY_MAX_CHARS }),
     },

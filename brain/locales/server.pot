@@ -266,6 +266,41 @@ msgstr ""
 msgid "Task {{id}} was canceled on the panel."
 msgstr ""
 
+#: src/design/png.ts:63
+#: src/design/png.ts:66
+#: src/design/png.ts:91
+msgid "The PNG file has a bad header"
+msgstr ""
+
+#: src/design/png.ts:61
+msgid "The PNG file is damaged (a checksum does not match)"
+msgstr ""
+
+#: src/design/png.ts:162
+msgid "The PNG file is damaged (a color is not in the palette)"
+msgstr ""
+
+#: src/design/png.ts:94
+msgid "The PNG file is damaged (it has no palette)"
+msgstr ""
+
+#: src/design/png.ts:102
+msgid "The PNG file is damaged (its pixel data cannot be unpacked)"
+msgstr ""
+
+#: src/design/png.ts:104
+msgid "The PNG file is damaged (its pixel data does not match its size)"
+msgstr ""
+
+#: src/design/png.ts:123
+msgid "The PNG file is damaged (unknown filter type)"
+msgstr ""
+
+#: src/design/png.ts:55
+#: src/design/png.ts:59
+msgid "The PNG file is incomplete"
+msgstr ""
+
 #: src/panel/server.ts:1454
 msgid "The block data saved with this picture cannot be read"
 msgstr ""
@@ -479,6 +514,11 @@ msgstr ""
 msgid "The work line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
 msgstr ""
 
+#. Keep the placeholders: {{max}}
+#: src/design/store.ts:106
+msgid "There are already {{max}} drafts: delete some you do not need first"
+msgstr ""
+
 #: src/panel/server.ts:1468
 msgid "There are no block textures"
 msgstr ""
@@ -489,6 +529,10 @@ msgstr ""
 
 #: src/llm/claude-code.ts:432
 msgid "Thinking effort. default is Claude Code's own default"
+msgstr ""
+
+#: src/design/png.ts:70
+msgid "This PNG is interlaced and cannot be read: save it without interlacing and upload it again"
 msgstr ""
 
 #: src/panel/data-api.ts:116
@@ -530,6 +574,22 @@ msgstr ""
 #. Keep the placeholders: {{max}} {{size}}
 #: src/panel/server.ts:1307
 msgid "This file is {{size}} MiB; a schematic is at most {{max}} MiB"
+msgstr ""
+
+#: src/design/store.ts:215
+msgid "This image cannot be read"
+msgstr ""
+
+#: src/design/png.ts:71
+msgid "This image has no size"
+msgstr ""
+
+#: src/design/png.ts:47
+msgid "This is not a PNG file"
+msgstr ""
+
+#: src/design/png.ts:69
+msgid "This kind of PNG cannot be read (unknown color format)"
 msgstr ""
 
 #. Keep the placeholders: {{tier}} {{tiers}}

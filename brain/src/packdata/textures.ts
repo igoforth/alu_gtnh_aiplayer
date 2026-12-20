@@ -20,20 +20,20 @@ export interface TextureAtlas {
 
 /** atlas.json 的内容 → 图集。对不上格式时抛 Error（消息给人看）。 */
 export function parseAtlas(raw: unknown, file: string): TextureAtlas {
-  if (!isRecord(raw)) throw new Error('atlas.json 不是一个 JSON 对象')
+  if (!isRecord(raw)) throw new Error('atlas.json is not a JSON object')
   const whole = (v: unknown, what: string, max: number): number => {
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > max) throw new Error(`atlas.json 的 ${what} 不对`)
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > max) throw new Error(`the ${what} of atlas.json is wrong`)
     return v
   }
   const tile = whole(raw.tile, 'tile', 256)
   const columns = whole(raw.columns, 'columns', 1024)
   const rows = whole(raw.rows, 'rows', 4096)
-  if (!isRecord(raw.tiles)) throw new Error('atlas.json 里没有 tiles')
+  if (!isRecord(raw.tiles)) throw new Error('atlas.json has no tiles')
   const tiles = new Map<string, number>()
   for (const [name, index] of Object.entries(raw.tiles)) {
     // 指到图集外面的那几条不要，别的照用
     if (typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < columns * rows) tiles.set(name, index)
   }
-  if (tiles.size === 0) throw new Error('atlas.json 里一张贴图都没有')
+  if (tiles.size === 0) throw new Error('atlas.json has no texture at all')
   return { file, tile, columns, rows, tiles, version: typeof raw.generatedAt === 'string' ? raw.generatedAt : String(tiles.size) }
 }

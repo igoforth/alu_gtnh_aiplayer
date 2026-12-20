@@ -247,7 +247,7 @@ describe('写程序出设计', () => {
     fs.writeFileSync(path.join(tmp.dir, 'items.jsonl'), lines([{ id: 'chisel:marble', meta: 3, name: '大理石砖', en: 'Marble Bricks', ores: ['blockMarble'] }]))
     const said: string[] = []
     const s = setup(t, { packdata: loadPackData(tmp.dir, (m) => said.push(m)) })
-    assert.match(said.join('\n'), /方块颜色表：2 种方块/)
+    assert.match(said.join('\n'), /Block color table: 2 blocks/)
     const res = await s.program(`
       const b = blueprint(2, 1, 1)
       b.set(0, 0, 0, nearestBlock(240, 240, 240)).set(1, 0, 0, nearestBlock(150, 120, 80))

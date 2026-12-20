@@ -96,7 +96,7 @@ function buildFacingWest(put: (x: number, y: number, z: number, b: Block | null)
 describe('多方块结构：本地资料', () => {
   it('structures.jsonl 在就加载（认不出来的行跳过并说明），不在就当没有；三个库函数不在发给模型的工具清单里，程序里（连只许查询的 run_program）调得到', (t) => {
     const s = setup(t, { badLine: true })
-    assert.ok(s.said.includes('多方块结构：4 台机器、10 种等级的结构（1 行认不出来，跳过了）。'), s.said.join('\n'))
+    assert.ok(s.said.includes('Multiblock structures: 4 machines, 10 tier structures (skipped 1 unreadable line).'), s.said.join('\n'))
     assert.deepEqual(s.packdata.structures!.get(S.centrifuge.id, S.centrifuge.meta)!.rows.map((r) => [r.tiers, r.size, r.blocks.map((b) => b.n)]), [[[1], [3, 2, 3], [15, 1, 1]], [[2], [3, 2, 3], [15, 1, 1]]])
     const none = setup(t, { structures: false })
     assert.equal(none.packdata.structures, undefined)
