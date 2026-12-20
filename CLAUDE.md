@@ -45,7 +45,7 @@ The body and the brain are two separately deployed programs that communicate onl
 - **Body queries run on the server main thread.** The Bridge leaves requests only a limited budget each tick, and a single slow query drops TPS directly. Large scans must support paging and limits; don't repeat the same traversal or reflective lookup within one query.
 - **When you change a tool's behavior, update the matching description in `brain/manuals/`.**
 - **Live tests touch only isolated instances.** `tools/live-*.py`, `brain/test/live-*.ts` and `tools/testserver` perform real actions in the game and must never point at the production server. Mock services must not use ports 25590, 25591, 10086, 10186, 25575, 25576 (`brain/test/ports.ts`).
-- **Docs come in pairs.** `X.md` is the Chinese text shared with upstream, `X.en.md` its English version. A change to one goes into the other in the same commit. `brain/manuals/` is model-facing product text and stays Chinese.
+- **Docs come in pairs.** `X.md` is the Chinese text shared with upstream, `X.en.md` its English version. The root README is the exception: `README.md` is English and `README.zh-CN.md` Chinese. A change to one goes into the other in the same commit. `brain/manuals/` is model-facing product text and stays Chinese.
 - **Never print or commit** `config/aiplayer/bridge-token.txt` or `brain/data/` (they contain API keys, the panel password and memory).
 
 ## Checks

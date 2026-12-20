@@ -1,54 +1,54 @@
 # Alu AI Player
 
-GTNH 2.9.0（Minecraft 1.7.10）服务器里的 AI 玩家。它是一个真的玩家实体，按生存规则走路、挖矿、盖房、开箱子、用 GT 机器，做什么由大模型决定。你不在线，它也能接着干活。
+An AI player for GTNH 2.9.0 (Minecraft 1.7.10) servers. It is a real player entity that follows survival rules: it walks, mines, builds houses, opens chests and uses GT machines, and a large language model decides what it does. It keeps working while you are offline.
 
-*An AI player for GT New Horizons 2.9.0 servers, driven by an LLM. English: [README.en.md](README.en.md) — every doc has an English version beside it as `*.en.md`. Development notes: [CLAUDE.md](CLAUDE.md).*
+*中文版：[README.zh-CN.md](README.zh-CN.md). Install guide: [docs/INSTALL.en.md](docs/INSTALL.en.md). Development notes: [CLAUDE.md](CLAUDE.md).*
 
-![面板的对话页：左边是说了什么，右边是干了什么](docs/img/panel-chat.png)
+![The panel's chat page: what was said on the left, what was done on the right](docs/img/panel-chat.png)
 
-## 它由两部分组成
+## It has two parts
 
-- **身体** `mod/`：只装在服务器上的 Forge mod，客户端什么都不用装。
-- **大脑** `brain/`：一个独立的 Node 程序。它听游戏里的聊天，调大模型做决定，再指挥身体。自带网页面板，用来配模型、看它在想什么、在做什么。
+- **Body** `mod/`: a Forge mod installed only on the server. Clients install nothing.
+- **Brain** `brain/`: a standalone Node program. It listens to in-game chat, calls the model to make decisions, and then directs the body. It comes with a web panel for configuring models and seeing what it is thinking and doing.
 
-大脑分两条线：**对话线**跟人说话、查资料，**干活线**操作身体。所以它干着活也能回你的话。
+The brain runs two lines: the **talk line** talks to people and looks things up, and the **work line** operates the body. That is why it can answer you while it works.
 
-## 它会做什么
+## What it can do
 
-- 走路、跟人、传送回家，路上会开门、坐电梯，够不着会垫脚
-- 平地、挖、照 Schematica 图纸盖房，材料自己去仓库取
-- 往箱子、抽屉、AE2 的 ME 终端里存取东西，数量精确
-- 查物品、配方、任务书（中文，和 NEI 一样全），手工合成，用 GT 单方块和多方块机器加工
-- 穿上直升机背包飞，按 mod 加的键
-- 算产线：配方、机器台数、耗电、物料流量
-- 记住你教的事；你说“停”，它马上停
+- Walk, follow people, teleport home; on the way it opens doors and rides elevators, and when it can't reach something it builds itself a step up
+- Level ground, dig, and build houses from Schematica schematics, fetching the materials from storage itself
+- Put items into and take them out of chests, drawers and AE2 ME terminals, with exact counts
+- Look up items, recipes and the quest book (in Chinese, as complete as NEI), craft by hand, and process items in GT single-block machines and multiblocks
+- Put on a helicopter backpack and fly, pressing the keys that mods add
+- Plan production lines: recipes, machine counts, power use, material flow
+- Remember what you teach it; when you say "stop" (“停”), it stops immediately
 
-做不到和还没验证的事，见 [安装说明](docs/INSTALL.md#装好以后要知道的事)。
+For what it can't do and what hasn't been verified yet, see [the install guide](docs/INSTALL.en.md#what-to-know-once-its-installed).
 
-## 现状
+## Status
 
-实验项目。在一台 GTNH 2.9.0 服务器上连续运行（2026 年 11 月起）。别的 GTNH 版本没试过。
+Experimental project. It has been running continuously on one GTNH 2.9.0 server (since November 2026). Other GTNH versions have not been tried.
 
-## 怎么装
+## How to install
 
-看 [docs/INSTALL.md](docs/INSTALL.md)。大致分四步：从 [Releases](https://github.com/aruru-project/alu_gtnh_aiplayer/releases) 下载 mod 放进服务器，用 Node 24 启动大脑，在面板里填模型和游戏连接，让它上线。
+See [docs/INSTALL.en.md](docs/INSTALL.en.md). Roughly four steps: download the mod from [Releases](https://github.com/aruru-project/alu_gtnh_aiplayer/releases) and put it on the server, start the brain with Node 24, fill in the model and game connection in the panel, and bring it online.
 
-也可以把这个仓库的链接交给 Codex 这类编程 agent，让它照着安装说明带你装。
+You can also hand this repository's link to a coding agent such as Codex and have it walk you through the install guide.
 
-## 用自己的程序驱动身体
+## Driving the body with your own program
 
-身体通过本机的一个 TCP 接口（Bridge）接收指令，大脑也是这样用它的。想用自己的程序或 agent 控制身体，看 [docs/PROTOCOL.md](docs/PROTOCOL.md)。`tools/bridge.py` 是一个只用 Python 标准库的最小客户端。
+The body takes commands through a local TCP interface (the Bridge), which is also how the brain uses it. To control the body with your own program or agent, see [docs/PROTOCOL.en.md](docs/PROTOCOL.en.md). `tools/bridge.py` is a minimal client that uses only the Python standard library.
 
-## 参与开发
+## Contributing
 
-编译、测试和提 PR 的规矩在 [CLAUDE.md](CLAUDE.md)。设计文档：[整体架构](docs/ARCHITECTURE.md)、[两条线](docs/TALK_WORK.md)、[大脑规格](docs/BRAIN_SPEC.md)、[通信协议](docs/PROTOCOL.md)、[本地资料](docs/PACKDATA.md)、[我们自己的部署方式](docs/DEPLOY.md)。
+The rules for building, testing and opening PRs are in [CLAUDE.md](CLAUDE.md). Design docs: [overall architecture](docs/ARCHITECTURE.en.md), [the two lines](docs/TALK_WORK.en.md), [brain spec](docs/BRAIN_SPEC.en.md), [communication protocol](docs/PROTOCOL.en.md), [packdata](docs/PACKDATA.en.md), [how we deploy it ourselves](docs/DEPLOY.en.md).
 
-## 谁做的、用了谁的
+## Who made it, and whose work it uses
 
-代码、测试和文档由 AI 辅助开发。想法、方向和游戏里的实测来自 oyaxira。
+The code, tests and docs were developed with AI assistance. The ideas, direction and in-game testing come from oyaxira.
 
-产线计算直接复用了 [GTNH Factory Flow](https://github.com/jackwrichards/gtnh-factory-flow) 的计算实现，用了 [GTNH Planner](https://github.com/jackwrichards/gtnh-planner-mod) 的机器目录和对照数据，求解器是 [HiGHS](https://github.com/lovasoa/highs-js)。它们都是 MIT 许可，原文和固定版本在 [brain/vendor/gtnh-planner/](brain/vendor/gtnh-planner/)。`mod/` 的构建脚手架来自 GTNH 的 mod 模板。详见 [NOTICE](NOTICE)。
+Production line planning directly reuses the calculation code from [GTNH Factory Flow](https://github.com/jackwrichards/gtnh-factory-flow), the machine catalog and reference data from [GTNH Planner](https://github.com/jackwrichards/gtnh-planner-mod), and the [HiGHS](https://github.com/lovasoa/highs-js) solver. All are MIT-licensed; the original texts and pinned versions are in [brain/vendor/gtnh-planner/](brain/vendor/gtnh-planner/). The build scaffolding for `mod/` comes from the GTNH mod template. See [NOTICE](NOTICE) for details.
 
-## 许可
+## License
 
-MIT，见 [LICENSE](LICENSE)。仓库不分发整合包、游戏本体，也不分发从客户端导出的资料。
+MIT, see [LICENSE](LICENSE). The repository does not distribute the modpack, the game itself, or any data exported from the client.
