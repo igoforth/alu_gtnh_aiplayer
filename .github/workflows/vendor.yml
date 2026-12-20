@@ -1,0 +1,89 @@
+name: Vendored planner
+
+# brain/vendor/gtnh-planner is committed built. This rebuilds it from its pinned inputs (upstream commits and
+# the pinned toolchain in toolchain/package-lock.json) and fails when the result differs from what is committed.
+# Weekly it also reports when either upstream has moved past its pin.
+
+on:
+  push:
+    paths: ['brain/vendor/gtnh-planner/**', '.github/workflows/vendor.yml']
+  pull_request:
+    paths: ['brain/vendor/gtnh-planner/**', '.github/workflows/vendor.yml']
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: brain/.tool-versions
+      - name: Rebuild from the pinned inputs
+        run: |
+          set -euo pipefail
+          vendor=brain/vendor/gtnh-planner
+          tools="$RUNNER_TEMP/planner-tools"
+          mkdir -p "$tools"
+          cp "$vendor/toolchain/package.json" "$vendor/toolchain/package-lock.json" "$tools/"
+          npm ci --prefix "$tools" --ignore-scripts --no-audit --no-fund
+          flow=$(jq -r .upstream.commit "$vendor/provenance.json")
+          mod=$(jq -r .referenceMod.commit "$vendor/provenance.json")
+          git clone --quiet --filter=blob:none https://github.com/jackwrichards/gtnh-factory-flow "$RUNNER_TEMP/flow"
+          git -C "$RUNNER_TEMP/flow" checkout --quiet "$flow"
+          git clone --quiet --filter=blob:none https://github.com/jackwrichards/gtnh-planner-mod "$RUNNER_TEMP/mod"
+          git -C "$RUNNER_TEMP/mod" checkout --quiet "$mod"
+          # Delete the built outputs so the check proves they are rebuilt, not left in place.
+          rm "$vendor/dist/runtime.cjs" "$vendor/dist/catalog.mjs" "$vendor/dist/test-support.cjs"
+          node "$vendor/generate.mjs" --tools "$tools" --upstream "$RUNNER_TEMP/flow" --mod "$RUNNER_TEMP/mod" > /dev/null
+      - name: Compare with what is committed
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short
+            git diff --stat
+            echo "::error::The vendored planner does not rebuild byte-for-byte from its pinned inputs."
+            exit 1
+          fi
+          echo "The vendored planner rebuilds byte-for-byte from its pinned inputs." >> "$GITHUB_STEP_SUMMARY"
+
+  upstream:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compare the pins with upstream heads
+        run: |
+          set -euo pipefail
+          vendor=brain/vendor/gtnh-planner
+          report=""
+          check() {
+            local repo=$1 pinned=$2 head
+            head=$(gh api "repos/$repo/commits/HEAD" --jq .sha)
+            if [ "$head" != "$pinned" ]; then
+              report+="- \`$repo\`: pinned ${pinned:0:7}, upstream is at ${head:0:7} (https://github.com/$repo/compare/$pinned...$head)"$'\n'
+            fi
+          }
+          check jackwrichards/gtnh-factory-flow "$(jq -r .upstream.commit "$vendor/provenance.json")"
+          check jackwrichards/gtnh-planner-mod "$(jq -r .referenceMod.commit "$vendor/provenance.json")"
+          if [ -z "$report" ]; then
+            echo "Both upstreams are at their pinned commits." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf 'Upstream moved past the vendored pins:\n\n%s' "$report" >> "$GITHUB_STEP_SUMMARY"
+          title="Vendored planner: upstream moved past the pins"
+          if [ -z "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')" ]; then
+            printf 'The weekly check found newer upstream commits:\n\n%s\nUpdating means re-pinning in `generate.mjs` and `provenance.json`, rebuilding with the pinned toolchain, and running the planner tests.\n' "$report" > body.md
+            gh issue create --title "$title" --body-file body.md
+          fi
