@@ -85,3 +85,10 @@ describe('collector', () => {
     assert.deepEqual(placeholders('{{b}} then {{a}} and {{b}}'), ['a', 'b'])
   })
 })
+
+describe('domains', () => {
+  it('a key collected in one domain resolves from another', () => {
+    assert.equal(translator('agent', 'zho')('No such page'), '没有这个页面')
+    assert.equal(translator('panel', 'zho')('{{name}} joined the server', { name: 'A' }), 'A 进了服务器')
+  })
+})

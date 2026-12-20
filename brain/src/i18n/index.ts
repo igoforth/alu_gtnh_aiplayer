@@ -81,6 +81,8 @@ void i18n.init({
   fallbackLng: 'eng',
   ns: [...DOMAINS],
   defaultNS: 'agent',
+  // A key collected in one domain resolves from any: store errors, for example, reach both tools and the panel.
+  fallbackNS: [...DOMAINS],
   // Keys are sentences: dots and colons are text, not paths.
   keySeparator: false,
   nsSeparator: false,
