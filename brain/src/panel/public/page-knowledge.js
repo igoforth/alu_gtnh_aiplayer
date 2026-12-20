@@ -5,6 +5,7 @@
 //   指南        整合包带的游戏内指南，只读（knowledge-guide.js）
 //   意见簿      它干活时觉得哪里有问题，自己记下的反馈；你看过、处理过可以标一下
 
+import { _ } from './i18n.js'
 import { state } from './data.js'
 import { showGuide } from './knowledge-guide.js'
 import { showMethods } from './knowledge-methods.js'
@@ -12,12 +13,12 @@ import { showProduction } from './knowledge-production.js'
 import { act, api, badge, bus, button, dateTime, empty, field, h, kv, loadError, num, progressBar, put, subTabs, TASK_STATES, when } from './ui.js'
 
 const TABS = [
-  { id: 'memory', label: '记忆' },
-  { id: 'methods', label: '基地的做法' },
-  { id: 'production', label: '产线规划' },
-  { id: 'manuals', label: '手册' },
-  { id: 'guide', label: '指南' },
-  { id: 'feedback', label: '意见簿' },
+  { id: 'memory', label: _('Memory') },
+  { id: 'methods', label: _('Base methods') },
+  { id: 'production', label: _('Production planning') },
+  { id: 'manuals', label: _('Manuals') },
+  { id: 'guide', label: _('Guide') },
+  { id: 'feedback', label: _('Feedback book') },
 ]
 
 let root = null
@@ -33,7 +34,7 @@ async function loadMemory() {
   try {
     renderMemory(await api('GET', '/memory'))
   } catch (e) {
-    if (e.status !== 401) put(el, loadError(`记忆没取到：${e.message}`, loadMemory))
+    if (e.status !== 401) put(el, loadError(_('Could not load the memory: {{message}}', { message: e.message }), loadMemory))
   }
 }
 
@@ -41,20 +42,20 @@ function renderMemory(data) {
   const el = pane('memory')
   if (!el) return
   const row = (note) => {
-    const key = h('input', { type: 'text', value: note?.key ?? '', maxLength: 64, placeholder: '键，例如 home:base', 'aria-label': '键', spellcheck: false })
-    const text = h('textarea', { rows: 2, value: note?.text ?? '', maxLength: 1000, placeholder: '内容', 'aria-label': '内容' })
-    const saveBtn = button(note ? '保存' : '添加', { class: note ? 'small' : 'small primary' }, async () => {
-      const next = await act(saveBtn, () => api('PUT', '/memory', { key: key.value, text: text.value, ...(note ? { previousKey: note.key } : {}) }), '已保存')
+    const key = h('input', { type: 'text', value: note?.key ?? '', maxLength: 64, placeholder: _('Key, e.g. home:base'), 'aria-label': _('Key'), spellcheck: false })
+    const text = h('textarea', { rows: 2, value: note?.text ?? '', maxLength: 1000, placeholder: _('Content'), 'aria-label': _('Content') })
+    const saveBtn = button(note ? _('Save') : _('Add'), { class: note ? 'small' : 'small primary' }, async () => {
+      const next = await act(saveBtn, () => api('PUT', '/memory', { key: key.value, text: text.value, ...(note ? { previousKey: note.key } : {}) }), _('Saved'))
       if (next) renderMemory(next)
     })
     const delBtn = note
-      ? button('删除', { class: 'small danger' }, async () => {
-          if (!confirm(`删除记忆“${note.key}”？`)) return
-          const next = await act(delBtn, () => api('DELETE', '/memory', { key: note.key }), '已删除')
+      ? button(_('Delete'), { class: 'small danger' }, async () => {
+          if (!confirm(_('Delete the memory note "{{note}}"?', { note: note.key }))) return
+          const next = await act(delBtn, () => api('DELETE', '/memory', { key: note.key }), _('Deleted'))
           if (next) renderMemory(next)
         })
       : null
-    return h('div', { class: 'memo' }, h('div', { class: 'memo-key' }, key, note ? h('p', { class: 'hint', text: `更新于 ${dateTime(note.updatedAt)}` }) : null), h('div', { class: 'memo-text' }, text), h('div', { class: 'memo-actions' }, saveBtn, delBtn))
+    return h('div', { class: 'memo' }, h('div', { class: 'memo-key' }, key, note ? h('p', { class: 'hint', text: _('Updated {{when}}', { when: dateTime(note.updatedAt) }) }) : null), h('div', { class: 'memo-text' }, text), h('div', { class: 'memo-actions' }, saveBtn, delBtn))
   }
   const ratio = data.maxChars > 0 ? data.totalChars / data.maxChars : 0
   put(el, 
@@ -64,12 +65,12 @@ function renderMemory(data) {
       h(
         'div',
         { class: 'card' },
-        h('div', { class: 'card-head' }, h('h2', { text: `它记着的 ${data.notes.length} 条` }), h('span', { class: ratio > 0.9 ? 'warn' : 'muted', text: `已用 ${num(data.totalChars)} / ${num(data.maxChars)} 字符` })),
+        h('div', { class: 'card-head' }, h('h2', { text: data.notes.length === 1 ? _('It remembers 1 note') : _('It remembers {{n}} notes', { n: data.notes.length }) }), h('span', { class: ratio > 0.9 ? 'warn' : 'muted', text: _('{{used}} / {{max}} characters used', { used: num(data.totalChars), max: num(data.maxChars) }) })),
         progressBar(ratio, ratio > 0.9 ? 'warn' : ''),
-        h('p', { class: 'muted', text: '这是它自己记的笔记，每一轮都会给它看（所以有总长度上限，在“设置 → 上限”里改）。你也可以直接改；改键名就是改名。' }),
-        data.notes.length === 0 ? empty('它还没记下任何东西', '它会自己记（比如 home 的名字和用途），你也可以在下面替它记一条。') : h('div', { class: 'memos' }, data.notes.map(row)),
+        h('p', { class: 'muted', text: _('These are the notes it keeps for itself, and it sees them every turn (hence the limit on their total length, set in "Settings → Limits"). You can edit them directly too; changing a key renames the note.') }),
+        data.notes.length === 0 ? empty(_('It has not noted anything yet'), _('It takes notes by itself (for example the names and uses of homes), and you can add one for it below.')) : h('div', { class: 'memos' }, data.notes.map(row)),
       ),
-      h('div', { class: 'card' }, h('h2', { text: '新增一条' }), h('div', { class: 'memos' }, row(null))),
+      h('div', { class: 'card' }, h('h2', { text: _('New note') }), h('div', { class: 'memos' }, row(null))),
     ),
   )
 }
@@ -88,14 +89,14 @@ async function loadManuals() {
     manualState = await api('GET', '/manuals')
     renderManuals()
   } catch (e) {
-    if (e.status !== 401) put(el, loadError(`手册没取到：${e.message}`, loadManuals))
+    if (e.status !== 401) put(el, loadError(_('Could not load the manuals: {{message}}', { message: e.message }), loadManuals))
   }
 }
 
 function manualBadge(m) {
-  if (m.source === 'default') return badge('默认')
-  if (m.self) return badge('它自己写的', 'warn')
-  return m.overridesDefault ? badge('你改过的', 'warn') : badge('你写的', 'ok')
+  if (m.source === 'default') return badge(_('Default'))
+  if (m.self) return badge(_('Written by it'), 'warn')
+  return m.overridesDefault ? badge(_('Changed by you'), 'warn') : badge(_('Written by you'), 'ok')
 }
 
 /** 编辑一本手册。manual 为 null 是新写一本；是默认手册时，保存出来的是你的一份，默认的那份还在。 */
@@ -103,18 +104,18 @@ function manualForm(manual) {
   const limits = manualState.limits
   const isNew = manual === null
   const fixedName = !isNew && (manual.source === 'default' || manual.overridesDefault) // 默认手册的名字不能改，改了就不是盖住它了
-  const name = h('input', { id: 'mf-name', type: 'text', value: manual?.name ?? '', maxLength: limits.nameMaxChars, required: true, disabled: fixedName, placeholder: '例如：基地布局', spellcheck: false })
-  const summary = h('input', { id: 'mf-summary', type: 'text', value: manual?.summary ?? '', maxLength: limits.summaryMaxChars, required: true, placeholder: '例如：要在基地里找仓库、机器、工作台的位置时看。' })
-  const body = h('textarea', { id: 'mf-body', class: 'tall', value: manual?.body ?? '', required: true, placeholder: '正文，写给它看。可以用 Markdown。' })
+  const name = h('input', { id: 'mf-name', type: 'text', value: manual?.name ?? '', maxLength: limits.nameMaxChars, required: true, disabled: fixedName, placeholder: _('e.g. base layout'), spellcheck: false })
+  const summary = h('input', { id: 'mf-summary', type: 'text', value: manual?.summary ?? '', maxLength: limits.summaryMaxChars, required: true, placeholder: _('e.g. Read when looking for where the storage, machines and crafting tables are in the base.') })
+  const body = h('textarea', { id: 'mf-body', class: 'tall', value: manual?.body ?? '', required: true, placeholder: _('The body, written for it to read. Markdown works.') })
   const counter = h('span', { class: 'muted' })
   const count = () => {
-    counter.textContent = `${num(body.value.trim().length)} / ${num(limits.bodyMaxChars)} 字符`
+    counter.textContent = _('{{used}} / {{max}} characters', { used: num(body.value.trim().length), max: num(limits.bodyMaxChars) })
     counter.className = body.value.trim().length > limits.bodyMaxChars ? 'error' : 'muted'
   }
   body.addEventListener('input', count)
   count()
-  const saveBtn = h('button', { type: 'submit', class: 'primary', text: '保存' })
-  const cancelBtn = button('取消', {}, () => {
+  const saveBtn = h('button', { type: 'submit', class: 'primary', text: _('Save') })
+  const cancelBtn = button(_('Cancel'), {}, () => {
     editingManual = null
     renderManuals()
   })
@@ -124,7 +125,7 @@ function manualForm(manual) {
     const payload = { name: name.value.trim(), summary: summary.value, body: body.value }
     // 给一本你写的手册改名：新名字存好后删掉旧的
     if (!isNew && !fixedName && manual.name !== payload.name) payload.previousName = manual.name
-    const next = await act(saveBtn, () => api('PUT', '/manuals', payload), '已保存，它下次要用时读到的就是新的')
+    const next = await act(saveBtn, () => api('PUT', '/manuals', payload), _('Saved; the next time it reads this manual it gets the new version'))
     if (next) {
       manualState = next
       editingManual = null
@@ -136,12 +137,12 @@ function manualForm(manual) {
     h(
       'div',
       { class: 'fields' },
-      field('名字', name, fixedName ? '默认手册的名字不能改。' : '它用这个名字来读这本手册。字母、数字、汉字、下划线和连字符，不能有空格。'),
-      h('div', { class: 'field-wide' }, h('label', { for: 'mf-summary', text: '什么时候看这本（一句话）' }), summary, h('p', { class: 'hint', text: '这一句每次都会出现在给它的手册目录里，它靠这句话决定要不要翻这本。' })),
+      field(_('Name'), name, fixedName ? _('A default manual cannot be renamed.') : _('It reads the manual by this name. Letters, digits, Chinese characters, underscores and hyphens; no spaces.')),
+      h('div', { class: 'field-wide' }, h('label', { for: 'mf-summary', text: _('When to read this manual (one sentence)') }), summary, h('p', { class: 'hint', text: _('This sentence always appears in the manual index it is given, and it decides from it whether to open this manual.') })),
     ),
-    h('div', null, h('label', { for: 'mf-body', text: '正文' }), body, h('div', { class: 'row' }, counter)),
-    !isNew && manual.source === 'default' ? h('p', { class: 'hint', text: '这是随程序发布的默认手册。保存后它用的是你改的这一份；想换回来，点这本手册上的“恢复默认”。' }) : null,
-    !isNew && manual.default ? h('details', { class: 'fold' }, h('summary', { text: '看默认的内容' }), h('p', { class: 'muted', text: manual.default.summary }), h('pre', { class: 'manual-text', text: manual.default.body })) : null,
+    h('div', null, h('label', { for: 'mf-body', text: _('Body text') }), body, h('div', { class: 'row' }, counter)),
+    !isNew && manual.source === 'default' ? h('p', { class: 'hint', text: _('This is a default manual shipped with the program. Once you save, it uses your edited copy; to switch back, click "Restore default" on this manual.') }) : null,
+    !isNew && manual.default ? h('details', { class: 'fold' }, h('summary', { text: _('Show the default content') }), h('p', { class: 'muted', text: manual.default.summary }), h('pre', { class: 'manual-text', text: manual.default.body })) : null,
     h('div', { class: 'row' }, saveBtn, cancelBtn),
   ]
   form.append(...parts.filter((part) => part !== null))
@@ -150,17 +151,17 @@ function manualForm(manual) {
 
 function manualDetail(m) {
   const editing = editingManual !== null
-  const editBtn = button(m.source === 'default' ? '修改' : '编辑', { class: 'small', disabled: editing }, () => {
+  const editBtn = button(m.source === 'default' ? _('Modify') : _('Edit'), { class: 'small', disabled: editing }, () => {
     editingManual = m.name
     renderManuals()
   })
   // 你改过的默认手册：删掉你的那份就是恢复默认；你自己写的（和它自己写的）：删除
   const removeBtn =
     m.source === 'user'
-      ? button(m.overridesDefault ? '恢复默认' : '删除', { class: 'small danger', disabled: editing }, async () => {
-          const question = m.overridesDefault ? `把手册“${m.name}”恢复成默认的？你改的内容会丢掉。` : `删除手册“${m.name}”？`
+      ? button(m.overridesDefault ? _('Restore default') : _('Delete'), { class: 'small danger', disabled: editing }, async () => {
+          const question = m.overridesDefault ? _('Restore the manual "{{name}}" to the default? Your changes will be lost.', { name: m.name }) : _('Delete the manual "{{name}}"?', { name: m.name })
           if (!confirm(question)) return
-          const next = await act(removeBtn, () => api('DELETE', '/manuals', { name: m.name }), m.overridesDefault ? '已恢复默认' : '已删除')
+          const next = await act(removeBtn, () => api('DELETE', '/manuals', { name: m.name }), m.overridesDefault ? _('Restored the default') : _('Deleted'))
           if (next) {
             manualState = next
             renderManuals()
@@ -171,10 +172,10 @@ function manualDetail(m) {
     'div',
     { class: 'card detail' },
     h('div', { class: 'provider-head' }, h('span', { class: 'name mono', text: m.name }), manualBadge(m), h('span', { class: 'spacer' }), editBtn, removeBtn),
-    h('p', null, h('span', { class: 'muted', text: '什么时候看：' }), m.summary),
+    h('p', null, h('span', { class: 'muted', text: _('When to read: ') }), m.summary),
     h('pre', { class: 'manual-text', text: m.body }),
-    h('p', { class: 'hint', text: `正文 ${num(m.body.length)} 字符。` }),
-    m.default ? h('details', { class: 'fold' }, h('summary', { text: '看默认的内容（你改之前的）' }), h('p', { class: 'muted', text: m.default.summary }), h('pre', { class: 'manual-text', text: m.default.body })) : null,
+    h('p', { class: 'hint', text: m.body.length === 1 ? _('Body text: 1 character.') : _('Body text: {{n}} characters.', { n: num(m.body.length) }) }),
+    m.default ? h('details', { class: 'fold' }, h('summary', { text: _('Show the default content (before your changes)') }), h('p', { class: 'muted', text: m.default.summary }), h('pre', { class: 'manual-text', text: m.default.body })) : null,
   )
 }
 
@@ -185,7 +186,7 @@ function renderManuals() {
   if (openManual === null || !list.some((m) => m.name === openManual)) openManual = list[0]?.name ?? null
   const shown = list.find((m) => m.name === openManual)
   const editing = editingManual !== null
-  const addBtn = button('新写一本', { class: 'primary', disabled: editing }, () => {
+  const addBtn = button(_('Write a new one'), { class: 'primary', disabled: editing }, () => {
     editingManual = ''
     renderManuals()
   })
@@ -197,17 +198,17 @@ function renderManuals() {
     })
     return h('li', null, b)
   })
-  const right = editingManual === '' ? h('div', { class: 'card detail' }, h('h2', { text: '新写一本手册' }), manualForm(null)) : shown && editingManual === shown.name ? h('div', { class: 'card detail' }, h('h2', { text: `手册：${shown.name}` }), manualForm(shown)) : shown ? manualDetail(shown) : h('div', { class: 'card detail' }, empty('还没有手册'))
+  const right = editingManual === '' ? h('div', { class: 'card detail' }, h('h2', { text: _('New manual') }), manualForm(null)) : shown && editingManual === shown.name ? h('div', { class: 'card detail' }, h('h2', { text: _('Manual: {{name}}', { name: shown.name }) }), manualForm(shown)) : shown ? manualDetail(shown) : h('div', { class: 'card detail' }, empty(_('No manuals yet')))
   put(el, 
-    h('div', { class: 'row' }, h('p', { class: 'muted fill', text: '手册是它要干某一类活时才去翻的说明，不是每次都塞给模型的；提示词里只列每本的名字和“什么时候看”那一句。默认手册随程序发布，你可以改（改完用你的，随时能恢复默认），也可以自己新写，比如“基地布局”“材料仓库在哪”；它自己学会的成套做法也会写成手册。' }), addBtn),
-    h('div', { class: 'split' }, h('ul', { class: 'picks', 'aria-label': '手册' }, items), right),
+    h('div', { class: 'row' }, h('p', { class: 'muted fill', text: _('Manuals are instructions it opens only when it is about to do a certain kind of work; they are not given to the model every time, and the prompt lists only the name of each manual and its "when to read" sentence. The default manuals ship with the program. You can edit them (yours is used from then on, and you can restore the default at any time) or write new ones, such as "base layout" or "where the materials storage is"; complete methods it learns by itself are written down as manuals too.') }), addBtn),
+    h('div', { class: 'split' }, h('ul', { class: 'picks', 'aria-label': _('Manuals') }, items), right),
   )
 }
 
 // ════════ 意见簿 ════════
 
-const FEEDBACK_CATEGORY_LABELS = { missing_tool: '缺工具', tool_problem: '工具有问题', data_or_manual: '资料或手册有问题', cannot_do: '做不到', other: '其他' }
-const FEEDBACK_STATUS_LABELS = { new: '没看过', seen: '看过，没处理', handled: '已处理' }
+const FEEDBACK_CATEGORY_LABELS = { missing_tool: _('Missing tool'), tool_problem: _('Tool problem'), data_or_manual: _('Data or manual problem'), cannot_do: _('Cannot do'), other: _('Other') }
+const FEEDBACK_STATUS_LABELS = { new: _('Not seen'), seen: _('Seen, not handled'), handled: _('Handled') }
 const FEEDBACK_STATUS_TONES = { new: 'warn', seen: '', handled: 'ok' }
 /** 列表现在按什么筛、正在看哪一条。 */
 const feedbackView = { category: '', status: 'open', openId: null, report: null }
@@ -225,7 +226,7 @@ async function loadFeedback() {
   try {
     renderFeedback(await api('GET', `/feedback${feedbackQuery()}`))
   } catch (e) {
-    if (e.status !== 401) put(el, loadError(`意见簿没取到：${e.message}`, loadFeedback))
+    if (e.status !== 401) put(el, loadError(_('Could not load the feedback book: {{message}}', { message: e.message }), loadFeedback))
   }
 }
 
@@ -238,11 +239,18 @@ async function openFeedback(id) {
   await loadFeedback()
 }
 
+/** One task in the situation a report attached: id, type, state, error. */
+function taskText(t) {
+  let text = t.type ? _('{{id}} ({{type}})', { id: t.id, type: t.type }) : String(t.id)
+  if (t.state) text = `${text} ${TASK_STATES[t.state] ?? t.state}`
+  return t.error ? _('{{task}}: {{error}}', { task: text, error: t.error }) : text
+}
+
 function feedbackDetail(r) {
   const c = r.context ?? {}
   const handled = r.status === 'handled'
-  const toggle = button(handled ? '改回没处理' : '标成已处理', { class: handled ? '' : 'primary' }, async () => {
-    const res = await act(toggle, () => api('POST', '/feedback/status', { id: r.id, status: handled ? 'seen' : 'handled' }), handled ? '已改回没处理' : '已标成处理过')
+  const toggle = button(handled ? _('Mark as not handled') : _('Mark as handled'), { class: handled ? '' : 'primary' }, async () => {
+    const res = await act(toggle, () => api('POST', '/feedback/status', { id: r.id, status: handled ? 'seen' : 'handled' }), handled ? _('Marked as not handled') : _('Marked as handled'))
     if (!res) return
     feedbackView.report = res.report
     await loadFeedback()
@@ -254,19 +262,25 @@ function feedbackDetail(r) {
     'div',
     { class: 'card detail' },
     h('div', { class: 'row' }, h('h2', { class: 'fill', text: r.title }), toggle),
-    h('p', { class: 'muted' }, `${r.id} · ${FEEDBACK_CATEGORY_LABELS[r.category] ?? r.category} · ${FEEDBACK_STATUS_LABELS[r.status] ?? r.status} · ${dateTime(r.time)} 记的`, r.count > 1 ? `，一共记了 ${r.count} 次，最近一次 ${dateTime(r.lastTime)}` : ''),
-    part('它当时想做什么', r.goal),
-    part('遇到了什么', r.problem),
-    part('它希望有什么', r.wish),
-    h('h4', { text: '当时的现场（大脑自动附上的）' }),
+    h(
+      'p',
+      { class: 'muted' },
+      r.count > 1
+        ? _('{{id}} · {{category}} · {{status}} · first recorded {{when}}, {{n}} times in all, most recently {{last}}', { id: r.id, category: FEEDBACK_CATEGORY_LABELS[r.category] ?? r.category, status: FEEDBACK_STATUS_LABELS[r.status] ?? r.status, when: dateTime(r.time), n: r.count, last: dateTime(r.lastTime) })
+        : _('{{id}} · {{category}} · {{status}} · recorded {{when}}', { id: r.id, category: FEEDBACK_CATEGORY_LABELS[r.category] ?? r.category, status: FEEDBACK_STATUS_LABELS[r.status] ?? r.status, when: dateTime(r.time) }),
+    ),
+    part(_('What it was trying to do'), r.goal),
+    part(_('What happened'), r.problem),
+    part(_('What it wishes it had'), r.wish),
+    h('h4', { text: _('The situation at the time (attached by the brain automatically)') }),
     kv([
-      ['谁', c.bot],
-      ['版本', `大脑 ${c.brainVersion ?? '?'}，mod ${c.modVersion ?? '?'}`],
-      ['第几轮', c.turn === undefined ? '–' : String(c.turn)],
-      ['相关任务', tasks.length === 0 ? '–' : tasks.map((t) => `${t.id}${t.type ? `（${t.type}）` : ''}${t.state ? ` ${TASK_STATES[t.state] ?? t.state}` : ''}${t.error ? `：${t.error}` : ''}`).join('；')],
+      [_('Who'), c.bot],
+      [_('Versions'), _('brain {{brain}}, mod {{mod}}', { brain: c.brainVersion ?? '?', mod: c.modVersion ?? '?' })],
+      [_('Turn'), c.turn === undefined ? '–' : String(c.turn)],
+      [_('Related tasks'), tasks.length === 0 ? '–' : tasks.map(taskText).join(_('; '))],
     ]),
-    part('这一轮是被什么叫醒的', c.instruction),
-    tools.length === 0 ? null : h('details', { class: 'fold', open: true }, h('summary', { text: `记这条之前最近的 ${tools.length} 次工具调用` }), tools.map((t) => h('pre', { class: 'code', text: `${t.tool} ${t.input}\n→ ${t.isError ? '[出错] ' : ''}${t.result}` }))),
+    part(_('What woke this turn'), c.instruction),
+    tools.length === 0 ? null : h('details', { class: 'fold', open: true }, h('summary', { text: tools.length === 1 ? _('The last tool call before this was recorded') : _('The last {{n}} tool calls before this was recorded', { n: tools.length }) }), tools.map((t) => h('pre', { class: 'code', text: `${t.tool} ${t.input}\n→ ${t.isError ? `${_('[error]')} ` : ''}${t.result}` }))),
   )
 }
 
@@ -274,15 +288,15 @@ function renderFeedback(data) {
   const el = pane('feedback')
   if (!el) return
   const list = data.reports ?? []
-  const category = h('select', { 'aria-label': '按类别筛' }, h('option', { value: '', text: '全部类别' }), Object.entries(FEEDBACK_CATEGORY_LABELS).map(([value, text]) => h('option', { value, text, selected: value === feedbackView.category })))
+  const category = h('select', { 'aria-label': _('Filter by category') }, h('option', { value: '', text: _('All categories') }), Object.entries(FEEDBACK_CATEGORY_LABELS).map(([value, text]) => h('option', { value, text, selected: value === feedbackView.category })))
   const status = h(
     'select',
-    { 'aria-label': '按状态筛' },
+    { 'aria-label': _('Filter by status') },
     [
-      ['open', '还没处理的'],
-      ['new', '没看过的'],
-      ['handled', '已处理的'],
-      ['', '全部'],
+      ['open', _('Not handled yet')],
+      ['new', _('Not seen yet')],
+      ['handled', _('Already handled')],
+      ['', _('All')],
     ].map(([value, text]) => h('option', { value, text, selected: value === feedbackView.status })),
   )
   category.addEventListener('change', () => {
@@ -294,7 +308,7 @@ function renderFeedback(data) {
     loadFeedback()
   })
   // 导出的就是现在筛出来的这些，连同每条附带的现场
-  const exportLink = h('a', { class: 'button', href: `/api/feedback/export${feedbackQuery()}`, download: '', text: `导出这 ${list.length + (data.more ?? 0)} 条` })
+  const exportLink = h('a', { class: 'button', href: `/api/feedback/export${feedbackQuery()}`, download: '', text: list.length + (data.more ?? 0) === 1 ? _('Export this 1 entry') : _('Export these {{n}} entries', { n: list.length + (data.more ?? 0) }) })
   const items = list.map((r) => {
     const b = h(
       'button',
@@ -307,13 +321,13 @@ function renderFeedback(data) {
   })
   const shown = feedbackView.report && feedbackView.openId === feedbackView.report.id ? feedbackView.report : null
   put(el, 
-    h('p', { class: 'muted', text: `它干活时觉得哪里有问题——没有合适的工具、工具的结果不对、手册和实际对不上、你让做的它做不到——自己记在这里的。同一个问题一天之内再记，只加次数。共 ${num(data.total)} 条，${num(data.unread)} 条没看过。` }),
+    h('p', { class: 'muted', text: _('What it noted down here by itself when something seemed wrong while it worked: no suitable tool, a wrong tool result, a manual that does not match reality, something you asked for that it cannot do. Recording the same problem again within a day only adds to its count. {{total}} in all, {{unread}} not seen yet.', { total: num(data.total), unread: num(data.unread) }) }),
     h('div', { class: 'row filters' }, category, status, h('span', { class: 'spacer' }), list.length > 0 ? exportLink : null),
     h(
       'div',
       { class: 'split' },
-      h('div', null, list.length === 0 ? empty(data.total === 0 ? '还没有记录' : '这个筛选下没有记录', data.total === 0 ? '它遇到问题会自己记。' : '换一个筛选条件看看。') : h('ul', { class: 'picks', 'aria-label': '意见' }, items), data.more > 0 ? h('p', { class: 'hint', text: `还有更早的 ${data.more} 条没列出来；导出的文件里有全部。` }) : null),
-      shown ? feedbackDetail(shown) : h('div', { class: 'card detail' }, empty(list.length > 0 ? '点左边的一条看详情' : '', list.length > 0 ? '点开就算看过了；导航上的数字是还没看过的条数。' : '')),
+      h('div', null, list.length === 0 ? empty(data.total === 0 ? _('Nothing recorded yet') : _('Nothing matches this filter'), data.total === 0 ? _('It records problems by itself when it runs into them.') : _('Try another filter.')) : h('ul', { class: 'picks', 'aria-label': _('Feedback') }, items), data.more > 0 ? h('p', { class: 'hint', text: data.more === 1 ? _('1 older entry is not listed; the export has everything.') : _('{{n}} older entries are not listed; the export has everything.', { n: data.more }) }) : null),
+      shown ? feedbackDetail(shown) : h('div', { class: 'card detail' }, empty(list.length > 0 ? _('Click an entry on the left for details') : '', list.length > 0 ? _('Opening one counts as seeing it; the number in the navigation is how many have not been seen yet.') : '')),
     ),
   )
   setCount(data.unread)
@@ -324,7 +338,7 @@ function setCount(n) {
   const tab = root?.querySelector('.subtabs button[data-id="feedback"]')
   if (!tab) return
   tab.querySelector('.count')?.remove()
-  if (n > 0) tab.append(h('span', { class: 'count', title: '还没看过的条数', text: String(n) }))
+  if (n > 0) tab.append(h('span', { class: 'count', title: _('Entries not seen yet'), text: String(n) }))
 }
 
 // ════════ 进出这一页 ════════
@@ -333,7 +347,7 @@ function show(tab, arg) {
   current = tab
   // 头一次进这一块：数据到之前先写一句，不留白
   const target = root.querySelector(`[data-tab="${tab}"]`)
-  if (target && target.childElementCount === 0) put(target, h('p', { class: 'muted loading', text: '正在取…' }))
+  if (target && target.childElementCount === 0) put(target, h('p', { class: 'muted loading', text: _('Loading…') }))
   for (const p of root.querySelectorAll('[data-tab]')) p.hidden = p.dataset.tab !== tab
   for (const b of root.querySelectorAll('.subtabs button')) b.setAttribute('aria-selected', String(b.dataset.id === tab))
   if (tab === 'memory') loadMemory()
@@ -350,7 +364,7 @@ export function enter(el, sub) {
   for (const off of unsubscribe) off()
   unsubscribe = []
   if (el.childElementCount === 0) {
-    el.append(h('h1', { class: 'page-title', text: '知识' }), subTabs(TABS, current, (id) => (location.hash = `#knowledge/${id}`)), ...TABS.map((t) => h('div', { 'data-tab': t.id, hidden: true })))
+    el.append(h('h1', { class: 'page-title', text: _('Knowledge') }), subTabs(TABS, current, (id) => (location.hash = `#knowledge/${id}`)), ...TABS.map((t) => h('div', { 'data-tab': t.id, hidden: true })))
   }
   setCount(state.overview?.feedback?.unread ?? 0)
   // 地址里可以带一个参数：#knowledge/guide:<指南的一页>

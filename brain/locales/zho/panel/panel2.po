@@ -1,0 +1,2104 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid " (all materials)"
+msgstr "（所有材料）"
+
+msgid " (any meta)"
+msgstr "（任何 meta）"
+
+msgid " (the whole class)"
+msgstr "（这一类全部）"
+
+msgid " ({{part}}, material {{material}}; an ore dictionary name)"
+msgstr "（{{part}}，材料 {{material}}；一个矿辞名）"
+
+msgid " ({{part}}; an ore dictionary name)"
+msgstr "（{{part}}；一个矿辞名）"
+
+msgid "(Nothing under the name in this view)"
+msgstr "（这时名字下面没有字）"
+
+msgid "(With no key held there is nothing under the name; it appears only while holding Shift)"
+msgstr "（不按键时名字下面没有字，按住 Shift 才有）"
+
+msgid "(did not say what for)"
+msgstr "（没写等什么）"
+
+msgid "(most recent first; only the last 20 are kept)"
+msgstr "（最近做完的在前；只留最近 20 条）"
+
+msgid "(no name)"
+msgstr "（没有名字）"
+
+msgid ", "
+msgstr "、"
+
+msgid ", from {{from}}{{prefix}}"
+msgstr "，从{{from}}{{prefix}} 来"
+
+msgid ", only for {{material}}"
+msgstr "，只管 {{material}}"
+
+msgid "1 block visible"
+msgstr "看得见 1 个方块"
+
+msgid "1 book"
+msgstr "1 本书"
+
+msgid "1 entry no longer matches"
+msgstr "有 1 条对不上了"
+
+msgid "1 item"
+msgstr "1 个"
+
+msgid "1 kind"
+msgstr "1 种"
+
+msgid "1 kind of block is not in the color table; its color in the picture only tells it apart and is not its real color."
+msgstr "有 1 种方块不在颜色表里，图上给它们配的颜色只是用来区分，不是真实的颜色。"
+
+msgid "1 multiblock machine. Click it to see how it is built."
+msgstr "1 台多方块机器。点一台看它怎么搭。"
+
+msgid "1 older entry is not listed; the export has everything."
+msgstr "还有更早的 1 条没列出来；导出的文件里有全部。"
+
+msgid "1 page"
+msgstr "1 页"
+
+msgid "1 slot free"
+msgstr "空 1 格"
+
+msgid "1 slot used"
+msgstr "用了 1 格"
+
+msgid "1 slot, {{filled}} filled"
+msgstr "1 格，{{filled}} 格有东西"
+
+msgid "1x cable"
+msgstr "1x线缆"
+
+msgid "1x wire"
+msgstr "1x导线"
+
+msgid "2x wire"
+msgstr "2x导线"
+
+msgid "3D (drag to rotate)"
+msgstr "三维（可以拖着转）"
+
+msgid ": the recipes, methods or items they mention cannot be found in the current recipe book or item table (most likely they were re-exported). When it uses one, it says plainly that the entry is stale; you can change them or remove them. They are the ones marked red below."
+msgstr "：它们说的配方、做法或者物品，在现在这份配方册、物品表里找不到了（多半是重新导出过）。它用的时候会照实说这条失效了；你可以改一改，或者删掉。下面标红的就是。"
+
+msgid "; "
+msgstr "；"
+
+msgid "A .schematic file exported by Schematica, at most {{max}}. Once it is uploaded, it can build from it; one with the same name as an existing schematic overwrites it."
+msgstr "Schematica 导出的 .schematic 文件，最大 {{max}}。传上去以后它就能照着盖；和已有的图纸同名会覆盖。"
+
+msgid "A class of parts"
+msgstr "一类零件"
+
+msgid "A default manual cannot be renamed."
+msgstr "默认手册的名字不能改。"
+
+msgid "Add"
+msgstr "添加"
+
+msgid "Add item"
+msgstr "加上"
+
+msgid "Add one"
+msgstr "加一条"
+
+msgid "Add one above, or hand it something in chat and it will note it down itself."
+msgstr "在上面加一条，或者在聊天里交代给它，它会自己记上。"
+
+msgid "Add something to do"
+msgstr "加一件要做的事"
+
+msgid "All"
+msgstr "全部"
+
+msgid "All books"
+msgstr "全部书"
+
+msgid "All categories"
+msgstr "全部类别"
+
+msgid "All parameters"
+msgstr "完整参数"
+
+msgid "All raw fields"
+msgstr "完整原始字段"
+
+msgid "Already handled"
+msgstr "已处理的"
+
+msgid "An ore dictionary prefix (ingot: every ingot), an ore dictionary name (ingotSteel: steel ingot) or an item id (minecraft:stone/0; without /meta it means any meta). Click a slot in the inventory to see its id."
+msgstr "写一个矿辞前缀（ingot：所有的锭）、一个矿辞名（ingotSteel：钢锭）或者一样物品的 id（minecraft:stone/0；不写 /meta 是任何 meta）。物品栏里点一格能看到 id。"
+
+msgid "Analysis section"
+msgstr "分析内容"
+
+msgid "Another ore dictionary prefix, such as ingot. Leave it empty to use the first recipe this method lists."
+msgstr "另一个矿辞前缀，比如 ingot。不填就用这种做法里列在最前的那条。"
+
+msgid "Another part: from x {{x}}, z {{z}}, {{maxSide}} cells east and south"
+msgstr "换一块：从 x{{x}}、z{{z}}起，各往东、往南 {{maxSide}} 格"
+
+msgid "Armor"
+msgstr "盔甲"
+
+msgid "Assumptions / limits"
+msgstr "假设 / 边界"
+
+msgid "Assumptions and limits"
+msgstr "假设与边界"
+
+msgid "Average EU/t"
+msgstr "平均 EU/t"
+
+msgid "Average steam mB/s"
+msgstr "平均蒸汽 mB/s"
+
+msgid "Avg. steam mB/s"
+msgstr "平均汽 mB/s"
+
+msgid "B"
+msgstr "背"
+
+msgid "Back"
+msgstr "背上"
+
+msgid "Backpack"
+msgstr "背包"
+
+msgid "Base methods"
+msgstr "基地的做法"
+
+msgid "Based on {{parent}}"
+msgstr "基于 {{parent}}"
+
+msgid "Besides the slots"
+msgstr "格子以外的"
+
+msgid "Blocks in this part"
+msgstr "这一块里的方块"
+
+msgid "Body text"
+msgstr "正文"
+
+msgid "Body text: 1 character."
+msgstr "正文 1 字符。"
+
+msgid "Body text: {{n}} characters."
+msgstr "正文 {{n}} 字符。"
+
+msgid "Bolt"
+msgstr "螺栓"
+
+msgid "Boots (empty)"
+msgstr "靴子（空）"
+
+msgid "Build"
+msgstr "建造"
+
+msgid "Buildings it designed by writing programs. For now they are only on the brain side; nothing is in the game yet. If you like one, tell it, or click \"Publish to game\" here."
+msgstr "它自己写程序设计出来的建筑，现在还只在大脑这边，游戏里什么都没有。你看过觉得行，跟它说一声，或者在这里点“发布到游戏”。"
+
+msgid "Button"
+msgstr "按钮"
+
+msgid "By ore dictionary prefix: which method this class of parts uses and which material it comes from. An entry for one material takes priority over one for the whole class."
+msgstr "按矿辞前缀：这一类零件用哪种做法、从哪种料来。只管某种材料的比管一整类的优先。"
+
+msgid "C"
+msgstr "胸"
+
+msgid "Calculated; check the conditions"
+msgstr "已计算，需看条件"
+
+msgid "Calculation failed"
+msgstr "计算失败"
+
+msgid "Can drain"
+msgstr "能取出"
+
+msgid "Can fill"
+msgstr "能倒进"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Cannot be read: {{reason}}"
+msgstr "读不了：{{reason}}"
+
+msgid "Cannot do"
+msgstr "做不到"
+
+msgid "Casing"
+msgstr "外壳"
+
+msgid "Caution"
+msgstr "小心"
+
+msgid "Change"
+msgstr "改"
+
+msgid "Changed by you"
+msgstr "你改过的"
+
+msgid "Chest"
+msgstr "箱子"
+
+msgid "Chestplate (empty)"
+msgstr "胸甲（空）"
+
+msgid "Chisel"
+msgstr "凿子"
+
+msgid "Choices: {{options}}"
+msgstr "能选：{{options}}"
+
+msgid "Choose an analysis"
+msgstr "选择一份分析"
+
+msgid "Click a page in the contents on the left"
+msgstr "点左边目录里的一页"
+
+msgid "Click a page in the contents on the left."
+msgstr "点左边目录里的一页。"
+
+msgid "Click a slot to see what it is."
+msgstr "点一个格子看它是什么。"
+
+msgid "Click an entry on the left for details"
+msgstr "点左边的一条看详情"
+
+msgid "Click that slot in the inventory to see its id."
+msgstr "物品栏里点那一格能看到 id。"
+
+msgid "Close"
+msgstr "收起"
+
+msgid "Collapse"
+msgstr "收起"
+
+msgid "Collected into"
+msgstr "收货"
+
+msgid "Content"
+msgstr "内容"
+
+msgid "Contents"
+msgstr "目录"
+
+msgid "Contents of {{book}}"
+msgstr "{{book}}的目录"
+
+msgid "Continuous load"
+msgstr "连续负载"
+
+msgid "Controls on the interface"
+msgstr "界面上的控件"
+
+msgid "Could not add it: {{message}}"
+msgstr "没加上：{{message}}"
+
+msgid "Could not change it: {{error}}"
+msgstr "没改成：{{error}}"
+
+msgid "Could not change item {{id}} (it is no longer on the list; it may have just been removed): {{message}}"
+msgstr "没改成第 {{id}} 条（它已经不在清单上了，可能刚被删掉）：{{message}}"
+
+msgid "Could not get the list of drafts: {{message}}"
+msgstr "拿不到草稿列表：{{message}}"
+
+msgid "Could not get the list of images: {{message}}"
+msgstr "拿不到图片列表：{{message}}"
+
+msgid "Could not get the list of multiblock structures: {{message}}"
+msgstr "拿不到多方块结构的名单：{{message}}"
+
+msgid "Could not get the list of schematics: {{message}}"
+msgstr "拿不到图纸列表：{{message}}"
+
+msgid "Could not load the 3D preview data: {{message}}"
+msgstr "三维预览的数据没取到：{{message}}"
+
+msgid "Could not load the analysis: {{message}}"
+msgstr "分析没读到：{{message}}"
+
+msgid "Could not load the base methods: {{message}}"
+msgstr "基地的做法没取到：{{message}}"
+
+msgid "Could not load the contents of this book: {{message}}"
+msgstr "这本书的目录没取到：{{message}}"
+
+msgid "Could not load the feedback book: {{message}}"
+msgstr "意见簿没取到：{{message}}"
+
+msgid "Could not load the guide: {{message}}"
+msgstr "指南没取到：{{message}}"
+
+msgid "Could not load the list of analyses: {{message}}"
+msgstr "分析目录没读到：{{message}}"
+
+msgid "Could not load the manuals: {{message}}"
+msgstr "手册没取到：{{message}}"
+
+msgid "Could not load the memory: {{message}}"
+msgstr "记忆没取到：{{message}}"
+
+msgid "Could not load this machine's structure: {{message}}"
+msgstr "这台机器的结构没取到：{{message}}"
+
+msgid "Could not load this page: {{message}}"
+msgstr "这一页没取到：{{message}}"
+
+msgid "Could not read this schematic: {{message}}"
+msgstr "没读到这张图纸：{{message}}"
+
+msgid "Could not record it: {{message}}"
+msgstr "没记上：{{message}}"
+
+msgid "Cover"
+msgstr "覆盖板"
+
+msgid "Crafting table"
+msgstr "工作台"
+
+msgid "Cut open to see inside"
+msgstr "剖开看里面"
+
+msgid "Damage value (meta)"
+msgstr "损害值（meta）"
+
+msgid "Data or manual problem"
+msgstr "资料或手册有问题"
+
+msgid "Default"
+msgstr "默认"
+
+msgid "Delete"
+msgstr "删除"
+
+msgid "Delete the draft \"{{name}}\"? Schematics already published to the game are not affected."
+msgstr "删除草稿“{{name}}”？已经发布到游戏里的图纸不受影响。"
+
+msgid "Delete the image \"{{name}}\"?"
+msgstr "删除图片“{{name}}”？"
+
+msgid "Delete the manual \"{{name}}\"?"
+msgstr "删除手册“{{name}}”？"
+
+msgid "Delete the memory note \"{{note}}\"?"
+msgstr "删除记忆“{{note}}”？"
+
+msgid "Delete the schematic \"{{name}}\" from the game server?"
+msgstr "从游戏服务器上删除图纸“{{name}}”？"
+
+msgid "Deleted"
+msgstr "已删除"
+
+msgid "Deleted {{name}}"
+msgstr "已删除 {{name}}"
+
+msgid "Dense plate"
+msgstr "致密板"
+
+msgid "Diagnostic records"
+msgstr "诊断记录"
+
+msgid "Diagnostics"
+msgstr "诊断"
+
+msgid "Display"
+msgstr "显示"
+
+msgid "Display only; nothing is really in it"
+msgstr "只是显示，里面没有真东西"
+
+msgid "Display only; players cannot change it"
+msgstr "只显示，玩家改不了"
+
+msgid "Do not remove the covers on the sides"
+msgstr "别拆侧面的覆盖板"
+
+msgid "Done ({{n}})"
+msgstr "做完的 {{n}} 条"
+
+msgid "Double plate"
+msgstr "双重板"
+
+msgid "Download the full analysis JSON"
+msgstr "下载完整分析 JSON"
+
+msgid "Download the original plan JSON"
+msgstr "下载原始计划 JSON"
+
+msgid "Draft: {{name}}"
+msgstr "草稿：{{name}}"
+
+msgid "Drafts"
+msgstr "草稿"
+
+msgid "Drafts ({{n}})"
+msgstr "草稿（{{n}}）"
+
+msgid "Drag to rotate, scroll to zoom. The red line on the ground points east, the blue one south. Blocks that are not full blocks (stairs, fences, torches…) are just drawn smaller."
+msgstr "拖动旋转，滚轮缩放。地上红线朝东，蓝线朝南。非整块的方块（楼梯、栅栏、火把……）只是画小一点。"
+
+msgid "Drag to rotate, scroll to zoom. The red line on the ground points east, the blue one south. There are no block textures, so blocks are drawn in their colors. Blocks that are not full blocks (stairs, fences, torches…) are just drawn smaller."
+msgstr "拖动旋转，滚轮缩放。地上红线朝东，蓝线朝南。没有方块贴图，按颜色画。非整块的方块（楼梯、栅栏、火把……）只是画小一点。"
+
+msgid "Drawer"
+msgstr "抽屉"
+
+msgid "Durability {{percent}}% left"
+msgstr "耐久剩 {{percent}}%"
+
+msgid "Dust"
+msgstr "粉"
+
+msgid "EN"
+msgstr "英"
+
+msgid "East–west (x) × height (y) × north–south (z)"
+msgstr "东西向（x）× 高（y）× 南北向（z）"
+
+msgid "Edit"
+msgstr "编辑"
+
+msgid "Elevation"
+msgstr "立面图"
+
+msgid "Empty"
+msgstr "空的"
+
+msgid "Empty = all materials"
+msgstr "不填 = 所有材料"
+
+msgid "Empty hand"
+msgstr "空手"
+
+msgid "Empty means 0."
+msgstr "不填是 0。"
+
+msgid "Empty slot"
+msgstr "空格"
+
+msgid "English"
+msgstr "英文"
+
+msgid "English only"
+msgstr "只有英文"
+
+msgid "English original"
+msgstr "英文原文"
+
+msgid "Entries not seen yet"
+msgstr "还没看过的条数"
+
+msgid "Expand"
+msgstr "展开"
+
+msgid "Export these {{n}} entries"
+msgstr "导出这 {{n}} 条"
+
+msgid "Export this 1 entry"
+msgstr "导出这 1 条"
+
+msgid "External input records"
+msgstr "外部输入记录"
+
+msgid "External inputs"
+msgstr "外部输入"
+
+msgid "External outputs"
+msgstr "外部输出"
+
+msgid "F"
+msgstr "靴"
+
+msgid "Farther parts are darker."
+msgstr "远处的颜色暗一些。"
+
+msgid "Fed from"
+msgstr "进料"
+
+msgid "Feedback"
+msgstr "意见"
+
+msgid "Feedback book"
+msgstr "意见簿"
+
+msgid "File"
+msgstr "文件"
+
+msgid "Filled in when you choose a file; you can change it"
+msgstr "选好文件后自动填上，可以改"
+
+msgid "Filter by category"
+msgstr "按类别筛"
+
+msgid "Filter by status"
+msgstr "按状态筛"
+
+msgid "Filtered out."
+msgstr "筛掉了。"
+
+msgid "Fine wire"
+msgstr "细导线"
+
+msgid "First choose a .schematic file and give it a name"
+msgstr "先选一个 .schematic 文件，并给它一个名字"
+
+msgid "First choose an image and give it a name"
+msgstr "先选一张图片，并给它一个名字"
+
+msgid "First {{axis}} cell"
+msgstr "从 {{axis}} 第几格起"
+
+msgid "Flow rate"
+msgstr "流量"
+
+msgid "Fluid"
+msgstr "流体"
+
+msgid "Fluid slot"
+msgstr "流体格"
+
+msgid "Foil"
+msgstr "箔"
+
+msgid "Forced supply / discharge outside the graph"
+msgstr "图外强制补料 / 排料"
+
+msgid "Found 1 page."
+msgstr "找到 1 页。"
+
+msgid "Found {{matched}} pages."
+msgstr "找到 {{matched}} 页。"
+
+msgid "Found {{matched}} pages; showing the first {{shown}}."
+msgstr "找到 {{matched}} 页，列了前 {{shown}} 页。"
+
+msgid "Frame box"
+msgstr "框架"
+
+msgid "From straight above: north is up, south down, west left, east right; higher places are brighter."
+msgstr "从正上方看：上北下南，左西右东；高的地方亮一些。"
+
+msgid "From the east (facing west)"
+msgstr "从东面看（朝西）"
+
+msgid "From the north (facing south)"
+msgstr "从北面看（朝南）"
+
+msgid "From the northeast corner: the east side is on the left, the north side on the right"
+msgstr "站在东北角看：左边是东面，右边是北面"
+
+msgid "From the northwest corner: the north side is on the left, the west side on the right"
+msgstr "站在西北角看：左边是北面，右边是西面"
+
+msgid "From the south (facing north)"
+msgstr "从南面看（朝北）"
+
+msgid "From the southeast corner: the south side is on the left, the east side on the right"
+msgstr "站在东南角看：左边是南面，右边是东面"
+
+msgid "From the southwest corner: the west side is on the left, the south side on the right"
+msgstr "站在西南角看：左边是西面，右边是南面"
+
+msgid "From the west (facing east)"
+msgstr "从西面看（朝东）"
+
+msgid "From which material"
+msgstr "从哪种料来"
+
+msgid "Full analysis record"
+msgstr "完整分析记录"
+
+msgid "Full exterior"
+msgstr "完整外观"
+
+msgid "Full upstream report"
+msgstr "完整原版报告"
+
+msgid "Full-speed EU/t"
+msgstr "满速 EU/t"
+
+msgid "Full-speed EU/t of whole machines"
+msgstr "整数设备满速 EU/t"
+
+msgid "Full-speed steam mB/s"
+msgstr "满速汽 mB/s"
+
+msgid "Full-speed steam mB/s of whole machines"
+msgstr "整数设备满速蒸汽 mB/s"
+
+msgid "Furnace"
+msgstr "熔炉"
+
+msgid "Gear"
+msgstr "齿轮"
+
+msgid "Gem"
+msgstr "宝石"
+
+msgid "Got it"
+msgstr "知道了"
+
+msgid "GregTech machine"
+msgstr "GregTech 机器"
+
+msgid "Guide"
+msgstr "指南"
+
+msgid "H"
+msgstr "头"
+
+msgid "Handled"
+msgstr "已处理"
+
+msgid "Health"
+msgstr "血量"
+
+msgid "Health {{health}} / {{max}}"
+msgstr "血量 {{health}} / {{max}}"
+
+msgid "Held"
+msgstr "拿在手里"
+
+msgid "Helmet (empty)"
+msgstr "头盔（空）"
+
+msgid "Hide materials"
+msgstr "收起材料"
+
+msgid "Holding"
+msgstr "手里拿着"
+
+msgid "Holding Ctrl"
+msgstr "按住 Ctrl"
+
+msgid "Holding Shift"
+msgstr "按住 Shift"
+
+msgid "Holds {{amount}} mB"
+msgstr "能装 {{amount}} mB"
+
+msgid "Hot ingot"
+msgstr "热锭"
+
+msgid "Hotbar"
+msgstr "快捷栏"
+
+msgid "How this thing is written in the record"
+msgstr "这样东西在记录里的写法"
+
+msgid "How to view"
+msgstr "怎么看"
+
+msgid "Hunger"
+msgstr "饱食度"
+
+msgid "Hunger {{food}} / 20"
+msgstr "饱食度 {{food}} / 20"
+
+msgid "Image name"
+msgstr "图片名字"
+
+msgid "Images"
+msgstr "图片"
+
+msgid "Images ({{n}})"
+msgstr "图片（{{n}}）"
+
+msgid "Images for it to make pixel art from or to use as a reference. Any format works: the browser first scales the image to at most {{maxSide}} pixels on the longest side, then sends it to the brain. In chat, just tell it the image's name."
+msgstr "给它做像素画、或者当参考用的图。什么格式都行：浏览器会先把它缩到最长边 {{maxSide}} 像素以内，再传给大脑。聊天里跟它说图片的名字就行。"
+
+msgid "Important"
+msgstr "重要"
+
+msgid "In slot number order, not their positions in the game."
+msgstr "按格子编号排，不是游戏里的位置。"
+
+msgid "In slot number order, not their positions in the game. The light ones are output slots."
+msgstr "按格子编号排，不是游戏里的位置。浅色底的是产物格。"
+
+msgid "In the game here"
+msgstr "游戏里这里有"
+
+msgid "In the game there is nothing under its name."
+msgstr "游戏里它的名字下面没有别的字。"
+
+msgid "Infeasible"
+msgstr "不可行"
+
+msgid "Ingot"
+msgstr "锭"
+
+msgid "Input chest"
+msgstr "进料的箱子"
+
+msgid "Input container (x y z)"
+msgstr "进料的容器（x y z）"
+
+msgid "Input failed the checks"
+msgstr "输入未通过检查"
+
+msgid "Input rejected"
+msgstr "输入被拒绝"
+
+msgid "Instead of this one"
+msgstr "不用这一种"
+
+msgid "Interface slots"
+msgstr "界面的格子"
+
+msgid "Inventory"
+msgstr "物品栏"
+
+msgid "Isometric"
+msgstr "立体图"
+
+msgid "It has not noted anything yet"
+msgstr "它还没记下任何东西"
+
+msgid "It is no longer in the current data"
+msgstr "现在的资料里找不到了"
+
+msgid "It is no longer in the item table"
+msgstr "物品表里找不到它了"
+
+msgid "It leaves 1 kind of block for people to place (blocks with contents or a facing: chests, stairs, machines and the like). Hover over it to see why."
+msgstr "有 1 种它不放、留给人放（带内容或朝向的方块：箱子、楼梯、机器这类）。鼠标移上去看原因。"
+
+msgid "It leaves {{n}} kinds of block for people to place (blocks with contents or a facing: chests, stairs, machines and the like). Hover over them to see why."
+msgstr "有 {{n}} 种它不放、留给人放（带内容或朝向的方块：箱子、楼梯、机器这类）。鼠标移上去看原因。"
+
+msgid "It reads the manual by this name. Letters, digits, Chinese characters, underscores and hyphens; no spaces."
+msgstr "它用这个名字来读这本手册。字母、数字、汉字、下划线和连字符，不能有空格。"
+
+msgid "It records problems by itself when it runs into them."
+msgstr "它遇到问题会自己记。"
+
+msgid "It remembers 1 note"
+msgstr "它记着的 1 条"
+
+msgid "It remembers {{n}} notes"
+msgstr "它记着的 {{n}} 条"
+
+msgid "It set this entry itself; once you save it, it counts as set by you."
+msgstr "这一条原来是它自己定的；你保存以后算你定的。"
+
+msgid "It takes notes by itself (for example the names and uses of homes), and you can add one for it below."
+msgstr "它会自己记（比如 home 的名字和用途），你也可以在下面替它记一条。"
+
+msgid "It was #{{ref}} when recorded"
+msgstr "记下时是 #{{ref}}"
+
+msgid "Item"
+msgstr "物品"
+
+msgid "Item id"
+msgstr "物品 id"
+
+msgid "Item id: {{id}}"
+msgstr "物品 id：{{id}}"
+
+msgid "Item or fluid"
+msgstr "是物品还是流体"
+
+msgid "Items are in item/s and fluids in mB/s (1 GT L = 1 mB). Average power use is not the supply capacity whole machines need to run; for steam, running power and machine type conditions, see the machines' full parameters. The different upstream views of external flows must not be added together."
+msgstr "物品按 item/s、流体按 mB/s（1 GT L = 1 mB）。平均耗电不是整数机台的运行供电容量；蒸汽、运行功率和机型条件请看机器完整参数。外部流的不同原版视图不可重复相加。"
+
+msgid "Key"
+msgstr "键"
+
+msgid "Key, e.g. home:base"
+msgstr "键，例如 home:base"
+
+msgid "Knowledge"
+msgstr "知识"
+
+msgid "L"
+msgstr "腿"
+
+msgid "Large pipe"
+msgstr "大型管道"
+
+msgid "Large schematic, read only when you click \"View\""
+msgstr "大图纸，点“查看”才读"
+
+msgid "Layer by layer"
+msgstr "一层层看"
+
+msgid "Layer {{layer}} of {{layers}} (counting from the bottom). North is up, south down, west left, east right."
+msgstr "第 {{layer}} / {{layers}} 层（从下往上数），上北下南，左西右东。"
+
+msgid "Layer {{layer}} of {{layers}} (counting from the bottom; y={{y}} in the schematic). North is up, south down, west left, east right."
+msgstr "第 {{layer}} / {{layers}} 层（从下往上数，图纸里的 y={{y}}），上北下南，左西右东。"
+
+msgid "Leave alone"
+msgstr "别动"
+
+msgid "Leggings (empty)"
+msgstr "护腿（空）"
+
+msgid "Lens"
+msgstr "透镜"
+
+msgid "Letters, digits, Chinese characters, underscores and hyphens. You and it both refer to the image by this name."
+msgstr "字母、数字、汉字、下划线和连字符。它和你都用这个名字指这张图。"
+
+msgid "Limit"
+msgstr "限制"
+
+msgid "Loading its tooltip…"
+msgstr "正在取它的提示文字…"
+
+msgid "Loading the analysis…"
+msgstr "正在读取分析…"
+
+msgid "Loading the list of analyses…"
+msgstr "正在读取分析目录…"
+
+msgid "Loading…"
+msgstr "正在取…"
+
+msgid "Long rod"
+msgstr "长杆"
+
+msgid "Machine"
+msgstr "机器"
+
+msgid "Machine counts"
+msgstr "机器数量"
+
+msgid "Machine name, e.g. {{example}}"
+msgstr "机器的名字，比如 {{example}}"
+
+msgid "Machine uses"
+msgstr "机器的用途"
+
+msgid "Machines to build"
+msgstr "建造台数"
+
+msgid "Manual: {{name}}"
+msgstr "手册：{{name}}"
+
+msgid "Manuals"
+msgstr "手册"
+
+msgid "Manuals are instructions it opens only when it is about to do a certain kind of work; they are not given to the model every time, and the prompt lists only the name of each manual and its \"when to read\" sentence. The default manuals ship with the program. You can edit them (yours is used from then on, and you can restore the default at any time) or write new ones, such as \"base layout\" or \"where the materials storage is\"; complete methods it learns by itself are written down as manuals too."
+msgstr "手册是它要干某一类活时才去翻的说明，不是每次都塞给模型的；提示词里只列每本的名字和“什么时候看”那一句。默认手册随程序发布，你可以改（改完用你的，随时能恢复默认），也可以自己新写，比如“基地布局”“材料仓库在哪”；它自己学会的成套做法也会写成手册。"
+
+msgid "Mark as done"
+msgstr "标成做完了"
+
+msgid "Mark as handled"
+msgstr "标成已处理"
+
+msgid "Mark as not handled"
+msgstr "改回没处理"
+
+msgid "Mark as waiting"
+msgstr "标成在等人"
+
+msgid "Mark item {{id}} as done"
+msgstr "第 {{id}} 条标成做完了"
+
+msgid "Marked as handled"
+msgstr "已标成处理过"
+
+msgid "Marked as not handled"
+msgstr "已改回没处理"
+
+msgid "Matched in {{where}}"
+msgstr "对上的是{{where}}"
+
+msgid "Material"
+msgstr "物料"
+
+msgid "Material flows"
+msgstr "物料流"
+
+msgid "Materials"
+msgstr "材料"
+
+msgid "Materials needed"
+msgstr "要用的材料"
+
+msgid "Meets the calculation targets"
+msgstr "满足计算目标"
+
+msgid "Memory"
+msgstr "记忆"
+
+msgid "Methods, first choice first"
+msgstr "做法，先用的在前"
+
+msgid "Missing tool"
+msgstr "缺工具"
+
+msgid "Modify"
+msgstr "修改"
+
+msgid "Multiblock structures"
+msgstr "多方块结构"
+
+msgid "Name"
+msgstr "名字"
+
+msgid "Name preview; the full name is in the original plan"
+msgstr "名称预览；完整名称见原始计划"
+
+msgid "Needs a continuous external supply"
+msgstr "需持续外部供料"
+
+msgid "New manual"
+msgstr "新写一本手册"
+
+msgid "New note"
+msgstr "新增一条"
+
+msgid "Next"
+msgstr "下一页"
+
+msgid "No drafts yet"
+msgstr "还没有草稿"
+
+msgid "No entries does not mean the plan works; see the status, targets and diagnostics above."
+msgstr "无条目不代表方案可行；请看上方状态、目标和诊断。"
+
+msgid "No entries on this page"
+msgstr "这一页没有条目"
+
+msgid "No file chosen yet."
+msgstr "还没选文件。"
+
+msgid "No icon for it; the colored square only tells it apart"
+msgstr "没有它的图标，色块只是用来区分"
+
+msgid "No images yet"
+msgstr "还没有图片"
+
+msgid "No key"
+msgstr "不按键"
+
+msgid "No machine power use on this page"
+msgstr "这一页没有机组能耗"
+
+msgid "No machines on this page"
+msgstr "这一页没有机器"
+
+msgid "No manuals yet"
+msgstr "还没有手册"
+
+msgid "No multiblock machine has these words in its name."
+msgstr "没有名字里含这几个字的多方块机器。"
+
+msgid "No production analyses yet"
+msgstr "还没有产线分析"
+
+msgid "No reason given"
+msgstr "没写理由"
+
+msgid "No schematics yet"
+msgstr "还没有图纸"
+
+msgid "No valid target"
+msgstr "缺少有效目标"
+
+msgid "Node"
+msgstr "节点"
+
+msgid "Node / shared group"
+msgstr "节点 / 共享组"
+
+msgid "None yet."
+msgstr "还没有。"
+
+msgid "Not assessed yet"
+msgstr "尚未判断"
+
+msgid "Not connected to the game; schematics are stored on the game server, so it cannot be read now. ({{message}})"
+msgstr "没连上游戏，图纸存在游戏服务器上，现在读不到。（{{message}}）"
+
+msgid "Not handled yet"
+msgstr "还没处理的"
+
+msgid "Not opened"
+msgstr "没开"
+
+msgid "Not seen"
+msgstr "没看过"
+
+msgid "Not seen yet"
+msgstr "没看过的"
+
+msgid "Not set yet."
+msgstr "还没定。"
+
+msgid "Note"
+msgstr "说明"
+
+msgid "Note (optional)"
+msgstr "备注（可以不写）"
+
+msgid "Note (optional; clear it to remove it)"
+msgstr "备注（可以不写；清空就是去掉）"
+
+msgid "Note: "
+msgstr "备注："
+
+msgid "Notes"
+msgstr "备注"
+
+msgid "Nothing done yet."
+msgstr "还没有做完的。"
+
+msgid "Nothing found"
+msgstr "没找到"
+
+msgid "Nothing matches this filter"
+msgstr "这个筛选下没有记录"
+
+msgid "Nothing recorded yet"
+msgstr "还没有记录"
+
+msgid "Nothing to do on the list"
+msgstr "清单上没有要做的事"
+
+msgid "Nugget"
+msgstr "粒"
+
+msgid "Number"
+msgstr "数字"
+
+msgid "Off"
+msgstr "关"
+
+msgid "On"
+msgstr "开"
+
+msgid "On the cursor: {{name}} ×{{n}}"
+msgstr "鼠标上拿着：{{name}} ×{{n}}"
+
+msgid "One of the methods is no longer in the current recipe book"
+msgstr "其中一种做法现在的配方册里没有了"
+
+msgid "One per line, by recipe page name."
+msgstr "一行一个，写配方页的名字。"
+
+msgid "Only for which material"
+msgstr "只管哪种材料"
+
+msgid "Only layer {{layer}} of {{layers}}"
+msgstr "只看第 {{layer}} / {{layers}} 层"
+
+msgid "Only makes steel plates"
+msgstr "只做钢板"
+
+msgid "Only this layer"
+msgstr "只看这一层"
+
+msgid "Only when the recipe for {{way}} needs no tools"
+msgstr "只在{{way}}的配方不用工具时才这样"
+
+msgid "Only when {{way}} needs no tools"
+msgstr "只在{{way}}不用工具时"
+
+msgid "Open interface: {{title}}"
+msgstr "开着的界面：{{title}}"
+
+msgid "Opened"
+msgstr "开着"
+
+msgid "Opening one counts as seeing it; the number in the navigation is how many have not been seen yet."
+msgstr "点开就算看过了；导航上的数字是还没看过的条数。"
+
+msgid "Option"
+msgstr "选项"
+
+msgid "Optional."
+msgstr "可以不填。"
+
+msgid "Original plan"
+msgstr "原始计划"
+
+msgid "Other"
+msgstr "其他"
+
+msgid "Output chest"
+msgstr "收货的箱子"
+
+msgid "Output container (x y z)"
+msgstr "收货的容器（x y z）"
+
+msgid "Output slot"
+msgstr "产物格"
+
+msgid "Overall order"
+msgstr "总的先后"
+
+msgid "Pages found"
+msgstr "找到的页"
+
+msgid "Picture of {{title}}"
+msgstr "{{title}} 的图"
+
+msgid "Pipe"
+msgstr "管道"
+
+msgid "Place by hand"
+msgstr "要人手放"
+
+msgid "Plate"
+msgstr "板"
+
+msgid "Position in the contents"
+msgstr "在目录里的位置"
+
+msgid "Previous"
+msgstr "上一页"
+
+msgid "Production planning"
+msgstr "产线规划"
+
+msgid "Publish the draft \"{{name}}\" as a schematic on the game server? A schematic with the same name will be overwritten. Once published, it can build from it."
+msgstr "把草稿“{{name}}”发成游戏服务器上的图纸？同名的图纸会被覆盖。发了以后它就可以照着盖。"
+
+msgid "Publish to game"
+msgstr "发布到游戏"
+
+msgid "Published as the schematic {{name}}"
+msgstr "已发布成图纸 {{name}}"
+
+msgid "Read again"
+msgstr "重新读"
+
+msgid "Read in Chinese"
+msgstr "看中文"
+
+msgid "Read it again when the schematic has changed in the game"
+msgstr "图纸在游戏那边换过时，再读一次"
+
+msgid "Read the English original"
+msgstr "看英文原文"
+
+msgid "Read-only"
+msgstr "只读"
+
+msgid "Reason: "
+msgstr "理由："
+
+msgid "Recipe number"
+msgstr "配方编号"
+
+msgid "Recipe sources"
+msgstr "配方来源"
+
+msgid "Record it"
+msgstr "记下"
+
+msgid "Records of how this base makes things: what you taught it and what it decided itself, {{n}} in all. It follows them when working out how much material a thing needs (what plates are made with, what is taken ready-made instead of being made, which recipe steel rods use, which machine is dedicated to what), and it also sees the relevant entry when looking up methods or machines. Entries added or changed here count as set by you, and the next use follows the new version."
+msgstr "这个基地怎么做东西的记录：你教它的，和它自己定过的，一共 {{n}} 条。它算一样东西要多少材料时照这些走（板用什么做、什么拿现成的不往下做、钢杆用哪条配方、哪台机器专门干什么），查做法、看机器时也会看到相关的那一条。在这里加的、改过的都算你定的，下一次用就是新的。"
+
+msgid "Refresh"
+msgstr "刷新"
+
+msgid "Related tasks"
+msgstr "相关任务"
+
+msgid "Relies on supply or discharge outside the graph"
+msgstr "依赖图外补料或排料"
+
+msgid "Remove it from the list (not the same as done)"
+msgstr "从清单上删掉（不是做完）"
+
+msgid ""
+"Remove item {{id}} from the list?\n"
+"{{text}}\n"
+"(If it is done, click ✓; there is no need to remove it.)"
+msgstr ""
+"从清单上删掉第 {{id}} 条？\n"
+"{{text}}\n"
+"（做完了的话点 ✓，不用删。）"
+
+msgid ""
+"Remove this entry from the base methods?\n"
+"{{summary}}"
+msgstr ""
+"从基地的做法里删掉这一条？\n"
+"{{summary}}"
+
+msgid "Removed"
+msgstr "已删掉"
+
+msgid "Remove…"
+msgstr "删"
+
+msgid "Reopen item {{id}}"
+msgstr "重新打开第 {{id}} 条"
+
+msgid "Reopen: no longer waiting, carry on with it"
+msgstr "重新打开：不再等，接着做"
+
+msgid "Reopen: not done yet"
+msgstr "重新打开：还没做完"
+
+msgid "Restore default"
+msgstr "恢复默认"
+
+msgid "Restore the manual \"{{name}}\" to the default? Your changes will be lost."
+msgstr "把手册“{{name}}”恢复成默认的？你改的内容会丢掉。"
+
+msgid "Restored the default"
+msgstr "已恢复默认"
+
+msgid "Ring"
+msgstr "环"
+
+msgid "Rod"
+msgstr "杆"
+
+msgid "Rotate"
+msgstr "转一下"
+
+msgid "Rotor"
+msgstr "转子"
+
+msgid "Round"
+msgstr "滚珠"
+
+msgid "Running power and steam"
+msgstr "运行功率与蒸汽"
+
+msgid "Running power, steam and upstream fields"
+msgstr "查看运行功率、蒸汽及原版字段"
+
+msgid "Same materials: use {{use}}, not {{over}}"
+msgstr "用料一样时用{{use}}，不用{{over}}"
+
+msgid "Same materials: use {{use}}, not {{over}} (only when {{use}} needs no tools)"
+msgstr "用料一样时用{{use}}，不用{{over}}（只在{{use}}不用工具时）"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Saved"
+msgstr "已保存"
+
+msgid "Saved; the next time it reads this manual it gets the new version"
+msgstr "已保存，它下次要用时读到的就是新的"
+
+msgid "Schematic name"
+msgstr "图纸名字"
+
+msgid "Schematic: {{name}}"
+msgstr "图纸：{{name}}"
+
+msgid "Schematics"
+msgstr "图纸"
+
+msgid "Schematics are stored on the game server, so viewing and uploading them needs a game connection. Drafts and images are on the brain side and do not."
+msgstr "图纸存在游戏服务器上，要先连上游戏才能看和上传。草稿和图片在大脑这边，不用连游戏。"
+
+msgid "Schematics on the server ({{n}})"
+msgstr "服务器上的图纸（{{n}}）"
+
+msgid "Screw"
+msgstr "螺丝"
+
+msgid "Search"
+msgstr "搜"
+
+msgid "Search multiblock machines"
+msgstr "搜多方块机器"
+
+msgid "Search the base methods"
+msgstr "在基地的做法里找"
+
+msgid "Search the guide"
+msgstr "在指南里找"
+
+msgid "Search: methods, parts, things, coordinates, reasons…"
+msgstr "找：做法、零件、东西、坐标、理由……"
+
+msgid "Search: separate words with spaces"
+msgstr "找：几个词用空格隔开"
+
+msgid "Sections of this page"
+msgstr "这一页的小节"
+
+msgid "Seen, not handled"
+msgstr "看过，没处理"
+
+msgid "Set by itself"
+msgstr "它自己定的"
+
+msgid "Set by you"
+msgstr "你定的"
+
+msgid "Shared machines, rounded to whole machines on their combined load"
+msgstr "共享机台，按合计负载取整"
+
+msgid "She can build the graph and calculate straight from the local recipes; she needs neither the game client nor a plan imported by the owner."
+msgstr "她可以从本地配方开始直接构图和计算，不需要游戏客户端或主人先导入方案。"
+
+msgid "Shortages"
+msgstr "短缺"
+
+msgid "Show the default content"
+msgstr "看默认的内容"
+
+msgid "Show the default content (before your changes)"
+msgstr "看默认的内容（你改之前的）"
+
+msgid "Show up to layer"
+msgstr "显示到第几层"
+
+msgid "Sizes are east–west (x) × height (y) × north–south (z). When you click \"View\", the brain reads the schematic from the game, for the 3D view you can rotate and the sketches it draws (with view_draft it sees a schematic as this kind of picture too). It builds without rotating or mirroring."
+msgstr "尺寸是 东西向（x）× 高（y）× 南北向（z）。点“查看”时大脑去游戏里读这张图纸，转着看三维、看它画的简图（它自己用 view_draft 看图纸也是这种图）。盖的时候不旋转、不镜像。"
+
+msgid "Sizes are east–west (x) × height (y) × north–south (z). When you click \"View\", the brain reads the schematic from the game, for the 3D view you can rotate and the sketches it draws (with view_draft it sees a schematic as this kind of picture too). The files are in {{folder}} on the game server; you can also put them there directly, with no restart. It builds without rotating or mirroring."
+msgstr "尺寸是 东西向（x）× 高（y）× 南北向（z）。点“查看”时大脑去游戏里读这张图纸，转着看三维、看它画的简图（它自己用 view_draft 看图纸也是这种图）。文件在游戏服务器的 {{folder}} 里，直接放进去也行，不用重启。盖的时候不旋转、不镜像。"
+
+msgid "Small gear"
+msgstr "小型齿轮"
+
+msgid "Small pile of dust"
+msgstr "小堆粉"
+
+msgid "Small pipe"
+msgstr "小型管道"
+
+msgid "Small spring"
+msgstr "小型弹簧"
+
+msgid "Some of the methods are no longer in the current recipe book"
+msgstr "有的做法现在的配方册里没有了"
+
+msgid "Specific things"
+msgstr "具体的东西"
+
+msgid "Spring"
+msgstr "弹簧"
+
+msgid "Stale: {{what}}"
+msgstr "失效：{{what}}"
+
+msgid "Static analysis"
+msgstr "静态分析"
+
+msgid "Still to do ({{n}})"
+msgstr "还要做的 {{n}} 条"
+
+msgid "Stop waiting"
+msgstr "不等了"
+
+msgid "Storage block"
+msgstr "块"
+
+msgid "Subpages"
+msgstr "下一级"
+
+msgid "Superdense plate"
+msgstr "超致密板"
+
+msgid "Switched off"
+msgstr "关着"
+
+msgid "Switched on"
+msgstr "开着"
+
+msgid "Tab"
+msgstr "页签"
+
+msgid "Taken ready-made"
+msgstr "当现成的"
+
+msgid "Talk line"
+msgstr "对话线"
+
+msgid "Targets"
+msgstr "目标"
+
+msgid "Targets or constraints not met"
+msgstr "目标或约束未满足"
+
+msgid "Text"
+msgstr "文字"
+
+msgid "The #number before each recipe when it looks up methods (as find_recipes gives it). Numbers change when the recipe book is re-exported; what is recorded is what the recipe looks like."
+msgstr "它查做法时每条配方前面的 #编号（find_recipes 给的）。配方册重新导出以后编号会变，记下的是配方的样子。"
+
+msgid "The analyses she left after building the graph, calculating and revising on her own; you do not have to draw anything first. The upstream English plans and results are kept as they are. These are static predictions, not construction drawings, and they do not prove that the machines, stock, power or piping on site are already enough."
+msgstr "这里查看她自主构图、计算和修改后留下的分析，不要求你先画图。原版英文计划和结果原样保存；这些是静态预测，不是施工图，也不证明现场机器、库存、电力或管线已经满足。"
+
+msgid "The backend does not provide this store."
+msgstr "后端没提供这份存储。"
+
+msgid "The body, written for it to read. Markdown works."
+msgstr "正文，写给它看。可以用 Markdown。"
+
+msgid "The brain does not have this data (packdata/structures.jsonl)."
+msgstr "大脑没有这份资料（packdata/structures.jsonl）。"
+
+msgid "The browser does not recognize this file as an image"
+msgstr "这个文件浏览器认不出是图片"
+
+msgid "The fluid registry name (the one in brackets), or its name."
+msgstr "流体的注册名（括号里那个），或者名字。"
+
+msgid "The full upstream parameters are still in the analysis record."
+msgstr "完整原版参数仍可在分析记录中查看。"
+
+msgid "The guide has no such page ({{path}})"
+msgstr "指南里没有这一页（{{path}}）"
+
+msgid "The in-game guide bundled with the modpack (the book a player opens with G in the game): {{books}}, {{pages}}. This is the text the brain renders it into, the same as what it reads with read_guide: items are written as \"name [id]\", and pictures, recipe boxes and 3D scenes are one sentence of description each."
+msgstr "整合包带的游戏内指南（玩家在游戏里按 G 看到的那本）：{{books}}、{{pages}}。这里给的是大脑读成字以后的样子，和它用 read_guide 读到的一样：物品写成“名字 [id]”，图、配方框、立体场景各是一句说明。"
+
+msgid "The last tool call before this was recorded"
+msgstr "记这条之前最近的 1 次工具调用"
+
+msgid "The last {{n}} tool calls before this was recorded"
+msgstr "记这条之前最近的 {{n}} 次工具调用"
+
+msgid "The machine's own description"
+msgstr "机器自己的说明"
+
+msgid "The name of the other method."
+msgstr "另一种做法的名字。"
+
+msgid "The old one (#{{ref}}) can no longer be found: {{recipe}}. Use the current number."
+msgstr "原来那条（#{{ref}}）现在找不到了：{{recipe}}。换成现在的编号。"
+
+msgid "The panel does not know this kind yet: it is listed as the brain gives it and can only be removed."
+msgstr "这一种面板还不认得：照大脑给的那一行列出来，只能删。"
+
+msgid "The part of an ore dictionary name before the material: the plate in plateSteel, stick, screw, wireGt01."
+msgstr "物品矿辞名里材料前面那一段：plateSteel 的 plate、stick、screw、wireGt01。"
+
+msgid "The program that generated it"
+msgstr "生成它的程序"
+
+msgid "The recipe page name, as in NEI."
+msgstr "配方页的名字，和 NEI 里一样。"
+
+msgid "The recipe page name, as in NEI: {{examples}}…"
+msgstr "配方页的名字，和 NEI 里一样：{{examples}}……"
+
+msgid "The second half of the ore dictionary name, such as Steel. Leave it empty for the whole class."
+msgstr "矿辞名后面那一半，比如 Steel。不填就管这一类全部。"
+
+msgid "The server already has a schematic called \"{{name}}\". Overwrite it with this file?"
+msgstr "服务器上已经有一张叫“{{name}}”的图纸，用这个文件覆盖它？"
+
+msgid "The situation at the time (attached by the brain automatically)"
+msgstr "当时的现场（大脑自动附上的）"
+
+msgid "The upstream solver used supply or discharge from outside the graph. Reaching the target numbers does not mean the supply and the byproducts are taken care of; see the external inputs, shortages and diagnostics."
+msgstr "原版求解使用了图外补料或排料。目标数字达到不等于供料及副产物去向已经解决；请查看外部输入、短缺和诊断。"
+
+msgid "There is already an image called \"{{name}}\". Overwrite it with this one?"
+msgstr "已经有一张叫“{{name}}”的图片，用这张覆盖它？"
+
+msgid "These are the notes it keeps for itself, and it sees them every turn (hence the limit on their total length, set in \"Settings → Limits\"). You can edit them directly too; changing a key renames the note."
+msgstr "这是它自己记的笔记，每一轮都会给它看（所以有总长度上限，在“设置 → 上限”里改）。你也可以直接改；改键名就是改名。"
+
+msgid "These are used as they are and not made from below: working out materials stops at them and does not expand their ingredients. It can be a class of parts (an ore dictionary prefix: ingot is every ingot), an ore dictionary name (ingotSteel), or one item."
+msgstr "这些东西拿现成的用，不往下做：算材料时到它就停，不再展开它的原料。可以是一类零件（矿辞前缀，比如 ingot 是所有的锭）、一个矿辞名（ingotSteel），或者一样物品。"
+
+msgid "These lines were read from a freshly made sample: charge, stored amounts, experience, binding and the like describe the sample, not the one it has."
+msgstr "这几行是对着一件新拿出来的样品看到的：电量、存量、经验、绑定这类说的是样品，不是它身上这一件。"
+
+msgid "This block is not in the color table; the color only tells it apart"
+msgstr "颜色表里没有这种方块，这个颜色只是用来区分"
+
+msgid "This book"
+msgstr "这本书"
+
+msgid "This book is empty"
+msgstr "这本书是空的"
+
+msgid "This brain has no base methods"
+msgstr "这个大脑上没有“基地的做法”"
+
+msgid "This brain has no in-game guide data"
+msgstr "这个大脑没有游戏内指南的资料"
+
+msgid "This brain has no todo list"
+msgstr "这个大脑上没有工作清单"
+
+msgid "This browser cannot run WebGL, so the 3D preview is unavailable; see the brain's pictures below."
+msgstr "这个浏览器开不了 WebGL，三维预览用不了；看下面大脑画的图。"
+
+msgid "This file is empty."
+msgstr "这个文件是空的。"
+
+msgid "This file is {{size}}; a schematic can be at most {{max}}."
+msgstr "这个文件有 {{size}}，图纸最大 {{max}}。"
+
+msgid "This interface has no slots of its own."
+msgstr "这个界面没有自己的格子。"
+
+msgid "This is a default manual shipped with the program. Once you save, it uses your edited copy; to switch back, click \"Restore default\" on this manual."
+msgstr "这是随程序发布的默认手册。保存后它用的是你改的这一份；想换回来，点这本手册上的“恢复默认”。"
+
+msgid "This is a sketch drawn by block color, not how it looks in the game: no textures, and stairs, fences and the like are just drawn smaller. It sees this kind of picture too (when its model can see images)."
+msgstr "这是按方块颜色画的示意图，不是游戏里的样子：没有贴图，楼梯、栅栏这类只是画小一点。它（模型能看图时）看到的也是这种图。"
+
+msgid "This is empty when the calculation failed, no node runs, or paging has reached the end."
+msgstr "计算失败、没有运行节点或分页到末尾时，这里为空。"
+
+msgid "This is stuck waiting on someone or something"
+msgstr "这件事卡在等谁、等什么上"
+
+msgid "This method is no longer in the current recipe book"
+msgstr "这个做法现在的配方册里没有了"
+
+msgid "This page covers: "
+msgstr "这一页讲的："
+
+msgid "This page is only in English"
+msgstr "这一页只有英文"
+
+msgid "This picture could not be drawn: {{reason}}"
+msgstr "这张图没画出来：{{reason}}"
+
+msgid "This picture could not be drawn; try another view or reload the page."
+msgstr "这张图没画出来，换一种看法试试，或者刷新页面。"
+
+msgid "This recipe is no longer in the recipe book"
+msgstr "配方册里找不到这条配方了"
+
+msgid "This schematic is {{x}} cells east–west and {{z}} cells north–south, and at most {{maxSide}} per side can be viewed at once. This is the part x {{x1}}–{{x2}}, y {{y1}}–{{y2}}, z {{z1}}–{{z2}} (counted from 0 at the lowest corner of the schematic). The blocks and counts below are for this part only."
+msgstr "这张图纸东西向 {{x}} 格、南北向 {{z}} 格，一次最多看每边 {{maxSide}} 格，现在看的是 x {{x1}}–{{x2}}、y {{y1}}–{{y2}}、z {{z1}}–{{z2}} 这一块（从图纸最低的角 0 数起）。下面的方块和数量也只是这一块里的。"
+
+msgid "This sentence always appears in the manual index it is given, and it decides from it whether to open this manual."
+msgstr "这一句每次都会出现在给它的手册目录里，它靠这句话决定要不要翻这本。"
+
+msgid "This version of the brain cannot read the cells of a schematic yet."
+msgstr "这个版本的大脑还不会读图纸的格子。"
+
+msgid "This version of the brain cannot read the contents of a schematic yet."
+msgstr "这个版本的大脑还不会读图纸的内容。"
+
+msgid "Tier {{tier}}"
+msgstr "{{tier}} 级"
+
+msgid "Tiny pile of dust"
+msgstr "小撮粉"
+
+msgid "Tiny pipe"
+msgstr "微型管道"
+
+msgid "Tip"
+msgstr "提示"
+
+msgid "Todo list"
+msgstr "工作清单"
+
+msgid "Tool problem"
+msgstr "工具有问题"
+
+msgid "Tools are things like hammers, files and wrenches that are not used up. When this is checked, the entry does not count when the one used needs tools."
+msgstr "工具指锤子、锉刀、扳手这类不会用掉的。勾上以后，用的那种要工具时这条不算。"
+
+msgid "Tooltip: {{screen}}"
+msgstr "{{screen}}时的提示"
+
+msgid "Top view"
+msgstr "俯视图"
+
+msgid "Triple plate"
+msgstr "三重板"
+
+msgid "Try another filter."
+msgstr "换一个筛选条件看看。"
+
+msgid "Try other words, or search \"All books\"."
+msgstr "换个词，或者在“全部书”里找。"
+
+msgid "Turbine blade"
+msgstr "涡轮扇叶"
+
+msgid "Turn"
+msgstr "第几轮"
+
+msgid "Unmet targets / shortage records"
+msgstr "未满足目标 / 短缺记录"
+
+msgid "Unreadable"
+msgstr "读不了"
+
+msgid "Up to layer {{layer}} of {{layers}}"
+msgstr "显示到第 {{layer}} / {{layers}} 层"
+
+msgid "Up to {{max}} are kept, in the brain's data directory."
+msgstr "最多留 {{max}} 张，存在大脑的数据目录里。"
+
+msgid "Up to {{max}} are kept. A draft stays after it is published; delete it when you no longer need it."
+msgstr "最多留 {{max}} 张。发布以后草稿还在，不要了再删。"
+
+msgid "Updated {{when}}"
+msgstr "更新于 {{when}}"
+
+msgid "Upload"
+msgstr "上传"
+
+msgid "Upload a .schematic file below, or publish one of its drafts here."
+msgstr "在下面上传一个 .schematic 文件，或者把它的草稿发布过来。"
+
+msgid "Upload a schematic"
+msgstr "上传图纸"
+
+msgid "Upload an image"
+msgstr "上传图片"
+
+msgid "Upload failed: {{message}}"
+msgstr "没传上去：{{message}}"
+
+msgid "Upload one below, then tell it \"make pixel art from the image xx\"."
+msgstr "在下面传一张，然后跟它说“照 xx 这张图做个像素画”。"
+
+msgid "Uploaded {{name}}"
+msgstr "已上传 {{name}}"
+
+msgid "Uploaded {{name}} ({{size}}, 1 block)"
+msgstr "已上传 {{name}}（{{size}}，1 个方块）"
+
+msgid "Uploaded {{name}} ({{size}}, {{n}} blocks)"
+msgstr "已上传 {{name}}（{{size}}，{{n}} 个方块）"
+
+msgid "Upstream nodes"
+msgstr "原版节点"
+
+msgid "Upstream parameters"
+msgstr "原版参数"
+
+msgid "Upstream total EU/t: {{total}} (in Build mode, the nameplate value); the actual average and the full-speed demand of whole machines are listed separately."
+msgstr "原版总 EU/t：{{total}}（Build 模式是名牌值）；实际平均与整数机台满速需求分别列示。"
+
+msgid "Use this one"
+msgstr "用这一种"
+
+msgid "Uses the game textures (for blocks that have them). The other views are sketches the brain draws, which is what it sees itself."
+msgstr "用的是游戏里的贴图（有贴图的方块）。下面几种看法是大脑画的简图，它自己看到的是那种。"
+
+msgid "Versions"
+msgstr "版本"
+
+msgid "View"
+msgstr "查看"
+
+msgid "View from straight above"
+msgstr "从正上方看"
+
+msgid "View materials"
+msgstr "看材料"
+
+msgid "View this part"
+msgstr "看这一块"
+
+msgid "Voltage, amperage and machine type conditions"
+msgstr "电压、安培与机型条件"
+
+msgid "Waiting on someone"
+msgstr "在等人"
+
+msgid "Waiting on whom, for what"
+msgstr "在等谁、等什么"
+
+msgid "Waiting on whom, for what; for example: Steve bringing the blast furnace materials"
+msgstr "在等谁、等什么，比如：Steve 把高炉的料送来"
+
+msgid "Waiting on: "
+msgstr "在等："
+
+msgid "Waiting on…"
+msgstr "在等人…"
+
+msgid "Warning"
+msgstr "警告"
+
+msgid "What a machine is dedicated to, where its input and output chests are, and what about it to leave alone."
+msgstr "某台机器专门干什么、进料和收货的箱子在哪、别动它的什么。"
+
+msgid "What about it to leave alone"
+msgstr "别动它的什么"
+
+msgid "What happened"
+msgstr "遇到了什么"
+
+msgid "What has been handed down and is still left. Both lines share this list with you: the talk line and the work line both add, change and check off items, and so can you. When there are open items and the work line is idle, it is woken up to do them. Changes made here count as yours."
+msgstr "交代下来的事还剩哪些。两条线和你共用这一张：对话线、干活线都会往上写、改、勾掉，你也可以。加了没做的、而干活线停着时，它会被叫醒去做。在这里改的都算你改的。"
+
+msgid "What it is dedicated to"
+msgstr "它专门干什么"
+
+msgid "What it is waiting on"
+msgstr "在等什么"
+
+msgid "What it noted down here by itself when something seemed wrong while it worked: no suitable tool, a wrong tool result, a manual that does not match reality, something you asked for that it cannot do. Recording the same problem again within a day only adds to its count. {{total}} in all, {{unread}} not seen yet."
+msgstr "它干活时觉得哪里有问题——没有合适的工具、工具的结果不对、手册和实际对不上、你让做的它做不到——自己记在这里的。同一个问题一天之内再记，只加次数。共 {{total}} 条，{{unread}} 条没看过。"
+
+msgid "What it was trying to do"
+msgstr "它当时想做什么"
+
+msgid "What it wishes it had"
+msgstr "它希望有什么"
+
+msgid "What to do"
+msgstr "要做的事"
+
+msgid "What to take ready-made"
+msgstr "什么当现成的"
+
+msgid "What woke this turn"
+msgstr "这一轮是被什么叫醒的"
+
+msgid "When recorded it was #{{ref}}: "
+msgstr "记下时是 #{{ref}}："
+
+msgid "When the {{way}} recipe needs tools (hammers, files and the like), this does not count and the other rules apply"
+msgstr "{{way}}那条配方要用工具时（锤子、锉刀这类）不算，照别的规矩走"
+
+msgid "When to read this manual (one sentence)"
+msgstr "什么时候看这本（一句话）"
+
+msgid "When to read: "
+msgstr "什么时候看："
+
+msgid "When two cost the same"
+msgstr "同料时用哪种"
+
+msgid "Where the machine is (x y z)"
+msgstr "机器在哪（x y z）"
+
+msgid "Where to search"
+msgstr "在哪里找"
+
+msgid "Which book"
+msgstr "哪一本书"
+
+msgid "Which class of parts (ore dictionary prefix)"
+msgstr "哪一类零件（矿辞前缀）"
+
+msgid "Which key is held"
+msgstr "按住哪个键"
+
+msgid "Which layer to view"
+msgstr "看第几层"
+
+msgid "Which method"
+msgstr "用哪种做法"
+
+msgid "Which method to use when two methods make the same thing from the same materials (tools do not count as materials). It can be limited to when the one used needs no tools."
+msgstr "两种做法都做得出一样东西、用的料也一样（工具不算料）时，用哪一种。可以限定只在用的那种不需要工具时才这样。"
+
+msgid "Which methods come first when no more specific rule applies. There is only one of these."
+msgstr "没有更具体的规矩时，几种做法谁先谁后。只有一条。"
+
+msgid "Which recipe (number)"
+msgstr "用哪条配方（编号）"
+
+msgid "Which recipe to use for a thing. Recipe numbers change when the recipe book is re-exported, so it records what the recipe looks like and matches it back to the current number when it is used; ones that no longer match are marked stale."
+msgstr "一样东西用哪一条配方。配方册重新导出以后编号会变，它记的是配方的样子，用的时候再对回现在的编号；对不回来的标成失效。"
+
+msgid "Which side to view from"
+msgstr "从哪一面看"
+
+msgid "Who"
+msgstr "谁"
+
+msgid "Who set it"
+msgstr "谁定的"
+
+msgid "Why"
+msgstr "理由"
+
+msgid "Why it is set this way (one sentence; it can see this)"
+msgstr "为什么这么定（一句话；它看得到）"
+
+msgid "Wider than {{maxSide}} cells; click \"View\" to see it part by part"
+msgstr "比 {{maxSide}} 格宽，点“查看”一块块看"
+
+msgid "With the same materials, use {{use}}, not {{over}}"
+msgstr "用料一样时用 {{use}}，不用 {{over}}"
+
+msgid "Work line"
+msgstr "干活线"
+
+msgid "Write a new one"
+msgstr "新写一本"
+
+msgid "Write coordinates as three integers, for example -510 70 84"
+msgstr "坐标写三个整数，比如 -510 70 84"
+
+msgid "Write one"
+msgstr "写一条"
+
+msgid "Written by it"
+msgstr "它自己写的"
+
+msgid "Written by you"
+msgstr "你写的"
+
+msgid "You"
+msgstr "你"
+
+msgid "You and it both refer to the schematic by this name."
+msgstr "它和你都用这个名字指这张图纸。"
+
+msgid "You can ask it to \"design a cute little hut\", or upload an image for it to make pixel art from."
+msgstr "可以让它“设计一个可爱的小屋”，或者传一张图片让它做像素画。"
+
+msgid "You can have her compare different recipes, machine types, output targets and resource constraints. Each calculation saves a new record and never overwrites earlier plans."
+msgstr "可让她比较不同配方、机型、产出目标和资源约束。每次计算保存新记录，不覆盖以前的方案。"
+
+msgid "[error]"
+msgstr "[出错]"
+
+msgid "and more, {{n}} in all"
+msgstr "等 {{n}} 样"
+
+msgid "brain {{brain}}, mod {{mod}}"
+msgstr "大脑 {{brain}}，mod {{mod}}"
+
+msgid "by {{author}}"
+msgstr "作者 {{author}}"
+
+msgid "changed it {{when}}"
+msgstr "{{when}} 改过"
+
+msgid "checked it off {{when}}"
+msgstr "{{when}} 勾掉的"
+
+msgid "dimension {{dim}}"
+msgstr "维度 {{dim}}"
+
+msgid "e.g. Read when looking for where the storage, machines and crafting tables are in the base."
+msgstr "例如：要在基地里找仓库、机器、工作台的位置时看。"
+
+msgid "e.g. base layout"
+msgstr "例如：基地布局"
+
+msgid "guide.jsonl was not exported to the local packdata (see \"In-game guide\" in docs/PACKDATA.md)."
+msgstr "本地资料里的 guide.jsonl 没导出（见 docs/PACKDATA.md 的“游戏内指南”）。"
+
+msgid "ingot, ingotSteel or minecraft:stone/0"
+msgstr "ingot、ingotSteel 或 minecraft:stone/0"
+
+msgid "on {{month}}/{{day}} at {{time}}"
+msgstr "{{month}}月{{day}}日 {{time}}"
+
+msgid "taken ready-made, not made from its ingredients"
+msgstr "当现成的，不往下做"
+
+msgid "the game side gave no size"
+msgstr "游戏那边没给出尺寸"
+
+msgid "the items it covers"
+msgstr "讲的物品"
+
+msgid "the one used"
+msgstr "用的那种"
+
+msgid "the text"
+msgstr "正文"
+
+msgid "the title"
+msgstr "标题"
+
+msgid "today at {{time}}"
+msgstr "今天 {{time}}"
+
+msgid "wrote it {{when}}"
+msgstr "{{when}} 写的"
+
+msgid "{{about}} The whole schematic is {{cells}} cells; the game gives at most {{readMax}} at a time, so it was read in {{reads}} passes."
+msgstr "{{about}}整张 {{cells}} 格，游戏一次最多给 {{readMax}} 格，分 {{reads}} 次读完的。"
+
+msgid ""
+"{{block}}\n"
+"It does not place this; left for people: {{reason}}"
+msgstr ""
+"{{block}}\n"
+"它不放，留给人：{{reason}}"
+
+msgid "{{cells}} cells; the game reads at most {{readMax}} at a time"
+msgstr "{{cells}} 格，游戏一次最多读 {{readMax}} 格"
+
+msgid "{{facts}}, {{kinds}}. On the game server; read from the game when opened."
+msgstr "{{facts}}，{{kinds}}。在游戏服务器上，打开时从游戏里读的。"
+
+msgid "{{facts}}, {{kinds}}. Saved {{when}}."
+msgstr "{{facts}}，{{kinds}}。{{when}} 存的。"
+
+msgid "{{first}}–{{last}} of {{total}}"
+msgstr "第 {{first}}–{{last}} 条 / 共 {{total}} 条"
+
+msgid "{{id}} ({{type}})"
+msgstr "{{id}}（{{type}}）"
+
+msgid "{{id}} · {{category}} · {{status}} · first recorded {{when}}, {{n}} times in all, most recently {{last}}"
+msgstr "{{id}} · {{category}} · {{status}} · {{when}} 记的，一共记了 {{n}} 次，最近一次 {{last}}"
+
+msgid "{{id}} · {{category}} · {{status}} · recorded {{when}}"
+msgstr "{{id}} · {{category}} · {{status}} · {{when}} 记的"
+
+msgid "{{kind}} ({{name}})"
+msgstr "{{kind}}（{{name}}）"
+
+msgid "{{kind}} in the game"
+msgstr "游戏里这里是{{kind}}"
+
+msgid "{{label}} (arrow keys move between slots)"
+msgstr "{{label}}（方向键在格子之间移动）"
+
+msgid "{{layer}} (y={{y}})"
+msgstr "{{layer}}（y={{y}}）"
+
+msgid "{{machine}} {{pos}}: {{does}}"
+msgstr "{{machine}} {{pos}}：{{does}}"
+
+msgid "{{name}} ({{tiers}} tiers)"
+msgstr "{{name}}（{{tiers}} 级）"
+
+msgid "{{name}}'s avatar"
+msgstr "{{name}} 的头像"
+
+msgid "{{name}}, originally {{from}}; it will be scaled to {{width}}×{{height}} pixels before uploading."
+msgstr "{{name}}，原图 {{from}}，会缩成 {{width}}×{{height}} 像素再传。"
+
+msgid "{{name}}, tier {{tier}} ({{size}}, controller facing south)"
+msgstr "{{name}}，{{tier}} 级（{{size}}，主机朝南）"
+
+msgid "{{name}}, {{amount}}"
+msgstr "{{name}}，{{amount}}"
+
+msgid "{{name}}, {{amount}}, held"
+msgstr "{{name}}，{{amount}}，拿在手里"
+
+msgid "{{name}}, {{size}}."
+msgstr "{{name}}，{{size}}。"
+
+msgid "{{name}}, {{width}}×{{height}} pixels."
+msgstr "{{name}}，{{width}}×{{height}} 像素。"
+
+msgid "{{n}} blocks visible"
+msgstr "看得见 {{n}} 个方块"
+
+msgid "{{n}} blocks visible; too many faces to draw them all, so lower the layer"
+msgstr "看得见 {{n}} 个方块；面太多，没有画全，把层数调低一些"
+
+msgid "{{n}} books"
+msgstr "{{n}} 本书"
+
+msgid "{{n}} entries no longer match"
+msgstr "有 {{n}} 条对不上了"
+
+msgid "{{n}} items"
+msgstr "{{n}} 个"
+
+msgid "{{n}} kinds"
+msgstr "{{n}} 种"
+
+msgid "{{n}} kinds of block are not in the color table; the colors given to them in the picture only tell them apart and are not their real colors."
+msgstr "有 {{n}} 种方块不在颜色表里，图上给它们配的颜色只是用来区分，不是真实的颜色。"
+
+msgid "{{n}} older entries are not listed; the export has everything."
+msgstr "还有更早的 {{n}} 条没列出来；导出的文件里有全部。"
+
+msgid "{{n}} pages"
+msgstr "{{n}} 页"
+
+msgid "{{n}} slots free"
+msgstr "空 {{n}} 格"
+
+msgid "{{n}} slots used"
+msgstr "用了 {{n}} 格"
+
+msgid "{{open}} open · {{waiting}} waiting · {{done}} done"
+msgstr "没做 {{open}} · 在等人 {{waiting}} · 做完 {{done}}"
+
+msgid "{{part}} ({{material}}) ← {{way}}"
+msgstr "{{part}}（{{material}}） ← {{way}}"
+
+msgid "{{percent}}% full"
+msgstr "装了 {{percent}}%"
+
+msgid "{{size}}, 1 block"
+msgstr "{{size}}，1 个方块"
+
+msgid "{{size}}, 1 block, {{kinds}}."
+msgstr "{{size}}，1 个方块，{{kinds}}。"
+
+msgid "{{size}}, 1 block, {{when}}"
+msgstr "{{size}}，1 个方块，{{when}}"
+
+msgid "{{size}}, {{n}} blocks"
+msgstr "{{size}}，{{n}} 个方块"
+
+msgid "{{size}}, {{n}} blocks, {{kinds}}."
+msgstr "{{size}}，{{n}} 个方块，{{kinds}}。"
+
+msgid "{{size}}, {{n}} blocks, {{when}}"
+msgstr "{{size}}，{{n}} 个方块，{{when}}"
+
+msgid "{{slots}} slots, {{filled}} filled"
+msgstr "{{slots}} 格，{{filled}} 格有东西"
+
+msgid "{{task}}: {{error}}"
+msgstr "{{task}}：{{error}}"
+
+msgid "{{title}} ({{pages}})"
+msgstr "{{title}}（{{pages}}）"
+
+msgid "{{title}} ({{pages}}, {{englishOnly}} only in English)"
+msgstr "{{title}}（{{pages}}，{{englishOnly}} 页只有英文）"
+
+msgid "{{total}} in all, {{shown}} listed here; view only"
+msgstr "{{total}} 样，这里列了 {{shown}} 样，只看不能点"
+
+msgid "{{total}} in all; view only"
+msgstr "{{total}} 样，只看不能点"
+
+msgid "{{total}} multiblock machines. Click one to see how it is built."
+msgstr "{{total}} 台多方块机器。点一台看它怎么搭。"
+
+msgid "{{total}} multiblock machines; the first {{shown}} are listed here, so search by name to narrow it down. Click one to see how it is built."
+msgstr "{{total}} 台多方块机器，这里列了前 {{shown}} 台，搜名字缩小范围。点一台看它怎么搭。"
+
+msgid "{{url}} (opens in a new tab; an external site)"
+msgstr "{{url}}（在新标签页打开，是站外的网页）"
+
+msgid "{{used}} / {{max}} characters"
+msgstr "{{used}} / {{max}} 字符"
+
+msgid "{{used}} / {{max}} characters used"
+msgstr "已用 {{used}} / {{max}} 字符"
+
+msgid "{{what}} taken ready-made"
+msgstr "{{what}} 当现成的"
+
+msgid "{{width}}×{{height}} pixels, {{size}}, {{when}}"
+msgstr "{{width}}×{{height}} 像素，{{size}}，{{when}}"
+
+msgid "{{x}} east–west × {{y}} high × {{z}} north–south, 1 block"
+msgstr "东西向 {{x}} 格 × 高 {{y}} 格 × 南北向 {{z}} 格，1 个方块"
+
+msgid "{{x}} east–west × {{y}} high × {{z}} north–south, {{n}} blocks"
+msgstr "东西向 {{x}} 格 × 高 {{y}} 格 × 南北向 {{z}} 格，{{n}} 个方块"

@@ -249,14 +249,19 @@ function el(tag, props = {}, ...children) {
   return node
 }
 
+/** English text with its {{placeholders}} filled: what the viewer says when its caller gives it no translator. */
+const english = (key, vars = {}) => key.replace(/\{\{(\w+)\}\}/g, (whole, name) => (name in vars ? String(vars[name]) : whole))
+
 /**
  * 在 root 里放一个三维预览。scene 是大脑给的那份数据。返回 { destroy() }；浏览器开不了 WebGL 时返回 null（root 里写着原因）。
+ * _ is the panel's translator (i18n.js). This file stays free of imports because the vision renderer and the tests load
+ * it on its own, so the panel hands its translator in.
  */
-export function createViewer(root, scene) {
+export function createViewer(root, scene, _ = english) {
   const canvas = el('canvas', { class: 'viewer3d' })
   const gl = canvas.getContext('webgl', { antialias: true })
   if (!gl) {
-    root.replaceChildren(el('p', { class: 'muted', text: '这个浏览器开不了 WebGL，三维预览用不了；看下面大脑画的图。' }))
+    root.replaceChildren(el('p', { class: 'muted', text: _("This browser cannot run WebGL, so the 3D preview is unavailable; see the brain's pictures below.") }))
     return null
   }
   const { x: W, y: H, z: L } = scene.size
@@ -365,15 +370,21 @@ export function createViewer(root, scene) {
   const status = el('span', { class: 'muted' })
   const where = el('span', { class: 'muted' })
   const slider = el('input', { type: 'range', min: 0, max: H - 1, step: 1, value: H - 1 })
-  slider.setAttribute('aria-label', '显示到第几层')
+  slider.setAttribute('aria-label', _('Show up to layer'))
   const onlyBox = el('input', { type: 'checkbox' })
   const rebuild = () => {
     const mesh = buildMesh(model, cells, state)
     opaque = upload(opaque, mesh.opaque)
     transparent = upload(transparent, mesh.transparent)
     const y = scene.origin.y + state.cut
-    where.textContent = `${state.only ? '只看' : '显示到'}第 ${state.cut + 1} / ${H} 层${scene.origin.y !== 0 ? `（y=${y}）` : ''}`
-    status.textContent = `看得见 ${mesh.blocks.toLocaleString('zh-CN')} 个方块${mesh.truncated ? '；面太多，没有画全，把层数调低一些' : ''}`
+    const layer = state.only ? _('Only layer {{layer}} of {{layers}}', { layer: state.cut + 1, layers: H }) : _('Up to layer {{layer}} of {{layers}}', { layer: state.cut + 1, layers: H })
+    where.textContent = scene.origin.y !== 0 ? _('{{layer}} (y={{y}})', { layer, y }) : layer
+    const blocks = mesh.blocks.toLocaleString('zh-CN')
+    status.textContent = mesh.truncated
+      ? _('{{n}} blocks visible; too many faces to draw them all, so lower the layer', { n: blocks })
+      : mesh.blocks === 1
+        ? _('1 block visible')
+        : _('{{n}} blocks visible', { n: blocks })
     draw()
   }
   slider.addEventListener('input', () => {
@@ -400,26 +411,29 @@ export function createViewer(root, scene) {
   const toolbar = el(
     'div',
     { class: 'row' },
-    preset('完整外观', () => {
+    preset(_('Full exterior'), () => {
       state.cut = H - 1
       camera.elevation = 0.6
     }),
-    preset('剖开看里面', () => {
+    preset(_('Cut open to see inside'), () => {
       // 去掉上面一半，镜头抬高一些往里看
       state.cut = Math.max(0, Math.ceil(H / 2) - 1)
       camera.elevation = 1.0
     }),
-    preset('从正上方看', () => {
+    preset(_('View from straight above'), () => {
       state.cut = H - 1
       camera.angle = Math.PI / 2
       camera.elevation = 1.5
     }),
     slider,
     where,
-    el('label', { class: 'check' }, onlyBox, ' 只看这一层'),
+    el('label', { class: 'check' }, onlyBox, ` ${_('Only this layer')}`),
     status,
   )
-  const hintText = (textured) => `拖动旋转，滚轮缩放。地上红线朝东，蓝线朝南。${textured ? '' : '没有方块贴图，按颜色画。'}非整块的方块（楼梯、栅栏、火把……）只是画小一点。`
+  const hintText = (textured) =>
+    textured
+      ? _('Drag to rotate, scroll to zoom. The red line on the ground points east, the blue one south. Blocks that are not full blocks (stairs, fences, torches…) are just drawn smaller.')
+      : _('Drag to rotate, scroll to zoom. The red line on the ground points east, the blue one south. There are no block textures, so blocks are drawn in their colors. Blocks that are not full blocks (stairs, fences, torches…) are just drawn smaller.')
   const hint = el('p', { class: 'hint', text: hintText(scene.atlas !== undefined) })
   root.replaceChildren(toolbar, canvas, hint)
 
