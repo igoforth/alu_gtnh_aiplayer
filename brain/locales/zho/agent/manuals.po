@@ -1,0 +1,29 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "A manual name can only have letters, digits, Chinese characters, underscores and hyphens (no spaces, dots or slashes), at most {{max}} characters"
+msgstr "手册名只能用字母、数字、汉字、下划线和连字符（不能有空格、点和斜杠），最长 {{max}} 个字符"
+
+msgid "Invalid manual name"
+msgstr "手册名不合法"
+
+msgid "The line saying when to read this manual can be at most {{max}} characters"
+msgstr "“什么时候看这本”最长 {{max}} 个字符"
+
+msgid "The text of the manual cannot be empty"
+msgstr "手册正文不能是空的"
+
+msgid "The text of the manual is {{length}} characters; it can be at most {{max}}. If it is too long, split it into several manuals"
+msgstr "手册正文有 {{length}} 个字符，最长 {{max}}。太长就拆成几本"
+
+msgid "There can be at most {{max}} manuals of your own"
+msgstr "自己写的手册最多 {{max}} 本"
+
+msgid "There is already a manual named \"{{name}}\" (names ignore case)"
+msgstr "已经有一本叫“{{name}}”的手册（名字不分大小写）"
+
+msgid "Write one line saying when to read this manual: it goes in the list of manuals the model sees"
+msgstr "要写一句“什么时候看这本”，它会出现在给模型的手册目录里"

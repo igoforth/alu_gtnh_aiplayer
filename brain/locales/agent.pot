@@ -314,6 +314,11 @@ msgstr ""
 msgid "=== Turn {{turn}} ==="
 msgstr ""
 
+#. Keep the placeholders: {{max}}
+#: src/store/manuals.ts:169
+msgid "A manual name can only have letters, digits, Chinese characters, underscores and hyphens (no spaces, dots or slashes), at most {{max}} characters"
+msgstr ""
+
 #: src/agent/prompt.ts:69
 msgid "A record of how this base makes things: what the owner taught, and what she decided herself. total_materials follows this record when breaking an item down into its materials; base_methods shows all of it. You can only read it here; put anything that should be recorded or changed into the text you hand back."
 msgstr ""
@@ -572,6 +577,11 @@ msgstr ""
 #. Keep the placeholders: {{tools}}
 #: src/agent/agent.ts:413
 msgid "In this step only {{tools}} will run (spoken in the game as usual); the text you write is still only for your owner, on the panel. Any other tool you call will not run."
+msgstr ""
+
+#: src/store/manuals.ts:235
+#: src/store/manuals.ts:246
+msgid "Invalid manual name"
 msgstr ""
 
 #. Keep the placeholders: {{report}} {{title}}
@@ -1044,6 +1054,11 @@ msgstr ""
 msgid "The last turn broke off partway through on a model interface error. Look at the current state and the tasks first, then decide whether to carry on."
 msgstr ""
 
+#. Keep the placeholders: {{max}}
+#: src/store/manuals.ts:174
+msgid "The line saying when to read this manual can be at most {{max}} characters"
+msgstr ""
+
 #: src/agent/context.ts:117
 msgid "The message on the panel is from your owner, who can see the text you write."
 msgstr ""
@@ -1127,6 +1142,15 @@ msgstr ""
 msgid "The talk line"
 msgstr ""
 
+#: src/store/manuals.ts:175
+msgid "The text of the manual cannot be empty"
+msgstr ""
+
+#. Keep the placeholders: {{length}} {{max}}
+#: src/store/manuals.ts:177
+msgid "The text of the manual is {{length}} characters; it can be at most {{max}}. If it is too long, split it into several manuals"
+msgstr ""
+
 #: src/agent/lines.ts:543
 msgid "The todo list has had the same open items for two turns in a row, with no task running. Reminders will slow down while it keeps working on them."
 msgstr ""
@@ -1184,6 +1208,16 @@ msgstr ""
 #. Keep the placeholders: {{error}} {{seconds}}
 #: src/agent/agent.ts:1699
 msgid "The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; retrying is unlikely to help with this kind of error, so someone needs to look at its model settings on the panel."
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/store/manuals.ts:185
+msgid "There can be at most {{max}} manuals of your own"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/store/manuals.ts:182
+msgid "There is already a manual named \"{{name}}\" (names ignore case)"
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{newer}} {{ran}} {{running}} {{seconds}}
@@ -1398,6 +1432,10 @@ msgstr ""
 
 #: src/agent/compaction.ts:376
 msgid "Write <analysis> first, then the complete merged handoff note in <summary>."
+msgstr ""
+
+#: src/store/manuals.ts:173
+msgid "Write one line saying when to read this manual: it goes in the list of manuals the model sees"
 msgstr ""
 
 #: src/agent/events.ts:273
