@@ -79,6 +79,9 @@ deploy() {
     mkdir -p "$ROOT/.run"
     tmp=$(mktemp -d "$ROOT/.run/brain.XXXXXX")
     git -C "$ROOT" archive "$commit" brain | tar -x -C "$tmp"
+    command -v pnpm >/dev/null || die "pnpm is needed to install the brain's dependencies"
+    (cd "$tmp/brain" && PATH="$(dirname "$NODE"):$PATH" pnpm install --prod --frozen-lockfile --prefer-offline >/dev/null) \
+        || die "could not install the runtime dependencies of $commit"
     printf '%s\n' "$commit" >"$tmp/brain/VERSION"
     stop >/dev/null
     rm -rf "$RUN"

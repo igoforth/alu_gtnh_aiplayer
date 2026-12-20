@@ -63,7 +63,7 @@ journalctl --user -u gtnh.service -f | grep -m1 'Bridge listening'
 
 The brain has its own directory outside the repo, following the Capistrano / Mina approach: one command builds a new release directory from committed code, points `current` at it, and restarts the service.
 
-First, record in `tools/local.env` (not committed) where things live on this machine:
+The machine needs pnpm: a deploy uses it to install dependencies and run the tests. Then record in `tools/local.env` (not committed) where things live on this machine:
 
 ```bash
 AIPLAYER_LIVE_ROOT=/srv/aiplayer                    # the brain's directory; setup creates it
@@ -81,7 +81,7 @@ tools/live log | grep 口令      # the panel password printed on first start (�
 
 From then on, every update is a single `tools/live deploy` (you can give a commit or tag: `tools/live deploy v0.2.0`). If something goes wrong, `tools/live rollback` returns to the previous one. Brain updates don't require stopping the game.
 
-**The production planner ships with the brain.** Keep the runtime files, machine catalog and licenses in `brain/vendor/gtnh-planner/`; copying only `src/` is not enough. The full brain packaging done by `tools/live` and `tools/brain` includes them; there is no extra npm runtime install, JDK 25, client, or network download step. The required assets and hashes are defined by `vendor/gtnh-planner/provenance.json`. When the brain exits it cancels and reclaims planning workers, and unfinished safety analyses save a failure record. Plans are kept in `production-plans/` in the shared data directory and are not deleted automatically on rollback.
+**The production planner ships with the brain.** Keep the runtime files, machine catalog and licenses in `brain/vendor/gtnh-planner/`; copying only `src/` is not enough. The full brain packaging done by `tools/live` and `tools/brain` includes them and installs the runtime dependencies with `pnpm install --prod`; there is no JDK 25, client, or extra network download step. The required assets and hashes are defined by `vendor/gtnh-planner/provenance.json`. When the brain exits it cancels and reclaims planning workers, and unfinished safety analyses save a failure record. Plans are kept in `production-plans/` in the shared data directory and are not deleted automatically on rollback.
 
 Local recipes are loaded only at startup. After replacing packdata you must restart the brain. When the planner sees that the file identity has changed it reports `PACKDATA_RELOAD_REQUIRED`; re-running describe alone must not certify the old index as the new data. The pinned version of the calculation model and the machines actually on this server are still two separate layers, so results cannot replace on-site acceptance checks.
 

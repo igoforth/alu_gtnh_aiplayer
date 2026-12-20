@@ -1,7 +1,8 @@
 # systemd 用户服务模板（正式部署用）。没有安装；要用时：
 #   1. 把下面标了 <…> 的占位值换成正式服的实际值
-#   2. cp aiplayer-brain.service ~/.config/systemd/user/
-#   3. systemctl --user daemon-reload && systemctl --user enable --now aiplayer-brain
+#   2. 在 brain/ 下跑一次 pnpm install --prod，装好运行依赖（以后每次更新代码也要跑）
+#   3. cp aiplayer-brain.service ~/.config/systemd/user/
+#   4. systemctl --user daemon-reload && systemctl --user enable --now aiplayer-brain
 # 首次启动生成的面板口令看：journalctl --user -u aiplayer-brain
 # 想让它在没人登录时也运行：loginctl enable-linger $USER
 

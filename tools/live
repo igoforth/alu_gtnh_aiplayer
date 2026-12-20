@@ -147,18 +147,22 @@ deploy() {
     CLEAN=$work; trap cleanup EXIT
     git -C "$ROOT" worktree add -q --detach "$work/src" "$commit"
     [[ -f $work/src/brain/src/main.ts ]] || die "$ref has no brain/src/main.ts"
+    command -v pnpm >/dev/null || die "pnpm is needed to install the brain's dependencies"
     if [[ $tests == yes ]]; then
         printf 'testing %s ...\n' "$short"
-        if ! (cd "$work/src/brain" && PATH="$(dirname "$NODE"):$PATH" "$NODE" --test "test/**/*.test.ts" >"$work/test.log" 2>&1); then
-            grep -E '^not ok|^✖|^ℹ (tests|pass|fail)' "$work/test.log" | head -20
+        if ! (cd "$work/src/brain" && export PATH="$(dirname "$NODE"):$PATH" \
+            && pnpm install --frozen-lockfile --prefer-offline && pnpm test) >"$work/test.log" 2>&1; then
+            { grep -E '^ *(FAIL|Test Files|Tests) ' "$work/test.log" || tail -n 20 "$work/test.log"; } | head -20
             die "the tests of $short fail; nothing was deployed (full output: rerun in a checkout)"
         fi
-        grep -E '^ℹ (tests|pass|fail)' "$work/test.log" | tr '\n' ' '; echo
+        grep -E '^ *(Test Files|Tests) ' "$work/test.log" | tr -s ' ' | tr '\n' ' '; echo
     fi
 
     local dest=$LIVE/releases/$name
     mkdir -p "$dest.part"
     (cd "$work/src/brain" && tar -c --exclude=./node_modules --exclude=./data --exclude=./packdata --exclude=./test .) | tar -x -C "$dest.part"
+    (cd "$dest.part" && PATH="$(dirname "$NODE"):$PATH" pnpm install --prod --frozen-lockfile --prefer-offline >/dev/null) \
+        || die "could not install the runtime dependencies of $short"
     {
         printf '%s %s\n' "$(git -C "$ROOT" describe --tags --always "$commit" 2>/dev/null || echo "$short")" "$short"
         git -C "$ROOT" log -1 --format='%cI %s' "$commit"
