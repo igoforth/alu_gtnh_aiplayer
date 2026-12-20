@@ -112,14 +112,29 @@ export function template(found: Map<string, Found[]>): string {
     .toString('utf8')
 }
 
-/** A language's catalog for a domain, merged from the main file and its parts. */
-function catalogFor(lang: string, domain: Domain): Record<string, string> {
+/** A language's catalog files for a domain: the main file, then its parts in name order (a later file wins). */
+function catalogFiles(lang: string, domain: Domain): string[] {
   const files = [path.join(LOCALES_DIR, lang, `${domain}.po`)]
   const parts = path.join(LOCALES_DIR, lang, domain)
   if (fs.existsSync(parts)) for (const name of fs.readdirSync(parts).sort()) if (name.endsWith('.po')) files.push(path.join(parts, name))
-  const out: Record<string, string> = {}
-  for (const file of files) if (fs.existsSync(file)) Object.assign(out, readCatalog(file))
-  return out
+  return files.filter((f) => fs.existsSync(f))
+}
+
+/** The merged catalog, and every key that two files translate differently (only one of them would be shown). */
+export function catalogFor(lang: string, domain: Domain): { entries: Record<string, string>; conflicts: string[] } {
+  const entries: Record<string, string> = {}
+  const from: Record<string, string> = {}
+  const conflicts: string[] = []
+  for (const file of catalogFiles(lang, domain)) {
+    for (const [key, text] of Object.entries(readCatalog(file))) {
+      if (key in entries && entries[key] !== text) {
+        conflicts.push(`${JSON.stringify(key.slice(0, 80))}: ${path.relative(LOCALES_DIR, from[key]!)} says ${JSON.stringify(entries[key]!.slice(0, 40))}, ${path.relative(LOCALES_DIR, file)} says ${JSON.stringify(text.slice(0, 40))}`)
+      }
+      entries[key] = text
+      from[key] = file
+    }
+  }
+  return { entries, conflicts }
 }
 
 function main(): void {
@@ -143,7 +158,7 @@ function main(): void {
     }
     for (const lang of LANGUAGES) {
       if (lang === 'eng') continue
-      const catalog = catalogFor(lang, domain)
+      const { entries: catalog, conflicts } = catalogFor(lang, domain)
       const missing = [...found.keys()].filter((k) => !catalog[k])
       const stale = Object.keys(catalog).filter((k) => !found.has(k))
       const mismatched = [...found.keys()].filter((k) => catalog[k] && placeholders(k).join() !== placeholders(catalog[k]!).join())
@@ -152,6 +167,7 @@ function main(): void {
         for (const k of missing.slice(0, 20)) problems.push(`${lang}/${domain}: no translation for ${JSON.stringify(k.slice(0, 100))}`)
         if (missing.length > 20) problems.push(`${lang}/${domain}: … and ${missing.length - 20} more without a translation`)
         for (const k of mismatched) problems.push(`${lang}/${domain}: placeholders differ for ${JSON.stringify(k.slice(0, 100))}`)
+        for (const c of conflicts) problems.push(`${lang}/${domain}: two catalog files translate one key differently: ${c}`)
       }
       if (stale.length > 0) console.log(`  stale (in the catalog, not in the source): ${stale.slice(0, 5).map((k) => JSON.stringify(k.slice(0, 60))).join(', ')}${stale.length > 5 ? ' …' : ''}`)
     }
