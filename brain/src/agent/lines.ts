@@ -26,6 +26,7 @@ import type { MethodAccess } from '../tools/methods.ts'
 import type { TodoAccess } from '../tools/todo.ts'
 import type { HistoryStore } from '../store/history.ts'
 import type { HelperRecord, HelperStore } from '../store/helpers.ts'
+import { N_, _, t } from '../i18n/agent.ts'
 import { DEFAULT_LIMITS } from '../store/config.ts'
 import { clip, formatTask } from '../tools/format.ts'
 import { LINE_TOOLS, QuestProgressCache, SurroundingsCache } from '../tools/index.ts'
@@ -33,7 +34,7 @@ import type { LineName, ManualAccess, MemoryAccess, ReminderAccess } from '../to
 import { Agent, DEFAULT_TIMING, newLineShared } from './agent.ts'
 import type { AgentSettings, AgentState, AgentStatus, AgentTiming, CompactNowResult, LinePeek, LineShared, PersistedAgentState, TurnAt } from './agent.ts'
 import type { PendingReminder } from './context.ts'
-import { describeEvent, fromBridgeEvent } from './events.ts'
+import { clauses, describeEvent, fromBridgeEvent, sentences, stepsText } from './events.ts'
 import { Helpers } from './helpers.ts'
 import type { HelperOverview } from './helpers.ts'
 import type { AgentEvent, SaidEvent, WorkerNote } from './events.ts'
@@ -141,11 +142,18 @@ export const JOIN_WAKE_GAP_MS = 10 * 60_000
  * 等这么久还没上来（上线没成功），照样交过去叫醒它——和主人手动下线时一样，状态里写着它不在线。
  */
 export const JOIN_SPAWN_WAIT_MS = 30_000
-const NOTE_WORD: Record<WorkerNote, string> = { report: '汇报', question: '提问', result: '停下来了，留下的话', progress: '还在干，中途留下的话', trouble: '出了状况' }
+const NOTE_WORD: Record<WorkerNote, string> = {
+  report: N_('report'),
+  question: N_('question'),
+  result: N_('stopped, and left this'),
+  progress: N_('still working, left this on the way'),
+  trouble: N_('something went wrong'),
+}
 /** 干活线自己会接着做：对话线交事的结果里、状态里都写着这个事实，它就不必回头去催。 */
 const SELF_WAKE = 'When a task or routine it started ends, the worker is woken by itself and carries on; nothing has to remind it.'
-const MIGRATION_NOTE =
-  '大脑升级过：从现在起“跟人说话”和“操作身体干活”分成了两条线，你是干活线。这之前的历史是升级前留下的，那时只有一条线，所以里面有你用 say、whisper 直接对玩家说话的记录。现在对玩家说话的是对话线：你要让人知道的事用 report，或者留在一轮结束时的文字里。'
+const MIGRATION_NOTE = N_(
+  'The brain has been upgraded: "talking to people" and "operating the body" are now two separate lines, and you are the work line. The history before this point was left from before the upgrade, when there was only one line, so it has records of you speaking to players directly with say and whisper. Now the talk line is the one that speaks to players: what you want people to know, send with report, or leave in the text at the end of a turn.',
+)
 
 /**
  * 这件事该到哪条线。both：两条线都要知道的身体大事——干活线去处理，对话线得一份简报。
@@ -183,7 +191,7 @@ export function lineOf(ev: AgentEvent): LineName | 'both' {
 
 function ago(now: number, then: number): string {
   const s = Math.max(0, Math.round((now - then) / 1000))
-  return s < 90 ? `${s} 秒前` : `${Math.round(s / 60)} 分钟前`
+  return s < 90 ? _('{{seconds}} s ago', { seconds: s }) : _('{{minutes}} min ago', { minutes: Math.round(s / 60) })
 }
 
 function agoEn(now: number, then: number): string {
@@ -193,7 +201,7 @@ function agoEn(now: number, then: number): string {
 
 /** 一段话太长时只给开头，并写明一共多长。 */
 function shown(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max)}…（共 ${text.length} 字，这里只有开头）` : text
+  return text.length > max ? _('{{start}}… ({{length}} characters in all; this is only the start)', { start: text.slice(0, max), length: text.length }) : text
 }
 
 export class Lines {
@@ -324,7 +332,7 @@ export class Lines {
     })
     // 老数据：只有一条线的时候，“有人说话”“提醒到点”也排在那一个队列里。现在这些归对话线。
     this.talk.adoptPending(this.work.takePending((ev) => lineOf(ev) === 'talk'))
-    if (deps.migrated) this.work.handleEvent({ type: 'notice', time: this.now(), wake: false, text: MIGRATION_NOTE }, { logged: true })
+    if (deps.migrated) this.work.handleEvent({ type: 'notice', time: this.now(), wake: false, text: t(MIGRATION_NOTE) }, { logged: true })
     deps.todo?.onChange(() => {
       this.todoWake = undefined
       this.armTodo()
@@ -498,7 +506,7 @@ export class Lines {
 
   /** 主人在面板上停掉一个子思维。不在想的返回 false。 */
   stopHelper(id: string): boolean {
-    return this.helpers.stop(id, '主人在面板上停的')
+    return this.helpers.stop(id, _('Stopped by your owner on the panel'))
   }
 
   /** 一条线下一次调模型时上下文大概多大（token）：和它的压缩阈值比的那个数。 */
@@ -532,7 +540,7 @@ export class Lines {
     const openIds = new Set(this.todoOpen().map((i) => i.id))
     if (nudge && triggers.every((ev) => ev.type === 'todo') && this.workStopped() && nudge.open.every((i) => openIds.has(i.id))) {
       this.todoStalls++
-      if (this.todoStalls === 2) this.deps.log.add({ agent: 'work', kind: 'info', text: '工作清单连续两轮仍有原来的待办，没有任务在跑。将放慢提醒，继续处理。' })
+      if (this.todoStalls === 2) this.deps.log.add({ agent: 'work', kind: 'info', text: _('The todo list has had the same open items for two turns in a row, with no task running. Reminders will slow down while it keeps working on them.') })
     } else this.todoStalls = 0
     // 被叫停以后：只有为叫停之后才来的事走完的一轮才解开（叫停时正在收尾、写交接记录的那一轮不算）
     const halted = this.links.haltedAt
@@ -640,7 +648,7 @@ export class Lines {
       if (this.volley === VOLLEY_MAX + 1) {
         this.deps.log.add({
           kind: 'error',
-          text: `两条线已经连着互相叫醒了 ${VOLLEY_MAX} 次，中间没有人说话、游戏里也没有事发生（没有任务或例程结束）。为免空转，之后它们之间的话照常送到，但只作背景、不再互相叫醒；有人说话或有任务结束后恢复。`,
+          text: _('The two lines have woken each other {{count}} times in a row with no one speaking and nothing happening in the game (no task or routine ending). To keep them from spinning, what they send each other is still delivered, but only as background, without waking each other; this returns to normal when someone speaks or a task ends.', { count: VOLLEY_MAX }),
         })
       }
     }
@@ -658,7 +666,7 @@ export class Lines {
       kind: 'relay',
       agent: 'talk',
       ...at,
-      text: `对话线 → 干活线${spinning ? '（只作背景，没有叫醒它）' : ''}：${firstLine(text, 120)}`,
+      text: spinning ? _('Talk line → work line (background only, did not wake it): {{text}}', { text: firstLine(text, 120) }) : _('Talk line → work line: {{text}}', { text: firstLine(text, 120) }),
       detail: describeEvent(ev),
       relay: { type: 'tell', from: 'talk', to: 'work', quotes: said.length },
     })
@@ -695,7 +703,7 @@ export class Lines {
     const botName = this.deps.settings('work').botName
     const note: Extract<AgentEvent, { type: 'halted' }> = { type: 'halted', time: this.now(), by, reason, said }
     const halt = this.work.halt(note)
-    const helpers = by === 'panel' ? this.helpers.stopAll('主人在面板上点“全部停下”时一起停的') : []
+    const helpers = by === 'panel' ? this.helpers.stopAll(_('Stopped along with everything else when your owner stopped it all from the panel')) : []
     // 叫停了：不因为清单再把它叫起来，等有新的事交给它（存着，重启后照旧）
     this.saveLinks({ ...this.links, haltedAt: this.now() })
     this.todoWake = undefined
@@ -723,17 +731,34 @@ export class Lines {
     }
     if (this.links.waiting) this.saveLinks({ ...this.links, waiting: undefined })
     const result: StopResult = { ...(halt.turn ? { turn: halt.turn } : {}), ...(halt.routine !== undefined ? { routine: halt.routine } : {}), tasks, dropped: halt.dropped, helpers, ...(error !== undefined ? { error } : {}) }
-    const what = [
-      halt.turn ? `打断了干活线的第 ${halt.turn.id} 轮（第 ${halt.turn.step} 步）` : '干活线当时空闲',
-      halt.routine !== undefined ? `停掉例程 ${halt.routine}` : undefined,
-      error !== undefined ? `身体的任务没取消成（${error}）` : tasks.length > 0 ? `取消了 ${tasks.length} 个身体任务` : '身体没有在做的任务',
-      halt.dropped > 0 ? `放下了 ${halt.dropped} 件它还没处理的事` : undefined,
-      helpers.length > 0 ? `一起停了子思维 ${helpers.join('、')}` : undefined,
-    ].filter((part) => part !== undefined)
+    const canceled =
+      error !== undefined
+        ? _("could not cancel the body's tasks ({{error}})", { error })
+        : tasks.length === 0
+          ? _('the body had no task in progress')
+          : tasks.length === 1
+            ? _('canceled 1 task of the body')
+            : _('canceled {{count}} tasks of the body', { count: tasks.length })
+    const what = clauses(
+      [
+        halt.turn ? _('interrupted turn {{turn}} of the work line (at step {{step}})', { turn: halt.turn.id, step: halt.turn.step }) : _('the work line was idle'),
+        halt.routine !== undefined ? _('stopped routine {{routine}}', { routine: halt.routine }) : undefined,
+        canceled,
+        halt.dropped === 0 ? undefined : halt.dropped === 1 ? _('set aside 1 event it had not handled yet') : _('set aside {{count}} events it had not handled yet', { count: halt.dropped }),
+        helpers.length === 0 ? undefined : helpers.length === 1 ? _('also stopped helper {{helpers}}', { helpers: helpers[0]! }) : _('also stopped helpers {{helpers}}', { helpers: helpers.join(_(', ')) }),
+      ].filter((part) => part !== undefined),
+    )
+    const stopLine = reason
+      ? by === 'panel'
+        ? _('Panel → work line: stop ({{reason}}); {{what}}.', { reason: firstLine(reason, 80), what })
+        : _('Talk line → work line: stop ({{reason}}); {{what}}.', { reason: firstLine(reason, 80), what })
+      : by === 'panel'
+        ? _('Panel → work line: stop; {{what}}.', { what })
+        : _('Talk line → work line: stop; {{what}}.', { what })
     this.deps.log.add({
       kind: 'relay',
       ...(by === 'talk' ? { agent: 'talk', ...at } : {}),
-      text: `${by === 'panel' ? '面板' : '对话线'} → 干活线：停${reason ? `（${firstLine(reason, 80)}）` : ''}。${what.join('，')}。`,
+      text: stopLine,
       detail: describeEvent(note),
       relay: { type: 'stop', from: by, to: 'work', quotes: said.length },
       ...(error !== undefined ? { isError: true } : {}),
@@ -776,7 +801,7 @@ export class Lines {
       kind: 'relay',
       agent: 'work',
       ...at,
-      text: `干活线 → 对话线（${NOTE_WORD[kind]}${quiet || spinning ? '，只作背景，没有叫醒它' : ''}）：${line}`,
+      text: quiet || spinning ? _('Work line → talk line ({{kind}}, background only, did not wake it): {{text}}', { kind: t(NOTE_WORD[kind]), text: line }) : _('Work line → talk line ({{kind}}): {{text}}', { kind: t(NOTE_WORD[kind]), text: line }),
       ...(line !== text ? { detail: text } : {}),
       relay: { type: kind, from: 'work', to: 'talk', ...(progress && waiting !== undefined ? { waiting } : {}) },
       ...(kind === 'trouble' ? { isError: true } : {}),
@@ -795,7 +820,7 @@ export class Lines {
     try {
       this.deps.persist?.links?.save(this.links)
     } catch (e) {
-      console.error('[lines] 保存两条线之间的状态失败：', e instanceof Error ? e.message : e)
+      console.error('[lines] could not save the state between the two lines:', e instanceof Error ? e.message : e)
     }
   }
 
@@ -805,41 +830,48 @@ export class Lines {
    * 干活线开的、还没结束的任务现在各是什么样（一行一个）：在跑的带着进度和已经跑了多久，排队的写明还没开始。
    * 要问一次身体的任务列表；问不到时只有编号和类型。
    */
-  private async ownTasks(peek: LinePeek, now: number): Promise<{ zh: string[]; en: string[] }> {
-    if (peek.trackedTasks.length === 0) return { zh: [], en: [] }
+  private async ownTasks(peek: LinePeek, now: number): Promise<{ local: string[]; en: string[] }> {
+    if (peek.trackedTasks.length === 0) return { local: [], en: [] }
     let list: TaskList | undefined
     try {
       list = await this.deps.bridge.taskList(this.deps.settings('work').botName)
     } catch {
       list = undefined
     }
-    const zh: string[] = []
+    const local: string[] = []
     const en: string[] = []
     for (const id of peek.trackedTasks) {
       const known = peek.taskTypes[id]
       const active = list?.active?.id === id ? list.active : undefined
       const queued = (list?.queue ?? []).find((t) => t.id === id)
       const type = active?.type ?? queued?.type ?? known
-      const name = `${id}${type ? `（${type}）` : ''}`
+      const task = type ? _('{{id}} ({{type}})', { id, type }) : id
       const nameEn = `${id}${type ? ` (${type})` : ''}`
       if (!list) {
-        zh.push(`它开的任务 ${name}：还没结束（身体的任务列表现在读不到）。`)
+        local.push(_("Its task {{task}}: not ended yet (the body's task list cannot be read right now).", { task }))
         en.push(`its task ${nameEn}: not ended yet (the body's task list cannot be read right now)`)
       } else if (active) {
         const p = active.progress
         const done = p && typeof p.done === 'number' && typeof p.total === 'number' ? `${p.done}/${p.total}` : undefined
         const seconds = active.startedAt !== undefined ? Math.max(0, Math.round((now - active.startedAt) / 1000)) : undefined
-        zh.push(`它开的任务 ${name}：在跑${done ? `，进度 ${done}` : ''}${p?.phase ? `（${p.phase}）` : ''}${seconds !== undefined ? `，已经跑了 ${seconds} 秒` : ''}。`)
+        local.push(
+          _('Its task {{task}}: running{{progress}}{{phase}}{{time}}.', {
+            task,
+            progress: done ? _(', progress {{done}}', { done }) : '',
+            phase: p?.phase ? _(' ({{phase}})', { phase: p.phase }) : '',
+            time: seconds !== undefined ? _(', running for {{seconds}} s', { seconds }) : '',
+          }),
+        )
         en.push(`its task ${nameEn}: running${done ? `, ${done}` : ''}${p?.phase ? ` (${p.phase})` : ''}${seconds !== undefined ? `, for ${seconds} s` : ''}`)
       } else if (queued) {
-        zh.push(`它开的任务 ${name}：排着队，还没开始。`)
+        local.push(_('Its task {{task}}: queued, not started yet.', { task }))
         en.push(`its task ${nameEn}: queued, not started yet`)
       } else {
-        zh.push(`它开的任务 ${name}：还没看到结束，身体的任务列表里已经没有它（结束的消息多半马上就到）。`)
+        local.push(_('Its task {{task}}: its end has not been seen yet, though the body no longer lists it (the end event is probably about to arrive).', { task }))
         en.push(`its task ${nameEn}: its end has not been seen yet, though the body no longer lists it (the event is probably about to arrive)`)
       }
     }
-    return { zh, en }
+    return { local, en }
   }
 
   /**
@@ -850,31 +882,52 @@ export class Lines {
     const peek = this.work.peek()
     const { state } = peek
     const routine = peek.routine?.status === 'running' ? peek.routine : undefined
-    const own = (await this.ownTasks(peek, now)).zh
+    const own = (await this.ownTasks(peek, now)).local
     const lines: string[] = []
     if (state.turn) {
       // 到了步数上限以后多给的那一步：它在写收尾的话，写完这一轮就结束
-      const closing = state.turn.steps >= state.turn.maxSteps ? `（到了每轮 ${state.turn.maxSteps} 步的上限，这是收尾的一步：不能调工具，写完这一轮就结束）` : ''
-      const doing = state.model.state === 'thinking' ? `正在想第 ${state.model.step ?? state.turn.steps + 1} 步${closing}` : `正在执行第 ${state.turn.steps} 步要的工具`
-      lines.push(`干活线：在忙。第 ${state.turn.id} 轮（${ago(now, state.turn.startedAt)}开始，起因：${state.turn.about}），已经想完 ${state.turn.steps} 步，${doing}。`)
+      const closing = state.turn.steps >= state.turn.maxSteps ? _(' (it reached the {{max}}-step limit per turn, so this is the wrap-up step: no tools, and the turn ends once it has written)', { max: state.turn.maxSteps }) : ''
+      const doing = state.model.state === 'thinking' ? _('thinking about step {{step}}{{closing}}', { step: state.model.step ?? state.turn.steps + 1, closing }) : _('running the tools step {{step}} asked for', { step: state.turn.steps })
+      lines.push(_('Work line: busy. Turn {{turn}} (started {{ago}}, because of: {{about}}); {{steps}} thought through, now {{doing}}.', { turn: state.turn.id, ago: ago(now, state.turn.startedAt), about: state.turn.about, steps: stepsText(state.turn.steps), doing }))
     } else if (state.model.outage) {
-      lines.push(`干活线：模型接口故障（连着失败 ${state.model.outage.failures} 次：${firstLine(state.model.outage.lastError, 160)}），${state.pending > 0 ? `有 ${state.pending} 件事等着，` : ''}过一会儿自动再试。`)
+      const { failures } = state.model.outage
+      const failed = failures === 1 ? _('failed once') : _('failed {{count}} times in a row', { count: failures })
+      const pending = state.pending === 0 ? '' : state.pending === 1 ? _('1 event is waiting and ') : _('{{count}} events are waiting and ', { count: state.pending })
+      lines.push(_('Work line: model interface failing ({{failed}}: {{error}}); {{pending}}it tries again by itself in a while.', { failed, error: firstLine(state.model.outage.lastError, 160), pending }))
     } else if (own.length > 0 || routine) {
       // 它没有在想，但它的事没完：在等自己开的任务或例程。那些一结束它自己会被叫醒，这是事实，写给对话线看
-      lines.push(`干活线：还在干，这会儿没有在想——在等它自己开的${own.length > 0 ? '任务' : '例程'}结束。${own.length > 0 ? '任务' : '例程'}一结束（做完、失败或被取消）它自己会被叫醒接着做，不需要提醒。${state.pending > 0 ? `有 ${state.pending} 件事刚到，它马上开始想。` : ''}`)
+      const waitingFor =
+        own.length > 0
+          ? _('Work line: still at work, not thinking right now — waiting for a task it started to end. Once the task ends (done, failed or canceled) it is woken by itself and carries on; no reminder is needed.')
+          : _('Work line: still at work, not thinking right now — waiting for a routine it started to end. Once the routine ends (done, failed or canceled) it is woken by itself and carries on; no reminder is needed.')
+      const pending = state.pending === 0 ? '' : state.pending === 1 ? _('1 event has just arrived; it starts thinking right away.') : _('{{count}} events have just arrived; it starts thinking right away.', { count: state.pending })
+      lines.push(sentences(waitingFor, pending))
     } else {
       const last = peek.lastTurn
-      const how = last ? `上一轮（第 ${last.id} 轮）${ago(now, last.endedAt)}${last.how === 'halted' ? '被叫停' : last.how === 'limit' ? '到步数上限被截断' : last.how === 'failed' ? '因为模型接口出错中断' : '结束'}` : '大脑启动以后它还没有做过事'
-      lines.push(`干活线：空闲，没有在想（${how}）；身体上没有它开的任务，也没有例程在跑。${state.pending > 0 ? `有 ${state.pending} 件事刚到，马上开始。` : ''}`)
+      const how = !last
+        ? _('it has done nothing since the brain started')
+        : last.how === 'halted'
+          ? _('its last turn (turn {{turn}}) was stopped {{ago}}', { turn: last.id, ago: ago(now, last.endedAt) })
+          : last.how === 'limit'
+            ? _('its last turn (turn {{turn}}) was cut off at the step limit {{ago}}', { turn: last.id, ago: ago(now, last.endedAt) })
+            : last.how === 'failed'
+              ? _('its last turn (turn {{turn}}) broke off on a model interface error {{ago}}', { turn: last.id, ago: ago(now, last.endedAt) })
+              : _('its last turn (turn {{turn}}) ended {{ago}}', { turn: last.id, ago: ago(now, last.endedAt) })
+      const pending = state.pending === 0 ? '' : state.pending === 1 ? _('1 event has just arrived; it starts right away.') : _('{{count}} events have just arrived; it starts right away.', { count: state.pending })
+      lines.push(sentences(_('Work line: idle, not thinking ({{how}}); no task of its own is on the body and no routine is running.', { how }), pending))
     }
-    if (state.turn && state.pending > 0) lines.push(`  还有 ${state.pending} 件新到的事它下一步会看到。`)
+    if (state.turn && state.pending > 0) {
+      lines.push(`  ${state.pending === 1 ? _('It sees 1 newly arrived event at its next step.') : _('It sees {{count}} newly arrived events at its next step.', { count: state.pending })}`)
+    }
     for (const line of own) lines.push(`  ${line}`)
     if (routine) {
-      lines.push(`  例程 ${routine.id}（${routine.name}）在后台跑：已调 ${routine.calls} 次工具，开了 ${routine.actions} 个任务，${ago(now, routine.startedAt)}开始。`)
+      lines.push(`  ${_('Routine {{id}} ({{name}}) is running in the background: tool calls so far: {{calls}}, tasks started: {{tasks}}, started {{ago}}.', { id: routine.id, name: routine.name, calls: routine.calls, tasks: routine.actions, ago: ago(now, routine.startedAt) })}`)
     }
-    if (this.links.waiting) lines.push(`  它在等你回答（${ago(now, this.links.waiting.since)}问的）：${shown(this.links.waiting.text, 300)}`)
+    if (this.links.waiting) lines.push(`  ${_('It is waiting for your answer (asked {{ago}}): {{text}}', { ago: ago(now, this.links.waiting.since), text: shown(this.links.waiting.text, 300) })}`)
     const report = this.links.lastReport
-    if (report && !(this.links.waiting && report.type === 'question')) lines.push(`  它最近一次送来的（${NOTE_WORD[report.type]}，${ago(now, report.time)}）：${shown(report.text, 200)}`)
+    if (report && !(this.links.waiting && report.type === 'question')) {
+      lines.push(`  ${_('The last thing it sent ({{kind}}, {{ago}}): {{text}}', { kind: t(NOTE_WORD[report.type]), ago: ago(now, report.time), text: shown(report.text, 200) })}`)
+    }
     // 对话线派出去的子思维：在想的那几个（没有就不写）
     const helpers = this.helpers.stateLines(now)
     if (helpers.length > 0) lines.push(helpers)

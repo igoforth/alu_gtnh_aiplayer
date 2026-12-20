@@ -7,6 +7,7 @@
 // 谁收哪些事件、两条线之间怎么往来由 agent/lines.ts 接上（deps.links）。
 
 import type { BridgeApi } from '../bridge/api.ts'
+import { N_, _, t } from '../i18n/agent.ts'
 import { LlmError, keepLatestImages, textOf } from '../llm/index.ts'
 import type { GenerateRequest, GenerateResult, LlmClient, Message, TextPart, ToolResultPart, UserPart } from '../llm/index.ts'
 import type { ActivityInput, ActivityLog, ActivityModelCall } from '../store/activity-log.ts'
@@ -27,7 +28,7 @@ import { HARD_LIMIT_SHARE, compactHistory, contextTokens, estimateTokens, histor
 import type { CompactResult, ContextGauge, TurnRange } from './compaction.ts'
 import { buildSnapshot, composeArrivals, composeTurnMessage, manualStatusLine, manualsInContext, talkClosing } from './context.ts'
 import type { PendingReminder } from './context.ts'
-import { agoText, describeEvent, eventLine, isHumanInput } from './events.ts'
+import { agoText, clauses, describeEvent, eventLine, isHumanInput, modelCallsText, sentences } from './events.ts'
 import type { AgentEvent, SaidEvent, WorkerNote } from './events.ts'
 import { buildSystemPrompt } from './prompt.ts'
 import { RoutineRunner, describeRoutine } from './routine.ts'
@@ -289,15 +290,25 @@ export interface LastCall {
 
 /** model_call 那条日志的一行字。 */
 export function modelCallText(call: ActivityModelCall): string {
-  const what = call.purpose === 'compact' ? '压缩历史' : `第 ${call.step ?? '?'} 步${call.final ? '（收尾）' : ''}`
-  if (call.state === 'thinking') return `${what}：模型在想…`
-  const seconds = `${((call.ms ?? 0) / 1000).toFixed(1)} 秒`
-  if (call.state === 'failed') return `${what}：模型调用失败（${call.errorKind ?? 'unknown'}，${seconds}）：${call.error ?? ''}`
-  if (call.state === 'halted') return `${what}：想到一半被叫停了（${seconds}）`
-  const cache = call.cacheReadTokens !== undefined && call.cacheReadTokens > 0 ? `（缓存命中 ${call.cacheReadTokens}）` : ''
+  const step = call.step ?? '?'
+  const what = call.purpose === 'compact' ? _('Compacting history') : call.final ? _('Step {{step}} (wrap-up)', { step }) : _('Step {{step}}', { step })
+  if (call.state === 'thinking') return _('{{what}}: the model is thinking…', { what })
+  const seconds = _('{{seconds}} s', { seconds: ((call.ms ?? 0) / 1000).toFixed(1) })
+  if (call.state === 'failed') return _('{{what}}: the model call failed ({{kind}}, {{seconds}}): {{error}}', { what, kind: call.errorKind ?? 'unknown', seconds, error: call.error ?? '' })
+  if (call.state === 'halted') return _('{{what}}: stopped partway through thinking ({{seconds}})', { what, seconds })
+  const cache = call.cacheReadTokens !== undefined && call.cacheReadTokens > 0 ? _(' ({{tokens}} from cache)', { tokens: call.cacheReadTokens }) : ''
+  const tools = call.toolCalls ?? 0
   const how =
-    call.stop === 'tool_calls' ? `要调 ${call.toolCalls ?? 0} 个工具` : call.stop === 'truncated' ? '被输出上限截断了' : call.stop === 'end' ? '说完了' : '结束了'
-  return `${what}：${seconds}，输入 ${call.inputTokens ?? '?'}${cache} / 输出 ${call.outputTokens ?? '?'} token，${how}`
+    call.stop === 'tool_calls'
+      ? tools === 1
+        ? _('wants to call 1 tool')
+        : _('wants to call {{count}} tools', { count: tools })
+      : call.stop === 'truncated'
+        ? _('cut off by the output limit')
+        : call.stop === 'end'
+          ? _('done talking')
+          : _('ended')
+  return _('{{what}}: {{seconds}}, {{input}}{{cache}} in / {{output}} out tokens, {{how}}', { what, seconds, input: call.inputTokens ?? '?', cache, output: call.outputTokens ?? '?', how })
 }
 
 /** 模型这一头现在在干什么（面板页头用）。 */
@@ -377,17 +388,18 @@ const PEEK_RESULT_CHARS = 600
  * 对话线：大脑升级成“写的字不进游戏、说话用 say”以后，历史里还有那以前的轮（那时写的字就是在公共聊天里说的话）。
  * 下一轮作为背景告诉它一次。
  */
-export const TEXT_NOT_SAID_NOTE =
-  '[系统] 大脑升级了：从现在起，你写的字不再说进游戏聊天，只有主人在面板上看得到。要在游戏里说话，用 say（所有人都看到）或 whisper（只有那个人看到）。历史里在这之前的那些轮，那时写的字就是在公共聊天里说出去的话。'
+export const TEXT_NOT_SAID_NOTE = N_(
+  '[System] The brain has been upgraded: from now on, the text you write is no longer said in the game chat; only your owner sees it, on the panel. To speak in the game, use say (everyone sees it) or whisper (only that person sees it). In the earlier turns in your history, the text you wrote was what was said in public chat.',
+)
 
 // 没叫到名字（not_addressed）的那一句带着对话窗口多长、他上次和它说上话是多久以前，由 notAddressedNote 写
 const NOT_WOKEN_NOTES: Partial<Record<WakeDecision['reason'], string>> = {
-  not_owner: '没有叫醒模型：说话的人不在主人名单里。',
-  other_bot: '没有叫醒模型：这是另一个 bot 说的。',
-  stale: '没有叫醒模型：这是断线期间的旧消息。',
-  bot_offline: '没有叫醒模型：它现在不在线。',
-  self_canceled: '没有叫醒模型：这是它自己（或主人在面板上）取消的任务。',
-  failure_streak: '没有叫醒模型：任务已经接连失败太多次，等人介入。',
+  not_owner: N_('Did not wake the model: the speaker is not on the owner list.'),
+  other_bot: N_('Did not wake the model: another bot said this.'),
+  stale: N_('Did not wake the model: this is an old message from while the connection was down.'),
+  bot_offline: N_('Did not wake the model: it is not online right now.'),
+  self_canceled: N_('Did not wake the model: this task was canceled by the bot itself (or by the owner on the panel).'),
+  failure_streak: N_('Did not wake the model: tasks have failed too many times in a row; waiting for someone to step in.'),
 }
 
 /**
@@ -398,9 +410,15 @@ const NOT_WOKEN_NOTES: Partial<Record<WakeDecision['reason'], string>> = {
 function closingNote(max: number, speaking: readonly string[], who?: string): string {
   const what =
     speaking.length > 0
-      ? `这一步里只有 ${speaking.join('、')} 会执行（照常说进游戏），写的字照常只给主人在面板上看；调别的工具不会执行。`
-      : '这一步调不了工具（调了也不会执行）；写的字和一轮结束时留下的话一样，送给对话线。'
-  return `[系统] 这一轮到了每轮 ${max} 步的上限。再给你一步收尾，这一步之后这一轮就结束了，没做完的要等下次被叫醒才能接着做。${what}${who ? `\n${who}` : ''}`
+      ? _('In this step only {{tools}} will run (spoken in the game as usual); the text you write is still only for your owner, on the panel. Any other tool you call will not run.', { tools: speaking.join(_(', ')) })
+      : _('No tools can be called in this step (any you call will not run); the text you write goes to the talk line, the same as what you leave at the end of a turn.')
+  const note = _('[System] This turn has reached the {{max}}-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. {{what}}', { max, what })
+  return `${note}${who ? `\n${who}` : ''}`
+}
+
+/** A range of earlier turns, as the compaction lines in the activity log name it. */
+function turnRange(r: { from: number; to: number; turns: number }): string {
+  return r.turns === 1 ? _('1 earlier turn (turns {{from}}–{{to}})', { from: r.from, to: r.to }) : _('{{turns}} earlier turns (turns {{from}}–{{to}})', { turns: r.turns, from: r.from, to: r.to })
 }
 
 /** 收尾那一步里调的、不在 speaking 里的工具：不执行，结果里照实说。 */
@@ -412,9 +430,11 @@ function closingRefusal(speaking: readonly string[]): string {
  * 一轮结束后图一张都不留（见 HistoryStore.appendTurn），所以这只管一轮之内。
  */
 export const LIVE_IMAGES_MAX = 4
-const BUDGET_NOTE = '[系统] 今天的模型用量到上限了，这一轮到此为止。'
-const RESTART_NOTE = '大脑刚重启过。下面这些事是重启前收到的，可能已经处理了一部分；先看当前状态，再决定还要不要做。'
-const HALT_NOTE = '[系统] 这一轮在这里被叫停了：身体的任务和例程都已经取消，后面没有再执行任何工具。'
+const BUDGET_NOTE = N_("[System] Today's model usage has reached its limit; this turn ends here.")
+const RESTART_NOTE = N_('The brain has just restarted. The events below arrived before the restart and may have been partly handled already; look at the current state first, then decide whether they still need doing.')
+const HALT_NOTE = N_("[System] This turn was stopped here: the body's tasks and routine have been canceled, and no more tools were run after this point.")
+/** A line as the subject of a sentence. */
+const LINE_SUBJECT: Record<LineName, string> = { talk: N_('The talk line'), work: N_('The work line') }
 const NOT_RUN_SHUTDOWN = 'Not executed: the brain is shutting down.'
 const NOT_RUN_HALTED = 'Not executed: you were stopped (stop_work) before this call ran.'
 
@@ -610,7 +630,9 @@ export class Agent {
         // 那以前的数据：历史里有那时的轮（写的字就是说出去的话），就在下一轮告诉它一次
         const h = deps.history.get()
         this.textNotSaidTold = h.turns.length === 0 && h.summary.length === 0
-        if (!this.textNotSaidTold) this.log.add({ kind: 'info', text: '大脑升级：从这次启动起，对话线写的字不再说进游戏聊天，只在面板上给主人看；在游戏里说话用 say、whisper。它的下一轮会告诉它一次。' })
+        if (!this.textNotSaidTold) {
+          this.log.add({ kind: 'info', text: _('Brain upgrade: from this start on, the text the talk line writes is no longer said in the game chat; it is shown only to the owner, on the panel. To speak in the game it uses say or whisper. It will be told once, in its next turn.') })
+        }
       }
     }
     if (saved) {
@@ -620,7 +642,7 @@ export class Agent {
       const queue = saved.queue.filter((ev) => ev.type !== 'todo')
       if (queue.length > 0) {
         this.pending = [
-          { type: 'notice', time: this.now(), wake: true, text: RESTART_NOTE },
+          { type: 'notice', time: this.now(), wake: true, text: t(RESTART_NOTE) },
           ...queue,
         ]
       }
@@ -646,7 +668,7 @@ export class Agent {
     this.bg?.abort.abort()
     this.bg = undefined
     // 正在跑的例程停下：它正等着的任务取消掉（等这次取消发出去，最多两秒），“它停在哪”排进下次启动要处理的事里
-    if (this.routine?.stop('the brain was shut down or restarted', '大脑停了或者重启了')) {
+    if (this.routine?.stop('the brain was shut down or restarted', _('the brain stopped or restarted'))) {
       let giveUp: NodeJS.Timeout | undefined
       await Promise.race([this.routine.whenCanceled(), new Promise<void>((resolve) => (giveUp = setTimeout(resolve, 2000)))])
       clearTimeout(giveUp)
@@ -728,8 +750,8 @@ export class Agent {
         void this.trouble(
           'failure_streak',
           false,
-          '我这边任务连着失败好几次了，先停下，等人来看看。',
-          `身体的任务已经接连失败 ${this.failureStreak} 次，干活线不再为任务失败自动醒来（免得一直空转）。最近一次：${firstLine(describeEvent(ev), 300)}。带话给它（tell_worker）它会接着处理。`,
+          _("My tasks have failed several times in a row, so I'm stopping for now until someone takes a look."),
+          _("The body's tasks have failed {{count}} times in a row, so the work line no longer wakes up by itself when a task fails (so that it does not keep spinning). The last one: {{last}}. Pass it a message (tell_worker) and it will carry on.", { count: this.failureStreak, last: firstLine(describeEvent(ev), 300) }),
         )
       }
       if (ev.type === 'task_ended' || ev.type === 'halted') this.persist()
@@ -771,7 +793,7 @@ export class Agent {
         type: 'notice',
         time: this.now(),
         wake: false,
-        text: '游戏服务器重启过，大脑已经重新连上。重启前没做完的任务，身体会自己从头重新开始：区域任务只是接着做，但 withdraw 会再取一份、haul 手上的那趟货会留在你身上。',
+        text: _('The game server restarted and the brain has reconnected. The body restarts the tasks that were unfinished before the restart from the beginning by itself: area tasks just carry on, but withdraw takes out another batch, and the load a haul was carrying stays on you.'),
       })
     }
     if (this.tracked.size === 0) return
@@ -792,7 +814,7 @@ export class Agent {
             type: 'notice',
             time: this.now(),
             wake: true,
-            text: `任务 ${id} 已经不在任务列表里了，结果不清楚（可能是断线期间结束的）。先用 task_status 和 get_status 看看现在的情况。`,
+            text: _('Task {{id}} is no longer in the task list and its outcome is unknown (it may have ended while the connection was down). Look at the current situation with task_status and get_status first.', { id }),
           })
         }
       }
@@ -839,27 +861,31 @@ export class Agent {
 
   /** 面板上主人点了“停止例程”。没有在跑的返回 false。 */
   stopRoutine(): boolean {
-    return this.routine?.stop('your owner stopped it on the control panel', '主人在面板上停的') ?? false
+    return this.routine?.stop('your owner stopped it on the control panel', _('the owner stopped it on the panel')) ?? false
   }
 
   /** 例程结束了：记一笔，叫醒模型，把它的情况和日志给模型看。 */
   private routineEnded(view: RoutineView): void {
     this.deps.links?.outside?.()
     const text = describeRoutine(view, this.now())
-    this.log.add({ kind: view.status === 'done' ? 'info' : 'error', text: `例程 ${view.id}（${view.name}）${view.status === 'done' ? `跑完了：调了 ${view.calls} 次工具，开了 ${view.actions} 个任务` : `停了：${view.endingText ?? view.ending ?? ''}`}`, detail: text, source: 'routine', runId: view.id, ...(view.run ? { run: view.run } : {}) })
+    const ended =
+      view.status === 'done'
+        ? _('Routine {{id}} ({{name}}) finished (tool calls: {{calls}}, tasks started: {{tasks}})', { id: view.id, name: view.name, calls: view.calls, tasks: view.actions })
+        : _('Routine {{id}} ({{name}}) stopped: {{ending}}', { id: view.id, name: view.name, ending: view.endingText ?? view.ending ?? '' })
+    this.log.add({ kind: view.status === 'done' ? 'info' : 'error', text: ended, detail: text, source: 'routine', runId: view.id, ...(view.run ? { run: view.run } : {}) })
     if (this.quietRoutineEnd) {
       // 总停止停掉的：它停在哪留给模型以后看，不为这个叫醒它
-      this.pushBackground({ type: 'notice', time: this.now(), wake: false, text: `被叫停时你的例程还在跑，已经一起停下（它做了的事不会撤销，正在做的那个任务取消了）：\n${text}` })
+      this.pushBackground({ type: 'notice', time: this.now(), wake: false, text: _('Your routine was still running when you were stopped, so it was stopped too (what it did is not undone; the task it was on was canceled):\n{{routine}}', { routine: text }) })
       this.persist()
       return
     }
     if (this.stopped) {
       // 大脑在退出：这件事连同排着的事一起落盘，下次启动再告诉模型
-      this.pending.push({ type: 'notice', time: this.now(), wake: true, text: `大脑重启的时候你的例程还没跑完，已经停下（它做了的事不会撤销，正在做的那个任务取消了）。看完日志和现场，再决定要不要重新开一个：\n${text}` })
+      this.pending.push({ type: 'notice', time: this.now(), wake: true, text: _('Your routine had not finished when the brain restarted, so it was stopped (what it did is not undone; the task it was on was canceled). Look at its log and the scene, then decide whether to start a new one:\n{{routine}}', { routine: text }) })
       this.persist()
       return
     }
-    this.handleEvent({ type: 'notice', time: this.now(), wake: true, text: `你启动的例程有结果了，看完决定下一步（它做了的事不会撤销）：\n${text}` })
+    this.handleEvent({ type: 'notice', time: this.now(), wake: true, text: _('The routine you started has an outcome; read it and decide what to do next (what it did is not undone):\n{{routine}}', { routine: text }) })
   }
 
   /**
@@ -971,7 +997,7 @@ export class Agent {
     const routineTask = routineNow?.current?.taskId
     this.quietRoutineEnd = true
     try {
-      this.routine?.stop('everything was stopped (stop_work)', '全部停下的时候一起停的')
+      this.routine?.stop('everything was stopped (stop_work)', _('stopped along with everything else'))
     } finally {
       this.quietRoutineEnd = false
     }
@@ -1001,7 +1027,7 @@ export class Agent {
   /** 接手别处挪来的、还没处理的事（和重启前留下的一样对待）。 */
   adoptPending(events: readonly AgentEvent[]): void {
     if (events.length === 0) return
-    if (this.pending.length === 0) this.pending.push({ type: 'notice', time: this.now(), wake: true, text: RESTART_NOTE })
+    if (this.pending.length === 0) this.pending.push({ type: 'notice', time: this.now(), wake: true, text: t(RESTART_NOTE) })
     this.pending.push(...events)
     this.persist()
     this.schedule()
@@ -1066,7 +1092,7 @@ export class Agent {
       await this.runTurn()
     } catch (e) {
       // 走到这里是程序自己的毛病，不是模型或游戏的。记下来，别让一轮的失败把进程带走。
-      this.log.add({ kind: 'error', text: `这一轮内部出错：${e instanceof Error ? (e.stack ?? e.message) : String(e)}` })
+      this.log.add({ kind: 'error', text: _('This turn hit an internal error: {{error}}', { error: e instanceof Error ? (e.stack ?? e.message) : String(e) }) })
       this.background = [...this.inFlight, ...this.background].slice(-BACKGROUND_MAX)
       this.inFlight = []
     } finally {
@@ -1126,17 +1152,22 @@ export class Agent {
     const modelName = this.deps.modelName?.()
     const canSee = this.deps.canSeeImages?.() === true
     if (!llm) {
-      this.log.add({ kind: 'error', text: `${talk ? '对话线' : '干活线'}还没有可用的模型服务，这些事没法处理。请到面板“设置”里的“模型”页添加并选中一个。` })
+      this.log.add({ kind: 'error', text: _('{{line}} has no model service available yet, so these events cannot be handled. Add one and select it in the "Models" section of the panel\'s "Settings" page.', { line: t(LINE_SUBJECT[this.line]) }) })
       if (!talk || humanTriggered) {
-        await this.trouble('no_model', fromGame(), '我还没接上模型，现在没法思考，得有人去面板配一下。', '干活线还没有可用的模型（面板“设置”里的“模型”页里没有给它选上），交给它的事没有处理，身体不会动。')
+        await this.trouble(
+          'no_model',
+          fromGame(),
+          _("I'm not connected to a model yet, so I can't think right now. Someone needs to set one up on the panel."),
+          _('The work line has no model available yet (none is selected for it in the "Models" section of the panel\'s "Settings" page), so what was handed to it has not been handled and the body will not move.'),
+        )
       }
       giveBack()
       return
     }
     if (this.overBudget(settings)) {
-      this.log.add({ kind: 'error', text: `今天的 token 用量已到上限（${settings.dailyTokenLimit}，两条线合计），这些事没有处理。` })
+      this.log.add({ kind: 'error', text: _("Today's token usage has reached its limit ({{limit}}, the two lines together); these events were not handled.", { limit: settings.dailyTokenLimit }) })
       // 干活线不另外报：额度是两条线合计的，对话线这时也想不了
-      if (talk && humanTriggered) await this.trouble('budget', fromGame(), '我今天的模型额度用完了，明天再说，或者让主人去面板调一下上限。', '')
+      if (talk && humanTriggered) await this.trouble('budget', fromGame(), _("I've used up today's model allowance. Let's pick this up tomorrow, or ask my owner to raise the limit on the panel."), '')
       giveBack()
       return
     }
@@ -1167,14 +1198,16 @@ export class Agent {
     const workerLine = talk ? await links?.workerLine?.(startedAt) : undefined
     const stateText = [snapshot.text, workerLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
     // 对话线：大脑升级以后头一轮，背景里告诉它写的字不再说进游戏（只告诉一次，见 textNotSaidTold）
-    const shownBackground: AgentEvent[] = talk && !this.textNotSaidTold ? [{ type: 'notice', time: startedAt, wake: false, text: TEXT_NOT_SAID_NOTE }, ...background] : background
+    const shownBackground: AgentEvent[] = talk && !this.textNotSaidTold ? [{ type: 'notice', time: startedAt, wake: false, text: t(TEXT_NOT_SAID_NOTE) }, ...background] : background
     // 对话线：消息最后一句写明这一轮是谁、在哪跟它说的，它写的字谁看得到（离它下笔最近）
     const userText = composeTurnMessage(triggers, shownBackground, stateText, startedAt, talk ? talkClosing(triggers) : undefined)
     const turnMessages: Message[] = [{ role: 'user', content: [{ type: 'text', text: userText }] }]
     this.log.add({
       kind: 'turn',
       turn: turnId,
-      text: `第 ${turnId} 轮开始${modelName ? `（${modelName}）` : ''}：${triggers.map((e) => firstLine(describeEvent(e), 40)).join('；')}`,
+      text: modelName
+        ? _('Turn {{turn}} started ({{model}}): {{events}}', { turn: turnId, model: modelName, events: triggers.map((e) => firstLine(describeEvent(e), 40)).join(_('; ')) })
+        : _('Turn {{turn}} started: {{events}}', { turn: turnId, events: triggers.map((e) => firstLine(describeEvent(e), 40)).join(_('; ')) }),
       detail: userText,
     })
     this.turnTrace = { turn: turnId, instruction: triggers.map((e) => eventLine(e, startedAt)).join('\n'), calls: [], tasks: new Map() }
@@ -1235,7 +1268,11 @@ export class Agent {
       this.turnSaid.push(...events.filter(isHumanInput))
       if (this.turnTrace) this.turnTrace.instruction += `\n${events.map((e) => eventLine(e, this.now())).join('\n')}`
       for (const ev of events) if (ev.type === 'task_ended' || ev.type === 'task_started') this.traceTask(ev.task)
-      this.log.add({ kind: 'info', turn: turnId, text: `这一步期间新到的 ${events.length} 件事接在工具结果后面交给模型了（算在这一轮里，不另开一轮）。`, detail: part.text })
+      const passed =
+        events.length === 1
+          ? _('1 event that arrived during this step was passed to the model after the tool results (it counts as part of this turn; no new turn is started).')
+          : _('{{count}} events that arrived during this step were passed to the model after the tool results (they count as part of this turn; no new turn is started).', { count: events.length })
+      this.log.add({ kind: 'info', turn: turnId, text: passed, detail: part.text })
       this.persist()
     }
     // 接进来了、模型却没看到（这次调用失败、进程要停）：从这一轮里拿掉，原样放回队列最前面。
@@ -1259,21 +1296,22 @@ export class Agent {
     // 被叫停了（干活线）：做过的几步留在历史里并写明停在这里；一步都没想成的，要处理的事留作背景，不重做
     const haltedHere = (): void => {
       if (steps > 0) {
-        appendNote(HALT_NOTE)
+        appendNote(t(HALT_NOTE))
         saveTurn()
       } else {
         giveBack()
       }
       this.lastTurn = { id: turnId, endedAt: this.now(), steps, how: 'halted' }
-      this.log.add({ kind: 'turn', turn: turnId, text: `第 ${turnId} 轮被叫停了（调了 ${steps} 次模型${modelName ? `，${modelName}` : ''}）` })
+      const calls = modelCallsText(steps)
+      this.log.add({ kind: 'turn', turn: turnId, text: modelName ? _('Turn {{turn}} was stopped ({{calls}}, {{model}})', { turn: turnId, calls, model: modelName }) : _('Turn {{turn}} was stopped ({{calls}})', { turn: turnId, calls }) })
       this.turnNow = undefined
     }
 
     for (;;) {
       if (this.halting) return haltedHere()
       if (steps > 0 && this.overBudget(settings)) {
-        appendNote(BUDGET_NOTE)
-        this.log.add({ kind: 'error', turn: turnId, text: '今天的 token 用量到上限了，这一轮提前结束。' })
+        appendNote(t(BUDGET_NOTE))
+        this.log.add({ kind: 'error', turn: turnId, text: _("Today's token usage has reached its limit; this turn ends early.") })
         break
       }
       // 收尾那一步不接新到的事：那一步里它做不了事（对话线只能说话，干活线只能写字），接进来就等于把它们算成这一轮办过了。
@@ -1300,7 +1338,7 @@ export class Agent {
         }
         if (e.kind === 'context_length' && !compactedForContext) {
           compactedForContext = true
-          this.log.add({ kind: 'info', turn: turnId, text: '模型说上下文太长，先压缩历史再试一次。' })
+          this.log.add({ kind: 'info', turn: turnId, text: _('The model says the context is too long; compacting the history first, then trying again.') })
           await this.forceCompact(this.compactor(llm, turnId), signal)
           prior = this.priorMessages()
           continue
@@ -1312,14 +1350,14 @@ export class Agent {
         } else if (e.kind === 'context_length') {
           // 这一轮自己就超长了，存下来只会让后面每一轮都失败
           giveBack()
-          this.log.add({ kind: 'error', turn: turnId, text: '这一轮的内容本身超出了模型的上下文，已放弃这一轮。' })
+          this.log.add({ kind: 'error', turn: turnId, text: _("This turn's own content is larger than the model's context, so the turn was given up.") })
         } else {
           saveTurn()
           this.pending.unshift({
             type: 'notice',
             time: this.now(),
             wake: true,
-            text: '上一轮做到一半时模型接口出错中断了。先看当前状态和任务情况，再决定要不要接着做。',
+            text: _('The last turn broke off partway through on a model interface error. Look at the current state and the tasks first, then decide whether to carry on.'),
           })
         }
         return
@@ -1401,7 +1439,7 @@ export class Agent {
             const scenes = entry.pictures.filter((_, n) => images[n]!.blocks !== undefined)
             if (scenes.length > 0) entry.scenes = scenes
           } catch (e) {
-            this.log.add({ kind: 'error', turn: turnId, text: `工具结果带的图没存下来（面板上看不到这张图）：${errorText(e)}` })
+            this.log.add({ kind: 'error', turn: turnId, text: _('The picture in the tool result could not be saved (the panel cannot show it): {{error}}', { error: errorText(e) }) })
           }
         }
         this.log.add(entry)
@@ -1434,7 +1472,10 @@ export class Agent {
         this.log.add({
           kind: 'error',
           turn: turnId,
-          text: `到了每轮 ${settings.maxSteps} 步的上限，这一轮被截断。再给它一步收尾（${speaking.length > 0 ? `只有 ${speaking.join('、')} 会执行，写的字给主人在面板上看` : '不能调工具，写的话送给对话线'}），之后这一轮结束。`,
+          text:
+            speaking.length > 0
+              ? _('Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (only {{tools}} will run, and the text it writes is for the owner on the panel), then the turn ends.', { max: settings.maxSteps, tools: speaking.join(_(', ')) })
+              : _('Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (no tools can be called, and what it writes goes to the talk line), then the turn ends.', { max: settings.maxSteps }),
           detail: note,
         })
       }
@@ -1458,8 +1499,21 @@ export class Agent {
     const closed = hitLimit && steps > settings.maxSteps
     this.lastTurn = { id: turnId, endedAt: this.now(), steps, how: hitLimit ? 'limit' : 'ended' }
     // 到了上限的一轮，结束那一句的冒号后面照实写上（面板把它画在这一轮的头上）
-    const ending = hitLimit ? `：到了每轮 ${settings.maxSteps} 步的上限，${closed ? `第 ${steps} 步是收尾` : '没有收尾'}` : ''
-    this.log.add({ kind: 'turn', turn: turnId, text: `第 ${turnId} 轮结束（调了 ${steps} 次模型${modelName ? `，${modelName}` : ''}）${ending}` })
+    const ending = !hitLimit
+      ? undefined
+      : closed
+        ? _('reached the {{max}}-step limit per turn; step {{step}} was the wrap-up', { max: settings.maxSteps, step: steps })
+        : _('reached the {{max}}-step limit per turn; no wrap-up', { max: settings.maxSteps })
+    const calls = modelCallsText(steps)
+    const ended =
+      ending === undefined
+        ? modelName
+          ? _('Turn {{turn}} ended ({{calls}}, {{model}})', { turn: turnId, calls, model: modelName })
+          : _('Turn {{turn}} ended ({{calls}})', { turn: turnId, calls })
+        : modelName
+          ? _('Turn {{turn}} ended ({{calls}}, {{model}}): {{ending}}', { turn: turnId, calls, model: modelName, ending })
+          : _('Turn {{turn}} ended ({{calls}}): {{ending}}', { turn: turnId, calls, ending })
+    this.log.add({ kind: 'turn', turn: turnId, text: ended })
     this.turnNow = undefined
     // 干活线不对玩家说话：这一轮留下的文字送给对话线，由它决定怎么跟人说。到步数上限被截断的也让对话线知道。
     // 它停下来了（身体上没有它开的任务、没有例程、也没有等它处理的事）才叫醒对话线；它只是在等自己的任务或例程结束时
@@ -1484,15 +1538,19 @@ export class Agent {
    */
   private limitReport(max: number, closed: boolean, finalText: string, lastText: string): string {
     const said = !closed
-      ? `没有给它收尾的那一步（今天的模型用量到了上限）${lastText ? `；它这一轮最后写的是：${lastText}` : '。'}`
+      ? lastText
+        ? _("It was given no wrap-up step (today's model usage reached its limit); the last thing it wrote this turn: {{text}}", { text: lastText })
+        : _("It was given no wrap-up step (today's model usage reached its limit).")
       : finalText.length > 0
-        ? `收尾的那一步（不能再调工具）它写的话：${finalText}`
-        : `收尾的那一步它没写字${lastText ? `；它这一轮最后写的是：${lastText}` : '，这一轮也没留下别的字。'}`
+        ? _('What it wrote in the wrap-up step (with no tools): {{text}}', { text: finalText })
+        : lastText
+          ? _('It wrote nothing in the wrap-up step; the last thing it wrote this turn: {{text}}', { text: lastText })
+          : _('It wrote nothing in the wrap-up step, and left no other text this turn.')
     const waiting = this.stillGoing()
-    const now = waiting !== undefined ? `它还在干（${waiting}），这些结束时它自己会被叫醒接着做。`
-      : this.deps.todo?.list().some((i) => i.state === 'open') ? '它停下来了，工作清单里还有待办，会自动叫醒它继续处理。'
-      : '它停下来了（身体上没有它开的任务，也没有例程在跑）；要它接着做，带话给它（tell_worker）。'
-    return `干活线这一轮到了每轮 ${max} 步的上限，被截断了。${said}\n${now}`
+    const now = waiting !== undefined ? _('It is still working ({{waiting}}); when these end it is woken by itself and carries on.', { waiting })
+      : this.deps.todo?.list().some((i) => i.state === 'open') ? _('It has stopped; the todo list still has open items, so it will be woken automatically to carry on.')
+      : _('It has stopped (no task of its own on the body, no routine running); to have it carry on, pass it a message (tell_worker).')
+    return _('The work line reached the {{max}}-step limit per turn this turn and was cut short. {{said}}\n{{now}}', { max, said, now })
   }
 
   /**
@@ -1503,10 +1561,16 @@ export class Agent {
     const parts: string[] = []
     const routine = this.routine?.isRunning() ? this.routine.view() : undefined
     const own = [...this.tracked].filter((id) => !(this.routine?.owns(id) ?? false))
-    if (own.length > 0) parts.push(`在等它开的任务结束：${own.map((id) => `${id}${this.trackedTypes.has(id) ? `（${this.trackedTypes.get(id)}）` : ''}`).join('、')}`)
-    if (routine) parts.push(`它的例程 ${routine.id}（${routine.name}）在后台跑`)
-    if (this.pending.length > 0) parts.push(`还有 ${this.pending.length} 件刚到的事等它处理`)
-    return parts.length > 0 ? parts.join('；') : undefined
+    if (own.length > 0) {
+      const tasks = own.map((id) => {
+        const type = this.trackedTypes.get(id)
+        return type !== undefined ? _('{{id}} ({{type}})', { id, type }) : id
+      }).join(_(', '))
+      parts.push(own.length === 1 ? _('waiting for the task it started to end: {{tasks}}', { tasks }) : _('waiting for the tasks it started to end: {{tasks}}', { tasks }))
+    }
+    if (routine) parts.push(_('its routine {{id}} ({{name}}) is running in the background', { id: routine.id, name: routine.name }))
+    if (this.pending.length > 0) parts.push(this.pending.length === 1 ? _('1 event that just arrived is waiting for it') : _('{{count}} events that just arrived are waiting for it', { count: this.pending.length }))
+    return parts.length > 0 ? parts.join(_('; ')) : undefined
   }
 
   /**
@@ -1577,7 +1641,7 @@ export class Agent {
         this.gauge = { inputTokens: result.usage.inputTokens, requestEstimate: overheadEstimate + estimateTokens(req.messages), overheadEstimate }
       }
       if (this.llmFailures > 0) {
-        this.log.add({ kind: 'info', text: '模型接口恢复了，继续干活。' })
+        this.log.add({ kind: 'info', text: _('The model interface is back; carrying on.') })
         this.llmFailures = 0
         this.nextRetryAt = 0
         this.outageAnnounced = false
@@ -1588,7 +1652,7 @@ export class Agent {
       // 被叫停打断的（全部停下）不是出错：照实写成被叫停。大脑进程要停时中止的还是记成中止
       // 后台写的不受叫停影响，它被中止只有两种可能：大脑在停，或者模型说上下文太长、改成了就地压
       if (kind === 'aborted' && this.halting && own) settle({ state: 'halted', stop: 'halted' })
-      else settle({ state: 'failed', stop: 'error', errorKind: kind, error: kind === 'aborted' ? (own ? '大脑在停，这次调用被中止了' : '后台写的这份交接记录停掉了（大脑在停，或者模型说上下文太长、改成了就地压）') : errorText(e) })
+      else settle({ state: 'failed', stop: 'error', errorKind: kind, error: kind === 'aborted' ? (own ? _('The brain is stopping, so this call was aborted') : _('The handoff note being written in the background was stopped (the brain is stopping, or the model said the context was too long and it switched to compacting in place)')) : errorText(e) })
       if (kind !== 'aborted' && own) {
         this.lastCall = {
           time: this.now(),
@@ -1616,21 +1680,23 @@ export class Agent {
     this.nextRetryAt = now + delay
     const advice =
       e.kind === 'auth'
-        ? '检查面板里的 API key。'
+        ? _('Check the API key on the panel.')
         : e.kind === 'bad_request'
-          ? '检查模型名和接口参数；如果换过服务商后一直这样，可以在面板清空对话历史。'
+          ? _('Check the model name and interface parameters; if this keeps happening since a provider change, you can clear the conversation history on the panel.')
           : ''
     this.log.add({
       kind: 'error',
-      text: `模型调用失败：${this.lastFailureText}。${Math.round(delay / 1000)} 秒后再试，改了模型配置会立刻再试。${advice}`,
+      text: sentences(_('The model call failed: {{error}}. Trying again in {{seconds}} s, or right away if the model settings change.', { error: this.lastFailureText, seconds: Math.round(delay / 1000) }), advice),
     })
     if (!this.outageAnnounced) {
       this.outageAnnounced = true
       await this.trouble(
         'model_down',
         inGame,
-        e.retryable ? '我这边模型接口连不上了，先歇一会儿，好了再继续。' : '我的模型接口配置好像有问题，得有人去面板看看。',
-        `干活线的模型接口出错了（${this.lastFailureText}），它手上的事停在半路。${Math.round(delay / 1000)} 秒后自动再试，恢复后它会接着处理；${e.retryable ? '一直不好的话得有人去面板看看。' : '这种错重试多半没用，得有人去面板看看它的模型配置。'}`,
+        e.retryable ? _("I can't reach my model interface right now. I'll rest a bit and carry on when it's back.") : _('Something seems wrong with my model interface settings. Someone needs to take a look on the panel.'),
+        e.retryable
+          ? _("The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; if it stays broken, someone needs to look at the panel.", { error: this.lastFailureText, seconds: Math.round(delay / 1000) })
+          : _("The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; retrying is unlikely to help with this kind of error, so someone needs to look at its model settings on the panel.", { error: this.lastFailureText, seconds: Math.round(delay / 1000) }),
       )
     }
   }
@@ -1652,14 +1718,14 @@ export class Agent {
     }
     const botName = this.deps.settings().botName
     if (!inGame) {
-      this.log.add({ kind: 'reply', who: botName, text: inChat, detail: '这句话是程序替它说的，不是模型说的。这一轮不是游戏里的人叫醒的，所以只写在面板上、没在游戏里说' })
+      this.log.add({ kind: 'reply', who: botName, text: inChat, detail: _('The program said this for it, not the model. This turn was not woken by anyone in the game, so it is only written on the panel and was not said in the game') })
       this.deps.chatLog?.add({ time: now, kind: 'replied', who: botName, text: inChat })
       return
     }
     try {
       const spoken = await speakInChat(this.deps.bridge, botName, inChat)
       if (spoken.outcome !== 'sent') return
-      this.log.add({ kind: 'say', channel: 'public', who: botName, text: spoken.text, detail: '这句话是程序替它说的，不是模型说的' })
+      this.log.add({ kind: 'say', channel: 'public', who: botName, text: spoken.text, detail: _('The program said this for it, not the model') })
       this.deps.chatLog?.add({ time: now, kind: 'said', who: botName, text: spoken.text })
     } catch {
       /* bot 不在线或 bridge 没连上 */
@@ -1696,7 +1762,7 @@ export class Agent {
       // 后台那份还没回来：没过硬上限就照常接下一轮（一条线同时最多一份）
       const tokens = this.contextTokens()
       if (tokens <= hard) return
-      this.log.add({ kind: 'info', turn: turnId, text: `上下文约 ${tokens} token，超过了阈值的 ${HARD_LIMIT_SHARE} 倍（${hard} token），后台那份交接记录还没写完：这条线等它回来再接下一轮。` })
+      this.log.add({ kind: 'info', turn: turnId, text: _('The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and the handoff note being written in the background is not done yet: this line waits for it before taking the next turn.', { tokens, share: HARD_LIMIT_SHARE, hard }) })
       job.waited = true
       try {
         await Promise.race([job.done, whenAborted(signal)])
@@ -1714,8 +1780,8 @@ export class Agent {
     const tokens = this.contextTokens()
     if (tokens <= threshold) return
     if (tokens > hard) {
-      const waiting = this.now() < this.bgRetryAt ? '（上次在后台没写成，还没到再试的时候）' : ''
-      this.log.add({ kind: 'info', turn: turnId, text: `上下文约 ${tokens} token，超过了阈值的 ${HARD_LIMIT_SHARE} 倍（${hard} token），后台没有在写的交接记录${waiting}：就地压，写完再接下一轮。` })
+      const waiting = this.now() < this.bgRetryAt ? _(' (the last background attempt failed, and it is not yet time to try again)') : ''
+      this.log.add({ kind: 'info', turn: turnId, text: _('The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and no handoff note is being written in the background{{waiting}}: compacting in place, and taking the next turn once that is done.', { tokens, share: HARD_LIMIT_SHARE, hard, waiting }) })
       await this.compactInPlace(llm, settings, signal, turnId)
       return
     }
@@ -1760,7 +1826,7 @@ export class Agent {
         this.log.add({
           kind: 'info',
           turn: turnId,
-          text: `历史超过了阈值（上下文约 ${tokens} token）：开始在后台把较早的 ${range.turns} 轮（第 ${range.from} 轮到第 ${range.to} 轮）写成交接记录，这条线照常接着跑。写回来以后在下一次调模型之前换进去，第 ${last.id} 轮以后的轮原样接在后面。`,
+          text: _('The history is over the threshold (the context is about {{tokens}} tokens): started writing {{range}} into a handoff note in the background, and this line keeps running as usual. Once written, it is swapped in before the next model call, with the turns after turn {{last}} following it unchanged.', { tokens, range: turnRange(range), last: last.id }),
         })
       },
     })
@@ -1793,7 +1859,7 @@ export class Agent {
     const res = job.result
     const waitedSec = Math.round((this.now() - job.startedAt) / 1000)
     if (this.deps.history.generation() !== job.generation) {
-      this.log.add({ kind: 'info', text: `后台写的交接记录没有用：写的这 ${waitedSec} 秒里这条线的历史被别的路径整个换过（面板上清空了历史，或者别处压过一次），这一份是照换之前的历史写的。历史照现在的样子，没动。` })
+      this.log.add({ kind: 'info', text: _("The handoff note written in the background was not used: in the {{seconds}} s it took to write, this line's history was replaced wholesale by another path (the history was cleared on the panel, or it was compacted elsewhere), and this note was written from the history before that. The history stays as it is now, untouched.", { seconds: waitedSec }) })
       return false
     }
     let retryMin: number | undefined
@@ -1825,48 +1891,88 @@ export class Agent {
 
   /** 压缩做了什么，照实记进活动日志：第一步收拾了多少、换了哪几轮、调了几次模型、哪里没成。background 时 bg 是后台那份要多写的。 */
   private logCompaction(res: CompactResult, why: 'threshold' | 'overflow' | 'panel' | 'background', bg: BackgroundNote = {}): void {
-    const range = (r: { from: number; to: number; turns: number }): string => `较早的 ${r.turns} 轮（第 ${r.from} 轮到第 ${r.to} 轮）`
     const cause =
-      why === 'threshold' ? `历史超过了阈值（上下文约 ${res.tokensBefore} token）` : why === 'overflow' ? '模型说上下文太长' : why === 'panel' ? '面板上要求现在就压' : `历史超过了阈值（上下文约 ${res.tokensBefore} token），在后台压`
+      why === 'threshold'
+        ? _('The history is over the threshold (the context is about {{tokens}} tokens)', { tokens: res.tokensBefore })
+        : why === 'overflow'
+          ? _('The model says the context is too long')
+          : why === 'panel'
+            ? _('The panel asked for compaction now')
+            : _('The history is over the threshold (the context is about {{tokens}} tokens), compacting in the background', { tokens: res.tokensBefore })
     // 后台那份一轮都没写成时什么都没换进去，收拾的那一步也不算
     const tidied = why === 'background' && !bg.swapped ? undefined : res.tidied
     // 第一步：截短旧的工具结果、拿掉旧的状态快照。动了东西就记一条，不悄悄做
     if (tidied) {
-      const t = tidied
-      const did = [t.results > 0 ? `截短了 ${t.results} 条旧的工具结果` : '', t.states > 0 ? `拿掉了 ${t.states} 段旧的状态快照（每轮开头那段“当前状态”）` : ''].filter((x) => x.length > 0)
-      this.log.add({ kind: 'info', text: `${cause}，先收拾最近 ${res.recentTurns} 轮以外的：${did.join('，')}。历史从 ${t.charsBefore} 字符变成 ${t.charsAfter} 字符。` })
+      const did = [
+        tidied.results === 0 ? '' : tidied.results === 1 ? _('shortened 1 old tool result') : _('shortened {{count}} old tool results', { count: tidied.results }),
+        tidied.states === 0
+          ? ''
+          : tidied.states === 1
+            ? _('removed 1 old state snapshot (the "Current state" section at the start of each turn)')
+            : _('removed {{count}} old state snapshots (the "Current state" section at the start of each turn)', { count: tidied.states }),
+      ].filter((x) => x.length > 0)
+      this.log.add({ kind: 'info', text: _('{{cause}}, so first tidied up everything outside the last {{recent}} turns: {{did}}. The history went from {{before}} to {{after}} characters.', { cause, recent: res.recentTurns, did: clauses(did), before: tidied.charsBefore, after: tidied.charsAfter }) })
     }
-    const first = tidied ? (why === 'panel' ? '收拾完' : '收拾完还是太长') : cause
-    const cost = res.calls !== undefined ? `写它调了 ${res.calls} 次模型${res.inputChars !== undefined ? `、给它看了 ${res.inputChars} 字符` : ''}${res.ms !== undefined ? `、等了 ${Math.round(res.ms / 1000)} 秒` : ''}` : ''
+    const first = tidied ? (why === 'panel' ? _('Tidied up') : _('After tidying up it was still too long')) : cause
+    const cost =
+      res.calls !== undefined
+        ? _('writing it took {{calls}}{{shown}}{{waited}}', {
+            calls: modelCallsText(res.calls),
+            shown: res.inputChars !== undefined ? _(', showing it {{chars}} characters', { chars: res.inputChars }) : '',
+            waited: res.ms !== undefined ? _(', waiting {{seconds}} s', { seconds: Math.round(res.ms / 1000) }) : '',
+          })
+        : ''
     // 后台的：换进去时历史里已经多了这期间的轮，前后各多大按换的那一刻量
     const sw = bg.swapped
-    const now = `上下文从约 ${sw ? sw.before : res.tokensBefore} token 变成约 ${sw ? sw.after : res.tokensAfter} token`
-    const later = why === 'background' ? `${bg.retryMin ?? '?'} 分钟以后再在后台试` : '留到下一轮再试'
+    const now = _('The context went from about {{before}} to about {{after}} tokens', { before: sw ? sw.before : res.tokensBefore, after: sw ? sw.after : res.tokensAfter })
+    const later = why === 'background' ? _('trying again in the background in {{minutes}} min', { minutes: bg.retryMin ?? '?' }) : _('leaving it for the next turn')
     if (res.action === 'summarized' && res.folded) {
-      const partly = res.error ? `；后面还有该换的没写成（${res.error}），${later}` : ''
+      const partly = res.error ? _('; the rest that should have been replaced was not written ({{error}}), {{later}}', { error: res.error, later }) : ''
       this.log.add({
         kind: res.error ? 'error' : 'info',
-        text: `${first}，把${range(res.folded)}换成了交接记录（${res.summary.length} 字符，上限 ${res.capChars ?? '?'}），${cost}${partly}。${now}。`,
+        text: _('{{first}}; replaced {{range}} with a handoff note ({{chars}} characters, limit {{cap}}), {{cost}}{{partly}}. {{now}}.', { first, range: turnRange(res.folded), chars: res.summary.length, cap: res.capChars ?? '?', cost, partly, now }),
         detail: res.summary,
       })
     } else if (res.action === 'dropped' && res.discarded) {
-      const kept = res.folded ? `${range(res.folded)}换成了交接记录；` : ''
-      this.log.add({ kind: 'error', text: `${first}，交接记录没写成（${res.error ?? '未知原因'}；${cost}）：${kept}${range(res.discarded)}没写成记录，从历史里直接丢掉了（活动日志里还有）。${now}。`, detail: res.summary })
+      const kept = res.folded ? _('replaced {{range}} with a handoff note; ', { range: turnRange(res.folded) }) : ''
+      this.log.add({
+        kind: 'error',
+        text: _('{{first}}; the handoff note was not written ({{error}}; {{cost}}): {{kept}}dropped {{dropped}} from the history without a note (the activity log still has them). {{now}}.', { first, error: res.error ?? _('unknown reason'), cost, kept, dropped: turnRange(res.discarded), now }),
+        detail: res.summary,
+      })
     } else if (res.error && why === 'background') {
-      this.log.add({ kind: 'error', text: `后台写的交接记录没写成：${res.error}（${cost}）。历史没动，没有丢掉任何一轮；${later}，在那之前上下文超过阈值的 ${HARD_LIMIT_SHARE} 倍就就地压。` })
+      this.log.add({ kind: 'error', text: _('The handoff note written in the background failed: {{error}} ({{cost}}). The history is untouched and no turn was dropped; {{later}}, and until then it compacts in place if the context goes over {{share}} times the threshold.', { error: res.error, cost, later, share: HARD_LIMIT_SHARE }) })
     } else if (res.error) {
-      this.log.add({ kind: 'error', text: `${first}，该写交接记录了，但没写成：${res.error}（${cost}）。${why === 'panel' ? '历史没动。' : '下一轮再试。'}` })
+      this.log.add({
+        kind: 'error',
+        text:
+          why === 'panel'
+            ? _('{{first}}; it was time to write a handoff note, but it failed: {{error}} ({{cost}}). The history is untouched.', { first, error: res.error, cost })
+            : _('{{first}}; it was time to write a handoff note, but it failed: {{error}} ({{cost}}). Trying again next turn.', { first, error: res.error, cost }),
+      })
     }
     // 后台写的换进去了：等了多久、这期间这条线跑了几轮、接上了哪几轮新的
     if (sw && res.folded) {
-      const newer = sw.newer.length > 1 ? `（第 ${sw.newer[0]!.id} 轮到第 ${sw.newer[sw.newer.length - 1]!.id} 轮）` : sw.newer.length === 1 ? `（第 ${sw.newer[0]!.id} 轮）` : ''
-      const running = sw.running !== undefined ? `（第 ${sw.running} 轮正跑着，从它的下一步起用新的历史）` : ''
-      this.log.add({ kind: 'info', text: `这份交接记录是在后台写的：从开始写到换进去 ${sw.waitedSec} 秒，这期间这条线照常跑了 ${sw.ran} 轮${running}；换进去时把这期间新记进历史的 ${sw.newer.length} 轮${newer}原样接在了后面。` })
+      const newer =
+        sw.newer.length > 1
+          ? _(' (turns {{from}}–{{to}})', { from: sw.newer[0]!.id, to: sw.newer[sw.newer.length - 1]!.id })
+          : sw.newer.length === 1
+            ? _(' (turn {{turn}})', { turn: sw.newer[0]!.id })
+            : ''
+      const running = sw.running !== undefined ? _(' (turn {{turn}} is running and uses the new history from its next step)', { turn: sw.running }) : ''
+      this.log.add({
+        kind: 'info',
+        text: _('This handoff note was written in the background, {{seconds}} s from start to swap-in. Turns this line ran meanwhile: {{ran}}{{running}}; turns added to the history meanwhile and attached after it unchanged: {{count}}{{newer}}.', { seconds: sw.waitedSec, ran: sw.ran, running, count: sw.newer.length, newer }),
+      })
     }
     // 它写记录之前打的草稿不存进历史，留在日志里给人看它是怎么想的
     if (res.analysis && res.analysis.length > 0) {
       const many = res.analysis.length > 1
-      this.log.add({ kind: 'info', text: `写交接记录前它打的草稿（${many ? `${res.analysis.length} 段，` : ''}不存进历史）。`, detail: res.analysis.map((a, n) => (many ? `【第 ${n + 1} 段】\n${a}` : a)).join('\n\n') })
+      this.log.add({
+        kind: 'info',
+        text: many ? _('The draft it made before writing the handoff note ({{count}} parts; not kept in the history).', { count: res.analysis.length }) : _('The draft it made before writing the handoff note (not kept in the history).'),
+        detail: res.analysis.map((a, n) => (many ? _('[Part {{n}}]\n{{text}}', { n: n + 1, text: a }) : a)).join('\n\n'),
+      })
     }
   }
 
@@ -1877,7 +1983,7 @@ export class Agent {
     if (this.bg) {
       this.bg.abort.abort()
       this.bg = undefined
-      this.log.add({ kind: 'info', text: '后台正在写的那份交接记录停掉了：模型说上下文太长，改成就地压。' })
+      this.log.add({ kind: 'info', text: _('Stopped the handoff note being written in the background: the model says the context is too long, so compacting in place instead.') })
     }
     const h = this.deps.history.get()
     if (h.turns.length === 0 && h.summary.length === 0) return
@@ -1889,9 +1995,9 @@ export class Agent {
       // 什么都动不了（历史里只剩最近那一段，里面也没有可收拾的）：留着只会让下一次请求照样超长，丢掉，并在记录里照实留一句
       const first = h.turns[0]
       const last = h.turns[h.turns.length - 1]
-      const note = first && last ? `（第 ${first.id} 轮到第 ${last.id} 轮共 ${h.turns.length} 轮因为上下文超长被丢弃了，没能写成交接记录。原始记录还在活动日志里。）` : ''
+      const note = first && last ? _('(Turns {{from}} to {{to}}, {{count}} in all, were dropped because the context was too long, and could not be written into a handoff note. The original record is still in the activity log.)', { from: first.id, to: last.id, count: h.turns.length }) : ''
       this.deps.history.replace([h.summary.trim(), note].filter((x) => x.length > 0).join('\n'), [])
-      if (note) this.log.add({ kind: 'error', text: `模型说上下文超长，历史里的 ${h.turns.length} 轮（第 ${first!.id} 轮到第 ${last!.id} 轮）没法再压，从历史里直接丢掉了（活动日志里还有）。` })
+      if (note) this.log.add({ kind: 'error', text: _('The model says the context is too long, and the history (turns {{from}}–{{to}}, {{count}} in all) cannot be compacted any further, so it was dropped (the activity log still has it).', { from: first!.id, to: last!.id, count: h.turns.length }) })
     }
   }
 
@@ -1903,7 +2009,7 @@ export class Agent {
   async compactNow(opts: { dryRun?: boolean } = {}): Promise<CompactNowResult> {
     const dryRun = opts.dryRun === true
     const llm = this.deps.llm()
-    if (!llm) return { ok: false, reason: 'no_model', message: `${this.line === 'talk' ? '对话线' : '干活线'}还没有可用的模型，写不了交接记录` }
+    if (!llm) return { ok: false, reason: 'no_model', message: _('{{line}} has no model available yet, so it cannot write a handoff note', { line: t(LINE_SUBJECT[this.line]) }) }
     // 后台写的那份回来了、这条线又空着：先换进去（它一回来就会换，这里是保底），下面试写、真压都照换过的历史
     if (!this.running) this.adoptBackground()
     const h = this.deps.history.get()
@@ -1928,21 +2034,25 @@ export class Agent {
       ...(res.error !== undefined ? { error: res.error } : {}),
     })
     if (dryRun) {
-      if (this.dryRun) return { ok: false, reason: 'busy', message: '这条线已经有一次试写在跑，等它回来' }
+      if (this.dryRun) return { ok: false, reason: 'busy', message: _('A trial write is already running on this line; wait for it to come back') }
       const abort = new AbortController()
       this.dryRun = abort
       try {
         const res = await compactHistory(h.summary, h.turns, { ...base, llm, signal: abort.signal })
-        const what = res.folded ? `第 ${res.folded.from} 轮到第 ${res.folded.to} 轮共 ${res.folded.turns} 轮 → ${res.summary.length} 字符，调了 ${res.calls ?? 0} 次模型，等了 ${Math.round((res.ms ?? 0) / 1000)} 秒` : `没有写成${res.error ? `（${res.error}）` : '：最近那一段以外没有可换的轮'}`
-        this.log.add({ kind: res.error ? 'error' : 'info', text: `面板上试写了一次交接记录（历史没动）：${what}。` })
+        const what = res.folded
+          ? _('turns {{from}}–{{to}} ({{turns}} in all) → {{chars}} characters, {{calls}}, waited {{seconds}} s', { from: res.folded.from, to: res.folded.to, turns: res.folded.turns, chars: res.summary.length, calls: modelCallsText(res.calls ?? 0), seconds: Math.round((res.ms ?? 0) / 1000) })
+          : res.error
+            ? _('nothing written ({{error}})', { error: res.error })
+            : _('nothing written: there are no turns to replace outside the most recent stretch')
+        this.log.add({ kind: res.error ? 'error' : 'info', text: _('Trial-wrote a handoff note from the panel (the history is untouched): {{what}}.', { what }) })
         return view(res, false)
       } finally {
         this.dryRun = undefined
       }
     }
     // 一条线同时最多一份在写：后台那份回来以前不再压
-    if (this.bg) return { ok: false, reason: 'busy', message: `${this.line === 'talk' ? '对话线' : '干活线'}后台正在写一份交接记录，等它回来再压（或者带 dryRun 只试不存）` }
-    if (this.running) return { ok: false, reason: 'busy', message: `${this.line === 'talk' ? '对话线' : '干活线'}正在跑一轮，等它停下来再压（或者带 dryRun 只试不存）` }
+    if (this.bg) return { ok: false, reason: 'busy', message: _('{{line}} is writing a handoff note in the background; wait for it before compacting (or pass dryRun to only try it without saving)', { line: t(LINE_SUBJECT[this.line]) }) }
+    if (this.running) return { ok: false, reason: 'busy', message: _('{{line}} is in the middle of a turn; wait for it to stop before compacting (or pass dryRun to only try it without saving)', { line: t(LINE_SUBJECT[this.line]) }) }
     // 占住这条线：写记录的这段时间里不开新的一轮
     this.running = true
     this.abort = new AbortController()
@@ -2018,7 +2128,7 @@ export class Agent {
         const view = routine.view()
         return view ? describeRoutine(view, this.now()) : undefined
       },
-      stop: () => routine.stop('you stopped it with stop_routine', '它自己用 stop_routine 停的'),
+      stop: () => routine.stop('you stopped it with stop_routine', _('the bot stopped it with stop_routine')),
     }
   }
 
@@ -2075,7 +2185,7 @@ export class Agent {
                 const res = feedback.submit(input, this.feedbackContext(botName))
                 if ('full' in res) return res
                 // 新记的一条在对话日志里说一声；同一个问题又来一次的不刷屏
-                if (!res.merged) this.log.add({ kind: 'info', text: `它在意见簿里记了一条（${res.report.id}）：${res.report.title}` })
+                if (!res.merged) this.log.add({ kind: 'info', text: _('It added an entry to the feedback book ({{report}}): {{title}}', { report: res.report.id, title: res.report.title }) })
                 return { id: res.report.id, merged: res.merged, count: res.report.count }
               },
             },
@@ -2161,13 +2271,14 @@ export class Agent {
   private notAddressedNote(player: string): string {
     const span = agoText(this.deps.settings().conversationWindowSec * 1000)
     const last = this.lastExchange.get(player.toLowerCase())
-    const ago = last !== undefined ? `；${player} 上次和它说上话是 ${agoText(this.now() - last)}前` : ''
-    return `没有叫醒模型：没提到它的名字，说话的人也不在对话窗口内（窗口 ${span}${ago}）。`
+    const ago = last !== undefined ? _('; {{player}} last talked with it {{ago}} ago', { player, ago: agoText(this.now() - last) }) : ''
+    return _('Did not wake the model: its name was not mentioned and the speaker is not within the conversation window (the window is {{span}}{{ago}}).', { span, ago })
   }
 
   private logEvent(ev: AgentEvent, decision: WakeDecision): void {
     // 只有“本来可能要回应、但这次没叫醒模型”的情况才值得在面板上说明原因
-    const note = decision.wake ? undefined : decision.reason === 'not_addressed' && ev.type === 'chat' ? this.notAddressedNote(ev.player) : NOT_WOKEN_NOTES[decision.reason]
+    const notWoken = NOT_WOKEN_NOTES[decision.reason]
+    const note = decision.wake ? undefined : decision.reason === 'not_addressed' && ev.type === 'chat' ? this.notAddressedNote(ev.player) : notWoken !== undefined ? t(notWoken) : undefined
     const add = (entry: ActivityInput) => {
       if (note !== undefined) entry.detail = note
       this.log.add(entry)
@@ -2180,7 +2291,7 @@ export class Agent {
         add({ kind: 'whisper', who: ev.from, text: ev.message, time: ev.time })
         break
       case 'panel_command':
-        add({ kind: 'command', who: '面板', text: ev.text, time: ev.time })
+        add({ kind: 'command', who: _('Panel'), text: ev.text, time: ev.time })
         break
       case 'task_ended':
         if (ev.task.state === 'failed') add({ kind: 'event', text: describeEvent(ev), time: ev.time, isError: true })
@@ -2205,7 +2316,7 @@ export class Agent {
         ...(this.textNotSaidSince !== undefined ? { textNotSaidSince: this.textNotSaidSince, textNotSaidTold: this.textNotSaidTold } : {}),
       })
     } catch (e) {
-      console.error('[agent] 保存状态失败：', e instanceof Error ? e.message : e)
+      console.error('[agent] could not save the state:', e instanceof Error ? e.message : e)
     }
   }
 }

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
 import { JOIN_WAKE_GAP_MS, VOLLEY_MAX, lineOf } from '../src/agent/lines.ts'
 import { TEXT_NOT_SAID_NOTE } from '../src/agent/agent.ts'
+import { t as translated } from '../src/i18n/agent.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { LlmError } from '../src/llm/index.ts'
@@ -267,7 +268,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
     again.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: '在吗' })
     await again.agent.whenIdle()
     const background = (n: number) => again.talk.lastUserText(n).split('[最近发生的事')[1]?.split('[当前状态]')[0] ?? ''
-    assert.ok(background(0).includes(TEXT_NOT_SAID_NOTE))
+    assert.ok(background(0).includes(translated(TEXT_NOT_SAID_NOTE)))
     assert.equal(again.talkPersisted.state?.textNotSaidTold, true)
     again.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: '还在吗' })
     await again.agent.whenIdle()

@@ -27,6 +27,7 @@ import type { FirstPersonRenderer } from '../vision/renderer.ts'
 import type { ActivityInput, ActivityLog, ActivityModelCall } from '../store/activity-log.ts'
 import type { FeedbackStore, FeedbackToolCall } from '../store/feedback.ts'
 import type { HelperRecord, HelperState, HelperStep, HelperStore, HelperSummary } from '../store/helpers.ts'
+import { _, t } from '../i18n/agent.ts'
 import { clip, compactJson } from '../tools/format.ts'
 import { HELPERS_MAX, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, modelToolSpecs, runTool } from '../tools/index.ts'
 import type { ChatLogAccess, HelperAccess, ManualAccess, MemoryAccess, ProgramToolResult, QuestProgressCache, ReminderAccess, SurroundingsCache, ToolContext, ToolResult } from '../tools/index.ts'
@@ -34,7 +35,7 @@ import type { MethodAccess } from '../tools/methods.ts'
 import { LIVE_IMAGES_MAX, modelCallText } from './agent.ts'
 import type { AgentSettings } from './agent.ts'
 import { buildSnapshot } from './context.ts'
-import { HELPER_END_WORD, spentText } from './events.ts'
+import { HELPER_END_WORD, modelCallsText, sentences, spentText } from './events.ts'
 import type { AgentEvent, HelperEnd } from './events.ts'
 import { buildHelperPrompt } from './prompt.ts'
 import { RunRecorder } from './run-log.ts'
@@ -145,7 +146,7 @@ const END_EN: Record<HelperEnd, string> = {
 }
 
 const FINAL_NOTE = (steps: number): string =>
-  `[系统] 到了 ${steps} 步的上限，这一步调不了工具了（调了也不会执行）。这一步写的话会原样交回给对话线：到现在为止查到的、想到的，和还没查完的。`
+  _('[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the talk line as it is: what you have found and thought so far, and what you have not finished looking into.', { steps })
 
 export class Helpers {
   private readonly deps: HelpersDeps
@@ -166,7 +167,7 @@ export class Helpers {
     for (const r of this.lost) {
       const kept = deps.store?.get(r.id)
       if (kept && kept.status !== 'running') continue
-      deps.store?.saveRecord({ id: r.id, task: r.task, status: 'interrupted', startedAt: r.startedAt, ...(r.updatedAt !== undefined ? { endedAt: r.updatedAt } : {}), steps: r.steps, maxSteps: deps.maxSteps(), note: '大脑重启时它还没想完，想到的都没了。', usage: { inputTokens: 0, outputTokens: 0 }, transcript: kept?.transcript ?? [] })
+      deps.store?.saveRecord({ id: r.id, task: r.task, status: 'interrupted', startedAt: r.startedAt, ...(r.updatedAt !== undefined ? { endedAt: r.updatedAt } : {}), steps: r.steps, maxSteps: deps.maxSteps(), note: _('It had not finished when the brain restarted; everything it had thought of is lost.'), usage: { inputTokens: 0, outputTokens: 0 }, transcript: kept?.transcript ?? [] })
     }
     this.persist()
   }
@@ -190,7 +191,7 @@ export class Helpers {
         steps: r.steps,
         ms: Math.max(0, (r.updatedAt ?? r.startedAt) - r.startedAt),
         text: '',
-        note: '要的话重新派一个。',
+        note: _('Send out a new one if you still need it.'),
       })
     }
   }
@@ -253,11 +254,18 @@ export class Helpers {
   /** 对话线每一轮“当前状态”里讲子思维的那几行；没有在想的是空字符串。 */
   stateLines(now: number): string {
     if (this.running.size === 0) return ''
-    const lines = [`子思维（你派出去想事的，最多 ${HELPERS_MAX} 个同时在想；想完了交回的话会叫醒你）：`]
+    const lines = [_('Helpers (the ones you sent out to think things through; at most {{max}} think at once, and what each hands back when it is done wakes you):', { max: HELPERS_MAX })]
     for (const r of this.running.values()) {
       const rec = r.record
-      const doing = r.thinkingSince !== undefined ? `在想第 ${rec.steps + 1} 步` : rec.steps === 0 ? '刚派出去' : `走完 ${rec.steps} 步，在查`
-      lines.push(`  ${rec.id}：${doing}（最多 ${rec.maxSteps} 步），已经 ${spentText(now - rec.startedAt)}——「${firstLine(rec.task, 60)}」`)
+      const doing =
+        r.thinkingSince !== undefined
+          ? _('thinking about step {{step}}', { step: rec.steps + 1 })
+          : rec.steps === 0
+            ? _('just sent out')
+            : rec.steps === 1
+              ? _('1 step done, looking things up')
+              : _('{{steps}} steps done, looking things up', { steps: rec.steps })
+      lines.push(`  ${_('{{id}}: {{doing}} ({{max}}-step limit), {{spent}} so far: "{{task}}"', { id: rec.id, doing, max: rec.maxSteps, spent: spentText(now - rec.startedAt), task: firstLine(rec.task, 60) })}`)
     }
     return lines.join('\n')
   }
@@ -291,11 +299,13 @@ export class Helpers {
     }
     this.running.set(id, r)
     this.persist()
-    r.log.add({ kind: 'turn', text: `子思维 ${id} 开始${model ? `（${model}）` : ''}：${firstLine(task, 100)}`, detail: task })
+    r.log.add({ kind: 'turn', text: model ? _('Helper {{id}} started ({{model}}): {{task}}', { id, model, task: firstLine(task, 100) }) : _('Helper {{id}} started: {{task}}', { id, task: firstLine(task, 100) }), detail: task })
     r.done = this.run(r, llm).catch((e: unknown) => {
       // 走到这里是程序自己的毛病：记下来，照样交回（它想到的不能悄悄丢）
-      r.log.add({ kind: 'error', text: `子思维 ${id} 内部出错：${e instanceof Error ? (e.stack ?? e.message) : String(e)}` })
-      if (this.running.get(id) === r && r.record.status === 'running') this.finish(r, 'failed', this.lastText(r), `程序内部出错：${errorText(e)}。${this.lastText(r) ? '下面是它出错前最后写的话。' : ''}`)
+      r.log.add({ kind: 'error', text: _('Helper {{id}} hit an internal error: {{error}}', { id, error: e instanceof Error ? (e.stack ?? e.message) : String(e) }) })
+      if (this.running.get(id) === r && r.record.status === 'running') {
+        this.finish(r, 'failed', this.lastText(r), sentences(_('The program hit an internal error: {{error}}.', { error: errorText(e) }), this.lastText(r) ? _('Below is the last thing it wrote before the error.') : ''))
+      }
     })
     return `Helper ${id} is thinking about it now (at most ${record.maxSteps} steps). There is nothing to wait for: when it ends, what it wrote last comes to you whole, as an event that wakes you. ${this.running.size} of ${HELPERS_MAX} helpers are thinking now.`
   }
@@ -321,9 +331,9 @@ export class Helpers {
     // 派出去那一刻身体在哪、谁在线、几点：设计、找东西时用得上（拿不到的照实写在里面）
     const snapshot = await buildSnapshot(this.deps.bridge, settings.botName, [], this.now()).then(
       (s) => s.text,
-      (e: unknown) => `拿不到：${errorText(e)}`,
+      (e: unknown) => _('Could not get it: {{error}}', { error: errorText(e) }),
     )
-    const opening = `[交给你的事]（对话线写的）\n${rec.task}\n\n[当前状态]（派你出去的那一刻）\n${snapshot}`
+    const opening = _('[Your task] (written by the talk line)\n{{task}}\n\n[Current state] (when you were sent out)\n{{state}}', { task: rec.task, state: snapshot })
     const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: opening }] }]
     const signal = r.abort.signal
     let lastText = ''
@@ -332,7 +342,7 @@ export class Helpers {
       if (signal.aborted) return this.finish(r, 'stopped', lastText)
       const limit = this.deps.settings().dailyTokenLimit
       if (limit > 0 && this.deps.todayTokens() >= limit) {
-        return this.finish(r, 'budget', lastText, `今天的模型用量到了上限（${limit} token，两条线和子思维合计），它停在第 ${rec.steps} 步。${lastText ? '下面是它之前最后写的话。' : ''}`)
+        return this.finish(r, 'budget', lastText, sentences(_("Today's model usage reached its limit ({{limit}} tokens, the two lines and the helpers together); it stopped at step {{step}}.", { limit, step: rec.steps }), lastText ? _('Below is the last thing it wrote before that.') : ''))
       }
       // 到了上限：再给它一次不能调工具的机会，把到现在为止的写成交回的话
       const final = rec.steps >= rec.maxSteps
@@ -345,11 +355,12 @@ export class Helpers {
         result = await this.callModel(r, llm, { system, messages: keepLatestImages(messages, LIVE_IMAGES_MAX), tools, signal }, rec.steps + 1, final)
       } catch (e) {
         if (signal.aborted) return this.finish(r, 'stopped', lastText)
-        if (final) return this.finish(r, 'limit', lastText, `到了每个子思维 ${rec.maxSteps} 步的上限；让它写交回的话的那一次模型调用出错了（${llmErrorText(e)}）。${lastText ? '下面是它之前最后写的话。' : ''}`)
+        const before = lastText ? _('Below is the last thing it wrote before that.') : ''
+        if (final) return this.finish(r, 'limit', lastText, sentences(_('It reached the {{max}}-step limit for each helper, and the model call meant to have it write what it hands back failed ({{error}}).', { max: rec.maxSteps, error: llmErrorText(e) }), before))
         if (e instanceof LlmError && e.kind === 'context_length') {
-          return this.finish(r, 'context', lastText, `模型接口说上下文太长了（它在第 ${rec.steps + 1} 步），子思维不压缩历史，就停在这里。${lastText ? '下面是它之前最后写的话。' : ''}`)
+          return this.finish(r, 'context', lastText, sentences(_('The model interface said the context was too long (at step {{step}}); helpers do not compact their history, so it stopped here.', { step: rec.steps + 1 }), before))
         }
-        return this.finish(r, 'failed', lastText, `模型接口出错（${llmErrorText(e)}），它停在第 ${rec.steps + 1} 步。${lastText ? '下面是它出错前最后写的话。' : ''}`)
+        return this.finish(r, 'failed', lastText, sentences(_('The model interface failed ({{error}}); it stopped at step {{step}}.', { error: llmErrorText(e), step: rec.steps + 1 }), lastText ? _('Below is the last thing it wrote before the error.') : ''))
       }
       rec.steps++
       r.updatedAt = this.now()
@@ -363,8 +374,12 @@ export class Helpers {
       }
       const calls = result.message.content.filter((p) => p.type === 'tool_call')
       if (final) {
-        const ignored = calls.length > 0 ? `它在这一步还要调 ${calls.length} 个工具，没有执行。` : ''
-        return this.finish(r, 'limit', text.length > 0 ? text : lastText, `到了每个子思维 ${rec.maxSteps} 步的上限；${text.length > 0 ? '这段是它在上限时、不能再调工具的那一步写的' : '上限时那一步它没写字，下面是它之前最后写的话'}。${ignored}`)
+        const ignored = calls.length === 0 ? '' : calls.length === 1 ? _('It also wanted to call 1 tool in this step; that call was not run.') : _('It also wanted to call {{count}} tools in this step; they were not run.', { count: calls.length })
+        const limitNote =
+          text.length > 0
+            ? _('It reached the {{max}}-step limit for each helper; this is what it wrote in the step at the limit, when it could no longer call tools.', { max: rec.maxSteps })
+            : _('It reached the {{max}}-step limit for each helper; it wrote nothing in the step at the limit, so below is the last thing it wrote before that.', { max: rec.maxSteps })
+        return this.finish(r, 'limit', text.length > 0 ? text : lastText, sentences(limitNote, ignored))
       }
       if (calls.length === 0) return this.finish(r, 'done', text)
 
@@ -397,7 +412,7 @@ export class Helpers {
             const scenes = entry.pictures.filter((_, n) => images[n]!.blocks !== undefined)
             if (scenes.length > 0) entry.scenes = scenes
           } catch (e) {
-            r.log.add({ kind: 'error', step: rec.steps, text: `工具结果带的图没存下来（面板上看不到这张图）：${errorText(e)}` })
+            r.log.add({ kind: 'error', step: rec.steps, text: _('The picture in the tool result could not be saved (the panel cannot show it): {{error}}', { error: errorText(e) }) })
           }
         }
         r.log.add(entry)
@@ -463,8 +478,8 @@ export class Helpers {
       const kind = e instanceof LlmError ? e.kind : 'unknown'
       // 被停下（对话线、主人）不是出错；大脑要停时中止的照旧记成中止
       if (kind === 'aborted' && r.stopping !== undefined && !r.closing) settle({ state: 'halted', stop: 'halted' })
-      else settle({ state: 'failed', stop: 'error', errorKind: kind, error: kind === 'aborted' ? '大脑在停，这次调用被中止了' : errorText(e) })
-      step.error = kind === 'aborted' ? (r.closing ? '大脑在停，这次调用被中止了' : '想到一半被停下了') : errorText(e)
+      else settle({ state: 'failed', stop: 'error', errorKind: kind, error: kind === 'aborted' ? _('The brain is stopping, so this call was aborted') : errorText(e) })
+      step.error = kind === 'aborted' ? (r.closing ? _('The brain is stopping, so this call was aborted') : _('Stopped partway through thinking')) : errorText(e)
       throw e
     }
   }
@@ -486,13 +501,15 @@ export class Helpers {
     if (r.closing) {
       rec.status = 'interrupted'
       rec.endedAt = now
-      rec.note = '大脑停了或者重启了，它还没想完。'
+      rec.note = _('The brain stopped or restarted before it finished.')
       this.saveRecord(rec)
-      r.log.add({ kind: 'turn', text: `子思维 ${rec.id} 没想完：大脑要停了（调了 ${rec.steps} 次模型，${spentText(now - rec.startedAt)}）` })
+      r.log.add({ kind: 'turn', text: _('Helper {{id}} did not finish: the brain is stopping ({{calls}}, {{spent}})', { id: rec.id, calls: modelCallsText(rec.steps), spent: spentText(now - rec.startedAt) }) })
       // 留在 running 里：close() 落盘时它还在“在想的”里，下次启动告诉对话线
       return
     }
-    const why = note ?? (status === 'stopped' ? `${r.stopping ?? '被停下了'}（停在第 ${rec.steps} 步）。${text ? '下面是它被停下前最后写的话，不一定是结论。' : ''}` : undefined)
+    const stoppedNote = (): string =>
+      sentences(_('{{why}} (at step {{step}}).', { why: r.stopping ?? _('Stopped'), step: rec.steps }), text ? _('Below is the last thing it wrote before it was stopped; it is not necessarily a conclusion.') : '')
+    const why = note ?? (status === 'stopped' ? stoppedNote() : undefined)
     rec.status = status
     rec.endedAt = now
     if (text.length > 0) rec.final = text
@@ -501,10 +518,11 @@ export class Helpers {
     this.persist()
     this.saveRecord(rec)
     const ms = now - rec.startedAt
-    r.log.add({ kind: 'turn', text: `子思维 ${rec.id} 结束（调了 ${rec.steps} 次模型，${spentText(ms)}）：${HELPER_END_WORD[status]}`, ...(why !== undefined ? { detail: why } : {}) })
+    const ending = t(HELPER_END_WORD[status])
+    r.log.add({ kind: 'turn', text: _('Helper {{id}} ended ({{calls}}, {{spent}}): {{ending}}', { id: rec.id, calls: modelCallsText(rec.steps), spent: spentText(ms), ending }), ...(why !== undefined ? { detail: why } : {}) })
     r.log.add({
       kind: 'relay',
-      text: `子思维 ${rec.id} → 对话线（${HELPER_END_WORD[status]}）：${firstLine(text.length > 0 ? text : '（没有留下话）', 120)}`,
+      text: _('Helper {{id}} → talk line ({{ending}}): {{text}}', { id: rec.id, ending, text: firstLine(text.length > 0 ? text : _('(left nothing written)'), 120) }),
       detail: [why, text].filter((x): x is string => x !== undefined && x.length > 0).join('\n\n'),
       relay: { type: 'helper', from: 'helper', to: 'talk' },
       ...(status === 'failed' || status === 'context' || status === 'budget' ? { isError: true } : {}),
@@ -517,7 +535,7 @@ export class Helpers {
       if (this.deps.store) this.deps.store.saveRecord(rec)
       else this.recent = [structuredClone(rec), ...this.recent.filter((x) => x.id !== rec.id)].slice(0, RECENT_IN_MEMORY)
     } catch (e) {
-      console.error('[helpers] 保存子思维的记录失败：', errorText(e))
+      console.error('[helpers] could not save the helper record:', errorText(e))
     }
   }
 
@@ -528,7 +546,7 @@ export class Helpers {
         running: [...this.running.values()].map((r) => ({ id: r.record.id, task: r.record.task, startedAt: r.record.startedAt, steps: r.record.steps, updatedAt: r.updatedAt })),
       })
     } catch (e) {
-      console.error('[helpers] 保存子思维的状态失败：', errorText(e))
+      console.error('[helpers] could not save the helper state:', errorText(e))
     }
   }
 
@@ -568,12 +586,12 @@ export class Helpers {
                   bot: botName,
                   brainVersion: versions.brain,
                   ...(versions.mod !== undefined ? { modVersion: versions.mod } : {}),
-                  instruction: `子思维 ${id} 的任务（对话线写的）：${r.record.task}`,
+                  instruction: _("Helper {{id}}'s task (written by the talk line): {{task}}", { id, task: r.record.task }),
                   recentTools: [...r.trace],
                   tasks: [],
                 })
                 if ('full' in res) return res
-                if (!res.merged) r.log.add({ kind: 'info', text: `子思维 ${id} 在意见簿里记了一条（${res.report.id}）：${res.report.title}` })
+                if (!res.merged) r.log.add({ kind: 'info', text: _('Helper {{id}} added an entry to the feedback book ({{report}}): {{title}}', { id, report: res.report.id, title: res.report.title }) })
                 return { id: res.report.id, merged: res.merged, count: res.report.count }
               },
             },
@@ -650,7 +668,7 @@ export class Helpers {
     }
     const r = this.running.get(id)
     if (stop) {
-      if (r && this.stop(id, '对话线用 helper_status 停的')) return `Stopping ${id}. What it has so far comes to you as an event once it has stopped.`
+      if (r && this.stop(id, _('Stopped by the talk line with helper_status'))) return `Stopping ${id}. What it has so far comes to you as an event once it has stopped.`
       if (r) return `${id} is already stopping; what it has so far comes to you as an event.`
       const rec = this.view(id)
       return rec ? `${id} is not thinking any more: it ${endWord(rec.status)}.` : `There is no helper ${id}.`

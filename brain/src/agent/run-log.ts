@@ -8,6 +8,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { N_, _, t } from '../i18n/agent.ts'
 import type { ActivityEntry, ActivityLog, ActivityRun } from '../store/activity-log.ts'
 import { appendLine, ensureDir } from '../store/files.ts'
 import { clip, compactJson } from '../tools/format.ts'
@@ -71,7 +72,7 @@ export class RunLogStore {
       appendLine(path.join(this.dir, file), line)
       return line.length + 1
     } catch (e) {
-      console.error('[run-log] 写运行记录失败：', e instanceof Error ? e.message : e)
+      console.error('[run-log] could not write the run record:', e instanceof Error ? e.message : e)
       return 0
     }
   }
@@ -150,16 +151,29 @@ export class RunLogStore {
   }
 }
 
-const KIND_WORD: Record<RunKind, string> = { routine: '例程', program: '程序' }
-const STATUS_WORD: Record<RunStatus, string> = { running: '在跑', done: '跑完了', failed: '出错停了', stopped: '被停掉了', limit: '到上限停了' }
+const KIND_WORD: Record<RunKind, string> = { routine: N_('Routine'), program: N_('Program') }
+/** The tag at the start of a failed call's line in the activity log (the panel reads it). */
+const STEP_TAG: Record<RunKind, string> = { routine: N_('[routine {{id}} #{{n}}]'), program: N_('[program {{id}} #{{n}}]') }
+/** The summary line for each state, around who it is and what it has done so far. */
+const SUMMARY: Record<RunStatus, string> = {
+  running: N_('{{who}}: running, {{counts}}'),
+  done: N_('{{who}}: finished, {{counts}}'),
+  failed: N_('{{who}}: stopped on an error, {{counts}}'),
+  stopped: N_('{{who}}: stopped, {{counts}}'),
+  limit: N_('{{who}}: stopped at a limit, {{counts}}'),
+}
 
 /** 汇总那一行字。 */
 export function runSummaryText(run: RunInfo, now: number): string {
   const seconds = Math.max(0, Math.round(((run.endedAt ?? now) - run.startedAt) / 1000))
-  const who = `${KIND_WORD[run.kind]} ${run.id}${run.name && run.name !== run.id ? `（${run.name}）` : ''}`
-  const waited = run.waits !== undefined && run.waits > 0 ? `，等了 ${run.waits} 次共 ${Math.round((run.waitedMs ?? 0) / 100) / 10} 秒` : ''
-  const counts = `${run.status === 'running' ? '已调' : '调了'} ${run.calls} 次工具${run.tasks > 0 ? `，开了 ${run.tasks} 个任务` : ''}，${run.errors} 次出错${waited}，${seconds} 秒`
-  return `${who}：${STATUS_WORD[run.status]}，${counts}${run.status === 'running' && run.waiting ? `；正在等 ${run.waiting}` : ''}`
+  const kind = t(KIND_WORD[run.kind])
+  const who = run.name && run.name !== run.id ? _('{{kind}} {{id}} ({{name}})', { kind, id: run.id, name: run.name }) : `${kind} ${run.id}`
+  const running = run.status === 'running'
+  const calls = running ? _('tool calls so far: {{calls}}', { calls: run.calls }) : _('tool calls: {{calls}}', { calls: run.calls })
+  const tasks = run.tasks > 0 ? _(', tasks started: {{tasks}}', { tasks: run.tasks }) : ''
+  const waited = run.waits !== undefined && run.waits > 0 ? _(', waits: {{waits}} ({{seconds}} s in all)', { waits: run.waits, seconds: Math.round((run.waitedMs ?? 0) / 100) / 10 }) : ''
+  const counts = _('{{calls}}{{tasks}}, errors: {{errors}}{{waited}}, {{seconds}} s', { calls, tasks, errors: run.errors, waited, seconds })
+  return `${t(SUMMARY[run.status], { who, counts })}${running && run.waiting ? _('; waiting for {{tool}}', { tool: run.waiting }) : ''}`
 }
 
 export interface RunRecorderDeps {
@@ -222,8 +236,8 @@ export class RunRecorder {
       this.deps.log.add({
         kind: 'tool_result',
         who: call.tool,
-        text: `[${KIND_WORD[this.info.kind]} ${this.info.id} #${call.n}] ${clip(line, 300)}`,
-        detail: `参数：${compactJson(call.input, 2000)}\n\n${call.text}`,
+        text: `${t(STEP_TAG[this.info.kind], { id: this.info.id, n: call.n })} ${clip(line, 300)}`,
+        detail: _('Arguments: {{input}}\n\n{{text}}', { input: compactJson(call.input, 2000), text: call.text }),
         isError: true,
         source: this.info.kind,
         runId: this.info.id,

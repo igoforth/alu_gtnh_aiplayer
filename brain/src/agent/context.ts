@@ -3,6 +3,7 @@
 import type { BridgeApi } from '../bridge/api.ts'
 import { BridgeError } from '../bridge/protocol.ts'
 import type { BotStatus } from '../bridge/protocol.ts'
+import { N_, _, t } from '../i18n/agent.ts'
 import type { Message } from '../llm/index.ts'
 import { manualInText, manualVersion } from '../store/manuals.ts'
 import type { Manual } from '../store/manuals.ts'
@@ -28,11 +29,13 @@ export interface PendingReminder {
   line?: 'talk' | 'work'
 }
 
+const WEEKDAYS = [N_('Sunday'), N_('Monday'), N_('Tuesday'), N_('Wednesday'), N_('Thursday'), N_('Friday'), N_('Saturday')]
+
 function realTime(now: number): string {
   const d = new Date(now)
   const pad = (x: number) => String(x).padStart(2, '0')
-  const week = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()]
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}（周${week}）`
+  const time = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return _('{{time}} ({{weekday}})', { time, weekday: t(WEEKDAYS[d.getDay()]!) })
 }
 
 /** 当前状态快照：位置、血量、背包摘要、当前任务和队列、在线玩家、提醒、工作清单、时间。拿不到的部分如实说明。 */
@@ -57,12 +60,12 @@ export async function buildSnapshot(
   } else {
     const e: unknown = status.reason
     if (e instanceof BridgeError && e.code === 'disconnected') {
-      lines.push('大脑现在没连上游戏服务器（bridge 断开）。游戏里的任何事都做不了，也说不了话，等重新连上再说。')
+      lines.push(_('The brain is not connected to the game server right now (the bridge is down). Nothing in the game can be done and nothing can be said until it reconnects.'))
     } else if (e instanceof BridgeError && (e.code === 'not_found' || e.code === 'offline')) {
       online = false
       lines.push(`${botName}: OFFLINE (not in the game world; nothing can be done until it is brought online)`)
     } else {
-      lines.push(`拿不到自己的状态：${errorText(e)}`)
+      lines.push(_('Could not get your own status: {{error}}', { error: errorText(e) }))
     }
   }
 
@@ -73,8 +76,8 @@ export async function buildSnapshot(
   }
 
   if (reminders.length > 0) {
-    const shown = reminders.slice(0, 5).map((r) => `${Math.max(0, Math.round((r.dueAt - now) / 60_000))} 分钟后「${r.note}」`)
-    lines.push(`Pending reminders: ${shown.join('；')}${reminders.length > 5 ? ` 等 ${reminders.length} 个` : ''}`)
+    const shown = reminders.slice(0, 5).map((r) => _('"{{note}}" in {{minutes}} min', { note: r.note, minutes: Math.max(0, Math.round((r.dueAt - now) / 60_000)) }))
+    lines.push(`Pending reminders: ${shown.join(_('; '))}${reminders.length > 5 ? _(' ({{count}} in all)', { count: reminders.length }) : ''}`)
   }
   const list = todoStateText(todo, now)
   if (list.length > 0) lines.push(list)
@@ -94,13 +97,26 @@ export function talkClosing(events: readonly AgentEvent[]): string {
   const chatters = unique(events.flatMap((e) => (e.type === 'chat' ? [e.player] : [])))
   const whisperers = unique(events.flatMap((e) => (e.type === 'whisper' ? [e.from] : [])))
   const panel = events.some((e) => e.type === 'panel_command')
-  const them = (names: string[]): string => (names.length > 1 ? '他们' : '他')
   const parts: string[] = []
-  if (chatters.length > 0) parts.push(`${chatters.join('、')} 是在游戏聊天里对你说的；要回${them(chatters)}得用 say（所有人都看到）或 whisper（只有那个人看到），只写字${them(chatters)}看不到。`)
-  if (whisperers.length > 0) parts.push(`${whisperers.join('、')} 是在游戏里悄悄对你说的；要回${them(whisperers)}得用 whisper 或 say，只写字${them(whisperers)}看不到。`)
-  if (panel) parts.push(parts.length > 0 ? '面板上那句是主人说的，你写的字他看得到。' : '这是主人在面板上说的，你写的字他看得到。')
-  if (parts.length === 0) parts.push('这一轮没有人跟你说话。你写的字只有主人在面板上看得到，游戏里的人看不到；要在游戏里说话用 say 或 whisper。')
-  return `[谁在跟你说话] ${parts.join(' ')}`
+  if (chatters.length > 0) {
+    const names = chatters.join(_(', '))
+    parts.push(
+      chatters.length > 1
+        ? _('{{names}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.', { names })
+        : _('{{name}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.', { name: names }),
+    )
+  }
+  if (whisperers.length > 0) {
+    const names = whisperers.join(_(', '))
+    parts.push(
+      whisperers.length > 1
+        ? _('{{names}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write.', { names })
+        : _('{{name}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write.', { name: names }),
+    )
+  }
+  if (panel) parts.push(parts.length > 0 ? _('The message on the panel is from your owner, who can see the text you write.') : _('Your owner said this on the panel and can see the text you write.'))
+  if (parts.length === 0) parts.push(_('No one spoke to you this turn. Only your owner, on the panel, sees the text you write; people in the game do not. To speak in the game, use say or whisper.'))
+  return `${_('[Who is talking to you]')} ${parts.join(' ')}`
 }
 
 /** closing：放在最后的一句（对话线的 talkClosing）。 */
@@ -112,15 +128,14 @@ export function composeTurnMessage(
   closing?: string,
 ): string {
   const parts: string[] = []
-  parts.push(`[需要你处理的事]\n${triggers.map((e) => eventLine(e, now)).join('\n')}`)
+  parts.push(`${_('[For you to handle]')}\n${triggers.map((e) => eventLine(e, now)).join('\n')}`)
   if (background.length > 0) {
     const shown = background.slice(-BACKGROUND_SHOWN)
     const skipped = background.length - shown.length
-    parts.push(
-      `[最近发生的事（只是背景，不需要回应）]\n${skipped > 0 ? `（更早的 ${skipped} 条略）\n` : ''}${shown.map((e) => eventLine(e, now)).join('\n')}`,
-    )
+    const omitted = skipped === 0 ? '' : `${skipped === 1 ? _('(1 earlier one left out)') : _('({{count}} earlier ones left out)', { count: skipped })}\n`
+    parts.push(`${_('[Recent events (background only; no response needed)]')}\n${omitted}${shown.map((e) => eventLine(e, now)).join('\n')}`)
   }
-  parts.push(`[当前状态]\n${snapshot}`)
+  parts.push(`${_('[Current state]')}\n${snapshot}`)
   if (closing !== undefined) parts.push(closing)
   return parts.join('\n\n')
 }
@@ -130,7 +145,7 @@ export function composeTurnMessage(
  * 这一轮就让模型看到。格式和开头的“需要你处理的事”一样（说话的带着他站在哪、指着什么）。
  */
 export function composeArrivals(events: readonly AgentEvent[], now: number, closing?: string): string {
-  return `[需要你处理的事（你做上一步的时候新到的）]\n${events.map((e) => eventLine(e, now)).join('\n')}${closing !== undefined ? `\n\n${closing}` : ''}`
+  return `${_('[For you to handle (arrived while you were on your last step)]')}\n${events.map((e) => eventLine(e, now)).join('\n')}${closing !== undefined ? `\n\n${closing}` : ''}`
 }
 
 /**
@@ -158,8 +173,9 @@ export function manualsInContext(messages: readonly Message[], manuals: readonly
  */
 export function manualStatusLine(manuals: readonly Manual[], inContext: readonly string[], line: 'talk' | 'work' = 'work'): string {
   if (manuals.length === 0) return ''
-  if (line === 'talk') return inContext.length > 0 ? `手册：${inContext.join('、')} 的内容还在这段对话里。` : ''
-  if (inContext.length === 0) return '手册：这段对话里现在没有任何一本手册的内容，要做某类事之前先 read_manual。'
-  if (inContext.length === manuals.length) return '手册：每一本的内容都还在这段对话里，不用重看。'
-  return `手册：${inContext.join('、')} 的内容还在这段对话里，不用重看；其余的要用之前先 read_manual。`
+  const names = inContext.join(_(', '))
+  if (line === 'talk') return inContext.length > 0 ? _('Manuals: the text of {{names}} is still in this conversation.', { names }) : ''
+  if (inContext.length === 0) return _("Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job.")
+  if (inContext.length === manuals.length) return _('Manuals: the text of every manual is still in this conversation; no need to read them again.')
+  return _('Manuals: the text of {{names}} is still in this conversation, so no need to read it again; read_manual the others before you use them.', { names })
 }
