@@ -1,0 +1,3 @@
+# Packages allowed to run install scripts. None of the current dependencies has one;
+# add `<name>: true` here when pnpm reports an ignored build.
+allowBuilds: {}
