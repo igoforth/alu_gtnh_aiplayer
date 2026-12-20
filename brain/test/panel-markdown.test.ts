@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
+import { panelModule } from './panel-module.ts'
 
 type Json = Record<string, any>
 interface Markdown {
@@ -13,7 +14,7 @@ interface Markdown {
   slugOf(title: string): string
   plainText(text: string): string
 }
-const md = (await import(new URL('../src/panel/public/markdown.js', import.meta.url).href)) as Markdown
+const md = await panelModule<Markdown>('markdown.js')
 
 /** 行内结构 → 一串简写，方便比较：text 原样，别的写成 <种类:…>。 */
 function show(nodes: Json[]): string {

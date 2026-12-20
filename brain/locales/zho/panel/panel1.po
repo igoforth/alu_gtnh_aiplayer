@@ -1,0 +1,2668 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "(did not wake the talk line)"
+msgstr "（没叫醒对话线）"
+
+msgid "(left no message)"
+msgstr "（没有留下话）"
+
+msgid "(no name)"
+msgstr "（没有名字）"
+
+msgid "(no result recorded)"
+msgstr "（没有结果的记录）"
+
+msgid "(not back yet)"
+msgstr "（还没回来）"
+
+msgid "(not recorded)"
+msgstr "（没写）"
+
+msgid "(the start is in earlier records)"
+msgstr "（开头在更早的记录里）"
+
+msgid "(this picture has been cleaned up)"
+msgstr "（这张图已经清理掉了）"
+
+msgid "(what woke it was not recorded)"
+msgstr "（没写是被什么叫醒的）"
+
+msgid "(with 1 quote)"
+msgstr "（附 1 句原话）"
+
+msgid "(with {{n}} quotes)"
+msgstr "（附 {{n}} 句原话）"
+
+msgid "({{detail}})"
+msgstr "（{{detail}}）"
+
+msgid "({{waiting}})"
+msgstr "（{{waiting}}）"
+
+msgid "({{x}}, {{z}}) no surface, or the chunk is not loaded"
+msgstr "（{{x}}, {{z}}）没有地表，或者区块没加载"
+
+msgid ", "
+msgstr "、"
+
+msgid "1 block"
+msgstr "1 格"
+
+msgid "1 call"
+msgstr "1 次调用"
+
+msgid "1 column is in an unloaded chunk and is drawn dark."
+msgstr "有 1 列在没加载的区块里，画成了暗色。"
+
+msgid "1 earlier row; show it"
+msgstr "前面还有 1 行，再看 1 行"
+
+msgid "1 earlier step; show it"
+msgstr "前面还有 1 步，再看 1 步"
+
+msgid "1 error"
+msgstr "1 次出错"
+
+msgid "1 failed"
+msgstr "1 次出错"
+
+msgid "1 failed step"
+msgstr "出错的 1 步"
+
+msgid "1 failure"
+msgstr "1 处出错"
+
+msgid "1 helper is thinking"
+msgstr "子思维在想（1 个）"
+
+msgid "1 model call, {{chars}} characters shown to it, the API reported {{input}} input and {{output}} output tokens, waited {{time}}"
+msgstr "调了 1 次模型，给它看了 {{chars}} 字符，接口报输入 {{input}}、输出 {{output}} token，等了 {{time}}"
+
+msgid "1 more queued"
+msgstr "后面排着 1 个"
+
+msgid "1 more thing is waiting for it"
+msgstr "还有 1 件事排着等它"
+
+msgid "1 more thing is waiting for it (it sees it after this step)"
+msgstr "还有 1 件事等它处理（这一步完了就看到）"
+
+msgid "1 more: {{link}}"
+msgstr "还有 1 条，{{link}}"
+
+msgid "1 position"
+msgstr "1 个位置"
+
+msgid "1 step"
+msgstr "1 步"
+
+msgid "1 step so far"
+msgstr "已经 1 步"
+
+msgid "1 task queued"
+msgstr "排着 1 个任务"
+
+msgid "1 task started"
+msgstr "开了 1 个任务"
+
+msgid "1 thing is queued for it."
+msgstr "有 1 件事排着等它。"
+
+msgid "1 tool call"
+msgstr "调了 1 次工具"
+
+msgid "1 tool use"
+msgstr "1 次工具"
+
+msgid "1 turn"
+msgstr "1 轮"
+
+msgid "1 turn (this line's, between turns {{from}}–{{to}}; the two lines share turn numbers)"
+msgstr "1 轮（第 {{from}}–{{to}} 轮之间这条线的；轮次编号两条线共用）"
+
+msgid "1 turn, about {{tokens}} tokens"
+msgstr "1 轮，约 {{tokens}} token"
+
+msgid "1 turn, context about {{tokens}} tokens"
+msgstr "1 轮，上下文约 {{tokens}} token"
+
+msgid "3D preview"
+msgstr "三维预览"
+
+msgid "3D scene"
+msgstr "立体场景"
+
+msgid "; "
+msgstr "；"
+
+msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area on the left."
+msgstr "换了以后下一轮起生效，不用重启。左边状态区的卡片上也能换。"
+
+msgid "A change takes effect from the next turn; no restart needed"
+msgstr "换了以后下一轮起生效，不用重启"
+
+msgid "A helper the talk line sent out has finished thinking; its last words go back to the talk line (and wake it)"
+msgstr "对话线派出去的子思维想完了，它最后写的话交回对话线（叫醒它）"
+
+msgid "A name for yourself, for example “Official API”"
+msgstr "给自己看的名字，例如“官方接口”"
+
+msgid "A provider (API address and key) can hold several models. Keys are write-only: once saved, only a mask is shown anywhere."
+msgstr "一个服务商（接口地址和 key）下面可以放好几个模型。key 只写不读：保存以后任何地方都只显示掩码。"
+
+msgid "A routine is a program it writes that calls tools step by step in the background. The number of tool calls is not limited; it is kept in check by this time limit, by stopping after repeated errors, and by the stop button at any time. Default 120."
+msgstr "例程是它写的、在后台一步步调工具的程序。不限它调多少次工具，靠时长、连着出错就停、随时可以点停止来管。默认 120。"
+
+msgid "A whisper in the game"
+msgstr "游戏里的私聊"
+
+msgid "AI player"
+msgstr "AI 玩家"
+
+msgid "AI player · panel"
+msgstr "AI 玩家 · 面板"
+
+msgid "API outage"
+msgstr "接口故障"
+
+msgid "API type"
+msgstr "接口类型"
+
+msgid "About to start the next turn"
+msgstr "马上开始下一轮"
+
+msgid "About {{before}} → {{after}} tokens"
+msgstr "约 {{before}} → {{after}} token"
+
+msgid "About {{before}} → {{after}} tokens (trial: this is how it would be after a real compaction)"
+msgstr "约 {{before}} → {{after}} token（试写：真压以后会是这样）"
+
+msgid "Add"
+msgstr "添加"
+
+msgid "Add model"
+msgstr "添加模型"
+
+msgid "Add one in Settings → Models so it can think."
+msgstr "到“设置 → 模型”添加一个，它才能思考。"
+
+msgid "Add provider"
+msgstr "添加服务商"
+
+msgid "Address"
+msgstr "地址"
+
+msgid "Adds every turn: each model step, the tools it called, runs of the programs it wrote, and errors"
+msgstr "再加上每一轮：模型的每一步、调的工具、它写的程序的运行、报错"
+
+msgid "Adds game events (system messages, tasks starting…) and all the notes"
+msgstr "再加上游戏事件（系统消息、任务开始……）和各种说明"
+
+msgid "After someone's message wakes it, or after it speaks in that turn, that person can keep talking for this long without calling its name again; after that they must call it again."
+msgstr "一个人的话叫醒了它、或者它在那一轮说了话以后，这么久之内他接着说不用再叫名字；过了就要再叫。"
+
+msgid "Alarms it set itself: when one is due, it is woken with the note it wrote at the time. They survive a brain restart."
+msgstr "它自己定的闹钟：到点会叫醒它，带着当时记下的那句话。大脑重启不丢。"
+
+msgid "Alarms it set itself: when one is due, it wakes the line that set it, with the note it wrote at the time. They survive a brain restart."
+msgstr "它自己定的闹钟：到点叫醒定它的那条线，带着当时记下的那句话。大脑重启不丢。"
+
+msgid "Aliases"
+msgstr "别名"
+
+msgid "All canceled"
+msgstr "已全部取消"
+
+msgid "Answer it"
+msgstr "去回答"
+
+msgid "Arguments"
+msgstr "参数"
+
+msgid "Arguments: {{args}}"
+msgstr "参数：{{args}}"
+
+msgid "Asking the API which models it has…"
+msgstr "正在问接口有哪些模型…"
+
+msgid "Asking the brain…"
+msgstr "正在问大脑…"
+
+msgid "At most 1 step"
+msgstr "最多 1 步"
+
+msgid "At most {{n}} steps"
+msgstr "最多 {{n}} 步"
+
+msgid "At the limit, wrapping up"
+msgstr "到了上限，在收尾"
+
+msgid "At the top left it will look like this: "
+msgstr "左上角会是这样："
+
+msgid "Automatic presence"
+msgstr "自动上下线"
+
+msgid "Automatic presence is on: with no real players on the server and nothing on its hands, it went offline. It comes back by itself when a real player joins, you send an instruction here, or one of its reminders is due; you can also click “Bring online” now."
+msgstr "“自动上下线”开着：服务器上没有真人、它手上也没事，它就下线了。有真人进服、你在这里发指令、它定的提醒到点时会自己回来；也可以现在点“上线”。"
+
+msgid "Back to latest"
+msgstr "回到最新"
+
+msgid "Back to latest (new entries)"
+msgstr "回到最新（有新的）"
+
+msgid "Back when someone comes"
+msgstr "有人来会回来"
+
+msgid "Background only, did not wake it"
+msgstr "只作背景，没叫醒它"
+
+msgid "Base URL"
+msgstr "服务地址"
+
+msgid "Be careful with “Gets hungry” on: it can eat the food it carries, but it only eats when it is woken and sees its hunger is low; if nobody wakes it and it carries no food, it still starves once the hunger bar runs out. Keep it off unless you have a reason."
+msgstr "“会饿”打开后要小心：它能吃身上的食物了，但只在被叫醒、看到饱食度低的时候才会去吃；没人叫它、身上又没有食物时，饱食度掉光还是会饿死。没有特别的理由就关着。"
+
+msgid "Block appearance"
+msgstr "方块的样子"
+
+msgid "Body"
+msgstr "身体"
+
+msgid "Body version"
+msgstr "身体版本"
+
+msgid "Body: {{task}}"
+msgstr "身体在{{task}}"
+
+msgid "Both lines"
+msgstr "两条线"
+
+msgid "Brain"
+msgstr "大脑"
+
+msgid "Bring online"
+msgstr "上线"
+
+msgid "Broke off mid-thought, with nothing after"
+msgstr "想到一半就没有下文了"
+
+msgid "Brought it online"
+msgstr "已让它上线"
+
+msgid "Build"
+msgstr "建造"
+
+msgid "Build from a schematic"
+msgstr "照图纸盖"
+
+msgid "Calls"
+msgstr "调用次数"
+
+msgid "Can be hurt"
+msgstr "会受伤"
+
+msgid "Can be hurt and can die. Change it in Settings → Player"
+msgstr "会受伤、会死。在“设置 → 玩家”里改"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Cancel all"
+msgstr "全部取消"
+
+msgid "Cancel this task (queued ones stay)"
+msgstr "取消这个任务（排着队的不动）"
+
+msgid "Canceled"
+msgstr "已取消"
+
+msgid "Cannot reach the brain"
+msgstr "连不上大脑"
+
+msgid "Cannot reach the brain process"
+msgstr "连不上大脑进程"
+
+msgid "Cannot reach the brain process: {{error}}"
+msgstr "连不上大脑进程：{{error}}"
+
+msgid "Cannot see it ({{error}})"
+msgstr "看不到（{{error}}）"
+
+msgid "Cannot see: {{reason}}"
+msgstr "看不到：{{reason}}"
+
+msgid "Change it under \"Settings → Models\""
+msgstr "在“设置 → 模型”里换"
+
+msgid "Change password"
+msgstr "修改口令"
+
+msgid "Chat"
+msgstr "对话"
+
+msgid "Chat page"
+msgstr "对话页"
+
+msgid "Clear an area"
+msgstr "清空一块地方"
+
+msgid "Clear both lines"
+msgstr "两条线都清空"
+
+msgid "Clear conversation history"
+msgstr "清空对话历史"
+
+msgid "Clear {{line}}"
+msgstr "清空{{line}}的"
+
+msgid "Cleared"
+msgstr "已清空"
+
+msgid "Click “Add provider” and fill in the API address and key. Without one it cannot think."
+msgstr "点“添加服务商”，填上接口地址和 key。没有它就没法思考。"
+
+msgid "Close 3D preview"
+msgstr "收起三维预览"
+
+msgid "Collapse all"
+msgstr "全部收起"
+
+msgid "Collapse every turn that is open"
+msgstr "把点开的每一轮都收起来"
+
+msgid "Collapse this turn"
+msgstr "收起这一轮"
+
+msgid "Compact now"
+msgstr "马上压缩"
+
+msgid "Compact now: without waiting for the threshold, write the turns before this line's latest stretch (a quarter of the threshold, at least 2 turns) into a handoff note now, replacing them in the history (the original text stays in the log on the Chat page). It uses this line's own model, takes a minute or two and tens of thousands of tokens, and cannot run while this line is in the middle of a turn. Trial write: writes the same way but only shows it to you; nothing is saved and the history stays as it is."
+msgstr "马上压缩：不等到阈值，现在就把这条线最近那一段（阈值的四分之一，至少 2 轮）以外的轮写成一份交接记录，那些轮从历史里换掉（原文还在“对话”页的日志里）。用这条线自己的模型，要一两分钟、花几万 token；这条线正在跑一轮时做不了。试写一份：同样写，但只给你看，不存，历史不动。"
+
+msgid "Compact the history above (tokens)"
+msgstr "历史超过多少 token 就压缩"
+
+msgid "Connected"
+msgstr "已连接"
+
+msgid "Connected at"
+msgstr "连上于"
+
+msgid "Connecting"
+msgstr "正在连接"
+
+msgid "Connecting now"
+msgstr "连接中"
+
+msgid "Connecting to the game"
+msgstr "正在连游戏"
+
+msgid "Connecting…"
+msgstr "正在连接…"
+
+msgid "Connection failed ({{why}}): {{message}}"
+msgstr "连接失败（{{why}}）：{{message}}"
+
+msgid "Connection failed ({{why}}): {{message}}. This request carried a small picture (the model is marked as able to see pictures): if it does not actually accept pictures, untick “This model can see pictures” and try again"
+msgstr "连接失败（{{why}}）：{{message}}。这次请求里带了一张小图（这个模型标着“能看图”）：如果它其实不收图，把“能看图”关掉再试"
+
+msgid "Connection works: {{seconds}} s, model {{model}}, reply “{{reply}}”"
+msgstr "连接正常：{{seconds}} 秒，模型 {{model}}，回复“{{reply}}”"
+
+msgid "Connection works: {{seconds}} s, model {{model}}, reply “{{reply}}”. The request carried a small picture, and the API accepted it"
+msgstr "连接正常：{{seconds}} 秒，模型 {{model}}，回复“{{reply}}”。请求里带了一张小图，接口收下了"
+
+msgid "Context"
+msgstr "上下文"
+
+msgid "Conversation and activity log"
+msgstr "对话和活动记录"
+
+msgid "Conversation window (seconds)"
+msgstr "对话窗口（秒）"
+
+msgid "Copy"
+msgstr "复制"
+
+msgid "Could not fetch them ({{why}}): {{message}}. You can type the model name by hand."
+msgstr "没拉到（{{why}}）：{{message}}。手填模型名也行。"
+
+msgid "Could not get the details: {{error}}"
+msgstr "明细没取到：{{error}}"
+
+msgid "Could not load earlier entries: {{error}}"
+msgstr "更早的记录没取到：{{error}}"
+
+msgid "Could not load it: {{error}}"
+msgstr "没取到：{{error}}"
+
+msgid "Could not read this file"
+msgstr "读不了这个文件"
+
+msgid "Craft"
+msgstr "合成"
+
+msgid "Current connection"
+msgstr "现在的连接"
+
+msgid "Current model"
+msgstr "现在用的"
+
+msgid "Current password"
+msgstr "当前口令"
+
+msgid "Cut off at the output limit"
+msgstr "被输出上限截断"
+
+msgid "Daily limit"
+msgstr "每日上限"
+
+msgid "Daily token limit"
+msgstr "每日 token 上限"
+
+msgid "Day"
+msgstr "白天"
+
+msgid "Decimals allowed, 0.05 to 1440"
+msgstr "可以写小数，0.05 到 1440"
+
+msgid "Default 120"
+msgstr "默认 120"
+
+msgid "Default 120000. The talk line's history is short anyway; a lower value makes its replies faster."
+msgstr "默认 120000。对话线的历史本来就短，调低一些回话更快。"
+
+msgid "Default 240000. How it is measured and compacted is explained below."
+msgstr "默认 240000。怎么算、怎么压见下面。"
+
+msgid "Default prompt filled back in; it takes effect once saved"
+msgstr "已填回默认提示词，保存后生效"
+
+msgid "Default routine time limit (minutes)"
+msgstr "例程默认最多跑多久（分钟）"
+
+msgid "Delete"
+msgstr "删除"
+
+msgid "Delete the model “{{model}}” from “{{provider}}”?"
+msgstr "从“{{provider}}”下面删掉模型“{{model}}”？"
+
+msgid "Delete the provider “{{provider}}”? Its API key and its 1 model are deleted with it."
+msgstr "删除服务商“{{provider}}”？它的 API key 和下面的 1 个模型也会一起删掉。"
+
+msgid "Delete the provider “{{provider}}”? Its API key and its {{count}} models are deleted with it."
+msgstr "删除服务商“{{provider}}”？它的 API key 和下面的 {{count}} 个模型也会一起删掉。"
+
+msgid "Deleted"
+msgstr "已删除"
+
+msgid "Details"
+msgstr "详情"
+
+msgid "Did not finish: the brain is stopping"
+msgstr "没想完：大脑要停了"
+
+msgid "Did not wait: {{reason}}"
+msgstr "没等成：{{reason}}"
+
+msgid "Dig blocks"
+msgstr "挖方块"
+
+msgid "Dimension {{dim}}"
+msgstr "维度 {{dim}}"
+
+msgid "Dismiss"
+msgstr "收起"
+
+msgid "Display name"
+msgstr "显示名"
+
+msgid "Done"
+msgstr "完成"
+
+msgid "Each step (1 call)"
+msgstr "每一步（1 次调用）"
+
+msgid "Each step ({{n}} calls)"
+msgstr "每一步（{{n}} 次调用）"
+
+msgid "Each time it is woken is one turn; at this many calls the turn is cut off. Multi-step goals like looking up recipes or finding materials often take dozens; messages that arrive while it works join the same turn. Default 60, at most 500."
+msgstr "它被叫醒一次算一轮，到了这个次数这一轮就被截断。查配方、找材料这类多步的目标常要几十次；它干活时新到的话也接在这一轮里。默认 60，最多 500。"
+
+msgid "East"
+msgstr "东"
+
+msgid "Eat"
+msgstr "吃东西"
+
+msgid "Edit"
+msgstr "编辑"
+
+msgid "Edit model: {{model}}"
+msgstr "编辑模型：{{model}}"
+
+msgid "Edit provider: {{provider}}"
+msgstr "编辑服务商：{{provider}}"
+
+msgid "Empty = anyone can give it work"
+msgstr "留空 = 谁都可以叫它干活"
+
+msgid "Empty uses the API default"
+msgstr "留空用接口默认值"
+
+msgid "End"
+msgstr "结束"
+
+msgid "Error"
+msgstr "出错"
+
+msgid "Every chat message (uses tokens)"
+msgstr "所有聊天都触发（费 token）"
+
+msgid "Every step is also on the Chat page (marked \"Helper {{id}}\")."
+msgstr "每一步也在对话页里（标着“子思维 {{id}}”）。"
+
+msgid "Everything"
+msgstr "全部"
+
+msgid "Expand to see each step"
+msgstr "展开看每一步"
+
+msgid "Experience level"
+msgstr "经验等级"
+
+msgid "Extra parameters {{keys}}"
+msgstr "额外参数 {{keys}}"
+
+msgid "Extra request headers"
+msgstr "额外请求头"
+
+msgid "Extra request headers (JSON object, optional)"
+msgstr "额外请求头（JSON 对象，可留空）"
+
+msgid "Extra request parameters"
+msgstr "额外请求参数"
+
+msgid "Extra request parameters (JSON object, shallow-merged into the request body, optional)"
+msgstr "额外请求参数（JSON 对象，浅合并进请求体，可留空）"
+
+msgid "Facing"
+msgstr "朝向"
+
+msgid "Failed"
+msgstr "失败"
+
+msgid "Failed ({{kind}}): {{error}}"
+msgstr "失败（{{kind}}）：{{error}}"
+
+msgid "Failed once since {{since}}; retrying at {{time}}. {{error}}"
+msgstr "从 {{since}} 起连着失败 1 次，{{time}} 再试。{{error}}"
+
+msgid "Failed once; retrying at {{time}}"
+msgstr "连着失败 1 次，{{time}} 再试"
+
+msgid "Failed once; retrying at {{time}}: {{error}}"
+msgstr "连着失败 1 次，{{time}} 再试：{{error}}"
+
+msgid "Failed {{failures}} times in a row since {{since}}; retrying at {{time}}. {{error}}"
+msgstr "从 {{since}} 起连着失败 {{failures}} 次，{{time}} 再试。{{error}}"
+
+msgid "Failed {{failures}} times in a row; retrying at {{time}}: {{error}}"
+msgstr "连着失败 {{failures}} 次，{{time}} 再试：{{error}}"
+
+msgid "Failed {{n}} times in a row; retrying at {{time}}"
+msgstr "连着失败 {{n}} 次，{{time}} 再试"
+
+msgid "Failed: {{error}}"
+msgstr "失败：{{error}}"
+
+msgid "Fetch from the API"
+msgstr "从接口拉取"
+
+msgid "Fill blocks"
+msgstr "填方块"
+
+msgid "Finished"
+msgstr "跑完了"
+
+msgid "Finished 1 step, checking"
+msgstr "走完 1 步，在查"
+
+msgid "Finished 1 step, checking ({{tool}})"
+msgstr "走完 1 步，在查（{{tool}}）"
+
+msgid "Finished writing"
+msgstr "说完了"
+
+msgid "Finished {{n}} steps, checking"
+msgstr "走完 {{n}} 步，在查"
+
+msgid "Finished {{n}} steps, checking ({{tool}})"
+msgstr "走完 {{n}} 步，在查（{{tool}}）"
+
+msgid "Flatten the ground"
+msgstr "平整地面"
+
+msgid "Follow a player"
+msgstr "跟着玩家"
+
+msgid "Food level"
+msgstr "饱食度"
+
+msgid "Food {{food}}/20"
+msgstr "饱食 {{food}}/20"
+
+msgid "For example {{example}}"
+msgstr "例如 {{example}}"
+
+msgid "For example: Test server, Production server"
+msgstr "例如：测试服、正式服"
+
+msgid "For example: This is the test server. Use materials freely; taking things apart to try them is fine."
+msgstr "例如：这是测试服，材料随便用，可以拆东西试。"
+
+msgid "Full handoff note ({{chars}} characters)"
+msgstr "交接记录全文（{{chars}} 字符）"
+
+msgid "Full text"
+msgstr "全文"
+
+msgid "Game"
+msgstr "游戏"
+
+msgid "Game connection"
+msgstr "游戏连接"
+
+msgid "Game not configured yet"
+msgstr "游戏还没配置"
+
+msgid "Game not connected"
+msgstr "游戏没连上"
+
+msgid "Gets hungry"
+msgstr "会饿"
+
+msgid "Give it an instruction"
+msgstr "给它下指令"
+
+msgid "Give models that think for a long time more."
+msgstr "想得久的模型给长一点。"
+
+msgid "Go home (/home)"
+msgstr "回家（/home）"
+
+msgid "Go offline"
+msgstr "下线"
+
+msgid "Go offline by itself when nobody is around and it has nothing to do"
+msgstr "没人在、它也没事时，自己下线"
+
+msgid "Go online"
+msgstr "上线"
+
+msgid "Graph"
+msgstr "图表"
+
+msgid "HP {{health}}/{{max}}"
+msgstr "血 {{health}}/{{max}}"
+
+msgid "Halt"
+msgstr "叫停"
+
+msgid "Halted"
+msgstr "被叫停了"
+
+msgid "Halted mid-thought"
+msgstr "想到一半被叫停了"
+
+msgid "Hand over items"
+msgstr "递东西"
+
+msgid "Handed back"
+msgstr "交回"
+
+msgid "Handed back to the talk line"
+msgstr "交回对话线的话"
+
+msgid "Handed back: {{ending}}"
+msgstr "交回：{{ending}}"
+
+msgid "Handed over"
+msgstr "交事"
+
+msgid "Handed to the work line"
+msgstr "交给干活线"
+
+msgid "Handed to the work line by the panel"
+msgstr "面板交给干活线的"
+
+msgid "Handed to the work line by the talk line"
+msgstr "对话线交给干活线的"
+
+msgid "Haul items"
+msgstr "搬运"
+
+msgid "Health"
+msgstr "血量"
+
+msgid "Health {{health}} / {{maxHealth}}, food {{food}} / 20"
+msgstr "血量 {{health}} / {{maxHealth}}，饱食度 {{food}} / 20"
+
+msgid "Helper"
+msgstr "子思维"
+
+msgid "Helper handed back"
+msgstr "子思维交回"
+
+msgid "Helper {{id}}"
+msgstr "子思维 {{id}}"
+
+msgid "Helpers"
+msgstr "子思维"
+
+msgid "Helpers now use {{model}}, starting with the next one sent out"
+msgstr "子思维的模型换成了{{model}}，下一个派出去的起生效"
+
+msgid "Helpers thinking ({{n}}): {{steps}}"
+msgstr "子思维在想 {{n}} 个：{{steps}}"
+
+msgid "Helpers: in use"
+msgstr "子思维在用"
+
+msgid "Hide"
+msgstr "收起"
+
+msgid "History and reminders"
+msgstr "历史和提醒"
+
+msgid "History changed"
+msgstr "历史改了"
+
+msgid "History compaction: what counts is roughly how many tokens the whole request will be the next time this line calls the model (the current figure is under “History and reminders”). It is checked at the end of each turn. When over, it first cuts overlong tool results in earlier turns and drops stale state, without calling the model; if it is still over 70%, it calls the model once to write the earlier events into a handoff note, keeping the latest quarter as it is. Writing the note takes a minute or two and tens of thousands of tokens, so do not set the threshold too low."
+msgstr "历史压缩：比的是这条线下一次调模型时整份请求大概多少 token（现在的数在“历史和提醒”里）。每轮结束时看一次，超了先把较早几轮里过长的工具结果截短、过时的状态拿掉，这一步不调模型；还超过七成，就调一次模型把较早的经历写成一份交接记录，最近的四分之一原样留着。写记录要一两分钟、花几万 token，所以阈值别定得太低。"
+
+msgid "History unchanged"
+msgstr "历史没动"
+
+msgid "House rules"
+msgstr "这里的规矩"
+
+msgid "How it ended"
+msgstr "怎么结束的"
+
+msgid "How much to show"
+msgstr "看多少"
+
+msgid "How the talk line speaks"
+msgstr "对话线的说话风格"
+
+msgid "How to reach the game (bridge)"
+msgstr "怎么连游戏（bridge）"
+
+msgid "Identity and who it listens to"
+msgstr "身份和听谁的"
+
+msgid "Idle"
+msgstr "空闲"
+
+msgid "Image"
+msgstr "图片"
+
+msgid "In progress"
+msgstr "进行中"
+
+msgid "In the game"
+msgstr "游戏里的它"
+
+msgid "In this turn"
+msgstr "这一轮里"
+
+msgid "In use"
+msgstr "当前使用"
+
+msgid "Input plus output, for both lines and the helpers together. 0 means no limit."
+msgstr "输入加输出，两条线和子思维合计。0 表示不限。"
+
+msgid "Input plus output. 0 means no limit."
+msgstr "输入加输出。0 表示不限。"
+
+msgid "Input tokens"
+msgstr "输入 token"
+
+msgid "Invulnerable"
+msgstr "无敌"
+
+msgid "It"
+msgstr "它"
+
+msgid "It asked a question and will not go on until someone answers. The question is below."
+msgstr "它提了个问题，没人回答它就不往下干。问题在下面。"
+
+msgid "It did not complete a single step."
+msgstr "一步都没走成。"
+
+msgid "It has not finished its first step yet."
+msgstr "还没走完第一步。"
+
+msgid "It is asking"
+msgstr "它在问"
+
+msgid "It is not in the game, so its health, position and inventory cannot be seen. Click “Bring online” at the top left to bring it into the game."
+msgstr "它不在游戏里，所以看不到血量、位置和背包。点左上角的“上线”让它进入游戏。"
+
+msgid "It is not online"
+msgstr "它不在线"
+
+msgid "It left no message."
+msgstr "它没有留下话。"
+
+msgid "It may not be running, or the network between this computer and it is down. Below is how things looked just before the connection dropped; it recovers by itself once reconnected."
+msgstr "它可能没在运行，或者这台电脑到它的网络断了。下面是断开前最后看到的样子；连上以后会自己恢复。"
+
+msgid "It may not be running. Below is the last state seen before the connection dropped; this recovers by itself once it reconnects."
+msgstr "它可能没在运行。下面是断开前最后看到的样子；连上以后这里会自己恢复。"
+
+msgid "It reached the step limit: this step cannot call tools and writes what it hands back"
+msgstr "到了步数上限，这一步不能调工具，写交回的话"
+
+msgid "It returns only once the model finishes writing, usually in a minute or two. You can go to another page meanwhile; the result stays here."
+msgstr "要等模型写完才回来，一般一两分钟。可以先去别的页，结果会留在这里。"
+
+msgid "It wrote"
+msgstr "它写道"
+
+msgid "It · panel only"
+msgstr "它·只在面板"
+
+msgid "It · public chat"
+msgstr "它·公屏"
+
+msgid "It · whisper"
+msgstr "它·私聊"
+
+msgid "It · whisper to {{to}}"
+msgstr "它·私聊 {{to}}"
+
+msgid "Its food level drops. Change it in Settings → Player"
+msgstr "饱食度会掉。在“设置 → 玩家”里改"
+
+msgid "Just sent out"
+msgstr "刚派出去"
+
+msgid "Kept as is"
+msgstr "原样留着"
+
+msgid "Knowledge"
+msgstr "知识"
+
+msgid "Language"
+msgstr "语言"
+
+msgid "Last call"
+msgstr "上一次调用"
+
+msgid "Last routine"
+msgstr "上一个例程"
+
+msgid "Last sent to the talk line"
+msgstr "上一次送给对话线的"
+
+msgid "Last step"
+msgstr "最后一步"
+
+msgid "Level {{level}}"
+msgstr "等级 {{level}}"
+
+msgid "Limits"
+msgstr "上限"
+
+msgid "Listens to people, replies and looks things up; does not operate the body"
+msgstr "听人说话、回话、查资料；不操作身体"
+
+msgid "Live updates dropped, reconnecting…"
+msgstr "实时更新断了，正在重连…"
+
+msgid "Loading earlier entries…"
+msgstr "正在取更早的记录…"
+
+msgid "Loading…"
+msgstr "正在取…"
+
+msgid "Log in"
+msgstr "登录"
+
+msgid "Log out"
+msgstr "退出登录"
+
+msgid "Longest time a routine can ask for (minutes)"
+msgstr "例程最长能要到多久（分钟）"
+
+msgid "Looking at it in the game…"
+msgstr "正在看游戏里的它…"
+
+msgid "Looking…"
+msgstr "正在看…"
+
+msgid "Machine processing"
+msgstr "机器加工"
+
+msgid "Make it join the game"
+msgstr "让它进入游戏"
+
+msgid "Make it leave the game (its inventory and position are saved)"
+msgstr "让它离开游戏（背包和位置存进存档）"
+
+msgid "Max length of one tool result (characters)"
+msgstr "单个工具结果上限（字符）"
+
+msgid "Max model calls per helper"
+msgstr "每个子思维最多调几次模型"
+
+msgid "Max model calls per turn"
+msgstr "每轮最多调几次模型"
+
+msgid "Max total memory length (characters)"
+msgstr "记忆总长度上限（字符）"
+
+msgid "Mentioning any of these in chat also counts as calling it."
+msgstr "聊天里提到这些词也算在叫它。"
+
+msgid "Minutes before going offline"
+msgstr "过多久下线（分钟）"
+
+msgid "Model"
+msgstr "模型"
+
+msgid "Model API outage"
+msgstr "模型接口故障"
+
+msgid "Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}"
+msgstr "今天调了 {{calls}} 次模型，输入 {{input}}（其中缓存 {{cached}}）、输出 {{output}} token"
+
+msgid "Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}; daily limit {{limit}}"
+msgstr "今天调了 {{calls}} 次模型，输入 {{input}}（其中缓存 {{cached}}）、输出 {{output}} token；每日上限 {{limit}}"
+
+msgid "Model in use"
+msgstr "用的模型"
+
+msgid "Model name"
+msgstr "模型名"
+
+msgid "Model name, as in the provider's docs, or fetched from the API"
+msgstr "模型名，照服务商文档填，或者从接口拉取"
+
+msgid "Model providers"
+msgstr "模型服务商"
+
+msgid "Model text"
+msgstr "模型的文字"
+
+msgid "Model used by {{line}}"
+msgstr "{{line}}用的模型"
+
+msgid "Model used: {{model}}"
+msgstr "用的模型：{{model}}"
+
+msgid "Model: {{model}}"
+msgstr "模型：{{model}}"
+
+msgid "Models"
+msgstr "模型"
+
+msgid "Models ({{count}})"
+msgstr "模型（{{count}}）"
+
+msgid "Models, last routine, recently finished tasks"
+msgstr "模型、上一个例程、最近结束的任务"
+
+msgid "Name"
+msgstr "名字"
+
+msgid "Name (player name in the game)"
+msgstr "名字（游戏里的玩家名）"
+
+msgid "Name this server under “Settings → Player” (say “Test server” or “Production server”), so two open panels are never mixed up"
+msgstr "到“设置 → 玩家”给这个服务器起个名字（比如“测试服”“正式服”），同时开着两个面板时不会认错"
+
+msgid "Nether"
+msgstr "下界"
+
+msgid "New password (at least 8 characters)"
+msgstr "新口令（至少 8 个字符）"
+
+msgid "New password again"
+msgstr "再输一遍新口令"
+
+msgid "Night"
+msgstr "夜晚"
+
+msgid "No URL or key needed: the brain calls the model through Claude Code on this machine, using the Claude subscription that the system user running the brain is signed in with (run claude auth login as that user first)."
+msgstr "不用填地址和 key：大脑通过本机的 Claude Code 调用模型，用的是运行大脑的那个系统用户登录的 Claude 订阅（先在那个用户下运行 claude auth login）。"
+
+msgid "No activity yet"
+msgstr "还没有活动"
+
+msgid "No end record"
+msgstr "没有结束记录"
+
+msgid "No handoff note was written: there were no turns to replace before the latest stretch, or no part of it got written (only overlong tool results in earlier turns were tidied)."
+msgstr "没写成交接记录：最近那一段以外没有可换的轮，或者一段都没写成（只收拾了较早几轮里过长的工具结果）。"
+
+msgid "No limit (set under “Limits”)"
+msgstr "不限（在“上限”里设）"
+
+msgid "No model available yet"
+msgstr "还没有可用的模型"
+
+msgid "No model chosen yet"
+msgstr "还没选模型"
+
+msgid "No model provider yet"
+msgstr "还没有模型服务"
+
+msgid "No model set up"
+msgstr "没配模型"
+
+msgid "No model set up yet"
+msgstr "还没配模型"
+
+msgid "No models to choose from yet: add a provider and a model for it below. Until then it cannot think."
+msgstr "还没有可选的模型：先在下面添加一个服务商和它的模型。它现在没法思考。"
+
+msgid "No name yet"
+msgstr "还没起名字"
+
+msgid "No progress for {{time}}"
+msgstr "进度 {{time}}没动"
+
+msgid "No record of this turn ending: most likely the brain restarted in the middle of it"
+msgstr "没有这一轮结束的记录：多半是大脑重启时被打断了"
+
+msgid "No records."
+msgstr "没有记录。"
+
+msgid "No reminders right now."
+msgstr "现在没有提醒。"
+
+msgid "No tasks"
+msgstr "没有任务"
+
+msgid "No token file configured yet, so not connecting"
+msgstr "还没配置口令文件，没有去连"
+
+msgid "Nobody"
+msgstr "没有人"
+
+msgid "Nobody around, so it went offline by itself"
+msgstr "没人在，它自己下线了"
+
+msgid "Nobody around; went offline by itself"
+msgstr "没人在，自己下线了"
+
+msgid "Nobody else is on the server right now."
+msgstr "服务器里现在没有别人。"
+
+msgid "None"
+msgstr "没有"
+
+msgid "None running"
+msgstr "没有在跑的"
+
+msgid "None running (last: {{id}}, {{status}})"
+msgstr "没有在跑的（上一个 {{id}} {{status}}）"
+
+msgid "None thinking"
+msgstr "没有在想的"
+
+msgid "North"
+msgstr "北"
+
+msgid "Northeast"
+msgstr "东北"
+
+msgid "Northwest"
+msgstr "西北"
+
+msgid "Not back yet"
+msgstr "还没回来"
+
+msgid "Not called yet"
+msgstr "还没调用过"
+
+msgid "Not chosen yet"
+msgstr "还没选"
+
+msgid "Not configured yet"
+msgstr "还没配置"
+
+msgid "Not connected"
+msgstr "未连接"
+
+msgid "Not connected to the game"
+msgstr "没连上游戏"
+
+msgid "Not connected to the game; the buttons below cannot be used for now."
+msgstr "没连上游戏，下面的按钮暂时用不了。"
+
+msgid "Not connected; retrying automatically"
+msgstr "没连上，自动重试中"
+
+msgid "Not online"
+msgstr "不在线"
+
+msgid "Not set"
+msgstr "没设置"
+
+msgid "Not set up yet"
+msgstr "还没配置"
+
+msgid "Not set yet"
+msgstr "还没设置"
+
+msgid "Not thinking right now; when the routine ends, it is woken by itself and carries on."
+msgstr "这会儿没在想；例程一结束它自己会被叫醒接着做。"
+
+msgid "Not thinking right now; when the tasks it started ({{tasks}}) end, it is woken by itself and carries on."
+msgstr "这会儿没在想；它开的任务（{{tasks}}）一结束，它自己会被叫醒接着做。"
+
+msgid "Not written; a real compaction would drop those turns and leave a sentence in the note saying so."
+msgstr "没写成；真压的话会把那些轮丢掉，记录里照实留一句。"
+
+msgid "Not written; those turns were dropped (the note says so in one sentence)."
+msgstr "没写成，那些轮丢掉了（记录里照实留了一句）。"
+
+msgid "Note"
+msgstr "说明"
+
+msgid "Note left midway, still working"
+msgstr "还在干、中途留的话"
+
+msgid "Note left when it stopped"
+msgstr "停下来时留的话"
+
+msgid "Note length"
+msgstr "记录多长"
+
+msgid "Nothing is running right now"
+msgstr "现在没有在跑的东西"
+
+msgid "Nothing logged yet"
+msgstr "还没有记录"
+
+msgid "Nothing to do on the todo list."
+msgstr "清单上没有要做的事。"
+
+msgid "Nothing to replace: there are no turns before the latest stretch."
+msgstr "没有可换的：最近那一段以外没有更早的轮了。"
+
+msgid "Nothing to stop"
+msgstr "没有要停的"
+
+msgid "Now"
+msgstr "现在"
+
+msgid "Now: nobody is around, and it has gone offline by itself."
+msgstr "现在：没人在，它自己下线了。"
+
+msgid "Offline"
+msgstr "不在线"
+
+msgid "Offline (your choice)"
+msgstr "下线了（你点的）"
+
+msgid "Offline: nobody was around, so it went offline by itself (“Automatic presence” is on). It comes back when someone joins, you send an instruction, or a reminder is due."
+msgstr "不在线：没人在，它自己下线了（“自动上下线”开着）。有人进服、你发指令、提醒到点时它会回来。"
+
+msgid "Offline: you took it offline. It does not come back by itself when someone joins."
+msgstr "不在线：你点的下线。有人进服它也不会自己上来。"
+
+msgid "On: the pictures it looks at (sketches of the world and of drafts, pictures you upload) are really sent to it. Off: it gets only text descriptions. Pictures cost much more than text; if the model does not actually accept pictures, “Test connection” reports it."
+msgstr "开着：它要看的图（世界和草稿的简图、你传的图片）会真的发给它。关着：只给它文字说明。图比文字费得多；模型其实不收图的话，“测试连接”会报出来。"
+
+msgid "One extra step given after the per-turn step limit: on the talk line only say and whisper run (what it writes is shown only to you); the work line and helpers cannot call tools. The turn ends after this step"
+msgstr "到了每轮步数的上限以后多给的一步：对话线只有 say、whisper 会执行（写的字只给你看），干活线和子思维不能调工具；这一步之后就结束了"
+
+msgid "One part was not written"
+msgstr "有一段没写成"
+
+msgid "Online"
+msgstr "在线"
+
+msgid "Online at {{pos}} ({{dimension}})"
+msgstr "在线，位置 {{pos}}（{{dimension}}）"
+
+msgid "Only for this browser. Changing it reloads the page."
+msgstr "只对这个浏览器有效。换了会重新载入页面。"
+
+msgid "Only it sees what you send here; it does not show up in the game chat. Its words are above, each marked with where it said them: public chat (everyone in the game sees it), whisper → someone, or panel only (only you see it)."
+msgstr "这里发的话只有它看得到，不会出现在游戏聊天里。它的话在上面，每句标着在哪里说的：公屏（游戏里所有人看得到）、私聊 → 某人、只在面板（只有你看得到）。"
+
+msgid "Open settings"
+msgstr "去设置"
+
+msgid "Open the full-size picture"
+msgstr "点开看原图"
+
+msgid "Open the todo list"
+msgstr "去清单页"
+
+msgid "Open the todo list ({{n}} done)"
+msgstr "去清单页（还有做完的 {{n}} 条）"
+
+msgid "Optional; when empty, the model name is shown"
+msgstr "可以空着，空着就显示模型名"
+
+msgid "Other players"
+msgstr "别的玩家"
+
+msgid "Outage"
+msgstr "故障"
+
+msgid "Output limit (tokens)"
+msgstr "输出上限（token）"
+
+msgid "Output limit {{tokens}}"
+msgstr "输出上限 {{tokens}}"
+
+msgid "Output limit, temperature and thinking settings belong to each model: set them on the model after adding it."
+msgstr "输出上限、温度、思考相关的参数是跟着模型走的：添加以后在模型上设。"
+
+msgid "Output tokens"
+msgstr "输出 token"
+
+msgid "Overworld"
+msgstr "主世界"
+
+msgid "Owners"
+msgstr "主人名单"
+
+msgid "Pages"
+msgstr "页面"
+
+msgid "Panel"
+msgstr "面板"
+
+msgid "Panel language"
+msgstr "面板的语言"
+
+msgid "Panel only"
+msgstr "只在面板"
+
+msgid "Panel password"
+msgstr "面板口令"
+
+msgid "Password"
+msgstr "访问口令"
+
+msgid "Password changed; sign-ins elsewhere are no longer valid"
+msgstr "口令已修改，别处的登录都已失效"
+
+msgid "Persona prompt"
+msgstr "人设提示词"
+
+msgid "Pick up drops"
+msgstr "捡掉落物"
+
+msgid "Picture from the tool result"
+msgstr "工具结果带的图"
+
+msgid "Place blocks"
+msgstr "放方块"
+
+msgid "Player"
+msgstr "玩家"
+
+msgid "Players online"
+msgstr "在线玩家"
+
+msgid "Plus the model's decisions"
+msgstr "加上模型的决策"
+
+msgid "Port"
+msgstr "端口"
+
+msgid "Position"
+msgstr "位置"
+
+msgid "Previous step"
+msgstr "上一步"
+
+msgid "Program"
+msgstr "程序"
+
+msgid "Program (1 line)"
+msgstr "程序（1 行）"
+
+msgid "Program ({{n}} lines)"
+msgstr "程序（{{n}} 行）"
+
+msgid "Public chat"
+msgstr "公屏"
+
+msgid "Public chat in the game: everyone on the server sees it"
+msgstr "游戏的公屏聊天：服务器上所有人都看得到"
+
+msgid "Put thinking settings here, written as the provider's docs say, for example {\"reasoning_effort\": \"high\"} or {\"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 2048}}."
+msgstr "思考相关的参数放这里，照服务商的文档写，例如 {\"reasoning_effort\": \"high\"} 或 {\"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 2048}}。"
+
+msgid "Question"
+msgstr "提问"
+
+msgid "Question, waiting for an answer"
+msgstr "提问，在等回答"
+
+msgid "Queue"
+msgstr "排着队"
+
+msgid "Queued"
+msgstr "排队中"
+
+msgid "Queued next ({{n}})"
+msgstr "后面排着（{{n}}）"
+
+msgid "Ran into trouble"
+msgstr "出了状况"
+
+msgid "Reason"
+msgstr "原因"
+
+msgid "Recent steps"
+msgstr "最近几步"
+
+msgid "Recently ended"
+msgstr "最近结束的"
+
+msgid "Recently finished tasks"
+msgstr "最近结束的任务"
+
+msgid "Recipe"
+msgstr "配方"
+
+msgid "Reminders ({{count}})"
+msgstr "定时提醒（{{count}}）"
+
+msgid "Remove"
+msgstr "删掉"
+
+msgid ""
+"Remove this reminder?\n"
+"{{note}}"
+msgstr ""
+"删掉这条提醒？\n"
+"{{note}}"
+
+msgid "Removed"
+msgstr "已删掉"
+
+msgid "Renaming means a different player: the one with the old name stays in the game, so take it offline first."
+msgstr "改名等于换一个玩家：旧名字的那个还留在游戏里，要先让它下线。"
+
+msgid "Replace the turns before the latest stretch with a handoff note now"
+msgstr "现在就把最近那一段以外的轮换成交接记录"
+
+msgid "Replaced with the note"
+msgstr "换成记录的"
+
+msgid "Reply on the Chat page (or in the input box below); the talk line passes it on."
+msgstr "在对话页（或者下面那行输入框）回它一句，对话线会带话过去。"
+
+msgid "Reply on the {{page}} and the talk line passes it on."
+msgstr "在{{page}}回它一句，对话线会带话过去。"
+
+msgid "Report"
+msgstr "汇报"
+
+msgid "Request failed ({{status}})"
+msgstr "请求失败（{{status}}）"
+
+msgid "Restore default"
+msgstr "恢复默认"
+
+msgid "Result"
+msgstr "结果"
+
+msgid "Result (error)"
+msgstr "结果（出错）"
+
+msgid "Result (task {{task}})"
+msgstr "结果（任务 {{task}}）"
+
+msgid "Retry"
+msgstr "重试"
+
+msgid "Returned an error"
+msgstr "出错了"
+
+msgid "Routine"
+msgstr "例程"
+
+msgid "Routine stopped"
+msgstr "已停止例程"
+
+msgid "Routine {{id}}"
+msgstr "例程 {{id}}"
+
+msgid "Routine {{id}} is running in the background"
+msgstr "例程 {{id}} 在后台跑"
+
+msgid "Rules"
+msgstr "规矩"
+
+msgid "Rules here: {{rules}}"
+msgstr "这里的规矩：{{rules}}"
+
+msgid "Running"
+msgstr "进行中"
+
+msgid "Running for"
+msgstr "在跑"
+
+msgid "Running the tools of step {{step}}"
+msgstr "在执行第 {{step}} 步的工具"
+
+msgid "Running tools"
+msgstr "在执行工具"
+
+msgid "Safeguards against it running away or spending too much. Changes apply at once, with no restart."
+msgstr "防它跑飞、防花太多的几道闸。改了立刻生效，不用重启。"
+
+msgid "Said by the program"
+msgstr "程序代说"
+
+msgid "Same as the talk line"
+msgstr "和对话线一样"
+
+msgid "Same as the talk line (now {{model}})"
+msgstr "和对话线一样（现在是 {{model}}）"
+
+msgid "Same as the talk line ({{provider}} / {{model}})"
+msgstr "和对话线一样（{{provider}} / {{model}}）"
+
+msgid "Same spot"
+msgstr "同一格"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Save and reconnect"
+msgstr "保存并重连"
+
+msgid "Saved"
+msgstr "已保存"
+
+msgid "Saved; connecting with the new settings"
+msgstr "已保存，正在按新的设置连接"
+
+msgid "Saved; it sees the new version from the next turn"
+msgstr "已保存，下一轮起它看到的就是新的"
+
+msgid "Saved; takes effect from the next turn"
+msgstr "已保存，下一轮起生效"
+
+msgid "Saved; takes effect now"
+msgstr "已保存，立刻生效"
+
+msgid "Say something to it (only it sees this; it stays out of the game chat)"
+msgstr "跟它说一句（只有它看得到，不进游戏聊天）"
+
+msgid "Say something to it below, or call its name in the game."
+msgstr "在下面跟它说句话，或者在游戏里叫它的名字。"
+
+msgid "Say something to it, or call its name in the game."
+msgstr "跟它说句话，或者在游戏里叫它的名字。"
+
+msgid "See everything on the Chat page"
+msgstr "去对话页看全部"
+
+msgid "Sees pictures"
+msgstr "能看图"
+
+msgid "Send"
+msgstr "发送"
+
+msgid "Sent to it"
+msgstr "已交给它"
+
+msgid "Sent to the talk line by the work line"
+msgstr "干活线送给对话线的"
+
+msgid "Separated by spaces, for example: alu lulu"
+msgstr "用空格隔开，例如：阿鲁 小鲁"
+
+msgid "Server"
+msgstr "服务器"
+
+msgid "Set ({{masked}}); leave empty to keep it"
+msgstr "已设置（{{masked}}），留空表示不修改"
+
+msgid "Set by the talk line"
+msgstr "对话线定的"
+
+msgid "Set by the work line"
+msgstr "干活线定的"
+
+msgid "Set {{masked}}"
+msgstr "已设置 {{masked}}"
+
+msgid "Setting applied"
+msgstr "已设置"
+
+msgid "Settings"
+msgstr "设置"
+
+msgid "Show earlier"
+msgstr "看更早的"
+
+msgid "Show steps"
+msgstr "看过程"
+
+msgid "Sign-in"
+msgstr "登录"
+
+msgid "Sleep"
+msgstr "睡觉"
+
+msgid "South"
+msgstr "南"
+
+msgid "Southeast"
+msgstr "东南"
+
+msgid "Southwest"
+msgstr "西南"
+
+msgid "State"
+msgstr "状态"
+
+msgid "Step {{n}}"
+msgstr "第 {{n}} 步"
+
+msgid "Step {{n}} (closing)"
+msgstr "第 {{n}} 步（收尾）"
+
+msgid "Still running"
+msgstr "在跑"
+
+msgid "Still working, left a note"
+msgstr "还在干，留了句话"
+
+msgid "Stop"
+msgstr "停下"
+
+msgid "Stop everything"
+msgstr "全部停下"
+
+msgid "Stop everything: interrupt the step the work line is thinking about, stop the routine, cancel every task the body is doing or has queued, and stop the helpers that are thinking (what they have worked out is still handed back to the talk line)"
+msgstr "让一切停下：打断干活的那条线正在想的那一步，停掉例程，取消身体正在做的和排着队的全部任务，停掉在想的子思维（它们想到的照样交回对话线）"
+
+msgid "Stop it: what it has worked out so far is still handed back to the talk line, noting that you stopped it"
+msgstr "停掉它：它到现在想到的照样交回对话线，写明是你停的"
+
+msgid "Stop routine"
+msgstr "停"
+
+msgid "Stop the routine"
+msgstr "停止例程"
+
+msgid "Stop this routine"
+msgstr "停止"
+
+msgid "Stop this routine; the task it is doing is canceled too, and the model is woken to see the result"
+msgstr "停掉这个例程；它正在做的任务也取消，模型会被叫醒看结果"
+
+msgid "Stopped"
+msgstr "被停掉了"
+
+msgid "Stopped at the limit"
+msgstr "到上限停了"
+
+msgid "Stopped for another reason"
+msgstr "别的原因停下"
+
+msgid "Stopped: {{what}}"
+msgstr "已停下：{{what}}"
+
+msgid "Stops it and cancels the task it is doing; the model is woken to see the result"
+msgstr "停掉它；它正在做的任务也取消，模型会被叫醒看结果"
+
+msgid "Store items"
+msgstr "存东西"
+
+msgid "Succeeded"
+msgstr "成功"
+
+msgid "Summary shown to the model at the end"
+msgstr "结束时给模型看的总结"
+
+msgid "Switched to {{model}}; takes effect from the next turn"
+msgstr "换成了 {{model}}，下一轮起生效"
+
+msgid "System message"
+msgstr "系统消息"
+
+msgid "Take items"
+msgstr "取东西"
+
+msgid "Take offline"
+msgstr "下线"
+
+msgid "Take {{name}} offline? The task it is doing will be interrupted."
+msgstr "让 {{name}} 下线？它正在做的任务会中断。"
+
+msgid "Takes no damage, and mobs do not target it"
+msgstr "不受伤害，怪物也不把它当目标"
+
+msgid "Takes no damage. Change it in Settings → Player"
+msgstr "不受伤害。在“设置 → 玩家”里改"
+
+msgid "Talk line"
+msgstr "对话线"
+
+msgid "Talk line: compact the history above (tokens)"
+msgstr "对话线的历史超过多少 token 就压缩"
+
+msgid "Talk line: max model calls per turn"
+msgstr "对话线每轮最多调几次模型"
+
+msgid "Talk only"
+msgstr "只看对话"
+
+msgid "Talk to it directly as the owner. Enter sends, Shift+Enter starts a new line"
+msgstr "以主人的身份直接跟它说。回车发送，Shift+回车换行"
+
+msgid "Talk to {{name}} directly as the owner. Enter sends, Shift+Enter starts a new line"
+msgstr "以主人的身份直接跟 {{name}} 说。回车发送，Shift+回车换行"
+
+msgid "Talking and working are one line for now"
+msgstr "说话和干活现在是同一条线"
+
+msgid "Task"
+msgstr "任务"
+
+msgid "Task progress has not moved for {{duration}}; it may be stuck."
+msgstr "任务进度已经 {{duration}}没动，可能卡住了。"
+
+msgid "Task progress has not moved for {{duration}}; it may be stuck. {{phase}}"
+msgstr "任务进度已经 {{duration}}没动，可能卡住了。{{phase}}"
+
+msgid "Temperature"
+msgstr "温度"
+
+msgid "Temperature {{value}}"
+msgstr "温度 {{value}}"
+
+msgid "Test"
+msgstr "测试"
+
+msgid "Test connection"
+msgstr "测试连接"
+
+msgid "Testing…"
+msgstr "正在测试…"
+
+msgid "Text the model wrote. Only what it says with say reaches the game chat"
+msgstr "模型写的文字。只有它用 say 说的才进游戏聊天"
+
+msgid "That's the start: older entries have expired and been deleted (they are kept for 14 days)."
+msgstr "到头了：更早的记录已经过期删掉了（留 14 天）。"
+
+msgid "The AI player's status and navigation"
+msgstr "AI 玩家的状态和导航"
+
+msgid "The API lists 1 model: click the box to pick it, or type a few letters to filter."
+msgstr "接口说有 1 个模型：点输入框挑一个，或者打几个字筛。"
+
+msgid "The API lists {{count}} models: click the box to pick one, or type a few letters to filter."
+msgstr "接口说有 {{count}} 个模型：点输入框挑一个，或者打几个字筛。"
+
+msgid "The API returned an empty list; type the name in by hand."
+msgstr "接口回了一个空的列表，手填吧。"
+
+msgid "The Claude subscription of Claude Code on this machine"
+msgstr "本机 Claude Code 的 Claude 订阅"
+
+msgid "The End"
+msgstr "末地"
+
+msgid "The arguments and results of every step are in this run's block on the {{link}} (open “Every step”)."
+msgstr "每一步的参数和结果在{{link}}这次运行的那一块里（点开“每一步”）。"
+
+msgid "The brain printed the password when it first started. It is also saved in config.json in the data directory (panel.password)."
+msgstr "口令在大脑首次启动时打印过，也保存在数据目录的 config.json（panel.password）里。"
+
+msgid "The brain process was stopping, so this step was aborted"
+msgstr "大脑进程要停，这一步被中止了"
+
+msgid "The conversation history it remembers"
+msgstr "它记得的对话历史"
+
+msgid "The draft it made before writing the note"
+msgstr "它写记录之前打的草稿"
+
+msgid "The host it connects to is {{host}}; it can only be changed in config.json or an environment variable."
+msgstr "连接的主机是 {{host}}，只能在 config.json 或环境变量里改。"
+
+msgid "The last text the model wrote in this turn"
+msgstr "这一轮最后模型写的文字"
+
+msgid "The line that operates the body: tasks and routines belong to it"
+msgstr "操作身体的那条线：任务和例程归它"
+
+msgid "The model has not been called yet."
+msgstr "还没调用过模型。"
+
+msgid "The model is not thinking: the body finishes the task by itself and wakes it when done."
+msgstr "模型没在想：任务由身体自己做完，做完再叫醒它。"
+
+msgid "The model name sent to the API."
+msgstr "发给接口的模型名。"
+
+msgid "The model was last called at {{time}}."
+msgstr "上一次调模型是 {{time}}。"
+
+msgid "The owner clicked \"Stop everything\" on the panel"
+msgstr "主人在面板上点了“全部停下”"
+
+msgid "The owner's own words, position and pointing, attached as-is by the program"
+msgstr "程序原样附上的主人原话和站位、指向"
+
+msgid "The panel is plain HTTP: fine on a home LAN. To reach it over a network you do not trust, use an SSH tunnel or a reverse proxy with HTTPS; do not expose this port to the internet."
+msgstr "面板是明文 HTTP：在家里的局域网可以接受；要经过不信任的网络访问，用 SSH 隧道或带 HTTPS 的反向代理，不要把这个端口映射到公网。"
+
+msgid "The part of its mind the talk line sends off to think about one thing (looking things up, designing a building); up to 3 think at once. With “Same as the talk line” they follow whatever the talk line uses. A change applies from the next helper sent out."
+msgstr "对话线派出去专门想一件事的那部分心思（查东西、设计建筑），最多 3 个同时在想。选“和对话线一样”时对话线换了它跟着换。换了以后下一个派出去的起生效。"
+
+msgid "The part of its mind the talk line sends off to think about one thing. At this many calls it gets one more, without tools, to write up what it found as the reply it hands back. Tracing recipes layer by layer or designing a building takes twenty or thirty steps. Default 40."
+msgstr "对话线派出去专门想一件事的那部分心思。到了这个次数再给它一次不能调工具的机会，把想到的写成交回的话。一层层查配方、设计一栋建筑都要二三十步。默认 40。"
+
+msgid "The part of its mind the talk line sends out to look things up and think. What it hands back when done wakes the talk line."
+msgstr "对话线派出去查东西、想事的那部分心思。想完了交回的话会叫醒对话线。"
+
+msgid "The part of the talk line's mind sent off to think about one thing: it only looks things up and changes nothing, then hands back to the talk line"
+msgstr "对话线派出去专门想一件事的那部分心思：只查不改，想完了交回对话线"
+
+msgid "The password is kept in config.json in the data directory. If you forget it, edit panel.password in that file and restart the brain. After a change, sign-ins in all other browsers stop working; this browser stays signed in."
+msgstr "口令保存在数据目录的 config.json 里。忘了可以直接改那个文件的 panel.password 再重启大脑。改完以后别的浏览器上的登录全部失效，这个浏览器接着能用。"
+
+msgid "The port the body (mod) listens on, set in config/aiplayer/aiplayer.json on the game server (bridgePort). The default on a production server is 25590."
+msgstr "身体（mod）监听的端口，在游戏服务器的 config/aiplayer/aiplayer.json 里（bridgePort）。正式服默认 25590。"
+
+msgid "The program it wrote"
+msgstr "它写的程序"
+
+msgid "The program said this for it; the model did not write it"
+msgstr "程序替它说的，不是模型写的"
+
+msgid "The progress the body reports has stayed at the same number"
+msgstr "身体报的进度一直是同一个数"
+
+msgid "The records of this run are gone (only the last 300 runs are kept)"
+msgstr "这次运行的记录已经不在了（只留最近 300 次）"
+
+msgid "The server this panel is connected to (change its name under “Settings → Player”)"
+msgstr "这个面板接的服务器（名字在“设置 → 玩家”里改）"
+
+msgid "The talk line halted the work line, or you clicked “Stop everything” on the panel"
+msgstr "对话线叫停了干活线，或者你在面板上点了“全部停下”"
+
+msgid "The talk line has not sent out a helper yet. When it needs to look into something that takes many steps, or to design a building, it can send part of its mind off to think; what the helper hands back wakes it up."
+msgstr "对话线还没派过子思维。它要查很多步的事、设计建筑时可以派一部分心思出去想，想完了交回的话会叫醒它。"
+
+msgid "The talk line only talks and looks things up, so its turns are short anyway. Default 20."
+msgstr "对话线只说话和查资料，一轮本来就短。默认 20。"
+
+msgid "The talk line should answer fast and the work line should think deeply: pick a model for each, or the same one for both. A change applies from the next turn, with no restart. You can also switch on the cards in the status area on the left."
+msgstr "对话线回话要快，干活线要想得深，可以各选各的，也可以选同一个。换了以后下一轮起生效，不用重启。左边状态区的卡片上也能换。"
+
+msgid "The task has made no progress for {{time}} (the body keeps reporting the same number); it may be stuck. You can cancel it."
+msgstr "任务进度已经 {{time}}没动（身体报的进度一直是同一个数），可能卡住了。可以取消它。"
+
+msgid "The task or routine it started is still running: this only went into the talk line's background and did not wake it; when the task or routine ends, the work line is woken by itself and carries on"
+msgstr "它开的任务或例程还在跑：这句话只放进对话线的背景里，没有叫醒对话线；任务或例程一结束，干活线自己会被叫醒接着做"
+
+msgid "The task the talk line gave it (full text)"
+msgstr "对话线交给它的任务（全文）"
+
+msgid "The token currently comes straight from the environment variable AIPLAYER_BRIDGE_TOKEN; the token file is not used."
+msgstr "现在口令是环境变量 AIPLAYER_BRIDGE_TOKEN 直接给的，口令文件没有被用到。"
+
+msgid "The two lines went back and forth too many times with no news from outside: this one only went into the other line's background and did not wake it"
+msgstr "两条线来回了太多轮没有外面的新消息：这一条只放进对方的背景里，没有叫醒它"
+
+msgid "The two new passwords do not match"
+msgstr "两次输入的新口令不一样"
+
+msgid "The value in use comes from the environment variable {{name}}: {{value}}. A value changed here only takes effect once that variable is removed."
+msgstr "现在实际用的是环境变量 {{name}} 给的值：{{value}}。这里改的值要等去掉那个环境变量后才生效。"
+
+msgid "The values its programs return are cut to this length too."
+msgstr "它写的程序 return 的值也照这个数截。"
+
+msgid "The white arrow is it (pointing the way it faces); yellow dots are players. Hover to see what block is there."
+msgstr "白色箭头是它（朝着箭头的方向），黄点是玩家。鼠标移上去看是什么方块。"
+
+msgid "Thinking (step {{step}})"
+msgstr "正在想第 {{step}} 步"
+
+msgid "Thinking about step {{n}}"
+msgstr "在想第 {{n}} 步"
+
+msgid "Thinking now"
+msgstr "正在想"
+
+msgid "Thinking…"
+msgstr "正在想…"
+
+msgid "This is the earliest entry the brain keeps in memory; this version of the brain cannot page back through the log files."
+msgstr "这里是大脑内存里留着的最早一条；这个版本的大脑不会往回翻文件里的。"
+
+msgid "This line was said by the program for it; the model did not write it"
+msgstr "这句话是程序替它说的，不是模型写的"
+
+msgid "This model can see pictures"
+msgstr "这个模型能看图"
+
+msgid "This panel is connected to: {{server}}"
+msgstr "这个面板接的是：{{server}}"
+
+msgid "This provider has no models yet."
+msgstr "这个服务商下面还没有模型。"
+
+msgid "This server"
+msgstr "这个服务器"
+
+msgid "This server has no name yet"
+msgstr "这个服务器还没起名字"
+
+msgid "This step has been thinking for over {{seconds}} seconds, longer than usual: the API may be slow, or it may be stuck (the API times out after 120 seconds by default)."
+msgstr "这一步已经想了超过 {{seconds}} 秒，比平时久：可能是接口慢，也可能卡住了（接口默认 120 秒超时）。"
+
+msgid "This step has waited a long time; it may be stuck"
+msgstr "这一步已经等了很久，可能卡住了"
+
+msgid "This turn has run for"
+msgstr "这一轮已经"
+
+msgid "This turn hit the step limit and was cut short. Wrap-up: {{hint}}"
+msgstr "这一轮到了步数上限被截断。收尾：{{hint}}"
+
+msgid "Tidied first"
+msgstr "先收拾了"
+
+msgid "Timeout (seconds)"
+msgstr "超时（秒）"
+
+msgid "To keep two sets of settings for the same model (say, with thinking on and off) and compare them, tell them apart by this name."
+msgstr "同一个模型想存两份不同的设置（比如开不开思考）来对比，就靠它区分。"
+
+msgid "Today"
+msgstr "今天"
+
+msgid "Todo"
+msgstr "清单"
+
+msgid "Todo list"
+msgstr "工作清单"
+
+msgid "Token file path"
+msgstr "口令文件路径"
+
+msgid "Told {{id}} to stop"
+msgstr "已经叫 {{id}} 停下"
+
+msgid "Took it offline"
+msgstr "已让它下线"
+
+msgid "Tool call"
+msgstr "调工具"
+
+msgid "Tool results cut: {{results}}; stale state blocks removed: {{states}}; history {{before}} → {{after}} characters"
+msgstr "截短 {{results}} 条工具结果、拿掉 {{states}} 段过时的状态，历史 {{before}} → {{after}} 字符"
+
+msgid "Tools called in run_program"
+msgstr "run_program 里调的工具"
+
+msgid "Top-down map"
+msgstr "脚下的俯视图"
+
+msgid "Top-down view of the ground around it"
+msgstr "它周围地表的俯视图"
+
+msgid "Trial write"
+msgstr "试写一份"
+
+msgid "Trigger"
+msgstr "起因"
+
+msgid "Try again"
+msgstr "再试"
+
+msgid "Turn {{n}}"
+msgstr "第 {{n}} 轮"
+
+msgid "Turn {{turn}}"
+msgstr "第 {{turn}} 轮"
+
+msgid "Unfinished items on the todo list (not started, or waiting on someone)"
+msgstr "工作清单上还没做完的（没做、在等人）"
+
+msgid "Unfinished on the todo list: {{open}} not started, {{waiting}} waiting on someone"
+msgstr "工作清单上还没做完的：没做 {{open}}、在等人 {{waiting}}"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "Unknown dimension"
+msgstr "未知维度"
+
+msgid "Unread entries in the feedback book"
+msgstr "意见簿里还没看过的条数"
+
+msgid "Up to {{duration}}"
+msgstr "最多 {{duration}}"
+
+msgid "Up to {{max}} at once · up to {{steps}} steps each"
+msgstr "最多 {{max}} 个同时 · 每个最多 {{steps}} 步"
+
+msgid "Updating live"
+msgstr "实时更新中"
+
+msgid "Usage today"
+msgstr "今日用量"
+
+msgid "Use an item"
+msgstr "使用物品"
+
+msgid "Use this"
+msgstr "用这个"
+
+msgid "Used today"
+msgstr "今日"
+
+msgid "Using a custom prompt"
+msgstr "现在用的是自定义提示词"
+
+msgid "Using the default prompt"
+msgstr "现在用的是默认提示词"
+
+msgid "Wait"
+msgstr "等"
+
+msgid "Waited {{seconds}} s"
+msgstr "等了 {{seconds}} 秒"
+
+msgid "Waiting for"
+msgstr "正在等"
+
+msgid "Waiting for an answer"
+msgstr "在等回答"
+
+msgid "Waiting for tasks to finish"
+msgstr "等任务做完"
+
+msgid "Waiting for the routine to finish"
+msgstr "等例程跑完"
+
+msgid "Waiting on"
+msgstr "正在等"
+
+msgid "Wakes the talk line when due"
+msgstr "到点叫醒对话线"
+
+msgid "Wakes the work line when due"
+msgstr "到点叫醒干活线"
+
+msgid "Walk there"
+msgstr "走过去"
+
+msgid "Walk to a player"
+msgstr "走到玩家身边"
+
+msgid "Wants to call tools"
+msgstr "要调工具"
+
+msgid "West"
+msgstr "西"
+
+msgid "What it is doing"
+msgstr "它在干什么"
+
+msgid "What it remembers"
+msgstr "它记得的"
+
+msgid "What players said, what it said, and what you said on the panel"
+msgstr "玩家的话、它说的话、你在面板上说的"
+
+msgid "What the model saw each turn, which tools it called and what came back are all kept in the history and used again the next turn. When it gets too long, the earlier part is written into a handoff note automatically (the original record stays in the log on the Chat page). If the API keeps returning errors after you switch providers, try clearing it."
+msgstr "每一轮给模型看的、它调了什么工具、结果是什么，都记在历史里，下一轮接着用。太长了会自动把较早的写成一份交接记录（原始记录还在“对话”页的日志里）。换了服务商以后接口一直报错，可以清空试试。"
+
+msgid "What the model was shown when this turn started"
+msgstr "这一轮开始时给模型看的内容"
+
+msgid "What was done"
+msgstr "干了什么"
+
+msgid "What was said"
+msgstr "说了什么"
+
+msgid "What {{name}} reads and says: its prompts, manuals, tool results and game names."
+msgstr "{{name}} 读的、说的都用它：提示词、手册、工具结果和游戏里的名字。"
+
+msgid "When it answers chat"
+msgstr "什么时候回应聊天"
+
+msgid "When it starts a routine it can ask for more time, up to this. Default 720 (12 hours)."
+msgstr "它启动例程时可以自己要更长的时间，最多给到这个数。默认 720（12 小时）。"
+
+msgid "When its name is called, or someone just talked to it"
+msgstr "叫到名字，或刚和它说过话"
+
+msgid "When not empty, only players on the list can give it orders; anyone else's words are only background to it."
+msgstr "非空时只有名单里的玩家能指挥它，其他人的话它只当背景。"
+
+msgid "When on: once there have been no real players on the server (other bots do not count) and nothing on its hands (neither line thinking, nothing queued, no tasks or routines) for this many minutes, it goes offline by itself. When a real player joins, you send an instruction from the panel, or one of its reminders is due, it comes back by itself and handles that as usual. Clicking “Go offline” yourself is different: it stays offline even when someone arrives, until you click “Go online”."
+msgstr "开着时：服务器上没有真人（别的 bot 不算）、它手上也没事（两条线都没在想、没有排着的事、没有任务和例程），满这么多分钟它自己下线。有真人进服、你在面板上发指令、它定的提醒到点时，它自己上来，那件事照常处理。你手动点的“下线”不一样：有人来它也不上来，要你点“上线”。"
+
+msgid "Which"
+msgstr "哪一个"
+
+msgid "Which model each line and the helpers use"
+msgstr "两条线和子思维各用哪个模型"
+
+msgid "Which model each line uses"
+msgstr "两条线各用哪个模型"
+
+msgid "Which model it uses"
+msgstr "它用哪个模型"
+
+msgid "Which server this brain is connected to. With two panels open at once (say one for the test server and one for production), this is how you tell them apart: the name shows at the top left and on the browser tab; a name with “prod” in it is red, one with “test” in it is green."
+msgstr "这个大脑接的是哪个服务器。同时开着两个面板（比如测试服一个、正式服一个）时靠它认：名字在左上角和浏览器标签页上；名字里有“正式”的是红色，有“测试”的是绿色。"
+
+msgid "Whisper"
+msgstr "私聊"
+
+msgid "Whisper → {{player}}"
+msgstr "私聊 → {{player}}"
+
+msgid "Whispered to it"
+msgstr "私聊它"
+
+msgid "Whispered to it in the game: nobody else sees it"
+msgstr "在游戏里私聊它的：别人看不到"
+
+msgid "Whispered to {{player}} in the game: only they see it"
+msgstr "游戏里私聊给 {{player}}：只有他看得到"
+
+msgid "Who it is, how it talks, its boundaries. The work line does not talk to players and has no use for this part. How to do each kind of job goes in “Knowledge → Manuals”. {{name}} in the prompt is replaced with its name."
+msgstr "它是谁、怎么说话、底线。干活线不对玩家说话，用不着这一段。各类活具体怎么做写在“知识 → 手册”里。提示词里的 {{name}} 会换成它的名字。"
+
+msgid "Woken by:"
+msgstr "起因："
+
+msgid "Work done"
+msgstr "做完了"
+
+msgid "Work line"
+msgstr "干活线"
+
+msgid "Work line finished"
+msgstr "干活线做完了"
+
+msgid "Work line note"
+msgstr "干活线留话"
+
+msgid "Work line question"
+msgstr "干活线提问"
+
+msgid "Work line ran into trouble"
+msgstr "干活线出了状况"
+
+msgid "Work line report"
+msgstr "干活线汇报"
+
+msgid "Work line: compact the history above (tokens)"
+msgstr "干活线的历史超过多少 token 就压缩"
+
+msgid "Work line: max model calls per turn"
+msgstr "干活线每轮最多调几次模型"
+
+msgid "World"
+msgstr "世界"
+
+msgid "Wrap-up"
+msgstr "收尾"
+
+msgid "Write here only what applies at all times: who it is, how it talks, its boundaries. How to do each kind of job goes in “Knowledge → Manuals”, which it looks up when it does that kind of work. {{name}} in the prompt is replaced with its name; the manual index, name, aliases, owner list and memory are appended by the program, so leave them out."
+msgstr "这里只写任何时候都用得上的东西：它是谁、怎么说话、底线。各类活具体怎么做写在“知识 → 手册”里，它要干那类事时才去翻。提示词里的 {{name}} 会换成它的名字；手册目录、名字、别名、主人名单和记忆由程序自动附在后面，不用写在这里。"
+
+msgid "Write without swapping it in: the history stays as it is, and you see what it would write"
+msgstr "只写不换：历史不动，看它会写成什么"
+
+msgid "Write-only: once saved, only a mask is shown here."
+msgstr "只写不读：保存后这里只显示掩码。"
+
+msgid "Writing the note"
+msgstr "写记录"
+
+msgid "Written and swapped into the history."
+msgstr "写成了，已经换进历史。"
+
+msgid "Written for it: the text goes word for word into both lines' prompt every turn (before “Your memory”), marked as settings you wrote for this server, not something it noted down. It belongs to this server, not to its memory: it does not carry over to another server. Up to 4000 characters."
+msgstr "写给它看的，原话放进两条线每一轮的提示词（在“你的记忆”前面），标明是你给这个服务器写的设置、不是它记下来的。它是这个服务器的设置，不跟着记忆走：换到别的服务器不带过去。最多 4000 字。"
+
+msgid "Written to you by the talk line: only on the panel; nobody in the game sees it"
+msgstr "对话线写给你的：只在面板上，游戏里没人看到"
+
+msgid "Written. This was a trial: nothing was saved and the history is unchanged."
+msgstr "写成了。这是试写：没存，历史没动。"
+
+msgid "Yesterday"
+msgstr "昨天"
+
+msgid "You (panel)"
+msgstr "你（面板）"
+
+msgid "You clicked “Take offline” on the panel. It does not come back by itself when someone joins; click “Bring online”."
+msgstr "你在面板上点了“下线”。有人进服它也不会自己上来，要点“上线”。"
+
+msgid "You want it online, but it is not in the game: it may have been kicked or lost its connection. Click “Bring online” to call it back."
+msgstr "你要它在线，可它不在游戏里：可能被踢了、掉线了。点“上线”叫它回来。"
+
+msgid "Your session has expired; please log in again"
+msgstr "登录已失效，请重新登录"
+
+msgid "Your “Go online” and “Go offline” are remembered: when the brain reconnects to the game, it brings it in or not by your last choice. If it is kicked, it only comes back when you click “Go online” here. Going offline through “Automatic presence” below is different: it comes back by itself when someone arrives. By default it is invulnerable and does not lose hunger; with invulnerability off it can get hurt and die, drops items by the server's rules and respawns automatically."
+msgstr "你点的上线、下线会被记住：大脑重连游戏时，会按最后一次的选择把它叫出来或不叫。它被踢下线也要在这里点“上线”才回来。下面“自动上下线”的下线不一样，有人来它会自己回来。默认无敌、不掉饱食度；关掉无敌后它会受伤、会死，按服务器规则掉落物品并自动重生。"
+
+msgid "after"
+msgstr "过"
+
+msgid "at the limit, wrapping up"
+msgstr "到了上限，在收尾"
+
+msgid "canceled 1 task"
+msgstr "取消了 1 个任务"
+
+msgid "canceled {{n}} tasks"
+msgstr "取消了 {{n}} 个任务"
+
+msgid "cannot see the body ({{error}})"
+msgstr "身体看不到（{{error}}）"
+
+msgid "config/aiplayer/bridge-token.txt under the game server directory, created when the mod first starts. Use an absolute path; a relative path is relative to the brain/ directory. Leave it empty to not connect to the game."
+msgstr "游戏服务器目录下的 config/aiplayer/bridge-token.txt，mod 首次启动时生成。写绝对路径；相对路径相对 brain/ 目录。留空就不连游戏。"
+
+msgid "day"
+msgstr "白天"
+
+msgid "error"
+msgstr "次出错"
+
+msgid "errors"
+msgstr "次出错"
+
+msgid "finished"
+msgstr "跑完了"
+
+msgid "for"
+msgstr "已经"
+
+msgid "from"
+msgstr "从"
+
+msgid "hands back to"
+msgstr "交回"
+
+msgid "hands over to"
+msgstr "交给"
+
+msgid "in the air"
+msgstr "悬空"
+
+msgid "in water"
+msgstr "在水里"
+
+msgid "in {{input}} (cached {{cached}}) / out {{output}}"
+msgstr "入 {{input}}（缓存 {{cached}}） / 出 {{output}}"
+
+msgid "in {{input}} (cached {{cached}}) · out {{output}}"
+msgstr "入 {{input}}（缓存 {{cached}}） · 出 {{output}}"
+
+msgid "in {{input}} / out {{output}}"
+msgstr "入 {{input}} / 出 {{output}}"
+
+msgid "in {{input}} · out {{output}}"
+msgstr "入 {{input}} · 出 {{output}}"
+
+msgid "interrupted the step it was thinking about"
+msgstr "打断了正在想的那一步"
+
+msgid "it"
+msgstr "它"
+
+msgid "minutes (decimals allowed)"
+msgstr "分钟（可以写小数）"
+
+msgid "mod {{mod}} / MC {{mc}} / protocol {{protocol}}"
+msgstr "mod {{mod}} / MC {{mc}} / 协议 {{protocol}}"
+
+msgid "near"
+msgstr "靠近"
+
+msgid "night"
+msgstr "夜晚"
+
+msgid "no errors"
+msgstr "没有出错"
+
+msgid "no routine running"
+msgstr "没有在跑的例程"
+
+msgid "not in the color table; the color only tells it apart"
+msgstr "颜色表里没有它，颜色只是用来区分"
+
+msgid "on"
+msgstr "对着"
+
+msgid "raining"
+msgstr "下雨"
+
+msgid "see the todo list"
+msgstr "去清单页看"
+
+msgid "sends back to"
+msgstr "送回"
+
+msgid "slot {{slot}}"
+msgstr "第 {{slot}} 格"
+
+msgid "started 1 task"
+msgstr "开了 1 个任务"
+
+msgid "started {{n}} tasks"
+msgstr "开了 {{n}} 个任务"
+
+msgid "stopped 1 helper"
+msgstr "停了 1 个子思维"
+
+msgid "stopped at the limit"
+msgstr "到上限停了"
+
+msgid "stopped on an error"
+msgstr "出错停了"
+
+msgid "stopped routine {{id}}"
+msgstr "停了例程 {{id}}"
+
+msgid "stopped the routine"
+msgstr "停了例程"
+
+msgid "stopped {{n}} helpers"
+msgstr "停了 {{n}} 个子思维"
+
+msgid "task"
+msgstr "个任务"
+
+msgid "tasks"
+msgstr "个任务"
+
+msgid "the body has no task"
+msgstr "身体没有任务"
+
+msgid "the same model as the talk line"
+msgstr "和对话线一样"
+
+msgid "to"
+msgstr "到"
+
+msgid "tool call"
+msgstr "次工具调用"
+
+msgid "tool calls"
+msgstr "次工具调用"
+
+msgid "waited once, {{seconds}} s"
+msgstr "等了 1 次共 {{seconds}} 秒"
+
+msgid "waited once, {{seconds}} s in all"
+msgstr "等了 1 次共 {{seconds}} 秒"
+
+msgid "waited {{n}} times, {{seconds}} s in all"
+msgstr "等了 {{n}} 次共 {{seconds}} 秒"
+
+msgid "waiting for"
+msgstr "已经等了"
+
+msgid "was stopped"
+msgstr "被停掉了"
+
+msgid "{{action}}? Memory is not affected. Once cleared, it does not remember what was said before or how far it got."
+msgstr "{{action}}？记忆不受影响。清空后它不记得之前聊过什么、做到哪一步。"
+
+msgid "{{block}} ({{x}}, {{y}}, {{z}})"
+msgstr "{{block}}（{{x}}, {{y}}, {{z}}）"
+
+msgid "{{calls}} model calls, {{chars}} characters shown to it, the API reported {{input}} input and {{output}} output tokens, waited {{time}}"
+msgstr "调了 {{calls}} 次模型，给它看了 {{chars}} 字符，接口报输入 {{input}}、输出 {{output}} token，等了 {{time}}"
+
+msgid "{{chars}} characters"
+msgstr "{{chars}} 字符"
+
+msgid "{{chars}} characters (limit {{cap}}, stated only in the prompt; going over is not cut)"
+msgstr "{{chars}} 字符（上限 {{cap}}，只写在提示词里，写超了不截）"
+
+msgid "{{code}}: {{message}}"
+msgstr "{{code}}：{{message}}"
+
+msgid "{{count}} turns"
+msgstr "{{count}} 轮"
+
+msgid "{{count}} turns (this line's, between turns {{from}}–{{to}}; the two lines share turn numbers)"
+msgstr "{{count}} 轮（第 {{from}}–{{to}} 轮之间这条线的；轮次编号两条线共用）"
+
+msgid "{{count}} turns, context about {{tokens}} tokens"
+msgstr "{{count}} 轮，上下文约 {{tokens}} token"
+
+msgid "{{direction}}, {{n}} down"
+msgstr "{{direction}}，低 {{n}}"
+
+msgid "{{direction}}, {{n}} up"
+msgstr "{{direction}}，高 {{n}}"
+
+msgid "{{doing}} · for"
+msgstr "{{doing}} · 已经"
+
+msgid "{{earlier}}, {{next}}"
+msgstr "{{earlier}}，{{next}}"
+
+msgid "{{facing}}, looking down"
+msgstr "{{facing}}，低着头"
+
+msgid "{{facing}}, looking up"
+msgstr "{{facing}}，抬着头"
+
+msgid "{{facts}}."
+msgstr "{{facts}}。"
+
+msgid "{{head}}: {{sample}}"
+msgstr "{{head}}：{{sample}}"
+
+msgid "{{head}}: {{sample}}…"
+msgstr "{{head}}：{{sample}}……"
+
+msgid "{{h}} h {{m}} min"
+msgstr "{{h}} 小时 {{m}} 分"
+
+msgid "{{id}} step {{step}}"
+msgstr "{{id}} 第 {{step}} 步"
+
+msgid "{{id}}: {{task}}"
+msgstr "{{id}}：{{task}}"
+
+msgid "{{items}}, etc. ({{n}} in all)"
+msgstr "{{items}} 等 {{n}} 样"
+
+msgid "{{key}}: 1 item"
+msgstr "{{key}}：1 项"
+
+msgid "{{key}}: {{n}} items"
+msgstr "{{key}}：{{n}} 项"
+
+msgid "{{key}}=no"
+msgstr "{{key}}=否"
+
+msgid "{{kind}}, HTTP {{status}}"
+msgstr "{{kind}}，HTTP {{status}}"
+
+msgid "{{label}} is not valid JSON"
+msgstr "{{label}} 不是合法的 JSON"
+
+msgid "{{label}} must be a JSON object, for example {\"a\": 1}"
+msgstr "{{label}} 必须是 JSON 对象，例如 {\"a\": 1}"
+
+msgid "{{label}} · said by the program"
+msgstr "{{label}}·代说"
+
+msgid "{{left}} earlier rows; show {{more}} more"
+msgstr "前面还有 {{left}} 行，再看 {{more}} 行"
+
+msgid "{{left}} earlier steps; show {{more}} more"
+msgstr "前面还有 {{left}} 步，再看 {{more}} 步"
+
+msgid "{{line}} is waiting for an answer"
+msgstr "{{line}}在等回答"
+
+msgid "{{line}} now uses {{model}}, from the next turn"
+msgstr "{{line}}换成了 {{model}}，下一轮起生效"
+
+msgid "{{line}} switched to {{model}}; takes effect from the next turn"
+msgstr "{{line}}换成了 {{model}}，下一轮起生效"
+
+msgid ""
+"{{line}}: compact its history now?\n"
+"The turns before the latest stretch are replaced with a handoff note (the original text stays in the log on the Chat page). This uses the line's own model and takes a minute or two and tens of thousands of tokens."
+msgstr ""
+"现在就压缩{{line}}的历史？\n"
+"最近那一段以外的轮会换成一份交接记录（原文还在“对话”页的日志里），用{{line}}自己的模型，要一两分钟、花几万 token。"
+
+msgid "{{line}}: compacting into a handoff note"
+msgstr "{{line}}：正在压缩交接记录"
+
+msgid "{{line}}: compaction failed"
+msgstr "{{line}}：压缩没做成"
+
+msgid "{{line}}: compaction result (started {{time}})"
+msgstr "{{line}}：压缩的结果（{{time}} 开始）"
+
+msgid "{{line}}: in use"
+msgstr "{{line}}在用"
+
+msgid "{{line}}: model API outage"
+msgstr "{{line}}模型接口故障"
+
+msgid "{{line}}: the trial write failed"
+msgstr "{{line}}：试写没做成"
+
+msgid "{{line}}: trial result (started {{time}})"
+msgstr "{{line}}：试写的结果（{{time}} 开始）"
+
+msgid "{{line}}: use this"
+msgstr "{{line}}用这个"
+
+msgid "{{line}}: writing a trial handoff note"
+msgstr "{{line}}：正在试写交接记录"
+
+msgid "{{line}}: {{state}}"
+msgstr "{{line}}{{state}}"
+
+msgid "{{memory}} (compacts at {{threshold}})"
+msgstr "{{memory}}（到 {{threshold}} 就压缩）"
+
+msgid "{{memory}}; older turns are already compacted into a summary"
+msgstr "{{memory}}，更早的已压成摘要"
+
+msgid "{{model}} (copy)"
+msgstr "{{model}}（副本）"
+
+msgid "{{ms}} ms"
+msgstr "{{ms}} 毫秒"
+
+msgid "{{m}} min {{s}} s"
+msgstr "{{m}} 分 {{s}} 秒"
+
+msgid "{{name}} (bot)"
+msgstr "{{name}}（bot）"
+
+msgid "{{name}} in the game"
+msgstr "游戏里的 {{name}}"
+
+msgid "{{name}} is not online"
+msgstr "{{name}} 不在线"
+
+msgid "{{name}}'s language"
+msgstr "{{name}} 用的语言"
+
+msgid "{{name}}: 1 call"
+msgstr "{{name}}：1 次调用"
+
+msgid "{{name}}: {{n}} calls"
+msgstr "{{name}}：{{n}} 次调用"
+
+msgid "{{n}} blocks"
+msgstr "{{n}} 格"
+
+msgid "{{n}} calls"
+msgstr "{{n}} 次调用"
+
+msgid "{{n}} columns are in unloaded chunks and are drawn dark."
+msgstr "有 {{n}} 列在没加载的区块里，画成了暗色。"
+
+msgid "{{n}} errors"
+msgstr "{{n}} 次出错"
+
+msgid "{{n}} failed"
+msgstr "{{n}} 次出错"
+
+msgid "{{n}} failed steps"
+msgstr "出错的 {{n}} 步"
+
+msgid "{{n}} failures"
+msgstr "{{n}} 处出错"
+
+msgid "{{n}} game events"
+msgstr "{{n}} 条游戏事件"
+
+msgid "{{n}} game events, 1 of them a system message"
+msgstr "{{n}} 条游戏事件，其中 1 条系统消息"
+
+msgid "{{n}} game events, {{system}} of them system messages"
+msgstr "{{n}} 条游戏事件，其中 {{system}} 条系统消息"
+
+msgid "{{n}} helpers are thinking"
+msgstr "子思维在想（{{n}} 个）"
+
+msgid "{{n}} identical entries in a row; the last at {{time}}"
+msgstr "一模一样的连着 {{n}} 条，最近一次 {{time}}"
+
+msgid "{{n}} more queued"
+msgstr "后面排着 {{n}} 个"
+
+msgid "{{n}} more things are waiting for it"
+msgstr "还有 {{n}} 件事排着等它"
+
+msgid "{{n}} more things are waiting for it (it sees them after this step)"
+msgstr "还有 {{n}} 件事等它处理（这一步完了就看到）"
+
+msgid "{{n}} more: {{link}}"
+msgstr "还有 {{n}} 条，{{link}}"
+
+msgid "{{n}} online"
+msgstr "{{n}} 人在线"
+
+msgid "{{n}} positions"
+msgstr "{{n}} 个位置"
+
+msgid "{{n}} steps"
+msgstr "{{n}} 步"
+
+msgid "{{n}} tasks queued"
+msgstr "排着 {{n}} 个任务"
+
+msgid "{{n}} tasks started"
+msgstr "开了 {{n}} 个任务"
+
+msgid "{{n}} things are queued for it."
+msgstr "有 {{n}} 件事排着等它。"
+
+msgid "{{n}} thinking"
+msgstr "在想 {{n}} 个"
+
+msgid "{{n}} tokens"
+msgstr "{{n}} token"
+
+msgid "{{n}} tool calls"
+msgstr "调了 {{n}} 次工具"
+
+msgid "{{n}} tool uses"
+msgstr "{{n}} 次工具"
+
+msgid "{{open}} open · {{waiting}} waiting on someone"
+msgstr "没做 {{open}} · 在等人 {{waiting}}"
+
+msgid "{{reason}}. Set up the connection in Settings → Game connection."
+msgstr "{{reason}}。连接在“设置 → 游戏连接”里配。"
+
+msgid "{{status}}, {{time}}"
+msgstr "{{status}}，{{time}}"
+
+msgid "{{status}}: {{ending}}"
+msgstr "{{status}}：{{ending}}"
+
+msgid "{{status}}: {{ending}}; returned {{value}}"
+msgstr "{{status}}：{{ending}}；返回 {{value}}"
+
+msgid "{{status}}: {{facts}}"
+msgstr "{{status}}：{{facts}}"
+
+msgid "{{steps}} / {{max}} steps so far"
+msgstr "已经 {{steps}} / {{max}} 步"
+
+msgid "{{steps}} steps so far"
+msgstr "已经 {{steps}} 步"
+
+msgid "{{steps}}/{{max}} steps"
+msgstr "已 {{steps}}/{{max}} 步"
+
+msgid "{{s}} s"
+msgstr "{{s}} 秒"
+
+msgid "{{text}} (compacts at {{threshold}})"
+msgstr "{{text}}（到 {{threshold}} 就压缩）"
+
+msgid "{{text}} ({{n}} times in a row)"
+msgstr "{{text}}（连着 {{n}} 次）"
+
+msgid "{{text}}; earlier turns are in a handoff note"
+msgstr "{{text}}；更早的已写成交接记录"
+
+msgid "{{text}}; the 1 earlier turn (between turns {{from}}–{{to}}) is in a handoff note"
+msgstr "{{text}}；更早的 1 轮（第 {{from}}–{{to}} 轮之间的）已写成交接记录"
+
+msgid "{{text}}; the {{count}} earlier turns (between turns {{from}}–{{to}}) are in a handoff note"
+msgstr "{{text}}；更早的 {{count}} 轮（第 {{from}}–{{to}} 轮之间的）已写成交接记录"
+
+msgid "{{time}} failed ({{kind}}): {{error}}"
+msgstr "{{time}} 失败（{{kind}}）：{{error}}"
+
+msgid "{{time}}, {{type}}: {{text}}"
+msgstr "{{time}}，{{type}}：{{text}}"
+
+msgid "{{tokens}} ({{cached}} from cache)"
+msgstr "{{tokens}}（其中 {{cached}} 走缓存）"
+
+msgid "{{turns}} turns, about {{tokens}} tokens"
+msgstr "{{turns}} 轮，约 {{tokens}} token"
+
+msgid "{{who}} · public chat"
+msgstr "{{who}}·公屏"
+
+msgid "{{who}} · whispered to it"
+msgstr "{{who}}·私聊它"
+
+msgid "{{width}}×{{depth}} blocks, north up"
+msgstr "{{width}}×{{depth}} 格，上北"
+
+msgid "×{{n}}, last at {{time}}"
+msgstr "×{{n}}，最近 {{time}}"
+
+msgid "“Automatic presence” is on: with no real players on the server and nothing on its hands, it went offline by itself when the time came. It comes back by itself when a real player joins, you send an instruction from the panel, or one of its reminders is due."
+msgstr "“自动上下线”开着：服务器上没有真人、它手上也没事，到时间就自己下线了。有真人进服、你在面板上发指令、它定的提醒到点时会自己回来。"
+
+msgid "“When its name is called”: a public chat message wakes it only if it mentions its name or an alias; within the conversation window, follow-ups need no name. A message after the window without its name does not wake it and is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it."
+msgstr "“叫到名字”：公屏的话提到它的名字或别名才叫醒它；在对话窗口内接着说的不用叫名字。过了窗口又没带名字的话不叫醒它，只当背景（它下次醒来看得到；对话页那句话下面写着没叫醒的原因）。私聊它的、面板上说的总会叫醒它。"

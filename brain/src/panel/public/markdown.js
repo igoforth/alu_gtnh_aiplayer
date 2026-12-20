@@ -9,6 +9,8 @@
 //       link { href, c } · abbr { title, c }（<a title="译注">）· item { id }（“中文名 [id/meta]”里的那个 [id/meta]）
 //       game { kind, c }（[… shown here in the game …]：游戏里这里是一张图、一个配方框、一个立体场景）
 
+import { _ } from './i18n.js'
+
 /** 页间链接 book:path（可以带 #小节），站外链接，或者同一页里的 #小节。认不出来的是 null（当普通字显示）。 */
 export function linkTarget(href) {
   const raw = String(href ?? '').trim()
@@ -391,16 +393,16 @@ function decodeEntities(text) {
 /** 游戏里这里显示的东西：大脑写成英文的一句话，这里认出是哪一种，换成中文的说法；里面的物品照样认。 */
 function gamePart(inner) {
   const forms = [
-    [/^image shown here in the game(?::\s*([\s\S]*))?$/, '图片'],
-    [/^3D scene shown here in the game(?::\s*([\s\S]*))?$/, '立体场景'],
-    [/^graph shown here in the game(?::\s*([\s\S]*))?$/, '图表'],
-    [/^picture of the block ([\s\S]*?) shown here in the game$/, '方块的样子'],
-    [/^([\s\S]*?) (?:is|are) shown here in the game(?: \(([\s\S]*)\))?$/, '配方'],
+    [/^image shown here in the game(?::\s*([\s\S]*))?$/, _('Image')],
+    [/^3D scene shown here in the game(?::\s*([\s\S]*))?$/, _('3D scene')],
+    [/^graph shown here in the game(?::\s*([\s\S]*))?$/, _('Graph')],
+    [/^picture of the block ([\s\S]*?) shown here in the game$/, _('Block appearance')],
+    [/^([\s\S]*?) (?:is|are) shown here in the game(?: \(([\s\S]*)\))?$/, _('Recipe')],
   ]
   for (const [re, kind] of forms) {
     const m = re.exec(inner.trim())
     if (!m) continue
-    const what = [m[1], m[2]].filter((x) => x && x.trim()).join('；')
+    const what = [m[1], m[2]].filter((x) => x && x.trim()).join(_('; '))
     return { t: 'game', kind, c: parseInline(what) }
   }
   return { t: 'game', kind: '', c: parseInline(inner) }

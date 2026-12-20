@@ -1,6 +1,7 @@
 // 面板前端的入口：登录、整体框架（左边常驻的状态区和导航，右边是各页）、页面切换。
 // 手写的原生 JS，没有框架和构建步骤；各页在各自的文件里（page-*.js）。
 
+import { N_, _, t } from './i18n.js'
 import { bodyAgent, envTone, environmentOf, startPolling, state, stopPolling } from './data.js'
 import { clearLog, startLog } from './logstore.js'
 import { tickClocks } from './logview.js'
@@ -13,13 +14,40 @@ import * as pageKnowledge from './page-knowledge.js'
 import * as pageBuild from './page-build.js'
 import * as pageSettings from './page-settings.js'
 
+// index.html 里写死的字是英文的键：载入时换成面板语言的（data-i18n 是正文，-title、-aria-label 是那两个属性）。
+// 键在这里列一遍，收集器才找得到；页面上有、这里没列的，控制台里提一句。
+const STATIC_TEXT = new Set([
+  N_('AI player · panel'),
+  N_('Password'),
+  N_('The brain printed the password when it first started. It is also saved in config.json in the data directory (panel.password).'),
+  N_('Log in'),
+  N_("The AI player's status and navigation"),
+  N_('Pages'),
+  N_('Now'),
+  N_('Chat'),
+  N_('Todo'),
+  N_('Knowledge'),
+  N_('Build'),
+  N_('Settings'),
+  N_('Unfinished items on the todo list (not started, or waiting on someone)'),
+  N_('Unread entries in the feedback book'),
+  N_('Log out'),
+])
+function staticText(key) {
+  if (!STATIC_TEXT.has(key)) console.warn(`[panel] index.html text missing from STATIC_TEXT in app.js: ${key}`)
+  return t(key)
+}
+for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = staticText(el.dataset.i18n)
+for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = staticText(el.dataset.i18nTitle)
+for (const el of document.querySelectorAll('[data-i18n-aria-label]')) el.setAttribute('aria-label', staticText(el.dataset.i18nAriaLabel))
+
 const PAGES = {
-  now: { title: '现在', module: pageNow },
-  chat: { title: '对话', module: pageChat },
-  todo: { title: '清单', module: pageTodo },
-  knowledge: { title: '知识', module: pageKnowledge },
-  build: { title: '建造', module: pageBuild },
-  settings: { title: '设置', module: pageSettings },
+  now: { title: _('Now'), module: pageNow },
+  chat: { title: _('Chat'), module: pageChat },
+  todo: { title: _('Todo'), module: pageTodo },
+  knowledge: { title: _('Knowledge'), module: pageKnowledge },
+  build: { title: _('Build'), module: pageBuild },
+  settings: { title: _('Settings'), module: pageSettings },
 }
 /** 旧版面板的地址（#models 这类）落到现在的哪一页。 */
 const OLD_HASHES = {
@@ -67,8 +95,8 @@ function currentEnv() {
 function setTitle() {
   const env = currentEnv()
   const loggedIn = !$('#app').hidden
-  const page = !loggedIn ? '登录' : current ? PAGES[current].title : ''
-  document.title = [env.name, page, state.overview?.bot?.name ?? 'AI 玩家'].filter(Boolean).join(' · ')
+  const page = !loggedIn ? _('Log in') : current ? PAGES[current].title : ''
+  document.title = [env.name, page, state.overview?.bot?.name ?? _('AI player')].filter(Boolean).join(' · ')
   $('#app').dataset.env = env.tone
   $('#login').dataset.env = env.tone
   // 登录页上那一条：和状态区最上面那条同样的颜色
@@ -172,7 +200,7 @@ function paintSide() {
   const todoCount = $('#nav-todo-count')
   todoCount.hidden = !(left > 0)
   todoCount.textContent = left > 0 ? String(left) : ''
-  todoCount.title = todo ? `工作清单上还没做完的：没做 ${todo.open ?? 0}、在等人 ${todo.waiting ?? 0}` : ''
+  todoCount.title = todo ? _('Unfinished on the todo list: {{open}} not started, {{waiting}} waiting on someone', { open: todo.open ?? 0, waiting: todo.waiting ?? 0 }) : ''
   const unread = o?.feedback?.unread ?? 0
   const count = $('#nav-feedback-count')
   count.hidden = !(unread > 0)

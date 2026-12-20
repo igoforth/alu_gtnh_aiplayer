@@ -2,6 +2,7 @@
 // 一轮决策默认收成一行汇总，点开看模型的每一步，再点开看每个工具的参数和结果；最新的那一轮自己开着。
 // 开合的状态记在这个模块里（按键），所以重画、切页都不丢。
 
+import { _ } from './i18n.js'
 import { actions, serverNow, state } from './data.js'
 import { CLOSING_HINT, LEVEL, describeArgs, layoutRows, toolHistogram, turnTag } from './logmodel.js'
 import { itemName, namesVersion } from './names.js'
@@ -13,9 +14,13 @@ import { createViewer } from './viewer3d.js'
 const openState = new Map()
 const isOpen = (key, fallback) => openState.get(key) ?? fallback
 
-const RUN_STATES = { running: '在跑', done: '跑完了', failed: '出错停了', stopped: '被停掉了', limit: '到上限停了' }
+const RUN_STATES = { running: _('Still running'), done: _('Finished'), failed: _('Stopped on an error'), stopped: _('Stopped'), limit: _('Stopped at the limit') }
 const RUN_TONES = { running: 'running', done: 'ok', failed: 'bad', stopped: 'warn', limit: 'warn' }
-const STOP_REASONS = { tool_calls: '要调工具', end: '说完了', truncated: '被输出上限截断', other: '别的原因停下', error: '出错', halted: '被叫停了' }
+const STOP_REASONS = { tool_calls: _('Wants to call tools'), end: _('Finished writing'), truncated: _('Cut off at the output limit'), other: _('Stopped for another reason'), error: _('Error'), halted: _('Halted') }
+/** 会跳的“在跑 12 秒”“进行中 3 分 05 秒”“正在想 8 秒”：data-label 是前面那半，tickClocks 每秒接上时长。 */
+const RUNNING_FOR = _('Running for')
+const IN_PROGRESS = _('In progress')
+const THINKING_NOW = _('Thinking now')
 
 /** 玩家名字的颜色：由名字定，同一个人总是同一种。 */
 function nameHue(name) {
@@ -28,7 +33,7 @@ const time = (ms) => h('time', { class: 'time', title: dateTime(ms), text: clock
 
 function tokensText(input, output, cache) {
   if (typeof input !== 'number') return ''
-  return `入 ${compact(input)}${cache ? `（缓存 ${compact(cache)}）` : ''} · 出 ${compact(output ?? 0)}`
+  return cache ? _('in {{input}} (cached {{cached}}) · out {{output}}', { input: compact(input), cached: compact(cache), output: compact(output ?? 0) }) : _('in {{input}} · out {{output}}', { input: compact(input), output: compact(output ?? 0) })
 }
 
 /** 可折叠的一块长文字。 */
@@ -54,17 +59,17 @@ function fold(title, text, key, cls = '') {
  */
 function channelChip(item) {
   if (item.role === 'owner') return null
-  if (item.channel === 'panel') return h('span', { class: 'ch ch-panel', title: '对话线写给你的：只在面板上，游戏里没人看到', text: '只在面板' })
+  if (item.channel === 'panel') return h('span', { class: 'ch ch-panel', title: _('Written to you by the talk line: only on the panel; nobody in the game sees it'), text: _('Panel only') })
   if (item.channel === 'whisper') {
-    if (item.role === 'bot') return h('span', { class: 'ch ch-whisper', title: item.to ? `游戏里私聊给 ${item.to}：只有他看得到` : '游戏里的私聊', text: item.to ? `私聊 → ${item.to}` : '私聊' })
-    return h('span', { class: 'ch ch-whisper', title: '在游戏里私聊它的：别人看不到', text: '私聊它' })
+    if (item.role === 'bot') return h('span', { class: 'ch ch-whisper', title: item.to ? _('Whispered to {{player}} in the game: only they see it', { player: item.to }) : _('A whisper in the game'), text: item.to ? _('Whisper → {{player}}', { player: item.to }) : _('Whisper') })
+    return h('span', { class: 'ch ch-whisper', title: _('Whispered to it in the game: nobody else sees it'), text: _('Whispered to it') })
   }
-  return h('span', { class: 'ch ch-public', title: '游戏的公屏聊天：服务器上所有人都看得到', text: '公屏' })
+  return h('span', { class: 'ch ch-public', title: _('Public chat in the game: everyone on the server sees it'), text: _('Public chat') })
 }
 
 function renderMsg(item, prev) {
   const grouped = prev && prev.type === 'msg' && prev.role === item.role && prev.who === item.who && prev.channel === item.channel && prev.to === item.to && prev.program === item.program && item.time - prev.time < 120000
-  const who = item.role === 'owner' ? '你（面板）' : item.who
+  const who = item.role === 'owner' ? _('You (panel)') : item.who
   const el = h('div', { class: `msg from-${item.role} at-${item.channel ?? 'public'}${item.whisper ? ' whisper' : ''}${grouped ? ' grouped' : ''}${item.role === 'player' && item.note ? ' unheard' : ''}` })
   if (!grouped) {
     const name = h('span', { class: 'who', text: who })
@@ -76,7 +81,7 @@ function renderMsg(item, prev) {
         item.role === 'bot' ? playerHead(item.who, 2) : null,
         name,
         channelChip(item),
-        item.program ? h('span', { class: 'ch ch-program', title: '这句话是程序替它说的，不是模型写的', text: '程序代说' }) : null,
+        item.program ? h('span', { class: 'ch ch-program', title: _('This line was said by the program for it; the model did not write it'), text: _('Said by the program') }) : null,
         time(item.time),
       ),
     )
@@ -97,7 +102,7 @@ function closeLogViewer() {
   if (!logViewer) return
   logViewer.viewer?.destroy()
   put(logViewer.holder)
-  logViewer.button.textContent = '三维预览'
+  logViewer.button.textContent = _('3D preview')
   logViewer = null
 }
 async function toggleLogViewer(id, holder, btn) {
@@ -107,21 +112,21 @@ async function toggleLogViewer(id, holder, btn) {
   const scene = await act(btn, () => api('GET', `/pictures/model?id=${encodeURIComponent(id)}`))
   if (!scene) return
   closeLogViewer()
-  btn.textContent = '收起三维预览'
+  btn.textContent = _('Close 3D preview')
   logViewer = { id, holder, button: btn, viewer: createViewer(holder, scene) }
 }
 
 function pictures(tool) {
   return tool.pictures.map((id) => {
     const src = `/api/pictures/file?id=${encodeURIComponent(id)}`
-    const img = h('img', { class: 'log-picture', src, alt: '工具结果带的图', loading: 'lazy' })
-    const link = h('a', { href: src, target: '_blank', rel: 'noopener', title: '点开看原图' }, img)
-    img.addEventListener('error', () => link.replaceWith(h('span', { class: 'muted', text: '（这张图已经清理掉了）' })))
+    const img = h('img', { class: 'log-picture', src, alt: _('Picture from the tool result'), loading: 'lazy' })
+    const link = h('a', { href: src, target: '_blank', rel: 'noopener', title: _('Open the full-size picture') }, img)
+    img.addEventListener('error', () => link.replaceWith(h('span', { class: 'muted', text: _('(this picture has been cleaned up)') })))
     const box = h('div', { class: 'log-picture-box' }, link)
     // 简图还存着画它用的方块数据：可以打开一个能拖着转的三维预览
     if (tool.scenes.includes(id)) {
       const holder = h('div', { class: 'log-viewer' })
-      box.append(h('div', { class: 'row' }, button('三维预览', { class: 'small' }, (btn) => toggleLogViewer(id, holder, btn))), holder)
+      box.append(h('div', { class: 'row' }, button(_('3D preview'), { class: 'small' }, (btn) => toggleLogViewer(id, holder, btn))), holder)
     }
     return box
   })
@@ -149,7 +154,7 @@ function renderTool(tool) {
   const summary = h(
     'summary',
     null,
-    h('span', { class: `dot ${tone}`, title: tool.pending ? '还没回来' : tool.isError ? '出错了' : '成功' }),
+    h('span', { class: `dot ${tone}`, title: tool.pending ? _('Not back yet') : tool.isError ? _('Returned an error') : _('Succeeded') }),
     h('span', { class: 'tool-name', text: tool.name }),
     tool.args !== undefined ? argsEl(tool.argsDetail ?? tool.args, tool.args) : null,
     h('span', { class: `tool-result${tool.isError ? ' bad' : ''}`, text: tool.pending ? '…' : `→ ${tool.result ?? ''}` }),
@@ -159,8 +164,8 @@ function renderTool(tool) {
   const el = h('details', { class: `tool ${tone}`, open: isOpen(key, false) }, summary, body)
   const fill = () => {
     if (!el.open || body.childElementCount > 0) return
-    if (tool.args !== undefined) body.append(h('div', { class: 'label', text: '参数' }), h('pre', { class: 'code', text: prettyArgs(tool) }))
-    if (!tool.pending) body.append(h('div', { class: 'label', text: tool.isError ? '结果（出错）' : '结果' }), h('pre', { class: `code${tool.isError ? ' bad' : ''}`, text: tool.resultDetail ?? tool.result ?? '' }))
+    if (tool.args !== undefined) body.append(h('div', { class: 'label', text: _('Arguments') }), h('pre', { class: 'code', text: prettyArgs(tool) }))
+    if (!tool.pending) body.append(h('div', { class: 'label', text: tool.isError ? _('Result (error)') : _('Result') }), h('pre', { class: `code${tool.isError ? ' bad' : ''}`, text: tool.resultDetail ?? tool.result ?? '' }))
   }
   el.addEventListener('toggle', () => {
     openState.set(key, el.open)
@@ -179,46 +184,57 @@ function renderTool(tool) {
  * 它是连着两边的线索：对话线把什么交给了手、手汇报了什么、卡在什么问题上等回答。
  */
 const RELAY_KINDS = {
-  tell: ['交事', ''],
-  report: ['汇报', ''],
-  question: ['提问，在等回答', 'warn'],
-  result: ['做完了', 'ok'],
-  progress: ['还在干，留了句话', ''],
-  trouble: ['出了状况', 'bad'],
-  stop: ['叫停', 'bad'],
-  helper: ['子思维交回', 'ok'],
+  tell: [_('Handed over'), ''],
+  report: [_('Report'), ''],
+  question: [_('Question, waiting for an answer'), 'warn'],
+  result: [_('Work done'), 'ok'],
+  progress: [_('Still working, left a note'), ''],
+  trouble: [_('Ran into trouble'), 'bad'],
+  stop: [_('Halt'), 'bad'],
+  helper: [_('Helper handed back'), 'ok'],
 }
 
 function renderRelay(item, compact = false) {
   if (item.kind === 'helper') return renderHelperRelay(item, compact)
   const [label, tone] = RELAY_KINDS[item.kind] ?? [item.kind, '']
   const toWork = item.to === 'work'
-  const left = item.kind === 'stop' && item.from === 'panel' ? '面板' : '对话线'
+  const fromPanel = item.kind === 'stop' && item.from === 'panel'
+  const left = fromPanel ? _('Panel') : _('Talk line')
+  const route = toWork ? (fromPanel ? _('Handed to the work line by the panel') : _('Handed to the work line by the talk line')) : _('Sent to the talk line by the work line')
   const el = h(
     'div',
     { class: `rband k-${item.kind}${item.isError ? ' is-error' : ''} ${toWork ? 'to-work' : 'to-talk'}${compact ? ' compact' : ''}`, title: compact ? item.text : '' },
-    h('div', { class: 'relay-route', title: toWork ? `${left}交给干活线的` : '干活线送给对话线的' }, h('span', { class: 'tag talk', text: left }), h('span', { class: 'relay-arrow', 'aria-label': toWork ? '交给' : '送回', text: item.kind === 'stop' ? '■→' : toWork ? '──→' : '←──' }), h('span', { class: 'tag work', text: '干活线' })),
-    h('div', { class: 'relay-main' }, h('span', { class: `chip ${tone}`, text: label }), item.background && item.kind !== 'progress' ? h('span', { class: 'chip', title: '两条线来回了太多轮没有外面的新消息：这一条只放进对方的背景里，没有叫醒它', text: '只作背景，没叫醒它' }) : null, h('span', { class: 'relay-text', text: item.text }), item.kind === 'progress' ? h('span', { class: 'muted', title: '它开的任务或例程还在跑：这句话只放进对话线的背景里，没有叫醒对话线；任务或例程一结束，干活线自己会被叫醒接着做', text: item.waiting ? `（${item.waiting}）` : '（没叫醒对话线）' }) : null, item.quotes > 0 && !compact ? h('span', { class: 'muted', title: '程序原样附上的主人原话和站位、指向', text: `（附 ${item.quotes} 句原话）` }) : null),
+    h('div', { class: 'relay-route', title: route }, h('span', { class: 'tag talk', text: left }), h('span', { class: 'relay-arrow', 'aria-label': toWork ? _('hands over to') : _('sends back to'), text: item.kind === 'stop' ? '■→' : toWork ? '──→' : '←──' }), h('span', { class: 'tag work', text: _('Work line') })),
+    h(
+      'div',
+      { class: 'relay-main' },
+      h('span', { class: `chip ${tone}`, text: label }),
+      item.background && item.kind !== 'progress' ? h('span', { class: 'chip', title: _("The two lines went back and forth too many times with no news from outside: this one only went into the other line's background and did not wake it"), text: _('Background only, did not wake it') }) : null,
+      h('span', { class: 'relay-text', text: item.text }),
+      item.kind === 'progress' ? h('span', { class: 'muted', title: _("The task or routine it started is still running: this only went into the talk line's background and did not wake it; when the task or routine ends, the work line is woken by itself and carries on"), text: item.waiting ? _('({{waiting}})', { waiting: item.waiting }) : _('(did not wake the talk line)') }) : null,
+      item.quotes > 0 && !compact ? h('span', { class: 'muted', title: _("The owner's own words, position and pointing, attached as-is by the program"), text: item.quotes === 1 ? _('(with 1 quote)') : _('(with {{n}} quotes)', { n: item.quotes }) }) : null,
+    ),
     time(item.time),
   )
   // “只看对话”那一档里它只占一行，不抢人话的位置；全文在另外两档里看
-  if (!compact && item.detail && item.detail !== item.text) el.append(fold('全文', item.detail, `relay:${item.id}`))
+  if (!compact && item.detail && item.detail !== item.text) el.append(fold(_('Full text'), item.detail, `relay:${item.id}`))
   return el
 }
 
 /** 子思维结束、它最后写的话交回对话线的那一条：横跨两边，右边是哪一个子思维。 */
 function renderHelperRelay(item, compact) {
   const word = item.ending
-  const tone = item.isError ? 'bad' : word === undefined || /想完了/.test(word) ? 'ok' : 'warn'
+  // 怎么结束的那几个字是大脑用它自己的语言写的（旧日志是中文），所以两种都认
+  const tone = item.isError ? 'bad' : word === undefined || /想完了|finished/i.test(word) ? 'ok' : 'warn'
   const text = item.text
   const el = h(
     'div',
     { class: `rband k-helper${item.isError ? ' is-error' : ''} to-talk${compact ? ' compact' : ''}`, title: compact ? item.text : '' },
-    h('div', { class: 'relay-route', title: '对话线派出去的子思维想完了，它最后写的话交回对话线（叫醒它）' }, h('span', { class: 'tag talk', text: '对话线' }), h('span', { class: 'relay-arrow', 'aria-label': '交回', text: '←──' }), h('span', { class: 'tag model', text: `子思维 ${item.helper ?? ''}`.trim() })),
-    h('div', { class: 'relay-main' }, h('span', { class: `chip ${tone}`, text: word ? `交回：${word}` : '交回' }), h('span', { class: 'relay-text', text })),
+    h('div', { class: 'relay-route', title: _('A helper the talk line sent out has finished thinking; its last words go back to the talk line (and wake it)') }, h('span', { class: 'tag talk', text: _('Talk line') }), h('span', { class: 'relay-arrow', 'aria-label': _('hands back to'), text: '←──' }), h('span', { class: 'tag model', text: item.helper ? _('Helper {{id}}', { id: item.helper }) : _('Helper') })),
+    h('div', { class: 'relay-main' }, h('span', { class: `chip ${tone}`, text: word ? _('Handed back: {{ending}}', { ending: word }) : _('Handed back') }), h('span', { class: 'relay-text', text })),
     time(item.time),
   )
-  if (!compact && item.detail && item.detail !== text) el.append(fold('全文', item.detail, `relay:${item.id}`))
+  if (!compact && item.detail && item.detail !== text) el.append(fold(_('Full text'), item.detail, `relay:${item.id}`))
   return el
 }
 
@@ -227,21 +243,21 @@ function stepHead(step, live) {
   const parts = []
   if (call) {
     if (call.state === 'thinking') {
-      parts.push(live ? h('span', { class: 'thinking', 'data-since': call.startedAt ?? step.time, 'data-label': '正在想', text: '正在想…' }) : h('span', { class: 'muted', text: '想到一半就没有下文了' }))
+      parts.push(live ? h('span', { class: 'thinking', 'data-since': call.startedAt ?? step.time, 'data-label': THINKING_NOW, text: _('Thinking…') }) : h('span', { class: 'muted', text: _('Broke off mid-thought, with nothing after') }))
     } else {
       if (typeof call.ms === 'number') parts.push(h('span', { text: duration(call.ms) }))
       const tokens = tokensText(call.inputTokens, call.outputTokens, call.cacheReadTokens)
       if (tokens) parts.push(h('span', { text: tokens }))
       // 被叫停（对话线 stop_work、主人点“全部停下”）和大脑进程要关时中止的那一次都不是模型出错
-      if (call.state === 'halted' || call.stop === 'halted') parts.push(h('span', { class: 'warn', title: '对话线叫停了干活线，或者你在面板上点了“全部停下”', text: '想到一半被叫停了' }))
-      else if (call.state === 'failed' && call.errorKind === 'aborted') parts.push(h('span', { class: 'muted', title: call.error ?? '', text: '大脑进程要停，这一步被中止了' }))
-      else if (call.state === 'failed') parts.push(h('span', { class: 'bad', text: `失败${call.errorKind ? `（${call.errorKind}）` : ''}：${call.error ?? ''}` }))
+      if (call.state === 'halted' || call.stop === 'halted') parts.push(h('span', { class: 'warn', title: _('The talk line halted the work line, or you clicked “Stop everything” on the panel'), text: _('Halted mid-thought') }))
+      else if (call.state === 'failed' && call.errorKind === 'aborted') parts.push(h('span', { class: 'muted', title: call.error ?? '', text: _('The brain process was stopping, so this step was aborted') }))
+      else if (call.state === 'failed') parts.push(h('span', { class: 'bad', text: call.errorKind ? _('Failed ({{kind}}): {{error}}', { kind: call.errorKind, error: call.error ?? '' }) : _('Failed: {{error}}', { error: call.error ?? '' }) }))
       else if (call.stop && call.stop !== 'tool_calls') parts.push(h('span', { class: call.stop === 'truncated' ? 'warn' : '', text: STOP_REASONS[call.stop] ?? call.stop }))
     }
   }
   // 到了步数上限以后多给的那一步
-  const closing = call?.final ? h('span', { class: 'chip warn', title: CLOSING_HINT, text: '收尾' }) : null
-  return h('div', { class: 'step-head' }, h('span', { class: 'step-n', text: step.n !== undefined ? `第 ${step.n} 步` : '这一轮里' }), closing, parts.flatMap((p, i) => (i === 0 ? [p] : [h('span', { class: 'sep', text: '·' }), p])))
+  const closing = call?.final ? h('span', { class: 'chip warn', title: CLOSING_HINT, text: _('Wrap-up') }) : null
+  return h('div', { class: 'step-head' }, h('span', { class: 'step-n', text: step.n !== undefined ? _('Step {{n}}', { n: step.n }) : _('In this turn') }), closing, parts.flatMap((p, i) => (i === 0 ? [p] : [h('span', { class: 'sep', text: '·' }), p])))
 }
 
 function renderStep(step, live) {
@@ -250,14 +266,14 @@ function renderStep(step, live) {
     { class: `step${step.call?.state === 'failed' && step.call.errorKind !== 'aborted' ? ' failed' : ''}` },
     // 旧日志没有每一步的账：不画步头，工具直接排
     step.call || step.n !== undefined ? stepHead(step, live) : null,
-    step.texts.map((t) => h('div', { class: 'model-text', title: '模型写的文字。只有它用 say 说的才进游戏聊天' }, h('span', { class: 'label', text: '它写道' }), h('span', { text: t.text }))),
+    step.texts.map((t) => h('div', { class: 'model-text', title: _('Text the model wrote. Only what it says with say reaches the game chat') }, h('span', { class: 'label', text: _('It wrote') }), h('span', { text: t.text }))),
     step.tools.flatMap(renderTool),
     step.notes.map(renderInlineNote),
   )
 }
 
 function renderInlineNote(note) {
-  return h('div', { class: `inline-note ${note.tone}` }, h('span', { class: 'chip', text: note.tone === 'error' ? '出错' : '说明' }), h('span', { text: note.text }), note.detail ? fold('详情', note.detail, `note:${note.id}`) : null)
+  return h('div', { class: `inline-note ${note.tone}` }, h('span', { class: 'chip', text: note.tone === 'error' ? _('Error') : _('Note') }), h('span', { text: note.text }), note.detail ? fold(_('Details'), note.detail, `note:${note.id}`) : null)
 }
 
 /** 一轮收起来时的那行汇总：依次调了哪些工具（连着重复的并成 ×N），出错的标红。 */
@@ -289,8 +305,8 @@ function lastText(turn) {
 /** 一轮的账：几步、几次工具、多久、多少 token。brief：只要步数和时长（对话线那边收着的时候）。 */
 function statsText(turn, brief = false) {
   const bits = []
-  if (turn.calls !== undefined) bits.push(`${turn.calls} 步`)
-  if (turn.tools > 0 && !brief) bits.push(`${turn.tools} 次工具`)
+  if (turn.calls !== undefined) bits.push(turn.calls === 1 ? _('1 step') : _('{{n}} steps', { n: turn.calls }))
+  if (turn.tools > 0 && !brief) bits.push(turn.tools === 1 ? _('1 tool use') : _('{{n}} tool uses', { n: turn.tools }))
   if (turn.startedAt !== undefined && turn.endedAt !== undefined) bits.push(duration(turn.endedAt - turn.startedAt))
   if (turn.hasTokens && !brief) bits.push(tokensText(turn.inputTokens, turn.outputTokens, turn.cacheReadTokens))
   return bits.join(' · ')
@@ -309,9 +325,10 @@ function defaultOpen(item, ctx) {
 function turnFlags(turn, live) {
   const out = []
   // 怎么结束的：子思维（想完了、到了步数上限、被停下了……）；两条线的一轮只有不寻常的才有（到了每轮步数的上限，最后一步是收尾）
-  if (!turn.open && turn.ending) out.push(h('span', { class: `chip ${/想完了/.test(turn.ending) ? 'ok' : /出错|太长|用量/.test(turn.ending) ? 'bad' : 'warn'}`, title: turn.helper ? '' : `这一轮到了步数上限被截断。收尾：${CLOSING_HINT}`, text: turn.ending }))
-  if (turn.errors > 0) out.push(h('span', { class: 'chip bad', text: `${turn.errors} 处出错` }))
-  if (turn.open) out.push(live ? h('span', { class: 'chip live', 'data-since': turn.startedAt ?? turn.firstTime, 'data-label': '进行中', text: '进行中' }) : h('span', { class: 'chip', title: '没有这一轮结束的记录：多半是大脑重启时被打断了', text: '没有结束记录' }))
+  // 结束的那几个字是大脑用它自己的语言写的（旧日志是中文），所以两种都认
+  if (!turn.open && turn.ending) out.push(h('span', { class: `chip ${/想完了|finished/i.test(turn.ending) ? 'ok' : /出错|太长|用量|error|context|usage/i.test(turn.ending) ? 'bad' : 'warn'}`, title: turn.helper ? '' : _('This turn hit the step limit and was cut short. Wrap-up: {{hint}}', { hint: CLOSING_HINT }), text: turn.ending }))
+  if (turn.errors > 0) out.push(h('span', { class: 'chip bad', text: turn.errors === 1 ? _('1 failure') : _('{{n}} failures', { n: turn.errors }) }))
+  if (turn.open) out.push(live ? h('span', { class: 'chip live', 'data-since': turn.startedAt ?? turn.firstTime, 'data-label': IN_PROGRESS, text: IN_PROGRESS }) : h('span', { class: 'chip', title: _('No record of this turn ending: most likely the brain restarted in the middle of it'), text: _('No end record') }))
   return out
 }
 
@@ -329,14 +346,14 @@ function renderWork(item, ctx) {
   const el = h('div', { class: `turn${open ? ' open' : ''}${live ? ' live' : ''}${quiet ? ' quiet' : ''}${turn.errors > 0 ? ' has-error' : ''}` })
   if (item.index === 0) {
     const chips = toolChips(turn)
-    const trigger = turn.hasStart ? h('span', { class: 'turn-trigger', text: turn.trigger || '（没写是被什么叫醒的）' }) : h('span', { class: 'turn-trigger muted', text: '（开头在更早的记录里）' })
+    const trigger = turn.hasStart ? h('span', { class: 'turn-trigger', text: turn.trigger || _('(what woke it was not recorded)') }) : h('span', { class: 'turn-trigger muted', text: _('(the start is in earlier records)') })
     const head = h(
       'button',
-      { type: 'button', class: 'turn-head', 'aria-expanded': String(open), title: open ? '收起这一轮' : '展开看每一步' },
+      { type: 'button', class: 'turn-head', 'aria-expanded': String(open), title: open ? _('Collapse this turn') : _('Expand to see each step') },
       h('span', { class: 'caret', 'aria-hidden': 'true' }),
       // 哪条线的：看条目自己（不看 /api/status：状态还没回来时画的这一行，状态来了不会重画）
       h('span', { class: `tag ${quiet ? 'talk' : 'model'}`, text: turnTag(item) }),
-      h('span', { class: 'turn-title' }, h('span', { class: 'turn-n', text: turn.helper ? turn.helper : `第 ${turn.id} 轮` }), quiet ? h('span', { class: 'stats', title: statsText(turn), text: statsText(turn, !open) }) : trigger),
+      h('span', { class: 'turn-title' }, h('span', { class: 'turn-n', text: turn.helper ? turn.helper : _('Turn {{turn}}', { turn: turn.id }) }), quiet ? h('span', { class: 'stats', title: statsText(turn), text: statsText(turn, !open) }) : trigger),
       time(turn.startedAt ?? turn.firstTime),
       h('span', { class: 'turn-meta' }, quiet ? (open ? [] : chipEls(chips)) : h('span', { class: 'stats', text: statsText(turn) }), turnFlags(turn, live)),
     )
@@ -347,16 +364,16 @@ function renderWork(item, ctx) {
     el.append(head)
     if (!open && !quiet) {
       const text = lastText(turn)
-      if (chips.length > 0 || text) el.append(h('div', { class: 'turn-brief' }, chips.length > 0 ? h('div', { class: 'tool-chips' }, chipEls(chips)) : null, text ? h('div', { class: 'turn-said', title: '这一轮最后模型写的文字', text }) : null))
+      if (chips.length > 0 || text) el.append(h('div', { class: 'turn-brief' }, chips.length > 0 ? h('div', { class: 'tool-chips' }, chipEls(chips)) : null, text ? h('div', { class: 'turn-said', title: _('The last text the model wrote in this turn'), text }) : null))
     }
   }
   if (open) {
     const body = h('div', { class: 'work-body' })
     if (item.index === 0) {
-      if (quiet && turn.hasStart) body.append(h('div', { class: 'turn-model' }, h('span', { class: 'muted', text: '起因：' }), turn.trigger || '（没写）'))
-      if (turn.model) body.append(h('div', { class: 'turn-model muted', text: `用的模型：${turn.model}` }))
-      if (turn.helper && turn.task) body.append(fold('对话线交给它的任务（全文）', turn.task, `seen:${turn.key}`))
-      else if (turn.seen) body.append(fold('这一轮开始时给模型看的内容', turn.seen, `seen:${turn.key}`))
+      if (quiet && turn.hasStart) body.append(h('div', { class: 'turn-model' }, h('span', { class: 'muted', text: _('Woken by:') }), turn.trigger || _('(not recorded)')))
+      if (turn.model) body.append(h('div', { class: 'turn-model muted', text: _('Model used: {{model}}', { model: turn.model }) }))
+      if (turn.helper && turn.task) body.append(fold(_('The task the talk line gave it (full text)'), turn.task, `seen:${turn.key}`))
+      else if (turn.seen) body.append(fold(_('What the model was shown when this turn started'), turn.seen, `seen:${turn.key}`))
     }
     body.append(...item.notes.map(renderInlineNote), ...item.steps.map((s) => renderStep(s, live)))
     if (body.childElementCount > 0) el.append(body)
@@ -391,15 +408,18 @@ function recordRow(rec) {
         } catch {
           /* 原样 */
         }
-        el.append(h('div', { class: 'tool-body' }, h('div', { class: 'label', text: '参数' }), h('pre', { class: 'code', text: pretty }), h('div', { class: 'label', text: `结果${rec.task ? `（任务 ${rec.task}）` : ''}` }), h('pre', { class: `code${rec.ok ? '' : ' bad'}`, text: full })))
+        el.append(h('div', { class: 'tool-body' }, h('div', { class: 'label', text: _('Arguments') }), h('pre', { class: 'code', text: pretty }), h('div', { class: 'label', text: rec.task ? _('Result (task {{task}})', { task: rec.task }) : _('Result') }), h('pre', { class: `code${rec.ok ? '' : ' bad'}`, text: full })))
       }
     })
     return el
   }
   if (rec.t === 'log') return h('div', { class: 'run-log' }, h('span', { class: 'chip', text: 'log' }), h('span', { text: rec.text }))
   // 例程自己等了一次（wait、setTimeout）；没让等、等到一半被停的写着为什么
-  if (rec.t === 'wait') return h('div', { class: 'run-log' }, h('span', { class: 'chip', text: '等' }), h('span', { text: rec.ok ? `等了 ${Math.round((Number(rec.ms) || 0) / 100) / 10} 秒` : `没等成：${rec.text ?? ''}` }))
-  if (rec.t === 'end') return h('div', { class: 'run-log' }, h('span', { class: 'chip', text: '结束' }), h('span', { text: `${RUN_STATES[rec.status] ?? rec.status}：${rec.ending ?? ''}${rec.value !== undefined ? `；返回 ${rec.value}` : ''}` }))
+  if (rec.t === 'wait') return h('div', { class: 'run-log' }, h('span', { class: 'chip', text: _('Wait') }), h('span', { text: rec.ok ? _('Waited {{seconds}} s', { seconds: Math.round((Number(rec.ms) || 0) / 100) / 10 }) : _('Did not wait: {{reason}}', { reason: rec.text ?? '' }) }))
+  if (rec.t === 'end') {
+    const end = { status: String(RUN_STATES[rec.status] ?? rec.status ?? ''), ending: String(rec.ending ?? ''), value: String(rec.value) }
+    return h('div', { class: 'run-log' }, h('span', { class: 'chip', text: _('End') }), h('span', { text: rec.value !== undefined ? _('{{status}}: {{ending}}; returned {{value}}', end) : _('{{status}}: {{ending}}', end) }))
+  }
   return null
 }
 
@@ -422,17 +442,17 @@ function remoteCalls(item) {
     if (stick) box.scrollTop = box.scrollHeight
     put(before)
     put(after)
-    if (data.error) after.append(h('span', { class: 'bad', text: `明细没取到：${data.error}` }), button('再试', { class: 'small' }, (btn) => act(btn, first)))
-    else if (data.total === undefined) after.append(h('span', { class: 'muted', text: '正在取…' }))
-    else if (data.rows.length === 0) after.append(h('span', { class: 'muted', text: '没有记录。' }))
-    if (data.from > 0) before.append(button(`前面还有 ${data.from} 行，再看 ${Math.min(data.from, RECORDS_PAGE)} 行`, { class: 'small quiet' }, (btn) => act(btn, earlier)))
+    if (data.error) after.append(h('span', { class: 'bad', text: _('Could not get the details: {{error}}', { error: data.error }) }), button(_('Try again'), { class: 'small' }, (btn) => act(btn, first)))
+    else if (data.total === undefined) after.append(h('span', { class: 'muted', text: _('Loading…') }))
+    else if (data.rows.length === 0) after.append(h('span', { class: 'muted', text: _('No records.') }))
+    if (data.from > 0) before.append(button(data.from === 1 ? _('1 earlier row; show it') : _('{{left}} earlier rows; show {{more}} more', { left: data.from, more: Math.min(data.from, RECORDS_PAGE) }), { class: 'small quiet' }, (btn) => act(btn, earlier)))
   }
   const guard = async (fn) => {
     data.error = null
     try {
       await fn()
     } catch (e) {
-      data.error = e.status === 404 ? '这次运行的记录已经不在了（只留最近 300 次）' : e.message
+      data.error = e.status === 404 ? _('The records of this run are gone (only the last 300 runs are kept)') : e.message
     }
   }
   const first = () =>
@@ -482,7 +502,7 @@ function localCalls(item) {
     const from = Math.max(0, item.calls.length - shown)
     put(box, 
       from > 0
-        ? button(`前面还有 ${from} 步，再看 ${Math.min(from, 200)} 步`, { class: 'small quiet' }, () => {
+        ? button(from === 1 ? _('1 earlier step; show it') : _('{{left}} earlier steps; show {{more}} more', { left: from, more: Math.min(from, 200) }), { class: 'small quiet' }, () => {
             shown += 200
             paint()
           })
@@ -503,26 +523,27 @@ function renderRun(item, nested = false) {
   // 旧日志里“在跑”是从条目里猜的：现在的状态说没有这个例程在跑，那它就是没有结束记录
   const running = run.status === 'running' && (!item.legacy || current)
   const status = run.status === 'running' && !running ? 'unknown' : run.status
-  const bits = [`${run.calls} 次调用`]
-  if (routine) bits.push(`开了 ${run.tasks} 个任务`)
+  const bits = [run.calls === 1 ? _('1 call') : _('{{n}} calls', { n: run.calls })]
+  if (routine) bits.push(run.tasks === 1 ? _('started 1 task') : _('started {{n}} tasks', { n: run.tasks }))
   // 例程自己等过的（wait、setTimeout）：几次、一共多久
-  if (run.waits > 0) bits.push(`等了 ${run.waits} 次共 ${Math.round((Number(run.waitedMs) || 0) / 100) / 10} 秒`)
-  bits.push(run.errors > 0 ? `${run.errors} 次出错` : '没有出错')
+  const waited = Math.round((Number(run.waitedMs) || 0) / 100) / 10
+  if (run.waits > 0) bits.push(run.waits === 1 ? _('waited once, {{seconds}} s', { seconds: waited }) : _('waited {{n}} times, {{seconds}} s in all', { n: run.waits, seconds: waited }))
+  bits.push(run.errors > 0 ? (run.errors === 1 ? _('1 failed') : _('{{n}} failed', { n: run.errors })) : _('no errors'))
   const span = run.endedAt !== undefined ? duration(run.endedAt - run.startedAt) : undefined
   const el = h('div', { class: `run ${status}${nested ? ' nested' : ''}` })
   el.append(
     h(
       'div',
       { class: 'run-head' },
-      h('span', { class: `tag ${routine ? 'routine' : 'program'}`, text: routine ? '例程' : '程序' }),
-      h('span', { class: 'run-name' }, routine ? h('span', { class: 'mono', text: `${run.id} ` }) : null, run.name || (routine ? '（没有名字）' : 'run_program 里调的工具')),
+      h('span', { class: `tag ${routine ? 'routine' : 'program'}`, text: routine ? _('Routine') : _('Program') }),
+      h('span', { class: 'run-name' }, routine ? h('span', { class: 'mono', text: `${run.id} ` }) : null, run.name || (routine ? _('(no name)') : _('Tools called in run_program'))),
       h(
         'span',
         { class: 'turn-meta' },
         nested ? null : time(run.startedAt),
-        h('span', { class: `chip ${RUN_TONES[status] ?? ''}`, ...(running ? { 'data-since': run.startedAt, 'data-label': '在跑' } : {}), text: status === 'unknown' ? '没有结束记录' : running ? `在跑 ${duration(now - run.startedAt)}` : `${RUN_STATES[run.status] ?? run.status}${span ? ` · ${span}` : ''}` }),
+        h('span', { class: `chip ${RUN_TONES[status] ?? ''}`, ...(running ? { 'data-since': run.startedAt, 'data-label': RUNNING_FOR } : {}), text: status === 'unknown' ? _('No end record') : running ? `${RUNNING_FOR} ${duration(now - run.startedAt)}` : `${RUN_STATES[run.status] ?? run.status}${span ? ` · ${span}` : ''}` }),
         h('span', { class: 'stats', text: bits.join(' · ') }),
-        running && current ? button('停止', { class: 'small danger' }, (btn) => act(btn, actions.stopRoutine, '已停止例程')) : null,
+        running && current ? button(_('Stop this routine'), { class: 'small danger' }, (btn) => act(btn, actions.stopRoutine, _('Routine stopped'))) : null,
       ),
     ),
   )
@@ -530,22 +551,22 @@ function renderRun(item, nested = false) {
     // “withdraw_items {…}”：工具名，加上读得懂的参数
     const at = run.waiting.indexOf(' ')
     const raw = at > 0 ? run.waiting.slice(at + 1) : ''
-    el.append(h('div', { class: 'run-wait' }, h('span', { class: 'label', text: '正在等' }), h('span', { class: 'tool-name', text: at > 0 ? run.waiting.slice(0, at) : run.waiting }), argsEl(raw, raw)))
+    el.append(h('div', { class: 'run-wait' }, h('span', { class: 'label', text: _('Waiting for') }), h('span', { class: 'tool-name', text: at > 0 ? run.waiting.slice(0, at) : run.waiting }), argsEl(raw, raw)))
   }
   if (item.ending && !nested) el.append(h('div', { class: 'run-ending muted', text: item.ending }))
   if (item.legacy && item.calls.length > 0 && routine) {
     el.append(h('div', { class: 'tool-chips' }, toolHistogram(item.calls).map((t) => h('span', { class: 'tchip', text: `${t.name} ×${t.count}` }))))
   }
-  if (item.summary) el.append(fold('结束时给模型看的总结', item.summary, `${key}:summary`))
-  if (item.code) el.append(fold('它写的程序', item.code, `${key}:code`))
+  if (item.summary) el.append(fold(_('Summary shown to the model at the end'), item.summary, `${key}:summary`))
+  if (item.code) el.append(fold(_('The program it wrote'), item.code, `${key}:code`))
   if (item.failed.length > 0) {
-    const failed = h('details', { class: 'fold', open: isOpen(`${key}:failed`, false) }, h('summary', { class: 'bad', text: `出错的 ${item.failed.length} 步` }), h('div', { class: 'run-calls' }, item.failed.flatMap(renderTool)))
+    const failed = h('details', { class: 'fold', open: isOpen(`${key}:failed`, false) }, h('summary', { class: 'bad', text: item.failed.length === 1 ? _('1 failed step') : _('{{n}} failed steps', { n: item.failed.length }) }), h('div', { class: 'run-calls' }, item.failed.flatMap(renderTool)))
     failed.addEventListener('toggle', () => openState.set(`${key}:failed`, failed.open))
     el.append(failed)
   }
   if (item.calls.length > 0 || !item.legacy) {
     const holder = h('div')
-    const all = h('details', { class: 'fold', open: isOpen(`${key}:calls`, false) }, h('summary', { text: `每一步（${run.calls} 次调用）` }), holder)
+    const all = h('details', { class: 'fold', open: isOpen(`${key}:calls`, false) }, h('summary', { text: run.calls === 1 ? _('Each step (1 call)') : _('Each step ({{n}} calls)', { n: run.calls }) }), holder)
     const fill = () => {
       if (all.open && holder.childElementCount === 0) holder.append(...(item.legacy ? localCalls(item) : remoteCalls(item)))
     }
@@ -568,18 +589,22 @@ function renderNote(item) {
     time(item.time),
     h('span', { class: `chip${item.tone === 'error' ? ' bad' : ''}`, text: item.label }),
     h('span', { class: 'note-text', text: item.text }),
-    item.times > 1 ? h('span', { class: 'chip', title: `一模一样的连着 ${item.times} 条，最近一次 ${dateTime(item.lastTime)}`, text: `×${item.times}，最近 ${clock(item.lastTime)}` }) : null,
-    item.detail ? fold('详情', item.detail, `note:${item.id}`) : null,
+    item.times > 1 ? h('span', { class: 'chip', title: _('{{n}} identical entries in a row; the last at {{time}}', { n: item.times, time: dateTime(item.lastTime) }), text: _('×{{n}}, last at {{time}}', { n: item.times, time: clock(item.lastTime) }) }) : null,
+    item.detail ? fold(_('Details'), item.detail, `note:${item.id}`) : null,
   )
 }
 
 function renderEvents(item) {
-  const line = (l) => h('div', { class: 'event' }, time(l.time), l.system ? h('span', { class: 'chip', text: '系统消息' }) : null, h('span', { class: 'event-text', text: l.text }), l.detail ? h('span', { class: 'muted', text: `（${l.detail}）` }) : null)
+  const line = (l) => h('div', { class: 'event' }, time(l.time), l.system ? h('span', { class: 'chip', text: _('System message') }) : null, h('span', { class: 'event-text', text: l.text }), l.detail ? h('span', { class: 'muted', text: _('({{detail}})', { detail: l.detail }) }) : null)
   if (item.lines.length <= 3) return h('div', { class: 'events' }, item.lines.map(line))
   const key = `events:${item.key}`
+  const n = item.lines.length
   const system = item.lines.filter((l) => l.system).length
   const others = item.lines.filter((l) => !l.system)
-  const title = `${item.lines.length} 条游戏事件${system > 0 ? `，其中 ${system} 条系统消息` : ''}${others.length > 0 ? `：${others.slice(0, 2).map((l) => l.text.slice(0, 24)).join('；')}${others.length > 2 ? '……' : ''}` : ''}`
+  // 到这里至少有 4 条
+  const head = system === 0 ? _('{{n}} game events', { n }) : system === 1 ? _('{{n}} game events, 1 of them a system message', { n }) : _('{{n}} game events, {{system}} of them system messages', { n, system })
+  const sample = others.slice(0, 2).map((l) => l.text.slice(0, 24)).join(_('; '))
+  const title = others.length === 0 ? head : others.length > 2 ? _('{{head}}: {{sample}}…', { head, sample }) : _('{{head}}: {{sample}}', { head, sample })
   const body = h('div')
   const el = h('details', { class: 'events fold', open: isOpen(key, false) }, h('summary', null, time(item.time), h('span', { text: title })), body)
   const fill = () => {

@@ -24,29 +24,50 @@
 // layoutRows 把时间线排成一行行：每行左边是对话那条线上的东西，右边是紧跟着它的干活那条线上的东西；
 // 从上往下就是先后，右边的东西不会画在引出它的那句话上面。
 
+import { _ } from './i18n.js'
+
 /** 时间线上每样东西属于哪一档：1 对话，2 加上模型的决策，3 全部。 */
 export const LEVEL = { talk: 1, work: 2, all: 3 }
 
 const ROUTINE_PREFIX = /^\[例程 (r\d+)\] ?/
 const PROGRAM_PREFIX = /^\[程序\] ?/
-const RUN_STEP_PREFIX = /^\[(?:例程|程序)[^\]#]*(?:#(\d+))?\] ?/
-const TURN_START = /^第 (\d+) 轮开始(?:（(.*?)）)?：?([\s\S]*)$/
+// 这些认的是大脑写进日志的字，是 bot 的语言写的：每样先认中文的写法（旧日志、bot 说中文时），再认英文的。
+// 只有旧日志才有的那几样（上面两个前缀、下面的 ROUTINE_START / ROUTINE_END）只有中文的写法。
+const RUN_STEP_PREFIX = /^\[(?:例程|程序|routine|program)[^\]#]*(?:#(\d+))?\] ?/i
+const TURN_START = [/^第 (\d+) 轮开始(?:（(.*?)）)?：?([\s\S]*)$/, /^Turn (\d+) started(?: \((.*?)\))?(?:: ?|$)([\s\S]*)$/]
 // 冒号后面是这一轮怎么结束的（有才写：“到了每轮 20 步的上限，第 21 步是收尾”）
-const TURN_END = /^第 (\d+) 轮结束（调了 (\d+) 次模型(?:，(.*?))?）(?:：([\s\S]*))?$/
-const HELPER_START = /^子思维 (h\d+) 开始(?:（(.*?)）)?：?([\s\S]*)$/
-const HELPER_END = /^子思维 (h\d+) (?:结束（调了 (\d+) 次模型[^）]*）|没想完)/
+const TURN_END = [/^第 (\d+) 轮结束（调了 (\d+) 次模型(?:，(.*?))?）(?:：([\s\S]*))?$/, /^Turn (\d+) ended \((\d+) model calls?(?:, (.*?))?\)(?:: ([\s\S]*))?$/]
+const HELPER_START = [/^子思维 (h\d+) 开始(?:（(.*?)）)?：?([\s\S]*)$/, /^Helper (h\d+) started(?: \((.*?)\))?(?:: ?|$)([\s\S]*)$/]
+const HELPER_END = [/^子思维 (h\d+) (?:结束（调了 (\d+) 次模型[^）]*）|没想完)/, /^Helper (h\d+) (?:ended \((\d+) model calls?[^)]*\)|did not finish)/]
+/** 子思维结束那一句冒号后面的：怎么结束的。 */
+const HELPER_ENDING = [/：([^：]*)$/, /: ([^:]*)$/]
 const ROUTINE_START = /^例程 (r\d+)（([\s\S]*?)）开始在后台跑/
 const ROUTINE_END = /^例程 (r\d+)（([\s\S]*?)）(跑完了|停了)：?([\s\S]*)$/
-const SYSTEM_MESSAGE = /^系统消息：/
-const COMINGS = /(进入了服务器|离开了服务器)$/
+const SYSTEM_MESSAGE = /^(?:系统消息：|System message: ?)/
+const COMINGS = /(进入了服务器|离开了服务器|joined the server|left the server)$/
 /** 两条线之间一次往来的正文：去掉开头的“对话线 → 干活线：”“干活线 → 对话线（提问）：”。 */
-const RELAY_PREFIX = /^[^：\n]{0,40}→[^：\n]{0,40}：/
+const RELAY_PREFIX = [/^[^：\n]{0,40}→[^：\n]{0,40}：/, /^[^:\n]{0,40}→[^:\n]{0,120}: /]
+/** 子思维交回的那一条：开头括号里写着它怎么结束的。 */
+const RELAY_ENDING = [/（([^）]*)）：$/, /\(([^)]*)\): $/]
+const RELAY_BACKGROUND = /只作背景|background only/i
+/** 程序替它说的话（不是模型写的）：详情里这样写着。 */
+const SAID_BY_PROGRAM = /程序替它说|the program said this/i
+const ONLY_SAID_BY_PROGRAM = [/^这句话是程序替它说的(，不是模型说的)?。?$/, /^The program said this for it(, not the model)?\.?$/i]
+
+/** 几种写法里头一个认得出的。 */
+function matchAny(patterns, text) {
+  for (const re of patterns) {
+    const m = re.exec(text)
+    if (m) return m
+  }
+  return null
+}
 
 /** 条目的 agent → 画在哪条线上。 */
 export const laneOfAgent = (agent) => (agent === 'talk' ? 'talk' : 'work')
 
 /** 一条线给人看的名字（和后端 /api/status 里的 title 一样；面板各处都用这一份）。 */
-export const LINE_NAMES = { talk: '对话线', work: '干活线', helper: '子思维' }
+export const LINE_NAMES = { talk: _('Talk line'), work: _('Work line'), helper: _('Helper') }
 
 /**
  * 对话页上一轮（子思维是一段）头上那个标签：是哪条线的。只看条目自己带的 agent，不看 /api/status——
@@ -55,11 +76,11 @@ export const LINE_NAMES = { talk: '对话线', work: '干活线', helper: '子�
  */
 export function turnTag(item) {
   if (item.turn?.helper) return LINE_NAMES.helper
-  return LINE_NAMES[item.agent] ?? '模型'
+  return LINE_NAMES[item.agent] ?? _('Model')
 }
 
 /** 到了每轮步数上限以后多给的那一步（收尾）是什么：面板上几处鼠标移上去看到的是这一句。 */
-export const CLOSING_HINT = '到了每轮步数的上限以后多给的一步：对话线只有 say、whisper 会执行（写的字只给你看），干活线和子思维不能调工具；这一步之后就结束了'
+export const CLOSING_HINT = _('One extra step given after the per-turn step limit: on the talk line only say and whisper run (what it writes is shown only to you); the work line and helpers cannot call tools. The turn ends after this step')
 
 /** 正在跑的一轮（/api/status 的 agents[].turn）是不是在收尾：走完的步数已经到了上限，这一轮却还没结束。 */
 export const closingNow = (turn) => typeof turn?.maxSteps === 'number' && (turn.steps ?? 0) >= turn.maxSteps
@@ -297,7 +318,7 @@ export function buildTimeline(entries) {
     if (kind === 'chat' || kind === 'whisper' || kind === 'say' || kind === 'reply' || kind === 'command') {
       const where = whereSaid(entry)
       // 程序替它说的（不是模型写的）：detail 里写着
-      const program = (kind === 'say' || kind === 'reply') && /程序替它说/.test(String(entry.detail ?? ''))
+      const program = (kind === 'say' || kind === 'reply') && SAID_BY_PROGRAM.test(String(entry.detail ?? ''))
       push({
         type: 'msg',
         level: LEVEL.talk,
@@ -311,10 +332,10 @@ export function buildTimeline(entries) {
         to: where.to,
         whisper: where.channel === 'whisper',
         program,
-        who: entry.who ?? (kind === 'command' ? '面板' : ''),
+        who: entry.who ?? (kind === 'command' ? _('Panel') : ''),
         text: where.text,
         // 聊天：为什么这句没叫醒模型；它说的：发出去时被截了几行。只说“这是程序替它说的”的那句不再写（有记号了）
-        note: program && /^这句话是程序替它说的(，不是模型说的)?。?$/.test(String(entry.detail ?? '').trim()) ? undefined : entry.detail,
+        note: program && matchAny(ONLY_SAID_BY_PROGRAM, String(entry.detail ?? '').trim()) ? undefined : entry.detail,
         sent: entry.sent,
         rev: seqOf(entry),
       })
@@ -324,6 +345,7 @@ export function buildTimeline(entries) {
     if (kind === 'relay') {
       const relay = entry.relay ?? {}
       const text = String(entry.text ?? '')
+      const prefix = matchAny(RELAY_PREFIX, text)?.[0] ?? ''
       push({
         type: 'relay',
         level: LEVEL.talk,
@@ -339,12 +361,12 @@ export function buildTimeline(entries) {
         from: relay.from ?? entry.agent ?? 'talk',
         to: relay.to ?? (entry.agent === 'work' ? 'talk' : 'work'),
         quotes: relay.quotes ?? 0,
-        text: text.replace(RELAY_PREFIX, ''),
+        text: text.slice(prefix.length),
         // 子思维交回的那一条：是哪一个、怎么结束的（正文开头括号里的：想完了、被停下了……）
         helper: typeof entry.helper === 'string' ? entry.helper : undefined,
-        ending: relay.type === 'helper' ? /（([^）]*)）：$/.exec(RELAY_PREFIX.exec(text)?.[0] ?? '')?.[1] : undefined,
+        ending: relay.type === 'helper' ? matchAny(RELAY_ENDING, prefix)?.[1] : undefined,
         // 两条线空转时这一条只作背景，没有叫醒对方（后端写在正文开头的括号里）
-        background: /只作背景/.test(RELAY_PREFIX.exec(text)?.[0] ?? ''),
+        background: RELAY_BACKGROUND.test(prefix),
         detail: entry.detail,
         isError: entry.isError === true,
         turn: entry.turn,
@@ -356,8 +378,8 @@ export function buildTimeline(entries) {
     if (kind === 'turn' && hasTurn) {
       const turn = turnOf(turnKeyOf(entry), entry)
       if (typeof entry.helper === 'string') turn.helper = entry.helper
-      const start = (turn.helper ? HELPER_START : TURN_START).exec(entry.text)
-      const end = start ? null : (turn.helper ? HELPER_END : TURN_END).exec(entry.text)
+      const start = matchAny(turn.helper ? HELPER_START : TURN_START, entry.text)
+      const end = start ? null : matchAny(turn.helper ? HELPER_END : TURN_END, entry.text)
       if (start) {
         turn.hasStart = true
         turn.startedAt = entry.time
@@ -374,7 +396,7 @@ export function buildTimeline(entries) {
           if (end[2] !== undefined) turn.calls = Number(end[2])
           if (!turn.helper && !turn.model && end[3]) turn.model = end[3]
           // 子思维怎么结束的：“结束（…）：想完了”冒号后面那几个字；“没想完”就是大脑要停了
-          if (turn.helper) turn.ending = /：([^：]*)$/.exec(entry.text)?.[1] ?? '没想完：大脑要停了'
+          if (turn.helper) turn.ending = matchAny(HELPER_ENDING, entry.text)?.[1] ?? _('Did not finish: the brain is stopping')
           // 两条线的一轮：照常结束的没有这一段；到了步数上限的写着“到了每轮 20 步的上限，第 21 步是收尾”
           else if (end[4]) turn.ending = end[4]
         }
@@ -388,7 +410,7 @@ export function buildTimeline(entries) {
     if (kind === 'model_call') {
       const call = entry.call ?? {}
       if (!hasTurn || call.purpose === 'compact') {
-        push({ type: 'note', level: LEVEL.work, key: `n${entry.id}`, id: entry.id, time: entry.time, agent: entry.agent, tone: entry.isError ? 'error' : 'info', label: '模型', text: entry.text, detail: entry.detail, call, rev: seqOf(entry) })
+        push({ type: 'note', level: LEVEL.work, key: `n${entry.id}`, id: entry.id, time: entry.time, agent: entry.agent, tone: entry.isError ? 'error' : 'info', label: _('Model'), text: entry.text, detail: entry.detail, call, rev: seqOf(entry) })
         continue
       }
       const turn = turnOf(turnKeyOf(entry), entry)
@@ -509,7 +531,7 @@ export function buildTimeline(entries) {
       }
 
       // 哪儿都挂不上的工具调用：当一条说明
-      push({ type: 'note', level: LEVEL.all, key: `n${entry.id}`, id: entry.id, time: entry.time, agent: entry.agent, tone: entry.isError ? 'error' : 'info', label: kind === 'tool_call' ? '调工具' : '结果', text: `${entry.who ?? ''} ${text}`.trim(), detail: entry.detail, rev: seqOf(entry) })
+      push({ type: 'note', level: LEVEL.all, key: `n${entry.id}`, id: entry.id, time: entry.time, agent: entry.agent, tone: entry.isError ? 'error' : 'info', label: kind === 'tool_call' ? _('Tool call') : _('Result'), text: `${entry.who ?? ''} ${text}`.trim(), detail: entry.detail, rev: seqOf(entry) })
       continue
     }
 
@@ -573,7 +595,7 @@ export function buildTimeline(entries) {
         stamp(turn, part, entry)
         continue
       }
-      push({ type: 'note', level: kind === 'error' ? LEVEL.work : LEVEL.all, key: `n${entry.id}`, id: entry.id, time: entry.time, agent: entry.agent, tone: kind, label: kind === 'error' ? '出错' : '说明', text: entry.text, detail: entry.detail, rev: seqOf(entry) })
+      push({ type: 'note', level: kind === 'error' ? LEVEL.work : LEVEL.all, key: `n${entry.id}`, id: entry.id, time: entry.time, agent: entry.agent, tone: kind, label: kind === 'error' ? _('Error') : _('Note'), text: entry.text, detail: entry.detail, rev: seqOf(entry) })
       continue
     }
 
@@ -703,17 +725,32 @@ export function whereSaid(entry) {
 
 /** “现在”页“最近几步”里一句话的那个小标签：谁、在哪里说的。 */
 export function msgLabel(item) {
-  if (item.role === 'owner') return '你（面板）'
+  if (item.role === 'owner') return _('You (panel)')
   if (item.role === 'bot') {
-    if (item.channel === 'panel') return '它·只在面板'
-    if (item.channel === 'whisper') return item.to ? `它·私聊 ${item.to}` : '它·私聊'
-    return '它·公屏'
+    if (item.channel === 'panel') return _('It · panel only')
+    if (item.channel === 'whisper') return item.to ? _('It · whisper to {{to}}', { to: item.to }) : _('It · whisper')
+    return _('It · public chat')
   }
-  return item.channel === 'whisper' ? `${item.who}·私聊它` : `${item.who}·公屏`
+  return item.channel === 'whisper' ? _('{{who}} · whispered to it', { who: item.who }) : _('{{who}} · public chat', { who: item.who })
 }
 
 /** 两条线之间一次往来的叫法。 */
-export const RELAY_LABELS = { tell: '交给干活线', report: '干活线汇报', question: '干活线提问', result: '干活线做完了', progress: '干活线留话', trouble: '干活线出了状况', stop: '叫停', helper: '子思维交回' }
+export const RELAY_LABELS = {
+  tell: _('Handed to the work line'),
+  report: _('Work line report'),
+  question: _('Work line question'),
+  result: _('Work line finished'),
+  progress: _('Work line note'),
+  trouble: _('Work line ran into trouble'),
+  stop: _('Halt'),
+  helper: _('Helper handed back'),
+}
+
+/** 一次程序运行在“最近几步”里的那一句：名字和调了几次。 */
+function runLine(r) {
+  const name = r.name || _('(no name)')
+  return r.calls === 1 ? _('{{name}}: 1 call', { name }) : _('{{name}}: {{n}} calls', { name, n: r.calls })
+}
 
 /**
  * “现在”页的“最近几步”：时间线最后的若干样东西，摊平成一行一件事（新的在后）。
@@ -730,9 +767,9 @@ export function recentActivity(items, limit = 12, liveTurns = undefined) {
       rows.push({ key: item.key, time: item.time, kind: 'relay', label: RELAY_LABELS[item.kind] ?? item.kind, text: item.text, isError: item.isError, pending: item.kind === 'question' })
     } else if (item.type === 'run') {
       const r = item.run
-      rows.push({ key: item.key, time: r.endedAt ?? item.lastTime ?? item.time, kind: 'run', label: r.kind === 'program' ? '程序' : `例程 ${r.id}`, text: `${r.name || '（没有名字）'}：${r.calls} 次调用`, pending: r.status === 'running', isError: r.status === 'failed' || r.errors > 0, run: r })
+      rows.push({ key: item.key, time: r.endedAt ?? item.lastTime ?? item.time, kind: 'run', label: r.kind === 'program' ? _('Program') : _('Routine {{id}}', { id: r.id }), text: runLine(r), pending: r.status === 'running', isError: r.status === 'failed' || r.errors > 0, run: r })
     } else if (item.type === 'note' && item.tone === 'error') {
-      rows.push({ key: item.key, time: item.lastTime ?? item.time, kind: 'error', label: '出错', text: item.times > 1 ? `${item.text}（连着 ${item.times} 次）` : item.text, isError: true })
+      rows.push({ key: item.key, time: item.lastTime ?? item.time, kind: 'error', label: _('Error'), text: item.times > 1 ? _('{{text}} ({{n}} times in a row)', { text: item.text, n: item.times }) : item.text, isError: true })
     } else if (item.type === 'work') {
       for (let s = item.steps.length - 1; s >= 0; s--) {
         const step = item.steps[s]
@@ -742,9 +779,9 @@ export function recentActivity(items, limit = 12, liveTurns = undefined) {
           if ((tool.name === 'say' || tool.name === 'whisper') && !tool.isError) continue
           rows.push({ key: tool.key, time: tool.time, kind: 'tool', label: tool.name, text: tool.pending ? (tool.args ?? '') : (tool.result ?? ''), args: tool.args, argsFull: tool.argsDetail, isError: tool.isError, pending: tool.pending, turn: item.turn.id, step: step.n })
         }
-        for (let x = step.texts.length - 1; x >= 0; x--) rows.push({ key: `x${step.texts[x].id}`, time: step.texts[x].time, kind: 'step', label: '模型的文字', text: step.texts[x].text, turn: item.turn.id, step: step.n })
+        for (let x = step.texts.length - 1; x >= 0; x--) rows.push({ key: `x${step.texts[x].id}`, time: step.texts[x].time, kind: 'step', label: _('Model text'), text: step.texts[x].text, turn: item.turn.id, step: step.n })
         // “正在想”只对真的还在跑的那一轮写（liveTurns 给了就照它；想到一半被打断的旧记录不算）
-        if (step.call?.state === 'thinking' && (liveTurns === undefined || liveTurns.has(item.turn.id))) rows.push({ key: `k${step.call.id}`, time: step.time, kind: 'step', label: `第 ${step.n ?? '?'} 步${step.call.final ? '（收尾）' : ''}`, text: '正在想…', pending: true, turn: item.turn.id, step: step.n })
+        if (step.call?.state === 'thinking' && (liveTurns === undefined || liveTurns.has(item.turn.id))) rows.push({ key: `k${step.call.id}`, time: step.time, kind: 'step', label: step.call.final ? _('Step {{n}} (closing)', { n: step.n ?? '?' }) : _('Step {{n}}', { n: step.n ?? '?' }), text: _('Thinking…'), pending: true, turn: item.turn.id, step: step.n })
       }
     }
   }
@@ -754,7 +791,7 @@ export function recentActivity(items, limit = 12, liveTurns = undefined) {
   for (const row of rows) {
     const last = merged[merged.length - 1]
     if (last && row.kind === 'error' && last.kind === 'error' && (last.same ?? last.text) === row.text) {
-      merged[merged.length - 1] = { ...row, same: row.text, times: (last.times ?? 1) + 1, text: `${row.text}（连着 ${(last.times ?? 1) + 1} 次）` }
+      merged[merged.length - 1] = { ...row, same: row.text, times: (last.times ?? 1) + 1, text: _('{{text}} ({{n}} times in a row)', { text: row.text, n: (last.times ?? 1) + 1 }) }
     } else {
       merged.push(row)
     }
@@ -766,7 +803,7 @@ export function recentActivity(items, limit = 12, liveTurns = undefined) {
 
 const QUOTED_KEYS = new Set(['message', 'text', 'note', 'question', 'reason', 'problem', 'goal', 'wish'])
 const BARE_KEYS = new Set(['name', 'query', 'player', 'title', 'key', 'home', 'command', 'tool', 'machine', 'kind', 'category'])
-const PLACE_WORDS = { from: '从', to: '到', on: '对着', near: '靠近', container: '', at: '', pos: '', block: '', target: '' }
+const PLACE_WORDS = { from: _('from'), to: _('to'), on: _('on'), near: _('near'), container: '', at: '', pos: '', block: '', target: '' }
 const isPos = (v) => v !== null && typeof v === 'object' && typeof v.x === 'number' && typeof v.y === 'number' && typeof v.z === 'number'
 const isItem = (v) => v !== null && typeof v === 'object' && typeof v.id === 'string' && v.id.includes(':')
 const clipText = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text)
@@ -778,27 +815,36 @@ function itemText(item, itemName) {
 
 function placeText(key, v) {
   const word = PLACE_WORDS[key] ?? key
-  const slot = typeof v.slot === 'number' ? ` 第 ${v.slot} 格` : ''
+  const slot = typeof v.slot === 'number' ? ` ${_('slot {{slot}}', { slot: v.slot })}` : ''
   return `${word}${word ? ' ' : ''}(${v.x},${v.y},${v.z})${slot}`
 }
 
 function valueText(key, v, itemName) {
   if (v === null || v === undefined) return undefined
   if (typeof v === 'string') {
-    if (key === 'code') return `程序（${v.split('\n').length} 行）`
+    if (key === 'code') {
+      const lines = v.split('\n').length
+      return lines === 1 ? _('Program (1 line)') : _('Program ({{n}} lines)', { n: lines })
+    }
     if (QUOTED_KEYS.has(key)) return `“${clipText(v, 80)}”`
     if (BARE_KEYS.has(key)) return clipText(v, 60)
     // 物品的 id 单独给的（{"id":"mod:name","meta":3}）在外面一起处理；别的字符串写成 键=值
     return `${key}=${clipText(v, 40)}`
   }
-  if (typeof v === 'boolean') return v ? key : `${key}=否`
+  if (typeof v === 'boolean') return v ? key : _('{{key}}=no', { key })
   if (typeof v === 'number') return `${key}=${v}`
   if (Array.isArray(v)) {
     if (v.length === 0) return undefined
-    if (v.every(isItem)) return `${v.slice(0, 3).map((i) => itemText(i, itemName)).join('、')}${v.length > 3 ? ` 等 ${v.length} 样` : ''}`
-    if (v.every(isPos)) return `${v.length} 个位置`
-    if (v.every((x) => typeof x === 'string' || typeof x === 'number')) return `${BARE_KEYS.has(key) || key === 'ids' || key === 'blocks' ? '' : `${key}=`}${clipText(v.join('、'), 60)}`
-    return `${key}：${v.length} 项`
+    if (v.every(isItem)) {
+      const items = v
+        .slice(0, 3)
+        .map((i) => itemText(i, itemName))
+        .join(_(', '))
+      return v.length > 3 ? _('{{items}}, etc. ({{n}} in all)', { items, n: v.length }) : items
+    }
+    if (v.every(isPos)) return v.length === 1 ? _('1 position') : _('{{n}} positions', { n: v.length })
+    if (v.every((x) => typeof x === 'string' || typeof x === 'number')) return `${BARE_KEYS.has(key) || key === 'ids' || key === 'blocks' ? '' : `${key}=`}${clipText(v.join(_(', ')), 60)}`
+    return v.length === 1 ? _('{{key}}: 1 item', { key }) : _('{{key}}: {{n}} items', { key, n: v.length })
   }
   if (isPos(v)) return placeText(key, v)
   if (isItem(v)) return itemText(v, itemName)

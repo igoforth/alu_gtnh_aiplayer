@@ -2,6 +2,7 @@
 // 两边一行行对齐，从上到下是时间顺序；最新的在最下面。往上翻到头自动取更早的；不在底部时有“回到最新”。
 // 上面那排选“看多少”：只看对话 / 加上模型的决策 / 全部（再加上游戏事件和说明）。底下的输入框直接跟它说话。
 
+import { _ } from './i18n.js'
 import { actions, state } from './data.js'
 import { LEVEL } from './logmodel.js'
 import { entryCount, getTimeline, lastId, loadOlder, logState } from './logstore.js'
@@ -35,20 +36,20 @@ function toBottom() {
 function paintJump() {
   const jump = root.querySelector('.jump')
   jump.hidden = pinned
-  jump.textContent = lastId() > seenUpTo ? '回到最新（有新的）' : '回到最新'
+  jump.textContent = lastId() > seenUpTo ? _('Back to latest (new entries)') : _('Back to latest')
 }
 
 function paintState() {
   const el = root.querySelector('.stream-state')
-  const text = { connecting: '正在连接…', live: '实时更新中', retrying: '实时更新断了，正在重连…', off: '' }[logState.stream] ?? ''
+  const text = { connecting: _('Connecting…'), live: _('Updating live'), retrying: _('Live updates dropped, reconnecting…'), off: '' }[logState.stream] ?? ''
   el.textContent = text
   el.className = `stream-state ${logState.stream === 'retrying' ? 'bad' : 'muted'}`
   const top = root.querySelector('.older')
-  if (logState.loadingOlder) put(top, h('span', { class: 'muted', text: '正在取更早的记录…' }))
-  else if (logState.olderError) put(top, h('span', { class: 'bad', text: `更早的记录没取到：${logState.olderError}` }), button('再试', { class: 'small' }, older))
-  else if (logState.canPage === false) put(top, h('span', { class: 'muted', text: '这里是大脑内存里留着的最早一条；这个版本的大脑不会往回翻文件里的。' }))
-  else if (logState.more === false) put(top, h('span', { class: 'muted', text: '到头了：更早的记录已经过期删掉了（留 14 天）。' }))
-  else if (entryCount() > 0) put(top, button('看更早的', { class: 'small quiet' }, older))
+  if (logState.loadingOlder) put(top, h('span', { class: 'muted', text: _('Loading earlier entries…') }))
+  else if (logState.olderError) put(top, h('span', { class: 'bad', text: _('Could not load earlier entries: {{error}}', { error: logState.olderError }) }), button(_('Try again'), { class: 'small' }, older))
+  else if (logState.canPage === false) put(top, h('span', { class: 'muted', text: _('This is the earliest entry the brain keeps in memory; this version of the brain cannot page back through the log files.') }))
+  else if (logState.more === false) put(top, h('span', { class: 'muted', text: _("That's the start: older entries have expired and been deleted (they are kept for 14 days).") }))
+  else if (entryCount() > 0) put(top, button(_('Show earlier'), { class: 'small quiet' }, older))
   else put(top)
 }
 
@@ -92,9 +93,9 @@ function build(el) {
   const level = savedLevel()
   const filter = segmented(
     [
-      { value: LEVEL.talk, label: '只看对话', title: '玩家的话、它说的话、你在面板上说的' },
-      { value: LEVEL.work, label: '加上模型的决策', title: '再加上每一轮：模型的每一步、调的工具、它写的程序的运行、报错' },
-      { value: LEVEL.all, label: '全部', title: '再加上游戏事件（系统消息、任务开始……）和各种说明' },
+      { value: LEVEL.talk, label: _('Talk only'), title: _('What players said, what it said, and what you said on the panel') },
+      { value: LEVEL.work, label: _("Plus the model's decisions"), title: _('Adds every turn: each model step, the tools it called, runs of the programs it wrote, and errors') },
+      { value: LEVEL.all, label: _('Everything'), title: _('Adds game events (system messages, tasks starting…) and all the notes') },
     ],
     level,
     (next) => {
@@ -104,12 +105,12 @@ function build(el) {
       view.setLevel(next)
       if (stick) toBottom()
     },
-    '看多少',
+    _('How much to show'),
   )
   const timelineEl = h('div', { 'aria-live': 'polite' })
-  scroller = h('div', { class: 'log-scroll', tabIndex: 0, 'aria-label': '对话和活动记录' }, h('div', { class: 'older' }), timelineEl, h('div', { class: 'log-empty', hidden: true }, h('p', { class: 'empty-title', text: '还没有记录' }), h('p', { class: 'hint', text: '在下面跟它说句话，或者在游戏里叫它的名字。' })))
-  const input = h('textarea', { rows: 2, maxLength: 2000, placeholder: '以主人的身份直接跟它说。回车发送，Shift+回车换行', 'aria-label': '给它下指令' })
-  const form = h('form', { class: 'composer' }, input, h('button', { type: 'submit', class: 'primary', text: '发送' }))
+  scroller = h('div', { class: 'log-scroll', tabIndex: 0, 'aria-label': _('Conversation and activity log') }, h('div', { class: 'older' }), timelineEl, h('div', { class: 'log-empty', hidden: true }, h('p', { class: 'empty-title', text: _('Nothing logged yet') }), h('p', { class: 'hint', text: _('Say something to it below, or call its name in the game.') })))
+  const input = h('textarea', { rows: 2, maxLength: 2000, placeholder: _('Talk to it directly as the owner. Enter sends, Shift+Enter starts a new line'), 'aria-label': _('Give it an instruction') })
+  const form = h('form', { class: 'composer' }, input, h('button', { type: 'submit', class: 'primary', text: _('Send') }))
   form.addEventListener('submit', (ev) => {
     ev.preventDefault()
     send(form)
@@ -120,13 +121,13 @@ function build(el) {
       send(form)
     }
   })
-  const lanes = h('div', { class: 'lane-heads', 'aria-hidden': 'true' }, h('span', { class: 'lane-head talk', text: '说了什么' }), h('span', { class: 'lane-head work', text: '干了什么' }))
+  const lanes = h('div', { class: 'lane-heads', 'aria-hidden': 'true' }, h('span', { class: 'lane-head talk', text: _('What was said') }), h('span', { class: 'lane-head work', text: _('What was done') }))
   el.append(
-    h('div', { class: 'chat-bar' }, filter.el, h('span', { class: 'stream-state muted' }), h('span', { class: 'spacer' }), button('全部收起', { class: 'small quiet', title: '把点开的每一轮都收起来' }, () => collapseAll())),
+    h('div', { class: 'chat-bar' }, filter.el, h('span', { class: 'stream-state muted' }), h('span', { class: 'spacer' }), button(_('Collapse all'), { class: 'small quiet', title: _('Collapse every turn that is open') }, () => collapseAll())),
     lanes,
-    h('div', { class: 'log-wrap' }, scroller, button('回到最新', { class: 'jump', hidden: true }, toBottom)),
+    h('div', { class: 'log-wrap' }, scroller, button(_('Back to latest'), { class: 'jump', hidden: true }, toBottom)),
     form,
-    h('p', { class: 'hint composer-hint', text: '这里发的话只有它看得到，不会出现在游戏聊天里。它的话在上面，每句标着在哪里说的：公屏（游戏里所有人看得到）、私聊 → 某人、只在面板（只有你看得到）。' }),
+    h('p', { class: 'hint composer-hint', text: _('Only it sees what you send here; it does not show up in the game chat. Its words are above, each marked with where it said them: public chat (everyone in the game sees it), whisper → someone, or panel only (only you see it).') }),
   )
   el.classList.toggle('talk-only', level === LEVEL.talk)
   view = createLogView(timelineEl, {
@@ -159,7 +160,7 @@ export function enter(el) {
   pinned = true
   update()
   toBottom()
-  if (state.overview) el.querySelector('textarea').placeholder = `以主人的身份直接跟 ${state.overview.bot?.name ?? '它'} 说。回车发送，Shift+回车换行`
+  if (state.overview) el.querySelector('textarea').placeholder = _('Talk to {{name}} directly as the owner. Enter sends, Shift+Enter starts a new line', { name: state.overview.bot?.name ?? _('it') })
 }
 
 export function leave() {
