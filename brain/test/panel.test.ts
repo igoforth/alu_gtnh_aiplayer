@@ -2237,3 +2237,25 @@ describe('面板：子思维', () => {
     assert.equal((await s.call('PUT', '/api/bot', { limits: { helperMaxSteps: 12 } })).json.bot.limits.helperMaxSteps, 12)
   })
 })
+
+describe('panel languages', () => {
+  it('serves the i18next build and each language catalog, without a session', async (t) => {
+    const s = await setup(t)
+    const lib = await s.call('GET', '/vendor/i18next.js')
+    assert.equal(lib.status, 200)
+    assert.match(lib.headers.get('content-type') ?? '', /javascript/)
+    const zho = await s.call('GET', '/locales/panel.zho.json')
+    assert.equal(zho.status, 200)
+    assert.equal(zho.json['Thinking'], '在想')
+    assert.equal((await s.call('GET', '/locales/panel.xyz.json')).status, 404)
+  })
+
+  it('error messages follow the language the panel asks for', async (t) => {
+    const s = await setup(t)
+    const eng = await s.call('GET', '/no-such-page', undefined, { 'x-panel-lang': 'eng' })
+    assert.equal(eng.status, 404)
+    assert.equal(eng.json.error.message, 'No such page')
+    const zho = await s.call('GET', '/no-such-page', undefined, { 'accept-language': 'zh-CN,zh;q=0.9' })
+    assert.equal(zho.json.error.message, '没有这个页面')
+  })
+})

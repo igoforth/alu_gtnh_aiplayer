@@ -7,6 +7,8 @@ import { ADAPTERS, isProviderKind } from '../llm/index.ts'
 import type { Adapter, ProviderConfig, ProviderKind } from '../llm/index.ts'
 import { FILE_MODE, readJson, writeJsonAtomic } from './files.ts'
 import { errorText, isRecord } from '../util.ts'
+import { defaultLanguage, isLanguage } from '../i18n/index.ts'
+import type { Language } from '../i18n/index.ts'
 
 export interface PanelConfig {
   host: string
@@ -97,6 +99,8 @@ export interface BotConfig {
   presence: PresenceConfig
   /** 它现在是自动下线的（presence.idleOffline 开着、没人没事时自己下的）。主人手动上线、下线都会清掉它。不是设置，是记下来的状态。 */
   awayIdle: boolean
+  /** The language the bot reads and speaks: prompts, manuals, tool results, game names. */
+  language: Language
 }
 
 /** 一个服务商下面的一个模型，和跟着模型走的设置。 */
@@ -218,6 +222,7 @@ export function defaultConfig(): BrainConfig {
       environment: { name: '', rules: '' },
       presence: { ...DEFAULT_PRESENCE },
       awayIdle: false,
+      language: defaultLanguage(),
     },
     providers: [],
     activeProviderId: '',
@@ -492,6 +497,7 @@ export function normalizeConfig(raw: unknown): BrainConfig {
       },
       // 自动下线只在主人要它在线时才有意义
       awayIdle: bot.awayIdle === true && bot.wantOnline === true,
+      language: isLanguage(bot.language) ? bot.language : defaultLanguage(),
     },
     providers,
     activeProviderId: activeProvider?.id ?? '',

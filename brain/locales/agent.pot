@@ -1,0 +1,42 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/agent/presence.ts:87
+msgid ", "
+msgstr ""
+
+#: src/agent/presence.ts:125
+msgid "Automatic presence was turned off"
+msgstr ""
+
+#. Keep the placeholders: {{players}}
+#: src/agent/presence.ts:87
+msgid "Real players are on the server ({{players}})"
+msgstr ""
+
+#. Keep the placeholders: {{bot}} {{error}} {{reason}}
+#: src/agent/presence.ts:159
+msgid "Tried to bring {{bot}} online by itself ({{reason}}), but it failed: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{bot}} {{error}}
+#: src/agent/presence.ts:186
+msgid "Tried to take {{bot}} offline by itself, but it failed: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{bot}} {{reason}}
+#: src/agent/presence.ts:155
+msgid "{{bot}} came online by itself: {{reason}}."
+msgstr ""
+
+#. Keep the placeholders: {{bot}} {{minutes}}
+#: src/agent/presence.ts:182
+msgid "{{bot}} went offline by itself: no real players on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a real player joins, the owner sends an instruction from the panel, or one of its reminders is due."
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/agent/presence.ts:106
+msgid "{{name}} joined the server"
+msgstr ""

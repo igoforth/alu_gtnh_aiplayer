@@ -1,0 +1,35 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/panel/server.ts:380
+msgid "Method not supported"
+msgstr ""
+
+#: src/panel/server.ts:385
+#: src/panel/server.ts:393
+#: src/panel/server.ts:396
+msgid "No such page"
+msgstr ""
+
+#. Keep the placeholders: {{code}} {{message}}
+#: src/panel/server.ts:354
+msgid "The game side did not do it: {{message}} ({{code}})"
+msgstr ""
+
+#: src/panel/server.ts:357
+msgid "The panel hit an internal error; the details are in the brain process output"
+msgstr ""
+
+#: src/panel/server.ts:428
+msgid "The request body is not a valid JSON object"
+msgstr ""
+
+#: src/panel/server.ts:411
+msgid "The request body is too large"
+msgstr ""
+
+#: src/panel/server.ts:422
+msgid "The request body must be JSON"
+msgstr ""

@@ -2,6 +2,7 @@
 // 点“看过程”展开它的每一步：写的字、调的工具（参数读得懂的一句，点开是参数和结果全文）、最后交回的话。
 // 数据：/api/status 的 helpers（列表，不带过程，一秒一次）；展开的那一个取 /api/helpers/view?id=（在想的，它多走一步就再取一次）。
 
+import { _ } from './i18n.js'
 import { actions, refresh, serverNow, state } from './data.js'
 import { describeArgs } from './logmodel.js'
 import { itemName } from './names.js'
@@ -9,14 +10,14 @@ import { act, api, badge, button, compact, duration, h, put, when } from './ui.j
 
 /** 结束的几种：给人看的词和颜色。 */
 export const HELPER_ENDS = {
-  running: ['在想', 'live'],
-  done: ['想完了', 'ok'],
-  limit: ['到了步数上限', 'warn'],
-  stopped: ['被停下了', 'warn'],
-  failed: ['出错停了', 'bad'],
-  context: ['上下文太长，停了', 'bad'],
-  budget: ['今天的用量到上限，停了', 'bad'],
-  interrupted: ['大脑重启，没想完', 'warn'],
+  running: [_('Thinking'), 'live'],
+  done: [_('Finished thinking'), 'ok'],
+  limit: [_('Reached the step limit'), 'warn'],
+  stopped: [_('Was stopped'), 'warn'],
+  failed: [_('Stopped on an error'), 'bad'],
+  context: [_('Stopped: the context grew too long'), 'bad'],
+  budget: [_("Stopped: today's usage limit was reached"), 'bad'],
+  interrupted: [_('The brain restarted before it finished'), 'warn'],
 }
 
 /** 展开着的那几个：id → { record, error, rev }。rev 是取它时的步数和状态，变了再取。 */

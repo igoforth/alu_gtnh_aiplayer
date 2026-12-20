@@ -1,0 +1,26 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Method not supported"
+msgstr "不支持的方法"
+
+msgid "No such page"
+msgstr "没有这个页面"
+
+msgid "The game side did not do it: {{message}} ({{code}})"
+msgstr "游戏那边没办成：{{message}}（{{code}}）"
+
+msgid "The panel hit an internal error; the details are in the brain process output"
+msgstr "面板内部出错，详情见大脑进程的输出"
+
+msgid "The request body is not a valid JSON object"
+msgstr "请求体不是合法的 JSON 对象"
+
+msgid "The request body is too large"
+msgstr "提交的内容太大"
+
+msgid "The request body must be JSON"
+msgstr "请求体必须是 JSON"

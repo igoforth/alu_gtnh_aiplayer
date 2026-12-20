@@ -1,0 +1,40 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/panel/public/ui.js:193
+msgid "Cannot reach the brain process (it may not be running)"
+msgstr ""
+
+#: src/panel/public/helpers.js:14
+msgid "Finished thinking"
+msgstr ""
+
+#: src/panel/public/helpers.js:15
+msgid "Reached the step limit"
+msgstr ""
+
+#: src/panel/public/helpers.js:17
+msgid "Stopped on an error"
+msgstr ""
+
+#: src/panel/public/helpers.js:18
+msgid "Stopped: the context grew too long"
+msgstr ""
+
+#: src/panel/public/helpers.js:19
+msgid "Stopped: today's usage limit was reached"
+msgstr ""
+
+#: src/panel/public/helpers.js:20
+msgid "The brain restarted before it finished"
+msgstr ""
+
+#: src/panel/public/helpers.js:13
+msgid "Thinking"
+msgstr ""
+
+#: src/panel/public/helpers.js:16
+msgid "Was stopped"
+msgstr ""

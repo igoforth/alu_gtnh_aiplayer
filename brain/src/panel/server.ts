@@ -2,6 +2,9 @@
 // 鉴权规则：除登录和会话查询外，所有 /api/ 都要会话；所有写操作（非 GET）校验 Origin。
 // API key 只写不读：任何接口都不返回完整 key。
 
+import { createRequire } from 'node:module'
+import { N_, defaultLanguage, isLanguage, languageOf, panelCatalog, translator } from '../i18n/index.ts'
+import type { Language, Translate, Vars } from '../i18n/index.ts'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -146,6 +149,9 @@ const MODELS_PER_PROVIDER_MAX = 40
 const FEEDBACK_LIST_MAX = 300
 const PASSWORD_MIN_CHARS = 8
 
+/** i18next's self-contained ESM build, served to the panel as /vendor/i18next.js. */
+const I18NEXT_BROWSER = path.join(path.dirname(createRequire(import.meta.url).resolve('i18next/package.json')), 'dist', 'esm', 'i18next.js')
+
 const STATIC_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -164,14 +170,17 @@ const SECURITY_HEADERS: Record<string, string> = {
 }
 
 /** 给人看的错误：带 HTTP 状态码，消息直接显示在面板上。 */
+/** `message` is an English key (marked with N_), translated into the request's language when it is sent. */
 class HttpError extends Error {
   status: number
   code: string
+  vars: Vars | undefined
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, vars?: Vars) {
     super(message)
     this.status = status
     this.code = code
+    this.vars = vars
   }
 }
 
@@ -332,17 +341,20 @@ export class PanelServer {
         res.end()
         return
       }
+      // t() translates a key held in a variable (marked with N_ where it was written); _() takes a literal key.
+      const t = this.textFor(req)
+      const _ = t
       if (e instanceof HttpError) {
-        this.json(res, e.status, { error: { code: e.code, message: e.message } })
+        this.json(res, e.status, { error: { code: e.code, message: t(e.message, e.vars) } })
       } else if (e instanceof PlannerStoreError) {
         const status = e.code === 'not_found' ? 404 : e.code === 'unavailable' ? 503 : e.code === 'too_large' ? 413 : e.code.startsWith('invalid_') ? 400 : 409
         this.json(res, status, { error: { code: e.code, message: e.message } })
       } else if (e instanceof BridgeError) {
         const status = e.code === 'disconnected' || e.code === 'timeout' ? 503 : 502
-        this.json(res, status, { error: { code: e.code, message: `游戏那边没办成：${e.message}（${e.code}）` } })
+        this.json(res, status, { error: { code: e.code, message: _('The game side did not do it: {{message}} ({{code}})', { message: e.message, code: e.code }) } })
       } else {
         console.error('[panel] request failed:', e)
-        this.json(res, 500, { error: { code: 'internal', message: '面板内部出错，详情见大脑进程的输出' } })
+        this.json(res, 500, { error: { code: 'internal', message: _('The panel hit an internal error; the details are in the brain process output') } })
       }
     }
   }
@@ -353,14 +365,39 @@ export class PanelServer {
     res.end(text)
   }
 
+  /** The language a request asks for: the panel's own header, then the browser's, then the default. */
+  private languageOf(req: http.IncomingMessage): Language {
+    const header = req.headers['x-panel-lang']
+    const own = Array.isArray(header) ? header[0] : header
+    return isLanguage(own) ? own : languageOf(req.headers['accept-language'], defaultLanguage())
+  }
+
+  private textFor(req: http.IncomingMessage): Translate {
+    return translator('server', this.languageOf(req))
+  }
+
   private serveStatic(req: http.IncomingMessage, res: http.ServerResponse, pathname: string): void {
-    if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'method_not_allowed', '不支持的方法')
+    if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'method_not_allowed', N_('Method not supported'))
+    // The panel's two files that do not live in public/: the i18next browser build and its catalog.
+    if (pathname === '/vendor/i18next.js') return this.sendFile(req, res, I18NEXT_BROWSER, 'text/javascript; charset=utf-8')
+    const catalog = /^\/locales\/panel\.(\w+)\.json$/.exec(pathname)
+    if (catalog) {
+      if (!isLanguage(catalog[1])) throw new HttpError(404, 'not_found', N_('No such page'))
+      const body = Buffer.from(JSON.stringify(panelCatalog(catalog[1])))
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-cache' })
+      res.end(req.method === 'HEAD' ? undefined : body)
+      return
+    }
     const name = pathname === '/' ? 'index.html' : pathname.slice(1)
     // 只允许 public 目录下的一层文件名，杜绝路径穿越
-    if (!/^[A-Za-z0-9._-]+$/.test(name) || name.startsWith('.')) throw new HttpError(404, 'not_found', '没有这个页面')
+    if (!/^[A-Za-z0-9._-]+$/.test(name) || name.startsWith('.')) throw new HttpError(404, 'not_found', N_('No such page'))
     const type = STATIC_TYPES[path.extname(name)]
     const file = path.join(this.publicDir, name)
-    if (!type || !fs.existsSync(file)) throw new HttpError(404, 'not_found', '没有这个页面')
+    if (!type || !fs.existsSync(file)) throw new HttpError(404, 'not_found', N_('No such page'))
+    this.sendFile(req, res, file, type)
+  }
+
+  private sendFile(req: http.IncomingMessage, res: http.ServerResponse, file: string, type: string): void {
     const body = fs.readFileSync(file)
     res.writeHead(200, { 'Content-Type': type, 'Content-Length': body.length, 'Cache-Control': 'no-cache' })
     res.end(req.method === 'HEAD' ? undefined : body)
@@ -371,7 +408,7 @@ export class PanelServer {
     return verifySessionValue(parseCookies(req.headers.cookie)[sessionCookieName(req)], panel.sessionSecret, panel.password, this.now())
   }
 
-  private async readBody(req: http.IncomingMessage, maxBytes = MAX_BODY_BYTES, tooLarge = '提交的内容太大'): Promise<Record<string, unknown>> {
+  private async readBody(req: http.IncomingMessage, maxBytes = MAX_BODY_BYTES, tooLarge = N_('The request body is too large')): Promise<Record<string, unknown>> {
     const type = String(req.headers['content-type'] ?? '')
     const chunks: Buffer[] = []
     let size = 0
@@ -382,13 +419,13 @@ export class PanelServer {
       chunks.push(buf)
     }
     if (size === 0) return {}
-    if (!type.toLowerCase().startsWith('application/json')) throw new HttpError(415, 'bad_request', '请求体必须是 JSON')
+    if (!type.toLowerCase().startsWith('application/json')) throw new HttpError(415, 'bad_request', N_('The request body must be JSON'))
     try {
       const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
       if (!isRecord(parsed)) throw new Error('not an object')
       return parsed
     } catch {
-      throw new HttpError(400, 'bad_request', '请求体不是合法的 JSON 对象')
+      throw new HttpError(400, 'bad_request', N_('The request body is not a valid JSON object'))
     }
   }
 

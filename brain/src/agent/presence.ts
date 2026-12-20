@@ -5,6 +5,7 @@
 // “它现在是自动下线的”记在配置里（bot.awayIdle），所以大脑重启以后还是：连上游戏不把它叫出来，等上面那三件事。
 // 别的 bot 不算真人。它下线以后，谁进了服、谁走了，身体照样会告诉大脑（bridge 连着的是服务器，不是它这个人）。
 
+import { _ } from '../i18n/agent.ts'
 import { BridgeError } from '../bridge/protocol.ts'
 import type { BridgeEvent, ServerInfo, TaskList } from '../bridge/protocol.ts'
 import { errorText } from '../util.ts'
@@ -83,7 +84,7 @@ export class Presence {
         this.humans = undefined
         return
       }
-      if (this.deps.settings().away && this.humans.size > 0) await this.back(`服务器上有真人（${[...this.humans].join('、')}）`)
+      if (this.deps.settings().away && this.humans.size > 0) await this.back(_('Real players are on the server ({{players}})', { players: [...this.humans].join(_(', ')) }))
     })
   }
 
@@ -102,7 +103,7 @@ export class Presence {
       return
     }
     this.humans?.add(name.toLowerCase())
-    if (this.deps.settings().away) void this.comeBack(`${name} 进了服务器`)
+    if (this.deps.settings().away) void this.comeBack(_('{{name}} joined the server', { name }))
   }
 
   /** 隔一会儿调一次：该下线了没有。 */
@@ -121,7 +122,7 @@ export class Presence {
           return
         }
         // 开关关掉了：不再是“自动下线中”，照主人原来的意思上线
-        if (!s.enabled) await this.back('自动上下线关掉了')
+        if (!s.enabled) await this.back(_('Automatic presence was turned off'))
         return
       }
       if (!s.enabled || !s.wantOnline || this.deps.online() !== true || this.humans === undefined || this.humans.size > 0 || this.deps.busy()) {
@@ -151,11 +152,11 @@ export class Presence {
     try {
       const status = await this.deps.bridge.botStatus(s.botName).catch(() => undefined)
       if (status?.online !== true) await this.deps.bridge.botSpawn({ name: s.botName })
-      this.deps.log({ kind: 'info', text: `${s.botName} 自动上线了：${reason}。` })
+      this.deps.log({ kind: 'info', text: _('{{bot}} came online by itself: {{reason}}.', { bot: s.botName, reason }) })
     } catch (e) {
       // 没上成（多半是和游戏断着）：还算自动下线中，下一次有事再试
       this.deps.setAway(true)
-      this.deps.log({ kind: 'error', text: `想让 ${s.botName} 自动上线（${reason}）但没成功：${errorText(e)}` })
+      this.deps.log({ kind: 'error', text: _('Tried to bring {{bot}} online by itself ({{reason}}), but it failed: {{error}}', { bot: s.botName, reason, error: errorText(e) }) })
     }
   }
 
@@ -178,11 +179,11 @@ export class Presence {
     this.idleSince = undefined
     try {
       await this.deps.bridge.botDespawn(s.botName)
-      this.deps.log({ kind: 'info', text: `${s.botName} 自动下线了：服务器上没有真人，它手上也没有事，已经 ${+s.idleMinutes.toFixed(2)} 分钟。有真人进服、主人在面板上发指令、或者它定的提醒到点，它会自己再上来。` })
+      this.deps.log({ kind: 'info', text: _('{{bot}} went offline by itself: no real players on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a real player joins, the owner sends an instruction from the panel, or one of its reminders is due.', { bot: s.botName, minutes: +s.idleMinutes.toFixed(2) }) })
     } catch (e) {
       // 身体说不行：没下成。断线、超时：不知道它下没下——先当它下了（记着的不动），它其实还在线的话下一次检查会改回来
       if (refused(e)) this.deps.setAway(false)
-      this.deps.log({ kind: 'error', text: `想让 ${s.botName} 自动下线但没成功：${errorText(e)}` })
+      this.deps.log({ kind: 'error', text: _('Tried to take {{bot}} offline by itself, but it failed: {{error}}', { bot: s.botName, error: errorText(e) }) })
     }
   }
 }

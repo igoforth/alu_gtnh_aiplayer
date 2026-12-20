@@ -1,0 +1,32 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Cannot reach the brain process (it may not be running)"
+msgstr "连不上大脑进程（它可能没在运行）"
+
+msgid "Finished thinking"
+msgstr "想完了"
+
+msgid "Reached the step limit"
+msgstr "到了步数上限"
+
+msgid "Stopped on an error"
+msgstr "出错停了"
+
+msgid "Stopped: the context grew too long"
+msgstr "上下文太长，停了"
+
+msgid "Stopped: today's usage limit was reached"
+msgstr "今天的用量到上限，停了"
+
+msgid "The brain restarted before it finished"
+msgstr "大脑重启，没想完"
+
+msgid "Thinking"
+msgstr "在想"
+
+msgid "Was stopped"
+msgstr "被停下了"

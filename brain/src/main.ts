@@ -3,6 +3,7 @@
 // 环境变量：AIPLAYER_DATA_DIR、AIPLAYER_PANEL_HOST、AIPLAYER_PANEL_PORT、
 //          AIPLAYER_BRIDGE_HOST、AIPLAYER_BRIDGE_PORT、AIPLAYER_BRIDGE_TOKEN、AIPLAYER_BRIDGE_TOKEN_FILE、AIPLAYER_PACKDATA
 
+import { useBotLanguage } from './i18n/index.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { AgentSettings, PersistedAgentState } from './agent/agent.ts'
@@ -116,6 +117,7 @@ async function main(): Promise<void> {
 
   // ── store ──
   const config = new ConfigStore(dataDir, overridesFromEnv(process.env))
+  useBotLanguage(() => config.get().bot.language)
   const log = new ActivityLog(dataDir)
   // 它写的程序（例程、run_program）每次运行的全量记录：logs/runs/
   const runLogs = new RunLogStore(dataDir)

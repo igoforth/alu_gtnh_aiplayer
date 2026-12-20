@@ -1,6 +1,8 @@
 // 面板各页共用的小工具：建元素、排版数字和时间、发请求、提示条、按键值对照着更新一串元素。
 // 所有来自服务器的文字都用 textContent 放进页面，不拼 HTML。
 
+import { LANG, _ } from './i18n.js'
+
 export const $ = (selector, root = document) => root.querySelector(selector)
 
 /** 建一个元素。attrs 里 class/text 特殊处理，on* 是事件，data-* / aria-* 当属性设，其余优先当属性（property）设。 */
@@ -184,11 +186,11 @@ export async function api(method, path, body) {
     res = await fetch(`/api${path}`, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers: { 'X-Panel-Lang': LANG, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new ApiError(0, 'network', '连不上大脑进程（它可能没在运行）')
+    throw new ApiError(0, 'network', _('Cannot reach the brain process (it may not be running)'))
   }
   let data = null
   try {
