@@ -32,7 +32,7 @@ pnpm start                # 等于 node --disable-sigusr1 src/main.ts
 
 库函数 `production_plan` 接受原版英文 `FactoryProject`，让模型自行构图、求解、保存、比较和读取结果。两条线和查想子思维均可调用；面板「知识 → 产线规划」只读查看与下载，不启动计算或游戏任务。用法见 [production 手册](manuals/production.md)。
 
-此模块直接使用 [GTNH Factory Flow](https://github.com/jackwrichards/gtnh-factory-flow) 的计算实现，并使用、借鉴同作者原版 [GTNH Planner](https://github.com/jackwrichards/gtnh-planner-mod) 的机器目录和规则；采用 HiGHS WASM。固定版本、改动、重建方式及 MIT 许可在 [vendor/gtnh-planner](vendor/gtnh-planner/)，项目署名见根目录 [README](../README.md#产线规划与来源) 和 [NOTICE](../NOTICE)。不是汉化客户端的远程接口。
+此模块直接使用 [GTNH Factory Flow](https://github.com/jackwrichards/gtnh-factory-flow) 的计算实现，并使用、借鉴同作者原版 [GTNH Planner](https://github.com/jackwrichards/gtnh-planner-mod) 的机器目录和规则；采用 HiGHS WASM。固定版本、改动、重建方式及 MIT 许可在 [vendor/gtnh-planner](vendor/gtnh-planner/)，项目署名见根目录 [README](../README.zh-CN.md#产线规划与来源) 和 [NOTICE](../NOTICE)。不是汉化客户端的远程接口。
 
 默认一次计算最多30秒（含准备和排队，可逐次指定1–120000毫秒）；同一引擎只跑一项，最多再排两项，输入默认8MiB。展开后的机台section、边、端口和实际LP矩阵还有独立预算，超限明确拒绝，不静默裁剪或改算。取消和超时终止相应worker；下次可重新计算。进程退出会关闭计算器并等待安全快照的失败记录落盘。
 
