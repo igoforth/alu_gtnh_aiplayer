@@ -10,7 +10,7 @@ import { makeAgent, reply, sentToTalk, taskEnded, told } from './agent-harness.t
 import type { AgentHarness } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
 
-function setup(t: { onTestFinished(fn: () => void): void }, limits: Partial<RoutineLimits> = {}, opts: { runLogFullTextBytes?: number } = {}) {
+function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, limits: Partial<RoutineLimits> = {}, opts: { runLogFullTextBytes?: number } = {}) {
   const tmp = tmpDir()
   const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }), routineLimits: limits, ...opts })
   t.onTestFinished(async () => {

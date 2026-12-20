@@ -95,7 +95,7 @@ const HATCH_SAVED = {
   'gt.covers': [{ side: 4, item: { item: GT, meta: 32380, count: 1, name: 'Basic Item Holder' } }],
 }
 
-function setup(t: { onTestFinished(fn: () => void): void }, settings: { toolResultMaxChars?: number } = {}): AgentHarness {
+function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, settings: { toolResultMaxChars?: number } = {}): AgentHarness {
   const tmp = tmpDir()
   const dir = path.join(tmp.dir, 'packdata')
   fs.mkdirSync(dir, { recursive: true })

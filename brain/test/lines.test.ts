@@ -467,7 +467,7 @@ describe('对话线把事交给干活线', () => {
 })
 
 describe('叫停', () => {
-  function withRoutines(t: { onTestFinished(fn: () => void): void }): AgentHarness {
+  function withRoutines(t: { onTestFinished(fn: () => void | Promise<void>): void }): AgentHarness {
     const tmp = tmpDir()
     const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }) })
     t.onTestFinished(async () => {

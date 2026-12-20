@@ -79,7 +79,7 @@ function body() {
   return { state, screen, status }
 }
 
-function setup(t: { onTestFinished(fn: () => void): void }): AgentHarness & { b: ReturnType<typeof body> } {
+function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }): AgentHarness & { b: ReturnType<typeof body> } {
   const tmp = tmpDir()
   useLocalNames(
     { get: (id, meta) => (NAMES[`${id}/${meta ?? 0}`] ? { name: NAMES[`${id}/${meta ?? 0}`]! } : undefined), byEnglishName: () => undefined },

@@ -27,7 +27,7 @@ const PLATE = { id: 'gregtech:gt.metaitem.01', meta: 17305 }
 const CHEST = { x: 5, y: 64, z: 5 }
 const BARREL = { x: 9, y: 64, z: 9 }
 
-function setup(t: { onTestFinished(fn: () => void): void }, opts: { vision?: boolean; settings?: Partial<AgentSettings> } = {}): AgentHarness & { design: DesignWorkspace } {
+function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: { vision?: boolean; settings?: Partial<AgentSettings> } = {}): AgentHarness & { design: DesignWorkspace } {
   const tmp = tmpDir()
   // 本地资料：一本小配方册（查用途要它）；任务书没有，问的是服务器
   const packdataDir = path.join(tmp.dir, 'packdata')

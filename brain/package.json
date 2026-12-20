@@ -17,9 +17,16 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "mock-bridge": "node test/mock-bridge.ts",
     "mock-llm": "node test/mock-llm.ts",
-    "live:testserver": "node test/live-testserver.ts"
+    "live:testserver": "node test/live-testserver.ts",
+    "lint": "biome lint .",
+    "lint:fix": "biome lint --write .",
+    "format": "biome format --no-errors-on-unmatched .",
+    "format:fix": "biome format --write --no-errors-on-unmatched .",
+    "check": "biome check .",
+    "check:fix": "biome check --write ."
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
     "@types/node": "^24.0.0",
     "typescript": "^5.9.0",
     "vitest": "^5.1.2"

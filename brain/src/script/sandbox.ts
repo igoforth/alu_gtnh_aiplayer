@@ -257,7 +257,7 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
         const id = m.id
         if (waitingCalls++ === 0) pauseClock()
         const run = hooks.onWait ? hooks.onWait(Math.max(0, m.ms)) : Promise.resolve({ ok: false, text: 'this program cannot wait' })
-        run
+        void run
           .catch((e: unknown) => ({ ok: false, text: `the wait could not be done: ${errorText(e)}` }))
           .then((result) => {
             if (--waitingCalls === 0) resumeClock()
@@ -269,7 +269,7 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
         const call: ProgramCall = { id: m.id, name: m.name, input: m.input }
         if (waitingCalls++ === 0) pauseClock()
         const run = hooks.onCall ? hooks.onCall(call) : Promise.resolve<ProgramCallResult>({ ok: false, text: 'this program cannot call tools' })
-        run
+        void run
           .catch((e: unknown): ProgramCallResult => ({ ok: false, text: `the tool could not be run: ${errorText(e)}` }))
           .then((result) => {
             if (--waitingCalls === 0) resumeClock()

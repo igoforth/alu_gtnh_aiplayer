@@ -51,7 +51,7 @@ function screen(state: { autoOutput: boolean; coverOpen: boolean; mode: string; 
   }
 }
 
-function setup(t: { onTestFinished(fn: () => void): void }): AgentHarness & { state: Parameters<typeof screen>[0] } {
+function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }): AgentHarness & { state: Parameters<typeof screen>[0] } {
   const tmp = tmpDir()
   // 一小份本地资料：只为了流体有中文名（熔融钢）
   const dir = path.join(tmp.dir, 'packdata')

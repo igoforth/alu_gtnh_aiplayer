@@ -66,7 +66,7 @@ export class FirstPersonRenderer {
   }
 
   private retire(resources: Resources): Promise<void> {
-    if (resources.closing) return resources.closing
+    if (resources.closing !== undefined) return resources.closing
     if (this.resources === resources) this.resources = undefined
     resources.closing = (async () => {
       const httpClosed = new Promise<void>(resolve => {
@@ -209,7 +209,7 @@ export class FirstPersonRenderer {
 
   /** Terminal and idempotent. Cancels startup/render before joining cleanup (no CDP shutdown wait). */
   close(): Promise<void> {
-    if (this.closing) return this.closing
+    if (this.closing !== undefined) return this.closing
     this.closed = true
     this.active?.controller.abort(new Error('First-person renderer closed'))
     this.closing = (async () => {

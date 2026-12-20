@@ -218,7 +218,7 @@ export class PlannerEngine {
   }
 
   #pump(): void {
-    if (this.#closed || this.#active || this.#retiring) return;
+    if (this.#closed || this.#active || this.#retiring !== undefined) return;
     const request = this.#queue.shift();
     if (!request) { this.#worker?.unref(); return; }
     this.#active = request;
@@ -292,7 +292,7 @@ export class PlannerEngine {
   }
 
   #retire(): Promise<void> {
-    if (this.#retiring) return this.#retiring;
+    if (this.#retiring !== undefined) return this.#retiring;
     const worker = this.#worker;
     this.#worker = undefined;
     this.#workerReady = false;

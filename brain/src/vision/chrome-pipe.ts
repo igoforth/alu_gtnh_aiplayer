@@ -119,7 +119,7 @@ export class ChromePipe {
   }
 
   close(): Promise<void> {
-    if (this.closing) return this.closing
+    if (this.closing !== undefined) return this.closing
     // Do not send Browser.close and wait for a CDP timeout during brain shutdown.
     this.closing = Promise.resolve().then(async () => {
       this.fail(new Error('Renderer Chrome closed'))

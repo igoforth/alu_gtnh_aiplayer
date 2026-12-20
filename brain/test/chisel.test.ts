@@ -45,7 +45,7 @@ const HOW =
 const COST = 'one block gives one block, nothing else is used up; what a conversion costs the chisel in durability is not in the data'
 const POINTER = `   ${HOW} Every block of the group with its id and meta: way "凿子"; in a program, data.chisel of this result, or data.chiselGroupsOf(id, meta).`
 
-function setup(t: { onTestFinished(fn: () => void): void }, opts: { carving?: boolean } = {}): AgentHarness & { loaded: string[] } {
+function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: { carving?: boolean } = {}): AgentHarness & { loaded: string[] } {
   const tmp = tmpDir()
   const dir = path.join(tmp.dir, 'packdata')
   fs.mkdirSync(dir, { recursive: true })
