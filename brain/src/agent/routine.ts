@@ -11,6 +11,7 @@ import type { BridgeApi } from '../bridge/api.ts'
 import { BridgeError } from '../bridge/protocol.ts'
 import type { TaskInfo } from '../bridge/protocol.ts'
 import type { DesignWorkspace, ProgramRun } from '../design/index.ts'
+import { _ } from '../i18n/agent.ts'
 import type { ProgramCall, ProgramCallResult } from '../script/sandbox.ts'
 import type { ActivityLog } from '../store/activity-log.ts'
 import { clip, compactJson, dataWithLocalNames, formatTask } from '../tools/format.ts'
@@ -224,7 +225,7 @@ export class RoutineRunner {
       abort: new AbortController(),
       limits,
       failures: 0,
-      timer: setTimeout(() => this.finish(run, 'limit', `it ran for ${Math.round(limits.wallMs / 60_000)} minutes, the time it was given`, `跑满了给它的 ${Math.round(limits.wallMs / 60_000)} 分钟`), limits.wallMs),
+      timer: setTimeout(() => this.finish(run, 'limit', `it ran for ${Math.round(limits.wallMs / 60_000)} minutes, the time it was given`, ranFull(Math.round(limits.wallMs / 60_000))), limits.wallMs),
       waiters: new Map(),
       owned: new Set(),
       finished: new Map(),
@@ -237,7 +238,7 @@ export class RoutineRunner {
     }
     this.running = run
     view.run = run.record.view()
-    this.deps.log.add({ kind: 'info', text: `例程 ${id}（${view.name}）开始在后台跑。`, detail: code, source: 'routine', runId: id, run: view.run })
+    this.deps.log.add({ kind: 'info', text: _('Routine {{id}} ({{name}}) started running in the background.', { id, name: view.name }), detail: code, source: 'routine', runId: id, run: view.run })
     void this.deps.design
       .run(code, {
         timeoutMs: limits.computeMs,
@@ -262,7 +263,7 @@ export class RoutineRunner {
       })
       .then(
         (result) => this.programEnded(run, result),
-        (e: unknown) => this.finish(run, 'failed', `the program could not be run: ${errorText(e)}`, `程序没能跑起来：${errorText(e)}`),
+        (e: unknown) => this.finish(run, 'failed', `the program could not be run: ${errorText(e)}`, _('the program could not be run: {{error}}', { error: errorText(e) })),
       )
     const minutes = Math.round(limits.wallMs / 60_000)
     return { view: this.view()!, minutes, ...(opts.minutes !== undefined && opts.minutes > minutes ? { asked: opts.minutes } : {}) }
@@ -329,7 +330,7 @@ export class RoutineRunner {
       if (final) {
         result = { ok: final.state === 'done', text: formatTask(final), data: dataWithLocalNames({ task: final.id, state: final.state, ...(final.result ? { result: final.result } : {}), ...(final.error ? { error: final.error } : {}) }) }
         // 任务被别人取消了（主人在面板上、模型另开了任务）：这是叫例程停下
-        if (final.state === 'canceled' && !run.ended) this.finish(run, 'stopped', `its task ${final.id} (${final.type}) was canceled by someone else`, `它开的任务 ${final.id}（${final.type}）被别人取消了`)
+        if (final.state === 'canceled' && !run.ended) this.finish(run, 'stopped', `its task ${final.id} (${final.type}) was canceled by someone else`, _('its task {{id}} ({{type}}) was canceled by someone else', { id: final.id, type: final.type }))
       } else {
         result = { ok: false, text: 'the routine was stopped while this task was running' }
       }
@@ -341,7 +342,7 @@ export class RoutineRunner {
     if (view.recent.length > CALLS_KEPT) view.recent.shift()
     delete view.current
     run.failures = result.ok ? 0 : run.failures + 1
-    if (run.failures >= limits.failuresInARow && !run.ended) this.finish(run, 'limit', `${run.failures} tool calls failed in a row; the last: ${clip(line, 200)}`, `连着 ${run.failures} 次工具调用失败，最后一次：${clip(line, 200)}`)
+    if (run.failures >= limits.failuresInARow && !run.ended) this.finish(run, 'limit', `${run.failures} tool calls failed in a row; the last: ${clip(line, 200)}`, _('{{count}} tool calls failed in a row; the last: {{line}}', { count: run.failures, line: clip(line, 200) }))
     return result
   }
 
@@ -437,17 +438,18 @@ export class RoutineRunner {
     if (o.status === 'ok') {
       if (o.value !== undefined) run.view.value = o.value
       if (o.valueLength !== undefined) run.view.valueLength = o.valueLength
-      return this.finish(run, 'done', 'the program finished', '程序跑到头了')
+      return this.finish(run, 'done', 'the program finished', _('the program ran to its end'))
     }
     if (o.status === 'error') {
       const where = o.error.line !== undefined ? ` at line ${o.error.line}` : ''
-      return this.finish(run, 'failed', `the program failed${where}: ${o.error.name}: ${o.error.message}`, `程序出错了${o.error.line !== undefined ? `（第 ${o.error.line} 行）` : ''}：${o.error.name}: ${o.error.message}`)
+      const error = `${o.error.name}: ${o.error.message}`
+      return this.finish(run, 'failed', `the program failed${where}: ${error}`, o.error.line !== undefined ? _('the program failed at line {{line}}: {{error}}', { line: o.error.line, error }) : _('the program failed: {{error}}', { error }))
     }
-    if (o.status === 'timeout') return this.finish(run, 'limit', `the program itself computed for more than ${run.limits.computeMs / 1000} s (waiting for tools is not counted): look for a loop that never ends`, `程序自己算了超过 ${run.limits.computeMs / 1000} 秒（等工具的时间不算）`)
-    if (o.status === 'stopped') return this.finish(run, 'stopped', 'it was stopped', '被停掉了')
-    if (o.status === 'memory') return this.finish(run, 'failed', 'the program used too much memory', '程序用的内存太多')
-    if (o.status === 'output') return this.finish(run, 'failed', 'the program produced too much output', '程序输出的东西太多')
-    this.finish(run, 'failed', o.detail ?? 'the sandbox process ended unexpectedly', o.detail !== undefined ? `沙箱出了状况：${o.detail}` : '跑程序的沙箱进程意外结束了')
+    if (o.status === 'timeout') return this.finish(run, 'limit', `the program itself computed for more than ${run.limits.computeMs / 1000} s (waiting for tools is not counted): look for a loop that never ends`, _('the program itself computed for more than {{seconds}} s (time spent waiting for tools does not count)', { seconds: run.limits.computeMs / 1000 }))
+    if (o.status === 'stopped') return this.finish(run, 'stopped', 'it was stopped', _('it was stopped'))
+    if (o.status === 'memory') return this.finish(run, 'failed', 'the program used too much memory', _('the program used too much memory'))
+    if (o.status === 'output') return this.finish(run, 'failed', 'the program produced too much output', _('the program produced too much output'))
+    this.finish(run, 'failed', o.detail ?? 'the sandbox process ended unexpectedly', o.detail !== undefined ? _('something went wrong in the sandbox: {{detail}}', { detail: o.detail }) : _('the sandbox process running the program ended unexpectedly'))
   }
 
   private finish(run: Running, status: RoutineStatus, ending: string, said: string): void {
@@ -470,11 +472,16 @@ export class RoutineRunner {
     // 停下来时它开的任务还在游戏里跑：取消掉（程序自己跑完的不会走到这里还带着任务）
     if (task !== undefined && status !== 'done') {
       this.canceling = this.deps.cancelTask(task).catch((e: unknown) => {
-        if (!(e instanceof BridgeError)) this.deps.log.add({ kind: 'error', text: `例程 ${view.id} 停下时没能取消它的任务 ${task}：${errorText(e)}` })
+        if (!(e instanceof BridgeError)) this.deps.log.add({ kind: 'error', text: _('Routine {{id}} could not cancel its task {{task}} when it stopped: {{error}}', { id: view.id, task, error: errorText(e) }) })
       })
     }
     this.deps.ended({ ...view, recent: [...view.recent], logs: [...view.logs] })
   }
+}
+
+/** The ending said when a routine used up the minutes it was given. */
+function ranFull(minutes: number): string {
+  return minutes === 1 ? _('ran for the full minute it was given') : _('ran for the full {{minutes}} minutes it was given', { minutes })
 }
 
 /** 毫秒 → 秒，整数就不带小数。 */

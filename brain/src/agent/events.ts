@@ -1,6 +1,7 @@
 // agent 的输入事件：来自 bridge 的游戏事件，加上大脑自己产生的（面板指令、提醒、内部通知）。
 
 import type { BridgeEvent, PlayerView, SeenBlock, TaskInfo } from '../bridge/protocol.ts'
+import { N_, _, t } from '../i18n/agent.ts'
 import { compactJson, nameOf, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
 
 export type AgentEvent =
@@ -173,33 +174,43 @@ export function fromBridgeEvent(e: BridgeEvent, botName: string, now: number): A
  * 照图纸建、合成这类任务的结果或缺料清单是几张表，由 taskLines 排成几行短文本（字段名照协议），不然截断了模型看不到后半截。
  */
 function describeTaskEnd(task: TaskInfo): string {
-  const head = `任务 ${task.id}（${task.type}）`
+  const head = { id: task.id, type: task.type }
   const lines = taskLines(task)
   // 整理过的文字：只有一行就接在后面，多行则每行缩进另起
   const block = (ls: string[]) => (ls.length === 1 ? ls[0]! : ls.map((l) => `\n  ${l}`).join(''))
   const hasResult = task.result !== undefined && Object.keys(task.result).length > 0
   const result = !hasResult ? '' : lines.result ? block(lines.result) : compactJson(withLocalNames(trimTaskResult(task.result!)), 700)
-  if (task.state === 'done') return `${head}完成了。${result ? ` 结果：${result}` : ''}`
-  if (task.state === 'canceled') return `${head}被取消了。${result ? ` 已完成的部分：${result}` : ''}`
+  if (task.state === 'done') return result ? _('Task {{id}} ({{type}}) finished. Result: {{result}}', { ...head, result }) : _('Task {{id}} ({{type}}) finished.', head)
+  if (task.state === 'canceled') return result ? _('Task {{id}} ({{type}}) was canceled. Done so far: {{result}}', { ...head, result }) : _('Task {{id}} ({{type}}) was canceled.', head)
   const e = task.error
-  let text = `${head}失败了：${e?.code ?? 'unknown'}`
+  let text = _('Task {{id}} ({{type}}) failed: {{code}}', { ...head, code: e?.code ?? 'unknown' })
   if (e?.message) text += ` — ${e.message}`
   if (e?.detail && Object.keys(e.detail).length > 0) {
     text += lines.error ? lines.error.map((l) => `\n  ${l}`).join('') : ` detail=${compactJson(withLocalNames(e.detail), 500)}`
   }
-  if (result) text += `${lines.error || (lines.result?.length ?? 0) > 1 ? '\n  ' : ' '}已完成的部分：${result}`
+  if (result) text += `${lines.error || (lines.result?.length ?? 0) > 1 ? '\n  ' : ' '}${_('Done so far: {{result}}', { result })}`
   return text
 }
 
-const FACING: Record<string, string> = { north: '北', south: '南', east: '东', west: '西', up: '上', down: '下' }
-const SEEN_KIND: Record<string, string> = { container: '容器', drawers: '抽屉', drawer_controller: '抽屉管理器', machine: '机器' }
+const FACING: Record<string, string> = {
+  north: N_('facing north'),
+  south: N_('facing south'),
+  east: N_('facing east'),
+  west: N_('facing west'),
+  up: N_('facing up'),
+  down: N_('facing down'),
+}
+const SEEN_KIND: Record<string, string> = { container: N_('container'), drawers: N_('drawers'), drawer_controller: N_('drawer controller'), machine: N_('machine') }
 
 function seenText(b: SeenBlock): string {
-  const name = nameOf(b, { block: true }) ?? b.id ?? '一个方块'
-  const kind = b.kind ? SEEN_KIND[b.kind] : undefined
+  const name = nameOf(b, { block: true }) ?? b.id ?? _('a block')
+  const kindKey = b.kind ? SEEN_KIND[b.kind] : undefined
+  const kind = kindKey ? t(kindKey) : undefined
   // 旁边接着漏斗、管道的：是自动化的一环，提一句
-  const auto = (b.attached ?? []).map((a) => nameOf(a, { block: true }) ?? a.kind ?? '管道')
-  return `${name} (${Math.floor(b.x)},${Math.floor(b.y)},${Math.floor(b.z)})${kind && !name.includes(kind) ? `［${kind}］` : ''}${auto.length > 0 ? `（接着${auto.join('、')}）` : ''}`
+  const auto = (b.attached ?? []).map((a) => nameOf(a, { block: true }) ?? a.kind ?? _('pipe'))
+  const tag = kind && !name.includes(kind) ? _(' [{{kind}}]', { kind }) : ''
+  const connected = auto.length > 0 ? _(' (connected to {{attached}})', { attached: auto.join(_(', ')) }) : ''
+  return `${name} (${Math.floor(b.x)},${Math.floor(b.y)},${Math.floor(b.z)})${tag}${connected}`
 }
 
 /**
@@ -208,114 +219,177 @@ function seenText(b: SeenBlock): string {
  */
 export function speakerLine(name: string, view: PlayerView): string {
   const at = view.block ?? view.pos
-  const where = at ? `站在 (${Math.floor(at.x)},${Math.floor(at.y)},${Math.floor(at.z)})` : ''
-  const facing = view.facing && FACING[view.facing] ? `面朝${FACING[view.facing]}` : ''
+  const where = at ? _('standing at {{pos}}', { pos: `(${Math.floor(at.x)},${Math.floor(at.y)},${Math.floor(at.z)})` }) : ''
+  const facingKey = view.facing ? FACING[view.facing] : undefined
+  const facing = facingKey ? t(facingKey) : ''
   const looking = view.lookingAt
-  const pointed = looking ? `指着 ${seenText(looking)}` : '没有指着什么方块'
+  const pointing = looking ? _('pointing at {{block}}', { block: seenText(looking) }) : _('not pointing at any block')
   const ahead = (view.ahead ?? []).filter((b) => !(looking && b.x === looking.x && b.y === looking.y && b.z === looking.z))
-  const more = ahead.length > 0 ? `；面前${looking ? '还' : ''}有：${ahead.map(seenText).join('、')}` : ''
-  return `${name} ${[where, facing].filter(Boolean).join(' ')}，${pointed}${more}`
+  const blocks = ahead.map(seenText).join(_(', '))
+  const more = ahead.length === 0 ? '' : looking ? _('; also in front: {{blocks}}', { blocks }) : _('; in front: {{blocks}}', { blocks })
+  return _('{{name}} {{position}}, {{pointing}}{{ahead}}', { name, position: [where, facing].filter(Boolean).join(' '), pointing, ahead: more })
+}
+
+/** A speaker or a player who joined, marked when it is another bot. */
+function playerName(player: string, isBot: boolean | undefined): string {
+  return isBot ? _('{{player}} (another bot)', { player }) : player
+}
+
+/** Where the speaker stood and what they pointed at, indented under what they said. */
+function speakerSuffix(name: string, view: PlayerView | undefined): string {
+  return view ? `\n  ${_('({{view}})', { view: speakerLine(name, view) })}` : ''
 }
 
 /** 一句话说明一个事件。给模型看，也用于面板日志。 */
 export function describeEvent(ev: AgentEvent): string {
   switch (ev.type) {
     case 'chat':
-      return `${ev.player}${ev.isBot ? '（另一个 bot）' : ''} 说：${ev.message}${ev.speaker ? `\n  （${speakerLine(ev.player, ev.speaker)}）` : ''}`
+      return `${_('{{who}} says: {{message}}', { who: playerName(ev.player, ev.isBot), message: ev.message })}${speakerSuffix(ev.player, ev.speaker)}`
     case 'whisper':
-      return `${ev.from} 私聊你：${ev.message}${ev.speaker ? `\n  （${speakerLine(ev.from, ev.speaker)}）` : ''}`
+      return `${_('{{player}} whispers to you: {{message}}', { player: ev.from, message: ev.message })}${speakerSuffix(ev.from, ev.speaker)}`
     case 'bot_message':
-      return `系统消息：${ev.text}`
+      return _('System message: {{text}}', { text: ev.text })
     case 'task_started':
-      return `任务 ${ev.task.id}（${ev.task.type}）开始执行`
+      return _('Task {{id}} ({{type}}) started', { id: ev.task.id, type: ev.task.type })
     case 'task_ended':
       return describeTaskEnd(ev.task)
     case 'machine_circuit': {
-      const where = `(${ev.at.x},${ev.at.y},${ev.at.z})${ev.machine ? `（输入总线，机器在 (${ev.machine.x},${ev.machine.y},${ev.machine.z})）` : ''}`
-      return ev.restored
-        ? `任务 ${ev.task} 放下就走的那一批做完了：${where} 的编程电路已经改回原来的 ${circuitWord(ev.was)}（这一批用的是 ${circuitWord(ev.set)}）`
-        : `任务 ${ev.task} 放下就走的那一批之后，${where} 的编程电路没有改回原来的 ${circuitWord(ev.was)}${ev.now !== undefined ? `（现在是 ${circuitWord(ev.now)}）` : ''}：${ev.reason ?? '原因没说'}`
+      const at = `(${ev.at.x},${ev.at.y},${ev.at.z})`
+      const where = ev.machine ? _('{{bus}} (an input bus; the machine is at {{machine}})', { bus: at, machine: `(${ev.machine.x},${ev.machine.y},${ev.machine.z})` }) : at
+      const circuit = { task: ev.task, where, was: circuitWord(ev.was) }
+      if (ev.restored) {
+        return _('The drop-and-go batch for task {{task}} is done: the programmed circuit at {{where}} has been set back to the original {{was}} (this batch used {{set}})', { ...circuit, set: circuitWord(ev.set) })
+      }
+      const reason = ev.reason ?? _('no reason given')
+      return ev.now !== undefined
+        ? _('After the drop-and-go batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}} (it is {{now}} now): {{reason}}', { ...circuit, now: circuitWord(ev.now), reason })
+        : _('After the drop-and-go batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}}: {{reason}}', { ...circuit, reason })
     }
     case 'hurt':
-      return `你受到 ${ev.amount} 点伤害（来源：${ev.source}），剩余血量 ${ev.health}`
+      return _('You took {{amount}} damage (source: {{source}}); health left: {{health}}', { amount: ev.amount, source: ev.source, health: ev.health })
     case 'death':
-      return `你死了（${ev.cause}）。背包里的东西可能掉在了死亡地点。`
+      return _('You died ({{cause}}). What was in your inventory may have dropped where you died.', { cause: ev.cause })
     case 'spawned':
-      return '你上线了'
+      return _('You came online')
     case 'despawned':
-      return `你下线了（${ev.reason}）`
+      return _('You went offline ({{reason}})', { reason: ev.reason })
     case 'player_join': {
       // 她判断要不要打招呼用得上的事实：离上次离开多久、上次说话是多久以前（知道才写）
       const facts = [
-        ev.lastLeft !== undefined ? `距他上次离开服务器 ${agoText(ev.time - ev.lastLeft)}` : '',
-        ev.lastSaid !== undefined ? `他上次在聊天里说话是 ${agoText(ev.time - ev.lastSaid)}前` : '',
+        ev.lastLeft !== undefined ? _('{{ago}} since they last left the server', { ago: agoText(ev.time - ev.lastLeft) }) : '',
+        ev.lastSaid !== undefined ? _('they last spoke in chat {{ago}} ago', { ago: agoText(ev.time - ev.lastSaid) }) : '',
       ].filter((f) => f.length > 0)
-      return `${ev.player}${ev.isBot ? '（另一个 bot）' : ''} 进入了服务器${facts.length > 0 ? `（${facts.join('；')}）` : ''}`
+      const who = playerName(ev.player, ev.isBot)
+      return facts.length > 0 ? _('{{who}} joined the server ({{facts}})', { who, facts: facts.join(_('; ')) }) : _('{{who}} joined the server', { who })
     }
     case 'player_leave':
-      return `${ev.player} 离开了服务器`
+      return _('{{player}} left the server', { player: ev.player })
     case 'server_stopping':
-      return '服务器正在关闭'
+      return _('The server is shutting down')
     case 'panel_command':
-      return `主人通过控制面板对你说：${ev.text}`
+      return _('Your owner says to you from the panel: {{text}}', { text: ev.text })
     case 'reminder':
-      return `你给自己定的提醒到点了：${ev.note}`
+      return _('A reminder you set for yourself is due: {{note}}', { note: ev.note })
     case 'notice':
       return ev.text
-    case 'told':
-      return `对话线交给你的（这一句是它写的）：${ev.text}${saidBlock(ev.said, ev.saidBefore === true ? '（这一轮里的人的原话已经随上一条附过，这里不重复。）' : '（这次没有附原话：对话线这一轮不是被谁说的话叫醒的，是它自己的决定。）')}`
-    case 'halted':
+    case 'told': {
+      const none =
+        ev.saidBefore === true
+          ? _('(What people said this turn was attached to the previous message; it is not repeated here.)')
+          : _('(Nothing said is attached this time: the talk line was not woken this turn by anyone speaking; this was its own decision.)')
+      return `${_('From the talk line (it wrote this sentence): {{text}}', { text: ev.text })}${saidBlock(ev.said, none)}`
+    }
+    case 'halted': {
+      const by = ev.by === 'panel' ? _('your owner pressed stop on the panel') : _('by the talk line')
       return (
-        `你被叫停了（${ev.by === 'panel' ? '主人在控制面板上按的停止' : '对话线叫的'}）${ev.reason ? `：${ev.reason}` : '。'}` +
-        `\n  身体的任务队列和例程都已经取消，你当时正在想的那一步被打断，还没处理的事也放下了。这条只是告诉你发生了什么，不需要为它做任何事；之后要做什么等新的交代。` +
+        (ev.reason ? _('You were stopped ({{by}}): {{reason}}', { by, reason: ev.reason }) : _('You were stopped ({{by}}).', { by })) +
+        `\n  ${_("The body's task queue and routine have been canceled, the step you were thinking through was interrupted, and the events you had not handled yet were set aside. This is only to tell you what happened; nothing needs to be done about it. Wait for new instructions before doing anything more.")}` +
         saidBlock(ev.said, '')
       )
-    case 'todo':
-      return `[系统] 你停下来了（身体上没有在跑或排着的任务、没有例程、也没有在等的回答），工作清单上还有 ${ev.open.length} 件没做完、也没标成在等人：${ev.open.map((i) => `#${i.id} ${i.text.length > TODO_TEXT_SHOWN ? `${i.text.slice(0, TODO_TEXT_SHOWN)}…` : i.text}`).join('、')}`
+    }
+    case 'todo': {
+      const items = ev.open.map((i) => `#${i.id} ${i.text.length > TODO_TEXT_SHOWN ? `${i.text.slice(0, TODO_TEXT_SHOWN)}…` : i.text}`).join(_(', '))
+      return ev.open.length === 1
+        ? _('[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but 1 item on the todo list is not done and not marked as waiting on someone: {{items}}', { items })
+        : _('[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but {{count}} items on the todo list are not done and not marked as waiting on someone: {{items}}', { count: ev.open.length, items })
+    }
     case 'worker':
-      if (ev.kind === 'progress') return `干活线还在干（${ev.waiting ?? '它的事还没完'}），这是它中途留下的话：${ev.text}`
-      return `${WORKER_NOTE_HEAD[ev.kind]}${ev.text}`
+      if (ev.kind === 'progress') return _('The work line is still working ({{waiting}}); this is what it left on the way: {{text}}', { waiting: ev.waiting ?? _('its work is not finished yet'), text: ev.text })
+      return t(WORKER_NOTE_HEAD[ev.kind], { text: ev.text })
     case 'helper':
       return helperText(ev)
   }
 }
 
+/** How a helper ended, as a phrase: keys marked with N_(), shown with t(). */
 export const HELPER_END_WORD: Record<HelperEnd, string> = {
-  done: '想完了',
-  limit: '到了步数上限',
-  stopped: '被停下了',
-  failed: '出错停下了',
-  context: '上下文超出了模型的上限，停下了',
-  budget: '停下了：今天的模型用量到了上限',
-  interrupted: '没想完：大脑重启了，它想到的都没了',
+  done: N_('finished thinking'),
+  limit: N_('reached the step limit'),
+  stopped: N_('was stopped'),
+  failed: N_('stopped on an error'),
+  context: N_("stopped because the context outgrew the model's limit"),
+  budget: N_("stopped because today's model usage reached its limit"),
+  interrupted: N_('did not finish because the brain restarted and everything it had thought of is lost'),
 }
 
 function circuitWord(n: number): string {
-  return n === 0 ? '0（无）' : String(n)
+  return n === 0 ? _('0 (none)') : String(n)
+}
+
+function secondsText(s: number): string {
+  return s === 1 ? _('1 second') : _('{{n}} seconds', { n: s })
 }
 
 /** 隔了多久，给模型看的一个词：秒、分钟、小时、天。 */
 export function agoText(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000))
-  if (s < 90) return `${s} 秒`
-  if (s < 90 * 60) return `${Math.round(s / 60)} 分钟`
-  if (s < 48 * 3600) return `${Math.round(s / 3600)} 小时`
-  return `${Math.round(s / 86400)} 天`
+  // The unit changes from 90 s up, so minutes, hours and days are always at least 2
+  if (s < 90) return secondsText(s)
+  if (s < 90 * 60) return _('{{n}} minutes', { n: Math.round(s / 60) })
+  if (s < 48 * 3600) return _('{{n}} hours', { n: Math.round(s / 3600) })
+  return _('{{n}} days', { n: Math.round(s / 86400) })
 }
 
 /** 用了多久，给人和模型看的一个词。 */
 export function spentText(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000))
-  return s < 90 ? `${s} 秒` : `${Math.round(s / 60)} 分钟`
+  return s < 90 ? secondsText(s) : _('{{n}} minutes', { n: Math.round(s / 60) })
+}
+
+/** A step count. */
+export function stepsText(n: number): string {
+  return n === 1 ? _('1 step') : _('{{n}} steps', { n })
+}
+
+/** How many times it called the model, as "called the model N times" reads in a log line. */
+export function modelCallsText(n: number): string {
+  return n === 1 ? _('1 model call') : _('{{n}} model calls', { n })
+}
+
+/** A sentence and the one after it: English puts a space between them, Chinese does not. An empty next adds nothing. */
+export function sentences(first: string, next: string): string {
+  return next ? _('{{first}} {{next}}', { first, next }) : first
+}
+
+/** Clauses of one sentence, in order: joined with commas (Chinese ，, not the 、 of a list of names). */
+export function clauses(parts: readonly string[]): string {
+  return parts.length === 0 ? '' : parts.reduce((list, item) => _('{{list}}, {{item}}', { list, item }))
 }
 
 /** 子思维结束的事件给对话线看的样子：是哪个、怎么结束的、几步多久、交给它的事、它最后写的话全文。 */
 function helperText(ev: Extract<AgentEvent, { type: 'helper' }>): string {
-  const parts = [`你派出去的子思维 ${ev.id} ${HELPER_END_WORD[ev.status]}（${ev.steps} 步，${spentText(ev.ms)}）。${ev.note ?? ''}`]
-  parts.push(`  交给它的事（你当时写的）：${ev.task}`)
+  const head = { id: ev.id, ending: t(HELPER_END_WORD[ev.status]), steps: stepsText(ev.steps), spent: spentText(ev.ms) }
+  const parts = [
+    ev.note
+      ? _('Helper {{id}}, which you sent out, {{ending}} ({{steps}}, {{spent}}). {{note}}', { ...head, note: ev.note })
+      : _('Helper {{id}}, which you sent out, {{ending}} ({{steps}}, {{spent}}).', head),
+  ]
+  parts.push(`  ${_('What you gave it (as you wrote it then): {{task}}', { task: ev.task })}`)
   if (ev.status !== 'interrupted') {
     const handed = ev.status === 'done' || ev.status === 'limit'
-    parts.push(ev.text.length > 0 ? `  ${handed ? '它交回的话' : '它最后写下的话'}（原样，只有你看得到）：\n${ev.text}` : '  它没有留下话。')
+    if (ev.text.length === 0) parts.push(`  ${_('It left nothing written.')}`)
+    else if (handed) parts.push(`  ${_('What it handed back (verbatim; only you can see it):\n{{text}}', { text: ev.text })}`)
+    else parts.push(`  ${_('The last thing it wrote (verbatim; only you can see it):\n{{text}}', { text: ev.text })}`)
   }
   return parts.join('\n')
 }
@@ -324,17 +398,17 @@ function helperText(ev: Extract<AgentEvent, { type: 'helper' }>): string {
 const TODO_TEXT_SHOWN = 80
 
 const WORKER_NOTE_HEAD: Record<Exclude<WorkerNote, 'progress'>, string> = {
-  report: '干活线汇报：',
-  question: '干活线提问（它在等回答，用 tell_worker 带话给它）：',
-  result: '干活线停下来了（身体上没有它开的任务，也没有例程在跑），它留下的话：',
-  trouble: '干活线出了状况（这句是程序替它报的）：',
+  report: N_('The work line reports: {{text}}'),
+  question: N_('The work line asks (it is waiting for an answer; pass one to it with tell_worker): {{text}}'),
+  result: N_('The work line has stopped (no task of its own on the body, no routine running); it left this: {{text}}'),
+  trouble: N_('Something went wrong with the work line (the program reports this for it): {{text}}'),
 }
 
 /** 原样附上的原话：每句一行，带时间；说话的人的站位和指向照 describeEvent 的样子缩进在下面。 */
 function saidBlock(said: readonly SaidEvent[], none: string): string {
   if (said.length === 0) return none ? `\n  ${none}` : ''
   const lines = said.map((e) => `[${clockTime(e.time)}] ${describeEvent(e)}`.split('\n').map((l) => `    ${l}`).join('\n'))
-  return `\n  当时的原话（程序原样附上的，不是转述；括号里是说话的人站在哪、指着什么）：\n${lines.join('\n')}`
+  return `\n  ${_('What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood and what they pointed at):')}\n${lines.join('\n')}`
 }
 
 export function clockTime(time: number): string {
@@ -348,7 +422,7 @@ export function eventLine(ev: AgentEvent, now: number): string {
   const d = new Date(ev.time)
   const today = new Date(now)
   const sameDay = d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate()
-  const date = sameDay ? '' : `${d.getMonth() + 1}月${d.getDate()}日 `
+  const date = sameDay ? '' : `${_('{{month}}/{{day}}', { month: d.getMonth() + 1, day: d.getDate() })} `
   return `[${date}${clockTime(ev.time)}] ${describeEvent(ev)}`
 }
 

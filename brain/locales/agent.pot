@@ -3,9 +3,53 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#. Keep the placeholders: {{attached}}
+#: src/agent/events.ts:212
+msgid " (connected to {{attached}})"
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/agent/lines.ts:889
+msgid " (it reached the {{max}}-step limit per turn, so this is the wrap-up step: no tools, and the turn ends once it has written)"
+msgstr ""
+
+#: src/agent/agent.ts:1783
+msgid " (the last background attempt failed, and it is not yet time to try again)"
+msgstr ""
+
+#. Keep the placeholders: {{turn}}
+#: src/agent/agent.ts:1962
+msgid " (turn {{turn}} is running and uses the new history from its next step)"
+msgstr ""
+
+#. Keep the placeholders: {{turn}}
+#: src/agent/agent.ts:1960
+msgid " (turn {{turn}})"
+msgstr ""
+
+#. Keep the placeholders: {{from}} {{to}}
+#: src/agent/agent.ts:1958
+msgid " (turns {{from}}–{{to}})"
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/context.ts:80
+msgid " ({{count}} in all)"
+msgstr ""
+
 #. Keep the placeholders: {{material}}
 #: src/agent/prompt.ts:80
 msgid " ({{material}} only)"
+msgstr ""
+
+#. Keep the placeholders: {{phase}}
+#: src/agent/lines.ts:861
+msgid " ({{phase}})"
+msgstr ""
+
+#. Keep the placeholders: {{tokens}}
+#: src/agent/agent.ts:299
+msgid " ({{tokens}} from cache)"
 msgstr ""
 
 #. Keep the placeholders: {{who}}
@@ -16,6 +60,16 @@ msgstr ""
 #. Keep the placeholders: {{who}} {{why}}
 #: src/agent/prompt.ts:65
 msgid " ({{who}}: {{why}})"
+msgstr ""
+
+#. Keep the placeholders: {{kind}}
+#: src/agent/events.ts:211
+msgid " [{{kind}}]"
+msgstr ""
+
+#. Keep the placeholders: {{minutes}} {{note}}
+#: src/agent/context.ts:79
+msgid "\"{{note}}\" in {{minutes}} min"
 msgstr ""
 
 #: src/agent/prompt.ts:67
@@ -51,6 +105,10 @@ msgstr ""
 msgid "# Your name"
 msgstr ""
 
+#: src/agent/context.ts:135
+msgid "(1 earlier one left out)"
+msgstr ""
+
 #: src/agent/prompt.ts:76
 msgid "(Nothing recorded yet.)"
 msgstr ""
@@ -60,9 +118,18 @@ msgstr ""
 msgid "(Nothing remembered yet)"
 msgstr ""
 
+#: src/agent/events.ts:299
+msgid "(Nothing said is attached this time: the talk line was not woken this turn by anyone speaking; this was its own decision.)"
+msgstr ""
+
 #. Keep the placeholders: {{turn}}
 #: src/agent/compaction.ts:639
 msgid "(Turn {{turn}} was discarded because the history had grown too long; no handoff note could be written for it at the time. The original record is still in the activity log.)"
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{from}} {{to}}
+#: src/agent/agent.ts:1998
+msgid "(Turns {{from}} to {{to}}, {{count}} in all, were dropped because the context was too long, and could not be written into a handoff note. The original record is still in the activity log.)"
 msgstr ""
 
 #. Keep the placeholders: {{from}} {{n}} {{to}}
@@ -70,6 +137,34 @@ msgstr ""
 msgid "(Turns {{from}} to {{to}}, {{n}} turns in all, were discarded because the history had grown too long; no handoff note could be written for them at the time. The original records are still in the activity log.)"
 msgstr ""
 
+#: src/agent/events.ts:298
+msgid "(What people said this turn was attached to the previous message; it is not repeated here.)"
+msgstr ""
+
+#: src/agent/helpers.ts:525
+msgid "(left nothing written)"
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/context.ts:135
+msgid "({{count}} earlier ones left out)"
+msgstr ""
+
+#. Keep the placeholders: {{view}}
+#: src/agent/events.ts:240
+msgid "({{view}})"
+msgstr ""
+
+#: src/agent/agent.ts:413
+#: src/agent/agent.ts:1477
+#: src/agent/agent.ts:1568
+#: src/agent/context.ts:102
+#: src/agent/context.ts:110
+#: src/agent/context.ts:176
+#: src/agent/events.ts:212
+#: src/agent/events.ts:228
+#: src/agent/events.ts:311
+#: src/agent/lines.ts:748
 #: src/agent/presence.ts:87
 #: src/agent/prompt.ts:182
 #: src/agent/prompt.ts:188
@@ -79,6 +174,36 @@ msgstr ""
 #. Keep the placeholders: {{source}}
 #: src/agent/prompt.ts:81
 msgid ", from {{source}}"
+msgstr ""
+
+#. Keep the placeholders: {{done}}
+#: src/agent/lines.ts:860
+msgid ", progress {{done}}"
+msgstr ""
+
+#. Keep the placeholders: {{seconds}}
+#: src/agent/lines.ts:862
+msgid ", running for {{seconds}} s"
+msgstr ""
+
+#. Keep the placeholders: {{chars}}
+#: src/agent/agent.ts:1921
+msgid ", showing it {{chars}} characters"
+msgstr ""
+
+#. Keep the placeholders: {{tasks}}
+#: src/agent/run-log.ts:173
+msgid ", tasks started: {{tasks}}"
+msgstr ""
+
+#. Keep the placeholders: {{seconds}}
+#: src/agent/agent.ts:1922
+msgid ", waiting {{seconds}} s"
+msgstr ""
+
+#. Keep the placeholders: {{seconds}} {{waits}}
+#: src/agent/run-log.ts:174
+msgid ", waits: {{waits}} ({{seconds}} s in all)"
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{summary}}
@@ -96,12 +221,87 @@ msgstr ""
 msgid "- {{name}}: {{summary}}"
 msgstr ""
 
+#: src/agent/events.ts:336
+msgid "0 (none)"
+msgstr ""
+
+#. Keep the placeholders: {{from}} {{to}}
+#: src/agent/agent.ts:421
+msgid "1 earlier turn (turns {{from}}–{{to}})"
+msgstr ""
+
+#: src/agent/lines.ts:916
+msgid "1 event has just arrived; it starts right away."
+msgstr ""
+
+#: src/agent/lines.ts:903
+msgid "1 event has just arrived; it starts thinking right away."
+msgstr ""
+
+#: src/agent/lines.ts:895
+msgid "1 event is waiting and "
+msgstr ""
+
+#: src/agent/agent.ts:1273
+msgid "1 event that arrived during this step was passed to the model after the tool results (it counts as part of this turn; no new turn is started)."
+msgstr ""
+
+#: src/agent/agent.ts:1572
+msgid "1 event that just arrived is waiting for it"
+msgstr ""
+
+#: src/agent/events.ts:366
+msgid "1 model call"
+msgstr ""
+
 #: src/agent/prompt.ts:131
 msgid "1 page"
 msgstr ""
 
+#: src/agent/events.ts:340
+msgid "1 second"
+msgstr ""
+
+#: src/agent/events.ts:361
+msgid "1 step"
+msgstr ""
+
+#: src/agent/helpers.ts:266
+msgid "1 step done, looking things up"
+msgstr ""
+
+#: src/agent/agent.ts:1209
+#: src/agent/agent.ts:1210
+#: src/agent/agent.ts:1573
+#: src/agent/context.ts:80
+#: src/agent/events.ts:283
 #: src/agent/prompt.ts:89
 msgid "; "
+msgstr ""
+
+#. Keep the placeholders: {{blocks}}
+#: src/agent/events.ts:229
+msgid "; also in front: {{blocks}}"
+msgstr ""
+
+#. Keep the placeholders: {{blocks}}
+#: src/agent/events.ts:229
+msgid "; in front: {{blocks}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{later}}
+#: src/agent/agent.ts:1930
+msgid "; the rest that should have been replaced was not written ({{error}}), {{later}}"
+msgstr ""
+
+#. Keep the placeholders: {{tool}}
+#: src/agent/run-log.ts:176
+msgid "; waiting for {{tool}}"
+msgstr ""
+
+#. Keep the placeholders: {{ago}} {{player}}
+#: src/agent/agent.ts:2274
+msgid "; {{player}} last talked with it {{ago}} ago"
 msgstr ""
 
 #. Keep the placeholders: {{turn}}
@@ -126,6 +326,29 @@ msgstr ""
 msgid "A reminder it set is due"
 msgstr ""
 
+#. Keep the placeholders: {{note}}
+#: src/agent/events.ts:292
+msgid "A reminder you set for yourself is due: {{note}}"
+msgstr ""
+
+#: src/agent/agent.ts:2037
+msgid "A trial write is already running on this line; wait for it to come back"
+msgstr ""
+
+#. Keep the placeholders: {{now}} {{reason}} {{task}} {{was}} {{where}}
+#: src/agent/events.ts:265
+msgid "After the drop-and-go batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}} (it is {{now}} now): {{reason}}"
+msgstr ""
+
+#. Keep the placeholders: {{reason}} {{task}} {{was}} {{where}}
+#: src/agent/events.ts:266
+msgid "After the drop-and-go batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}}: {{reason}}"
+msgstr ""
+
+#: src/agent/agent.ts:1916
+msgid "After tidying up it was still too long"
+msgstr ""
+
 #. Keep the placeholders: {{machines}}
 #: src/agent/prompt.ts:104
 msgid "Also recorded: {{machines}}. base_methods has the details."
@@ -141,12 +364,38 @@ msgstr ""
 msgid "Also recorded: {{things}}. base_methods has the details."
 msgstr ""
 
+#. Keep the placeholders: {{input}} {{text}}
+#: src/agent/run-log.ts:240
+msgid ""
+"Arguments: {{input}}\n"
+"\n"
+"{{text}}"
+msgstr ""
+
 #: src/agent/presence.ts:125
 msgid "Automatic presence was turned off"
 msgstr ""
 
+#: src/agent/helpers.ts:511
+msgid "Below is the last thing it wrote before it was stopped; it is not necessarily a conclusion."
+msgstr ""
+
+#: src/agent/helpers.ts:345
+#: src/agent/helpers.ts:358
+msgid "Below is the last thing it wrote before that."
+msgstr ""
+
+#: src/agent/helpers.ts:307
+#: src/agent/helpers.ts:363
+msgid "Below is the last thing it wrote before the error."
+msgstr ""
+
 #: src/main.ts:170
 msgid "Brain upgrade: from this start on, the brain has a talk line and a work line. The old conversation history and unfinished events go to the work line (the queued \"someone spoke\" events go to the talk line), and the talk line starts with an empty history; memory and manuals are shared by both lines and are still there."
+msgstr ""
+
+#: src/agent/agent.ts:634
+msgid "Brain upgrade: from this start on, the text the talk line writes is no longer said in the game chat; it is shown only to the owner, on the panel. To speak in the game it uses say or whisper. It will be told once, in its next turn."
 msgstr ""
 
 #. Keep the placeholders: {{code}} {{file}}
@@ -154,13 +403,133 @@ msgstr ""
 msgid "Cannot read the bridge token file {{file}} ({{code}}). The file appears once the game server has started with the mod"
 msgstr ""
 
+#: src/agent/agent.ts:1683
+msgid "Check the API key on the panel."
+msgstr ""
+
+#: src/agent/agent.ts:1685
+msgid "Check the model name and interface parameters; if this keeps happening since a provider change, you can clear the conversation history on the panel."
+msgstr ""
+
+#: src/agent/agent.ts:294
+msgid "Compacting history"
+msgstr ""
+
 #. Keep the placeholders: {{version}}
 #: src/main.ts:366
 msgid "Connected to the game server (mod {{version}})."
 msgstr ""
 
+#. Keep the placeholders: {{error}}
+#: src/agent/helpers.ts:334
+msgid "Could not get it: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/agent/context.ts:68
+msgid "Could not get your own status: {{error}}"
+msgstr ""
+
+#: src/agent/agent.ts:398
+msgid "Did not wake the model: another bot said this."
+msgstr ""
+
+#: src/agent/agent.ts:400
+msgid "Did not wake the model: it is not online right now."
+msgstr ""
+
+#. Keep the placeholders: {{ago}} {{span}}
+#: src/agent/agent.ts:2275
+msgid "Did not wake the model: its name was not mentioned and the speaker is not within the conversation window (the window is {{span}}{{ago}})."
+msgstr ""
+
+#: src/agent/agent.ts:402
+msgid "Did not wake the model: tasks have failed too many times in a row; waiting for someone to step in."
+msgstr ""
+
+#: src/agent/agent.ts:397
+msgid "Did not wake the model: the speaker is not on the owner list."
+msgstr ""
+
+#: src/agent/agent.ts:399
+msgid "Did not wake the model: this is an old message from while the connection was down."
+msgstr ""
+
+#: src/agent/agent.ts:401
+msgid "Did not wake the model: this task was canceled by the bot itself (or by the owner on the panel)."
+msgstr ""
+
+#. Keep the placeholders: {{result}}
+#: src/agent/events.ts:191
+msgid "Done so far: {{result}}"
+msgstr ""
+
 #: src/agent/compaction.ts:659
 msgid "Every turn that follows the note is newer."
+msgstr ""
+
+#: src/agent/context.ts:32
+msgid "Friday"
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/events.ts:300
+msgid "From the talk line (it wrote this sentence): {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{report}} {{title}}
+#: src/agent/helpers.ts:594
+msgid "Helper {{id}} added an entry to the feedback book ({{report}}): {{title}}"
+msgstr ""
+
+#. Keep the placeholders: {{calls}} {{id}} {{spent}}
+#: src/agent/helpers.ts:506
+msgid "Helper {{id}} did not finish: the brain is stopping ({{calls}}, {{spent}})"
+msgstr ""
+
+#. Keep the placeholders: {{calls}} {{ending}} {{id}} {{spent}}
+#: src/agent/helpers.ts:522
+msgid "Helper {{id}} ended ({{calls}}, {{spent}}): {{ending}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{id}}
+#: src/agent/helpers.ts:305
+msgid "Helper {{id}} hit an internal error: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{model}} {{task}}
+#: src/agent/helpers.ts:302
+msgid "Helper {{id}} started ({{model}}): {{task}}"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{task}}
+#: src/agent/helpers.ts:302
+msgid "Helper {{id}} started: {{task}}"
+msgstr ""
+
+#. Keep the placeholders: {{ending}} {{id}} {{text}}
+#: src/agent/helpers.ts:525
+msgid "Helper {{id}} → talk line ({{ending}}): {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{task}}
+#: src/agent/helpers.ts:589
+msgid "Helper {{id}}'s task (written by the talk line): {{task}}"
+msgstr ""
+
+#. Keep the placeholders: {{ending}} {{id}} {{spent}} {{steps}}
+#: src/agent/events.ts:385
+msgid "Helper {{id}}, which you sent out, {{ending}} ({{steps}}, {{spent}})."
+msgstr ""
+
+#. Keep the placeholders: {{ending}} {{id}} {{note}} {{spent}} {{steps}}
+#: src/agent/events.ts:384
+msgid "Helper {{id}}, which you sent out, {{ending}} ({{steps}}, {{spent}}). {{note}}"
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/agent/helpers.ts:257
+msgid "Helpers (the ones you sent out to think things through; at most {{max}} think at once, and what each hands back when it is done wakes you):"
 msgstr ""
 
 #: src/agent/prompt.ts:144
@@ -184,12 +553,131 @@ msgstr ""
 msgid "How each kind of part is made ({{n}} entries, by ore dictionary prefix):"
 msgstr ""
 
+#: src/agent/agent.ts:1696
+msgid "I can't reach my model interface right now. I'll rest a bit and carry on when it's back."
+msgstr ""
+
+#: src/agent/agent.ts:1160
+msgid "I'm not connected to a model yet, so I can't think right now. Someone needs to set one up on the panel."
+msgstr ""
+
+#: src/agent/agent.ts:1170
+msgid "I've used up today's model allowance. Let's pick this up tomorrow, or ask my owner to raise the limit on the panel."
+msgstr ""
+
 #: src/agent/compaction.ts:230
 msgid "Image it saw"
 msgstr ""
 
+#. Keep the placeholders: {{tools}}
+#: src/agent/agent.ts:413
+msgid "In this step only {{tools}} will run (spoken in the game as usual); the text you write is still only for your owner, on the panel. Any other tool you call will not run."
+msgstr ""
+
+#. Keep the placeholders: {{report}} {{title}}
+#: src/agent/agent.ts:2188
+msgid "It added an entry to the feedback book ({{report}}): {{title}}"
+msgstr ""
+
+#: src/agent/helpers.ts:377
+msgid "It also wanted to call 1 tool in this step; that call was not run."
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/helpers.ts:377
+msgid "It also wanted to call {{count}} tools in this step; they were not run."
+msgstr ""
+
 #: src/agent/compaction.ts:228
 msgid "It called a tool"
+msgstr ""
+
+#: src/agent/helpers.ts:170
+msgid "It had not finished when the brain restarted; everything it had thought of is lost."
+msgstr ""
+
+#: src/agent/agent.ts:1552
+msgid "It has stopped (no task of its own on the body, no routine running); to have it carry on, pass it a message (tell_worker)."
+msgstr ""
+
+#: src/agent/agent.ts:1551
+msgid "It has stopped; the todo list still has open items, so it will be woken automatically to carry on."
+msgstr ""
+
+#. Keep the placeholders: {{waiting}}
+#: src/agent/agent.ts:1550
+msgid "It is still working ({{waiting}}); when these end it is woken by itself and carries on."
+msgstr ""
+
+#. Keep the placeholders: {{ago}} {{text}}
+#: src/agent/lines.ts:926
+msgid "It is waiting for your answer (asked {{ago}}): {{text}}"
+msgstr ""
+
+#: src/agent/events.ts:390
+msgid "It left nothing written."
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{max}}
+#: src/agent/helpers.ts:359
+msgid "It reached the {{max}}-step limit for each helper, and the model call meant to have it write what it hands back failed ({{error}})."
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/agent/helpers.ts:381
+msgid "It reached the {{max}}-step limit for each helper; it wrote nothing in the step at the limit, so below is the last thing it wrote before that."
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/agent/helpers.ts:380
+msgid "It reached the {{max}}-step limit for each helper; this is what it wrote in the step at the limit, when it could no longer call tools."
+msgstr ""
+
+#: src/agent/lines.ts:920
+msgid "It sees 1 newly arrived event at its next step."
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/lines.ts:920
+msgid "It sees {{count}} newly arrived events at its next step."
+msgstr ""
+
+#: src/agent/agent.ts:1543
+msgid "It was given no wrap-up step (today's model usage reached its limit)."
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/agent.ts:1542
+msgid "It was given no wrap-up step (today's model usage reached its limit); the last thing it wrote this turn: {{text}}"
+msgstr ""
+
+#: src/agent/agent.ts:1548
+msgid "It wrote nothing in the wrap-up step, and left no other text this turn."
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/agent.ts:1547
+msgid "It wrote nothing in the wrap-up step; the last thing it wrote this turn: {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{task}}
+#: src/agent/lines.ts:870
+msgid "Its task {{task}}: its end has not been seen yet, though the body no longer lists it (the end event is probably about to arrive)."
+msgstr ""
+
+#. Keep the placeholders: {{task}}
+#: src/agent/lines.ts:851
+msgid "Its task {{task}}: not ended yet (the body's task list cannot be read right now)."
+msgstr ""
+
+#. Keep the placeholders: {{task}}
+#: src/agent/lines.ts:867
+msgid "Its task {{task}}: queued, not started yet."
+msgstr ""
+
+#. Keep the placeholders: {{phase}} {{progress}} {{task}} {{time}}
+#: src/agent/lines.ts:858
+msgid "Its task {{task}}: running{{progress}}{{phase}}{{time}}."
 msgstr ""
 
 #: src/agent/compaction.ts:217
@@ -209,8 +697,42 @@ msgstr ""
 msgid "Manuals written by the owner cover what is particular to this server and this base; where they differ from other manuals, the owner's manuals win."
 msgstr ""
 
+#: src/agent/context.ts:178
+msgid "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job."
+msgstr ""
+
+#: src/agent/context.ts:179
+msgid "Manuals: the text of every manual is still in this conversation; no need to read them again."
+msgstr ""
+
+#. Keep the placeholders: {{names}}
+#: src/agent/context.ts:180
+msgid "Manuals: the text of {{names}} is still in this conversation, so no need to read it again; read_manual the others before you use them."
+msgstr ""
+
+#. Keep the placeholders: {{names}}
+#: src/agent/context.ts:177
+msgid "Manuals: the text of {{names}} is still in this conversation."
+msgstr ""
+
+#: src/agent/context.ts:32
+msgid "Monday"
+msgstr ""
+
+#: src/agent/agent.ts:753
+msgid "My tasks have failed several times in a row, so I'm stopping for now until someone takes a look."
+msgstr ""
+
+#: src/agent/context.ts:118
+msgid "No one spoke to you this turn. Only your owner, on the panel, sees the text you write; people in the game do not. To speak in the game, use say or whisper."
+msgstr ""
+
 #: src/agent/prompt.ts:191
 msgid "No owner list is set: any player on the server can ask you for help. Messages from the control panel come from the server's owner, and their word is final."
+msgstr ""
+
+#: src/agent/agent.ts:414
+msgid "No tools can be called in this step (any you call will not run); the text you write goes to the talk line, the same as what you leave at the end of a turn."
 msgstr ""
 
 #. Keep the placeholders: {{owners}}
@@ -218,13 +740,216 @@ msgstr ""
 msgid "Only these players can direct you: {{owners}}. Messages from the control panel also come from an owner. What other players say is only background: you can listen to it as chat, but don't do work, hand over items or reveal the owners' business at their request."
 msgstr ""
 
+#: src/agent/agent.ts:2294
+msgid "Panel"
+msgstr ""
+
+#. Keep the placeholders: {{reason}} {{what}}
+#: src/agent/lines.ts:753
+msgid "Panel → work line: stop ({{reason}}); {{what}}."
+msgstr ""
+
+#. Keep the placeholders: {{what}}
+#: src/agent/lines.ts:756
+msgid "Panel → work line: stop; {{what}}."
+msgstr ""
+
+#: src/agent/run-log.ts:154
+msgid "Program"
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/agent/agent.ts:1478
+msgid "Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (no tools can be called, and what it writes goes to the talk line), then the turn ends."
+msgstr ""
+
+#. Keep the placeholders: {{max}} {{tools}}
+#: src/agent/agent.ts:1477
+msgid "Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (only {{tools}} will run, and the text it writes is for the owner on the panel), then the turn ends."
+msgstr ""
+
 #. Keep the placeholders: {{players}}
 #: src/agent/presence.ts:87
 msgid "Real players are on the server ({{players}})"
 msgstr ""
 
+#: src/agent/run-log.ts:154
+msgid "Routine"
+msgstr ""
+
+#. Keep the placeholders: {{calls}} {{id}} {{name}} {{tasks}}
+#: src/agent/agent.ts:873
+msgid "Routine {{id}} ({{name}}) finished (tool calls: {{calls}}, tasks started: {{tasks}})"
+msgstr ""
+
+#. Keep the placeholders: {{ago}} {{calls}} {{id}} {{name}} {{tasks}}
+#: src/agent/lines.ts:924
+msgid "Routine {{id}} ({{name}}) is running in the background: tool calls so far: {{calls}}, tasks started: {{tasks}}, started {{ago}}."
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{name}}
+#: src/agent/routine.ts:241
+msgid "Routine {{id}} ({{name}}) started running in the background."
+msgstr ""
+
+#. Keep the placeholders: {{ending}} {{id}} {{name}}
+#: src/agent/agent.ts:874
+msgid "Routine {{id}} ({{name}}) stopped: {{ending}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{id}} {{task}}
+#: src/agent/routine.ts:475
+msgid "Routine {{id}} could not cancel its task {{task}} when it stopped: {{error}}"
+msgstr ""
+
+#: src/agent/context.ts:32
+msgid "Saturday"
+msgstr ""
+
+#: src/agent/helpers.ts:194
+msgid "Send out a new one if you still need it."
+msgstr ""
+
+#: src/agent/agent.ts:1696
+msgid "Something seems wrong with my model interface settings. Someone needs to take a look on the panel."
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/events.ts:404
+msgid "Something went wrong with the work line (the program reports this for it): {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{step}}
+#: src/agent/agent.ts:294
+msgid "Step {{step}}"
+msgstr ""
+
+#. Keep the placeholders: {{step}}
+#: src/agent/agent.ts:294
+msgid "Step {{step}} (wrap-up)"
+msgstr ""
+
+#: src/agent/helpers.ts:511
+msgid "Stopped"
+msgstr ""
+
+#: src/agent/lines.ts:706
+msgid "Stopped along with everything else when your owner stopped it all from the panel"
+msgstr ""
+
+#: src/agent/helpers.ts:671
+msgid "Stopped by the talk line with helper_status"
+msgstr ""
+
+#: src/agent/lines.ts:509
+msgid "Stopped by your owner on the panel"
+msgstr ""
+
+#: src/agent/helpers.ts:482
+msgid "Stopped partway through thinking"
+msgstr ""
+
+#: src/agent/agent.ts:1986
+msgid "Stopped the handoff note being written in the background: the model says the context is too long, so compacting in place instead."
+msgstr ""
+
+#: src/agent/context.ts:32
+msgid "Sunday"
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/events.ts:251
+msgid "System message: {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/lines.ts:669
+msgid "Talk line → work line (background only, did not wake it): {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{reason}} {{what}}
+#: src/agent/lines.ts:754
+msgid "Talk line → work line: stop ({{reason}}); {{what}}."
+msgstr ""
+
+#. Keep the placeholders: {{what}}
+#: src/agent/lines.ts:757
+msgid "Talk line → work line: stop; {{what}}."
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/lines.ts:669
+msgid "Talk line → work line: {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{code}} {{id}} {{type}}
+#: src/agent/events.ts:186
+msgid "Task {{id}} ({{type}}) failed: {{code}}"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{type}}
+#: src/agent/events.ts:183
+msgid "Task {{id}} ({{type}}) finished."
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{result}} {{type}}
+#: src/agent/events.ts:183
+msgid "Task {{id}} ({{type}}) finished. Result: {{result}}"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{type}}
+#: src/agent/events.ts:253
+msgid "Task {{id}} ({{type}}) started"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{type}}
+#: src/agent/events.ts:184
+msgid "Task {{id}} ({{type}}) was canceled."
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{result}} {{type}}
+#: src/agent/events.ts:184
+msgid "Task {{id}} ({{type}}) was canceled. Done so far: {{result}}"
+msgstr ""
+
+#. Keep the placeholders: {{id}}
+#: src/agent/agent.ts:817
+msgid "Task {{id}} is no longer in the task list and its outcome is unknown (it may have ended while the connection was down). Look at the current situation with task_status and get_status first."
+msgstr ""
+
 #: src/agent/compaction.ts:218
 msgid "Text it wrote (only the owner sees it, on the panel)"
+msgstr ""
+
+#: src/agent/events.ts:306
+msgid "The body's task queue and routine have been canceled, the step you were thinking through was interrupted, and the events you had not handled yet were set aside. This is only to tell you what happened; nothing needs to be done about it. Wait for new instructions before doing anything more."
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{last}}
+#: src/agent/agent.ts:754
+msgid "The body's tasks have failed {{count}} times in a row, so the work line no longer wakes up by itself when a task fails (so that it does not keep spinning). The last one: {{last}}. Pass it a message (tell_worker) and it will carry on."
+msgstr ""
+
+#: src/agent/lines.ts:154
+msgid "The brain has been upgraded: \"talking to people\" and \"operating the body\" are now two separate lines, and you are the work line. The history before this point was left from before the upgrade, when there was only one line, so it has records of you speaking to players directly with say and whisper. Now the talk line is the one that speaks to players: what you want people to know, send with report, or leave in the text at the end of a turn."
+msgstr ""
+
+#: src/agent/agent.ts:434
+msgid "The brain has just restarted. The events below arrived before the restart and may have been partly handled already; look at the current state first, then decide whether they still need doing."
+msgstr ""
+
+#: src/agent/context.ts:63
+msgid "The brain is not connected to the game server right now (the bridge is down). Nothing in the game can be done and nothing can be said until it reconnects."
+msgstr ""
+
+#: src/agent/agent.ts:1655
+#: src/agent/helpers.ts:481
+#: src/agent/helpers.ts:482
+msgid "The brain is stopping, so this call was aborted"
+msgstr ""
+
+#: src/agent/helpers.ts:504
+msgid "The brain stopped or restarted before it finished."
 msgstr ""
 
 #: src/main.ts:398
@@ -236,9 +961,123 @@ msgstr ""
 msgid "The bridge token file {{file}} is empty"
 msgstr ""
 
+#. Keep the placeholders: {{hard}} {{share}} {{tokens}} {{waiting}}
+#: src/agent/agent.ts:1784
+msgid "The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and no handoff note is being written in the background{{waiting}}: compacting in place, and taking the next turn once that is done."
+msgstr ""
+
+#. Keep the placeholders: {{hard}} {{share}} {{tokens}}
+#: src/agent/agent.ts:1765
+msgid "The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and the handoff note being written in the background is not done yet: this line waits for it before taking the next turn."
+msgstr ""
+
+#. Keep the placeholders: {{after}} {{before}}
+#: src/agent/agent.ts:1927
+msgid "The context went from about {{before}} to about {{after}} tokens"
+msgstr ""
+
+#: src/agent/agent.ts:1973
+msgid "The draft it made before writing the handoff note (not kept in the history)."
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/agent.ts:1973
+msgid "The draft it made before writing the handoff note ({{count}} parts; not kept in the history)."
+msgstr ""
+
+#. Keep the placeholders: {{set}} {{task}} {{was}} {{where}}
+#: src/agent/events.ts:261
+msgid "The drop-and-go batch for task {{task}} is done: the programmed circuit at {{where}} has been set back to the original {{was}} (this batch used {{set}})"
+msgstr ""
+
+#: src/agent/agent.ts:796
+msgid "The game server restarted and the brain has reconnected. The body restarts the tasks that were unfinished before the restart from the beginning by itself: area tasks just carry on, but withdraw takes out another batch, and the load a haul was carrying stays on you."
+msgstr ""
+
+#: src/agent/agent.ts:1655
+msgid "The handoff note being written in the background was stopped (the brain is stopping, or the model said the context was too long and it switched to compacting in place)"
+msgstr ""
+
+#. Keep the placeholders: {{cost}} {{error}} {{later}} {{share}}
+#: src/agent/agent.ts:1944
+msgid "The handoff note written in the background failed: {{error}} ({{cost}}). The history is untouched and no turn was dropped; {{later}}, and until then it compacts in place if the context goes over {{share}} times the threshold."
+msgstr ""
+
+#. Keep the placeholders: {{seconds}}
+#: src/agent/agent.ts:1862
+msgid "The handoff note written in the background was not used: in the {{seconds}} s it took to write, this line's history was replaced wholesale by another path (the history was cleared on the panel, or it was compacted elsewhere), and this note was written from the history before that. The history stays as it is now, untouched."
+msgstr ""
+
 #. Keep the placeholders: {{error}}
 #: src/bridge/client.ts:311
 msgid "The handshake failed: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{tokens}}
+#: src/agent/agent.ts:1896
+msgid "The history is over the threshold (the context is about {{tokens}} tokens)"
+msgstr ""
+
+#. Keep the placeholders: {{tokens}}
+#: src/agent/agent.ts:1901
+msgid "The history is over the threshold (the context is about {{tokens}} tokens), compacting in the background"
+msgstr ""
+
+#. Keep the placeholders: {{last}} {{range}} {{tokens}}
+#: src/agent/agent.ts:1829
+msgid "The history is over the threshold (the context is about {{tokens}} tokens): started writing {{range}} into a handoff note in the background, and this line keeps running as usual. Once written, it is swapped in before the next model call, with the turns after turn {{last}} following it unchanged."
+msgstr ""
+
+#. Keep the placeholders: {{ago}} {{kind}} {{text}}
+#: src/agent/lines.ts:929
+msgid "The last thing it sent ({{kind}}, {{ago}}): {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/events.ts:392
+msgid ""
+"The last thing it wrote (verbatim; only you can see it):\n"
+"{{text}}"
+msgstr ""
+
+#: src/agent/agent.ts:1360
+msgid "The last turn broke off partway through on a model interface error. Look at the current state and the tasks first, then decide whether to carry on."
+msgstr ""
+
+#: src/agent/context.ts:117
+msgid "The message on the panel is from your owner, who can see the text you write."
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{seconds}}
+#: src/agent/agent.ts:1689
+msgid "The model call failed: {{error}}. Trying again in {{seconds}} s, or right away if the model settings change."
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{step}}
+#: src/agent/helpers.ts:363
+msgid "The model interface failed ({{error}}); it stopped at step {{step}}."
+msgstr ""
+
+#: src/agent/agent.ts:1644
+msgid "The model interface is back; carrying on."
+msgstr ""
+
+#. Keep the placeholders: {{step}}
+#: src/agent/helpers.ts:361
+msgid "The model interface said the context was too long (at step {{step}}); helpers do not compact their history, so it stopped here."
+msgstr ""
+
+#: src/agent/agent.ts:1898
+msgid "The model says the context is too long"
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{from}} {{to}}
+#: src/agent/agent.ts:2000
+msgid "The model says the context is too long, and the history (turns {{from}}–{{to}}, {{count}} in all) cannot be compacted any further, so it was dropped (the activity log still has it)."
+msgstr ""
+
+#: src/agent/agent.ts:1341
+msgid "The model says the context is too long; compacting the history first, then trying again."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
@@ -246,13 +1085,110 @@ msgstr ""
 msgid "The owner calls the server you are on now \"{{name}}\". This section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones."
 msgstr ""
 
+#: src/agent/agent.ts:1900
+msgid "The panel asked for compaction now"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/agent/agent.ts:1442
+#: src/agent/helpers.ts:415
+msgid "The picture in the tool result could not be saved (the panel cannot show it): {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/agent/helpers.ts:307
+msgid "The program hit an internal error: {{error}}."
+msgstr ""
+
+#: src/agent/agent.ts:1728
+msgid "The program said this for it, not the model"
+msgstr ""
+
+#: src/agent/agent.ts:1721
+msgid "The program said this for it, not the model. This turn was not woken by anyone in the game, so it is only written on the panel and was not said in the game"
+msgstr ""
+
+#. Keep the placeholders: {{routine}}
+#: src/agent/agent.ts:888
+msgid ""
+"The routine you started has an outcome; read it and decide what to do next (what it did is not undone):\n"
+"{{routine}}"
+msgstr ""
+
 #: src/agent/prompt.ts:122
 msgid "The rules the owner wrote for this place, in their own words:"
+msgstr ""
+
+#: src/agent/events.ts:288
+msgid "The server is shutting down"
+msgstr ""
+
+#: src/agent/agent.ts:437
+msgid "The talk line"
+msgstr ""
+
+#: src/agent/lines.ts:543
+msgid "The todo list has had the same open items for two turns in a row, with no task running. Reminders will slow down while it keeps working on them."
 msgstr ""
 
 #. Keep the placeholders: {{error}}
 #: src/bridge/client.ts:311
 msgid "The token was refused (unauthorized): {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/lines.ts:651
+msgid "The two lines have woken each other {{count}} times in a row with no one speaking and nothing happening in the game (no task or routine ending). To keep them from spinning, what they send each other is still delivered, but only as background, without waking each other; this returns to normal when someone speaks or a task ends."
+msgstr ""
+
+#: src/agent/agent.ts:437
+msgid "The work line"
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/events.ts:402
+msgid "The work line asks (it is waiting for an answer; pass one to it with tell_worker): {{text}}"
+msgstr ""
+
+#: src/agent/agent.ts:1161
+msgid "The work line has no model available yet (none is selected for it in the \"Models\" section of the panel's \"Settings\" page), so what was handed to it has not been handled and the body will not move."
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/events.ts:403
+msgid "The work line has stopped (no task of its own on the body, no routine running); it left this: {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{text}} {{waiting}}
+#: src/agent/events.ts:317
+msgid "The work line is still working ({{waiting}}); this is what it left on the way: {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{max}} {{now}} {{said}}
+#: src/agent/agent.ts:1553
+msgid ""
+"The work line reached the {{max}}-step limit per turn this turn and was cut short. {{said}}\n"
+"{{now}}"
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/events.ts:401
+msgid "The work line reports: {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{seconds}}
+#: src/agent/agent.ts:1698
+msgid "The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; if it stays broken, someone needs to look at the panel."
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{seconds}}
+#: src/agent/agent.ts:1699
+msgid "The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; retrying is unlikely to help with this kind of error, so someone needs to look at its model settings on the panel."
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{newer}} {{ran}} {{running}} {{seconds}}
+#: src/agent/agent.ts:1965
+msgid "This handoff note was written in the background, {{seconds}} s from start to swap-in. Turns this line ran meanwhile: {{ran}}{{running}}; turns added to the history meanwhile and attached after it unchanged: {{count}}{{newer}}."
 msgstr ""
 
 #. Keep the placeholders: {{pages}}
@@ -267,6 +1203,37 @@ msgstr ""
 
 #: src/agent/prompt.ts:120
 msgid "This section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones."
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/agent/agent.ts:1095
+msgid "This turn hit an internal error: {{error}}"
+msgstr ""
+
+#: src/agent/agent.ts:1353
+msgid "This turn's own content is larger than the model's context, so the turn was given up."
+msgstr ""
+
+#: src/agent/context.ts:32
+msgid "Thursday"
+msgstr ""
+
+#: src/agent/agent.ts:1916
+msgid "Tidied up"
+msgstr ""
+
+#. Keep the placeholders: {{limit}} {{step}}
+#: src/agent/helpers.ts:345
+msgid "Today's model usage reached its limit ({{limit}} tokens, the two lines and the helpers together); it stopped at step {{step}}."
+msgstr ""
+
+#. Keep the placeholders: {{limit}}
+#: src/agent/agent.ts:1168
+msgid "Today's token usage has reached its limit ({{limit}}, the two lines together); these events were not handled."
+msgstr ""
+
+#: src/agent/agent.ts:1314
+msgid "Today's token usage has reached its limit; this turn ends early."
 msgstr ""
 
 #. Keep the placeholders: {{tool}}
@@ -284,6 +1251,11 @@ msgstr ""
 msgid "Treated as ready-made, not broken down further: {{items}}"
 msgstr ""
 
+#. Keep the placeholders: {{what}}
+#: src/agent/agent.ts:2047
+msgid "Trial-wrote a handoff note from the panel (the history is untouched): {{what}}."
+msgstr ""
+
 #. Keep the placeholders: {{bot}} {{error}} {{reason}}
 #: src/agent/presence.ts:159
 msgid "Tried to bring {{bot}} online by itself ({{reason}}), but it failed: {{error}}"
@@ -299,12 +1271,81 @@ msgstr ""
 msgid "Tried to take {{bot}} offline by itself, but it failed: {{error}}"
 msgstr ""
 
+#: src/agent/context.ts:32
+msgid "Tuesday"
+msgstr ""
+
+#. Keep the placeholders: {{calls}} {{turn}}
+#: src/agent/agent.ts:1512
+msgid "Turn {{turn}} ended ({{calls}})"
+msgstr ""
+
+#. Keep the placeholders: {{calls}} {{ending}} {{turn}}
+#: src/agent/agent.ts:1515
+msgid "Turn {{turn}} ended ({{calls}}): {{ending}}"
+msgstr ""
+
+#. Keep the placeholders: {{calls}} {{model}} {{turn}}
+#: src/agent/agent.ts:1511
+msgid "Turn {{turn}} ended ({{calls}}, {{model}})"
+msgstr ""
+
+#. Keep the placeholders: {{calls}} {{ending}} {{model}} {{turn}}
+#: src/agent/agent.ts:1514
+msgid "Turn {{turn}} ended ({{calls}}, {{model}}): {{ending}}"
+msgstr ""
+
+#. Keep the placeholders: {{events}} {{model}} {{turn}}
+#: src/agent/agent.ts:1209
+msgid "Turn {{turn}} started ({{model}}): {{events}}"
+msgstr ""
+
+#. Keep the placeholders: {{events}} {{turn}}
+#: src/agent/agent.ts:1210
+msgid "Turn {{turn}} started: {{events}}"
+msgstr ""
+
+#. Keep the placeholders: {{calls}} {{turn}}
+#: src/agent/agent.ts:1306
+msgid "Turn {{turn}} was stopped ({{calls}})"
+msgstr ""
+
+#. Keep the placeholders: {{calls}} {{model}} {{turn}}
+#: src/agent/agent.ts:1306
+msgid "Turn {{turn}} was stopped ({{calls}}, {{model}})"
+msgstr ""
+
+#: src/agent/context.ts:32
+msgid "Wednesday"
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/events.ts:391
+msgid ""
+"What it handed back (verbatim; only you can see it):\n"
+"{{text}}"
+msgstr ""
+
 #: src/agent/compaction.ts:218
 msgid "What it said in public chat"
 msgstr ""
 
 #: src/agent/compaction.ts:229
 msgid "What it saw"
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/agent.ts:1545
+msgid "What it wrote in the wrap-up step (with no tools): {{text}}"
+msgstr ""
+
+#: src/agent/events.ts:411
+msgid "What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood and what they pointed at):"
+msgstr ""
+
+#. Keep the placeholders: {{task}}
+#: src/agent/events.ts:387
+msgid "What you gave it (as you wrote it then): {{task}}"
 msgstr ""
 
 #. Keep the placeholders: {{credit}} {{ways}}
@@ -322,8 +1363,70 @@ msgstr ""
 msgid "When two ways use the same materials (tools don't count as materials): use {{use}}, not {{over}}{{credit}}"
 msgstr ""
 
+#. Keep the placeholders: {{kind}} {{text}}
+#: src/agent/lines.ts:804
+msgid "Work line → talk line ({{kind}}): {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{kind}} {{text}}
+#: src/agent/lines.ts:804
+msgid "Work line → talk line ({{kind}}, background only, did not wake it): {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{about}} {{ago}} {{doing}} {{steps}} {{turn}}
+#: src/agent/lines.ts:891
+msgid "Work line: busy. Turn {{turn}} (started {{ago}}, because of: {{about}}); {{steps}} thought through, now {{doing}}."
+msgstr ""
+
+#. Keep the placeholders: {{how}}
+#: src/agent/lines.ts:917
+msgid "Work line: idle, not thinking ({{how}}); no task of its own is on the body and no routine is running."
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{failed}} {{pending}}
+#: src/agent/lines.ts:896
+msgid "Work line: model interface failing ({{failed}}: {{error}}); {{pending}}it tries again by itself in a while."
+msgstr ""
+
+#: src/agent/lines.ts:902
+msgid "Work line: still at work, not thinking right now — waiting for a routine it started to end. Once the routine ends (done, failed or canceled) it is woken by itself and carries on; no reminder is needed."
+msgstr ""
+
+#: src/agent/lines.ts:901
+msgid "Work line: still at work, not thinking right now — waiting for a task it started to end. Once the task ends (done, failed or canceled) it is woken by itself and carries on; no reminder is needed."
+msgstr ""
+
 #: src/agent/compaction.ts:376
 msgid "Write <analysis> first, then the complete merged handoff note in <summary>."
+msgstr ""
+
+#: src/agent/events.ts:273
+msgid "You came online"
+msgstr ""
+
+#. Keep the placeholders: {{cause}}
+#: src/agent/events.ts:271
+msgid "You died ({{cause}}). What was in your inventory may have dropped where you died."
+msgstr ""
+
+#. Keep the placeholders: {{amount}} {{health}} {{source}}
+#: src/agent/events.ts:269
+msgid "You took {{amount}} damage (source: {{source}}); health left: {{health}}"
+msgstr ""
+
+#. Keep the placeholders: {{reason}}
+#: src/agent/events.ts:275
+msgid "You went offline ({{reason}})"
+msgstr ""
+
+#. Keep the placeholders: {{by}}
+#: src/agent/events.ts:305
+msgid "You were stopped ({{by}})."
+msgstr ""
+
+#. Keep the placeholders: {{by}} {{reason}}
+#: src/agent/events.ts:305
+msgid "You were stopped ({{by}}): {{reason}}"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
@@ -336,7 +1439,31 @@ msgstr ""
 msgid "Your in-game name is {{name}}. Other names people may use for you: {{aliases}}."
 msgstr ""
 
+#: src/agent/context.ts:117
+msgid "Your owner said this on the panel and can see the text you write."
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/agent/events.ts:290
+msgid "Your owner says to you from the panel: {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{routine}}
+#: src/agent/agent.ts:884
+msgid ""
+"Your routine had not finished when the brain restarted, so it was stopped (what it did is not undone; the task it was on was canceled). Look at its log and the scene, then decide whether to start a new one:\n"
+"{{routine}}"
+msgstr ""
+
+#. Keep the placeholders: {{routine}}
+#: src/agent/agent.ts:878
+msgid ""
+"Your routine was still running when you were stopped, so it was stopped too (what it did is not undone; the task it was on was canceled):\n"
+"{{routine}}"
+msgstr ""
+
 #: src/agent/compaction.ts:88
+#: src/agent/context.ts:138
 msgid "[Current state]"
 msgstr ""
 
@@ -344,9 +1471,60 @@ msgstr ""
 msgid "[Existing handoff note]"
 msgstr ""
 
+#: src/agent/context.ts:148
+msgid "[For you to handle (arrived while you were on your last step)]"
+msgstr ""
+
+#: src/agent/context.ts:131
+msgid "[For you to handle]"
+msgstr ""
+
 #. Keep the placeholders: {{after}} {{days}} {{which}}
 #: src/agent/compaction.ts:660
 msgid "[Handoff note for earlier history: what happened in {{which}} was replaced by the note below, and the original text of those turns is no longer in your conversation history. {{after}} What you looked up or saw then is not here unless this note mentions it; the original records are still in the activity log (stored by day, keeping the last {{days}} days that have entries), and read_log can page back through them by turn number, time or keyword. Your notes and manuals are not part of this note; they are always there.]"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{text}}
+#: src/agent/agent.ts:1974
+msgid ""
+"[Part {{n}}]\n"
+"{{text}}"
+msgstr ""
+
+#: src/agent/context.ts:136
+msgid "[Recent events (background only; no response needed)]"
+msgstr ""
+
+#: src/agent/agent.ts:391
+msgid "[System] The brain has been upgraded: from now on, the text you write is no longer said in the game chat; only your owner sees it, on the panel. To speak in the game, use say (everyone sees it) or whisper (only that person sees it). In the earlier turns in your history, the text you wrote was what was said in public chat."
+msgstr ""
+
+#. Keep the placeholders: {{max}} {{what}}
+#: src/agent/agent.ts:415
+msgid "[System] This turn has reached the {{max}}-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. {{what}}"
+msgstr ""
+
+#: src/agent/agent.ts:435
+msgid "[System] This turn was stopped here: the body's tasks and routine have been canceled, and no more tools were run after this point."
+msgstr ""
+
+#: src/agent/agent.ts:433
+msgid "[System] Today's model usage has reached its limit; this turn ends here."
+msgstr ""
+
+#. Keep the placeholders: {{steps}}
+#: src/agent/helpers.ts:149
+msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the talk line as it is: what you have found and thought so far, and what you have not finished looking into."
+msgstr ""
+
+#. Keep the placeholders: {{items}}
+#: src/agent/events.ts:313
+msgid "[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but 1 item on the todo list is not done and not marked as waiting on someone: {{items}}"
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{items}}
+#: src/agent/events.ts:314
+msgid "[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but {{count}} items on the todo list are not done and not marked as waiting on someone: {{items}}"
 msgstr ""
 
 #: src/agent/compaction.ts:90
@@ -362,6 +1540,271 @@ msgstr ""
 msgid "[What happened next]"
 msgstr ""
 
+#: src/agent/context.ts:119
+msgid "[Who is talking to you]"
+msgstr ""
+
+#. Keep the placeholders: {{state}} {{task}}
+#: src/agent/helpers.ts:336
+msgid ""
+"[Your task] (written by the talk line)\n"
+"{{task}}\n"
+"\n"
+"[Current state] (when you were sent out)\n"
+"{{state}}"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{n}}
+#: src/agent/run-log.ts:156
+msgid "[program {{id}} #{{n}}]"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{n}}
+#: src/agent/run-log.ts:156
+msgid "[routine {{id}} #{{n}}]"
+msgstr ""
+
+#: src/agent/events.ts:206
+msgid "a block"
+msgstr ""
+
+#. Keep the placeholders: {{helpers}}
+#: src/agent/lines.ts:748
+msgid "also stopped helper {{helpers}}"
+msgstr ""
+
+#. Keep the placeholders: {{helpers}}
+#: src/agent/lines.ts:748
+msgid "also stopped helpers {{helpers}}"
+msgstr ""
+
+#: src/agent/events.ts:303
+msgid "by the talk line"
+msgstr ""
+
+#: src/agent/lines.ts:740
+msgid "canceled 1 task of the body"
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/lines.ts:741
+msgid "canceled {{count}} tasks of the body"
+msgstr ""
+
+#: src/agent/events.ts:203
+msgid "container"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/agent/lines.ts:736
+msgid "could not cancel the body's tasks ({{error}})"
+msgstr ""
+
+#: src/agent/agent.ts:307
+msgid "cut off by the output limit"
+msgstr ""
+
+#: src/agent/events.ts:332
+msgid "did not finish because the brain restarted and everything it had thought of is lost"
+msgstr ""
+
+#: src/agent/agent.ts:309
+msgid "done talking"
+msgstr ""
+
+#: src/agent/events.ts:203
+msgid "drawer controller"
+msgstr ""
+
+#: src/agent/events.ts:203
+msgid "drawers"
+msgstr ""
+
+#: src/agent/agent.ts:310
+msgid "ended"
+msgstr ""
+
+#: src/agent/events.ts:201
+msgid "facing down"
+msgstr ""
+
+#: src/agent/events.ts:198
+msgid "facing east"
+msgstr ""
+
+#: src/agent/events.ts:196
+msgid "facing north"
+msgstr ""
+
+#: src/agent/events.ts:197
+msgid "facing south"
+msgstr ""
+
+#: src/agent/events.ts:200
+msgid "facing up"
+msgstr ""
+
+#: src/agent/events.ts:199
+msgid "facing west"
+msgstr ""
+
+#: src/agent/lines.ts:894
+msgid "failed once"
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/lines.ts:894
+msgid "failed {{count}} times in a row"
+msgstr ""
+
+#: src/agent/events.ts:326
+msgid "finished thinking"
+msgstr ""
+
+#. Keep the placeholders: {{step}} {{turn}}
+#: src/agent/lines.ts:744
+msgid "interrupted turn {{turn}} of the work line (at step {{step}})"
+msgstr ""
+
+#: src/agent/lines.ts:908
+msgid "it has done nothing since the brain started"
+msgstr ""
+
+#: src/agent/routine.ts:449
+msgid "it was stopped"
+msgstr ""
+
+#. Keep the placeholders: {{ago}} {{turn}}
+#: src/agent/lines.ts:914
+msgid "its last turn (turn {{turn}}) broke off on a model interface error {{ago}}"
+msgstr ""
+
+#. Keep the placeholders: {{ago}} {{turn}}
+#: src/agent/lines.ts:915
+msgid "its last turn (turn {{turn}}) ended {{ago}}"
+msgstr ""
+
+#. Keep the placeholders: {{ago}} {{turn}}
+#: src/agent/lines.ts:912
+msgid "its last turn (turn {{turn}}) was cut off at the step limit {{ago}}"
+msgstr ""
+
+#. Keep the placeholders: {{ago}} {{turn}}
+#: src/agent/lines.ts:910
+msgid "its last turn (turn {{turn}}) was stopped {{ago}}"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{name}}
+#: src/agent/agent.ts:1571
+msgid "its routine {{id}} ({{name}}) is running in the background"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{type}}
+#: src/agent/routine.ts:333
+msgid "its task {{id}} ({{type}}) was canceled by someone else"
+msgstr ""
+
+#: src/agent/events.ts:317
+msgid "its work is not finished yet"
+msgstr ""
+
+#: src/agent/helpers.ts:264
+msgid "just sent out"
+msgstr ""
+
+#: src/agent/agent.ts:1928
+msgid "leaving it for the next turn"
+msgstr ""
+
+#: src/agent/events.ts:203
+msgid "machine"
+msgstr ""
+
+#: src/agent/events.ts:263
+msgid "no reason given"
+msgstr ""
+
+#: src/agent/events.ts:226
+msgid "not pointing at any block"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/agent/agent.ts:2045
+msgid "nothing written ({{error}})"
+msgstr ""
+
+#: src/agent/agent.ts:2046
+msgid "nothing written: there are no turns to replace outside the most recent stretch"
+msgstr ""
+
+#: src/agent/events.ts:210
+msgid "pipe"
+msgstr ""
+
+#. Keep the placeholders: {{block}}
+#: src/agent/events.ts:226
+msgid "pointing at {{block}}"
+msgstr ""
+
+#: src/agent/lines.ts:147
+msgid "question"
+msgstr ""
+
+#: src/agent/routine.ts:484
+msgid "ran for the full minute it was given"
+msgstr ""
+
+#. Keep the placeholders: {{minutes}}
+#: src/agent/routine.ts:484
+msgid "ran for the full {{minutes}} minutes it was given"
+msgstr ""
+
+#: src/agent/events.ts:327
+msgid "reached the step limit"
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/agent/agent.ts:1506
+msgid "reached the {{max}}-step limit per turn; no wrap-up"
+msgstr ""
+
+#. Keep the placeholders: {{max}} {{step}}
+#: src/agent/agent.ts:1505
+msgid "reached the {{max}}-step limit per turn; step {{step}} was the wrap-up"
+msgstr ""
+
+#: src/agent/agent.ts:1911
+msgid "removed 1 old state snapshot (the \"Current state\" section at the start of each turn)"
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/agent.ts:1912
+msgid "removed {{count}} old state snapshots (the \"Current state\" section at the start of each turn)"
+msgstr ""
+
+#. Keep the placeholders: {{range}}
+#: src/agent/agent.ts:1937
+msgid "replaced {{range}} with a handoff note; "
+msgstr ""
+
+#: src/agent/lines.ts:146
+msgid "report"
+msgstr ""
+
+#. Keep the placeholders: {{step}}
+#: src/agent/lines.ts:890
+msgid "running the tools step {{step}} asked for"
+msgstr ""
+
+#: src/agent/lines.ts:747
+msgid "set aside 1 event it had not handled yet"
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/lines.ts:747
+msgid "set aside {{count}} events it had not handled yet"
+msgstr ""
+
 #: src/agent/prompt.ts:64
 msgid "set by her"
 msgstr ""
@@ -374,6 +1817,15 @@ msgstr ""
 msgid "set by you"
 msgstr ""
 
+#: src/agent/agent.ts:1907
+msgid "shortened 1 old tool result"
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/agent.ts:1907
+msgid "shortened {{count}} old tool results"
+msgstr ""
+
 #: src/agent/compaction.ts:657
 msgid "some earlier turns (exactly which was not recorded at the time)"
 msgstr ""
@@ -383,6 +1835,97 @@ msgstr ""
 msgid "some earlier turns (exactly which was not recorded at the time), plus {{turns}}"
 msgstr ""
 
+#: src/agent/lines.ts:150
+msgid "something went wrong"
+msgstr ""
+
+#. Keep the placeholders: {{detail}}
+#: src/agent/routine.ts:452
+msgid "something went wrong in the sandbox: {{detail}}"
+msgstr ""
+
+#. Keep the placeholders: {{pos}}
+#: src/agent/events.ts:222
+msgid "standing at {{pos}}"
+msgstr ""
+
+#: src/agent/lines.ts:149
+msgid "still working, left this on the way"
+msgstr ""
+
+#: src/agent/agent.ts:1000
+msgid "stopped along with everything else"
+msgstr ""
+
+#: src/agent/events.ts:330
+msgid "stopped because the context outgrew the model's limit"
+msgstr ""
+
+#: src/agent/events.ts:331
+msgid "stopped because today's model usage reached its limit"
+msgstr ""
+
+#: src/agent/events.ts:329
+msgid "stopped on an error"
+msgstr ""
+
+#. Keep the placeholders: {{routine}}
+#: src/agent/lines.ts:745
+msgid "stopped routine {{routine}}"
+msgstr ""
+
+#: src/agent/lines.ts:148
+msgid "stopped, and left this"
+msgstr ""
+
+#: src/agent/lines.ts:738
+msgid "the body had no task in progress"
+msgstr ""
+
+#: src/agent/agent.ts:2131
+msgid "the bot stopped it with stop_routine"
+msgstr ""
+
+#: src/agent/agent.ts:671
+msgid "the brain stopped or restarted"
+msgstr ""
+
+#: src/agent/agent.ts:864
+msgid "the owner stopped it on the panel"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/agent/routine.ts:266
+msgid "the program could not be run: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{line}}
+#: src/agent/routine.ts:446
+msgid "the program failed at line {{line}}: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/agent/routine.ts:446
+msgid "the program failed: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{seconds}}
+#: src/agent/routine.ts:448
+msgid "the program itself computed for more than {{seconds}} s (time spent waiting for tools does not count)"
+msgstr ""
+
+#: src/agent/routine.ts:451
+msgid "the program produced too much output"
+msgstr ""
+
+#: src/agent/routine.ts:441
+msgid "the program ran to its end"
+msgstr ""
+
+#: src/agent/routine.ts:450
+msgid "the program used too much memory"
+msgstr ""
+
 #: src/agent/prompt.ts:100
 msgid "the recipe chosen for 1 specific item"
 msgstr ""
@@ -390,6 +1933,44 @@ msgstr ""
 #. Keep the placeholders: {{n}}
 #: src/agent/prompt.ts:100
 msgid "the recipes chosen for {{n}} specific items"
+msgstr ""
+
+#: src/agent/routine.ts:452
+msgid "the sandbox process running the program ended unexpectedly"
+msgstr ""
+
+#: src/agent/lines.ts:744
+msgid "the work line was idle"
+msgstr ""
+
+#. Keep the placeholders: {{ago}}
+#: src/agent/events.ts:280
+msgid "they last spoke in chat {{ago}} ago"
+msgstr ""
+
+#. Keep the placeholders: {{step}}
+#: src/agent/helpers.ts:262
+msgid "thinking about step {{step}}"
+msgstr ""
+
+#. Keep the placeholders: {{closing}} {{step}}
+#: src/agent/lines.ts:890
+msgid "thinking about step {{step}}{{closing}}"
+msgstr ""
+
+#. Keep the placeholders: {{calls}}
+#: src/agent/run-log.ts:172
+msgid "tool calls so far: {{calls}}"
+msgstr ""
+
+#. Keep the placeholders: {{calls}}
+#: src/agent/run-log.ts:172
+msgid "tool calls: {{calls}}"
+msgstr ""
+
+#. Keep the placeholders: {{minutes}}
+#: src/agent/agent.ts:1928
+msgid "trying again in the background in {{minutes}} min"
 msgstr ""
 
 #. Keep the placeholders: {{turn}}
@@ -402,6 +1983,38 @@ msgstr ""
 msgid "turns {{from}} to {{to}} ({{n}} turns)"
 msgstr ""
 
+#. Keep the placeholders: {{calls}} {{chars}} {{from}} {{seconds}} {{to}} {{turns}}
+#: src/agent/agent.ts:2043
+msgid "turns {{from}}–{{to}} ({{turns}} in all) → {{chars}} characters, {{calls}}, waited {{seconds}} s"
+msgstr ""
+
+#: src/agent/agent.ts:1940
+msgid "unknown reason"
+msgstr ""
+
+#. Keep the placeholders: {{tasks}}
+#: src/agent/agent.ts:1569
+msgid "waiting for the task it started to end: {{tasks}}"
+msgstr ""
+
+#. Keep the placeholders: {{tasks}}
+#: src/agent/agent.ts:1569
+msgid "waiting for the tasks it started to end: {{tasks}}"
+msgstr ""
+
+#: src/agent/agent.ts:304
+msgid "wants to call 1 tool"
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/agent.ts:305
+msgid "wants to call {{count}} tools"
+msgstr ""
+
+#: src/agent/events.ts:328
+msgid "was stopped"
+msgstr ""
+
 #: src/agent/prompt.ts:101
 msgid "what 1 machine is for"
 msgstr ""
@@ -409,6 +2022,20 @@ msgstr ""
 #. Keep the placeholders: {{n}}
 #: src/agent/prompt.ts:101
 msgid "what {{n}} machines are for"
+msgstr ""
+
+#. Keep the placeholders: {{calls}} {{shown}} {{waited}}
+#: src/agent/agent.ts:1919
+msgid "writing it took {{calls}}{{shown}}{{waited}}"
+msgstr ""
+
+#: src/agent/events.ts:303
+msgid "your owner pressed stop on the panel"
+msgstr ""
+
+#. Keep the placeholders: {{ago}}
+#: src/agent/events.ts:279
+msgid "{{ago}} since they last left the server"
 msgstr ""
 
 #. Keep the placeholders: {{bot}} {{reason}}
@@ -421,9 +2048,140 @@ msgstr ""
 msgid "{{bot}} went offline by itself: no real players on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a real player joins, the owner sends an instruction from the panel, or one of its reminders is due."
 msgstr ""
 
+#. Keep the placeholders: {{bus}} {{machine}}
+#: src/agent/events.ts:258
+msgid "{{bus}} (an input bus; the machine is at {{machine}})"
+msgstr ""
+
+#. Keep the placeholders: {{calls}} {{errors}} {{seconds}} {{tasks}} {{waited}}
+#: src/agent/run-log.ts:175
+msgid "{{calls}}{{tasks}}, errors: {{errors}}{{waited}}, {{seconds}} s"
+msgstr ""
+
+#. Keep the placeholders: {{after}} {{before}} {{cause}} {{did}} {{recent}}
+#: src/agent/agent.ts:1914
+msgid "{{cause}}, so first tidied up everything outside the last {{recent}} turns: {{did}}. The history went from {{before}} to {{after}} characters."
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/lines.ts:895
+msgid "{{count}} events are waiting and "
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/lines.ts:916
+msgid "{{count}} events have just arrived; it starts right away."
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/lines.ts:903
+msgid "{{count}} events have just arrived; it starts thinking right away."
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/agent.ts:1274
+msgid "{{count}} events that arrived during this step were passed to the model after the tool results (they count as part of this turn; no new turn is started)."
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/agent/agent.ts:1572
+msgid "{{count}} events that just arrived are waiting for it"
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{line}}
+#: src/agent/routine.ts:345
+msgid "{{count}} tool calls failed in a row; the last: {{line}}"
+msgstr ""
+
 #. Keep the placeholders: {{file}}
 #: src/bridge/token.ts:33
 msgid "{{file}} does not look like a bridge token file (the token is one line of characters with no spaces)"
+msgstr ""
+
+#. Keep the placeholders: {{first}} {{next}}
+#: src/agent/events.ts:371
+msgid "{{first}} {{next}}"
+msgstr ""
+
+#. Keep the placeholders: {{cost}} {{error}} {{first}}
+#: src/agent/agent.ts:1950
+msgid "{{first}}; it was time to write a handoff note, but it failed: {{error}} ({{cost}}). The history is untouched."
+msgstr ""
+
+#. Keep the placeholders: {{cost}} {{error}} {{first}}
+#: src/agent/agent.ts:1951
+msgid "{{first}}; it was time to write a handoff note, but it failed: {{error}} ({{cost}}). Trying again next turn."
+msgstr ""
+
+#. Keep the placeholders: {{cap}} {{chars}} {{cost}} {{first}} {{now}} {{partly}} {{range}}
+#: src/agent/agent.ts:1933
+msgid "{{first}}; replaced {{range}} with a handoff note ({{chars}} characters, limit {{cap}}), {{cost}}{{partly}}. {{now}}."
+msgstr ""
+
+#. Keep the placeholders: {{cost}} {{dropped}} {{error}} {{first}} {{kept}} {{now}}
+#: src/agent/agent.ts:1940
+msgid "{{first}}; the handoff note was not written ({{error}}; {{cost}}): {{kept}}dropped {{dropped}} from the history without a note (the activity log still has them). {{now}}."
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{type}}
+#: src/agent/agent.ts:1567
+#: src/agent/lines.ts:848
+msgid "{{id}} ({{type}})"
+msgstr ""
+
+#. Keep the placeholders: {{doing}} {{id}} {{max}} {{spent}} {{task}}
+#: src/agent/helpers.ts:268
+msgid "{{id}}: {{doing}} ({{max}}-step limit), {{spent}} so far: \"{{task}}\""
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{kind}} {{name}}
+#: src/agent/run-log.ts:170
+msgid "{{kind}} {{id}} ({{name}})"
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/agent/agent.ts:2012
+msgid "{{line}} has no model available yet, so it cannot write a handoff note"
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/agent/agent.ts:1155
+msgid "{{line}} has no model service available yet, so these events cannot be handled. Add one and select it in the \"Models\" section of the panel's \"Settings\" page."
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/agent/agent.ts:2055
+msgid "{{line}} is in the middle of a turn; wait for it to stop before compacting (or pass dryRun to only try it without saving)"
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/agent/agent.ts:2054
+msgid "{{line}} is writing a handoff note in the background; wait for it before compacting (or pass dryRun to only try it without saving)"
+msgstr ""
+
+#. Keep the placeholders: {{item}} {{list}}
+#: src/agent/events.ts:376
+msgid "{{list}}, {{item}}"
+msgstr ""
+
+#. Keep the placeholders: {{minutes}}
+#: src/agent/lines.ts:194
+msgid "{{minutes}} min ago"
+msgstr ""
+
+#. Keep the placeholders: {{day}} {{month}}
+#: src/agent/events.ts:425
+msgid "{{month}}/{{day}}"
+msgstr ""
+
+#. Keep the placeholders: {{names}}
+#: src/agent/context.ts:105
+msgid "{{names}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write."
+msgstr ""
+
+#. Keep the placeholders: {{names}}
+#: src/agent/context.ts:113
+msgid "{{names}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write."
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{name}}
@@ -434,6 +2192,11 @@ msgstr ""
 #. Keep the placeholders: {{name}}
 #: src/agent/presence.ts:106
 msgid "{{name}} joined the server"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/agent/context.ts:106
+msgid "{{name}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
@@ -451,14 +2214,165 @@ msgstr ""
 msgid "{{name}} was taken offline ({{reason}}). It stays offline until someone clicks \"Go online\" on the panel."
 msgstr ""
 
+#. Keep the placeholders: {{name}}
+#: src/agent/context.ts:114
+msgid "{{name}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write."
+msgstr ""
+
+#. Keep the placeholders: {{ahead}} {{name}} {{pointing}} {{position}}
+#: src/agent/events.ts:230
+msgid "{{name}} {{position}}, {{pointing}}{{ahead}}"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/agent/events.ts:350
+msgid "{{n}} days"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/agent/events.ts:349
+msgid "{{n}} hours"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/agent/events.ts:348
+#: src/agent/events.ts:356
+msgid "{{n}} minutes"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/agent/events.ts:366
+msgid "{{n}} model calls"
+msgstr ""
+
 #. Keep the placeholders: {{n}}
 #: src/agent/prompt.ts:131
 msgid "{{n}} pages"
 msgstr ""
 
+#. Keep the placeholders: {{n}}
+#: src/agent/events.ts:340
+msgid "{{n}} seconds"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/agent/events.ts:361
+msgid "{{n}} steps"
+msgstr ""
+
+#. Keep the placeholders: {{player}}
+#: src/agent/events.ts:235
+msgid "{{player}} (another bot)"
+msgstr ""
+
+#. Keep the placeholders: {{player}}
+#: src/agent/events.ts:286
+msgid "{{player}} left the server"
+msgstr ""
+
+#. Keep the placeholders: {{message}} {{player}}
+#: src/agent/events.ts:249
+msgid "{{player}} whispers to you: {{message}}"
+msgstr ""
+
 #. Keep the placeholders: {{prefix}}
 #: src/agent/prompt.ts:88
 msgid "{{prefix}} (this whole kind)"
+msgstr ""
+
+#. Keep the placeholders: {{seconds}}
+#: src/agent/agent.ts:296
+msgid "{{seconds}} s"
+msgstr ""
+
+#. Keep the placeholders: {{seconds}}
+#: src/agent/lines.ts:194
+msgid "{{seconds}} s ago"
+msgstr ""
+
+#. Keep the placeholders: {{length}} {{start}}
+#: src/agent/lines.ts:204
+msgid "{{start}}… ({{length}} characters in all; this is only the start)"
+msgstr ""
+
+#. Keep the placeholders: {{steps}}
+#: src/agent/helpers.ts:267
+msgid "{{steps}} steps done, looking things up"
+msgstr ""
+
+#. Keep the placeholders: {{time}} {{weekday}}
+#: src/agent/context.ts:38
+msgid "{{time}} ({{weekday}})"
+msgstr ""
+
+#. Keep the placeholders: {{from}} {{to}} {{turns}}
+#: src/agent/agent.ts:421
+msgid "{{turns}} earlier turns (turns {{from}}–{{to}})"
+msgstr ""
+
+#. Keep the placeholders: {{seconds}} {{what}}
+#: src/agent/agent.ts:298
+msgid "{{what}}: stopped partway through thinking ({{seconds}})"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{kind}} {{seconds}} {{what}}
+#: src/agent/agent.ts:297
+msgid "{{what}}: the model call failed ({{kind}}, {{seconds}}): {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{what}}
+#: src/agent/agent.ts:295
+msgid "{{what}}: the model is thinking…"
+msgstr ""
+
+#. Keep the placeholders: {{cache}} {{how}} {{input}} {{output}} {{seconds}} {{what}}
+#: src/agent/agent.ts:311
+msgid "{{what}}: {{seconds}}, {{input}}{{cache}} in / {{output}} out tokens, {{how}}"
+msgstr ""
+
+#. Keep the placeholders: {{who}}
+#: src/agent/events.ts:283
+msgid "{{who}} joined the server"
+msgstr ""
+
+#. Keep the placeholders: {{facts}} {{who}}
+#: src/agent/events.ts:283
+msgid "{{who}} joined the server ({{facts}})"
+msgstr ""
+
+#. Keep the placeholders: {{message}} {{who}}
+#: src/agent/events.ts:247
+msgid "{{who}} says: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{counts}} {{who}}
+#: src/agent/run-log.ts:160
+msgid "{{who}}: finished, {{counts}}"
+msgstr ""
+
+#. Keep the placeholders: {{counts}} {{who}}
+#: src/agent/run-log.ts:159
+msgid "{{who}}: running, {{counts}}"
+msgstr ""
+
+#. Keep the placeholders: {{counts}} {{who}}
+#: src/agent/run-log.ts:163
+msgid "{{who}}: stopped at a limit, {{counts}}"
+msgstr ""
+
+#. Keep the placeholders: {{counts}} {{who}}
+#: src/agent/run-log.ts:161
+msgid "{{who}}: stopped on an error, {{counts}}"
+msgstr ""
+
+#. Keep the placeholders: {{counts}} {{who}}
+#: src/agent/run-log.ts:162
+msgid "{{who}}: stopped, {{counts}}"
+msgstr ""
+
+#. Keep the placeholders: {{step}} {{why}}
+#: src/agent/helpers.ts:511
+msgid "{{why}} (at step {{step}})."
 msgstr ""
 
 #. Keep the placeholders: {{kept}} {{length}}

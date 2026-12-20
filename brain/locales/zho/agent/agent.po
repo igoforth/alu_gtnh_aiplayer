@@ -1,0 +1,1270 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid " (connected to {{attached}})"
+msgstr "（接着{{attached}}）"
+
+msgid " (it reached the {{max}}-step limit per turn, so this is the wrap-up step: no tools, and the turn ends once it has written)"
+msgstr "（到了每轮 {{max}} 步的上限，这是收尾的一步：不能调工具，写完这一轮就结束）"
+
+msgid " (the last background attempt failed, and it is not yet time to try again)"
+msgstr "（上次在后台没写成，还没到再试的时候）"
+
+msgid " (turn {{turn}} is running and uses the new history from its next step)"
+msgstr "（第 {{turn}} 轮正跑着，从它的下一步起用新的历史）"
+
+msgid " (turn {{turn}})"
+msgstr "（第 {{turn}} 轮）"
+
+msgid " (turns {{from}}–{{to}})"
+msgstr "（第 {{from}} 轮到第 {{to}} 轮）"
+
+msgid " ({{count}} in all)"
+msgstr " 等 {{count}} 个"
+
+msgid " ({{phase}})"
+msgstr "（{{phase}}）"
+
+msgid " ({{tokens}} from cache)"
+msgstr "（缓存命中 {{tokens}}）"
+
+msgid " [{{kind}}]"
+msgstr "［{{kind}}］"
+
+msgid "\"{{note}}\" in {{minutes}} min"
+msgstr "{{minutes}} 分钟后「{{note}}」"
+
+msgid "(1 earlier one left out)"
+msgstr "（更早的 1 条略）"
+
+msgid "(Nothing said is attached this time: the talk line was not woken this turn by anyone speaking; this was its own decision.)"
+msgstr "（这次没有附原话：对话线这一轮不是被谁说的话叫醒的，是它自己的决定。）"
+
+msgid "(Turns {{from}} to {{to}}, {{count}} in all, were dropped because the context was too long, and could not be written into a handoff note. The original record is still in the activity log.)"
+msgstr "（第 {{from}} 轮到第 {{to}} 轮共 {{count}} 轮因为上下文超长被丢弃了，没能写成交接记录。原始记录还在活动日志里。）"
+
+msgid "(What people said this turn was attached to the previous message; it is not repeated here.)"
+msgstr "（这一轮里的人的原话已经随上一条附过，这里不重复。）"
+
+msgid "(left nothing written)"
+msgstr "（没有留下话）"
+
+msgid "({{count}} earlier ones left out)"
+msgstr "（更早的 {{count}} 条略）"
+
+msgid "({{view}})"
+msgstr "（{{view}}）"
+
+msgid ", progress {{done}}"
+msgstr "，进度 {{done}}"
+
+msgid ", running for {{seconds}} s"
+msgstr "，已经跑了 {{seconds}} 秒"
+
+msgid ", showing it {{chars}} characters"
+msgstr "、给它看了 {{chars}} 字符"
+
+msgid ", tasks started: {{tasks}}"
+msgstr "，开了 {{tasks}} 个任务"
+
+msgid ", waiting {{seconds}} s"
+msgstr "、等了 {{seconds}} 秒"
+
+msgid ", waits: {{waits}} ({{seconds}} s in all)"
+msgstr "，等了 {{waits}} 次共 {{seconds}} 秒"
+
+msgid "0 (none)"
+msgstr "0（无）"
+
+msgid "1 earlier turn (turns {{from}}–{{to}})"
+msgstr "较早的 1 轮（第 {{from}} 轮到第 {{to}} 轮）"
+
+msgid "1 event has just arrived; it starts right away."
+msgstr "有 1 件事刚到，马上开始。"
+
+msgid "1 event has just arrived; it starts thinking right away."
+msgstr "有 1 件事刚到，它马上开始想。"
+
+msgid "1 event is waiting and "
+msgstr "有 1 件事等着，"
+
+msgid "1 event that arrived during this step was passed to the model after the tool results (it counts as part of this turn; no new turn is started)."
+msgstr "这一步期间新到的 1 件事接在工具结果后面交给模型了（算在这一轮里，不另开一轮）。"
+
+msgid "1 event that just arrived is waiting for it"
+msgstr "还有 1 件刚到的事等它处理"
+
+msgid "1 model call"
+msgstr "调了 1 次模型"
+
+msgid "1 second"
+msgstr "1 秒"
+
+msgid "1 step"
+msgstr "1 步"
+
+msgid "1 step done, looking things up"
+msgstr "走完 1 步，在查"
+
+msgid "; "
+msgstr "；"
+
+msgid "; also in front: {{blocks}}"
+msgstr "；面前还有：{{blocks}}"
+
+msgid "; in front: {{blocks}}"
+msgstr "；面前有：{{blocks}}"
+
+msgid "; the rest that should have been replaced was not written ({{error}}), {{later}}"
+msgstr "；后面还有该换的没写成（{{error}}），{{later}}"
+
+msgid "; waiting for {{tool}}"
+msgstr "；正在等 {{tool}}"
+
+msgid "; {{player}} last talked with it {{ago}} ago"
+msgstr "；{{player}} 上次和它说上话是 {{ago}}前"
+
+msgid "A reminder you set for yourself is due: {{note}}"
+msgstr "你给自己定的提醒到点了：{{note}}"
+
+msgid "A trial write is already running on this line; wait for it to come back"
+msgstr "这条线已经有一次试写在跑，等它回来"
+
+msgid "After the drop-and-go batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}} (it is {{now}} now): {{reason}}"
+msgstr "任务 {{task}} 放下就走的那一批之后，{{where}} 的编程电路没有改回原来的 {{was}}（现在是 {{now}}）：{{reason}}"
+
+msgid "After the drop-and-go batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}}: {{reason}}"
+msgstr "任务 {{task}} 放下就走的那一批之后，{{where}} 的编程电路没有改回原来的 {{was}}：{{reason}}"
+
+msgid "After tidying up it was still too long"
+msgstr "收拾完还是太长"
+
+msgid ""
+"Arguments: {{input}}\n"
+"\n"
+"{{text}}"
+msgstr ""
+"参数：{{input}}\n"
+"\n"
+"{{text}}"
+
+msgid "Below is the last thing it wrote before it was stopped; it is not necessarily a conclusion."
+msgstr "下面是它被停下前最后写的话，不一定是结论。"
+
+msgid "Below is the last thing it wrote before that."
+msgstr "下面是它之前最后写的话。"
+
+msgid "Below is the last thing it wrote before the error."
+msgstr "下面是它出错前最后写的话。"
+
+msgid "Brain upgrade: from this start on, the text the talk line writes is no longer said in the game chat; it is shown only to the owner, on the panel. To speak in the game it uses say or whisper. It will be told once, in its next turn."
+msgstr "大脑升级：从这次启动起，对话线写的字不再说进游戏聊天，只在面板上给主人看；在游戏里说话用 say、whisper。它的下一轮会告诉它一次。"
+
+msgid "Check the API key on the panel."
+msgstr "检查面板里的 API key。"
+
+msgid "Check the model name and interface parameters; if this keeps happening since a provider change, you can clear the conversation history on the panel."
+msgstr "检查模型名和接口参数；如果换过服务商后一直这样，可以在面板清空对话历史。"
+
+msgid "Compacting history"
+msgstr "压缩历史"
+
+msgid "Could not get it: {{error}}"
+msgstr "拿不到：{{error}}"
+
+msgid "Could not get your own status: {{error}}"
+msgstr "拿不到自己的状态：{{error}}"
+
+msgid "Did not wake the model: another bot said this."
+msgstr "没有叫醒模型：这是另一个 bot 说的。"
+
+msgid "Did not wake the model: it is not online right now."
+msgstr "没有叫醒模型：它现在不在线。"
+
+msgid "Did not wake the model: its name was not mentioned and the speaker is not within the conversation window (the window is {{span}}{{ago}})."
+msgstr "没有叫醒模型：没提到它的名字，说话的人也不在对话窗口内（窗口 {{span}}{{ago}}）。"
+
+msgid "Did not wake the model: tasks have failed too many times in a row; waiting for someone to step in."
+msgstr "没有叫醒模型：任务已经接连失败太多次，等人介入。"
+
+msgid "Did not wake the model: the speaker is not on the owner list."
+msgstr "没有叫醒模型：说话的人不在主人名单里。"
+
+msgid "Did not wake the model: this is an old message from while the connection was down."
+msgstr "没有叫醒模型：这是断线期间的旧消息。"
+
+msgid "Did not wake the model: this task was canceled by the bot itself (or by the owner on the panel)."
+msgstr "没有叫醒模型：这是它自己（或主人在面板上）取消的任务。"
+
+msgid "Done so far: {{result}}"
+msgstr "已完成的部分：{{result}}"
+
+msgid "Friday"
+msgstr "周五"
+
+msgid "From the talk line (it wrote this sentence): {{text}}"
+msgstr "对话线交给你的（这一句是它写的）：{{text}}"
+
+msgid "Helper {{id}} added an entry to the feedback book ({{report}}): {{title}}"
+msgstr "子思维 {{id}} 在意见簿里记了一条（{{report}}）：{{title}}"
+
+msgid "Helper {{id}} did not finish: the brain is stopping ({{calls}}, {{spent}})"
+msgstr "子思维 {{id}} 没想完：大脑要停了（{{calls}}，{{spent}}）"
+
+msgid "Helper {{id}} ended ({{calls}}, {{spent}}): {{ending}}"
+msgstr "子思维 {{id}} 结束（{{calls}}，{{spent}}）：{{ending}}"
+
+msgid "Helper {{id}} hit an internal error: {{error}}"
+msgstr "子思维 {{id}} 内部出错：{{error}}"
+
+msgid "Helper {{id}} started ({{model}}): {{task}}"
+msgstr "子思维 {{id}} 开始（{{model}}）：{{task}}"
+
+msgid "Helper {{id}} started: {{task}}"
+msgstr "子思维 {{id}} 开始：{{task}}"
+
+msgid "Helper {{id}} → talk line ({{ending}}): {{text}}"
+msgstr "子思维 {{id}} → 对话线（{{ending}}）：{{text}}"
+
+msgid "Helper {{id}}'s task (written by the talk line): {{task}}"
+msgstr "子思维 {{id}} 的任务（对话线写的）：{{task}}"
+
+msgid "Helper {{id}}, which you sent out, {{ending}} ({{steps}}, {{spent}})."
+msgstr "你派出去的子思维 {{id}} {{ending}}（{{steps}}，{{spent}}）。"
+
+msgid "Helper {{id}}, which you sent out, {{ending}} ({{steps}}, {{spent}}). {{note}}"
+msgstr "你派出去的子思维 {{id}} {{ending}}（{{steps}}，{{spent}}）。{{note}}"
+
+msgid "Helpers (the ones you sent out to think things through; at most {{max}} think at once, and what each hands back when it is done wakes you):"
+msgstr "子思维（你派出去想事的，最多 {{max}} 个同时在想；想完了交回的话会叫醒你）："
+
+msgid "I can't reach my model interface right now. I'll rest a bit and carry on when it's back."
+msgstr "我这边模型接口连不上了，先歇一会儿，好了再继续。"
+
+msgid "I'm not connected to a model yet, so I can't think right now. Someone needs to set one up on the panel."
+msgstr "我还没接上模型，现在没法思考，得有人去面板配一下。"
+
+msgid "I've used up today's model allowance. Let's pick this up tomorrow, or ask my owner to raise the limit on the panel."
+msgstr "我今天的模型额度用完了，明天再说，或者让主人去面板调一下上限。"
+
+msgid "In this step only {{tools}} will run (spoken in the game as usual); the text you write is still only for your owner, on the panel. Any other tool you call will not run."
+msgstr "这一步里只有 {{tools}} 会执行（照常说进游戏），写的字照常只给主人在面板上看；调别的工具不会执行。"
+
+msgid "It added an entry to the feedback book ({{report}}): {{title}}"
+msgstr "它在意见簿里记了一条（{{report}}）：{{title}}"
+
+msgid "It also wanted to call 1 tool in this step; that call was not run."
+msgstr "它在这一步还要调 1 个工具，没有执行。"
+
+msgid "It also wanted to call {{count}} tools in this step; they were not run."
+msgstr "它在这一步还要调 {{count}} 个工具，没有执行。"
+
+msgid "It had not finished when the brain restarted; everything it had thought of is lost."
+msgstr "大脑重启时它还没想完，想到的都没了。"
+
+msgid "It has stopped (no task of its own on the body, no routine running); to have it carry on, pass it a message (tell_worker)."
+msgstr "它停下来了（身体上没有它开的任务，也没有例程在跑）；要它接着做，带话给它（tell_worker）。"
+
+msgid "It has stopped; the todo list still has open items, so it will be woken automatically to carry on."
+msgstr "它停下来了，工作清单里还有待办，会自动叫醒它继续处理。"
+
+msgid "It is still working ({{waiting}}); when these end it is woken by itself and carries on."
+msgstr "它还在干（{{waiting}}），这些结束时它自己会被叫醒接着做。"
+
+msgid "It is waiting for your answer (asked {{ago}}): {{text}}"
+msgstr "它在等你回答（{{ago}}问的）：{{text}}"
+
+msgid "It left nothing written."
+msgstr "它没有留下话。"
+
+msgid "It reached the {{max}}-step limit for each helper, and the model call meant to have it write what it hands back failed ({{error}})."
+msgstr "到了每个子思维 {{max}} 步的上限；让它写交回的话的那一次模型调用出错了（{{error}}）。"
+
+msgid "It reached the {{max}}-step limit for each helper; it wrote nothing in the step at the limit, so below is the last thing it wrote before that."
+msgstr "到了每个子思维 {{max}} 步的上限；上限时那一步它没写字，下面是它之前最后写的话。"
+
+msgid "It reached the {{max}}-step limit for each helper; this is what it wrote in the step at the limit, when it could no longer call tools."
+msgstr "到了每个子思维 {{max}} 步的上限；这段是它在上限时、不能再调工具的那一步写的。"
+
+msgid "It sees 1 newly arrived event at its next step."
+msgstr "还有 1 件新到的事它下一步会看到。"
+
+msgid "It sees {{count}} newly arrived events at its next step."
+msgstr "还有 {{count}} 件新到的事它下一步会看到。"
+
+msgid "It was given no wrap-up step (today's model usage reached its limit)."
+msgstr "没有给它收尾的那一步（今天的模型用量到了上限）。"
+
+msgid "It was given no wrap-up step (today's model usage reached its limit); the last thing it wrote this turn: {{text}}"
+msgstr "没有给它收尾的那一步（今天的模型用量到了上限）；它这一轮最后写的是：{{text}}"
+
+msgid "It wrote nothing in the wrap-up step, and left no other text this turn."
+msgstr "收尾的那一步它没写字，这一轮也没留下别的字。"
+
+msgid "It wrote nothing in the wrap-up step; the last thing it wrote this turn: {{text}}"
+msgstr "收尾的那一步它没写字；它这一轮最后写的是：{{text}}"
+
+msgid "Its task {{task}}: its end has not been seen yet, though the body no longer lists it (the end event is probably about to arrive)."
+msgstr "它开的任务 {{task}}：还没看到结束，身体的任务列表里已经没有它（结束的消息多半马上就到）。"
+
+msgid "Its task {{task}}: not ended yet (the body's task list cannot be read right now)."
+msgstr "它开的任务 {{task}}：还没结束（身体的任务列表现在读不到）。"
+
+msgid "Its task {{task}}: queued, not started yet."
+msgstr "它开的任务 {{task}}：排着队，还没开始。"
+
+msgid "Its task {{task}}: running{{progress}}{{phase}}{{time}}."
+msgstr "它开的任务 {{task}}：在跑{{progress}}{{phase}}{{time}}。"
+
+msgid "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job."
+msgstr "手册：这段对话里现在没有任何一本手册的内容，要做某类事之前先 read_manual。"
+
+msgid "Manuals: the text of every manual is still in this conversation; no need to read them again."
+msgstr "手册：每一本的内容都还在这段对话里，不用重看。"
+
+msgid "Manuals: the text of {{names}} is still in this conversation, so no need to read it again; read_manual the others before you use them."
+msgstr "手册：{{names}} 的内容还在这段对话里，不用重看；其余的要用之前先 read_manual。"
+
+msgid "Manuals: the text of {{names}} is still in this conversation."
+msgstr "手册：{{names}} 的内容还在这段对话里。"
+
+msgid "Monday"
+msgstr "周一"
+
+msgid "My tasks have failed several times in a row, so I'm stopping for now until someone takes a look."
+msgstr "我这边任务连着失败好几次了，先停下，等人来看看。"
+
+msgid "No one spoke to you this turn. Only your owner, on the panel, sees the text you write; people in the game do not. To speak in the game, use say or whisper."
+msgstr "这一轮没有人跟你说话。你写的字只有主人在面板上看得到，游戏里的人看不到；要在游戏里说话用 say 或 whisper。"
+
+msgid "No tools can be called in this step (any you call will not run); the text you write goes to the talk line, the same as what you leave at the end of a turn."
+msgstr "这一步调不了工具（调了也不会执行）；写的字和一轮结束时留下的话一样，送给对话线。"
+
+msgid "Panel"
+msgstr "面板"
+
+msgid "Panel → work line: stop ({{reason}}); {{what}}."
+msgstr "面板 → 干活线：停（{{reason}}）。{{what}}。"
+
+msgid "Panel → work line: stop; {{what}}."
+msgstr "面板 → 干活线：停。{{what}}。"
+
+msgid "Program"
+msgstr "程序"
+
+msgid "Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (no tools can be called, and what it writes goes to the talk line), then the turn ends."
+msgstr "到了每轮 {{max}} 步的上限，这一轮被截断。再给它一步收尾（不能调工具，写的话送给对话线），之后这一轮结束。"
+
+msgid "Reached the {{max}}-step limit per turn; this turn is cut short. It gets one more step to wrap up (only {{tools}} will run, and the text it writes is for the owner on the panel), then the turn ends."
+msgstr "到了每轮 {{max}} 步的上限，这一轮被截断。再给它一步收尾（只有 {{tools}} 会执行，写的字给主人在面板上看），之后这一轮结束。"
+
+msgid "Routine"
+msgstr "例程"
+
+msgid "Routine {{id}} ({{name}}) finished (tool calls: {{calls}}, tasks started: {{tasks}})"
+msgstr "例程 {{id}}（{{name}}）跑完了：调了 {{calls}} 次工具，开了 {{tasks}} 个任务"
+
+msgid "Routine {{id}} ({{name}}) is running in the background: tool calls so far: {{calls}}, tasks started: {{tasks}}, started {{ago}}."
+msgstr "例程 {{id}}（{{name}}）在后台跑：已调 {{calls}} 次工具，开了 {{tasks}} 个任务，{{ago}}开始。"
+
+msgid "Routine {{id}} ({{name}}) started running in the background."
+msgstr "例程 {{id}}（{{name}}）开始在后台跑。"
+
+msgid "Routine {{id}} ({{name}}) stopped: {{ending}}"
+msgstr "例程 {{id}}（{{name}}）停了：{{ending}}"
+
+msgid "Routine {{id}} could not cancel its task {{task}} when it stopped: {{error}}"
+msgstr "例程 {{id}} 停下时没能取消它的任务 {{task}}：{{error}}"
+
+msgid "Saturday"
+msgstr "周六"
+
+msgid "Send out a new one if you still need it."
+msgstr "要的话重新派一个。"
+
+msgid "Something seems wrong with my model interface settings. Someone needs to take a look on the panel."
+msgstr "我的模型接口配置好像有问题，得有人去面板看看。"
+
+msgid "Something went wrong with the work line (the program reports this for it): {{text}}"
+msgstr "干活线出了状况（这句是程序替它报的）：{{text}}"
+
+msgid "Step {{step}}"
+msgstr "第 {{step}} 步"
+
+msgid "Step {{step}} (wrap-up)"
+msgstr "第 {{step}} 步（收尾）"
+
+msgid "Stopped"
+msgstr "被停下了"
+
+msgid "Stopped along with everything else when your owner stopped it all from the panel"
+msgstr "主人在面板上点“全部停下”时一起停的"
+
+msgid "Stopped by the talk line with helper_status"
+msgstr "对话线用 helper_status 停的"
+
+msgid "Stopped by your owner on the panel"
+msgstr "主人在面板上停的"
+
+msgid "Stopped partway through thinking"
+msgstr "想到一半被停下了"
+
+msgid "Stopped the handoff note being written in the background: the model says the context is too long, so compacting in place instead."
+msgstr "后台正在写的那份交接记录停掉了：模型说上下文太长，改成就地压。"
+
+msgid "Sunday"
+msgstr "周日"
+
+msgid "System message: {{text}}"
+msgstr "系统消息：{{text}}"
+
+msgid "Talk line → work line (background only, did not wake it): {{text}}"
+msgstr "对话线 → 干活线（只作背景，没有叫醒它）：{{text}}"
+
+msgid "Talk line → work line: stop ({{reason}}); {{what}}."
+msgstr "对话线 → 干活线：停（{{reason}}）。{{what}}。"
+
+msgid "Talk line → work line: stop; {{what}}."
+msgstr "对话线 → 干活线：停。{{what}}。"
+
+msgid "Talk line → work line: {{text}}"
+msgstr "对话线 → 干活线：{{text}}"
+
+msgid "Task {{id}} ({{type}}) failed: {{code}}"
+msgstr "任务 {{id}}（{{type}}）失败了：{{code}}"
+
+msgid "Task {{id}} ({{type}}) finished."
+msgstr "任务 {{id}}（{{type}}）完成了。"
+
+msgid "Task {{id}} ({{type}}) finished. Result: {{result}}"
+msgstr "任务 {{id}}（{{type}}）完成了。 结果：{{result}}"
+
+msgid "Task {{id}} ({{type}}) started"
+msgstr "任务 {{id}}（{{type}}）开始执行"
+
+msgid "Task {{id}} ({{type}}) was canceled."
+msgstr "任务 {{id}}（{{type}}）被取消了。"
+
+msgid "Task {{id}} ({{type}}) was canceled. Done so far: {{result}}"
+msgstr "任务 {{id}}（{{type}}）被取消了。 已完成的部分：{{result}}"
+
+msgid "Task {{id}} is no longer in the task list and its outcome is unknown (it may have ended while the connection was down). Look at the current situation with task_status and get_status first."
+msgstr "任务 {{id}} 已经不在任务列表里了，结果不清楚（可能是断线期间结束的）。先用 task_status 和 get_status 看看现在的情况。"
+
+msgid "The body's task queue and routine have been canceled, the step you were thinking through was interrupted, and the events you had not handled yet were set aside. This is only to tell you what happened; nothing needs to be done about it. Wait for new instructions before doing anything more."
+msgstr "身体的任务队列和例程都已经取消，你当时正在想的那一步被打断，还没处理的事也放下了。这条只是告诉你发生了什么，不需要为它做任何事；之后要做什么等新的交代。"
+
+msgid "The body's tasks have failed {{count}} times in a row, so the work line no longer wakes up by itself when a task fails (so that it does not keep spinning). The last one: {{last}}. Pass it a message (tell_worker) and it will carry on."
+msgstr "身体的任务已经接连失败 {{count}} 次，干活线不再为任务失败自动醒来（免得一直空转）。最近一次：{{last}}。带话给它（tell_worker）它会接着处理。"
+
+msgid "The brain has been upgraded: \"talking to people\" and \"operating the body\" are now two separate lines, and you are the work line. The history before this point was left from before the upgrade, when there was only one line, so it has records of you speaking to players directly with say and whisper. Now the talk line is the one that speaks to players: what you want people to know, send with report, or leave in the text at the end of a turn."
+msgstr "大脑升级过：从现在起“跟人说话”和“操作身体干活”分成了两条线，你是干活线。这之前的历史是升级前留下的，那时只有一条线，所以里面有你用 say、whisper 直接对玩家说话的记录。现在对玩家说话的是对话线：你要让人知道的事用 report，或者留在一轮结束时的文字里。"
+
+msgid "The brain has just restarted. The events below arrived before the restart and may have been partly handled already; look at the current state first, then decide whether they still need doing."
+msgstr "大脑刚重启过。下面这些事是重启前收到的，可能已经处理了一部分；先看当前状态，再决定还要不要做。"
+
+msgid "The brain is not connected to the game server right now (the bridge is down). Nothing in the game can be done and nothing can be said until it reconnects."
+msgstr "大脑现在没连上游戏服务器（bridge 断开）。游戏里的任何事都做不了，也说不了话，等重新连上再说。"
+
+msgid "The brain is stopping, so this call was aborted"
+msgstr "大脑在停，这次调用被中止了"
+
+msgid "The brain stopped or restarted before it finished."
+msgstr "大脑停了或者重启了，它还没想完。"
+
+msgid "The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and no handoff note is being written in the background{{waiting}}: compacting in place, and taking the next turn once that is done."
+msgstr "上下文约 {{tokens}} token，超过了阈值的 {{share}} 倍（{{hard}} token），后台没有在写的交接记录{{waiting}}：就地压，写完再接下一轮。"
+
+msgid "The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and the handoff note being written in the background is not done yet: this line waits for it before taking the next turn."
+msgstr "上下文约 {{tokens}} token，超过了阈值的 {{share}} 倍（{{hard}} token），后台那份交接记录还没写完：这条线等它回来再接下一轮。"
+
+msgid "The context went from about {{before}} to about {{after}} tokens"
+msgstr "上下文从约 {{before}} token 变成约 {{after}} token"
+
+msgid "The draft it made before writing the handoff note (not kept in the history)."
+msgstr "写交接记录前它打的草稿（不存进历史）。"
+
+msgid "The draft it made before writing the handoff note ({{count}} parts; not kept in the history)."
+msgstr "写交接记录前它打的草稿（{{count}} 段，不存进历史）。"
+
+msgid "The drop-and-go batch for task {{task}} is done: the programmed circuit at {{where}} has been set back to the original {{was}} (this batch used {{set}})"
+msgstr "任务 {{task}} 放下就走的那一批做完了：{{where}} 的编程电路已经改回原来的 {{was}}（这一批用的是 {{set}}）"
+
+msgid "The game server restarted and the brain has reconnected. The body restarts the tasks that were unfinished before the restart from the beginning by itself: area tasks just carry on, but withdraw takes out another batch, and the load a haul was carrying stays on you."
+msgstr "游戏服务器重启过，大脑已经重新连上。重启前没做完的任务，身体会自己从头重新开始：区域任务只是接着做，但 withdraw 会再取一份、haul 手上的那趟货会留在你身上。"
+
+msgid "The handoff note being written in the background was stopped (the brain is stopping, or the model said the context was too long and it switched to compacting in place)"
+msgstr "后台写的这份交接记录停掉了（大脑在停，或者模型说上下文太长、改成了就地压）"
+
+msgid "The handoff note written in the background failed: {{error}} ({{cost}}). The history is untouched and no turn was dropped; {{later}}, and until then it compacts in place if the context goes over {{share}} times the threshold."
+msgstr "后台写的交接记录没写成：{{error}}（{{cost}}）。历史没动，没有丢掉任何一轮；{{later}}，在那之前上下文超过阈值的 {{share}} 倍就就地压。"
+
+msgid "The handoff note written in the background was not used: in the {{seconds}} s it took to write, this line's history was replaced wholesale by another path (the history was cleared on the panel, or it was compacted elsewhere), and this note was written from the history before that. The history stays as it is now, untouched."
+msgstr "后台写的交接记录没有用：写的这 {{seconds}} 秒里这条线的历史被别的路径整个换过（面板上清空了历史，或者别处压过一次），这一份是照换之前的历史写的。历史照现在的样子，没动。"
+
+msgid "The history is over the threshold (the context is about {{tokens}} tokens)"
+msgstr "历史超过了阈值（上下文约 {{tokens}} token）"
+
+msgid "The history is over the threshold (the context is about {{tokens}} tokens), compacting in the background"
+msgstr "历史超过了阈值（上下文约 {{tokens}} token），在后台压"
+
+msgid "The history is over the threshold (the context is about {{tokens}} tokens): started writing {{range}} into a handoff note in the background, and this line keeps running as usual. Once written, it is swapped in before the next model call, with the turns after turn {{last}} following it unchanged."
+msgstr "历史超过了阈值（上下文约 {{tokens}} token）：开始在后台把{{range}}写成交接记录，这条线照常接着跑。写回来以后在下一次调模型之前换进去，第 {{last}} 轮以后的轮原样接在后面。"
+
+msgid "The last thing it sent ({{kind}}, {{ago}}): {{text}}"
+msgstr "它最近一次送来的（{{kind}}，{{ago}}）：{{text}}"
+
+msgid ""
+"The last thing it wrote (verbatim; only you can see it):\n"
+"{{text}}"
+msgstr ""
+"它最后写下的话（原样，只有你看得到）：\n"
+"{{text}}"
+
+msgid "The last turn broke off partway through on a model interface error. Look at the current state and the tasks first, then decide whether to carry on."
+msgstr "上一轮做到一半时模型接口出错中断了。先看当前状态和任务情况，再决定要不要接着做。"
+
+msgid "The message on the panel is from your owner, who can see the text you write."
+msgstr "面板上那句是主人说的，你写的字他看得到。"
+
+msgid "The model call failed: {{error}}. Trying again in {{seconds}} s, or right away if the model settings change."
+msgstr "模型调用失败：{{error}}。{{seconds}} 秒后再试，改了模型配置会立刻再试。"
+
+msgid "The model interface failed ({{error}}); it stopped at step {{step}}."
+msgstr "模型接口出错（{{error}}），它停在第 {{step}} 步。"
+
+msgid "The model interface is back; carrying on."
+msgstr "模型接口恢复了，继续干活。"
+
+msgid "The model interface said the context was too long (at step {{step}}); helpers do not compact their history, so it stopped here."
+msgstr "模型接口说上下文太长了（它在第 {{step}} 步），子思维不压缩历史，就停在这里。"
+
+msgid "The model says the context is too long"
+msgstr "模型说上下文太长"
+
+msgid "The model says the context is too long, and the history (turns {{from}}–{{to}}, {{count}} in all) cannot be compacted any further, so it was dropped (the activity log still has it)."
+msgstr "模型说上下文超长，历史里的 {{count}} 轮（第 {{from}} 轮到第 {{to}} 轮）没法再压，从历史里直接丢掉了（活动日志里还有）。"
+
+msgid "The model says the context is too long; compacting the history first, then trying again."
+msgstr "模型说上下文太长，先压缩历史再试一次。"
+
+msgid "The panel asked for compaction now"
+msgstr "面板上要求现在就压"
+
+msgid "The picture in the tool result could not be saved (the panel cannot show it): {{error}}"
+msgstr "工具结果带的图没存下来（面板上看不到这张图）：{{error}}"
+
+msgid "The program hit an internal error: {{error}}."
+msgstr "程序内部出错：{{error}}。"
+
+msgid "The program said this for it, not the model"
+msgstr "这句话是程序替它说的，不是模型说的"
+
+msgid "The program said this for it, not the model. This turn was not woken by anyone in the game, so it is only written on the panel and was not said in the game"
+msgstr "这句话是程序替它说的，不是模型说的。这一轮不是游戏里的人叫醒的，所以只写在面板上、没在游戏里说"
+
+msgid ""
+"The routine you started has an outcome; read it and decide what to do next (what it did is not undone):\n"
+"{{routine}}"
+msgstr ""
+"你启动的例程有结果了，看完决定下一步（它做了的事不会撤销）：\n"
+"{{routine}}"
+
+msgid "The server is shutting down"
+msgstr "服务器正在关闭"
+
+msgid "The talk line"
+msgstr "对话线"
+
+msgid "The todo list has had the same open items for two turns in a row, with no task running. Reminders will slow down while it keeps working on them."
+msgstr "工作清单连续两轮仍有原来的待办，没有任务在跑。将放慢提醒，继续处理。"
+
+msgid "The two lines have woken each other {{count}} times in a row with no one speaking and nothing happening in the game (no task or routine ending). To keep them from spinning, what they send each other is still delivered, but only as background, without waking each other; this returns to normal when someone speaks or a task ends."
+msgstr "两条线已经连着互相叫醒了 {{count}} 次，中间没有人说话、游戏里也没有事发生（没有任务或例程结束）。为免空转，之后它们之间的话照常送到，但只作背景、不再互相叫醒；有人说话或有任务结束后恢复。"
+
+msgid "The work line"
+msgstr "干活线"
+
+msgid "The work line asks (it is waiting for an answer; pass one to it with tell_worker): {{text}}"
+msgstr "干活线提问（它在等回答，用 tell_worker 带话给它）：{{text}}"
+
+msgid "The work line has no model available yet (none is selected for it in the \"Models\" section of the panel's \"Settings\" page), so what was handed to it has not been handled and the body will not move."
+msgstr "干活线还没有可用的模型（面板“设置”里的“模型”页里没有给它选上），交给它的事没有处理，身体不会动。"
+
+msgid "The work line has stopped (no task of its own on the body, no routine running); it left this: {{text}}"
+msgstr "干活线停下来了（身体上没有它开的任务，也没有例程在跑），它留下的话：{{text}}"
+
+msgid "The work line is still working ({{waiting}}); this is what it left on the way: {{text}}"
+msgstr "干活线还在干（{{waiting}}），这是它中途留下的话：{{text}}"
+
+msgid ""
+"The work line reached the {{max}}-step limit per turn this turn and was cut short. {{said}}\n"
+"{{now}}"
+msgstr ""
+"干活线这一轮到了每轮 {{max}} 步的上限，被截断了。{{said}}\n"
+"{{now}}"
+
+msgid "The work line reports: {{text}}"
+msgstr "干活线汇报：{{text}}"
+
+msgid "The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; if it stays broken, someone needs to look at the panel."
+msgstr "干活线的模型接口出错了（{{error}}），它手上的事停在半路。{{seconds}} 秒后自动再试，恢复后它会接着处理；一直不好的话得有人去面板看看。"
+
+msgid "The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; retrying is unlikely to help with this kind of error, so someone needs to look at its model settings on the panel."
+msgstr "干活线的模型接口出错了（{{error}}），它手上的事停在半路。{{seconds}} 秒后自动再试，恢复后它会接着处理；这种错重试多半没用，得有人去面板看看它的模型配置。"
+
+msgid "This handoff note was written in the background, {{seconds}} s from start to swap-in. Turns this line ran meanwhile: {{ran}}{{running}}; turns added to the history meanwhile and attached after it unchanged: {{count}}{{newer}}."
+msgstr "这份交接记录是在后台写的：从开始写到换进去 {{seconds}} 秒，这期间这条线照常跑了 {{ran}} 轮{{running}}；换进去时把这期间新记进历史的 {{count}} 轮{{newer}}原样接在了后面。"
+
+msgid "This turn hit an internal error: {{error}}"
+msgstr "这一轮内部出错：{{error}}"
+
+msgid "This turn's own content is larger than the model's context, so the turn was given up."
+msgstr "这一轮的内容本身超出了模型的上下文，已放弃这一轮。"
+
+msgid "Thursday"
+msgstr "周四"
+
+msgid "Tidied up"
+msgstr "收拾完"
+
+msgid "Today's model usage reached its limit ({{limit}} tokens, the two lines and the helpers together); it stopped at step {{step}}."
+msgstr "今天的模型用量到了上限（{{limit}} token，两条线和子思维合计），它停在第 {{step}} 步。"
+
+msgid "Today's token usage has reached its limit ({{limit}}, the two lines together); these events were not handled."
+msgstr "今天的 token 用量已到上限（{{limit}}，两条线合计），这些事没有处理。"
+
+msgid "Today's token usage has reached its limit; this turn ends early."
+msgstr "今天的 token 用量到上限了，这一轮提前结束。"
+
+msgid "Trial-wrote a handoff note from the panel (the history is untouched): {{what}}."
+msgstr "面板上试写了一次交接记录（历史没动）：{{what}}。"
+
+msgid "Tuesday"
+msgstr "周二"
+
+msgid "Turn {{turn}} ended ({{calls}})"
+msgstr "第 {{turn}} 轮结束（{{calls}}）"
+
+msgid "Turn {{turn}} ended ({{calls}}): {{ending}}"
+msgstr "第 {{turn}} 轮结束（{{calls}}）：{{ending}}"
+
+msgid "Turn {{turn}} ended ({{calls}}, {{model}})"
+msgstr "第 {{turn}} 轮结束（{{calls}}，{{model}}）"
+
+msgid "Turn {{turn}} ended ({{calls}}, {{model}}): {{ending}}"
+msgstr "第 {{turn}} 轮结束（{{calls}}，{{model}}）：{{ending}}"
+
+msgid "Turn {{turn}} started ({{model}}): {{events}}"
+msgstr "第 {{turn}} 轮开始（{{model}}）：{{events}}"
+
+msgid "Turn {{turn}} started: {{events}}"
+msgstr "第 {{turn}} 轮开始：{{events}}"
+
+msgid "Turn {{turn}} was stopped ({{calls}})"
+msgstr "第 {{turn}} 轮被叫停了（{{calls}}）"
+
+msgid "Turn {{turn}} was stopped ({{calls}}, {{model}})"
+msgstr "第 {{turn}} 轮被叫停了（{{calls}}，{{model}}）"
+
+msgid "Wednesday"
+msgstr "周三"
+
+msgid ""
+"What it handed back (verbatim; only you can see it):\n"
+"{{text}}"
+msgstr ""
+"它交回的话（原样，只有你看得到）：\n"
+"{{text}}"
+
+msgid "What it wrote in the wrap-up step (with no tools): {{text}}"
+msgstr "收尾的那一步（不能再调工具）它写的话：{{text}}"
+
+msgid "What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood and what they pointed at):"
+msgstr "当时的原话（程序原样附上的，不是转述；括号里是说话的人站在哪、指着什么）："
+
+msgid "What you gave it (as you wrote it then): {{task}}"
+msgstr "交给它的事（你当时写的）：{{task}}"
+
+msgid "Work line → talk line ({{kind}}): {{text}}"
+msgstr "干活线 → 对话线（{{kind}}）：{{text}}"
+
+msgid "Work line → talk line ({{kind}}, background only, did not wake it): {{text}}"
+msgstr "干活线 → 对话线（{{kind}}，只作背景，没有叫醒它）：{{text}}"
+
+msgid "Work line: busy. Turn {{turn}} (started {{ago}}, because of: {{about}}); {{steps}} thought through, now {{doing}}."
+msgstr "干活线：在忙。第 {{turn}} 轮（{{ago}}开始，起因：{{about}}），已经想完 {{steps}}，{{doing}}。"
+
+msgid "Work line: idle, not thinking ({{how}}); no task of its own is on the body and no routine is running."
+msgstr "干活线：空闲，没有在想（{{how}}）；身体上没有它开的任务，也没有例程在跑。"
+
+msgid "Work line: model interface failing ({{failed}}: {{error}}); {{pending}}it tries again by itself in a while."
+msgstr "干活线：模型接口故障（{{failed}}：{{error}}），{{pending}}过一会儿自动再试。"
+
+msgid "Work line: still at work, not thinking right now — waiting for a routine it started to end. Once the routine ends (done, failed or canceled) it is woken by itself and carries on; no reminder is needed."
+msgstr "干活线：还在干，这会儿没有在想——在等它自己开的例程结束。例程一结束（做完、失败或被取消）它自己会被叫醒接着做，不需要提醒。"
+
+msgid "Work line: still at work, not thinking right now — waiting for a task it started to end. Once the task ends (done, failed or canceled) it is woken by itself and carries on; no reminder is needed."
+msgstr "干活线：还在干，这会儿没有在想——在等它自己开的任务结束。任务一结束（做完、失败或被取消）它自己会被叫醒接着做，不需要提醒。"
+
+msgid "You came online"
+msgstr "你上线了"
+
+msgid "You died ({{cause}}). What was in your inventory may have dropped where you died."
+msgstr "你死了（{{cause}}）。背包里的东西可能掉在了死亡地点。"
+
+msgid "You took {{amount}} damage (source: {{source}}); health left: {{health}}"
+msgstr "你受到 {{amount}} 点伤害（来源：{{source}}），剩余血量 {{health}}"
+
+msgid "You went offline ({{reason}})"
+msgstr "你下线了（{{reason}}）"
+
+msgid "You were stopped ({{by}})."
+msgstr "你被叫停了（{{by}}）。"
+
+msgid "You were stopped ({{by}}): {{reason}}"
+msgstr "你被叫停了（{{by}}）：{{reason}}"
+
+msgid "Your owner said this on the panel and can see the text you write."
+msgstr "这是主人在面板上说的，你写的字他看得到。"
+
+msgid "Your owner says to you from the panel: {{text}}"
+msgstr "主人通过控制面板对你说：{{text}}"
+
+msgid ""
+"Your routine had not finished when the brain restarted, so it was stopped (what it did is not undone; the task it was on was canceled). Look at its log and the scene, then decide whether to start a new one:\n"
+"{{routine}}"
+msgstr ""
+"大脑重启的时候你的例程还没跑完，已经停下（它做了的事不会撤销，正在做的那个任务取消了）。看完日志和现场，再决定要不要重新开一个：\n"
+"{{routine}}"
+
+msgid ""
+"Your routine was still running when you were stopped, so it was stopped too (what it did is not undone; the task it was on was canceled):\n"
+"{{routine}}"
+msgstr ""
+"被叫停时你的例程还在跑，已经一起停下（它做了的事不会撤销，正在做的那个任务取消了）：\n"
+"{{routine}}"
+
+msgid "[Current state]"
+msgstr "[当前状态]"
+
+msgid "[For you to handle (arrived while you were on your last step)]"
+msgstr "[需要你处理的事（你做上一步的时候新到的）]"
+
+msgid "[For you to handle]"
+msgstr "[需要你处理的事]"
+
+msgid ""
+"[Part {{n}}]\n"
+"{{text}}"
+msgstr ""
+"【第 {{n}} 段】\n"
+"{{text}}"
+
+msgid "[Recent events (background only; no response needed)]"
+msgstr "[最近发生的事（只是背景，不需要回应）]"
+
+msgid "[System] The brain has been upgraded: from now on, the text you write is no longer said in the game chat; only your owner sees it, on the panel. To speak in the game, use say (everyone sees it) or whisper (only that person sees it). In the earlier turns in your history, the text you wrote was what was said in public chat."
+msgstr "[系统] 大脑升级了：从现在起，你写的字不再说进游戏聊天，只有主人在面板上看得到。要在游戏里说话，用 say（所有人都看到）或 whisper（只有那个人看到）。历史里在这之前的那些轮，那时写的字就是在公共聊天里说出去的话。"
+
+msgid "[System] This turn has reached the {{max}}-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. {{what}}"
+msgstr "[系统] 这一轮到了每轮 {{max}} 步的上限。再给你一步收尾，这一步之后这一轮就结束了，没做完的要等下次被叫醒才能接着做。{{what}}"
+
+msgid "[System] This turn was stopped here: the body's tasks and routine have been canceled, and no more tools were run after this point."
+msgstr "[系统] 这一轮在这里被叫停了：身体的任务和例程都已经取消，后面没有再执行任何工具。"
+
+msgid "[System] Today's model usage has reached its limit; this turn ends here."
+msgstr "[系统] 今天的模型用量到上限了，这一轮到此为止。"
+
+msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the talk line as it is: what you have found and thought so far, and what you have not finished looking into."
+msgstr "[系统] 到了 {{steps}} 步的上限，这一步调不了工具了（调了也不会执行）。这一步写的话会原样交回给对话线：到现在为止查到的、想到的，和还没查完的。"
+
+msgid "[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but 1 item on the todo list is not done and not marked as waiting on someone: {{items}}"
+msgstr "[系统] 你停下来了（身体上没有在跑或排着的任务、没有例程、也没有在等的回答），工作清单上还有 1 件没做完、也没标成在等人：{{items}}"
+
+msgid "[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but {{count}} items on the todo list are not done and not marked as waiting on someone: {{items}}"
+msgstr "[系统] 你停下来了（身体上没有在跑或排着的任务、没有例程、也没有在等的回答），工作清单上还有 {{count}} 件没做完、也没标成在等人：{{items}}"
+
+msgid "[Who is talking to you]"
+msgstr "[谁在跟你说话]"
+
+msgid ""
+"[Your task] (written by the talk line)\n"
+"{{task}}\n"
+"\n"
+"[Current state] (when you were sent out)\n"
+"{{state}}"
+msgstr ""
+"[交给你的事]（对话线写的）\n"
+"{{task}}\n"
+"\n"
+"[当前状态]（派你出去的那一刻）\n"
+"{{state}}"
+
+msgid "[program {{id}} #{{n}}]"
+msgstr "[程序 {{id}} #{{n}}]"
+
+msgid "[routine {{id}} #{{n}}]"
+msgstr "[例程 {{id}} #{{n}}]"
+
+msgid "a block"
+msgstr "一个方块"
+
+msgid "also stopped helper {{helpers}}"
+msgstr "一起停了子思维 {{helpers}}"
+
+msgid "also stopped helpers {{helpers}}"
+msgstr "一起停了子思维 {{helpers}}"
+
+msgid "by the talk line"
+msgstr "对话线叫的"
+
+msgid "canceled 1 task of the body"
+msgstr "取消了 1 个身体任务"
+
+msgid "canceled {{count}} tasks of the body"
+msgstr "取消了 {{count}} 个身体任务"
+
+msgid "container"
+msgstr "容器"
+
+msgid "could not cancel the body's tasks ({{error}})"
+msgstr "身体的任务没取消成（{{error}}）"
+
+msgid "cut off by the output limit"
+msgstr "被输出上限截断了"
+
+msgid "did not finish because the brain restarted and everything it had thought of is lost"
+msgstr "没想完：大脑重启了，它想到的都没了"
+
+msgid "done talking"
+msgstr "说完了"
+
+msgid "drawer controller"
+msgstr "抽屉管理器"
+
+msgid "drawers"
+msgstr "抽屉"
+
+msgid "ended"
+msgstr "结束了"
+
+msgid "facing down"
+msgstr "面朝下"
+
+msgid "facing east"
+msgstr "面朝东"
+
+msgid "facing north"
+msgstr "面朝北"
+
+msgid "facing south"
+msgstr "面朝南"
+
+msgid "facing up"
+msgstr "面朝上"
+
+msgid "facing west"
+msgstr "面朝西"
+
+msgid "failed once"
+msgstr "连着失败 1 次"
+
+msgid "failed {{count}} times in a row"
+msgstr "连着失败 {{count}} 次"
+
+msgid "finished thinking"
+msgstr "想完了"
+
+msgid "interrupted turn {{turn}} of the work line (at step {{step}})"
+msgstr "打断了干活线的第 {{turn}} 轮（第 {{step}} 步）"
+
+msgid "it has done nothing since the brain started"
+msgstr "大脑启动以后它还没有做过事"
+
+msgid "it was stopped"
+msgstr "被停掉了"
+
+msgid "its last turn (turn {{turn}}) broke off on a model interface error {{ago}}"
+msgstr "上一轮（第 {{turn}} 轮）{{ago}}因为模型接口出错中断"
+
+msgid "its last turn (turn {{turn}}) ended {{ago}}"
+msgstr "上一轮（第 {{turn}} 轮）{{ago}}结束"
+
+msgid "its last turn (turn {{turn}}) was cut off at the step limit {{ago}}"
+msgstr "上一轮（第 {{turn}} 轮）{{ago}}到步数上限被截断"
+
+msgid "its last turn (turn {{turn}}) was stopped {{ago}}"
+msgstr "上一轮（第 {{turn}} 轮）{{ago}}被叫停"
+
+msgid "its routine {{id}} ({{name}}) is running in the background"
+msgstr "它的例程 {{id}}（{{name}}）在后台跑"
+
+msgid "its task {{id}} ({{type}}) was canceled by someone else"
+msgstr "它开的任务 {{id}}（{{type}}）被别人取消了"
+
+msgid "its work is not finished yet"
+msgstr "它的事还没完"
+
+msgid "just sent out"
+msgstr "刚派出去"
+
+msgid "leaving it for the next turn"
+msgstr "留到下一轮再试"
+
+msgid "machine"
+msgstr "机器"
+
+msgid "no reason given"
+msgstr "原因没说"
+
+msgid "not pointing at any block"
+msgstr "没有指着什么方块"
+
+msgid "nothing written ({{error}})"
+msgstr "没有写成（{{error}}）"
+
+msgid "nothing written: there are no turns to replace outside the most recent stretch"
+msgstr "没有写成：最近那一段以外没有可换的轮"
+
+msgid "pipe"
+msgstr "管道"
+
+msgid "pointing at {{block}}"
+msgstr "指着 {{block}}"
+
+msgid "question"
+msgstr "提问"
+
+msgid "ran for the full minute it was given"
+msgstr "跑满了给它的 1 分钟"
+
+msgid "ran for the full {{minutes}} minutes it was given"
+msgstr "跑满了给它的 {{minutes}} 分钟"
+
+msgid "reached the step limit"
+msgstr "到了步数上限"
+
+msgid "reached the {{max}}-step limit per turn; no wrap-up"
+msgstr "到了每轮 {{max}} 步的上限，没有收尾"
+
+msgid "reached the {{max}}-step limit per turn; step {{step}} was the wrap-up"
+msgstr "到了每轮 {{max}} 步的上限，第 {{step}} 步是收尾"
+
+msgid "removed 1 old state snapshot (the \"Current state\" section at the start of each turn)"
+msgstr "拿掉了 1 段旧的状态快照（每轮开头那段“当前状态”）"
+
+msgid "removed {{count}} old state snapshots (the \"Current state\" section at the start of each turn)"
+msgstr "拿掉了 {{count}} 段旧的状态快照（每轮开头那段“当前状态”）"
+
+msgid "replaced {{range}} with a handoff note; "
+msgstr "{{range}}换成了交接记录；"
+
+msgid "report"
+msgstr "汇报"
+
+msgid "running the tools step {{step}} asked for"
+msgstr "正在执行第 {{step}} 步要的工具"
+
+msgid "set aside 1 event it had not handled yet"
+msgstr "放下了 1 件它还没处理的事"
+
+msgid "set aside {{count}} events it had not handled yet"
+msgstr "放下了 {{count}} 件它还没处理的事"
+
+msgid "shortened 1 old tool result"
+msgstr "截短了 1 条旧的工具结果"
+
+msgid "shortened {{count}} old tool results"
+msgstr "截短了 {{count}} 条旧的工具结果"
+
+msgid "something went wrong"
+msgstr "出了状况"
+
+msgid "something went wrong in the sandbox: {{detail}}"
+msgstr "沙箱出了状况：{{detail}}"
+
+msgid "standing at {{pos}}"
+msgstr "站在 {{pos}}"
+
+msgid "still working, left this on the way"
+msgstr "还在干，中途留下的话"
+
+msgid "stopped along with everything else"
+msgstr "全部停下的时候一起停的"
+
+msgid "stopped because the context outgrew the model's limit"
+msgstr "上下文超出了模型的上限，停下了"
+
+msgid "stopped because today's model usage reached its limit"
+msgstr "停下了：今天的模型用量到了上限"
+
+msgid "stopped on an error"
+msgstr "出错停下了"
+
+msgid "stopped routine {{routine}}"
+msgstr "停掉例程 {{routine}}"
+
+msgid "stopped, and left this"
+msgstr "停下来了，留下的话"
+
+msgid "the body had no task in progress"
+msgstr "身体没有在做的任务"
+
+msgid "the bot stopped it with stop_routine"
+msgstr "它自己用 stop_routine 停的"
+
+msgid "the brain stopped or restarted"
+msgstr "大脑停了或者重启了"
+
+msgid "the owner stopped it on the panel"
+msgstr "主人在面板上停的"
+
+msgid "the program could not be run: {{error}}"
+msgstr "程序没能跑起来：{{error}}"
+
+msgid "the program failed at line {{line}}: {{error}}"
+msgstr "程序出错了（第 {{line}} 行）：{{error}}"
+
+msgid "the program failed: {{error}}"
+msgstr "程序出错了：{{error}}"
+
+msgid "the program itself computed for more than {{seconds}} s (time spent waiting for tools does not count)"
+msgstr "程序自己算了超过 {{seconds}} 秒（等工具的时间不算）"
+
+msgid "the program produced too much output"
+msgstr "程序输出的东西太多"
+
+msgid "the program ran to its end"
+msgstr "程序跑到头了"
+
+msgid "the program used too much memory"
+msgstr "程序用的内存太多"
+
+msgid "the sandbox process running the program ended unexpectedly"
+msgstr "跑程序的沙箱进程意外结束了"
+
+msgid "the work line was idle"
+msgstr "干活线当时空闲"
+
+msgid "they last spoke in chat {{ago}} ago"
+msgstr "他上次在聊天里说话是 {{ago}}前"
+
+msgid "thinking about step {{step}}"
+msgstr "在想第 {{step}} 步"
+
+msgid "thinking about step {{step}}{{closing}}"
+msgstr "正在想第 {{step}} 步{{closing}}"
+
+msgid "tool calls so far: {{calls}}"
+msgstr "已调 {{calls}} 次工具"
+
+msgid "tool calls: {{calls}}"
+msgstr "调了 {{calls}} 次工具"
+
+msgid "trying again in the background in {{minutes}} min"
+msgstr "{{minutes}} 分钟以后再在后台试"
+
+msgid "turns {{from}}–{{to}} ({{turns}} in all) → {{chars}} characters, {{calls}}, waited {{seconds}} s"
+msgstr "第 {{from}} 轮到第 {{to}} 轮共 {{turns}} 轮 → {{chars}} 字符，{{calls}}，等了 {{seconds}} 秒"
+
+msgid "unknown reason"
+msgstr "未知原因"
+
+msgid "waiting for the task it started to end: {{tasks}}"
+msgstr "在等它开的任务结束：{{tasks}}"
+
+msgid "waiting for the tasks it started to end: {{tasks}}"
+msgstr "在等它开的任务结束：{{tasks}}"
+
+msgid "wants to call 1 tool"
+msgstr "要调 1 个工具"
+
+msgid "wants to call {{count}} tools"
+msgstr "要调 {{count}} 个工具"
+
+msgid "was stopped"
+msgstr "被停下了"
+
+msgid "writing it took {{calls}}{{shown}}{{waited}}"
+msgstr "写它{{calls}}{{shown}}{{waited}}"
+
+msgid "your owner pressed stop on the panel"
+msgstr "主人在控制面板上按的停止"
+
+msgid "{{ago}} since they last left the server"
+msgstr "距他上次离开服务器 {{ago}}"
+
+msgid "{{bus}} (an input bus; the machine is at {{machine}})"
+msgstr "{{bus}}（输入总线，机器在 {{machine}}）"
+
+msgid "{{calls}}{{tasks}}, errors: {{errors}}{{waited}}, {{seconds}} s"
+msgstr "{{calls}}{{tasks}}，{{errors}} 次出错{{waited}}，{{seconds}} 秒"
+
+msgid "{{cause}}, so first tidied up everything outside the last {{recent}} turns: {{did}}. The history went from {{before}} to {{after}} characters."
+msgstr "{{cause}}，先收拾最近 {{recent}} 轮以外的：{{did}}。历史从 {{before}} 字符变成 {{after}} 字符。"
+
+msgid "{{count}} events are waiting and "
+msgstr "有 {{count}} 件事等着，"
+
+msgid "{{count}} events have just arrived; it starts right away."
+msgstr "有 {{count}} 件事刚到，马上开始。"
+
+msgid "{{count}} events have just arrived; it starts thinking right away."
+msgstr "有 {{count}} 件事刚到，它马上开始想。"
+
+msgid "{{count}} events that arrived during this step were passed to the model after the tool results (they count as part of this turn; no new turn is started)."
+msgstr "这一步期间新到的 {{count}} 件事接在工具结果后面交给模型了（算在这一轮里，不另开一轮）。"
+
+msgid "{{count}} events that just arrived are waiting for it"
+msgstr "还有 {{count}} 件刚到的事等它处理"
+
+msgid "{{count}} tool calls failed in a row; the last: {{line}}"
+msgstr "连着 {{count}} 次工具调用失败，最后一次：{{line}}"
+
+msgid "{{first}} {{next}}"
+msgstr "{{first}}{{next}}"
+
+msgid "{{first}}; it was time to write a handoff note, but it failed: {{error}} ({{cost}}). The history is untouched."
+msgstr "{{first}}，该写交接记录了，但没写成：{{error}}（{{cost}}）。历史没动。"
+
+msgid "{{first}}; it was time to write a handoff note, but it failed: {{error}} ({{cost}}). Trying again next turn."
+msgstr "{{first}}，该写交接记录了，但没写成：{{error}}（{{cost}}）。下一轮再试。"
+
+msgid "{{first}}; replaced {{range}} with a handoff note ({{chars}} characters, limit {{cap}}), {{cost}}{{partly}}. {{now}}."
+msgstr "{{first}}，把{{range}}换成了交接记录（{{chars}} 字符，上限 {{cap}}），{{cost}}{{partly}}。{{now}}。"
+
+msgid "{{first}}; the handoff note was not written ({{error}}; {{cost}}): {{kept}}dropped {{dropped}} from the history without a note (the activity log still has them). {{now}}."
+msgstr "{{first}}，交接记录没写成（{{error}}；{{cost}}）：{{kept}}{{dropped}}没写成记录，从历史里直接丢掉了（活动日志里还有）。{{now}}。"
+
+msgid "{{id}} ({{type}})"
+msgstr "{{id}}（{{type}}）"
+
+msgid "{{id}}: {{doing}} ({{max}}-step limit), {{spent}} so far: \"{{task}}\""
+msgstr "{{id}}：{{doing}}（最多 {{max}} 步），已经 {{spent}}——「{{task}}」"
+
+msgid "{{kind}} {{id}} ({{name}})"
+msgstr "{{kind}} {{id}}（{{name}}）"
+
+msgid "{{line}} has no model available yet, so it cannot write a handoff note"
+msgstr "{{line}}还没有可用的模型，写不了交接记录"
+
+msgid "{{line}} has no model service available yet, so these events cannot be handled. Add one and select it in the \"Models\" section of the panel's \"Settings\" page."
+msgstr "{{line}}还没有可用的模型服务，这些事没法处理。请到面板“设置”里的“模型”页添加并选中一个。"
+
+msgid "{{line}} is in the middle of a turn; wait for it to stop before compacting (or pass dryRun to only try it without saving)"
+msgstr "{{line}}正在跑一轮，等它停下来再压（或者带 dryRun 只试不存）"
+
+msgid "{{line}} is writing a handoff note in the background; wait for it before compacting (or pass dryRun to only try it without saving)"
+msgstr "{{line}}后台正在写一份交接记录，等它回来再压（或者带 dryRun 只试不存）"
+
+msgid "{{list}}, {{item}}"
+msgstr "{{list}}，{{item}}"
+
+msgid "{{minutes}} min ago"
+msgstr "{{minutes}} 分钟前"
+
+msgid "{{month}}/{{day}}"
+msgstr "{{month}}月{{day}}日"
+
+msgid "{{names}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write."
+msgstr "{{names}} 是在游戏聊天里对你说的；要回他们得用 say（所有人都看到）或 whisper（只有那个人看到），只写字他们看不到。"
+
+msgid "{{names}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write."
+msgstr "{{names}} 是在游戏里悄悄对你说的；要回他们得用 whisper 或 say，只写字他们看不到。"
+
+msgid "{{name}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write."
+msgstr "{{name}} 是在游戏聊天里对你说的；要回他得用 say（所有人都看到）或 whisper（只有那个人看到），只写字他看不到。"
+
+msgid "{{name}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write."
+msgstr "{{name}} 是在游戏里悄悄对你说的；要回他得用 whisper 或 say，只写字他看不到。"
+
+msgid "{{name}} {{position}}, {{pointing}}{{ahead}}"
+msgstr "{{name}} {{position}}，{{pointing}}{{ahead}}"
+
+msgid "{{n}} days"
+msgstr "{{n}} 天"
+
+msgid "{{n}} hours"
+msgstr "{{n}} 小时"
+
+msgid "{{n}} minutes"
+msgstr "{{n}} 分钟"
+
+msgid "{{n}} model calls"
+msgstr "调了 {{n}} 次模型"
+
+msgid "{{n}} seconds"
+msgstr "{{n}} 秒"
+
+msgid "{{n}} steps"
+msgstr "{{n}} 步"
+
+msgid "{{player}} (another bot)"
+msgstr "{{player}}（另一个 bot）"
+
+msgid "{{player}} left the server"
+msgstr "{{player}} 离开了服务器"
+
+msgid "{{player}} whispers to you: {{message}}"
+msgstr "{{player}} 私聊你：{{message}}"
+
+msgid "{{seconds}} s"
+msgstr "{{seconds}} 秒"
+
+msgid "{{seconds}} s ago"
+msgstr "{{seconds}} 秒前"
+
+msgid "{{start}}… ({{length}} characters in all; this is only the start)"
+msgstr "{{start}}…（共 {{length}} 字，这里只有开头）"
+
+msgid "{{steps}} steps done, looking things up"
+msgstr "走完 {{steps}} 步，在查"
+
+msgid "{{time}} ({{weekday}})"
+msgstr "{{time}}（{{weekday}}）"
+
+msgid "{{turns}} earlier turns (turns {{from}}–{{to}})"
+msgstr "较早的 {{turns}} 轮（第 {{from}} 轮到第 {{to}} 轮）"
+
+msgid "{{what}}: stopped partway through thinking ({{seconds}})"
+msgstr "{{what}}：想到一半被叫停了（{{seconds}}）"
+
+msgid "{{what}}: the model call failed ({{kind}}, {{seconds}}): {{error}}"
+msgstr "{{what}}：模型调用失败（{{kind}}，{{seconds}}）：{{error}}"
+
+msgid "{{what}}: the model is thinking…"
+msgstr "{{what}}：模型在想…"
+
+msgid "{{what}}: {{seconds}}, {{input}}{{cache}} in / {{output}} out tokens, {{how}}"
+msgstr "{{what}}：{{seconds}}，输入 {{input}}{{cache}} / 输出 {{output}} token，{{how}}"
+
+msgid "{{who}} joined the server"
+msgstr "{{who}} 进入了服务器"
+
+msgid "{{who}} joined the server ({{facts}})"
+msgstr "{{who}} 进入了服务器（{{facts}}）"
+
+msgid "{{who}} says: {{message}}"
+msgstr "{{who}} 说：{{message}}"
+
+msgid "{{who}}: finished, {{counts}}"
+msgstr "{{who}}：跑完了，{{counts}}"
+
+msgid "{{who}}: running, {{counts}}"
+msgstr "{{who}}：在跑，{{counts}}"
+
+msgid "{{who}}: stopped at a limit, {{counts}}"
+msgstr "{{who}}：到上限停了，{{counts}}"
+
+msgid "{{who}}: stopped on an error, {{counts}}"
+msgstr "{{who}}：出错停了，{{counts}}"
+
+msgid "{{who}}: stopped, {{counts}}"
+msgstr "{{who}}：被停掉了，{{counts}}"
+
+msgid "{{why}} (at step {{step}})."
+msgstr "{{why}}（停在第 {{step}} 步）。"
