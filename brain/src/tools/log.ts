@@ -1,6 +1,7 @@
 // read_log：翻它自己的活动日志（面板“对话”页看的那一份，logs/activity-*.jsonl）。只读，库函数，两条线都有。
 // 历史压缩把较早的轮换成了交接记录，原文就不在对话历史里了；主人以前说过的话、当时查到的东西，靠它翻回去。
 
+import { cutDetail } from '../store/activity-log.ts'
 import { DETAIL_MAX, LOG_KEEP_DAYS } from '../store/activity-log.ts'
 import type { ActivityEntry, ActivityKind, LogQuery } from '../store/activity-log.ts'
 import { arr, int, num, obj, str } from './schema.ts'
@@ -58,13 +59,11 @@ export function parseLogTime(text: string, now: number, end: boolean): number | 
   return Number.isNaN(at) ? undefined : at
 }
 
-const CUT_RE = /\n…（已截断，原长 (\d+) 字符）$/
-
 /** 详细内容和它原来多长：日志落盘时超过上限的被截过，末尾留着原长。 */
 function detailOf(e: ActivityEntry): { text: string; original?: number } | undefined {
   if (e.detail === undefined || e.detail.length === 0) return undefined
-  const cut = CUT_RE.exec(e.detail)
-  return cut ? { text: e.detail.slice(0, cut.index), original: Number(cut[1]) } : { text: e.detail }
+  // The truncation note is written in the bot's language of the day; cutDetail reads it in any language.
+  return cutDetail(e.detail)
 }
 
 function headOf(e: ActivityEntry): string {

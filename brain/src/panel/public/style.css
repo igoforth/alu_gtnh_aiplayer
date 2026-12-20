@@ -337,6 +337,8 @@ a.lane-note.helper-note:hover { text-decoration: underline; }
 .lane-line { display: flex; gap: 6px; align-items: baseline; }
 .lane-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-weight: 550; }
 .lane-sub { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; align-items: center; }
+/* English lane labels ("Routine", "Helper") need more room than two Chinese characters. */
+:root:lang(en) .lane-row { grid-template-columns: 4.5em minmax(0, 1fr) auto; }
 .lane-row .progress { margin: 4px 0 3px; }
 
 .nav { display: flex; flex-direction: column; gap: 1px; border-top: 1px solid var(--line); padding-top: 10px; }
@@ -903,6 +905,7 @@ a.pick:hover { text-decoration: none; background: var(--raised); }
 .ggame { display: inline; padding: 1px 6px; border: 1px dashed var(--line-strong); border-radius: 5px; background: #13171b; color: var(--muted); font-size: 13px; }
 .ggame-kind { color: var(--faint); font-size: 12px; margin-right: 6px; }
 .ggame-kind::after { content: "："; }
+:root:lang(en) .ggame-kind::after { content: ": "; }
 .gdetails { margin: 10px 0; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; }
 .gdetails > summary { font-size: 13.5px; color: var(--text); }
 .gkids { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); }

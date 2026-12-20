@@ -74,7 +74,7 @@ AIPLAYER_LIVE_PANEL_PORT=28766                      # 面板端口；和测试�
 tools/live setup        # 只做一次：建目录、装 systemd 用户服务（aiplayer-brain）
 tools/live deploy       # 把 main 上已提交的代码发出去：先跑测试，过了才切换、重启
 tools/live enable       # 随机器启动（没人登录时也要跑的话：loginctl enable-linger $USER）
-tools/live log | grep 口令      # 首次启动打印的面板口令
+tools/live log | grep 'panel password'      # 首次启动打印的面板口令
 ```
 
 以后每次更新就是一句 `tools/live deploy`（可以给一个提交或标签：`tools/live deploy v0.2.0`）。出了问题 `tools/live rollback` 回到上一个。大脑的更新不用停游戏。

@@ -54,9 +54,11 @@ pnpm start
 第一次启动会打印面板地址和一个随机口令：
 
 ```
-[panel] 面板地址：http://127.0.0.1:28765/
-[panel] 首次启动，已生成面板访问口令：…
+[panel] panel address: http://127.0.0.1:28765/
+[panel] first start: generated the panel password: …
 ```
+
+（日志是英文的：第一行是面板地址，第二行是访问口令。）
 
 - 面板默认只能在本机打开。想在局域网里的其他电脑上打开，启动前设环境变量 `AIPLAYER_PANEL_HOST=0.0.0.0`。
 - 模型接口要走代理时，启动前设 `NODE_USE_ENV_PROXY=1` 和 `HTTPS_PROXY=http://…`。

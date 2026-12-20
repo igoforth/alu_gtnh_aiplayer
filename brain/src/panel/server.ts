@@ -197,8 +197,14 @@ const panelReject: Reject = (status, code, message, vars, cause) => {
 }
 
 /** What an error says in one language: a TextError by its key, anything else as it reads. */
+/** A lower layer's error in one language: any error that carries its English key (TextError, ManualError) is translated. */
 function errorIn(t: Translate, e: unknown): string {
-  return e instanceof TextError ? t(e.key, e.vars) : errorText(e)
+  if (e instanceof TextError) return t(e.key, e.vars)
+  if (e instanceof Error && typeof (e as { key?: unknown }).key === 'string') {
+    const keyed = e as Error & { key: string; vars?: Vars }
+    return t(keyed.key, keyed.vars)
+  }
+  return errorText(e)
 }
 
 /** An HttpError's text in one language. */
@@ -1165,7 +1171,9 @@ export class PanelServer {
       if (owners) c.bot.owners = owners
       if (typeof body.systemPrompt === 'string') {
         // 和默认的一模一样就存成空，以后默认提示词更新了能跟着变
-        c.bot.systemPrompt = body.systemPrompt.trim() === defaultPersona().trim() ? '' : body.systemPrompt
+        // The default persona in any language counts as the default: it then follows the bot's language.
+        const submitted = body.systemPrompt.trim()
+        c.bot.systemPrompt = LANGUAGES.some((lang) => submitted === defaultPersona(lang).trim()) ? '' : body.systemPrompt
       }
       if (isRecord(body.wake)) Object.assign(c.bot.wake, body.wake)
       if (isRecord(body.limits)) Object.assign(c.bot.limits, body.limits)

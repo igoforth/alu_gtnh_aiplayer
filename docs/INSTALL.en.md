@@ -56,11 +56,9 @@ pnpm start
 The first start prints the panel address and a random password:
 
 ```
-[panel] 面板地址：http://127.0.0.1:28765/
-[panel] 首次启动，已生成面板访问口令：…
+[panel] panel address: http://127.0.0.1:28765/
+[panel] first start: generated the panel password: …
 ```
-
-(The lines read "Panel address: …" and "First start, generated panel access password: …".)
 
 - By default the panel can only be opened from the local machine. To open it from other computers on the LAN, set the environment variable `AIPLAYER_PANEL_HOST=0.0.0.0` before starting.
 - If the model API must go through a proxy, set `NODE_USE_ENV_PROXY=1` and `HTTPS_PROXY=http://…` before starting.

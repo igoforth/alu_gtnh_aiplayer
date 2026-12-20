@@ -113,7 +113,7 @@ async function toggleLogViewer(id, holder, btn) {
   if (!scene) return
   closeLogViewer()
   btn.textContent = _('Close 3D preview')
-  logViewer = { id, holder, button: btn, viewer: createViewer(holder, scene) }
+  logViewer = { id, holder, button: btn, viewer: createViewer(holder, scene, _) }
 }
 
 function pictures(tool) {

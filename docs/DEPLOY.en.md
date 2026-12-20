@@ -76,7 +76,7 @@ AIPLAYER_LIVE_PANEL_PORT=28766                      # panel port; don't collide 
 tools/live setup        # once only: create directories, install the systemd user service (aiplayer-brain)
 tools/live deploy       # ship the committed code on main: run the tests first, switch and restart only if they pass
 tools/live enable       # start with the machine (to run even when nobody is logged in: loginctl enable-linger $USER)
-tools/live log | grep 口令      # the panel password printed on first start (口令 = "password")
+tools/live log | grep 'panel password'      # the panel password printed on first start
 ```
 
 From then on, every update is a single `tools/live deploy` (you can give a commit or tag: `tools/live deploy v0.2.0`). If something goes wrong, `tools/live rollback` returns to the previous one. Brain updates don't require stopping the game.
