@@ -21,3 +21,5 @@ __pycache__/
 /.shots/
 # where things are on this machine (server instance, client pack)
 /tools/local.env
+# private deploy to our own server
+/tools/deploy
