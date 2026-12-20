@@ -7,13 +7,47 @@ msgstr ""
 msgid ", "
 msgstr ""
 
+#. Keep the placeholders: {{max}}
+#: src/store/manuals.ts:169
+msgid "A manual name can only have letters, digits, Chinese characters, underscores and hyphens (no spaces, dots or slashes), at most {{max}} characters"
+msgstr ""
+
 #: src/agent/presence.ts:125
 msgid "Automatic presence was turned off"
+msgstr ""
+
+#: src/store/manuals.ts:235
+#: src/store/manuals.ts:246
+msgid "Invalid manual name"
 msgstr ""
 
 #. Keep the placeholders: {{players}}
 #: src/agent/presence.ts:87
 msgid "Real players are on the server ({{players}})"
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/store/manuals.ts:174
+msgid "The line saying when to read this manual can be at most {{max}} characters"
+msgstr ""
+
+#: src/store/manuals.ts:175
+msgid "The text of the manual cannot be empty"
+msgstr ""
+
+#. Keep the placeholders: {{length}} {{max}}
+#: src/store/manuals.ts:177
+msgid "The text of the manual is {{length}} characters; it can be at most {{max}}. If it is too long, split it into several manuals"
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/store/manuals.ts:185
+msgid "There can be at most {{max}} manuals of your own"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/store/manuals.ts:182
+msgid "There is already a manual named \"{{name}}\" (names ignore case)"
 msgstr ""
 
 #. Keep the placeholders: {{bot}} {{error}} {{reason}}
@@ -24,6 +58,10 @@ msgstr ""
 #. Keep the placeholders: {{bot}} {{error}}
 #: src/agent/presence.ts:186
 msgid "Tried to take {{bot}} offline by itself, but it failed: {{error}}"
+msgstr ""
+
+#: src/store/manuals.ts:173
+msgid "Write one line saying when to read this manual: it goes in the list of manuals the model sees"
 msgstr ""
 
 #. Keep the placeholders: {{bot}} {{reason}}
