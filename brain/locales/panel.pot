@@ -3,16 +3,2011 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: src/panel/public/knowledge-methods.js:203
+msgid " (all materials)"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:222
+msgid " (any meta)"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:218
+msgid " (the whole class)"
+msgstr ""
+
+#. Keep the placeholders: {{material}} {{part}}
+#: src/panel/public/knowledge-methods.js:221
+msgid " ({{part}}, material {{material}}; an ore dictionary name)"
+msgstr ""
+
+#. Keep the placeholders: {{part}}
+#: src/panel/public/knowledge-methods.js:221
+msgid " ({{part}}; an ore dictionary name)"
+msgstr ""
+
+#: src/panel/public/items.js:226
+msgid "(Nothing under the name in this view)"
+msgstr ""
+
+#: src/panel/public/items.js:226
+msgid "(With no key held there is nothing under the name; it appears only while holding Shift)"
+msgstr ""
+
+#: src/panel/public/todo.js:124
+msgid "(did not say what for)"
+msgstr ""
+
+#: src/panel/public/page-todo.js:34
+msgid "(most recent first; only the last 20 are kept)"
+msgstr ""
+
+#: src/panel/public/items.js:332
+msgid "(no name)"
+msgstr ""
+
+#: src/panel/public/items.js:356
+#: src/panel/public/items.js:368
+#: src/panel/public/knowledge-methods.js:309
+msgid ", "
+msgstr ""
+
+#. Keep the placeholders: {{from}} {{prefix}}
+#: src/panel/public/knowledge-methods.js:206
+msgid ", from {{from}}{{prefix}}"
+msgstr ""
+
+#. Keep the placeholders: {{material}}
+#: src/panel/public/knowledge-methods.js:203
+msgid ", only for {{material}}"
+msgstr ""
+
+#: src/panel/public/viewer3d.js:386
+msgid "1 block visible"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:19
+msgid "1 book"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:130
+msgid "1 entry no longer matches"
+msgstr ""
+
+#: src/panel/public/items.js:14
+msgid "1 item"
+msgstr ""
+
+#: src/panel/public/page-build.js:27
+msgid "1 kind"
+msgstr ""
+
+#: src/panel/public/page-build.js:311
+msgid "1 kind of block is not in the color table; its color in the picture only tells it apart and is not its real color."
+msgstr ""
+
+#: src/panel/public/page-build.js:702
+msgid "1 multiblock machine. Click it to see how it is built."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:329
+msgid "1 older entry is not listed; the export has everything."
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:20
+msgid "1 page"
+msgstr ""
+
+#: src/panel/public/items.js:300
+msgid "1 slot free"
+msgstr ""
+
+#: src/panel/public/items.js:300
+msgid "1 slot used"
+msgstr ""
+
+#. Keep the placeholders: {{filled}}
+#: src/panel/public/items.js:401
+msgid "1 slot, {{filled}} filled"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:14
+msgid "1x cable"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:14
+msgid "1x wire"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:14
+msgid "2x wire"
+msgstr ""
+
+#: src/panel/public/page-build.js:130
+msgid "3D (drag to rotate)"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:130
+msgid ": the recipes, methods or items they mention cannot be found in the current recipe book or item table (most likely they were re-exported). When it uses one, it says plainly that the entry is stale; you can change them or remove them. They are the ones marked red below."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:280
+msgid "; "
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/panel/public/page-build.js:477
+msgid "A .schematic file exported by Schematica, at most {{max}}. Once it is uploaded, it can build from it; one with the same name as an existing schematic overwrites it."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:34
+msgid "A class of parts"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:140
+msgid "A default manual cannot be renamed."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:47
+msgid "Add"
+msgstr ""
+
+#: src/panel/public/todo.js:190
+msgid "Add item"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:144
+msgid "Add one"
+msgstr ""
+
+#: src/panel/public/page-todo.js:48
+msgid "Add one above, or hand it something in chat and it will note it down itself."
+msgstr ""
+
+#: src/panel/public/todo.js:186
+msgid "Add something to do"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:106
+#: src/panel/public/page-knowledge.js:299
+msgid "All"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:183
+msgid "All books"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:291
+msgid "All categories"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:31
+msgid "All parameters"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:25
+msgid "All raw fields"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:298
+msgid "Already handled"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:315
+msgid "An ore dictionary prefix (ingot: every ingot), an ore dictionary name (ingotSteel: steel ingot) or an item id (minecraft:stone/0; without /meta it means any meta). Click a slot in the inventory to see its id."
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:112
+msgid "Analysis section"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:310
+msgid "Another ore dictionary prefix, such as ingot. Leave it empty to use the first recipe this method lists."
+msgstr ""
+
+#. Keep the placeholders: {{maxSide}} {{x}} {{z}}
+#: src/panel/public/page-build.js:156
+msgid "Another part: from x {{x}}, z {{z}}, {{maxSide}} cells east and south"
+msgstr ""
+
+#: src/panel/public/items.js:307
+msgid "Armor"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:123
+msgid "Assumptions / limits"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:13
+msgid "Assumptions and limits"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:31
+#: src/panel/public/knowledge-production.js:45
+#: src/panel/public/knowledge-production.js:120
+msgid "Average EU/t"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:122
+msgid "Average steam mB/s"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:45
+msgid "Avg. steam mB/s"
+msgstr ""
+
+#: src/panel/public/items.js:312
+msgid "B"
+msgstr ""
+
+#: src/panel/public/items.js:270
+#: src/panel/public/items.js:312
+msgid "Back"
+msgstr ""
+
+#: src/panel/public/items.js:315
+#: src/panel/public/items.js:325
+msgid "Backpack"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:17
+msgid "Base methods"
+msgstr ""
+
+#. Keep the placeholders: {{parent}}
+#: src/panel/public/knowledge-production.js:98
+msgid "Based on {{parent}}"
+msgstr ""
+
+#: src/panel/public/items.js:389
+msgid "Besides the slots"
+msgstr ""
+
+#: src/panel/public/page-build.js:296
+msgid "Blocks in this part"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:143
+msgid "Body text"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:177
+msgid "Body text: 1 character."
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-knowledge.js:177
+msgid "Body text: {{n}} characters."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:13
+msgid "Bolt"
+msgstr ""
+
+#: src/panel/public/items.js:276
+msgid "Boots (empty)"
+msgstr ""
+
+#: src/panel/public/page-build.js:749
+msgid "Build"
+msgstr ""
+
+#: src/panel/public/page-build.js:366
+msgid "Buildings it designed by writing programs. For now they are only on the brain side; nothing is in the game yet. If you like one, tell it, or click \"Publish to game\" here."
+msgstr ""
+
+#: src/panel/public/items.js:370
+msgid "Button"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:34
+msgid "By ore dictionary prefix: which method this class of parts uses and which material it comes from. An entry for one material takes priority over one for the whole class."
+msgstr ""
+
+#: src/panel/public/items.js:274
+msgid "C"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:8
+msgid "Calculated; check the conditions"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:7
+msgid "Calculation failed"
+msgstr ""
+
+#: src/panel/public/items.js:356
+msgid "Can drain"
+msgstr ""
+
+#: src/panel/public/items.js:356
+msgid "Can fill"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:380
+#: src/panel/public/page-knowledge.js:118
+#: src/panel/public/todo.js:141
+#: src/panel/public/todo.js:167
+msgid "Cancel"
+msgstr ""
+
+#. Keep the placeholders: {{reason}}
+#: src/panel/public/page-build.js:509
+msgid "Cannot be read: {{reason}}"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:210
+msgid "Cannot do"
+msgstr ""
+
 #: src/panel/public/ui.js:193
 msgid "Cannot reach the brain process (it may not be running)"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:16
+msgid "Casing"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:16
+msgid "Caution"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:178
+#: src/panel/public/todo.js:84
+msgid "Change"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:99
+msgid "Changed by you"
+msgstr ""
+
+#: src/panel/public/items.js:328
+msgid "Chest"
+msgstr ""
+
+#: src/panel/public/items.js:274
+msgid "Chestplate (empty)"
+msgstr ""
+
+#: src/panel/public/items.js:323
+msgid "Chisel"
+msgstr ""
+
+#. Keep the placeholders: {{options}}
+#: src/panel/public/items.js:368
+msgid "Choices: {{options}}"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:85
+msgid "Choose an analysis"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:257
+msgid "Click a page in the contents on the left"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:255
+msgid "Click a page in the contents on the left."
+msgstr ""
+
+#: src/panel/public/items.js:160
+msgid "Click a slot to see what it is."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:330
+msgid "Click an entry on the left for details"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:344
+msgid "Click that slot in the inventory to see its id."
+msgstr ""
+
+#: src/panel/public/page-build.js:265
+msgid "Close"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:237
+msgid "Collapse"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:255
+msgid "Collected into"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:46
+#: src/panel/public/page-knowledge.js:46
+msgid "Content"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:233
+msgid "Contents"
+msgstr ""
+
+#. Keep the placeholders: {{book}}
+#: src/panel/public/knowledge-guide.js:251
+msgid "Contents of {{book}}"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:31
+msgid "Continuous load"
+msgstr ""
+
+#: src/panel/public/items.js:388
+msgid "Controls on the interface"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/todo.js:204
+msgid "Could not add it: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/panel/public/todo.js:129
+msgid "Could not change it: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{message}}
+#: src/panel/public/todo.js:47
+msgid "Could not change item {{id}} (it is no longer on the list; it may have just been removed): {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/page-build.js:325
+msgid "Could not get the list of drafts: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/page-build.js:553
+msgid "Could not get the list of images: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/page-build.js:677
+msgid "Could not get the list of multiblock structures: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/page-build.js:387
+msgid "Could not get the list of schematics: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/page-build.js:208
+msgid "Could not load the 3D preview data: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/knowledge-production.js:132
+msgid "Could not load the analysis: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/knowledge-methods.js:57
+msgid "Could not load the base methods: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/knowledge-guide.js:64
+msgid "Could not load the contents of this book: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/page-knowledge.js:229
+msgid "Could not load the feedback book: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/knowledge-guide.js:46
+msgid "Could not load the guide: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/knowledge-production.js:101
+msgid "Could not load the list of analyses: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/page-knowledge.js:92
+msgid "Could not load the manuals: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/page-knowledge.js:37
+msgid "Could not load the memory: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/page-build.js:712
+msgid "Could not load this machine's structure: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/knowledge-guide.js:92
+msgid "Could not load this page: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/page-build.js:106
+#: src/panel/public/page-build.js:403
+msgid "Could not read this schematic: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/knowledge-methods.js:408
+msgid "Could not record it: {{message}}"
+msgstr ""
+
+#: src/panel/public/items.js:322
+msgid "Cover"
+msgstr ""
+
+#: src/panel/public/items.js:326
+msgid "Crafting table"
+msgstr ""
+
+#: src/panel/public/viewer3d.js:418
+msgid "Cut open to see inside"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:344
+msgid "Damage value (meta)"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:210
+msgid "Data or manual problem"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:97
+msgid "Default"
+msgstr ""
+
+#: src/panel/public/page-build.js:340
+#: src/panel/public/page-build.js:489
+#: src/panel/public/page-build.js:642
+#: src/panel/public/page-knowledge.js:52
+#: src/panel/public/page-knowledge.js:161
+msgid "Delete"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-build.js:341
+msgid "Delete the draft \"{{name}}\"? Schematics already published to the game are not affected."
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-build.js:643
+msgid "Delete the image \"{{name}}\"?"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-knowledge.js:162
+msgid "Delete the manual \"{{name}}\"?"
+msgstr ""
+
+#. Keep the placeholders: {{note}}
+#: src/panel/public/page-knowledge.js:53
+msgid "Delete the memory note \"{{note}}\"?"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-build.js:490
+msgid "Delete the schematic \"{{name}}\" from the game server?"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:54
+#: src/panel/public/page-knowledge.js:164
+msgid "Deleted"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-build.js:342
+#: src/panel/public/page-build.js:491
+#: src/panel/public/page-build.js:644
+msgid "Deleted {{name}}"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:12
+msgid "Dense plate"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:123
+msgid "Diagnostic records"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:12
+msgid "Diagnostics"
+msgstr ""
+
+#: src/panel/public/items.js:371
+msgid "Display"
+msgstr ""
+
+#: src/panel/public/items.js:95
+msgid "Display only; nothing is really in it"
+msgstr ""
+
+#: src/panel/public/items.js:342
+msgid "Display only; players cannot change it"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:363
+msgid "Do not remove the covers on the sides"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-todo.js:34
+msgid "Done ({{n}})"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:12
+msgid "Double plate"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:128
+msgid "Download the full analysis JSON"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:129
+msgid "Download the original plan JSON"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-build.js:71
+msgid "Draft: {{name}}"
+msgstr ""
+
+#: src/panel/public/page-build.js:14
+msgid "Drafts"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-build.js:365
+msgid "Drafts ({{n}})"
+msgstr ""
+
+#: src/panel/public/viewer3d.js:435
+msgid "Drag to rotate, scroll to zoom. The red line on the ground points east, the blue one south. Blocks that are not full blocks (stairs, fences, torches…) are just drawn smaller."
+msgstr ""
+
+#: src/panel/public/viewer3d.js:436
+msgid "Drag to rotate, scroll to zoom. The red line on the ground points east, the blue one south. There are no block textures, so blocks are drawn in their colors. Blocks that are not full blocks (stairs, fences, torches…) are just drawn smaller."
+msgstr ""
+
+#: src/panel/public/items.js:324
+msgid "Drawer"
+msgstr ""
+
+#. Keep the placeholders: {{percent}}
+#: src/panel/public/items.js:92
+#: src/panel/public/items.js:169
+msgid "Durability {{percent}}% left"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:15
+msgid "Dust"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:246
+#: src/panel/public/knowledge-guide.js:292
+msgid "EN"
+msgstr ""
+
+#: src/panel/public/page-build.js:352
+#: src/panel/public/page-build.js:512
+msgid "East–west (x) × height (y) × north–south (z)"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:154
+msgid "Edit"
+msgstr ""
+
+#: src/panel/public/page-build.js:130
+msgid "Elevation"
+msgstr ""
+
+#: src/panel/public/items.js:354
+#: src/panel/public/items.js:361
+msgid "Empty"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:299
+msgid "Empty = all materials"
+msgstr ""
+
+#: src/panel/public/items.js:288
+#: src/panel/public/items.js:313
+msgid "Empty hand"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:344
+msgid "Empty means 0."
+msgstr ""
+
+#: src/panel/public/items.js:83
+#: src/panel/public/items.js:131
+msgid "Empty slot"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:210
+msgid "English"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:275
+msgid "English only"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:275
+msgid "English original"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:341
+msgid "Entries not seen yet"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:237
+#: src/panel/public/knowledge-guide.js:345
+msgid "Expand"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-knowledge.js:311
+msgid "Export these {{n}} entries"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:311
+msgid "Export this 1 entry"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:120
+msgid "External input records"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:12
+msgid "External inputs"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:12
+msgid "External outputs"
+msgstr ""
+
+#: src/panel/public/items.js:276
+msgid "F"
+msgstr ""
+
+#: src/panel/public/page-build.js:245
+msgid "Farther parts are darker."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:254
+msgid "Fed from"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:329
+msgid "Feedback"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:21
+msgid "Feedback book"
+msgstr ""
+
+#: src/panel/public/page-build.js:478
+#: src/panel/public/page-build.js:637
+msgid "File"
+msgstr ""
+
+#: src/panel/public/page-build.js:432
+#: src/panel/public/page-build.js:586
+msgid "Filled in when you choose a file; you can change it"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:291
+msgid "Filter by category"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:294
+msgid "Filter by status"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:152
+msgid "Filtered out."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:14
+msgid "Fine wire"
 msgstr ""
 
 #: src/panel/public/helpers.js:14
 msgid "Finished thinking"
 msgstr ""
 
+#: src/panel/public/page-build.js:455
+msgid "First choose a .schematic file and give it a name"
+msgstr ""
+
+#: src/panel/public/page-build.js:619
+msgid "First choose an image and give it a name"
+msgstr ""
+
+#. Keep the placeholders: {{axis}}
+#: src/panel/public/page-build.js:148
+msgid "First {{axis}} cell"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:63
+msgid "Flow rate"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:339
+#: src/panel/public/knowledge-methods.js:345
+msgid "Fluid"
+msgstr ""
+
+#: src/panel/public/items.js:360
+msgid "Fluid slot"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:14
+msgid "Foil"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:119
+msgid "Forced supply / discharge outside the graph"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:199
+msgid "Found 1 page."
+msgstr ""
+
+#. Keep the placeholders: {{matched}}
+#: src/panel/public/knowledge-guide.js:199
+msgid "Found {{matched}} pages."
+msgstr ""
+
+#. Keep the placeholders: {{matched}} {{shown}}
+#: src/panel/public/knowledge-guide.js:199
+msgid "Found {{matched}} pages; showing the first {{shown}}."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:15
+msgid "Frame box"
+msgstr ""
+
+#: src/panel/public/page-build.js:263
+msgid "From straight above: north is up, south down, west left, east right; higher places are brighter."
+msgstr ""
+
+#: src/panel/public/page-build.js:137
+msgid "From the east (facing west)"
+msgstr ""
+
+#: src/panel/public/page-build.js:137
+msgid "From the north (facing south)"
+msgstr ""
+
+#: src/panel/public/page-build.js:135
+msgid "From the northeast corner: the east side is on the left, the north side on the right"
+msgstr ""
+
+#: src/panel/public/page-build.js:134
+msgid "From the northwest corner: the north side is on the left, the west side on the right"
+msgstr ""
+
+#: src/panel/public/page-build.js:137
+msgid "From the south (facing north)"
+msgstr ""
+
+#: src/panel/public/page-build.js:132
+msgid "From the southeast corner: the south side is on the left, the east side on the right"
+msgstr ""
+
+#: src/panel/public/page-build.js:133
+msgid "From the southwest corner: the west side is on the left, the south side on the right"
+msgstr ""
+
+#: src/panel/public/page-build.js:137
+msgid "From the west (facing east)"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:310
+msgid "From which material"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:14
+msgid "Full analysis record"
+msgstr ""
+
+#: src/panel/public/viewer3d.js:414
+msgid "Full exterior"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:14
+msgid "Full upstream report"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:45
+msgid "Full-speed EU/t"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:121
+msgid "Full-speed EU/t of whole machines"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:45
+msgid "Full-speed steam mB/s"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:122
+msgid "Full-speed steam mB/s of whole machines"
+msgstr ""
+
+#: src/panel/public/items.js:327
+msgid "Furnace"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:13
+msgid "Gear"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:15
+msgid "Gem"
+msgstr ""
+
+#: src/panel/public/todo.js:47
+msgid "Got it"
+msgstr ""
+
+#: src/panel/public/items.js:329
+msgid "GregTech machine"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:20
+msgid "Guide"
+msgstr ""
+
+#: src/panel/public/items.js:273
+msgid "H"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:211
+msgid "Handled"
+msgstr ""
+
+#: src/panel/public/items.js:457
+msgid "Health"
+msgstr ""
+
+#. Keep the placeholders: {{health}} {{max}}
+#: src/panel/public/items.js:454
+msgid "Health {{health}} / {{max}}"
+msgstr ""
+
+#: src/panel/public/items.js:93
+msgid "Held"
+msgstr ""
+
+#: src/panel/public/items.js:273
+msgid "Helmet (empty)"
+msgstr ""
+
+#: src/panel/public/page-build.js:406
+msgid "Hide materials"
+msgstr ""
+
+#: src/panel/public/items.js:313
+msgid "Holding"
+msgstr ""
+
+#: src/panel/public/items.js:186
+msgid "Holding Ctrl"
+msgstr ""
+
+#: src/panel/public/items.js:185
+msgid "Holding Shift"
+msgstr ""
+
+#. Keep the placeholders: {{amount}}
+#: src/panel/public/items.js:363
+msgid "Holds {{amount}} mB"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:12
+msgid "Hot ingot"
+msgstr ""
+
+#: src/panel/public/items.js:316
+msgid "Hotbar"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:244
+msgid "How this thing is written in the record"
+msgstr ""
+
+#: src/panel/public/page-build.js:221
+msgid "How to view"
+msgstr ""
+
+#: src/panel/public/items.js:458
+msgid "Hunger"
+msgstr ""
+
+#. Keep the placeholders: {{food}}
+#: src/panel/public/items.js:455
+msgid "Hunger {{food}} / 20"
+msgstr ""
+
+#: src/panel/public/page-build.js:637
+msgid "Image name"
+msgstr ""
+
+#: src/panel/public/page-build.js:16
+msgid "Images"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-build.js:660
+msgid "Images ({{n}})"
+msgstr ""
+
+#. Keep the placeholders: {{maxSide}}
+#: src/panel/public/page-build.js:636
+msgid "Images for it to make pixel art from or to use as a reference. Any format works: the browser first scales the image to at most {{maxSide}} pixels on the longest side, then sends it to the brain. In chat, just tell it the image's name."
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:16
+msgid "Important"
+msgstr ""
+
+#: src/panel/public/items.js:402
+msgid "In slot number order, not their positions in the game."
+msgstr ""
+
+#: src/panel/public/items.js:402
+msgid "In slot number order, not their positions in the game. The light ones are output slots."
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:361
+msgid "In the game here"
+msgstr ""
+
+#: src/panel/public/items.js:200
+msgid "In the game there is nothing under its name."
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:7
+msgid "Infeasible"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:12
+msgid "Ingot"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:361
+msgid "Input chest"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:367
+msgid "Input container (x y z)"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:7
+msgid "Input failed the checks"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:8
+msgid "Input rejected"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:327
+msgid "Instead of this one"
+msgstr ""
+
+#: src/panel/public/items.js:407
+msgid "Interface slots"
+msgstr ""
+
+#: src/panel/public/items.js:299
+msgid "Inventory"
+msgstr ""
+
+#: src/panel/public/page-build.js:130
+msgid "Isometric"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:71
+msgid "It has not noted anything yet"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:79
+msgid "It is no longer in the current data"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:77
+msgid "It is no longer in the item table"
+msgstr ""
+
+#: src/panel/public/page-build.js:163
+msgid "It leaves 1 kind of block for people to place (blocks with contents or a facing: chests, stairs, machines and the like). Hover over it to see why."
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-build.js:163
+msgid "It leaves {{n}} kinds of block for people to place (blocks with contents or a facing: chests, stairs, machines and the like). Hover over them to see why."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:140
+msgid "It reads the manual by this name. Letters, digits, Chinese characters, underscores and hyphens; no spaces."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:329
+msgid "It records problems by itself when it runs into them."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:68
+msgid "It remembers 1 note"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-knowledge.js:68
+msgid "It remembers {{n}} notes"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:386
+msgid "It set this entry itself; once you save it, it counts as set by you."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:71
+msgid "It takes notes by itself (for example the names and uses of homes), and you can add one for it below."
+msgstr ""
+
+#. Keep the placeholders: {{ref}}
+#: src/panel/public/knowledge-methods.js:247
+msgid "It was #{{ref}} when recorded"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:339
+msgid "Item"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:344
+msgid "Item id"
+msgstr ""
+
+#. Keep the placeholders: {{id}}
+#: src/panel/public/knowledge-guide.js:360
+msgid "Item id: {{id}}"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:353
+msgid "Item or fluid"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:126
+msgid "Items are in item/s and fluids in mB/s (1 GT L = 1 mB). Average power use is not the supply capacity whole machines need to run; for steam, running power and machine type conditions, see the machines' full parameters. The different upstream views of external flows must not be added together."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:45
+msgid "Key"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:45
+msgid "Key, e.g. home:base"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:367
+msgid "Knowledge"
+msgstr ""
+
+#: src/panel/public/items.js:275
+msgid "L"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:16
+msgid "Large pipe"
+msgstr ""
+
+#: src/panel/public/page-build.js:510
+msgid "Large schematic, read only when you click \"View\""
+msgstr ""
+
+#: src/panel/public/page-build.js:130
+msgid "Layer by layer"
+msgstr ""
+
+#. Keep the placeholders: {{layer}} {{layers}}
+#: src/panel/public/page-build.js:253
+msgid "Layer {{layer}} of {{layers}} (counting from the bottom). North is up, south down, west left, east right."
+msgstr ""
+
+#. Keep the placeholders: {{layer}} {{layers}} {{y}}
+#: src/panel/public/page-build.js:252
+msgid "Layer {{layer}} of {{layers}} (counting from the bottom; y={{y}} in the schematic). North is up, south down, west left, east right."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:256
+msgid "Leave alone"
+msgstr ""
+
+#: src/panel/public/items.js:275
+msgid "Leggings (empty)"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:15
+msgid "Lens"
+msgstr ""
+
+#: src/panel/public/page-build.js:637
+msgid "Letters, digits, Chinese characters, underscores and hyphens. You and it both refer to the image by this name."
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:63
+msgid "Limit"
+msgstr ""
+
+#: src/panel/public/items.js:199
+msgid "Loading its tooltip…"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:107
+msgid "Loading the analysis…"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:89
+msgid "Loading the list of analyses…"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:153
+#: src/panel/public/page-build.js:737
+#: src/panel/public/page-knowledge.js:350
+#: src/panel/public/page-todo.js:25
+msgid "Loading…"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:13
+msgid "Long rod"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:261
+#: src/panel/public/knowledge-methods.js:275
+msgid "Machine"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:11
+msgid "Machine counts"
+msgstr ""
+
+#. Keep the placeholders: {{example}}
+#: src/panel/public/page-build.js:683
+msgid "Machine name, e.g. {{example}}"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:39
+msgid "Machine uses"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:31
+msgid "Machines to build"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-knowledge.js:201
+msgid "Manual: {{name}}"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:19
+#: src/panel/public/page-knowledge.js:204
+msgid "Manuals"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:203
+msgid "Manuals are instructions it opens only when it is about to do a certain kind of work; they are not given to the model every time, and the prompt lists only the name of each manual and its \"when to read\" sentence. The default manuals ship with the program. You can edit them (yours is used from then on, and you can restore the default at any time) or write new ones, such as \"base layout\" or \"where the materials storage is\"; complete methods it learns by itself are written down as manuals too."
+msgstr ""
+
+#: src/panel/public/todo.js:77
+msgid "Mark as done"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:252
+msgid "Mark as handled"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:252
+msgid "Mark as not handled"
+msgstr ""
+
+#: src/panel/public/todo.js:166
+msgid "Mark as waiting"
+msgstr ""
+
+#. Keep the placeholders: {{id}}
+#: src/panel/public/todo.js:77
+msgid "Mark item {{id}} as done"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:253
+msgid "Marked as handled"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:253
+msgid "Marked as not handled"
+msgstr ""
+
+#. Keep the placeholders: {{where}}
+#: src/panel/public/knowledge-guide.js:210
+msgid "Matched in {{where}}"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:62
+msgid "Material"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:11
+msgid "Material flows"
+msgstr ""
+
+#: src/panel/public/page-build.js:723
+msgid "Materials"
+msgstr ""
+
+#: src/panel/public/page-build.js:296
+msgid "Materials needed"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:6
+msgid "Meets the calculation targets"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:16
+msgid "Memory"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:333
+msgid "Methods, first choice first"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:210
+msgid "Missing tool"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:154
+msgid "Modify"
+msgstr ""
+
+#: src/panel/public/page-build.js:17
+#: src/panel/public/page-build.js:704
+msgid "Multiblock structures"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:140
+msgid "Name"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:96
+msgid "Name preview; the full name is in the original plan"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:6
+msgid "Needs a continuous external supply"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:201
+msgid "New manual"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:73
+msgid "New note"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:73
+msgid "Next"
+msgstr ""
+
+#: src/panel/public/page-build.js:367
+msgid "No drafts yet"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:57
+msgid "No entries does not mean the plan works; see the status, targets and diagnostics above."
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:57
+msgid "No entries on this page"
+msgstr ""
+
+#: src/panel/public/page-build.js:433
+#: src/panel/public/page-build.js:439
+#: src/panel/public/page-build.js:587
+#: src/panel/public/page-build.js:596
+msgid "No file chosen yet."
+msgstr ""
+
+#: src/panel/public/items.js:97
+msgid "No icon for it; the colored square only tells it apart"
+msgstr ""
+
+#: src/panel/public/page-build.js:660
+msgid "No images yet"
+msgstr ""
+
+#: src/panel/public/items.js:184
+msgid "No key"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:52
+msgid "No machine power use on this page"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:29
+msgid "No machines on this page"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:201
+msgid "No manuals yet"
+msgstr ""
+
+#: src/panel/public/page-build.js:698
+msgid "No multiblock machine has these words in its name."
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:99
+msgid "No production analyses yet"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:191
+msgid "No reason given"
+msgstr ""
+
+#: src/panel/public/page-build.js:530
+msgid "No schematics yet"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:7
+msgid "No valid target"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:45
+msgid "Node"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:31
+msgid "Node / shared group"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:152
+msgid "None yet."
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:20
+msgid "Not assessed yet"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/page-build.js:106
+msgid "Not connected to the game; schematics are stored on the game server, so it cannot be read now. ({{message}})"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:296
+msgid "Not handled yet"
+msgstr ""
+
+#: src/panel/public/items.js:348
+msgid "Not opened"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:211
+msgid "Not seen"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:297
+msgid "Not seen yet"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:152
+msgid "Not set yet."
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:16
+msgid "Note"
+msgstr ""
+
+#: src/panel/public/todo.js:187
+msgid "Note (optional)"
+msgstr ""
+
+#: src/panel/public/todo.js:138
+msgid "Note (optional; clear it to remove it)"
+msgstr ""
+
+#: src/panel/public/todo.js:125
+msgid "Note: "
+msgstr ""
+
+#: src/panel/public/todo.js:138
+#: src/panel/public/todo.js:187
+msgid "Notes"
+msgstr ""
+
+#: src/panel/public/page-todo.js:35
+msgid "Nothing done yet."
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:194
+msgid "Nothing found"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:329
+msgid "Nothing matches this filter"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:329
+msgid "Nothing recorded yet"
+msgstr ""
+
+#: src/panel/public/page-todo.js:48
+msgid "Nothing to do on the list"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:15
+msgid "Nugget"
+msgstr ""
+
+#: src/panel/public/items.js:371
+msgid "Number"
+msgstr ""
+
+#: src/panel/public/items.js:345
+msgid "Off"
+msgstr ""
+
+#: src/panel/public/items.js:345
+msgid "On"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{name}}
+#: src/panel/public/items.js:411
+msgid "On the cursor: {{name}} ×{{n}}"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:75
+msgid "One of the methods is no longer in the current recipe book"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:333
+msgid "One per line, by recipe page name."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:308
+msgid "Only for which material"
+msgstr ""
+
+#. Keep the placeholders: {{layer}} {{layers}}
+#: src/panel/public/viewer3d.js:380
+msgid "Only layer {{layer}} of {{layers}}"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:360
+msgid "Only makes steel plates"
+msgstr ""
+
+#: src/panel/public/viewer3d.js:430
+msgid "Only this layer"
+msgstr ""
+
+#. Keep the placeholders: {{way}}
+#: src/panel/public/knowledge-methods.js:322
+msgid "Only when the recipe for {{way}} needs no tools"
+msgstr ""
+
+#. Keep the placeholders: {{way}}
+#: src/panel/public/knowledge-methods.js:232
+msgid "Only when {{way}} needs no tools"
+msgstr ""
+
+#. Keep the placeholders: {{title}}
+#: src/panel/public/items.js:401
+msgid "Open interface: {{title}}"
+msgstr ""
+
+#: src/panel/public/items.js:348
+msgid "Opened"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:330
+msgid "Opening one counts as seeing it; the number in the navigation is how many have not been seen yet."
+msgstr ""
+
+#: src/panel/public/items.js:368
+msgid "Option"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:367
+#: src/panel/public/knowledge-methods.js:368
+#: src/panel/public/knowledge-methods.js:369
+msgid "Optional."
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:14
+msgid "Original plan"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:210
+msgid "Other"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:362
+msgid "Output chest"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:368
+msgid "Output container (x y z)"
+msgstr ""
+
+#: src/panel/public/items.js:94
+msgid "Output slot"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:37
+msgid "Overall order"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:202
+msgid "Pages found"
+msgstr ""
+
+#. Keep the placeholders: {{title}}
+#: src/panel/public/page-build.js:184
+msgid "Picture of {{title}}"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:16
+msgid "Pipe"
+msgstr ""
+
+#: src/panel/public/page-build.js:306
+#: src/panel/public/page-build.js:414
+msgid "Place by hand"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:12
+msgid "Plate"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:274
+msgid "Position in the contents"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:71
+msgid "Previous"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:82
+#: src/panel/public/page-knowledge.js:18
+msgid "Production planning"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-build.js:336
+msgid "Publish the draft \"{{name}}\" as a schematic on the game server? A schematic with the same name will be overwritten. Once published, it can build from it."
+msgstr ""
+
+#: src/panel/public/page-build.js:335
+msgid "Publish to game"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-build.js:338
+msgid "Published as the schematic {{name}}"
+msgstr ""
+
 #: src/panel/public/helpers.js:15
 msgid "Reached the step limit"
+msgstr ""
+
+#: src/panel/public/page-build.js:288
+msgid "Read again"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:263
+msgid "Read in Chinese"
+msgstr ""
+
+#: src/panel/public/page-build.js:288
+msgid "Read it again when the schematic has changed in the game"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:263
+msgid "Read the English original"
+msgstr ""
+
+#: src/panel/public/items.js:342
+msgid "Read-only"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:191
+msgid "Reason: "
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:247
+#: src/panel/public/knowledge-methods.js:343
+msgid "Recipe number"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:13
+msgid "Recipe sources"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:379
+msgid "Record it"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/knowledge-methods.js:129
+msgid "Records of how this base makes things: what you taught it and what it decided itself, {{n}} in all. It follows them when working out how much material a thing needs (what plates are made with, what is taken ready-made instead of being made, which recipe steel rods use, which machine is dedicated to what), and it also sees the relevant entry when looking up methods or machines. Entries added or changed here count as set by you, and the next use follows the new version."
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:82
+msgid "Refresh"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:280
+msgid "Related tasks"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:6
+msgid "Relies on supply or discharge outside the graph"
+msgstr ""
+
+#: src/panel/public/todo.js:96
+msgid "Remove it from the list (not the same as done)"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{text}}
+#: src/panel/public/todo.js:97
+msgid ""
+"Remove item {{id}} from the list?\n"
+"{{text}}\n"
+"(If it is done, click ✓; there is no need to remove it.)"
+msgstr ""
+
+#. Keep the placeholders: {{summary}}
+#: src/panel/public/knowledge-methods.js:180
+msgid ""
+"Remove this entry from the base methods?\n"
+"{{summary}}"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:181
+msgid "Removed"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:179
+#: src/panel/public/todo.js:96
+msgid "Remove…"
+msgstr ""
+
+#. Keep the placeholders: {{id}}
+#: src/panel/public/todo.js:77
+msgid "Reopen item {{id}}"
+msgstr ""
+
+#: src/panel/public/todo.js:94
+msgid "Reopen: no longer waiting, carry on with it"
+msgstr ""
+
+#: src/panel/public/todo.js:77
+msgid "Reopen: not done yet"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:161
+msgid "Restore default"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-knowledge.js:162
+msgid "Restore the manual \"{{name}}\" to the default? Your changes will be lost."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:164
+msgid "Restored the default"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:13
+msgid "Ring"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:13
+msgid "Rod"
+msgstr ""
+
+#: src/panel/public/page-build.js:232
+msgid "Rotate"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:13
+msgid "Rotor"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:13
+msgid "Round"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:11
+msgid "Running power and steam"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:36
+msgid "Running power, steam and upstream fields"
+msgstr ""
+
+#. Keep the placeholders: {{over}} {{use}}
+#: src/panel/public/knowledge-methods.js:272
+msgid "Same materials: use {{use}}, not {{over}}"
+msgstr ""
+
+#. Keep the placeholders: {{over}} {{use}}
+#: src/panel/public/knowledge-methods.js:272
+msgid "Same materials: use {{use}}, not {{over}} (only when {{use}} needs no tools)"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:379
+#: src/panel/public/page-knowledge.js:47
+#: src/panel/public/page-knowledge.js:117
+#: src/panel/public/todo.js:140
+msgid "Save"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:48
+msgid "Saved"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:128
+msgid "Saved; the next time it reads this manual it gets the new version"
+msgstr ""
+
+#: src/panel/public/page-build.js:478
+msgid "Schematic name"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-build.js:78
+#: src/panel/public/page-build.js:120
+msgid "Schematic: {{name}}"
+msgstr ""
+
+#: src/panel/public/page-build.js:15
+msgid "Schematics"
+msgstr ""
+
+#: src/panel/public/page-build.js:387
+msgid "Schematics are stored on the game server, so viewing and uploading them needs a game connection. Drafts and images are on the brain side and do not."
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-build.js:529
+msgid "Schematics on the server ({{n}})"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:13
+msgid "Screw"
+msgstr ""
+
+#: src/panel/public/page-build.js:684
+msgid "Search"
+msgstr ""
+
+#: src/panel/public/page-build.js:683
+msgid "Search multiblock machines"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:117
+msgid "Search the base methods"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:177
+msgid "Search the guide"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:117
+msgid "Search: methods, parts, things, coordinates, reasons…"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:177
+msgid "Search: separate words with spaces"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:289
+msgid "Sections of this page"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:211
+msgid "Seen, not handled"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:108
+#: src/panel/public/knowledge-methods.js:189
+msgid "Set by itself"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:107
+#: src/panel/public/knowledge-methods.js:189
+msgid "Set by you"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:34
+msgid "Shared machines, rounded to whole machines on their combined load"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:99
+msgid "She can build the graph and calculate straight from the local recipes; she needs neither the game client nor a plan imported by the owner."
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:11
+msgid "Shortages"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:145
+msgid "Show the default content"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:178
+msgid "Show the default content (before your changes)"
+msgstr ""
+
+#: src/panel/public/viewer3d.js:373
+msgid "Show up to layer"
+msgstr ""
+
+#: src/panel/public/page-build.js:535
+msgid "Sizes are east–west (x) × height (y) × north–south (z). When you click \"View\", the brain reads the schematic from the game, for the 3D view you can rotate and the sketches it draws (with view_draft it sees a schematic as this kind of picture too). It builds without rotating or mirroring."
+msgstr ""
+
+#. Keep the placeholders: {{folder}}
+#: src/panel/public/page-build.js:534
+msgid "Sizes are east–west (x) × height (y) × north–south (z). When you click \"View\", the brain reads the schematic from the game, for the 3D view you can rotate and the sketches it draws (with view_draft it sees a schematic as this kind of picture too). The files are in {{folder}} on the game server; you can also put them there directly, with no restart. It builds without rotating or mirroring."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:13
+msgid "Small gear"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:15
+msgid "Small pile of dust"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:16
+msgid "Small pipe"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:14
+msgid "Small spring"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:76
+msgid "Some of the methods are no longer in the current recipe book"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:38
+msgid "Specific things"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:14
+msgid "Spring"
+msgstr ""
+
+#. Keep the placeholders: {{what}}
+#: src/panel/public/knowledge-methods.js:79
+msgid "Stale: {{what}}"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:117
+msgid "Static analysis"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-todo.js:45
+msgid "Still to do ({{n}})"
+msgstr ""
+
+#: src/panel/public/todo.js:94
+msgid "Stop waiting"
 msgstr ""
 
 #: src/panel/public/helpers.js:17
@@ -27,14 +2022,1043 @@ msgstr ""
 msgid "Stopped: today's usage limit was reached"
 msgstr ""
 
+#: src/panel/public/knowledge-methods.js:15
+msgid "Storage block"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:292
+msgid "Subpages"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:12
+msgid "Superdense plate"
+msgstr ""
+
+#: src/panel/public/items.js:345
+msgid "Switched off"
+msgstr ""
+
+#: src/panel/public/items.js:345
+msgid "Switched on"
+msgstr ""
+
+#: src/panel/public/items.js:348
+msgid "Tab"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:35
+msgid "Taken ready-made"
+msgstr ""
+
+#: src/panel/public/todo.js:9
+msgid "Talk line"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:11
+msgid "Targets"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:6
+msgid "Targets or constraints not met"
+msgstr ""
+
+#: src/panel/public/items.js:371
+msgid "Text"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:355
+msgid "The #number before each recipe when it looks up methods (as find_recipes gives it). Numbers change when the recipe book is re-exported; what is recorded is what the recipe looks like."
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:83
+msgid "The analyses she left after building the graph, calculating and revising on her own; you do not have to draw anything first. The upstream English plans and results are kept as they are. These are static predictions, not construction drawings, and they do not prove that the machines, stock, power or piping on site are already enough."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:99
+#: src/panel/public/page-todo.js:26
+msgid "The backend does not provide this store."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:109
+msgid "The body, written for it to read. Markdown works."
+msgstr ""
+
+#: src/panel/public/page-build.js:696
+msgid "The brain does not have this data (packdata/structures.jsonl)."
+msgstr ""
+
 #: src/panel/public/helpers.js:20
 msgid "The brain restarted before it finished"
+msgstr ""
+
+#: src/panel/public/page-build.js:563
+msgid "The browser does not recognize this file as an image"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:345
+msgid "The fluid registry name (the one in brackets), or its name."
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:52
+msgid "The full upstream parameters are still in the analysis record."
+msgstr ""
+
+#. Keep the placeholders: {{path}}
+#: src/panel/public/knowledge-guide.js:92
+msgid "The guide has no such page ({{path}})"
+msgstr ""
+
+#. Keep the placeholders: {{books}} {{pages}}
+#: src/panel/public/knowledge-guide.js:159
+msgid "The in-game guide bundled with the modpack (the book a player opens with G in the game): {{books}}, {{pages}}. This is the text the brain renders it into, the same as what it reads with read_guide: items are written as \"name [id]\", and pictures, recipe boxes and 3D scenes are one sentence of description each."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:283
+msgid "The last tool call before this was recorded"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-knowledge.js:283
+msgid "The last {{n}} tool calls before this was recorded"
+msgstr ""
+
+#: src/panel/public/page-build.js:726
+msgid "The machine's own description"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:327
+msgid "The name of the other method."
+msgstr ""
+
+#. Keep the placeholders: {{recipe}} {{ref}}
+#: src/panel/public/knowledge-methods.js:355
+msgid "The old one (#{{ref}}) can no longer be found: {{recipe}}. Use the current number."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:126
+msgid "The panel does not know this kind yet: it is listed as the brain gives it and can only be removed."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:307
+msgid "The part of an ore dictionary name before the material: the plate in plateSteel, stick, screw, wireGt01."
+msgstr ""
+
+#: src/panel/public/page-build.js:312
+msgid "The program that generated it"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:326
+msgid "The recipe page name, as in NEI."
+msgstr ""
+
+#. Keep the placeholders: {{examples}}
+#: src/panel/public/knowledge-methods.js:309
+msgid "The recipe page name, as in NEI: {{examples}}…"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:308
+msgid "The second half of the ore dictionary name, such as Steel. Leave it empty for the whole class."
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-build.js:458
+msgid "The server already has a schematic called \"{{name}}\". Overwrite it with this file?"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:275
+msgid "The situation at the time (attached by the brain automatically)"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:124
+msgid "The upstream solver used supply or discharge from outside the graph. Reaching the target numbers does not mean the supply and the byproducts are taken care of; see the external inputs, shortages and diagnostics."
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-build.js:622
+msgid "There is already an image called \"{{name}}\". Overwrite it with this one?"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:70
+msgid "These are the notes it keeps for itself, and it sees them every turn (hence the limit on their total length, set in \"Settings → Limits\"). You can edit them directly too; changing a key renames the note."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:35
+msgid "These are used as they are and not made from below: working out materials stops at them and does not expand their ingredients. It can be a class of parts (an ore dictionary prefix: ingot is every ingot), an ore dictionary name (ingotSteel), or one item."
+msgstr ""
+
+#: src/panel/public/items.js:228
+msgid "These lines were read from a freshly made sample: charge, stored amounts, experience, binding and the like describe the sample, not the one it has."
 msgstr ""
 
 #: src/panel/public/helpers.js:13
 msgid "Thinking"
 msgstr ""
 
+#: src/panel/public/page-build.js:304
+msgid "This block is not in the color table; the color only tells it apart"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:183
+msgid "This book"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:223
+msgid "This book is empty"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:99
+msgid "This brain has no base methods"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:154
+msgid "This brain has no in-game guide data"
+msgstr ""
+
+#: src/panel/public/page-todo.js:26
+msgid "This brain has no todo list"
+msgstr ""
+
+#: src/panel/public/viewer3d.js:264
+msgid "This browser cannot run WebGL, so the 3D preview is unavailable; see the brain's pictures below."
+msgstr ""
+
+#: src/panel/public/page-build.js:444
+msgid "This file is empty."
+msgstr ""
+
+#. Keep the placeholders: {{max}} {{size}}
+#: src/panel/public/page-build.js:444
+msgid "This file is {{size}}; a schematic can be at most {{max}}."
+msgstr ""
+
+#: src/panel/public/items.js:404
+msgid "This interface has no slots of its own."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:144
+msgid "This is a default manual shipped with the program. Once you save, it uses your edited copy; to switch back, click \"Restore default\" on this manual."
+msgstr ""
+
+#: src/panel/public/page-build.js:295
+msgid "This is a sketch drawn by block color, not how it looks in the game: no textures, and stairs, fences and the like are just drawn smaller. It sees this kind of picture too (when its model can see images)."
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:29
+msgid "This is empty when the calculation failed, no node runs, or paging has reached the end."
+msgstr ""
+
+#: src/panel/public/todo.js:89
+msgid "This is stuck waiting on someone or something"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:74
+msgid "This method is no longer in the current recipe book"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:281
+msgid "This page covers: "
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:246
+msgid "This page is only in English"
+msgstr ""
+
+#. Keep the placeholders: {{reason}}
+#: src/panel/public/page-build.js:193
+msgid "This picture could not be drawn: {{reason}}"
+msgstr ""
+
+#: src/panel/public/page-build.js:189
+msgid "This picture could not be drawn; try another view or reload the page."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:73
+msgid "This recipe is no longer in the recipe book"
+msgstr ""
+
+#. Keep the placeholders: {{maxSide}} {{x}} {{x1}} {{x2}} {{y1}} {{y2}} {{z}} {{z1}} {{z2}}
+#: src/panel/public/page-build.js:155
+msgid "This schematic is {{x}} cells east–west and {{z}} cells north–south, and at most {{maxSide}} per side can be viewed at once. This is the part x {{x1}}–{{x2}}, y {{y1}}–{{y2}}, z {{z1}}–{{z2}} (counted from 0 at the lowest corner of the schematic). The blocks and counts below are for this part only."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:141
+msgid "This sentence always appears in the manual index it is given, and it decides from it whether to open this manual."
+msgstr ""
+
+#: src/panel/public/page-build.js:106
+msgid "This version of the brain cannot read the cells of a schematic yet."
+msgstr ""
+
+#: src/panel/public/page-build.js:403
+msgid "This version of the brain cannot read the contents of a schematic yet."
+msgstr ""
+
+#. Keep the placeholders: {{tier}}
+#: src/panel/public/page-build.js:717
+msgid "Tier {{tier}}"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:15
+msgid "Tiny pile of dust"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:16
+msgid "Tiny pipe"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:16
+msgid "Tip"
+msgstr ""
+
+#: src/panel/public/page-todo.js:25
+#: src/panel/public/page-todo.js:26
+#: src/panel/public/page-todo.js:40
+msgid "Todo list"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:210
+msgid "Tool problem"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:328
+msgid "Tools are things like hammers, files and wrenches that are not used up. When this is checked, the entry does not count when the one used needs tools."
+msgstr ""
+
+#. Keep the placeholders: {{screen}}
+#: src/panel/public/items.js:224
+msgid "Tooltip: {{screen}}"
+msgstr ""
+
+#: src/panel/public/page-build.js:130
+msgid "Top view"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:12
+msgid "Triple plate"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:329
+msgid "Try another filter."
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:194
+msgid "Try other words, or search \"All books\"."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:16
+msgid "Turbine blade"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:279
+msgid "Turn"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:119
+msgid "Unmet targets / shortage records"
+msgstr ""
+
+#: src/panel/public/page-build.js:512
+msgid "Unreadable"
+msgstr ""
+
+#. Keep the placeholders: {{layer}} {{layers}}
+#: src/panel/public/viewer3d.js:380
+msgid "Up to layer {{layer}} of {{layers}}"
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/panel/public/page-build.js:660
+msgid "Up to {{max}} are kept, in the brain's data directory."
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/panel/public/page-build.js:368
+msgid "Up to {{max}} are kept. A draft stays after it is published; delete it when you no longer need it."
+msgstr ""
+
+#. Keep the placeholders: {{when}}
+#: src/panel/public/page-knowledge.js:58
+msgid "Updated {{when}}"
+msgstr ""
+
+#: src/panel/public/page-build.js:434
+#: src/panel/public/page-build.js:588
+msgid "Upload"
+msgstr ""
+
+#: src/panel/public/page-build.js:530
+msgid "Upload a .schematic file below, or publish one of its drafts here."
+msgstr ""
+
+#: src/panel/public/page-build.js:476
+msgid "Upload a schematic"
+msgstr ""
+
+#: src/panel/public/page-build.js:635
+msgid "Upload an image"
+msgstr ""
+
+#. Keep the placeholders: {{message}}
+#: src/panel/public/page-build.js:471
+#: src/panel/public/page-build.js:630
+msgid "Upload failed: {{message}}"
+msgstr ""
+
+#: src/panel/public/page-build.js:660
+msgid "Upload one below, then tell it \"make pixel art from the image xx\"."
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-build.js:464
+#: src/panel/public/page-build.js:626
+msgid "Uploaded {{name}}"
+msgstr ""
+
+#. Keep the placeholders: {{name}} {{size}}
+#: src/panel/public/page-build.js:464
+msgid "Uploaded {{name}} ({{size}}, 1 block)"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{name}} {{size}}
+#: src/panel/public/page-build.js:464
+msgid "Uploaded {{name}} ({{size}}, {{n}} blocks)"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:13
+msgid "Upstream nodes"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:45
+msgid "Upstream parameters"
+msgstr ""
+
+#. Keep the placeholders: {{total}}
+#: src/panel/public/knowledge-production.js:43
+msgid "Upstream total EU/t: {{total}} (in Build mode, the nameplate value); the actual average and the full-speed demand of whole machines are listed separately."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:326
+msgid "Use this one"
+msgstr ""
+
+#: src/panel/public/page-build.js:228
+msgid "Uses the game textures (for blocks that have them). The other views are sketches the brain draws, which is what it sees itself."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:278
+msgid "Versions"
+msgstr ""
+
+#: src/panel/public/page-build.js:334
+#: src/panel/public/page-build.js:487
+msgid "View"
+msgstr ""
+
+#: src/panel/public/viewer3d.js:423
+msgid "View from straight above"
+msgstr ""
+
+#: src/panel/public/page-build.js:396
+#: src/panel/public/page-build.js:488
+msgid "View materials"
+msgstr ""
+
+#: src/panel/public/page-build.js:151
+msgid "View this part"
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:51
+msgid "Voltage, amperage and machine type conditions"
+msgstr ""
+
+#: src/panel/public/todo.js:123
+msgid "Waiting on someone"
+msgstr ""
+
+#: src/panel/public/todo.js:139
+msgid "Waiting on whom, for what"
+msgstr ""
+
+#: src/panel/public/todo.js:165
+msgid "Waiting on whom, for what; for example: Steve bringing the blast furnace materials"
+msgstr ""
+
+#: src/panel/public/todo.js:124
+msgid "Waiting on: "
+msgstr ""
+
+#: src/panel/public/todo.js:89
+msgid "Waiting on…"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:16
+msgid "Warning"
+msgstr ""
+
 #: src/panel/public/helpers.js:16
 msgid "Was stopped"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:39
+msgid "What a machine is dedicated to, where its input and output chests are, and what about it to leave alone."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:369
+msgid "What about it to leave alone"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:273
+msgid "What happened"
+msgstr ""
+
+#: src/panel/public/page-todo.js:24
+msgid "What has been handed down and is still left. Both lines share this list with you: the talk line and the work line both add, change and check off items, and so can you. When there are open items and the work line is idle, it is woken up to do them. Changes made here count as yours."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:366
+msgid "What it is dedicated to"
+msgstr ""
+
+#: src/panel/public/todo.js:139
+#: src/panel/public/todo.js:165
+msgid "What it is waiting on"
+msgstr ""
+
+#. Keep the placeholders: {{total}} {{unread}}
+#: src/panel/public/page-knowledge.js:324
+msgid "What it noted down here by itself when something seemed wrong while it worked: no suitable tool, a wrong tool result, a manual that does not match reality, something you asked for that it cannot do. Recording the same problem again within a day only adds to its count. {{total}} in all, {{unread}} not seen yet."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:272
+msgid "What it was trying to do"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:274
+msgid "What it wishes it had"
+msgstr ""
+
+#: src/panel/public/todo.js:137
+#: src/panel/public/todo.js:186
+msgid "What to do"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:315
+msgid "What to take ready-made"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:282
+msgid "What woke this turn"
+msgstr ""
+
+#. Keep the placeholders: {{ref}}
+#: src/panel/public/knowledge-methods.js:248
+msgid "When recorded it was #{{ref}}: "
+msgstr ""
+
+#. Keep the placeholders: {{way}}
+#: src/panel/public/knowledge-methods.js:232
+msgid "When the {{way}} recipe needs tools (hammers, files and the like), this does not count and the other rules apply"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:141
+msgid "When to read this manual (one sentence)"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:175
+msgid "When to read: "
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:36
+msgid "When two cost the same"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:365
+msgid "Where the machine is (x y z)"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:183
+msgid "Where to search"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:171
+msgid "Which book"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:307
+msgid "Which class of parts (ore dictionary prefix)"
+msgstr ""
+
+#: src/panel/public/items.js:208
+msgid "Which key is held"
+msgstr ""
+
+#: src/panel/public/page-build.js:248
+msgid "Which layer to view"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:309
+msgid "Which method"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:36
+msgid "Which method to use when two methods make the same thing from the same materials (tools do not count as materials). It can be limited to when the one used needs no tools."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:37
+msgid "Which methods come first when no more specific rule applies. There is only one of these."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:355
+msgid "Which recipe (number)"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:38
+msgid "Which recipe to use for a thing. Recipe numbers change when the recipe book is re-exported, so it records what the recipe looks like and matches it back to the current number when it is used; ones that no longer match are marked stale."
+msgstr ""
+
+#: src/panel/public/page-build.js:240
+msgid "Which side to view from"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:277
+msgid "Who"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:115
+msgid "Who set it"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:386
+msgid "Why"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:294
+msgid "Why it is set this way (one sentence; it can see this)"
+msgstr ""
+
+#. Keep the placeholders: {{maxSide}}
+#: src/panel/public/page-build.js:511
+msgid "Wider than {{maxSide}} cells; click \"View\" to see it part by part"
+msgstr ""
+
+#. Keep the placeholders: {{over}} {{use}}
+#: src/panel/public/knowledge-methods.js:231
+msgid "With the same materials, use {{use}}, not {{over}}"
+msgstr ""
+
+#: src/panel/public/todo.js:9
+msgid "Work line"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:189
+msgid "Write a new one"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:375
+msgid "Write coordinates as three integers, for example -510 70 84"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:144
+msgid "Write one"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:98
+msgid "Written by it"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:99
+msgid "Written by you"
+msgstr ""
+
+#: src/panel/public/todo.js:9
+msgid "You"
+msgstr ""
+
+#: src/panel/public/page-build.js:478
+msgid "You and it both refer to the schematic by this name."
+msgstr ""
+
+#: src/panel/public/page-build.js:367
+msgid "You can ask it to \"design a cute little hut\", or upload an image for it to make pixel art from."
+msgstr ""
+
+#: src/panel/public/knowledge-production.js:85
+msgid "You can have her compare different recipes, machine types, output targets and resource constraints. Each calculation saves a new record and never overwrites earlier plans."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:283
+msgid "[error]"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/knowledge-guide.js:286
+msgid "and more, {{n}} in all"
+msgstr ""
+
+#. Keep the placeholders: {{brain}} {{mod}}
+#: src/panel/public/page-knowledge.js:278
+msgid "brain {{brain}}, mod {{mod}}"
+msgstr ""
+
+#. Keep the placeholders: {{author}}
+#: src/panel/public/knowledge-guide.js:276
+msgid "by {{author}}"
+msgstr ""
+
+#. Keep the placeholders: {{when}}
+#: src/panel/public/todo.js:67
+msgid "changed it {{when}}"
+msgstr ""
+
+#. Keep the placeholders: {{when}}
+#: src/panel/public/todo.js:66
+msgid "checked it off {{when}}"
+msgstr ""
+
+#. Keep the placeholders: {{dim}}
+#: src/panel/public/knowledge-methods.js:262
+msgid "dimension {{dim}}"
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:108
+msgid "e.g. Read when looking for where the storage, machines and crafting tables are in the base."
+msgstr ""
+
+#: src/panel/public/page-knowledge.js:107
+msgid "e.g. base layout"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:154
+msgid "guide.jsonl was not exported to the local packdata (see \"In-game guide\" in docs/PACKDATA.md)."
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:314
+msgid "ingot, ingotSteel or minecraft:stone/0"
+msgstr ""
+
+#. Keep the placeholders: {{day}} {{month}} {{time}}
+#: src/panel/public/todo.js:59
+msgid "on {{month}}/{{day}} at {{time}}"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:223
+msgid "taken ready-made, not made from its ingredients"
+msgstr ""
+
+#: src/panel/public/page-build.js:509
+msgid "the game side gave no size"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:195
+msgid "the items it covers"
+msgstr ""
+
+#: src/panel/public/knowledge-methods.js:322
+msgid "the one used"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:195
+msgid "the text"
+msgstr ""
+
+#: src/panel/public/knowledge-guide.js:195
+msgid "the title"
+msgstr ""
+
+#. Keep the placeholders: {{time}}
+#: src/panel/public/todo.js:59
+msgid "today at {{time}}"
+msgstr ""
+
+#. Keep the placeholders: {{when}}
+#: src/panel/public/todo.js:65
+msgid "wrote it {{when}}"
+msgstr ""
+
+#. Keep the placeholders: {{about}} {{cells}} {{readMax}} {{reads}}
+#: src/panel/public/page-build.js:281
+msgid "{{about}} The whole schematic is {{cells}} cells; the game gives at most {{readMax}} at a time, so it was read in {{reads}} passes."
+msgstr ""
+
+#. Keep the placeholders: {{block}} {{reason}}
+#: src/panel/public/page-build.js:303
+#: src/panel/public/page-build.js:414
+msgid ""
+"{{block}}\n"
+"It does not place this; left for people: {{reason}}"
+msgstr ""
+
+#. Keep the placeholders: {{cells}} {{readMax}}
+#: src/panel/public/page-build.js:510
+msgid "{{cells}} cells; the game reads at most {{readMax}} at a time"
+msgstr ""
+
+#. Keep the placeholders: {{facts}} {{kinds}}
+#: src/panel/public/page-build.js:276
+msgid "{{facts}}, {{kinds}}. On the game server; read from the game when opened."
+msgstr ""
+
+#. Keep the placeholders: {{facts}} {{kinds}} {{when}}
+#: src/panel/public/page-build.js:279
+msgid "{{facts}}, {{kinds}}. Saved {{when}}."
+msgstr ""
+
+#. Keep the placeholders: {{first}} {{last}} {{total}}
+#: src/panel/public/knowledge-production.js:72
+msgid "{{first}}–{{last}} of {{total}}"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{type}}
+#: src/panel/public/page-knowledge.js:244
+msgid "{{id}} ({{type}})"
+msgstr ""
+
+#. Keep the placeholders: {{category}} {{id}} {{last}} {{n}} {{status}} {{when}}
+#: src/panel/public/page-knowledge.js:269
+msgid "{{id}} · {{category}} · {{status}} · first recorded {{when}}, {{n}} times in all, most recently {{last}}"
+msgstr ""
+
+#. Keep the placeholders: {{category}} {{id}} {{status}} {{when}}
+#: src/panel/public/page-knowledge.js:270
+msgid "{{id}} · {{category}} · {{status}} · recorded {{when}}"
+msgstr ""
+
+#. Keep the placeholders: {{kind}} {{name}}
+#: src/panel/public/items.js:334
+msgid "{{kind}} ({{name}})"
+msgstr ""
+
+#. Keep the placeholders: {{kind}}
+#: src/panel/public/knowledge-guide.js:361
+msgid "{{kind}} in the game"
+msgstr ""
+
+#. Keep the placeholders: {{label}}
+#: src/panel/public/items.js:253
+msgid "{{label}} (arrow keys move between slots)"
+msgstr ""
+
+#. Keep the placeholders: {{layer}} {{y}}
+#: src/panel/public/viewer3d.js:381
+msgid "{{layer}} (y={{y}})"
+msgstr ""
+
+#. Keep the placeholders: {{does}} {{machine}} {{pos}}
+#: src/panel/public/knowledge-methods.js:275
+msgid "{{machine}} {{pos}}: {{does}}"
+msgstr ""
+
+#. Keep the placeholders: {{name}} {{tiers}}
+#: src/panel/public/page-build.js:689
+msgid "{{name}} ({{tiers}} tiers)"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/items.js:472
+msgid "{{name}}'s avatar"
+msgstr ""
+
+#. Keep the placeholders: {{from}} {{height}} {{name}} {{width}}
+#: src/panel/public/page-build.js:607
+msgid "{{name}}, originally {{from}}; it will be scaled to {{width}}×{{height}} pixels before uploading."
+msgstr ""
+
+#. Keep the placeholders: {{name}} {{size}} {{tier}}
+#: src/panel/public/page-build.js:721
+msgid "{{name}}, tier {{tier}} ({{size}}, controller facing south)"
+msgstr ""
+
+#. Keep the placeholders: {{amount}} {{name}}
+#: src/panel/public/items.js:131
+msgid "{{name}}, {{amount}}"
+msgstr ""
+
+#. Keep the placeholders: {{amount}} {{name}}
+#: src/panel/public/items.js:131
+msgid "{{name}}, {{amount}}, held"
+msgstr ""
+
+#. Keep the placeholders: {{name}} {{size}}
+#: src/panel/public/page-build.js:446
+msgid "{{name}}, {{size}}."
+msgstr ""
+
+#. Keep the placeholders: {{height}} {{name}} {{width}}
+#: src/panel/public/page-build.js:606
+msgid "{{name}}, {{width}}×{{height}} pixels."
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/viewer3d.js:387
+msgid "{{n}} blocks visible"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/viewer3d.js:384
+msgid "{{n}} blocks visible; too many faces to draw them all, so lower the layer"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/knowledge-guide.js:19
+msgid "{{n}} books"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/knowledge-methods.js:130
+msgid "{{n}} entries no longer match"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/items.js:14
+msgid "{{n}} items"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-build.js:27
+msgid "{{n}} kinds"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-build.js:311
+msgid "{{n}} kinds of block are not in the color table; the colors given to them in the picture only tell them apart and are not their real colors."
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-knowledge.js:329
+msgid "{{n}} older entries are not listed; the export has everything."
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/knowledge-guide.js:20
+msgid "{{n}} pages"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/items.js:300
+msgid "{{n}} slots free"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/items.js:300
+msgid "{{n}} slots used"
+msgstr ""
+
+#. Keep the placeholders: {{done}} {{open}} {{waiting}}
+#: src/panel/public/page-todo.js:40
+msgid "{{open}} open · {{waiting}} waiting · {{done}} done"
+msgstr ""
+
+#. Keep the placeholders: {{material}} {{part}} {{way}}
+#: src/panel/public/knowledge-methods.js:270
+msgid "{{part}} ({{material}}) ← {{way}}"
+msgstr ""
+
+#. Keep the placeholders: {{percent}}
+#: src/panel/public/items.js:354
+msgid "{{percent}}% full"
+msgstr ""
+
+#. Keep the placeholders: {{size}}
+#: src/panel/public/page-build.js:512
+msgid "{{size}}, 1 block"
+msgstr ""
+
+#. Keep the placeholders: {{kinds}} {{size}}
+#: src/panel/public/page-build.js:411
+msgid "{{size}}, 1 block, {{kinds}}."
+msgstr ""
+
+#. Keep the placeholders: {{size}} {{when}}
+#: src/panel/public/page-build.js:352
+msgid "{{size}}, 1 block, {{when}}"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{size}}
+#: src/panel/public/page-build.js:512
+msgid "{{size}}, {{n}} blocks"
+msgstr ""
+
+#. Keep the placeholders: {{kinds}} {{n}} {{size}}
+#: src/panel/public/page-build.js:411
+msgid "{{size}}, {{n}} blocks, {{kinds}}."
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{size}} {{when}}
+#: src/panel/public/page-build.js:352
+msgid "{{size}}, {{n}} blocks, {{when}}"
+msgstr ""
+
+#. Keep the placeholders: {{filled}} {{slots}}
+#: src/panel/public/items.js:401
+msgid "{{slots}} slots, {{filled}} filled"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{task}}
+#: src/panel/public/page-knowledge.js:246
+msgid "{{task}}: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{pages}} {{title}}
+#: src/panel/public/knowledge-guide.js:171
+msgid "{{title}} ({{pages}})"
+msgstr ""
+
+#. Keep the placeholders: {{englishOnly}} {{pages}} {{title}}
+#: src/panel/public/knowledge-guide.js:171
+msgid "{{title}} ({{pages}}, {{englishOnly}} only in English)"
+msgstr ""
+
+#. Keep the placeholders: {{shown}} {{total}}
+#: src/panel/public/items.js:389
+msgid "{{total}} in all, {{shown}} listed here; view only"
+msgstr ""
+
+#. Keep the placeholders: {{total}}
+#: src/panel/public/items.js:389
+msgid "{{total}} in all; view only"
+msgstr ""
+
+#. Keep the placeholders: {{total}}
+#: src/panel/public/page-build.js:703
+msgid "{{total}} multiblock machines. Click one to see how it is built."
+msgstr ""
+
+#. Keep the placeholders: {{shown}} {{total}}
+#: src/panel/public/page-build.js:700
+msgid "{{total}} multiblock machines; the first {{shown}} are listed here, so search by name to narrow it down. Click one to see how it is built."
+msgstr ""
+
+#. Keep the placeholders: {{url}}
+#: src/panel/public/knowledge-guide.js:366
+msgid "{{url}} (opens in a new tab; an external site)"
+msgstr ""
+
+#. Keep the placeholders: {{max}} {{used}}
+#: src/panel/public/page-knowledge.js:112
+msgid "{{used}} / {{max}} characters"
+msgstr ""
+
+#. Keep the placeholders: {{max}} {{used}}
+#: src/panel/public/page-knowledge.js:68
+msgid "{{used}} / {{max}} characters used"
+msgstr ""
+
+#. Keep the placeholders: {{what}}
+#: src/panel/public/knowledge-methods.js:271
+msgid "{{what}} taken ready-made"
+msgstr ""
+
+#. Keep the placeholders: {{height}} {{size}} {{when}} {{width}}
+#: src/panel/public/page-build.js:652
+msgid "{{width}}×{{height}} pixels, {{size}}, {{when}}"
+msgstr ""
+
+#. Keep the placeholders: {{x}} {{y}} {{z}}
+#: src/panel/public/page-build.js:274
+msgid "{{x}} east–west × {{y}} high × {{z}} north–south, 1 block"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{x}} {{y}} {{z}}
+#: src/panel/public/page-build.js:275
+msgid "{{x}} east–west × {{y}} high × {{z}} north–south, {{n}} blocks"
 msgstr ""

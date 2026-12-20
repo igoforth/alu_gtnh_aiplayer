@@ -2,11 +2,11 @@
 // 一条：编号、内容、状态（没做 / 在等人 / 做完）、备注、谁写的、什么时候；在等人的写着等什么。
 // 改动都走 POST /api/todo（算主人改的）；被拒时后端的原话（英文）照样写在那一条下面。
 
+import { _ } from './i18n.js'
 import { editTodo, refreshTodo, removeTodo } from './data.js'
 import { ApiError, button, dateTime, h } from './ui.js'
 
-export const TODO_BY = { talk: '对话线', work: '干活线', owner: '你' }
-const STATE_LABELS = { open: '没做', waiting: '在等人', done: '做完了' }
+export const TODO_BY = { talk: _('Talk line'), work: _('Work line'), owner: _('You') }
 
 /**
  * 这一块正在改哪一条、改什么（{ id, mode: 'edit' | 'wait' }），和每一条上次被拒的原话。
@@ -44,7 +44,7 @@ export function orphanErrors(items) {
   return h(
     'div',
     { class: 'todo-orphans', role: 'alert' },
-    gone.map(([id, message]) => h('p', { class: 'error' }, `没改成第 ${id} 条（它已经不在清单上了，可能刚被删掉）：${message} `, button('知道了', { class: 'small' }, () => {
+    gone.map(([id, message]) => h('p', { class: 'error' }, `${_('Could not change item {{id}} (it is no longer on the list; it may have just been removed): {{message}}', { id, message })} `, button(_('Got it'), { class: 'small' }, () => {
       todoUi.errors.delete(id)
       rerender()
     }))),
@@ -56,15 +56,15 @@ function shortWhen(ms) {
   const d = new Date(ms)
   const pad = (n) => String(n).padStart(2, '0')
   const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`
-  return d.toDateString() === new Date().toDateString() ? `今天 ${hm}` : `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`
+  return d.toDateString() === new Date().toDateString() ? _('today at {{time}}', { time: hm }) : _('on {{month}}/{{day}} at {{time}}', { month: d.getMonth() + 1, day: d.getDate(), time: hm })
 }
 
 /** 谁写的、什么时候；改过的再写谁改的；做完的写什么时候做完。 */
 function metaLine(item) {
   const who = (by) => TODO_BY[by] ?? by
-  const bits = [h('span', null, h('span', { class: `todo-by by-${item.by}`, text: who(item.by) }), h('span', { title: dateTime(item.at), text: ` ${shortWhen(item.at)} 写的` }))]
-  if (item.state === 'done' && item.doneAt) bits.push(h('span', { title: dateTime(item.doneAt) }, item.changedBy ? h('span', { class: `todo-by by-${item.changedBy}`, text: who(item.changedBy) }) : null, ` ${shortWhen(item.doneAt)} 勾掉的`))
-  else if (item.changedBy && item.changedAt) bits.push(h('span', { title: dateTime(item.changedAt) }, h('span', { class: `todo-by by-${item.changedBy}`, text: who(item.changedBy) }), ` ${shortWhen(item.changedAt)} 改过`))
+  const bits = [h('span', null, h('span', { class: `todo-by by-${item.by}`, text: who(item.by) }), h('span', { title: dateTime(item.at), text: ` ${_('wrote it {{when}}', { when: shortWhen(item.at) })}` }))]
+  if (item.state === 'done' && item.doneAt) bits.push(h('span', { title: dateTime(item.doneAt) }, item.changedBy ? h('span', { class: `todo-by by-${item.changedBy}`, text: who(item.changedBy) }) : null, ` ${_('checked it off {{when}}', { when: shortWhen(item.doneAt) })}`))
+  else if (item.changedBy && item.changedAt) bits.push(h('span', { title: dateTime(item.changedAt) }, h('span', { class: `todo-by by-${item.changedBy}`, text: who(item.changedBy) }), ` ${_('changed it {{when}}', { when: shortWhen(item.changedAt) })}`))
   return h('div', { class: 'todo-meta' }, bits.flatMap((b, n) => (n === 0 ? [b] : [h('span', { class: 'faint', text: '·' }), b])))
 }
 
@@ -74,27 +74,27 @@ function metaLine(item) {
 export function todoRow(item, { compact = false } = {}) {
   const done = item.state === 'done'
   const editing = todoUi.editing?.id === item.id ? todoUi.editing.mode : null
-  const check = button(done ? '↺' : '✓', { class: `todo-check${done ? ' done' : ''}`, title: done ? '重新打开：还没做完' : '标成做完了', 'aria-label': done ? `重新打开第 ${item.id} 条` : `第 ${item.id} 条标成做完了` }, (btn) => change(item.id, [{ id: item.id, state: done ? 'open' : 'done' }], btn))
+  const check = button(done ? '↺' : '✓', { class: `todo-check${done ? ' done' : ''}`, title: done ? _('Reopen: not done yet') : _('Mark as done'), 'aria-label': done ? _('Reopen item {{id}}', { id: item.id }) : _('Mark item {{id}} as done', { id: item.id }) }, (btn) => change(item.id, [{ id: item.id, state: done ? 'open' : 'done' }], btn))
   const error = todoUi.errors.get(item.id)
   const actions = compact
     ? null
     : h(
         'div',
         { class: 'todo-actions' },
-        button('改', { class: 'small', disabled: editing !== null }, () => {
+        button(_('Change'), { class: 'small', disabled: editing !== null }, () => {
           todoUi.editing = { id: item.id, mode: 'edit' }
           rerender()
         }),
         item.state === 'open'
-          ? button('在等人…', { class: 'small', disabled: editing !== null, title: '这件事卡在等谁、等什么上' }, () => {
+          ? button(_('Waiting on…'), { class: 'small', disabled: editing !== null, title: _('This is stuck waiting on someone or something') }, () => {
               todoUi.editing = { id: item.id, mode: 'wait' }
               rerender()
             })
           : item.state === 'waiting'
-            ? button('不等了', { class: 'small', title: '重新打开：不再等，接着做' }, (btn) => change(item.id, [{ id: item.id, state: 'open' }], btn))
+            ? button(_('Stop waiting'), { class: 'small', title: _('Reopen: no longer waiting, carry on with it') }, (btn) => change(item.id, [{ id: item.id, state: 'open' }], btn))
             : null,
-        button('删', { class: 'small danger', title: '从清单上删掉（不是做完）' }, async (btn) => {
-          if (!confirm(`从清单上删掉第 ${item.id} 条？\n${item.text}\n（做完了的话点 ✓，不用删。）`)) return
+        button(_('Remove…'), { class: 'small danger', title: _('Remove it from the list (not the same as done)') }, async (btn) => {
+          if (!confirm(_('Remove item {{id}} from the list?\n{{text}}\n(If it is done, click ✓; there is no need to remove it.)', { id: item.id, text: item.text }))) return
           btn.disabled = true
           try {
             await removeTodo(item.id)
@@ -120,13 +120,13 @@ export function todoRow(item, { compact = false } = {}) {
       editing === 'edit'
         ? editForm(item)
         : [
-            h('div', { class: 'todo-text' }, h('span', { class: 'todo-id', text: `#${item.id}` }), h('span', { text: item.text }), item.state === 'waiting' ? h('span', { class: 'chip warn', text: '在等人' }) : null),
-            item.state === 'waiting' ? h('div', { class: 'todo-waiting' }, h('span', { class: 'muted', text: '在等：' }), item.waitingFor ?? '（没写等什么）') : null,
-            item.note ? h('div', { class: 'todo-note' }, h('span', { class: 'muted', text: '备注：' }), item.note) : null,
+            h('div', { class: 'todo-text' }, h('span', { class: 'todo-id', text: `#${item.id}` }), h('span', { text: item.text }), item.state === 'waiting' ? h('span', { class: 'chip warn', text: _('Waiting on someone') }) : null),
+            item.state === 'waiting' ? h('div', { class: 'todo-waiting' }, h('span', { class: 'muted', text: _('Waiting on: ') }), item.waitingFor ?? _('(did not say what for)')) : null,
+            item.note ? h('div', { class: 'todo-note' }, h('span', { class: 'muted', text: _('Note: ') }), item.note) : null,
             editing === 'wait' ? waitForm(item) : null,
             compact ? null : metaLine(item),
           ],
-      error ? h('p', { class: 'error', role: 'alert', text: `没改成：${error}` }) : null,
+      error ? h('p', { class: 'error', role: 'alert', text: _('Could not change it: {{error}}', { error }) }) : null,
     ),
     editing === 'edit' ? null : actions,
   )
@@ -134,11 +134,11 @@ export function todoRow(item, { compact = false } = {}) {
 
 /** 改内容和备注（在等人的还能改等什么）。只把改了的那几样发出去。 */
 function editForm(item) {
-  const text = h('textarea', { rows: 2, maxLength: 500, value: item.text, required: true, 'aria-label': '要做的事' })
-  const note = h('input', { type: 'text', maxLength: 300, value: item.note ?? '', placeholder: '备注（可以不写；清空就是去掉）', 'aria-label': '备注' })
-  const waiting = item.state === 'waiting' ? h('input', { type: 'text', maxLength: 200, value: item.waitingFor ?? '', placeholder: '在等谁、等什么', 'aria-label': '在等什么' }) : null
-  const save = h('button', { type: 'submit', class: 'small primary', text: '保存' })
-  const cancel = button('取消', { class: 'small' }, () => {
+  const text = h('textarea', { rows: 2, maxLength: 500, value: item.text, required: true, 'aria-label': _('What to do') })
+  const note = h('input', { type: 'text', maxLength: 300, value: item.note ?? '', placeholder: _('Note (optional; clear it to remove it)'), 'aria-label': _('Notes') })
+  const waiting = item.state === 'waiting' ? h('input', { type: 'text', maxLength: 200, value: item.waitingFor ?? '', placeholder: _('Waiting on whom, for what'), 'aria-label': _('What it is waiting on') }) : null
+  const save = h('button', { type: 'submit', class: 'small primary', text: _('Save') })
+  const cancel = button(_('Cancel'), { class: 'small' }, () => {
     todoUi.editing = null
     todoUi.errors.delete(item.id)
     rerender()
@@ -162,9 +162,9 @@ function editForm(item) {
 
 /** 标成在等人：要写等什么。 */
 function waitForm(item) {
-  const input = h('input', { type: 'text', maxLength: 200, required: true, placeholder: '在等谁、等什么，比如：Steve 把高炉的料送来', 'aria-label': '在等什么' })
-  const ok = h('button', { type: 'submit', class: 'small primary', text: '标成在等人' })
-  const cancel = button('取消', { class: 'small' }, () => {
+  const input = h('input', { type: 'text', maxLength: 200, required: true, placeholder: _('Waiting on whom, for what; for example: Steve bringing the blast furnace materials'), 'aria-label': _('What it is waiting on') })
+  const ok = h('button', { type: 'submit', class: 'small primary', text: _('Mark as waiting') })
+  const cancel = button(_('Cancel'), { class: 'small' }, () => {
     todoUi.editing = null
     todoUi.errors.delete(item.id)
     rerender()
@@ -183,11 +183,11 @@ const drafts = { text: '', note: '' }
 
 /** 加一条的表单。full：带备注那一栏（清单页）；不带的是“现在”页那一块上的一行。 */
 export function addForm({ full = false } = {}) {
-  const text = h('input', { type: 'text', maxLength: 500, required: true, value: drafts.text, placeholder: '加一件要做的事', 'aria-label': '要做的事', 'data-focus': 'todo-add-text' })
-  const note = full ? h('input', { type: 'text', maxLength: 300, value: drafts.note, placeholder: '备注（可以不写）', 'aria-label': '备注', 'data-focus': 'todo-add-note' }) : null
+  const text = h('input', { type: 'text', maxLength: 500, required: true, value: drafts.text, placeholder: _('Add something to do'), 'aria-label': _('What to do'), 'data-focus': 'todo-add-text' })
+  const note = full ? h('input', { type: 'text', maxLength: 300, value: drafts.note, placeholder: _('Note (optional)'), 'aria-label': _('Notes'), 'data-focus': 'todo-add-note' }) : null
   text.addEventListener('input', () => (drafts.text = text.value))
   note?.addEventListener('input', () => (drafts.note = note.value))
-  const add = h('button', { type: 'submit', class: full ? 'primary' : 'small', text: '加上' })
+  const add = h('button', { type: 'submit', class: full ? 'primary' : 'small', text: _('Add item') })
   const error = h('p', { class: 'error', role: 'alert', hidden: true })
   const form = h('form', { class: `todo-add${full ? ' full' : ''}` }, h('div', { class: 'todo-add-row' }, text, note, add), error)
   form.addEventListener('submit', async (ev) => {
@@ -201,7 +201,7 @@ export function addForm({ full = false } = {}) {
       rerender()
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return
-      error.textContent = `没加上：${e.message}`
+      error.textContent = _('Could not add it: {{message}}', { message: e.message })
       error.hidden = false
     } finally {
       add.disabled = false
@@ -209,8 +209,6 @@ export function addForm({ full = false } = {}) {
   })
   return form
 }
-
-export const stateLabel = (s) => STATE_LABELS[s] ?? s
 
 /** 重画一块之前记下焦点在哪个输入框、光标在哪；画完放回去。 */
 export function keepFocus(rootEl, paint) {

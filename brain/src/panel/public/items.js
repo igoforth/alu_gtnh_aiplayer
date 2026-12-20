@@ -1,10 +1,17 @@
 // 游戏味的那几样组件：物品格子（图标、数量、耐久条、悬停说明）、物品栏、开着的界面、血量和饥饿、玩家的头。
 // 图都是整数倍放大、不抹匀的（image-rendering: pixelated）。心、鸡腿、头是照着像素表画在 canvas 上的，不用任何图片文件。
 
+import { LANG, _ } from './i18n.js'
 import { api, h, put } from './ui.js'
 
 /** 一个格子里图标的边长（像素）。格子本身是 36：四周各 2 像素的凹槽边。 */
 const ICON = 32
+
+/** The name to show: the body's English name when the panel is in English and the body gave one, otherwise the local name. */
+const shownName = (item) => (LANG === 'eng' && item.en) || item.name
+
+/** How many of a thing: “1 item”, “64 items”. */
+const amountText = (n) => (n === 1 ? _('1 item') : _('{{n}} items', { n }))
 
 // ── 图标 ──
 
@@ -52,7 +59,7 @@ export function itemIcon(item, looks, size = ICON) {
   const light = (color[0] * 299 + color[1] * 587 + color[2] * 114) / 1000 > 140
   el.style.color = light ? '#1b1b1b' : '#f4f4f4'
   el.style.fontSize = `${Math.round(size * 0.5)}px`
-  el.textContent = [...(item.name ?? '?')][0] ?? '?'
+  el.textContent = [...(shownName(item) ?? '?')][0] ?? '?'
   return el
 }
 
@@ -73,19 +80,21 @@ function tipLines(slot) {
   const item = slot.item
   const lines = []
   if (!item) {
-    lines.push(h('div', { class: 'tip-dim', text: slot.label ?? '空格' }))
+    lines.push(h('div', { class: 'tip-dim', text: slot.label ?? _('Empty slot') }))
     return lines
   }
-  lines.push(h('div', { class: 'tip-name', text: item.name }))
-  if (item.en) lines.push(h('div', { class: 'tip-dim', text: item.en }))
+  // The name in the panel's language first, the other one under it
+  const [first, second] = LANG === 'eng' && item.en ? [item.en, item.name] : [item.name, item.en]
+  lines.push(h('div', { class: 'tip-name', text: first }))
+  if (second) lines.push(h('div', { class: 'tip-dim', text: second }))
   lines.push(h('div', { class: 'tip-id', text: `${item.id}${item.meta ? ` / ${item.meta}` : ''}` }))
-  const facts = [`${item.count} 个`]
-  if (typeof item.durability === 'number') facts.push(`耐久剩 ${Math.round(item.durability * 100)}%`)
-  if (slot.held) facts.push('拿在手里')
-  if (slot.takesNothing) facts.push('产物格')
-  if (slot.ghost) facts.push('只是显示，里面没有真东西')
+  const facts = [amountText(item.count)]
+  if (typeof item.durability === 'number') facts.push(_('Durability {{percent}}% left', { percent: Math.round(item.durability * 100) }))
+  if (slot.held) facts.push(_('Held'))
+  if (slot.takesNothing) facts.push(_('Output slot'))
+  if (slot.ghost) facts.push(_('Display only; nothing is really in it'))
   lines.push(h('div', { class: 'tip-dim', text: facts.join(' · ') }))
-  if (item.look?.known === false) lines.push(h('div', { class: 'tip-dim', text: '没有它的图标，色块只是用来区分' }))
+  if (item.look?.known === false) lines.push(h('div', { class: 'tip-dim', text: _('No icon for it; the colored square only tells it apart') }))
   return lines
 }
 
@@ -119,7 +128,7 @@ export function slotEl(slot, looks, onPick) {
   const el = h('button', {
     type: 'button',
     class: `slot${slot.held ? ' held' : ''}${slot.takesNothing ? ' output' : ''}${slot.ghost ? ' ghost' : ''}${item ? '' : ' empty'}`,
-    'aria-label': item ? `${item.name}，${item.count} 个${slot.held ? '，拿在手里' : ''}` : (slot.label ?? '空格'),
+    'aria-label': item ? (slot.held ? _('{{name}}, {{amount}}, held', { name: shownName(item), amount: amountText(item.count) }) : _('{{name}}, {{amount}}', { name: shownName(item), amount: amountText(item.count) })) : (slot.label ?? _('Empty slot')),
   })
   if (item) {
     el.append(itemIcon(item, looks))
@@ -148,16 +157,16 @@ export function slotEl(slot, looks, onPick) {
 /** 选中的那一格的详情：一行它是什么，下面是它的提示文字（游戏里鼠标放上去看到的那几行）。 */
 export function slotDetail(slot) {
   const item = slot?.item
-  if (!item) return h('p', { class: 'slot-detail muted', text: '点一个格子看它是什么。' })
+  if (!item) return h('p', { class: 'slot-detail muted', text: _('Click a slot to see what it is.') })
   return h(
     'div',
     null,
     h(
       'p',
       { class: 'slot-detail' },
-      h('strong', { text: item.name }),
+      h('strong', { text: shownName(item) }),
       ` ×${item.count}`,
-      typeof item.durability === 'number' ? ` · 耐久剩 ${Math.round(item.durability * 100)}%` : '',
+      typeof item.durability === 'number' ? ` · ${_('Durability {{percent}}% left', { percent: Math.round(item.durability * 100) })}` : '',
       h('span', { class: 'mono muted', text: `  ${item.id}${item.meta ? `/${item.meta}` : ''}` }),
     ),
     tooltipBox(item),
@@ -172,9 +181,9 @@ let tooltipsAvailable = true
 /** 上次看的是哪个画面（不按键 / Shift / Ctrl）：换一格还停在那个画面上（有的话）。 */
 let tooltipScreen = 'tip'
 const SCREENS = [
-  ['tip', '不按键'],
-  ['shift', '按住 Shift'],
-  ['ctrl', '按住 Ctrl'],
+  ['tip', _('No key')],
+  ['shift', _('Holding Shift')],
+  ['ctrl', _('Holding Ctrl')],
 ]
 
 /**
@@ -187,8 +196,8 @@ function tooltipBox(item) {
   const fill = () => {
     const tt = tooltips.get(key)
     if (!tooltipsAvailable) return put(box)
-    if (tt === undefined) return put(box, h('p', { class: 'hint', text: '正在取它的提示文字…' }))
-    if (tt === null) return put(box, h('p', { class: 'hint', text: '游戏里它的名字下面没有别的字。' }))
+    if (tt === undefined) return put(box, h('p', { class: 'hint', text: _('Loading its tooltip…') }))
+    if (tt === null) return put(box, h('p', { class: 'hint', text: _('In the game there is nothing under its name.') }))
     const have = SCREENS.filter(([k]) => k === 'tip' || tt[k])
     const screen = have.some(([k]) => k === tooltipScreen) ? tooltipScreen : 'tip'
     const lines = tt[screen] ?? []
@@ -196,7 +205,7 @@ function tooltipBox(item) {
       have.length > 1
         ? h(
             'div',
-            { class: 'mc-tt-tabs', role: 'tablist', 'aria-label': '按住哪个键' },
+            { class: 'mc-tt-tabs', role: 'tablist', 'aria-label': _('Which key is held') },
             have.map(([k, label]) => {
               const b = h('button', { type: 'button', role: 'tab', class: 'small', 'aria-selected': String(k === screen), text: label })
               b.addEventListener('click', () => {
@@ -212,11 +221,11 @@ function tooltipBox(item) {
       tabs,
       h(
         'div',
-        { class: 'mc-tt', role: 'tabpanel', 'aria-label': `${SCREENS.find(([k]) => k === screen)[1]}时的提示` },
-        h('div', { class: 'mc-tt-name', text: item.name }),
-        lines.length === 0 ? h('div', { class: 'mc-tt-empty', text: screen === 'tip' ? '（不按键时名字下面没有字，按住 Shift 才有）' : '（这时名字下面没有字）' }) : lines.map((line) => (line === '---' ? h('hr') : line.trim() === '' ? h('div', { class: 'mc-tt-gap' }) : h('div', { class: 'mc-tt-line', text: line }))),
+        { class: 'mc-tt', role: 'tabpanel', 'aria-label': _('Tooltip: {{screen}}', { screen: SCREENS.find(([k]) => k === screen)[1] }) },
+        h('div', { class: 'mc-tt-name', text: shownName(item) }),
+        lines.length === 0 ? h('div', { class: 'mc-tt-empty', text: screen === 'tip' ? _('(With no key held there is nothing under the name; it appears only while holding Shift)') : _('(Nothing under the name in this view)') }) : lines.map((line) => (line === '---' ? h('hr') : line.trim() === '' ? h('div', { class: 'mc-tt-gap' }) : h('div', { class: 'mc-tt-line', text: line }))),
       ),
-      h('p', { class: 'hint', text: '这几行是对着一件新拿出来的样品看到的：电量、存量、经验、绑定这类说的是样品，不是它身上这一件。' }),
+      h('p', { class: 'hint', text: _('These lines were read from a freshly made sample: charge, stored amounts, experience, binding and the like describe the sample, not the one it has.') }),
     )
   }
   fill()
@@ -241,7 +250,7 @@ function tooltipBox(item) {
  * 一组格子只占一个 Tab 位：Tab 进到这一组，方向键在格子之间走（一行 columns 格），不用按几十下 Tab 才出得去。
  */
 function grid(className, label, columns, cells) {
-  const el = h('div', { class: className, role: 'group', 'aria-label': `${label}（方向键在格子之间移动）` }, cells)
+  const el = h('div', { class: className, role: 'group', 'aria-label': _('{{label}} (arrow keys move between slots)', { label }) }, cells)
   cells.forEach((cell, n) => (cell.tabIndex = n === 0 ? 0 : -1))
   el.addEventListener('keydown', (ev) => {
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns, Home: -Infinity, End: Infinity }[ev.key]
@@ -258,13 +267,13 @@ function grid(className, label, columns, cells) {
 }
 
 /** 盔甲格以外穿东西的地方（身体给的 slot 名字）。 */
-const WORN_SLOTS = { back: '背上' }
+const WORN_SLOTS = { back: _('Back') }
 
 const ARMOR = [
-  { index: 3, label: '头盔（空）', mark: '头' },
-  { index: 2, label: '胸甲（空）', mark: '胸' },
-  { index: 1, label: '护腿（空）', mark: '腿' },
-  { index: 0, label: '靴子（空）', mark: '靴' },
+  { index: 3, label: _('Helmet (empty)'), mark: _('H') },
+  { index: 2, label: _('Chestplate (empty)'), mark: _('C') },
+  { index: 1, label: _('Leggings (empty)'), mark: _('L') },
+  { index: 0, label: _('Boots (empty)'), mark: _('F') },
 ]
 
 /**
@@ -276,9 +285,9 @@ export function inventoryPanel(live, onPick) {
   const bySlot = new Map((live.inventory ?? []).map((s) => [s.slot, s]))
   const cell = (n) => {
     const s = bySlot.get(n)
-    return slotEl({ slot: n, item: s?.item, held: n === live.heldSlot, label: n === live.heldSlot ? '空手' : undefined }, looks, onPick)
+    return slotEl({ slot: n, item: s?.item, held: n === live.heldSlot, label: n === live.heldSlot ? _('Empty hand') : undefined }, looks, onPick)
   }
-  const range = (from, to) => Array.from({ length: to - from }, (_, i) => cell(from + i))
+  const range = (from, to) => Array.from({ length: to - from }, (unused, i) => cell(from + i))
   const held = bySlot.get(live.heldSlot)?.item
   const used = (live.inventory ?? []).length
   return h(
@@ -287,42 +296,42 @@ export function inventoryPanel(live, onPick) {
     h(
       'div',
       { class: 'mc-title' },
-      h('span', { text: '物品栏' }),
-      h('span', { class: 'mc-note', text: typeof live.freeSlots === 'number' ? `空 ${live.freeSlots} 格` : `用了 ${used} 格` }),
+      h('span', { text: _('Inventory') }),
+      h('span', { class: 'mc-note', text: typeof live.freeSlots === 'number' ? (live.freeSlots === 1 ? _('1 slot free') : _('{{n}} slots free', { n: live.freeSlots })) : used === 1 ? _('1 slot used') : _('{{n}} slots used', { n: used }) }),
     ),
     h(
       'div',
       { class: 'inv-top' },
       grid(
         'slots armor',
-        '盔甲',
+        _('Armor'),
         4,
         ARMOR.map((a) => slotEl({ item: live.armor?.[a.index] ?? undefined, label: a.label, mark: a.mark }, looks, onPick)),
       ),
       // 背上那一格（探险背包 mod 的直升机背包、背包……）：穿着东西时才有
-      ...((live.worn ?? []).length > 0 ? [grid('slots worn', '背上', live.worn.length, live.worn.map((w) => slotEl({ item: w.item, label: WORN_SLOTS[w.slot] ?? w.slot, mark: '背' }, looks, onPick)))] : []),
-      h('div', { class: 'inv-held' }, h('span', { class: 'mc-note', text: '手里拿着' }), h('span', { class: 'inv-held-name', text: held ? held.name : '空手' })),
+      ...((live.worn ?? []).length > 0 ? [grid('slots worn', _('Back'), live.worn.length, live.worn.map((w) => slotEl({ item: w.item, label: WORN_SLOTS[w.slot] ?? w.slot, mark: _('B') }, looks, onPick)))] : []),
+      h('div', { class: 'inv-held' }, h('span', { class: 'mc-note', text: _('Holding') }), h('span', { class: 'inv-held-name', text: held ? shownName(held) : _('Empty hand') })),
     ),
-    grid('slots grid9', '背包', 9, range(9, 36)),
-    grid('slots grid9 hotbar', '快捷栏', 9, range(0, 9)),
+    grid('slots grid9', _('Backpack'), 9, range(9, 36)),
+    grid('slots grid9 hotbar', _('Hotbar'), 9, range(0, 9)),
   )
 }
 
 /** 身体只给界面的类名（ContainerChisel 这种）。常见的几类认得出来就写成人话，类名留在后面。 */
 const SCREEN_KINDS = [
-  [/cover/i, '覆盖板'],
-  [/chisel/i, '凿子'],
-  [/drawer/i, '抽屉'],
-  [/backpack|bag/i, '背包'],
-  [/workbench|crafting/i, '工作台'],
-  [/furnace/i, '熔炉'],
-  [/chest|crate|barrel/i, '箱子'],
-  [/^GT_|^MTE|gregtech|ModularUI/i, 'GregTech 机器'],
+  [/cover/i, _('Cover')],
+  [/chisel/i, _('Chisel')],
+  [/drawer/i, _('Drawer')],
+  [/backpack|bag/i, _('Backpack')],
+  [/workbench|crafting/i, _('Crafting table')],
+  [/furnace/i, _('Furnace')],
+  [/chest|crate|barrel/i, _('Chest')],
+  [/^GT_|^MTE|gregtech|ModularUI/i, _('GregTech machine')],
 ]
 export function screenTitle(name) {
-  if (!name) return '（没有名字）'
+  if (!name) return _('(no name)')
   const kind = SCREEN_KINDS.find(([re]) => re.test(name))
-  return kind ? `${kind[1]}（${name}）` : name
+  return kind ? _('{{kind}} ({{name}})', { kind: kind[1], name }) : name
 }
 
 const compactNumber = (n) => (typeof n === 'number' ? n.toLocaleString('zh-CN') : '?')
@@ -330,36 +339,36 @@ const compactNumber = (n) => (typeof n === 'number' ? n.toLocaleString('zh-CN') 
 /** 界面上格子以外的一样东西：开关的开和关、页签开没开、流体格里是什么多少、选项选的哪个……只看，不能点。 */
 function controlRow(c) {
   const name = h('span', { class: 'ctl-name', title: c.key, text: c.name })
-  const lock = c.readOnly ? h('span', { class: 'ctl-note', title: '只显示，玩家改不了', text: '只读' }) : null
+  const lock = c.readOnly ? h('span', { class: 'ctl-note', title: _('Display only; players cannot change it'), text: _('Read-only') }) : null
   if (c.kind === 'switch') {
     const on = c.value === true
-    return h('div', { class: `ctl switch${on ? ' on' : ''}` }, h('span', { class: 'ctl-light', role: 'img', 'aria-label': on ? '开着' : '关着' }), name, h('span', { class: 'ctl-value', text: on ? '开' : '关' }), lock)
+    return h('div', { class: `ctl switch${on ? ' on' : ''}` }, h('span', { class: 'ctl-light', role: 'img', 'aria-label': on ? _('Switched on') : _('Switched off') }), name, h('span', { class: 'ctl-value', text: on ? _('On') : _('Off') }), lock)
   }
   if (c.kind === 'panel') {
-    return h('div', { class: `ctl tab${c.open ? ' on' : ''}` }, h('span', { class: 'ctl-kind', text: '页签' }), name, h('span', { class: 'ctl-value', text: c.open ? '开着' : '没开' }))
+    return h('div', { class: `ctl tab${c.open ? ' on' : ''}` }, h('span', { class: 'ctl-kind', text: _('Tab') }), name, h('span', { class: 'ctl-value', text: c.open ? _('Opened') : _('Not opened') }))
   }
   if (c.kind === 'fluid') {
     const f = c.fluid ?? { amount: 0 }
     const has = f.id !== undefined && f.amount > 0
     const ratio = has && f.capacity > 0 ? Math.min(1, f.amount / f.capacity) : 0
-    const bar = h('span', { class: 'ctl-tank', role: 'img', 'aria-label': has ? `装了 ${Math.round(ratio * 100)}%` : '空的' }, h('span'))
+    const bar = h('span', { class: 'ctl-tank', role: 'img', 'aria-label': has ? _('{{percent}}% full', { percent: Math.round(ratio * 100) }) : _('Empty') }, h('span'))
     bar.firstChild.style.width = `${Math.round(ratio * 100)}%`
-    const ways = [f.fills ? '能倒进' : '', f.drains ? '能取出' : ''].filter(Boolean).join('、')
+    const ways = [f.fills ? _('Can fill') : '', f.drains ? _('Can drain') : ''].filter(Boolean).join(_(', '))
     return h(
       'div',
       { class: 'ctl fluid', title: `${c.key}${f.id ? `\n${f.id}` : ''}` },
-      h('span', { class: 'ctl-kind', text: '流体格' }),
-      h('span', { class: 'ctl-fluid', text: has ? f.name ?? f.id : '空的' }),
+      h('span', { class: 'ctl-kind', text: _('Fluid slot') }),
+      h('span', { class: 'ctl-fluid', text: has ? f.name ?? f.id : _('Empty') }),
       bar,
-      h('span', { class: 'ctl-value', text: has ? `${compactNumber(f.amount)}${f.capacity ? ` / ${compactNumber(f.capacity)}` : ''} mB` : f.capacity ? `能装 ${compactNumber(f.capacity)} mB` : '' }),
+      h('span', { class: 'ctl-value', text: has ? `${compactNumber(f.amount)}${f.capacity ? ` / ${compactNumber(f.capacity)}` : ''} mB` : f.capacity ? _('Holds {{amount}} mB', { amount: compactNumber(f.capacity) }) : '' }),
       ways ? h('span', { class: 'ctl-note', text: ways }) : null,
     )
   }
   if (c.kind === 'choice') {
-    return h('div', { class: 'ctl' }, h('span', { class: 'ctl-kind', text: '选项' }), name, h('span', { class: 'ctl-value', title: (c.options ?? []).length > 0 ? `能选：${c.options.join('、')}` : '', text: String(c.value ?? '—') }), lock)
+    return h('div', { class: 'ctl' }, h('span', { class: 'ctl-kind', text: _('Option') }), name, h('span', { class: 'ctl-value', title: (c.options ?? []).length > 0 ? _('Choices: {{options}}', { options: c.options.join(_(', ')) }) : '', text: String(c.value ?? '—') }), lock)
   }
-  if (c.kind === 'button') return h('div', { class: 'ctl' }, h('span', { class: 'ctl-kind', text: '按钮' }), name)
-  const kinds = { number: '数字', text: '文字', value: '显示' }
+  if (c.kind === 'button') return h('div', { class: 'ctl' }, h('span', { class: 'ctl-kind', text: _('Button') }), name)
+  const kinds = { number: _('Number'), text: _('Text'), value: _('Display') }
   return h('div', { class: 'ctl' }, h('span', { class: 'ctl-kind', text: kinds[c.kind] ?? c.kind }), name, c.value !== undefined ? h('span', { class: 'ctl-value', text: String(c.value) }) : null, lock)
 }
 
@@ -376,8 +385,8 @@ function controlsBlock(screen) {
   const total = screen.controlsTotal ?? controls.length
   return h(
     'div',
-    { class: 'ctls', role: 'group', 'aria-label': '界面上的控件' },
-    h('div', { class: 'mc-title' }, h('span', { text: '格子以外的' }), h('span', { class: 'mc-note', text: `${total} 样${total > controls.length ? `，这里列了 ${controls.length} 样` : ''}，只看不能点` })),
+    { class: 'ctls', role: 'group', 'aria-label': _('Controls on the interface') },
+    h('div', { class: 'mc-title' }, h('span', { text: _('Besides the slots') }), h('span', { class: 'mc-note', text: total > controls.length ? _('{{total}} in all, {{shown}} listed here; view only', { total, shown: controls.length }) : _('{{total}} in all; view only', { total }) })),
     [...panels.entries()].map(([panel, list]) => [panels.size > 1 && panel ? h('div', { class: 'ctl-panel', text: panel }) : null, list.map(controlRow)]),
   )
 }
@@ -389,17 +398,17 @@ export function screenPanel(screen, looks, onPick) {
   return h(
     'div',
     { class: 'mc-panel screen' },
-    h('div', { class: 'mc-title' }, h('span', { text: `开着的界面：${screenTitle(screen.name)}` }), h('span', { class: 'mc-note', text: `${theirs.length} 格，${filled} 格有东西` })),
-    h('p', { class: 'mc-note mc-sub', text: `按格子编号排，不是游戏里的位置。${theirs.some((s) => s.takesNothing) ? '浅色底的是产物格。' : ''}` }),
+    h('div', { class: 'mc-title' }, h('span', { text: _('Open interface: {{title}}', { title: screenTitle(screen.name) }) }), h('span', { class: 'mc-note', text: theirs.length === 1 ? _('1 slot, {{filled}} filled', { filled }) : _('{{slots}} slots, {{filled}} filled', { slots: theirs.length, filled }) })),
+    h('p', { class: 'mc-note mc-sub', text: theirs.some((s) => s.takesNothing) ? _('In slot number order, not their positions in the game. The light ones are output slots.') : _('In slot number order, not their positions in the game.') }),
     theirs.length === 0
-      ? h('p', { class: 'mc-note', text: '这个界面没有自己的格子。' })
+      ? h('p', { class: 'mc-note', text: _('This interface has no slots of its own.') })
       : grid(
           'slots grid9',
-          '界面的格子',
+          _('Interface slots'),
           9,
           theirs.map((s) => slotEl(s, looks, onPick)),
         ),
-    screen.cursor ? h('p', { class: 'mc-note', text: `鼠标上拿着：${screen.cursor.name} ×${screen.cursor.count}` }) : null,
+    screen.cursor ? h('p', { class: 'mc-note', text: _('On the cursor: {{name}} ×{{n}}', { name: shownName(screen.cursor), n: screen.cursor.count }) }) : null,
     controlsBlock(screen),
   )
 }
@@ -442,11 +451,11 @@ function pips(rows, colors, value, max, scale, label) {
   return canvas
 }
 
-export const hearts = (health, max = 20, scale = 2) => pips(HEART, HEART_COLORS, Math.ceil(health ?? 0), Math.min(40, max ?? 20), scale, `血量 ${health ?? '?'} / ${max ?? 20}`)
-export const foodBar = (food, scale = 2) => pips(FOOD, FOOD_COLORS, food ?? 0, 20, scale, `饱食度 ${food ?? '?'} / 20`)
+export const hearts = (health, max = 20, scale = 2) => pips(HEART, HEART_COLORS, Math.ceil(health ?? 0), Math.min(40, max ?? 20), scale, _('Health {{health}} / {{max}}', { health: health ?? '?', max: max ?? 20 }))
+export const foodBar = (food, scale = 2) => pips(FOOD, FOOD_COLORS, food ?? 0, 20, scale, _('Hunger {{food}} / 20', { food: food ?? '?' }))
 /** 单个的小图标（侧栏里数字前面那个）。 */
-export const heartIcon = (scale = 1) => pips(HEART, HEART_COLORS, 2, 2, scale, '血量')
-export const foodIcon = (scale = 1) => pips(FOOD, FOOD_COLORS, 2, 2, scale, '饱食度')
+export const heartIcon = (scale = 1) => pips(HEART, HEART_COLORS, 2, 2, scale, _('Health'))
+export const foodIcon = (scale = 1) => pips(FOOD, FOOD_COLORS, 2, 2, scale, _('Hunger'))
 
 function hash(text) {
   let x = 2166136261
@@ -460,7 +469,7 @@ const EYES = ['#3b6fd4', '#3f9a57', '#6b4423', '#5a5fb0', '#2e8f9c']
 
 /** 一个像素头（8×8 放大）：发色、肤色、眼睛的颜色由名字定，同一个名字总是同一张脸。不是游戏里的皮肤。 */
 export function playerHead(name, scale = 5) {
-  const canvas = h('canvas', { class: 'head', role: 'img', 'aria-label': `${name} 的头像` })
+  const canvas = h('canvas', { class: 'head', role: 'img', 'aria-label': _("{{name}}'s avatar", { name }) })
   canvas.width = 8 * scale
   canvas.height = 8 * scale
   canvas.style.width = `${canvas.width}px`

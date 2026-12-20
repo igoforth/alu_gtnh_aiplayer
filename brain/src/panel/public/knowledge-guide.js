@@ -3,6 +3,7 @@
 // 和它用 read_guide 读到的是同一份：物品是“中文名 [id/meta]”，配方框、立体图、图片各是一句“游戏里这里是什么”。
 // 页间链接（book:path）点了就跳；地址里带着这一页（#knowledge/guide:<页>），浏览器的后退能回到上一页。
 
+import { LANG, _ } from './i18n.js'
 import { linkTarget, parseBlocks, parseInline, plainText, slugOf } from './markdown.js'
 import { api, badge, empty, h, loadError, put } from './ui.js'
 
@@ -12,8 +13,11 @@ let el = null
 /** 这次要跳到的小节（链接里 # 后面的）。 */
 let pendingAnchor = null
 
-const ALERTS = { NOTE: ['说明', 'note'], TIP: ['提示', 'tip'], IMPORTANT: ['重要', 'important'], WARNING: ['警告', 'warning'], CAUTION: ['小心', 'caution'] }
-const LANGS = { zh_cn: '中文', en_us: '英文' }
+const ALERTS = { NOTE: [_('Note'), 'note'], TIP: [_('Tip'), 'tip'], IMPORTANT: [_('Important'), 'important'], WARNING: [_('Warning'), 'warning'], CAUTION: [_('Caution'), 'caution'] }
+
+/** How many books, how many pages: “1 book”, “70 pages”. */
+const booksText = (n) => (n === 1 ? _('1 book') : _('{{n}} books', { n }))
+const pagesText = (n) => (n === 1 ? _('1 page') : _('{{n}} pages', { n }))
 
 /** 一页在地址里的写法。 */
 export const guideHash = (path, anchor) => `#knowledge/guide:${encodeURIComponent(anchor ? `${path}#${anchor}` : path)}`
@@ -39,7 +43,7 @@ async function loadBooks() {
     if (data.available && !view.book) await chooseBook(view.page?.book ?? data.books.find((b) => b.book === 'gregtech')?.book ?? data.books[0]?.book)
     else render()
   } catch (e) {
-    if (e.status !== 401) put(el, loadError(`指南没取到：${e.message}`, loadBooks))
+    if (e.status !== 401) put(el, loadError(_('Could not load the guide: {{message}}', { message: e.message }), loadBooks))
   }
 }
 
@@ -57,16 +61,18 @@ async function chooseBook(book) {
     }
     render()
   } catch (e) {
-    if (e.status !== 401) put(el, loadError(`这本书的目录没取到：${e.message}`, () => chooseBook(book)))
+    if (e.status !== 401) put(el, loadError(_('Could not load the contents of this book: {{message}}', { message: e.message }), () => chooseBook(book)))
   }
 }
 
-async function openPage(path, english = false) {
+/** english: ask for the English version (the server gives the default one when the page has none). An English panel asks for it first. */
+async function openPage(path, english = LANG === 'eng') {
   try {
     const page = await api('GET', `/guide/page?path=${encodeURIComponent(path)}${english ? '&english=1' : ''}`)
     view.path = path
     view.page = page
-    view.english = english
+    // Reading the English version of a page that also has the default one
+    view.english = english && page.english === true
     view.error = null
     // 目录换到这一页的书，展开它上面的几层
     if (view.book !== page.book) {
@@ -83,7 +89,7 @@ async function openPage(path, english = false) {
     if (e.status === 401) return
     view.path = path
     view.page = null
-    view.error = e.status === 404 ? `指南里没有这一页（${path}）` : `这一页没取到：${e.message}`
+    view.error = e.status === 404 ? _('The guide has no such page ({{path}})', { path }) : _('Could not load this page: {{message}}', { message: e.message })
   }
   render()
   // 换了一页：跳到要的小节；没有的话，正文的开头已经滚出去了才滚回来
@@ -144,13 +150,13 @@ async function search(q) {
 function render() {
   if (!el) return
   const data = view.books
-  if (!data) return put(el, h('p', { class: 'muted loading', text: '正在取…' }))
-  if (!data.available) return put(el, empty('这个大脑没有游戏内指南的资料', '本地资料里的 guide.jsonl 没导出（见 docs/PACKDATA.md 的“游戏内指南”）。'))
+  if (!data) return put(el, h('p', { class: 'muted loading', text: _('Loading…') }))
+  if (!data.available) return put(el, empty(_('This brain has no in-game guide data'), _('guide.jsonl was not exported to the local packdata (see "In-game guide" in docs/PACKDATA.md).')))
   // 保住搜索框的焦点和光标
   const active = document.activeElement?.id === 'guide-q' ? document.activeElement.selectionStart : null
   put(
     el,
-    h('p', { class: 'muted', text: `整合包带的游戏内指南（玩家在游戏里按 G 看到的那本）：${data.books.length} 本书、${data.pages} 页。这里给的是大脑读成字以后的样子，和它用 read_guide 读到的一样：物品写成“名字 [id]”，图、配方框、立体场景各是一句说明。` }),
+    h('p', { class: 'muted', text: _('The in-game guide bundled with the modpack (the book a player opens with G in the game): {{books}}, {{pages}}. This is the text the brain renders it into, the same as what it reads with read_guide: items are written as "name [id]", and pictures, recipe boxes and 3D scenes are one sentence of description each.', { books: booksText(data.books.length), pages: pagesText(data.pages) }) }),
     h('div', { class: 'split guide' }, sideColumn(), pageColumn()),
   )
   if (active !== null) {
@@ -162,19 +168,19 @@ function render() {
 
 function sideColumn() {
   const books = view.books.books
-  const pick = h('select', { 'aria-label': '哪一本书' }, books.map((b) => h('option', { value: b.book, selected: b.book === view.book, text: `${b.title}（${b.pages} 页${b.englishOnly > 0 ? `，${b.englishOnly} 页只有英文` : ''}）` })))
+  const pick = h('select', { 'aria-label': _('Which book') }, books.map((b) => h('option', { value: b.book, selected: b.book === view.book, text: b.englishOnly > 0 ? _('{{title}} ({{pages}}, {{englishOnly}} only in English)', { title: b.title, pages: pagesText(b.pages), englishOnly: b.englishOnly }) : _('{{title}} ({{pages}})', { title: b.title, pages: pagesText(b.pages) }) })))
   pick.addEventListener('change', () => {
     view.path = null
     view.page = null
     chooseBook(pick.value).then(() => view.hits && search(view.query))
   })
-  const q = h('input', { id: 'guide-q', type: 'search', value: view.query, placeholder: '找：几个词用空格隔开', 'aria-label': '在指南里找', autocomplete: 'off' })
+  const q = h('input', { id: 'guide-q', type: 'search', value: view.query, placeholder: _('Search: separate words with spaces'), 'aria-label': _('Search the guide'), autocomplete: 'off' })
   let timer
   q.addEventListener('input', () => {
     clearTimeout(timer)
     timer = setTimeout(() => search(q.value), 300)
   })
-  const scope = h('select', { 'aria-label': '在哪里找' }, h('option', { value: 'book', text: '这本书', selected: view.scope === 'book' }), h('option', { value: 'all', text: '全部书', selected: view.scope === 'all' }))
+  const scope = h('select', { 'aria-label': _('Where to search') }, h('option', { value: 'book', text: _('This book'), selected: view.scope === 'book' }), h('option', { value: 'all', text: _('All books'), selected: view.scope === 'all' }))
   scope.addEventListener('change', () => {
     view.scope = scope.value
     if (view.query.trim()) search(view.query)
@@ -185,15 +191,15 @@ function sideColumn() {
 function hitList() {
   const r = view.hits
   if (r.error) return h('p', { class: 'error', text: r.error })
-  if (r.hits.length === 0) return empty('没找到', '换个词，或者在“全部书”里找。')
-  const WHY = { 3: '标题', 2: '讲的物品', 1: '正文' }
+  if (r.hits.length === 0) return empty(_('Nothing found'), _('Try other words, or search "All books".'))
+  const WHY = { 3: _('the title'), 2: _('the items it covers'), 1: _('the text') }
   return h(
     'div',
     null,
-    h('p', { class: 'hint', text: `找到 ${r.matched} 页${r.matched > r.hits.length ? `，列了前 ${r.hits.length} 页` : ''}。` }),
+    h('p', { class: 'hint', text: r.matched > r.hits.length ? _('Found {{matched}} pages; showing the first {{shown}}.', { matched: r.matched, shown: r.hits.length }) : r.matched === 1 ? _('Found 1 page.') : _('Found {{matched}} pages.', { matched: r.matched }) }),
     h(
       'ul',
-      { class: 'picks guide-hits', 'aria-label': '找到的页' },
+      { class: 'picks guide-hits', 'aria-label': _('Pages found') },
       r.hits.map((hit) =>
         h(
           'li',
@@ -201,7 +207,7 @@ function hitList() {
           h(
             'a',
             { class: 'pick', href: guideHash(hit.path), 'aria-current': String(hit.path === view.path) },
-            h('span', { class: 'pick-title' }, h('span', { text: hit.title }), hit.lang === 'en_us' ? badge('英文') : null, h('span', { class: 'muted small', text: `对上的是${WHY[hit.score] ?? '正文'}` })),
+            h('span', { class: 'pick-title' }, h('span', { text: hit.title }), hit.lang === 'en_us' ? badge(_('English')) : null, h('span', { class: 'muted small', text: _('Matched in {{where}}', { where: WHY[hit.score] ?? WHY[1] }) })),
             hit.snippet ? h('span', { class: 'pick-sub', text: plainText(hit.snippet) }) : null,
             view.scope === 'all' ? h('span', { class: 'pick-sub mono', text: hit.book }) : null,
           ),
@@ -214,7 +220,7 @@ function hitList() {
 /** 目录：一本书的页按 parent 搭成树；有下一级的能展开收起。 */
 function tree() {
   const list = view.list ?? []
-  if (list.length === 0) return empty('这本书是空的')
+  if (list.length === 0) return empty(_('This book is empty'))
   const children = new Map()
   for (const p of list) {
     const key = p.parent && list.some((x) => x.path === p.parent) ? p.parent : ''
@@ -224,11 +230,11 @@ function tree() {
   const branch = (key, depth) =>
     h(
       'ul',
-      { class: depth === 0 ? 'gtree' : 'gtree-sub', role: depth === 0 ? 'tree' : 'group', 'aria-label': depth === 0 ? '目录' : undefined },
+      { class: depth === 0 ? 'gtree' : 'gtree-sub', role: depth === 0 ? 'tree' : 'group', 'aria-label': depth === 0 ? _('Contents') : undefined },
       (children.get(key) ?? []).map((p) => {
         const kids = children.get(p.path) ?? []
         const open = view.open.has(p.path)
-        const toggle = kids.length > 0 ? h('button', { type: 'button', class: 'gtoggle', 'aria-label': open ? '收起' : '展开', 'aria-expanded': String(open), text: open ? '▾' : '▸' }) : h('span', { class: 'gtoggle', 'aria-hidden': 'true' })
+        const toggle = kids.length > 0 ? h('button', { type: 'button', class: 'gtoggle', 'aria-label': open ? _('Collapse') : _('Expand'), 'aria-expanded': String(open), text: open ? '▾' : '▸' }) : h('span', { class: 'gtoggle', 'aria-hidden': 'true' })
         toggle.addEventListener?.('click', () => {
           if (open) view.open.delete(p.path)
           else view.open.add(p.path)
@@ -237,24 +243,24 @@ function tree() {
         return h(
           'li',
           { role: 'treeitem', 'aria-expanded': kids.length > 0 ? String(open) : undefined },
-          h('div', { class: 'gnode' }, toggle, h('a', { href: guideHash(p.path), 'aria-current': p.path === view.path ? 'page' : undefined, text: p.title }), p.lang === 'en_us' ? h('span', { class: 'glang', title: '这一页只有英文', text: '英' }) : null, kids.length > 0 ? h('span', { class: 'gcount', text: String(kids.length) }) : null),
+          h('div', { class: 'gnode' }, toggle, h('a', { href: guideHash(p.path), 'aria-current': p.path === view.path ? 'page' : undefined, text: p.title }), p.lang === 'en_us' ? h('span', { class: 'glang', title: _('This page is only in English'), text: _('EN') }) : null, kids.length > 0 ? h('span', { class: 'gcount', text: String(kids.length) }) : null),
           kids.length > 0 && open ? branch(p.path, depth + 1) : null,
         )
       }),
     )
-  return h('nav', { class: 'gtree-wrap', 'aria-label': `${view.books.books.find((b) => b.book === view.book)?.title ?? ''}的目录` }, branch('', 0))
+  return h('nav', { class: 'gtree-wrap', 'aria-label': _('Contents of {{book}}', { book: view.books.books.find((b) => b.book === view.book)?.title ?? '' }) }, branch('', 0))
 }
 
 function pageColumn() {
-  if (view.error) return h('div', { class: 'card detail guide-page' }, empty(view.error, '点左边目录里的一页。'))
+  if (view.error) return h('div', { class: 'card detail guide-page' }, empty(view.error, _('Click a page in the contents on the left.')))
   const page = view.page
-  if (!page) return h('div', { class: 'card detail guide-page' }, empty('点左边目录里的一页', ''))
+  if (!page) return h('div', { class: 'card detail guide-page' }, empty(_('Click a page in the contents on the left'), ''))
   const blocks = parseBlocks(page.text)
   // 正文开头常常就是标题本身：不重复
   if (blocks[0]?.type === 'heading' && blocks[0].text.trim() === page.title.trim()) blocks.shift()
   const crumbs = ancestors(page.path)
   const langSwitch = page.english
-    ? h('a', { class: 'small', href: '#', text: view.english ? '看中文' : '看英文原文' })
+    ? h('a', { class: 'small', href: '#', text: view.english ? _('Read in Chinese') : _('Read the English original') })
     : null
   langSwitch?.addEventListener('click', (ev) => {
     ev.preventDefault()
@@ -265,25 +271,25 @@ function pageColumn() {
   return h(
     'article',
     { class: 'card detail guide-page', 'aria-label': page.title },
-    crumbs.length > 0 ? h('nav', { class: 'gcrumbs', 'aria-label': '在目录里的位置' }, crumbs.map((c) => [h('a', { href: guideHash(c.path), text: c.title }), h('span', { class: 'faint', text: ' › ' })])) : null,
-    h('div', { class: 'row gtitle' }, h('h2', { class: 'fill', text: page.title }), page.lang === 'en_us' ? badge(view.english ? '英文原文' : '只有英文', 'warn') : null, langSwitch),
-    h('p', { class: 'hint mono', text: [page.path, page.author ? `作者 ${page.author}` : '', page.date ?? ''].filter(Boolean).join(' · ') }),
+    crumbs.length > 0 ? h('nav', { class: 'gcrumbs', 'aria-label': _('Position in the contents') }, crumbs.map((c) => [h('a', { href: guideHash(c.path), text: c.title }), h('span', { class: 'faint', text: ' › ' })])) : null,
+    h('div', { class: 'row gtitle' }, h('h2', { class: 'fill', text: page.title }), page.lang === 'en_us' ? badge(view.english ? _('English original') : _('English only'), 'warn') : null, langSwitch),
+    h('p', { class: 'hint mono', text: [page.path, page.author ? _('by {{author}}', { author: page.author }) : '', page.date ?? ''].filter(Boolean).join(' · ') }),
     items.length > 0
       ? h(
           'p',
           { class: 'gitems' },
-          h('span', { class: 'muted', text: '这一页讲的：' }),
+          h('span', { class: 'muted', text: _('This page covers: ') }),
           items.slice(0, 24).map((it) => {
             const key = `${it.id}/${it.meta ?? firstMeta(it.metas)}`
             return h('span', { class: 'chip', title: `${it.id}${it.meta !== undefined ? `/${it.meta}` : it.metas ? ` ${JSON.stringify(it.metas)}` : ''}`, text: itemNames.get(key) ?? it.id.split(':').pop() })
           }),
-          items.length > 24 ? h('span', { class: 'muted', text: ` 等 ${items.length} 样` }) : null,
+          items.length > 24 ? h('span', { class: 'muted', text: ` ${_('and more, {{n}} in all', { n: items.length })}` }) : null,
         )
       : null,
-    sections.length >= 3 ? h('nav', { class: 'gtoc', 'aria-label': '这一页的小节' }, sections.map((s) => h('a', { href: guideHash(page.path, slugOf(s.title)), class: s.level > 1 ? 'sub' : '', text: s.title }))) : null,
+    sections.length >= 3 ? h('nav', { class: 'gtoc', 'aria-label': _('Sections of this page') }, sections.map((s) => h('a', { href: guideHash(page.path, slugOf(s.title)), class: s.level > 1 ? 'sub' : '', text: s.title }))) : null,
     h('div', { class: 'gbody' }, renderBlocks(blocks, page)),
     (page.children ?? []).length > 0
-      ? h('div', { class: 'gkids' }, h('h3', { text: '下一级' }), h('ul', { class: 'plain' }, page.children.map((c) => h('li', null, h('a', { href: guideHash(c.path), text: c.title }), c.lang === 'en_us' ? h('span', { class: 'glang', text: '英' }) : null))))
+      ? h('div', { class: 'gkids' }, h('h3', { text: _('Subpages') }), h('ul', { class: 'plain' }, page.children.map((c) => h('li', null, h('a', { href: guideHash(c.path), text: c.title }), c.lang === 'en_us' ? h('span', { class: 'glang', text: _('EN') }) : null))))
       : null,
   )
 }
@@ -336,7 +342,7 @@ function renderBlock(b, page) {
         ),
       )
     case 'details':
-      return h('details', { class: 'fold gdetails' }, h('summary', null, renderInline(parseInline(b.summary || '展开'), page)), renderBlocks(b.blocks, page))
+      return h('details', { class: 'fold gdetails' }, h('summary', null, renderInline(parseInline(b.summary || _('Expand')), page)), renderBlocks(b.blocks, page))
     default:
       return null
   }
@@ -351,13 +357,13 @@ function renderInline(nodes, page) {
     if (n.t === 'code') return h('code', { text: n.v })
     if (SIMPLE[n.t]) return h(SIMPLE[n.t], null, renderInline(n.c, page))
     if (n.t === 'abbr') return h('abbr', { title: n.title }, renderInline(n.c, page))
-    if (n.t === 'item') return h('span', { class: 'gid', title: `物品 id：${n.id}`, text: n.id })
-    if (n.t === 'game') return h('span', { class: 'ggame' }, h('span', { class: 'ggame-kind', text: n.kind ? `游戏里这里是${n.kind}` : '游戏里这里有' }), renderInline(n.c, page))
+    if (n.t === 'item') return h('span', { class: 'gid', title: _('Item id: {{id}}', { id: n.id }), text: n.id })
+    if (n.t === 'game') return h('span', { class: 'ggame' }, h('span', { class: 'ggame-kind', text: n.kind ? _('{{kind}} in the game', { kind: n.kind }) : _('In the game here') }), renderInline(n.c, page))
     if (n.t === 'link') {
       const target = linkTarget(n.href)
       const inner = renderInline(n.c, page)
       if (!target) return h('span', null, inner)
-      if (target.kind === 'web') return h('a', { href: target.url, target: '_blank', rel: 'noopener noreferrer', title: `${target.url}（在新标签页打开，是站外的网页）` }, inner, h('span', { class: 'faint', text: ' ↗' }))
+      if (target.kind === 'web') return h('a', { href: target.url, target: '_blank', rel: 'noopener noreferrer', title: _('{{url}} (opens in a new tab; an external site)', { url: target.url }) }, inner, h('span', { class: 'faint', text: ' ↗' }))
       if (target.kind === 'anchor') return h('a', { href: guideHash(page.path, target.anchor) }, inner)
       return h('a', { href: guideHash(target.path, target.anchor), title: target.path }, inner)
     }
