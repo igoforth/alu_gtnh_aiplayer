@@ -60,28 +60,28 @@ function callRow(c) {
     { class: `now-tool${c.isError ? ' is-error' : ''}` },
     h('span', { class: 'feed-tool', text: c.name }),
     h('span', { class: 'now-tool-args', text: args }),
-    h('span', { class: 'now-tool-result', text: c.result === undefined ? '（还没回来）' : `→ ${firstLine(c.result, 160)}` }),
+    h('span', { class: 'now-tool-result', text: c.result === undefined ? _('(not back yet)') : `→ ${firstLine(c.result, 160)}` }),
   )
-  return h('details', { class: 'fold helper-call' }, head, h('pre', { class: 'code', text: `参数：${c.input}` }), c.result !== undefined ? h('pre', { class: `code${c.isError ? ' bad' : ''}`, text: c.result }) : null)
+  return h('details', { class: 'fold helper-call' }, head, h('pre', { class: 'code', text: _('Arguments: {{args}}', { args: c.input }) }), c.result !== undefined ? h('pre', { class: `code${c.isError ? ' bad' : ''}`, text: c.result }) : null)
 }
 
 function stepBlock(step) {
   const bits = []
   if (typeof step.ms === 'number') bits.push(duration(step.ms))
-  if (typeof step.inputTokens === 'number') bits.push(`入 ${compact(step.inputTokens)} / 出 ${compact(step.outputTokens ?? 0)}`)
+  if (typeof step.inputTokens === 'number') bits.push(_('in {{input}} / out {{output}}', { input: compact(step.inputTokens), output: compact(step.outputTokens ?? 0) }))
   return h(
     'div',
     { class: `helper-step${step.error ? ' failed' : ''}` },
     h(
       'div',
       { class: 'step-head' },
-      h('span', { class: 'step-n', text: `第 ${step.n} 步` }),
-      step.final ? h('span', { class: 'chip warn', title: '到了步数上限，这一步不能调工具，写交回的话', text: '最后一步' }) : null,
-      typeof step.ms !== 'number' && !step.error ? h('span', { class: 'thinking', text: '正在想…' }) : null,
+      h('span', { class: 'step-n', text: _('Step {{n}}', { n: step.n }) }),
+      step.final ? h('span', { class: 'chip warn', title: _('It reached the step limit: this step cannot call tools and writes what it hands back'), text: _('Last step') }) : null,
+      typeof step.ms !== 'number' && !step.error ? h('span', { class: 'thinking', text: _('Thinking…') }) : null,
       ...bits.map((b) => h('span', { class: 'muted', text: b })),
       step.error ? h('span', { class: 'bad', text: step.error }) : null,
     ),
-    step.text ? h('div', { class: 'model-text' }, h('span', { class: 'label', text: '它写道' }), h('span', { text: step.text })) : null,
+    step.text ? h('div', { class: 'model-text' }, h('span', { class: 'label', text: _('It wrote') }), h('span', { text: step.text })) : null,
     (step.calls ?? []).map(callRow),
   )
 }
@@ -89,25 +89,37 @@ function stepBlock(step) {
 /** 展开的那一个：任务全文、每一步、交回的话。 */
 function processBox(summary) {
   const got = open.get(summary.id)
-  if (!got?.record && !got?.error) return h('div', { class: 'helper-process muted', text: '正在取…' })
-  if (got.error) return h('div', { class: 'helper-process bad', text: `没取到：${got.error}` })
+  if (!got?.record && !got?.error) return h('div', { class: 'helper-process muted', text: _('Loading…') })
+  if (got.error) return h('div', { class: 'helper-process bad', text: _('Could not load it: {{error}}', { error: got.error }) })
   const r = got.record
   return h(
     'div',
     { class: 'helper-process' },
-    h('div', { class: 'now-row' }, h('span', { class: 'now-key', text: '任务' }), h('div', { class: 'now-val helper-task', text: r.task })),
-    r.model ? h('div', { class: 'now-row' }, h('span', { class: 'now-key', text: '模型' }), h('span', { class: 'now-val muted', text: r.model })) : null,
-    r.transcript.length === 0 ? h('p', { class: 'muted', text: r.status === 'running' ? '还没走完第一步。' : '一步都没走成。' }) : r.transcript.map(stepBlock),
-    r.note ? h('div', { class: 'now-row' }, h('span', { class: 'now-key', text: '怎么结束的' }), h('span', { class: 'now-val', text: r.note })) : null,
-    r.status !== 'running' ? h('div', { class: 'helper-final' }, h('div', { class: 'now-key', text: '交回对话线的话' }), r.final ? h('div', { class: 'helper-final-text', text: r.final }) : h('p', { class: 'muted', text: '它没有留下话。' })) : null,
-    h('p', { class: 'hint', text: `每一步也在对话页里（标着“子思维 ${r.id}”）。` }),
+    h('div', { class: 'now-row' }, h('span', { class: 'now-key', text: _('Task') }), h('div', { class: 'now-val helper-task', text: r.task })),
+    r.model ? h('div', { class: 'now-row' }, h('span', { class: 'now-key', text: _('Model') }), h('span', { class: 'now-val muted', text: r.model })) : null,
+    r.transcript.length === 0 ? h('p', { class: 'muted', text: r.status === 'running' ? _('It has not finished its first step yet.') : _('It did not complete a single step.') }) : r.transcript.map(stepBlock),
+    r.note ? h('div', { class: 'now-row' }, h('span', { class: 'now-key', text: _('How it ended') }), h('span', { class: 'now-val', text: r.note })) : null,
+    r.status !== 'running' ? h('div', { class: 'helper-final' }, h('div', { class: 'now-key', text: _('Handed back to the talk line') }), r.final ? h('div', { class: 'helper-final-text', text: r.final }) : h('p', { class: 'muted', text: _('It left no message.') })) : null,
+    h('p', { class: 'hint', text: _('Every step is also on the Chat page (marked "Helper {{id}}").', { id: r.id }) }),
   )
 }
 
 function runningRow(r) {
   const now = serverNow()
   const opened = open.has(r.id)
-  const doing = r.thinkingSince !== undefined ? `在想第 ${r.steps + 1} 步` : r.steps === 0 ? '刚派出去' : `走完 ${r.steps} 步，在查${r.lastTool ? `（${r.lastTool}）` : ''}`
+  const doing =
+    r.thinkingSince !== undefined
+      ? _('Thinking about step {{n}}', { n: r.steps + 1 })
+      : r.steps === 0
+        ? _('Just sent out')
+        : r.steps === 1
+          ? r.lastTool
+            ? _('Finished 1 step, checking ({{tool}})', { tool: r.lastTool })
+            : _('Finished 1 step, checking')
+          : r.lastTool
+            ? _('Finished {{n}} steps, checking ({{tool}})', { n: r.steps, tool: r.lastTool })
+            : _('Finished {{n}} steps, checking', { n: r.steps })
+  const since = _('{{doing}} · for', { doing })
   return h(
     'li',
     { class: 'helper-row' },
@@ -116,14 +128,14 @@ function runningRow(r) {
       { class: 'helper-line' },
       h('span', { class: 'mono helper-id', text: r.id }),
       h('span', { class: 'helper-what', title: r.task, text: firstLine(r.task) }),
-      button(opened ? '收起' : '看过程', { class: 'small', 'aria-expanded': String(opened) }, () => toggle(r)),
-      button('停下', { class: 'small danger', title: '停掉它：它到现在想到的照样交回对话线，写明是你停的' }, (btn) => act(btn, () => actions.stopHelper(r.id), `已经叫 ${r.id} 停下`).then(refresh)),
+      button(opened ? _('Hide') : _('Show steps'), { class: 'small', 'aria-expanded': String(opened) }, () => toggle(r)),
+      button(_('Stop'), { class: 'small danger', title: _('Stop it: what it has worked out so far is still handed back to the talk line, noting that you stopped it') }, (btn) => act(btn, () => actions.stopHelper(r.id), _('Told {{id}} to stop', { id: r.id })).then(refresh)),
     ),
     h(
       'div',
       { class: 'helper-sub' },
-      h('span', { class: 'state think', 'data-since': r.startedAt, 'data-label': `${doing} · 已经`, text: `${doing} · 已经 ${duration(Math.max(0, now - r.startedAt))}` }),
-      h('span', { class: 'muted', text: `最多 ${r.maxSteps} 步` }),
+      h('span', { class: 'state think', 'data-since': r.startedAt, 'data-label': since, text: `${since} ${duration(Math.max(0, now - r.startedAt))}` }),
+      h('span', { class: 'muted', text: r.maxSteps === 1 ? _('At most 1 step') : _('At most {{n}} steps', { n: r.maxSteps }) }),
     ),
     opened ? processBox(r) : null,
   )
@@ -142,13 +154,13 @@ function endedRow(r) {
       h('span', { class: 'mono helper-id', text: r.id }),
       badge(word, tone),
       h('span', { class: 'helper-what', title: r.task, text: firstLine(r.task) }),
-      button(opened ? '收起' : '看过程', { class: 'small', 'aria-expanded': String(opened) }, () => toggle(r)),
+      button(opened ? _('Hide') : _('Show steps'), { class: 'small', 'aria-expanded': String(opened) }, () => toggle(r)),
     ),
     h(
       'div',
       { class: 'helper-sub' },
-      h('span', { class: 'helper-result', title: r.final ?? '', text: r.final ? `→ ${firstLine(r.final, 120)}` : '（没有留下话）' }),
-      h('span', { class: 'muted', text: [`${r.steps} 步`, spent, r.endedAt ? when(r.endedAt) : ''].filter(Boolean).join(' · ') }),
+      h('span', { class: 'helper-result', title: r.final ?? '', text: r.final ? `→ ${firstLine(r.final, 120)}` : _('(left no message)') }),
+      h('span', { class: 'muted', text: [r.steps === 1 ? _('1 step') : _('{{n}} steps', { n: r.steps }), spent, r.endedAt ? when(r.endedAt) : ''].filter(Boolean).join(' · ') }),
     ),
     opened ? processBox(r) : null,
   )
@@ -157,8 +169,8 @@ function endedRow(r) {
 /** 子思维用的模型：主人单独选的，或者“和对话线一样”。 */
 function modelText(helpers) {
   const m = helpers.model
-  if (!m) return '还没有可用的模型'
-  return m.own ? `${m.provider} / ${m.model}` : `和对话线一样（${m.provider} / ${m.model}）`
+  if (!m) return _('No model available yet')
+  return m.own ? `${m.provider} / ${m.model}` : _('Same as the talk line ({{provider}} / {{model}})', { provider: m.provider, model: m.model })
 }
 
 /** 画这一块。helpers 是 /api/status 的 helpers；没有（老的后端）就什么都不画。 */
@@ -192,17 +204,17 @@ export function renderHelpers(el, onChange) {
       h(
         'div',
         { class: 'now-card-head' },
-        h('span', { class: 'tag model', text: '子思维' }),
-        h('strong', { text: running.length > 0 ? `在想 ${running.length} 个` : '没有在想的' }),
-        h('span', { class: 'muted', text: `最多 ${helpers.max} 个同时 · 每个最多 ${helpers.maxSteps} 步` }),
+        h('span', { class: 'tag model', text: _('Helper') }),
+        h('strong', { text: running.length > 0 ? _('{{n}} thinking', { n: running.length }) : _('None thinking') }),
+        h('span', { class: 'muted', text: _('Up to {{max}} at once · up to {{steps}} steps each', { max: helpers.max, steps: helpers.maxSteps }) }),
         h('span', { class: 'spacer' }),
-        h('a', { class: 'muted helper-model', href: '#settings/models', title: '在“设置 → 模型”里换', text: `模型：${modelText(helpers)}` }),
+        h('a', { class: 'muted helper-model', href: '#settings/models', title: _('Change it under "Settings → Models"'), text: _('Model: {{model}}', { model: modelText(helpers) }) }),
       ),
       running.length > 0 ? h('ul', { class: 'plain helper-list' }, running.map(runningRow)) : null,
       recent.length > 0
-        ? [h('h4', { text: '最近结束的' }), h('ul', { class: 'plain helper-list' }, recent.map(endedRow))]
+        ? [h('h4', { text: _('Recently ended') }), h('ul', { class: 'plain helper-list' }, recent.map(endedRow))]
         : running.length === 0
-          ? h('p', { class: 'muted', text: '对话线还没派过子思维。它要查很多步的事、设计建筑时可以派一部分心思出去想，想完了交回的话会叫醒它。' })
+          ? h('p', { class: 'muted', text: _('The talk line has not sent out a helper yet. When it needs to look into something that takes many steps, or to design a building, it can send part of its mind off to think; what the helper hands back wakes it up.') })
           : null,
     ),
   )

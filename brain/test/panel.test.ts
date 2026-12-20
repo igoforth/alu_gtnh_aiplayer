@@ -202,7 +202,7 @@ describe('面板：鉴权', () => {
     const s = await setup(t)
     const page = await s.call('GET', '/')
     assert.equal(page.status, 200)
-    assert.match(page.text, /<title>AI 玩家/)
+    assert.match(page.text, /<title>AI player/)
     assert.equal((await s.call('GET', '/app.js')).status, 200)
     assert.equal((await s.call('GET', '/style.css')).status, 200)
     for (const route of ['/api/overview', '/api/providers', '/api/bot', '/api/memory', '/api/manuals', '/api/blueprints', '/api/drafts', '/api/drafts/view?name=x', '/api/drafts/picture?name=x', '/api/drafts/model?name=x', '/api/pictures/file?id=x', '/api/pictures/model?id=x', '/api/structures', '/api/structures/model?id=x', '/api/textures/atlas.png', '/api/images', '/api/images/file?name=x', '/api/feedback', '/api/feedback/view?id=f1', '/api/feedback/export', '/api/production', '/api/production/record?id=x', '/api/production/export?id=x', '/api/events', '/api/log', '/api/log?before=5', '/api/status', '/api/runs', '/api/runs/records?id=r1', '/api/blueprints/read?name=x', '/api/blueprints/view?name=x', '/api/blueprints/picture?name=x', '/api/blueprints/model?name=x', '/api/live', '/api/minimap', '/api/icons/sheet?n=0', '/api/items/names?q=minecraft:dirt/0']) {

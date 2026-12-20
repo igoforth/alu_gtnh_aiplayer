@@ -5,6 +5,7 @@
 //   todo     工作清单（两条线和主人共用的那一张）。和概览一起四秒一问；在面板上改了，用改完回来的那份。
 // 后端的 /api/status 还没有时（404），从 /api/overview 里凑一个出来：只分得出“忙 / 闲 / 故障”，不知道第几步。
 
+import { _ } from './i18n.js'
 import { LINE_NAMES } from './logmodel.js'
 import { api, bus } from './ui.js'
 
@@ -26,16 +27,16 @@ export const state = {
 /** 大脑那边现在几点（用来算“已经想了几秒”，不受浏览器的钟不准影响）。 */
 export const serverNow = () => Date.now() + state.skew
 
-// 和后端给的 title 一样：状态还没问到时用这一份，问到以后写的字不变
-const AGENT_LABELS = { ...LINE_NAMES, main: '大脑' }
+// 和后端给的 title 一样（后端的是中文），所以认得的线用面板语言的这一份；认不得的才用后端的 title
+const AGENT_LABELS = { ...LINE_NAMES, main: _('Brain') }
 const AGENT_HINTS = {
-  talk: '听人说话、回话、查资料；不操作身体',
-  helper: '对话线派出去专门想一件事的那部分心思：只查不改，想完了交回对话线',
-  work: '操作身体的那条线：任务和例程归它',
-  main: '说话和干活现在是同一条线',
+  talk: _('Listens to people, replies and looks things up; does not operate the body'),
+  helper: _("The part of the talk line's mind sent off to think about one thing: it only looks things up and changes nothing, then hands back to the talk line"),
+  work: _('The line that operates the body: tasks and routines belong to it'),
+  main: _('Talking and working are one line for now'),
 }
-/** 一条线给人看的名字：后端给了 title（“对话线”“干活线”）就用它的。 */
-export const agentLabel = (a) => (typeof a === 'object' && a?.title) || AGENT_LABELS[a?.agent ?? a] || a?.name || String(a?.agent ?? a)
+/** 一条线给人看的名字：认得的线用上面这一份，别的用后端给的 title。 */
+export const agentLabel = (a) => AGENT_LABELS[a?.agent ?? a] || (typeof a === 'object' && a?.title) || a?.name || String(a?.agent ?? a)
 export const agentHint = (a) => AGENT_HINTS[a?.agent ?? a] ?? ''
 /**
  * 这个面板接的是哪个服务器：{ name, rules, tone }。主人可能同时开着两个面板（测试服、正式服），不能认错，
@@ -121,7 +122,7 @@ function statusFromOverview(o) {
           online,
           task: o.tasks?.active ?? null,
           queue: o.tasks?.queue ?? [],
-          ...(connected ? (online ? {} : { error: o.bot?.error ?? '它不在线' }) : { error: '没连上游戏' }),
+          ...(connected ? (online ? {} : { error: o.bot?.error ?? _('It is not online') }) : { error: _('Not connected to the game') }),
         },
       },
     ],
@@ -304,7 +305,7 @@ export const actions = {
    */
   async stopAll() {
     try {
-      const res = await api('POST', '/work/stop', { reason: '主人在面板上点了“全部停下”' })
+      const res = await api('POST', '/work/stop', { reason: _('The owner clicked "Stop everything" on the panel') })
       return { turn: res.turn === true, routine: res.routine || null, tasks: res.tasks ?? 0, helpers: res.helpers ?? 0, whole: true }
     } catch (e) {
       if (e.status !== 404) throw e

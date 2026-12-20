@@ -3,19 +3,2397 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/panel/public/ui.js:193
+#: src/panel/public/logview.js:214
+msgid "(did not wake the talk line)"
+msgstr ""
+
+#: src/panel/public/helpers.js:162
+msgid "(left no message)"
+msgstr ""
+
+#: src/panel/public/logmodel.js:751
+#: src/panel/public/logview.js:539
+#: src/panel/public/page-now.js:194
+#: src/panel/public/page-now.js:314
+#: src/panel/public/side.js:190
+msgid "(no name)"
+msgstr ""
+
+#: src/panel/public/page-now.js:426
+msgid "(no result recorded)"
+msgstr ""
+
+#: src/panel/public/helpers.js:63
+#: src/panel/public/page-now.js:106
+#: src/panel/public/page-now.js:426
+msgid "(not back yet)"
+msgstr ""
+
+#: src/panel/public/logview.js:373
+msgid "(not recorded)"
+msgstr ""
+
+#: src/panel/public/logview.js:349
+msgid "(the start is in earlier records)"
+msgstr ""
+
+#: src/panel/public/logview.js:124
+msgid "(this picture has been cleaned up)"
+msgstr ""
+
+#: src/panel/public/logview.js:349
+msgid "(what woke it was not recorded)"
+msgstr ""
+
+#: src/panel/public/logview.js:215
+msgid "(with 1 quote)"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/logview.js:215
+msgid "(with {{n}} quotes)"
+msgstr ""
+
+#. Keep the placeholders: {{detail}}
+#: src/panel/public/logview.js:598
+msgid "({{detail}})"
+msgstr ""
+
+#. Keep the placeholders: {{waiting}}
+#: src/panel/public/logview.js:214
+msgid "({{waiting}})"
+msgstr ""
+
+#. Keep the placeholders: {{x}} {{z}}
+#: src/panel/public/page-now.js:601
+msgid "({{x}}, {{z}}) no surface, or the chunk is not loaded"
+msgstr ""
+
+#: src/panel/public/logmodel.js:842
+#: src/panel/public/logmodel.js:846
+#: src/panel/public/page-now.js:480
+#: src/panel/public/page-settings.js:339
+#: src/panel/public/page-settings.js:879
+#: src/panel/public/side.js:59
+#: src/panel/public/side.js:268
+msgid ", "
+msgstr ""
+
+#: src/panel/public/page-now.js:489
+msgid "1 block"
+msgstr ""
+
+#: src/panel/public/logview.js:526
+#: src/panel/public/side.js:195
+#: src/panel/public/side.js:335
+msgid "1 call"
+msgstr ""
+
+#: src/panel/public/page-now.js:603
+msgid "1 column is in an unloaded chunk and is drawn dark."
+msgstr ""
+
+#: src/panel/public/logview.js:448
+msgid "1 earlier row; show it"
+msgstr ""
+
+#: src/panel/public/logview.js:505
+msgid "1 earlier step; show it"
+msgstr ""
+
+#: src/panel/public/page-now.js:282
+msgid "1 error"
+msgstr ""
+
+#: src/panel/public/logview.js:531
+#: src/panel/public/side.js:195
+msgid "1 failed"
+msgstr ""
+
+#: src/panel/public/logview.js:563
+msgid "1 failed step"
+msgstr ""
+
+#: src/panel/public/logview.js:330
+msgid "1 failure"
+msgstr ""
+
+#: src/panel/public/page-now.js:77
+msgid "1 helper is thinking"
+msgstr ""
+
+#. Keep the placeholders: {{chars}} {{input}} {{output}} {{time}}
+#: src/panel/public/page-settings.js:1035
+msgid "1 model call, {{chars}} characters shown to it, the API reported {{input}} input and {{output}} output tokens, waited {{time}}"
+msgstr ""
+
+#: src/panel/public/side.js:231
+msgid "1 more queued"
+msgstr ""
+
+#: src/panel/public/side.js:264
+msgid "1 more thing is waiting for it"
+msgstr ""
+
+#: src/panel/public/page-now.js:150
+msgid "1 more thing is waiting for it (it sees it after this step)"
+msgstr ""
+
+#. Keep the placeholders: {{link}}
+#: src/panel/public/page-now.js:395
+msgid "1 more: {{link}}"
+msgstr ""
+
+#: src/panel/public/logmodel.js:845
+msgid "1 position"
+msgstr ""
+
+#: src/panel/public/helpers.js:163
+#: src/panel/public/logview.js:308
+msgid "1 step"
+msgstr ""
+
+#: src/panel/public/page-now.js:35
+msgid "1 step so far"
+msgstr ""
+
+#: src/panel/public/page-now.js:244
+#: src/panel/public/side.js:211
+msgid "1 task queued"
+msgstr ""
+
+#: src/panel/public/page-now.js:280
+msgid "1 task started"
+msgstr ""
+
+#: src/panel/public/page-now.js:82
+msgid "1 thing is queued for it."
+msgstr ""
+
+#: src/panel/public/page-now.js:279
+msgid "1 tool call"
+msgstr ""
+
+#: src/panel/public/logview.js:309
+msgid "1 tool use"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1030
+msgid "1 turn"
+msgstr ""
+
+#. Keep the placeholders: {{from}} {{to}}
+#: src/panel/public/page-settings.js:1026
+msgid "1 turn (this line's, between turns {{from}}–{{to}}; the two lines share turn numbers)"
+msgstr ""
+
+#. Keep the placeholders: {{tokens}}
+#: src/panel/public/page-now.js:267
+msgid "1 turn, about {{tokens}} tokens"
+msgstr ""
+
+#. Keep the placeholders: {{tokens}}
+#: src/panel/public/page-settings.js:1054
+msgid "1 turn, context about {{tokens}} tokens"
+msgstr ""
+
+#: src/panel/public/logview.js:105
+#: src/panel/public/logview.js:129
+msgid "3D preview"
+msgstr ""
+
+#: src/panel/public/markdown.js:397
+msgid "3D scene"
+msgstr ""
+
+#: src/panel/public/logview.js:606
+#: src/panel/public/markdown.js:405
+#: src/panel/public/page-now.js:354
+msgid "; "
+msgstr ""
+
+#: src/panel/public/page-settings.js:379
+msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area on the left."
+msgstr ""
+
+#: src/panel/public/side.js:154
+msgid "A change takes effect from the next turn; no restart needed"
+msgstr ""
+
+#: src/panel/public/logview.js:233
+msgid "A helper the talk line sent out has finished thinking; its last words go back to the talk line (and wake it)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:185
+msgid "A name for yourself, for example “Official API”"
+msgstr ""
+
+#: src/panel/public/page-settings.js:503
+msgid "A provider (API address and key) can hold several models. Keys are write-only: once saved, only a mask is shown anywhere."
+msgstr ""
+
+#: src/panel/public/page-settings.js:811
+msgid "A routine is a program it writes that calls tools step by step in the background. The number of tool calls is not limited; it is kept in check by this time limit, by stopping after repeated errors, and by the stop button at any time. Default 120."
+msgstr ""
+
+#: src/panel/public/logview.js:64
+msgid "A whisper in the game"
+msgstr ""
+
+#: src/panel/public/app.js:99
+msgid "AI player"
+msgstr ""
+
+#: src/panel/public/app.js:20
+msgid "AI player · panel"
+msgstr ""
+
+#: src/panel/public/side.js:43
+msgid "API outage"
+msgstr ""
+
+#: src/panel/public/page-settings.js:243
+msgid "API type"
+msgstr ""
+
+#: src/panel/public/page-now.js:82
+msgid "About to start the next turn"
+msgstr ""
+
+#. Keep the placeholders: {{after}} {{before}}
+#: src/panel/public/page-settings.js:1031
+msgid "About {{before}} → {{after}} tokens"
+msgstr ""
+
+#. Keep the placeholders: {{after}} {{before}}
+#: src/panel/public/page-settings.js:1031
+msgid "About {{before}} → {{after}} tokens (trial: this is how it would be after a real compaction)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:220
+#: src/panel/public/page-settings.js:289
+msgid "Add"
+msgstr ""
+
+#: src/panel/public/page-settings.js:477
+#: src/panel/public/page-settings.js:494
+msgid "Add model"
+msgstr ""
+
+#: src/panel/public/page-now.js:79
+msgid "Add one in Settings → Models so it can think."
+msgstr ""
+
+#: src/panel/public/page-settings.js:408
+#: src/panel/public/page-settings.js:504
+msgid "Add provider"
+msgstr ""
+
+#: src/panel/public/page-settings.js:869
+msgid "Address"
+msgstr ""
+
+#: src/panel/public/page-chat.js:97
+msgid "Adds every turn: each model step, the tools it called, runs of the programs it wrote, and errors"
+msgstr ""
+
+#: src/panel/public/page-chat.js:98
+msgid "Adds game events (system messages, tasks starting…) and all the notes"
+msgstr ""
+
+#: src/panel/public/page-settings.js:732
+msgid "After someone's message wakes it, or after it speaks in that turn, that person can keep talking for this long without calling its name again; after that they must call it again."
+msgstr ""
+
+#: src/panel/public/page-settings.js:1131
+msgid "Alarms it set itself: when one is due, it is woken with the note it wrote at the time. They survive a brain restart."
+msgstr ""
+
+#: src/panel/public/page-settings.js:1131
+msgid "Alarms it set itself: when one is due, it wakes the line that set it, with the note it wrote at the time. They survive a brain restart."
+msgstr ""
+
+#: src/panel/public/page-settings.js:725
+msgid "Aliases"
+msgstr ""
+
+#: src/panel/public/page-now.js:229
+msgid "All canceled"
+msgstr ""
+
+#: src/panel/public/page-now.js:166
+msgid "Answer it"
+msgstr ""
+
+#: src/panel/public/logview.js:167
+#: src/panel/public/logview.js:411
+msgid "Arguments"
+msgstr ""
+
+#. Keep the placeholders: {{args}}
+#: src/panel/public/helpers.js:65
+msgid "Arguments: {{args}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:133
+msgid "Asking the API which models it has…"
+msgstr ""
+
+#: src/panel/public/page-now.js:51
+#: src/panel/public/side.js:365
+msgid "Asking the brain…"
+msgstr ""
+
+#: src/panel/public/helpers.js:138
+msgid "At most 1 step"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/helpers.js:138
+msgid "At most {{n}} steps"
+msgstr ""
+
+#: src/panel/public/page-now.js:131
+msgid "At the limit, wrapping up"
+msgstr ""
+
+#: src/panel/public/page-settings.js:612
+msgid "At the top left it will look like this: "
+msgstr ""
+
+#: src/panel/public/page-settings.js:650
+msgid "Automatic presence"
+msgstr ""
+
+#: src/panel/public/page-now.js:641
+msgid "Automatic presence is on: with no real players on the server and nothing on its hands, it went offline. It comes back by itself when a real player joins, you send an instruction here, or one of its reminders is due; you can also click “Bring online” now."
+msgstr ""
+
+#: src/panel/public/page-chat.js:39
+#: src/panel/public/page-chat.js:128
+msgid "Back to latest"
+msgstr ""
+
+#: src/panel/public/page-chat.js:39
+msgid "Back to latest (new entries)"
+msgstr ""
+
+#: src/panel/public/side.js:129
+msgid "Back when someone comes"
+msgstr ""
+
+#: src/panel/public/logview.js:212
+msgid "Background only, did not wake it"
+msgstr ""
+
+#: src/panel/public/page-settings.js:201
+#: src/panel/public/page-settings.js:489
+msgid "Base URL"
+msgstr ""
+
+#: src/panel/public/page-settings.js:568
+msgid "Be careful with “Gets hungry” on: it can eat the food it carries, but it only eats when it is woken and sees its hunger is low; if nobody wakes it and it carries no food, it still starves once the hunger bar runs out. Keep it off unless you have a reason."
+msgstr ""
+
+#: src/panel/public/markdown.js:399
+msgid "Block appearance"
+msgstr ""
+
+#: src/panel/public/page-now.js:243
+#: src/panel/public/side.js:210
+#: src/panel/public/side.js:221
+msgid "Body"
+msgstr ""
+
+#: src/panel/public/page-settings.js:870
+msgid "Body version"
+msgstr ""
+
+#. Keep the placeholders: {{task}}
+#: src/panel/public/page-now.js:73
+msgid "Body: {{task}}"
+msgstr ""
+
+#: src/panel/public/side.js:364
+msgid "Both lines"
+msgstr ""
+
+#: src/panel/public/data.js:31
+msgid "Brain"
+msgstr ""
+
+#: src/panel/public/page-now.js:650
+#: src/panel/public/side.js:105
+msgid "Bring online"
+msgstr ""
+
+#: src/panel/public/logview.js:246
+msgid "Broke off mid-thought, with nothing after"
+msgstr ""
+
+#: src/panel/public/page-now.js:650
+#: src/panel/public/page-settings.js:542
+#: src/panel/public/side.js:105
+msgid "Brought it online"
+msgstr ""
+
+#: src/panel/public/app.js:30
+#: src/panel/public/app.js:49
+msgid "Build"
+msgstr ""
+
+#: src/panel/public/ui.js:117
+msgid "Build from a schematic"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1117
+msgid "Calls"
+msgstr ""
+
+#: src/panel/public/page-now.js:475
+msgid "Can be hurt"
+msgstr ""
+
+#: src/panel/public/page-now.js:475
+msgid "Can be hurt and can die. Change it in Settings → Player"
+msgstr ""
+
+#: src/panel/public/page-now.js:229
+#: src/panel/public/page-now.js:248
+#: src/panel/public/page-settings.js:221
+#: src/panel/public/page-settings.js:290
+#: src/panel/public/side.js:212
+#: src/panel/public/side.js:234
+msgid "Cancel"
+msgstr ""
+
+#: src/panel/public/page-now.js:248
+msgid "Cancel all"
+msgstr ""
+
+#: src/panel/public/side.js:234
+msgid "Cancel this task (queued ones stay)"
+msgstr ""
+
+#: src/panel/public/page-now.js:229
+#: src/panel/public/side.js:212
+#: src/panel/public/side.js:234
+#: src/panel/public/ui.js:98
+msgid "Canceled"
+msgstr ""
+
+#: src/panel/public/side.js:118
+msgid "Cannot reach the brain"
+msgstr ""
+
+#: src/panel/public/page-now.js:50
+#: src/panel/public/side.js:347
+msgid "Cannot reach the brain process"
+msgstr ""
+
+#: src/panel/public/ui.js:194
 msgid "Cannot reach the brain process (it may not be running)"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/panel/public/side.js:365
+msgid "Cannot reach the brain process: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/panel/public/side.js:211
+msgid "Cannot see it ({{error}})"
+msgstr ""
+
+#. Keep the placeholders: {{reason}}
+#: src/panel/public/page-now.js:588
+msgid "Cannot see: {{reason}}"
+msgstr ""
+
+#: src/panel/public/helpers.js:211
+msgid "Change it under \"Settings → Models\""
+msgstr ""
+
+#: src/panel/public/page-settings.js:936
+msgid "Change password"
+msgstr ""
+
+#: src/panel/public/app.js:27
+#: src/panel/public/app.js:46
+msgid "Chat"
+msgstr ""
+
+#: src/panel/public/page-now.js:215
+#: src/panel/public/side.js:247
+msgid "Chat page"
+msgstr ""
+
+#: src/panel/public/ui.js:106
+msgid "Clear an area"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1092
+msgid "Clear both lines"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1092
+msgid "Clear conversation history"
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/panel/public/page-settings.js:1100
+msgid "Clear {{line}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1076
+msgid "Cleared"
+msgstr ""
+
+#: src/panel/public/page-settings.js:505
+msgid "Click “Add provider” and fill in the API address and key. Without one it cannot think."
+msgstr ""
+
+#: src/panel/public/logview.js:115
+msgid "Close 3D preview"
+msgstr ""
+
+#: src/panel/public/page-chat.js:126
+msgid "Collapse all"
+msgstr ""
+
+#: src/panel/public/page-chat.js:126
+msgid "Collapse every turn that is open"
+msgstr ""
+
+#: src/panel/public/logview.js:352
+msgid "Collapse this turn"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1086
+msgid "Compact now"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1105
+msgid "Compact now: without waiting for the threshold, write the turns before this line's latest stretch (a quarter of the threshold, at least 2 turns) into a handoff note now, replacing them in the history (the original text stays in the log on the Chat page). It uses this line's own model, takes a minute or two and tens of thousands of tokens, and cannot run while this line is in the middle of a turn. Trial write: writes the same way but only shows it to you; nothing is saved and the history stays as it is."
+msgstr ""
+
+#: src/panel/public/page-settings.js:801
+msgid "Compact the history above (tokens)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:862
+#: src/panel/public/side.js:318
+msgid "Connected"
+msgstr ""
+
+#: src/panel/public/page-settings.js:871
+msgid "Connected at"
+msgstr ""
+
+#: src/panel/public/page-settings.js:862
+msgid "Connecting"
+msgstr ""
+
+#: src/panel/public/side.js:318
+msgid "Connecting now"
+msgstr ""
+
+#: src/panel/public/side.js:120
+msgid "Connecting to the game"
+msgstr ""
+
+#: src/panel/public/page-chat.js:44
+msgid "Connecting…"
+msgstr ""
+
+#. Keep the placeholders: {{message}} {{why}}
+#: src/panel/public/page-settings.js:174
+msgid "Connection failed ({{why}}): {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{message}} {{why}}
+#: src/panel/public/page-settings.js:173
+msgid "Connection failed ({{why}}): {{message}}. This request carried a small picture (the model is marked as able to see pictures): if it does not actually accept pictures, untick “This model can see pictures” and try again"
+msgstr ""
+
+#. Keep the placeholders: {{model}} {{reply}} {{seconds}}
+#: src/panel/public/page-settings.js:166
+msgid "Connection works: {{seconds}} s, model {{model}}, reply “{{reply}}”"
+msgstr ""
+
+#. Keep the placeholders: {{model}} {{reply}} {{seconds}}
+#: src/panel/public/page-settings.js:166
+msgid "Connection works: {{seconds}} s, model {{model}}, reply “{{reply}}”. The request carried a small picture, and the API accepted it"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1031
+msgid "Context"
+msgstr ""
+
+#: src/panel/public/page-chat.js:111
+msgid "Conversation and activity log"
+msgstr ""
+
+#: src/panel/public/page-settings.js:732
+msgid "Conversation window (seconds)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:435
+msgid "Copy"
+msgstr ""
+
+#. Keep the placeholders: {{message}} {{why}}
+#: src/panel/public/page-settings.js:155
+msgid "Could not fetch them ({{why}}): {{message}}. You can type the model name by hand."
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/panel/public/logview.js:445
+msgid "Could not get the details: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/panel/public/page-chat.js:49
+msgid "Could not load earlier entries: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/panel/public/helpers.js:93
+msgid "Could not load it: {{error}}"
+msgstr ""
+
+#: src/panel/public/ui.js:316
+msgid "Could not read this file"
+msgstr ""
+
+#: src/panel/public/ui.js:115
+msgid "Craft"
+msgstr ""
+
+#: src/panel/public/page-settings.js:866
+msgid "Current connection"
+msgstr ""
+
+#: src/panel/public/page-settings.js:393
+msgid "Current model"
+msgstr ""
+
+#: src/panel/public/page-settings.js:950
+msgid "Current password"
+msgstr ""
+
+#: src/panel/public/logview.js:19
+msgid "Cut off at the output limit"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1120
+msgid "Daily limit"
+msgstr ""
+
+#: src/panel/public/page-settings.js:800
+msgid "Daily token limit"
+msgstr ""
+
+#: src/panel/public/page-now.js:481
+msgid "Day"
+msgstr ""
+
+#: src/panel/public/page-settings.js:633
+msgid "Decimals allowed, 0.05 to 1440"
+msgstr ""
+
+#: src/panel/public/page-settings.js:267
+msgid "Default 120"
+msgstr ""
+
+#: src/panel/public/page-settings.js:802
+msgid "Default 120000. The talk line's history is short anyway; a lower value makes its replies faster."
+msgstr ""
+
+#: src/panel/public/page-settings.js:801
+msgid "Default 240000. How it is measured and compacted is explained below."
+msgstr ""
+
+#: src/panel/public/page-settings.js:742
+msgid "Default prompt filled back in; it takes effect once saved"
+msgstr ""
+
+#: src/panel/public/page-settings.js:809
+msgid "Default routine time limit (minutes)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:439
+#: src/panel/public/page-settings.js:468
+msgid "Delete"
+msgstr ""
+
+#. Keep the placeholders: {{model}} {{provider}}
+#: src/panel/public/page-settings.js:440
+msgid "Delete the model “{{model}}” from “{{provider}}”?"
+msgstr ""
+
+#. Keep the placeholders: {{provider}}
+#: src/panel/public/page-settings.js:471
+msgid "Delete the provider “{{provider}}”? Its API key and its 1 model are deleted with it."
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{provider}}
+#: src/panel/public/page-settings.js:472
+msgid "Delete the provider “{{provider}}”? Its API key and its {{count}} models are deleted with it."
+msgstr ""
+
+#: src/panel/public/page-settings.js:441
+#: src/panel/public/page-settings.js:474
+msgid "Deleted"
+msgstr ""
+
+#: src/panel/public/logview.js:276
+#: src/panel/public/logview.js:593
+msgid "Details"
+msgstr ""
+
+#: src/panel/public/logmodel.js:399
+msgid "Did not finish: the brain is stopping"
+msgstr ""
+
+#. Keep the placeholders: {{reason}}
+#: src/panel/public/logview.js:418
+msgid "Did not wait: {{reason}}"
+msgstr ""
+
+#: src/panel/public/ui.js:108
+msgid "Dig blocks"
+msgstr ""
+
+#. Keep the placeholders: {{dim}}
+#: src/panel/public/ui.js:96
+msgid "Dimension {{dim}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1009
+msgid "Dismiss"
+msgstr ""
+
+#: src/panel/public/page-settings.js:244
+#: src/panel/public/page-settings.js:304
+msgid "Display name"
+msgstr ""
+
+#: src/panel/public/ui.js:98
+msgid "Done"
+msgstr ""
+
+#: src/panel/public/logview.js:569
+msgid "Each step (1 call)"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/logview.js:569
+msgid "Each step ({{n}} calls)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:786
+msgid "Each time it is woken is one turn; at this many calls the turn is cut off. Multi-step goals like looking up recipes or finding materials often take dozens; messages that arrive while it works join the same turn. Default 60, at most 500."
+msgstr ""
+
+#: src/panel/public/ui.js:127
+#: src/panel/public/ui.js:134
+msgid "East"
+msgstr ""
+
+#: src/panel/public/ui.js:120
+msgid "Eat"
+msgstr ""
+
+#: src/panel/public/page-settings.js:430
+#: src/panel/public/page-settings.js:464
+msgid "Edit"
+msgstr ""
+
+#. Keep the placeholders: {{model}}
+#: src/panel/public/page-settings.js:415
+msgid "Edit model: {{model}}"
+msgstr ""
+
+#. Keep the placeholders: {{provider}}
+#: src/panel/public/page-settings.js:463
+msgid "Edit provider: {{provider}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:703
+msgid "Empty = anyone can give it work"
+msgstr ""
+
+#: src/panel/public/page-settings.js:265
+#: src/panel/public/page-settings.js:266
+msgid "Empty uses the API default"
+msgstr ""
+
+#: src/panel/public/logview.js:421
+msgid "End"
+msgstr ""
+
+#: src/panel/public/logmodel.js:598
+#: src/panel/public/logmodel.js:772
+#: src/panel/public/logview.js:19
+#: src/panel/public/logview.js:276
+#: src/panel/public/page-now.js:404
+msgid "Error"
+msgstr ""
+
+#: src/panel/public/page-settings.js:704
+msgid "Every chat message (uses tokens)"
+msgstr ""
+
+#. Keep the placeholders: {{id}}
+#: src/panel/public/helpers.js:103
+msgid "Every step is also on the Chat page (marked \"Helper {{id}}\")."
+msgstr ""
+
+#: src/panel/public/page-chat.js:98
+msgid "Everything"
+msgstr ""
+
+#: src/panel/public/logview.js:352
+msgid "Expand to see each step"
+msgstr ""
+
+#: src/panel/public/page-now.js:472
+msgid "Experience level"
+msgstr ""
+
+#. Keep the placeholders: {{keys}}
+#: src/panel/public/page-settings.js:339
+msgid "Extra parameters {{keys}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:213
+msgid "Extra request headers"
+msgstr ""
+
+#: src/panel/public/page-settings.js:203
+msgid "Extra request headers (JSON object, optional)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:278
+msgid "Extra request parameters"
+msgstr ""
+
+#: src/panel/public/page-settings.js:321
+msgid "Extra request parameters (JSON object, shallow-merged into the request body, optional)"
+msgstr ""
+
+#: src/panel/public/page-now.js:480
+msgid "Facing"
+msgstr ""
+
+#: src/panel/public/ui.js:98
+msgid "Failed"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{kind}}
+#: src/panel/public/logview.js:254
+msgid "Failed ({{kind}}): {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{since}} {{time}}
+#: src/panel/public/page-now.js:261
+msgid "Failed once since {{since}}; retrying at {{time}}. {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{time}}
+#: src/panel/public/side.js:258
+msgid "Failed once; retrying at {{time}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{time}}
+#: src/panel/public/page-now.js:44
+msgid "Failed once; retrying at {{time}}: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{failures}} {{since}} {{time}}
+#: src/panel/public/page-now.js:262
+msgid "Failed {{failures}} times in a row since {{since}}; retrying at {{time}}. {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{failures}} {{time}}
+#: src/panel/public/page-now.js:45
+msgid "Failed {{failures}} times in a row; retrying at {{time}}: {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{time}}
+#: src/panel/public/side.js:258
+msgid "Failed {{n}} times in a row; retrying at {{time}}"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/panel/public/logview.js:254
+msgid "Failed: {{error}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:131
+msgid "Fetch from the API"
+msgstr ""
+
+#: src/panel/public/ui.js:107
+msgid "Fill blocks"
+msgstr ""
+
+#: src/panel/public/logview.js:17
+#: src/panel/public/page-now.js:26
+msgid "Finished"
+msgstr ""
+
+#: src/panel/public/helpers.js:118
+msgid "Finished 1 step, checking"
+msgstr ""
+
+#. Keep the placeholders: {{tool}}
+#: src/panel/public/helpers.js:117
+msgid "Finished 1 step, checking ({{tool}})"
 msgstr ""
 
 #: src/panel/public/helpers.js:14
 msgid "Finished thinking"
 msgstr ""
 
+#: src/panel/public/logview.js:19
+msgid "Finished writing"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/helpers.js:121
+msgid "Finished {{n}} steps, checking"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{tool}}
+#: src/panel/public/helpers.js:120
+msgid "Finished {{n}} steps, checking ({{tool}})"
+msgstr ""
+
+#: src/panel/public/ui.js:105
+msgid "Flatten the ground"
+msgstr ""
+
+#: src/panel/public/ui.js:103
+msgid "Follow a player"
+msgstr ""
+
+#: src/panel/public/page-now.js:471
+msgid "Food level"
+msgstr ""
+
+#. Keep the placeholders: {{food}}
+#: src/panel/public/page-now.js:471
+msgid "Food {{food}}/20"
+msgstr ""
+
+#. Keep the placeholders: {{example}}
+#: src/panel/public/page-settings.js:193
+#: src/panel/public/page-settings.js:884
+msgid "For example {{example}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:580
+msgid "For example: Test server, Production server"
+msgstr ""
+
+#: src/panel/public/page-settings.js:581
+msgid "For example: This is the test server. Use materials freely; taking things apart to try them is fine."
+msgstr ""
+
+#. Keep the placeholders: {{chars}}
+#: src/panel/public/page-settings.js:1047
+msgid "Full handoff note ({{chars}} characters)"
+msgstr ""
+
+#: src/panel/public/logview.js:220
+#: src/panel/public/logview.js:237
+msgid "Full text"
+msgstr ""
+
+#: src/panel/public/side.js:323
+msgid "Game"
+msgstr ""
+
+#: src/panel/public/page-settings.js:17
+msgid "Game connection"
+msgstr ""
+
+#: src/panel/public/side.js:120
+msgid "Game not configured yet"
+msgstr ""
+
+#: src/panel/public/side.js:120
+msgid "Game not connected"
+msgstr ""
+
+#: src/panel/public/page-now.js:476
+#: src/panel/public/page-settings.js:565
+msgid "Gets hungry"
+msgstr ""
+
+#: src/panel/public/page-chat.js:112
+#: src/panel/public/page-now.js:435
+msgid "Give it an instruction"
+msgstr ""
+
+#: src/panel/public/page-settings.js:307
+msgid "Give models that think for a long time more."
+msgstr ""
+
+#: src/panel/public/ui.js:104
+msgid "Go home (/home)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:543
+msgid "Go offline"
+msgstr ""
+
+#: src/panel/public/page-settings.js:651
+msgid "Go offline by itself when nobody is around and it has nothing to do"
+msgstr ""
+
+#: src/panel/public/page-settings.js:542
+msgid "Go online"
+msgstr ""
+
+#: src/panel/public/markdown.js:398
+msgid "Graph"
+msgstr ""
+
+#. Keep the placeholders: {{health}} {{max}}
+#: src/panel/public/page-now.js:470
+msgid "HP {{health}}/{{max}}"
+msgstr ""
+
+#: src/panel/public/logmodel.js:745
+#: src/panel/public/logview.js:193
+msgid "Halt"
+msgstr ""
+
+#: src/panel/public/logview.js:19
+msgid "Halted"
+msgstr ""
+
+#: src/panel/public/logview.js:252
+msgid "Halted mid-thought"
+msgstr ""
+
+#: src/panel/public/ui.js:114
+msgid "Hand over items"
+msgstr ""
+
+#: src/panel/public/logview.js:234
+msgid "Handed back"
+msgstr ""
+
+#: src/panel/public/helpers.js:102
+msgid "Handed back to the talk line"
+msgstr ""
+
+#. Keep the placeholders: {{ending}}
+#: src/panel/public/logview.js:234
+msgid "Handed back: {{ending}}"
+msgstr ""
+
+#: src/panel/public/logview.js:187
+msgid "Handed over"
+msgstr ""
+
+#: src/panel/public/logmodel.js:739
+msgid "Handed to the work line"
+msgstr ""
+
+#: src/panel/public/logview.js:203
+msgid "Handed to the work line by the panel"
+msgstr ""
+
+#: src/panel/public/logview.js:203
+msgid "Handed to the work line by the talk line"
+msgstr ""
+
+#: src/panel/public/ui.js:112
+msgid "Haul items"
+msgstr ""
+
+#: src/panel/public/page-now.js:470
+msgid "Health"
+msgstr ""
+
+#. Keep the placeholders: {{food}} {{health}} {{maxHealth}}
+#: src/panel/public/side.js:133
+msgid "Health {{health}} / {{maxHealth}}, food {{food}} / 20"
+msgstr ""
+
+#: src/panel/public/helpers.js:207
+#: src/panel/public/logmodel.js:70
+#: src/panel/public/logview.js:233
+msgid "Helper"
+msgstr ""
+
+#: src/panel/public/logmodel.js:746
+#: src/panel/public/logview.js:194
+msgid "Helper handed back"
+msgstr ""
+
+#. Keep the placeholders: {{id}}
+#: src/panel/public/logview.js:233
+msgid "Helper {{id}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:84
+#: src/panel/public/page-settings.js:360
+msgid "Helpers"
+msgstr ""
+
+#. Keep the placeholders: {{model}}
+#: src/panel/public/page-settings.js:90
+msgid "Helpers now use {{model}}, starting with the next one sent out"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{steps}}
+#: src/panel/public/side.js:269
+msgid "Helpers thinking ({{n}}): {{steps}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:451
+msgid "Helpers: in use"
+msgstr ""
+
+#: src/panel/public/helpers.js:131
+#: src/panel/public/helpers.js:157
+msgid "Hide"
+msgstr ""
+
+#: src/panel/public/page-settings.js:19
+msgid "History and reminders"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1019
+msgid "History changed"
+msgstr ""
+
+#: src/panel/public/page-settings.js:837
+msgid "History compaction: what counts is roughly how many tokens the whole request will be the next time this line calls the model (the current figure is under “History and reminders”). It is checked at the end of each turn. When over, it first cuts overlong tool results in earlier turns and drops stale state, without calling the model; if it is still over 70%, it calls the model once to write the earlier events into a handoff note, keeping the latest quarter as it is. Writing the note takes a minute or two and tens of thousands of tokens, so do not set the threshold too low."
+msgstr ""
+
+#: src/panel/public/page-settings.js:1019
+msgid "History unchanged"
+msgstr ""
+
+#: src/panel/public/page-settings.js:616
+msgid "House rules"
+msgstr ""
+
+#: src/panel/public/helpers.js:101
+#: src/panel/public/page-now.js:316
+msgid "How it ended"
+msgstr ""
+
+#: src/panel/public/page-chat.js:108
+msgid "How much to show"
+msgstr ""
+
+#: src/panel/public/page-settings.js:759
+msgid "How the talk line speaks"
+msgstr ""
+
+#: src/panel/public/page-settings.js:902
+msgid "How to reach the game (bridge)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:720
+msgid "Identity and who it listens to"
+msgstr ""
+
+#: src/panel/public/page-now.js:83
+#: src/panel/public/side.js:60
+msgid "Idle"
+msgstr ""
+
+#: src/panel/public/markdown.js:396
+msgid "Image"
+msgstr ""
+
+#: src/panel/public/logview.js:22
+msgid "In progress"
+msgstr ""
+
+#: src/panel/public/page-now.js:732
+msgid "In the game"
+msgstr ""
+
+#: src/panel/public/logview.js:260
+msgid "In this turn"
+msgstr ""
+
+#: src/panel/public/page-settings.js:450
+msgid "In use"
+msgstr ""
+
+#: src/panel/public/page-settings.js:800
+msgid "Input plus output, for both lines and the helpers together. 0 means no limit."
+msgstr ""
+
+#: src/panel/public/page-settings.js:800
+msgid "Input plus output. 0 means no limit."
+msgstr ""
+
+#: src/panel/public/page-settings.js:1118
+msgid "Input tokens"
+msgstr ""
+
+#: src/panel/public/page-now.js:474
+#: src/panel/public/page-settings.js:565
+#: src/panel/public/side.js:138
+msgid "Invulnerable"
+msgstr ""
+
+#: src/panel/public/page-settings.js:68
+msgid "It"
+msgstr ""
+
+#: src/panel/public/page-now.js:60
+msgid "It asked a question and will not go on until someone answers. The question is below."
+msgstr ""
+
+#: src/panel/public/helpers.js:100
+msgid "It did not complete a single step."
+msgstr ""
+
+#: src/panel/public/helpers.js:100
+msgid "It has not finished its first step yet."
+msgstr ""
+
+#: src/panel/public/page-now.js:161
+msgid "It is asking"
+msgstr ""
+
+#: src/panel/public/page-now.js:646
+msgid "It is not in the game, so its health, position and inventory cannot be seen. Click “Bring online” at the top left to bring it into the game."
+msgstr ""
+
+#: src/panel/public/data.js:125
+msgid "It is not online"
+msgstr ""
+
+#: src/panel/public/helpers.js:102
+msgid "It left no message."
+msgstr ""
+
+#: src/panel/public/side.js:349
+msgid "It may not be running, or the network between this computer and it is down. Below is how things looked just before the connection dropped; it recovers by itself once reconnected."
+msgstr ""
+
+#: src/panel/public/page-now.js:50
+msgid "It may not be running. Below is the last state seen before the connection dropped; this recovers by itself once it reconnects."
+msgstr ""
+
+#: src/panel/public/helpers.js:79
+msgid "It reached the step limit: this step cannot call tools and writes what it hands back"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1004
+msgid "It returns only once the model finishes writing, usually in a minute or two. You can go to another page meanwhile; the result stays here."
+msgstr ""
+
+#: src/panel/public/helpers.js:84
+#: src/panel/public/logview.js:269
+msgid "It wrote"
+msgstr ""
+
+#: src/panel/public/logmodel.js:730
+msgid "It · panel only"
+msgstr ""
+
+#: src/panel/public/logmodel.js:732
+msgid "It · public chat"
+msgstr ""
+
+#: src/panel/public/logmodel.js:731
+msgid "It · whisper"
+msgstr ""
+
+#. Keep the placeholders: {{to}}
+#: src/panel/public/logmodel.js:731
+msgid "It · whisper to {{to}}"
+msgstr ""
+
+#: src/panel/public/page-now.js:476
+msgid "Its food level drops. Change it in Settings → Player"
+msgstr ""
+
+#: src/panel/public/helpers.js:114
+msgid "Just sent out"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1030
+msgid "Kept as is"
+msgstr ""
+
+#: src/panel/public/app.js:29
+#: src/panel/public/app.js:48
+msgid "Knowledge"
+msgstr ""
+
+#: src/panel/public/page-settings.js:682
+msgid "Language"
+msgstr ""
+
+#: src/panel/public/page-now.js:303
+msgid "Last call"
+msgstr ""
+
+#: src/panel/public/page-now.js:312
+msgid "Last routine"
+msgstr ""
+
+#: src/panel/public/page-now.js:306
+msgid "Last sent to the talk line"
+msgstr ""
+
+#: src/panel/public/helpers.js:79
+msgid "Last step"
+msgstr ""
+
+#. Keep the placeholders: {{level}}
+#: src/panel/public/page-now.js:472
+msgid "Level {{level}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:16
+#: src/panel/public/page-settings.js:832
+msgid "Limits"
+msgstr ""
+
+#: src/panel/public/data.js:33
+msgid "Listens to people, replies and looks things up; does not operate the body"
+msgstr ""
+
+#: src/panel/public/page-chat.js:44
+msgid "Live updates dropped, reconnecting…"
+msgstr ""
+
+#: src/panel/public/page-chat.js:48
+msgid "Loading earlier entries…"
+msgstr ""
+
+#: src/panel/public/helpers.js:92
+#: src/panel/public/logview.js:446
+#: src/panel/public/page-settings.js:1162
+msgid "Loading…"
+msgstr ""
+
+#: src/panel/public/app.js:23
+#: src/panel/public/app.js:98
+msgid "Log in"
+msgstr ""
+
+#: src/panel/public/app.js:34
+msgid "Log out"
+msgstr ""
+
+#: src/panel/public/page-settings.js:815
+msgid "Longest time a routine can ask for (minutes)"
+msgstr ""
+
+#: src/panel/public/page-now.js:631
+msgid "Looking at it in the game…"
+msgstr ""
+
+#: src/panel/public/page-now.js:587
+msgid "Looking…"
+msgstr ""
+
+#: src/panel/public/ui.js:116
+msgid "Machine processing"
+msgstr ""
+
+#: src/panel/public/side.js:105
+msgid "Make it join the game"
+msgstr ""
+
+#: src/panel/public/side.js:101
+msgid "Make it leave the game (its inventory and position are saved)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:804
+msgid "Max length of one tool result (characters)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:794
+msgid "Max model calls per helper"
+msgstr ""
+
+#: src/panel/public/page-settings.js:784
+msgid "Max model calls per turn"
+msgstr ""
+
+#: src/panel/public/page-settings.js:803
+msgid "Max total memory length (characters)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:725
+msgid "Mentioning any of these in chat also counts as calling it."
+msgstr ""
+
+#: src/panel/public/page-settings.js:633
+msgid "Minutes before going offline"
+msgstr ""
+
+#: src/panel/public/helpers.js:99
+#: src/panel/public/logmodel.js:79
+#: src/panel/public/logmodel.js:413
+#: src/panel/public/page-now.js:128
+#: src/panel/public/page-now.js:404
+#: src/panel/public/side.js:274
+msgid "Model"
+msgstr ""
+
+#: src/panel/public/page-now.js:56
+msgid "Model API outage"
+msgstr ""
+
+#. Keep the placeholders: {{cached}} {{calls}} {{input}} {{output}}
+#: src/panel/public/side.js:332
+msgid "Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}"
+msgstr ""
+
+#. Keep the placeholders: {{cached}} {{calls}} {{input}} {{limit}} {{output}}
+#: src/panel/public/side.js:331
+msgid "Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}; daily limit {{limit}}"
+msgstr ""
+
+#: src/panel/public/page-now.js:302
+msgid "Model in use"
+msgstr ""
+
+#: src/panel/public/page-settings.js:158
+msgid "Model name"
+msgstr ""
+
+#: src/panel/public/page-settings.js:129
+msgid "Model name, as in the provider's docs, or fetched from the API"
+msgstr ""
+
+#: src/panel/public/page-settings.js:503
+msgid "Model providers"
+msgstr ""
+
+#: src/panel/public/logmodel.js:782
+msgid "Model text"
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/panel/public/side.js:154
+msgid "Model used by {{line}}"
+msgstr ""
+
+#. Keep the placeholders: {{model}}
+#: src/panel/public/logview.js:374
+msgid "Model used: {{model}}"
+msgstr ""
+
+#. Keep the placeholders: {{model}}
+#: src/panel/public/helpers.js:211
+msgid "Model: {{model}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:14
+msgid "Models"
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/panel/public/page-settings.js:492
+msgid "Models ({{count}})"
+msgstr ""
+
+#: src/panel/public/page-now.js:295
+msgid "Models, last routine, recently finished tasks"
+msgstr ""
+
+#: src/panel/public/page-settings.js:612
+msgid "Name"
+msgstr ""
+
+#: src/panel/public/page-settings.js:724
+msgid "Name (player name in the game)"
+msgstr ""
+
+#: src/panel/public/side.js:79
+msgid "Name this server under “Settings → Player” (say “Test server” or “Production server”), so two open panels are never mixed up"
+msgstr ""
+
+#: src/panel/public/ui.js:95
+msgid "Nether"
+msgstr ""
+
+#: src/panel/public/page-settings.js:950
+msgid "New password (at least 8 characters)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:950
+msgid "New password again"
+msgstr ""
+
+#: src/panel/public/page-now.js:481
+msgid "Night"
+msgstr ""
+
+#: src/panel/public/page-settings.js:206
+msgid "No URL or key needed: the brain calls the model through Claude Code on this machine, using the Claude subscription that the system user running the brain is signed in with (run claude auth login as that user first)."
+msgstr ""
+
+#: src/panel/public/page-now.js:415
+msgid "No activity yet"
+msgstr ""
+
+#: src/panel/public/logview.js:331
+#: src/panel/public/logview.js:544
+msgid "No end record"
+msgstr ""
+
+#: src/panel/public/page-settings.js:989
+msgid "No handoff note was written: there were no turns to replace before the latest stretch, or no part of it got written (only overlong tool results in earlier turns were tidied)."
+msgstr ""
+
+#: src/panel/public/page-settings.js:1120
+msgid "No limit (set under “Limits”)"
+msgstr ""
+
+#: src/panel/public/helpers.js:172
+msgid "No model available yet"
+msgstr ""
+
+#: src/panel/public/side.js:155
+msgid "No model chosen yet"
+msgstr ""
+
+#: src/panel/public/page-settings.js:505
+msgid "No model provider yet"
+msgstr ""
+
+#: src/panel/public/side.js:56
+msgid "No model set up"
+msgstr ""
+
+#: src/panel/public/page-now.js:79
+#: src/panel/public/side.js:155
+msgid "No model set up yet"
+msgstr ""
+
+#: src/panel/public/page-settings.js:382
+msgid "No models to choose from yet: add a provider and a model for it below. Until then it cannot think."
+msgstr ""
+
+#: src/panel/public/page-settings.js:586
+msgid "No name yet"
+msgstr ""
+
+#. Keep the placeholders: {{time}}
+#: src/panel/public/side.js:230
+msgid "No progress for {{time}}"
+msgstr ""
+
+#: src/panel/public/logview.js:331
+msgid "No record of this turn ending: most likely the brain restarted in the middle of it"
+msgstr ""
+
+#: src/panel/public/logview.js:447
+msgid "No records."
+msgstr ""
+
+#: src/panel/public/page-settings.js:1134
+msgid "No reminders right now."
+msgstr ""
+
+#: src/panel/public/side.js:211
+msgid "No tasks"
+msgstr ""
+
+#: src/panel/public/page-settings.js:862
+msgid "No token file configured yet, so not connecting"
+msgstr ""
+
+#: src/panel/public/page-settings.js:879
+msgid "Nobody"
+msgstr ""
+
+#: src/panel/public/page-now.js:640
+msgid "Nobody around, so it went offline by itself"
+msgstr ""
+
+#: src/panel/public/side.js:124
+msgid "Nobody around; went offline by itself"
+msgstr ""
+
+#: src/panel/public/page-now.js:502
+msgid "Nobody else is on the server right now."
+msgstr ""
+
+#: src/panel/public/page-settings.js:1028
+msgid "None"
+msgstr ""
+
+#: src/panel/public/side.js:179
+msgid "None running"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{status}}
+#: src/panel/public/side.js:179
+msgid "None running (last: {{id}}, {{status}})"
+msgstr ""
+
+#: src/panel/public/helpers.js:208
+msgid "None thinking"
+msgstr ""
+
+#: src/panel/public/ui.js:127
+#: src/panel/public/ui.js:134
+msgid "North"
+msgstr ""
+
+#: src/panel/public/ui.js:127
+#: src/panel/public/ui.js:134
+msgid "Northeast"
+msgstr ""
+
+#: src/panel/public/ui.js:127
+#: src/panel/public/ui.js:134
+msgid "Northwest"
+msgstr ""
+
+#: src/panel/public/logview.js:157
+msgid "Not back yet"
+msgstr ""
+
+#: src/panel/public/page-now.js:90
+msgid "Not called yet"
+msgstr ""
+
+#: src/panel/public/page-settings.js:388
+msgid "Not chosen yet"
+msgstr ""
+
+#: src/panel/public/side.js:318
+msgid "Not configured yet"
+msgstr ""
+
+#: src/panel/public/side.js:318
+msgid "Not connected"
+msgstr ""
+
+#: src/panel/public/data.js:125
+#: src/panel/public/page-now.js:644
+msgid "Not connected to the game"
+msgstr ""
+
+#: src/panel/public/page-settings.js:564
+msgid "Not connected to the game; the buttons below cannot be used for now."
+msgstr ""
+
+#: src/panel/public/page-settings.js:862
+msgid "Not connected; retrying automatically"
+msgstr ""
+
+#: src/panel/public/side.js:127
+msgid "Not online"
+msgstr ""
+
+#: src/panel/public/page-settings.js:490
+msgid "Not set"
+msgstr ""
+
+#: src/panel/public/page-now.js:302
+msgid "Not set up yet"
+msgstr ""
+
+#: src/panel/public/page-settings.js:187
+msgid "Not set yet"
+msgstr ""
+
+#: src/panel/public/side.js:58
+msgid "Not thinking right now; when the routine ends, it is woken by itself and carries on."
+msgstr ""
+
+#. Keep the placeholders: {{tasks}}
+#: src/panel/public/side.js:59
+msgid "Not thinking right now; when the tasks it started ({{tasks}}) end, it is woken by itself and carries on."
+msgstr ""
+
+#: src/panel/public/page-settings.js:990
+msgid "Not written; a real compaction would drop those turns and leave a sentence in the note saying so."
+msgstr ""
+
+#: src/panel/public/page-settings.js:990
+msgid "Not written; those turns were dropped (the note says so in one sentence)."
+msgstr ""
+
+#: src/panel/public/logmodel.js:598
+#: src/panel/public/logview.js:276
+msgid "Note"
+msgstr ""
+
+#: src/panel/public/page-now.js:87
+msgid "Note left midway, still working"
+msgstr ""
+
+#: src/panel/public/page-now.js:87
+msgid "Note left when it stopped"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1038
+msgid "Note length"
+msgstr ""
+
+#: src/panel/public/side.js:294
+msgid "Nothing is running right now"
+msgstr ""
+
+#: src/panel/public/page-chat.js:111
+msgid "Nothing logged yet"
+msgstr ""
+
+#: src/panel/public/page-now.js:394
+msgid "Nothing to do on the todo list."
+msgstr ""
+
+#: src/panel/public/page-settings.js:988
+msgid "Nothing to replace: there are no turns before the latest stretch."
+msgstr ""
+
+#: src/panel/public/side.js:305
+msgid "Nothing to stop"
+msgstr ""
+
+#: src/panel/public/app.js:26
+#: src/panel/public/app.js:45
+#: src/panel/public/page-now.js:141
+msgid "Now"
+msgstr ""
+
+#: src/panel/public/page-settings.js:656
+msgid "Now: nobody is around, and it has gone offline by itself."
+msgstr ""
+
+#: src/panel/public/page-settings.js:559
+msgid "Offline"
+msgstr ""
+
+#: src/panel/public/side.js:126
+msgid "Offline (your choice)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:556
+msgid "Offline: nobody was around, so it went offline by itself (“Automatic presence” is on). It comes back when someone joins, you send an instruction, or a reminder is due."
+msgstr ""
+
+#: src/panel/public/page-settings.js:558
+msgid "Offline: you took it offline. It does not come back by itself when someone joins."
+msgstr ""
+
+#: src/panel/public/page-settings.js:314
+msgid "On: the pictures it looks at (sketches of the world and of drafts, pictures you upload) are really sent to it. Off: it gets only text descriptions. Pictures cost much more than text; if the model does not actually accept pictures, “Test connection” reports it."
+msgstr ""
+
+#: src/panel/public/logmodel.js:83
+msgid "One extra step given after the per-turn step limit: on the talk line only say and whisper run (what it writes is shown only to you); the work line and helpers cannot call tools. The turn ends after this step"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1045
+msgid "One part was not written"
+msgstr ""
+
+#: src/panel/public/side.js:122
+msgid "Online"
+msgstr ""
+
+#. Keep the placeholders: {{dimension}} {{pos}}
+#: src/panel/public/page-settings.js:564
+msgid "Online at {{pos}} ({{dimension}})"
+msgstr ""
+
+#: src/panel/public/page-settings.js:686
+msgid "Only for this browser. Changing it reloads the page."
+msgstr ""
+
+#: src/panel/public/page-chat.js:130
+msgid "Only it sees what you send here; it does not show up in the game chat. Its words are above, each marked with where it said them: public chat (everyone in the game sees it), whisper → someone, or panel only (only you see it)."
+msgstr ""
+
+#: src/panel/public/page-now.js:651
+msgid "Open settings"
+msgstr ""
+
+#: src/panel/public/logview.js:123
+msgid "Open the full-size picture"
+msgstr ""
+
+#: src/panel/public/page-now.js:392
+msgid "Open the todo list"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-now.js:392
+msgid "Open the todo list ({{n}} done)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:264
+msgid "Optional; when empty, the model name is shown"
+msgstr ""
+
+#: src/panel/public/page-now.js:500
+msgid "Other players"
+msgstr ""
+
+#: src/panel/public/page-now.js:304
+msgid "Outage"
+msgstr ""
+
+#: src/panel/public/page-settings.js:305
+msgid "Output limit (tokens)"
+msgstr ""
+
+#. Keep the placeholders: {{tokens}}
+#: src/panel/public/page-settings.js:337
+msgid "Output limit {{tokens}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:252
+msgid "Output limit, temperature and thinking settings belong to each model: set them on the model after adding it."
+msgstr ""
+
+#: src/panel/public/page-settings.js:1119
+msgid "Output tokens"
+msgstr ""
+
+#: src/panel/public/ui.js:95
+msgid "Overworld"
+msgstr ""
+
+#: src/panel/public/page-settings.js:726
+msgid "Owners"
+msgstr ""
+
+#: src/panel/public/app.js:25
+msgid "Pages"
+msgstr ""
+
+#: src/panel/public/logmodel.js:335
+#: src/panel/public/logview.js:202
+msgid "Panel"
+msgstr ""
+
+#: src/panel/public/page-settings.js:686
+msgid "Panel language"
+msgstr ""
+
+#: src/panel/public/logview.js:62
+msgid "Panel only"
+msgstr ""
+
+#: src/panel/public/page-settings.js:18
+#: src/panel/public/page-settings.js:948
+msgid "Panel password"
+msgstr ""
+
+#: src/panel/public/app.js:21
+msgid "Password"
+msgstr ""
+
+#: src/panel/public/page-settings.js:944
+msgid "Password changed; sign-ins elsewhere are no longer valid"
+msgstr ""
+
+#: src/panel/public/page-settings.js:738
+#: src/panel/public/page-settings.js:759
+msgid "Persona prompt"
+msgstr ""
+
+#: src/panel/public/ui.js:113
+msgid "Pick up drops"
+msgstr ""
+
+#: src/panel/public/logview.js:122
+msgid "Picture from the tool result"
+msgstr ""
+
+#: src/panel/public/ui.js:109
+msgid "Place blocks"
+msgstr ""
+
+#: src/panel/public/page-settings.js:15
+msgid "Player"
+msgstr ""
+
+#: src/panel/public/page-settings.js:879
+msgid "Players online"
+msgstr ""
+
+#: src/panel/public/page-chat.js:97
+msgid "Plus the model's decisions"
+msgstr ""
+
+#: src/panel/public/page-settings.js:909
+msgid "Port"
+msgstr ""
+
+#: src/panel/public/page-now.js:479
+msgid "Position"
+msgstr ""
+
+#: src/panel/public/page-now.js:136
+msgid "Previous step"
+msgstr ""
+
+#: src/panel/public/logmodel.js:770
+#: src/panel/public/logview.js:538
+msgid "Program"
+msgstr ""
+
+#: src/panel/public/logmodel.js:827
+msgid "Program (1 line)"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/logmodel.js:827
+msgid "Program ({{n}} lines)"
+msgstr ""
+
+#: src/panel/public/logview.js:67
+msgid "Public chat"
+msgstr ""
+
+#: src/panel/public/logview.js:67
+msgid "Public chat in the game: everyone on the server sees it"
+msgstr ""
+
+#: src/panel/public/page-settings.js:323
+msgid "Put thinking settings here, written as the provider's docs say, for example {\"reasoning_effort\": \"high\"} or {\"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 2048}}."
+msgstr ""
+
+#: src/panel/public/page-now.js:87
+msgid "Question"
+msgstr ""
+
+#: src/panel/public/logview.js:189
+msgid "Question, waiting for an answer"
+msgstr ""
+
+#: src/panel/public/page-now.js:150
+msgid "Queue"
+msgstr ""
+
+#: src/panel/public/ui.js:98
+msgid "Queued"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-now.js:254
+msgid "Queued next ({{n}})"
+msgstr ""
+
+#: src/panel/public/logview.js:192
+#: src/panel/public/page-now.js:87
+msgid "Ran into trouble"
+msgstr ""
+
 #: src/panel/public/helpers.js:15
 msgid "Reached the step limit"
 msgstr ""
 
+#: src/panel/public/page-settings.js:872
+msgid "Reason"
+msgstr ""
+
+#: src/panel/public/page-now.js:413
+msgid "Recent steps"
+msgstr ""
+
+#: src/panel/public/helpers.js:215
+msgid "Recently ended"
+msgstr ""
+
+#: src/panel/public/page-now.js:322
+msgid "Recently finished tasks"
+msgstr ""
+
+#: src/panel/public/markdown.js:400
+msgid "Recipe"
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/panel/public/page-settings.js:1128
+msgid "Reminders ({{count}})"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1145
+msgid "Remove"
+msgstr ""
+
+#. Keep the placeholders: {{note}}
+#: src/panel/public/page-settings.js:1146
+msgid ""
+"Remove this reminder?\n"
+"{{note}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1147
+msgid "Removed"
+msgstr ""
+
+#: src/panel/public/page-settings.js:724
+msgid "Renaming means a different player: the one with the old name stays in the game, so take it offline first."
+msgstr ""
+
+#: src/panel/public/page-settings.js:1086
+msgid "Replace the turns before the latest stretch with a handoff note now"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1023
+msgid "Replaced with the note"
+msgstr ""
+
+#: src/panel/public/page-now.js:170
+msgid "Reply on the Chat page (or in the input box below); the talk line passes it on."
+msgstr ""
+
+#. Keep the placeholders: {{page}}
+#: src/panel/public/side.js:247
+msgid "Reply on the {{page}} and the talk line passes it on."
+msgstr ""
+
+#: src/panel/public/logview.js:188
+#: src/panel/public/page-now.js:87
+msgid "Report"
+msgstr ""
+
+#. Keep the placeholders: {{status}}
+#: src/panel/public/ui.js:206
+msgid "Request failed ({{status}})"
+msgstr ""
+
+#: src/panel/public/page-settings.js:740
+msgid "Restore default"
+msgstr ""
+
+#: src/panel/public/logmodel.js:534
+#: src/panel/public/logview.js:168
+#: src/panel/public/logview.js:411
+#: src/panel/public/page-now.js:315
+msgid "Result"
+msgstr ""
+
+#: src/panel/public/logview.js:168
+msgid "Result (error)"
+msgstr ""
+
+#. Keep the placeholders: {{task}}
+#: src/panel/public/logview.js:411
+msgid "Result (task {{task}})"
+msgstr ""
+
+#: src/panel/public/ui.js:266
+msgid "Retry"
+msgstr ""
+
+#: src/panel/public/logview.js:157
+msgid "Returned an error"
+msgstr ""
+
+#: src/panel/public/logview.js:538
+#: src/panel/public/page-now.js:193
+#: src/panel/public/side.js:179
+#: src/panel/public/side.js:186
+msgid "Routine"
+msgstr ""
+
+#: src/panel/public/logview.js:546
+#: src/panel/public/page-now.js:198
+#: src/panel/public/side.js:198
+msgid "Routine stopped"
+msgstr ""
+
+#. Keep the placeholders: {{id}}
+#: src/panel/public/logmodel.js:770
+msgid "Routine {{id}}"
+msgstr ""
+
+#. Keep the placeholders: {{id}}
+#: src/panel/public/page-now.js:69
+msgid "Routine {{id}} is running in the background"
+msgstr ""
+
+#: src/panel/public/side.js:86
+msgid "Rules"
+msgstr ""
+
+#. Keep the placeholders: {{rules}}
+#: src/panel/public/side.js:83
+msgid "Rules here: {{rules}}"
+msgstr ""
+
+#: src/panel/public/ui.js:98
+msgid "Running"
+msgstr ""
+
+#: src/panel/public/logview.js:21
+#: src/panel/public/page-now.js:31
+#: src/panel/public/side.js:171
+msgid "Running for"
+msgstr ""
+
+#. Keep the placeholders: {{step}}
+#: src/panel/public/side.js:55
+msgid "Running the tools of step {{step}}"
+msgstr ""
+
+#: src/panel/public/side.js:55
+msgid "Running tools"
+msgstr ""
+
+#: src/panel/public/page-settings.js:833
+msgid "Safeguards against it running away or spending too much. Changes apply at once, with no restart."
+msgstr ""
+
+#: src/panel/public/logview.js:84
+msgid "Said by the program"
+msgstr ""
+
+#: src/panel/public/page-settings.js:351
+msgid "Same as the talk line"
+msgstr ""
+
+#. Keep the placeholders: {{model}}
+#: src/panel/public/page-settings.js:351
+msgid "Same as the talk line (now {{model}})"
+msgstr ""
+
+#. Keep the placeholders: {{model}} {{provider}}
+#: src/panel/public/helpers.js:173
+msgid "Same as the talk line ({{provider}} / {{model}})"
+msgstr ""
+
+#: src/panel/public/page-now.js:490
+msgid "Same spot"
+msgstr ""
+
+#: src/panel/public/page-settings.js:220
+#: src/panel/public/page-settings.js:289
+#: src/panel/public/page-settings.js:590
+#: src/panel/public/page-settings.js:635
+#: src/panel/public/page-settings.js:670
+#: src/panel/public/page-settings.js:706
+#: src/panel/public/page-settings.js:745
+#: src/panel/public/page-settings.js:817
+msgid "Save"
+msgstr ""
+
+#: src/panel/public/page-settings.js:885
+msgid "Save and reconnect"
+msgstr ""
+
+#: src/panel/public/page-settings.js:234
+#: src/panel/public/page-settings.js:296
+msgid "Saved"
+msgstr ""
+
+#: src/panel/public/page-settings.js:890
+msgid "Saved; connecting with the new settings"
+msgstr ""
+
+#: src/panel/public/page-settings.js:595
+msgid "Saved; it sees the new version from the next turn"
+msgstr ""
+
+#: src/panel/public/page-settings.js:674
+#: src/panel/public/page-settings.js:750
+msgid "Saved; takes effect from the next turn"
+msgstr ""
+
+#: src/panel/public/page-settings.js:640
+#: src/panel/public/page-settings.js:711
+#: src/panel/public/page-settings.js:823
+msgid "Saved; takes effect now"
+msgstr ""
+
+#: src/panel/public/page-now.js:435
+msgid "Say something to it (only it sees this; it stays out of the game chat)"
+msgstr ""
+
+#: src/panel/public/page-chat.js:111
+msgid "Say something to it below, or call its name in the game."
+msgstr ""
+
+#: src/panel/public/page-now.js:415
+msgid "Say something to it, or call its name in the game."
+msgstr ""
+
+#: src/panel/public/page-now.js:413
+msgid "See everything on the Chat page"
+msgstr ""
+
+#: src/panel/public/page-settings.js:336
+msgid "Sees pictures"
+msgstr ""
+
+#: src/panel/public/page-chat.js:113
+#: src/panel/public/page-now.js:436
+msgid "Send"
+msgstr ""
+
+#: src/panel/public/page-now.js:442
+msgid "Sent to it"
+msgstr ""
+
+#: src/panel/public/logview.js:203
+msgid "Sent to the talk line by the work line"
+msgstr ""
+
+#: src/panel/public/page-settings.js:702
+msgid "Separated by spaces, for example: alu lulu"
+msgstr ""
+
+#: src/panel/public/page-settings.js:875
+msgid "Server"
+msgstr ""
+
+#. Keep the placeholders: {{masked}}
+#: src/panel/public/page-settings.js:187
+msgid "Set ({{masked}}); leave empty to keep it"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1143
+msgid "Set by the talk line"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1143
+msgid "Set by the work line"
+msgstr ""
+
+#. Keep the placeholders: {{masked}}
+#: src/panel/public/page-settings.js:490
+msgid "Set {{masked}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:547
+msgid "Setting applied"
+msgstr ""
+
+#: src/panel/public/app.js:31
+#: src/panel/public/app.js:50
+#: src/panel/public/page-settings.js:1179
+msgid "Settings"
+msgstr ""
+
+#: src/panel/public/page-chat.js:52
+msgid "Show earlier"
+msgstr ""
+
+#: src/panel/public/helpers.js:131
+#: src/panel/public/helpers.js:157
+msgid "Show steps"
+msgstr ""
+
+#: src/panel/public/page-settings.js:487
+msgid "Sign-in"
+msgstr ""
+
+#: src/panel/public/ui.js:119
+msgid "Sleep"
+msgstr ""
+
+#: src/panel/public/ui.js:127
+#: src/panel/public/ui.js:134
+msgid "South"
+msgstr ""
+
+#: src/panel/public/ui.js:127
+#: src/panel/public/ui.js:134
+msgid "Southeast"
+msgstr ""
+
+#: src/panel/public/ui.js:127
+#: src/panel/public/ui.js:134
+msgid "Southwest"
+msgstr ""
+
+#: src/panel/public/page-settings.js:868
+msgid "State"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/helpers.js:78
+#: src/panel/public/logmodel.js:784
+#: src/panel/public/logview.js:260
+#: src/panel/public/page-now.js:136
+msgid "Step {{n}}"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/logmodel.js:784
+msgid "Step {{n}} (closing)"
+msgstr ""
+
+#: src/panel/public/logview.js:17
+#: src/panel/public/page-now.js:26
+msgid "Still running"
+msgstr ""
+
+#: src/panel/public/logview.js:191
+msgid "Still working, left a note"
+msgstr ""
+
+#: src/panel/public/helpers.js:132
+msgid "Stop"
+msgstr ""
+
+#: src/panel/public/side.js:290
+msgid "Stop everything"
+msgstr ""
+
+#: src/panel/public/side.js:294
+msgid "Stop everything: interrupt the step the work line is thinking about, stop the routine, cancel every task the body is doing or has queued, and stop the helpers that are thinking (what they have worked out is still handed back to the talk line)"
+msgstr ""
+
+#: src/panel/public/helpers.js:132
+msgid "Stop it: what it has worked out so far is still handed back to the talk line, noting that you stopped it"
+msgstr ""
+
+#: src/panel/public/side.js:198
+msgid "Stop routine"
+msgstr ""
+
+#: src/panel/public/page-now.js:198
+msgid "Stop the routine"
+msgstr ""
+
+#: src/panel/public/logview.js:546
+msgid "Stop this routine"
+msgstr ""
+
+#: src/panel/public/side.js:198
+msgid "Stop this routine; the task it is doing is canceled too, and the model is woken to see the result"
+msgstr ""
+
+#: src/panel/public/logview.js:17
+#: src/panel/public/page-now.js:26
+msgid "Stopped"
+msgstr ""
+
+#: src/panel/public/logview.js:17
+#: src/panel/public/page-now.js:26
+msgid "Stopped at the limit"
+msgstr ""
+
+#: src/panel/public/logview.js:19
+msgid "Stopped for another reason"
+msgstr ""
+
 #: src/panel/public/helpers.js:17
+#: src/panel/public/logview.js:17
+#: src/panel/public/page-now.js:26
 msgid "Stopped on an error"
 msgstr ""
 
@@ -27,14 +2405,1581 @@ msgstr ""
 msgid "Stopped: today's usage limit was reached"
 msgstr ""
 
+#. Keep the placeholders: {{what}}
+#: src/panel/public/side.js:305
+msgid "Stopped: {{what}}"
+msgstr ""
+
+#: src/panel/public/page-now.js:198
+msgid "Stops it and cancels the task it is doing; the model is woken to see the result"
+msgstr ""
+
+#: src/panel/public/ui.js:110
+msgid "Store items"
+msgstr ""
+
+#: src/panel/public/logview.js:157
+msgid "Succeeded"
+msgstr ""
+
+#: src/panel/public/logview.js:560
+msgid "Summary shown to the model at the end"
+msgstr ""
+
+#. Keep the placeholders: {{model}}
+#: src/panel/public/page-settings.js:92
+msgid "Switched to {{model}}; takes effect from the next turn"
+msgstr ""
+
+#: src/panel/public/logview.js:598
+msgid "System message"
+msgstr ""
+
+#: src/panel/public/ui.js:111
+msgid "Take items"
+msgstr ""
+
+#: src/panel/public/side.js:101
+msgid "Take offline"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/side.js:102
+msgid "Take {{name}} offline? The task it is doing will be interrupted."
+msgstr ""
+
+#: src/panel/public/side.js:138
+msgid "Takes no damage, and mobs do not target it"
+msgstr ""
+
+#: src/panel/public/page-now.js:474
+msgid "Takes no damage. Change it in Settings → Player"
+msgstr ""
+
+#: src/panel/public/logmodel.js:70
+#: src/panel/public/logview.js:202
+#: src/panel/public/logview.js:233
+msgid "Talk line"
+msgstr ""
+
+#: src/panel/public/page-settings.js:802
+msgid "Talk line: compact the history above (tokens)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:789
+msgid "Talk line: max model calls per turn"
+msgstr ""
+
+#: src/panel/public/page-chat.js:96
+msgid "Talk only"
+msgstr ""
+
+#: src/panel/public/page-chat.js:112
+msgid "Talk to it directly as the owner. Enter sends, Shift+Enter starts a new line"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-chat.js:163
+msgid "Talk to {{name}} directly as the owner. Enter sends, Shift+Enter starts a new line"
+msgstr ""
+
+#: src/panel/public/data.js:36
+msgid "Talking and working are one line for now"
+msgstr ""
+
+#: src/panel/public/helpers.js:98
+#: src/panel/public/ui.js:122
+msgid "Task"
+msgstr ""
+
+#. Keep the placeholders: {{duration}}
+#: src/panel/public/page-now.js:73
+msgid "Task progress has not moved for {{duration}}; it may be stuck."
+msgstr ""
+
+#. Keep the placeholders: {{duration}} {{phase}}
+#: src/panel/public/page-now.js:252
+msgid "Task progress has not moved for {{duration}}; it may be stuck. {{phase}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:306
+msgid "Temperature"
+msgstr ""
+
+#. Keep the placeholders: {{value}}
+#: src/panel/public/page-settings.js:338
+msgid "Temperature {{value}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:424
+msgid "Test"
+msgstr ""
+
+#: src/panel/public/page-settings.js:284
+msgid "Test connection"
+msgstr ""
+
+#: src/panel/public/page-settings.js:285
+#: src/panel/public/page-settings.js:425
+msgid "Testing…"
+msgstr ""
+
+#: src/panel/public/logview.js:269
+msgid "Text the model wrote. Only what it says with say reaches the game chat"
+msgstr ""
+
+#: src/panel/public/page-chat.js:51
+msgid "That's the start: older entries have expired and been deleted (they are kept for 14 days)."
+msgstr ""
+
+#: src/panel/public/app.js:24
+msgid "The AI player's status and navigation"
+msgstr ""
+
+#: src/panel/public/page-settings.js:151
+msgid "The API lists 1 model: click the box to pick it, or type a few letters to filter."
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/panel/public/page-settings.js:152
+msgid "The API lists {{count}} models: click the box to pick one, or type a few letters to filter."
+msgstr ""
+
+#: src/panel/public/page-settings.js:149
+msgid "The API returned an empty list; type the name in by hand."
+msgstr ""
+
+#: src/panel/public/page-settings.js:487
+msgid "The Claude subscription of Claude Code on this machine"
+msgstr ""
+
+#: src/panel/public/ui.js:95
+msgid "The End"
+msgstr ""
+
+#. Keep the placeholders: {{link}}
+#: src/panel/public/page-now.js:215
+msgid "The arguments and results of every step are in this run's block on the {{link}} (open “Every step”)."
+msgstr ""
+
+#: src/panel/public/app.js:22
+msgid "The brain printed the password when it first started. It is also saved in config.json in the data directory (panel.password)."
+msgstr ""
+
+#: src/panel/public/logview.js:253
+msgid "The brain process was stopping, so this step was aborted"
+msgstr ""
+
 #: src/panel/public/helpers.js:20
 msgid "The brain restarted before it finished"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1092
+msgid "The conversation history it remembers"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1048
+msgid "The draft it made before writing the note"
+msgstr ""
+
+#. Keep the placeholders: {{host}}
+#: src/panel/public/page-settings.js:924
+msgid "The host it connects to is {{host}}; it can only be changed in config.json or an environment variable."
+msgstr ""
+
+#: src/panel/public/logview.js:367
+msgid "The last text the model wrote in this turn"
+msgstr ""
+
+#: src/panel/public/data.js:35
+msgid "The line that operates the body: tasks and routines belong to it"
+msgstr ""
+
+#: src/panel/public/page-now.js:83
+msgid "The model has not been called yet."
+msgstr ""
+
+#: src/panel/public/page-now.js:73
+msgid "The model is not thinking: the body finishes the task by itself and wakes it when done."
+msgstr ""
+
+#: src/panel/public/page-settings.js:130
+#: src/panel/public/page-settings.js:144
+msgid "The model name sent to the API."
+msgstr ""
+
+#. Keep the placeholders: {{time}}
+#: src/panel/public/page-now.js:83
+msgid "The model was last called at {{time}}."
+msgstr ""
+
+#: src/panel/public/data.js:308
+msgid "The owner clicked \"Stop everything\" on the panel"
+msgstr ""
+
+#: src/panel/public/logview.js:215
+msgid "The owner's own words, position and pointing, attached as-is by the program"
+msgstr ""
+
+#: src/panel/public/page-settings.js:952
+msgid "The panel is plain HTTP: fine on a home LAN. To reach it over a network you do not trust, use an SSH tunnel or a reverse proxy with HTTPS; do not expose this port to the internet."
+msgstr ""
+
+#: src/panel/public/page-settings.js:362
+msgid "The part of its mind the talk line sends off to think about one thing (looking things up, designing a building); up to 3 think at once. With “Same as the talk line” they follow whatever the talk line uses. A change applies from the next helper sent out."
+msgstr ""
+
+#: src/panel/public/page-settings.js:796
+msgid "The part of its mind the talk line sends off to think about one thing. At this many calls it gets one more, without tools, to write up what it found as the reply it hands back. Tracing recipes layer by layer or designing a building takes twenty or thirty steps. Default 40."
+msgstr ""
+
+#: src/panel/public/page-now.js:77
+msgid "The part of its mind the talk line sends out to look things up and think. What it hands back when done wakes the talk line."
+msgstr ""
+
+#: src/panel/public/data.js:34
+msgid "The part of the talk line's mind sent off to think about one thing: it only looks things up and changes nothing, then hands back to the talk line"
+msgstr ""
+
+#: src/panel/public/page-settings.js:951
+msgid "The password is kept in config.json in the data directory. If you forget it, edit panel.password in that file and restart the brain. After a change, sign-ins in all other browsers stop working; this browser stays signed in."
+msgstr ""
+
+#: src/panel/public/page-settings.js:911
+msgid "The port the body (mod) listens on, set in config/aiplayer/aiplayer.json on the game server (bridgePort). The default on a production server is 25590."
+msgstr ""
+
+#: src/panel/public/logview.js:561
+msgid "The program it wrote"
+msgstr ""
+
+#: src/panel/public/page-now.js:425
+msgid "The program said this for it; the model did not write it"
+msgstr ""
+
+#: src/panel/public/page-now.js:252
+msgid "The progress the body reports has stayed at the same number"
+msgstr ""
+
+#: src/panel/public/logview.js:455
+msgid "The records of this run are gone (only the last 300 runs are kept)"
+msgstr ""
+
+#: src/panel/public/side.js:83
+msgid "The server this panel is connected to (change its name under “Settings → Player”)"
+msgstr ""
+
+#: src/panel/public/logview.js:252
+msgid "The talk line halted the work line, or you clicked “Stop everything” on the panel"
+msgstr ""
+
+#: src/panel/public/helpers.js:217
+msgid "The talk line has not sent out a helper yet. When it needs to look into something that takes many steps, or to design a building, it can send part of its mind off to think; what the helper hands back wakes it up."
+msgstr ""
+
+#: src/panel/public/page-settings.js:789
+msgid "The talk line only talks and looks things up, so its turns are short anyway. Default 20."
+msgstr ""
+
+#: src/panel/public/page-settings.js:378
+msgid "The talk line should answer fast and the work line should think deeply: pick a model for each, or the same one for both. A change applies from the next turn, with no restart. You can also switch on the cards in the status area on the left."
+msgstr ""
+
+#. Keep the placeholders: {{time}}
+#: src/panel/public/side.js:230
+msgid "The task has made no progress for {{time}} (the body keeps reporting the same number); it may be stuck. You can cancel it."
+msgstr ""
+
+#: src/panel/public/logview.js:214
+msgid "The task or routine it started is still running: this only went into the talk line's background and did not wake it; when the task or routine ends, the work line is woken by itself and carries on"
+msgstr ""
+
+#: src/panel/public/logview.js:375
+msgid "The task the talk line gave it (full text)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:921
+msgid "The token currently comes straight from the environment variable AIPLAYER_BRIDGE_TOKEN; the token file is not used."
+msgstr ""
+
+#: src/panel/public/logview.js:212
+msgid "The two lines went back and forth too many times with no news from outside: this one only went into the other line's background and did not wake it"
+msgstr ""
+
+#: src/panel/public/page-settings.js:941
+msgid "The two new passwords do not match"
+msgstr ""
+
+#. Keep the placeholders: {{name}} {{value}}
+#: src/panel/public/page-settings.js:900
+msgid "The value in use comes from the environment variable {{name}}: {{value}}. A value changed here only takes effect once that variable is removed."
+msgstr ""
+
+#: src/panel/public/page-settings.js:804
+msgid "The values its programs return are cut to this length too."
+msgstr ""
+
+#: src/panel/public/page-now.js:590
+msgid "The white arrow is it (pointing the way it faces); yellow dots are players. Hover to see what block is there."
 msgstr ""
 
 #: src/panel/public/helpers.js:13
 msgid "Thinking"
 msgstr ""
 
+#. Keep the placeholders: {{step}}
+#: src/panel/public/side.js:49
+msgid "Thinking (step {{step}})"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/helpers.js:112
+msgid "Thinking about step {{n}}"
+msgstr ""
+
+#: src/panel/public/logview.js:23
+#: src/panel/public/side.js:49
+msgid "Thinking now"
+msgstr ""
+
+#: src/panel/public/helpers.js:80
+#: src/panel/public/logmodel.js:784
+#: src/panel/public/logview.js:246
+msgid "Thinking…"
+msgstr ""
+
+#: src/panel/public/page-chat.js:50
+msgid "This is the earliest entry the brain keeps in memory; this version of the brain cannot page back through the log files."
+msgstr ""
+
+#: src/panel/public/logview.js:84
+msgid "This line was said by the program for it; the model did not write it"
+msgstr ""
+
+#: src/panel/public/page-settings.js:311
+msgid "This model can see pictures"
+msgstr ""
+
+#. Keep the placeholders: {{server}}
+#: src/panel/public/side.js:83
+msgid "This panel is connected to: {{server}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:493
+msgid "This provider has no models yet."
+msgstr ""
+
+#: src/panel/public/page-settings.js:604
+msgid "This server"
+msgstr ""
+
+#: src/panel/public/side.js:79
+msgid "This server has no name yet"
+msgstr ""
+
+#. Keep the placeholders: {{seconds}}
+#: src/panel/public/side.js:52
+msgid "This step has been thinking for over {{seconds}} seconds, longer than usual: the API may be slow, or it may be stuck (the API times out after 120 seconds by default)."
+msgstr ""
+
+#: src/panel/public/page-now.js:212
+msgid "This step has waited a long time; it may be stuck"
+msgstr ""
+
+#: src/panel/public/page-now.js:32
+msgid "This turn has run for"
+msgstr ""
+
+#. Keep the placeholders: {{hint}}
+#: src/panel/public/logview.js:329
+msgid "This turn hit the step limit and was cut short. Wrap-up: {{hint}}"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1041
+msgid "Tidied first"
+msgstr ""
+
+#: src/panel/public/page-settings.js:307
+msgid "Timeout (seconds)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:304
+msgid "To keep two sets of settings for the same model (say, with thinking on and off) and compare them, tell them apart by this name."
+msgstr ""
+
+#: src/panel/public/ui.js:61
+msgid "Today"
+msgstr ""
+
+#: src/panel/public/app.js:28
+#: src/panel/public/app.js:47
+msgid "Todo"
+msgstr ""
+
+#: src/panel/public/page-now.js:391
+msgid "Todo list"
+msgstr ""
+
+#: src/panel/public/page-settings.js:917
+msgid "Token file path"
+msgstr ""
+
+#. Keep the placeholders: {{id}}
+#: src/panel/public/helpers.js:132
+msgid "Told {{id}} to stop"
+msgstr ""
+
+#: src/panel/public/page-settings.js:543
+#: src/panel/public/side.js:103
+msgid "Took it offline"
+msgstr ""
+
+#: src/panel/public/logmodel.js:534
+msgid "Tool call"
+msgstr ""
+
+#. Keep the placeholders: {{after}} {{before}} {{results}} {{states}}
+#: src/panel/public/page-settings.js:1042
+msgid "Tool results cut: {{results}}; stale state blocks removed: {{states}}; history {{before}} → {{after}} characters"
+msgstr ""
+
+#: src/panel/public/logview.js:539
+msgid "Tools called in run_program"
+msgstr ""
+
+#: src/panel/public/page-now.js:586
+msgid "Top-down map"
+msgstr ""
+
+#: src/panel/public/page-now.js:589
+msgid "Top-down view of the ground around it"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1085
+msgid "Trial write"
+msgstr ""
+
+#: src/panel/public/page-now.js:134
+msgid "Trigger"
+msgstr ""
+
+#: src/panel/public/logview.js:445
+#: src/panel/public/page-chat.js:49
+msgid "Try again"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-now.js:129
+msgid "Turn {{n}}"
+msgstr ""
+
+#. Keep the placeholders: {{turn}}
+#: src/panel/public/logview.js:356
+#: src/panel/public/side.js:261
+msgid "Turn {{turn}}"
+msgstr ""
+
+#: src/panel/public/app.js:32
+msgid "Unfinished items on the todo list (not started, or waiting on someone)"
+msgstr ""
+
+#. Keep the placeholders: {{open}} {{waiting}}
+#: src/panel/public/app.js:203
+msgid "Unfinished on the todo list: {{open}} not started, {{waiting}} waiting on someone"
+msgstr ""
+
+#: src/panel/public/ui.js:97
+msgid "Unknown"
+msgstr ""
+
+#: src/panel/public/ui.js:96
+msgid "Unknown dimension"
+msgstr ""
+
+#: src/panel/public/app.js:33
+msgid "Unread entries in the feedback book"
+msgstr ""
+
+#. Keep the placeholders: {{duration}}
+#: src/panel/public/page-now.js:196
+msgid "Up to {{duration}}"
+msgstr ""
+
+#. Keep the placeholders: {{max}} {{steps}}
+#: src/panel/public/helpers.js:209
+msgid "Up to {{max}} at once · up to {{steps}} steps each"
+msgstr ""
+
+#: src/panel/public/page-chat.js:44
+msgid "Updating live"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1115
+msgid "Usage today"
+msgstr ""
+
+#: src/panel/public/ui.js:118
+msgid "Use an item"
+msgstr ""
+
+#: src/panel/public/page-settings.js:423
+msgid "Use this"
+msgstr ""
+
+#: src/panel/public/side.js:334
+msgid "Used today"
+msgstr ""
+
+#: src/panel/public/page-settings.js:739
+msgid "Using a custom prompt"
+msgstr ""
+
+#: src/panel/public/page-settings.js:739
+msgid "Using the default prompt"
+msgstr ""
+
+#: src/panel/public/logview.js:418
+msgid "Wait"
+msgstr ""
+
+#. Keep the placeholders: {{seconds}}
+#: src/panel/public/logview.js:418
+msgid "Waited {{seconds}} s"
+msgstr ""
+
+#: src/panel/public/logview.js:554
+msgid "Waiting for"
+msgstr ""
+
+#: src/panel/public/side.js:172
+msgid "Waiting for an answer"
+msgstr ""
+
+#: src/panel/public/side.js:59
+msgid "Waiting for tasks to finish"
+msgstr ""
+
+#: src/panel/public/side.js:58
+msgid "Waiting for the routine to finish"
+msgstr ""
+
+#: src/panel/public/page-now.js:211
+msgid "Waiting on"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1143
+msgid "Wakes the talk line when due"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1143
+msgid "Wakes the work line when due"
+msgstr ""
+
+#: src/panel/public/ui.js:101
+msgid "Walk there"
+msgstr ""
+
+#: src/panel/public/ui.js:102
+msgid "Walk to a player"
+msgstr ""
+
+#: src/panel/public/logview.js:19
+msgid "Wants to call tools"
+msgstr ""
+
 #: src/panel/public/helpers.js:16
 msgid "Was stopped"
+msgstr ""
+
+#: src/panel/public/ui.js:127
+#: src/panel/public/ui.js:134
+msgid "West"
+msgstr ""
+
+#: src/panel/public/side.js:364
+msgid "What it is doing"
+msgstr ""
+
+#: src/panel/public/page-now.js:305
+msgid "What it remembers"
+msgstr ""
+
+#: src/panel/public/page-chat.js:96
+msgid "What players said, what it said, and what you said on the panel"
+msgstr ""
+
+#: src/panel/public/page-settings.js:1095
+msgid "What the model saw each turn, which tools it called and what came back are all kept in the history and used again the next turn. When it gets too long, the earlier part is written into a handoff note automatically (the original record stays in the log on the Chat page). If the API keeps returning errors after you switch providers, try clearing it."
+msgstr ""
+
+#: src/panel/public/logview.js:376
+msgid "What the model was shown when this turn started"
+msgstr ""
+
+#: src/panel/public/page-chat.js:124
+msgid "What was done"
+msgstr ""
+
+#: src/panel/public/page-chat.js:124
+msgid "What was said"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-settings.js:687
+msgid "What {{name}} reads and says: its prompts, manuals, tool results and game names."
+msgstr ""
+
+#: src/panel/public/page-settings.js:728
+msgid "When it answers chat"
+msgstr ""
+
+#: src/panel/public/page-settings.js:815
+msgid "When it starts a routine it can ask for more time, up to this. Default 720 (12 hours)."
+msgstr ""
+
+#: src/panel/public/page-settings.js:704
+msgid "When its name is called, or someone just talked to it"
+msgstr ""
+
+#: src/panel/public/page-settings.js:726
+msgid "When not empty, only players on the list can give it orders; anyone else's words are only background to it."
+msgstr ""
+
+#: src/panel/public/page-settings.js:654
+msgid "When on: once there have been no real players on the server (other bots do not count) and nothing on its hands (neither line thinking, nothing queued, no tasks or routines) for this many minutes, it goes offline by itself. When a real player joins, you send an instruction from the panel, or one of its reminders is due, it comes back by itself and handles that as usual. Clicking “Go offline” yourself is different: it stays offline even when someone arrives, until you click “Go online”."
+msgstr ""
+
+#: src/panel/public/page-now.js:314
+msgid "Which"
+msgstr ""
+
+#: src/panel/public/page-settings.js:374
+msgid "Which model each line and the helpers use"
+msgstr ""
+
+#: src/panel/public/page-settings.js:374
+msgid "Which model each line uses"
+msgstr ""
+
+#: src/panel/public/page-settings.js:374
+msgid "Which model it uses"
+msgstr ""
+
+#: src/panel/public/page-settings.js:607
+msgid "Which server this brain is connected to. With two panels open at once (say one for the test server and one for production), this is how you tell them apart: the name shows at the top left and on the browser tab; a name with “prod” in it is red, one with “test” in it is green."
+msgstr ""
+
+#: src/panel/public/logview.js:64
+msgid "Whisper"
+msgstr ""
+
+#. Keep the placeholders: {{player}}
+#: src/panel/public/logview.js:64
+msgid "Whisper → {{player}}"
+msgstr ""
+
+#: src/panel/public/logview.js:65
+msgid "Whispered to it"
+msgstr ""
+
+#: src/panel/public/logview.js:65
+msgid "Whispered to it in the game: nobody else sees it"
+msgstr ""
+
+#. Keep the placeholders: {{player}}
+#: src/panel/public/logview.js:64
+msgid "Whispered to {{player}} in the game: only they see it"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-settings.js:765
+msgid "Who it is, how it talks, its boundaries. The work line does not talk to players and has no use for this part. How to do each kind of job goes in “Knowledge → Manuals”. {{name}} in the prompt is replaced with its name."
+msgstr ""
+
+#: src/panel/public/logview.js:373
+msgid "Woken by:"
+msgstr ""
+
+#: src/panel/public/logview.js:190
+msgid "Work done"
+msgstr ""
+
+#: src/panel/public/logmodel.js:70
+#: src/panel/public/logview.js:207
+msgid "Work line"
+msgstr ""
+
+#: src/panel/public/logmodel.js:742
+msgid "Work line finished"
+msgstr ""
+
+#: src/panel/public/logmodel.js:743
+msgid "Work line note"
+msgstr ""
+
+#: src/panel/public/logmodel.js:741
+msgid "Work line question"
+msgstr ""
+
+#: src/panel/public/logmodel.js:744
+msgid "Work line ran into trouble"
+msgstr ""
+
+#: src/panel/public/logmodel.js:740
+msgid "Work line report"
+msgstr ""
+
+#: src/panel/public/page-settings.js:801
+msgid "Work line: compact the history above (tokens)"
+msgstr ""
+
+#: src/panel/public/page-settings.js:784
+msgid "Work line: max model calls per turn"
+msgstr ""
+
+#: src/panel/public/page-now.js:481
+msgid "World"
+msgstr ""
+
+#: src/panel/public/logview.js:259
+msgid "Wrap-up"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-settings.js:766
+msgid "Write here only what applies at all times: who it is, how it talks, its boundaries. How to do each kind of job goes in “Knowledge → Manuals”, which it looks up when it does that kind of work. {{name}} in the prompt is replaced with its name; the manual index, name, aliases, owner list and memory are appended by the program, so leave them out."
+msgstr ""
+
+#: src/panel/public/page-settings.js:1085
+msgid "Write without swapping it in: the history stays as it is, and you see what it would write"
+msgstr ""
+
+#: src/panel/public/page-settings.js:202
+msgid "Write-only: once saved, only a mask is shown here."
+msgstr ""
+
+#: src/panel/public/page-settings.js:1033
+msgid "Writing the note"
+msgstr ""
+
+#: src/panel/public/page-settings.js:987
+msgid "Written and swapped into the history."
+msgstr ""
+
+#: src/panel/public/page-settings.js:620
+msgid "Written for it: the text goes word for word into both lines' prompt every turn (before “Your memory”), marked as settings you wrote for this server, not something it noted down. It belongs to this server, not to its memory: it does not carry over to another server. Up to 4000 characters."
+msgstr ""
+
+#: src/panel/public/logview.js:62
+msgid "Written to you by the talk line: only on the panel; nobody in the game sees it"
+msgstr ""
+
+#: src/panel/public/page-settings.js:987
+msgid "Written. This was a trial: nothing was saved and the history is unchanged."
+msgstr ""
+
+#: src/panel/public/ui.js:62
+msgid "Yesterday"
+msgstr ""
+
+#: src/panel/public/logmodel.js:728
+#: src/panel/public/logview.js:72
+msgid "You (panel)"
+msgstr ""
+
+#: src/panel/public/side.js:126
+msgid "You clicked “Take offline” on the panel. It does not come back by itself when someone joins; click “Bring online”."
+msgstr ""
+
+#: src/panel/public/side.js:127
+msgid "You want it online, but it is not in the game: it may have been kicked or lost its connection. Click “Bring online” to call it back."
+msgstr ""
+
+#: src/panel/public/ui.js:204
+msgid "Your session has expired; please log in again"
+msgstr ""
+
+#: src/panel/public/page-settings.js:572
+msgid "Your “Go online” and “Go offline” are remembered: when the brain reconnects to the game, it brings it in or not by your last choice. If it is kicked, it only comes back when you click “Go online” here. Going offline through “Automatic presence” below is different: it comes back by itself when someone arrives. By default it is invulnerable and does not lose hunger; with invulnerability off it can get hurt and die, drops items by the server's rules and respawns automatically."
+msgstr ""
+
+#: src/panel/public/page-settings.js:651
+msgid "after"
+msgstr ""
+
+#: src/panel/public/side.js:261
+msgid "at the limit, wrapping up"
+msgstr ""
+
+#: src/panel/public/side.js:302
+msgid "canceled 1 task"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/side.js:302
+msgid "canceled {{n}} tasks"
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/panel/public/page-now.js:353
+msgid "cannot see the body ({{error}})"
+msgstr ""
+
+#: src/panel/public/page-settings.js:919
+msgid "config/aiplayer/bridge-token.txt under the game server directory, created when the mod first starts. Use an absolute path; a relative path is relative to the brain/ directory. Leave it empty to not connect to the game."
+msgstr ""
+
+#: src/panel/public/page-settings.js:876
+msgid "day"
+msgstr ""
+
+#: src/panel/public/page-now.js:205
+msgid "error"
+msgstr ""
+
+#: src/panel/public/page-now.js:205
+msgid "errors"
+msgstr ""
+
+#: src/panel/public/side.js:169
+msgid "finished"
+msgstr ""
+
+#: src/panel/public/page-now.js:29
+#: src/panel/public/page-settings.js:998
+#: src/panel/public/side.js:173
+msgid "for"
+msgstr ""
+
+#: src/panel/public/logmodel.js:806
+msgid "from"
+msgstr ""
+
+#: src/panel/public/logview.js:233
+msgid "hands back to"
+msgstr ""
+
+#: src/panel/public/logview.js:207
+msgid "hands over to"
+msgstr ""
+
+#: src/panel/public/page-now.js:461
+msgid "in the air"
+msgstr ""
+
+#: src/panel/public/page-now.js:462
+msgid "in water"
+msgstr ""
+
+#. Keep the placeholders: {{cached}} {{input}} {{output}}
+#: src/panel/public/page-now.js:93
+msgid "in {{input}} (cached {{cached}}) / out {{output}}"
+msgstr ""
+
+#. Keep the placeholders: {{cached}} {{input}} {{output}}
+#: src/panel/public/logview.js:36
+msgid "in {{input}} (cached {{cached}}) · out {{output}}"
+msgstr ""
+
+#. Keep the placeholders: {{input}} {{output}}
+#: src/panel/public/helpers.js:71
+#: src/panel/public/page-now.js:94
+msgid "in {{input}} / out {{output}}"
+msgstr ""
+
+#. Keep the placeholders: {{input}} {{output}}
+#: src/panel/public/logview.js:36
+msgid "in {{input}} · out {{output}}"
+msgstr ""
+
+#: src/panel/public/side.js:300
+msgid "interrupted the step it was thinking about"
+msgstr ""
+
+#: src/panel/public/page-chat.js:163
+msgid "it"
+msgstr ""
+
+#: src/panel/public/page-settings.js:651
+msgid "minutes (decimals allowed)"
+msgstr ""
+
+#. Keep the placeholders: {{mc}} {{mod}} {{protocol}}
+#: src/panel/public/page-settings.js:870
+msgid "mod {{mod}} / MC {{mc}} / protocol {{protocol}}"
+msgstr ""
+
+#: src/panel/public/logmodel.js:806
+msgid "near"
+msgstr ""
+
+#: src/panel/public/page-settings.js:876
+msgid "night"
+msgstr ""
+
+#: src/panel/public/logview.js:531
+msgid "no errors"
+msgstr ""
+
+#: src/panel/public/page-now.js:352
+msgid "no routine running"
+msgstr ""
+
+#: src/panel/public/page-now.js:600
+msgid "not in the color table; the color only tells it apart"
+msgstr ""
+
+#: src/panel/public/logmodel.js:806
+msgid "on"
+msgstr ""
+
+#: src/panel/public/page-now.js:481
+#: src/panel/public/page-settings.js:876
+msgid "raining"
+msgstr ""
+
+#: src/panel/public/page-now.js:395
+msgid "see the todo list"
+msgstr ""
+
+#: src/panel/public/logview.js:207
+msgid "sends back to"
+msgstr ""
+
+#. Keep the placeholders: {{slot}}
+#: src/panel/public/logmodel.js:818
+msgid "slot {{slot}}"
+msgstr ""
+
+#: src/panel/public/logview.js:527
+msgid "started 1 task"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/logview.js:527
+msgid "started {{n}} tasks"
+msgstr ""
+
+#: src/panel/public/side.js:303
+msgid "stopped 1 helper"
+msgstr ""
+
+#: src/panel/public/side.js:169
+msgid "stopped at the limit"
+msgstr ""
+
+#: src/panel/public/side.js:169
+msgid "stopped on an error"
+msgstr ""
+
+#. Keep the placeholders: {{id}}
+#: src/panel/public/side.js:301
+msgid "stopped routine {{id}}"
+msgstr ""
+
+#: src/panel/public/side.js:301
+msgid "stopped the routine"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/side.js:303
+msgid "stopped {{n}} helpers"
+msgstr ""
+
+#: src/panel/public/page-now.js:204
+msgid "task"
+msgstr ""
+
+#: src/panel/public/page-now.js:204
+msgid "tasks"
+msgstr ""
+
+#: src/panel/public/page-now.js:353
+msgid "the body has no task"
+msgstr ""
+
+#: src/panel/public/page-settings.js:356
+msgid "the same model as the talk line"
+msgstr ""
+
+#: src/panel/public/logmodel.js:806
+msgid "to"
+msgstr ""
+
+#: src/panel/public/page-now.js:203
+msgid "tool call"
+msgstr ""
+
+#: src/panel/public/page-now.js:203
+msgid "tool calls"
+msgstr ""
+
+#. Keep the placeholders: {{seconds}}
+#: src/panel/public/logview.js:530
+msgid "waited once, {{seconds}} s"
+msgstr ""
+
+#. Keep the placeholders: {{seconds}}
+#: src/panel/public/page-now.js:281
+msgid "waited once, {{seconds}} s in all"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{seconds}}
+#: src/panel/public/logview.js:530
+#: src/panel/public/page-now.js:281
+msgid "waited {{n}} times, {{seconds}} s in all"
+msgstr ""
+
+#: src/panel/public/page-now.js:30
+msgid "waiting for"
+msgstr ""
+
+#: src/panel/public/side.js:169
+msgid "was stopped"
+msgstr ""
+
+#. Keep the placeholders: {{action}}
+#: src/panel/public/page-settings.js:1075
+msgid "{{action}}? Memory is not affected. Once cleared, it does not remember what was said before or how far it got."
+msgstr ""
+
+#. Keep the placeholders: {{block}} {{x}} {{y}} {{z}}
+#: src/panel/public/page-now.js:600
+msgid "{{block}} ({{x}}, {{y}}, {{z}})"
+msgstr ""
+
+#. Keep the placeholders: {{calls}} {{chars}} {{input}} {{output}} {{time}}
+#: src/panel/public/page-settings.js:1036
+msgid "{{calls}} model calls, {{chars}} characters shown to it, the API reported {{input}} input and {{output}} output tokens, waited {{time}}"
+msgstr ""
+
+#. Keep the placeholders: {{chars}}
+#: src/panel/public/page-settings.js:1038
+msgid "{{chars}} characters"
+msgstr ""
+
+#. Keep the placeholders: {{cap}} {{chars}}
+#: src/panel/public/page-settings.js:1038
+msgid "{{chars}} characters (limit {{cap}}, stated only in the prompt; going over is not cut)"
+msgstr ""
+
+#. Keep the placeholders: {{code}} {{message}}
+#: src/panel/public/page-now.js:331
+msgid "{{code}}: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{count}}
+#: src/panel/public/page-settings.js:1030
+msgid "{{count}} turns"
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{from}} {{to}}
+#: src/panel/public/page-settings.js:1027
+msgid "{{count}} turns (this line's, between turns {{from}}–{{to}}; the two lines share turn numbers)"
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{tokens}}
+#: src/panel/public/page-settings.js:1054
+msgid "{{count}} turns, context about {{tokens}} tokens"
+msgstr ""
+
+#. Keep the placeholders: {{direction}} {{n}}
+#: src/panel/public/page-now.js:492
+msgid "{{direction}}, {{n}} down"
+msgstr ""
+
+#. Keep the placeholders: {{direction}} {{n}}
+#: src/panel/public/page-now.js:492
+msgid "{{direction}}, {{n}} up"
+msgstr ""
+
+#. Keep the placeholders: {{doing}}
+#: src/panel/public/helpers.js:122
+msgid "{{doing}} · for"
+msgstr ""
+
+#. Keep the placeholders: {{earlier}} {{next}}
+#: src/panel/public/page-now.js:284
+#: src/panel/public/page-settings.js:876
+#: src/panel/public/side.js:305
+msgid "{{earlier}}, {{next}}"
+msgstr ""
+
+#. Keep the placeholders: {{facing}}
+#: src/panel/public/page-now.js:455
+msgid "{{facing}}, looking down"
+msgstr ""
+
+#. Keep the placeholders: {{facing}}
+#: src/panel/public/page-now.js:455
+msgid "{{facing}}, looking up"
+msgstr ""
+
+#. Keep the placeholders: {{facts}}
+#: src/panel/public/page-now.js:367
+msgid "{{facts}}."
+msgstr ""
+
+#. Keep the placeholders: {{head}} {{sample}}
+#: src/panel/public/logview.js:607
+msgid "{{head}}: {{sample}}"
+msgstr ""
+
+#. Keep the placeholders: {{head}} {{sample}}
+#: src/panel/public/logview.js:607
+msgid "{{head}}: {{sample}}…"
+msgstr ""
+
+#. Keep the placeholders: {{h}} {{m}}
+#: src/panel/public/ui.js:81
+#: src/panel/public/ui.js:89
+msgid "{{h}} h {{m}} min"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{step}}
+#: src/panel/public/side.js:268
+msgid "{{id}} step {{step}}"
+msgstr ""
+
+#. Keep the placeholders: {{id}} {{task}}
+#: src/panel/public/side.js:269
+msgid "{{id}}: {{task}}"
+msgstr ""
+
+#. Keep the placeholders: {{items}} {{n}}
+#: src/panel/public/logmodel.js:843
+msgid "{{items}}, etc. ({{n}} in all)"
+msgstr ""
+
+#. Keep the placeholders: {{key}}
+#: src/panel/public/logmodel.js:847
+msgid "{{key}}: 1 item"
+msgstr ""
+
+#. Keep the placeholders: {{key}} {{n}}
+#: src/panel/public/logmodel.js:847
+msgid "{{key}}: {{n}} items"
+msgstr ""
+
+#. Keep the placeholders: {{key}}
+#: src/panel/public/logmodel.js:834
+msgid "{{key}}=no"
+msgstr ""
+
+#. Keep the placeholders: {{kind}} {{status}}
+#: src/panel/public/page-settings.js:121
+msgid "{{kind}}, HTTP {{status}}"
+msgstr ""
+
+#. Keep the placeholders: {{label}}
+#: src/panel/public/page-settings.js:41
+msgid "{{label}} is not valid JSON"
+msgstr ""
+
+#. Keep the placeholders: {{label}}
+#: src/panel/public/page-settings.js:43
+msgid "{{label}} must be a JSON object, for example {\"a\": 1}"
+msgstr ""
+
+#. Keep the placeholders: {{label}}
+#: src/panel/public/page-now.js:425
+msgid "{{label}} · said by the program"
+msgstr ""
+
+#. Keep the placeholders: {{left}} {{more}}
+#: src/panel/public/logview.js:448
+msgid "{{left}} earlier rows; show {{more}} more"
+msgstr ""
+
+#. Keep the placeholders: {{left}} {{more}}
+#: src/panel/public/logview.js:505
+msgid "{{left}} earlier steps; show {{more}} more"
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/panel/public/page-now.js:60
+msgid "{{line}} is waiting for an answer"
+msgstr ""
+
+#. Keep the placeholders: {{line}} {{model}}
+#: src/panel/public/side.js:161
+msgid "{{line}} now uses {{model}}, from the next turn"
+msgstr ""
+
+#. Keep the placeholders: {{line}} {{model}}
+#: src/panel/public/page-settings.js:93
+msgid "{{line}} switched to {{model}}; takes effect from the next turn"
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/panel/public/page-settings.js:970
+msgid ""
+"{{line}}: compact its history now?\n"
+"The turns before the latest stretch are replaced with a handoff note (the original text stays in the log on the Chat page). This uses the line's own model and takes a minute or two and tens of thousands of tokens."
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/panel/public/page-settings.js:1002
+msgid "{{line}}: compacting into a handoff note"
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/panel/public/page-settings.js:1007
+msgid "{{line}}: compaction failed"
+msgstr ""
+
+#. Keep the placeholders: {{line}} {{time}}
+#: src/panel/public/page-settings.js:1019
+msgid "{{line}}: compaction result (started {{time}})"
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/panel/public/page-settings.js:450
+msgid "{{line}}: in use"
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/panel/public/page-now.js:56
+msgid "{{line}}: model API outage"
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/panel/public/page-settings.js:1007
+msgid "{{line}}: the trial write failed"
+msgstr ""
+
+#. Keep the placeholders: {{line}} {{time}}
+#: src/panel/public/page-settings.js:1019
+msgid "{{line}}: trial result (started {{time}})"
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/panel/public/page-settings.js:423
+msgid "{{line}}: use this"
+msgstr ""
+
+#. Keep the placeholders: {{line}}
+#: src/panel/public/page-settings.js:1002
+msgid "{{line}}: writing a trial handoff note"
+msgstr ""
+
+#. Keep the placeholders: {{line}} {{state}}
+#: src/panel/public/page-now.js:64
+msgid "{{line}}: {{state}}"
+msgstr ""
+
+#. Keep the placeholders: {{memory}} {{threshold}}
+#: src/panel/public/page-now.js:268
+msgid "{{memory}} (compacts at {{threshold}})"
+msgstr ""
+
+#. Keep the placeholders: {{memory}}
+#: src/panel/public/page-now.js:269
+msgid "{{memory}}; older turns are already compacted into a summary"
+msgstr ""
+
+#. Keep the placeholders: {{model}}
+#: src/panel/public/page-settings.js:436
+msgid "{{model}} (copy)"
+msgstr ""
+
+#. Keep the placeholders: {{ms}}
+#: src/panel/public/ui.js:76
+msgid "{{ms}} ms"
+msgstr ""
+
+#. Keep the placeholders: {{m}} {{s}}
+#: src/panel/public/ui.js:80
+#: src/panel/public/ui.js:88
+msgid "{{m}} min {{s}} s"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-settings.js:879
+msgid "{{name}} (bot)"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-settings.js:563
+msgid "{{name}} in the game"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-now.js:644
+msgid "{{name}} is not online"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/page-settings.js:687
+msgid "{{name}}'s language"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: src/panel/public/logmodel.js:752
+msgid "{{name}}: 1 call"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{name}}
+#: src/panel/public/logmodel.js:752
+msgid "{{name}}: {{n}} calls"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-now.js:489
+msgid "{{n}} blocks"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/logview.js:526
+#: src/panel/public/side.js:195
+#: src/panel/public/side.js:335
+msgid "{{n}} calls"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-now.js:603
+msgid "{{n}} columns are in unloaded chunks and are drawn dark."
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-now.js:282
+msgid "{{n}} errors"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/logview.js:531
+#: src/panel/public/side.js:195
+msgid "{{n}} failed"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/logview.js:563
+msgid "{{n}} failed steps"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/logview.js:330
+msgid "{{n}} failures"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/logview.js:605
+msgid "{{n}} game events"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/logview.js:605
+msgid "{{n}} game events, 1 of them a system message"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{system}}
+#: src/panel/public/logview.js:605
+msgid "{{n}} game events, {{system}} of them system messages"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-now.js:77
+msgid "{{n}} helpers are thinking"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{time}}
+#: src/panel/public/logview.js:592
+msgid "{{n}} identical entries in a row; the last at {{time}}"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/side.js:231
+msgid "{{n}} more queued"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/side.js:264
+msgid "{{n}} more things are waiting for it"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-now.js:150
+msgid "{{n}} more things are waiting for it (it sees them after this step)"
+msgstr ""
+
+#. Keep the placeholders: {{link}} {{n}}
+#: src/panel/public/page-now.js:395
+msgid "{{n}} more: {{link}}"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-now.js:500
+msgid "{{n}} online"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/logmodel.js:845
+msgid "{{n}} positions"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/helpers.js:163
+#: src/panel/public/logview.js:308
+msgid "{{n}} steps"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-now.js:244
+#: src/panel/public/side.js:211
+msgid "{{n}} tasks queued"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-now.js:280
+msgid "{{n}} tasks started"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-now.js:82
+msgid "{{n}} things are queued for it."
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/helpers.js:208
+msgid "{{n}} thinking"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/side.js:335
+msgid "{{n}} tokens"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/page-now.js:279
+msgid "{{n}} tool calls"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: src/panel/public/logview.js:309
+msgid "{{n}} tool uses"
+msgstr ""
+
+#. Keep the placeholders: {{open}} {{waiting}}
+#: src/panel/public/page-now.js:391
+msgid "{{open}} open · {{waiting}} waiting on someone"
+msgstr ""
+
+#. Keep the placeholders: {{reason}}
+#: src/panel/public/page-now.js:647
+msgid "{{reason}}. Set up the connection in Settings → Game connection."
+msgstr ""
+
+#. Keep the placeholders: {{status}} {{time}}
+#: src/panel/public/page-now.js:276
+msgid "{{status}}, {{time}}"
+msgstr ""
+
+#. Keep the placeholders: {{ending}} {{status}}
+#: src/panel/public/logview.js:421
+msgid "{{status}}: {{ending}}"
+msgstr ""
+
+#. Keep the placeholders: {{ending}} {{status}} {{value}}
+#: src/panel/public/logview.js:421
+msgid "{{status}}: {{ending}}; returned {{value}}"
+msgstr ""
+
+#. Keep the placeholders: {{facts}} {{status}}
+#: src/panel/public/page-now.js:284
+msgid "{{status}}: {{facts}}"
+msgstr ""
+
+#. Keep the placeholders: {{max}} {{steps}}
+#: src/panel/public/page-now.js:35
+msgid "{{steps}} / {{max}} steps so far"
+msgstr ""
+
+#. Keep the placeholders: {{steps}}
+#: src/panel/public/page-now.js:35
+msgid "{{steps}} steps so far"
+msgstr ""
+
+#. Keep the placeholders: {{max}} {{steps}}
+#: src/panel/public/side.js:261
+msgid "{{steps}}/{{max}} steps"
+msgstr ""
+
+#. Keep the placeholders: {{s}}
+#: src/panel/public/ui.js:78
+#: src/panel/public/ui.js:86
+msgid "{{s}} s"
+msgstr ""
+
+#. Keep the placeholders: {{text}} {{threshold}}
+#: src/panel/public/page-settings.js:1055
+msgid "{{text}} (compacts at {{threshold}})"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{text}}
+#: src/panel/public/logmodel.js:772
+#: src/panel/public/logmodel.js:794
+msgid "{{text}} ({{n}} times in a row)"
+msgstr ""
+
+#. Keep the placeholders: {{text}}
+#: src/panel/public/page-settings.js:1060
+msgid "{{text}}; earlier turns are in a handoff note"
+msgstr ""
+
+#. Keep the placeholders: {{from}} {{text}} {{to}}
+#: src/panel/public/page-settings.js:1058
+msgid "{{text}}; the 1 earlier turn (between turns {{from}}–{{to}}) is in a handoff note"
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{from}} {{text}} {{to}}
+#: src/panel/public/page-settings.js:1058
+msgid "{{text}}; the {{count}} earlier turns (between turns {{from}}–{{to}}) are in a handoff note"
+msgstr ""
+
+#. Keep the placeholders: {{error}} {{kind}} {{time}}
+#: src/panel/public/page-now.js:91
+msgid "{{time}} failed ({{kind}}): {{error}}"
+msgstr ""
+
+#. Keep the placeholders: {{text}} {{time}} {{type}}
+#: src/panel/public/page-now.js:306
+msgid "{{time}}, {{type}}: {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{cached}} {{tokens}}
+#: src/panel/public/page-settings.js:1118
+msgid "{{tokens}} ({{cached}} from cache)"
+msgstr ""
+
+#. Keep the placeholders: {{tokens}} {{turns}}
+#: src/panel/public/page-now.js:267
+msgid "{{turns}} turns, about {{tokens}} tokens"
+msgstr ""
+
+#. Keep the placeholders: {{who}}
+#: src/panel/public/logmodel.js:734
+msgid "{{who}} · public chat"
+msgstr ""
+
+#. Keep the placeholders: {{who}}
+#: src/panel/public/logmodel.js:734
+msgid "{{who}} · whispered to it"
+msgstr ""
+
+#. Keep the placeholders: {{depth}} {{width}}
+#: src/panel/public/page-now.js:586
+msgid "{{width}}×{{depth}} blocks, north up"
+msgstr ""
+
+#. Keep the placeholders: {{n}} {{time}}
+#: src/panel/public/logview.js:592
+msgid "×{{n}}, last at {{time}}"
+msgstr ""
+
+#: src/panel/public/side.js:124
+msgid "“Automatic presence” is on: with no real players on the server and nothing on its hands, it went offline by itself when the time came. It comes back by itself when a real player joins, you send an instruction from the panel, or one of its reminders is due."
+msgstr ""
+
+#: src/panel/public/page-settings.js:730
+msgid "“When its name is called”: a public chat message wakes it only if it mentions its name or an alias; within the conversation window, follow-ups need no name. A message after the window without its name does not wake it and is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it."
 msgstr ""

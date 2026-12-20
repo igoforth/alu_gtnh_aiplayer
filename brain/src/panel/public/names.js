@@ -1,7 +1,19 @@
 // 物品的中文名：对话页把工具参数里的物品 id 写成名字用。
 // 问过的记着（查不到的也记着，不再问）；没问过的先用 id 顶着，攒一小会儿一起去问，问到了通知一声让页面重画。
 
+import { LANG } from './i18n.js'
 import { api, bus } from './ui.js'
+
+/**
+ * 服务器给的一样东西的名字 → 面板上写的：一个字符串（名字），或者 { name, en }（en 是英文名，有才给）。
+ * 英文面板有英文名就写英文名，不然写 name。认不出来的是 null。
+ */
+function shown(entry) {
+  if (typeof entry === 'string') return entry || null
+  if (entry === null || typeof entry !== 'object') return null
+  if (LANG === 'eng' && typeof entry.en === 'string' && entry.en) return entry.en
+  return typeof entry.name === 'string' && entry.name ? entry.name : null
+}
 
 /** "id/meta" → 名字；查不到的是 null。 */
 const known = new Map()
@@ -23,8 +35,9 @@ async function ask() {
   }
   let found = false
   for (const key of batch) {
-    known.set(key, names[key] ?? null)
-    if (names[key]) found = true
+    const name = shown(names[key])
+    known.set(key, name)
+    if (name) found = true
   }
   if (found) {
     namesVersion++

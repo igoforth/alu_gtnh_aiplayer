@@ -2,10 +2,11 @@
 // 现在后端只有一条线（main）；设计上是“对话”“干活”两条，各用各的模型、各有各的状态。例程和身体的任务挂在管身体的那条线下面。
 // 三种“在干活”分开写：模型（空闲 / 正在想第几步 / 在执行工具 / 接口故障）、例程（它写的后台脚本）、身体（游戏里的任务）。
 
+import { _ } from './i18n.js'
 import { actions, agentHint, agentLabel, bodyAgent, environmentOf, presenceOf, refresh, serverNow, state } from './data.js'
 import { foodIcon, heartIcon, playerHead } from './items.js'
 import { CLOSING_HINT, closingNow } from './logmodel.js'
-import { act, button, clock, compact, dimName, duration, h, num, pos, progressBar, put, taskName, toast } from './ui.js'
+import { LINK, act, button, clock, compact, dimName, duration, h, num, pos, progressBar, put, taskName, toast, withLink } from './ui.js'
 
 /** 模型一步想了这么久算“比平时久”（默认的接口超时是 120 秒）。 */
 export const SLOW_STEP_MS = 90_000
@@ -39,18 +40,24 @@ export function taskProgress(task) {
 export function modelState(agent) {
   const m = agent.model ?? {}
   const now = serverNow()
-  if (m.state === 'outage') return { tone: 'bad', text: '接口故障' }
+  if (m.state === 'outage') return { tone: 'bad', text: _('API outage') }
   if (m.state === 'thinking') {
     const since = m.since
     const slow = typeof since === 'number' && now - since > SLOW_STEP_MS
-    return { tone: slow ? 'warn' : 'think', text: m.step !== undefined ? `正在想第 ${m.step} 步` : '正在想', since, slow, ...(slow ? { hint: `这一步已经想了超过 ${SLOW_STEP_MS / 1000} 秒，比平时久：可能是接口慢，也可能卡住了（接口默认 120 秒超时）。` } : {}) }
+    return {
+      tone: slow ? 'warn' : 'think',
+      text: m.step !== undefined ? _('Thinking (step {{step}})', { step: m.step }) : _('Thinking now'),
+      since,
+      slow,
+      ...(slow ? { hint: _('This step has been thinking for over {{seconds}} seconds, longer than usual: the API may be slow, or it may be stuck (the API times out after 120 seconds by default).', { seconds: SLOW_STEP_MS / 1000 }) } : {}),
+    }
   }
-  if (m.state === 'tools') return { tone: 'tools', text: m.step !== undefined ? `在执行第 ${m.step} 步的工具` : '在执行工具' }
-  if (!m.provider && !m.model && state.overview && !state.overview.provider) return { tone: 'bad', text: '没配模型' }
+  if (m.state === 'tools') return { tone: 'tools', text: m.step !== undefined ? _('Running the tools of step {{step}}', { step: m.step }) : _('Running tools') }
+  if (!m.provider && !m.model && state.overview && !state.overview.provider) return { tone: 'bad', text: _('No model set up') }
   // 干活线这会儿没在想，可它开的任务、例程还在跑：一结束它自己会被叫醒接着做
-  if (agent.routine) return { tone: 'routine', text: '等例程跑完', hint: '这会儿没在想；例程一结束它自己会被叫醒接着做。' }
-  if ((agent.ownTasks ?? []).length > 0) return { tone: 'body', text: '等任务做完', hint: `这会儿没在想；它开的任务（${agent.ownTasks.join('、')}）一结束，它自己会被叫醒接着做。` }
-  return { tone: 'idle', text: '空闲' }
+  if (agent.routine) return { tone: 'routine', text: _('Waiting for the routine to finish'), hint: _('Not thinking right now; when the routine ends, it is woken by itself and carries on.') }
+  if ((agent.ownTasks ?? []).length > 0) return { tone: 'body', text: _('Waiting for tasks to finish'), hint: _('Not thinking right now; when the tasks it started ({{tasks}}) end, it is woken by itself and carries on.', { tasks: agent.ownTasks.join(_(', ')) }) }
+  return { tone: 'idle', text: _('Idle') }
 }
 
 function stateChip(s) {
@@ -69,14 +76,14 @@ function envBand() {
   const env = environmentOf()
   if (!state.status) return null
   if (env.tone === 'none') {
-    return h('a', { class: 'env-band none', href: '#settings/player', title: '到“设置 → 玩家”给这个服务器起个名字（比如“测试服”“正式服”），同时开着两个面板时不会认错' }, '这个服务器还没起名字')
+    return h('a', { class: 'env-band none', href: '#settings/player', title: _('Name this server under “Settings → Player” (say “Test server” or “Production server”), so two open panels are never mixed up') }, _('This server has no name yet'))
   }
   return h(
     'div',
-    { class: `env-band ${env.tone}`, role: 'note', 'aria-label': `这个面板接的是：${env.name}`, title: env.rules ? `这里的规矩：${env.rules}` : '这个面板接的服务器（名字在“设置 → 玩家”里改）' },
+    { class: `env-band ${env.tone}`, role: 'note', 'aria-label': _('This panel is connected to: {{server}}', { server: env.name }), title: env.rules ? _('Rules here: {{rules}}', { rules: env.rules }) : _('The server this panel is connected to (change its name under “Settings → Player”)') },
     h('span', { class: 'env-dot', 'aria-hidden': 'true' }),
     h('span', { class: 'env-name', text: env.name }),
-    env.rules ? h('a', { class: 'env-rules', href: '#settings/player', text: '规矩' }) : null,
+    env.rules ? h('a', { class: 'env-rules', href: '#settings/player', text: _('Rules') }) : null,
   )
 }
 
@@ -91,11 +98,11 @@ function playerCard() {
   const toggle = !connected
     ? null
     : online
-      ? button('下线', { class: 'small quiet', title: '让它离开游戏（背包和位置存进存档）' }, (btn) => {
-          if (!confirm(`让 ${name} 下线？它正在做的任务会中断。`)) return
-          act(btn, actions.despawn, '已让它下线').then(refresh)
+      ? button(_('Take offline'), { class: 'small quiet', title: _('Make it leave the game (its inventory and position are saved)') }, (btn) => {
+          if (!confirm(_('Take {{name}} offline? The task it is doing will be interrupted.', { name }))) return
+          act(btn, actions.despawn, _('Took it offline')).then(refresh)
         })
-      : button('上线', { class: 'small primary', title: '让它进入游戏' }, (btn) => act(btn, actions.spawn, '已让它上线').then(refresh))
+      : button(_('Bring online'), { class: 'small primary', title: _('Make it join the game') }, (btn) => act(btn, actions.spawn, _('Brought it online')).then(refresh))
   return h(
     'div',
     { class: 'pcard' },
@@ -108,27 +115,27 @@ function playerCard() {
         'div',
         { class: 'pcard-state' },
         !o
-          ? h('span', { class: 'muted', text: state.error ? '连不上大脑' : '…' })
+          ? h('span', { class: 'muted', text: state.error ? _('Cannot reach the brain') : '…' })
           : !connected
-            ? h('span', { class: 'state bad', text: o.bridge?.state === 'unconfigured' ? '游戏还没配置' : o.bridge?.state === 'connecting' ? '正在连游戏' : '游戏没连上' })
+            ? h('span', { class: 'state bad', text: o.bridge?.state === 'unconfigured' ? _('Game not configured yet') : o.bridge?.state === 'connecting' ? _('Connecting to the game') : _('Game not connected') })
             : online
-              ? [h('span', { class: 'state ok', text: '在线' }), h('span', { class: 'muted', text: where })]
+              ? [h('span', { class: 'state ok', text: _('Online') }), h('span', { class: 'muted', text: where })]
               : why === 'idle'
-                ? h('span', { class: 'state idle', title: '“自动上下线”开着：服务器上没有真人、它手上也没事，到时间就自己下线了。有真人进服、你在面板上发指令、它定的提醒到点时会自己回来。', text: '没人在，自己下线了' })
+                ? h('span', { class: 'state idle', title: _('“Automatic presence” is on: with no real players on the server and nothing on its hands, it went offline by itself when the time came. It comes back by itself when a real player joins, you send an instruction from the panel, or one of its reminders is due.'), text: _('Nobody around; went offline by itself') })
                 : why === 'owner'
-                  ? h('span', { class: 'state idle', title: '你在面板上点了“下线”。有人进服它也不会自己上来，要点“上线”。', text: '下线了（你点的）' })
-                  : h('span', { class: 'state warn', title: '你要它在线，可它不在游戏里：可能被踢了、掉线了。点“上线”叫它回来。', text: '不在线' }),
+                  ? h('span', { class: 'state idle', title: _('You clicked “Take offline” on the panel. It does not come back by itself when someone joins; click “Bring online”.'), text: _('Offline (your choice)') })
+                  : h('span', { class: 'state warn', title: _('You want it online, but it is not in the game: it may have been kicked or lost its connection. Click “Bring online” to call it back.'), text: _('Not online') }),
       ),
-      !online && why === 'idle' ? h('div', { class: 'pcard-note', text: '有人来会回来' }) : null,
+      !online && why === 'idle' ? h('div', { class: 'pcard-note', text: _('Back when someone comes') }) : null,
       online && live?.online
         ? h(
             'div',
-            { class: 'pcard-vitals', title: `血量 ${live.health ?? '?'} / ${live.maxHealth ?? 20}，饱食度 ${live.food ?? '?'} / 20` },
+            { class: 'pcard-vitals', title: _('Health {{health}} / {{maxHealth}}, food {{food}} / 20', { health: live.health ?? '?', maxHealth: live.maxHealth ?? 20, food: live.food ?? '?' }) },
             heartIcon(1),
             h('span', { class: live.health !== null && live.health <= 6 ? 'bad' : '', text: live.health === null ? '?' : String(Math.ceil(live.health)) }),
             foodIcon(1),
             h('span', { class: live.food !== null && live.food <= 6 ? 'bad' : '', text: live.food === null ? '?' : String(live.food) }),
-            live.settings?.invulnerable ? h('span', { class: 'chip', title: '不受伤害，怪物也不把它当目标', text: '无敌' }) : null,
+            live.settings?.invulnerable ? h('span', { class: 'chip', title: _('Takes no damage, and mobs do not target it'), text: _('Invulnerable') }) : null,
           )
         : null,
     ),
@@ -144,44 +151,51 @@ function modelPicker(agent) {
   // 这条线现在用的：后端给了就用它的（没给 id 的按显示名对），否则是全局的那个“当前模型”
   const byLabel = choices.find((c) => c.providerLabel === m.provider && c.label === m.model)
   const current = m.providerId && m.modelId ? `${m.providerId}/${m.modelId}` : byLabel ? `${byLabel.providerId}/${byLabel.modelId}` : o?.provider ? `${o.provider.id}/${o.provider.modelId}` : ''
-  const select = h('select', { class: 'model-pick', 'aria-label': `${agentLabel(agent)}用的模型`, title: '换了以后下一轮起生效，不用重启', disabled: choices.length === 0 })
-  if (current === '') select.append(h('option', { value: '', text: choices.length === 0 ? '还没配模型' : '还没选模型', selected: true }))
+  const select = h('select', { class: 'model-pick', 'aria-label': _('Model used by {{line}}', { line: agentLabel(agent) }), title: _('A change takes effect from the next turn; no restart needed'), disabled: choices.length === 0 })
+  if (current === '') select.append(h('option', { value: '', text: choices.length === 0 ? _('No model set up yet') : _('No model chosen yet'), selected: true }))
   for (const c of choices) select.append(h('option', { value: `${c.providerId}/${c.modelId}`, text: `${c.providerLabel} / ${c.label}`, selected: `${c.providerId}/${c.modelId}` === current }))
   select.addEventListener('change', async () => {
     const [providerId, modelId] = select.value.split('/')
     if (!providerId || !modelId) return
     const chosen = select.selectedOptions[0]?.textContent ?? ''
-    await act(select, () => actions.useModel(agent.agent, providerId, modelId), `${agentLabel(agent)}换成了 ${chosen}，下一轮起生效`)
+    await act(select, () => actions.useModel(agent.agent, providerId, modelId), _('{{line}} now uses {{model}}, from the next turn', { line: agentLabel(agent), model: chosen }))
     select.blur()
     refresh()
   })
   return select
 }
 
+/** 上一个例程怎么结束的：接在句子中间，小写。 */
+const LAST_RUN_STATES = { done: _('finished'), failed: _('stopped on an error'), stopped: _('was stopped'), limit: _('stopped at the limit') }
+/** 会跳的“在跑 12 秒”“在等回答 3 分 05 秒”“已经 2 分 10 秒”：data-label 是前面那半，tickClocks 每秒接上时长。 */
+const RUNNING_FOR = _('Running for')
+const WAITING_FOR_ANSWER = _('Waiting for an answer')
+const LOST_FOR = _('for')
+
 function routineRow(agent) {
   const r = agent.routine
   if (!r) {
     const last = agent.lastRoutine
-    return h('div', { class: 'lane-row' }, h('span', { class: 'lane-name', text: '例程' }), h('span', { class: 'lane-main muted', text: last ? `没有在跑的（上一个 ${last.id} ${{ done: '跑完了', failed: '出错停了', stopped: '被停掉了', limit: '到上限停了' }[last.status] ?? last.status}）` : '没有在跑的' }))
+    return h('div', { class: 'lane-row' }, h('span', { class: 'lane-name', text: _('Routine') }), h('span', { class: 'lane-main muted', text: last ? _('None running (last: {{id}}, {{status}})', { id: last.id, status: LAST_RUN_STATES[last.status] ?? last.status }) : _('None running') }))
   }
   const now = serverNow()
   const over = typeof r.limitMs === 'number' && now - r.startedAt > r.limitMs * 0.9
   return h(
     'div',
     { class: 'lane-row active' },
-    h('span', { class: 'lane-name', text: '例程' }),
+    h('span', { class: 'lane-name', text: _('Routine') }),
     h(
       'div',
       { class: 'lane-main' },
-      h('div', { class: 'lane-line' }, h('span', { class: 'mono', text: r.id }), h('span', { class: 'lane-title', title: r.name, text: r.name || '（没有名字）' })),
+      h('div', { class: 'lane-line' }, h('span', { class: 'mono', text: r.id }), h('span', { class: 'lane-title', title: r.name, text: r.name || _('(no name)') })),
       h(
         'div',
         { class: 'lane-sub' },
-        h('span', { class: `state ${over ? 'warn' : 'routine'}`, 'data-since': r.startedAt, 'data-label': '在跑', text: `在跑 ${duration(Math.max(0, now - r.startedAt))}` }),
-        h('span', { class: 'muted', text: `${num(r.calls)} 次调用${r.errors > 0 ? ` · ${r.errors} 次出错` : ''}` }),
+        h('span', { class: `state ${over ? 'warn' : 'routine'}`, 'data-since': r.startedAt, 'data-label': RUNNING_FOR, text: `${RUNNING_FOR} ${duration(Math.max(0, now - r.startedAt))}` }),
+        h('span', { class: 'muted', text: [r.calls === 1 ? _('1 call') : _('{{n}} calls', { n: num(r.calls) }), r.errors > 0 ? (r.errors === 1 ? _('1 failed') : _('{{n}} failed', { n: r.errors })) : null].filter(Boolean).join(' · ') }),
       ),
     ),
-    button('停', { class: 'small danger', title: '停掉这个例程；它正在做的任务也取消，模型会被叫醒看结果' }, (btn) => act(btn, actions.stopRoutine, '已停止例程').then(refresh)),
+    button(_('Stop routine'), { class: 'small danger', title: _('Stop this routine; the task it is doing is canceled too, and the model is woken to see the result') }, (btn) => act(btn, actions.stopRoutine, _('Routine stopped')).then(refresh)),
   )
 }
 
@@ -193,9 +207,9 @@ function bodyRow(agent) {
     return h(
       'div',
       { class: 'lane-row' },
-      h('span', { class: 'lane-name', text: '身体' }),
-      h('span', { class: 'lane-main muted', text: body.error ? `看不到（${body.error}）` : queue.length > 0 ? `排着 ${queue.length} 个任务` : '没有任务' }),
-      queue.length > 0 ? button('取消', { class: 'small danger' }, (btn) => act(btn, () => actions.cancelTask(), '已取消').then(refresh)) : null,
+      h('span', { class: 'lane-name', text: _('Body') }),
+      h('span', { class: 'lane-main muted', text: body.error ? _('Cannot see it ({{error}})', { error: body.error }) : queue.length > 0 ? (queue.length === 1 ? _('1 task queued') : _('{{n}} tasks queued', { n: queue.length })) : _('No tasks') }),
+      queue.length > 0 ? button(_('Cancel'), { class: 'small danger' }, (btn) => act(btn, () => actions.cancelTask(), _('Canceled')).then(refresh)) : null,
     )
   }
   const ratio = taskProgress(task)
@@ -204,7 +218,7 @@ function bodyRow(agent) {
   return h(
     'div',
     { class: 'lane-row active' },
-    h('span', { class: 'lane-name', text: '身体' }),
+    h('span', { class: 'lane-name', text: _('Body') }),
     h(
       'div',
       { class: 'lane-main' },
@@ -213,11 +227,11 @@ function bodyRow(agent) {
       h(
         'div',
         { class: 'lane-sub' },
-        stale > STALE_TASK_MS ? h('span', { class: 'state warn', title: `任务进度已经 ${duration(stale)}没动（身体报的进度一直是同一个数），可能卡住了。可以取消它。`, text: `进度 ${duration(stale)}没动` }) : p?.phase ? h('span', { class: 'muted', text: p.phase }) : null,
-        queue.length > 0 ? h('span', { class: 'muted', text: `后面排着 ${queue.length} 个` }) : null,
+        stale > STALE_TASK_MS ? h('span', { class: 'state warn', title: _('The task has made no progress for {{time}} (the body keeps reporting the same number); it may be stuck. You can cancel it.', { time: duration(stale) }), text: _('No progress for {{time}}', { time: duration(stale) }) }) : p?.phase ? h('span', { class: 'muted', text: p.phase }) : null,
+        queue.length > 0 ? h('span', { class: 'muted', text: queue.length === 1 ? _('1 more queued') : _('{{n}} more queued', { n: queue.length }) }) : null,
       ),
     ),
-    button('取消', { class: 'small danger', title: '取消这个任务（排着队的不动）' }, (btn) => act(btn, () => actions.cancelTask(task.id), '已取消').then(refresh)),
+    button(_('Cancel'), { class: 'small danger', title: _('Cancel this task (queued ones stay)') }, (btn) => act(btn, () => actions.cancelTask(task.id), _('Canceled')).then(refresh)),
   )
 }
 
@@ -228,9 +242,9 @@ function waitingRow(agent) {
   return h(
     'div',
     { class: 'waiting', role: 'status' },
-    h('div', { class: 'waiting-head' }, h('span', { class: 'state warn', 'data-since': w.since, 'data-label': '在等回答', text: `在等回答 ${duration(Math.max(0, serverNow() - w.since))}` })),
+    h('div', { class: 'waiting-head' }, h('span', { class: 'state warn', 'data-since': w.since, 'data-label': WAITING_FOR_ANSWER, text: `${WAITING_FOR_ANSWER} ${duration(Math.max(0, serverNow() - w.since))}` })),
     h('div', { class: 'waiting-text', text: w.text }),
-    h('div', { class: 'hint' }, '在', h('a', { href: '#chat', text: '对话页' }), '回它一句，对话线会带话过去。'),
+    h('div', { class: 'hint' }, ...withLink(_('Reply on the {{page}} and the talk line passes it on.', { page: LINK }), h('a', { href: '#chat', text: _('Chat page') }))),
   )
 }
 
@@ -240,19 +254,24 @@ function lineCard(agent, ownsBody, alone) {
   const turn = agent.turn
   const extra = []
   if (m.state === 'outage' && m.outage) {
-    extra.push(h('div', { class: 'lane-note bad', text: `连着失败 ${m.outage.failures} 次，${clock(m.outage.nextRetryAt)} 再试` }))
+    const retry = clock(m.outage.nextRetryAt)
+    extra.push(h('div', { class: 'lane-note bad', text: m.outage.failures === 1 ? _('Failed once; retrying at {{time}}', { time: retry }) : _('Failed {{n}} times in a row; retrying at {{time}}', { n: m.outage.failures, time: retry }) }))
   } else if (turn) {
     const closing = closingNow(turn)
-    extra.push(h('div', { class: 'lane-note muted', title: closing ? CLOSING_HINT : (turn.about ?? ''), text: `第 ${turn.id} 轮${turn.maxSteps ? ` · 已 ${turn.steps ?? 0}/${turn.maxSteps} 步` : ''}${closing ? ' · 到了上限，在收尾' : ''}${turn.about ? ` · ${turn.about}` : ''}` }))
+    const text = [_('Turn {{turn}}', { turn: turn.id }), turn.maxSteps ? _('{{steps}}/{{max}} steps', { steps: turn.steps ?? 0, max: turn.maxSteps }) : null, closing ? _('at the limit, wrapping up') : null, turn.about].filter(Boolean).join(' · ')
+    extra.push(h('div', { class: 'lane-note muted', title: closing ? CLOSING_HINT : (turn.about ?? ''), text }))
   }
-  if (agent.pending > 0) extra.push(h('div', { class: 'lane-note muted', text: `还有 ${agent.pending} 件事排着等它` }))
+  if (agent.pending > 0) extra.push(h('div', { class: 'lane-note muted', text: agent.pending === 1 ? _('1 more thing is waiting for it') : _('{{n}} more things are waiting for it', { n: agent.pending }) }))
   // 对话线派出去的子思维：在想的有几个（详情在“现在”页）
   const helpers = agent.agent === 'talk' ? (state.status?.helpers?.running ?? []) : []
-  if (helpers.length > 0) extra.push(h('a', { class: 'lane-note helper-note', href: '#now', title: helpers.map((r) => `${r.id}：${r.task.split('\n', 1)[0]}`).join('\n'), text: `子思维在想 ${helpers.length} 个：${helpers.map((r) => `${r.id} 第 ${r.steps + (r.thinkingSince !== undefined ? 1 : 0)} 步`).join('、')}` }))
+  if (helpers.length > 0) {
+    const steps = helpers.map((r) => _('{{id}} step {{step}}', { id: r.id, step: r.steps + (r.thinkingSince !== undefined ? 1 : 0) })).join(_(', '))
+    extra.push(h('a', { class: 'lane-note helper-note', href: '#now', title: helpers.map((r) => _('{{id}}: {{task}}', { id: r.id, task: r.task.split('\n', 1)[0] })).join('\n'), text: _('Helpers thinking ({{n}}): {{steps}}', { n: helpers.length, steps }) }))
+  }
   return h(
     'section',
     { class: `line-card agent-${agent.agent}`, 'aria-label': agentLabel(agent) },
-    h('div', { class: 'line-head' }, h('span', { class: 'line-name', title: agentHint(agent), text: alone ? '模型' : agentLabel(agent) }), stateChip(s)),
+    h('div', { class: 'line-head' }, h('span', { class: 'line-name', title: agentHint(agent), text: alone ? _('Model') : agentLabel(agent) }), stateChip(s)),
     modelPicker(agent),
     extra,
     waitingRow(agent),
@@ -268,17 +287,22 @@ function stopAll() {
   const helpers = state.status?.helpers?.running?.length ?? 0
   const busy = helpers > 0 || working.some((a) => a.routine || a.body?.task || (a.body?.queue ?? []).length > 0 || (state.status?.source === 'status' && (a.model?.state === 'thinking' || a.model?.state === 'tools')))
   return button(
-    '全部停下',
+    _('Stop everything'),
     {
       class: `stop-all${busy ? ' armed' : ''}`,
       disabled: !busy,
-      title: busy ? '让一切停下：打断干活的那条线正在想的那一步，停掉例程，取消身体正在做的和排着队的全部任务，停掉在想的子思维（它们想到的照样交回对话线）' : '现在没有在跑的东西',
+      title: busy ? _('Stop everything: interrupt the step the work line is thinking about, stop the routine, cancel every task the body is doing or has queued, and stop the helpers that are thinking (what they have worked out is still handed back to the talk line)') : _('Nothing is running right now'),
     },
     (btn) =>
       act(btn, actions.stopAll).then((res) => {
         if (!res) return
-        const did = [res.turn ? '打断了正在想的那一步' : '', res.routine ? `停了例程${typeof res.routine === 'string' && res.routine !== '例程' ? ` ${res.routine}` : ''}` : '', res.tasks > 0 ? `取消了 ${res.tasks} 个任务` : '', res.helpers > 0 ? `停了 ${res.helpers} 个子思维` : ''].filter(Boolean)
-        toast(did.length > 0 ? `已停下：${did.join('，')}` : '没有要停的')
+        const did = [
+          res.turn ? _('interrupted the step it was thinking about') : '',
+          res.routine ? (typeof res.routine === 'string' && res.routine !== '例程' ? _('stopped routine {{id}}', { id: res.routine }) : _('stopped the routine')) : '',
+          res.tasks > 0 ? (res.tasks === 1 ? _('canceled 1 task') : _('canceled {{n}} tasks', { n: res.tasks })) : '',
+          res.helpers > 0 ? (res.helpers === 1 ? _('stopped 1 helper') : _('stopped {{n}} helpers', { n: res.helpers })) : '',
+        ].filter(Boolean)
+        toast(did.length > 0 ? _('Stopped: {{what}}', { what: did.reduce((earlier, next) => _('{{earlier}}, {{next}}', { earlier, next })) }) : _('Nothing to stop'))
         refresh()
       }),
   )
@@ -291,17 +315,24 @@ function foot() {
   const u = o.usage?.today
   const limit = o.usage?.dailyTokenLimit ?? 0
   const used = u ? u.inputTokens + u.outputTokens : 0
-  const bridgeText = b.state === 'connected' ? '已连接' : b.state === 'connecting' ? '连接中' : b.state === 'unconfigured' ? '还没配置' : '未连接'
+  const bridgeText = b.state === 'connected' ? _('Connected') : b.state === 'connecting' ? _('Connecting now') : b.state === 'unconfigured' ? _('Not configured yet') : _('Not connected')
+  const usage = u ? { calls: num(u.calls), input: num(u.inputTokens), cached: num(u.cacheReadTokens ?? 0), output: num(u.outputTokens), limit: num(limit) } : undefined
   return h(
     'div',
     { class: 'side-foot' },
-    h('div', { class: 'foot-row', title: b.lastError && b.state !== 'connected' ? b.lastError : (b.address ?? '') }, h('span', { class: 'muted', text: '游戏' }), h('span', { class: `state ${b.state === 'connected' ? 'ok' : b.state === 'connecting' ? 'warn' : 'bad'}`, text: bridgeText }), o.server?.tps !== undefined && o.server?.tps !== null ? h('span', { class: 'muted', text: `TPS ${o.server.tps}` }) : null),
+    h('div', { class: 'foot-row', title: b.lastError && b.state !== 'connected' ? b.lastError : (b.address ?? '') }, h('span', { class: 'muted', text: _('Game') }), h('span', { class: `state ${b.state === 'connected' ? 'ok' : b.state === 'connecting' ? 'warn' : 'bad'}`, text: bridgeText }), o.server?.tps !== undefined && o.server?.tps !== null ? h('span', { class: 'muted', text: `TPS ${o.server.tps}` }) : null),
     u
       ? h(
           'div',
-          { class: 'foot-row', title: `今天调了 ${num(u.calls)} 次模型，输入 ${num(u.inputTokens)}（其中缓存 ${num(u.cacheReadTokens ?? 0)}）、输出 ${num(u.outputTokens)} token${limit > 0 ? `；每日上限 ${num(limit)}` : ''}` },
-          h('span', { class: 'muted', text: '今日' }),
-          h('span', { text: `${num(u.calls)} 次调用 · ${compact(used)} token` }),
+          {
+            class: 'foot-row',
+            title:
+              limit > 0
+                ? _('Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}; daily limit {{limit}}', usage)
+                : _('Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}', usage),
+          },
+          h('span', { class: 'muted', text: _('Used today') }),
+          h('span', { text: [u.calls === 1 ? _('1 call') : _('{{n}} calls', { n: num(u.calls) }), _('{{n}} tokens', { n: compact(used) })].join(' · ') }),
           limit > 0 ? h('span', { class: used > limit * 0.9 ? 'bad' : 'muted', text: `/ ${compact(limit)}` }) : null,
         )
       : null,
@@ -313,9 +344,9 @@ function lostBanner() {
   return h(
     'div',
     { class: 'lost', role: 'alert' },
-    h('strong', { text: '连不上大脑进程' }),
-    h('span', { 'data-since': state.lostAt, 'data-label': '已经', text: `已经 ${duration(Math.max(0, serverNow() - state.lostAt))}` }),
-    h('p', { text: '它可能没在运行，或者这台电脑到它的网络断了。下面是断开前最后看到的样子；连上以后会自己恢复。' }),
+    h('strong', { text: _('Cannot reach the brain process') }),
+    h('span', { 'data-since': state.lostAt, 'data-label': LOST_FOR, text: `${LOST_FOR} ${duration(Math.max(0, serverNow() - state.lostAt))}` }),
+    h('p', { text: _('It may not be running, or the network between this computer and it is down. Below is how things looked just before the connection dropped; it recovers by itself once reconnected.') }),
   )
 }
 
@@ -330,8 +361,8 @@ export function renderSide(root, footRoot) {
     envBand(),
     state.lostAt !== null ? lostBanner() : null,
     playerCard(),
-    h('div', { class: 'lines-head' }, h('span', { class: 'side-label', text: agents.length > 1 ? '两条线' : '它在干什么' }), stopAll()),
-    ...(agents.length === 0 ? [h('p', { class: 'muted pad', text: state.error ? `连不上大脑进程：${state.error}` : '正在问大脑…' })] : agents.map((a) => lineCard(a, a === owner, agents.length === 1))),
+    h('div', { class: 'lines-head' }, h('span', { class: 'side-label', text: agents.length > 1 ? _('Both lines') : _('What it is doing') }), stopAll()),
+    ...(agents.length === 0 ? [h('p', { class: 'muted pad', text: state.error ? _('Cannot reach the brain process: {{error}}', { error: state.error }) : _('Asking the brain…') })] : agents.map((a) => lineCard(a, a === owner, agents.length === 1))),
   )
   put(footRoot, foot())
 }

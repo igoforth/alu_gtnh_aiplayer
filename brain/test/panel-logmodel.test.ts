@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
+import { panelModule } from './panel-module.ts'
 
 type Json = Record<string, any>
 interface LogModel {
@@ -15,7 +16,7 @@ interface LogModel {
   closingNow(turn: Json): boolean
 }
 // 面板的脚本是浏览器里直接跑的 JS（没有类型声明），这里按地址载入
-const model = (await import(new URL('../src/panel/public/logmodel.js', import.meta.url).href)) as LogModel
+const model = await panelModule<LogModel>('logmodel.js')
 
 let nextId = 1
 let clock = 1_000_000
