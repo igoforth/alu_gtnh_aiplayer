@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { it } from 'node:test'
+import { it } from 'vitest'
 import { runTool, schemaForModel } from '../src/tools/index.ts'
 import type { Tool, ToolContext } from '../src/tools/index.ts'
 import { useLocalNames } from '../src/tools/format.ts'
@@ -10,7 +10,7 @@ it('the real tool dispatcher preserves an explicitly native JSON payload and Eng
     get: (id) => id === 'minecraft:coal' ? { name: '煤', en: 'Coal' } : undefined,
     byEnglishName: () => undefined,
   })
-  t.after(() => useLocalNames(undefined))
+  t.onTestFinished(() => useLocalNames(undefined))
   const native = JSON.parse('{"schemaVersion":1,"recipes":{"r":{"inputs":[{"id":"minecraft:coal","name":"Coal","amount":1,"kind":"item"}]}},"metadata":{"future":"4","optional":null},"__proto__":{"testMarker":true}}')
   const tool: Tool = {
     name: 'native_payload_test', description: 'Return the supplied interchange data.', rawData: true,
@@ -31,7 +31,7 @@ it('ordinary tool data still uses local display names and drops undeclared argum
     get: (id) => id === 'minecraft:coal' ? { name: '煤', en: 'Coal' } : undefined,
     byEnglishName: () => undefined,
   })
-  t.after(() => useLocalNames(undefined))
+  t.onTestFinished(() => useLocalNames(undefined))
   const tool: Tool = {
     name: 'ordinary_payload_test', description: 'Return an ordinary observation.', inputSchema: obj({ limit: int() }),
     async run(_ctx, input) { return { content: 'Observed.', data: { input, item: { id: 'minecraft:coal', name: 'Coal' } } } },

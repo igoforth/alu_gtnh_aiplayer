@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { eventLine, fromBridgeEvent } from '../src/agent/events.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
@@ -24,14 +24,14 @@ import { tmpDir } from './helpers.ts'
 
 const NOW = 1_800_000_000_000
 
-function setup(t: { after(fn: () => void): void }, opts: { names?: boolean } = {}) {
+function setup(t: { onTestFinished(fn: () => void): void }, opts: { names?: boolean } = {}) {
   const tmp = tmpDir()
-  t.after(tmp.cleanup)
+  t.onTestFinished(tmp.cleanup)
   if (opts.names) {
     writeRecipeFixture(tmp.dir)
     const packdata = loadPackData(tmp.dir)
     useLocalNames(packdata.items)
-    t.after(() => {
+    t.onTestFinished(() => {
       useLocalNames(undefined)
       packdata.recipes?.close()
     })
@@ -299,10 +299,10 @@ describe('中文名：服务器回来的东西按本地物品表叫名字', () =
 
 describe('中文名：只有英文名、或者只有 id 的地方', () => {
   /** 一张小物品表：箱子另有一条“任何 meta”的同名条目（真实的物品表里配方引用过的物品都有），管道和机器是 GregTech 的。 */
-  function names(t: { after(fn: () => void): void }) {
+  function names(t: { onTestFinished(fn: () => void): void }) {
     const s = setup(t)
     const dir = tmpDir()
-    t.after(dir.cleanup)
+    t.onTestFinished(dir.cleanup)
     const items = [
       { id: 'minecraft:chest', meta: 0, name: '箱子', en: 'Chest' },
       { id: 'minecraft:chest', meta: 32767, name: '箱子', en: 'Chest' },
@@ -316,7 +316,7 @@ describe('中文名：只有英文名、或者只有 id 的地方', () => {
     ]
     fs.writeFileSync(path.join(dir.dir, 'items.jsonl'), items.map((i) => JSON.stringify(i)).join('\n'))
     useLocalNames(loadPackData(dir.dir).items)
-    t.after(() => useLocalNames(undefined))
+    t.onTestFinished(() => useLocalNames(undefined))
     return s
   }
 
@@ -392,7 +392,7 @@ describe('主人指着说', () => {
 
   it('模型被叫醒时看到的消息里就有这一行，不用再问他指的是哪个', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(reply(''))
     h.agent.handleBridgeEvent({ event: 'chat', seq: 1, time: Date.now(), data: { player: 'Steve', uuid: 'u', message: 'Alu 这个箱子里有什么', isBot: false, speaker: VIEW } })
     await h.agent.whenIdle()

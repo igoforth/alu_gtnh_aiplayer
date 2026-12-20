@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { after, before, beforeEach, describe, it } from 'node:test'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import { LlmError, createClient } from '../src/llm/index.ts'
 import type { GenerateRequest, Message, ToolSpec } from '../src/llm/index.ts'
 import { freePort, openaiConfig, user } from './helpers.ts'
@@ -26,10 +26,10 @@ async function failure(p: Promise<unknown>): Promise<LlmError> {
 
 describe('OpenAI 兼容适配器', () => {
   const llm = new MockLlm()
-  before(async () => {
+  beforeAll(async () => {
     await llm.start()
   })
-  after(() => llm.stop())
+  afterAll(() => llm.stop())
   beforeEach(() => {
     llm.requests.length = 0
   })

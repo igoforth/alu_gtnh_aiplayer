@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
@@ -51,7 +51,7 @@ function screen(state: { autoOutput: boolean; coverOpen: boolean; mode: string; 
   }
 }
 
-function setup(t: { after(fn: () => void): void }): AgentHarness & { state: Parameters<typeof screen>[0] } {
+function setup(t: { onTestFinished(fn: () => void): void }): AgentHarness & { state: Parameters<typeof screen>[0] } {
   const tmp = tmpDir()
   // 一小份本地资料：只为了流体有中文名（熔融钢）
   const dir = path.join(tmp.dir, 'packdata')
@@ -62,7 +62,7 @@ function setup(t: { after(fn: () => void): void }): AgentHarness & { state: Para
   const packdata = loadPackData(dir)
   useLocalNames(packdata.items, packdata.fluids)
   const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir, packdata }), packdata })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await h.agent.stop()
     useLocalNames(undefined)
     packdata.recipes?.close()

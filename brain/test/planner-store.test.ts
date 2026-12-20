@@ -1,4 +1,4 @@
-import test from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { readFile, readdir, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -23,7 +23,7 @@ function artifact(index = 0): PlannerRecordInput {
 
 test('saved analyses survive restart, keep native tail fields, and are independent snapshots', async (t) => {
   const { dir, cleanup } = tmpDir('planner-store-')
-  t.after(cleanup)
+  t.onTestFinished(cleanup)
   const store = new PlannerStore(dir)
   const input = artifact()
   const first = await store.save(input)
@@ -44,7 +44,7 @@ test('saved analyses survive restart, keep native tail fields, and are independe
 
 test('listing concurrent saved alternatives pages through every record after restart', async (t) => {
   const { dir, cleanup } = tmpDir('planner-pages-')
-  t.after(cleanup)
+  t.onTestFinished(cleanup)
   const store = new PlannerStore(dir)
   const saved = await Promise.all(Array.from({ length: 13 }, (_, i) => store.save(artifact(i))))
   await writeFile(path.join(dir, '.interrupted-write.tmp'), '{partial')
@@ -68,7 +68,7 @@ test('listing concurrent saved alternatives pages through every record after res
 
 test('IDs never open caller-selected paths or symlink targets', async (t) => {
   const { dir, cleanup } = tmpDir('planner-paths-')
-  t.after(cleanup)
+  t.onTestFinished(cleanup)
   const store = new PlannerStore(path.join(dir, 'records'))
   const saved = await store.save(artifact())
   for (const id of ['../secret', '/etc/passwd', saved.id + '.json', saved.id + '/x', '.', 'pp_' + 'A'.repeat(32)]) {
@@ -86,7 +86,7 @@ test('IDs never open caller-selected paths or symlink targets', async (t) => {
 
 test('bad numeric data, broken records and nonexistent parents produce explicit errors, not partial successes', async (t) => {
   const { dir, cleanup } = tmpDir('planner-invalid-')
-  t.after(cleanup)
+  t.onTestFinished(cleanup)
   const store = new PlannerStore(dir)
   await assert.rejects(store.save({ ...artifact(), report: { rate: NaN } }), { code: 'invalid_json' })
   assert.equal((await store.list()).total, 0)
@@ -105,7 +105,7 @@ test('bad numeric data, broken records and nonexistent parents produce explicit 
 
 test('listing large analyses returns only compact directory metadata while export retains every report entry', async (t) => {
   const { dir, cleanup } = tmpDir('planner-compact-directory-')
-  t.after(cleanup)
+  t.onTestFinished(cleanup)
   const store = new PlannerStore(dir)
   const name = 'Large factory '.repeat(50)
   const nodes = Array.from({ length: 600 }, (_, i) => ({ id: `machine-${i}`, notes: `node-detail-${i}` }))
@@ -156,7 +156,7 @@ test('listing large analyses returns only compact directory metadata while expor
 
 test('directory failure messages are labeled previews and the full error remains readable', async (t) => {
   const { dir, cleanup } = tmpDir('planner-error-preview-')
-  t.after(cleanup)
+  t.onTestFinished(cleanup)
   const store = new PlannerStore(dir)
   const message = 'engine failure detail '.repeat(100)
   const saved = await store.save({ ...artifact(), outcome: 'failed', explanation: { status: 'failed' },

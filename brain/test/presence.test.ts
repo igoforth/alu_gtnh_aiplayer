@@ -4,7 +4,7 @@
 // 它和大脑别处怎么接（面板指令、提醒、重启、被踢）在 e2e.test.ts 的“自动上下线”那条里走真的进程。
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { Presence } from '../src/agent/presence.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import type { PresenceSettings } from '../src/agent/presence.ts'

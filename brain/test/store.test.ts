@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { lineOf } from '../src/agent/lines.ts'
 import { ReminderScheduler, reminderEvent } from '../src/agent/reminders.ts'
 import { ActivityLog } from '../src/store/activity-log.ts'
@@ -21,7 +21,7 @@ const mode = (file: string) => fs.statSync(file).mode & 0o777
 describe('数据目录', () => {
   it('目录权限 700，里面每个文件权限 600', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const dir = path.join(tmp.dir, 'data')
     fs.mkdirSync(dir, { mode: 0o755 }) // 之前被别的方式建成了 755
     ensureDir(dir)
@@ -44,7 +44,7 @@ describe('数据目录', () => {
 
   it('配置文件被手改坏时，进程照样能起来，坏文件留底', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'config.json'), '{ "panel": { "port": 9000, ')
     const config = new ConfigStore(tmp.dir)
     assert.equal(config.get().panel.port, 28765)
@@ -53,7 +53,7 @@ describe('数据目录', () => {
 
   it('配置里类型不对的字段退回默认值，其余字段保留', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(
       path.join(tmp.dir, 'config.json'),
       JSON.stringify({
@@ -76,7 +76,7 @@ describe('数据目录', () => {
 
   it('旧配置（一个服务商只有一个模型）自动转成新格式：原来的模型成了这个服务商下面的第一个模型，调用时用的设置和以前一模一样；原文件留了底', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const file = path.join(tmp.dir, 'config.json')
     const old = JSON.stringify({
       version: 1,
@@ -146,7 +146,7 @@ describe('数据目录', () => {
 
   it('只有一条线时的配置自动补上对话线的那几项：两条线用的都是原来选的模型，对话线有自己的步数上限和历史压缩阈值；原文件留了底；主人改过的旧人设清空并说明原文在哪', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const file = path.join(tmp.dir, 'config.json')
     const providers = [
       { id: 'main', label: '主力', kind: 'openai-chat', baseUrl: 'https://api.example.com/v1', apiKey: 'sk-key-123456', models: [{ id: 'a', name: 'gpt-a', label: '' }, { id: 'b', name: 'gpt-b', label: '快的' }] },
@@ -200,8 +200,8 @@ describe('数据目录', () => {
   it('没改过人设的旧配置升上来：没有要说明的事；全新的数据目录不留底', (t) => {
     const tmp = tmpDir()
     const fresh = tmpDir()
-    t.after(tmp.cleanup)
-    t.after(fresh.cleanup)
+    t.onTestFinished(tmp.cleanup)
+    t.onTestFinished(fresh.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'config.json'), JSON.stringify({ version: 2, bot: { systemPrompt: '' } }))
     assert.deepEqual(new ConfigStore(tmp.dir).upgradeNotes, [])
     assert.ok(fs.existsSync(path.join(tmp.dir, 'config.json.v2.bak')))
@@ -211,7 +211,7 @@ describe('数据目录', () => {
 
   it('当前用的模型不在了（手改配置改坏了）：改用这个服务商下面的第一个；一处写坏的模型不连累整个服务商和它的 key', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(
       path.join(tmp.dir, 'config.json'),
       JSON.stringify({
@@ -229,8 +229,8 @@ describe('数据目录', () => {
   it('对话窗口默认 5 分钟（说过话以后隔一两分钟再说，不用再叫名字）；配置文件里已经存着的值不动', (t) => {
     const fresh = tmpDir()
     const existing = tmpDir()
-    t.after(fresh.cleanup)
-    t.after(existing.cleanup)
+    t.onTestFinished(fresh.cleanup)
+    t.onTestFinished(existing.cleanup)
     assert.equal(new ConfigStore(fresh.dir).get().bot.wake.conversationWindowSec, 300)
     // 以前的版本默认 60 秒，并且已经把 60 写进了配置文件：主人没改过，也不替他改
     fs.writeFileSync(path.join(existing.dir, 'config.json'), JSON.stringify({ bot: { wake: { mode: 'mention', conversationWindowSec: 60 } } }))
@@ -240,8 +240,8 @@ describe('数据目录', () => {
   it('每轮最多调模型的次数默认 60（查配方、找材料的目标要走很多步，干活时新到的话也接在这一轮里）；配置文件里已经存着的值不动', (t) => {
     const fresh = tmpDir()
     const existing = tmpDir()
-    t.after(fresh.cleanup)
-    t.after(existing.cleanup)
+    t.onTestFinished(fresh.cleanup)
+    t.onTestFinished(existing.cleanup)
     assert.equal(new ConfigStore(fresh.dir).get().bot.limits.maxSteps, 60)
     fs.writeFileSync(path.join(existing.dir, 'config.json'), JSON.stringify({ bot: { limits: { maxSteps: 16 } } }))
     assert.equal(new ConfigStore(existing.dir).get().bot.limits.maxSteps, 16)
@@ -249,7 +249,7 @@ describe('数据目录', () => {
 
   it('环境变量覆盖面板和 bridge 的地址，但不写回配置文件', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const config = new ConfigStore(
       tmp.dir,
       overridesFromEnv({ AIPLAYER_PANEL_HOST: '0.0.0.0', AIPLAYER_PANEL_PORT: '9001', AIPLAYER_BRIDGE_PORT: '26000', AIPLAYER_BRIDGE_TOKEN_FILE: '/tmp/token.txt' }),
@@ -276,7 +276,7 @@ describe('数据目录', () => {
 describe('记忆、历史、用量', () => {
   it('记忆重启后还在；超过总长度上限时拒绝写入', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const a = new MemoryStore(tmp.dir, () => 50)
     a.set('home:base', '(0,64,0) 仓库')
     assert.throws(() => a.set('long', 'x'.repeat(60)), /memory is full/)
@@ -289,7 +289,7 @@ describe('记忆、历史、用量', () => {
 
   it('历史重启后还在，轮的编号接着往下排', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const a = new HistoryStore(tmp.dir)
     a.appendTurn({ id: a.newTurnId(), startedAt: 5, messages: [{ role: 'user', content: [{ type: 'text', text: 'one' }] }] })
     a.replace('summary so far', a.get().turns)
@@ -303,7 +303,7 @@ describe('记忆、历史、用量', () => {
 
   it('用量按天累计，换了一天从零开始', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const day1 = new Date(2026, 10, 10, 23, 50).getTime()
     const day2 = new Date(2026, 10, 11, 0, 10).getTime()
     const u = new UsageStore(tmp.dir)
@@ -317,7 +317,7 @@ describe('记忆、历史、用量', () => {
 
   it('活动日志重启后能看到之前的记录，编号接着往下排', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const a = new ActivityLog(tmp.dir)
     a.add({ kind: 'chat', who: 'Steve', text: 'hello' })
     a.add({ kind: 'say', who: 'Alu', text: 'hi' })
@@ -330,9 +330,9 @@ describe('记忆、历史、用量', () => {
 
 describe('手册', () => {
   /** 一个临时的“默认手册”目录加一个临时的数据目录。 */
-  function setup(t: { after(fn: () => void): void }) {
+  function setup(t: { onTestFinished(fn: () => void): void }) {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const defaults = path.join(tmp.dir, 'shipped')
     const mine = path.join(tmp.dir, 'data', 'manuals')
     fs.mkdirSync(defaults)
@@ -413,11 +413,11 @@ describe('手册', () => {
 describe('提醒', () => {
   it('到点触发一次，然后从清单里消失', async (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const fired: Reminder[] = []
     const s = new ReminderScheduler(new ReminderStore(tmp.dir), (r) => fired.push(r))
     s.start()
-    t.after(() => s.stop())
+    t.onTestFinished(() => s.stop())
     s.add(Date.now() + 60, '看看熔炉')
     s.add(Date.now() + 3_600_000, '一小时后的事')
     assert.equal(fired.length, 0)
@@ -430,7 +430,7 @@ describe('提醒', () => {
 
   it('进程重启不丢：没到点的继续等，重启期间过点的启动后立刻触发', async (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     // 上一个进程登记了两个提醒就退出了
     const before = new ReminderStore(tmp.dir)
     before.add(Date.now() - 5000, '重启期间到点的')
@@ -439,7 +439,7 @@ describe('提醒', () => {
     const fired: Reminder[] = []
     const s = new ReminderScheduler(new ReminderStore(tmp.dir), (r) => fired.push(r))
     s.start()
-    t.after(() => s.stop())
+    t.onTestFinished(() => s.stop())
     await waitFor('overdue reminder fired', () => fired.length === 1)
     assert.equal(fired[0]!.note, '重启期间到点的')
     assert.deepEqual(new ReminderStore(tmp.dir).list().map((r) => r.note), ['还没到点的'])
@@ -447,7 +447,7 @@ describe('提醒', () => {
 
   it('哪条线定的记在提醒上，重启不丢：到点时干活线定的交给干活线，对话线定的、还有以前没记是哪条线的交给对话线', async (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     // 上一个进程里：干活线定了一个、对话线定了一个；还有一个是两条线都能定之前留下的（文件里没有 line 这一项）
     const before = new ReminderScheduler(new ReminderStore(tmp.dir), () => undefined)
     before.add(Date.now() - 3000, '去压模机取柄', 'work')
@@ -456,7 +456,7 @@ describe('提醒', () => {
     const fired: Reminder[] = []
     const s = new ReminderScheduler(new ReminderStore(tmp.dir), (r) => fired.push(r))
     s.start()
-    t.after(() => s.stop())
+    t.onTestFinished(() => s.stop())
     await waitFor('the three overdue reminders fired', () => fired.length === 3)
     assert.deepEqual(
       fired.map((r) => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { chmod, readFile, writeFile } from 'node:fs/promises'
-import { test } from 'node:test'
+import { test } from 'vitest'
 import { FirstPersonRenderer } from '../src/vision/renderer.ts'
 import { ChromePipe } from '../src/vision/chrome-pipe.ts'
 import { snapshotScene } from '../src/vision/scene.ts'

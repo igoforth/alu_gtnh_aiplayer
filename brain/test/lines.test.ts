@@ -3,7 +3,7 @@
 // 游戏是按方法名应答的假服务器。设计稿最后“实现时要验证的”每一条在这里都有一条对应的测试。
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { JOIN_WAKE_GAP_MS, VOLLEY_MAX, lineOf } from '../src/agent/lines.ts'
 import { TEXT_NOT_SAID_NOTE } from '../src/agent/agent.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
@@ -47,7 +47,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
 
   it('被面板叫醒：它写的字就是回主人，日志里是一条 reply（不是 say），游戏里一个字都没说；最后一句写着这是主人在面板上说的', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(reply('我看一下', [{ name: 'get_status' }]), reply('身上有 64 个泥土'))
     h.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: '你身上有什么' })
     await h.agent.whenIdle()
@@ -73,13 +73,13 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
     h.chatLog.flush()
     await h.agent.stop()
     const again = h.restart()
-    t.after(() => again.agent.stop())
+    t.onTestFinished(() => again.agent.stop())
     assert.deepEqual(again.chatLog.recent().lines.map((l) => l.kind), ['panel', 'replied', 'replied'])
   })
 
   it('被游戏聊天叫醒、用 say 回：在公共聊天里说了（先说，再调同一步的别的工具），日志里是 say、channel public，进了聊天记录；最后一句写着要用 say 或 whisper 回', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(says('我看一下', [{ name: 'get_status' }]), says('身上有 64 个泥土'))
     h.agent.handleEvent(chat('Steve', 'Alu 你身上有什么'))
     await h.agent.whenIdle()
@@ -99,7 +99,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
 
   it('被游戏聊天叫醒却只写了字：游戏里没说；日志里看得出它只写了字（一条 reply，没有 say）', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(reply('身上有 64 个泥土'))
     h.agent.handleEvent(chat('Steve', 'Alu 你身上有什么'))
     await h.agent.whenIdle()
@@ -111,7 +111,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
 
   it('几个人一起叫醒它：游戏里说的、悄悄说的、面板上说的各写一句；没有人说话的一轮（干活线停下来了）写着游戏里的人看不到它写的字', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
     h.agent.handleEvent(chat('Bob', 'Alu 也帮我看看'))
@@ -130,7 +130,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
 
   it('它查东西的时候游戏里有人说了一句：接在工具结果后面的那段也以“谁在跟你说话”结尾', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const status = h.game.handlers['bot.status']!
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
@@ -146,7 +146,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
 
   it('say 的结果照实：分成几行、截了尾、丢了几行、一行都没排进去（不算说过）、身体不在线；markdown 记号去掉，开头的 / 不会被当成指令', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const replies: unknown[] = [{ lines: 10, cutChars: 250 }, { lines: 1, droppedLines: 2 }, { lines: 0, droppedLines: 3 }, { lines: 1 }, { lines: 1 }]
     h.game.handlers['bot.chat'] = () => replies.shift() ?? {}
     assert.deepEqual(await lineCalls(h, 'talk', 'say', { text: '长'.repeat(1250) }), {
@@ -178,7 +178,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
 
   it('悄悄话用 whisper：日志里是 say、channel whisper，text 只有原话，发给谁在 to 里；干活线调 say、whisper 都不归它', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.game.handlers['bot.command'] = () => ({ output: ['You whisper to Steve: 箱子在 30 64 30'] })
     assert.deepEqual(await lineCalls(h, 'talk', 'whisper', { player: 'Steve', message: '箱子在 30 64 30' }), { content: 'Whisper sent.', isError: false })
     assert.deepEqual(h.game.callsOf('bot.command'), [{ bot: 'Alu', command: 'tell Steve 箱子在 30 64 30' }])
@@ -195,7 +195,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
 
   it('不会自己叫醒自己、两个 bot 不会互相套娃：它 say 出去的话回到大脑不叫醒它；另一个 bot 叫它的名字不叫醒它；另一个 bot 进服、有人离开只作背景', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(says('在的'))
     h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
     await h.agent.whenIdle()
@@ -221,7 +221,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
 
   it('程序替它说的那句（模型接口出错）：这一轮是面板上叫醒的只写在面板上（reply），游戏里的人叫醒的才在游戏里说（say、channel public）；两处各自限频', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(llmDown())
     h.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: '你在吗' })
     await waitFor('the outage was noted', () => h.log.recent(0, 200).some((e) => e.kind === 'reply'))
@@ -243,7 +243,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
 
   it('大脑升级以后头一回：历史里有以前的轮（那时写的字就是说出去的话），对话线下一轮在背景里被告知一次；之后、重启以后都不再说；写交接记录时以前那些字标成说出去的话', async (t) => {
     const h = makeAgent({ talkSettings: { historyTokenThreshold: 3000 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     await h.agent.stop()
     // 以前的数据：对话线的历史里有一轮，那时它写的字是在公共聊天里说的；状态里没有“从什么时候起写的字不说进游戏”
     h.talkHistory.appendTurn({
@@ -256,7 +256,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
     })
     h.talkPersisted.state = { tracked: [], endedSeen: [], queue: [] }
     const again = h.restart()
-    t.after(() => again.agent.stop())
+    t.onTestFinished(() => again.agent.stop())
     assert.ok(again.log.recent(0, 50).some((e) => e.kind === 'info' && e.text.startsWith('大脑升级：从这次启动起，对话线写的字不再说进游戏聊天')))
     const summaries: string[] = []
     again.talk.auto = (_seen, req) => {
@@ -284,7 +284,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
     // 再重启：不再告诉它，也不再记那条日志
     await again.agent.stop()
     const third = h.restart()
-    t.after(() => third.agent.stop())
+    t.onTestFinished(() => third.agent.stop())
     assert.equal(third.log.recent(0, 50).some((e) => e.text.startsWith('大脑升级：从这次启动起，对话线写的字')), false)
     const before = third.talk.requests.length
     third.talk.auto = undefined
@@ -295,7 +295,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
 
   it('没有以前的数据（头一回启动）：不说大脑升级了', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: '在吗' })
     await h.agent.whenIdle()
     assert.equal(h.talk.lastUserText(0).includes('大脑升级了'), false)
@@ -306,7 +306,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
 describe('对话线把事交给干活线', () => {
   it('主人指着一个箱子说“把这个拆了”：对话线同一步里应一声并交出去；干活线拿到的是主人的原话和他指着的坐标，不是对话线的转述', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 对话线的转述故意不带坐标、说得含糊：干活线要靠原样附上的那句话知道是哪个
     h.talk.enqueue(says('好，我去拆。', [{ id: 'tell', name: 'tell_worker', input: { text: '把主人指的那个东西拆掉' } }]), reply(''))
     const at = Date.now()
@@ -345,7 +345,7 @@ describe('对话线把事交给干活线', () => {
 
   it('同一轮里再交一件事：原话不重复附；中途主人又说了一句，下一次交事附的是新的那句；没有人说话的那一轮（它自己的决定）写明没有附', async (t) => {
     const h = makeAgent({ timing: { debounceMs: 30 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const status = h.game.handlers['bot.status']!
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
@@ -379,7 +379,7 @@ describe('对话线把事交给干活线', () => {
 
   it('干活线把料放进机器就走，给自己定了个提醒：到点叫醒的是干活线，带着它写的那句话，对话线不知道这回事；对话线定的照旧叫醒对话线；各自的状态里只列自己定的', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 干活线定一个 4 分钟的；对话线定一个 30 分钟的
     h.llm.enqueue(reply('', [{ name: 'set_reminder', input: { minutes: 4, note: '去压模机取 4 根柄和模头' } }]), reply(''))
     h.agent.handleEvent(told('压 4 根柄'))
@@ -414,7 +414,7 @@ describe('对话线把事交给干活线', () => {
 
   it('干活线正连着做一串事时主人说话：对话线只用一次模型调用就回了话，干活线那一轮不受影响，那句话也没有进它的上下文', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 干活线：第 1 步查状态，第 2 步的模型调用一直没回来（它正在想）
     const thinking = held()
     h.llm.enqueue(reply('', [{ name: 'get_status' }]), thinking.script, reply('', [{ name: 'go_to', input: { x: 5, y: 64, z: 5 } }]), reply(''), reply('搬完了'))
@@ -447,7 +447,7 @@ describe('对话线把事交给干活线', () => {
 
   it('对话线带的话在干活线的下一步就看到（接在工具结果后面），不用等它这一轮结束', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const status = h.game.handlers['bot.status']!
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
@@ -467,10 +467,10 @@ describe('对话线把事交给干活线', () => {
 })
 
 describe('叫停', () => {
-  function withRoutines(t: { after(fn: () => void): void }): AgentHarness {
+  function withRoutines(t: { onTestFinished(fn: () => void): void }): AgentHarness {
     const tmp = tmpDir()
     const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }) })
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await h.agent.stop()
       tmp.cleanup()
     })
@@ -636,7 +636,7 @@ describe('叫停', () => {
 describe('干活线汇报和提问', () => {
   it('干活线提问 → 对话线答不了就问主人 → 主人回答 → 对话线带话 → 干活线接着干；它自己答得了的直接带话答', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 两条线来回好几趟，谁先谁后不写死：两个假模型都按“这一步看到了什么”来回。
     // 对话线：主人的话 → 应一声并交出去；“放哪个箱子”它自己知道，直接带话答；“用不用车床”它答不了，问主人；主人答了再带话。
     h.talk.auto = (seen) => {
@@ -690,7 +690,7 @@ describe('干活线汇报和提问', () => {
   // 五分钟里每半分钟说一句。普通汇报不等谁回话，只作背景；要回话的带 question
   it('中途的普通汇报不结束干活线这一轮，也不叫醒对话线（它下次醒来在背景里看到）；一轮结束留下的文字才叫醒它；干活线直接调 say 会被告知这不归它', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(
       reply('', [{ id: 'r', name: 'report', input: { text: '箱子里只有 25 块石砖，还差 15 块，我先去挖。' } }, { id: 's', name: 'say', input: { message: '石砖不够' } }]),
       reply('', [{ name: 'get_status' }]),
@@ -720,7 +720,7 @@ describe('干活线汇报和提问', () => {
 
   it('干活线能读最近的聊天记录（只读）：更早那句带着指向的话它自己查得到', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(says('哪个？是你指着的那个箱子吗'))
     h.agent.handleEvent({ ...chat('Steve', 'Alu 把这个拆了', Date.now() - 60_000), speaker: POINTING })
     await h.agent.whenIdle()
@@ -759,7 +759,7 @@ describe('干活线还在干的时候留下的话', () => {
   // 一件两步的小事，对话线带了 4 次话，干活线多跑了三四轮（每次带着 21 万 token 的上下文）。
   it('主人让它“拿 8 个铁粉再放回 3 个”：干活线开了取料任务后留的话只作背景，对话线没有被叫醒；任务结束干活线自己接着放回；全做完了留的话才叫醒对话线，由它说给主人', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const body = withTasks(h)
     const CHEST = { x: 5, y: 64, z: 5 }
     const DUST = { id: 'gregtech:gt.metaitem.01', meta: 2032 }
@@ -817,7 +817,7 @@ describe('干活线还在干的时候留下的话', () => {
 
   it('它的任务还在跑时：普通汇报不叫醒对话线，提问叫醒；worker_status 写明它在等自己开的哪个任务', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     withTasks(h)
     h.llm.enqueue(reply('', [{ name: 'go_to', input: { x: 30, y: 64, z: 30 } }, { name: 'report', input: { text: '路上有岩浆，我绕着走' } }]), reply(''))
     h.agent.handleEvent(told('去 30 64 30'))
@@ -847,7 +847,7 @@ describe('干活线还在干的时候留下的话', () => {
   it('它的例程还在后台跑、或者还有刚到的事等它处理时留的话，同样只作背景，写明它在等什么', async (t) => {
     const tmp = tmpDir()
     const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }) })
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await h.agent.stop()
       tmp.cleanup()
     })
@@ -882,7 +882,7 @@ describe('干活线还在干的时候留下的话', () => {
 describe('两条线互相叫醒', () => {
   it('两个模型客气个没完（带话 → “好的” → 再带话……），中间没人说话、游戏里也没事：话头倒够 12 次以后照常送到但不再互相叫醒，两边都被如实告知；有人说话后恢复', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 对话线：干活线说什么它都再带一句话过去；干活线：带来什么都回一句
     h.talk.auto = (seen) => (/干活线停下来了|Steve 说/.test(seen) && !/Handed to the worker|Delivered, but/.test(seen) ? reply('', [{ name: 'tell_worker', input: { text: '收到，辛苦了' } }]) : undefined)
     h.llm.auto = (seen) => (/对话线交给你的/.test(seen.split('\n\n[')[0]!) ? reply('不客气') : undefined)
@@ -913,7 +913,7 @@ describe('两条线互相叫醒', () => {
 
   it('正常的你来我往不算空转：中间有任务结束就从头数；干活线一轮里的普通汇报不叫醒对话线，也不算往来', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 干活线每领一件事就开一个任务；任务结束后留一句话停下；对话线每次都再交一件
     let n = 0
     h.llm.auto = (seen) => {
@@ -956,7 +956,7 @@ describe('两条线互相叫醒', () => {
 describe('对话窗口', () => {
   it('它在游戏里说了话（干活线做完了，它 say 告诉人）以后，最近跟它说过话的人接一句不用再叫名字；只写了字（只在面板上）不算', async (t) => {
     const h = makeAgent({ settings: { conversationWindowSec: 0.25 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(says('好'), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu 去拿点铁'))
     await h.agent.whenIdle()
@@ -996,7 +996,7 @@ describe('对话窗口', () => {
   it('过了对话窗口、又没带名字的话不叫醒它（叫醒方式是“叫到名字”）：面板上那句话下面写着窗口多长、他上次和它说上话是多久以前', async (t) => {
     let clock = Date.now()
     const h = makeAgent({ settings: { conversationWindowSec: 300 }, now: () => clock })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(says('在'), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu 在吗', clock))
     await h.agent.whenIdle()
@@ -1015,7 +1015,7 @@ describe('对话窗口', () => {
 describe('主人问“你在干嘛”', () => {
   it('对话线每一轮的状态里写着干活线的现状，不调工具就答得出大概；要细节时 worker_status 给出它这一轮最近几步、身体的任务和例程', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 干活线空闲时
     h.talk.enqueue(says('闲着呢'), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu 你在干嘛'))
@@ -1078,7 +1078,7 @@ describe('事件分给哪条线', () => {
 
   it('身体任务结束只叫醒干活线，玩家说话只叫醒对话线；死了两条线都被叫醒（对话线得的是一句简报）；上线下线对对话线只是背景', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.agent.handleEvent(taskEnded('t1', 'failed', { error: { code: 'stuck', message: 'no progress' } }))
     await h.agent.whenIdle()
     assert.deepEqual([h.llm.requests.length, h.talk.requests.length], [1, 0])
@@ -1105,7 +1105,7 @@ describe('事件分给哪条线', () => {
 describe('两条线各有各的上下文', () => {
   it('重启后两条线各自接上：各自的历史只有自己的那一份；干活线在等的回答、盯着的任务都还在', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(reply('好，我去拿。', [{ name: 'tell_worker', input: { text: '去拿 3 个铁锭' } }]), reply(''), reply('它问放哪'))
     h.llm.enqueue(reply('', [{ name: 'go_to', input: { x: 30, y: 64, z: 30 } }, { name: 'report', input: { text: '拿到以后放哪？', question: true } }]), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu 拿 3 个铁锭'))
@@ -1118,7 +1118,7 @@ describe('两条线各有各的上下文', () => {
     assert.equal(new Set([...talkTurns, ...workTurns].map((x) => x.id)).size, 3)
 
     const again = h.restart()
-    t.after(() => again.agent.stop())
+    t.onTestFinished(() => again.agent.stop())
     assert.deepEqual(again.agent.status().trackedTasks, ['t1'])
     assert.equal(again.agent.linkState().waiting?.text, '拿到以后放哪？')
     h.talk.enqueue(reply('成品箱', [{ name: 'tell_worker', input: { text: '放成品箱' } }]), reply(''))
@@ -1139,7 +1139,7 @@ describe('两条线各有各的上下文', () => {
 
   it('两条线各压各的历史：对话线的阈值是它自己的，压成的摘要写的是话和约定；干活线的历史不受影响', async (t) => {
     const h = makeAgent({ settings: { historyTokenThreshold: 1_000_000 }, talkSettings: { historyTokenThreshold: 2000 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const summaries: GenerateRequest[] = []
     for (let i = 0; i < 12; i++) {
       h.talk.enqueue((req) => {
@@ -1170,7 +1170,7 @@ describe('两条线各有各的上下文', () => {
 describe('从只有一条线的老数据升上来', () => {
   it('老的对话历史和没处理完的事归干活线，其中“有人说话”那一类挪给对话线；对话线从空历史开始；干活线被告知那段历史是怎么来的', async (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     // 升级前留下的：一轮带 say 的历史（history.json），和排着没处理的两件事——一句聊天、一个结束了的任务
     const old = makeAgent({ dir: tmp.dir })
     old.history.appendTurn({
@@ -1186,7 +1186,7 @@ describe('从只有一条线的老数据升上来', () => {
     const state = { tracked: ['t9'], endedSeen: ['t7'], queue: [chat('Steve', 'Alu 圆石也放进去'), taskEnded('t7', 'done', { type: 'deposit', result: { moved: 64 } })] }
 
     const h = makeAgent({ dir: tmp.dir, persisted: { state }, migrated: true })
-    t.after(() => h.agent.stop())
+    t.onTestFinished(() => h.agent.stop())
     h.talk.enqueue(reply('收到'))
     await waitFor('both lines took up their part', () => h.talk.requests.length >= 1 && h.llm.requests.length >= 1)
     await h.agent.whenIdle()
@@ -1220,7 +1220,7 @@ describe('有人进服', () => {
   it('真人进服叫醒对话线一次（事件只写事实：谁进来了、距他上次离开多久、他上次说话是多久以前）；别的 bot 进服、有人离开只作背景；同一个人 10 分钟内再进服只作背景，过了 10 分钟再叫醒', async (t) => {
     const clock = { now: Date.now() }
     const h = makeAgent({ now: () => clock.now })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const t0 = clock.now
     // 聊天记录里有 Steve 一小时前说的话
     h.chatLog.add({ time: t0 - 60 * 60_000, kind: 'chat', who: 'Steve', text: '我先下了' })
@@ -1261,7 +1261,7 @@ describe('有人进服', () => {
   it('身体是自动下线的、正因为有人进服被叫上来：等它上线了再叫醒对话线（它醒来就说得了话）；等太久没上来照样叫醒；主人手动下线的（不是自动下线）照样马上叫醒', async (t) => {
     // 等身体上线最多等 1.5 秒：上线以后马上叫醒（远不到 1.5 秒），等够了才是“没上来照样叫醒”
     const h = makeAgent({ joinSpawnWaitMs: 1500 })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.away.value = true
     h.agent.handleEvent({ type: 'despawned', time: Date.now(), reason: 'despawn' })
     join(h, 'Steve', Date.now())

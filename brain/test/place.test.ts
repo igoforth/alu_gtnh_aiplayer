@@ -5,7 +5,7 @@
 // 报方块进的那一格、没进去的原因，对着水时看着水面右键、装满。真的身体怎么做的在测试服上测（test/live-place.ts）；大脑怎么说给模型听在 tools.test.ts。
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeClient } from '../src/bridge/client.ts'
 import { waitFor } from './helpers.ts'
@@ -19,7 +19,7 @@ describe('模拟身体：放方块的那一格、挖方块要什么工具', () =
     await bridge.start()
     const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: bridge.port }), token: () => bridge.token, clientName: 'brain/test', requestTimeoutMs: 2000, reconnectMinMs: 20, reconnectMaxMs: 100, resume: { load: () => undefined, save: () => {} } })
     client.start()
-    t.after(async () => {
+    t.onTestFinished(async () => {
       client.stop()
       await bridge.stop()
     })
@@ -57,7 +57,7 @@ describe('模拟身体：放方块的那一格、挖方块要什么工具', () =
     await bridge.start()
     const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: bridge.port }), token: () => bridge.token, clientName: 'brain/test', requestTimeoutMs: 2000, reconnectMinMs: 20, reconnectMaxMs: 100, resume: { load: () => undefined, save: () => {} } })
     client.start()
-    t.after(async () => {
+    t.onTestFinished(async () => {
       client.stop()
       await bridge.stop()
     })

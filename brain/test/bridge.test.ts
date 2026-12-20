@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, it } from 'node:test'
+import { afterEach, beforeEach, describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeClient } from '../src/bridge/client.ts'
 import type { ReadyInfo, ResumeState } from '../src/bridge/client.ts'
@@ -329,7 +329,7 @@ describe('bridge 客户端', () => {
 describe('bridge 口令', () => {
   it('没配置时返回 undefined；直接写的口令优先于文件', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'token.txt'), 'from-file-123\n')
     assert.equal(readBridgeToken({ token: '', tokenFile: '' }, tmp.dir), undefined)
     assert.equal(readBridgeToken({ token: '', tokenFile: 'token.txt' }, tmp.dir), 'from-file-123')
@@ -339,7 +339,7 @@ describe('bridge 口令', () => {
 
   it('口令文件不存在、是空的时说明原因', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'empty.txt'), '  \n')
     assert.throws(() => readBridgeToken({ token: '', tokenFile: 'missing.txt' }, tmp.dir), /读不到 bridge 口令文件 .*missing\.txt（ENOENT）/)
     assert.throws(() => readBridgeToken({ token: '', tokenFile: 'empty.txt' }, tmp.dir), /是空的/)
@@ -347,7 +347,7 @@ describe('bridge 口令', () => {
 
   it('路径指向的不是口令文件（多行、带空格）时不把内容当口令发出去', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'passwd'), 'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1::/usr/sbin:/usr/sbin/nologin\n')
     fs.writeFileSync(path.join(tmp.dir, 'note.txt'), 'this is a sentence with spaces')
     fs.writeFileSync(path.join(tmp.dir, 'huge.txt'), 'a'.repeat(300))

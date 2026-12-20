@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import type { AgentEvent } from '../src/agent/events.ts'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { Presence } from '../src/agent/presence.ts'
 import { LlmError } from '../src/llm/index.ts'
 import { TODO_DONE_KEPT } from '../src/store/todo.ts'
@@ -17,10 +17,10 @@ import { sleep, waitFor } from './helpers.ts'
 const T0 = new Date(2025, 0, 15, 22, 30).getTime()
 const MIN = 60_000
 
-function setup(t: { after(fn: () => void | Promise<void>): void }, opts: MakeAgentOptions = {}) {
+function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: MakeAgentOptions = {}) {
   const clock = { t: T0 }
   const h = makeAgent({ now: () => clock.t, ...opts })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await h.agent.stop()
     h.cleanup()
   })
@@ -124,7 +124,7 @@ describe('工作清单：两条线写、看', () => {
     await lineCalls(h, 'talk', 'todo', { add: [{ text: '把东边箱子里的钢锭搬进仓库' }, { text: '修二号高炉' }] })
     await h.agent.stop()
     const again = h.restart({ timing: { todoNudgeMs: 600_000 }, now: () => T0 })
-    t.after(() => again.agent.stop())
+    t.onTestFinished(() => again.agent.stop())
     again.agent.handleEvent(told('接着干'))
     await again.agent.whenIdle()
     assert.deepEqual(listInState(again.llm.lastUserText(again.llm.requests.length - 1)), [
@@ -322,7 +322,7 @@ describe('工作清单：干活线停下来以后被叫醒', () => {
     h.todo.apply({ add: [{ text: '修二号高炉' }] }, 'owner', T0)
     await h.agent.stop()
     const again = h.restart({ now: () => T0, timing: {} })
-    t.after(() => again.agent.stop())
+    t.onTestFinished(() => again.agent.stop())
     await waitFor('woken by the list after the restart', () => nudges(again).length === 1)
     assert.equal(nudges(again)[0], '[系统] 你停下来了（身体上没有在跑或排着的任务、没有例程、也没有在等的回答），工作清单上还有 1 件没做完、也没标成在等人：#1 修二号高炉')
     await again.agent.whenIdle()
@@ -350,7 +350,7 @@ describe('工作清单：干活线停下来以后被叫醒', () => {
     // 大脑重启：还是叫停着
     await h.agent.stop()
     const again = h.restart({ timing: {} })
-    t.after(() => again.agent.stop())
+    t.onTestFinished(() => again.agent.stop())
     await sleep(300)
     // 重启前后用的是同一个假模型：数的还是重启前那一次
     assert.equal(nudges(again).length, 1)

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import test from 'node:test'
+import { test } from 'vitest'
 import { RecipeBook } from '../src/packdata/recipes.ts'
 import { ItemTable } from '../src/packdata/items.ts'
 import type { PackData } from '../src/packdata/index.ts'
@@ -237,9 +237,9 @@ test('source caps can produce forced imports without native shortfalls, and the 
 test('local pyrolyse oven reports the tier the engine used despite its fallback handler', async (t) => {
   const key = 'gt.recipe.pyro'
   const f = fixture([{ ...row, h: key, eut: 60 }], [{ ...handlers[0], key }])
-  t.after(() => f.close())
+  t.onTestFinished(() => f.close())
   const engine = new PlannerEngine()
-  t.after(() => engine.close())
+  t.onTestFinished(() => engine.close())
   const p = projectFrom(describeRecipes(f.packdata, [0]).recipes[0])
   p.nodes[0].overclockTier = 'LV'
   const prepared = prepareProject(f.packdata, p)
@@ -467,7 +467,7 @@ test('non-finite input, wrong resource edges and missing machine metadata stop b
 })
 
 const realDir = path.resolve(import.meta.dirname, '../packdata')
-test('real local packdata describes and solves tool, fluid, probability and heat recipes through the original engine', { skip: !fs.existsSync(path.join(realDir, 'recipes.jsonl')) }, async () => {
+test.skipIf(!fs.existsSync(path.join(realDir, 'recipes.jsonl')))('real local packdata describes and solves tool, fluid, probability and heat recipes through the original engine', async () => {
   const recipes = RecipeBook.load(realDir)!.book
   const packdata: PackData = { dir: realDir, recipes }
   const engine = new PlannerEngine()

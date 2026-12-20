@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { it } from 'node:test'
+import { it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { ManualStore } from '../src/store/manuals.ts'
@@ -15,9 +15,9 @@ const vending = 'com.cubefury.vendingmachine.integration.nei.NeiRecipeHandler'
 const copper = { id: 'IC2:blockOreCopper', meta: 0 }
 const machine = { id: 'gregtech:gt.blockmachines', meta: 2741 }
 
-function setup(t: { after(fn: () => void): void }, dualUse = false) {
+function setup(t: { onTestFinished(fn: () => void): void }, dualUse = false) {
   const tmp = tmpDir()
-  t.after(tmp.cleanup)
+  t.onTestFinished(tmp.cleanup)
   fs.writeFileSync(path.join(tmp.dir, 'items.jsonl'), [
     { ...copper, name: '铜矿石', en: 'Copper Ore' }, { ...machine, name: '自动售货机', en: 'Vending Machine' },
     { id: 'dreamcraft:CoinSmith', meta: 0, name: '匠师币$1' },
@@ -41,7 +41,7 @@ function setup(t: { after(fn: () => void): void }, dualUse = false) {
     ] : []),
   ].map((r) => JSON.stringify(r)).join('\n'))
   const packdata = loadPackData(tmp.dir, () => {})
-  t.after(() => packdata.recipes?.close())
+  t.onTestFinished(() => packdata.recipes?.close())
   const game = new FakeGame()
   game.handlers['recipe.tradeRules'] = () => ({
     source: 'installed Vending Machine TradeDatabase', scope: 'static trade rules, not current player unlocks',

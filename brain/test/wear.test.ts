@@ -5,7 +5,7 @@
 // 悬停模式下按住跳 56 tick 从 y 68 升到离地 10.08 格）。按了会怎样是那个 mod 的事，大脑只把看得见的变化原样说出来。
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeClient } from '../src/bridge/client.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
@@ -79,14 +79,14 @@ function body() {
   return { state, screen, status }
 }
 
-function setup(t: { after(fn: () => void): void }): AgentHarness & { b: ReturnType<typeof body> } {
+function setup(t: { onTestFinished(fn: () => void): void }): AgentHarness & { b: ReturnType<typeof body> } {
   const tmp = tmpDir()
   useLocalNames(
     { get: (id, meta) => (NAMES[`${id}/${meta ?? 0}`] ? { name: NAMES[`${id}/${meta ?? 0}`]! } : undefined), byEnglishName: () => undefined },
     { get: (fluid) => (fluid === 'fuel' ? { name: '柴油' } : undefined) },
   )
   const h = makeAgent({ dir: tmp.dir })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await h.agent.stop()
     useLocalNames(undefined)
     tmp.cleanup()
@@ -304,7 +304,7 @@ describe('背在身上的东西和玩家的键盘（直升机背包，意见簿 
     await bridge.start()
     const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: bridge.port }), token: () => bridge.token, clientName: 'brain/test', requestTimeoutMs: 2000, reconnectMinMs: 20, reconnectMaxMs: 100, resume: { load: () => undefined, save: () => {} } })
     client.start()
-    t.after(async () => {
+    t.onTestFinished(async () => {
       client.stop()
       await bridge.stop()
     })

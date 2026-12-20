@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { after, before, beforeEach, describe, it } from 'node:test'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import { LlmError, createClient, testConnection } from '../src/llm/index.ts'
 import type { UsageRecord } from '../src/llm/index.ts'
 import { anthropicConfig, openaiConfig, user } from './helpers.ts'
@@ -9,10 +9,10 @@ const REQ = { system: 's', messages: [user('hi')], tools: [] }
 
 describe('重试、用量回调、测试连接', () => {
   const llm = new MockLlm()
-  before(async () => {
+  beforeAll(async () => {
     await llm.start()
   })
-  after(() => llm.stop())
+  afterAll(() => llm.stop())
   beforeEach(() => {
     llm.requests.length = 0
   })

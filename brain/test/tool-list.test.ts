@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import type { AgentSettings } from '../src/agent/agent.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
@@ -27,7 +27,7 @@ const PLATE = { id: 'gregtech:gt.metaitem.01', meta: 17305 }
 const CHEST = { x: 5, y: 64, z: 5 }
 const BARREL = { x: 9, y: 64, z: 9 }
 
-function setup(t: { after(fn: () => void): void }, opts: { vision?: boolean; settings?: Partial<AgentSettings> } = {}): AgentHarness & { design: DesignWorkspace } {
+function setup(t: { onTestFinished(fn: () => void): void }, opts: { vision?: boolean; settings?: Partial<AgentSettings> } = {}): AgentHarness & { design: DesignWorkspace } {
   const tmp = tmpDir()
   // 本地资料：一本小配方册（查用途要它）；任务书没有，问的是服务器
   const packdataDir = path.join(tmp.dir, 'packdata')
@@ -35,7 +35,7 @@ function setup(t: { after(fn: () => void): void }, opts: { vision?: boolean; set
   const packdata = loadPackData(packdataDir, () => {})
   const design = new DesignWorkspace({ dataDir: tmp.dir, packdata })
   const h = makeAgent({ dir: tmp.dir, design, packdata, ...(opts.vision !== undefined ? { vision: opts.vision } : {}), ...(opts.settings ? { settings: opts.settings } : {}) })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await h.agent.stop()
     packdata.recipes?.close()
     tmp.cleanup()
@@ -475,7 +475,7 @@ describe('图纸里有什么（read_blueprint）', () => {
     for (let y = 0; y < size.y; y++) for (let z = 0; z < size.z; z++) for (let x = 0; x < size.x; x++) cells[x + (y * size.z + z) * size.x] = at(x, y, z)
     return { name, size, kinds: [{ id: 'minecraft:air', meta: 0, name: 'Air' }, { id: 'minecraft:stonebrick', meta: 0, name: 'Stone Bricks' }, { id: 'minecraft:chest', meta: 3, name: 'Chest', byHand: 'it holds contents or settings' }], cells }
   }
-  function withBlueprints(t: { after(fn: () => void): void }) {
+  function withBlueprints(t: { onTestFinished(fn: () => void): void }) {
     const h = setup(t)
     h.game.handlers['blueprint.read'] = (p) => readBlueprintAnswer(p.name === 'hall' ? HALL : CABIN, p)
     return h

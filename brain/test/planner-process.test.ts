@@ -7,7 +7,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { it } from 'node:test'
+import { it } from 'vitest'
 import { ConfigStore } from '../src/store/config.ts'
 import { tmpDir } from './helpers.ts'
 

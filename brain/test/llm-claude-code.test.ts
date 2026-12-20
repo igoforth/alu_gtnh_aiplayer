@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { LlmError, createClient } from '../src/llm/index.ts'
 import type { Message, ProviderConfig, ToolSpec } from '../src/llm/index.ts'

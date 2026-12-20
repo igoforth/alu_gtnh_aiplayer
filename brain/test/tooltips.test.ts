@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { itemLines } from '../src/packdata/icons.ts'
 import { loadPackData } from '../src/packdata/index.ts'
@@ -91,7 +91,7 @@ interface Fixture {
 }
 
 /** tooltips: false 不写 tooltips.jsonl；sha：meta.json 里记的“照哪一份物品表取的”——same 是现在这份，other 是另一份，none 是没记。 */
-function setup(t: { after(fn: () => void): void }, opts: { tooltips?: boolean; sha?: 'same' | 'other' | 'none' } = {}): Fixture {
+function setup(t: { onTestFinished(fn: () => void): void }, opts: { tooltips?: boolean; sha?: 'same' | 'other' | 'none' } = {}): Fixture {
   const tmp = tmpDir()
   const dir = path.join(tmp.dir, 'packdata')
   fs.mkdirSync(dir, { recursive: true })
@@ -105,7 +105,7 @@ function setup(t: { after(fn: () => void): void }, opts: { tooltips?: boolean; s
   const log: string[] = []
   const packdata = loadPackData(dir, (m) => log.push(m))
   useLocalNames(packdata.items, packdata.fluids)
-  t.after(() => {
+  t.onTestFinished(() => {
     useLocalNames(undefined)
     tmp.cleanup()
   })

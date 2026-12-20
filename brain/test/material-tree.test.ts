@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { loadPackData } from '../src/packdata/index.ts'
 import type { Recipe, RecipeSlot } from '../src/packdata/index.ts'
 import { useLocalNames } from '../src/tools/format.ts'
@@ -69,17 +69,17 @@ const MORE_RECIPES = [
   { h: 'gt.recipe.fluidsolidifier', in: [], out: [item(P.steelIngot, 1)], fin: [{ f: 'molten.steel', name: '熔融钢', mb: 144 }], eut: 8, ticks: 40 },
 ]
 
-function setup(t: { after(fn: () => void): void }) {
+function setup(t: { onTestFinished(fn: () => void): void }) {
   const tmp = tmpDir()
-  t.after(tmp.cleanup)
+  t.onTestFinished(tmp.cleanup)
   const lines = (rows: unknown[]) => `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`
   fs.writeFileSync(path.join(tmp.dir, 'items.jsonl'), lines([...ITEMS, ...MORE_ITEMS]))
   fs.writeFileSync(path.join(tmp.dir, 'handlers.json'), JSON.stringify([...HANDLERS, { key: 'gt.recipe.fluidextractor', name: '流体提取机', mod: 'GregTech', machines: [], read: 'gregtech' }]))
   fs.writeFileSync(path.join(tmp.dir, 'recipes.jsonl'), lines([...RECIPES, ...MORE_RECIPES]))
   const packdata = loadPackData(tmp.dir)
-  t.after(() => packdata.recipes?.close())
+  t.onTestFinished(() => packdata.recipes?.close())
   useLocalNames(packdata.items)
-  t.after(() => useLocalNames(undefined))
+  t.onTestFinished(() => useLocalNames(undefined))
   const book = packdata.recipes!
   const items = packdata.items
   const nm = namer(items)

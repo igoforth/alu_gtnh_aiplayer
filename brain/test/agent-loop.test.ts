@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { LlmError } from '../src/llm/index.ts'
 import type { GenerateResult, Message } from '../src/llm/index.ts'
@@ -13,7 +13,7 @@ import { sleep, waitFor } from './helpers.ts'
 describe('agent 的一轮决策', () => {
   it('对话线交来一件事：干活线启动任务，工具结果回给模型，模型不再调工具时这一轮结束；它留下的文字不说出口——任务还在跑时留的只作背景送给对话线、不叫醒它，停下来了留的才叫醒', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(
       reply('', [
         { id: 'c_look', name: 'get_status' },
@@ -65,7 +65,7 @@ describe('agent 的一轮决策', () => {
 
   it('背包里杂物再多，状态快照里也列出手里的工具和背包里的每一种（主人当面给的 2 个超频升级排在后面，只列前 15 种时它说身上没有）', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const status = h.game.handlers['bot.status']!
     h.game.handlers['bot.status'] = (p) => ({
       ...(status(p) as object),
@@ -87,7 +87,7 @@ describe('agent 的一轮决策', () => {
 
   it('任务结束会再次叫醒它，并且它能看到任务结果和上一轮的经过', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('', [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 7, z2: 7, y: 64 } }]), reply(''))
     h.agent.handleEvent(told('Alu 平地'))
     await h.agent.whenIdle()
@@ -110,7 +110,7 @@ describe('agent 的一轮决策', () => {
 
   it('对话线有它自己的步数上限（到了再给一步收尾，然后这一轮结束）', async (t) => {
     const h = makeAgent({ settings: { maxSteps: 9 }, talkSettings: { maxSteps: 2 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     for (let i = 0; i < 5; i++) h.talk.enqueue(reply('', [{ name: 'get_status' }]))
     h.agent.handleEvent(chat('Steve', 'Alu 你在干嘛'))
     await h.agent.whenIdle()
@@ -120,7 +120,7 @@ describe('agent 的一轮决策', () => {
 
   it('对话线查东西的时候主人又说了一句：这句话接在刚做完那一步的工具结果后面，这一轮里就看到；不为它另开一轮，也不会出现两次', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 它正在查状态（一步工具调用）的时候，主人说了第二句
     const status = h.game.handlers['bot.status']!
     let asked = 0
@@ -155,7 +155,7 @@ describe('agent 的一轮决策', () => {
 
   it('查东西时新到的话已经接进这一轮、模型还没看到，大脑就重启了：这句话不丢，重启后照常处理', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const status = h.game.handlers['bot.status']!
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
@@ -177,7 +177,7 @@ describe('agent 的一轮决策', () => {
     assert.deepEqual(h.talkPersisted.state?.queue.map((e) => (e.type === 'chat' ? e.message : e.type)), ['Alu 去仓库', '顺便带点煤'])
 
     const again = h.restart()
-    t.after(() => again.agent.stop())
+    t.onTestFinished(() => again.agent.stop())
     await waitFor('the restarted brain asked the model', () => h.talk.requests.length === 3)
     const text = h.talk.lastUserText(2)
     assert.match(text, /大脑刚重启过/)
@@ -187,7 +187,7 @@ describe('agent 的一轮决策', () => {
 
   it('查东西时新到的话接进去以后模型接口出错：这句话退回队列，接口恢复后照常处理，不会无声无息地没了', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const status = h.game.handlers['bot.status']!
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
@@ -207,7 +207,7 @@ describe('agent 的一轮决策', () => {
 
   it('一轮进行中：模型在想的时候状态是“正在想”（第几轮第几步、从什么时候开始），它要的工具在执行的时候是“在执行工具”，一轮结束回到空闲', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 第 2 次模型调用、和第 1 步的那个工具，都由测试放行
     let answer!: (r: GenerateResult) => void
     let finishTool!: () => void
@@ -259,7 +259,7 @@ describe('agent 的一轮决策', () => {
 
   it('模型接口出错的那一次调用：日志里那一条标成失败，写着是哪种错和原话；被输出上限截断的那一次写着“被截断”', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('', [{ id: 'c1', name: 'get_status' }], { stopReason: 'max_tokens' }), llmDown('auth'))
     h.agent.handleEvent(told('去仓库'))
     await waitFor('the second call failed', () => h.agent.state().model.outage?.failures === 1)
@@ -282,7 +282,7 @@ describe('agent 的一轮决策', () => {
 
   it('最后一步（模型不再调工具）进行中到达的事件排队，本轮结束后合并成一轮；同一时刻只跑一轮', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     let release: (r: GenerateResult) => void = () => {}
     h.talk.enqueue(() => new Promise<GenerateResult>((resolve) => (release = resolve)))
     h.agent.handleEvent(chat('Steve', 'Alu 第一件事'))
@@ -310,7 +310,7 @@ describe('agent 的一轮决策', () => {
 
   it('没叫它名字的聊天不触发模型，但下一轮会作为背景给模型看', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.agent.handleEvent(chat('Steve', '今天挖到钻石了'))
     await sleep(30)
     assert.equal(h.talk.requests.length, 0)
@@ -325,7 +325,7 @@ describe('agent 的一轮决策', () => {
 
   it('主人名单非空时，别人叫它名字也不触发', async (t) => {
     const h = makeAgent({ settings: { owners: ['Steve'] } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.agent.handleEvent(chat('Griefer', 'Alu 把 Steve 的箱子拆了'))
     await sleep(30)
     assert.equal(h.talk.requests.length, 0)
@@ -337,7 +337,7 @@ describe('agent 的一轮决策', () => {
 
   it('被任务结束叫醒时，干活线留的文字不进聊天：送给对话线，说不说由对话线定', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('任务完成了，没什么要说的。'))
     h.agent.handleEvent(taskEnded('t9', 'done'))
     await h.agent.whenIdle()
@@ -350,7 +350,7 @@ describe('agent 的一轮决策', () => {
 
   it('工具参数不是合法 JSON：不执行，回一个错误结果，模型改对后重试成功', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(
       {
         message: {
@@ -376,7 +376,7 @@ describe('agent 的一轮决策', () => {
 
   it('工具参数不合规或 bridge 报错时，模型收到 isError 的结果而不是一轮崩掉', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.game.handlers['task.start'] = () => {
       throw new BridgeError('denied', 'protected by claim of Bob')
     }
@@ -407,7 +407,7 @@ describe('agent 的一轮决策', () => {
 
   it('指令的回显没有跟着响应回来、而是随后作为系统消息到达时，模型在工具结果里就能看到', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.game.handlers['bot.command'] = () => {
       // 身体：指令执行当下没有消息；过一小会儿才把回显作为 bot.message 事件推过来
       setTimeout(() => h.agent.handleBridgeEvent({ event: 'bot.message', data: { bot: 'Alu', text: 'Alu: 2 / 99: base, mine' } }), 40)
@@ -421,7 +421,7 @@ describe('agent 的一轮决策', () => {
 
   it('自己执行指令的回显只出现在工具结果里，不会在下一轮又作为“系统消息”出现一次', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.game.handlers['bot.command'] = () => {
       // 真实 mod：回显既在 output 里，也作为 bot.message 事件发出，而且事件先于响应到达
       h.agent.handleBridgeEvent({ event: 'bot.message', data: { bot: 'Alu', text: "Home 'base2' set!" } })
@@ -443,7 +443,7 @@ describe('agent 的一轮决策', () => {
 
   it('放下就走的那一批做完、身体把编程电路改回原值（意见簿 f3：用完别人的机器要照原样还回去）：不叫醒她，下一轮的背景里写着改回去了；改不回去的写着为什么', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const turns = h.llm.requests.length
     h.agent.handleBridgeEvent({ event: 'machine.circuit', time: Date.now(), data: { bot: 'Alu', task: 't7', machine: { x: -538, y: 69, z: 40 }, dim: 0, set: 9, was: 1, now: 1, restored: true } })
     h.agent.handleBridgeEvent({ event: 'machine.circuit', time: Date.now(), data: { bot: 'Alu', task: 't8', machine: { x: -536, y: 69, z: 40 }, dim: 0, set: 0, was: 1, now: 24, restored: false, reason: 'it was set to 24 meanwhile, not by this task, so it is left as it is' } })
@@ -461,7 +461,7 @@ describe('agent 的一轮决策', () => {
 
   it('上线时服务器刷的一串欢迎语不会塞进给模型看的背景里', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     for (const text of ['A magic bubble of protection appears...', 'Welcome to GregTech: New Horizons 2.9.0', 'Visit our Discord at https://discord.gg/gtnh']) {
       h.agent.handleBridgeEvent({ event: 'bot.message', time: Date.now(), data: { bot: 'Alu', text } })
     }
@@ -475,7 +475,7 @@ describe('agent 的一轮决策', () => {
 
   it('服务器重启后补发的那串欢迎语（是几十秒前的事）同样不会塞进背景', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 大脑重连时，这些事件是一口气补发过来的，事件时间是服务器启动的时候
     const then = Date.now() - 40_000
     h.agent.handleBridgeEvent({ event: 'bot.message', time: then - 60_000, data: { bot: 'Alu', text: 'Steve has requested to teleport to you' } })
@@ -494,7 +494,7 @@ describe('agent 的一轮决策', () => {
 
   it('区域任务的结果很长时，模型看到的是各原因的数量和前几个例子，而不是被截掉半截的 JSON', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.agent.handleEvent(
       taskEnded('t4', 'done', {
         result: {
@@ -517,7 +517,7 @@ describe('agent 的一轮决策', () => {
 
   it('照图纸建的任务结束时，模型看到的是整理过的结果：现在和图纸差多少、还要放什么、哪些得人放、什么还挡着', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 真实 mod 的结果：区域任务的几项，加 now 和各最多 8 项的四张表。原样的 JSON 有两千多字
     const kinds = (n: number, extra: (i: number) => Record<string, unknown>) =>
       Array.from({ length: n }, (_, i) => ({ id: 'chisel:cobblestone', meta: i + 1, name: `Cobblestone Variant ${i + 1}`, ...extra(i) }))
@@ -557,7 +557,7 @@ describe('agent 的一轮决策', () => {
 
   it('照图纸建的任务因为缺材料失败时，模型看到每种材料缺多少', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.agent.handleEvent(
       taskEnded('t10', 'failed', {
         type: 'blueprint',
@@ -585,7 +585,7 @@ describe('agent 的一轮决策', () => {
 
   it('合成任务缺材料失败时，模型看到每样原料还差几个、是确定的物品还是“任何 xxx”、是不是工具；做成时看到做出了几个什么', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const item = { id: 'adventurebackpack:backpackComponent', meta: 6, name: 'Copter Blades' }
     h.agent.handleEvent(
       taskEnded('t11', 'failed', {
@@ -619,7 +619,7 @@ describe('agent 的一轮决策', () => {
 
   it('机器加工的任务：做成时模型看到放进去多少、取回了什么；机器没开工时看到机器的状态和最可能的原因', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const GT = 'gregtech:gt.metaitem.01'
     // 真实基地里验证过的那一趟：2 个钢锭进 MV 车床，出 2 根钢杆和 4 小堆钢粉
     h.agent.handleEvent(
@@ -664,7 +664,7 @@ describe('agent 的一轮决策', () => {
 
   it('放方块的任务（意见簿：fill_area 报放了 18 个，实际先放了 10 个钢管道方块）：模型看到这些方块是从哪几种物品放的；只放要的那种、不够就停时，缺的是哪个 meta', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const CASING = 'gregtech:gt.blockcasings2'
     // 测试服上身体给的原样：不带 meta 时两种都放了；带 meta 0 时只放 meta 0，放完 8 个以 no_material 停下
     h.agent.handleEvent(
@@ -691,7 +691,7 @@ describe('agent 的一轮决策', () => {
 
   it('产物被机器自己的自动输出送走了（意见簿：压缩机把 6 个钢块推进了下面的输入总线，以前报“没法取出”的失败）：模型看到任务做成了、跑了几轮、做了什么、取回零个、东西现在在哪个容器挨着哪一面、机器的自动输出朝哪', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const BLOCK = { id: 'gregtech:gt.blockmetal6', meta: 13, name: 'Block of Steel' }
     const bus = { x: -532, y: 71, z: 58, name: 'Input Bus (LV)' }
     // 测试服上这一趟身体给的原样（坐标换成了意见簿里那台）：54 个钢锭进 LV 压缩机，输出面朝下、物品自动输出开着
@@ -733,7 +733,7 @@ describe('agent 的一轮决策', () => {
 
   it('放下就走的加工任务（leave）：结束时模型看到料放进去了、机器开工了，这一轮和全部几轮大概还要多久，产物和模具留在机器里怎么取，电路现在是几原来是几', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const GT = 'gregtech:gt.metaitem.01'
     const lathe = { x: 16, y: 64, z: -4, name: 'Advanced Lathe', recipes: 'Lathe', tier: 'MV', inputSlots: 2, active: true, storedEU: 51200, inputVoltage: 128 }
     const note = 'the machine has started and the task ended without waiting for it. What it makes stays in it until it is taken out (withdraw with the machine as the container); what was put in and is not used up, such as a mould, stays in it too'
@@ -787,7 +787,7 @@ describe('agent 的一轮决策', () => {
 
   it('自己取消任务后收到的“任务被取消”不会再叫醒它；别人取消的照常叫醒', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 真实 mod 的顺序：先发被取消任务的事件，再回响应（响应里有 ids）
     h.game.handlers['task.cancel'] = () => {
       h.agent.handleEvent(taskEnded('t5', 'canceled'))
@@ -812,7 +812,7 @@ describe('agent 的一轮决策', () => {
 
   it('启动新任务顶掉旧任务时，旧任务的“被取消”不会再叫醒它', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.game.handlers['task.start'] = (p) => {
       // 旧任务 t1 被顶掉：canceled 事件先到，响应里的 replaced 后到
       h.agent.handleEvent(taskEnded('t1', 'canceled'))
@@ -829,7 +829,7 @@ describe('agent 的一轮决策', () => {
 
   it('死亡后等身体重生了再决策，模型看到的是重生后的状态', async (t) => {
     const h = makeAgent({ timing: { afterDeathDelayMs: 150 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     let health = 0
     const status = h.game.handlers['bot.status']!
     h.game.handlers['bot.status'] = (p) => ({ ...(status(p) as object), health })
@@ -849,7 +849,7 @@ describe('agent 的一轮决策', () => {
 
   it('同一个任务结束被重复送达（续传重叠）时只处理一次', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const ev = taskEnded('t3', 'done')
     h.agent.handleEvent(ev)
     h.agent.handleEvent(structuredClone(ev))
@@ -860,7 +860,7 @@ describe('agent 的一轮决策', () => {
 
   it('任务一开始就失败时身体连发两次 failed（第一次没有结束时间）：模型只看到一次', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 真实 mod 上 goto 一个 5000 格外的坐标时收到的两个事件
     const task = {
       id: 'tmwalfw9s',
@@ -881,7 +881,7 @@ describe('agent 的一轮决策', () => {
 
   it('断线期间结束的任务：重连后对账发现，照样叫醒它', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('', [{ name: 'go_to', input: { x: 1, y: 64, z: 1 } }]), reply(''))
     h.agent.handleEvent(told('过来'))
     await h.agent.whenIdle()
@@ -904,7 +904,7 @@ describe('agent 的一轮决策', () => {
 describe('agent 的限制和故障处理', () => {
   it('对话线的模型接口坏了（游戏里有人叫它）：程序替它在聊天里只说一次，过一会儿自动重试，恢复后把原来的话处理掉', async (t) => {
     const h = makeAgent({ timing: { retryDelaysMs: [30, 30, 30] } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(llmDown(), llmDown(), says('我回来了，这就去。'), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu 去挖点土'))
 
@@ -924,7 +924,7 @@ describe('agent 的限制和故障处理', () => {
 
   it('干活线的模型接口坏了：它不在聊天里说话，对话线被告知一次（哪种错、什么时候再试）；恢复后把交来的事处理掉', async (t) => {
     const h = makeAgent({ timing: { retryDelaysMs: [30, 30, 30] } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(llmDown(), llmDown(), reply('', [{ name: 'go_to', input: { x: 1, y: 64, z: 1 } }]), reply(''))
     h.agent.handleEvent(told('去挖点土'))
     await waitFor('outage visible', () => h.agent.status().outage?.failures === 2)
@@ -941,7 +941,7 @@ describe('agent 的限制和故障处理', () => {
 
   it('接口故障期间不会比退避时间更频繁地重试', async (t) => {
     const h = makeAgent({ timing: { retryDelaysMs: [10_000], humanRetryGapMs: 10_000 } })
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await h.agent.stop()
       h.cleanup()
     })
@@ -957,7 +957,7 @@ describe('agent 的限制和故障处理', () => {
 
   it('模型配置改了以后立刻重试，不用等退避', async (t) => {
     const h = makeAgent({ timing: { retryDelaysMs: [10_000], nonRetryableDelayMs: 10_000, humanRetryGapMs: 10_000 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(llmDown('auth'), reply('好了'))
     h.agent.handleEvent(told('在吗'))
     await waitFor('auth failure', () => h.agent.status().outage?.failures === 1)
@@ -970,7 +970,7 @@ describe('agent 的限制和故障处理', () => {
 
   it('一轮做到一半接口坏了：做过的事留在历史里，恢复后提醒它先看状态', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('', [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 3, z2: 3, y: 64 } }]), llmDown(), reply(''))
     h.agent.handleEvent(told('Alu 平地'))
     await h.agent.whenIdle()
@@ -987,7 +987,7 @@ describe('agent 的限制和故障处理', () => {
 
   it('每日 token 上限是两条线合计的：用完以后两条线都不再调模型，只在聊天里说一次；额度回来后没处理的话作为背景出现', async (t) => {
     const h = makeAgent({ settings: { dailyTokenLimit: 5000 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 额度是干活线一个人用掉的（它的两次调用各记 2500），对话线一次都还没调过
     h.llm.enqueue(
       () => {
@@ -1027,7 +1027,7 @@ describe('agent 的限制和故障处理', () => {
 
   it('一轮当中 token 用到上限：做完手上这一步就停', async (t) => {
     const h = makeAgent({ settings: { dailyTokenLimit: 5000 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(() => {
       h.usedTokens.value = 6000
       return reply('', [{ name: 'get_status' }])
@@ -1040,7 +1040,7 @@ describe('agent 的限制和故障处理', () => {
 
   it('还没配置模型时，有人叫它会在聊天里说明，而不是没反应', async (t) => {
     const h = makeAgent({ noModel: true })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
     await h.agent.whenIdle()
     assert.equal(h.game.said.length, 1)
@@ -1049,7 +1049,7 @@ describe('agent 的限制和故障处理', () => {
 
   it('只有干活线没配模型：交给它的事没法处理，对话线被告知“身体不会动”，由它跟主人说', async (t) => {
     const h = makeAgent({ noModel: 'work' })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(says('好', [{ name: 'tell_worker', input: { text: '去仓库' } }]), reply(''), says('我干活的那一半还没接上模型，去面板给它选一个。'), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu 去仓库'))
     await h.agent.whenIdle()
@@ -1060,7 +1060,7 @@ describe('agent 的限制和故障处理', () => {
 
   it('大脑重启后两条线各自接着处理重启前没处理完的事', async (t) => {
     const h = makeAgent({ timing: { debounceMs: 10_000 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.agent.handleEvent(chat('Steve', 'Alu 帮我搬东西'))
     h.agent.handleEvent(told('把圆石搬到箱子里'))
     await h.agent.stop() // 还没轮到处理就停了
@@ -1083,7 +1083,7 @@ describe('agent 的限制和故障处理', () => {
 
   it('任务接连失败超过上限后干活线不再自动醒来，对话线被告知一次；对话线带话以后恢复', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     for (let i = 1; i <= 7; i++) {
       h.agent.handleEvent(taskEnded(`t${i}`, 'failed', { error: { code: 'stuck', message: 'no progress' } }))
       await h.agent.whenIdle()
@@ -1118,7 +1118,7 @@ describe('一轮到了步数上限：再给一步收尾', () => {
 
   it('对话线（主人请它设计一间小屋，它查到第 3 步就到了上限）：再给它一步收尾——say、whisper 照常说进游戏，写的字照常给主人看，别的工具不执行；之后这一轮结束，记录里写着是截断后收尾的', async (t) => {
     const h = makeAgent({ talkSettings: { maxSteps: 3 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(
       reply('', [{ name: 'get_status' }]),
       reply('先看看周围', [{ name: 'get_status' }]),
@@ -1167,7 +1167,7 @@ describe('一轮到了步数上限：再给一步收尾', () => {
 
   it('到上限那一步期间新到的话不接进收尾（那一步只能说话，接进来就算这一轮办过了）：这一轮结束后为它另开一轮', async (t) => {
     const h = makeAgent({ talkSettings: { maxSteps: 2 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(
       reply('', [{ name: 'get_status' }]),
       // 它想第 2 步的时候 Steve 又说了一句
@@ -1193,7 +1193,7 @@ describe('一轮到了步数上限：再给一步收尾', () => {
 
   it('干活线（开了个任务、又查了两步就到了上限）：收尾那一步照旧发整份工具清单，它调的工具不执行；它写的话连同“被截断了”“还在等任务”由程序报给对话线；它收尾的时候对话线的状态里写着这是收尾的一步', async (t) => {
     const h = makeAgent({ settings: { maxSteps: 3 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(
       reply('', [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 7, z2: 7, y: 64 } }]),
       reply('', [{ name: 'get_status' }]),
@@ -1233,7 +1233,7 @@ describe('一轮到了步数上限：再给一步收尾', () => {
 
   it('到了上限时今天的模型用量也到了上限：不再调模型收尾，照实写没有收尾；对话线拿到的是它这一轮最后写的话', async (t) => {
     const h = makeAgent({ settings: { maxSteps: 2, dailyTokenLimit: 10_000 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('', [{ name: 'get_status' }]), () => {
       h.usedTokens.value = 10_000
       return reply('看了两次状态，都正常', [{ name: 'get_status' }])

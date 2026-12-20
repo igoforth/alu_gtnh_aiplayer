@@ -3,7 +3,7 @@
 // 画到屏幕上的那一半（WebGL、镜头、拖动）是在浏览器里手动看的。
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import type { Scene, SceneKind } from '../src/render/index.ts'
 
 interface Mesh {

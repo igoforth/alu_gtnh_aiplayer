@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { after, before, describe, it } from 'node:test'
+import { afterAll, beforeAll, describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeClient } from '../src/bridge/client.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
@@ -34,20 +34,20 @@ const CLIENT_ONLY = {
   instead: ['quest.submit', 'quest.check', 'quest.choose', 'quest.claim'],
 }
 
-describe('任务书的按钮（本地有任务书资料）', { skip: pythonMissing() }, () => {
+describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料）', () => {
   let packdata: PackData
   const shared = tmpDir('aiplayer-questbook-')
-  after(shared.cleanup)
-  before(() => {
+  afterAll(shared.cleanup)
+  beforeAll(() => {
     packdata = loadPackData(buildFixturePackdata(shared.dir).packdata)
   })
   const settle = { ...questSettle }
-  after(() => Object.assign(questSettle, settle))
+  afterAll(() => Object.assign(questSettle, settle))
 
   /** 干活线的工具上下文；bot 叫 Alu，默认看的是主人 Steve 的进度。 */
-  function setup(t: { after(fn: () => void): void }) {
+  function setup(t: { onTestFinished(fn: () => void): void }) {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const game = new FakeGame()
     const clock = { now: NOW }
     const bridge = new BridgeApi(game)
@@ -335,7 +335,7 @@ describe('模拟身体（npm run mock-bridge、面板开发用的）', () => {
       resume: { load: () => undefined, save: () => {} },
     })
     client.start()
-    t.after(async () => {
+    t.onTestFinished(async () => {
       client.stop()
       await bridge.stop()
     })

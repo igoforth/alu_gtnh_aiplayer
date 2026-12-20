@@ -3,7 +3,7 @@
 // 画到页面上的那一半是在浏览器里看的（test/panel-shots.ts 截图）。
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 
 type Json = Record<string, any>
 interface LogModel {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { it } from 'node:test'
+import { it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
@@ -19,7 +19,7 @@ function setup() {
 it('f30：程序查实体得到精确位置、稳定身份与羊毛状态，再用这只实体右键剪毛或左键攻击', async (t) => {
   const tmp = tmpDir()
   const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }) })
-  t.after(async () => { await h.agent.stop(); tmp.cleanup() })
+  t.onTestFinished(async () => { await h.agent.stop(); tmp.cleanup() })
   const game = h.game
   const run = (name: string, input: unknown) => modelCalls(h, name, input)
   game.handlers['world.entities'] = () => ({ entities: [sheep], total: 21, offset: 20, more: 0 })

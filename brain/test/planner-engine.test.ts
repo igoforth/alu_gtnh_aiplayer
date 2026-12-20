@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { test } from 'node:test';
+import { afterAll, describe, test } from 'vitest';
 import { PlannerEngine, PlannerEngineError, checkPlannerInput } from '../src/planner/engine.ts';
 import type { FactoryProject, Recipe, FactoryNode, ThroughputResult } from '../vendor/gtnh-planner/types/model.js';
 import type { Answer, SolveInput } from '../vendor/gtnh-planner/types/plan-types.js';
@@ -193,28 +193,27 @@ test('native LP answer agrees with the independent Java release chain and reject
   } finally { await engine.close(); }
 });
 
-test('all upstream corpus goldens survive the actual worker, HiGHS and JSON boundary', { timeout: 120_000 }, async (t) => {
+describe('all upstream corpus goldens survive the actual worker, HiGHS and JSON boundary', { timeout: 120_000 }, async () => {
   const engine = new PlannerEngine({ timeoutMs: 120_000 });
-  try {
-    for (const file of (await readdir(new URL('inputs/', corpus))).sort()) {
-      await t.test(file, async () => {
-        const { result, run } = await engine.solveDetailed(await json(new URL(`inputs/${file}`, corpus)));
-        const diffs = support.differences(await json(new URL(`goldens/${file}`, corpus)), support.digest(result));
-        assert.deepEqual(diffs, [], diffs.slice(0, 10).join('\n'));
-        assert.equal(run.diagnostics?.backend, 'highs');
-        assert.equal(run.diagnostics?.simplexCalls, 0);
-        assert.deepEqual(run.diagnostics?.fallbackErrors, []);
-      });
-    }
-    for (const copies of [4, 10]) await t.test(`platline-x${copies}`, async () => {
-      const input = support.tile(support.parseSolveInput(await json(new URL('inputs/platline.json', corpus))), copies);
-      const expected = await json(new URL(`goldens/platline-x${copies}.json`, corpus)) as { solution: Record<string, unknown> };
-      const got = support.digest(await engine.solve(input));
-      if (!('unneeded' in expected.solution)) delete got.solution.unneeded;
-      const diffs = support.differences(expected, got);
+  afterAll(() => engine.close());
+  for (const file of (await readdir(new URL('inputs/', corpus))).sort()) {
+    test(file, async () => {
+      const { result, run } = await engine.solveDetailed(await json(new URL(`inputs/${file}`, corpus)));
+      const diffs = support.differences(await json(new URL(`goldens/${file}`, corpus)), support.digest(result));
       assert.deepEqual(diffs, [], diffs.slice(0, 10).join('\n'));
+      assert.equal(run.diagnostics?.backend, 'highs');
+      assert.equal(run.diagnostics?.simplexCalls, 0);
+      assert.deepEqual(run.diagnostics?.fallbackErrors, []);
     });
-  } finally { await engine.close(); }
+  }
+  for (const copies of [4, 10]) test(`platline-x${copies}`, async () => {
+    const input = support.tile(support.parseSolveInput(await json(new URL('inputs/platline.json', corpus))), copies);
+    const expected = await json(new URL(`goldens/platline-x${copies}.json`, corpus)) as { solution: Record<string, unknown> };
+    const got = support.digest(await engine.solve(input));
+    if (!('unneeded' in expected.solution)) delete got.solution.unneeded;
+    const diffs = support.differences(expected, got);
+    assert.deepEqual(diffs, [], diffs.slice(0, 10).join('\n'));
+  });
 });
 
 test('schema validation preserves native profile fields that the upstream schema omits', async () => {

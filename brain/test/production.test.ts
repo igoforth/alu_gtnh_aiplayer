@@ -1,4 +1,4 @@
-import test from 'node:test'
+import { test, vi } from 'vitest'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -23,16 +23,16 @@ import { DEFAULT_MANUALS_DIR } from './agent-harness.ts'
 import { writeRecipeFixture } from './fixture-recipes.ts'
 import { tmpDir } from './helpers.ts'
 
-function setup(t: { after(fn: () => void | Promise<void>): void }, local: boolean | string = true) {
+function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, local: boolean | string = true) {
   const { dir, cleanup } = tmpDir('production-tools-')
-  t.after(cleanup)
+  t.onTestFinished(cleanup)
   if (local === true) writeRecipeFixture(dir)
   const packdata: PackData | undefined = typeof local === 'string'
     ? { dir: local, recipes: RecipeBook.load(local)!.book }
     : local ? loadPackData(dir, () => {}) : undefined
-  t.after(() => packdata?.recipes?.close())
+  t.onTestFinished(() => packdata?.recipes?.close())
   const engine = new PlannerEngine()
-  t.after(() => engine.close())
+  t.onTestFinished(() => engine.close())
   const directory = path.join(dir, 'production')
   const planner = new PlannerWorkspace({ directory, engine, packdata })
   const calls: string[] = []
@@ -76,7 +76,7 @@ test('native local describe → construct → solve → read → constrain again
   const s = setup(t)
   // The tool gateway normally localizes data. Planner data must stay native even with a local item table active.
   useLocalNames(s.packdata?.items)
-  t.after(() => useLocalNames(undefined))
+  t.onTestFinished(() => useLocalNames(undefined))
   const described = await s.run({ action: 'describe', refs: [0] })
   assert.equal(described.isError, undefined, described.content)
   const d = (described.data as { recipes: DescribedRecipe[] }).recipes[0]
@@ -126,7 +126,7 @@ test('read pages and complete exports remain available after restart without pac
   const before = await s.planner.export(id)
   await s.planner.close()
   const nextEngine = new PlannerEngine()
-  t.after(() => nextEngine.close())
+  t.onTestFinished(() => nextEngine.close())
   const restarted = new PlannerWorkspace({ directory: s.directory, engine: nextEngine })
   s.ctx.planner = restarted
   const collected: { path: string; value: unknown }[] = []
@@ -237,8 +237,8 @@ test('changed local data requires an explicit old-snapshot assumption rather tha
 })
 
 const realPackDir = path.resolve(import.meta.dirname, '../packdata')
-test('real packdata recipes travel through the registered tool into a native plan and retain mold and water assumptions',
-  { skip: !existsSync(path.join(realPackDir, 'recipes.jsonl')) }, async (t) => {
+test.skipIf(!existsSync(path.join(realPackDir, 'recipes.jsonl')))('real packdata recipes travel through the registered tool into a native plan and retain mold and water assumptions',
+  async (t) => {
     const s = setup(t, realPackDir)
     const book = s.packdata!.recipes!
     const choose = (id: string, handler: string, ingredient: string): number => {
@@ -348,7 +348,7 @@ test('oversized, deeply nested and already-cancelled projects are refused before
   const book = s.packdata!.recipes!
   const get = book.get.bind(book)
   let lookups = 0
-  t.mock.method(book, 'get', (ref: number) => { lookups++; return get(ref) })
+  vi.spyOn(book, 'get').mockImplementation((ref: number) => { lookups++; return get(ref) })
   const oversized = { ...project, notes: 'x'.repeat(9 * 1024 * 1024) }
   const large = await s.run({ action: 'solve', project: oversized })
   assert.equal(large.isError, true, large.content)
@@ -380,10 +380,10 @@ test('local preparation spends the same deadline as the real engine, including e
   const get = book.get.bind(book)
   const sleeper = new Int32Array(new SharedArrayBuffer(4))
   // Delay only the local data boundary; preparation and the numerical engine remain real.
-  t.mock.method(book, 'get', (ref: number) => { Atomics.wait(sleeper, 0, 0, 80); return get(ref) })
+  vi.spyOn(book, 'get').mockImplementation((ref: number) => { Atomics.wait(sleeper, 0, 0, 80); return get(ref) })
   const calculate = s.engine.calculateDetailed.bind(s.engine)
   const forwarded: number[] = []
-  t.mock.method(s.engine, 'calculateDetailed', (input: unknown, options: PlannerCalculateOptions = {}) => {
+  vi.spyOn(s.engine, 'calculateDetailed').mockImplementation((input: unknown, options: PlannerCalculateOptions = {}) => {
     forwarded.push(options.timeoutMs!)
     return calculate(input, options)
   })

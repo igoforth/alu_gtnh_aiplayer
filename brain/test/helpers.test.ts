@@ -4,7 +4,7 @@
 // 自动下线用真的 Presence 接上 h.agent.busy()；重启用同一个数据目录再造一个 agent。
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { Presence } from '../src/agent/presence.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { LlmError } from '../src/llm/index.ts'
@@ -19,9 +19,9 @@ import { tmpDir, waitFor } from './helpers.ts'
 const TASK = '主人 Steve 想做 64 块钢板，问仓库里的钢锭够不够。\n查一下钢板怎么做、仓库里有多少钢锭，算一算还差多少。'
 const HELPER_SYSTEM = /^你是 Alu 派出去专门想一件事的那部分心思。/
 
-function setup(t: { after(fn: () => void | Promise<void>): void }, opts: MakeAgentOptions = {}): AgentHarness {
+function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: MakeAgentOptions = {}): AgentHarness {
   const h = makeAgent({ helper: true, ...opts })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await h.agent.stop()
     h.cleanup()
   })
@@ -190,7 +190,7 @@ describe('子思维：只查不改', () => {
     const tmp = tmpDir()
     const design = new DesignWorkspace({ dataDir: tmp.dir })
     const h = setup(t, { design })
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     h.memory.set('仓库', '主仓库在 (100,64,200)')
     const tried: [string, unknown][] = [
       ['remember', { key: 'x', text: 'y' }],
@@ -418,7 +418,7 @@ describe('子思维：和别处的关系', () => {
 
   it('没给子思维单独选模型：用对话线的模型想（请求里是子思维的提示词和清单）', async (t) => {
     const h = makeAgent()
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await h.agent.stop()
       h.cleanup()
     })
@@ -465,7 +465,7 @@ describe('子思维：和别处的关系', () => {
 describe('子思维：大脑重启', () => {
   it('重启时在想的没了：停下时落一个小文件，启动后告诉对话线哪几个没想完（一起叫醒一次），编号接着数；被强杀没来得及收尾的也一样', async (t) => {
     const h = makeAgent({ helper: true })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const gates = [held(), held()]
     h.helper!.enqueue(reply('看了一半', [{ name: 'get_status' }]), gates[0]!.fn, gates[1]!.fn)
     h.agent.helpers.access().start(TASK)
@@ -478,7 +478,7 @@ describe('子思维：大脑重启', () => {
     assert.equal(h.helperStore.get('h1')!.status, 'interrupted')
 
     const h2 = h.restart()
-    t.after(() => h2.agent.stop())
+    t.onTestFinished(() => h2.agent.stop())
     await waitFor('the talk line was told', () => h.talk.requests.length === 1)
     await h2.agent.whenIdle()
     const seen = h.talk.lastUserText(0)
@@ -493,7 +493,7 @@ describe('子思维：大脑重启', () => {
     store.saveState({ nextId: 9, running: [{ id: 'h8', task: '旧的任务', startedAt: Date.now() - 60_000, steps: 5, updatedAt: Date.now() - 30_000 }] })
     const before = h.talk.requests.length
     const h3 = h.restart()
-    t.after(() => h3.agent.stop())
+    t.onTestFinished(() => h3.agent.stop())
     await waitFor('the talk line was told again', () => h.talk.requests.length === before + 1)
     assert.match(h.talk.lastUserText(before), /你派出去的子思维 h8 没想完：大脑重启了，它想到的都没了（5 步，30 秒）。/)
     assert.deepEqual([h3.helperStore.get('h8')!.status, h3.helperStore.get('h8')!.steps], ['interrupted', 5])

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { LIVE_IMAGES_MAX } from '../src/agent/agent.ts'
 import { countImages } from '../src/llm/index.ts'
 import type { GenerateRequest, ToolResultPart } from '../src/llm/index.ts'
@@ -16,9 +16,9 @@ import type { MakeAgentOptions } from './agent-harness.ts'
 import { tmpDir, worldBlocksAnswer } from './helpers.ts'
 
 /** 假世界里有一小堆石头；view_area 看得到它。 */
-function agentWithWorld(t: { after(fn: () => void): void }, opts: MakeAgentOptions = {}) {
+function agentWithWorld(t: { onTestFinished(fn: () => void): void }, opts: MakeAgentOptions = {}) {
   const tmp = tmpDir()
-  t.after(tmp.cleanup)
+  t.onTestFinished(tmp.cleanup)
   const pictures = new PictureStore(tmp.dir)
   const h = makeAgent({ dir: tmp.dir, pictures, ...opts })
   h.game.handlers['world.blocks'] = (p) => worldBlocksAnswer(p, { '10,63,-4': 'minecraft:stone', '11,63,-4': 'minecraft:stone' })
@@ -114,7 +114,7 @@ describe('agent：把图给模型看', () => {
 
   it('JPEG observation bytes remain JPEG across restart and are pruned together with older PNG observations', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const jpg = fs.readFileSync(new URL('./fixtures/vision-format.jpg', import.meta.url))
     const store = new PictureStore(tmp.dir)
     const id = store.save(jpg, undefined, 'image/jpeg')
@@ -130,7 +130,7 @@ describe('agent：把图给模型看', () => {
 
   it('留给面板看的图只留最近的若干张，旧的自动清掉；编号不合规的取不到', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const store = new PictureStore(tmp.dir)
     const ids: string[] = []
     for (let n = 0; n < PICTURES_KEPT + 5; n++) ids.push(store.save(Buffer.from(`picture ${n}`)))

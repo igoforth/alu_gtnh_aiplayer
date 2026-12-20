@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { useLocalNames } from '../src/tools/format.ts'
@@ -95,7 +95,7 @@ const HATCH_SAVED = {
   'gt.covers': [{ side: 4, item: { item: GT, meta: 32380, count: 1, name: 'Basic Item Holder' } }],
 }
 
-function setup(t: { after(fn: () => void): void }, settings: { toolResultMaxChars?: number } = {}): AgentHarness {
+function setup(t: { onTestFinished(fn: () => void): void }, settings: { toolResultMaxChars?: number } = {}): AgentHarness {
   const tmp = tmpDir()
   const dir = path.join(tmp.dir, 'packdata')
   fs.mkdirSync(dir, { recursive: true })
@@ -107,7 +107,7 @@ function setup(t: { after(fn: () => void): void }, settings: { toolResultMaxChar
   // 大脑启动时就是这么设的：物品和流体都叫游戏里的中文名
   useLocalNames(packdata.items, packdata.fluids)
   const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir, packdata }), packdata, settings })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await h.agent.stop()
     useLocalNames(undefined)
     packdata.recipes?.close()

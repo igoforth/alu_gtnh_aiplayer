@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { it } from 'node:test'
+import { it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { ManualStore } from '../src/store/manuals.ts'
@@ -16,7 +16,7 @@ import { tmpDir } from './helpers.ts'
 
 const GT = 'gregtech:gt.metaitem.01'
 const machine = { x: -525, y: 70, z: 41 }
-function setup(t: { after(fn: () => void): void }) {
+function setup(t: { onTestFinished(fn: () => void): void }) {
   const tmp = tmpDir()
   fs.writeFileSync(path.join(tmp.dir, 'handlers.json'), JSON.stringify([{ key: 'gt.recipe.fluidsolidifier', name: 'Fluid Solidifier', read: 'gregtech', mod: 'GregTech', machines: [] }]))
   fs.writeFileSync(path.join(tmp.dir, 'recipes.jsonl'), JSON.stringify({ h: 'gt.recipe.fluidsolidifier', in: [{ id: GT, meta: 32301, n: 0 }], fin: [{ f: 'molten.rubber', name: 'Molten Rubber', mb: 144 }], out: [{ id: GT, meta: 17880, n: 1 }], eut: 8, ticks: 32 }) + '\n')
@@ -24,7 +24,7 @@ function setup(t: { after(fn: () => void): void }) {
   const game = new FakeGame()
   game.handlers['world.machines'] = () => ({ machines: [{ ...machine, tanks: [{ fluid: 'molten.rubber', amount: 9072, capacity: 32000 }] }] })
   const ctx: ToolContext = { botName: 'Alu', bridge: new BridgeApi(game), memory: new MemoryStore(tmp.dir, () => 300), manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')), packdata, reminders: { add: () => ({ id: 'r1', dueAt: 0 }) }, hooks: {}, now: () => 0 }
-  t.after(() => { packdata.recipes?.close(); tmp.cleanup() })
+  t.onTestFinished(() => { packdata.recipes?.close(); tmp.cleanup() })
   return { game, run: (name: string, input = {}) => runTool(ALL_TOOLS, ctx, name, input, { maxResultChars: 16000 }) }
 }
 

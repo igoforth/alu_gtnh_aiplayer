@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { test } from 'node:test'
+import { test } from 'vitest'
 import { FirstPersonRenderer } from '../src/vision/renderer.ts'
 import { chromeExecutable } from '../src/vision/chrome-pipe.ts'
 import type { FirstPersonSnapshot } from '../src/bridge/protocol.ts'
@@ -41,7 +41,7 @@ test('view_area eyes rejects contradictory cameras and unconfigured or canceled 
 test('the configured eye-observation deadline includes waiting for the server snapshot', async (t) => {
   const before = process.env.AIPLAYER_VIEW_TIMEOUT_MS
   process.env.AIPLAYER_VIEW_TIMEOUT_MS = '5'
-  t.after(() => { if (before === undefined) delete process.env.AIPLAYER_VIEW_TIMEOUT_MS; else process.env.AIPLAYER_VIEW_TIMEOUT_MS = before })
+  t.onTestFinished(() => { if (before === undefined) delete process.env.AIPLAYER_VIEW_TIMEOUT_MS; else process.env.AIPLAYER_VIEW_TIMEOUT_MS = before })
   const game = new FakeGame()
   game.handlers['bot.snapshot'] = async () => { await new Promise(resolve => setTimeout(resolve, 30)); return structuredClone(snapshot) }
   let rendered = false
@@ -54,14 +54,14 @@ test('the configured eye-observation deadline includes waiting for the server sn
   assert.equal(result.images, undefined)
 })
 
-test('both lines and a real helper send the rendered JPEG to their model and retain the same image for the panel', { skip: !executable, timeout: 90_000 }, async (t) => {
+test.skipIf(!executable)('both lines and a real helper send the rendered JPEG to their model and retain the same image for the panel', { timeout: 90_000 }, async (t) => {
   const tmp = tmpDir('eyes-integration-')
   const atlas = path.join(tmp.dir, 'atlas.png')
   fs.writeFileSync(atlas, encodePng({ width: 16, height: 16, rgba: Buffer.from(Array.from({ length: 16 * 16 }, () => [110, 120, 130, 255]).flat()) }))
   const renderer = new FirstPersonRenderer({ dir: tmp.dir, textures: { file: atlas, tile: 16, columns: 1, rows: 1, tiles: new Map([['stone', 0]]), version: 'fixture' } }, { executable })
   const pictures = new PictureStore(tmp.dir)
   const h = makeAgent({ dir: tmp.dir, firstPerson: renderer, pictures, vision: true, helper: true })
-  t.after(async () => { await Promise.all([h.agent.stop(), renderer.close()]); tmp.cleanup() })
+  t.onTestFinished(async () => { await Promise.all([h.agent.stop(), renderer.close()]); tmp.cleanup() })
   h.game.handlers['bot.snapshot'] = () => structuredClone(snapshot)
   // Cold-start timing belongs to the actual renderer, not the harness's short model wait budget.
   const native = await renderer.render(snapshot)

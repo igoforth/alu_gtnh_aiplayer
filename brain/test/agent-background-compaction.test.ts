@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { LlmError } from '../src/llm/index.ts'
 import type { GenerateRequest, GenerateResult, Message } from '../src/llm/index.ts'
 import { DEFAULT_LIMITS, normalizeConfig } from '../src/store/config.ts'
@@ -115,7 +115,7 @@ describe('在后台写交接记录', () => {
   for (const line of ['work', 'talk'] as const) {
     it(`${NAME[line]}：过了阈值就在后台写，这期间这条线照常接下一轮；写回来以后换进去——记录 + 快照里没换掉的轮 + 这期间新的轮（原样、按顺序、不重不漏）`, async (t) => {
       const h = harness()
-      t.after(h.cleanup)
+      t.onTestFinished(h.cleanup)
       const { llm, history } = lineOf(h, line)
       const started = Date.now()
       const { snapshot, pen } = await startWriting(h, line)
@@ -175,7 +175,7 @@ describe('在后台写交接记录', () => {
 
   it('干活线一轮很长、写回来时它正跑到一半：从下一步起就用新的历史，这一轮自己的消息原样跟在后面，轮末照常记在最后', async (t) => {
     const h = harness()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const { snapshot, pen } = await startWriting(h, 'work')
     const upTo = snapshot[snapshot.length - 1]!
     const writing = h.agent.state('work').compacting!
@@ -208,7 +208,7 @@ describe('在后台写交接记录', () => {
 
   it('写的这段时间里历史被别的路径整个换过（面板上清空了）：写回来的这份不用，历史照现在的样子，日志写明为什么；这期间面板上“现在就压”如实说后台在写', async (t) => {
     const h = harness()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const { pen } = await startWriting(h, 'work')
     // 一条线同时只写一份：面板上真压回 busy
     assert.deepEqual(await h.agent.compactNow('work', {}), { ok: false, reason: 'busy', message: '干活线后台正在写一份交接记录，等它回来再压（或者带 dryRun 只试不存）' })
@@ -227,7 +227,7 @@ describe('在后台写交接记录', () => {
 
   it('后台那份还没回来、上下文又过了阈值的 1.5 倍：这条线等它回来再接下一轮，日志写明在等', async (t) => {
     const h = harness()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const { threshold, pen } = await startWriting(h, 'work')
     // 这一轮写了很长一段：一下子过了阈值的 1.5 倍
     h.llm.enqueue(reply(`很长。${'话'.repeat(Math.round(threshold * 1.4))}`))
@@ -254,7 +254,7 @@ describe('在后台写交接记录', () => {
 
   it('后台没有在写的那份、上下文却一下子过了阈值的 1.5 倍：就地压，写完才接下一轮', async (t) => {
     const h = harness()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     for (let n = 1; n <= 5; n++) {
       h.agent.handleEvent(told(`做第 ${n} 件`))
       await h.agent.whenIdle()
@@ -281,7 +281,7 @@ describe('在后台写交接记录', () => {
   it('后台没写成：历史一个字不动、一轮都不丢，日志写明几分钟以后再试；这之前的一轮结束时不再试，到点以后的一轮结束时再在后台写', async (t) => {
     let later = 0
     const h = harness(() => Date.now() + later)
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const { pen } = await startWriting(h, 'work')
     const before = structuredClone(h.history.get())
     pen.open(new Error('model is down'))
@@ -309,7 +309,7 @@ describe('在后台写交接记录', () => {
 
   it('模型说上下文太长：后台在写的那份先停掉（它的请求被中止，结果不用），改成就地强制压，压完重试这一步', async (t) => {
     const h = harness()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const pen = held('<summary>后台那份（不该用上）</summary>')
     await startWriting(h, 'work', pen)
     h.llm.writer = async (req, n) => (n === 1 ? pen.writer(req) : reply('<summary>强制压出来的记录</summary>'))
@@ -333,7 +333,7 @@ describe('在后台写交接记录', () => {
 
   it('叫停干活线不影响后台那份：照写，回来照换', async (t) => {
     const h = harness()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const { pen } = await startWriting(h, 'work')
     await h.agent.stopWork('主人在面板上叫停', 'panel')
     assert.equal(pen.signals[0]!.aborted, false)
@@ -345,7 +345,7 @@ describe('在后台写交接记录', () => {
 
   it('大脑停下时后台那份停掉：不换进去，也不落盘', async (t) => {
     const h = harness()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const { pen } = await startWriting(h, 'work')
     const file = path.join(h.dir, 'history.json')
     const onDisk = fs.readFileSync(file, 'utf8')

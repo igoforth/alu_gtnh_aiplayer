@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { describeEvent } from '../src/agent/events.ts'
 import type { TaskInfo } from '../src/bridge/protocol.ts'
 import { formatTask } from '../src/tools/format.ts'

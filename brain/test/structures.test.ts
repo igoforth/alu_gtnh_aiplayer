@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
@@ -19,9 +19,9 @@ import { tmpDir } from './helpers.ts'
 type Block = { id: string; meta: number }
 const HATCH: Block = { id: 'gregtech:gt.blockmachines', meta: 5 }
 
-function setup(t: { after(fn: () => void): void }, opts: { structures?: boolean; badLine?: boolean } = {}) {
+function setup(t: { onTestFinished(fn: () => void): void }, opts: { structures?: boolean; badLine?: boolean } = {}) {
   const tmp = tmpDir()
-  t.after(tmp.cleanup)
+  t.onTestFinished(tmp.cleanup)
   if (opts.structures !== false) writeStructureFixture(tmp.dir, opts.badLine ? ['{"id":"x","size":"not a size"}'] : [])
   const said: string[] = []
   const packdata = loadPackData(tmp.dir, (m) => said.push(m))

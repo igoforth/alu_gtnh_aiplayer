@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { STATE_DROPPED, chooseCut, compactHistory, historyTokens, summaryCap, truncateOldToolResults } from '../src/agent/compaction.ts'
@@ -481,7 +481,7 @@ describe('agent 跑久了以后的历史', () => {
   it('上下文超过阈值：较早的轮换成一份交接记录，最近两轮原样留着；之后发给模型的消息以这份记录开头，开头那句把事实写全；日志里交代了每一步', async (t) => {
     // 这一条看的是压成什么样、日志怎么写：开关关着，一轮结束时就地压（在后台写的见下面“在后台写交接记录”）
     const h = makeAgent({ settings: { historyTokenThreshold: 6000, backgroundCompaction: false } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 每一轮：扫一次地形（结果八百来 token）再结束。写记录的调用（不带工具）按标签回草稿和正文。
     h.game.handlers['world.scan'] = (p) => ({ x1: p.x1, z1: p.z1, x2: p.x2, z2: p.z2, heights: Array.from({ length: 20 }, () => Array.from({ length: 20 }, () => 64)) })
     const written: GenerateRequest[] = []
@@ -544,7 +544,7 @@ describe('agent 跑久了以后的历史', () => {
     // 一轮（一句话就结束的）连状态 160 多 token，其中状态占大半：1300 的阈值到第 8 轮超，拿掉前六轮的状态就回到阈值的七成以下
     // 开关关着：一轮结束时就地收拾
     const h = makeAgent({ settings: { historyTokenThreshold: 1300, backgroundCompaction: false } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     let summaries = 0
     for (let i = 1; i <= 10; i++) {
       h.llm.enqueue((req) => {
@@ -572,7 +572,7 @@ describe('agent 跑久了以后的历史', () => {
 
   it('攒了很多轮才压（阈值调小了）：一次看不完就分几次写，日志里写清换了哪几轮、调了几次；每一轮都进了某一次', async (t) => {
     const h = makeAgent({ settings: { historyTokenThreshold: 1_000_000_000 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     const seen: string[] = []
     // 每一轮留一段一万五千字的话
     const respond = (i: number) => (req: GenerateRequest) => {
@@ -618,7 +618,7 @@ describe('agent 跑久了以后的历史', () => {
     // 这个模型的 token 比“字符 ÷ 3”的估算多一半（两个字符一个 token），每次如实报整份请求的输入 token
     const real = (req: GenerateRequest): number => Math.round((req.system.length + JSON.stringify(req.tools).length + JSON.stringify(req.messages).length) / 2)
     const h = makeAgent({ settings: { historyTokenThreshold: 60_000 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     let summaries = 0
     const respond = (i: number) => (req: GenerateRequest) => {
       if (req.tools.length === 0) {
@@ -656,12 +656,12 @@ describe('agent 跑久了以后的历史', () => {
 
   it('老数据：历史里有一段摘要、却没记着是哪几轮压成的——照常读；开头照实说“没有记下是哪几轮”；之后再压，范围从这次起记', async (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     // 加这项记录之前留下的 history.json：一段摘要，两轮
     const old: Turn[] = [41, 42].map((id) => ({ id, startedAt: id, messages: [{ role: 'user', content: [{ type: 'text', text: `[需要你处理的事]\n老的第 ${id} 轮` }] }, { role: 'assistant', content: [{ type: 'text', text: `老的回答 ${id}` }] }] }))
     fs.writeFileSync(path.join(tmp.dir, 'history.json'), JSON.stringify({ summary: '很久以前：主人让我守着基地。', turns: old, nextTurnId: 43 }))
     const h = makeAgent({ dir: tmp.dir, settings: { historyTokenThreshold: 1_000_000 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('在'))
     h.agent.handleEvent(told('还在吗'))
     await h.agent.whenIdle()
@@ -686,7 +686,7 @@ describe('agent 跑久了以后的历史', () => {
   it('模型说上下文超长时，先压历史再重试同一轮：最近那一段留着，更早的换成交接记录', async (t) => {
     // 阈值很高，平时不压
     const h = makeAgent({ settings: { historyTokenThreshold: 1_000_000 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     for (let i = 1; i <= 8; i++) {
       h.llm.enqueue(reply(`第 ${i} 轮做完了`))
       h.agent.handleEvent(told(`Alu 做第 ${i} 件`))
@@ -725,12 +725,12 @@ describe('agent 跑久了以后的历史', () => {
 
   it('模型说上下文超长、历史里又什么都收拾不出来：把历史里的轮丢掉，记录里和日志里都照实写明丢的是第几轮到第几轮', async (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     // 历史里只有两轮（都在“最近那一段”里），开头没有状态快照可拿，工具结果也不长
     const old: Turn[] = [5, 6].map((id) => ({ id, startedAt: id, messages: [{ role: 'user', content: [{ type: 'text', text: `[需要你处理的事]\n第 ${id} 件` }] }, { role: 'assistant', content: [{ type: 'text', text: `回答 ${id}` }] }] }))
     fs.writeFileSync(path.join(tmp.dir, 'history.json'), JSON.stringify({ summary: '', turns: old, nextTurnId: 7 }))
     const h = makeAgent({ dir: tmp.dir })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.llm.enqueue(new LlmError('context_length', 'prompt is too long', { status: 400 }), reply('好的'))
     h.agent.handleEvent(told('Alu 在吗'))
     await h.agent.whenIdle()
@@ -743,7 +743,7 @@ describe('agent 跑久了以后的历史', () => {
 
   it('面板上“现在就压”：先试一次（只写不存）看它会写成什么，历史不动；再真压，历史换掉；这条线正在跑一轮时不真压、如实说，试写不受影响', async (t) => {
     const h = makeAgent({ settings: { historyTokenThreshold: 4000 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     for (let i = 1; i <= 8; i++) {
       h.llm.enqueue(reply(`第 ${i} 轮做完了。${'话'.repeat(600)}`))
       h.agent.handleEvent(told(`Alu 做第 ${i} 件`))

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { DesignWorkspace, DraftError, decodePng, parseDraft } from '../src/design/index.ts'
@@ -25,9 +25,9 @@ import type { MockBlueprint } from './mock-bridge.ts'
 
 const NOW = 1_800_000_000_000
 
-function setup(t: { after(fn: () => void): void }, opts: { packdata?: PackData; limits?: ConstructorParameters<typeof DesignWorkspace>[0]['limits'] } = {}) {
+function setup(t: { onTestFinished(fn: () => void): void }, opts: { packdata?: PackData; limits?: ConstructorParameters<typeof DesignWorkspace>[0]['limits'] } = {}) {
   const tmp = tmpDir()
-  t.after(tmp.cleanup)
+  t.onTestFinished(tmp.cleanup)
   const game = new FakeGame()
   const design = new DesignWorkspace({ dataDir: tmp.dir, now: () => NOW, ...(opts.packdata ? { packdata: opts.packdata } : {}), ...(opts.limits ? { limits: opts.limits } : {}) })
   /** 身体收到的图纸：照 mod 的读法（模拟 bridge 里那个读取器）读出来的样子。 */
@@ -235,7 +235,7 @@ describe('写程序出设计', () => {
 
   it('有本地资料时：配色用 blocks.jsonl 的颜色表，材料带物品表里的中文名，程序里能查物品', async (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const lines = (rows: object[]) => rows.map((r) => `${JSON.stringify(r)}\n`).join('')
     fs.writeFileSync(
       path.join(tmp.dir, 'blocks.jsonl'),
@@ -379,7 +379,7 @@ describe('发布草稿', () => {
     }
   })
 
-  it('和 tools/make-test-schematic.py 做的那张参考图纸（真实 mod 读得了的）读出来一模一样', { skip: pythonMissing() }, async (t) => {
+  it.skipIf(pythonMissing())('和 tools/make-test-schematic.py 做的那张参考图纸（真实 mod 读得了的）读出来一模一样', async (t) => {
     const s = setup(t)
     const reference = path.join(s.tmp.dir, 'reference.schematic')
     const made = spawnSync('python3', [path.resolve(import.meta.dirname, '../../tools/make-test-schematic.py'), reference], { encoding: 'utf8' })
@@ -506,7 +506,7 @@ describe('沙箱', () => {
       socket.destroy()
     })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    t.after(() => server.close())
+    t.onTestFinished(() => { server.close() })
     const port = (server.address() as net.AddressInfo).port
     const secret = path.join(s.tmp.dir, 'config.json')
     fs.writeFileSync(secret, '{"apiKey":"sk-very-secret"}')

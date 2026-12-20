@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { it } from 'node:test'
+import { it } from 'vitest'
 import { buildFixturePackdata, pythonMissing } from './fixture-pack.ts'
 import { P, R, installMockBase, stack, writePlanFixture } from './fixture-plan.ts'
 import { encodePng, makeSchematic, sleep, tmpDir, waitFor } from './helpers.ts'
@@ -83,7 +83,7 @@ it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启
   await llm.start()
   await talk.start()
   const brain = startBrain(tmp.dir, bridge)
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -301,7 +301,7 @@ it('端到端：大脑进程重启后，重启期间结束的任务照样把它�
     { mode: 0o600 },
   )
   let brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -353,7 +353,7 @@ it('端到端：主人在面板上传图纸 → 叫它照着盖 → 先对比（
     { mode: 0o600 },
   )
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -440,7 +440,7 @@ it('端到端：主人只给目标（做一个 Copter Blades）→ 它查物品�
     { mode: 0o600 },
   )
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -553,7 +553,7 @@ it('端到端：大脑带着本地配方册启动，主人指着箱子说“做�
     `${JSON.stringify({ h: 'codechicken.nei.recipe.ShapedRecipeHandler', in: [shaft(0), screw(1), shaft(2), screw(3), screw(5), shaft(6), { ore: 'craftingToolScrewdriver', n: 1, g: 7, any: [['gregtech:gt.metatool.01', 22]], more: 0 }, shaft(8)], out: [{ id: 'adventurebackpack:backpackComponent', meta: 6, n: 1 }] })}\n`,
   )
   const brain = startBrain(tmp.dir, bridge, { packdata, talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -641,7 +641,7 @@ it('端到端：主人在面板写了一本手册，然后问“任务书下一�
     { mode: 0o600 },
   )
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -710,7 +710,7 @@ it('端到端：主人在面板写了一本手册，然后问“任务书下一�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：大脑带着本地任务书资料启动，主人问“任务书下一步做什么” → 它查的是本地的中文任务书，只向服务器问谁做完了哪些', { skip: pythonMissing() }, async (t) => {
+it.skipIf(pythonMissing())('端到端：大脑带着本地任务书资料启动，主人问“任务书下一步做什么” → 它查的是本地的中文任务书，只向服务器问谁做完了哪些', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   // 资料是生成器从一个小客户端包里生成的，和模拟 bridge 自带的那本任务书是同一本（Steve 做完了 1 和 2）
   const { packdata } = buildFixturePackdata(tmp.dir)
@@ -731,7 +731,7 @@ it('端到端：大脑带着本地任务书资料启动，主人问“任务书�
     { mode: 0o600 },
   )
   const brain = startBrain(dataDir, bridge, { packdata, talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -787,7 +787,7 @@ it('端到端：主人在面板传一张图，叫它做成像素画 → 它写�
     { mode: 0o600 },
   )
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -896,7 +896,7 @@ it('端到端：它干活时往意见簿里记了一条 → 主人在面板上�
     { mode: 0o600 },
   )
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -976,7 +976,7 @@ it('端到端：两条线各用各的模型，主人在面板上只换了干活�
     { mode: 0o600 },
   )
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -1074,7 +1074,7 @@ it('端到端：主人让它看看周围 → 它要一张简图 → 能看图的
     { mode: 0o600 },
   )
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -1187,7 +1187,7 @@ it('端到端：只有机器配方的东西（钢杆）→ 它查配方、找机
     { mode: 0o600 },
   )
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -1287,7 +1287,7 @@ it('端到端：主人指着一个箱子说“把抽屉管理器管着的、不�
   await talk.start()
   fs.writeFileSync(path.join(tmp.dir, 'config.json'), JSON.stringify({ providers: [{ id: 'mock', label: 'mock', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'k', model: 'claude-e2e' }], activeProviderId: 'mock' }), { mode: 0o600 })
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -1382,7 +1382,7 @@ it('端到端：主人指着一个装了 102 种东西的压缩箱问“里面�
   await talk.start()
   fs.writeFileSync(path.join(tmp.dir, 'config.json'), JSON.stringify({ providers: [{ id: 'mock', label: 'mock', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'k', model: 'claude-e2e' }], activeProviderId: 'mock' }), { mode: 0o600 })
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -1466,7 +1466,7 @@ it('端到端：主人说“做一个小背包，做好后把圆石放进去” 
     `${JSON.stringify({ h: 'codechicken.nei.recipe.ShapedRecipeHandler', in: [leather(0), cotton(1), leather(2), leather(3), { ...RING, n: 1, g: 4 }, leather(5), leather(6), cotton(7), cotton(8)], out: [{ id: 'Backpack:backpack', meta: 0, n: 1 }] })}\n`,
   )
   const brain = startBrain(tmp.dir, bridge, { packdata, talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -1545,7 +1545,7 @@ it('端到端：例程在后台跑的时候，主人在面板概览页看得到�
     { mode: 0o600 },
   )
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -1622,7 +1622,7 @@ it('端到端：主人说“做一个直升机桨叶” → 它自己一层层�
   const packdata = path.join(tmp.dir, 'packdata')
   writePlanFixture(packdata)
   const brain = startBrain(tmp.dir, bridge, { packdata, talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -1721,7 +1721,7 @@ it('端到端：主人让它压 4 根精炼铁柄、别站在机器前干等 →
   const packdata = path.join(tmp.dir, 'packdata')
   writePlanFixture(packdata)
   const brain = startBrain(tmp.dir, bridge, { packdata, talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -1814,7 +1814,7 @@ it('端到端：自动上下线开着 → 服务器上没有真人、它也没�
     { mode: 0o600 },
   )
   let brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -1932,7 +1932,7 @@ it('端到端：主人让它用旁边的熔炉（身体不认识的机器）烧�
   const packdata = path.join(tmp.dir, 'packdata')
   writePlanFixture(packdata)
   const brain = startBrain(tmp.dir, bridge, { packdata, talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -2018,7 +2018,7 @@ it('端到端：面板拿到的数据——模型还在想时状态里看得出�
     { mode: 0o600 },
   )
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -2233,7 +2233,7 @@ it('端到端：带着只有一条线时留下的数据目录启动 → 配置�
     { mode: 0o600 },
   )
   const brain = startBrain(tmp.dir, bridge)
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -2291,7 +2291,7 @@ it('端到端：带着只有一条线时留下的数据目录启动 → 配置�
   assert.equal(await brain.exited, 0, diag())
   for (const name of ['talk-state.json', 'talk-history.json', 'history.json', 'agent-state.json']) assert.ok(fs.existsSync(path.join(tmp.dir, name)), name)
   const again = startBrain(tmp.dir, bridge)
-  t.after(() => {
+  t.onTestFinished(() => {
     if (again.child.exitCode === null) again.child.kill('SIGKILL')
   })
   const origin2 = await waitFor('panel address after the restart', () => /面板地址：(http:\/\/127\.0\.0\.1:\d+)\//.exec(again.output())?.[1], 15_000)
@@ -2328,7 +2328,7 @@ it('端到端：主人说模具在流体固化器的覆盖板里 → 它搜库�
   await talk.start()
   fs.writeFileSync(path.join(tmp.dir, 'config.json'), JSON.stringify({ providers: [{ id: 'mock', label: 'mock', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'k', model: 'claude-e2e' }], activeProviderId: 'mock' }), { mode: 0o600 })
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -2384,7 +2384,7 @@ it('端到端：压缩机的物品自动输出开着，做出的钢块全进了�
   await talk.start()
   fs.writeFileSync(path.join(tmp.dir, 'config.json'), JSON.stringify({ providers: [{ id: 'mock', label: 'mock', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'k', model: 'claude-e2e' }], activeProviderId: 'mock' }), { mode: 0o600 })
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
@@ -2452,7 +2452,7 @@ it('端到端：钢板在流体提取机里化成了熔融钢，隔壁的固化�
   await talk.start()
   fs.writeFileSync(path.join(tmp.dir, 'config.json'), JSON.stringify({ providers: [{ id: 'mock', label: 'mock', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'k', model: 'claude-e2e' }], activeProviderId: 'mock' }), { mode: 0o600 })
   const brain = startBrain(tmp.dir, bridge, { talk })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { FEEDBACK_LIMITS, FeedbackStore } from '../src/store/feedback.ts'
 import type { FeedbackContext, FeedbackInput } from '../src/store/feedback.ts'
@@ -22,9 +22,9 @@ const REPORT: FeedbackInput = {
 }
 const CONTEXT: FeedbackContext = { bot: 'Alu', brainVersion: '0.1.0', modVersion: '0.3.1', turn: 7, instruction: '[12:00:00] Steve 说：Alu 把时运书给我', recentTools: [], tasks: [] }
 
-function store(t: { after(fn: () => void): void }, opts: { secrets?: string[] } = {}) {
+function store(t: { onTestFinished(fn: () => void): void }, opts: { secrets?: string[] } = {}) {
   const tmp = tmpDir()
-  t.after(tmp.cleanup)
+  t.onTestFinished(tmp.cleanup)
   const clock = { now: NOW }
   const open = () => new FeedbackStore(tmp.dir, { now: () => clock.now, secrets: () => opts.secrets ?? [] })
   return { tmp, clock, open, book: open(), file: path.join(tmp.dir, 'feedback.jsonl') }
@@ -34,7 +34,7 @@ describe('意见簿：提交', () => {
   it('模型干活时记一条：它填的内容原样留下，大脑附上这一轮的指令原文、最近的工具调用和结果、相关任务和失败码、版本；然后它照常接着干', async (t) => {
     const s = store(t)
     const h = makeAgent({ feedback: s.book })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     // 一个任务以 no_material 失败把它叫醒；它去查物品，结果工具出错；它记一条，然后照常告诉主人
     h.game.handlers['item.search'] = () => {
       throw new BridgeError('internal', 'NullPointerException in ItemSearch')
@@ -74,7 +74,7 @@ describe('意见簿：提交', () => {
   it('两条线的核心提示词里都告诉了它什么时候记；对话线也能记，附的是它那一轮的原话', async (t) => {
     const s = store(t)
     const h = makeAgent({ feedback: s.book })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(reply('', [{ name: 'report_problem', input: REPORT }]), reply('记下了'))
     h.agent.handleEvent(chat('Steve', 'Alu 你查不到石砖吗'))
     h.agent.handleEvent(told('去仓库'))

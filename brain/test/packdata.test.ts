@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { after, before, describe, it } from 'node:test'
+import { afterAll, beforeAll, describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { loadPackData } from '../src/packdata/index.ts'
@@ -27,14 +27,14 @@ function readJsonLines(file: string): Json[] {
     .map((l) => JSON.parse(l) as Json)
 }
 
-describe('本地资料', { skip: pythonMissing() }, () => {
+describe.skipIf(pythonMissing())('本地资料', () => {
   /** 生成一次，各个测试只读它。 */
   let made: { zip: string; packdata: string }
   let quests: Map<string, Json>
   let lines: Json[]
   const shared = tmpDir('aiplayer-packdata-')
-  after(shared.cleanup)
-  before(() => {
+  afterAll(shared.cleanup)
+  beforeAll(() => {
     made = buildFixturePackdata(shared.dir)
     quests = new Map(readJsonLines(path.join(made.packdata, 'quests.jsonl')).map((q) => [q.id as string, q]))
     lines = (JSON.parse(fs.readFileSync(path.join(made.packdata, 'questlines.json'), 'utf8')) as Json).lines
@@ -105,7 +105,7 @@ describe('本地资料', { skip: pythonMissing() }, () => {
 
     it('meta.json 登记来源包名、生成时间和条数；别的子命令登记的内容原样留着', (t) => {
       const tmp = tmpDir()
-      t.after(tmp.cleanup)
+      t.onTestFinished(tmp.cleanup)
       fs.writeFileSync(path.join(tmp.dir, 'meta.json'), JSON.stringify({ items: { source: 'nei-export', items: 12345 }, quests: { quests: 1 } }))
       const run = runGenerator(made.zip, tmp.dir)
       assert.equal(run.status, 0, run.stderr)
@@ -122,9 +122,9 @@ describe('本地资料', { skip: pythonMissing() }, () => {
   const NOW = 1_800_000_000_000
 
   /** 工具用的上下文：真的工具、真的本地资料，游戏那一头是按方法名应答的假服务器。 */
-  function setup(t: { after(fn: () => void): void }, packdata: PackData) {
+  function setup(t: { onTestFinished(fn: () => void): void }, packdata: PackData) {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const game = new FakeGame()
     const clock = { now: NOW }
     const who: { defaultPlayer: string | undefined } = { defaultPlayer: 'Steve' }
@@ -182,7 +182,7 @@ describe('本地资料', { skip: pythonMissing() }, () => {
 
   describe('任务书工具读本地资料', () => {
     let packdata: PackData
-    before(() => {
+    beforeAll(() => {
       packdata = loadPackData(made.packdata)
     })
 
@@ -350,7 +350,7 @@ describe('本地资料', { skip: pythonMissing() }, () => {
 
     it('物品表（items.jsonl）在的时候，任务要的和奖励的物品带上中文名；表里没有的物品只有 id', async (t) => {
       const tmp = tmpDir()
-      t.after(tmp.cleanup)
+      t.onTestFinished(tmp.cleanup)
       fs.cpSync(made.packdata, tmp.dir, { recursive: true })
       fs.writeFileSync(
         path.join(tmp.dir, 'items.jsonl'),

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { itemIconsStillValid, loadItemIcons } from '../src/packdata/icons.ts'
 import { tmpDir } from './helpers.ts'
 
@@ -21,9 +21,9 @@ const ITEMS = [
 const sha1Of = (items: { id: string; meta: number }[]): string => crypto.createHash('sha1').update(items.map((i) => `${i.id}/${i.meta}\n`).join('')).digest('hex')
 
 /** 在临时目录里摆一份 packdata：items.jsonl 和 icons/（说明文件加一张假的图）。 */
-function pack(t: { after(fn: () => void): void }, manifest: Record<string, unknown> = {}, opts: { items?: typeof ITEMS; sheet?: boolean } = {}): { dir: string; logs: string[] } {
+function pack(t: { onTestFinished(fn: () => void): void }, manifest: Record<string, unknown> = {}, opts: { items?: typeof ITEMS; sheet?: boolean } = {}): { dir: string; logs: string[] } {
   const tmp = tmpDir()
-  t.after(tmp.cleanup)
+  t.onTestFinished(tmp.cleanup)
   const items = opts.items ?? ITEMS
   fs.writeFileSync(path.join(tmp.dir, 'items.jsonl'), `${items.map((i) => JSON.stringify(i)).join('\n')}\n`)
   fs.mkdirSync(path.join(tmp.dir, 'icons'))
@@ -76,7 +76,7 @@ describe('物品图标：和物品表对不上时宁可没有', () => {
 
   it('没有 icons 目录、少了一张图、说明文件写坏了：都当没有图标，不报错', (t) => {
     const none = tmpDir()
-    t.after(none.cleanup)
+    t.onTestFinished(none.cleanup)
     assert.equal(loadItemIcons(none.dir), undefined)
     assert.equal(loadItemIcons(pack(t, {}, { sheet: false }).dir), undefined)
     const broken = pack(t)

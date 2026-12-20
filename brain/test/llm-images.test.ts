@@ -2,7 +2,7 @@
 // 对着模拟的模型服务（它像真实接口那样检查图片放的位置和内容，不合规就回 400）。
 
 import assert from 'node:assert/strict'
-import { after, before, beforeEach, describe, it } from 'node:test'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import { countImages, createClient, imagePlaceholder, keepLatestImages, testConnection, withoutImages } from '../src/llm/index.ts'
 import type { GenerateRequest, ImageAttachment, Message } from '../src/llm/index.ts'
 import { Raster, encodePng } from '../src/render/index.ts'
@@ -41,10 +41,10 @@ const request = (messages: Message[]): GenerateRequest => ({ system: 'You are a 
 
 describe('把图给模型看', () => {
   const llm = new MockLlm()
-  before(async () => {
+  beforeAll(async () => {
     await llm.start()
   })
-  after(() => llm.stop())
+  afterAll(() => llm.stop())
   beforeEach(() => {
     llm.requests.length = 0
     llm.rejected.length = 0

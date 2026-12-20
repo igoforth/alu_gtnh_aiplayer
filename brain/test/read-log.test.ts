@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { ActivityLog } from '../src/store/activity-log.ts'
 import type { ActivityInput } from '../src/store/activity-log.ts'
@@ -20,9 +20,9 @@ const NOW = at(11, 11, 18, 0)
  * 一份两天的活动日志（落在磁盘上，内存里只留最后几条）：昨天第 3 轮主人交代了一件事、查了一次箱子；今天第 7 轮对话线交了一件事，
  * 干活线第 8 轮查了一个很长的结果。
  */
-function setup(t: { after(fn: () => void): void }, opts: { line?: LineName; memoryLimit?: number; maxResultChars?: number } = {}) {
+function setup(t: { onTestFinished(fn: () => void): void }, opts: { line?: LineName; memoryLimit?: number; maxResultChars?: number } = {}) {
   const tmp = tmpDir()
-  t.after(tmp.cleanup)
+  t.onTestFinished(tmp.cleanup)
   const log = new ActivityLog(tmp.dir, { memoryLimit: opts.memoryLimit ?? 4 })
   const add = (time: number, entry: ActivityInput) => log.add({ ...entry, time })
   // 昨天
@@ -188,7 +188,7 @@ describe('read_log：翻自己的活动日志', () => {
 describe('read_log：两条线都能调，历史换成交接记录以后翻得回原文', () => {
   it('较早的轮换成交接记录以后，干活线用 read_log 按轮号翻回当时那次工具调用的结果', async (t) => {
     const h = makeAgent({ settings: { historyTokenThreshold: 6000 } })
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.game.handlers['world.scan'] = (p) => ({ x1: p.x1, z1: p.z1, x2: p.x2, z2: p.z2, heights: Array.from({ length: 20 }, () => Array.from({ length: 20 }, () => 64)) })
     const respond = (req: GenerateRequest) => {
       if (req.tools.length === 0) return reply('<summary>## 做完的事\n扫过几次地形。</summary>')
@@ -215,7 +215,7 @@ describe('read_log：两条线都能调，历史换成交接记录以后翻得�
 
   it('对话线也有：库函数索引里列着它，对话线调它照常执行（只看）', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.talk.enqueue(reply('', [{ name: 'read_log', input: { kinds: ['heard'] } }]), reply('查到了'))
     h.agent.handleEvent(chat('Steve', 'Alu 你记得我昨天说的吗'))
     await h.agent.whenIdle()

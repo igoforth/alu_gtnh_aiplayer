@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { DesignWorkspace, decodePng } from '../src/design/index.ts'
 import { BUILTIN_BLOCK_COLORS, loadPackData } from '../src/packdata/index.ts'
@@ -254,9 +254,9 @@ describe('简图：位置记号', () => {
 })
 
 describe('简图：颜色从哪来', () => {
-  function packWith(t: { after(fn: () => void): void }, rows: unknown[]): PackData {
+  function packWith(t: { onTestFinished(fn: () => void): void }, rows: unknown[]): PackData {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'blocks.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n'))
     const data = loadPackData(tmp.dir, () => {})
     assert.ok(data?.blocks, 'the block colour table should load')
@@ -307,9 +307,9 @@ describe('简图：颜色从哪来', () => {
 
 // ── 工具 ──
 
-function setup(t: { after(fn: () => void): void }, opts: { vision?: boolean; packdata?: PackData } = {}) {
+function setup(t: { onTestFinished(fn: () => void): void }, opts: { vision?: boolean; packdata?: PackData } = {}) {
   const tmp = tmpDir()
-  t.after(tmp.cleanup)
+  t.onTestFinished(tmp.cleanup)
   const game = new FakeGame()
   const design = new DesignWorkspace({ dataDir: tmp.dir, now: () => NOW, ...(opts.packdata ? { packdata: opts.packdata } : {}) })
   /** 假世界：只有这里写的方块，别的都是空气。 */
@@ -430,7 +430,7 @@ describe('view_area：看世界里的一块地方', () => {
 
   it('有整合包的方块颜色表时：图上用表里的颜色，图例里用表里的中文名，不再说颜色是配的', async (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'blocks.jsonl'), `${JSON.stringify({ id: 'chisel:nucrete', meta: 7, name: '核凝土', color: [40, 160, 200], top: [250, 250, 20], en: 'Nucrete' })}\n`)
     const packdata = loadPackData(tmp.dir, () => {})
     const s = setup(t, { vision: true, packdata: packdata! })

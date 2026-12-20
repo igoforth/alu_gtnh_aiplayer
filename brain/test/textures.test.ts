@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { decodePng } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { BlockLooks, gridFromBlocks, sceneOf } from '../src/render/index.ts'
@@ -72,10 +72,10 @@ function generate(args: string[]): { status: number | null; stdout: string; stde
   return { status: run.status, stdout: run.stdout, stderr: run.stderr }
 }
 
-describe('方块贴图', { skip: pythonMissing() }, () => {
+describe.skipIf(pythonMissing())('方块贴图', () => {
   it('生成器：从套在包里的 mod jar 和另给的原版 jar 里取出颜色表点名的贴图，各种存法的 PNG 都读对，拼成一张图集', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const f = writeFixture(tmp.dir)
     const run = generate(['--client', f.client, '--jar', f.vanilla, '--out', f.out])
     assert.equal(run.status, 0, run.stderr)
@@ -115,7 +115,7 @@ describe('方块贴图', { skip: pythonMissing() }, () => {
 
   it('生成器：只给一个 jar 也行；没有颜色表、一张贴图都找不到时说清楚，不留下半截文件', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const f = writeFixture(tmp.dir)
     const only = generate(['--jar', f.vanilla, '--out', f.out])
     assert.equal(only.status, 0, only.stderr)
@@ -142,7 +142,7 @@ describe('方块贴图', { skip: pythonMissing() }, () => {
 
   it('大脑读图集的目录；三维预览的数据里，有贴图的方块指到图集的第几格（顶面另有贴图的另指），没有的只有颜色', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const f = writeFixture(tmp.dir)
     assert.equal(generate(['--client', f.client, '--jar', f.vanilla, '--out', f.out]).status, 0)
     const lines: string[] = []
@@ -177,7 +177,7 @@ describe('方块贴图', { skip: pythonMissing() }, () => {
 
   it('图集目录坏了、缺了图：大脑照常起来，说明原因，三维预览按颜色画', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const dir = path.join(tmp.dir, 'packdata')
     fs.mkdirSync(path.join(dir, 'textures'), { recursive: true })
     const load = (): { textures: unknown; lines: string[] } => {

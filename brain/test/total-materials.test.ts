@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { ManualStore } from '../src/store/manuals.ts'
@@ -38,14 +38,14 @@ const TABLE = 'CAN CRAFT NOW (needs a crafting table, the nearest 2 block(s) fro
 const AUTOMATED = "In containers with pipes or hoppers attached (your owner's automation: not counted, not used): 64× 钢锭 [gregtech:gt.metaitem.01/11305] ((14,64,-4), Hopper)"
 const SCREWDRIVER = 'any craftingToolScrewdriver (e.g. 螺丝刀 [gregtech:gt.metatool.01/22])'
 
-function setup(t: { after(fn: () => void): void }, init: Parameters<typeof installBase>[1] = {}) {
+function setup(t: { onTestFinished(fn: () => void): void }, init: Parameters<typeof installBase>[1] = {}) {
   const tmp = tmpDir()
-  t.after(tmp.cleanup)
+  t.onTestFinished(tmp.cleanup)
   writePlanFixture(tmp.dir)
   let packdata = loadPackData(tmp.dir)
-  t.after(() => packdata.recipes?.close())
+  t.onTestFinished(() => packdata.recipes?.close())
   useLocalNames(packdata.items)
-  t.after(() => useLocalNames(undefined))
+  t.onTestFinished(() => useLocalNames(undefined))
   const game = new FakeGame()
   const world = installBase(game, { boxes: STORE, ...init })
   const methods = new MethodStore(tmp.dir)

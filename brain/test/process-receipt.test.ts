@@ -2,7 +2,7 @@
 // boundaries as a connected body; no task formatter fields or recipe results invented by the harness.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { it } from 'node:test'
+import { it } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import type { TaskInfo } from '../src/bridge/protocol.ts'
 import { makeAgent, reply, told } from './agent-harness.ts'
@@ -13,7 +13,7 @@ function captured(file: string): Record<string, TaskInfo> {
 }
 
 it('旧身体加工完成通知：西箱新增两个外壳、PE 是余液；两块退料只报一笔', async t => {
-  const h = makeAgent(); t.after(h.cleanup)
+  const h = makeAgent(); t.onTestFinished(h.cleanup)
   const tasks = captured('legacy')
   for (const task of [tasks.beforeCasings!, tasks.beforeReturn!]) {
     const before = h.llm.requests.length
@@ -33,7 +33,7 @@ it('旧身体加工完成通知：西箱新增两个外壳、PE 是余液；两�
 
 it('例程等组装机：同一种容量瓶既有成品也有退料，分列实收且旧 outputs 保持背包净增', async t => {
   const tmp = tmpDir(), h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }) })
-  t.after(async () => { await h.agent.stop(); tmp.cleanup() })
+  t.onTestFinished(async () => { await h.agent.stop(); tmp.cleanup() })
   const task = captured('current').flasks!
   h.game.handlers['task.start'] = () => ({ task: { ...task, state: 'queued', result: undefined } })
   h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `const r = await tool('process_items',{machine:{x:10,y:190,z:7},inputs:[{id:'gregtech:gt.Volumetric_Flask',count:32}],circuit:1,wait:5}); const d=r.data.result; return [d.outputsBasis,d.outputs[0].count,d.collected[0].count,d.returnedInputs[0].count,r.text]` } }]), reply(''))

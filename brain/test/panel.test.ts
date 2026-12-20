@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import type { AgentEvent } from '../src/agent/events.ts'
 import { DEFAULT_PERSONA } from '../src/agent/prompt.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
@@ -43,7 +43,7 @@ const FULL_KEY = 'sk-live-ABCDEFGHIJKLMNOP-9876'
  * lines：给了就接上真的两条线（agent-harness 的 makeAgent 造的：真的 Lines、两份历史、假的游戏和假的模型），
  * 不给就是只记下收到什么的桩。
  */
-async function setup(t: { after(fn: () => void | Promise<void>): void }, env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtlas; structures?: StructureBook; guide?: GuideBook; tooltips?: TooltipTable; log?: ActivityLog; dir?: { dir: string; cleanup(): void }; lines?: AgentHarness; icons?: ItemIcons; packdata?: PackData; planner?: PlannerWorkspace } = {}) {
+async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtlas; structures?: StructureBook; guide?: GuideBook; tooltips?: TooltipTable; log?: ActivityLog; dir?: { dir: string; cleanup(): void }; lines?: AgentHarness; icons?: ItemIcons; packdata?: PackData; planner?: PlannerWorkspace } = {}) {
   const tmp = opts.dir ?? (opts.lines ? { dir: opts.lines.dir, cleanup: opts.lines.cleanup } : tmpDir())
   const config = new ConfigStore(tmp.dir, overridesFromEnv(env))
   const game = opts.lines?.game ?? new FakeGame()
@@ -104,7 +104,7 @@ async function setup(t: { after(fn: () => void | Promise<void>): void }, env: No
     },
   })
   const { port } = await panel.listen('127.0.0.1', 0)
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await panel.close()
     await opts.planner?.close()
     tmp.cleanup()
@@ -800,7 +800,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
   it('工作清单：主人在面板上看得到整张清单，能加、改、标做完、删（写的人记成主人）；写错的整次不做并说明；他加了没做的，停着的干活线被叫醒', async (t) => {
     const lines = makeAgent()
     const s = await setup(t, {}, { lines })
-    t.after(() => lines.agent.stop())
+    t.onTestFinished(() => lines.agent.stop())
     await s.login()
     assert.deepEqual((await s.call('GET', '/api/todo')).json, { available: true, counts: { open: 0, waiting: 0, done: 0 }, items: [] })
     const added = await s.call('POST', '/api/todo', { add: [{ text: '修二号高炉', note: '不急' }, { text: '挖完北边的矿洞' }] })
@@ -841,7 +841,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     writePlanFixture(book)
     const packdata = loadPackData(book)
     useLocalNames(packdata.items)
-    t.after(() => {
+    t.onTestFinished(() => {
       useLocalNames(undefined)
       packdata.recipes?.close()
     })
@@ -1304,7 +1304,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
 
   it('多方块结构：按名字搜得到机器，一台机器某个等级的材料、说明和三维预览的数据都给得出；没有这份资料时照实说', async (t) => {
     const dir = tmpDir()
-    t.after(dir.cleanup)
+    t.onTestFinished(dir.cleanup)
     writeStructureFixture(dir.dir)
     const s = await setup(t, {}, { structures: StructureBook.load(dir.dir)!.book })
     await s.login()
@@ -1355,11 +1355,11 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.deepEqual((await bare.call('GET', '/api/items/tooltips?q=minecraft:stone/0')).json, { available: false, tooltips: {} })
   })
 
-  it('游戏内指南（只读）：有哪几本书、一本书的页（带上一级，前端搭成树）、按词找、读一页——读出来的是读成字以后的正文；没有这份资料时照实说', { skip: pythonMissing() }, async (t) => {
+  it.skipIf(pythonMissing())('游戏内指南（只读）：有哪几本书、一本书的页（带上一级，前端搭成树）、按词找、读一页——读出来的是读成字以后的正文；没有这份资料时照实说', async (t) => {
     const dir = tmpDir()
-    t.after(dir.cleanup)
+    t.onTestFinished(dir.cleanup)
     const packdata = loadPackData(buildGuidePackdata(dir.dir))
-    t.after(() => packdata.recipes?.close())
+    t.onTestFinished(() => packdata.recipes?.close())
     const s = await setup(t, {}, { guide: packdata.guide! })
     await s.login()
     const books = await s.call('GET', '/api/guide')
@@ -1421,7 +1421,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
   it('三维预览的数据：草稿和对话日志里的简图都给得出“每一格是什么、每种方块怎么画”；有贴图图集时指到图集的第几格，图集那张图也取得到', async (t) => {
     // 一份只有两格的图集：第 0 格是红羊毛的贴图
     const dir = tmpDir()
-    t.after(dir.cleanup)
+    t.onTestFinished(dir.cleanup)
     const atlasFile = path.join(dir.dir, 'atlas.png')
     const atlasPng = encodePng({ width: 2, height: 1, rgba: Buffer.from([200, 0, 0, 255, 0, 0, 200, 255]) })
     fs.writeFileSync(atlasFile, atlasPng)
@@ -1731,9 +1731,9 @@ describe('面板：对话、AI 玩家、记忆', () => {
 
 describe('面板：“现在”页的数据（游戏里的它）', () => {
   /** 两样东西的物品表和图标图集：泥土是第 1 个图标；钢锭不在图集里。 */
-  function fixtureIcons(t: { after(fn: () => void): void }): { icons: ItemIcons; dir: string } {
+  function fixtureIcons(t: { onTestFinished(fn: () => void): void }): { icons: ItemIcons; dir: string } {
     const dir = tmpDir()
-    t.after(dir.cleanup)
+    t.onTestFinished(dir.cleanup)
     const items = '{"id":"minecraft:stone","meta":0,"name":"石头"}\n{"id":"minecraft:dirt","meta":0,"name":"泥土"}\n'
     fs.mkdirSync(path.join(dir.dir, 'icons'))
     fs.writeFileSync(path.join(dir.dir, 'icons', 'icons-000.png'), 'not really a png')
@@ -1745,7 +1745,7 @@ describe('面板：“现在”页的数据（游戏里的它）', () => {
     const s = await setup(t)
     await s.login()
     useLocalNames(new ItemTable([{ id: 'minecraft:dirt', meta: 0, name: '泥土', en: 'Dirt' }]))
-    t.after(() => useLocalNames(undefined))
+    t.onTestFinished(() => useLocalNames(undefined))
     s.game.handlers['bot.status'] = () => ({
       name: 'Alu', online: true, dim: 0, pos: { x: 10.5, y: 64, z: -3.5 }, block: { x: 10, y: 64, z: -4 }, yaw: 90, pitch: 0, onGround: true, inWater: false,
       health: 17, maxHealth: 20, food: 15, xpLevel: 7, heldSlot: 1, freeSlots: 34, settings: { invulnerable: true, hunger: false },
@@ -1774,7 +1774,7 @@ describe('面板：“现在”页的数据（游戏里的它）', () => {
   it('图标怎么画：图集里有它就指到第几个；没有图集时，方块用方块贴图或它的颜色，别的东西给一个由 id 定的颜色（标明不是真实的）', async (t) => {
     const { icons } = fixtureIcons(t)
     const atlas = tmpDir()
-    t.after(atlas.cleanup)
+    t.onTestFinished(atlas.cleanup)
     const s = await setup(t, {}, { icons, textures: { file: path.join(atlas.dir, 'atlas.png'), tile: 16, columns: 4, rows: 1, tiles: new Map([['grass_top', 2]]), version: 't1' } })
     await s.login()
     s.game.handlers['bot.status'] = () => ({
@@ -1821,7 +1821,7 @@ describe('面板：“现在”页的数据（游戏里的它）', () => {
     fs.writeFileSync(file, '{}')
     icons.loadedMtimeMs = fs.statSync(file).mtimeMs
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const game = new FakeGame()
     const clock = { now: 1_000_000 }
     const live = new PanelLive({ config: new ConfigStore(tmp.dir, {}), bridge: new BridgeApi(game), bridgeStatus: () => ({ state: 'connected', address: 'x' }), design: new DesignWorkspace({ dataDir: tmp.dir }), icons, now: () => clock.now })
@@ -1922,7 +1922,7 @@ describe('面板：“现在”页的数据（游戏里的它）', () => {
     const s = await setup(t)
     await s.login()
     useLocalNames(new ItemTable([{ id: 'minecraft:dirt', meta: 0, name: '泥土', en: 'Dirt' }, { id: 'gregtech:gt.metaitem.01', meta: 11305, name: '钢锭' }]))
-    t.after(() => useLocalNames(undefined))
+    t.onTestFinished(() => useLocalNames(undefined))
     const got = (await s.call('GET', `/api/items/names?q=${encodeURIComponent('minecraft:dirt/0,gregtech:gt.metaitem.01/11305,minecraft:dirt,nope:thing/3')}`)).json
     assert.deepEqual(got, { names: { 'minecraft:dirt/0': '泥土', 'gregtech:gt.metaitem.01/11305': '钢锭' } })
   })
@@ -2180,7 +2180,7 @@ describe('面板：两条线', () => {
 describe('面板：子思维', () => {
   it('列出在想的和最近结束的（状态里也有）、看一个的完整过程、停掉一个；子思维用哪个模型能单独选，也能改回“和对话线一样”', async (t) => {
     const lines = makeAgent({ helper: true })
-    t.after(() => lines.agent.stop())
+    t.onTestFinished(() => lines.agent.stop())
     const s = await setup(t, {}, { lines })
     await s.login()
     // h1 想完了；h2 还在想（模型一直不回来，被停下时像真的适配器那样抛 aborted）

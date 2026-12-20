@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { ManualStore } from '../src/store/manuals.ts'
@@ -28,17 +28,17 @@ const NOW = 1_800_000_000_000
 const DAY = '2027-01-15'
 const BENDER_AT = { x: BENDER.x, y: BENDER.y, z: BENDER.z }
 
-function setup(t: { after(fn: () => void): void }, opts: { dir?: string; recipes?: Record<string, unknown>[] } = {}) {
+function setup(t: { onTestFinished(fn: () => void): void }, opts: { dir?: string; recipes?: Record<string, unknown>[] } = {}) {
   const tmp = opts.dir === undefined ? tmpDir() : undefined
-  if (tmp) t.after(tmp.cleanup)
+  if (tmp) t.onTestFinished(tmp.cleanup)
   const dir = opts.dir ?? tmp!.dir
   if (!fs.existsSync(path.join(dir, 'items.jsonl'))) writePlanFixture(dir)
   // 换一本配方册（重新导出过：编号变了、少了几条）
   if (opts.recipes) fs.writeFileSync(path.join(dir, 'recipes.jsonl'), `${opts.recipes.map((r) => JSON.stringify(r)).join('\n')}\n`)
   const packdata = loadPackData(dir)
-  t.after(() => packdata.recipes?.close())
+  t.onTestFinished(() => packdata.recipes?.close())
   useLocalNames(packdata.items)
-  t.after(() => useLocalNames(undefined))
+  t.onTestFinished(() => useLocalNames(undefined))
   const game = new FakeGame()
   installBase(game, { boxes: [chest([stack(P.steelIngot, 20)])] })
   game.handlers['world.block'] = () => ({ id: 'gregtech:gt.blockmachines', meta: 221, name: 'Basic Bending Machine', loaded: true, tileEntity: true })
@@ -255,7 +255,7 @@ describe('基地的做法', () => {
 
   it('每一轮两条线的系统提示词里有“基地的做法”一节：一类零件怎么做、总的先后全文列出，具体的东西和机器只说各有几条、怎么看；记了新的下一轮就在；一条都没有时也说还没记', async (t) => {
     const h = makeAgent()
-    t.after(h.cleanup)
+    t.onTestFinished(h.cleanup)
     h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
     h.agent.handleEvent(told('去仓库'))
     await h.agent.whenIdle()

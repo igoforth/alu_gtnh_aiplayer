@@ -1,17 +1,17 @@
 // 问一家接口它有哪些模型（面板填模型名时用）。对着模拟的模型服务：两种线格式、拉到和拉不到。
 
 import assert from 'node:assert/strict'
-import { after, before, beforeEach, describe, it } from 'node:test'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import { listRemoteModels } from '../src/llm/index.ts'
 import { anthropicConfig, freePort, openaiConfig } from './helpers.ts'
 import { MockLlm } from './mock-llm.ts'
 
 describe('拉模型列表', () => {
   const llm = new MockLlm()
-  before(async () => {
+  beforeAll(async () => {
     await llm.start()
   })
-  after(() => llm.stop())
+  afterAll(() => llm.stop())
   beforeEach(() => {
     llm.modelList = [{ id: 'zeta-large' }, { id: 'alpha-mini', displayName: 'Alpha Mini' }, { id: 'zeta-large' }]
     llm.modelListRequests.length = 0

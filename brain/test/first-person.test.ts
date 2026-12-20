@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test } from 'vitest'
 import { snapshotScene } from '../src/experimental/first-person.ts'
 import type { FirstPersonSnapshot } from '../src/bridge/protocol.ts'
 import type { Scene } from '../src/render/scene.ts'

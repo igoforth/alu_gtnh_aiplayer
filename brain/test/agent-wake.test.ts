@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import type { AgentEvent } from '../src/agent/events.ts'
 import { fromBridgeEvent } from '../src/agent/events.ts'
 import { DEFAULT_WAKE_TUNING, decideWake, mentions } from '../src/agent/wake.ts'

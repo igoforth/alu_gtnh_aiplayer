@@ -3,7 +3,7 @@
 // 入口是模型用的工具；资料是一本自造的小配方册（fixture-recipes.ts）经 loadPackData 读进来的；游戏是按方法名应答的假服务器。
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { loadPackData } from '../src/packdata/index.ts'
@@ -28,16 +28,16 @@ const NEI_DISPLAY =
 const PLATE = { id: 'gregtech:gt.metaitem.01', meta: 17305 }
 const HAMMER = { id: 'gregtech:gt.metatool.01', meta: 12 }
 
-function setup(t: { after(fn: () => void): void }, opts: { inventory?: { id: string; meta?: number; count: number }[] } = {}) {
+function setup(t: { onTestFinished(fn: () => void): void }, opts: { inventory?: { id: string; meta?: number; count: number }[] } = {}) {
   const tmp = tmpDir()
-  t.after(tmp.cleanup)
+  t.onTestFinished(tmp.cleanup)
   writeRecipeFixture(tmp.dir)
   const lines: string[] = []
   const packdata: PackData = loadPackData(tmp.dir, (line) => lines.push(line))
-  t.after(() => packdata.recipes?.close())
+  t.onTestFinished(() => packdata.recipes?.close())
   // 服务器回来的东西也用这本物品表的中文名（大脑启动时就是这么设的）
   useLocalNames(packdata.items)
-  t.after(() => useLocalNames(undefined))
+  t.onTestFinished(() => useLocalNames(undefined))
   const game = new FakeGame()
   const status = game.handlers['bot.status']!
   game.handlers['bot.status'] = (p) => ({ ...(status(p) as object), inventory: (opts.inventory ?? []).map((i, slot) => ({ slot, meta: 0, name: 'whatever the server calls it', ...i })) })
@@ -83,7 +83,7 @@ describe('配方册：读进来', () => {
 
   it('没有配方册、配方册读不了时照常起来，说明原因', (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const lines: string[] = []
     assert.equal(loadPackData(tmp.dir, (l) => lines.push(l)).recipes, undefined)
     assert.ok(lines.includes('没有配方册（recipes.jsonl），查做法、查用途退回去问服务器（只有英文，也不全）。'), lines.join('\n'))
@@ -557,7 +557,7 @@ describe('process_items：照配方册里的配方用机器加工', () => {
 describe('没有本地配方册时', () => {
   it('找物品、查做法退回去问服务器；合成用服务器自己知道的配方；查用途说明做不了', async (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const game = new FakeGame()
     game.handlers['item.search'] = () => ({ items: [{ id: 'minecraft:stick', meta: 0, name: 'Stick', recipes: { crafting: 1 } }] })
     game.handlers['recipe.find'] = () => {

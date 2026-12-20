@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
@@ -31,7 +31,7 @@ interface Fixture {
   call(name: string, input: unknown): Promise<{ text: string; data: any; isError: boolean }>
 }
 
-function setup(t: { after(fn: () => void): void }, opts: { guide?: boolean } = {}): Fixture {
+function setup(t: { onTestFinished(fn: () => void): void }, opts: { guide?: boolean } = {}): Fixture {
   const tmp = tmpDir()
   const dir = buildGuidePackdata(tmp.dir, opts)
   writeStructureFixture(dir)
@@ -39,7 +39,7 @@ function setup(t: { after(fn: () => void): void }, opts: { guide?: boolean } = {
   const packdata = loadPackData(dir, (m) => log.push(m))
   // 大脑启动时就是这么设的：物品和流体都叫游戏里的中文名
   useLocalNames(packdata.items, packdata.fluids)
-  t.after(() => {
+  t.onTestFinished(() => {
     useLocalNames(undefined)
     packdata.recipes?.close()
     tmp.cleanup()
@@ -67,7 +67,7 @@ function setup(t: { after(fn: () => void): void }, opts: { guide?: boolean } = {
 const VF_PAGE = 'gregtech:multiblocks/hv/vacuum_freezer.md'
 const EBF_PAGE = 'gregtech:multiblocks/lv/electric_blast_furnace.md'
 
-describe('游戏内指南', { skip }, () => {
+describe.skipIf(skip)('游戏内指南', () => {
   it('启动时读进来，日志里一行：几本书、几页（同一路径两种语言算一页）、几页只有英文', (t) => {
     const f = setup(t)
     assert.deepEqual(f.log.filter((line) => line.includes('指南')), ['游戏内指南：2 本书、7 页（其中 1 页只有英文；文件里两种语言一共 11 行）。'])
@@ -377,7 +377,7 @@ describe('游戏内指南', { skip }, () => {
   })
 })
 
-describe('按名字找机器：中文名、英文名都认', { skip }, () => {
+describe.skipIf(skip)('按名字找机器：中文名、英文名都认', () => {
   it('find_structure 的 name：结构数据里的中文名和物品表里这台主机的英文名都认，几个词都要在同一个名字里', async (t) => {
     const f = setup(t)
     const zh = await f.call('find_structure', { name: '工业高炉' })
@@ -423,15 +423,15 @@ describe('按名字找机器：中文名、英文名都认', { skip }, () => {
   })
 })
 
-describe('游戏内指南：两条线', { skip }, () => {
-  function agents(t: { after(fn: () => void | Promise<void>): void }, opts: { guide?: boolean } = {}) {
+describe.skipIf(skip)('游戏内指南：两条线', () => {
+  function agents(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: { guide?: boolean } = {}) {
     const tmp = tmpDir()
     const dir = buildGuidePackdata(tmp.dir, opts)
     writeStructureFixture(dir)
     const packdata = loadPackData(dir)
     useLocalNames(packdata.items, packdata.fluids)
     const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir, packdata }), packdata })
-    t.after(async () => {
+    t.onTestFinished(async () => {
       await h.agent.stop()
       useLocalNames(undefined)
       packdata.recipes?.close()

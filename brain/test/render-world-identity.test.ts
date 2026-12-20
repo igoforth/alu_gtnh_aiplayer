@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test } from 'vitest'
 import { blocksOfGrid, gridFromBlocks, BlockLooks, sceneOf } from '../src/render/index.ts'
 
 test('a world snapshot keeps distinct extended GregTech ore metadata through rendering and replay', () => {

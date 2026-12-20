@@ -3,7 +3,6 @@ import { access, chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import type { TestContext } from 'node:test'
 import type { FirstPersonSnapshot } from '../src/bridge/protocol.ts'
 import type { PackData } from '../src/packdata/index.ts'
 import { encodePng, Raster } from '../src/render/index.ts'
@@ -26,7 +25,10 @@ export async function until<T>(read: () => Promise<T>, accept: (value: T) => boo
 }
 
 export interface Launch { pid: number; profile: string; url?: string; chromePid?: number; closedInput?: boolean }
-export async function fixture(t: TestContext, mode = 'hang', pack?: PackData) {
+/** Cleanup goes to whichever runner owns the test: a Vitest context (unit tests) or a node:test context (the live script). */
+type Cleanup = { onTestFinished(fn: () => Promise<void>): void } | { after(fn: () => Promise<void>): void }
+
+export async function fixture(t: Cleanup, mode = 'hang', pack?: PackData) {
   const dir = await mkdtemp(path.join(tmpdir(), 'vision-test-'))
   const executable = path.join(dir, 'chrome.mjs')
   const control = path.join(dir, 'control')
@@ -75,7 +77,9 @@ setInterval(() => {}, 1000)
   await chmod(executable, 0o700)
   const packdata = pack ?? { dir, textures: { file: atlas, tile: 16, columns: 1, rows: 1, tiles: new Map([['stone', 0]]), version: 'test' } }
   const renderer = new FirstPersonRenderer(packdata, { executable })
-  t.after(async () => { await renderer.close(); await rm(dir, { recursive: true, force: true }) })
+  const release = async () => { await renderer.close(); await rm(dir, { recursive: true, force: true }) }
+  if ('onTestFinished' in t) t.onTestFinished(release)
+  else t.after(release)
   const launches = async (): Promise<Launch[]> => (await readFile(log, 'utf8')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line))
   return { dir, executable, packdata, renderer, launches, mode: (value: string) => writeFile(control, value) }
 }

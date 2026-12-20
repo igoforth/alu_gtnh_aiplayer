@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { makeAgent, modelCalls } from './agent-harness.ts'
@@ -45,7 +45,7 @@ const HOW =
 const COST = 'one block gives one block, nothing else is used up; what a conversion costs the chisel in durability is not in the data'
 const POINTER = `   ${HOW} Every block of the group with its id and meta: way "凿子"; in a program, data.chisel of this result, or data.chiselGroupsOf(id, meta).`
 
-function setup(t: { after(fn: () => void): void }, opts: { carving?: boolean } = {}): AgentHarness & { loaded: string[] } {
+function setup(t: { onTestFinished(fn: () => void): void }, opts: { carving?: boolean } = {}): AgentHarness & { loaded: string[] } {
   const tmp = tmpDir()
   const dir = path.join(tmp.dir, 'packdata')
   fs.mkdirSync(dir, { recursive: true })
@@ -57,7 +57,7 @@ function setup(t: { after(fn: () => void): void }, opts: { carving?: boolean } =
   const loaded: string[] = []
   const packdata = loadPackData(dir, (line) => loaded.push(line))
   const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir, packdata }), packdata })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await h.agent.stop()
     packdata.recipes?.close()
     tmp.cleanup()

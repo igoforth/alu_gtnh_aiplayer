@@ -8,7 +8,7 @@ import type { Message, ProviderConfig } from '../src/llm/index.ts'
 import { readBlueprintAnswer } from './mock-bridge.ts'
 import type { MockBlueprint } from './mock-bridge.ts'
 
-/** 建一个临时数据目录，测试结束时由调用方用 t.after(cleanup) 删掉。 */
+/** 建一个临时数据目录，测试结束时由调用方用 t.onTestFinished(cleanup) 删掉。 */
 export function tmpDir(prefix = 'aiplayer-test-'): { dir: string; cleanup: () => void } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
   return { dir, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) }

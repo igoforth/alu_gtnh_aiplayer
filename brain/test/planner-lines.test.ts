@@ -2,7 +2,7 @@
 // Only the model and game boundary are scripted; this does not claim autonomous LLM acceptance.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { it } from 'node:test'
+import { it } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { PlannerEngine } from '../src/planner/engine.ts'
 import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
@@ -29,7 +29,7 @@ it('both brain lines and an actual helper can construct and solve native plans w
   const planner = new PlannerWorkspace({ directory: path.join(tmp.dir, 'production-plans'), engine })
   const design = new DesignWorkspace({ dataDir: tmp.dir })
   const h = makeAgent({ dir: tmp.dir, planner, design, helper: true })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await Promise.all([h.agent.stop(), planner.close()])
     tmp.cleanup()
   })
@@ -74,7 +74,7 @@ it('stopping a brain turn cancels its planner invocation and does not poison the
   }
   const planner = new PlannerWorkspace({ directory: path.join(tmp.dir, 'production-plans'), engine })
   const h = makeAgent({ dir: tmp.dir, planner })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     release()
     await Promise.all([h.agent.stop(), planner.close()])
     tmp.cleanup()

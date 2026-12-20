@@ -3,7 +3,7 @@
 // 例子都是照着整合包指南里真有的写法写的（gregtech、appliedenergistics2 那几本）。
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 
 type Json = Record<string, any>
 interface Markdown {

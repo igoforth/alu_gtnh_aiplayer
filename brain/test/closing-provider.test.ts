@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { it } from 'node:test'
+import { it } from 'vitest'
 import { createClient } from '../src/llm/index.ts'
 import { makeAgent, reply, told } from './agent-harness.ts'
 import { anthropicConfig, openaiConfig, waitFor } from './helpers.ts'
@@ -10,7 +10,7 @@ for (const api of ['openai', 'anthropic'] as const) {
     it(`${line} can finish at the step limit through an auto-only ${api} provider`, async (t) => {
       const server = new MockLlm()
       await server.start()
-      t.after(() => server.stop())
+      t.onTestFinished(() => server.stop())
       server.enqueue(({ body }) => {
         const choice = api === 'openai' ? body.tool_choice : body.tool_choice?.type
         return choice === undefined || choice === 'auto'
@@ -19,7 +19,7 @@ for (const api of ['openai', 'anthropic'] as const) {
       })
 
       const h = makeAgent({ settings: { maxSteps: 1 }, helper: true, helperSteps: 1 })
-      t.after(async () => { await h.agent.stop(); h.cleanup() })
+      t.onTestFinished(async () => { await h.agent.stop(); h.cleanup() })
       const client = createClient(api === 'openai' ? openaiConfig(server.openaiBaseUrl) : anthropicConfig(server.anthropicBaseUrl))
       const model = line === 'work' ? h.llm : h.helper!
       model.enqueue(reply('', [{ name: 'get_status' }]), req => client.generate(req))

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import path from 'node:path'
@@ -12,9 +12,9 @@ import { tmpDir } from './helpers.ts'
 
 const NOW = 1_800_000_000_000
 
-function setup(t: { after(fn: () => void): void }) {
+function setup(t: { onTestFinished(fn: () => void): void }) {
   const tmp = tmpDir()
-  t.after(tmp.cleanup)
+  t.onTestFinished(tmp.cleanup)
   const game = new FakeGame()
   const memory = new MemoryStore(tmp.dir, () => 300)
   // 默认手册是随代码发布的那几本；主人写的放在这次测试的临时目录里
@@ -2025,7 +2025,7 @@ describe('home、记忆、提醒', () => {
 
   it('指令当下没有回显、回显晚一步才到时，list_homes 也能把它拿到', async (t) => {
     const tmp = tmpDir()
-    t.after(tmp.cleanup)
+    t.onTestFinished(tmp.cleanup)
     const game = new FakeGame()
     game.handlers['bot.command'] = () => ({ output: [] })
     const asked: [number, number][] = []

@@ -3,17 +3,17 @@
 // 模型是按脚本回应的假模型，沙箱是真的（每个程序起一个子进程）。
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import type { RoutineLimits } from '../src/agent/routine.ts'
 import { makeAgent, reply, sentToTalk, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
 
-function setup(t: { after(fn: () => void): void }, limits: Partial<RoutineLimits> = {}, opts: { runLogFullTextBytes?: number } = {}) {
+function setup(t: { onTestFinished(fn: () => void): void }, limits: Partial<RoutineLimits> = {}, opts: { runLogFullTextBytes?: number } = {}) {
   const tmp = tmpDir()
   const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }), routineLimits: limits, ...opts })
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await h.agent.stop()
     tmp.cleanup()
   })
@@ -336,7 +336,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
 
     const turns = h.llm.requests.length
     const again = h.restart()
-    t.after(() => again.agent.stop())
+    t.onTestFinished(() => again.agent.stop())
     await waitFor('the model was woken after the restart', () => h.llm.requests.length > turns)
     const woken = h.llm.lastUserText(turns)
     assert.match(woken, /大脑重启的时候你的例程还没跑完，已经停下/)
