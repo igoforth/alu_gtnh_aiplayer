@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { STATE_DROPPED, chooseCut, compactHistory, historyTokens, summaryCap, truncateOldToolResults } from '../src/agent/compaction.ts'
+import { chooseCut, compactHistory, historyTokens, stateDroppedNote, summaryCap, truncateOldToolResults } from '../src/agent/compaction.ts'
 import { LlmError } from '../src/llm/index.ts'
 import type { GenerateRequest, GenerateResult, LlmClient, Message } from '../src/llm/index.ts'
 import { DEFAULT_LIMITS } from '../src/store/config.ts'
@@ -126,7 +126,7 @@ describe('历史压缩', () => {
       const p = t.messages[0]!.content[0]!
       return p.type === 'text' ? p.text : ''
     })
-    for (const id of [1, 2, 3, 4, 5, 6]) assert.equal(texts[id - 1], `[需要你处理的事]\n[10:00:0${id}] 任务 t${id} 完成了。\n\n[最近发生的事（只是背景，不需要回应）]\n[09:59:00] Steve 上线了。\n\n${STATE_DROPPED}`)
+    for (const id of [1, 2, 3, 4, 5, 6]) assert.equal(texts[id - 1], `[需要你处理的事]\n[10:00:0${id}] 任务 t${id} 完成了。\n\n[最近发生的事（只是背景，不需要回应）]\n[09:59:00] Steve 上线了。\n\n${stateDroppedNote()}`)
     for (const id of [7, 8]) assert.match(texts[id - 1]!, /\n\n\[当前状态\]\nAlu: online at \(10,64,-4\)\n/)
     // 动了什么交代清楚：没截短工具结果，拿掉了六段状态，历史从多少字符变成多少
     const size = (list: readonly Turn[]) => list.reduce((n, t) => n + JSON.stringify(t.messages).length, 0)
@@ -565,7 +565,7 @@ describe('agent 跑久了以后的历史', () => {
     await h.agent.whenIdle()
     const openings = h.llm.requests.at(-1)!.messages.filter((m) => m.role === 'user' && m.content[0]!.type === 'text' && m.content[0]!.text.startsWith('[需要你处理的事]')).map((m) => (m.content[0]!.type === 'text' ? m.content[0]!.text : ''))
     assert.equal(openings.length, 11)
-    assert.match(openings[1]!, new RegExp(`^\\[需要你处理的事\\]\\n\\[[\\d:]+\\] 任务 t2（flatten）完成了。\\n\\n${STATE_DROPPED.replace(/[[\]]/g, '\\$&')}$`))
+    assert.match(openings[1]!, new RegExp(`^\\[需要你处理的事\\]\\n\\[[\\d:]+\\] 任务 t2（flatten）完成了。\\n\\n${stateDroppedNote().replace(/[[\]]/g, '\\$&')}$`))
     assert.equal(openings.slice(0, 6).filter((text) => text.includes('[当前状态]')).length, 0)
     assert.equal(openings.slice(6).filter((text) => /\n\n\[当前状态\]\nAlu: online /.test(text)).length, 5)
   })

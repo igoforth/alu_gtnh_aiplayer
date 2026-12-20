@@ -17,7 +17,7 @@ import type { LineName } from '../tools/index.ts'
 import type { RunLogStore } from '../agent/run-log.ts'
 import { historyTokens } from '../agent/compaction.ts'
 import type { AgentEvent } from '../agent/events.ts'
-import { DEFAULT_PERSONA } from '../agent/prompt.ts'
+import { defaultPersona } from '../agent/prompt.ts'
 import type { BridgeApi } from '../bridge/api.ts'
 import type { BridgeStatus } from '../bridge/client.ts'
 import { BridgeError } from '../bridge/protocol.ts'
@@ -1096,7 +1096,7 @@ export class PanelServer {
 
   private botInfo(): unknown {
     const bot = this.deps.config.get().bot
-    return { bot, defaultPersona: DEFAULT_PERSONA }
+    return { bot, defaultPersona: defaultPersona() }
   }
 
   private updateBot(body: Record<string, unknown>): unknown {
@@ -1120,14 +1120,14 @@ export class PanelServer {
       if (owners) c.bot.owners = owners
       if (typeof body.systemPrompt === 'string') {
         // 和默认的一模一样就存成空，以后默认提示词更新了能跟着变
-        c.bot.systemPrompt = body.systemPrompt.trim() === DEFAULT_PERSONA.trim() ? '' : body.systemPrompt
+        c.bot.systemPrompt = body.systemPrompt.trim() === defaultPersona().trim() ? '' : body.systemPrompt
       }
       if (isRecord(body.wake)) Object.assign(c.bot.wake, body.wake)
       if (isRecord(body.limits)) Object.assign(c.bot.limits, body.limits)
       if (isRecord(body.presence)) Object.assign(c.bot.presence, body.presence)
       if (isRecord(body.environment)) Object.assign(c.bot.environment, body.environment)
     })
-    return { bot: next.bot, defaultPersona: DEFAULT_PERSONA }
+    return { bot: next.bot, defaultPersona: defaultPersona() }
   }
 
   private async spawn(): Promise<unknown> {
