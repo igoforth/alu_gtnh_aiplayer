@@ -729,7 +729,7 @@ export class MockBridge {
       conn.client = String(params.client ?? '')
       this.hellos.push(params)
       this.reply(conn, msg.id, {
-        protocol: 1,
+        protocol: 2,
         modVersion: 'v0.1.0-mock',
         mcVersion: '1.7.10',
         serverEpoch: this.epoch,

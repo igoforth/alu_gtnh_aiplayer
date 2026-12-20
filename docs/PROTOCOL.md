@@ -37,7 +37,7 @@
 
 ```jsonc
 {"id":1,"method":"hello","params":{"token":"…","client":"brain/0.1.0","lastSeq":120,"serverEpoch":"k3j9…"}}
-→ {"protocol":1,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131}
+→ {"protocol":2,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131}
 ```
 
 - `serverEpoch`：服务器每次启动随机生成。`seq` 在一个 epoch 内从 1 递增；响应里的 `seq` 是已经发出的最后一个事件的序号。
@@ -45,6 +45,7 @@
   - 客户端带了 `serverEpoch` 且与当前一致：补发 `seq > lastSeq` 的事件。
   - 带了但不一致（服务器重启过）：补发这次启动以来缓冲里的全部事件。客户端应把 lastSeq 归零。
   - 没带（全新客户端）：不补发。
+- `protocol` 现在是 2。从 2 起，ME 网络的个数只算网络自己的存储：存储总线对着的箱子、抽屉、桶和经接口读到的别的网络各算各的存放点（见 `world.stock`、`world.containers` 的 `own`、`readBy`）。新大脑连旧身体：没有 `own`，终端列的全算网络的，和以前一样可能重复算。旧大脑连新身体：终端的个数变小，存储总线对着的东西单独报出来，加起来就是真实总数。版本不一致时大脑只在日志里警告，照常连接。
 
 ## 通用数据
 
@@ -66,7 +67,7 @@
 | `world.blocks` | `{dim?,x1,y1,z1,x2,y2,z2}`，每边最多 64 格 | 一个范围里的全部方块，画图用，见下 |
 | `world.scan` | `{dim?,x1,z1,x2,z2}`，最多 64×64 列 | 见下 |
 | `world.find` | `{blocks:[id…], radius?(≤48), limit?(≤64)}` + 中心 | `{matches:[{x,y,z,id,meta,dist}], total}`，由近到远 |
-| `world.containers` | `{radius?(≤32), offset?=0, limit?=40(≤100), kinds?=60(≤2000)}` + 中心 | `{containers:[Container…], total, offset}`，由近到远。**`total` 是范围里的总数，`containers` 只是从 `offset` 起的一页**，要看全就翻页。Container 见下 |
+| `world.containers` | `{radius?(≤32), offset?=0, limit?=40(≤100), kinds?=60(≤2000), areas?}` + 中心 | `{containers:[Container…], total, offset}`，由近到远。**`total` 是范围里的总数，`containers` 只是从 `offset` 起的一页**，要看全就翻页。Container 见下 |
 | `world.drawers` | `{dim?,x,y,z, below?, offset?=0, limit?=200(≤500)}` | 一个抽屉管理器管着的全部抽屉（给的位置是普通抽屉时只有它自己），逐格列出，见下 |
 | `world.entities` | `{radius?(≤64), offset?=0, limit?=80(≤100)}` + 中心 | `{entities:[Entity…], total, offset, more}`。按距离、同距按 UUID 排；一页之外的数量在 `more`，不静默截断 |
 | `world.entity` | `{uuid, dim?, bot?, detail?=false, path?}` | 一个已加载的 Entity。找不到是 `not_found`，不加载区块。`detail/path` 读非玩家实体自己的存档状态，限额/显式省略/路径语法同 `world.block`；玩家只给公开观察，不暴露私人存档 |
@@ -80,7 +81,7 @@ Container：
 ```jsonc
 {
   "x":-509,"y":69,"z":90, "id":"IronChest:BlockIronChest", "name":"Compressed Chest",
-  "kind":"drawers",              // 没有：普通容器；"drawers"：抽屉；"drawer_controller"：抽屉管理器；"machine"：GregTech 机器；"me_terminal"：ME 终端（见下）
+  "kind":"drawers",              // 没有：普通容器；"drawers"：抽屉；"drawer_controller"：抽屉管理器；"machine"：GregTech 机器；"me_terminal"：ME 终端（见下）；"me_network"：经接口读到的网络；"deep_storage"：大容量存储（见下“几处算一处”）
   "slots":243, "usedSlots":28,
   "items":[Item…],               // 按物品合并，最多列 kinds 种（默认 60）；还有没列的时带 "moreKinds":n。要把一个大箱子看全：以它为中心、radius 0、kinds 给大
   "covers":[Cover…],             // 它各个面上的覆盖板，以及能装东西的覆盖板里装着什么；没有就不带。见“覆盖板和流体罐”
@@ -109,6 +110,13 @@ Container：
    "sameNetworkAs":{"x":10,"y":64,"z":-4}   // 这个网络的东西已经列在那个位置的终端上了：这里 items 是空的。范围里同一个网络只有离中心最近的终端带着 items，
   }                                         // 翻页不影响这一点（按范围里的全部终端定，不按这一页），所以把各页的 items 加起来不会把一个网络算两遍
   ```
+
+- **几处算一处**（protocol 2）：
+  - ME 终端 `items` 里每样带 `own` 时，`own` 是网络自己存储里的个数（存储元件，加上没有方块读得到的部分）；其余的在存储总线对着的方块或别的网络里，它们各有各的条目。没有 `own` 时全算自己的。
+  - `readBy`：存储总线对着这个方块的网络（名字）；它的东西在那些网络的终端里也看得到、取得出。`outOfRange:true`：这个方块不在查询范围里，是因为某个网络读到它才列出来的。
+  - `kind:"me_network"`：经接口读到的网络，它的终端不在这份答案里；`x,y,z` 是读它的那个网络（`through`）的终端，在那里取。`moreNetworks:true`：经接口读到的网络太多，没有一一列出。
+  - `kind:"deep_storage"`：只装一种东西的大容量存储（JABBA 桶、GregTech 超级箱/量子箱），`count` 是真实存量，`capacity` 是一共能装多少。
+  - `shared`：几个方块打开的是同一个物品栏（末影箱、连起来的 JABBA 末影桶），键相同的只算一次。`dim`：在别的世界里（量子桥跨世界读到的）。`slaveOf`：抽屉管理器的从属方块连着的那个管理器。
 
   没有 `slots`、`usedSlots`、`attached`、`covers`。只列存着的；网络能合成的、正在合成的不算。流体不列。ME 驱动器、ME 箱子、ME 接口是普通物品栏，照普通容器列（驱动器里是存储元件本身）。没装这个 mod、或者它的版本和身体编译时对的不一样（GTNH 2.9.0 的 rv3-beta-1095）时，终端不被认出来，别的照常。
 
@@ -356,7 +364,7 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 | `recipe.find` | `{id, meta?=0, bot?, crafting?=4, machines?=8, machine?}` | 这个物品怎么做，见下。`machine` 给了就只列名字里含它的机器的配方 |
 | `world.machines` | `{radius?=32(≤64), name?, limit?=30(≤60)}` + 中心 | 附近的 GregTech 加工机器（单方块的，和多方块机器的主机），由近到远：`{machines:[{x,y,z,name,id,meta,recipes,tier,inputSlots,outputSlots,active,progress?,maxProgress?,storedEU,inputVoltage,switchedOff?,autoOutput?,dist}], total}`。`autoOutput` 是单方块机器界面上的自动输出开着时（两个开关都关着不带）：`{items, fluids, side?, to?:{x,y,z,name}, outputFaceIsFront?}`，开着的那几样做出来就从输出面 `side` 推给挨着的 `to`，不留在产物格；`outputFaceIsFront` 时输出面就是它的正面，什么都推不出去。`recipes` 是它跑哪种配方，`recipeKey` 是这种配方在配方册里的页（`handlers.json` 的 `key`），`circuit` 是它现在设的编程电路（没设不带）（和 `recipe.find` 里的 `machine` 同名，如 `Lathe`）；`id`+`meta` 是这台机器作为物品时的那一对，和配方册 `handlers.json` 里每个配方页的 `machines` 可以直接比对；`storedEU` 为 0 就是没电；`name` 给了就只列名字或 `recipes` 里含它的 |
 | `recipe.overclock` | `{eut,ticks,recipeKey,machine?:{x,y,z},tier?,bot?,dim?}`（machine/tier 二选一） | 只读安装 GT 的 NEI 超频预测，见下 |
-| `world.stock` | `{items:[{id,meta?} \| {ore}], radius?=32(≤64)}` + 中心 | 这些东西存在哪：`{items:[{id,meta?\|ore, total, places:[{x,y,z,container,kind?,cover?,side?,network?,count,items?}], morePlaces?}], containersLookedInto}`。查的是半径内已加载区块里的所有箱子、抽屉（真实数量）和其他带物品栏的方块，以及亮着的 ME 终端后面的网络（一个网络只算一遍，记在离中心最近的那个终端上：`kind:"me_terminal"`，`side` 是终端在哪个面，`network` 同 `world.containers`；`containersLookedInto` 里一个网络算一个）；每样最多列 6 处，数量多的在前。按矿辞名或不带 meta 查时，每处带 `items`：具体是哪几种（id、meta、名字、数量），可以直接拿去 `withdraw` |
+| `world.stock` | `{items:[{id,meta?} \| {ore}], radius?=32(≤64), areas?}` + 中心 | 这些东西存在哪：`{items:[{id,meta?\|ore, total, places:[{x,y,z,container,kind?,cover?,side?,network?,through?,shared?,readBy?,dim?,moreNetworks?,count,items?}], morePlaces?}], containersLookedInto}`。查的是半径内已加载区块里的所有箱子、抽屉（真实数量）和其他带物品栏的方块，以及亮着的 ME 终端后面的网络（记在离中心最近的那个终端上：`kind:"me_terminal"`，`side` 是终端在哪个面，`network` 同 `world.containers`；`count` 只算网络自己的存储，存储总线对着的箱子、抽屉、桶和经接口读到的网络各是各的存放点，见上“几处算一处”；`containersLookedInto` 里一个网络算一个）；每样最多列 6 处普通的，数量多的在前，另加别的答案也可能报的全部（`me:`、`shared`、带 `readBy` 的、范围之外的），它们不会折进 `morePlaces`。几次查询要合起来时，每次都带同一份 `areas`（合起来盖住的盒子 `{x1,y1,z1,x2,y2,z2}` 列表）：在其中一块里、却不在这次范围里的方块留给把它放在范围里的那一次；合起来时每个键留第一个，重复的个数从 `total` 里减掉。按矿辞名或不带 meta 查时，每处带 `items`：具体是哪几种（id、meta、名字、数量），可以直接拿去 `withdraw` |
 
 新增 `recipe.tradeRules {id,meta?=0}`：从安装的售货机 `TradeDatabase` 只读匹配商品的原生静态规则，返回 `{source,scope,trades:[{group,cooldownSeconds,maxTrades,products,inputs,nonConsumedItems,currency,requirements}],unavailable?}`。冷却是现实秒，maxTrades=-1表示无总次数限制；币值是原生货币单位，不一定是高面额硬币个数。requirements中BQ条件另带精确字符串questId。它不查询当前玩家资格、钱包、剩余额度或当前冷却，也不执行交易。大脑把该handler的NEI other解释为商品，find_uses的机器/catalyst用途独立放在data.performedBy，原料用途筛选/分页不变。
 

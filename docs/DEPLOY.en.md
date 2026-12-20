@@ -18,7 +18,7 @@ cp "$JAR" "$SERVER/mods/aiplayer.jar"
 
 It's installed when the startup log shows `Bridge listening on 127.0.0.1:25590`. The first start generates:
 
-- `$SERVER/config/aiplayer/aiplayer.json`: config (port, allowed commands, lists of natural blocks and step-up blocks, whether it is invulnerable by default, `newBotCommands`).
+- `$SERVER/config/aiplayer/aiplayer.json`: config (port, allowed commands, lists of natural blocks and step-up blocks, whether it is invulnerable by default, whether it sprints on straight level stretches `sprint`, `newBotCommands`).
   To give every bot the same skin, write `"newBotCommands": ["skin {name} set 某个正版用户名"]` in it (the last part is a placeholder for "some premium username"); after a restart this applies to newly created bots.
 - `$SERVER/config/aiplayer/schematics/`: the schematics directory. Just put `.schematic` files in it; no restart needed.
 - `$SERVER/config/aiplayer/bridge-token.txt`: the bridge token, readable only by its owner.

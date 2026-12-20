@@ -110,8 +110,7 @@ Then just say its name and talk to it in game.
 - Schematics: put `.schematic` files in the server's `config/aiplayer/schematics/`, or upload them in the panel. It doesn't place blocks with a facing or contents yet, such as chests, stairs and machines; it lists them and leaves them for a person.
 - It counts as an online player. If the server skips the night based on the number of players online, it is counted too.
 - Known issues:
-  - Inventory counts are inaccurate. Without AE, when the same item is spread across many chests and drawers, material preparation and shortage checks may undercount; with AE, cases such as chests faced by an ME storage bus, JABBA barrels, ender chests and P2P may be double-counted or missed.
-  - It can't open redstone doors such as iron doors; it can't sprint; when it needs to get into an area fenced off with fences, it may tunnel its way in.
+  - It can't open redstone doors such as iron doors; when it needs to get into an area fenced off with fences, it may tunnel its way in.
   - AE2 wireless terminals have not been tested in game; fluids and crafting requests on the ME network are not implemented yet.
 
 ## When something goes wrong

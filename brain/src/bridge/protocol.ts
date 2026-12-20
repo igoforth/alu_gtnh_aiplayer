@@ -1,7 +1,7 @@
 // docs/PROTOCOL.md（版本 1）里的数据形状。
 // 协议要求双方忽略不认识的字段，而且身体那边还在开发，所以这里的字段大多按“可能缺”来用。
 
-export const PROTOCOL_VERSION = 1
+export const PROTOCOL_VERSION = 2
 export const MAX_LINE_BYTES = 4 * 1024 * 1024
 
 export interface BlockPos {

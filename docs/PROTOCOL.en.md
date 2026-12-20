@@ -39,7 +39,7 @@ The first request after connecting must be `hello`; otherwise the mod returns `u
 
 ```jsonc
 {"id":1,"method":"hello","params":{"token":"…","client":"brain/0.1.0","lastSeq":120,"serverEpoch":"k3j9…"}}
-→ {"protocol":1,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131}
+→ {"protocol":2,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131}
 ```
 
 - `serverEpoch`: randomly generated on each server start. `seq` increments from 1 within an epoch; the `seq` in the response is the number of the last event already sent.
@@ -47,6 +47,7 @@ The first request after connecting must be `hello`; otherwise the mod returns `u
   - Client sent `serverEpoch` and it matches the current one: replay events with `seq > lastSeq`.
   - Sent but it does not match (the server restarted): replay every buffered event since this start. The client should reset lastSeq to zero.
   - Not sent (a brand-new client): no replay.
+- `protocol` is now 2. From 2 on, an ME network's counts cover only the network's own storage: chests, drawers and barrels faced by a storage bus, and other networks read through an interface, are places of their own (see `own` and `readBy` in `world.stock` and `world.containers`). A new brain on an old body: there is no `own`, so everything a terminal lists counts as the network's, which can double-count as before. An old brain on a new body: terminal counts get smaller and what storage buses face is reported separately, so the sum is the real total. On a version mismatch the brain only logs a warning and connects as usual.
 
 ## Common data
 
@@ -68,7 +69,7 @@ The first request after connecting must be `hello`; otherwise the mod returns `u
 | `world.blocks` | `{dim?,x1,y1,z1,x2,y2,z2}`, at most 64 blocks per side | Every block in a range, for drawing; see below |
 | `world.scan` | `{dim?,x1,z1,x2,z2}`, at most 64×64 columns | See below |
 | `world.find` | `{blocks:[id…], radius?(≤48), limit?(≤64)}` + center | `{matches:[{x,y,z,id,meta,dist}], total}`, nearest first |
-| `world.containers` | `{radius?(≤32), offset?=0, limit?=40(≤100), kinds?=60(≤2000)}` + center | `{containers:[Container…], total, offset}`, nearest first. **`total` is the count in the whole range; `containers` is just one page starting at `offset`**; page through to see everything. Container is described below |
+| `world.containers` | `{radius?(≤32), offset?=0, limit?=40(≤100), kinds?=60(≤2000), areas?}` + center | `{containers:[Container…], total, offset}`, nearest first. **`total` is the count in the whole range; `containers` is just one page starting at `offset`**; page through to see everything. Container is described below |
 | `world.drawers` | `{dim?,x,y,z, below?, offset?=0, limit?=200(≤500)}` | Every drawer managed by one drawer controller (when the given position is an ordinary drawer, only that drawer), listed slot by slot; see below |
 | `world.entities` | `{radius?(≤64), offset?=0, limit?=80(≤100)}` + center | `{entities:[Entity…], total, offset, more}`. Sorted by distance, ties by UUID; the count beyond this page is in `more`, never silently truncated |
 | `world.entity` | `{uuid, dim?, bot?, detail?=false, path?}` | One loaded Entity. `not_found` when it cannot be found; chunks are not loaded. `detail/path` reads a non-player entity's own saved state, with the same limits, explicit-omission marking and path syntax as `world.block`; players get only public observations, their private save data is not exposed |
@@ -82,7 +83,7 @@ Container:
 ```jsonc
 {
   "x":-509,"y":69,"z":90, "id":"IronChest:BlockIronChest", "name":"Compressed Chest",
-  "kind":"drawers",              // absent: ordinary container; "drawers": drawer; "drawer_controller": drawer controller; "machine": GregTech machine; "me_terminal": ME terminal (see below)
+  "kind":"drawers",              // absent: ordinary container; "drawers": drawer; "drawer_controller": drawer controller; "machine": GregTech machine; "me_terminal": ME terminal (see below); "me_network": a network read through an interface; "deep_storage": bulk storage (see "Counting each store once" below)
   "slots":243, "usedSlots":28,
   "items":[Item…],               // merged by item, listing at most kinds kinds (default 60); when more are unlisted it carries "moreKinds":n. To see a big chest in full: center on it, radius 0, large kinds
   "covers":[Cover…],             // the covers on each of its faces, and what covers that can hold things contain; absent when none. See "Covers and fluid tanks"
@@ -111,6 +112,13 @@ Container:
    "sameNetworkAs":{"x":10,"y":64,"z":-4}   // this network's contents are already listed on the terminal at that position: items here is empty. Within the range, only the terminal of a network nearest the center carries items,
   }                                         // and paging does not affect this (decided over all terminals in the range, not this page), so summing items across pages never counts one network twice
   ```
+
+- **Counting each store once** (protocol 2):
+  - When each entry of an ME terminal's `items` has `own`, `own` is the count in the network's own storage (storage cells, plus what no block can read); the rest sits in blocks faced by storage buses or in other networks, which have entries of their own. Without `own`, it all counts as the network's own.
+  - `readBy`: the networks (by name) whose storage buses face this block; its contents are also visible in, and can be withdrawn from, those networks' terminals. `outOfRange:true`: the block is outside the query's range and is listed only because a network reads it.
+  - `kind:"me_network"`: a network read through an interface whose own terminal is not in this answer; `x,y,z` is the terminal of the network that reads it (`through`), which is where to withdraw. `moreNetworks:true`: too many networks are read through interfaces to list each one.
+  - `kind:"deep_storage"`: bulk storage holding one kind of item (JABBA barrels, GregTech super/quantum chests); `count` is the real amount and `capacity` how much it holds in all.
+  - `shared`: several blocks open the same inventory (ender chests, linked JABBA ender barrels); entries with the same key count once. `dim`: in another dimension (read across dimensions by a quantum bridge). `slaveOf`: for a drawer controller's slave block, the controller it is linked to.
 
   There is no `slots`, `usedSlots`, `attached` or `covers`. Only what is stored is listed; what the network can craft or is crafting does not count. Fluids are not listed. ME drives, ME chests and ME interfaces are ordinary inventories and are listed as ordinary containers (a drive contains the storage cells themselves). When this mod is not installed, or its version differs from the one the body was compiled against (rv3-beta-1095 in GTNH 2.9.0), terminals are not recognized, and everything else works as usual.
 
@@ -278,7 +286,7 @@ When it comes online, the server and other mods send it a dozen or so lines of w
 {
   "name":"Alu","uuid":"…","online":true,"dim":0,
   "pos":{"x":10.5,"y":64.0,"z":-3.5},"block":{"x":10,"y":64,"z":-4},
-  "yaw":90.0,"pitch":0.0,"onGround":true,"inWater":false,
+  "yaw":90.0,"pitch":0.0,"onGround":true,"sprinting":false,"inWater":false,   // sprinting: sprinting right now (automatic on straight level stretches, see the sprint config)
   "health":20.0,"maxHealth":20.0,"food":20,"xpLevel":0,
   "heldSlot":0,"held":Item|null,
   "inventory":[{"slot":0,"id":"…","meta":0,"count":1,"name":"…","durability":0.83}],  // slots 0–8 hotbar, 9–35 inventory; durability is the remaining fraction, tools only
@@ -358,7 +366,7 @@ Item names are the server's English display names (e.g. `Electric Motor (LV)`, `
 | `recipe.find` | `{id, meta?=0, bot?, crafting?=4, machines?=8, machine?}` | How this item is made, see below. When `machine` is given, only recipes of machines whose name contains it are listed |
 | `world.machines` | `{radius?=32(≤64), name?, limit?=30(≤60)}` + center | Nearby GregTech processing machines (single-block ones, and the controllers of multiblock machines), nearest first: `{machines:[{x,y,z,name,id,meta,recipes,tier,inputSlots,outputSlots,active,progress?,maxProgress?,storedEU,inputVoltage,switchedOff?,autoOutput?,dist}], total}`. `autoOutput` is present when auto-output on a single-block machine's screen is on (absent when both switches are off): `{items, fluids, side?, to?:{x,y,z,name}, outputFaceIsFront?}`; whichever of these is on gets pushed, as soon as it is made, from the output face `side` into the adjacent `to`, rather than staying in the output slot; with `outputFaceIsFront`, the output face is its front, and nothing can be pushed out. `recipes` is which kind of recipe it runs (same name as `machine` in `recipe.find`, e.g. `Lathe`), `recipeKey` is that recipe kind's page in the recipe book (the `key` in `handlers.json`), and `circuit` is the programmed circuit it is currently set to (absent when not set); `id`+`meta` is the pair for this machine as an item, directly comparable with `machines` of each recipe page in the recipe book's `handlers.json`; `storedEU` of 0 means no power; when `name` is given, only machines whose name or `recipes` contains it are listed |
 | `recipe.overclock` | `{eut,ticks,recipeKey,machine?:{x,y,z},tier?,bot?,dim?}` (either machine or tier) | Read-only overclock prediction from the installed GT's NEI, see below |
-| `world.stock` | `{items:[{id,meta?} \| {ore}], radius?=32(≤64)}` + center | Where these things are stored: `{items:[{id,meta?\|ore, total, places:[{x,y,z,container,kind?,cover?,side?,network?,count,items?}], morePlaces?}], containersLookedInto}`. It checks every chest, drawer (real amounts) and other block with an inventory in loaded chunks within the radius, plus the networks behind lit ME terminals (each network counted once, recorded on the terminal nearest the center: `kind:"me_terminal"`, `side` is which face the terminal is on, `network` as in `world.containers`; one network counts as one in `containersLookedInto`); at most 6 places are listed per item, largest amounts first. When querying by ore dictionary name or without meta, each place carries `items`: exactly which kinds (id, meta, name, count), usable directly for `withdraw` |
+| `world.stock` | `{items:[{id,meta?} \| {ore}], radius?=32(≤64), areas?}` + center | Where these things are stored: `{items:[{id,meta?\|ore, total, places:[{x,y,z,container,kind?,cover?,side?,network?,through?,shared?,readBy?,dim?,moreNetworks?,count,items?}], morePlaces?}], containersLookedInto}`. It checks every chest, drawer (real amounts) and other block with an inventory in loaded chunks within the radius, plus the networks behind lit ME terminals (recorded on the terminal nearest the center: `kind:"me_terminal"`, `side` is which face the terminal is on, `network` as in `world.containers`; `count` covers only the network's own storage, while chests, drawers and barrels faced by storage buses and networks read through interfaces are places of their own, see "Counting each store once" above; one network counts as one in `containersLookedInto`); at most 6 ordinary places are listed per item, largest amounts first, plus every place another answer might also report (`me:`, `shared`, with `readBy`, outside the range), which never fold into `morePlaces`. When several queries are to be combined, give each the same `areas` (the list of boxes `{x1,y1,z1,x2,y2,z2}` they cover together): a block inside one of the boxes but outside this query's own range is left to the query whose range holds it; when combining, keep the first entry per key and subtract the repeated counts from `total`. When querying by ore dictionary name or without meta, each place carries `items`: exactly which kinds (id, meta, name, count), usable directly for `withdraw` |
 
 Added `recipe.tradeRules {id,meta?=0}`: reads, read-only, the native static rules for matching goods from the installed vending machine `TradeDatabase`, returning `{source,scope,trades:[{group,cooldownSeconds,maxTrades,products,inputs,nonConsumedItems,currency,requirements}],unavailable?}`. Cooldown is in real-world seconds; maxTrades=-1 means no limit on total trades; currency values are in native currency units, not necessarily a count of high-denomination coins. BQ conditions in requirements also carry the exact string questId. It does not query the current player's eligibility, wallet, remaining allowance or current cooldown, and does not perform the trade. The brain interprets this handler's NEI "other" as goods; machine/catalyst uses from find_uses are placed separately in data.performedBy, and filtering/paging of ingredient uses is unchanged.
 

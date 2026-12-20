@@ -268,7 +268,7 @@ public final class BridgeServer {
             conn.socket.setSoTimeout(0);
         } catch (IOException ignored) {}
         JsonObject result = new JsonObject();
-        result.addProperty("protocol", 1);
+        result.addProperty("protocol", 2);
         result.addProperty("modVersion", Tags.VERSION);
         result.addProperty("mcVersion", "1.7.10");
         result.addProperty("serverEpoch", epoch);
