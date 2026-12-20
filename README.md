@@ -2,7 +2,7 @@
 
 GTNH 2.9.0（Minecraft 1.7.10）服务器里的 AI 玩家。它是一个真的玩家实体，按生存规则走路、挖矿、盖房、开箱子、用 GT 机器，做什么由大模型决定。你不在线，它也能接着干活。
 
-*An AI player for GT New Horizons 2.9.0 servers, driven by an LLM. The docs are in Chinese. Install guide: [docs/INSTALL.md](docs/INSTALL.md). Development notes for coding agents: [AGENTS.md](AGENTS.md).*
+*An AI player for GT New Horizons 2.9.0 servers, driven by an LLM. English: [README.en.md](README.en.md) — every doc has an English version beside it as `*.en.md`. Development notes: [CLAUDE.md](CLAUDE.md).*
 
 ![面板的对话页：左边是说了什么，右边是干了什么](docs/img/panel-chat.png)
 
@@ -41,7 +41,7 @@ GTNH 2.9.0（Minecraft 1.7.10）服务器里的 AI 玩家。它是一个真的�
 
 ## 参与开发
 
-编译、测试和提 PR 的规矩在 [AGENTS.md](AGENTS.md)。设计文档：[整体架构](docs/ARCHITECTURE.md)、[两条线](docs/TALK_WORK.md)、[大脑规格](docs/BRAIN_SPEC.md)、[通信协议](docs/PROTOCOL.md)、[本地资料](docs/PACKDATA.md)、[我们自己的部署方式](docs/DEPLOY.md)。
+编译、测试和提 PR 的规矩在 [CLAUDE.md](CLAUDE.md)。设计文档：[整体架构](docs/ARCHITECTURE.md)、[两条线](docs/TALK_WORK.md)、[大脑规格](docs/BRAIN_SPEC.md)、[通信协议](docs/PROTOCOL.md)、[本地资料](docs/PACKDATA.md)、[我们自己的部署方式](docs/DEPLOY.md)。
 
 ## 谁做的、用了谁的
 
