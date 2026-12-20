@@ -3,7 +3,7 @@ import path from 'node:path'
 import { describe, it } from 'vitest'
 import { truncateOldToolResults } from '../src/agent/compaction.ts'
 import { manualsInContext } from '../src/agent/context.ts'
-import { COMMON_PROMPT, DEFAULT_PERSONA, corePrompt } from '../src/agent/prompt.ts'
+import { commonPrompt, corePrompt, defaultPersona } from '../src/agent/prompt.ts'
 import type { Message } from '../src/llm/index.ts'
 import { ManualStore, manualText } from '../src/store/manuals.ts'
 import { DEFAULT_MANUALS_DIR, chat, makeAgent, reply, told } from './agent-harness.ts'
@@ -100,7 +100,7 @@ describe('手册：提示词只列目录，要用时才读', () => {
     await h.agent.whenIdle()
     const work = h.llm.requests[0]!.system ?? ''
     const talk = h.talk.requests[0]!.system ?? ''
-    const common = COMMON_PROMPT.replaceAll('{{name}}', 'Alu')
+    const common = commonPrompt('Alu')
     assert.ok(work.startsWith(common) && talk.startsWith(common))
     assert.match(common, /对话线：听人说话、回话、查资料。它不操作身体。\n- 干活线：操作身体的只有它。它不对玩家说话。/)
     // 对话线自己的部分第一条就是这个事实
@@ -136,7 +136,7 @@ describe('手册：提示词只列目录，要用时才读', () => {
     await h.agent.whenIdle()
     const talk = h.talk.requests[0]!.system ?? ''
     assert.match(talk, /# 说话风格\n- 只说文言文，自称Alu。\n\n# 记/)
-    assert.equal(talk.includes(DEFAULT_PERSONA.split('\n')[0]!), false, 'the default style is not mixed in')
+    assert.equal(talk.includes(defaultPersona().split('\n')[0]!), false, 'the default style is not mixed in')
     assert.match(talk, /\*\*你写的字只有主人在面板上看得到\*\*/)
     assert.match(talk, /^# 手册$/m)
     assert.equal((h.llm.requests[0]!.system ?? '').includes('文言文'), false)

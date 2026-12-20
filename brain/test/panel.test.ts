@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it } from 'vitest'
 import type { AgentEvent } from '../src/agent/events.ts'
-import { DEFAULT_PERSONA } from '../src/agent/prompt.ts'
+import { defaultPersona } from '../src/agent/prompt.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import type { ProviderConfig, RemoteModelsResult, TestConnectionResult } from '../src/llm/index.ts'
@@ -738,7 +738,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const s = await setup(t)
     await s.login()
     const info = await s.call('GET', '/api/bot')
-    assert.equal(info.json.defaultPersona, DEFAULT_PERSONA)
+    assert.equal(info.json.defaultPersona, defaultPersona())
     await s.call('PUT', '/api/bot', { systemPrompt: '自定义的' })
     assert.equal(s.config.get().bot.systemPrompt, '自定义的')
     await s.call('PUT', '/api/bot', { systemPrompt: info.json.defaultPersona })
