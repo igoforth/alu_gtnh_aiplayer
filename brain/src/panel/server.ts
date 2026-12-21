@@ -1552,10 +1552,11 @@ export class PanelServer {
 
   /** 贴图图集那张图，原样给。地址里带着版本，所以可以让浏览器一直留着。 */
   private textureAtlas(res: http.ServerResponse): void {
-    const file = this.deps.textures?.file
+    const textures = this.deps.textures
     let png: Buffer | undefined
     try {
-      if (file !== undefined) png = fs.readFileSync(file)
+      if (textures?.readPng) png = textures.readPng()
+      else if (textures?.file) png = fs.readFileSync(textures.file)
     } catch {
       /* 文件没了：当没有 */
     }

@@ -176,8 +176,9 @@ async function main(): Promise<void> {
 
   // ── 本地资料（任务书、物品表）：启动时读一次；没有的部分，相关工具改问服务器 ──
   const packdata = loadPackData(path.resolve(BRAIN_ROOT, config.packdataDir()), (message) => info(`[packdata] ${message}`))
-  // 物品图标的图集（面板的物品栏用）：启动时核对一次它和物品表是不是同一次导出的，对不上就当没有
-  const itemIcons = loadItemIcons(packdata.dir, (message) => info(`[packdata] ${message}`))
+  // 物品图标的图集（面板的物品栏用）：SQLite 模式已随 packdata 打开；否则启动时核对一次它和物品表是不是同一次导出的
+  const ownedIcons = packdata.icons === undefined ? loadItemIcons(packdata.dir, (message) => info(`[packdata] ${message}`)) : undefined
+  const itemIcons = packdata.icons ?? ownedIcons
   // ── 自己出设计：跑程序的沙箱、图纸草稿（drafts/）、主人传的图片（images/）──
   // 服务器回来的东西（背包、箱子、任务结果、事件）给模型看时，名字都用本地物品表里的中文名
   // 物品和流体都用游戏里的中文名（身体给的是英文）
@@ -468,6 +469,8 @@ async function main(): Promise<void> {
     void (async () => {
       reminders.stop()
       await Promise.all([agent.stop(), planner.close(), firstPerson.close()])
+      ownedIcons?.close?.()
+      packdata.close?.()
       bridgeClient.stop()
       await panel.close()
       resumeFile.flush()

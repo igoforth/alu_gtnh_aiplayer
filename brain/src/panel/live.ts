@@ -198,7 +198,10 @@ export class PanelLive {
 
   /** 物品图标图集的第 n 张图，原样给。没有这张时返回 undefined。 */
   iconSheet(n: number): Buffer | undefined {
-    const file = this.itemIcons()?.files[n]
+    const icons = this.itemIcons()
+    if (!icons) return undefined
+    if (icons.readSheet) return icons.readSheet(n)
+    const file = icons.files[n]
     if (file === undefined) return undefined
     try {
       return fs.readFileSync(file)

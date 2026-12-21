@@ -47,7 +47,7 @@ msgid "Anthropic-compatible (Messages)"
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{size}}
-#: src/panel/server.ts:1620
+#: src/panel/server.ts:1621
 msgid "As a schematic this draft is {{size}} MiB; a schematic is at most {{max}} MiB"
 msgstr ""
 
@@ -89,22 +89,22 @@ msgid "Could not ask Mojang for the skin: {{detail}}"
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: src/panel/server.ts:1578
+#: src/panel/server.ts:1579
 msgid "Could not fetch the skin picture from Mojang: {{detail}}"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1610
+#: src/panel/server.ts:1611
 msgid "Draft {{name}} was deleted on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1632
+#: src/panel/server.ts:1633
 msgid "Draft {{name}} was published as a schematic on the panel (1 block)."
 msgstr ""
 
 #. Keep the placeholders: {{blocks}} {{name}}
-#: src/panel/server.ts:1632
+#: src/panel/server.ts:1633
 msgid "Draft {{name}} was published as a schematic on the panel ({{blocks}} blocks)."
 msgstr ""
 
@@ -124,12 +124,12 @@ msgid "Helper {{id}} was stopped on the panel; what it has thought so far goes b
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1661
+#: src/panel/server.ts:1662
 msgid "Image {{name}} was deleted on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{height}} {{name}} {{width}}
-#: src/panel/server.ts:1650
+#: src/panel/server.ts:1651
 msgid "Image {{name}} was uploaded on the panel ({{width}}×{{height}})."
 msgstr ""
 
@@ -137,15 +137,15 @@ msgstr ""
 msgid "In a thumbnail address, t must be the \"size-blocks\" from the list, such as 11×12×12-496"
 msgstr ""
 
-#: src/panel/live.ts:396
+#: src/panel/live.ts:399
 msgid "It is not online"
 msgstr ""
 
-#: src/panel/server.ts:1573
+#: src/panel/server.ts:1574
 msgid "It wears the default skin; there is no skin picture"
 msgstr ""
 
-#: src/panel/server.ts:1575
+#: src/panel/server.ts:1576
 msgid "Its skin does not point to a picture on textures.minecraft.net, so the brain does not fetch it"
 msgstr ""
 
@@ -187,7 +187,7 @@ msgid "Mojang did not answer with a signed skin: {{detail}}"
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: src/panel/server.ts:1579
+#: src/panel/server.ts:1580
 msgid "Mojang did not answer with a skin picture: {{detail}}"
 msgstr ""
 
@@ -200,7 +200,7 @@ msgstr ""
 msgid "No helper {{id}} (only the last 60 finished ones are kept)"
 msgstr ""
 
-#: src/panel/server.ts:1646
+#: src/panel/server.ts:1647
 msgid "No image content was received"
 msgstr ""
 
@@ -216,7 +216,7 @@ msgstr ""
 #: src/panel/server.ts:1442
 #: src/panel/server.ts:1478
 #: src/panel/server.ts:1537
-#: src/panel/server.ts:1618
+#: src/panel/server.ts:1619
 msgid "No such draft"
 msgstr ""
 
@@ -224,11 +224,11 @@ msgstr ""
 msgid "No such endpoint"
 msgstr ""
 
-#: src/panel/server.ts:1668
+#: src/panel/server.ts:1669
 msgid "No such image"
 msgstr ""
 
-#: src/panel/server.ts:1589
+#: src/panel/server.ts:1590
 msgid "No such item icon sheet"
 msgstr ""
 
@@ -249,13 +249,13 @@ msgstr ""
 msgid "Not connected to the body in the game"
 msgstr ""
 
-#: src/panel/live.ts:275
-#: src/panel/live.ts:390
+#: src/panel/live.ts:278
+#: src/panel/live.ts:393
 msgid "Not connected to the game"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/panel/server.ts:1819
+#: src/panel/server.ts:1820
 msgid "Not saved: {{error}}"
 msgstr ""
 
@@ -362,16 +362,16 @@ msgid "The block data saved with this picture cannot be read"
 msgstr ""
 
 #. Keep the placeholders: {{port}}
-#: src/panel/server.ts:1773
+#: src/panel/server.ts:1774
 msgid "The bridge settings were changed on the panel: port {{port}}, no token file."
 msgstr ""
 
 #. Keep the placeholders: {{file}} {{port}}
-#: src/panel/server.ts:1772
+#: src/panel/server.ts:1773
 msgid "The bridge settings were changed on the panel: port {{port}}, token file {{file}}."
 msgstr ""
 
-#: src/panel/server.ts:1787
+#: src/panel/server.ts:1788
 msgid "The current password is wrong"
 msgstr ""
 
@@ -379,12 +379,12 @@ msgstr ""
 msgid "The current task and the queue were canceled on the panel."
 msgstr ""
 
-#: src/panel/server.ts:1603
+#: src/panel/server.ts:1604
 msgid "The draft name is required"
 msgstr ""
 
-#: src/panel/server.ts:1699
-#: src/panel/server.ts:1709
+#: src/panel/server.ts:1700
+#: src/panel/server.ts:1710
 msgid "The feedback book has no such entry"
 msgstr ""
 
@@ -403,7 +403,7 @@ msgstr ""
 
 #. Keep the placeholders: {{message}}
 #: src/panel/server.ts:1408
-#: src/panel/server.ts:1625
+#: src/panel/server.ts:1626
 msgid "The game side did not accept this schematic: {{message}}"
 msgstr ""
 
@@ -431,7 +431,7 @@ msgstr ""
 msgid "The helpers' model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next helper sent out."
 msgstr ""
 
-#: src/panel/server.ts:1647
+#: src/panel/server.ts:1648
 msgid "The image content must be base64"
 msgstr ""
 
@@ -460,12 +460,12 @@ msgstr ""
 msgid "The name list is in the wrong format"
 msgstr ""
 
-#: src/panel/server.ts:1792
+#: src/panel/server.ts:1793
 msgid "The new password cannot start or end with a space or contain a line break, and is at most 200 characters"
 msgstr ""
 
 #. Keep the placeholders: {{min}}
-#: src/panel/server.ts:1790
+#: src/panel/server.ts:1791
 msgid "The new password needs at least {{min}} characters"
 msgstr ""
 
@@ -481,7 +481,7 @@ msgstr ""
 msgid "The panel hit an internal error; the details are in the brain process output"
 msgstr ""
 
-#: src/panel/server.ts:1797
+#: src/panel/server.ts:1798
 msgid "The panel password was changed on the panel; every other login is now signed out."
 msgstr ""
 
@@ -489,7 +489,7 @@ msgstr ""
 msgid "The persona prompt must be text"
 msgstr ""
 
-#: src/panel/server.ts:1759
+#: src/panel/server.ts:1760
 msgid "The port must be a whole number from 1 to 65535"
 msgstr ""
 
@@ -548,7 +548,7 @@ msgstr ""
 msgid "The service URL must start with http:// or https://"
 msgstr ""
 
-#: src/panel/live.ts:408
+#: src/panel/live.ts:411
 msgid "The surface data from the body is wrong"
 msgstr ""
 
@@ -561,11 +561,11 @@ msgstr ""
 msgid "The talk line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
 msgstr ""
 
-#: src/panel/server.ts:1763
+#: src/panel/server.ts:1764
 msgid "The token file path is not valid"
 msgstr ""
 
-#: src/panel/server.ts:1761
+#: src/panel/server.ts:1762
 msgid "The token file path is required (it can be empty)"
 msgstr ""
 
@@ -583,7 +583,7 @@ msgstr ""
 msgid "There are already {{max}} drafts: delete some you do not need first"
 msgstr ""
 
-#: src/panel/server.ts:1562
+#: src/panel/server.ts:1563
 msgid "There are no block textures"
 msgstr ""
 
@@ -670,7 +670,7 @@ msgstr ""
 msgid "This machine has no tier {{tier}}; it has: {{tiers}}"
 msgstr ""
 
-#: src/panel/server.ts:1597
+#: src/panel/server.ts:1598
 msgid "This picture has been cleaned up"
 msgstr ""
 
@@ -746,7 +746,7 @@ msgstr ""
 msgid "file (run.file in a log entry) or id (r3, p12) is required"
 msgstr ""
 
-#: src/panel/server.ts:1706
+#: src/panel/server.ts:1707
 msgid "id and status (new, seen or handled) are required"
 msgstr ""
 
@@ -755,11 +755,11 @@ msgstr ""
 msgid "id must look like h3"
 msgstr ""
 
-#: src/panel/server.ts:1814
+#: src/panel/server.ts:1815
 msgid "key and text are required"
 msgstr ""
 
-#: src/panel/server.ts:1829
+#: src/panel/server.ts:1830
 msgid "key is required"
 msgstr ""
 
