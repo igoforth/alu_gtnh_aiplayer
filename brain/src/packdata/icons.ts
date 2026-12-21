@@ -18,6 +18,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { errorText, isRecord } from '../util.ts'
 import { ANY_META } from './recipes.ts'
+import { loadSqliteIconsFromDir } from './sqlite.ts'
 
 export interface ItemIcons {
   /** icons/ 目录。 */
@@ -35,6 +36,12 @@ export interface ItemIcons {
   version: string
   /** 读的时候 icons.json 的修改时刻（毫秒）。之后它变了，就是图集在大脑运行期间被重新导出了：行号对不上了，不能再用。 */
   loadedMtimeMs?: number
+  /** Backing manifest/database file checked by itemIconsStillValid (defaults to icons/icons.json). */
+  sourceFile?: string
+  /** Read sheet `n` PNG bytes directly (SQLite mode composes sheets on demand from images.sqlite). */
+  readSheet?(n: number): Buffer | undefined
+  /** Close any backing database handle held by this icon source. */
+  close?(): void
   /**
    * 一样东西的图标是第几个；没有就是 undefined。
    * 按 id/meta 找不到时（docs/PACKDATA.md 的“物品图标”）：用这个 id 的 meta 0 那一行（有耐久的工具和护甲，meta 是磨损掉的耐久），
@@ -130,6 +137,9 @@ export function parseItemIcons(raw: unknown, dir: string, lines: ItemLines): Ite
 
 /** 读 packdata 目录下的 icons/。没有、读不了、和物品表对不上时返回 undefined，原因交给 log。图本身不读，只看文件在不在。 */
 export function loadItemIcons(packdataDir: string, log: (message: string) => void = () => {}): ItemIcons | undefined {
+  if (fs.existsSync(path.join(packdataDir, 'images.sqlite'))) {
+    return loadSqliteIconsFromDir(packdataDir, log)
+  }
   const fallback = "the panel's inventory draws items another way (block textures, or a colored square with a letter)"
   const dir = path.join(packdataDir, 'icons')
   const read = (file: string): string | undefined => {
@@ -173,7 +183,8 @@ export function loadItemIcons(packdataDir: string, log: (message: string) => voi
 export function itemIconsStillValid(icons: ItemIcons): boolean {
   if (icons.loadedMtimeMs === undefined) return true
   try {
-    return fs.statSync(path.join(icons.dir, 'icons.json')).mtimeMs === icons.loadedMtimeMs
+    const file = icons.sourceFile ?? path.join(icons.dir, 'icons.json')
+    return fs.statSync(file).mtimeMs === icons.loadedMtimeMs
   } catch {
     return false
   }

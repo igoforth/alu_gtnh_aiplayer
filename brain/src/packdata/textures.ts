@@ -16,6 +16,8 @@ export interface TextureAtlas {
   tiles: Map<string, number>
   /** 这份图集的版本（生成时间）。面板把它带在地址里，重新生成以后浏览器不会接着用旧的。 */
   version: string
+  /** Read the atlas PNG bytes directly (SQLite mode composes it on demand from images.sqlite). */
+  readPng?(): Buffer
 }
 
 /** atlas.json 的内容 → 图集。对不上格式时抛 Error（消息给人看）。 */

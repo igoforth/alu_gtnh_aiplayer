@@ -67,6 +67,11 @@ export class StructureBook {
     for (const m of machines) this.byItem.set(`${m.id}/${m.meta}`, m)
   }
 
+  /** Construct a StructureBook from pre-parsed machine structures (e.g., SQLite loader). */
+  static fromMachines(machines: Structure[]): StructureBook {
+    return new StructureBook(machines)
+  }
+
   /** 读 dir 里的 structures.jsonl。文件不在时返回 undefined；认不出来的行跳过（bad 是跳过了几行）。 */
   static load(dir: string): { book: StructureBook; rows: number; bad: number } | undefined {
     const file = path.join(dir, 'structures.jsonl')

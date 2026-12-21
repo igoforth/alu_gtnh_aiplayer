@@ -8,6 +8,8 @@
 import { CarvingBook } from './carving.ts'
 import { GuideBook } from './guide.ts'
 import { itemLines } from './icons.ts'
+import type { ItemIcons } from './icons.ts'
+import { loadPackDataSqlite } from './sqlite.ts'
 import { TooltipTable } from './tooltips.ts'
 import { FluidTable } from './fluids.ts'
 import { StructureBook } from './structures.ts'
@@ -68,6 +70,14 @@ export interface PackData {
   guide?: GuideBook
   /** 物品的提示文字（tooltips.jsonl）：玩家把鼠标放到物品上看到的那几行。没有时 find_item 不带提示、也不能按提示里的字找。 */
   tooltips?: TooltipTable
+  /** Item icons loaded alongside packdata (SQLite mode loads them from images.sqlite). */
+  icons?: ItemIcons
+  /** Which storage backend was selected (`sqlite` when data.sqlite is present, else `flat`). */
+  source?: 'sqlite' | 'flat'
+  /** Key/value metadata from data.sqlite's `dataset` table (SQLite mode only). */
+  datasetInfo?: Record<string, string>
+  /** Close any database handles held by this PackData instance. */
+  close?(): void
 }
 
 /** 像素画用的方块颜色表：blocks.jsonl 加载到了就用它，否则是内置的 16 色羊毛和 16 色染色粘土。 */
@@ -226,7 +236,10 @@ function loadTextures(dir: string, log: (message: string) => void): TextureAtlas
 
 /** 读本地资料。什么情况下都不抛错：读到多少算多少，没读到的在 log 里各说一句。 */
 export function loadPackData(dir: string, log: (message: string) => void = () => {}): PackData {
-  const data: PackData = { dir }
+  if (fs.existsSync(path.join(dir, 'data.sqlite'))) {
+    return loadPackDataSqlite(dir, log)
+  }
+  const data: PackData = { dir, source: 'flat' }
   if (!fs.existsSync(dir)) {
     log(`No packdata (${dir} does not exist): the quest book is asked of the server, in English. docs/PACKDATA.md says how to generate it.`)
     return data
