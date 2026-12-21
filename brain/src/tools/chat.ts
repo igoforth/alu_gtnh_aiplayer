@@ -1,4 +1,5 @@
 import { _ } from '../i18n/agent.ts'
+import { ChatChunker, flattenChatText, normalizeChatText, splitChatText } from './chat-chunk.ts'
 import { COMMANDS, COMMAND_MAX_CHARS, PLAYER_NAME_RE, SAY_LINE_CHARS, SAY_MAX_CHARS, WHISPER_ECHO_RE, WHISPER_FAILED_RE, WHISPER_MAX_CHARS } from './commands.ts'
 import type { BridgeApi } from '../bridge/api.ts'
 import { obj, str } from './schema.ts'
@@ -18,20 +19,12 @@ export function cleanChatText(text: string, max: number): string {
   return oneLine.length > max ? `${oneLine.slice(0, max - 1)}…` : oneLine
 }
 
-/** 把文字拆成每段不超过 size 个字符（按 UTF-16 长度算，和身体那边数的一样），不把一个字拆成两半。 */
+/** 把文字拆成每段不超过 size 个字符（按 UTF-16 长度算，和身体那边数的一样），平衡分行、不切词、不留孤词。 */
 export function chunks(text: string, size: number): string[] {
-  const out: string[] = []
-  let current = ''
-  for (const ch of text) {
-    if (current.length + ch.length > size && current.length > 0) {
-      out.push(current)
-      current = ''
-    }
-    current += ch
-  }
-  if (current.length > 0) out.push(current)
-  return out
+  return splitChatText(text, { limit: size })
 }
+
+const PUBLIC_CHAT_CHUNKER = new ChatChunker({ limit: SAY_LINE_CHARS, balance: true, avoidLeadingSlash: true })
 
 /** 聊天用的文字：单行（换行压成空格）、去掉控制字符和开头的 /。不截短。 */
 function chatLine(text: string): string {
@@ -72,13 +65,20 @@ export interface Spoken {
  * 怎么分行、截没截由身体定，它的回话里有，照实带回去。身体不在线、bridge 断了时抛 BridgeError。
  */
 export async function speakInChat(bridge: BridgeApi, botName: string, text: string): Promise<Spoken> {
-  const line = chatLine(plainChat(text))
-  if (line.length === 0) return { text: '', outcome: 'empty', cutChars: 0, droppedLines: 0 }
-  const sent = await bridge.botChat(botName, line)
+  const normalized = normalizeChatText(plainChat(text))
+  const logical = flattenChatText(normalized)
+  if (logical.length === 0) return { text: '', outcome: 'empty', cutChars: 0, droppedLines: 0 }
+  const splitLines = PUBLIC_CHAT_CHUNKER.chunk(normalized)
+  const wire = splitLines.length > 1 ? splitLines.join('\n') : (splitLines[0] ?? logical)
+  // Bot.java checks MAX_SAY_CHARS against the raw string including '\n': for CJK-heavy
+  // 991-1000 char messages where '\n' didn't replace spaces, fall back to the unsplit line
+  // so no characters are spuriously truncated.
+  const payload = logical.length <= SAY_MAX_CHARS && wire.length > SAY_MAX_CHARS ? logical : wire
+  const sent = await bridge.botChat(botName, payload)
   const lines = typeof sent.lines === 'number' ? sent.lines : undefined
   const cutChars = typeof sent.cutChars === 'number' && sent.cutChars > 0 ? sent.cutChars : 0
   const droppedLines = typeof sent.droppedLines === 'number' && sent.droppedLines > 0 ? sent.droppedLines : 0
-  return { text: line, outcome: lines === 0 && droppedLines > 0 ? 'unsent' : 'sent', ...(lines !== undefined ? { lines } : {}), cutChars, droppedLines }
+  return { text: logical, outcome: lines === 0 && droppedLines > 0 ? 'unsent' : 'sent', ...(lines !== undefined ? { lines } : {}), cutChars, droppedLines }
 }
 
 /** 这次说话有什么不寻常（没发出去、截了尾、丢了几行），写成一句话（给模型看，也记进日志）；一切正常是 undefined。 */
@@ -151,11 +151,10 @@ export const whisper: Tool = {
     // 太长的只发开头那一段，并在结果里写明（不悄悄截掉）
     const text = whole.length > WHISPER_MAX_CHARS ? whole.slice(0, WHISPER_MAX_CHARS) : whole
     const output: string[] = []
-    // 每条 tell 指令连同玩家名不能超过身体允许的长度
-    const room = COMMAND_MAX_CHARS - COMMANDS.whisper(input.player, '').length
+    const prefix = COMMANDS.whisper(input.player, '')
     ctx.hooks.commandStart?.()
     try {
-      for (const part of chunks(text, room)) {
+      for (const part of splitChatText(text, { limit: COMMAND_MAX_CHARS, prefix })) {
         const res = await ctx.bridge.botCommand(ctx.botName, COMMANDS.whisper(input.player, part))
         output.push(...(res.output ?? []))
       }
