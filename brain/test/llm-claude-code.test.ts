@@ -134,6 +134,34 @@ describe('Claude Code adapter', () => {
     }
   })
 
+  it('extracts input_transformations from message_start (omits when empty or absent)', async () => {
+    const q1 = fakeQuery([
+      init(),
+      event({
+        type: 'message_start',
+        message: {
+          model: 'claude-sonnet-test',
+          usage: { input_tokens: 10, output_tokens: 1 },
+          input_transformations: [
+            { type: 'thinking_dropped', path: 'messages.2.content.0', reason: 'prefix_binding_mismatch' },
+            { path: 'missing-type' },
+          ],
+        },
+      }),
+      event({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: 'ok' } }),
+      event({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 2 } }),
+      event({ type: 'message_stop' }),
+    ])
+    const r1 = await createClient(CONFIG, { retry: false, claudeQuery: q1.fn }).generate({ system: '', tools: [], messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] })
+    assert.deepEqual(r1.inputTransformations, [
+      { type: 'thinking_dropped', path: 'messages.2.content.0', reason: 'prefix_binding_mismatch' },
+    ])
+
+    const q2 = fakeQuery([init(), ...toolTurn(['{"message":"hi"}'])])
+    const r2 = await createClient(CONFIG, { retry: false, claudeQuery: q2.fn }).generate({ system: '', tools: TOOLS, messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] })
+    assert.equal(r2.inputTransformations, undefined)
+  })
+
   it('stores a Claude Code provider without an address or key', () => {
     const p = sanitizeProvider({ id: 'cc', kind: 'claude-code', baseUrl: 'ignored', apiKey: 'ignored', models: [{ id: 'm1', name: 'sonnet' }] })
     assert.equal(p.baseUrl, '')

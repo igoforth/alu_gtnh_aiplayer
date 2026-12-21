@@ -15,7 +15,7 @@
 // 图片：工具结果里的图直接放在 tool_result 的内容里（文字块后面跟图片块）；user 消息里的图是普通的图片块。
 
 import { LlmError } from './errors.ts'
-import { LIST_MODELS_TIMEOUT_MS, asNumber, asRecord, getJson, joinUrl, postJson, requestTimeoutMs } from './http.ts'
+import { LIST_MODELS_TIMEOUT_MS, asNumber, asRecord, getJson, joinUrl, parseInputTransformations, postJson, requestTimeoutMs } from './http.ts'
 import { normalizeMessages, stripAnthropicThinking } from './messages.ts'
 import type {
   Adapter,
@@ -24,7 +24,6 @@ import type {
   GenerateRequest,
   GenerateResult,
   ImageAttachment,
-  InputTransformation,
   LlmClient,
   ProviderConfig,
   RemoteModel,
@@ -220,17 +219,7 @@ export function parseAnthropicResponse(json: unknown, config: ProviderConfig): G
   if (typeof u.cache_read_input_tokens === 'number') usage.cacheReadTokens = cacheRead
   if (typeof u.cache_creation_input_tokens === 'number') usage.cacheWriteTokens = cacheWrite
 
-  const inputTransformations: InputTransformation[] = []
-  if (Array.isArray(root.input_transformations)) {
-    for (const raw of root.input_transformations) {
-      const item = asRecord(raw)
-      if (!item || typeof item.type !== 'string' || item.type.length === 0) continue
-      const entry: InputTransformation = { type: item.type }
-      if (typeof item.path === 'string' && item.path.length > 0) entry.path = item.path
-      if (typeof item.reason === 'string' && item.reason.length > 0) entry.reason = item.reason
-      inputTransformations.push(entry)
-    }
-  }
+  const inputTransformations = parseInputTransformations(root.input_transformations)
 
   return {
     message: { role: 'assistant', content },

@@ -31,7 +31,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { CONTEXT_LENGTH_RE, LlmError } from './errors.ts'
 import type { LlmErrorKind } from './errors.ts'
-import { requestTimeoutMs } from './http.ts'
+import { parseInputTransformations, requestTimeoutMs } from './http.ts'
 import { normalizeMessages } from './messages.ts'
 import type {
   Adapter,
@@ -40,6 +40,7 @@ import type {
   GenerateRequest,
   GenerateResult,
   ImageAttachment,
+  InputTransformation,
   LlmClient,
   Message,
   ProviderConfig,
@@ -238,6 +239,7 @@ export class MessageAssembler {
   private stopReason: unknown = null
   private usage: Record<string, unknown> = {}
   private outputTokens = 0
+  private inputTransformations: InputTransformation[] = []
   model = ''
   started = false
   finished = false
@@ -252,6 +254,7 @@ export class MessageAssembler {
         this.model = typeof message.model === 'string' ? message.model : ''
         this.usage = (message.usage ?? {}) as Record<string, unknown>
         this.outputTokens = num(this.usage.output_tokens)
+        this.inputTransformations = parseInputTransformations(message.input_transformations)
         break
       }
       case 'content_block_start': {
@@ -306,7 +309,13 @@ export class MessageAssembler {
     const usage: Usage = { inputTokens: num(this.usage.input_tokens) + cacheRead + cacheWrite, outputTokens: this.outputTokens }
     if (typeof this.usage.cache_read_input_tokens === 'number') usage.cacheReadTokens = cacheRead
     if (typeof this.usage.cache_creation_input_tokens === 'number') usage.cacheWriteTokens = cacheWrite
-    return { message: { role: 'assistant', content }, stopReason: mapStopReason(this.stopReason), usage, model: this.model || fallbackModel }
+    return {
+      message: { role: 'assistant', content },
+      stopReason: mapStopReason(this.stopReason),
+      usage,
+      model: this.model || fallbackModel,
+      ...(this.inputTransformations.length > 0 ? { inputTransformations: this.inputTransformations } : {}),
+    }
   }
 }
 

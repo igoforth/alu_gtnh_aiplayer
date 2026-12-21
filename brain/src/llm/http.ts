@@ -1,6 +1,7 @@
 // 两个适配器共用的 HTTP 部分：超时、打断、把各种失败归成 LlmError。
 
 import { LlmError, classifyHttpError, parseRetryAfter } from './errors.ts'
+import type { InputTransformation } from './types.ts'
 import { errorText, isRecord } from '../util.ts'
 
 export const DEFAULT_TIMEOUT_MS = 120_000
@@ -178,4 +179,19 @@ export function asRecord(v: unknown): Record<string, unknown> | undefined {
 
 export function asNumber(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0
+}
+
+/** Extract Anthropic-style `input_transformations` entries from a response or `message_start` payload. */
+export function parseInputTransformations(raw: unknown): InputTransformation[] {
+  if (!Array.isArray(raw)) return []
+  const out: InputTransformation[] = []
+  for (const item of raw) {
+    const rec = asRecord(item)
+    if (!rec || typeof rec.type !== 'string' || rec.type.length === 0) continue
+    const entry: InputTransformation = { type: rec.type }
+    if (typeof rec.path === 'string' && rec.path.length > 0) entry.path = rec.path
+    if (typeof rec.reason === 'string' && rec.reason.length > 0) entry.reason = rec.reason
+    out.push(entry)
+  }
+  return out
 }
