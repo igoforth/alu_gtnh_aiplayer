@@ -10,6 +10,7 @@ export type {
   GenerateResult,
   ImageAttachment,
   ImagePart,
+  InputTransformation,
   LlmClient,
   Message,
   OpaquePart,

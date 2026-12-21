@@ -96,11 +96,19 @@ export interface Usage {
 
 export type StopReason = 'end' | 'tool_use' | 'max_tokens' | 'other'
 
+export interface InputTransformation {
+  type: string
+  path?: string
+  reason?: string
+}
+
 export interface GenerateResult {
   message: AssistantMessage
   stopReason: StopReason
   usage: Usage
   model: string
+  /** Server-side input adjustments reported by the endpoint (e.g. Anthropic dropped thinking blocks). */
+  inputTransformations?: InputTransformation[]
 }
 
 export interface LlmClient {

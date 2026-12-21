@@ -32,7 +32,7 @@ import { clip, compactJson } from '../tools/format.ts'
 import { HELPERS_MAX, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, modelToolSpecs, runTool } from '../tools/index.ts'
 import type { ChatLogAccess, HelperAccess, ManualAccess, MemoryAccess, ProgramToolResult, QuestProgressCache, ReminderAccess, SurroundingsCache, ToolContext, ToolResult } from '../tools/index.ts'
 import type { MethodAccess } from '../tools/methods.ts'
-import { LIVE_IMAGES_MAX, modelCallText } from './agent.ts'
+import { LIVE_IMAGES_MAX, inputTransformationsText, modelCallText } from './agent.ts'
 import type { AgentSettings } from './agent.ts'
 import { buildSnapshot } from './context.ts'
 import { HELPER_END_WORD, modelCallsText, sentences, spentText } from './events.ts'
@@ -458,6 +458,14 @@ export class Helpers {
     try {
       const result = await llm.generate(req)
       const asked = result.message.content.filter((p) => p.type === 'tool_call').length
+      if (result.inputTransformations && result.inputTransformations.length > 0) {
+        r.log.add({
+          kind: 'info',
+          step: n,
+          text: inputTransformationsText(result.inputTransformations),
+          detail: JSON.stringify(result.inputTransformations, null, 2),
+        })
+      }
       settle({
         state: 'done',
         model: result.model,

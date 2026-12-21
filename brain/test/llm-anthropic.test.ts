@@ -224,6 +224,60 @@ describe('Anthropic 兼容适配器', () => {
     assert.equal(messages[0].content[0].cache_control, undefined)
   })
 
+  it('cacheTtl=1h 给所有缓存标记加上 ttl: "1h" 并合并 extended-cache-ttl beta 头', async () => {
+    llm.enqueue({ text: 'ok' }, { text: 'ok' })
+    await client({
+      extraHeaders: { 'Anthropic-Beta': 'interleaved-thinking-2025-05-14' },
+      options: { cacheConversation: true, cacheTtl: '1h', dropMismatchedThinking: true },
+    }).generate(request([user('one')]))
+    const sent = llm.requests[0]!
+    assert.equal(
+      sent.headers['anthropic-beta'],
+      'interleaved-thinking-2025-05-14,extended-cache-ttl-2025-04-11,thinking-binding-controls-2026-08-01',
+    )
+    assert.deepEqual(sent.body.system[0].cache_control, { type: 'ephemeral', ttl: '1h' })
+    assert.deepEqual(sent.body.tools[1].cache_control, { type: 'ephemeral', ttl: '1h' })
+    assert.deepEqual(sent.body.messages[0].content[0].cache_control, { type: 'ephemeral', ttl: '1h' })
+
+    // 默认 5m 不加 ttl，也不发 extended-cache-ttl beta 头
+    await client({ options: { cacheTtl: '5m' } }).generate(request([user('two')]))
+    const def = llm.requests[1]!
+    assert.equal(def.headers['anthropic-beta'], undefined)
+    assert.deepEqual(def.body.system[0].cache_control, { type: 'ephemeral' })
+  })
+
+  it('解析响应里的 input_transformations（空数组或缺失时省略）', async () => {
+    const withTransform = {
+      id: 'msg_1',
+      type: 'message',
+      role: 'assistant',
+      model: 'claude-mock',
+      content: [{ type: 'text', text: 'ok' }],
+      stop_reason: 'end_turn',
+      usage: { input_tokens: 10, output_tokens: 2 },
+      input_transformations: [
+        { type: 'thinking_dropped', path: 'messages.3.content.0', reason: 'prefix_binding_mismatch' },
+        { type: 'thinking_mismatch_allowed', path: 'messages.5.content.0' },
+        { path: 'missing-type' },
+      ],
+    }
+    const emptyTransform = { ...withTransform, input_transformations: [] }
+    llm.enqueue(
+      { rawBody: JSON.stringify(withTransform) },
+      { rawBody: JSON.stringify(emptyTransform) },
+      { text: 'plain' },
+    )
+    const r1 = await client().generate(request([user('hi')]))
+    assert.deepEqual(r1.inputTransformations, [
+      { type: 'thinking_dropped', path: 'messages.3.content.0', reason: 'prefix_binding_mismatch' },
+      { type: 'thinking_mismatch_allowed', path: 'messages.5.content.0' },
+    ])
+    const r2 = await client().generate(request([user('hi')]))
+    assert.equal(r2.inputTransformations, undefined)
+    const r3 = await client().generate(request([user('hi')]))
+    assert.equal(r3.inputTransformations, undefined)
+  })
+
   it('dropMismatchedThinking 打开后带上 beta 头；已配置 thinking 时合并 block_binding，不覆盖原有字段', async () => {
     llm.enqueue({ text: 'ok' }, { text: 'ok' }, { text: 'ok' })
     await client({

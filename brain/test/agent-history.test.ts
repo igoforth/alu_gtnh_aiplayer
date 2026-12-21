@@ -853,4 +853,19 @@ describe('agent 跑久了以后的历史', () => {
     // 试写的那两次也各记了一条，写明历史没动
     assert.equal(compactionLog(h).filter((text) => text.startsWith('面板上试写了一次交接记录（历史没动）：')).length, 2)
   })
+
+  it('模型响应带着 input_transformations（例如服务端丢掉了失效的 thinking 块）时，记进活动日志', async (t) => {
+    const h = makeAgent()
+    t.onTestFinished(h.cleanup)
+    h.llm.enqueue({
+      ...reply('ok'),
+      inputTransformations: [{ type: 'thinking_dropped', path: 'messages.3.content.0', reason: 'prefix_binding_mismatch' }],
+    })
+    h.agent.handleEvent(told('测试变换日志'))
+    await h.agent.whenIdle()
+    const entry = h.log.recent(0, 100).find((e) => e.agent === 'work' && e.kind === 'info' && e.text.includes('输入变换'))
+    assert.ok(entry, 'expected an activity log entry for input_transformations')
+    assert.equal(entry.text, '模型接口做了 1 处输入变换：thinking_dropped at messages.3.content.0 (prefix_binding_mismatch)')
+    assert.ok(entry.detail?.includes('prefix_binding_mismatch'))
+  })
 })

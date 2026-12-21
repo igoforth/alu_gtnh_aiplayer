@@ -6,6 +6,8 @@
 //   promptCaching          true（默认）| false —— 给 system 和最后一个工具定义加 cache_control
 //   cacheConversation      false（默认）| true —— 额外给最后一条消息加 cache_control，
 //                          一轮里多步工具调用时前面的对话走缓存价。需要 promptCaching 开着。
+//   cacheTtl               '5m'（默认）| '1h' —— 缓存存活时间；'1h' 给 cache_control 加上 ttl: '1h'
+//                          并带上 extended-cache-ttl-2025-04-11 beta 头（写价 2×，高于 5 分钟的 1.25×）。
 //   dropMismatchedThinking false（默认）| true —— 请求头带 thinking-binding-controls beta，
 //                          并在 extraBody.thinking 已配置时加上 prefix_mismatch_behavior: "drop_block"
 //                          （前缀变化后由服务端丢弃失效的 thinking 块，而不是直接 400）。
@@ -22,6 +24,7 @@ import type {
   GenerateRequest,
   GenerateResult,
   ImageAttachment,
+  InputTransformation,
   LlmClient,
   ProviderConfig,
   RemoteModel,
@@ -32,6 +35,7 @@ import { N_ } from '../i18n/index.ts'
 
 export const ANTHROPIC_KIND = 'anthropic-messages'
 export const ANTHROPIC_VERSION = '2023-06-01'
+export const EXTENDED_CACHE_TTL_BETA = 'extended-cache-ttl-2025-04-11'
 export const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01'
 /** Anthropic rejects replayed thinking blocks whose signature no longer matches the preceding prefix. */
 export const THINKING_SIGNATURE_ERROR_RE = /invalid `signature` in `thinking` block|bound to a different conversation|prefix_mismatch_behavior/i
@@ -42,6 +46,7 @@ interface AnthropicOptions {
   authStyle: 'x-api-key' | 'bearer'
   promptCaching: boolean
   cacheConversation: boolean
+  cacheTtl: '5m' | '1h'
   dropMismatchedThinking: boolean
 }
 
@@ -52,6 +57,7 @@ function readOptions(config: ProviderConfig): AnthropicOptions {
     authStyle: o.authStyle === 'bearer' ? 'bearer' : 'x-api-key',
     promptCaching,
     cacheConversation: promptCaching && o.cacheConversation === true,
+    cacheTtl: o.cacheTtl === '1h' ? '1h' : '5m',
     dropMismatchedThinking: o.dropMismatchedThinking === true,
   }
 }
@@ -75,8 +81,13 @@ export function anthropicEndpoint(baseUrl: string): string {
   return joinUrl(trimmed, '/v1/messages')
 }
 
-const CACHE_CONTROL = { type: 'ephemeral' } as const
+const CACHE_CONTROL_5M = { type: 'ephemeral' } as const
+const CACHE_CONTROL_1H = { type: 'ephemeral', ttl: '1h' } as const
 type Block = Record<string, unknown>
+
+function cacheControlFor(options: AnthropicOptions): Block {
+  return options.cacheTtl === '1h' ? CACHE_CONTROL_1H : CACHE_CONTROL_5M
+}
 
 function imageBlock(image: ImageAttachment): Block {
   return { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } }
@@ -127,10 +138,11 @@ export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest)
   if (wire.length === 0 || wire[0]!.role !== 'user') {
     wire.unshift({ role: 'user', content: [{ type: 'text', text: '(continue)' }] })
   }
+  const cacheControl = cacheControlFor(options)
   if (options.cacheConversation) {
     const last = wire[wire.length - 1]!
     const block = last.content[last.content.length - 1]
-    if (last.role === 'user' && block) last.content[last.content.length - 1] = { ...block, cache_control: CACHE_CONTROL }
+    if (last.role === 'user' && block) last.content[last.content.length - 1] = { ...block, cache_control: cacheControl }
   }
 
   const body: Record<string, unknown> = {
@@ -140,7 +152,7 @@ export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest)
   }
   if (req.system.trim().length > 0) {
     body.system = options.promptCaching
-      ? [{ type: 'text', text: req.system, cache_control: CACHE_CONTROL }]
+      ? [{ type: 'text', text: req.system, cache_control: cacheControl }]
       : req.system
   }
   if (req.tools.length > 0) {
@@ -149,7 +161,7 @@ export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest)
       description: t.description,
       input_schema: t.inputSchema,
     }))
-    if (options.promptCaching) tools[tools.length - 1]!.cache_control = CACHE_CONTROL
+    if (options.promptCaching) tools[tools.length - 1]!.cache_control = cacheControl
     body.tools = tools
   }
   const temperature = req.temperature ?? config.temperature
@@ -208,11 +220,24 @@ export function parseAnthropicResponse(json: unknown, config: ProviderConfig): G
   if (typeof u.cache_read_input_tokens === 'number') usage.cacheReadTokens = cacheRead
   if (typeof u.cache_creation_input_tokens === 'number') usage.cacheWriteTokens = cacheWrite
 
+  const inputTransformations: InputTransformation[] = []
+  if (Array.isArray(root.input_transformations)) {
+    for (const raw of root.input_transformations) {
+      const item = asRecord(raw)
+      if (!item || typeof item.type !== 'string' || item.type.length === 0) continue
+      const entry: InputTransformation = { type: item.type }
+      if (typeof item.path === 'string' && item.path.length > 0) entry.path = item.path
+      if (typeof item.reason === 'string' && item.reason.length > 0) entry.reason = item.reason
+      inputTransformations.push(entry)
+    }
+  }
+
   return {
     message: { role: 'assistant', content },
     stopReason: mapStopReason(root.stop_reason),
     usage,
     model: typeof root.model === 'string' && root.model.length > 0 ? root.model : config.model,
+    ...(inputTransformations.length > 0 ? { inputTransformations } : {}),
   }
 }
 
@@ -228,7 +253,9 @@ function createAnthropicClient(config: ProviderConfig, deps: AdapterDeps): LlmCl
         ...auth,
         ...(config.extraHeaders ?? {}),
       }
-      const headers = options.dropMismatchedThinking ? mergeBetaHeader(baseHeaders, THINKING_BINDING_BETA) : baseHeaders
+      let headers = baseHeaders
+      if (options.cacheTtl === '1h') headers = mergeBetaHeader(headers, EXTENDED_CACHE_TTL_BETA)
+      if (options.dropMismatchedThinking) headers = mergeBetaHeader(headers, THINKING_BINDING_BETA)
       const send = (request: GenerateRequest) =>
         postJson({
           fetch: deps.fetch,
@@ -297,6 +324,13 @@ export const anthropicMessages: Adapter = {
       description: N_('Cache the conversation history too: saves more when a turn makes several tool calls. Needs the option above turned on'),
       type: 'boolean',
       default: false,
+    },
+    {
+      key: 'cacheTtl',
+      description: N_('Prompt cache lifetime. 1h avoids cold rewrites after pauses longer than 5 minutes (2x write cost vs 1.25x for 5m) and sends the extended-cache-ttl beta header'),
+      type: 'enum',
+      values: ['5m', '1h'],
+      default: '5m',
     },
     {
       key: 'dropMismatchedThinking',

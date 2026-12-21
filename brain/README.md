@@ -499,7 +499,7 @@ test/              Vitest（*.test.ts）；模拟 bridge（mock-bridge.ts）和�
 - 用量的口径：`inputTokens` 是输入 token 的总数，**包含**缓存读写的部分。
 - 给它写一份像 `test/llm-openai.test.ts` 那样的测试：`test/mock-llm.ts` 是个真的 HTTP 服务，加一种线格式就能用。
 
-现有两个适配器的开关见各自文件开头的注释（`openai-chat`：`maxTokensField`、`systemRole`、`replayReasoning`；`anthropic-messages`：`authStyle`、`promptCaching`、`cacheConversation`、`dropMismatchedThinking`）。
+现有两个适配器的开关见各自文件开头的注释（`openai-chat`：`maxTokensField`、`systemRole`、`replayReasoning`；`anthropic-messages`：`authStyle`、`promptCaching`、`cacheConversation`、`cacheTtl`、`dropMismatchedThinking`）。
 
 ## 测试
 

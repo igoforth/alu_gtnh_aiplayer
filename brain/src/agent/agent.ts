@@ -9,7 +9,7 @@
 import type { BridgeApi } from '../bridge/api.ts'
 import { N_, _, t } from '../i18n/agent.ts'
 import { LlmError, keepLatestImages, textOf } from '../llm/index.ts'
-import type { GenerateRequest, GenerateResult, LlmClient, Message, TextPart, ToolResultPart, UserPart } from '../llm/index.ts'
+import type { GenerateRequest, GenerateResult, InputTransformation, LlmClient, Message, TextPart, ToolResultPart, UserPart } from '../llm/index.ts'
 import type { ActivityInput, ActivityLog, ActivityModelCall } from '../store/activity-log.ts'
 import type { MethodAccess } from '../tools/methods.ts'
 import type { TodoAccess } from '../tools/todo.ts'
@@ -286,6 +286,14 @@ export interface LastCall {
   cacheReadTokens?: number
   errorKind?: string
   error?: string
+}
+
+/** Format server-side input transformations (e.g. dropped thinking blocks) for the activity log. */
+export function inputTransformationsText(items: readonly InputTransformation[]): string {
+  const summary = items.map((t) => `${t.type}${t.path ? ` at ${t.path}` : ''}${t.reason ? ` (${t.reason})` : ''}`).join(', ')
+  return items.length === 1
+    ? _('The model endpoint applied 1 input transformation: {{summary}}', { summary })
+    : _('The model endpoint applied {{count}} input transformations: {{summary}}', { count: items.length, summary })
 }
 
 /** model_call 那条日志的一行字。 */
@@ -1612,6 +1620,14 @@ export class Agent {
     try {
       const result = await llm.generate(req)
       const asked = result.message.content.filter((p) => p.type === 'tool_call').length
+      if (result.inputTransformations && result.inputTransformations.length > 0) {
+        this.log.add({
+          kind: 'info',
+          ...where,
+          text: inputTransformationsText(result.inputTransformations),
+          detail: JSON.stringify(result.inputTransformations, null, 2),
+        })
+      }
       settle({
         state: 'done',
         model: result.model,

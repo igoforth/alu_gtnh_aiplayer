@@ -530,6 +530,12 @@ msgstr "面板上那句是主人说的，你写的字他看得到。"
 msgid "The model call failed: {{error}}. Trying again in {{seconds}} s, or right away if the model settings change."
 msgstr "模型调用失败：{{error}}。{{seconds}} 秒后再试，改了模型配置会立刻再试。"
 
+msgid "The model endpoint applied 1 input transformation: {{summary}}"
+msgstr "模型接口做了 1 处输入变换：{{summary}}"
+
+msgid "The model endpoint applied {{count}} input transformations: {{summary}}"
+msgstr "模型接口做了 {{count}} 处输入变换：{{summary}}"
+
 msgid "The model interface failed ({{error}}); it stopped at step {{step}}."
 msgstr "模型接口出错（{{error}}），它停在第 {{step}} 步。"
 
