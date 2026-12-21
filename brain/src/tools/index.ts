@@ -37,6 +37,7 @@ import { listManuals, readManual, writeManual } from './manuals.ts'
 import { forget, remember, setReminder } from './memory.ts'
 import { baseMethods, setBaseMethod } from './methods.ts'
 import { todo } from './todo.ts'
+import { watch } from './watchers.ts'
 import {
   findBlocks,
   getPlayerPosition,
@@ -83,6 +84,7 @@ import type { LineName, Tool, ToolContext, ToolLine, ToolResult } from './types.
 import { errorText } from '../util.ts'
 
 export type { ChatLogAccess, FeedbackAccess, HelperAccess, LineName, TalkAccess, ToolLine, WorkerAccess, ManualAccess, MemoryAccess, ProgramToolResult, ReminderAccess, RoutineAccess, Tool, ToolContext, ToolHooks, ToolImage, ToolResult } from './types.ts'
+export type { WatcherAccess } from './watchers.ts'
 export { HELPERS_MAX, HELPER_TASK_MAX_CHARS } from './helpers.ts'
 export { DEFAULT_RESULT_MAX_CHARS } from './types.ts'
 export { QuestProgressCache } from './quest-progress.ts'
@@ -149,6 +151,7 @@ export const WORK_TOOLS: readonly Tool[] = [
   remember,
   forget,
   setReminder,
+  watch,
   baseMethods,
   setBaseMethod,
   todo,
@@ -193,6 +196,7 @@ export const TALK_TOOLS: readonly Tool[] = [
   remember,
   forget,
   setReminder,
+  watch,
   baseMethods,
   setBaseMethod,
   todo,
@@ -341,7 +345,7 @@ export const SPEAKING_TOOLS: readonly string[] = [say.name, whisper.name]
 /** 只归对话线的：在游戏里说话、管干活线、派子思维。 */
 const TALK_ONLY: readonly string[] = [...SPEAKING_TOOLS, tellWorker.name, workerStatus.name, stopWork.name, startHelper.name, helperStatus.name]
 /** 子思维照实被告知“这是记东西的，由对话线定”的那些：记忆、提醒、基地的做法、工作清单、写手册。 */
-const RECORDING: readonly string[] = [remember.name, forget.name, setReminder.name, setBaseMethod.name, todo.name, writeManual.name]
+const RECORDING: readonly string[] = [remember.name, forget.name, setReminder.name, watch.name, setBaseMethod.name, todo.name, writeManual.name]
 
 /**
  * 这个名字是不是另一条线的事。是的话返回给模型的那句话（不执行）；不是返回 undefined（照常找、照常执行）。

@@ -32,6 +32,8 @@ export type AgentEvent =
   | { type: 'server_stopping'; time: number }
   | { type: 'panel_command'; time: number; text: string }
   | { type: 'reminder'; time: number; note: string; line?: 'talk' | 'work' }
+  /** A background watcher fired (predicate matched or auto-disabled after repeated errors). */
+  | { type: 'watcher'; time: number; id: string; note: string; line: 'talk' | 'work'; reason: 'triggered' | 'disabled'; summary?: string }
   /** 大脑自己产生的通知（重连、上一轮中断等）。wake 决定它是否触发一轮决策。 */
   | { type: 'notice'; time: number; text: string; wake: boolean }
   // ── 两条线之间的往来（docs/TALK_WORK.md）──
@@ -293,6 +295,15 @@ export function describeEvent(ev: AgentEvent): string {
       return _('Your owner says to you from the panel: {{text}}', { text: ev.text })
     case 'reminder':
       return _('A reminder you set for yourself is due: {{note}}', { note: ev.note })
+    case 'watcher':
+      if (ev.reason === 'disabled') {
+        return ev.summary
+          ? _('Watcher {{id}} was disabled after repeated errors ({{summary}}): {{note}}', { id: ev.id, summary: ev.summary, note: ev.note })
+          : _('Watcher {{id}} was disabled after repeated errors: {{note}}', { id: ev.id, note: ev.note })
+      }
+      return ev.summary
+        ? _('Watcher {{id}} triggered ({{summary}}): {{note}}', { id: ev.id, summary: ev.summary, note: ev.note })
+        : _('Watcher {{id}} triggered: {{note}}', { id: ev.id, note: ev.note })
     case 'notice':
       return ev.text
     case 'told': {

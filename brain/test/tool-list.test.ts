@@ -88,7 +88,7 @@ const LOOKUPS = [
   'find_item', 'find_recipes', 'find_in_storage', 'find_machines', 'find_quests', 'get_quest', 'read_guide', 'task_status',
 ]
 // 记的：记忆、提醒、基地的做法、手册、意见簿。两条线都有（提醒到点叫醒的是定它的那条线；基地的做法主人在聊天里教的，对话线可以直接记）。
-const NOTES = ['remember', 'forget', 'set_reminder', 'base_methods', 'set_base_method', 'todo', 'list_manuals', 'read_manual', 'write_manual', 'report_problem']
+const NOTES = ['remember', 'forget', 'set_reminder', 'watch', 'base_methods', 'set_base_method', 'todo', 'list_manuals', 'read_manual', 'write_manual', 'report_problem']
 // 会让身体动、会改游戏里东西的：只有干活线有。
 const ACTING = [
   'go_to', 'go_to_player', 'follow_player', 'go_home', 'run_command',
@@ -274,7 +274,9 @@ describe('模型拿到的工具清单', () => {
   // ME 终端（AE2）：list_containers 的说明里多了 [ME terminal] 和 ME network 的数量是真实的（两条线各 +40），
   // deposit_items / withdraw_items 的说明各多 “, an ME terminal”（干活线 +32）。work 62,125，talk 29,559，上限没动。
   // 没有新增工具：终端照容器走现有的查看和存取，怎么用写在 containers 手册里。
-  for (const [line, ceiling] of [['work', 62_200], ['talk', 29_600]] as const) {
+  // Watchers (`watch`): adds one read-only background watcher management tool to both lines (+1,684 chars, flat slim schema).
+  // work 63,809 (ceiling 62,200 → 63,900), talk 31,243 (ceiling 29,600 → 31,350; 49.0% of work).
+  for (const [line, ceiling] of [['work', 63_900], ['talk', 31_350]] as const) {
     it(`防回涨：${line === 'work' ? '干活线' : '对话线'}（不能看图的模型）每一轮收到的工具清单不超过 ${ceiling.toLocaleString('en-US')} 字符`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))
