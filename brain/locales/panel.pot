@@ -199,10 +199,12 @@ msgstr ""
 msgid "1 item"
 msgstr ""
 
+#: panel/src/views/build/text.ts:13
 #: src/panel/public/page-build.js:27
 msgid "1 kind"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:461
 #: src/panel/public/page-build.js:311
 msgid "1 kind of block is not in the color table; its color in the picture only tells it apart and is not its real color."
 msgstr ""
@@ -231,6 +233,7 @@ msgstr ""
 msgid "1 more: {{link}}"
 msgstr ""
 
+#: panel/src/views/build/structures.tsx:136
 #: src/panel/public/page-build.js:702
 msgid "1 multiblock machine. Click it to see how it is built."
 msgstr ""
@@ -323,6 +326,7 @@ msgstr ""
 msgid "2x wire"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:20
 #: src/panel/public/page-build.js:130
 msgid "3D (drag to rotate)"
 msgstr ""
@@ -348,6 +352,7 @@ msgid "; "
 msgstr ""
 
 #. Keep the placeholders: {{max}}
+#: panel/src/views/build/blueprints.tsx:258
 #: src/panel/public/page-build.js:477
 msgid "A .schematic file exported by Schematica, at most {{max}}. Once it is uploaded, it can build from it; one with the same name as an existing schematic overwrites it."
 msgstr ""
@@ -528,6 +533,7 @@ msgid "Another ore dictionary prefix, such as ingot. Leave it empty to use the f
 msgstr ""
 
 #. Keep the placeholders: {{maxSide}} {{x}} {{z}}
+#: panel/src/views/build/viewer.tsx:192
 #: src/panel/public/page-build.js:156
 msgid "Another part: from x {{x}}, z {{z}}, {{maxSide}} cells east and south"
 msgstr ""
@@ -665,6 +671,7 @@ msgstr ""
 msgid "Block appearance"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:443
 #: src/panel/public/page-build.js:296
 msgid "Blocks in this part"
 msgstr ""
@@ -735,7 +742,8 @@ msgid "Brought it online"
 msgstr ""
 
 #: panel/src/shell/route.ts:12
-#: panel/src/views/build/page.tsx:8
+#: panel/src/views/build/page.tsx:54
+#: panel/src/views/build/page.tsx:55
 #: src/panel/public/app.js:30
 #: src/panel/public/app.js:49
 #: src/panel/public/page-build.js:749
@@ -747,6 +755,7 @@ msgstr ""
 msgid "Build from a schematic"
 msgstr ""
 
+#: panel/src/views/build/drafts.tsx:125
 #: src/panel/public/page-build.js:366
 msgid "Buildings it designed by writing programs. For now they are only on the brain side; nothing is in the game yet. If you like one, tell it, or click \"Publish to game\" here."
 msgstr ""
@@ -826,6 +835,7 @@ msgid "Canceled"
 msgstr ""
 
 #. Keep the placeholders: {{reason}}
+#: panel/src/views/build/blueprints.tsx:130
 #: src/panel/public/page-build.js:509
 msgid "Cannot be read: {{reason}}"
 msgstr ""
@@ -972,6 +982,7 @@ msgstr ""
 msgid "Click “Add provider” and fill in the API address and key. Without one it cannot think."
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:407
 #: src/panel/public/page-build.js:265
 msgid "Close"
 msgstr ""
@@ -1124,21 +1135,25 @@ msgid "Could not get the details: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/build/drafts.tsx:114
 #: src/panel/public/page-build.js:325
 msgid "Could not get the list of drafts: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/build/images.tsx:141
 #: src/panel/public/page-build.js:553
 msgid "Could not get the list of images: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/build/structures.tsx:120
 #: src/panel/public/page-build.js:677
 msgid "Could not get the list of multiblock structures: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/build/blueprints.tsx:345
 #: src/panel/public/page-build.js:387
 msgid "Could not get the list of schematics: {{message}}"
 msgstr ""
@@ -1154,6 +1169,7 @@ msgid "Could not load it: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/build/text.ts:28
 #: src/panel/public/page-build.js:208
 msgid "Could not load the 3D preview data: {{message}}"
 msgstr ""
@@ -1199,6 +1215,7 @@ msgid "Could not load the memory: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/build/text.ts:33
 #: src/panel/public/page-build.js:712
 msgid "Could not load this machine's structure: {{message}}"
 msgstr ""
@@ -1214,6 +1231,8 @@ msgid "Could not read this file"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/build/blueprints.tsx:106
+#: panel/src/views/build/text.ts:23
 #: src/panel/public/page-build.js:106
 #: src/panel/public/page-build.js:403
 msgid "Could not read this schematic: {{message}}"
@@ -1305,6 +1324,9 @@ msgstr ""
 msgid "Default routine time limit (minutes)"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:181
+#: panel/src/views/build/drafts.tsx:97
+#: panel/src/views/build/images.tsx:176
 #: src/panel/public/page-build.js:340
 #: src/panel/public/page-build.js:489
 #: src/panel/public/page-build.js:642
@@ -1316,11 +1338,13 @@ msgid "Delete"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/build/drafts.tsx:88
 #: src/panel/public/page-build.js:341
 msgid "Delete the draft \"{{name}}\"? Schematics already published to the game are not affected."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/build/images.tsx:170
 #: src/panel/public/page-build.js:643
 msgid "Delete the image \"{{name}}\"?"
 msgstr ""
@@ -1351,6 +1375,7 @@ msgid "Delete the provider “{{provider}}”? Its API key and its {{count}} mod
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/build/blueprints.tsx:172
 #: src/panel/public/page-build.js:490
 msgid "Delete the schematic \"{{name}}\" from the game server?"
 msgstr ""
@@ -1363,6 +1388,9 @@ msgid "Deleted"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/build/blueprints.tsx:176
+#: panel/src/views/build/drafts.tsx:92
+#: panel/src/views/build/images.tsx:171
 #: src/panel/public/page-build.js:342
 #: src/panel/public/page-build.js:491
 #: src/panel/public/page-build.js:644
@@ -1455,15 +1483,18 @@ msgid "Download the original plan JSON"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/build/viewer.tsx:244
 #: src/panel/public/page-build.js:71
 msgid "Draft: {{name}}"
 msgstr ""
 
+#: panel/src/views/build/page.tsx:22
 #: src/panel/public/page-build.js:14
 msgid "Drafts"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/build/drafts.tsx:123
 #: src/panel/public/page-build.js:365
 msgid "Drafts ({{n}})"
 msgstr ""
@@ -1514,6 +1545,8 @@ msgstr ""
 msgid "East"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:139
+#: panel/src/views/build/drafts.tsx:50
 #: src/panel/public/page-build.js:352
 #: src/panel/public/page-build.js:512
 msgid "East–west (x) × height (y) × north–south (z)"
@@ -1540,6 +1573,7 @@ msgstr ""
 msgid "Edit provider: {{provider}}"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:23
 #: src/panel/public/page-build.js:130
 msgid "Elevation"
 msgstr ""
@@ -1729,6 +1763,7 @@ msgstr ""
 msgid "Failed: {{error}}"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:336
 #: src/panel/public/page-build.js:245
 msgid "Farther parts are darker."
 msgstr ""
@@ -1749,6 +1784,8 @@ msgstr ""
 msgid "Fetch from the API"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:265
+#: panel/src/views/build/images.tsx:99
 #: src/panel/public/page-build.js:478
 #: src/panel/public/page-build.js:637
 msgid "File"
@@ -1759,6 +1796,8 @@ msgstr ""
 msgid "Fill blocks"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:274
+#: panel/src/views/build/images.tsx:119
 #: src/panel/public/page-build.js:432
 #: src/panel/public/page-build.js:586
 msgid "Filled in when you choose a file; you can change it"
@@ -1812,15 +1851,18 @@ msgstr ""
 msgid "Finished {{n}} steps, checking ({{tool}})"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:221
 #: src/panel/public/page-build.js:455
 msgid "First choose a .schematic file and give it a name"
 msgstr ""
 
+#: panel/src/views/build/images.tsx:68
 #: src/panel/public/page-build.js:619
 msgid "First choose an image and give it a name"
 msgstr ""
 
 #. Keep the placeholders: {{axis}}
+#: panel/src/views/build/viewer.tsx:178
 #: src/panel/public/page-build.js:148
 msgid "First {{axis}} cell"
 msgstr ""
@@ -1897,38 +1939,47 @@ msgstr ""
 msgid "Frame box"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:362
 #: src/panel/public/page-build.js:263
 msgid "From straight above: north is up, south down, west left, east right; higher places are brighter."
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:37
 #: src/panel/public/page-build.js:137
 msgid "From the east (facing west)"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:36
 #: src/panel/public/page-build.js:137
 msgid "From the north (facing south)"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:31
 #: src/panel/public/page-build.js:135
 msgid "From the northeast corner: the east side is on the left, the north side on the right"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:30
 #: src/panel/public/page-build.js:134
 msgid "From the northwest corner: the north side is on the left, the west side on the right"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:34
 #: src/panel/public/page-build.js:137
 msgid "From the south (facing north)"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:28
 #: src/panel/public/page-build.js:132
 msgid "From the southeast corner: the south side is on the left, the east side on the right"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:29
 #: src/panel/public/page-build.js:133
 msgid "From the southwest corner: the west side is on the left, the south side on the right"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:35
 #: src/panel/public/page-build.js:137
 msgid "From the west (facing east)"
 msgstr ""
@@ -2190,6 +2241,7 @@ msgstr ""
 msgid "Hide"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:166
 #: src/panel/public/page-build.js:406
 msgid "Hide materials"
 msgstr ""
@@ -2260,6 +2312,7 @@ msgstr ""
 msgid "How to reach the game (bridge)"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:413
 #: src/panel/public/page-build.js:221
 msgid "How to view"
 msgstr ""
@@ -2289,20 +2342,24 @@ msgstr ""
 msgid "Image"
 msgstr ""
 
+#: panel/src/views/build/images.tsx:111
 #: src/panel/public/page-build.js:637
 msgid "Image name"
 msgstr ""
 
+#: panel/src/views/build/page.tsx:24
 #: src/panel/public/page-build.js:16
 msgid "Images"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/build/images.tsx:149
 #: src/panel/public/page-build.js:660
 msgid "Images ({{n}})"
 msgstr ""
 
 #. Keep the placeholders: {{maxSide}}
+#: panel/src/views/build/images.tsx:92
 #: src/panel/public/page-build.js:636
 msgid "Images for it to make pixel art from or to use as a reference. Any format works: the browser first scales the image to at most {{maxSide}} pixels on the longest side, then sends it to the brain. In chat, just tell it the image's name."
 msgstr ""
@@ -2398,6 +2455,7 @@ msgstr ""
 msgid "Invulnerable"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:21
 #: src/panel/public/page-build.js:130
 msgid "Isometric"
 msgstr ""
@@ -2443,11 +2501,13 @@ msgstr ""
 msgid "It is not online"
 msgstr ""
 
+#: panel/src/views/build/text.ts:39
 #: src/panel/public/page-build.js:163
 msgid "It leaves 1 kind of block for people to place (blocks with contents or a facing: chests, stairs, machines and the like). Hover over it to see why."
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/build/text.ts:40
 #: src/panel/public/page-build.js:163
 msgid "It leaves {{n}} kinds of block for people to place (blocks with contents or a facing: chests, stairs, machines and the like). Hover over them to see why."
 msgstr ""
@@ -2590,6 +2650,7 @@ msgstr ""
 msgid "Large pipe"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:134
 #: src/panel/public/page-build.js:510
 msgid "Large schematic, read only when you click \"View\""
 msgstr ""
@@ -2610,16 +2671,19 @@ msgstr ""
 msgid "Last step"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:24
 #: src/panel/public/page-build.js:130
 msgid "Layer by layer"
 msgstr ""
 
 #. Keep the placeholders: {{layer}} {{layers}}
+#: panel/src/views/build/viewer.tsx:357
 #: src/panel/public/page-build.js:253
 msgid "Layer {{layer}} of {{layers}} (counting from the bottom). North is up, south down, west left, east right."
 msgstr ""
 
 #. Keep the placeholders: {{layer}} {{layers}} {{y}}
+#: panel/src/views/build/viewer.tsx:353
 #: src/panel/public/page-build.js:252
 msgid "Layer {{layer}} of {{layers}} (counting from the bottom; y={{y}} in the schematic). North is up, south down, west left, east right."
 msgstr ""
@@ -2636,6 +2700,7 @@ msgstr ""
 msgid "Lens"
 msgstr ""
 
+#: panel/src/views/build/images.tsx:113
 #: src/panel/public/page-build.js:637
 msgid "Letters, digits, Chinese characters, underscores and hyphens. You and it both refer to the image by this name."
 msgstr ""
@@ -2679,6 +2744,10 @@ msgstr ""
 msgid "Loading the list of analyses…"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:354
+#: panel/src/views/build/drafts.tsx:115
+#: panel/src/views/build/images.tsx:142
+#: panel/src/views/build/structures.tsx:124
 #: src/panel/public/helpers.js:92
 #: src/panel/public/knowledge-guide.js:153
 #: src/panel/public/logview.js:446
@@ -2727,6 +2796,7 @@ msgid "Machine counts"
 msgstr ""
 
 #. Keep the placeholders: {{example}}
+#: panel/src/views/build/structures.tsx:149
 #: src/panel/public/page-build.js:683
 msgid "Machine name, e.g. {{example}}"
 msgstr ""
@@ -2810,10 +2880,12 @@ msgstr ""
 msgid "Material flows"
 msgstr ""
 
+#: panel/src/views/build/structures.tsx:47
 #: src/panel/public/page-build.js:723
 msgid "Materials"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:443
 #: src/panel/public/page-build.js:296
 msgid "Materials needed"
 msgstr ""
@@ -2940,6 +3012,8 @@ msgstr ""
 msgid "Modify"
 msgstr ""
 
+#: panel/src/views/build/page.tsx:25
+#: panel/src/views/build/structures.tsx:141
 #: src/panel/public/page-build.js:17
 #: src/panel/public/page-build.js:704
 msgid "Multiblock structures"
@@ -3004,6 +3078,7 @@ msgstr ""
 msgid "No activity yet"
 msgstr ""
 
+#: panel/src/views/build/drafts.tsx:130
 #: src/panel/public/page-build.js:367
 msgid "No drafts yet"
 msgstr ""
@@ -3021,6 +3096,8 @@ msgstr ""
 msgid "No entries on this page"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:267
+#: panel/src/views/build/images.tsx:108
 #: src/panel/public/page-build.js:433
 #: src/panel/public/page-build.js:439
 #: src/panel/public/page-build.js:587
@@ -3036,6 +3113,7 @@ msgstr ""
 msgid "No icon for it; the colored square only tells it apart"
 msgstr ""
 
+#: panel/src/views/build/images.tsx:151
 #: src/panel/public/page-build.js:660
 msgid "No images yet"
 msgstr ""
@@ -3088,6 +3166,7 @@ msgstr ""
 msgid "No models to choose from yet: add a provider and a model for it below. Until then it cannot think."
 msgstr ""
 
+#: panel/src/views/build/structures.tsx:129
 #: src/panel/public/page-build.js:698
 msgid "No multiblock machine has these words in its name."
 msgstr ""
@@ -3122,6 +3201,7 @@ msgstr ""
 msgid "No reminders right now."
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:365
 #: src/panel/public/page-build.js:530
 msgid "No schematics yet"
 msgstr ""
@@ -3238,6 +3318,7 @@ msgid "Not connected to the game"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/build/text.ts:21
 #: src/panel/public/page-build.js:106
 msgid "Not connected to the game; schematics are stored on the game server, so it cannot be read now. ({{message}})"
 msgstr ""
@@ -3654,6 +3735,7 @@ msgid "Picture from the tool result"
 msgstr ""
 
 #. Keep the placeholders: {{title}}
+#: panel/src/views/build/viewer.tsx:425
 #: src/panel/public/page-build.js:184
 msgid "Picture of {{title}}"
 msgstr ""
@@ -3667,6 +3749,8 @@ msgstr ""
 msgid "Place blocks"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:46
+#: panel/src/views/build/viewer.tsx:453
 #: src/panel/public/page-build.js:306
 #: src/panel/public/page-build.js:414
 msgid "Place by hand"
@@ -3739,15 +3823,18 @@ msgid "Public chat in the game: everyone on the server sees it"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/build/drafts.tsx:69
 #: src/panel/public/page-build.js:336
 msgid "Publish the draft \"{{name}}\" as a schematic on the game server? A schematic with the same name will be overwritten. Once published, it can build from it."
 msgstr ""
 
+#: panel/src/views/build/drafts.tsx:83
 #: src/panel/public/page-build.js:335
 msgid "Publish to game"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/build/drafts.tsx:80
 #: src/panel/public/page-build.js:338
 msgid "Published as the schematic {{name}}"
 msgstr ""
@@ -3787,6 +3874,7 @@ msgstr ""
 msgid "Reached the step limit"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:403
 #: src/panel/public/page-build.js:288
 msgid "Read again"
 msgstr ""
@@ -3795,6 +3883,7 @@ msgstr ""
 msgid "Read in Chinese"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:400
 #: src/panel/public/page-build.js:288
 msgid "Read it again when the schematic has changed in the game"
 msgstr ""
@@ -3984,6 +4073,7 @@ msgid "Result (task {{task}})"
 msgstr ""
 
 #: panel/src/components/ui.tsx:68
+#: panel/src/views/build/blueprints.tsx:401
 #: src/panel/public/ui.js:266
 msgid "Retry"
 msgstr ""
@@ -4000,6 +4090,7 @@ msgstr ""
 msgid "Rod"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:321
 #: src/panel/public/page-build.js:232
 msgid "Rotate"
 msgstr ""
@@ -4177,25 +4268,31 @@ msgstr ""
 msgid "Say something to it, or call its name in the game."
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:269
 #: src/panel/public/page-build.js:478
 msgid "Schematic name"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/build/blueprints.tsx:396
+#: panel/src/views/build/viewer.tsx:244
 #: src/panel/public/page-build.js:78
 #: src/panel/public/page-build.js:120
 msgid "Schematic: {{name}}"
 msgstr ""
 
+#: panel/src/views/build/page.tsx:23
 #: src/panel/public/page-build.js:15
 msgid "Schematics"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:347
 #: src/panel/public/page-build.js:387
 msgid "Schematics are stored on the game server, so viewing and uploading them needs a game connection. Drafts and images are on the brain side and do not."
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/build/blueprints.tsx:363
 #: src/panel/public/page-build.js:529
 msgid "Schematics on the server ({{n}})"
 msgstr ""
@@ -4204,10 +4301,12 @@ msgstr ""
 msgid "Screw"
 msgstr ""
 
+#: panel/src/views/build/structures.tsx:159
 #: src/panel/public/page-build.js:684
 msgid "Search"
 msgstr ""
 
+#: panel/src/views/build/structures.tsx:151
 #: src/panel/public/page-build.js:683
 msgid "Search multiblock machines"
 msgstr ""
@@ -4342,11 +4441,13 @@ msgstr ""
 msgid "Sign-in"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:386
 #: src/panel/public/page-build.js:535
 msgid "Sizes are east–west (x) × height (y) × north–south (z). When you click \"View\", the brain reads the schematic from the game, for the 3D view you can rotate and the sketches it draws (with view_draft it sees a schematic as this kind of picture too). It builds without rotating or mirroring."
 msgstr ""
 
 #. Keep the placeholders: {{folder}}
+#: panel/src/views/build/blueprints.tsx:382
 #: src/panel/public/page-build.js:534
 msgid "Sizes are east–west (x) × height (y) × north–south (z). When you click \"View\", the brain reads the schematic from the game, for the 3D view you can rotate and the sketches it draws (with view_draft it sees a schematic as this kind of picture too). The files are in {{folder}} on the game server; you can also put them there directly, with no restart. It builds without rotating or mirroring."
 msgstr ""
@@ -4738,6 +4839,7 @@ msgstr ""
 msgid "The body, written for it to read. Markdown works."
 msgstr ""
 
+#: panel/src/views/build/structures.tsx:127
 #: src/panel/public/page-build.js:696
 msgid "The brain does not have this data (packdata/structures.jsonl)."
 msgstr ""
@@ -4755,6 +4857,7 @@ msgstr ""
 msgid "The brain restarted before it finished"
 msgstr ""
 
+#: panel/src/views/build/shrink.ts:20
 #: src/panel/public/page-build.js:563
 msgid "The browser does not recognize this file as an image"
 msgstr ""
@@ -4808,6 +4911,7 @@ msgstr ""
 msgid "The line that operates the body: tasks and routines belong to it"
 msgstr ""
 
+#: panel/src/views/build/structures.tsx:58
 #: src/panel/public/page-build.js:726
 msgid "The machine's own description"
 msgstr ""
@@ -4893,6 +4997,7 @@ msgstr ""
 msgid "The program said this for it; the model did not write it"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:472
 #: src/panel/public/page-build.js:312
 msgid "The program that generated it"
 msgstr ""
@@ -4919,6 +5024,7 @@ msgid "The second half of the ore dictionary name, such as Steel. Leave it empty
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/build/blueprints.tsx:226
 #: src/panel/public/page-build.js:458
 msgid "The server already has a schematic called \"{{name}}\". Overwrite it with this file?"
 msgstr ""
@@ -4992,6 +5098,7 @@ msgid "The white arrow is it (pointing the way it faces); yellow dots are player
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/build/images.tsx:71
 #: src/panel/public/page-build.js:622
 msgid "There is already an image called \"{{name}}\". Overwrite it with this one?"
 msgstr ""
@@ -5036,6 +5143,7 @@ msgstr ""
 msgid "Thinking…"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:451
 #: src/panel/public/page-build.js:304
 msgid "This block is not in the color table; the color only tells it apart"
 msgstr ""
@@ -5064,11 +5172,13 @@ msgstr ""
 msgid "This browser cannot run WebGL, so the 3D preview is unavailable; see the brain's pictures below."
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:208
 #: src/panel/public/page-build.js:444
 msgid "This file is empty."
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{size}}
+#: panel/src/views/build/blueprints.tsx:210
 #: src/panel/public/page-build.js:444
 msgid "This file is {{size}}; a schematic can be at most {{max}}."
 msgstr ""
@@ -5081,6 +5191,7 @@ msgstr ""
 msgid "This is a default manual shipped with the program. Once you save, it uses your edited copy; to switch back, click \"Restore default\" on this manual."
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:438
 #: src/panel/public/page-build.js:295
 msgid "This is a sketch drawn by block color, not how it looks in the game: no textures, and stairs, fences and the like are just drawn smaller. It sees this kind of picture too (when its model can see images)."
 msgstr ""
@@ -5124,10 +5235,12 @@ msgid "This panel is connected to: {{server}}"
 msgstr ""
 
 #. Keep the placeholders: {{reason}}
+#: panel/src/views/build/viewer.tsx:295
 #: src/panel/public/page-build.js:193
 msgid "This picture could not be drawn: {{reason}}"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:291
 #: src/panel/public/page-build.js:189
 msgid "This picture could not be drawn; try another view or reload the page."
 msgstr ""
@@ -5141,6 +5254,7 @@ msgid "This recipe is no longer in the recipe book"
 msgstr ""
 
 #. Keep the placeholders: {{maxSide}} {{x}} {{x1}} {{x2}} {{y1}} {{y2}} {{z}} {{z1}} {{z2}}
+#: panel/src/views/build/viewer.tsx:186
 #: src/panel/public/page-build.js:155
 msgid "This schematic is {{x}} cells east–west and {{z}} cells north–south, and at most {{maxSide}} per side can be viewed at once. This is the part x {{x1}}–{{x2}}, y {{y1}}–{{y2}}, z {{z1}}–{{z2}} (counted from 0 at the lowest corner of the schematic). The blocks and counts below are for this part only."
 msgstr ""
@@ -5177,10 +5291,12 @@ msgstr ""
 msgid "This turn hit the step limit and was cut short. Wrap-up: {{hint}}"
 msgstr ""
 
+#: panel/src/views/build/text.ts:22
 #: src/panel/public/page-build.js:106
 msgid "This version of the brain cannot read the cells of a schematic yet."
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:105
 #: src/panel/public/page-build.js:403
 msgid "This version of the brain cannot read the contents of a schematic yet."
 msgstr ""
@@ -5190,6 +5306,7 @@ msgid "Tidied first"
 msgstr ""
 
 #. Keep the placeholders: {{tier}}
+#: panel/src/views/build/structures.tsx:42
 #: src/panel/public/page-build.js:717
 msgid "Tier {{tier}}"
 msgstr ""
@@ -5275,6 +5392,7 @@ msgstr ""
 msgid "Tooltip: {{screen}}"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:22
 #: src/panel/public/page-build.js:130
 msgid "Top view"
 msgstr ""
@@ -5362,6 +5480,7 @@ msgstr ""
 msgid "Unread entries in the feedback book"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:143
 #: src/panel/public/page-build.js:512
 msgid "Unreadable"
 msgstr ""
@@ -5377,11 +5496,13 @@ msgid "Up to {{duration}}"
 msgstr ""
 
 #. Keep the placeholders: {{max}}
+#: panel/src/views/build/images.tsx:182
 #: src/panel/public/page-build.js:660
 msgid "Up to {{max}} are kept, in the brain's data directory."
 msgstr ""
 
 #. Keep the placeholders: {{max}}
+#: panel/src/views/build/drafts.tsx:139
 #: src/panel/public/page-build.js:368
 msgid "Up to {{max}} are kept. A draft stays after it is published; delete it when you no longer need it."
 msgstr ""
@@ -5400,45 +5521,57 @@ msgstr ""
 msgid "Updating live"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:283
+#: panel/src/views/build/images.tsx:128
 #: src/panel/public/page-build.js:434
 #: src/panel/public/page-build.js:588
 msgid "Upload"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:365
 #: src/panel/public/page-build.js:530
 msgid "Upload a .schematic file below, or publish one of its drafts here."
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:256
 #: src/panel/public/page-build.js:476
 msgid "Upload a schematic"
 msgstr ""
 
+#: panel/src/views/build/images.tsx:90
 #: src/panel/public/page-build.js:635
 msgid "Upload an image"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/build/blueprints.tsx:244
+#: panel/src/views/build/images.tsx:78
 #: src/panel/public/page-build.js:471
 #: src/panel/public/page-build.js:630
 msgid "Upload failed: {{message}}"
 msgstr ""
 
+#: panel/src/views/build/images.tsx:151
 #: src/panel/public/page-build.js:660
 msgid "Upload one below, then tell it \"make pixel art from the image xx\"."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/build/blueprints.tsx:236
+#: panel/src/views/build/images.tsx:75
 #: src/panel/public/page-build.js:464
 #: src/panel/public/page-build.js:626
 msgid "Uploaded {{name}}"
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{size}}
+#: panel/src/views/build/blueprints.tsx:238
 #: src/panel/public/page-build.js:464
 msgid "Uploaded {{name}} ({{size}}, 1 block)"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{name}} {{size}}
+#: panel/src/views/build/blueprints.tsx:239
 #: src/panel/public/page-build.js:464
 msgid "Uploaded {{name}} ({{size}}, {{n}} blocks)"
 msgstr ""
@@ -5478,6 +5611,7 @@ msgstr ""
 msgid "Used today"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:314
 #: src/panel/public/page-build.js:228
 msgid "Uses the game textures (for blocks that have them). The other views are sketches the brain draws, which is what it sees itself."
 msgstr ""
@@ -5494,6 +5628,8 @@ msgstr ""
 msgid "Versions"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:154
+#: panel/src/views/build/drafts.tsx:63
 #: src/panel/public/page-build.js:334
 #: src/panel/public/page-build.js:487
 msgid "View"
@@ -5503,11 +5639,13 @@ msgstr ""
 msgid "View from straight above"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:166
 #: src/panel/public/page-build.js:396
 #: src/panel/public/page-build.js:488
 msgid "View materials"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:194
 #: src/panel/public/page-build.js:151
 msgid "View this part"
 msgstr ""
@@ -5755,6 +5893,7 @@ msgstr ""
 msgid "Which key is held"
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:347
 #: src/panel/public/page-build.js:248
 msgid "Which layer to view"
 msgstr ""
@@ -5795,6 +5934,7 @@ msgstr ""
 msgid "Which server this brain is connected to. With two panels open at once (say one for the test server and one for production), this is how you tell them apart: the name shows at the top left and on the browser tab; a name with “prod” in it is red, one with “test” in it is green."
 msgstr ""
 
+#: panel/src/views/build/viewer.tsx:329
 #: src/panel/public/page-build.js:240
 msgid "Which side to view from"
 msgstr ""
@@ -5843,6 +5983,7 @@ msgid "Why it is set this way (one sentence; it can see this)"
 msgstr ""
 
 #. Keep the placeholders: {{maxSide}}
+#: panel/src/views/build/blueprints.tsx:137
 #: src/panel/public/page-build.js:511
 msgid "Wider than {{maxSide}} cells; click \"View\" to see it part by part"
 msgstr ""
@@ -5976,10 +6117,12 @@ msgstr ""
 msgid "You (panel)"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:269
 #: src/panel/public/page-build.js:478
 msgid "You and it both refer to the schematic by this name."
 msgstr ""
 
+#: panel/src/views/build/drafts.tsx:130
 #: src/panel/public/page-build.js:367
 msgid "You can ask it to \"design a cute little hut\", or upload an image for it to make pixel art from."
 msgstr ""
@@ -6277,6 +6420,7 @@ msgstr ""
 msgid "the body has no task"
 msgstr ""
 
+#: panel/src/views/build/blueprints.tsx:130
 #: src/panel/public/page-build.js:509
 msgid "the game side gave no size"
 msgstr ""
@@ -6350,6 +6494,7 @@ msgid "wrote it {{when}}"
 msgstr ""
 
 #. Keep the placeholders: {{about}} {{cells}} {{readMax}} {{reads}}
+#: panel/src/views/build/viewer.tsx:383
 #: src/panel/public/page-build.js:281
 msgid "{{about}} The whole schematic is {{cells}} cells; the game gives at most {{readMax}} at a time, so it was read in {{reads}} passes."
 msgstr ""
@@ -6360,6 +6505,8 @@ msgid "{{action}}? Memory is not affected. Once cleared, it does not remember wh
 msgstr ""
 
 #. Keep the placeholders: {{block}} {{reason}}
+#: panel/src/views/build/blueprints.tsx:43
+#: panel/src/views/build/viewer.tsx:449
 #: src/panel/public/page-build.js:303
 #: src/panel/public/page-build.js:414
 msgid ""
@@ -6378,6 +6525,7 @@ msgid "{{calls}} model calls, {{chars}} characters shown to it, the API reported
 msgstr ""
 
 #. Keep the placeholders: {{cells}} {{readMax}}
+#: panel/src/views/build/blueprints.tsx:133
 #: src/panel/public/page-build.js:510
 msgid "{{cells}} cells; the game reads at most {{readMax}} at a time"
 msgstr ""
@@ -6446,11 +6594,13 @@ msgid "{{facing}}, looking up"
 msgstr ""
 
 #. Keep the placeholders: {{facts}} {{kinds}}
+#: panel/src/views/build/viewer.tsx:377
 #: src/panel/public/page-build.js:276
 msgid "{{facts}}, {{kinds}}. On the game server; read from the game when opened."
 msgstr ""
 
 #. Keep the placeholders: {{facts}} {{kinds}} {{when}}
+#: panel/src/views/build/viewer.tsx:374
 #: src/panel/public/page-build.js:279
 msgid "{{facts}}, {{kinds}}. Saved {{when}}."
 msgstr ""
@@ -6697,6 +6847,7 @@ msgid "{{name}} (bot)"
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{tiers}}
+#: panel/src/views/build/structures.tsx:173
 #: src/panel/public/page-build.js:689
 msgid "{{name}} ({{tiers}} tiers)"
 msgstr ""
@@ -6723,11 +6874,13 @@ msgid "{{name}}'s language"
 msgstr ""
 
 #. Keep the placeholders: {{from}} {{height}} {{name}} {{width}}
+#: panel/src/views/build/images.tsx:50
 #: src/panel/public/page-build.js:607
 msgid "{{name}}, originally {{from}}; it will be scaled to {{width}}×{{height}} pixels before uploading."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{size}} {{tier}}
+#: panel/src/views/build/structures.tsx:37
 #: src/panel/public/page-build.js:721
 msgid "{{name}}, tier {{tier}} ({{size}}, controller facing south)"
 msgstr ""
@@ -6743,11 +6896,13 @@ msgid "{{name}}, {{amount}}, held"
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{size}}
+#: panel/src/views/build/blueprints.tsx:212
 #: src/panel/public/page-build.js:446
 msgid "{{name}}, {{size}}."
 msgstr ""
 
 #. Keep the placeholders: {{height}} {{name}} {{width}}
+#: panel/src/views/build/images.tsx:49
 #: src/panel/public/page-build.js:606
 msgid "{{name}}, {{width}}×{{height}} pixels."
 msgstr ""
@@ -6856,11 +7011,13 @@ msgid "{{n}} items"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/build/text.ts:13
 #: src/panel/public/page-build.js:27
 msgid "{{n}} kinds"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/build/viewer.tsx:462
 #: src/panel/public/page-build.js:311
 msgid "{{n}} kinds of block are not in the color table; the colors given to them in the picture only tell them apart and are not their real colors."
 msgstr ""
@@ -6988,31 +7145,37 @@ msgid "{{reason}}. Set up the connection in Settings → Game connection."
 msgstr ""
 
 #. Keep the placeholders: {{size}}
+#: panel/src/views/build/blueprints.tsx:140
 #: src/panel/public/page-build.js:512
 msgid "{{size}}, 1 block"
 msgstr ""
 
 #. Keep the placeholders: {{kinds}} {{size}}
+#: panel/src/views/build/blueprints.tsx:33
 #: src/panel/public/page-build.js:411
 msgid "{{size}}, 1 block, {{kinds}}."
 msgstr ""
 
 #. Keep the placeholders: {{size}} {{when}}
+#: panel/src/views/build/drafts.tsx:52
 #: src/panel/public/page-build.js:352
 msgid "{{size}}, 1 block, {{when}}"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{size}}
+#: panel/src/views/build/blueprints.tsx:140
 #: src/panel/public/page-build.js:512
 msgid "{{size}}, {{n}} blocks"
 msgstr ""
 
 #. Keep the placeholders: {{kinds}} {{n}} {{size}}
+#: panel/src/views/build/blueprints.tsx:34
 #: src/panel/public/page-build.js:411
 msgid "{{size}}, {{n}} blocks, {{kinds}}."
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{size}} {{when}}
+#: panel/src/views/build/drafts.tsx:53
 #: src/panel/public/page-build.js:352
 msgid "{{size}}, {{n}} blocks, {{when}}"
 msgstr ""
@@ -7135,11 +7298,13 @@ msgid "{{total}} in all; view only"
 msgstr ""
 
 #. Keep the placeholders: {{total}}
+#: panel/src/views/build/structures.tsx:137
 #: src/panel/public/page-build.js:703
 msgid "{{total}} multiblock machines. Click one to see how it is built."
 msgstr ""
 
 #. Keep the placeholders: {{shown}} {{total}}
+#: panel/src/views/build/structures.tsx:131
 #: src/panel/public/page-build.js:700
 msgid "{{total}} multiblock machines; the first {{shown}} are listed here, so search by name to narrow it down. Click one to see how it is built."
 msgstr ""
@@ -7187,16 +7352,19 @@ msgid "{{width}}×{{depth}} blocks, north up"
 msgstr ""
 
 #. Keep the placeholders: {{height}} {{size}} {{when}} {{width}}
+#: panel/src/views/build/images.tsx:161
 #: src/panel/public/page-build.js:652
 msgid "{{width}}×{{height}} pixels, {{size}}, {{when}}"
 msgstr ""
 
 #. Keep the placeholders: {{x}} {{y}} {{z}}
+#: panel/src/views/build/viewer.tsx:370
 #: src/panel/public/page-build.js:274
 msgid "{{x}} east–west × {{y}} high × {{z}} north–south, 1 block"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{x}} {{y}} {{z}}
+#: panel/src/views/build/viewer.tsx:371
 #: src/panel/public/page-build.js:275
 msgid "{{x}} east–west × {{y}} high × {{z}} north–south, {{n}} blocks"
 msgstr ""
