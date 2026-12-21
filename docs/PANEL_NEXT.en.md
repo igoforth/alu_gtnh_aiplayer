@@ -47,6 +47,7 @@ The policy stays `script-src 'self'` with no `'unsafe-inline'`. An exported page
 ## Testing
 
 - `pnpm test` runs two Vitest projects: `brain` (as before) and `panel` (`brain/panel/vitest.config.ts`, jsdom, Testing Library).
+- In the panel project `node:assert/strict` resolves to `panel/tests/assert.ts`: the same assertions, except that it compares DOM nodes itself and names them when one fails. node:assert builds a failure's diff by inspecting both values to depth 1000, and a node React rendered carries React's fiber, so one failing `waitFor` on such a node grew a test worker past 16 GB. Panel test workers also run with a 1.5 GB heap, so a test that runs away fails on its own (`panel/tests/inspect.test.tsx`).
 - The browser-module tests move to the panel: `logmodel`, `markdown` as pure-module tests; `i18n-panel1`/`2` as module and component tests in both languages against the real catalogs. `viewer3d` and `first-person` stay brain tests, pointed at `src/render/viewer3d.js`.
 - The CSP: unit tests of the hashing and of `PanelServer` serving a page with its hashes, plus a browser check (Playwright, every page in both languages, no `securitypolicyviolation`).
 - Parity: Playwright screenshots of every page and Settings tab in English and Chinese, old panel against new, with `test/panel-dev.ts --shape real`.

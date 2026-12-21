@@ -21,7 +21,7 @@
 
 - 轮询和以前一样（状态一秒、概览和清单四秒、游戏里的样子两秒或五秒，后台不问）；日志是 SSE 加往上翻。事件总线换成了小的外部 store（`useSyncExternalStore`）。
 - 键仍是英文原句，zho 目录不变。组件里 `const { _, t } = useTranslation()`（react-i18next）；模块加载时不调用 `_()`，表格用 `N_()` 标记、显示时 `t()`。`pnpm translations:check` 也收集 `panel/src/` 的 .ts/.tsx。
-- `pnpm test` 跑 `brain` 和 `panel` 两个 Vitest 项目（面板的用 jsdom）。
+- `pnpm test` 跑 `brain` 和 `panel` 两个 Vitest 项目（面板的用 jsdom）。面板测试里的 `node:assert/strict` 指向 `panel/tests/assert.ts`：DOM 节点由它自己比，失败时只写节点的名字。node:assert 生成差异时会把 React 渲染的节点连同挂在上面的 fiber 整个展开，一个失败的 `waitFor` 曾让测试进程涨到 16 GB 以上；面板测试进程的堆也限在 1.5 GB。
 
 ## 部署
 
