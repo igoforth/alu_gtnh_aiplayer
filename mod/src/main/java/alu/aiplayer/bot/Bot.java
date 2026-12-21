@@ -41,7 +41,9 @@ public final class Bot implements BotConnection.Listener {
     private static final int SPAM_ROOM_FOR_CHAT = 120;
     private static final int SPAM_ROOM_FOR_COMMAND = 160;
 
-    public final String name;
+    /** The player name. bot.profile can change it; the player stays the same because the UUID does not. */
+    public String name;
+    /** Which player this bot is: its save in the world (inventory, position, homes) is kept under this UUID. */
     public final UUID uuid;
     public boolean wantOnline;
     public boolean invulnerable;
@@ -496,6 +498,11 @@ public final class Bot implements BotConnection.Listener {
         o.add("settings", settings);
         o.add("task", tasks.activeInfo());
         o.add("queue", tasks.queueInfo());
+        // Online: what others are shown, the signed skin in its player's profile. Offline: the one it logs in with.
+        boolean skinned = online() ? player().getGameProfile()
+            .getProperties()
+            .containsKey("textures") : skin != null;
+        if (skinned) o.addProperty("skin", true);
         if (!online()) return o;
         EntityPlayerMP p = player();
         o.addProperty("dim", p.dimension);

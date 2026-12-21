@@ -43,8 +43,12 @@ public final class BotManager implements TaskQueue.Listener {
     private final ModConfig config;
     private final BridgeServer bridge;
     private final Map<String, Bot> bots = new LinkedHashMap<>();
-    /** Names of bots that were removed; their leftover player data may be picked up again by a bot of that name. */
-    private final java.util.Set<String> retired = new java.util.TreeSet<>();
+    /**
+     * Bots that were removed, by lower-case name, with the player each was. A new bot given one of these names becomes
+     * that player again, with what it left in the world save. Null for an entry saved as a bare name: that bot is
+     * the offline player of its name.
+     */
+    private final Map<String, UUID> retired = new java.util.TreeMap<>();
     private File saveFile;
     private boolean dirty;
     private int ticksSinceSave;
@@ -119,7 +123,7 @@ public final class BotManager implements TaskQueue.Listener {
         for (Bot b : new ArrayList<>(bots.values())) {
             if (!b.wantOnline || b.online()) continue;
             try {
-                login(b, null);
+                login(b, null, null);
             } catch (Throwable t) {
                 AiPlayerMod.LOG.error("Cannot bring bot {} back online", b.name, t);
             }
@@ -212,9 +216,7 @@ public final class BotManager implements TaskQueue.Listener {
     }
 
     public Bot spawn(String name, Integer dim, double[] pos, JsonObject skin) {
-        if (name == null || !name.matches("[^\\s/\\\\§]{1,16}")) {
-            throw RpcException.badRequest("bot name must be 1-16 characters without spaces");
-        }
+        checkName(name);
         Bot b = find(name);
         if (b != null && b.online()) throw RpcException.badRequest("bot is already online: " + b.name);
         MinecraftServer server = MinecraftServer.getServer();
@@ -231,12 +233,15 @@ public final class BotManager implements TaskQueue.Listener {
         JsonObject checkedSkin = skin == null ? null : validSkin(skin);
         boolean created = b == null;
         if (created) {
-            // On a server without account checks a name is all that identifies a player. A new bot must not take
-            // over the inventory and homes of a person who has played here under that name.
-            if (!retired.contains(name.toLowerCase()) && hasPlayerData(offlineUuid(name))) {
+            // A new player of its own, which no login name leads to; or, under the name of a removed bot, that
+            // bot's player again.
+            String key = name.toLowerCase();
+            UUID player = !retired.containsKey(key) ? UUID.randomUUID()
+                : retired.get(key) != null ? retired.get(key) : offlineUuid(name);
+            if (humanPlayedAs(name, player)) {
                 throw RpcException.denied("a player named " + name + " has already played on this server");
             }
-            b = new Bot(this, name, offlineUuid(name));
+            b = new Bot(this, name, player);
             b.invulnerable = config.defaultInvulnerable;
             b.hunger = config.defaultHunger;
             bots.put(name.toLowerCase(), b);
@@ -244,7 +249,7 @@ public final class BotManager implements TaskQueue.Listener {
         if (checkedSkin != null) b.skin = checkedSkin;
         b.wantOnline = true;
         try {
-            login(b, pos == null ? null : new Placement(dim, pos));
+            login(b, pos == null ? null : new Placement(dim, pos), null);
         } catch (RuntimeException e) {
             b.wantOnline = false;
             if (created) bots.remove(name.toLowerCase());
@@ -282,6 +287,90 @@ public final class BotManager implements TaskQueue.Listener {
         }
     }
 
+    /**
+     * Changes a bot's player name, its skin or both, and keeps the player it is: the UUID stays, and with it the
+     * inventory, position and homes. An online bot logs out and straight back in where it stood, so that others see
+     * the change; its task is interrupted and its queue dropped. A null name keeps the name; a skin replaces the skin,
+     * clearSkin removes it, and neither keeps it. Refuses a name another bot has, a player online has, or a person
+     * has played here under. Returns the bot's status; when it could not log back in, with rejoinError saying why.
+     */
+    public JsonObject profile(Bot b, String name, JsonObject skin, boolean clearSkin) {
+        if (name != null) checkName(name);
+        JsonObject checkedSkin = skin == null ? null : validSkin(skin);
+        boolean renamed = name != null && !name.equals(b.name);
+        if (renamed) {
+            Bot other = find(name);
+            if (other != null && other != b) throw RpcException.denied("another bot is named " + other.name);
+            EntityPlayerMP online = MinecraftServer.getServer()
+                .getConfigurationManager()
+                .func_152612_a(name);
+            if (online != null && online != b.player()) throw RpcException.denied("a player named " + name + " is online");
+            if (humanPlayedAs(name, b.uuid)) {
+                throw RpcException.denied("a player named " + name + " has already played on this server");
+            }
+        }
+        boolean reskinned = clearSkin ? b.skin != null : checkedSkin != null && !checkedSkin.equals(b.skin);
+        if (!renamed && !reskinned) return b.status();
+        String was = b.name;
+        boolean rejoin = b.online();
+        if (rejoin) logout(b, renamed ? "rejoining as " + name : "rejoining with another skin", false, true);
+        if (renamed) rename(b, name);
+        if (reskinned) b.skin = clearSkin ? null : checkedSkin;
+        String failed = null;
+        if (rejoin) {
+            try {
+                login(b, null, renamed ? was : null);
+            } catch (RuntimeException e) {
+                AiPlayerMod.LOG.error("Bot {} could not log back in after its profile changed", b.name, e);
+                failed = e.getClass()
+                    .getSimpleName() + ": " + e.getMessage();
+                b.wantOnline = false;
+                JsonObject data = new JsonObject();
+                data.addProperty("bot", b.name);
+                data.addProperty("reason", "could not log back in: " + failed);
+                bridge.emit("bot.despawned", data);
+            }
+        }
+        save();
+        JsonObject status = b.status();
+        if (failed != null) status.addProperty("rejoinError", failed);
+        return status;
+    }
+
+    /** The bot is known by the new name from here on: in the map of bots, the circuits it watches, the whitelist. */
+    private void rename(Bot b, String name) {
+        String was = b.name;
+        bots.remove(was.toLowerCase());
+        b.name = name;
+        bots.put(name.toLowerCase(), b);
+        for (alu.aiplayer.task.CircuitWatch w : circuitWatches) if (w.bot.equals(was)) w.bot = name;
+        // The whitelist keeps players by UUID; adding it again writes the new name into its entry.
+        ServerConfigurationManager scm = MinecraftServer.getServer()
+            .getConfigurationManager();
+        GameProfile profile = new GameProfile(b.uuid, name);
+        if (scm.func_152599_k()
+            .func_152683_b(profile) != null) scm.func_152601_d(profile);
+        dirty = true;
+    }
+
+    private static void checkName(String name) {
+        if (name == null || !name.matches("[^\\s/\\\\§]{1,16}")) {
+            throw RpcException.badRequest("bot name must be 1-16 characters without spaces");
+        }
+    }
+
+    /**
+     * Whether a person has played here under that name, so a bot that is the given player must not take it. On a
+     * server without account checks the name alone decides which player logs in: the save kept for the offline player
+     * of the name is a person's, unless it is one of the bots' (current or removed).
+     */
+    private boolean humanPlayedAs(String name, UUID player) {
+        UUID offline = offlineUuid(name);
+        if (offline.equals(player) || !hasPlayerData(offline)) return false;
+        for (Bot b : bots.values()) if (b.uuid.equals(offline)) return false;
+        return !retired.containsValue(offline);
+    }
+
     private static boolean hasPlayerData(UUID uuid) {
         File dir = new File(DimensionManager.getCurrentSaveRootDirectory(), "playerdata");
         return new File(dir, uuid + ".dat").isFile();
@@ -314,11 +403,12 @@ public final class BotManager implements TaskQueue.Listener {
     public void remove(Bot b) {
         if (b.online()) throw RpcException.badRequest("despawn the bot first: " + b.name);
         bots.remove(b.name.toLowerCase());
-        retired.add(b.name.toLowerCase());
+        retired.put(b.name.toLowerCase(), b.uuid);
         save();
     }
 
-    private void login(Bot b, Placement where) {
+    /** Brings the bot into the game. {@code was}: the name it had before bot.profile renamed it, else null. */
+    private void login(Bot b, Placement where, String was) {
         MinecraftServer server = MinecraftServer.getServer();
         ServerConfigurationManager scm = server.getConfigurationManager();
         GameProfile profile = new GameProfile(b.uuid, b.name);
@@ -352,10 +442,18 @@ public final class BotManager implements TaskQueue.Listener {
             conn.setPlayerLocation(where.pos[0], where.pos[1], where.pos[2], player.rotationYaw, 0.0F);
         }
         AiPlayerMod.LOG.info("Bot {} is online at {}, {}, {}", b.name, player.posX, player.posY, player.posZ);
-        emitBot("bot.spawned", b);
+        JsonObject data = new JsonObject();
+        data.addProperty("bot", b.name);
+        if (was != null) data.addProperty("was", was);
+        bridge.emit("bot.spawned", data);
     }
 
     private void logout(Bot b, String reason, boolean keepTasks) {
+        logout(b, reason, keepTasks, false);
+    }
+
+    /** {@code rejoin}: it logs straight back in (bot.profile); the event says so, for whoever acts on a bot leaving. */
+    private void logout(Bot b, String reason, boolean keepTasks, boolean rejoin) {
         if (keepTasks) b.tasks.suspend();
         else b.tasks.interrupt("the bot went offline: " + reason);
         BotConnection conn = b.conn;
@@ -365,6 +463,7 @@ public final class BotManager implements TaskQueue.Listener {
         JsonObject data = new JsonObject();
         data.addProperty("bot", b.name);
         data.addProperty("reason", reason);
+        if (rejoin) data.addProperty("rejoin", true);
         bridge.emit("bot.despawned", data);
         dirty = true;
     }
@@ -499,7 +598,15 @@ public final class BotManager implements TaskQueue.Listener {
         }
         JsonArray gone = J.array(root, "retired");
         if (gone != null) for (JsonElement e : gone) {
-            if (e.isJsonPrimitive()) retired.add(e.getAsString());
+            try {
+                if (e.isJsonPrimitive()) retired.put(e.getAsString().toLowerCase(), null);
+                else {
+                    JsonObject r = e.getAsJsonObject();
+                    retired.put(J.reqStr(r, "name").toLowerCase(), UUID.fromString(J.reqStr(r, "uuid")));
+                }
+            } catch (RuntimeException bad) {
+                AiPlayerMod.LOG.warn("Dropping an unreadable removed bot: {}", e, bad);
+            }
         }
         int dropped = 0;
         JsonArray list = J.array(root, "bots");
@@ -508,7 +615,9 @@ public final class BotManager implements TaskQueue.Listener {
             try {
                 JsonObject o = e.getAsJsonObject();
                 String name = J.reqStr(o, "name");
-                Bot b = new Bot(this, name, offlineUuid(name));
+                // A bot saved without a UUID is the offline player of its name.
+                String uuid = J.str(o, "uuid", null);
+                Bot b = new Bot(this, name, uuid == null ? offlineUuid(name) : UUID.fromString(uuid));
                 b.wantOnline = J.bool(o, "online", false);
                 b.invulnerable = J.bool(o, "invulnerable", config.defaultInvulnerable);
                 b.hunger = J.bool(o, "hunger", config.defaultHunger);
@@ -553,6 +662,7 @@ public final class BotManager implements TaskQueue.Listener {
         for (Bot b : bots.values()) {
             JsonObject o = new JsonObject();
             o.addProperty("name", b.name);
+            o.addProperty("uuid", b.uuid.toString());
             o.addProperty("online", b.wantOnline);
             o.addProperty("invulnerable", b.invulnerable);
             o.addProperty("hunger", b.hunger);
@@ -563,7 +673,17 @@ public final class BotManager implements TaskQueue.Listener {
         JsonObject root = new JsonObject();
         root.add("bots", list);
         JsonArray gone = new JsonArray();
-        for (String name : retired) gone.add(J.prim(name));
+        for (Map.Entry<String, UUID> e : retired.entrySet()) {
+            // An entry without a UUID is written back as the bare name, the form every version reads.
+            if (e.getValue() == null) {
+                gone.add(J.prim(e.getKey()));
+                continue;
+            }
+            JsonObject r = new JsonObject();
+            r.addProperty("name", e.getKey());
+            r.addProperty("uuid", e.getValue().toString());
+            gone.add(r);
+        }
         root.add("retired", gone);
         JsonArray watches = new JsonArray();
         for (alu.aiplayer.task.CircuitWatch w : circuitWatches) watches.add(w.save());

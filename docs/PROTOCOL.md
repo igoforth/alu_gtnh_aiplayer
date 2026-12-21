@@ -250,9 +250,10 @@ PlayerView（`world.player` 的结果，也是 `chat`、`whisper` 事件里的 `
 | 方法 | 参数 | 结果 |
 |---|---|---|
 | `bot.list` | – | `{bots:[{name,online,dim?,block?,task?}]}`，含已创建但离线的 |
-| `bot.spawn` | `{name, dim?,x?,y?,z?, skin?:{value,signature}}` | `BotStatus`。不给坐标时用上次下线的位置，从没上过线则在出生点。服务器开了白名单时自动把它加进白名单。`skin` 必须同时有 value 和 signature。名字和在这个服务器玩过的真人重名时返回 `denied`（离线模式下名字就是身份，重名会接管对方的存档） |
+| `bot.spawn` | `{name, dim?,x?,y?,z?, skin?:{value,signature}}` | `BotStatus`。不给坐标时用上次下线的位置，从没上过线则在出生点。服务器开了白名单时自动把它加进白名单。`skin` 必须同时有 value 和 signature。新建的 bot 是一个自己的玩家：随机的 UUID，任何登录名都对不上它（用的是删掉的 bot 的名字时，就又是那个 bot 的玩家）。名字和在这个服务器玩过的真人重名时返回 `denied`（不验正版的服务器上名字决定谁登录进来，那个人回来时会碰上一个和他同名的 bot） |
+| `bot.profile` | `{bot, name?, skin?:{value,signature}\|null}` | `BotStatus`。改它的玩家名、皮肤或两样都改，它还是同一个玩家：UUID 不变，所以背包、位置、home 都还是它的。`skin:null` 是去掉皮肤，不带 `skin` 是不动；两样至少给一样。见下面“改名字、换皮肤” |
 | `bot.despawn` | `{bot}` | `{}`。背包和位置存入玩家存档，任务被中断 |
-| `bot.remove` | `{bot}` | `{}`。忘掉一个离线的 bot（玩家存档不删，以后同名的 bot 会接着用） |
+| `bot.remove` | `{bot}` | `{}`。忘掉一个离线的 bot（玩家存档不删，以后同名的 bot 又是那个玩家，接着用） |
 | `bot.status` | `{bot}` | `BotStatus` |
 | `bot.configure` | `{bot, settings:{invulnerable?,hunger?}}` | `{settings}` |
 | `bot.chat` | `{bot, message}` | `{lines, droppedLines?, cutChars?}`：排进去了几行；队列满了没排进去的行数；超过 1000 字被截掉的字数。以该玩家身份在公共聊天说话，超过 100 字自动分行（尽量在标点或空格后面断开，不把一句话从中间切开），约每秒一行；一次最多 1000 字，排队最多 20 行，超出的丢弃。每一行开头的 `/` 和空白都会被去掉，聊天内容不会被当成指令 |
@@ -276,6 +277,15 @@ PlayerView（`world.player` 的结果，也是 `chat`、`whisper` 事件里的 `
 
 对已经在线的 bot 再 `bot.spawn` 返回 `bad_request`；先看 `bot.status` 的 `online`。
 
+**改名字、换皮肤**（`bot.profile`）。bot 是哪个玩家看 UUID，UUID 和 bot 一起存在身体的存档里（世界目录的 `aiplayer/bots.json`）；名字只是它叫什么。身体开始存 UUID 之前存下的 bot 沿用它一直用的那个，也就是它名字的离线 UUID，所以也还是同一个玩家。
+- 拒绝时什么都不改：名字或皮肤不合法（`bad_request`，规则同 `bot.spawn`）；没有这个 bot（`not_found`）；名字是另一个 bot 的、是一个在线玩家的、或者有真人用这个名字在这里玩过（`denied`）。只改自己名字的大小写也算改名。
+- 离线时只改下次上线要用的。在线时它下线再立刻上线、站在原地，这样游戏里的人看得到新名字和皮肤（游戏会公告“Lua (formerly known as Alu) joined the game”）。它的任务以 `interrupted` 失败（“the bot went offline: rejoining as …”）、队列被取消；之后再给它活。要的和它现在的一样（同一个名字、同一个皮肤、去掉它本来就没有的皮肤）什么都不改，也不重新上线。
+- 在线时改，响应之前依次有这些事件：被中断、被取消的任务的 `task.update`；`bot.despawned {bot:<旧名字>, reason, rejoin:true}`，`rejoin` 说的是它马上回来（凡是会因为 bot 被弄下线而做点什么的，都该略过这一条）；欢迎语，作为 `bot.message`；`bot.spawned {bot:<新名字>, was:<旧名字>}`，只有名字变了才带 `was`。重新上线没成功时，响应里带 `rejoinError`（为什么），它是离线的，随后还有一条不带 `rejoin` 的 `bot.despawned`。
+- 白名单按 UUID 记玩家：它有条目的话，条目里的名字换成新的。bot 的设置、它盯着的电路（`machine.circuit` 里是新名字）、身体的存档都跟着它。
+- 主线程：离线时只是记账；在线时花的和 `bot.despawn` 加 `bot.spawn` 一样（玩家存档写一次、读一次）。
+- 跟着 UUID 的就跟着它：原版的玩家存档（背包、盔甲、位置、经验），和别的 mod 按 UUID 记的东西，比如 ServerUtilities 的 home。有几个 mod 按名字存自己的玩家文件（GTNH 上，在 `playerdata/` 里：Baubles 的 `<名字>.baub`、Thaumcraft 的 `<名字>.thaum`、暮色森林的 `<名字>.tf`）；换了名字这些从空的开始，旧文件留在旧名字下面。
+- 新旧混着跑。新大脑连旧身体会得到 `unknown_method`：这时改名只改大脑自己的设置，下一次 `bot.spawn` 用新名字建一个新玩家，旧的那个留在游戏里；皮肤只能跟着下一次 `bot.spawn` 过去（旧身体记着给过它的皮肤，不带 `skin` 的 `bot.spawn` 去不掉它）。旧大脑连新身体从不调 `bot.profile`；要是别的客户端改了它那个 bot 的名字，它用旧名字发的请求会得到 `not_found`。新身体照旧读旧身体写的存档（每个 bot 都是它名字的离线玩家）。退回旧身体会丢东西：它不认存下的 UUID，把每个 bot 都当成它现在名字的离线玩家，下一次存档还会把 UUID 丢掉，所以新身体建的、改过名的 bot 会变成另一个玩家（它的存档还在世界里，按它的 UUID 存着）。
+
 上线时服务器和其他 mod 会给它发十来行欢迎语，这些都作为 `bot.message` 事件出现。`bot.command` 的回显除了在响应里，也会各作为一条 `bot.message` 事件发出。
 
 `BotStatus`：
@@ -294,7 +304,8 @@ PlayerView（`world.player` 的结果，也是 `chat`、`whisper` 事件里的 `
   "motion":{"x":0.0,"y":0.18,"z":0.0},   // 上一个 tick 实际移动了多少（格/tick，一秒 20 tick）
   "freeSlots":20,
   "task":TaskInfo|null,"queue":[TaskInfo],
-  "settings":{"invulnerable":true,"hunger":false}
+  "settings":{"invulnerable":true,"hunger":false},
+  "skin":true                      // 它有皮肤：在线时，签过名的 textures 在它玩家的 profile 里，别人看到的就是这个；离线时，记着一个下次上线用。没有皮肤时不带
 }
 ```
 
@@ -773,8 +784,8 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
 | `bot.message` | `{bot, text}` | 发给 bot 的其他系统消息（指令回显、死亡信息等） |
 | `task.update` | `{bot, task:TaskInfo}` | 任务开始、完成、失败、取消时各发一次；进度变化不推送 |
 | `machine.circuit` | `{bot, task, machine:{x,y,z}, bus?:{x,y,z}, dim, set, was, now?, restored, reason?}` | 带 `leave` 的 `process` 设过的编程电路，在那一批做完后设回去了（`restored:true`，`now` 就是 `was`），或者没设回去（`restored:false`，`reason` 说为什么：中途被设成了 `now`、那里没有电路设置了）。`bus` 是电路在的输入总线（多方块）；`set` 是那个任务设的 |
-| `bot.spawned` | `{bot}` | 上线，以及死亡后重生 |
-| `bot.despawned` | `{bot, reason}` | |
+| `bot.spawned` | `{bot, was?}` | 上线，以及死亡后重生。`was`：`bot.profile` 改名之后的那次上线，带上它原来的名字 |
+| `bot.despawned` | `{bot, reason, rejoin?}` | `rejoin:true`：`bot.profile` 重新上线的下线那一半；同一个 tick 里它就又上线了（后面跟着 `bot.spawned`） |
 | `bot.hurt` | `{bot, source, amount, health}` | 每个 bot 最多每 2 秒一次 |
 | `bot.death` | `{bot, cause}` | |
 | `player.join` / `player.leave` | `{player, uuid}` | 真人玩家 |

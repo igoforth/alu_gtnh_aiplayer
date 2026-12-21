@@ -252,9 +252,10 @@ The surface means the highest block or liquid that would stop a person. Leaves, 
 | Method | Params | Result |
 |---|---|---|
 | `bot.list` | – | `{bots:[{name,online,dim?,block?,task?}]}`, including bots created but offline |
-| `bot.spawn` | `{name, dim?,x?,y?,z?, skin?:{value,signature}}` | `BotStatus`. Without coordinates, the position where it last went offline is used; if it has never been online, the spawn point. When the server has a whitelist enabled, the bot is added to it automatically. `skin` must have both value and signature. Returns `denied` when the name matches a human who has played on this server (in offline mode the name is the identity, and a duplicate would take over that player's save) |
+| `bot.spawn` | `{name, dim?,x?,y?,z?, skin?:{value,signature}}` | `BotStatus`. Without coordinates, the position where it last went offline is used; if it has never been online, the spawn point. When the server has a whitelist enabled, the bot is added to it automatically. `skin` must have both value and signature. A new bot is a player of its own: a random UUID that no login name leads to (under the name of a removed bot, it is that bot's player again). Returns `denied` when the name matches a human who has played on this server (on a server without account checks the name decides who logs in, so a person coming back would meet a bot with their name) |
+| `bot.profile` | `{bot, name?, skin?:{value,signature}\|null}` | `BotStatus`. Changes its player name, its skin or both, and it stays the same player: same UUID, so the same inventory, position and homes. `skin:null` removes the skin, leaving `skin` out keeps it; at least one of the two must be given. See "Changing name or skin" below |
 | `bot.despawn` | `{bot}` | `{}`. Inventory and position are saved to the player save; the task is interrupted |
-| `bot.remove` | `{bot}` | `{}`. Forget an offline bot (the player save is not deleted; a later bot with the same name will keep using it) |
+| `bot.remove` | `{bot}` | `{}`. Forget an offline bot (the player save is not deleted; a later bot with the same name becomes that player again and keeps using it) |
 | `bot.status` | `{bot}` | `BotStatus` |
 | `bot.configure` | `{bot, settings:{invulnerable?,hunger?}}` | `{settings}` |
 | `bot.chat` | `{bot, message}` | `{lines, droppedLines?, cutChars?}`: how many lines were queued; how many lines were not queued because the queue was full; how many characters beyond 1000 were cut off. Speaks in public chat as that player; anything over 100 characters is split into lines automatically (breaking after punctuation or a space where possible, never cutting a sentence in the middle), about one line per second; at most 1000 characters at a time, at most 20 queued lines, the excess is dropped. A leading `/` and whitespace are stripped from every line, so chat content is never treated as a command |
@@ -278,6 +279,15 @@ In-game testing on this server (ServerUtilities): `sethome name` replies `Home '
 
 Calling `bot.spawn` again on a bot that is already online returns `bad_request`; check `online` in `bot.status` first.
 
+**Changing name or skin** (`bot.profile`). A bot is a player by its UUID, kept with the bot in the body's save (`aiplayer/bots.json` in the world); its name is only what it is called. A bot saved before the body kept UUIDs keeps the one it has always had, the offline UUID of its name, so it stays the same player too.
+- Refused, with nothing changed: an invalid name or skin (`bad_request`, same rules as `bot.spawn`); no such bot (`not_found`); a name another bot has, a name a player online has, or a name a person has played here under (`denied`). A different case of its own name is a rename.
+- Offline, only what is kept for its next login changes. Online, it logs out and straight back in where it stood, so that the others in the game see the new name and skin (the game announces "Lua (formerly known as Alu) joined the game"). Its task fails with `interrupted` ("the bot went offline: rejoining as …") and the queue is canceled; give it work again afterwards. Asking for what it already has (same name, the same skin, removing a skin it does not have) changes nothing and does not rejoin.
+- Events of an online change, before the response: the `task.update`s of the interrupted and canceled tasks; `bot.despawned {bot:<old name>, reason, rejoin:true}`, where `rejoin` says it is coming straight back (whoever acts on a bot being taken offline should ignore it); the welcome messages as `bot.message`; `bot.spawned {bot:<new name>, was:<old name>}`, with `was` only when the name changed. If it cannot log back in, the response carries `rejoinError` (why), it is offline, and a `bot.despawned` without `rejoin` follows.
+- The whitelist keeps players by UUID: an entry the bot has gets the new name. Bot settings, the circuits it watches (`machine.circuit` carries the new name) and the body's save go with it.
+- Main thread: offline it is bookkeeping only; online it costs what `bot.despawn` plus `bot.spawn` cost (the player save is written and read once).
+- What follows the UUID follows it: the vanilla player save (inventory, armor, position, experience) and what other mods keep by UUID, such as ServerUtilities homes. A few mods keep their own player files by name (on GTNH, in `playerdata/`: Baubles `<name>.baub`, Thaumcraft `<name>.thaum`, Twilight Forest `<name>.tf`); under the new name those start empty, and their old files stay under the old name.
+- Old and new together. A new brain on an old body gets `unknown_method`: renaming there is only the brain's own setting, and the next `bot.spawn` creates a new player under the new name while the old one stays behind; a skin can only go with the next `bot.spawn` (an old body keeps a skin it was given, and a `bot.spawn` without `skin` does not remove it). An old brain on a new body never calls `bot.profile`; if another client renames its bot, its requests under the old name get `not_found`. A new body reads a save written by an old one as before (every bot the offline player of its name). Going back to an older body is lossy: it ignores the saved UUID and treats every bot as the offline player of its current name, and its next save drops the UUIDs, so a bot created or renamed by a newer body becomes another player (its save stays in the world under its UUID).
+
 When it comes online, the server and other mods send it a dozen or so lines of welcome messages; these all appear as `bot.message` events. The echo of `bot.command`, besides being in the response, is also sent as `bot.message` events, one per line.
 
 `BotStatus`:
@@ -296,7 +306,8 @@ When it comes online, the server and other mods send it a dozen or so lines of w
   "motion":{"x":0.0,"y":0.18,"z":0.0},   // how far it actually moved in the last tick (blocks/tick; 20 ticks per second)
   "freeSlots":20,
   "task":TaskInfo|null,"queue":[TaskInfo],
-  "settings":{"invulnerable":true,"hunger":false}
+  "settings":{"invulnerable":true,"hunger":false},
+  "skin":true                      // it has a skin: online, the signed textures are in its player's profile, the one others are shown; offline, one is kept for its next login. Absent when it has none
 }
 ```
 
@@ -775,8 +786,8 @@ Result `result`:
 | `bot.message` | `{bot, text}` | Other system messages sent to the bot (command echoes, death messages, etc.) |
 | `task.update` | `{bot, task:TaskInfo}` | Sent once each when a task starts, completes, fails or is canceled; progress changes are not pushed |
 | `machine.circuit` | `{bot, task, machine:{x,y,z}, bus?:{x,y,z}, dim, set, was, now?, restored, reason?}` | A programmed circuit set by a `process` with `leave` was set back after that batch finished (`restored:true`, `now` equals `was`), or was not set back (`restored:false`, with `reason` saying why: it was changed to `now` partway, or there is no circuit setting there anymore). `bus` is the input bus the circuit is on (multiblock); `set` is what that task set |
-| `bot.spawned` | `{bot}` | Came online, and respawned after death |
-| `bot.despawned` | `{bot, reason}` | |
+| `bot.spawned` | `{bot, was?}` | Came online, and respawned after death. `was`: the name it had before `bot.profile` renamed it, on the login that follows the rename |
+| `bot.despawned` | `{bot, reason, rejoin?}` | `rejoin:true`: the logout half of a `bot.profile` rejoin; it is back online in the same tick (`bot.spawned` follows) |
 | `bot.hurt` | `{bot, source, amount, health}` | At most once every 2 seconds per bot |
 | `bot.death` | `{bot, cause}` | |
 | `player.join` / `player.leave` | `{player, uuid}` | Human players |

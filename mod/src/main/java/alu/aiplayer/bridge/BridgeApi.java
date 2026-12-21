@@ -284,6 +284,20 @@ public final class BridgeApi {
             return bots.spawn(J.reqStr(p, "name"), dim, pos, J.object(p, "skin"))
                 .status();
         });
+        bridge.register("bot.profile", p -> {
+            Bot b = bots.require(J.reqStr(p, "bot"));
+            // Left out: kept. null: removed. An object: the new one.
+            JsonElement skin = p.get("skin");
+            if (skin != null && !skin.isJsonNull() && !skin.isJsonObject()) {
+                throw RpcException.badRequest("skin must be {value, signature}, or null to remove it");
+            }
+            if (!J.has(p, "name") && skin == null) throw RpcException.badRequest("give name, skin or both");
+            return bots.profile(
+                b,
+                J.has(p, "name") ? J.reqStr(p, "name") : null,
+                skin != null && skin.isJsonObject() ? skin.getAsJsonObject() : null,
+                skin != null && skin.isJsonNull());
+        });
         bridge.register("bot.despawn", p -> {
             bots.despawn(bots.require(J.reqStr(p, "bot")));
             return null;

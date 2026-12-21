@@ -26,7 +26,8 @@ import alu.aiplayer.util.J;
  */
 public final class CircuitWatch {
 
-    public final String bot;
+    /** The bot's name; follows it when bot.profile renames it. */
+    public String bot;
     public final String task;
     public final int dim;
     /** The machine (a multiblock's controller), whose running a recipe is watched. */
