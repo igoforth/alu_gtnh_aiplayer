@@ -8,17 +8,16 @@ Where the port described in [PANEL_NEXT.en.md](PANEL_NEXT.en.md) stands. Delete 
 - Serving: PanelServer serves the static export at `/next/` with a per-page CSP naming the page's inline scripts by sha256 (`src/panel/static.ts`, `test/panel-static.test.ts`). Checked in Chromium: no CSP violations on any ported page.
 - The collector reads `panel/src` (.ts, .tsx) and reports a `_()` that would run at module load.
 - `tools/brain`, `tools/live` and CI build the panel.
-- Pages at parity with the old panel (screenshots in English and Chinese differ only in live data such as clock times): Knowledge (all six sub-tabs), Build (all four), Todo (the same edits read the same in both panels), Settings (all six tabs; an eleven-step flow reads the same in both).
+- Pages at parity with the old panel (screenshots in English and Chinese differ only in live data such as clock times): Knowledge (all six sub-tabs), Build (all four), Todo (the same edits read the same in both panels), Settings (all six tabs; an eleven-step flow reads the same in both), Now (idle and fixed busy scenes, at 1360 and 420 wide; slot, tooltip, keyboard, todo and command flow the same in both).
 - The out-of-memory kills of 20 Dec: a failing `waitFor(() => assert.equal(node, null))` in a panel test made node:assert inspect a React-rendered node to depth 1000, following React's fiber through the app. Panel tests now get `node:assert/strict` through `panel/tests/assert.ts`, which compares DOM nodes itself, and test workers have a 1.5 GB heap (`panel/tests/inspect.test.tsx`).
 
 ## In progress (side branches)
 
 - Chat (`logview.js`, `page-chat.js`): `feat/panel-next-chat`.
-- Now (`page-now.js`, `items.js`, `helpers.js`): `feat/panel-next-now`.
 
 ## Remaining
 
-1. Merge Chat and Now once each matches the old page.
+1. Merge Chat once it matches the old page.
 2. Screenshot parity of every page and Settings tab in both languages, old against new.
 3. The switch: `feat/panel-next-switch` (2494b58) serves the export at `/`, drops `basePath`, removes `src/panel/public/` and its browser-module tests, and updates the install and deploy docs. Rebase it onto the final branch.
 4. Remove the side worktrees (keep their branches).

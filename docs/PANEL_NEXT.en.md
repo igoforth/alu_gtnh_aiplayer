@@ -10,7 +10,7 @@ The brain's web panel, ported from hand-written browser modules (`brain/src/pane
 | `brain/panel/src/app/` | The one route: `layout.tsx`, `page.tsx`, and the stylesheet `panel.css` (+ `production.css`), carried over from `style.css` unchanged |
 | `brain/panel/src/shell/` | Login, the frame, the status area (`side.tsx`), navigation, hash routing, tab title and icon, the toast |
 | `brain/panel/src/views/<page>/` | The six pages: now, chat, todo, knowledge, build, settings. Never `src/pages/` (that name is Next's Pages Router) |
-| `brain/panel/src/components/` | Shared pieces: `ui.tsx` (badge, key-value list, field, empty/failed states, progress bar, segmented choice, sub-tabs, `ActButton`, `withLink`, ticking `Since`), `sprites.tsx` (hearts, drumsticks, player heads) |
+| `brain/panel/src/components/` | Shared pieces: `ui.tsx` (badge, key-value list, field, empty/failed states, progress bar, segmented choice, sub-tabs, `ActButton`, `withLink`, ticking `Since`), `sprites.tsx` (hearts, drumsticks, player heads), `items.tsx` (item icons, slots with one Tab stop per grid, the game-style tooltip, inventory and open screen), `viewer3d.tsx` (the 3D viewer in React) |
 | `brain/panel/src/lib/` | No UI: `api.ts`, `data.ts` (polling), `logstore.ts` (SSE log), `logmodel.ts` and `markdown.ts` (pure), `format.ts`, `game.ts`, `status.ts`, `store.ts`, `types.ts` |
 | `brain/panel/src/i18n.ts` | i18next + react-i18next |
 | `brain/panel/tests/` | Vitest, jsdom: pure modules and components |

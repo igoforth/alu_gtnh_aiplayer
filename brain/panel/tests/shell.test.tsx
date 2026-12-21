@@ -3,7 +3,7 @@
 // (X-Panel-Lang), and a lost session bringing the login back.
 
 import assert from 'node:assert/strict'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, it } from 'vitest'
 import { clearLog } from '@/lib/logstore'
 import { stopPolling } from '@/lib/data'
@@ -122,9 +122,11 @@ describe('the shell in Chinese', () => {
     fireEvent.submit(password.form as HTMLFormElement)
     await screen.findByRole('navigation', { name: '页面' })
     for (const name of ['现在', '对话', '清单', '知识', '建造', '设置']) assert.ok(screen.getByRole('button', { name: new RegExp(`^${name}`) }), name)
-    await screen.findByText('对话线')
-    await screen.findByText('干活线')
-    await screen.findByText('Alu')
+    // The status area (the Now page names the lines too, in its fold)
+    const side = within(document.getElementById('side-status') as HTMLElement)
+    await side.findByText('对话线')
+    await side.findByText('干活线')
+    await side.findByText('Alu')
     await waitFor(() => assert.equal(document.getElementById('nav-todo-count')?.textContent, '3'))
     assert.equal(document.getElementById('nav-feedback-count')?.textContent, '2')
     assert.equal(document.title, '测试服 · 现在 · Alu')

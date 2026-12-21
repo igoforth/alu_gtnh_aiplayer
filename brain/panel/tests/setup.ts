@@ -7,4 +7,15 @@ import { afterEach } from 'vitest'
 // instead of jsdom's "not implemented" error.
 HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext
 
+// jsdom has no IntersectionObserver: here nothing ever scrolls into view (the "Now" page's map is never asked for).
+// A test that needs something in view stubs its own.
+globalThis.IntersectionObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return []
+  }
+} as unknown as typeof IntersectionObserver
+
 afterEach(() => cleanup())

@@ -4,7 +4,7 @@
 
 ## 结构
 
-- `brain/panel/`：面板，pnpm workspace 包 `@aiplayer/panel`（大脑是 workspace 的根）。`src/app/` 是唯一的路由和样式表（原样搬来的 `style.css`），`src/shell/` 是登录、框架、状态区、导航，`src/views/<页>/` 是六个页面，`src/components/`、`src/lib/` 是共用的部件和不带界面的模块。
+- `brain/panel/`：面板，pnpm workspace 包 `@aiplayer/panel`（大脑是 workspace 的根）。`src/app/` 是唯一的路由和样式表（原样搬来的 `style.css`），`src/shell/` 是登录、框架、状态区、导航，`src/views/<页>/` 是六个页面，`src/components/`、`src/lib/` 是共用的部件（物品格子、游戏风格的提示、物品栏、三维预览的外壳……）和不带界面的模块。
 - `brain/src/render/viewer3d.js`：三维预览从 `public/` 移出来，仍是没有 import 的普通 ES 模块：面板打包它，视觉渲染器原样发给无头 Chrome，测试直接载入。
 
 ## 构建和服务
