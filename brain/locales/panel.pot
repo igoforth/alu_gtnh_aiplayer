@@ -49,6 +49,7 @@ msgstr ""
 msgid "(most recent first; only the last 20 are kept)"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1273
 #: panel/src/shell/side.tsx:256
 #: src/panel/public/items.js:332
 #: src/panel/public/logmodel.js:751
@@ -109,6 +110,8 @@ msgstr ""
 msgid "({{x}}, {{z}}) no surface, or the chunk is not loaded"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1488
+#: panel/src/lib/logmodel.ts:1493
 #: panel/src/lib/status.ts:86
 #: panel/src/shell/side.tsx:408
 #: src/panel/public/items.js:356
@@ -240,6 +243,7 @@ msgstr ""
 msgid "1 page"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1491
 #: src/panel/public/logmodel.js:845
 msgid "1 position"
 msgstr ""
@@ -1382,6 +1386,7 @@ msgstr ""
 msgid "Diagnostics"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:844
 #: src/panel/public/logmodel.js:399
 msgid "Did not finish: the brain is stopping"
 msgstr ""
@@ -1591,6 +1596,8 @@ msgstr ""
 msgid "Entries not seen yet"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1082
+#: panel/src/lib/logmodel.ts:1352
 #: src/panel/public/logmodel.js:598
 #: src/panel/public/logmodel.js:772
 #: src/panel/public/logview.js:19
@@ -2055,6 +2062,7 @@ msgstr ""
 msgid "HP {{health}}/{{max}}"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1261
 #: src/panel/public/logmodel.js:745
 #: src/panel/public/logview.js:193
 msgid "Halt"
@@ -2090,6 +2098,7 @@ msgstr ""
 msgid "Handed over"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1255
 #: src/panel/public/logmodel.js:739
 msgid "Handed to the work line"
 msgstr ""
@@ -2137,13 +2146,15 @@ msgstr ""
 msgid "Helmet (empty)"
 msgstr ""
 
-#: panel/src/lib/logmodel.ts:7
+#: panel/src/lib/logmodel.ts:424
+#: panel/src/lib/logmodel.ts:432
 #: src/panel/public/helpers.js:207
 #: src/panel/public/logmodel.js:70
 #: src/panel/public/logview.js:233
 msgid "Helper"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1262
 #: src/panel/public/logmodel.js:746
 #: src/panel/public/logview.js:194
 msgid "Helper handed back"
@@ -2497,19 +2508,23 @@ msgstr ""
 msgid "It wrote"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1246
 #: src/panel/public/logmodel.js:730
 msgid "It · panel only"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1248
 #: src/panel/public/logmodel.js:732
 msgid "It · public chat"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1247
 #: src/panel/public/logmodel.js:731
 msgid "It · whisper"
 msgstr ""
 
 #. Keep the placeholders: {{to}}
+#: panel/src/lib/logmodel.ts:1247
 #: src/panel/public/logmodel.js:731
 msgid "It · whisper to {{to}}"
 msgstr ""
@@ -2843,6 +2858,8 @@ msgstr ""
 msgid "Missing tool"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:434
+#: panel/src/lib/logmodel.ts:868
 #: panel/src/shell/side.tsx:424
 #: src/panel/public/helpers.js:99
 #: src/panel/public/logmodel.js:79
@@ -2885,6 +2902,7 @@ msgstr ""
 msgid "Model providers"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1379
 #: src/panel/public/logmodel.js:782
 msgid "Model text"
 msgstr ""
@@ -3288,6 +3306,7 @@ msgstr ""
 msgid "Not written; those turns were dropped (the note says so in one sentence)."
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1082
 #: src/panel/public/knowledge-guide.js:16
 #: src/panel/public/logmodel.js:598
 #: src/panel/public/logview.js:276
@@ -3419,7 +3438,7 @@ msgstr ""
 msgid "On: the pictures it looks at (sketches of the world and of drafts, pictures you upload) are really sent to it. Off: it gets only text descriptions. Pictures cost much more than text; if the model does not actually accept pictures, “Test connection” reports it."
 msgstr ""
 
-#: panel/src/lib/logmodel.ts:10
+#: panel/src/lib/logmodel.ts:438
 #: src/panel/public/logmodel.js:83
 msgid "One extra step given after the per-turn step limit: on the talk line only say and whisper run (what it writes is shown only to you); the work line and helpers cannot call tools. The turn ends after this step"
 msgstr ""
@@ -3592,6 +3611,7 @@ msgstr ""
 msgid "Pages found"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:775
 #: src/panel/public/logmodel.js:335
 #: src/panel/public/logview.js:202
 msgid "Panel"
@@ -3693,16 +3713,19 @@ msgstr ""
 msgid "Production planning"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1340
 #: src/panel/public/logmodel.js:770
 #: src/panel/public/logview.js:538
 msgid "Program"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1473
 #: src/panel/public/logmodel.js:827
 msgid "Program (1 line)"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/lib/logmodel.ts:1473
 #: src/panel/public/logmodel.js:827
 msgid "Program ({{n}} lines)"
 msgstr ""
@@ -3943,6 +3966,7 @@ msgstr ""
 msgid "Restored the default"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1002
 #: src/panel/public/logmodel.js:534
 #: src/panel/public/logview.js:168
 #: src/panel/public/logview.js:411
@@ -4005,6 +4029,7 @@ msgid "Routine stopped"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
+#: panel/src/lib/logmodel.ts:1340
 #: src/panel/public/logmodel.js:770
 msgid "Routine {{id}}"
 msgstr ""
@@ -4391,6 +4416,7 @@ msgid "Static analysis"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/lib/logmodel.ts:1387
 #: src/panel/public/helpers.js:78
 #: src/panel/public/logmodel.js:784
 #: src/panel/public/logview.js:260
@@ -4399,6 +4425,7 @@ msgid "Step {{n}}"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/lib/logmodel.ts:1387
 #: src/panel/public/logmodel.js:784
 msgid "Step {{n}} (closing)"
 msgstr ""
@@ -4570,7 +4597,7 @@ msgstr ""
 msgid "Takes no damage. Change it in Settings → Player"
 msgstr ""
 
-#: panel/src/lib/logmodel.ts:7
+#: panel/src/lib/logmodel.ts:424
 #: src/panel/public/logmodel.js:70
 #: src/panel/public/logview.js:202
 #: src/panel/public/logview.js:233
@@ -5002,6 +5029,7 @@ msgstr ""
 msgid "Thinking now"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1388
 #: src/panel/public/helpers.js:80
 #: src/panel/public/logmodel.js:784
 #: src/panel/public/logview.js:246
@@ -5220,6 +5248,7 @@ msgstr ""
 msgid "Took it offline"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1002
 #: src/panel/public/logmodel.js:534
 msgid "Tool call"
 msgstr ""
@@ -5831,29 +5860,34 @@ msgstr ""
 msgid "Work done"
 msgstr ""
 
-#: panel/src/lib/logmodel.ts:7
+#: panel/src/lib/logmodel.ts:424
 #: src/panel/public/logmodel.js:70
 #: src/panel/public/logview.js:207
 #: src/panel/public/todo.js:9
 msgid "Work line"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1258
 #: src/panel/public/logmodel.js:742
 msgid "Work line finished"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1259
 #: src/panel/public/logmodel.js:743
 msgid "Work line note"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1257
 #: src/panel/public/logmodel.js:741
 msgid "Work line question"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1260
 #: src/panel/public/logmodel.js:744
 msgid "Work line ran into trouble"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1256
 #: src/panel/public/logmodel.js:740
 msgid "Work line report"
 msgstr ""
@@ -5936,6 +5970,7 @@ msgstr ""
 msgid "You"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1244
 #: src/panel/public/logmodel.js:728
 #: src/panel/public/logview.js:72
 msgid "You (panel)"
@@ -6067,6 +6102,7 @@ msgstr ""
 msgid "for"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1421
 #: src/panel/public/logmodel.js:806
 msgid "from"
 msgstr ""
@@ -6134,6 +6170,7 @@ msgstr ""
 msgid "mod {{mod}} / MC {{mc}} / protocol {{protocol}}"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1424
 #: src/panel/public/logmodel.js:806
 msgid "near"
 msgstr ""
@@ -6154,6 +6191,7 @@ msgstr ""
 msgid "not in the color table; the color only tells it apart"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1423
 #: src/panel/public/logmodel.js:806
 msgid "on"
 msgstr ""
@@ -6177,6 +6215,7 @@ msgid "sends back to"
 msgstr ""
 
 #. Keep the placeholders: {{slot}}
+#: panel/src/lib/logmodel.ts:1464
 #: src/panel/public/logmodel.js:818
 msgid "slot {{slot}}"
 msgstr ""
@@ -6262,6 +6301,7 @@ msgstr ""
 msgid "the title"
 msgstr ""
 
+#: panel/src/lib/logmodel.ts:1422
 #: src/panel/public/logmodel.js:806
 msgid "to"
 msgstr ""
@@ -6471,21 +6511,25 @@ msgid "{{id}}: {{task}}"
 msgstr ""
 
 #. Keep the placeholders: {{items}} {{n}}
+#: panel/src/lib/logmodel.ts:1489
 #: src/panel/public/logmodel.js:843
 msgid "{{items}}, etc. ({{n}} in all)"
 msgstr ""
 
 #. Keep the placeholders: {{key}}
+#: panel/src/lib/logmodel.ts:1495
 #: src/panel/public/logmodel.js:847
 msgid "{{key}}: 1 item"
 msgstr ""
 
 #. Keep the placeholders: {{key}} {{n}}
+#: panel/src/lib/logmodel.ts:1495
 #: src/panel/public/logmodel.js:847
 msgid "{{key}}: {{n}} items"
 msgstr ""
 
 #. Keep the placeholders: {{key}}
+#: panel/src/lib/logmodel.ts:1480
 #: src/panel/public/logmodel.js:834
 msgid "{{key}}=no"
 msgstr ""
@@ -6709,11 +6753,13 @@ msgid "{{name}}, {{width}}×{{height}} pixels."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/lib/logmodel.ts:1274
 #: src/panel/public/logmodel.js:752
 msgid "{{name}}: 1 call"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{name}}
+#: panel/src/lib/logmodel.ts:1274
 #: src/panel/public/logmodel.js:752
 msgid "{{name}}: {{n}} calls"
 msgstr ""
@@ -6857,6 +6903,7 @@ msgid "{{n}} pages"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/lib/logmodel.ts:1491
 #: src/panel/public/logmodel.js:845
 msgid "{{n}} positions"
 msgstr ""
@@ -7030,6 +7077,8 @@ msgid "{{text}} (compacts at {{threshold}})"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{text}}
+#: panel/src/lib/logmodel.ts:1353
+#: panel/src/lib/logmodel.ts:1404
 #: src/panel/public/logmodel.js:772
 #: src/panel/public/logmodel.js:794
 msgid "{{text}} ({{n}} times in a row)"
@@ -7121,11 +7170,13 @@ msgid "{{what}} taken ready-made"
 msgstr ""
 
 #. Keep the placeholders: {{who}}
+#: panel/src/lib/logmodel.ts:1250
 #: src/panel/public/logmodel.js:734
 msgid "{{who}} · public chat"
 msgstr ""
 
 #. Keep the placeholders: {{who}}
+#: panel/src/lib/logmodel.ts:1250
 #: src/panel/public/logmodel.js:734
 msgid "{{who}} · whispered to it"
 msgstr ""
