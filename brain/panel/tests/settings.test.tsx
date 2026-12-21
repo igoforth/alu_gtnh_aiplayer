@@ -1,0 +1,284 @@
+// The Settings page in English: the provider form (the key is write-only), the panel language (kept in this browser,
+// applied by reloading), a trial write and its result listed as returned, and a save the brain refuses.
+
+import assert from 'node:assert/strict'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeAll, describe, it, vi } from 'vitest'
+import { toastStore } from '@/lib/toast'
+import { botStore } from '@/views/settings/bot'
+import { LanguageCard } from '@/views/settings/language'
+import { ModelsTab } from '@/views/settings/models'
+import { providerStore } from '@/views/settings/models-state'
+import { PlayerTab } from '@/views/settings/player'
+import { RecordsTab } from '@/views/settings/records'
+import { useLanguage } from './catalog'
+import { botData, mockBrain, providers, refusal, showTwoLines, trialResult } from './settings-fixtures'
+
+const brain = mockBrain()
+beforeAll(() => useLanguage('eng'))
+
+const input = (id: string): HTMLInputElement => {
+  const el = document.getElementById(id)
+  assert.ok(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement, `no control #${id}`)
+  return el as HTMLInputElement
+}
+const type = (id: string, value: string) => fireEvent.change(input(id), { target: { value } })
+const buttonIn = (el: Element, text: string): HTMLButtonElement => {
+  const button = [...el.querySelectorAll('button')].find((b) => b.textContent === text)
+  assert.ok(button, `no button "${text}"`)
+  return button
+}
+const cardOf = (name: string): HTMLElement => {
+  const card = [...document.querySelectorAll<HTMLElement>('.card')].find((c) => c.querySelector('.provider-head .name')?.textContent === name)
+  assert.ok(card, `no provider card "${name}"`)
+  return card
+}
+/** Every value the page's controls hold, to check a secret is in none of them. */
+const controlValues = (): string[] => [...document.querySelectorAll<HTMLInputElement>('input, textarea, select')].map((el) => el.value)
+
+describe('Settings → Models: the provider form', () => {
+  const openEdit = async (name: string) => {
+    providerStore.set({ data: providers(), loaded: true })
+    brain.answer = (method, path) => (method === 'GET' && path === '/providers' ? Response.json(providers()) : Response.json(providers()))
+    render(<ModelsTab shown />)
+    fireEvent.click(buttonIn(cardOf(name).querySelector('.provider-head') as HTMLElement, 'Edit'))
+    await screen.findByText(`Edit provider: ${name}`)
+  }
+
+  it('starts with the key empty and the mask only as its placeholder; saving sends the form with an empty key, never the mask', async () => {
+    await openEdit('Official')
+    assert.equal(input('pf-key').value, '')
+    assert.equal(input('pf-key').placeholder, 'Set (sk-ant-…abcd); leave empty to keep it')
+    assert.equal(input('pf-key').type, 'password')
+    assert.ok(!controlValues().some((v) => v.includes('abcd')))
+    // The provider-wide switch is shown as saved
+    assert.equal(input('pf-url').value, 'https://api.anthropic.com')
+    type('pf-label', 'Official API')
+    fireEvent.submit(input('pf-label').closest('form') as HTMLFormElement)
+    await waitFor(() => assert.equal(brain.writes().length, 1))
+    assert.deepEqual(brain.writes()[0], {
+      method: 'PUT',
+      path: '/providers/p_anthro0002',
+      body: { kind: 'anthropic-messages', label: 'Official API', baseUrl: 'https://api.anthropic.com', apiKey: '', options: { authStyle: 'bearer' } },
+    })
+    assert.doesNotMatch(JSON.stringify(brain.writes()[0]?.body), /abcd|…/)
+    await waitFor(() => assert.equal(document.getElementById('pf-key'), null))
+    assert.deepEqual({ message: toastStore.get()?.message, bad: toastStore.get()?.bad }, { message: 'Saved', bad: false })
+  })
+
+  it('sends a key only when one is typed', async () => {
+    await openEdit('Gateway')
+    assert.equal(input('pf-key').placeholder, 'Set (sk-…wxyz); leave empty to keep it')
+    type('pf-key', 'sk-brand-new')
+    fireEvent.submit(input('pf-key').closest('form') as HTMLFormElement)
+    await waitFor(() => assert.equal(brain.writes().length, 1))
+    assert.deepEqual(brain.writes()[0]?.body, {
+      kind: 'openai-chat',
+      label: 'Gateway',
+      baseUrl: 'https://gateway.example.com/v1',
+      apiKey: 'sk-brand-new',
+      options: {},
+    })
+  })
+
+  it('a new provider: a local API type hides the address and the key; headers that are not JSON are refused before sending', async () => {
+    providerStore.set({ data: providers(), loaded: true })
+    render(<ModelsTab shown={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add provider' }))
+    assert.equal(input('pf-key').placeholder, 'Not set yet')
+    assert.equal(input('pf-url').placeholder, 'For example https://api.openai.com/v1')
+    fireEvent.change(input('pf-kind'), { target: { value: 'claude-code' } })
+    assert.equal(input('pf-url').closest('div')?.hidden, true)
+    assert.equal(input('pf-key').closest('div')?.hidden, true)
+    assert.equal(input('pf-url').required, false)
+    fireEvent.change(input('pf-kind'), { target: { value: 'openai-chat' } })
+    type('pf-url', 'https://gateway.example.com/v1')
+    type('pf-headers', '{oops')
+    fireEvent.submit(input('pf-url').closest('form') as HTMLFormElement)
+    await waitFor(() => assert.equal(toastStore.get()?.message, 'Extra request headers is not valid JSON'))
+    assert.equal(toastStore.get()?.bad, true)
+    assert.deepEqual(brain.writes(), [])
+  })
+
+  it('unsaved input survives the providers arriving again', async () => {
+    await openEdit('Gateway')
+    type('pf-label', 'Gateway (typed)')
+    act(() => providerStore.set({ data: { ...providers(), activeModelId: 'm1' }, loaded: true }))
+    assert.equal(input('pf-label').value, 'Gateway (typed)')
+  })
+})
+
+describe('Settings → Player: the panel language', () => {
+  it('is kept in this browser and applied by reloading the page', () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { ...window.location, reload })
+    localStorage.removeItem('panel.lang')
+    render(<LanguageCard bot={botData().bot} />)
+    assert.equal(input('bf-panel-lang').value, 'eng')
+    assert.equal(screen.getByText('Only for this browser. Changing it reloads the page.').className, 'hint')
+    fireEvent.change(input('bf-panel-lang'), { target: { value: 'zho' } })
+    assert.equal(localStorage.getItem('panel.lang'), 'zho')
+    assert.equal(reload.mock.calls.length, 1)
+    // The panel's language is not the bot's: nothing is sent
+    assert.deepEqual(brain.writes(), [])
+    localStorage.removeItem('panel.lang')
+  })
+
+  it("the bot's own language is saved with the player's settings", async () => {
+    brain.answer = () => Response.json({ ...botData(), bot: { ...botData().bot, language: 'zho' } })
+    render(<LanguageCard bot={botData().bot} />)
+    assert.equal(screen.getByText("Alu's language").tagName, 'LABEL')
+    fireEvent.change(input('bf-bot-lang'), { target: { value: 'zho' } })
+    fireEvent.submit(input('bf-bot-lang').closest('form') as HTMLFormElement)
+    await waitFor(() => assert.equal(botStore.get()?.bot.language, 'zho'))
+    assert.deepEqual(brain.writes(), [{ method: 'PUT', path: '/bot', body: { language: 'zho' } }])
+    assert.equal(toastStore.get()?.message, 'Saved; takes effect from the next turn')
+  })
+})
+
+describe('Settings → Player: saving', () => {
+  it("a refusal is shown in the brain's words; what was typed stays, and the button is disabled only while saving", async () => {
+    botStore.set(botData())
+    let reply: (res: Response) => void = () => {}
+    brain.answer = (method) => (method === 'PUT' ? new Promise<Response>((resolve) => (reply = resolve)) : Response.json(botData()))
+    render(<PlayerTab shown={false} />)
+    type('bf-name', 'Alu Two')
+    type('bf-env-name', 'Test server')
+    const save = buttonIn(input('bf-name').closest('form') as HTMLFormElement, 'Save')
+    fireEvent.click(save)
+    await waitFor(() => assert.equal(save.disabled, true))
+    assert.deepEqual(brain.writes()[0]?.body, { name: 'Alu Two', aliases: 'alu lulu', owners: 'Steve', wake: { mode: 'mention', conversationWindowSec: 300 } })
+    await act(async () => reply(refusal(400, 'A player name may only hold letters, digits and underscores')))
+    await waitFor(() => assert.equal(save.disabled, false))
+    assert.deepEqual(
+      { message: toastStore.get()?.message, bad: toastStore.get()?.bad },
+      { message: 'A player name may only hold letters, digits and underscores', bad: true },
+    )
+    assert.equal(input('bf-name').value, 'Alu Two')
+    // Another form's unsaved input is untouched, and so is the preview of the top-left band
+    assert.equal(input('bf-env-name').value, 'Test server')
+    assert.equal(document.querySelector('.env-band')?.className, 'env-band test')
+    // A later answer from the brain does not wipe what was typed
+    act(() => botStore.set({ ...botData(), defaultPersona: 'You are {{name}}, again.' }))
+    assert.equal(input('bf-name').value, 'Alu Two')
+  })
+})
+
+describe('Settings → History and reminders: trial write and compact now', () => {
+  const lineItem = (label: string): HTMLElement => {
+    const li = [...document.querySelectorAll<HTMLElement>('ul.plain > li')].find((x) => x.querySelector('strong')?.textContent === `${label}　`)
+    assert.ok(li, `no history line "${label}"`)
+    return li
+  }
+  const pairs = (box: Element): [string, string][] =>
+    [...box.querySelectorAll('dl.kv > dt')].map((dt) => [dt.textContent ?? '', dt.nextElementSibling?.textContent ?? ''])
+
+  it('shows the time it has been writing, then the result as the brain returned it, with the note and the draft to expand', async () => {
+    showTwoLines()
+    let reply: (res: Response) => void = () => {}
+    brain.answer = (_method, path) => (path === '/history/compact' ? new Promise<Response>((resolve) => (reply = resolve)) : Response.json({}))
+    render(<RecordsTab />)
+    assert.match(
+      lineItem('Work line').textContent ?? '',
+      /16 turns, context about 30,000 tokens \(compacts at 240,000\); the 2 earlier turns \(between turns 1–2\) are in a handoff note/,
+    )
+    fireEvent.click(buttonIn(lineItem('Work line'), 'Trial write'))
+    const running = document.querySelector('.compact-box.running')
+    assert.ok(running)
+    assert.equal(running.querySelector('strong')?.textContent, 'Work line: writing a trial handoff note')
+    assert.match(running.querySelector('span.muted')?.textContent ?? '', /^for \d+ ms$/)
+    assert.equal(buttonIn(lineItem('Work line'), 'Trial write').disabled, true)
+    assert.equal(buttonIn(lineItem('Work line'), 'Compact now').disabled, true)
+    assert.equal(buttonIn(lineItem('Talk line'), 'Trial write').disabled, false)
+    assert.deepEqual(brain.writes(), [{ method: 'POST', path: '/history/compact', body: { line: 'work', dryRun: true } }])
+
+    await act(async () => reply(Response.json(trialResult())))
+    const box = await waitFor(() => {
+      const el = document.querySelector('.compact-box')
+      assert.ok(el && !el.classList.contains('running'))
+      return el
+    })
+    assert.equal(box.className, 'compact-box warn')
+    assert.match(box.querySelector('strong')?.textContent ?? '', /^Work line: trial result \(started \d\d:\d\d:\d\d\)$/)
+    assert.equal(box.querySelector('.badge')?.textContent, 'History unchanged')
+    assert.equal(box.querySelector(':scope > p')?.textContent, 'Written. This was a trial: nothing was saved and the history is unchanged.')
+    assert.deepEqual(pairs(box), [
+      ['Replaced with the note', "12 turns (this line's, between turns 3–20; the two lines share turn numbers)"],
+      ['Kept as is', '4 turns'],
+      ['Context', 'About 30,000 → 9,000 tokens (trial: this is how it would be after a real compaction)'],
+      ['Writing the note', '2 model calls, 50,000 characters shown to it, the API reported 12,000 input and 2,500 output tokens, waited 1 min 05 s'],
+      ['Note length', '6,000 characters (limit 8,000, stated only in the prompt; going over is not cut)'],
+      ['Tidied first', 'Tool results cut: 5; stale state blocks removed: 2; history 90,000 → 60,000 characters'],
+      ['One part was not written', 'the second half timed out'],
+    ])
+    const [note, draft] = [...box.querySelectorAll('details')]
+    assert.ok(note && draft)
+    assert.equal(note.open, true)
+    assert.equal(note.querySelector('summary')?.textContent, 'Full handoff note (38 characters)')
+    assert.equal(note.querySelector('pre')?.textContent, 'Handoff: we were building the furnace.')
+    assert.equal(draft.open, false)
+    assert.equal(draft.querySelector('summary')?.textContent, 'The draft it made before writing the note')
+    assert.equal(buttonIn(lineItem('Work line'), 'Trial write').disabled, false)
+
+    fireEvent.click(buttonIn(box, 'Dismiss'))
+    assert.equal(document.querySelector('.compact-box'), null)
+  })
+
+  it('compact now asks first, and says the history changed', async () => {
+    showTwoLines()
+    const ask = vi.fn(() => false)
+    vi.stubGlobal('confirm', ask)
+    brain.answer = (_method, path) =>
+      Response.json(
+        path === '/history/compact'
+          ? {
+              applied: true,
+              action: 'summarized',
+              turns: { from: 3, to: 3, count: 1 },
+              kept: 1,
+              calls: 1,
+              ms: 400,
+              summaryChars: 10,
+              tokensBefore: 3000,
+              tokensAfter: 900,
+            }
+          : {},
+      )
+    render(<RecordsTab />)
+    fireEvent.click(buttonIn(lineItem('Work line'), 'Compact now'))
+    assert.match(String(ask.mock.calls[0]), /^Work line: compact its history now\?\nThe turns before the latest stretch are replaced with a handoff note/)
+    assert.deepEqual(brain.writes(), [])
+    ask.mockReturnValue(true)
+    fireEvent.click(buttonIn(lineItem('Work line'), 'Compact now'))
+    const box = await waitFor(() => {
+      const el = document.querySelector('.compact-box')
+      assert.ok(el && !el.classList.contains('running'))
+      return el
+    })
+    assert.deepEqual(brain.writes(), [{ method: 'POST', path: '/history/compact', body: { line: 'work' } }])
+    assert.match(box.querySelector('strong')?.textContent ?? '', /^Work line: compaction result \(started /)
+    assert.equal(box.querySelector('.badge.warn')?.textContent, 'History changed')
+    assert.equal(box.querySelector(':scope > p')?.textContent, 'Written and swapped into the history.')
+    assert.deepEqual(pairs(box).slice(0, 4), [
+      ['Replaced with the note', "1 turn (this line's, between turns 3–3; the two lines share turn numbers)"],
+      ['Kept as is', '1 turn'],
+      ['Context', 'About 3,000 → 900 tokens'],
+      ['Writing the note', '1 model call, – characters shown to it, the API reported – input and – output tokens, waited 400 ms'],
+    ])
+    assert.equal(box.querySelectorAll('details').length, 0)
+  })
+
+  it('a trial write the brain refuses shows why', async () => {
+    showTwoLines()
+    brain.answer = () => refusal(409, 'This line is in the middle of a turn')
+    render(<RecordsTab />)
+    fireEvent.click(buttonIn(lineItem('Work line'), 'Trial write'))
+    const box = await waitFor(() => {
+      const el = document.querySelector('.compact-box.bad')
+      assert.ok(el)
+      return el
+    })
+    assert.equal(box.querySelector('strong')?.textContent, 'Work line: the trial write failed')
+    assert.equal(box.querySelector('p.error')?.textContent, 'This line is in the middle of a turn')
+  })
+})

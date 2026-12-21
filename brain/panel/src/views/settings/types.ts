@@ -1,0 +1,188 @@
+// The brain's answers the Settings page reads: only the parts it uses. docs/BRAIN_SPEC.md ("Panel data API") has the
+// full shapes.
+
+import type { Pos } from '@/lib/game'
+import type { Overview } from '@/lib/types'
+
+// ── Models: GET /api/providers and every endpoint that returns it ──
+
+export interface AdapterOption {
+  key: string
+  description: string
+  type: 'boolean' | 'enum'
+  values?: string[]
+  default: string | boolean
+  /** provider: one setting for the whole provider; model (or absent): each model has its own. */
+  scope?: 'provider' | 'model'
+}
+
+export interface Adapter {
+  kind: string
+  label: string
+  baseUrlExample: string
+  /** Runs on this machine (Claude Code): no URL and no key. */
+  local?: boolean
+  options: AdapterOption[]
+}
+
+export type Options = Record<string, unknown>
+
+export interface Model {
+  id: string
+  name: string
+  label?: string
+  maxOutputTokens?: number
+  temperature?: number
+  timeoutMs?: number
+  extraBody?: Record<string, unknown>
+  options?: Options
+  vision?: boolean
+}
+
+/** A provider as the panel sees it: the key itself never comes back, only whether it is set and a mask. */
+export interface Provider {
+  id: string
+  kind: string
+  label: string
+  baseUrl: string
+  apiKeySet?: boolean
+  apiKeyMasked?: string
+  extraHeaders?: Record<string, string>
+  options?: Options
+  models: Model[]
+}
+
+export interface LineSelection {
+  providerId: string
+  modelId: string
+  /** Only the helpers': not chosen separately, they use the talk line's. */
+  followsTalk?: boolean
+}
+
+export interface ProviderState {
+  providers: Provider[]
+  activeProviderId: string
+  activeModelId: string
+  adapters: Adapter[]
+  /** Which model each line uses (talk, work, helper); absent on brains with one line. */
+  lines?: Record<string, LineSelection>
+}
+
+export interface ErrorInfo {
+  kind: string
+  status?: number
+  message: string
+}
+
+/** POST /api/providers/test */
+export interface TestResult {
+  ok: boolean
+  durationMs?: number
+  model?: string
+  reply?: string
+  withPicture?: boolean
+  error?: ErrorInfo
+}
+
+/** POST /api/providers/remote-models */
+export interface RemoteModels {
+  ok: boolean
+  models?: { id: string; label?: string }[]
+  error?: ErrorInfo
+}
+
+// ── Player and limits: GET/PUT /api/bot ──
+
+export interface Limits {
+  maxSteps: number
+  talkMaxSteps?: number
+  helperMaxSteps?: number
+  dailyTokenLimit: number
+  historyTokenThreshold: number
+  talkHistoryTokenThreshold?: number
+  memoryMaxChars: number
+  toolResultMaxChars: number
+  routineMinutes?: number
+  routineMaxMinutes?: number
+  [key: string]: number | boolean | undefined
+}
+
+export interface BotConfig {
+  name: string
+  aliases: string[]
+  owners: string[]
+  wake: { mode: 'mention' | 'all' | string; conversationWindowSec: number }
+  systemPrompt: string
+  limits: Limits
+  presence?: { idleOffline: boolean; idleMinutes: number }
+  environment?: { name: string; rules: string }
+  language?: string
+}
+
+export interface BotData {
+  bot: BotConfig
+  defaultPersona: string
+}
+
+// ── Game connection: GET /api/settings ──
+
+export interface BridgeStatus {
+  state: 'connected' | 'connecting' | 'unconfigured' | string
+  address?: string
+  hello?: { modVersion?: string; mcVersion?: string; protocol?: number | string }
+  connectedAt?: number
+  lastError?: string
+}
+
+export interface GameSettings {
+  bridge: { port: number; tokenFile: string }
+  effective: { host: string; port: number; tokenFile: string }
+  overridden: { bridgePort?: boolean; bridgeTokenFile?: boolean; bridgeToken?: boolean }
+  status: BridgeStatus
+}
+
+// ── History and reminders: from the overview ──
+
+export interface HistorySize {
+  turns: number
+  hasSummary?: boolean
+  estimatedTokens?: number
+  threshold?: number
+  summaryOf?: { from: number; to: number; turns: number }
+}
+
+export interface Reminder {
+  id: string
+  dueAt: number
+  note: string
+  line?: 'talk' | 'work'
+}
+
+/** POST /api/history/compact */
+export interface CompactResult {
+  applied?: boolean
+  action: 'summarized' | 'nothing' | 'truncated' | 'dropped' | string
+  summary?: string
+  analysis?: string
+  turns?: { from: number; to: number; count: number } | null
+  kept?: number
+  calls?: number
+  inputChars?: number
+  usage?: { inputTokens?: number; outputTokens?: number }
+  ms?: number
+  summaryChars?: number
+  capChars?: number
+  tokensBefore?: number
+  tokensAfter?: number
+  tidied?: { results: number; states: number; charsBefore: number; charsAfter: number }
+  error?: string
+}
+
+/** The overview as this page reads it: the shared shape plus the parts only Settings uses. */
+export type SettingsOverview = Overview & {
+  bot?: { status?: { online?: boolean; dim?: number; block?: Pos; pos?: Pos; settings?: Record<string, unknown> } }
+  server?: { tps?: number | null; isDay?: boolean; raining?: boolean; players?: { name: string; isBot?: boolean }[] }
+  history?: HistorySize
+  histories?: Record<string, HistorySize | null>
+  reminders?: Reminder[]
+}

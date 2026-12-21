@@ -122,6 +122,8 @@ msgstr ""
 #: panel/src/lib/status.ts:86
 #: panel/src/shell/side.tsx:408
 #: panel/src/views/knowledge/methods.tsx:689
+#: panel/src/views/settings/game.tsx:86
+#: panel/src/views/settings/models.tsx:43
 #: src/panel/public/items.js:356
 #: src/panel/public/items.js:368
 #: src/panel/public/knowledge-methods.js:309
@@ -222,6 +224,7 @@ msgid "1 kind of block is not in the color table; its color in the picture only 
 msgstr ""
 
 #. Keep the placeholders: {{chars}} {{input}} {{output}} {{time}}
+#: panel/src/views/settings/compact.tsx:141
 #: src/panel/public/page-settings.js:1035
 msgid "1 model call, {{chars}} characters shown to it, the API reported {{input}} input and {{output}} output tokens, waited {{time}}"
 msgstr ""
@@ -309,11 +312,13 @@ msgstr ""
 msgid "1 tool use"
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:131
 #: src/panel/public/page-settings.js:1030
 msgid "1 turn"
 msgstr ""
 
 #. Keep the placeholders: {{from}} {{to}}
+#: panel/src/views/settings/compact.tsx:123
 #: src/panel/public/page-settings.js:1026
 msgid "1 turn (this line's, between turns {{from}}–{{to}}; the two lines share turn numbers)"
 msgstr ""
@@ -324,6 +329,7 @@ msgid "1 turn, about {{tokens}} tokens"
 msgstr ""
 
 #. Keep the placeholders: {{tokens}}
+#: panel/src/views/settings/records.tsx:24
 #: src/panel/public/page-settings.js:1054
 msgid "1 turn, context about {{tokens}} tokens"
 msgstr ""
@@ -378,6 +384,7 @@ msgstr ""
 msgid "A .schematic file exported by Schematica, at most {{max}}. Once it is uploaded, it can build from it; one with the same name as an existing schematic overwrites it."
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:131
 #: src/panel/public/page-settings.js:379
 msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area on the left."
 msgstr ""
@@ -401,14 +408,17 @@ msgstr ""
 msgid "A helper the talk line sent out has finished thinking; its last words go back to the talk line (and wake it)"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:260
 #: src/panel/public/page-settings.js:185
 msgid "A name for yourself, for example “Official API”"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:343
 #: src/panel/public/page-settings.js:503
 msgid "A provider (API address and key) can hold several models. Keys are write-only: once saved, only a mask is shown anywhere."
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:91
 #: src/panel/public/page-settings.js:811
 msgid "A routine is a program it writes that calls tools step by step in the background. The number of tool calls is not limited; it is kept in check by this time limit, by stopping after repeated errors, and by the stop button at any time. Default 120."
 msgstr ""
@@ -432,6 +442,7 @@ msgstr ""
 msgid "API outage"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:237
 #: src/panel/public/page-settings.js:243
 msgid "API type"
 msgstr ""
@@ -441,16 +452,20 @@ msgid "About to start the next turn"
 msgstr ""
 
 #. Keep the placeholders: {{after}} {{before}}
+#: panel/src/views/settings/compact.tsx:136
 #: src/panel/public/page-settings.js:1031
 msgid "About {{before}} → {{after}} tokens"
 msgstr ""
 
 #. Keep the placeholders: {{after}} {{before}}
+#: panel/src/views/settings/compact.tsx:135
 #: src/panel/public/page-settings.js:1031
 msgid "About {{before}} → {{after}} tokens (trial: this is how it would be after a real compaction)"
 msgstr ""
 
 #: panel/src/views/knowledge/memory.tsx:73
+#: panel/src/views/settings/model-forms.tsx:310
+#: panel/src/views/settings/model-forms.tsx:458
 #: src/panel/public/page-knowledge.js:47
 #: src/panel/public/page-settings.js:220
 #: src/panel/public/page-settings.js:289
@@ -462,6 +477,8 @@ msgstr ""
 msgid "Add item"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:296
+#: panel/src/views/settings/models.tsx:317
 #: src/panel/public/page-settings.js:477
 #: src/panel/public/page-settings.js:494
 msgid "Add model"
@@ -481,6 +498,8 @@ msgstr ""
 msgid "Add one in Settings → Models so it can think."
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:347
+#: panel/src/views/settings/models.tsx:352
 #: src/panel/public/page-settings.js:408
 #: src/panel/public/page-settings.js:504
 msgid "Add provider"
@@ -491,6 +510,7 @@ msgstr ""
 msgid "Add something to do"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:53
 #: src/panel/public/page-settings.js:869
 msgid "Address"
 msgstr ""
@@ -503,18 +523,22 @@ msgstr ""
 msgid "Adds game events (system messages, tasks starting…) and all the notes"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:281
 #: src/panel/public/page-settings.js:732
 msgid "After someone's message wakes it, or after it speaks in that turn, that person can keep talking for this long without calling its name again; after that they must call it again."
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:153
 #: src/panel/public/page-settings.js:1131
 msgid "Alarms it set itself: when one is due, it is woken with the note it wrote at the time. They survive a brain restart."
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:152
 #: src/panel/public/page-settings.js:1131
 msgid "Alarms it set itself: when one is due, it wakes the line that set it, with the note it wrote at the time. They survive a brain restart."
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:244
 #: src/panel/public/page-settings.js:725
 msgid "Aliases"
 msgstr ""
@@ -594,6 +618,7 @@ msgstr ""
 msgid "Armor"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:121
 #: src/panel/public/page-settings.js:133
 msgid "Asking the API which models it has…"
 msgstr ""
@@ -627,10 +652,12 @@ msgstr ""
 msgid "At the limit, wrapping up"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:62
 #: src/panel/public/page-settings.js:612
 msgid "At the top left it will look like this: "
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:175
 #: src/panel/public/page-settings.js:650
 msgid "Automatic presence"
 msgstr ""
@@ -690,6 +717,8 @@ msgstr ""
 msgid "Backpack"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:264
+#: panel/src/views/settings/models.tsx:273
 #: src/panel/public/page-settings.js:201
 #: src/panel/public/page-settings.js:489
 msgid "Base URL"
@@ -706,6 +735,7 @@ msgstr ""
 msgid "Based on {{parent}}"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:152
 #: src/panel/public/page-settings.js:568
 msgid "Be careful with “Gets hungry” on: it can eat the food it carries, but it only eats when it is woken and sees its hunger is low; if nobody wakes it and it carries no food, it still starves once the hunger bar runs out. Keep it off unless you have a reason."
 msgstr ""
@@ -748,6 +778,7 @@ msgstr ""
 msgid "Body text: {{n}} characters."
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:60
 #: src/panel/public/page-settings.js:870
 msgid "Body version"
 msgstr ""
@@ -787,6 +818,7 @@ msgid "Broke off mid-thought, with nothing after"
 msgstr ""
 
 #: panel/src/shell/side.tsx:96
+#: panel/src/views/settings/player.tsx:142
 #: src/panel/public/page-now.js:650
 #: src/panel/public/page-settings.js:542
 #: src/panel/public/side.js:105
@@ -835,6 +867,7 @@ msgstr ""
 msgid "Calculation failed"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:129
 #: src/panel/public/page-settings.js:1117
 msgid "Calls"
 msgstr ""
@@ -859,6 +892,8 @@ msgstr ""
 #: panel/src/shell/side.tsx:345
 #: panel/src/views/knowledge/manuals.tsx:167
 #: panel/src/views/knowledge/methods.tsx:860
+#: panel/src/views/settings/model-forms.tsx:313
+#: panel/src/views/settings/model-forms.tsx:464
 #: panel/src/views/todo/todo.tsx:216
 #: panel/src/views/todo/todo.tsx:262
 #: src/panel/public/knowledge-methods.js:380
@@ -958,6 +993,7 @@ msgstr ""
 msgid "Change it under \"Settings → Models\""
 msgstr ""
 
+#: panel/src/views/settings/password.tsx:82
 #: src/panel/public/page-settings.js:936
 msgid "Change password"
 msgstr ""
@@ -1007,19 +1043,23 @@ msgstr ""
 msgid "Clear an area"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:65
 #: src/panel/public/page-settings.js:1092
 msgid "Clear both lines"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:65
 #: src/panel/public/page-settings.js:1092
 msgid "Clear conversation history"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
+#: panel/src/views/settings/records.tsx:99
 #: src/panel/public/page-settings.js:1100
 msgid "Clear {{line}}"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:50
 #: src/panel/public/page-settings.js:1076
 msgid "Cleared"
 msgstr ""
@@ -1048,6 +1088,7 @@ msgstr ""
 msgid "Click that slot in the inventory to see its id."
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:358
 #: src/panel/public/page-settings.js:505
 msgid "Click “Add provider” and fill in the API address and key. Without one it cannot think."
 msgstr ""
@@ -1083,28 +1124,34 @@ msgstr ""
 msgid "Collected into"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:97
 #: src/panel/public/page-settings.js:1086
 msgid "Compact now"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:107
 #: src/panel/public/page-settings.js:1105
 msgid "Compact now: without waiting for the threshold, write the turns before this line's latest stretch (a quarter of the threshold, at least 2 turns) into a handoff note now, replacing them in the history (the original text stays in the log on the Chat page). It uses this line's own model, takes a minute or two and tens of thousands of tokens, and cannot run while this line is in the middle of a turn. Trial write: writes the same way but only shows it to you; nothing is saved and the history stays as it is."
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:68
 #: src/panel/public/page-settings.js:801
 msgid "Compact the history above (tokens)"
 msgstr ""
 
 #: panel/src/shell/side.tsx:542
+#: panel/src/views/settings/game.tsx:34
 #: src/panel/public/page-settings.js:862
 #: src/panel/public/side.js:318
 msgid "Connected"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:68
 #: src/panel/public/page-settings.js:871
 msgid "Connected at"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:38
 #: src/panel/public/page-settings.js:862
 msgid "Connecting"
 msgstr ""
@@ -1124,21 +1171,25 @@ msgid "Connecting…"
 msgstr ""
 
 #. Keep the placeholders: {{message}} {{why}}
+#: panel/src/views/settings/model-forms.tsx:93
 #: src/panel/public/page-settings.js:174
 msgid "Connection failed ({{why}}): {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}} {{why}}
+#: panel/src/views/settings/model-forms.tsx:89
 #: src/panel/public/page-settings.js:173
 msgid "Connection failed ({{why}}): {{message}}. This request carried a small picture (the model is marked as able to see pictures): if it does not actually accept pictures, untick “This model can see pictures” and try again"
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{reply}} {{seconds}}
+#: panel/src/views/settings/model-forms.tsx:81
 #: src/panel/public/page-settings.js:166
 msgid "Connection works: {{seconds}} s, model {{model}}, reply “{{reply}}”"
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{reply}} {{seconds}}
+#: panel/src/views/settings/model-forms.tsx:80
 #: src/panel/public/page-settings.js:166
 msgid "Connection works: {{seconds}} s, model {{model}}, reply “{{reply}}”. The request carried a small picture, and the API accepted it"
 msgstr ""
@@ -1161,6 +1212,7 @@ msgstr ""
 msgid "Contents of {{book}}"
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:133
 #: src/panel/public/page-settings.js:1031
 msgid "Context"
 msgstr ""
@@ -1178,10 +1230,12 @@ msgstr ""
 msgid "Conversation and activity log"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:279
 #: src/panel/public/page-settings.js:732
 msgid "Conversation window (seconds)"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:202
 #: src/panel/public/page-settings.js:435
 msgid "Copy"
 msgstr ""
@@ -1205,6 +1259,7 @@ msgid "Could not change item {{id}} (it is no longer on the list; it may have ju
 msgstr ""
 
 #. Keep the placeholders: {{message}} {{why}}
+#: panel/src/views/settings/model-forms.tsx:146
 #: src/panel/public/page-settings.js:155
 msgid "Could not fetch them ({{why}}): {{message}}. You can type the model name by hand."
 msgstr ""
@@ -1346,14 +1401,17 @@ msgstr ""
 msgid "Crafting table"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:43
 #: src/panel/public/page-settings.js:866
 msgid "Current connection"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:138
 #: src/panel/public/page-settings.js:393
 msgid "Current model"
 msgstr ""
 
+#: panel/src/views/settings/password.tsx:37
 #: src/panel/public/page-settings.js:950
 msgid "Current password"
 msgstr ""
@@ -1366,10 +1424,12 @@ msgstr ""
 msgid "Cut open to see inside"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:137
 #: src/panel/public/page-settings.js:1120
 msgid "Daily limit"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:61
 #: src/panel/public/page-settings.js:800
 msgid "Daily token limit"
 msgstr ""
@@ -1388,6 +1448,7 @@ msgstr ""
 msgid "Day"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:193
 #: src/panel/public/page-settings.js:633
 msgid "Decimals allowed, 0.05 to 1440"
 msgstr ""
@@ -1397,22 +1458,27 @@ msgstr ""
 msgid "Default"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:424
 #: src/panel/public/page-settings.js:267
 msgid "Default 120"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:76
 #: src/panel/public/page-settings.js:802
 msgid "Default 120000. The talk line's history is short anyway; a lower value makes its replies faster."
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:69
 #: src/panel/public/page-settings.js:801
 msgid "Default 240000. How it is measured and compacted is explained below."
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:309
 #: src/panel/public/page-settings.js:742
 msgid "Default prompt filled back in; it takes effect once saved"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:90
 #: src/panel/public/page-settings.js:809
 msgid "Default routine time limit (minutes)"
 msgstr ""
@@ -1422,6 +1488,8 @@ msgstr ""
 #: panel/src/views/build/images.tsx:176
 #: panel/src/views/knowledge/manuals.tsx:206
 #: panel/src/views/knowledge/memory.tsx:84
+#: panel/src/views/settings/models.tsx:218
+#: panel/src/views/settings/models.tsx:264
 #: src/panel/public/page-build.js:340
 #: src/panel/public/page-build.js:489
 #: src/panel/public/page-build.js:642
@@ -1457,16 +1525,19 @@ msgid "Delete the memory note \"{{note}}\"?"
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{provider}}
+#: panel/src/views/settings/models.tsx:207
 #: src/panel/public/page-settings.js:440
 msgid "Delete the model “{{model}}” from “{{provider}}”?"
 msgstr ""
 
 #. Keep the placeholders: {{provider}}
+#: panel/src/views/settings/models.tsx:252
 #: src/panel/public/page-settings.js:471
 msgid "Delete the provider “{{provider}}”? Its API key and its 1 model are deleted with it."
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{provider}}
+#: panel/src/views/settings/models.tsx:253
 #: src/panel/public/page-settings.js:472
 msgid "Delete the provider “{{provider}}”? Its API key and its {{count}} models are deleted with it."
 msgstr ""
@@ -1479,6 +1550,8 @@ msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:201
 #: panel/src/views/knowledge/memory.tsx:81
+#: panel/src/views/settings/models.tsx:211
+#: panel/src/views/settings/models.tsx:259
 #: src/panel/public/page-knowledge.js:54
 #: src/panel/public/page-knowledge.js:164
 #: src/panel/public/page-settings.js:441
@@ -1537,6 +1610,7 @@ msgstr ""
 msgid "Dimension {{dim}}"
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:113
 #: src/panel/public/page-settings.js:1009
 msgid "Dismiss"
 msgstr ""
@@ -1545,6 +1619,8 @@ msgstr ""
 msgid "Display"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:254
+#: panel/src/views/settings/model-forms.tsx:382
 #: src/panel/public/page-settings.js:244
 #: src/panel/public/page-settings.js:304
 msgid "Display name"
@@ -1645,6 +1721,7 @@ msgstr ""
 msgid "Each step ({{n}} calls)"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:34
 #: src/panel/public/page-settings.js:786
 msgid "Each time it is woken is one turn; at this many calls the turn is cut off. Multi-step goals like looking up recipes or finding materials often take dozens; messages that arrive while it works join the same turn. Default 60, at most 500."
 msgstr ""
@@ -1668,6 +1745,8 @@ msgid "Eat"
 msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:188
+#: panel/src/views/settings/models.tsx:193
+#: panel/src/views/settings/models.tsx:245
 #: src/panel/public/page-knowledge.js:154
 #: src/panel/public/page-settings.js:430
 #: src/panel/public/page-settings.js:464
@@ -1675,11 +1754,13 @@ msgid "Edit"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
+#: panel/src/views/settings/models.tsx:306
 #: src/panel/public/page-settings.js:415
 msgid "Edit model: {{model}}"
 msgstr ""
 
 #. Keep the placeholders: {{provider}}
+#: panel/src/views/settings/models.tsx:232
 #: src/panel/public/page-settings.js:463
 msgid "Edit provider: {{provider}}"
 msgstr ""
@@ -1699,6 +1780,7 @@ msgstr ""
 msgid "Empty = all materials"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:263
 #: src/panel/public/page-settings.js:703
 msgid "Empty = anyone can give it work"
 msgstr ""
@@ -1718,6 +1800,8 @@ msgstr ""
 msgid "Empty slot"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:402
+#: panel/src/views/settings/model-forms.tsx:414
 #: src/panel/public/page-settings.js:265
 #: src/panel/public/page-settings.js:266
 msgid "Empty uses the API default"
@@ -1757,6 +1841,7 @@ msgstr ""
 msgid "Error"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:275
 #: src/panel/public/page-settings.js:704
 msgid "Every chat message (uses tokens)"
 msgstr ""
@@ -1812,22 +1897,27 @@ msgid "External outputs"
 msgstr ""
 
 #. Keep the placeholders: {{keys}}
+#: panel/src/views/settings/models.tsx:43
 #: src/panel/public/page-settings.js:339
 msgid "Extra parameters {{keys}}"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:220
 #: src/panel/public/page-settings.js:213
 msgid "Extra request headers"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:294
 #: src/panel/public/page-settings.js:203
 msgid "Extra request headers (JSON object, optional)"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:356
 #: src/panel/public/page-settings.js:278
 msgid "Extra request parameters"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:440
 #: src/panel/public/page-settings.js:321
 msgid "Extra request parameters (JSON object, shallow-merged into the request body, optional)"
 msgstr ""
@@ -1907,6 +1997,7 @@ msgstr ""
 msgid "Feedback book"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:172
 #: src/panel/public/page-settings.js:131
 msgid "Fetch from the API"
 msgstr ""
@@ -2039,15 +2130,19 @@ msgid "Food {{food}}/20"
 msgstr ""
 
 #. Keep the placeholders: {{example}}
+#: panel/src/views/settings/game.tsx:150
+#: panel/src/views/settings/model-forms.tsx:271
 #: src/panel/public/page-settings.js:193
 #: src/panel/public/page-settings.js:884
 msgid "For example {{example}}"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:59
 #: src/panel/public/page-settings.js:580
 msgid "For example: Test server, Production server"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:74
 #: src/panel/public/page-settings.js:581
 msgid "For example: This is the test server. Use materials freely; taking things apart to try them is fine."
 msgstr ""
@@ -2139,6 +2234,7 @@ msgid "Full exterior"
 msgstr ""
 
 #. Keep the placeholders: {{chars}}
+#: panel/src/views/settings/compact.tsx:179
 #: src/panel/public/page-settings.js:1047
 msgid "Full handoff note ({{chars}} characters)"
 msgstr ""
@@ -2182,6 +2278,7 @@ msgstr ""
 msgid "Game"
 msgstr ""
 
+#: panel/src/views/settings/page.tsx:28
 #: src/panel/public/page-settings.js:17
 msgid "Game connection"
 msgstr ""
@@ -2206,6 +2303,7 @@ msgstr ""
 msgid "Gem"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:149
 #: src/panel/public/page-now.js:476
 #: src/panel/public/page-settings.js:565
 msgid "Gets hungry"
@@ -2216,6 +2314,7 @@ msgstr ""
 msgid "Give it an instruction"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:417
 #: src/panel/public/page-settings.js:307
 msgid "Give models that think for a long time more."
 msgstr ""
@@ -2225,14 +2324,17 @@ msgstr ""
 msgid "Go home (/home)"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:146
 #: src/panel/public/page-settings.js:543
 msgid "Go offline"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:179
 #: src/panel/public/page-settings.js:651
 msgid "Go offline by itself when nobody is around and it has nothing to do"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:143
 #: src/panel/public/page-settings.js:542
 msgid "Go online"
 msgstr ""
@@ -2369,12 +2471,15 @@ msgstr ""
 msgid "Helper {{id}}"
 msgstr ""
 
+#: panel/src/views/settings/models-state.ts:122
+#: panel/src/views/settings/models.tsx:87
 #: src/panel/public/page-settings.js:84
 #: src/panel/public/page-settings.js:360
 msgid "Helpers"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
+#: panel/src/views/settings/models-state.ts:131
 #: src/panel/public/page-settings.js:90
 msgid "Helpers now use {{model}}, starting with the next one sent out"
 msgstr ""
@@ -2385,6 +2490,7 @@ msgstr ""
 msgid "Helpers thinking ({{n}}): {{steps}}"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:163
 #: src/panel/public/page-settings.js:451
 msgid "Helpers: in use"
 msgstr ""
@@ -2399,18 +2505,22 @@ msgstr ""
 msgid "Hide materials"
 msgstr ""
 
+#: panel/src/views/settings/page.tsx:30
 #: src/panel/public/page-settings.js:19
 msgid "History and reminders"
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:111
 #: src/panel/public/page-settings.js:1019
 msgid "History changed"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:134
 #: src/panel/public/page-settings.js:837
 msgid "History compaction: what counts is roughly how many tokens the whole request will be the next time this line calls the model (the current figure is under “History and reminders”). It is checked at the end of each turn. When over, it first cuts overlong tool results in earlier turns and drops stale state, without calling the model; if it is still over 70%, it calls the model once to write the earlier events into a handoff note, keeping the latest quarter as it is. Writing the note takes a minute or two and tens of thousands of tokens, so do not set the threshold too low."
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:111
 #: src/panel/public/page-settings.js:1019
 msgid "History unchanged"
 msgstr ""
@@ -2441,6 +2551,7 @@ msgstr ""
 msgid "Hotbar"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:67
 #: src/panel/public/page-settings.js:616
 msgid "House rules"
 msgstr ""
@@ -2454,6 +2565,7 @@ msgstr ""
 msgid "How much to show"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:305
 #: src/panel/public/page-settings.js:759
 msgid "How the talk line speaks"
 msgstr ""
@@ -2463,6 +2575,7 @@ msgstr ""
 msgid "How this thing is written in the record"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:131
 #: src/panel/public/page-settings.js:902
 msgid "How to reach the game (bridge)"
 msgstr ""
@@ -2483,6 +2596,7 @@ msgstr ""
 msgid "Hunger {{food}} / 20"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:235
 #: src/panel/public/page-settings.js:720
 msgid "Identity and who it listens to"
 msgstr ""
@@ -2554,6 +2668,7 @@ msgstr ""
 msgid "In this turn"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:161
 #: src/panel/public/page-settings.js:450
 msgid "In use"
 msgstr ""
@@ -2583,10 +2698,12 @@ msgstr ""
 msgid "Input failed the checks"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:62
 #: src/panel/public/page-settings.js:800
 msgid "Input plus output, for both lines and the helpers together. 0 means no limit."
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:62
 #: src/panel/public/page-settings.js:800
 msgid "Input plus output. 0 means no limit."
 msgstr ""
@@ -2596,6 +2713,7 @@ msgstr ""
 msgid "Input rejected"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:131
 #: src/panel/public/page-settings.js:1118
 msgid "Input tokens"
 msgstr ""
@@ -2614,6 +2732,7 @@ msgid "Inventory"
 msgstr ""
 
 #: panel/src/shell/side.tsx:174
+#: panel/src/views/settings/player.tsx:148
 #: src/panel/public/page-now.js:474
 #: src/panel/public/page-settings.js:565
 #: src/panel/public/side.js:138
@@ -2625,6 +2744,7 @@ msgstr ""
 msgid "Isometric"
 msgstr ""
 
+#: panel/src/views/settings/models-state.ts:113
 #: src/panel/public/page-settings.js:68
 msgid "It"
 msgstr ""
@@ -2718,6 +2838,7 @@ msgstr ""
 msgid "It remembers {{n}} notes"
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:87
 #: src/panel/public/page-settings.js:1004
 msgid "It returns only once the model finishes writing, usually in a minute or two. You can go to another page meanwhile; the result stays here."
 msgstr ""
@@ -2798,6 +2919,7 @@ msgstr ""
 msgid "Just sent out"
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:131
 #: src/panel/public/page-settings.js:1030
 msgid "Kept as is"
 msgstr ""
@@ -2825,6 +2947,7 @@ msgstr ""
 msgid "L"
 msgstr ""
 
+#: panel/src/views/settings/language.tsx:35
 #: src/panel/public/page-settings.js:682
 msgid "Language"
 msgstr ""
@@ -2901,6 +3024,8 @@ msgstr ""
 msgid "Limit"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:124
+#: panel/src/views/settings/page.tsx:27
 #: src/panel/public/page-settings.js:16
 #: src/panel/public/page-settings.js:832
 msgid "Limits"
@@ -2938,6 +3063,11 @@ msgstr ""
 #: panel/src/views/build/images.tsx:142
 #: panel/src/views/build/structures.tsx:124
 #: panel/src/views/knowledge/common.tsx:16
+#: panel/src/views/settings/game.tsx:180
+#: panel/src/views/settings/limits.tsx:153
+#: panel/src/views/settings/models.tsx:333
+#: panel/src/views/settings/player.tsx:346
+#: panel/src/views/settings/records.tsx:189
 #: panel/src/views/todo/page.tsx:55
 #: src/panel/public/helpers.js:92
 #: src/panel/public/knowledge-guide.js:153
@@ -2966,6 +3096,7 @@ msgstr ""
 msgid "Long rod"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:100
 #: src/panel/public/page-settings.js:815
 msgid "Longest time a routine can ask for (minutes)"
 msgstr ""
@@ -3101,18 +3232,22 @@ msgstr ""
 msgid "Materials needed"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:83
 #: src/panel/public/page-settings.js:804
 msgid "Max length of one tool result (characters)"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:51
 #: src/panel/public/page-settings.js:794
 msgid "Max model calls per helper"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:33
 #: src/panel/public/page-settings.js:784
 msgid "Max model calls per turn"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:79
 #: src/panel/public/page-settings.js:803
 msgid "Max total memory length (characters)"
 msgstr ""
@@ -3127,6 +3262,7 @@ msgstr ""
 msgid "Memory"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:244
 #: src/panel/public/page-settings.js:725
 msgid "Mentioning any of these in chat also counts as calling it."
 msgstr ""
@@ -3136,6 +3272,7 @@ msgstr ""
 msgid "Methods, first choice first"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:192
 #: src/panel/public/page-settings.js:633
 msgid "Minutes before going offline"
 msgstr ""
@@ -3177,14 +3314,17 @@ msgstr ""
 msgid "Model in use"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:156
 #: src/panel/public/page-settings.js:158
 msgid "Model name"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:164
 #: src/panel/public/page-settings.js:129
 msgid "Model name, as in the provider's docs, or fetched from the API"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:341
 #: src/panel/public/page-settings.js:503
 msgid "Model providers"
 msgstr ""
@@ -3210,11 +3350,13 @@ msgstr ""
 msgid "Model: {{model}}"
 msgstr ""
 
+#: panel/src/views/settings/page.tsx:25
 #: src/panel/public/page-settings.js:14
 msgid "Models"
 msgstr ""
 
 #. Keep the placeholders: {{count}}
+#: panel/src/views/settings/models.tsx:294
 #: src/panel/public/page-settings.js:492
 msgid "Models ({{count}})"
 msgstr ""
@@ -3236,11 +3378,13 @@ msgid "Multiblock structures"
 msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:98
+#: panel/src/views/settings/player.tsx:52
 #: src/panel/public/page-knowledge.js:140
 #: src/panel/public/page-settings.js:612
 msgid "Name"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:238
 #: src/panel/public/page-settings.js:724
 msgid "Name (player name in the game)"
 msgstr ""
@@ -3275,10 +3419,12 @@ msgstr ""
 msgid "New note"
 msgstr ""
 
+#: panel/src/views/settings/password.tsx:47
 #: src/panel/public/page-settings.js:950
 msgid "New password (at least 8 characters)"
 msgstr ""
 
+#: panel/src/views/settings/password.tsx:58
 #: src/panel/public/page-settings.js:950
 msgid "New password again"
 msgstr ""
@@ -3292,6 +3438,7 @@ msgstr ""
 msgid "Night"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:287
 #: src/panel/public/page-settings.js:206
 msgid "No URL or key needed: the brain calls the model through Claude Code on this machine, using the Claude subscription that the system user running the brain is signed in with (run claude auth login as that user first)."
 msgstr ""
@@ -3329,6 +3476,7 @@ msgstr ""
 msgid "No file chosen yet."
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:66
 #: src/panel/public/page-settings.js:989
 msgid "No handoff note was written: there were no turns to replace before the latest stretch, or no part of it got written (only overlong tool results in earlier turns were tidied)."
 msgstr ""
@@ -3346,6 +3494,7 @@ msgstr ""
 msgid "No key"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:137
 #: src/panel/public/page-settings.js:1120
 msgid "No limit (set under “Limits”)"
 msgstr ""
@@ -3374,6 +3523,7 @@ msgstr ""
 msgid "No model chosen yet"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:358
 #: src/panel/public/page-settings.js:505
 msgid "No model provider yet"
 msgstr ""
@@ -3389,6 +3539,7 @@ msgstr ""
 msgid "No model set up yet"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:134
 #: src/panel/public/page-settings.js:382
 msgid "No models to choose from yet: add a provider and a model for it below. Until then it cannot think."
 msgstr ""
@@ -3398,6 +3549,7 @@ msgstr ""
 msgid "No multiblock machine has these words in its name."
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:63
 #: src/panel/public/page-settings.js:586
 msgid "No name yet"
 msgstr ""
@@ -3426,6 +3578,7 @@ msgstr ""
 msgid "No records."
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:156
 #: src/panel/public/page-settings.js:1134
 msgid "No reminders right now."
 msgstr ""
@@ -3440,6 +3593,7 @@ msgstr ""
 msgid "No tasks"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:36
 #: src/panel/public/page-settings.js:862
 msgid "No token file configured yet, so not connecting"
 msgstr ""
@@ -3449,6 +3603,7 @@ msgstr ""
 msgid "No valid target"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:86
 #: src/panel/public/page-settings.js:879
 msgid "Nobody"
 msgstr ""
@@ -3476,6 +3631,7 @@ msgstr ""
 msgid "Node / shared group"
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:129
 #: src/panel/public/page-settings.js:1028
 msgid "None"
 msgstr ""
@@ -3531,6 +3687,7 @@ msgstr ""
 msgid "Not called yet"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:68
 #: src/panel/public/page-settings.js:388
 msgid "Not chosen yet"
 msgstr ""
@@ -3557,10 +3714,12 @@ msgstr ""
 msgid "Not connected to the game; schematics are stored on the game server, so it cannot be read now. ({{message}})"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:136
 #: src/panel/public/page-settings.js:564
 msgid "Not connected to the game; the buttons below cannot be used for now."
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:39
 #: src/panel/public/page-settings.js:862
 msgid "Not connected; retrying automatically"
 msgstr ""
@@ -3589,6 +3748,7 @@ msgstr ""
 msgid "Not seen yet"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:286
 #: src/panel/public/page-settings.js:490
 msgid "Not set"
 msgstr ""
@@ -3597,6 +3757,7 @@ msgstr ""
 msgid "Not set up yet"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:282
 #: src/panel/public/page-settings.js:187
 msgid "Not set yet"
 msgstr ""
@@ -3617,10 +3778,12 @@ msgstr ""
 msgid "Not thinking right now; when the tasks it started ({{tasks}}) end, it is woken by itself and carries on."
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:72
 #: src/panel/public/page-settings.js:990
 msgid "Not written; a real compaction would drop those turns and leave a sentence in the note saying so."
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:71
 #: src/panel/public/page-settings.js:990
 msgid "Not written; those turns were dropped (the note says so in one sentence)."
 msgstr ""
@@ -3651,6 +3814,7 @@ msgstr ""
 msgid "Note left when it stopped"
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:148
 #: src/panel/public/page-settings.js:1038
 msgid "Note length"
 msgstr ""
@@ -3705,6 +3869,7 @@ msgstr ""
 msgid "Nothing to do on the todo list."
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:64
 #: src/panel/public/page-settings.js:988
 msgid "Nothing to replace: there are no turns before the latest stretch."
 msgstr ""
@@ -3722,6 +3887,7 @@ msgstr ""
 msgid "Now"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:202
 #: src/panel/public/page-settings.js:656
 msgid "Now: nobody is around, and it has gone offline by itself."
 msgstr ""
@@ -3739,6 +3905,7 @@ msgstr ""
 msgid "Off"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:130
 #: src/panel/public/page-settings.js:559
 msgid "Offline"
 msgstr ""
@@ -3748,10 +3915,12 @@ msgstr ""
 msgid "Offline (your choice)"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:125
 #: src/panel/public/page-settings.js:556
 msgid "Offline: nobody was around, so it went offline by itself (“Automatic presence” is on). It comes back when someone joins, you send an instruction, or a reminder is due."
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:129
 #: src/panel/public/page-settings.js:558
 msgid "Offline: you took it offline. It does not come back by itself when someone joins."
 msgstr ""
@@ -3765,6 +3934,7 @@ msgstr ""
 msgid "On the cursor: {{name}} ×{{n}}"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:433
 #: src/panel/public/page-settings.js:314
 msgid "On: the pictures it looks at (sketches of the world and of drafts, pictures you upload) are really sent to it. Off: it gets only text descriptions. Pictures cost much more than text; if the model does not actually accept pictures, “Test connection” reports it."
 msgstr ""
@@ -3779,6 +3949,7 @@ msgstr ""
 msgid "One of the methods is no longer in the current recipe book"
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:169
 #: src/panel/public/page-settings.js:1045
 msgid "One part was not written"
 msgstr ""
@@ -3794,10 +3965,12 @@ msgid "Online"
 msgstr ""
 
 #. Keep the placeholders: {{dimension}} {{pos}}
+#: panel/src/views/settings/player.tsx:138
 #: src/panel/public/page-settings.js:564
 msgid "Online at {{pos}} ({{dimension}})"
 msgstr ""
 
+#: panel/src/views/settings/language.tsx:37
 #: src/panel/public/page-settings.js:686
 msgid "Only for this browser. Changing it reloads the page."
 msgstr ""
@@ -3881,6 +4054,7 @@ msgstr ""
 msgid "Optional."
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:392
 #: src/panel/public/page-settings.js:264
 msgid "Optional; when empty, the model name is shown"
 msgstr ""
@@ -3913,15 +4087,18 @@ msgstr ""
 msgid "Output container (x y z)"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:395
 #: src/panel/public/page-settings.js:305
 msgid "Output limit (tokens)"
 msgstr ""
 
 #. Keep the placeholders: {{tokens}}
+#: panel/src/views/settings/models.tsx:41
 #: src/panel/public/page-settings.js:337
 msgid "Output limit {{tokens}}"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:306
 #: src/panel/public/page-settings.js:252
 msgid "Output limit, temperature and thinking settings belong to each model: set them on the model after adding it."
 msgstr ""
@@ -3930,6 +4107,7 @@ msgstr ""
 msgid "Output slot"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:136
 #: src/panel/public/page-settings.js:1119
 msgid "Output tokens"
 msgstr ""
@@ -3944,6 +4122,7 @@ msgstr ""
 msgid "Overworld"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:254
 #: src/panel/public/page-settings.js:726
 msgid "Owners"
 msgstr ""
@@ -3964,6 +4143,7 @@ msgstr ""
 msgid "Panel"
 msgstr ""
 
+#: panel/src/views/settings/language.tsx:37
 #: src/panel/public/page-settings.js:686
 msgid "Panel language"
 msgstr ""
@@ -3972,6 +4152,8 @@ msgstr ""
 msgid "Panel only"
 msgstr ""
 
+#: panel/src/views/settings/page.tsx:29
+#: panel/src/views/settings/password.tsx:33
 #: src/panel/public/page-settings.js:18
 #: src/panel/public/page-settings.js:948
 msgid "Panel password"
@@ -3982,10 +4164,13 @@ msgstr ""
 msgid "Password"
 msgstr ""
 
+#: panel/src/views/settings/password.tsx:27
 #: src/panel/public/page-settings.js:944
 msgid "Password changed; sign-ins elsewhere are no longer valid"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:305
+#: panel/src/views/settings/player.tsx:319
 #: src/panel/public/page-settings.js:738
 #: src/panel/public/page-settings.js:759
 msgid "Persona prompt"
@@ -4028,10 +4213,12 @@ msgstr ""
 msgid "Plate"
 msgstr ""
 
+#: panel/src/views/settings/page.tsx:26
 #: src/panel/public/page-settings.js:15
 msgid "Player"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:86
 #: src/panel/public/page-settings.js:879
 msgid "Players online"
 msgstr ""
@@ -4040,6 +4227,7 @@ msgstr ""
 msgid "Plus the model's decisions"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:134
 #: src/panel/public/page-settings.js:909
 msgid "Port"
 msgstr ""
@@ -4111,6 +4299,7 @@ msgstr ""
 msgid "Published as the schematic {{name}}"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:450
 #: src/panel/public/page-settings.js:323
 msgid "Put thinking settings here, written as the provider's docs say, for example {\"reasoning_effort\": \"high\"} or {\"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 2048}}."
 msgstr ""
@@ -4170,6 +4359,7 @@ msgstr ""
 msgid "Read-only"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:71
 #: src/panel/public/page-settings.js:872
 msgid "Reason"
 msgstr ""
@@ -4235,10 +4425,12 @@ msgid "Relies on supply or discharge outside the graph"
 msgstr ""
 
 #. Keep the placeholders: {{count}}
+#: panel/src/views/settings/records.tsx:149
 #: src/panel/public/page-settings.js:1128
 msgid "Reminders ({{count}})"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:175
 #: src/panel/public/page-settings.js:1145
 msgid "Remove"
 msgstr ""
@@ -4266,6 +4458,7 @@ msgid ""
 msgstr ""
 
 #. Keep the placeholders: {{note}}
+#: panel/src/views/settings/records.tsx:171
 #: src/panel/public/page-settings.js:1146
 msgid ""
 "Remove this reminder?\n"
@@ -4273,6 +4466,7 @@ msgid ""
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:533
+#: panel/src/views/settings/records.tsx:172
 #: src/panel/public/knowledge-methods.js:181
 #: src/panel/public/page-settings.js:1147
 msgid "Removed"
@@ -4285,6 +4479,7 @@ msgstr ""
 msgid "Remove…"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:240
 #: src/panel/public/page-settings.js:724
 msgid "Renaming means a different player: the one with the old name stays in the game, so take it offline first."
 msgstr ""
@@ -4305,10 +4500,12 @@ msgstr ""
 msgid "Reopen: not done yet"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:94
 #: src/panel/public/page-settings.js:1086
 msgid "Replace the turns before the latest stretch with a handoff note now"
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:120
 #: src/panel/public/page-settings.js:1023
 msgid "Replaced with the note"
 msgstr ""
@@ -4335,6 +4532,7 @@ msgid "Request failed ({{status}})"
 msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:206
+#: panel/src/views/settings/player.tsx:316
 #: src/panel/public/page-knowledge.js:161
 #: src/panel/public/page-settings.js:740
 msgid "Restore default"
@@ -4474,6 +4672,7 @@ msgstr ""
 msgid "Running tools"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:125
 #: src/panel/public/page-settings.js:833
 msgid "Safeguards against it running away or spending too much. Changes apply at once, with no restart."
 msgstr ""
@@ -4482,11 +4681,13 @@ msgstr ""
 msgid "Said by the program"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:106
 #: src/panel/public/page-settings.js:351
 msgid "Same as the talk line"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
+#: panel/src/views/settings/models.tsx:106
 #: src/panel/public/page-settings.js:351
 msgid "Same as the talk line (now {{model}})"
 msgstr ""
@@ -4515,6 +4716,14 @@ msgstr ""
 #: panel/src/views/knowledge/manuals.tsx:164
 #: panel/src/views/knowledge/memory.tsx:73
 #: panel/src/views/knowledge/methods.tsx:857
+#: panel/src/views/settings/language.tsx:54
+#: panel/src/views/settings/limits.tsx:140
+#: panel/src/views/settings/model-forms.tsx:310
+#: panel/src/views/settings/model-forms.tsx:458
+#: panel/src/views/settings/player.tsx:85
+#: panel/src/views/settings/player.tsx:205
+#: panel/src/views/settings/player.tsx:290
+#: panel/src/views/settings/player.tsx:332
 #: panel/src/views/todo/todo.tsx:206
 #: src/panel/public/knowledge-methods.js:379
 #: src/panel/public/page-knowledge.js:47
@@ -4531,30 +4740,40 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:167
 #: src/panel/public/page-settings.js:885
 msgid "Save and reconnect"
 msgstr ""
 
 #: panel/src/views/knowledge/memory.tsx:67
+#: panel/src/views/settings/model-forms.tsx:230
+#: panel/src/views/settings/model-forms.tsx:372
 #: src/panel/public/page-knowledge.js:48
 #: src/panel/public/page-settings.js:234
 #: src/panel/public/page-settings.js:296
 msgid "Saved"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:118
 #: src/panel/public/page-settings.js:890
 msgid "Saved; connecting with the new settings"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:40
 #: src/panel/public/page-settings.js:595
 msgid "Saved; it sees the new version from the next turn"
 msgstr ""
 
+#: panel/src/views/settings/language.tsx:27
+#: panel/src/views/settings/player.tsx:302
 #: src/panel/public/page-settings.js:674
 #: src/panel/public/page-settings.js:750
 msgid "Saved; takes effect from the next turn"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:112
+#: panel/src/views/settings/player.tsx:171
+#: panel/src/views/settings/player.tsx:222
 #: src/panel/public/page-settings.js:640
 #: src/panel/public/page-settings.js:711
 #: src/panel/public/page-settings.js:823
@@ -4656,6 +4875,7 @@ msgstr ""
 msgid "Seen, not handled"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:40
 #: src/panel/public/page-settings.js:336
 msgid "Sees pictures"
 msgstr ""
@@ -4673,15 +4893,18 @@ msgstr ""
 msgid "Sent to the talk line by the work line"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:250
 #: src/panel/public/page-settings.js:702
 msgid "Separated by spaces, for example: alu lulu"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:79
 #: src/panel/public/page-settings.js:875
 msgid "Server"
 msgstr ""
 
 #. Keep the placeholders: {{masked}}
+#: panel/src/views/settings/model-forms.tsx:282
 #: src/panel/public/page-settings.js:187
 msgid "Set ({{masked}}); leave empty to keep it"
 msgstr ""
@@ -4693,10 +4916,12 @@ msgstr ""
 msgid "Set by itself"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:164
 #: src/panel/public/page-settings.js:1143
 msgid "Set by the talk line"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:164
 #: src/panel/public/page-settings.js:1143
 msgid "Set by the work line"
 msgstr ""
@@ -4709,16 +4934,19 @@ msgid "Set by you"
 msgstr ""
 
 #. Keep the placeholders: {{masked}}
+#: panel/src/views/settings/models.tsx:282
 #: src/panel/public/page-settings.js:490
 msgid "Set {{masked}}"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:105
 #: src/panel/public/page-settings.js:547
 msgid "Setting applied"
 msgstr ""
 
 #: panel/src/shell/route.ts:13
-#: panel/src/views/settings/page.tsx:8
+#: panel/src/views/settings/page.tsx:66
+#: panel/src/views/settings/page.tsx:67
 #: src/panel/public/app.js:31
 #: src/panel/public/app.js:50
 #: src/panel/public/page-settings.js:1179
@@ -4763,6 +4991,7 @@ msgstr ""
 msgid "Show up to layer"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:268
 #: src/panel/public/page-settings.js:487
 msgid "Sign-in"
 msgstr ""
@@ -4842,6 +5071,7 @@ msgstr ""
 msgid "Stale: {{what}}"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:47
 #: src/panel/public/page-settings.js:868
 msgid "State"
 msgstr ""
@@ -4997,6 +5227,7 @@ msgid "Switched on"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
+#: panel/src/views/settings/models-state.ts:132
 #: src/panel/public/page-settings.js:92
 msgid "Switched to {{model}}; takes effect from the next turn"
 msgstr ""
@@ -5048,10 +5279,12 @@ msgstr ""
 msgid "Talk line"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:75
 #: src/panel/public/page-settings.js:802
 msgid "Talk line: compact the history above (tokens)"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:43
 #: src/panel/public/page-settings.js:789
 msgid "Talk line: max model calls per turn"
 msgstr ""
@@ -5100,23 +5333,29 @@ msgstr ""
 msgid "Task progress has not moved for {{duration}}; it may be stuck. {{phase}}"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:405
 #: src/panel/public/page-settings.js:306
 msgid "Temperature"
 msgstr ""
 
 #. Keep the placeholders: {{value}}
+#: panel/src/views/settings/models.tsx:42
 #: src/panel/public/page-settings.js:338
 msgid "Temperature {{value}}"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:190
 #: src/panel/public/page-settings.js:424
 msgid "Test"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:461
 #: src/panel/public/page-settings.js:284
 msgid "Test connection"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:467
+#: panel/src/views/settings/models.tsx:220
 #: src/panel/public/page-settings.js:285
 #: src/panel/public/page-settings.js:425
 msgid "Testing…"
@@ -5144,19 +5383,23 @@ msgstr ""
 msgid "The AI player's status and navigation"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:140
 #: src/panel/public/page-settings.js:151
 msgid "The API lists 1 model: click the box to pick it, or type a few letters to filter."
 msgstr ""
 
 #. Keep the placeholders: {{count}}
+#: panel/src/views/settings/model-forms.tsx:141
 #: src/panel/public/page-settings.js:152
 msgid "The API lists {{count}} models: click the box to pick one, or type a few letters to filter."
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:138
 #: src/panel/public/page-settings.js:149
 msgid "The API returned an empty list; type the name in by hand."
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:268
 #: src/panel/public/page-settings.js:487
 msgid "The Claude subscription of Claude Code on this machine"
 msgstr ""
@@ -5211,10 +5454,12 @@ msgstr ""
 msgid "The browser does not recognize this file as an image"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:64
 #: src/panel/public/page-settings.js:1092
 msgid "The conversation history it remembers"
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:185
 #: src/panel/public/page-settings.js:1048
 msgid "The draft it made before writing the note"
 msgstr ""
@@ -5236,6 +5481,7 @@ msgid "The guide has no such page ({{path}})"
 msgstr ""
 
 #. Keep the placeholders: {{host}}
+#: panel/src/views/settings/game.tsx:164
 #: src/panel/public/page-settings.js:924
 msgid "The host it connects to is {{host}}; it can only be changed in config.json or an environment variable."
 msgstr ""
@@ -5279,6 +5525,7 @@ msgstr ""
 msgid "The model is not thinking: the body finishes the task by itself and wakes it when done."
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:180
 #: src/panel/public/page-settings.js:130
 #: src/panel/public/page-settings.js:144
 msgid "The model name sent to the API."
@@ -5314,6 +5561,7 @@ msgstr ""
 msgid "The panel does not know this kind yet: it is listed as the brain gives it and can only be removed."
 msgstr ""
 
+#: panel/src/views/settings/password.tsx:76
 #: src/panel/public/page-settings.js:952
 msgid "The panel is plain HTTP: fine on a home LAN. To reach it over a network you do not trust, use an SSH tunnel or a reverse proxy with HTTPS; do not expose this port to the internet."
 msgstr ""
@@ -5323,10 +5571,12 @@ msgstr ""
 msgid "The part of an ore dictionary name before the material: the plate in plateSteel, stick, screw, wireGt01."
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:89
 #: src/panel/public/page-settings.js:362
 msgid "The part of its mind the talk line sends off to think about one thing (looking things up, designing a building); up to 3 think at once. With “Same as the talk line” they follow whatever the talk line uses. A change applies from the next helper sent out."
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:52
 #: src/panel/public/page-settings.js:796
 msgid "The part of its mind the talk line sends off to think about one thing. At this many calls it gets one more, without tools, to write up what it found as the reply it hands back. Tracing recipes layer by layer or designing a building takes twenty or thirty steps. Default 40."
 msgstr ""
@@ -5340,10 +5590,12 @@ msgstr ""
 msgid "The part of the talk line's mind sent off to think about one thing: it only looks things up and changes nothing, then hands back to the talk line"
 msgstr ""
 
+#: panel/src/views/settings/password.tsx:71
 #: src/panel/public/page-settings.js:951
 msgid "The password is kept in config.json in the data directory. If you forget it, edit panel.password in that file and restart the brain. After a change, sign-ins in all other browsers stop working; this browser stays signed in."
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:137
 #: src/panel/public/page-settings.js:911
 msgid "The port the body (mod) listens on, set in config/aiplayer/aiplayer.json on the game server (bridgePort). The default on a production server is 25590."
 msgstr ""
@@ -5409,10 +5661,12 @@ msgstr ""
 msgid "The talk line has not sent out a helper yet. When it needs to look into something that takes many steps, or to design a building, it can send part of its mind off to think; what the helper hands back wakes it up."
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:44
 #: src/panel/public/page-settings.js:789
 msgid "The talk line only talks and looks things up, so its turns are short anyway. Default 20."
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:128
 #: src/panel/public/page-settings.js:378
 msgid "The talk line should answer fast and the work line should think deeply: pick a model for each, or the same one for both. A change applies from the next turn, with no restart. You can also switch on the cards in the status area on the left."
 msgstr ""
@@ -5431,6 +5685,7 @@ msgstr ""
 msgid "The task the talk line gave it (full text)"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:160
 #: src/panel/public/page-settings.js:921
 msgid "The token currently comes straight from the environment variable AIPLAYER_BRIDGE_TOKEN; the token file is not used."
 msgstr ""
@@ -5439,6 +5694,7 @@ msgstr ""
 msgid "The two lines went back and forth too many times with no news from outside: this one only went into the other line's background and did not wake it"
 msgstr ""
 
+#: panel/src/views/settings/password.tsx:22
 #: src/panel/public/page-settings.js:941
 msgid "The two new passwords do not match"
 msgstr ""
@@ -5449,10 +5705,12 @@ msgid "The upstream solver used supply or discharge from outside the graph. Reac
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{value}}
+#: panel/src/views/settings/game.tsx:100
 #: src/panel/public/page-settings.js:900
 msgid "The value in use comes from the environment variable {{name}}: {{value}}. A value changed here only takes effect once that variable is removed."
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:84
 #: src/panel/public/page-settings.js:804
 msgid "The values its programs return are cut to this length too."
 msgstr ""
@@ -5591,6 +5849,7 @@ msgstr ""
 msgid "This method is no longer in the current recipe book"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:430
 #: src/panel/public/page-settings.js:311
 msgid "This model can see pictures"
 msgstr ""
@@ -5622,6 +5881,7 @@ msgstr ""
 msgid "This picture could not be drawn; try another view or reload the page."
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:300
 #: src/panel/public/page-settings.js:493
 msgid "This provider has no models yet."
 msgstr ""
@@ -5642,6 +5902,7 @@ msgstr ""
 msgid "This sentence always appears in the manual index it is given, and it decides from it whether to open this manual."
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:44
 #: src/panel/public/page-settings.js:604
 msgid "This server"
 msgstr ""
@@ -5680,6 +5941,7 @@ msgstr ""
 msgid "This version of the brain cannot read the contents of a schematic yet."
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:158
 #: src/panel/public/page-settings.js:1041
 msgid "Tidied first"
 msgstr ""
@@ -5690,6 +5952,7 @@ msgstr ""
 msgid "Tier {{tier}}"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:417
 #: src/panel/public/page-settings.js:307
 msgid "Timeout (seconds)"
 msgstr ""
@@ -5709,6 +5972,7 @@ msgstr ""
 msgid "Tip"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:384
 #: src/panel/public/page-settings.js:304
 msgid "To keep two sets of settings for the same model (say, with thinking on and off) and compare them, tell them apart by this name."
 msgstr ""
@@ -5734,6 +5998,7 @@ msgstr ""
 msgid "Todo list"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:144
 #: src/panel/public/page-settings.js:917
 msgid "Token file path"
 msgstr ""
@@ -5744,6 +6009,7 @@ msgid "Told {{id}} to stop"
 msgstr ""
 
 #: panel/src/shell/side.tsx:90
+#: panel/src/views/settings/player.tsx:145
 #: src/panel/public/page-settings.js:543
 #: src/panel/public/side.js:103
 msgid "Took it offline"
@@ -5760,6 +6026,7 @@ msgid "Tool problem"
 msgstr ""
 
 #. Keep the placeholders: {{after}} {{before}} {{results}} {{states}}
+#: panel/src/views/settings/compact.tsx:159
 #: src/panel/public/page-settings.js:1042
 msgid "Tool results cut: {{results}}; stale state blocks removed: {{states}}; history {{before}} → {{after}} characters"
 msgstr ""
@@ -5791,6 +6058,7 @@ msgstr ""
 msgid "Top-down view of the ground around it"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:88
 #: src/panel/public/page-settings.js:1085
 msgid "Trial write"
 msgstr ""
@@ -5985,6 +6253,7 @@ msgstr ""
 msgid "Upstream total EU/t: {{total}} (in Build mode, the nameplate value); the actual average and the full-speed demand of whole machines are listed separately."
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:126
 #: src/panel/public/page-settings.js:1115
 msgid "Usage today"
 msgstr ""
@@ -5994,6 +6263,7 @@ msgstr ""
 msgid "Use an item"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:179
 #: src/panel/public/page-settings.js:423
 msgid "Use this"
 msgstr ""
@@ -6013,10 +6283,12 @@ msgstr ""
 msgid "Uses the game textures (for blocks that have them). The other views are sketches the brain draws, which is what it sees itself."
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:312
 #: src/panel/public/page-settings.js:739
 msgid "Using a custom prompt"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:311
 #: src/panel/public/page-settings.js:739
 msgid "Using the default prompt"
 msgstr ""
@@ -6110,10 +6382,12 @@ msgstr ""
 msgid "Waiting on…"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:165
 #: src/panel/public/page-settings.js:1143
 msgid "Wakes the talk line when due"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:165
 #: src/panel/public/page-settings.js:1143
 msgid "Wakes the work line when due"
 msgstr ""
@@ -6208,6 +6482,7 @@ msgstr ""
 msgid "What players said, what it said, and what you said on the panel"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:68
 #: src/panel/public/page-settings.js:1095
 msgid "What the model saw each turn, which tools it called and what came back are all kept in the history and used again the next turn. When it gets too long, the earlier part is written into a handoff note automatically (the original record stays in the log on the Chat page). If the API keeps returning errors after you switch providers, try clearing it."
 msgstr ""
@@ -6242,26 +6517,32 @@ msgid "What woke this turn"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/settings/language.tsx:45
 #: src/panel/public/page-settings.js:687
 msgid "What {{name}} reads and says: its prompts, manuals, tool results and game names."
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:267
 #: src/panel/public/page-settings.js:728
 msgid "When it answers chat"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:101
 #: src/panel/public/page-settings.js:815
 msgid "When it starts a routine it can ask for more time, up to this. Default 720 (12 hours)."
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:274
 #: src/panel/public/page-settings.js:704
 msgid "When its name is called, or someone just talked to it"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:256
 #: src/panel/public/page-settings.js:726
 msgid "When not empty, only players on the list can give it orders; anyone else's words are only background to it."
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:198
 #: src/panel/public/page-settings.js:654
 msgid "When on: once there have been no real players on the server (other bots do not count) and nothing on its hands (neither line thinking, nothing queued, no tasks or routines) for this many minutes, it goes offline by itself. When a real player joins, you send an instruction from the panel, or one of its reminders is due, it comes back by itself and handles that as usual. Clicking “Go offline” yourself is different: it stays offline even when someone arrives, until you click “Go online”."
 msgstr ""
@@ -6341,14 +6622,17 @@ msgstr ""
 msgid "Which methods come first when no more specific rule applies. There is only one of these."
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:125
 #: src/panel/public/page-settings.js:374
 msgid "Which model each line and the helpers use"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:125
 #: src/panel/public/page-settings.js:374
 msgid "Which model each line uses"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:125
 #: src/panel/public/page-settings.js:374
 msgid "Which model it uses"
 msgstr ""
@@ -6363,6 +6647,7 @@ msgstr ""
 msgid "Which recipe to use for a thing. Recipe numbers change when the recipe book is re-exported, so it records what the recipe looks like and matches it back to the current number when it is used; ones that no longer match are marked stale."
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:46
 #: src/panel/public/page-settings.js:607
 msgid "Which server this brain is connected to. With two panels open at once (say one for the test server and one for production), this is how you tell them apart: the name shows at the top left and on the browser tab; a name with “prod” in it is red, one with “test” in it is green."
 msgstr ""
@@ -6400,6 +6685,7 @@ msgid "Who"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/settings/player.tsx:323
 #: src/panel/public/page-settings.js:765
 msgid "Who it is, how it talks, its boundaries. The work line does not talk to players and has no use for this part. How to do each kind of job goes in “Knowledge → Manuals”. {{name}} in the prompt is replaced with its name."
 msgstr ""
@@ -6472,10 +6758,12 @@ msgstr ""
 msgid "Work line report"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:68
 #: src/panel/public/page-settings.js:801
 msgid "Work line: compact the history above (tokens)"
 msgstr ""
 
+#: panel/src/views/settings/limits.tsx:33
 #: src/panel/public/page-settings.js:784
 msgid "Work line: max model calls per turn"
 msgstr ""
@@ -6499,6 +6787,7 @@ msgid "Write coordinates as three integers, for example -510 70 84"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/settings/player.tsx:326
 #: src/panel/public/page-settings.js:766
 msgid "Write here only what applies at all times: who it is, how it talks, its boundaries. How to do each kind of job goes in “Knowledge → Manuals”, which it looks up when it does that kind of work. {{name}} in the prompt is replaced with its name; the manual index, name, aliases, owner list and memory are appended by the program, so leave them out."
 msgstr ""
@@ -6508,18 +6797,22 @@ msgstr ""
 msgid "Write one"
 msgstr ""
 
+#: panel/src/views/settings/records.tsx:85
 #: src/panel/public/page-settings.js:1085
 msgid "Write without swapping it in: the history stays as it is, and you see what it would write"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:284
 #: src/panel/public/page-settings.js:202
 msgid "Write-only: once saved, only a mask is shown here."
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:139
 #: src/panel/public/page-settings.js:1033
 msgid "Writing the note"
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:63
 #: src/panel/public/page-settings.js:987
 msgid "Written and swapped into the history."
 msgstr ""
@@ -6534,6 +6827,7 @@ msgstr ""
 msgid "Written by you"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:77
 #: src/panel/public/page-settings.js:620
 msgid "Written for it: the text goes word for word into both lines' prompt every turn (before “Your memory”), marked as settings you wrote for this server, not something it noted down. It belongs to this server, not to its memory: it does not carry over to another server. Up to 4000 characters."
 msgstr ""
@@ -6542,6 +6836,7 @@ msgstr ""
 msgid "Written to you by the talk line: only on the panel; nobody in the game sees it"
 msgstr ""
 
+#: panel/src/views/settings/compact.tsx:63
 #: src/panel/public/page-settings.js:987
 msgid "Written. This was a trial: nothing was saved and the history is unchanged."
 msgstr ""
@@ -6592,6 +6887,7 @@ msgstr ""
 msgid "Your session has expired; please log in again"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:157
 #: src/panel/public/page-settings.js:572
 msgid "Your “Go online” and “Go offline” are remembered: when the brain reconnects to the game, it brings it in or not by your last choice. If it is kicked, it only comes back when you click “Go online” here. Going offline through “Automatic presence” below is different: it comes back by itself when someone arrives. By default it is invulnerable and does not lose hunger; with invulnerability off it can get hurt and die, drops items by the server's rules and respawns automatically."
 msgstr ""
@@ -6601,6 +6897,7 @@ msgstr ""
 msgid "[error]"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:181
 #: src/panel/public/page-settings.js:651
 msgid "after"
 msgstr ""
@@ -6656,10 +6953,12 @@ msgstr ""
 msgid "checked it off {{when}}"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:154
 #: src/panel/public/page-settings.js:919
 msgid "config/aiplayer/bridge-token.txt under the game server directory, created when the mod first starts. Use an absolute path; a relative path is relative to the brain/ directory. Leave it empty to not connect to the game."
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:80
 #: src/panel/public/page-settings.js:876
 msgid "day"
 msgstr ""
@@ -6694,6 +6993,7 @@ msgid "finished"
 msgstr ""
 
 #: panel/src/shell/side.tsx:496
+#: panel/src/views/settings/compact.tsx:85
 #: src/panel/public/page-now.js:29
 #: src/panel/public/page-settings.js:998
 #: src/panel/public/side.js:173
@@ -6761,11 +7061,13 @@ msgstr ""
 msgid "it"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:195
 #: src/panel/public/page-settings.js:651
 msgid "minutes (decimals allowed)"
 msgstr ""
 
 #. Keep the placeholders: {{mc}} {{mod}} {{protocol}}
+#: panel/src/views/settings/game.tsx:61
 #: src/panel/public/page-settings.js:870
 msgid "mod {{mod}} / MC {{mc}} / protocol {{protocol}}"
 msgstr ""
@@ -6775,6 +7077,7 @@ msgstr ""
 msgid "near"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:80
 #: src/panel/public/page-settings.js:876
 msgid "night"
 msgstr ""
@@ -6802,6 +7105,7 @@ msgstr ""
 msgid "on {{month}}/{{day}} at {{time}}"
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:80
 #: src/panel/public/page-now.js:481
 #: src/panel/public/page-settings.js:876
 msgid "raining"
@@ -6894,6 +7198,7 @@ msgstr ""
 msgid "the one used"
 msgstr ""
 
+#: panel/src/views/settings/models.tsx:100
 #: src/panel/public/page-settings.js:356
 msgid "the same model as the talk line"
 msgstr ""
@@ -6965,6 +7270,7 @@ msgid "{{about}} The whole schematic is {{cells}} cells; the game gives at most 
 msgstr ""
 
 #. Keep the placeholders: {{action}}
+#: panel/src/views/settings/records.tsx:46
 #: src/panel/public/page-settings.js:1075
 msgid "{{action}}? Memory is not affected. Once cleared, it does not remember what was said before or how far it got."
 msgstr ""
@@ -6985,6 +7291,7 @@ msgid "{{block}} ({{x}}, {{y}}, {{z}})"
 msgstr ""
 
 #. Keep the placeholders: {{calls}} {{chars}} {{input}} {{output}} {{time}}
+#: panel/src/views/settings/compact.tsx:142
 #: src/panel/public/page-settings.js:1036
 msgid "{{calls}} model calls, {{chars}} characters shown to it, the API reported {{input}} input and {{output}} output tokens, waited {{time}}"
 msgstr ""
@@ -6996,11 +7303,13 @@ msgid "{{cells}} cells; the game reads at most {{readMax}} at a time"
 msgstr ""
 
 #. Keep the placeholders: {{chars}}
+#: panel/src/views/settings/compact.tsx:154
 #: src/panel/public/page-settings.js:1038
 msgid "{{chars}} characters"
 msgstr ""
 
 #. Keep the placeholders: {{cap}} {{chars}}
+#: panel/src/views/settings/compact.tsx:150
 #: src/panel/public/page-settings.js:1038
 msgid "{{chars}} characters (limit {{cap}}, stated only in the prompt; going over is not cut)"
 msgstr ""
@@ -7011,16 +7320,19 @@ msgid "{{code}}: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{count}}
+#: panel/src/views/settings/compact.tsx:131
 #: src/panel/public/page-settings.js:1030
 msgid "{{count}} turns"
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{from}} {{to}}
+#: panel/src/views/settings/compact.tsx:124
 #: src/panel/public/page-settings.js:1027
 msgid "{{count}} turns (this line's, between turns {{from}}–{{to}}; the two lines share turn numbers)"
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{tokens}}
+#: panel/src/views/settings/records.tsx:25
 #: src/panel/public/page-settings.js:1054
 msgid "{{count}} turns, context about {{tokens}} tokens"
 msgstr ""
@@ -7042,6 +7354,7 @@ msgstr ""
 
 #. Keep the placeholders: {{earlier}} {{next}}
 #: panel/src/shell/side.tsx:479
+#: panel/src/views/settings/game.tsx:82
 #: src/panel/public/page-now.js:284
 #: src/panel/public/page-settings.js:876
 #: src/panel/public/side.js:305
@@ -7165,6 +7478,7 @@ msgid "{{kind}} in the game"
 msgstr ""
 
 #. Keep the placeholders: {{kind}} {{status}}
+#: panel/src/views/settings/models-state.ts:61
 #: src/panel/public/page-settings.js:121
 msgid "{{kind}}, HTTP {{status}}"
 msgstr ""
@@ -7175,11 +7489,13 @@ msgid "{{label}} (arrow keys move between slots)"
 msgstr ""
 
 #. Keep the placeholders: {{label}}
+#: panel/src/views/settings/models-state.ts:71
 #: src/panel/public/page-settings.js:41
 msgid "{{label}} is not valid JSON"
 msgstr ""
 
 #. Keep the placeholders: {{label}}
+#: panel/src/views/settings/models-state.ts:74
 #: src/panel/public/page-settings.js:43
 msgid "{{label}} must be a JSON object, for example {\"a\": 1}"
 msgstr ""
@@ -7216,11 +7532,13 @@ msgid "{{line}} now uses {{model}}, from the next turn"
 msgstr ""
 
 #. Keep the placeholders: {{line}} {{model}}
+#: panel/src/views/settings/models-state.ts:133
 #: src/panel/public/page-settings.js:93
 msgid "{{line}} switched to {{model}}; takes effect from the next turn"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
+#: panel/src/views/settings/compact.tsx:42
 #: src/panel/public/page-settings.js:970
 msgid ""
 "{{line}}: compact its history now?\n"
@@ -7228,21 +7546,25 @@ msgid ""
 msgstr ""
 
 #. Keep the placeholders: {{line}}
+#: panel/src/views/settings/compact.tsx:83
 #: src/panel/public/page-settings.js:1002
 msgid "{{line}}: compacting into a handoff note"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
+#: panel/src/views/settings/compact.tsx:95
 #: src/panel/public/page-settings.js:1007
 msgid "{{line}}: compaction failed"
 msgstr ""
 
 #. Keep the placeholders: {{line}} {{time}}
+#: panel/src/views/settings/compact.tsx:109
 #: src/panel/public/page-settings.js:1019
 msgid "{{line}}: compaction result (started {{time}})"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
+#: panel/src/views/settings/models.tsx:161
 #: src/panel/public/page-settings.js:450
 msgid "{{line}}: in use"
 msgstr ""
@@ -7253,21 +7575,25 @@ msgid "{{line}}: model API outage"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
+#: panel/src/views/settings/compact.tsx:95
 #: src/panel/public/page-settings.js:1007
 msgid "{{line}}: the trial write failed"
 msgstr ""
 
 #. Keep the placeholders: {{line}} {{time}}
+#: panel/src/views/settings/compact.tsx:109
 #: src/panel/public/page-settings.js:1019
 msgid "{{line}}: trial result (started {{time}})"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
+#: panel/src/views/settings/models.tsx:179
 #: src/panel/public/page-settings.js:423
 msgid "{{line}}: use this"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
+#: panel/src/views/settings/compact.tsx:83
 #: src/panel/public/page-settings.js:1002
 msgid "{{line}}: writing a trial handoff note"
 msgstr ""
@@ -7294,6 +7620,7 @@ msgid "{{memory}}; older turns are already compacted into a summary"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
+#: panel/src/views/settings/models.tsx:200
 #: src/panel/public/page-settings.js:436
 msgid "{{model}} (copy)"
 msgstr ""
@@ -7313,6 +7640,7 @@ msgid "{{m}} min {{s}} s"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/settings/game.tsx:86
 #: src/panel/public/page-settings.js:879
 msgid "{{name}} (bot)"
 msgstr ""
@@ -7324,6 +7652,7 @@ msgid "{{name}} ({{tiers}} tiers)"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/settings/player.tsx:133
 #: src/panel/public/page-settings.js:563
 msgid "{{name}} in the game"
 msgstr ""
@@ -7340,6 +7669,7 @@ msgid "{{name}}'s avatar"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/settings/language.tsx:43
 #: src/panel/public/page-settings.js:687
 msgid "{{name}}'s language"
 msgstr ""
@@ -7713,6 +8043,7 @@ msgid "{{task}}: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{text}} {{threshold}}
+#: panel/src/views/settings/records.tsx:26
 #: src/panel/public/page-settings.js:1055
 msgid "{{text}} (compacts at {{threshold}})"
 msgstr ""
@@ -7726,16 +8057,19 @@ msgid "{{text}} ({{n}} times in a row)"
 msgstr ""
 
 #. Keep the placeholders: {{text}}
+#: panel/src/views/settings/records.tsx:34
 #: src/panel/public/page-settings.js:1060
 msgid "{{text}}; earlier turns are in a handoff note"
 msgstr ""
 
 #. Keep the placeholders: {{from}} {{text}} {{to}}
+#: panel/src/views/settings/records.tsx:31
 #: src/panel/public/page-settings.js:1058
 msgid "{{text}}; the 1 earlier turn (between turns {{from}}–{{to}}) is in a handoff note"
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{from}} {{text}} {{to}}
+#: panel/src/views/settings/records.tsx:32
 #: src/panel/public/page-settings.js:1058
 msgid "{{text}}; the {{count}} earlier turns (between turns {{from}}–{{to}}) are in a handoff note"
 msgstr ""
@@ -7763,6 +8097,7 @@ msgid "{{title}} ({{pages}}, {{englishOnly}} only in English)"
 msgstr ""
 
 #. Keep the placeholders: {{cached}} {{tokens}}
+#: panel/src/views/settings/records.tsx:133
 #: src/panel/public/page-settings.js:1118
 msgid "{{tokens}} ({{cached}} from cache)"
 msgstr ""
@@ -7863,6 +8198,7 @@ msgstr ""
 msgid "“Automatic presence” is on: with no real players on the server and nothing on its hands, it went offline by itself when the time came. It comes back by itself when a real player joins, you send an instruction from the panel, or one of its reminders is due."
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:269
 #: src/panel/public/page-settings.js:730
 msgid "“When its name is called”: a public chat message wakes it only if it mentions its name or an alias; within the conversation window, follow-ups need no name. A message after the window without its name does not wake it and is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it."
 msgstr ""
