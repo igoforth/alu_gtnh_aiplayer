@@ -8,8 +8,8 @@
 import { BridgeError } from '../bridge/protocol.ts'
 import type { AttachedBlock, BlockPos, ContainerInfo, FindMatch, InventoryItem, MachineInfo } from '../bridge/protocol.ts'
 import { ANY_META, CIRCUIT_ID } from '../packdata/index.ts'
-import { VENDING_HANDLER } from '../packdata/recipes.ts'
-import type { CarvingBook, FluidInfo, FluidTable, GuideBook, PackData, Recipe, RecipeBook, RecipeFluid, RecipeHandler, RecipeSlot } from '../packdata/index.ts'
+import { VENDING_HANDLER, isCertain, isProduct } from '../packdata/recipes.ts'
+import type { CarvingBook, FluidInfo, FluidTable, GuideBook, PackData, Recipe, RecipeBook, RecipeFluid, RecipeHandler, RecipeSlot, RecipeStack } from '../packdata/index.ts'
 import type { ItemTable, PackItemInfo } from '../packdata/items.ts'
 import type { ItemTooltip, TooltipHit, TooltipTable } from '../packdata/tooltips.ts'
 import { englishNames, gameName, otherName, ownName } from '../packdata/names.ts'
@@ -108,6 +108,24 @@ export function fluidText(f: RecipeFluid, nm: Namer, made = 1): string {
   return f.chance !== undefined ? `${text} (${quantity(f.chance * 100)}% chance)` : text
 }
 
+/** How many of the items a product slot can give are named in the text; the data has them all. */
+const PRODUCT_CHOICES_SHOWN = 4
+
+/** What one product slot gives, by name: an item, or the items it is one of. */
+export function productName(o: RecipeStack, nm: Namer): string {
+  if (o.alt) {
+    // Items the table has no name for are called by their id: those go last
+    const unnamed = (name: string): number => (o.alt!.some(([id]) => name.startsWith(id)) ? 1 : 0)
+    const names = [...new Set(o.alt.map(([id, meta]) => nm.name(id, meta)))].sort((a, b) => unnamed(a) - unnamed(b))
+    const more = names.length - PRODUCT_CHOICES_SHOWN
+    return `one of ${o.alt.length} items: ${names.slice(0, PRODUCT_CHOICES_SHOWN).join(' / ')}${more > 0 ? ` / ${more} more` : ''} (the book does not say which)`
+  }
+  return `${o.name ?? nm.name(o.id, o.meta)}${o.sameAsInput ? ' (the same kind as the one put in)' : ''}`
+}
+
+/** A product slot as an ingredient-style slot, so that a search sees every item it can give. */
+const productSlot = (o: RecipeStack): RecipeSlot => (o.alt ? { kind: 'any', n: o.n, any: o.alt, more: 0 } : { kind: 'item', id: o.id, meta: o.meta, n: o.n, ...(o.name ? { name: o.name } : {}) })
+
 export function namer(items: ItemTable | undefined, fluids?: FluidTable): Namer {
   const known = (id: string, meta: number): string | undefined => {
     const info = items?.get(id, meta)
@@ -178,7 +196,7 @@ export function mergedSlots(slots: readonly RecipeSlot[]): RecipeSlot[] {
 
 /** 两条配方是不是一模一样（导出的配方册里同一条常常重复好几遍）。 */
 export function signature(r: Recipe): string {
-  return JSON.stringify([r.handler.key, r.in.map((s) => [slotKey(s), s.n, s.g ?? -1]), r.out.map((o) => [o.id, o.meta, o.n, o.chance ?? 1]), r.fin.map((f) => fluidOptions(f).map((c) => [c.f, c.mb])), r.fout.map((f) => fluidOptions(f).map((c) => [c.f, c.mb])), r.eut ?? 0, r.ticks ?? 0, r.special ?? 0])
+  return JSON.stringify([r.handler.key, r.in.map((s) => [slotKey(s), s.n, s.g ?? -1]), r.out.map((o) => [o.alt ?? [o.id, o.meta], o.n, o.chance ?? 1]), r.fin.map((f) => fluidOptions(f).map((c) => [c.f, c.mb])), r.fout.map((f) => fluidOptions(f).map((c) => [c.f, c.mb])), r.eut ?? 0, r.ticks ?? 0, r.special ?? 0])
 }
 
 // ── 身上有多少 ──
@@ -617,14 +635,14 @@ interface LineOptions {
 }
 
 function outputText(recipe: Recipe, nm: Namer): string {
-  const items = recipe.out.map((o) => `${quantity(o.n)}× ${o.name ?? nm.name(o.id, o.meta)}${o.chance !== undefined ? ` (${quantity(o.chance * 100)}% chance)` : ''}`)
+  const items = recipe.out.map((o) => `${quantity(o.n)}× ${productName(o, nm)}${o.chance !== undefined ? ` (${quantity(o.chance * 100)}% chance)` : ''}`)
   const fluids = recipe.fout.map((f) => fluidText(f, nm))
   return [...items, ...fluids].join(', ') || 'nothing listed'
 }
 
 /** 这条配方出几个要查的那个物品（有概率的按期望算）。 */
 export function yieldOf(recipe: Recipe, target: { id: string; meta: number; same?: readonly { id: string; meta: number }[] }): number {
-  const is = (o: { id: string; meta: number }): boolean => (o.id === target.id && o.meta === target.meta) || (target.same ?? []).some((t) => t.id === o.id && t.meta === o.meta)
+  const is = (o: RecipeStack): boolean => o.alt === undefined && [target, ...(target.same ?? [])].some((t) => isProduct(o, t.id, t.meta))
   return recipe.out.reduce((n, o) => (is(o) ? n + o.n * (o.chance ?? 1) : n), 0)
 }
 
@@ -1175,7 +1193,13 @@ export function recipeData(r: Recipe, nm: Namer): Record<string, unknown> {
     way: r.handler.name,
     ...(r.handler.key === VENDING_HANDLER ? { inputSemantics: 'NEI requirements, including retained items; see tradeRules inputs/nonConsumedItems for consumption' } : {}),
     in: mergedSlots(r.in).map(slot),
-    out: r.out.map((o) => ({ id: o.id, meta: o.meta, name: o.name ?? nm.name(o.id, o.meta), count: o.n, ...(o.chance !== undefined ? { chance: o.chance } : {}) })),
+    out: r.out.map((o) => ({
+      ...(o.alt ? { any: o.alt.map(([id, meta]) => itemKey({ id, meta })) } : { id: o.id, ...(o.meta === ANY_META ? {} : { meta: o.meta }) }),
+      name: productName(o, nm),
+      count: o.n,
+      ...(o.chance !== undefined ? { chance: o.chance } : {}),
+      ...(o.sameAsInput ? { sameAsInput: true } : {}),
+    })),
     ...(r.fin.length > 0 ? { fluidsIn: r.fin.map(fluid) } : {}),
     ...(r.fout.length > 0 ? { fluidsOut: r.fout.map(fluid) } : {}),
     ...(r.eut !== undefined ? { eut: r.eut } : {}),
@@ -1214,7 +1238,7 @@ export async function findUsesLocal(ctx: ToolContext, input: RecipeQuery): Promi
     const list = chosen.flatMap((w) => w.refs).filter((ref) => {
       if (!contains && input.circuit === undefined) return true
       const r = recipes.get(ref)
-      return r && (input.circuit === undefined || circuitNumber(r) === input.circuit) && (!contains || r.in.some((s) => slotMatches(s, contains, nm)) || r.out.some((o) => slotMatches({ kind: 'item', ...o }, contains, nm)))
+      return r && (input.circuit === undefined || circuitNumber(r) === input.circuit) && (!contains || r.in.some((s) => slotMatches(s, contains, nm)) || r.out.some((o) => slotMatches(productSlot(o), contains, nm)))
     })
     const paged = pageOf(list, input.page, RECIPES_PER_PAGE)
     total = list.length
@@ -1304,7 +1328,7 @@ async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise
         if (!r) return false
         const hit =
           (!contains ||
-            r.out.some((o) => slotMatches({ kind: 'item', id: o.id, meta: o.meta, n: o.n, ...(o.name ? { name: o.name } : {}) }, contains, nm)) ||
+            r.out.some((o) => slotMatches(productSlot(o), contains, nm)) ||
             r.in.some((s) => slotMatches(s, contains, nm)) ||
             [...r.fin, ...r.fout].some((f) => nm.fluidHas(f, contains))) &&
           (input.circuit === undefined || circuitNumber(r) === input.circuit)
@@ -1426,8 +1450,8 @@ export function processPlan(recipe: Recipe, rounds: number, have?: Carried, item
     if (pick) plan.inputs.push({ id: pick[0], ...(pick[1] === ANY_META ? {} : { meta: pick[1] }), count, ...stays })
   }
   for (const o of recipe.out) {
-    // 有概率才出的不算进“一定要取回来的”
-    if (o.chance === undefined) plan.expect.push({ id: o.id, ...(o.meta === ANY_META ? {} : { meta: o.meta }), count: o.n * rounds })
+    // 有概率才出的、几样里出一样的，不算进“一定要取回来的”
+    if (isCertain(o)) plan.expect.push({ id: o.id, ...(o.meta === ANY_META ? {} : { meta: o.meta }), count: o.n * rounds })
   }
   return plan
 }

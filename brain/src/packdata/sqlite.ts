@@ -30,7 +30,7 @@ import type { PackItemInfo } from './items.ts'
 import { composeAtlasPng } from './png.ts'
 import { QuestBook } from './quests.ts'
 import type { PackItem, PackQuest, PackQuestLine, PackQuestReward, PackQuestTask } from './quests.ts'
-import { ANY_META, RecipeBook, VENDING_HANDLER } from './recipes.ts'
+import { ANY_META, RecipeBook, VENDING_HANDLER, choiceStack, uniquePairs } from './recipes.ts'
 import type { Recipe, RecipeBookBackend, RecipeFluid, RecipeHandler, RecipeSlot, RecipeStack } from './recipes.ts'
 import { StructureBook } from './structures.ts'
 import type { Structure, StructurePart, StructureRow } from './structures.ts'
@@ -210,6 +210,11 @@ function buildIndices(db: DatabaseSync, names: Map<number, LocalizedName>): Subj
     }
   }
   if (hasTable(db, 'subjects')) {
+    // "Any meta of this item" is a subject of its own, with no row in items
+    for (const r of db.prepare("SELECT id, key FROM subjects WHERE kind = 'item' AND key LIKE ?").all(`%@${ANY_META}`) as { id: number; key: string }[]) {
+      const { id, meta } = splitItemKey(r.key)
+      itemSubject.set(`${id}/${meta}`, r.id)
+    }
     for (const r of db.prepare("SELECT id, key FROM subjects WHERE kind = 'fluid'").all() as { id: number; key: string }[]) {
       fluidSubject.set(r.key, r.id)
       const n = names.get(r.id)
@@ -964,10 +969,8 @@ class SqliteRecipeBackend implements RecipeBookBackend {
 
   makesOf(id: string, meta: number): readonly number[] {
     if (this.closed) return EMPTY_NUMS
-    const exact = this.indices.itemSubject.get(`${id}/${meta}`)
-    if (exact === undefined) return EMPTY_NUMS
-    const subjects = [exact, ...(this.indices.stacksOfItem.get(exact) ?? [])]
-    return this.queryRecipesBySubjects(subjects, 'out', true)
+    const subjects = this.expandItemSubjects(id, meta, true)
+    return subjects.length === 0 ? EMPTY_NUMS : this.queryRecipesBySubjects(subjects, 'out', true)
   }
 
   usesOf(id: string, meta: number, ores: readonly string[] = []): number[] {
@@ -1106,7 +1109,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
             })
           }
           if (itemAny.length > 0) {
-            inputs.push({ kind: 'any', n: effectiveAmount, ...(handler.grid ? { g: s.slot } : {}), any: itemAny, more: 0 })
+            inputs.push({ kind: 'any', n: effectiveAmount, ...(handler.grid ? { g: s.slot } : {}), any: uniquePairs(itemAny), more: 0 })
           }
         } else if (s.kind === 'item' || s.kind === 'stack') {
           const parsed = splitItemKey(s.key)
@@ -1125,11 +1128,20 @@ class SqliteRecipeBackend implements RecipeBookBackend {
           fout.push({ f: s.key, name: this.indices.fluidNames.get(s.key) ?? s.key, mb: s.amount, ...(chance !== undefined ? { chance } : {}) })
         } else if (s.kind === 'choice') {
           const cRows = this.stmtChoiceMembers.all(s.subject) as { kind: string; key: string; amount: number | null }[]
+          const itemAny: [string, number][] = []
           const fluidAlts: { f: string; name: string; mb: number }[] = []
           for (const m of cRows) {
             if (m.kind === 'fluid') {
               fluidAlts.push({ f: m.key, name: this.indices.fluidNames.get(m.key) ?? m.key, mb: m.amount ?? s.amount })
+            } else if (m.kind === 'item' || m.kind === 'stack') {
+              const parsed = splitItemKey(m.key)
+              itemAny.push([parsed.id, parsed.meta])
             }
+          }
+          const chosen = choiceStack(itemAny, s.amount, chance)
+          if (chosen) {
+            const sameAsInput = cRows.length > 1 && slotRows.some((i) => i.side === 'in' && i.subject === s.subject)
+            outputs.push({ ...chosen, ...(sameAsInput ? { sameAsInput: true as const } : {}) })
           }
           if (fluidAlts.length > 0) {
             const first = fluidAlts[0]!
@@ -1183,7 +1195,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
       hidden: row.hidden,
       extra: extra ?? null,
       slots: rawSlots,
-      out: outputs.map((o) => ({ id: o.id, meta: o.meta, n: o.n, ...(o.chance !== undefined ? { chance: o.chance } : {}), ...(o.stackKey ? { stackKey: o.stackKey } : {}) })),
+      out: outputs.map((o) => ({ ...(o.alt ? { any: o.alt } : { id: o.id, meta: o.meta }), n: o.n, ...(o.chance !== undefined ? { chance: o.chance } : {}), ...(o.stackKey ? { stackKey: o.stackKey } : {}) })),
     }
     this.rememberCache(this.recipeCache, row.id, recipe)
     this.rememberCache(this.snapshotCache, row.id, rawSnapshot)

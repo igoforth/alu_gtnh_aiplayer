@@ -45,6 +45,10 @@ export interface RecipeStack {
   nbt?: unknown
   /** Full stack subject key (`<registry>@<meta>#<h16>`) when NBT is identity. */
   stackKey?: string
+  /** The slot gives one of these (the first is id/meta); the book does not record which one, or what decides it. */
+  alt?: [string, number][]
+  /** The recipe lists the same choice as an ingredient and as the product: what comes out is the kind that went in. */
+  sameAsInput?: true
 }
 
 export interface RecipeFluid {
@@ -126,8 +130,29 @@ function slot(raw: unknown): RecipeSlot | undefined {
   return any.length > 0 ? { kind: 'any', n, ...g, any, more: typeof raw.more === 'number' ? raw.more : 0 } : undefined
 }
 
+/** A slot that lists several items as one stack: the first item, with the whole list in alt when there is more than one. */
+export function choiceStack(any: readonly [string, number][], n: number, chance?: number): RecipeStack | undefined {
+  const items = uniquePairs(any)
+  const first = items[0]
+  if (first === undefined) return undefined
+  return { id: first[0], meta: first[1], n, ...(chance !== undefined ? { chance } : {}), ...(items.length > 1 ? { alt: items } : {}) }
+}
+
+export function uniquePairs(any: readonly [string, number][]): [string, number][] {
+  return [...new Map(any.map(([id, meta]) => [`${id}/${meta}`, [id, meta] as [string, number]])).values()]
+}
+
+/** Whether a run of the recipe is certain to give this stack: no chance, and no choice between items. */
+export const isCertain = (o: RecipeStack): boolean => o.chance === undefined && o.alt === undefined
+
+/** Whether this product is the item: the same id, and the same meta or a product of any meta. */
+export const isProduct = (o: { id: string; meta: number }, id: string, meta: number): boolean => o.id === id && (o.meta === meta || o.meta === ANY_META)
+
 function stack(raw: unknown): RecipeStack | undefined {
-  if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id.length === 0) return undefined
+  if (!isRecord(raw)) return undefined
+  if (typeof raw.id !== 'string' || raw.id.length === 0) {
+    return choiceStack(pairs(raw.any), count(raw.n), typeof raw.chance === 'number' && raw.chance > 0 && raw.chance < 1 ? raw.chance : undefined)
+  }
   const out: RecipeStack = { id: raw.id, meta: typeof raw.meta === 'number' ? raw.meta : 0, n: count(raw.n) }
   if (typeof raw.chance === 'number' && raw.chance > 0 && raw.chance < 1) out.chance = raw.chance
   if (typeof raw.name === 'string') out.name = raw.name
@@ -320,7 +345,13 @@ export class RecipeBook {
       handlerOf.push(h)
       if (r.fake === true) fake++
       const outputs = products(r)
-      if (Array.isArray(outputs)) for (const o of outputs) if (isRecord(o) && typeof o.id === 'string') add(makes, itemPosting(o.id, typeof o.meta === 'number' ? o.meta : 0), ref)
+      if (Array.isArray(outputs)) {
+        for (const o of outputs) {
+          if (!isRecord(o)) continue
+          if (typeof o.id === 'string') add(makes, itemPosting(o.id, typeof o.meta === 'number' ? o.meta : 0), ref)
+          else for (const [id, meta] of pairs(o.any)) add(makes, itemPosting(id, meta), ref)
+        }
+      }
       if (Array.isArray(r.in)) {
         for (const i of r.in) {
           if (!isRecord(i)) continue
@@ -433,7 +464,9 @@ export class RecipeBook {
   /** 产出这个物品的配方的编号，按文件里的顺序。 */
   makesOf(id: string, meta: number): readonly number[] {
     if (this.backend) return this.backend.makesOf(id, meta)
-    return this.makes.get(itemPosting(id, meta)) ?? EMPTY
+    const exact = this.makes.get(itemPosting(id, meta)) ?? EMPTY
+    const wild = meta === ANY_META ? undefined : this.makes.get(itemPosting(id, ANY_META))
+    return wild === undefined ? exact : [...new Set([...exact, ...wild])].sort((a, b) => a - b)
   }
 
   /**

@@ -216,9 +216,10 @@ function buildSyntheticDb(dir: string, opts: { withZh?: boolean; withImages?: bo
   const sMarble0 = addItem('chisel:marble', 0, 'Marble', '大理石', 1, 9)
   const sMarble1 = addItem('chisel:marble', 1, 'Pillar Marble', '大理石柱', 1, 10)
   const sReward = addItem('minecraft:bread', 0, 'Bread', '面包', 1, 11)
-  const sWild = addItem('mod:tool', 32767, 'Wildcard Tool', '通配工具', 0, 0)
+  addItem('mod:tool', 0, 'Tool', '工具', 1, 13)
+  // Any meta of an item is a subject without an items row
+  const sWild = sub('item', 'mod:tool@32767')
   const sVendorCoin = addItem('custom:coin', 0, 'Coin', '硬币', 1, 12)
-  void sWild
 
   // Stack subject with identity NBT (culture)
   const sCultureA = sub('stack', 'bartworks:BioLabParts@0#1111111111111111')
@@ -314,6 +315,26 @@ function buildSyntheticDb(dir: string, opts: { withZh?: boolean; withImages?: bo
   insSlot.run(8, 'in', 0, sSteel, 1, 1, null, null)
   insSlot.run(8, 'in', 1, chFluid, 144, 1, null, null)
   insSlot.run(8, 'out', 0, sPlate, 1, 1, null, null)
+
+  // Recipe 9: a product slot with two items; 10: one item of any meta; 11: the ingredient's own choice as the product
+  const chOre = sub('choice', 'eeee5555ffff6666')
+  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chOre, 0, sMarble0, null)
+  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chOre, 1, sMarble1, null)
+  insRec.run(9, 'key-choice-0001', cCraft, null, null, null, null, 1, 1, 1, 0, 0, null)
+  insSlot.run(9, 'in', 0, sSand, 1, 1, null, null)
+  insSlot.run(9, 'in', 1, sWild, 1, 0, null, null)
+  insSlot.run(9, 'out', 0, chOre, 1, 1, null, null)
+  const chWild = sub('choice', '1212121234343434')
+  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chWild, 0, sWild, null)
+  insRec.run(10, 'key-wild-000001', cCraft, null, null, null, null, 1, 1, 1, 0, 0, null)
+  insSlot.run(10, 'in', 0, sSand, 1, 1, null, null)
+  insSlot.run(10, 'out', 0, chWild, 1, 1, null, null)
+  const chCulture = sub('choice', '5656565678787878')
+  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chCulture, 0, sCultureA, null)
+  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chCulture, 1, sCultureB, null)
+  insRec.run(11, 'key-same-000001', cVat, null, 480, 150, 0, null, null, 1, 0, 0, null)
+  insSlot.run(11, 'in', 0, chCulture, 1, 1, null, null)
+  insSlot.run(11, 'out', 0, chCulture, 1, 1, null, null)
 
   // Blocks
   const insBlock = db.prepare('INSERT INTO blocks VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -490,7 +511,7 @@ describe('SQLite PackData loader', () => {
       // Recipes: choice, non-consumed, chance, slot NBT, display_only, hidden, vending, ore
       const recipes = data.recipes!
       assert.equal(recipes.isSqlite, true)
-      assert.equal(recipes.size, 7)
+      assert.equal(recipes.size, 10)
       assert.equal(recipes.fake, 1)
       assert.equal(recipes.isSourceCurrent(), true)
       assert.equal(recipes.refOfKey('key-macerator-001'), 1)
@@ -533,6 +554,24 @@ describe('SQLite PackData loader', () => {
       assert.deepEqual(processPlan(solder, 2).fluids[0]?.alt?.map((c) => c.mb), [144, 288])
       assert.ok(describeRecipes(data, [8]).recipes[0]?.issues.some((i) => i.code === 'FLUID_ALTERNATIVES' && /144 mB water/.test(i.message)))
       assert.deepEqual(recipes.makesFluid('plasma.helium'), [2])
+      // Product slots that list items: one of several, any meta of one, the same kind as the ingredient
+      const either = recipes.get(9)!
+      assert.deepEqual(either.out, [{ id: 'chisel:marble', meta: 0, n: 1, alt: [['chisel:marble', 0], ['chisel:marble', 1]] }])
+      assert.deepEqual(recipes.makesOf('chisel:marble', 1), [9])
+      assert.match(recipeLine(either, nm), /→ 1× one of 2 items: Marble \/ Pillar Marble \(the book does not say which\)/)
+      assert.deepEqual((recipeData(either, nm).out as { any?: unknown }[])[0]?.any, ['chisel:marble', 'chisel:marble/1'])
+      assert.deepEqual(processPlan(either, 1).expect, [])
+      assert.ok(describeRecipes(data, [9]).recipes[0]?.issues.some((i) => i.code === 'UNSUPPORTED_OUTPUT_VARIANTS'))
+      const wild = recipes.get(10)!
+      assert.deepEqual(wild.out, [{ id: 'mod:tool', meta: 32767, n: 1 }])
+      assert.deepEqual(recipes.makesOf('mod:tool', 0), [10])
+      assert.deepEqual(recipes.makesOf('mod:tool', 5), [10])
+      assert.deepEqual(recipes.usesOf('mod:tool', 5), [9])
+      assert.deepEqual(processPlan(wild, 2).expect, [{ id: 'mod:tool', count: 2 }])
+      const same = recipes.get(11)!
+      assert.equal(same.out[0]?.sameAsInput, true)
+      assert.equal(same.out[0]?.alt, undefined)
+      assert.match(recipeLine(same, nm), /Culture \(the same kind as the one put in\)/)
       // performedBy
       const perf = recipes.performedBy('gregtech:gt.blockmachines', 301)
       assert.equal(perf.length, 1)

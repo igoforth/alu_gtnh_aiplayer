@@ -9,6 +9,7 @@ import type { BlockPos, StockQuery, StockResult } from '../bridge/protocol.ts'
 import { N_ } from '../i18n/agent.ts'
 import { formatItemSearch, formatMachines, formatRecipes, formatStock, itemKey, mergeStockPlaces, nameOf, tankText } from './format.ts'
 import type { OtherMachineLine } from './format.ts'
+import { ANY_META } from '../packdata/index.ts'
 import type { RecipeFluid } from '../packdata/index.ts'
 import { carried, craftGrid, findItemLocal, findRecipesLocal, findTables, findUsesLocal, fitsPocketGrid, fluidOptions, fluidInside, fluidText, isHandCraft, isMachineWay, namer, otherMachines, processPlan, quantity, whereItStands } from './recipe-book.ts'
 import type { Carried, Namer } from './recipe-book.ts'
@@ -251,11 +252,13 @@ export const craftItem: Tool = {
     if (rounds > CRAFT_MAX_ROUNDS) {
       return fail(`${i.count} would take ${rounds} rounds of this recipe (${quantity(product.n)} per round); one task does at most ${CRAFT_MAX_ROUNDS} rounds (${CRAFT_MAX_ROUNDS * product.n}). Split it into several tasks.`)
     }
+    // The body checks the product's exact meta, so a product of any meta is left for the grid to say
+    const gives = product.alt === undefined && product.meta !== ANY_META ? { id: product.id, meta: product.meta, count: product.n } : undefined
     const grid = craftGrid(recipe, await carriedOrNone(ctx))
     // 要工作台又没指定：现在就动手的，找离它此刻最近的一个交给身体（它查做法和动手合成常常不在同一个地方）；
     // 排队的不知道轮到时它在哪，留给身体到时自己找
     const table = i.table ?? (i.queue || fitsPocketGrid(recipe) ? undefined : await nearestTable(ctx))
-    return startTask(ctx, { type: 'craft', grid, gives: { id: product.id, meta: product.meta, count: product.n }, rounds, table }, i.queue)
+    return startTask(ctx, { type: 'craft', grid, gives, rounds, table }, i.queue)
   },
 }
 

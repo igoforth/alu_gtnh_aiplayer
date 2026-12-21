@@ -144,7 +144,7 @@ function describeOne(packdata: PackData, local: LocalRecipe, options: DescribeOp
   })
   if (instanced.length) add('error', 'MISSING_ITEM_INSTANCE_DATA', `Exported per-stack names identify NBT-distinct instances but the NBT identity/matching data is absent: ${instanced.map(s => `${itemResourceId(s.id, s.meta)} (${s.name})`).join(', ')}. They cannot be verified as one registry/meta resource. Keep the snapshot; removing metadata.localBinding explicitly declares an unverified assumption instead.`)
   const rawOutputs = Array.isArray(snapshot.raw.out) ? snapshot.raw.out : []
-  if (rawOutputs.some(o => !isRecord(o) || typeof o.id !== 'string')) add('error', 'UNSUPPORTED_OUTPUT_VARIANTS', 'Some exported outputs are choice groups rather than concrete stacks. Their full raw data is retained; a native output cannot be guessed.')
+  if (local.out.some(o => o.alt !== undefined) || local.out.length < rawOutputs.length) add('error', 'UNSUPPORTED_OUTPUT_VARIANTS', 'Some exported outputs are choice groups rather than concrete stacks. Their full raw data is retained; a native output cannot be guessed.')
   const extra = local.extra
   const fusionStartupEu = typeof extra?.fusion_threshold === 'number' && Number.isFinite(extra.fusion_threshold) && extra.fusion_threshold >= 0 ? extra.fusion_threshold : undefined
   const glassTier = typeof extra?.GLASS === 'number' && Number.isFinite(extra.GLASS) ? extra.GLASS : undefined
@@ -194,6 +194,7 @@ function describeOne(packdata: PackData, local: LocalRecipe, options: DescribeOp
   else if (!selected.supported) add('error', 'MISSING_MACHINE_METADATA', selected.missing.join('; '))
   if (local.fake) add('warning', 'DISPLAY_RECIPE', 'Local fake:true is an NEI display recipe: the real machine uses special matching/processing logic. This is a static baseline, not confirmation that it can run unchanged.')
   if (local.in.some(slot => slot.kind !== 'item' || slot.meta === ANY_META)) add('warning', 'EQUIVALENCE_CLASS', 'Unselected ore/candidate/wildcard inputs remain explicit equivalence classes. Connect compatible resources or use native recipeInputOverrides; no candidate has been chosen for you.')
+  if (local.out.some(o => o.alt === undefined && (o.meta === ANY_META || o.sameAsInput))) add('warning', 'OUTPUT_VARIANT', 'An output is recorded only as any meta of its item, or as the same kind as an input. Its resource id does not name the exact variant: connect it to a compatible resource explicitly.')
   const fluidGroups = [...local.fin, ...local.fout].filter(fluid => fluid.alt !== undefined)
   if (fluidGroups.length) add('warning', 'FLUID_ALTERNATIVES', `The plan uses the first listed fluid of each group; the machine takes any one of them, each at its own amount: ${fluidGroups.map(fluid => fluid.alt!.map(c => `${c.mb} mB ${c.f}`).join(' or ')).join('; ')}. To plan with another one, change that fluid and its amount and remove metadata.localBinding.`)
   if (local.in.some(slot => slot.kind !== 'item' && slot.more > 0)) add('warning', 'INCOMPLETE_CANDIDATES', 'The local exporter truncated some candidate lists (more > 0). The complete ore/candidate identity and exported candidates are retained; missing candidates are not guessed.')

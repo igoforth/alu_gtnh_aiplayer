@@ -9,11 +9,12 @@
 import type { FluidTable, Recipe, RecipeBook, RecipeHandler, RecipeSlot } from '../packdata/index.ts'
 import type { ItemTable } from '../packdata/items.ts'
 import { ANY_META } from '../packdata/index.ts'
+import { isCertain, isProduct } from '../packdata/recipes.ts'
 import { gameName } from '../packdata/names.ts'
 import { METHOD_TEXT_MAX_CHARS, METHOD_WHY_MAX_CHARS, ORDER_KEY, machineKey, partKey, readyKey, sameKey, thingKey } from '../store/methods.ts'
 import type { MachineMethod, Method, MethodBy, MethodPos, OrderMethod, PartMethod, ReadyMethod, RecipeMark, ThingMethod } from '../store/methods.ts'
 import { serves, thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
-import { circuitOf, fluidOptions, fluidLabel, fluidText, isTool, lookAround, mergedSlots, namer, quantity, slotName } from './recipe-book.ts'
+import { circuitOf, fluidOptions, fluidLabel, fluidText, isTool, lookAround, mergedSlots, namer, productName, quantity, slotName } from './recipe-book.ts'
 import type { Namer } from './recipe-book.ts'
 import { arr, bool, int, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
@@ -77,7 +78,7 @@ export function recipeText(recipe: Recipe, nm: Namer): string {
     ...slots.filter((s) => circuitOf(s) !== undefined).map((s) => `circuit ${circuitOf(s)}`),
     ...slots.filter((s) => circuitOf(s) === undefined && (s.n === 0 || isTool(s))).map((s) => `${slotName(s, nm, false)} (not used up)`),
   ]
-  const outs = [...recipe.out.map((o) => `${quantity(o.n)}× ${o.name ?? nm.name(o.id, o.meta)}${o.chance !== undefined ? ` (${quantity(o.chance * 100)}%)` : ''}`), ...recipe.fout.map((f) => fluidText(f, nm))]
+  const outs = [...recipe.out.map((o) => `${quantity(o.n)}× ${productName(o, nm)}${o.chance !== undefined ? ` (${quantity(o.chance * 100)}%)` : ''}`), ...recipe.fout.map((f) => fluidText(f, nm))]
   return `${ins.join(' + ') || 'nothing'} → ${outs.join(' + ') || 'nothing'}`
 }
 
@@ -88,7 +89,7 @@ export function recipeMark(recipe: Recipe, items: ItemTable | undefined, fluids?
     way: recipe.handler.key,
     wayName: recipe.handler.name,
     in: sorted(mergedSlots(recipe.in).map((s) => [slotMark(s, items), s.n])),
-    out: sorted(recipe.out.filter((o) => o.chance === undefined).map((o) => [`${o.id}/${o.meta}`, o.n])),
+    out: sorted(recipe.out.filter(isCertain).map((o) => [`${o.id}/${o.meta}`, o.n])),
     fin: sorted(recipe.fin.map((f) => [f.f, f.mb])),
     fout: sorted(recipe.fout.map((f) => [f.f, f.mb])),
     text: recipeText(recipe, namer(items, fluids)),
@@ -409,7 +410,7 @@ export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method
   const meta = input.meta ?? 0
   const thing = thingKeyOfSlot({ kind: 'item', id, meta, n: 1 }, env.items)
   // 做得出它：产物里有它，或者有登记在同一个材料件矿辞名下的
-  const makes = recipe.out.some((o) => o.chance === undefined && thingKeyOfSlot({ kind: 'item', id: o.id, meta: o.meta, n: 1 }, env.items) === thing)
+  const makes = recipe.out.some((o) => isCertain(o) && (isProduct(o, id, meta) || thingKeyOfSlot({ kind: 'item', id: o.id, meta: o.meta, n: 1 }, env.items) === thing))
   if (!makes) return { error: `Recipe #${recipe.ref} (${recipe.handler.name}) does not make ${nm.label(id, meta)}: it is ${recipeText(recipe, nm)}.` }
   return { entry: { ...common, kind: 'thing', key: thingKey(thing), thing, name: nm.name(id, meta), recipe: recipeMark(recipe, env.items, env.fluids) } }
 }

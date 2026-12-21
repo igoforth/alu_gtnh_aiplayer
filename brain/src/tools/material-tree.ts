@@ -13,6 +13,7 @@
 //   - 库存（可选，run 的 have）：一样东西现有的先用掉，只把缺的那部分往下算；现成的够了，它下面那一截就不用做。目标自己不扣。
 
 import { ANY_META } from '../packdata/index.ts'
+import { isCertain, isProduct } from '../packdata/recipes.ts'
 import type { Recipe, RecipeBook, RecipeFluid, RecipeHandler, RecipeSlot } from '../packdata/index.ts'
 import type { ItemTable } from '../packdata/items.ts'
 import { circuitOf, isTool, mergedSlots, unifiedOre } from './recipe-book.ts'
@@ -233,9 +234,11 @@ export class MaterialTree<N = unknown> {
       return n > 0 ? { n, product: `fluid:${thing.fluid.f}` } : { n: 0 }
     }
     const slot = thing.slot!
-    const outs = recipe.out.filter((o) => o.chance === undefined && (serves(slot, o, this.items) || thing.members.some((m) => m.id === o.id && m.meta === o.meta)))
+    const outs = recipe.out.filter((o) => isCertain(o) && (serves(slot, o, this.items) || thing.members.some((m) => isProduct(o, m.id, m.meta))))
     if (outs.length === 0) return { n: 0 }
-    const made = { id: outs[0]!.id, meta: outs[0]!.meta }
+    // A product of any meta stands for the one that was wanted
+    const first = outs[0]!
+    const made = { id: first.id, meta: first.meta === ANY_META ? (thing.members.find((m) => m.id === first.id)?.meta ?? 0) : first.meta }
     return { n: outs.reduce((sum, o) => sum + o.n, 0), product: `${made.id}/${made.meta}`, made }
   }
 
