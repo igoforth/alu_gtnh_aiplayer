@@ -372,4 +372,57 @@ describe('the Now page in Chinese', () => {
     assert.match(card.querySelector('.now-card-head')?.textContent ?? '', /^干活线它在问已经等了 /)
     assert.ok(screen.getByRole('button', { name: '去回答' }))
   })
+
+  it('shows active and disabled condition watchers and hides pure time reminders', async () => {
+    await show({
+      status: status(line()),
+      overview: {
+        provider: { id: 'mock', modelId: 'deep' },
+        watchers: [
+          {
+            id: 'w1',
+            line: 'work',
+            note: 'EBF done',
+            mode: 'once',
+            trigger: { kind: 'machine', at: { x: 10, y: 64, z: -20 }, state: 'idle' },
+            intervalMs: 30_000,
+            enabled: true,
+            lastState: 'false',
+            createdAt: Date.now() - 60_000,
+          },
+          {
+            id: 'w2',
+            line: 'talk',
+            note: 'Broken chest watch',
+            mode: 'edge',
+            trigger: { kind: 'item_count', at: { x: 1, y: 64, z: 2 }, id: 'minecraft:iron_ingot', op: 'lt', count: 64 },
+            intervalMs: 15_000,
+            enabled: false,
+            lastError: 'bad response',
+            createdAt: Date.now() - 120_000,
+          },
+          {
+            id: 'r1',
+            line: 'talk',
+            note: 'Pure timer',
+            mode: 'once',
+            trigger: { kind: 'time', dueAt: Date.now() + 60_000 },
+            intervalMs: 30_000,
+            enabled: true,
+            createdAt: Date.now(),
+          },
+        ],
+      },
+    })
+    render(<NowPage sub={undefined} />)
+    const card = document.querySelector('.now-watchers') as HTMLElement
+    assert.ok(card)
+    assert.match(card.textContent ?? '', /1 个运行中/)
+    assert.match(card.textContent ?? '', /1 个已停用/)
+    assert.match(card.textContent ?? '', /EBF done/)
+    assert.match(card.textContent ?? '', /10, 64, -20 空闲/)
+    assert.match(card.textContent ?? '', /Broken chest watch/)
+    assert.match(card.textContent ?? '', /上次出错：bad response/)
+    assert.doesNotMatch(card.textContent ?? '', /Pure timer/)
+  })
 })

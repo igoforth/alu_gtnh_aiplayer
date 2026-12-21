@@ -4,6 +4,7 @@
 // handoff note; compact now, trial write, clear), today's usage, and the reminders it set itself.
 
 import { ActButton, Badge, Kv } from '@/components/ui'
+import { WatcherRow } from '@/components/watchers'
 import { type Translate, useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
 import { agentLabel, refresh, usePanel } from '@/lib/data'
@@ -182,6 +183,30 @@ function RemindersCard({ o, two }: { o: SettingsOverview; two: boolean }) {
   )
 }
 
+function WatchersCard({ o, two }: { o: SettingsOverview; two: boolean }) {
+  const { _ } = useTranslation()
+  const watchers = (o.watchers ?? []).filter((w) => w.trigger.kind !== 'time')
+  return (
+    <div className="card">
+      <h2>{_('Watchers ({{count}})', { count: watchers.length })}</h2>
+      <p className="muted">
+        {_(
+          'Background condition checks it set itself (machine state, item counts, fluid levels, players nearby). They are read-only, do not use the routine slot, and survive a brain restart.',
+        )}
+      </p>
+      {watchers.length === 0 ? (
+        <p className="muted">{_('No condition watchers right now.')}</p>
+      ) : (
+        <ul className="plain">
+          {watchers.map((w) => (
+            <WatcherRow key={w.id} w={w} two={two} />
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export function RecordsTab() {
   const { _ } = useTranslation()
   const s = usePanel()
@@ -196,6 +221,7 @@ export function RecordsTab() {
       <HistoryCard histories={histories} />
       <UsageCard o={o} />
       <RemindersCard o={o} two={two} />
+      <WatchersCard o={o} two={two} />
     </div>
   )
 }

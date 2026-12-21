@@ -161,7 +161,43 @@ export interface Overview {
   server?: { tps?: number | null }
   agent?: Record<string, unknown>
   tasks?: { active?: BodyTask | null; queue?: BodyTask[] }
+  watchers?: WatcherItem[]
   [key: string]: unknown
+}
+
+export interface WatcherPos {
+  x: number
+  y: number
+  z: number
+  dim?: number
+}
+
+export type WatcherTrigger =
+  | { kind: 'time'; dueAt: number }
+  | { kind: 'machine'; at: WatcherPos; state: 'idle' | 'busy' | 'unformed' | 'switched_off' | 'progress_gte' | 'progress_lte'; value?: number }
+  | { kind: 'item_count'; at: WatcherPos; radius?: number; id?: string; meta?: number; ore?: string; op: 'gte' | 'lte' | 'gt' | 'lt'; count: number }
+  | { kind: 'fluid_level'; at: WatcherPos; fluid?: string; op: 'gte' | 'lte' | 'gt' | 'lt'; mb: number }
+  | { kind: 'player_nearby'; at: WatcherPos; radius: number; player?: string; present?: boolean }
+
+export interface WatcherItem {
+  id: string
+  line: 'talk' | 'work'
+  note: string
+  label?: string
+  mode: 'once' | 'edge'
+  trigger: WatcherTrigger
+  intervalMs: number
+  cooldownMs?: number
+  confirmPolls?: number
+  expiresAt?: number
+  enabled: boolean
+  lastState?: 'true' | 'false' | 'unknown'
+  matchStreak?: number
+  lastFiredAt?: number
+  lastCheckedAt?: number
+  errors?: number
+  lastError?: string
+  createdAt: number
 }
 
 export interface Live {

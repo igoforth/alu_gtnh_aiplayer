@@ -811,10 +811,12 @@ export class PanelServer {
           this.overviewCache = undefined
         })
       case 'DELETE /reminders':
+        this.overviewCache = undefined
         return { removed: typeof body.id === 'string' && this.deps.reminders.remove(body.id) }
       case 'GET /watchers':
         return { watchers: this.deps.watchers?.list() ?? [] }
       case 'DELETE /watchers':
+        this.overviewCache = undefined
         return { removed: typeof body.id === 'string' && (this.deps.watchers?.remove(body.id) ?? false) }
       case 'GET /settings':
         return this.settings()
@@ -904,6 +906,7 @@ export class PanelServer {
       // 意见簿里主人还没看过的条数：导航上的那个数字
       feedback: { unread: this.deps.feedback.unread() },
       reminders: this.deps.reminders.list(),
+      watchers: this.deps.watchers?.list() ?? [],
       history: { turns: h.turns.length, hasSummary: h.summary.length > 0, estimatedTokens: this.deps.agent.contextTokens?.('work') ?? historyTokens(h.summary, h.turns) },
       histories: { talk: this.historySize('talk') ?? null, work: this.historySize('work') ?? null },
     }

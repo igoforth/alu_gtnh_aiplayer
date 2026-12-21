@@ -7,6 +7,7 @@
 
 import { type ReactNode, useState } from 'react'
 import { ActButton, Badge, Kv, LINK, ProgressBar, Since, withLink } from '@/components/ui'
+import { WatcherRow } from '@/components/watchers'
 import { N_, _, t, useTranslation } from '@/i18n'
 import { type PanelState, actions, agentLabel, bodyAgent, refresh, serverNow, usePanel } from '@/lib/data'
 import { clock, compact, duration, num, when } from '@/lib/format'
@@ -557,6 +558,28 @@ function AgentFacts({ title, children }: { title: string | null; children: React
   )
 }
 
+function WatchersNowCard({ watchers, two }: { watchers: NonNullable<PanelState['overview']>['watchers']; two: boolean }) {
+  const { _ } = useTranslation()
+  const active = (watchers ?? []).filter((w) => w.trigger.kind !== 'time' || !w.enabled)
+  if (active.length === 0) return null
+  return (
+    <div className="card now-card now-watchers">
+      <div className="now-card-head">
+        <span className="tag routine">{_('Watchers')}</span>
+        <strong>{_('{{count}} active', { count: active.filter((w) => w.enabled).length })}</strong>
+        {active.some((w) => !w.enabled) ? (
+          <span className="muted">{_('{{count}} disabled', { count: active.filter((w) => !w.enabled).length })}</span>
+        ) : null}
+      </div>
+      <ul className="plain">
+        {active.map((w) => (
+          <WatcherRow key={w.id} w={w} two={two} compact />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 /** The top of the page: the headline and each line's cards. */
 export function Work() {
   const { _ } = useTranslation()
@@ -594,6 +617,7 @@ export function Work() {
           <TurnCard key={`turn-${a.agent}`} agent={a} many={many} />
         ))}
       {owner?.routine ? <RoutineCard agent={owner} /> : null}
+      <WatchersNowCard watchers={s.overview?.watchers} two={many} />
       {owner && (body.task || (body.queue ?? []).length > 0) ? <BodyCard agent={owner} /> : null}
       {quiet.length > 0 && agents.length > 0 ? (
         <p className="now-quiet muted">{_('{{facts}}.', { facts: facts.charAt(0).toUpperCase() + facts.slice(1) })}</p>

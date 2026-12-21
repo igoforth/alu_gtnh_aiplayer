@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeAll, describe, it, vi } from 'vitest'
+import { panelStore } from '@/lib/data'
 import { toastStore } from '@/lib/toast'
 import { botStore } from '@/views/settings/bot'
 import { LanguageCard } from '@/views/settings/language'
@@ -420,5 +421,56 @@ describe('Settings → History and reminders: trial write and compact now', () =
     })
     assert.equal(box.querySelector('strong')?.textContent, 'Work line: the trial write failed')
     assert.equal(box.querySelector('p.error')?.textContent, 'This line is in the middle of a turn')
+  })
+
+  it('lists predicate watchers with state and error details and removes via DELETE /watchers', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    try {
+      showTwoLines()
+      panelStore.set((s) => ({
+        ...s,
+        overview: {
+          ...s.overview,
+          watchers: [
+            {
+              id: 'w1',
+              line: 'work',
+              note: 'Fluid tank low',
+              label: 'oxygen',
+              mode: 'edge',
+              trigger: { kind: 'fluid_level', at: { x: 4, y: 65, z: -8 }, fluid: 'oxygen', op: 'lt', mb: 1000 },
+              intervalMs: 30_000,
+              cooldownMs: 60_000,
+              enabled: true,
+              lastState: 'unknown',
+              createdAt: Date.now() - 10_000,
+            },
+            {
+              id: 'r1',
+              line: 'talk',
+              note: 'Timer only',
+              mode: 'once',
+              trigger: { kind: 'time', dueAt: Date.now() + 60_000 },
+              intervalMs: 30_000,
+              enabled: true,
+              createdAt: Date.now(),
+            },
+          ],
+        },
+      }))
+      brain.answer = (method, path) => (method === 'DELETE' && path === '/watchers' ? Response.json({ removed: true }) : Response.json({}))
+      render(<RecordsTab />)
+      const heading = screen.getByRole('heading', { name: 'Watchers (1)' })
+      const card = heading.closest('.card') as HTMLElement
+      assert.match(card.textContent ?? '', /Fluid tank low \[oxygen\]/)
+      assert.match(card.textContent ?? '', /oxygen < 1000 mB at 4, 65, -8/)
+      assert.match(card.textContent ?? '', /Unknown/)
+      assert.match(card.textContent ?? '', /edge · cooldown 1 min 00 s/)
+      assert.doesNotMatch(card.textContent ?? '', /Timer only/)
+      fireEvent.click(buttonIn(card, 'Remove'))
+      await waitFor(() => assert.deepEqual(brain.writes(), [{ method: 'DELETE', path: '/watchers', body: { id: 'w1' } }]))
+    } finally {
+      ask.mockRestore()
+    }
   })
 })

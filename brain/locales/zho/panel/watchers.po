@@ -1,0 +1,126 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Background condition checks it set itself (machine state, item counts, fluid levels, players nearby). They are read-only, do not use the routine slot, and survive a brain restart."
+msgstr "它自己设的后台条件检查（机器状态、物品数量、流体量、附近玩家）。只读，不占例程位置，大脑重启也不丢。"
+
+msgid "Confirming ({{k}}/{{n}})"
+msgstr "确认中（{{k}}/{{n}}）"
+
+msgid "Disabled"
+msgstr "已停用"
+
+msgid "Items"
+msgstr "物品"
+
+msgid "Last error: {{error}}"
+msgstr "上次出错：{{error}}"
+
+msgid "Matched"
+msgstr "已满足"
+
+msgid "No condition watchers right now."
+msgstr "现在没有条件监视器。"
+
+msgid ""
+"Remove this watcher?\n"
+"{{note}}"
+msgstr ""
+"删除这个监视器？\n"
+"{{note}}"
+
+msgid "Scheduled"
+msgstr "已定时"
+
+msgid "Talk"
+msgstr "对话线"
+
+msgid "Time"
+msgstr "时间"
+
+msgid "Wakes the talk line when triggered"
+msgstr "触发时叫醒对话线"
+
+msgid "Wakes the work line when triggered"
+msgstr "触发时叫醒干活线"
+
+msgid "Watchers"
+msgstr "监视器"
+
+msgid "Watchers ({{count}})"
+msgstr "监视器（{{count}}）"
+
+msgid "Watching"
+msgstr "监视中"
+
+msgid "Work"
+msgstr "干活线"
+
+msgid "any fluid"
+msgstr "任意流体"
+
+msgid "any player"
+msgstr "任意玩家"
+
+msgid "checked {{time}}"
+msgstr "检查于 {{time}}"
+
+msgid "edge"
+msgstr "边沿触发"
+
+msgid "edge · cooldown {{d}}"
+msgstr "边沿触发 · 冷却 {{d}}"
+
+msgid "every {{interval}}"
+msgstr "每 {{interval}}"
+
+msgid "expires {{time}}"
+msgstr "{{time}} 过期"
+
+msgid "fired {{time}}"
+msgstr "触发于 {{time}}"
+
+msgid "{{count}} active"
+msgstr "{{count}} 个运行中"
+
+msgid "{{count}} disabled"
+msgstr "{{count}} 个已停用"
+
+msgid "{{fluid}} {{op}} {{mb}} mB at {{pos}}"
+msgstr "{{pos}} 的 {{fluid}} {{op}} {{mb}} mB"
+
+msgid "{{item}} {{op}} {{count}} at {{where}}"
+msgstr "{{where}} 的 {{item}} {{op}} {{count}}"
+
+msgid "{{n}} error(s)"
+msgstr "{{n}} 次出错"
+
+msgid "{{pos}} (r={{r}})"
+msgstr "{{pos}}（半径 {{r}}）"
+
+msgid "{{pos}} is busy"
+msgstr "{{pos}} 正在工作"
+
+msgid "{{pos}} is idle"
+msgstr "{{pos}} 空闲"
+
+msgid "{{pos}} is switched off"
+msgstr "{{pos}} 已关闭"
+
+msgid "{{pos}} is unformed"
+msgstr "{{pos}} 未成型"
+
+msgid "{{pos}} progress ≤ {{pct}}%"
+msgstr "{{pos}} 进度 ≤ {{pct}}%"
+
+msgid "{{pos}} progress ≥ {{pct}}%"
+msgstr "{{pos}} 进度 ≥ {{pct}}%"
+
+msgid "{{who}} leaves {{r}} blocks of {{pos}}"
+msgstr "{{who}} 离开 {{pos}} 周围 {{r}} 格"
+
+msgid "{{who}} within {{r}} blocks of {{pos}}"
+msgstr "{{who}} 进入 {{pos}} 周围 {{r}} 格"
