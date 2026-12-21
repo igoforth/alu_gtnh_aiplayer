@@ -30,10 +30,10 @@ import { N_, _, t } from '../i18n/agent.ts'
 import { DEFAULT_LIMITS } from '../store/config.ts'
 import { clip, formatTask } from '../tools/format.ts'
 import { LINE_TOOLS, QuestProgressCache, SurroundingsCache } from '../tools/index.ts'
-import type { LineName, ManualAccess, MemoryAccess, ReminderAccess } from '../tools/index.ts'
+import type { LineName, ManualAccess, MemoryAccess, ReminderAccess, WatcherAccess } from '../tools/index.ts'
 import { Agent, DEFAULT_TIMING, newLineShared } from './agent.ts'
 import type { AgentSettings, AgentState, AgentStatus, AgentTiming, CompactNowResult, LinePeek, LineShared, PersistedAgentState, TurnAt } from './agent.ts'
-import type { PendingReminder } from './context.ts'
+import type { ActiveWatcherSummary, PendingReminder } from './context.ts'
 import { clauses, describeEvent, fromBridgeEvent, sentences, stepsText } from './events.ts'
 import { Helpers } from './helpers.ts'
 import type { HelperOverview } from './helpers.ts'
@@ -92,6 +92,7 @@ export interface LinesDeps {
   todo?: TodoAccess & { revision(): number; onChange(fn: () => void): void }
   versions?(): { brain: string; mod?: string }
   reminders: ReminderAccess & { list(): PendingReminder[] }
+  watchers?: WatcherAccess & { listActive?(line: LineName): ActiveWatcherSummary[] }
   histories: Record<LineName, HistoryStore>
   log: ActivityLog
   /** 最近的聊天记录（带站位和指向）；不给就不留，recent_chat 用不了。 */
@@ -163,6 +164,8 @@ export function lineOf(ev: AgentEvent): LineName | 'both' {
     // 提醒：哪条线定的就叫醒哪条线
     case 'reminder':
       return ev.line ?? 'talk'
+    case 'watcher':
+      return ev.line
     case 'chat':
     case 'whisper':
     case 'panel_command':
@@ -244,6 +247,7 @@ export class Lines {
       memory: deps.memory,
       manuals: deps.manuals,
       reminders: deps.reminders,
+      ...(deps.watchers ? { watchers: deps.watchers } : {}),
       log: deps.log,
       todayTokens: deps.todayTokens,
       ...(deps.pictures ? { pictures: deps.pictures } : {}),
@@ -280,6 +284,7 @@ export class Lines {
       memory: deps.memory,
       manuals: deps.manuals,
       reminders: deps.reminders,
+      ...(deps.watchers ? { watchers: deps.watchers } : {}),
       log: deps.log,
       caches,
       todayTokens: deps.todayTokens,

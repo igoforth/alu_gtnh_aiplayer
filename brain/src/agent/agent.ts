@@ -23,11 +23,11 @@ import type { PlannerWorkspace } from '../planner/workspace.ts'
 import type { FirstPersonRenderer } from '../vision/renderer.ts'
 import type { PackData } from '../packdata/index.ts'
 import { LEGACY_TOOLS, QUERY_TOOLS, QuestProgressCache, SPEAKING_TOOLS, SurroundingsCache, modelToolSpecs, runTool } from '../tools/index.ts'
-import type { HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, ReminderAccess, Tool, ToolContext, ToolResult } from '../tools/index.ts'
+import type { HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, ReminderAccess, Tool, ToolContext, ToolResult, WatcherAccess } from '../tools/index.ts'
 import { HARD_LIMIT_SHARE, compactHistory, contextTokens, estimateTokens, historyMessages, stripThinkingInTurns } from './compaction.ts'
 import type { CompactResult, ContextGauge, TurnRange } from './compaction.ts'
 import { buildSnapshot, composeArrivals, composeTurnMessage, manualStatusLine, manualsInContext, talkClosing } from './context.ts'
-import type { PendingReminder } from './context.ts'
+import type { ActiveWatcherSummary, PendingReminder } from './context.ts'
 import { agoText, clauses, describeEvent, eventLine, isHumanInput, modelCallsText, sentences } from './events.ts'
 import type { AgentEvent, SaidEvent, WorkerNote } from './events.ts'
 import { buildSystemPrompt } from './prompt.ts'
@@ -267,6 +267,7 @@ export interface AgentDeps {
   /** 大脑和身体（mod）的版本，附在意见簿的每一条上。 */
   versions?(): { brain: string; mod?: string }
   reminders: ReminderAccess & { list(): PendingReminder[] }
+  watchers?: WatcherAccess & { listActive?(line: LineName): ActiveWatcherSummary[] }
   history: HistoryStore
   log: ActivityLog
   /** 今天已经用掉的 token（输入+输出）。 */
@@ -1186,7 +1187,8 @@ export class Agent {
     const signal = this.abort.signal
     // 提醒到点叫醒的是对话线，干活线的状态里不列
     // 状态里只列这条线自己定的提醒（到点叫醒的是定它的那条线）
-    const snapshot = await buildSnapshot(this.deps.bridge, settings.botName, this.deps.reminders.list().filter((r) => (r.line ?? 'talk') === this.line), startedAt, this.deps.todo?.list() ?? [])
+    const activeWatchers = this.deps.watchers?.listActive?.(this.line) ?? []
+    const snapshot = await buildSnapshot(this.deps.bridge, settings.botName, this.deps.reminders.list().filter((r) => (r.line ?? 'talk') === this.line), startedAt, this.deps.todo?.list() ?? [], activeWatchers)
     if (snapshot.online !== undefined) this.shared.online = snapshot.online
     // 提醒不是主人指令：入队到实际调用之间可能已挂起、下线或有新工作。仅丢弃过时提醒，同批其他事件照常处理。
     for (let i = triggers.length - 1; i >= 0; i--) {
@@ -2185,6 +2187,7 @@ export class Agent {
       bridge: this.deps.bridge,
       memory: this.deps.memory,
       reminders: this.deps.reminders,
+      ...(this.deps.watchers ? { watchers: this.deps.watchers } : {}),
       manuals: this.deps.manuals,
       ...(this.deps.packdata ? { packdata: this.deps.packdata } : {}),
       ...(this.deps.design ? { design: this.deps.design } : {}),

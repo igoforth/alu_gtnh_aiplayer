@@ -29,6 +29,14 @@ export interface PendingReminder {
   line?: 'talk' | 'work'
 }
 
+export interface ActiveWatcherSummary {
+  id: string
+  note: string
+  mode: 'once' | 'edge'
+  kind: string
+  label?: string
+}
+
 const WEEKDAYS = [N_('Sunday'), N_('Monday'), N_('Tuesday'), N_('Wednesday'), N_('Thursday'), N_('Friday'), N_('Saturday')]
 
 function realTime(now: number): string {
@@ -46,6 +54,7 @@ export async function buildSnapshot(
   now: number,
   /** 工作清单（两条线一样）：没做的、在等人的全列，加最近做完的几条。 */
   todo: readonly TodoItem[] = [],
+  activeWatchers: readonly ActiveWatcherSummary[] = [],
 ): Promise<Snapshot> {
   const lines: string[] = []
   let online: boolean | undefined
@@ -78,6 +87,10 @@ export async function buildSnapshot(
   if (reminders.length > 0) {
     const shown = reminders.slice(0, 5).map((r) => _('"{{note}}" in {{minutes}} min', { note: r.note, minutes: Math.max(0, Math.round((r.dueAt - now) / 60_000)) }))
     lines.push(`Pending reminders: ${shown.join(_('; '))}${reminders.length > 5 ? _(' ({{count}} in all)', { count: reminders.length }) : ''}`)
+  }
+  if (activeWatchers.length > 0) {
+    const shown = activeWatchers.slice(0, 5).map((w) => (w.label ? `${w.id} [${w.label}] (${w.kind}/${w.mode}): "${w.note}"` : `${w.id} (${w.kind}/${w.mode}): "${w.note}"`))
+    lines.push(`Active watchers: ${shown.join(_('; '))}${activeWatchers.length > 5 ? _(' ({{count}} in all)', { count: activeWatchers.length }) : ''}`)
   }
   const list = todoStateText(todo, now)
   if (list.length > 0) lines.push(list)

@@ -54,6 +54,7 @@ export interface WakeDecision {
     | 'task_ended'
     | 'panel'
     | 'reminder'
+    | 'watcher'
     | 'death'
     | 'low_health'
     | 'notice'
@@ -133,6 +134,8 @@ export function decideWake(ev: AgentEvent, policy: WakePolicy, state: WakeState)
       return yes('panel')
     case 'reminder':
       return yes('reminder')
+    case 'watcher':
+      return yes('watcher')
     case 'death':
       return yes('death')
     case 'hurt': {

@@ -13,7 +13,7 @@ import type { AgentEvent } from './agent/events.ts'
 import { Lines } from './agent/lines.ts'
 import { Presence } from './agent/presence.ts'
 import type { LinkState } from './agent/lines.ts'
-import { ReminderScheduler, reminderEvent } from './agent/reminders.ts'
+import { WatcherScheduler, watcherEvent } from './agent/watchers.ts'
 import { BridgeApi } from './bridge/api.ts'
 import { BridgeClient } from './bridge/client.ts'
 import { readBridgeToken } from './bridge/token.ts'
@@ -45,7 +45,7 @@ import { HistoryStore, TurnIds } from './store/history.ts'
 import { JsonFile } from './store/json-file.ts'
 import { ManualStore } from './store/manuals.ts'
 import { MemoryStore } from './store/memory.ts'
-import { ReminderStore } from './store/reminders.ts'
+import { WatcherStore } from './store/watchers.ts'
 import { UsageStore } from './store/usage.ts'
 import type { LineName } from './tools/index.ts'
 import { errorText, isRecord, stringsOf } from './util.ts'
@@ -139,7 +139,7 @@ async function main(): Promise<void> {
   const talkHistory = new HistoryStore(dataDir, { file: 'talk-history.json', ids: turnIds })
   const chatLog = new ChatLog(dataDir)
   const usage = new UsageStore(dataDir)
-  const reminderStore = new ReminderStore(dataDir)
+  const watcherStore = new WatcherStore(dataDir)
   // 基地的做法：主人教的、它自己定过的，怎么做东西的记录
   const methods = new MethodStore(dataDir)
   // 工作清单：一串交代下来的事还剩哪些没做（两条线和主人共用一份）
@@ -253,10 +253,41 @@ async function main(): Promise<void> {
   // ── agent：对话线和干活线 ──
   let agent: Lines
   let presence: Presence | undefined
-  const reminders = new ReminderScheduler(reminderStore, (r) => {
-    // 它是自动下线的话先让它上来，提醒照常叫醒
-    void (presence?.comeBack(_('A reminder it set is due')) ?? Promise.resolve()).finally(() => agent.handleEvent(reminderEvent(r, Date.now())))
+  const watchers = new WatcherScheduler({
+    store: watcherStore,
+    bridge,
+    botName: () => config.get().bot.name,
+    isConnected: () => bridgeClient.status().state === 'connected',
+    isBotOnline: () => agent.status().botOnline,
+    onFire: (w, meta) => {
+      const reason = w.trigger.kind === 'time' ? _('A reminder it set is due') : _('A watcher it set triggered')
+      // Wake from automatic idle-offline if needed, then deliver the event.
+      void (presence?.comeBack(reason) ?? Promise.resolve()).finally(() => agent.handleEvent(watcherEvent(w, Date.now(), meta)))
+    },
+    log: (entry) => log.add(entry),
   })
+  const reminders = {
+    add: (dueAt: number, note: string, line?: 'talk' | 'work') => {
+      const w = watchers.add(dueAt, note, line)
+      return { id: w.id, dueAt }
+    },
+    list: () => watchers.listReminders(),
+    remove: (id: string) => watchers.remove(id),
+  }
+  const watcherAccess = {
+    addWatcher: (input: Parameters<WatcherScheduler['addWatcher']>[0]) => watchers.addWatcher(input),
+    list: () => watchers.list(),
+    listActive: (line: LineName) =>
+      watchers.listActive(line).map((w) => ({
+        id: w.id,
+        note: w.note,
+        mode: w.mode,
+        kind: w.trigger.kind,
+        ...(w.label !== undefined ? { label: w.label } : {}),
+      })),
+    remove: (id: string) => watchers.remove(id),
+    removeByLabel: (label: string) => watchers.removeByLabel(label),
+  }
   agent = new Lines({
     settings: (line) => toAgentSettings(config.get(), line),
     models: {
@@ -291,6 +322,7 @@ async function main(): Promise<void> {
       return { brain: VERSION, ...(mod !== undefined ? { mod } : {}) }
     },
     reminders,
+    watchers: watcherAccess,
     histories: { talk: talkHistory, work: history },
     log,
     chatLog,
@@ -363,13 +395,17 @@ async function main(): Promise<void> {
     }
     presence?.onEvent(event)
     agent.handleBridgeEvent(event)
+    if (event.event === 'bot.spawned') watchers.notifyOnline()
   })
   bridgeClient.onReady((ready) => {
     serverStopping = false
     log.add({ kind: 'info', text: _('Connected to the game server (mod {{version}}).', { version: ready.hello.modVersion ?? '?' }) })
     void ensureBotOnline()
       .then(() => agent.onBridgeReady(ready))
-      .then(() => presence?.onReady())
+      .then(() => {
+        watchers.notifyOnline()
+        return presence?.onReady()
+      })
   })
   let wasConnected = false
   bridgeClient.onStatus((status) => {
@@ -429,6 +465,7 @@ async function main(): Promise<void> {
     bridgeStatus: () => bridgeClient.status(),
     agent,
     reminders,
+    watchers: { list: () => watchers.list(), remove: (id: string) => watchers.remove(id) },
     runs: runLogs,
     // 测试连接也花 token，一样记账
     testConnection: (provider) => testConnection(provider, { onUsage: (record) => usage.add(record.usage) }),
@@ -455,7 +492,7 @@ async function main(): Promise<void> {
   }
 
   bridgeClient.start()
-  reminders.start()
+  watchers.start()
   agent.start()
 
   // ── 退出 ──
@@ -467,7 +504,7 @@ async function main(): Promise<void> {
     const force = setTimeout(() => process.exit(1), 8000)
     force.unref()
     void (async () => {
-      reminders.stop()
+      watchers.stop()
       await Promise.all([agent.stop(), planner.close(), firstPerson.close()])
       ownedIcons?.close?.()
       packdata.close?.()

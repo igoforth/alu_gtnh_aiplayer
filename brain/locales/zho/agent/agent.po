@@ -130,6 +130,9 @@ msgstr "你给自己定的提醒到点了：{{note}}"
 msgid "A trial write is already running on this line; wait for it to come back"
 msgstr "这条线已经有一次试写在跑，等它回来"
 
+msgid "A watcher it set triggered"
+msgstr "它设的监视器触发了"
+
 msgid "After the drop-and-go batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}} (it is {{now}} now): {{reason}}"
 msgstr "任务 {{task}} 放下就走的那一批之后，{{where}} 的编程电路没有改回原来的 {{was}}（现在是 {{now}}）：{{reason}}"
 
@@ -672,6 +675,18 @@ msgstr "第 {{turn}} 轮被叫停了（{{calls}}）"
 
 msgid "Turn {{turn}} was stopped ({{calls}}, {{model}})"
 msgstr "第 {{turn}} 轮被叫停了（{{calls}}，{{model}}）"
+
+msgid "Watcher {{id}} triggered ({{summary}}): {{note}}"
+msgstr "监视器 {{id}} 已触发（{{summary}}）：{{note}}"
+
+msgid "Watcher {{id}} triggered: {{note}}"
+msgstr "监视器 {{id}} 已触发：{{note}}"
+
+msgid "Watcher {{id}} was disabled after repeated errors ({{summary}}): {{note}}"
+msgstr "监视器 {{id}} 因连续出错已停用（{{summary}}）：{{note}}"
+
+msgid "Watcher {{id}} was disabled after repeated errors: {{note}}"
+msgstr "监视器 {{id}} 因连续出错已停用：{{note}}"
 
 msgid "Wednesday"
 msgstr "周三"

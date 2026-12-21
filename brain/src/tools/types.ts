@@ -1,5 +1,6 @@
 import type { MethodAccess } from './methods.ts'
 import type { TodoAccess } from './todo.ts'
+import type { WatcherAccess } from './watchers.ts'
 import type { BridgeApi } from '../bridge/api.ts'
 import type { TaskInfo } from '../bridge/protocol.ts'
 import type { DesignWorkspace } from '../design/index.ts'
@@ -177,6 +178,7 @@ export interface ToolContext {
   bridge: BridgeApi
   memory: MemoryAccess
   reminders: ReminderAccess
+  watchers?: WatcherAccess
   manuals: ManualAccess
   /**
    * 本地资料（任务书、物品表）。上层没提供、或者里面哪一项没加载到时，用它的工具退回去问服务器。

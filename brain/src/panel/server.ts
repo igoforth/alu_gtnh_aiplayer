@@ -44,6 +44,7 @@ import { MANUAL_BODY_MAX_CHARS, MANUAL_NAME_MAX_CHARS, MANUAL_SUMMARY_MAX_CHARS,
 import type { ManualStore } from '../store/manuals.ts'
 import type { MemoryStore } from '../store/memory.ts'
 import type { Reminder } from '../store/reminders.ts'
+import type { Watcher } from '../store/watchers.ts'
 import type { UsageStore } from '../store/usage.ts'
 import type { ItemIcons } from '../packdata/icons.ts'
 import { PanelLive } from './live.ts'
@@ -132,6 +133,7 @@ export interface PanelDeps {
     stopHelper?(id: string): boolean
   }
   reminders: { list(): Reminder[]; remove(id: string): boolean }
+  watchers?: { list(): Watcher[]; remove(id: string): boolean }
   /** 它写的程序（例程、run_program）每次运行的明细。没提供时 /api/runs 是空的。 */
   runs?: RunLogStore
   testConnection(config: ProviderConfig): Promise<TestConnectionResult>
@@ -810,6 +812,10 @@ export class PanelServer {
         })
       case 'DELETE /reminders':
         return { removed: typeof body.id === 'string' && this.deps.reminders.remove(body.id) }
+      case 'GET /watchers':
+        return { watchers: this.deps.watchers?.list() ?? [] }
+      case 'DELETE /watchers':
+        return { removed: typeof body.id === 'string' && (this.deps.watchers?.remove(body.id) ?? false) }
       case 'GET /settings':
         return this.settings()
       case 'PUT /settings/bridge':
