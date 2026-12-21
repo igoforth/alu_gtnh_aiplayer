@@ -57,6 +57,21 @@ describe('collector', () => {
     assert.equal(domainOf('src/tools/recipe-book.ts', '// i18n-domain: server\n'), 'server')
   })
 
+  it('reads the web panel: its .tsx, its domain, and a _() that would run at module load', (t) => {
+    assert.equal(domainOf('panel/src/views/now/page.tsx', ''), 'panel')
+    assert.equal(domainOf('panel/src/lib/format.ts', ''), 'panel')
+    const tmp = tmpDir()
+    t.onTestFinished(() => tmp.cleanup())
+    const file = path.join(tmp.dir, 'page.tsx')
+    fs.writeFileSync(
+      file,
+      "// i18n-domain: panel\nconst TABLE = { a: N_('Marked') }\nconst early = _('Too early')\nexport function Page() {\n  const { _ } = useTranslation()\n  return <p title={_('Hello')}>{t(TABLE.a)}</p>\n}\n",
+    )
+    const found = extract([file])
+    assert.deepEqual([...found.keys.get('panel')!.keys()].sort(), ['Hello', 'Marked', 'Too early'])
+    assert.deepEqual(found.atLoad.map((u) => [u.line, u.text]), [[3, "_('Too early')"]])
+  })
+
   it('collects literal keys from _() and N_(), and reports any other first argument', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(() => tmp.cleanup())

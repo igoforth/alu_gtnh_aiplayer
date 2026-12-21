@@ -9,7 +9,7 @@
 // A key is the first argument of `_()` or `N_()`, and it must be a string literal. A file's domain comes from
 // its path (DOMAIN_RULES), or from an `// i18n-domain: <domain>` line among its first five lines.
 // Sources are the brain's src/ and the web panel's panel/src/ (.ts, .tsx, .js). The panel loads its catalog before it
-// first renders, so a `_()` there that runs at module load would read no catalog: --check reports one.
+// first renders, so a `_()` in its TypeScript that runs at module load would read no catalog: --check reports one.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -39,12 +39,9 @@ export interface Found {
 export interface Extraction {
   keys: Map<Domain, Map<string, Found[]>>
   unresolved: { file: string; line: number; text: string }[]
-  /** `_()` calls in the web panel (panel/src/) that run at module load, before its catalog is loaded. */
+  /** `_()` calls in the panel's TypeScript that run at module load, before its catalog is loaded. */
   atLoad: { file: string; line: number; text: string }[]
 }
-
-/** The web panel's sources, where a module-level `_()` would run before the catalog is there. */
-const PANEL_SOURCES = /^panel\/src\//
 
 function sourceFiles(): string[] {
   const out: string[] = []
@@ -101,7 +98,8 @@ export function extract(files: string[] = sourceFiles()): Extraction {
     const domain = domainOf(relative, text)
     if (!domain) continue
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, scriptKind(file))
-    const panelSource = PANEL_SOURCES.test(relative)
+    // The panel's TypeScript loads before its catalog does (the 3D viewer's .js takes its translator as a parameter)
+    const panelSource = domain === 'panel' && /\.tsx?$/.test(file)
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && (node.expression.text === '_' || node.expression.text === 'N_')) {
         const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1
