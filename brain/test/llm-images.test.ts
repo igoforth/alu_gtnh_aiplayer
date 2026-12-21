@@ -140,6 +140,47 @@ describe('把图给模型看', () => {
     assert.deepEqual(messages, before)
   })
 
+  it('换掉旧图后，只丢掉它之后的 Anthropic thinking 块；更早的 thinking 和其他适配器的 opaque 块留着', () => {
+    const img1 = picture('first', 10)
+    const img2 = picture('second', 20)
+    const messages: Message[] = [
+      user('start'),
+      {
+        role: 'assistant',
+        content: [
+          { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: 'before img1', signature: 'sig-before' } },
+          { type: 'tool_call', id: 'c1', name: 'view_area', input: {} },
+        ],
+      },
+      { role: 'user', content: [{ type: 'tool_result', toolCallId: 'c1', content: 'seen 1', images: [img1] }] },
+      {
+        role: 'assistant',
+        content: [
+          { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: 'after img1', signature: 'sig-after' } },
+          { type: 'opaque', provider: 'anthropic-messages', data: { type: 'redacted_thinking', data: 'ENC==' } },
+          { type: 'opaque', provider: 'openai-chat', data: { reasoning_content: 'keep me' } },
+          { type: 'tool_call', id: 'c2', name: 'view_area', input: {} },
+        ],
+      },
+      { role: 'user', content: [{ type: 'tool_result', toolCallId: 'c2', content: 'seen 2', images: [img2] }] },
+    ]
+    const keptOne = keepLatestImages(messages, 1)
+    assert.deepEqual(
+      keptOne[1]!.role === 'assistant' ? keptOne[1]!.content.map((p) => p.type) : [],
+      ['opaque', 'tool_call'],
+    )
+    assert.deepEqual(
+      keptOne[3]!.role === 'assistant' ? keptOne[3]!.content.map((p) => p.type) : [],
+      ['opaque', 'tool_call'],
+    )
+    assert.equal(
+      keptOne[3]!.role === 'assistant' && keptOne[3]!.content[0]!.type === 'opaque' ? keptOne[3]!.content[0]!.provider : '',
+      'openai-chat',
+    )
+    // 原数组没被改
+    assert.equal(messages[3]!.role === 'assistant' ? messages[3]!.content.length : 0, 4)
+  })
+
   it('测试连接：模型标着“能看图”时请求里带一张小图，接口不收图就当场报出来；没标的不带图', async () => {
     const seeing = await testConnection(openaiConfig(llm.openaiBaseUrl, { vision: true }))
     assert.deepEqual([seeing.ok, seeing.withPicture, seeing.reply], [true, true, 'ok'])

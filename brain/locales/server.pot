@@ -38,7 +38,7 @@ msgstr ""
 msgid "A skin is given by the name of a Minecraft account: 1–16 letters, digits or _"
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:234
+#: src/llm/anthropic-messages.ts:278
 msgid "Anthropic-compatible (Messages)"
 msgstr ""
 
@@ -61,7 +61,7 @@ msgstr ""
 msgid "Both lines' models were switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:253
+#: src/llm/anthropic-messages.ts:297
 msgid "Cache the conversation history too: saves more when a turn makes several tool calls. Needs the option above turned on"
 msgstr ""
 
@@ -169,7 +169,7 @@ msgstr ""
 msgid "Manual {{name}} was saved on the panel."
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:247
+#: src/llm/anthropic-messages.ts:291
 msgid "Mark the system prompt and tool definitions for caching (saves money)"
 msgstr ""
 
@@ -286,6 +286,10 @@ msgstr ""
 
 #: src/llm/openai-chat.ts:295
 msgid "Send the reasoning_content from responses back in later requests (a few services require it)"
+msgstr ""
+
+#: src/llm/anthropic-messages.ts:303
+msgid "Send the thinking-binding-controls beta header and ask the server to drop thinking blocks whose prefix no longer matches when thinking is configured"
 msgstr ""
 
 #: src/panel/data-api.ts:186
@@ -694,7 +698,7 @@ msgstr ""
 msgid "Which page to read: path (book:path)"
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:239
+#: src/llm/anthropic-messages.ts:283
 msgid "Which request header carries the API key. Third-party gateways often use bearer"
 msgstr ""
 

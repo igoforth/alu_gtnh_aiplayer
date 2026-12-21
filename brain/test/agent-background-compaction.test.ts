@@ -184,16 +184,28 @@ describe('在后台写交接记录', () => {
     h.llm.enqueue(async () => {
       pen.open()
       await waitFor('the record came back', () => h.agent.state('work').compacting === undefined)
-      return reply('', [{ name: 'get_status' }])
+      return {
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: 'stale', signature: 'sig-stale' } },
+            { type: 'tool_call', id: 'c_mid', name: 'get_status', input: {} },
+          ],
+        },
+        stopReason: 'tool_use',
+        usage: { inputTokens: 10, outputTokens: 5 },
+        model: 'm',
+      }
     }, reply('看过了'))
     h.agent.handleEvent(told('看一眼状态'))
     await h.agent.whenIdle()
     const [first, second] = turnCalls(h.llm).slice(-2)
     assert.equal(textOf(first!.messages[0]).startsWith('[更早经历的交接记录'), false)
     assert.ok(textOf(second!.messages[0]).startsWith(`[更早经历的交接记录：第 ${writing.from} 轮到第 ${writing.to} 轮`))
-    // 这一轮自己的：开头那条、它要的工具、工具结果
+    // 这一轮自己的：开头那条、它要的工具、工具结果；前缀换掉以后失效的 thinking 块已丢掉
     assert.deepEqual(second!.messages.at(-3), first!.messages.at(-1))
     assert.ok(second!.messages.at(-2)!.content.some((p) => p.type === 'tool_call' && p.name === 'get_status'))
+    assert.equal(second!.messages.at(-2)!.content.some((p) => p.type === 'opaque'), false)
     assertToolPairs(second!.messages)
     // 历史：记录 + 没换掉的轮 + 这一轮（它是换进去以后才记的，在最后）
     const after = h.history.get()

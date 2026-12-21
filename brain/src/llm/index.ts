@@ -33,4 +33,4 @@ export { ADAPTERS, createClient, isProviderKind, listAdapters, listRemoteModels 
 export type { AdapterInfo, CreateClientOptions, ProviderKind, RemoteModelsResult } from './registry.ts'
 export { testConnection } from './test-connection.ts'
 export type { TestConnectionResult } from './test-connection.ts'
-export { countImages, imagePlaceholder, keepLatestImages, textOf, withoutImages } from './messages.ts'
+export { countImages, imagePlaceholder, isAnthropicThinkingPart, keepLatestImages, stripAnthropicThinking, textOf, withoutImages } from './messages.ts'

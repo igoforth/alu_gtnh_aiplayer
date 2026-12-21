@@ -224,6 +224,98 @@ describe('Anthropic 兼容适配器', () => {
     assert.equal(messages[0].content[0].cache_control, undefined)
   })
 
+  it('dropMismatchedThinking 打开后带上 beta 头；已配置 thinking 时合并 block_binding，不覆盖原有字段', async () => {
+    llm.enqueue({ text: 'ok' }, { text: 'ok' }, { text: 'ok' })
+    await client({
+      extraHeaders: { 'Anthropic-Beta': 'interleaved-thinking-2025-05-14' },
+      extraBody: { thinking: { type: 'enabled', budget_tokens: 2048 } },
+      options: { dropMismatchedThinking: true },
+    }).generate(request([user('hi')]))
+    assert.equal(llm.requests[0]!.headers['anthropic-beta'], 'interleaved-thinking-2025-05-14,thinking-binding-controls-2026-08-01')
+    assert.deepEqual(llm.requests[0]!.body.thinking, {
+      type: 'enabled',
+      budget_tokens: 2048,
+      block_binding: { prefix_mismatch_behavior: 'drop_block' },
+    })
+
+    // 已经带了同名 beta 时不重复拼
+    await client({
+      extraHeaders: { 'anthropic-beta': 'thinking-binding-controls-2026-08-01' },
+      options: { dropMismatchedThinking: true },
+    }).generate(request([user('hi')]))
+    assert.equal(llm.requests[1]!.headers['anthropic-beta'], 'thinking-binding-controls-2026-08-01')
+    // 没配 extraBody.thinking 时不塞进残缺的 thinking 对象
+    assert.equal(llm.requests[1]!.body.thinking, undefined)
+
+    // 没开这个开关时不带 beta 头也不改 thinking
+    await client({ extraBody: { thinking: { type: 'adaptive' } } }).generate(request([user('hi')]))
+    assert.equal(llm.requests[2]!.headers['anthropic-beta'], undefined)
+    assert.deepEqual(llm.requests[2]!.body.thinking, { type: 'adaptive' })
+  })
+
+  it('收到 thinking signature 前缀不匹配的 400 时，自动去掉 Anthropic thinking 块重试一次', async () => {
+    llm.enqueue(
+      {
+        status: 400,
+        errorType: 'invalid_request_error',
+        errorMessage: 'messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation.',
+      },
+      { text: 'recovered' },
+    )
+    const res = await client().generate(
+      request([
+        user('go'),
+        {
+          role: 'assistant',
+          content: [
+            { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: 'old thought', signature: 'stale-sig' } },
+            { type: 'opaque', provider: 'anthropic-messages', data: { type: 'redacted_thinking', data: 'ENC==' } },
+            { type: 'text', text: 'working' },
+            { type: 'tool_call', id: 'tu_1', name: 'go_to', input: { x: 1 } },
+          ],
+        },
+        { role: 'user', content: [{ type: 'tool_result', toolCallId: 'tu_1', content: 'done' }] },
+      ]),
+    )
+    assert.equal(llm.requests.length, 2)
+    assert.deepEqual(llm.requests[0]!.body.messages[1].content.map((b: { type: string }) => b.type), ['thinking', 'redacted_thinking', 'text', 'tool_use'])
+    assert.deepEqual(llm.requests[1]!.body.messages[1].content, [
+      { type: 'text', text: 'working' },
+      { type: 'tool_use', id: 'tu_1', name: 'go_to', input: { x: 1 } },
+    ])
+    assert.deepEqual(res.message.content, [{ type: 'text', text: 'recovered' }])
+  })
+
+  it('请求里没有 thinking 块或其他 400 错误时，不触发签名回退重试', async () => {
+    llm.enqueue({
+      status: 400,
+      errorType: 'invalid_request_error',
+      errorMessage: 'Invalid `signature` in `thinking` block.',
+    })
+    const e1 = await failure(client().generate(request([user('hi')])))
+    assert.equal(e1.kind, 'bad_request')
+    assert.equal(llm.requests.length, 1)
+
+    llm.enqueue({ status: 400, errorType: 'invalid_request_error', errorMessage: 'malformed tool input' })
+    const e2 = await failure(
+      client().generate(
+        request([
+          user('go'),
+          {
+            role: 'assistant',
+            content: [
+              { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: 't', signature: 's' } },
+              { type: 'text', text: 'a' },
+            ],
+          },
+          user('next'),
+        ]),
+      ),
+    )
+    assert.equal(e2.kind, 'bad_request')
+    assert.equal(llm.requests.length, 2)
+  })
+
   describe('错误分类', () => {
     it('529 overloaded_error 是 overloaded，可重试', async () => {
       llm.enqueue({ status: 529, errorType: 'overloaded_error', errorMessage: 'Overloaded' })

@@ -25,15 +25,50 @@ export function countImages(messages: readonly Message[]): number {
   return n
 }
 
+/** Whether an OpaquePart is an Anthropic signed thinking block (thinking / redacted_thinking). */
+export function isAnthropicThinkingPart(part: OpaquePart): boolean {
+  if (part.provider !== 'anthropic-messages' || typeof part.data !== 'object' || part.data === null) return false
+  const t = (part.data as { type?: unknown }).type
+  return t === 'thinking' || t === 'redacted_thinking'
+}
+
+/**
+ * Drop Anthropic signed thinking blocks (thinking / redacted_thinking) from messages at or after `fromIndex`.
+ * Signatures are bound to the exact preceding prefix (system, tools, and all earlier messages); when a message
+ * is mutated or replaced, every thinking block after that point is invalid. Blocks before `fromIndex` are kept.
+ * Returns the original array when nothing was removed.
+ */
+export function stripAnthropicThinking(messages: readonly Message[], fromIndex = 0): { messages: Message[]; stripped: number } {
+  const start = Math.max(0, fromIndex)
+  let stripped = 0
+  let changed = false
+  const out = messages.map((m, i): Message => {
+    if (i < start || m.role !== 'assistant') return m
+    const content = m.content.filter((p) => {
+      if (p.type === 'opaque' && isAnthropicThinkingPart(p)) {
+        stripped++
+        return false
+      }
+      return true
+    })
+    if (content.length === m.content.length) return m
+    changed = true
+    return { role: 'assistant', content }
+  })
+  return { messages: changed ? out : (messages as Message[]), stripped }
+}
+
 /**
  * 只留最后 keep 张图，更早的换成占位文字（放在那段内容的最前面，旧结果被截短时也留得住）。
  * 图很贵，同一张图不该每次请求都重新算钱：存进历史之前用 keep = 0 全部换掉；一轮之内只留最近的几张。
+ * 换掉某条消息里的图以后，它后面的 Anthropic thinking 签名不再匹配前缀，一并丢掉；更早的保留。
  * 不修改传入的数组和对象；没有要换的图时原样返回。
  */
 export function keepLatestImages(messages: readonly Message[], keep: number): Message[] {
   let drop = countImages(messages) - Math.max(0, keep)
   if (drop <= 0) return messages as Message[]
-  return messages.map((m): Message => {
+  let firstChanged: number | undefined
+  const out = messages.map((m, index): Message => {
     if (m.role !== 'user' || drop <= 0) return m
     let changed = false
     const content = m.content.map((p): UserPart => {
@@ -52,8 +87,10 @@ export function keepLatestImages(messages: readonly Message[], keep: number): Me
       const text = [...gone.map(imagePlaceholder), p.content].filter((t) => t.length > 0).join('\n')
       return left.length > 0 ? { ...rest, content: text, images: left } : { ...rest, content: text }
     })
+    if (changed && firstChanged === undefined) firstChanged = index
     return changed ? { role: 'user', content } : m
   })
+  return firstChanged === undefined ? out : stripAnthropicThinking(out, firstChanged + 1).messages
 }
 
 /** 把所有的图都换成占位文字。 */

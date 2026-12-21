@@ -9,7 +9,7 @@
 
 import { N_, _, t } from '../i18n/agent.ts'
 import { LANGUAGES, translator } from '../i18n/index.ts'
-import { LlmError, textOf } from '../llm/index.ts'
+import { LlmError, stripAnthropicThinking, textOf } from '../llm/index.ts'
 import type { GenerateResult, LlmClient, Message } from '../llm/index.ts'
 import { LOG_KEEP_DAYS } from '../store/activity-log.ts'
 import type { SummaryRange, Turn } from '../store/history.ts'
@@ -558,6 +558,36 @@ export interface CompactResult {
 const rangeOf = (turns: readonly Turn[]): TurnRange | undefined => (turns.length > 0 ? { from: turns[0]!.id, to: turns[turns.length - 1]!.id, turns: turns.length } : undefined)
 const charsOf = (turns: readonly Turn[]): number => turns.reduce((n, t) => n + JSON.stringify(t.messages).length, 0)
 
+/** Earliest turn and message index that changed between `before` and `after` (relies on reference preservation). */
+function earliestMutation(before: readonly Turn[], after: readonly Turn[]): { turnIndex: number; messageIndex: number } | undefined {
+  const len = Math.min(before.length, after.length)
+  for (let i = 0; i < len; i++) {
+    if (before[i] === after[i]) continue
+    const bm = before[i]!.messages
+    const am = after[i]!.messages
+    const mlen = Math.min(bm.length, am.length)
+    for (let j = 0; j < mlen; j++) {
+      if (bm[j] !== am[j]) return { turnIndex: i, messageIndex: j }
+    }
+    return { turnIndex: i, messageIndex: mlen }
+  }
+  return before.length === after.length ? undefined : { turnIndex: len, messageIndex: 0 }
+}
+
+/** Drop Anthropic thinking blocks starting at `(fromTurnIndex, fromMessageIndex)` onward. */
+export function stripThinkingInTurns(turns: readonly Turn[], fromTurnIndex = 0, fromMessageIndex = 0): Turn[] {
+  const start = Math.max(0, fromTurnIndex)
+  let changed = false
+  const out = turns.map((turn, index): Turn => {
+    if (index < start) return turn
+    const res = stripAnthropicThinking(turn.messages, index === start ? fromMessageIndex : 0)
+    if (res.stripped === 0) return turn
+    changed = true
+    return { ...turn, messages: res.messages }
+  })
+  return changed ? out : [...turns]
+}
+
 export async function compactHistory(summary: string, turns: readonly Turn[], opts: CompactOptions): Promise<CompactResult> {
   const mode = opts.mode ?? 'auto'
   const talk = opts.talk === true
@@ -599,7 +629,11 @@ export async function compactHistory(summary: string, turns: readonly Turn[], op
     tokensAfter: size(finalSummary, finalTurns),
     ...more,
   })
-  const tidiedOnly = (more: Partial<CompactResult> = {}): CompactResult => done(results > 0 || states > 0 ? 'truncated' : 'nothing', summary, current, more)
+  const tidiedOnly = (more: Partial<CompactResult> = {}): CompactResult => {
+    const mutation = earliestMutation(turns, current)
+    const cleaned = mutation ? stripThinkingInTurns(current, mutation.turnIndex, mutation.messageIndex + 1) : current
+    return done(results > 0 || states > 0 ? 'truncated' : 'nothing', summary, cleaned, more)
+  }
   if (mode === 'auto' && size(summary, current) <= opts.threshold * TIDY_ENOUGH_SHARE) return tidiedOnly()
 
   // 第二步：把较早的若干轮换成交接记录，换完以后上下文在阈值的一半上下
@@ -624,7 +658,7 @@ export async function compactHistory(summary: string, turns: readonly Turn[], op
   const wrote = await summarize(opts.llm, summary, old, { signal: opts.signal, talk, textSaidBefore: opts.textSaidBefore, segmentChars: opts.segmentChars, capChars })
   const cost: Partial<CompactResult> = { calls: wrote.calls, capChars, inputChars: wrote.inputChars, usage: wrote.usage, ms: wrote.ms, ...(wrote.analysis.length > 0 ? { analysis: wrote.analysis } : {}) }
   if (wrote.error === undefined) {
-    return done('summarized', wrote.summary, current.slice(cut), { removedTurns: cut, folded: rangeOf(old)!, ...cost })
+    return done('summarized', wrote.summary, stripThinkingInTurns(current.slice(cut)), { removedTurns: cut, folded: rangeOf(old)!, ...cost })
   }
   // 中途有一段没写成：已经折进去的那些轮去掉，没折的留着
   const folded = old.slice(0, wrote.folded)
@@ -638,9 +672,9 @@ export async function compactHistory(summary: string, turns: readonly Turn[], op
       gone.turns === 1
         ? _('(Turn {{turn}} was discarded because the history had grown too long; no handoff note could be written for it at the time. The original record is still in the activity log.)', { turn: gone.from })
         : _('(Turns {{from}} to {{to}}, {{n}} turns in all, were discarded because the history had grown too long; no handoff note could be written for them at the time. The original records are still in the activity log.)', { from: gone.from, to: gone.to, n: gone.turns })
-    return done('dropped', wrote.summary.trim().length > 0 ? `${wrote.summary.trim()}\n${note}` : note, current.slice(cut), { removedTurns: cut, discarded: gone, ...partly })
+    return done('dropped', wrote.summary.trim().length > 0 ? `${wrote.summary.trim()}\n${note}` : note, stripThinkingInTurns(current.slice(cut)), { removedTurns: cut, discarded: gone, ...partly })
   }
-  if (folded.length > 0) return done('summarized', wrote.summary, left, { removedTurns: folded.length, ...partly })
+  if (folded.length > 0) return done('summarized', wrote.summary, stripThinkingInTurns(left), { removedTurns: folded.length, ...partly })
   return tidiedOnly(partly)
 }
 

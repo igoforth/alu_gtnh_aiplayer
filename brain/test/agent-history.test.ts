@@ -462,6 +462,66 @@ describe('历史压缩', () => {
     const ids = turns.flatMap((t) => t.messages).flatMap((m) => (m.role === 'user' ? m.content.filter((p) => p.type === 'tool_result').map((p) => p.toolCallId) : []))
     assert.deepEqual(ids, ['a1', 'b1', 'a2', 'b2', 'a3', 'b3'])
   })
+
+  it('第一步收拾旧轮后，丢掉改动位置之后的 Anthropic thinking 块；未改动的前半部分保留', async () => {
+    const thinkingTurn = (id: number, resultSize: number, withState: boolean): Turn => ({
+      id,
+      startedAt: id * 1000,
+      messages: [
+        { role: 'user', content: [{ type: 'text', text: withState ? `[需要你处理的事]\n事件 ${id}\n\n[当前状态]\n状态 ${id}` : `event ${id}` }] },
+        {
+          role: 'assistant',
+          content: [
+            { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: `early ${id}`, signature: `s-early-${id}` } },
+            { type: 'tool_call', id: `c${id}`, name: 'scan_area', input: {} },
+          ],
+        },
+        { role: 'user', content: [{ type: 'tool_result', toolCallId: `c${id}`, content: 'x'.repeat(resultSize) }] },
+        {
+          role: 'assistant',
+          content: [
+            { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: `late ${id}`, signature: `s-late-${id}` } },
+            { type: 'text', text: `done ${id}` },
+          ],
+        },
+      ],
+    })
+    const countThinking = (t: Turn) =>
+      t.messages.flatMap((m) => (m.role === 'assistant' ? m.content.filter((p) => p.type === 'opaque') : [])).length
+    // 第 1 轮没有可拿掉的状态，只截断它的工具结果：early 1 留着，late 1 和第 2、3 轮的都被丢掉
+    const t1 = thinkingTurn(1, 9000, false)
+    const t2 = thinkingTurn(2, 100, true)
+    const t3 = thinkingTurn(3, 100, true)
+    const res = await compactHistory('', [t1, t2, t3], { threshold: 2500, llm: summarizer() })
+    assert.equal(res.action, 'truncated')
+    assert.deepEqual(res.turns.map(countThinking), [1, 0, 0])
+    assert.deepEqual(
+      res.turns[0]!.messages[1]!.role === 'assistant' ? res.turns[0]!.messages[1]!.content.map((p) => p.type) : [],
+      ['opaque', 'tool_call'],
+    )
+    assertToolPairs(res.turns.flatMap((t) => t.messages))
+  })
+
+  it('第二步写成摘要后，丢掉保留下来的所有轮里的 Anthropic thinking 块', async () => {
+    const withThinking = (id: number): Turn => ({
+      id,
+      startedAt: id * 1000,
+      messages: [
+        { role: 'user', content: [{ type: 'text', text: `event ${id} ${'a'.repeat(3000)}` }] },
+        {
+          role: 'assistant',
+          content: [
+            { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: `t${id}`, signature: `sig-${id}` } },
+            { type: 'text', text: `ok ${id}` },
+          ],
+        },
+      ],
+    })
+    const res = await compactHistory('', [withThinking(1), withThinking(2), withThinking(3), withThinking(4)], { threshold: 2500, llm: summarizer() })
+    assert.equal(res.action, 'summarized')
+    const leftThinking = res.turns.flatMap((t) => t.messages).flatMap((m) => (m.role === 'assistant' ? m.content.filter((p) => p.type === 'opaque') : []))
+    assert.equal(leftThinking.length, 0)
+  })
 })
 
 /** 历史最前面那条消息开头的那句话（which：第几轮到第几轮，共多少轮；to：写到第几轮为止，老数据没记就没有）。 */

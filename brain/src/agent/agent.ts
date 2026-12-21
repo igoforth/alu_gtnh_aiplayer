@@ -8,7 +8,7 @@
 
 import type { BridgeApi } from '../bridge/api.ts'
 import { N_, _, t } from '../i18n/agent.ts'
-import { LlmError, keepLatestImages, textOf } from '../llm/index.ts'
+import { LlmError, keepLatestImages, stripAnthropicThinking, textOf } from '../llm/index.ts'
 import type { GenerateRequest, GenerateResult, LlmClient, Message, TextPart, ToolResultPart, UserPart } from '../llm/index.ts'
 import type { ActivityInput, ActivityLog, ActivityModelCall } from '../store/activity-log.ts'
 import type { MethodAccess } from '../tools/methods.ts'
@@ -24,7 +24,7 @@ import type { FirstPersonRenderer } from '../vision/renderer.ts'
 import type { PackData } from '../packdata/index.ts'
 import { LEGACY_TOOLS, QUERY_TOOLS, QuestProgressCache, SPEAKING_TOOLS, SurroundingsCache, modelToolSpecs, runTool } from '../tools/index.ts'
 import type { HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, ReminderAccess, Tool, ToolContext, ToolResult } from '../tools/index.ts'
-import { HARD_LIMIT_SHARE, compactHistory, contextTokens, estimateTokens, historyMessages } from './compaction.ts'
+import { HARD_LIMIT_SHARE, compactHistory, contextTokens, estimateTokens, historyMessages, stripThinkingInTurns } from './compaction.ts'
 import type { CompactResult, ContextGauge, TurnRange } from './compaction.ts'
 import { buildSnapshot, composeArrivals, composeTurnMessage, manualStatusLine, manualsInContext, talkClosing } from './context.ts'
 import type { PendingReminder } from './context.ts'
@@ -1317,8 +1317,12 @@ export class Agent {
       // 收尾那一步不接新到的事：那一步里它做不了事（对话线只能说话，干活线只能写字），接进来就等于把它们算成这一轮办过了。
       // 留在队里，这一轮结束后另开一轮
       if (steps > 0 && !closing) absorbArrivals()
-      // 后台写的交接记录回来了：从这一步起用新的历史。这一轮自己的消息不在历史里，不受影响
-      if (this.adoptBackground()) prior = this.priorMessages()
+      // 后台写的交接记录回来了：从这一步起用新的历史。这一轮自己的消息不在历史里，前缀变了要丢掉失效的 thinking 块
+      if (this.adoptBackground()) {
+        prior = this.priorMessages()
+        const cleaned = stripAnthropicThinking(turnMessages, 0)
+        if (cleaned.stripped > 0) turnMessages.splice(0, turnMessages.length, ...cleaned.messages)
+      }
 
       let result: GenerateResult
       try {
@@ -1879,7 +1883,7 @@ export class Agent {
       return false
     }
     const h = this.deps.history.get()
-    const newer = h.turns.filter((t) => t.id > job.upTo)
+    const newer = stripThinkingInTurns(h.turns.filter((t) => t.id > job.upTo))
     const before = this.contextTokens()
     this.deps.history.replace(res.summary, [...res.turns, ...newer], res.folded)
     this.logCompaction(res, 'background', {
