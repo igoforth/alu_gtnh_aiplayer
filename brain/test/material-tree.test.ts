@@ -26,6 +26,8 @@ const X = {
   paintedLock: { id: 'demo:lock', meta: 1 },
   nugget: { id: 'demo:nugget', meta: 0 },
   crank: { id: 'demo:crank', meta: 0 },
+  board: { id: 'demo:board', meta: 0 },
+  panel: { id: 'demo:panel', meta: 0 },
 }
 const MORE_ITEMS = [
   { ...X.latch, name: '门闩', en: 'Latch' },
@@ -36,6 +38,10 @@ const MORE_ITEMS = [
 ]
 const item = (p: { id: string; meta: number }, n: number) => ({ ...p, n })
 const hammer = { ore: 'craftingToolHardHammer', n: 1, any: [[P.hammer.id, P.hammer.meta]], more: 0 }
+const solder = (alloy: number) => {
+  const alt = [{ f: 'molten.lead', name: '熔融铅', mb: alloy * 4 }, { f: 'molten.solder', name: '焊锡', mb: alloy }, { f: 'molten.tin', name: '熔融锡', mb: alloy * 2 }]
+  return { ...alt[0]!, alt }
+}
 /** 接在小配方册后面的几条；编号就是 RECIPES.length + 下标。 */
 const M = {
   latch: RECIPES.length,
@@ -48,6 +54,9 @@ const M = {
   rodShape: RECIPES.length + 7,
   meltIngot: RECIPES.length + 8,
   castIngot: RECIPES.length + 9,
+  board: RECIPES.length + 10,
+  panel: RECIPES.length + 11,
+  meltTin: RECIPES.length + 12,
 }
 const MORE_RECIPES = [
   // 门闩 = 2 个“钢销或钢片”（没有矿辞名，就是列出来的两种里任一种）+ 1 钢螺丝
@@ -67,6 +76,10 @@ const MORE_RECIPES = [
   // 钢锭化成 144 mB 熔融钢；144 mB 熔融钢又浇得回 1 个钢锭
   { h: 'gt.recipe.fluidextractor', in: [item(P.steelIngot, 1)], out: [], fout: [{ f: 'molten.steel', name: '熔融钢', mb: 144 }], eut: 32, ticks: 40 },
   { h: 'gt.recipe.fluidsolidifier', in: [], out: [item(P.steelIngot, 1)], fin: [{ f: 'molten.steel', name: '熔融钢', mb: 144 }], eut: 8, ticks: 40 },
+  // Solder: lead, soldering alloy or tin, always 4 : 1 : 2
+  { h: 'gt.recipe.fluidsolidifier', in: [item(P.pin, 1)], out: [item(X.board, 1)], fin: [solder(72)], eut: 8, ticks: 40 },
+  { h: 'gt.recipe.fluidsolidifier', in: [item(X.board, 2)], out: [item(X.panel, 1)], fin: [solder(144)], eut: 8, ticks: 40 },
+  { h: 'gt.recipe.fluidextractor', in: [item(P.sheet, 1)], out: [], fout: [{ f: 'molten.tin', name: '熔融锡', mb: 144 }], eut: 32, ticks: 40 },
 ]
 
 function setup(t: { onTestFinished(fn: () => void): void }) {
@@ -109,6 +122,21 @@ const firstListed: Choose = (_thing, options, asked) => {
 }
 
 describe('走完整棵配方树（内核）', () => {
+  it('a slot that takes any of several fluids: one line for the group in its ratio, or the fluid that has a recipe chosen', (t) => {
+    const s = setup(t)
+    const boards = { [`${X.panel.id}/0`]: M.panel, [`${X.board.id}/0`]: M.board }
+    // 3 panels: 3 × 144 of solder for them, 6 × 72 for their boards
+    const open = new MaterialTree(s.book, s.items, s.byTable(boards)).run({ slot: s.slot(X.panel) }, 3)
+    assert.equal(open.fluids.length, 1)
+    const group = open.fluids[0]!
+    assert.deepEqual(group.fluidAlt!.map((f) => [f.f, f.mb * group.needed]), [['molten.lead', 3456], ['molten.solder', 864], ['molten.tin', 1728]])
+    // Tin has a recipe chosen: it is used in every slot, in tin's own amounts
+    const tin = new MaterialTree(s.book, s.items, s.byTable({ ...boards, 'fluid:molten.tin': M.meltTin })).run({ slot: s.slot(X.panel) }, 3)
+    assert.deepEqual(tin.fluids, [])
+    const melted = tin.made.find((x) => x.fluid)!
+    assert.deepEqual([melted.fluid!.f, melted.needed, melted.rounds], ['molten.tin', 1728, 12])
+  })
+
   it('每样都取配方册里列在最前的那条：直升机桨叶的树走到底——4 根柄 36 个钢锭，钢锭从钢粉炼；钢粉的配方要回头用钢锭，所以钢粉算原料，并记下是哪条配方绕回去的', (t) => {
     const s = setup(t)
     assert.deepEqual(s.walk(P.blades, 1, firstListed), {

@@ -272,6 +272,16 @@ describe('total_materials：照基地的做法展开整棵树', () => {
     assert.ok(oxygen.lines.includes('- 压模机 (1 job(s)) — no such machine within 112 blocks'))
   })
 
+  it('a fluid slot that takes any of several: all of them with their amounts and what the tanks hold, nothing chosen', async (t) => {
+    const s = setup(t, { machines: [BENDER, MIXER, MACERATOR, furnace({ heat: 2700, oxygen: 8000 })] })
+    await s.teach()
+    const alt = [{ f: 'argon', name: '氩', mb: 500 }, { f: 'oxygen', name: '氧', mb: 1000 }]
+    s.reexport(RECIPES.map((r, n) => (n === R.smeltDarkOxygen ? { ...r, fin: [{ ...alt[0]!, alt }] } : r)) as Record<string, unknown>[])
+    const res = await s.total({ ...P.blades, count: 3, recipes: [R.smeltDarkOxygen] })
+    assert.ok(res.lines.includes("- fluids to supply (a fluid is made only by a recipe you name or one the base's methods record for it): any one of: 2000 mB 氩 [fluid argon] or 4000 mB 氧 [fluid oxygen] (tanks here hold 8000 mB 氧 in 工业高炉 at (-5,64,9) HV)"), res.text)
+    assert.deepEqual(res.data.fluids, [{ fluid: 'argon', name: '氩', mb: 2000, alt: [{ fluid: 'argon', name: '氩', mb: 2000 }, { fluid: 'oxygen', name: '氧', mb: 4000 }] }])
+  })
+
   it('一类零件的记录怎么对上一样东西：写了“从哪种料来”就挑那一条（不是那种做法里列在最前的）；限定了材料的那条在先；身上带着的东西也算库存', async (t) => {
     // 身上带着 1 个钢齿轮、2 个钢螺丝
     const s = setup(t, { inventory: [stack(P.steelGear, 1), stack(P.steelScrew, 2)] })

@@ -217,7 +217,7 @@ msgid ", waits: {{waits}} ({{seconds}} s in all)"
 msgstr ""
 
 #. Keep the placeholders: {{cost}}
-#: src/tools/materials.ts:555
+#: src/tools/materials.ts:558
 msgid "- for the chisel steps: a chisel (an item; find_item \"chisel\"), which is not used up as an ingredient — {{cost}}."
 msgstr ""
 

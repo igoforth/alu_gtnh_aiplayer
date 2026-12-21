@@ -51,7 +51,7 @@
 - 能做什么：库函数 find_uses 给 fluid。
 - 罐里现在有什么：inspect_block、list_containers、find_machines 的结果里写着每个罐多少 mB 什么流体、容量多少（机器的罐、储罐、超级缸都一样）。一台机器没写罐，是它没对外报；它自己存的全部数据在 inspect_block 的 detail 里（见 screens 手册）。
 - 一台机器现在在做哪条配方：它的加工方式、输入里的流体或物品、编程电路号，三样一筛就是那一条。`find_uses { fluid: "oil", way: "蒸馏塔", circuit: 9 }` 列出对得上的配方和它全部的输入输出（物品和流体各多少）；从产物那头查是 `find_recipes { fluid: "含硫轻燃油", way: "蒸馏塔", circuit: 9 }`，再加 contains（原料里的一个词）缩小。find_machines 在读得出输入流体的机器下面直接写着这句查询。
-- 算总料时流体也算：`total_materials` 的 recipes 里放上“出这种流体的那条配方”（或者基地的做法里给这种流体记了配方），它就按 mB 往下乘（一轮出 144 mB、要 180 mB 就是 2 轮）；没有的流体列在 fluids to supply 里，写着现在哪个罐里有多少。目标本身也可以是流体（给 fluid，count 是 mB）。
+- 算总料时流体也算：`total_materials` 的 recipes 里放上“出这种流体的那条配方”（或者基地的做法里给这种流体记了配方），它就按 mB 往下乘（一轮出 144 mB、要 180 mB 就是 2 轮）；没有的流体列在 fluids to supply 里，写着现在哪个罐里有多少。any one of：任选一种，量各不同；可点名配方。目标本身也可以是流体（给 fluid，count 是 mB）。
 
 例：1钢板提取144 mB熔融钢，固化器每环耗36 mB，正好做4环。模具若在覆盖板内，withdraw_items的容器带对应side和sneak，用后原位归还。
 - 提取出的流体仍在提取机罐里。输出面挨着固化器时，可开界面中的fluidAutoOutput让它转移；输出面可从mFacing或sideSelection控件核实。这些设置不会自动恢复。

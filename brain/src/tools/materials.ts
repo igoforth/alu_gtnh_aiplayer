@@ -9,6 +9,7 @@
 //   4. “基地的做法”里总的先后：排在最前、做得出它的那种做法；
 //   5. 只有一种做法、只有一条配方：没得选；
 //   6. 都不是：不展开，列进“没定过做法的”，把它的几种做法摆出来。它定了（记进基地的做法，或者这一次点名）再算一次，就接着往下走。
+// 一格能放几种流体的：其中一种点了名或者记了配方就用那一种，都没有就把几种和各自的用量都列出来，不替它选。
 // 流体只有点了名或者记了配方的才往下做，别的记成要现成的流体（“没得选”“总的先后”对流体不作数：副产物出它的配方到处都是）。
 //
 // 库存（默认看）：现成的先用掉，只把缺的往下算，用了哪里的列出来；接着管道、漏斗的容器里的另算一栏、不计入（那是主人的自动化）；
@@ -301,7 +302,7 @@ interface Input {
 
 /** 一样东西叫什么：做出来的是哪一种就叫哪一种（“任何钢板”做出来的是 GregTech 的钢板）。 */
 function thingName(t: TreeThing<Note>, nm: Namer, ids: boolean): string {
-  if (t.fluid) return nm.fluid(t.fluid)
+  if (t.fluid) return (t.fluidAlt ?? [t.fluid]).map((f) => nm.fluid(f)).join(' or ')
   if (t.made) return ids ? nm.label(t.made.id, t.made.meta) : nm.name(t.made.id, t.made.meta)
   return slotName(t.slot!, nm, ids)
 }
@@ -455,8 +456,10 @@ export const totalMaterials: Tool = {
 
     // ── 文字 ──
     // 流体带着注册名：不同的流体会重名（两种“熔融钢”）
-    const fluidText = (t: TreeThing<Note>): string => `${nm.fluid(t.fluid!)} [fluid ${t.fluid!.f}]`
-    const amount = (t: TreeThing<Note>, n: number): string => (t.fluid ? `${quantity(n)} mB ${fluidText(t)}` : `${quantity(n)}× ${thingName(t, nm, true)}`)
+    const fluidText = (f: { f: string; name: string }): string => `${nm.fluid(f)} [fluid ${f.f}]`
+    /** The fluids that do, each with how much of it n of this thing is. */
+    const fluidAmounts = (t: TreeThing<Note>, n: number): { f: string; name: string; mb: number }[] => (t.fluidAlt ?? [{ ...t.fluid!, mb: 1 }]).map((f) => ({ ...f, mb: f.mb * n }))
+    const amount = (t: TreeThing<Note>, n: number): string => (t.fluid ? `${t.fluidAlt ? 'any one of: ' : ''}${fluidAmounts(t, n).map((f) => `${quantity(f.mb)} mB ${fluidText(f)}`).join(' or ')}` : `${quantity(n)}× ${thingName(t, nm, true)}`)
     const haveText = (t: TreeThing<Note>): string => {
       if (!held || t.fluid) return ''
       const h = held.get(t)
@@ -546,8 +549,8 @@ export const totalMaterials: Tool = {
       if (fluids.length > 0) {
         const tank = (t: TreeThing<Note>): string => {
           if (around.error) return ''
-          const holding = around.machines.map((m) => ({ m, mb: fluidInside(m, t.fluid!.f) ?? 0 })).filter((x) => x.mb > 0)
-          return holding.length > 0 ? ` (tanks here hold ${listed(holding, (x) => `${quantity(x.mb)} mB in ${machineText(x.m)}`)})` : ' (no machine tank here holds any that can be read)'
+          const holding = fluidAmounts(t, 1).flatMap((f) => around.machines.map((m) => ({ m, f, mb: fluidInside(m, f.f) ?? 0 }))).filter((x) => x.mb > 0)
+          return holding.length > 0 ? ` (tanks here hold ${listed(holding, (x) => `${quantity(x.mb)} mB${t.fluidAlt ? ` ${nm.fluid(x.f)}` : ''} in ${machineText(x.m)}`)})` : ' (no machine tank here holds any that can be read)'
         }
         lacking.push(`- fluids to supply (a fluid is made only by a recipe you name or one the base's methods record for it): ${listed(fluids, (t) => `${amount(t, short(t))}${tank(t)}`, '; ')}`)
       }
@@ -590,7 +593,7 @@ export const totalMaterials: Tool = {
         const from = r.in[0] as Extract<RecipeSlot, { kind: 'item' }>
         return `  - chisel (group "${groupOfStep.get(r.ref)}") × ${t.rounds} → ${makes}× ${thingName(t, nm, true)}, from ${t.rounds}× ${nm.label(from.id, from.meta)} [${ruleText(t.note)}]${waits}`
       }
-      return `  - #${r.ref} × ${t.rounds} → ${t.fluid ? `${quantity(makes)} mB ${fluidText(t)}` : `${quantity(makes)}× ${thingName(t, nm, true)}`}${left}${stock} [${ruleText(t.note)}]${waits}`
+      return `  - #${r.ref} × ${t.rounds} → ${t.fluid ? `${quantity(makes)} mB ${fluidText(t.fluid)}` : `${quantity(makes)}× ${thingName(t, nm, true)}`}${left}${stock} [${ruleText(t.note)}]${waits}`
     }
     // 排好的活儿：批次在前，同一批里同一种做法挨着
     const ordered = [...jobs].sort((a, b) => wave.get(a)! - wave.get(b)! || jobs.indexOf(a) - jobs.indexOf(b))
@@ -683,7 +686,10 @@ export const totalMaterials: Tool = {
         jobs: grouped.map(jobData),
         raw: tree.raw.map((t) => ({ ...thingData(t, nm), count: t.needed, why: why(t), ...(t.fromStock > 0 ? { fromStock: t.fromStock } : {}) })),
         kept: [...tree.kept.map((t) => ({ ...thingData(t, nm), ...(held ? { inStorage: held.get(t)?.free ?? 0 } : {}) })), ...(usesChisel ? [{ tool: 'chisel', name: tr(CHISEL_WAY) }] : [])],
-        fluids: tree.fluids.map((t) => ({ fluid: t.fluid!.f, name: nm.fluid(t.fluid!), mb: t.needed })),
+        fluids: tree.fluids.map((t) => {
+          const options = fluidAmounts(t, t.needed).map((f) => ({ fluid: f.f, name: nm.fluid(f), mb: f.mb }))
+          return { ...options[0]!, ...(t.fluidAlt ? { alt: options } : {}) }
+        }),
         stocked: tree.stocked.map((t) => ({ ...thingData(t, nm), count: t.fromStock, ...heldData(t) })),
         ...(stale.length > 0 ? { stale: stale.map((t) => ({ ...thingData(t, nm), key: t.note!.stale!.key, was: t.note!.stale!.recipe.text })) } : {}),
         unused,

@@ -16,7 +16,7 @@ import { ANY_META } from '../packdata/index.ts'
 import { isCertain, isProduct } from '../packdata/recipes.ts'
 import type { Recipe, RecipeBook, RecipeFluid, RecipeHandler, RecipeSlot } from '../packdata/index.ts'
 import type { ItemTable } from '../packdata/items.ts'
-import { circuitOf, isTool, mergedSlots, unifiedOre } from './recipe-book.ts'
+import { circuitOf, fluidOptions, isTool, mergedSlots, unifiedOre } from './recipe-book.ts'
 
 /** 一样东西最多看这么多种物品（一个矿辞名下登记的）、这么多条配方。 */
 const MEMBERS_MAX = 80
@@ -28,12 +28,17 @@ export const TREE_MAX_THINGS = 4000
 export interface TreeThing<N = unknown> {
   /**
    * 这样东西是谁，在一本配方册里是稳定的（可以拿来当表的键）：
-   * ore:<矿辞名>（材料件，或者“任何 xxx”）、<id>/<meta>、<id>/*（任何 meta）、any:<id/meta,…>（列出来的任一种）、fluid:<注册名>。
+   * ore:<矿辞名>（材料件，或者“任何 xxx”）、<id>/<meta>、<id>/*（任何 meta）、any:<id/meta,…>（列出来的任一种）、fluid:<注册名>、fluids:<注册名=比例|…>（列出来的任一种流体）。
    */
   key: string
   /** 物品：配方里要它的那一格（叫名字用；点名要过的话是点名的那一格）。 */
   slot?: RecipeSlot
   fluid?: { f: string; name: string }
+  /**
+   * Any one of these fluids does (fluid is the first), and nothing says which: always a leaf. mb is the ratio between
+   * them, and the amounts of this thing (needed) count that ratio: needed × mb is what it takes of each.
+   */
+  fluidAlt?: { f: string; name: string; mb: number }[]
   /** 算作“就是它”的物品。 */
   members: { id: string; meta: number }[]
   /** 离目标几层（目标是 0）；走最短的那条路数。 */
@@ -143,6 +148,8 @@ export function serves(slot: RecipeSlot, out: { id: string; meta: number }, item
   return slot.kind === 'ore' && items?.get(out.id, out.meta)?.ores?.includes(slot.ore) === true
 }
 
+const divisor = (a: number, b: number): number => (b === 0 ? a : divisor(b, a % b))
+
 export class MaterialTree<N = unknown> {
   private readonly book: RecipeBook | undefined
   private readonly items: ItemTable | undefined
@@ -200,6 +207,31 @@ export class MaterialTree<N = unknown> {
     return thing
   }
 
+  /**
+   * What one fluid slot takes. With alternatives: the first one the choice function has a recipe for, when that recipe
+   * does not lead back up the tree; with none, one leaf for the whole group. Groups in the same ratio are one thing.
+   */
+  private inputOfFluid(f: RecipeFluid, above: ReadonlySet<TreeThing<N>>): { thing: TreeThing<N>; n: number } {
+    const options = fluidOptions(f)
+    if (options.length === 1) return { thing: this.thingOfFluid(f), n: f.mb }
+    for (const option of options) {
+      const thing = this.thingOfFluid(option)
+      if (above.has(this.canon(thing))) continue
+      if (thing.recipe || this.choose(thing, this.optionsOf(thing), { target: false, kept: false }).recipe) return { thing, n: option.mb }
+    }
+    // Whole amounts are reduced to their ratio; others stay as they are
+    const whole = options.every((o) => Number.isInteger(o.mb) && o.mb > 0)
+    const unit = whole ? options.reduce((n, o) => divisor(n, o.mb), 0) : 1
+    const alt = options.map((o) => ({ f: o.f, name: o.name, mb: o.mb / unit }))
+    const key = `fluids:${alt.map((o) => `${o.f}=${o.mb}`).join('|')}`
+    let thing = this.things.get(key)
+    if (!thing) {
+      thing = { key, fluid: { f: f.f, name: f.name }, fluidAlt: alt, members: [], level: 0, inputs: [], needed: 0, fromStock: 0, rounds: 0, keptOnly: false }
+      this.things.set(key, thing)
+    }
+    return { thing, n: unit }
+  }
+
   /** 一个矿辞名下的物品：配方里列出来的，加上物品表里登记的。 */
   private membersOf(ore: string, listed: readonly [string, number][]): { id: string; meta: number }[] {
     const out = new Map<string, { id: string; meta: number }>()
@@ -230,7 +262,7 @@ export class MaterialTree<N = unknown> {
 
   private yieldOf(thing: TreeThing<N>, recipe: Recipe): { n: number; product?: string; made?: { id: string; meta: number } } {
     if (thing.fluid) {
-      const n = recipe.fout.filter((o) => o.f === thing.fluid!.f).reduce((sum, o) => sum + o.mb, 0)
+      const n = recipe.fout.filter((o) => o.f === thing.fluid!.f && o.alt === undefined && o.chance === undefined).reduce((sum, o) => sum + o.mb, 0)
       return n > 0 ? { n, product: `fluid:${thing.fluid.f}` } : { n: 0 }
     }
     const slot = thing.slot!
@@ -243,7 +275,8 @@ export class MaterialTree<N = unknown> {
   }
 
   private feedsOnItself(thing: TreeThing<N>, recipe: Recipe): boolean {
-    if (thing.fluid) return recipe.fin.some((f) => f.f === thing.fluid!.f)
+    // A slot that also takes another fluid does not need this one
+    if (thing.fluid) return recipe.fin.some((f) => f.alt === undefined && f.f === thing.fluid!.f)
     return recipe.in.some((s) => this.keyOfSlot(s) === thing.key || thing.members.some((m) => serves(s, m, this.items)))
   }
 
@@ -286,6 +319,8 @@ export class MaterialTree<N = unknown> {
   private visit(thing: TreeThing<N>, path: TreeThing<N>[], asked: Asked): void {
     const before = this.visited.get(thing)
     // 见过了就不再问；只有一种情况再问一次：上回它只是“不消耗的”、没做，这回被当原料要
+    // A group of fluids nobody decided between has no recipe to ask for
+    if (thing.fluidAlt) return
     if (before !== undefined && !(before && !asked.kept && thing.recipe === undefined && thing.loop === undefined && !this.alias.has(thing))) return
     this.visited.set(thing, asked.kept)
     if (this.madeCount >= TREE_MAX_THINGS) {
@@ -317,7 +352,8 @@ export class MaterialTree<N = unknown> {
     const stays = (s: RecipeSlot): boolean => s.n === 0 || isTool(s)
     // 它要用到树上在它上面的东西（或者它自己）：这条配方不往下走
     const above = new Set([...path, thing])
-    for (const child of [...slots.filter((s) => !stays(s)).map((s) => this.thingOfSlot(s)), ...recipe.fin.map((f) => this.thingOfFluid(f))]) {
+    const fluids = recipe.fin.map((f) => this.inputOfFluid(f, above))
+    for (const child of [...slots.filter((s) => !stays(s)).map((s) => this.thingOfSlot(s)), ...fluids.map((f) => f.thing)]) {
       if (above.has(this.canon(child))) {
         thing.loop = { recipe, needs: this.canon(child) }
         return
@@ -334,9 +370,8 @@ export class MaterialTree<N = unknown> {
       thing.inputs.push({ thing: child, n: s.n, kept: stays(s) })
       this.visit(child, path, { target: false, kept: stays(s) })
     }
-    for (const f of recipe.fin) {
-      const child = this.thingOfFluid(f)
-      thing.inputs.push({ thing: child, n: f.mb, kept: false })
+    for (const { thing: child, n } of fluids) {
+      thing.inputs.push({ thing: child, n, kept: false })
       this.visit(child, path, { target: false, kept: false })
     }
     path.pop()
