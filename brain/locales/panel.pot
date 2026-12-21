@@ -45,6 +45,7 @@ msgstr ""
 msgid "(did not say what for)"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:194
 #: src/panel/public/logview.js:214
 msgid "(did not wake the talk line)"
 msgstr ""
@@ -62,6 +63,7 @@ msgstr ""
 #: panel/src/components/items.tsx:428
 #: panel/src/lib/logmodel.ts:1273
 #: panel/src/shell/side.tsx:256
+#: panel/src/views/chat/tools.tsx:403
 #: panel/src/views/now/work.tsx:307
 #: panel/src/views/now/work.tsx:518
 #: src/panel/public/items.js:332
@@ -87,37 +89,45 @@ msgstr ""
 msgid "(not back yet)"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:506
 #: src/panel/public/logview.js:373
 msgid "(not recorded)"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:452
 #: src/panel/public/logview.js:349
 msgid "(the start is in earlier records)"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:96
 #: src/panel/public/logview.js:124
 msgid "(this picture has been cleaned up)"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:450
 #: src/panel/public/logview.js:349
 msgid "(what woke it was not recorded)"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:199
 #: src/panel/public/logview.js:215
 msgid "(with 1 quote)"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/chat/items.tsx:199
 #: src/panel/public/logview.js:215
 msgid "(with {{n}} quotes)"
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
+#: panel/src/views/chat/items.tsx:560
 #: src/panel/public/logview.js:598
 msgid "({{detail}})"
 msgstr ""
 
 #. Keep the placeholders: {{waiting}}
+#: panel/src/views/chat/items.tsx:194
 #: src/panel/public/logview.js:214
 msgid "({{waiting}})"
 msgstr ""
@@ -179,6 +189,7 @@ msgstr ""
 
 #: panel/src/shell/side.tsx:263
 #: panel/src/shell/side.tsx:568
+#: panel/src/views/chat/tools.tsx:359
 #: src/panel/public/logview.js:526
 #: src/panel/public/side.js:195
 #: src/panel/public/side.js:335
@@ -190,10 +201,12 @@ msgstr ""
 msgid "1 column is in an unloaded chunk and is drawn dark."
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:313
 #: src/panel/public/logview.js:448
 msgid "1 earlier row; show it"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:348
 #: src/panel/public/logview.js:505
 msgid "1 earlier step; show it"
 msgstr ""
@@ -209,15 +222,18 @@ msgid "1 error"
 msgstr ""
 
 #: panel/src/shell/side.tsx:264
+#: panel/src/views/chat/tools.tsx:365
 #: src/panel/public/logview.js:531
 #: src/panel/public/side.js:195
 msgid "1 failed"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:433
 #: src/panel/public/logview.js:563
 msgid "1 failed step"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:414
 #: src/panel/public/logview.js:330
 msgid "1 failure"
 msgstr ""
@@ -305,6 +321,7 @@ msgstr ""
 msgid "1 slot, {{filled}} filled"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:387
 #: panel/src/views/now/helpers.tsx:245
 #: src/panel/public/helpers.js:163
 #: src/panel/public/logview.js:308
@@ -338,6 +355,7 @@ msgstr ""
 msgid "1 tool call"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:388
 #: src/panel/public/logview.js:309
 msgid "1 tool use"
 msgstr ""
@@ -385,6 +403,7 @@ msgstr ""
 msgid "3D (drag to rotate)"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:127
 #: src/panel/public/logview.js:105
 #: src/panel/public/logview.js:129
 msgid "3D preview"
@@ -401,6 +420,7 @@ msgid ": the recipes, methods or items they mention cannot be found in the curre
 msgstr ""
 
 #: panel/src/lib/markdown.ts:479
+#: panel/src/views/chat/items.tsx:583
 #: panel/src/views/knowledge/feedback.tsx:184
 #: panel/src/views/now/work.tsx:575
 #: src/panel/public/logview.js:606
@@ -436,6 +456,7 @@ msgstr ""
 msgid "A default manual cannot be renamed."
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:217
 #: src/panel/public/logview.js:233
 msgid "A helper the talk line sent out has finished thinking; its last words go back to the talk line (and wake it)"
 msgstr ""
@@ -455,6 +476,7 @@ msgstr ""
 msgid "A routine is a program it writes that calls tools step by step in the background. The number of tool calls is not limited; it is kept in check by this time limit, by stopping after repeated errors, and by the stop button at any time. Default 120."
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:70
 #: src/panel/public/logview.js:64
 msgid "A whisper in the game"
 msgstr ""
@@ -549,10 +571,12 @@ msgstr ""
 msgid "Address"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:167
 #: src/panel/public/page-chat.js:97
 msgid "Adds every turn: each model step, the tools it called, runs of the programs it wrote, and errors"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:169
 #: src/panel/public/page-chat.js:98
 msgid "Adds game events (system messages, tasks starting…) and all the notes"
 msgstr ""
@@ -640,6 +664,8 @@ msgstr ""
 msgid "Answer it"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:65
+#: panel/src/views/chat/tools.tsx:223
 #: src/panel/public/logview.js:167
 #: src/panel/public/logview.js:411
 msgid "Arguments"
@@ -740,11 +766,13 @@ msgstr ""
 msgid "Back"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:195
 #: src/panel/public/page-chat.js:39
 #: src/panel/public/page-chat.js:128
 msgid "Back to latest"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:195
 #: src/panel/public/page-chat.js:39
 msgid "Back to latest (new entries)"
 msgstr ""
@@ -754,6 +782,7 @@ msgstr ""
 msgid "Back when someone comes"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:183
 #: src/panel/public/logview.js:212
 msgid "Background only, did not wake it"
 msgstr ""
@@ -866,6 +895,7 @@ msgstr ""
 msgid "Bring online"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:248
 #: src/panel/public/logview.js:246
 msgid "Broke off mid-thought, with nothing after"
 msgstr ""
@@ -1071,7 +1101,7 @@ msgid "Changed by you"
 msgstr ""
 
 #: panel/src/shell/route.ts:9
-#: panel/src/views/chat/page.tsx:8
+#: panel/src/views/chat/page.tsx:159
 #: src/panel/public/app.js:27
 #: src/panel/public/app.js:46
 msgid "Chat"
@@ -1171,6 +1201,7 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:127
 #: src/panel/public/logview.js:115
 msgid "Close 3D preview"
 msgstr ""
@@ -1180,14 +1211,17 @@ msgstr ""
 msgid "Collapse"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:178
 #: src/panel/public/page-chat.js:126
 msgid "Collapse all"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:177
 #: src/panel/public/page-chat.js:126
 msgid "Collapse every turn that is open"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:459
 #: src/panel/public/logview.js:352
 msgid "Collapse this turn"
 msgstr ""
@@ -1239,6 +1273,7 @@ msgstr ""
 msgid "Connecting to the game"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:126
 #: src/panel/public/page-chat.js:44
 msgid "Connecting…"
 msgstr ""
@@ -1300,6 +1335,7 @@ msgstr ""
 msgid "Controls on the interface"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:186
 #: src/panel/public/page-chat.js:111
 msgid "Conversation and activity log"
 msgstr ""
@@ -1339,6 +1375,7 @@ msgid "Could not fetch them ({{why}}): {{message}}. You can type the model name 
 msgstr ""
 
 #. Keep the placeholders: {{error}}
+#: panel/src/views/chat/tools.tsx:324
 #: src/panel/public/logview.js:445
 msgid "Could not get the details: {{error}}"
 msgstr ""
@@ -1368,6 +1405,7 @@ msgid "Could not get the list of schematics: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
+#: panel/src/views/chat/page.tsx:132
 #: src/panel/public/page-chat.js:49
 msgid "Could not load earlier entries: {{error}}"
 msgstr ""
@@ -1493,6 +1531,7 @@ msgstr ""
 msgid "Current password"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:33
 #: src/panel/public/logview.js:19
 msgid "Cut off at the output limit"
 msgstr ""
@@ -1652,6 +1691,8 @@ msgstr ""
 msgid "Dense plate"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:316
+#: panel/src/views/chat/items.tsx:548
 #: src/panel/public/logview.js:276
 #: src/panel/public/logview.js:593
 msgid "Details"
@@ -1673,6 +1714,7 @@ msgid "Did not finish: the brain is stopping"
 msgstr ""
 
 #. Keep the placeholders: {{reason}}
+#: panel/src/views/chat/tools.tsx:248
 #: src/panel/public/logview.js:418
 msgid "Did not wait: {{reason}}"
 msgstr ""
@@ -1796,11 +1838,13 @@ msgstr ""
 msgid "EN"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:443
 #: src/panel/public/logview.js:569
 msgid "Each step (1 call)"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/chat/tools.tsx:443
 #: src/panel/public/logview.js:569
 msgid "Each step ({{n}} calls)"
 msgstr ""
@@ -1897,6 +1941,7 @@ msgstr ""
 msgid "Empty uses the API default"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:258
 #: src/panel/public/logview.js:421
 msgid "End"
 msgstr ""
@@ -1923,6 +1968,8 @@ msgstr ""
 
 #: panel/src/lib/logmodel.ts:1082
 #: panel/src/lib/logmodel.ts:1352
+#: panel/src/views/chat/items.tsx:35
+#: panel/src/views/chat/items.tsx:314
 #: panel/src/views/now/activity.tsx:78
 #: src/panel/public/logmodel.js:598
 #: src/panel/public/logmodel.js:772
@@ -1943,6 +1990,7 @@ msgstr ""
 msgid "Every step is also on the Chat page (marked \"Helper {{id}}\")."
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:169
 #: src/panel/public/page-chat.js:98
 msgid "Everything"
 msgstr ""
@@ -1954,6 +2002,7 @@ msgstr ""
 msgid "Expand"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:459
 #: src/panel/public/logview.js:352
 msgid "Expand to see each step"
 msgstr ""
@@ -2031,6 +2080,7 @@ msgid "Failed"
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{kind}}
+#: panel/src/views/chat/items.tsx:273
 #: src/panel/public/logview.js:254
 msgid "Failed ({{kind}}): {{error}}"
 msgstr ""
@@ -2072,6 +2122,7 @@ msgid "Failed {{n}} times in a row; retrying at {{time}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
+#: panel/src/views/chat/items.tsx:274
 #: src/panel/public/logview.js:254
 msgid "Failed: {{error}}"
 msgstr ""
@@ -2140,6 +2191,7 @@ msgstr ""
 msgid "Fine wire"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:21
 #: panel/src/views/now/work.tsx:24
 #: src/panel/public/logview.js:17
 #: src/panel/public/page-now.js:26
@@ -2162,6 +2214,7 @@ msgstr ""
 msgid "Finished thinking"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:32
 #: src/panel/public/logview.js:19
 msgid "Finished writing"
 msgstr ""
@@ -2347,6 +2400,8 @@ msgstr ""
 msgid "Full handoff note ({{chars}} characters)"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:204
+#: panel/src/views/chat/items.tsx:229
 #: src/panel/public/logview.js:220
 #: src/panel/public/logview.js:237
 msgid "Full text"
@@ -2419,6 +2474,7 @@ msgstr ""
 msgid "Gets hungry"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:210
 #: panel/src/views/now/activity.tsx:176
 #: src/panel/public/page-chat.js:112
 #: src/panel/public/page-now.js:435
@@ -2482,15 +2538,18 @@ msgid "HP {{health}}/{{max}}"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:1261
+#: panel/src/views/chat/items.tsx:144
 #: src/panel/public/logmodel.js:745
 #: src/panel/public/logview.js:193
 msgid "Halt"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:36
 #: src/panel/public/logview.js:19
 msgid "Halted"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:260
 #: src/panel/public/logview.js:252
 msgid "Halted mid-thought"
 msgstr ""
@@ -2500,6 +2559,7 @@ msgstr ""
 msgid "Hand over items"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:225
 #: src/panel/public/logview.js:234
 msgid "Handed back"
 msgstr ""
@@ -2510,10 +2570,12 @@ msgid "Handed back to the talk line"
 msgstr ""
 
 #. Keep the placeholders: {{ending}}
+#: panel/src/views/chat/items.tsx:225
 #: src/panel/public/logview.js:234
 msgid "Handed back: {{ending}}"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:138
 #: src/panel/public/logview.js:187
 msgid "Handed over"
 msgstr ""
@@ -2523,10 +2585,12 @@ msgstr ""
 msgid "Handed to the work line"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:159
 #: src/panel/public/logview.js:203
 msgid "Handed to the work line by the panel"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:160
 #: src/panel/public/logview.js:203
 msgid "Handed to the work line by the talk line"
 msgstr ""
@@ -2572,6 +2636,7 @@ msgstr ""
 
 #: panel/src/lib/logmodel.ts:424
 #: panel/src/lib/logmodel.ts:432
+#: panel/src/views/chat/items.tsx:222
 #: panel/src/views/now/helpers.tsx:292
 #: src/panel/public/helpers.js:207
 #: src/panel/public/logmodel.js:70
@@ -2580,12 +2645,14 @@ msgid "Helper"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:1262
+#: panel/src/views/chat/items.tsx:145
 #: src/panel/public/logmodel.js:746
 #: src/panel/public/logview.js:194
 msgid "Helper handed back"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
+#: panel/src/views/chat/items.tsx:222
 #: src/panel/public/logview.js:233
 msgid "Helper {{id}}"
 msgstr ""
@@ -2688,6 +2755,7 @@ msgstr ""
 msgid "How it ended"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:173
 #: src/panel/public/page-chat.js:108
 msgid "How much to show"
 msgstr ""
@@ -2767,6 +2835,7 @@ msgstr ""
 msgid "Important"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:39
 #: src/panel/public/logview.js:22
 msgid "In progress"
 msgstr ""
@@ -2796,6 +2865,7 @@ msgstr ""
 msgid "In the game there is nothing under its name."
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:289
 #: src/panel/public/logview.js:260
 msgid "In this turn"
 msgstr ""
@@ -3002,6 +3072,7 @@ msgstr ""
 msgid "It was #{{ref}} when recorded"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:329
 #: panel/src/views/now/helpers.tsx:122
 #: src/panel/public/helpers.js:84
 #: src/panel/public/logview.js:269
@@ -3189,10 +3260,12 @@ msgstr ""
 msgid "Listens to people, replies and looks things up; does not operate the body"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:126
 #: src/panel/public/page-chat.js:44
 msgid "Live updates dropped, reconnecting…"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:128
 #: src/panel/public/page-chat.js:48
 msgid "Loading earlier entries…"
 msgstr ""
@@ -3216,6 +3289,7 @@ msgstr ""
 #: panel/src/views/build/drafts.tsx:115
 #: panel/src/views/build/images.tsx:142
 #: panel/src/views/build/structures.tsx:124
+#: panel/src/views/chat/tools.tsx:330
 #: panel/src/views/knowledge/common.tsx:16
 #: panel/src/views/now/helpers.tsx:138
 #: panel/src/views/settings/game.tsx:180
@@ -3503,6 +3577,7 @@ msgid "Model used by {{line}}"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
+#: panel/src/views/chat/items.tsx:513
 #: src/panel/public/logview.js:374
 msgid "Model used: {{model}}"
 msgstr ""
@@ -3618,6 +3693,8 @@ msgstr ""
 msgid "No drafts yet"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:424
+#: panel/src/views/chat/tools.tsx:410
 #: src/panel/public/logview.js:331
 #: src/panel/public/logview.js:544
 msgid "No end record"
@@ -3740,10 +3817,12 @@ msgstr ""
 msgid "No reason given"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:423
 #: src/panel/public/logview.js:331
 msgid "No record of this turn ending: most likely the brain restarted in the middle of it"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:332
 #: src/panel/public/logview.js:447
 msgid "No records."
 msgstr ""
@@ -3852,6 +3931,7 @@ msgstr ""
 msgid "Not assessed yet"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:56
 #: src/panel/public/logview.js:157
 msgid "Not back yet"
 msgstr ""
@@ -3966,6 +4046,7 @@ msgid "Not written; those turns were dropped (the note says so in one sentence).
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:1082
+#: panel/src/views/chat/items.tsx:314
 #: panel/src/views/knowledge/guide.tsx:139
 #: src/panel/public/knowledge-guide.js:16
 #: src/panel/public/logmodel.js:598
@@ -4025,6 +4106,7 @@ msgstr ""
 msgid "Nothing is running right now"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:190
 #: src/panel/public/page-chat.js:111
 msgid "Nothing logged yet"
 msgstr ""
@@ -4165,6 +4247,7 @@ msgstr ""
 msgid "Only for which material"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:228
 #: src/panel/public/page-chat.js:130
 msgid "Only it sees what you send here; it does not show up in the game chat. Its words are above, each marked with where it said them: public chat (everyone in the game sees it), whisper → someone, or panel only (only you see it)."
 msgstr ""
@@ -4206,6 +4289,7 @@ msgstr ""
 msgid "Open settings"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:98
 #: src/panel/public/logview.js:123
 msgid "Open the full-size picture"
 msgstr ""
@@ -4332,6 +4416,7 @@ msgid "Pages found"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:775
+#: panel/src/views/chat/items.tsx:156
 #: src/panel/public/logmodel.js:335
 #: src/panel/public/logview.js:202
 msgid "Panel"
@@ -4342,6 +4427,7 @@ msgstr ""
 msgid "Panel language"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:61
 #: src/panel/public/logview.js:62
 msgid "Panel only"
 msgstr ""
@@ -4375,6 +4461,7 @@ msgstr ""
 msgid "Pick up drops"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:99
 #: src/panel/public/logview.js:122
 msgid "Picture from the tool result"
 msgstr ""
@@ -4417,6 +4504,7 @@ msgstr ""
 msgid "Players online"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:166
 #: src/panel/public/page-chat.js:97
 msgid "Plus the model's decisions"
 msgstr ""
@@ -4454,6 +4542,7 @@ msgid "Production planning"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:1340
+#: panel/src/views/chat/tools.tsx:400
 #: src/panel/public/logmodel.js:770
 #: src/panel/public/logview.js:538
 msgid "Program"
@@ -4470,10 +4559,12 @@ msgstr ""
 msgid "Program ({{n}} lines)"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:84
 #: src/panel/public/logview.js:67
 msgid "Public chat"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:83
 #: src/panel/public/logview.js:67
 msgid "Public chat in the game: everyone on the server sees it"
 msgstr ""
@@ -4505,6 +4596,7 @@ msgstr ""
 msgid "Question"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:140
 #: src/panel/public/logview.js:189
 msgid "Question, waiting for an answer"
 msgstr ""
@@ -4525,6 +4617,7 @@ msgstr ""
 msgid "Queued next ({{n}})"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:143
 #: panel/src/views/now/work.tsx:36
 #: src/panel/public/logview.js:192
 #: src/panel/public/page-now.js:87
@@ -4726,6 +4819,7 @@ msgstr ""
 msgid "Reply on the {{page}} and the talk line passes it on."
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:139
 #: panel/src/views/now/work.tsx:32
 #: src/panel/public/logview.js:188
 #: src/panel/public/page-now.js:87
@@ -4757,6 +4851,8 @@ msgid "Restored the default"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:1002
+#: panel/src/views/chat/tools.tsx:71
+#: panel/src/views/chat/tools.tsx:225
 #: panel/src/views/now/work.tsx:521
 #: src/panel/public/logmodel.js:534
 #: src/panel/public/logview.js:168
@@ -4765,11 +4861,13 @@ msgstr ""
 msgid "Result"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:71
 #: src/panel/public/logview.js:168
 msgid "Result (error)"
 msgstr ""
 
 #. Keep the placeholders: {{task}}
+#: panel/src/views/chat/tools.tsx:225
 #: src/panel/public/logview.js:411
 msgid "Result (task {{task}})"
 msgstr ""
@@ -4780,6 +4878,7 @@ msgstr ""
 msgid "Retry"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:56
 #: src/panel/public/logview.js:157
 msgid "Returned an error"
 msgstr ""
@@ -4811,6 +4910,7 @@ msgstr ""
 
 #: panel/src/shell/side.tsx:243
 #: panel/src/shell/side.tsx:251
+#: panel/src/views/chat/tools.tsx:400
 #: panel/src/views/now/work.tsx:304
 #: src/panel/public/logview.js:538
 #: src/panel/public/page-now.js:193
@@ -4820,6 +4920,7 @@ msgid "Routine"
 msgstr ""
 
 #: panel/src/shell/side.tsx:275
+#: panel/src/views/chat/tools.tsx:414
 #: panel/src/views/now/work.tsx:316
 #: src/panel/public/logview.js:546
 #: src/panel/public/page-now.js:198
@@ -4856,6 +4957,7 @@ msgid "Running"
 msgstr ""
 
 #: panel/src/shell/side.tsx:260
+#: panel/src/views/chat/tools.tsx:28
 #: panel/src/views/now/work.tsx:309
 #: src/panel/public/logview.js:21
 #: src/panel/public/page-now.js:31
@@ -4889,6 +4991,7 @@ msgstr ""
 msgid "Safeguards against it running away or spending too much. Changes apply at once, with no restart."
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:115
 #: src/panel/public/logview.js:84
 msgid "Said by the program"
 msgstr ""
@@ -5004,6 +5107,7 @@ msgstr ""
 msgid "Say something to it (only it sees this; it stays out of the game chat)"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:191
 #: src/panel/public/page-chat.js:111
 msgid "Say something to it below, or call its name in the game."
 msgstr ""
@@ -5097,6 +5201,7 @@ msgstr ""
 msgid "Sees pictures"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:224
 #: panel/src/views/now/activity.tsx:181
 #: src/panel/public/page-chat.js:113
 #: src/panel/public/page-now.js:436
@@ -5108,6 +5213,7 @@ msgstr ""
 msgid "Sent to it"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:161
 #: src/panel/public/logview.js:203
 msgid "Sent to the talk line by the work line"
 msgstr ""
@@ -5187,6 +5293,7 @@ msgstr ""
 msgid "Shortages"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:149
 #: src/panel/public/page-chat.js:52
 msgid "Show earlier"
 msgstr ""
@@ -5303,6 +5410,7 @@ msgstr ""
 
 #. Keep the placeholders: {{n}}
 #: panel/src/lib/logmodel.ts:1387
+#: panel/src/views/chat/items.tsx:289
 #: panel/src/views/now/helpers.tsx:106
 #: panel/src/views/now/work.tsx:210
 #: src/panel/public/helpers.js:78
@@ -5318,6 +5426,7 @@ msgstr ""
 msgid "Step {{n}} (closing)"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:20
 #: panel/src/views/now/work.tsx:23
 #: src/panel/public/logview.js:17
 #: src/panel/public/page-now.js:26
@@ -5330,6 +5439,7 @@ msgstr ""
 msgid "Still to do ({{n}})"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:142
 #: src/panel/public/logview.js:191
 msgid "Still working, left a note"
 msgstr ""
@@ -5364,6 +5474,7 @@ msgstr ""
 msgid "Stop the routine"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:415
 #: src/panel/public/logview.js:546
 msgid "Stop this routine"
 msgstr ""
@@ -5378,22 +5489,26 @@ msgstr ""
 msgid "Stop waiting"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:23
 #: panel/src/views/now/work.tsx:26
 #: src/panel/public/logview.js:17
 #: src/panel/public/page-now.js:26
 msgid "Stopped"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:24
 #: panel/src/views/now/work.tsx:27
 #: src/panel/public/logview.js:17
 #: src/panel/public/page-now.js:26
 msgid "Stopped at the limit"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:34
 #: src/panel/public/logview.js:19
 msgid "Stopped for another reason"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:22
 #: panel/src/views/now/helpers.tsx:26
 #: panel/src/views/now/work.tsx:25
 #: src/panel/public/helpers.js:17
@@ -5438,10 +5553,12 @@ msgstr ""
 msgid "Subpages"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:56
 #: src/panel/public/logview.js:157
 msgid "Succeeded"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:429
 #: src/panel/public/logview.js:560
 msgid "Summary shown to the model at the end"
 msgstr ""
@@ -5467,6 +5584,7 @@ msgstr ""
 msgid "Switched to {{model}}; takes effect from the next turn"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:558
 #: src/panel/public/logview.js:598
 msgid "System message"
 msgstr ""
@@ -5508,6 +5626,8 @@ msgid "Takes no damage. Change it in Settings → Player"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:424
+#: panel/src/views/chat/items.tsx:156
+#: panel/src/views/chat/items.tsx:218
 #: panel/src/views/todo/todo.tsx:17
 #: src/panel/public/logmodel.js:70
 #: src/panel/public/logview.js:202
@@ -5526,15 +5646,18 @@ msgstr ""
 msgid "Talk line: max model calls per turn"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:163
 #: src/panel/public/page-chat.js:96
 msgid "Talk only"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:156
 #: src/panel/public/page-chat.js:112
 msgid "Talk to it directly as the owner. Enter sends, Shift+Enter starts a new line"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/chat/page.tsx:155
 #: src/panel/public/page-chat.js:163
 msgid "Talk to {{name}} directly as the owner. Enter sends, Shift+Enter starts a new line"
 msgstr ""
@@ -5606,10 +5729,12 @@ msgstr ""
 msgid "Text"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:328
 #: src/panel/public/logview.js:269
 msgid "Text the model wrote. Only what it says with say reaches the game chat"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:145
 #: src/panel/public/page-chat.js:51
 msgid "That's the start: older entries have expired and been deleted (they are kept for 14 days)."
 msgstr ""
@@ -5683,6 +5808,7 @@ msgstr ""
 msgid "The brain printed the password when it first started. It is also saved in config.json in the data directory (panel.password)."
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:266
 #: src/panel/public/logview.js:253
 msgid "The brain process was stopping, so this step was aborted"
 msgstr ""
@@ -5735,6 +5861,7 @@ msgstr ""
 msgid "The in-game guide bundled with the modpack (the book a player opens with G in the game): {{books}}, {{pages}}. This is the text the brain renders it into, the same as what it reads with read_guide: items are written as \"name [id]\", and pictures, recipe boxes and 3D scenes are one sentence of description each."
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:489
 #: src/panel/public/logview.js:367
 msgid "The last text the model wrote in this turn"
 msgstr ""
@@ -5798,6 +5925,7 @@ msgstr ""
 msgid "The owner clicked \"Stop everything\" on the panel"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:198
 #: src/panel/public/logview.js:215
 msgid "The owner's own words, position and pointing, attached as-is by the program"
 msgstr ""
@@ -5847,6 +5975,7 @@ msgstr ""
 msgid "The port the body (mod) listens on, set in config/aiplayer/aiplayer.json on the game server (bridgePort). The default on a production server is 25590."
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:430
 #: src/panel/public/logview.js:561
 msgid "The program it wrote"
 msgstr ""
@@ -5877,6 +6006,7 @@ msgstr ""
 msgid "The recipe page name, as in NEI: {{examples}}…"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:157
 #: src/panel/public/logview.js:455
 msgid "The records of this run are gone (only the last 300 runs are kept)"
 msgstr ""
@@ -5902,6 +6032,7 @@ msgstr ""
 msgid "The situation at the time (attached by the brain automatically)"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:259
 #: src/panel/public/logview.js:252
 msgid "The talk line halted the work line, or you clicked “Stop everything” on the panel"
 msgstr ""
@@ -5927,10 +6058,12 @@ msgstr ""
 msgid "The task has made no progress for {{time}} (the body keeps reporting the same number); it may be stuck. You can cancel it."
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:190
 #: src/panel/public/logview.js:214
 msgid "The task or routine it started is still running: this only went into the talk line's background and did not wake it; when the task or routine ends, the work line is woken by itself and carries on"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:518
 #: src/panel/public/logview.js:375
 msgid "The task the talk line gave it (full text)"
 msgstr ""
@@ -5940,6 +6073,7 @@ msgstr ""
 msgid "The token currently comes straight from the environment variable AIPLAYER_BRIDGE_TOKEN; the token file is not used."
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:179
 #: src/panel/public/logview.js:212
 msgid "The two lines went back and forth too many times with no news from outside: this one only went into the other line's background and did not wake it"
 msgstr ""
@@ -6009,6 +6143,7 @@ msgid "Thinking about step {{n}}"
 msgstr ""
 
 #: panel/src/lib/status.ts:58
+#: panel/src/views/chat/items.tsx:40
 #: src/panel/public/logview.js:23
 #: src/panel/public/side.js:49
 msgid "Thinking now"
@@ -6092,10 +6227,12 @@ msgstr ""
 msgid "This is stuck waiting on someone or something"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:141
 #: src/panel/public/page-chat.js:50
 msgid "This is the earliest entry the brain keeps in memory; this version of the brain cannot page back through the log files."
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:114
 #: src/panel/public/logview.js:84
 msgid "This line was said by the program for it; the model did not write it"
 msgstr ""
@@ -6185,6 +6322,7 @@ msgid "This turn has run for"
 msgstr ""
 
 #. Keep the placeholders: {{hint}}
+#: panel/src/views/chat/items.tsx:405
 #: src/panel/public/logview.js:329
 msgid "This turn hit the step limit and was cut short. Wrap-up: {{hint}}"
 msgstr ""
@@ -6296,6 +6434,7 @@ msgstr ""
 msgid "Tools are things like hammers, files and wrenches that are not used up. When this is checked, the entry does not count when the one used needs tools."
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:403
 #: src/panel/public/logview.js:539
 msgid "Tools called in run_program"
 msgstr ""
@@ -6336,6 +6475,8 @@ msgstr ""
 msgid "Triple plate"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:134
+#: panel/src/views/chat/tools.tsx:326
 #: src/panel/public/logview.js:445
 #: src/panel/public/page-chat.js:49
 msgid "Try again"
@@ -6369,6 +6510,7 @@ msgstr ""
 
 #. Keep the placeholders: {{turn}}
 #: panel/src/shell/side.tsx:385
+#: panel/src/views/chat/items.tsx:466
 #: src/panel/public/logview.js:356
 #: src/panel/public/side.js:261
 msgid "Turn {{turn}}"
@@ -6445,6 +6587,7 @@ msgstr ""
 msgid "Updated {{when}}"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:126
 #: src/panel/public/page-chat.js:44
 msgid "Updating live"
 msgstr ""
@@ -6592,15 +6735,18 @@ msgstr ""
 msgid "Voltage, amperage and machine type conditions"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:244
 #: src/panel/public/logview.js:418
 msgid "Wait"
 msgstr ""
 
 #. Keep the placeholders: {{seconds}}
+#: panel/src/views/chat/tools.tsx:247
 #: src/panel/public/logview.js:418
 msgid "Waited {{seconds}} s"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:376
 #: src/panel/public/logview.js:554
 msgid "Waiting for"
 msgstr ""
@@ -6670,6 +6816,7 @@ msgstr ""
 msgid "Walk to a player"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:31
 #: src/panel/public/logview.js:19
 msgid "Wants to call tools"
 msgstr ""
@@ -6748,6 +6895,7 @@ msgstr ""
 msgid "What it wishes it had"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:163
 #: src/panel/public/page-chat.js:96
 msgid "What players said, what it said, and what you said on the panel"
 msgstr ""
@@ -6757,6 +6905,7 @@ msgstr ""
 msgid "What the model saw each turn, which tools it called and what came back are all kept in the history and used again the next turn. When it gets too long, the earlier part is written into a handoff note automatically (the original record stays in the log on the Chat page). If the API keeps returning errors after you switch providers, try clearing it."
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:519
 #: src/panel/public/logview.js:376
 msgid "What the model was shown when this turn started"
 msgstr ""
@@ -6773,10 +6922,12 @@ msgstr ""
 msgid "What to take ready-made"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:183
 #: src/panel/public/page-chat.js:124
 msgid "What was done"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:182
 #: src/panel/public/page-chat.js:124
 msgid "What was said"
 msgstr ""
@@ -6929,24 +7080,29 @@ msgstr ""
 msgid "Which side to view from"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:72
 #: src/panel/public/logview.js:64
 msgid "Whisper"
 msgstr ""
 
 #. Keep the placeholders: {{player}}
+#: panel/src/views/chat/items.tsx:72
 #: src/panel/public/logview.js:64
 msgid "Whisper → {{player}}"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:78
 #: src/panel/public/logview.js:65
 msgid "Whispered to it"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:77
 #: src/panel/public/logview.js:65
 msgid "Whispered to it in the game: nobody else sees it"
 msgstr ""
 
 #. Keep the placeholders: {{player}}
+#: panel/src/views/chat/items.tsx:70
 #: src/panel/public/logview.js:64
 msgid "Whispered to {{player}} in the game: only they see it"
 msgstr ""
@@ -6989,15 +7145,18 @@ msgstr ""
 msgid "With the same materials, use {{use}}, not {{over}}"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:505
 #: src/panel/public/logview.js:373
 msgid "Woken by:"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:141
 #: src/panel/public/logview.js:190
 msgid "Work done"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:424
+#: panel/src/views/chat/items.tsx:172
 #: panel/src/views/todo/todo.tsx:17
 #: src/panel/public/logmodel.js:70
 #: src/panel/public/logview.js:207
@@ -7045,6 +7204,7 @@ msgstr ""
 msgid "World"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:293
 #: src/panel/public/logview.js:259
 msgid "Wrap-up"
 msgstr ""
@@ -7105,6 +7265,7 @@ msgstr ""
 msgid "Written for it: the text goes word for word into both lines' prompt every turn (before “Your memory”), marked as settings you wrote for this server, not something it noted down. It belongs to this server, not to its memory: it does not carry over to another server. Up to 4000 characters."
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:60
 #: src/panel/public/logview.js:62
 msgid "Written to you by the talk line: only on the panel; nobody in the game sees it"
 msgstr ""
@@ -7125,6 +7286,7 @@ msgid "You"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:1244
+#: panel/src/views/chat/items.tsx:101
 #: src/panel/public/logmodel.js:728
 #: src/panel/public/logview.js:72
 msgid "You (panel)"
@@ -7289,10 +7451,12 @@ msgstr ""
 msgid "guide.jsonl was not exported to the local packdata (see \"In-game guide\" in docs/PACKDATA.md)."
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:219
 #: src/panel/public/logview.js:233
 msgid "hands back to"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:169
 #: src/panel/public/logview.js:207
 msgid "hands over to"
 msgstr ""
@@ -7314,6 +7478,7 @@ msgid "in {{input}} (cached {{cached}}) / out {{output}}"
 msgstr ""
 
 #. Keep the placeholders: {{cached}} {{input}} {{output}}
+#: panel/src/views/chat/bits.tsx:23
 #: src/panel/public/logview.js:36
 msgid "in {{input}} (cached {{cached}}) · out {{output}}"
 msgstr ""
@@ -7327,6 +7492,7 @@ msgid "in {{input}} / out {{output}}"
 msgstr ""
 
 #. Keep the placeholders: {{input}} {{output}}
+#: panel/src/views/chat/bits.tsx:24
 #: src/panel/public/logview.js:36
 msgid "in {{input}} · out {{output}}"
 msgstr ""
@@ -7341,6 +7507,7 @@ msgstr ""
 msgid "interrupted the step it was thinking about"
 msgstr ""
 
+#: panel/src/views/chat/page.tsx:155
 #: src/panel/public/page-chat.js:163
 msgid "it"
 msgstr ""
@@ -7366,6 +7533,7 @@ msgstr ""
 msgid "night"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:365
 #: src/panel/public/logview.js:531
 msgid "no errors"
 msgstr ""
@@ -7403,6 +7571,7 @@ msgstr ""
 msgid "see the todo list"
 msgstr ""
 
+#: panel/src/views/chat/items.tsx:169
 #: src/panel/public/logview.js:207
 msgid "sends back to"
 msgstr ""
@@ -7413,11 +7582,13 @@ msgstr ""
 msgid "slot {{slot}}"
 msgstr ""
 
+#: panel/src/views/chat/tools.tsx:360
 #: src/panel/public/logview.js:527
 msgid "started 1 task"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/chat/tools.tsx:360
 #: src/panel/public/logview.js:527
 msgid "started {{n}} tasks"
 msgstr ""
@@ -7526,6 +7697,7 @@ msgid "tool calls"
 msgstr ""
 
 #. Keep the placeholders: {{seconds}}
+#: panel/src/views/chat/tools.tsx:364
 #: src/panel/public/logview.js:530
 msgid "waited once, {{seconds}} s"
 msgstr ""
@@ -7537,6 +7709,7 @@ msgid "waited once, {{seconds}} s in all"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{seconds}}
+#: panel/src/views/chat/tools.tsx:364
 #: panel/src/views/now/work.tsx:444
 #: src/panel/public/logview.js:530
 #: src/panel/public/page-now.js:281
@@ -7700,11 +7873,13 @@ msgid "{{first}}–{{last}} of {{total}}"
 msgstr ""
 
 #. Keep the placeholders: {{head}} {{sample}}
+#: panel/src/views/chat/items.tsx:584
 #: src/panel/public/logview.js:607
 msgid "{{head}}: {{sample}}"
 msgstr ""
 
 #. Keep the placeholders: {{head}} {{sample}}
+#: panel/src/views/chat/items.tsx:584
 #: src/panel/public/logview.js:607
 msgid "{{head}}: {{sample}}…"
 msgstr ""
@@ -7819,11 +7994,13 @@ msgid "{{layer}} (y={{y}})"
 msgstr ""
 
 #. Keep the placeholders: {{left}} {{more}}
+#: panel/src/views/chat/tools.tsx:314
 #: src/panel/public/logview.js:448
 msgid "{{left}} earlier rows; show {{more}} more"
 msgstr ""
 
 #. Keep the placeholders: {{left}} {{more}}
+#: panel/src/views/chat/tools.tsx:348
 #: src/panel/public/logview.js:505
 msgid "{{left}} earlier steps; show {{more}} more"
 msgstr ""
@@ -8061,6 +8238,7 @@ msgstr ""
 #. Keep the placeholders: {{n}}
 #: panel/src/shell/side.tsx:263
 #: panel/src/shell/side.tsx:568
+#: panel/src/views/chat/tools.tsx:359
 #: src/panel/public/logview.js:526
 #: src/panel/public/side.js:195
 #: src/panel/public/side.js:335
@@ -8087,32 +8265,38 @@ msgstr ""
 
 #. Keep the placeholders: {{n}}
 #: panel/src/shell/side.tsx:264
+#: panel/src/views/chat/tools.tsx:365
 #: src/panel/public/logview.js:531
 #: src/panel/public/side.js:195
 msgid "{{n}} failed"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/chat/tools.tsx:433
 #: src/panel/public/logview.js:563
 msgid "{{n}} failed steps"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/chat/items.tsx:414
 #: src/panel/public/logview.js:330
 msgid "{{n}} failures"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/chat/items.tsx:576
 #: src/panel/public/logview.js:605
 msgid "{{n}} game events"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/chat/items.tsx:578
 #: src/panel/public/logview.js:605
 msgid "{{n}} game events, 1 of them a system message"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{system}}
+#: panel/src/views/chat/items.tsx:579
 #: src/panel/public/logview.js:605
 msgid "{{n}} game events, {{system}} of them system messages"
 msgstr ""
@@ -8124,6 +8308,7 @@ msgid "{{n}} helpers are thinking"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{time}}
+#: panel/src/views/chat/items.tsx:544
 #: src/panel/public/logview.js:592
 msgid "{{n}} identical entries in a row; the last at {{time}}"
 msgstr ""
@@ -8207,6 +8392,7 @@ msgid "{{n}} slots used"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/chat/items.tsx:387
 #: panel/src/views/now/helpers.tsx:245
 #: src/panel/public/helpers.js:163
 #: src/panel/public/logview.js:308
@@ -8252,6 +8438,7 @@ msgid "{{n}} tool calls"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/chat/items.tsx:388
 #: src/panel/public/logview.js:309
 msgid "{{n}} tool uses"
 msgstr ""
@@ -8335,11 +8522,13 @@ msgid "{{status}}, {{time}}"
 msgstr ""
 
 #. Keep the placeholders: {{ending}} {{status}}
+#: panel/src/views/chat/tools.tsx:259
 #: src/panel/public/logview.js:421
 msgid "{{status}}: {{ending}}"
 msgstr ""
 
 #. Keep the placeholders: {{ending}} {{status}} {{value}}
+#: panel/src/views/chat/tools.tsx:259
 #: src/panel/public/logview.js:421
 msgid "{{status}}: {{ending}}; returned {{value}}"
 msgstr ""
@@ -8535,6 +8724,7 @@ msgid "{{x}} east–west × {{y}} high × {{z}} north–south, {{n}} blocks"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{time}}
+#: panel/src/views/chat/items.tsx:545
 #: src/panel/public/logview.js:592
 msgid "×{{n}}, last at {{time}}"
 msgstr ""
