@@ -44,7 +44,8 @@ describe('手册：提示词只列目录，要用时才读', () => {
     assert.ok(work.length < 3900, `the work system prompt is ${work.length} chars`)
     // 对话线 3,200 → 3,300：多了“写的字只有主人在面板上看得到”“在游戏里说话用 say、whisper”“干活线也看不到你写的字”这几句事实（约 80 字），现在约 3,210
     // 3,300 → 3,400：多了一句“也可以派子思维去查、去设计草稿……它交回的话会叫醒你”（约 70 字）
-    assert.ok(talk.length < 3400, `the talk system prompt is ${talk.length} chars`)
+    // 3,400 → 3,700：多了一句聊天里能用的 & 格式码（突出要紧的词，约 250 字）
+    assert.ok(talk.length < 3700, `the talk system prompt is ${talk.length} chars`)
   })
 
   it('对话线的提示词里有两句事实：只写了字没调工具这一轮就到此为止；要查很多步的事可以交给干活线，两条线每轮各能走几步用的是设置里的数。干活线的提示词里没有这两句', async (t) => {
