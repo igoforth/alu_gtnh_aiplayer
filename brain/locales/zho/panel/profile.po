@@ -1,0 +1,56 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "For example: Notch"
+msgstr "例如：Notch"
+
+msgid "It changed in the game, but could not log back in ({{error}}). Bring it online with “Go online” above."
+msgstr "游戏里已经改了，但它没能重新上线（{{error}}）。用上面的“上线”把它叫上来。"
+
+msgid "It is called {{name}} in the game now, the same player; it comes online under that name."
+msgstr "它在游戏里现在叫 {{name}}，还是同一个玩家；上线时用这个名字。"
+
+msgid "It is not in the game yet; it comes online as {{name}}."
+msgstr "它还没进过游戏；上线时叫 {{name}}。"
+
+msgid "It rejoined the game as {{name}}: the same player, with the same inventory, position and homes."
+msgstr "它以 {{name}} 重新进了游戏：还是同一个玩家，背包、位置、home 都没变。"
+
+msgid "It wears the default skin from the next time it comes online."
+msgstr "下次上线起它是默认皮肤。"
+
+msgid "It wears the default skin now."
+msgstr "它现在是默认皮肤。"
+
+msgid "It wears the skin of {{account}} from the next time it comes online."
+msgstr "下次上线起它穿 {{account}} 的皮肤。"
+
+msgid "It wears the skin of {{account}} now."
+msgstr "它现在穿的是 {{account}} 的皮肤。"
+
+msgid "Now: the default skin. Enter the name of a Minecraft account to wear the skin that account has now; changing it while it is online makes it rejoin the game."
+msgstr "现在：默认皮肤。填一个 Minecraft 正版账号的名字，它就穿那个账号现在的皮肤；它在线时改皮肤会让它重新进一次游戏。"
+
+msgid "Now: the skin of {{account}}, as it was when you set it. Empty the field for the default skin; changing it while it is online makes it rejoin the game."
+msgstr "现在：{{account}} 的皮肤（设置那一刻的样子）。清空这一栏就是默认皮肤；它在线时改皮肤会让它重新进一次游戏。"
+
+msgid "Renaming keeps the same player: the same inventory, position and homes. If it is online, it logs out and straight back in under the new name, and what it was doing is interrupted."
+msgstr "改名后还是同一个玩家：背包、位置、home 都不变。它在线的话会下线再立刻用新名字上线，手上正在做的事会被打断。"
+
+msgid "Skin"
+msgstr "皮肤"
+
+msgid "The game is not connected, so it was not renamed there: if a player named {{was}} is in the game, it stays, and {{name}} comes online as a new player."
+msgstr "没连上游戏，所以游戏里没改名：游戏里要是有叫 {{was}} 的玩家，它会留在那里，{{name}} 上线时是一个新玩家。"
+
+msgid "The game is not connected: the skin it has there stays until you change it again while connected."
+msgstr "没连上游戏：它在游戏里的皮肤不变，连上游戏后再改一次才会变。"
+
+msgid "The game's mod is too old to rename a player: the player named {{was}} stays in the game, and {{name}} comes online as a new player."
+msgstr "游戏这边的 mod 太旧，没法给玩家改名：叫 {{was}} 的那个玩家留在游戏里，{{name}} 上线时是一个新玩家。"
+
+msgid "The game's mod is too old to take a skin off: it keeps the one it has until the mod is updated."
+msgstr "游戏这边的 mod 太旧，去不掉皮肤：更新 mod 之前它还穿着现在这个。"

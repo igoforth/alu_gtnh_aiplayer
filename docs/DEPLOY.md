@@ -111,7 +111,7 @@ tools/live log | grep 'panel password'      # 首次启动打印的面板口令
    想让它直接出现在你身边：你在游戏里执行 `/aiplayer spawn 名字`（需要管理员权限）。
 3. 给它工具：把匠魂镐、铲、斧扔到它脚边。
 4. 基地在已认领的区块里的话，你执行 `/team status 名字 ally` 把它设成盟友。没设的话它在领地里挖、放、开箱子都会被拒绝，并如实告诉你“被拒绝”。
-5. 皮肤：配置了 `newBotCommands` 的话自动设好；否则控制台或管理员执行 `skin 名字 set 某个正版用户名`。
+5. 皮肤：在面板上设（“设置 → 玩家”的“皮肤”一栏）。不然用 PierceSkinRestorer：配置了 `newBotCommands` 的话自动设好，否则控制台或管理员执行 `skin 名字 set 某个正版用户名`。两样用一样（见 brain/README.md）。
 6. 在游戏里叫它的名字说话。
 
 ## 更新

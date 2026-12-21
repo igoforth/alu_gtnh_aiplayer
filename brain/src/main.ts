@@ -32,7 +32,7 @@ import { FirstPersonRenderer } from './vision/renderer.ts'
 import { ActivityLog } from './store/activity-log.ts'
 import { ChatLog } from './store/chat-log.ts'
 import { RunLogStore } from './agent/run-log.ts'
-import { ConfigStore, modelDisplayName, overridesFromEnv } from './store/config.ts'
+import { ConfigStore, modelDisplayName, overridesFromEnv, spawnParams } from './store/config.ts'
 import { FeedbackStore } from './store/feedback.ts'
 import { HelperStore } from './store/helpers.ts'
 import { MethodStore } from './store/methods.ts'
@@ -306,7 +306,7 @@ async function main(): Promise<void> {
   presence = new Presence({
     settings: () => {
       const { bot } = config.get()
-      return { botName: bot.name, wantOnline: bot.wantOnline, enabled: bot.presence.idleOffline, idleMinutes: bot.presence.idleMinutes, away: bot.awayIdle }
+      return { botName: bot.name, skin: bot.skin, wantOnline: bot.wantOnline, enabled: bot.presence.idleOffline, idleMinutes: bot.presence.idleMinutes, away: bot.awayIdle }
     },
     setAway: (away) => {
       if (config.get().bot.awayIdle !== away) config.update((c) => void (c.bot.awayIdle = away))
@@ -330,7 +330,7 @@ async function main(): Promise<void> {
       if (online) return
       // 握手后补发的事件里可能有“它被踢了”，那会把选择改成下线：以查完之后的为准
       if (!config.get().bot.wantOnline) return
-      await bridge.botSpawn({ name })
+      await bridge.botSpawn(spawnParams(config.get().bot))
       log.add({ kind: 'info', text: _('{{name}} was not online after connecting to the game, so it was brought online.', { name }) })
     } catch (e) {
       log.add({ kind: 'error', text: _('Tried to bring {{name}} online, but it failed: {{error}}', { name, error: errorText(e) }) })
@@ -346,8 +346,8 @@ async function main(): Promise<void> {
       const { name, wantOnline, awayIdle } = config.get().bot
       const mine = typeof event.data.bot === 'string' && event.data.bot.toLowerCase() === name.toLowerCase()
       const reason = typeof event.data.reason === 'string' ? event.data.reason : ''
-      // 它自己自动下线的不算“被弄下线”
-      if (mine && wantOnline && !awayIdle && !serverStopping && reason !== 'server stopping') {
+      // 它自己自动下线的不算“被弄下线”；改名字、换皮肤时的下线马上又上来（rejoin），也不算
+      if (mine && wantOnline && !awayIdle && !serverStopping && reason !== 'server stopping' && event.data.rejoin !== true) {
         config.update((c) => {
           c.bot.wantOnline = false
         })

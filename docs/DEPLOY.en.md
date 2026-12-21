@@ -113,7 +113,7 @@ If you'd rather not use this script and write your own service file, `brain/aipl
    To have it appear right next to you: run `/aiplayer spawn <name>` in game (requires admin permission).
 3. Give it tools: drop a Tinkers' Construct pickaxe, shovel and axe at its feet.
 4. If your base is in claimed chunks, run `/team status <name> ally` to make it an ally. Otherwise its digging, placing and chest opening inside the claim will all be denied, and it will truthfully tell you it was "denied" (“被拒绝”).
-5. Skin: set automatically if `newBotCommands` is configured; otherwise the console or an admin runs `skin <name> set <premium username>`.
+5. Skin: on the panel ("Settings → Player", the Skin field). Otherwise, with PierceSkinRestorer: set automatically if `newBotCommands` is configured, or the console or an admin runs `skin <name> set <premium username>`. Use one of the two (see brain/README.en.md).
 6. Say its name and talk to it in game.
 
 ## Updating

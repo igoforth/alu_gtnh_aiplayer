@@ -155,7 +155,7 @@ describe('工作清单：自动下线', () => {
   function presenceOf(h: AgentHarness) {
     const world = { now: 0, away: false, calls: [] as string[], onInfo: undefined as (() => void) | undefined }
     const presence = new Presence({
-      settings: () => ({ botName: 'Alu', wantOnline: true, enabled: true, idleMinutes: 5, away: world.away }),
+      settings: () => ({ botName: 'Alu', skin: null, wantOnline: true, enabled: true, idleMinutes: 5, away: world.away }),
       setAway: (away) => (world.away = away),
       bridge: {
         serverInfo: async () => {

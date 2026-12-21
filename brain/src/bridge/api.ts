@@ -33,6 +33,7 @@ import type {
   ScreenState,
   WorldBlocks,
   ServerInfo,
+  SkinProperty,
   StockArea,
   StockQuery,
   StockResult,
@@ -214,8 +215,16 @@ export class BridgeApi {
   botList(): Promise<{ bots?: BotListEntry[] }> {
     return this.call('bot.list')
   }
-  botSpawn(p: { name: string; dim?: number; x?: number; y?: number; z?: number }): Promise<BotStatus> {
+  /** skin：签过名的 textures 属性；不给时身体用它记着的（新 bot 就是默认皮肤）。 */
+  botSpawn(p: { name: string; dim?: number; x?: number; y?: number; z?: number; skin?: SkinProperty }): Promise<BotStatus> {
     return this.call('bot.spawn', p)
+  }
+  /**
+   * 改名字、换皮肤，它还是同一个玩家（UUID 不变）。skin 给 null 是去掉，不给是不动。在线时马上下线再上线，任务被中断。
+   * 老的身体没有这个方法：unknown_method。
+   */
+  botProfile(p: { bot: string; name?: string; skin?: SkinProperty | null }): Promise<BotStatus> {
+    return this.call('bot.profile', p)
   }
   botDespawn(bot: string): Promise<Record<string, never>> {
     return this.call('bot.despawn', { bot })

@@ -22,6 +22,7 @@ import { defaultPersona } from '../agent/prompt.ts'
 import type { BridgeApi } from '../bridge/api.ts'
 import type { BridgeStatus } from '../bridge/client.ts'
 import { BridgeError } from '../bridge/protocol.ts'
+import type { BotStatus } from '../bridge/protocol.ts'
 import { DRAFTS_MAX, DRAFT_MAX_SIDE, DesignStoreError, IMAGES_MAX, IMAGE_MAX_BYTES, IMAGE_MAX_SIDE, SCHEMATIC_MAX_BYTES, blockCount, kindKey, materialsOf, storeDraft, toSchematic } from '../design/index.ts'
 import type { DesignWorkspace } from '../design/index.ts'
 import { listAdapters } from '../llm/index.ts'
@@ -34,8 +35,8 @@ import type { PlannerWorkspace, PlannerReadSection } from '../planner/workspace.
 import { BlockLooks, GridError, gridFromBlocks, gridFromDraft, renderView, sceneOf } from '../render/index.ts'
 import type { BlockKind, Scene, VoxelGrid } from '../render/index.ts'
 import type { ActivityEntry, ActivityLog } from '../store/activity-log.ts'
-import { isValidPlayerName, maskSecret, modelDisplayName, resolveModel, sanitizeModel, sanitizeProvider } from '../store/config.ts'
-import type { ConfigStore, ModelConfig, StoredProvider } from '../store/config.ts'
+import { isAccountName, isValidPlayerName, maskSecret, modelDisplayName, resolveModel, sanitizeModel, sanitizeProvider, spawnParams } from '../store/config.ts'
+import type { BotConfig, BotSkin, ConfigStore, ModelConfig, StoredProvider } from '../store/config.ts'
 import { FEEDBACK_CATEGORIES } from '../store/feedback.ts'
 import type { FeedbackCategory, FeedbackReport, FeedbackStatus, FeedbackStore } from '../store/feedback.ts'
 import type { HistoryStore } from '../store/history.ts'
@@ -46,6 +47,8 @@ import type { Reminder } from '../store/reminders.ts'
 import type { UsageStore } from '../store/usage.ts'
 import type { ItemIcons } from '../packdata/icons.ts'
 import { PanelLive } from './live.ts'
+import { lookUpSkin, skinTexture } from './skin.ts'
+import type { SkinLookup } from './skin.ts'
 import { BlueprintViews, pictureRequest } from './blueprint-view.ts'
 import { PanelFiles, contentSecurityPolicy } from './static.ts'
 import {
@@ -134,10 +137,23 @@ export interface PanelDeps {
   testConnection(config: ProviderConfig): Promise<TestConnectionResult>
   /** 问一家接口它有哪些模型（config.model 用不上）。 */
   listModels(config: ProviderConfig): Promise<RemoteModelsResult>
+  /** Looks up the skin a Minecraft account wears (Mojang); without it, skin.ts asks Mojang itself. */
+  lookUpSkin?(account: string): Promise<SkinLookup>
   /** The panel's pages: the Next.js static export, default brain/panel/out. */
   panelDir?: string
   now?(): number
 }
+
+/**
+ * What came of a new name or skin in the game (PUT /api/bot's `game`). applied: the body changed it, the same player
+ * (online: it rejoined; rejoinError: it could not log back in). not_in_game: the body has no bot by that name yet.
+ * old_body: the body is too old to change a player. disconnected: no game connected. In the last three only the
+ * brain's setting changed. renamed and skin (the account, null for the default) say what was asked.
+ */
+type ProfileOutcome = {
+  renamed?: { was: string; name: string }
+  skin?: string | null
+} & ({ state: 'applied'; online: boolean; rejoinError?: string } | { state: 'not_in_game' | 'old_body' | 'disconnected' })
 
 const MAX_BODY_BYTES = 1024 * 1024
 /** 图纸文件的上限，协议定的（blueprint.put 最大 2 MiB）。 */
@@ -1135,9 +1151,13 @@ export class PanelServer {
     return { bot, defaultPersona: defaultPersona() }
   }
 
-  private updateBot(body: Record<string, unknown>): unknown {
+  private async updateBot(body: Record<string, unknown>): Promise<unknown> {
     if (body.name !== undefined && (typeof body.name !== 'string' || !isValidPlayerName(body.name.trim()))) {
       throw new HttpError(400, 'bad_request', N_('A name is 1–16 characters with no spaces, slashes or § (it can be Chinese on an offline-mode server)'))
+    }
+    // skin: the name of the Minecraft account whose skin it wears; null or empty for the default skin
+    if (body.skin !== undefined && body.skin !== null && (typeof body.skin !== 'string' || (body.skin.trim() !== '' && !isAccountName(body.skin.trim())))) {
+      throw new HttpError(400, 'bad_request', N_('A skin is given by the name of a Minecraft account: 1–16 letters, digits or _'))
     }
     if (body.systemPrompt !== undefined && typeof body.systemPrompt !== 'string') {
       throw new HttpError(400, 'bad_request', N_('The persona prompt must be text'))
@@ -1153,8 +1173,14 @@ export class PanelServer {
     }
     const aliases = list(body.aliases)
     const owners = list(body.owners)
+    // The game hears of a new name or skin first: what it refuses is not saved
+    const current = this.deps.config.get().bot
+    const name = typeof body.name === 'string' && body.name.trim() !== current.name ? body.name.trim() : undefined
+    const skin = await this.skinFrom(body.skin, current.skin)
+    const game = name !== undefined || skin !== undefined ? await this.applyProfile(current, name, skin) : undefined
     const next = this.deps.config.update((c) => {
-      if (typeof body.name === 'string') c.bot.name = body.name.trim()
+      if (name !== undefined) c.bot.name = name
+      if (skin !== undefined) c.bot.skin = skin
       if (aliases) c.bot.aliases = aliases
       if (owners) c.bot.owners = owners
       if (typeof body.systemPrompt === 'string') {
@@ -1169,11 +1195,69 @@ export class PanelServer {
       if (isRecord(body.environment)) Object.assign(c.bot.environment, body.environment)
       if (isLanguage(body.language)) c.bot.language = body.language
     })
-    return { bot: next.bot, defaultPersona: defaultPersona() }
+    if (game) this.overviewCache = undefined
+    return { bot: next.bot, defaultPersona: defaultPersona(), ...(game ? { game } : {}) }
+  }
+
+  /**
+   * The skin a PUT asks for: undefined when it is the one it wears already (or none was asked for), null for the
+   * default skin, else the account's skin as Mojang gives it now. A lookup that fails says why.
+   */
+  private async skinFrom(asked: unknown, wearing: BotSkin | null): Promise<BotSkin | null | undefined> {
+    if (asked === undefined) return undefined
+    const account = typeof asked === 'string' ? asked.trim() : ''
+    if (account === '') return wearing === null ? undefined : null
+    const found = await (this.deps.lookUpSkin ?? lookUpSkin)(account)
+    if (!found.ok) {
+      if (found.reason === 'no_account') throw new HttpError(404, 'no_account', N_('There is no Minecraft account named {{account}}'), { account })
+      if (found.reason === 'default_skin') throw new HttpError(409, 'default_skin', N_('The account {{account}} wears the default skin; there is no skin of its own to take'), { account })
+      if (found.reason === 'unreachable') throw new HttpError(503, 'unreachable', N_('Could not ask Mojang for the skin: {{detail}}'), { detail: found.detail })
+      throw new HttpError(502, 'bad_answer', N_('Mojang did not answer with a signed skin: {{detail}}'), { detail: found.detail })
+    }
+    // The same picture again: nothing to change in the game
+    if (wearing && wearing.account.toLowerCase() === found.skin.account.toLowerCase() && skinTexture(wearing.value) === skinTexture(found.skin.value)) return undefined
+    return found.skin
+  }
+
+  /**
+   * Tells the body the new name and/or skin (bot.profile under the name it has now), before anything is saved. Says
+   * what came of it in the game: changed there (and whether it rejoined); not there yet; a body too old to change a
+   * player, or no game connected, where only the brain's setting changes. What the body refuses is an error.
+   */
+  private async applyProfile(bot: BotConfig, name: string | undefined, skin: BotSkin | null | undefined): Promise<ProfileOutcome> {
+    const changed = { ...(name !== undefined ? { renamed: { was: bot.name, name } } : {}), ...(skin !== undefined ? { skin: skin ? skin.account : null } : {}) }
+    const log = (text: string) => this.deps.log.add({ kind: 'info', text })
+    if (this.deps.bridgeStatus().state !== 'connected') {
+      if (name !== undefined) log(_('{{was}} was renamed {{name}} on the panel while the game was not connected, so the game was not told: if a player named {{was}} is there, it stays, and {{name}} comes online as a new player.', { was: bot.name, name }))
+      return { state: 'disconnected', ...changed }
+    }
+    let status: BotStatus
+    try {
+      status = await this.deps.bridge.botProfile({
+        bot: bot.name,
+        ...(name !== undefined ? { name } : {}),
+        ...(skin !== undefined ? { skin: skin ? { value: skin.value, signature: skin.signature } : null } : {}),
+      })
+    } catch (e) {
+      if (e instanceof BridgeError && e.code === 'unknown_method') {
+        if (name !== undefined) log(_("{{was}} was renamed {{name}} on the panel, but the game's mod is too old to rename a player: the player named {{was}} stays in the game, and {{name}} comes online as a new player.", { was: bot.name, name }))
+        return { state: 'old_body', ...changed }
+      }
+      // The game has no bot by that name yet: there is no player to keep, the first spawn makes it with these
+      if (e instanceof BridgeError && e.code === 'not_found') return { state: 'not_in_game', ...changed }
+      if (e instanceof BridgeError && e.code === 'timeout') throw new HttpError(504, 'timeout', N_('The game did not answer in time, so it is not known whether it changed there; nothing was saved. Look at it in the game before trying again.'))
+      throw e
+    }
+    const now = status.name
+    if (name !== undefined) log(_('{{was}} was renamed {{name}} on the panel; it is the same player in the game.', { was: bot.name, name }))
+    if (skin) log(_('{{name}} wears the skin of {{account}} now (set on the panel).', { name: now, account: skin.account }))
+    else if (skin === null) log(_('{{name}} wears the default skin now (set on the panel).', { name: now }))
+    return { state: 'applied', online: status.online === true, ...(status.rejoinError ? { rejoinError: status.rejoinError } : {}), ...changed }
   }
 
   private async spawn(): Promise<unknown> {
-    const name = this.deps.config.get().bot.name
+    const { bot } = this.deps.config.get()
+    const name = bot.name
     // 主人手动点的上线：不再算“自动下线中”
     this.deps.config.update((c) => {
       c.bot.wantOnline = true
@@ -1182,7 +1266,7 @@ export class PanelServer {
     // 已经在线时身体会拒绝再 spawn（bad_request: bot is already online），所以先看一眼
     let status = await this.deps.bridge.botStatus(name).catch(() => undefined)
     if (!status?.online) {
-      status = await this.deps.bridge.botSpawn({ name })
+      status = await this.deps.bridge.botSpawn(spawnParams(bot))
       this.deps.log.add({ kind: 'info', text: _('{{name}} was brought online from the panel.', { name }) })
     }
     this.overviewCache = undefined

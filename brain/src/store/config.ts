@@ -84,8 +84,25 @@ export interface EnvironmentConfig {
 export const ENVIRONMENT_NAME_MAX_CHARS = 40
 export const ENVIRONMENT_RULES_MAX_CHARS = 4000
 
+/**
+ * A skin taken from a Minecraft account: the account's name as Mojang gives it, and the signed `textures` property
+ * the body hands to the game (bot.spawn, bot.profile). It is a copy: the account changing its skin later does not
+ * change this one.
+ */
+export interface BotSkin {
+  account: string
+  value: string
+  signature: string
+}
+
+/** The same limits the body puts on a skin (BotManager.validSkin). */
+export const SKIN_VALUE_MAX_CHARS = 16_000
+export const SKIN_SIGNATURE_MAX_CHARS = 2000
+
 export interface BotConfig {
   name: string
+  /** The skin it wears in the game; null for the default one. */
+  skin: BotSkin | null
   aliases: string[]
   /** 主人名单。非空时只有名单里的玩家能指挥。 */
   owners: string[]
@@ -213,6 +230,7 @@ export function defaultConfig(): BrainConfig {
     bridge: { host: '127.0.0.1', port: DEFAULT_BRIDGE_PORT, token: '', tokenFile: '', requestTimeoutMs: 10_000 },
     bot: {
       name: 'Alu',
+      skin: null,
       aliases: [],
       owners: [],
       systemPrompt: '',
@@ -278,6 +296,30 @@ function stringMap(v: unknown): Record<string, string> | undefined {
 /** 玩家名：1–16 个字符，不能有空白、斜杠、反斜杠和 §。不开正版验证的服务器上可以是中文，和身体（mod）认的是同一条规则。 */
 export function isValidPlayerName(name: string): boolean {
   return /^[^\s/\\§]{1,16}$/u.test(name)
+}
+
+/** A Minecraft account's name: 1–16 letters, digits or underscores. */
+export function isAccountName(name: string): boolean {
+  return /^[A-Za-z0-9_]{1,16}$/.test(name)
+}
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
+
+/** A skin as saved, or null when any part of it is missing or out of shape (then it wears the default one). */
+export function sanitizeSkin(v: unknown): BotSkin | null {
+  if (!isRecord(v)) return null
+  const account = str(v.account, '').trim()
+  const value = str(v.value, '').trim()
+  const signature = str(v.signature, '').trim()
+  if (!isAccountName(account)) return null
+  if (!BASE64.test(value) || value.length > SKIN_VALUE_MAX_CHARS) return null
+  if (!BASE64.test(signature) || signature.length > SKIN_SIGNATURE_MAX_CHARS) return null
+  return { account, value, signature }
+}
+
+/** What bot.spawn is given to bring this bot in: its name, and the skin it wears when it has one. */
+export function spawnParams(bot: Pick<BotConfig, 'name' | 'skin'>): { name: string; skin?: { value: string; signature: string } } {
+  return { name: bot.name, ...(bot.skin ? { skin: { value: bot.skin.value, signature: bot.skin.signature } } : {}) }
 }
 
 /** 适配器的开关里，哪些是跟着服务商走的（其余的跟着模型）。 */
@@ -465,6 +507,7 @@ export function normalizeConfig(raw: unknown): BrainConfig {
     },
     bot: {
       name: isValidPlayerName(name) ? name : d.bot.name,
+      skin: sanitizeSkin(bot.skin),
       aliases: strList(bot.aliases),
       owners: strList(bot.owners),
       systemPrompt: str(bot.systemPrompt, '').slice(0, 20_000),

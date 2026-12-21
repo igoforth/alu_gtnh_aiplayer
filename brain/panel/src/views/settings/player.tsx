@@ -1,19 +1,20 @@
 'use client'
 
 // Settings → Player: this server (its name and the rules here); it in the game (online or offline, invulnerable,
-// gets hungry); automatic presence; its name, aliases, owners and when it answers chat; the languages; the persona
-// prompt.
+// gets hungry); automatic presence; its name, skin, aliases, owners and when it answers chat; the languages; the
+// persona prompt.
 
 import { type SubmitEvent, useEffect, useState } from 'react'
 import { ActButton, Field } from '@/components/ui'
-import { useTranslation } from '@/i18n'
+import { type Translate, useTranslation } from '@/i18n'
 import { act, api } from '@/lib/api'
 import { actions, envTone, presenceOf, refresh, usePanel } from '@/lib/data'
 import { dimName, pos } from '@/lib/game'
+import { toast } from '@/lib/toast'
 import { botStore, loadBot, saveBot } from './bot'
 import { dropDraft, useBusy, useDraft } from './forms'
 import { LanguageCard } from './language'
-import type { BotConfig, BotData, SettingsOverview } from './types'
+import type { BotConfig, BotData, ProfileOutcome, SettingsOverview } from './types'
 
 /**
  * A player form's save: sends the patch, takes the settings the brain answers and forgets the form's draft. Unsaved
@@ -209,37 +210,137 @@ function PresenceForm({ bot }: { bot: BotConfig }) {
   )
 }
 
-/** Its name, aliases, owners, and when it answers chat. */
+/**
+ * What a new name or skin came to in the game, as sentences, and whether one of them needs the owner's attention:
+ * the old player left behind, a skin the game keeps, a rejoin that failed.
+ */
+function profileNotes(game: ProfileOutcome, _: Translate): { lines: string[]; warn: boolean } {
+  const lines: string[] = []
+  let warn = false
+  const renamed = game.renamed
+  const skin = game.skin
+  if (game.state === 'applied' && game.rejoinError) {
+    return {
+      lines: [_('It changed in the game, but could not log back in ({{error}}). Bring it online with “Go online” above.', { error: game.rejoinError })],
+      warn: true,
+    }
+  }
+  if (renamed) {
+    if (game.state === 'applied') {
+      lines.push(
+        game.online
+          ? _('It rejoined the game as {{name}}: the same player, with the same inventory, position and homes.', renamed)
+          : _('It is called {{name}} in the game now, the same player; it comes online under that name.', renamed),
+      )
+    } else if (game.state === 'not_in_game') {
+      lines.push(_('It is not in the game yet; it comes online as {{name}}.', renamed))
+    } else {
+      warn = true
+      lines.push(
+        game.state === 'old_body'
+          ? _("The game's mod is too old to rename a player: the player named {{was}} stays in the game, and {{name}} comes online as a new player.", renamed)
+          : _(
+              'The game is not connected, so it was not renamed there: if a player named {{was}} is in the game, it stays, and {{name}} comes online as a new player.',
+              renamed,
+            ),
+      )
+    }
+  }
+  if (skin !== undefined) {
+    const now = game.state === 'applied' && game.online === true
+    if (skin === null && game.state === 'old_body') {
+      warn = true
+      lines.push(_("The game's mod is too old to take a skin off: it keeps the one it has until the mod is updated."))
+    } else if (skin === null && game.state === 'disconnected') {
+      warn = true
+      lines.push(_('The game is not connected: the skin it has there stays until you change it again while connected.'))
+    } else if (skin === null) {
+      lines.push(now ? _('It wears the default skin now.') : _('It wears the default skin from the next time it comes online.'))
+    } else {
+      lines.push(
+        now
+          ? _('It wears the skin of {{account}} now.', { account: skin })
+          : _('It wears the skin of {{account}} from the next time it comes online.', { account: skin }),
+      )
+    }
+  }
+  return { lines, warn }
+}
+
+/** Its name, skin, aliases, owners, and when it answers chat. */
 function IdentityForm({ bot }: { bot: BotConfig }) {
   const { _ } = useTranslation()
+  const wearing = bot.skin?.account ?? ''
   const [v, edit] = useDraft('bot-identity', {
     name: bot.name,
+    skin: wearing,
     aliases: bot.aliases.join(' '),
     owners: bot.owners.join(' '),
     mode: bot.wake.mode,
     windowSec: String(bot.wake.conversationWindowSec),
   })
-  const [saving, save] = useSave('bot-identity', _('Saved; takes effect now'), true)
+  const [saving, run] = useBusy()
+  // What the last save that changed the name or skin came to in the game, when it needs the owner's attention
+  const [notice, setNotice] = useState<string[]>([])
+  const save = async (ev: SubmitEvent) => {
+    ev.preventDefault()
+    const skin = v.skin.trim()
+    const saved = await run(() =>
+      saveBot({
+        name: v.name.trim(),
+        // Only a different account is looked up again: the one it wears stays as it was taken
+        ...(skin.toLowerCase() !== wearing.toLowerCase() ? { skin } : {}),
+        aliases: v.aliases,
+        owners: v.owners,
+        wake: { mode: v.mode, conversationWindowSec: Number(v.windowSec) },
+      }),
+    )
+    if (!saved) return
+    const { game, ...data } = saved
+    botStore.set(data)
+    dropDraft('bot-identity')
+    const notes = game ? profileNotes(game, _) : { lines: [], warn: false }
+    setNotice(notes.warn ? notes.lines : [])
+    toast(notes.warn || notes.lines.length === 0 ? _('Saved; takes effect now') : notes.lines.join(' '))
+    await refresh()
+  }
   return (
-    <form
-      className="card"
-      onSubmit={(ev) =>
-        void save(ev, () => ({
-          name: v.name.trim(),
-          aliases: v.aliases,
-          owners: v.owners,
-          wake: { mode: v.mode, conversationWindowSec: Number(v.windowSec) },
-        }))
-      }
-    >
+    <form className="card" onSubmit={(ev) => void save(ev)}>
       <h2>{_('Identity and who it listens to')}</h2>
       <div className="fields">
         <Field
           label={_('Name (player name in the game)')}
           htmlFor="bf-name"
-          hint={_('Renaming means a different player: the one with the old name stays in the game, so take it offline first.')}
+          hint={_(
+            'Renaming keeps the same player: the same inventory, position and homes. If it is online, it logs out and straight back in under the new name, and what it was doing is interrupted.',
+          )}
         >
           <input id="bf-name" type="text" value={v.name} onChange={(ev) => edit({ name: ev.currentTarget.value })} maxLength={16} required />
+        </Field>
+        <Field
+          label={_('Skin')}
+          htmlFor="bf-skin"
+          hint={
+            wearing
+              ? _(
+                  'Now: the skin of {{account}}, as it was when you set it. Empty the field for the default skin; changing it while it is online makes it rejoin the game.',
+                  {
+                    account: wearing,
+                  },
+                )
+              : _(
+                  'Now: the default skin. Enter the name of a Minecraft account to wear the skin that account has now; changing it while it is online makes it rejoin the game.',
+                )
+          }
+        >
+          <input
+            id="bf-skin"
+            type="text"
+            value={v.skin}
+            onChange={(ev) => edit({ skin: ev.currentTarget.value })}
+            maxLength={16}
+            placeholder={_('For example: Notch')}
+          />
         </Field>
         <Field label={_('Aliases')} htmlFor="bf-aliases" hint={_('Mentioning any of these in chat also counts as calling it.')}>
           <input
@@ -285,6 +386,11 @@ function IdentityForm({ bot }: { bot: BotConfig }) {
           <input id="bf-window" type="number" min={0} max={3600} value={v.windowSec} onChange={(ev) => edit({ windowSec: ev.currentTarget.value })} />
         </Field>
       </div>
+      {notice.map((line) => (
+        <p key={line} className="warn">
+          {line}
+        </p>
+      ))}
       <div className="row">
         <button type="submit" className="primary" disabled={saving}>
           {_('Save')}

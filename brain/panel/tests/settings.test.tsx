@@ -2,7 +2,7 @@
 // applied by reloading), a trial write and its result listed as returned, and a save the brain refuses.
 
 import assert from 'node:assert/strict'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeAll, describe, it, vi } from 'vitest'
 import { toastStore } from '@/lib/toast'
 import { botStore } from '@/views/settings/bot'
@@ -161,6 +161,77 @@ describe('Settings → Player: saving', () => {
     // A later answer from the brain does not wipe what was typed
     act(() => botStore.set({ ...botData(), defaultPersona: 'You are {{name}}, again.' }))
     assert.equal(input('bf-name').value, 'Alu Two')
+  })
+})
+
+describe('Settings → Player: name and skin', () => {
+  /** Saves the identity form; the brain answers with the settings it then has and what came of it in the game. */
+  const saveIdentity = async (game: unknown, bot = botData().bot) => {
+    brain.answer = (method) => Response.json(method === 'PUT' ? { ...botData(), bot, game } : botData())
+    fireEvent.submit(input('bf-name').closest('form') as HTMLFormElement)
+    await waitFor(() => assert.equal(brain.writes().length, 1))
+    await waitFor(() => assert.ok(toastStore.get()))
+  }
+
+  it('shows whose skin it wears; a new name and account go to the brain, and the toast says it rejoined as the same player', async () => {
+    botStore.set({ ...botData(), bot: { ...botData().bot, skin: { account: 'Notch' } } })
+    render(<PlayerTab shown={false} />)
+    assert.equal(input('bf-skin').value, 'Notch')
+    assert.ok(
+      screen.getByText(
+        'Now: the skin of Notch, as it was when you set it. Empty the field for the default skin; changing it while it is online makes it rejoin the game.',
+      ),
+    )
+    screen.getByText(
+      'Renaming keeps the same player: the same inventory, position and homes. If it is online, it logs out and straight back in under the new name, and what it was doing is interrupted.',
+    )
+    type('bf-name', 'Lua')
+    type('bf-skin', 'jeb_')
+    await saveIdentity(
+      { state: 'applied', online: true, renamed: { was: 'Alu', name: 'Lua' }, skin: 'jeb_' },
+      { ...botData().bot, name: 'Lua', skin: { account: 'jeb_' } },
+    )
+    assert.deepEqual(brain.writes()[0]?.body, {
+      name: 'Lua',
+      skin: 'jeb_',
+      aliases: 'alu lulu',
+      owners: 'Steve',
+      wake: { mode: 'mention', conversationWindowSec: 300 },
+    })
+    assert.deepEqual(
+      { message: toastStore.get()?.message, bad: toastStore.get()?.bad },
+      { message: 'It rejoined the game as Lua: the same player, with the same inventory, position and homes. It wears the skin of jeb_ now.', bad: false },
+    )
+    assert.equal(document.querySelector('form .warn'), null)
+    await waitFor(() => assert.equal(input('bf-skin').value, 'jeb_'))
+  })
+
+  it('the account it already wears is not sent again (any case); an empty field asks for the default skin', async () => {
+    botStore.set({ ...botData(), bot: { ...botData().bot, skin: { account: 'Notch' } } })
+    render(<PlayerTab shown={false} />)
+    type('bf-skin', 'notch')
+    await saveIdentity(undefined, { ...botData().bot, skin: { account: 'Notch' } })
+    assert.equal('skin' in (brain.writes()[0]?.body as object), false)
+    assert.equal(toastStore.get()?.message, 'Saved; takes effect now')
+    cleanup()
+    brain.requests = []
+    render(<PlayerTab shown={false} />)
+    type('bf-skin', '')
+    await saveIdentity({ state: 'applied', online: false, skin: null })
+    assert.equal((brain.writes()[0]?.body as { skin?: string }).skin, '')
+    assert.equal(toastStore.get()?.message, 'It wears the default skin from the next time it comes online.')
+  })
+
+  it('a game too old to rename a player: the form says the old player stays behind, and that stays on the page', async () => {
+    botStore.set(botData())
+    render(<PlayerTab shown={false} />)
+    type('bf-name', 'Lua')
+    await saveIdentity({ state: 'old_body', renamed: { was: 'Alu', name: 'Lua' } }, { ...botData().bot, name: 'Lua' })
+    assert.equal(
+      document.querySelector('form .warn')?.textContent,
+      "The game's mod is too old to rename a player: the player named Alu stays in the game, and Lua comes online as a new player.",
+    )
+    assert.equal(toastStore.get()?.message, 'Saved; takes effect now')
   })
 })
 

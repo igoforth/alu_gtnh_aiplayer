@@ -8,10 +8,14 @@
 import { _ } from '../i18n/agent.ts'
 import { BridgeError } from '../bridge/protocol.ts'
 import type { BridgeEvent, ServerInfo, TaskList } from '../bridge/protocol.ts'
+import { spawnParams } from '../store/config.ts'
+import type { BotSkin } from '../store/config.ts'
 import { errorText } from '../util.ts'
 
 export interface PresenceSettings {
   botName: string
+  /** 它穿的皮肤：上线时一起交给身体。 */
+  skin: BotSkin | null
   /** 主人要不要它在线（面板上的上线 / 下线）。 */
   wantOnline: boolean
   /** 开没开自动上下线。 */
@@ -30,7 +34,7 @@ export interface PresenceDeps {
     serverInfo(): Promise<ServerInfo>
     taskList(bot: string): Promise<TaskList>
     botStatus(bot: string): Promise<{ online?: boolean }>
-    botSpawn(p: { name: string }): Promise<unknown>
+    botSpawn(p: { name: string; skin?: { value: string; signature: string } }): Promise<unknown>
     botDespawn(bot: string): Promise<unknown>
   }
   /** 和游戏连着没有。 */
@@ -151,7 +155,7 @@ export class Presence {
     this.idleSince = undefined
     try {
       const status = await this.deps.bridge.botStatus(s.botName).catch(() => undefined)
-      if (status?.online !== true) await this.deps.bridge.botSpawn({ name: s.botName })
+      if (status?.online !== true) await this.deps.bridge.botSpawn(spawnParams({ name: s.botName, skin: s.skin }))
       this.deps.log({ kind: 'info', text: _('{{bot}} came online by itself: {{reason}}.', { bot: s.botName, reason }) })
     } catch (e) {
       // 没上成（多半是和游戏断着）：还算自动下线中，下一次有事再试

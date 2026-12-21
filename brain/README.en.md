@@ -110,7 +110,7 @@ tools/make-packdata.py textures --client <客户端包.zip> --jar <原版 minecr
 
 When the packdata lives elsewhere, point to it with the environment variable `AIPLAYER_PACKDATA` or `packdataDir` in `config.json`.
 
-The bot's skin is not the brain's concern: PierceSkinRestorer on the server recognizes the bot, and the owner just runs `skin <bot名> set <正版用户名>` (`<bot name>`, `<licensed account username>`) in the console.
+The bot's skin is set on the panel: "Settings → Player", the Skin field, takes the name of a premium Minecraft account. The brain asks Mojang for that account's signed skin, keeps a copy in its settings and gives it to the body (with `bot.profile`, and with every `bot.spawn`); if the bot is online it logs out and straight back in to show it. A server that also runs a skin mod of its own (our production server has PierceSkinRestorer: `skin <bot名> set <正版用户名>` (`<bot name>`, `<licensed account username>`) in the console) may put that mod's skin on it at login instead; how the two meet has not been tried, so use one of them.
 
 When the model API has to go through a proxy, add `NODE_USE_ENV_PROXY=1` before starting (Node's built-in fetch ignores `HTTP_PROXY` by default).
 

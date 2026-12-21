@@ -226,6 +226,32 @@ describe('数据目录', () => {
     assert.deepEqual([store.get().activeModelId, store.activeProvider()?.model, store.activeProvider()?.apiKey], ['a', 'gpt-a', 'sk-key-123456'])
   })
 
+  it('皮肤：默认没有；存着的账号名和签过名的 textures 原样读回；缺一样、账号名不合法、不是 base64、超过身体的长度上限的都当没有', (t) => {
+    const tmp = tmpDir()
+    t.onTestFinished(tmp.cleanup)
+    assert.equal(new ConfigStore(tmp.dir).get().bot.skin, null)
+    const skin = { account: 'Notch', value: 'eyJ0ZXh0dXJlcyI6e319', signature: 'c2lnbmVk/+==' }
+    const read = (s: unknown) => {
+      fs.writeFileSync(path.join(tmp.dir, 'config.json'), JSON.stringify({ bot: { name: 'Lua', skin: s } }))
+      return new ConfigStore(tmp.dir).get().bot
+    }
+    assert.deepEqual(read(skin).skin, skin)
+    assert.deepEqual(read({ ...skin, account: ' Notch ', value: ` ${skin.value}\n` }).skin, skin)
+    for (const bad of [
+      'Notch',
+      { account: 'Notch', value: skin.value },
+      { ...skin, account: 'has space' },
+      { ...skin, account: 'x'.repeat(17) },
+      { ...skin, value: 'not base64!' },
+      { ...skin, signature: '' },
+      { ...skin, value: 'A'.repeat(16_001) },
+      { ...skin, signature: 'A'.repeat(2001) },
+    ]) {
+      const bot = read(bad)
+      assert.deepEqual([bot.skin, bot.name], [null, 'Lua'], JSON.stringify(bad).slice(0, 80))
+    }
+  })
+
   it('对话窗口默认 5 分钟（说过话以后隔一两分钟再说，不用再叫名字）；配置文件里已经存着的值不动', (t) => {
     const fresh = tmpDir()
     const existing = tmpDir()

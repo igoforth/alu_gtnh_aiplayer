@@ -1400,9 +1400,6 @@ msgstr ""
 msgid "Removed"
 msgstr "已删掉"
 
-msgid "Renaming means a different player: the one with the old name stays in the game, so take it offline first."
-msgstr "改名等于换一个玩家：旧名字的那个还留在游戏里，要先让它下线。"
-
 msgid "Replace the turns before the latest stretch with a handoff note now"
 msgstr "现在就把最近那一段以外的轮换成交接记录"
 

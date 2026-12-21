@@ -1,0 +1,38 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "A skin is given by the name of a Minecraft account: 1–16 letters, digits or _"
+msgstr "皮肤用一个 Minecraft 正版账号的名字来指定：1–16 个字母、数字或 _"
+
+msgid "Could not ask Mojang for the skin: {{detail}}"
+msgstr "没能向 Mojang 查到皮肤：{{detail}}"
+
+msgid "Mojang did not answer with a signed skin: {{detail}}"
+msgstr "Mojang 的回答里没有签过名的皮肤：{{detail}}"
+
+msgid "The account {{account}} wears the default skin; there is no skin of its own to take"
+msgstr "账号 {{account}} 用的是默认皮肤，没有它自己的皮肤可拿"
+
+msgid "The game did not answer in time, so it is not known whether it changed there; nothing was saved. Look at it in the game before trying again."
+msgstr "游戏没有及时回答，不知道那边改了没有；这边什么都没存。先去游戏里看看再试。"
+
+msgid "There is no Minecraft account named {{account}}"
+msgstr "没有叫 {{account}} 的 Minecraft 账号"
+
+msgid "{{name}} wears the default skin now (set on the panel)."
+msgstr "{{name}} 现在是默认皮肤（在面板上设的）。"
+
+msgid "{{name}} wears the skin of {{account}} now (set on the panel)."
+msgstr "{{name}} 现在穿 {{account}} 的皮肤（在面板上设的）。"
+
+msgid "{{was}} was renamed {{name}} on the panel while the game was not connected, so the game was not told: if a player named {{was}} is there, it stays, and {{name}} comes online as a new player."
+msgstr "{{was}} 在面板上改名为 {{name}}，当时没连上游戏，游戏那边不知道：那里要是有叫 {{was}} 的玩家，它会留着，{{name}} 上线时是一个新玩家。"
+
+msgid "{{was}} was renamed {{name}} on the panel, but the game's mod is too old to rename a player: the player named {{was}} stays in the game, and {{name}} comes online as a new player."
+msgstr "{{was}} 在面板上改名为 {{name}}，但游戏这边的 mod 太旧，没法给玩家改名：叫 {{was}} 的玩家留在游戏里，{{name}} 上线时是一个新玩家。"
+
+msgid "{{was}} was renamed {{name}} on the panel; it is the same player in the game."
+msgstr "{{was}} 在面板上改名为 {{name}}；在游戏里还是同一个玩家。"

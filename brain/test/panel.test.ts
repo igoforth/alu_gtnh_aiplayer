@@ -15,6 +15,7 @@ import { ItemTable, StructureBook, TooltipTable, loadPackData } from '../src/pac
 import type { GuideBook, PackData, TextureAtlas } from '../src/packdata/index.ts'
 import { PanelLive } from '../src/panel/live.ts'
 import { PanelServer } from '../src/panel/server.ts'
+import type { SkinLookup } from '../src/panel/skin.ts'
 import { PlannerEngine } from '../src/planner/engine.ts'
 import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
 import { PlannerWorkspace } from '../src/planner/workspace.ts'
@@ -39,6 +40,10 @@ import { readBlueprintAnswer, readSchematic } from './mock-bridge.ts'
 
 const FULL_KEY = 'sk-live-ABCDEFGHIJKLMNOP-9876'
 
+/** A `textures` value as Mojang signs it: which skin picture (by its hash) and when it was given out. */
+const skinValue = (hash: string, timestamp = 1) =>
+  Buffer.from(JSON.stringify({ timestamp, profileName: 'Notch', textures: { SKIN: { url: `http://textures.minecraft.net/texture/${hash}` } } })).toString('base64')
+
 /**
  * lines：给了就接上真的两条线（agent-harness 的 makeAgent 造的：真的 Lines、两份历史、假的游戏和假的模型），
  * 不给就是只记下收到什么的桩。
@@ -46,6 +51,11 @@ const FULL_KEY = 'sk-live-ABCDEFGHIJKLMNOP-9876'
 const PANEL_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'panel-export')
 
 async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtlas; structures?: StructureBook; guide?: GuideBook; tooltips?: TooltipTable; log?: ActivityLog; dir?: { dir: string; cleanup(): void }; lines?: AgentHarness; icons?: ItemIcons; packdata?: PackData; planner?: PlannerWorkspace } = {}) {
+  /** 查皮肤时 Mojang 假装回的（按小写账号名）；没写的账号是 no_account。 */
+  const skins: Record<string, SkinLookup> = {}
+  const looked: string[] = []
+  /** bridge 连没连上（面板看的是这个，不是假游戏的 connected）。 */
+  const link = { state: 'connected' }
   const tmp = opts.dir ?? (opts.lines ? { dir: opts.lines.dir, cleanup: opts.lines.cleanup } : tmpDir())
   const config = new ConfigStore(tmp.dir, overridesFromEnv(env))
   const game = opts.lines?.game ?? new FakeGame()
@@ -88,7 +98,11 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
     // 物品图标：测试里不去找这台机器上的 packdata，给了才有
     icons: opts.icons ?? false,
     bridge: new BridgeApi(game),
-    bridgeStatus: () => ({ state: 'connected', address: '127.0.0.1:1' }),
+    bridgeStatus: () => ({ state: link.state as 'connected', address: '127.0.0.1:1' }),
+    lookUpSkin: async (account) => {
+      looked.push(account)
+      return skins[account.toLowerCase()] ?? { ok: false, reason: 'no_account' }
+    },
     agent: opts.lines?.agent ?? {
       handleEvent: (ev) => events.push(ev),
       status: () => ({ busy: false, pending: 0, background: 0, botOnline: true, trackedTasks: [] }),
@@ -142,7 +156,7 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
     cookie = res.headers.getSetCookie()[0]!.split(';')[0]!
     return res
   }
-  return { tmp, config, game, log, memory, manuals, design, feedback, pictures, clock, events, tested, asked, remote, call, login, origin, port, cookie: () => cookie, cancels: () => expectedCancels, setCookie: (c: string) => (cookie = c) }
+  return { tmp, config, game, log, memory, manuals, design, feedback, pictures, clock, events, tested, asked, remote, skins, looked, link, call, login, origin, port, cookie: () => cookie, cancels: () => expectedCancels, setCookie: (c: string) => (cookie = c) }
 }
 
 describe('面板：产线静态分析', () => {
@@ -726,6 +740,113 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const bad = await s.call('PUT', '/api/bot', { name: '有 空格' })
     assert.equal(bad.status, 400)
     assert.equal(s.config.get().bot.name, 'Lulu')
+  })
+
+  it('改名、换皮肤：先让游戏改（bot.profile，用它现在的名字），游戏改了才存；回答里说游戏那边怎么样了；和现在一样的不惊动游戏', async (t) => {
+    const s = await setup(t)
+    await s.login()
+    const notch = { account: 'Notch', value: skinValue('a1'), signature: 'c2lnMQ==' }
+    s.skins.notch = { ok: true, skin: notch }
+    s.game.handlers['bot.profile'] = (p) => ({ name: p.name ?? s.config.get().bot.name, uuid: 'u-1', online: true, ...(p.skin ? { skin: true } : {}) })
+
+    const renamed = await s.call('PUT', '/api/bot', { name: 'Lua', skin: 'notch', aliases: '阿露' })
+    assert.equal(renamed.status, 200)
+    assert.deepEqual(s.game.callsOf('bot.profile'), [{ bot: 'Alu', name: 'Lua', skin: { value: notch.value, signature: notch.signature } }])
+    assert.deepEqual(renamed.json.game, { state: 'applied', online: true, renamed: { was: 'Alu', name: 'Lua' }, skin: 'Notch' })
+    assert.deepEqual([s.config.get().bot.name, s.config.get().bot.skin, s.config.get().bot.aliases], ['Lua', notch, ['阿露']])
+    assert.deepEqual(renamed.json.bot.skin, notch)
+    const logged = s.log.recent(0, 50).map((e) => e.text)
+    assert.ok(logged.includes('Alu 在面板上改名为 Lua；在游戏里还是同一个玩家。'), logged.join('\n'))
+    assert.ok(logged.includes('Lua 现在穿 Notch 的皮肤（在面板上设的）。'), logged.join('\n'))
+
+    // 一样的名字、同一张皮肤图（重新查到的签名不同也算一样）、本来就没有皮肤时去掉皮肤：都不惊动游戏
+    s.skins.notch = { ok: true, skin: { ...notch, value: skinValue('a1', 2), signature: 'c2lnMg==' } }
+    const same = await s.call('PUT', '/api/bot', { name: 'Lua', skin: 'Notch' })
+    assert.deepEqual([same.status, same.json.game, s.game.callsOf('bot.profile').length, s.config.get().bot.skin], [200, undefined, 1, notch])
+
+    // 去掉皮肤：skin null
+    const cleared = await s.call('PUT', '/api/bot', { skin: '' })
+    assert.deepEqual(s.game.callsOf('bot.profile')[1], { bot: 'Lua', skin: null })
+    assert.deepEqual([cleared.json.game, s.config.get().bot.skin], [{ state: 'applied', online: true, skin: null }, null])
+    await s.call('PUT', '/api/bot', { skin: null })
+    assert.equal(s.game.callsOf('bot.profile').length, 2)
+
+    // 它在线、改了，却没能重新上线：照存（游戏那边已经改了），回答里带着原因
+    s.game.handlers['bot.profile'] = (p) => ({ name: p.name, uuid: 'u-1', online: false, rejoinError: 'IllegalStateException: no world' })
+    const failed = await s.call('PUT', '/api/bot', { name: 'Alu' })
+    assert.deepEqual([failed.json.game, s.config.get().bot.name], [{ state: 'applied', online: false, rejoinError: 'IllegalStateException: no world', renamed: { was: 'Lua', name: 'Alu' } }, 'Alu'])
+
+    // 上线时把皮肤带上
+    await s.call('PUT', '/api/bot', { skin: 'notch' })
+    s.game.online = false
+    s.game.handlers['bot.spawn'] = () => ({ name: 'Alu', online: true })
+    await s.call('POST', '/api/bot/spawn', {})
+    assert.deepEqual(s.game.callsOf('bot.spawn'), [{ name: 'Alu', skin: { value: skinValue('a1', 2), signature: 'c2lnMg==' } }])
+  })
+
+  it('改名、换皮肤不成：游戏拒绝、查不到皮肤、游戏没及时回话，什么都不存（同一次提交里的别的设置也不存）', async (t) => {
+    const s = await setup(t)
+    await s.login()
+    const before = structuredClone(s.config.get().bot)
+    s.game.handlers['bot.profile'] = () => {
+      throw new BridgeError('denied', 'another bot is named Bob')
+    }
+    const denied = await s.call('PUT', '/api/bot', { name: 'Bob', aliases: '鲍勃' })
+    assert.deepEqual([denied.status, denied.json.error.code], [502, 'denied'])
+    assert.match(denied.json.error.message, /another bot is named Bob/)
+
+    const lookups: [string, SkinLookup, number, string][] = [
+      ['nobody', { ok: false, reason: 'no_account' }, 404, 'no_account'],
+      ['plain', { ok: false, reason: 'default_skin' }, 409, 'default_skin'],
+      ['far', { ok: false, reason: 'unreachable', detail: 'fetch failed' }, 503, 'unreachable'],
+      ['odd', { ok: false, reason: 'bad_answer', detail: 'the profile carried no signed textures' }, 502, 'bad_answer'],
+    ]
+    for (const [account, answer, status, code] of lookups) {
+      s.skins[account] = answer
+      const res = await s.call('PUT', '/api/bot', { name: 'Lua', skin: account })
+      assert.deepEqual([res.status, res.json.error.code], [status, code], account)
+    }
+    assert.equal(s.game.callsOf('bot.profile').length, 1, 'a skin that was not found never reaches the game')
+    assert.equal((await s.call('PUT', '/api/bot', { skin: 'has space' })).status, 400)
+
+    s.game.handlers['bot.profile'] = () => {
+      throw new BridgeError('timeout', 'no answer within 10000 ms')
+    }
+    const slow = await s.call('PUT', '/api/bot', { name: 'Lua' })
+    assert.deepEqual([slow.status, slow.json.error.code], [504, 'timeout'])
+    assert.deepEqual(s.config.get().bot, before)
+  })
+
+  it('老的身体没有 bot.profile：改名只改大脑这边的设置，说明旧的玩家留在游戏里；皮肤等下次上线带过去', async (t) => {
+    const s = await setup(t)
+    await s.login()
+    const notch = { account: 'Notch', value: skinValue('a1'), signature: 'c2lnMQ==' }
+    s.skins.notch = { ok: true, skin: notch }
+    // FakeGame 不认识的方法回 unknown_method，和老的身体一样
+    const res = await s.call('PUT', '/api/bot', { name: 'Lua', skin: 'Notch' })
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.json.game, { state: 'old_body', renamed: { was: 'Alu', name: 'Lua' }, skin: 'Notch' })
+    assert.deepEqual([s.config.get().bot.name, s.config.get().bot.skin], ['Lua', notch])
+    assert.ok(s.log.recent(0, 50).some((e) => e.text === 'Alu 在面板上改名为 Lua，但游戏这边的 mod 太旧，没法给玩家改名：叫 Alu 的玩家留在游戏里，Lua 上线时是一个新玩家。'))
+    s.game.online = false
+    s.game.handlers['bot.spawn'] = () => ({ name: 'Lua', online: true })
+    await s.call('POST', '/api/bot/spawn', {})
+    assert.deepEqual(s.game.callsOf('bot.spawn'), [{ name: 'Lua', skin: { value: notch.value, signature: notch.signature } }])
+  })
+
+  it('游戏里还没有这个 bot（not_found）、或者没连上游戏：直接存，回答里说游戏那边是什么情况', async (t) => {
+    const s = await setup(t)
+    await s.login()
+    s.game.handlers['bot.profile'] = () => {
+      throw new BridgeError('not_found', 'no such bot: Alu')
+    }
+    assert.deepEqual((await s.call('PUT', '/api/bot', { name: 'Lua' })).json.game, { state: 'not_in_game', renamed: { was: 'Alu', name: 'Lua' } })
+    assert.equal(s.config.get().bot.name, 'Lua')
+    s.link.state = 'connecting'
+    const away = await s.call('PUT', '/api/bot', { name: 'Lulu' })
+    assert.deepEqual(away.json.game, { state: 'disconnected', renamed: { was: 'Lua', name: 'Lulu' } })
+    assert.equal(s.config.get().bot.name, 'Lulu')
+    assert.equal(s.game.callsOf('bot.profile').length, 1)
   })
 
   it('人设提示词可以恢复默认：交回默认原文后存成“用默认”', async (t) => {

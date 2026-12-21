@@ -125,6 +125,16 @@ export interface BotStatus {
   task?: TaskInfo | null
   queue?: TaskInfo[]
   settings?: Record<string, unknown>
+  /** It has a skin: online, the one others are shown; offline, the one it logs in with (old bodies never say). */
+  skin?: boolean
+  /** bot.profile only: it was online, changed, and could not log back in; it is offline now. */
+  rejoinError?: string
+}
+
+/** A Minecraft account's signed `textures` property, which the game shows as the player's skin. */
+export interface SkinProperty {
+  value: string
+  signature: string
 }
 
 /** 穿在盔甲格以外的一件东西：在哪（slot，如 "back"）、是什么、它给玩家看的罐（油量这类）、它自己存的数据（原样）。 */

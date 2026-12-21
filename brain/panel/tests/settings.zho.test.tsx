@@ -98,6 +98,30 @@ describe('设置 → 玩家：保存被拒', () => {
   })
 })
 
+describe('设置 → 玩家：名字和皮肤', () => {
+  it('说明改名还是同一个玩家、现在穿谁的皮肤；没连上游戏时改名，表单里留着一句提醒', async () => {
+    botStore.set({ ...botData(), bot: { ...botData().bot, skin: { account: 'Notch' } } })
+    render(<PlayerTab shown={false} />)
+    screen.getByText('改名后还是同一个玩家：背包、位置、home 都不变。它在线的话会下线再立刻用新名字上线，手上正在做的事会被打断。')
+    screen.getByText('现在：Notch 的皮肤（设置那一刻的样子）。清空这一栏就是默认皮肤；它在线时改皮肤会让它重新进一次游戏。')
+    assert.equal(input('bf-skin').placeholder, '例如：Notch')
+    brain.answer = (method) =>
+      Response.json(
+        method === 'PUT'
+          ? { ...botData(), bot: { ...botData().bot, name: 'Lua' }, game: { state: 'disconnected', renamed: { was: 'Alu', name: 'Lua' } } }
+          : botData(),
+      )
+    fireEvent.change(input('bf-name'), { target: { value: 'Lua' } })
+    fireEvent.submit(input('bf-name').closest('form') as HTMLFormElement)
+    await waitFor(() => assert.ok(document.querySelector('form .warn')))
+    assert.equal(
+      document.querySelector('form .warn')?.textContent,
+      '没连上游戏，所以游戏里没改名：游戏里要是有叫 Alu 的玩家，它会留在那里，Lua 上线时是一个新玩家。',
+    )
+    assert.deepEqual(toastNow(), { message: '已保存，立刻生效', bad: false })
+  })
+})
+
 describe('设置 → 历史和提醒：试写一份', () => {
   it('等的时候显示已经多久，回来后照实列出结果，交接记录和草稿能展开', async () => {
     showTwoLines()

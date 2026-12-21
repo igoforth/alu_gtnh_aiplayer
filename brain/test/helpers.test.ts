@@ -383,7 +383,7 @@ describe('子思维：和别处的关系', () => {
     const MIN = 60_000
     const world = { now: 1_000_000, calls: [] as string[], away: false }
     const presence = new Presence({
-      settings: () => ({ botName: 'Alu', wantOnline: true, enabled: true, idleMinutes: 5, away: world.away }),
+      settings: () => ({ botName: 'Alu', skin: null, wantOnline: true, enabled: true, idleMinutes: 5, away: world.away }),
       setAway: (away) => (world.away = away),
       bridge: {
         serverInfo: async () => ({ players: [{ name: 'Alu', isBot: true }] }),

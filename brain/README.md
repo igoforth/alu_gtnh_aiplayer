@@ -106,7 +106,7 @@ tools/make-packdata.py textures --client <客户端包.zip> --jar <原版 minecr
 
 资料放在别处时用环境变量 `AIPLAYER_PACKDATA` 或 `config.json` 的 `packdataDir` 指过去。
 
-bot 的皮肤不归大脑管：服务器上的 PierceSkinRestorer 认 bot，主人在控制台执行 `skin <bot名> set <正版用户名>` 即可。
+bot 的皮肤在面板上设：“设置 → 玩家”的“皮肤”一栏填一个 Minecraft 正版账号的名字。大脑向 Mojang 要这个账号签过名的皮肤，在设置里存一份，交给身体（用 `bot.profile`，每次 `bot.spawn` 也带着）；它在线的话会下线再立刻上线，好让大家看到。服务器上另外装了皮肤 mod 的（我们的正式服装了 PierceSkinRestorer：控制台执行 `skin <bot名> set <正版用户名>`），那个 mod 可能在它上线时换上自己的皮肤；两样碰在一起会怎样还没试过，二选一。
 
 模型接口要走代理时，启动前加 `NODE_USE_ENV_PROXY=1`（Node 内置的 fetch 默认不看 `HTTP_PROXY`）。
 

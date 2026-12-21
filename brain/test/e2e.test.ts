@@ -2500,3 +2500,73 @@ it('端到端：钢板在流体提取机里化成了熔融钢，隔壁的固化�
   brain.child.kill('SIGTERM')
   assert.equal(await brain.exited, 0, diag())
 })
+
+it('端到端：主人在面板上给在线的它改名 → 身体让它用新名字重新上线，还是同一个玩家（uuid 不变）→ 大脑不把这次下线当成“被弄下线”，它在线、知道自己换了名字，之后上线、下线都用新名字', async (t) => {
+  const tmp = tmpDir('aiplayer-e2e-')
+  const bridge = new MockBridge({ bots: ['Alu'] })
+  const llm = new MockLlm()
+  llm.fallback = () => ({ text: '' })
+  const talk = relayTalk()
+  await bridge.start()
+  await llm.start()
+  await talk.start()
+  const password = 'e2e-panel-password'
+  fs.writeFileSync(
+    path.join(tmp.dir, 'config.json'),
+    JSON.stringify({
+      providers: [{ id: 'mock', label: 'mock', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'k', model: 'claude-e2e' }],
+      activeProviderId: 'mock',
+      bot: { name: 'Alu', wantOnline: true },
+      panel: { password },
+    }),
+    { mode: 0o600 },
+  )
+  const brain = startBrain(tmp.dir, bridge, { talk })
+  t.onTestFinished(async () => {
+    if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
+    await bridge.stop()
+    await llm.stop()
+    await talk.stop()
+    tmp.cleanup()
+  })
+  const diag = () => `\n--- brain output ---\n${brain.output()}`
+  const saved = () => JSON.parse(fs.readFileSync(path.join(tmp.dir, 'config.json'), 'utf8')).bot as { name: string; wantOnline: boolean }
+  const origin = await waitFor('the panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  let cookie = ''
+  const call = async (method: string, route: string, body?: unknown) => {
+    const res = await fetch(`${origin}/api${route}`, { method, headers: { ...(cookie ? { cookie } : {}), ...(method !== 'GET' ? { origin, 'content-type': 'application/json' } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
+    const json: any = await res.json().catch(() => undefined)
+    assert.equal(res.status, 200, `${method} ${route} → ${res.status} ${JSON.stringify(json)}${diag()}`)
+    return { json, headers: res.headers }
+  }
+  /** Asks until the answer is true; the panel is asked over HTTP, so the check is async. */
+  const until = async (what: string, probe: () => Promise<boolean>, detail: () => Promise<string> = async () => '') => {
+    for (let i = 0; i < 200; i++) {
+      if (await probe()) return
+      await sleep(50)
+    }
+    assert.fail(`timed out waiting for ${what}\n${await detail()}${diag()}`)
+  }
+  cookie = (await call('POST', '/login', { password })).headers.getSetCookie()[0]!.split(';')[0]!
+  await until('it is online', async () => (await call('GET', '/status')).json.agents[1].body.online === true)
+  const uuid = bridge.bots.get('Alu')!.uuid
+
+  const renamed = await call('PUT', '/bot', { name: 'Lua' })
+  assert.deepEqual(renamed.json.game, { state: 'applied', online: true, renamed: { was: 'Alu', name: 'Lua' } })
+  assert.deepEqual([...bridge.bots.keys()], ['Lua'])
+  assert.deepEqual([bridge.bots.get('Lua')!.uuid, bridge.bots.get('Lua')!.online], [uuid, true])
+  // 重新上线的那次下线不算“被弄下线”：主人的选择还是“上线”
+  assert.deepEqual([saved().name, saved().wantOnline], ['Lua', true])
+  const logged = async () => ((await call('GET', '/log')).json.entries as { text: string }[]).map((e) => e.text)
+  await until('the rejoin under the new name reached it', async () => (await logged()).includes('你用新名字 Lua 重新上线了（原来叫 Alu）；你还是同一个玩家'), async () => (await logged()).join('\n'))
+  assert.equal((await logged()).some((x) => x.includes('被弄下线了')), false)
+  const status = (await call('GET', '/status')).json
+  assert.deepEqual([status.agents[1].name, status.agents[1].body.online], ['Lua', true])
+
+  // 之后面板上的上线、下线都是新名字的这个玩家，不会多出一个叫 Alu 的
+  await call('POST', '/bot/despawn', {})
+  await call('POST', '/bot/spawn', {})
+  assert.deepEqual(bridge.requestsOf('bot.despawn').at(-1), { bot: 'Lua' })
+  assert.deepEqual(bridge.requestsOf('bot.spawn').at(-1), { name: 'Lua' })
+  assert.deepEqual([...bridge.bots.keys()], ['Lua'])
+})

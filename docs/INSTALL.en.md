@@ -96,7 +96,7 @@ API keys, memory and chat history are all stored in `brain/data/`. Don't commit 
 
 - **Give it tools**: in GTNH, vanilla and GT pickaxes and shovels can't dig anything, so give it Tinkers' Construct tools. Drop them at its feet and it picks them up itself.
 - **Land claims**: if your base is in chunks claimed with ServerUtilities, the team owner runs `/team status <its name> ally`. Otherwise its digging, placing and chest opening will all be denied.
-- **Skin**: `skin <its name> set <premium username>`.
+- **Skin**: in the panel, "Settings → Player", fill in the Skin field with the name of a premium Minecraft account; it wears that account's skin. (A server with a skin mod of its own can also use that mod's command, for example `skin <its name> set <premium username>`; GTNH itself has none.)
 
 Then just say its name and talk to it in game.
 

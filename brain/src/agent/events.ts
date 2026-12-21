@@ -19,7 +19,8 @@ export type AgentEvent =
   | { type: 'machine_circuit'; time: number; task: string; at: { x: number; y: number; z: number }; machine?: { x: number; y: number; z: number }; set: number; was: number; now?: number; restored: boolean; reason?: string }
   | { type: 'hurt'; time: number; source: string; amount: number; health: number }
   | { type: 'death'; time: number; cause: string }
-  | { type: 'spawned'; time: number }
+  /** renamed：主人把它改了名（bot.profile），它用新名字 name 重新上线，原来叫 was。 */
+  | { type: 'spawned'; time: number; renamed?: { name: string; was: string } }
   | { type: 'despawned'; time: number; reason: string }
   /**
    * 有人进了服务器。isBot：进来的是另一个 bot（身体给的；老的身体不给时当作不是）。
@@ -151,6 +152,8 @@ export function fromBridgeEvent(e: BridgeEvent, botName: string, now: number): A
       }
     }
     case 'bot.spawned':
+      // 改名以后重新上线：事件里是新名字，was 是这里还记着的旧名字（大脑的设置在身体回话之后才改）
+      if (!mine && sameName(d.was, botName)) return { type: 'spawned', time, renamed: { name: s(d.bot), was: s(d.was) } }
       return mine ? { type: 'spawned', time } : undefined
     case 'bot.despawned':
       return mine ? { type: 'despawned', time, reason: s(d.reason, 'unknown') } : undefined
@@ -270,7 +273,7 @@ export function describeEvent(ev: AgentEvent): string {
     case 'death':
       return _('You died ({{cause}}). What was in your inventory may have dropped where you died.', { cause: ev.cause })
     case 'spawned':
-      return _('You came online')
+      return ev.renamed ? _('You came back online under a new name, {{name}} (you were {{was}}); you are the same player', ev.renamed) : _('You came online')
     case 'despawned':
       return _('You went offline ({{reason}})', { reason: ev.reason })
     case 'player_join': {

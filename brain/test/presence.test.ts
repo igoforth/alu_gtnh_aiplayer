@@ -12,7 +12,7 @@ import type { PresenceSettings } from '../src/agent/presence.ts'
 const MIN = 60_000
 
 function setup(init: Partial<PresenceSettings> = {}) {
-  const settings: PresenceSettings = { botName: 'Alu', wantOnline: true, enabled: true, idleMinutes: 5, away: false, ...init }
+  const settings: PresenceSettings = { botName: 'Alu', skin: null, wantOnline: true, enabled: true, idleMinutes: 5, away: false, ...init }
   const world = {
     now: 1_000_000,
     connected: true,
@@ -27,6 +27,8 @@ function setup(init: Partial<PresenceSettings> = {}) {
     lost: false,
   }
   const calls: string[] = []
+  /** 上线时交给身体的参数。 */
+  const spawned: unknown[] = []
   const log: string[] = []
   const presence = new Presence({
     settings: () => ({ ...settings }),
@@ -37,8 +39,9 @@ function setup(init: Partial<PresenceSettings> = {}) {
       serverInfo: async () => ({ players: [...world.players, ...(world.online ? [{ name: 'Alu', isBot: true }] : [])] }),
       taskList: async () => ({ active: world.task as never, queue: world.queue as never }),
       botStatus: async () => ({ online: world.online }),
-      botSpawn: async () => {
+      botSpawn: async (p) => {
         calls.push('spawn')
+        spawned.push(p)
         if (world.refuse) throw new BridgeError('bad_request', 'the server is full')
         world.online = true
         return {}
@@ -67,7 +70,7 @@ function setup(init: Partial<PresenceSettings> = {}) {
     world.now += minutes * MIN
     await presence.tick()
   }
-  return { settings, world, calls, log, presence, event, after }
+  return { settings, world, calls, spawned, log, presence, event, after }
 }
 
 describe('自动上下线', () => {
@@ -83,6 +86,15 @@ describe('自动上下线', () => {
     // 下线以后不会再下一次
     await s.after(30)
     assert.deepEqual(s.calls, ['despawn'])
+  })
+
+  it('自己上来时把它穿的皮肤交给身体；没有皮肤就只给名字', async () => {
+    const skin = { account: 'Notch', value: 'dmFsdWU=', signature: 'c2ln' }
+    const s = setup({ away: true, skin })
+    await s.presence.comeBack('test')
+    const plain = setup({ away: true })
+    await plain.presence.comeBack('test')
+    assert.deepEqual([s.spawned, plain.spawned], [[{ name: 'Alu', skin: { value: 'dmFsdWU=', signature: 'c2ln' } }], [{ name: 'Alu' }]])
   })
 
   it('有真人在、它手上有事、身体还排着任务：都不下线，5 分钟从这些都没了以后重新数；别的 bot 在不算有人', async () => {

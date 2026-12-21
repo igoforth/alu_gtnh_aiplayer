@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
 import type { AgentEvent } from '../src/agent/events.ts'
-import { fromBridgeEvent } from '../src/agent/events.ts'
+import { describeEvent, fromBridgeEvent } from '../src/agent/events.ts'
 import { DEFAULT_WAKE_TUNING, decideWake, mentions } from '../src/agent/wake.ts'
 import type { WakePolicy, WakeState } from '../src/agent/wake.ts'
 
@@ -148,6 +148,15 @@ describe('bridge 事件 → agent 事件', () => {
     assert.equal(fromBridgeEvent({ event: 'task.update', data: { bot: 'Other', task: { id: 't1', type: 'goto', state: 'done' } } }, 'Alu', NOW), undefined)
     assert.equal(fromBridgeEvent({ event: 'whisper', data: { bot: 'Other', from: 'Steve', message: 'x' } }, 'Alu', NOW), undefined)
     assert.equal(fromBridgeEvent({ event: 'weather.changed', data: { raining: true } }, 'Alu', NOW), undefined)
+  })
+
+  it('改了名重新上线：bot.spawned 是新名字、was 是这里记着的名字，算它上线了，并告诉它新名字；was 是别人的不算', () => {
+    const ev = fromBridgeEvent({ event: 'bot.spawned', time: 5, data: { bot: 'Lua', was: 'alu' } }, 'Alu', NOW)
+    assert.deepEqual(ev, { type: 'spawned', time: 5, renamed: { name: 'Lua', was: 'alu' } })
+    assert.equal(describeEvent(ev!), '你用新名字 Lua 重新上线了（原来叫 alu）；你还是同一个玩家')
+    assert.equal(fromBridgeEvent({ event: 'bot.spawned', data: { bot: 'Lua', was: 'Bob' } }, 'Alu', NOW), undefined)
+    assert.deepEqual(fromBridgeEvent({ event: 'bot.spawned', time: 6, data: { bot: 'Alu' } }, 'Alu', NOW), { type: 'spawned', time: 6 })
+    assert.deepEqual(fromBridgeEvent({ event: 'bot.despawned', time: 4, data: { bot: 'Alu', reason: 'rejoining as Lua', rejoin: true } }, 'Alu', NOW), { type: 'despawned', time: 4, reason: 'rejoining as Lua' })
   })
 
   it('task.update 按状态分成“开始”和“结束”，排队中的不算事件', () => {

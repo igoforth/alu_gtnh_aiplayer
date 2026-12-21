@@ -109,6 +109,8 @@ export interface Limits {
 
 export interface BotConfig {
   name: string
+  /** The Minecraft account whose skin it wears; null (or absent on older brains) for the default skin. */
+  skin?: { account: string } | null
   aliases: string[]
   owners: string[]
   wake: { mode: 'mention' | 'all' | string; conversationWindowSec: number }
@@ -119,9 +121,25 @@ export interface BotConfig {
   language?: string
 }
 
+/**
+ * What came of a new name or skin in the game (PUT /api/bot). applied: the game changed it, the same player (online:
+ * it rejoined; rejoinError: it could not log back in). not_in_game: the game has no player by that name yet.
+ * old_body: the game's mod is too old to change a player. disconnected: no game connected. renamed and skin (the
+ * account, null for the default skin) say what was changed.
+ */
+export interface ProfileOutcome {
+  state: 'applied' | 'not_in_game' | 'old_body' | 'disconnected'
+  online?: boolean
+  rejoinError?: string
+  renamed?: { was: string; name: string }
+  skin?: string | null
+}
+
 export interface BotData {
   bot: BotConfig
   defaultPersona: string
+  /** Only in a save's answer that changed the name or the skin. */
+  game?: ProfileOutcome
 }
 
 // ── Game connection: GET /api/settings ──

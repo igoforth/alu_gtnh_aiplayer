@@ -41,6 +41,10 @@ export interface MockItem {
 
 export interface MockBot {
   name: string
+  /** 它是哪个玩家：建出来时定下，改名不变。 */
+  uuid: string
+  /** 签过名的皮肤（bot.spawn、bot.profile 给的）。 */
+  skin?: { value: string; signature: string }
   online: boolean
   dim: number
   pos: { x: number; y: number; z: number }
@@ -577,6 +581,7 @@ export class MockBridge {
   addBot(name: string, online: boolean): MockBot {
     const bot: MockBot = {
       name,
+      uuid: `uuid-${name}`,
       online,
       dim: 0,
       pos: { x: 10.5, y: 64, z: -3.5 },
@@ -800,7 +805,7 @@ export class MockBridge {
   }
 
   private statusOf(bot: MockBot): Json {
-    const base = { name: bot.name, uuid: `uuid-${bot.name}`, online: bot.online, settings: bot.settings, task: bot.task, queue: bot.queue }
+    const base = { name: bot.name, uuid: bot.uuid, online: bot.online, settings: bot.settings, task: bot.task, queue: bot.queue, ...(bot.skin ? { skin: true } : {}) }
     // 离线的 bot 只有上面这几项
     if (!bot.online) return base
     return {
@@ -1350,12 +1355,55 @@ export class MockBridge {
         const bot = this.bots.get(name) ?? this.addBot(name, false)
         // 真实 mod：已经在线的 bot 不能再 spawn
         if (bot.online) throw new RpcError('bad_request', `bot is already online: ${name}`)
+        if (skin !== undefined) bot.skin = { value: String(skin.value), signature: String(skin.signature) }
         if (typeof p.x === 'number' && typeof p.y === 'number' && typeof p.z === 'number') bot.pos = { x: p.x + 0.5, y: p.y, z: p.z + 0.5 }
         bot.online = true
         bot.health = 20
         // 欢迎语在 bot.spawned 之前到
         for (const text of JOIN_MESSAGES) this.emit('bot.message', { bot: name, text })
         this.emit('bot.spawned', { bot: name })
+        return this.statusOf(bot)
+      }
+      // 和真实 mod 一样：同一个玩家（uuid 不变）；在线时下线再上线，任务中断、队列取消，事件在响应之前
+      case 'bot.profile': {
+        const bot = this.bot(p.bot)
+        const name = p.name === undefined ? undefined : String(p.name)
+        if (name !== undefined && !/^[A-Za-z0-9_]{1,16}$/.test(name)) throw new RpcError('bad_request', 'invalid bot name')
+        const skin = p.skin as Json | null | undefined
+        if (skin !== undefined && skin !== null && (typeof skin.value !== 'string' || typeof skin.signature !== 'string')) {
+          throw new RpcError('bad_request', 'skin needs both value and signature')
+        }
+        if (name === undefined && skin === undefined) throw new RpcError('bad_request', 'give name, skin or both')
+        const renamed = name !== undefined && name !== bot.name
+        if (renamed) {
+          const other = this.bots.get(name)
+          if (other && other !== bot) throw new RpcError('denied', `another bot is named ${other.name}`)
+          if (this.players.some((pl) => pl.name.toLowerCase() === name.toLowerCase())) throw new RpcError('denied', `a player named ${name} is online`)
+        }
+        const reskinned = skin === null ? bot.skin !== undefined : skin !== undefined && (skin.value !== bot.skin?.value || skin.signature !== bot.skin?.signature)
+        if (!renamed && !reskinned) return this.statusOf(bot)
+        const was = bot.name
+        const rejoin = bot.online
+        if (rejoin) {
+          const reason = renamed ? `rejoining as ${name}` : 'rejoining with another skin'
+          this.interrupt(bot, `the bot went offline: ${reason}`)
+          for (const t of bot.queue.splice(0)) this.finalize(bot, t, 'canceled', {})
+          this.screens.delete(bot.name)
+          this.emit('bot.despawned', { bot: was, reason, rejoin: true })
+        }
+        if (renamed) {
+          this.bots.delete(was)
+          bot.name = name
+          this.bots.set(name, bot)
+        }
+        if (reskinned) {
+          if (skin) bot.skin = { value: String(skin.value), signature: String(skin.signature) }
+          else delete bot.skin
+        }
+        if (rejoin) {
+          for (const text of JOIN_MESSAGES) this.emit('bot.message', { bot: bot.name, text })
+          this.emit('bot.spawned', { bot: bot.name, ...(renamed ? { was } : {}) })
+        }
         return this.statusOf(bot)
       }
       case 'bot.despawn': {
