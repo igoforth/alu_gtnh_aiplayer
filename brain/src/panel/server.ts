@@ -47,7 +47,7 @@ import type { Reminder } from '../store/reminders.ts'
 import type { UsageStore } from '../store/usage.ts'
 import type { ItemIcons } from '../packdata/icons.ts'
 import { PanelLive } from './live.ts'
-import { lookUpSkin, skinTexture } from './skin.ts'
+import { SkinPictures, lookUpSkin, skinPictureSource, skinTexture } from './skin.ts'
 import type { SkinLookup } from './skin.ts'
 import { BlueprintViews, pictureRequest } from './blueprint-view.ts'
 import { PanelFiles, contentSecurityPolicy } from './static.ts'
@@ -139,6 +139,8 @@ export interface PanelDeps {
   listModels(config: ProviderConfig): Promise<RemoteModelsResult>
   /** Looks up the skin a Minecraft account wears (Mojang); without it, skin.ts asks Mojang itself. */
   lookUpSkin?(account: string): Promise<SkinLookup>
+  /** The pictures of the skins it wears, for the panel's head (GET /api/bot/skin.png); without it, kept in memory only. */
+  skinPictures?: SkinPictures
   /** The panel's pages: the Next.js static export, default brain/panel/out. */
   panelDir?: string
   now?(): number
@@ -311,6 +313,7 @@ export class PanelServer {
   private lastBroadcastId = 0
   /** 服务器上的图纸长什么样（“图纸”页的“查看”）：读到的格子和画好的图留一会儿（blueprint-view.ts）。 */
   private readonly blueprintViews: BlueprintViews
+  private readonly skinPictures: SkinPictures
 
   constructor(deps: PanelDeps) {
     this.deps = deps
@@ -324,6 +327,7 @@ export class PanelServer {
       now: () => this.now(),
     })
     this.panelFiles = new PanelFiles(deps.panelDir)
+    this.skinPictures = deps.skinPictures ?? new SkinPictures()
     this.server = http.createServer((req, res) => {
       void this.handle(req, res)
     })
@@ -522,6 +526,10 @@ export class PanelServer {
     }
     if (route === '/textures/atlas.png' && method === 'GET') {
       this.textureAtlas(res)
+      return
+    }
+    if (route === '/bot/skin.png' && method === 'GET') {
+      await this.skinPicture(res, url)
       return
     }
     if (route === '/production/export' && method === 'GET') {
@@ -864,7 +872,8 @@ export class PanelServer {
     const data = {
       time: now,
       bridge,
-      bot: { name, wantOnline: cfg.bot.wantOnline, status, ...(statusError ? { error: statusError } : {}) },
+      // skinPicture: the hash of its skin's picture, the v of /api/bot/skin.png; null when there is none to fetch
+      bot: { name, wantOnline: cfg.bot.wantOnline, skinPicture: cfg.bot.skin ? (skinPictureSource(cfg.bot.skin.value)?.hash ?? null) : null, status, ...(statusError ? { error: statusError } : {}) },
       tasks,
       server,
       // 干活线的状态（原来唯一的那个）；对话线的在 talk
@@ -1548,6 +1557,25 @@ export class PanelServer {
     if (!png) throw new HttpError(404, 'not_found', N_('There are no block textures'))
     res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'private, max-age=604800, immutable' })
     res.end(png)
+  }
+
+  /**
+   * The picture of the skin it wears (64×64 PNG), for the panel to draw its face. Fetched from textures.minecraft.net
+   * once and kept (skin.ts). An address whose v is the picture's hash may stay in the browser; any other is asked again.
+   */
+  private async skinPicture(res: http.ServerResponse, url: URL): Promise<void> {
+    const skin = this.deps.config.get().bot.skin
+    if (!skin) throw new HttpError(404, 'no_skin', N_('It wears the default skin; there is no skin picture'))
+    const source = skinPictureSource(skin.value)
+    if (!source) throw new HttpError(404, 'not_mojang', N_('Its skin does not point to a picture on textures.minecraft.net, so the brain does not fetch it'))
+    const picture = await this.skinPictures.get(source)
+    if (!picture.ok) {
+      if (picture.reason === 'unreachable') throw new HttpError(503, 'unreachable', N_('Could not fetch the skin picture from Mojang: {{detail}}'), { detail: picture.detail })
+      throw new HttpError(502, 'bad_answer', N_('Mojang did not answer with a skin picture: {{detail}}'), { detail: picture.detail })
+    }
+    const lasting = url.searchParams.get('v') === source.hash
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': picture.png.length, 'Cache-Control': lasting ? 'private, max-age=604800, immutable' : 'private, no-cache' })
+    res.end(picture.png)
   }
 
   /** 物品图标图集的一张图，原样给。地址里带着版本，所以可以让浏览器一直留着。 */

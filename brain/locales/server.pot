@@ -3,7 +3,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/panel/server.ts:215
+#: src/panel/server.ts:217
 msgid ", "
 msgstr ""
 
@@ -16,7 +16,7 @@ msgstr ""
 msgid "A model config must be an object"
 msgstr ""
 
-#: src/panel/server.ts:1156
+#: src/panel/server.ts:1165
 msgid "A name is 1–16 characters with no spaces, slashes or § (it can be Chinese on an offline-mode server)"
 msgstr ""
 
@@ -25,16 +25,16 @@ msgid "A provider config must be an object"
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/panel/server.ts:1101
+#: src/panel/server.ts:1110
 msgid "A provider holds at most {{max}} models"
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/panel/server.ts:1374
+#: src/panel/server.ts:1383
 msgid "A schematic name cannot contain a path or any of / \\ : * ? \" < > |, cannot start with ., and is at most {{max}} characters"
 msgstr ""
 
-#: src/panel/server.ts:1160
+#: src/panel/server.ts:1169
 msgid "A skin is given by the name of a Minecraft account: 1–16 letters, digits or _"
 msgstr ""
 
@@ -43,7 +43,7 @@ msgid "Anthropic-compatible (Messages)"
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{size}}
-#: src/panel/server.ts:1587
+#: src/panel/server.ts:1615
 msgid "As a schematic this draft is {{size}} MiB; a schematic is at most {{max}} MiB"
 msgstr ""
 
@@ -52,12 +52,12 @@ msgstr ""
 msgid "At most {{max}} cells per side can be viewed at once; {{axis}} {{low}} to {{high}} is {{cells}} cells"
 msgstr ""
 
-#: src/panel/server.ts:795
+#: src/panel/server.ts:803
 msgid "Both lines' conversation histories were cleared on the panel (memory is not affected)."
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{provider}}
-#: src/panel/server.ts:1073
+#: src/panel/server.ts:1082
 msgid "Both lines' models were switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
 msgstr ""
 
@@ -80,22 +80,27 @@ msgid "Config upgrade: the persona prompt edited on the panel was the whole core
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: src/panel/server.ts:1214
+#: src/panel/server.ts:1223
 msgid "Could not ask Mojang for the skin: {{detail}}"
 msgstr ""
 
+#. Keep the placeholders: {{detail}}
+#: src/panel/server.ts:1573
+msgid "Could not fetch the skin picture from Mojang: {{detail}}"
+msgstr ""
+
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1577
+#: src/panel/server.ts:1605
 msgid "Draft {{name}} was deleted on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1599
+#: src/panel/server.ts:1627
 msgid "Draft {{name}} was published as a schematic on the panel (1 block)."
 msgstr ""
 
 #. Keep the placeholders: {{blocks}} {{name}}
-#: src/panel/server.ts:1599
+#: src/panel/server.ts:1627
 msgid "Draft {{name}} was published as a schematic on the panel ({{blocks}} blocks)."
 msgstr ""
 
@@ -110,17 +115,17 @@ msgid "For the side view, from is one of the four sides: {{sides}}"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
-#: src/panel/server.ts:664
+#: src/panel/server.ts:672
 msgid "Helper {{id}} was stopped on the panel; what it has thought so far goes back to the talk line."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1628
+#: src/panel/server.ts:1656
 msgid "Image {{name}} was deleted on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{height}} {{name}} {{width}}
-#: src/panel/server.ts:1617
+#: src/panel/server.ts:1645
 msgid "Image {{name}} was uploaded on the panel ({{width}}×{{height}})."
 msgstr ""
 
@@ -132,27 +137,35 @@ msgstr ""
 msgid "It is not online"
 msgstr ""
 
-#: src/panel/server.ts:493
+#: src/panel/server.ts:1568
+msgid "It wears the default skin; there is no skin picture"
+msgstr ""
+
+#: src/panel/server.ts:1570
+msgid "Its skin does not point to a picture on textures.minecraft.net, so the brain does not fetch it"
+msgstr ""
+
+#: src/panel/server.ts:497
 msgid "Log in first"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1358
+#: src/panel/server.ts:1367
 msgid "Manual {{name}} was deleted on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1336
+#: src/panel/server.ts:1345
 msgid "Manual {{name}} was edited on the panel (the edited copy is in use now, not the default)."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1358
+#: src/panel/server.ts:1367
 msgid "Manual {{name}} was restored to the default on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1337
+#: src/panel/server.ts:1346
 msgid "Manual {{name}} was saved on the panel."
 msgstr ""
 
@@ -160,16 +173,21 @@ msgstr ""
 msgid "Mark the system prompt and tool definitions for caching (saves money)"
 msgstr ""
 
-#: src/panel/server.ts:415
+#: src/panel/server.ts:419
 msgid "Method not supported"
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: src/panel/server.ts:1215
+#: src/panel/server.ts:1224
 msgid "Mojang did not answer with a signed skin: {{detail}}"
 msgstr ""
 
-#: src/panel/server.ts:1383
+#. Keep the placeholders: {{detail}}
+#: src/panel/server.ts:1574
+msgid "Mojang did not answer with a skin picture: {{detail}}"
+msgstr ""
+
+#: src/panel/server.ts:1392
 msgid "No file content was received"
 msgstr ""
 
@@ -178,7 +196,7 @@ msgstr ""
 msgid "No helper {{id}} (only the last 60 finished ones are kept)"
 msgstr ""
 
-#: src/panel/server.ts:1613
+#: src/panel/server.ts:1641
 msgid "No image content was received"
 msgstr ""
 
@@ -187,35 +205,35 @@ msgstr ""
 msgid "No run record has the id {{id}}"
 msgstr ""
 
-#: src/panel/server.ts:1293
+#: src/panel/server.ts:1302
 msgid "No settings to change"
 msgstr ""
 
-#: src/panel/server.ts:1428
-#: src/panel/server.ts:1464
-#: src/panel/server.ts:1523
-#: src/panel/server.ts:1585
+#: src/panel/server.ts:1437
+#: src/panel/server.ts:1473
+#: src/panel/server.ts:1532
+#: src/panel/server.ts:1613
 msgid "No such draft"
 msgstr ""
 
-#: src/panel/server.ts:825
+#: src/panel/server.ts:833
 msgid "No such endpoint"
 msgstr ""
 
-#: src/panel/server.ts:1635
+#: src/panel/server.ts:1663
 msgid "No such image"
 msgstr ""
 
-#: src/panel/server.ts:1556
+#: src/panel/server.ts:1584
 msgid "No such item icon sheet"
 msgstr ""
 
-#: src/panel/server.ts:419
-#: src/panel/server.ts:432
+#: src/panel/server.ts:423
+#: src/panel/server.ts:436
 msgid "No such page"
 msgstr ""
 
-#: src/panel/server.ts:967
+#: src/panel/server.ts:976
 msgid "No such provider"
 msgstr ""
 
@@ -233,7 +251,7 @@ msgid "Not connected to the game"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/panel/server.ts:1786
+#: src/panel/server.ts:1814
 msgid "Not saved: {{error}}"
 msgstr ""
 
@@ -242,27 +260,27 @@ msgid "OpenAI-compatible (Chat Completions)"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1415
+#: src/panel/server.ts:1424
 msgid "Schematic {{name}} was deleted on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1404
+#: src/panel/server.ts:1413
 msgid "Schematic {{name}} was uploaded on the panel (1 block)."
 msgstr ""
 
 #. Keep the placeholders: {{blocks}} {{name}}
-#: src/panel/server.ts:1405
+#: src/panel/server.ts:1414
 msgid "Schematic {{name}} was uploaded on the panel ({{blocks}} blocks)."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{x}} {{y}} {{z}}
-#: src/panel/server.ts:1401
+#: src/panel/server.ts:1410
 msgid "Schematic {{name}} was uploaded on the panel ({{x}}×{{y}}×{{z}}, 1 block)."
 msgstr ""
 
 #. Keep the placeholders: {{blocks}} {{name}} {{x}} {{y}} {{z}}
-#: src/panel/server.ts:1402
+#: src/panel/server.ts:1411
 msgid "Schematic {{name}} was uploaded on the panel ({{x}}×{{y}}×{{z}}, {{blocks}} blocks)."
 msgstr ""
 
@@ -275,7 +293,7 @@ msgid "Talk line"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
-#: src/panel/server.ts:1305
+#: src/panel/server.ts:1314
 msgid "Task {{id}} was canceled on the panel."
 msgstr ""
 
@@ -315,62 +333,62 @@ msgid "The PNG file is incomplete"
 msgstr ""
 
 #. Keep the placeholders: {{account}}
-#: src/panel/server.ts:1213
+#: src/panel/server.ts:1222
 msgid "The account {{account}} wears the default skin; there is no skin of its own to take"
 msgstr ""
 
-#: src/panel/server.ts:1534
+#: src/panel/server.ts:1543
 msgid "The block data saved with this picture cannot be read"
 msgstr ""
 
 #. Keep the placeholders: {{port}}
-#: src/panel/server.ts:1740
+#: src/panel/server.ts:1768
 msgid "The bridge settings were changed on the panel: port {{port}}, no token file."
 msgstr ""
 
 #. Keep the placeholders: {{file}} {{port}}
-#: src/panel/server.ts:1739
+#: src/panel/server.ts:1767
 msgid "The bridge settings were changed on the panel: port {{port}}, token file {{file}}."
 msgstr ""
 
-#: src/panel/server.ts:1754
+#: src/panel/server.ts:1782
 msgid "The current password is wrong"
 msgstr ""
 
-#: src/panel/server.ts:1305
+#: src/panel/server.ts:1314
 msgid "The current task and the queue were canceled on the panel."
 msgstr ""
 
-#: src/panel/server.ts:1570
+#: src/panel/server.ts:1598
 msgid "The draft name is required"
 msgstr ""
 
-#: src/panel/server.ts:1666
-#: src/panel/server.ts:1676
+#: src/panel/server.ts:1694
+#: src/panel/server.ts:1704
 msgid "The feedback book has no such entry"
 msgstr ""
 
-#: src/panel/server.ts:1384
+#: src/panel/server.ts:1393
 msgid "The file content must be base64"
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/panel/server.ts:550
+#: src/panel/server.ts:558
 msgid "The file is too large: a schematic is at most {{max}} MiB"
 msgstr ""
 
-#: src/panel/server.ts:1248
+#: src/panel/server.ts:1257
 msgid "The game did not answer in time, so it is not known whether it changed there; nothing was saved. Look at it in the game before trying again."
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: src/panel/server.ts:1394
-#: src/panel/server.ts:1592
+#: src/panel/server.ts:1403
+#: src/panel/server.ts:1620
 msgid "The game side did not accept this schematic: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{code}} {{message}}
-#: src/panel/server.ts:389
+#: src/panel/server.ts:393
 msgid "The game side did not do it: {{message}} ({{code}})"
 msgstr ""
 
@@ -384,25 +402,25 @@ msgstr ""
 msgid "The guide has no page {{page}}"
 msgstr ""
 
-#: src/panel/server.ts:1035
+#: src/panel/server.ts:1044
 msgid "The helpers' model was set back to \"same as the talk line\" on the panel; it takes effect from the next helper sent out."
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{provider}}
-#: src/panel/server.ts:1047
+#: src/panel/server.ts:1056
 msgid "The helpers' model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next helper sent out."
 msgstr ""
 
-#: src/panel/server.ts:1614
+#: src/panel/server.ts:1642
 msgid "The image content must be base64"
 msgstr ""
 
-#: src/panel/server.ts:937
+#: src/panel/server.ts:946
 msgid "The instruction cannot be empty"
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/panel/server.ts:938
+#: src/panel/server.ts:947
 msgid "The instruction is too long (at most {{max}} characters)"
 msgstr ""
 
@@ -418,40 +436,40 @@ msgstr ""
 msgid "The model name is too long"
 msgstr ""
 
-#: src/panel/server.ts:1172
+#: src/panel/server.ts:1181
 msgid "The name list is in the wrong format"
 msgstr ""
 
-#: src/panel/server.ts:1759
+#: src/panel/server.ts:1787
 msgid "The new password cannot start or end with a space or contain a line break, and is at most 200 characters"
 msgstr ""
 
 #. Keep the placeholders: {{min}}
-#: src/panel/server.ts:1757
+#: src/panel/server.ts:1785
 msgid "The new password needs at least {{min}} characters"
 msgstr ""
 
-#: src/panel/server.ts:940
+#: src/panel/server.ts:949
 msgid "The owner sent an instruction from the panel"
 msgstr ""
 
-#: src/panel/server.ts:430
+#: src/panel/server.ts:434
 msgid "The panel has not been built: run pnpm build:panel in brain/"
 msgstr ""
 
-#: src/panel/server.ts:392
+#: src/panel/server.ts:396
 msgid "The panel hit an internal error; the details are in the brain process output"
 msgstr ""
 
-#: src/panel/server.ts:1764
+#: src/panel/server.ts:1792
 msgid "The panel password was changed on the panel; every other login is now signed out."
 msgstr ""
 
-#: src/panel/server.ts:1163
+#: src/panel/server.ts:1172
 msgid "The persona prompt must be text"
 msgstr ""
 
-#: src/panel/server.ts:1726
+#: src/panel/server.ts:1754
 msgid "The port must be a whole number from 1 to 65535"
 msgstr ""
 
@@ -459,23 +477,23 @@ msgstr ""
 msgid "The provider id is not valid"
 msgstr ""
 
-#: src/panel/server.ts:465
+#: src/panel/server.ts:469
 msgid "The request body is not a valid JSON object"
 msgstr ""
 
-#: src/panel/server.ts:448
+#: src/panel/server.ts:452
 msgid "The request body is too large"
 msgstr ""
 
-#: src/panel/server.ts:459
+#: src/panel/server.ts:463
 msgid "The request body must be JSON"
 msgstr ""
 
-#: src/panel/server.ts:258
+#: src/panel/server.ts:260
 msgid "The request is not valid"
 msgstr ""
 
-#: src/panel/server.ts:729
+#: src/panel/server.ts:737
 msgid "The running routine was stopped on the panel."
 msgstr ""
 
@@ -489,7 +507,7 @@ msgstr ""
 msgid "The schematic name (without a path) is required"
 msgstr ""
 
-#: src/panel/server.ts:1372
+#: src/panel/server.ts:1381
 msgid "The schematic name is required"
 msgstr ""
 
@@ -502,7 +520,7 @@ msgstr ""
 msgid "The service URL is not a valid URL"
 msgstr ""
 
-#: src/panel/server.ts:288
+#: src/panel/server.ts:290
 msgid "The service URL moved to another host: enter the API key again (and the masked request headers)"
 msgstr ""
 
@@ -514,29 +532,29 @@ msgstr ""
 msgid "The surface data from the body is wrong"
 msgstr ""
 
-#: src/panel/server.ts:792
+#: src/panel/server.ts:800
 msgid "The talk line's conversation history was cleared on the panel (memory is not affected)."
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{provider}}
-#: src/panel/server.ts:1076
+#: src/panel/server.ts:1085
 msgid "The talk line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
 msgstr ""
 
-#: src/panel/server.ts:1730
+#: src/panel/server.ts:1758
 msgid "The token file path is not valid"
 msgstr ""
 
-#: src/panel/server.ts:1728
+#: src/panel/server.ts:1756
 msgid "The token file path is required (it can be empty)"
 msgstr ""
 
-#: src/panel/server.ts:794
+#: src/panel/server.ts:802
 msgid "The work line's conversation history was cleared on the panel (memory is not affected)."
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{provider}}
-#: src/panel/server.ts:1075
+#: src/panel/server.ts:1084
 msgid "The work line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
 msgstr ""
 
@@ -545,16 +563,16 @@ msgstr ""
 msgid "There are already {{max}} drafts: delete some you do not need first"
 msgstr ""
 
-#: src/panel/server.ts:1548
+#: src/panel/server.ts:1557
 msgid "There are no block textures"
 msgstr ""
 
 #. Keep the placeholders: {{account}}
-#: src/panel/server.ts:1212
+#: src/panel/server.ts:1221
 msgid "There is no Minecraft account named {{account}}"
 msgstr ""
 
-#: src/panel/server.ts:1506
+#: src/panel/server.ts:1515
 msgid "There is no structure for this multiblock"
 msgstr ""
 
@@ -570,7 +588,7 @@ msgstr ""
 msgid "This brain cannot compact history from the panel"
 msgstr ""
 
-#: src/panel/server.ts:926
+#: src/panel/server.ts:935
 msgid "This brain cannot stop everything"
 msgstr ""
 
@@ -580,7 +598,7 @@ msgid "This brain has no \"base methods\" store"
 msgstr ""
 
 #: src/panel/data-api.ts:265
-#: src/panel/server.ts:657
+#: src/panel/server.ts:665
 msgid "This brain has no helpers"
 msgstr ""
 
@@ -589,7 +607,7 @@ msgstr ""
 msgid "This brain has no in-game guide data (guide.jsonl was not exported)"
 msgstr ""
 
-#: src/panel/server.ts:470
+#: src/panel/server.ts:474
 msgid "This brain has no production planner"
 msgstr ""
 
@@ -603,7 +621,7 @@ msgid "This brain keeps no program run records"
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{size}}
-#: src/panel/server.ts:1387
+#: src/panel/server.ts:1396
 msgid "This file is {{size}} MiB; a schematic is at most {{max}} MiB"
 msgstr ""
 
@@ -624,15 +642,15 @@ msgid "This kind of PNG cannot be read (unknown color format)"
 msgstr ""
 
 #. Keep the placeholders: {{tier}} {{tiers}}
-#: src/panel/server.ts:1510
+#: src/panel/server.ts:1519
 msgid "This machine has no tier {{tier}}; it has: {{tiers}}"
 msgstr ""
 
-#: src/panel/server.ts:1564
+#: src/panel/server.ts:1592
 msgid "This picture has been cleaned up"
 msgstr ""
 
-#: src/panel/server.ts:1530
+#: src/panel/server.ts:1539
 msgid "This picture has no 3D preview (it may have been cleaned up)"
 msgstr ""
 
@@ -641,16 +659,16 @@ msgstr ""
 msgid "This picture's layers are {{from}} to {{to}}"
 msgstr ""
 
-#: src/panel/server.ts:973
+#: src/panel/server.ts:982
 msgid "This provider has no such model"
 msgstr ""
 
-#: src/panel/server.ts:224
+#: src/panel/server.ts:226
 msgid "Too many wrong passwords: try again in 1 second"
 msgstr ""
 
 #. Keep the placeholders: {{seconds}}
-#: src/panel/server.ts:225
+#: src/panel/server.ts:227
 msgid "Too many wrong passwords: try again in {{seconds}} seconds"
 msgstr ""
 
@@ -688,11 +706,11 @@ msgstr ""
 msgid "Work line"
 msgstr ""
 
-#: src/panel/server.ts:479
+#: src/panel/server.ts:483
 msgid "Writes must come from the panel page itself (the Origin does not match)"
 msgstr ""
 
-#: src/panel/server.ts:576
+#: src/panel/server.ts:584
 msgid "Wrong password"
 msgstr ""
 
@@ -704,7 +722,7 @@ msgstr ""
 msgid "file (run.file in a log entry) or id (r3, p12) is required"
 msgstr ""
 
-#: src/panel/server.ts:1673
+#: src/panel/server.ts:1701
 msgid "id and status (new, seen or handled) are required"
 msgstr ""
 
@@ -713,24 +731,24 @@ msgstr ""
 msgid "id must look like h3"
 msgstr ""
 
-#: src/panel/server.ts:1781
+#: src/panel/server.ts:1809
 msgid "key and text are required"
 msgstr ""
 
-#: src/panel/server.ts:1796
+#: src/panel/server.ts:1824
 msgid "key is required"
 msgstr ""
 
 #. Keep the placeholders: {{languages}}
-#: src/panel/server.ts:1166
+#: src/panel/server.ts:1175
 msgid "language must be one of: {{languages}}"
 msgstr ""
 
-#: src/panel/server.ts:784
+#: src/panel/server.ts:792
 msgid "line can only be talk or work"
 msgstr ""
 
-#: src/panel/server.ts:1018
+#: src/panel/server.ts:1027
 msgid "line can only be talk, work or helper"
 msgstr ""
 
@@ -738,23 +756,23 @@ msgstr ""
 msgid "line must be talk or work"
 msgstr ""
 
-#: src/panel/server.ts:1039
+#: src/panel/server.ts:1048
 msgid "modelId is required"
 msgstr ""
 
-#: src/panel/server.ts:1348
+#: src/panel/server.ts:1357
 msgid "name is required"
 msgstr ""
 
-#: src/panel/server.ts:1326
+#: src/panel/server.ts:1335
 msgid "name, summary and body are required"
 msgstr ""
 
-#: src/panel/server.ts:1017
+#: src/panel/server.ts:1026
 msgid "providerId and modelId are required"
 msgstr ""
 
-#: src/panel/server.ts:1028
+#: src/panel/server.ts:1037
 msgid "providerId is required (an empty string means the talk line's)"
 msgstr ""
 
@@ -778,36 +796,36 @@ msgid "{{name}} must be 0 or a positive whole number (a position in the schemati
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1270
+#: src/panel/server.ts:1279
 msgid "{{name}} was brought online from the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1284
+#: src/panel/server.ts:1293
 msgid "{{name}} was taken offline from the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1254
+#: src/panel/server.ts:1263
 msgid "{{name}} wears the default skin now (set on the panel)."
 msgstr ""
 
 #. Keep the placeholders: {{account}} {{name}}
-#: src/panel/server.ts:1253
+#: src/panel/server.ts:1262
 msgid "{{name}} wears the skin of {{account}} now (set on the panel)."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{was}}
-#: src/panel/server.ts:1231
+#: src/panel/server.ts:1240
 msgid "{{was}} was renamed {{name}} on the panel while the game was not connected, so the game was not told: if a player named {{was}} is there, it stays, and {{name}} comes online as a new player."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{was}}
-#: src/panel/server.ts:1243
+#: src/panel/server.ts:1252
 msgid "{{was}} was renamed {{name}} on the panel, but the game's mod is too old to rename a player: the player named {{was}} stays in the game, and {{name}} comes online as a new player."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{was}}
-#: src/panel/server.ts:1252
+#: src/panel/server.ts:1261
 msgid "{{was}} was renamed {{name}} on the panel; it is the same player in the game."
 msgstr ""

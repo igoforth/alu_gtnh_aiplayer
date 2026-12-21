@@ -7,6 +7,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { PlayerHead } from '@/components/sprites'
 import { Since } from '@/components/ui'
 import { N_, _, t, useTranslation } from '@/i18n'
+import { useBotSkin } from '@/lib/data'
 import { clock, dateTime, duration } from '@/lib/format'
 import {
   CLOSING_HINT,
@@ -88,6 +89,7 @@ function ChannelChip({ item }: { item: MsgItem }) {
 
 function Msg({ item, prev }: { item: MsgItem; prev: TimelineItem | undefined }) {
   const { _ } = useTranslation()
+  const skin = useBotSkin()
   const grouped =
     prev?.type === 'msg' &&
     prev.role === item.role &&
@@ -105,7 +107,7 @@ function Msg({ item, prev }: { item: MsgItem; prev: TimelineItem | undefined }) 
     >
       {grouped ? null : (
         <div className="msg-meta">
-          {item.role === 'bot' ? <PlayerHead name={item.who} scale={2} /> : null}
+          {item.role === 'bot' ? <PlayerHead name={item.who} skin={skin} scale={2} /> : null}
           <span className="who" style={item.role === 'player' ? { color: `hsl(${nameHue(item.who)}, 55%, 70%)` } : undefined}>
             {who}
           </span>

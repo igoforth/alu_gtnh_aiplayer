@@ -1,9 +1,9 @@
 'use client'
 
-// Pixel art drawn on a canvas from pixel tables, no image files: hearts, drumsticks and a player's head.
+// Pixel art drawn on a canvas from pixel tables: hearts, drumsticks and a player's head (the bot's from its skin picture).
 // Scaled up by whole numbers and never smoothed (image-rendering: pixelated in the stylesheet).
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useReducer, useRef } from 'react'
 import { useTranslation } from '@/i18n'
 
 const HEART = ['.XX...XX.', 'XRRX.XRRX', 'XRHRXRRRX', 'XRRRRRRRX', 'XRRRRRRRX', '.XRRRRRX.', '..XRRRX..', '...XRX...', '....X....']
@@ -140,43 +140,135 @@ const SKIN = ['#f2c9a0', '#e0ac7e', '#c68e5f', '#a8703f', '#8a5a33']
 const HAIR = ['#3b2414', '#5a3a1e', '#2a2a2e', '#7a4a22', '#c9a15a', '#8c8c94', '#a8482c']
 const EYES = ['#3b6fd4', '#3f9a57', '#6b4423', '#5a5fb0', '#2e8f9c']
 
-/** A pixel head (8×8, scaled up): hair, skin and eye colors come from the name, so a name always has the same face. Not the game's skin. */
-export function PlayerHead({ name, scale = 5 }: { name: string; scale?: number }) {
+/** A face whose hair, skin and eye colors come from the name, so a name always has the same one. */
+function drawNameFace(ctx: CanvasRenderingContext2D, name: string, scale: number): void {
+  const seed = hash(String(name))
+  const skin = SKIN[seed % SKIN.length] ?? '#f2c9a0'
+  const hair = HAIR[(seed >>> 4) % HAIR.length] ?? '#3b2414'
+  const eye = EYES[(seed >>> 9) % EYES.length] ?? '#3b6fd4'
+  const fringe = (seed >>> 13) % 3
+  const px = (x: number, y: number, color: string) => {
+    ctx.fillStyle = color
+    ctx.fillRect(x * scale, y * scale, scale, scale)
+  }
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, skin)
+  for (let x = 0; x < 8; x++) {
+    px(x, 0, hair)
+    px(x, 1, hair)
+  }
+  // The fringe: three kinds
+  const side = fringe === 0 ? [0, 7] : fringe === 1 ? [0, 1, 7] : [0, 6, 7]
+  for (const x of side) px(x, 2, hair)
+  px(0, 3, hair)
+  px(7, 3, hair)
+  for (const x of [1, 6]) px(x, 4, '#ffffff')
+  for (const x of [2, 5]) px(x, 4, eye)
+  const shade = 'rgba(0,0,0,0.22)'
+  px(3, 5, shade)
+  px(4, 5, shade)
+  for (const x of [2, 3, 4, 5]) px(x, 6, 'rgba(90,30,20,0.45)')
+}
+
+/** A skin picture that has loaded, and whether the game draws its hat layer. */
+interface SkinFace {
+  image: HTMLImageElement
+  hat: boolean
+}
+
+/** Loaded skin pictures by address: the bot's head is on the page many times over, all from the same picture. */
+const skinFaces = new Map<string, SkinFace>()
+const skinLoads = new Map<string, Promise<void>>()
+/** When a picture last failed to load; it is not asked for again until SKIN_RETRY_MS later. */
+const skinFailures = new Map<string, number>()
+const SKIN_RETRY_MS = 60_000
+
+/**
+ * Whether the game draws an old 64×32 skin's hat layer. When no pixel of that skin's right half (x 32–64, y 0–32) is
+ * less than half opaque, the game takes it for a filled background and clears it. A 64×64 skin keeps its hat as drawn
+ * (GTNH's SimpleSkinBackport applies this only to 64×32 skins, as Minecraft 1.8 does).
+ */
+function hatShows(image: HTMLImageElement): boolean {
+  const canvas = document.createElement('canvas')
+  canvas.width = 32
+  canvas.height = 32
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return true
+  try {
+    ctx.drawImage(image, 32, 0, 32, 32, 0, 0, 32, 32)
+    const pixels = ctx.getImageData(0, 0, 32, 32).data
+    for (let i = 3; i < pixels.length; i += 4) if ((pixels[i] ?? 0) < 128) return true
+    return false
+  } catch {
+    return true
+  }
+}
+
+function loadSkin(src: string): Promise<void> {
+  const failedAt = skinFailures.get(src)
+  if (failedAt !== undefined && Date.now() - failedAt < SKIN_RETRY_MS) return Promise.resolve()
+  const loading = skinLoads.get(src)
+  if (loading !== undefined) return loading
+  const load = new Promise<void>((resolve) => {
+    const image = new Image()
+    image.onload = () => {
+      // A skin is 64 wide and 64 high (32 for an old one)
+      if (image.naturalWidth === 64 && (image.naturalHeight === 64 || image.naturalHeight === 32))
+        skinFaces.set(src, { image, hat: image.naturalHeight === 32 ? hatShows(image) : true })
+      else skinFailures.set(src, Date.now())
+      resolve()
+    }
+    image.onerror = () => {
+      skinFailures.set(src, Date.now())
+      resolve()
+    }
+    image.src = src
+  }).finally(() => skinLoads.delete(src))
+  skinLoads.set(src, load)
+  return load
+}
+
+/** The loaded skin picture at src; null while it loads, without one, or when it could not be loaded. */
+function useSkinFace(src: string | null | undefined): SkinFace | null {
+  const [, loaded] = useReducer((n: number) => n + 1, 0)
+  const face = src ? skinFaces.get(src) : undefined
+  useEffect(() => {
+    if (!src || face) return
+    let mounted = true
+    void loadSkin(src).then(() => {
+      if (mounted && skinFaces.has(src)) loaded()
+    })
+    return () => {
+      mounted = false
+    }
+  }, [src, face])
+  return face ?? null
+}
+
+/** The face as the game draws it: the head's front (x 8–16, y 8–16) made opaque, and the hat's front (x 40–48, y 8–16) over it. */
+function drawSkinFace(ctx: CanvasRenderingContext2D, face: SkinFace, scale: number): void {
+  const side = 8 * scale
+  ctx.imageSmoothingEnabled = false
+  ctx.fillStyle = '#000000'
+  ctx.fillRect(0, 0, side, side)
+  ctx.drawImage(face.image, 8, 8, 8, 8, 0, 0, side, side)
+  if (face.hat) ctx.drawImage(face.image, 40, 8, 8, 8, 0, 0, side, side)
+}
+
+/**
+ * A pixel head (8×8, scaled up). With `skin`, the address of a skin picture (the bot's own: /api/bot/skin.png), the
+ * face that skin has in the game; while it loads, without one, or when it cannot be loaded, a face made from the name.
+ */
+export function PlayerHead({ name, skin, scale = 5 }: { name: string; skin?: string | null | undefined; scale?: number }) {
   const { _ } = useTranslation()
+  const face = useSkinFace(skin)
   return (
     <PixelCanvas
       className="head"
       width={8 * scale}
       height={8 * scale}
       label={_("{{name}}'s avatar", { name })}
-      drawKey={`${name}/${scale}`}
-      draw={(ctx) => {
-        const seed = hash(String(name))
-        const skin = SKIN[seed % SKIN.length] ?? '#f2c9a0'
-        const hair = HAIR[(seed >>> 4) % HAIR.length] ?? '#3b2414'
-        const eye = EYES[(seed >>> 9) % EYES.length] ?? '#3b6fd4'
-        const fringe = (seed >>> 13) % 3
-        const px = (x: number, y: number, color: string) => {
-          ctx.fillStyle = color
-          ctx.fillRect(x * scale, y * scale, scale, scale)
-        }
-        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px(x, y, skin)
-        for (let x = 0; x < 8; x++) {
-          px(x, 0, hair)
-          px(x, 1, hair)
-        }
-        // The fringe: three kinds
-        const side = fringe === 0 ? [0, 7] : fringe === 1 ? [0, 1, 7] : [0, 6, 7]
-        for (const x of side) px(x, 2, hair)
-        px(0, 3, hair)
-        px(7, 3, hair)
-        for (const x of [1, 6]) px(x, 4, '#ffffff')
-        for (const x of [2, 5]) px(x, 4, eye)
-        const shade = 'rgba(0,0,0,0.22)'
-        px(3, 5, shade)
-        px(4, 5, shade)
-        for (const x of [2, 3, 4, 5]) px(x, 6, 'rgba(90,30,20,0.45)')
-      }}
+      drawKey={`${name}/${scale}/${face ? skin : ''}`}
+      draw={(ctx) => (face ? drawSkinFace(ctx, face, scale) : drawNameFace(ctx, name, scale))}
     />
   )
 }

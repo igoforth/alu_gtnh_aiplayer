@@ -8,6 +8,7 @@
 //            the panel, the list the edit returned.
 // A brain without /api/status (404) gets one put together from /api/overview: busy / idle / outage, no step numbers.
 
+import { useSyncExternalStore } from 'react'
 import { N_, _, t } from '@/i18n'
 import { api } from './api'
 import { LINE_NAMES } from './logmodel'
@@ -40,6 +41,17 @@ export const usePanel = (): PanelState => panelStore.use()
 
 /** The time on the brain's side (for "thinking for N seconds", whatever the browser's clock says). */
 export const serverNow = (): number => Date.now() + panelStore.get().skew
+
+/** Where the bot's skin picture is: the address changes with the picture. Null when it has none to fetch. */
+export function botSkin(overview: Overview | null | undefined): string | null {
+  const hash = overview?.bot?.skinPicture
+  return typeof hash === 'string' && hash !== '' ? `/api/bot/skin.png?v=${encodeURIComponent(hash)}` : null
+}
+
+const currentBotSkin = (): string | null => botSkin(panelStore.get().overview)
+
+/** botSkin in a component, which re-renders only when the picture changes. */
+export const useBotSkin = (): string | null => useSyncExternalStore(panelStore.subscribe, currentBotSkin, currentBotSkin)
 
 // The talk and work lines have the same names as the brain's titles (which are Chinese), so the panel names the lines
 // it knows itself and uses the brain's title only for others.

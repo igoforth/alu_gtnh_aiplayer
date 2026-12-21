@@ -25,6 +25,7 @@ import { loadItemIcons } from './packdata/icons.ts'
 import { loadPackData } from './packdata/index.ts'
 import { useLocalNames } from './tools/format.ts'
 import { PanelServer } from './panel/server.ts'
+import { SkinPictures } from './panel/skin.ts'
 import { PanelFiles } from './panel/static.ts'
 import { PlannerEngine } from './planner/engine.ts'
 import { PlannerWorkspace } from './planner/workspace.ts'
@@ -431,6 +432,7 @@ async function main(): Promise<void> {
     // 测试连接也花 token，一样记账
     testConnection: (provider) => testConnection(provider, { onUsage: (record) => usage.add(record.usage) }),
     listModels: (provider) => listRemoteModels(provider),
+    skinPictures: new SkinPictures({ dir: path.join(dataDir, 'skins') }),
   })
   const want = config.panelAddress()
   const bound = await panel.listen(want.host, want.port)

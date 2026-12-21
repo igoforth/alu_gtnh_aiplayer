@@ -9,7 +9,7 @@ import { ActButton, LINK, ProgressBar, Since, withLink } from '@/components/ui'
 import { FoodIcon, HeartIcon, PlayerHead } from '@/components/sprites'
 import { N_, useTranslation } from '@/i18n'
 import { act } from '@/lib/api'
-import { type PanelState, actions, agentHint, agentLabel, bodyAgent, environmentOf, presenceOf, refresh, serverNow, usePanel } from '@/lib/data'
+import { type PanelState, actions, agentHint, agentLabel, bodyAgent, botSkin, environmentOf, presenceOf, refresh, serverNow, usePanel } from '@/lib/data'
 import { clock, compact, duration, num } from '@/lib/format'
 import { dimName, pos, taskName } from '@/lib/game'
 import { CLOSING_HINT, closingNow } from '@/lib/logmodel'
@@ -148,7 +148,7 @@ function PlayerCard({ s }: { s: PanelState }) {
   }
   return (
     <div className="pcard">
-      <PlayerHead name={name} scale={5} />
+      <PlayerHead name={name} skin={botSkin(o)} scale={5} />
       <div className="pcard-info">
         <div className="pcard-name">
           <span>{name}</span>

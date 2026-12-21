@@ -63,7 +63,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
-  panelStore.set((p) => ({ ...p, status: null }))
+  panelStore.set((p) => ({ ...p, status: null, overview: null }))
   clearLog()
   stream = null
   vi.unstubAllGlobals()
@@ -215,6 +215,25 @@ describe('the Chat page in English', () => {
     assert.equal(text(run, '.turn-meta .chip'), 'Finished · 2.5 s')
     assert.equal(text(run, '.stats'), '12 calls · started 2 tasks · no errors')
     assert.deepEqual(texts(run, 'details.fold > summary'), ['The program it wrote', 'Each step (12 calls)'])
+  })
+
+  it("the bot's own lines have its head drawn from its skin picture, loaded once for all of them", async () => {
+    const asked: string[] = []
+    vi.stubGlobal(
+      'Image',
+      class {
+        onload: (() => void) | null = null
+        onerror: (() => void) | null = null
+        set src(value: string) {
+          asked.push(value)
+        }
+      },
+    )
+    act(() => panelStore.set((p) => ({ ...p, overview: { bot: { name: 'Alu', skinPicture: 'a1' } } })))
+    const page = await chatPage()
+    assert.equal(page.querySelectorAll('.msg.from-bot canvas.head').length, 1)
+    assert.equal(page.querySelectorAll('.msg.from-player canvas.head').length, 0)
+    await waitFor(() => assert.deepEqual(asked, ['/api/bot/skin.png?v=a1']))
   })
 
   it('a tool call reads as one line collapsed, and shows its arguments and result expanded', async () => {

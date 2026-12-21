@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, it } from 'vitest'
+import { afterEach, beforeEach, describe, it, vi } from 'vitest'
 import { clearLog } from '@/lib/logstore'
 import { stopPolling } from '@/lib/data'
 import { Panel } from '@/shell/panel'
@@ -48,6 +48,8 @@ const OVERVIEW = {
   feedback: { unread: 2 },
   server: { tps: 20 },
 }
+/** What /api/overview answers. */
+let overview: Record<string, unknown> = OVERVIEW
 
 function fakeBrain(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = String(input)
@@ -65,7 +67,7 @@ function fakeBrain(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
   if (!loggedIn) return Promise.resolve(json({ error: { code: 'unauthorized', message: 'no' } }, 401))
   if (path === '/status')
     return Promise.resolve(statusAnswers401 ? json({ error: { code: 'unauthorized', message: 'no' } }, 401) : json({ ...STATUS, time: Date.now() }))
-  if (path === '/overview') return Promise.resolve(json(OVERVIEW))
+  if (path === '/overview') return Promise.resolve(json(overview))
   if (path === '/live') return Promise.resolve(json({ online: true, name: 'Alu', dim: 0, block: { x: 1, y: 64, z: -3 }, health: 18, maxHealth: 20, food: 17 }))
   if (path === '/todo') return Promise.resolve(json({ available: true, counts: { open: 2, waiting: 1, done: 0 }, items: [] }))
   if (path === '/logout') {
@@ -91,6 +93,7 @@ beforeEach(() => {
   calls = []
   loggedIn = false
   statusAnswers401 = false
+  overview = OVERVIEW
   localStorage.setItem('panel.lang', 'zho')
   globalThis.fetch = fakeBrain as typeof fetch
   ;(globalThis as { EventSource?: unknown }).EventSource = FakeEventSource
@@ -101,6 +104,7 @@ afterEach(() => {
   clearLog()
   globalThis.fetch = realFetch
   localStorage.clear()
+  vi.unstubAllGlobals()
 })
 
 describe('the shell in Chinese', () => {
@@ -148,6 +152,30 @@ describe('the shell in Chinese', () => {
     })
     await screen.findByLabelText('访问口令')
     assert.equal(document.getElementById('app'), null)
+  })
+
+  it("the player card's head is drawn from the bot's skin picture once the overview says it wears one", async () => {
+    overview = { ...OVERVIEW, bot: { ...OVERVIEW.bot, skinPicture: 'a1' } }
+    const asked: string[] = []
+    vi.stubGlobal(
+      'Image',
+      class {
+        onload: (() => void) | null = null
+        onerror: (() => void) | null = null
+        set src(value: string) {
+          asked.push(value)
+        }
+      },
+    )
+    loggedIn = true
+    render(<Panel />)
+    const card = await waitFor(() => {
+      const found = document.querySelector('#side-status .pcard')
+      assert.ok(found instanceof HTMLElement)
+      return found
+    })
+    await waitFor(() => assert.deepEqual(asked, ['/api/bot/skin.png?v=a1']))
+    assert.equal(card.querySelector('canvas.head')?.getAttribute('aria-label'), 'Alu 的头像')
   })
 
   it('switches pages by the address, old addresses included', async () => {

@@ -15,6 +15,7 @@ import { ItemTable, StructureBook, TooltipTable, loadPackData } from '../src/pac
 import type { GuideBook, PackData, TextureAtlas } from '../src/packdata/index.ts'
 import { PanelLive } from '../src/panel/live.ts'
 import { PanelServer } from '../src/panel/server.ts'
+import { SkinPictures } from '../src/panel/skin.ts'
 import type { SkinLookup } from '../src/panel/skin.ts'
 import { PlannerEngine } from '../src/planner/engine.ts'
 import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
@@ -50,7 +51,7 @@ const skinValue = (hash: string, timestamp = 1) =>
  */
 const PANEL_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'panel-export')
 
-async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtlas; structures?: StructureBook; guide?: GuideBook; tooltips?: TooltipTable; log?: ActivityLog; dir?: { dir: string; cleanup(): void }; lines?: AgentHarness; icons?: ItemIcons; packdata?: PackData; planner?: PlannerWorkspace } = {}) {
+async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtlas; structures?: StructureBook; guide?: GuideBook; tooltips?: TooltipTable; log?: ActivityLog; dir?: { dir: string; cleanup(): void }; lines?: AgentHarness; icons?: ItemIcons; packdata?: PackData; planner?: PlannerWorkspace; skinPictures?: SkinPictures } = {}) {
   /** 查皮肤时 Mojang 假装回的（按小写账号名）；没写的账号是 no_account。 */
   const skins: Record<string, SkinLookup> = {}
   const looked: string[] = []
@@ -103,6 +104,7 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
       looked.push(account)
       return skins[account.toLowerCase()] ?? { ok: false, reason: 'no_account' }
     },
+    ...(opts.skinPictures ? { skinPictures: opts.skinPictures } : {}),
     agent: opts.lines?.agent ?? {
       handleEvent: (ev) => events.push(ev),
       status: () => ({ busy: false, pending: 0, background: 0, botOnline: true, trackedTasks: [] }),
@@ -847,6 +849,68 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.deepEqual(away.json.game, { state: 'disconnected', renamed: { was: 'Lua', name: 'Lulu' } })
     assert.equal(s.config.get().bot.name, 'Lulu')
     assert.equal(s.game.callsOf('bot.profile').length, 1)
+  })
+
+  it('GET /api/bot/skin.png：它穿的皮肤的图，从 textures.minecraft.net 取一次就留着；概览里带着图的 hash，带着它的地址浏览器可以一直留着', async (t) => {
+    const png = encodePng({ width: 64, height: 64, rgba: Buffer.alloc(64 * 64 * 4, 0x80) })
+    const asked: string[] = []
+    let answer = (): Response | Error => new Response(png, { headers: { 'content-type': 'image/png' } })
+    const fetch = (async (input: string | URL | Request) => {
+      asked.push(String(input))
+      const a = answer()
+      if (a instanceof Error) throw a
+      return a
+    }) as typeof globalThis.fetch
+    const s = await setup(t, {}, { skinPictures: new SkinPictures({ fetch }) })
+    const picture = async (route: string) => {
+      const res = await globalThis.fetch(`${s.origin}${route}`, { headers: s.cookie() ? { cookie: s.cookie() } : {} })
+      return { status: res.status, type: res.headers.get('content-type'), cache: res.headers.get('cache-control'), bytes: Buffer.from(await res.arrayBuffer()) }
+    }
+    const error = async (route: string) => {
+      const res = await s.call('GET', route)
+      return [res.status, res.json?.error?.code]
+    }
+
+    assert.deepEqual(await error('/api/bot/skin.png'), [401, 'unauthorized'])
+    await s.login()
+    assert.equal((await s.call('GET', '/api/overview')).json.bot.skinPicture, null)
+    assert.deepEqual(await error('/api/bot/skin.png'), [404, 'no_skin'])
+
+    // The owner sets the skin on the panel: the overview says which picture it is now
+    s.skins.notch = { ok: true, skin: { account: 'Notch', value: skinValue('a1'), signature: 'c2lnMQ==' } }
+    assert.equal((await s.call('PUT', '/api/bot', { skin: 'Notch' })).status, 200)
+    assert.equal((await s.call('GET', '/api/overview')).json.bot.skinPicture, 'a1')
+
+    const lasting = await picture('/api/bot/skin.png?v=a1')
+    assert.deepEqual(lasting, { status: 200, type: 'image/png', cache: 'private, max-age=604800, immutable', bytes: png })
+    // Without the picture's hash (or with another one) the browser asks again; the brain still has it
+    assert.deepEqual(await picture('/api/bot/skin.png?v=old'), { ...lasting, cache: 'private, no-cache' })
+    assert.deepEqual(asked, ['https://textures.minecraft.net/texture/a1'], 'fetched once, over https')
+
+    // Mojang answers something that is not a skin picture, or cannot be reached: a plain error, and nothing is kept
+    s.config.update((c) => {
+      c.bot.skin = { account: 'Notch', value: skinValue('b2'), signature: 'c2lnMQ==' }
+    })
+    answer = () => new Response('<html>Bad gateway</html>', { headers: { 'content-type': 'text/html' } })
+    assert.deepEqual(await error('/api/bot/skin.png?v=b2'), [502, 'bad_answer'])
+    s.config.update((c) => {
+      c.bot.skin = { account: 'Notch', value: skinValue('c3'), signature: 'c2lnMQ==' }
+    })
+    answer = () => new TypeError('fetch failed')
+    const away = await s.call('GET', '/api/bot/skin.png?v=c3')
+    assert.deepEqual([away.status, away.json.error], [503, { code: 'unreachable', message: '没能从 Mojang 取到皮肤图：fetch failed' }])
+
+    // A skin whose picture is anywhere but textures.minecraft.net is never fetched, and the overview has no picture for it
+    const elsewhere = Buffer.from(JSON.stringify({ timestamp: 1, profileName: 'Steve', textures: { SKIN: { url: 'https://evil.example/texture/d4' } } })).toString('base64')
+    s.skins.steve = { ok: true, skin: { account: 'Steve', value: elsewhere, signature: 'c2lnMQ==' } }
+    assert.equal((await s.call('PUT', '/api/bot', { skin: 'Steve' })).status, 200)
+    assert.equal((await s.call('GET', '/api/overview')).json.bot.skinPicture, null)
+    assert.deepEqual(await error('/api/bot/skin.png'), [404, 'not_mojang'])
+    assert.equal(asked.length, 3)
+
+    // The default skin again: 404
+    assert.equal((await s.call('PUT', '/api/bot', { skin: '' })).status, 200)
+    assert.deepEqual(await error('/api/bot/skin.png?v=a1'), [404, 'no_skin'])
   })
 
   it('人设提示词可以恢复默认：交回默认原文后存成“用默认”', async (t) => {

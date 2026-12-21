@@ -146,7 +146,14 @@ export interface Usage {
 export interface Overview {
   time?: number
   bridge?: { state?: string; lastError?: string; address?: string }
-  bot?: { name?: string; wantOnline?: boolean; error?: string; status?: { online?: boolean; dim?: number; block?: Pos; pos?: Pos } }
+  bot?: {
+    name?: string
+    wantOnline?: boolean
+    /** The hash of its skin's picture (the v of /api/bot/skin.png); null when there is none to fetch. */
+    skinPicture?: string | null
+    error?: string
+    status?: { online?: boolean; dim?: number; block?: Pos; pos?: Pos }
+  }
   provider?: { id: string; modelId: string; label?: string; modelLabel?: string } | null
   models?: ModelChoice[]
   usage?: { today?: Usage; dailyTokenLimit?: number }

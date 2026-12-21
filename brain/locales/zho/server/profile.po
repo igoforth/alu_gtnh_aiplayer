@@ -10,8 +10,20 @@ msgstr "皮肤用一个 Minecraft 正版账号的名字来指定：1–16 个字
 msgid "Could not ask Mojang for the skin: {{detail}}"
 msgstr "没能向 Mojang 查到皮肤：{{detail}}"
 
+msgid "Could not fetch the skin picture from Mojang: {{detail}}"
+msgstr "没能从 Mojang 取到皮肤图：{{detail}}"
+
+msgid "It wears the default skin; there is no skin picture"
+msgstr "它用的是默认皮肤，没有皮肤图"
+
+msgid "Its skin does not point to a picture on textures.minecraft.net, so the brain does not fetch it"
+msgstr "它的皮肤指向的图不在 textures.minecraft.net 上，大脑不去取"
+
 msgid "Mojang did not answer with a signed skin: {{detail}}"
 msgstr "Mojang 的回答里没有签过名的皮肤：{{detail}}"
+
+msgid "Mojang did not answer with a skin picture: {{detail}}"
+msgstr "Mojang 回的不是皮肤图：{{detail}}"
 
 msgid "The account {{account}} wears the default skin; there is no skin of its own to take"
 msgstr "账号 {{account}} 用的是默认皮肤，没有它自己的皮肤可拿"
