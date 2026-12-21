@@ -38,6 +38,7 @@ msgstr ""
 msgid "(With no key held there is nothing under the name; it appears only while holding Shift)"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:341
 #: src/panel/public/todo.js:124
 msgid "(did not say what for)"
 msgstr ""
@@ -50,6 +51,7 @@ msgstr ""
 msgid "(left no message)"
 msgstr ""
 
+#: panel/src/views/todo/page.tsx:103
 #: src/panel/public/page-todo.js:34
 msgid "(most recent first; only the last 20 are kept)"
 msgstr ""
@@ -455,6 +457,7 @@ msgstr ""
 msgid "Add"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:435
 #: src/panel/public/todo.js:190
 msgid "Add item"
 msgstr ""
@@ -469,6 +472,7 @@ msgstr ""
 msgid "Add one"
 msgstr ""
 
+#: panel/src/views/todo/page.tsx:84
 #: src/panel/public/page-todo.js:48
 msgid "Add one above, or hand it something in chat and it will note it down itself."
 msgstr ""
@@ -482,6 +486,7 @@ msgstr ""
 msgid "Add provider"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:419
 #: src/panel/public/todo.js:186
 msgid "Add something to do"
 msgstr ""
@@ -854,6 +859,8 @@ msgstr ""
 #: panel/src/shell/side.tsx:345
 #: panel/src/views/knowledge/manuals.tsx:167
 #: panel/src/views/knowledge/methods.tsx:860
+#: panel/src/views/todo/todo.tsx:216
+#: panel/src/views/todo/todo.tsx:262
 #: src/panel/public/knowledge-methods.js:380
 #: src/panel/public/page-knowledge.js:118
 #: src/panel/public/page-now.js:229
@@ -941,6 +948,7 @@ msgid "Caution"
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:522
+#: panel/src/views/todo/todo.tsx:279
 #: src/panel/public/knowledge-methods.js:178
 #: src/panel/public/todo.js:84
 msgid "Change"
@@ -1179,16 +1187,19 @@ msgid "Copy"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/todo/todo.tsx:401
 #: src/panel/public/todo.js:204
 msgid "Could not add it: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
+#: panel/src/views/todo/todo.tsx:356
 #: src/panel/public/todo.js:129
 msgid "Could not change it: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{message}}
+#: panel/src/views/todo/todo.tsx:375
 #: src/panel/public/todo.js:47
 msgid "Could not change item {{id}} (it is no longer on the list; it may have just been removed): {{message}}"
 msgstr ""
@@ -1558,6 +1569,7 @@ msgid "Done"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/todo/page.tsx:102
 #: src/panel/public/page-todo.js:34
 msgid "Done ({{n}})"
 msgstr ""
@@ -2225,6 +2237,7 @@ msgstr ""
 msgid "Go online"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:377
 #: src/panel/public/todo.js:47
 msgid "Got it"
 msgstr ""
@@ -2925,6 +2938,7 @@ msgstr ""
 #: panel/src/views/build/images.tsx:142
 #: panel/src/views/build/structures.tsx:124
 #: panel/src/views/knowledge/common.tsx:16
+#: panel/src/views/todo/page.tsx:55
 #: src/panel/public/helpers.js:92
 #: src/panel/public/knowledge-guide.js:153
 #: src/panel/public/logview.js:446
@@ -3025,6 +3039,7 @@ msgstr ""
 msgid "Manuals are instructions it opens only when it is about to do a certain kind of work; they are not given to the model every time, and the prompt lists only the name of each manual and its \"when to read\" sentence. The default manuals ship with the program. You can edit them (yours is used from then on, and you can restore the default at any time) or write new ones, such as \"base layout\" or \"where the materials storage is\"; complete methods it learns by itself are written down as manuals too."
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:322
 #: src/panel/public/todo.js:77
 msgid "Mark as done"
 msgstr ""
@@ -3039,11 +3054,13 @@ msgstr ""
 msgid "Mark as not handled"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:252
 #: src/panel/public/todo.js:166
 msgid "Mark as waiting"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
+#: panel/src/views/todo/todo.tsx:323
 #: src/panel/public/todo.js:77
 msgid "Mark item {{id}} as done"
 msgstr ""
@@ -3616,10 +3633,12 @@ msgstr ""
 msgid "Note"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:428
 #: src/panel/public/todo.js:187
 msgid "Note (optional)"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:189
 #: src/panel/public/todo.js:138
 msgid "Note (optional; clear it to remove it)"
 msgstr ""
@@ -3636,15 +3655,19 @@ msgstr ""
 msgid "Note length"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:346
 #: src/panel/public/todo.js:125
 msgid "Note: "
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:190
+#: panel/src/views/todo/todo.tsx:429
 #: src/panel/public/todo.js:138
 #: src/panel/public/todo.js:187
 msgid "Notes"
 msgstr ""
 
+#: panel/src/views/todo/page.tsx:106
 #: src/panel/public/page-todo.js:35
 msgid "Nothing done yet."
 msgstr ""
@@ -3673,6 +3696,7 @@ msgstr ""
 msgid "Nothing recorded yet"
 msgstr ""
 
+#: panel/src/views/todo/page.tsx:84
 #: src/panel/public/page-todo.js:48
 msgid "Nothing to do on the list"
 msgstr ""
@@ -4219,11 +4243,13 @@ msgstr ""
 msgid "Remove"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:298
 #: src/panel/public/todo.js:96
 msgid "Remove it from the list (not the same as done)"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{text}}
+#: panel/src/views/todo/todo.tsx:302
 #: src/panel/public/todo.js:97
 msgid ""
 "Remove item {{id}} from the list?\n"
@@ -4253,6 +4279,7 @@ msgid "Removed"
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:538
+#: panel/src/views/todo/todo.tsx:314
 #: src/panel/public/knowledge-methods.js:179
 #: src/panel/public/todo.js:96
 msgid "Remove…"
@@ -4263,14 +4290,17 @@ msgid "Renaming means a different player: the one with the old name stays in the
 msgstr ""
 
 #. Keep the placeholders: {{id}}
+#: panel/src/views/todo/todo.tsx:323
 #: src/panel/public/todo.js:77
 msgid "Reopen item {{id}}"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:292
 #: src/panel/public/todo.js:94
 msgid "Reopen: no longer waiting, carry on with it"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:322
 #: src/panel/public/todo.js:77
 msgid "Reopen: not done yet"
 msgstr ""
@@ -4485,6 +4515,7 @@ msgstr ""
 #: panel/src/views/knowledge/manuals.tsx:164
 #: panel/src/views/knowledge/memory.tsx:73
 #: panel/src/views/knowledge/methods.tsx:857
+#: panel/src/views/todo/todo.tsx:206
 #: src/panel/public/knowledge-methods.js:379
 #: src/panel/public/page-knowledge.js:47
 #: src/panel/public/page-knowledge.js:117
@@ -4841,6 +4872,7 @@ msgid "Still running"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/todo/page.tsx:80
 #: src/panel/public/page-todo.js:45
 msgid "Still to do ({{n}})"
 msgstr ""
@@ -4885,6 +4917,7 @@ msgstr ""
 msgid "Stop this routine; the task it is doing is canceled too, and the model is woken to see the result"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:293
 #: src/panel/public/todo.js:94
 msgid "Stop waiting"
 msgstr ""
@@ -5007,6 +5040,7 @@ msgid "Takes no damage. Change it in Settings → Player"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:424
+#: panel/src/views/todo/todo.tsx:17
 #: src/panel/public/logmodel.js:70
 #: src/panel/public/logview.js:202
 #: src/panel/public/logview.js:233
@@ -5143,6 +5177,7 @@ msgid "The arguments and results of every step are in this run's block on the {{
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:907
+#: panel/src/views/todo/page.tsx:62
 #: src/panel/public/knowledge-methods.js:99
 #: src/panel/public/page-todo.js:26
 msgid "The backend does not provide this store."
@@ -5499,6 +5534,7 @@ msgstr ""
 msgid "This brain has no in-game guide data"
 msgstr ""
 
+#: panel/src/views/todo/page.tsx:62
 #: src/panel/public/page-todo.js:26
 msgid "This brain has no todo list"
 msgstr ""
@@ -5537,6 +5573,7 @@ msgstr ""
 msgid "This is empty when the calculation failed, no node runs, or paging has reached the end."
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:286
 #: src/panel/public/todo.js:89
 msgid "This is stuck waiting on someone or something"
 msgstr ""
@@ -5682,12 +5719,14 @@ msgid "Today"
 msgstr ""
 
 #: panel/src/shell/route.ts:10
-#: panel/src/views/todo/page.tsx:8
+#: panel/src/views/todo/page.tsx:119
 #: src/panel/public/app.js:28
 #: src/panel/public/app.js:47
 msgid "Todo"
 msgstr ""
 
+#: panel/src/views/todo/page.tsx:41
+#: panel/src/views/todo/page.tsx:73
 #: src/panel/public/page-now.js:391
 #: src/panel/public/page-todo.js:25
 #: src/panel/public/page-todo.js:26
@@ -6046,22 +6085,27 @@ msgstr ""
 msgid "Waiting on"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:336
 #: src/panel/public/todo.js:123
 msgid "Waiting on someone"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:198
 #: src/panel/public/todo.js:139
 msgid "Waiting on whom, for what"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:245
 #: src/panel/public/todo.js:165
 msgid "Waiting on whom, for what; for example: Steve bringing the blast furnace materials"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:340
 #: src/panel/public/todo.js:124
 msgid "Waiting on: "
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:289
 #: src/panel/public/todo.js:89
 msgid "Waiting on…"
 msgstr ""
@@ -6118,6 +6162,7 @@ msgstr ""
 msgid "What happened"
 msgstr ""
 
+#: panel/src/views/todo/page.tsx:44
 #: src/panel/public/page-todo.js:24
 msgid "What has been handed down and is still left. Both lines share this list with you: the talk line and the work line both add, change and check off items, and so can you. When there are open items and the work line is idle, it is woken up to do them. Changes made here count as yours."
 msgstr ""
@@ -6132,6 +6177,8 @@ msgstr ""
 msgid "What it is doing"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:199
+#: panel/src/views/todo/todo.tsx:246
 #: src/panel/public/todo.js:139
 #: src/panel/public/todo.js:165
 msgid "What it is waiting on"
@@ -6169,6 +6216,8 @@ msgstr ""
 msgid "What the model was shown when this turn started"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:185
+#: panel/src/views/todo/todo.tsx:420
 #: src/panel/public/todo.js:137
 #: src/panel/public/todo.js:186
 msgid "What to do"
@@ -6391,6 +6440,7 @@ msgid "Work done"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:424
+#: panel/src/views/todo/todo.tsx:17
 #: src/panel/public/logmodel.js:70
 #: src/panel/public/logview.js:207
 #: src/panel/public/todo.js:9
@@ -6501,6 +6551,7 @@ msgstr ""
 msgid "Yesterday"
 msgstr ""
 
+#: panel/src/views/todo/todo.tsx:17
 #: src/panel/public/todo.js:9
 msgid "You"
 msgstr ""
@@ -6594,11 +6645,13 @@ msgid "cannot see the body ({{error}})"
 msgstr ""
 
 #. Keep the placeholders: {{when}}
+#: panel/src/views/todo/todo.tsx:139
 #: src/panel/public/todo.js:67
 msgid "changed it {{when}}"
 msgstr ""
 
 #. Keep the placeholders: {{when}}
+#: panel/src/views/todo/todo.tsx:132
 #: src/panel/public/todo.js:66
 msgid "checked it off {{when}}"
 msgstr ""
@@ -6744,6 +6797,7 @@ msgid "on"
 msgstr ""
 
 #. Keep the placeholders: {{day}} {{month}} {{time}}
+#: panel/src/views/todo/todo.tsx:115
 #: src/panel/public/todo.js:59
 msgid "on {{month}}/{{day}} at {{time}}"
 msgstr ""
@@ -6860,6 +6914,7 @@ msgid "to"
 msgstr ""
 
 #. Keep the placeholders: {{time}}
+#: panel/src/views/todo/todo.tsx:114
 #: src/panel/public/todo.js:59
 msgid "today at {{time}}"
 msgstr ""
@@ -6898,6 +6953,7 @@ msgid "was stopped"
 msgstr ""
 
 #. Keep the placeholders: {{when}}
+#: panel/src/views/todo/todo.tsx:147
 #: src/panel/public/todo.js:65
 msgid "wrote it {{when}}"
 msgstr ""
@@ -7544,6 +7600,7 @@ msgid "{{open}} open · {{waiting}} waiting on someone"
 msgstr ""
 
 #. Keep the placeholders: {{done}} {{open}} {{waiting}}
+#: panel/src/views/todo/page.tsx:75
 #: src/panel/public/page-todo.js:40
 msgid "{{open}} open · {{waiting}} waiting · {{done}} done"
 msgstr ""

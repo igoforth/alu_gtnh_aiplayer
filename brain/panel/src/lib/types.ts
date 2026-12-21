@@ -177,6 +177,9 @@ export interface TodoItem {
   note?: string
   by?: string
   at?: number
+  changedBy?: string
+  changedAt?: number
+  doneAt?: number
   [key: string]: unknown
 }
 
