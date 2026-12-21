@@ -29,7 +29,7 @@ export interface RecipeHandler {
 
 /** 配方的一格原料。meta 是 ANY_META 表示任何 meta 都行。n 为 0：要放进去但不消耗（编程电路、模具、模头）。 */
 export type RecipeSlot =
-  | { kind: 'item'; id: string; meta: number; n: number; g?: number; name?: string }
+  | { kind: 'item'; id: string; meta: number; n: number; g?: number; name?: string; nbt?: unknown; stackKey?: string }
   | { kind: 'ore'; ore: string; n: number; g?: number; any: [string, number][]; more: number }
   | { kind: 'any'; n: number; g?: number; any: [string, number][]; more: number }
 
@@ -41,17 +41,24 @@ export interface RecipeStack {
   chance?: number
   /** 带附加数据、显示名和物品表里不一样时的名字。 */
   name?: string
+  /** Canonical typed NBT JSON when sourced from gtnh-almanac SQLite. */
+  nbt?: unknown
+  /** Full stack subject key (`<registry>@<meta>#<h16>`) when NBT is identity. */
+  stackKey?: string
 }
 
 export interface RecipeFluid {
   f: string
   name: string
   mb: number
+  chance?: number
 }
 
 export interface Recipe {
-  /** 编号：recipes.jsonl 里的第几行。 */
+  /** 编号：recipes.jsonl 里的第几行（或 SQLite 模式下 recipes.id）。 */
   ref: number
+  /** Stable content key (`recipes.key`) when sourced from gtnh-almanac SQLite. */
+  key?: string
   handler: RecipeHandler
   in: RecipeSlot[]
   out: RecipeStack[]
@@ -62,8 +69,15 @@ export interface Recipe {
   ticks?: number
   /** 配方页自己的附加数值（高炉是炉温）。 */
   special?: number
+  /** Shaped crafting grid dimensions when provided by SQLite. */
+  width?: number
+  height?: number
   /** 游戏把这条标成了“NEI 里显示用的”（GregTech 的 mFakeRecipe）：机器不是照普通办法逐条对的。不是说它做不出来。 */
   fake?: true
+  /** GT hidden recipe flag (`recipes.hidden === 1`). */
+  hidden?: true
+  /** Category-specific metadata (`recipes.extra`: `fusion_threshold`, `GLASS`, `cleanroom`, etc.). */
+  extra?: Record<string, unknown>
 }
 
 export const ANY_META = 32767
@@ -162,12 +176,39 @@ function add(map: Map<string, number[]>, key: string, ref: number): void {
   else if (refs[refs.length - 1] !== ref) refs.push(ref)
 }
 
+/** Internal backing store for RecipeBook, implemented by the flat-file index or SQLite queries. */
+export interface RecipeBookBackend {
+  readonly handlers: readonly RecipeHandler[]
+  readonly size: number
+  readonly fake: number
+  readonly isSqlite?: boolean
+  readonly counts: { products: number; ingredients: number }
+  isSourceCurrent(): boolean
+  handler(key: string): RecipeHandler | undefined
+  handlerOfRecipe(ref: number): RecipeHandler | undefined
+  performedBy(id: string, meta: number): { handler: RecipeHandler; refs: number[] }[]
+  makesOf(id: string, meta: number): readonly number[]
+  usesOf(id: string, meta: number, ores?: readonly string[]): number[]
+  makesFluid(fluid: string): readonly number[]
+  usesFluid(fluid: string): readonly number[]
+  fluidName(fluid: string): string | undefined
+  fluidEntries(): IterableIterator<[string, string]>
+  get(ref: number): Recipe | undefined
+  getByKey?(key: string): Recipe | undefined
+  refOfKey?(key: string): number | undefined
+  rawSnapshot?(ref: number): Record<string, unknown> | undefined
+  datasetInfo?(): Record<string, string>
+  close(): void
+}
+
 export class RecipeBook {
   readonly handlers: readonly RecipeHandler[]
   /** recipes.jsonl 里一共多少条。 */
   readonly size: number
   /** 其中游戏标成“NEI 里显示用的”（fake:true）有多少条。它们照常查得到。 */
   readonly fake: number
+  readonly isSqlite: boolean
+  private readonly backend?: RecipeBookBackend
   private readonly fd: number
   private readonly offsets: Uint32Array
   private readonly lengths: Uint32Array
@@ -182,6 +223,24 @@ export class RecipeBook {
   private readonly byKey: Map<string, RecipeHandler>
   private buffer = Buffer.allocUnsafe(64 * 1024)
   private readonly loadedSource: { dir: string; recipes: string; handlers: string | undefined }
+
+  /** Construct a RecipeBook backed by an external store (e.g., node:sqlite). */
+  static fromBackend(backend: RecipeBookBackend): RecipeBook {
+    const empty = new Map<string, number[]>()
+    return new RecipeBook(
+      -1,
+      [...backend.handlers],
+      new Uint32Array(0),
+      new Uint32Array(0),
+      new Uint16Array(0),
+      empty,
+      empty,
+      backend.fake,
+      { makes: empty, used: empty, names: new Map() },
+      { dir: '', recipes: '', handlers: undefined },
+      backend,
+    )
+  }
 
   /**
    * 读 dir 里的 handlers.json 和 recipes.jsonl，建好索引。recipes.jsonl 不在时返回 undefined；读不了时抛错。
@@ -305,7 +364,10 @@ export class RecipeBook {
     fake: number,
     fluids: { makes: Map<string, number[]>; used: Map<string, number[]>; names: Map<string, string> },
     loadedSource: { dir: string; recipes: string; handlers: string | undefined },
+    backend?: RecipeBookBackend,
   ) {
+    this.backend = backend
+    this.isSqlite = backend?.isSqlite === true
     this.fd = fd
     this.loadedSource = loadedSource
     this.handlers = handlers
@@ -318,27 +380,30 @@ export class RecipeBook {
     this.fluidUsed = fluids.used
     this.fluidNames = fluids.names
     this.fake = fake
-    this.size = offsets.length
+    this.size = backend ? backend.size : offsets.length
     this.byKey = new Map(handlers.map((h) => [h.key, h]))
   }
 
   /** Planner snapshots must not mix this loaded fd/index with files replaced by a later export. No hot reload. */
   isSourceCurrent(): boolean {
+    if (this.backend) return this.backend.isSourceCurrent()
     return fileIdentity(path.join(this.loadedSource.dir, 'recipes.jsonl')) === this.loadedSource.recipes
       && fileIdentity(path.join(this.loadedSource.dir, 'handlers.json')) === this.loadedSource.handlers
   }
 
   handler(key: string): RecipeHandler | undefined {
-    return this.byKey.get(key)
+    return this.backend ? this.backend.handler(key) : this.byKey.get(key)
   }
 
   /** 这条配方属于哪一页（不用读文件）。 */
   handlerOfRecipe(ref: number): RecipeHandler | undefined {
+    if (this.backend) return this.backend.handlerOfRecipe(ref)
     return this.handlers[this.handlerOf[ref] ?? 0xffff]
   }
 
   /** Recipes shown under this machine/catalyst in NEI, separate from ingredient uses. */
   performedBy(id: string, meta: number): { handler: RecipeHandler; refs: number[] }[] {
+    if (this.backend) return this.backend.performedBy(id, meta)
     const handlers = new Set(this.handlers.filter((h) => h.machines.some((m) => m.id === id && (m.meta === meta || m.meta === ANY_META))))
     if (handlers.size === 0) return []
     const groups = new Map<RecipeHandler, number[]>()
@@ -354,6 +419,7 @@ export class RecipeBook {
 
   /** 产出这个物品的配方的编号，按文件里的顺序。 */
   makesOf(id: string, meta: number): readonly number[] {
+    if (this.backend) return this.backend.makesOf(id, meta)
     return this.makes.get(itemPosting(id, meta)) ?? EMPTY
   }
 
@@ -362,6 +428,7 @@ export class RecipeBook {
    * ores 是这个物品登记在哪些矿辞名下（物品表里有）。
    */
   usesOf(id: string, meta: number, ores: readonly string[] = []): number[] {
+    if (this.backend) return this.backend.usesOf(id, meta, ores)
     const lists = [this.used.get(itemPosting(id, meta)), this.used.get(itemPosting(id, ANY_META)), ...ores.map((o) => this.used.get(orePosting(o)))].filter((l) => l !== undefined)
     if (lists.length === 0) return []
     if (lists.length === 1) return [...lists[0]!]
@@ -370,31 +437,57 @@ export class RecipeBook {
 
   /** 产出这种流体（注册名，如 molten.steel）的配方的编号，按文件里的顺序。 */
   makesFluid(fluid: string): readonly number[] {
+    if (this.backend) return this.backend.makesFluid(fluid)
     return this.fluidMakes.get(fluid) ?? EMPTY
   }
 
   /** 用到这种流体的配方的编号。 */
   usesFluid(fluid: string): readonly number[] {
+    if (this.backend) return this.backend.usesFluid(fluid)
     return this.fluidUsed.get(fluid) ?? EMPTY
   }
 
   /** 流体的名字（配方册里的中文名）；配方册里没出现过这种流体就是 undefined。 */
   fluidName(fluid: string): string | undefined {
+    if (this.backend) return this.backend.fluidName(fluid)
     return this.fluidNames.get(fluid)
   }
 
   /** 配方册里出现过的全部流体：注册名和名字。 */
   fluidEntries(): IterableIterator<[string, string]> {
+    if (this.backend) return this.backend.fluidEntries()
     return this.fluidNames.entries()
   }
 
   /** 做得出多少种物品、多少种物品（和矿辞名）被用作原料。 */
   get counts(): { products: number; ingredients: number } {
+    if (this.backend) return this.backend.counts
     return { products: this.makes.size, ingredients: this.used.size }
+  }
+
+  /** Look up a recipe by its stable gtnh-almanac content key (SQLite mode only). */
+  getByKey(key: string): Recipe | undefined {
+    return this.backend?.getByKey?.(key)
+  }
+
+  /** Resolve a stable gtnh-almanac content key to its local numeric ref (SQLite mode only). */
+  refOfKey(key: string): number | undefined {
+    return this.backend?.refOfKey?.(key)
+  }
+
+  /** Return the canonical raw row for planner binding snapshots (SQLite mode only). */
+  rawSnapshot(ref: number): Record<string, unknown> | undefined {
+    return this.backend?.rawSnapshot?.(ref)
+  }
+
+  /** Return dataset table metadata for planner dataset fingerprinting (SQLite mode only). */
+  datasetInfo(): Record<string, string> | undefined {
+    return this.backend?.datasetInfo?.()
   }
 
   /** 读一条配方。编号不对、那一行读不出来，返回 undefined。 */
   get(ref: number): Recipe | undefined {
+    if (this.backend) return this.backend.get(ref)
     if (!Number.isInteger(ref) || ref < 0 || ref >= this.size) return undefined
     const handler = this.handlerOfRecipe(ref)
     if (!handler) return undefined
@@ -417,6 +510,10 @@ export class RecipeBook {
   }
 
   close(): void {
+    if (this.backend) {
+      this.backend.close()
+      return
+    }
     try {
       fs.closeSync(this.fd)
     } catch {

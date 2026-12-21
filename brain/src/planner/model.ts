@@ -1208,6 +1208,8 @@ export interface PlannerIssue {
 export interface LocalRecipeBinding {
   version: 1;
   ref: number;
+  /** Stable gtnh-almanac content key (`recipes.key`) when bound from SQLite packdata. */
+  recipeKey?: string;
   fingerprint: string;
   datasetFingerprint: string;
   catalogVersion: string;

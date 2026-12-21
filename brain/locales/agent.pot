@@ -346,7 +346,7 @@ msgstr ""
 msgid "A record of how this base makes things: what the owner taught, and what you decided yourself. total_materials follows this record when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry."
 msgstr ""
 
-#: src/main.ts:257
+#: src/main.ts:258
 msgid "A reminder it set is due"
 msgstr ""
 
@@ -459,7 +459,7 @@ msgid "Compacting history"
 msgstr ""
 
 #. Keep the placeholders: {{version}}
-#: src/main.ts:368
+#: src/main.ts:369
 msgid "Connected to the game server (mod {{version}})."
 msgstr ""
 
@@ -741,11 +741,11 @@ msgid "Its thoughts"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/main.ts:386
+#: src/main.ts:387
 msgid "Lost the connection to the game server ({{error}}); reconnecting."
 msgstr ""
 
-#: src/main.ts:387
+#: src/main.ts:388
 msgid "Lost the connection to the game server; reconnecting."
 msgstr ""
 
@@ -1034,7 +1034,7 @@ msgstr ""
 msgid "The brain stopped or restarted before it finished."
 msgstr ""
 
-#: src/main.ts:400
+#: src/main.ts:401
 msgid "The bridge connection settings changed; reconnecting with the new settings."
 msgstr ""
 
@@ -1386,7 +1386,7 @@ msgid "Tried to bring {{bot}} online by itself ({{reason}}), but it failed: {{er
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{name}}
-#: src/main.ts:337
+#: src/main.ts:338
 msgid "Tried to bring {{name}} online, but it failed: {{error}}"
 msgstr ""
 
@@ -2364,17 +2364,17 @@ msgid "{{name}} spoke to you in the game chat. To answer them, use say (everyone
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/main.ts:335
+#: src/main.ts:336
 msgid "{{name}} was not online after connecting to the game, so it was brought online."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/main.ts:359
+#: src/main.ts:360
 msgid "{{name}} was taken offline (reason unknown). It stays offline until someone clicks \"Go online\" on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{reason}}
-#: src/main.ts:358
+#: src/main.ts:359
 msgid "{{name}} was taken offline ({{reason}}). It stays offline until someone clicks \"Go online\" on the panel."
 msgstr ""
 

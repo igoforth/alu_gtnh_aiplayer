@@ -77,8 +77,15 @@ export function machineOptionsFor(local: LocalRecipe, recipe: Recipe): MachineOp
     const app = map.app?.find(app => app.id === handler.id)
     const template = map.handlers?.find(t => t.id === handler.id)
     const missing: string[] = []
-    if (map.name === 'Fusion Reactor') missing.push('Local export lacks fusionStartupEu (FUSION_THRESHOLD). A foreign startup lookup is not a verified local threshold.')
-    if (map.name === 'Bacterial Vat') missing.push('Local export lacks culture NBT and per-recipe glass/radiation requirements. Native vat fallback requirements cannot be treated as verified local metadata.')
+    const hasFusionStartup = typeof local.extra?.fusion_threshold === 'number' && Number.isFinite(local.extra.fusion_threshold) && local.extra.fusion_threshold >= 0
+    if (map.name === 'Fusion Reactor' && !hasFusionStartup) missing.push('Local export lacks fusionStartupEu (FUSION_THRESHOLD). A foreign startup lookup is not a verified local threshold.')
+    if (map.name === 'Bacterial Vat') {
+      if (typeof local.extra?.GLASS === 'number') {
+        missing.push('Local export includes glass tier (GLASS) and stack NBT, but lacks per-recipe radiation (SIEVERT) requirement. Native vat fallback radiation cannot be treated as verified local metadata.')
+      } else {
+        missing.push('Local export lacks culture NBT and per-recipe glass/radiation requirements. Native vat fallback requirements cannot be treated as verified local metadata.')
+      }
+    }
     if (!app) missing.push(`No original app profile metadata for handler ${handler.id}.`)
     if (app?.multiblock && !app.table && template?.durationMultiplier === undefined && template?.eutMultiplier === undefined && !template?.perfectOverclock && !template?.controls?.length) missing.push(`Multiblock ${handler.id} has no confirmed machine-table rule or exported processing coefficients.`)
     const originalControls = [...handler.machineConfigControls ?? recipe.machineConfigControls ?? [], ...native.getMachineTableControls(handler.machineType, recipe) as MachineConfigControl[]]

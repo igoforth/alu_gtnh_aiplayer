@@ -95,7 +95,10 @@ export class FirstPersonRenderer {
     signal.throwIfAborted()
     const read = async (file: URL | string) => readFile(file, { signal })
     let atlas: Buffer
-    try { atlas = await read(this.packdata.textures!.file) }
+    try {
+      const textures = this.packdata.textures!
+      atlas = textures.readPng ? textures.readPng() : await read(textures.file)
+    }
     catch (cause) {
       signal.throwIfAborted()
       throw new Error('First-person renderer unavailable: pack texture atlas cannot be read', { cause })

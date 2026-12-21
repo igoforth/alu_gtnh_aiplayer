@@ -31,6 +31,7 @@ export class ItemTable {
   private ores: Map<string, PackItemInfo[]> | undefined
   private english: Map<string, PackItemInfo | null> | undefined
   private englishAnyId: Map<string, PackItemInfo | null> | undefined
+  private searchKeys: ((query: string, limit: number) => string[] | undefined) | undefined
 
   constructor(items: Iterable<PackItemInfo>) {
     for (const item of items) {
@@ -39,6 +40,11 @@ export class ItemTable {
       this.byKey.set(key, item)
       this.list.push(item)
     }
+  }
+
+  /** Attach an optional FTS5 lookup returning matching `<registry>@<meta>` subject keys. */
+  setSearchKeys(fn: (query: string, limit: number) => string[] | undefined): void {
+    this.searchKeys = fn
   }
 
   get size(): number {
@@ -117,17 +123,45 @@ export class ItemTable {
     const whole = query.trim().toLowerCase()
     const words = whole.split(/\s+/).filter((w) => w.length > 0)
     if (words.length === 0) return { hits: [], total: 0 }
+    // Fast FTS5 candidate narrowing for single-term SQLite queries when available.
+    let candidateIndices: number[] | undefined
+    if (this.searchKeys && words.length === 1) {
+      const keys = this.searchKeys(whole, 5000)
+      if (keys && keys.length > 0 && keys.length < this.list.length) {
+        const seen = new Set<string>()
+        for (const k of keys) {
+          const hashAt = k.indexOf('#')
+          const base = hashAt >= 0 ? k.slice(0, hashAt) : k
+          const at = base.lastIndexOf('@')
+          seen.add(at > 0 ? `${base.slice(0, at)}/${base.slice(at + 1)}` : base)
+        }
+        candidateIndices = []
+        for (let n = 0; n < this.list.length; n++) {
+          const it = this.list[n]!
+          if (seen.has(`${it.id}/${it.meta}`)) candidateIndices.push(n)
+        }
+      }
+    }
     this.haystacks ??= this.list.map((i) => `${i.name}\n${i.en ?? ''}\n${i.id}/${i.meta}\n${(i.ores ?? []).join(' ')}`.toLowerCase())
     const found: { item: PackItemInfo; score: number }[] = []
-    for (let n = 0; n < this.list.length; n++) {
-      const hay = this.haystacks[n]!
-      if (!words.every((w) => hay.includes(w))) continue
+    const checkOne = (n: number): void => {
+      const hay = this.haystacks![n]!
+      if (!words.every((w) => hay.includes(w))) return
       const item = this.list[n]!
-      if (item.meta === ANY_META) continue
+      if (item.meta === ANY_META) return
       const name = item.name.toLowerCase()
       const en = (item.en ?? '').toLowerCase()
       const rank = name === whole || en === whole ? 0 : name.startsWith(whole) || en.startsWith(whole) ? 1 : words.every((w) => name.includes(w) || en.includes(w)) ? 2 : 3
       found.push({ item, score: rank * 1000 + Math.min(999, item.name.length) })
+    }
+    if (candidateIndices) {
+      for (const n of candidateIndices) checkOne(n)
+      // FTS only indexes `names`; if nothing matched or query looks like an id/ore, fall back to full scan.
+      if (found.length === 0) {
+        for (let n = 0; n < this.list.length; n++) checkOne(n)
+      }
+    } else {
+      for (let n = 0; n < this.list.length; n++) checkOne(n)
     }
     found.sort((a, b) => a.score - b.score)
     const offset = Math.max(0, opts.offset ?? 0)
