@@ -3,24 +3,29 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: panel/src/views/knowledge/methods.tsx:331
 #: src/panel/public/knowledge-methods.js:203
 msgid " (all materials)"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:392
 #: src/panel/public/knowledge-methods.js:222
 msgid " (any meta)"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:373
 #: src/panel/public/knowledge-methods.js:218
 msgid " (the whole class)"
 msgstr ""
 
 #. Keep the placeholders: {{material}} {{part}}
+#: panel/src/views/knowledge/methods.tsx:383
 #: src/panel/public/knowledge-methods.js:221
 msgid " ({{part}}, material {{material}}; an ore dictionary name)"
 msgstr ""
 
 #. Keep the placeholders: {{part}}
+#: panel/src/views/knowledge/methods.tsx:384
 #: src/panel/public/knowledge-methods.js:221
 msgid " ({{part}}; an ore dictionary name)"
 msgstr ""
@@ -114,6 +119,7 @@ msgstr ""
 #: panel/src/lib/logmodel.ts:1493
 #: panel/src/lib/status.ts:86
 #: panel/src/shell/side.tsx:408
+#: panel/src/views/knowledge/methods.tsx:689
 #: src/panel/public/items.js:356
 #: src/panel/public/items.js:368
 #: src/panel/public/knowledge-methods.js:309
@@ -128,11 +134,13 @@ msgid ", "
 msgstr ""
 
 #. Keep the placeholders: {{from}} {{prefix}}
+#: panel/src/views/knowledge/methods.tsx:336
 #: src/panel/public/knowledge-methods.js:206
 msgid ", from {{from}}{{prefix}}"
 msgstr ""
 
 #. Keep the placeholders: {{material}}
+#: panel/src/views/knowledge/methods.tsx:329
 #: src/panel/public/knowledge-methods.js:203
 msgid ", only for {{material}}"
 msgstr ""
@@ -145,6 +153,7 @@ msgstr ""
 msgid "1 block visible"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:147
 #: src/panel/public/knowledge-guide.js:19
 msgid "1 book"
 msgstr ""
@@ -169,6 +178,7 @@ msgstr ""
 msgid "1 earlier step; show it"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:933
 #: src/panel/public/knowledge-methods.js:130
 msgid "1 entry no longer matches"
 msgstr ""
@@ -238,10 +248,12 @@ msgstr ""
 msgid "1 multiblock machine. Click it to see how it is built."
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:276
 #: src/panel/public/page-knowledge.js:329
 msgid "1 older entry is not listed; the export has everything."
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:148
 #: src/panel/public/knowledge-guide.js:20
 msgid "1 page"
 msgstr ""
@@ -314,14 +326,17 @@ msgstr ""
 msgid "1 turn, context about {{tokens}} tokens"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:91
 #: src/panel/public/knowledge-methods.js:14
 msgid "1x cable"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:89
 #: src/panel/public/knowledge-methods.js:14
 msgid "1x wire"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:90
 #: src/panel/public/knowledge-methods.js:14
 msgid "2x wire"
 msgstr ""
@@ -336,14 +351,18 @@ msgstr ""
 msgid "3D preview"
 msgstr ""
 
+#: panel/src/lib/markdown.ts:471
 #: src/panel/public/markdown.js:397
 msgid "3D scene"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:935
 #: src/panel/public/knowledge-methods.js:130
 msgid ": the recipes, methods or items they mention cannot be found in the current recipe book or item table (most likely they were re-exported). When it uses one, it says plainly that the entry is stale; you can change them or remove them. They are the ones marked red below."
 msgstr ""
 
+#: panel/src/lib/markdown.ts:479
+#: panel/src/views/knowledge/feedback.tsx:184
 #: src/panel/public/logview.js:606
 #: src/panel/public/markdown.js:405
 #: src/panel/public/page-knowledge.js:280
@@ -366,10 +385,12 @@ msgstr ""
 msgid "A change takes effect from the next turn; no restart needed"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:146
 #: src/panel/public/knowledge-methods.js:34
 msgid "A class of parts"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:102
 #: src/panel/public/page-knowledge.js:140
 msgid "A default manual cannot be renamed."
 msgstr ""
@@ -427,6 +448,7 @@ msgstr ""
 msgid "About {{before}} → {{after}} tokens (trial: this is how it would be after a real compaction)"
 msgstr ""
 
+#: panel/src/views/knowledge/memory.tsx:73
 #: src/panel/public/page-knowledge.js:47
 #: src/panel/public/page-settings.js:220
 #: src/panel/public/page-settings.js:289
@@ -442,6 +464,7 @@ msgstr ""
 msgid "Add model"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:880
 #: src/panel/public/knowledge-methods.js:144
 msgid "Add one"
 msgstr ""
@@ -491,11 +514,14 @@ msgstr ""
 msgid "Aliases"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:70
+#: panel/src/views/knowledge/methods.tsx:944
 #: src/panel/public/knowledge-methods.js:106
 #: src/panel/public/page-knowledge.js:299
 msgid "All"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:618
 #: src/panel/public/knowledge-guide.js:183
 msgid "All books"
 msgstr ""
@@ -504,30 +530,37 @@ msgstr ""
 msgid "All canceled"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:225
 #: src/panel/public/page-knowledge.js:291
 msgid "All categories"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:126
 #: src/panel/public/knowledge-production.js:31
 msgid "All parameters"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:110
 #: src/panel/public/knowledge-production.js:25
 msgid "All raw fields"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:69
 #: src/panel/public/page-knowledge.js:298
 msgid "Already handled"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:707
 #: src/panel/public/knowledge-methods.js:315
 msgid "An ore dictionary prefix (ingot: every ingot), an ore dictionary name (ingotSteel: steel ingot) or an item id (minecraft:stone/0; without /meta it means any meta). Click a slot in the inventory to see its id."
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:315
 #: src/panel/public/knowledge-production.js:112
 msgid "Analysis section"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:696
 #: src/panel/public/knowledge-methods.js:310
 msgid "Another ore dictionary prefix, such as ingot. Leave it empty to use the first recipe this method lists."
 msgstr ""
@@ -566,10 +599,12 @@ msgstr ""
 msgid "Asking the brain…"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:298
 #: src/panel/public/knowledge-production.js:123
 msgid "Assumptions / limits"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:75
 #: src/panel/public/knowledge-production.js:13
 msgid "Assumptions and limits"
 msgstr ""
@@ -599,16 +634,21 @@ msgstr ""
 msgid "Automatic presence is on: with no real players on the server and nothing on its hands, it went offline. It comes back by itself when a real player joins, you send an instruction here, or one of its reminders is due; you can also click “Bring online” now."
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:126
+#: panel/src/views/knowledge/production.tsx:175
+#: panel/src/views/knowledge/production.tsx:293
 #: src/panel/public/knowledge-production.js:31
 #: src/panel/public/knowledge-production.js:45
 #: src/panel/public/knowledge-production.js:120
 msgid "Average EU/t"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:295
 #: src/panel/public/knowledge-production.js:122
 msgid "Average steam mB/s"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:175
 #: src/panel/public/knowledge-production.js:45
 msgid "Avg. steam mB/s"
 msgstr ""
@@ -650,11 +690,13 @@ msgstr ""
 msgid "Base URL"
 msgstr ""
 
+#: panel/src/views/knowledge/page.tsx:26
 #: src/panel/public/page-knowledge.js:17
 msgid "Base methods"
 msgstr ""
 
 #. Keep the placeholders: {{parent}}
+#: panel/src/views/knowledge/production.tsx:412
 #: src/panel/public/knowledge-production.js:98
 msgid "Based on {{parent}}"
 msgstr ""
@@ -667,6 +709,7 @@ msgstr ""
 msgid "Besides the slots"
 msgstr ""
 
+#: panel/src/lib/markdown.ts:473
 #: src/panel/public/markdown.js:399
 msgid "Block appearance"
 msgstr ""
@@ -684,15 +727,18 @@ msgstr ""
 msgid "Body"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:133
 #: src/panel/public/page-knowledge.js:143
 msgid "Body text"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:215
 #: src/panel/public/page-knowledge.js:177
 msgid "Body text: 1 character."
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/knowledge/manuals.tsx:215
 #: src/panel/public/page-knowledge.js:177
 msgid "Body text: {{n}} characters."
 msgstr ""
@@ -706,6 +752,7 @@ msgstr ""
 msgid "Body: {{task}}"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:79
 #: src/panel/public/knowledge-methods.js:13
 msgid "Bolt"
 msgstr ""
@@ -764,6 +811,7 @@ msgstr ""
 msgid "Button"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:147
 #: src/panel/public/knowledge-methods.js:34
 msgid "By ore dictionary prefix: which method this class of parts uses and which material it comes from. An entry for one material takes priority over one for the whole class."
 msgstr ""
@@ -772,10 +820,12 @@ msgstr ""
 msgid "C"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:64
 #: src/panel/public/knowledge-production.js:8
 msgid "Calculated; check the conditions"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:62
 #: src/panel/public/knowledge-production.js:7
 msgid "Calculation failed"
 msgstr ""
@@ -802,6 +852,8 @@ msgstr ""
 
 #: panel/src/shell/side.tsx:304
 #: panel/src/shell/side.tsx:345
+#: panel/src/views/knowledge/manuals.tsx:167
+#: panel/src/views/knowledge/methods.tsx:860
 #: src/panel/public/knowledge-methods.js:380
 #: src/panel/public/page-knowledge.js:118
 #: src/panel/public/page-now.js:229
@@ -840,6 +892,7 @@ msgstr ""
 msgid "Cannot be read: {{reason}}"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:61
 #: src/panel/public/page-knowledge.js:210
 msgid "Cannot do"
 msgstr ""
@@ -877,14 +930,17 @@ msgstr ""
 msgid "Cannot see: {{reason}}"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:104
 #: src/panel/public/knowledge-methods.js:16
 msgid "Casing"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:143
 #: src/panel/public/knowledge-guide.js:16
 msgid "Caution"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:522
 #: src/panel/public/knowledge-methods.js:178
 #: src/panel/public/todo.js:84
 msgid "Change"
@@ -898,6 +954,7 @@ msgstr ""
 msgid "Change password"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:69
 #: src/panel/public/page-knowledge.js:99
 msgid "Changed by you"
 msgstr ""
@@ -932,6 +989,7 @@ msgstr ""
 msgid "Choices: {{options}}"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:434
 #: src/panel/public/knowledge-production.js:85
 msgid "Choose an analysis"
 msgstr ""
@@ -958,10 +1016,12 @@ msgstr ""
 msgid "Cleared"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:724
 #: src/panel/public/knowledge-guide.js:257
 msgid "Click a page in the contents on the left"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:717
 #: src/panel/public/knowledge-guide.js:255
 msgid "Click a page in the contents on the left."
 msgstr ""
@@ -970,10 +1030,12 @@ msgstr ""
 msgid "Click a slot to see what it is."
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:286
 #: src/panel/public/page-knowledge.js:330
 msgid "Click an entry on the left for details"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:755
 #: src/panel/public/knowledge-methods.js:344
 msgid "Click that slot in the inventory to see its id."
 msgstr ""
@@ -991,6 +1053,7 @@ msgstr ""
 msgid "Close 3D preview"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:528
 #: src/panel/public/knowledge-guide.js:237
 msgid "Collapse"
 msgstr ""
@@ -1007,6 +1070,7 @@ msgstr ""
 msgid "Collapse this turn"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:468
 #: src/panel/public/knowledge-methods.js:255
 msgid "Collected into"
 msgstr ""
@@ -1071,16 +1135,20 @@ msgstr ""
 msgid "Connection works: {{seconds}} s, model {{model}}, reply “{{reply}}”. The request carried a small picture, and the API accepted it"
 msgstr ""
 
+#: panel/src/views/knowledge/memory.tsx:61
+#: panel/src/views/knowledge/memory.tsx:61
 #: src/panel/public/page-knowledge.js:46
 #: src/panel/public/page-knowledge.js:46
 msgid "Content"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:517
 #: src/panel/public/knowledge-guide.js:233
 msgid "Contents"
 msgstr ""
 
 #. Keep the placeholders: {{book}}
+#: panel/src/views/knowledge/guide.tsx:554
 #: src/panel/public/knowledge-guide.js:251
 msgid "Contents of {{book}}"
 msgstr ""
@@ -1089,6 +1157,7 @@ msgstr ""
 msgid "Context"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:126
 #: src/panel/public/knowledge-production.js:31
 msgid "Continuous load"
 msgstr ""
@@ -1175,41 +1244,49 @@ msgid "Could not load the 3D preview data: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/knowledge/production.tsx:442
 #: src/panel/public/knowledge-production.js:132
 msgid "Could not load the analysis: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/knowledge/methods.tsx:207
 #: src/panel/public/knowledge-methods.js:57
 msgid "Could not load the base methods: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/knowledge/guide.tsx:204
 #: src/panel/public/knowledge-guide.js:64
 msgid "Could not load the contents of this book: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/knowledge/feedback.tsx:109
 #: src/panel/public/page-knowledge.js:229
 msgid "Could not load the feedback book: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/knowledge/guide.tsx:182
 #: src/panel/public/knowledge-guide.js:46
 msgid "Could not load the guide: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/knowledge/production.tsx:393
 #: src/panel/public/knowledge-production.js:101
 msgid "Could not load the list of analyses: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/knowledge/manuals.tsx:61
 #: src/panel/public/page-knowledge.js:92
 msgid "Could not load the manuals: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/knowledge/memory.tsx:33
 #: src/panel/public/page-knowledge.js:37
 msgid "Could not load the memory: {{message}}"
 msgstr ""
@@ -1221,6 +1298,7 @@ msgid "Could not load this machine's structure: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/knowledge/guide.tsx:236
 #: src/panel/public/knowledge-guide.js:92
 msgid "Could not load this page: {{message}}"
 msgstr ""
@@ -1239,6 +1317,7 @@ msgid "Could not read this schematic: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
+#: panel/src/views/knowledge/methods.tsx:826
 #: src/panel/public/knowledge-methods.js:408
 msgid "Could not record it: {{message}}"
 msgstr ""
@@ -1284,10 +1363,12 @@ msgstr ""
 msgid "Daily token limit"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:758
 #: src/panel/public/knowledge-methods.js:344
 msgid "Damage value (meta)"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:60
 #: src/panel/public/page-knowledge.js:210
 msgid "Data or manual problem"
 msgstr ""
@@ -1300,6 +1381,7 @@ msgstr ""
 msgid "Decimals allowed, 0.05 to 1440"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:67
 #: src/panel/public/page-knowledge.js:97
 msgid "Default"
 msgstr ""
@@ -1327,6 +1409,8 @@ msgstr ""
 #: panel/src/views/build/blueprints.tsx:181
 #: panel/src/views/build/drafts.tsx:97
 #: panel/src/views/build/images.tsx:176
+#: panel/src/views/knowledge/manuals.tsx:206
+#: panel/src/views/knowledge/memory.tsx:84
 #: src/panel/public/page-build.js:340
 #: src/panel/public/page-build.js:489
 #: src/panel/public/page-build.js:642
@@ -1350,11 +1434,13 @@ msgid "Delete the image \"{{name}}\"?"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/knowledge/manuals.tsx:198
 #: src/panel/public/page-knowledge.js:162
 msgid "Delete the manual \"{{name}}\"?"
 msgstr ""
 
 #. Keep the placeholders: {{note}}
+#: panel/src/views/knowledge/memory.tsx:79
 #: src/panel/public/page-knowledge.js:53
 msgid "Delete the memory note \"{{note}}\"?"
 msgstr ""
@@ -1380,6 +1466,8 @@ msgstr ""
 msgid "Delete the schematic \"{{name}}\" from the game server?"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:201
+#: panel/src/views/knowledge/memory.tsx:81
 #: src/panel/public/page-knowledge.js:54
 #: src/panel/public/page-knowledge.js:164
 #: src/panel/public/page-settings.js:441
@@ -1397,6 +1485,7 @@ msgstr ""
 msgid "Deleted {{name}}"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:74
 #: src/panel/public/knowledge-methods.js:12
 msgid "Dense plate"
 msgstr ""
@@ -1406,10 +1495,12 @@ msgstr ""
 msgid "Details"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:297
 #: src/panel/public/knowledge-production.js:123
 msgid "Diagnostic records"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:74
 #: src/panel/public/knowledge-production.js:12
 msgid "Diagnostics"
 msgstr ""
@@ -1456,6 +1547,7 @@ msgstr ""
 msgid "Display only; players cannot change it"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:802
 #: src/panel/public/knowledge-methods.js:363
 msgid "Do not remove the covers on the sides"
 msgstr ""
@@ -1470,14 +1562,17 @@ msgstr ""
 msgid "Done ({{n}})"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:72
 #: src/panel/public/knowledge-methods.js:12
 msgid "Double plate"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:323
 #: src/panel/public/knowledge-production.js:128
 msgid "Download the full analysis JSON"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:326
 #: src/panel/public/knowledge-production.js:129
 msgid "Download the original plan JSON"
 msgstr ""
@@ -1517,10 +1612,13 @@ msgstr ""
 msgid "Durability {{percent}}% left"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:92
 #: src/panel/public/knowledge-methods.js:15
 msgid "Dust"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:542
+#: panel/src/views/knowledge/guide.tsx:702
 #: src/panel/public/knowledge-guide.js:246
 #: src/panel/public/knowledge-guide.js:292
 msgid "EN"
@@ -1557,6 +1655,7 @@ msgstr ""
 msgid "Eat"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:188
 #: src/panel/public/page-knowledge.js:154
 #: src/panel/public/page-settings.js:430
 #: src/panel/public/page-settings.js:464
@@ -1583,6 +1682,7 @@ msgstr ""
 msgid "Empty"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:684
 #: src/panel/public/knowledge-methods.js:299
 msgid "Empty = all materials"
 msgstr ""
@@ -1596,6 +1696,7 @@ msgstr ""
 msgid "Empty hand"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:758
 #: src/panel/public/knowledge-methods.js:344
 msgid "Empty means 0."
 msgstr ""
@@ -1614,18 +1715,22 @@ msgstr ""
 msgid "End"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:484
 #: src/panel/public/knowledge-guide.js:210
 msgid "English"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:653
 #: src/panel/public/knowledge-guide.js:275
 msgid "English only"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:653
 #: src/panel/public/knowledge-guide.js:275
 msgid "English original"
 msgstr ""
 
+#: panel/src/views/knowledge/page.tsx:106
 #: src/panel/public/page-knowledge.js:341
 msgid "Entries not seen yet"
 msgstr ""
@@ -1653,6 +1758,8 @@ msgstr ""
 msgid "Everything"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:453
+#: panel/src/views/knowledge/guide.tsx:528
 #: src/panel/public/knowledge-guide.js:237
 #: src/panel/public/knowledge-guide.js:345
 msgid "Expand"
@@ -1667,22 +1774,27 @@ msgid "Experience level"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/knowledge/feedback.tsx:243
 #: src/panel/public/page-knowledge.js:311
 msgid "Export these {{n}} entries"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:243
 #: src/panel/public/page-knowledge.js:311
 msgid "Export this 1 entry"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:292
 #: src/panel/public/knowledge-production.js:120
 msgid "External input records"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:72
 #: src/panel/public/knowledge-production.js:12
 msgid "External inputs"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:73
 #: src/panel/public/knowledge-production.js:12
 msgid "External outputs"
 msgstr ""
@@ -1768,14 +1880,17 @@ msgstr ""
 msgid "Farther parts are darker."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:467
 #: src/panel/public/knowledge-methods.js:254
 msgid "Fed from"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:255
 #: src/panel/public/page-knowledge.js:329
 msgid "Feedback"
 msgstr ""
 
+#: panel/src/views/knowledge/page.tsx:30
 #: src/panel/public/page-knowledge.js:21
 msgid "Feedback book"
 msgstr ""
@@ -1803,18 +1918,22 @@ msgstr ""
 msgid "Filled in when you choose a file; you can change it"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:224
 #: src/panel/public/page-knowledge.js:291
 msgid "Filter by category"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:232
 #: src/panel/public/page-knowledge.js:294
 msgid "Filter by status"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:887
 #: src/panel/public/knowledge-methods.js:152
 msgid "Filtered out."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:88
 #: src/panel/public/knowledge-methods.js:14
 msgid "Fine wire"
 msgstr ""
@@ -1872,10 +1991,13 @@ msgstr ""
 msgid "Flatten the ground"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:232
 #: src/panel/public/knowledge-production.js:63
 msgid "Flow rate"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:750
+#: panel/src/views/knowledge/methods.tsx:763
 #: src/panel/public/knowledge-methods.js:339
 #: src/panel/public/knowledge-methods.js:345
 msgid "Fluid"
@@ -1885,6 +2007,7 @@ msgstr ""
 msgid "Fluid slot"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:87
 #: src/panel/public/knowledge-methods.js:14
 msgid "Foil"
 msgstr ""
@@ -1917,24 +2040,29 @@ msgstr ""
 msgid "For example: This is the test server. Use materials freely; taking things apart to try them is fine."
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:291
 #: src/panel/public/knowledge-production.js:119
 msgid "Forced supply / discharge outside the graph"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:475
 #: src/panel/public/knowledge-guide.js:199
 msgid "Found 1 page."
 msgstr ""
 
 #. Keep the placeholders: {{matched}}
+#: panel/src/views/knowledge/guide.tsx:476
 #: src/panel/public/knowledge-guide.js:199
 msgid "Found {{matched}} pages."
 msgstr ""
 
 #. Keep the placeholders: {{matched}} {{shown}}
+#: panel/src/views/knowledge/guide.tsx:473
 #: src/panel/public/knowledge-guide.js:199
 msgid "Found {{matched}} pages; showing the first {{shown}}."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:99
 #: src/panel/public/knowledge-methods.js:15
 msgid "Frame box"
 msgstr ""
@@ -1984,10 +2112,12 @@ msgstr ""
 msgid "From the west (facing east)"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:694
 #: src/panel/public/knowledge-methods.js:310
 msgid "From which material"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:80
 #: src/panel/public/knowledge-production.js:14
 msgid "Full analysis record"
 msgstr ""
@@ -2006,22 +2136,27 @@ msgstr ""
 msgid "Full text"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:79
 #: src/panel/public/knowledge-production.js:14
 msgid "Full upstream report"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:175
 #: src/panel/public/knowledge-production.js:45
 msgid "Full-speed EU/t"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:294
 #: src/panel/public/knowledge-production.js:121
 msgid "Full-speed EU/t of whole machines"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:175
 #: src/panel/public/knowledge-production.js:45
 msgid "Full-speed steam mB/s"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:296
 #: src/panel/public/knowledge-production.js:122
 msgid "Full-speed steam mB/s of whole machines"
 msgstr ""
@@ -2049,10 +2184,12 @@ msgstr ""
 msgid "Game not connected"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:83
 #: src/panel/public/knowledge-methods.js:13
 msgid "Gear"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:97
 #: src/panel/public/knowledge-methods.js:15
 msgid "Gem"
 msgstr ""
@@ -2092,6 +2229,7 @@ msgstr ""
 msgid "Got it"
 msgstr ""
 
+#: panel/src/lib/markdown.ts:472
 #: src/panel/public/markdown.js:398
 msgid "Graph"
 msgstr ""
@@ -2100,6 +2238,7 @@ msgstr ""
 msgid "GregTech machine"
 msgstr ""
 
+#: panel/src/views/knowledge/page.tsx:29
 #: src/panel/public/page-knowledge.js:20
 msgid "Guide"
 msgstr ""
@@ -2162,6 +2301,7 @@ msgstr ""
 msgid "Handed to the work line by the talk line"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:64
 #: src/panel/public/page-knowledge.js:211
 msgid "Handled"
 msgstr ""
@@ -2279,6 +2419,7 @@ msgstr ""
 msgid "Holds {{amount}} mB"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:70
 #: src/panel/public/knowledge-methods.js:12
 msgid "Hot ingot"
 msgstr ""
@@ -2304,6 +2445,7 @@ msgstr ""
 msgid "How the talk line speaks"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:445
 #: src/panel/public/knowledge-methods.js:244
 msgid "How this thing is written in the record"
 msgstr ""
@@ -2338,6 +2480,7 @@ msgstr ""
 msgid "Idle"
 msgstr ""
 
+#: panel/src/lib/markdown.ts:470
 #: src/panel/public/markdown.js:396
 msgid "Image"
 msgstr ""
@@ -2364,6 +2507,7 @@ msgstr ""
 msgid "Images for it to make pixel art from or to use as a reference. Any format works: the browser first scales the image to at most {{maxSide}} pixels on the longest side, then sends it to the brain. In chat, just tell it the image's name."
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:141
 #: src/panel/public/knowledge-guide.js:16
 msgid "Important"
 msgstr ""
@@ -2384,6 +2528,7 @@ msgstr ""
 msgid "In the game"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:331
 #: src/panel/public/knowledge-guide.js:361
 msgid "In the game here"
 msgstr ""
@@ -2400,22 +2545,27 @@ msgstr ""
 msgid "In use"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:59
 #: src/panel/public/knowledge-production.js:7
 msgid "Infeasible"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:69
 #: src/panel/public/knowledge-methods.js:12
 msgid "Ingot"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:796
 #: src/panel/public/knowledge-methods.js:361
 msgid "Input chest"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:795
 #: src/panel/public/knowledge-methods.js:367
 msgid "Input container (x y z)"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:61
 #: src/panel/public/knowledge-production.js:7
 msgid "Input failed the checks"
 msgstr ""
@@ -2428,6 +2578,7 @@ msgstr ""
 msgid "Input plus output. 0 means no limit."
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:63
 #: src/panel/public/knowledge-production.js:8
 msgid "Input rejected"
 msgstr ""
@@ -2436,6 +2587,7 @@ msgstr ""
 msgid "Input tokens"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:721
 #: src/panel/public/knowledge-methods.js:327
 msgid "Instead of this one"
 msgstr ""
@@ -2476,6 +2628,7 @@ msgstr ""
 msgid "It has not finished its first step yet."
 msgstr ""
 
+#: panel/src/views/knowledge/memory.tsx:114
 #: src/panel/public/page-knowledge.js:71
 msgid "It has not noted anything yet"
 msgstr ""
@@ -2484,10 +2637,12 @@ msgstr ""
 msgid "It is asking"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:234
 #: src/panel/public/knowledge-methods.js:79
 msgid "It is no longer in the current data"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:228
 #: src/panel/public/knowledge-methods.js:77
 msgid "It is no longer in the item table"
 msgstr ""
@@ -2529,19 +2684,23 @@ msgstr ""
 msgid "It reached the step limit: this step cannot call tools and writes what it hands back"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:103
 #: src/panel/public/page-knowledge.js:140
 msgid "It reads the manual by this name. Letters, digits, Chinese characters, underscores and hyphens; no spaces."
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:252
 #: src/panel/public/page-knowledge.js:329
 msgid "It records problems by itself when it runs into them."
 msgstr ""
 
+#: panel/src/views/knowledge/memory.tsx:101
 #: src/panel/public/page-knowledge.js:68
 msgid "It remembers 1 note"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/knowledge/memory.tsx:101
 #: src/panel/public/page-knowledge.js:68
 msgid "It remembers {{n}} notes"
 msgstr ""
@@ -2550,15 +2709,18 @@ msgstr ""
 msgid "It returns only once the model finishes writing, usually in a minute or two. You can go to another page meanwhile; the result stays here."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:839
 #: src/panel/public/knowledge-methods.js:386
 msgid "It set this entry itself; once you save it, it counts as set by you."
 msgstr ""
 
+#: panel/src/views/knowledge/memory.tsx:115
 #: src/panel/public/page-knowledge.js:71
 msgid "It takes notes by itself (for example the names and uses of homes), and you can add one for it below."
 msgstr ""
 
 #. Keep the placeholders: {{ref}}
+#: panel/src/views/knowledge/methods.tsx:453
 #: src/panel/public/knowledge-methods.js:247
 msgid "It was #{{ref}} when recorded"
 msgstr ""
@@ -2589,23 +2751,28 @@ msgstr ""
 msgid "It · whisper to {{to}}"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:749
 #: src/panel/public/knowledge-methods.js:339
 msgid "Item"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:755
 #: src/panel/public/knowledge-methods.js:344
 msgid "Item id"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
+#: panel/src/views/knowledge/guide.tsx:323
 #: src/panel/public/knowledge-guide.js:360
 msgid "Item id: {{id}}"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:747
 #: src/panel/public/knowledge-methods.js:353
 msgid "Item or fluid"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:310
 #: src/panel/public/knowledge-production.js:126
 msgid "Items are in item/s and fluids in mB/s (1 GT L = 1 mB). Average power use is not the supply capacity whole machines need to run; for steam, running power and machine type conditions, see the machines' full parameters. The different upstream views of external flows must not be added together."
 msgstr ""
@@ -2622,16 +2789,19 @@ msgstr ""
 msgid "Kept as is"
 msgstr ""
 
+#: panel/src/views/knowledge/memory.tsx:54
 #: src/panel/public/page-knowledge.js:45
 msgid "Key"
 msgstr ""
 
+#: panel/src/views/knowledge/memory.tsx:53
 #: src/panel/public/page-knowledge.js:45
 msgid "Key, e.g. home:base"
 msgstr ""
 
 #: panel/src/shell/route.ts:11
-#: panel/src/views/knowledge/page.tsx:8
+#: panel/src/views/knowledge/page.tsx:96
+#: panel/src/views/knowledge/page.tsx:97
 #: src/panel/public/app.js:29
 #: src/panel/public/app.js:48
 #: src/panel/public/page-knowledge.js:367
@@ -2646,6 +2816,7 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:103
 #: src/panel/public/knowledge-methods.js:16
 msgid "Large pipe"
 msgstr ""
@@ -2688,6 +2859,7 @@ msgstr ""
 msgid "Layer {{layer}} of {{layers}} (counting from the bottom; y={{y}} in the schematic). North is up, south down, west left, east right."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:469
 #: src/panel/public/knowledge-methods.js:256
 msgid "Leave alone"
 msgstr ""
@@ -2696,6 +2868,7 @@ msgstr ""
 msgid "Leggings (empty)"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:98
 #: src/panel/public/knowledge-methods.js:15
 msgid "Lens"
 msgstr ""
@@ -2710,6 +2883,7 @@ msgstr ""
 msgid "Level {{level}}"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:233
 #: src/panel/public/knowledge-production.js:63
 msgid "Limit"
 msgstr ""
@@ -2736,10 +2910,12 @@ msgstr ""
 msgid "Loading its tooltip…"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:440
 #: src/panel/public/knowledge-production.js:107
 msgid "Loading the analysis…"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:391
 #: src/panel/public/knowledge-production.js:89
 msgid "Loading the list of analyses…"
 msgstr ""
@@ -2748,6 +2924,7 @@ msgstr ""
 #: panel/src/views/build/drafts.tsx:115
 #: panel/src/views/build/images.tsx:142
 #: panel/src/views/build/structures.tsx:124
+#: panel/src/views/knowledge/common.tsx:16
 #: src/panel/public/helpers.js:92
 #: src/panel/public/knowledge-guide.js:153
 #: src/panel/public/logview.js:446
@@ -2770,6 +2947,7 @@ msgstr ""
 msgid "Log out"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:77
 #: src/panel/public/knowledge-methods.js:13
 msgid "Long rod"
 msgstr ""
@@ -2786,11 +2964,14 @@ msgstr ""
 msgid "Looking…"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:295
+#: panel/src/views/knowledge/methods.tsx:473
 #: src/panel/public/knowledge-methods.js:261
 #: src/panel/public/knowledge-methods.js:275
 msgid "Machine"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:67
 #: src/panel/public/knowledge-production.js:11
 msgid "Machine counts"
 msgstr ""
@@ -2806,10 +2987,12 @@ msgstr ""
 msgid "Machine processing"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:175
 #: src/panel/public/knowledge-methods.js:39
 msgid "Machine uses"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:126
 #: src/panel/public/knowledge-production.js:31
 msgid "Machines to build"
 msgstr ""
@@ -2825,15 +3008,19 @@ msgid "Make it leave the game (its inventory and position are saved)"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/knowledge/manuals.tsx:244
 #: src/panel/public/page-knowledge.js:201
 msgid "Manual: {{name}}"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:269
+#: panel/src/views/knowledge/page.tsx:28
 #: src/panel/public/page-knowledge.js:19
 #: src/panel/public/page-knowledge.js:204
 msgid "Manuals"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:260
 #: src/panel/public/page-knowledge.js:203
 msgid "Manuals are instructions it opens only when it is about to do a certain kind of work; they are not given to the model every time, and the prompt lists only the name of each manual and its \"when to read\" sentence. The default manuals ship with the program. You can edit them (yours is used from then on, and you can restore the default at any time) or write new ones, such as \"base layout\" or \"where the materials storage is\"; complete methods it learns by itself are written down as manuals too."
 msgstr ""
@@ -2842,10 +3029,12 @@ msgstr ""
 msgid "Mark as done"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:160
 #: src/panel/public/page-knowledge.js:252
 msgid "Mark as handled"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:160
 #: src/panel/public/page-knowledge.js:252
 msgid "Mark as not handled"
 msgstr ""
@@ -2859,23 +3048,28 @@ msgstr ""
 msgid "Mark item {{id}} as done"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:153
 #: src/panel/public/page-knowledge.js:253
 msgid "Marked as handled"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:153
 #: src/panel/public/page-knowledge.js:253
 msgid "Marked as not handled"
 msgstr ""
 
 #. Keep the placeholders: {{where}}
+#: panel/src/views/knowledge/guide.tsx:485
 #: src/panel/public/knowledge-guide.js:210
 msgid "Matched in {{where}}"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:229
 #: src/panel/public/knowledge-production.js:62
 msgid "Material"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:70
 #: src/panel/public/knowledge-production.js:11
 msgid "Material flows"
 msgstr ""
@@ -2906,10 +3100,12 @@ msgstr ""
 msgid "Max total memory length (characters)"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:55
 #: src/panel/public/knowledge-production.js:6
 msgid "Meets the calculation targets"
 msgstr ""
 
+#: panel/src/views/knowledge/page.tsx:25
 #: src/panel/public/page-knowledge.js:16
 msgid "Memory"
 msgstr ""
@@ -2918,6 +3114,7 @@ msgstr ""
 msgid "Mentioning any of these in chat also counts as calling it."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:739
 #: src/panel/public/knowledge-methods.js:333
 msgid "Methods, first choice first"
 msgstr ""
@@ -2926,6 +3123,7 @@ msgstr ""
 msgid "Minutes before going offline"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:58
 #: src/panel/public/page-knowledge.js:210
 msgid "Missing tool"
 msgstr ""
@@ -3008,6 +3206,7 @@ msgstr ""
 msgid "Models, last routine, recently finished tasks"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:188
 #: src/panel/public/page-knowledge.js:154
 msgid "Modify"
 msgstr ""
@@ -3019,6 +3218,7 @@ msgstr ""
 msgid "Multiblock structures"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:98
 #: src/panel/public/page-knowledge.js:140
 #: src/panel/public/page-settings.js:612
 msgid "Name"
@@ -3028,6 +3228,7 @@ msgstr ""
 msgid "Name (player name in the game)"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:407
 #: src/panel/public/knowledge-production.js:96
 msgid "Name preview; the full name is in the original plan"
 msgstr ""
@@ -3037,6 +3238,7 @@ msgstr ""
 msgid "Name this server under “Settings → Player” (say “Test server” or “Production server”), so two open panels are never mixed up"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:56
 #: src/panel/public/knowledge-production.js:6
 msgid "Needs a continuous external supply"
 msgstr ""
@@ -3046,10 +3248,12 @@ msgstr ""
 msgid "Nether"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:237
 #: src/panel/public/page-knowledge.js:201
 msgid "New manual"
 msgstr ""
 
+#: panel/src/views/knowledge/memory.tsx:127
 #: src/panel/public/page-knowledge.js:73
 msgid "New note"
 msgstr ""
@@ -3062,6 +3266,7 @@ msgstr ""
 msgid "New password again"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:267
 #: src/panel/public/knowledge-production.js:73
 msgid "Next"
 msgstr ""
@@ -3088,10 +3293,12 @@ msgstr ""
 msgid "No end record"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:217
 #: src/panel/public/knowledge-production.js:57
 msgid "No entries does not mean the plan works; see the status, targets and diagnostics above."
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:217
 #: src/panel/public/knowledge-production.js:57
 msgid "No entries on this page"
 msgstr ""
@@ -3126,14 +3333,17 @@ msgstr ""
 msgid "No limit (set under “Limits”)"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:206
 #: src/panel/public/knowledge-production.js:52
 msgid "No machine power use on this page"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:119
 #: src/panel/public/knowledge-production.js:29
 msgid "No machines on this page"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:252
 #: src/panel/public/page-knowledge.js:201
 msgid "No manuals yet"
 msgstr ""
@@ -3175,6 +3385,7 @@ msgstr ""
 msgid "No name yet"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:420
 #: src/panel/public/knowledge-production.js:99
 msgid "No production analyses yet"
 msgstr ""
@@ -3185,6 +3396,7 @@ msgstr ""
 msgid "No progress for {{time}}"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:516
 #: src/panel/public/knowledge-methods.js:191
 msgid "No reason given"
 msgstr ""
@@ -3215,6 +3427,7 @@ msgstr ""
 msgid "No token file configured yet, so not connecting"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:60
 #: src/panel/public/knowledge-production.js:7
 msgid "No valid target"
 msgstr ""
@@ -3236,10 +3449,12 @@ msgstr ""
 msgid "Nobody else is on the server right now."
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:175
 #: src/panel/public/knowledge-production.js:45
 msgid "Node"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:126
 #: src/panel/public/knowledge-production.js:31
 msgid "Node / shared group"
 msgstr ""
@@ -3263,6 +3478,7 @@ msgstr ""
 msgid "None thinking"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:887
 #: src/panel/public/knowledge-methods.js:152
 msgid "None yet."
 msgstr ""
@@ -3285,6 +3501,7 @@ msgstr ""
 msgid "Northwest"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:90
 #: src/panel/public/knowledge-production.js:20
 msgid "Not assessed yet"
 msgstr ""
@@ -3331,6 +3548,7 @@ msgstr ""
 msgid "Not connected; retrying automatically"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:67
 #: src/panel/public/page-knowledge.js:296
 msgid "Not handled yet"
 msgstr ""
@@ -3344,10 +3562,12 @@ msgstr ""
 msgid "Not opened"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:64
 #: src/panel/public/page-knowledge.js:211
 msgid "Not seen"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:68
 #: src/panel/public/page-knowledge.js:297
 msgid "Not seen yet"
 msgstr ""
@@ -3364,6 +3584,7 @@ msgstr ""
 msgid "Not set yet"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:887
 #: src/panel/public/knowledge-methods.js:152
 msgid "Not set yet."
 msgstr ""
@@ -3388,6 +3609,7 @@ msgid "Not written; those turns were dropped (the note says so in one sentence).
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:1082
+#: panel/src/views/knowledge/guide.tsx:139
 #: src/panel/public/knowledge-guide.js:16
 #: src/panel/public/logmodel.js:598
 #: src/panel/public/logview.js:276
@@ -3427,6 +3649,7 @@ msgstr ""
 msgid "Nothing done yet."
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:467
 #: src/panel/public/knowledge-guide.js:194
 msgid "Nothing found"
 msgstr ""
@@ -3440,10 +3663,12 @@ msgstr ""
 msgid "Nothing logged yet"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:251
 #: src/panel/public/page-knowledge.js:329
 msgid "Nothing matches this filter"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:251
 #: src/panel/public/page-knowledge.js:329
 msgid "Nothing recorded yet"
 msgstr ""
@@ -3477,6 +3702,7 @@ msgstr ""
 msgid "Now: nobody is around, and it has gone offline by itself."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:95
 #: src/panel/public/knowledge-methods.js:15
 msgid "Nugget"
 msgstr ""
@@ -3524,6 +3750,7 @@ msgstr ""
 msgid "One extra step given after the per-turn step limit: on the talk line only say and whisper run (what it writes is shown only to you); the work line and helpers cannot call tools. The turn ends after this step"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:226
 #: src/panel/public/knowledge-methods.js:75
 msgid "One of the methods is no longer in the current recipe book"
 msgstr ""
@@ -3532,6 +3759,7 @@ msgstr ""
 msgid "One part was not written"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:739
 #: src/panel/public/knowledge-methods.js:333
 msgid "One per line, by recipe page name."
 msgstr ""
@@ -3550,6 +3778,7 @@ msgstr ""
 msgid "Only for this browser. Changing it reloads the page."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:680
 #: src/panel/public/knowledge-methods.js:308
 msgid "Only for which material"
 msgstr ""
@@ -3563,6 +3792,7 @@ msgstr ""
 msgid "Only layer {{layer}} of {{layers}}"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:793
 #: src/panel/public/knowledge-methods.js:360
 msgid "Only makes steel plates"
 msgstr ""
@@ -3572,11 +3802,13 @@ msgid "Only this layer"
 msgstr ""
 
 #. Keep the placeholders: {{way}}
+#: panel/src/views/knowledge/methods.tsx:727
 #: src/panel/public/knowledge-methods.js:322
 msgid "Only when the recipe for {{way}} needs no tools"
 msgstr ""
 
 #. Keep the placeholders: {{way}}
+#: panel/src/views/knowledge/methods.tsx:425
 #: src/panel/public/knowledge-methods.js:232
 msgid "Only when {{way}} needs no tools"
 msgstr ""
@@ -3607,6 +3839,7 @@ msgstr ""
 msgid "Opened"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:287
 #: src/panel/public/page-knowledge.js:330
 msgid "Opening one counts as seeing it; the number in the navigation is how many have not been seen yet."
 msgstr ""
@@ -3615,6 +3848,9 @@ msgstr ""
 msgid "Option"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:795
+#: panel/src/views/knowledge/methods.tsx:798
+#: panel/src/views/knowledge/methods.tsx:801
 #: src/panel/public/knowledge-methods.js:367
 #: src/panel/public/knowledge-methods.js:368
 #: src/panel/public/knowledge-methods.js:369
@@ -3625,10 +3861,12 @@ msgstr ""
 msgid "Optional; when empty, the model name is shown"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:78
 #: src/panel/public/knowledge-production.js:14
 msgid "Original plan"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:62
 #: src/panel/public/page-knowledge.js:210
 msgid "Other"
 msgstr ""
@@ -3641,10 +3879,12 @@ msgstr ""
 msgid "Outage"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:799
 #: src/panel/public/knowledge-methods.js:362
 msgid "Output chest"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:798
 #: src/panel/public/knowledge-methods.js:368
 msgid "Output container (x y z)"
 msgstr ""
@@ -3670,6 +3910,7 @@ msgstr ""
 msgid "Output tokens"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:165
 #: src/panel/public/knowledge-methods.js:37
 msgid "Overall order"
 msgstr ""
@@ -3688,6 +3929,7 @@ msgstr ""
 msgid "Pages"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:478
 #: src/panel/public/knowledge-guide.js:202
 msgid "Pages found"
 msgstr ""
@@ -3740,6 +3982,7 @@ msgstr ""
 msgid "Picture of {{title}}"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:102
 #: src/panel/public/knowledge-methods.js:16
 msgid "Pipe"
 msgstr ""
@@ -3756,6 +3999,7 @@ msgstr ""
 msgid "Place by hand"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:71
 #: src/panel/public/knowledge-methods.js:12
 msgid "Plate"
 msgstr ""
@@ -3780,10 +4024,12 @@ msgstr ""
 msgid "Position"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:642
 #: src/panel/public/knowledge-guide.js:274
 msgid "Position in the contents"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:261
 #: src/panel/public/knowledge-production.js:71
 msgid "Previous"
 msgstr ""
@@ -3792,6 +4038,8 @@ msgstr ""
 msgid "Previous step"
 msgstr ""
 
+#: panel/src/views/knowledge/page.tsx:27
+#: panel/src/views/knowledge/production.tsx:452
 #: src/panel/public/knowledge-production.js:82
 #: src/panel/public/page-knowledge.js:18
 msgid "Production planning"
@@ -3879,6 +4127,7 @@ msgstr ""
 msgid "Read again"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:663
 #: src/panel/public/knowledge-guide.js:263
 msgid "Read in Chinese"
 msgstr ""
@@ -3888,6 +4137,7 @@ msgstr ""
 msgid "Read it again when the schematic has changed in the game"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:663
 #: src/panel/public/knowledge-guide.js:263
 msgid "Read the English original"
 msgstr ""
@@ -3900,6 +4150,7 @@ msgstr ""
 msgid "Reason"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:512
 #: src/panel/public/knowledge-methods.js:191
 msgid "Reason: "
 msgstr ""
@@ -3916,36 +4167,45 @@ msgstr ""
 msgid "Recently finished tasks"
 msgstr ""
 
+#: panel/src/lib/markdown.ts:474
 #: src/panel/public/markdown.js:400
 msgid "Recipe"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:453
+#: panel/src/views/knowledge/methods.tsx:782
 #: src/panel/public/knowledge-methods.js:247
 #: src/panel/public/knowledge-methods.js:343
 msgid "Recipe number"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:76
 #: src/panel/public/knowledge-production.js:13
 msgid "Recipe sources"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:857
 #: src/panel/public/knowledge-methods.js:379
 msgid "Record it"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/knowledge/methods.tsx:926
 #: src/panel/public/knowledge-methods.js:129
 msgid "Records of how this base makes things: what you taught it and what it decided itself, {{n}} in all. It follows them when working out how much material a thing needs (what plates are made with, what is taken ready-made instead of being made, which recipe steel rods use, which machine is dedicated to what), and it also sees the relevant entry when looking up methods or machines. Entries added or changed here count as set by you, and the next use follows the new version."
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:454
 #: src/panel/public/knowledge-production.js:82
 msgid "Refresh"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:184
 #: src/panel/public/page-knowledge.js:280
 msgid "Related tasks"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:57
 #: src/panel/public/knowledge-production.js:6
 msgid "Relies on supply or discharge outside the graph"
 msgstr ""
@@ -3972,6 +4232,7 @@ msgid ""
 msgstr ""
 
 #. Keep the placeholders: {{summary}}
+#: panel/src/views/knowledge/methods.tsx:529
 #: src/panel/public/knowledge-methods.js:180
 msgid ""
 "Remove this entry from the base methods?\n"
@@ -3985,11 +4246,13 @@ msgid ""
 "{{note}}"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:533
 #: src/panel/public/knowledge-methods.js:181
 #: src/panel/public/page-settings.js:1147
 msgid "Removed"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:538
 #: src/panel/public/knowledge-methods.js:179
 #: src/panel/public/todo.js:96
 msgid "Remove…"
@@ -4041,16 +4304,19 @@ msgstr ""
 msgid "Request failed ({{status}})"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:206
 #: src/panel/public/page-knowledge.js:161
 #: src/panel/public/page-settings.js:740
 msgid "Restore default"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/knowledge/manuals.tsx:197
 #: src/panel/public/page-knowledge.js:162
 msgid "Restore the manual \"{{name}}\" to the default? Your changes will be lost."
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:201
 #: src/panel/public/page-knowledge.js:164
 msgid "Restored the default"
 msgstr ""
@@ -4082,10 +4348,12 @@ msgstr ""
 msgid "Returned an error"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:80
 #: src/panel/public/knowledge-methods.js:13
 msgid "Ring"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:76
 #: src/panel/public/knowledge-methods.js:13
 msgid "Rod"
 msgstr ""
@@ -4095,10 +4363,12 @@ msgstr ""
 msgid "Rotate"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:82
 #: src/panel/public/knowledge-methods.js:13
 msgid "Rotor"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:81
 #: src/panel/public/knowledge-methods.js:13
 msgid "Round"
 msgstr ""
@@ -4153,10 +4423,12 @@ msgstr ""
 msgid "Running for"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:68
 #: src/panel/public/knowledge-production.js:11
 msgid "Running power and steam"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:145
 #: src/panel/public/knowledge-production.js:36
 msgid "Running power, steam and upstream fields"
 msgstr ""
@@ -4195,11 +4467,13 @@ msgid "Same as the talk line ({{provider}} / {{model}})"
 msgstr ""
 
 #. Keep the placeholders: {{over}} {{use}}
+#: panel/src/views/knowledge/methods.tsx:291
 #: src/panel/public/knowledge-methods.js:272
 msgid "Same materials: use {{use}}, not {{over}}"
 msgstr ""
 
 #. Keep the placeholders: {{over}} {{use}}
+#: panel/src/views/knowledge/methods.tsx:290
 #: src/panel/public/knowledge-methods.js:272
 msgid "Same materials: use {{use}}, not {{over}} (only when {{use}} needs no tools)"
 msgstr ""
@@ -4208,6 +4482,9 @@ msgstr ""
 msgid "Same spot"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:164
+#: panel/src/views/knowledge/memory.tsx:73
+#: panel/src/views/knowledge/methods.tsx:857
 #: src/panel/public/knowledge-methods.js:379
 #: src/panel/public/page-knowledge.js:47
 #: src/panel/public/page-knowledge.js:117
@@ -4227,6 +4504,7 @@ msgstr ""
 msgid "Save and reconnect"
 msgstr ""
 
+#: panel/src/views/knowledge/memory.tsx:67
 #: src/panel/public/page-knowledge.js:48
 #: src/panel/public/page-settings.js:234
 #: src/panel/public/page-settings.js:296
@@ -4252,6 +4530,7 @@ msgstr ""
 msgid "Saved; takes effect now"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:89
 #: src/panel/public/page-knowledge.js:128
 msgid "Saved; the next time it reads this manual it gets the new version"
 msgstr ""
@@ -4297,6 +4576,7 @@ msgstr ""
 msgid "Schematics on the server ({{n}})"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:78
 #: src/panel/public/knowledge-methods.js:13
 msgid "Screw"
 msgstr ""
@@ -4311,22 +4591,27 @@ msgstr ""
 msgid "Search multiblock machines"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:957
 #: src/panel/public/knowledge-methods.js:117
 msgid "Search the base methods"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:571
 #: src/panel/public/knowledge-guide.js:177
 msgid "Search the guide"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:956
 #: src/panel/public/knowledge-methods.js:117
 msgid "Search: methods, parts, things, coordinates, reasons…"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:570
 #: src/panel/public/knowledge-guide.js:177
 msgid "Search: separate words with spaces"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:685
 #: src/panel/public/knowledge-guide.js:289
 msgid "Sections of this page"
 msgstr ""
@@ -4335,6 +4620,7 @@ msgstr ""
 msgid "See everything on the Chat page"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:64
 #: src/panel/public/page-knowledge.js:211
 msgid "Seen, not handled"
 msgstr ""
@@ -4369,6 +4655,8 @@ msgstr ""
 msgid "Set ({{masked}}); leave empty to keep it"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:506
+#: panel/src/views/knowledge/methods.tsx:946
 #: src/panel/public/knowledge-methods.js:108
 #: src/panel/public/knowledge-methods.js:189
 msgid "Set by itself"
@@ -4382,6 +4670,8 @@ msgstr ""
 msgid "Set by the work line"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:506
+#: panel/src/views/knowledge/methods.tsx:945
 #: src/panel/public/knowledge-methods.js:107
 #: src/panel/public/knowledge-methods.js:189
 msgid "Set by you"
@@ -4404,14 +4694,17 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:139
 #: src/panel/public/knowledge-production.js:34
 msgid "Shared machines, rounded to whole machines on their combined load"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:421
 #: src/panel/public/knowledge-production.js:99
 msgid "She can build the graph and calculate straight from the local recipes; she needs neither the game client nor a plan imported by the owner."
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:71
 #: src/panel/public/knowledge-production.js:11
 msgid "Shortages"
 msgstr ""
@@ -4425,10 +4718,12 @@ msgstr ""
 msgid "Show steps"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:157
 #: src/panel/public/page-knowledge.js:145
 msgid "Show the default content"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:218
 #: src/panel/public/page-knowledge.js:178
 msgid "Show the default content (before your changes)"
 msgstr ""
@@ -4457,22 +4752,27 @@ msgstr ""
 msgid "Sleep"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:84
 #: src/panel/public/knowledge-methods.js:13
 msgid "Small gear"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:93
 #: src/panel/public/knowledge-methods.js:15
 msgid "Small pile of dust"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:101
 #: src/panel/public/knowledge-methods.js:16
 msgid "Small pipe"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:86
 #: src/panel/public/knowledge-methods.js:14
 msgid "Small spring"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:227
 #: src/panel/public/knowledge-methods.js:76
 msgid "Some of the methods are no longer in the current recipe book"
 msgstr ""
@@ -4495,15 +4795,18 @@ msgstr ""
 msgid "Southwest"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:168
 #: src/panel/public/knowledge-methods.js:38
 msgid "Specific things"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:85
 #: src/panel/public/knowledge-methods.js:14
 msgid "Spring"
 msgstr ""
 
 #. Keep the placeholders: {{what}}
+#: panel/src/views/knowledge/methods.tsx:234
 #: src/panel/public/knowledge-methods.js:79
 msgid "Stale: {{what}}"
 msgstr ""
@@ -4512,6 +4815,7 @@ msgstr ""
 msgid "State"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:284
 #: src/panel/public/knowledge-production.js:117
 msgid "Static analysis"
 msgstr ""
@@ -4623,6 +4927,7 @@ msgstr ""
 msgid "Stops it and cancels the task it is doing; the model is woken to see the result"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:96
 #: src/panel/public/knowledge-methods.js:15
 msgid "Storage block"
 msgstr ""
@@ -4632,6 +4937,7 @@ msgstr ""
 msgid "Store items"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:697
 #: src/panel/public/knowledge-guide.js:292
 msgid "Subpages"
 msgstr ""
@@ -4644,6 +4950,7 @@ msgstr ""
 msgid "Summary shown to the model at the end"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:75
 #: src/panel/public/knowledge-methods.js:12
 msgid "Superdense plate"
 msgstr ""
@@ -4685,6 +4992,7 @@ msgstr ""
 msgid "Take {{name}} offline? The task it is doing will be interrupted."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:153
 #: src/panel/public/knowledge-methods.js:35
 msgid "Taken ready-made"
 msgstr ""
@@ -4732,10 +5040,12 @@ msgstr ""
 msgid "Talking and working are one line for now"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:69
 #: src/panel/public/knowledge-production.js:11
 msgid "Targets"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:58
 #: src/panel/public/knowledge-production.js:6
 msgid "Targets or constraints not met"
 msgstr ""
@@ -4790,6 +5100,7 @@ msgstr ""
 msgid "That's the start: older entries have expired and been deleted (they are kept for 14 days)."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:777
 #: src/panel/public/knowledge-methods.js:355
 msgid "The #number before each recipe when it looks up methods (as find_recipes gives it). Numbers change when the recipe book is re-exported; what is recorded is what the recipe looks like."
 msgstr ""
@@ -4821,6 +5132,7 @@ msgstr ""
 msgid "The End"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:458
 #: src/panel/public/knowledge-production.js:83
 msgid "The analyses she left after building the graph, calculating and revising on her own; you do not have to draw anything first. The upstream English plans and results are kept as they are. These are static predictions, not construction drawings, and they do not prove that the machines, stock, power or piping on site are already enough."
 msgstr ""
@@ -4830,11 +5142,13 @@ msgstr ""
 msgid "The arguments and results of every step are in this run's block on the {{link}} (open “Every step”)."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:907
 #: src/panel/public/knowledge-methods.js:99
 #: src/panel/public/page-todo.js:26
 msgid "The backend does not provide this store."
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:139
 #: src/panel/public/page-knowledge.js:109
 msgid "The body, written for it to read. Markdown works."
 msgstr ""
@@ -4870,15 +5184,18 @@ msgstr ""
 msgid "The draft it made before writing the note"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:765
 #: src/panel/public/knowledge-methods.js:345
 msgid "The fluid registry name (the one in brackets), or its name."
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:206
 #: src/panel/public/knowledge-production.js:52
 msgid "The full upstream parameters are still in the analysis record."
 msgstr ""
 
 #. Keep the placeholders: {{path}}
+#: panel/src/views/knowledge/guide.tsx:235
 #: src/panel/public/knowledge-guide.js:92
 msgid "The guide has no such page ({{path}})"
 msgstr ""
@@ -4889,6 +5206,7 @@ msgid "The host it connects to is {{host}}; it can only be changed in config.jso
 msgstr ""
 
 #. Keep the placeholders: {{books}} {{pages}}
+#: panel/src/views/knowledge/guide.tsx:761
 #: src/panel/public/knowledge-guide.js:159
 msgid "The in-game guide bundled with the modpack (the book a player opens with G in the game): {{books}}, {{pages}}. This is the text the brain renders it into, the same as what it reads with read_guide: items are written as \"name [id]\", and pictures, recipe boxes and 3D scenes are one sentence of description each."
 msgstr ""
@@ -4897,11 +5215,13 @@ msgstr ""
 msgid "The last text the model wrote in this turn"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:192
 #: src/panel/public/page-knowledge.js:283
 msgid "The last tool call before this was recorded"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/knowledge/feedback.tsx:193
 #: src/panel/public/page-knowledge.js:283
 msgid "The last {{n}} tool calls before this was recorded"
 msgstr ""
@@ -4934,11 +5254,13 @@ msgstr ""
 msgid "The model was last called at {{time}}."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:721
 #: src/panel/public/knowledge-methods.js:327
 msgid "The name of the other method."
 msgstr ""
 
 #. Keep the placeholders: {{recipe}} {{ref}}
+#: panel/src/views/knowledge/methods.tsx:776
 #: src/panel/public/knowledge-methods.js:355
 msgid "The old one (#{{ref}}) can no longer be found: {{recipe}}. Use the current number."
 msgstr ""
@@ -4952,6 +5274,7 @@ msgstr ""
 msgid "The owner's own words, position and pointing, attached as-is by the program"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:919
 #: src/panel/public/knowledge-methods.js:126
 msgid "The panel does not know this kind yet: it is listed as the brain gives it and can only be removed."
 msgstr ""
@@ -4960,6 +5283,7 @@ msgstr ""
 msgid "The panel is plain HTTP: fine on a home LAN. To reach it over a network you do not trust, use an SSH tunnel or a reverse proxy with HTTPS; do not expose this port to the internet."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:677
 #: src/panel/public/knowledge-methods.js:307
 msgid "The part of an ore dictionary name before the material: the plate in plateSteel, stick, screw, wireGt01."
 msgstr ""
@@ -5006,11 +5330,13 @@ msgstr ""
 msgid "The progress the body reports has stayed at the same number"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:718
 #: src/panel/public/knowledge-methods.js:326
 msgid "The recipe page name, as in NEI."
 msgstr ""
 
 #. Keep the placeholders: {{examples}}
+#: panel/src/views/knowledge/methods.tsx:689
 #: src/panel/public/knowledge-methods.js:309
 msgid "The recipe page name, as in NEI: {{examples}}…"
 msgstr ""
@@ -5019,6 +5345,7 @@ msgstr ""
 msgid "The records of this run are gone (only the last 300 runs are kept)"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:682
 #: src/panel/public/knowledge-methods.js:308
 msgid "The second half of the ore dictionary name, such as Steel. Leave it empty for the whole class."
 msgstr ""
@@ -5034,6 +5361,7 @@ msgstr ""
 msgid "The server this panel is connected to (change its name under “Settings → Player”)"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:178
 #: src/panel/public/page-knowledge.js:275
 msgid "The situation at the time (attached by the brain automatically)"
 msgstr ""
@@ -5080,6 +5408,7 @@ msgstr ""
 msgid "The two new passwords do not match"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:303
 #: src/panel/public/knowledge-production.js:124
 msgid "The upstream solver used supply or discharge from outside the graph. Reaching the target numbers does not mean the supply and the byproducts are taken care of; see the external inputs, shortages and diagnostics."
 msgstr ""
@@ -5103,10 +5432,12 @@ msgstr ""
 msgid "There is already an image called \"{{name}}\". Overwrite it with this one?"
 msgstr ""
 
+#: panel/src/views/knowledge/memory.tsx:108
 #: src/panel/public/page-knowledge.js:70
 msgid "These are the notes it keeps for itself, and it sees them every turn (hence the limit on their total length, set in \"Settings → Limits\"). You can edit them directly too; changing a key renames the note."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:154
 #: src/panel/public/knowledge-methods.js:35
 msgid "These are used as they are and not made from below: working out materials stops at them and does not expand their ingredients. It can be a class of parts (an ore dictionary prefix: ingot is every ingot), an ore dictionary name (ingotSteel), or one item."
 msgstr ""
@@ -5148,18 +5479,22 @@ msgstr ""
 msgid "This block is not in the color table; the color only tells it apart"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:617
 #: src/panel/public/knowledge-guide.js:183
 msgid "This book"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:501
 #: src/panel/public/knowledge-guide.js:223
 msgid "This book is empty"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:907
 #: src/panel/public/knowledge-methods.js:99
 msgid "This brain has no base methods"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:753
 #: src/panel/public/knowledge-guide.js:154
 msgid "This brain has no in-game guide data"
 msgstr ""
@@ -5187,6 +5522,7 @@ msgstr ""
 msgid "This interface has no slots of its own."
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:150
 #: src/panel/public/page-knowledge.js:144
 msgid "This is a default manual shipped with the program. Once you save, it uses your edited copy; to switch back, click \"Restore default\" on this manual."
 msgstr ""
@@ -5196,6 +5532,7 @@ msgstr ""
 msgid "This is a sketch drawn by block color, not how it looks in the game: no textures, and stairs, fences and the like are just drawn smaller. It sees this kind of picture too (when its model can see images)."
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:119
 #: src/panel/public/knowledge-production.js:29
 msgid "This is empty when the calculation failed, no node runs, or paging has reached the end."
 msgstr ""
@@ -5212,6 +5549,7 @@ msgstr ""
 msgid "This line was said by the program for it; the model did not write it"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:225
 #: src/panel/public/knowledge-methods.js:74
 msgid "This method is no longer in the current recipe book"
 msgstr ""
@@ -5220,10 +5558,12 @@ msgstr ""
 msgid "This model can see pictures"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:670
 #: src/panel/public/knowledge-guide.js:281
 msgid "This page covers: "
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:541
 #: src/panel/public/knowledge-guide.js:246
 msgid "This page is only in English"
 msgstr ""
@@ -5249,6 +5589,7 @@ msgstr ""
 msgid "This provider has no models yet."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:224
 #: src/panel/public/knowledge-methods.js:73
 msgid "This recipe is no longer in the recipe book"
 msgstr ""
@@ -5259,6 +5600,7 @@ msgstr ""
 msgid "This schematic is {{x}} cells east–west and {{z}} cells north–south, and at most {{maxSide}} per side can be viewed at once. This is the part x {{x1}}–{{x2}}, y {{y1}}–{{y2}}, z {{z1}}–{{z2}} (counted from 0 at the lowest corner of the schematic). The blocks and counts below are for this part only."
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:129
 #: src/panel/public/page-knowledge.js:141
 msgid "This sentence always appears in the manual index it is given, and it decides from it whether to open this manual."
 msgstr ""
@@ -5315,14 +5657,17 @@ msgstr ""
 msgid "Timeout (seconds)"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:94
 #: src/panel/public/knowledge-methods.js:15
 msgid "Tiny pile of dust"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:100
 #: src/panel/public/knowledge-methods.js:16
 msgid "Tiny pipe"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:140
 #: src/panel/public/knowledge-guide.js:16
 msgid "Tip"
 msgstr ""
@@ -5370,6 +5715,7 @@ msgstr ""
 msgid "Tool call"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:59
 #: src/panel/public/page-knowledge.js:210
 msgid "Tool problem"
 msgstr ""
@@ -5379,6 +5725,7 @@ msgstr ""
 msgid "Tool results cut: {{results}}; stale state blocks removed: {{states}}; history {{before}} → {{after}} characters"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:730
 #: src/panel/public/knowledge-methods.js:328
 msgid "Tools are things like hammers, files and wrenches that are not used up. When this is checked, the entry does not count when the one used needs tools."
 msgstr ""
@@ -5413,6 +5760,7 @@ msgstr ""
 msgid "Trigger"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:73
 #: src/panel/public/knowledge-methods.js:12
 msgid "Triple plate"
 msgstr ""
@@ -5422,18 +5770,22 @@ msgstr ""
 msgid "Try again"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:252
 #: src/panel/public/page-knowledge.js:329
 msgid "Try another filter."
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:467
 #: src/panel/public/knowledge-guide.js:194
 msgid "Try other words, or search \"All books\"."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:105
 #: src/panel/public/knowledge-methods.js:16
 msgid "Turbine blade"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:183
 #: src/panel/public/page-knowledge.js:279
 msgid "Turn"
 msgstr ""
@@ -5471,6 +5823,7 @@ msgstr ""
 msgid "Unknown dimension"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:290
 #: src/panel/public/knowledge-production.js:119
 msgid "Unmet targets / shortage records"
 msgstr ""
@@ -5513,6 +5866,7 @@ msgid "Up to {{max}} at once · up to {{steps}} steps each"
 msgstr ""
 
 #. Keep the placeholders: {{when}}
+#: panel/src/views/knowledge/memory.tsx:58
 #: src/panel/public/page-knowledge.js:58
 msgid "Updated {{when}}"
 msgstr ""
@@ -5576,15 +5930,18 @@ msgstr ""
 msgid "Uploaded {{name}} ({{size}}, {{n}} blocks)"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:77
 #: src/panel/public/knowledge-production.js:13
 msgid "Upstream nodes"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:175
 #: src/panel/public/knowledge-production.js:45
 msgid "Upstream parameters"
 msgstr ""
 
 #. Keep the placeholders: {{total}}
+#: panel/src/views/knowledge/production.tsx:164
 #: src/panel/public/knowledge-production.js:43
 msgid "Upstream total EU/t: {{total}} (in Build mode, the nameplate value); the actual average and the full-speed demand of whole machines are listed separately."
 msgstr ""
@@ -5602,6 +5959,7 @@ msgstr ""
 msgid "Use this"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:718
 #: src/panel/public/knowledge-methods.js:326
 msgid "Use this one"
 msgstr ""
@@ -5624,6 +5982,7 @@ msgstr ""
 msgid "Using the default prompt"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:182
 #: src/panel/public/page-knowledge.js:278
 msgid "Versions"
 msgstr ""
@@ -5650,6 +6009,7 @@ msgstr ""
 msgid "View this part"
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:197
 #: src/panel/public/knowledge-production.js:51
 msgid "Voltage, amperage and machine type conditions"
 msgstr ""
@@ -5728,6 +6088,7 @@ msgstr ""
 msgid "Wants to call tools"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:142
 #: src/panel/public/knowledge-guide.js:16
 msgid "Warning"
 msgstr ""
@@ -5742,14 +6103,17 @@ msgstr ""
 msgid "West"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:176
 #: src/panel/public/knowledge-methods.js:39
 msgid "What a machine is dedicated to, where its input and output chests are, and what about it to leave alone."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:801
 #: src/panel/public/knowledge-methods.js:369
 msgid "What about it to leave alone"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:176
 #: src/panel/public/page-knowledge.js:273
 msgid "What happened"
 msgstr ""
@@ -5758,6 +6122,7 @@ msgstr ""
 msgid "What has been handed down and is still left. Both lines share this list with you: the talk line and the work line both add, change and check off items, and so can you. When there are open items and the work line is idle, it is woken up to do them. Changes made here count as yours."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:792
 #: src/panel/public/knowledge-methods.js:366
 msgid "What it is dedicated to"
 msgstr ""
@@ -5773,6 +6138,7 @@ msgid "What it is waiting on"
 msgstr ""
 
 #. Keep the placeholders: {{total}} {{unread}}
+#: panel/src/views/knowledge/feedback.tsx:218
 #: src/panel/public/page-knowledge.js:324
 msgid "What it noted down here by itself when something seemed wrong while it worked: no suitable tool, a wrong tool result, a manual that does not match reality, something you asked for that it cannot do. Recording the same problem again within a day only adds to its count. {{total}} in all, {{unread}} not seen yet."
 msgstr ""
@@ -5781,10 +6147,12 @@ msgstr ""
 msgid "What it remembers"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:175
 #: src/panel/public/page-knowledge.js:272
 msgid "What it was trying to do"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:177
 #: src/panel/public/page-knowledge.js:274
 msgid "What it wishes it had"
 msgstr ""
@@ -5806,6 +6174,7 @@ msgstr ""
 msgid "What to do"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:705
 #: src/panel/public/knowledge-methods.js:315
 msgid "What to take ready-made"
 msgstr ""
@@ -5818,6 +6187,7 @@ msgstr ""
 msgid "What was said"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:187
 #: src/panel/public/page-knowledge.js:282
 msgid "What woke this turn"
 msgstr ""
@@ -5848,31 +6218,38 @@ msgid "When on: once there have been no real players on the server (other bots d
 msgstr ""
 
 #. Keep the placeholders: {{ref}}
+#: panel/src/views/knowledge/methods.tsx:457
 #: src/panel/public/knowledge-methods.js:248
 msgid "When recorded it was #{{ref}}: "
 msgstr ""
 
 #. Keep the placeholders: {{way}}
+#: panel/src/views/knowledge/methods.tsx:423
 #: src/panel/public/knowledge-methods.js:232
 msgid "When the {{way}} recipe needs tools (hammers, files and the like), this does not count and the other rules apply"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:119
 #: src/panel/public/page-knowledge.js:141
 msgid "When to read this manual (one sentence)"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:211
 #: src/panel/public/page-knowledge.js:175
 msgid "When to read: "
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:160
 #: src/panel/public/knowledge-methods.js:36
 msgid "When two cost the same"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:789
 #: src/panel/public/knowledge-methods.js:365
 msgid "Where the machine is (x y z)"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:610
 #: src/panel/public/knowledge-guide.js:183
 msgid "Where to search"
 msgstr ""
@@ -5881,10 +6258,12 @@ msgstr ""
 msgid "Which"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:590
 #: src/panel/public/knowledge-guide.js:171
 msgid "Which book"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:673
 #: src/panel/public/knowledge-methods.js:307
 msgid "Which class of parts (ore dictionary prefix)"
 msgstr ""
@@ -5898,14 +6277,17 @@ msgstr ""
 msgid "Which layer to view"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:687
 #: src/panel/public/knowledge-methods.js:309
 msgid "Which method"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:161
 #: src/panel/public/knowledge-methods.js:36
 msgid "Which method to use when two methods make the same thing from the same materials (tools do not count as materials). It can be limited to when the one used needs no tools."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:165
 #: src/panel/public/knowledge-methods.js:37
 msgid "Which methods come first when no more specific rule applies. There is only one of these."
 msgstr ""
@@ -5922,10 +6304,12 @@ msgstr ""
 msgid "Which model it uses"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:772
 #: src/panel/public/knowledge-methods.js:355
 msgid "Which recipe (number)"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:169
 #: src/panel/public/knowledge-methods.js:38
 msgid "Which recipe to use for a thing. Recipe numbers change when the recipe book is re-exported, so it records what the recipe looks like and matches it back to the current number when it is used; ones that no longer match are marked stale."
 msgstr ""
@@ -5961,6 +6345,7 @@ msgstr ""
 msgid "Whispered to {{player}} in the game: only they see it"
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:181
 #: src/panel/public/page-knowledge.js:277
 msgid "Who"
 msgstr ""
@@ -5970,14 +6355,17 @@ msgstr ""
 msgid "Who it is, how it talks, its boundaries. The work line does not talk to players and has no use for this part. How to do each kind of job goes in “Knowledge → Manuals”. {{name}} in the prompt is replaced with its name."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:950
 #: src/panel/public/knowledge-methods.js:115
 msgid "Who set it"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:837
 #: src/panel/public/knowledge-methods.js:386
 msgid "Why"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:847
 #: src/panel/public/knowledge-methods.js:294
 msgid "Why it is set this way (one sentence; it can see this)"
 msgstr ""
@@ -5989,6 +6377,7 @@ msgid "Wider than {{maxSide}} cells; click \"View\" to see it part by part"
 msgstr ""
 
 #. Keep the placeholders: {{over}} {{use}}
+#: panel/src/views/knowledge/methods.tsx:416
 #: src/panel/public/knowledge-methods.js:231
 msgid "With the same materials, use {{use}}, not {{over}}"
 msgstr ""
@@ -6049,10 +6438,12 @@ msgstr ""
 msgid "Wrap-up"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:265
 #: src/panel/public/page-knowledge.js:189
 msgid "Write a new one"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:643
 #: src/panel/public/knowledge-methods.js:375
 msgid "Write coordinates as three integers, for example -510 70 84"
 msgstr ""
@@ -6062,6 +6453,7 @@ msgstr ""
 msgid "Write here only what applies at all times: who it is, how it talks, its boundaries. How to do each kind of job goes in “Knowledge → Manuals”, which it looks up when it does that kind of work. {{name}} in the prompt is replaced with its name; the manual index, name, aliases, owner list and memory are appended by the program, so leave them out."
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:880
 #: src/panel/public/knowledge-methods.js:144
 msgid "Write one"
 msgstr ""
@@ -6082,10 +6474,12 @@ msgstr ""
 msgid "Written and swapped into the history."
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:68
 #: src/panel/public/page-knowledge.js:98
 msgid "Written by it"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:69
 #: src/panel/public/page-knowledge.js:99
 msgid "Written by you"
 msgstr ""
@@ -6127,6 +6521,7 @@ msgstr ""
 msgid "You can ask it to \"design a cute little hut\", or upload an image for it to make pixel art from."
 msgstr ""
 
+#: panel/src/views/knowledge/production.tsx:435
 #: src/panel/public/knowledge-production.js:85
 msgid "You can have her compare different recipes, machine types, output targets and resource constraints. Each calculation saves a new record and never overwrites earlier plans."
 msgstr ""
@@ -6150,6 +6545,7 @@ msgstr ""
 msgid "Your “Go online” and “Go offline” are remembered: when the brain reconnects to the game, it brings it in or not by your last choice. If it is kicked, it only comes back when you click “Go online” here. Going offline through “Automatic presence” below is different: it comes back by itself when someone arrives. By default it is invulnerable and does not lose hunger; with invulnerability off it can get hurt and die, drops items by the server's rules and respawns automatically."
 msgstr ""
 
+#: panel/src/views/knowledge/feedback.tsx:197
 #: src/panel/public/page-knowledge.js:283
 msgid "[error]"
 msgstr ""
@@ -6159,6 +6555,7 @@ msgid "after"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/knowledge/guide.tsx:681
 #: src/panel/public/knowledge-guide.js:286
 msgid "and more, {{n}} in all"
 msgstr ""
@@ -6169,11 +6566,13 @@ msgid "at the limit, wrapping up"
 msgstr ""
 
 #. Keep the placeholders: {{brain}} {{mod}}
+#: panel/src/views/knowledge/feedback.tsx:182
 #: src/panel/public/page-knowledge.js:278
 msgid "brain {{brain}}, mod {{mod}}"
 msgstr ""
 
 #. Keep the placeholders: {{author}}
+#: panel/src/views/knowledge/guide.tsx:667
 #: src/panel/public/knowledge-guide.js:276
 msgid "by {{author}}"
 msgstr ""
@@ -6213,14 +6612,17 @@ msgid "day"
 msgstr ""
 
 #. Keep the placeholders: {{dim}}
+#: panel/src/views/knowledge/methods.tsx:474
 #: src/panel/public/knowledge-methods.js:262
 msgid "dimension {{dim}}"
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:126
 #: src/panel/public/page-knowledge.js:108
 msgid "e.g. Read when looking for where the storage, machines and crafting tables are in the base."
 msgstr ""
 
+#: panel/src/views/knowledge/manuals.tsx:113
 #: src/panel/public/page-knowledge.js:107
 msgid "e.g. base layout"
 msgstr ""
@@ -6250,6 +6652,7 @@ msgstr ""
 msgid "from"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:754
 #: src/panel/public/knowledge-guide.js:154
 msgid "guide.jsonl was not exported to the local packdata (see \"In-game guide\" in docs/PACKDATA.md)."
 msgstr ""
@@ -6291,6 +6694,7 @@ msgstr ""
 msgid "in {{input}} · out {{output}}"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:712
 #: src/panel/public/knowledge-methods.js:314
 msgid "ingot, ingotSteel or minecraft:stone/0"
 msgstr ""
@@ -6404,6 +6808,7 @@ msgstr ""
 msgid "stopped {{n}} helpers"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:400
 #: src/panel/public/knowledge-methods.js:223
 msgid "taken ready-made, not made from its ingredients"
 msgstr ""
@@ -6425,10 +6830,12 @@ msgstr ""
 msgid "the game side gave no size"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:468
 #: src/panel/public/knowledge-guide.js:195
 msgid "the items it covers"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:727
 #: src/panel/public/knowledge-methods.js:322
 msgid "the one used"
 msgstr ""
@@ -6437,10 +6844,12 @@ msgstr ""
 msgid "the same model as the talk line"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:468
 #: src/panel/public/knowledge-guide.js:195
 msgid "the text"
 msgstr ""
 
+#: panel/src/views/knowledge/guide.tsx:468
 #: src/panel/public/knowledge-guide.js:195
 msgid "the title"
 msgstr ""
@@ -6611,6 +7020,7 @@ msgid "{{facts}}."
 msgstr ""
 
 #. Keep the placeholders: {{first}} {{last}} {{total}}
+#: panel/src/views/knowledge/production.tsx:264
 #: src/panel/public/knowledge-production.js:72
 msgid "{{first}}–{{last}} of {{total}}"
 msgstr ""
@@ -6634,6 +7044,7 @@ msgid "{{h}} h {{m}} min"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{type}}
+#: panel/src/views/knowledge/feedback.tsx:123
 #: src/panel/public/page-knowledge.js:244
 msgid "{{id}} ({{type}})"
 msgstr ""
@@ -6645,11 +7056,13 @@ msgid "{{id}} step {{step}}"
 msgstr ""
 
 #. Keep the placeholders: {{category}} {{id}} {{last}} {{n}} {{status}} {{when}}
+#: panel/src/views/knowledge/feedback.tsx:165
 #: src/panel/public/page-knowledge.js:269
 msgid "{{id}} · {{category}} · {{status}} · first recorded {{when}}, {{n}} times in all, most recently {{last}}"
 msgstr ""
 
 #. Keep the placeholders: {{category}} {{id}} {{status}} {{when}}
+#: panel/src/views/knowledge/feedback.tsx:173
 #: src/panel/public/page-knowledge.js:270
 msgid "{{id}} · {{category}} · {{status}} · recorded {{when}}"
 msgstr ""
@@ -6690,6 +7103,7 @@ msgid "{{kind}} ({{name}})"
 msgstr ""
 
 #. Keep the placeholders: {{kind}}
+#: panel/src/views/knowledge/guide.tsx:331
 #: src/panel/public/knowledge-guide.js:361
 msgid "{{kind}} in the game"
 msgstr ""
@@ -6808,6 +7222,7 @@ msgid "{{line}}: {{state}}"
 msgstr ""
 
 #. Keep the placeholders: {{does}} {{machine}} {{pos}}
+#: panel/src/views/knowledge/methods.tsx:295
 #: src/panel/public/knowledge-methods.js:275
 msgid "{{machine}} {{pos}}: {{does}}"
 msgstr ""
@@ -6935,6 +7350,7 @@ msgid "{{n}} blocks visible; too many faces to draw them all, so lower the layer
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/knowledge/guide.tsx:147
 #: src/panel/public/knowledge-guide.js:19
 msgid "{{n}} books"
 msgstr ""
@@ -6954,6 +7370,7 @@ msgid "{{n}} columns are in unloaded chunks and are drawn dark."
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/knowledge/methods.tsx:933
 #: src/panel/public/knowledge-methods.js:130
 msgid "{{n}} entries no longer match"
 msgstr ""
@@ -7045,6 +7462,7 @@ msgid "{{n}} more: {{link}}"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/knowledge/feedback.tsx:277
 #: src/panel/public/page-knowledge.js:329
 msgid "{{n}} older entries are not listed; the export has everything."
 msgstr ""
@@ -7055,6 +7473,7 @@ msgid "{{n}} online"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
+#: panel/src/views/knowledge/guide.tsx:148
 #: src/panel/public/knowledge-guide.js:20
 msgid "{{n}} pages"
 msgstr ""
@@ -7130,6 +7549,7 @@ msgid "{{open}} open · {{waiting}} waiting · {{done}} done"
 msgstr ""
 
 #. Keep the placeholders: {{material}} {{part}} {{way}}
+#: panel/src/views/knowledge/methods.tsx:284
 #: src/panel/public/knowledge-methods.js:270
 msgid "{{part}} ({{material}}) ← {{way}}"
 msgstr ""
@@ -7230,6 +7650,7 @@ msgid "{{s}} s"
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{task}}
+#: panel/src/views/knowledge/feedback.tsx:125
 #: src/panel/public/page-knowledge.js:246
 msgid "{{task}}: {{error}}"
 msgstr ""
@@ -7273,11 +7694,13 @@ msgid "{{time}}, {{type}}: {{text}}"
 msgstr ""
 
 #. Keep the placeholders: {{pages}} {{title}}
+#: panel/src/views/knowledge/guide.tsx:603
 #: src/panel/public/knowledge-guide.js:171
 msgid "{{title}} ({{pages}})"
 msgstr ""
 
 #. Keep the placeholders: {{englishOnly}} {{pages}} {{title}}
+#: panel/src/views/knowledge/guide.tsx:602
 #: src/panel/public/knowledge-guide.js:171
 msgid "{{title}} ({{pages}}, {{englishOnly}} only in English)"
 msgstr ""
@@ -7315,21 +7738,25 @@ msgid "{{turns}} turns, about {{tokens}} tokens"
 msgstr ""
 
 #. Keep the placeholders: {{url}}
+#: panel/src/views/knowledge/guide.tsx:347
 #: src/panel/public/knowledge-guide.js:366
 msgid "{{url}} (opens in a new tab; an external site)"
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{used}}
+#: panel/src/views/knowledge/manuals.tsx:144
 #: src/panel/public/page-knowledge.js:112
 msgid "{{used}} / {{max}} characters"
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{used}}
+#: panel/src/views/knowledge/memory.tsx:103
 #: src/panel/public/page-knowledge.js:68
 msgid "{{used}} / {{max}} characters used"
 msgstr ""
 
 #. Keep the placeholders: {{what}}
+#: panel/src/views/knowledge/methods.tsx:287
 #: src/panel/public/knowledge-methods.js:271
 msgid "{{what}} taken ready-made"
 msgstr ""
