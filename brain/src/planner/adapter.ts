@@ -20,8 +20,19 @@ export function fingerprint(value: unknown): string {
 }
 
 const datasetCache = new Map<string, { stamp: string; digest: string; offsets: Uint32Array; lengths: Uint32Array }>()
-/** Hash the actual files, not the directory name, line ref or translated labels. Recheck stat on every solve. */
+/** Hash the actual files (or SQLite dataset metadata), not the directory name, line ref or translated labels. Recheck stat on every solve. */
 function datasetFingerprint(packdata: PackData): string {
+  if (packdata.recipes?.isSqlite) {
+    const file = path.join(packdata.dir, 'data.sqlite')
+    let stamp = 'missing'
+    try { const s = fs.statSync(file); stamp = `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}` } catch { /* missing */ }
+    const cached = datasetCache.get(packdata.dir)
+    if (cached?.stamp === stamp) return cached.digest
+    const info = packdata.recipes.datasetInfo?.() ?? packdata.datasetInfo ?? {}
+    const digest = fingerprint({ source: 'sqlite', release: info.release, build_key: info.build_key, content_hash: info.content_hash })
+    datasetCache.set(packdata.dir, { stamp, digest, offsets: new Uint32Array(0), lengths: new Uint32Array(0) })
+    return digest
+  }
   const files = ['meta.json', 'handlers.json', 'recipes.jsonl'].map(name => path.join(packdata.dir, name))
   const stamp = files.map(file => {
     try { const s = fs.statSync(file); return `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}` }
@@ -61,6 +72,12 @@ function datasetFingerprint(packdata: PackData): string {
 }
 
 function localSnapshot(packdata: PackData, local: LocalRecipe): LocalRecipeBinding['snapshot'] {
+  if (packdata.recipes?.isSqlite) {
+    const raw = packdata.recipes.rawSnapshot(local.ref)
+    if (!raw) throw new Error(`Local SQLite recipe ref ${local.ref} could not be read.`)
+    const { ref: _ref, ...snapshot } = local
+    return { ...snapshot, raw }
+  }
   datasetFingerprint(packdata)
   const index = datasetCache.get(packdata.dir)!
   const bytes = Buffer.alloc(index.lengths[local.ref] ?? 0)
@@ -80,7 +97,7 @@ function slotInput(slot: RecipeSlot, packdata: PackData): RecipeInput {
   // Native schema requires positive amounts even for tools. One installed item, consumed:false;
   // the exact exported n:0 remains in localSlot and the signed snapshot.
   const base = { kind: 'item' as const, amount: slot.n === 0 ? 1 : slot.n, consumed: slot.n !== 0 }
-  if (slot.kind === 'item') return { ...base, id: itemResourceId(slot.id, slot.meta), displayName: packdata.items?.get(slot.id, slot.meta)?.en ?? slot.id }
+  if (slot.kind === 'item') return { ...base, id: slot.stackKey ?? itemResourceId(slot.id, slot.meta), displayName: packdata.items?.get(slot.id, slot.meta)?.en ?? slot.id }
   return {
     ...base,
     id: slot.kind === 'ore' ? `oredict:${slot.ore}` : `any:${fingerprint({ any: slot.any, more: slot.more })}`,
@@ -121,13 +138,25 @@ function describeOne(packdata: PackData, local: LocalRecipe, options: DescribeOp
   // NeiExport.stack writes name only for a tagged stack whose name differs from the
   // canonical item table. Handler/fluid/item-table names are ordinary labels, not this signal.
   const instanced = [...local.in.filter((s): s is Extract<RecipeSlot, { kind: 'item' }> => s.kind === 'item'), ...local.out].filter(s => {
-    if (!s.name) return false
+    if (!s.name || s.stackKey !== undefined || s.nbt !== undefined) return false
     const known = packdata.items?.get(s.id, s.meta)
     return s.name !== known?.name && s.name !== known?.en
   })
   if (instanced.length) add('error', 'MISSING_ITEM_INSTANCE_DATA', `Exported per-stack names identify NBT-distinct instances but the NBT identity/matching data is absent: ${instanced.map(s => `${itemResourceId(s.id, s.meta)} (${s.name})`).join(', ')}. They cannot be verified as one registry/meta resource. Keep the snapshot; removing metadata.localBinding explicitly declares an unverified assumption instead.`)
   const rawOutputs = Array.isArray(snapshot.raw.out) ? snapshot.raw.out : []
   if (rawOutputs.some(o => !isRecord(o) || typeof o.id !== 'string')) add('error', 'UNSUPPORTED_OUTPUT_VARIANTS', 'Some exported outputs are choice groups rather than concrete stacks. Their full raw data is retained; a native output cannot be guessed.')
+  const extra = local.extra
+  const fusionStartupEu = typeof extra?.fusion_threshold === 'number' && Number.isFinite(extra.fusion_threshold) && extra.fusion_threshold >= 0 ? extra.fusion_threshold : undefined
+  const glassTier = typeof extra?.GLASS === 'number' && Number.isFinite(extra.GLASS) ? extra.GLASS : undefined
+  const requiresCleanroom = extra?.cleanroom === true || extra?.cleanroom === 1
+  const requiresLowGravity = extra?.low_gravity === true || extra?.low_gravity === 1
+  const additionalInfo: string[] = [
+    ...(special !== undefined ? [`Special value: ${special}`] : []),
+    ...(fusionStartupEu !== undefined ? [`Fusion startup EU: ${fusionStartupEu}`] : []),
+    ...(glassTier !== undefined ? [`Glass tier: ${glassTier}`] : []),
+    ...(requiresCleanroom ? ['Requires cleanroom'] : []),
+    ...(requiresLowGravity ? ['Requires low gravity'] : []),
+  ]
   const recipe: Recipe = {
     id, name: `${map?.name ?? local.handler.key} / ${digest.slice(0, 12)}`,
     kind: local.handler.gregtech ? 'gregtech_machine' : 'unknown',
@@ -137,13 +166,24 @@ function describeOne(packdata: PackData, local: LocalRecipe, options: DescribeOp
     outputs: [...local.out.map((stack, index) => {
       const raw = rawOutputs[index]
       const chance = isRecord(raw) && typeof raw.chance === 'number' ? raw.chance : stack.chance
-      return { kind: 'item' as const, id: itemResourceId(stack.id, stack.meta), amount: stack.n,
+      return { kind: 'item' as const, id: stack.stackKey ?? itemResourceId(stack.id, stack.meta), amount: stack.n,
         displayName: packdata.items?.get(stack.id, stack.meta)?.en ?? stack.id, ...(chance !== undefined ? { chance } : {}) }
     }),
     ...local.fout.map(fluid => ({ kind: 'fluid' as const, id: fluid.f, amount: fluid.mb, displayName: fluid.f }))],
-    ...(special !== undefined ? { specialValue: special, nei: { additionalInfo: [`Special value: ${special}`] } } : {}),
-    source: { recipeMap: map?.name ?? local.handler.key, rawRecipeId: String(ref), sourceIdentifier: local.handler.key, exporter: 'unknown' },
-    metadata: { localHandler: local.handler.key, localFake: local.fake === true },
+    ...(special !== undefined ? { specialValue: special } : {}),
+    ...(additionalInfo.length > 0 || requiresCleanroom || requiresLowGravity ? { nei: {
+      ...(additionalInfo.length > 0 ? { additionalInfo } : {}),
+      ...(requiresCleanroom ? { requiresCleanroom: true } : {}),
+      ...(requiresLowGravity ? { requiresLowGravity: true } : {}),
+    } } : {}),
+    source: { recipeMap: map?.name ?? local.handler.key, rawRecipeId: local.key ?? String(ref), sourceIdentifier: local.handler.key, exporter: 'unknown' },
+    metadata: {
+      localHandler: local.handler.key,
+      localFake: local.fake === true,
+      ...(extra ? { extra } : {}),
+      ...(fusionStartupEu !== undefined ? { fusionStartupEu } : {}),
+      ...(glassTier !== undefined ? { glassTier } : {}),
+    },
   }
   const circuit = local.in.filter((s): s is Extract<RecipeSlot, { kind: 'item' }> => s.kind === 'item' && s.id === CIRCUIT_ID && s.n === 0)
   if (circuit.length === 1) recipe.programmedCircuit = String(circuit[0].meta)
@@ -160,7 +200,16 @@ function describeOne(packdata: PackData, local: LocalRecipe, options: DescribeOp
   ports.forEach(port => { port.localSlot = port.side === 'input' ? [...local.in, ...local.fin][port.index] : [...local.out, ...local.fout][port.index] })
   if (new Set(ports.map(p => p.handle)).size !== ports.length) add('info', 'AGGREGATED_PORTS', 'Native flow rows aggregate slots with the same kind/id. Repeated handles below deliberately name the same summed row; original slot indices remain in the snapshot.')
   add('info', 'STATIC_MACHINE_DEFAULTS', 'Machine/config defaults are the original planner defaults, not machines, hatches, coils or supplies observed in the world.')
-  const binding: LocalRecipeBinding = { version: 1, ref, fingerprint: digest, datasetFingerprint: dataset, catalogVersion: CATALOG_VERSION, snapshot, nativeFingerprint: nativeFingerprint(recipe) }
+  const binding: LocalRecipeBinding = {
+    version: 1,
+    ref,
+    ...(local.key !== undefined ? { recipeKey: local.key } : {}),
+    fingerprint: digest,
+    datasetFingerprint: dataset,
+    catalogVersion: CATALOG_VERSION,
+    snapshot,
+    nativeFingerprint: nativeFingerprint(recipe),
+  }
   recipe.metadata!.localBinding = binding
   const nodeTemplate: FactoryNode = { id: `node-${digest.slice(0, 12)}`, recipeId: id, machineCount: 1, parallel: 1,
     overclockTier: recipe.minimumTier, enabled: true, position: { x: 0, y: 0 }, ...selected?.defaults }
@@ -256,7 +305,9 @@ export function prepareProject(packdata: PackData | undefined, value: unknown, o
       continue
     }
     if (nativeFingerprint(recipe) !== binding.nativeFingerprint || fingerprint(binding.snapshot) !== binding.fingerprint) error('BINDING_CHANGED', `Bound recipe ${recipe.id} was edited. Refresh describe, or remove localBinding to declare an unverified recipe.`)
-    const current = packdata?.recipes?.get(binding.ref)
+    const current = binding.recipeKey && packdata?.recipes?.isSqlite
+      ? packdata.recipes.getByKey(binding.recipeKey)
+      : packdata?.recipes?.get(binding.ref)
     let currentFingerprint: string | undefined
     try { currentFingerprint = current && packdata ? fingerprint(localSnapshot(packdata, current)) : undefined }
     catch { currentFingerprint = undefined }
