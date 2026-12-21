@@ -1,5 +1,5 @@
 // 交接记录在后台写（limits.backgroundCompaction，默认开）：一轮结束时过了阈值就拍一张快照在后台写，这条线照常接下一轮；
-// 写回来以后在下一次调模型之前换进去——写回来的记录 + 快照里没换掉的轮 + 这期间新记进历史的轮。
+// 写回来以后在下一轮开始之前换进去（不在一轮中途换，以免打断提示词缓存）——写回来的记录 + 快照里没换掉的轮 + 这期间新记进历史的轮。
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -129,7 +129,7 @@ describe('在后台写交接记录', () => {
       assert.ok(writing.since >= started && writing.since <= Date.now())
       const begun = logOf(h, line).filter((text) => text.includes('开始在后台'))
       assert.equal(begun.length, 1)
-      assert.match(begun[0]!, new RegExp(`^历史超过了阈值（上下文约 \\d+ token）：开始在后台把较早的 ${writing.turns} 轮（第 ${writing.from} 轮到第 ${writing.to} 轮）写成交接记录，这条线照常接着跑。写回来以后在下一次调模型之前换进去，第 ${upTo} 轮以后的轮原样接在后面。$`))
+      assert.match(begun[0]!, new RegExp(`^历史超过了阈值（上下文约 \\d+ token）：开始在后台把较早的 ${writing.turns} 轮（第 ${writing.from} 轮到第 ${writing.to} 轮）写成交接记录，这条线照常接着跑。写回来以后在下一轮开始之前换进去，第 ${upTo} 轮以后的轮原样接在后面。$`))
 
       // 写的这段时间里这条线接着跑了两轮（不再等它写完）；一条线同时只写一份
       llm.pad = 100
@@ -173,22 +173,22 @@ describe('在后台写交接记录', () => {
     })
   }
 
-  it('干活线一轮很长、写回来时它正跑到一半：从下一步起就用新的历史，这一轮自己的消息原样跟在后面，轮末照常记在最后', async (t) => {
+  it('干活线一轮很长、写回来时它正跑到一半：这一轮内保持原来的前缀和 thinking 块不动（不打断本轮缓存），本轮结束时再换进去，下一轮才用新的历史', async (t) => {
     const h = harness()
     t.onTestFinished(h.cleanup)
     const { snapshot, pen } = await startWriting(h, 'work')
     const upTo = snapshot[snapshot.length - 1]!
     const writing = h.agent.state('work').compacting!
     h.llm.pad = 100
-    // 第一步时放写手回去，等它写回来，再要一个工具：第二步之前换进去
+    // 第一步时放写手回去并等后台任务完成（此刻本轮还在进行中）：第二步仍用旧前缀和本轮的 thinking 块
     h.llm.enqueue(async () => {
       pen.open()
-      await waitFor('the record came back', () => h.agent.state('work').compacting === undefined)
+      await sleep(50)
       return {
         message: {
           role: 'assistant',
           content: [
-            { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: 'stale', signature: 'sig-stale' } },
+            { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: 'keep-this-turn', signature: 'sig-mid' } },
             { type: 'tool_call', id: 'c_mid', name: 'get_status', input: {} },
           ],
         },
@@ -201,21 +201,31 @@ describe('在后台写交接记录', () => {
     await h.agent.whenIdle()
     const [first, second] = turnCalls(h.llm).slice(-2)
     assert.equal(textOf(first!.messages[0]).startsWith('[更早经历的交接记录'), false)
-    assert.ok(textOf(second!.messages[0]).startsWith(`[更早经历的交接记录：第 ${writing.from} 轮到第 ${writing.to} 轮`))
-    // 这一轮自己的：开头那条、它要的工具、工具结果；前缀换掉以后失效的 thinking 块已丢掉
-    assert.deepEqual(second!.messages.at(-3), first!.messages.at(-1))
+    assert.equal(textOf(second!.messages[0]).startsWith('[更早经历的交接记录'), false)
+    // 这一轮自己的前缀和 thinking 块都原样留着
+    assert.deepEqual(second!.messages.slice(0, first!.messages.length), first!.messages)
     assert.ok(second!.messages.at(-2)!.content.some((p) => p.type === 'tool_call' && p.name === 'get_status'))
-    assert.equal(second!.messages.at(-2)!.content.some((p) => p.type === 'opaque'), false)
+    assert.equal(second!.messages.at(-2)!.content.some((p) => p.type === 'opaque'), true)
     assertToolPairs(second!.messages)
-    // 历史：记录 + 没换掉的轮 + 这一轮（它是换进去以后才记的，在最后）
+    // 本轮结束时换进去了：记录 + 没换掉的轮 + 这一轮（因前缀已换，它里面的 thinking 块已被清掉）
+    assert.equal(h.agent.state('work').compacting, undefined)
     const after = h.history.get()
-    const thisTurn = after.turns.at(-1)!.id
-    assert.ok(thisTurn > upTo)
-    assert.deepEqual(after.turns.map((turn) => turn.id), [...snapshot.filter((id) => id > writing.to), thisTurn])
+    const thisTurn = after.turns.at(-1)!
+    assert.ok(thisTurn.id > upTo)
+    assert.deepEqual(after.turns.map((turn) => turn.id), [...snapshot.filter((id) => id > writing.to), thisTurn.id])
+    assert.equal(
+      thisTurn.messages.flatMap((m) => (m.role === 'assistant' ? m.content.filter((p) => p.type === 'opaque') : [])).length,
+      0,
+    )
     assert.ok(
-      logOf(h, 'work').some((text) => new RegExp(`^这份交接记录是在后台写的：从开始写到换进去 \\d+ 秒，这期间这条线照常跑了 1 轮（第 ${thisTurn} 轮正跑着，从它的下一步起用新的历史）；换进去时把这期间新记进历史的 0 轮原样接在了后面。$`).test(text)),
+      logOf(h, 'work').some((text) => new RegExp(`^这份交接记录是在后台写的：从开始写到换进去 \\d+ 秒，这期间这条线照常跑了 1 轮；换进去时把这期间新记进历史的 1 轮（第 ${thisTurn.id} 轮）原样接在了后面。$`).test(text)),
       logOf(h, 'work').join('\n'),
     )
+    // 下一轮才看到新的交接记录
+    h.agent.handleEvent(told('再看一眼'))
+    await h.agent.whenIdle()
+    const nextReq = turnCalls(h.llm).at(-1)!
+    assert.ok(textOf(nextReq.messages[0]).startsWith(`[更早经历的交接记录：第 ${writing.from} 轮到第 ${writing.to} 轮`))
   })
 
   it('写的这段时间里历史被别的路径整个换过（面板上清空了）：写回来的这份不用，历史照现在的样子，日志写明为什么；这期间面板上“现在就压”如实说后台在写', async (t) => {

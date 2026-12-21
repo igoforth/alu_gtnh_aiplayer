@@ -13,9 +13,6 @@ msgstr "（到了每轮 {{max}} 步的上限，这是收尾的一步：不能调
 msgid " (the last background attempt failed, and it is not yet time to try again)"
 msgstr "（上次在后台没写成，还没到再试的时候）"
 
-msgid " (turn {{turn}} is running and uses the new history from its next step)"
-msgstr "（第 {{turn}} 轮正跑着，从它的下一步起用新的历史）"
-
 msgid " (turn {{turn}})"
 msgstr "（第 {{turn}} 轮）"
 
@@ -511,8 +508,8 @@ msgstr "历史超过了阈值（上下文约 {{tokens}} token）"
 msgid "The history is over the threshold (the context is about {{tokens}} tokens), compacting in the background"
 msgstr "历史超过了阈值（上下文约 {{tokens}} token），在后台压"
 
-msgid "The history is over the threshold (the context is about {{tokens}} tokens): started writing {{range}} into a handoff note in the background, and this line keeps running as usual. Once written, it is swapped in before the next model call, with the turns after turn {{last}} following it unchanged."
-msgstr "历史超过了阈值（上下文约 {{tokens}} token）：开始在后台把{{range}}写成交接记录，这条线照常接着跑。写回来以后在下一次调模型之前换进去，第 {{last}} 轮以后的轮原样接在后面。"
+msgid "The history is over the threshold (the context is about {{tokens}} tokens): started writing {{range}} into a handoff note in the background, and this line keeps running as usual. Once written, it is swapped in before the next turn, with the turns after turn {{last}} following it unchanged."
+msgstr "历史超过了阈值（上下文约 {{tokens}} token）：开始在后台把{{range}}写成交接记录，这条线照常接着跑。写回来以后在下一轮开始之前换进去，第 {{last}} 轮以后的轮原样接在后面。"
 
 msgid "The last thing it sent ({{kind}}, {{ago}}): {{text}}"
 msgstr "它最近一次送来的（{{kind}}，{{ago}}）：{{text}}"
@@ -616,8 +613,8 @@ msgstr "干活线的模型接口出错了（{{error}}），它手上的事停在
 msgid "The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; retrying is unlikely to help with this kind of error, so someone needs to look at its model settings on the panel."
 msgstr "干活线的模型接口出错了（{{error}}），它手上的事停在半路。{{seconds}} 秒后自动再试，恢复后它会接着处理；这种错重试多半没用，得有人去面板看看它的模型配置。"
 
-msgid "This handoff note was written in the background, {{seconds}} s from start to swap-in. Turns this line ran meanwhile: {{ran}}{{running}}; turns added to the history meanwhile and attached after it unchanged: {{count}}{{newer}}."
-msgstr "这份交接记录是在后台写的：从开始写到换进去 {{seconds}} 秒，这期间这条线照常跑了 {{ran}} 轮{{running}}；换进去时把这期间新记进历史的 {{count}} 轮{{newer}}原样接在了后面。"
+msgid "This handoff note was written in the background, {{seconds}} s from start to swap-in. Turns this line ran meanwhile: {{ran}}; turns added to the history meanwhile and attached after it unchanged: {{count}}{{newer}}."
+msgstr "这份交接记录是在后台写的：从开始写到换进去 {{seconds}} 秒，这期间这条线照常跑了 {{ran}} 轮；换进去时把这期间新记进历史的 {{count}} 轮{{newer}}原样接在了后面。"
 
 msgid "This turn hit an internal error: {{error}}"
 msgstr "这一轮内部出错：{{error}}"

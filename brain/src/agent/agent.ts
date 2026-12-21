@@ -8,7 +8,7 @@
 
 import type { BridgeApi } from '../bridge/api.ts'
 import { N_, _, t } from '../i18n/agent.ts'
-import { LlmError, keepLatestImages, stripAnthropicThinking, textOf } from '../llm/index.ts'
+import { LlmError, keepLatestImages, textOf } from '../llm/index.ts'
 import type { GenerateRequest, GenerateResult, LlmClient, Message, TextPart, ToolResultPart, UserPart } from '../llm/index.ts'
 import type { ActivityInput, ActivityLog, ActivityModelCall } from '../store/activity-log.ts'
 import type { MethodAccess } from '../tools/methods.ts'
@@ -470,8 +470,8 @@ interface BackgroundJob {
 interface BackgroundNote {
   /** 没写成：多少分钟以后再在后台试。 */
   retryMin?: number
-  /** 换进去了：从开始到换进去多少秒、这期间这条线跑了几轮（running：哪一轮正跑着）、接上了哪几轮新的、换之前之后上下文多大。 */
-  swapped?: { waitedSec: number; ran: number; running?: number; newer: readonly Turn[]; before: number; after: number }
+  /** 换进去了：从开始到换进去多少秒、这期间这条线跑了几轮、接上了哪几轮新的、换之前之后上下文多大。 */
+  swapped?: { waitedSec: number; ran: number; newer: readonly Turn[]; before: number; after: number }
 }
 
 /** 这个信号被打断时兑现（已经打断了就马上兑现）。 */
@@ -1317,12 +1317,7 @@ export class Agent {
       // 收尾那一步不接新到的事：那一步里它做不了事（对话线只能说话，干活线只能写字），接进来就等于把它们算成这一轮办过了。
       // 留在队里，这一轮结束后另开一轮
       if (steps > 0 && !closing) absorbArrivals()
-      // 后台写的交接记录回来了：从这一步起用新的历史。这一轮自己的消息不在历史里，前缀变了要丢掉失效的 thinking 块
-      if (this.adoptBackground()) {
-        prior = this.priorMessages()
-        const cleaned = stripAnthropicThinking(turnMessages, 0)
-        if (cleaned.stripped > 0) turnMessages.splice(0, turnMessages.length, ...cleaned.messages)
-      }
+      // 后台写好的交接记录不在一轮中途换进去：留到这一轮结束时（startTurn 的 finally）再换，免得中途打断本轮的提示词缓存和 thinking 块。
 
       let result: GenerateResult
       try {
@@ -1830,7 +1825,7 @@ export class Agent {
         this.log.add({
           kind: 'info',
           turn: turnId,
-          text: _('The history is over the threshold (the context is about {{tokens}} tokens): started writing {{range}} into a handoff note in the background, and this line keeps running as usual. Once written, it is swapped in before the next model call, with the turns after turn {{last}} following it unchanged.', { tokens, range: turnRange(range), last: last.id }),
+          text: _('The history is over the threshold (the context is about {{tokens}} tokens): started writing {{range}} into a handoff note in the background, and this line keeps running as usual. Once written, it is swapped in before the next turn, with the turns after turn {{last}} following it unchanged.', { tokens, range: turnRange(range), last: last.id }),
         })
       },
     })
@@ -1844,15 +1839,15 @@ export class Agent {
         },
       )
       .then(() => {
-        // 这条线空着就当场换进去；在跑一轮的话等它下一次调模型之前（或者这一轮收尾时）再换
+        // 这条线空着就当场换进去；在跑一轮的话等这一轮结束时（turn boundary）再换，不在中途打断提示词缓存
         if (this.bg === job && !this.running) this.adoptBackground()
         this.notifyIdle()
       })
   }
 
   /**
-   * 后台写的那份回来了就换进去。调它的地方都是这条线此刻没有拿着历史在用的时候：一轮里每次调模型之前、一轮的开头和收尾、
-   * 这条线空着时它一回来。换之前核对历史的代数：变了就是历史被别的路径整个换过（面板清空、别处压过），这份不用。
+   * 后台写的那份回来了就换进去。调它的地方都是这条线此刻不在一轮中途的时候：一轮的开头和收尾、
+   * 这条线空着时它一回来、溢出强制压和面板手动压之前。换之前核对历史的代数：变了就是历史被别的路径整个换过（面板清空、别处压过），这份不用。
    * 新的历史 = 写回来的交接记录 + 快照里没被换掉的轮（可能被收拾过）+ 现在历史里第 N 轮以后的轮（原样、按顺序）。
    * 一轮都没写成时历史不动。换了返回 true（拿着历史的要重新取）。
    */
@@ -1888,7 +1883,7 @@ export class Agent {
     this.deps.history.replace(res.summary, [...res.turns, ...newer], res.folded)
     this.logCompaction(res, 'background', {
       ...(retryMin !== undefined ? { retryMin } : {}),
-      swapped: { waitedSec, ran: this.turnsStarted - job.turnsAtStart, ...(this.turnNow ? { running: this.turnNow.id } : {}), newer, before, after: this.contextTokens() },
+      swapped: { waitedSec, ran: this.turnsStarted - job.turnsAtStart, newer, before, after: this.contextTokens() },
     })
     return true
   }
@@ -1963,10 +1958,9 @@ export class Agent {
           : sw.newer.length === 1
             ? _(' (turn {{turn}})', { turn: sw.newer[0]!.id })
             : ''
-      const running = sw.running !== undefined ? _(' (turn {{turn}} is running and uses the new history from its next step)', { turn: sw.running }) : ''
       this.log.add({
         kind: 'info',
-        text: _('This handoff note was written in the background, {{seconds}} s from start to swap-in. Turns this line ran meanwhile: {{ran}}{{running}}; turns added to the history meanwhile and attached after it unchanged: {{count}}{{newer}}.', { seconds: sw.waitedSec, ran: sw.ran, running, count: sw.newer.length, newer }),
+        text: _('This handoff note was written in the background, {{seconds}} s from start to swap-in. Turns this line ran meanwhile: {{ran}}; turns added to the history meanwhile and attached after it unchanged: {{count}}{{newer}}.', { seconds: sw.waitedSec, ran: sw.ran, count: sw.newer.length, newer }),
       })
     }
     // 它写记录之前打的草稿不存进历史，留在日志里给人看它是怎么想的
