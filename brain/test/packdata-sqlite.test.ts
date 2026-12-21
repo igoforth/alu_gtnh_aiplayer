@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, it } from 'vitest'
+import { DesignWorkspace } from '../src/design/index.ts'
 import { loadItemIcons, itemIconsStillValid } from '../src/packdata/icons.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { decodePngTopTile, encodeRgbaPng } from '../src/packdata/png.ts'
@@ -15,6 +16,7 @@ import { ALMANAC_APP_ID, openAlmanacDb, splitItemKey } from '../src/packdata/sql
 import { VENDING_HANDLER } from '../src/packdata/recipes.ts'
 import { describeRecipes, portHandle, prepareProject } from '../src/planner/adapter.ts'
 import type { DescribedRecipe, FactoryProject } from '../src/planner/model.ts'
+import { namer, processPlan, recipeData, recipeLine } from '../src/tools/recipe-book.ts'
 import { tmpDir } from './helpers.ts'
 
 const DATA_DDL = `
@@ -288,7 +290,7 @@ function buildSyntheticDb(dir: string, opts: { withZh?: boolean; withImages?: bo
   insSlot.run(4, 'out', 0, sPlate, 1, 1, null, null)
 
   // Recipe 5: vending machine using side='other' as output
-  insRec.run(5, 'key-vendor-0001', cVending, null, null, null, null, null, null, 1, 0, 1, null)
+  insRec.run(5, 'key-vendor-0001', cVending, null, null, null, null, null, null, 1, 0, 0, null)
   insSlot.run(5, 'in', 0, sVendorCoin, 1, 1, null, null)
   insSlot.run(5, 'other', 0, sReward, 4, 1, null, null)
 
@@ -297,6 +299,21 @@ function buildSyntheticDb(dir: string, opts: { withZh?: boolean; withImages?: bo
   insSlot.run(6, 'in', 0, sCultureB, 1, 0, null, null)
   insSlot.run(6, 'out', 0, fMedium, 100, 1, null, null)
   void sSteel
+
+  // Recipe 7: hidden recipe, reachable by ref and key only
+  insRec.run(7, 'key-hidden-0001', cMac, null, 2, 100, 0, null, null, 1, 0, 1, null)
+  insSlot.run(7, 'in', 0, sStone, 1, 1, null, null)
+  insSlot.run(7, 'in', 1, fWater, 10, 1, null, null)
+  insSlot.run(7, 'out', 0, sSand, 1, 1, null, null)
+
+  // Recipe 8: fluid choice, one member with its own amount and one with the slot's
+  const chFluid = sub('choice', 'cccc3333dddd4444')
+  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chFluid, 0, fMedium, 72)
+  db.prepare('INSERT INTO choice_members VALUES (?, ?, ?, ?)').run(chFluid, 1, fWater, null)
+  insRec.run(8, 'key-solder-0001', cMac, null, 2, 100, 0, null, null, 1, 0, 0, null)
+  insSlot.run(8, 'in', 0, sSteel, 1, 1, null, null)
+  insSlot.run(8, 'in', 1, chFluid, 144, 1, null, null)
+  insSlot.run(8, 'out', 0, sPlate, 1, 1, null, null)
 
   // Blocks
   const insBlock = db.prepare('INSERT INTO blocks VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -473,7 +490,7 @@ describe('SQLite PackData loader', () => {
       // Recipes: choice, non-consumed, chance, slot NBT, display_only, hidden, vending, ore
       const recipes = data.recipes!
       assert.equal(recipes.isSqlite, true)
-      assert.equal(recipes.size, 6)
+      assert.equal(recipes.size, 7)
       assert.equal(recipes.fake, 1)
       assert.equal(recipes.isSourceCurrent(), true)
       assert.equal(recipes.refOfKey('key-macerator-001'), 1)
@@ -493,14 +510,33 @@ describe('SQLite PackData loader', () => {
       assert.ok(recipes.makesOf('minecraft:sand', 0).includes(1))
       // Vending machine uses side='other' as output
       assert.ok(recipes.makesOf('minecraft:bread', 0).includes(5))
-      assert.equal(recipes.get(5)?.hidden, true)
+      // Hidden recipes stay out of every lookup but resolve by ref and key
+      assert.equal(recipes.usesOf('minecraft:stone', 0).includes(7), false)
+      assert.equal(recipes.makesOf('minecraft:sand', 0).includes(7), false)
+      assert.equal(recipes.get(7)?.hidden, true)
+      assert.equal(recipes.getByKey('key-hidden-0001')?.ref, 7)
       // Fluids
-      assert.deepEqual(recipes.usesFluid('water'), [2, 3])
+      assert.deepEqual(recipes.usesFluid('water'), [2, 3, 8])
+      assert.deepEqual(recipes.usesFluid('binnie.growthmedium'), [8])
+      const solder = recipes.get(8)!
+      assert.deepEqual(solder.fin, [{
+        f: 'binnie.growthmedium', name: 'Growth Medium', mb: 72,
+        alt: [{ f: 'binnie.growthmedium', name: 'Growth Medium', mb: 72 }, { f: 'water', name: 'Water', mb: 144 }],
+      }])
+      const nm = namer(data.items, data.fluids)
+      assert.match(recipeLine(solder, nm), /72 mB Growth Medium or 144 mB Water \(fluid\)/)
+      assert.equal(nm.fluidHas(solder.fin[0]!, 'water'), true)
+      assert.deepEqual((recipeData(solder, nm).fluidsIn as { alt?: unknown }[])[0]?.alt, [
+        { fluid: 'binnie.growthmedium', name: 'Growth Medium', mb: 72 },
+        { fluid: 'water', name: 'Water', mb: 144 },
+      ])
+      assert.deepEqual(processPlan(solder, 2).fluids[0]?.alt?.map((c) => c.mb), [144, 288])
+      assert.ok(describeRecipes(data, [8]).recipes[0]?.issues.some((i) => i.code === 'FLUID_ALTERNATIVES' && /144 mB water/.test(i.message)))
       assert.deepEqual(recipes.makesFluid('plasma.helium'), [2])
       // performedBy
       const perf = recipes.performedBy('gregtech:gt.blockmachines', 301)
       assert.equal(perf.length, 1)
-      assert.deepEqual(perf[0]?.refs, [1])
+      assert.deepEqual(perf[0]?.refs, [1, 8])
 
       // images.sqlite: block_textures (with bare minecraft: alias + animated frame 0)
       assert.ok(data.textures)
@@ -605,6 +641,44 @@ describe('SQLite PackData loader', () => {
       const tampered = structuredClone(project)
       tampered.recipes[0]!.eut = 1
       assert.ok(prepareProject(data, tampered).issues.some((i) => i.code === 'BINDING_CHANGED'))
+    } finally {
+      data.close?.()
+    }
+  })
+
+  it('serves sandbox data.* from the database, also while a tool result is on its way', async (t) => {
+    const tmp = tmpDir('sqlite-sandbox-')
+    t.onTestFinished(tmp.cleanup)
+    buildSyntheticDb(tmp.dir)
+    const data = loadPackData(tmp.dir)
+    try {
+      const design = new DesignWorkspace({ dataDir: path.join(tmp.dir, 'brain'), packdata: data })
+      const read = await design.run(`return {
+        available: data.available(),
+        steel: data.item('gregtech:gt.metaitem.01', 11305),
+        quests: data.quests().map((q) => q.id),
+        lines: data.questLines().length,
+        cells: [...data.structure('gregtech:gt.blockmachines', 1000).rows[0].cells],
+        groups: data.chiselGroupsOf('chisel:marble', 1).map((g) => g.group),
+      }`)
+      assert.equal(read.outcome.status, 'ok', JSON.stringify(read.outcome))
+      assert.deepEqual(JSON.parse((read.outcome as { value: string }).value), {
+        available: ['items', 'quests', 'questLines', 'structures', 'carving'],
+        steel: { id: 'gregtech:gt.metaitem.01', meta: 11305, name: 'Steel Ingot', ores: ['ingotSteel'] },
+        quests: ['a'],
+        lines: 1,
+        cells: [1, 1, 1, 0],
+        groups: ['marble'],
+      })
+
+      // The tool answers at once, so its result line reaches the program ahead of the data it is blocked on
+      const mixed = await design.run(`const pending = tool('find_item', {})
+        const until = Date.now() + 200
+        while (Date.now() < until);
+        const items = data.items().length
+        return [items > 0, (await pending).text]`, { hooks: { onCall: async () => ({ ok: true, text: 'answered' }) } })
+      assert.equal(mixed.outcome.status, 'ok', JSON.stringify(mixed.outcome))
+      assert.deepEqual(JSON.parse((mixed.outcome as { value: string }).value), [true, 'answered'])
     } finally {
       data.close?.()
     }

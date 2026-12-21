@@ -52,6 +52,8 @@ export interface RecipeFluid {
   name: string
   mb: number
   chance?: number
+  /** Alternative fluids accepted/produced in this slot (e.g., GT molten solder/tin/lead); each keeps its own `mb`. */
+  alt?: { f: string; name: string; mb: number }[]
 }
 
 export interface Recipe {
@@ -136,7 +138,18 @@ function fluids(raw: unknown): RecipeFluid[] {
   if (!Array.isArray(raw)) return []
   const out: RecipeFluid[] = []
   for (const f of raw) {
-    if (isRecord(f) && typeof f.f === 'string') out.push({ f: f.f, name: typeof f.name === 'string' && f.name.length > 0 ? f.name : f.f, mb: count(f.mb) })
+    if (!isRecord(f) || typeof f.f !== 'string') continue
+    const entry: RecipeFluid = { f: f.f, name: typeof f.name === 'string' && f.name.length > 0 ? f.name : f.f, mb: count(f.mb) }
+    if (typeof f.chance === 'number' && f.chance > 0 && f.chance < 1) entry.chance = f.chance
+    if (Array.isArray(f.alt)) {
+      const alt = f.alt.flatMap((a) =>
+        isRecord(a) && typeof a.f === 'string'
+          ? [{ f: a.f, name: typeof a.name === 'string' && a.name.length > 0 ? a.name : a.f, mb: count(a.mb) }]
+          : [],
+      )
+      if (alt.length > 1) entry.alt = alt
+    }
+    out.push(entry)
   }
   return out
 }

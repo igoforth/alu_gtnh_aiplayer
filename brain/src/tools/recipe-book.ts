@@ -9,7 +9,7 @@ import { BridgeError } from '../bridge/protocol.ts'
 import type { AttachedBlock, BlockPos, ContainerInfo, FindMatch, InventoryItem, MachineInfo } from '../bridge/protocol.ts'
 import { ANY_META, CIRCUIT_ID } from '../packdata/index.ts'
 import { VENDING_HANDLER } from '../packdata/recipes.ts'
-import type { CarvingBook, FluidInfo, FluidTable, GuideBook, PackData, Recipe, RecipeBook, RecipeHandler, RecipeSlot } from '../packdata/index.ts'
+import type { CarvingBook, FluidInfo, FluidTable, GuideBook, PackData, Recipe, RecipeBook, RecipeFluid, RecipeHandler, RecipeSlot } from '../packdata/index.ts'
 import type { ItemTable, PackItemInfo } from '../packdata/items.ts'
 import type { ItemTooltip, TooltipHit, TooltipTable } from '../packdata/tooltips.ts'
 import { englishNames, gameName, otherName, ownName } from '../packdata/names.ts'
@@ -87,14 +87,25 @@ export interface Namer {
   own(id: string, meta: number, own: string | undefined): string
   /** A fluid of a recipe (its registry name and the recipe book's Chinese name), by its name in the bot's language. */
   fluid(f: { f: string; name: string }): string
-  /** Whether a fluid of a recipe has this text (lower case) in its registry name or in its name in either language. */
-  fluidHas(f: { f: string; name: string }, text: string): boolean
+  /** Whether a fluid of a recipe, or one of its alternatives, has this text (lower case) in its registry name or in its name in either language. */
+  fluidHas(f: RecipeFluid, text: string): boolean
   item(id: string, meta: number): PackItemInfo | undefined
   interchangeable(id: string, meta: number): { ore: string; others: PackItemInfo[] } | undefined
 }
 
 function idText(id: string, meta: number): string {
   return meta === ANY_META ? `${id} (any meta)` : itemKey({ id, meta })
+}
+
+/** The fluids that fit one fluid slot, each with its own amount: usually one, several when the recipe takes any of them. */
+export function fluidOptions(f: RecipeFluid): readonly { f: string; name: string; mb: number }[] {
+  return f.alt ?? [f]
+}
+
+/** "144 mB Molten Tin or 72 mB Molten Solder"; made: divide the amounts by this many products. */
+export function fluidText(f: RecipeFluid, nm: Namer, made = 1): string {
+  const text = fluidOptions(f).map((c) => `${quantity(c.mb / made)} mB ${nm.fluid(c)}`).join(' or ')
+  return f.chance !== undefined ? `${text} (${quantity(f.chance * 100)}% chance)` : text
 }
 
 export function namer(items: ItemTable | undefined, fluids?: FluidTable): Namer {
@@ -111,7 +122,7 @@ export function namer(items: ItemTable | undefined, fluids?: FluidTable): Namer 
     },
     own: (id, meta, own) => (own !== undefined ? ownName(own, () => items?.get(id, meta)?.en) : name(id, meta)),
     fluid: (f) => ownName(f.name, () => fluids?.get(f.f)?.en),
-    fluidHas: (f, text) => [f.f, f.name, fluids?.get(f.f)?.en ?? ''].some((n) => n.toLowerCase().includes(text)),
+    fluidHas: (f, text) => fluidOptions(f).some((c) => [c.f, c.name, fluids?.get(c.f)?.en ?? ''].some((n) => n.toLowerCase().includes(text))),
     item: (id, meta) => items?.get(id, meta),
     interchangeable: (id, meta) => interchangeable(items, id, meta),
   }
@@ -167,7 +178,7 @@ export function mergedSlots(slots: readonly RecipeSlot[]): RecipeSlot[] {
 
 /** 两条配方是不是一模一样（导出的配方册里同一条常常重复好几遍）。 */
 export function signature(r: Recipe): string {
-  return JSON.stringify([r.handler.key, r.in.map((s) => [slotKey(s), s.n, s.g ?? -1]), r.out.map((o) => [o.id, o.meta, o.n, o.chance ?? 1]), r.fin.map((f) => [f.f, f.mb]), r.fout.map((f) => [f.f, f.mb]), r.eut ?? 0, r.ticks ?? 0, r.special ?? 0])
+  return JSON.stringify([r.handler.key, r.in.map((s) => [slotKey(s), s.n, s.g ?? -1]), r.out.map((o) => [o.id, o.meta, o.n, o.chance ?? 1]), r.fin.map((f) => fluidOptions(f).map((c) => [c.f, c.mb])), r.fout.map((f) => fluidOptions(f).map((c) => [c.f, c.mb])), r.eut ?? 0, r.ticks ?? 0, r.special ?? 0])
 }
 
 // ── 身上有多少 ──
@@ -593,7 +604,7 @@ function fluidFact(recipe: Recipe, candidates: readonly MachineInfo[], nm: Namer
   const m = candidates.find((c) => c.kind === 'multiblock') ?? candidates.find((c) => c.tanks !== undefined) ?? candidates[0]!
   const where = m.kind === 'multiblock' ? `the input hatches of the ${nameOf(m) ?? 'machine'} at ${formatPos(m)}` : `the tanks of the ${nameOf(m) ?? 'machine'} at ${formatPos(m)}`
   if (m.kind !== 'multiblock' && m.tanks === undefined) return ` [what ${where} hold cannot be read; inspect_block with "detail" shows everything the machine keeps]`
-  const have = recipe.fin.map((f) => `${quantity(fluidInside(m, f.f) ?? 0)} mB ${nm.fluid(f)} (one round takes ${quantity(f.mb)})`)
+  const have = recipe.fin.map((f) => fluidOptions(f).map((c) => `${quantity(fluidInside(m, c.f) ?? 0)} mB ${nm.fluid(c)} (one round takes ${quantity(c.mb)})`).join(' or '))
   return ` [${where} now hold ${have.join(', ')}]`
 }
 
@@ -607,7 +618,7 @@ interface LineOptions {
 
 function outputText(recipe: Recipe, nm: Namer): string {
   const items = recipe.out.map((o) => `${quantity(o.n)}× ${o.name ?? nm.name(o.id, o.meta)}${o.chance !== undefined ? ` (${quantity(o.chance * 100)}% chance)` : ''}`)
-  const fluids = recipe.fout.map((f) => `${quantity(f.mb)} mB ${nm.fluid(f)}`)
+  const fluids = recipe.fout.map((f) => fluidText(f, nm))
   return [...items, ...fluids].join(', ') || 'nothing listed'
 }
 
@@ -631,7 +642,7 @@ export function recipeLine(recipe: Recipe, nm: Namer, opts: LineOptions = {}): s
     const same = nm.interchangeable(s.id, s.meta)
     return same ? ` (or any ${same.ore})` : ''
   }
-  const parts = [...consumed.map((s) => `${quantity(s.n)}× ${slotName(s, nm, true)}${orAny(s)}${have(s)}`), ...recipe.fin.map((f) => `${quantity(f.mb)} mB ${nm.fluid(f)} (fluid)`)]
+  const parts = [...consumed.map((s) => `${quantity(s.n)}× ${slotName(s, nm, true)}${orAny(s)}${have(s)}`), ...recipe.fin.map((f) => `${fluidText(f, nm)} (fluid)`)]
   const needs: string[] = []
   for (const s of slots) {
     if (circuitOf(s) !== undefined) needs.push(`programmed circuit ${circuitOf(s)}`)
@@ -642,7 +653,7 @@ export function recipeLine(recipe: Recipe, nm: Namer, opts: LineOptions = {}): s
   if (opts.target) {
     const made = yieldOf(recipe, opts.target)
     if (made > 0 && made !== 1) {
-      const each = [...consumed.map((s) => `${quantity(s.n / made)} ${slotName(s, nm, false)}`), ...recipe.fin.map((f) => `${quantity(f.mb / made)} mB ${nm.fluid(f)}`)]
+      const each = [...consumed.map((s) => `${quantity(s.n / made)} ${slotName(s, nm, false)}`), ...recipe.fin.map((f) => fluidText(f, nm, made))]
       if (each.length > 0) line += ` (per ${nm.name(opts.target.id, opts.target.meta)}: ${each.join(' + ')})`
     }
   }
@@ -1152,7 +1163,13 @@ export function recipeData(r: Recipe, nm: Namer): Record<string, unknown> {
     name: slotName(s, nm, false),
     count: s.n,
   })
-  const fluid = (f: { f: string; name: string; mb: number }): Record<string, unknown> => ({ fluid: f.f, name: nm.fluid(f), mb: f.mb })
+  const fluid = (f: RecipeFluid): Record<string, unknown> => ({
+    fluid: f.f,
+    name: nm.fluid(f),
+    mb: f.mb,
+    ...(f.chance !== undefined ? { chance: f.chance } : {}),
+    ...(f.alt ? { alt: f.alt.map((c) => ({ fluid: c.f, name: nm.fluid(c), mb: c.mb })) } : {}),
+  })
   return {
     recipe: r.ref,
     way: r.handler.name,
@@ -1380,12 +1397,12 @@ export interface ProcessPlan {
   /** 预期的产物（多方块机器的输出总线不留东西时，身体靠它去箱子里取；GregTech 机器做出来的一样都不是它们时，任务失败）。 */
   expect: { id: string; meta?: number; count: number }[]
   /** 配方要的流体：要么机器已经接好，要么带着装了流体的单元用 fluids 给。 */
-  fluids: { f: string; name: string; mb: number }[]
+  fluids: RecipeFluid[]
 }
 
 /** moldInside：配方要的模具、模头（不消耗的那格）已经在机器里了，不用带、不用放。 */
 export function processPlan(recipe: Recipe, rounds: number, have?: Carried, items?: ItemTable, moldInside = false): ProcessPlan {
-  const plan: ProcessPlan = { inputs: [], ...(recipe.handler.gregtech ? { circuit: 0 } : {}), expect: [], fluids: recipe.fin.map((f) => ({ f: f.f, name: f.name, mb: f.mb * rounds })) }
+  const plan: ProcessPlan = { inputs: [], ...(recipe.handler.gregtech ? { circuit: 0 } : {}), expect: [], fluids: recipe.fin.map((f) => ({ f: f.f, name: f.name, mb: f.mb * rounds, ...(f.alt ? { alt: f.alt.map((c) => ({ ...c, mb: c.mb * rounds })) } : {}) })) }
   for (const slot of mergedSlots(recipe.in)) {
     const circuit = circuitOf(slot)
     if (circuit !== undefined) {

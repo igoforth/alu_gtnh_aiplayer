@@ -9,7 +9,8 @@ import type { BlockPos, StockQuery, StockResult } from '../bridge/protocol.ts'
 import { N_ } from '../i18n/agent.ts'
 import { formatItemSearch, formatMachines, formatRecipes, formatStock, itemKey, mergeStockPlaces, nameOf, tankText } from './format.ts'
 import type { OtherMachineLine } from './format.ts'
-import { carried, craftGrid, findItemLocal, findRecipesLocal, findTables, findUsesLocal, fitsPocketGrid, fluidInside, isHandCraft, isMachineWay, namer, otherMachines, processPlan, quantity, whereItStands } from './recipe-book.ts'
+import type { RecipeFluid } from '../packdata/index.ts'
+import { carried, craftGrid, findItemLocal, findRecipesLocal, findTables, findUsesLocal, fitsPocketGrid, fluidOptions, fluidInside, fluidText, isHandCraft, isMachineWay, namer, otherMachines, processPlan, quantity, whereItStands } from './recipe-book.ts'
 import type { Carried, Namer } from './recipe-book.ts'
 import { guideNote, itemOfBlock } from './guide.ts'
 import { thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
@@ -336,7 +337,7 @@ export const findMachines: Tool = {
 }
 
 /** 一台机器的罐里现在有没有配方要的那几种流体：读得到就说有多少，读不到就说读不到。 */
-async function tankNote(ctx: ToolContext, machine: unknown, fluids: readonly { f: string; name: string; mb: number }[], nm: Namer): Promise<string> {
+async function tankNote(ctx: ToolContext, machine: unknown, fluids: readonly RecipeFluid[], nm: Namer): Promise<string> {
   const at = machine as { x?: unknown; y?: unknown; z?: unknown }
   if (typeof at.x !== 'number' || typeof at.y !== 'number' || typeof at.z !== 'number') return ''
   const pos = { x: at.x, y: at.y, z: at.z }
@@ -345,13 +346,13 @@ async function tankNote(ctx: ToolContext, machine: unknown, fluids: readonly { f
     const near = await ctx.bridge.worldMachines(pos, { radius: 2 })
     const m = (near.machines ?? []).find((x) => x.x === pos.x && x.y === pos.y && x.z === pos.z)
     if (m && (m.kind === 'multiblock' || m.tanks !== undefined)) {
-      const have = fluids.map((f) => `${quantity(fluidInside(m, f.f) ?? 0)} mB ${nm.fluid(f)}`)
+      const have = fluids.flatMap(fluidOptions).map((f) => `${quantity(fluidInside(m, f.f) ?? 0)} mB ${nm.fluid(f)}`)
       return `${m.kind === 'multiblock' ? 'Its input hatches' : 'Its tanks'} now hold ${have.join(', ')}.`
     }
     // 别的方块：它自己报的罐
     const block = await ctx.bridge.worldBlock(pos)
     if (block.tanks !== undefined) {
-      const have = fluids.map((f) => `${quantity(block.tanks!.filter((t) => t.fluid === f.f).reduce((n, t) => n + (t.amount ?? 0), 0))} mB ${nm.fluid(f)}`)
+      const have = fluids.flatMap(fluidOptions).map((f) => `${quantity(block.tanks!.filter((t) => t.fluid === f.f).reduce((n, t) => n + (t.amount ?? 0), 0))} mB ${nm.fluid(f)}`)
       return `Its tanks now hold ${have.join(', ')} (${block.tanks.map(tankText).join('; ')}).`
     }
     return 'What its tanks hold is not reported; inspect_block with "detail" shows everything the machine keeps.'
@@ -425,7 +426,7 @@ export const processItems: Tool = {
       // 配方要的流体不替它准备：没给装满的单元时，照实说这台机器的罐里现在有什么（读得到的话），免得不开工时它不知道差在哪
       if (plan.fluids.length > 0 && i.fluids === undefined) {
         const nm = namer(ctx.packdata?.items, ctx.packdata?.fluids)
-        const need = plan.fluids.map((f) => `${quantity(f.mb)} mB ${nm.fluid(f)}`).join(' and ')
+        const need = plan.fluids.map((f) => fluidText(f, nm)).join(' and ')
         fluidNote = ` This recipe also takes ${need} in all, from inside the machine (its tank, or a multiblock's input hatch). ${await tankNote(ctx, i.machine, plan.fluids, nm)}`
       }
     }

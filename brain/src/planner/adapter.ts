@@ -194,6 +194,8 @@ function describeOne(packdata: PackData, local: LocalRecipe, options: DescribeOp
   else if (!selected.supported) add('error', 'MISSING_MACHINE_METADATA', selected.missing.join('; '))
   if (local.fake) add('warning', 'DISPLAY_RECIPE', 'Local fake:true is an NEI display recipe: the real machine uses special matching/processing logic. This is a static baseline, not confirmation that it can run unchanged.')
   if (local.in.some(slot => slot.kind !== 'item' || slot.meta === ANY_META)) add('warning', 'EQUIVALENCE_CLASS', 'Unselected ore/candidate/wildcard inputs remain explicit equivalence classes. Connect compatible resources or use native recipeInputOverrides; no candidate has been chosen for you.')
+  const fluidGroups = [...local.fin, ...local.fout].filter(fluid => fluid.alt !== undefined)
+  if (fluidGroups.length) add('warning', 'FLUID_ALTERNATIVES', `The plan uses the first listed fluid of each group; the machine takes any one of them, each at its own amount: ${fluidGroups.map(fluid => fluid.alt!.map(c => `${c.mb} mB ${c.f}`).join(' or ')).join('; ')}. To plan with another one, change that fluid and its amount and remove metadata.localBinding.`)
   if (local.in.some(slot => slot.kind !== 'item' && slot.more > 0)) add('warning', 'INCOMPLETE_CANDIDATES', 'The local exporter truncated some candidate lists (more > 0). The complete ore/candidate identity and exported candidates are retained; missing candidates are not guessed.')
   if (recipe.outputs.some(stack => (stack.chance ?? 1) < 1)) add('warning', 'EXPECTED_OUTPUT', 'Chanced outputs are long-run expectations (amount × chance), not a guarantee that a short batch will yield them.')
   const ports = recipePorts(recipe)

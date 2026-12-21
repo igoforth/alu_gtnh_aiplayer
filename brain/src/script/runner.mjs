@@ -78,6 +78,9 @@ for (const name of ['binding', '_linkedBinding', 'dlopen', 'getBuiltinModule', '
 
 const images = new Map(request.images.map((i) => [i.name, i]))
 const dataFiles = new Map(Object.entries(request.data))
+const remoteDataKeys = new Set(Array.isArray(request.remoteDataKeys) ? request.remoteDataKeys.filter((k) => typeof k === 'string' && !dataFiles.has(k)) : [])
+const bufferedLines = []
+const nextLine = () => (bufferedLines.length > 0 ? bufferedLines.shift() : readLine())
 let logged = 0
 let logDropped = 0
 /** 日志第一次放不下时告诉那一头一声（只说一次）：例程跑得久，模型中途看进度时要知道后面的日志没留下。 */
@@ -125,8 +128,25 @@ function hostCall(op, arg) {
     }
     if (op === 'data') {
       const file = dataFiles.get(arg)
-      if (!file) return `Ethe ${arg} data is not loaded on this brain; data.available() says what is`
-      return `V${fs.readFileSync(file, 'utf8')}`
+      if (file) return `V${fs.readFileSync(file, 'utf8')}`
+      if (remoteDataKeys.has(arg)) {
+        send({ t: 'data', key: arg })
+        for (;;) {
+          const line = readLine()
+          if (line === null) return 'Ethe sandbox could not do that'
+          let message
+          try {
+            message = JSON.parse(line)
+          } catch {
+            continue
+          }
+          if (message?.t === 'dataResult') {
+            return message.ok === true ? `V${String(message.text ?? '')}` : `E${String(message.error ?? 'the sandbox could not do that')}`
+          }
+          bufferedLines.push(line)
+        }
+      }
+      return `Ethe ${arg} data is not loaded on this brain; data.available() says what is`
     }
     return 'Eno such operation'
   } catch {
@@ -152,7 +172,7 @@ const collect = boot(
     limits: request.limits,
     palette: request.palette,
     images: request.images,
-    data: [...dataFiles.keys()],
+    data: [...dataFiles.keys(), ...remoteDataKeys],
     finishName,
   }),
 )
@@ -216,7 +236,7 @@ try {
   outcome = JSON.parse(collect())
   // 在等工具结果：读一行、送进上下文、让它把后续跑完，直到程序结束或者不再等什么
   while (outcome.state === 'pending' && outcome.waiting > 0) {
-    const line = readLine()
+    const line = nextLine()
     if (line === null) finishWith({ ok: false, error: { name: 'Error', message: 'the program was stopped while it waited for a tool' } })
     let message
     try {

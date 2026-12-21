@@ -59,6 +59,8 @@ export interface SandboxInput {
   imagesDir: string
   /** 程序能查的本地资料：名字 → 文件。 */
   data: Readonly<Record<string, string>>
+  /** Optional host-side lazy readers for datasets backed by SQLite rather than flat JSONL files. */
+  remoteData?: Readonly<Record<string, () => string | undefined>>
   program: ProgramLimits
 }
 
@@ -176,6 +178,8 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
       /* 文件不在：这样资料就当没有 */
     }
   }
+  const remoteData = input.remoteData ?? {}
+  const remoteDataKeys = Object.keys(remoteData).filter((k) => !(k in data))
   const readable = [...new Set([fs.realpathSync(SCRIPT_DIR), imagesDir, ...Object.values(data)])]
   const how = sandboxSpawn(readable, limits.heapMb)
   const request = JSON.stringify({
@@ -184,6 +188,7 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
     images: input.images,
     imagesDir,
     data,
+    remoteDataKeys,
     limits: { ...input.program, timeoutMs: limits.timeoutMs, logChars: limits.logChars, tools: hooks.onCall !== undefined, waits: hooks.onWait !== undefined },
   })
 
@@ -252,6 +257,22 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
         hooks.onLogFull?.()
       } else if (m.t === 'done') {
         done = m
+      } else if (m.t === 'data' && typeof m.key === 'string') {
+        const reader = remoteData[m.key]
+        let reply: { t: 'dataResult'; ok: true; text: string } | { t: 'dataResult'; ok: false; error: string }
+        if (!reader) {
+          reply = { t: 'dataResult', ok: false, error: `the ${m.key} data is not loaded on this brain; data.available() says what is` }
+        } else {
+          try {
+            const text = reader()
+            reply = text === undefined
+              ? { t: 'dataResult', ok: false, error: `the ${m.key} data is not loaded on this brain; data.available() says what is` }
+              : { t: 'dataResult', ok: true, text }
+          } catch {
+            reply = { t: 'dataResult', ok: false, error: 'the sandbox could not do that' }
+          }
+        }
+        if (!settled && !child.stdin.destroyed) child.stdin.write(`${JSON.stringify(reply)}\n`)
       } else if (m.t === 'wait' && typeof m.id === 'number' && typeof m.ms === 'number') {
         // 程序要等一会儿：和等工具结果一样，表停下，等完把结果写回它的标准输入
         const id = m.id

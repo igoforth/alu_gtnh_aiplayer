@@ -13,7 +13,7 @@ import { gameName } from '../packdata/names.ts'
 import { METHOD_TEXT_MAX_CHARS, METHOD_WHY_MAX_CHARS, ORDER_KEY, machineKey, partKey, readyKey, sameKey, thingKey } from '../store/methods.ts'
 import type { MachineMethod, Method, MethodBy, MethodPos, OrderMethod, PartMethod, ReadyMethod, RecipeMark, ThingMethod } from '../store/methods.ts'
 import { serves, thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
-import { circuitOf, fluidLabel, isTool, lookAround, mergedSlots, namer, quantity, slotName } from './recipe-book.ts'
+import { circuitOf, fluidOptions, fluidLabel, fluidText, isTool, lookAround, mergedSlots, namer, quantity, slotName } from './recipe-book.ts'
 import type { Namer } from './recipe-book.ts'
 import { arr, bool, int, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
@@ -73,11 +73,11 @@ export function recipeText(recipe: Recipe, nm: Namer): string {
   const slots = mergedSlots(recipe.in)
   const ins = [
     ...slots.filter((s) => s.n > 0 && !isTool(s)).map((s) => `${quantity(s.n)}× ${slotName(s, nm, false)}`),
-    ...recipe.fin.map((f) => `${quantity(f.mb)} mB ${nm.fluid(f)}`),
+    ...recipe.fin.map((f) => fluidText(f, nm)),
     ...slots.filter((s) => circuitOf(s) !== undefined).map((s) => `circuit ${circuitOf(s)}`),
     ...slots.filter((s) => circuitOf(s) === undefined && (s.n === 0 || isTool(s))).map((s) => `${slotName(s, nm, false)} (not used up)`),
   ]
-  const outs = [...recipe.out.map((o) => `${quantity(o.n)}× ${o.name ?? nm.name(o.id, o.meta)}${o.chance !== undefined ? ` (${quantity(o.chance * 100)}%)` : ''}`), ...recipe.fout.map((f) => `${quantity(f.mb)} mB ${nm.fluid(f)}`)]
+  const outs = [...recipe.out.map((o) => `${quantity(o.n)}× ${o.name ?? nm.name(o.id, o.meta)}${o.chance !== undefined ? ` (${quantity(o.chance * 100)}%)` : ''}`), ...recipe.fout.map((f) => fluidText(f, nm))]
   return `${ins.join(' + ') || 'nothing'} → ${outs.join(' + ') || 'nothing'}`
 }
 
@@ -176,7 +176,7 @@ const asItem = (x: { id: string; meta: number }): { id: string; meta: number } =
  */
 export function sameIngredients(a: Recipe, b: Recipe, yieldA: number, yieldB: number, items: ItemTable | undefined): boolean {
   if (yieldA !== yieldB) return false
-  const fluids = (r: Recipe): string => JSON.stringify([...r.fin].map((f) => [f.f, f.mb]).sort())
+  const fluids = (r: Recipe): string => JSON.stringify(r.fin.map((f) => fluidOptions(f).map((c) => [c.f, c.mb])).sort())
   if (fluids(a) !== fluids(b)) return false
   const consumed = (r: Recipe): RecipeSlot[] => mergedSlots(r.in).filter((s) => s.n > 0 && !isTool(s) && circuitOf(s) === undefined)
   const left = consumed(a)

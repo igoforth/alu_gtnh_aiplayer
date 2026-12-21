@@ -206,6 +206,11 @@ export class QuestBook {
     return this.byId.size
   }
 
+  /** Every quest in book order, followed by quests outside any chapter. */
+  all(): PackQuest[] {
+    return [...this.inBook, ...this.outside].map((e) => e.quest)
+  }
+
   get(id: string): PackQuest | undefined {
     return this.byId.get(normalizeQuestId(id))?.quest
   }

@@ -2,6 +2,7 @@
 // 流程：模型写一段程序 → 在沙箱里跑（script/sandbox.ts）→ 程序存下的草稿在这里检查、落盘 → 主人在面板上看过同意 →
 // 转成 .schematic 发给身体（schematic.ts + blueprint.put）→ 之后就是普通的图纸，照现有的办法盖。
 
+import fs from 'node:fs'
 import path from 'node:path'
 import { blockColors } from '../packdata/index.ts'
 import { blockColorName } from '../packdata/blocks.ts'
@@ -89,19 +90,56 @@ export class DesignWorkspace {
     return blockColors(this.packdata)
   }
 
-  /** 程序能查的本地资料：名字 → 文件。文件在不在由沙箱那边再看一次。 */
-  private dataFiles(): Record<string, string> {
-    const dir = this.packdata?.dir
-    if (dir === undefined) return {}
+  /** 程序能查的本地资料：平文件模式给真实路径，SQLite 模式（或缺少平文件时）经宿主按需序列化。 */
+  private dataSources(): { files: Record<string, string>; remoteData: Record<string, () => string | undefined> } {
+    const pack = this.packdata
+    const dir = pack?.dir
+    if (!pack || dir === undefined) return { files: {}, remoteData: {} }
     const files: Record<string, string> = {}
-    if (this.packdata?.items) files.items = path.join(dir, 'items.jsonl')
-    if (this.packdata?.quests) {
-      files.quests = path.join(dir, 'quests.jsonl')
-      files.questLines = path.join(dir, 'questlines.json')
+    const remoteData: Record<string, () => string | undefined> = {}
+    const useFlat = (name: string): boolean => pack.source !== 'sqlite' && fs.existsSync(path.join(dir, name))
+    const bind = (key: string, fileName: string, serialize: () => string): void => {
+      if (useFlat(fileName)) files[key] = path.join(dir, fileName)
+      else remoteData[key] = serialize
     }
-    if (this.packdata?.structures) files.structures = path.join(dir, 'structures.jsonl')
-    if (this.packdata?.carving) files.carving = path.join(dir, 'carving.jsonl')
-    return files
+    if (pack.items) {
+      const items = pack.items
+      bind('items', 'items.jsonl', () => items.all().map((i) => JSON.stringify(i)).join('\n'))
+    }
+    if (pack.quests) {
+      const quests = pack.quests
+      bind('quests', 'quests.jsonl', () => quests.all().map((q) => JSON.stringify(q)).join('\n'))
+      bind('questLines', 'questlines.json', () => JSON.stringify({ lines: quests.lines }))
+    }
+    if (pack.structures) {
+      const structures = pack.structures
+      bind('structures', 'structures.jsonl', () =>
+        structures.machines
+          .flatMap((m) =>
+            m.rows.map((r) =>
+              JSON.stringify({
+                id: m.id,
+                meta: m.meta,
+                name: m.name,
+                info: m.info,
+                structureInfo: m.structureInfo,
+                tiers: r.tiers,
+                size: r.size,
+                controller: r.controller,
+                blocks: r.blocks,
+                palette: r.palette,
+                runs: Array.from(r.runs),
+              }),
+            ),
+          )
+          .join('\n'),
+      )
+    }
+    if (pack.carving) {
+      const carving = pack.carving
+      bind('carving', 'carving.jsonl', () => carving.groups.map((g) => JSON.stringify(g)).join('\n'))
+    }
+    return { files, remoteData }
   }
 
   /**
@@ -118,6 +156,7 @@ export class DesignWorkspace {
     if (!opts.background) this.running.add(slot)
     try {
       const timeoutMs = Math.min(PROGRAM_TIMEOUT_MAX_MS, Math.max(100, opts.timeoutMs ?? this.limits.timeoutMs))
+      const data = this.dataSources()
       const outcome = await runProgram(
         {
           code,
@@ -128,7 +167,8 @@ export class DesignWorkspace {
           }),
           images: this.images.list().map((i) => ({ name: i.name, width: i.width, height: i.height })),
           imagesDir: this.images.dir,
-          data: this.dataFiles(),
+          data: data.files,
+          remoteData: data.remoteData,
           program: {
             maxSide: DRAFT_MAX_SIDE,
             maxCells: DRAFT_MAX_CELLS,

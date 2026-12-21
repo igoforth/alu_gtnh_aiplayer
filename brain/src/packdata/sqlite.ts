@@ -797,8 +797,6 @@ class SqliteRecipeBackend implements RecipeBookBackend {
   private readonly stmtSlotsByRecipe: StatementSync
   private readonly stmtChoiceMembers: StatementSync
   private readonly stmtOreMembers: StatementSync
-  private readonly stmtMakesFluid: StatementSync
-  private readonly stmtUsesFluid: StatementSync
   private readonly stmtRecipesByCategory: StatementSync
   private readonly stmtVendingCategory: number[]
 
@@ -862,7 +860,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     this.handlers = handlers
     this.stmtVendingCategory = vendingCats
 
-    const stats = db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(display_only), 0) AS fake FROM recipes').get() as { total: number; fake: number }
+    const stats = db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(display_only), 0) AS fake FROM recipes WHERE hidden = 0').get() as { total: number; fake: number }
     this.size = Number(stats.total)
     this.fake = Number(stats.fake)
 
@@ -879,15 +877,13 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     this.stmtOreMembers = db.prepare(
       'SELECT om.registry, om.meta FROM ore_members om WHERE om.ore = ? ORDER BY om.registry, om.meta',
     )
-    this.stmtMakesFluid = db.prepare("SELECT DISTINCT recipe FROM slots WHERE subject = ? AND side = 'out' ORDER BY recipe")
-    this.stmtUsesFluid = db.prepare("SELECT DISTINCT recipe FROM slots WHERE subject = ? AND side = 'in' ORDER BY recipe")
-    this.stmtRecipesByCategory = db.prepare('SELECT id FROM recipes WHERE category = ? ORDER BY id')
+    this.stmtRecipesByCategory = db.prepare('SELECT id FROM recipes WHERE category = ? AND hidden = 0 ORDER BY id')
   }
 
   get counts(): { products: number; ingredients: number } {
     if (!this.cachedCounts) {
-      const prod = this.db.prepare("SELECT COUNT(DISTINCT subject) AS n FROM slots WHERE side = 'out'").get() as { n: number }
-      const ing = this.db.prepare("SELECT COUNT(DISTINCT subject) AS n FROM slots WHERE side = 'in'").get() as { n: number }
+      const prod = this.db.prepare("SELECT COUNT(DISTINCT sl.subject) AS n FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.side = 'out' AND r.hidden = 0").get() as { n: number }
+      const ing = this.db.prepare("SELECT COUNT(DISTINCT sl.subject) AS n FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.side = 'in' AND r.hidden = 0").get() as { n: number }
       this.cachedCounts = { products: Number(prod.n), ingredients: Number(ing.n) }
     }
     return this.cachedCounts
@@ -958,11 +954,11 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     const placeholders = subjects.map(() => '?').join(',')
     if (includeVendingOther && this.stmtVendingCategory.length > 0) {
       const catPlaceholders = this.stmtVendingCategory.map(() => '?').join(',')
-      const sql = `SELECT DISTINCT sl.recipe FROM slots sl LEFT JOIN recipes r ON r.id = sl.recipe WHERE sl.subject IN (${placeholders}) AND (sl.side = 'out' OR (sl.side = 'other' AND r.category IN (${catPlaceholders}))) ORDER BY sl.recipe`
+      const sql = `SELECT DISTINCT sl.recipe FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.subject IN (${placeholders}) AND r.hidden = 0 AND (sl.side = 'out' OR (sl.side = 'other' AND r.category IN (${catPlaceholders}))) ORDER BY sl.recipe`
       const rows = this.db.prepare(sql).all(...subjects, ...this.stmtVendingCategory) as { recipe: number }[]
       return rows.map((r) => r.recipe)
     }
-    const rows = this.db.prepare(`SELECT DISTINCT recipe FROM slots WHERE subject IN (${placeholders}) AND side = ? ORDER BY recipe`).all(...subjects, side) as { recipe: number }[]
+    const rows = this.db.prepare(`SELECT DISTINCT sl.recipe FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.subject IN (${placeholders}) AND sl.side = ? AND r.hidden = 0 ORDER BY sl.recipe`).all(...subjects, side) as { recipe: number }[]
     return rows.map((r) => r.recipe)
   }
 
@@ -980,18 +976,23 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     return this.queryRecipesBySubjects(subjects, 'in', false)
   }
 
+  private expandFluidSubjects(fluid: string): number[] {
+    const id = this.indices.fluidSubject.get(fluid)
+    if (id === undefined) return []
+    const choices = this.indices.choicesOfMember.get(id)
+    return choices && choices.length > 0 ? [id, ...choices] : [id]
+  }
+
   makesFluid(fluid: string): readonly number[] {
     if (this.closed) return EMPTY_NUMS
-    const id = this.indices.fluidSubject.get(fluid)
-    if (id === undefined) return EMPTY_NUMS
-    return (this.stmtMakesFluid.all(id) as { recipe: number }[]).map((r) => r.recipe)
+    const subjects = this.expandFluidSubjects(fluid)
+    return subjects.length === 0 ? EMPTY_NUMS : this.queryRecipesBySubjects(subjects, 'out', false)
   }
 
   usesFluid(fluid: string): readonly number[] {
     if (this.closed) return EMPTY_NUMS
-    const id = this.indices.fluidSubject.get(fluid)
-    if (id === undefined) return EMPTY_NUMS
-    return (this.stmtUsesFluid.all(id) as { recipe: number }[]).map((r) => r.recipe)
+    const subjects = this.expandFluidSubjects(fluid)
+    return subjects.length === 0 ? EMPTY_NUMS : this.queryRecipesBySubjects(subjects, 'in', false)
   }
 
   fluidName(fluid: string): string | undefined {
@@ -1079,7 +1080,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
 
       if (s.side === 'in') {
         if (s.kind === 'fluid') {
-          fin.push({ f: s.key, name: this.indices.fluidNames.get(s.key) ?? s.key, mb: s.amount })
+          fin.push({ f: s.key, name: this.indices.fluidNames.get(s.key) ?? s.key, mb: s.amount, ...(chance !== undefined ? { chance } : {}) })
         } else if (s.kind === 'ore') {
           const oreRows = this.stmtOreMembers.all(s.subject) as { registry: string; meta: number }[]
           const any: [string, number][] = oreRows.map((m) => [m.registry, m.meta])
@@ -1087,11 +1088,22 @@ class SqliteRecipeBackend implements RecipeBookBackend {
         } else if (s.kind === 'choice') {
           const cRows = this.stmtChoiceMembers.all(s.subject) as { kind: string; key: string; amount: number | null }[]
           const itemAny: [string, number][] = []
+          const fluidAlts: { f: string; name: string; mb: number }[] = []
           for (const m of cRows) {
-            if (m.kind === 'item' || m.kind === 'stack') {
+            if (m.kind === 'fluid') {
+              fluidAlts.push({ f: m.key, name: this.indices.fluidNames.get(m.key) ?? m.key, mb: m.amount ?? s.amount })
+            } else if (m.kind === 'item' || m.kind === 'stack') {
               const parsed = splitItemKey(m.key)
               itemAny.push([parsed.id, parsed.meta])
             }
+          }
+          if (fluidAlts.length > 0) {
+            const first = fluidAlts[0]!
+            fin.push({
+              ...first,
+              ...(chance !== undefined ? { chance } : {}),
+              ...(fluidAlts.length > 1 ? { alt: fluidAlts } : {}),
+            })
           }
           if (itemAny.length > 0) {
             inputs.push({ kind: 'any', n: effectiveAmount, ...(handler.grid ? { g: s.slot } : {}), any: itemAny, more: 0 })
@@ -1111,6 +1123,22 @@ class SqliteRecipeBackend implements RecipeBookBackend {
       } else if (isOut) {
         if (s.kind === 'fluid') {
           fout.push({ f: s.key, name: this.indices.fluidNames.get(s.key) ?? s.key, mb: s.amount, ...(chance !== undefined ? { chance } : {}) })
+        } else if (s.kind === 'choice') {
+          const cRows = this.stmtChoiceMembers.all(s.subject) as { kind: string; key: string; amount: number | null }[]
+          const fluidAlts: { f: string; name: string; mb: number }[] = []
+          for (const m of cRows) {
+            if (m.kind === 'fluid') {
+              fluidAlts.push({ f: m.key, name: this.indices.fluidNames.get(m.key) ?? m.key, mb: m.amount ?? s.amount })
+            }
+          }
+          if (fluidAlts.length > 0) {
+            const first = fluidAlts[0]!
+            fout.push({
+              ...first,
+              ...(chance !== undefined ? { chance } : {}),
+              ...(fluidAlts.length > 1 ? { alt: fluidAlts } : {}),
+            })
+          }
         } else if (s.kind === 'item' || s.kind === 'stack') {
           const parsed = splitItemKey(s.key)
           outputs.push({
