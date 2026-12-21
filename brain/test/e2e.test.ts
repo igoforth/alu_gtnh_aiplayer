@@ -1682,7 +1682,9 @@ it('端到端：主人说“做一个直升机桨叶” → 它自己一层层�
   await waitFor('it asked the owner', () => bridge.commandLog.some((c) => c.command.includes('卡在这')), 20_000).catch((e) => assert.fail(`${e.message}\n(script stopped at step ${next})\n${seen.at(-1)}${diag()}`))
   assert.equal(bridge.requestsOf('task.start').length, 0, 'nothing is started before the owner answers')
   // 问的话里是它查到的那条链和卡住的那一样，用的是工具给的中文名
-  assert.match(bridge.commandLog.at(-1)!.command, /精炼铁柄.*模头（转轴）.*模头（杆）仓库里没有，配方册里也没有做法/)
+  // A long question goes out as several messages: read them as one
+  const asked = bridge.commandLog.map((c) => c.command.replace(/^tell Steve /, '')).join('')
+  assert.match(asked, /精炼铁柄.*模头（转轴）.*模头（杆）仓库里没有，配方册里也没有做法/)
   // 这句话是干活线作为提问送给对话线的（它自己不对玩家说话），对话线替它说给了主人
   assert.ok(talk.requests.some((r) => /干活线提问（它在等回答，用 tell_worker 带话给它）：查到这了/.test(JSON.stringify(r.body.messages.at(-1)))))
   assert.ok(seen.some((x) => x.startsWith('Sent to the talk line as a question.')))

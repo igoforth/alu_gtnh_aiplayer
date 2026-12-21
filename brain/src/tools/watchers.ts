@@ -135,7 +135,7 @@ function buildTrigger(raw: NonNullable<WatchInput['trigger']>, now: number): Wat
 export const watch: Tool = {
   name: 'watch',
   description:
-    'Read-only background watchers (persist across restarts; wake this line). action: list | remove (id or label) | add (note, trigger, optional label/mode/intervalSec/cooldownSec/confirmPolls/expiresMinutes). trigger.kind: time (minutes) | machine (at, state: idle|busy|unformed|switched_off|progress_gte|progress_lte, value 0..1) | item_count (at, op: gte|lte|gt|lt, count, id+meta? or ore, radius?) | fluid_level (at, op, mb, fluid?) | player_nearby (at, radius, player?, present?). mode: once (default) | edge.',
+    'Read-only background watchers; they persist across restarts and wake this line. add needs note and trigger, remove takes id or label. Trigger fields by kind: time minutes; machine at, state, value (0..1, for progress_*); item_count at, op, count, id+meta? or ore, radius?; fluid_level at, op, mb, fluid?; player_nearby at, radius, player?, present?. mode: once (default) | edge.',
   inputSchema: obj(
     {
       action: str(undefined, { enum: ['add', 'list', 'remove'] }),
