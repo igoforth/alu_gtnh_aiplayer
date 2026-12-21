@@ -7,6 +7,7 @@ import { beforeAll, describe, it, vi } from 'vitest'
 import { toastStore } from '@/lib/toast'
 import { botStore } from '@/views/settings/bot'
 import { LanguageCard } from '@/views/settings/language'
+import { TestResultBox } from '@/views/settings/model-forms'
 import { ModelsTab } from '@/views/settings/models'
 import { providerStore } from '@/views/settings/models-state'
 import { PlayerTab } from '@/views/settings/player'
@@ -105,6 +106,74 @@ describe('Settings → Models: the provider form', () => {
     type('pf-label', 'Gateway (typed)')
     act(() => providerStore.set({ data: { ...providers(), activeModelId: 'm1' }, loaded: true }))
     assert.equal(input('pf-label').value, 'Gateway (typed)')
+  })
+
+  it('shows adapter-specific extraBody hints and hides extraBody when ignored', async () => {
+    const data = providers()
+    data.providers.push({
+      id: 'p_cc0003',
+      kind: 'claude-code',
+      label: 'Claude Code',
+      baseUrl: '',
+      options: {},
+      models: [{ id: 'm1', name: 'default' }],
+    })
+    providerStore.set({ data, loaded: true })
+    brain.answer = () => Response.json(data)
+    render(<ModelsTab shown />)
+    fireEvent.click(buttonIn(cardOf('Official').querySelector('li.wrap') as HTMLElement, 'Edit'))
+    await screen.findByText('Edit model: Big')
+    assert.equal(input('mf2-body').placeholder, '{"thinking": {"type": "enabled", "budget_tokens": 4096}}')
+    screen.getByText(/Do not use reasoning_effort here\./)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(buttonIn(cardOf('Claude Code').querySelector('li.wrap') as HTMLElement, 'Edit'))
+    await screen.findByText('Edit model: default')
+    assert.equal(document.getElementById('mf2-body'), null)
+  })
+})
+
+describe('Settings → Models: TestResultBox picture hint', () => {
+  it('omits the picture hint on parameter errors and non-bad_request errors, keeps it for generic or image bad_request', () => {
+    const { rerender } = render(
+      <TestResultBox
+        res={{
+          ok: false,
+          withPicture: true,
+          error: { kind: 'bad_request', status: 400, message: 'reasoning_effort: Extra inputs are not permitted' },
+        }}
+      />,
+    )
+    assert.doesNotMatch(document.body.textContent ?? '', /small picture/)
+    rerender(
+      <TestResultBox
+        res={{
+          ok: false,
+          withPicture: true,
+          error: { kind: 'auth', status: 401, message: 'invalid key' },
+        }}
+      />,
+    )
+    assert.doesNotMatch(document.body.textContent ?? '', /small picture/)
+    rerender(
+      <TestResultBox
+        res={{
+          ok: false,
+          withPicture: true,
+          error: { kind: 'bad_request', status: 400, message: 'Invalid request' },
+        }}
+      />,
+    )
+    assert.match(document.body.textContent ?? '', /small picture/)
+    rerender(
+      <TestResultBox
+        res={{
+          ok: false,
+          withPicture: true,
+          error: { kind: 'bad_request', status: 400, message: 'image input is not supported for this model' },
+        }}
+      />,
+    )
+    assert.match(document.body.textContent ?? '', /small picture/)
   })
 })
 

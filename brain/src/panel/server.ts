@@ -967,7 +967,12 @@ export class PanelServer {
         work: { providerId: cfg.activeProviderId, modelId: cfg.activeModelId },
         helper: { providerId: cfg.helperProviderId, modelId: cfg.helperModelId, followsTalk: cfg.helperProviderId === '' },
       },
-      adapters: listAdapters().map((a) => ({ ...a, label: t(a.label), options: a.options.map((o) => ({ ...o, description: t(o.description) })) })),
+      adapters: listAdapters().map((a) => ({
+        ...a,
+        label: t(a.label),
+        ...(a.extraBodyHint ? { extraBodyHint: t(a.extraBodyHint) } : {}),
+        options: a.options.map((o) => ({ ...o, description: t(o.description) })),
+      })),
     }
   }
 

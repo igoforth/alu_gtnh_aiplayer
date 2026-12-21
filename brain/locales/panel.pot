@@ -358,7 +358,7 @@ msgstr ""
 msgid "A helper the talk line sent out has finished thinking; its last words go back to the talk line (and wake it)"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:260
+#: panel/src/views/settings/model-forms.tsx:271
 msgid "A name for yourself, for example “Official API”"
 msgstr ""
 
@@ -386,7 +386,7 @@ msgstr ""
 msgid "API outage"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:237
+#: panel/src/views/settings/model-forms.tsx:248
 msgid "API type"
 msgstr ""
 
@@ -405,8 +405,8 @@ msgid "About {{before}} → {{after}} tokens (trial: this is how it would be aft
 msgstr ""
 
 #: panel/src/views/knowledge/memory.tsx:73
-#: panel/src/views/settings/model-forms.tsx:310
-#: panel/src/views/settings/model-forms.tsx:458
+#: panel/src/views/settings/model-forms.tsx:321
+#: panel/src/views/settings/model-forms.tsx:469
 msgid "Add"
 msgstr ""
 
@@ -434,6 +434,10 @@ msgstr ""
 #: panel/src/views/settings/models.tsx:347
 #: panel/src/views/settings/models.tsx:352
 msgid "Add provider"
+msgstr ""
+
+#: panel/src/views/settings/model-forms.tsx:463
+msgid "Add provider-specific request body fields as documented by the API."
 msgstr ""
 
 #: panel/src/views/todo/todo.tsx:419
@@ -532,7 +536,7 @@ msgstr ""
 msgid "Armor"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:121
+#: panel/src/views/settings/model-forms.tsx:132
 msgid "Asking the API which models it has…"
 msgstr ""
 
@@ -618,7 +622,7 @@ msgstr ""
 msgid "Backpack"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:264
+#: panel/src/views/settings/model-forms.tsx:275
 #: panel/src/views/settings/models.tsx:273
 msgid "Base URL"
 msgstr ""
@@ -767,8 +771,8 @@ msgstr ""
 #: panel/src/views/knowledge/methods.tsx:860
 #: panel/src/views/now/work.tsx:363
 #: panel/src/views/now/work.tsx:384
-#: panel/src/views/settings/model-forms.tsx:313
-#: panel/src/views/settings/model-forms.tsx:464
+#: panel/src/views/settings/model-forms.tsx:324
+#: panel/src/views/settings/model-forms.tsx:475
 #: panel/src/views/todo/todo.tsx:216
 #: panel/src/views/todo/todo.tsx:262
 msgid "Cancel"
@@ -993,22 +997,22 @@ msgid "Connecting…"
 msgstr ""
 
 #. Keep the placeholders: {{message}} {{why}}
-#: panel/src/views/settings/model-forms.tsx:93
+#: panel/src/views/settings/model-forms.tsx:104
 msgid "Connection failed ({{why}}): {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}} {{why}}
-#: panel/src/views/settings/model-forms.tsx:89
+#: panel/src/views/settings/model-forms.tsx:100
 msgid "Connection failed ({{why}}): {{message}}. This request carried a small picture (the model is marked as able to see pictures): if it does not actually accept pictures, untick “This model can see pictures” and try again"
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{reply}} {{seconds}}
-#: panel/src/views/settings/model-forms.tsx:81
+#: panel/src/views/settings/model-forms.tsx:92
 msgid "Connection works: {{seconds}} s, model {{model}}, reply “{{reply}}”"
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{reply}} {{seconds}}
-#: panel/src/views/settings/model-forms.tsx:80
+#: panel/src/views/settings/model-forms.tsx:91
 msgid "Connection works: {{seconds}} s, model {{model}}, reply “{{reply}}”. The request carried a small picture, and the API accepted it"
 msgstr ""
 
@@ -1066,7 +1070,7 @@ msgid "Could not change item {{id}} (it is no longer on the list; it may have ju
 msgstr ""
 
 #. Keep the placeholders: {{message}} {{why}}
-#: panel/src/views/settings/model-forms.tsx:146
+#: panel/src/views/settings/model-forms.tsx:157
 msgid "Could not fetch them ({{why}}): {{message}}. You can type the model name by hand."
 msgstr ""
 
@@ -1235,7 +1239,7 @@ msgstr ""
 msgid "Default"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:424
+#: panel/src/views/settings/model-forms.tsx:437
 msgid "Default 120"
 msgstr ""
 
@@ -1362,8 +1366,8 @@ msgstr ""
 msgid "Display"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:254
-#: panel/src/views/settings/model-forms.tsx:382
+#: panel/src/views/settings/model-forms.tsx:265
+#: panel/src/views/settings/model-forms.tsx:395
 msgid "Display name"
 msgstr ""
 
@@ -1514,8 +1518,8 @@ msgstr ""
 msgid "Empty slot"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:402
-#: panel/src/views/settings/model-forms.tsx:414
+#: panel/src/views/settings/model-forms.tsx:415
+#: panel/src/views/settings/model-forms.tsx:427
 msgid "Empty uses the API default"
 msgstr ""
 
@@ -1599,19 +1603,19 @@ msgstr ""
 msgid "Extra parameters {{keys}}"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:220
+#: panel/src/views/settings/model-forms.tsx:231
 msgid "Extra request headers"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:294
+#: panel/src/views/settings/model-forms.tsx:305
 msgid "Extra request headers (JSON object, optional)"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:356
+#: panel/src/views/settings/model-forms.tsx:368
 msgid "Extra request parameters"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:440
+#: panel/src/views/settings/model-forms.tsx:454
 msgid "Extra request parameters (JSON object, shallow-merged into the request body, optional)"
 msgstr ""
 
@@ -1683,7 +1687,7 @@ msgstr ""
 msgid "Feedback book"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:172
+#: panel/src/views/settings/model-forms.tsx:183
 msgid "Fetch from the API"
 msgstr ""
 
@@ -1798,7 +1802,7 @@ msgstr ""
 
 #. Keep the placeholders: {{example}}
 #: panel/src/views/settings/game.tsx:150
-#: panel/src/views/settings/model-forms.tsx:271
+#: panel/src/views/settings/model-forms.tsx:282
 msgid "For example {{example}}"
 msgstr ""
 
@@ -1952,7 +1956,7 @@ msgstr ""
 msgid "Give it an instruction"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:417
+#: panel/src/views/settings/model-forms.tsx:430
 msgid "Give models that think for a long time more."
 msgstr ""
 
@@ -2834,11 +2838,11 @@ msgstr ""
 msgid "Model in use"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:156
+#: panel/src/views/settings/model-forms.tsx:167
 msgid "Model name"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:164
+#: panel/src/views/settings/model-forms.tsx:175
 msgid "Model name, as in the provider's docs, or fetched from the API"
 msgstr ""
 
@@ -2936,7 +2940,7 @@ msgstr ""
 msgid "Night"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:287
+#: panel/src/views/settings/model-forms.tsx:298
 msgid "No URL or key needed: the brain calls the model through Claude Code on this machine, using the Claude subscription that the system user running the brain is signed in with (run claude auth login as that user first)."
 msgstr ""
 
@@ -3199,7 +3203,7 @@ msgstr ""
 msgid "Not set up yet"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:282
+#: panel/src/views/settings/model-forms.tsx:293
 msgid "Not set yet"
 msgstr ""
 
@@ -3355,7 +3359,7 @@ msgstr ""
 msgid "On the cursor: {{name}} ×{{n}}"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:433
+#: panel/src/views/settings/model-forms.tsx:446
 msgid "On: the pictures it looks at (sketches of the world and of drafts, pictures you upload) are really sent to it. Off: it gets only text descriptions. Pictures cost much more than text; if the model does not actually accept pictures, “Test connection” reports it."
 msgstr ""
 
@@ -3459,7 +3463,7 @@ msgstr ""
 msgid "Optional."
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:392
+#: panel/src/views/settings/model-forms.tsx:405
 msgid "Optional; when empty, the model name is shown"
 msgstr ""
 
@@ -3487,7 +3491,7 @@ msgstr ""
 msgid "Output container (x y z)"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:395
+#: panel/src/views/settings/model-forms.tsx:408
 msgid "Output limit (tokens)"
 msgstr ""
 
@@ -3496,7 +3500,7 @@ msgstr ""
 msgid "Output limit {{tokens}}"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:306
+#: panel/src/views/settings/model-forms.tsx:317
 msgid "Output limit, temperature and thinking settings belong to each model: set them on the model after adding it."
 msgstr ""
 
@@ -3660,10 +3664,6 @@ msgstr ""
 #. Keep the placeholders: {{name}}
 #: panel/src/views/build/drafts.tsx:80
 msgid "Published as the schematic {{name}}"
-msgstr ""
-
-#: panel/src/views/settings/model-forms.tsx:450
-msgid "Put thinking settings here, written as the provider's docs say, for example {\"reasoning_effort\": \"high\"} or {\"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 2048}}."
 msgstr ""
 
 #: panel/src/views/now/work.tsx:33
@@ -4018,8 +4018,8 @@ msgstr ""
 #: panel/src/views/knowledge/methods.tsx:857
 #: panel/src/views/settings/language.tsx:54
 #: panel/src/views/settings/limits.tsx:140
-#: panel/src/views/settings/model-forms.tsx:310
-#: panel/src/views/settings/model-forms.tsx:458
+#: panel/src/views/settings/model-forms.tsx:321
+#: panel/src/views/settings/model-forms.tsx:469
 #: panel/src/views/settings/player.tsx:86
 #: panel/src/views/settings/player.tsx:206
 #: panel/src/views/settings/player.tsx:396
@@ -4033,8 +4033,8 @@ msgid "Save and reconnect"
 msgstr ""
 
 #: panel/src/views/knowledge/memory.tsx:67
-#: panel/src/views/settings/model-forms.tsx:230
-#: panel/src/views/settings/model-forms.tsx:372
+#: panel/src/views/settings/model-forms.tsx:241
+#: panel/src/views/settings/model-forms.tsx:385
 msgid "Saved"
 msgstr ""
 
@@ -4162,7 +4162,7 @@ msgid "Server"
 msgstr ""
 
 #. Keep the placeholders: {{masked}}
-#: panel/src/views/settings/model-forms.tsx:282
+#: panel/src/views/settings/model-forms.tsx:293
 msgid "Set ({{masked}}); leave empty to keep it"
 msgstr ""
 
@@ -4530,7 +4530,7 @@ msgstr ""
 msgid "Task progress has not moved for {{duration}}; it may be stuck. {{phase}}"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:405
+#: panel/src/views/settings/model-forms.tsx:418
 msgid "Temperature"
 msgstr ""
 
@@ -4543,11 +4543,11 @@ msgstr ""
 msgid "Test"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:461
+#: panel/src/views/settings/model-forms.tsx:472
 msgid "Test connection"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:467
+#: panel/src/views/settings/model-forms.tsx:478
 #: panel/src/views/settings/models.tsx:220
 msgid "Testing…"
 msgstr ""
@@ -4572,16 +4572,16 @@ msgstr ""
 msgid "The AI player's status and navigation"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:140
+#: panel/src/views/settings/model-forms.tsx:151
 msgid "The API lists 1 model: click the box to pick it, or type a few letters to filter."
 msgstr ""
 
 #. Keep the placeholders: {{count}}
-#: panel/src/views/settings/model-forms.tsx:141
+#: panel/src/views/settings/model-forms.tsx:152
 msgid "The API lists {{count}} models: click the box to pick one, or type a few letters to filter."
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:138
+#: panel/src/views/settings/model-forms.tsx:149
 msgid "The API returned an empty list; type the name in by hand."
 msgstr ""
 
@@ -4709,7 +4709,7 @@ msgstr ""
 msgid "The model is not thinking: the body finishes the task by itself and wakes it when done."
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:180
+#: panel/src/views/settings/model-forms.tsx:191
 msgid "The model name sent to the API."
 msgstr ""
 
@@ -4985,7 +4985,7 @@ msgstr ""
 msgid "This method is no longer in the current recipe book"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:430
+#: panel/src/views/settings/model-forms.tsx:443
 msgid "This model can see pictures"
 msgstr ""
 
@@ -5071,7 +5071,7 @@ msgstr ""
 msgid "Tier {{tier}}"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:417
+#: panel/src/views/settings/model-forms.tsx:430
 msgid "Timeout (seconds)"
 msgstr ""
 
@@ -5087,7 +5087,7 @@ msgstr ""
 msgid "Tip"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:384
+#: panel/src/views/settings/model-forms.tsx:397
 msgid "To keep two sets of settings for the same model (say, with thinking on and off) and compare them, tell them apart by this name."
 msgstr ""
 
@@ -5777,7 +5777,7 @@ msgstr ""
 msgid "Write without swapping it in: the history stays as it is, and you see what it would write"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:284
+#: panel/src/views/settings/model-forms.tsx:295
 msgid "Write-only: once saved, only a mask is shown here."
 msgstr ""
 

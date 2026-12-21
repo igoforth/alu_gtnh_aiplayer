@@ -22,6 +22,12 @@ export interface Adapter {
   baseUrlExample: string
   /** Runs on this machine (Claude Code): no URL and no key. */
   local?: boolean
+  /** Example JSON placeholder shown in the "Extra request parameters" box. */
+  extraBodyPlaceholder?: string
+  /** Short hint shown under the "Extra request parameters" box. */
+  extraBodyHint?: string
+  /** True when this adapter ignores extraBody. */
+  ignoresExtraBody?: boolean
   options: AdapterOption[]
 }
 

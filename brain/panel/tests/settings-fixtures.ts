@@ -92,6 +92,8 @@ export const providers = (): ProviderState => ({
       kind: 'openai-chat',
       label: 'OpenAI-compatible (Chat Completions)',
       baseUrlExample: 'https://api.openai.com/v1',
+      extraBodyPlaceholder: '{"reasoning_effort": "low"}',
+      extraBodyHint: 'OpenAI-compatible request fields, e.g. {"reasoning_effort": "high"} or {"service_tier": "flex"}.',
       options: [
         {
           key: 'maxTokensField',
@@ -108,6 +110,8 @@ export const providers = (): ProviderState => ({
       kind: 'anthropic-messages',
       label: 'Anthropic-compatible (Messages)',
       baseUrlExample: 'https://api.anthropic.com',
+      extraBodyPlaceholder: '{"thinking": {"type": "enabled", "budget_tokens": 4096}}',
+      extraBodyHint: 'Anthropic Messages fields, e.g. {"thinking": {"type": "enabled", "budget_tokens": 4096}} or {"cache_control": {"type": "ephemeral", "ttl": "1h"}}. Do not use reasoning_effort here.',
       options: [
         {
           key: 'authStyle',
@@ -121,7 +125,7 @@ export const providers = (): ProviderState => ({
         { key: 'cacheConversation', description: 'Cache the conversation history too', type: 'boolean', default: false },
       ],
     },
-    { kind: 'claude-code', label: 'Claude Code (Claude subscription, no API key)', baseUrlExample: '', local: true, options: [] },
+    { kind: 'claude-code', label: 'Claude Code (Claude subscription, no API key)', baseUrlExample: '', local: true, ignoresExtraBody: true, options: [] },
   ],
 })
 

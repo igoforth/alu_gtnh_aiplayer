@@ -29,13 +29,25 @@ export interface AdapterInfo {
   label: string
   baseUrlExample: string
   local: boolean
+  extraBodyPlaceholder?: string
+  extraBodyHint?: string
+  ignoresExtraBody?: boolean
   options: AdapterOptionInfo[]
 }
 
 export function listAdapters(): AdapterInfo[] {
   return (Object.keys(ADAPTERS) as ProviderKind[]).map((kind) => {
     const a: Adapter = ADAPTERS[kind]
-    return { kind, label: a.label, baseUrlExample: a.baseUrlExample, local: a.local === true, options: a.options }
+    return {
+      kind,
+      label: a.label,
+      baseUrlExample: a.baseUrlExample,
+      local: a.local === true,
+      ...(a.extraBodyPlaceholder ? { extraBodyPlaceholder: a.extraBodyPlaceholder } : {}),
+      ...(a.extraBodyHint ? { extraBodyHint: a.extraBodyHint } : {}),
+      ...(a.ignoresExtraBody ? { ignoresExtraBody: true } : {}),
+      options: a.options,
+    }
   })
 }
 

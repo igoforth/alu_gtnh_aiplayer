@@ -503,7 +503,7 @@ When writing an adapter:
 - Usage accounting: `inputTokens` is the total input tokens, **including** cache reads and writes.
 - Write a test for it like `test/llm-openai.test.ts`: `test/mock-llm.ts` is a real HTTP service and can be used once you add a wire format.
 
-The switches of the two existing adapters are described in the comments at the top of each file (`openai-chat`: `maxTokensField`, `systemRole`, `replayReasoning`; `anthropic-messages`: `authStyle`, `promptCaching`, `cacheConversation`, `cacheTtl`, `dropMismatchedThinking`).
+The switches of the two existing adapters are described in the comments at the top of each file (`openai-chat`: `maxTokensField`, `systemRole`, `replayReasoning`; `anthropic-messages`: `authStyle`, `promptCaching`, `cacheConversation`, `cacheTtl`, `thinking`, `effort`, `dropMismatchedThinking`).
 
 ## Tests
 

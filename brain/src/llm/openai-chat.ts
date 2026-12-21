@@ -275,6 +275,8 @@ async function listOpenAiModels(config: ProviderConfig, deps: AdapterDeps & { si
 export const openaiChat: Adapter = {
   label: N_('OpenAI-compatible (Chat Completions)'),
   baseUrlExample: 'https://api.openai.com/v1',
+  extraBodyPlaceholder: '{"reasoning_effort": "low"}',
+  extraBodyHint: N_('OpenAI-compatible request fields, e.g. {"reasoning_effort": "high"} or {"service_tier": "flex"}.'),
   options: [
     {
       key: 'maxTokensField',

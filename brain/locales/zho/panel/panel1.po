@@ -193,6 +193,9 @@ msgstr "到“设置 → 模型”添加一个，它才能思考。"
 msgid "Add provider"
 msgstr "添加服务商"
 
+msgid "Add provider-specific request body fields as documented by the API."
+msgstr "按接口文档填写该服务商支持的额外请求体字段。"
+
 msgid "Address"
 msgstr "地址"
 
@@ -1347,9 +1350,6 @@ msgstr "公屏"
 
 msgid "Public chat in the game: everyone on the server sees it"
 msgstr "游戏的公屏聊天：服务器上所有人都看得到"
-
-msgid "Put thinking settings here, written as the provider's docs say, for example {\"reasoning_effort\": \"high\"} or {\"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 2048}}."
-msgstr "思考相关的参数放这里，照服务商的文档写，例如 {\"reasoning_effort\": \"high\"} 或 {\"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 2048}}。"
 
 msgid "Question"
 msgstr "提问"

@@ -69,6 +69,17 @@ function OptionFields({
   )
 }
 
+const IMAGE_ERROR_RE = /image|vision|picture|media_type|multimodal/i
+const NON_IMAGE_PARAM_ERROR_RE =
+  /extra inputs are not permitted|unknown field|unrecognized|reasoning_effort|output_config|cache_control|budget_tokens|max_tokens|max_completion_tokens|temperature|top_p|top_k|\bthinking\b|signature|anthropic-beta/i
+
+/** Whether a failed connection test should suggest unticking "This model can see pictures". */
+function isPictureHintRelevant(res: TestResult): boolean {
+  if (!res.withPicture || res.error?.kind !== 'bad_request') return false
+  const msg = res.error.message ?? ''
+  return IMAGE_ERROR_RE.test(msg) || !NON_IMAGE_PARAM_ERROR_RE.test(msg)
+}
+
 /** What a connection test found, in one sentence. */
 export function TestResultBox({ res }: { res: TestResult }) {
   const { _ } = useTranslation()
@@ -85,7 +96,7 @@ export function TestResultBox({ res }: { res: TestResult }) {
   const vars = { why: errorKind(res.error), message: res.error?.message }
   return (
     <div className="test-result bad">
-      {res.withPicture
+      {isPictureHintRelevant(res)
         ? _(
             'Connection failed ({{why}}): {{message}}. This request carried a small picture (the model is marked as able to see pictures): if it does not actually accept pictures, untick “This model can see pictures” and try again',
             vars,
@@ -353,8 +364,10 @@ export function ModelForm({ provider, model, isNew }: { provider: Provider; mode
     if (v.maxOut !== '') out.maxOutputTokens = Number(v.maxOut)
     if (v.temp !== '') out.temperature = Number(v.temp)
     if (v.timeout !== '') out.timeoutMs = Number(v.timeout) * 1000
-    const eb = parseJsonField(v.extraBody, _('Extra request parameters'))
-    if (eb) out.extraBody = eb
+    if (adapter?.ignoresExtraBody !== true) {
+      const eb = parseJsonField(v.extraBody, _('Extra request parameters'))
+      if (eb) out.extraBody = eb
+    }
     return out
   }
   const test = async () => {
@@ -436,22 +449,20 @@ export function ModelForm({ provider, model, isNew }: { provider: Provider; mode
           </p>
         </div>
         <OptionFields adapter={adapter} scope="model" values={v.options} onChange={(options) => edit({ options })} />
-        <div className="field-wide">
-          <label htmlFor="mf2-body">{_('Extra request parameters (JSON object, shallow-merged into the request body, optional)')}</label>
-          <textarea
-            id="mf2-body"
-            className="mono"
-            rows={3}
-            placeholder={'{"reasoning_effort": "low"}'}
-            value={v.extraBody}
-            onChange={(ev) => edit({ extraBody: ev.currentTarget.value })}
-          />
-          <p className="hint">
-            {_(
-              'Put thinking settings here, written as the provider\'s docs say, for example {"reasoning_effort": "high"} or {"thinking": {"type": "enabled", "budget_tokens": 2048}}.',
-            )}
-          </p>
-        </div>
+        {adapter?.ignoresExtraBody === true ? null : (
+          <div className="field-wide">
+            <label htmlFor="mf2-body">{_('Extra request parameters (JSON object, shallow-merged into the request body, optional)')}</label>
+            <textarea
+              id="mf2-body"
+              className="mono"
+              rows={3}
+              placeholder={adapter?.extraBodyPlaceholder ?? '{"key": "value"}'}
+              value={v.extraBody}
+              onChange={(ev) => edit({ extraBody: ev.currentTarget.value })}
+            />
+            <p className="hint">{adapter?.extraBodyHint ?? _('Add provider-specific request body fields as documented by the API.')}</p>
+          </div>
+        )}
       </div>
       <div className="row">
         <button type="submit" className="primary" disabled={saving}>

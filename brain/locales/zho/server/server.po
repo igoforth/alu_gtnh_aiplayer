@@ -25,6 +25,9 @@ msgstr "一个服务商下面最多 {{max}} 个模型"
 msgid "A schematic name cannot contain a path or any of / \\ : * ? \" < > |, cannot start with ., and is at most {{max}} characters"
 msgstr "图纸名字不能带路径或 / \\ : * ? \" < > | 这些字符，不能以 . 开头，最长 {{max}} 个字符"
 
+msgid "Anthropic Messages fields, e.g. {\"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 4096}} or {\"cache_control\": {\"type\": \"ephemeral\", \"ttl\": \"1h\"}}. Do not use reasoning_effort here."
+msgstr "Anthropic Messages 请求体字段，例如 {\"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 4096}} 或 {\"cache_control\": {\"type\": \"ephemeral\", \"ttl\": \"1h\"}}。这里不要用 reasoning_effort。"
+
 msgid "Anthropic-compatible (Messages)"
 msgstr "Anthropic 兼容（Messages）"
 
@@ -145,6 +148,9 @@ msgstr "没存上：{{error}}"
 msgid "OpenAI-compatible (Chat Completions)"
 msgstr "OpenAI 兼容（Chat Completions）"
 
+msgid "OpenAI-compatible request fields, e.g. {\"reasoning_effort\": \"high\"} or {\"service_tier\": \"flex\"}."
+msgstr "OpenAI 兼容请求体字段，例如 {\"reasoning_effort\": \"high\"} 或 {\"service_tier\": \"flex\"}。"
+
 msgid "Prompt cache lifetime. 1h avoids cold rewrites after pauses longer than 5 minutes (2x write cost vs 1.25x for 5m) and sends the extended-cache-ttl beta header"
 msgstr "提示词缓存存活时间。1h 可避免停顿超过 5 分钟后整段重写缓存（写入价 2×，高于 5m 的 1.25×），并带上 extended-cache-ttl beta 请求头"
 
@@ -168,6 +174,9 @@ msgstr "把响应里的 reasoning_content 在后续请求里带回去（个别�
 
 msgid "Send the thinking-binding-controls beta header and ask the server to drop thinking blocks whose prefix no longer matches when thinking is configured"
 msgstr "带 thinking-binding-controls beta，并在已配置 thinking 参数时让服务端丢弃前缀对不上的 thinking 块"
+
+msgid "Sets output_config.effort for adaptive thinking models. default leaves it unset"
+msgstr "为 adaptive thinking 模型设置 output_config.effort。default 不发送"
 
 msgid "Talk line"
 msgstr "对话线"
@@ -318,6 +327,9 @@ msgstr "没有这台多方块机器的结构"
 
 msgid "Thinking effort. default is Claude Code's own default"
 msgstr "思考力度。default 是 Claude Code 自己的默认值"
+
+msgid "Thinking mode. default leaves it unset (or uses extraBody.thinking); adaptive lets supported models decide when to think; disabled turns thinking off"
+msgstr "思考模式。default 不发送该字段（或沿用 extraBody.thinking）；adaptive 让支持的模型自行决定何时思考；disabled 关闭思考"
 
 msgid "This brain cannot compact history from the panel"
 msgstr "这个大脑不支持在面板上压缩历史"

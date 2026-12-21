@@ -8,8 +8,12 @@
 //                          一轮里多步工具调用时前面的对话走缓存价。需要 promptCaching 开着。
 //   cacheTtl               '5m'（默认）| '1h' —— 缓存存活时间；'1h' 给 cache_control 加上 ttl: '1h'
 //                          并带上 extended-cache-ttl-2025-04-11 beta 头（写价 2×，高于 5 分钟的 1.25×）。
+//   thinking               'default'（默认）| 'adaptive' | 'disabled' —— 是否设置 thinking 字段。
+//                          extraBody.thinking 可以覆盖它。
+//   effort                 'default'（默认）| 'low' | 'medium' | 'high' | 'xhigh' | 'max' ——
+//                          设置 output_config.effort（不覆盖 extraBody.output_config.effort）。
 //   dropMismatchedThinking false（默认）| true —— 请求头带 thinking-binding-controls beta，
-//                          并在 extraBody.thinking 已配置时加上 prefix_mismatch_behavior: "drop_block"
+//                          并在 thinking（选项或 extraBody）已配置为对象时加上 prefix_mismatch_behavior: "drop_block"
 //                          （前缀变化后由服务端丢弃失效的 thinking 块，而不是直接 400）。
 //
 // 图片：工具结果里的图直接放在 tool_result 的内容里（文字块后面跟图片块）；user 消息里的图是普通的图片块。
@@ -41,22 +45,31 @@ export const THINKING_SIGNATURE_ERROR_RE = /invalid `signature` in `thinking` bl
 /** 接口要求必须给 max_tokens；配置和请求都没给时用这个。 */
 export const ANTHROPIC_DEFAULT_MAX_TOKENS = 4096
 
+const THINKING_MODES = ['default', 'adaptive', 'disabled'] as const
+const EFFORT_LEVELS = ['default', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+
 interface AnthropicOptions {
   authStyle: 'x-api-key' | 'bearer'
   promptCaching: boolean
   cacheConversation: boolean
   cacheTtl: '5m' | '1h'
+  thinking: (typeof THINKING_MODES)[number]
+  effort: (typeof EFFORT_LEVELS)[number]
   dropMismatchedThinking: boolean
 }
 
 function readOptions(config: ProviderConfig): AnthropicOptions {
   const o = config.options ?? {}
   const promptCaching = o.promptCaching !== false
+  const thinking = THINKING_MODES.find((v) => v === o.thinking) ?? 'default'
+  const effort = EFFORT_LEVELS.find((v) => v === o.effort) ?? 'default'
   return {
     authStyle: o.authStyle === 'bearer' ? 'bearer' : 'x-api-key',
     promptCaching,
     cacheConversation: promptCaching && o.cacheConversation === true,
     cacheTtl: o.cacheTtl === '1h' ? '1h' : '5m',
+    thinking,
+    effort,
     dropMismatchedThinking: o.dropMismatchedThinking === true,
   }
 }
@@ -165,8 +178,15 @@ export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest)
   }
   const temperature = req.temperature ?? config.temperature
   if (temperature !== undefined) body.temperature = temperature
+  if (options.thinking !== 'default') body.thinking = { type: options.thinking }
   const extra = config.extraBody ?? {}
   const merged: Record<string, unknown> = { ...body, ...extra }
+  if (options.effort !== 'default') {
+    const outputConfig = asRecord(merged.output_config) ?? {}
+    if (outputConfig.effort === undefined) {
+      merged.output_config = { ...outputConfig, effort: options.effort }
+    }
+  }
   if (options.dropMismatchedThinking) {
     const thinking = asRecord(merged.thinking)
     if (thinking) {
@@ -293,6 +313,10 @@ async function listAnthropicModels(config: ProviderConfig, deps: AdapterDeps & {
 export const anthropicMessages: Adapter = {
   label: N_('Anthropic-compatible (Messages)'),
   baseUrlExample: 'https://api.anthropic.com',
+  extraBodyPlaceholder: '{"thinking": {"type": "enabled", "budget_tokens": 4096}}',
+  extraBodyHint: N_(
+    'Anthropic Messages fields, e.g. {"thinking": {"type": "enabled", "budget_tokens": 4096}} or {"cache_control": {"type": "ephemeral", "ttl": "1h"}}. Do not use reasoning_effort here.',
+  ),
   options: [
     {
       key: 'authStyle',
@@ -320,6 +344,20 @@ export const anthropicMessages: Adapter = {
       type: 'enum',
       values: ['5m', '1h'],
       default: '5m',
+    },
+    {
+      key: 'thinking',
+      description: N_('Thinking mode. default leaves it unset (or uses extraBody.thinking); adaptive lets supported models decide when to think; disabled turns thinking off'),
+      type: 'enum',
+      values: [...THINKING_MODES],
+      default: 'default',
+    },
+    {
+      key: 'effort',
+      description: N_('Sets output_config.effort for adaptive thinking models. default leaves it unset'),
+      type: 'enum',
+      values: [...EFFORT_LEVELS],
+      default: 'default',
     },
     {
       key: 'dropMismatchedThinking',

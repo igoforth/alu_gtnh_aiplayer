@@ -435,6 +435,7 @@ export const claudeCode: Adapter = {
   label: N_('Claude Code (Claude subscription, no API key)'),
   baseUrlExample: '',
   local: true,
+  ignoresExtraBody: true,
   options: [
     {
       key: 'effort',

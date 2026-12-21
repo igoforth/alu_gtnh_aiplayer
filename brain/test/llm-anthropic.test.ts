@@ -307,6 +307,38 @@ describe('Anthropic 兼容适配器', () => {
     assert.deepEqual(llm.requests[2]!.body.thinking, { type: 'adaptive' })
   })
 
+  it('thinking 和 effort 选项：adaptive 与 dropMismatchedThinking 配合，extraBody 可覆盖', async () => {
+    llm.enqueue({ text: 'ok' }, { text: 'ok' }, { text: 'ok' }, { text: 'ok' })
+
+    // 默认都不发
+    await client().generate(request([user('hi')]))
+    assert.equal(llm.requests[0]!.body.thinking, undefined)
+    assert.equal(llm.requests[0]!.body.output_config, undefined)
+
+    // thinking=adaptive + effort=medium + dropMismatchedThinking=true 自动带上 block_binding
+    await client({
+      options: { thinking: 'adaptive', effort: 'medium', dropMismatchedThinking: true },
+    }).generate(request([user('hi')]))
+    assert.deepEqual(llm.requests[1]!.body.thinking, {
+      type: 'adaptive',
+      block_binding: { prefix_mismatch_behavior: 'drop_block' },
+    })
+    assert.deepEqual(llm.requests[1]!.body.output_config, { effort: 'medium' })
+    assert.equal(llm.requests[1]!.headers['anthropic-beta'], 'thinking-binding-controls-2026-08-01')
+
+    // thinking=disabled
+    await client({ options: { thinking: 'disabled' } }).generate(request([user('hi')]))
+    assert.deepEqual(llm.requests[2]!.body.thinking, { type: 'disabled' })
+
+    // extraBody.thinking 与 extraBody.output_config.effort 覆盖选项；保留 output_config 其他字段
+    await client({
+      options: { thinking: 'adaptive', effort: 'low' },
+      extraBody: { thinking: { type: 'enabled', budget_tokens: 2048 }, output_config: { format: 'json' } },
+    }).generate(request([user('hi')]))
+    assert.deepEqual(llm.requests[3]!.body.thinking, { type: 'enabled', budget_tokens: 2048 })
+    assert.deepEqual(llm.requests[3]!.body.output_config, { format: 'json', effort: 'low' })
+  })
+
   it('收到 thinking signature 前缀不匹配的 400 时，自动去掉 Anthropic thinking 块重试一次', async () => {
     llm.enqueue(
       {

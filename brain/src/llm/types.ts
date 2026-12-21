@@ -179,6 +179,12 @@ export interface Adapter {
   baseUrlExample: string
   /** Runs on this machine with its own login: the provider has no base URL and no API key. */
   local?: boolean
+  /** Example JSON placeholder shown in the panel's "Extra request parameters" box. */
+  extraBodyPlaceholder?: string
+  /** Short hint shown under the panel's "Extra request parameters" box (translatable via N_). */
+  extraBodyHint?: string
+  /** True when this adapter ignores extraBody (e.g. Claude Code makes the request itself). */
+  ignoresExtraBody?: boolean
   options: AdapterOptionInfo[]
   create(config: ProviderConfig, deps: AdapterDeps): LlmClient
   /** 问这一家接口有哪些模型。不是每家都有这个接口，没有的不写；拉不到时抛 LlmError。config.model 用不上。 */
