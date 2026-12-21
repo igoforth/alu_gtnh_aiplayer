@@ -90,60 +90,63 @@ describe('历史压缩', () => {
     assert.deepEqual([summaryCap(24_000, false), summaryCap(24_000, true), summaryCap(6000, true)], [10_800, 10_000, 2700])
   })
 
-  it('第一步：最近的一段（至少两轮）原样不动，更早的轮里超长的工具结果留前两千字符、写明原来多长和“要用可以重新调”；这样就不到阈值的七成时不调模型', async () => {
-    // 一轮三千一百多 token，六轮一万八千九；阈值一万六。最近那段是阈值的四分之一（四千）：放得下一轮，至少算两轮
+  it('auto 模式下不单独落盘第一步（避免就地改写旧轮打断缓存）：即使收拾完能降到七成以下，也直接一次写成交接记录，并一并收拾旧轮', async () => {
+    // 一轮三千一百多 token，六轮一万八千九；阈值一万六。最近那段两轮。
     const turns = Array.from({ length: 6 }, (_, i) => turn(i + 1, 9000))
     const llm = summarizer()
     const res = await compactHistory('', turns, { threshold: 16_000, llm })
-    assert.deepEqual([res.action, res.recentTurns, llm.requests.length], ['truncated', 2, 0])
-    const results = res.turns.map((t) => {
-      const p = t.messages[2]!.content[0]!
-      return p.type === 'tool_result' ? p.content : ''
-    })
-    for (const text of results.slice(0, 4)) assert.equal(text, `${'h'.repeat(2000)} …[older result shortened: it was 9000 chars, the first 2000 are kept; call the tool again if you need the rest]`)
-    assert.deepEqual(results.slice(4).map((text) => text.length), [9000, 9000])
-    assertToolPairs(res.turns.flatMap((t) => t.messages))
-    // 截完九千七百多 token，不到阈值的七成（一万一千二）：到此为止
-    assert.deepEqual([res.tokensBefore, res.tokensAfter], [18_942, historyTokens('', res.turns)])
-    assert.ok(res.tokensAfter < 11_200)
+    assert.deepEqual([res.action, res.recentTurns, llm.requests.length], ['summarized', 2, 1])
+    assert.deepEqual(res.turns.map((t) => t.id), [5, 6])
+    assert.deepEqual(res.folded, { from: 1, to: 4, turns: 4 })
     assert.equal(res.tidied!.results, 4)
+    assert.ok(res.tokensAfter < 16_000 * 0.5)
+    assertToolPairs(res.turns.flatMap((t) => t.messages))
     // 原数组没被改
     const original = turns[0]!.messages[2]!.content[0]!
     assert.ok(original.type === 'tool_result' && original.content.length === 9000)
     // 截过的不会再截一遍
-    const again = await compactHistory('', res.turns, { threshold: 5000, llm: { generate: async () => wrote('x') } })
-    assert.equal(again.tidied?.results ?? 0, 0)
+    const again = await compactHistory('', turns.slice(0, 4).map((t) => ({ ...t })), { threshold: 5000, llm: { generate: async () => wrote('x') }, mode: 'all' })
+    assert.equal(again.tidied?.results ?? 0, 2)
+    const onceMore = await compactHistory('', [again.turns[0]!], { threshold: 5000, llm: { generate: async () => wrote('x') } })
+    assert.equal(onceMore.tidied?.results ?? 0, 0)
   })
 
-  it('第一步也拿掉旧轮开头那段“当前状态”（它早就过时了），换成一句说明；“需要你处理的事”“最近发生的事”留着；最近那一段的不动', async () => {
-    // 一轮三百七十来 token，其中状态占大半；八轮，阈值是总量的八成：最近那段是两轮
+  it('auto 模式下写交接记录失败（且没超过两倍阈值）：返回原样未改动历史，不单独落盘第一步', async () => {
     const turns = Array.from({ length: 8 }, (_, i) => stateTurn(i + 1))
-    const before = historyTokens('', turns)
+    const before = structuredClone(turns)
+    const failing: LlmClient = { generate: async () => Promise.reject(new Error('model is down')) }
+    const res = await compactHistory('', turns, { threshold: Math.floor(historyTokens('', turns) * 0.8), llm: failing })
+    assert.deepEqual([res.action, res.tidied], ['nothing', undefined])
+    assert.deepEqual(res.turns, before)
+    assert.match(res.error ?? '', /model is down/)
+  })
+
+  it('all / overflow 模式下第一步仍拿掉旧轮开头那段“当前状态”，换成一句说明；“需要你处理的事”“最近发生的事”留着；最近那一段的不动', async () => {
+    // 一轮三百七十来 token，其中状态占大半；八轮，all 模式会把前六轮收拾完并写成交接记录
+    const turns = Array.from({ length: 8 }, (_, i) => stateTurn(i + 1))
     const llm = summarizer()
-    const res = await compactHistory('', turns, { threshold: Math.floor(before * 0.8), llm })
-    assert.deepEqual([res.action, res.recentTurns, llm.requests.length], ['truncated', 2, 0])
-    const texts = res.turns.map((t) => {
+    const res = await compactHistory('', turns, { threshold: Math.floor(historyTokens('', turns) * 0.8), llm, mode: 'all' })
+    assert.deepEqual([res.action, res.recentTurns, llm.requests.length], ['summarized', 2, 1])
+    assert.deepEqual(res.turns.map((t) => t.id), [7, 8])
+    for (const t of res.turns) {
       const p = t.messages[0]!.content[0]!
-      return p.type === 'text' ? p.text : ''
-    })
-    for (const id of [1, 2, 3, 4, 5, 6]) assert.equal(texts[id - 1], `[需要你处理的事]\n[10:00:0${id}] 任务 t${id} 完成了。\n\n[最近发生的事（只是背景，不需要回应）]\n[09:59:00] Steve 上线了。\n\n${stateDroppedNote()}`)
-    for (const id of [7, 8]) assert.match(texts[id - 1]!, /\n\n\[当前状态\]\nAlu: online at \(10,64,-4\)\n/)
-    // 动了什么交代清楚：没截短工具结果，拿掉了六段状态，历史从多少字符变成多少
-    const size = (list: readonly Turn[]) => list.reduce((n, t) => n + JSON.stringify(t.messages).length, 0)
-    assert.deepEqual(res.tidied, { results: 0, states: 6, charsBefore: size(turns), charsAfter: size(res.turns) })
+      assert.match(p.type === 'text' ? p.text : '', /\n\n\[当前状态\]\nAlu: online at \(10,64,-4\)\n/)
+    }
+    assert.equal(res.tidied!.results, 0)
+    assert.equal(res.tidied!.states, 6)
     assert.ok(res.tidied!.charsAfter < res.tidied!.charsBefore * 0.6, JSON.stringify(res.tidied))
+    // 交给写记录的模型看的旧轮里已经拿掉了旧状态
+    const shown = shownTo(llm.requests[0]!)
+    assert.equal(shown.includes('[当前状态]'), false)
+    assert.equal(shown.includes(stateDroppedNote()), false)
   })
 
   it('最近的一段有多长：从最新往回数到阈值的四分之一', async () => {
     // 一轮 370 来 token，二十轮七千四；阈值六千，四分之一是一千五：放得下四轮
     const turns = Array.from({ length: 20 }, (_, i) => stateTurn(i + 1))
-    const res = await compactHistory('', turns, { threshold: 6000, llm: summarizer() })
+    const res = await compactHistory('', turns, { threshold: 6000, llm: summarizer(), mode: 'all' })
     assert.equal(res.recentTurns, 4)
-    const kept = res.turns.filter((t) => {
-      const p = t.messages[0]!.content[0]!
-      return p.type === 'text' && p.text.includes('[当前状态]')
-    })
-    assert.deepEqual(kept.map((t) => t.id), [17, 18, 19, 20])
+    assert.deepEqual(res.turns.map((t) => t.id), [17, 18, 19, 20])
   })
 
   it('第二步：收拾完还超过阈值的七成，把较早的轮换成一份交接记录，换完在阈值的一半上下；留下的轮完整，工具调用和结果成对', async () => {
@@ -390,11 +393,13 @@ describe('历史压缩', () => {
     assert.deepEqual([res.action, res.turns.map((t) => t.id), res.summary, res.discarded], ['nothing', turns.map((t) => t.id), '', undefined])
     assert.match(res.error ?? '', /model is down/)
     assert.deepEqual(told, [{ from: 1, to: 8, turns: 8 }])
-    // 收拾完就够了：不调模型，也不说
-    const quiet: unknown[] = []
+    // auto 模式下不再因为第一步收拾完够短就跳过写记录：仍然直接写交接记录（不丢轮，noDrop 照旧）
+    const calls: unknown[] = []
     const states = Array.from({ length: 8 }, (_, i) => stateTurn(i + 1))
-    const tidied = await compactHistory('', states, { threshold: Math.floor(historyTokens('', states) * 0.8), llm: failing, noDrop: true, onSummarize: (range) => quiet.push(range) })
-    assert.deepEqual([tidied.action, quiet], ['truncated', []])
+    const autoSum = await compactHistory('', states, { threshold: Math.floor(historyTokens('', states) * 0.8), llm: failing, noDrop: true, onSummarize: (range) => calls.push(range) })
+    assert.deepEqual([autoSum.action, autoSum.tidied, calls.length], ['nothing', undefined, 1])
+    assert.deepEqual(autoSum.turns, states)
+    assert.match(autoSum.error ?? '', /model is down/)
   })
 
   it('该换的那部分太少（不到阈值的一成）：先攒着，不为它写一次记录', async () => {
@@ -488,13 +493,12 @@ describe('历史压缩', () => {
     })
     const countThinking = (t: Turn) =>
       t.messages.flatMap((m) => (m.role === 'assistant' ? m.content.filter((p) => p.type === 'opaque') : [])).length
-    // 第 1 轮没有可拿掉的状态，只截断它的工具结果：early 1 留着，late 1 和第 2、3 轮的都被丢掉
+    // overflow 兜底只收拾第 1 轮（第 1 轮没有可拿掉的状态，只截断它的工具结果）：early 1 留着，late 1 和第 2 轮的都被丢掉
     const t1 = thinkingTurn(1, 9000, false)
     const t2 = thinkingTurn(2, 100, true)
-    const t3 = thinkingTurn(3, 100, true)
-    const res = await compactHistory('', [t1, t2, t3], { threshold: 2500, llm: summarizer() })
+    const res = await compactHistory('', [t1, t2], { threshold: 1_000_000, llm: summarizer(), mode: 'overflow' })
     assert.equal(res.action, 'truncated')
-    assert.deepEqual(res.turns.map(countThinking), [1, 0, 0])
+    assert.deepEqual(res.turns.map(countThinking), [1, 0])
     assert.deepEqual(
       res.turns[0]!.messages[1]!.role === 'assistant' ? res.turns[0]!.messages[1]!.content.map((p) => p.type) : [],
       ['opaque', 'tool_call'],
@@ -600,34 +604,29 @@ describe('agent 跑久了以后的历史', () => {
     assertToolPairs(sent)
   })
 
-  it('旧轮里的状态快照拿掉就够了的时候：不调模型写记录；日志里记一条拿掉了多少；模型下一轮看到的旧轮里是那句说明，最近的状态还在', async (t) => {
-    // 一轮（一句话就结束的）连状态 160 多 token，其中状态占大半：1300 的阈值到第 8 轮超，拿掉前六轮的状态就回到阈值的七成以下
-    // 开关关着：一轮结束时就地收拾
+  it('旧轮里的状态快照拿掉就够了的时候：auto 模式仍跳过第一步单独落盘，直接写交接记录并一并收拾旧轮（不再只改写 messages[0] 打断缓存）', async (t) => {
+    // 一轮（一句话就结束的）连状态 160 多 token，其中状态占大半：1300 的阈值到第 8 轮超
     const h = makeAgent({ settings: { historyTokenThreshold: 1300, backgroundCompaction: false } })
     t.onTestFinished(h.cleanup)
     let summaries = 0
-    for (let i = 1; i <= 10; i++) {
-      h.llm.enqueue((req) => {
-        if (req.tools.length === 0) summaries++
-        return reply(`做完第 ${i} 件`)
-      })
+    h.llm.auto = (_seen, req) => {
+      if (req.tools.length === 0) {
+        summaries++
+        return reply('交接记录')
+      }
+      return reply('做完一件')
+    }
+    for (let i = 1; i <= 8; i++) {
       h.agent.handleEvent(i === 1 ? told('开始干活') : taskEnded(`t${i}`, 'done'))
       await h.agent.whenIdle()
     }
-    assert.equal(summaries, 0)
-    assert.equal(h.history.get().summary, '')
-    assert.equal(h.history.get().turns.length, 10)
-    // 第 8 轮结束时超了阈值：当时最近两轮以外的是前六轮
-    assert.deepEqual(compactionLog(h), ['历史超过了阈值（上下文约 N token），先收拾最近 2 轮以外的：拿掉了 6 段旧的状态快照（每轮开头那段“当前状态”）。历史从 N 字符变成 N 字符。'])
-    // 再来一轮，看发给模型的：前六轮开头是“任务完成了”加那句说明，没有当时的背包和位置；之后的几轮和这一轮带着状态
-    h.llm.enqueue(reply('好'))
-    h.agent.handleEvent(taskEnded('t99', 'done'))
-    await h.agent.whenIdle()
-    const openings = h.llm.requests.at(-1)!.messages.filter((m) => m.role === 'user' && m.content[0]!.type === 'text' && m.content[0]!.text.startsWith('[需要你处理的事]')).map((m) => (m.content[0]!.type === 'text' ? m.content[0]!.text : ''))
-    assert.equal(openings.length, 11)
-    assert.match(openings[1]!, new RegExp(`^\\[需要你处理的事\\]\\n\\[[\\d:]+\\] 任务 t2（flatten）完成了。\\n\\n${stateDroppedNote().replace(/[[\]]/g, '\\$&')}$`))
-    assert.equal(openings.slice(0, 6).filter((text) => text.includes('[当前状态]')).length, 0)
-    assert.equal(openings.slice(6).filter((text) => /\n\n\[当前状态\]\nAlu: online /.test(text)).length, 5)
+    assert.equal(summaries, 1)
+    assert.equal(h.history.get().summary, '交接记录')
+    assert.equal(h.history.get().turns.length, 2)
+    assert.deepEqual(compactionLog(h).map((line) => line.replace(/第 \d+ 轮/g, '第 N 轮')), [
+      '历史超过了阈值（上下文约 N token），先收拾最近 2 轮以外的：拿掉了 6 段旧的状态快照（每轮开头那段“当前状态”）。历史从 N 字符变成 N 字符。',
+      '收拾完还是太长，把较早的 6 轮（第 N 轮到第 N 轮）换成了交接记录（N 字符，上限 585），写它调了 1 次模型、给它看了 N 字符、等了 N 秒。上下文从约 N token 变成约 N token。',
+    ])
   })
 
   it('攒了很多轮才压（阈值调小了）：一次看不完就分几次写，日志里写清换了哪几轮、调了几次；每一轮都进了某一次', async (t) => {

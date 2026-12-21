@@ -181,12 +181,13 @@ describe('手册：提示词只列目录，要用时才读', () => {
     assert.equal(manualLine(h.llm.lastUserText(0)), '手册：这段对话里现在没有任何一本手册的内容，要做某类事之前先 read_manual。')
   })
 
-  it('历史压缩把较早的手册原文拿掉以后，那本不再算看过，历史里留下一句“要用时重新读”', async (t) => {
-    // 历史上限调低，两本大手册放不下
-    const h = makeAgent({ settings: { historyTokenThreshold: 3000 } })
+  it('历史压缩把较早的手册原文折进交接记录以后，那本不再算看过，最近读的那本还在', async (t) => {
+    // 历史上限调低，两本大手册放不下；auto 模式下不再单独落盘第一步，直接写交接记录
+    const h = makeAgent({ settings: { historyTokenThreshold: 3000, backgroundCompaction: false } })
     t.onTestFinished(h.cleanup)
     h.manuals.save({ name: '基地布局', summary: '要在基地里找东西时看。', body: `仓库在东边。${'一排排的箱子。'.repeat(770)}` })
     h.manuals.save({ name: '机器清单', summary: '要知道基地里有哪些机器时看。', body: `车床在二楼。${'一台又一台。'.repeat(900)}` })
+    h.llm.auto = (_seen, req) => (req.tools.length === 0 ? reply('<summary>之前看过基地布局。</summary>') : reply(''))
     const say = async (text: string) => {
       h.agent.handleEvent(told(text))
       await h.agent.whenIdle()
@@ -198,13 +199,14 @@ describe('手册：提示词只列目录，要用时才读', () => {
     h.llm.enqueue(reply('', [{ name: 'read_manual', input: { name: '机器清单' } }]), reply(''))
     await say('Alu 车床在哪')
 
-    // 这时历史超了：最近两轮之前的那本（基地布局）被拿掉，刚读的机器清单还在
+    // 这时历史超了：较早那本（基地布局）所在的轮被换成交接记录，刚读的机器清单还在
     await say('Alu 再说一遍仓库在哪')
-    const last = h.llm.requests.length - 1
-    assert.equal(manualLine(h.llm.lastUserText(last)), '手册：机器清单 的内容还在这段对话里，不用重看；其余的要用之前先 read_manual。')
-    const sent = JSON.stringify(h.llm.requests[last]!.messages)
+    const lastTurn = h.llm.requests.findLast((r) => r.tools.length > 0)!
+    const lastIndex = h.llm.requests.indexOf(lastTurn)
+    assert.equal(manualLine(h.llm.lastUserText(lastIndex)), '手册：机器清单 的内容还在这段对话里，不用重看；其余的要用之前先 read_manual。')
+    const sent = JSON.stringify(lastTurn.messages)
     assert.equal(sent.includes('一排排的箱子'), false, 'the old manual text is gone from what the model sees')
-    assert.match(sent, /the text of manual \\"基地布局\\" was dropped from the history to save space; read_manual it again when you need it/)
+    assert.ok(sent.includes('之前看过基地布局。'))
     assert.ok(sent.includes('车床在二楼'))
   })
 

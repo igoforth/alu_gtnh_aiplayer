@@ -2,6 +2,8 @@
 // 一轮结束时量一下上下文有多大（用模型接口报回来的输入 token 校准过的估算），超过这条线的阈值才动。分两步：
 //   1. 先收拾“最近那一段”以外的旧轮（不调模型）：超长的工具结果截短；每轮开头那段“当前状态”拿掉——它是那一轮开始时的样子，
 //      早就过时了，而在一份跑了一上午的历史里它占的地方比工具结果还多。
+//      auto 模式下不单独落盘第一步（就地改写旧轮会重写整段提示词缓存、并使全部后续 thinking 签名失效），只在真的要写交接记录时一并做；
+//      overflow 和 all 模式下第一步仍可单独兜底。
 //   2. 还大，就把较早的若干轮换成一份“交接记录”（不带工具的模型调用）。要换掉的东西一次看不完时按顺序一段段折进去
 //      （已有的记录 + 第一段 → 记录，再 + 第二段 → ……），一段都不丢：写记录的模型得看全它要替换掉的东西。
 // 最近的一段（从最新往回数到阈值的四分之一，至少两轮）原样不动：它正在用。
@@ -606,6 +608,8 @@ export async function compactHistory(summary: string, turns: readonly Turn[], op
   const recent = turns.length - chooseCut(turns, (reference * RECENT_SHARE) / scale, KEEP_RECENT_TURNS)
 
   // 第一步：收拾旧的轮。截短超长的工具结果，拿掉开头那段早就过时的状态
+  // auto 模式下不单独落盘第一步（避免就地改写 messages[0] 导致缓存重写和 thinking 签名失效），
+  // 留到第二步确实要写交接记录时再一并收拾。
   const charsBefore = charsOf(turns)
   let results = 0
   let states = 0
@@ -617,42 +621,44 @@ export async function compactHistory(summary: string, turns: readonly Turn[], op
     states += stripped.dropped
     current = stripped.turns
   }
-  tidyUp(recent)
-  const done = (action: CompactResult['action'], finalSummary: string, finalTurns: Turn[], more: Partial<CompactResult> = {}): CompactResult => ({
+  const done = (action: CompactResult['action'], finalSummary: string, finalTurns: Turn[], more: Partial<CompactResult> = {}, withTidy = true): CompactResult => ({
     summary: finalSummary,
     turns: finalTurns,
     action,
     removedTurns: 0,
-    ...(results > 0 || states > 0 ? { tidied: { results, states, charsBefore, charsAfter: charsOf(current) } } : {}),
+    ...(withTidy && (results > 0 || states > 0) ? { tidied: { results, states, charsBefore, charsAfter: charsOf(current) } } : {}),
     recentTurns: recent,
     tokensBefore,
     tokensAfter: size(finalSummary, finalTurns),
     ...more,
   })
+  const untidied = (more: Partial<CompactResult> = {}): CompactResult => done('nothing', summary, [...turns], more, false)
   const tidiedOnly = (more: Partial<CompactResult> = {}): CompactResult => {
     const mutation = earliestMutation(turns, current)
     const cleaned = mutation ? stripThinkingInTurns(current, mutation.turnIndex, mutation.messageIndex + 1) : current
     return done(results > 0 || states > 0 ? 'truncated' : 'nothing', summary, cleaned, more)
   }
-  if (mode === 'auto' && size(summary, current) <= opts.threshold * TIDY_ENOUGH_SHARE) return tidiedOnly()
+  if (mode !== 'auto') tidyUp(recent)
 
   // 第二步：把较早的若干轮换成交接记录，换完以后上下文在阈值的一半上下
   const capChars = summaryCap(opts.threshold, talk)
   const recordTokens = Math.ceil(Math.max(capChars, summary.length) / 3)
   const keepTokens = Math.max(0, reference * TARGET_SHARE - (overhead + recordTokens) * scale) / scale
-  const cut = mode === 'all' ? current.length - recent : chooseCut(current, keepTokens, recent)
+  const cut = mode === 'all' ? current.length - recent : chooseCut(mode === 'auto' ? turns : current, keepTokens, recent)
   if (cut === 0) {
     // 最近那一段以外没有东西可换了。模型已经说太长时，只好把最近那一段里的也收拾一下（最新的一轮先不动，还不行连它一起）
     if (mode === 'overflow') {
       const sizeNow = size(summary, current)
       tidyUp(1)
       if (size(summary, current) >= sizeNow) tidyUp(0)
+      return tidiedOnly()
     }
-    return tidiedOnly()
+    return mode === 'auto' ? untidied() : tidiedOnly()
   }
-  const old = current.slice(0, cut)
   // 该换的太少：先攒着，不值得为它重写一次整段缓存
-  if (mode === 'auto' && old.reduce((n, t) => n + turnTokens(t), 0) * scale < opts.threshold * MIN_FOLD_SHARE) return tidiedOnly()
+  if (mode === 'auto' && turns.slice(0, cut).reduce((n, t) => n + turnTokens(t), 0) * scale < opts.threshold * MIN_FOLD_SHARE) return untidied()
+  if (mode === 'auto') tidyUp(recent)
+  const old = current.slice(0, cut)
 
   opts.onSummarize?.(rangeOf(old)!)
   const wrote = await summarize(opts.llm, summary, old, { signal: opts.signal, talk, textSaidBefore: opts.textSaidBefore, segmentChars: opts.segmentChars, capChars })
@@ -675,7 +681,7 @@ export async function compactHistory(summary: string, turns: readonly Turn[], op
     return done('dropped', wrote.summary.trim().length > 0 ? `${wrote.summary.trim()}\n${note}` : note, stripThinkingInTurns(current.slice(cut)), { removedTurns: cut, discarded: gone, ...partly })
   }
   if (folded.length > 0) return done('summarized', wrote.summary, stripThinkingInTurns(left), { removedTurns: folded.length, ...partly })
-  return tidiedOnly(partly)
+  return mode === 'auto' ? untidied(partly) : tidiedOnly(partly)
 }
 
 /**
