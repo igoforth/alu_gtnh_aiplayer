@@ -51,19 +51,5 @@
       "!panel/out",
       "!panel/next-env.d.ts"
     ]
-  },
-  "overrides": [
-    {
-      "includes": [
-        "src/panel/public/**"
-      ],
-      "linter": {
-        "rules": {
-          "nursery": {
-            "noFloatingPromises": "warn"
-          }
-        }
-      }
-    }
-  ]
+  }
 }

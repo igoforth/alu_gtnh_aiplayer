@@ -11,11 +11,12 @@ Changing prompts, swapping models or changing decision logic touches only this p
 
 ## How to run
 
-Requires Node 24 and pnpm. Node runs the brain's TypeScript directly. The production line planner's upstream calculator, validation code and HiGHS WASM ship in `vendor/gtnh-planner/`, so there is no runtime package or Java sidecar to install; they only need rebuilding when you update those pinned upstream files.
+Requires Node 24 and pnpm. Node runs the brain's TypeScript directly; the one thing built is the web panel, a static export the brain serves (`panel/`, `pnpm build:panel`). The production line planner's upstream calculator, validation code and HiGHS WASM ship in `vendor/gtnh-planner/`, so there is no runtime package or Java sidecar to install; they only need rebuilding when you update those pinned upstream files.
 
 ```sh
 cd brain
-pnpm install --prod       # once before the first run: runtime dependencies (the Agent SDK for the Claude Code adapter)
+pnpm install              # dependencies, with the tools that build the panel (Next.js, React, TypeScript)
+pnpm build:panel          # builds the web panel into panel/out; again after each update
 pnpm start                # same as node --disable-sigusr1 src/main.ts
 ```
 
@@ -28,7 +29,7 @@ On first start it prints the panel address and a randomly generated access passw
 
 Then open the panel → fill in the bridge password file under "Settings → Game connection (设置 → 游戏连接)" → add a provider and test the connection under "Settings → Models (设置 → 模型)" → click "Go online (上线)" in the top-left corner. Change the panel password under "Settings → Panel password (设置 → 面板口令)"; if you forget it, look at `panel.password` in `data/config.json`. Editing that value directly also works (all existing logins become invalid afterwards).
 
-A plain `pnpm install` (without `--prod`) also installs TypeScript, Vitest and Biome for development; it is only needed for tests and checks.
+Building the panel needs the dev dependencies, so the install is a plain `pnpm install` (it also brings Vitest and Biome for tests and checks). On a machine that only runs the brain you can build the panel, then run `pnpm install --prod` to drop the build tools: nothing of the panel's packages runs at runtime. Without a built panel the brain still runs, and its log says how to build the pages.
 
 ### Production line planning
 
@@ -226,11 +227,12 @@ src/
   packdata/        local packdata: reads the files in brain/packdata/ (quest book, item table, recipe book, multiblock structures, chisel groups, block color table, block texture directory), builds indexes, answers queries. Does not touch the bridge
   script/          sandbox for running programs the model wrote: spawns a restricted child process (sandbox.ts), the child process entry (runner.mjs), the API available to programs (prelude.js)
   design/          its own design kit: checking and storing schematic drafts, text previews, conversion to .schematic, PNG decoding, images uploaded by the owner
-  render/          sketches: draws a draft or a piece of the world as a PNG by block color (isometric, top view, elevation, layered), with captions and a legend. Pure software rendering, no graphics library
+  render/          sketches: draws a draft or a piece of the world as a PNG by block color (isometric, top view, elevation, layered), with captions and a legend. Pure software rendering, no graphics library. Also the 3D viewer (viewer3d.js, WebGL in the browser), shared by the panel and the vision renderer
   bridge/          protocol client: connect, handshake, reconnect and resume, request timeouts, event dispatch; typed wrappers for protocol methods
-  panel/           the panel's HTTP API (server.ts; the data the UI needs for log paging, status and program run details is in data-api.ts, fields in the "Panel data interface" section of docs/BRAIN_SPEC.md) and static pages (panel/public/, hand-written HTML/CSS/JS)
+  panel/           the panel's HTTP API (server.ts; the data the UI needs for log paging, status and program run details is in data-api.ts, fields in the "Panel data interface" section of docs/BRAIN_SPEC.md) and serving the panel's pages (static.ts: the static export of ../panel, with a CSP that names each page's inline scripts by hash)
   store/           persistence for config, memory, history, usage, reminders, activity log, chat records and manuals
 manuals/           default manuals shipped with the code (Markdown, one per kind of work)
+panel/             the web panel, a Next.js app built into a static export (pnpm build:panel → panel/out) that src/panel serves: src/app (the page and its stylesheet), src/shell (login, frame, status area), src/views (the six pages), src/lib (API, polling, log, pure models), tests/ (Vitest, jsdom). docs/PANEL_NEXT.en.md
 test/              Vitest (*.test.ts); mock bridge (mock-bridge.ts) and mock model service (mock-llm.ts)
 ```
 
@@ -583,7 +585,7 @@ The integration scripts connect to the test server of this checkout: the bridge 
 `aiplayer-brain.service` is a systemd user service template (not installed). To use it:
 
 ```sh
-pnpm install --prod                         # runtime dependencies; run again after each code update
+pnpm install && pnpm build:panel           # dependencies and the panel; run again after each code update
 cp aiplayer-brain.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now aiplayer-brain

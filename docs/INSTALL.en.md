@@ -45,11 +45,12 @@ The body listens only on localhost, so you don't need to open any firewall ports
 
 ## Step 2: start the brain
 
-The brain needs no build. Install its runtime dependencies once before the first start:
+The brain itself needs no build; its web panel does. Install the dependencies and build the panel before the first start:
 
 ```bash
 cd alu_gtnh_aiplayer/brain   # if you used the source archive, it's the brain/ under the extracted directory
-pnpm install --prod          # run once the first time and after each update
+pnpm install                 # run once the first time and after each update
+pnpm build:panel             # builds the web panel; also after each update
 pnpm start
 ```
 
@@ -129,7 +130,7 @@ Then just say its name and talk to it in game.
 
 After pulling the latest code:
 
-- **Only the brain changed**: run `pnpm install --prod` in `brain/` once, then restart the brain; no need to stop the game.
+- **Only the brain changed**: run `pnpm install` and `pnpm build:panel` in `brain/` once, then restart the brain; no need to stop the game.
 - **The body changed**: get the new jar (download from a Release or build it yourself), replace the old jar in the server's `mods/`, and restart the server. Tasks it hadn't finished continue after the restart.
 
 On our own Linux production server we release and roll back the brain with `tools/live`; see [DEPLOY.en.md](DEPLOY.en.md) for how.

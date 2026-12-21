@@ -18,7 +18,7 @@ The body and the brain are two separately deployed programs that communicate onl
 | `world/` | Read-only queries: blocks, containers, inventory, quest book, schematics |
 | `export/` | Loaded only in the client; exports packdata from NEI |
 
-**`brain/`: the brain**. Node 24 runs the TypeScript directly; there is no build step. pnpm manages its dependencies (Node pinned in `brain/.tool-versions`).
+**`brain/`: the brain**. Node 24 runs the TypeScript directly; the only build step is the web panel's static export (`pnpm build:panel`). pnpm manages its dependencies (Node pinned in `brain/.tool-versions`); `brain/` is a pnpm workspace whose second package is the panel.
 
 | Directory | Contents |
 |---|---|
@@ -29,7 +29,8 @@ The body and the brain are two separately deployed programs that communicate onl
 | `src/store/` | The various kinds of state in the data directory: config, memory, history, todo list, logs |
 | `src/packdata/` | Reading packdata: items, recipes, quest book, guide, textures |
 | `src/planner/` | Production line planning, wrapping the pinned upstream code in `vendor/gtnh-planner/` |
-| `src/panel/` | Server and frontend of the web panel |
+| `src/panel/` | The web panel's HTTP API, and serving its pages with their CSP (`static.ts`) |
+| `panel/` | The web panel: a Next.js app (`@aiplayer/panel`) exported to static files in `panel/out`, which the brain serves; there is no Next server. Design in [docs/PANEL_NEXT.en.md](docs/PANEL_NEXT.en.md) |
 | `src/script/` | The sandbox that runs programs the model writes |
 | `manuals/` | The manuals Alu (小阿露) reads in-game. They determine how she does things, so they are product behavior, not developer docs |
 | `test/` | Vitest tests (`*.test.ts`, assertions with `node:assert/strict`), with a mock body and a mock model; `live-*.ts` and `mock-*.ts` are scripts run with `node` |
@@ -46,16 +47,18 @@ The body and the brain are two separately deployed programs that communicate onl
 - **When you change a tool's behavior, update the matching description in `brain/manuals/`.**
 - **Live tests touch only isolated instances.** `tools/live-*.py`, `brain/test/live-*.ts` and `tools/testserver` perform real actions in the game and must never point at the production server. Mock services must not use ports 25590, 25591, 10086, 10186, 25575, 25576 (`brain/test/ports.ts`).
 - **Docs come in pairs.** `X.md` is the Chinese text shared with upstream, `X.en.md` its English version. The root README is the exception: `README.md` is English and `README.zh-CN.md` Chinese. A change to one goes into the other in the same commit. The model-facing text comes in pairs too: `brain/manuals/<name>.md` and `<name>.en.md`, and `brain/prompts/zho/` and `brain/prompts/eng/`; change both languages together.
-- **Text goes through the catalogs.** Source text is English, and the English sentence is the key: `_('Task {{id}} finished', { id })` for a literal key, `t(key)` for a key held in a variable, `N_('…')` to mark a string that is translated where it is shown. Chinese lives in `brain/locales/zho/<domain>/*.po`, merged with `pnpm translations:add zho <domain> <map.json> --part <name>`; never hand-edit .po syntax. Domains: `panel` (the viewer's language, `src/panel/public/`), `server` (the request's language), `agent` (the bot's language, `bot.language`, for everything the model reads or says). In the agent and server domains, call `_()` only when the text is used, never at module load. Placeholders are `{{name}}`; Chinese punctuation and joins (`、`, `：`) belong inside translations; English plurals are two keys chosen in code. Console logs are plain English, outside the catalogs. The test suites run in Chinese (`test/setup.ts`) and assert the original text, so the zho translation of a key is exactly the Chinese it replaced.
+- **Text goes through the catalogs.** Source text is English, and the English sentence is the key: `_('Task {{id}} finished', { id })` for a literal key, `t(key)` for a key held in a variable, `N_('…')` to mark a string that is translated where it is shown. Chinese lives in `brain/locales/zho/<domain>/*.po`, merged with `pnpm translations:add zho <domain> <map.json> --part <name>`; never hand-edit .po syntax. Domains: `panel` (the viewer's language, `panel/src/` and the 3D viewer), `server` (the request's language), `agent` (the bot's language, `bot.language`, for everything the model reads or says). In every domain, call `_()` only when the text is used, never at module load (in the panel the catalog is not loaded yet, and `translations:check` reports it); the panel's components take `_` and `t` from `useTranslation()`. Placeholders are `{{name}}`; Chinese punctuation and joins (`、`, `：`) belong inside translations; English plurals are two keys chosen in code. Console logs are plain English, outside the catalogs. The test suites run in Chinese (`test/setup.ts`) and assert the original text, so the zho translation of a key is exactly the Chinese it replaced.
 - **Never print or commit** `config/aiplayer/bridge-token.txt` or `brain/data/` (they contain API keys, the panel password and memory).
 
 ## Checks
 
 ```bash
 cd brain && pnpm install                    # once and after dependency changes: runtime deps plus TypeScript, Vitest, Biome
-cd brain && pnpm test                       # Vitest, all unit tests; a few are skipped when real packdata or Chrome is missing
-cd brain && pnpm typecheck                  # tsc --noEmit
-cd brain && pnpm lint                       # Biome lint; the formatter is off so the code keeps upstream's hand formatting
+cd brain && pnpm test                       # Vitest, all unit tests (the brain's and the panel's); a few are skipped when real packdata or Chrome is missing
+cd brain && pnpm typecheck                  # tsc --noEmit, the brain and the panel
+cd brain && pnpm build:panel                # next build → panel/out, the static export the brain serves
+cd brain && pnpm translations:check         # every key translated, none called at module load
+cd brain && pnpm lint                       # Biome lint; the formatter is off so the code keeps upstream's hand formatting, except in panel/ (pnpm check:fix formats it)
 cd brain && pnpm translations:collect       # regenerate locales/*.pot after changing any _() / N_() text
 cd brain && pnpm translations:check         # templates current, every key translated, placeholders match, parts agree
 cd mod && ./gradlew build                   # JDK 25; output in mod/build/libs/

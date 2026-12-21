@@ -63,7 +63,7 @@ journalctl --user -u gtnh.service -f | grep -m1 'Bridge listening'
 
 The brain has its own directory outside the repo, following the Capistrano / Mina approach: one command builds a new release directory from committed code, points `current` at it, and restarts the service.
 
-The machine needs pnpm: a deploy uses it to install dependencies and run the tests. Then record in `tools/local.env` (not committed) where things live on this machine:
+The machine needs pnpm: a deploy uses it to install dependencies, run the tests and build the web panel (a static export the brain serves; the build tools are dev dependencies, so the release itself gets only the runtime ones). Then record in `tools/local.env` (not committed) where things live on this machine:
 
 ```bash
 AIPLAYER_LIVE_ROOT=/srv/aiplayer                    # the brain's directory; setup creates it
@@ -74,7 +74,7 @@ AIPLAYER_LIVE_PANEL_PORT=28766                      # panel port; don't collide 
 
 ```bash
 tools/live setup        # once only: create directories, install the systemd user service (aiplayer-brain)
-tools/live deploy       # ship the committed code on main: run the tests first, switch and restart only if they pass
+tools/live deploy       # ship the committed code on main: run the tests and build the panel first, switch and restart only if both pass
 tools/live enable       # start with the machine (to run even when nobody is logged in: loginctl enable-linger $USER)
 tools/live log | grep 'panel password'      # the panel password printed on first start
 ```

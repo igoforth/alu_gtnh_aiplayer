@@ -65,7 +65,7 @@ pnpm build:panel                 # next build → panel/out
 
 ## The transition
 
-While the port is under way the old panel is still served at `/` and the new one at `/next/` (Next's `basePath`), from the same brain, so both can be compared on the same data. When every page is at parity, one commit removes `public/`, drops the `basePath`, and serves the export at `/`.
+While the port was under way the old panel stayed at `/` and the new one was served at `/next/` (Next's `basePath`) by the same brain, so both could be compared on the same data. Once every page was at parity, one commit removed `public/`, dropped the `basePath` and moved the export to `/`.
 
 ## Deliberate deviations from the owner's Next.js projects
 

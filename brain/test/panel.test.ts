@@ -43,6 +43,8 @@ const FULL_KEY = 'sk-live-ABCDEFGHIJKLMNOP-9876'
  * lines：给了就接上真的两条线（agent-harness 的 makeAgent 造的：真的 Lines、两份历史、假的游戏和假的模型），
  * 不给就是只记下收到什么的桩。
  */
+const PANEL_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'panel-export')
+
 async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtlas; structures?: StructureBook; guide?: GuideBook; tooltips?: TooltipTable; log?: ActivityLog; dir?: { dir: string; cleanup(): void }; lines?: AgentHarness; icons?: ItemIcons; packdata?: PackData; planner?: PlannerWorkspace } = {}) {
   const tmp = opts.dir ?? (opts.lines ? { dir: opts.lines.dir, cleanup: opts.lines.cleanup } : tmpDir())
   const config = new ConfigStore(tmp.dir, overridesFromEnv(env))
@@ -61,6 +63,8 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
   const remote: { result: RemoteModelsResult } = { result: { ok: true, models: [] } }
   let expectedCancels = 0
   const panel = new PanelServer({
+    // The pages: a stand-in for the static export (brain/panel/out), so these tests need no build
+    panelDir: PANEL_FIXTURE,
     config,
     memory,
     usage: new UsageStore(tmp.dir),
@@ -203,8 +207,8 @@ describe('面板：鉴权', () => {
     const page = await s.call('GET', '/')
     assert.equal(page.status, 200)
     assert.match(page.text, /<title>AI player/)
-    assert.equal((await s.call('GET', '/app.js')).status, 200)
-    assert.equal((await s.call('GET', '/style.css')).status, 200)
+    assert.equal((await s.call('GET', '/_next/static/chunks/app.js')).status, 200)
+    assert.equal((await s.call('GET', '/_next/static/chunks/panel.css')).status, 200)
     for (const route of ['/api/overview', '/api/providers', '/api/bot', '/api/memory', '/api/manuals', '/api/blueprints', '/api/drafts', '/api/drafts/view?name=x', '/api/drafts/picture?name=x', '/api/drafts/model?name=x', '/api/pictures/file?id=x', '/api/pictures/model?id=x', '/api/structures', '/api/structures/model?id=x', '/api/textures/atlas.png', '/api/images', '/api/images/file?name=x', '/api/feedback', '/api/feedback/view?id=f1', '/api/feedback/export', '/api/production', '/api/production/record?id=x', '/api/production/export?id=x', '/api/events', '/api/log', '/api/log?before=5', '/api/status', '/api/runs', '/api/runs/records?id=r1', '/api/blueprints/read?name=x', '/api/blueprints/view?name=x', '/api/blueprints/picture?name=x', '/api/blueprints/model?name=x', '/api/live', '/api/minimap', '/api/icons/sheet?n=0', '/api/items/names?q=minecraft:dirt/0']) {
       assert.equal((await s.call('GET', route)).status, 401, route)
     }
@@ -294,24 +298,14 @@ describe('面板：鉴权', () => {
 })
 
 describe('面板：页面', () => {
-  it('页面拆成了好几个脚本文件：从 app.js 起，每一个被 import 的文件都取得到（少一个整页就是白的）', async (t) => {
+  it('首页引用的脚本和样式表都取得到（少一个整页就是白的），而且只引自己的文件', async (t) => {
     const s = await setup(t)
-    const seen = new Set<string>()
-    const todo = ['/app.js']
-    while (todo.length > 0) {
-      const file = todo.pop()!
-      if (seen.has(file)) continue
-      seen.add(file)
-      const res = await s.call('GET', file)
-      assert.equal(res.status, 200, file)
-      assert.match(res.headers.get('content-type') ?? '', /^text\/javascript/, file)
-      for (const m of res.text.matchAll(/from '\.\/([A-Za-z0-9._-]+\.js)'/g)) todo.push(`/${m[1]}`)
-    }
-    // 各页、时间线、物品栏、三维预览都在里面
-    for (const file of ['/page-now.js', '/page-chat.js', '/page-knowledge.js', '/page-build.js', '/page-settings.js', '/logmodel.js', '/items.js', '/viewer3d.js']) assert.ok(seen.has(file), file)
-    // 首页只引自己目录下的东西，不引外面的
     const page = (await s.call('GET', '/')).text
-    assert.deepEqual([...page.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u!.startsWith('/') && !u!.startsWith('data:')), [])
+    const refs = [...page.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]!)
+    assert.deepEqual(refs.filter((u) => !u.startsWith('/') && !u.startsWith('data:')), [])
+    const assets = refs.filter((u) => u.startsWith('/_next/'))
+    assert.ok(assets.length >= 2)
+    for (const file of assets) assert.equal((await s.call('GET', file)).status, 200, file)
   })
 })
 
@@ -2239,11 +2233,8 @@ describe('面板：子思维', () => {
 })
 
 describe('panel languages', () => {
-  it('serves the i18next build and each language catalog, without a session', async (t) => {
+  it('serves each language catalog, without a session', async (t) => {
     const s = await setup(t)
-    const lib = await s.call('GET', '/vendor/i18next.js')
-    assert.equal(lib.status, 200)
-    assert.match(lib.headers.get('content-type') ?? '', /javascript/)
     const zho = await s.call('GET', '/locales/panel.zho.json')
     assert.equal(zho.status, 200)
     assert.equal(zho.json['Thinking'], '在想')

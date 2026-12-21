@@ -1,5 +1,5 @@
 // 面板要的“数据那一半”：日志翻页、程序运行的明细、状态（两条线各一项：模型、这一轮；例程和身体挂在干活线下面）、图纸里有什么。
-// 界面在 panel/public/（另一个 Work 在做）；这里只出数据，形状写在 docs/BRAIN_SPEC.md 的“面板的数据接口”。
+// 界面在 brain/panel/（Next.js）；这里只出数据，形状写在 docs/BRAIN_SPEC.md 的“面板的数据接口”。
 // 和 server.ts 分开放，是为了两边并行改的时候少撞：server.ts 里只有几行路由指到这里。
 
 import type { AgentState, AgentStatus, CompactNowResult } from '../agent/agent.ts'

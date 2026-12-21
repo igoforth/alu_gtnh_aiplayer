@@ -23,7 +23,6 @@ const ROOT = path.join(import.meta.dirname, '..', '..')
 
 const DOMAIN_RULES: [RegExp, Domain][] = [
   [/^panel\/src\//, 'panel'],
-  [/^src\/panel\/public\//, 'panel'],
   [/^src\/panel\/[^/]+\.ts$/, 'server'],
   [/^src\/store\//, 'server'],
   [/^src\/main\.ts$/, 'server'],

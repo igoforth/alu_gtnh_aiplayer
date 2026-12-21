@@ -6,8 +6,6 @@ import type { NextConfig } from 'next'
 // headers, middleware or image optimisation). The CSP is the brain's: it hashes each page's inline scripts.
 const config: NextConfig = {
   output: 'export',
-  // While the hand-written panel is still served at /, this one lives under /next.
-  basePath: '/next',
   reactStrictMode: true,
   poweredByHeader: false,
   devIndicators: false,

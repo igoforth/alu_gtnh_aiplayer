@@ -1,7 +1,8 @@
 // The panel's pages are a Next.js static export served by PanelServer (src/panel/static.ts). The CSP stays strict:
 // an exported page's inline scripts run because that page's answer names each one by its sha256, and nothing else
-// inline does. Here: the hashing, the serving (types, caching, paths that must not resolve), a fixture export,
-// and the real export when it has been built (pnpm build:panel).
+// inline does. Here: the hashing, the serving (types, caching, paths that must not resolve), a fixture export
+// (test/fixtures/panel-export, laid out the way `next build` writes one, so these tests need no build), and the real
+// export when it has been built (pnpm build:panel).
 
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -19,7 +20,7 @@ const sha = (text: string) => crypto.createHash('sha256').update(text, 'utf8').d
 
 const BOOT = '(globalThis["TURBOPACK"] || (globalThis["TURBOPACK"] = [])).push({"otherChunks":[]});'
 const FLIGHT = 'self.__next_f.push([1,"0:{\\"a\\":\\"\\u003c/script\\u003e\\"}\\n"])'
-const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charSet="utf-8"/><link rel="stylesheet" href="/next/_next/static/chunks/a1.css"/><script src="/next/_next/static/chunks/b2.js" async=""></script><title>AI player</title></head><body><script id="_R_">${BOOT}</script><script type="application/json" id="data">{"not":"run"}</script><script>${FLIGHT}</script><script>${FLIGHT}</script></body></html>`
+const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charSet="utf-8"/><link rel="stylesheet" href="/_next/static/chunks/a1.css"/><script src="/_next/static/chunks/b2.js" async=""></script><title>AI player</title></head><body><script id="_R_">${BOOT}</script><script type="application/json" id="data">{"not":"run"}</script><script>${FLIGHT}</script><script>${FLIGHT}</script></body></html>`
 
 /** A small export laid out the way `next build` writes one. */
 function fixtureExport(): { dir: string; cleanup(): void } {
@@ -72,7 +73,7 @@ describe('serving the export', () => {
     const out = fixtureExport()
     t.onTestFinished(out.cleanup)
     const origin = await serve(t, out.dir)
-    for (const route of ['/next', '/next/']) {
+    for (const route of ['/', '/index.html']) {
       const page = await fetch(`${origin}${route}`)
       assert.equal(page.status, 200, route)
       assert.equal(page.headers.get('content-type'), 'text/html; charset=utf-8')
@@ -81,15 +82,15 @@ describe('serving the export', () => {
       assert.equal(page.headers.get('x-frame-options'), 'DENY')
       assert.match(await page.text(), /<title>AI player<\/title>/)
     }
-    const js = await fetch(`${origin}/next/_next/static/chunks/b2.js`)
+    const js = await fetch(`${origin}/_next/static/chunks/b2.js`)
     assert.equal(js.status, 200)
     assert.equal(js.headers.get('content-type'), 'text/javascript; charset=utf-8')
     assert.equal(js.headers.get('cache-control'), 'public, max-age=31536000, immutable')
     // Not a page: the policy without hashes
     assert.equal(js.headers.get('content-security-policy'), contentSecurityPolicy())
-    assert.equal((await fetch(`${origin}/next/_next/static/chunks/a1.css`)).headers.get('content-type'), 'text/css; charset=utf-8')
-    assert.equal((await fetch(`${origin}/next/index.txt`)).status, 200)
-    const head = await fetch(`${origin}/next/`, { method: 'HEAD' })
+    assert.equal((await fetch(`${origin}/_next/static/chunks/a1.css`)).headers.get('content-type'), 'text/css; charset=utf-8')
+    assert.equal((await fetch(`${origin}/index.txt`)).status, 200)
+    const head = await fetch(`${origin}/`, { method: 'HEAD' })
     assert.equal(head.status, 200)
     assert.equal(head.headers.get('content-security-policy'), contentSecurityPolicy([sha(BOOT), sha(FLIGHT)]))
     // The API keeps the plain policy
@@ -100,9 +101,9 @@ describe('serving the export', () => {
     const out = fixtureExport()
     t.onTestFinished(out.cleanup)
     const origin = await serve(t, out.dir)
-    assert.equal((await fetch(`${origin}/next/`)).headers.get('content-security-policy'), contentSecurityPolicy([sha(BOOT), sha(FLIGHT)]))
+    assert.equal((await fetch(`${origin}/`)).headers.get('content-security-policy'), contentSecurityPolicy([sha(BOOT), sha(FLIGHT)]))
     fs.writeFileSync(path.join(out.dir, 'index.html'), '<html><body><script>rebuilt()</script></body></html>')
-    assert.equal((await fetch(`${origin}/next/`)).headers.get('content-security-policy'), contentSecurityPolicy([sha('rebuilt()')]))
+    assert.equal((await fetch(`${origin}/`)).headers.get('content-security-policy'), contentSecurityPolicy([sha('rebuilt()')]))
   })
 
   it('serves nothing outside the export, no dot files and no unknown types', async (t) => {
@@ -111,7 +112,7 @@ describe('serving the export', () => {
     fs.writeFileSync(path.join(out.dir, '.env'), 'X=1')
     fs.writeFileSync(path.join(out.dir, 'notes.md'), '# x')
     const origin = await serve(t, out.dir)
-    for (const p of ['/next/../secret.json', '/next/..%2fsecret.json', '/next/%2e%2e/secret.json', '/next/.env', '/next/notes.md', '/next/_next', '/next/nothing.html', '/next/%E0%A4%A']) {
+    for (const p of ['/../secret.json', '/..%2fsecret.json', '/%2e%2e/secret.json', '/.env', '/notes.md', '/_next', '/nothing.html', '/%E0%A4%A', '/vendor/i18next.js', '/app.js']) {
       const res = await fetch(`${origin}${p}`)
       assert.equal(res.status, 404, p)
     }
@@ -121,7 +122,7 @@ describe('serving the export', () => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const origin = await serve(t, path.join(tmp.dir, 'out'))
-    const page = await fetch(`${origin}/next/`, { headers: { 'x-panel-lang': 'eng' } })
+    const page = await fetch(`${origin}/`, { headers: { 'x-panel-lang': 'eng' } })
     assert.equal(page.status, 503)
     assert.equal(((await page.json()) as { error: { message: string } }).error.message, 'The panel has not been built: run pnpm build:panel in brain/')
     assert.equal((await fetch(`${origin}/api/session`)).status, 200)
@@ -132,7 +133,7 @@ describe('the real export', () => {
   const files = new PanelFiles(PANEL_EXPORT_DIR)
   it.skipIf(!files.built())('names every inline script of the built page in its CSP, and every script and stylesheet it loads is served', async (t) => {
     const origin = await serve(t, PANEL_EXPORT_DIR)
-    const res = await fetch(`${origin}/next/`)
+    const res = await fetch(`${origin}/`)
     assert.equal(res.status, 200)
     const html = await res.text()
     const policy = res.headers.get('content-security-policy') ?? ''
@@ -140,7 +141,7 @@ describe('the real export', () => {
     assert.ok(hashes.length > 0, 'a Next export has inline scripts')
     for (const h of hashes) assert.ok(policy.includes(`'sha256-${h}'`), h)
     assert.doesNotMatch(policy, /unsafe-inline/)
-    const assets = [...html.matchAll(/(?:src|href)="(\/next\/_next\/[^"]+)"/g)].map((m) => m[1]!)
+    const assets = [...html.matchAll(/(?:src|href)="(\/_next\/[^"]+)"/g)].map((m) => m[1]!)
     assert.ok(assets.length > 0)
     for (const asset of new Set(assets)) assert.equal((await fetch(`${origin}${asset}`)).status, 200, asset)
   })

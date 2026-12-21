@@ -1,8 +1,7 @@
-// 网页面板：静态页面 + HTTP API。只用 node:http。
+// 网页面板：静态页面（panel/ 构建出的 Next.js 导出，static.ts）+ HTTP API。只用 node:http。
 // 鉴权规则：除登录和会话查询外，所有 /api/ 都要会话；所有写操作（非 GET）校验 Origin。
 // API key 只写不读：任何接口都不返回完整 key。
 
-import { createRequire } from 'node:module'
 import { LANGUAGES, N_, TextError, defaultLanguage, isLanguage, languageOf, panelCatalog, translator } from '../i18n/index.ts'
 import type { Language, Translate, Vars } from '../i18n/index.ts'
 // Activity-log notes are stored, and the model reads them back (read_log), so they are written in the bot's language
@@ -11,7 +10,6 @@ import { _ } from '../i18n/agent.ts'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
-import path from 'node:path'
 import type { AgentState, AgentStatus, CompactNowResult } from '../agent/agent.ts'
 import type { LinkState, StopResult } from '../agent/lines.ts'
 import type { HelperOverview } from '../agent/helpers.ts'
@@ -136,9 +134,7 @@ export interface PanelDeps {
   testConnection(config: ProviderConfig): Promise<TestConnectionResult>
   /** 问一家接口它有哪些模型（config.model 用不上）。 */
   listModels(config: ProviderConfig): Promise<RemoteModelsResult>
-  /** 静态文件目录，默认 panel/public。 */
-  publicDir?: string
-  /** The panel's static export (Next.js), default brain/panel/out. */
+  /** The panel's pages: the Next.js static export, default brain/panel/out. */
   panelDir?: string
   now?(): number
 }
@@ -155,30 +151,12 @@ const MODELS_PER_PROVIDER_MAX = 40
 const FEEDBACK_LIST_MAX = 300
 const PASSWORD_MIN_CHARS = 8
 
-/** The 3D viewer, shared with the vision renderer; the hand-written panel imports it as /viewer3d.js. */
-const VIEWER3D = path.join(import.meta.dirname, '..', 'render', 'viewer3d.js')
-
-/** i18next's self-contained ESM build, served to the panel as /vendor/i18next.js. */
-const I18NEXT_BROWSER = path.join(path.dirname(createRequire(import.meta.url).resolve('i18next/package.json')), 'dist', 'esm', 'i18next.js')
-
-const STATIC_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-}
-
 const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': contentSecurityPolicy(),
 }
-
-/** Where the Next.js panel is mounted while the hand-written one is still served at /. */
-const PANEL_MOUNT = '/next'
 
 /** 给人看的错误：带 HTTP 状态码，消息直接显示在面板上。 */
 /**
@@ -301,7 +279,6 @@ const DRAFT_PICTURES_CACHED = 48
 
 export class PanelServer {
   private readonly deps: PanelDeps
-  private readonly publicDir: string
   private readonly panelFiles: PanelFiles
   private readonly limiter = new LoginLimiter()
   private readonly server: http.Server
@@ -330,7 +307,6 @@ export class PanelServer {
       reject: panelReject,
       now: () => this.now(),
     })
-    this.publicDir = deps.publicDir ?? path.join(import.meta.dirname, 'public')
     this.panelFiles = new PanelFiles(deps.panelDir)
     this.server = http.createServer((req, res) => {
       void this.handle(req, res)
@@ -421,10 +397,7 @@ export class PanelServer {
 
   private serveStatic(req: http.IncomingMessage, res: http.ServerResponse, pathname: string): void {
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'method_not_allowed', N_('Method not supported'))
-    if (pathname === PANEL_MOUNT || pathname.startsWith(`${PANEL_MOUNT}/`)) return this.servePanel(req, res, pathname.slice(PANEL_MOUNT.length))
-    // The panel's files that do not live in public/: the i18next browser build, its catalog and the 3D viewer.
-    if (pathname === '/vendor/i18next.js') return this.sendFile(req, res, I18NEXT_BROWSER, 'text/javascript; charset=utf-8')
-    if (pathname === '/viewer3d.js') return this.sendFile(req, res, VIEWER3D, 'text/javascript; charset=utf-8')
+    // The catalog of the panel's language, read from locales/: the pages fetch it before they first render
     const catalog = /^\/locales\/panel\.(\w+)\.json$/.exec(pathname)
     if (catalog) {
       if (!isLanguage(catalog[1])) throw new HttpError(404, 'not_found', N_('No such page'))
@@ -433,13 +406,7 @@ export class PanelServer {
       res.end(req.method === 'HEAD' ? undefined : body)
       return
     }
-    const name = pathname === '/' ? 'index.html' : pathname.slice(1)
-    // 只允许 public 目录下的一层文件名，杜绝路径穿越
-    if (!/^[A-Za-z0-9._-]+$/.test(name) || name.startsWith('.')) throw new HttpError(404, 'not_found', N_('No such page'))
-    const type = STATIC_TYPES[path.extname(name)]
-    const file = path.join(this.publicDir, name)
-    if (!type || !fs.existsSync(file)) throw new HttpError(404, 'not_found', N_('No such page'))
-    this.sendFile(req, res, file, type)
+    this.servePanel(req, res, pathname)
   }
 
   /** A file of the panel's static export; a page comes with the CSP that lets exactly its own inline scripts run. */
@@ -454,12 +421,6 @@ export class PanelServer {
       'Cache-Control': found.immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
       ...(found.policy ? { 'Content-Security-Policy': found.policy } : {}),
     })
-    res.end(req.method === 'HEAD' ? undefined : body)
-  }
-
-  private sendFile(req: http.IncomingMessage, res: http.ServerResponse, file: string, type: string): void {
-    const body = fs.readFileSync(file)
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': body.length, 'Cache-Control': 'no-cache' })
     res.end(req.method === 'HEAD' ? undefined : body)
   }
 

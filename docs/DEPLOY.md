@@ -61,7 +61,7 @@ journalctl --user -u gtnh.service -f | grep -m1 'Bridge listening'
 
 大脑在仓库外面有自己的目录，照 Capistrano / Mina 的路子：一条命令从已提交的代码做出一个新的发布目录，把 `current` 指过去，重启服务。
 
-这台机器要装好 pnpm：发布时用它装依赖、跑测试。再在 `tools/local.env`（不入库）里写清这台机器上东西在哪：
+这台机器要装好 pnpm：发布时用它装依赖、跑测试、构建网页面板（大脑直接发的静态文件；构建工具是开发依赖，发布目录里只装运行依赖）。再在 `tools/local.env`（不入库）里写清这台机器上东西在哪：
 
 ```bash
 AIPLAYER_LIVE_ROOT=/srv/aiplayer                    # 大脑的目录，setup 会建
@@ -72,7 +72,7 @@ AIPLAYER_LIVE_PANEL_PORT=28766                      # 面板端口；和测试�
 
 ```bash
 tools/live setup        # 只做一次：建目录、装 systemd 用户服务（aiplayer-brain）
-tools/live deploy       # 把 main 上已提交的代码发出去：先跑测试，过了才切换、重启
+tools/live deploy       # 把 main 上已提交的代码发出去：先跑测试、构建面板，都过了才切换、重启
 tools/live enable       # 随机器启动（没人登录时也要跑的话：loginctl enable-linger $USER）
 tools/live log | grep 'panel password'      # 首次启动打印的面板口令
 ```

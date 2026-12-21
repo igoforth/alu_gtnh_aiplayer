@@ -9,11 +9,12 @@ GTNH 服务器里那个 AI 玩家的“大脑”：一个独立的后台进程�
 
 ## 怎么跑
 
-需要 Node 24 和 pnpm。大脑的 TypeScript 由 Node 直接执行。产线规划的原版计算器、校验代码和 HiGHS WASM 已随 `vendor/gtnh-planner/` 发布，不需再装运行包或 Java sidecar；更新这些固定上游文件时才需要重建它们。
+需要 Node 24 和 pnpm。大脑的 TypeScript 由 Node 直接执行；唯一要构建的是网页面板，它是大脑直接发的静态文件（`panel/`，`pnpm build:panel`）。产线规划的原版计算器、校验代码和 HiGHS WASM 已随 `vendor/gtnh-planner/` 发布，不需再装运行包或 Java sidecar；更新这些固定上游文件时才需要重建它们。
 
 ```sh
 cd brain
-pnpm install --prod       # 第一次跑之前装一次运行依赖（Claude Code 适配器用的 Agent SDK）
+pnpm install              # 装依赖，连同构建面板用的工具（Next.js、React、TypeScript）
+pnpm build:panel          # 把网页面板构建到 panel/out；以后每次更新也要跑
 pnpm start                # 等于 node --disable-sigusr1 src/main.ts
 ```
 
@@ -28,7 +29,7 @@ pnpm start                # 等于 node --disable-sigusr1 src/main.ts
 
 之后打开面板 → “设置 → 游戏连接”填 bridge 的口令文件 → “设置 → 模型”添加服务商并测试连接 → 左上角点“上线”。面板口令在“设置 → 面板口令”里改；忘了就看 `data/config.json` 里的 `panel.password`，直接改这个值也行（改完旧的登录全部失效）。
 
-不带 `--prod` 的 `pnpm install` 再装上开发用的 TypeScript、Vitest 和 Biome，跑测试和检查时才需要。
+构建面板要用开发依赖，所以装依赖用不带 `--prod` 的 `pnpm install`（顺带装上跑测试和检查用的 Vitest、Biome）。只跑大脑的机器可以先构建面板，再跑一次 `pnpm install --prod` 去掉构建工具：面板的那些包运行时一个都用不到。面板没构建时大脑照样运行，日志里会说怎么构建页面。
 
 ### 产线规划
 
@@ -222,11 +223,12 @@ src/
   packdata/        本地资料：读 brain/packdata/ 里的文件（任务书、物品表、配方册、多方块结构、凿子的组、方块颜色表、方块贴图的目录），建索引，回答查询。不碰 bridge
   script/          跑模型写的程序的沙箱：起受限的子进程（sandbox.ts）、子进程入口（runner.mjs）、程序能用的 API（prelude.js）
   design/          它自己出设计的家当：图纸草稿的检查和存取、文字预览、转成 .schematic、PNG 解码、主人传的图片
-  render/          简图：把草稿或世界里的一块地方按方块颜色画成 PNG（等轴测、俯视、立面、分层），带说明和图例。纯软件画，不依赖任何图形库
+  render/          简图：把草稿或世界里的一块地方按方块颜色画成 PNG（等轴测、俯视、立面、分层），带说明和图例。纯软件画，不依赖任何图形库。还有三维预览（viewer3d.js，浏览器里的 WebGL），面板和视觉渲染器共用
   bridge/          协议客户端：连接、握手、重连续传、请求超时、事件分发；协议方法的有类型封装
-  panel/           面板的 HTTP API（server.ts；界面要的日志翻页、状态、程序运行明细这几样数据在 data-api.ts，字段见 docs/BRAIN_SPEC.md 的“面板的数据接口”）和静态页面（panel/public/，手写的 HTML/CSS/JS）
+  panel/           面板的 HTTP API（server.ts；界面要的日志翻页、状态、程序运行明细这几样数据在 data-api.ts，字段见 docs/BRAIN_SPEC.md 的“面板的数据接口”）和发面板的页面（static.ts：../panel 构建出的静态文件，CSP 按哈希放行每页自带的内联脚本）
   store/           配置、记忆、历史、用量、提醒、活动日志、聊天记录、手册的落盘
 manuals/           随代码发布的默认手册（Markdown，一类活一本）
+panel/             网页面板，Next.js 应用，构建成静态文件（pnpm build:panel → panel/out）由 src/panel 发出：src/app（页面和样式表）、src/shell（登录、框架、状态区）、src/views（六页）、src/lib（API、轮询、日志、纯函数的模型）、tests/（Vitest，jsdom）。见 docs/PANEL_NEXT.md
 test/              Vitest（*.test.ts）；模拟 bridge（mock-bridge.ts）和模拟模型服务（mock-llm.ts）
 ```
 
@@ -579,7 +581,7 @@ pnpm live:testserver --transcript /tmp/live.txt   # 把每次给模型看的内�
 `aiplayer-brain.service` 是 systemd 用户服务的模板（没有安装）。要用的话：
 
 ```sh
-pnpm install --prod                         # 运行依赖；以后每次更新代码也要跑
+pnpm install && pnpm build:panel           # 依赖和面板；以后每次更新代码也要跑
 cp aiplayer-brain.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now aiplayer-brain

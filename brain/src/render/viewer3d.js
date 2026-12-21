@@ -257,7 +257,7 @@ const english = (key, vars = {}) => key.replace(/\{\{(\w+)\}\}/g, (whole, name) 
 
 /**
  * 在 root 里放一个三维预览。scene 是大脑给的那份数据。返回 { destroy() }；浏览器开不了 WebGL 时返回 null（root 里写着原因）。
- * _ is the panel's translator (i18n.js). This file stays free of imports because the vision renderer and the tests load
+ * _ is the panel's translator (panel/src/i18n.ts). This file stays free of imports because the vision renderer and the tests load
  * it on its own, so the panel hands its translator in.
  */
 export function createViewer(root, scene, _ = english) {

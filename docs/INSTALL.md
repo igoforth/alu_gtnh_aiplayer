@@ -43,11 +43,12 @@ Bridge listening on 127.0.0.1:25590
 
 ## 第二步：启动大脑
 
-大脑不用编译。第一次启动前装一次运行依赖：
+大脑本身不用编译，它的网页面板要构建。第一次启动前装好依赖、构建面板：
 
 ```bash
 cd alu_gtnh_aiplayer/brain   # 用源码压缩包的话，是解压出来的那个目录下的 brain/
-pnpm install --prod          # 第一次和每次更新以后跑一次
+pnpm install                 # 第一次和每次更新以后跑一次
+pnpm build:panel             # 构建网页面板；每次更新以后也要跑
 pnpm start
 ```
 
@@ -129,7 +130,7 @@ API key、记忆和对话历史都存在 `brain/data/` 里。别把它提交到 
 
 拉取最新代码以后：
 
-- **只改了大脑**：在 `brain/` 下跑一次 `pnpm install --prod`，再重启大脑就行，不用停游戏。
+- **只改了大脑**：在 `brain/` 下跑一次 `pnpm install` 和 `pnpm build:panel`，再重启大脑就行，不用停游戏。
 - **改了身体**：换上新版的 jar（从 Release 下载或自己编译），替换服务器 `mods/` 里的旧 jar，再重启服务器。它没做完的任务会在重启后接着做。
 
 我们自己在 Linux 正式服上用 `tools/live` 发布和回滚大脑，做法见 [DEPLOY.md](DEPLOY.md)。

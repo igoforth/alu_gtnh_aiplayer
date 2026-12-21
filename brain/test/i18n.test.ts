@@ -48,9 +48,17 @@ describe('translations', () => {
   })
 })
 
+describe('panel catalog', () => {
+  it('the zho part keeps the original Chinese', () => {
+    const zho = translator('panel', 'zho')
+    assert.equal(zho('Talk line'), '对话线')
+    assert.equal(zho('{{name}}: {{n}} calls', { name: '搬东西', n: 3 }), '搬东西：3 次调用')
+    assert.equal(zho('{{m}} min {{s}} s', { m: 2, s: '05' }), '2 分 05 秒')
+  })
+})
+
 describe('collector', () => {
   it('picks the domain by path, or by an i18n-domain line', () => {
-    assert.equal(domainOf('src/panel/public/page-now.js', ''), 'panel')
     assert.equal(domainOf('src/panel/server.ts', ''), 'server')
     assert.equal(domainOf('src/store/config.ts', ''), 'server')
     assert.equal(domainOf('src/agent/prompt.ts', ''), 'agent')
