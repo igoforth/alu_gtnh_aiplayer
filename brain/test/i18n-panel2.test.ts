@@ -143,6 +143,7 @@ afterEach(() => {
 })
 
 const panel = async <T>(name: string): Promise<T> => (await import(new URL(`../src/panel/public/${name}`, import.meta.url).href)) as T
+const viewer = async (): Promise<Viewer> => (await import(new URL('../src/render/viewer3d.js', import.meta.url).href)) as Viewer
 
 interface Todo {
   todoRow(item: Record<string, unknown>, opts?: { compact?: boolean }): FakeElement
@@ -228,7 +229,7 @@ describe('the panel in English (todo list, items, base methods, guide, 3D viewer
   })
 
   it('the 3D viewer speaks the translator it is given, and English without one', async () => {
-    const { createViewer } = await panel<Viewer>('viewer3d.js')
+    const { createViewer } = await viewer()
     const { _ } = await panel<I18n>('i18n.js')
     const root = new FakeElement('div')
     assert.equal(createViewer(root, { size: { x: 1, y: 1, z: 1 } }, _), null)
@@ -273,7 +274,7 @@ describe('the same views in Chinese read as before', () => {
   })
 
   it('the 3D viewer given the panel translator', async () => {
-    const { createViewer } = await panel<Viewer>('viewer3d.js')
+    const { createViewer } = await viewer()
     const { _ } = await panel<I18n>('i18n.js')
     const root = new FakeElement('div')
     createViewer(root, { size: { x: 1, y: 1, z: 1 } }, _)

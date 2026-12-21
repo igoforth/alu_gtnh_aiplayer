@@ -1,0 +1,574 @@
+'use client'
+
+// The status area that is always there: a player card (name, online or not, health and position: the body's things),
+// and under it one status card per line. The model, the routine (its background script) and the body (its task in
+// the game) are three kinds of "working", written apart. Routines and body tasks hang under the line that has the body.
+
+import { type ReactNode, useState } from 'react'
+import { ActButton, LINK, ProgressBar, Since, withLink } from '@/components/ui'
+import { FoodIcon, HeartIcon, PlayerHead } from '@/components/sprites'
+import { N_, useTranslation } from '@/i18n'
+import { act } from '@/lib/api'
+import { type PanelState, actions, agentHint, agentLabel, bodyAgent, environmentOf, presenceOf, refresh, serverNow, usePanel } from '@/lib/data'
+import { clock, compact, duration, num } from '@/lib/format'
+import { dimName, pos, taskName } from '@/lib/game'
+import { CLOSING_HINT, closingNow } from '@/lib/logmodel'
+import { type ModelStateView, STALE_TASK_MS, modelState, taskProgress, taskStaleMs } from '@/lib/status'
+import { toast } from '@/lib/toast'
+import type { AgentView } from '@/lib/types'
+
+/** How the last routine ended: goes in the middle of a sentence, lower case. */
+const LAST_RUN_STATES: Record<string, string> = {
+  done: N_('finished'),
+  failed: N_('stopped on an error'),
+  stopped: N_('was stopped'),
+  limit: N_('stopped at the limit'),
+}
+
+function StateChip({ s }: { s: ModelStateView }) {
+  const className = `state ${s.tone}`
+  if (s.since !== undefined) return <Since since={s.since} label={s.text} className={className} title={s.hint ?? ''} />
+  return (
+    <span className={className} title={s.hint ?? ''}>
+      {s.text}
+    </span>
+  )
+}
+
+// ── The player card ──
+
+/** Which server this panel is connected to: the band at the very top, red for production. Unnamed: a quiet pointer to where to name it. */
+function EnvBand({ s }: { s: PanelState }) {
+  const { _ } = useTranslation()
+  const env = environmentOf(s.status)
+  if (!s.status) return null
+  if (env.tone === 'none') {
+    return (
+      <a
+        className="env-band none"
+        href="#settings/player"
+        title={_('Name this server under “Settings → Player” (say “Test server” or “Production server”), so two open panels are never mixed up')}
+      >
+        {_('This server has no name yet')}
+      </a>
+    )
+  }
+  return (
+    <div
+      className={`env-band ${env.tone}`}
+      role="note"
+      aria-label={_('This panel is connected to: {{server}}', { server: env.name })}
+      title={
+        env.rules ? _('Rules here: {{rules}}', { rules: env.rules }) : _('The server this panel is connected to (change its name under “Settings → Player”)')
+      }
+    >
+      <span className="env-dot" aria-hidden="true" />
+      <span className="env-name">{env.name}</span>
+      {env.rules ? (
+        <a className="env-rules" href="#settings/player">
+          {_('Rules')}
+        </a>
+      ) : null}
+    </div>
+  )
+}
+
+function PlayerCard({ s }: { s: PanelState }) {
+  const { _ } = useTranslation()
+  const o = s.overview
+  const live = s.live
+  const name = o?.bot?.name ?? live?.name ?? '…'
+  const connected = o?.bridge?.state === 'connected'
+  const { online, why } = presenceOf(s)
+  const st = o?.bot?.status
+  const where = online ? `${dimName(live?.dim ?? st?.dim)} · ${pos(live?.block ?? st?.block ?? st?.pos)}` : ''
+  const toggle = !connected ? null : online ? (
+    <ActButton
+      className="small quiet"
+      title={_('Make it leave the game (its inventory and position are saved)')}
+      run={() => (confirm(_('Take {{name}} offline? The task it is doing will be interrupted.', { name })) ? actions.despawn() : undefined)}
+      ok={_('Took it offline')}
+      after={() => void refresh()}
+    >
+      {_('Take offline')}
+    </ActButton>
+  ) : (
+    <ActButton className="small primary" title={_('Make it join the game')} run={actions.spawn} ok={_('Brought it online')} after={() => void refresh()}>
+      {_('Bring online')}
+    </ActButton>
+  )
+  let state: ReactNode
+  if (!o) state = <span className="muted">{s.error ? _('Cannot reach the brain') : '…'}</span>
+  else if (!connected) {
+    state = (
+      <span className="state bad">
+        {o.bridge?.state === 'unconfigured'
+          ? _('Game not configured yet')
+          : o.bridge?.state === 'connecting'
+            ? _('Connecting to the game')
+            : _('Game not connected')}
+      </span>
+    )
+  } else if (online) {
+    state = (
+      <>
+        <span className="state ok">{_('Online')}</span>
+        <span className="muted">{where}</span>
+      </>
+    )
+  } else if (why === 'idle') {
+    state = (
+      <span
+        className="state idle"
+        title={_(
+          '“Automatic presence” is on: with no real players on the server and nothing on its hands, it went offline by itself when the time came. It comes back by itself when a real player joins, you send an instruction from the panel, or one of its reminders is due.',
+        )}
+      >
+        {_('Nobody around; went offline by itself')}
+      </span>
+    )
+  } else if (why === 'owner') {
+    state = (
+      <span
+        className="state idle"
+        title={_('You clicked “Take offline” on the panel. It does not come back by itself when someone joins; click “Bring online”.')}
+      >
+        {_('Offline (your choice)')}
+      </span>
+    )
+  } else {
+    state = (
+      <span
+        className="state warn"
+        title={_('You want it online, but it is not in the game: it may have been kicked or lost its connection. Click “Bring online” to call it back.')}
+      >
+        {_('Not online')}
+      </span>
+    )
+  }
+  return (
+    <div className="pcard">
+      <PlayerHead name={name} scale={5} />
+      <div className="pcard-info">
+        <div className="pcard-name">
+          <span>{name}</span>
+          {toggle}
+        </div>
+        <div className="pcard-state">{state}</div>
+        {!online && why === 'idle' ? <div className="pcard-note">{_('Back when someone comes')}</div> : null}
+        {online && live?.online ? (
+          <div
+            className="pcard-vitals"
+            title={_('Health {{health}} / {{maxHealth}}, food {{food}} / 20', {
+              health: live.health ?? '?',
+              maxHealth: live.maxHealth ?? 20,
+              food: live.food ?? '?',
+            })}
+          >
+            <HeartIcon scale={1} />
+            <span className={live.health != null && live.health <= 6 ? 'bad' : ''}>{live.health == null ? '?' : String(Math.ceil(live.health))}</span>
+            <FoodIcon scale={1} />
+            <span className={live.food != null && live.food <= 6 ? 'bad' : ''}>{live.food == null ? '?' : String(live.food)}</span>
+            {live.settings?.invulnerable ? (
+              <span className="chip" title={_('Takes no damage, and mobs do not target it')}>
+                {_('Invulnerable')}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+// ── Each line's status card ──
+
+function ModelPicker({ agent, s }: { agent: AgentView; s: PanelState }) {
+  const { _ } = useTranslation()
+  const [picked, setPicked] = useState<string | null>(null)
+  const o = s.overview
+  const choices = o?.models ?? []
+  const m = agent.model ?? {}
+  // What this line uses now: the brain's own answer when it gives one (matched by name when there are no ids), else the global current model
+  const byLabel = choices.find((c) => c.providerLabel === m.provider && c.label === m.model)
+  const current =
+    m.providerId && m.modelId
+      ? `${m.providerId}/${m.modelId}`
+      : byLabel
+        ? `${byLabel.providerId}/${byLabel.modelId}`
+        : o?.provider
+          ? `${o.provider.id}/${o.provider.modelId}`
+          : ''
+  return (
+    <select
+      className="model-pick"
+      aria-label={_('Model used by {{line}}', { line: agentLabel(agent) })}
+      title={_('A change takes effect from the next turn; no restart needed')}
+      disabled={choices.length === 0 || picked !== null}
+      value={picked ?? current}
+      onChange={async (ev) => {
+        const select = ev.currentTarget
+        const value = select.value
+        const [providerId, modelId] = value.split('/')
+        if (!providerId || !modelId) return
+        const chosen = select.selectedOptions[0]?.textContent ?? ''
+        setPicked(value)
+        await act(
+          () => actions.switchModel(agent.agent, providerId, modelId),
+          _('{{line}} now uses {{model}}, from the next turn', { line: agentLabel(agent), model: chosen }),
+        )
+        select.blur()
+        await refresh()
+        setPicked(null)
+      }}
+    >
+      {current === '' ? <option value="">{choices.length === 0 ? _('No model set up yet') : _('No model chosen yet')}</option> : null}
+      {choices.map((c) => (
+        <option key={`${c.providerId}/${c.modelId}`} value={`${c.providerId}/${c.modelId}`}>
+          {`${c.providerLabel} / ${c.label}`}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+function RoutineRow({ agent }: { agent: AgentView }) {
+  const { _, t } = useTranslation()
+  const r = agent.routine
+  if (!r) {
+    const last = agent.lastRoutine
+    const status = last ? (LAST_RUN_STATES[last.status ?? ''] ? t(LAST_RUN_STATES[last.status ?? ''] ?? '') : last.status) : ''
+    return (
+      <div className="lane-row">
+        <span className="lane-name">{_('Routine')}</span>
+        <span className="lane-main muted">{last ? _('None running (last: {{id}}, {{status}})', { id: last.id, status }) : _('None running')}</span>
+      </div>
+    )
+  }
+  const over = typeof r.limitMs === 'number' && serverNow() - r.startedAt > r.limitMs * 0.9
+  return (
+    <div className="lane-row active">
+      <span className="lane-name">{_('Routine')}</span>
+      <div className="lane-main">
+        <div className="lane-line">
+          <span className="mono">{r.id}</span>
+          <span className="lane-title" title={r.name}>
+            {r.name || _('(no name)')}
+          </span>
+        </div>
+        <div className="lane-sub">
+          <Since since={r.startedAt} label={_('Running for')} className={`state ${over ? 'warn' : 'routine'}`} />
+          <span className="muted">
+            {[
+              r.calls === 1 ? _('1 call') : _('{{n}} calls', { n: num(r.calls) }),
+              r.errors > 0 ? (r.errors === 1 ? _('1 failed') : _('{{n}} failed', { n: r.errors })) : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </div>
+      </div>
+      <ActButton
+        className="small danger"
+        title={_('Stop this routine; the task it is doing is canceled too, and the model is woken to see the result')}
+        run={actions.stopRoutine}
+        ok={_('Routine stopped')}
+        after={() => void refresh()}
+      >
+        {_('Stop routine')}
+      </ActButton>
+    </div>
+  )
+}
+
+function BodyRow({ agent }: { agent: AgentView }) {
+  const { _ } = useTranslation()
+  const body = agent.body ?? {}
+  const task = body.task
+  const queue = body.queue ?? []
+  if (!task) {
+    return (
+      <div className="lane-row">
+        <span className="lane-name">{_('Body')}</span>
+        <span className="lane-main muted">
+          {body.error
+            ? _('Cannot see it ({{error}})', { error: body.error })
+            : queue.length > 0
+              ? queue.length === 1
+                ? _('1 task queued')
+                : _('{{n}} tasks queued', { n: queue.length })
+              : _('No tasks')}
+        </span>
+        {queue.length > 0 ? (
+          <ActButton className="small danger" run={() => actions.cancelTask()} ok={_('Canceled')} after={() => void refresh()}>
+            {_('Cancel')}
+          </ActButton>
+        ) : null}
+      </div>
+    )
+  }
+  const ratio = taskProgress(task)
+  const stale = taskStaleMs(task)
+  const p = task.progress
+  return (
+    <div className="lane-row active">
+      <span className="lane-name">{_('Body')}</span>
+      <div className="lane-main">
+        <div className="lane-line">
+          <span className="lane-title">{taskName(task.type)}</span>
+          {p && typeof p.done === 'number' && typeof p.total === 'number' && p.total > 0 ? <span className="mono muted">{`${p.done}/${p.total}`}</span> : null}
+        </div>
+        <ProgressBar ratio={ratio} tone={stale > STALE_TASK_MS ? 'warn' : 'body'} />
+        <div className="lane-sub">
+          {stale > STALE_TASK_MS ? (
+            <span
+              className="state warn"
+              title={_('The task has made no progress for {{time}} (the body keeps reporting the same number); it may be stuck. You can cancel it.', {
+                time: duration(stale),
+              })}
+            >
+              {_('No progress for {{time}}', { time: duration(stale) })}
+            </span>
+          ) : p?.phase ? (
+            <span className="muted">{p.phase}</span>
+          ) : null}
+          {queue.length > 0 ? <span className="muted">{queue.length === 1 ? _('1 more queued') : _('{{n}} more queued', { n: queue.length })}</span> : null}
+        </div>
+      </div>
+      <ActButton
+        className="small danger"
+        title={_('Cancel this task (queued ones stay)')}
+        run={() => actions.cancelTask(task.id)}
+        ok={_('Canceled')}
+        after={() => void refresh()}
+      >
+        {_('Cancel')}
+      </ActButton>
+    </div>
+  )
+}
+
+/** The work line asked something and nobody has passed an answer back: everything stops here, so it stands out. */
+function WaitingRow({ agent }: { agent: AgentView }) {
+  const { _ } = useTranslation()
+  const w = agent.waitingAnswer
+  if (!w) return null
+  return (
+    <div className="waiting" role="status">
+      <div className="waiting-head">
+        <Since since={w.since} label={_('Waiting for an answer')} className="state warn" />
+      </div>
+      <div className="waiting-text">{w.text}</div>
+      <div className="hint">{withLink(_('Reply on the {{page}} and the talk line passes it on.', { page: LINK }), <a href="#chat">{_('Chat page')}</a>)}</div>
+    </div>
+  )
+}
+
+function LineCard({ agent, ownsBody, alone, s }: { agent: AgentView; ownsBody: boolean; alone: boolean; s: PanelState }) {
+  const { _, t } = useTranslation()
+  const st = modelState(agent)
+  const m = agent.model ?? {}
+  const turn = agent.turn
+  const extra: ReactNode[] = []
+  if (m.state === 'outage' && m.outage) {
+    const retry = clock(m.outage.nextRetryAt)
+    extra.push(
+      <div key="outage" className="lane-note bad">
+        {m.outage.failures === 1
+          ? _('Failed once; retrying at {{time}}', { time: retry })
+          : _('Failed {{n}} times in a row; retrying at {{time}}', { n: m.outage.failures, time: retry })}
+      </div>,
+    )
+  } else if (turn) {
+    const closing = closingNow(turn)
+    const text = [
+      _('Turn {{turn}}', { turn: turn.id }),
+      turn.maxSteps ? _('{{steps}}/{{max}} steps', { steps: turn.steps ?? 0, max: turn.maxSteps }) : null,
+      closing ? _('at the limit, wrapping up') : null,
+      turn.about,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    extra.push(
+      <div key="turn" className="lane-note muted" title={closing ? t(CLOSING_HINT) : (turn.about ?? '')}>
+        {text}
+      </div>,
+    )
+  }
+  if (agent.pending > 0) {
+    extra.push(
+      <div key="pending" className="lane-note muted">
+        {agent.pending === 1 ? _('1 more thing is waiting for it') : _('{{n}} more things are waiting for it', { n: agent.pending })}
+      </div>,
+    )
+  }
+  // Helpers the talk line sent off: how many are thinking (the details are on the "Now" page)
+  const helpers = agent.agent === 'talk' ? (s.status?.helpers?.running ?? []) : []
+  if (helpers.length > 0) {
+    const steps = helpers.map((r) => _('{{id}} step {{step}}', { id: r.id, step: r.steps + (r.thinkingSince !== undefined ? 1 : 0) })).join(_(', '))
+    extra.push(
+      <a
+        key="helpers"
+        className="lane-note helper-note"
+        href="#now"
+        title={helpers.map((r) => _('{{id}}: {{task}}', { id: r.id, task: r.task.split('\n', 1)[0] ?? '' })).join('\n')}
+      >
+        {_('Helpers thinking ({{n}}): {{steps}}', { n: helpers.length, steps })}
+      </a>,
+    )
+  }
+  return (
+    <section className={`line-card agent-${agent.agent}`} aria-label={agentLabel(agent)}>
+      <div className="line-head">
+        <span className="line-name" title={agentHint(agent)}>
+          {alone ? _('Model') : agentLabel(agent)}
+        </span>
+        <StateChip s={st} />
+      </div>
+      <ModelPicker agent={agent} s={s} />
+      {extra}
+      <WaitingRow agent={agent} />
+      {ownsBody ? (
+        <>
+          <RoutineRow agent={agent} />
+          <BodyRow agent={agent} />
+        </>
+      ) : null}
+    </section>
+  )
+}
+
+function StopAll({ s }: { s: PanelState }) {
+  const { _ } = useTranslation()
+  const agents = s.status?.agents ?? []
+  // Brains with the stop-everything endpoint can interrupt the step being thought about too; others only routines and tasks
+  const working = agents.filter((a) => a.agent !== 'talk')
+  // Helpers the talk line sent off count as well: "Stop everything" stops them too
+  const helpers = s.status?.helpers?.running?.length ?? 0
+  const busy =
+    helpers > 0 ||
+    working.some(
+      (a) =>
+        a.routine ||
+        a.body?.task ||
+        (a.body?.queue ?? []).length > 0 ||
+        (s.status?.source === 'status' && (a.model?.state === 'thinking' || a.model?.state === 'tools')),
+    )
+  return (
+    <ActButton
+      className={`stop-all${busy ? ' armed' : ''}`}
+      disabled={!busy}
+      title={
+        busy
+          ? _(
+              'Stop everything: interrupt the step the work line is thinking about, stop the routine, cancel every task the body is doing or has queued, and stop the helpers that are thinking (what they have worked out is still handed back to the talk line)',
+            )
+          : _('Nothing is running right now')
+      }
+      run={actions.stopAll}
+      after={(res) => {
+        if (!res) return
+        const did = [
+          res.turn ? _('interrupted the step it was thinking about') : '',
+          res.routine ? (typeof res.routine === 'string' ? _('stopped routine {{id}}', { id: res.routine }) : _('stopped the routine')) : '',
+          res.tasks > 0 ? (res.tasks === 1 ? _('canceled 1 task') : _('canceled {{n}} tasks', { n: res.tasks })) : '',
+          res.helpers > 0 ? (res.helpers === 1 ? _('stopped 1 helper') : _('stopped {{n}} helpers', { n: res.helpers })) : '',
+        ].filter(Boolean)
+        toast(
+          did.length > 0
+            ? _('Stopped: {{what}}', { what: did.reduce((earlier, next) => _('{{earlier}}, {{next}}', { earlier, next })) })
+            : _('Nothing to stop'),
+        )
+        void refresh()
+      }}
+    >
+      {_('Stop everything')}
+    </ActButton>
+  )
+}
+
+/** The brain cannot be reached: what is below is how things looked before, and that has to be said plainly. */
+function LostBanner({ lostAt }: { lostAt: number }) {
+  const { _ } = useTranslation()
+  return (
+    <div className="lost" role="alert">
+      <strong>{_('Cannot reach the brain process')}</strong>
+      <Since since={lostAt} label={_('for')} />
+      <p>
+        {_(
+          'It may not be running, or the network between this computer and it is down. Below is how things looked just before the connection dropped; it recovers by itself once reconnected.',
+        )}
+      </p>
+    </div>
+  )
+}
+
+/** The player card and the lines: the top of the side bar. */
+export function SideStatus() {
+  const { _ } = useTranslation()
+  const s = usePanel()
+  const agents = s.status?.agents ?? []
+  const owner = bodyAgent(s.status)
+  return (
+    <>
+      <EnvBand s={s} />
+      {s.lostAt !== null ? <LostBanner lostAt={s.lostAt} /> : null}
+      <PlayerCard s={s} />
+      <div className="lines-head">
+        <span className="side-label">{agents.length > 1 ? _('Both lines') : _('What it is doing')}</span>
+        <StopAll s={s} />
+      </div>
+      {agents.length === 0 ? (
+        <p className="muted pad">{s.error ? _('Cannot reach the brain process: {{error}}', { error: s.error }) : _('Asking the brain…')}</p>
+      ) : (
+        agents.map((a) => <LineCard key={a.agent} agent={a} ownsBody={a === owner} alone={agents.length === 1} s={s} />)
+      )}
+    </>
+  )
+}
+
+/** The bottom of the side bar: the game connection and today's usage. */
+export function SideFoot() {
+  const { _ } = useTranslation()
+  const s = usePanel()
+  const o = s.overview
+  if (!o) return <div className="side-foot muted">{s.error ?? ''}</div>
+  const b = o.bridge ?? {}
+  const u = o.usage?.today
+  const limit = o.usage?.dailyTokenLimit ?? 0
+  const used = u ? u.inputTokens + u.outputTokens : 0
+  const bridgeText =
+    b.state === 'connected'
+      ? _('Connected')
+      : b.state === 'connecting'
+        ? _('Connecting now')
+        : b.state === 'unconfigured'
+          ? _('Not configured yet')
+          : _('Not connected')
+  const usage = u
+    ? { calls: num(u.calls), input: num(u.inputTokens), cached: num(u.cacheReadTokens ?? 0), output: num(u.outputTokens), limit: num(limit) }
+    : undefined
+  return (
+    <div className="side-foot">
+      <div className="foot-row" title={b.lastError && b.state !== 'connected' ? b.lastError : (b.address ?? '')}>
+        <span className="muted">{_('Game')}</span>
+        <span className={`state ${b.state === 'connected' ? 'ok' : b.state === 'connecting' ? 'warn' : 'bad'}`}>{bridgeText}</span>
+        {o.server?.tps !== undefined && o.server?.tps !== null ? <span className="muted">{`TPS ${o.server.tps}`}</span> : null}
+      </div>
+      {u ? (
+        <div
+          className="foot-row"
+          title={
+            limit > 0
+              ? _('Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}; daily limit {{limit}}', usage)
+              : _('Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}', usage)
+          }
+        >
+          <span className="muted">{_('Used today')}</span>
+          <span>{[u.calls === 1 ? _('1 call') : _('{{n}} calls', { n: num(u.calls) }), _('{{n}} tokens', { n: compact(used) })].join(' · ')}</span>
+          {limit > 0 ? <span className={used > limit * 0.9 ? 'bad' : 'muted'}>{`/ ${compact(limit)}`}</span> : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}

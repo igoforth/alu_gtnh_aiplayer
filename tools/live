@@ -3,7 +3,8 @@
 # release directory from what is committed, points "current" at it and restarts the service.
 #
 #   tools/live setup            once: make the live directory and install the systemd user unit
-#   tools/live deploy [REF]     release what is committed at REF (default: main), test it, switch, restart
+#   tools/live deploy [REF]     release what is committed at REF (default: main): test it, build the panel,
+#                               switch, restart
 #                               --skip-tests   do not run the brain's tests first
 #   tools/live rollback         back to the release that ran before
 #   tools/live mod              build the mod of the running release into mod/ and say whether the game
@@ -19,7 +20,8 @@
 #   AIPLAYER_LIVE_BRIDGE_PORT=25590   AIPLAYER_LIVE_PANEL_PORT=28766   AIPLAYER_LIVE_PANEL_HOST=0.0.0.0
 #
 # The live directory:
-#   releases/<time>-<commit>/   the brain's code as committed; nothing of a working tree gets here
+#   releases/<time>-<commit>/   the brain's code as committed, with the panel's pages built from it (panel/out);
+#                               nothing of a working tree gets here
 #   current                     -> the release the unit runs
 #   data/                       shared by all releases: settings with the API keys, memory, history, logs
 #   packdata/                   shared: the pack data the brain reads at start (copied from this checkout's
@@ -158,9 +160,16 @@ deploy() {
         grep -E '^ *(Test Files|Tests) ' "$work/test.log" | tr -s ' ' | tr '\n' ' '; echo
     fi
 
+    # The panel's pages: a static export the brain serves, built here (it needs the dev dependencies) and released
+    # with the code. Commits from before the panel package have nothing to build.
+    printf 'building the panel of %s ...\n' "$short"
+    (cd "$work/src/brain" && export PATH="$(dirname "$NODE"):$PATH" \
+        && pnpm install --frozen-lockfile --prefer-offline && { [[ ! -f panel/package.json ]] || pnpm build:panel; }) >"$work/build.log" 2>&1 \
+        || { tail -n 20 "$work/build.log"; die "the panel of $short does not build; nothing was deployed"; }
+
     local dest=$LIVE/releases/$name
     mkdir -p "$dest.part"
-    (cd "$work/src/brain" && tar -c --exclude=./node_modules --exclude=./data --exclude=./packdata --exclude=./test .) | tar -x -C "$dest.part"
+    (cd "$work/src/brain" && tar -c --exclude=./node_modules --exclude=./panel/node_modules --exclude=./panel/.next --exclude=./data --exclude=./packdata --exclude=./test .) | tar -x -C "$dest.part"
     (cd "$dest.part" && PATH="$(dirname "$NODE"):$PATH" pnpm install --prod --frozen-lockfile --prefer-offline >/dev/null) \
         || die "could not install the runtime dependencies of $short"
     {
@@ -238,5 +247,5 @@ case ${1:-} in
     log) need_root; tail -n "${2:-40}" "$LIVE/brain.log" ;;
     enable) systemctl --user enable "$UNIT" ;;
     disable) systemctl --user disable "$UNIT" ;;
-    *) sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

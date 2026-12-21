@@ -1,6 +1,6 @@
 name: CI
 
-# The brain's checks and the mod's build, on every push and pull request.
+# The brain's checks (with the web panel's build) and the mod's build, on every push and pull request.
 # The brain test suite includes the vendored planner's integrity checks: hashes of its upstream sources, its
 # mod catalog and its build outputs (brain/test/planner-engine.test.ts).
 
@@ -37,6 +37,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm check
       - run: pnpm translations:check
+      # The web panel's static export (next build); the tests then also check the CSP of the real page
+      - run: pnpm build:panel
       - run: pnpm test
 
   mod:

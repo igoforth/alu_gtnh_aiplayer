@@ -433,7 +433,7 @@ First-person mode is for visual review of buildings. It reuses the existing mesh
 
 ### 3D preview on the panel
 
-For the owner to look at, not the model. `panel/public/viewer3d.js`: hand-written WebGL, no library.
+For the owner to look at, not the model. `render/viewer3d.js`: hand-written WebGL, no library. The panel bundles it and the vision renderer serves it as it is to its headless Chrome, so it imports nothing.
 
 - Data: `GET /api/drafts/model?name=` (drafts) and `GET /api/pictures/model?id=` (a sketch in the talk log; a copy of the blocks was saved when the sketch was drawn). The format is `Scene` in `render/scene.ts`: the box size, which block type each cell is ("index, run length"), and how to draw each block type: which cell of the atlas its texture is in, or its color when there is no texture, whether it is transparent, whether it is a full block.
 - Textures: the atlas in the local packdata ("Block textures (方块贴图)" in `docs/PACKDATA.md`), which the panel fetches from `GET /api/textures/atlas.png`. Common vanilla blocks missing from the color table (grass blocks, water, leaves, glass) use built-in texture names and tints (`render/looks.ts`); other blocks with no texture (machines, other mods' non-full blocks) are drawn by color. Without an atlas everything is drawn by color.

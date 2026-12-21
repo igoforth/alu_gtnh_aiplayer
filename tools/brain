@@ -80,12 +80,20 @@ deploy() {
     tmp=$(mktemp -d "$ROOT/.run/brain.XXXXXX")
     git -C "$ROOT" archive "$commit" brain | tar -x -C "$tmp"
     command -v pnpm >/dev/null || die "pnpm is needed to install the brain's dependencies"
+    # The panel's pages are a static export built from the copy (Next, React and TypeScript are dev dependencies);
+    # after that only the runtime dependencies stay. Commits from before the panel package skip the build.
+    (cd "$tmp/brain" && export PATH="$(dirname "$NODE"):$PATH" \
+        && pnpm install --frozen-lockfile --prefer-offline \
+        && { [[ ! -f panel/package.json ]] || pnpm build:panel; } \
+        && rm -rf node_modules panel/node_modules panel/.next) >"$tmp/build.log" 2>&1 \
+        || { tail -n 20 "$tmp/build.log"; die "could not build the panel of $commit"; }
     (cd "$tmp/brain" && PATH="$(dirname "$NODE"):$PATH" pnpm install --prod --frozen-lockfile --prefer-offline >/dev/null) \
         || die "could not install the runtime dependencies of $commit"
     printf '%s\n' "$commit" >"$tmp/brain/VERSION"
     stop >/dev/null
     rm -rf "$RUN"
     mv "$tmp/brain" "$RUN"
+    rm -f "$tmp/build.log"
     rmdir "$tmp"
     start
 }

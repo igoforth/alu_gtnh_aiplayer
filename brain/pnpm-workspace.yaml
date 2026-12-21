@@ -1,3 +1,8 @@
-# Packages allowed to run install scripts. None of the current dependencies has one;
+# The brain is the workspace root; the web panel is a package of its own (panel/, a Next.js static export the
+# brain serves). Nothing in panel/node_modules runs in production: its dependencies are build-time only.
+packages:
+  - panel
+
+# Packages allowed to run install scripts. None of the current dependencies needs one;
 # add `<name>: true` here when pnpm reports an ignored build.
 allowBuilds: {}

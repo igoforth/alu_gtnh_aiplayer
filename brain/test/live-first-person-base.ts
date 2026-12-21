@@ -55,7 +55,7 @@ if (process.argv.includes('--audit')) {
       const shapeSource = look.source === 'hash'
         ? `BlockLooks.find: ${kind.shape === 'full' ? 'no SHAPES name match; full cube fallback' : 'SHAPES name-regexp heuristic'}`
         : `BlockLooks.find: ${look.source === 'builtin' ? 'BUILTIN/ALIASES' : look.source === 'guess' ? 'GUESSES name-regexp heuristic' : 'colour table/ALIASES (not geometry data)'}`
-      const appearance = { key: kind.key, capturedCells: kind.count, shape: kind.shape, shapeSource, geometrySource: `brain/src/panel/public/viewer3d.js: BOXES.${kind.shape}`, lookSource: look.source, alpha: kind.alpha, cutout: kind.cutout ?? false, missingTexture: kind.tex === undefined, textureName: look.tex ?? null, textureTopName: look.texTop ?? null, atlasIndex: kind.tex ?? null, hasDynamicTileEntityData: false }
+      const appearance = { key: kind.key, capturedCells: kind.count, shape: kind.shape, shapeSource, geometrySource: `brain/src/render/viewer3d.js: BOXES.${kind.shape}`, lookSource: look.source, alpha: kind.alpha, cutout: kind.cutout ?? false, missingTexture: kind.tex === undefined, textureName: look.tex ?? null, textureTopName: look.texTop ?? null, atlasIndex: kind.tex ?? null, hasDynamicTileEntityData: false }
       if (appearance.missingTexture) missing.set(kind.key, { ...appearance, capturedCells: undefined })
       return [appearance]
     })

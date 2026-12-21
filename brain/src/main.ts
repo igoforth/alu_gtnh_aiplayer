@@ -25,6 +25,7 @@ import { loadItemIcons } from './packdata/icons.ts'
 import { loadPackData } from './packdata/index.ts'
 import { useLocalNames } from './tools/format.ts'
 import { PanelServer } from './panel/server.ts'
+import { PanelFiles } from './panel/static.ts'
 import { PlannerEngine } from './planner/engine.ts'
 import { PlannerWorkspace } from './planner/workspace.ts'
 import { FirstPersonRenderer } from './vision/renderer.ts'
@@ -435,6 +436,8 @@ async function main(): Promise<void> {
   const bound = await panel.listen(want.host, want.port)
   const shownHost = bound.host.includes(':') ? `[${bound.host}]` : bound.host
   info(`[panel] panel address: http://${shownHost}:${bound.port}/`)
+  const pages = new PanelFiles()
+  if (!pages.built()) info(`[panel] the panel's pages are not built (${pages.root} is missing): run pnpm build:panel in brain/; the API works meanwhile`)
   if (config.passwordGenerated) {
     info(`[panel] first start: generated the panel password: ${config.get().panel.password}`)
     info(`[panel] the password is saved in ${config.file} (panel.password); edit that file to change it`)

@@ -4,7 +4,7 @@ import { snapshotScene } from '../src/experimental/first-person.ts'
 import type { FirstPersonSnapshot } from '../src/bridge/protocol.ts'
 import type { Scene } from '../src/render/scene.ts'
 
-const viewer = await import(new URL('../src/panel/public/viewer3d.js', import.meta.url).href) as {
+const viewer = await import(new URL('../src/render/viewer3d.js', import.meta.url).href) as {
   firstPersonMatrix(eye: number[], look: number[], aspect: number, fov?: number, yaw?: number): Float32Array
   expandRuns(scene: Scene): Uint16Array
   buildMesh(scene: Scene, cells: Uint16Array): { faces: number; opaque: Float32Array }

@@ -1,8 +1,11 @@
+// i18n-domain: panel
 // 三维预览：把一个盒子（每一格是什么方块）画成可以拖着转、滚轮缩放、一层层剖开看的立体图。
 // 手写的 WebGL，没有用任何库。数据是大脑给的（/api/drafts/model、/api/pictures/model，格式见 src/render/scene.ts）：
 // 每种方块要么有贴图（在图集的第几格），要么只有颜色；玻璃和水半透明；楼梯、栅栏这类不是整块的只是画小一点。
 //
 // 分两半：buildMesh 把盒子变成一堆三角形（纯计算，test/viewer3d.test.ts 管着）；createViewer 管画布、镜头和那几个按钮。
+// A plain ES module with no imports, so it runs as it is in three places: the web panel bundles it (panel/), the
+// vision renderer serves it to its headless Chrome (src/vision/renderer.ts), and the tests load it under Node.
 
 /** 一个顶点 10 个数：位置 x y z，贴图坐标 u v（没有贴图时是 -1），颜色 r g b a（0–1），明暗。 */
 export const FLOATS_PER_VERTEX = 10

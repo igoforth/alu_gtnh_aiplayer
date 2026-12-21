@@ -23,3 +23,9 @@ __pycache__/
 /tools/local.env
 # private deploy to our own server
 /tools/deploy
+# the web panel's build: Next's cache and the static export the brain serves (built on deploy)
+/brain/panel/node_modules/
+/brain/panel/.next/
+/brain/panel/out/
+/brain/panel/next-env.d.ts
+/brain/panel/*.tsbuildinfo

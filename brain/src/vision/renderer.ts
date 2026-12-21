@@ -102,7 +102,7 @@ export class FirstPersonRenderer {
     }
     const assets = new Map([
       ['/', { type: 'text/html', data: Buffer.from('<!doctype html><canvas></canvas><script>window.ready=import("/frame-page.js").then(m=>window.renderSnapshot=m.render)</script>') }],
-      ['/viewer3d.js', { type: 'text/javascript', data: await read(new URL('../panel/public/viewer3d.js', import.meta.url)) }],
+      ['/viewer3d.js', { type: 'text/javascript', data: await read(new URL('../render/viewer3d.js', import.meta.url)) }],
       ['/frame-page.js', { type: 'text/javascript', data: await read(new URL('./frame-page.js', import.meta.url)) }],
       ['/atlas.png', { type: 'image/png', data: atlas }],
     ])

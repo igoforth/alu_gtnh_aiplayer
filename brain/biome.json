@@ -46,7 +46,10 @@
       "!packdata",
       "!vendor",
       "!manuals",
-      "!test/fixtures"
+      "!test/fixtures",
+      "!panel/.next",
+      "!panel/out",
+      "!panel/next-env.d.ts"
     ]
   },
   "overrides": [

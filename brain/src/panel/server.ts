@@ -49,6 +49,7 @@ import type { UsageStore } from '../store/usage.ts'
 import type { ItemIcons } from '../packdata/icons.ts'
 import { PanelLive } from './live.ts'
 import { BlueprintViews, pictureRequest } from './blueprint-view.ts'
+import { PanelFiles, contentSecurityPolicy } from './static.ts'
 import {
   LoginLimiter,
   sessionCookieName,
@@ -137,6 +138,8 @@ export interface PanelDeps {
   listModels(config: ProviderConfig): Promise<RemoteModelsResult>
   /** 静态文件目录，默认 panel/public。 */
   publicDir?: string
+  /** The panel's static export (Next.js), default brain/panel/out. */
+  panelDir?: string
   now?(): number
 }
 
@@ -151,6 +154,9 @@ const MODELS_PER_PROVIDER_MAX = 40
 /** 意见簿的列表一次最多给这么多条（新的在前）；更早的在导出的文件里。 */
 const FEEDBACK_LIST_MAX = 300
 const PASSWORD_MIN_CHARS = 8
+
+/** The 3D viewer, shared with the vision renderer; the hand-written panel imports it as /viewer3d.js. */
+const VIEWER3D = path.join(import.meta.dirname, '..', 'render', 'viewer3d.js')
 
 /** i18next's self-contained ESM build, served to the panel as /vendor/i18next.js. */
 const I18NEXT_BROWSER = path.join(path.dirname(createRequire(import.meta.url).resolve('i18next/package.json')), 'dist', 'esm', 'i18next.js')
@@ -168,9 +174,11 @@ const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
-  'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'Content-Security-Policy': contentSecurityPolicy(),
 }
+
+/** Where the Next.js panel is mounted while the hand-written one is still served at /. */
+const PANEL_MOUNT = '/next'
 
 /** 给人看的错误：带 HTTP 状态码，消息直接显示在面板上。 */
 /**
@@ -294,6 +302,7 @@ const DRAFT_PICTURES_CACHED = 48
 export class PanelServer {
   private readonly deps: PanelDeps
   private readonly publicDir: string
+  private readonly panelFiles: PanelFiles
   private readonly limiter = new LoginLimiter()
   private readonly server: http.Server
   private readonly streams = new Set<http.ServerResponse>()
@@ -322,6 +331,7 @@ export class PanelServer {
       now: () => this.now(),
     })
     this.publicDir = deps.publicDir ?? path.join(import.meta.dirname, 'public')
+    this.panelFiles = new PanelFiles(deps.panelDir)
     this.server = http.createServer((req, res) => {
       void this.handle(req, res)
     })
@@ -411,8 +421,10 @@ export class PanelServer {
 
   private serveStatic(req: http.IncomingMessage, res: http.ServerResponse, pathname: string): void {
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'method_not_allowed', N_('Method not supported'))
-    // The panel's two files that do not live in public/: the i18next browser build and its catalog.
+    if (pathname === PANEL_MOUNT || pathname.startsWith(`${PANEL_MOUNT}/`)) return this.servePanel(req, res, pathname.slice(PANEL_MOUNT.length))
+    // The panel's files that do not live in public/: the i18next browser build, its catalog and the 3D viewer.
     if (pathname === '/vendor/i18next.js') return this.sendFile(req, res, I18NEXT_BROWSER, 'text/javascript; charset=utf-8')
+    if (pathname === '/viewer3d.js') return this.sendFile(req, res, VIEWER3D, 'text/javascript; charset=utf-8')
     const catalog = /^\/locales\/panel\.(\w+)\.json$/.exec(pathname)
     if (catalog) {
       if (!isLanguage(catalog[1])) throw new HttpError(404, 'not_found', N_('No such page'))
@@ -428,6 +440,21 @@ export class PanelServer {
     const file = path.join(this.publicDir, name)
     if (!type || !fs.existsSync(file)) throw new HttpError(404, 'not_found', N_('No such page'))
     this.sendFile(req, res, file, type)
+  }
+
+  /** A file of the panel's static export; a page comes with the CSP that lets exactly its own inline scripts run. */
+  private servePanel(req: http.IncomingMessage, res: http.ServerResponse, relative: string): void {
+    if (!this.panelFiles.built()) throw new HttpError(503, 'panel_not_built', N_('The panel has not been built: run pnpm build:panel in brain/'))
+    const found = this.panelFiles.resolve(relative)
+    if (!found) throw new HttpError(404, 'not_found', N_('No such page'))
+    const body = fs.readFileSync(found.file)
+    res.writeHead(200, {
+      'Content-Type': found.type,
+      'Content-Length': body.length,
+      'Cache-Control': found.immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+      ...(found.policy ? { 'Content-Security-Policy': found.policy } : {}),
+    })
+    res.end(req.method === 'HEAD' ? undefined : body)
   }
 
   private sendFile(req: http.IncomingMessage, res: http.ServerResponse, file: string, type: string): void {

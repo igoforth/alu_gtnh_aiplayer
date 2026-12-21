@@ -1,5 +1,5 @@
 // 三维预览要的数据：一个盒子里每一格是什么，加上每种方块怎么画（贴图在图集的第几格、没贴图时用什么颜色、透不透、多大）。
-// 面板拿到它，在浏览器里用 WebGL 画成可以拖着转的立体图（panel/public/viewer3d.js）。
+// 面板拿到它，在浏览器里用 WebGL 画成可以拖着转的立体图（render/viewer3d.js）。
 // 盒子本身存盘、传输时用的是 world.blocks 那个样子：最小角、各边格数、调色板、“下标, 连续几格”的序列。
 
 import type { TextureAtlas } from '../packdata/textures.ts'

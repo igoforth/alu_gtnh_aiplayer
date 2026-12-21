@@ -8,6 +8,8 @@
 //
 // A key is the first argument of `_()` or `N_()`, and it must be a string literal. A file's domain comes from
 // its path (DOMAIN_RULES), or from an `// i18n-domain: <domain>` line among its first five lines.
+// Sources are the brain's src/ and the web panel's panel/src/ (.ts, .tsx, .js). The panel loads its catalog before it
+// first renders, so a `_()` there that runs at module load would read no catalog: --check reports one.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -20,6 +22,7 @@ import type { Domain } from '../../src/i18n/index.ts'
 const ROOT = path.join(import.meta.dirname, '..', '..')
 
 const DOMAIN_RULES: [RegExp, Domain][] = [
+  [/^panel\/src\//, 'panel'],
   [/^src\/panel\/public\//, 'panel'],
   [/^src\/panel\/[^/]+\.ts$/, 'server'],
   [/^src\/store\//, 'server'],
@@ -36,19 +39,49 @@ export interface Found {
 export interface Extraction {
   keys: Map<Domain, Map<string, Found[]>>
   unresolved: { file: string; line: number; text: string }[]
+  /** `_()` calls in the web panel (panel/src/) that run at module load, before its catalog is loaded. */
+  atLoad: { file: string; line: number; text: string }[]
 }
+
+/** The web panel's sources, where a module-level `_()` would run before the catalog is there. */
+const PANEL_SOURCES = /^panel\/src\//
 
 function sourceFiles(): string[] {
   const out: string[] = []
   const walk = (dir: string) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else if (/\.(ts|js)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) out.push(full)
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules') walk(full)
+      } else if (/\.(ts|tsx|js)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) out.push(full)
     }
   }
   walk(path.join(ROOT, 'src'))
-  return out.filter((f) => !f.includes(`${path.sep}i18n${path.sep}`)).sort()
+  walk(path.join(ROOT, 'panel', 'src'))
+  // The brain's own i18n plumbing, not text (the panel's i18n.ts is plumbing too)
+  return out.filter((f) => !f.startsWith(path.join(ROOT, 'src', 'i18n') + path.sep) && f !== path.join(ROOT, 'panel', 'src', 'i18n.ts')).sort()
+}
+
+const FUNCTION_KINDS = new Set([
+  ts.SyntaxKind.FunctionDeclaration,
+  ts.SyntaxKind.FunctionExpression,
+  ts.SyntaxKind.ArrowFunction,
+  ts.SyntaxKind.MethodDeclaration,
+  ts.SyntaxKind.Constructor,
+  ts.SyntaxKind.GetAccessor,
+  ts.SyntaxKind.SetAccessor,
+])
+
+/** Whether a node runs when its module loads: it is not inside any function body. */
+function atModuleLoad(node: ts.Node): boolean {
+  for (let n: ts.Node | undefined = node.parent; n; n = n.parent) if (FUNCTION_KINDS.has(n.kind)) return false
+  return true
+}
+
+function scriptKind(file: string): ts.ScriptKind {
+  if (file.endsWith('.tsx')) return ts.ScriptKind.TSX
+  if (file.endsWith('.js')) return ts.ScriptKind.JS
+  return ts.ScriptKind.TS
 }
 
 export function domainOf(relative: string, text: string): Domain | undefined {
@@ -60,16 +93,19 @@ export function domainOf(relative: string, text: string): Domain | undefined {
 export function extract(files: string[] = sourceFiles()): Extraction {
   const keys = new Map<Domain, Map<string, Found[]>>(DOMAINS.map((d) => [d, new Map()]))
   const unresolved: Extraction['unresolved'] = []
+  const atLoad: Extraction['atLoad'] = []
   for (const file of files) {
     const text = fs.readFileSync(file, 'utf8')
     if (!/\bN?_\(/.test(text)) continue
     const relative = path.relative(ROOT, file).split(path.sep).join('/')
     const domain = domainOf(relative, text)
     if (!domain) continue
-    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.js') ? ts.ScriptKind.JS : ts.ScriptKind.TS)
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, scriptKind(file))
+    const panelSource = PANEL_SOURCES.test(relative)
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && (node.expression.text === '_' || node.expression.text === 'N_')) {
         const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1
+        if (panelSource && node.expression.text === '_' && atModuleLoad(node)) atLoad.push({ file: relative, line, text: node.getText().slice(0, 120) })
         const arg = node.arguments[0]
         if (arg && (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg))) {
           const found = keys.get(domain)!
@@ -84,7 +120,7 @@ export function extract(files: string[] = sourceFiles()): Extraction {
     }
     visit(source)
   }
-  return { keys, unresolved }
+  return { keys, unresolved, atLoad }
 }
 
 export const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)].map((m) => m[1]!))].sort()
@@ -140,11 +176,14 @@ export function catalogFor(lang: string, domain: Domain): { entries: Record<stri
 function main(): void {
   const { values } = parseArgs({ options: { check: { type: 'boolean', default: false }, domain: { type: 'string' } } })
   const domains = values.domain ? DOMAINS.filter((d) => d === values.domain) : [...DOMAINS]
-  const { keys, unresolved } = extract()
+  const { keys, unresolved, atLoad } = extract()
   const problems: string[] = []
   for (const u of unresolved) {
     const domain = domainOf(u.file, fs.readFileSync(path.join(ROOT, u.file), 'utf8'))
     if (domain && domains.includes(domain)) problems.push(`${u.file}:${u.line}: key is not a string literal: ${u.text}`)
+  }
+  if (domains.includes('panel')) {
+    for (const u of atLoad) problems.push(`${u.file}:${u.line}: _() runs at module load, before the catalog is there: mark the key with N_() and show it with t(): ${u.text}`)
   }
   for (const domain of domains) {
     const found = keys.get(domain)!

@@ -1,4 +1,4 @@
-// 面板的三维预览里“把盒子变成三角形”那一半（src/panel/public/viewer3d.js 的 buildMesh）：
+// 面板的三维预览里“把盒子变成三角形”那一半（src/render/viewer3d.js 的 buildMesh）：
 // 哪些面画、哪些面被挡住不画，剖开和只看一层，半透明的分开放，贴图坐标落在图集的哪一格。
 // 画到屏幕上的那一半（WebGL、镜头、拖动）是在浏览器里手动看的。
 
@@ -19,7 +19,7 @@ interface ViewerModule {
   buildMesh(scene: Scene, cells: Uint16Array, opts?: { cut?: number; only?: boolean; maxFaces?: number }): Mesh
 }
 // 面板的脚本是浏览器里直接跑的 JS（没有类型声明），这里按地址载入
-const viewer = (await import(new URL('../src/panel/public/viewer3d.js', import.meta.url).href)) as ViewerModule
+const viewer = (await import(new URL('../src/render/viewer3d.js', import.meta.url).href)) as ViewerModule
 const F = viewer.FLOATS_PER_VERTEX
 
 const kind = (key: string, extra: Partial<SceneKind> = {}): SceneKind => ({ key, count: 1, side: [100, 110, 120], top: [200, 210, 220], alpha: 1, shape: 'full', known: true, ...extra })

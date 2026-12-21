@@ -429,7 +429,7 @@ test/              Vitest（*.test.ts）；模拟 bridge（mock-bridge.ts）和�
 
 ### 面板上的三维预览
 
-给主人看的，不是给模型看的。`panel/public/viewer3d.js`：手写的 WebGL，没有用任何库。
+给主人看的，不是给模型看的。`render/viewer3d.js`：手写的 WebGL，没有用任何库。面板打包它，视觉渲染器也原样拿去给无头 Chrome 用，所以它不 import 任何东西。
 
 - 数据：`GET /api/drafts/model?name=`（草稿）和 `GET /api/pictures/model?id=`（对话日志里的一张简图，画那张图时把方块存了一份）。格式是 `render/scene.ts` 的 `Scene`：盒子的尺寸、每一格是哪种方块（“下标, 连续几格”），每种方块怎么画——贴图在图集的第几格，或者没有贴图时的颜色，透不透，是不是整块。
 - 贴图：本地资料里的图集（`docs/PACKDATA.md` 的“方块贴图”），面板从 `GET /api/textures/atlas.png` 取。颜色表里没有的常见原版方块（草方块、水、树叶、玻璃）用内置的贴图名和染色（`render/looks.ts`）；别的没有贴图的方块（机器、别的模组的非整块方块）按颜色画。没有图集时全部按颜色画。

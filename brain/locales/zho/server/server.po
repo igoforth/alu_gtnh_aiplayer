@@ -241,6 +241,9 @@ msgstr "新口令至少 {{min}} 个字符"
 msgid "The owner sent an instruction from the panel"
 msgstr "主人在面板上发了指令"
 
+msgid "The panel has not been built: run pnpm build:panel in brain/"
+msgstr "面板页面还没有构建：在 brain/ 下运行 pnpm build:panel"
+
 msgid "The panel password was changed on the panel; every other login is now signed out."
 msgstr "面板口令已在面板上修改，其他地方的登录都已失效。"
 
