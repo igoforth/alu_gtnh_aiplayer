@@ -4,16 +4,10 @@
 
 import { api } from './api'
 import { authLost } from './api'
+import { type LogEntry, type Timeline, buildTimeline } from './logmodel'
 import { createStore } from './store'
 
-/** An activity-log entry as the brain sends it (docs/BRAIN_SPEC.md, "Panel data API"). */
-export interface LogEntry {
-  id: number
-  time: number
-  kind: string
-  text: string
-  [key: string]: unknown
-}
+export type { LogEntry } from './logmodel'
 
 /** At most this many entries stay in the browser; beyond that the oldest go (scrolling up brings them back). */
 const MAX_ENTRIES = 6000
@@ -59,7 +53,8 @@ function notify(): void {
 function upsert(entry: unknown): void {
   const e = entry as LogEntry | null
   if (!e || typeof e.id !== 'number' || typeof e.kind !== 'string') return
-  seq++
+  // What is built from an entry can tell a newer copy of it (the same id, updated in place) from the one it had
+  e._seq = ++seq
   if (!byId.has(e.id)) dirty = true
   else {
     const at = sorted.findIndex((x) => x.id === e.id)
@@ -83,6 +78,24 @@ export function entries(): LogEntry[] {
 
 /** Changes every time an entry is added or updated: to tell whether something derived from the entries is stale. */
 export const entriesSeq = (): number => seq
+
+let timeline: Timeline = { items: [], turns: new Map() }
+let timelineSeq = -1
+
+/** The timeline now (logmodel.ts), rebuilt only when the entries changed. */
+export function getTimeline(): Timeline {
+  if (timelineSeq !== seq) {
+    timeline = buildTimeline(entries())
+    timelineSeq = seq
+  }
+  return timeline
+}
+
+/** The timeline in a component; it re-renders when entries arrive or change. */
+export function useTimeline(): Timeline {
+  useLog()
+  return getTimeline()
+}
 
 export const entryCount = (): number => byId.size
 export const firstId = (): number | undefined => entries()[0]?.id
