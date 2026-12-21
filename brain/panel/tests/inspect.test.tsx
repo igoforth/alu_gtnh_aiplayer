@@ -35,6 +35,9 @@ describe('assertions about DOM nodes', () => {
     assert.equal(e.actual, '<textarea>')
     const form = failureOf(() => assert.deepEqual(container.firstChild, document.body))
     assert.ok(form.message.startsWith('Expected <body>, got <form#edit.todo-form.row> (deepStrictEqual)'), form.message)
+    const list = failureOf(() => assert.deepEqual([textarea, null], [textarea, container.firstChild]))
+    assert.ok(list.message.startsWith('Expected [<textarea>, <form#edit.todo-form.row>], got [<textarea>, null]'), list.message)
+    assert.ok(failureOf(() => assert.notEqual(textarea, textarea)).message.startsWith('Expected anything but <textarea>'))
     assert.ok(failureOf(() => assert.equal(textarea, null, 'the form closes')).message.startsWith('the form closes'))
   })
 
@@ -43,6 +46,7 @@ describe('assertions about DOM nodes', () => {
     const note = container.querySelector('p')
     assert.equal(note, container.firstChild)
     assert.notEqual(note, null)
+    assert.deepEqual([note, 1], [container.firstChild, 1])
     assert.deepEqual({ a: [1] }, { a: [1] })
     assert.match(failureOf(() => assert.equal(1, 2)).message, /Expected values to be strictly equal/)
     assert.throws(() => assert.deepEqual({ a: 1 }, { a: 2 }))

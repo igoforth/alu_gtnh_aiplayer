@@ -18,6 +18,6 @@ export default defineConfig({
     include: ['tests/**/*.test.{ts,tsx}'],
     setupFiles: ['tests/setup.ts'],
     // A test that runs away fails on its own heap limit instead of taking the machine's memory
-    execArgv: ['--max-old-space-size=2048'],
+    execArgv: ['--max-old-space-size=1536'],
   },
 })
