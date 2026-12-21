@@ -372,6 +372,9 @@ function buildSyntheticDb(dir: string, opts: { withZh?: boolean; withImages?: bo
     img.prepare('INSERT INTO icons VALUES (?, ?, ?)').run('item', 'minecraft:stone@0', sha256(stonePng))
     img.prepare('INSERT INTO icons VALUES (?, ?, ?)').run('item', 'minecraft:cobblestone@0', sha256(cobblePng))
     img.prepare('INSERT INTO icons VALUES (?, ?, ?)').run('item', 'mod:tool@32767', sha256(stonePng))
+    img.prepare('INSERT INTO icons VALUES (?, ?, ?)').run('stack', 'TConstruct:pickaxe@0#aaaa1111bbbb2222', sha256(cobblePng))
+    img.prepare('INSERT INTO icons VALUES (?, ?, ?)').run('stack', 'TConstruct:pickaxe@0#cccc3333dddd4444', sha256(stonePng))
+    img.prepare('INSERT INTO icons VALUES (?, ?, ?)').run('stack', 'minecraft:stone@0#eeee5555ffff6666', sha256(cobblePng))
     img.prepare('INSERT INTO block_textures VALUES (?, ?, ?)').run('minecraft:stone', sha256(stoneTile), 1)
     img.prepare('INSERT INTO block_textures VALUES (?, ?, ?)').run('minecraft:cobblestone', sha256(animPng), 2)
     img.close()
@@ -515,9 +518,9 @@ describe('SQLite PackData loader', () => {
       assert.equal(atlasRgba[off], 255)
       assert.equal(atlasRgba[off + 1], 0)
 
-      // images.sqlite: icons
+      // images.sqlite: icons (3 item + 1 stack-only fallback)
       assert.ok(data.icons)
-      assert.equal(data.icons.count, 3)
+      assert.equal(data.icons.count, 4)
       assert.equal(itemIconsStillValid(data.icons), true)
       assert.equal(data.icons.indexOf('minecraft:stone', 37), data.icons.indexOf('minecraft:stone', 0))
       assert.equal(data.icons.indexOf('mod:tool', 5), data.icons.indexOf('mod:tool', 32767))
@@ -527,7 +530,7 @@ describe('SQLite PackData loader', () => {
       // Standalone loadItemIcons(dir) also supports images.sqlite
       const standalone = loadItemIcons(tmp.dir)
       assert.ok(standalone)
-      assert.equal(standalone.count, 3)
+      assert.equal(standalone.count, 4)
       standalone.close?.()
     } finally {
       data.close?.()
@@ -611,5 +614,20 @@ describe('SQLite PackData loader', () => {
     assert.deepEqual(splitItemKey('minecraft:stone@0'), { id: 'minecraft:stone', meta: 0 })
     assert.deepEqual(splitItemKey('bartworks:BioLabParts@0#abcdef0123456789'), { id: 'bartworks:BioLabParts', meta: 0, stackKey: 'bartworks:BioLabParts@0#abcdef0123456789' })
     assert.deepEqual(splitItemKey('mod:thing'), { id: 'mod:thing', meta: 0 })
+  })
+
+  it('falls back to representative stack icons for NBT-only items without overriding item icons', (t) => {
+    const tmp = tmpDir('sqlite-stack-icons-')
+    t.onTestFinished(tmp.cleanup)
+    buildSyntheticDb(tmp.dir, { withImages: true })
+    const data = loadPackData(tmp.dir)
+    try {
+      assert.ok(data.icons)
+      assert.equal(data.icons.indexOf('TConstruct:pickaxe', 0) !== undefined, true)
+      // Item icons keep precedence over stack icons for the same id/meta.
+      assert.notEqual(data.icons.indexOf('minecraft:stone', 0), data.icons.indexOf('TConstruct:pickaxe', 0))
+    } finally {
+      data.close?.()
+    }
   })
 })

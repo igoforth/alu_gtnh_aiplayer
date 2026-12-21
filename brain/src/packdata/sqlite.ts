@@ -1242,27 +1242,33 @@ function createSqliteIcons(dir: string, imagesDb: DatabaseSync, ownsDb: boolean)
     if (ownsDb) try { imagesDb.close() } catch { /* ignore */ }
     return undefined
   }
-  const rows = imagesDb.prepare("SELECT key, image FROM icons WHERE kind = 'item' ORDER BY key").all() as { key: string; image: string }[]
-  if (rows.length === 0) {
+  const itemRows = imagesDb.prepare("SELECT key, image FROM icons WHERE kind = 'item' ORDER BY key").all() as { key: string; image: string }[]
+  const stackRows = imagesDb.prepare("SELECT key, image FROM icons WHERE kind = 'stack' ORDER BY key").all() as { key: string; image: string }[]
+  if (itemRows.length === 0 && stackRows.length === 0) {
     if (ownsDb) try { imagesDb.close() } catch { /* ignore */ }
     return undefined
   }
   const byKey = new Map<string, number>()
   const first = new Map<string, number>()
-  const shaByIndex: string[] = new Array(rows.length)
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i]!
-    const parsed = splitItemKey(r.key)
+  const shaByIndex: string[] = []
+  const addRow = (key: string, image: string): void => {
+    const parsed = splitItemKey(key)
     const k = `${parsed.id}/${parsed.meta}`
-    if (!byKey.has(k)) byKey.set(k, i)
-    if (!first.has(parsed.id)) first.set(parsed.id, i)
-    shaByIndex[i] = r.image
+    if (byKey.has(k)) return
+    const idx = shaByIndex.length
+    byKey.set(k, idx)
+    if (!first.has(parsed.id)) first.set(parsed.id, idx)
+    shaByIndex.push(image)
   }
+  for (const r of itemRows) addRow(r.key, r.image)
+  // NBT-only items (e.g. TConstruct tools, amazingtrophies) have no `kind = 'item'` icon; keep one representative stack icon as fallback.
+  for (const r of stackRows) addRow(r.key, r.image)
+  const totalCount = shaByIndex.length
 
   const perSheet = ICON_SHEET_COLUMNS * ICON_SHEET_ROWS
-  const sheetCount = Math.ceil(rows.length / perSheet)
+  const sheetCount = Math.ceil(totalCount / perSheet)
   const meta = readDatasetMeta(imagesDb)
-  const version = meta.content_hash ?? meta.build_key ?? String(rows.length)
+  const version = `${meta.content_hash ?? meta.build_key ?? String(totalCount)}-s1`
   const stmtPng = imagesDb.prepare('SELECT png FROM images WHERE sha256 = ?')
   const sheetCache = new Map<number, Buffer>()
   const dbFile = path.join(dir, 'images.sqlite')
@@ -1275,7 +1281,7 @@ function createSqliteIcons(dir: string, imagesDb: DatabaseSync, ownsDb: boolean)
     columns: ICON_SHEET_COLUMNS,
     rows: ICON_SHEET_ROWS,
     files: Array.from({ length: sheetCount }, (_, n) => path.join(dir, `images.sqlite#sheet-${n}.png`)),
-    count: rows.length,
+    count: totalCount,
     version,
     loadedMtimeMs,
     sourceFile: dbFile,
@@ -1292,7 +1298,7 @@ function createSqliteIcons(dir: string, imagesDb: DatabaseSync, ownsDb: boolean)
         return cached
       }
       const start = n * perSheet
-      const end = Math.min(rows.length, start + perSheet)
+      const end = Math.min(totalCount, start + perSheet)
       const blobs: (Buffer | null)[] = new Array(end - start)
       const localCache = new Map<string, Buffer>()
       for (let i = start; i < end; i++) {
