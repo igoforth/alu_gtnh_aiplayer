@@ -32,10 +32,27 @@ preserved, together with the upstream project notices, in:
   brain/vendor/gtnh-planner/upstream/LICENSE
   brain/vendor/gtnh-planner/mod/LICENSE
 
-This repository does not distribute GTNH mod jars, client/server packs or game
-textures. The local item table, recipe book, quest book, guide pages, icons and
-textures read by the brain (brain/packdata/) are generated on your own machine
-from your own copy of the client pack and are not part of this repository; they
-stay under the licenses of their authors. The planner's small upstream machine
+A released mod jar (aiplayer-<version>.jar) carries the brain of the same
+version as one resource, assets/aiplayer/brain.zip, which is only ever run as a
+separate process. That archive is written by brain/scripts/dist.ts and contains,
+besides this project's own files and the planner files named above, the
+JavaScript packages the brain imports, bundled into its node_modules/, and the
+packages built into the web panel (panel/out/). Each of them is listed with its
+version, licence and licence text in the file THIRD-PARTY-NOTICES at the root of
+that archive, beside copies of LICENSE and this NOTICE.
+
+Not in the jar, and fetched by the program on the machine it runs on, each
+checked against a hash the jar carries: the Node.js runtime (from nodejs.org,
+under its own licence), and, only when a Claude subscription model is used, the
+Claude Agent SDK with Claude Code (from the npm registry; (c) Anthropic PBC, all
+rights reserved, which is why it is not redistributed here).
+
+This repository and its releases do not distribute GTNH mod jars, client/server
+packs or game textures. The local item table, recipe book, quest book, guide
+pages, icons and textures read by the brain (brain/packdata/, or aiplayer/packdata/
+on a server) are either generated on your own machine from your own copy of the
+client pack, or downloaded by the brain from the releases of gtnh-almanac
+(https://github.com/igoforth/gtnh-almanac); they are not part of this repository
+and stay under the licenses of their authors. The planner's small upstream machine
 catalogues and calculation test fixtures are included under the source projects'
 MIT terms; they are not an export of any user's server, inventory or conversations.

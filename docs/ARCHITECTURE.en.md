@@ -24,7 +24,7 @@ Goal: an AI player on a GTNH server that works by survival rules (leveling groun
 - **Anything that takes time is a task.** Once the brain starts a task, that turn of decisions ends; when the task finishes, the body sends an event and the brain wakes up again. No model calls are spent while the bot is working.
 - **The body can finish the job on its own.** The task queue is stored in the world save, so if the brain crashes, the model API goes down, or the server restarts, tasks already issued carry on regardless.
 - **Act by player rules.** Mining goes through the vanilla mining flow (time, tool durability and drops all count as normal), placing needs a face to attach to, actions have a reach distance, and items come from the inventory and chests.
-- **Changing the brain doesn't restart the game.** Prompts, models and decision logic all live in the brain process.
+- **The brain is its own process, started by the body.** Prompts, models and decision logic all live in the brain process, so a brain can crash or be restarted (`aiplayer brain restart`) without touching the game. The mod jar carries the brain of its own version, runs it on a Node build it downloads and checks, gives it its token on standard input, restarts it when it ends, and ends it when the server stops. A release therefore always pairs a body with its brain; a changed brain arrives with a new jar and a server restart. The mod runs one brain for the leader and one for each squad member the leader calls in (at most 6); their data is in the server's `aiplayer/` directory.
 
 ## Layers inside the brain
 
@@ -42,8 +42,8 @@ Adding a new model API = adding one adapter file in `llm/` and registering it; t
 ## Repository layout
 
 ```
-mod/         Forge 1.7.10 server-side mod (official GTNH template)
-brain/       brain service (TypeScript / Node)
+mod/         Forge 1.7.10 server-side mod (official GTNH template); its jar carries the packed brain
+brain/       brain service (TypeScript / Node), packed into the jar by `pnpm dist`
 docs/        architecture, protocol, run logs
 tools/       development scripts (build, test server, bridge debugging)
 testserver/  full GTNH test instance, not checked in
