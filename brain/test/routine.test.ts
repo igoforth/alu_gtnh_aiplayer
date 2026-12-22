@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import type { RoutineLimits } from '../src/agent/routine.ts'
+import { RunLogStore } from '../src/agent/run-log.ts'
 import { makeAgent, reply, sentToTalk, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
@@ -180,6 +181,20 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     const summary = log.filter((e) => e.kind === 'run')
     assert.deepEqual(summary.map((e) => [e.run!.calls, e.run!.errors, e.run!.status]), [[600, 0, 'done']])
     assert.equal(h.runLogs.read(summary[0]!.run!.file!, 0, 1).total, 602)
+  })
+
+  it('Numbers go on from the records kept, so a brain that starts again gives no id a second time', async (t) => {
+    const tmp = tmpDir()
+    t.onTestFinished(tmp.cleanup)
+    const logs = new RunLogStore(tmp.dir)
+    assert.deepEqual([logs.next('r'), logs.next('p')], [1, 1])
+    logs.append(logs.create('routine', 'r9', 1_000), { t: 'log', time: 1_000, text: '' })
+    logs.append(logs.create('routine', 'r12', 500), { t: 'log', time: 500, text: '' })
+    logs.append(logs.create('program', 'p3', 2_000), { t: 'log', time: 2_000, text: '' })
+    assert.deepEqual([logs.next('r'), logs.next('p')], [13, 4])
+    const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }) })
+    t.onTestFinished(() => h.agent.stop())
+    assert.match(await modelCalls(h, 'start_routine', { code: 'return 1', name: 'One' }), /^Routine r13 \("One"\) started/)
   })
 
   it('A routine that runs for a long time: once the record of the run is large, later steps keep only the beginning of the result and state how long it was (parameters and success are still noted), and a step that failed is still kept in full', async (t) => {

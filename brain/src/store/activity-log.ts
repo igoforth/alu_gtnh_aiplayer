@@ -174,8 +174,8 @@ export interface ActivityEntry {
   /** Who started a tool call and its result: the model itself, a run_program program, or a background routine. */
   source?: 'model' | 'program' | 'routine'
   /**
-   * Which program run it belongs to (r3, p12). Counted from 1 again whenever the brain restarts; run.file is what is
-   * unique.
+   * Which program run it belongs to (r3, p12). The numbers go on from the run records kept, so they carry on across
+   * restarts of the brain; run.file is what is unique.
    */
   runId?: string
   /**

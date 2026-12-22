@@ -259,7 +259,7 @@ interface ProviderConfig {
 | `sent` | `kind: "say"`、`channel: "public"` | 身体回的发送结果里有不寻常的才带：`{ lines, cutChars, droppedLines }`（分了几行、截掉多少字、丢了几行）。`text` 是真的说出去了的（截掉的不在里面） |
 | `step` | `model_call`、`model_text`、模型直接调的 `tool_call` / `tool_result` | 这一轮的第几次模型调用（从 1 起），和 `turn` 一起定位 |
 | `source` | `tool_call`、`tool_result`、`run`、例程开始和结束的那两条 | 谁发起的：`model`（模型自己）、`program`（`run_program` 的程序）、`routine`（后台的例程） |
-| `runId` | 属于某次程序运行的条目 | `r3`（例程）、`p12`（程序）。每次大脑重启从 1 重新数，唯一的是 `run.file` |
+| `runId` | 属于某次程序运行的条目 | `r3`（例程）、`p12`（程序）。编号接着 `logs/runs` 里留着的运行记录往下数，大脑重启后不会从头再来；唯一的是 `run.file` |
 | `run` | `kind: "run"`，例程开始和结束的那两条 | 这次运行的快照，见下 |
 | `call` | `kind: "model_call"` | 这次模型调用的账，见下 |
 

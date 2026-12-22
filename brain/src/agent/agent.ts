@@ -171,8 +171,8 @@ export interface LineShared {
   programSeq: number
 }
 
-export function newLineShared(): LineShared {
-  return { online: undefined, lastSpeaker: undefined, botMessages: [], commandsInFlight: 0, programSeq: 1 }
+export function newLineShared(programSeq = 1): LineShared {
+  return { online: undefined, lastSpeaker: undefined, botMessages: [], commandsInFlight: 0, programSeq }
 }
 
 /** Which step of the turn this is (recorded in the log entry for each exchange between the two lines). */
@@ -756,7 +756,7 @@ export class Agent {
   constructor(deps: AgentDeps) {
     this.deps = deps
     this.line = deps.line
-    this.shared = deps.shared ?? newLineShared()
+    this.shared = deps.shared ?? newLineShared(deps.runLogs?.next('p'))
     this.log = {
       add: (entry) => deps.log.add({ ...entry, agent: this.line }),
       update: (id, patch, opts) => deps.log.update(id, patch, opts),
@@ -787,6 +787,7 @@ export class Agent {
           },
           log: this.log,
           now: () => this.now(),
+          ...(deps.runLogs ? { firstNumber: deps.runLogs.next('r') } : {}),
           ended: (view) => this.routineEnded(view),
           cancelTask: async (id) => {
             await this.ownCancel(() => this.deps.bridge.taskCancel(this.deps.settings().botName, id))

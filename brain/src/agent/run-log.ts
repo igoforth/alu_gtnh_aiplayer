@@ -77,6 +77,15 @@ export class RunLogStore {
     this.prune()
   }
 
+  /**
+   * The number for the next run of a kind (r for routines, p for programs): one above the highest among the records
+   * kept, so an id names one run across restarts of the brain.
+   */
+  next(letter: 'r' | 'p'): number {
+    const numbered = new RegExp(`-${letter}(\\d+)\\.jsonl$`)
+    return this.files().reduce((highest, f) => Math.max(highest, Number(numbered.exec(f)?.[1] ?? 0)), 0) + 1
+  }
+
   /** Names the file for a new run (the file appears only when the first line is written). */
   create(kind: RunKind, id: string, startedAt: number): string {
     return `${kind}-${stamp(startedAt)}-${id}.jsonl`
@@ -130,10 +139,7 @@ export class RunLogStore {
     }
   }
 
-  /**
-   * The record file of the most recent run with this id (r3, p12). Ids start again from 1 whenever the brain
-   * restarts, so one id can have several files.
-   */
+  /** The record file of the most recent run with this id (r3, p12). */
   find(id: string): string | undefined {
     return this.files()
       .reverse()

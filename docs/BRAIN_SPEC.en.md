@@ -261,7 +261,7 @@ All the data the UI needs comes from these places (implemented in `panel/data-ap
 | `sent` | `kind: "say"`, `channel: "public"` | present only when the send result the body returned has something unusual: `{ lines, cutChars, droppedLines }` (how many lines it was split into, how many characters cut, how many lines dropped). `text` is what was actually said (the cut part isn't in it) |
 | `step` | `model_call`, `model_text`, `tool_call` / `tool_result` called directly by the model | which model call of this turn (from 1), located together with `turn` |
 | `source` | `tool_call`, `tool_result`, `run`, the start and end entries of a routine | who initiated it: `model` (the model itself), `program` (the program of `run_program`), `routine` (a background routine) |
-| `runId` | entries belonging to a program run | `r3` (routine), `p12` (program). Numbering restarts from 1 every time the brain restarts; the unique one is `run.file` |
+| `runId` | entries belonging to a program run | `r3` (routine), `p12` (program). Numbering goes on from the run records kept in `logs/runs`, so it carries on across brain restarts; the unique one is `run.file` |
 | `run` | `kind: "run"`, the start and end entries of a routine | a snapshot of this run, see below |
 | `call` | `kind: "model_call"` | the accounting for this model call, see below |
 

@@ -77,8 +77,7 @@ export function runList(runs: RunLogStore | undefined, params: URLSearchParams):
 /**
  * GET /api/runs/records?file=<run.file>&after=<line number>&limit=: the details of one run, one entry per line (start
  * / call / log / end).
- * id=r3 can be given instead (takes the most recent run with this id: ids start again from 1 whenever the brain
- * restarts, only file is unique).
+ * id=r3 can be given instead (takes the most recent run with this id).
  * next is the after of the next page; while a run is still going its file grows, and reading on from next gives what
  * was added.
  */

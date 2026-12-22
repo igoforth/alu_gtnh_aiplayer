@@ -148,6 +148,8 @@ export interface RoutineDeps {
   context(onTaskStarted: (task: TaskInfo) => void): ToolContext
   log: Pick<ActivityLog, 'add' | 'update'>
   now(): number
+  /** The number of the first routine started here (r<number>); 1 when left out. */
+  firstNumber?: number
   /** The routine ended. */
   ended(view: RoutineView): void
   /**
@@ -202,12 +204,13 @@ export class RoutineRunner {
   private readonly deps: RoutineDeps
   private running: Running | undefined
   private last: RoutineView | undefined
-  private seq = 1
+  private seq: number
   /** The "cancel task" sent when it stopped (counts as done whether or not it succeeded). */
   private canceling: Promise<void> = Promise.resolve()
 
   constructor(deps: RoutineDeps) {
     this.deps = deps
+    this.seq = deps.firstNumber ?? 1
   }
 
   /** The running routine; without one, the last that finished (undefined if none ever ran). */

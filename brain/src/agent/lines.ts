@@ -269,7 +269,7 @@ export class Lines {
   /** Helpers the talk line sent off. */
   readonly helpers: Helpers
   private readonly deps: LinesDeps
-  private readonly shared: LineShared = newLineShared()
+  private readonly shared: LineShared
   private links: LinkState = {}
   /**
    * How many times in a row the conversation has changed sides between the two lines (with nothing from outside in
@@ -308,6 +308,7 @@ export class Lines {
 
   constructor(deps: LinesDeps) {
     this.deps = deps
+    this.shared = newLineShared(deps.runLogs?.next('p'))
     this.links = { ...(deps.persist?.links?.load() ?? {}) }
     if (deps.squad) {
       this.squad = new Squad({
