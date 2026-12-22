@@ -34,7 +34,7 @@ import { LEGACY_TOOLS, QUERY_TOOLS, QuestProgressCache, SPEAKING_TOOLS, Surround
 import type { HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, ReminderAccess, Tool, ToolContext, ToolResult, WatcherAccess } from '../tools/index.ts'
 import { HARD_LIMIT_SHARE, compactHistory, contextTokens, estimateTokens, historyMessages, stripThinkingInTurns } from './compaction.ts'
 import type { CompactResult, ContextGauge, TurnRange } from './compaction.ts'
-import { buildSnapshot, composeArrivals, composeTurnMessage, manualStatusLine, manualsInContext, talkClosing } from './context.ts'
+import { buildSnapshot, composeArrivals, composeTurnMessage, manualStatusLine, manualsInContext, savedPlansLine, talkClosing } from './context.ts'
 import type { ActiveWatcherSummary, PendingReminder } from './context.ts'
 import { agoText, clauses, describeEvent, eventHeadline, eventLine, isHumanInput, modelCallsText, sentences } from './events.ts'
 import type { AgentEvent, SaidEvent, WorkerNote } from './events.ts'
@@ -1433,7 +1433,8 @@ export class Agent {
     // The talk line sees what the work line is doing in every turn, so it can answer "what are you doing" without
     // calling a tool
     const workerLine = talk ? await links?.workerLine?.(startedAt) : undefined
-    const stateText = [snapshot.text, workerLine, links?.squad?.stateText(), manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
+    const plansLine = await savedPlansLine(this.deps.planner?.store)
+    const stateText = [snapshot.text, workerLine, links?.squad?.stateText(), plansLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
     // Talk line: in the first turn after the upgrade, the background tells it that written text is no longer spoken
     // in the game (only once, see textNotSaidTold)
     const shownBackground: AgentEvent[] = talk && !this.textNotSaidTold ? [{ type: 'notice', time: startedAt, wake: false, text: t(TEXT_NOT_SAID_NOTE) }, ...background] : background

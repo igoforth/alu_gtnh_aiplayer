@@ -1,6 +1,6 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { readFile, readdir, symlink, writeFile } from 'node:fs/promises'
+import { readFile, readdir, symlink, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { PlannerStore, plannerJson } from '../src/planner/store.ts'
 import type { PlannerRecordInput } from '../src/planner/store.ts'
@@ -189,4 +189,21 @@ test('a bot brings its own analyses into the folder a squad shares', async (t) =
   assert.equal(await squad.adopt(mine.directory), 0)
   assert.equal(await squad.adopt(squad.directory), 0)
   assert.equal(await squad.adopt(path.join(own.dir, 'missing')), 0)
+})
+
+test('summaries read each record once, newest first, drop removed records and skip an unreadable one', async (t) => {
+  const { dir, cleanup } = tmpDir('planner-store-')
+  t.onTestFinished(cleanup)
+  const store = new PlannerStore(dir)
+  assert.deepEqual(await store.summaries(), [])
+  const first = await store.save(artifact(0))
+  const second = await store.save(artifact(1))
+  await writeFile(path.join(dir, `pp_${'0'.repeat(32)}.json`), '{"half":')
+  assert.deepEqual((await store.summaries()).map((s) => s.id), [second.id, first.id])
+  assert.deepEqual(store.latestSummaries().map((s) => s.id), [second.id, first.id])
+  // A record already read is not opened again: replacing its bytes changes nothing
+  await writeFile(path.join(dir, `${first.id}.json`), 'not json')
+  assert.deepEqual((await store.summaries()).map((s) => s.id), [second.id, first.id])
+  await unlink(path.join(dir, `${second.id}.json`))
+  assert.deepEqual((await store.summaries()).map((s) => s.id), [first.id])
 })

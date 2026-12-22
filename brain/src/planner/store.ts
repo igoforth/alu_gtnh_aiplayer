@@ -229,10 +229,15 @@ async function openRecord(file: string): Promise<FileHandle> {
 }
 
 const RECORD_FILE = /^pp_[0-9a-f]{32}\.json$/
+const UNREADABLE_RETRY_MS = 60_000
 
 /** Append-only files: publish a fully fsynced inode with link(), which never replaces an old record. */
 export class PlannerStore {
   readonly directory: string
+  /** Read once per record: a saved record never changes. An unreadable one holds the time it was last tried. */
+  private readonly known = new Map<string, PlannerRecordSummary | number>()
+  private latest: PlannerRecordSummary[] = []
+  private reading: Promise<PlannerRecordSummary[]> | undefined
   constructor(directory: string) {
     this.directory = path.resolve(directory)
   }
@@ -312,6 +317,37 @@ export class PlannerStore {
     }
     summaries.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
     return plannerPage(summaries, options)
+  }
+
+  /**
+   * The summaries of every readable record, newest first, reading only the records that arrived since the last call.
+   * A record that cannot be read is left out and tried again a minute later, since another bot's brain may still be
+   * copying it in.
+   */
+  summaries(): Promise<PlannerRecordSummary[]> {
+    this.reading ??= this.readSummaries().finally(() => { this.reading = undefined })
+    return this.reading
+  }
+
+  /** What summaries() last returned, without touching the disk. */
+  latestSummaries(): readonly PlannerRecordSummary[] { return this.latest }
+
+  private async readSummaries(): Promise<PlannerRecordSummary[]> {
+    const names = await readdir(this.directory).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return []
+      throw error
+    })
+    const ids = new Set(names.filter((name) => RECORD_FILE.test(name)).map((name) => name.slice(0, -5)))
+    for (const id of this.known.keys()) if (!ids.has(id)) this.known.delete(id)
+    const now = Date.now()
+    for (const id of ids) {
+      const seen = this.known.get(id)
+      if (typeof seen === 'object' || (typeof seen === 'number' && now - seen < UNREADABLE_RETRY_MS)) continue
+      try { this.known.set(id, recordSummary(await this.get(id))) } catch { this.known.set(id, now) }
+    }
+    this.latest = [...this.known.values()].filter((entry) => typeof entry === 'object')
+      .sort((x, y) => y.createdAt.localeCompare(x.createdAt) || y.id.localeCompare(x.id))
+    return this.latest
   }
 
   /**

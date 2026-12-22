@@ -5,6 +5,7 @@ import { BridgeError } from '../bridge/protocol.ts'
 import type { BotStatus } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
 import type { Message } from '../llm/index.ts'
+import type { PlannerStore } from '../planner/store.ts'
 import { manualInText, manualVersion } from '../store/manuals.ts'
 import type { Manual } from '../store/manuals.ts'
 import { formatServerInfo, formatStatus } from '../tools/format.ts'
@@ -202,4 +203,42 @@ export function manualStatusLine(manuals: readonly Manual[], inContext: readonly
   if (inContext.length === 0) return _("Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job.")
   if (inContext.length === manuals.length) return _('Manuals: the text of every manual is still in this conversation; no need to read them again.')
   return _('Manuals: the text of {{names}} is still in this conversation, so no need to read it again; read_manual the others before you use them.', { names })
+}
+
+/** How many saved plans "current state" names, and how much of each name. */
+export const SAVED_PLAN_NAMES = 6
+export const SAVED_PLAN_NAME_CHARS = 40
+/** How long a turn waits for the plan folder to be read; past that it shows what the last read found. */
+const SAVED_PLANS_WAIT_MS = 300
+
+/**
+ * The line about saved production plans in "current state": how many calculated analyses there are and the names
+ * of the newest. Empty when there are none, when there is no planner, or when the folder cannot be read.
+ */
+export async function savedPlansLine(store: Pick<PlannerStore, 'summaries' | 'latestSummaries'> | undefined, waitMs = SAVED_PLANS_WAIT_MS): Promise<string> {
+  if (!store) return ''
+  let timer: NodeJS.Timeout | undefined
+  try {
+    const all = await Promise.race([
+      store.summaries(),
+      new Promise<readonly { outcome: string; namePreview?: string }[]>((resolve) => { timer = setTimeout(() => resolve(store.latestSummaries()), waitMs) }),
+    ])
+    const plans = all.filter((plan) => plan.outcome === 'calculated')
+    if (plans.length === 0) return ''
+    const names: string[] = []
+    for (const plan of plans) {
+      // A name is whatever the project's author typed: keep it on one line and inside its quotes
+      const whole = (plan.namePreview ?? '').replace(/[\s\p{Cc}]+/gu, ' ').replaceAll('"', "'").trim()
+      const name = whole.length > SAVED_PLAN_NAME_CHARS ? `${whole.slice(0, SAVED_PLAN_NAME_CHARS - 1)}…` : whole
+      if (name.length > 0 && !names.includes(name)) names.push(name)
+      if (names.length === SAVED_PLAN_NAMES) break
+    }
+    const count = plans.length
+    if (names.length === 0) return _('Saved production plans: {{count}}. production_plan list shows them all with ids, read opens one.', { count })
+    return _('Saved production plans: {{count}}. Newest: {{names}}. production_plan list shows them all with ids, read opens one.', { count, names: names.map((name) => `"${name}"`).join(_(', ')) })
+  } catch {
+    return ''
+  } finally {
+    clearTimeout(timer)
+  }
 }
