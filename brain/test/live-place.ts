@@ -1,22 +1,36 @@
-// 对着测试服联调放方块和挖方块的两件事，走的是大脑的工具（place_blocks、use_item、run_program 里的 probe_block、dig_blocks），
-// 和模型用的一样：
-//   1. 意见簿 f16：室内一条一格宽的梯道，两边是墙，四级云杉木楼梯往南升上二楼。place_blocks 每格给 blockMeta 2（朝南升），
-//      四级都是 /2，梯道里没有多出别的方块。（走上去是寻路的事，意见簿 f17：现在的寻路不会走楼梯的半格台阶，这里不测。）
-//   2. 同一条里的另一半：拿着楼梯点地面的上表面，结果写明楼梯进的是上面那一格（以前只说“点的那一格还是石头”）；
-//      拿着梯子点空地的上表面，结果写明没放进去、为什么（梯子要贴着墙）。
-//   4. 意见簿 f24：空桶对水源右键没反应。地面里嵌着两格水源、一个一格深的坑。空桶对第一格水源用：身体看着水面右键，桶装满；
-//      装满的水桶对着坑底用：水倒进坑里；空单元对第二格水源用：装成水单元。
-//   5. fill_area 的 blockMeta：一排五格原木横放（东西向，/4），西头有一块石头可以靠；五格都是 /4。
-//   3. 拍视频时的工具缺口：一格钢管道方块（gregtech:gt.blockcasings2 的 13），身上是铁镐和一把没有材料的扳手（0 级）。
-//      probe_block 写明要的是 wrench 类、2 级，每件工具为什么不行；dig_blocks 以 no_tool 失败，消息里写着同样的事。
-// 模拟模型服务按脚本回应干活线：每一步看了上一步的结果再定下一步，对话线只传话。大脑是真启动的进程（src/main.ts），
-// 连这一份检出的测试服（live-brain.ts）。
+// Checks two things about placing and digging blocks against the test server, through the brain's tools
+// (place_blocks, use_item, probe_block in run_program, dig_blocks),
+// just as the model uses them:
+//   1. Feedback entry f16: an indoor stairwell one block wide with walls on both sides, four spruce stairs rising
+//      south to the second floor. place_blocks gives blockMeta 2 (rising south) for each cell,
+//      all four are /2, and there are no other blocks in the stairwell. (Walking up is a matter of pathfinding,
+//      feedback entry f17: the current pathfinding can't walk the half steps of stairs, which isn't tested here.)
+//   2. The other half of the same entry: clicking the top side of the ground with a stair in hand, the result states
+//      that the stair went into the cell above (before, it only said "the clicked block is still stone");
+//      clicking the top side of open ground with a ladder, the result states that it wasn't placed and why (a ladder
+//      needs a wall).
+//   4. Feedback entry f24: right-clicking a water source with an empty bucket did nothing. Two water sources are set
+//      into the ground, and a pit one block deep. The empty bucket is used on the first source: the body looks at the
+//      water and right-clicks, and the bucket fills;
+//      the full bucket is used on the bottom of the pit: the water pours in; an empty cell is used on the second
+//      source and becomes a water cell.
+//   5. fill_area's blockMeta: a row of five logs lying sideways (east-west, /4), with a stone at the west end to
+//      place against; all five are /4.
+//   3. A tool that was missing while filming: a Steel Pipe Casing (13 of gregtech:gt.blockcasings2), with an iron
+//      pickaxe and a wrench without a material (level 0) carried.
+//      probe_block states that it needs the wrench class at level 2 and why each tool doesn't work; dig_blocks fails
+//      with no_tool, and its message says the same.
+// The mock model service answers the work line by script: each step looks at the previous result before deciding, and
+// the talk line only relays. The brain is a really started process (src/main.ts)
+// connected to this checkout's test server (live-brain.ts).
 //
 //   node test/live-place.ts --at x,y,z [--transcript /tmp/place-model.txt]
 //
-// --at 是摆场景的地方（bot 站的那一格）：脚本先把以它为中心 13×6×13 的盒子清空、脚下那一层铺上石头，再摆梯道（x+2..x+4，
-// z-4..z+3）、二楼（y+3，z+1..z+3）和钢管道方块（x-3, y, z+3），把 bot 传送到 --at，清空它的背包再给它要用的东西。
-// 不要放在出生点保护的范围里。不属于 npm test；不使用任何真实的模型接口。
+// --at is where the scene is set up (the block the bot stands in): the script first clears the 13×6×13 box around it
+// and covers the layer below its feet with stone, then sets up the stairwell (x+2..x+4,
+// z-4..z+3), the second floor (y+3, z+1..z+3) and the Steel Pipe Casing (x-3, y, z+3), teleports the bot to --at,
+// clears its inventory and gives it what it needs.
+// Don't put it inside the spawn protection. Not part of npm test; no real model API is used.
 
 import fs from 'node:fs'
 import os from 'node:os'
@@ -42,7 +56,7 @@ const CASING = 'gregtech:gt.blockcasings2'
 async function main(): Promise<number> {
   if (AT.length !== 3 || AT.some((n) => !Number.isInteger(n))) throw new Error('给 --at x,y,z：摆场景的地方（bot 站的那一格）')
   const [cx, cy, cz] = AT as [number, number, number]
-  /** 四级楼梯：往南（+z）一级一级升，最上一级和二楼平。 */
+  /** Four stairs: rising south (+z) step by step, the top one level with the second floor. */
   const steps = [0, 1, 2, 3].map((i) => ({ x: cx + 3, y: cy + i, z: cz - 3 + i }))
   const casing = { x: cx - 3, y: cy, z: cz + 3 }
   const stairFloor = { x: cx - 1, y: cy - 1, z: cz - 3 }
@@ -63,7 +77,7 @@ async function main(): Promise<number> {
   const game = new BridgeApi(observer)
   await until(`连上测试服的 bridge（127.0.0.1:${TESTSERVER_BRIDGE_PORT}）`, () => observer.isConnected(), 8000)
 
-  // ── 模拟模型和大脑 ──
+  // ── Mock model and brain ──
   const llm = new MockLlm()
   llm.fallback = (req) => (Array.isArray(req.body?.tools) && req.body.tools.length > 0 ? { text: '' } : { text: '（联调脚本的摘要）' })
   await llm.start(LLM_PORT)
@@ -104,7 +118,7 @@ async function main(): Promise<number> {
   const at = (p: { x: number; y: number; z: number }) => `\\(${p.x},${p.y},${p.z}\\)`
 
   llm.enqueue(
-    // ── 1. 楼梯：每格朝南升 ──
+    // ── 1. Stairs: each rising south ──
     step(call('place_blocks', { blocks: steps.map((p) => ({ ...p, item: STAIRS, blockMeta: 2 })) })),
     step(waiting('在放楼梯。')),
     step((seen) => {
@@ -114,7 +128,7 @@ async function main(): Promise<number> {
       if (/skipped|cameOutDifferent/.test(seen)) throw new Error(`有跳过的或者朝向不对的：${seen.slice(0, 900)}`)
       return call('use_item', { id: STAIRS, on: stairFloor, side: 'up' })
     }),
-    // ── 2. 拿着方块点一个面 ──
+    // ── 2. Clicking a side with a block in hand ──
     step(waiting('点地面放一级楼梯。')),
     step((seen) => {
       expect(seen, new RegExp(`the cell on that face, ${at({ ...stairFloor, y: stairFloor.y + 1 })}, where a block from the hand goes, was [^;]*\\[minecraft:air/0\\], now [^;]*\\[minecraft:spruce_stairs/\\d+\\]`), '写明楼梯进了上面那一格')
@@ -125,7 +139,7 @@ async function main(): Promise<number> {
       expect(seen, new RegExp(`the cell on that face, ${at({ ...ladderFloor, y: ladderFloor.y + 1 })}, where a block from the hand goes, is still [^;]*\\[minecraft:air/0\\]; the block in your hand did not go in: the block's own rule says it cannot stand`), '写明梯子没放进去、为什么')
       return call('run_program', { code: `return (await tool('probe_block', { x: ${casing.x}, y: ${casing.y}, z: ${casing.z} })).text` })
     }),
-    // ── 3. 钢管道方块要什么工具 ──
+    // ── 3. Which tool the Steel Pipe Casing needs ──
     step((seen) => {
       expect(seen, /It needs a tool of class "wrench" at level 2 or higher \(what the block itself names\)\./, 'probe 写明要扳手 2 级')
       expect(seen, /minecraft:iron_pickaxe:0 \(a tool of class pickaxe \d+\) cannot harvest it: not a "wrench"/, '铁镐不是扳手')
@@ -137,7 +151,7 @@ async function main(): Promise<number> {
       expect(seen, /任务 \w+（dig）失败了：no_tool — no carried tool can harvest gregtech:gt\.blockcasings2\/13: it needs tool class "wrench" of level 2 or higher; your tools: [^\n]*gregtech:gt\.metatool\.01:16 level 0, too low/, 'no_tool 的消息写着要什么、身上的为什么不行')
       return call('use_item', { id: 'minecraft:bucket', on: pool })
     }),
-    // ── 4. 水 ──
+    // ── 4. Water ──
     step(waiting('拿空桶装水。')),
     step((seen) => {
       expect(seen, /you looked at the up face of the [^;]* \(a source block\) and right-clicked/, '看着水面右键')
@@ -155,7 +169,7 @@ async function main(): Promise<number> {
       expect(seen, /gained: 1× IC2:itemCellEmpty\/1/, '装成了水单元')
       return call('fill_area', { ...logRow, item: 'minecraft:log', blockMeta: 4 })
     }),
-    // ── 5. 一排横放的原木 ──
+    // ── 5. A row of logs lying sideways ──
     step(waiting('在摆一排横放的原木。')),
     step((seen) => {
       expect(seen, /任务 \w+（fill）完成了。/, '摆原木的任务完成了')
@@ -178,7 +192,7 @@ async function main(): Promise<number> {
     await game.taskCancel(BOT)
     await game.screenClose(BOT).catch(() => undefined)
 
-    // ── 场景：一条 rcon 连接，一条接一条 ──
+    // ── The scene: one rcon connection, one command after another ──
     const rcon = await openRcon()
     const set = (x: number, y: number, z: number, block: string, meta = 0) => rcon.send(`setblock ${x} ${y} ${z} ${block} ${meta} replace`)
     try {
@@ -210,7 +224,7 @@ async function main(): Promise<number> {
     await sleep(1000)
     if (problems.length > 0) throw new Error(problems.join(' ‖ '))
 
-    // ── 世界里看一遍 ──
+    // ── A look at the world ──
     const metas: string[] = []
     for (const p of steps) {
       const b = await game.worldBlock(p)
@@ -218,7 +232,7 @@ async function main(): Promise<number> {
     }
     say(`四级楼梯：${metas.join(', ')}`)
     if (metas.some((m) => m !== `${STAIRS}/2`)) throw new Error('楼梯不是都朝南升（/2）')
-    // 梯道里除了四级楼梯什么都没有：没有垫脚的方块
+    // The stairwell has nothing but the four stairs: no scaffolding blocks
     for (let z = cz - 4; z <= cz; z++) {
       for (let y = cy; y <= cy + 3; y++) {
         const b = await game.worldBlock({ x: cx + 3, y, z })

@@ -1,6 +1,9 @@
-// 看仓库和“主人指着说”：容器一页一页列、抽屉管理器管着的每一格、一片仓库合成一张存货总表；
-// 说话的人站在哪、指着什么；服务器回来的名字换成本地物品表的中文名。
-// 入口是模型用的工具和 agent 给模型的那条消息；游戏是按方法名应答的假服务器。
+// Looking at storage and "pointing while speaking": containers listed page by page, every compartment managed by a
+// drawer controller, a whole storage area as one stock table;
+// where the speaker stands and what he points at; names from the server replaced with the local item table's display
+// names.
+// The entry points are the tools the model uses and the message the agent gives the model; the game is a fake server
+// that answers by method name.
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -54,7 +57,7 @@ const chest = (n: number, items: ContainerInfo['items'] = [], extra: Partial<Con
 const COAL = { id: 'minecraft:coal', meta: 0, name: 'Coal' }
 const STEEL = { id: 'gregtech:gt.metaitem.01', meta: 11305, name: 'Steel Ingot' }
 
-/** 像身体那样翻页：从 offset 起给 limit 个，total 是全部。 */
+/** Pages like the body: limit entries from offset on, with total as the number of all. */
 function paged(all: ContainerInfo[]) {
   return (p: Record<string, unknown>) => {
     const offset = Number(p.offset ?? 0)
@@ -63,8 +66,10 @@ function paged(all: ContainerInfo[]) {
 }
 
 /**
- * 像身体那样回答 world.containers：只有中心周围 radius 格（每个方向）以内的才算，radius 0 就是中心那一格上的容器；
- * 每个容器最多列 kinds 种（默认 60），没列的记在 moreKinds 里。中心是 {bot} 时就是它站的地方 (10,64,-4)。
+ * Answers world.containers like the body: only those within radius blocks (in each direction) around the center,
+ * where radius 0 is the container on the center block itself;
+ * at most kinds kinds per container (60 by default), with those not listed counted in moreKinds. A center of {bot} is
+ * where it stands, (10,64,-4).
  */
 function body(all: ContainerInfo[]) {
   return (p: Record<string, unknown>) => {
@@ -95,7 +100,7 @@ describe('list_containers：容器一页一页列', () => {
     const beyond = await s.run('list_containers', { radius: 24, page: 4 })
     assert.deepEqual([beyond.isError, beyond.content], [true, 'There is no page 4: 45 container(s) within 24 blocks, 3 page(s).'])
     s.game.handlers['world.containers'] = paged([])
-    // 身边一个都没有：这不等于别处没有，提醒可以换个中心看
+    // None nearby: that doesn't mean there are none elsewhere, so it reminds that another center can be given
     assert.equal((await s.run('list_containers')).content, 'No containers within 16 blocks of you. If it is at some other place (where your owner is, or a position they named), look around that place: give "at".')
   })
 
@@ -105,16 +110,17 @@ describe('list_containers：容器一页一页列', () => {
     const things = Array.from({ length: 102 }, (_, n) => ({ id: 'demo:thing', meta: n, name: `Thing ${n}`, count: 200 - n }))
     s.game.handlers['world.containers'] = body([{ ...BIG, id: 'IronChest:BlockIronChest', name: 'Compressed Chest', slots: 243, usedSlots: 102, items: things }, chest(14, [{ ...COAL, count: 5 }], { z: -4 })])
 
-    // 附近两个容器：大箱子那一行只列前 30 种，末尾写明还有多少、怎么看全
+    // Two containers nearby: the large chest's line lists only the first 30 kinds and ends with how many more there
+    // are and how to see them all
     const around = await s.run('list_containers')
     const lines = around.content.split('\n')
     assert.equal(lines.length, 4)
     assert.match(lines[1]!, /^- \(12,64,-4\) Compressed Chest \[IronChest:BlockIronChest\] 102\/243 slots used: 200× demo:thing "Thing 0", .*, 171× demo:thing\/29 "Thing 29", … and 72 more kinds$/)
     assert.equal(lines[3], 'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).')
-    // 向身体要的是每个容器的全部，所以程序拿到的是全的
+    // The body was asked for everything in each container, so a program gets all of it
     assert.equal((around.data as { containers: ContainerInfo[] }).containers[0]!.items!.length, 102)
 
-    // 就看这一个：102 种一样不少
+    // Only this one: all 102 kinds
     const whole = await s.run('list_containers', { at: BIG, radius: 0 })
     assert.deepEqual(s.game.callsOf('world.containers').at(-1), { ...BIG, dim: 0, radius: 0, offset: 0, limit: 20, kinds: 2000 })
     const text = whole.content.split('\n')
@@ -124,10 +130,11 @@ describe('list_containers：容器一页一页列', () => {
     assert.match(text[1]!, /, 99× demo:thing\/101 "Thing 101"$/)
     assert.doesNotMatch(whole.content, /more kinds/)
 
-    // 看周围的概要里每个容器只列三种：也写明怎么把一个容器看全
+    // The summary of the surroundings lists only three kinds per container and also says how to see a container in
+    // full
     assert.match((await s.run('look_around')).content, /\nContainers \(2\), the 3 main kinds of each \(everything in one: list_containers with "at" it and radius 0\):\n- \(12,64,-4\) Compressed Chest [^\n]*, … and 99 more kinds\n/)
 
-    // radius 0 要说是哪个容器；那里没有容器时如实说
+    // radius 0 needs to say which container; when there is none, says so truthfully
     assert.deepEqual(await s.run('list_containers', { radius: 0 }), { content: 'radius 0 looks at one container: give its position as "at".', isError: true })
     assert.equal((await s.run('list_containers', { at: { x: 40, y: 64, z: 40 }, radius: 0 })).content, 'There is no container at (40,64,40).')
   })
@@ -148,7 +155,8 @@ describe('list_containers：容器一页一页列', () => {
       '- (3,64,0) Chest [minecraft:chest] 1/27 slots used: 1× minecraft:coal "Coal", … and 7 more kinds',
       'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).',
     ])
-    // 老的身体不认“每个容器列多少种”：就看这一个也只拿得到它给的那些，照实说
+    // An old body doesn't know "how many kinds to list per container": even for just this one only what it gives is
+    // available, which is stated
     s.game.handlers['world.containers'] = paged([chest(3, [{ ...COAL, count: 1 }], { moreKinds: 7 })])
     assert.deepEqual((await s.run('list_containers', { at: { x: 3, y: 64, z: 0 }, radius: 0 })).content.split('\n').slice(1), [
       '- (3,64,0) Chest [minecraft:chest] 1/27 slots used: 1× minecraft:coal "Coal", … and 7 more kinds',
@@ -182,7 +190,7 @@ describe('list_drawers：抽屉管理器管着的每一格', () => {
       '- (-515,70,86) slot 0: 4× Steel Ingot [gregtech:gt.metaitem.01/11305], room for 2044 more',
       '- (-516,69,91) slot 1: 100× Coal [minecraft:coal], room for 1948 more',
     ])
-    // 程序拿到的是数据（例程里一格一格搬靠它）
+    // Programs get data (which routines rely on for moving things compartment by compartment)
     assert.deepEqual((low.data as { slots: unknown[] }).slots[0], { x: -515, y: 70, z: 86, slot: 0, ...STEEL, count: 4, room: 2044 })
     const all = (await s.run('list_drawers', { x: 9, y: 64, z: 0 })).content.split('\n')
     assert.equal(all[0], 'The drawer controller at (9,64,0) manages 120 drawer block(s): 166 of 353 slots hold something. 3 slots:')
@@ -196,7 +204,8 @@ describe('list_stock：一片仓库合成一张存货总表', () => {
   it('把范围里的箱子和抽屉一页页读全，按物品合计，多的在前，写明主要在哪；机器和抽屉管理器不算；自动化容器里的标出来', async (t) => {
     const s = setup(t)
     const all: ContainerInfo[] = [
-      // 130 个箱子：一页要 50 个（每个箱子里的东西都要全，一页不要太大），翻三页才读得全
+      // 130 chests: a page asks for 50 (everything in each chest is needed, and a page shouldn't be too large), so it
+      // takes three pages to read them all
       ...Array.from({ length: 130 }, (_, n) => chest(n, [{ ...COAL, count: 2 }])),
       { x: 200, y: 64, z: 0, id: 'StorageDrawers:fullDrawers2', name: 'Oak Drawers', kind: 'drawers', slots: 2, usedSlots: 2, items: [{ ...COAL, count: 5000 }, { ...STEEL, count: 40 }] },
       chest(201, [{ ...STEEL, count: 24 }], { attached: [{ x: 201, y: 65, z: 0, name: 'Hopper', kind: 'hopper' }] }),
@@ -230,12 +239,12 @@ describe('list_stock：一片仓库合成一张存货总表', () => {
 
   it('按名字筛、只看少于某个数的、翻页；容器太多、或者老的身体没把容器列全时说明总数不全', async (t) => {
     const s = setup(t)
-    // 50 种东西各放一个箱子，数量 1 到 50
+    // 50 kinds, each in a chest of its own, in amounts from 1 to 50
     s.game.handlers['world.containers'] = paged(Array.from({ length: 50 }, (_, n) => chest(n, [{ id: 'demo:thing', meta: n, name: `Thing ${n}`, count: n + 1 }], n === 0 ? { moreKinds: 3 } : {})))
     const few = (await s.run('list_stock', { below: 4 })).content.split('\n')
     assert.match(few[0]!, /: 50 kind\(s\) of item\. The game server did not list everything in 1 container\(s\) \(its mod is too old to list more than 60 kinds of a container\): what it left out is missing from these totals\. find_in_storage still finds a particular item\. 3 item\(s\) with fewer than 4, most first:$/)
     assert.deepEqual(few.slice(1), ['- 3× Thing 2 [demo:thing/2]: (2,64,0) 3', '- 2× Thing 1 [demo:thing/1]: (1,64,0) 2', '- 1× Thing 0 [demo:thing]: (0,64,0) 1'])
-    // 按名字、按 id 都筛得出
+    // Filtering works by name and by id
     assert.match((await s.run('list_stock', { contains: 'thing/49' })).content, /1 item\(s\) containing "thing\/49", most first:\n- 50× Thing 49 \[demo:thing\/49\]: \(49,64,0\) 50$/)
     assert.match((await s.run('list_stock', { contains: 'THING 7' })).content, /1 item\(s\) containing "THING 7", most first:\n- 8× Thing 7 /)
     const page2 = (await s.run('list_stock', { page: 2 })).content.split('\n')
@@ -244,7 +253,7 @@ describe('list_stock：一片仓库合成一张存货总表', () => {
     assert.equal((await s.run('list_stock', { page: 3 })).content, 'There is no page 3: 50 item(s), 2 page(s).')
     assert.match((await s.run('list_stock', { contains: 'nothing-like-this' })).content, /None containing "nothing-like-this"\.$/)
 
-    // 3100 个容器：一次最多读 3000 个，说明不全
+    // 3100 containers: at most 3000 are read at a time, and it says that it isn't complete
     s.game.handlers['world.containers'] = paged(Array.from({ length: 3100 }, (_, n) => chest(n, [{ ...COAL, count: 1 }])))
     const many = await s.run('list_stock', {})
     assert.match(many.content, /Only 3000 of 3100 containers were read \(at most 3000 at a time\): the totals are not complete\. Use a smaller radius, or "at" where the storage is\./)
@@ -260,21 +269,24 @@ describe('中文名：服务器回来的东西按本地物品表叫名字', () =
       ...(status(p) as object),
       inventory: [
         { slot: 0, ...STEEL, count: 9 },
-        // 服务器端没翻译的名字
+        // A name the server didn't translate
         { slot: 1, id: 'gregtech:gt.metaitem.01', meta: 17305, count: 3, name: 'gt.metaitem.01.17305.name' },
         { slot: 2, id: 'somemod:unknown', meta: 0, count: 1, name: 'Mystery Thing' },
-        // 同一个 id/meta 下每种材质一个变体的工具：物品表里只有其中一种的名字（“锤”，英文 Hammer）
+        // A tool with a variant per material under the same id/meta: the item table has the name of only one of them
+        // ("锤", in English Hammer)
         { slot: 3, id: 'gregtech:gt.metatool.01', meta: 12, count: 1, name: 'Steel Hammer', durability: 0.5 },
       ],
     })
     const mine = (await s.run('get_status')).content
-    // 手里这件是另一种变体：用服务器给的名字，不拿表里那一种的名字顶替（否则钢镐会被叫成别的材质的镐）
+    // The one in hand is another variant: the server's name is used and not the table's for that one (otherwise a
+    // steel pickaxe would be called a pickaxe of another material)
     assert.match(mine, /Tools: 1× gregtech:gt\.metatool\.01\/12 "Steel Hammer" \(50% durability\)/)
     assert.match(mine, /9× gregtech:gt\.metaitem\.01\/11305 "钢锭"/)
     assert.match(mine, /3× gregtech:gt\.metaitem\.01\/17305 "钢板"/)
     assert.match(mine, /1× somemod:unknown "Mystery Thing"/)
 
-    // 箱子：方块的 meta 是朝向，不是物品的 meta；靠 id 加英文名认出是“压缩箱子”
+    // Chest: the block's meta is its orientation and not the item's meta; the id plus the English name shows that it
+    // is a "压缩箱子" (compressed chest)
     s.game.handlers['world.containers'] = paged([{ x: 1, y: 64, z: 1, id: 'IronChest:BlockIronChest', name: 'Compressed Chest', slots: 243, usedSlots: 1, items: [{ ...STEEL, count: 64 }] }, chest(2), { x: 3, y: 64, z: 3, id: 'othermod:crate', name: 'Wooden Crate', slots: 9, usedSlots: 0, items: [] }])
     const boxes = (await s.run('list_containers')).content.split('\n')
     assert.equal(boxes[1], '- (1,64,1) 压缩箱子 [IronChest:BlockIronChest] 1/243 slots used: 64× gregtech:gt.metaitem.01/11305 "钢锭"')
@@ -282,14 +294,16 @@ describe('中文名：服务器回来的东西按本地物品表叫名字', () =
     assert.equal(boxes[3], '- (3,64,3) Wooden Crate [othermod:crate] 0/9 slots used: empty')
     assert.match((await s.run('list_stock')).content, /\n- 64× 钢锭 \[gregtech:gt\.metaitem\.01\/11305\]: \(1,64,1\) 64$/)
 
-    // 程序拿到的 data 里也是游戏里的中文名（英文原名留在 en 里）：统计完不用自己翻译
+    // The data a program gets has the display names too (with the English original in en), so nothing has to be
+    // translated after counting
     const data = (await s.run('list_containers')).data as { containers: { name: string; en?: string; items: { name: string; en?: string; id: string }[] }[] }
     assert.deepEqual(data.containers.map((c) => [c.name, c.en]), [['压缩箱子', 'Compressed Chest'], ['箱子', 'Chest'], ['Wooden Crate', undefined]])
     assert.deepEqual(data.containers[0]!.items, [{ ...STEEL, name: '钢锭', en: 'Steel Ingot', count: 64 }])
     const stock = (await s.run('list_stock')).data as { items: { name: string; en?: string }[] }
     assert.deepEqual([stock.items[0]!.name, stock.items[0]!.en], ['钢锭', 'Steel Ingot'])
     const mine2 = (await s.run('get_status')).data as { inventory: { slot: number; name: string; en?: string }[] }
-    // 物品表里没有的保持原样；同一个 id/meta 下的另一种变体不拿表里那一种的名字顶替
+    // What the item table doesn't have stays as it is; another variant under the same id/meta doesn't get the name of
+    // the one in the table
     assert.deepEqual(mine2.inventory.map((i) => [i.name, i.en]), [['钢锭', 'Steel Ingot'], ['钢板', undefined], ['Mystery Thing', undefined], ['Steel Hammer', undefined]])
 
     s.game.handlers['world.machines'] = () => ({ machines: [{ x: 16, y: 64, z: -4, name: 'Basic Bending Machine', id: 'gregtech:gt.blockmachines', meta: 221, recipes: 'Bending Machine', recipeKey: 'gt.recipe.metalbender', tier: 'LV', active: false, storedEU: 5000, dist: 6 }], total: 1 })
@@ -298,7 +312,10 @@ describe('中文名：服务器回来的东西按本地物品表叫名字', () =
 })
 
 describe('中文名：只有英文名、或者只有 id 的地方', () => {
-  /** 一张小物品表：箱子另有一条“任何 meta”的同名条目（真实的物品表里配方引用过的物品都有），管道和机器是 GregTech 的。 */
+  /**
+   * A small item table: chests have another entry of the same name for "any meta" (in the real item table everything
+   * a recipe refers to has one), and pipes and machines are GregTech's.
+   */
   function names(t: { onTestFinished(fn: () => void): void }) {
     const s = setup(t)
     const dir = tmpDir()
@@ -310,7 +327,8 @@ describe('中文名：只有英文名、或者只有 id 的地方', () => {
       { id: 'gregtech:gt.blockmachines', meta: 5602, name: '黄铜物品管道', en: 'Brass Item Pipe' },
       { id: 'gregtech:gt.blockmachines', meta: 282, name: '进阶压模机', en: 'Advanced Extruder' },
       { id: 'gregtech:gt.metaitem.01', meta: 11305, name: '钢锭', en: 'Steel Ingot' },
-      // 两个 mod 各有一个英文名都叫 Hopper、中文名不同的东西：只凭英文名认不出是哪个，不认
+      // Two mods each have a thing called Hopper in English with different Chinese names: the English name alone
+      // doesn't show which it is, so neither is assumed
       { id: 'minecraft:hopper', meta: 0, name: '漏斗', en: 'Hopper' },
       { id: 'othermod:hopper', meta: 0, name: '料斗', en: 'Hopper' },
     ]
@@ -325,7 +343,8 @@ describe('中文名：只有英文名、或者只有 id 的地方', () => {
     s.game.handlers['world.containers'] = paged([chest(1, [], { attached: [{ x: 1, y: 65, z: 0, name: 'Brass Item Pipe', kind: 'item pipe' }, { x: 2, y: 64, z: 0, name: 'Hopper', kind: 'hopper' }] })])
     assert.equal((await s.run('list_containers')).content.split('\n')[1], '- (1,64,0) 箱子 [minecraft:chest] 0/27 slots used (AUTOMATED: 黄铜物品管道 at (1,65,0), Hopper at (2,64,0) feeds or drains it): empty')
 
-    // 像身体那样只看得到中心周围 radius 格以内的（不给范围是整个基地，切成几块各问一次：只有一块看得到这两处）
+    // Like the body, sees only what is within radius blocks around the center (without a range it is the whole base,
+    // asked about in several parts, of which only one sees these two places)
     s.game.handlers['world.stock'] = (p) => Math.max(Math.abs(5 - Number(p.x)), Math.abs(64 - Number(p.y)), Math.abs(5 - Number(p.z))) > Number(p.radius) ? { containersLookedInto: 0, items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, total: 0, places: [] }] } : ({
       containersLookedInto: 3,
       items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, total: 9, places: [{ x: 5, y: 64, z: 5, container: 'Compressed Chest', count: 8 }, { x: 6, y: 64, z: 5, container: 'Advanced Extruder', count: 1 }] }],
@@ -355,7 +374,7 @@ describe('中文名：只有英文名、或者只有 id 的地方', () => {
     const lines = (await s.run('task_status')).content.split('\n')
     assert.equal(lines[0], 'Running: t3 withdraw [running] params={"type":"withdraw","container":{"x":1,"y":64,"z":1},"items":[{"id":"gregtech:gt.metaitem.01","meta":11305,"count":5,"name":"钢锭"}]}')
     assert.equal(lines.at(-1), '- t2 withdraw [done] result={"moved":2,"missing":[{"id":"gregtech:gt.metaitem.01","meta":11305,"count":3,"name":"钢锭"}]}')
-    // 被任务结束叫醒时看到的那句话也一样
+    // The sentence seen when woken by the end of a task is the same
     const ev = fromBridgeEvent({ event: 'task.update', seq: 1, time: NOW, data: { bot: 'Alu', task: { id: 't2', type: 'withdraw', state: 'done', result: { moved: 2, missing: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 3 }] } } } }, 'Alu', NOW)!
     assert.match(eventLine(ev, NOW), /任务 t2（withdraw）完成了。 结果：\{"moved":2,"missing":\[\{"id":"gregtech:gt\.metaitem\.01","meta":11305,"count":3,"name":"钢锭"\}\]\}$/)
   })
@@ -385,7 +404,7 @@ describe('主人指着说', () => {
     ])
     const whisper = fromBridgeEvent({ event: 'whisper', seq: 2, time: NOW, data: { bot: 'Alu', from: 'Steve', message: '看这里', speaker: { block: { x: 1, y: 64, z: 2 }, facing: 'up' } } }, 'Alu', NOW)!
     assert.match(eventLine(whisper, NOW), /Steve 私聊你：看这里\n {2}（Steve 站在 \(1,64,2\) 面朝上，没有指着什么方块）$/)
-    // 老的身体不带 speaker：就只有那句话
+    // An old body has no speaker: just the sentence itself
     const plain = fromBridgeEvent({ event: 'chat', seq: 3, time: NOW, data: { player: 'Steve', uuid: 'u', message: '在吗', isBot: false } }, 'Alu', NOW)!
     assert.match(eventLine(plain, NOW), /Steve 说：在吗$/)
   })
@@ -415,10 +434,10 @@ describe('主人指着说', () => {
       '- Drawer Controller at (-511,71,86) (drawer controller), 8 blocks from them',
     ])
     assert.deepEqual(s.game.callsOf('world.player'), [{ name: 'Steve' }])
-    // 不在线：退回去看在线名单，说清楚
+    // Not online: falls back to the list of who is online and says so
     const gone = await s.run('get_player_position', { player: 'Nobody' })
     assert.deepEqual([gone.isError, gone.content], [true, 'Nobody is not online. Online now: Steve'])
-    // 老的身体没有 world.player：只说位置
+    // An old body has no world.player: only the position is told
     delete s.game.handlers['world.player']
     assert.equal((await s.run('get_player_position', { player: 'steve' })).content, 'Steve is in overworld (dim 0) at (12,64,3).')
   })
@@ -427,7 +446,10 @@ describe('主人指着说', () => {
 describe('通用的界面动作：打开、看格子、点、关', () => {
   const STEEL_INGOT = { id: 'gregtech:gt.metaitem.01', meta: 11305, name: 'Steel Ingot' }
   const STEEL_PLATE = { id: 'gregtech:gt.metaitem.01', meta: 17305, name: 'Steel Plate' }
-  /** 一台身体不认识的机器的界面：两个原料格、一个产物格、一个只显示的电路格；自己的背包里有两样东西。 */
+  /**
+   * The GUI of a machine the body doesn't know: two input slots, an output slot, a circuit slot for display only; two
+   * things in its own inventory.
+   */
   const screen = (more: Record<string, unknown> = {}) => ({
     open: true,
     screen: 'Alloy Furnace',
@@ -463,10 +485,10 @@ describe('通用的界面动作：打开、看格子、点、关', () => {
       '- slot 22: 8× Coal [minecraft:coal]',
       'Nothing on your cursor.',
     ])
-    // 不给参数：再看一眼已经开着的界面（不重新打开）
+    // Without arguments: looks again at the GUI that is already open (without opening it again)
     assert.equal((await s.run('open_screen')).content, opened.content)
     assert.deepEqual([s.game.callsOf('screen.look'), s.game.callsOf('screen.open').length], [[{ bot: 'Alu' }], 1])
-    // 点：左键、右键、按着 Shift
+    // Clicking: left, right, with Shift held
     const picked = await s.run('click_slot', { slot: 22 })
     assert.equal(picked.content.split('\n').at(-1), 'On your cursor (picked up, not put down yet): 8× Coal [minecraft:coal]. Clicking a slot puts it down; closing the screen sends it back to your inventory.')
     await s.run('click_slot', { slot: 1, right: true })
@@ -474,7 +496,7 @@ describe('通用的界面动作：打开、看格子、点、关', () => {
     assert.deepEqual(s.game.callsOf('screen.click'), [{ bot: 'Alu', slot: 22 }, { bot: 'Alu', slot: 1, button: 1 }, { bot: 'Alu', slot: 13, shift: true }])
     assert.equal((await s.run('close_screen')).content, 'The screen is closed.')
     assert.deepEqual(s.game.callsOf('screen.close'), [{ bot: 'Alu' }])
-    // 身上的东西（背包）也能打开
+    // Something carried (a backpack) can be opened too
     await s.run('open_screen', { item: { id: 'Backpack:backpack' } })
     assert.deepEqual(s.game.callsOf('screen.open').at(-1), { bot: 'Alu', item: { id: 'Backpack:backpack' } })
   })
@@ -489,15 +511,16 @@ describe('通用的界面动作：打开、看格子、点、关', () => {
       throw new BridgeError('out_of_reach', 'the block at 1,64,1 is 9.2 blocks away')
     }
     assert.equal((await s.run('open_screen', { at: { x: 1, y: 64, z: 1 } })).content, 'That block is out of reach (the block at 1,64,1 is 9.2 blocks away). Walk next to it first (go_to), then open it.')
-    // 有的界面点开后过一小会儿才出现；一直不出现的就是没有界面
-    // 界面晚一拍才出现（用物品打开的常常这样）：open_screen 自己再看几眼，一次调用就把界面带回来
+    // Some GUIs appear only a moment after clicking; one that never appears means that there is no GUI
+    // The GUI appears a moment late (common when opened with an item): open_screen looks a few more times by itself,
+    // so one call brings the GUI back
     const late = [{ open: false }, { open: false }, { open: true, screen: 'Chisel', slotCount: 1, slots: [{ slot: 0, item: { id: 'minecraft:dirt', meta: 0, count: 64, name: 'Dirt' } }] }]
     s.game.handlers['screen.open'] = () => late.shift()!
     s.game.handlers['screen.look'] = () => late.shift() ?? { open: true, screen: 'Chisel', slotCount: 0, slots: [] }
     const calls = s.game.calls.length
     assert.match((await s.run('open_screen', { item: { id: 'chisel:chisel' } })).content, /^Screen "Chisel" is open \(1 slots in all\)\.\nIts slots \(1\):\n- slot 0: 64× /)
     assert.deepEqual(s.game.calls.slice(calls).map((c) => c.method), ['screen.open', 'screen.look', 'screen.look'])
-    // 一直没出现：照实说等了多久，不让它再白看一次
+    // It never appeared: says truthfully how long it waited, so that it doesn't look once more for nothing
     s.game.handlers['screen.open'] = () => ({ open: false })
     s.game.handlers['screen.look'] = () => ({ open: false })
     assert.equal((await s.run('open_screen', { at: { x: 1, y: 64, z: 1 } })).content, 'No screen opened: after asking for it, it was looked for 8 more times over 1.6 s and none appeared. That block (or item) opens no screen this way.')
@@ -506,7 +529,8 @@ describe('通用的界面动作：打开、看格子、点、关', () => {
     assert.match((await s.run('open_screen', { at: { x: 1, y: 64, z: 1 }, item: { id: 'Backpack:backpack' } })).content, /^Screen "ContextualItem" is open/)
     assert.deepEqual(s.game.callsOf('screen.open').at(-1), { bot: 'Alu', x: 1, y: 64, z: 1, item: { id: 'Backpack:backpack' } })
     assert.equal(s.game.callsOf('screen.open').length, 5)
-    // 例程里可以调这三个（同样的点法要重复很多遍时）；只算不动手的 run_program 不行
+    // Routines can call these three (when the same clicks have to be repeated many times); run_program, which only
+    // computes without acting, can't
     for (const name of ['open_screen', 'click_slot', 'close_screen']) assert.deepEqual([ROUTINE_BLOCKED_TOOLS.includes(name), QUERY_TOOLS.includes(name)], [false, false], name)
   })
 })
@@ -514,7 +538,7 @@ describe('通用的界面动作：打开、看格子、点、关', () => {
 describe('ME 终端（Applied Energistics）：当一个装着整个网络的容器', () => {
   const BUS = 'appliedenergistics2:tile.BlockCableBus'
   const NET = '0:10,64,0'
-  /** 一个终端：身体把它那个网络里存着的东西列在 items 里（真实数量），没有 slots。 */
+  /** A terminal: the body lists what is stored in its network under items (with real amounts), without slots. */
   const terminal = (x: number, extra: Partial<ContainerInfo> = {}): ContainerInfo => ({ x, y: 64, z: -4, id: BUS, name: 'ME Terminal', kind: 'me_terminal', side: 'south', online: true, network: NET, items: [], ...extra })
   const STORED = [{ ...COAL, count: 70000 }, { ...STEEL, count: 12 }]
 
@@ -552,7 +576,7 @@ describe('ME 终端（Applied Energistics）：当一个装着整个网络的容
 
   it('看得比身体一次看得了的远、切成几块查时：两块里各有同一个网络的一个终端，各自都带着东西，合起来还是只算一遍', async (t) => {
     const s = setup(t)
-    // 身体每一块各查一次，每一块里最近的那个终端带着整个网络的东西
+    // The body is asked once per part, and in each the nearest terminal has the whole network's contents
     s.game.handlers['world.containers'] = body([terminal(12, { kinds: 2, items: STORED }), terminal(90, { kinds: 2, items: STORED })])
     const stock = await s.run('list_stock', { radius: 100 })
     assert.match(stock.content, /and 1 ME network\(s\) \(through a terminal\)/)
@@ -563,7 +587,7 @@ describe('ME 终端（Applied Energistics）：当一个装着整个网络的容
 
   it('find_in_storage：东西在 ME 网络里时写明从哪个终端取；切成几块查时同一个网络不算两遍', async (t) => {
     const s = setup(t)
-    // 每一块都看到了这个网络的一个终端（位置各不相同），都报了整个网络的数
+    // Each part saw a terminal of this network (at different positions) and reported the whole network's numbers
     s.game.handlers['world.stock'] = (p) => ({
       items: [{ id: 'minecraft:coal', meta: 0, total: 70000, places: [{ x: Number(p.x ?? 10), y: 64, z: Number(p.z ?? -4), container: 'ME Terminal', kind: 'me_terminal', side: 'south', network: NET, count: 70000 }] }],
       containersLookedInto: 1,
@@ -588,9 +612,10 @@ describe('ME 终端（Applied Energistics）：当一个装着整个网络的容
 })
 
 describe('大容量存储和共用物品栏：数量按真的算', () => {
-  // GregTech 超级箱：东西在箱子里的计数器上，格子只露出进出口和一个显示用的副本；身体报成 deep_storage，带真实数量
+  // A GregTech super chest: the contents are in a counter inside, and the slots show only input, output and a copy
+  // for display; the body reports it as deep_storage with the real amount
   const superChest = (n: number, count: number): ContainerInfo => ({ x: n, y: 64, z: 0, id: 'gregtech:gt.blockmachines', name: '超级箱 I', kind: 'deep_storage', capacity: 4000000, slots: 1, usedSlots: 1, items: [{ ...STEEL, count }] })
-  // 同主人同颜色的末影箱：几个方块打开的是同一个物品栏
+  // Ender chests with the same owner and color: several blocks open the same inventory
   const ender = (n: number, items: ContainerInfo['items']): ContainerInfo => ({ x: n, y: 64, z: 0, id: 'EnderStorage:enderChest', name: 'Ender Chest', slots: 27, usedSlots: items?.length ?? 0, items, shared: 'ender:global/1911' })
 
   it('list_stock 把超级箱当存货算真实数量；同颜色的末影箱只算一个', async (t) => {
@@ -614,7 +639,7 @@ describe('大容量存储和共用物品栏：数量按真的算', () => {
 
   it('find_in_storage 看得远、分块查时，几块里各报一次的同一个末影箱物品栏只算一次', async (t) => {
     const s = setup(t)
-    // 每一块里都有一个同颜色的末影箱：身体每块各报一次
+    // There is an ender chest of the same color in every part: the body reports it once per part
     s.game.handlers['world.stock'] = (p) => ({
       containersLookedInto: 1,
       items: [{ ...STEEL, total: 30, places: [{ x: Number(p.x), y: 64, z: Number(p.z), container: 'Ender Chest', shared: 'ender:global/1911', count: 30 }] }],
@@ -635,7 +660,7 @@ describe('大容量存储和共用物品栏：数量按真的算', () => {
     assert.equal(area?.length, 1)
     for (const c of calls) {
       assert.deepEqual(c.areas, area)
-      // 每一块都在整片里
+      // Each part is within the whole
       const a = area![0]!
       assert.ok(c.x - c.radius >= a.x1 && c.x + c.radius <= a.x2 && c.z - c.radius >= a.z1 && c.z + c.radius <= a.z2)
     }
@@ -657,17 +682,17 @@ describe('大容量存储和共用物品栏：数量按真的算', () => {
   it('合起来：同一个键的存放点只留第一处，重复的个数记在 dropped 里（me:、shared:、位置都一样）', () => {
     const me = (network: string, count: number, extra: Partial<StockPlace> = {}): StockPlace => ({ x: 0, y: 64, z: 0, kind: 'me_terminal', network, count, ...extra })
     const total = (r: { places: StockPlace[] }): number => r.places.reduce((n, p) => n + p.count, 0)
-    // 同一个网络在两块里各报一次
+    // The same network reported once in each of two parts
     const nets = mergeStockPlaces([[me('A', 30)], [me('A', 30, { x: 9 })], [me('B', 5)]])
     assert.equal(total(nets), 35)
     assert.equal(nets.dropped, 30)
-    // 同一个共用物品栏
+    // The same shared inventory
     const ender: StockPlace = { x: 1, y: 64, z: 0, container: 'Ender Chest', shared: 'ender:global/1911', count: 100 }
     const shared = mergeStockPlaces([[ender], [{ ...ender, x: 7 }]])
     assert.equal(shared.places.length, 1)
     assert.equal(shared.places[0]!.x, 1)
     assert.equal(shared.dropped, 100)
-    // 同一个位置，两块范围都读到了（连同它各个面上的覆盖板：不同的键）
+    // The same position, read by the areas of both parts (with the covers on its sides, which have keys of their own)
     const chestAt: StockPlace = { x: 3, y: 64, z: 0, container: 'Chest', count: 40 }
     const cover: StockPlace = { ...chestAt, kind: 'cover', side: 'north', cover: 'Slot', count: 8 }
     const pos = mergeStockPlaces([[chestAt, cover], [chestAt, cover]])
@@ -685,7 +710,8 @@ describe('大容量存储和共用物品栏：数量按真的算', () => {
 
   it('find_in_storage 分块查：末影箱在网络和在别的块里各报一次，合起来只算一次', async (t) => {
     const s = setup(t)
-    // 第一块里有网络自己的 30 个和总线对着的末影箱（范围外，带着 readBy），另一块里是同一个末影箱（在它的范围里）
+    // The first part has the network's own 30 and the ender chest its bus faces (out of range, with readBy), and the
+    // other part the same ender chest (within its range)
     s.game.handlers['world.stock'] = (p) => {
       const first = s.game.callsOf('world.stock').length === 1
       const ender = (x: number): StockPlace => ({ x, y: 64, z: 0, container: 'Ender Chest', shared: 'ender:global/1911', count: 100, readBy: ['0:1,2,3'] })
@@ -720,7 +746,7 @@ describe('大容量存储和共用物品栏：数量按真的算', () => {
 
   it('list_stock：ME 终端只算网络自己存储里的（own），总线对着的超级箱按超级箱算', async (t) => {
     const s = setup(t)
-    // 网络列着 10500 个，其中 10000 个是存储总线看到的超级箱里的
+    // The network lists 10500, of which 10000 are in the super chest seen by a storage bus
     s.game.handlers['world.containers'] = paged([{ ...superChest(0, 10000), readBy: ['A'] }, terminalOf(5, 'A', [{ ...STEEL, count: 10500, own: 500 }])])
     const res = await s.run('list_stock', { radius: 32 })
     assert.match(res.content, /^- 10500× Steel Ingot .*: \(0,64,0\) bulk storage 10000, \(5,64,0\) ME network 500$/m)
@@ -749,7 +775,8 @@ describe('大容量存储和共用物品栏：数量按真的算', () => {
 
   it('list_stock 分块读：经接口读到的网络和读它的终端同一个位置，两个都留下', async (t) => {
     const s = setup(t)
-    // 只在第一块里：A 的终端（自己的 30 个）和经 A 读到的 B（100 个，没有终端在这里），条目放在同一个位置；B 再读到 C（20 个）
+    // Only in the first part: A's terminal (30 of its own) and B read through A (100, with no terminal here), with
+    // entries at the same position; B in turn reads C (20)
     const reached = (network: string, count: number): ContainerInfo => ({ x: 5, y: 64, z: 0, id: 'appliedenergistics2:tile.BlockCableBus', name: 'ME network', kind: 'me_network', network, through: 'A', items: [{ ...COAL, count }] })
     s.game.handlers['world.containers'] = (p) => {
       const first = s.game.callsOf('world.containers').filter((c) => (c as { offset?: number }).offset === 0).length === 1
@@ -763,7 +790,8 @@ describe('大容量存储和共用物品栏：数量按真的算', () => {
 
   it('list_containers 分块读：几块都报的范围外的箱子、已有终端的网络只列一次，也不说没读全', async (t) => {
     const s = setup(t)
-    // 每一块都报同一个范围外的箱子；第一块有 B 的终端，第二块经 A 读到 B（me_network）
+    // Each part reports the same chest out of range; the first has B's terminal, the second reads B through A
+    // (me_network)
     const far = chest(500, [{ ...COAL, count: 10 }], { readBy: ['B'], outOfRange: true })
     const reachedB: ContainerInfo = { x: 40, y: 64, z: 0, id: 'appliedenergistics2:tile.BlockCableBus', name: 'ME network', kind: 'me_network', network: 'B', through: 'A', items: [{ ...COAL, count: 5 }] }
     s.game.handlers['world.containers'] = (p) => {
@@ -810,7 +838,7 @@ describe('大容量存储和共用物品栏：数量按真的算', () => {
 
   it('list_stock：几块里读到的同一个方块（位置相同）只算一次，readBy 合并', async (t) => {
     const s = setup(t)
-    // 同一个箱子在两份答案里：一份带着 A 的总线，一份没有
+    // The same chest in two answers: one with A's bus, one without
     s.game.handlers['world.containers'] = paged([chest(1, [{ ...COAL, count: 100 }], { readBy: ['A'] }), chest(1, [{ ...COAL, count: 100 }], { readBy: ['B'] })])
     const res = await s.run('list_stock', { radius: 32 })
     assert.match(res.content, /^- 100× Coal \[minecraft:coal\]: \(1,64,0\) 100$/m)
@@ -818,7 +846,7 @@ describe('大容量存储和共用物品栏：数量按真的算', () => {
 
   it('分块读到的同一个网络：每个别的终端都指向带着东西的那一个，不指向被清空的', () => {
     const term = (x: number, extra: Partial<ContainerInfo>): ContainerInfo => ({ x, y: 64, z: 0, id: 'appliedenergistics2:tile.BlockCableBus', name: 'ME Terminal', kind: 'me_terminal', online: true, network: 'A', ...extra })
-    // 第一块：1 列着东西；第二块：3 列着东西，2 指向 3
+    // First part: 1 lists the contents; second part: 3 lists the contents, and 2 points to 3
     const out = oneListPerNetwork([term(1, { items: [{ ...COAL, count: 5 }] }), term(2, { items: [], sameNetworkAs: { x: 3, y: 64, z: 0 } }), term(3, { items: [{ ...COAL, count: 5 }] })])
     assert.equal(out[0]!.items!.length, 1)
     assert.deepEqual(out[1]!.sameNetworkAs, { x: 1, y: 64, z: 0 })

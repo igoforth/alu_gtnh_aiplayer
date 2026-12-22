@@ -1,14 +1,21 @@
-// 对着测试服联调意见簿 f22 那件事：直升机背包灌上柴油、穿上、开机、升到离地约 10 格、悬停几秒、往前飞一段、降落、关机——
-// 走的是大脑的工具（open_screen、click_slot、use_control、press_key、hold_keys、get_status），和模型用的一样。
-// 模拟模型服务按脚本回应干活线：每一步看了上一步的结果再定下一步（槽位号、现在的高度、离地多高都是从结果里读出来的），
-// 对话线只传话。大脑是真启动的进程（src/main.ts），连这一份检出的测试服（live-brain.ts）。
-// 全程用一条自己的 bridge 连接每 0.25 秒记一次 bot.status：位置、着没着地、离地多高、上一刻的移动、背上那件的状态和油量。
+// Checks feedback entry f22 against the test server: fill the copter pack with diesel, put it on, switch it on, rise
+// to about 10 blocks above the ground, hover for some seconds, fly forward a while, land, switch it off,
+// through the brain's tools (open_screen, click_slot, use_control, press_key, hold_keys, get_status), just as the
+// model uses them.
+// The mock model service answers the work line by script: each step looks at the previous result before deciding
+// (slot numbers, the current height and the height above ground are all read from results),
+// and the talk line only relays. The brain is a really started process (src/main.ts) connected to this checkout's
+// test server (live-brain.ts).
+// All the while a bridge connection of its own records bot.status every 0.25 seconds: position, on the ground or not,
+// height above ground, the last movement, state and fuel of what is on its back.
 //
 //   node test/live-wear.ts [--log /tmp/flight.log] [--transcript /tmp/flight-model.txt]
 //
-// 前提：测试服在运行，bot Alu 在线。背上穿着东西的话先卸下来。用 rcon 给它一个直升机背包（和 GTNH 的配方做出来的一样带着
-// wearableData）和 16 个柴油单元。飞的方向挑一个 40 格内地面不比它高 4 格以上的。结束时直升机背包还穿在它背上（关着）。
-// 不属于 npm test；不使用任何真实的模型接口。
+// Requirements: the test server is running and the bot Alu is online. Anything worn on the back is taken off first.
+// rcon gives it a copter pack (with wearableData, like one made by GTNH's recipe)
+// and 16 diesel cells. It flies in a direction where the ground within 40 blocks isn't more than 4 blocks higher. At
+// the end the copter pack is still on its back (switched off).
+// Not part of npm test; no real model API is used.
 
 import fs from 'node:fs'
 import os from 'node:os'
@@ -26,7 +33,10 @@ const COPTER = 'adventurebackpack:copterPack'
 const DIESEL = 'gregtech:gt.metaitem.01/30708'
 const ACTION = 'keys.adventureBackpack.toggleActions'
 const OPEN = 'keys.adventureBackpack.openInventory'
-/** 这台机器上几份检出、几个服务同时在跑：面板和两个模拟模型各用固定的端口（只听 127.0.0.1），可以用环境变量换。 */
+/**
+ * Several checkouts and services run on this machine at the same time: the panel and the two mock models each use a
+ * fixed port (listening only on 127.0.0.1), which environment variables can change.
+ */
 const PANEL_PORT = Number(process.env.LIVE_PANEL_PORT ?? 28771)
 const LLM_PORT = Number(process.env.LIVE_LLM_PORT ?? 25610)
 const ARGS = process.argv.slice(2)
@@ -34,7 +44,10 @@ const arg = (name: string) => (ARGS.includes(name) ? ARGS[ARGS.indexOf(name) + 1
 const LOG = arg('--log')
 const TRANSCRIPT = arg('--transcript')
 
-/** 一行状态：时间、位置、着地、离地多高、上一刻的移动、背上那件的 status 和罐。 */
+/**
+ * The state in one line: time, position, on the ground or not, height above ground, last movement, status and tank of
+ * what is on the back.
+ */
 function statusLine(s: BotStatus): string {
   const w = s.worn?.[0]
   const status = (w?.data as { wearableData?: { status?: number } } | undefined)?.wearableData?.status
@@ -60,7 +73,7 @@ async function main(): Promise<number> {
   if (!status.online) throw new Error(`${BOT} 不在线`)
   await game.taskCancel(BOT)
 
-  // ── 夹具：背上空着，身上一个直升机背包、16 个柴油单元 ──
+  // ── The fixture: nothing on the back, carrying a copter pack and 16 diesel cells ──
   if ((status.worn ?? []).length > 0) {
     say(`${BOT} 背上穿着 ${status.worn![0]!.id}，先卸下来`)
     await game.screenClose(BOT)
@@ -75,7 +88,8 @@ async function main(): Promise<number> {
   say((await rcon(`give ${BOT} gregtech:gt.metaitem.01 16 30708`)).out)
   status = await game.botStatus(BOT)
 
-  // ── 往哪飞：四个方向里挑一个，40 格内的地面不比脚高 4 格以上 ──
+  // ── Where to fly: one of four directions in which the ground within 40 blocks isn't more than 4 blocks above its
+  // feet ──
   const b = status.block!
   const directions = [
     { name: '西', dx: -1, dz: 0 },
@@ -83,7 +97,7 @@ async function main(): Promise<number> {
     { name: '北', dx: 0, dz: -1 },
     { name: '南', dx: 0, dz: 1 },
   ]
-  // 每个方向一条 40 格长、3 格宽的带子（身体一次最多看 64×64 列）
+  // A strip 40 blocks long and 3 wide per direction (the body looks at no more than 64×64 columns at a time)
   const ways = []
   for (const d of directions) {
     const far = { x: b.x + d.dx * 40 + d.dz, z: b.z + d.dz * 40 + d.dx }
@@ -95,7 +109,7 @@ async function main(): Promise<number> {
   const target = { x: b.x + way.dx * 30, z: b.z + way.dz * 30 }
   say(`${BOT} 在 (${b.x},${b.y},${b.z})；往${way.name}飞，目标 (${target.x}, ${target.z})，路上地面最高 ${way.highest}`)
 
-  // ── 模拟模型和大脑 ──
+  // ── Mock model and brain ──
   const llm = new MockLlm()
   llm.fallback = (req) => (Array.isArray(req.body?.tools) && req.body.tools.length > 0 ? { text: '' } : { text: '（联调脚本的摘要）' })
   await llm.start(LLM_PORT)
@@ -110,7 +124,10 @@ async function main(): Promise<number> {
   const problems: string[] = []
   let calls = 0
   if (TRANSCRIPT) fs.writeFileSync(TRANSCRIPT, `直升机背包联调 ${new Date().toLocaleString('zh-CN')}\n`)
-  /** 干活线的一步：看了它最后看到的内容再回应；内容和预期不符时记下来，回一个空文本结束这一轮。 */
+  /**
+   * A step of the work line: look at what it saw last, then answer; when that isn't as expected, note it and end the
+   * turn with an empty text.
+   */
   const step = (s: Step) => (req: RecordedLlmRequest): MockReply => {
     const seen = lastTurnText(req)
     let reply: MockReply
@@ -182,7 +199,7 @@ async function main(): Promise<number> {
   )
   const scripted = llm.remaining
 
-  // ── 记录：每 0.25 秒一次状态 ──
+  // ── Recording: the state every 0.25 seconds ──
   const samples: string[] = []
   let sampling = true
   const sampler = (async () => {

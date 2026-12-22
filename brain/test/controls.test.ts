@@ -1,7 +1,11 @@
-// 界面上格子以外的东西（开关、选项、页签、流体格、按钮）和“产物是流体”的加工。
-// 主人的那个用例：钢板在流体提取机里化成了熔融钢，流体留在提取机的罐里；固化器是空的，因为提取机的“流体自动输出”关着——
-// 它得能打开机器的界面、看到这个开关、把它按开。
-// 入口是干活线的模型用的工具和它写的例程；游戏是按方法名应答的假服务器。控件的名字照真的界面起的那样（界面自己的名字，身体和大脑都不解释）。
+// Things in a GUI other than slots (switches, options, tabs, fluid slots, buttons), and processing whose "product is
+// a fluid".
+// The owner's case: steel plates were melted into molten steel in a fluid extractor, and the fluid stayed in its
+// tank; the solidifier was empty because the extractor's "fluid auto output" was off.
+// It has to be able to open the machine's GUI, see this switch and turn it on.
+// The entry points are the tools the work line's model uses and the routines it writes; the game is a fake server
+// that answers by method name. Controls are named as in the real GUIs (the GUI's own names, which neither body nor
+// brain explains).
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -21,7 +25,10 @@ const PANEL = 'basicmachine.fluidextractor.tier.02'
 const PLATE = { id: GT, meta: 17305, count: 2, name: 'Steel Plate' }
 const MOLD = { id: GT, meta: 32322, count: 1, name: 'Mold (Ring)' }
 
-/** 流体提取机的界面：一个原料格、一个产物格，加上它自己的那些控件。state 是测试里会变的那几样。 */
+/**
+ * The fluid extractor's GUI: one input slot, one output slot, plus its own controls. state is what changes in the
+ * tests.
+ */
 function screen(state: { autoOutput: boolean; coverOpen: boolean; mode: string; limit: number; label: string }) {
   return {
     open: true,
@@ -30,7 +37,7 @@ function screen(state: { autoOutput: boolean; coverOpen: boolean; mode: string; 
     slots: [
       { slot: 0, item: PLATE },
       { slot: 1, takesNothing: true },
-      // 覆盖板的页签开着时，它那 9 格接在机器自己的格子后面
+      // With the cover's tab open, its 9 slots follow the machine's own
       ...(state.coverOpen ? [{ slot: 2, item: MOLD }, ...Array.from({ length: 8 }, (_, n) => ({ slot: 3 + n }))] : []),
     ],
     controls: [
@@ -44,7 +51,7 @@ function screen(state: { autoOutput: boolean; coverOpen: boolean; mode: string; 
       { panel: PANEL, key: 'limit:0', kind: 'number', value: state.limit },
       { panel: PANEL, key: 'label:0', kind: 'text', value: state.label },
       { panel: PANEL, key: 'progress:0', kind: 'value', value: '0/24', type: 'ProgressSH' },
-      // 另一个面板上有个重名的开关
+      // A switch of the same name on another panel
       { panel: 'sideSelection_fluid', key: 'fluidAutoOutput:0', kind: 'switch', value: true },
       { panel: 'sideSelection_fluid', key: 'reset', kind: 'button' },
     ],
@@ -53,7 +60,7 @@ function screen(state: { autoOutput: boolean; coverOpen: boolean; mode: string; 
 
 function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }): AgentHarness & { state: Parameters<typeof screen>[0] } {
   const tmp = tmpDir()
-  // 一小份本地资料：只为了流体有中文名（熔融钢）
+  // A small set of local packdata: only so that the fluid has a Chinese name (熔融钢, molten steel)
   const dir = path.join(tmp.dir, 'packdata')
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, 'items.jsonl'), `${JSON.stringify({ id: GT, meta: 17305, name: '钢板', en: 'Steel Plate' })}\n${JSON.stringify({ id: GT, meta: 32322, name: '模具（环）', en: 'Mold (Ring)' })}\n`)
@@ -72,7 +79,8 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }): Age
   const g = h.game.handlers
   g['screen.open'] = () => screen(state)
   g['screen.look'] = () => screen(state)
-  // 和真的身体一样：按名字找控件（写全，或者只写冒号前的那一段；重名时要给面板），做完给界面的新样子
+  // Like the real body: finds controls by name (in full, or only the part before the colon; ambiguous names need the
+  // panel) and gives the GUI's new look afterwards
   const find = (p: Record<string, unknown>) => {
     const found = screen(state).controls.filter((c) => (p.panel === undefined || c.panel === p.panel) && (c.key === p.key || c.key.slice(0, c.key.lastIndexOf(':')) === p.key))
     if (found.length === 0) throw new BridgeError('bad_request', `the screen has no control "${String(p.key)}"; screen.look lists them`)
@@ -131,7 +139,7 @@ describe('界面上格子以外的控件', () => {
       'Your own inventory is empty.',
       'Nothing on your cursor.',
     ])
-    // 例程里（会动手的程序）拿到的是同一份，控件一个不少
+    // A routine (a program that acts) gets the same, without a control missing
     h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `const r = await tool('open_screen', { at: ${JSON.stringify(EXTRACTOR)} }); return r.data.controls.map((c) => [c.key, c.kind, c.value ?? c.open ?? c.amount ?? null])` } }]), reply(''))
     h.agent.handleEvent(told('看看那台机器的界面'))
     await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
@@ -145,7 +153,7 @@ describe('界面上格子以外的控件', () => {
   it('按：把“流体自动输出”按开、点开覆盖板的页签——身体收到的是按哪个控件，回来的是界面的新样子（开关变成 on；页签开了，覆盖板里那几格出现在格子里）；右键、按着 Shift 也带得到', async (t) => {
     const h = setup(t)
     await modelCalls(h, 'open_screen', { at: EXTRACTOR })
-    // 重名的开关：另一个面板上也有一个 fluidAutoOutput，所以要说是哪个面板的
+    // Switches of the same name: another panel also has a fluidAutoOutput, so it has to be said which panel's
     const pressed = (await modelCalls(h, 'use_control', { key: 'fluidAutoOutput', panel: PANEL })).content.split('\n')
     assert.equal(pressed[6], '- fluidAutoOutput:0 [switch]: on')
     const tab = (await modelCalls(h, 'use_control', { key: 'cover_panel_west' })).content.split('\n')
@@ -159,7 +167,7 @@ describe('界面上格子以外的控件', () => {
       CONTROLS_HEAD,
     ])
     assert.ok(tab.includes('- cover_panel_west [panel]: open (its slots are among the slots above)'))
-    // 流体格：鼠标上拿着容器去点，右键、Shift 原样带给身体
+    // Fluid slot: clicked with a container on the cursor; right button and Shift are passed to the body unchanged
     await modelCalls(h, 'use_control', { key: 'auto_sync:tank:3', right: true, shift: true })
     await modelCalls(h, 'use_control', { key: 'reset' })
     assert.deepEqual(h.game.callsOf('screen.press'), [
@@ -238,7 +246,8 @@ describe('界面上格子以外的控件', () => {
   it('GregTech 机器的格子按用途标出来（主人那次：它猜组装机能放 16 格、9 格减电路、9 格，三次说法不一样）：几个原料格、产物格、特殊格、电池格，编号各是哪几个；编程电路是设置，不占原料格；list_containers 也按原料格、产物格数，不再用整个物品栏的大小', async (t) => {
     const h = setup(t)
     const P = 'basicmachine.assembler.tier.03'
-    // 测试服上进阶组装机的界面照实抄下来的样子：0 特殊格（机器里第 3 格）、1 电池格（第 1 格）、2–10 原料格（第 5–13 格）、11 产物格（第 14 格）
+    // How the GUI of an advanced assembler on the test server looks, copied as it was: 0 special slot (the 3rd in the
+    // machine), 1 battery slot (the 1st), 2–10 input slots (5th–13th), 11 output slot (the 14th)
     h.game.handlers['screen.open'] = () => ({
       open: true,
       screen: 'ModularContainer',
@@ -298,7 +307,7 @@ describe('界面上格子以外的控件', () => {
     const talk = await lineCalls(h, 'talk', 'use_control', { key: 'fluidAutoOutput' })
     assert.deepEqual([talk.isError, talk.content], [true, 'Not done: "use_control" acts with the body or changes something in the game, and only the worker line does that; the talk line has no tool that does. To have it done, hand it over with tell_worker (say what you want done; the worker has use_control).'])
     assert.equal(h.game.callsOf('screen.press').length, 0)
-    // 例程：打开界面、看开关是不是关着、关着就按开
+    // Routine: open the GUI, see whether the switch is off, and turn it on if it is
     h.llm.enqueue(
       reply('', [{ name: 'start_routine', input: { code: `const s = await tool('open_screen', { at: ${JSON.stringify(EXTRACTOR)} })
 const sw = s.data.controls.find((c) => c.key === 'fluidAutoOutput:0' && c.panel === '${PANEL}')
@@ -314,8 +323,11 @@ return [sw.value, after.ok]` } }]),
 })
 
 describe('格子是干什么的、画在哪', () => {
-  // 意见簿：部件加工台格 2 放绑定结模具、格 3 放圆石，产物格始终为空。格 2、3 是材料格，模具要放的 0、1 两格只收模具；模具不在身上时
-  // 身体拿圆石、煤这几样去试，都不收，就把它们报成了“什么都放不进”（大脑说成 OUTPUT）。下面是测试服上照它那样放完以后身体给的原样。
+  // Feedback entry: in a part builder, slot 2 got the binding pattern and slot 3 cobblestone, and the output slot
+  // stayed empty. Slots 2 and 3 are material slots, and the pattern belongs in 0 and 1, which accept only patterns;
+  // when no pattern is carried,
+  // the body tries cobblestone, coal and the like, none are accepted, and it reported them as "accepts nothing"
+  // (which the brain worded as OUTPUT). Below is what the body gave on the test server after placing things that way.
   const PART_BUILDER = { x: -500, y: 64, z: 88 }
   const PATTERN_SLOT = { class: 'SlotPattern', takes: [], accepts: [{ id: 'TConstruct:metalPattern', meta: 0, name: 'Ingot Cast' }, { id: 'TConstruct:clayPattern', meta: 0, name: 'Ingot Clay Cast' }, { id: 'TConstruct:Pattern', meta: 0, name: 'Shuriken Pattern' }, { id: 'TConstruct:Cast', meta: 0, name: 'Shuriken Cast' }] }
   const OUT = { class: 'SlotOnlyTake', takesNothing: true }
@@ -367,7 +379,7 @@ describe('格子是干什么的、画在哪', () => {
 describe('服务器自己的保护', () => {
   it('出生点保护里的方块打不开（以前身体只报“没有界面”）：模型看到身体的原话——是服务器的出生点保护、出生点和范围；补充的那句只说再试一样，不说别的玩家做得了', async (t) => {
     const h = setup(t)
-    // 测试服上身体的原话（spawn-protection=1，出生点 (-136, 154)）
+    // The body's own words on the test server (spawn-protection=1, spawn at (-136, 154))
     const said =
       "opening that was refused: the server's spawn protection covers the block at (-137,70,154): in the overworld, within 1 block(s) of the world spawn (-136, 154), that is x -137 to -135 and z 153 to 155 at every height, a player who is not a server operator can neither click, dig nor place, and the bot is not an operator"
     h.game.handlers['screen.open'] = () => {
@@ -379,8 +391,9 @@ describe('服务器自己的保护', () => {
 })
 
 describe('GregTech 单方块机器界面里只给自己画图用的值', () => {
-  // 测试服上的 LV 组装机（身体给的原样）。ghostCircuitIndex 总是电路号减一（没设是 -1）；auto_sync…:0 是这一轮做了几成，空着时 0/0 是 NaN。
-  // 日志里 bot 把“ghost 显示 10”和电路 11 一起记，把 NaN 当一个值抄来抄去。
+  // The LV assembler on the test server (as the body gave it). ghostCircuitIndex is always the circuit number minus
+  // one (-1 when unset); auto_sync…:0 is how far this round is, and when idle 0/0 is NaN.
+  // In the log the bot recorded "ghost shows 10" along with circuit 11, and kept copying NaN around as a value.
   const ASM = 'basicmachine.assembler.tier.01'
   const assembler = (circuit: number, progress: string) => ({
     open: true,
@@ -479,7 +492,8 @@ describe('GregTech 单方块机器界面里只给自己画图用的值', () => {
 })
 
 describe('机器自己的自动输出', () => {
-  // 测试服上那台压缩机：物品自动输出开着，输出面朝下，下面是一个输入总线（身体给的原样）
+  // The compressor on the test server: item auto output on, output side facing down onto an input bus (as the body
+  // gave it)
   const COMPRESSOR = { x: -532, y: 72, z: 58, name: 'Basic Compressor', id: 'gregtech:gt.blockmachines', meta: 241, recipes: 'Compressor', recipeKey: 'gt.recipe.compressor', tier: 'LV', inputSlots: 1, outputSlots: 1, active: false, storedEU: 2048, inputVoltage: 32, autoOutput: { items: true, fluids: false, side: 'down', to: { x: -532, y: 71, z: 58, name: 'Input Bus (LV)' } } }
 
   it('find_machines：开着自动输出的机器写明做出来的东西从哪一面出去、进了什么里；输出面就是正面的照实说推不出去', async (t) => {
@@ -517,7 +531,7 @@ describe('产物是流体的加工', () => {
       woken,
       /任务 t1（process）完成了。 结果：put 2 item\(s\) into the machine; net inventory gain: none; tank stock at end: 288 of 32000 mB 熔融钢 \[fluid molten\.steel\]; empty \(holds up to 16000 mB\); freeSlots 35$/m,
     )
-    // 身体那句英文说明讲的是同一件事，没有再原样贴一遍
+    // The body's English note says the same thing and isn't pasted again
     assert.equal(woken.includes('fluids shows what is there now'), false)
   })
 

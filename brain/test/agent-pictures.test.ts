@@ -1,5 +1,6 @@
-// 模型看图这条路在 agent 里怎么走：工具结果带的图只给能看图的模型，只在这一轮里跟着，之后换成占位文字。
-// 假的游戏和按脚本回应的假模型；工具、历史、日志都是真的。
+// How the path for models that see images works in the agent: images in tool results are only given to models that
+// can see them, stay only for this turn, and are then replaced by a placeholder.
+// A fake game and a fake model that answers by script; tools, history and log are all real.
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -15,7 +16,7 @@ import { told, makeAgent, reply } from './agent-harness.ts'
 import type { MakeAgentOptions } from './agent-harness.ts'
 import { tmpDir, worldBlocksAnswer } from './helpers.ts'
 
-/** 假世界里有一小堆石头；view_area 看得到它。 */
+/** The fake world has a small pile of stone, which view_area can see. */
 function agentWithWorld(t: { onTestFinished(fn: () => void): void }, opts: MakeAgentOptions = {}) {
   const tmp = tmpDir()
   t.onTestFinished(tmp.cleanup)
@@ -25,7 +26,7 @@ function agentWithWorld(t: { onTestFinished(fn: () => void): void }, opts: MakeA
   return { ...h, pictures, dir: tmp.dir }
 }
 
-/** 一次请求里所有工具结果，按出现的顺序。 */
+/** All tool results in a request, in the order they appear. */
 function toolResults(req: GenerateRequest): ToolResultPart[] {
   return req.messages.flatMap((m) => (m.role === 'user' ? m.content.filter((p) => p.type === 'tool_result') : []))
 }
@@ -37,19 +38,19 @@ describe('agent：把图给模型看', () => {
     h.agent.handleEvent(told('看看你周围'))
     await h.agent.whenIdle()
 
-    // 第 1 次请求：还没看过图
+    // 1st request: no picture yet
     assert.equal(countImages(h.llm.requests[0]!.messages), 0)
-    // 第 2 次请求（拿到 view_area 的结果）：图跟着那条结果
+    // 2nd request (with view_area's result): the picture comes with that result
     const seen = toolResults(h.llm.requests[1]!).find((r) => r.toolCallId === 'look')!
     assert.equal(seen.images?.length, 1)
     assert.match(seen.content, /^Picture of x 6\.\.14, y 61\.\.72, z -8\.\.0 \(9×12×9 blocks\): iso view from the southeast corner/)
     const image = seen.images![0]!
     assert.deepEqual([image.mediaType, image.label], ['image/png', 'iso view from the southeast corner of the world at x 6..14, y 61..72, z -8..0'])
     assert.ok(decodePng(Buffer.from(image.data, 'base64')).width > 100)
-    // 第 3 次请求（同一轮里接着干）：图还在，它还能对着图想
+    // 3rd request (going on in the same turn): the picture is still there to think about
     assert.equal(countImages(h.llm.requests[2]!.messages), 1)
 
-    // 下一轮
+    // The next turn
     h.llm.enqueue(reply('', [{ name: 'report', input: { text: '还是那堆石头。' } }]), reply(''))
     h.agent.handleEvent(told('现在呢'))
     await h.agent.whenIdle()
@@ -61,7 +62,7 @@ describe('agent：把图给模型看', () => {
       assert.equal(old.images, undefined)
       assert.match(old.content, /^\[picture seen earlier, no longer attached: iso view from the southeast corner of the world at x 6\.\.14, y 61\.\.72, z -8\.\.0\. Ask for it again if you need to look at it once more\.\]\nPicture of x 6\.\.14/)
     }
-    // 落盘的历史里也没有图的内容（重启以后同样不会再发）
+    // The history on disk has no picture content either (so it isn't sent after a restart)
     const saved = fs.readFileSync(path.join(h.dir, 'history.json'), 'utf8')
     assert.equal(saved.includes(image.data.slice(0, 200)), false)
     assert.ok(saved.includes('picture seen earlier, no longer attached'))
@@ -83,12 +84,13 @@ describe('agent：把图给模型看', () => {
     assert.equal(entry.pictures?.length, 1)
     const png = h.pictures.get(entry.pictures![0]!)
     assert.ok(png && decodePng(png).width > 100)
-    // 画这张图用的方块也存下了（面板的三维预览用）：就是身体给的那个盒子，加上标自己位置的记号（Steve 站在盒子外面，不标）
+    // The blocks the picture was drawn from are saved too (for the panel's 3D preview): the very box the body gave,
+    // plus the mark for its own position (Steve stands outside the box and isn't marked)
     assert.deepEqual(entry.scenes, entry.pictures)
     const blocks = h.pictures.blocks(entry.pictures![0]!) as { x: number; y: number; z: number; sx: number; sy: number; sz: number; palette: { id: string }[] }
     assert.deepEqual([blocks.x, blocks.y, blocks.z, blocks.sx, blocks.sy, blocks.sz], [6, 61, -8, 9, 12, 9])
     assert.deepEqual(blocks.palette.map((k) => k.id), ['minecraft:air', 'minecraft:stone', '@Alu'])
-    // 别的工具结果不带图
+    // Other tool results have no pictures
     assert.equal(h.log.recent(0, 100).filter((e) => e.pictures !== undefined).length, 1)
   })
 
@@ -99,7 +101,7 @@ describe('agent：把图给模型看', () => {
     h.llm.enqueue(reply(''))
     h.agent.handleEvent(told('多看几眼'))
     await h.agent.whenIdle()
-    // 每多看一次多一张，到上限为止
+    // One more for each further look, up to the limit
     assert.deepEqual(h.llm.requests.map((r) => countImages(r.messages)), [0, 1, 2, 3, 4, 4, 4])
     const last = toolResults(h.llm.requests[looks]!)
     assert.deepEqual(last.map((r) => [r.toolCallId, r.images?.length ?? 0, r.content.startsWith('[picture seen earlier')]), [
@@ -140,10 +142,11 @@ describe('agent：把图给模型看', () => {
     assert.equal(store.get(ids[5]!)?.toString(), 'picture 5')
     assert.equal(store.get(ids.at(-1)!)?.toString(), `picture ${PICTURES_KEPT + 4}`)
     for (const bad of ['', '../config', 'a/b', `${ids.at(-1)!}.png`, '..']) assert.equal(store.get(bad), undefined)
-    // 重启以后还取得到
+    // Still there after a restart
     assert.equal(new PictureStore(tmp.dir).get(ids.at(-1)!)?.toString(), `picture ${PICTURES_KEPT + 4}`)
 
-    // 简图连同画它用的方块一起存；图清掉时那份方块也清掉
+    // A rough picture is saved together with the blocks it was drawn from; when the picture is cleaned up, so are
+    // they
     const withBlocks = store.save(Buffer.from('a drawing'), { sx: 1, runs: [0, 1] })
     assert.deepEqual(store.blocks(withBlocks), { sx: 1, runs: [0, 1] })
     assert.equal(store.blocks(ids.at(-1)!), undefined)

@@ -1,6 +1,8 @@
-// 例程：模型写的程序在后台跑，程序里一个个调工具；做完、出错、被停或者碰到上限时再把模型叫醒。
-// 入口是模型用的工具（start_routine、routine_status、stop_routine、run_program）；游戏是按方法名应答的假服务器，
-// 模型是按脚本回应的假模型，沙箱是真的（每个程序起一个子进程）。
+// Routines: programs written by the model run in the background and call tools one after another; the model is woken
+// when they finish, fail, are stopped or reach a limit.
+// The entry points are the tools the model uses (start_routine, routine_status, stop_routine, run_program); the game
+// is a fake server that answers by method name,
+// the model a fake one that answers by script, and the sandbox is real (each program starts a child process).
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
@@ -17,7 +19,7 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, limi
     await h.agent.stop()
     tmp.cleanup()
   })
-  // 抽屉管理器管着三格：两格不到 128 个
+  // The drawer controller manages three compartments: two have fewer than 128
   h.game.handlers['world.drawers'] = (p) => ({
     controller: { x: 1, y: 64, z: 1 },
     drawers: 2,
@@ -33,7 +35,10 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, limi
   return h
 }
 
-/** 让干活线的模型在一轮里调一个工具（事情是对话线交来的），等这一轮跑完，返回那个工具的结果。 */
+/**
+ * Has the work line's model call one tool in a turn (the job came from the talk line), waits for the turn to finish
+ * and returns that tool's result.
+ */
 async function modelCalls(h: AgentHarness, name: string, input: unknown, said = 'Alu 干活'): Promise<string> {
   const before = h.llm.requests.length
   h.llm.enqueue(reply('', [{ id: `c${before}`, name, input }]), reply(''))
@@ -44,10 +49,10 @@ async function modelCalls(h: AgentHarness, name: string, input: unknown, said = 
   return part && part.type === 'tool_result' ? part.content : ''
 }
 
-/** 等例程开出第 n 个任务（身体回的 id 是 t1、t2……）。 */
+/** Waits for the routine to start its n-th task (the ids the body returns are t1, t2, …). */
 const taskStarted = (h: AgentHarness, n: number) => waitFor(`task ${n} started`, () => h.game.callsOf('task.start').length >= n, 5000)
 
-// 主人的那个用例：把抽屉里不到 128 个的东西都取出来，放进一个箱子
+// The owner's use case: take everything of which the drawers have fewer than 128 and put it into a chest
 const TIDY = `
 const found = await tool('list_drawers', { x: 1, y: 64, z: 1, below: 128 })
 log('slots below 128:', found.data.slots.length)
@@ -62,7 +67,7 @@ log('deposited', put.ok)
 return moved
 `
 
-/** 活动日志里“例程结束了”的那几条（给主人看的）。 */
+/** The "routine ended" entries of the activity log (for the owner). */
 function endings(h: { log: { recent(after: number, limit: number): { text: string }[] } }): string[] {
   return h.log.recent(0, 500).map((e) => e.text).filter((text) => /^例程 r\d+（[^）]*）(跑完了|停了)/.test(text))
 }
@@ -75,18 +80,18 @@ describe('例程', () => {
     await h.agent.whenIdle()
     const turnsBefore = h.llm.requests.length
 
-    // 第一步是查询（world.drawers），接着开了第一个取货任务，然后停在那里等
+    // The first step is a query (world.drawers), then the first fetch task is started, and it stops there to wait
     await taskStarted(h, 1)
     assert.deepEqual(h.game.callsOf('world.drawers'), [{ x: 1, y: 64, z: 1, below: 128, offset: 0, limit: 60 }])
     assert.deepEqual(h.game.callsOf('task.start')[0], { bot: 'Alu', task: { type: 'withdraw', container: { x: 2, y: 64, z: 1 }, items: [{ id: 'minecraft:coal', meta: 0, count: 40 }] }, mode: 'replace' })
-    // 模型这时可以看进度
+    // The model can look at the progress now
     const status = await modelCalls(h, 'routine_status', {}, 'Alu 做到哪了')
     assert.match(status, /^Routine r1 \("整理抽屉"\) is running\. 2 tool call\(s\), 1 task\(s\), \d+ s so far\.\nNow waiting for: withdraw_items .*\(task t1\), for \d+ s\./)
     assert.match(status, /- #1 list_drawers \{"x":1,"y":64,"z":1,"below":128\} → The drawer controller at \(1,64,1\) manages 2 drawer block\(s\)/)
     assert.match(status, /Its log \(last 1 line\(s\)\):\n {2}slots below 128: 2/)
     const afterStatus = h.llm.requests.length
 
-    // 任务一个个做完：例程自己接着走，不为每个任务叫醒模型
+    // The tasks finish one after another: the routine goes on by itself without waking the model for each
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'withdraw', result: { moved: 40 } }))
     await taskStarted(h, 2)
     assert.equal((h.game.callsOf('task.start')[1]!.task as { container: unknown }).container !== undefined, true)
@@ -97,19 +102,21 @@ describe('例程', () => {
     h.llm.enqueue(reply('搬完了，47 个。'))
     h.agent.handleEvent(taskEnded('t3', 'done', { type: 'deposit', result: { moved: 47 } }))
 
-    // 做完：叫醒干活线一次，消息里是结局、返回值、每一步和日志；它留下的话送给对话线
+    // Finished: wakes the work line once with the outcome, the return value, each step and the log; what it leaves
+    // goes to the talk line
     await waitFor('the model was woken with the outcome', () => sentToTalk(h).includes('搬完了，47 个。'))
     const woken = h.llm.lastUserText(afterStatus)
     assert.match(woken, /你启动的例程有结果了/)
     assert.match(woken, /Routine r1 \("整理抽屉"\) finished: the program finished\. 4 tool call\(s\), 3 task\(s\), \d+ s in all\.\nIt returned: 47\n/)
-    // 给主人看的那一条日志是中文的（给模型的那段英文在它的详情里）
+    // The log entry for the owner is in the bot's language (the text for the model is in its details)
     assert.deepEqual(endings(h), ['例程 r1（整理抽屉）跑完了：调了 4 次工具，开了 3 个任务'])
     assert.match(woken, /- #2 withdraw_items .* → t1 withdraw \[done\] result=\{"moved":40\}/)
     assert.match(woken, /- #4 deposit_items \{"container":\{"x":9,"y":64,"z":9\}\} → t3 deposit \[done\] result=\{"moved":47\}/)
     assert.match(woken, /Its log \(last 2 line\(s\)\):\n {2}slots below 128: 2\n {2}deposited true/)
     assert.equal(turnsBefore > 0, true)
 
-    // 面板的对话日志里：例程开始、一条汇总（不是每次调用两条）、例程结束
+    // The panel's conversation log: the routine started, one summary (instead of two entries per call), the routine
+    // ended
     const log = h.log.recent(0, 200)
     assert.ok(log.some((e) => e.kind === 'info' && e.text === '例程 r1（整理抽屉）开始在后台跑。' && e.detail === TIDY))
     assert.equal(log.filter((e) => (e.kind === 'tool_call' || e.kind === 'tool_result') && e.text.includes('例程 r1')).length, 0)
@@ -118,7 +125,8 @@ describe('例程', () => {
     assert.match(summary[0]!.text, /^例程 r1（整理抽屉）：跑完了，调了 4 次工具，开了 3 个任务，0 次出错，\d+ 秒$/)
     assert.deepEqual([summary[0]!.run!.status, summary[0]!.run!.calls, summary[0]!.run!.tasks, summary[0]!.run!.errors], ['done', 4, 3, 0])
     assert.ok(log.some((e) => e.kind === 'info' && e.text.startsWith('例程 r1（整理抽屉）跑完了')))
-    // 每一步的全量（参数、结果全文、开的任务）在这次运行自己的记录里：主人事后查得到它每一步干了什么
+    // Each step in full (arguments, whole result, tasks started) is in this run's own record: the owner can look up
+    // afterwards what it did in each step
     const { records, total } = h.runLogs.read(summary[0]!.run!.file!)
     assert.equal(total, 8)
     assert.deepEqual(records.map((r) => (r.t === 'call' ? [r.n, r.tool, r.ok, r.task ?? null] : r.t === 'log' ? r.text : r.t)), [
@@ -144,7 +152,7 @@ describe('例程', () => {
       drawers: 1,
       slotsTotal: 4,
       slotsUsed: 1,
-      // 一个 2×2 的抽屉朝南放着，泥土在左上那一格
+      // A 2×2 drawer facing south, with dirt in the upper left compartment
       slots: [{ x: 2, y: 64, z: 1, slot: 0, id: 'minecraft:dirt', meta: 0, name: 'Dirt', count: 40, room: 2008, front: 'south', hit: { x: 0.25, y: 0.75, z: 1 } }],
       total: 1,
       offset: 0,
@@ -156,7 +164,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     })
     await taskStarted(h, 1)
     assert.deepEqual(h.game.callsOf('task.start')[0]!.task, { type: 'use', item: { id: 'minecraft:dirt' }, on: { x: 2, y: 64, z: 1 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2 })
-    // 身体点完了：两下，身上三组 192 个泥土都进去了
+    // The body has clicked: twice, and all three stacks of 192 dirt went in
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'use', result: { used: 'Dirt', gained: [], lost: [{ id: 'minecraft:dirt', meta: 0, name: 'Dirt', count: 192 }], clicks: 2, side: 'south', health: 20, food: 20, freeSlots: 33 } }))
     await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
     assert.equal(h.agent.status().routine!.value, '[true,2,192]')
@@ -175,7 +183,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
   })
 
   it('跑得很久的例程：这次运行的记录写到很大以后，后面每一步的结果只留开头并写明原来多长（参数、成没成照记），出错的那一步照样留全', async (t) => {
-    // 记录写到 1500 个字符以后就只留开头
+    // Once the record has 1500 characters only beginnings are kept
     const h = setup(t, { callsPerSecond: 100_000 }, { runLogFullTextBytes: 1500 })
     h.game.handlers['world.drawers'] = () => ({ controller: { x: 1, y: 64, z: 1 }, drawers: 30, slotsTotal: 30, slotsUsed: 30, slots: Array.from({ length: 30 }, (_, n) => ({ x: 2 + n, y: 64, z: 1, slot: 0, id: 'minecraft:coal', meta: 0, name: 'Coal', count: 40 + n, room: 2000 })), total: 30, offset: 0 })
     await modelCalls(h, 'start_routine', { code: `for (let i = 0; i < 4; i++) await tool('list_drawers', { x: 1, y: 64, z: 1 })\nawait tool('withdraw_items', { container: { x: 1 } })\nreturn 1` })
@@ -188,7 +196,8 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
       calls.map((r) => (r.t === 'call' ? [r.n, r.tool, r.ok, r.text.length, r.textLength ?? null] : [])),
       [
         [1, 'list_drawers', true, whole, null],
-        // 第 1 次写完记录就超过 1500 了：这以后只留开头的 400 个字符（加一个省略号），写明原来多长
+        // After the 1st the record is already over 1500: from then on only the first 400 characters are kept (plus an
+        // ellipsis), stating how long it was
         [2, 'list_drawers', true, 401, whole],
         [3, 'list_drawers', true, 401, whole],
         [4, 'list_drawers', true, 401, whole],
@@ -202,7 +211,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     const started = Date.now()
     await modelCalls(h, 'start_routine', { code: `let ok = 0\nfor (let i = 0; i < 11; i++) if ((await tool('get_status')).ok) ok++\nconst bad = await tool('withdraw_items', { container: { x: 1 } })\nreturn [ok, bad.ok]` })
     await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done', 10_000)
-    // 12 次调用、每秒 5 次：第 11、12 次要等到第 3 秒
+    // 12 calls at 5 per second: the 11th and 12th have to wait for the 3rd second
     assert.ok(Date.now() - started >= 1900, `took ${Date.now() - started} ms`)
     assert.equal(h.agent.status().routine!.value, '[11,false]')
     const errors = h.log.recent(0, 200).filter((e) => e.kind === 'tool_result' && e.isError)
@@ -232,7 +241,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     await waitFor('the routine ended', () => h.agent.status().routine?.status !== 'running')
     const view = h.agent.status().routine!
     assert.equal(view.status, 'limit')
-    // 连着三次失败：停下
+    // Three failures in a row: stop
     assert.match(view.ending!, /^3 tool calls failed in a row; the last: There is no tool named "fly_to_the_moon"/)
     assert.deepEqual(view.recent.map((c) => [c.tool, c.ok, c.result.slice(0, 40)]), [
       ['withdraw_items', false, 'Invalid arguments for withdraw_items: it'],
@@ -244,13 +253,14 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
   })
 
   it('上限：总时长到了、程序自己算个没完，都会停下并叫醒模型，说清是哪个上限', async (t) => {
-    // 总时长：给它 1 分钟的话太久，这里把上限调成 300 毫秒；它卡在等任务上
+    // Total duration: 1 minute would take too long, so the limit is set to 300 ms here; it is stuck waiting for a
+    // task
     const slow = setup(t, { wallMs: 300 })
     await modelCalls(slow, 'start_routine', { code: `await tool('go_to', { x: 5, z: 5 }); return 'done'` })
     await waitFor('stopped at the time limit', () => slow.agent.status().routine?.status === 'limit')
     assert.match(slow.agent.status().routine!.ending!, /^it ran for 0 minutes, the time it was given$/)
     assert.match(endings(slow)[0]!, /^例程 r1（.*）停了：跑满了给它的 0 分钟$/)
-    // 它正等着的任务被取消了
+    // The task it was waiting for was cancelled
     assert.deepEqual(slow.game.callsOf('task.cancel'), [{ bot: 'Alu', id: 't1' }])
     await waitFor('the model was woken', () => /was STOPPED at a limit: it ran for/.test(slow.llm.lastUserText(slow.llm.requests.length - 1)))
 
@@ -276,34 +286,36 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     assert.equal(await modelCalls(h, 'stop_routine', {}, 'Alu 停'), 'The routine was stopped. Where it stopped and its log come to you as an event.')
     assert.deepEqual([h.agent.status().routine!.status, h.agent.status().routine!.ending], ['stopped', 'you stopped it with stop_routine'])
     assert.deepEqual(h.game.callsOf('task.cancel'), [{ bot: 'Alu', id: 't1' }])
-    // 停了以后不会再开第二个任务
+    // Once stopped it doesn't start a second task
     h.agent.handleEvent(taskEnded('t1', 'canceled', { type: 'goto' }))
     await h.agent.whenIdle()
     assert.equal(h.game.callsOf('task.start').length, 1)
     assert.equal(await modelCalls(h, 'stop_routine', {}, 'Alu 再停'), 'No routine is running.')
 
-    // 主人在面板上停
+    // Stopped by the owner on the panel
     await modelCalls(h, 'start_routine', { code: WALK }, 'Alu 再走')
     await taskStarted(h, 2)
     assert.equal(h.agent.stopRoutine(), true)
     assert.deepEqual([h.agent.status().routine!.id, h.agent.status().routine!.status, h.agent.status().routine!.ending], ['r2', 'stopped', 'your owner stopped it on the control panel'])
     assert.equal(h.agent.stopRoutine(), false)
 
-    // 它正在做的任务被别人取消了（主人在面板上取消任务、模型另开了任务）
+    // The task it was doing was cancelled by someone else (the owner cancelled it on the panel, or the model started
+    // another)
     await h.agent.whenIdle()
     await modelCalls(h, 'start_routine', { code: WALK }, 'Alu 第三次')
     await taskStarted(h, 3)
     h.agent.handleEvent(taskEnded('t3', 'canceled', { type: 'goto' }))
     await waitFor('stopped because its task was canceled', () => h.agent.status().routine?.status === 'stopped')
     assert.equal(h.agent.status().routine!.ending, 'its task t3 (goto) was canceled by someone else')
-    // 给主人看的三条日志：各是怎么停的，中文
+    // The three log entries for the owner: how each was stopped, in the bot's language
     assert.deepEqual(endings(h).map((text) => text.replace(/^例程 r\d（[^）]*）/, '')), ['停了：它自己用 stop_routine 停的', '停了：主人在面板上停的', '停了：它开的任务 t3（goto）被别人取消了'])
     assert.equal(h.game.callsOf('task.start').length, 3)
   })
 
   it('任务一开就做完、“做完了”比“已开始”的回话先到：例程照样马上往下走，模型不会为例程的任务被叫醒', async (t) => {
     const h = setup(t)
-    // 身体回“任务已开始”的同时任务就结束了：结束的事件在工具拿到回话之前就被处理
+    // The task ends at the very moment the body answers "task started": the event of its end is handled before the
+    // tool gets the answer
     const start = h.game.handlers['task.start']!
     h.game.handlers['task.start'] = (p) => {
       const res = start(p) as { task: { id: string; type: string } }
@@ -313,7 +325,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     await modelCalls(h, 'start_routine', { code: TIDY, name: '整理抽屉' })
     const turns = h.llm.requests.length
     h.llm.enqueue(reply('搬完了。'))
-    // 不靠“隔几秒自己去问一次”的兜底：三个任务应当很快就走完
+    // Without relying on the fallback of "asking by itself every few seconds": the three tasks should be done quickly
     await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done', 2500)
     const view = h.agent.status().routine!
     assert.deepEqual([view.value, view.calls, view.actions], ['10', 4, 3])
@@ -322,7 +334,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     const seen = h.llm.requests.slice(turns).map((_, n) => h.llm.lastUserText(turns + n)).join('\n')
     assert.match(seen, /你启动的例程有结果了/)
     assert.doesNotMatch(seen, /任务 t\d+（(withdraw|deposit)）完成了/)
-    // 这些任务已经结束，不再被当成“还没看到结束的任务”盯着
+    // These tasks have ended and aren't watched as "tasks whose end hasn't been seen" any more
     assert.deepEqual(h.agent.status().trackedTasks, [])
   })
 
@@ -350,7 +362,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
     await waitFor('the model was woken', () => /你启动的例程有结果了/.test(h.llm.lastUserText(h.llm.requests.length - 1)))
     const woken = h.llm.lastUserText(h.llm.requests.length - 1)
-    // 返回值：最多和一个工具结果一样长（这里是 6000）
+    // The return value: at most as long as a tool result (6000 here)
     assert.match(woken, /\nIt returned \(CUT: this is only the first 6000 of 9000 characters, the most a returned value holds\. To get the rest, have the program return less: the fields it needs from r\.data, or a summary\): z{6000}\n/)
     assert.match(woken, /\nLast 1 call\(s\), the first line of each result:\n- #1 get_status \{\} → /)
     assert.match(woken, /\nIts log \(last 40 of 60 line\(s\); the earlier ones are not kept\):\n {2}step 20\n {2}step 21\n/)
@@ -359,7 +371,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
 
   it('例程的日志满了（一共 4000 字符）以后再 log 的不留：它中途看进度、最后被叫醒时都被告知，上面那几行不是程序最后说的话', async (t) => {
     const h = setup(t)
-    // 100 行、每行一百来个字符：四千字符只放得下前四十行左右
+    // 100 lines of a little over a hundred characters: four thousand characters fit only about the first forty
     await modelCalls(h, 'start_routine', { code: `for (let i = 0; i < 100; i++) log('line ' + i + ' ' + 'x'.repeat(92))\nawait tool('go_to', { x: 5, z: 5 })\nreturn 'there'` })
     await taskStarted(h, 1)
     const status = await modelCalls(h, 'routine_status', {}, 'Alu 做到哪了')
@@ -374,7 +386,8 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
   })
 
   it('例程里等机器做完再取（意见簿 f20：它照 JavaScript 的习惯写 setTimeout，以前是 ReferenceError）：放下就走 → 隔一会儿看一眼机器 → 不忙了去取；等的时间不算程序自己的计算时间，叫醒它的消息和对话日志里写着等了几次、多久', async (t) => {
-    // 程序自己只许算 0.1 秒：等的这 2 秒要是算进去，它早就被停了
+    // The program itself may only compute for 0.1 seconds: if the 2 seconds of waiting counted, it would have been
+    // stopped long ago
     const h = setup(t, { computeMs: 100 })
     const HAMMER = { x: 5, y: 64, z: 5 }
     let looks = 0
@@ -398,7 +411,7 @@ return looked + ' looks, took ' + w.data.result.moved`
     await modelCalls(h, 'start_routine', { code, name: '蒸汽锤分批造沙砾' })
     await taskStarted(h, 1)
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'process', result: { put: 64, left: true } }))
-    // 它在等的时候看进度：写着正在等、等了多久
+    // Looking at the progress while it waits: it says that it is waiting and for how long
     await waitFor('it is waiting', () => h.agent.status().routine?.current?.tool === 'wait')
     assert.match(await modelCalls(h, 'routine_status', {}, 'Alu 做到哪了'), /\nNow waiting for: wait 0\.5 s, for \d+ s\./)
     await taskStarted(h, 2)
@@ -409,11 +422,12 @@ return looked + ' looks, took ' + w.data.result.moved`
     await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done', 10_000)
     assert.equal(h.agent.status().routine!.value, '4 looks, took 64')
     await waitFor('the model was woken', () => h.llm.requests.length > turns)
-    // 看了四次机器、前面各等半秒（setTimeout），取之前再等半秒（wait）：五次共 2.5 秒
+    // It looked at the machine four times with half a second before each (setTimeout), and half a second more before
+    // fetching (wait): 2.5 seconds in all
     assert.match(h.llm.lastUserText(turns), /Routine r1 \("蒸汽锤分批造沙砾"\) finished: the program finished\. 6 tool call\(s\), 2 task\(s\), 5 wait\(s\) of its own \(2\.5 s in all\), \d+ s in all\./)
     const summary = h.log.recent(0, 200).filter((e) => e.kind === 'run')
     assert.match(summary[0]!.text, /^例程 r1（蒸汽锤分批造沙砾）：跑完了，调了 6 次工具，开了 2 个任务，0 次出错，等了 5 次共 2.5 秒，\d+ 秒$/)
-    // 这次运行的记录里每一次等都在（主人在面板上看得到它在哪里等了多久）
+    // This run's record has every wait (so the owner can see on the panel where it waited and for how long)
     const records = h.runLogs.read(summary[0]!.run!.file!).records
     assert.deepEqual(records.map((r) => (r.t === 'call' ? r.tool : r.t === 'wait' ? `wait ${r.ms}` : r.t)), ['start', 'process_items', 'wait 500', 'find_machines', 'wait 500', 'find_machines', 'wait 500', 'find_machines', 'wait 500', 'find_machines', 'wait 500', 'withdraw_items', 'end'])
   })
@@ -424,7 +438,7 @@ return looked + ' looks, took ' + w.data.result.moved`
     await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
     assert.match(h.agent.status().routine!.value!, /^could not: wait\(120\): this routine may run 1 minute\(s\) in all and about 59 s of that are left, so it would be stopped during this wait\. Wait less, or have the program return what it has done/)
 
-    // 一次长等，主人中途在面板上停了它：马上停，不等到头
+    // A long wait that the owner stops on the panel halfway: stops at once instead of waiting to the end
     await h.agent.whenIdle()
     await modelCalls(h, 'start_routine', { code: `await wait(40); return 'waited'` }, 'Alu 等一会儿')
     await waitFor('it is waiting', () => h.agent.status().routine?.current?.tool === 'wait')
@@ -455,7 +469,8 @@ return out.join(' | ')` })
     assert.match(result, /^The program finished in [\d.]+ s\.\nReturned: 40\+7 \/ false \/ go_to cannot be called from run_program: a program there can$/)
     assert.equal(h.game.callsOf('task.start').length, 0)
     assert.equal(h.agent.status().routine, undefined)
-    // 程序调的工具归到一条汇总里；被拒的那一次算出错，单独有一条
+    // The tools a program calls are gathered in one summary; the refused one counts as an error and has an entry of
+    // its own
     const log = h.log.recent(0, 100)
     assert.deepEqual(log.filter((e) => e.kind === 'run').map((e) => [e.run!.kind, e.run!.id, e.run!.calls, e.run!.errors, e.run!.status]), [['program', 'p1', 2, 1, 'done']])
     assert.ok(log.some((e) => e.kind === 'tool_result' && e.isError && e.who === 'go_to' && e.text.startsWith('[程序 p1 #2] go_to cannot be called from run_program')))

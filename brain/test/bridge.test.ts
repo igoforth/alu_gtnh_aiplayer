@@ -70,7 +70,8 @@ describe('bridge 客户端', () => {
   it('world.blocks：一个盒子里的方块照协议的顺序回来（x 最快，其次 z，最后 y；0 号是空气；没加载的记成 "?"），大脑读得出每一格是什么', async () => {
     const h = connect()
     await connected(h)
-    // 假世界：y=64 是草地、往下是石头、往上是空气；(12,64,-4) 是箱子，(14,64,-4) 是抽屉；x 超过 1000 的区块没加载
+    // Fake world: y=64 is grass, below it stone, above it air; (12,64,-4) is a chest, (14,64,-4) a drawer; chunks
+    // with x over 1000 aren't loaded
     const raw = await new BridgeApi(h.client).worldBlocks({ x2: 14, y2: 65, z2: -4, x1: 12, y1: 63, z1: -5, dim: 0 })
     assert.deepEqual([raw.x, raw.y, raw.z, raw.sx, raw.sy, raw.sz, raw.unloaded], [12, 63, -5, 3, 3, 2, 0])
     assert.deepEqual(raw.palette[0], { id: 'minecraft:air', meta: 0 })
@@ -81,10 +82,10 @@ describe('bridge 客户端', () => {
       [at(12, 64, -4), at(13, 64, -4), at(14, 64, -4), at(12, 64, -5), at(14, 63, -4), at(12, 65, -4)],
       ['minecraft:chest', 'minecraft:grass', 'StorageDrawers:fullDrawers2', 'minecraft:grass', 'minecraft:stone', 'minecraft:air'],
     )
-    // 一半在没加载的区块里
+    // Half of it is in chunks that aren't loaded
     const edge = gridFromBlocks(await new BridgeApi(h.client).worldBlocks({ x1: 999, y1: 64, z1: 0, x2: 1002, y2: 64, z2: 0 }))
     assert.deepEqual([edge.unloaded, edge.kinds.map((k) => k.id)], [2, ['minecraft:air', 'minecraft:grass', '?']])
-    // 每边最多 64 格
+    // At most 64 blocks per side
     await assert.rejects(new BridgeApi(h.client).worldBlocks({ x1: 0, y1: 0, z1: 0, x2: 64, y2: 0, z2: 0 }), (e) => e instanceof BridgeError && e.code === 'too_large')
   })
 
@@ -141,7 +142,7 @@ describe('bridge 客户端', () => {
     assert.equal(bridge.hellos.length, 0)
     await assert.rejects(client.request('server.info'), (e: unknown) => e instanceof BridgeError && e.code === 'disconnected')
 
-    token = bridge.token // 面板上填好了
+    token = bridge.token // Filled in on the panel
     client.restart()
     await waitFor('connected after configuring', () => client.isConnected())
     assert.equal(bridge.hellos.length, 1)
@@ -190,7 +191,7 @@ describe('bridge 客户端', () => {
   })
 
   it('跨多个 TCP 包、带多字节字符的大响应能完整收到', async () => {
-    const big = '方块'.repeat(300_000) // 约 1.8 MB 的 UTF-8
+    const big = '方块'.repeat(300_000) // About 1.8 MB of UTF-8
     bridge.on('world.block', () => ({ id: 'minecraft:stone', name: big }))
     const h = connect()
     await connected(h)
@@ -237,7 +238,7 @@ describe('bridge 客户端', () => {
     bridge.chat('Steve', 'before')
     await waitFor('first event', () => h.events.length === 1)
 
-    await bridge.stop() // 断开并暂时不接受连接
+    await bridge.stop() // Disconnect and refuse connections for now
     await waitFor('client noticed', () => !h.client.isConnected())
     bridge.chat('Steve', 'missed 1')
     bridge.chat('Steve', 'missed 2')
@@ -248,7 +249,7 @@ describe('bridge 客户端', () => {
       h.events.map((e) => e.data.message),
       ['before', 'missed 1', 'missed 2'],
     )
-    // 第二次握手带着上次的 epoch 和 lastSeq
+    // The second handshake has the previous epoch and lastSeq
     const second = bridge.hellos[1]!
     assert.equal(second.serverEpoch, bridge.epoch)
     assert.equal(second.lastSeq, 1)
@@ -256,7 +257,7 @@ describe('bridge 客户端', () => {
       h.readies.map((r) => r.epochChanged),
       [true, false],
     )
-    // 重连后的新事件照常收到
+    // New events after reconnecting arrive as usual
     bridge.chat('Steve', 'after')
     await waitFor('live again', () => h.events.length === 4)
   })
@@ -283,7 +284,7 @@ describe('bridge 客户端', () => {
     assert.equal(bridge.hellos[0]!.serverEpoch, undefined)
     assert.deepEqual(h.saved.state, { serverEpoch: bridge.epoch, lastSeq: 2 })
 
-    // 什么事件都还没收到就断线重连：不能把握手之前的旧事件翻出来
+    // Reconnecting before any event was received: old events from before the handshake must not be brought up
     await bridge.stop()
     await waitFor('client noticed', () => !h.client.isConnected())
     bridge.chat('Steve', 'missed while disconnected')
@@ -305,19 +306,21 @@ describe('bridge 客户端', () => {
     await waitFor('two events', () => h.events.length === 2)
     const oldEpoch = bridge.epoch
 
-    // 重启后 bot 自己上线：欢迎语和 bot.spawned 都发生在大脑重连之前
+    // After the restart the bot comes online by itself: the welcome message and bot.spawned both happen before the
+    // brain reconnects
     bridge.restart()
     await waitFor('reconnected to new epoch', () => h.readies.length === 2 && h.client.isConnected())
     assert.notEqual(bridge.epoch, oldEpoch)
     assert.equal(h.readies[1]!.epochChanged, true)
-    // 握手时带的还是旧 epoch 和旧位置
+    // The handshake still has the old epoch and the old position
     assert.equal(bridge.hellos[1]!.serverEpoch, oldEpoch)
     const spawned = await waitFor('replayed bot.spawned of the new epoch', () => h.events.find((e) => e.event === 'bot.spawned'))
     assert.deepEqual(spawned.data, { bot: 'Alu' })
     await waitFor('resume position caught up', () => h.saved.state?.lastSeq === bridge.seq)
     assert.equal(h.saved.state?.serverEpoch, bridge.epoch)
 
-    // 新 epoch 里 seq 重新从 1 数起，不能被旧的 lastSeq 挡掉；新事件只收到一次
+    // In the new epoch seq counts from 1 again and must not be blocked by the old lastSeq; a new event is received
+    // only once
     bridge.chat('Steve', 'fresh')
     await waitFor('fresh event', () => h.events.some((e) => e.data.message === 'fresh'))
     await sleep(50)

@@ -1,4 +1,5 @@
-// 系统提示词在一段对话里不变（agent/shown.ts）：记忆、手册、基地的做法改了，提示词缓存不能跟着作废，改动写在下一轮开头。
+// The system prompt stays fixed through a conversation (agent/shown.ts): when memory, manuals or base methods change,
+// the prompt cache must stay valid, and the changes are written at the start of the next turn.
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
@@ -18,7 +19,10 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }) {
   return h
 }
 
-/** 走一轮干活线，返回这一轮的系统提示词和开头写的改动（没有是 undefined）。 */
+/**
+ * Runs a turn of the work line and returns this turn's system prompt and the changes written at its start (undefined
+ * when there are none).
+ */
 async function workTurn(h: AgentHarness, text = '接着干'): Promise<{ system: string; changes: string | undefined }> {
   const n = h.llm.requests.length
   h.agent.handleEvent(told(text))
@@ -44,7 +48,7 @@ describe('系统提示词在一段对话里不变', () => {
     const second = await workTurn(h)
     assert.equal(second.system, first.system)
     assert.match(second.changes ?? '', /^\[记忆、手册、基地的做法有改动\]\n记忆，新记的和改过的：\n- 仓库 \(\d{4}-\d\d-\d\d\): 搬到西边了\n记忆，删掉了的：\n- 旧矿$/)
-    // 说过一次就不再说
+    // Once said it isn't said again
     const third = await workTurn(h)
     assert.equal(third.system, first.system)
     assert.equal(third.changes, undefined)
@@ -73,7 +77,7 @@ describe('系统提示词在一段对话里不变', () => {
     h.llm.enqueue(llmDown())
     const n = h.llm.requests.length
     h.agent.handleEvent(told('接着干'))
-    // 头一次失败，过一会儿自己重试
+    // The first try fails, and after a while it retries by itself
     await waitFor('the failed turn was retried', () => h.llm.requests.length === n + 2)
     await h.agent.whenIdle()
     for (const request of [n, n + 1]) assert.match(h.llm.lastUserText(request), /有改动\]\n记忆，新记的和改过的：\n- 仓库 /)

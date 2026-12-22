@@ -1,20 +1,33 @@
-// 对着测试服联调意见簿里身体的三件事，走的是大脑的工具（process_items、withdraw_items、fill_area、open_screen、click_slot），
-// 和模型用的一样：
-//   1. 压缩机的物品自动输出开着、输出面朝下、下面是一个输入总线：54 个钢锭进去，任务是“完成”，结果里写着跑了 6 轮、做了 6 个钢块、
-//      一个没取回、6 个在下面的总线里、自动输出朝下；照结果去总线里取回来。
-//   2. 身上先放着 10 个钢管道方块（gregtech:gt.blockcasings2 的 13）、再放 8 个坚固钢机械方块（0），fill_area 不给 meta 填 18 格：
-//      只放了 8 个 0，以 no_material（缺的是 :0）停下，结果写着是从哪种物品放的；世界里那一排只有 meta 0。
-//   3. 部件加工台：照意见簿里那样把绑定结模具放进格 2、木板放进格 3，产物格是空的；这时界面写着 0、1 两格是 SlotPattern、
-//      只收模具一类（不再说成产物格），最后一行写着格子一行行怎么排。照那一行重放：模具进 0、木板进 2，产物格出木绑定结，取出来。
-// 模拟模型服务按脚本回应干活线：每一步看了上一步的结果再定下一步（格子编号从结果里读），对话线只传话。大脑是真启动的进程（src/main.ts），
-// 连这一份检出的测试服（live-brain.ts）。
+// Checks three things about the body from the feedback book against the test server, through the brain's tools
+// (process_items, withdraw_items, fill_area, open_screen, click_slot),
+// just as the model uses them:
+//   1. A compressor with item auto output on, output side facing down, an input bus below: 54 steel ingots go in, the
+//      task is "done", and the result says that it ran 6 rounds and made 6 steel blocks,
+//      that none was taken back, that the 6 are in the bus below, and that auto output faces down; they are fetched
+//      from the bus by that result.
+//   2. First 10 Steel Pipe Casings (13 of gregtech:gt.blockcasings2) are carried, then 8 Solid Steel Machine Casings
+//      (0), and fill_area fills 18 cells without a meta:
+//      only the 8 of 0 are placed, it stops with no_material (missing :0), and the result says which item was used;
+//      that row in the world has only meta 0.
+//   3. Part builder: as in the feedback book, the binding pattern goes into slot 2 and planks into slot 3, and the
+//      output slot is empty; now the GUI says that slots 0 and 1 are SlotPattern
+//      and accept only patterns (and are no longer called output slots), and its last line says how the slots are
+//      laid out row by row. Placed again by that line: the pattern into 0, planks into 2, a wooden binding comes out
+//      and is taken.
+// The mock model service answers the work line by script: each step looks at the previous result before deciding
+// (slot numbers are read from the result), and the talk line only relays. The brain is a really started process
+// (src/main.ts)
+// connected to this checkout's test server (live-brain.ts).
 //
 //   node test/live-tasks.ts --at x,y,z [--transcript /tmp/tasks-model.txt]
 //
-// --at 是摆场景的地方（bot 站的那一格，脚下要是实地）：脚本先把以它为中心 11×3×7 的盒子清空、脚下那一层铺上石头，
-// 再用 rcon 摆上压缩机和下面的输入总线（x+2）、部件加工台（x-2）、要填的那一排（z+3，x-4..x+4，两层高），把 bot 传送到 --at，
-// 清空它的背包再给它要用的东西。不要放在出生点保护的范围里（那里不是 op 的玩家点不开方块）。
-// 不属于 npm test；不使用任何真实的模型接口。
+// --at is where the scene is set up (the block the bot stands in, with solid ground below): the script first clears
+// the 11×3×7 box around it and covers the layer below its feet with stone,
+// then uses rcon to set up the compressor with the input bus below it (x+2), the part builder (x-2) and the row to
+// fill (z+3, x-4..x+4, two high), teleports the bot to --at,
+// clears its inventory and gives it what it needs. Don't put it inside the spawn protection (where players who aren't
+// op can't click blocks).
+// Not part of npm test; no real model API is used.
 
 import fs from 'node:fs'
 import os from 'node:os'
@@ -58,7 +71,7 @@ async function main(): Promise<number> {
   const game = new BridgeApi(observer)
   await until(`连上测试服的 bridge（127.0.0.1:${TESTSERVER_BRIDGE_PORT}）`, () => observer.isConnected(), 8000)
 
-  // ── 模拟模型和大脑 ──
+  // ── Mock model and brain ──
   const llm = new MockLlm()
   llm.fallback = (req) => (Array.isArray(req.body?.tools) && req.body.tools.length > 0 ? { text: '' } : { text: '（联调脚本的摘要）' })
   await llm.start(LLM_PORT)
@@ -96,12 +109,12 @@ async function main(): Promise<number> {
   }
   const call = (name: string, input: unknown): MockReply => ({ toolCalls: [{ name, input }] })
   const waiting = (note: string): MockReply => ({ text: note })
-  /** 界面里自己背包那一段：某样东西在哪一格。 */
+  /** Its own inventory in the GUI: which slot something is in. */
   const mySlot = (seen: string, id: string, what: string): number => Number(expect(seen.split('Your own inventory')[1] ?? '', new RegExp(`- slot (\\d+): \\d+× [^\\n]*\\[${id.replace(/[.:/]/g, (c) => `\\${c}`)}`), what)[1])
   const its = (seen: string): string => seen.split('Your own inventory')[0]!
 
   llm.enqueue(
-    // ── 1. 压缩机 ──
+    // ── 1. The compressor ──
     step(call('process_items', { machine: compressor, inputs: [{ ...INGOT, count: 54 }] })),
     step(waiting('压缩机在转。')),
     step((seen) => {
@@ -117,14 +130,14 @@ async function main(): Promise<number> {
       expect(seen, /任务 \w+（withdraw）完成了。 结果：\{"moved":6\}/, '从总线取回 6 个')
       return call('fill_area', { ...row, item: CASING })
     }),
-    // ── 2. 填一排机械方块，不给 meta ──
+    // ── 2. Filling a row of casings without a meta ──
     step(waiting('在砌那一排。')),
     step((seen) => {
       expect(seen, /任务 \w+（fill）失败了：no_material — out of gregtech:gt\.blockcasings2:0; 10 more needed/, '只认 meta 0，用完就停')
       expect(seen, /placed from: 8× gregtech:gt\.blockcasings2 "[^"]+"\n/, '结果写着放的是 8 个 meta 0')
       return call('open_screen', { at: partBuilder })
     }),
-    // ── 3. 部件加工台：先照意见簿里那样放 ──
+    // ── 3. The part builder: first as in the feedback book ──
     step((seen) => {
       expect(seen, /Screen "PartCrafterContainer" is open/, '打开了部件加工台')
       expect(seen, /- slots 0–1 \[SlotPattern\] \(takes only some things; of what you carry: [^)]*\[TConstruct:woodPattern\/9\]\): empty \(2\)/, '0、1 两格只收模具，写着身上的模具')
@@ -142,7 +155,7 @@ async function main(): Promise<number> {
       return call('click_slot', { slot: 2, shift: true })
     }),
     step(call('click_slot', { slot: 3, shift: true })),
-    // ── 照那一行重放：模具进 0、木板进 2 ──
+    // ── Placed again by that line: the pattern into 0, planks into 2 ──
     step((seen) => call('click_slot', { slot: mySlot(seen, PATTERN, '模具回到身上') })),
     step(call('click_slot', { slot: 0 })),
     step((seen) => call('click_slot', { slot: mySlot(seen, 'minecraft:planks', '木板回到身上') })),
@@ -173,11 +186,13 @@ async function main(): Promise<number> {
     await game.taskCancel(BOT)
     await game.screenClose(BOT).catch(() => undefined)
 
-    // ── 场景：一条 rcon 连接，一条接一条（同时开好几个连接会被服务器断掉） ──
+    // ── The scene: one rcon connection, one command after another (with several open at once the server drops some)
+    // ──
     const rcon = await openRcon()
     const set = (x: number, y: number, z: number, block: string, meta = 0, nbt = '') => rcon.send(`setblock ${x} ${y} ${z} ${block} ${meta} replace${nbt ? ` ${nbt}` : ''}`)
     try {
-      // 先清成空气再摆：同一种方块原样 setblock 一遍是“放不了”，旧的方块和它存的东西（机器里的电、总线里的货）会留着
+      // Clear to air before placing: a setblock with the very same block "can't be placed", and the old block would
+      // stay with what it stores (a machine's power, a bus's contents)
       for (let x = cx - 5; x <= cx + 5; x++) for (let z = cz - 2; z <= cz + 4; z++) for (let y = cy - 1; y <= cy + 2; y++) await set(x, y, z, y === cy - 1 ? 'minecraft:stone' : 'minecraft:air')
       for (const [p, block, meta, nbt] of [
         [bus, 'gregtech:gt.blockmachines', 0, '{mID:71s,mFacing:1s}'],
@@ -206,7 +221,7 @@ async function main(): Promise<number> {
     await sleep(1000)
     if (problems.length > 0) throw new Error(problems.join(' ‖ '))
 
-    // ── 世界里看一遍 ──
+    // ── A look at the world ──
     const filled = await game.worldBlocks({ x1: row.x1, y1: row.y1, z1: row.z1, x2: row.x2, y2: row.y2, z2: row.z2 })
     const kinds = (filled.palette ?? []).map((p) => `${p.id}/${p.meta}`)
     say(`那一排里的方块：${JSON.stringify(kinds)}，runs ${JSON.stringify(filled.runs)}`)

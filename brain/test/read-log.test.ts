@@ -12,27 +12,28 @@ import { DEFAULT_MANUALS_DIR, FakeGame, chat, makeAgent, reply, taskEnded, told 
 import type { GenerateRequest } from '../src/llm/index.ts'
 import { tmpDir } from './helpers.ts'
 
-/** 本地时间的某一刻（月从 1 数）。 */
+/** A moment in local time (months count from 1). */
 const at = (month: number, day: number, hour: number, minute: number, second = 0): number => new Date(2026, month - 1, day, hour, minute, second).getTime()
 const NOW = at(11, 11, 18, 0)
 
 /**
- * 一份两天的活动日志（落在磁盘上，内存里只留最后几条）：昨天第 3 轮主人交代了一件事、查了一次箱子；今天第 7 轮对话线交了一件事，
- * 干活线第 8 轮查了一个很长的结果。
+ * An activity log of two days (on disk, with only the last few entries in memory): yesterday in turn 3 the owner
+ * asked for something and a chest was looked up; today in turn 7 the talk line handed over a job,
+ * and in turn 8 the work line looked something up with a very long result.
  */
 function setup(t: { onTestFinished(fn: () => void): void }, opts: { line?: LineName; memoryLimit?: number; maxResultChars?: number } = {}) {
   const tmp = tmpDir()
   t.onTestFinished(tmp.cleanup)
   const log = new ActivityLog(tmp.dir, { memoryLimit: opts.memoryLimit ?? 4 })
   const add = (time: number, entry: ActivityInput) => log.add({ ...entry, time })
-  // 昨天
+  // Yesterday
   add(at(11, 10, 9, 0, 0), { kind: 'chat', who: 'Steve', text: 'Alu 把钢板放进左边第二个箱子，别动红色的那个' })
   add(at(11, 10, 9, 0, 1), { kind: 'turn', agent: 'work', turn: 3, text: '第 3 轮开始：Steve 说：Alu 把钢板放进左边第二个箱子…', detail: '[需要你处理的事]\n[09:00:00] Steve 说：Alu 把钢板放进左边第二个箱子，别动红色的那个\n\n[当前状态]\nAlu: online at (10,64,-4)' })
   add(at(11, 10, 9, 0, 5), { kind: 'tool_call', agent: 'work', turn: 3, step: 1, source: 'model', who: 'list_containers', text: '{"radius":8}' })
   add(at(11, 10, 9, 0, 6), { kind: 'tool_result', agent: 'work', turn: 3, step: 1, source: 'model', who: 'list_containers', text: '2 containers within 8 blocks.', detail: '2 containers within 8 blocks.\nChest at (12,64,-4): 64× 钢板 [gregtech:gt.metaitem.01/17305]\nChest at (13,64,-4): empty' })
   add(at(11, 10, 9, 0, 9), { kind: 'model_text', agent: 'work', turn: 3, step: 2, text: '钢板在 (12,64,-4) 的箱子里，先不动红色的。' })
   add(at(11, 10, 9, 0, 10), { kind: 'model_call', agent: 'work', turn: 3, step: 2, text: '第 2 步：想了 3 秒', call: { state: 'done', purpose: 'turn', startedAt: at(11, 10, 9, 0, 7), step: 2 } })
-  // 今天
+  // Today
   add(at(11, 11, 14, 30, 0), { kind: 'command', who: '面板', text: '去看看高炉缺什么' })
   add(at(11, 11, 14, 30, 2), { kind: 'say', agent: 'talk', turn: 7, step: 1, who: 'Alu', text: '好，我让身体去看高炉。' })
   add(at(11, 11, 14, 30, 3), { kind: 'relay', agent: 'talk', turn: 7, step: 1, text: '对话线 → 干活线：去看看高炉缺什么', relay: { type: 'tell', from: 'talk', to: 'work', quotes: 1 } })
@@ -81,10 +82,10 @@ describe('read_log：翻自己的活动日志', () => {
         'The log goes back to 11-10 09:00:00; now is 11-11 18:00:00.',
       ].join('\n'),
     )
-    // 程序里拿到的是整条（详细内容是全的）
+    // Programs get whole entries (with complete details)
     assert.deepEqual(res.data.entries.map((e: any) => [e.id, e.kind, e.turn]), [[2, 'turn', 3], [3, 'tool_call', 3], [4, 'tool_result', 3], [5, 'model_text', 3]])
     assert.deepEqual([res.data.matched, res.data.earlier, res.data.later], [4, 0, 0])
-    // 点名要模型调用的账才给
+    // Model call accounts are given only when asked for
     const calls = await read({ turn: 3, kinds: ['calls'] })
     assert.match(calls.text, /1 entry matches; here is #6, oldest first\.\n#6 \[11-10 09:00:10\] work turn 3 step 2 · model_call: 第 2 步：想了 3 秒\n/)
   })
@@ -100,12 +101,13 @@ describe('read_log：翻自己的活动日志', () => {
         'The log goes back to 11-10 09:00:00; now is 11-11 18:00:00.',
       ].join('\n'),
     )
-    // 面板上发来的也算“别人说的”；它自己说的是另一类
+    // What came from the panel counts as "said by others" too; what it said itself is another kind
     assert.deepEqual((await read({ kinds: ['heard'] })).data.entries.map((e: any) => e.text), ['Alu 把钢板放进左边第二个箱子，别动红色的那个', '去看看高炉缺什么'])
     assert.deepEqual((await read({ kinds: ['said'] })).data.entries.map((e: any) => e.text), ['好，我让身体去看高炉。'])
-    // 几个词得在同一条里都有：“钢板”和“高炉”各在一条里，一起找就没有
+    // Several words have to be in the same entry: "钢板" and "高炉" are each in one of their own, and together they find
+    // nothing
     assert.equal((await read({ query: '钢板 高炉', kinds: ['heard'] })).data.matched, 0)
-    // 没有的词：照实说没有，并说日志从什么时候起
+    // A word that isn't there: says so truthfully and since when the log goes back
     assert.equal((await read({ query: '钻石' })).text, 'No entries match (asked for: containing "钻石"). The log goes back to 11-10 09:00:00; now is 11-11 18:00:00.')
   })
 
@@ -126,11 +128,11 @@ describe('read_log：翻自己的活动日志', () => {
     const { read } = setup(t)
     const ids = async (input: unknown) => (await read(input)).data.entries.map((e: any) => e.id)
     assert.deepEqual(await ids({ from: '2026-11-10 09:00:05', to: '2026-11-10 09:00:09' }), [3, 4, 5])
-    // 只写时刻就是今天的；只写到分的 to 包含这一整分钟
+    // Only a time means today; a to given to the minute includes that whole minute
     assert.deepEqual(await ids({ from: '14:30', to: '14:30' }), [7, 8, 9, 10, 11])
-    // 只写日期：这一整天
+    // Only a date: that whole day
     assert.deepEqual(await ids({ from: '11-10', to: '11-10' }), [1, 2, 3, 4, 5])
-    // 现在是 18:00：最近 210 分钟是 14:30 以后的
+    // It is 18:00: the last 210 minutes are those since 14:30
     assert.deepEqual(await ids({ minutes: 210 }), [7, 8, 9, 10, 11, 12])
     const bad = await read({ from: 'yesterday' })
     assert.equal(bad.isError, true)
@@ -145,7 +147,7 @@ describe('read_log：翻自己的活动日志', () => {
     const next = await read({ turn: 3, limit: 2, after: 3 })
     assert.deepEqual(next.data.entries.map((e: any) => e.id), [4, 5])
     assert.match(next.text, /\n2 earlier one\(s\) match: the same input with before: 4\. id: <number> reads one entry whole\. The log goes back to|\n2 earlier one\(s\) match: the same input with before: 4\. The log goes back to/)
-    // 没给起点：最晚的两条，早的在前
+    // Without a start: the two latest, earlier first
     const latest = await read({ limit: 2 })
     assert.deepEqual(latest.data.entries.map((e: any) => e.id), [11, 12])
     assert.match(latest.text, /11 entries match; here are #11–#12 \(2\), oldest first\./)
@@ -157,19 +159,19 @@ describe('read_log：翻自己的活动日志', () => {
   it('一页里每条只给详细内容的开头；id 读一条的全文，一次放不下时写明还剩多少、怎么接着读；日志落盘时截过的照实说', async (t) => {
     const { read } = setup(t, { maxResultChars: 3000 })
     const page = await read({ turn: 8, kinds: ['tools'] })
-    // 详细内容 12,000 多字符，日志只留了前 8000；一页里只给开头 300
+    // The details have over 12,000 characters, of which the log keeps the first 8000; a page shows only the first 300
     assert.match(page.text, /#11 \[11-11 14:30:09\] work turn 8 step 1 · tool_result inspect_block: Electric Blast Furnace at \(5,64,9\): incomplete structure\.\n    detail \(8000 chars, the log kept that much of 12071; id: 11 shows it whole\): Electric Blast Furnace at \(5,64,9\): incomplete structure\.\n    (coil row\. ){24}co…\n/)
     const one = await read({ id: 11 })
     assert.match(one.text, /^#11 \[11-11 14:30:09\] work turn 8 step 1 · tool_result inspect_block: Electric Blast Furnace at \(5,64,9\): incomplete structure\.\ndetail, chars 0–2543 of 8000:\nElectric Blast Furnace at \(5,64,9\): incomplete structure\.\ncoil row\. /)
     assert.match(one.text, /\n5457 more chars of this detail: id: 11, offset: 2543\.\nThe log kept only the first 8000 of the 12071 chars this had \(it cuts a detail at 8000\); the rest is not stored anywhere\.$/)
     assert.ok(one.text.length <= 3000, `${one.text.length} chars`)
-    // 接着读到头
+    // Reading on to the end
     const rest = await read({ id: 11, offset: 7000 })
     assert.match(rest.text, /\ndetail, chars 7000–8000 of 8000:\n/)
     assert.equal(rest.text.includes('more chars of this detail'), false)
-    // 程序里一次拿到存着的全部
+    // A program gets everything that is stored at once
     assert.equal(one.data.entry.detail.length > 8000, true)
-    // 没有这一条
+    // No such entry
     assert.equal((await read({ id: 999 })).text, 'There is no entry #999 in the log (it goes back to 11-10 09:00:00; older days are deleted).')
   })
 
@@ -178,7 +180,7 @@ describe('read_log：翻自己的活动日志', () => {
     for (let n = 0; n < 12; n++) log.add({ time: at(11, 11, 15, n), kind: 'model_text', agent: 'work', turn: 9, text: `第 ${n} 段想法：${'想'.repeat(300)}` })
     const res = await read({ turn: 9 })
     assert.ok(res.text.length <= 1500, `${res.text.length} chars`)
-    // 十二条里放得下两条；程序里拿到的是整页
+    // Of twelve entries two fit; a program gets the whole page
     assert.match(res.text, /12 entries match; here are #13–#14 \(2\), oldest first\./)
     assert.match(res.text, /\n10 later one\(s\) match: the same input with after: 14\. /)
     assert.deepEqual([res.data.entries.length, res.data.shown], [12, 2])
@@ -203,7 +205,8 @@ describe('read_log：两条线都能调，历史换成交接记录以后翻得�
     }
     const folded = h.history.get().summaryOf!
     assert.equal(folded.turns, 6)
-    // 第一轮已经不在历史里了：它直接调 read_log（库函数，不在清单里，照常执行）
+    // The first turn isn't in the history any more: it calls read_log directly (a library function that isn't in the
+    // list and still runs)
     h.llm.enqueue(reply('', [{ name: 'read_log', input: { turn: folded.from, kinds: ['tools'] } }]), reply('看到了'))
     h.agent.handleEvent(taskEnded('t9', 'done'))
     await h.agent.whenIdle()

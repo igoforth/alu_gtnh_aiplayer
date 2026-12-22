@@ -1,7 +1,10 @@
-// 子思维（src/agent/helpers.ts）：对话线派出去专门想一件事的那部分心思。
-// 入口是整个 agent（h.agent，真的两条线）：对话线的模型调 start_helper / helper_status → 子思维用它自己的模型一步步想 →
-// 结束时交回的话作为一个事件叫醒对话线。游戏是按方法名应答的假服务器，模型是按脚本回应的假模型；画草稿那条用真的沙箱。
-// 自动下线用真的 Presence 接上 h.agent.busy()；重启用同一个数据目录再造一个 agent。
+// Helpers (src/agent/helpers.ts): the part of the mind that the talk line sends off to think about one thing.
+// The entry is the whole agent (h.agent, two real lines): the talk line's model calls start_helper / helper_status →
+// the helper thinks step by step with a model of its own →
+// at the end, what it hands back wakes the talk line as an event. The game is a fake server that answers by method
+// name, and the models are fake ones that answer by script; the one that draws a draft uses the real sandbox.
+// Automatic logout connects the real Presence to h.agent.busy(); a restart builds another agent on the same data
+// directory.
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
@@ -29,8 +32,9 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts
 }
 
 /**
- * 一步“在想”的模型：放行（release）以前一直不回来；被停下（请求的 signal 中止）时像真的适配器那样抛 aborted。
- * then 是放行以后回的。
+ * A model that is "thinking" for a step: it doesn't return before it is let go (release); when stopped (the request's
+ * signal aborts) it throws aborted like a real adapter.
+ * then is what it answers once let go.
  */
 function held(then: () => GenerateResult = () => reply('')): { fn: (req: GenerateRequest) => Promise<GenerateResult>; release(): void; asked: Promise<void> } {
   let release!: () => void
@@ -48,7 +52,7 @@ function held(then: () => GenerateResult = () => reply('')): { fn: (req: Generat
   return { fn, release, asked: askedP }
 }
 
-/** 对话线第 n 次请求里，某个工具调用的结果。 */
+/** The result of a certain tool call in the talk line's n-th request. */
 function toolResult(h: AgentHarness, n: number, callId: string): string {
   const messages = h.talk.requests[n]!.messages
   const part = messages[messages.length - 1]!.content.find((p) => p.type === 'tool_result' && p.toolCallId === callId)
@@ -56,7 +60,7 @@ function toolResult(h: AgentHarness, n: number, callId: string): string {
   return part.content
 }
 
-/** 子思维第 n 次请求里，某个工具调用的结果。 */
+/** The result of a certain tool call in a helper's n-th request. */
 function helperResult(h: AgentHarness, n: number, callId: string): { content: string; isError: boolean } {
   const messages = h.helper!.requests[n]!.messages
   const part = messages[messages.length - 1]!.content.find((p) => p.type === 'tool_result' && p.toolCallId === callId)
@@ -68,20 +72,21 @@ describe('子思维：派出去、想完了交回', () => {
   it('对话线派一个出去：工具马上回编号，这一轮照常结束；子思维用自己的模型、提示词和清单一步步想，想完了交回的话全文作为事件叫醒对话线，不进游戏聊天', async (t) => {
     const h = setup(t)
     h.memory.set('仓库', '主仓库在 (100,64,200)')
-    // 交回的话很长：一个字都不能少
+    // What is handed back is long: not a character may be missing
     const answer = `结论：做 64 块钢板要 96 个钢锭（卷板机 3 锭出 2 板），主仓库里有 64 个，还差 32 个。\n${'明细：'.repeat(800)}`
     const first = held(() => reply('先看看身上', [{ id: 'k1', name: 'get_status' }]))
     h.helper!.enqueue(first.fn, reply(answer))
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'start_helper', input: { task: TASK } }]), reply('我让一部分心思去算了，回头告诉你。'))
     h.agent.handleEvent(chat('Steve', 'Alu 钢锭够做 64 块钢板吗'))
 
-    // 派出去以后对话线这一轮照常结束，子思维还在想
+    // After sending it off the talk line's turn ends as usual, while the helper is still thinking
     await waitFor('the talk turn ended', () => h.talk.requests.length === 2 && h.agent.talk.idle())
     assert.match(toolResult(h, 1, 'c1'), /^Helper h1 is thinking about it now \(at most 40 steps\)\. There is nothing to wait for: when it ends, what it wrote last comes to you whole, as an event that wakes you\. 1 of 3 helpers are thinking now\.$/)
     await first.asked
     assert.equal(h.agent.helpers.busy(), true)
 
-    // 它自己的上下文：子思维的提示词（带着她的记忆，只读）、子思维的清单、对话线写的任务
+    // Its own context: the helper's prompt (with her memory, read-only), the helper's list, the task the talk line
+    // wrote
     const req = h.helper!.requests[0]!
     assert.match(req.system, HELPER_SYSTEM)
     assert.match(req.system, /# 她的记忆（只读，两条线每一轮看到的就是这一份）\n.*主仓库在 \(100,64,200\)/)
@@ -90,7 +95,7 @@ describe('子思维：派出去、想完了交回', () => {
     const opening = req.messages[0]!.content[0]!
     assert.ok(opening.type === 'text' && opening.text.startsWith(`[交给你的事]（对话线写的）\n${TASK}\n\n[当前状态]（派你出去的那一刻）\n`), JSON.stringify(opening))
     assert.equal(req.messages.length, 1)
-    // 对话线的模型没被拿去想子思维的事（子思维有自己的模型）
+    // The talk line's model wasn't used to think about the helper's task (the helper has a model of its own)
     assert.ok(h.talk.requests.every((r) => !HELPER_SYSTEM.test(r.system)))
 
     first.release()
@@ -102,10 +107,11 @@ describe('子思维：派出去、想完了交回', () => {
     assert.match(seen, /\[谁在跟你说话\] 这一轮没有人跟你说话。/)
     await h.agent.whenIdle()
     assert.equal(h.agent.helpers.busy(), false)
-    // 内部的话：游戏里一句都没说
+    // Internal words: not a sentence was said in the game
     assert.deepEqual(h.game.said, [])
 
-    // 活动日志：每一步照两条线的格式记，带着它的编号；模型调用的账 purpose 是 helper
+    // Activity log: each step is recorded in the same format as the two lines', with its number; the purpose of its
+    // model calls is helper
     const mine = h.log.recent(0, 500).filter((e) => e.agent === 'helper')
     assert.ok(mine.length > 0 && mine.every((e) => e.helper === 'h1' && e.turn === undefined))
     assert.deepEqual(mine.filter((e) => e.kind === 'model_call').map((e) => [e.step, e.call?.purpose, e.call?.state]), [[1, 'helper', 'done'], [2, 'helper', 'done']])
@@ -115,7 +121,7 @@ describe('子思维：派出去、想完了交回', () => {
     const relay = mine.find((e) => e.kind === 'relay')!
     assert.deepEqual([relay.relay, relay.text.startsWith('子思维 h1 → 对话线（想完了）：结论：做 64 块钢板'), relay.detail], [{ type: 'helper', from: 'helper', to: 'talk' }, true, answer])
 
-    // 整个过程存了一份：面板看、helper_status 翻
+    // The whole course is saved: for the panel to show and helper_status to look through
     const record = h.helperStore.get('h1')!
     assert.deepEqual([record.status, record.steps, record.final, record.task, record.model], ['done', 2, answer, TASK, '子思维的模型'])
     assert.deepEqual(record.transcript.map((s) => [s.n, s.text, s.calls.map((c) => c.name)]), [[1, '先看看身上', ['get_status']], [2, answer, []]])
@@ -123,7 +129,7 @@ describe('子思维：派出去、想完了交回', () => {
     assert.deepEqual(record.usage, { inputTokens: 2000, outputTokens: 100 })
     assert.deepEqual(h.helperStore.state(), { nextId: 2, running: [] })
 
-    // 对话线翻得到：helper_status 给 id 就是全文；read_log 能只看这一个
+    // The talk line can look it up: helper_status with an id gives the full text; read_log can show just this one
     const status = (await lineCalls(h, 'talk', 'helper_status', { id: 'h1' })).content
     assert.match(status, /^h1 finished after 2 step\(s\) in \d+ s\.\nTask: /)
     assert.ok(status.includes(`Task: ${TASK}\nWhat it handed back:\n${answer}\nIts whole log: read_log with helper: "h1".`))
@@ -150,7 +156,7 @@ describe('子思维：派出去、想完了交回', () => {
     assert.equal(h.agent.helperOverview().running.length, 3)
     assert.equal(h.helperStore.state().nextId, 4)
 
-    // 一号想完了：空出一个位子
+    // Number one has finished: a place is free
     gates[0]!.release()
     await waitFor('h1 ended', () => h.agent.helperOverview().running.length === 2)
     assert.match(h.agent.helpers.access().start('算算还要多少铜'), /^Helper h4 is thinking about it now/)
@@ -158,7 +164,7 @@ describe('子思维：派出去、想完了交回', () => {
 })
 
 describe('子思维：只查不改', () => {
-  // 不能看图的模型：没有 view_area、view_image（和两条线一样）
+  // A model that can't see images: no view_area or view_image (as with the two lines)
   const OFFERED = [
     'worker_status', 'get_status', 'look_around', 'scan_area', 'inspect_block', 'find_blocks', 'list_containers', 'get_player_position',
     'list_designs', 'run_program', 'view_draft', 'find_item', 'find_recipes', 'find_in_storage', 'find_machines', 'find_quests', 'get_quest',
@@ -178,9 +184,10 @@ describe('子思维：只查不改', () => {
     for (const name of ['say', 'whisper', 'tell_worker', 'stop_work', 'start_helper', 'helper_status', 'remember', 'forget', 'set_reminder', 'set_base_method', 'todo', 'write_manual', 'publish_draft', 'delete_draft', 'go_to', 'start_routine', 'run_command']) {
       assert.equal(names.includes(name), false, name)
     }
-    // 每一个都是对话线也有的（它是对话线只查不改的那一部分）
+    // Each of them is one the talk line has too (it is the part of the talk line's that only looks up and changes
+    // nothing)
     for (const tool of HELPER_TOOLS) assert.ok(TALK_TOOLS.includes(tool), tool.name)
-    // run_program 后面的库函数索引和对话线一样只有只查不动的
+    // The library index after run_program has only functions that just look things up, like the talk line's
     const run = h.helper!.requests[0]!.tools.find((tool) => tool.name === 'run_program')!.description
     assert.equal(run.includes('haul_items'), false)
     assert.ok(run.includes('- read_log '))
@@ -214,7 +221,7 @@ describe('子思维：只查不改', () => {
       ['set_home', { name: 'base' }],
     ]
     h.helper!.enqueue(
-      // 画一张草稿（设计建筑就是这样画的）
+      // Drawing a draft (which is how buildings are designed)
       reply('', [{ id: 'd1', name: 'run_program', input: { code: `blueprint(2, 1, 1).fill(0, 0, 0, 1, 0, 0, 'minecraft:planks').save('hut')\nreturn 'ok'` } }]),
       reply('', tried.map(([name, input], n) => ({ id: `x${n}`, name, input }))),
       reply('', [
@@ -240,14 +247,16 @@ describe('子思维：只查不改', () => {
     assert.equal(helperResult(h, 3, 'q1').isError, false)
     assert.equal(helperResult(h, 3, 'q2').isError, false)
 
-    // 什么都没变：记忆、提醒、清单、手册、草稿；游戏里没说话、没开任务、没发指令、没传图纸；也没有再派出一个
+    // Nothing changed: memory, reminders, list, manuals, drafts; in the game nothing was said, no task started, no
+    // command sent, no blueprint uploaded; and no other helper was sent off
     assert.deepEqual(h.memory.list().map((n) => n.key), ['仓库'])
     assert.deepEqual([h.reminders, h.todo.list()], [[], []])
     assert.equal(h.manuals.list().some((m) => m.name === 'plates'), false)
     assert.ok(design.drafts.get('hut'))
     for (const method of ['bot.chat', 'task.start', 'task.cancel', 'bot.command', 'blueprint.put']) assert.deepEqual(h.game.callsOf(method), [], method)
     assert.deepEqual([h.agent.helperOverview().running, h.helperStore.state().nextId], [[], 2])
-    // 干活线、对话线照样不能把它们当自己的：干活线调派子思维的工具被告知那是对话线的
+    // The work line and the talk line can't take them for their own either: the work line calling the tool for
+    // sending off helpers is told that it is the talk line's
     const worker = await lineCalls(h, 'work', 'start_helper', { task: '帮我查查' })
     assert.deepEqual([worker.isError, worker.content], [true, 'Not done: "start_helper" is the talk line\'s tool for sending helpers off to think; you are the worker. To tell the talk line something, use report.'])
   })
@@ -273,11 +282,12 @@ describe('子思维：怎么结束', () => {
     assert.ok(seen.includes('  它交回的话（原样，只有你看得到）：\n结论：钢锭 64 个，还差 32 个；配方没查完。'))
     const record = h.helperStore.get('h1')!
     assert.deepEqual([record.status, record.steps, record.transcript.at(-1)!.final], ['limit', 4, true])
-    // 活动日志里也看得出哪一步是收尾（和两条线到了上限以后那一步一样标着）
+    // The activity log also shows which step was the wrap-up (marked like the step the two lines get after their
+    // limit)
     const calls = h.log.recent(0, 500).filter((e) => e.agent === 'helper' && e.kind === 'model_call')
     assert.deepEqual(calls.map((e) => [e.step, e.call?.final === true]), [[1, false], [2, false], [3, false], [4, true]])
     assert.match(calls.at(-1)!.text, /^第 4 步（收尾）：/)
-    // 不能调工具的那一步要的工具没有执行
+    // The tools asked for in the step without tools weren't run
     assert.equal(h.log.recent(0, 500).some((e) => e.kind === 'tool_call' && e.who === 'find_recipes'), false)
   })
 
@@ -293,16 +303,17 @@ describe('子思维：怎么结束', () => {
     h.agent.handleEvent(chat('Steve', 'Alu 不用算了'))
     await waitFor('the talk line saw the stop result', () => h.talk.requests.length >= 4)
     assert.equal(toolResult(h, 3, 'c2'), 'Stopping h1. What it has so far comes to you as an event once it has stopped.')
-    // 停下的事件可能接在对话线这一轮的工具结果后面，也可能另叫醒它一轮：哪一次请求里有它都行
+    // The event that it was stopped may follow the tool results of the talk line's current turn or wake it for
+    // another: any request that has it will do
     const at = await waitFor('the helper event reached the talk line', () => h.talk.requests.findIndex((_, n) => n >= 3 && h.talk.lastUserText(n).includes('子思维 h1 被停下了')) + 1)
     const seen = h.talk.lastUserText(at - 1)
     assert.match(seen, /你派出去的子思维 h1 被停下了（1 步，\d+ 秒）。对话线用 helper_status 停的（停在第 1 步）。下面是它被停下前最后写的话，不一定是结论。\n/)
     assert.ok(seen.includes('  它最后写下的话（原样，只有你看得到）：\n钢锭在主仓库，有 64 个；正在算钢板。'))
-    // 想到一半被打断的那一步：日志里是被叫停，不是出错
+    // The step that was interrupted while thinking: in the log it was halted, not an error
     const calls = h.log.recent(0, 500).filter((e) => e.agent === 'helper' && e.kind === 'model_call')
     assert.deepEqual(calls.map((e) => [e.step, e.call?.state, e.isError === true]), [[1, 'done', false], [2, 'halted', false]])
     assert.equal(h.helperStore.get('h1')!.status, 'stopped')
-    // 再停一次：如实说它已经不在想了
+    // Stopping it again: says truthfully that it isn't thinking any more
     assert.equal(h.agent.helpers.access().status('h1', true), 'h1 is not thinking any more: it was stopped.')
     assert.equal(h.agent.helpers.access().status('h9', true), 'There is no helper h9.')
   })
@@ -313,11 +324,11 @@ describe('子思维：怎么结束', () => {
     h.helper!.enqueue(reply('钢锭在主仓库，查到一半。', [{ name: 'get_status' }]), second.fn)
     h.agent.helpers.access().start(TASK)
     await second.asked
-    // 对话线的 stop_work：身体和干活线停了，它自己派的子思维不停
+    // The talk line's stop_work: the body and the work line stop, and the helper it sent off itself doesn't
     const byTalk = await lineCalls(h, 'talk', 'stop_work', { reason: '先别干了' })
     assert.match(byTalk.content, /^Stopped\. /)
     assert.deepEqual([h.agent.helpers.busy(), h.agent.helperOverview().running.map((r) => r.id)], [true, ['h1']])
-    // 面板上的总停止：连子思维一起停
+    // The full stop on the panel: stops helpers too
     const before = h.talk.requests.length
     const res = await h.agent.stopWork('主人在面板上点了“全部停下”', 'panel')
     assert.deepEqual(res.helpers, ['h1'])
@@ -340,7 +351,7 @@ describe('子思维：怎么结束', () => {
     h.helper!.enqueue(llmDown('auth'))
     h.agent.helpers.access().start('任务二')
     await waitFor('h2 ended', () => h.helperStore.get('h2') !== undefined)
-    // 第一步回来时今天的用量已经过了上限：下一步不再想
+    // When the first step returns, today's usage is over the limit: no next step
     h.helper!.enqueue(() => {
       h.usedTokens.value = 60_000
       return reply('钢锭 64 个', [{ name: 'get_status' }])
@@ -355,7 +366,8 @@ describe('子思维：怎么结束', () => {
     assert.equal(h.helperStore.get('h1')!.note, '模型接口说上下文太长了（它在第 2 步），子思维不压缩历史，就停在这里。下面是它之前最后写的话。')
     assert.equal(h.helperStore.get('h2')!.note, '模型接口出错（auth (HTTP 401): scripted auth failure），它停在第 1 步。')
     assert.equal(h.helperStore.get('h3')!.note, '今天的模型用量到了上限（50000 token，两条线和子思维合计），它停在第 1 步。下面是它之前最后写的话。')
-    // 每个都交回了对话线（它这时也想不了：额度用完了，事件留作背景，下次醒来看得到）
+    // Each was handed back to the talk line (which can't think now either: the allowance is used up, and the events
+    // stay as background it sees the next time it wakes)
     const ended = h.log.recent(0, 500).filter((e) => e.kind === 'relay' && e.relay?.type === 'helper')
     assert.deepEqual(ended.map((e) => [e.helper, e.isError === true]), [['h1', true], ['h2', true], ['h3', true]])
   })
@@ -474,7 +486,7 @@ describe('子思维：大脑重启', () => {
     await h.agent.stop()
     const kept = h.helperStore.state()
     assert.deepEqual([kept.nextId, kept.running.map((r) => r.id)], [3, ['h1', 'h2']])
-    // 面板上看得到它们没想完，想到的那几步也在
+    // The panel shows that they hadn't finished, with the steps they had got to
     assert.equal(h.helperStore.get('h1')!.status, 'interrupted')
 
     const h2 = h.restart()
@@ -484,11 +496,11 @@ describe('子思维：大脑重启', () => {
     const seen = h.talk.lastUserText(0)
     assert.match(seen, /你派出去的子思维 h1 没想完：大脑重启了，它想到的都没了（\d 步，\d+ 秒）。要的话重新派一个。\n {2}交给它的事（你当时写的）：主人 Steve/)
     assert.match(seen, /你派出去的子思维 h2 没想完：大脑重启了，它想到的都没了/)
-    // 编号接着数：下一个是 h3，不会和日志里的 h1、h2 重号
+    // Numbering continues: the next is h3 and doesn't repeat h1 and h2 in the log
     assert.deepEqual(h2.helperStore.state(), { nextId: 3, running: [] })
     await h2.agent.stop()
 
-    // 被强杀：只有那个小文件，没有收尾时存的记录
+    // Killed: there is only that small file, without the record saved at the end
     const store = new HelperStore(h.dir)
     store.saveState({ nextId: 9, running: [{ id: 'h8', task: '旧的任务', startedAt: Date.now() - 60_000, steps: 5, updatedAt: Date.now() - 30_000 }] })
     const before = h.talk.requests.length

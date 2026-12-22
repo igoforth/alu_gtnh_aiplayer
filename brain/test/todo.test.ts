@@ -1,7 +1,10 @@
-// 工作清单（store/todo.ts、tools/todo.ts、agent/lines.ts 里叫醒干活线的那一段）：主人一次交代了一串事，
-// “还要做什么”记在一张两条线都能看、都能改的清单上，不只留在对话历史里。
-// 入口是整个 agent（h.agent）：模型调工具 todo、每一轮的“当前状态”、干活线停下来以后被叫醒；自动下线用真的 Presence 接上 h.agent.busy()。
-// 面板接口（/api/todo）在 panel.test.ts。
+// The to-do list (store/todo.ts, tools/todo.ts, and the part of agent/lines.ts that wakes the work line): when the
+// owner asks for a series of things at once,
+// "what is still to be done" is kept on a list that both lines can see and change instead of only in the conversation
+// history.
+// The entry is the whole agent (h.agent): the model calls the tool todo, each turn's "current state", the work line
+// being woken after it stopped; automatic logout connects the real Presence to h.agent.busy().
+// The panel API (/api/todo) is in panel.test.ts.
 
 import assert from 'node:assert/strict'
 import type { AgentEvent } from '../src/agent/events.ts'
@@ -13,7 +16,7 @@ import { chat, lineCalls, makeAgent, reply, taskEnded, told } from './agent-harn
 import type { AgentHarness, MakeAgentOptions } from './agent-harness.ts'
 import { sleep, waitFor } from './helpers.ts'
 
-/** 大脑的钟：2025-01-15 22:30（本地时间）起，测试自己往前拨。 */
+/** The brain's clock: from 2025-01-15 22:30 (local time), moved forward by the tests. */
 const T0 = new Date(2025, 0, 15, 22, 30).getTime()
 const MIN = 60_000
 
@@ -27,7 +30,7 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts
   return { h, clock }
 }
 
-/** 一次请求的“当前状态”里，工作清单那几行（到 Real time 为止）；没有就是 undefined。 */
+/** The lines of the to-do list in the "current state" of a request (up to Real time); undefined when there are none. */
 function listInState(text: string): string[] | undefined {
   const lines = text.split('\n')
   const start = lines.findIndex((l) => l.startsWith('To-do list (todo;'))
@@ -36,14 +39,14 @@ function listInState(text: string): string[] | undefined {
   return lines.slice(start, end)
 }
 
-/** 干活线因为清单被叫醒的那几次：每次那一轮开头看到的那句话。 */
+/** The times the work line was woken because of the list: the sentence seen at the start of each of those turns. */
 function nudges(h: AgentHarness): string[] {
   return h.llm.requests.map((_, i) => h.llm.lastUserText(i)).flatMap((text) => text.split('\n').filter((l) => l.includes('[系统] 你停下来了')).map((l) => l.replace(/^\[[\d:]+\] /, '')))
 }
 
 describe('工作清单：两条线写、看', () => {
   it('对话线加的、干活线改的是同一张；改的结果写明改了什么、只列动过的那几条，不带参数是整张；两条线头一次看到的“当前状态”里都列着没做完的、在等人的和最近做完的', async (t) => {
-    // 叫醒干活线的那一段这里不看：等得够久，测试期间不会发生
+    // Waking the work line isn't looked at here: the wait is long enough that it doesn't happen during the test
     const { h, clock } = setup(t, { timing: { todoNudgeMs: 600_000 } })
     const added = await lineCalls(h, 'talk', 'todo', {
       add: [{ text: '把东边箱子里的钢锭搬进仓库' }, { text: '修二号高炉', note: '主人说不急' }, { text: '挖完北边的矿洞' }],
@@ -64,7 +67,7 @@ describe('工作清单：两条线写、看', () => {
       '- #3 not done: 挖完北边的矿洞 (the talk line, 22:30) — note: 矿洞口有岩浆',
       'The list now: 1 not done, 1 waiting, 1 done.',
     ])
-    // 存下的是谁写的、谁改的
+    // Who wrote and who changed it is stored
     assert.deepEqual(
       h.todo.list().map((i) => [i.id, i.state, i.by, i.changedBy ?? null]),
       [
@@ -73,7 +76,7 @@ describe('工作清单：两条线写、看', () => {
         [3, 'open', 'talk', 'work'],
       ],
     )
-    // 不带参数：就是看
+    // Without arguments: just looking
     clock.t += MIN
     const looked = await lineCalls(h, 'talk', 'todo', {})
     assert.deepEqual(looked.content.split('\n'), [
@@ -83,7 +86,8 @@ describe('工作清单：两条线写、看', () => {
       'Done (latest first):',
       '- #1 done 22:32: 把东边箱子里的钢锭搬进仓库',
     ])
-    // 状态里：对话线上回看过这三条，干活线后来都改了，列改了的；干活线的都是自己改的、结果里看过了，不再列
+    // In the state: the talk line saw all three last time and the work line changed them since, so the changed ones
+    // are listed; the work line's were all changed by itself and seen in results, so they aren't listed again
     const head = 'To-do list (todo; the same list for both lines and your owner): not done 1 (#3), waiting 1 (#2), done 1'
     assert.deepEqual(listInState(h.talk.lastUserText(h.talk.requests.length - 2)), [
       head,
@@ -96,12 +100,13 @@ describe('工作清单：两条线写、看', () => {
     h.agent.handleEvent(told('高炉的事先放着'))
     await h.agent.whenIdle()
     assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), nothing)
-    // 主人在面板上删了一条：说哪一条没有了
+    // The owner deleted one on the panel: says which one is gone
     h.todo.apply({ change: [{ id: 3, remove: true }] }, 'owner', clock.t)
     h.agent.handleEvent(told('还有别的吗'))
     await h.agent.whenIdle()
     assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), [head.replace('not done 1 (#3)', 'not done 0'), 'No longer on it: #3'])
-    // 重启、历史清空以后这段对话里没有了：从头给整张
+    // After a restart or with the history cleared it isn't in this conversation any more: the whole list is given
+    // again
     h.history.clear()
     h.agent.handleEvent(told('接着干'))
     await h.agent.whenIdle()
@@ -120,7 +125,7 @@ describe('工作清单：两条线写、看', () => {
     assert.equal(refused.isError, true)
     assert.equal(refused.content, 'Nothing was changed: #2: "waiting" needs waitingFor: who or what it waits for. #9 is not on the list.')
     assert.deepEqual(h.todo.list().map((i) => i.state), ['open', 'open'])
-    // 一条一条做完：做完的第 21 条进来时，最早做完的那条清掉
+    // Done one by one: when the 21st done item comes in, the one done first is cleared
     const many = Array.from({ length: TODO_DONE_KEPT }, (_, i) => ({ text: `第 ${i + 3} 件` }))
     await lineCalls(h, 'work', 'todo', { add: many })
     for (let id = 1; id <= TODO_DONE_KEPT; id++) {
@@ -134,7 +139,7 @@ describe('工作清单：两条线写、看', () => {
       h.todo.list().filter((i) => i.state === 'done').map((i) => i.id),
       Array.from({ length: TODO_DONE_KEPT }, (_, i) => i + 2),
     )
-    // 做完的重新打开
+    // Reopening one that is done
     const reopened = await lineCalls(h, 'talk', 'todo', { change: [{ id: 21, state: 'open' }] })
     assert.equal(reopened.content.split('\n')[0], 'Changed: #21 reopened.')
     assert.equal(h.todo.list().find((i) => i.id === 21)?.doneAt, undefined)
@@ -172,7 +177,10 @@ describe('工作清单：提示词', () => {
 })
 
 describe('工作清单：自动下线', () => {
-  /** 一个只有它自己在线、什么任务都没有的服务器上的 Presence，“手上有没有事”问的是真的两条线。 */
+  /**
+   * A Presence on a server where it is alone and without tasks, with "is there anything to do" asked of the two real
+   * lines.
+   */
   function presenceOf(h: AgentHarness) {
     const world = { now: 0, away: false, calls: [] as string[], onInfo: undefined as (() => void) | undefined }
     const presence = new Presence({
@@ -255,7 +263,8 @@ describe('工作清单：自动下线', () => {
     const p = presenceOf(h)
     await p.presence.onReady()
     await p.after(0)
-    // 满 5 分钟要下线了，下线前问服务器上有谁的那一刻，主人在面板上加了一件
+    // The 5 minutes are up and it is about to go offline; at the moment it asks the server who is there, the owner
+    // adds an item on the panel
     p.world.onInfo = () => h.todo.apply({ add: [{ text: '修二号高炉' }] }, 'owner', T0)
     await p.after(5)
     assert.deepEqual([p.world.calls, p.world.away], [[], false])
@@ -321,7 +330,8 @@ describe('工作清单：干活线停下来以后被叫醒', () => {
   it('对话线正在想的时候清单变了：先不叫，等它想完（它可能正要把事交过来）', async (t) => {
     const { h } = setup(t)
     let answer: ((r: ReturnType<typeof reply>) => void) | undefined
-    // 一次不回来的模型调用：测试放行；测试失败收尾（stop）时被打断，和真的模型客户端一样以 aborted 失败
+    // A model call that doesn't return: the test lets it go; when a failing test wraps up (stop) it is interrupted
+    // and fails with aborted like the real model client
     h.talk.enqueue(
       (req) =>
         new Promise((resolve, reject) => {
@@ -347,7 +357,8 @@ describe('工作清单：干活线停下来以后被叫醒', () => {
     await waitFor('woken by the list after the restart', () => nudges(again).length === 1)
     assert.equal(nudges(again)[0], '[系统] 你停下来了（身体上没有在跑或排着的任务、没有例程、也没有在等的回答），工作清单上还有 1 件没做完、也没标成在等人：#1 修二号高炉')
     await again.agent.whenIdle()
-    // 它下线了：被叫醒那一轮看到自己不在线，之后清单再变也不叫
+    // It is offline: the turn for which it was woken sees that it isn't online, and changes to the list don't wake it
+    // after that
     again.game.online = false
     again.agent.handleEvent(told('看看还在不在'))
     await waitFor('the turn after going offline', () => again.llm.requests.length >= 2)
@@ -363,19 +374,20 @@ describe('工作清单：干活线停下来以后被叫醒', () => {
     await waitFor('woken by the list', () => nudges(h).length === 1)
     await h.agent.whenIdle()
     await h.agent.stopWork('先别干了', 'panel')
-    // 叫停时正在收尾的那一轮：它是为叫停以前就来的事走的
+    // The turn that was finishing when it was halted: it ran for something that came before the halt
     ;(h.agent as unknown as { workEnded(triggers: AgentEvent[]): void }).workEnded([told('拆掉那台旧机器', [], T0 - 60_000)])
     h.todo.apply({ add: [{ text: '补火把' }] }, 'owner', T0)
     await sleep(200)
     assert.equal(nudges(h).length, 1)
-    // 大脑重启：还是叫停着
+    // The brain restarts: still halted
     await h.agent.stop()
     const again = h.restart({ timing: {} })
     t.onTestFinished(() => again.agent.stop())
     await sleep(300)
-    // 重启前后用的是同一个假模型：数的还是重启前那一次
+    // The same fake model is used before and after the restart: this still counts the one from before
     assert.equal(nudges(again).length, 1)
-    // 交来新的事，它走完这一轮：解开，清单上没做的再叫醒它
+    // Something new is handed over, and it finishes that turn: the halt is over, and open items on the list wake it
+    // again
     again.agent.handleEvent(told('接着干吧'))
     await waitFor('woken by the list after new work', () => nudges(again).length === 2)
   })
@@ -399,7 +411,7 @@ describe('工作清单：干活线停下来以后被叫醒', () => {
     h.llm.auto = (seen) => {
       if (!seen.includes('[系统] 你停下来了')) return
       times.push(performance.now())
-      h.agent.handleEvent(chat('Steve', '今天天气真好')) // 无关的公屏闲聊不会把退避打回第一档
+      h.agent.handleEvent(chat('Steve', '今天天气真好')) // unrelated small talk in public chat doesn't put the backoff back to its first step
       return reply('', [{ name: 'todo', input: times.length < 9 ? { add: [{ text: '再检查仓库' }] } : { change: h.todo.list().map(i => ({ id: i.id, waitingFor: '仓库钥匙' })) } }])
     }
     h.todo.apply({ add: [{ text: '修二号高炉' }] }, 'owner', T0)
@@ -411,29 +423,30 @@ describe('工作清单：干活线停下来以后被叫醒', () => {
 
   it('不叫醒的时候：只剩在等人的；身体上还有任务在跑；它提了问在等回答；被叫停了（等有新的事交给它为止）', async (t) => {
     const { h } = setup(t)
-    // 只剩在等人的
+    // Only what waits for someone is left
     h.todo.apply({ add: [{ text: '修二号高炉' }] }, 'owner', T0)
     h.todo.apply({ change: [{ id: 1, waitingFor: 'Steve 把钥匙给我' }] }, 'owner', T0)
     await sleep(200)
     assert.equal(h.llm.requests.length, 0)
-    // 身体上有任务在跑（不是它这一轮开的，大脑没盯着）
+    // A task is running on the body (not started in its turn, and the brain isn't watching it)
     h.game.handlers['task.list'] = () => ({ active: { id: 't7', type: 'goto', state: 'running' }, queue: [], recent: [] })
     h.todo.apply({ add: [{ text: '挖完北边的矿洞' }] }, 'owner', T0)
     await sleep(200)
     assert.equal(h.llm.requests.length, 0)
     h.game.handlers['task.list'] = () => ({ active: null, queue: [], recent: [] })
-    // 它提了问、在等对话线的回答
+    // It asked a question and is waiting for the talk line's answer
     h.llm.enqueue(reply('', [{ name: 'report', input: { text: '矿洞从哪边挖？', question: true } }]), reply(''))
     h.agent.handleEvent(told('看看矿洞'))
     await waitFor('the question reached the talk line', () => h.talk.requests.length >= 1)
     await h.agent.whenIdle()
     await sleep(200)
     assert.deepEqual([h.llm.requests.length, nudges(h)], [2, []])
-    // 回答到了（对话线带话过去）：它走完这一轮停下，清单上还有没做的，叫醒它
+    // The answer is there (the talk line passed it on): it finishes this turn and stops, the list still has open
+    // items, so it is woken
     await lineCalls(h, 'talk', 'tell_worker', { text: '从西边挖' })
     await waitFor('woken by the list after the answer', () => nudges(h).length === 1)
     await h.agent.whenIdle()
-    // 被叫停：之后清单再变也不叫，等有新的事交给它
+    // Halted: changes to the list don't wake it after that until something new is handed over
     await h.agent.stopWork('先别干了', 'panel')
     const before = h.llm.requests.length
     h.todo.apply({ add: [{ text: '补火把' }] }, 'owner', T0)

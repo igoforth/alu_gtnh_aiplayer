@@ -1,6 +1,8 @@
-// 真模型试一试（不是自动测试，不在 npm test 里）：对话线写的字只给面板，游戏里说话要用 say。
-// 用法：node test/eval-talk-channels.ts <配置文件> <服务商 id> [模型 id] [每种重复几次]
-// 拿配置里那个服务商的真模型当对话线，游戏是假的；看它在几种叫醒方式下有没有在游戏里说话、说了什么、写了什么。
+// Trying it with a real model (not an automatic test and not part of npm test): what the talk line writes is only for
+// the panel, and speaking in the game takes say.
+// Usage: node test/eval-talk-channels.ts <config file> <provider id> [model id] [repetitions of each kind]
+// Takes the real model of that provider in the config as the talk line with a fake game, and looks at whether it
+// speaks in the game for several ways of being woken, what it says and what it writes.
 import fs from 'node:fs'
 import { createClient } from '../src/llm/index.ts'
 import type { LlmClient } from '../src/llm/index.ts'

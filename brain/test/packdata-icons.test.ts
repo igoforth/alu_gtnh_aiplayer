@@ -1,6 +1,8 @@
-// 物品图标的图集（src/packdata/icons.ts）：哪样东西的图标是第几个。
-// 图标的编号就是物品表里的行号，而物品表每次整套导出行数和顺序都会变一点——
-// 图集和物品表不是同一次导出的话，每个图标都会错位，所以对不上时宁可当没有图标。
+// The atlas of item icons (src/packdata/icons.ts): which item has which icon.
+// An icon's number is the line number in the item table, whose lines change a little in number and order with every
+// full export.
+// When the atlas and the item table aren't from the same export every icon would be off, so when they don't match it
+// is better to have no icons at all.
 
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -20,7 +22,7 @@ const ITEMS = [
 ]
 const sha1Of = (items: { id: string; meta: number }[]): string => crypto.createHash('sha1').update(items.map((i) => `${i.id}/${i.meta}\n`).join('')).digest('hex')
 
-/** 在临时目录里摆一份 packdata：items.jsonl 和 icons/（说明文件加一张假的图）。 */
+/** Sets up packdata in a temporary directory: items.jsonl and icons/ (the manifest and a fake image). */
 function pack(t: { onTestFinished(fn: () => void): void }, manifest: Record<string, unknown> = {}, opts: { items?: typeof ITEMS; sheet?: boolean } = {}): { dir: string; logs: string[] } {
   const tmp = tmpDir()
   t.onTestFinished(tmp.cleanup)
@@ -45,11 +47,11 @@ describe('物品图标：哪样东西是第几个', () => {
 
   it('按 id/meta 找不到时：用这个 id 的 meta 0 那一行（磨损了的工具），再没有用不限 meta 的那一行，再没有用它的头一行；表里压根没有的没有图标', (t) => {
     const icons = loadItemIcons(pack(t).dir)!
-    // 用掉了 37 点耐久的石头工具：表里只有 meta 0 的那一行
+    // A stone tool with 37 durability used: the table has only the line for meta 0
     assert.equal(icons.indexOf('minecraft:stone', 37), 0)
-    // 背包里的工具带着具体的 meta，物品表里只有“任何 meta”的那一行
+    // A tool in the inventory has a definite meta, and the item table only a line for "any meta"
     assert.equal(icons.indexOf('mod:tool', 3), 4)
-    // 宝石只有 meta 7 这一行：别的 meta 用它
+    // The gem only has a line for meta 7: other metas use it
     assert.equal(icons.indexOf('mod:gem', 2), 5)
     assert.equal(icons.indexOf('othermod:thing', 0), undefined)
   })
@@ -83,7 +85,7 @@ describe('物品图标：和物品表对不上时宁可没有', () => {
     fs.writeFileSync(path.join(broken.dir, 'icons', 'icons.json'), '{not json')
     assert.equal(loadItemIcons(broken.dir, (m) => broken.logs.push(m)), undefined)
     assert.match(broken.logs.join('\n'), /The item icons cannot be used/)
-    // 说明文件点到 icons 目录外面的文件：不认
+    // The manifest names a file outside the icons directory: not accepted
     assert.equal(loadItemIcons(pack(t, { files: ['../items.jsonl'] }).dir), undefined)
   })
 

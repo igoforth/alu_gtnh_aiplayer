@@ -1,15 +1,19 @@
-// 一本极小的“游戏内指南”：照真实的 GuideNH 指南包抄的形状（assets/<书>/guidenh/_<语言>/<页>.md，每页开头几行 YAML）。
-// 测试把它打成一个指南包，拿 tools/make-packdata.py guide 生成 guide.jsonl，再让大脑去读：生成器和大脑之间的文件约定是真的走了一遍。
-// 旁边另写几样小资料（物品表、一条带流体的配方、一个任务），指南里的物品、流体、任务的名字从它们来。
+// A tiny "in-game guide" in the shape of the real GuideNH guide pack (assets/<book>/guidenh/_<language>/<page>.md,
+// each page starting with a few lines of YAML).
+// The tests pack it into a guide pack, make guide.jsonl with tools/make-packdata.py guide, and have the brain read
+// it: the file agreement between generator and brain is really exercised.
+// A few small pieces of other data are written alongside (item table, a recipe with a fluid, a quest), from which the
+// guide gets the names of items, fluids and quests.
 //
-// 两本书：
-//   gregtech   index.md（中英都有）
-//              ├ power/cable.md（中英都有）
-//              └ multiblocks/multiblocks_index.md（中英都有）
-//                  ├ multiblocks/lv/electric_blast_furnace.md（只有中文，讲工业高炉 1000 和白铜线圈方块）
-//                  ├ multiblocks/hv/vacuum_freezer.md（只有中文，讲真空冷冻机 1002；这一页很长）
-//                  └ multiblocks/vacuum_freezer.md（只有英文，讲的也是 1002）
-//   changelog  index.md（中英都有，只有这一页）
+// Two books:
+//   gregtech   index.md (Chinese and English)
+//              ├ power/cable.md (Chinese and English)
+//              └ multiblocks/multiblocks_index.md (Chinese and English)
+//                  ├ multiblocks/lv/electric_blast_furnace.md (Chinese only, about the electric blast furnace 1000
+//                  and cupronickel coil blocks)
+//                  ├ multiblocks/hv/vacuum_freezer.md (Chinese only, about the vacuum freezer 1002; a very long page)
+//                  └ multiblocks/vacuum_freezer.md (English only, also about 1002)
+//   changelog  index.md (Chinese and English, its only page)
 
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -22,7 +26,7 @@ const NEI = 'NotEnoughItems:neiFluidDisplay'
 
 export const VF = { id: M, meta: 1002 }
 export const EBF = { id: M, meta: 1000 }
-/** 任务 531 在指南里的写法：它的 UUID 的 base64。 */
+/** How the guide writes quest 531: its UUID in base64. */
 export const QUEST_531 = 'AAAAAAAAAAAAAAAAAAAFMQ=='
 
 export const GUIDE_ITEMS = [
@@ -35,11 +39,14 @@ export const GUIDE_ITEMS = [
   { id: 'gregtech:gt.metaitem.01', meta: 17305, name: '钢板', en: 'Steel Plate' },
   { id: 'minecraft:furnace', meta: 0, name: '熔炉', en: 'Furnace' },
   { id: 'minecraft:dirt', meta: 0, name: '泥土', en: 'Dirt' },
-  // NEI 给流体造的“流体展示”物品
+  // The "fluid display" item NEI makes for a fluid
   { id: NEI, meta: 7, name: '液氧', en: 'Liquid Oxygen' },
 ]
 
-/** 真空冷冻机那一页末尾的一长段：四十条差不多的话，让这一页比一次读得完的长。 */
+/**
+ * A long passage at the end of the vacuum freezer page: forty similar sentences that make the page longer than what
+ * is read at a time.
+ */
 const TROUBLE = Array.from({ length: 40 }, (_, n) => `- 第 ${n + 1} 条：检查能源仓、维护仓和输入输出总线有没有装反，再数一数防冻机械方块够不够 16 个。`).join('\n')
 
 const page = (head: string, body: string): string => `---\n${head.trim()}\n---\n\n${body.trim()}\n`
@@ -172,15 +179,20 @@ ${TROUBLE}`,
   'changelog/_en_us/index.md': page(`navigation:\n  title: What's New`, `# What's New\n\nThe wait is over, <PlayerName />.`),
 }
 
-/** 这台机器上有没有 python3（生成器是 Python 写的；没有就跳过要用它的测试）。 */
+/**
+ * Whether this machine has python3 (the generator is written in Python; without it the tests that need it are
+ * skipped).
+ */
 export function pythonMissing(): string | false {
   const probe = spawnSync('python3', ['--version'], { encoding: 'utf8' })
   return probe.error || probe.status !== 0 ? 'python3 is not available, so tools/make-packdata.py cannot run' : false
 }
 
 /**
- * 在 dir 里做出一份带指南的本地资料：把上面那些页打成指南包，用 tools/make-packdata.py guide 生成 guide.jsonl；
- * 再写物品表、一条用到液氧的配方（流体表从配方册来）、一个任务。opts.guide 为 false 时不生成指南（看“没有这份资料”时用）。
+ * Makes local packdata with a guide in dir: packs the pages above into a guide pack and makes guide.jsonl with
+ * tools/make-packdata.py guide;
+ * then writes an item table, a recipe that uses liquid oxygen (the fluid table comes from the recipe book) and a
+ * quest. With opts.guide false no guide is made (for looking at "this data isn't there").
  */
 export function buildGuidePackdata(dir: string, opts: { guide?: boolean } = {}): string {
   const packdata = path.join(dir, 'packdata')

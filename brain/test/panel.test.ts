@@ -46,16 +46,20 @@ const skinValue = (hash: string, timestamp = 1) =>
   Buffer.from(JSON.stringify({ timestamp, profileName: 'Notch', textures: { SKIN: { url: `http://textures.minecraft.net/texture/${hash}` } } })).toString('base64')
 
 /**
- * lines：给了就接上真的两条线（agent-harness 的 makeAgent 造的：真的 Lines、两份历史、假的游戏和假的模型），
- * 不给就是只记下收到什么的桩。
+ * lines: with it the two real lines are connected (made by agent-harness's makeAgent: real Lines, two histories, a
+ * fake game and fake models);
+ * without it there is a stub that only notes what it received.
  */
 const PANEL_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'panel-export')
 
 async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtlas; structures?: StructureBook; guide?: GuideBook; tooltips?: TooltipTable; log?: ActivityLog; dir?: { dir: string; cleanup(): void }; lines?: AgentHarness; icons?: ItemIcons; packdata?: PackData; planner?: PlannerWorkspace; skinPictures?: SkinPictures } = {}) {
-  /** 查皮肤时 Mojang 假装回的（按小写账号名）；没写的账号是 no_account。 */
+  /**
+   * What Mojang pretends to answer when a skin is looked up (by account name in lower case); accounts not listed are
+   * no_account.
+   */
   const skins: Record<string, SkinLookup> = {}
   const looked: string[] = []
-  /** bridge 连没连上（面板看的是这个，不是假游戏的 connected）。 */
+  /** Whether the bridge is connected (this is what the panel looks at, not the fake game's connected). */
   const link = { state: 'connected' }
   const tmp = opts.dir ?? (opts.lines ? { dir: opts.lines.dir, cleanup: opts.lines.cleanup } : tmpDir())
   const config = new ConfigStore(tmp.dir, overridesFromEnv(env))
@@ -69,7 +73,7 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
   const pictures = new PictureStore(tmp.dir)
   const events: AgentEvent[] = []
   const tested: ProviderConfig[] = []
-  /** 拉模型列表时问的是哪一家；remote.result 是这家接口假装回的。 */
+  /** Which provider was asked when fetching the model list; remote.result is what its API pretends to answer. */
   const asked: ProviderConfig[] = []
   const remote: { result: RemoteModelsResult } = { result: { ok: true, models: [] } }
   let expectedCancels = 0
@@ -91,12 +95,13 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
     ...(opts.structures ? { structures: opts.structures } : {}),
     ...(opts.guide ? { guide: opts.guide } : {}),
     ...(opts.tooltips ? { tooltips: opts.tooltips } : {}),
-    // 基地的做法：存在同一个数据目录里；查对一条记录用的配方册给了才有
+    // Base methods: stored in the same data directory; the recipe book for checking entries is there only when given
     methods: new MethodStore(tmp.dir),
-    // 工作清单：接上真的两条线时用它们那一份（面板上改了，干活线那边看得到）
+    // To-do list: with the two real lines connected, use theirs (so that what is changed on the panel is seen by the
+    // work line)
     todo: opts.lines?.todo ?? new TodoStore(tmp.dir),
     methodsEnv: () => ({ book: opts.packdata?.recipes, items: opts.packdata?.items, fluids: opts.packdata?.fluids }),
-    // 物品图标：测试里不去找这台机器上的 packdata，给了才有
+    // Item icons: tests don't look for this machine's packdata, so they are there only when given
     icons: opts.icons ?? false,
     bridge: new BridgeApi(game),
     bridgeStatus: () => ({ state: link.state as 'connected', address: '127.0.0.1:1' }),
@@ -132,7 +137,10 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
   const origin = `http://127.0.0.1:${port}`
   let cookie = ''
 
-  /** 像面板页面里的 fetch 那样发请求：带会话 cookie，写操作带同源的 Origin。 */
+  /**
+   * Sends requests as fetch does in the panel's pages: with the session cookie, and for writes with an Origin of the
+   * same site.
+   */
   const call = async (method: string, route: string, body?: unknown, headers: Record<string, string> = {}) => {
     const res = await fetch(`${origin}${route}`, {
       method,
@@ -250,7 +258,8 @@ describe('面板：鉴权', () => {
 
     const ok = await s.login()
     const setCookie = ok.headers.getSetCookie()[0]!
-    // 名字里带着访问的端口：同一台机器上开两个面板（测试服、正式服）时，登录一个不会把另一个的会话盖掉
+    // The name includes the port used: with two panels open on one machine (test server and production), logging in
+    // to one doesn't overwrite the other's session
     assert.match(setCookie, /^aiplayer_session_\d+=[^;]+;/)
     assert.match(setCookie, /HttpOnly/)
     assert.match(setCookie, /SameSite=Strict/)
@@ -264,7 +273,7 @@ describe('面板：鉴权', () => {
     assert.equal(onDisk.panel.password, s.config.get().panel.password)
     assert.ok(onDisk.panel.password.length >= 20)
     assert.equal(s.config.passwordGenerated, true)
-    // 再开一次不会换口令
+    // Opening it again doesn't change the password
     const again = new ConfigStore(s.tmp.dir)
     assert.equal(again.passwordGenerated, false)
     assert.equal(again.get().panel.password, onDisk.panel.password)
@@ -290,7 +299,7 @@ describe('面板：鉴权', () => {
     })
     assert.equal(none.status, 403)
     assert.equal(s.events.length, 0)
-    // 登录也是写操作
+    // Logging in is a write too
     assert.equal((await s.call('POST', '/api/login', { password: s.config.get().panel.password }, { origin: 'https://evil.example' })).status, 403)
   })
 
@@ -342,9 +351,9 @@ describe('面板：API key 只写不读', () => {
     assert.equal(p.apiKeySet, true)
     assert.equal(p.apiKeyMasked, 'sk-…9876')
     assert.equal(listed.json.activeProviderId, p.id)
-    // 大脑自己用的那份是完整的
+    // The one the brain uses itself is complete
     assert.equal(s.config.activeProvider()?.apiKey, FULL_KEY)
-    // 文件权限 600
+    // file permissions 600
     assert.equal(fs.statSync(path.join(s.tmp.dir, 'config.json')).mode & 0o777, 0o600)
   })
 
@@ -357,7 +366,7 @@ describe('面板：API key 只写不读', () => {
     assert.equal(renamed.status, 200)
     assert.equal(s.config.activeProvider()?.apiKey, FULL_KEY)
     assert.equal(s.config.activeProvider()?.label, '改名了')
-    // 改服务商不动它下面的模型
+    // Changing the provider doesn't touch its models
     assert.equal(s.config.activeProvider()?.model, 'gpt-x')
 
     await s.call('PUT', `/api/providers/${id}`, { ...PROVIDER, apiKey: 'sk-brand-new-key-0001' })
@@ -374,7 +383,7 @@ describe('面板：API key 只写不读', () => {
     const probed = await s.call('POST', '/api/providers/test', { ...PROVIDER, id, apiKey: '', baseUrl: 'https://attacker.example/v1' })
     assert.equal(probed.status, 400)
     assert.equal(s.tested.length, 0)
-    // 同一台主机上换个路径是允许的
+    // Another path on the same host is allowed
     assert.equal((await s.call('PUT', `/api/providers/${id}`, { ...PROVIDER, apiKey: '', baseUrl: 'https://api.example.com/openai/v1' })).status, 200)
   })
 
@@ -386,7 +395,7 @@ describe('面板：API key 只写不读', () => {
     assert.deepEqual(res.json, { ok: true, durationMs: 12, model: 'gpt-draft', reply: 'pong' })
     assert.equal(s.tested[0]!.apiKey, FULL_KEY)
     assert.equal(s.tested[0]!.model, 'gpt-draft')
-    // 测试草稿不会改动已保存的配置
+    // Testing a draft doesn't change the saved configuration
     assert.equal(s.config.activeProvider()?.model, 'gpt-x')
   })
 
@@ -412,7 +421,7 @@ describe('面板：API key 只写不读', () => {
     const afterDelete = await s.call('DELETE', `/api/providers/${b}`, {})
     assert.equal(afterDelete.json.providers.length, 1)
     assert.equal(s.config.get().activeProviderId, a)
-    // 接口类型下拉框的内容来自适配器注册表
+    // The content of the API type drop-down comes from the adapter registry
     assert.deepEqual(afterDelete.json.adapters.map((x: { kind: string }) => x.kind), ['openai-chat', 'anthropic-messages', 'claude-code'])
   })
 
@@ -430,7 +439,7 @@ describe('面板：API key 只写不读', () => {
 })
 
 describe('面板：一个服务商下面的多个模型', () => {
-  /** 建一个服务商（带第一个模型 gpt-x），返回它和那个模型的 id。 */
+  /** Creates a provider (with a first model gpt-x) and returns it with that model's id. */
   async function withProvider(s: Awaited<ReturnType<typeof setup>>) {
     const created = await s.call('POST', '/api/providers', PROVIDER)
     assert.equal(created.status, 200, created.text)
@@ -455,13 +464,13 @@ describe('面板：一个服务商下面的多个模型', () => {
     assert.notEqual(thinkingId, firstId)
     const shown = added.json.providers[0]
     assert.deepEqual(shown.models.map((m: { name: string; label: string }) => [m.name, m.label]), [['gpt-x', ''], ['gpt-x-thinking', '思考版']])
-    // key 还是只写不读
+    // The key can still only be written, not read
     assert.equal(added.text.includes(FULL_KEY), false)
     assert.deepEqual([shown.apiKey, shown.apiKeySet], [undefined, true])
-    // 加模型不会改“现在用哪个”
+    // Adding a model doesn't change "which one is in use"
     assert.equal(s.config.activeProvider()?.model, 'gpt-x')
 
-    // 测试连接测的是这个模型自己的设置，加上服务商的地址和 key
+    // Testing the connection uses this model's own settings plus the provider's address and key
     await s.call('POST', '/api/providers/test', { id: providerId, modelId: thinkingId })
     assert.deepEqual(s.tested[0], {
       id: providerId,
@@ -476,7 +485,7 @@ describe('面板：一个服务商下面的多个模型', () => {
       extraBody: { reasoning_effort: 'high' },
       options: { maxTokensField: 'max_completion_tokens', systemRole: 'developer' },
     })
-    // 表单里还没保存的模型也能测：用的是已保存的服务商
+    // A model in the form that isn't saved yet can be tested too: it uses the saved provider
     await s.call('POST', '/api/providers/test', { id: providerId, name: 'gpt-draft', maxOutputTokens: 100 })
     assert.deepEqual([s.tested[1]!.model, s.tested[1]!.maxOutputTokens, s.tested[1]!.apiKey, s.tested[1]!.extraBody], ['gpt-draft', 100, FULL_KEY, undefined])
 
@@ -501,10 +510,10 @@ describe('面板：一个服务商下面的多个模型', () => {
     assert.equal(new ConfigStore(s.tmp.dir).activeProvider()?.vision, true)
     await s.call('POST', '/api/providers/test', { id: providerId, modelId: seeing.json.model.id })
     await s.call('POST', '/api/providers/test', { id: providerId, modelId: firstId })
-    // 表单里还没保存的：勾没勾都照表单上的来
+    // Not saved yet in the form: checked or not, as the form has it
     await s.call('POST', '/api/providers/test', { id: providerId, name: 'gpt-draft', vision: true })
     assert.deepEqual(s.tested.map((p) => [p.model, p.vision]), [['gpt-x-vision', true], ['gpt-x', undefined], ['gpt-draft', true]])
-    // 关掉
+    // switched off
     const off = await s.call('PUT', `/api/providers/${providerId}/models/${seeing.json.model.id}`, { name: 'gpt-x-vision', vision: false })
     assert.deepEqual(off.json.model, { id: seeing.json.model.id, name: 'gpt-x-vision', label: '' })
     assert.equal(s.config.activeProvider()?.vision, undefined)
@@ -518,7 +527,8 @@ describe('面板：一个服务商下面的多个模型', () => {
     const other = await s.call('POST', '/api/providers', { ...PROVIDER, kind: 'anthropic-messages', label: '备用', baseUrl: 'https://api.anthropic.example', model: 'claude-x', options: { authStyle: 'bearer', promptCaching: false } })
     const otherId = other.json.provider.id as string
     const claudeId = other.json.provider.models[0].id as string
-    // 接口类型的开关：跟着服务商走的留在服务商上，跟着模型走的在模型上
+    // The switches of an API type: those that belong to the provider stay with the provider, those of the model with
+    // the model
     assert.deepEqual([other.json.provider.options, other.json.provider.models[0].options], [{ authStyle: 'bearer' }, { promptCaching: false }])
 
     const switched = await s.call('POST', '/api/models/use', { providerId, modelId: thinkingId })
@@ -533,7 +543,8 @@ describe('面板：一个服务商下面的多个模型', () => {
     assert.deepEqual([o.provider.label, o.provider.model, o.provider.modelId], ['备用', 'claude-x', claudeId])
     assert.deepEqual(o.models.map((m: { providerLabel: string; label: string }) => `${m.providerLabel} / ${m.label}`), ['主力 / gpt-x', '主力 / 思考版', '备用 / claude-x'])
 
-    // 不存在的、不属于这个服务商的模型切不过去（模型的 id 只在它自己的服务商里算数）
+    // A model that doesn't exist or belongs to another provider can't be switched to (a model's id only counts within
+    // its own provider)
     assert.equal((await s.call('POST', '/api/models/use', { providerId: otherId, modelId: thinkingId })).status, 404)
     assert.equal((await s.call('POST', '/api/models/use', { providerId: 'p_nope', modelId: firstId })).status, 404)
     assert.equal(s.config.activeProvider()?.model, 'claude-x')
@@ -572,10 +583,11 @@ describe('面板：一个服务商下面的多个模型', () => {
     assert.equal(failed.status, 200)
     assert.deepEqual(failed.json, { ok: false, error: { kind: 'auth', status: 401, message: 'Incorrect API key provided' } })
 
-    // 还没保存的服务商：拿表单里填的地址和 key 去问
+    // A provider that isn't saved yet: asked with the address and key from the form
     await s.call('POST', '/api/providers/remote-models', { kind: 'anthropic-messages', baseUrl: 'https://gateway.example', apiKey: 'sk-draft-key-000001', options: { authStyle: 'bearer' } })
     assert.deepEqual([s.asked[2]!.kind, s.asked[2]!.baseUrl, s.asked[2]!.apiKey, s.asked[2]!.options], ['anthropic-messages', 'https://gateway.example', 'sk-draft-key-000001', { authStyle: 'bearer' }])
-    // 正在改已保存的服务商、把地址指到别的主机却不重填 key：不拿存着的 key 去问
+    // When a saved provider is being edited and its address points to another host without the key being entered
+    // again: the stored key isn't used for asking
     const moved = await s.call('POST', '/api/providers/remote-models', { ...PROVIDER, id: providerId, apiKey: '', baseUrl: 'https://attacker.example/v1' })
     assert.equal(moved.status, 400)
     assert.equal(s.asked.length, 3)
@@ -640,14 +652,15 @@ describe('面板：对话、AI 玩家、记忆', () => {
     s.log.update(entry.id, { text: '第 1 步：2.0 秒，输入 900 / 输出 12 token，说完了', call: { state: 'done', purpose: 'turn', step: 1, startedAt: 1000, ms: 2000, inputTokens: 900, outputTokens: 12, stop: 'end', toolCalls: 0 } })
     await waitFor('the settled entry', () => received.includes('说完了'))
     const raw = received.split('\n\n').filter((f) => f.includes('data: '))
-    // 改过的那一次不带 SSE 自己的 id 行（断线重连时不会从这条旧 id 起把后面的重发一遍）；条目的 id 在数据里
+    // The one for a change has no id line of SSE's own (so that reconnecting doesn't send everything after this old
+    // id again); the entry's id is in the data
     assert.deepEqual(raw.map((f) => /^id: \d+$/m.test(f)), [true, false])
     const frames = raw.map((f) => JSON.parse(f.split('data: ')[1]!))
     assert.deepEqual(frames.map((f) => [f.id, f.kind, f.turn, f.step, f.call.state, f.call.ms ?? null]), [
       [entry.id, 'model_call', 3, 1, 'thinking', null],
       [entry.id, 'model_call', 3, 1, 'done', 2000],
     ])
-    // 之后再来拿日志的，拿到的是改过之后的那一条，只有一条
+    // Whoever fetches the log afterwards gets the changed entry, and only one
     assert.deepEqual((await s.call('GET', '/api/log')).json.entries.map((e: { id: number; call: { state: string } }) => [e.id, e.call.state]), [[entry.id, 'done']])
     await reader.cancel()
     await pump
@@ -656,14 +669,14 @@ describe('面板：对话、AI 玩家、记忆', () => {
   it('对话日志往回翻：一页页用 before 翻到头（翻过了内存里留的那 500 条，接着读按天存的文件），不重不漏、顺序不变；跟着更新过的条目给的是最后的样子；大脑重启以后照样翻得到', async (t) => {
     const dir = tmpDir()
     const first = new ActivityLog(dir.dir)
-    // 昨天 300 条、今天 400 条；其中一条（程序运行的汇总）后来改过
+    // Yesterday 300 entries, today 400; one of them (the summary of a program run) was changed later
     const day = 24 * 3600_000
     const start = Date.now() - day
     for (let n = 1; n <= 300; n++) first.add({ kind: 'info', text: `昨天 ${n}`, time: start + n })
     const summary = first.add({ kind: 'run', text: '例程 r1：在跑', time: start + day })
     for (let n = 2; n <= 400; n++) first.add({ kind: 'info', text: `今天 ${n}`, time: start + day + n })
     first.update(summary.id, { text: '例程 r1：跑完了' }, { persist: true })
-    // 重启：内存里只读回最近那个文件的末尾
+    // Restart: only the end of the most recent file is read back into memory
     const s = await setup(t, {}, { dir, log: new ActivityLog(dir.dir) })
     await s.login()
     const latest = (await s.call('GET', '/api/log?limit=100')).json
@@ -680,14 +693,14 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.deepEqual([pages, seen.length], [5, 700])
     assert.deepEqual(seen.map((e) => e.id), Array.from({ length: 700 }, (_, n) => n + 1))
     assert.deepEqual([seen[0]!.text, seen[299]!.text, seen[300]!.text, seen[301]!.text, seen[699]!.text], ['昨天 1', '昨天 300', '例程 r1：跑完了', '今天 2', '今天 400'])
-    // 翻到头以后再翻：没有了
+    // Going further after reaching the end: nothing more
     assert.deepEqual((await s.call('GET', '/api/log?before=1')).json, { entries: [], more: false })
   })
 
   it('图纸里有什么：一张图纸的尺寸和材料表（得由人放的带着原因）；要格子时一并给；没有这张图纸、没有这张草稿时说没有', async (t) => {
     const s = await setup(t)
     await s.login()
-    // 3×2×3：一层石砖地板，上面一个箱子（得由人放）
+    // 3×2×3: a stone brick floor with a chest on it (which a person has to place)
     const cells = new Uint16Array(18)
     cells.fill(1, 0, 9)
     cells[13] = 2
@@ -736,7 +749,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.deepEqual(bot.wake, { mode: 'all', conversationWindowSec: 120 })
     assert.equal(bot.limits.maxSteps, 8)
     assert.equal(bot.limits.dailyTokenLimit, 500000)
-    // 没提交的上限保持原值
+    // Limits that weren't submitted keep their values
     assert.equal(bot.limits.historyTokenThreshold, 240000)
 
     const bad = await s.call('PUT', '/api/bot', { name: '有 空格' })
@@ -761,24 +774,26 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.ok(logged.includes('Alu 在面板上改名为 Lua；在游戏里还是同一个玩家。'), logged.join('\n'))
     assert.ok(logged.includes('Lua 现在穿 Notch 的皮肤（在面板上设的）。'), logged.join('\n'))
 
-    // 一样的名字、同一张皮肤图（重新查到的签名不同也算一样）、本来就没有皮肤时去掉皮肤：都不惊动游戏
+    // The same name, the same skin image (another signature from looking it up again counts as the same), and
+    // removing a skin when there was none: none of these disturbs the game
     s.skins.notch = { ok: true, skin: { ...notch, value: skinValue('a1', 2), signature: 'c2lnMg==' } }
     const same = await s.call('PUT', '/api/bot', { name: 'Lua', skin: 'Notch' })
     assert.deepEqual([same.status, same.json.game, s.game.callsOf('bot.profile').length, s.config.get().bot.skin], [200, undefined, 1, notch])
 
-    // 去掉皮肤：skin null
+    // Removing the skin: skin null
     const cleared = await s.call('PUT', '/api/bot', { skin: '' })
     assert.deepEqual(s.game.callsOf('bot.profile')[1], { bot: 'Lua', skin: null })
     assert.deepEqual([cleared.json.game, s.config.get().bot.skin], [{ state: 'applied', online: true, skin: null }, null])
     await s.call('PUT', '/api/bot', { skin: null })
     assert.equal(s.game.callsOf('bot.profile').length, 2)
 
-    // 它在线、改了，却没能重新上线：照存（游戏那边已经改了），回答里带着原因
+    // It is online and was changed but couldn't come online again: saved all the same (the game already has the
+    // change), with the reason in the answer
     s.game.handlers['bot.profile'] = (p) => ({ name: p.name, uuid: 'u-1', online: false, rejoinError: 'IllegalStateException: no world' })
     const failed = await s.call('PUT', '/api/bot', { name: 'Alu' })
     assert.deepEqual([failed.json.game, s.config.get().bot.name], [{ state: 'applied', online: false, rejoinError: 'IllegalStateException: no world', renamed: { was: 'Lua', name: 'Alu' } }, 'Alu'])
 
-    // 上线时把皮肤带上
+    // The skin is sent along when coming online
     await s.call('PUT', '/api/bot', { skin: 'notch' })
     s.game.online = false
     s.game.handlers['bot.spawn'] = () => ({ name: 'Alu', online: true })
@@ -824,7 +839,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     await s.login()
     const notch = { account: 'Notch', value: skinValue('a1'), signature: 'c2lnMQ==' }
     s.skins.notch = { ok: true, skin: notch }
-    // FakeGame 不认识的方法回 unknown_method，和老的身体一样
+    // FakeGame answers unknown_method for methods it doesn't know, like an old body
     const res = await s.call('PUT', '/api/bot', { name: 'Lua', skin: 'Notch' })
     assert.equal(res.status, 200)
     assert.deepEqual(res.json.game, { state: 'old_body', renamed: { was: 'Alu', name: 'Lua' }, skin: 'Notch' })
@@ -935,7 +950,8 @@ describe('面板：对话、AI 玩家、记忆', () => {
     s.game.online = false
     assert.equal((await s.call('POST', '/api/bot/spawn', {})).status, 200)
     assert.equal(s.config.get().bot.wantOnline, true)
-    // 已经在线时再点“上线”：身体会拒绝重复 spawn，所以面板不再发，只把选择记下来
+    // Clicking "Go online" when it is already online: the body would refuse to spawn it again, so the panel sends
+    // nothing and only records the choice
     s.game.online = true
     assert.equal((await s.call('POST', '/api/bot/spawn', {})).status, 200)
     assert.equal((await s.call('POST', '/api/bot/configure', { invulnerable: false, hunger: true, fly: true })).status, 200)
@@ -944,11 +960,12 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.equal(s.config.get().bot.wantOnline, false)
 
     assert.deepEqual(s.game.callsOf('bot.spawn'), [{ name: 'Alu' }])
-    // 只透传面板支持的两个开关
+    // Only the two switches the panel supports are passed on
     assert.deepEqual(s.game.callsOf('bot.configure'), [{ bot: 'Alu', settings: { invulnerable: false, hunger: true } }])
     assert.deepEqual(s.game.callsOf('task.cancel'), [{ bot: 'Alu', id: 't7' }])
     assert.deepEqual(s.game.callsOf('bot.despawn'), [{ bot: 'Alu' }])
-    // 主人自己取消的任务：经由 agent 发出，这样对应的“任务被取消”不会再把模型叫醒
+    // A task the owner cancels himself goes through the agent, so that the "task cancelled" that follows doesn't wake
+    // the model again
     assert.equal(s.cancels(), 1)
   })
 
@@ -963,7 +980,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.deepEqual((await s.call('PUT', '/api/bot', { presence: { idleMinutes: 0 } })).json.bot.presence, { idleOffline: true, idleMinutes: 0.05 })
     assert.deepEqual((await s.call('PUT', '/api/bot', { presence: { idleMinutes: 99999 } })).json.bot.presence, { idleOffline: true, idleMinutes: 1440 })
     assert.deepEqual((await s.call('PUT', '/api/bot', { presence: { idleOffline: 'yes', idleMinutes: 'soon' } })).json.bot.presence, { idleOffline: false, idleMinutes: 5 })
-    // 自动下线中（主人要它在线，它自己下的）
+    // Offline automatically (the owner wants it online, and it went offline by itself)
     const away = () => s.config.update((c) => void Object.assign(c.bot, { wantOnline: true, awayIdle: true }))
     away()
     s.game.online = false
@@ -992,24 +1009,25 @@ describe('面板：对话、AI 玩家、记忆', () => {
         [2, '挖完北边的矿洞', 'open', 'owner', null],
       ],
     )
-    // 每一条带着模型在清单里看到的那一行
+    // Each has the line the model sees in the list
     assert.match(added.json.items[0].line, /^- #1 not done: 修二号高炉 \(your owner on the panel, \d\d:\d\d\) — note: 不急$/)
-    // 干活线停着：清单上多了没做的，它被叫醒，看到是哪几件
+    // The work line is idle: the list has something new to do, so it is woken and sees which items
     await waitFor('the worker was woken by the list', () => lines.llm.requests.length >= 1)
     assert.match(lines.llm.lastUserText(0), /工作清单上还有 2 件没做完、也没标成在等人：#1 修二号高炉、#2 挖完北边的矿洞/)
     const changed = await s.call('POST', '/api/todo', { change: [{ id: 1, state: 'done' }, { id: 2, waitingFor: 'Steve 回来' }] })
     assert.deepEqual([changed.status, changed.json.changed, changed.json.counts], [200, [1, 2], { open: 0, waiting: 1, done: 1 }])
     assert.deepEqual(changed.json.items.map((i: { changedBy?: string; waitingFor?: string }) => [i.changedBy, i.waitingFor ?? null]), [['owner', null], ['owner', 'Steve 回来']])
-    // 写错的：整次不做，说清哪几处（和模型看到的是同一句英文）
+    // Wrong input: nothing at all is done, and it says which places are wrong (with the same English sentence the
+    // model sees)
     const bad = await s.call('POST', '/api/todo', { change: [{ id: 2, state: 'open' }, { id: 9, state: 'done' }] })
     assert.deepEqual([bad.status, bad.json.error], [400, { code: 'bad_request', message: '#9 is not on the list.' }])
     assert.equal((await s.call('GET', '/api/todo')).json.items[1].state, 'waiting')
     assert.deepEqual([(await s.call('POST', '/api/todo', { add: '修高炉' })).status, (await s.call('POST', '/api/todo', {})).status], [400, 400])
-    // 删一条
+    // Deletes one
     assert.deepEqual((await s.call('DELETE', '/api/todo', { id: 1 })).json, { removed: true })
     assert.deepEqual((await s.call('DELETE', '/api/todo', { id: 1 })).json, { removed: false })
     assert.deepEqual((await s.call('GET', '/api/todo')).json.items.map((i: { id: number }) => i.id), [2])
-    // 存在数据目录里，两条线用的是同一份
+    // Stored in the data directory, and it is the one both lines use
     assert.deepEqual(lines.todo.list().map((i) => [i.id, i.state]), [[2, 'waiting']])
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.tmp.dir, 'todo.json'), 'utf8')).items.map((i: { id: number }) => i.id), [2])
   })
@@ -1027,7 +1045,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const s = await setup(t, {}, { dir, packdata })
     await s.login()
     assert.deepEqual((await s.call('GET', '/api/methods')).json, { available: true, total: 0, counts: { part: 0, ready: 0, same: 0, order: 0, thing: 0, machine: 0 }, entries: [] })
-    // 记四条：一类零件、总的先后、一样具体的东西、一台机器
+    // Record four: a kind of part, the general order, an equally specific thing, a machine
     const plate = await s.call('PUT', '/api/methods', { part: 'plate', way: '卷板机', from: 'ingot', why: '一锭一板' })
     assert.equal(plate.status, 200)
     assert.deepEqual([plate.json.replaced, plate.json.entry.key, plate.json.entry.by, plate.json.entry.kind], [false, 'part:plate', 'owner', 'part'])
@@ -1035,33 +1053,33 @@ describe('面板：对话、AI 玩家、记忆', () => {
     await s.call('PUT', '/api/methods', { order: ['有序合成', '压模机'] })
     await s.call('PUT', '/api/methods', { ...P.pin, recipe: R.furnacePin, why: '最省' })
     await s.call('PUT', '/api/methods', { machine: { x: 16, y: 64, z: -8 }, does: '专门压板', feed: { x: 16, y: 65, z: -8 }, keep: '电路别动' })
-    // 新的两种：当现成的、同料时用哪种
+    // Two more kinds: taken ready-made, and which way to use when the material is the same
     await s.call('PUT', '/api/methods', { ready: 'ingot', why: '从零算时停在锭' })
     const rule = (await s.call('PUT', '/api/methods', { use: '有序合成', over: '压模机', noTools: true })).json.entry
     assert.deepEqual([rule.key, rule.kind, rule.use, rule.over, rule.noTools, rule.stale], ['same:有序合成>压模机', 'same', '有序合成', '压模机', true, false])
     const listed = (await s.call('GET', '/api/methods')).json
     assert.deepEqual([listed.total, listed.counts], [6, { part: 1, ready: 1, same: 1, order: 1, thing: 1, machine: 1 }])
     assert.deepEqual(listed.entries.map((m: { key: string }) => m.key), ['part:plate', 'ready:ingot', 'same:有序合成>压模机', 'order', 'thing:demo:pin/0', 'machine:16,64,-8'])
-    // 每一条带着现在还对不对得上（stale）；具体东西的配方带着现在的编号（recipeNow）
+    // Each says whether it still matches (stale); a recipe for a specific thing has its current number (recipeNow)
     assert.deepEqual(listed.entries.map((m: { stale?: boolean }) => m.stale), [false, false, false, false, false, false])
     assert.equal(listed.entries[4].recipeNow, R.furnacePin)
     assert.match(listed.entries[4].line, new RegExp(`^钢销 ← #${R.furnacePin} 烧制: 1× 钢锭 → 8× 钢销 — your owner, [\\d-]+: 最省 \\[key thing:demo:pin/0\\]$`))
     assert.deepEqual([listed.entries[5].does, listed.entries[5].feed, listed.entries[5].keep], ['专门压板', { x: 16, y: 65, z: -8 }, '电路别动'])
-    // 改：同一个键再写一次
+    // Changing: the same key written again
     const changed = await s.call('PUT', '/api/methods', { part: 'plate', way: '有序合成', why: '卷板机坏了' })
     assert.deepEqual([changed.json.replaced, changed.json.entry.way, (await s.call('GET', '/api/methods')).json.total], [true, '有序合成', 6])
-    // 写错的：和工具同一套查对
+    // Wrong input: the same checks as in the tool
     const wrong = await s.call('PUT', '/api/methods', { part: 'plate', way: '水力压裂' })
     assert.deepEqual([wrong.status, wrong.json.error.code], [400, 'bad_request'])
     assert.match(wrong.json.error.message, /^no way of making is named "水力压裂"/)
     assert.equal((await s.call('PUT', '/api/methods', { ...P.pin, recipe: R.bendSteel })).status, 400)
-    // 删
+    // Deleting
     assert.deepEqual((await s.call('DELETE', '/api/methods', { key: 'order' })).json, { removed: true })
     assert.deepEqual((await s.call('DELETE', '/api/methods', { key: 'order' })).json, { removed: false })
-    // 落在数据目录的 methods.json 里
+    // Written to methods.json in the data directory
     const saved = JSON.parse(fs.readFileSync(path.join(dir.dir, 'methods.json'), 'utf8'))
     assert.deepEqual(saved.entries.map((m: { key: string; by: string }) => [m.key, m.by]), [['part:plate', 'owner'], ['ready:ingot', 'owner'], ['same:有序合成>压模机', 'owner'], ['thing:demo:pin/0', 'owner'], ['machine:16,64,-8', 'owner']])
-    // 存下来的文件里不带 recipeNow、stale（那是每次照现在的配方册算的）
+    // The stored file has no recipeNow or stale (which are worked out each time from the current recipe book)
     assert.equal(JSON.stringify(saved).includes('recipeNow') || JSON.stringify(saved).includes('stale'), false)
   })
 
@@ -1074,7 +1092,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.deepEqual(saved.json.bot.environment, { name: '正式服', rules: '动别人的东西之前先问我。' })
     assert.deepEqual(s.config.get().bot.environment, { name: '正式服', rules: '动别人的东西之前先问我。' })
     assert.deepEqual((await s.call('GET', '/api/status')).json.environment, { name: '正式服', rules: '动别人的东西之前先问我。' })
-    // 只改一样，另一样不动
+    // Only one is changed, the other stays
     assert.deepEqual((await s.call('PUT', '/api/bot', { environment: { rules: '' } })).json.bot.environment, { name: '正式服', rules: '' })
     const long = (await s.call('PUT', '/api/bot', { environment: { name: '服'.repeat(50), rules: '规'.repeat(5000) } })).json.bot.environment
     assert.deepEqual([long.name.length, long.rules.length], [40, 4000])
@@ -1132,11 +1150,11 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const created = await s.call('PUT', '/api/manuals', { name: '基地布局', summary: '要在基地里找仓库、机器时看。', body: '仓库在 (100,64,200) 一带。' })
     assert.equal(created.status, 200)
     assert.deepEqual(created.json.saved, { name: '基地布局', summary: '要在基地里找仓库、机器时看。', body: '仓库在 (100,64,200) 一带。', source: 'user', overridesDefault: false })
-    // 它下次要用时读到的就是这一本
+    // This is the one it reads the next time it needs it
     assert.equal(s.manuals.get('基地布局')?.body, '仓库在 (100,64,200) 一带。')
     assert.equal(created.json.manuals.at(-1).name, '基地布局')
 
-    // 改名并改内容：旧名字的那本没了
+    // Renamed and changed: the one with the old name is gone
     const renamed = await s.call('PUT', '/api/manuals', { name: '基地', summary: '找仓库时看。', body: '仓库搬到 (300,64,200) 了。', previousName: '基地布局' })
     assert.equal(renamed.status, 200)
     assert.deepEqual(s.manuals.list().filter((m) => m.source === 'user').map((m) => [m.name, m.body]), [['基地', '仓库搬到 (300,64,200) 了。']])
@@ -1156,14 +1174,14 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.equal(edited.json.saved.overridesDefault, true)
     const shown = edited.json.manuals.find((m: { name: string }) => m.name === 'blueprint')
     assert.deepEqual([shown.source, shown.overridesDefault, shown.body], ['user', true, '一律先问我，不许自己清场。'])
-    // 默认的原文一起给面板，好对照
+    // The original default text is given to the panel too, for comparison
     assert.deepEqual(shown.default, { summary: original.summary, body: original.body })
     assert.equal(s.manuals.get('blueprint')?.body, '一律先问我，不许自己清场。')
 
     const restored = await s.call('DELETE', '/api/manuals', { name: 'blueprint' })
     assert.deepEqual([restored.json.removed, restored.json.restoredDefault], [true, true])
     assert.deepEqual(s.manuals.get('blueprint'), original)
-    // 默认手册本身删不掉：再删一次什么都不会发生
+    // A default manual itself can't be deleted: deleting again does nothing
     const again = await s.call('DELETE', '/api/manuals', { name: 'blueprint' })
     assert.deepEqual([again.json.removed, again.json.restoredDefault], [false, false])
     assert.deepEqual(s.manuals.get('blueprint'), original)
@@ -1172,7 +1190,8 @@ describe('面板：对话、AI 玩家、记忆', () => {
   it('手册页：名字带路径的、内容不合规的、不是从面板页面发来的，都存不进去', async (t) => {
     const s = await setup(t)
     await s.login()
-    // 数据目录里别的文件（比如带着 API key 的 config.json）不能被当成手册改掉或删掉
+    // Other files in the data directory (such as config.json with its API keys) can't be changed or deleted as if
+    // they were manuals
     const config = fs.readFileSync(path.join(s.tmp.dir, 'config.json'), 'utf8')
     for (const name of ['../config', '../config.json', 'a/b', '..', '.hidden', 'x.md', 'has space', '']) {
       assert.equal((await s.call('PUT', '/api/manuals', { name, summary: '什么时候看', body: '正文' })).status, 400, `save "${name}"`)
@@ -1214,10 +1233,10 @@ describe('面板：对话、AI 玩家、记忆', () => {
       { name: '02_Workshop_v3', size: { x: 32, y: 27, z: 32 }, blocks: 5294 },
       { name: 'broken', error: 'not a .schematic file (it is not gzip-compressed NBT)' },
     ])
-    // 上传大小的上限按协议：2 MiB
+    // The upload size limit is the protocol's: 2 MiB
     assert.equal(listed.json.maxBytes, 2 * 1024 * 1024)
 
-    // 浏览器把文件读成 base64 交上来；文件名带着后缀也行
+    // The browser reads the file as base64 and sends it; a file name with its extension is fine too
     const data = Buffer.from('pretend this is a gzip-compressed schematic').toString('base64')
     const uploaded = await s.call('POST', '/api/blueprints', { name: 'hut.schematic', data })
     assert.equal(uploaded.status, 200)
@@ -1246,14 +1265,16 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const view = await s.call('GET', `/api/drafts/view?name=${encodeURIComponent('小样')}`)
     assert.equal(view.status, 200)
     assert.deepEqual([view.json.name, view.json.size, view.json.blocks, view.json.program], ['小样', { x: 2, y: 1, z: 2 }, 2, code])
-    // 红色羊毛在内置的颜色表里；大理石不在，给了一个只用来区分的颜色
+    // Red wool is in the built-in color table; marble isn't and gets a color that only tells it apart
     assert.deepEqual(view.json.kinds[0], { key: 'minecraft:wool/14', name: '红色羊毛', count: 1, color: [151, 52, 49], colorKnown: true })
     assert.deepEqual([view.json.kinds[1].key, view.json.kinds[1].name, view.json.kinds[1].count, view.json.kinds[1].colorKnown], ['chisel:marble/3', null, 1, false])
-    // 格子按 x + (y * 长 + z) * 宽 的顺序，写成“下标, 连续几格”：(0,0,0) 是第 1 种，中间两格空，(1,0,1) 是第 2 种
+    // Cells in the order x + (y * length + z) * width, written as "index, run length": (0,0,0) is kind 1, the two in
+    // the middle are empty, (1,0,1) is kind 2
     assert.deepEqual(view.json.runs, [1, 1, 0, 2, 2, 1])
     assert.equal((await s.call('GET', '/api/drafts/view?name=nope')).status, 404)
 
-    // 主人看过觉得行，直接在面板上发布：文件转给游戏，照 mod 的读法读得出同样的东西
+    // The owner has looked at it and approves, publishing directly on the panel: the file is passed on to the game
+    // and reads as the same thing the way the mod does
     let received: { name: string; cells: number[]; kinds: string[] } | undefined
     s.game.handlers['blueprint.put'] = (p) => {
       const b = readSchematic(String(p.name), Buffer.from(String(p.data), 'base64'))
@@ -1273,7 +1294,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
   it('草稿的图：大脑画的 PNG（和它自己看到的是同一种），能换角度、看俯视和立面、一层层看，列表里用不带说明的小图', async (t) => {
     const s = await setup(t)
     await s.login()
-    // 3×2×1：底下一排红羊毛，西头上面摞一块蓝的
+    // 3×2×1: a row of red wool at the bottom with a blue one on top of the west end
     const made = await s.design.run("const b = blueprint(3, 2, 1)\nb.fill(0, 0, 0, 2, 0, 0, 'minecraft:wool/14')\nb.set(0, 1, 0, 'minecraft:wool/11')\nb.save('wall')")
     assert.equal(made.outcome.status, 'ok')
     const picture = async (query: string) => {
@@ -1289,35 +1310,36 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const RED = [151, 52, 49]
     const BLUE = [46, 57, 142]
 
-    // 默认：立体图，带说明和图例
+    // Default: a 3D view with caption and legend
     const iso = await picture('')
     assert.deepEqual([iso.status, iso.type], [200, 'image/png'])
     assert.ok(iso.image!.width <= 1024 && iso.image!.height <= 1024 && iso.image!.width >= 300)
     assert.ok(count(iso.image!, RED) > 500 && count(iso.image!, BLUE) > 500)
-    // 换个角：是另一张图
+    // From another corner: another image
     const turned = await picture('&view=iso&from=northwest')
     assert.equal(turned.status, 200)
     assert.notDeepEqual(turned.bytes, iso.bytes)
-    // 俯视：蓝的压在西头那块红的上面，所以红的只看得见两块；只看第 0 层就没有蓝的
+    // From above: the blue one covers the red one at the west end, so only two red ones are visible; with only layer
+    // 0 there is no blue
     const top = await picture('&view=top&plain=1')
     const cell = top.image!.width / 3
     assert.equal(top.image!.height, cell)
-    // （格子之间有细线，所以一格里不是每个像素都是原色）
+    // (there are thin lines between cells, so not every pixel of a cell has the plain color)
     assert.ok(count(top.image!, BLUE) > cell * cell * 0.8 && count(top.image!, BLUE) <= cell * cell)
     const ground = await picture('&view=layer&layer=0&plain=1')
     assert.equal(count(ground.image!, BLUE), 0)
     assert.ok(count(ground.image!, RED) > cell * cell * 2.4)
-    // 从北面看：西在右手边，蓝的在右上角
+    // From the north: west is on the right, and the blue one is in the upper right corner
     const north = await picture('&view=side&from=north&plain=1')
     const at = (x: number, y: number) => [...north.image!.rgba.subarray((y * north.image!.width + x) * 4, (y * north.image!.width + x) * 4 + 3)]
     const c = north.image!.width / 3
     assert.deepEqual([at(Math.floor(2.5 * c), Math.floor(0.5 * c)), at(Math.floor(0.5 * c), Math.floor(1.5 * c))], [BLUE, RED])
-    // 列表里的小图：不超过要的大小，没有说明和图例
+    // The thumbnail in the list: no larger than the size asked for, without caption or legend
     const thumb = await picture('&plain=1&size=96')
     assert.ok(thumb.image!.width <= 96 && thumb.image!.height <= 96)
     assert.ok(thumb.bytes.length < iso.bytes.length)
 
-    // 草稿重新存过（内容变了）：同一个地址给的是新的图
+    // The draft was saved again (with other content): the same address gives the new image
     assert.equal(count(ground.image!, BLUE), 0)
     await s.design.run("const b = blueprint(3, 2, 1)\nb.fill(0, 0, 0, 2, 1, 0, 'minecraft:wool/11')\nb.save('wall')")
     assert.ok(count((await picture('&view=layer&layer=0&plain=1')).image!, BLUE) > cell * cell * 2.4)
@@ -1331,7 +1353,8 @@ describe('面板：对话、AI 玩家、记忆', () => {
   it('图纸的查看：从游戏里读一张图纸，给尺寸、整张的材料表（得由人放的带原因）、每种方块的颜色和数量；图和三维数据和草稿的同一种，带着版本号时不再问游戏', async (t) => {
     const s = await setup(t)
     await s.login()
-    // 3×2×1：底下一排红羊毛，西头上面摧一块蓝的（和上面草稿的图那一张一样），东头上面一个箱子（得由人放）
+    // 3×2×1: a row of red wool at the bottom with a blue one on top of the west end (like the draft's image above)
+    // and a chest on top of the east end (which a person has to place)
     const WALL = mockBlueprint(
       'wall',
       { x: 3, y: 2, z: 1 },
@@ -1342,7 +1365,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
       ],
       (x, y) => (y === 0 ? 1 : x === 0 ? 2 : x === 2 ? 3 : 0),
     )
-    // other0…other9：查看器那边读的别的图纸
+    // other0…other9: other blueprints read in the viewer
     const DOT = mockBlueprint('dot', { x: 1, y: 1, z: 1 }, [{ id: 'minecraft:wool', meta: 4, name: 'Yellow Wool' }], () => 1)
     s.game.handlers['blueprint.read'] = blueprintReadAnswer({ wall: WALL, ...Object.fromEntries(Array.from({ length: 10 }, (_, n) => [`other${n}`, DOT])) })
     const view = await s.call('GET', '/api/blueprints/view?name=wall')
@@ -1350,11 +1373,12 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const v = view.json
     assert.deepEqual([v.name, v.source, v.size, v.blocks, v.box, v.part, v.cells, v.reads, v.readMax, v.maxSide], ['wall', 'server', { x: 3, y: 2, z: 1 }, 5, { x1: 0, x2: 2, y1: 0, y2: 1, z1: 0, z2: 0 }, false, 6, 1, 262144, 256])
     assert.equal(typeof v.version, 'string')
-    // 整张的材料表和 /api/blueprints/read 的一样（带得由人放的原因）；每种方块的颜色和图上的一致
+    // The material list of the whole is the same as that of /api/blueprints/read (with why a person has to place
+    // something), and each block's color matches the image
     assert.deepEqual(v.materials.map((m: { id: string; count: number; byHand?: string }) => [m.id, m.count, m.byHand ?? null]), [['minecraft:wool', 3, null], ['minecraft:wool', 1, null], ['minecraft:chest', 1, 'it holds contents or settings']])
     assert.deepEqual(v.kinds.find((k: { key: string }) => k.key === 'minecraft:wool/14'), { key: 'minecraft:wool/14', name: 'Red Wool', count: 3, color: [151, 52, 49], colorKnown: true })
     assert.deepEqual([v.kinds.find((k: { key: string }) => k.key === 'minecraft:chest/2').byHand, v.kinds.length], ['it holds contents or settings', 3])
-    // 先要尺寸和材料表，再要格子
+    // First the size and the material list, then the cells
     assert.deepEqual(s.game.callsOf('blueprint.read'), [{ name: 'wall', cells: false }, { name: 'wall', from: { x: 0, y: 0, z: 0 }, to: { x: 2, y: 1, z: 0 } }])
 
     const box = new URLSearchParams(Object.entries(v.box).map(([k, n]): [string, string] => [k, String(n)]))
@@ -1373,7 +1397,8 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const iso = await picture('')
     assert.deepEqual([iso.status, iso.type], [200, 'image/png'])
     assert.ok(count(iso.image!, RED) > 500 && count(iso.image!, BLUE) > 500)
-    // 俯视：蓝的压在西头那块红的上面；只看第 0 层就没有蓝的了；从北面看，西在右手边，蓝的在右上角
+    // From above: the blue one covers the red one at the west end; with only layer 0 there is no blue; from the
+    // north, west is on the right and the blue one is in the upper right corner
     const top = await picture('&view=top&plain=1')
     const cell = top.image!.width / 3
     assert.ok(count(top.image!, BLUE) > cell * cell * 0.8 && count(top.image!, BLUE) <= cell * cell)
@@ -1384,19 +1409,21 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const c = north.image!.width / 3
     assert.deepEqual([at(Math.floor(2.5 * c), Math.floor(0.5 * c)), at(Math.floor(0.5 * c), Math.floor(1.5 * c))], [BLUE, RED])
     for (const bad of ['&view=iso&from=south', '&view=layer&layer=2', '&view=3d']) assert.equal((await picture(bad)).status, 400, bad)
-    // 三维数据：和草稿的同一种，名字是本地的、没有就用身体给的
+    // 3D data: the same kind as a draft's, with local names and the body's where there are none
     const model = await s.call('GET', `/api/blueprints/model?name=wall&v=${v.version}&${box}`)
     assert.equal(model.status, 200, model.text)
     assert.deepEqual([model.json.name, model.json.size, model.json.origin, model.json.runs], ['wall', { x: 3, y: 2, z: 1 }, { x: 0, y: 0, z: 0 }, [1, 3, 2, 1, 0, 1, 3, 1]])
     assert.deepEqual(model.json.kinds.slice(1).map((k: { key: string; name?: string; count: number }) => [k.key, k.name, k.count]), [['minecraft:wool/14', 'Red Wool', 3], ['minecraft:wool/11', 'Blue Wool', 1], ['minecraft:chest/2', 'Chest', 1]])
-    // 带着版本号的图和三维数据用的是查看时读到的那一份：一直没再问游戏
+    // Images and 3D data with the version number use what was read when viewing: the game was never asked again
     assert.equal(s.game.callsOf('blueprint.read').length, 2)
-    // 再点一次“查看”：重新读；内容没变版本号就不变
+    // Clicking "View" again: read again; when the content is the same, so is the version number
     const again = await s.call('GET', '/api/blueprints/view?name=wall')
     assert.deepEqual([s.game.callsOf('blueprint.read').length, again.json.version], [4, v.version])
 
-    // 列表里的小图：带着列表上的“尺寸-方块数”。头一次读，之后一直用画好的那张，不再问游戏——
-    // 查看器那边读了再多别的图纸（留着的格子早被挤掉了）也一样，没有过期
+    // Thumbnails in the list have the "size-block count" of the list. Read the first time, and after that the drawn
+    // one is always used without asking the game again,
+    // even when the viewer has read many other blueprints (and the cells kept have long been pushed out): it doesn't
+    // expire
     const thumb = async (t: string) => {
       const res = await fetch(`${s.origin}/api/blueprints/picture?name=wall&plain=1&size=96&view=layer&layer=1&t=${encodeURIComponent(t)}`, { headers: { cookie: s.cookie() } })
       return decodePng(Buffer.from(await res.arrayBuffer()))
@@ -1410,14 +1437,17 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.ok(count(await thumb('3×2×1-5'), BLUE) > 0)
     assert.equal(reads(), before)
 
-    // 图纸在面板以外换了（它自己用 publish_draft 覆盖了同名的）：列表上的方块数没变就还用画好的，变了才重新读
+    // The blueprint was replaced outside the panel (it overwrote one of the same name with publish_draft itself):
+    // while the block count in the list is the same, the drawn one is used, and it is read again only when that
+    // changes
     WALL.cells[3] = 0
     assert.ok(count(await thumb('3×2×1-5'), BLUE) > 0)
     assert.equal(reads(), before)
     assert.equal(count(await thumb('3×2×1-4'), BLUE), 0)
     assert.equal(reads(), before + 2)
 
-    // 面板上传了同名的：画好的、读过的都作废，下一次小图（尺寸、方块数正好一样也）重新读，查看得到新的版本号
+    // One of the same name was uploaded on the panel: what was drawn and read is all invalid, the next thumbnail is
+    // read again (even when size and block count happen to be the same), and viewing gets a new version number
     WALL.cells[3] = 2
     WALL.cells[5] = 0
     s.game.handlers['blueprint.put'] = () => ({ name: 'wall', size: WALL.size, blocks: 4 })
@@ -1434,7 +1464,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const s = await setup(t)
     await s.login()
     const RED = { id: 'minecraft:wool', meta: 14, name: 'Red Wool' }
-    // 70×60×70 = 294000 格，一次读不完；300×1×3 比 256 宽
+    // 70×60×70 = 294000 cells, more than one read returns; 300×1×3 is wider than 256
     const TOWER = mockBlueprint('tower', { x: 70, y: 60, z: 70 }, [RED], (x, y, z) => (x === z && y % 2 === 0 ? 1 : 0))
     const ROAD = mockBlueprint('road', { x: 300, y: 1, z: 3 }, [RED], (x) => (x % 2 === 0 ? 1 : 0))
     s.game.handlers['blueprint.read'] = blueprintReadAnswer({ tower: TOWER, road: ROAD })
@@ -1445,7 +1475,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
       [{ x: 0, y: 0, z: 0 }, { x: 69, y: 52, z: 69 }],
       [{ x: 0, y: 53, z: 0 }, { x: 69, y: 59, z: 69 }],
     ])
-    // 三维数据是整座的（两次读到的拼起来）
+    // The 3D data is the whole tower (put together from two reads)
     const model = await s.call('GET', `/api/blueprints/model?name=tower&v=${tower.json.version}&${new URLSearchParams(Object.entries(tower.json.box).map(([k, n]): [string, string] => [k, String(n)]))}`)
     assert.deepEqual([model.json.size, model.json.kinds[1].count], [{ x: 70, y: 60, z: 70 }, 2100])
 
@@ -1459,7 +1489,8 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.equal((await s.call('GET', '/api/blueprints/view?name=road&x1=400')).status, 400)
     assert.equal((await s.call('GET', '/api/blueprints/view?name=road&x1=-1')).status, 400)
 
-    // 列表里不给大图纸、太宽的图纸画小图：不问游戏，说清楚点“查看”才读
+    // Large blueprints and very wide ones get no thumbnail in the list: the game isn't asked, and it says that only
+    // "View" reads them
     const before = s.game.callsOf('blueprint.read').length
     for (const [name, t] of [['tower', '70×60×70-2100'], ['road', '300×1×3-450']]) {
       const res = await s.call('GET', `/api/blueprints/picture?name=${name}&plain=1&size=96&t=${encodeURIComponent(t)}`)
@@ -1468,7 +1499,8 @@ describe('面板：对话、AI 玩家、记忆', () => {
     }
     assert.equal(s.game.callsOf('blueprint.read').length, before)
 
-    // 没有这张图纸：身体的原话；名字带路径：400；没连上游戏：503，说清楚是游戏那头
+    // No such blueprint: the body's words; a name with a path: 400; not connected to the game: 503, saying that it is
+    // the game's side
     const missing = await s.call('GET', '/api/blueprints/view?name=nope')
     assert.deepEqual([missing.status, missing.json.error.code], [502, 'bad_request'])
     assert.match(missing.json.error.message, /there is no blueprint named "nope"/)
@@ -1490,7 +1522,8 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const all = await s.call('GET', '/api/structures')
     assert.deepEqual([all.json.available, all.json.total, all.json.machines[0]], [true, 4, { ...S.centrifuge, name: '大型蒸汽离心机', tiers: [1, 2] }])
     assert.deepEqual((await s.call('GET', `/api/structures?q=${encodeURIComponent('高炉')}`)).json.machines.map((m: { name: string; tiers: number[] }) => [m.name, m.tiers.length]), [['工业高炉', 6]])
-    // 小离心机的 2 级：3×2×3，15 个脱氧钢机械方块、1 个钢齿轮箱、1 个主机；格子和草稿的预览同一种写法
+    // Tier 2 of the small centrifuge: 3×2×3, 15 Solid Steel Machine Casings, 1 steel gearbox, 1 controller; the cells
+    // are written as in a draft's preview
     const model = await s.call('GET', `/api/structures/model?id=${encodeURIComponent(S.centrifuge.id)}&meta=${S.centrifuge.meta}&tier=2`)
     assert.equal(model.status, 200, model.text)
     assert.deepEqual([model.json.name, model.json.tier, model.json.tiers, model.json.size, model.json.controller], ['大型蒸汽离心机', 2, [1, 2], { x: 3, y: 2, z: 3 }, [1, 0, 2]])
@@ -1498,11 +1531,11 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.deepEqual(model.json.runs, [1, 4, 2, 1, 1, 2, 3, 1, 1, 5, 0, 1, 1, 4])
     assert.deepEqual(model.json.kinds.slice(1).map((k: { key: string; count: number }) => [k.key, k.count]), [['gregtech:gt.blockcasings2', 15], ['gregtech:gt.blockcasings2/3', 1], ['gregtech:gt.blockmachines/31080', 1]])
     assert.equal(model.json.structureInfo[2], '控制器: 底层，正面中央')
-    // 不给等级就是最低的那一级；没有的等级、没有的机器是 404
+    // Without a tier it is the lowest; a tier or machine that doesn't exist is 404
     assert.equal((await s.call('GET', `/api/structures/model?id=${encodeURIComponent(S.centrifuge.id)}&meta=${S.centrifuge.meta}`)).json.tier, 1)
     assert.equal((await s.call('GET', `/api/structures/model?id=${encodeURIComponent(S.centrifuge.id)}&meta=${S.centrifuge.meta}&tier=9`)).status, 404)
     assert.equal((await s.call('GET', '/api/structures/model?id=minecraft:stone&meta=0')).status, 404)
-    // 大脑没有这份资料
+    // The brain doesn't have this data
     const bare = await setup(t)
     await bare.login()
     assert.deepEqual((await bare.call('GET', '/api/structures')).json, { available: false, total: 0, machines: [] })
@@ -1517,7 +1550,8 @@ describe('面板：对话、AI 玩家、记忆', () => {
     ])
     const s = await setup(t, {}, { tooltips })
     await s.login()
-    // meta 不写当 0；没有提示的（石头）、去掉界面提示以后什么都不剩的（极光方块）不在回的里面
+    // Without a meta it is 0; those without a tooltip (stone) and those with nothing left once GUI hints are removed
+    // (the aurora block) aren't in the answer
     const q = ['gregtech:gt.blockmachines/221', 'gregtech:gt.blockmachines/31080', 'Thaumcraft:WandCap', 'Ztones:tile.auroraBlock/0', 'minecraft:stone/0'].join(',')
     assert.deepEqual((await s.call('GET', `/api/items/tooltips?q=${encodeURIComponent(q)}`)).json, {
       available: true,
@@ -1528,7 +1562,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
       },
     })
     assert.deepEqual((await s.call('GET', '/api/items/tooltips')).json, { available: true, tooltips: {} })
-    // 大脑没有这份资料
+    // The brain doesn't have this data
     const bare = await setup(t)
     await bare.login()
     assert.deepEqual((await bare.call('GET', '/api/items/tooltips?q=minecraft:stone/0')).json, { available: false, tooltips: {} })
@@ -1582,7 +1616,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     })
     const english = (await s.call('GET', `/api/guide/page?path=${encodeURIComponent('gregtech:power/cable.md')}&english=1`)).json
     assert.deepEqual([english.title, english.lang, english.text], ['Wires and Cables', 'en_us', '# Wires and Cables\n\nCables lose power over distance.'])
-    // 物品的名字和模型看到的一样；这一页讲的物品、下面的页也给
+    // Item names are those the model sees; the items the page is about and the pages below it are given too
     const index = (await s.call('GET', `/api/guide/page?path=${encodeURIComponent('gregtech:multiblocks/multiblocks_index.md')}`)).json
     assert.deepEqual(index.children.map((c: { title: string }) => c.title), ['工业高炉', '真空冷冻机', 'Vacuum Freezer'])
     const freezer = (await s.call('GET', `/api/guide/page?path=${encodeURIComponent('gregtech:multiblocks/hv/vacuum_freezer.md')}`)).json
@@ -1590,7 +1624,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.ok(freezer.text.includes('[3D scene shown here in the game: the structure of 真空冷冻机 [gregtech:gt.blockmachines/1002], tier 2]'))
     assert.equal((await s.call('GET', '/api/guide/page?path=gregtech:nope.md')).status, 404)
 
-    // 大脑没有这份资料
+    // The brain doesn't have this data
     const bare = await setup(t)
     await bare.login()
     assert.deepEqual((await bare.call('GET', '/api/guide')).json, { available: false, books: [] })
@@ -1598,7 +1632,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
   })
 
   it('三维预览的数据：草稿和对话日志里的简图都给得出“每一格是什么、每种方块怎么画”；有贴图图集时指到图集的第几格，图集那张图也取得到', async (t) => {
-    // 一份只有两格的图集：第 0 格是红羊毛的贴图
+    // An atlas with only two cells: cell 0 is the texture of red wool
     const dir = tmpDir()
     t.onTestFinished(dir.cleanup)
     const atlasFile = path.join(dir.dir, 'atlas.png')
@@ -1612,31 +1646,34 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const model = await s.call('GET', `/api/drafts/model?name=${encodeURIComponent('小样')}`)
     assert.equal(model.status, 200, model.text)
     assert.deepEqual([model.json.name, model.json.size, model.json.origin], ['小样', { x: 2, y: 1, z: 2 }, { x: 0, y: 0, z: 0 }])
-    // 格子按 x 最快、其次 z 的顺序：(0,0,0) 是第 1 种，中间两格空，(1,0,1) 是第 2 种
+    // Cells with x fastest, then z: (0,0,0) is kind 1, the two in the middle are empty, (1,0,1) is kind 2
     assert.deepEqual(model.json.runs, [1, 1, 0, 2, 2, 1])
     assert.equal(model.json.kinds[0], null)
-    // 内置的颜色表里红羊毛没有贴图名，所以只有颜色；大理石不认识，颜色是配的
+    // Red wool has no texture name in the built-in color table and so only a color; marble isn't known, and its color
+    // is a made-up one
     assert.deepEqual(model.json.kinds[1], { key: 'minecraft:wool/14', name: '红色羊毛', count: 1, side: [151, 52, 49], top: [151, 52, 49], alpha: 1, shape: 'full', known: true })
     assert.deepEqual([model.json.kinds[2].key, model.json.kinds[2].known, model.json.kinds[2].tex], ['chisel:marble/3', false, undefined])
     assert.deepEqual(model.json.atlas, { url: '/api/textures/atlas.png?v=2026-01-01T00%3A00%3A00Z', tile: 1, columns: 2, rows: 1 })
     assert.equal((await s.call('GET', '/api/drafts/model?name=nope')).status, 404)
 
-    // 图集那张图：原样给，浏览器可以一直留着（地址里带着版本）
+    // The atlas image: given as it is, and the browser can keep it forever (the version is in the address)
     const atlas = await fetch(`${s.origin}${model.json.atlas.url}`, { headers: { cookie: s.cookie() } })
     assert.deepEqual([atlas.status, atlas.headers.get('content-type')], [200, 'image/png'])
     assert.match(atlas.headers.get('cache-control') ?? '', /immutable/)
     assert.deepEqual(Buffer.from(await atlas.arrayBuffer()), atlasPng)
 
-    // 对话日志里的简图：存图时一起存了画它用的盒子（world.blocks 那个样子），按编号取
+    // A rough picture in the conversation log: the box it was drawn from is stored with it (in the form of
+    // world.blocks) and fetched by id
     const blocks = { x: -3, y: 64, z: 7, sx: 2, sy: 1, sz: 1, palette: [{ id: 'minecraft:air', meta: 0 }, { id: 'minecraft:stained_glass', meta: 14 }, { id: '@Alu', meta: 0 }], runs: [1, 1, 2, 1] }
     const withScene = s.pictures.save(atlasPng, blocks)
     const world = await s.call('GET', `/api/pictures/model?id=${withScene}`)
     assert.equal(world.status, 200, world.text)
     assert.deepEqual([world.json.size, world.json.origin, world.json.runs], [{ x: 2, y: 1, z: 1 }, { x: -3, y: 64, z: 7 }, [1, 1, 2, 1]])
-    // 染色玻璃照着羊毛上色，半透明；位置记号有标记
+    // Stained glass has the wool's color and is translucent; position markers are flagged
     assert.deepEqual([world.json.kinds[1].key, world.json.kinds[1].side, world.json.kinds[1].alpha < 1], ['minecraft:stained_glass/14', [151, 52, 49], true])
     assert.deepEqual([world.json.kinds[2].key, world.json.kinds[2].marker, world.json.kinds[2].name], ['@Alu', true, undefined])
-    // 没有盒子的图（主人传的图片）、不存在的编号、存坏了的盒子：404
+    // A picture without a box (an image uploaded by the owner), an id that doesn't exist, a box that was stored
+    // broken: 404
     const plain = s.pictures.save(atlasPng)
     const broken = s.pictures.save(atlasPng, { sx: 2, sy: 1, sz: 1, x: 0, y: 0, z: 0, palette: [{ id: 'minecraft:air' }], runs: [0, 1] })
     for (const id of [plain, 'nope', broken]) assert.equal((await s.call('GET', `/api/pictures/model?id=${id}`)).status, 404, id)
@@ -1657,7 +1694,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const png = encodePng({ width: 1, height: 1, rgba: Buffer.from([1, 2, 3, 255]) })
     const id = s.pictures.save(png)
     s.log.add({ kind: 'tool_result', who: 'view_area', text: 'Picture of x 0..3', pictures: [id] })
-    // 日志条目带着编号，面板据此去取图
+    // The log entry has the id, which the panel uses to fetch the image
     const entry = (await s.call('GET', '/api/log')).json.entries.at(-1)
     assert.deepEqual(entry.pictures, [id])
     const res = await fetch(`${s.origin}/api/pictures/file?id=${id}`, { headers: { cookie: s.cookie() } })
@@ -1694,13 +1731,13 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.deepEqual(uploaded.json.images.map((i: { name: string; width: number; height: number }) => [i.name, i.width, i.height]), [['小旗', 2, 2]])
     assert.deepEqual([uploaded.json.maxSide, uploaded.json.max], [256, 30])
 
-    // 页面上的 <img> 拿得到原图；没登录拿不到
+    // An <img> on the page gets the original; without being logged in it can't be had
     const shown = await fetch(`${s.origin}/api/images/file?name=${encodeURIComponent('小旗')}`, { headers: { cookie: s.cookie() } })
     assert.equal(shown.status, 200)
     assert.equal(shown.headers.get('content-type'), 'image/png')
     assert.ok(Buffer.from(await shown.arrayBuffer()).equals(file))
     assert.equal((await fetch(`${s.origin}/api/images/file?name=${encodeURIComponent('小旗')}`)).status, 401)
-    // 它写的程序读到的就是这些像素
+    // A program it writes reads exactly these pixels
     const read = await s.design.run("const img = image('小旗')\nreturn [img.pixel(0, 0), img.pixel(1, 0), img.pixel(0, 1), img.pixel(1, 1)]")
     assert.equal(read.outcome.status === 'ok' && read.outcome.value, '[[255,0,0,255],[0,255,0,255],[0,0,255,255],[0,0,0,0]]')
 
@@ -1753,7 +1790,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const res = await s.call('POST', '/api/blueprints', { name: 'worldedit-export', data: 'AAAA' })
     assert.equal(res.status, 400)
     assert.match(res.json.error.message, /the file does not say which blocks its numbers stand for; save it with Schematica/)
-    // 没连上游戏时和别的操作一样，给出看得懂的错误
+    // Not connected to the game: a readable error, as with other operations
     s.game.connected = false
     assert.equal((await s.call('GET', '/api/blueprints')).status, 503)
   })
@@ -1777,10 +1814,10 @@ describe('面板：对话、AI 玩家、记忆', () => {
     s.clock.now += 60_000
     s.feedback.submit(path2, context)
     s.clock.now += 60_000
-    // 第一个问题又出现了一次：还是那一条，次数加一，排到最前面
+    // The first problem appeared once more: still the same entry, its count one higher, at the very top
     s.feedback.submit(book, context)
 
-    // 导航上的数字跟着概览一起来
+    // The number in the navigation comes with the overview
     assert.deepEqual((await s.call('GET', '/api/overview')).json.feedback, { unread: 2 })
     const listed = await s.call('GET', '/api/feedback')
     assert.deepEqual([listed.json.total, listed.json.unread, listed.json.more], [2, 2, 0])
@@ -1791,7 +1828,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
         ['f2', path2.title, 'cannot_do', 1, 'new'],
       ],
     )
-    // 列表里不带附带的现场；点开才有
+    // The list doesn't include the attached context; opening an entry does
     assert.equal(listed.json.reports[0].context, undefined)
     assert.deepEqual((await s.call('GET', '/api/feedback?category=cannot_do')).json.reports.map((r: { id: string }) => r.id), ['f2'])
 
@@ -1799,13 +1836,13 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.deepEqual([opened.json.goal, opened.json.problem, opened.json.wish, opened.json.context], [path2.goal, path2.problem, path2.wish, context])
     assert.equal((await s.call('GET', '/api/feedback/view?id=f99')).status, 404)
 
-    // 看过了：导航上的数字减一，但它还算没处理
+    // Seen: the number in the navigation goes down by one, but it still counts as not handled
     const seen = await s.call('POST', '/api/feedback/status', { id: 'f2', status: 'seen' })
     assert.deepEqual([seen.json.report.status, seen.json.unread], ['seen', 1])
     assert.deepEqual((await s.call('GET', '/api/overview')).json.feedback, { unread: 1 })
     assert.deepEqual((await s.call('GET', '/api/feedback?status=new')).json.reports.map((r: { id: string }) => r.id), ['f1'])
     assert.deepEqual((await s.call('GET', '/api/feedback?status=open')).json.reports.map((r: { id: string }) => r.id), ['f1', 'f2'])
-    // 已处理：从“还没处理的”里出去
+    // Handled: leaves "not handled yet"
     const handled = await s.call('POST', '/api/feedback/status', { id: 'f2', status: 'handled' })
     assert.equal(handled.json.report.status, 'handled')
     assert.deepEqual((await s.call('GET', '/api/feedback?status=open')).json.reports.map((r: { id: string }) => r.id), ['f1'])
@@ -1814,7 +1851,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.equal((await s.call('POST', '/api/feedback/status', { id: 'f99', status: 'seen' })).status, 404)
     assert.equal((await s.call('POST', '/api/feedback/status', { id: 'f1', status: 'handled' }, { origin: 'https://evil.example' })).status, 403)
 
-    // 导出：一个 JSON 文件，筛出来的每一条连同现场
+    // Export: a JSON file with every filtered entry and its context
     const exported = await fetch(`${s.origin}/api/feedback/export?status=open`, { headers: { cookie: s.cookie() } })
     assert.equal(exported.status, 200)
     assert.match(exported.headers.get('content-disposition') ?? '', /^attachment; filename="aiplayer-feedback-\d{8}-\d{4}\.json"$/)
@@ -1829,7 +1866,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const s = await setup(t)
     await s.login()
     const before = (await s.call('GET', '/api/settings')).json
-    // 默认按正式部署来：端口 25590，口令文件没有默认值
+    // By default as in a production deployment: port 25590, and the token file has no default
     assert.deepEqual(before.bridge, { port: 25590, tokenFile: '' })
     assert.equal(before.effective.configured, false)
     assert.equal(before.effective.host, '127.0.0.1')
@@ -1845,7 +1882,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
       assert.equal((await s.call('PUT', '/api/settings/bridge', { port, tokenFile: '' })).status, 400, String(port))
     }
     assert.equal(s.config.get().bridge.port, 25591)
-    // 主机不能从面板改（改了也不生效）
+    // The host can't be changed on the panel (and trying has no effect)
     await s.call('PUT', '/api/settings/bridge', { port: 25591, tokenFile: '', host: 'attacker.example' })
     assert.equal(s.config.get().bridge.host, '127.0.0.1')
   })
@@ -1879,15 +1916,15 @@ describe('面板：对话、AI 玩家、记忆', () => {
     const newCookie = changed.headers.getSetCookie()[0]!.split(';')[0]!
     assert.notEqual(newCookie, oldCookie)
 
-    // 旧的会话失效
+    // Old sessions become invalid
     assert.equal((await s.call('GET', '/api/overview')).status, 401)
-    // 响应里给的新会话可用
+    // The new session given in the response works
     s.setCookie(newCookie)
     assert.equal((await s.call('GET', '/api/overview')).status, 200)
-    // 旧口令登不上，新口令可以
+    // The old password can't log in, the new one can
     assert.equal((await s.call('POST', '/api/login', { password: oldPassword })).status, 401)
     assert.equal((await s.call('POST', '/api/login', { password: 'a-brand-new-password' })).status, 200)
-    // 口令不出现在任何响应里
+    // The password appears in no response
     assert.equal(changed.text.includes('a-brand-new-password'), false)
   })
 
@@ -1900,7 +1937,8 @@ describe('面板：对话、AI 玩家、记忆', () => {
     assert.equal(o.bot.name, 'Alu')
     assert.equal(o.bot.status.online, true)
     assert.deepEqual(o.tasks, { active: null, queue: [], recent: [] })
-    // 现在用的是哪个服务商的哪个模型，以及能切过去的全部模型（页头那个切换用）
+    // Which model of which provider is in use, and all models that can be switched to (for the switch in the page
+    // header)
     assert.deepEqual(o.provider, { id: o.provider.id, label: '主力', kind: 'openai-chat', baseUrl: 'https://api.example.com/v1', model: 'gpt-x', modelId: o.provider.modelId, modelLabel: 'gpt-x' })
     assert.deepEqual(o.models, [{ providerId: o.provider.id, providerLabel: '主力', modelId: o.provider.modelId, label: 'gpt-x' }])
     assert.deepEqual(o.usage, { today: { calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, dailyTokenLimit: 0 })
@@ -1909,7 +1947,7 @@ describe('面板：对话、AI 玩家、记忆', () => {
 })
 
 describe('面板：“现在”页的数据（游戏里的它）', () => {
-  /** 两样东西的物品表和图标图集：泥土是第 1 个图标；钢锭不在图集里。 */
+  /** An item table with two items and an icon atlas: dirt is icon number 1; steel ingots aren't in the atlas. */
   function fixtureIcons(t: { onTestFinished(fn: () => void): void }): { icons: ItemIcons; dir: string } {
     const dir = tmpDir()
     t.onTestFinished(dir.cleanup)
@@ -1940,13 +1978,13 @@ describe('面板：“现在”页的数据（游戏里的它）', () => {
     assert.deepEqual(live.block, { x: 10, y: 64, z: -4 })
     assert.deepEqual(live.settings, { invulnerable: true, hunger: false })
     const bySlot = Object.fromEntries(live.inventory.map((x: { slot: number; item: unknown }) => [x.slot, x.item]))
-    // 物品表里有的：中文名，英文名留着
+    // In the item table: the display name, with the English name kept
     assert.deepEqual([bySlot[9].name, bySlot[9].en, bySlot[9].count, bySlot[9].id, bySlot[9].meta], ['泥土', 'Dirt', 64, 'minecraft:dirt', 0])
-    // 物品表里没有的：身体给的名字
+    // Not in the item table: the body's name
     assert.deepEqual([bySlot[1].name, bySlot[1].en, bySlot[1].durability], ['Steel Pickaxe', undefined, 0.83])
-    // 盔甲四格照身体的顺序（3 是头盔）
+    // The four armor slots in the body's order (3 is the helmet)
     assert.deepEqual(live.armor.map((a: { name: string } | null) => a?.name ?? null), [null, null, null, 'Iron Helmet'])
-    // 背上那一格（探险背包 mod 的）：哪一格、是什么、罐里多少
+    // The slot on the back (of the Adventure Backpack mod): which slot, what it is, how much is in the tank
     assert.deepEqual(live.worn.map((w: { slot: string; item: { id: string; name: string }; tanks: { amount: number }[] }) => [w.slot, w.item.id, w.item.name, w.tanks[0]!.amount]), [['back', 'adventurebackpack:copterPack', 'Copter Pack', 15806]])
   })
 
@@ -1968,15 +2006,15 @@ describe('面板：“现在”页的数据（游戏里的它）', () => {
     const live = (await s.call('GET', '/api/live')).json
     const look = Object.fromEntries(live.inventory.map((x: { slot: number; item: { look: unknown } }) => [x.slot, x.item.look]))
     assert.deepEqual(look[0], { icon: 1 })
-    // 草方块不在图集里，但方块贴图图集里有它顶面那张（灰的，要染色）
+    // The grass block isn't in the icon atlas, but the block texture atlas has its top side (gray, to be tinted)
     assert.equal(look[1].tex, 2)
     assert.equal(look[1].tint.length, 3)
-    // 红羊毛：颜色表里的颜色
+    // Red wool: the color of the color table
     assert.deepEqual(look[2], { color: [151, 52, 49], known: true })
-    // 钢锭：什么都没有，颜色只是用来区分
+    // Steel ingot: nothing at all, and the color only tells it apart
     assert.equal(look[3].known, false)
     assert.equal(look[3].color.length, 3)
-    // 面板从哪取这两张图集、怎么切
+    // Where the panel gets the two atlases and how to cut them
     assert.deepEqual(live.looks.icons, { cell: 32, columns: 64, rows: 64, sheets: ['/api/icons/sheet?n=0&v=v1'] })
     assert.deepEqual(live.looks.textures, { url: '/api/textures/atlas.png?v=t1', tile: 16, columns: 4, rows: 1 })
 
@@ -1984,7 +2022,7 @@ describe('面板：“现在”页的数据（游戏里的它）', () => {
     assert.deepEqual([sheet.status, sheet.headers.get('content-type'), sheet.text], [200, 'image/png', 'not really a png'])
     assert.equal((await s.call('GET', '/api/icons/sheet?n=5')).status, 404)
 
-    // 没有图集的大脑：泥土退到色块，图那个地址是 404
+    // A brain without atlases: dirt falls back to a color, and the image's address is 404
     const bare = await setup(t)
     await bare.login()
     bare.game.handlers['bot.status'] = s.game.handlers['bot.status']!
@@ -2018,7 +2056,7 @@ describe('面板：“现在”页的数据（游戏里的它）', () => {
     const clock = { now: 1_000_000 }
     const live = new PanelLive({ config: new ConfigStore(tmp.dir, {}), bridge: new BridgeApi(game), bridgeStatus: () => ({ state: 'connected', address: 'x' }), design: new DesignWorkspace({ dataDir: tmp.dir }), icons, now: () => clock.now })
     assert.deepEqual(live.lookOf('minecraft:dirt', 0), { icon: 1 })
-    // 重新导出：说明文件换了
+    // Exported again: the manifest changed
     fs.utimesSync(file, new Date(), new Date(Date.now() + 60_000))
     clock.now += 10_000
     assert.equal('icon' in live.lookOf('minecraft:dirt', 0), false)
@@ -2040,7 +2078,7 @@ describe('面板：“现在”页的数据（游戏里的它）', () => {
       { slot: 1, takesNothing: true },
       { slot: 27, own: true, item: { id: 'minecraft:dirt', meta: 0, count: 64, name: 'Dirt' } },
     ], cursor: { id: 'minecraft:torch', meta: 0, count: 3, name: 'Torch' },
-    // 界面上格子以外的东西（docs/PROTOCOL.md 的“界面上的控件”）
+    // What the GUI has besides slots ("Controls of a GUI" in docs/PROTOCOL.en.md)
     controls: [
       { panel: 'machine', key: 'fluidAutoOutput:0', kind: 'switch', value: false },
       { panel: 'machine', key: 'powerfail:0', kind: 'switch', value: true, readOnly: true },
@@ -2055,7 +2093,8 @@ describe('面板：“现在”页的数据（游戏里的它）', () => {
     assert.deepEqual([live.screen.name, live.screen.slotCount, live.screen.cursor.name, live.screen.cursor.count], ['ContainerChest', 63, 'Torch', 3])
     assert.deepEqual(live.screen.slots.map((x: { slot: number; own?: boolean; takesNothing?: boolean; item?: { name: string } }) => [x.slot, x.own ?? false, x.takesNothing ?? false, x.item?.name ?? null]), [[0, false, false, 'Cobblestone'], [1, false, true, null], [27, true, false, 'Dirt']])
     assert.deepEqual(live.world, { dayTime: 3000, isDay: true, raining: false, tps: 20 })
-    // 控件：开关的开和关、只读的、页签开没开、流体格里是什么多少（空的没有流体）、选项和能选的；没有名字的那个不要
+    // Controls: a switch on and off, one that is read-only, whether a tab is open, what and how much a fluid slot has
+    // (an empty one has no fluid), an option with its choices; the one without a name is left out
     assert.deepEqual(live.screen.controls, [
       { key: 'fluidAutoOutput:0', name: 'fluidAutoOutput', kind: 'switch', panel: 'machine', value: false },
       { key: 'powerfail:0', name: 'powerfail', kind: 'switch', panel: 'machine', value: true, readOnly: true },
@@ -2065,7 +2104,7 @@ describe('面板：“现在”页的数据（游戏里的它）', () => {
       { key: 'side', name: 'side', kind: 'choice', panel: 'machine', value: 'X', options: ['X', 'Y'] },
     ])
 
-    // 身体说现在看不了（有任务在跑）：没有界面，别的照给
+    // The body says it can't look now (a task is running): no GUI, and everything else is given as usual
     const busy = await setup(t)
     await busy.login()
     busy.game.handlers['screen.look'] = () => {
@@ -2095,10 +2134,10 @@ describe('面板：“现在”页的数据（游戏里的它）', () => {
       heights: [[64, 65], [63, -1]], tops: [[0, 0], [1, -1]], palette: ['minecraft:wool', 'minecraft:water'], liquidPalette: [1], stats: { unloaded: 1 },
     })
     const map = (await s.call('GET', '/api/minimap?radius=6')).json
-    // 以它脚下那一格（10, -4）为中心，半径 6
+    // The block at its feet (10, -4) is the center, radius 6
     assert.deepEqual(s.game.callsOf('world.scan').map((p) => [p.x1, p.z1, p.x2, p.z2]), [[4, -10, 16, 2]])
     assert.deepEqual([map.available, map.x1, map.z1, map.width, map.depth, map.unloaded], [true, 4, -10, 2, 2, 1])
-    // 一行行排：先 z 后 x
+    // Row by row: first z, then x
     assert.deepEqual([map.heights, map.tops], [[64, 65, 63, -1], [0, 0, 1, -1]])
     assert.deepEqual(map.palette[0], { id: 'minecraft:wool', name: '白色羊毛', color: [222, 222, 222], known: true })
     assert.equal(map.palette[1].liquid, true)
@@ -2130,7 +2169,7 @@ describe('面板：两条线', () => {
     await s.call('POST', '/api/models/use', { providerId: main.id, modelId: fast, line: 'talk' })
     lines.game.handlers['task.list'] = () => ({ active: { id: 't7', type: 'haul', state: 'running', progress: { done: 3, total: 8 } }, queue: [], recent: [] })
 
-    // 干活线领了事，问了一个问题，然后正在想下一步；对话线空闲
+    // The work line took a job, asked a question and is thinking about the next step; the talk line is idle
     let answer!: (r: ReturnType<typeof reply>) => void
     lines.llm.enqueue(reply('', [{ name: 'report', input: { text: '放哪个箱子？', question: true } }]), () => new Promise((resolve) => (answer = resolve)))
     lines.agent.handleEvent(told('把圆石搬到箱子里'))
@@ -2140,26 +2179,28 @@ describe('面板：两条线', () => {
     const st = (await s.call('GET', '/api/status')).json
     assert.deepEqual(st.agents.map((a: { agent: string; title: string; name: string }) => [a.agent, a.title, a.name]), [['talk', '对话线', 'Alu'], ['work', '干活线', 'Alu']])
     const [talk, work] = st.agents
-    // 对话线：自己的模型（快的那个）、空闲、历史里一轮；没有例程和身体这几个键
+    // Talk line: its own model (the fast one), idle, one turn in its history; no routine or body keys
     assert.deepEqual([talk.model.state, talk.model.provider, talk.model.model, talk.model.providerId, talk.model.modelId, talk.turn, talk.pending], ['idle', '主力', 'gpt-fast', main.id, fast, null, 0])
     assert.deepEqual([talk.history.turns, talk.history.hasSummary, talk.history.threshold], [1, false, 120000])
     for (const key of ['routine', 'lastRoutine', 'body', 'waitingAnswer', 'lastReport']) assert.equal(key in talk, false, key)
-    // 干活线：自己的模型、正在想第 2 步、这一轮的起因；它在等的回答和最近一次送来的话；身体正在做的任务
+    // Work line: its own model, thinking about step 2, the reason for this turn; the answer it is waiting for and the
+    // latest message; the task the body is doing
     assert.deepEqual([work.model.state, work.model.model, work.model.step, work.turn.steps, work.turn.maxSteps, work.turn.about], ['thinking', 'gpt-x', 2, 1, 16, '对话线交给你的（这一句是它写的）：把圆石搬到箱子里'])
     assert.deepEqual([work.waitingAnswer.text, work.lastReport.type, work.lastReport.text], ['放哪个箱子？', 'question', '放哪个箱子？'])
     assert.equal(typeof work.waitingAnswer.since, 'number')
     assert.deepEqual([work.routine, work.lastRoutine, work.body.online, work.body.task.id, work.body.task.progress], [null, null, true, 't7', { done: 3, total: 8 }])
-    // 它自己开的、还没结束的任务：这一刻没有（身体上那个 t7 不是它开的）
+    // The tasks it started itself that haven't ended: none at the moment (the t7 on the body isn't one of them)
     assert.deepEqual(work.ownTasks, [])
     assert.deepEqual([work.history.turns, work.history.threshold], [0, 240000])
-    // 日志条目带着是哪条线的；两条线之间的往来是 kind: relay；轮的编号两条线不重
+    // Log entries have the line they belong to; exchanges between the lines are kind: relay; turn numbers don't
+    // repeat across lines
     const log = (await s.call('GET', '/api/log')).json.entries as { kind: string; agent?: string; turn?: number; relay?: { type: string; from: string; to: string }; text: string }[]
     assert.deepEqual(log.filter((e) => e.kind === 'relay').map((e) => [e.agent, e.relay, e.text]), [['work', { type: 'question', from: 'work', to: 'talk' }, '干活线 → 对话线（提问）：放哪个箱子？']])
     const turns = (agent: string) => new Set(log.filter((e) => e.agent === agent && e.turn !== undefined).map((e) => e.turn))
     assert.deepEqual([[...turns('work')], [...turns('talk')].some((n) => turns('work').has(n))], [[work.turn.id], false])
     assert.ok(log.filter((e) => e.kind === 'model_call').every((e) => e.agent === 'talk' || e.agent === 'work'))
 
-    // 概览里旧的那几项还是干活线的；两条线各自的在新加的项里
+    // The single-line fields of the overview are the work line's; each line's own are in fields of their own
     const o = (await s.call('GET', '/api/overview')).json
     assert.deepEqual([o.provider.model, o.lineModels.work.model, o.lineModels.talk.model, o.lineModels.talk.modelLabel], ['gpt-x', 'gpt-x', 'gpt-fast', '快的'])
     assert.deepEqual([o.agent.busy, o.talk.busy, o.history.turns, o.histories.talk.turns, o.histories.work.turns], [true, false, 0, 1, 0])
@@ -2171,21 +2212,25 @@ describe('面板：两条线', () => {
     const lines = makeAgent()
     const s = await setup(t, {}, { lines })
     await s.login()
-    // 还没调过模型：两条线都是 0
+    // No model was called yet: both lines are 0
     const idle = (await s.call('GET', '/api/status')).json.agents
     assert.deepEqual([idle[0].history.estimatedTokens, idle[1].history.estimatedTokens], [0, 0])
-    // 干活线跑一轮；模型如实报这份请求的输入 token（这个模型两个字符一个 token）
+    // The work line runs a turn; the model truthfully reports this request's input tokens (this model counts two
+    // characters as one token)
     lines.llm.enqueue((req) => reply('做完了', [], { usage: { inputTokens: Math.round((req.system.length + JSON.stringify(req.tools).length + JSON.stringify(req.messages).length) / 2), outputTokens: 5 } }))
     lines.agent.handleEvent(told('做一件事'))
     await lines.agent.whenIdle()
     const [talk, work] = (await s.call('GET', '/api/status')).json.agents
-    // 历史里只有一轮（按字符估两百来 token），但整份请求两万五千多：工具清单就有四万多字符
+    // Only one turn in the history (some two hundred tokens estimated by characters), but the whole request is over
+    // twenty-five thousand: the tool list alone has over forty thousand characters
     assert.equal(work.history.turns, 1)
-    // 通用移动参数和开工自查后约33,222；这里验证面板使用接口校准值，而不是历史正文的字符估算。
+    // About 33,222 with the common movement parameters and the check before starting; what is verified here is that
+    // the panel uses the value calibrated by the API and not the estimate by characters of the history text.
     assert.ok(work.history.estimatedTokens > 25_000 && work.history.estimatedTokens < 35_000, `work ${work.history.estimatedTokens}`)
-    // 概览里干活线那一项是同一个数
+    // The work line's field in the overview has the same number
     assert.equal((await s.call('GET', '/api/overview')).json.histories.work.estimatedTokens, work.history.estimatedTokens)
-    // 对话线被干活线留下的话叫醒过一轮，它的假模型报的数离谱（1000），不信它：只按历史的字符估
+    // The talk line was woken for one turn by what the work line left; the number its fake model reports is absurd
+    // (1000) and isn't believed: only estimated by the characters of the history
     assert.ok(talk.history.estimatedTokens < 1000, `talk ${talk.history.estimatedTokens}`)
   })
 
@@ -2201,7 +2246,8 @@ describe('面板：两条线', () => {
     const ids = lines.history.get().turns.map((turn) => turn.id)
     const before = structuredClone(lines.history.get())
 
-    // 试写：最近那一段（两轮）以外的六轮写成记录，历史一个字没动
+    // A trial: the six turns before the recent part (two turns) are written as a note, and the history isn't changed
+    // at all
     lines.llm.enqueue(reply('<analysis>先过一遍</analysis><summary>## 这一段结束时在做的事\n（无）</summary>', [], { usage: { inputTokens: 5000, outputTokens: 300 } }))
     const tried = await s.call('POST', '/api/history/compact', { line: 'work', dryRun: true })
     assert.equal(tried.status, 200)
@@ -2226,13 +2272,14 @@ describe('面板：两条线', () => {
     assert.deepEqual(lines.history.get(), before)
     assert.equal(lines.llm.requests.at(-1)!.tools.length, 0)
 
-    // 写错的
+    // Wrong input
     const noLine = await s.call('POST', '/api/history/compact', { dryRun: true })
     assert.deepEqual([noLine.status, noLine.json.error.message], [400, 'line 要写 talk 或 work'])
     const badFlag = await s.call('POST', '/api/history/compact', { line: 'work', dryRun: 'yes' })
     assert.deepEqual([badFlag.status, badFlag.json.error.message], [400, 'dryRun 要写 true 或 false'])
 
-    // 真压：历史换掉了；状态里这条线的历史带着“记录是哪几轮换成的”
+    // Compacting for real: the history is replaced, and in the state this line's history has "which turns the note
+    // replaced"
     lines.llm.enqueue(reply('<summary>真压的记录</summary>'))
     const done = await s.call('POST', '/api/history/compact', { line: 'work' })
     assert.deepEqual([done.status, done.json.dryRun, done.json.applied, done.json.summary, done.json.turns], [200, false, true, '真压的记录', { from: ids[0], to: ids[5], count: 6 }])
@@ -2240,7 +2287,7 @@ describe('面板：两条线', () => {
     const work = (await s.call('GET', '/api/status')).json.agents[1]
     assert.deepEqual([work.history.turns, work.history.hasSummary, work.history.summaryOf], [2, true, { from: ids[0], to: ids[5], turns: 6 }])
 
-    // 这条线正在跑一轮：真压回 409，历史不动
+    // The line is in the middle of a turn: compacting for real answers 409, and the history isn't touched
     let release!: (r: ReturnType<typeof reply>) => void
     lines.llm.enqueue(() => new Promise((resolve) => (release = resolve)))
     lines.agent.handleEvent(told('再做一件'))
@@ -2260,7 +2307,8 @@ describe('面板：两条线', () => {
       lines.agent.handleEvent(told(`做第 ${i} 件`))
       await lines.agent.whenIdle()
     }
-    // 第六轮结束时过了阈值：开始在后台写（写的那次调用拦着），这条线空下来
+    // The threshold was passed at the end of the sixth turn: writing starts in the background (that call is held),
+    // and the line becomes idle
     lines.settings.historyTokenThreshold = lines.agent.contextTokens('work')
     let release: (() => void) | undefined
     const started = Date.now()
@@ -2280,7 +2328,7 @@ describe('面板：两条线', () => {
     const after = (await s.call('GET', '/api/status')).json.agents[1]
     assert.deepEqual([after.compacting, after.history.summaryOf], [null, { from: range.from, to: range.to, turns: range.turns }])
 
-    // 开关：默认开，面板上能关
+    // The switch: on by default, and it can be turned off on the panel
     assert.equal((await s.call('GET', '/api/bot')).json.bot.limits.backgroundCompaction, true)
     const off = (await s.call('PUT', '/api/bot', { limits: { backgroundCompaction: false } })).json.bot
     assert.deepEqual([off.limits.backgroundCompaction, s.config.get().bot.limits.backgroundCompaction], [false, false])
@@ -2307,7 +2355,7 @@ describe('面板：两条线', () => {
       s.log.recent(0, 50).filter((e) => e.kind === 'info' && e.text.startsWith('在面板上把')).map((e) => e.text),
       ['在面板上把对话线的模型换成了 主力 / 快的，下一轮起生效。', '在面板上把干活线的模型换成了 主力 / 快的，下一轮起生效。', '在面板上把两条线的模型都换成了 主力 / gpt-x，下一轮起生效。'],
     )
-    // 两条线的上限各有一项，主人在“AI 玩家”页能改
+    // Each line has a limit of its own, which the owner can change on the "AI player" page
     const bot = (await s.call('PUT', '/api/bot', { limits: { talkMaxSteps: 9, talkHistoryTokenThreshold: 30000 } })).json.bot
     assert.deepEqual([bot.limits.talkMaxSteps, bot.limits.talkHistoryTokenThreshold, bot.limits.maxSteps, bot.limits.historyTokenThreshold], [9, 30000, 60, 240000])
   })
@@ -2349,7 +2397,7 @@ describe('面板：两条线', () => {
     lines.agent.handleEvent(told('过去'))
     await waitFor('the worker is thinking about step 2', () => lines.llm.requests.length === 2)
     const turn = lines.agent.state('work').turn!.id
-    // 状态里看得出它开了一个还没结束的任务
+    // The state shows that it started a task that hasn't ended yet
     assert.deepEqual((await s.call('GET', '/api/status')).json.agents[1].ownTasks, ['t1'])
 
     assert.equal((await s.call('POST', '/api/work/stop', { reason: '走错了' }, { origin: 'https://evil.example' })).status, 403)
@@ -2361,7 +2409,7 @@ describe('面板：两条线', () => {
     assert.equal(lines.agent.state('work').turn, null)
     await new Promise((r) => setTimeout(r, 50))
     assert.equal(lines.llm.requests.length, 2)
-    // 停了以后它不是“在等自己的任务”，是真的停着
+    // Once stopped it isn't "waiting for its own task" but really idle
     assert.deepEqual((await s.call('GET', '/api/status')).json.agents[1].ownTasks, [])
     assert.equal(lines.log.recent(0, 100).some((e) => e.kind === 'error'), false)
     const relay = relays(lines, 'stop')
@@ -2375,7 +2423,8 @@ describe('面板：子思维', () => {
     t.onTestFinished(() => lines.agent.stop())
     const s = await setup(t, {}, { lines })
     await s.login()
-    // h1 想完了；h2 还在想（模型一直不回来，被停下时像真的适配器那样抛 aborted）
+    // h1 has finished; h2 is still thinking (the model never returns, and throws aborted like a real adapter when
+    // stopped)
     let asked = false
     lines.helper!.enqueue(reply('结论：钢锭够。'), (req) => {
       asked = true
@@ -2401,7 +2450,7 @@ describe('面板：子思维', () => {
     await waitFor('h2 stopped', () => lines.helperStore.get('h2')?.status === 'stopped')
     assert.equal(lines.helperStore.get('h2')!.note, '主人在面板上停的（停在第 0 步）。')
     assert.deepEqual((await s.call('POST', '/api/helpers/stop', { id: 'h2' })).json, { stopped: false })
-    // “全部停下”连在想的子思维一起停，回的结果里写着停了几个
+    // "Stop everything" stops thinking helpers too, and the answer says how many were stopped
     lines.helper!.enqueue((req) => new Promise((_, reject) => req.signal?.addEventListener('abort', () => reject(new LlmError('aborted', 'aborted')), { once: true })))
     lines.agent.helpers.access().start('任务 C')
     await waitFor('h3 is thinking', () => lines.agent.helperOverview().running[0]?.thinkingSince !== undefined)
@@ -2411,7 +2460,7 @@ describe('面板：子思维', () => {
     assert.equal(lines.helperStore.get('h3')!.note, '主人在面板上点“全部停下”时一起停的（停在第 0 步）。')
     assert.ok(s.log.recent(0, 100).some((e) => e.text === '在面板上停掉了子思维 h2；它到现在想到的会交回对话线。'))
 
-    // 模型：单独选一个，再改回和对话线一样
+    // Model: choose one of its own, then back to the same as the talk line
     const main = (await s.call('POST', '/api/providers', PROVIDER)).json.provider
     const deep = (await s.call('POST', `/api/providers/${main.id}/models`, { name: 'gpt-deep', label: '想得深' })).json.model.id as string
     assert.deepEqual((await s.call('GET', '/api/helpers')).json.model, { provider: '主力', model: 'gpt-x', providerId: main.id, modelId: main.models[0].id, own: false })
@@ -2425,7 +2474,7 @@ describe('面板：子思维', () => {
       s.log.recent(0, 100).filter((e) => e.kind === 'info' && e.text.includes('子思维的模型')).map((e) => e.text),
       ['在面板上把子思维的模型换成了 主力 / 想得深，下一个派出去的起生效。', '在面板上把子思维的模型改回了“和对话线一样”，下一个派出去的起生效。'],
     )
-    // 每个子思维最多几步在“上限”里改
+    // The most steps per helper is changed under "Limits"
     assert.equal((await s.call('PUT', '/api/bot', { limits: { helperMaxSteps: 12 } })).json.bot.limits.helperMaxSteps, 12)
   })
 })

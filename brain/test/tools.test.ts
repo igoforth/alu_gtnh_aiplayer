@@ -17,14 +17,15 @@ function setup(t: { onTestFinished(fn: () => void): void }) {
   t.onTestFinished(tmp.cleanup)
   const game = new FakeGame()
   const memory = new MemoryStore(tmp.dir, () => 300)
-  // 默认手册是随代码发布的那几本；主人写的放在这次测试的临时目录里
+  // The default manuals are those released with the code; those the owner writes go into this test's temporary
+  // directory
   const manuals = new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals'))
-  /** 查任务书进度默认看谁的（主人名单里的第一个，或者刚才跟它说话的人）。 */
+  /** Whose quest progress is looked at by default (the first on the owner list, or whoever just spoke with it). */
   const who: { defaultPlayer: string | undefined } = { defaultPlayer: undefined }
   const reminders: { dueAt: number; note: string }[] = []
   const spoke: { kind: string; to?: string; text: string }[] = []
   const started: string[] = []
-  /** 每一次“会取消任务的请求”结束时身体报告的被取消的 id。 */
+  /** The cancelled ids the body reported at the end of each "request that cancels tasks". */
   const cancels: string[][] = []
   let cancelsOpen = 0
   let commandsOpen = 0
@@ -58,7 +59,8 @@ function setup(t: { onTestFinished(fn: () => void): void }) {
   return { game, memory, manuals, who, reminders, spoke, started, cancels, open: () => ({ cancels: cancelsOpen, commands: commandsOpen }), run }
 }
 
-// 模型拿到哪些工具、库函数怎么调、旧名字还能不能用：见 tool-list.test.ts。这里只查每个工具自己写得合不合规。
+// Which tools the model gets, how library functions are called and whether old names still work: see
+// tool-list.test.ts. Here only whether each tool itself is written properly.
 describe('工具的写法', () => {
   it('按名字调得到的每一个（工具、库函数、旧名字）：名字不重复，参数 schema 是对象，说明是英文', () => {
     const all = programTools(ALL_TOOLS)
@@ -83,7 +85,8 @@ describe('工具的写法', () => {
 })
 
 describe('说话', () => {
-  // 公共聊天不是工具：对话线写的文字就是它说的话（压成一行、去掉开头的 /、截了丢了照实说），见 lines.test.ts。
+  // Public chat isn't in this suite: the talk line speaks there with say (joined into one line, leading / removed,
+  // what was cut or dropped told truthfully), see lines.test.ts.
   it('whisper 太长时只发开头那一段，并写明发了多少、一共多少', async (t) => {
     const s = setup(t)
     s.game.handlers['bot.command'] = () => ({ output: [] })
@@ -116,14 +119,15 @@ describe('说话', () => {
     }
     const give = await s.run('give_items', { player: '阿露', items: [{ id: 'minecraft:dirt', count: 1 }] })
     assert.equal(give.isError, undefined, give.content)
-    // 名字里夹着空格的仍然不行：拼进指令后，后半截会变成指令的别的参数。
+    // Spaces inside a name are still not accepted: put into the command, the second half would become another
+    // argument.
     assert.equal((await s.run('whisper', { player: '阿露 op', message: 'x' })).isError, true)
   })
 
   it('长的私聊拆成几条 tell，每条指令都不超过身体允许的 99 个字符', async (t) => {
     const s = setup(t)
     s.game.handlers['bot.command'] = () => ({ output: [] })
-    const long = '这是一段很长的悄悄话，'.repeat(15) // 165 个字
+    const long = '这是一段很长的悄悄话，'.repeat(15) // 165 characters
     const res = await s.run('whisper', { player: 'LongPlayerName16', message: long })
     assert.equal(res.isError, undefined)
     const commands = s.game.callsOf('bot.command').map((p) => String(p.command))
@@ -132,13 +136,13 @@ describe('说话', () => {
       assert.ok(c.length <= 99, `command is ${c.length} chars`)
       assert.ok(c.startsWith('tell LongPlayerName16 '))
     }
-    // 拼回去就是原话
+    // Put together again it is the original sentence
     assert.equal(commands.map((c) => c.slice('tell LongPlayerName16 '.length)).join(''), long)
   })
 
   it('说话和指令太密被身体拒绝时，模型得知“等几秒再说”，而不是“不让用”', async (t) => {
     const s = setup(t)
-    // 真实 mod 的两种 denied，消息原文
+    // The real mod's two kinds of denied, with the original messages
     s.game.handlers['bot.command'] = () => {
       throw new BridgeError('denied', 'too many chat lines and commands in a short time; try again in a few seconds')
     }
@@ -185,7 +189,7 @@ describe('观察', () => {
         { slot: 10, id: 'minecraft:dirt', meta: 0, count: 32, name: 'Dirt' },
         { slot: 11, id: 'minecraft:wool', meta: 14, count: 5, name: 'Red Wool' },
         { slot: 12, id: 'gregtech:gt.metaitem.01', meta: 5036, count: 3, name: 'Crushed Zinc Ore' },
-        // 整合包里停用的 GT 工具在服务器端没有翻译好的名字
+        // GT tools disabled in the modpack have no translated name on the server
         { slot: 13, id: 'gregtech:gt.metatool.01', meta: 12, count: 2, name: 'gt.metatool.01.12.name' },
       ],
       task: { id: 't7', type: 'flatten', state: 'running', progress: { done: 120, total: 400, phase: 'clearing' } },
@@ -195,9 +199,9 @@ describe('观察', () => {
     assert.match(res.content, /at block \(1,70,2\), health 18\/20, food 17/)
     assert.match(res.content, /96× minecraft:dirt "Dirt"/)
     assert.match(res.content, /5× minecraft:wool\/14 "Red Wool"/)
-    // GregTech 的普通物品有正常的显示名，照常给模型看（同时带着 id/meta）
+    // GregTech's ordinary items have normal display names, which the model sees as usual (along with id/meta)
     assert.match(res.content, /3× gregtech:gt\.metaitem\.01\/5036 "Crushed Zinc Ore"/)
-    // 没翻译的显示名（语言键）不给模型看，只留 id/meta
+    // Untranslated display names (language keys) aren't shown to the model; only id/meta is left
     assert.match(res.content, /2× gregtech:gt\.metatool\.01\/12(,|$)/m)
     assert.equal(res.content.includes('12.name'), false)
     assert.match(res.content, /^Tools: 1× minecraft:iron_pickaxe "Iron Pickaxe" \(25% durability\)$/m)
@@ -229,7 +233,7 @@ describe('观察', () => {
     const res = await s.run('scan_area', { x1: 102, z1: 201, x2: 100, z2: 200 })
     assert.equal(res.isError, undefined)
     assert.match(res.content, /^z=200: 64 64 65$/m)
-    // 顶上是水的那一列带 ~
+    // The column with water on top has ~
     assert.match(res.content, /^z=201: 63~ 64 --$/m)
     assert.match(res.content, /min 63, max 65, most common 64/)
     assert.match(res.content, /63:1 64:3 65:1/)
@@ -245,7 +249,7 @@ describe('观察', () => {
       z1: 0,
       x2: 39,
       z2: 39,
-      // 西半边 64，东半边 70
+      // 64 in the western half, 70 in the eastern
       heights: Array.from({ length: 40 }, () => Array.from({ length: 40 }, (_, x) => (x < 20 ? 64 : 70))),
     })
     const res = await s.run('scan_area', { x1: 0, z1: 0, x2: 39, z2: 39 })
@@ -263,7 +267,9 @@ describe('观察', () => {
     assert.equal(res.isError, true)
     assert.equal(res.content, 'The area is 65×11; one scan covers at most 64×64, so this area is 2 scans: (0, 0)–(63, 10); (64, 0)–(64, 10).')
     assert.equal(s.game.callsOf('world.scan').length, 0)
-    // 大得离谱的范围（审查找到的：原来先把每一块都排出来，上亿块会把进程堵死；坐标大到加 64 都不变时还会死循环）：照样马上答
+    // An absurdly large area (found in a review: listing every part first would block the process with hundreds of
+    // millions of parts, and coordinates so large that adding 64 doesn't change them would loop forever) is still
+    // answered at once
     const started = Date.now()
     const huge = await s.run('scan_area', { x1: 0, z1: 0, x2: 1_000_000_000_000, z2: 1_000_000 })
     assert.match(huge.content, /^The area is 1000000000001×1000001; one scan covers at most 64×64, so this area is 244156250015626 scans: \(0, 0\)–\(63, 63\); \(64, 0\)–\(127, 63\)/)
@@ -295,7 +301,7 @@ describe('观察', () => {
     assert.match(res.content, /3× dropped item minecraft:dirt/)
     assert.match(res.content, /Containers: unavailable \(chunk not loaded\)/)
     assert.match(res.content, /ground height 64\.\.66 \(most common 64\)/)
-    // 以 bot 为中心去查，不用先自己换算坐标
+    // Searches around the bot without having to work out coordinates first
     assert.deepEqual(s.game.callsOf('world.entities')[0], { bot: 'Alu', radius: 16 })
   })
 
@@ -318,16 +324,18 @@ describe('观察', () => {
     assert.deepEqual(s.game.callsOf('world.find')[0], { bot: 'Alu', blocks: ['minecraft:chest'], radius: 48, limit: 32 })
     const boxes = await s.run('list_containers')
     assert.match(boxes.content, /\(-47,99,-83\) Chest \[minecraft:chest\] 2\/27 slots used: 27× minecraft:dirt "Dirt"/)
-    // 一页一页要：从头起的 20 个，每个容器里的东西要全
+    // Asked page by page: 20 from the beginning, with everything in each container
     assert.deepEqual(s.game.callsOf('world.containers')[0], { bot: 'Alu', radius: 16, offset: 0, limit: 20, kinds: 2000 })
-    // 一次 bot.status 都没多查
+    // bot.status wasn't queried even once more
     assert.equal(s.game.callsOf('bot.status').length, 0)
   })
 
   it('主人说的是五十格外那个地方的东西：以自己为中心什么都看不到，结果里提醒换个中心；给 at 就以那里为中心看，六个“看周围”的工具都一样', async (t) => {
     const s = setup(t)
-    // 抽屉管理器在 (60,64,-4)，旁边是主人的箱子和一台车床；它站在 (10,64,-4)，离着五十格。
-    // 像身体那样：每次查询只看得到中心周围 radius 格以内的东西，中心是 {bot} 时就是它站的地方
+    // The drawer controller is at (60,64,-4) with the owner's chest and a lathe next to it; it stands at (10,64,-4),
+    // fifty blocks away.
+    // Like the body, each query sees only what is within radius blocks around the center, and a center of {bot} is
+    // where it stands
     const CHEST = { x: 61, y: 64, z: -4 }
     const sees = (p: Record<string, unknown>): boolean => {
       const c = typeof p.x === 'number' ? (p as unknown as { x: number; y: number; z: number }) : { x: 10, y: 64, z: -4 }
@@ -343,21 +351,24 @@ describe('观察', () => {
 
     const AT = { x: 60, y: 64, z: -4 }
     const hint = ' If it is at some other place (where your owner is, or a position they named), look around that place: give "at".'
-    // 以自己为中心：没有。这不等于那边没有，所以每个结果都说可以换个中心
+    // Around itself: nothing. That doesn't mean there is nothing over there, so every result says that another center
+    // can be given
     assert.equal((await s.run('list_containers')).content, `No containers within 16 blocks of you.${hint}`)
     assert.equal((await s.run('list_stock')).content, `No containers within 16 blocks of you.${hint}`)
     assert.equal((await s.run('find_blocks', { ids: ['minecraft:chest'] })).content, `No minecraft:chest within 24 blocks of you.${hint}`)
     assert.match((await s.run('find_machines')).content, /^No GregTech machine within 32 blocks of you .* give "at"\.$/)
-    // find_in_storage 不给范围时看的是整个基地（它周围 160 格，切成身体一次看得了的几块）：五十格外的那个箱子它看得到
+    // Without a range find_in_storage looks at the whole base (160 blocks around it, in parts the body can look at in
+    // one go): it sees the chest fifty blocks away
     assert.match((await s.run('find_in_storage', { items: [{ id: 'minecraft:dirt' }] })).content, /^Looked into 1 container\(s\) within 160 blocks of you \(looked in 18 piece\(s\) of 129×129×129 blocks covering x -183\.\.203, y 0\.\.241, z -197\.\.189\)\.[^\n]*\n- minecraft:dirt \(any meta\): 27 in total\n  - \(61,64,-4\) Chest: 27$/)
-    // list_containers、list_stock 给大半径也一样：切成每块每个方向 32 格的几块（每个方向 100 格：x、z 各 201 格凑成 4 块，上下 0–164 是 3 块）
+    // A large radius for list_containers and list_stock works the same: in parts of 32 blocks in each direction (100
+    // blocks each way: 201 blocks in x and z make 4 parts, 0–164 vertically makes 3)
     assert.match((await s.run('list_containers', { radius: 100 })).content, /^Within 100 blocks of you \(looked in 48 piece\(s\) of 65×65×65 blocks covering x -119\.\.140, y 0\.\.179, z -133\.\.126\): 1 container\(s\)\.\n- \(61,64,-4\) Chest/)
     assert.match((await s.run('list_stock', { radius: 100 })).content, /^Looked into 1 chest\(s\) and drawer\(s\) within 100 blocks of you \(looked in 48 piece\(s\) of 65×65×65 blocks covering x -119\.\.140, y 0\.\.179, z -133\.\.126\): 1 kind\(s\) of item\./)
-    // 给了半径就只看身边那么远：没有，并说可以换个中心
+    // With a radius only that far around it: nothing, and it says that another center can be given
     assert.match((await s.run('find_in_storage', { items: [{ id: 'minecraft:dirt' }], radius: 32 })).content, /^There is no container within 32 blocks of you .*give "at" \(the position of a chest or drawer controller there, or where your owner stands\), or go there\.$/)
     assert.match((await s.run('look_around')).content, /\nContainers: none near you \(to look around another place, give "at"\)\n/)
 
-    // 以抽屉管理器为中心：都看得到，结果里写明是那个地方的周围
+    // Around the drawer controller: all of it is visible, and the result states that it is around that place
     const boxes = await s.run('list_containers', { at: AT })
     assert.deepEqual(boxes.content.split('\n'), ['Within 16 blocks of (60,64,-4): 1 container(s).', '- (61,64,-4) Chest [minecraft:chest] 1/27 slots used: 27× minecraft:dirt "Dirt"'])
     assert.match((await s.run('list_stock', { at: AT })).content, /^Looked into 1 chest\(s\) and drawer\(s\) within 16 blocks of \(60,64,-4\): 1 kind\(s\) of item\. 1 item\(s\), most first:\n- 27× /)
@@ -367,11 +378,11 @@ describe('观察', () => {
     const around = await s.run('look_around', { at: AT })
     assert.match(around.content, /^You are at \(10,64,-4\) in overworld \(dim 0\)\. Within 16 blocks of \(60,64,-4\):\n/)
     assert.match(around.content, /\nContainers \(1\):\n- \(61,64,-4\) Chest /)
-    // 地形也是那个地方的，不是它脚下的
+    // The terrain is that place's too and not the one below its feet
     assert.deepEqual(s.game.callsOf('world.scan').at(-1), { x1: 44, z1: -20, x2: 76, z2: 12, dim: 0 })
-    // 坐标不带维度，不说的话身体当成主世界：带上它自己所在的维度
+    // Coordinates have no dimension, and the body takes that as the overworld: the dimension it is in is sent along
     assert.deepEqual(s.game.callsOf('world.containers').at(-1), { x: 60, y: 64, z: -4, dim: 0, radius: 16 })
-    // at 要给全
+    // at has to be complete
     const half = await s.run('list_containers', { at: { x: 60, z: -4 } })
     assert.equal(half.isError, true)
   })
@@ -381,7 +392,7 @@ describe('观察', () => {
     s.game.handlers['world.containers'] = () => ({
       containers: [
         { x: -47, y: 99, z: -83, id: 'minecraft:chest', name: 'Chest', slots: 27, usedSlots: 1, items: [{ id: 'minecraft:dirt', meta: 0, count: 27, name: 'Dirt' }] },
-        // 一组两格的抽屉：一格装着一万多圆石，另一格空着
+        // A drawer with two compartments: one with over ten thousand cobblestone, the other empty
         { x: -45, y: 99, z: -83, id: 'StorageDrawers:fullDrawers2', name: 'Oak Drawers 1x2', slots: 2, usedSlots: 1, kind: 'drawers', items: [{ id: 'minecraft:cobblestone', meta: 0, count: 12800, name: 'Cobblestone' }] },
       ],
       total: 2,
@@ -394,7 +405,7 @@ describe('观察', () => {
   })
 
   it('JABBA 桶在 list_containers 里标成 [bulk storage]，数量是桶里的真实存量，不是输出格那一组', async (t) => {
-    // 反馈 f2：桶里有 914 个钢锭，只报了输出格的 64 个
+    // Feedback f2: the barrel has 914 steel ingots, and only the 64 in the output slot were reported
     const s = setup(t)
     s.game.handlers['world.containers'] = () => ({
       containers: [
@@ -407,7 +418,8 @@ describe('观察', () => {
   })
 
   it('模型看到的工具说明里写明：存取、搬运、补给和卸货的位置都可以是抽屉', () => {
-    // 用户实测时模型说“抽屉不一定能识别成容器”，根本没去试；它只能从这些说明里知道行不行
+    // When the user tried it, the model said "drawers may not be recognized as containers" and didn't even try; only
+    // these descriptions can tell it whether that works
     const tool = (name: string) => programTools(ALL_TOOLS).find((x) => x.name === name)!
     for (const name of ['deposit_items', 'withdraw_items', 'haul_items', 'list_containers', 'look_around']) {
       assert.match(tool(name).description, /drawers/i, name)
@@ -432,7 +444,7 @@ describe('观察', () => {
 
   it('probe_block：出生点保护里的一格，工具挖得动也照实说服务器不让动：是什么、出生点在哪、范围多大、对谁；不说“你能挖”', async (t) => {
     const s = setup(t)
-    // 测试服上身体给的原样（spawn-protection=1，出生点 (-136, 154)）
+    // Exactly what the body gave on the test server (spawn-protection=1, spawn point (-136, 154))
     s.game.handlers['bot.probe'] = () => ({
       id: 'TConstruct:ToolStationBlock', meta: 10, name: 'Stencil Table', air: false, solid: true, hardness: 2, tileEntity: true, inventory: true,
       canDig: true, digTicks: 14, toolSlot: 0, inReach: true,
@@ -464,7 +476,7 @@ describe('观察', () => {
     assert.match(ok.content, /Other options: hand 18 ticks; TConstruct:pickaxe:15 18 ticks/)
     assert.deepEqual(s.game.callsOf('bot.probe')[0], { bot: 'Alu', x: -45, y: 89, z: -63 })
 
-    // 没有匠魂镐时的石头：什么都挖不动
+    // Stone without a Tinkers' pickaxe: nothing can dig it
     s.game.handlers['bot.probe'] = () => ({
       id: 'minecraft:stone', meta: 0, name: 'Stone', air: false, solid: true, hardness: 1.5,
       canDig: false, digTicks: 0, toolSlot: -1, inReach: false,
@@ -474,7 +486,8 @@ describe('观察', () => {
     assert.match(no.content, /You cannot dig it: nothing you carry can break this block\. A digging task here would fail with no_tool\./)
     assert.match(no.content, /out of reach from where you stand/)
 
-    // 背包里唯一能挖石头的是匠魂锤（一次挖一片），身体不用它：等于挖不了
+    // The only thing in the inventory that can dig stone is a Tinkers' hammer (which digs a whole patch at a time),
+    // and the body doesn't use it: the same as not being able to
     s.game.handlers['bot.probe'] = () => ({
       id: 'minecraft:stone', meta: 0, name: 'Stone', air: false, solid: true, hardness: 1.5,
       canDig: false, digTicks: 0, toolSlot: -1, inReach: true,
@@ -500,7 +513,8 @@ describe('观察', () => {
 
   it('probe_block 写明这一格要什么工具、几级，身上每件工具为什么不行（拍视频时：钢管道方块只给了 harvest:false，它不知道要的是扳手）', async (t) => {
     const s = setup(t)
-    // 测试服上身体给的原样：铁镐、没有材料的扳手（0 级）、钢扳手（3 级）对着钢管道方块
+    // Exactly what the body gave on the test server: an iron pickaxe, a wrench without a material (level 0) and a
+    // steel wrench (level 3) on a Steel Pipe Casing
     const casing = { id: 'gregtech:gt.blockcasings2', meta: 13, name: 'Steel Pipe Casing', air: false, solid: true, hardness: 5, inReach: false, needs: { tool: 'wrench', level: 2, toolRequired: true } }
     s.game.handlers['bot.probe'] = () => ({
       ...casing, canDig: false, digTicks: 500, toolSlot: -1,
@@ -525,7 +539,7 @@ describe('观察', () => {
     const ok = (await s.run('probe_block', { x: -567, y: 69, z: 149 })).content
     assert.ok(ok.includes('You can dig it in about 1.25 s (25 ticks) using gregtech:gt.metatool.01:16 (slot 9).'), ok)
     assert.ok(ok.includes('Other options: hand cannot harvest it; minecraft:iron_pickaxe:0 (a tool of class pickaxe 3) cannot harvest it: not a "wrench"'), ok)
-    // 有的方块不说类别、有的徒手就行：照实说
+    // Some blocks name no class, and some can be dug by hand: said truthfully
     s.game.handlers['bot.probe'] = () => ({ ...casing, needs: { toolRequired: true }, canDig: false, toolSlot: -1, candidates: [] })
     assert.ok((await s.run('probe_block', { x: 0, y: 60, z: 0 })).content.includes("It needs a tool, and the block names no tool class: whether a tool harvests it is that tool's own call."))
     s.game.handlers['bot.probe'] = () => ({ ...casing, needs: { tool: 'shovel', level: 0, toolRequired: false }, canDig: true, digTicks: 18, toolSlot: -1, candidates: [{ slot: -1, item: 'hand', harvest: true, ticks: 18 }] })
@@ -534,7 +548,7 @@ describe('观察', () => {
 
   it('use_item 拿着方块对一个面右键：结果写明方块进的是哪一格、那一格之前和现在是什么；没进去时写明原因（意见簿 f16：梯子其实放上了，结果只说“点的那一格还是混凝土”，它以为放了个空）', async (t) => {
     const s = setup(t)
-    // 正式服那一下的原样，加上现在身体多报的那一格
+    // That click on production as it was, plus the cell the body reports now
     const ladder = { used: 'Ladder', clicks: 1, side: 'west', blockBefore: 'chisel:cobblestone/14', blockNow: 'chisel:cobblestone/14', placeCell: { x: -622, y: 69, z: 134, before: 'minecraft:air/0', now: 'minecraft:ladder/5' }, gained: [], lost: [{ id: 'minecraft:ladder', meta: 0, name: 'Ladder', count: 1 }], health: 20, food: 20, freeSlots: 15 }
     const refused = { used: 'Ladder', clicks: 1, side: 'up', blockBefore: 'minecraft:stone/0', blockNow: 'minecraft:stone/0', placeCell: { x: 22, y: 131, z: -110, before: 'minecraft:air/0', now: 'minecraft:air/0' }, notPlaced: "the block's own rule says it cannot stand in (22,131,-110) placed against that face (some blocks need a solid block behind them, or a certain ground)", gained: [], lost: [], health: 20, food: 20, freeSlots: 15 }
     const grass = { used: 'Stone', clicks: 1, side: 'up', blockBefore: 'minecraft:tallgrass/1', blockNow: 'minecraft:stone/0', placeCell: { x: 5, y: 64, z: 5, clicked: true, before: 'minecraft:tallgrass/1', now: 'minecraft:stone/0' }, gained: [], lost: [{ id: 'minecraft:stone', meta: 0, name: 'Stone', count: 1 }], health: 20, food: 20, freeSlots: 15 }
@@ -569,7 +583,8 @@ describe('观察', () => {
 
   it('use_item 对着水（意见簿 f24：空单元点水源 8 下、桶点水源 1 下都没反应）：结果写明是看着水的哪个面右键的、准星落在哪、东西又对着视线用了一次、它看到的是那格水；装上了照实说；对着流动的水、拿着装不了水的东西也照实说', async (t) => {
     const s = setup(t)
-    // 测试服（正式服存档的副本）上身体给的原样：同一桶、同一格水源
+    // Exactly what the body gave on the test server (a copy of production's save): the same bucket, the same water
+    // source
     const water = { fluid: 'water', name: 'Water', source: true }
     const bucket = { used: 'Bucket', clicks: 1, lookedAt: 'west', liquid: water, crosshairNone: true, fluidContainer: { filledIs: { id: 'minecraft:water_bucket', meta: 0, name: 'Water Bucket' } }, blockBefore: 'minecraft:water/0', blockNow: 'minecraft:flowing_water/1', alsoInAir: 1, looking: { x: -484, y: 62, z: 79, side: 'west', block: 'minecraft:water/0' }, gained: [{ id: 'minecraft:water_bucket', meta: 0, name: 'Water Bucket', count: 1 }], lost: [{ id: 'minecraft:bucket', meta: 0, name: 'Bucket', count: 1 }], health: 20, food: 20, freeSlots: 34 }
     const cells = { used: 'Empty Cell', clicks: 8, lookedAt: 'up', liquid: water, crosshair: { x: -523, y: 62, z: 30, side: 'west', block: 'minecraft:ice/0' }, fluidContainer: { filledIs: { id: 'IC2:itemCellEmpty', meta: 1, name: 'Water Cell' } }, blockBefore: 'minecraft:water/0', blockNow: 'minecraft:water/1', alsoInAir: 7, looking: { x: -523, y: 62, z: 30, side: 'west', block: 'minecraft:ice/0' }, gained: [{ id: 'IC2:itemCellEmpty', meta: 1, name: 'Water Cell', count: 1 }], lost: [{ id: 'IC2:itemCellEmpty', meta: 0, name: 'Empty Cell', count: 1 }], health: 20, food: 20, freeSlots: 33 }
@@ -592,9 +607,9 @@ describe('观察', () => {
     assert.ok(l3.includes('its look met [minecraft:water/0] at (-484,62,79), its west face'), l3)
     assert.ok(l4.includes("gained: nothing; lost: nothing; the fluid registry lists no filled form for this item and liquid; its own click behavior may differ"), l4)
     assert.ok(l5.includes('1 click(s) on the up face; the click on the block came to nothing, so the item was also used in the air along your look, as a player\'s game does (1 time(s)); its look met [minecraft:grass/0] at (-482,62,81), its up face; the block there is still [minecraft:grass/0]; the cell on that face, (-482,63,81), where a block from the hand goes, was [minecraft:air/0], now [minecraft:flowing_water/0]'), l5)
-    // 装上了的不再说流体登记那一句
+    // Once filled, the sentence about how fluids are registered isn't said
     assert.equal(l1.includes('filled form'), false)
-    // 找不到看得见那个面的地方：照实说点击是隔着东西点的
+    // No place was found from which that side is visible: says truthfully that the click went through something
     s.game.handlers['task.list'] = () => ({ active: null, queue: [], recent: [task('t6', 600, 'minecraft:water_bucket', { ...pour, faceUnseen: true })] })
     assert.ok((await s.run('task_status')).content.includes('1 click(s) on the up face; you found nowhere to stand with that face in sight, so you clicked it from within reach through what is in front of it'))
   })
@@ -650,7 +665,7 @@ describe('任务类工具', () => {
     const s = setup(t)
     const a = await s.run('go_to', { x: 1, y: 64, z: 2 })
     const b = await s.run('deposit_items', { container: { x: 5, y: 64, z: 5 }, keep: ['minecraft:torch'], queue: true })
-    // 身体在响应里总是报 queued；工具按“怎么启动的”来说
+    // The body always reports queued in the response; the tool says it by "how it was started"
     assert.match(a.content, /Task t1 \(goto\) started\./)
     assert.match(b.content, /Task t2 \(deposit\) added to the end of your queue/)
     assert.deepEqual(s.game.callsOf('task.start'), [
@@ -658,7 +673,7 @@ describe('任务类工具', () => {
       { bot: 'Alu', task: { type: 'deposit', container: { x: 5, y: 64, z: 5 }, keep: ['minecraft:torch'] }, mode: 'append' },
     ])
     assert.deepEqual(s.started, ['t1', 't2'])
-    // 只有 replace 会取消正在做的事
+    // Only replace cancels what is being done
     assert.equal(s.cancels.length, 1)
     assert.deepEqual(s.open(), { cancels: 0, commands: 0 })
   })
@@ -778,7 +793,7 @@ describe('任务类工具', () => {
 
   it('放方块的结果：跳过的原因是一整句话时每种一行、不被截断，写着几格、在哪；放下去了但朝向不对的也列出来；一格没放上的也这样说', async (t) => {
     const s = setup(t)
-    // 测试服上身体给的原样（一格没处点、一格楼梯要 /9）
+    // Exactly what the body gave on the test server (one cell with nothing to click, one stair to be /9)
     const needs = 'to come out as /8 it has to be placed by clicking the upper half of the side of a block north, south, west or east of it; or the underside of the block above it; there is no such block there'
     const never = 'no variant of minecraft:spruce_stairs can come out as /9 in this cell (minecraft:spruce_stairs:0 comes out as /0, /1, /2, /3, /4, /5, /6, /7)'
     s.game.handlers['task.list'] = () => ({
@@ -805,7 +820,7 @@ describe('任务类工具', () => {
     assert.ok(text.includes(`- 2× ${needs} (at (22,131,-114), (23,131,-114))`), text)
     assert.ok(text.includes(`- 1× ${never} (at (20,131,-112))`), text)
     assert.ok(text.includes('cameOutDifferent 1 (placed, but not as the blockMeta asked): (20,131,-110) wanted /2, came out /3 (which way it comes out is decided by its own placing code (BlockOddStairs), which the body cannot foresee)'), text)
-    // 一格没放上（没有 placedItems）的也不当 JSON 截掉
+    // One that placed nothing (without placedItems) isn't cut off as JSON either
     assert.ok(text.includes(`- t1 place [done]; result: {"removed":0,"placed":0,"freeSlots":30}; skipped 1 cell(s), by reason:; - 1× ${needs} (at (22,131,-114))`), text)
     assert.equal(text.includes('…'), false, 'nothing was cut off')
   })
@@ -867,7 +882,7 @@ describe('任务类工具', () => {
 
   it('use_item 点方块的哪个面、哪一点、连点几下都由它定：拿着东西对抽屉正面连点两下，空手按一个按钮；没说拿什么也没说点哪时如实说', async (t) => {
     const s = setup(t)
-    // 抽屉那一格的 front / hit 原样交给 side / hit（list_drawers 的 data 里有）
+    // The compartment's front / hit are given unchanged as side / hit (they are in list_drawers's data)
     await s.run('use_item', { id: 'minecraft:dirt', on: { x: 5, y: 64, z: 5 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2, every: 3 })
     await s.run('use_item', { on: { x: 7, y: 65, z: 5 }, side: 'west' })
     assert.deepEqual(s.game.callsOf('task.start').map((p) => p.task), [
@@ -999,7 +1014,7 @@ describe('任务类工具', () => {
     const s = setup(t)
     const M = { x: -536, y: 69, z: 40 }
     const fence = { id: 'gregtech:gt.blockfencemetal', meta: 0, name: 'Iron Fence' }
-    // 测试服上实测时身体回的原样（task.list 里的那一项）
+    // What the body answered on the test server when it was tried (that entry of task.list)
     s.game.handlers['task.list'] = () => ({
       active: null,
       queue: [],
@@ -1136,7 +1151,10 @@ describe('任务类工具', () => {
   })
 })
 
-/** docs/PROTOCOL.md 里 blueprint.check 的那个例子：一座 32×27×32 的车间，地基埋在土里，旁边有几台机器。 */
+/**
+ * The example for blueprint.check in docs/PROTOCOL.md: a 32×27×32 workshop with its foundation in the ground and a
+ * few machines next to it.
+ */
 const WORKSHOP_CHECK = {
   name: '02_Workshop_v3',
   origin: { x: -592, y: 63, z: 80 },
@@ -1160,10 +1178,10 @@ const WORKSHOP_CHECK = {
   ],
   extraBlocks: [
     { id: 'minecraft:grass', name: 'Grass Block', count: 2567, removable: 2567, natural: true },
-    // GregTech 的机器在服务器端没有翻译好的名字
+    // GregTech's machines have no translated name on the server
     { id: 'gregtech:gt.blockmachines', name: 'gt.blockmachines.name', count: 14, removable: 0, holdsData: 14 },
   ],
-  // 每层 [y, 图纸方块数, done, toPlace, blocked, extra]
+  // Each layer [y, blocks of the blueprint, done, toPlace, blocked, extra]
   layers: [
     [63, 1024, 0, 0, 1024, 0],
     [64, 124, 0, 0, 124, 2581],
@@ -1196,7 +1214,7 @@ describe('图纸', () => {
 
   it('图纸名照文件名写成了 "cabin.schematic"：去掉后缀照常用；没有这张图纸时指到 list_designs', async (t) => {
     const s = setup(t)
-    // 真实 mod 的原话
+    // The real mod's words
     s.game.handlers['blueprint.check'] = (p) => {
       if (p.name !== 'cabin') throw new BridgeError('bad_request', `there is no blueprint named "${String(p.name)}"; blueprint.list shows the ones there are`)
       return WORKSHOP_CHECK
@@ -1213,7 +1231,7 @@ describe('图纸', () => {
     s.game.handlers['blueprint.check'] = () => WORKSHOP_CHECK
     const res = await s.run('check_blueprint', { name: '02_Workshop_v3', x: -592, y: 63, z: 80, clear: ['natural'] })
     assert.equal(res.isError, undefined)
-    // 带上 bot，身体才会在 materials 里给出它身上有多少
+    // With bot, so that the body gives in materials how many it carries
     assert.deepEqual(s.game.callsOf('blueprint.check'), [{ name: '02_Workshop_v3', x: -592, y: 63, z: 80, clear: ['natural'], bot: 'Alu' }])
 
     const text = res.content
@@ -1222,23 +1240,25 @@ describe('图纸', () => {
       assert.ok(text.includes(line), `counts include "${line}"`)
     }
     assert.match(text, /With this clear list 4019 of those 4042 blocked\/extra blocks would be dug out/)
-    // 材料：id、meta、名字、要多少、身上有多少；合计还差多少
+    // Materials: id, meta, name, how many are needed, how many are carried; and how many are missing in all
     assert.match(text, /^- 1874× chisel:nucrete\/7 "Structural Concrete" \(you carry 0\)$/m)
     assert.match(text, /^- 640× minecraft:stonebrick "Stone Bricks" \(you carry 128\)$/m)
     assert.match(text, /^- 96× TConstruct:GlassBlock "Clear Glass" \(you carry 96\)$/m)
     assert.match(text, /You are 2386 blocks short in total/)
-    // 得由人放的，带原因
+    // Those a person has to place, with the reason
     assert.match(text, /A player has to place these.*\n- 2× minecraft:chest\/3 "Chest" \(it holds contents or settings\)$/m)
-    // 挡路的和多出来的：每种多少个、clear 会挖掉多少、多少个带数据谁也不动、是不是天然方块
+    // In the way and extra: how many of each, how many clear would dig, how many have data and aren't touched by
+    // anyone, whether they are natural blocks
     assert.match(text, /^- 1196× minecraft:dirt "Dirt" \(natural terrain, clear digs 1196\)$/m)
     assert.match(text, /^- 265× minecraft:stone "Stone" \(not natural terrain, clear digs 0\)$/m)
     assert.match(text, /^- 2567× minecraft:grass "Grass Block" \(natural terrain, clear digs 2567\)$/m)
     assert.match(text, /^- 14× gregtech:gt\.blockmachines \(not natural terrain, clear digs 0, 14 of them hold data and are never dug\)$/m)
-    // 层：只列还有活要干的，相邻又一样的合成一行；已经对上的 y=68 不列
+    // Layers: only those with something left to do, with adjacent equal ones merged into a line; y=68, which matches
+    // already, isn't listed
     assert.match(text, /^- y 63: done 0\/1024, toPlace 0, blocked 1024, extra 0$/m)
     assert.match(text, /^- y 65\.\.67 \(each layer\): done 0\/124, toPlace 124, blocked 0, extra 0$/m)
     assert.equal(/^- y 68/m.test(text), false)
-    // 不是把原始 JSON 倒给模型
+    // Not the raw JSON dumped on the model
     assert.equal(/"need"|"removable"|\[63,1024/.test(text), false)
     assert.equal(text.includes('INCOMPLETE'), false)
   })
@@ -1287,7 +1307,7 @@ describe('图纸', () => {
         mode: 'append',
       },
     ])
-    // 不给 clear 就不带 clear：身体那边不给就一块都不挖
+    // Without clear, clear isn't sent: the body then digs nothing at all
     await s.run('build_blueprint', { name: 'hut', x: 20, y: 65, z: 20 })
     assert.deepEqual(s.game.callsOf('task.start')[1], { bot: 'Alu', task: { type: 'blueprint', name: 'hut', x: 20, y: 65, z: 20, dig: false, climb: false, maxDrop: 3 }, mode: 'replace' })
     assert.deepEqual(s.started, ['t1', 't2'])
@@ -1305,7 +1325,7 @@ describe('图纸', () => {
 
   it('图纸超过 64×64 列、没有这张图纸时，身体的原话转给模型', async (t) => {
     const s = setup(t)
-    // 真实 mod 的原话
+    // The real mod's words
     const tooWide = 'one task works on at most 64x64 columns and this covers 160x160; give x1, x2, z1, z2 to take it a part at a time'
     const unknown = 'there is no blueprint named "castle"; blueprint.list shows the ones there are'
     s.game.handlers['task.start'] = () => {
@@ -1350,7 +1370,7 @@ describe('图纸', () => {
     const text = (await s.run('task_status')).content
     assert.match(text, /- t7 blueprint \[failed\] error=no_material: 1874 blocks were left unplaced for want of material; no supply container was given; missing \(left unplaced for want of material\): 1874× chisel:nucrete\/7 "Structural Concrete"/)
     assert.match(text, /partial result: removed 4019, placed 1949, freeSlots 3; now \(the world compared with the blueprint\): cells 5294, done 1959, toPlace 1874, byHand 2, blocked 265, extra 14/)
-    // 排在最后的那张表也完整地在
+    // The table that comes last is complete too
     assert.match(text, /extraBlocks \(still where the blueprint is empty\): 14× gregtech:gt\.blockmachines \(not natural terrain, clear digs 0, 14 of them hold data and are never dug\)$/m)
   })
 
@@ -1374,7 +1394,8 @@ describe('图纸', () => {
       ],
     })
     const text = (await s.run('task_status')).content
-    // 跳过的原因按原因各成一行（朝向那次改的写法），没试的和真走不到的分开
+    // Reasons for skipping have a line each (as written since the change for orientation), with those not tried
+    // separate from those that really can't be reached
     assert.match(text, /skipped 48 cell\(s\), by reason:; - 3× unreachable; - 45× not tried: 3 cells of this layer in a row were unreachable/)
     assert.match(text, /climbingBlocksLeftStanding 2 at \(-590,75,105\), \(-563,87,99\)/)
     assert.match(text, /left in the drop-off containers: 287× minecraft:dirt "Dirt"/)
@@ -1440,7 +1461,10 @@ describe('图纸', () => {
 
 const GT = 'gregtech:gt.metaitem.01'
 
-/** recipe.find 的结果，形状照 docs/PROTOCOL.md：Copter Blades 只有合成台配方，其中一条读不出原料。 */
+/**
+ * A result of recipe.find in the shape of docs/PROTOCOL.md: Copter Blades have only crafting recipes, one of which
+ * has unreadable ingredients.
+ */
 const BLADES_RECIPES = {
   item: { id: 'adventurebackpack:backpackComponent', meta: 6, name: 'Copter Blades' },
   crafting: [
@@ -1452,7 +1476,7 @@ const BLADES_RECIPES = {
         { count: 4, name: 'Shaft (Refined Iron)', id: 'IC2:itemRecipePart', meta: 12, have: 0 },
         { count: 3, name: 'Steel Screw (any screwSteel)', ore: 'screwSteel', example: { id: GT, meta: 27305 }, have: 2 },
         { count: 1, name: 'Single Use Screwdriver (any craftingToolScrewdriver)', ore: 'craftingToolScrewdriver', example: { id: 'gregtech:gt.metatool.01', meta: 22 }, alternatives: 6, tool: true, have: 0 },
-        // 没有 meta：任何颜色的羊毛都行
+        // No meta: wool of any color will do
         { count: 2, name: 'Wool (any variant)', id: 'minecraft:wool', have: 5 },
       ],
     },
@@ -1462,7 +1486,10 @@ const BLADES_RECIPES = {
   total: { crafting: 2, machines: 0, smelting: 0 },
 }
 
-/** Steel Screw 只有机器配方：车床一条，流体固化机三条（默认每种机器最多列两条）。 */
+/**
+ * Steel Screw has only machine recipes: one on the lathe and three on the fluid solidifier (by default at most two
+ * are listed per machine).
+ */
 const SCREW_RECIPES = {
   item: { id: GT, meta: 27305, name: 'Steel Screw' },
   crafting: [],
@@ -1526,7 +1553,7 @@ describe('物品、配方、库存、合成', () => {
     s.game.handlers['recipe.find'] = () => BLADES_RECIPES
     const res = await s.run('find_recipes', { id: 'adventurebackpack:backpackComponent', meta: 6 })
     assert.equal(res.isError, undefined)
-    // 带上 bot，身体才会给出它身上现有的数量
+    // With bot, so that the body gives how many it carries
     assert.deepEqual(s.game.callsOf('recipe.find'), [{ id: 'adventurebackpack:backpackComponent', meta: 6, bot: 'Alu' }])
     const text = res.content
     assert.match(text, /^Recipes for adventurebackpack:backpackComponent\/6 "Copter Blades": 2 crafting, 0 machine, 0 smelting\.$/m)
@@ -1538,7 +1565,7 @@ describe('物品、配方、库存、合成', () => {
       /^  - 1× any craftingToolScrewdriver \(ore name, 6 kinds fit; e\.g\. gregtech:gt\.metatool\.01\/22 "Single Use Screwdriver"\) \[tool: must be carried; may wear out or be consumed\], you carry 0$/m,
     )
     assert.match(text, /^  - 2× minecraft:wool \(any meta\) "Wool \(any variant\)", you carry 5$/m)
-    // 读不出原料的配方如实说明 craft_item 做不了
+    // A recipe with unreadable ingredients truthfully says that craft_item can't make it
     assert.match(text, /^- recipe 1: its ingredients cannot be read .* craft_item cannot make it$/m)
     assert.equal(/"ingredients"|"example"|\{"count"/.test(text), false)
   })
@@ -1548,7 +1575,7 @@ describe('物品、配方、库存、合成', () => {
     s.game.handlers['recipe.find'] = () => SCREW_RECIPES
     const text = (await s.run('find_recipes', { id: GT, meta: 27305 })).content
     assert.match(text, /^Crafting by hand: no recipe\. craft_item cannot make it\.$/m)
-    // 机器配方现在能自己做：说明用哪个工具、挑什么样的机器
+    // It can run machine recipes itself: says which tool to use and what machine to choose
     assert.match(text, /^Machine recipes \(process_items uses a compatible machine with the required tier; fluids must already be available or supplied through supported containers\/controls, or its multiblock fluids input/m)
     assert.match(text, /^- Lathe, LV \(16 EU\/t\), 2\.5 s: 1× gregtech:gt\.metaitem\.01\/26305 "Steel Bolt" -> 1× gregtech:gt\.metaitem\.01\/27305 "Steel Screw"$/m)
     assert.match(
@@ -1559,7 +1586,7 @@ describe('物品、配方、库存、合成', () => {
     assert.match(text, /^Machine recipes per machine: Lathe 1, Fluid Solidifier 3\. 3 of 4 shown; give "way" \(a machine name\) to see the recipes of one machine\.$/m)
     assert.match(text, /^Furnace: smelted from 1× gregtech:gt\.metaitem\.01\/2305 "Steel Dust"\.$/m)
 
-    // 只看某一种机器的
+    // Only those of one machine
     await s.run('find_recipes', { id: GT, meta: 27305, way: 'Fluid Solidifier' })
     assert.deepEqual(s.game.callsOf('recipe.find')[1], { id: GT, meta: 27305, machine: 'Fluid Solidifier', bot: 'Alu' })
   })
@@ -1569,7 +1596,7 @@ describe('物品、配方、库存、合成', () => {
     s.game.handlers['recipe.find'] = () => ({ item: { id: 'IC2:itemRecipePart', meta: 12, name: 'Shaft (Refined Iron)' }, crafting: [], machines: [], total: { crafting: 0, machines: 0, smelting: 0 } })
     const raw = await s.run('find_recipes', { id: 'IC2:itemRecipePart', meta: 12 })
     assert.match(raw.content, /^No recipe is known for IC2:itemRecipePart\/12 "Shaft \(Refined Iron\)" in this index:.*this is not a check of whether you can obtain it\.$/)
-    // 真实 mod 的原话里说的是协议方法名 item.search；模型只认得工具名
+    // The real mod's words mention item.search, the protocol method; the model only knows tool names
     s.game.handlers['recipe.find'] = () => {
       throw new BridgeError('not_found', 'no such item is known: gregtech:gt.metaitem.01/0; item.search finds ids')
     }
@@ -1580,7 +1607,8 @@ describe('物品、配方、库存、合成', () => {
 
   it('find_in_storage：每样东西一共多少、在哪几处（坐标、容器、是不是抽屉、数量、具体是哪种物品）；没有的也说明', async (t) => {
     const s = setup(t)
-    // 像身体那样：只有中心周围 radius 格以内的才看得到。这些箱子都在 (-51..-45, 99, -87..-83) 一带
+    // Like the body: only what is within radius blocks around the center is visible. These chests are all around
+    // (-51..-45, 99, -87..-83)
     const sees = (p: Record<string, unknown>): boolean => Math.max(Math.abs(-48 - Number(p.x)), Math.abs(99 - Number(p.y)), Math.abs(-85 - Number(p.z))) <= Number(p.radius) - 3
     s.game.handlers['world.stock'] = (p) => !sees(p) ? { items: (p.items as unknown[]).map((q) => ({ ...(q as object), total: 0, places: [] })), containersLookedInto: 0 } : ({
       items: [
@@ -1599,14 +1627,17 @@ describe('物品、配方、库存、合成', () => {
     })
     const res = await s.run('find_in_storage', { items: [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { id: 'minecraft:wool' }] })
     assert.equal(res.isError, undefined)
-    // 没说看哪、看多远：看整个基地——它站在 (10,64,-4)，每个方向 160 格。身体一次最多看 64 格，切成 129 格见方的块：
-    // x、z 各 3 块（321 格凑成 387 格，两头各多 33 格），上下 0–224 是 2 块；每块问一次。不带 meta 的就不带 meta（任何变体都算）
-    // 每一块都带着合起来盖住的整片（areas）：存储总线对着的容器在别的块里，网络那边也不再算它
+    // Without where or how far: the whole base is looked at. It stands at (10,64,-4), with 160 blocks in each
+    // direction. The body looks at no more than 64 blocks at a time, so it is cut into parts of 129 blocks:
+    // 3 each in x and z (321 blocks made up to 387, with 33 more at both ends) and 2 for 0–224 vertically; one
+    // request each. Without a meta, none is sent (any variant counts)
+    // Each part comes with the whole area they cover together (areas): the container a storage bus faces may be in
+    // another part, and the network doesn't count it again
     const wanted = [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { id: 'minecraft:wool' }]
     const centers = [48, 177].flatMap((y) => [-119, 10, 139].flatMap((x) => [-133, -4, 125].map((z) => ({ x, y, z }))))
     assert.deepEqual(s.game.callsOf('world.stock'), centers.map((c) => ({ ...c, dim: 0, items: wanted, radius: 64, areas: [{ x1: -183, y1: 0, z1: -197, x2: 203, y2: 241, z2: 189 }] })))
     const lines = res.content.split('\n')
-    // 块挨着不重叠：一个容器只在一块里，数量照实加
+    // The parts are adjacent without overlapping: a container is in only one of them, and amounts are simply added
     assert.match(lines[0]!, /^Looked into 37 container\(s\) within 160 blocks of you \(looked in 18 piece\(s\) of 129×129×129 blocks covering x -183\.\.203, y 0\.\.241, z -197\.\.189\)\./)
     assert.deepEqual(lines.slice(1), [
       '- IC2:itemRecipePart/12: 9 in total',
@@ -1622,9 +1653,11 @@ describe('物品、配方、库存、合成', () => {
 
   it('find_in_storage 给一个比身体一次看得远的半径（100）：切成每块每个方向 64 格的几块，各块里的数加起来；同一样东西在两头的两个箱子都列出来', async (t) => {
     const s = setup(t)
-    // 它站在 (10,64,-4)。一个箱子在西边 (-60,64,-4)、一个在东边 (80,70,0)：每个方向 100 格，x 切成 -118..10 和 11..139 两块，
-    // 上下 0–164 凑成两块（-46..82、83..211）
-    // 西边还有一个只放了 3 个的小箱子：身体每样东西只列放得最多的那一处（这里假装一处），其余的只算进总数、记在 morePlaces 里
+    // It stands at (10,64,-4). One chest is in the west (-60,64,-4), one in the east (80,70,0): 100 blocks in each
+    // direction, with x cut into -118..10 and 11..139,
+    // and 0–164 vertically made up to two parts (-46..82, 83..211)
+    // In the west there is also a small chest with only 3: the body lists only the place with the most for each item
+    // (pretending one place here), and the others count only in the total and are noted in morePlaces
     const boxes = [
       { x: -60, y: 64, z: -4, container: 'Chest', count: 27 },
       { x: -61, y: 64, z: -4, container: 'Chest', count: 3 },
@@ -1672,7 +1705,7 @@ describe('物品、配方、库存、合成', () => {
 
   it('服务器刚启动、配方索引还没建好（busy）时，模型得知没出错、过几秒再试', async (t) => {
     const s = setup(t)
-    // 真实 mod 的原话
+    // The real mod's words
     const busy = () => {
       throw new BridgeError('busy', 'the recipe index is still being built; try again in a few seconds')
     }
@@ -1686,7 +1719,7 @@ describe('物品、配方、库存、合成', () => {
 
   it('find_machines：每台机器的坐标、名字、跑哪种配方、等级、有没有电、是不是正在忙或被关了；可以按名字筛', async (t) => {
     const s = setup(t)
-    // world.machines 的结果，形状照 docs/PROTOCOL.md
+    // A result of world.machines in the shape of docs/PROTOCOL.md
     s.game.handlers['world.machines'] = (p) =>
       p.name === 'Centrifuge'
         ? { machines: [], total: 0 }
@@ -1701,7 +1734,7 @@ describe('物品、配方、库存、合成', () => {
           }
     const res = await s.run('find_machines')
     assert.equal(res.isError, undefined)
-    // 以 bot 为中心
+    // Around the bot
     assert.deepEqual(s.game.callsOf('world.machines'), [{ bot: 'Alu', radius: 32 }])
     const lines = res.content.split('\n')
     assert.match(lines[0]!, /^4 GregTech machine\(s\) within 32 blocks of you \(9 in range, the nearest 4 shown: give "name" or a smaller radius to see the others\), nearest first\./)
@@ -1715,7 +1748,7 @@ describe('物品、配方、库存、合成', () => {
     const none = await s.run('find_machines', { name: ' Centrifuge ', radius: 48, limit: 5 })
     assert.deepEqual(s.game.callsOf('world.machines')[1], { bot: 'Alu', radius: 48, name: 'Centrifuge', limit: 5 })
     assert.match(none.content, /^No GregTech machine whose name or recipe type contains "Centrifuge" within 48 blocks of you/)
-    // 没列出来不等于用不了：带界面的方块都能当机器用
+    // Not listed doesn't mean unusable: any block with a GUI can be used as a machine
     assert.match(none.content, /Any block with a screen can still be used as a machine: give its position to process_items, or open it with open_screen\./)
   })
 
@@ -1725,7 +1758,7 @@ describe('物品、配方、库存、合成', () => {
     const inputs = [
       { id: GT, meta: 32600, count: 2 },
       { id: GT, meta: 17305, count: 4 },
-      // 编程电路：meta 就是它的编号；不消耗，数量 1
+      // Programmed circuit: meta is its number; not consumed, count 1
       { id: 'gregtech:gt.integrated_circuit', meta: 2, count: 1 },
     ]
     const res = await s.run('process_items', { machine, inputs, wait: 600, queue: true })
@@ -1778,7 +1811,7 @@ describe('手册', () => {
     const res = await s.run('list_manuals')
     assert.equal(res.isError, undefined)
     const lines = res.content.split('\n')
-    // 随代码发布的那几本，各带一句什么时候看
+    // Those released with the code, each with a sentence on when to read it
     for (const name of ['blueprint', 'crafting', 'containers', 'terrain', 'travel', 'quests']) {
       assert.ok(lines.some((l) => new RegExp(`^- ${name}: .{8,}`).test(l)), `lists ${name} with its one-line summary`)
     }
@@ -1791,15 +1824,15 @@ describe('手册', () => {
     assert.equal(saved.content, 'Saved as your manual "模具从哪来" (14 characters). It is in the list of manuals from now on, and your owner can see and edit it on the control panel.')
     assert.match((await s.run('list_manuals')).content, /\n- 模具从哪来 \(written by you\): 缺模具、模头的时候$/m)
     assert.match((await s.run('read_manual', { name: '模具从哪来' })).content, /^Manual "模具从哪来" \(written by you, from what your owner taught you\): 缺模具、模头的时候\n\n主人说：先看压模机的原料格。\n/)
-    // 用自己那本的名字再写：改写它
+    // Writing again under the name of its own one rewrites it
     await s.run('write_manual', { name: '模具从哪来', when: '缺模具、模头的时候', text: '主人说：先看压模机的原料格，拿之前问他。' })
     assert.match((await s.run('read_manual', { name: '模具从哪来' })).content, /拿之前问他。/)
-    // 默认手册的名字、主人写的那本的名字：不让盖
+    // The name of a default manual or of one the owner wrote can't be overwritten
     const builtin = await s.run('write_manual', { name: 'crafting', when: 'x', text: 'y' })
     assert.deepEqual([builtin.isError, builtin.content], [true, 'there already is a manual named "crafting" (a built-in one): pick another name for yours'])
     s.manuals.save({ name: '基地', summary: '找基地里的东西时', body: '仓库在南边。' })
     assert.match((await s.run('write_manual', { name: '基地', when: 'x', text: 'y' })).content, /^there already is a manual named "基地" \(written by your owner\)/)
-    // 太长、写得太多本
+    // Too long, or too many
     assert.match((await s.run('write_manual', { name: '长', when: 'x', text: '字'.repeat(4001) })).content, /^Invalid arguments|at most 4000/)
     for (let n = 2; n <= 20; n++) await s.run('write_manual', { name: `笔记${n}`, when: '第 n 本', text: '内容' })
     const full = await s.run('write_manual', { name: '第二十一本', when: 'x', text: 'y' })
@@ -1829,7 +1862,8 @@ describe('手册', () => {
   })
 })
 
-// 本地没有任务书资料时的退路：整件事问服务器（英文）。读本地资料的那条正路在 packdata.test.ts。
+// The fallback without local quest book data: everything is asked from the server (in English). The main way, with
+// local data, is in packdata.test.ts.
 describe('任务书（本地没有资料，问服务器）', () => {
   it('list_quest_lines：每章的总数、主人已完成的和现在能做的', async (t) => {
     const s = setup(t)
@@ -1843,7 +1877,7 @@ describe('任务书（本地没有资料，问服务器）', () => {
     })
     const res = await s.run('list_quest_lines')
     assert.equal(res.isError, undefined)
-    // 模型没说看谁的：看主人的
+    // The model didn't say whose: the owner's is looked at
     assert.deepEqual(s.game.callsOf('quest.lines'), [{ player: 'Steve' }])
     assert.match(res.content, /The quest book has 3814 quests in 2 chapters.*Progress of Steve per chapter: done \/ can be done now \/ total\./)
     assert.match(res.content, /^- Tier 0 - Stone Age: 45 \/ 3 \/ 52$/m)
@@ -1869,16 +1903,16 @@ describe('任务书（本地没有资料，问服务器）', () => {
     await s.run('find_quests', { query: ' electric motor ', line: 'Steam', state: 'complete', player: 'Alex', limit: 40 })
     assert.deepEqual(s.game.callsOf('quest.search')[1], { query: 'electric motor', line: 'Steam', state: 'complete', player: 'Alex', limit: 40 })
 
-    // 搜不到，而且用的是中文词：这条退路上搜的是服务器那本英文的任务书
+    // Nothing found, with a Chinese word at that: this fallback searches the server's quest book, which is in English
     s.game.handlers['quest.search'] = () => ({ quests: [], total: 0 })
     const none = await s.run('find_quests', { query: '电动马达' })
     assert.match(none.content, /No quest matches \(words "电动马达"\) for Steve\. The local quest book data is not loaded, so this search ran on the game server, whose quest book is in English: search with English words\./)
-    // 服务器那边只给前几个，翻不了页
+    // The server gives only the first few and has no paging
     const paged = await s.run('find_quests', { state: 'available', page: 2 })
     assert.equal(paged.isError, true)
     assert.match(paged.content, /Pages are not available: the local quest book data is not loaded/)
     assert.equal(s.game.callsOf('quest.search').length, 3)
-    // 服务器只会按三种状态筛；“奖励没领”的要本地资料
+    // The server can only filter by three states; "reward unclaimed" needs local packdata
     const unclaimed = await s.run('find_quests', { state: 'unclaimed' })
     assert.equal(unclaimed.isError, true)
     assert.match(unclaimed.content, /state "unclaimed" is not available: the local quest book data is not loaded/)
@@ -1888,7 +1922,7 @@ describe('任务书（本地没有资料，问服务器）', () => {
   it('get_quest：说明、前置任务完成没、每个子任务要什么（类型、物品、是否收走、完成没）、奖励', async (t) => {
     const s = setup(t)
     s.who.defaultPlayer = 'Steve'
-    // docs/PROTOCOL.md 里的例子，补全了省略的部分
+    // The example in docs/PROTOCOL.md with the omitted parts filled in
     s.game.handlers['quest.get'] = () => ({
       id: '47',
       name: 'Basic Crafting: Motors',
@@ -1950,7 +1984,7 @@ describe('任务书（本地没有资料，问服务器）', () => {
   it('默认要看的那个玩家任务书不认识（从没进过服务器）时，照样给出不带进度的结果并说明；服务器没装任务书时说清楚', async (t) => {
     const s = setup(t)
     s.who.defaultPlayer = 'Ghost'
-    // 真实 mod 的原话
+    // The real mod's words
     s.game.handlers['quest.lines'] = (p) => {
       if (p.player !== undefined) throw new BridgeError('not_found', 'the quest book knows no player named Ghost')
       return { lines: [{ name: 'Tier 0 - Stone Age', quests: 52 }], quests: 3814 }
@@ -1960,7 +1994,7 @@ describe('任务书（本地没有资料，问服务器）', () => {
     assert.deepEqual(s.game.callsOf('quest.lines'), [{ player: 'Ghost' }, {}])
     assert.match(res.content, /^- Tier 0 - Stone Age: 52$/m)
     assert.match(res.content, /the quest book does not know a player named Ghost, so no progress is shown/)
-    // 模型自己点名要看的人不认识：原样报错，不悄悄换成别的
+    // The player the model named itself isn't known: the error is passed on and nobody else is substituted quietly
     const named = await s.run('list_quest_lines', { player: 'Ghost' })
     assert.equal(named.isError, true)
     assert.match(named.content, /knows no player named Ghost/)
@@ -1982,7 +2016,7 @@ describe('发服务器指令（run_command）', () => {
     assert.deepEqual(await s.run('run_command', { command: 'sethome base' }), { content: "Ran /sethome base. The server replied: Home 'base' set!", data: { command: 'sethome base', output: ["Home 'base' set!"] } })
     assert.equal((await s.run('run_command', { command: '/home list' })).content, 'Ran /home list. The server replied: Alu: 2 / 99: base, mine')
     assert.equal((await s.run('run_command', { command: 'team join steves_base' })).content, "Ran /team join steves_base. The server replied: You joined team 'steves_base'")
-    // 成没成只有回显知道：原话给它，不替它判断
+    // Only the echo knows whether it worked: it is given the original words without a judgment
     assert.deepEqual(await s.run('run_command', { command: 'team join nope' }), { content: "Ran /team join nope. The server replied: Team 'nope' not found!", data: { command: 'team join nope', output: ["Team 'nope' not found!"] } })
     assert.deepEqual(s.game.callsOf('bot.command').map((p) => p.command), ['sethome base', 'home list', 'team join steves_base', 'team join nope'])
     assert.equal((await s.run('run_command', { command: 'back' })).content, 'Ran /back. The server printed nothing (a late reply would show up as a system message).')
@@ -1991,7 +2025,7 @@ describe('发服务器指令（run_command）', () => {
 
   it('不在服务器允许列表里的指令：被拒绝时结果写明原因、默认允许哪些、重试没用', async (t) => {
     const s = setup(t)
-    // 真实 mod 的原话
+    // The real mod's words
     s.game.handlers['bot.command'] = (p) => {
       throw new BridgeError('denied', `command is not on the bot allow list: ${String(p.command)}`)
     }
@@ -2011,8 +2045,9 @@ describe('发服务器指令（run_command）', () => {
   })
 })
 
-// set_home、list_homes、join_team 是并进 run_command 之前的名字：不在发给模型的清单里了，
-// 已经存着的例程、笔记里调到它们（或者模型照旧习惯直接调）照常执行。
+// set_home, list_homes and join_team are the names from before they were merged into run_command: they aren't in the
+// list sent to the model any more,
+// and stored routines and notes that call them (or the model calling them directly out of old habit) still run.
 describe('home、记忆、提醒', () => {
   it('set_home 执行 sethome 指令，并把地点和用途记进记忆', async (t) => {
     const s = setup(t)
@@ -2059,7 +2094,7 @@ describe('home、记忆、提醒', () => {
     assert.equal(missing.isError, true)
     assert.match(missing.content, /Could not join\. The server replied: Team 'nope' not found!/)
     assert.deepEqual(s.game.callsOf('bot.command').map((p) => p.command), ['team join steves_base', 'team join nope'])
-    // 只能是队伍 id，不能夹带别的词（允许列表只放行 team join）
+    // Only a team id, without other words along with it (the allow list only lets team join through)
     assert.equal((await s.run('join_team', { team: 'x leave' })).isError, true)
     assert.equal(s.game.callsOf('bot.command').length, 2)
   })

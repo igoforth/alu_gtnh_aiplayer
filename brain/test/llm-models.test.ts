@@ -1,4 +1,5 @@
-// 问一家接口它有哪些模型（面板填模型名时用）。对着模拟的模型服务：两种线格式、拉到和拉不到。
+// Asking a provider's API which models it has (used when filling in the model name on the panel). Against the mock
+// model service: two wire formats, with and without an answer.
 
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
@@ -44,7 +45,7 @@ describe('拉模型列表', () => {
     assert.deepEqual([denied.ok, denied.error?.kind, denied.error?.status, denied.models], [false, 'auth', 401, undefined])
     assert.match(denied.error!.message, /Incorrect API key provided/)
 
-    // 第三方网关常常没有这个接口
+    // Third-party gateways often don't have this endpoint
     llm.modelList = { status: 404, message: 'no route GET /v1/models' }
     const missing = await listRemoteModels(anthropicConfig(llm.anthropicBaseUrl))
     assert.deepEqual([missing.ok, missing.error?.status], [false, 404])

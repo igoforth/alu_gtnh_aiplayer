@@ -1,17 +1,29 @@
-// 对着真实 mod 的联调：模拟模型服务（按脚本回应）+ 真实启动的大脑进程 + 测试服的 bridge（127.0.0.1:25591，另一份检出的测试服见 live-brain.ts）。
-// 两条线各接一个模拟模型服务：脚本写的是干活线（它操作身体）；对话线接的是只传话的那个（mock-llm.ts 的 talkRelay）——
-// 面板和悄悄话发来的话它原样交给干活线，干活线停下来留的话、提问它用 say 在公共聊天里说出去（脚本里干活线做完一件事就停下留一句话）。
+// Works against the real mod: a mock model service (answering by script) + a really started brain process + the test
+// server's bridge (127.0.0.1:25591; for another checkout's test server see live-brain.ts).
+// Each line has a mock model service: the script is the work line's (which operates the body); the talk line has the
+// one that only relays (talkRelay in mock-llm.ts):
+// what comes from the panel or in whispers it hands to the work line unchanged, and what the work line leaves when it
+// stops, or asks, it says in public chat with say (in the scripts the work line stops and leaves a sentence whenever
+// it is done with something).
 //
-//   npm run live:testserver                       跑不需要重启服务器的场景（约 2 分钟）
-//   npm run live:testserver -- --restart-server   最后再加一场“测试服重启”（多花 1–2 分钟，期间测试服不可用）
-//   npm run live:testserver -- --only flatten,home   只跑名字里含这些词的场景
-//   npm run live:testserver -- --transcript /tmp/live.txt   把每次给模型看的内容和它的回应写进文件
+//   npm run live:testserver                       runs the scenarios that don't need a server restart (about 2
+//   minutes)
+//   npm run live:testserver -- --restart-server   adds a "test server restart" at the end (1–2 minutes more, with the
+//   test server unavailable meanwhile)
+//   npm run live:testserver -- --only flatten,home   runs only scenarios whose names contain these words
+//   npm run live:testserver -- --transcript /tmp/live.txt   writes what the model was shown each time and its answers
+//   to a file
 //
-// 前提：测试服在运行（tools/testserver status），bot Alu 在线并带着匠魂镐和铲（没有就先跑 tools/test-kit.sh Alu），
-// 32 格内有两个箱子、其中一个是空的。give_items 那一场要另一个 bot（默认 Scout）在线，不在线就跳过。
-// 它不属于 npm test：要真实的游戏服务器，而且会真的在世界里挖和放方块（范围很小，见 pickFlattenWindow）。
-// 动过的箱子和背包都会还原；结束时打印背包和箱子与开始时相比的变化。
-// 只连测试服的 bridge；正式服的端口写死在 ports.ts 里，一律拒绝。不使用任何真实的模型接口。
+// Requirements: the test server is running (tools/testserver status), the bot Alu is online with a Tinkers' pickaxe
+// and shovel (otherwise run tools/test-kit.sh Alu first),
+// and there are two chests within 32 blocks, one of them empty. The give_items scenario needs another bot (Scout by
+// default) online and is skipped otherwise.
+// It isn't part of npm test: it needs the real game server and really digs and places blocks in the world (in a very
+// small area, see pickFlattenWindow).
+// Chests and the inventory are restored; at the end it prints what changed in the inventory and the chests compared
+// with the start.
+// It connects only to the test server's bridge; production's ports are hard-coded in ports.ts and always refused. No
+// real model API is used.
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -27,12 +39,17 @@ import type { MockReply, RecordedLlmRequest } from './mock-llm.ts'
 import { RESERVED_PORTS } from './ports.ts'
 
 const BOT = process.env.LIVE_BOT ?? 'Alu'
-/** give_items 的对象：另一个在线的 bot（测试服上没有真人）。只往它脚边扔几个雪球，别的不动它。 */
+/**
+ * Who give_items gives to: another bot that is online (the test server has no real people). A few snowballs are
+ * thrown at its feet, and nothing else is done to it.
+ */
 const OTHER = process.env.LIVE_OTHER_BOT ?? 'Scout'
 const HOME = 'braintest'
 /**
- * 联调用的两个箱子（测试服上专门放的；要一个空的、一个有货的）。可以用 LIVE_CHESTS="x,y,z;x,y,z" 换。
- * 只用这两个：世界里还有地牢之类的天然箱子，绝不能让它自己去找“最近的箱子”。
+ * The two chests used here (placed on the test server for this purpose; one empty and one with goods).
+ * LIVE_CHESTS="x,y,z;x,y,z" uses others.
+ * Only these two are used: the world also has natural chests such as those in dungeons, and it must never go looking
+ * for "the nearest chest" itself.
  */
 const CHESTS = (process.env.LIVE_CHESTS ?? '-51,99,-87;-47,99,-83').split(';').map((t) => {
   const [x, y, z] = t.split(',').map(Number)
@@ -43,19 +60,19 @@ const RESTART_SERVER = ARGS.includes('--restart-server')
 const ONLY = ARGS.includes('--only') ? (ARGS[ARGS.indexOf('--only') + 1] ?? '').split(',').filter(Boolean) : []
 const TRANSCRIPT = ARGS.includes('--transcript') ? ARGS[ARGS.indexOf('--transcript') + 1] : undefined
 
-// ── 主流程 ──
+// ── Main flow ──
 
 interface Outcome {
   name: string
   ok: boolean
-  /** 前提不满足，没有跑（不算通过）。 */
+  /** A requirement wasn't met and it didn't run (doesn't count as passed). */
   skipped?: string
   seconds: number
   notes: string[]
   error?: string
 }
 
-/** 场景里抛它表示“前提不满足，这一场没法跑”。 */
+/** Thrown in a scenario for "a requirement isn't met, this one can't run". */
 class Skip extends Error {}
 
 async function main(): Promise<number> {
@@ -65,7 +82,8 @@ async function main(): Promise<number> {
     return 2
   }
 
-  // 脚本自己的一条 bridge 连接：只用来看真实情况（状态、任务、事件），不经过大脑
+  // The script's own bridge connection: only for looking at the real situation (state, tasks, events) without the
+  // brain
   const events: BridgeEvent[] = []
   const observer = new BridgeClient({
     address: () => ({ host: '127.0.0.1', port: TESTSERVER_BRIDGE_PORT }),
@@ -99,13 +117,14 @@ async function main(): Promise<number> {
     observer.stop()
     return 2
   }
-  // 清掉残留的任务，免得上一次跑到一半的东西干扰
+  // Clear leftover tasks so that something half finished from the last run doesn't interfere
   await game.taskCancel(BOT)
   await sleep(300)
 
   if (TRANSCRIPT) fs.writeFileSync(TRANSCRIPT, `联调记录 ${new Date().toLocaleString('zh-CN')}\n`)
   const llm = new MockLlm()
-  // 脚本之外的请求只有一种是预料之中的：历史太长时大脑让模型写摘要（那种请求不带工具）。
+  // Only one kind of request outside the script is expected: when the history is too long, the brain has the model
+  // write a summary (that request has no tools).
   let summaryCalls = 0
   llm.fallback = (req) => {
     const tools = req.api === 'openai' ? req.body?.tools : req.body?.tools
@@ -113,8 +132,8 @@ async function main(): Promise<number> {
     summaryCalls++
     return { text: `（联调脚本写的第 ${summaryCalls} 份摘要）之前在测试服上做过一串联调动作：设过家 ${HOME}，平过一小块地，在两个箱子之间存取和搬运过东西，都已经做完，没有遗留的事。` }
   }
-  await llm.start() // 临时端口
-  // 对话线的模型：只传话
+  await llm.start() // a temporary port
+  // The talk line's model: only relays
   const talkLlm = new MockLlm()
   talkLlm.fallback = talkRelay()
   await talkLlm.start()
@@ -129,7 +148,8 @@ async function main(): Promise<number> {
   const fixtureChanges: string[] = []
   let scripted = 0
 
-  // 开始时的背包和箱子：有些场景要用箱子，结束时拿它们和最后的情况对比
+  // The inventory and chests at the start: some scenarios use the chests, and at the end they are compared with how
+  // things are then
   const totals = (items: readonly { id: string; meta?: number; count: number }[] | undefined) => {
     const m = new Map<string, number>()
     for (const it of items ?? []) m.set(it.meta ? `${it.id}/${it.meta}` : it.id, (m.get(it.meta ? `${it.id}/${it.meta}` : it.id) ?? 0) + it.count)
@@ -145,7 +165,8 @@ async function main(): Promise<number> {
       return e ? (e.data.task as TaskInfo) : undefined
     }, timeoutMs)
   }
-  // 用箱子的场景要求它站在那两个箱子旁边。不在的话先让它走过去（走不到就不跑了，不去别处凑合）。
+  // Scenarios that use the chests need it to stand next to those two. When it doesn't, have it walk there first (and
+  // don't run when it can't, instead of making do elsewhere).
   for (const c of CHESTS) {
     const block = await game.worldBlock(c)
     if (block.id !== 'minecraft:chest') {
@@ -168,12 +189,12 @@ async function main(): Promise<number> {
   }
   const startInventory = totals(status.inventory)
   const startChests = (await readChests()).filter((c) => CHESTS.some((k) => k.x === c.x && k.y === c.y && k.z === c.z))
-  /** 空箱子（当卸货箱、临时存东西）和有货的箱子（haul 的来源）。 */
+  /** The empty chest (for unloading and temporary storage) and the one with goods (haul's source). */
   const emptyChest = startChests.find((c) => (c.usedSlots ?? 0) === 0)
   const stockChest = startChests.find((c) => (c.usedSlots ?? 0) > 0)
   const posOf = (c: { x: number; y: number; z: number }) => ({ x: c.x, y: c.y, z: c.z })
-  /** 不经过大脑，直接让身体做一个任务并等它结束。只用来还原夹具。 */
-  /** 从 list_containers 的工具结果里读出某个箱子的内容（“模型”就是这样知道箱子里有什么的）。 */
+  /** Has the body do a task directly, without the brain, and waits for it to end. Only for restoring the fixture. */
+  /** Reads a chest's contents from list_containers's tool result (which is how "the model" knows what is in it). */
   const parseChest = (text: string, at: { x: number; y: number; z: number }) => {
     const line = text.split('\n').find((l) => l.includes(`(${at.x},${at.y},${at.z})`))
     assert.ok(line, `list_containers 的结果里有 (${at.x},${at.y},${at.z}) 这个箱子：${text.slice(0, 300)}`)
@@ -183,13 +204,19 @@ async function main(): Promise<number> {
     }
     return items
   }
-  /** “模型”看到的内容和预期不符时记在这里（不让模拟模型服务报错，免得大脑进入接口故障的退避）。 */
+  /**
+   * Recorded here when what "the model" sees isn't as expected (the mock model service doesn't report an error, which
+   * would put the brain into its backoff for API failures).
+   */
   const scriptErrors: string[] = []
   const failIfScriptBroke = () => {
     if (scriptErrors.length > 0) throw new Error(`模型看到的内容和预期不符：${scriptErrors.splice(0).join(' ‖ ')}`)
   }
 
-  /** 排入这一场要用的模型回应。每个回应可以是固定的，也可以看了“最后给模型看的内容”再决定。 */
+  /**
+   * Queues the model answers for this scenario. Each can be fixed or decided after looking at "what the model was
+   * shown last".
+   */
   const script = (...steps: Step[]) => {
     scripted += steps.length
     llm.enqueue(
@@ -215,7 +242,7 @@ async function main(): Promise<number> {
   }
   const modelCalls = () => llm.requests.length
   const idle = async () => {
-    // 大脑这一轮跑完、脚本里的回应用完
+    // The brain's turn is over and the answers in the script are used up
     await until('大脑空闲且脚本用完', async () => {
       if (llm.remaining !== 0) return false
       const overview = await brain.call('GET', '/overview')
@@ -248,8 +275,8 @@ async function main(): Promise<number> {
       await fn(notes)
       await idle()
       failIfScriptBroke()
-      await sleep(600) // 留一点时间，看有没有计划之外的模型调用
-      // 写摘要的调用不算“被多叫醒”
+      await sleep(600) // leave a little time to see whether there are unplanned model calls
+      // Calls that write a summary don't count as "woken too often"
       const extra = modelCalls() - callsBefore - (scripted - scriptedBefore) - (summaryCalls - summariesBefore)
       if (extra > 0) {
         const texts = llm.requests.slice(-extra - (summaryCalls - summariesBefore)).map((r) => lastTurnText(r).split('[当前状态]')[0]!.trim().slice(0, 300))
@@ -270,7 +297,7 @@ async function main(): Promise<number> {
       for (const n of notes) say(`    · ${n}`)
       const log = await brain.call('GET', '/log').catch(() => ({ entries: [] }))
       for (const entry of (log.entries as { kind: string; who?: string; text: string }[]).slice(-14)) say(`    | ${entry.kind} ${entry.who ?? ''} ${entry.text.slice(0, 220)}`)
-      // 把没用完的脚本清掉，别串到下一场；手上的任务也停掉
+      // Clear what is left of the script so it doesn't get into the next scenario, and stop the task at hand as well
       scripted -= llm.clearScript()
       await game.taskCancel(BOT).catch(() => {})
       await sleep(1500)
@@ -278,24 +305,26 @@ async function main(): Promise<number> {
   }
 
   try {
-    // ── 准备：在面板上配模型（先用 Anthropic 兼容，后半程换 OpenAI 兼容）、让 bot “上线” ──
+    // ── Preparation: configure models on the panel (Anthropic-compatible first, OpenAI-compatible in the second
+    // half) and bring the bot "online" ──
     script({ text: 'pong' })
     const anthropic = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: '模拟 Anthropic', baseUrl: llm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-0001', model: 'claude-live' })
     const test = await brain.call('POST', '/providers/test', { id: anthropic.provider.id, kind: 'anthropic-messages', label: '模拟 Anthropic', baseUrl: llm.anthropicBaseUrl, apiKey: '', model: 'claude-live' })
     assert.equal(test.ok, true, '面板上测试连接')
     const openai = await brain.call('POST', '/providers', { kind: 'openai-chat', label: '模拟 OpenAI', baseUrl: llm.openaiBaseUrl, apiKey: 'sk-live-fake-0002', model: 'gpt-live' })
-    // 对话线另用一家（只传话的那个）；干活线用上面配的
+    // The talk line uses another provider (the one that only relays), the work line the one configured above
     const forTalk = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: '对话线（只传话）', baseUrl: talkLlm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-0003', model: 'talk-live' })
     await brain.call('POST', '/models/use', { providerId: forTalk.provider.id, modelId: forTalk.provider.models[0].id, line: 'talk' })
     await until('大脑连上测试服', async () => (await brain.call('GET', '/overview')).bridge.state === 'connected', 10_000)
     await brain.call('POST', '/bot/spawn', {})
-    // 把历史压缩的阈值调低，让压缩在这一趟里一定会发生；之后的场景顺便证明压缩完还能接着干
+    // Lower the threshold of history compaction so that it is sure to happen in this run; the scenarios after that
+    // also show that work goes on after compacting
     await brain.call('PUT', '/bot', { limits: { historyTokenThreshold: 12_000 } })
     const overview = await brain.call('GET', '/overview')
     assert.equal(overview.bot.status.online, true)
     say(`准备好了：面板概览里 ${BOT} 在线，位置 ${JSON.stringify(overview.bot.status.block)}，背包空位 ${overview.bot.status.freeSlots}`)
 
-    // ── 1. 设 home（之后走远了再传送回来） ──
+    // ── 1. Setting a home (to teleport back later from farther away) ──
     let homeBlock = status.block!
     await scenario('set_home：把现在的位置设成家并记进记忆', async (notes) => {
       status = await game.botStatus(BOT)
@@ -307,9 +336,10 @@ async function main(): Promise<number> {
           toolCalls: [
             { name: 'set_home', input: { name: HOME, note: '联调用的临时家' } },
             { name: 'list_homes', input: {} },
-            // 顺便问一下脚下那一格现在挖不挖得动（bot.probe）
+            // Ask along the way whether the block at its feet can be dug now (bot.probe)
             { name: 'probe_block', input: { x: homeBlock.x, y: homeBlock.y - 1, z: homeBlock.z } },
-            // 加入一个不存在的队伍：指令在允许列表里（不是 denied），服务器说找不到
+            // Joining a team that doesn't exist: the command is on the allow list (not denied), and the server says
+            // it can't be found
             { name: 'join_team', input: { team: 'no_such_team_xyz' } },
           ],
         },
@@ -333,7 +363,8 @@ async function main(): Promise<number> {
       notes.push(`probe_block 脚下那一格：${probe}`)
     })
 
-    // ── 2. 面板下指令 → get_status + scan_area → 小 flatten → 任务结束叫醒 → say ──
+    // ── 2. A command from the panel → get_status + scan_area → a small flatten → woken by the end of the task → say
+    // ──
     let flat: { x1: number; z1: number; y: number } | undefined
     await scenario('flatten：面板下指令 → 看状态和地形 → 平一小块地 → 任务结束后被叫醒 → 回话', async (notes) => {
       const area = await pickFlattenWindow(game, BOT)
@@ -341,11 +372,13 @@ async function main(): Promise<number> {
       const mark = events.length
       let chosenY = -1
       let firstTurnDoneAt = 0
-      // 两轮的回应都先排好再下指令：第一轮 3 步（看 → 动手 → 收尾），任务结束被叫醒后的第二轮 2 步
+      // The answers of both turns are queued before the command: 3 steps in the first (look → act → finish) and 2 in
+      // the second, after being woken by the end of the task
       script(
         { toolCalls: [{ name: 'get_status', input: {} }, { name: 'scan_area', input: { x1: area.x1, z1: area.z1, x2: area.x2, z2: area.z2 } }] },
         (text) => {
-          // “模型”从真实的扫描结果里读出最常见的高度，定为平地的高度
+          // "The model" reads the most common height from the real scan result and takes it as the height to flatten
+          // to
           assert.match(text, new RegExp(`${BOT}: online in overworld`), 'get_status 的结果')
           const m = /most common (\d+)/.exec(text)
           assert.ok(m, `scan_area 的结果里有最常见高度：${text.slice(0, 300)}`)
@@ -362,7 +395,7 @@ async function main(): Promise<number> {
           firstTurnDoneAt = Date.now()
           return { text: '' }
         },
-        // 任务结束 → 大脑被叫醒 → 回话。回话内容取自真实的任务结果。
+        // The task ends → the brain is woken → it answers. The answer is taken from the real task result.
         (text) => {
           const m = /任务 (t\w+)（flatten）完成了。 结果：(\{.*\})/.exec(text)
           assert.ok(m, `被叫醒时看到任务结果：${text.slice(0, 400)}`)
@@ -374,7 +407,8 @@ async function main(): Promise<number> {
       const task = await taskEnd(mark, 'flatten', 180_000)
       assert.equal(task.state, 'done', `flatten 的结局：${JSON.stringify(task.error ?? task.result)}`)
       const report = await botSaid(mark, /平好了，挖了 \d+ 块/)
-      // bot 干活期间不消耗模型调用：第一轮收尾之后、任务结束之前，没有任何请求打到模型
+      // No model calls while the bot works: between the end of the first turn and the end of the task, no request
+      // reached the model
       const duringWork = llm.requests.filter((r) => r.at > firstTurnDoneAt + 50 && r.at < (task.finishedAt ?? 0)).length
       assert.equal(duringWork, 0, '任务进行期间没有调用模型')
       const seconds = ((task.finishedAt ?? 0) - (task.startedAt ?? 0)) / 1000
@@ -383,20 +417,21 @@ async function main(): Promise<number> {
       assert.equal(task.result?.level, chosenY)
       flat = { x1: area.x1, z1: area.z1, y: chosenY }
       if (task.result?.climbingBlocksLeftStanding) findings.push(`flatten ${task.id} 留下了 ${String(task.result.climbingBlocksLeftStanding)} 块没拆掉的垫脚方块。`)
-      // 真实世界里确实平了：区域内（除了被跳过的列）高度都是 chosenY
+      // It really is flat in the world: within the area (except for skipped columns) every height is chosenY
       const after = await game.worldScan(area)
       const skippedColumns = Object.values((task.result?.skipped ?? {}) as Record<string, number>).reduce((a, b) => a + b, 0)
       const off = after.heights.flat().filter((y) => y !== chosenY).length
       notes.push(`平完再扫：${after.heights.flat().length - off}/${after.heights.flat().length} 列在 y=${chosenY}`)
       if (off > skippedColumns) {
-        // 大脑这边的流程是通的；任务报告“完成、没有跳过”，世界里却不平，这是身体那边要看的
+        // The brain's side works; the task reports "done, nothing skipped" while the world isn't flat, which has to
+        // be looked at on the body's side
         findings.push(
           `flatten ${task.id}（x ${area.x1}..${area.x2}，z ${area.z1}..${area.z2}，y=${chosenY}）报告 done、跳过 ${skippedColumns} 列，但再扫时有 ${off} 列不在 y=${chosenY}：${JSON.stringify(after.heights)}。同样的参数再跑一次 flatten 可以清掉。`,
         )
       }
     })
 
-    // ── 2b. clear_area（带 dropoff）→ 把卸进箱子的东西取回来 → fill_area 填回去 ──
+    // ── 2b. clear_area (with dropoff) → fetch what was unloaded into the chest → fill_area puts it back ──
     await scenario('clear + dropoff + fill：清掉一小块、东西自动卸进箱子、取回来、再填上', async (notes) => {
       if (!flat || !emptyChest || !stockChest) {
         throw new Skip('需要先跑过 flatten，并且附近要有一个空箱子和一个有货的箱子')
@@ -412,14 +447,15 @@ async function main(): Promise<number> {
       let clearResult: Record<string, unknown> = {}
       let unloaded = 0
       const restoreAndFill: Step[] = [
-        // 被 clear 的结束叫醒：看看箱子里多了什么
+        // Woken by the end of clear: see what is new in the chest
         (text) => {
           const m = /任务 t\w+（clear）完成了。 结果：(\{.*\})/.exec(text)
           assert.ok(m, `被叫醒时看到 clear 的结果：${text.slice(0, 400)}`)
           clearResult = JSON.parse(m[1]!)
           return { toolCalls: [{ name: 'list_containers', input: { radius: 32 } }] }
         },
-        // 把卸进空箱子的东西全取回来；溢出到另一个箱子的那部分下一步再取
+        // Fetch everything unloaded into the empty chest; the part that overflowed into the other chest is fetched in
+        // the next step
         (text) => {
           const inB = parseChest(text, B)
           unloaded = inB.reduce((n, i) => n + i.count, 0)
@@ -434,7 +470,7 @@ async function main(): Promise<number> {
               return { text: '清掉又填回去了，东西也都拿回来了。' }
             },
           ]
-          // 后面几步现在才知道要不要多取一次，所以在这里接着排
+          // Whether another fetch is needed is known only now, so the later steps are queued here
           if (extraA.length > 0) {
             unloaded += extraA.reduce((n, i) => n + i.count, 0)
             script({ text: '' }, { toolCalls: [{ name: 'withdraw_items', input: { container: A, items: extraA } }] }, { text: '' }, ...fill)
@@ -452,7 +488,7 @@ async function main(): Promise<number> {
         for (const c of cells) assert.equal((await game.worldBlock(c)).air, true, `清完以后 (${c.x},${c.y},${c.z}) 是空的`)
         assert.equal(clear.result?.removed, 4)
         assert.equal(clear.result?.clearedDownTo, y)
-        // 结束时卸过货：记下卸完以后背包还剩多少
+        // It unloaded at the end: note how much is left in the inventory after unloading
         const afterClear = await game.botStatus(BOT)
         notes.push(`clear ${clear.id}：${JSON.stringify(clear.result)}；任务结束时背包空位 ${afterClear.freeSlots}（开始时 ${36 - [...invBefore.keys()].length} 左右）`)
         const fill = await taskEnd(mark, 'fill', 240_000)
@@ -462,7 +498,7 @@ async function main(): Promise<number> {
         notes.push(`从箱子里取回 ${unloaded} 个东西；fill ${fill.id}：${JSON.stringify(fill.result)}`)
         void clearResult
       } finally {
-        // 不管成没成，箱子里多出来的东西都要回到背包里
+        // Whether it worked or not, what is extra in the chests has to go back into the inventory
         await sleep(300)
         await game.taskCancel(BOT).catch(() => {})
         const leftB = (await chestAt(B))?.items ?? []
@@ -476,11 +512,11 @@ async function main(): Promise<number> {
       assert.equal((await chestAt(B))?.usedSlots ?? 0, 0, '空箱子还原成空的')
     })
 
-    // ── 3. 传送回家（平地的地方离家十几格） ──
+    // ── 3. Teleporting home (the flattened place is a dozen blocks from home) ──
     await scenario('go_home：传送回一开始设的家', async (notes) => {
       let before = (await game.botStatus(BOT)).block!
       if (Math.hypot(before.x - homeBlock.x, before.z - homeBlock.z) < 5) {
-        // 离家太近看不出传送：先让它往东南（下坡的草地）走开十来格
+        // Too close to home to see a teleport: have it walk some ten blocks southeast first (the grass downhill)
         const away = { x: homeBlock.x + 9, z: homeBlock.z + 7 }
         const m = events.length
         script({ toolCalls: [{ name: 'go_to', input: away }] }, { text: '' }, { text: '' })
@@ -511,7 +547,7 @@ async function main(): Promise<number> {
       notes.push(`从 (${before.x},${before.y},${before.z}) 传送到 (${after.x},${after.y},${after.z})；任务结果 ${JSON.stringify(task.result)}`)
     })
 
-    // ── 4. 存进箱子，再原样取回来 ──
+    // ── 4. Storing in a chest and retrieving it again ──
     await scenario('deposit / withdraw：把一种东西存进箱子，再取回同样的数量', async (notes) => {
       if (!emptyChest) throw new Skip('附近要有一个空箱子')
       const box = emptyChest
@@ -526,7 +562,8 @@ async function main(): Promise<number> {
       notes.push(`箱子 (${at.x},${at.y},${at.z})，物品 ${itemId} ×${amount}（背包里有 ${have}，箱子里原有 ${before}）`)
 
       const mark = events.length
-      // 三轮的回应都先排好：看箱子并存 → （存完被叫醒）取回来 → （取完被叫醒）回话
+      // The answers of three turns are queued beforehand: look at the chest and store → (woken when stored) retrieve
+      // → (woken when retrieved) answer
       script(
         { toolCalls: [{ name: 'list_containers', input: { radius: 32 } }] },
         (text) => {
@@ -562,14 +599,14 @@ async function main(): Promise<number> {
       assert.equal(haveAfter, have, '背包里这种东西的数量和开始时一样')
     })
 
-    // ── 4b. haul：在两个箱子之间搬过去再搬回来 ──
+    // ── 4b. haul: moving something between the two chests and back ──
     await scenario('haul_items：把一种东西从一个箱子搬到另一个，再搬回去', async (notes) => {
       if (!emptyChest || !stockChest) {
         throw new Skip('附近要有一个空箱子和一个有货的箱子')
       }
       const A = posOf(stockChest)
       const B = posOf(emptyChest)
-      // 挑有货箱子里数量最少的一种（一趟就能搬完）
+      // Choose the kind with the lowest count in the chest with goods (one trip is enough)
       const stock = ((await chestAt(A))?.items ?? []).filter((i) => !i.id.startsWith('questbook:')).sort((x, y) => x.count - y.count)[0]
       assert.ok(stock, '有货的箱子里有东西可搬')
       const filter = stock.meta ? { id: stock.id, meta: stock.meta } : { id: stock.id }
@@ -593,19 +630,20 @@ async function main(): Promise<number> {
       await botSaid(mark, /搬过去又搬回来了/, 120_000)
       const hauls = eventsSince(mark).filter((e) => e.event === 'task.update' && (e.data.task as TaskInfo).type === 'haul' && (e.data.task as TaskInfo).state === 'done').map((e) => e.data.task as TaskInfo)
       notes.push(`${stock.id} ×${stock.count}：去 ${hauls[0]?.id} ${JSON.stringify(hauls[0]?.result)}，回 ${hauls[1]?.id} ${JSON.stringify(hauls[1]?.result)}`)
-      // 两个箱子都和开始时一样；bot 自己背包里的同种东西没被动过
+      // Both chests are as they were at the start; the same kind of item in the bot's own inventory wasn't touched
       const key = stock.meta ? `${stock.id}/${stock.meta}` : stock.id
       assert.equal(totals((await chestAt(A))?.items).get(key), stock.count)
       assert.equal(totals((await chestAt(B))?.items).get(key), undefined)
     })
 
-    // ── 换成 OpenAI 兼容的那条服务商，后面的场景都走它 ──
+    // ── Switch to the OpenAI-compatible provider, which all later scenarios use ──
     await brain.call('POST', '/models/use', { providerId: openai.provider.id, modelId: openai.provider.models[0].id, line: 'work' })
     say('已在面板上把干活线的模型换成 OpenAI 兼容的那一条')
 
-    // ── 5. 任务失败后的再唤醒 ──
+    // ── 5. Waking again after a task failed ──
     await scenario('失败再唤醒：fill 用背包里没有的方块（no_material）', async (notes) => {
-      // 要一个确定是空气、脚下是实心方块的格子：刚平好的那块地正上方最可靠（地面上常有一层薄雪，不算空气）
+      // It needs a cell that is certainly air with a solid block below: right above the place just flattened is the
+      // most reliable (the ground often has a thin layer of snow, which isn't air)
       let spot = flat ? { x: flat.x1 + 2, y: flat.y + 1, z: flat.z1 + 2 } : undefined
       if (spot) {
         const [here, below] = await Promise.all([game.worldBlock(spot), game.worldBlock({ ...spot, y: spot.y - 1 })])
@@ -714,7 +752,7 @@ async function main(): Promise<number> {
           return { toolCalls: [{ name: 'probe_block', input: stone }, { name: 'dig_blocks', input: { blocks: [stone] } }] }
         },
         (text) => {
-          // 没有镐时 probe 就已经说挖不动了
+          // Without a pickaxe, probe already says it can't be dug
           assert.match(text, /You cannot dig it/, `没有镐时 probe_block 的结果：${text.slice(0, 400)}`)
           return { text: '' }
         },
@@ -744,7 +782,7 @@ async function main(): Promise<number> {
         await botSaid(mark, /镐拿回来了/, 90_000)
         assert.equal((await game.worldBlock(stone)).id, 'minecraft:stone', '那块石头还在')
       } finally {
-        // 不管成没成，镐必须回到背包里
+        // Whether it worked or not, the pickaxe has to go back into the inventory
         await sleep(300)
         if (!(await hasPick())) {
           await game.taskCancel(BOT).catch(() => {})
@@ -754,12 +792,12 @@ async function main(): Promise<number> {
       assert.ok(await hasPick(), '结束时镐在背包里')
     })
 
-    // ── 5b. 捡地上的东西 ──
+    // ── 5b. Picking things up from the ground ──
     await scenario('collect_items：捡起几格外掉在地上的东西', async (notes) => {
       const here = (await game.botStatus(BOT)).block!
       const spot = { x: here.x + 4, y: here.y + 1, z: here.z + 1 }
       const before = totals((await game.botStatus(BOT)).inventory).get('minecraft:snowball') ?? 0
-      // 用 RCON 在几格外放一个掉落物（5 个雪球，1.7.10 的物品数字 id 是 332）
+      // Put a dropped item a few blocks away with RCON (5 snowballs; the numeric item id in 1.7.10 is 332)
       const summoned = await rcon(`summon Item ${spot.x} ${spot.y} ${spot.z} {Item:{id:332,Count:5,Damage:0}}`)
       assert.match(summoned.out, /summoned/i, `RCON summon：${summoned.out}`)
       await sleep(600)
@@ -790,7 +828,7 @@ async function main(): Promise<number> {
       notes.push(`collect ${task.id}：${JSON.stringify(task.result)}；雪球 ${before} → ${after}（当时地上共有 ${expected} 个）`)
     })
 
-    // ── 5c. 把东西送给别人（另一个 bot），然后传送回家 ──
+    // ── 5c. Bringing something to someone else (another bot), then teleporting home ──
     await scenario(`give_items：走到 ${OTHER} 面前把东西扔给它，再传送回家`, async (notes) => {
       const other = await game.botStatus(OTHER).catch(() => undefined)
       if (!other?.online) {
@@ -832,7 +870,7 @@ async function main(): Promise<number> {
       if (moved) findings.push(`give_items 之后 ${OTHER} 的位置变了：${JSON.stringify(other.block)} → ${JSON.stringify(still.block)}（可能是被走过去的 ${BOT} 挤开的）。`)
     })
 
-    // ── 6. 自己取消任务：不该被“任务被取消”再叫醒一次 ──
+    // ── 6. Cancelling a task itself: "the task was cancelled" shouldn't wake it again ──
     await scenario('cancel_task：跟随任务被它自己取消后，不会为“任务被取消”再叫醒模型', async (notes) => {
       let mark = events.length
       script({ toolCalls: [{ name: 'follow_player', input: { player: 'Nobody_Online' } }] }, { text: '' })
@@ -854,10 +892,11 @@ async function main(): Promise<number> {
       notes.push(`follow ${canceled.id} 被取消；之后模型没有被再次叫醒（由本场结束时的“多余调用”检查保证）`)
     })
 
-    // ── 7. 大脑重启续传：任务在大脑不在的时候结束，重启后照样被叫醒 ──
+    // ── 7. Resuming after a brain restart: the task ends while the brain is away, and it is still woken after the
+    // restart ──
     await scenario('大脑重启续传：任务在大脑停着的时候结束，重启后靠补发的事件被叫醒', async (notes) => {
       const here = (await game.botStatus(BOT)).block!
-      // 走到十几格外（往东南的下坡草地），够它走上几秒
+      // Walk to a place a dozen blocks away (the grass downhill to the southeast), enough to walk for several seconds
       const target = { x: here.x + 12, z: here.z + 9 }
       const mark = events.length
       script({ toolCalls: [{ name: 'go_to', input: target }] }, { text: '' })
@@ -885,10 +924,11 @@ async function main(): Promise<number> {
       notes.push(`重启后的握手：${/\[bridge\] connected.*$/m.exec(brain.output())?.[0] ?? ''}`)
     })
 
-    // ── 8. 测试服重启（可选）──
+    // ── 8. Restart of the test server (optional) ──
     if (RESTART_SERVER) {
       await scenario('测试服重启：bot 自动上线，大脑自己重连，之后照常听指令', async (notes) => {
-        // 重启前留一个不会自己结束的任务（跟着一个不在线的人会原地等）
+        // Before the restart, leave a task that doesn't end by itself (following someone who isn't online waits in
+        // place)
         const m0 = events.length
         script({ toolCalls: [{ name: 'follow_player', input: { player: 'Nobody_Online' } }] }, { text: '' })
         await command('跟着 Nobody_Online')
@@ -916,13 +956,15 @@ async function main(): Promise<number> {
         notes.push(spawnLogAfter > spawnLogBefore ? '它不是自己回来的：大脑发现它不在线后把它叫了出来' : 'bot 是自己回来的（mod 的行为），大脑没有重复 spawn')
         assert.ok(log.some((e) => e.kind === 'event' && /你上线了/.test(e.text)), '大脑收到了重启后的上线事件（靠补发）')
 
-        // 重启前没做完的任务：身体自己从头重新开始，大脑不用（也没有）再启动一遍
+        // The task that wasn't finished before the restart: the body starts it over by itself, and the brain needn't
+        // (and didn't) start it again
         const tasks = await game.taskList(BOT)
         assert.equal(tasks.active?.id, followId, `重启后正在执行的还是那个任务：${JSON.stringify(tasks.active)}`)
         assert.equal(tasks.active?.state, 'running')
         assert.deepEqual((await brain.call('GET', '/overview')).agent.trackedTasks, [followId], '大脑还记着这个没结束的任务')
         notes.push(`重启前的 follow ${followId} 在重启后自己重新开始了`)
-        // 主人在面板上取消它：模型不该为这个被叫醒（由本场结束时的“多余调用”检查保证）
+        // The owner cancels it on the panel: the model shouldn't be woken for that (ensured by the check for "extra
+        // calls" at the end of this scenario)
         const m1 = events.length
         assert.deepEqual(await brain.call('POST', '/tasks/cancel', { id: followId }), { canceled: 1 })
         const canceled = await taskEnd(m1, 'follow', 5000)
@@ -939,7 +981,8 @@ async function main(): Promise<number> {
       })
     }
   } finally {
-    // 收尾：停大脑、停模拟模型、删掉临时的 home、断开观察连接；世界里留下的只有那一小块平地
+    // Wrapping up: stop the brain and the mock model, delete the temporary home, disconnect the observer; all that is
+    // left in the world is that small flat place
     if (brain.child.exitCode === null) {
       brain.child.kill('SIGTERM')
       await Promise.race([brain.exited, sleep(5000)])
@@ -947,7 +990,7 @@ async function main(): Promise<number> {
     }
     await game.taskCancel(BOT).catch(() => {})
     await game.botCommand(BOT, `delhome ${HOME}`).catch(() => {})
-    // 背包和箱子与开始时相比
+    // Inventory and chests compared with the start
     try {
       const diff = (a: Map<string, number>, b: Map<string, number>) =>
         [...new Set([...a.keys(), ...b.keys()])].filter((k) => (a.get(k) ?? 0) !== (b.get(k) ?? 0)).map((k) => `${k} ${a.get(k) ?? 0}→${b.get(k) ?? 0}`)
@@ -966,7 +1009,7 @@ async function main(): Promise<number> {
     fs.rmSync(dataDir, { recursive: true, force: true })
   }
 
-  // ── 汇总 ──
+  // ── Summary ──
   console.log('\n══ 联调结果 ══')
   for (const o of outcomes) {
     if (o.skipped) console.log(`– ${o.name}：跳过，没有验证（${o.skipped}）`)
@@ -980,7 +1023,8 @@ async function main(): Promise<number> {
       ? `其中 ${summaryCalls} 次是历史太长时写摘要（压缩阈值被这个脚本调低到了 12000）；压缩之后的场景见上面的结果`
       : '这一趟没有触发历史压缩',
   )
-  // 模拟模型服务按真实接口的规矩检查每个请求（角色交替、工具调用和结果配对）；被它拒绝过就是大脑发出了不合规的请求
+  // The mock model service checks each request by the rules of the real APIs (alternating roles, tool calls paired
+  // with results); anything it rejected means that the brain sent an invalid request
   if (llm.rejected.length > 0) {
     findings.push(`有 ${llm.rejected.length} 个请求的消息格式不合规，被模拟模型服务拒绝：${llm.rejected.slice(0, 3).map((r) => `${r.api} ${r.reason}`).join(' ‖ ')}`)
   }
@@ -995,16 +1039,20 @@ async function main(): Promise<number> {
   const failed = outcomes.filter((o) => !o.ok && !o.skipped).length
   const passed = outcomes.length - skipped - failed
   console.log(`\n${passed} 场通过，${failed} 场失败，${skipped} 场跳过（跳过的没有验证）。`)
-  // 发出过不合规的请求也算没过：真实接口会直接拒绝。有跳过的也不算全过。
+  // Having sent an invalid request counts as failed too, since a real API would refuse it. With anything skipped it
+  // isn't a full pass either.
   return failed === 0 && skipped === 0 && llm.rejected.length === 0 ? 0 : 1
 }
 
 /**
- * 在 bot 东南方向的天然地形里找一小块（4×4）不平、没有树、没有带数据方块的地。
- * 多次运行会把这一片慢慢平掉；都平了就退回到第一块（那时 flatten 什么都不用挖，也算通过）。
+ * Finds a small place (4×4) in the natural terrain southeast of the bot that is uneven and has no trees and no blocks
+ * with data.
+ * Many runs slowly flatten the area; when everything is flat it falls back to the first place (where flatten has
+ * nothing to dig, which also passes).
  */
 async function pickFlattenWindow(game: BridgeApi, bot: string): Promise<{ x1: number; z1: number; x2: number; z2: number; note: string }> {
-  // bot 这时站在箱子旁边；它东南方向 16–39 格是一片下坡的天然地形（在测试服上就是 x -58..-35、z -67..-44）
+  // The bot stands next to the chests now; 16–39 blocks southeast of it is natural terrain sloping down (on the test
+  // server x -58..-35, z -67..-44)
   const me = (await game.botStatus(bot)).block!
   const region = { x1: me.x - 6, z1: me.z + 16, x2: me.x + 17, z2: me.z + 39 }
   const scan: ScanResult = await game.worldScan(region)
@@ -1017,11 +1065,12 @@ async function pickFlattenWindow(game: BridgeApi, bot: string): Promise<{ x1: nu
       const min = Math.min(...cells)
       const max = Math.max(...cells)
       const spread = max - min
-      if (spread < 1 || spread > 3) continue // 完全平的没意思；落差大的多半有树或坑
+      if (spread < 1 || spread > 3) continue // completely flat is pointless; large differences mostly mean trees or pits
       const x1 = scan.x1 + xi
       const z1 = scan.z1 + zi
       const dist = Math.hypot(x1 - me.x, z1 - me.z)
-      // 优先选离它 8 格以外、但又最近的：之后要从那里传送回家，太近看不出传送
+      // Prefer the nearest that is at least 8 blocks away: it teleports home from there later, and too close wouldn't
+      // show a teleport
       const score = dist >= 8 ? dist : 1000 - dist
       if (!best || score < best.score) best = { x1, z1, x2: x1 + size - 1, z2: z1 + size - 1, note: `高度 ${min}..${max}，离它 ${dist.toFixed(0)} 格`, score }
     }
@@ -1030,7 +1079,10 @@ async function pickFlattenWindow(game: BridgeApi, bot: string): Promise<{ x1: nu
   return { x1: region.x2 - 3, z1: region.z2 - 3, x2: region.x2, z2: region.z2, note: '这一片已经没有不平的小块了，用一块已经平的' }
 }
 
-/** bot 附近找一块露在地表的石头（顶上就是它，不用先挖别的才够得着）。 */
+/**
+ * Finds a stone exposed on the surface near the bot (it is the top block, so it can be reached without digging
+ * something else first).
+ */
 async function findSurfaceStone(game: BridgeApi, bot: string): Promise<{ x: number; y: number; z: number }> {
   const b = (await game.botStatus(bot)).block!
   const scan = await game.worldScan({ x1: b.x - 10, z1: b.z - 10, x2: b.x + 10, z2: b.z + 10 })
@@ -1042,7 +1094,7 @@ async function findSurfaceStone(game: BridgeApi, bot: string): Promise<{ x: numb
       const x = scan.x1 + xi
       const z = scan.z1 + zi
       const d = Math.hypot(x - b.x, z - b.z)
-      // 不要它脚下那一块，也别离得太远、高差太大
+      // Not the block below its feet, and neither too far away nor too different in height
       if (d < 2 || Math.abs(y - b.y) > 4) return
       if (!best || d < best.d) best = { x, y, z, d }
     })
@@ -1052,7 +1104,10 @@ async function findSurfaceStone(game: BridgeApi, bot: string): Promise<{ x: numb
   return { x: found.x, y: found.y, z: found.z }
 }
 
-/** bot 身边找一个脚下是实心方块的空气格（用来放一个它没有的方块）。由近到远找，同一高度和高低一格的都算。 */
+/**
+ * Finds an air cell with a solid block below it next to the bot (for placing a block it doesn't have). Searches from
+ * near to far, at the same height and one block up or down.
+ */
 async function findEmptySpot(game: BridgeApi, bot: string): Promise<{ x: number; y: number; z: number }> {
   const b = (await game.botStatus(bot)).block!
   const offsets: [number, number][] = []

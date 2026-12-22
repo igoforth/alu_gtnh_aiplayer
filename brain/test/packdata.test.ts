@@ -1,5 +1,5 @@
-// 本地资料：生成器（tools/make-packdata.py）→ 资料文件 → 大脑加载 → 任务书工具。
-// 用的客户端包是 fixture-pack.ts 造的小样本，不碰真实的整合包。
+// Local packdata: generator (tools/make-packdata.py) → data files → loaded by the brain → quest book tools.
+// The client pack used is fixture-pack.ts's small sample; the real modpack isn't touched.
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -28,7 +28,7 @@ function readJsonLines(file: string): Json[] {
 }
 
 describe.skipIf(pythonMissing())('本地资料', () => {
-  /** 生成一次，各个测试只读它。 */
+  /** Generated once; the tests only read it. */
   let made: { zip: string; packdata: string }
   let quests: Map<string, Json>
   let lines: Json[]
@@ -68,20 +68,21 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       assert.deepEqual([quests.get('50')!.pre, quests.get('50')!.logic], [['2', '47'], 'OR'])
       assert.deepEqual([quests.get('51')!.pre, quests.get('51')!.logic], [['1', '2'], 'XOR'])
       assert.deepEqual([quests.get('1')!.pre, quests.get('1')!.logic], [[], 'AND'])
-      // 压缩包里目录按字母排是 GettingAround、Tier05Steam、Tier0StoneAge；书里的顺序是另一回事
+      // In the archive the directories are ordered alphabetically, GettingAround, Tier05Steam, Tier0StoneAge; the
+      // order in the book is another matter
       assert.deepEqual(lines.map((l) => l.id), ['1', TRAVEL_LINE, '2'])
       const stone = lines[0]!.quests as string[]
       assert.deepEqual([...stone].sort(), ['1', '2', '54', NIGHT_WATCH].sort())
       assert.ok(stone.indexOf('1') < stone.indexOf('2'), 'quest 2 needs quest 1, so it comes after it')
       const steam = lines[2]!.quests as string[]
       assert.ok(steam.indexOf('43') < steam.indexOf('47'))
-      // 一个任务可以在两章里；不在任何章节里的内部任务照样有，只是 lines 是空的
+      // A quest can be in two chapters; an internal quest in no chapter is there too, just with empty lines
       assert.deepEqual(quests.get('4a')!.lines, [TRAVEL_LINE, '2'])
       assert.deepEqual([quests.get('60')!.lines, quests.get('60')!.visibility], [[], 'HIDDEN'])
     })
 
     it('子任务和奖励：物品的 id、meta、数量，矿辞，交不交出去，以及猎杀、地点、流体、选一样、经验、连带完成', () => {
-      // 任何变体都行（Damage 32767）的没有 meta
+      // One for which any variant will do (Damage 32767) has no meta
       assert.deepEqual(quests.get('1')!.tasks, [{ type: 'retrieval', items: [{ id: 'minecraft:log', count: 4, ore: 'logWood' }], consume: false }])
       assert.deepEqual(quests.get('43')!.tasks, [{ type: 'retrieval', items: [{ id: 'gregtech:gt.blockmachines', meta: 1246, count: 4 }], consume: true }])
       assert.deepEqual(quests.get('47')!.tasks, [
@@ -117,11 +118,14 @@ describe.skipIf(pythonMissing())('本地资料', () => {
     })
   })
 
-  // ── 大脑这一侧 ──
+  // ── The brain's side ──
 
   const NOW = 1_800_000_000_000
 
-  /** 工具用的上下文：真的工具、真的本地资料，游戏那一头是按方法名应答的假服务器。 */
+  /**
+   * The context for the tools: real tools, real local packdata, and for the game a fake server that answers by method
+   * name.
+   */
   function setup(t: { onTestFinished(fn: () => void): void }, packdata: PackData) {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
@@ -141,13 +145,13 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       hooks: {},
       now: () => clock.now,
     }
-    // Steve 做完了 1 和 2（和模拟 bridge 自带的进度一样）
+    // Steve has completed 1 and 2 (the same as the progress that comes with the mock bridge)
     game.handlers['quest.progress'] = (p) => ({ player: p.player, completed: ['1', '2'] })
     const run = (name: string, input: unknown = {}): Promise<ToolResult> => runTool(ALL_TOOLS, ctx, name, input)
     return { game, clock, who, run }
   }
 
-  /** 搜索结果里各行的任务 id，按出现的顺序。 */
+  /** The quest ids in the lines of a search result, in order of appearance. */
   function idsIn(content: string): string[] {
     return content
       .split('\n')
@@ -193,10 +197,11 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       assert.deepEqual(s.game.calls, [{ method: 'quest.progress', params: { player: 'Steve' } }])
       assert.deepEqual(res.content.split('\n'), [
         "The quest book has 12 quests in 3 chapters, in the book's order. Progress of Steve per chapter: done / can be done now / total.",
-        // 1、2 做完了；守夜人和蜂后没有前置，现在能做
+        // 1 and 2 are complete; the night watch and the queen bee have no prerequisites and are available now
         '- 第0阶 - 石器时代 (Tier 0 - Stone Age): 2 / 2 / 4',
         '- 游历四方…… (Getting Around...): 0 / 2 / 2',
-        // 43（前置 2 做完了）、4a（没有前置）、50（前置任意一个）能做；47、51、52 锁着
+        // 43 (its prerequisite 2 is complete), 4a (no prerequisites) and 50 (any one prerequisite) are available; 47,
+        // 51 and 52 are locked
         '- 第0.5阶 - 蒸汽时代 (Tier 0.5 - Steam): 0 / 3 / 6',
       ])
     })
@@ -208,14 +213,17 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       assert.match(res.content, /^6 quest\(s\) match \(state available\) for Steve:/)
       assert.deepEqual(idsIn(res.content).sort(), ['43', '4a', '50', '53', '54', NIGHT_WATCH].sort())
       assert.match(res.content, /^- 43 "导线，奇怪？" \[第0\.5阶 - 蒸汽时代\] \(main\): available \{hand in\}$/m)
-      // 每日面包要交东西（收走）、要打勾：这两样要在书里亲手按，行尾标出来，开头说明标记的意思
+      // "每日面包" (daily bread) needs something handed in (taken) and a checkbox ticked: both have to be pressed in the
+      // book by hand, which is marked at the end of the line, with the meaning of the marks explained at the
+      // beginning
       assert.match(res.content, /^- 53 "每日面包" \[游历四方……\]: available \{hand in, tick\}$/m)
       assert.match(res.content.split('\n')[0]!, /\{…\}: what is done by hand in the quest book: "hand in" \(Detect\/Submit takes items\), "tick" \(a checkbox\), "pick one" \(a reward to choose\)\)$/)
-      // 60 没有前置所以也“能做”，但它不在任何章节里
+      // 60 has no prerequisites and so is "available" too, but it is in no chapter
       assert.match(res.content, /^1 more fit but are left out: internal quests that are in no chapter/m)
 
       const locked = await s.run('find_quests', { state: 'locked' })
-      // 51 的前置是“恰好一个”，两个都做完了反而锁着；52 的前置指向一个不存在的任务
+      // 51's prerequisite is "exactly one", so with both complete it is locked; 52's prerequisite points to a quest
+      // that doesn't exist
       assert.deepEqual(idsIn(locked.content).sort(), ['47', '51', '52'])
       assert.deepEqual(idsIn((await s.run('find_quests', { state: 'complete' })).content).sort(), ['1', '2'])
       assert.deepEqual(s.game.calls.map((c) => c.method), ['quest.progress'], 'nothing but the progress is asked of the server, and only once')
@@ -223,15 +231,15 @@ describe.skipIf(pythonMissing())('本地资料', () => {
 
     it('find_quests 按词搜：中文、英文都行，名称和描述都搜，名称里对上的排前面', async (t) => {
       const s = setup(t, packdata)
-      // “马达”在 47 的名称里，也在 53 的描述里
+      // "马达" (motor) is in the name of 47 and also in the description of 53
       assert.deepEqual(idsIn((await s.run('find_quests', { query: '马达' })).content), ['47', '53'])
       assert.deepEqual(idsIn((await s.run('find_quests', { query: 'motors' })).content), ['47'])
-      // 只在英文原名里有的词
+      // A word that only the English original name has
       assert.deepEqual(idsIn((await s.run('find_quests', { query: 'skies' })).content), ['4a'])
-      // 只在描述里出现的词：中文描述、英文描述
+      // Words that only occur in descriptions: a Chinese description, an English description
       assert.deepEqual(idsIn((await s.run('find_quests', { query: '红石' })).content), ['47'])
       assert.deepEqual(idsIn((await s.run('find_quests', { query: 'hover' })).content), ['4a'])
-      // 几个词要都对上；整合包没翻译的任务按英文搜得到
+      // Several words all have to match; a quest the pack didn't translate can be found in English
       assert.deepEqual(idsIn((await s.run('find_quests', { query: '面包 曲奇' })).content), ['53'])
       assert.deepEqual(idsIn((await s.run('find_quests', { query: 'Rubber boots' })).content), ['52'])
       const none = await s.run('find_quests', { query: '核聚变' })
@@ -242,7 +250,7 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       const s = setup(t, packdata)
       assert.deepEqual(idsIn((await s.run('find_quests', { line: '蒸汽' })).content).sort(), ['43', '47', '4a', '50', '51', '52'])
       assert.deepEqual(idsIn((await s.run('find_quests', { line: 'steam', state: 'available' })).content).sort(), ['43', '4a', '50'])
-      // 4a 在两章里：按哪一章筛，结果里就写哪一章
+      // 4a is in two chapters: the result names the chapter that was filtered for
       const travel = await s.run('find_quests', { line: 'Getting Around', query: '背包' })
       assert.deepEqual(travel.content.split('\n').slice(1), ['- 4a "飞向天空" [游历四方……]: available'])
       const wrong = await s.run('find_quests', { line: '核物理' })
@@ -253,7 +261,7 @@ describe.skipIf(pythonMissing())('本地资料', () => {
     it('find_quests 结果多时分页：写明一共多少、这是第几页，翻完所有页一个不漏、一个不重', async (t) => {
       const s = setup(t, packdata)
       const first = await s.run('find_quests', { limit: 5 })
-      // 书里一共 11 个任务（不算那个内部任务）
+      // The book has 11 quests in all (not counting the internal one)
       assert.match(first.content, /^11 quests match for Steve\. This is page 1 of 3 \(quests 1-5\); pass page 2 for the next ones/)
       const second = await s.run('find_quests', { limit: 5, page: 2 })
       assert.match(second.content, /^11 quests match for Steve\. This is page 2 of 3 \(quests 6-10\); pass page 3 for the next ones/)
@@ -262,7 +270,8 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       const all = [...idsIn(first.content), ...idsIn(second.content), ...idsIn(third.content)]
       assert.deepEqual([idsIn(first.content).length, idsIn(second.content).length, idsIn(third.content).length], [5, 5, 1])
       assert.deepEqual([...all].sort(), ['1', '2', '43', '47', '4a', '50', '51', '52', '53', '54', NIGHT_WATCH].sort())
-      // 没给词时按书里的顺序：石器时代那一章在最前面，一章里前置在前
+      // Without words, in the order of the book: the Stone Age chapter first, and within a chapter prerequisites
+      // first
       assert.deepEqual(all.slice(0, 4).sort(), ['1', '2', '54', NIGHT_WATCH].sort())
       assert.ok(all.indexOf('43') < all.indexOf('47'))
 
@@ -290,7 +299,8 @@ describe.skipIf(pythonMissing())('本地资料', () => {
         '磁化铁杆要用红石。',
         '详见 https://wiki.gtnewhorizons.com',
       ])
-      // 内容是本地的；向服务器问的是 Steve 做完了哪些，和这个任务对他的样子（子任务的进度、按钮；这个假服务器答不上，就不带）
+      // The content is local; the server is asked which quests Steve completed and how this one looks for him
+      // (progress of its tasks, buttons; this fake server can't answer that, so it is left out)
       assert.deepEqual(s.game.calls, [
         { method: 'quest.progress', params: { player: 'Steve' } },
         { method: 'quest.get', params: { id: '47', player: 'Steve' } },
@@ -325,7 +335,7 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       const bee = (await s.run('get_quest', { id: '54' })).content
       assert.match(bee, /^- task 1: retrieval, the items are kept: 1× Forestry:beePrincessGE with NBT \{"Genome":\{"Chromosomes":\[\{"UID0":"forestry\.speciesForest"/m)
       const choice = (await s.run('get_quest', { id: '2' })).content
-      // 挑一样的奖励：选项编号，quest_book claim 的 choice 就是它
+      // A reward to choose: the options are numbered, and that number is choice in quest_book's claim
       assert.match(choice, /^- reward 1: choice \(the player picks one\): option 1: 8× minecraft:bread, option 2: 16× minecraft:torch$/m)
     })
 
@@ -340,7 +350,7 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       const dangling = (await s.run('get_quest', { id: '52' })).content.split('\n')
       assert.match(dangling[0]!, /^Quest 52 "Tools of the Trade 4 - Rubber Boots", chapter "第0\.5阶 - 蒸汽时代"\. State for Steve: locked/)
       assert.equal(dangling[2], '- 99 (not in the quest book, so it can never be complete)')
-      // 内部任务按 id 还是查得到，并写明它不在书里
+      // An internal quest can still be found by id, stating that it isn't in the book
       assert.match((await s.run('get_quest', { id: '60' })).content, /^Quest 60 "触发器：跳过" \(Trigger: Skip\), in no chapter \(an internal quest the book never shows\)\./)
 
       const missing = await s.run('get_quest', { id: '7777' })
@@ -370,7 +380,7 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       assert.match(motors, /^- task 1: crafting, the player has to make it \(craft or smelt\): 2× gregtech:gt\.metaitem\.01\/32600 "电动马达（LV）"$/m)
       assert.match(motors, /^- task 2: optional_retrieval, optional, the items are kept: 2× gregtech:gt\.metaitem\.01\/23032$/m)
       assert.match(motors, /^- reward 1: item: 15× gregtech:gt\.metaitem\.01\/32000 "铜币"$/m)
-      // 任何变体都行的，拿 meta 0 的那个叫名字
+      // Where any variant will do, the name is that of the one with meta 0
       assert.match((await s.run('get_quest', { id: '1' })).content, /4× minecraft:log \(any meta\) "橡木" \(or any logWood\)/)
     })
 
@@ -387,7 +397,7 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       assert.match(lines.content, /no player given, so no progress/)
       assert.match(lines.content, /^- 第0阶 - 石器时代 \(Tier 0 - Stone Age\): 4$/m)
       const found = await s.run('find_quests', { query: '马达' })
-      // 不知道看谁的进度：要亲手按的照内容全标
+      // It isn't known whose progress to look at: everything that has to be pressed by hand is marked by the content
       assert.deepEqual(found.content.split('\n').slice(1), ['- 47 "基础制作：马达" [第0.5阶 - 蒸汽时代] (main)', '- 53 "每日面包" [游历四方……] {hand in, tick}'])
       const byState = await s.run('find_quests', { state: 'available' })
       assert.equal(byState.isError, true)
@@ -400,7 +410,7 @@ describe.skipIf(pythonMissing())('本地资料', () => {
       let completed = ['1', '2']
       s.game.handlers['quest.progress'] = (p) => ({ player: p.player, completed })
       assert.match((await s.run('get_quest', { id: '43' })).content, /State for Steve: available/)
-      // 主人刚把 43 交了
+      // The owner has just handed in 43
       completed = ['1', '2', '43']
       s.clock.now += 5_000
       await s.run('find_quests', { state: 'available' })
@@ -412,13 +422,13 @@ describe.skipIf(pythonMissing())('本地资料', () => {
 
     it('奖励没领的任务：详情和搜索结果里写明，可以单独列出来，列章节时提醒一共几个', async (t) => {
       const s = setup(t, packdata)
-      // 1、2 都做完了；2 的奖励还没领
+      // 1 and 2 are both complete; the reward of 2 hasn't been claimed yet
       s.game.handlers['quest.progress'] = (p) => ({ player: p.player, completed: ['1', '2'], unclaimed: ['2'] })
       assert.match((await s.run('get_quest', { id: '2' })).content, /State for Steve: complete, reward unclaimed \(done; the reward has not been collected\)\./)
       assert.match((await s.run('get_quest', { id: '1' })).content, /State for Steve: complete\./)
       const done = (await s.run('find_quests', { state: 'complete' })).content
       assert.match(done, /^- 1 "万事开头难" \[第0阶 - 石器时代\] \(main\): complete$/m)
-      // 奖励是挑一样的、还没领：标着 pick one；领过了的、做完的不再标
+      // The reward is one to choose and unclaimed: marked pick one; what was claimed or done isn't marked any more
       assert.match(done, /^- 2 "趁手的工具" \[第0阶 - 石器时代\]: complete, reward unclaimed \{pick one\}$/m)
       assert.deepEqual(idsIn((await s.run('find_quests', { state: 'unclaimed' })).content), ['2'])
       assert.match((await s.run('list_quest_lines')).content, /^1 finished quest\(s\) still have a reward Steve has not collected: find_quests with state "unclaimed" lists them\.$/m)

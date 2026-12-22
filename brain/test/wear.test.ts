@@ -1,8 +1,13 @@
-// 背在身上的东西和玩家的键盘：意见簿 f22 那件事——主人做出了直升机背包（探险背包 mod 的 adventurebackpack:copterPack），
-// 要它自己灌上柴油、穿上、开机、飞起来（升、悬停、往前飞、降落），像一个真玩家那样。
-// 入口是干活线的模型用的工具（open_screen、click_slot、use_control、press_key、hold_keys、get_status）和任务结束时它看到的结果；
-// 游戏是按方法名应答的假服务器，照测试服上真的身体做出来的样子应答（数值取自那次实测：16 个柴油单元灌满 16000 mB，
-// 悬停模式下按住跳 56 tick 从 y 68 升到离地 10.08 格）。按了会怎样是那个 mod 的事，大脑只把看得见的变化原样说出来。
+// What is worn on the back, and the player's keyboard: feedback entry f22. The owner made a copter pack
+// (adventurebackpack:copterPack of the Adventure Backpack mod)
+// and wants it to fill it with diesel, put it on, switch it on and fly (rise, hover, fly forward, land) by itself
+// like a real player.
+// The entry points are the tools the work line's model uses (open_screen, click_slot, use_control, press_key,
+// hold_keys, get_status) and the results it sees when tasks end;
+// the game is a fake server that answers by method name the way the real body did on the test server (the numbers are
+// from that run: 16 diesel cells fill 16000 mB,
+// and in hover mode holding jump for 56 ticks rises from y 68 to 10.08 blocks above the ground). What a key does is
+// that mod's business, and the brain only tells the visible changes as they are.
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
@@ -24,10 +29,13 @@ const KEYS = [
   { key: ACTION, name: 'Toggle Actions', category: 'Adventure Backpack' },
 ]
 
-/** 名字表：物品和流体的中文名，像本地资料给的那样。 */
+/** Name table: display names of items and fluids as local packdata gives them. */
 const NAMES: Record<string, string> = { [`${COPTER}/0`]: '直升机背包', [`${GT}/30708`]: '柴油单元', 'IC2:itemCellEmpty/0': '空单元' }
 
-/** 测试服上身体那时的样子：背包里一个直升机背包、16 个柴油单元；还没穿。 */
+/**
+ * How the body was on the test server at the time: a copter pack and 16 diesel cells in the inventory; not put on
+ * yet.
+ */
 function body() {
   const state = {
     carried: [
@@ -44,7 +52,8 @@ function body() {
   }
   const copterData = () => ({ wearableData: { fuelTank: state.fuel > 0 ? { Amount: state.fuel, FluidName: 'fuel' } : { Empty: '' }, inventory: [], status: state.status, tickCounter: 0 } })
   const tanks = () => [{ ...(state.fuel > 0 ? { fluid: 'fuel', name: 'Fuel', amount: state.fuel } : { amount: 0 }), capacity: 16000 }]
-  // 它的界面：两个燃料格（身上的柴油单元和空单元它都收），加上只在 mod 的客户端里画出来的那个按钮
+  // Its GUI: two fuel slots (which accept both the diesel cells carried and empty cells), plus the button that is
+  // drawn only in the mod's client
   const screen = () =>
     state.screen === undefined
       ? { open: false }
@@ -103,7 +112,9 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }): Age
   }
   g['screen.look'] = () => b.screen()
   g['screen.click'] = (p) => {
-    // Shift 点身上的柴油单元：整组进燃料格，一个个倒进罐里，空单元落在下面那一格；Shift 点那一格：空单元回背包
+    // Shift-clicking the diesel cells carried: the whole stack goes into the fuel slot and is poured into the tank
+    // one by one, with the empty cells in the slot below; Shift-clicking that one: the empty cells go back into the
+    // inventory
     if (p.slot === 2 && p.shift === true) {
       s.carried = s.carried.filter((i) => i.slot !== 2)
       s.fuel = 16000
@@ -115,7 +126,7 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }): Age
     return b.screen()
   }
   g['screen.press'] = (p) => {
-    // 和真的身体一样：按钮做它在 mod 的客户端里做的事，然后界面关上
+    // Like the real body: the button does what it does in the mod's client, and then the GUI closes
     if (p.key === 'equip' && s.screen === 'holding') {
       s.carried = s.carried.filter((i) => i.id !== COPTER)
       s.worn = true
@@ -142,7 +153,10 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }): Age
   return Object.assign(h, { b })
 }
 
-/** 那次实测里按住跳升上去的那一段（悬停模式下，hold_keys { seconds: 15, jump: true, above: 10 }）：身体在 hold 任务结束时给的结果。 */
+/**
+ * The part of that run in which it rose by holding jump (in hover mode, hold_keys { seconds: 15, jump: true, above:
+ * 10 }): the result the body gave when the hold task ended.
+ */
 const RISE = {
   held: 56,
   stopped: 'above',
@@ -190,7 +204,7 @@ describe('背在身上的东西和玩家的键盘（直升机背包，意见簿 
     const list = await modelCalls(h, 'press_key', {})
     assert.equal(list.content, ['The keys mods add here that you can press (press_key with "key"):', `- ${OPEN} "Open Inventory" (Adventure Backpack)`, `- ${ACTION} "Toggle Actions" (Adventure Backpack)`].join('\n'))
 
-    // 没穿着东西时按：什么都没变
+    // Pressed without wearing it: nothing changed
     const idle = await modelCalls(h, 'press_key', { key: ACTION, sneak: true })
     assert.match(idle.content, /^Pressed keys\.adventureBackpack\.toggleActions while sneaking\.\nNothing visible changed: /)
 
@@ -206,7 +220,7 @@ describe('背在身上的东西和玩家的键盘（直升机背包，意见簿 
       { bot: 'Alu', key: ACTION },
     ])
 
-    // 背上穿着的东西的界面：卸下来的按钮在那里
+    // The GUI of what is worn on the back: the button for taking it off is there
     const screen = await modelCalls(h, 'press_key', { key: OPEN })
     assert.match(screen.content, /^Pressed keys\.adventureBackpack\.openInventory\.\nScreen "ContainerCopter" is open/)
     assert.match(screen.content, /- unequip \[button\]: "Unshoulder Copter Pack"/)
@@ -238,7 +252,7 @@ describe('背在身上的东西和玩家的键盘（直升机背包，意见簿 
     ])
     const tooLong = await modelCalls(h, 'hold_keys', { seconds: 61, jump: true })
     assert.deepEqual([tooLong.isError, tooLong.content], [true, 'Invalid arguments for hold_keys: seconds must be <= 60'])
-    // 落地那一下：离地高度到 0 松手（那次实测的数）
+    // The moment of landing: let go when the height above ground is 0 (numbers from that run)
     const before = h.llm.requests.length
     h.llm.enqueue({ message: { role: 'assistant', content: [] }, stopReason: 'end', usage: { inputTokens: 1, outputTokens: 1 }, model: 'scripted' })
     h.agent.handleEvent(taskEnded('t9', 'done', { type: 'hold', params: { type: 'hold', ticks: 400, sneak: true, above: 0 }, result: { ...RISE, held: 34, stopped: 'above', pos: { x: 33.48, y: 68, z: -9.3 }, onGround: true, aboveGround: 0, motion: { x: -0.01, y: -0.18, z: 0 } } }))

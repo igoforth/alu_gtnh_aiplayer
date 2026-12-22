@@ -10,7 +10,10 @@ import type { Turn } from '../src/store/history.ts'
 import { assertToolPairs, makeAgent, reply, sentToTalk, taskEnded, told } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
 
-/** 一轮：事件 → 模型调两个工具 → 结果 → 模型收尾。resultSize 控制工具结果有多长。 */
+/**
+ * A turn: event → the model calls two tools → results → the model finishes. resultSize sets how long the tool results
+ * are.
+ */
 function turn(id: number, resultSize = 100): Turn {
   const messages: Message[] = [
     { role: 'user', content: [{ type: 'text', text: `event of turn ${id}` }] },
@@ -33,17 +36,19 @@ function turn(id: number, resultSize = 100): Turn {
   return { id, startedAt: id * 1000, messages }
 }
 
-/** 模型回的一段字（写交接记录的那种调用）。 */
+/** A text answered by the model (the kind of call that writes a handoff note). */
 function wrote(text: string, more: Partial<GenerateResult> = {}): GenerateResult {
   return { message: { role: 'assistant', content: [{ type: 'text', text }] }, stopReason: 'end', usage: { inputTokens: 1, outputTokens: 1 }, model: 'm', ...more }
 }
 
-/** 请求里给模型看的那段字。 */
+/** The text the request shows to the model. */
 function shownTo(req: GenerateRequest): string {
   return req.messages[0]!.content.map((p) => (p.type === 'text' ? p.text : '')).join('')
 }
 
-/** 写交接记录的假模型：每次回同一段字，记下收到的请求。 */
+/**
+ * A fake model that writes handoff notes: answers with the same text every time and records the requests it received.
+ */
 function summarizer(text = '主人要在 (0,0)-(9,9) 平地到 y=64。'): LlmClient & { requests: GenerateRequest[] } {
   const requests: GenerateRequest[] = []
   return {
@@ -55,7 +60,10 @@ function summarizer(text = '主人要在 (0,0)-(9,9) 平地到 y=64。'): LlmCli
   }
 }
 
-/** 写交接记录的假模型：第 n 次回“第 n 版”，记下每次给它看的字。 */
+/**
+ * A fake model that writes handoff notes: the n-th time it answers with "version n", and records the text it was
+ * shown each time.
+ */
 function versions(): LlmClient & { seen: string[] } {
   const seen: string[] = []
   return {
@@ -67,7 +75,7 @@ function versions(): LlmClient & { seen: string[] } {
   }
 }
 
-/** 开头带着一大段“当前状态”的一轮（和真的一轮开头一样的排法）。 */
+/** A turn that starts with a large "Current state" (laid out like the start of a real turn). */
 function stateTurn(id: number): Turn {
   const opening = `[需要你处理的事]\n[10:00:0${id}] 任务 t${id} 完成了。\n\n[最近发生的事（只是背景，不需要回应）]\n[09:59:00] Steve 上线了。\n\n[当前状态]\nAlu: online at (10,64,-4)\n${'Inventory: 64× dirt\n'.repeat(40)}Game time: 07:00`
   return { id, startedAt: id, messages: [{ role: 'user', content: [{ type: 'text', text: opening }] }, { role: 'assistant', content: [{ type: 'text', text: `ok ${id}` }] }] }
@@ -86,12 +94,14 @@ describe('历史压缩', () => {
   it('默认的阈值：干活线 240,000，对话线 120,000；交接记录的上限：干活线两万字符、对话线一万，阈值调小了的跟着小（阈值折合字符的 15%）', () => {
     assert.deepEqual([DEFAULT_LIMITS.historyTokenThreshold, DEFAULT_LIMITS.talkHistoryTokenThreshold], [240_000, 120_000])
     assert.deepEqual([summaryCap(240_000, false), summaryCap(120_000, true)], [20_000, 10_000])
-    // 24,000 的阈值折合 72,000 字符，15% 是 10,800；对话线还有它自己那一万的顶
+    // A threshold of 24,000 is 72,000 characters, 15% of which is 10,800; the talk line also has its own cap of ten
+    // thousand
     assert.deepEqual([summaryCap(24_000, false), summaryCap(24_000, true), summaryCap(6000, true)], [10_800, 10_000, 2700])
   })
 
   it('auto 模式下不单独落盘第一步（避免就地改写旧轮打断缓存）：即使收拾完能降到七成以下，也直接一次写成交接记录，并一并收拾旧轮', async () => {
-    // 一轮三千一百多 token，六轮一万八千九；阈值一万六。最近那段两轮。
+    // A turn is a little over 3,100 tokens, six turns 18,900; the threshold is 16,000. The most recent stretch is two
+    // turns.
     const turns = Array.from({ length: 6 }, (_, i) => turn(i + 1, 9000))
     const llm = summarizer()
     const res = await compactHistory('', turns, { threshold: 16_000, llm })
@@ -101,10 +111,10 @@ describe('历史压缩', () => {
     assert.equal(res.tidied!.results, 4)
     assert.ok(res.tokensAfter < 16_000 * 0.5)
     assertToolPairs(res.turns.flatMap((t) => t.messages))
-    // 原数组没被改
+    // The original array wasn't changed
     const original = turns[0]!.messages[2]!.content[0]!
     assert.ok(original.type === 'tool_result' && original.content.length === 9000)
-    // 截过的不会再截一遍
+    // What was cut isn't cut again
     const again = await compactHistory('', turns.slice(0, 4).map((t) => ({ ...t })), { threshold: 5000, llm: { generate: async () => wrote('x') }, mode: 'all' })
     assert.equal(again.tidied?.results ?? 0, 2)
     const onceMore = await compactHistory('', [again.turns[0]!], { threshold: 5000, llm: { generate: async () => wrote('x') } })
@@ -122,7 +132,8 @@ describe('历史压缩', () => {
   })
 
   it('all / overflow 模式下第一步仍拿掉旧轮开头那段“当前状态”，换成一句说明；“需要你处理的事”“最近发生的事”留着；最近那一段的不动', async () => {
-    // 一轮三百七十来 token，其中状态占大半；八轮，all 模式会把前六轮收拾完并写成交接记录
+    // A turn is about 370 tokens, most of it state; with eight turns, all mode tidies the first six and writes them
+    // up as a handoff note
     const turns = Array.from({ length: 8 }, (_, i) => stateTurn(i + 1))
     const llm = summarizer()
     const res = await compactHistory('', turns, { threshold: Math.floor(historyTokens('', turns) * 0.8), llm, mode: 'all' })
@@ -135,14 +146,15 @@ describe('历史压缩', () => {
     assert.equal(res.tidied!.results, 0)
     assert.equal(res.tidied!.states, 6)
     assert.ok(res.tidied!.charsAfter < res.tidied!.charsBefore * 0.6, JSON.stringify(res.tidied))
-    // 交给写记录的模型看的旧轮里已经拿掉了旧状态
+    // The old turns given to the model that writes the note no longer have the old state
     const shown = shownTo(llm.requests[0]!)
     assert.equal(shown.includes('[当前状态]'), false)
     assert.equal(shown.includes(stateDroppedNote()), false)
   })
 
   it('最近的一段有多长：从最新往回数到阈值的四分之一', async () => {
-    // 一轮 370 来 token，二十轮七千四；阈值六千，四分之一是一千五：放得下四轮
+    // A turn is about 370 tokens, twenty turns 7,400; the threshold is 6,000, and a quarter of it, 1,500, holds four
+    // turns
     const turns = Array.from({ length: 20 }, (_, i) => stateTurn(i + 1))
     const res = await compactHistory('', turns, { threshold: 6000, llm: summarizer(), mode: 'all' })
     assert.equal(res.recentTurns, 4)
@@ -150,29 +162,33 @@ describe('历史压缩', () => {
   })
 
   it('第二步：收拾完还超过阈值的七成，把较早的轮换成一份交接记录，换完在阈值的一半上下；留下的轮完整，工具调用和结果成对', async () => {
-    // 十二轮各 257 token，共 3090；阈值 2400。最近那段两轮；记录上限 1080 字符（阈值折合字符的 15%）；
-    // 一半是 1200，去掉给记录留的 360，留得下三轮：换掉前九轮
+    // Twelve turns of 257 tokens each, 3,090 in all; the threshold is 2,400. The most recent stretch is two turns;
+    // the note's limit is 1,080 characters (15% of the threshold in characters);
+    // half is 1,200, and without the 360 reserved for the note it holds three turns: the first nine are replaced
     const turns = Array.from({ length: 12 }, (_, i) => turn(i + 1, 300))
     const llm = summarizer('<analysis>\n先过一遍：主人让平地。\n</analysis>\n<summary>\n## 主人交代的事和要求\n在 (0,0)-(9,9) 平地到 y=64。\n</summary>')
     const res = await compactHistory('旧记录：它叫 Alu。', turns, { threshold: 2400, llm })
 
     assert.deepEqual([res.action, res.removedTurns, res.recentTurns, res.calls], ['summarized', 9, 2, 1])
-    // 存的只有 <summary> 里面的；草稿单独交回来，不进历史
+    // Only what is inside <summary> is stored; the draft is handed back separately and doesn't go into the history
     assert.equal(res.summary, '## 主人交代的事和要求\n在 (0,0)-(9,9) 平地到 y=64。')
     assert.deepEqual(res.analysis, ['先过一遍：主人让平地。'])
     assert.deepEqual(res.folded, { from: 1, to: 9, turns: 9 })
-    // 留下的是最新的那些轮，一轮都没被拆开
+    // What is left are the newest turns, none of them split
     assert.deepEqual(res.turns, turns.slice(9))
     assertToolPairs(res.turns.flatMap((t) => t.messages))
-    // 之前 3094 token（十二轮加那句旧记录），之后 789（三轮加新记录）：阈值的三分之一，不到一半
+    // Before 3,094 tokens (twelve turns plus the old note), after 789 (three turns plus the new note): a third of the
+    // threshold, less than half
     assert.deepEqual([res.tokensBefore, res.tokensAfter, res.capChars], [3094, 789, 1080])
-    // 写记录的那次调用：不带工具；输出至少要给三万 token；提示词里是这条线的上限；给它看的是已有的记录和被换掉的轮
+    // The call that writes the note: without tools; at least 30,000 tokens of output; the prompt has this line's
+    // limit; it is shown the existing note and the turns being replaced
     const req = llm.requests[0]!
     assert.deepEqual([req.tools, req.minOutputTokens], [[], 30_000])
-    // 它要写很久：这次调用至少等二十分钟，超时了不原样重试
+    // It takes long to write: this call waits at least twenty minutes and isn't retried unchanged after a timeout
     assert.deepEqual([req.minTimeoutMs, req.noRetryOnTimeout], [1_200_000, true])
     assert.match(req.system, /^你在替一个 Minecraft（GTNH 整合包）服务器里的 AI 玩家写“交接记录”。/)
-    // 记录写到这一段结束时为止（后面还接着没换掉的原文），所以那一节叫“这一段结束时在做的事”，不叫“现在”
+    // The note goes up to where this stretch ended (followed by the original text of what wasn't replaced), so that
+    // section is called "what it was doing when this stretch ended" and not "now"
     assert.ok(req.system.includes('这份记录后面还接着它最近的经历的原文（没被换掉的那些轮），所以记录写到这一段结束时为止：这一段结束时的情况，不一定是它现在的情况。\n'))
     assert.ok(req.system.includes('\n## 这一段结束时在做的事\n这一段结束的那一刻正在做哪件事、做到哪一步、紧接着的下一步是什么；'))
     assert.equal(req.system.includes('现在在做的事'), false)
@@ -213,7 +229,7 @@ describe('历史压缩', () => {
     const res = await compactHistory('旧记录', turns, { threshold: 2400, llm: slow })
     assert.deepEqual([res.action, res.summary, res.turns.length, res.calls, calls], ['nothing', '旧记录', 12, 1, 1])
     assert.match(res.error ?? '', /^timed out: the model did not finish writing the record after \d+ s \(no response within 1200000 ms\); it was not tried again$/)
-    // 等了多久也交回来（没写成的也算）
+    // How long it waited is handed back too (also when it failed)
     assert.ok(res.ms !== undefined && res.ms >= 25 && res.ms < 5000, `ms ${res.ms}`)
     assert.deepEqual(res.usage, { inputTokens: 0, outputTokens: 0 })
   })
@@ -242,15 +258,17 @@ describe('历史压缩', () => {
   it('要换掉的记录一次看不完：按顺序一段段折进去——每段一次调用，前一段写成的记录带进下一段，被换掉的每一轮都有人看过，一轮不丢', async () => {
     const turns = Array.from({ length: 12 }, (_, i) => turn(i + 1, 300))
     const llm = versions()
-    // 一轮的记录四百六十多字符，一段最多 1500：一段装三轮。要换掉前九轮：三段
+    // The record of a turn is a little over 460 characters and a part holds at most 1,500, so three turns. The first
+    // nine turns are to be replaced: three parts
     const res = await compactHistory('旧记录：它叫 Alu。', turns, { threshold: 2400, llm, segmentChars: 1500 })
     assert.deepEqual([res.action, res.removedTurns, res.calls, llm.seen.length], ['summarized', 9, 3, 3])
-    // 每一段写着一共几段、这是第几段；第一段带着原来的记录，之后每一段带着上一段写出来的
+    // Each part says how many there are and which one it is; the first has the original note, and each later one what
+    // the previous one wrote
     llm.seen.forEach((text, n) => {
       assert.ok(text.includes(`【之后的经历（一共 3 段，这是第 ${n + 1} 段）】\n=== 第 ${n * 3 + 1} 轮 ===\n`), text.slice(0, 120))
       assert.ok(text.startsWith(n === 0 ? '【已有的交接记录】\n旧记录：它叫 Alu。\n\n' : `【已有的交接记录】\n第 ${n} 版\n\n`), text.slice(0, 60))
     })
-    // 被换掉的每一轮正好出现在一段里；没被换的不在任何一段里
+    // Every replaced turn is in exactly one part; those that weren't replaced are in none
     for (const t of turns) {
       const seen = llm.seen.filter((text) => text.includes(`[它看到的] event of turn ${t.id}\n`)).length
       assert.equal(seen, t.id <= 9 ? 1 : 0, `turn ${t.id} was read ${seen} time(s)`)
@@ -258,12 +276,12 @@ describe('历史压缩', () => {
     assert.equal(res.summary, '第 3 版')
     assert.deepEqual(res.folded, { from: 1, to: 9, turns: 9 })
     assert.deepEqual(res.turns, turns.slice(9))
-    // 一共给它看了多少字符，交代清楚
+    // It is accounted for how many characters it was shown in all
     assert.equal(res.inputChars, llm.seen.reduce((n, text) => n + text.length, 0))
   })
 
   it('一轮自己就比一段长（一轮里调了很多次工具）：拆到几段里，后面的写明是续；这一轮整个看完才算换掉', async () => {
-    // 一轮 40 步，每步一次工具调用和一个结果
+    // A turn of 40 steps, each with one tool call and one result
     const big: Turn = {
       id: 7,
       startedAt: 7000,
@@ -283,17 +301,17 @@ describe('历史压缩', () => {
     assert.ok(llm.seen.length >= 3, `${llm.seen.length} calls`)
     assert.ok(llm.seen[0]!.includes('】\n=== 第 7 轮 ===\n[它看到的] event of the big turn\n'))
     assert.ok(llm.seen[1]!.includes('】\n=== 第 7 轮（续）===\n'))
-    // 四十个结果一个不少，各出现一次
+    // None of the forty results is missing, and each appears once
     for (let n = 0; n < 40; n++) assert.equal(llm.seen.filter((text) => text.includes(`block number ${n}.`)).length, 1, `result ${n}`)
     assert.deepEqual(res.turns.map((t) => t.id), [9, 10])
   })
 
   it('接口说给写记录的模型看的这一段太长：一段减半再试，直到写成；每一轮还是都有人看过', async () => {
-    // 一轮的记录两千一百多字符；要换掉前九轮，一共一万九千五
+    // The record of a turn is a little over 2,100 characters; the first nine turns are to be replaced, 19,500 in all
     const turns = Array.from({ length: 12 }, (_, i) => turn(i + 1, 2000))
     const seen: string[] = []
     let refused = 0
-    // 这个模型一次看不了九千字符以上
+    // This model can't take more than nine thousand characters at a time
     const small: LlmClient = {
       async generate(req) {
         const text = shownTo(req)
@@ -305,7 +323,8 @@ describe('历史压缩', () => {
         return wrote(`第 ${seen.length} 版`)
       },
     }
-    // 一段 64000：整个一段，被拒；减半到 32000 还是一段，被拒；16000 装七轮，被拒；8000 装三轮，成了——三段
+    // A part of 64000: everything in one, refused; halved to 32000 still one, refused; 16000 holds seven turns,
+    // refused; 8000 holds three turns and works: three parts
     const res = await compactHistory('', turns, { threshold: 8000, llm: small, segmentChars: 64_000 })
     assert.deepEqual([res.action, res.removedTurns, res.error], ['summarized', 9, undefined])
     assert.deepEqual([refused, seen.length, res.calls], [3, 3, 6])
@@ -337,7 +356,8 @@ describe('历史压缩', () => {
         return wrote(`第 ${calls} 版`)
       },
     }
-    // 三段，第二段没成：前三轮折进去了。剩下九轮不到两倍阈值，所以不丢
+    // Three parts, the second of which fails: the first three turns are folded in. The remaining nine are less than
+    // twice the threshold, so none are dropped
     const res = await compactHistory('', turns, { threshold: 2400, llm: flaky, segmentChars: 1500 })
     assert.deepEqual([res.action, res.removedTurns, res.summary, res.calls], ['summarized', 3, '第 1 版', 2])
     assert.deepEqual(res.folded, { from: 1, to: 3, turns: 3 })
@@ -356,7 +376,8 @@ describe('历史压缩', () => {
         return wrote('前三轮的记录')
       },
     }
-    // 阈值 900：要换掉前十轮（留最近两轮），四段；第一段成了，之后没成，剩下九轮两千三百多 token
+    // Threshold 900: the first ten turns are to be replaced (keeping the last two), in four parts; the first works
+    // and the rest fail, leaving nine turns of a little over 2,300 tokens
     const res = await compactHistory('', turns, { threshold: 900, llm: flaky, segmentChars: 1500 })
     assert.equal(res.action, 'dropped')
     assert.deepEqual([res.folded, res.discarded], [{ from: 1, to: 3, turns: 3 }, { from: 4, to: 10, turns: 7 }])
@@ -393,7 +414,8 @@ describe('历史压缩', () => {
     assert.deepEqual([res.action, res.turns.map((t) => t.id), res.summary, res.discarded], ['nothing', turns.map((t) => t.id), '', undefined])
     assert.match(res.error ?? '', /model is down/)
     assert.deepEqual(told, [{ from: 1, to: 8, turns: 8 }])
-    // auto 模式下不再因为第一步收拾完够短就跳过写记录：仍然直接写交接记录（不丢轮，noDrop 照旧）
+    // In auto mode the note is no longer skipped because tidying up in the first step was enough: the handoff note is
+    // written right away (no turns are dropped, as with noDrop)
     const calls: unknown[] = []
     const states = Array.from({ length: 8 }, (_, i) => stateTurn(i + 1))
     const autoSum = await compactHistory('', states, { threshold: Math.floor(historyTokens('', states) * 0.8), llm: failing, noDrop: true, onSummarize: (range) => calls.push(range) })
@@ -403,7 +425,8 @@ describe('历史压缩', () => {
   })
 
   it('该换的那部分太少（不到阈值的一成）：先攒着，不为它写一次记录', async () => {
-    // 最近两轮各三千多 token，更早的只有一轮 190 token；阈值六千
+    // The last two turns are a little over 3,000 tokens each, and earlier there is only one of 190; the threshold is
+    // 6,000
     const turns = [turn(1, 100), turn(2, 9000), turn(3, 9000)]
     const llm = summarizer()
     const res = await compactHistory('', turns, { threshold: 6000, llm })
@@ -411,18 +434,20 @@ describe('历史压缩', () => {
   })
 
   it('阈值比的是真实的上下文：有最近一次调用接口报的输入 token 时，按它折算（连提示词和工具清单）；报的数离谱就当没报', async () => {
-    // 十二轮按“字符 ÷ 3”是 3090。最近那次调用：提示词加工具清单估 1410，整份请求估 4500，接口报的是 9000（估算的两倍）
+    // Twelve turns are 3,090 by "characters ÷ 3". The most recent call: prompt plus tool list estimated at 1,410 and
+    // the whole request at 4,500, while the API reported 9,000 (twice the estimate)
     const turns = Array.from({ length: 12 }, (_, i) => turn(i + 1, 300))
     const llm = summarizer('记录')
     const res = await compactHistory('', turns, { threshold: 8000, llm, gauge: { inputTokens: 9000, requestEstimate: 4500, overheadEstimate: 1410 } })
-    // 9000 超过了 8000：压。最近那段是两千 token，折回估算是一千，三轮；提示词和工具清单就占了两千八，所以更早的九轮全换掉
+    // 9,000 is more than 8,000: compact. The most recent stretch is 2,000 tokens, 1,000 in the estimate, three turns;
+    // prompt and tool list alone take 2,800, so the nine earlier turns are all replaced
     assert.deepEqual([res.tokensBefore, res.action, res.recentTurns, res.removedTurns], [9000, 'summarized', 3, 9])
-    // 之后：提示词和工具清单 1410、留下的三轮 777、新记录 1，折成真实的乘二
+    // After: prompt and tool list 1,410, the three turns kept 777, the new note 1, doubled to the real number
     assert.equal(res.tokensAfter, 4376)
-    // 只按字符估的话 3090，没到 8000
+    // By characters alone it would be 3,090, less than 8,000
     const plain = await compactHistory('', turns, { threshold: 8000, llm })
     assert.deepEqual([plain.tokensBefore, plain.action], [3090, 'nothing'])
-    // 接口报了个离谱的数（有的中转不报、乱报）：不信它
+    // The API reported an absurd number (some relays report none or nonsense): don't believe it
     const odd = await compactHistory('', turns, { threshold: 8000, llm, gauge: { inputTokens: 100, requestEstimate: 4500, overheadEstimate: 1410 } })
     assert.deepEqual([odd.tokensBefore, odd.action], [3090, 'nothing'])
   })
@@ -430,23 +455,24 @@ describe('历史压缩', () => {
   it('“现在就压”（不看阈值）：最近那一段以外的全部换成交接记录', async () => {
     const turns = Array.from({ length: 12 }, (_, i) => turn(i + 1, 300))
     const llm = summarizer('记录')
-    // 3090 没到阈值 4000，平时不动
+    // 3,090 is below the threshold of 4,000 and is normally left alone
     assert.equal((await compactHistory('', turns, { threshold: 4000, llm })).action, 'nothing')
-    // 最近那段是阈值的四分之一（一千）：三轮。其余九轮换掉
+    // The most recent stretch is a quarter of the threshold (1,000): three turns. The other nine are replaced
     const res = await compactHistory('', turns, { threshold: 4000, llm, mode: 'all' })
     assert.deepEqual([res.action, res.removedTurns, res.recentTurns, res.turns.map((t) => t.id)], ['summarized', 9, 3, [10, 11, 12]])
   })
 
   it('模型说上下文太长时（不看阈值）：留最近那一段，更早的换成记录；记录写不成就把那些轮丢掉、照实留一句', async () => {
     const turns = Array.from({ length: 12 }, (_, i) => turn(i + 1, 300))
-    // 阈值定得比模型装得下的还高：按现在的大小（3090）算，最近那段是它的四分之一，放得下两轮
+    // The threshold is set higher than the model can hold: by the current size (3,090) the most recent stretch is a
+    // quarter of it, which holds two turns
     const res = await compactHistory('', turns, { threshold: 1_000_000, llm: summarizer('记录'), mode: 'overflow' })
     assert.deepEqual([res.action, res.removedTurns, res.turns.map((t) => t.id)], ['summarized', 10, [11, 12]])
     const failing: LlmClient = { generate: async () => Promise.reject(new Error('model is down')) }
     const lost = await compactHistory('', turns, { threshold: 1_000_000, llm: failing, mode: 'overflow' })
     assert.deepEqual([lost.action, lost.discarded, lost.turns.map((t) => t.id)], ['dropped', { from: 1, to: 10, turns: 10 }, [11, 12]])
     assert.equal(lost.summary, '（第 1 轮到第 10 轮共 10 轮因为太长被丢弃了，当时没能写成交接记录。原始记录还在活动日志里。）')
-    // 历史里只有最近那一段：把它里面的也收拾一下（最新的一轮先不动）
+    // The history has only the most recent stretch: tidy inside it as well (leaving the latest turn alone at first)
     const two = await compactHistory('', [stateTurn(1), stateTurn(2)], { threshold: 1_000_000, llm: failing, mode: 'overflow' })
     assert.deepEqual([two.action, two.tidied?.states, two.turns.length], ['truncated', 1, 2])
     const first = two.turns[1]!.messages[0]!.content[0]!
@@ -493,7 +519,8 @@ describe('历史压缩', () => {
     })
     const countThinking = (t: Turn) =>
       t.messages.flatMap((m) => (m.role === 'assistant' ? m.content.filter((p) => p.type === 'opaque') : [])).length
-    // overflow 兜底只收拾第 1 轮（第 1 轮没有可拿掉的状态，只截断它的工具结果）：early 1 留着，late 1 和第 2 轮的都被丢掉
+    // The overflow fallback only tidies turn 1 (which has no state to remove, so only its tool result is cut): early
+    // 1 is kept, late 1 and those of turn 2 are dropped
     const t1 = thinkingTurn(1, 9000, false)
     const t2 = thinkingTurn(2, 100, true)
     const res = await compactHistory('', [t1, t2], { threshold: 1_000_000, llm: summarizer(), mode: 'overflow' })
@@ -528,12 +555,18 @@ describe('历史压缩', () => {
   })
 })
 
-/** 历史最前面那条消息开头的那句话（which：第几轮到第几轮，共多少轮；to：写到第几轮为止，老数据没记就没有）。 */
+/**
+ * How the first message of the history begins (which: from which turn to which, and how many; to: up to which turn it
+ * was written, absent in old data where it wasn't recorded).
+ */
 function headLine(which: string, to?: number): string {
   return `[更早经历的交接记录：${which}的经过换成了下面这一份，那些轮的原文不在你的对话历史里了。${to !== undefined ? `这一份写到第 ${to} 轮结束时为止，` : ''}后面接着的轮都比它新。当时查到、看到的东西，这一份里没写的就不在这里；原始记录还在活动日志里（按天存，留最近 14 天有记录的），read_log 能按第几轮、按时间、按词翻回去。你记的笔记和手册不在这一份里，它们一直都在。]`
 }
 
-/** 活动日志里干活线关于压缩的那几条（数字换成 N，好对着看）。 */
+/**
+ * The work line's entries about compaction in the activity log (numbers replaced by N, which makes them easier to
+ * compare).
+ */
 function compactionLog(h: ReturnType<typeof makeAgent>): string[] {
   return h.log
     .recent(0, 500)
@@ -543,10 +576,12 @@ function compactionLog(h: ReturnType<typeof makeAgent>): string[] {
 
 describe('agent 跑久了以后的历史', () => {
   it('上下文超过阈值：较早的轮换成一份交接记录，最近两轮原样留着；之后发给模型的消息以这份记录开头，开头那句把事实写全；日志里交代了每一步', async (t) => {
-    // 这一条看的是压成什么样、日志怎么写：开关关着，一轮结束时就地压（在后台写的见下面“在后台写交接记录”）
+    // This is about what compacting gives and how the log words it: the switch is off, so it compacts in place at the
+    // end of a turn (for the background see "Writing the handoff note in the background" below)
     const h = makeAgent({ settings: { historyTokenThreshold: 6000, backgroundCompaction: false } })
     t.onTestFinished(h.cleanup)
-    // 每一轮：扫一次地形（结果八百来 token）再结束。写记录的调用（不带工具）按标签回草稿和正文。
+    // Each turn: scan the terrain once (a result of about 800 tokens), then end. The call that writes the note
+    // (without tools) answers with a draft and the text in their tags.
     h.game.handlers['world.scan'] = (p) => ({ x1: p.x1, z1: p.z1, x2: p.x2, z2: p.z2, heights: Array.from({ length: 20 }, () => Array.from({ length: 20 }, () => 64)) })
     const written: GenerateRequest[] = []
     const respond = (req: GenerateRequest) => {
@@ -563,27 +598,31 @@ describe('agent 跑久了以后的历史', () => {
       h.agent.handleEvent(i === 1 ? told('把 0,0 到 19,19 平到 64') : taskEnded(`t${i}`, 'done'))
       await h.agent.whenIdle()
     }
-    // 七轮五千六百多 token，还没到 6000：一次都没压
+    // Seven turns are a little over 5,600 tokens, below 6,000: nothing was compacted
     assert.deepEqual([written.length, h.history.get().turns.length], [0, 7])
     const ids = h.history.get().turns.map((turn) => turn.id)
     h.agent.handleEvent(taskEnded('t8', 'done'))
     await h.agent.whenIdle()
 
-    // 第八轮结束时过了线：前六轮换成记录，最近两轮留着
+    // The end of the eighth turn crossed the line: the first six turns are replaced by the note, the last two kept
     const state = h.history.get()
     assert.equal(written.length, 1)
     assert.equal(state.summary, '## 主人交代的事和要求\n[10:00:00] Steve：把 0,0 到 19,19 平到 64')
     assert.equal(state.turns.length, 2)
     assert.deepEqual(state.summaryOf, { from: ids[0], to: ids[5], turns: 6 })
-    // 给写记录的模型看的：前六轮的经过，其中旧轮的状态快照已经拿掉了
+    // What the model that writes the note is shown: the course of the first six turns, with the state snapshots of
+    // the old ones already removed
     const shown = shownTo(written[0]!)
     assert.ok(shown.startsWith(`【之后的经历】\n=== 第 ${ids[0]} 轮 ===\n[它看到的] [需要你处理的事]\n`))
     assert.equal(shown.includes('[当前状态]'), false)
-    // 那句“状态快照已经拿掉了”是留给它自己看的，不给写记录的模型看
+    // The sentence "the state snapshot was removed" is for itself to read and isn't shown to the model that writes
+    // the note
     assert.equal(shown.includes('状态快照已经从历史里拿掉了'), false)
     assert.match(shown, new RegExp(`\\n=== 第 ${ids[1]} 轮 ===\\n\\[它看到的\\] \\[需要你处理的事\\]\\n\\[[\\d:]+\\] 任务 t2（flatten）完成了。\\n\\[它调用工具\\] scan_area `))
     assert.match(written[0]!.system, /上限 2700 字，/)
-    // 活动日志：先说为什么动、收拾了什么（历史从多少变成多少），再说换了哪几轮、记录多长、调了几次模型、上下文前后多大；草稿另记一条
+    // Activity log: first why something was done and what was tidied (the history from how much to how much), then
+    // which turns were replaced, how long the note is, how many model calls it took and the context before and after;
+    // the draft is an entry of its own
     const log = h.log.recent(0, 500).filter((e) => e.agent === 'work' && e.kind === 'info' && /历史|交接记录/.test(e.text))
     assert.deepEqual(
       log.map((e) => e.text.replace(/\d+ (字符|token|秒)/g, 'N $1')),
@@ -595,7 +634,7 @@ describe('agent 跑久了以后的历史', () => {
     )
     assert.deepEqual([log[1]!.detail, log[2]!.detail], [state.summary, '主人让平地，扫过八次地形。'])
 
-    // 再来一轮，看实际发给模型的消息
+    // One more turn, to see the messages really sent to the model
     h.agent.handleEvent(taskEnded('t99', 'done'))
     await h.agent.whenIdle()
     const sent = h.llm.requests.filter((r) => r.tools.length > 0).at(-1)!.messages
@@ -605,7 +644,8 @@ describe('agent 跑久了以后的历史', () => {
   })
 
   it('旧轮里的状态快照拿掉就够了的时候：auto 模式仍跳过第一步单独落盘，直接写交接记录并一并收拾旧轮（不再只改写 messages[0] 打断缓存）', async (t) => {
-    // 一轮（一句话就结束的）连状态 160 多 token，其中状态占大半：1300 的阈值到第 8 轮超
+    // A turn (one that ends with a sentence) is a little over 160 tokens with its state, which is most of it: a
+    // threshold of 1300 is crossed at turn 8
     const h = makeAgent({ settings: { historyTokenThreshold: 1300, backgroundCompaction: false } })
     t.onTestFinished(h.cleanup)
     let summaries = 0
@@ -633,7 +673,7 @@ describe('agent 跑久了以后的历史', () => {
     const h = makeAgent({ settings: { historyTokenThreshold: 1_000_000_000 } })
     t.onTestFinished(h.cleanup)
     const seen: string[] = []
-    // 每一轮留一段一万五千字的话
+    // Each turn leaves a text of 15,000 characters
     const respond = (i: number) => (req: GenerateRequest) => {
       if (req.tools.length > 0) return reply(`第 ${i} 轮做完了。${'话'.repeat(15_000)}`)
       seen.push(shownTo(req))
@@ -647,7 +687,8 @@ describe('agent 跑久了以后的历史', () => {
     assert.equal(seen.length, 0)
     const ids = h.history.get().turns.map((turn) => turn.id)
     assert.equal(ids.length, 18)
-    // 主人把阈值调小：下一轮结束时要换掉十七轮（留最近两轮），记录有二十六万多字符，一次只看二十四万
+    // The owner lowers the threshold: at the end of the next turn seventeen turns are to be replaced (keeping the
+    // last two), a record of over 260,000 characters, of which it is shown only 240,000 at a time
     h.settings.historyTokenThreshold = 20_000
     h.llm.enqueue(respond(19), respond(19), respond(19))
     h.agent.handleEvent(taskEnded('t19', 'done'))
@@ -658,14 +699,15 @@ describe('agent 跑久了以后的历史', () => {
     assert.ok(seen[0]!.length <= 240_100 && seen[0]!.length > 200_000, `first segment ${seen[0]!.length} chars`)
     const state = h.history.get()
     assert.equal(state.summary, '第 2 版')
-    // 换掉的每一轮正好在一段里，留下的两轮不在
+    // Every replaced turn is in exactly one part, and the two that were kept are in none
     assert.equal(state.turns.length, 2)
     for (let i = 1; i <= 19; i++) {
       const times = seen.filter((text) => text.includes(`第 ${i} 轮做完了。`)).length
       assert.equal(times, i >= 18 ? 0 : 1, `my turn ${i}`)
     }
     assert.deepEqual(state.summaryOf, { from: ids[0], to: ids[16], turns: 17 })
-    // 一下子就过了阈值的 1.5 倍、后台又没有在写的：就地压，写完才接下一轮
+    // Past 1.5 times the threshold at once with nothing being written in the background: compact in place, and take
+    // up the next turn only once it is written
     assert.deepEqual(compactionLog(h), [
       '上下文约 N token，超过了阈值的 1.5 倍（N token），后台没有在写的交接记录：就地压，写完再接下一轮。',
       '历史超过了阈值（上下文约 N token），先收拾最近 2 轮以外的：拿掉了 17 段旧的状态快照（每轮开头那段“当前状态”）。历史从 N 字符变成 N 字符。',
@@ -674,7 +716,8 @@ describe('agent 跑久了以后的历史', () => {
   })
 
   it('和阈值比的是接口报的真实大小：提示词和工具清单也算在里面，字符估算少算的也补上', async (t) => {
-    // 这个模型的 token 比“字符 ÷ 3”的估算多一半（两个字符一个 token），每次如实报整份请求的输入 token
+    // This model's tokens are half as many again as the "characters ÷ 3" estimate (two characters per token), and
+    // each time it truthfully reports the input tokens of the whole request
     const real = (req: GenerateRequest): number => Math.round((req.system.length + JSON.stringify(req.tools).length + JSON.stringify(req.messages).length) / 2)
     const h = makeAgent({ settings: { historyTokenThreshold: 60_000 } })
     t.onTestFinished(h.cleanup)
@@ -686,17 +729,21 @@ describe('agent 跑久了以后的历史', () => {
       }
       return reply(`第 ${i} 轮。${'话'.repeat(6000)}`, [], { usage: { inputTokens: real(req), outputTokens: 3000 } })
     }
-    // 还没调过模型：只有历史的字符估算（空的）
+    // No model call yet: only the character estimate of the history (which is empty)
     assert.equal(h.agent.contextTokens('work'), 0)
     h.llm.enqueue(respond(1))
     h.agent.handleEvent(told('开始'))
     await h.agent.whenIdle()
-    // 调过一次以后：光提示词和工具清单就两万五千多 token，历史本身按字符估才两千多
+    // After one call: prompt and tool list alone are over 25,000 tokens, while the history itself is only a little
+    // over 2,000 by characters
     const one = h.history.get()
     assert.ok(historyTokens(one.summary, one.turns) < 2500)
-    // 上界 32,000 → 34,000：工具清单和提示词一路长了（工作清单的 todo、基地的做法……），约 32,400；
-    // 34,000 → 35,000：看图纸、任务书、朝向、走路的参数又长了一千多字符（tool-list.test.ts 的防回涨记着每一笔），现在约 34,100
-    // 第三批通用移动选择及开工自查后约36,222；保留真实token校准检查，不将旧工具清单大小当作业务条件。
+    // Upper bound 32,000 → 34,000: the tool list and the prompts have kept growing (the to-do list's todo, the base
+    // methods, …), about 32,400;
+    // 34,000 → 35,000: the parameters for viewing blueprints, the quest book, facing and walking grew by over a
+    // thousand characters more (the guard against growth in tool-list.test.ts records each item), now about 34,100
+    // About 36,222 after the third batch of general movement choices and the self-check before starting; the check
+    // against real token calibration stays, and the old size of the tool list isn't treated as a requirement.
     // 37,000 → 38,000: the watch tool, now about 37,050
     assert.ok(h.agent.contextTokens('work') > 25_000 && h.agent.contextTokens('work') < 38_000, `context ${h.agent.contextTokens('work')}`)
     for (let i = 2; i <= 12; i++) {
@@ -705,7 +752,8 @@ describe('agent 跑久了以后的历史', () => {
       await h.agent.whenIdle()
       if (summaries > 0) break
     }
-    // 压的时候，历史按字符估还不到阈值的一半（只看它的话不会压）；按接口报的算已经过了六万
+    // When it compacts, the history by characters is less than half the threshold (by that alone it wouldn't); by
+    // what the API reports it is already past 60,000
     assert.equal(summaries, 1)
     const line = h.log.recent(0, 500).find((e) => e.agent === 'work' && e.text.startsWith('历史超过了阈值'))!
     const reported = Number(/上下文约 (\d+) token/.exec(line.text)![1])
@@ -717,7 +765,7 @@ describe('agent 跑久了以后的历史', () => {
   it('老数据：历史里有一段摘要、却没记着是哪几轮压成的——照常读；开头照实说“没有记下是哪几轮”；之后再压，范围从这次起记', async (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
-    // 加这项记录之前留下的 history.json：一段摘要，两轮
+    // A history.json from before this was recorded: a summary and two turns
     const old: Turn[] = [41, 42].map((id) => ({ id, startedAt: id, messages: [{ role: 'user', content: [{ type: 'text', text: `[需要你处理的事]\n老的第 ${id} 轮` }] }, { role: 'assistant', content: [{ type: 'text', text: `老的回答 ${id}` }] }] }))
     fs.writeFileSync(path.join(tmp.dir, 'history.json'), JSON.stringify({ summary: '很久以前：主人让我守着基地。', turns: old, nextTurnId: 43 }))
     const h = makeAgent({ dir: tmp.dir, settings: { historyTokenThreshold: 1_000_000 } })
@@ -727,7 +775,8 @@ describe('agent 跑久了以后的历史', () => {
     await h.agent.whenIdle()
     const head = h.llm.requests[0]!.messages[0]!.content[0]!
     assert.equal(head.type === 'text' ? head.text : '', `${headLine('较早的若干轮（是哪几轮当时没有记下）')}\n很久以前：主人让我守着基地。`)
-    // 现在阈值小了，再压一次：新换掉的那两轮记下来，更早的照实说没记
+    // With a smaller threshold it compacts again: the two turns replaced now are recorded, and it says truthfully
+    // that the earlier ones weren't
     h.settings.historyTokenThreshold = 60
     h.llm.enqueue(reply('好'), (req) => (req.tools.length === 0 ? reply('新记录') : reply('不该到这里')))
     h.agent.handleEvent(told('接着干'))
@@ -744,7 +793,7 @@ describe('agent 跑久了以后的历史', () => {
   })
 
   it('模型说上下文超长时，先压历史再重试同一轮：最近那一段留着，更早的换成交接记录', async (t) => {
-    // 阈值很高，平时不压
+    // The threshold is very high, so it normally doesn't compact
     const h = makeAgent({ settings: { historyTokenThreshold: 1_000_000 } })
     t.onTestFinished(h.cleanup)
     for (let i = 1; i <= 8; i++) {
@@ -766,12 +815,14 @@ describe('agent 跑久了以后的历史', () => {
 
     assert.deepEqual(sentToTalk(h).at(-1), '好的')
     assert.equal(h.agent.status().outage, undefined)
-    // 八轮里最近的两轮（现在大小的四分之一放得下的）留着，前六轮换成了记录；这一轮自己照常记进历史
+    // Of the eight turns the last two (what fits into a quarter of the current size) are kept and the first six
+    // replaced by the note; this turn itself is recorded in the history as usual
     const state = h.history.get()
     assert.equal(state.summary, '压出来的记录')
     assert.deepEqual(state.turns.map((turn) => turn.id).slice(0, 2), [ids[6], ids[7]])
     assert.deepEqual(state.summaryOf, { from: ids[0], to: ids[5], turns: 6 })
-    // 重试的那次请求：旧的轮已经换成了记录，最近两轮和这一轮的事还在
+    // The retried request: the old turns are replaced by the note, and the last two turns and this turn's event are
+    // still there
     const retried = JSON.stringify(h.llm.requests.filter((r) => r.tools.length > 0).at(-2)!.messages)
     assert.ok(retried.includes('压出来的记录'))
     assert.equal(retried.includes('Alu 做第 6 件'), false)
@@ -786,7 +837,8 @@ describe('agent 跑久了以后的历史', () => {
   it('模型说上下文超长、历史里又什么都收拾不出来：把历史里的轮丢掉，记录里和日志里都照实写明丢的是第几轮到第几轮', async (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
-    // 历史里只有两轮（都在“最近那一段”里），开头没有状态快照可拿，工具结果也不长
+    // The history has only two turns (both in "the most recent stretch"), with no state snapshot to remove at the
+    // start and no long tool results
     const old: Turn[] = [5, 6].map((id) => ({ id, startedAt: id, messages: [{ role: 'user', content: [{ type: 'text', text: `[需要你处理的事]\n第 ${id} 件` }] }, { role: 'assistant', content: [{ type: 'text', text: `回答 ${id}` }] }] }))
     fs.writeFileSync(path.join(tmp.dir, 'history.json'), JSON.stringify({ summary: '', turns: old, nextTurnId: 7 }))
     const h = makeAgent({ dir: tmp.dir })
@@ -813,14 +865,15 @@ describe('agent 跑久了以后的历史', () => {
     const ids = before.turns.map((turn) => turn.id)
     assert.deepEqual([before.turns.length, before.summary], [8, ''])
 
-    // 试写：最近那段是阈值的四分之一（一千 token，两轮），其余六轮写成记录——历史一个字没动
+    // A trial: the most recent stretch is a quarter of the threshold (1,000 tokens, two turns), and the other six are
+    // written up; the history isn't changed at all
     h.llm.enqueue(async () => {
       await new Promise((r) => setTimeout(r, 40))
       return reply('<analysis>草稿</analysis><summary>## 这一段结束时在做的事\n（无）</summary>', [], { usage: { inputTokens: 5000, outputTokens: 300 } })
     })
     const tried = await h.agent.compactNow('work', { dryRun: true })
     assert.ok(tried.ok)
-    // 这次试写等了多久（模型四十毫秒才回）
+    // How long this trial waited (the model answers after forty milliseconds)
     assert.ok(tried.ms >= 35 && tried.ms < 5000, `ms ${tried.ms}`)
     assert.deepEqual(
       [tried.applied, tried.action, tried.summary, tried.analysis, tried.turns, tried.kept, tried.calls, tried.usage, tried.summaryChars, tried.capChars],
@@ -829,7 +882,8 @@ describe('agent 跑久了以后的历史', () => {
     assert.equal(tried.inputChars, shownTo(h.llm.requests.at(-1)!).length)
     assert.deepEqual(h.history.get(), before)
 
-    // 这条线正在跑一轮：真压不做，如实说；试写照样能做
+    // This line is in the middle of a turn: a real compaction isn't done and it says so truthfully; a trial still
+    // works
     let release: (r: GenerateResult) => void = () => {}
     h.llm.enqueue(() => new Promise<GenerateResult>((resolve) => (release = resolve)))
     h.agent.handleEvent(told('Alu 做第 9 件'))
@@ -841,7 +895,8 @@ describe('agent 跑久了以后的历史', () => {
     release(reply('第 9 轮做完了'))
     await h.agent.whenIdle()
 
-    // 停下来以后真压（第九轮很短，最近那段现在放得下三轮）：前六轮换掉了，历史里记着是哪几轮
+    // A real compaction once it has stopped (turn nine is short, so the most recent stretch now holds three turns):
+    // the first six are replaced, and the history records which ones
     h.llm.enqueue(reply('<summary>真压的记录</summary>'))
     const done = await h.agent.compactNow('work', {})
     assert.ok(done.ok && done.applied)
@@ -851,7 +906,7 @@ describe('agent 跑久了以后的历史', () => {
       '面板上要求现在就压，先收拾最近 3 轮以外的：拿掉了 6 段旧的状态快照（每轮开头那段“当前状态”）。历史从 N 字符变成 N 字符。',
       `收拾完，把较早的 6 轮（第 ${ids[0]} 轮到第 ${ids[5]} 轮）换成了交接记录（N 字符，上限 1800），写它调了 1 次模型、给它看了 N 字符、等了 N 秒。上下文从约 N token 变成约 N token。`,
     ])
-    // 试写的那两次也各记了一条，写明历史没动
+    // The two trials have an entry each as well, stating that the history wasn't changed
     assert.equal(compactionLog(h).filter((text) => text.startsWith('面板上试写了一次交接记录（历史没动）：')).length, 2)
   })
 

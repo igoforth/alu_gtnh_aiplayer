@@ -1,10 +1,15 @@
-// 两条线的模型各拿到哪些工具，不在清单里的那些（库函数、合并掉的旧名字、不能看图时的看图工具）还用不用得到，
-// 另一条线的事按名字调到时怎么说。
-// 入口是 agent：对话线被人说的话叫醒、干活线被交来的事叫醒 → 它收到工具清单 → 调工具（或者写程序调）→ 看到结果。
-// 游戏是按方法名应答的假服务器，模型是按脚本回应的假模型，跑程序的沙箱是真的。
+// Which tools the model of each line gets, whether those not in the list (library functions, old names that were
+// merged, the picture tools when it can't see images) can still be used,
+// and what is said when something of the other line is called by name.
+// The entry is the agent: the talk line is woken by what people say, the work line by a job handed over → it receives
+// the tool list → calls tools (or writes a program that does) → sees the results.
+// The game is a fake server that answers by method name, the model a fake one that answers by script, and the sandbox
+// for programs is real.
 //
-// 出发点：从清单里挪走不等于拿掉能力。挪走的东西模型仍然要知道它存在（run_program 说明后面的索引），
-// 仍然一步就能用到（程序里 await tool(名字, 参数)），照旧习惯直接调也照常执行。
+// The principle: moving something out of the list doesn't take the ability away. The model still has to know that it
+// exists (the index after run_program's description),
+// can still use it in one step (await tool(name, arguments) in a program), and calling it directly out of old habit
+// still runs.
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -29,7 +34,7 @@ const BARREL = { x: 9, y: 64, z: 9 }
 
 function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: { vision?: boolean; settings?: Partial<AgentSettings> } = {}): AgentHarness & { design: DesignWorkspace } {
   const tmp = tmpDir()
-  // 本地资料：一本小配方册（查用途要它）；任务书没有，问的是服务器
+  // Local packdata: a small recipe book (needed for looking up uses); no quest book, so the server is asked
   const packdataDir = path.join(tmp.dir, 'packdata')
   writeRecipeFixture(packdataDir)
   const packdata = loadPackData(packdataDir, () => {})
@@ -40,9 +45,9 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts
     packdata.recipes?.close()
     tmp.cleanup()
   })
-  // 一个箱子里 64 个钢锭
+  // A chest with 64 steel ingots
   h.game.handlers['world.containers'] = () => ({ containers: [{ ...CHEST, id: 'minecraft:chest', name: 'Chest', slots: 27, usedSlots: 1, items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 64, name: 'Steel Ingot' }] }], total: 1, offset: 0 })
-  // 一个抽屉管理器管着两格
+  // A drawer controller that manages two compartments
   h.game.handlers['world.drawers'] = () => ({
     controller: { x: 1, y: 64, z: 1 },
     drawers: 2,
@@ -62,7 +67,10 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts
   return Object.assign(h, { design })
 }
 
-/** 模型用 run_program 跑一段程序，返回它 return 的值（JSON）。程序出错就让测试带着报错失败。 */
+/**
+ * The model runs a program with run_program; returns the value it returned (JSON). When the program fails, the test
+ * fails with its error.
+ */
 async function program(h: AgentHarness, code: string): Promise<any> {
   const res = await modelCalls(h, 'run_program', { code })
   assert.equal(res.isError, false, res.content)
@@ -71,7 +79,7 @@ async function program(h: AgentHarness, code: string): Promise<any> {
   return JSON.parse(returned[1]!)
 }
 
-/** 这一次发给这条线的模型的工具清单。 */
+/** The tool list sent to this line's model this time. */
 async function offered(h: AgentHarness, line: LineName = 'work'): Promise<{ name: string; description: string; inputSchema: { properties: Record<string, unknown> } }[]> {
   const llm = line === 'talk' ? h.talk : h.llm
   const before = llm.requests.length
@@ -81,15 +89,16 @@ async function offered(h: AgentHarness, line: LineName = 'work'): Promise<{ name
   return llm.requests[before]!.tools as never
 }
 
-// 只查不动的工具：两条线都有。能看图的模型才有 view_area、view_image。
+// Tools that only look things up: both lines have them. view_area and view_image only for models that can see images.
 const LOOKUPS = [
   'get_status', 'look_around', 'scan_area', 'view_area', 'inspect_block', 'find_blocks', 'list_containers', 'get_player_position',
   'list_designs', 'view_image', 'view_draft',
   'find_item', 'find_recipes', 'find_in_storage', 'find_machines', 'find_quests', 'get_quest', 'read_guide', 'task_status',
 ]
-// 记的：记忆、提醒、基地的做法、手册、意见簿。两条线都有（提醒到点叫醒的是定它的那条线；基地的做法主人在聊天里教的，对话线可以直接记）。
+// Those that record: memory, reminders, base methods, manuals, feedback book. Both lines have them (a reminder wakes
+// the line that set it; base methods the owner teaches in chat can be recorded by the talk line directly).
 const NOTES = ['remember', 'forget', 'set_reminder', 'watch', 'base_methods', 'set_base_method', 'todo', 'list_manuals', 'read_manual', 'write_manual', 'report_problem']
-// 会让身体动、会改游戏里东西的：只有干活线有。
+// Those that move the body or change things in the game: only the work line has them.
 const ACTING = [
   'go_to', 'go_to_player', 'follow_player', 'go_home', 'run_command',
   'flatten_area', 'clear_area', 'fill_area', 'dig_blocks', 'place_blocks', 'build_blueprint',
@@ -98,7 +107,7 @@ const ACTING = [
   'press_key', 'hold_keys', 'quest_book',
   'craft_item', 'process_items', 'cancel_task',
 ]
-// 能看图的模型拿到的全部工具。不能看图的少两个：view_area、view_image。
+// All tools a model that can see images gets. One that can't has two fewer: view_area and view_image.
 const WORK_TOOLS_WITH_VISION = ['report', ...LOOKUPS, 'run_program', ...ACTING, ...NOTES]
 const TALK_TOOLS_WITH_VISION = ['say', 'whisper', 'tell_worker', 'worker_status', 'stop_work', 'start_helper', 'helper_status', ...LOOKUPS, 'run_program', ...NOTES]
 const TOOLS_WITH_VISION: Record<LineName, string[]> = { talk: TALK_TOOLS_WITH_VISION, work: WORK_TOOLS_WITH_VISION }
@@ -138,12 +147,12 @@ describe('模型拿到的工具清单', () => {
     }
     const inProgram = await lineCalls(h, 'talk', 'run_program', { code: `const r = await tool('go_to', { x: 1, y: 64, z: 1 }); return [r.ok, r.text]` })
     assert.match(inProgram.content, /Returned: \[false,"go_to cannot be called from run_program: a program there can only look things up \(get_status, .*\)\. Acting is the worker line's: hand the job over with tell_worker\."\]$/)
-    // 身体一样都没动：没有任务、没有指令、没有界面动作
+    // The body did nothing at all: no task, no command, no GUI action
     for (const method of ['task.start', 'task.cancel', 'bot.command', 'screen.click', 'blueprint.put']) assert.deepEqual(h.game.callsOf(method), [], method)
-    // 只查不动的库函数和旧名字它照常调得到
+    // It can still call library functions that only look things up, and old names
     assert.equal((await lineCalls(h, 'talk', 'list_stock', {})).isError, false)
     assert.equal((await lineCalls(h, 'talk', 'list_blueprints', {})).isError, false)
-    // 干活线调对话线的那几个，同样被告知不归它
+    // The work line calling those of the talk line is told in the same way that they aren't its own
     const mine = await lineCalls(h, 'work', 'tell_worker', { text: '去挖土' })
     assert.deepEqual([mine.isError, mine.content], [true, `Not done: "tell_worker" is the talk line's tool for handing you work and stopping you; you are the worker. To tell the talk line something, use report.`])
   })
@@ -172,15 +181,20 @@ describe('模型拿到的工具清单', () => {
         const start = run.indexOf(`\n${LIBRARY_INDEX_HEAD}`)
         assert.ok(start >= 0, 'run_program must include the library index')
         const index = run.slice(start + 1)
-        // 上限从 2000 调到 2200：多了 read_log 的一行（约 200 字符）——历史压缩把较早的轮换成交接记录以后，靠它翻回原始记录
-        // 上限从 2200 调到 2400：total_materials 的那一行长了约 120 字符——它现在照基地的做法展开整棵树、扣库存，结果里多了没定的、还缺的、活儿清单
-        // f30 list_entities 增加140字符；不能看图的work实际2483，完整身份/精查入口保留在库索引。
+        // The limit went from 2000 to 2200: one more line for read_log (about 200 characters), which is how it gets
+        // back to the original records once history compaction has replaced earlier turns with a handoff note
+        // The limit went from 2200 to 2400: the line for total_materials grew by about 120 characters, as it now
+        // expands the whole tree by the base methods and subtracts stock, and its result also has what isn't decided,
+        // what is missing and the list of jobs
+        // f30 list_entities adds 140 characters; work without images is really 2483, with the full identity and the
+        // way to look closely kept in the library index.
         assert.ok(index.length <= 2550, `the index is ${index.length} characters`)
         const lines = index.split('\n')
         assert.equal(lines[0], LIBRARY_INDEX_HEAD)
-        // 对话线的索引里只有只查不动的：会开任务的 haul_items 不在
+        // The talk line's index has only those that look things up: haul_items, which starts tasks, isn't in it
         const library = line === 'talk' ? LIBRARY.filter((name) => name !== 'haul_items') : LIBRARY
-        // 不能看图时，没进清单的 view_area、view_image 也列在索引里：它们给的文字照样拿得到
+        // When it can't see images, view_area and view_image, which aren't in the list, are in the index as well: the
+        // text they give can still be had
         const listed = vision ? library : [...library, 'view_area', 'view_image']
         assert.deepEqual(lines.slice(1).map((entry) => /^- (\w+) \{[^}]*\}: .+ -> .+$/.exec(entry)?.[1]), listed)
         if (line === 'work') assert.match(tools.find((tool) => tool.name === 'start_routine')!.description, /The library functions listed under run_program can be called here too\./)
@@ -192,7 +206,7 @@ describe('模型拿到的工具清单', () => {
     const h = setup(t)
     const sent = JSON.stringify(await offered(h))
     for (const key of ['"additionalProperties"', '"minLength"', '"required":[]']) assert.equal(sent.includes(key), false, key)
-    // 范围、必填、枚举这些“调对所必需的”还在
+    // Ranges, required fields and enums, "needed to call it correctly", are still there
     const fill = (await offered(h)).find((tool) => tool.name === 'fill_area')!.inputSchema as unknown as { required: string[]; properties: Record<string, Record<string, unknown>> }
     assert.deepEqual(fill.required, ['x1', 'y1', 'z1', 'x2', 'y2', 'z2', 'item'])
     assert.deepEqual([fill.properties.y1, fill.properties.shape!.enum], [{ type: 'integer', minimum: 0, maximum: 255 }, ['solid', 'hollow', 'walls']])
@@ -211,70 +225,140 @@ describe('模型拿到的工具清单', () => {
     }
   })
 
-  // 每个工具的说明和参数 schema 每一轮都发给模型。加一个工具之前先想：通用能力（走、挖放、用物品、开界面点格子、
-  // 存取、写程序）加上模型自己的脑子做得到的事，不做成专用工具；“查一查、算一算”的做成库函数（索引里只占一行）。
-  // 确实要加，再有意识地把上限调高。量的是发给模型的那份（modelToolSpecs）：说明加上瘦过的参数 schema。
-  // 两条线各有清单、各有上限：
-  //   干活线：分线之前单代理的上限是 46,600（第四批——覆盖板、流体、方块的全部数据——之后实际 46,085）。分线后实际 45,753：
-  //           少了 say、whisper、set_reminder（-1,233），多了 report（+763）和库函数索引里 recent_chat 的一行（+138）。上限不动。
-  //           第五批（界面上格子以外的控件）之后实际约 46,900（report 的说明后来又长了 109），上限从 46,600 调到 47,200（+600）：多了 use_control（+1,005，
-  //           按和设界面自己的开关、选项、页签、流体格——没有它就开不了机器的自动输出），open_screen 的说明多一句（+25）。
-  //           第六批之后实际 48,420，上限从 47,200 调到 48,700（+1,500）：多了 read_guide（+1,328：整合包带的游戏内指南——看目录、
-  //           按词找、按物品找讲它的页、读一页，一个工具四种问法），库函数索引里 read_log 的一行（+190：翻自己的活动日志）。
-  //   对话线：实际 20,951（28 个工具），不到干活线的一半；上限留约 2%。它每回一句话都带着这份清单，回话快不快就看它。
-  //           里面最大的几个是它用来自己回答问题的：run_program 连库函数索引（2,7xx）、find_in_storage、report_problem、find_recipes。
-  //           第六批之后实际 22,479（29 个工具），上限从 21,400 调到 22,800（+1,400）：多的是同样的两样，read_guide 和 read_log 的那一行。
-  //   物品的提示文字之后：干活线实际 48,710、上限 48,700 → 49,000；对话线实际 22,769、上限 22,800 → 23,000。多的是 find_item（+290）：
-  //           结果里的物品少时带上它的提示（玩家把鼠标放上去看到的那几行）和指南里的页，新参数 tip（按提示里的字找物品）；
-  //           find_machines、find_structure 的 name 说明里写了中英文都认（各 +十来个字符）。
-  //   加工“放下就走”之后：干活线实际 49,032、上限 49,000 → 49,400（+400）。多的是 process_items（+322）：说明里写明不带 leave 时
-  //           这个任务从放料占着身体到取完产物、带了就放进去就走，和 leave 这个参数。对话线没变。
-  //   干活线也能定提醒之后：干活线实际 49,572、上限 49,400 → 50,000（+600）。多的是 set_reminder 这一个工具（+540）：料放进机器就走以后，
-  //           它手上没别的活时这一轮一结束就没有东西叫它回来收，所以它得能给自己定个到点叫醒。对话线实际 22,812，只是说明多了半句。
-  //   “基地的做法”之后：两条线各多两个工具，base_methods（看，约 750）和 set_base_method（记、改、删，约 2,260：四种条目的参数都在这一个里），
-  //           加上库函数索引里 total_materials 那一行长了约 120。干活线实际 52,580、上限 50,000 → 53,000；对话线实际 25,820、上限 23,000 → 26,200。
-  //           主人在聊天里教的做法对话线要能直接记，所以两条线都有；做成库函数的话模型看不到参数，记不对。
-  //   “当现成的”“同料时用哪种”和看一个基地那么大之后：干活线实际 53,133、上限 53,000 → 53,600；对话线实际 26,373、上限 26,200 → 26,800。
-  //           多的是 set_base_method（+约 500：ready、use、over、noTools 四个参数和说明里的两句），find_in_storage、list_containers 的
-  //           radius 说明写明最大到 160（各 +几十）。
-  //   工作清单之后：干活线实际 54,386、上限 53,600 → 54,800；对话线实际 27,259、上限 26,800 → 27,600。
-  //           多的是 todo（约 890，两条线都有：清单两条线都要能写、能改）；另外约 370 是上一批之后加的 use_item 的 left、
-  //           use_control 的电路、total_materials 的 automated 这几个参数（那时没动上限，余量吃掉了）。
-  //   公屏说话和对话线写的字分开之后：对话线实际 27,717、上限 27,600 → 28,200。多的是 say（约 460：它在公共聊天里说话的那个工具，
-  //           说明里写着它不调工具写的字只给主人在面板上看）；干活线的 report 说明改写了（普通汇报不叫醒对话线），54,392，没过上限。
-  //   子思维之后：对话线实际 28,852、上限 28,200 → 29,000（+800）。多的是派子思维的两个工具，start_helper（722）和 helper_status（413）：
-  //           对话线派一部分心思出去查、去设计，它另起一份上下文、想完了叫醒对话线；说明里写着它带去的只有记忆和基地的做法（背景要写进任务）、
-  //           最多 3 个同时在想、结果怎么回来。不能做成库函数：派出去、停掉都是对话线自己的决定，参数要它看得见。干活线没变。
-  //           子思维自己的清单是对话线只查不改的那一部分（HELPER_TOOLS，不能看图时 19,695），不在这两条线的数里。
-  //   玩家的键盘之后（意见簿 f22，直升机背包）：干活线实际 56,260、上限 54,800 → 56,400（+1,600）。多的是 press_key（534：按一下 mod 加的键，
-  //           打开背上穿的东西的界面、开关它）和 hold_keys（1,334：按住跳、潜行、朝一点前进一段时间，到某个高度、离地多高、离那个点多近时松手；飞起来、悬停、降落靠它）。这是玩家的键盘，
-  //           不是哪一件东西的专用工具，按了会怎样由 mod 决定；做成库函数的话模型看不到它们的参数，也不知道有这回事。对话线没变。
-  //   服务器上的图纸也能看图之后：干活线实际 56,501、上限 56,400 → 56,600；对话线实际 29,012、上限 29,000 → 29,200（各 +160）。
-  //           多的是 view_draft 的 blueprint 参数和说明里的半句（861 → 1,021）：以前它只认草稿，服务器上的图纸只能用 read_blueprint
-  //           拿文字和格子，看不到长什么样。没有另开一个 view_blueprint（同样的一组参数会再占一千多）；也没放进库函数 read_blueprint
-  //           （库函数的参数模型看不到，程序里调的结果也带不了图给它看）。
-  //   任务书的按钮之后（意见簿 f23，任务书界面打不开）：干活线实际 57,239、上限 56,400 → 57,400（+1,000；和上面看图纸那次合在一起：实际 57,399、上限 57,600）。多的是 quest_book（898）：
-  //           替自己按任务书上的检测/提交、勾选框、领取（挑一样的奖励带 choice）。任务书的界面只画在客户端里，服务器上没有，open_screen
-  //           打不开；不给这个工具就交不了要收走东西的子任务、打不了勾、领不了奖。三个按钮并在一个工具里，没有各做一个。对话线没变。
-  //   放方块能指定朝向之后（意见簿 f16，楼梯）：干活线实际 56,532、上限 56,400 → 56,600（+200；和上面图纸、任务书两次合在一起：实际 57,590、上限 57,800）。多的是 place_blocks 每一格的 blockMeta
-  //           （+245：放下去以后方块的 meta 要是几，身体自己找站位和点的面让它这样出来），和库函数索引里 probe_block 那一行写上了
-  //           needs（+27：这一格要哪一类工具、几级）。做不到的原因写在结果里，不占说明。对话线没变。
-  //   fill_area 也能指定朝向之后：干活线实际 56,663、上限 56,600 → 56,800（+131，fill_area 的 blockMeta，说明指到 place_blocks）。对话线没变。
-  //   走路和高处之后（意见簿 f15/f17：上不了二楼却报到了、悄悄垫泥土）：干活线实际 56,626、上限 56,400 → 56,700（+300）。多的是 go_to（643 → 928）：
-  //           climb（要不要垫方块爬高，默认不垫——在世界里留下方块该她自己选）、takeBack（到了把够得着的垫脚拆掉）两个参数，
-  //           range 写明给了 y 时也管高度、y 是脚的高度。做成库函数不行：这两个是她每次走路要定的事。对话线没变。
-  //           合进 main 以后（和图纸看图、任务书、等待、朝向、fill_area 朝向合在一起）：干活线实际 58,057、上限 58,400；对话线实际 29,039、上限 29,200。
-  // f31 捡物寻路：collect_items 的 dig/climb +161；默认不挖不垫，模型能明确允许，身体旧调用保留原默认。
-  // f30 实体：list_entities 库索引 +140（两条线）；use_item 的稳定实体目标/攻击参数净 +138。
-  // f27/f29：find_recipes 的可选 machine/tier 原生超频查询 +340（两条线）；process 的零投料观察和 expect 限量说明 +32。
-  // 本批合并实际 work 59,110（原58,299，+811），talk 29,519（原29,039，+480）。无新增常驻工具，参数合入已有动作。
-  // dfece7e的能力说明澄清后work为59,151。第三批通用缺口：施工/移动/拾物共享dig/climb/maxDrop及use.approach +2,924，
-  // open_screen原生物品点击上下文说明净-22；合并后work 62,053（+2,902），talk仍29,519。没有新增模型常驻工具。
-  // 这些参数是每次动作的选择，不能只写进手册或由身体替模型决定；槽位/资料/单位事实放在结果，不扩常驻schema。
-  // ME 终端（AE2）：list_containers 的说明里多了 [ME terminal] 和 ME network 的数量是真实的（两条线各 +40），
-  // deposit_items / withdraw_items 的说明各多 “, an ME terminal”（干活线 +32）。work 62,125，talk 29,559，上限没动。
-  // 没有新增工具：终端照容器走现有的查看和存取，怎么用写在 containers 手册里。
-  // Watchers (`watch`): adds one read-only background watcher management tool to both lines (+1,684 chars, flat slim schema).
+  // Every tool's description and parameter schema is sent to the model each turn. Before adding a tool, think: what
+  // general abilities (walking, digging and placing, using items, opening GUIs and clicking slots,
+  // storing and retrieving, writing programs) plus the model's own mind can do isn't made into a dedicated tool;
+  // "look something up, work something out" becomes a library function (which takes only a line in the index).
+  // When one really is needed, raise the limit deliberately. What is measured is what is sent to the model
+  // (modelToolSpecs): descriptions plus slimmed parameter schemas.
+  // Each line has a list and a limit of its own:
+  //   Work line: the limit of the single agent before there were two lines was 46,600 (46,085 in fact after the
+  //   fourth batch: covers, fluids, all data of a block). With two lines it was 45,753 in fact:
+  //           say, whisper and set_reminder gone (-1,233), report (+763) and a line for recent_chat in the library
+  //           index (+138) added. The limit stayed.
+  //           After the fifth batch (controls a GUI has besides slots) about 46,900 in fact (report's description had
+  //           grown by 109 since), and the limit went from 46,600 to 47,200 (+600): use_control added (+1,005,
+  //           pressing and setting a GUI's own switches, options, tabs and fluid slots, without which a machine's
+  //           auto output can't be turned on), and one more sentence in open_screen's description (+25).
+  //           After the sixth batch 48,420 in fact, limit from 47,200 to 48,700 (+1,500): read_guide added (+1,328:
+  //           the in-game guide that comes with the modpack, with its contents,
+  //           search by words, the pages on an item, reading a page, four ways of asking in one tool), and a line for
+  //           read_log in the library index (+190: looking through its own activity log).
+  //   Talk line: 20,951 in fact (28 tools), less than half of the work line's; the limit leaves about 2%. It carries
+  //   this list with every sentence it answers, so how fast it answers depends on it.
+  //           The largest are those it uses to answer questions itself: run_program with the library index (2,7xx),
+  //           find_in_storage, report_problem, find_recipes.
+  //           After the sixth batch 22,479 in fact (29 tools), limit from 21,400 to 22,800 (+1,400): the same two,
+  //           read_guide and the line for read_log.
+  //   After item tooltips: work line 48,710 in fact, limit 48,700 → 49,000; talk line 22,769 in fact, limit 22,800 →
+  //   23,000. Added to find_item (+290):
+  //           with few items in the result it includes their tooltips (the lines a player sees when pointing at them)
+  //           and guide pages, and the new parameter tip (finding items by words in their tooltips);
+  //           the descriptions of name in find_machines and find_structure say that Chinese and English both work
+  //           (some ten characters each).
+  //   After "leave after loading" in processing: work line 49,032 in fact, limit 49,000 → 49,400 (+400). Added to
+  //   process_items (+322): the description says that without leave
+  //           the task keeps the body busy from putting materials in until the products are out and that with it it
+  //           leaves after loading, plus the parameter leave. The talk line is unchanged.
+  //   After the work line could set reminders too: work line 49,572 in fact, limit 49,400 → 50,000 (+600). Added: the
+  //   one tool set_reminder (+540). After leaving a machine loaded,
+  //           nothing calls it back to collect once this turn ends without other work, so it has to be able to set
+  //           itself a time to be woken. Talk line 22,812 in fact, just half a sentence more in a description.
+  //   After "base methods": each line has two more tools, base_methods (looking, about 750) and set_base_method
+  //   (recording, changing, deleting, about 2,260: the parameters for all four kinds of entry are in this one),
+  //           and the line for total_materials in the library index grew by about 120. Work line 52,580 in fact,
+  //           limit 50,000 → 53,000; talk line 25,820 in fact, limit 23,000 → 26,200.
+  //           The talk line has to be able to record directly what the owner teaches in chat, so both lines have
+  //           them; as library functions the model couldn't see the parameters and would record wrongly.
+  //   After "taken ready-made", "which way when the material is the same" and looking at as much as a whole base:
+  //   work line 53,133 in fact, limit 53,000 → 53,600; talk line 26,373 in fact, limit 26,200 → 26,800.
+  //           Added: set_base_method (about +500: the parameters ready, use, over and noTools and two sentences in
+  //           the description), and the radius
+  //           descriptions of find_in_storage and list_containers say that the maximum is 160 (a few dozen each).
+  //   After the to-do list: work line 54,386 in fact, limit 53,600 → 54,800; talk line 27,259 in fact, limit 26,800 →
+  //   27,600.
+  //           Added: todo (about 890, in both lines, since both have to be able to write and change the list); about
+  //           another 370 are use_item's left,
+  //           use_control's circuit and total_materials's automated, added after the previous batch (the limit wasn't
+  //           raised then, and they used up the margin).
+  //   After speaking in public chat and the text the talk line writes were separated: talk line 27,717 in fact, limit
+  //   27,600 → 28,200. Added: say (about 460: the tool with which it speaks in public chat,
+  //           whose description says that text written without calling a tool is only seen by the owner on the
+  //           panel); the work line's description of report was rewritten (ordinary reports don't wake the talk
+  //           line), 54,392, within the limit.
+  //   After helpers: talk line 28,852 in fact, limit 28,200 → 29,000 (+800). Added: the two tools for sending off
+  //   helpers, start_helper (722) and helper_status (413):
+  //           the talk line sends off part of its mind to look things up or design something, in a context of its own
+  //           that wakes the talk line when done; the description says that it takes only memory and base methods
+  //           along (the background has to go into the task),
+  //           that at most 3 think at the same time, and how the result comes back. They can't be library functions:
+  //           sending off and stopping are the talk line's own decisions, and it has to see the parameters. The work
+  //           line is unchanged.
+  //           The helper's own list is the part of the talk line's that only looks things up (HELPER_TOOLS, 19,695
+  //           without images) and doesn't count in these two numbers.
+  //   After the player's keyboard (feedback entry f22, the copter pack): work line 56,260 in fact, limit 54,800 →
+  //   56,400 (+1,600). Added: press_key (534: pressing a key added by a mod,
+  //           opening the GUI of what is worn on the back, switching it) and hold_keys (1,334: holding jump, sneak or
+  //           forward toward a point for a while and letting go at a certain height, height above ground or distance
+  //           from that point; taking off, hovering and landing depend on it). This is the player's keyboard
+  //           and not a dedicated tool for one item, and what a key does is up to the mod; as library functions the
+  //           model couldn't see their parameters or know about them. The talk line is unchanged.
+  //   After blueprints on the server could be looked at as pictures: work line 56,501 in fact, limit 56,400 → 56,600;
+  //   talk line 29,012 in fact, limit 29,000 → 29,200 (+160 each).
+  //           Added: view_draft's parameter blueprint and half a sentence in the description (861 → 1,021): before,
+  //           it only knew drafts, and blueprints on the server could only be read with read_blueprint
+  //           as text and cells without seeing what they look like. There is no separate view_blueprint (the same set
+  //           of parameters would take over a thousand more), and it isn't in the library function read_blueprint
+  //           (whose parameters the model can't see, and whose result in a program can't show it an image).
+  //   After the quest book's buttons (feedback entry f23, the quest book's GUI can't be opened): work line 57,239 in
+  //   fact, limit 56,400 → 57,400 (+1,000; together with looking at blueprints above: 57,399 in fact, limit 57,600).
+  //   Added: quest_book (898):
+  //           pressing detect/submit, checkboxes and claim in the quest book for itself (with choice for a reward to
+  //           choose). The quest book's GUI is drawn only in the client and doesn't exist on the server, so
+  //           open_screen
+  //           can't open it; without this tool it can't hand in tasks that take items, tick checkboxes or claim
+  //           rewards. The three buttons are in one tool instead of one each. The talk line is unchanged.
+  //   After blocks could be placed with an orientation (feedback entry f16, stairs): work line 56,532 in fact, limit
+  //   56,400 → 56,600 (+200; together with blueprints and the quest book above: 57,590 in fact, limit 57,800). Added:
+  //   blockMeta for each cell of place_blocks
+  //           (+245: what meta the block should have once placed; the body finds by itself where to stand and which
+  //           side to click so that it comes out like that), and the line for probe_block in the library index
+  //           mentions needs (+27: which class of tool this cell needs and at which level). Why something can't be
+  //           done is in the result and takes nothing in the description. The talk line is unchanged.
+  //   After fill_area could set the orientation too: work line 56,663 in fact, limit 56,600 → 56,800 (+131,
+  //   fill_area's blockMeta, whose description points to place_blocks). The talk line is unchanged.
+  //   After walking and heights (feedback entries f15/f17: it reported having arrived without being able to get
+  //   upstairs, and quietly put dirt below itself): work line 56,626 in fact, limit 56,400 → 56,700 (+300). Added to
+  //   go_to (643 → 928):
+  //           the parameters climb (whether to place blocks to climb; by default not, since leaving blocks in the
+  //           world is for her to choose) and takeBack (after arriving, remove the scaffolding within reach),
+  //           and range says that with y it applies to the height as well and that y is the height of the feet. It
+  //           can't be a library function: these two are decided each time she walks. The talk line is unchanged.
+  //           After merging into main (together with pictures of blueprints, the quest book, waiting, orientation,
+  //           and fill_area's orientation): work line 58,057 in fact, limit 58,400; talk line 29,039 in fact, limit
+  //           29,200.
+  // f31 pathfinding when picking things up: collect_items's dig/climb +161; by default it neither digs nor builds,
+  // the model can explicitly allow it, and old calls of the body keep their original default.
+  // f30 entities: list_entities in the library index +140 (both lines); use_item's stable entity target and attack
+  // parameters net +138.
+  // f27/f29: find_recipes's optional machine/tier query for native overclocking +340 (both lines); process's
+  // observation without putting anything in and the explanation of expect's limit +32.
+  // This batch together: work 59,110 in fact (58,299 before, +811), talk 29,519 (29,039 before, +480). No new tool in
+  // the list; the parameters are part of existing actions.
+  // After dfece7e clarified the descriptions of abilities, work is 59,151. The third batch of general gaps: building,
+  // moving and picking up share dig/climb/maxDrop, and use.approach, +2,924;
+  // open_screen's explanation of the native context for clicking items net -22; merged, work is 62,053 (+2,902) and
+  // talk still 29,519. No new tool in the model's list.
+  // These parameters are choices made for each action and can't just be written in a manual or decided by the body
+  // for the model; facts about slots, data and units are in results and don't enlarge the schemas in the list.
+  // ME terminals (AE2): list_containers's description says in addition that [ME terminal] and the amounts of an ME
+  // network are real (+40 for each line),
+  // and the descriptions of deposit_items / withdraw_items each have ", an ME terminal" (work line +32). work 62,125,
+  // talk 29,559, limits unchanged.
+  // No new tools: terminals go through the existing viewing, storing and retrieving like containers, and how to use
+  // them is in the containers manual.
+  // Watchers (`watch`): adds one read-only background watcher management tool to both lines (+1,684 chars, flat slim
+  // schema).
   // work 63,809 (ceiling 62,200 → 63,900), talk 31,243 (ceiling 29,600 → 31,350; 49.0% of work).
   for (const [line, ceiling] of [['work', 63_900], ['talk', 31_350]] as const) {
     it(`防回涨：${line === 'work' ? '干活线' : '对话线'}（不能看图的模型）每一轮收到的工具清单不超过 ${ceiling.toLocaleString('en-US')} 字符`, () => {
@@ -292,8 +376,10 @@ describe('模型拿到的工具清单', () => {
     })
   }
 
-  // 原来是“不到一半”。两条线都有的（记忆、提醒、基地的做法、工作清单……）每加一个，两边一样长，比例就往一半上靠：
-  // 加了 todo 以后是 27,259 比 54,386（50.1%），放宽到 52%。加了派子思维的两个（只有对话线有）以后是 28,852 比 54,392（53.0%），放宽到 54%
+  // It used to be "less than half". Everything both lines have (memory, reminders, base methods, the to-do list, …)
+  // makes both longer by the same amount and brings the ratio closer to a half:
+  // with todo it was 27,259 to 54,386 (50.1%), and the limit became 52%. With the two for sending off helpers (only
+  // the talk line has them) it was 28,852 to 54,392 (53.0%), and the limit became 54%
   it('对话线的清单明显比干活线的小：不到 54%', () => {
     const size = (line: LineName) => modelToolSpecs(LINE_TOOLS[line], { canSee: false, line }).reduce((n, spec) => n + JSON.stringify(spec).length, 0)
     assert.ok(size('talk') < size('work') * 0.54, `talk ${size('talk')}, work ${size('work')}`)
@@ -350,10 +436,10 @@ describe('库函数：不在清单里，在程序里调', () => {
       assert.equal(direct.isError, false, `${name}: ${direct.content}`)
       assert.equal(direct.content, inProgram[name], name)
     }
-    // 是真的结果，不是一句“请写程序”
+    // It is the real result and not a "please write a program"
     assert.match(inProgram.list_drawers!, /^The drawer controller at \(1,64,1\) manages 2 drawer block\(s\): 2 of 4 slots hold something\. 2 slots:\n- \(2,64,1\) slot 0: 40× Coal /)
     assert.match(inProgram.check_blueprint!, /^Blueprint "hut" with its lowest corner at \(0,64,0\)\.\nBlueprint blocks in this range \(cells\): 10\n- done: 4 already in place\n- toPlace: 6 empty spots you can fill\n/)
-    // 参数不对时是同一份校验
+    // Wrong arguments go through the same validation
     const bad = await modelCalls(h, 'list_drawers', { x: 1 })
     assert.deepEqual([bad.isError, bad.content], [true, 'Invalid arguments for list_drawers: y is required; z is required'])
   })
@@ -390,7 +476,7 @@ describe('库函数：不在清单里，在程序里调', () => {
     const seeing = (await modelCalls(setup(t, { vision: true }), 'fly_to_the_moon')).content
     assert.match(seeing, /Your tools: .*\bview_area\b.*\bview_image\b.*\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, .*, total_materials, production_plan\.$/)
 
-    // 对话线：列的是它自己的工具和只查不动的库函数
+    // Talk line: what is listed are its own tools and the library functions that only look things up
     const talk = (await lineCalls(setup(t, { vision: false }), 'talk', 'fly_to_the_moon')).content
     assert.match(talk, /^There is no tool named "fly_to_the_moon"\. Your tools: say, whisper, tell_worker, worker_status, stop_work, start_helper, helper_status, get_status, .*, report_problem\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, .*, total_materials, production_plan, view_area, view_image\.$/)
     assert.doesNotMatch(talk, /haul_items|go_to|start_routine/)
@@ -398,7 +484,7 @@ describe('库函数：不在清单里，在程序里调', () => {
 
   it('不能看图的模型：view_area、view_image 给的文字和数据在程序里拿得到——范围、各种方块各多少、一层层各有什么；图片的尺寸和主要颜色', async (t) => {
     const h = setup(t, { vision: false })
-    // 世界里一小堆：下面一层 8 块石头，上面一层 2 块木板
+    // A small pile in the world: 8 stone in the lower layer, 2 planks in the upper
     const blocks: Record<string, string> = {}
     for (let x = 0; x < 4; x++) for (let z = 0; z < 2; z++) blocks[`${x},60,${z}`] = 'minecraft:stone'
     blocks['0,61,0'] = blocks['1,61,0'] = 'minecraft:planks'
@@ -445,7 +531,8 @@ describe('合并后的工具', () => {
     assert.deepEqual(got.data, [['cabin'], [['step', 2]], [{ name: 'flag', width: 2, height: 1 }]])
     assert.deepEqual(got.old, { list_blueprints: all.slice(0, 3).join('\n'), list_drafts: all.slice(3, 5).join('\n'), list_images: all.slice(5).join('\n') })
 
-    // 没连上游戏时图纸列不出来：照实说，草稿和图片照列
+    // Without a connection to the game, blueprints can't be listed: says so truthfully and lists drafts and images as
+    // usual
     h.game.handlers['blueprint.list'] = () => {
       throw new BridgeError('disconnected', 'bridge is not connected to the game server')
     }
@@ -468,9 +555,12 @@ describe('合并后的工具', () => {
 })
 
 describe('图纸里有什么（read_blueprint）', () => {
-  /** 4×3×4 的石砖小屋（地板加两层墙），屋里一个箱子：和主人上传的图纸一个样。 */
+  /**
+   * A 4×3×4 stone brick hut (a floor and two layers of wall) with a chest inside: just like the blueprint the owner
+   * uploaded.
+   */
   const CABIN = blueprintOf('cabin', { x: 4, y: 3, z: 4 }, (x, y, z) => (x === 1 && y === 1 && z === 1 ? 2 : y === 0 || x === 0 || x === 3 || z === 0 || z === 3 ? 1 : 0))
-  /** 一张大的：128×40×128，一次读不完。 */
+  /** A large one: 128×40×128, more than one read returns. */
   const HALL = blueprintOf('hall', { x: 128, y: 40, z: 128 }, (_x, y) => (y === 0 ? 1 : 0))
   function blueprintOf(name: string, size: { x: number; y: number; z: number }, at: (x: number, y: number, z: number) => number): MockBlueprint {
     const cells = new Uint16Array(size.x * size.y * size.z)
@@ -482,7 +572,7 @@ describe('图纸里有什么（read_blueprint）', () => {
     h.game.handlers['blueprint.read'] = (p) => readBlueprintAnswer(p.name === 'hall' ? HALL : CABIN, p)
     return h
   }
-  /** run_program 跑一段返回文字的程序（手册里的例子），返回它 return 的那段文字。 */
+  /** Runs a program that returns text with run_program (an example from a manual) and returns that text. */
   async function returned(h: AgentHarness, code: string): Promise<string> {
     const res = await modelCalls(h, 'run_program', { code })
     assert.equal(res.isError, false, res.content)
@@ -505,14 +595,14 @@ describe('图纸里有什么（read_blueprint）', () => {
       '- 1× Chest [minecraft:chest/3] — a player has to place it: it holds contents or settings',
       'Its cells are in the result data, for a program (data.palette, data.cells).',
     ])
-    // 程序里：(1,1,1) 那一格是箱子，地板全是石砖
+    // In a program: the cell (1,1,1) is the chest, and the floor is all stone bricks
     const got = await program(h, `
       const bp = (await tool('read_blueprint', { name: 'cabin' })).data
       const at = (x, y, z) => bp.palette[bp.cells[(y * bp.sz + z) * bp.sx + x]].id
       return [bp.source, bp.size, bp.materials.map((m) => [m.id, m.count, m.byHand ?? null]), at(1, 1, 1), at(2, 0, 2), at(1, 2, 1)]`)
     assert.deepEqual(got, ['server', { x: 4, y: 3, z: 4 }, [['minecraft:stonebrick', 40, null], ['minecraft:chest', 1, 'it holds contents or settings']], 'minecraft:chest', 'minecraft:stonebrick', 'minecraft:air'])
 
-    // 它自己的草稿：同一个函数，同一种 data
+    // A draft of its own: the same function, the same kind of data
     await modelCalls(h, 'run_program', { code: `blueprint(2, 1, 1).fill(0, 0, 0, 1, 0, 0, 'minecraft:planks').save('step')` })
     const draft = await program(h, `const d = (await tool('read_blueprint', { name: 'step', draft: true })).data; return [d.source, d.size, d.materials, d.palette.map((p) => p.id), d.cells]`)
     assert.deepEqual(draft, ['draft', { x: 2, y: 1, z: 1 }, [{ id: 'minecraft:planks', meta: 0, count: 2 }], ['minecraft:air', 'minecraft:planks'], [1, 1]])
@@ -536,7 +626,7 @@ describe('图纸里有什么（read_blueprint）', () => {
     const h = withBlueprints(t)
     const status = h.game.handlers['bot.status']!
     h.game.handlers['bot.status'] = (p) => ({ ...(status(p) as object), inventory: [{ slot: 0, id: 'minecraft:stonebrick', meta: 0, count: 10, name: 'Stone Bricks' }] })
-    // 像身体那样只看得到中心周围 radius 格以内的：那个箱子在 (12,64,-4)
+    // Like the body, sees only what is within radius blocks around the center: the chest is at (12,64,-4)
     const sees = (p: Record<string, unknown>): boolean => typeof p.x !== 'number' || Math.max(Math.abs(12 - Number(p.x)), Math.abs(64 - Number(p.y)), Math.abs(-4 - Number(p.z))) <= Number(p.radius)
     h.game.handlers['world.stock'] = (p) => !sees(p) ? { containersLookedInto: 0, items: (p.items as object[]).map((q) => ({ ...q, total: 0, places: [] })) } : ({ containersLookedInto: 1, items: (p.items as { id: string }[]).map((q) => (q.id === 'minecraft:stonebrick' ? { ...q, total: 25, places: [{ x: 12, y: 64, z: -4, container: 'Chest', count: 25 }] } : { ...q, total: 0, places: [] })) })
     assert.deepEqual((await returned(h, example('算一张图纸的材料'))).split('\n'), ['40× Stone Bricks：身上 10，仓库 25，还差 5', '1× Chest：得主人自己放（it holds contents or settings）'])
@@ -550,7 +640,7 @@ describe('图纸里有什么（read_blueprint）', () => {
       if (kind.id !== 'minecraft:air') blocks[`${30 + x},${65 + y},${30 + z}`] = `${kind.id}/${kind.meta}`
     }
     h.game.handlers['world.blocks'] = (p) => worldBlocksAnswer(p, blocks)
-    // 只知道大概在哪：离真正的原点十来格
+    // Only roughly known where: some ten blocks from the real origin
     const code = example('不知道原点时').replace(/const near = \{[^}]*\}/, 'const near = { x: 41, y: 70, z: 22 }')
     assert.equal(await returned(h, code), '对得最上的位置：最低角在 (30, 65, 30)，样本 41 格里对上 41 格')
   })
@@ -564,7 +654,7 @@ describe('用 run_command 发悄悄话', () => {
     await modelCalls(h, 'run_command', { command: 'msg Herobrine 在吗' })
     assert.deepEqual(h.game.callsOf('bot.command').map((p) => p.command), ['tell Steve 东西放你箱子里了', 'msg Herobrine 在吗'])
     assert.deepEqual(h.game.said, [])
-    // 面板的对话日志里这句话记成它说的，标着是干活线
+    // In the panel's conversation log this sentence is recorded as said by it and marked as the work line's
     assert.deepEqual(h.log.recent(0, 80).filter((e) => e.kind === 'say').map((e) => [e.agent, e.channel, e.to, e.text]), [['work', 'whisper', 'Steve', '东西放你箱子里了']])
     assert.deepEqual(h.chatLog.recent().lines.filter((l) => l.kind === 'whispered').map((l) => [l.to, l.text]), [['Steve', '东西放你箱子里了']])
   })
@@ -582,7 +672,7 @@ describe('程序 return 的值和一个工具结果一样长', () => {
     assert.ok(shown, cut.content)
     assert.equal(shown[2]!.length, Number(shown[1]))
     assert.ok(Number(shown[1]) > 500 && cut.content.length <= 1000, `${shown[1]} shown, ${cut.content.length} in all`)
-    // 设置是现问的：调回去马上生效，不用重启
+    // Settings are asked for each time: changed back, it takes effect at once without a restart
     h.settings.toolResultMaxChars = 6000
     assert.match((await modelCalls(h, 'run_program', { code })).content, /\nReturned: x{5000}$/)
   })

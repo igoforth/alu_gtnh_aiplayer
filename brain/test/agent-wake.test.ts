@@ -48,7 +48,7 @@ describe('唤醒策略：聊天', () => {
     const old = state({ lastExchange: new Map([['steve', NOW - 61_000]]) })
     assert.equal(decideWake(chat('Steve', '再往左一点'), policy(), recent).reason, 'conversation')
     assert.equal(wakes(chat('Steve', '再往左一点'), policy(), old), false)
-    // 窗口只对那个玩家有效
+    // The window applies only to that player
     assert.equal(wakes(chat('Bob', '再往左一点'), policy(), recent), false)
   })
 
@@ -81,7 +81,7 @@ describe('唤醒策略：两个 bot 不互相叫醒', () => {
     assert.equal(decideWake(whisper('Bob', { isBot: true }), policy(), state()).reason, 'other_bot')
     assert.equal(decideWake(whisper('alu'), policy(), state()).reason, 'other_bot')
     assert.equal(wakes(whisper('Steve')), true)
-    // 身体在私聊里写明了是不是 bot，大脑照着记下
+    // The body states in a whisper whether the sender is a bot, and the brain records it
     const ev = fromBridgeEvent({ event: 'whisper', data: { bot: 'Alu', from: 'Bob', message: '在吗', isBot: true } } as never, 'Alu', NOW)
     assert.equal(ev?.type === 'whisper' && ev.isBot, true)
   })
@@ -93,7 +93,7 @@ describe('唤醒策略：其他事件', () => {
     assert.equal(wakes({ type: 'panel_command', time: NOW, text: '回家' }), true)
     assert.equal(wakes({ type: 'reminder', time: NOW, note: '看看炉子' }), true)
     assert.equal(wakes({ type: 'death', time: NOW, cause: 'fell' }), true)
-    // 面板指令在 bot 不在线时也触发（主人可能只是想问点什么）
+    // Commands from the panel trigger even when the bot isn't online (the owner may just want to ask something)
     assert.equal(wakes({ type: 'panel_command', time: NOW, text: '在吗' }, policy(), state({ botOnline: false })), true)
   })
 
@@ -107,11 +107,11 @@ describe('唤醒策略：其他事件', () => {
     const canceled: AgentEvent = { type: 'task_ended', time: NOW, task: { id: 't1', type: 'goto', state: 'canceled' } }
     const failed: AgentEvent = { type: 'task_ended', time: NOW, task: { id: 't1', type: 'goto', state: 'failed' } }
     assert.equal(decideWake(canceled, policy(), state({ canceledBySelf: true })).reason, 'self_canceled')
-    // “自己取消的”只对被取消的任务有意义：失败和完成照常触发
+    // "Cancelled it itself" only means something for cancelled tasks: failing and finishing trigger as usual
     assert.equal(wakes(failed, policy(), state({ canceledBySelf: true })), true)
     assert.equal(wakes(failed, policy(), state({ failureStreak: 5 })), true)
     assert.equal(decideWake(failed, policy(), state({ failureStreak: 6 })).reason, 'failure_streak')
-    // 成功的任务不受失败次数影响
+    // Successful tasks aren't affected by the number of failures
     assert.equal(wakes({ type: 'task_ended', time: NOW, task: { id: 't2', type: 'goto', state: 'done' } }, policy(), state({ failureStreak: 9 })), true)
   })
 

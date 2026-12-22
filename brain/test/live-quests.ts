@@ -1,18 +1,26 @@
-// 对着测试服联调意见簿 f23 那件事：它拿着任务书打不开界面，交不了要收走东西的子任务、打不了勾、领不了奖。
-// 走的是大脑的工具（open_screen、get_quest、quest_book、find_quests），和模型用的一样；身体替它做任务书客户端的那一半。
-// 模拟模型服务按脚本回应干活线：每一步看了上一步的结果再定下一步，对话线只传话。大脑是真启动的进程（src/main.ts），
-// 连这一份检出的测试服（live-brain.ts），用本地的中文任务书资料。
+// Checks feedback entry f23 against the test server: holding the quest book it couldn't open the GUI, couldn't hand
+// in tasks that take the items, tick checkboxes or claim rewards.
+// It goes through the brain's tools (open_screen, get_quest, quest_book, find_quests), just as the model uses them;
+// the body does the quest book client's half for it.
+// The mock model service answers the work line by script: each step looks at the previous result before deciding, and
+// the talk line only relays. The brain is a really started process (src/main.ts)
+// connected to this checkout's test server (live-brain.ts), with the local Chinese quest book data.
 //
 //   LIVE_PANEL_PORT=… LIVE_LLM_PORT=… node test/live-quests.ts [--transcript /tmp/quests-model.txt]
 //
-// 走一遍：
-//   1. 拿着任务书 open_screen：说清这个界面只在客户端里画，不空等。
-//   2. “木棍与石头”（2）：身上 9 个沙砾、7 个原木；get_quest 看自己的，提交（收走 2 个原木），等任务书标完成，领奖（火把、硬币）。
-//   3. 勾选框：“蘑菇岛？”（72a）打勾，等它标完成；“准备出发！”（f）还锁着，打勾照收、写明解锁后算。
-//   4. 挑一样的奖励：“GT6 型导线和线缆”（47b，奖励在任务书里存的编号是 1、3、4，不连着）先打勾，不带 choice 领奖按不了、
-//      列出选项，再带 choice 2 领到 8 个橡胶浆。
-// 前提：测试服在运行。脚本自己让 bot 上线、用 rcon 把它的任务进度清掉（bq_admin reset all）、给它东西、
-// 把 43（47b 的前置）直接标成完成。不属于 npm test；不使用任何真实的模型接口。
+// One run:
+//   1. open_screen with the quest book in hand: it says clearly that this GUI is drawn only in the client and doesn't
+//      wait for nothing.
+//   2. "木棍与石头" (sticks and stones, 2): carrying 9 gravel and 7 logs; get_quest shows its own, submit (which takes 2
+//      logs), wait for the quest book to mark it complete, claim the reward (torches, coins).
+//   3. Checkboxes: tick "蘑菇岛？" (mushroom island, 72a) and wait for it to be marked complete; "准备出发！" (ready to go, f)
+//      is still locked, the tick is accepted, and it says that it counts once unlocked.
+//   4. Choosing a reward: "GT6 型导线和线缆" (GT6 style wires and cables, 47b, whose rewards are stored in the quest book
+//      under the numbers 1, 3 and 4, not consecutive) is ticked first; claiming without choice can't be pressed
+//      and lists the options; with choice 2 it gets 8 rubber sap.
+// Requirement: the test server is running. The script brings the bot online itself, clears its quest progress with
+// rcon (bq_admin reset all), gives it items
+// and marks 43 (the prerequisite of 47b) complete directly. Not part of npm test; no real model API is used.
 
 import fs from 'node:fs'
 import os from 'node:os'
@@ -30,7 +38,10 @@ const LLM_PORT = Number(process.env.LIVE_LLM_PORT ?? 25610)
 const ARGS = process.argv.slice(2)
 const TRANSCRIPT = ARGS.includes('--transcript') ? ARGS[ARGS.indexOf('--transcript') + 1] : undefined
 
-/** bq_admin 认的任务 id：UUID 的 16 个字节的 base64（URL 安全）。老任务的 UUID 是 00000000-0000-0000-0000-<十六进制数>。 */
+/**
+ * The quest id bq_admin accepts: the 16 bytes of the UUID in base64 (URL safe). The UUID of an old quest is
+ * 00000000-0000-0000-0000-<hexadecimal number>.
+ */
 function bqId(short: string): string {
   const hex = short.length <= 12 ? `${'0'.repeat(20)}${short.padStart(12, '0')}` : short.replace(/-/g, '')
   return Buffer.from(hex, 'hex').toString('base64url')
@@ -50,7 +61,8 @@ async function main(): Promise<number> {
   if (!(await game.botStatus(BOT).catch(() => ({ online: false }))).online) await game.botSpawn({ name: BOT })
   await game.taskCancel(BOT)
 
-  // ── 夹具：进度清零；身上一本任务书、9 个沙砾、7 个原木；8 个泥土让“你的第一个夜晚”（0）自己完成，2 就解锁了 ──
+  // ── The fixture: progress cleared; carrying a quest book, 9 gravel and 7 logs; 8 dirt complete "你的第一个夜晚" (your
+  // first night, 0) by itself, which unlocks 2 ──
   say((await rcon(`bq_admin reset all ${BOT}`)).out)
   for (const id of ['questbook:ItemQuestBook', 'minecraft:gravel', 'minecraft:log', 'minecraft:dirt', 'minecraft:torch', 'dreamcraft:CoinSurvivor', 'gregtech:gt.metaitem.01']) await rcon(`clear ${BOT} ${id}`)
   say((await rcon(`give ${BOT} questbook:ItemQuestBook 1`)).out)
@@ -58,7 +70,9 @@ async function main(): Promise<number> {
   say((await rcon(`give ${BOT} minecraft:log 7`)).out)
   await sleep(1500)
   say((await rcon(`give ${BOT} minecraft:dirt 8`)).out)
-  // 刚上线的玩家，任务书要过一会儿（最多 10 秒）才把没前置的任务算进“在做的”；在那之前背包变了它不看。背包再变一下它就看了
+  // For a player who just came online the quest book takes a while (at most 10 seconds) to count quests without
+  // prerequisites as "in progress", and until then it doesn't look when the inventory changes. Another change makes
+  // it look
   await until(
     '“你的第一个夜晚”（0）自己完成了',
     async () => {
@@ -71,7 +85,7 @@ async function main(): Promise<number> {
   )
   say((await rcon(`bq_admin complete ${bqId('43')} ${BOT}`)).out)
 
-  // ── 模拟模型和大脑 ──
+  // ── Mock model and brain ──
   const llm = new MockLlm()
   llm.fallback = (req) => (Array.isArray(req.body?.tools) && req.body.tools.length > 0 ? { text: '' } : { text: '（联调脚本的摘要）' })
   await llm.start(LLM_PORT)
@@ -109,7 +123,10 @@ async function main(): Promise<number> {
     return m
   }
   const call = (name: string, input: unknown): MockReply => ({ toolCalls: [{ name, input }] })
-  /** 交完、打完勾：任务书 4 秒内标完成就照实说标了，没标也照实说；两种都是真话，记下是哪一种。 */
+  /**
+   * Handed in and ticked: when the quest book marks it complete within 4 seconds, it says so truthfully, and when it
+   * doesn't, that too; both are true, and which one it was is noted.
+   */
   const settled = (seen: string, quest: string): void => {
     const m = /the quest book marked the quest (complete, reward unclaimed|complete) ([\d.]+) s later|had not marked the quest complete within/.exec(seen)
     if (!m) throw new Error(`${quest}：没说任务书标没标完成；看到的是 ${seen.slice(0, 600)}`)
@@ -129,7 +146,8 @@ async function main(): Promise<number> {
     }),
     step((seen) => {
       expect(seen, /^Handed in \(taken from your inventory\): 2× minecraft:log/m, '交掉了 2 个原木')
-      // 不收走的那个子任务，背包一变任务书就自己数（夹具里背包变过），也可能是这一下数到的
+      // The task that doesn't take the items is counted by the quest book itself as soon as the inventory changes
+      // (which the fixture did), or it may be this very press that counted it
       expect(seen, /^- task 1 \(retrieval\): done( \(was not done\))?; 9\/9, 5\/5( \(was 0\/9, 0\/5\))?$/m, '第一个子任务数到了')
       expect(seen, /^- task 2 \(retrieval\): done \(was not done\); 2\/2 \(was 0\/2\)$/m, '第二个子任务交上了')
       settled(seen, '木棍与石头（提交）')

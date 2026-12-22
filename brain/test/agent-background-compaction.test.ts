@@ -1,5 +1,8 @@
-// 交接记录在后台写（limits.backgroundCompaction，默认开）：一轮结束时过了阈值就拍一张快照在后台写，这条线照常接下一轮；
-// 写回来以后在下一轮开始之前换进去（不在一轮中途换，以免打断提示词缓存）——写回来的记录 + 快照里没换掉的轮 + 这期间新记进历史的轮。
+// The handoff note is written in the background (limits.backgroundCompaction, on by default): past the threshold at
+// the end of a turn, a snapshot is taken and written up in the background while the line goes on taking turns;
+// once it has returned it is swapped in before the next turn starts (never in the middle of a turn, which would break
+// the prompt cache): the returned note + the turns of the snapshot that weren't replaced + the turns recorded in the
+// history meanwhile.
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -15,8 +18,9 @@ import type { AgentHarness } from './agent-harness.ts'
 import { sleep, waitFor } from './helpers.ts'
 
 /**
- * 一条线的假模型：一轮里的调用（带工具）照脚本回，脚本用完回一段 pad 个字的话（让历史一轮轮长起来）；
- * 写交接记录的调用（不带工具）交给 writer，测试自己定它什么时候回、回什么。
+ * The fake model of one line: calls within a turn (with tools) answer by script, and once the script is used up with
+ * a text of pad characters (so the history grows turn by turn);
+ * calls that write a handoff note (without tools) go to writer, and the test decides when it answers and with what.
  */
 class SplitLlm extends ScriptedLlm {
   readonly writes: GenerateRequest[] = []
@@ -35,7 +39,10 @@ class SplitLlm extends ScriptedLlm {
   }
 }
 
-/** 拦着的写手：open 之前不回，open 时给了错误就抛它；请求被中止时像真的客户端一样抛 aborted。signals 是它收到的请求带的信号。 */
+/**
+ * A writer that is held back: it doesn't answer before open, throws the error if open was given one, and throws
+ * aborted like a real client when the request is aborted. signals are the signals of the requests it received.
+ */
 function held(text = '<summary>后台写的记录</summary>') {
   let open!: (failure?: Error) => void
   const opened = new Promise<Error | undefined>((resolve) => (open = resolve))
@@ -53,7 +60,7 @@ function held(text = '<summary>后台写的记录</summary>') {
 
 const NAME: Record<LineName, string> = { talk: '对话线', work: '干活线' }
 
-/** 叫醒这条线的一件事：对话线是 Steve 说话，干活线是对话线交来的事。 */
+/** Something that wakes this line: for the talk line Steve speaking, for the work line a job from the talk line. */
 function event(line: LineName, n: number) {
   return line === 'talk' ? chat('Steve', `Alu 第 ${n} 句`) : told(`做第 ${n} 件`)
 }
@@ -64,14 +71,15 @@ function lineOf(h: AgentHarness, line: LineName): { llm: SplitLlm; history: Hist
 
 type SplitHarness = AgentHarness & { llm: SplitLlm; talk: SplitLlm }
 
-/** 两条线都用 SplitLlm、阈值先放得很高的一套。now：大脑的钟。 */
+/** A setup where both lines use SplitLlm and the threshold starts out very high. now: the brain's clock. */
 function harness(now?: () => number): SplitHarness {
   return makeAgent({ llm: new SplitLlm(), talk: new SplitLlm(), settings: { historyTokenThreshold: 1_000_000 }, ...(now ? { now } : {}) }) as SplitHarness
 }
 
 /**
- * 先在阈值很高时跑五轮，再把这条线的阈值定在“现在的上下文”上，然后第六轮：它结束时过了线，开始在后台写（写手拦着）。
- * 返回快照里各轮的编号、阈值和拦着的写手。
+ * First runs five turns with a very high threshold, then sets this line's threshold to "the current context", then a
+ * sixth turn: at its end the line is crossed and writing starts in the background (the writer is held back).
+ * Returns the ids of the turns in the snapshot, the threshold, and the held writer.
  */
 async function startWriting(h: AgentHarness, line: LineName, pen = held()): Promise<{ snapshot: number[]; threshold: number; pen: ReturnType<typeof held> }> {
   const { llm, history, settings } = lineOf(h, line)
@@ -87,7 +95,7 @@ async function startWriting(h: AgentHarness, line: LineName, pen = held()): Prom
   return { snapshot: history.get().turns.map((t) => t.id), threshold: settings.historyTokenThreshold, pen }
 }
 
-/** 这条线又跑完一轮（后台还在写，不能用 whenIdle）。 */
+/** This line finishes another turn (whenIdle can't be used while the background is still writing). */
 async function oneTurn(h: AgentHarness, line: LineName, n: number): Promise<void> {
   const { history } = lineOf(h, line)
   const before = history.get().turns.length
@@ -95,7 +103,7 @@ async function oneTurn(h: AgentHarness, line: LineName, n: number): Promise<void
   await waitFor(`turn ${n} of the ${line} line to end`, () => history.get().turns.length === before + 1 && !h.agent.statusOf(line).busy)
 }
 
-/** 活动日志里这条线的 info、error 的正文。 */
+/** The text of this line's info and error entries in the activity log. */
 function logOf(h: AgentHarness, line: LineName): string[] {
   return h.log
     .recent(0, 1000)
@@ -103,12 +111,12 @@ function logOf(h: AgentHarness, line: LineName): string[] {
     .map((e) => e.text)
 }
 
-/** 一条消息的全部文字。 */
+/** All text of a message. */
 function textOf(m: Message | undefined): string {
   return (m?.content ?? []).map((p) => (p.type === 'text' ? p.text : '')).join('')
 }
 
-/** 一轮里的调用（带工具的那些）。 */
+/** The calls within turns (those with tools). */
 const turnCalls = (llm: SplitLlm): GenerateRequest[] => llm.requests.filter((r) => r.tools.length > 0)
 
 describe('在后台写交接记录', () => {
@@ -121,7 +129,8 @@ describe('在后台写交接记录', () => {
       const { snapshot, pen } = await startWriting(h, line)
       const upTo = snapshot[snapshot.length - 1]!
 
-      // 写的是快照里较早的几轮，最近那一段不写；状态里看得到写的是哪几轮、快照到第几轮、什么时候开始的
+      // The earlier turns of the snapshot are being written up, not the most recent stretch; the state shows which
+      // turns, up to which turn the snapshot goes, and when it started
       const writing = h.agent.state(line).compacting!
       assert.ok(writing, 'the state shows the record being written')
       assert.deepEqual([writing.from, writing.upTo], [snapshot[0], upTo])
@@ -131,14 +140,15 @@ describe('在后台写交接记录', () => {
       assert.equal(begun.length, 1)
       assert.match(begun[0]!, new RegExp(`^历史超过了阈值（上下文约 \\d+ token）：开始在后台把较早的 ${writing.turns} 轮（第 ${writing.from} 轮到第 ${writing.to} 轮）写成交接记录，这条线照常接着跑。写回来以后在下一轮开始之前换进去，第 ${upTo} 轮以后的轮原样接在后面。$`))
 
-      // 写的这段时间里这条线接着跑了两轮（不再等它写完）；一条线同时只写一份
+      // While it was writing, the line ran two more turns (no longer waiting for it to finish); a line writes only
+      // one at a time
       llm.pad = 100
       await oneTurn(h, line, 7)
       await oneTurn(h, line, 8)
       assert.equal(llm.writes.length, 1)
       assert.ok(h.agent.state(line).compacting)
       assert.equal(h.agent.state(line).compacting!.waiting, undefined)
-      // 这两轮看到的还是原来的历史：最前面没有交接记录
+      // These two turns still saw the original history: no handoff note at the front
       for (const req of turnCalls(llm).slice(-2)) assert.equal(textOf(req.messages[0]).startsWith('[更早经历的交接记录'), false)
       const newer = history.get().turns.filter((turn) => turn.id > upTo)
       assert.equal(newer.length, 2)
@@ -149,10 +159,10 @@ describe('在后台写交接记录', () => {
       const after = history.get()
       assert.equal(after.summary, '后台写的记录')
       assert.deepEqual(after.summaryOf, { from: writing.from, to: writing.to, turns: writing.turns })
-      // 快照里没换掉的轮，接着这期间新的两轮：按顺序，不重不漏
+      // The turns of the snapshot that weren't replaced, then the two new ones: in order, none repeated or missing
       const kept = snapshot.filter((id) => id > writing.to)
       assert.deepEqual(after.turns.map((turn) => turn.id), [...kept, ...newer.map((turn) => turn.id)])
-      // 新的两轮一个字节都没变
+      // Not a byte of the two new turns changed
       assert.equal(JSON.stringify(after.turns.slice(-2)), newerBytes)
       assertToolPairs(after.turns.flatMap((turn) => turn.messages))
       assert.equal(h.agent.state(line).compacting, undefined)
@@ -160,7 +170,8 @@ describe('在后台写交接记录', () => {
       assert.equal(swapped.length, 1)
       assert.match(swapped[0]!, new RegExp(`^这份交接记录是在后台写的：从开始写到换进去 \\d+ 秒，这期间这条线照常跑了 2 轮；换进去时把这期间新记进历史的 2 轮（第 ${newer[0]!.id} 轮到第 ${newer[1]!.id} 轮）原样接在了后面。$`))
 
-      // 下一轮发给模型的：最前面是这份记录，开头写明写到第几轮为止、后面的轮比它新
+      // What the next turn sends to the model: the note is at the front, opening with up to which turn it goes and
+      // that the turns after it are newer
       h.agent.handleEvent(event(line, 9))
       await h.agent.whenIdle()
       const sent = turnCalls(llm).at(-1)!.messages
@@ -180,7 +191,8 @@ describe('在后台写交接记录', () => {
     const upTo = snapshot[snapshot.length - 1]!
     const writing = h.agent.state('work').compacting!
     h.llm.pad = 100
-    // 第一步时放写手回去并等后台任务完成（此刻本轮还在进行中）：第二步仍用旧前缀和本轮的 thinking 块
+    // In the first step the writer is let go and the background task awaited (this turn is still running): the second
+    // step still uses the old prefix and this turn's thinking block
     h.llm.enqueue(async () => {
       pen.open()
       await sleep(50)
@@ -202,12 +214,13 @@ describe('在后台写交接记录', () => {
     const [first, second] = turnCalls(h.llm).slice(-2)
     assert.equal(textOf(first!.messages[0]).startsWith('[更早经历的交接记录'), false)
     assert.equal(textOf(second!.messages[0]).startsWith('[更早经历的交接记录'), false)
-    // 这一轮自己的前缀和 thinking 块都原样留着
+    // This turn's own prefix and thinking block are kept as they were
     assert.deepEqual(second!.messages.slice(0, first!.messages.length), first!.messages)
     assert.ok(second!.messages.at(-2)!.content.some((p) => p.type === 'tool_call' && p.name === 'get_status'))
     assert.equal(second!.messages.at(-2)!.content.some((p) => p.type === 'opaque'), true)
     assertToolPairs(second!.messages)
-    // 本轮结束时换进去了：记录 + 没换掉的轮 + 这一轮（因前缀已换，它里面的 thinking 块已被清掉）
+    // Swapped in when this turn ended: note + the turns that weren't replaced + this turn (its thinking block was
+    // cleared, since the prefix changed)
     assert.equal(h.agent.state('work').compacting, undefined)
     const after = h.history.get()
     const thisTurn = after.turns.at(-1)!
@@ -221,7 +234,7 @@ describe('在后台写交接记录', () => {
       logOf(h, 'work').some((text) => new RegExp(`^这份交接记录是在后台写的：从开始写到换进去 \\d+ 秒，这期间这条线照常跑了 1 轮；换进去时把这期间新记进历史的 1 轮（第 ${thisTurn.id} 轮）原样接在了后面。$`).test(text)),
       logOf(h, 'work').join('\n'),
     )
-    // 下一轮才看到新的交接记录
+    // Only the next turn sees the new handoff note
     h.agent.handleEvent(told('再看一眼'))
     await h.agent.whenIdle()
     const nextReq = turnCalls(h.llm).at(-1)!
@@ -232,9 +245,10 @@ describe('在后台写交接记录', () => {
     const h = harness()
     t.onTestFinished(h.cleanup)
     const { pen } = await startWriting(h, 'work')
-    // 一条线同时只写一份：面板上真压回 busy
+    // A line writes only one at a time: a real compaction from the panel answers busy
     assert.deepEqual(await h.agent.compactNow('work', {}), { ok: false, reason: 'busy', message: '干活线后台正在写一份交接记录，等它回来再压（或者带 dryRun 只试不存）' })
-    // 面板上清空历史（POST /api/history/clear 就是这么做的），之后又跑了一轮
+    // The history is cleared on the panel (which is what POST /api/history/clear does), and another turn runs after
+    // that
     h.history.clear()
     h.llm.pad = 100
     await oneTurn(h, 'work', 7)
@@ -251,23 +265,23 @@ describe('在后台写交接记录', () => {
     const h = harness()
     t.onTestFinished(h.cleanup)
     const { threshold, pen } = await startWriting(h, 'work')
-    // 这一轮写了很长一段：一下子过了阈值的 1.5 倍
+    // This turn wrote a very long text: past 1.5 times the threshold at once
     h.llm.enqueue(reply(`很长。${'话'.repeat(Math.round(threshold * 1.4))}`))
     h.agent.handleEvent(told('做第 7 件'))
     await waitFor('the line waits for the record', () => logOf(h, 'work').some((text) => text.endsWith('这条线等它回来再接下一轮。')))
     const waiting = logOf(h, 'work').find((text) => text.endsWith('这条线等它回来再接下一轮。'))!
     assert.match(waiting, new RegExp(`^上下文约 \\d+ token，超过了阈值的 1\\.5 倍（${Math.round(threshold * 1.5)} token），后台那份交接记录还没写完：这条线等它回来再接下一轮。$`))
     assert.ok(Number(/上下文约 (\d+) token/.exec(waiting)![1]) > threshold * 1.5)
-    // 状态里：没有在跑的一轮，但后台那份写着、这条线在等它
+    // In the state: no turn is running, but the background one is being written and this line is waiting for it
     assert.deepEqual([h.agent.state('work').turn, h.agent.state('work').compacting?.waiting], [null, true])
-    // 这时它还占着这条线：又来的事排着，不开新的一轮
+    // It still occupies the line: what arrives now queues, and no new turn starts
     const asked = turnCalls(h.llm).length
     h.agent.handleEvent(told('做第 8 件'))
     await sleep(100)
     assert.deepEqual([h.agent.statusOf('work').busy, h.agent.statusOf('work').pending, turnCalls(h.llm).length], [true, 1, asked])
     pen.open()
     await h.agent.whenIdle()
-    // 写回来、换进去以后才接第 8 件
+    // Only once it has returned and been swapped in is the 8th job taken up
     assert.equal(h.history.get().summary, '后台写的记录')
     assert.ok(turnCalls(h.llm).length > asked)
     assert.ok(textOf(turnCalls(h.llm)[asked]!.messages[0]).startsWith('[更早经历的交接记录'))
@@ -289,7 +303,7 @@ describe('在后台写交接记录', () => {
     h.agent.handleEvent(told('做第 6 件'))
     await waitFor('the record is being written', () => h.llm.writes.length === 1)
     assert.ok(logOf(h, 'work').some((text) => new RegExp(`^上下文约 \\d+ token，超过了阈值的 1\\.5 倍（${Math.round(threshold * 1.5)} token），后台没有在写的交接记录：就地压，写完再接下一轮。$`).test(text)))
-    // 占着这条线：又来的事排着；状态里不是“后台在写”
+    // The line is occupied: what arrives now queues; the state doesn't say "writing in the background"
     const asked = turnCalls(h.llm).length
     h.agent.handleEvent(told('做第 7 件'))
     await sleep(100)
@@ -314,14 +328,15 @@ describe('在后台写交接记录', () => {
       failed.map((e) => e.text.replace(/\d+ (字符|秒)/g, 'N $1')),
       ['后台写的交接记录没写成：model is down（写它调了 1 次模型、给它看了 N 字符、等了 N 秒）。历史没动，没有丢掉任何一轮；5 分钟以后再在后台试，在那之前上下文超过阈值的 1.5 倍就就地压。'],
     )
-    // 四分钟以后的一轮结束时还超阈值，但还没到再试的时候：不写
+    // A turn four minutes later still ends above the threshold, but it isn't time to try again yet: nothing is
+    // written
     h.llm.pad = 100
     later = 4 * 60_000
     h.agent.handleEvent(told('做第 7 件'))
     await h.agent.whenIdle()
     assert.equal(h.llm.writes.length, 1)
     assert.equal(h.history.get().summary, '')
-    // 过了五分钟：这一轮结束时再在后台写，这次写成了
+    // Five minutes have passed: at the end of this turn it writes in the background again, and this time it works
     later = 5 * 60_000 + 1000
     h.llm.writer = async () => reply('<summary>第二次写成的记录</summary>')
     h.agent.handleEvent(told('做第 8 件'))
@@ -346,9 +361,9 @@ describe('在后台写交接记录', () => {
     const at = log.indexOf('模型说上下文太长，先压缩历史再试一次。')
     assert.ok(at >= 0 && log[at + 1] === '后台正在写的那份交接记录停掉了：模型说上下文太长，改成就地压。', log.join('\n'))
     assert.equal(log.some((text) => text.startsWith('这份交接记录是在后台写的')), false)
-    // 被中止的那次调用在日志里照实写
+    // The aborted call is truthfully in the log
     assert.ok(h.log.recent(0, 1000).some((e) => e.kind === 'model_call' && e.call?.state === 'failed' && e.call.error === '后台写的这份交接记录停掉了（大脑在停，或者模型说上下文太长、改成了就地压）'))
-    // 那份后台的自己收完尾，也不会再换进去
+    // The background one finishes on its own and isn't swapped in any more
     await sleep(50)
     assert.equal(h.history.get().summary, '强制压出来的记录')
   })

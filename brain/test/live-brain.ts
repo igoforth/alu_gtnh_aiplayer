@@ -1,6 +1,9 @@
-// 对着测试服联调的脚本（live-testserver.ts、live-wear.ts）共用的几样：测试服的 bridge 在哪、等一件事发生、发 rcon、
-// 起一个真的大脑进程（数据目录是临时的，面板端口由系统分配）并登录它的面板、从模型请求里读出它最后看到的内容。
-// 都不属于 npm test：它们要真的游戏服务器。只连测试服：正式服的端口写死在 ports.ts 里，一律拒绝。
+// Shared by the scripts that work against the test server (live-testserver.ts, live-wear.ts): where the test server's
+// bridge is, waiting for something to happen, sending rcon commands,
+// starting a real brain process (with a temporary data directory and a panel port assigned by the system) and logging
+// in to its panel, and reading from model requests what it saw last.
+// None of this is part of npm test: it needs the real game server. Only the test server is connected to: production's
+// ports are hard-coded in ports.ts and always refused.
 
 import { execFile, spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
@@ -13,7 +16,10 @@ import { RESERVED_PORTS } from './ports.ts'
 export const BRAIN_ROOT = path.resolve(import.meta.dirname, '..')
 export const REPO_ROOT = path.resolve(BRAIN_ROOT, '..')
 
-/** 环境变量里的，或者 tools/local.env 里的同名一行（另一份检出、git worktree 有自己的测试服，见 tools/testserver）。 */
+/**
+ * From the environment variable, or the line of the same name in tools/local.env (another checkout or git worktree
+ * has a test server of its own, see tools/testserver).
+ */
 function localSetting(key: string): string | undefined {
   let value = process.env[key]
   if (!value) {
@@ -21,13 +27,13 @@ function localSetting(key: string): string | undefined {
       const line = fs.readFileSync(path.join(REPO_ROOT, 'tools', 'local.env'), 'utf8').split('\n').find((l) => l.startsWith(`${key}=`))
       value = line?.slice(line.indexOf('=') + 1).trim().replace(/^"|"$/g, '')
     } catch {
-      // 没有 local.env：用默认的
+      // No local.env: use the default
     }
   }
   return value || undefined
 }
 
-/** 测试服的 bridge 端口：AIPLAYER_TEST_BRIDGE_PORT（见 localSetting），都没有就是 25591。 */
+/** The test server's bridge port: AIPLAYER_TEST_BRIDGE_PORT (see localSetting), otherwise 25591. */
 function testserverBridgePort(): number {
   const value = localSetting('AIPLAYER_TEST_BRIDGE_PORT')
   const port = Number(value || 25591)
@@ -73,12 +79,18 @@ export function run(cmd: string, args: string[], timeoutMs: number): Promise<{ c
   })
 }
 
-/** tools/testserver rcon：它自己从 tools/local.env 读这一份检出的测试服的端口。一条指令起一个进程，不要同时发好几条。 */
+/**
+ * tools/testserver rcon: it reads the port of this checkout's test server from tools/local.env itself. Each command
+ * starts a process, so don't send several at the same time.
+ */
 export const rcon = (command: string) => run(path.join(REPO_ROOT, 'tools', 'testserver'), ['rcon', command], 15_000)
 
 /**
- * 一条一直开着的 rcon 连接，指令一条接一条发：摆场景要发几百条 setblock 时用它。同时开好几个 rcon 连接会被服务器断掉、回答也会串
- * （实测 24 个并发，两个 connection closed，别的回答里夹着别人的）。端口是 AIPLAYER_TEST_RCON_PORT（默认 25576），口令在 testserver/.rcon-password。
+ * One rcon connection that stays open and sends commands one after another: for setting up a scene, which takes
+ * hundreds of setblock commands. With several rcon connections open at once the server drops some and mixes up
+ * answers
+ * (measured with 24 at once: two were "connection closed", and other answers contained someone else's). The port is
+ * AIPLAYER_TEST_RCON_PORT (25576 by default), the password is in testserver/.rcon-password.
  */
 export async function openRcon(): Promise<{ send(command: string): Promise<string>; close(): void }> {
   const port = Number(localSetting('AIPLAYER_TEST_RCON_PORT') ?? 25576)
@@ -118,7 +130,7 @@ export async function openRcon(): Promise<{ send(command: string): Promise<strin
   }
 }
 
-// ── 模拟模型：从请求里取出“最后给模型看的内容”，两种线格式都认 ──
+// ── Mock model: takes "what the model was shown last" from a request, in both wire formats ──
 
 export function lastTurnText(req: RecordedLlmRequest): string {
   const messages: any[] = Array.isArray(req.body?.messages) ? req.body.messages : []
@@ -138,7 +150,7 @@ export function lastTurnText(req: RecordedLlmRequest): string {
 
 export type Step = MockReply | ((text: string, req: RecordedLlmRequest) => MockReply)
 
-// ── 大脑进程 ──
+// ── The brain process ──
 
 export interface Brain {
   child: ChildProcess
@@ -148,7 +160,7 @@ export interface Brain {
   call: (method: string, route: string, body?: unknown) => Promise<any>
 }
 
-/** panelPort 不给就由系统分配（只听 127.0.0.1）。 */
+/** Without panelPort the system assigns one (listening only on 127.0.0.1). */
 export async function startBrain(dataDir: string, password?: string, panelPort = 0): Promise<Brain> {
   const env = { ...process.env }
   delete env.NODE_USE_ENV_PROXY

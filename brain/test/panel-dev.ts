@@ -1,20 +1,31 @@
-// 看面板用的一整套假环境（不连真的游戏，不用真的模型）：
-//   模拟身体（mock-bridge，身上带一背包真实物品 id 的东西）← 真的大脑（子进程，src/main.ts）← 一层代理 ← 浏览器
+// A whole fake environment for looking at the panel (without the real game or a real model):
+//   mock body (mock-bridge, carrying an inventory of items with real ids) ← the real brain (a child process,
+//   src/main.ts) ← a proxy ← the browser
 //
-//   node test/panel-dev.ts [--shape fake|real] [--lines 1|2] [--scene idle|thinking|tools|routine|outage|picture|waiting] [--sample <活动日志.jsonl>]
+//   node test/panel-dev.ts [--shape fake|real] [--lines 1|2] [--scene
+//   idle|thinking|tools|routine|outage|picture|waiting] [--sample <activity log.jsonl>]
 //
-// 代理（127.0.0.1:28771）把请求原样转给大脑的面板（127.0.0.1:28772），只有“它在干什么”这几个接口可以由这里顶替：
-//   --shape real    什么都不顶替：看到的就是大脑真实给的（模型是模拟的，只认得“平”“跟”“停”“看看”几个字）。
-//   --shape fake    （默认）/api/status、/api/log、/api/events、/api/runs、/api/runs/records 由这里给，形状和大脑给的一样
-//                   （docs/BRAIN_SPEC.md 的“面板的数据接口”）。这样可以把“正在想第 3 步”“例程跑到一半”这些一闪而过的时刻摆住了看。
-//                   时间线是把样本日志（--sample，旧形状：没有 model_call，例程每一步各两条）转成新形状得来的，后面接一段照 --scene 摆的“现在”。
-//   --lines 2       假数据里把一条线换成“对话”“干活”两条线（docs/TALK_WORK.md，后端还没实现）：各有各的模型状态，日志条目带 agent。
-// 换场景不用重启：POST /__dev/scene {"name":"routine"}；GET /__dev 看现在的设置和面板口令。
-// 游戏断开：POST /__dev/bridge {"up":false}，连回来 {"up":true}。
-//   --blueprints <目录>  把这个目录里的 .schematic 文件放进模拟身体的图纸里（只读它们，照真身体的读法）。
+// The proxy (127.0.0.1:28771) passes requests on to the brain's panel (127.0.0.1:28772) unchanged; only the endpoints
+// about "what it is doing" can be answered from here instead:
+//   --shape real    nothing is replaced: what is shown is what the brain really gives (the model is a mock that only
+//   knows a few words).
+//   --shape fake    (default) /api/status, /api/log, /api/events, /api/runs and /api/runs/records are given from
+//   here, in the same shape as the brain's
+//                   ("The panel's data API" in docs/BRAIN_SPEC.en.md). That way moments that pass in a flash, like
+//                   "thinking about step 3" or "in the middle of a routine", can be held still and looked at.
+//                   The timeline is a sample log (--sample, in a shape without model_call and with two entries per
+//                   routine step) converted to the current one, followed by a "now" arranged by --scene.
+//   --lines 2       in the fake data the single line becomes two, talk and work (docs/TALK_WORK.en.md): each has a
+//   model state of its own, and log entries have agent.
+// Changing the scene needs no restart: POST /__dev/scene {"name":"routine"}; GET /__dev shows the current settings
+// and the panel password.
+// Disconnecting the game: POST /__dev/bridge {"up":false}, connecting it again {"up":true}.
+//   --blueprints <directory>  puts the .schematic files of this directory into the mock body's blueprints (only reads
+//   them, the way the real body does).
 //
-// 端口只用留给模拟服务的那些（见 ports.ts）：身体 25610，模型 25611，大脑面板 28772，代理 28771。
-// 另一个检出（worktree）用自己的端口段：--bridge-port、--llm-port、--brain-port、--port。
+// Only ports reserved for mock services are used (see ports.ts): body 25610, model 25611, the brain's panel 28772,
+// proxy 28771.
+// Another checkout (worktree) uses a port range of its own: --bridge-port, --llm-port, --brain-port, --port.
 
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -45,11 +56,11 @@ const BLUEPRINTS = arg('blueprints', '')
 const TOKEN = 'mock-token'
 const BOT = 'Alu'
 
-// ── 模拟身体：一背包东西、一身盔甲、旁边有人、脚下有地形 ──
+// ── The mock body: an inventory of items, armor, people nearby, terrain below its feet ──
 
 const bridge = new MockBridge({ port: BRIDGE_PORT, token: TOKEN, bots: [BOT], autoFinishMs: 6000 })
 const bot = bridge.bots.get(BOT)!
-// 真图纸：照真身体的读法读进来，blueprint.list / read / check 答的就是它们
+// Real blueprints: read the way the real body does, and what blueprint.list / read / check answer with
 if (BLUEPRINTS) {
   for (const file of fs.readdirSync(BLUEPRINTS).filter((f) => f.endsWith('.schematic'))) {
     const name = file.slice(0, -'.schematic'.length)
@@ -99,9 +110,9 @@ bridge.players = [
   { name: 'Steve', uuid: 'uuid-steve', dim: 0, pos: { x: -560.5, y: 71, z: 90.5 } },
   { name: 'Exporter', uuid: 'uuid-exp', dim: -1, pos: { x: 0.5, y: 64, z: 0.5 } },
 ]
-/** 走开了的真人（POST /__dev/bot { players: false }）。 */
+/** Real people who left (POST /__dev/bot { players: false }). */
 let awayPlayers: typeof bridge.players = []
-/** 它身上开着的界面（null 是没开）。 */
+/** The GUI it has open (null when none is). */
 let openScreen: Json | null = null
 
 bridge.on('bot.status', () => {
@@ -135,7 +146,10 @@ bridge.on('bot.status', () => {
 })
 bridge.on('screen.look', () => openScreen ?? { open: false })
 
-/** 一片有起伏的假地形：草地、一条河、沙岸、一条石路、几棵树、一块圆石地基。 */
+/**
+ * A piece of fake terrain with ups and downs: grass, a river, sandy banks, a stone path, a few trees, a cobblestone
+ * foundation.
+ */
 bridge.on('world.scan', (p) => {
   const x1 = Math.min(Number(p.x1), Number(p.x2))
   const x2 = Math.max(Number(p.x1), Number(p.x2))
@@ -201,7 +215,8 @@ function setScreen(on: boolean): void {
           { slot: 61, ghost: true, item: { id: 'gregtech:gt.integrated_circuit', meta: 1, count: 1, name: 'Programmed Circuit 1' } },
           ...bot.inventory.map((i) => ({ slot: 62 + i.slot, own: true, item: { id: i.id, meta: i.meta, count: i.count, name: i.name } })),
         ],
-        // 界面上格子以外的东西（形状照 docs/PROTOCOL.md 的“界面上的控件”；内容是随手摆的，为了看面板怎么画）
+        // What the GUI has besides slots (in the shape of "Controls of a GUI" in docs/PROTOCOL.en.md; the content is
+        // made up, to see how the panel draws it)
         controls: [
           { panel: 'basicmachine.fluidextractor.tier.02', key: 'powerSwitch:0', kind: 'switch', value: true },
           { panel: 'basicmachine.fluidextractor.tier.02', key: 'fluidAutoOutput:0', kind: 'switch', value: false },
@@ -216,7 +231,7 @@ function setScreen(on: boolean): void {
     : null
 }
 
-// ── 新形状的假数据 ──
+// ── Fake data in the current shape ──
 
 interface Entry extends Json {
   id: number
@@ -250,7 +265,10 @@ function callText(c: Json): string {
   return `第 ${c.step} 步：${(c.ms / 1000).toFixed(1)} 秒，输入 ${c.inputTokens}（缓存命中 ${c.cacheReadTokens}）/ 输出 ${c.outputTokens} token${c.toolCalls ? `，要调 ${c.toolCalls} 个工具` : ''}`
 }
 
-/** 把旧形状的样本日志转成新形状（步的分界是按时间间隔猜的：模型想的那几秒）。 */
+/**
+ * Converts the sample log to the current shape (the boundaries between steps are guessed from the time between
+ * entries: the seconds in which the model was thinking).
+ */
 function convertSample(file: string): void {
   let rows: Json[]
   try {
@@ -263,7 +281,7 @@ function convertSample(file: string): void {
     console.log(`[dev] 没有样本日志（${file}），时间线从空的开始。`)
     return
   }
-  // 只要到样本里主人最后一次测试为止（后面是别的测试刷的一串聊天）
+  // Only up to the owner's last test in the sample (after it there is a run of chat from other tests)
   const cut = rows.findLastIndex((r) => r.kind === 'turn' && r.time < 1794383400000)
   rows = rows.slice(0, cut + 1)
   const shift = Date.now() - 20 * 60_000 - (rows[rows.length - 1]?.time ?? Date.now())
@@ -277,7 +295,7 @@ function convertSample(file: string): void {
       s = { n: 0, lastResultAt: time, tools: 0, tokens: 2000 + (turn % 7) * 9000 }
       steps.set(turn, s)
     }
-    // 上一个工具结果之后隔了半秒以上才来的东西：模型又想了一次
+    // Something that came more than half a second after the last tool result: the model was thinking again
     if (opens && (s.n === 0 || time - s.lastResultAt > 500)) {
       s.n++
       s.tools = 0
@@ -294,7 +312,7 @@ function convertSample(file: string): void {
       try {
         input = JSON.parse(text)
       } catch {
-        /* 截短了的参数：原样 */
+        /* arguments that were cut: as they are */
       }
       const rec = { t: 'call', time: row.time + shift, n: ++r.run.calls, tool: row.who, input, ok: true, text: '', ms: 0 }
       r.records.push(rec)
@@ -346,7 +364,7 @@ function convertSample(file: string): void {
           if (st.callEntry) st.callEntry.call.toolCalls = st.tools
           add({ ...row, id: undefined, time, source: 'model', step: n } as any)
         } else {
-          // run_program 的结果回来了：它里面那次程序运行到此为止
+          // The result of run_program is back: the program run in it ends here
           if (row.who === 'run_program' && program) {
             program.run.status = row.isError ? 'failed' : 'done'
             program.run.endedAt = time
@@ -407,7 +425,7 @@ function convertSample(file: string): void {
   console.log(`[dev] 样本日志转成了 ${entries.length} 条新形状的条目，${runFiles.size} 次程序运行。`)
 }
 
-// ── “现在”的场景：状态接口回什么，时间线最后接什么 ──
+// ── The scenes of "now": what the state endpoint answers and what the timeline ends with ──
 
 const MODELS = { talk: { provider: '模拟接口', model: 'mock-fast' }, work: { provider: '模拟接口', model: 'mock-deep' }, main: { provider: '模拟接口', model: 'mock-deep' } }
 let live: { agents: Json[] } = { agents: [] }
@@ -428,7 +446,7 @@ function idleAgent(agent: string, extra: Json = {}): Json {
 }
 
 const noBody = (): Json => ({ ...(LINES === 2 ? { waitingAnswer: null, lastReport: lastReport } : {}), routine: null, lastRoutine: runList.find((r) => r.kind === 'routine') ?? null, body: { online: bot.online, task: null, queue: [] } })
-/** 两条线的那段戏里，干活线最后一次送给对话线的。 */
+/** In the two-line scene, what the work line last sent to the talk line. */
 let lastReport: Json | null = null
 
 function setScene(name: string): void {
@@ -501,7 +519,7 @@ function setScene(name: string): void {
     w.routine = run
     w.lastRoutine = null
     w.body = { online: true, task: { id: 'tmwbr150', type: 'withdraw', state: 'running', progress: { done: 0, total: 1, phase: '打开箱子' }, startedAt: now - 900 }, queue: [] }
-    // 跑着：每秒多几次调用，汇总那一条原地更新
+    // Running: a few more calls per second, with the summary entry updated in place
     ticker = setInterval(() => {
       run.calls += 3
       run.tasks += 1
@@ -512,11 +530,11 @@ function setScene(name: string): void {
       w.body.task = { id: `tmwbr${run.tasks}`, type: run.tasks % 2 ? 'deposit' : 'withdraw', state: 'running', progress: { done: run.tasks % 3, total: 3, phase: run.tasks % 2 ? '放进箱子' : '打开箱子' }, startedAt: Date.now() }
     }, 1000)
   } else if (name === 'waiting' && LINES === 2) {
-    // 干活线提了问，还没人回答（那段戏的结尾就是一个问题）
+    // The work line asked a question that nobody has answered yet (that scene ends with a question)
     w.waitingAnswer = { text: '桨叶做好了，在我身上。钢螺丝只剩 13 个，要不要补一些？', since: now - 95_000 }
     w.lastReport = { type: 'question', text: '桨叶做好了，在我身上。钢螺丝只剩 13 个，要不要补一些？', time: now - 95_000 }
   } else if (name === 'picture' && samplePicture) {
-    // 它看了一张草稿：工具结果带着图，图还存着方块数据
+    // It looked at a draft: the tool result has an image, and the block data is stored along with it
     add({ kind: 'command', who: '面板', time: now - 20_000, text: '看一下小木屋那张草稿，告诉我门朝哪边。' })
     add({ kind: 'turn', turn, ...tag, time: now - 19_000, text: `第 ${turn} 轮开始（模拟接口 / mock-deep）：主人通过控制面板对你说：看一下小木屋那张草稿…` })
     const c = { state: 'done', purpose: 'turn', step: 1, startedAt: now - 19_000, ms: 4200, model: 'mock-deep', inputTokens: 52000, outputTokens: 80, cacheReadTokens: 50000, stop: 'tool_calls', toolCalls: 1 }
@@ -538,8 +556,10 @@ function setScene(name: string): void {
 }
 
 /**
- * 两条线的一段戏（形状照后端定的：对话线写的字就是 say，两条线之间的往来是 relay）：
- * 主人说话 → 对话线回话并交事 → 干活线干（开了个例程）→ 汇报 → 对话线转告 → 再交一件事 → 干活线做完提了个问题。
+ * A scene with two lines (in the brain's shape: what the talk line writes is say, and exchanges between the lines are
+ * relay):
+ * the owner speaks → the talk line answers and hands over a job → the work line works (starting a routine) → reports
+ * → the talk line passes it on → another job is handed over → the work line finishes and asks a question.
  */
 function playTwoLines(): void {
   const t0 = Date.now() - 9 * 60_000
@@ -645,24 +665,34 @@ function playTwoLines(): void {
   end('talk', 49, 1)
 }
 
-// ── 模拟模型：两条线各按几条固定的规矩回应（只为了看面板，不是模型）──
+// ── Mock model: each line answers by a few fixed rules (only for looking at the panel, not a model) ──
 
 /**
- * 认这几个词（都是主人对它说的话里的）：
- *   平 / 搬 / 存     对话线应一声并交给干活线；干活线开一个身体的任务，做完留一句话
- *   问              干活线不动手，先问一个问题（然后等回答）；主人再说什么，对话线带话过去，它就照着干
- *   例程            干活线开一个后台例程（一连串查询）
- *   慢              干活线想得久一点（每步 6 秒），好看“正在想”
- *   停              对话线叫停（stop_work）
- *   查 / 怎么做      对话线自己查一下再回答，不惊动干活线
- *   一直查          对话线一步步查个没完，直到每轮的步数上限；收尾那一步在公屏说一句、给主人写一句
- *   一直干          交给干活线，它一步步看个没完，直到步数上限；收尾那一步写一句做到哪了（程序替它报给对话线）
- *                   上限在面板“设置 → 上限”里调小了看得快
- * 别的话对话线只回一句。
+ * Knows these words (all from what the owner says to it), in English or Chinese:
+ *   flatten / haul / store     the talk line answers and hands it to the work line; the work line starts a task of
+ *   the body and leaves a sentence when done
+ *   ask             the work line first asks a question without acting (and waits for the answer); when the owner
+ *   says something more, the talk line passes it on and it goes ahead accordingly
+ *   routine         the work line starts a routine in the background (a series of queries)
+ *   slow            the work line thinks a little longer (6 seconds per step), to see "thinking"
+ *   stop            the talk line halts it (stop_work)
+ *   look up / how to make      the talk line looks it up and answers itself without disturbing the work line
+ *   keep looking    the talk line looks things up step after step until the step limit of the turn; in the wrap-up
+ *   step it says a sentence in public chat and writes one to the owner
+ *   keep working    handed to the work line, which looks at things step after step until the step limit; in the
+ *   wrap-up step it writes how far it got (which the program reports to the talk line for it)
+ *                   a lower limit under "Settings → Limits" on the panel shows it faster
+ * To anything else the talk line answers with just a sentence.
  */
-/** 到了每轮步数上限、程序给的收尾那一步：接在最后一次工具结果后面的那句话（agent.ts 的 closingNote）。 */
+/**
+ * The wrap-up step the program gives when the step limit of a turn is reached: the sentence after the last tool
+ * result (closingNote in agent.ts).
+ */
 const CLOSING_STEP = /这一轮到了每轮 (\d+) 步的上限。再给你一步收尾/
-/** 模拟模型写的交接记录（照提示词要的小节，内容是随手编的，看面板怎么显示）。 */
+/**
+ * The handoff note written by the mock model (with the sections the prompt asks for and made-up content, to see how
+ * the panel shows it).
+ */
 function handover(talk: boolean): string {
   const sections = talk
     ? [
@@ -687,7 +717,7 @@ function handover(talk: boolean): string {
   return `<analysis>按时间过一遍：先是平地，问了一层，主人答了 y=69，做完了；又让慢慢平，被叫停。</analysis>\n<summary>\n${sections.map(([title, body]) => `## ${title}\n${body}`).join('\n\n')}\n</summary>`
 }
 
-/** 子思维：照它走到第几步回——看身上、列草稿、画一张草稿、交回。 */
+/** Helper: answers by which step it is at: look at the inventory, list drafts, draw a draft, hand back. */
 function helperResponder(messages: any[]): MockReply {
   const step = messages.filter((m) => m.role === 'assistant').length + 1
   const usage = { input: 9000 + step * 2500, output: 160, cacheRead: 8000 }
@@ -713,7 +743,8 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
   const text = typeof last?.content === 'string' ? last.content : Array.isArray(last?.content) ? last.content.filter((p: any) => p?.type === 'text').map((p: any) => p.text).join('\n') : ''
   const afterTool = last?.role === 'tool'
   const tools: string[] = Array.isArray(req.body?.tools) ? req.body.tools.map((t: any) => t?.function?.name ?? t?.name) : []
-  // 写交接记录（压缩历史、面板上的试写）：照它要的小节写一份；别的不带工具的调用（测试连接）回一句
+  // Writing a handoff note (compacting history, a trial on the panel): with the sections asked for; other calls
+  // without tools (testing the connection) get a sentence
   if (tools.length === 0) {
     const system = String(messages.find((m) => m.role === 'system')?.content ?? req.body?.system ?? '')
     if (/交接记录/.test(system)) return { text: handover(/对话线/.test(system.slice(0, 80))), delayMs: 2500, usage: { input: 30000, output: 1800 } }
@@ -721,17 +752,20 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
   }
   const talk = tools.includes('tell_worker')
   const todo = text.split('[最近发生的事')[0]?.split('[当前状态]')[0] ?? ''
-  // 对话线派出去的子思维：一步步查、画一张草稿、交回一段话（每步几秒，好看清“在想”）
+  // A helper sent off by the talk line: looks things up step by step, draws a draft and hands back a text (a few
+  // seconds per step, to see "thinking")
   const system = String(messages.find((m) => m.role === 'system')?.content ?? '')
   if (/^你是 \S+ 派出去专门想一件事的那部分心思/.test(system)) return helperResponder(messages)
   const usage = { input: talk ? 6200 : 48000, output: 90, cacheRead: talk ? 5400 : 45000 }
 
-  // 这一轮开头那条（不是工具结果后面接着的）里要你处理的事
+  // What the message that starts this turn (not what follows tool results) has to be dealt with
   const textIn = (m: any): string => (typeof m?.content === 'string' ? m.content : Array.isArray(m?.content) ? m.content.filter((p: any) => p?.type === 'text').map((p: any) => p.text).join('\n') : '')
-  // （上一轮以一句空话结束时，两轮开头那条会并在一条消息里：取最后一段）
+  // (When the last turn ended with an empty text, the opening messages of both turns are merged into one: take the
+  // last part)
   const turnOpening = textIn([...messages].reverse().find((m) => m.role === 'user' && textIn(m).includes('[需要你处理的事]')))
   const openingTodo = turnOpening.slice(turnOpening.lastIndexOf('[需要你处理的事]')).split('[最近发生的事')[0]?.split('[当前状态]')[0] ?? ''
-  // “一直查”“一直干”：到了步数上限、给了收尾的一步——对话线在公屏说一句、给主人写一句，干活线写一句做到哪了
+  // "keep looking" and "keep working": the step limit is reached and the wrap-up step is given; the talk line says a
+  // sentence in public chat and writes one to the owner, the work line writes how far it got
   const closing = CLOSING_STEP.exec(text)
   if (closing) {
     const asked = messages.filter((m) => m.role === 'assistant').length
@@ -743,16 +777,17 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
 
   if (talk) {
     if (afterTool) {
-      // 记到清单上了、派了子思维：应一声
+      // Noted on the list, or a helper was sent off: just answer
       const asked = messages[messages.length - 2]?.tool_calls?.[0]?.function?.name
       return { text: asked === 'todo' ? '记上了。' : asked === 'start_helper' ? '派了一部分心思去想，想完了告诉你。' : '', usage }
     }
-    // 子思维交回了：照它交回的话的头一句回主人（只写在面板上）
+    // The helper handed back: answer the owner with the first sentence of it (written on the panel only)
     const ended = /你派出去的子思维 (h\d+) ([^（\n]+)（[\s\S]*?(?:它交回的话|它最后写下的话)（原样，只有你看得到）：\n([^\n]*)/.exec(todo)
     if (ended) return { text: `子思维 ${ended[1]} ${ended[2]}：${ended[3]}`, usage }
     if (/你派出去的子思维 h\d+/.test(todo)) return { text: '那个子思维没想完，要的话我再派一个。', usage }
-    // 主人说“记一下：……”：记到工作清单上（和干活线送来的话一起到的时候也先办这件）
-    // 主人说“悄悄告诉某人：……”：在游戏里私聊那个人
+    // The owner says "note down: …": put it on the to-do list (also first when it arrives together with something
+    // from the work line)
+    // The owner says "quietly tell someone: …": whisper to that player in the game
     const secret = /对你说[:：]\s*悄悄告诉\s*(\S+?)\s*[:：，,]\s*([^\n]+)/.exec(todo)
     if (secret) return { toolCalls: [{ name: 'whisper', input: { player: secret[1]!, message: secret[2]!.trim() } }], usage }
     const remember = /对你说[:：]\s*记(?:一下|上)[:：，,]?\s*([^\n]+)/.exec(todo)
@@ -766,24 +801,28 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
     }
     const said = /(?:说|对你说)[:：]\s*([\s\S]*)/.exec(todo)?.[1]?.split('\n')[0]?.trim() ?? todo.trim().slice(0, 80)
     if (/停/.test(said)) return { text: '好，都停下。', toolCalls: [{ name: 'stop_work', input: { reason: '主人说停' } }], usage }
-    // “想想：……”“设计……”“算算……”：派一个子思维出去想（任务写上主人的原话）
+    // "think about …", "design …", "work out …": send off a helper to think (with the owner's original words in the
+    // task)
     if (/^(想想|设计|算算)/.test(said)) return { toolCalls: [{ name: 'start_helper', input: { task: `主人在面板上说：${said}\n主仓库在 (-522,69,43) 南边那排压缩箱子。查清楚、算清楚，草稿画好以后写明草稿名。` } }], usage }
     if (/查|怎么做/.test(said)) return { toolCalls: [{ name: 'find_item', input: { query: '钢锭' } }], usage }
     if (/平|搬|存|问|例程|慢|做|拿|凿|干/.test(said)) return { text: '好，我去办。', toolCalls: [{ name: 'tell_worker', input: { text: said } }], usage }
     return { text: '我在。（我是模拟的模型，只认得“平”“搬”“问”“例程”“慢”“停”“查”这几个词。）', usage }
   }
 
-  // 干活线
-  // 这一轮是不是“慢”的：看这一轮开头给它的那一条（以前说过的不算）
+  // Work line
+  // Whether this turn is a "slow" one: look at what it was given at the start of this turn (what was said earlier
+  // doesn't count)
   const opening = [...messages].reverse().find((m) => m.role === 'user')
   const openingText = typeof opening?.content === 'string' ? opening.content : ''
   const slow = /慢/.test(openingText.split('[最近发生的事')[0] ?? '') ? { delayMs: 6000 } : {}
-  // 工作清单把它叫醒了（它停着，清单上还有没做的）：不动手、也不留话（留了话会叫醒对话线，在聊天里说一句）
+  // The to-do list woke it (it was idle with unfinished items on the list): don't act and don't leave anything (which
+  // would wake the talk line and make it say something in chat)
   if (!afterTool && /工作清单上还有/.test(todo)) return { text: '', usage }
   if (afterTool) {
     const result = typeof last.content === 'string' ? last.content : ''
-    // 开了任务或者例程：这一轮到此为止，等它结束再被叫醒
-    // 开了任务：留一句“开始了”（任务还在跑，这句话只作背景送给对话线）；开了例程、提了问：这一轮到此为止
+    // A task or routine was started: this turn ends here, to be woken again when it ends
+    // A task was started: leave "started" (the task is still running, so this reaches the talk line only as
+    // background); a routine was started or a question asked: this turn ends here
     if (/Task \S+ \(flatten\) started/i.test(result)) return { text: '开始平了，等它平完再看。', usage, ...slow }
     if (/started|runs in the background|waiting for an answer|Sent to/i.test(result)) return { text: '', usage, ...slow }
     if (/You are at|Within \d+ blocks/.test(result)) return { text: '看过了，周围没有要紧的东西。', usage, ...slow }
@@ -802,7 +841,7 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
   return { text: '不知道要我干什么。', usage, ...slow }
 }
 
-// ── 代理 ──
+// ── The proxy ──
 
 function forward(req: http.IncomingMessage, res: http.ServerResponse): void {
   const upstream = http.request({ host: '127.0.0.1', port: BRAIN_PORT, method: req.method, path: req.url, headers: req.headers }, (up) => {
@@ -816,7 +855,7 @@ function forward(req: http.IncomingMessage, res: http.ServerResponse): void {
   req.pipe(upstream)
 }
 
-/** 问一下大脑：这个浏览器登录了没有（顶替的接口也要登录了才给）。 */
+/** Asks the brain whether this browser is logged in (the endpoints answered here also require it). */
 function authed(req: http.IncomingMessage): Promise<boolean> {
   return new Promise((resolve) => {
     const r = http.get({ host: '127.0.0.1', port: BRAIN_PORT, path: '/api/session', headers: { host: req.headers.host ?? '', cookie: req.headers.cookie ?? '' } }, (up) => {
@@ -912,7 +951,7 @@ async function fake(req: http.IncomingMessage, res: http.ServerResponse, url: UR
       return true
     }
     add({ kind: 'command', who: '面板', text })
-    // 过一秒“想”两秒，回一句
+    // After a second it "thinks" for two seconds and answers with a sentence
     const agent = LINES === 2 ? 'talk' : undefined
     const turn = ++liveTurn + 5000
     const who = live.agents[0]!
@@ -927,7 +966,7 @@ async function fake(req: http.IncomingMessage, res: http.ServerResponse, url: UR
         const c = { state: 'done', purpose: 'turn', step: 1, startedAt, ms: Date.now() - startedAt, model: 'mock', inputTokens: 5120, outputTokens: 48, cacheReadTokens: 4000, stop: agent ? 'end' : 'tool_calls', toolCalls: agent ? 0 : 1 }
         update(thinking.id, { text: callText(c), call: c })
         if (agent) {
-          // 两条线：对话线写的字就是它说的话
+          // Two lines: what the talk line writes is what it says
           add({ kind: 'say', who: BOT, agent, turn, step: 1, text: `（模拟）收到：${text.slice(0, 60)}` })
         } else {
           add({ kind: 'tool_call', turn, step: 1, source: 'model', who: 'say', text: JSON.stringify({ message: `（模拟）收到：${text.slice(0, 60)}` }) })
@@ -961,13 +1000,14 @@ async function fake(req: http.IncomingMessage, res: http.ServerResponse, url: UR
   return false
 }
 
-/** POST /__dev/status 定的：在这个时刻以前的 /api/status 都压着，到点才回。 */
+/** Set by POST /__dev/status: until this moment every /api/status is held back and answered only then. */
 let statusHeldUntil = 0
 
 const proxy = http.createServer((req, res) => {
   void (async () => {
     const url = new URL(req.url ?? '/', 'http://dev.local')
-    // blueprintReads：模拟身体到现在一共答了几次 blueprint.read（看开页面、看小图时问了游戏几次）
+    // blueprintReads: how many times the mock body has answered blueprint.read so far (to see how often the game is
+    // asked when opening the page and looking at thumbnails)
     if (url.pathname === '/__dev' && req.method === 'GET') {
       const blueprintReads = bridge.requests.filter((r) => r.method === 'blueprint.read').length
       return json(res, 200, { shape: SHAPE, lines: LINES, scene, entries: entries.length, blueprintReads, password: readPassword() })
@@ -978,13 +1018,16 @@ const proxy = http.createServer((req, res) => {
       return json(res, 200, { scene })
     }
     if (url.pathname === '/__dev/status' && req.method === 'POST') {
-      // 接下来这么久（holdMs）里的 /api/status 都压到那时才回：看状态第一次回来之前页面画成什么样、回来以后改没改过来
+      // For the next while (holdMs) every /api/status is held back until then: to see what the page looks like before
+      // the state first arrives and whether it corrects itself afterwards
       const body = await readBody(req)
       statusHeldUntil = Date.now() + Math.max(0, Number(body.holdMs) || 0)
       return json(res, 200, { heldUntil: statusHeldUntil })
     }
     if (url.pathname === '/__dev/bridge' && req.method === 'POST') {
-      // 游戏断开 / 连回来：{ up: false } 模拟身体停止监听并断开大脑（看“没连上游戏”时页面怎么说），{ up: true } 再开（大脑自己重连）
+      // Disconnect or connect the game: { up: false } stops the mock body listening and disconnects the brain (to see
+      // what the page says when "not connected to the game"), { up: true } starts it again (the brain reconnects by
+      // itself)
       const body = await readBody(req)
       if (body.up === false) await bridge.stop()
       else if (body.up === true) await bridge.start()
@@ -992,7 +1035,8 @@ const proxy = http.createServer((req, res) => {
     }
     if (url.pathname === '/api/status' && statusHeldUntil > Date.now()) await new Promise((resolve) => setTimeout(resolve, statusHeldUntil - Date.now()))
     if (url.pathname === '/__dev/bot' && req.method === 'POST') {
-      // 改身体：{ health?, food?, screen?, players? }。players: false 是服务器上的真人都走了（看“自动上下线”），true 是回来
+      // Changes the body: { health?, food?, screen?, players? }. players: false means that all real people have left
+      // the server (to see automatic login and logout), true that they are back
       const body = await readBody(req)
       if (typeof body.health === 'number') bot.health = body.health
       if (typeof body.food === 'number') bot.food = body.food
@@ -1022,7 +1066,7 @@ function readPassword(): string {
   }
 }
 
-// ── 启动 ──
+// ── Start ──
 
 async function brainApi(cookie: string, method: string, route: string, body?: unknown): Promise<Json> {
   const origin = `http://127.0.0.1:${BRAIN_PORT}`
@@ -1030,7 +1074,7 @@ async function brainApi(cookie: string, method: string, route: string, body?: un
   return (await res.json()) as Json
 }
 
-/** 大脑起来以后：登录，没有模型服务商的话配两个指着模拟模型的。 */
+/** Once the brain is up: log in and, when there are no model providers, configure two that point to the mock model. */
 async function seedBrain(): Promise<void> {
   const origin = `http://127.0.0.1:${BRAIN_PORT}`
   const login = await fetch(`${origin}/api/login`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ password: readPassword() }) })
@@ -1046,8 +1090,10 @@ async function seedBrain(): Promise<void> {
 }
 
 /**
- * “基地的做法”：几条主人教的、几条它自己定的，四种都有；一条“具体的东西”故意弄成配方册里对不回来的（看失效的样子）。
- * 直接写数据目录里的 methods.json（大脑起来时读），这样能定谁定的、什么时候。
+ * "Base methods": a few taught by the owner and a few decided by itself, of all four kinds; one for a "specific
+ * thing" is deliberately made impossible to find in the recipe book (to see what an outdated one looks like).
+ * Writes methods.json in the data directory directly (which the brain reads at the start), so who decided it and when
+ * can be chosen.
  */
 async function seedMethods(packdata: ReturnType<typeof import('../src/packdata/index.ts')['loadPackData']>): Promise<void> {
   if (fs.existsSync(path.join(DATA_DIR, 'methods.json')) || !packdata.recipes) return
@@ -1078,7 +1124,8 @@ async function seedMethods(packdata: ReturnType<typeof import('../src/packdata/i
         console.log(`[dev] 一条基地的做法没放进去：${built.error}`)
         continue
       }
-      // 几条故意弄成对不上的样子（像配方册、物品表重新导出以后那样）：钢板的配方、环用的做法、铝锭那样物品
+      // A few are deliberately made not to match (as after the recipe book and item table are exported again): the
+      // recipe for steel plates, the way used for rings, items like aluminium ingots
       if (built.entry.kind === 'thing' && built.entry.thing === 'ore:plateSteel') built.entry.recipe = { ...built.entry.recipe, ref: 999_999, in: built.entry.recipe.in.map(([k, n]) => [k, n + 1] as [string, number]) }
       if (built.entry.kind === 'part' && built.entry.prefix === 'ring') built.entry.way = '环形压制机（旧版）'
       if (built.entry.kind === 'ready' && built.entry.text === 'gregtech:gt.metaitem.01' && built.entry.meta === 11019) Object.assign(built.entry, { key: 'ready:oldmod:aluminium_ingot/0', text: 'oldmod:aluminium_ingot', meta: 0, name: '铝锭（旧版）' })
@@ -1089,9 +1136,11 @@ async function seedMethods(packdata: ReturnType<typeof import('../src/packdata/i
 }
 
 /**
- * 一段对话（数据目录里还没有日志时放进今天的日志）：她说的话在各个地方各来一句——
- * 公屏、私聊、只在面板（reply），程序替她说的，以及旧日志的样子（say 没有 channel，私聊写在正文开头的“（私聊 某人）”里）。
- * 大脑起来时把它当自己的日志读回来，面板上看到的就是大脑给的。不写轮次（大脑自己的轮次从头数，写了会和它撞上）。
+ * A conversation (put into today's log when the data directory has none yet): something she said in each place,
+ * public chat, whisper, panel only (reply), what the program said for her, and log entries of an earlier form (say
+ * without channel, with the whisper marked by "（私聊 somebody）" at the start of the text).
+ * The brain reads it back as its own log at the start, so the panel shows what the brain gives. Turns aren't written
+ * (the brain counts its own from the beginning and they would collide).
  */
 function seedConversation(): void {
   const dir = path.join(DATA_DIR, 'logs')
@@ -1101,18 +1150,18 @@ function seedConversation(): void {
   let id = 0
   const at = (minutes: number) => t0 + minutes * 60_000
   const rows: Json[] = [
-    // 旧日志的样子：say 没有 channel；私聊在正文开头
+    // The earlier form: say has no channel, and a whisper is marked at the start of the text
     { kind: 'chat', who: '阿露', text: 'Alu 你在哪', time: at(0) },
     { kind: 'say', agent: 'talk', who: BOT, text: '在基地南边平地呢', time: at(0.2) },
     { kind: 'say', agent: 'talk', who: BOT, text: '（私聊 阿露）我在你家门口了，开个门？', time: at(0.3) },
-    // 新的样子
+    // The current form
     { kind: 'chat', who: 'Steve', text: 'Alu 帮我看看高炉', time: at(10) },
     { kind: 'say', agent: 'talk', who: BOT, channel: 'public', text: '好，等我过去', time: at(10.2) },
     { kind: 'whisper', who: 'Steve', text: '顺便借我两组铁锭', time: at(12) },
     { kind: 'say', agent: 'talk', who: BOT, channel: 'whisper', to: 'Steve', text: '主人没说能借，我先问问她', time: at(12.2) },
     { kind: 'command', who: '面板', text: '今天进度怎么样？', time: at(20) },
     { kind: 'reply', agent: 'talk', who: BOT, text: '南边的地平完了；二号高炉还差耐火砖，在等 Steve 送来。Steve 想借两组铁锭，你同意吗？', time: at(20.2) },
-    // 程序替她说的：在游戏里的（模型接口出问题时）、只在面板的
+    // What the program said for her: in the game (when the model API has problems), and on the panel only
     { kind: 'say', who: BOT, channel: 'public', text: '我这边的脑子出了点问题，先停一下，马上回来。', detail: '这句话是程序替它说的，不是模型说的', time: at(30) },
     { kind: 'reply', who: BOT, text: '对话线的模型接口连着失败 3 次，30 秒后再试。', detail: '这句话是程序替它说的，不是模型说的', time: at(30.1) },
   ]
@@ -1122,10 +1171,13 @@ function seedConversation(): void {
   fs.writeFileSync(path.join(dir, `activity-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.jsonl`), `${lines.join('\n')}\n`)
 }
 
-/** 样本里那张简图的编号（没做成是空的）。 */
+/** The id of the rough picture in the sample (empty when it wasn't made). */
 let samplePicture = ''
 
-/** 数据目录里是空的时候放几样东西进去，各页才有的看：两张草稿、几条记忆、两条意见。 */
+/**
+ * When the data directory is empty, put a few things in so that each page has something to show: two drafts, some
+ * memories, two feedback entries.
+ */
 async function seedData(): Promise<void> {
   const { DesignWorkspace } = await import('../src/design/index.ts')
   const { loadPackData } = await import('../src/packdata/index.ts')
@@ -1153,7 +1205,8 @@ b.save('三色旗')`
       if (made.outcome.status !== 'ok') console.log(`[dev] 草稿没做成：${JSON.stringify(made.outcome).slice(0, 200)}`)
     }
   }
-  // 一张它看过的简图（对话页的工具结果下面显示），带着画它用的方块（可以开三维预览）
+  // A rough picture it has looked at (shown below the tool result on the chat page), with the blocks it was drawn
+  // from (so the 3D preview can be opened)
   const hutDraft = design.drafts.get('小木屋')
   if (hutDraft) {
     const { BlockLooks, blocksOfGrid, gridFromDraft, renderView } = await import('../src/render/index.ts')
@@ -1163,7 +1216,7 @@ b.save('三色旗')`
     samplePicture = new PictureStore(DATA_DIR).save(png, blocksOfGrid(grid))
   }
   seedConversation()
-  // 工作清单：几条没做的、一条在等人的、两条做完的，谁写的都有
+  // To-do list: a few open ones, one waiting for someone, two done, written by either side
   const { TodoStore } = await import('../src/store/todo.ts')
   const todoStore = new TodoStore(DATA_DIR)
   if (todoStore.list().length === 0) {
@@ -1175,7 +1228,7 @@ b.save('三色旗')`
     todoStore.apply({ add: [{ text: '把身上的钢锭搬进抽屉矩阵' }] }, 'work', t0 - 40 * 60_000)
     todoStore.apply({ add: [{ text: '做 4 台基础卷板机', note: '放在一楼东边' }] }, 'owner', t0 - 20 * 60_000)
   }
-  // 两条提醒：一条对话线定的，一条干活线定的（到点叫醒各自那条线）
+  // Two reminders: one set by the talk line, one by the work line (each wakes the line that set it)
   const { ReminderStore } = await import('../src/store/reminders.ts')
   const reminders = new ReminderStore(DATA_DIR)
   if (reminders.list().length === 0) {
@@ -1204,7 +1257,8 @@ async function main(): Promise<void> {
   llm.fallback = twoLineResponder
   await llm.start(LLM_PORT)
 
-  // 假数据的时间线不用大脑自己的日志；--shape real 时大脑读的就是数据目录里那份样本
+  // The timeline of the fake data doesn't use the brain's own log; with --shape real the brain reads the sample in
+  // the data directory
   if (SHAPE !== 'real') {
     if (LINES === 2) playTwoLines()
     else convertSample(SAMPLE)
@@ -1219,7 +1273,7 @@ async function main(): Promise<void> {
   let ready = false
   child.stdout.on('data', (chunk: Buffer) => {
     const text = chunk.toString()
-    // 口令不往终端上打
+    // the password isn't printed to the terminal
     for (const line of text.split('\n')) if (line.trim() && !line.includes('访问口令')) console.log(`[brain] ${line}`)
     if (!ready && text.includes('panel address')) {
       ready = true

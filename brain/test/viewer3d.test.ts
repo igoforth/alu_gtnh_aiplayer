@@ -1,6 +1,7 @@
-// 面板的三维预览里“把盒子变成三角形”那一半（src/render/viewer3d.js 的 buildMesh）：
-// 哪些面画、哪些面被挡住不画，剖开和只看一层，半透明的分开放，贴图坐标落在图集的哪一格。
-// 画到屏幕上的那一半（WebGL、镜头、拖动）是在浏览器里手动看的。
+// The half of the panel's 3D preview that "turns a box into triangles" (buildMesh in src/render/viewer3d.js):
+// which faces are drawn and which are hidden and left out, cutting open and looking at just one layer, translucent
+// ones kept apart, which cell of the atlas the texture coordinates fall into.
+// The half that draws on the screen (WebGL, camera, dragging) is looked at by hand in the browser.
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
@@ -18,7 +19,8 @@ interface ViewerModule {
   expandRuns(scene: Scene): Uint16Array
   buildMesh(scene: Scene, cells: Uint16Array, opts?: { cut?: number; only?: boolean; maxFaces?: number }): Mesh
 }
-// 面板的脚本是浏览器里直接跑的 JS（没有类型声明），这里按地址载入
+// The panel's script is JS that runs in the browser directly (without type declarations), so it is loaded by its
+// address here
 const viewer = (await import(new URL('../src/render/viewer3d.js', import.meta.url).href)) as ViewerModule
 const F = viewer.FLOATS_PER_VERTEX
 
@@ -26,7 +28,7 @@ const kind = (key: string, extra: Partial<SceneKind> = {}): SceneKind => ({ key,
 const STONE = kind('minecraft:stone')
 const GLASS = kind('minecraft:glass', { alpha: 0.35, side: [196, 224, 236], top: [196, 224, 236] })
 
-/** 一个盒子：blocks 是 "x,y,z" → kinds 的下标。 */
+/** A box: blocks is "x,y,z" → index into kinds. */
 function scene(size: [number, number, number], kinds: (SceneKind | null)[], blocks: Record<string, number>, atlas?: Scene['atlas']): Scene {
   const [sx, sy, sz] = size
   const runs: number[] = []
@@ -38,7 +40,7 @@ function mesh(s: Scene, opts?: { cut?: number; only?: boolean; maxFaces?: number
   return viewer.buildMesh(s, viewer.expandRuns(s), opts)
 }
 
-/** 一批顶点里的每一个：位置、贴图坐标、颜色（0–255）、不透明度、明暗。 */
+/** Each vertex of a batch: position, texture coordinates, color (0–255), opacity, brightness. */
 function vertices(data: Float32Array) {
   const out: { p: number[]; uv: number[]; rgb: number[]; a: number; light: number }[] = []
   for (let o = 0; o < data.length; o += F) {
@@ -47,7 +49,10 @@ function vertices(data: Float32Array) {
   return out
 }
 
-/** 每个面（6 个顶点一组）朝哪边：顶点全在同一个平面上的那根轴和那个坐标，如 "y=1"。 */
+/**
+ * Which way each face (a group of 6 vertices) looks: the axis on which all vertices are in the same plane, and that
+ * coordinate, such as "y=1".
+ */
 function planes(data: Float32Array): string[] {
   const all = vertices(data)
   const out: string[] = []
@@ -61,14 +66,14 @@ function planes(data: Float32Array): string[] {
 
 describe('三维预览：把盒子变成三角形', () => {
   it('一个方块六个面，每个面两个三角形；位置照“x 最快、其次 z、最后 y”的顺序摆', () => {
-    // 3×1×2 的盒子里只有 (2, 0, 1) 那一格有方块
+    // In a 3×1×2 box only the cell (2, 0, 1) has a block
     const s = scene([3, 1, 2], [STONE], { '2,0,1': 1 })
     const m = mesh(s)
     assert.deepEqual([m.faces, m.blocks, m.truncated, m.opaque.length, m.transparent.length], [6, 1, false, 6 * 6 * F, 0])
     assert.deepEqual(planes(m.opaque), ['x=2', 'x=3', 'y=0', 'y=1', 'z=1', 'z=2'])
     const all = vertices(m.opaque)
     assert.ok(all.every((v) => v.p[0]! >= 2 && v.p[0]! <= 3 && v.p[1]! >= 0 && v.p[1]! <= 1 && v.p[2]! >= 1 && v.p[2]! <= 2))
-    // 每个面的两个三角形合起来正好是一个 1×1 的方形（面积 1）
+    // The two triangles of each face together are exactly a 1×1 square (area 1)
     for (let n = 0; n < all.length; n += 6) {
       let area = 0
       for (const tri of [all.slice(n, n + 3), all.slice(n + 3, n + 6)]) {
@@ -78,12 +83,14 @@ describe('三维预览：把盒子变成三角形', () => {
         area += Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2
       }
       assert.ok(Math.abs(area - 1) < 1e-6, `face ${n / 6} has area ${area}`)
-      // 两个三角形共用的那条边是这个面的对角线（不然会叠在一起、漏掉一个角）
+      // The side shared by both triangles is the face's diagonal (otherwise they would overlap and leave a corner
+      // out)
       const shared = all.slice(n, n + 3).filter((v) => all.slice(n + 3, n + 6).some((w) => w.p.join() === v.p.join()))
       assert.equal(shared.length, 2)
       assert.ok(Math.abs(Math.hypot(...shared[0]!.p.map((c, i) => c - shared[1]!.p[i]!)) - Math.SQRT2) < 1e-6, `face ${n / 6}`)
     }
-    // 没有贴图：贴图坐标是 -1；顶面用顶面的颜色、最亮，侧面用侧面的颜色
+    // Without a texture the texture coordinates are -1; the top has the top color at full brightness, the sides the
+    // side color
     const top = all.filter((v) => v.p[1] === 1 && v.light === 1)
     assert.equal(top.length, 6)
     assert.ok(top.every((v) => v.uv[0] === -1 && v.rgb.join() === '200,210,220' && v.a === 1))
@@ -95,34 +102,35 @@ describe('三维预览：把盒子变成三角形', () => {
     const s = scene([2, 1, 1], [STONE, null], { '0,0,0': 1, '1,0,0': 1 })
     assert.equal(mesh(s).faces, 10)
     assert.ok(!planes(mesh(s).opaque).includes('x=1'))
-    // 调色板里的空项（别的空气）当空气
+    // Empty entries in the palette (other kinds of air) count as air
     assert.deepEqual([mesh(scene([2, 1, 1], [STONE, null], { '0,0,0': 1, '1,0,0': 2 })).faces, mesh(scene([2, 1, 1], [STONE, null], { '0,0,0': 1, '1,0,0': 2 })).blocks], [6, 1])
   })
 
   it('剖开：只画到第几层，露出来的那一层顶面要画；只看一层时上下的面都画', () => {
-    // 三格高的一根柱子
+    // A column three blocks high
     const column = scene([1, 3, 1], [STONE], { '0,0,0': 1, '0,1,0': 1, '0,2,0': 1 })
     const whole = mesh(column)
     assert.deepEqual([whole.faces, whole.blocks], [14, 3])
-    // 只画到第 1 层（从 0 数）：两块，顶上那个面现在露出来了
+    // Drawn only up to layer 1 (counted from 0): two blocks, whose top face shows now
     const cut = mesh(column, { cut: 1 })
     assert.deepEqual([cut.faces, cut.blocks], [10, 2])
     assert.ok(planes(cut.opaque).includes('y=2') && !planes(cut.opaque).includes('y=3'))
-    // 只看第 1 层：一块，六个面
+    // Only layer 1: one block, six faces
     const only = mesh(column, { cut: 1, only: true })
     assert.deepEqual([only.faces, only.blocks, planes(only.opaque).filter((p) => p.startsWith('y'))], [6, 1, ['y=1', 'y=2']])
-    // 层数给过头了当到顶
+    // A layer number that is too high counts as the top
     assert.equal(mesh(column, { cut: 99 }).faces, 14)
   })
 
   it('玻璃这类半透明的另放一批（后画）；它不挡后面方块的面，同一种挨着的中间不画', () => {
-    // 石头、玻璃、玻璃 排成一排
+    // Stone, glass, glass in a row
     const s = scene([3, 1, 1], [STONE, GLASS], { '0,0,0': 1, '1,0,0': 2, '2,0,0': 2 })
     const m = mesh(s)
-    // 石头朝玻璃的那一面照画（透过玻璃看得见）
+    // The face of the stone toward the glass is drawn as usual (it is visible through the glass)
     assert.equal(m.opaque.length, 6 * 6 * F)
     assert.ok(planes(m.opaque).includes('x=1'))
-    // 两块玻璃：朝石头的那面不画，两块之间的不画，剩下 4 + 5 = 9 个面，带着自己的不透明度
+    // Two glass blocks: the face toward the stone isn't drawn, nor those between them, leaving 4 + 5 = 9 faces with
+    // their own opacity
     assert.equal(m.transparent.length, 9 * 6 * F)
     assert.deepEqual(planes(m.transparent).filter((p) => p.startsWith('x')), ['x=3'])
     assert.ok(vertices(m.transparent).every((v) => v.a === 0.35))
@@ -135,23 +143,27 @@ describe('三维预览：把盒子变成三角形', () => {
     const s = scene([3, 1, 1], [STONE, torch, slab], { '0,0,0': 1, '1,0,0': 2, '2,0,0': 3 })
     const m = mesh(s)
     assert.equal(m.faces, 18)
-    // 火把在第 1 格中间：x、z 方向各缩进四分之一，半格高
+    // A torch in the middle of cell 1: a quarter narrower on each side in x and z, half a block high
     const small = vertices(m.opaque).filter((v) => v.p[0]! >= 1.2 && v.p[0]! <= 1.8)
     assert.deepEqual([Math.min(...small.map((v) => v.p[0]!)), Math.max(...small.map((v) => v.p[0]!)), Math.max(...small.map((v) => v.p[1]!)), Math.min(...small.map((v) => v.p[2]!))], [1.25, 1.75, 0.5, 0.25])
     assert.equal(small.length, 36)
-    // 半砖：整格宽，半格高
+    // A slab: a full block wide, half a block high
     const half = vertices(m.opaque).filter((v) => v.p[0]! >= 2)
     assert.deepEqual([half.length, Math.max(...half.map((v) => v.p[1]!)), Math.min(...half.map((v) => v.p[0]!)), Math.max(...half.map((v) => v.p[0]!))], [36, 0.5, 2, 3])
   })
 
   it('有图集时：有贴图的面的贴图坐标落在它那一格里（顶面用顶面那张，染色的带着染色）；没贴图的方块照旧按颜色', () => {
     const atlas = { url: '/api/textures/atlas.png', tile: 16, columns: 4, rows: 2 }
-    // 草方块：侧面是第 5 格（第 1 列第 1 行），顶面是第 2 格、要染绿；旁边一块没贴图的
+    // Grass block: the side is cell 5 (column 1, row 1), the top cell 2, tinted green; next to it one without a
+    // texture
     const grass = kind('minecraft:grass', { tex: 5, texTop: 2, tintTop: [145, 189, 89] })
     const leaves = kind('minecraft:leaves', { tex: 7, tint: [72, 181, 24] })
     const s = scene([3, 1, 1], [grass, STONE, leaves], { '0,0,0': 1, '1,0,0': 2, '2,0,0': 3 }, atlas)
     const all = vertices(mesh(s).opaque)
-    /** 第 x 格那块方块的顶面（pick 'top'）或南北两个侧面（'side'）的顶点：按每个面的中心落在哪一格来分。 */
+    /**
+     * The vertices of the top (pick 'top') or of the north and south sides ('side') of the block in cell x, told
+     * apart by the cell in which each face's center is.
+     */
     const of = (x: number, pick: 'top' | 'side') => {
       const out: typeof all = []
       for (let n = 0; n < all.length; n += 6) {
@@ -168,17 +180,17 @@ describe('三维预览：把盒子变成三角形', () => {
     }
     assert.ok(of(0, 'side').length === 12 && of(0, 'side').every((v) => inTile(v, 5) && v.rgb.join() === '255,255,255'))
     assert.ok(of(0, 'top').length === 6 && of(0, 'top').every((v) => inTile(v, 2) && v.rgb.join() === '145,189,89'))
-    // 贴图在面上是正的：侧面上边（y 大）对着贴图的上边（v 小）
+    // The texture is upright on the face: the upper edge of the side (large y) has the texture's upper edge (small v)
     const side = of(0, 'side')
     assert.ok(Math.min(...side.filter((v) => v.p[1] === 1).map((v) => v.uv[1]!)) < Math.min(...side.filter((v) => v.p[1] === 0).map((v) => v.uv[1]!)))
-    // 一个面用掉差不多一整格贴图
+    // A face uses almost the whole cell of the texture
     const us = side.map((v) => v.uv[0]!)
     assert.ok(Math.max(...us) - Math.min(...us) > 0.9 / 4)
-    // 树叶：一张贴图，顶面和侧面都染
+    // Leaves: one texture, tinted on the top and the sides
     assert.ok([...of(2, 'top'), ...of(2, 'side')].every((v) => inTile(v, 7) && v.rgb.join() === '72,181,24'))
-    // 石头没有贴图
+    // Stone has no texture
     assert.ok(of(1, 'top').every((v) => v.uv[0] === -1 && v.rgb.join() === '200,210,220'))
-    // 同一份数据不给图集（贴图还没取到时）：全部按颜色
+    // The same data without an atlas (while the texture hasn't been fetched yet): everything in colors
     const flat = vertices(mesh({ ...s, atlas: undefined } as Scene).opaque)
     assert.ok(flat.every((v) => v.uv[0] === -1))
     assert.ok(flat.some((v) => v.rgb.join() === '200,210,220') && !flat.some((v) => v.rgb.join() === '145,189,89'))

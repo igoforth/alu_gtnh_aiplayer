@@ -1,4 +1,5 @@
-// 查一个正版账号的皮肤（src/panel/skin.ts）：先按名字查 id，再拿带签名的 profile；还有面板画头像用的皮肤图。fetch 是假的，不连 Mojang。
+// Looking up the skin of a premium account (src/panel/skin.ts): first the id by name, then the signed profile; and
+// the skin image the panel uses for the face. fetch is a fake one, without connecting to Mojang.
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

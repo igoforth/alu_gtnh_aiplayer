@@ -1,5 +1,7 @@
-// 游戏内指南：read_guide（看目录、按词找、按物品找、读一页），别的工具里那一行“指南里有这一页”，提示词里的那句事实，面板的只读接口。
-// 资料是 fixture-guide.ts 那本小指南，经 tools/make-packdata.py guide 生成；入口是模型用的工具（两条线）、面板的 HTTP 接口。
+// The in-game guide: read_guide (contents, search by words, search by item, read a page), the line "the guide has a
+// page on this" in other tools, the fact stated in the prompt, and the panel's read-only endpoints.
+// The data is fixture-guide.ts's small guide, made with tools/make-packdata.py guide; the entry points are the tools
+// the model uses (both lines) and the panel's HTTP API.
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -26,7 +28,7 @@ interface Fixture {
   log: string[]
   dir: string
   game: FakeGame
-  /** 像模型那样调一次 read_guide（line：哪条线；cap：单个工具结果上限）。 */
+  /** Calls read_guide once as the model does (line: which line; cap: the limit for a single tool result). */
   read(input: unknown, opts?: { line?: LineName; cap?: number }): Promise<{ text: string; data: any; isError: boolean }>
   call(name: string, input: unknown): Promise<{ text: string; data: any; isError: boolean }>
 }
@@ -37,7 +39,7 @@ function setup(t: { onTestFinished(fn: () => void): void }, opts: { guide?: bool
   writeStructureFixture(dir)
   const log: string[] = []
   const packdata = loadPackData(dir, (m) => log.push(m))
-  // 大脑启动时就是这么设的：物品和流体都叫游戏里的中文名
+  // This is how it is set when the brain starts: items and fluids are both called by their display names
   useLocalNames(packdata.items, packdata.fluids)
   t.onTestFinished(() => {
     useLocalNames(undefined)
@@ -110,7 +112,7 @@ describe.skipIf(skip)('游戏内指南', () => {
         '    - Vacuum Freezer [en] — multiblocks/vacuum_freezer.md',
       ].join('\n'),
     )
-    // 程序里拿到的是这本书的全部页，带上一级
+    // A program gets all pages of the book, each with its parent
     assert.deepEqual(
       toc.data.pages.map((p: any) => [p.path, p.title, p.lang, p.english ?? false, p.parent ?? null]),
       [
@@ -125,11 +127,12 @@ describe.skipIf(skip)('游戏内指南', () => {
     const under = await f.read({ book: 'gregtech', under: 'multiblocks/multiblocks_index.md' })
     assert.match(under.text, /^Pages of the guide book gregtech under "多方块机器": 4\. /)
     assert.equal(under.text.includes('power/cable.md'), false)
-    // 目录比一次放得下的长：深的那一层收起来，写明下面还有几页、怎么看
+    // The contents are longer than fits at once: the deeper level is folded, stating how many pages are below and how
+    // to see them
     const folded = await f.read({ book: 'gregtech' }, { cap: 450 })
     assert.match(folded.text, /\n {2}- 多方块机器 — multiblocks\/multiblocks_index\.md \(\+3 below: under: "multiblocks\/multiblocks_index\.md"\)$/)
     assert.equal(folded.text.includes('vacuum_freezer'), false)
-    // 没有这本书
+    // No such book
     assert.equal((await f.read({ book: 'thaumcraft' })).text, 'There is no book "thaumcraft" in the guide. Its books: changelog, gregtech.')
   })
 
@@ -151,16 +154,19 @@ describe.skipIf(skip)('游戏内指南', () => {
       [
         '# 真空冷冻机',
         '',
-        // GameScene + ImportStructureLib：哪台机器的结构立体图、第几级
+        // GameScene + ImportStructureLib: which machine's structure in 3D, and which tier
         '[3D scene shown here in the game: the structure of 真空冷冻机 [gregtech:gt.blockmachines/1002], tier 2]',
         '',
-        // 图标紧挨着同一件物品的链接只说一次；页间链接换成 book:path（带 #节 的留着）；网址不动；
-        // 流体展示物品说成流体；物品表里没有的只留 id；任务是名字加任务 id
+        // An icon right next to a link to the same item is mentioned only once; links between pages become book:path
+        // (keeping #section); web addresses aren't touched;
+        // fluid display items are told as fluids; those the item table doesn't have keep just the id; a quest is its
+        // name plus its id
         '真空冷冻机 [gregtech:gt.blockmachines/1002]（俗称“冰箱”）把[工业高炉](gregtech:multiblocks/lv/electric_blast_furnace.md)出的热锭冷却成普通锭，冷却液用液氧 [fluid liquidoxygen]，也有人用[gregtech:gt.metaitem.99/5]。电怎么接见[导线](gregtech:power/cable.md#线损)，官网在[这里](https://example.org/vf.md)。任务：“冰箱造好了” [quest 531]。',
         '',
         '| 部件 | 数量 |',
         '| --- | --- |',
-        // Color 只留字；Tooltip 是标签加括号里的提示；<br> 不认识，原样
+        // Color keeps only the text; Tooltip is the label plus the tooltip in parentheses; <br> isn't known and stays
+        // as it is
         '| 防冻机械方块 [gregtech:gt.blockcasings2/1] | 至少 16 个 |',
         '| 能源仓哪种 (普通的和多安的都行) | 1 个<br>任意位置 |',
         '',
@@ -170,14 +176,15 @@ describe.skipIf(skip)('游戏内指南', () => {
         '',
         '[a recipe for 防冻机械方块 [gregtech:gt.blockcasings2/1] is shown here in the game (handler gt.recipe.assembler; with input 钢板 [gregtech:gt.metaitem.01/17305])]',
         '',
-        // 代码里的尖括号是字；没见过的标签原样留着
+        // Angle brackets in code are text; tags never seen before are kept as they are
         '指令 `/gt <player> freeze` 里的尖括号是字，`<PlayerName />` 写在代码里也是字。<Mystery kind="x">没见过的标签</Mystery>',
         '',
         '[image shown here in the game: 结构图 (vacuum_freezer.png)]',
         '',
       ].join('\n'),
     )
-    // 程序里拿到的是整页读成字以后的正文、各小节从哪里起、讲的物品、挂的任务
+    // A program gets the whole page as text, where each section begins, the items it is about, and the quests
+    // attached to it
     assert.equal(res.data.text, body)
     assert.deepEqual(res.data.sections.map((s: any) => [s.level, s.title]), [[1, '真空冷冻机'], [2, '合成'], [2, '故障排查']])
     assert.deepEqual([res.data.path, res.data.title, res.data.lang, res.data.parent, res.data.items, res.data.quests, res.data.author, res.data.date], [VF_PAGE, '真空冷冻机', 'zh_cn', 'gregtech:multiblocks/multiblocks_index.md', [VF], ['AAAAAAAAAAAAAAAAAAAFMQ=='], 'Skorched', '2026-05-27'])
@@ -191,14 +198,15 @@ describe.skipIf(skip)('游戏内指南', () => {
       [
         '# 工业高炉',
         '',
-        // ImportStructure、Block、RemoveBlocks 是场景里摆了什么；IsometricCamera 只管视角，不留；没有字的线不留
+        // ImportStructure, Block and RemoveBlocks are what is placed in the scene; IsometricCamera is only the view
+        // and isn't kept; lines without text aren't kept
         '[3D scene shown here in the game: a built example (ebf_built.snbt); the block 熔炉 [minecraft:furnace] at (2,1,0) facing north; without the blocks 泥土 [minecraft:dirt]]',
         '- note on the scene, box (0 0 0) to (3 1 3): 底层一圈是隔热机械方块 [gregtech:gt.blockcasings/11]。',
         '- note on the scene, label at (1 3 1): 消声仓放在顶上正中',
         '',
         '[3D scene shown here in the game: an animation (ebf_ponder.json)]',
         '',
-        // Row、Column 只留里面的字（去掉为排进标签而缩进的那几格）
+        // Row and Column keep only the text inside (without the indentation that was there to fit into the tag)
         '线圈：白铜线圈方块 [gregtech:gt.blockcasings5/0]',
         '[picture of the block 坎塔尔线圈方块 [gregtech:gt.blockcasings5/1] shown here in the game]',
         '',
@@ -258,7 +266,7 @@ describe.skipIf(skip)('游戏内指南', () => {
         '---',
         '# Vacuum Freezer',
         '',
-        // 英文页里物品也用游戏里的中文名；<PlayerName /> 在英文页里是 player
+        // On an English page items have their display names too; <PlayerName /> is "player" on an English page
         'The 真空冷冻机 [gregtech:gt.blockmachines/1002] cools hot ingots. Hello, player.',
       ].join('\n'),
     )
@@ -274,14 +282,14 @@ describe.skipIf(skip)('游戏内指南', () => {
     const end = Number(tail[1])
     assert.deepEqual([Number(tail[2]), Number(tail[3])], [total, end])
     assert.ok(end > 1500 && end < total)
-    // 给出来的那一段就是全文的前 end 个字符
+    // The part that is given is exactly the first end characters of the full text
     assert.equal(first.text.split('\n---\n')[1], first.data.text.slice(0, end).trim())
-    // 接着读：从那里到页尾，不再重复小节的清单
+    // Reading on: from there to the end of the page, without repeating the list of sections
     const rest = await f.read({ path: VF_PAGE, offset: end }, { cap: 3000 })
     assert.match(rest.text, new RegExp(`\\n---\\n\\[chars ${end}–${total} of ${total} of this page\\. This is the end of the page\\.\\]$`))
     assert.equal(rest.text.split('\n---\n')[1], first.data.text.slice(end).trim())
     assert.ok(rest.text.includes('- 第 40 条：'))
-    // 小节的那个数可以直接当 offset；path 后面写 #小节 也从那一节读起
+    // A section's number can be used directly as offset; #section after path starts from that section as well
     const section = await f.read({ path: VF_PAGE, offset: Number(tail[5]) }, { cap: 3000 })
     assert.ok(section.text.split('\n---\n')[1]!.startsWith('## 故障排查\n\n- 第 1 条：'))
     const anchored = await f.read({ path: `${VF_PAGE}#合成` }, { cap: 3000 })
@@ -292,16 +300,17 @@ describe.skipIf(skip)('游戏内指南', () => {
 
   it('按词找：标题、读成字以后的正文、讲的物品的名字（中英文）里都找；几个词都要有；标题对上的排前面；给对上的那一处前后的一小段', async (t) => {
     const f = setup(t)
-    // “防冻”不在原文里（原文是 <ItemLink id=…>），读成字以后才有
+    // "防冻" isn't in the original (which has <ItemLink id=…>) and appears only once it is turned into text
     const casing = await f.read({ query: '防冻' })
     assert.match(casing.text, new RegExp(`^1 guide page\\(s\\) match "防冻", title matches first\\. Read one with path\\.\\n- 真空冷冻机 — ${VF_PAGE.replace(/[.]/g, '\\.')}\\n    [^\\n]*防冻机械方块 \\[gregtech:gt\\.blockcasings2/1\\][^\\n]*$`))
-    // 英文名：英文页的标题对上了排最前；中文页讲的物品英文名也叫这个
+    // English name: the English page whose title matches comes first; the item the Chinese page is about has this
+    // English name too
     const english = await f.read({ query: 'vacuum freezer' })
     assert.deepEqual(english.data.hits.map((h: any) => [h.path, h.score]).slice(0, 2), [['gregtech:multiblocks/vacuum_freezer.md', 3], [VF_PAGE, 2]])
-    // 两个词各在一页里：一起找就没有
+    // Each of the two words is on a page of its own: together they find nothing
     assert.equal((await f.read({ query: '损耗 冰箱' })).text, 'No guide page has all the words of "损耗 冰箱" in its title, its text or the name of the item it is about. The guide is searched in the language of each page (Chinese where there is one).')
     assert.deepEqual((await f.read({ query: '线损' })).data.hits.map((h: any) => h.path), ['gregtech:power/cable.md', VF_PAGE])
-    // 只在一本书里找
+    // Search in only one book
     assert.deepEqual((await f.read({ query: '久等', book: 'changelog' })).data.hits.map((h: any) => h.path), ['changelog:index.md'])
     assert.equal((await f.read({ query: '久等', book: 'gregtech' })).data.matched, 0)
   })
@@ -316,7 +325,7 @@ describe.skipIf(skip)('游戏内指南', () => {
       (await f.read({ id: 'gregtech:gt.metaitem.01', meta: 17305 })).text,
       'No guide page names 钢板 [gregtech:gt.metaitem.01/17305] as its subject. A page can still mention it in its text: query searches the text.',
     )
-    // 这个 id 别的 meta 有页
+    // Another meta of this id has a page
     assert.match((await f.read({ id: VF.id, meta: 5 })).text, /^No guide page names gregtech:gt\.blockmachines\/5 as its subject \(other metas of gregtech:gt\.blockmachines have pages: leave out meta to see them\)\./)
   })
 
@@ -333,11 +342,13 @@ describe.skipIf(skip)('游戏内指南', () => {
   it('别的工具说到一件物品时带一行“指南里有这一页”（页名和怎么读）：find_item、find_structure、inspect_block、find_machines；指南里没有的不带', async (t) => {
     const f = setup(t)
     const note = `in the guide: "真空冷冻机" — read_guide {path: "${VF_PAGE}"} (+1 more: read_guide {id: "gregtech:gt.blockmachines", meta: 1002})`
-    // find_item：讲它的不止一页时写第一页，并说还有几页、怎么列出来
+    // find_item: when more than one page is about it, the first is written, with how many more there are and how to
+    // list them
     const items = await f.call('find_item', { query: '真空冷冻机' })
     assert.ok(items.text.includes(`- 真空冷冻机 [gregtech:gt.blockmachines/1002]: `) && items.text.includes(`; ${note}`), items.text)
     assert.equal((await f.call('find_item', { query: '钢板' })).text.includes('guide'), false)
-    // find_item 找到的物品多（超过五个）时不逐个带，结尾说其中几个在指南里有页、怎么看某一个的
+    // When find_item finds many items (more than five) it doesn't add the line to each, and the end says how many of
+    // them have a page in the guide and how to see it for one
     const many = await f.call('find_item', { query: 'gregtech' })
     assert.equal(many.data.total, 7)
     assert.equal(many.text.includes('in the guide:'), false)
@@ -346,23 +357,24 @@ describe.skipIf(skip)('游戏内指南', () => {
     const structure = await f.call('find_structure', { name: '工业高炉' })
     assert.ok(structure.text.includes(`\nIn the guide: "工业高炉" — read_guide {path: "${EBF_PAGE}"}\n`), structure.text)
     assert.equal((await f.call('find_structure', { name: '大型蒸汽离心机' })).text.includes('guide'), false)
-    // inspect_block：机器在世界里的 meta 不是物品的 meta，靠身体给的英文名认出是哪件物品
+    // inspect_block: a machine's meta in the world isn't the item's meta, and which item it is follows from the
+    // English name the body gives
     f.game.handlers['world.block'] = (p) =>
       p.x === 1
         ? { id: VF.id, meta: 3, name: 'Vacuum Freezer', solid: true, tileEntity: true }
         : p.x === 2
-          ? // 名字对不上物品表的机器：它在世界里的 meta 碰巧是 1002 也不拿来认（机器的 meta 不是物品的 meta）
+          ? // A machine whose name isn't in the item table: its meta in the world happens to be 1002, which isn't used to recognize it (a machine's meta isn't the item's)
             { id: VF.id, meta: 1002, name: 'Some Unknown Machine', solid: true, tileEntity: true }
-          : // 普通方块（没有方块实体）：世界里的 meta 就是物品的 meta
+          : // An ordinary block (no tile entity): its meta in the world is the item's meta
             { id: 'gregtech:gt.blockcasings5', meta: 0, solid: true }
     const block = await f.call('inspect_block', { x: 1, y: 64, z: 1 })
     assert.equal(block.text, `(1,64,1): gregtech:gt.blockmachines/3 "真空冷冻机" [solid, tileEntity]\nI${note.slice(1)}`)
     assert.equal((await f.call('inspect_block', { x: 2, y: 64, z: 1 })).text.includes('guide'), false)
     assert.equal((await f.call('inspect_block', { x: 3, y: 64, z: 1 })).text, `(3,64,1): gregtech:gt.blockcasings5 [solid]\nIn the guide: "工业高炉" — read_guide {path: "${EBF_PAGE}"}`)
-    // find_machines：同一种机器两台，那一行只在头一台下面
+    // find_machines: two machines of the same kind, with the line only below the first
     f.game.handlers['world.machines'] = () => ({
       machines: [
-        // 身体给机器的 id + meta 就是它作为物品的那一对
+        // The id + meta the body gives for a machine is the pair it has as an item
         { x: 1, y: 64, z: 1, name: 'Vacuum Freezer', ...VF, kind: 'multiblock', formed: true, recipes: 'Vacuum Freezer', tier: 'HV', active: false, storedEU: 100 },
         { x: 9, y: 64, z: 1, name: 'Vacuum Freezer', ...VF, kind: 'multiblock', formed: true, recipes: 'Vacuum Freezer', tier: 'HV', active: false, storedEU: 100 },
         { x: 5, y: 64, z: 5, name: 'Electric Blast Furnace', ...EBF, kind: 'multiblock', formed: true, recipes: 'Blast Furnace', tier: 'MV', active: false, storedEU: 100 },
@@ -384,9 +396,9 @@ describe.skipIf(skip)('按名字找机器：中文名、英文名都认', () => 
     const en = await f.call('find_structure', { name: 'electric blast furnace' })
     assert.match(zh.text, /^工业高炉 \[gregtech:gt\.blockmachines\/1000\]: a multiblock machine with 6 tier\(s\)/)
     assert.equal(en.text, zh.text)
-    // 名字的一部分也行（英文不分大小写）
+    // Part of the name will do too (ignoring case in English)
     assert.equal((await f.call('find_structure', { name: 'Blast' })).text, zh.text)
-    // 两种名字里都没有
+    // In neither kind of name
     assert.equal(
       (await f.call('find_structure', { name: 'fusion reactor' })).text,
       'No multiblock machine whose Chinese or English name contains "fusion reactor" is in the structure data. Try a shorter part of the name, or find the controller with find_item and give its id and meta.',
@@ -399,7 +411,7 @@ describe.skipIf(skip)('按名字找机器：中文名、英文名都认', () => 
       { x: 1, y: 64, z: 1, name: 'Vacuum Freezer', ...VF, kind: 'multiblock', formed: true, recipes: 'Vacuum Freezer', recipeKey: 'gt.recipe.vacuumfreezer', tier: 'HV', active: false, storedEU: 100 },
       { x: 5, y: 64, z: 5, name: 'Electric Blast Furnace', ...EBF, kind: 'multiblock', formed: true, recipes: 'Blast Furnace', tier: 'MV', active: false, storedEU: 100 },
     ]
-    // 身体照它自己的英文名筛
+    // The body filters by its own English names
     f.game.handlers['world.machines'] = (p) => {
       const word = typeof p.name === 'string' ? p.name.toLowerCase() : undefined
       const kept = machines.filter((m) => word === undefined || m.name.toLowerCase().includes(word))
@@ -409,15 +421,17 @@ describe.skipIf(skip)('按名字找机器：中文名、英文名都认', () => 
     const zh = await f.call('find_machines', { name: '高炉' })
     assert.match(zh.text, /^1 GregTech machine\(s\) whose name or recipe type contains "高炉" within 32 blocks of you, nearest first\./)
     assert.ok(zh.text.includes('- (5,64,5) "工业高炉"') && !zh.text.includes('真空冷冻机'), zh.text)
-    // 中文名没有交给身体（它认不了），要的是范围里的全部
+    // The Chinese name wasn't given to the body (which doesn't know it): everything in range was asked for
     assert.deepEqual(f.game.callsOf('world.machines').at(-1), { bot: 'Alu', radius: 32, limit: 60 })
-    // 配方页的中文名也认：冰箱跑的那一页叫“急冻”，它自己的名字里没有这两个字
+    // The Chinese name of the recipe page counts too: the page the freezer runs is called "急冻", which isn't in its
+    // own name
     assert.deepEqual((await f.call('find_machines', { name: '急冻' })).data.machines.map((m: any) => m.name), ['真空冷冻机'])
-    // 英文名：照旧交给身体
+    // English name: given to the body as before
     const en = await f.call('find_machines', { name: 'Blast' })
     assert.deepEqual(f.game.callsOf('world.machines').at(-1), { bot: 'Alu', radius: 32, name: 'Blast' })
     assert.ok(en.text.includes('- (5,64,5) "工业高炉"') && !en.text.includes('真空冷冻机'))
-    // 范围里的机器比一次要得来的多：照实说只看了最近的多少台
+    // There are more machines in range than one request returns: say truthfully that only the nearest so many were
+    // looked at
     f.game.handlers['world.machines'] = () => ({ machines, total: 75 })
     assert.ok((await f.call('find_machines', { name: '高炉' })).text.endsWith('\nOnly the nearest 2 of the 75 machines in range were looked at for that Chinese name: a smaller radius, or the English name, covers the others.'))
   })
@@ -448,10 +462,11 @@ describe.skipIf(skip)('游戏内指南：两条线', () => {
     assert.equal(work.content, talk.content)
     assert.match(work.content, /^2 guide page\(s\) about 真空冷冻机 /)
     for (const llm of [h.llm, h.talk]) assert.ok(llm.requests[0]!.tools.some((tool) => tool.name === 'read_guide'))
-    // 对话线写的程序里调它：拿到的是整页，不受单个结果上限的限制
+    // Called in a program written by the talk line: it gets the whole page, without the limit for a single result
     const program = await lineCalls(h, 'talk', 'run_program', { code: `const r = await tool('read_guide', { path: '${VF_PAGE}' }); return [r.ok, r.data.text.length, r.data.text.includes('第 40 条')]` }, 'Alu 再看看')
     assert.match(program.content, /\[true,\d{4},true\]/)
-    // 程序里的 data.structure 按名字取机器：中文名、物品表里的英文名（不分大小写）都认
+    // data.structure in a program takes machines by name: the Chinese name and the item table's English name
+    // (ignoring case) both count
     const named = await modelCalls(h, 'run_program', { code: `return [data.structure('工业高炉').meta, data.structure('electric blast furnace').name, data.structure('Fusion Reactor')]` }, 'Alu 查结构')
     assert.match(named.content, /\[1000,"工业高炉",null\]/)
   })

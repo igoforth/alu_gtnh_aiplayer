@@ -1,25 +1,30 @@
-// 给面板截图用的小工具：自己起一个无头 Chrome（临时的用户目录，经管道说 CDP，不占端口），照着一份步骤单去点、去截。
-// 配合 test/panel-dev.ts 起的那套假环境用。
+// A small tool for screenshots of the panel: starts a headless Chrome of its own (with a temporary user directory,
+// speaking CDP over pipes, using no port) and clicks and takes screenshots by a list of steps.
+// Used with the fake environment started by test/panel-dev.ts.
 //
 //   node test/panel-shots.ts --base http://127.0.0.1:28771 --out ../.shots --plan '<JSON>'
 //   node test/panel-shots.ts --base … --out … --plan-file plan.json
 //
-// 步骤单是一个数组，每一步是一个对象；一步里的几件事照写的顺序做：
-//   size: [宽, 高]            改窗口大小
-//   goto: "#chat"             换到这个地址（# 开头的只换 hash，不重新加载）
-//   reload: true              重新加载页面
-//   dev: { scene: "routine" } 或 { bot: {…} } 或 { bridge: { up: false } }   改假环境（POST /__dev/scene、/__dev/bot、/__dev/bridge）
-//   waitFor: "选择器"          等到有这个元素（最多 10 秒）
-//   eval: "…"                 在页面里跑一段 JS（可以是返回 Promise 的表达式）；结果打印出来
-//   type: ["选择器", "文字"]    往输入框里填字（触发 input、change 事件）
-//   files: ["选择器", "路径"]   给文件输入框选文件
-//   click: "选择器"            点第一个匹配的元素（直接调它的 click()）
-//   press: "文字" 或 ["文字", "范围的选择器"]   点写着这几个字的按钮
-//   mouse: "选择器" / hover: "选择器"          真的用鼠标点 / 把鼠标移上去
-//   key: "Tab"                按一个键
-//   wait: 毫秒                等一会儿
-//   shot: "名字.png"           截图存到 --out 目录；同一步里写 full: true 是截整页
-// 页面里的报错（console.error、没接住的异常、失败的请求）会打印出来，最后一行写一共几条。
+// The list is an array with an object per step; the actions of a step are done in the order written:
+//   size: [width, height]     changes the window size
+//   goto: "#chat"             goes to this address (one that starts with # only changes the hash, without reloading)
+//   reload: true              reloads the page
+//   dev: { scene: "routine" } or { bot: {…} } or { bridge: { up: false } }   changes the fake environment (POST
+//   /__dev/scene, /__dev/bot, /__dev/bridge)
+//   waitFor: "selector"       waits until this element exists (at most 10 seconds)
+//   eval: "…"                 runs some JS in the page (which can be an expression that returns a Promise) and prints
+//   the result
+//   type: ["selector", "text"]    fills text into an input (triggering input and change events)
+//   files: ["selector", "path"]   chooses a file for a file input
+//   click: "selector"         clicks the first matching element (calls its click() directly)
+//   press: "text" or ["text", "selector of the scope"]   clicks the button with this text
+//   mouse: "selector" / hover: "selector"          really clicks with the mouse / moves the mouse there
+//   key: "Tab"                presses a key
+//   wait: milliseconds        waits a while
+//   shot: "name.png"          saves a screenshot in the --out directory; with full: true in the same step, of the
+//   whole page
+// Errors in the page (console.error, uncaught exceptions, failed requests) are printed, and the last line has their
+// number.
 
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -38,7 +43,8 @@ const planText = arg('plan') ?? (arg('plan-file') ? fs.readFileSync(arg('plan-fi
 const plan = JSON.parse(planText) as Json[]
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'panel-shots-'))
-// --password-store=basic：不去问系统的钥匙串（那个服务不应答时，每次起 Chrome 都要白等 25 秒）
+// --password-store=basic: doesn't ask the system's keyring (when that service doesn't answer, every start of Chrome
+// would wait 25 seconds for nothing)
 const chrome = spawn(
   arg('chrome') ?? 'google-chrome',
   ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--password-store=basic', '--hide-scrollbars', '--force-color-profile=srgb', '--enable-unsafe-swiftshader', '--window-size=1360,900', 'about:blank'],
@@ -91,7 +97,7 @@ async function main(): Promise<void> {
   await page('Page.enable')
   await page('Runtime.enable')
   await page('Log.enable')
-  // 无头的窗口没有焦点：让页面当自己有焦点，Tab 键才会走
+  // A headless window has no focus: let the page believe it has, otherwise Tab doesn't move
   await page('Emulation.setFocusEmulationEnabled', { enabled: true })
   const evaluate = async (expression: string): Promise<unknown> => {
     const res = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true })
@@ -102,7 +108,8 @@ async function main(): Promise<void> {
   const setSize = (w: number, h: number): Promise<Json> => page('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false })
   await setSize(...size)
 
-  // 登录：口令从假环境要（GET /__dev），页面里发登录请求拿到会话 cookie
+  // Log in: get the password from the fake environment (GET /__dev) and send the login request in the page for the
+  // session cookie
   await page('Page.navigate', { url: `${BASE}/` })
   await sleep(600)
   const dev = (await (await fetch(`${BASE}/__dev`)).json().catch(() => ({}))) as Json
@@ -156,7 +163,7 @@ async function main(): Promise<void> {
       const found = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(v)}); if (!el) return false; el.scrollIntoView({block:'center'}); el.click(); return true })()`)
       if (!found) throw new Error(`没有可点的 ${v}`)
     },
-    // 点一个按钮：在 within（选择器，可以不给）里找文字正好是 text 的按钮
+    // Clicks a button: the one whose text is exactly text, inside within (a selector, optional)
     press: async (v) => {
       const [text, within] = Array.isArray(v) ? v : [v, 'body']
       const found = await evaluate(`(() => { const root = [...document.querySelectorAll(${JSON.stringify(within)})].filter((r) => r.offsetParent !== null || r === document.body); for (const r of root) { const b = [...r.querySelectorAll('button, a.button, summary')].find((x) => x.textContent.trim() === ${JSON.stringify(text)} && x.offsetParent !== null); if (b) { b.scrollIntoView({block:'center'}); b.click(); return true } } return false })()`)
@@ -166,13 +173,14 @@ async function main(): Promise<void> {
       const box = await find(v, '指')
       await page('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box[0], y: box[1] })
     },
-    // 真的用鼠标点（会触发 hover、focus 这些），click 是直接调元素的 click()
+    // Really clicks with the mouse (triggering hover, focus and so on), while click calls the element's click()
+    // directly
     mouse: async (v) => {
       const box = await find(v, '点')
       for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page('Input.dispatchMouseEvent', { type, x: box[0], y: box[1], button: 'left', clickCount: 1 })
     },
     key: async (v) => {
-      // 可以写成 "Tab×5"：连按几次
+      // Can be written as "Tab×5" to press it several times
       const [name, times] = String(v).split('×')
       const code = name === 'Tab' ? 9 : name === 'Enter' ? 13 : name === ' ' ? 32 : name === 'Escape' ? 27 : 0
       for (let n = 0; n < Number(times ?? 1); n++) {
@@ -197,7 +205,7 @@ async function main(): Promise<void> {
     full: async () => {},
   }
   for (const step of plan) {
-    // 一步里的几件事照写的顺序做
+    // The actions of a step are done in the order written
     for (const [name, value] of Object.entries(step)) {
       const action = actions[name]
       if (!action) throw new Error(`步骤单里有不认识的动作：${name}`)

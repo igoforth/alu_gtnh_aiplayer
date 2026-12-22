@@ -1,19 +1,27 @@
-// 对着测试服重演意见簿 f5，走大脑的 process_items（和模型用的一样）：
-//   正式服那台进阶组装机 II（mID 213）留着编程电路 1、物品自动输出开着、输出面朝西挨着一个箱子。小阿露用配方 #109339
-//   （1 铁杆 + 2 铁环 → 1 铁矿车车轮，不要电路）做 2 个车轮：机器拿铁杆按“铁杆 + 电路 1 → 铁栅栏”做了 2 个铁栅栏，推进了西边的箱子，
-//   4 个铁环取回来，任务报“完成了”。
-//   1. 同样摆好，照配方做 2 轮：配方不要电路，大脑把电路清成 0 再放料，做出 2 个车轮（推进西边的箱子），任务是“完成了”，
-//      做完电路恢复成 1。
-//   2. 再来一次，但给 circuit: 1（模型自己设错了电路）：机器做的是铁栅栏，不是车轮——任务“失败了”，说做了什么、去了哪，
-//      还没放进配方的料取回来了，只损失开工那一轮的铁杆。
-//   3. 意见簿 f20：例程里放下就走（leave），用 setTimeout 隔一秒看一眼机器，不忙了从箱子里把车轮取回来。放下就走时电路清成了 0，
-//      这一批做完身体把它改回 1，并告诉她（意见簿 f3：用完别人的机器照原样还回去）。
-// 模拟模型服务按脚本回应干活线，对话线只传话。大脑是真启动的进程（src/main.ts），连这一份检出的测试服（live-brain.ts）。
+// Replays feedback entry f5 against the test server, through the brain's process_items (just as the model uses it):
+//   The Advanced Assembler II on production (mID 213) still had programmed circuit 1, item auto output on, and its
+//   output side facing west onto a chest. Alu used recipe #109339
+//   (1 iron rod + 2 iron rings → 1 iron minecart wheels, no circuit) for 2 wheels: the machine took the iron rods by
+//   "iron rod + circuit 1 → iron bars", made 2 iron bars and pushed them into the chest to the west,
+//   the 4 iron rings were taken back, and the task reported "done".
+//   1. The same setup, 2 rounds by the recipe: the recipe needs no circuit, so the brain clears it to 0 before
+//      putting the materials in, 2 wheels are made (pushed into the chest to the west), the task is "done",
+//      and afterwards the circuit is changed back to 1.
+//   2. Once more, but with circuit: 1 (the model set the circuit wrongly): the machine makes iron bars instead of
+//      wheels: the task "failed", it says what was made and where it went,
+//      and the materials not yet used were taken back, so only the iron rod of the round that had started is lost.
+//   3. Feedback entry f20: leaving after loading (leave) in a routine, looking at the machine every second with
+//      setTimeout and fetching the wheels from the chest once it isn't busy. On leaving the circuit was cleared to 0;
+//      when the batch is done the body changes it back to 1 and tells her (feedback entry f3: return other people's
+//      machines the way they were).
+// The mock model service answers the work line by script, and the talk line only relays. The brain is a really
+// started process (src/main.ts) connected to this checkout's test server (live-brain.ts).
 //
 //   node test/live-process.ts --at x,y,z [--transcript /tmp/process-model.txt]
 //
-// --at 是 bot 站的那一格（脚下要是实地，脚本会铺石头）：机器在它北边 3 格（z-3），箱子在机器西边。不属于 npm test；不使用任何真实的模型接口。
-// 端口：LIVE_PANEL_PORT（默认 28772）、LIVE_LLM_PORT 和它的下一个（默认 25612/25613）。
+// --at is the block the bot stands in (with solid ground below; the script lays stone): the machine is 3 blocks north
+// of it (z-3) and the chest west of the machine. Not part of npm test; no real model API is used.
+// Ports: LIVE_PANEL_PORT (28772 by default), LIVE_LLM_PORT and the one after it (25612/25613 by default).
 
 import fs from 'node:fs'
 import os from 'node:os'
@@ -38,7 +46,7 @@ const ROD = { id: GT, meta: 23032 }
 const RING = { id: GT, meta: 28032 }
 const WHEEL = { id: GT, meta: 32100 }
 const FENCE = { id: 'gregtech:gt.blockfencemetal', meta: 0 }
-/** 配方册里的 #109339：1 铁杆 + 2 铁环 → 1 铁矿车车轮（组装机，不要电路）。 */
+/** Recipe #109339: 1 iron rod + 2 iron rings → 1 iron minecart wheels (assembler, no circuit). */
 const WHEEL_RECIPE = 109339
 
 async function main(): Promise<number> {
@@ -95,7 +103,8 @@ async function main(): Promise<number> {
   }
   const call = (name: string, input: unknown): MockReply => ({ toolCalls: [{ name, input }] })
 
-  // 每一段之后看世界：两次之间由驱动脚本重摆场景（rcon），所以干活线在两段之间停一下
+  // The world is looked at after each part: in between the driving script sets the scene up again (rcon), so the work
+  // line pauses between two parts
   let phase = 1
   llm.enqueue(
     step(call('process_items', { machine, recipe: WHEEL_RECIPE, rounds: 2 })),
@@ -119,7 +128,10 @@ async function main(): Promise<number> {
     await brain.call('POST', '/bot/spawn', {}).catch(() => undefined)
     await until(`${BOT} 在线`, async () => (await game.botStatus(BOT)).online === true, 15_000)
 
-    /** 摆场景：和正式服那台一样的机器（电路 1、物品自动输出朝西），西边一个空箱子，bot 身上 5 铁杆 4 铁环。 */
+    /**
+     * Sets up the scene: the same machine as on production (circuit 1, item auto output facing west), an empty chest
+     * to the west, the bot carrying 5 iron rods and 4 iron rings.
+     */
     const stage = async (): Promise<void> => {
       await game.taskCancel(BOT)
       await game.screenClose(BOT).catch(() => undefined)
@@ -127,7 +139,8 @@ async function main(): Promise<number> {
       const set = (x: number, y: number, z: number, block: string, meta = 0, nbt = '') => rcon.send(`setblock ${x} ${y} ${z} ${block} ${meta} replace${nbt ? ` ${nbt}` : ''}`)
       try {
         for (let x = cx - 3; x <= cx + 3; x++) for (let z = cz - 5; z <= cz + 2; z++) for (let y = cy - 1; y <= cy + 2; y++) await set(x, y, z, y === cy - 1 ? 'minecraft:stone' : 'minecraft:air')
-        // 正式服存档里那台的设置（只读来的）：mID 213、输出面 4（西）、正面 3、物品自动输出开、罐里 21852 mB 熔融聚乙烯
+        // The settings of that machine in production's save (only read): mID 213, output side 4 (west), front 3, item
+        // auto output on, 21852 mB of molten polyethylene in the tank
         const nbt = '{mID:213s,mFacing:4s,mMainFacing:3,mItemTransfer:1b,mStoredEnergy:32768L,mFluid:{FluidName:"molten.plastic",Amount:21852}}'
         for (const [p, block, meta, data] of [
           [chest, 'minecraft:chest', 0, ''],
@@ -143,7 +156,8 @@ async function main(): Promise<number> {
         rcon.close()
       }
       await sleep(1000)
-      // 电路 1：像玩家那样打开机器界面、把电路控件设成 1（物品 id 每个世界不一样，不能写进 NBT）
+      // Circuit 1: open the machine's GUI as a player does and set the circuit control to 1 (item ids differ between
+      // worlds and can't be written into NBT)
       const screen = await game.screenOpen(BOT, { x: machine.x, y: machine.y, z: machine.z })
       const control = (screen.controls ?? []).find((c) => c.kind === 'circuit')
       if (!control) throw new Error('机器界面上没有电路控件')
@@ -153,7 +167,7 @@ async function main(): Promise<number> {
       say(`机器：电路 ${m?.circuit}，自动输出 ${JSON.stringify(m?.autoOutput)}`)
       if (m?.circuit !== 1) throw new Error('电路没设成 1')
     }
-    /** 现在身上、箱子里、机器上各是什么。 */
+    /** What is carried, in the chest and on the machine now. */
     const look = async (): Promise<{ carried: (k: { id: string; meta: number }) => number; inChest: (k: { id: string; meta: number }) => number; circuit: number | undefined }> => {
       const inv = (await game.botStatus(BOT)).inventory ?? []
       const box = (await game.worldContainers({ x: chest.x, y: chest.y, z: chest.z }, { radius: 0 })).containers?.find((c) => c.x === chest.x && c.y === chest.y && c.z === chest.z)
@@ -172,7 +186,7 @@ async function main(): Promise<number> {
       if (problems.length > 0) throw new Error(problems.join(' ‖ '))
     }
 
-    // ── 1. 照配方做 ──
+    // ── 1. By the recipe ──
     await stage()
     say('面板上对它说：用组装机照 #109339 做 2 个铁矿车车轮')
     await brain.call('POST', '/command', { text: `用 (${machine.x},${machine.y},${machine.z}) 的组装机照配方 #${WHEEL_RECIPE} 做 2 个铁矿车车轮。` })
@@ -181,7 +195,7 @@ async function main(): Promise<number> {
     say(`第 1 段之后：身上铁杆 ${w.carried(ROD)}、铁环 ${w.carried(RING)}；箱子里车轮 ${w.inChest(WHEEL)}、铁栅栏 ${w.inChest(FENCE)}；机器电路 ${w.circuit}`)
     if (w.carried(ROD) !== 3 || w.carried(RING) !== 0 || w.inChest(WHEEL) !== 2 || w.inChest(FENCE) !== 0 || w.circuit !== 1) throw new Error('第 1 段：世界里和预期不符（应是铁杆 3、铁环 0、车轮 2、铁栅栏 0、电路恢复成 1）')
 
-    // ── 2. 模型自己把电路设成 1：机器做铁栅栏 ──
+    // ── 2. The model sets the circuit to 1 itself: the machine makes iron bars ──
     phase = 2
     await stage()
     llm.enqueue(
@@ -201,7 +215,8 @@ async function main(): Promise<number> {
     say(`第 2 段之后：身上铁杆 ${w.carried(ROD)}、铁环 ${w.carried(RING)}；箱子里车轮 ${w.inChest(WHEEL)}、铁栅栏 ${w.inChest(FENCE)}；机器电路 ${w.circuit}`)
     if (w.carried(ROD) !== 4 || w.carried(RING) !== 4 || w.inChest(FENCE) !== 1 || w.circuit !== 1) throw new Error('第 2 段：世界里和预期不符（应是铁杆 4、铁环 4、铁栅栏 1、电路 1）')
 
-    // ── 3. 例程里放下就走、等它做完再取（意见簿 f20：以前例程里没有等的办法，setTimeout 是 ReferenceError） ──
+    // ── 3. Leaving after loading in a routine and fetching once it is done (feedback entry f20: routines had no way
+    // to wait before, and setTimeout was a ReferenceError) ──
     phase = 3
     await stage()
     const routine = `
@@ -224,7 +239,8 @@ return looks + " looks; " + took.text`
       step((seen) => {
         expect(seen, /Routine r\d+ \("组装机做车轮，等做完再取"\) finished: the program finished\. \d+ tool call\(s\), 2 task\(s\), \d+ wait\(s\) of its own \([\d.]+ s in all\)/, '例程跑完了，写着等了几次')
         expect(seen, /It returned: \d+ looks; t\w+ withdraw \[done\] result=\{"moved":2\}/, '等做完以后从箱子里取回了 2 个车轮')
-        // 放下就走时电路清成了 0；这一批做完，身体把它改回 1，告诉她一声（只作背景）
+        // On leaving the circuit was cleared to 0; when this batch is done the body changes it back to 1 and tells
+        // her (only background)
         expect(seen, new RegExp(`任务 t\\w+ 放下就走的那一批做完了：\\(${machine.x},${machine.y},${machine.z}\\) 的编程电路已经改回原来的 1（这一批用的是 0（无））`), '电路改回去了')
         return { text: '车轮取回来了。' }
       }),

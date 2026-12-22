@@ -1,8 +1,15 @@
-// 放方块和挖方块：意见簿 f16（楼梯朝向指定不了；拿着梯子对墙右键，结果只说“点的那一格还是混凝土”，它以为放了个空）、拍视频时的
-// 工具缺口（钢管道方块铁镐、钒钢镐都“挖不了”，probe 只给 harvest:false，它查了一圈也不知道要的是扳手）和意见簿 f24（空桶、空单元
-// 对水源右键没反应）。
-// 这里是模拟身体（npm run mock-bridge、面板开发用的）照协议应答的那部分：probe 带 needs 和每件工具的等级，use 拿着方块点一个面时
-// 报方块进的那一格、没进去的原因，对着水时看着水面右键、装满。真的身体怎么做的在测试服上测（test/live-place.ts）；大脑怎么说给模型听在 tools.test.ts。
+// Placing and digging blocks: feedback entry f16 (the orientation of stairs couldn't be chosen; right-clicking a wall
+// with a ladder, the result only said "the clicked block is still concrete", and it believed it had placed nothing),
+// the
+// tool that was missing while filming (a Steel Pipe Casing "can't be dug" with an iron or vanadium steel pickaxe,
+// probe only gave harvest:false, and after looking everywhere it still didn't know that a wrench was needed) and
+// feedback entry f24
+// (empty buckets and cells did nothing when right-clicking a water source).
+// This is the part the mock body (used by npm run mock-bridge and panel development) answers by the protocol: probe
+// has needs and each tool's level, use on a side with a block in hand
+// reports the cell the block went into and why it didn't, and at water it looks at the surface, right-clicks and
+// fills. What the real body does is tested on the test server (test/live-place.ts), and how the brain tells the model
+// in tools.test.ts.
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'

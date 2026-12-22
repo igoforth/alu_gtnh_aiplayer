@@ -1,5 +1,7 @@
-// 把图给模型看：两种线格式各怎么带图，图什么时候换成占位文字，以及“测试连接”带图试一下。
-// 对着模拟的模型服务（它像真实接口那样检查图片放的位置和内容，不合规就回 400）。
+// Showing images to the model: how each of the two wire formats carries them, when they are replaced by placeholder
+// text, and "test connection" trying one with an image.
+// Against the mock model service (which, like the real APIs, checks where images are put and what they contain, and
+// answers 400 when it isn't valid).
 
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
@@ -15,7 +17,10 @@ function picture(label: string, shade = 200): ImageAttachment {
   return { label, mediaType: 'image/png', data: encodePng(new Raster(4, 4, [shade, 10, 10])).toString('base64') }
 }
 
-/** 一轮：模型调了两个工具，第一个的结果带一张图，第二个只有文字；后面还有一句系统提示。 */
+/**
+ * One turn: the model called two tools, the first result has an image and the second only text; a system notice
+ * follows.
+ */
 function turnWithPicture(image: ImageAttachment): Message[] {
   return [
     user('Steve: what does it look like?'),
@@ -120,7 +125,7 @@ describe('把图给模型看', () => {
     ]
     const before = structuredClone(messages)
     assert.equal(countImages(messages), 4)
-    // 都留得下时原样返回
+    // When all fit, returned unchanged
     assert.equal(keepLatestImages(messages, 4), messages)
 
     const two = keepLatestImages(messages, 2)
@@ -128,7 +133,7 @@ describe('把图给模型看', () => {
     assert.deepEqual(two[2], { role: 'user', content: [{ type: 'tool_result', toolCallId: 't1', content: `${imagePlaceholder(a)}\n${imagePlaceholder(b)}\ntwo pictures` }] })
     assert.deepEqual(two[4], messages[4])
 
-    // 一条结果里的两张图可以只换掉前一张
+    // Of two images in one result, only the earlier one can be replaced
     const three = keepLatestImages(messages, 3)
     assert.deepEqual(three[2], { role: 'user', content: [{ type: 'tool_result', toolCallId: 't1', content: `${imagePlaceholder(a)}\ntwo pictures`, images: [b] }] })
 
@@ -177,7 +182,7 @@ describe('把图给模型看', () => {
       keptOne[3]!.role === 'assistant' && keptOne[3]!.content[0]!.type === 'opaque' ? keptOne[3]!.content[0]!.provider : '',
       'openai-chat',
     )
-    // 原数组没被改
+    // The original array wasn't changed
     assert.equal(messages[3]!.role === 'assistant' ? messages[3]!.content.length : 0, 4)
   })
 
@@ -193,7 +198,7 @@ describe('把图给模型看', () => {
     assert.deepEqual([plain.ok, plain.withPicture], [true, undefined])
     assert.deepEqual(imagesInRequest(llm.requests[2]!), [])
 
-    // 这个模型其实不收图
+    // This model doesn't accept images after all
     llm.enqueue({ status: 400, errorMessage: 'This model does not support image input.' })
     const refused = await testConnection(openaiConfig(llm.openaiBaseUrl, { vision: true }))
     assert.deepEqual([refused.ok, refused.withPicture, refused.error?.status], [false, true, 400])
@@ -205,7 +210,7 @@ describe('把图给模型看', () => {
     const send = (path: string, body: unknown, headers: Record<string, string> = {}) =>
       fetch(`http://127.0.0.1:${llm.port}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
     const call = { id: 'c1', type: 'function', function: { name: 'view_area', arguments: '{}' } }
-    // OpenAI：图放进了 tool 消息
+    // OpenAI: the image was put into the tool message
     const inTool = await send('/v1/chat/completions', {
       model: 'm',
       messages: [
@@ -216,7 +221,7 @@ describe('把图给模型看', () => {
     })
     assert.equal(inTool.status, 400)
     assert.match(((await inTool.json()) as { error: { message: string } }).error.message, /image_url content parts are only allowed in messages with the user role/)
-    // 两家：声称是 PNG、内容不是
+    // Both providers: claims to be a PNG, but the content isn't
     const notPng = Buffer.from('this is not a png file!!').toString('base64')
     const badOpenAi = await send('/v1/chat/completions', { model: 'm', messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${notPng}` } }] }] })
     assert.equal(badOpenAi.status, 400)

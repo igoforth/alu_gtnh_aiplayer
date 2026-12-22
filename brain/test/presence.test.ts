@@ -1,7 +1,12 @@
-// 自动上下线（src/agent/presence.ts）：服务器上没有真人、它手上也没事，过几分钟自己下线；有真人进服、面板上发指令、提醒到点再上来。
-// 这里用一个假的身体（记着谁在线、它在不在线、有没有任务）和一只自己拨的钟，直接驱动这个模块对外的几个入口：
-// 身体推来的事件（onEvent）、隔一会儿的检查（tick）、连上游戏（onReady）、“有事要它回来”（comeBack）。
-// 它和大脑别处怎么接（面板指令、提醒、重启、被踢）在 e2e.test.ts 的“自动上下线”那条里走真的进程。
+// Automatic login and logout (src/agent/presence.ts): with no real people on the server and nothing to do, it goes
+// offline by itself after some minutes, and comes back when a real person joins, a command is sent on the panel or a
+// reminder comes due.
+// A fake body (which knows who is online, whether it is online and whether it has tasks) and a clock set by hand
+// drive the module's entry points directly:
+// events pushed by the body (onEvent), the check every while (tick), connecting to the game (onReady), "something
+// needs it back" (comeBack).
+// How it is connected to the rest of the brain (panel commands, reminders, restarts, being kicked) is in
+// e2e.test.ts's test on automatic login and logout, with the real process.
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
@@ -21,13 +26,16 @@ function setup(init: Partial<PresenceSettings> = {}) {
     players: [] as { name: string; isBot?: boolean }[],
     task: null as { id: string } | null,
     queue: [] as { id: string }[],
-    /** 身体这一回不答应上线、下线。 */
+    /** This time the body refuses to come online or go offline. */
     refuse: false,
-    /** 上线、下线的请求发出去了、身体也照办了，可答复没回来（连接断了）。 */
+    /**
+     * The request to come online or go offline was sent and the body did it, but the answer didn't come back (the
+     * connection broke).
+     */
     lost: false,
   }
   const calls: string[] = []
-  /** 上线时交给身体的参数。 */
+  /** The parameters given to the body when coming online. */
   const spawned: unknown[] = []
   const log: string[] = []
   const presence = new Presence({
@@ -65,7 +73,7 @@ function setup(init: Partial<PresenceSettings> = {}) {
     else world.players = world.players.filter((p) => p.name !== player)
     presence.onEvent({ seq: 1, time: world.now, event: name, data: { player, uuid: 'u', ...extra } })
   }
-  /** 钟往前拨这么多分钟，然后查一次。 */
+  /** Moves the clock forward by this many minutes and checks once. */
   const after = async (minutes: number) => {
     world.now += minutes * MIN
     await presence.tick()
@@ -83,7 +91,7 @@ describe('自动上下线', () => {
     await s.after(0.1)
     assert.deepEqual([s.calls, s.world.online, s.settings.away], [['despawn'], false, true])
     assert.deepEqual(s.log, ['info: Alu 自动下线了：服务器上没有真人，它手上也没有事，已经 5 分钟。有真人进服、主人在面板上发指令、或者它定的提醒到点，它会自己再上来。'])
-    // 下线以后不会再下一次
+    // Once offline it doesn't go offline again
     await s.after(30)
     assert.deepEqual(s.calls, ['despawn'])
   })
@@ -104,7 +112,8 @@ describe('自动上下线', () => {
     await s.after(0)
     await s.after(60)
     assert.deepEqual(s.calls, [], '有真人在')
-    // 真人走了，只剩另一个 bot：5 分钟从他走了以后数（他在的时候查过多少次都不算）
+    // The real person left and only another bot remains: the 5 minutes count from his leaving (however often it was
+    // checked while he was there)
     await s.after(1)
     await s.after(3)
     s.event('player.leave', 'Steve')
@@ -112,11 +121,11 @@ describe('自动上下线', () => {
     await s.after(2)
     assert.deepEqual(s.calls, [], '人走了才 2 分钟')
     await s.after(2)
-    // 它忙起来了（哪条线在跑一轮、盯着任务、例程在跑）
+    // It gets busy (a line is in a turn, a task is being watched, a routine is running)
     s.world.busy = true
     await s.after(10)
     assert.deepEqual(s.calls, [], '手上有事')
-    // 忙完以后也是从头数（忙着的时候查过多少次都不算）
+    // After being busy it also counts from the beginning (however often it was checked while busy)
     await s.after(3)
     await s.after(2)
     s.world.busy = false
@@ -132,7 +141,8 @@ describe('自动上下线', () => {
     s.event('player.leave', 'Steve')
     await s.after(0)
     await s.after(4)
-    // 大脑没盯着、身体自己排着的任务（面板上点出来的）也算有事：到点时问身体才知道
+    // A task the brain isn't watching but the body has queued (started on the panel) counts as something to do as
+    // well: only asking the body when the time comes shows it
     s.world.task = { id: 't9' }
     await s.after(1)
     assert.deepEqual(s.calls, ['despawn', 'spawn'], '身体有任务：没有再下线')
@@ -146,7 +156,7 @@ describe('自动上下线', () => {
     const s = setup()
     await s.presence.onReady()
     await s.after(0)
-    // Alex 进来了，可是这条事件没到大脑
+    // Alex joined, but the event didn't reach the brain
     s.world.players.push({ name: 'Alex' })
     await s.after(5)
     await s.after(5)
@@ -166,7 +176,7 @@ describe('自动上下线', () => {
     await s.presence.tick()
     assert.deepEqual([s.calls, s.world.online, s.settings.away], [['despawn', 'spawn'], true, false])
     assert.equal(s.log.at(-1), 'info: Alu 自动上线了：Steve 进了服务器。')
-    // 人在，就一直在
+    // As long as someone is there, it stays
     await s.after(60)
     assert.deepEqual(s.calls, ['despawn', 'spawn'])
   })
@@ -181,21 +191,22 @@ describe('自动上下线', () => {
     await s.presence.comeBack('它定的提醒到点了')
     assert.deepEqual([s.calls, s.world.online, s.settings.away], [['despawn', 'spawn'], true, false])
     assert.equal(s.log.at(-1), 'info: Alu 自动上线了：它定的提醒到点了。')
-    // 事办完、还是没人：再过 5 分钟又下
+    // The matter is done and still nobody is there: offline again after another 5 minutes
     await s.after(0)
     await s.after(5)
     assert.deepEqual(s.calls, ['despawn', 'spawn', 'despawn'])
   })
 
   it('主人手动点的下线不算自动下线：有真人进服、发指令、提醒到点都不会把它叫上来', async () => {
-    // 面板上点了“下线”：不要它在线，也不是自动下线中
+    // "Go offline" was clicked on the panel: it isn't wanted online, and it isn't offline automatically either
     const s = setup({ wantOnline: false, away: false })
     await s.presence.onReady()
     s.event('player.join', 'Steve')
     await s.presence.comeBack('主人在面板上发了指令')
     await s.after(60)
     assert.deepEqual([s.calls, s.world.online, s.log], [[], false, []])
-    // 自动下线中，主人又点了“下线”（面板把两样都改了）：之后有人进服也不上来
+    // Offline automatically, and the owner clicked "Go offline" on top (the panel changed both): it doesn't come
+    // online when someone joins afterwards
     const t = setup()
     await t.presence.onReady()
     await t.after(0)
@@ -243,7 +254,7 @@ describe('自动上下线', () => {
     await s.after(60)
     assert.deepEqual(s.calls, [], '断着不数')
     s.world.connected = true
-    // 下线没成功：不算自动下线中
+    // Going offline failed: doesn't count as offline automatically
     s.world.refuse = true
     await s.after(0)
     await s.after(5)
@@ -253,7 +264,7 @@ describe('自动上下线', () => {
     await s.after(0)
     await s.after(5)
     assert.deepEqual([s.world.online, s.settings.away], [false, true])
-    // 上线没成功：还算自动下线中，下一次有人进服再试
+    // Coming online failed: still counts as offline automatically, and it is tried again the next time someone joins
     s.world.refuse = true
     s.event('player.join', 'Steve')
     await s.presence.tick()
@@ -265,7 +276,7 @@ describe('自动上下线', () => {
   })
 
   it('下线的请求发出去了、答复没回来（连接正好断了，或者大脑正好在停）：它其实下线了，就仍然算自动下线中；它其实还在线，下一次检查问过身体就不算了', async () => {
-    // 身体照办了，答复丢了
+    // The body did it, and the answer was lost
     const s = setup()
     await s.presence.onReady()
     await s.after(0)
@@ -274,7 +285,9 @@ describe('自动上下线', () => {
     assert.deepEqual([s.world.online, s.settings.away], [false, true])
     await s.after(60)
     assert.deepEqual([s.calls, s.settings.away], [['despawn'], true])
-    // 记着“自动下线中”，可它在线（有人从别处把它叫上来了）：问过身体，不再算自动下线中，没人没事时从头数 5 分钟
+    // "Offline automatically" is recorded, but it is online (someone brought it online from elsewhere): having asked
+    // the body it no longer counts as offline automatically, and with nobody there and nothing to do the 5 minutes
+    // count from the beginning
     s.world.lost = false
     s.world.online = true
     await s.after(0)

@@ -52,7 +52,8 @@ describe('Anthropic 兼容适配器', () => {
       { name: 'say', description: 'Say something', input_schema: TOOLS[0]!.inputSchema },
       { name: 'go_to', description: 'Walk', input_schema: TOOLS[1]!.inputSchema, cache_control: { type: 'ephemeral' } },
     ])
-    // 有的上游只认 auto，别的值整个请求 400：默认不设置这个字段
+    // Some upstreams accept only auto and answer 400 to the whole request for any other value: by default the field
+    // isn't set
     assert.equal(sent.body.tool_choice, undefined)
     assert.deepEqual(sent.body.messages, [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }])
   })
@@ -90,7 +91,7 @@ describe('Anthropic 兼容适配器', () => {
             { type: 'tool_call', id: 'tu_2', name: 'go_to', input: { x: 1 } },
           ],
         },
-        // 文本写在结果前面、结果顺序颠倒：适配器要摆正
+        // Text before the results and results in the wrong order: the adapter has to put them right
         {
           role: 'user',
           content: [
@@ -239,7 +240,7 @@ describe('Anthropic 兼容适配器', () => {
     assert.deepEqual(sent.body.tools[1].cache_control, { type: 'ephemeral', ttl: '1h' })
     assert.deepEqual(sent.body.messages[0].content[0].cache_control, { type: 'ephemeral', ttl: '1h' })
 
-    // 默认 5m 不加 ttl，也不发 extended-cache-ttl beta 头
+    // The default 5m adds no ttl and sends no extended-cache-ttl beta header
     await client({ options: { cacheTtl: '5m' } }).generate(request([user('two')]))
     const def = llm.requests[1]!
     assert.equal(def.headers['anthropic-beta'], undefined)
@@ -292,16 +293,16 @@ describe('Anthropic 兼容适配器', () => {
       block_binding: { prefix_mismatch_behavior: 'drop_block' },
     })
 
-    // 已经带了同名 beta 时不重复拼
+    // A beta of the same name that is there already isn't added again
     await client({
       extraHeaders: { 'anthropic-beta': 'thinking-binding-controls-2026-08-01' },
       options: { dropMismatchedThinking: true },
     }).generate(request([user('hi')]))
     assert.equal(llm.requests[1]!.headers['anthropic-beta'], 'thinking-binding-controls-2026-08-01')
-    // 没配 extraBody.thinking 时不塞进残缺的 thinking 对象
+    // Without extraBody.thinking no incomplete thinking object is put in
     assert.equal(llm.requests[1]!.body.thinking, undefined)
 
-    // 没开这个开关时不带 beta 头也不改 thinking
+    // With this switch off, neither the beta header nor thinking is changed
     await client({ extraBody: { thinking: { type: 'adaptive' } } }).generate(request([user('hi')]))
     assert.equal(llm.requests[2]!.headers['anthropic-beta'], undefined)
     assert.deepEqual(llm.requests[2]!.body.thinking, { type: 'adaptive' })
@@ -310,12 +311,12 @@ describe('Anthropic 兼容适配器', () => {
   it('thinking 和 effort 选项：adaptive 与 dropMismatchedThinking 配合，extraBody 可覆盖', async () => {
     llm.enqueue({ text: 'ok' }, { text: 'ok' }, { text: 'ok' }, { text: 'ok' })
 
-    // 默认都不发
+    // By default none is sent
     await client().generate(request([user('hi')]))
     assert.equal(llm.requests[0]!.body.thinking, undefined)
     assert.equal(llm.requests[0]!.body.output_config, undefined)
 
-    // thinking=adaptive + effort=medium + dropMismatchedThinking=true 自动带上 block_binding
+    // thinking=adaptive + effort=medium + dropMismatchedThinking=true brings block_binding along
     await client({
       options: { thinking: 'adaptive', effort: 'medium', dropMismatchedThinking: true },
     }).generate(request([user('hi')]))
@@ -330,7 +331,8 @@ describe('Anthropic 兼容适配器', () => {
     await client({ options: { thinking: 'disabled' } }).generate(request([user('hi')]))
     assert.deepEqual(llm.requests[2]!.body.thinking, { type: 'disabled' })
 
-    // extraBody.thinking 与 extraBody.output_config.effort 覆盖选项；保留 output_config 其他字段
+    // extraBody.thinking and extraBody.output_config.effort override the options; the other fields of output_config
+    // are kept
     await client({
       options: { thinking: 'adaptive', effort: 'low' },
       extraBody: { thinking: { type: 'enabled', budget_tokens: 2048 }, output_config: { format: 'json' } },

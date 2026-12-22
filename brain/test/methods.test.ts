@@ -1,7 +1,9 @@
-// “基地的做法”：这个基地怎么做东西的记录（主人教的、它自己定过的）。
-// 入口是模型用的两个工具（base_methods 看，set_base_method 记、改、删）、它本来会看的地方（find_recipes、find_machines、inspect_block）、
-// 每一轮的系统提示词，和面板的 /api/methods。配方册是 fixture-plan.ts 那本小样本，基地是它的假基地。
-// 记下来的东西落在临时目录的 methods.json 里；“重启”就是照同一个目录再读一遍。
+// "Base methods": the record of how this base makes things (taught by the owner or decided by itself).
+// The entry points are the two tools the model uses (base_methods to look, set_base_method to record, change and
+// delete), the places it looks at anyway (find_recipes, find_machines, inspect_block),
+// the system prompt of each turn, and the panel's /api/methods. The recipe book is fixture-plan.ts's small sample,
+// and the base is its fake base.
+// What is recorded goes to methods.json in a temporary directory; "restart" means reading the same directory again.
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -23,7 +25,7 @@ import { DEFAULT_MANUALS_DIR, FakeGame, chat, makeAgent, told } from './agent-ha
 import { BENDER, P, R, RECIPES, chest, installBase, stack, writePlanFixture } from './fixture-plan.ts'
 import { tmpDir } from './helpers.ts'
 
-/** 2027-01-15：记录上写的“什么时候”。 */
+/** 2027-01-15: the "when" written on the entries. */
 const NOW = 1_800_000_000_000
 const DAY = '2027-01-15'
 const BENDER_AT = { x: BENDER.x, y: BENDER.y, z: BENDER.z }
@@ -33,7 +35,7 @@ function setup(t: { onTestFinished(fn: () => void): void }, opts: { dir?: string
   if (tmp) t.onTestFinished(tmp.cleanup)
   const dir = opts.dir ?? tmp!.dir
   if (!fs.existsSync(path.join(dir, 'items.jsonl'))) writePlanFixture(dir)
-  // 换一本配方册（重新导出过：编号变了、少了几条）
+  // Another recipe book (exported again: other numbers, a few recipes gone)
   if (opts.recipes) fs.writeFileSync(path.join(dir, 'recipes.jsonl'), `${opts.recipes.map((r) => JSON.stringify(r)).join('\n')}\n`)
   const packdata = loadPackData(dir)
   t.onTestFinished(() => packdata.recipes?.close())
@@ -62,12 +64,12 @@ function setup(t: { onTestFinished(fn: () => void): void }, opts: { dir?: string
   return { dir, methods, run, packdata }
 }
 
-/** 主人今晚教的那几件事，各记一条。 */
+/** The things the owner taught that evening, each recorded as an entry. */
 async function teach(s: ReturnType<typeof setup>) {
-  // 对话线：主人在聊天里说的，它直接记
+  // Talk line: the owner said it in chat, and it records it directly
   await s.run('talk', 'set_base_method', { part: 'plate', way: '卷板机', from: 'ingot', by: 'owner', why: '一锭一板' })
   await s.run('talk', 'set_base_method', { part: 'stick', material: 'Steel', way: '压模机', from: 'ingot', by: 'owner', why: '一锭两杆' })
-  // 干活线：它自己查了以后定的、主人指着机器说的
+  // Work line: decided after looking it up itself, and said by the owner while pointing at a machine
   await s.run('work', 'set_base_method', { ...P.pin, recipe: R.furnacePin, by: 'self', why: '一锭八个，最省' })
   await s.run('work', 'set_base_method', { order: ['有序合成', '无序合成', '压模机'], by: 'owner', why: '手工不耗电' })
   await s.run('work', 'set_base_method', { machine: BENDER_AT, does: '专门压板', feed: { x: 16, y: 65, z: -8 }, collect: { x: 17, y: 64, z: -8 }, keep: '电路别动', by: 'owner' })
@@ -90,21 +92,21 @@ describe('基地的做法', () => {
   it('主人教的四种事（一类零件走哪种做法、某样东西用哪条配方、总的先后、某台机器是干什么的）两条线都能记，记下的带着谁定的、什么时候、理由；两条线看到的是同一份；大脑重启后还在', async (t) => {
     const s = setup(t)
     assert.equal((await s.run('talk', 'base_methods', {})).text, "The base's methods are empty: nothing has been recorded yet. set_base_method records an entry.")
-    // 记的时候写的名字只要认得出是哪种做法就行：“压模”就是压模机
+    // The name written when recording only has to be recognizable as one of the ways: "压模" is the extruder ("压模机")
     assert.equal((await s.run('talk', 'set_base_method', { part: 'stick', material: 'Steel', way: '压模', from: 'ingot', by: 'owner', why: '一锭两杆' })).text, `Recorded in the base's methods: stick of Steel ← 压模机, from ingot — your owner, ${DAY}: 一锭两杆 [key part:stick:Steel]`)
     await teach(s)
     assert.deepEqual((await s.run('talk', 'base_methods', {})).lines, TAUGHT)
     assert.deepEqual((await s.run('work', 'base_methods', {})).lines, TAUGHT)
-    // 只看一种、按字找
+    // Only one kind, and search by words
     assert.deepEqual((await s.run('work', 'base_methods', { kind: 'part', query: 'steel' })).lines, [
       "The base's methods: 5 entries, 1 shown (how this base makes things: what your owner taught and what you decided; total_materials follows them).",
       'Kinds of parts (ore-dictionary prefix ← the way that makes it) (1):',
       TAUGHT[3],
     ])
-    // 重启：照同一个数据目录再起一个
+    // Restart: another one on the same data directory
     const again = setup(t, { dir: s.dir })
     assert.deepEqual((await again.run('work', 'base_methods', {})).lines, TAUGHT)
-    // 程序拿得到结构化的条目
+    // Programs get structured entries
     assert.deepEqual(
       (await again.run('work', 'base_methods', { kind: 'part' })).data.entries.map((m: { key: string; prefix: string; way: string; from: string; by: string; why: string }) => [m.key, m.prefix, m.way, m.from, m.by, m.why]),
       [
@@ -117,7 +119,8 @@ describe('基地的做法', () => {
   it('改一条就是照同一个键再记一次，结果写明换掉的是哪条；删一条给它的键；键不对如实说', async (t) => {
     const s = setup(t)
     await teach(s)
-    // 主人改主意了：钢杆走车床……没有车床这种做法，换成手工
+    // The owner changed his mind: steel rods on the lathe … there is no such way of making as a lathe, so by hand
+    // instead
     assert.deepEqual((await s.run('talk', 'set_base_method', { part: 'stick', material: 'Steel', way: '有序合成', by: 'owner', why: '压模机被占着' })).lines, [
       `Changed in the base's methods: stick of Steel ← 有序合成 — your owner, ${DAY}: 压模机被占着 [key part:stick:Steel]`,
       `It replaces: stick of Steel ← 压模机, from ingot — your owner, ${DAY}: 一锭两杆 [key part:stick:Steel]`,
@@ -151,18 +154,18 @@ describe('基地的做法', () => {
     const s = setup(t)
     const plain = await s.run('work', 'find_recipes', { ...P.pin })
     await teach(s)
-    // 钢销：记了它自己的配方
+    // Steel pin: a recipe of its own is recorded
     const pin = await s.run('work', 'find_recipes', { ...P.pin })
     assert.equal(pin.lines[1], `The base's methods have a recipe for this thing: #${R.furnacePin} (烧制) — you, ${DAY}: 一锭八个，最省.`)
-    // 多的只有这一行
+    // Only this line is added
     assert.deepEqual([pin.lines[0], ...pin.lines.slice(2)], plain.lines)
-    // 钢板：没有单独记它，它这一类零件（plate）记了
+    // Steel plate: nothing recorded for it alone, but for its kind of part (plate)
     assert.equal((await s.run('talk', 'find_recipes', { ...P.steelPlate })).lines[1], `The base's methods for plate parts: 卷板机, from ingot — your owner, ${DAY}: 一锭一板.`)
-    // 钢杆：限定了材料的那条
+    // Steel rod: the entry limited to a material
     assert.equal((await s.run('talk', 'find_recipes', { ...P.steelRod })).lines[1], `The base's methods for stick parts of Steel: 压模机, from ingot — your owner, ${DAY}: 一锭两杆.`)
-    // 没记过的东西：什么都不多
+    // Something nothing is recorded for: nothing is added
     assert.equal((await s.run('work', 'find_recipes', { ...P.blades })).lines.some((line) => line.includes("base's methods")), false)
-    // 看机器：记过的那台下面带着
+    // Looking at machines: the one with an entry has it below
     const machines = await s.run('work', 'find_machines', {})
     const at = machines.lines.findIndex((line) => line.startsWith('- (16,64,-8) "基础卷板机"'))
     assert.equal(machines.lines[at + 1], `    in the base's methods: 专门压板; feed: (16,65,-8); collect: (17,64,-8); do not touch: 电路别动 — your owner, ${DAY}`)
@@ -177,7 +180,8 @@ describe('基地的做法', () => {
     const s = setup(t)
     await s.run('work', 'set_base_method', { ...P.pin, recipe: R.furnacePin, by: 'self', why: '一锭八个，最省' })
     await s.run('work', 'set_base_method', { ...P.shaftShape, recipe: R.shaftShape, by: 'owner' })
-    // 新导出的一本：最前面多了两条别的配方、做模头（转轴）的那条玄钢板配方没了，后面的编号全都变了
+    // A newly exported book: two other recipes at the very front, the dark steel plate recipe for the die (shaft) is
+    // gone, and all numbers after them have changed
     const added = { h: 'gt.recipe.metalbender', in: [{ ...P.titanPlate, n: 9 }], out: [{ ...P.sheet, n: 1 }], eut: 24, ticks: 56 }
     const reexported = [added, { ...added, in: [{ ...P.titanPlate, n: 8 }] }, ...RECIPES.filter((_, n) => n !== R.shaftShape)]
     const again = setup(t, { dir: s.dir, recipes: reexported })
@@ -188,14 +192,15 @@ describe('基地的做法', () => {
       `- 模头（转轴） ← NO LONGER IN THE RECIPE BOOK — it was 有序合成: 4× 玄钢板 + 1× 模头（杆） + any craftingToolHardHammer (e.g. 锤) (not used up) → 1× 模头（转轴） — your owner, ${DAY} [key thing:miscutils:MU-metaitem.01/32040]`,
     ])
     assert.equal((await again.run('work', 'find_recipes', { ...P.pin })).lines[1], `The base's methods have a recipe for this thing: #${pinNow} (烧制) — you, ${DAY}: 一锭八个，最省.`)
-    // 面板拿到的条目带着现在的编号（recipeNow）和对不对得上（stale）：对不回来的是 null 和 true
+    // The entries the panel gets have the current number (recipeNow) and whether it still matches (stale): null and
+    // true when it can't be found again
     const env = { book: again.packdata.recipes, items: again.packdata.items }
     const listed = methodsList(again.methods, env) as { entries: { key: string; recipeNow?: number | null; stale?: boolean }[] }
     assert.deepEqual(listed.entries.map((m) => [m.key, m.recipeNow, m.stale]), [
       ['thing:demo:pin/0', pinNow, false],
       ['thing:miscutils:MU-metaitem.01/32040', null, true],
     ])
-    // 没有配方册时不判断，这两项都不带
+    // Without a recipe book there is no judgment, and both fields are absent
     assert.deepEqual(Object.keys((methodsList(again.methods, {}) as { entries: object[] }).entries[0]!).filter((k) => k === 'recipeNow' || k === 'stale'), [])
     assert.equal(
       (await again.run('work', 'find_recipes', { ...P.shaftShape })).lines[1],
@@ -213,7 +218,7 @@ describe('基地的做法', () => {
     assert.deepEqual(hit(plate, 'plateSteel'), ['part:plate', 'Steel'])
     assert.equal(hit(plate, 'plateDoubleSteel'), undefined)
     assert.equal(hit([part('dust')], 'dustSmallIron'), undefined)
-    // 不是一个词的前半截：plateau 不是 plate 的一种
+    // Not the first half of a word: plateau isn't a kind of plate
     assert.equal(hit(plate, 'plateau'), undefined)
     assert.deepEqual(hit([part('wireGt')], 'wireGt01Tin'), ['part:wireGt', '01Tin'])
     assert.deepEqual(hit([part('wireGt'), part('wireGt01')], 'wireGt01Tin'), ['part:wireGt01', 'Tin'])
@@ -242,10 +247,10 @@ describe('基地的做法', () => {
     assert.equal(await refused({ use: '压模机', over: '压模' }), '"use" and "over" are the same way (压模机).')
     assert.equal(await refused({ use: '水力压裂', over: '压模机' }), 'no way of making is named "水力压裂": use a name as find_recipes lists the ways (e.g. "卷板机", "有序合成")')
     assert.match(await refused({ ready: 'ingot', part: 'plate', way: '卷板机' }), /^Give exactly one of: "part" \(a kind of part and the way that makes it\), "ready"/)
-    // 查钢锭的做法：说它是当现成的（照的是那条前缀）
+    // Looking up how steel ingots are made: it says that they are taken ready-made (by the entry for that prefix)
     assert.equal((await s.run('work', 'find_recipes', { ...P.steelIngot })).lines[1], `The base's methods take ingot parts ready-made (total_materials does not make them) — your owner, ${DAY}: 从零算时停在锭.`)
     assert.deepEqual((await s.run('work', 'base_methods', { kind: 'ready' })).lines.slice(1), [
-      // 同一时刻记的照键排
+      // Entries recorded at the same moment are ordered by key
       'Taken ready-made (not made) (3):',
       `- dustSteel: taken ready-made, not made — you, ${DAY} [key ready:dustSteel]`,
       `- 磁钢粉 [gregtech:gt.metaitem.01/2365]: taken ready-made, not made — your owner, ${DAY} [key ready:gregtech:gt.metaitem.01/2365]`,
@@ -261,7 +266,7 @@ describe('基地的做法', () => {
     await h.agent.whenIdle()
     const empty = '# 基地的做法\n这个基地怎么做东西的记录：主人教的，和你自己定过的。total_materials 展开一样东西要的材料时按它走；base_methods 看全部，set_base_method 记一条、改一条、删一条。\n（现在一条都还没记。）\n\n# 你的记忆\n'
     for (const system of [h.llm.requests[0]!.system ?? '', h.talk.requests[0]!.system ?? '']) assert.ok(system.includes(empty), system.slice(-500))
-    // 记了几条（存储是两条线共用的那一份）
+    // A few entries are recorded (the store is the one both lines share)
     h.methods.set({ kind: 'part', key: 'part:plate', prefix: 'plate', way: '卷板机', from: 'ingot', by: 'owner', at: NOW, why: '一锭一板' })
     h.methods.set({ kind: 'part', key: 'part:stick:Steel', prefix: 'stick', material: 'Steel', way: '压模机', by: 'self', at: NOW, why: '' })
     h.methods.set({ kind: 'order', key: 'order', ways: ['有序合成', '组装机'], by: 'owner', at: NOW, why: '手工不耗电' })
@@ -298,7 +303,7 @@ describe('基地的做法', () => {
       '# 你的记忆',
     ].join('\n')
     for (const system of [h.llm.requests.at(-1)!.system ?? '', h.talk.requests.at(-1)!.system ?? '']) assert.ok(system.includes(section), system.slice(-700))
-    // 钢销用哪条配方、卷板机是干什么的，不在提示词里
+    // Which recipe the steel pin uses and what the bending machine is for aren't in the prompt
     assert.equal((h.llm.requests.at(-1)!.system ?? '').includes('专门压板'), false)
   })
 })

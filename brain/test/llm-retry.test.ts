@@ -30,7 +30,7 @@ describe('重试、用量回调、测试连接', () => {
     const client = createClient(openaiConfig(llm.openaiBaseUrl), { retry: { baseDelayMs: 5 } })
     await assert.rejects(client.generate(REQ), (e: unknown) => e instanceof LlmError && e.kind === 'auth')
     assert.equal(llm.requests.length, 1)
-    // 把没用掉的那条脚本清掉
+    // Clear the script entry that wasn't used
     await createClient(openaiConfig(llm.openaiBaseUrl), { retry: false }).generate(REQ)
   })
 
@@ -70,7 +70,7 @@ describe('重试、用量回调、测试连接', () => {
   })
 
   it('超时照常重试；这次调用说了“超时不重试”（写交接记录的那种）就只请求一次，别的可重试的错它也照常重试', async () => {
-    // 模型的超时 60 毫秒，接口 400 毫秒才回：每次都超时
+    // The model's timeout is 60 ms and the API answers after 400 ms: every try times out
     const slow = { text: 'too late', delayMs: 400 }
     const client = (kind: 'openai' | 'anthropic') =>
       createClient(kind === 'openai' ? openaiConfig(llm.openaiBaseUrl, { timeoutMs: 60 }) : anthropicConfig(llm.anthropicBaseUrl, { timeoutMs: 60 }), { retry: { baseDelayMs: 5, maxDelayMs: 10, maxAttempts: 3 } })
@@ -83,7 +83,7 @@ describe('重试、用量回调、测试连接', () => {
     await assert.rejects(client('anthropic').generate({ ...REQ, noRetryOnTimeout: true }), (e: unknown) => e instanceof LlmError && e.kind === 'timeout')
     assert.equal(llm.requests.length, 1)
 
-    // 说了“超时不重试”的调用碰上过载，还是会重试
+    // A call that says "no retries on timeout" still retries when it meets an overload
     await new Promise((r) => setTimeout(r, 450))
     llm.requests.length = 0
     llm.clearScript()
@@ -93,16 +93,18 @@ describe('重试、用量回调、测试连接', () => {
   })
 
   it('这次调用要求“至少等这么久”（写交接记录的那种）：模型配置的超时比它短就用它，配置得更长的照配置；等得比 fetch 自己那五分钟还长时换成不设上限的连接器', async () => {
-    // 模型的超时 60 毫秒，接口 300 毫秒才回：平时超时；这次调用要求至少等 2 秒，就等到了
+    // The model's timeout is 60 ms and the API answers after 300 ms: normally a timeout; this call asks to wait at
+    // least 2 seconds, so it gets the answer
     llm.enqueue({ text: 'slow but fine', delayMs: 300 })
     const short = createClient(openaiConfig(llm.openaiBaseUrl, { timeoutMs: 60 }), { retry: { maxAttempts: 1 } })
     assert.deepEqual((await short.generate({ ...REQ, minTimeoutMs: 2000 })).message.content, [{ type: 'text', text: 'slow but fine' }])
-    // 模型配置的 2 秒比这次要求的 60 毫秒长：照配置的等
+    // The 2 seconds configured for the model are longer than the 60 ms this call asks for: wait as configured
     llm.enqueue({ text: 'also fine', delayMs: 300 })
     const long = createClient(anthropicConfig(llm.anthropicBaseUrl, { timeoutMs: 2000 }), { retry: { maxAttempts: 1 } })
     assert.deepEqual((await long.generate({ ...REQ, minTimeoutMs: 60 })).message.content, [{ type: 'text', text: 'also fine' }])
 
-    // 看发出去的请求用的是哪个连接器：平时不带（用全局的，它等响应头只等五分钟）；要等二十分钟的带一个不设上限的
+    // See which connector the request uses: normally none (the global one, which waits only five minutes for response
+    // headers); one that may wait twenty minutes has one without that limit
     const seen: unknown[] = []
     const spy: typeof fetch = (url, init) => {
       seen.push((init as { dispatcher?: unknown } | undefined)?.dispatcher)
@@ -135,7 +137,7 @@ describe('重试、用量回调、测试连接', () => {
     assert.equal(res.model, 'claude-mock')
     assert.equal(res.reply, 'pong')
     assert.ok(res.durationMs >= 0)
-    // 最小请求：不带工具
+    // The smallest request: without tools
     assert.equal(llm.requests[0]!.body.tools, undefined)
   })
 
@@ -154,7 +156,7 @@ describe('重试、用量回调、测试连接', () => {
       const res = await fetch(`http://127.0.0.1:${llm.port}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       return { status: res.status, json: (await res.json()) as any }
     }
-    // Anthropic：调用了工具却没有紧跟结果
+    // Anthropic: a tool was called and its result doesn't follow immediately
     const a = await post('/v1/messages', {
       model: 'm',
       max_tokens: 10,
@@ -166,10 +168,10 @@ describe('重试、用量回调、测试连接', () => {
     })
     assert.equal(a.status, 400)
     assert.match(a.json.error.message, /tu_1 were found without tool_result/)
-    // Anthropic：连续两条 user
+    // Anthropic: two user messages in a row
     const b = await post('/v1/messages', { model: 'm', max_tokens: 10, messages: [{ role: 'user', content: 'a' }, { role: 'user', content: 'b' }] })
     assert.match(b.json.error.message, /roles must alternate/)
-    // OpenAI：tool 消息前面没有对应的调用
+    // OpenAI: no matching call before the tool message
     const c = await post('/v1/chat/completions', { model: 'm', messages: [{ role: 'user', content: 'hi' }, { role: 'tool', tool_call_id: 'call_x', content: 'r' }] })
     assert.equal(c.status, 400)
     assert.match(c.json.error.message, /must follow an assistant message with a matching tool_call/)

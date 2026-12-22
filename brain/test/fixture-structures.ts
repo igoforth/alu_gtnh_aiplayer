@@ -1,5 +1,6 @@
-// 自造的多方块结构数据（structures.jsonl 的样子）：一台两个等级的小机器、一台等级很多的、两台重名的。
-// 坐标和数量都是手数的，测试里的预期照这里的图来。
+// Made-up multiblock structure data (in the shape of structures.jsonl): a small machine with two tiers, one with many
+// tiers, and two that share a name.
+// Coordinates and amounts were counted by hand, and the tests' expectations follow the drawings here.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -17,12 +18,13 @@ export const S = {
 }
 
 /**
- * 小离心机：3×2×3，主机在底层正面中央（朝南）。两层从上往下看（上边是北）：
- *   底层 y=0        上层 y=1
+ * The small centrifuge: 3×2×3, with the controller in the middle of the front of the bottom layer (facing south). The
+ * two layers seen from above (north at the top):
+ *   bottom y=0      top y=1
  *   C C C           C C C
- *   C G C           C . C        C 机械方块（15 个）  G 齿轮箱（1 个）  M 主机  . 空
+ *   C G C           C . C        C casing (15)  G gearbox (1)  M controller  . empty
  *   C M C           C C C
- * T1 是镀铜砖块 + 青铜齿轮箱，T2 是脱氧钢机械方块 + 钢齿轮箱。
+ * T1 is bronze plated bricks + bronze gearbox, T2 solid steel machine casing + steel gearbox.
  */
 const centrifuge = (tier: number, casing: { id: string; meta: number; name: string }, gear: { id: string; meta: number; name: string }, first: boolean) => ({
   ...S.centrifuge,
@@ -43,7 +45,10 @@ const centrifuge = (tier: number, casing: { id: string; meta: number; name: stri
     : {}),
 })
 
-/** 高炉：一格宽、三格高——主机、线圈、隔热机械方块。六种线圈各一级。 */
+/**
+ * The blast furnace: one block wide, three high: controller, coil, heat proof machine casing. One tier for each of
+ * six kinds of coil.
+ */
 const furnace = (tier: number) => ({
   ...S.furnace,
   name: '工业高炉',

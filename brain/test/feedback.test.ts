@@ -1,4 +1,6 @@
-// 意见簿：模型觉得哪里有问题时用 report_problem 记一条；大脑附上当时的现场，存在数据目录里；主人在面板上看、标记、导出。
+// Feedback book: when something seems wrong, the model records an entry with report_problem; the brain attaches the
+// context of that moment and stores it in the data directory; the owner views, marks and exports entries on the
+// panel.
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -35,7 +37,8 @@ describe('意见簿：提交', () => {
     const s = store(t)
     const h = makeAgent({ feedback: s.book })
     t.onTestFinished(h.cleanup)
-    // 一个任务以 no_material 失败把它叫醒；它去查物品，结果工具出错；它记一条，然后照常告诉主人
+    // A task failing with no_material wakes it; it looks up an item and the tool reports an error; it records an
+    // entry and then tells the owner as usual
     h.game.handlers['item.search'] = () => {
       throw new BridgeError('internal', 'NullPointerException in ItemSearch')
     }
@@ -56,16 +59,17 @@ describe('意见簿：提交', () => {
     )
     const c = report.context
     assert.deepEqual([c.bot, c.brainVersion, c.modVersion, typeof c.turn], ['Alu', 'brain-under-test', 'mod-under-test', 'number'])
-    // 这一轮是被什么叫醒的：主人的原话和任务失败的原因都在
+    // What woke this turn: the owner's original words and the reason of the failed task are both there
     assert.match(c.instruction, /Steve 说：Alu 接着把墙砌完/)
     assert.match(c.instruction, /任务 t9（flatten）失败了：no_material — 15 blocks were left unplaced for want of material/)
     assert.deepEqual(c.tasks, [{ id: 't9', type: 'flatten', state: 'failed', error: 'no_material' }])
-    // 记这条之前的那次工具调用：调了什么、参数、结果、是不是出错
+    // The tool call before this entry: what was called, arguments, result, whether it was an error
     assert.equal(c.recentTools.length, 1)
     assert.deepEqual([c.recentTools[0]!.tool, c.recentTools[0]!.input, c.recentTools[0]!.isError], ['find_item', '{"query":"stone bricks"}', true])
     assert.match(c.recentTools[0]!.result, /^internal: NullPointerException in ItemSearch/)
 
-    // 模型得知记下了、没人会回复；它接着把该让人知道的事留给了对话线；主人在对话日志里看得到记了一条
+    // The model learns that it was noted and nobody will answer; it goes on and leaves what people should know to the
+    // talk line; the owner sees in the conversation log that an entry was recorded
     assert.match(h.llm.lastUserText(2), /^Noted as f1\. Nobody will answer it: carry on with what you were doing/)
     assert.deepEqual(sentToTalk(h), ['石砖不够，查物品的工具还报错了，先停一下'])
     assert.ok(h.log.recent(0, 100).some((e) => e.kind === 'info' && e.text === `它在意见簿里记了一条（f1）：${REPORT.title}`))
@@ -92,7 +96,8 @@ describe('意见簿：同一个问题不刷屏', () => {
     const first = s.book.submit(REPORT, CONTEXT)
     assert.deepEqual('full' in first ? null : [first.report.id, first.merged], ['f1', false])
     s.clock.now += 2 * HOUR
-    // 标题的大小写、空白不一样也算同一个；模型这次写的别的内容不覆盖第一次的
+    // A title differing in case and whitespace counts as the same; the other text the model wrote this time doesn't
+    // overwrite the first
     const again = s.book.submit({ ...REPORT, title: `  ${REPORT.title} `, problem: '又遇到了' }, { ...CONTEXT, turn: 9 })
     assert.deepEqual('full' in again ? null : [again.report.id, again.merged, again.report.count, again.report.problem], ['f1', true, 2, REPORT.problem])
     assert.deepEqual(s.book.list().map((r) => [r.id, r.count, r.time, r.lastTime]), [['f1', 2, NOW, NOW + 2 * HOUR]])
@@ -102,16 +107,16 @@ describe('意见簿：同一个问题不刷屏', () => {
     const otherCategory = s.book.submit({ ...REPORT, category: 'tool_problem' }, CONTEXT)
     assert.deepEqual('full' in otherCategory ? null : otherCategory.report.id, 'f3')
 
-    // 离上一次超过一天：是一条新的
+    // More than a day after the last one: a new entry
     s.clock.now += 25 * HOUR
     const nextDay = s.book.submit(REPORT, CONTEXT)
     assert.deepEqual('full' in nextDay ? null : [nextDay.report.id, nextDay.merged], ['f4', false])
-    // 主人标成已处理之后又出现：也是新的一条（说明没修好）
+    // Appearing again after the owner marked it as handled: also a new entry (it wasn't fixed)
     s.book.setStatus('f4', 'handled')
     s.clock.now += HOUR
     const afterFix = s.book.submit(REPORT, CONTEXT)
     assert.deepEqual('full' in afterFix ? null : [afterFix.report.id, afterFix.merged], ['f5', false])
-    // 新的在前
+    // Newest first
     assert.deepEqual(s.book.list().map((r) => r.id), ['f5', 'f4', 'f2', 'f3', 'f1'])
   })
 
@@ -119,7 +124,7 @@ describe('意见簿：同一个问题不刷屏', () => {
     const s = store(t)
     for (let i = 0; i < FEEDBACK_LIMITS.perDay; i++) assert.equal('full' in s.book.submit({ ...REPORT, title: `问题 ${i}` }, CONTEXT), false)
     assert.deepEqual(s.book.submit({ ...REPORT, title: '又一个' }, CONTEXT), { full: true })
-    // 已经记过的问题照样可以加次数
+    // Problems already recorded can still go up in count
     assert.equal('full' in s.book.submit({ ...REPORT, title: '问题 3' }, CONTEXT), false)
     assert.equal(s.book.list().length, FEEDBACK_LIMITS.perDay)
     s.clock.now += 25 * HOUR
@@ -141,7 +146,7 @@ describe('意见簿：附带的现场', () => {
     cut(report.problem, FEEDBACK_LIMITS.problem, 5000)
     cut(report.context.instruction, FEEDBACK_LIMITS.instruction, 4 + 4000)
     assert.ok(report.context.instruction.startsWith('主人说：很长的话'))
-    // 离出问题最近的 6 次：第 4 到第 9 次
+    // The 6 nearest to the problem: the 4th to the 9th
     assert.deepEqual(report.context.recentTools.map((c) => c.tool), ['tool_4', 'tool_5', 'tool_6', 'tool_7', 'tool_8', 'tool_9'])
     const last = report.context.recentTools.at(-1)!
     assert.equal(last.isError, true)
@@ -149,7 +154,7 @@ describe('意见簿：附带的现场', () => {
     cut(last.input, FEEDBACK_LIMITS.toolInput, calls[9]!.input.length)
     cut(last.result, FEEDBACK_LIMITS.toolResult, calls[9]!.result.length)
     assert.deepEqual(report.context.tasks.map((x) => x.id), Array.from({ length: 10 }, (_, i) => `t${20 + i}`))
-    // 一条的大小有上限：各项上限加起来，再加一点壳
+    // An entry's size is limited: the limits of all fields together, plus a little for the frame
     const L = FEEDBACK_LIMITS
     const budget = L.title + L.goal + L.problem + L.wish + L.instruction + L.tools * (L.toolInput + L.toolResult) + 1500
     assert.ok(JSON.stringify(report).length < budget, `one report stays within ${budget} characters (${JSON.stringify(report).length})`)
@@ -185,7 +190,7 @@ describe('意见簿：存盘', () => {
     s.book.submit({ ...REPORT, title: '另一个问题', category: 'cannot_do' }, CONTEXT)
     s.book.setStatus('f1', 'seen')
     s.book.setStatus('f2', 'handled')
-    // 前面写下的内容一个字都没被改
+    // What was written before wasn't changed by a single character
     assert.ok(fs.readFileSync(s.file, 'utf8').startsWith(afterFirst))
     fs.appendFileSync(s.file, '{"t":"report","id":"f9","report":{"title":"半截\n')
 
@@ -196,7 +201,7 @@ describe('意见簿：存盘', () => {
     ])
     assert.deepEqual(reopened.get('f1')!.context, { ...CONTEXT, recentTools: [{ tool: 'find_item', input: '{}', result: 'ok' }], tasks: [{ id: 't1', error: 'stuck' }] })
     assert.equal(reopened.unread(), 0)
-    // 接着记，编号往后排
+    // Further entries continue the numbering
     const next = reopened.submit({ ...REPORT, title: '第三个问题' }, CONTEXT)
     assert.equal('full' in next ? '' : next.report.id, 'f3')
     assert.equal(reopened.unread(), 1)

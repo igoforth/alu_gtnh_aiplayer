@@ -1,6 +1,9 @@
-// 凿子的组（packdata 的 carving.jsonl）：图纸要的常常是某个具体花纹（chisel:nucrete/7），凿子变体不是配方，配方册里查不到。
-// 入口是模型用的工具（find_recipes、find_item）和它写的程序（find_uses、total_materials 这两个库函数，和程序里的 data）；
-// 资料是这里自造的一小份：两个组、几样物品、两条配方。预期的数量是照这份资料手算的。
+// Chisel groups (carving.jsonl in the packdata): blueprints often ask for one particular pattern (chisel:nucrete/7),
+// and chisel variants aren't recipes, so the recipe book doesn't have them.
+// The entry points are the tools the model uses (find_recipes, find_item) and the programs it writes (the library
+// functions find_uses and total_materials, and data in programs);
+// the data is a small set made up here: two groups, a few items, two recipes. The expected amounts were worked out by
+// hand from it.
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -18,7 +21,7 @@ const ITEMS = [
   { id: 'minecraft:cobblestone', meta: 0, name: '圆石', en: 'Cobblestone', ores: ['cobblestone'] },
   { id: 'chisel:cobblestone', meta: 1, name: '圆石砖', en: 'Cobblestone Bricks' },
   { id: 'chisel:cobblestone', meta: 2, name: '碎裂圆石砖', en: 'Cracked Cobblestone Bricks' },
-  // 不在组里，但带着“圆石”这一组认的矿辞名
+  // Not in the group, but has the ore dictionary name the "cobblestone" group accepts
   { id: 'demo:mossy', meta: 0, name: '苔圆石块', en: 'Mossy Cobble', ores: ['cobblestone'] },
   { id: 'minecraft:gravel', meta: 0, name: '沙砾', en: 'Gravel' },
   { id: 'minecraft:furnace', meta: 0, name: '熔炉', en: 'Furnace' },
@@ -28,15 +31,15 @@ const ITEMS = [
 const SHAPED = 'codechicken.nei.recipe.ShapedRecipeHandler'
 const HANDLERS = [{ key: SHAPED, name: '有序合成', mod: 'Minecraft', grid: true, machines: [{ id: 'minecraft:crafting_table', meta: 0 }], recipes: 2, read: 'all' }]
 const RECIPES = [
-  // #0：4 个沙砾合成 2 个结构混凝土 /0（配方册里只有这一种花纹有做法）
+  // #0: 4 gravel make 2 structural concrete /0 (the only pattern the recipe book has a way to make)
   { h: SHAPED, in: [0, 1, 3, 4].map((g) => ({ id: 'minecraft:gravel', meta: 0, n: 1, g })), out: [{ id: 'chisel:nucrete', meta: 0, n: 2 }] },
-  // #1：8 个圆石合成 1 个熔炉
+  // #1: 8 cobblestone make 1 furnace
   { h: SHAPED, in: [0, 1, 2, 3, 5, 6, 7, 8].map((g) => ({ ore: 'cobblestone', n: 1, g, any: [['minecraft:cobblestone', 0]], more: 0 })), out: [{ id: 'minecraft:furnace', meta: 0, n: 1 }] },
 ]
 const CARVING = [
   { group: 'nucrete', variants: [0, 1, 2, 3].map(NUCRETE) },
   { group: 'cobblestone', ore: 'cobblestone', variants: [{ id: 'minecraft:cobblestone', meta: 0, name: '圆石' }, { id: 'chisel:cobblestone', meta: 1, name: '圆石砖' }, { id: 'chisel:cobblestone', meta: 2, name: '碎裂圆石砖' }] },
-  // 认不出来的一行：跳过
+  // An unrecognizable line: skipped
   { group: 'broken' },
 ]
 
@@ -62,14 +65,14 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts
     packdata.recipes?.close()
     tmp.cleanup()
   })
-  // 身边没有机器；有一张合成台
+  // No machines nearby; there is a crafting table
   h.game.handlers['world.machines'] = () => ({ machines: [], total: 0 })
   h.game.handlers['world.find'] = () => ({ matches: [{ x: 8, y: 64, z: -4, id: 'minecraft:crafting_table', meta: 0, dist: 3 }], total: 1 })
   h.game.handlers['world.containers'] = () => ({ containers: [], total: 0 })
   return Object.assign(h, { loaded })
 }
 
-/** 模型用 run_program 跑一段程序，返回它 return 的值（JSON）。 */
+/** The model runs a program with run_program; returns the value it returned (JSON). */
 async function program(h: AgentHarness, code: string): Promise<any> {
   const res = await modelCalls(h, 'run_program', { code })
   assert.equal(res.isError, false, res.content)
@@ -88,7 +91,7 @@ describe('凿子的组', () => {
       '   It can be chiselled from any of the other 3: chisel:nucrete/0–2 "结构混凝土".',
       POINTER,
     ])
-    // 点名要“凿子”这种做法：一行一种，标出问的是哪一个
+    // Asking for the "chisel" way by name: a line per kind, marking the one asked about
     const all = await modelCalls(h, 'find_recipes', { id: 'chisel:nucrete', meta: 3, way: '凿子' })
     assert.deepEqual(all.content.split('\n'), [
       `Chisel group "nucrete": 4 blocks; 结构混凝土 [chisel:nucrete/3] is one of them. A chisel turns any block of the group into any other (${COST}).`,
@@ -98,7 +101,7 @@ describe('凿子的组', () => {
       '- 结构混凝土 [chisel:nucrete/3]  ← this one',
       HOW,
     ])
-    // 程序里：同一个结果的 data 里是全部变体
+    // In a program: data of the same result has all variants
     assert.deepEqual(await program(h, `return (await tool('find_recipes', { id: 'chisel:nucrete', meta: 3 })).data`), {
       item: { id: 'chisel:nucrete', meta: 3, name: '结构混凝土' },
       chisel: [{ group: 'nucrete', member: true, variants: [0, 1, 2, 3].map(NUCRETE) }],
@@ -116,14 +119,14 @@ describe('凿子的组', () => {
       '   It can be chiselled from any of the other 3: chisel:nucrete/1–3 "结构混凝土".',
       POINTER,
     ])
-    // 这一组认矿辞名 cobblestone：带这个名的东西也能凿成它
+    // This group accepts the ore dictionary name cobblestone: things with that name can be carved into it too
     const brick = (await modelCalls(h, 'find_recipes', { id: 'chisel:cobblestone', meta: 2 })).content.split('\n')
     assert.deepEqual(brick.slice(1, 4), [
       `凿子 (Chisel) — 碎裂圆石砖 [chisel:cobblestone/2] is one of the 3 blocks of chisel group "cobblestone": a chisel turns any block of the group into any other block of the same group (${COST}).`,
       '   It can be chiselled from any of the other 2: minecraft:cobblestone/0 "圆石"; chisel:cobblestone/1 "圆石砖".',
       '   The group also takes anything under the ore name cobblestone: such a block can be chiselled into 碎裂圆石砖 [chisel:cobblestone/2] too.',
     ])
-    // 找物品时：组里的东西标着它在哪一组
+    // When finding items: things in a group are marked with the group they are in
     const found = (await modelCalls(h, 'find_item', { query: '结构混凝土', limit: 1 })).content
     assert.match(found, /\n- 结构混凝土 \[chisel:nucrete\]: 1 recipe\(s\) make it; used in none; chisel group "nucrete"$/)
   })
@@ -140,17 +143,17 @@ describe('凿子的组', () => {
       POINTER,
     ])
     assert.deepEqual(stone.data.chisel, [{ group: 'cobblestone', ore: 'cobblestone', member: true, variants: CARVING[1]!.variants }])
-    // 苔圆石块不在组里，只是带着 cobblestone 这个矿辞名
+    // Mossy cobblestone isn't in the group; it only has the ore dictionary name cobblestone
     const mossy = await program(h, `const r = await tool('find_uses', { id: 'demo:mossy' }); return { text: r.text.split('\\n'), member: r.data.chisel.map((g) => [g.group, g.member, g.variants.length]) }`)
     assert.equal(mossy.text[4], `- 凿子 (Chisel) — 苔圆石块 [demo:mossy] carries the ore name cobblestone, which chisel group "cobblestone" (3 blocks) takes: a chisel turns it into any block of that group (${COST}): minecraft:cobblestone/0 "圆石"; chisel:cobblestone/1–2 "圆石砖", "碎裂圆石砖".`)
     assert.deepEqual(mossy.member, [['cobblestone', false, 3]])
-    // 没有配方用到它的那一种：只有凿子这一条
+    // One that no recipe uses: the chisel is all there is
     const only = await program(h, `const r = await tool('find_uses', { id: 'chisel:nucrete', meta: 2 }); return r.text.split('\\n').slice(0, 2)`)
     assert.deepEqual(only, [
       'Nothing in the recipe book uses 结构混凝土 [chisel:nucrete/2] as an ingredient. It has another use:',
       `- 凿子 (Chisel) — 结构混凝土 [chisel:nucrete/2] is one of the 4 blocks of chisel group "nucrete": a chisel turns it into any of the other 3 (${COST}): chisel:nucrete/0–1, 3 "结构混凝土".`,
     ])
-    // 和凿子没关系的东西：结果里不提凿子
+    // Things that have nothing to do with the chisel: the result doesn't mention it
     assert.doesNotMatch((await modelCalls(h, 'find_recipes', { id: 'minecraft:furnace' })).content, /chisel|凿子/i)
   })
 
@@ -177,7 +180,7 @@ describe('凿子的组', () => {
 
   it('算总料时带着“用凿子从同组另一种变来”的一步：一换一往下乘，凿子不算消耗、耐久照实说不知道；不同组的两样凿不了，说清各在哪一组', async (t) => {
     const h = setup(t)
-    // 要 5 个 /3：从 5 个 /0 凿；/0 用 #0 合成，一轮出 2 个，所以 3 轮（多 1 个），要 12 个沙砾
+    // 5 of /3 wanted: carved from 5 of /0; /0 is made by #0, 2 per round, so 3 rounds (1 left over) and 12 gravel
     const sum = await program(h, `const r = await tool('total_materials', { id: 'chisel:nucrete', meta: 3, count: 5, stock: false, recipes: [0], chisel: [{ id: 'chisel:nucrete', meta: 3, from: { id: 'chisel:nucrete', meta: 0 } }] }); return { ok: r.ok, text: r.text.split('\\n'), data: r.data }`)
     assert.deepEqual(sum.text, [
       "For 5× 结构混凝土 [chisel:nucrete/3]: 2 thing(s) to make in 2 wave(s) (2 named by you); 0 thing(s) NOT DECIDED. This adds up amounts by the base's methods (0 entries); it chooses no recipe.",
@@ -208,13 +211,14 @@ describe('凿子的组', () => {
         unused: [],
       },
     )
-    // 只有凿子这一步、没有配方：原料就是同组的另一种，要现成的
+    // Only the chisel step and no recipe: the ingredient is another one of the group, wanted ready-made
     const only = await program(h, `const r = await tool('total_materials', { id: 'chisel:cobblestone', meta: 2, count: 64, stock: false, chisel: [{ id: 'chisel:cobblestone', meta: 2, from: { id: 'demo:mossy' } }] }); return r.data.raw`)
     assert.deepEqual(only, [{ id: 'demo:mossy', meta: 0, name: '苔圆石块', count: 64, why: 'none' }])
-    // 不同组的凿不了
+    // Can't be carved across groups
     const wrong = await program(h, `const r = await tool('total_materials', { id: 'chisel:nucrete', meta: 3, chisel: [{ id: 'chisel:nucrete', meta: 3, from: { id: 'minecraft:cobblestone' } }] }); return [r.ok, r.text]`)
     assert.deepEqual(wrong, [false, '结构混凝土 [chisel:nucrete/3] cannot be chiselled from 圆石 [minecraft:cobblestone]: a chisel only turns a block into another block of the same group. 结构混凝土 [chisel:nucrete/3] is in "nucrete"; 圆石 [minecraft:cobblestone] is in "cobblestone".'])
-    // 什么都不点名、配方册里又没有它的配方（它只凿得出来）：照实说没有配方，不展开
+    // Nothing named, and the recipe book has no recipe for it (it can only be carved): say truthfully that there is
+    // none and don't expand it
     const nothing = await program(h, `const r = await tool('total_materials', { id: 'chisel:nucrete', meta: 3, stock: false }); return r.text.split('\\n').slice(2, 5)`)
     assert.deepEqual(nothing, ['Nothing is expanded: no recipe is settled for the target itself — nothing in the recipe book makes it.', 'Raw materials needed (1):', '- nothing in the recipe book makes it (1): 1× 结构混凝土 [chisel:nucrete/3]'])
   })

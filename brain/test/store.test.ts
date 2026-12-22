@@ -23,7 +23,7 @@ describe('数据目录', () => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const dir = path.join(tmp.dir, 'data')
-    fs.mkdirSync(dir, { mode: 0o755 }) // 之前被别的方式建成了 755
+    fs.mkdirSync(dir, { mode: 0o755 }) // created with 755 by something else before
     ensureDir(dir)
     new ConfigStore(dir)
     new MemoryStore(dir, () => 4000).set('k', 'v')
@@ -105,7 +105,7 @@ describe('数据目录', () => {
     const store = new ConfigStore(tmp.dir)
     const c = store.get()
     assert.equal(c.version, 3)
-    // 服务商上留下的是一家只有一份的东西；跟着模型走的挪到了模型上
+    // What stays with the provider is what a provider has only one of; what belongs to a model moved to the model
     assert.deepEqual(c.providers[0], {
       id: 'main',
       label: '主力',
@@ -117,12 +117,13 @@ describe('数据目录', () => {
         { id: 'm1', name: 'gpt-old', label: '', maxOutputTokens: 2000, temperature: 0.3, timeoutMs: 90_000, extraBody: { reasoning_effort: 'low' }, options: { maxTokensField: 'max_completion_tokens', systemRole: 'developer' } },
       ],
     })
-    // key 放在哪个请求头是这一家接口的事，留在服务商上；缓存开关跟着模型
+    // Which request header the key goes into is a matter of this provider's API and stays with the provider; the
+    // cache switch goes with the model
     assert.deepEqual([c.providers[1]!.options, c.providers[1]!.models], [{ authStyle: 'bearer' }, [{ id: 'm1', name: 'claude-old', label: '', options: { promptCaching: false } }]])
     assert.deepEqual([c.activeProviderId, c.activeModelId], ['ant', 'm1'])
-    // 对话线没选过：和原来选的是同一个
+    // The talk line had no choice of its own: the same as what was chosen before
     assert.deepEqual([c.talkProviderId, c.talkModelId], ['ant', 'm1'])
-    // 交给模型调用层的配置和迁移前的那一条一样
+    // The configuration given to the model layer is the same as the entry before the migration
     assert.deepEqual(store.activeProvider(), {
       id: 'ant',
       label: '备用',
@@ -133,12 +134,12 @@ describe('数据目录', () => {
       options: { authStyle: 'bearer', promptCaching: false },
     })
 
-    // 文件已经是新格式；原来的那份留了底，权限一样收着
+    // The file is in the new format; a copy of the original was kept with the same tight permissions
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
     assert.deepEqual([saved.version, saved.providers[0].model, saved.providers[0].models[0].name, saved.panel.password], [3, undefined, 'gpt-old', 'keep-me'])
     assert.equal(fs.readFileSync(`${file}.v1.bak`, 'utf8'), old)
     assert.equal(fs.statSync(`${file}.v1.bak`).mode & 0o777, 0o600)
-    // 再启动一次：已经是新格式，不会再动那份底
+    // Started once more: it is in the new format already, and the copy isn't touched again
     fs.writeFileSync(`${file}.v1.bak`, 'untouched')
     assert.deepEqual(new ConfigStore(tmp.dir).get(), c)
     assert.equal(fs.readFileSync(`${file}.v1.bak`, 'utf8'), 'untouched')
@@ -167,25 +168,27 @@ describe('数据目录', () => {
     assert.equal(c.version, 3)
     assert.deepEqual([c.activeProviderId, c.activeModelId, c.talkProviderId, c.talkModelId], ['main', 'b', 'main', 'b'])
     assert.deepEqual([store.lineProvider('talk')?.model, store.lineProvider('work')?.model], ['gpt-b', 'gpt-b'])
-    // 原来的上限是干活线的，原样留着；对话线的两项用默认值
+    // The old limits are the work line's and stay as they are; the two of the talk line get defaults
     assert.deepEqual([c.bot.limits.maxSteps, c.bot.limits.historyTokenThreshold, c.bot.limits.talkMaxSteps, c.bot.limits.talkHistoryTokenThreshold], [80, 200_000, 20, 120_000])
     assert.deepEqual(c.bot.owners, ['Steve'])
-    // 旧人设是分线之前的整段核心提示词，不能当对话线的说话风格：清空，说明原文在哪份备份里
+    // The old persona is the whole core prompt from before there were two lines and can't serve as the talk line's
+    // speaking style: it is cleared, stating which copy has the original
     assert.equal(c.bot.systemPrompt, '')
     assert.equal(store.upgradeNotes.length, 1)
     assert.match(store.upgradeNotes[0]!, /已经清空、改用默认风格。原文（\d+ 字）留在 .*config\.json\.v2\.bak 的 bot\.systemPrompt 里/)
-    // 原文件留了底，权限收着；现在的文件是新格式
+    // A copy of the original file was kept with tight permissions; the current file is in the new format
     assert.equal(fs.readFileSync(`${file}.v2.bak`, 'utf8'), old)
     assert.equal(fs.statSync(`${file}.v2.bak`).mode & 0o777, 0o600)
     assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).version, 3)
-    // 再启动一次：已经是新格式，不再动那份底，也没有要说的
+    // Started once more: it is in the new format already, the copy isn't touched again, and there is nothing to tell
     fs.writeFileSync(`${file}.v2.bak`, 'untouched')
     const again = new ConfigStore(tmp.dir)
     assert.deepEqual(again.get(), c)
     assert.deepEqual(again.upgradeNotes, [])
     assert.equal(fs.readFileSync(`${file}.v2.bak`, 'utf8'), 'untouched')
 
-    // 之后两条线各选各的；对话线选的那家被删了，就回到和干活线一样
+    // After that each line chooses for itself; when the provider chosen for the talk line is deleted, it goes back to
+    // the same as the work line
     again.update((draft) => {
       draft.talkProviderId = 'ant'
       draft.talkModelId = 'c'
@@ -258,7 +261,8 @@ describe('数据目录', () => {
     t.onTestFinished(fresh.cleanup)
     t.onTestFinished(existing.cleanup)
     assert.equal(new ConfigStore(fresh.dir).get().bot.wake.conversationWindowSec, 300)
-    // 以前的版本默认 60 秒，并且已经把 60 写进了配置文件：主人没改过，也不替他改
+    // An earlier version had a default of 60 seconds and had written 60 into the config file: the owner didn't choose
+    // it, and it isn't changed for him either
     fs.writeFileSync(path.join(existing.dir, 'config.json'), JSON.stringify({ bot: { wake: { mode: 'mention', conversationWindowSec: 60 } } }))
     assert.equal(new ConfigStore(existing.dir).get().bot.wake.conversationWindowSec, 60)
   })
@@ -286,7 +290,8 @@ describe('数据目录', () => {
     assert.equal(config.bridgeSettings().host, '127.0.0.1')
     const onDisk = JSON.parse(fs.readFileSync(path.join(tmp.dir, 'config.json'), 'utf8'))
     assert.equal(onDisk.panel.port, 28765)
-    // 默认按正式部署来：端口 25590，口令文件没有默认值（不配就不连）
+    // By default as in a production deployment: port 25590, and the token file has no default (without one it doesn't
+    // connect)
     assert.equal(onDisk.bridge.port, 25590)
     assert.equal(onDisk.bridge.tokenFile, '')
   })
@@ -306,12 +311,12 @@ describe('记忆、历史、用量', () => {
     const a = new MemoryStore(tmp.dir, () => 50)
     a.set('home:base', '(0,64,0) 仓库')
     assert.throws(() => a.set('long', 'x'.repeat(60)), /memory is full/)
-    // 覆盖已有的键时，旧内容不计入
+    // When an existing key is overwritten, the old content isn't counted
     a.set('home:base', 'y'.repeat(40), new Date(2026, 11, 21, 12).getTime())
     const b = new MemoryStore(tmp.dir, () => 50)
     assert.deepEqual(b.list().map((n) => [n.key, n.text]), [['home:base', 'y'.repeat(40)]])
     assert.deepEqual(b.lines(), [{ key: 'home:base', line: `- home:base (2026-12-21): ${'y'.repeat(40)}` }])
-    // 没有记下时间的旧笔记不带日期
+    // Old notes without a recorded time have no date
     b.set('home:base', 'z', 0)
     assert.deepEqual(b.lines(), [{ key: 'home:base', line: '- home:base: z' }])
   })
@@ -358,7 +363,7 @@ describe('记忆、历史、用量', () => {
 })
 
 describe('手册', () => {
-  /** 一个临时的“默认手册”目录加一个临时的数据目录。 */
+  /** A temporary directory of "default manuals" and a temporary data directory. */
   function setup(t: { onTestFinished(fn: () => void): void }) {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
@@ -391,7 +396,7 @@ describe('手册', () => {
     s.store.save({ name: '基地布局', summary: '要在基地里找仓库、机器时看。', body: '仓库在 (100,64,200) 一带。' })
     assert.deepEqual(s.store.list().map((m) => [m.name, m.source]), [['blueprint', 'default'], ['travel', 'default'], ['基地布局', 'user']])
     assert.equal(s.store.get('基地布局')?.body, '仓库在 (100,64,200) 一带。')
-    // 落在数据目录里，和别的数据文件一样只有属主能读
+    // In the data directory, readable only by the owner like the other data files
     assert.equal(mode(path.join(s.mine, '基地布局.md')), 0o600)
     assert.equal(mode(s.mine), 0o700)
   })
@@ -402,13 +407,13 @@ describe('手册', () => {
     assert.equal(saved.overridesDefault, true)
     assert.deepEqual(s.store.get('blueprint'), { name: 'blueprint', summary: '盖房子之前看（我们服的规矩）。', body: '一律先问我。', source: 'user', overridesDefault: true })
     assert.deepEqual(s.store.list().map((m) => m.name), ['blueprint', 'travel'])
-    // 默认的那份原封不动
+    // The default one is untouched
     assert.equal(s.store.defaults().find((m) => m.name === 'blueprint')?.body, '# 准备\n先 check_blueprint。')
 
     assert.equal(s.store.remove('blueprint'), true)
     assert.equal(s.store.get('blueprint')?.source, 'default')
     assert.equal(s.store.get('blueprint')?.body, '# 准备\n先 check_blueprint。')
-    // 默认手册本身删不掉
+    // The default manual itself can't be deleted
     assert.equal(s.store.remove('blueprint'), false)
     assert.equal(fs.existsSync(path.join(s.defaults, 'blueprint.md')), true)
   })
@@ -423,7 +428,7 @@ describe('手册', () => {
       assert.throws(() => s.store.remove(name), ManualError, `remove "${name}"`)
     }
     assert.equal(fs.readFileSync(outside, 'utf8'), 'keep me')
-    // 什么都没写出来
+    // Nothing was written
     assert.deepEqual(fs.readdirSync(path.join(s.tmp.dir, 'data')), ['config.md'])
   })
 
@@ -434,7 +439,7 @@ describe('手册', () => {
     assert.throws(() => s.store.save({ name: 'base', summary: '找仓库时看', body: '长'.repeat(MANUAL_BODY_MAX_CHARS + 1) }), /最长/)
     assert.throws(() => s.store.save({ name: 'Blueprint', summary: '盖房子时看', body: '正文' }), /已经有一本叫“blueprint”/)
     assert.deepEqual(s.store.list().map((m) => m.name), ['blueprint', 'travel'])
-    // 找的时候不计较大小写和多写的后缀
+    // Finding ignores case and an extra extension
     assert.equal(s.store.get('Blueprint.md')?.name, 'blueprint')
   })
 })
@@ -460,7 +465,7 @@ describe('提醒', () => {
   it('进程重启不丢：没到点的继续等，重启期间过点的启动后立刻触发', async (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
-    // 上一个进程登记了两个提醒就退出了
+    // The previous process registered two reminders and exited
     const before = new ReminderStore(tmp.dir)
     before.add(Date.now() - 5000, '重启期间到点的')
     before.add(Date.now() + 3_600_000, '还没到点的')
@@ -477,7 +482,8 @@ describe('提醒', () => {
   it('哪条线定的记在提醒上，重启不丢：到点时干活线定的交给干活线，对话线定的、还有以前没记是哪条线的交给对话线', async (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
-    // 上一个进程里：干活线定了一个、对话线定了一个；还有一个是两条线都能定之前留下的（文件里没有 line 这一项）
+    // In the previous process the work line set one and the talk line set one; another is left from before both lines
+    // could set them (without line in the file)
     const before = new ReminderScheduler(new ReminderStore(tmp.dir), () => undefined)
     before.add(Date.now() - 3000, '去压模机取柄', 'work')
     before.add(Date.now() - 2000, '问问 Steve', 'talk')

@@ -19,7 +19,7 @@ describe('JsonFile 节流落盘', () => {
       console.error = original
     })
     const store = new JsonFile(file, parse, { throttleMs: 10, retryMs: 30 })
-    // 目标位置被一个非空目录占着，改名一定失败
+    // The target is taken by a directory that isn't empty, so the rename is bound to fail
     fs.mkdirSync(path.join(file, 'x'), { recursive: true })
     store.set({ n: 1 })
     await waitFor('第一次写失败', () => errors.length > 0)
