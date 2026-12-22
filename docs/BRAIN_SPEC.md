@@ -30,7 +30,6 @@ GTNH（Minecraft 1.7.10）服务器里有一个由 mod 生成的 AI 玩家（“
 ```
 brain/
   package.json  tsconfig.json  README.md
-  aiplayer-brain.service        # systemd 用户服务模板（不要安装）
   src/
     main.ts                     # 组装并启动
     util.ts                     # 到处要用的几个小函数（isRecord、errorText、firstLine……），不依赖别的模块
@@ -206,7 +205,7 @@ interface ProviderConfig {
 ## bridge 客户端 `bridge/`
 
 - 连接、`hello`、断线指数退避重连、带 `serverEpoch` + `lastSeq` 续传（落盘）、请求超时、事件分发。
-- 口令来源：配置里直接写，或给一个口令文件路径（默认指向测试服的 `config/aiplayer/bridge-token.txt`，路径可配）。
+- 口令来源：由 mod 启动的大脑（`AIPLAYER_MANAGED=1`，`managed.ts`）从标准输入读 mod 写来的一行 `{"token":"…"}`，优先于其他来源。手动运行的大脑：配置里直接写，或给一个口令文件路径（mod 的 `config/aiplayer/bridge-token.txt`；没有默认值）。
 - 协议里的方法做成有类型的薄封装。
 
 ## 面板 `panel/`

@@ -1,98 +1,114 @@
 # 安装
 
-装好以后是这样：服务器上多一个 mod，旁边跑着一个 Node 程序（大脑）。你在浏览器里打开大脑的面板，填好模型，点“上线”，它就出现在游戏里。
+Alu AI Player 就是一个服务器 mod。它给 GTNH 服务器加一个 AI 玩家：一个由大模型指挥的玩家。玩家的客户端什么都不用装。
+
+你需要：一台能重启的 GTNH 服务器，系统是 Linux（x64 或 arm64，不支持 Alpine）、Windows 或 macOS；大约 350 MB 空闲内存；一个大模型接口或 Claude 订阅；服务器所在的机器能通过 HTTPS 访问 nodejs.org 和 github.com。只在 GTNH 2.9.0 上试过。
+
+## 快速安装
+
+1. 从 [Releases](https://github.com/igoforth/alu_gtnh_aiplayer/releases) 页面下载 `aiplayer-<版本>.jar`。旁边的 `.sha256` 文件里是它的 SHA-256。
+2. 停服，把 jar 放进服务器的 `mods/` 目录，再启动。
+3. 进一次服务器。第一次有玩家进服时，mod 会启动 AI 玩家的程序（它的“大脑”）。头一次启动要几分钟：mod 要下载 Node.js 24，大脑要下载大约 90 MB 的整合包资料。然后服务器的控制台和日志里会出现这一行：
+
+   ```
+   AI player panel: http://127.0.0.1:28765/ (password: panel.password in <服务器目录>/aiplayer/bots/leader/config.json)
+   ```
+
+4. 在服务器自己的控制台输入 `aiplayer panel`，就能看到面板口令（在游戏里和通过 RCON 执行会被拒绝）。口令也在上面那行提到的文件里，是 `panel.password`。
+5. 在服务器那台机器的浏览器里打开这个地址，或者从自己的电脑通过 SSH 隧道打开（`ssh -L 28765:127.0.0.1:28765 <服务器>`），然后登录。在 **设置** 里：
+   - **模型**：添加你的模型服务商，测试连接，再给对话线和干活线各选一个模型。
+   - **玩家**：给 AI 玩家起名字，填主人名单，也就是它听谁的话（游戏名）。
+
+   然后点玩家卡片上的 **上线**。
+
+AI 玩家会出现在出生点。别的什么都不用装：Node.js 和整合包资料由程序自己下载，并按 jar 里写死的哈希校验。本页后面是细节，包括机器访问不了这些网站时怎么装，以及怎么让别的电脑打开面板。
 
 ## 要准备什么
 
-- 一台 GTNH 2.9.0 服务器，你能往 `mods/` 里放文件，也能重启。别的版本没试过。
-- 跑大脑的机器，装好 Node 24 和 [pnpm](https://pnpm.io/installation)。和游戏服务器放在同一台最省事。
-- 只有自己编译 mod 时才要：JDK 25，并且能联网。第一次编译要下载 Minecraft 和 Forge 的开发依赖，几百 MB。
-- 一个大模型接口：OpenAI 兼容（Chat Completions）或 Anthropic 兼容（Messages）都行，要支持工具调用，上下文越大越好。
-- 建议准备：GTNH 2.9.0 的客户端整合包 zip 和 Python 3，用来生成中文的任务书、物品名和配方。
-- 可选：大脑机器上装 Chrome 或 Chromium。只有“按她的眼睛看一眼”的看图功能要用，没有也不影响别的。
+- **一台 GTNH 2.9.0 服务器**，你能往 `mods/` 里放文件，也能重启。别的版本没试过；整合包资料有 2.9.0 到 2.9.3 的。
+- **受支持的机器。** mod 用官方的 Node.js 构建来跑大脑，官方构建有 Linux x64 和 arm64（glibc）、Windows x64 和 arm64、macOS x64 和 arm64。别的系统，包括 Alpine Linux（musl），mod 能加载，但会在日志里写 `unsupported platform`，不启动大脑。
+- **内存**：每个大脑大约 350 MB，不算游戏服务器自己用的。AI 玩家有一个大脑，以后叫来的每个队员各有一个（最多 6 个）。
+- **磁盘**：`<服务器目录>/aiplayer/` 下不到 1 GB，放 Node.js、整合包资料（约 260 MB），用 Claude 订阅时还有 Claude Code（约 320 MB）。
+- **一个模型**：OpenAI 兼容接口（Chat Completions）、Anthropic 兼容接口（Messages），或者通过 Claude Code 用 Claude 订阅。要支持工具调用，上下文越大越好。用 Claude 订阅时，运行服务器的那个系统账号要先登录好 Claude Code。
+- **服务器机器能通过 HTTPS 访问外网**，或者手动把文件放好（见下一节）：
 
-## 第一步：装上身体
+  | 访问 | 用来 | 什么时候 |
+  |---|---|---|
+  | `nodejs.org` | Node.js 24 | 装上或更新 jar 后的第一次启动 |
+  | `github.com`，会跳转到 `*.githubusercontent.com` | 整合包资料（gtnh-almanac） | 大脑第一次启动，以及整合包升级后 |
+  | `registry.npmjs.org` | Claude Agent SDK 和 Claude Code，约 160 MB | 只在配置了 Claude 订阅的模型时 |
+  | 你的模型服务商 | 模型 | 一直 |
+  | `api.mojang.com`、`sessionserver.mojang.com`、`textures.minecraft.net` | 皮肤，如果你给 AI 玩家设了的话 | 设置皮肤时 |
 
-从 [Releases](https://github.com/aruru-project/alu_gtnh_aiplayer/releases) 下载最新版本：
+- 可选：服务器机器上装 Chrome 或 Chromium。只有“按她的眼睛看一眼”的看图功能要用。
 
-- `aiplayer-<版本>.jar`：身体，放进服务器的 `mods/`。
-- 源码压缩包（Source code）：解压后里面的 `brain/` 就是大脑，第二步用。
+下载的每样东西都按 jar 里带的哈希校验（Node.js 和整合包资料用 SHA-256，Agent SDK 用 SHA-512）。对不上的文件不会被使用，日志里会写出是哪个文件。
 
-想自己编译 mod 的话：
+**要走代理时：**在 `<服务器目录>/config/aiplayer/aiplayer.json` 里写 `"brainProxy": "http://host:port"`，再重启服务器。下载 Node.js 和大脑访问外网都走它。
 
-```bash
-git clone https://github.com/aruru-project/alu_gtnh_aiplayer.git
-cd alu_gtnh_aiplayer/mod
-./gradlew build
-```
+### 不能联网时怎么装
 
-先把 `JAVA_HOME` 指向 JDK 25。Windows 上请在 Git Bash 或 WSL 里运行。产物在 `mod/build/libs/`，用名字里不带 `-dev`、`-sources` 的那个 jar。
+在别的机器上把文件下载好，放到程序会找的位置。它们按同样的哈希校验。下载失败时的那行日志会写出确切的 URL 和目录，所以也可以先启动一次服务器，照着日志来。
 
-停服，把 jar 放进服务器的 `mods/`，再启动。日志里出现下面这行就装好了：
+| 东西 | 要下载的文件 | 放到哪里 |
+|---|---|---|
+| Node.js | `https://nodejs.org/dist/v<版本>/` 下对应你机器的官方压缩包：`node-v<版本>-linux-x64.tar.gz`、`-linux-arm64.tar.gz`、`-darwin-x64.tar.gz`、`-darwin-arm64.tar.gz`、`-win-x64.zip` 或 `-win-arm64.zip`。版本是日志里写的那个（写这份文档时是 24.22.2） | `<服务器目录>/aiplayer/runtime/downloads/`，文件名不变 |
+| 整合包资料 | [gtnh-almanac](https://github.com/igoforth/gtnh-almanac/releases) 的 `data-<整合包版本>` 发布里的 `gtnh-<整合包版本>.sqlite.zst` 和 `gtnh-<整合包版本>.images.sqlite.zst`。两个都解压（`zstd -d`） | `<服务器目录>/aiplayer/packdata/data.sqlite` 和 `<服务器目录>/aiplayer/packdata/images.sqlite` |
+| Claude Agent SDK（只有用 Claude 订阅时） | 报错信息里写的两个 `.tgz` 文件，来自 `registry.npmjs.org`：`claude-agent-sdk-<版本>.tgz` 和对应你机器的那个，比如 `claude-agent-sdk-linux-x64-<版本>.tgz` | `<服务器目录>/aiplayer/runtime/addons/`，文件名不变 |
+
+服务器访问不了 nodejs.org 但能访问它的镜像时，可以指定镜像：在 `aiplayer.json` 里写 `"nodeMirror": "https://mirror.example/node/dist"`。
+
+你自己放的整合包资料，程序不会替换。想用自己导出的资料而不是下载的，见 [PACKDATA.md](PACKDATA.md)。
+
+## 安装
+
+停服，把 `aiplayer-<版本>.jar` 放进 `mods/`（只留一个 `aiplayer*.jar`），再启动。日志里出现下面这行，身体就装好了：
 
 ```
 Bridge listening on 127.0.0.1:25590
 ```
 
-服务器目录下会多出两个文件：
+mod 会在后台解包大脑、下载 Node.js；做完时日志里有一行 `Installed Node …`。大脑本身要等第一个玩家进服时才启动。从那以后它随服务器一起启动，不管有没有人在线，直到你用 `aiplayer brain stop` 停掉它。
 
-- `config/aiplayer/aiplayer.json`：mod 的配置，比如端口、允许它执行哪些指令。
-- `config/aiplayer/bridge-token.txt`：大脑连身体用的口令。**别给别人看**，拿到它就能完全控制这个 AI 玩家。
+大脑连上以后，日志里会出现“快速安装”里那行面板地址。口令不会写进日志。要拿到口令：
 
-身体只监听本机，不用开防火墙端口。
+- 在服务器自己的控制台执行 `aiplayer panel`，地址和口令只打印到控制台；
+- 或者看 `<服务器目录>/aiplayer/bots/leader/config.json` 里的 `panel.password`。想手动改口令，也是改这个文件。
 
-## 第二步：启动大脑
+**从别的电脑打开面板。**面板默认监听 `127.0.0.1:28765`，只有服务器本机能访问。可以用隧道（`ssh -L 28765:127.0.0.1:28765 <服务器>`），也可以在 `<服务器目录>/config/aiplayer/aiplayer.json` 里写 `"panelHost": "0.0.0.0"`（需要的话再改 `"panelPort"`），然后重启服务器。面板是普通 HTTP 加一个口令：要让自己网络以外的人访问，先在前面放一个带 TLS 的反向代理。
 
-大脑本身不用编译，它的网页面板要构建。第一次启动前装好依赖、构建面板：
+mod 自己的设置在 `<服务器目录>/config/aiplayer/aiplayer.json`。缺的键 mod 会补上，不认识的键原样保留。
 
-```bash
-cd alu_gtnh_aiplayer/brain   # 用源码压缩包的话，是解压出来的那个目录下的 brain/
-pnpm install                 # 第一次和每次更新以后跑一次
-pnpm build:panel             # 构建网页面板；每次更新以后也要跑
-pnpm start
+| 键 | 含义 | 默认 |
+|---|---|---|
+| `panelHost`、`panelPort` | AI 玩家的面板监听在哪里 | `127.0.0.1`、`28765` |
+| `maxSubordinates` | 最多同时运行几个队员；上限是 6，写小一点就调小，0 表示不允许 | `6` |
+| `maxBots` | 游戏里最多同时有几个 bot，算上队长；上限是 7 | `7` |
+| `brainProxy` | HTTP 代理，下载 Node.js 和大脑访问外网时用 | 无 |
+| `nodeMirror` | 一个基础 URL，提供和 `https://nodejs.org/dist` 一样的内容 | 无 |
+| `bridgeHost`、`bridgePort` | 身体在哪里等大脑来连；只在本机 | `127.0.0.1`、`25590` |
+| `allowedCommands` | bot 可以执行的服务器指令（见下） | |
+
+给管理员用的控制台指令（权限等级 2）：
+
+```
+aiplayer brain status                  每个大脑：状态、面板地址、日志文件
+aiplayer brain start|stop|restart [id] 队长的大脑；给了 id 就是那个队员的
+aiplayer panel                         面板地址和口令；只能在服务器自己的控制台执行
+aiplayer list | spawn <名字> | despawn <名字> | stop <名字>
 ```
 
-第一次启动会打印面板地址和一个随机口令：
+## 第一次在面板里配置
 
-```
-[panel] panel address: http://127.0.0.1:28765/
-[panel] first start: generated the panel password: …
-```
+打开面板，登录，进 **设置**：
 
-（日志是英文的：第一行是面板地址，第二行是访问口令。）
-
-- 面板默认只能在本机打开。想在局域网里的其他电脑上打开，启动前设环境变量 `AIPLAYER_PANEL_HOST=0.0.0.0`。
-- 模型接口要走代理时，启动前设 `NODE_USE_ENV_PROXY=1` 和 `HTTPS_PROXY=http://…`。
-- 想让它在后台长期运行：Linux 用仓库里的 systemd 模板 `brain/aiplayer-brain.service`，文件里写了要改哪几行。Windows 上请自己用任务计划程序之类的方式常驻，我们没测过。
-
-## 第三步：生成本地资料（建议）
-
-没有本地资料，大脑也能跑，但物品名、配方只能问服务器，都是英文，配方也不全。
-
-下面两样只要客户端整合包 zip 和 Python 3，各花不到一秒。在仓库根目录执行：
-
-```bash
-python3 tools/make-packdata.py quests --client <客户端包.zip> --out brain/packdata   # 任务书
-python3 tools/make-packdata.py guide  --client <客户端包.zip> --out brain/packdata   # 游戏内指南（按 G 打开的那本）
-```
-
-物品表、完整配方册和图标要从一个真的游戏客户端里导出，需要桌面环境，花十几分钟。步骤见 [PACKDATA.md 的“怎么导出”](PACKDATA.md#怎么导出)，目前只在 Linux 上做过。
-
-生成或更新资料以后，要重启大脑才会读到。
-
-## 第四步：在面板里配置
-
-打开面板，用上面的口令登录，进 **设置**：
-
-1. **游戏连接**：口令文件填服务器目录下 `config/aiplayer/bridge-token.txt` 的完整路径。端口默认 25590，没改过就不用动。
-2. **模型**：添加服务商，填接口类型、服务地址、API key 和模型名，点“测试连接”。再给对话线、干活线各选一个模型。
-3. **玩家**：在“身份和听谁的”里给它起名字，填主人名单（你们的游戏名）。填了以后，只有主人能指挥它。
+1. **模型**：添加服务商，填接口类型、服务地址、API key 和模型名，点“测试连接”。再给对话线（和人说话）、干活线（操作身体）各选一个模型。用 Claude 订阅的话，接口类型选 Claude Code；第一次使用时要下载 Agent SDK，需要几分钟，这期间的调用会等它。
+2. **玩家**：在“身份和听谁的”里给它起名字，填主人名单（你们的游戏名）。填了以后，只有主人能指挥它。
+3. **游戏连接** 会显示它由游戏服务器管理，没有要填的东西。
 
 然后点面板左上角玩家卡片上的 **上线**，它会出现在出生点。想让它直接出现在你身边，管理员在游戏里执行 `/aiplayer spawn <名字>`。
 
-API key、记忆和对话历史都存在 `brain/data/` 里。别把它提交到 git，也别发给别人。
-
-## 第五步：让它在游戏里能干活
+要让它在游戏里能干活：
 
 - **给工具**：GTNH 里原版和 GT 的镐、铲挖不动东西，要给它匠魂工具。扔在它脚边，它会自己捡。
 - **领地**：基地在 ServerUtilities 认领的区块里时，队伍主人执行 `/team status <它的名字> ally`。不然它挖、放、开箱子都会被拒绝。
@@ -100,37 +116,93 @@ API key、记忆和对话历史都存在 `brain/data/` 里。别把它提交到 
 
 然后在游戏里叫它的名字说话就行。
 
+## 小队
+
+你刚配置好的这个 AI 玩家是**队长**。它身边最多还能有 **6** 个 bot，也就是它的队员。每个队员是一个独立的大脑进程（约 350 MB，每次思考都花 token），有自己的名字、记忆和设置。它们由 mod 启动和停止，不用你手动启动。
+
+- **在游戏里**：让队长把谁叫来。它有两个工具：`summon` 启动一个队员、新建一个队员，或者让一个队员离开；`roster` 列出服务器存着的队员。
+- **在面板上**：**小队** 页列出所有队员，不管在不在运行。**新队员** 按名字、分工、说话风格和皮肤新建一个；**启动** 启动一个已有的；**让它离开** 让它的身体退出游戏并结束它的大脑。它的记忆和设置留着，下次启动还在。
+
+新队员在创建时从队长那里拿一次模型设置、主人名单和语言。队长的面板能看到所有队员，所以只需要那一个地址和口令。第七个启动会被拒绝。`aiplayer.json` 里的 `maxSubordinates` 可以把数量调小；服务器停止时在运行的队员，会随服务器一起回来。详见 [SQUAD.md](SQUAD.md)。
+
+## 数据在哪里，要备份什么
+
+AI 玩家的所有东西都在 `<服务器目录>/aiplayer/` 里，不在 `config/` 里，所以升级整合包时替换 `config/` 不会动到它。
+
+| 路径 | 内容 | 要备份吗 |
+|---|---|---|
+| `aiplayer/bots/leader/` | 队长的设置（`config.json`，里面有 **API key 和面板口令**）、记忆、历史、工作清单、它自己的日志 | **要** |
+| `aiplayer/bots/<id>/` | 每个队员的同样内容，外加它的 `identity.json` | **要** |
+| `aiplayer/shared/` | 小队共用的：基地的做法、你写的手册、反馈簿、保存的产线方案 | **要** |
+| `aiplayer/squad-state.json` | 哪些大脑当时在运行，好让它们随服务器再启动 | 和其他的一起 |
+| `aiplayer/packdata/` | 整合包资料 | 不用：会重新下载。是你自己放的就要 |
+| `aiplayer/runtime/` | 解包出来的大脑、Node.js、Claude Code | 不用：会从 jar 和下载重新生成 |
+| `aiplayer/logs/<id>.log` | 每个大脑打印的内容；超过 10 MB 的文件在大脑下次启动时另存，保留 5 个旧文件 | 不用 |
+| `config/aiplayer/aiplayer.json` | mod 的设置 | **要**，升级整合包时记得带过去 |
+| `config/aiplayer/schematics/` | bot 可以照着建的图纸 | 放了东西就要 |
+| `config/aiplayer/bridge-token.txt` | 调试工具连身体用的口令 | 不用：会重新生成。**别给任何人看** |
+
+`aiplayer/bots/` 和 `aiplayer/shared/` 里有 key 和 bot 记住的东西：别提交到 git，也别发给别人。要彻底删掉一个队员，在停服时删掉它的 `aiplayer/bots/<id>/` 目录；程序自己不会删。
+
 ## 装好以后要知道的事
 
 - 默认无敌、不掉饱食度，可以在面板里关掉。
-- 紧急停止：管理员执行 `/aiplayer stop <名字>` 取消它的全部任务，`/aiplayer despawn <名字>` 让它下线。
+- 紧急停止：管理员执行 `/aiplayer stop <名字>` 取消它的全部任务，`/aiplayer despawn <名字>` 让它下线。`aiplayer brain stop` 结束队长的大脑本身；它会一直停着，直到执行 `aiplayer brain start` 或有玩家进服。
 - 它能执行的服务器指令有白名单，默认只有 `home` `sethome` `delhome` `homes` `spawn` `back` `tell` `msg` `w` `tpa` `tpaccept` `team join` `chunks claim` `chunks unclaim` `chunks load` `chunks unload` `chunks info`（后五条是认领、放弃、常加载它脚下那个 ServerUtilities 区块，算在它所在的队伍名下）。要加的话，改服务器上 `config/aiplayer/aiplayer.json` 里的 `allowedCommands`，再重启服务器。
 - 服务器开着白名单时，它第一次上线会被自动加进去。
 - 在出生点保护范围内，它和普通玩家一样，点不了也挖不了。
 - 图纸：把 `.schematic` 放进服务器的 `config/aiplayer/schematics/`，或者在面板上传。箱子、楼梯、机器这类带朝向或内容的方块它还不放，会列出来留给人。
 - 它算一个在线玩家。服务器按在线人数跳过夜晚时，它也算在人数里。
+- 大脑随服务器一起停止，不会在服务器停了以后还留着。
 - 已知问题：
   - 打不开铁门这类红石门；要进被栅栏围住的地方时，可能挖地道绕进去。
   - AE2 的无线终端没有实测过；ME 网络的流体和下单合成还没做。
 
-## 出问题时
-
-| 现象 | 先查 |
-|---|---|
-| 面板左上角写着“游戏还没配置” | 设置里没填口令文件，或者路径不对 |
-| 面板说连不上游戏 | 服务器日志里有没有 `Bridge listening`；mod 是不是装在服务器上，而不是客户端 |
-| 口令被拒绝 | 填的 `bridge-token.txt` 不是这台服务器的 |
-| 模型测试连接失败 | 服务地址、key、模型名；要走代理时有没有设 `NODE_USE_ENV_PROXY=1` |
-| 名字都是英文，配方很少 | 没生成本地资料，见第三步 |
-| 在基地里什么都动不了 | 领地权限，见第五步 |
-| 挖不动方块 | 没给匠魂工具 |
-| 忘了面板口令 | `brain/data/config.json` 里的 `panel.password` |
-
 ## 更新
 
-拉取最新代码以后：
+把 `mods/` 里的 jar 换成新的，重启服务器。更新就这一步：大脑在 jar 里面，所以两边版本总是一致的，只改了大脑也要重启。换上新 jar 后第一次启动时，mod 解包新的大脑、删掉旧的，Node.js 版本变了的话再下载一次。设置、记忆和没做完的任务都接着用。
 
-- **只改了大脑**：在 `brain/` 下跑一次 `pnpm install` 和 `pnpm build:panel`，再重启大脑就行，不用停游戏。
-- **改了身体**：换上新版的 jar（从 Release 下载或自己编译），替换服务器 `mods/` 里的旧 jar，再重启服务器。它没做完的任务会在重启后接着做。
+GTNH 整合包升级后，大脑会自己下载新版本的整合包资料，前提是现在这份是它自己下载的；你自己放的资料要你自己换。
 
-我们自己在 Linux 正式服上用 `tools/live` 发布和回滚大脑，做法见 [DEPLOY.md](DEPLOY.md)。
+如果你用过更早的版本，那时大脑是用 `pnpm start` 单独启动的程序：仓库里的 `tools/migrate-managed` 会把它的数据目录复制到 `<服务器目录>/aiplayer/`，并打印每一步；不加 `--apply` 就什么都不改。见 [DEPLOY.md](DEPLOY.md)。
+
+## 出问题时
+
+先在控制台执行 `aiplayer brain status`，再看大脑自己的日志 `<服务器目录>/aiplayer/logs/leader.log`（队员的是 `logs/<id>.log`）。mod 自己说的话在服务器日志里，是来自 `aiplayer` 的那些行。日志是英文的。
+
+| 现象 | 原因和做法 |
+|---|---|
+| 没有 `AI player panel` 这一行 | 装好以后还没有人进过服：第一个大脑随第一个玩家启动（或执行 `aiplayer brain start`）。不是这个原因的话看 `aiplayer brain status`：`starting (not connected yet)` 表示还在下载 |
+| `unsupported platform: there is no official Node … build for …` | 这台机器不在“要准备什么”列出的范围里（Alpine 等 musl 系统、32 位、别的处理器）。这里跑不了大脑；把服务器放到 glibc 的 Linux、Windows 或 macOS 上 |
+| `cannot download https://nodejs.org/…` | 连不上 nodejs.org。设置 `brainProxy` 或 `nodeMirror`，或者把信息里写的压缩包放进 `aiplayer/runtime/downloads/`。mod 会自己重试，间隔越来越长（最长 5 分钟）；执行 `aiplayer brain start` 会马上重试 |
+| `… is not the official archive (sha256 …, expected …)` | 下载到的内容，或你放的文件，不是钉住的那一个：路上被改过、没下完整，或者版本不对。下载的会自己重试。你放在 `aiplayer/runtime/downloads/` 里的文件会一直被拒绝：换成正确的，或者删掉让它自己下载 |
+| `… is not the official Node … binary`，或 `the brain in … is not what this jar carries` | `aiplayer/runtime/` 下有东西被改过。删掉信息里写的文件或目录（或者把 `aiplayer/runtime/node` 和 `aiplayer/runtime/brain` 整个删掉），再执行 `aiplayer brain start`，它会重新安装 |
+| `this build carries no brain` | 这个 jar 是从源码编译的，没带大脑。用发布的 jar，或者照下面的方法编译 |
+| `leader.log` 里有 `Cannot download the GTNH … dataset` 或 `sha256 mismatch` | 连不上 github.com，或者文件不是钉住的那一个。这期间大脑不带整合包资料运行（名字是英文，配方很少），下次启动时再试。也可以照信息里说的手动放两个文件 |
+| `leader.log` 里有 `No dataset is downloaded: … pins none for pack version …` | 服务器的 GTNH 版本在这个发布里没有对应的整合包资料。自己导出：[PACKDATA.md](PACKDATA.md) |
+| 大脑不停重启：`… ended by itself after N s (exit code 1) …; starting it again in N s` | 原因在 `aiplayer/logs/leader.log` 的末尾。最常见的是下一行 |
+| `leader.log` 里有 `EADDRINUSE` | 面板端口被占用了，可能是别的程序，也可能是同一台机器上的另一个服务器。在 `config/aiplayer/aiplayer.json` 里换一个 `panelPort`，重启服务器 |
+| 某个队员是 `failed` | 它的大脑连续五次都在一分钟内结束。看 `aiplayer/logs/<id>.log`，然后在小队页或用 `aiplayer brain start <id>` 再启动 |
+| `… refused to start as it was set up (exit code 78)` | 大脑没有从 mod 拿到口令。重启服务器；还是这样的话，带上日志报告给我们 |
+| 模型“测试连接”失败 | 服务地址、key、模型名；要走代理时看 `brainProxy` |
+| Claude Code 模型：`cannot download the Claude Agent SDK` 或 `integrity mismatch` | 连不上 registry.npmjs.org，或者文件不是钉住的那一个。信息里写了是哪两个文件、放到哪里 |
+| 名字都是英文，配方很少 | 没有整合包资料：见上面讲 dataset 的两行 |
+| 在基地里什么都动不了 | 领地权限：`/team status <它的名字> ally` |
+| 挖不动方块 | 没给匠魂工具 |
+| 忘了面板口令 | 在控制台执行 `aiplayer panel`，或看 `aiplayer/bots/leader/config.json` 里的 `panel.password` |
+
+## 从源码编译
+
+需要 JDK 25、Node 24 和 [pnpm](https://pnpm.io/installation)，并且能联网；第一次编译要下载 Minecraft 和 Forge 的开发依赖，几百 MB。Windows 上请在 Git Bash 或 WSL 里运行。
+
+```bash
+git clone https://github.com/igoforth/alu_gtnh_aiplayer.git
+cd alu_gtnh_aiplayer/brain
+pnpm install --frozen-lockfile
+pnpm build:panel                               # 网页面板
+pnpm dist                                      # 打包大脑：brain/dist/brain.zip 和 manifest.json
+cd ../mod
+./gradlew build -PbrainDist=../brain/dist      # 带着这个大脑的 jar
+```
+
+产物在 `mod/build/libs/`，用名字里不带 `-dev`、`-sources` 的那个 jar。不加 `-PbrainDist` 也能编译出 jar，但里面没有大脑，服务器启动时会这样提示。

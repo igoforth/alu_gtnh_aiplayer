@@ -14,7 +14,7 @@ The server only answers questions about things that change (who has completed wh
 
 | | |
 |---|---|
-| Where it lives | `brain/packdata/` (generated, not in git). To move it: the `AIPLAYER_PACKDATA` environment variable, or `packdataDir` in `config.json`; relative paths are relative to `brain/` |
+| Where it lives | On a server, `<server>/aiplayer/packdata/` (the mod sets `AIPLAYER_PACKDATA` for its brains). For a brain run from a working tree, `brain/packdata/` (generated, not in git). To move it: the `AIPLAYER_PACKDATA` environment variable, or `packdataDir` in `config.json`; relative paths are relative to `brain/` |
 | How it is made | `tools/make-packdata.py <subcommand> …` (Python 3 standard library). The client pack is read only and never unpacked to disk |
 | When the brain reads it | Once at startup. Restart the brain after regenerating |
 | What happens if it is missing | If the directory or a file is absent or unreadable, that part is treated as not there and the tools that use it fall back to asking the server; lines starting with `[packdata]` in the startup log say, item by item, what was read and what was not |

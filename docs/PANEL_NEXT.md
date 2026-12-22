@@ -25,7 +25,7 @@
 
 ## 部署
 
-重启大脑之前要先构建：在 `brain/` 下 `pnpm install --frozen-lockfile`（要带开发依赖）然后 `pnpm build:panel`。`tools/brain deploy`、`tools/live deploy` 已经这样做；CI 也构建面板。
+重启大脑之前要先构建：在 `brain/` 下 `pnpm install --frozen-lockfile`（要带开发依赖）然后 `pnpm build:panel`。`tools/brain deploy` 已经这样做；CI 也构建面板。`pnpm dist` 把 `panel/out` 打包进 mod 的 jar 所带的大脑里，没构建就拒绝打包。
 
 ## 过渡
 

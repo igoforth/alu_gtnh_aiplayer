@@ -32,7 +32,6 @@ The owner's explicit requirements:
 ```
 brain/
   package.json  tsconfig.json  README.md
-  aiplayer-brain.service        # systemd user service template (do not install)
   src/
     main.ts                     # wires everything up and starts
     util.ts                     # a few small functions used everywhere (isRecord, errorText, firstLine...), depends on no other module
@@ -208,7 +207,7 @@ The list above is the first version, kept as a record. Now each of the two lines
 ## Bridge client `bridge/`
 
 - Connection, `hello`, reconnect with exponential backoff after a disconnect, resume with `serverEpoch` + `lastSeq` (persisted), request timeouts, event dispatch.
-- Token source: written directly in the config, or given as a token file path (defaults to the test server's `config/aiplayer/bridge-token.txt`; the path is configurable).
+- Token source: for a brain the mod starts (`AIPLAYER_MANAGED=1`, `managed.ts`), one line on standard input from the mod, `{"token":"…"}`, which goes before everything else. For a brain run by hand: written directly in the config, or given as a token file path (the mod's `config/aiplayer/bridge-token.txt`; no default).
 - The protocol's methods are wrapped as thin typed functions.
 
 ## Panel `panel/`

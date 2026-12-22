@@ -9,7 +9,7 @@ GTNH 2.9.0（Minecraft 1.7.10）服务器里的 AI 玩家。它是一个真的�
 ## 它由两部分组成
 
 - **身体** `mod/`：只装在服务器上的 Forge mod，客户端什么都不用装。
-- **大脑** `brain/`：一个独立的 Node 程序。它听游戏里的聊天，调大模型做决定，再指挥身体。自带网页面板，用来配模型、看它在想什么、在做什么。
+- **大脑** `brain/`：一个 Node 程序，装在 mod 的 jar 里面，由 mod 作为独立的进程运行。它听游戏里的聊天，调大模型做决定，再指挥身体。自带网页面板，用来配模型、看它在想什么、在做什么。
 
 大脑分两条线：**对话线**跟人说话、查资料，**干活线**操作身体。所以它干着活也能回你的话。
 
@@ -31,7 +31,7 @@ GTNH 2.9.0（Minecraft 1.7.10）服务器里的 AI 玩家。它是一个真的�
 
 ## 怎么装
 
-看 [docs/INSTALL.md](docs/INSTALL.md)。大致分四步：从 [Releases](https://github.com/aruru-project/alu_gtnh_aiplayer/releases) 下载 mod 放进服务器，用 Node 24 启动大脑，在面板里填模型和游戏连接，让它上线。
+看 [docs/INSTALL.md](docs/INSTALL.md)。只有一个文件：从 [Releases](https://github.com/igoforth/alu_gtnh_aiplayer/releases) 下载 `aiplayer-<版本>.jar`，放进服务器的 `mods/`，重启。mod 会自己下载 Node 24 并启动大脑；你打开面板，填好模型，让它上线。
 
 也可以把这个仓库的链接交给 Codex 这类编程 agent，让它照着安装说明带你装。
 
@@ -41,7 +41,7 @@ GTNH 2.9.0（Minecraft 1.7.10）服务器里的 AI 玩家。它是一个真的�
 
 ## 参与开发
 
-编译、测试和提 PR 的规矩在 [CLAUDE.md](CLAUDE.md)。设计文档：[整体架构](docs/ARCHITECTURE.md)、[两条线](docs/TALK_WORK.md)、[大脑规格](docs/BRAIN_SPEC.md)、[通信协议](docs/PROTOCOL.md)、[本地资料](docs/PACKDATA.md)、[我们自己的部署方式](docs/DEPLOY.md)。
+编译、测试和提 PR 的规矩在 [CLAUDE.md](CLAUDE.md)。设计文档：[整体架构](docs/ARCHITECTURE.md)、[两条线](docs/TALK_WORK.md)、[大脑规格](docs/BRAIN_SPEC.md)、[通信协议](docs/PROTOCOL.md)、[本地资料](docs/PACKDATA.md)、[我们怎么发布和部署](docs/DEPLOY.md)。
 
 ## 谁做的、用了谁的
 

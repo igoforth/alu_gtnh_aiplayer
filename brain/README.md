@@ -1,13 +1,15 @@
 # 大脑服务（brain/）
 
-GTNH 服务器里那个 AI 玩家的“大脑”：一个独立的后台进程。它听游戏里的聊天和任务事件，调用大模型做决定，
+GTNH 服务器里那个 AI 玩家的“大脑”：一个独立的后台进程，由游戏服务器的 mod 启动和监管。它听游戏里的聊天和任务事件，调用大模型做决定，
 通过 bridge 协议（`docs/PROTOCOL.md`）指挥游戏里的“身体”（`mod/`），并提供一个网页面板来配置模型和查看状况。
 
-改提示词、换模型、改决策逻辑都只动这个进程，不用重启游戏。
+提示词、模型、决策逻辑都只在这个进程里。在服务器上，大脑装在 mod 的 jar 里面，所以改过的大脑要换新的 jar 并重启服务器；在面板上换模型、改设置则都不需要。
 
 **一个玩家，两条线**（设计和理由见 `docs/TALK_WORK.md`）：大脑里有两个各想各的 agent，互不等待。**对话线**听人说话、回话、查资料——它写的字只给主人在面板上看，在游戏里说话用 `say`（公共聊天）和 `whisper`（悄悄话），手里没有任何会动身体的工具；**干活线**操作身体，不对玩家说话，做完、卡住、有发现时告诉对话线。两条线各有模型、对话历史和步数上限，共用身体、记忆、手册和每日 token 上限。对游戏里的人来说只有一个 Alu。
 
 ## 怎么跑
+
+**在服务器上没有人手动运行大脑。** mod 带着它（由 `pnpm dist` 打包），用自己下载的 Node 运行它，把口令、数据目录和端口交给它，并把它打印的内容写到 `<服务器目录>/aiplayer/logs/<id>.log`；见 [docs/INSTALL.md](../docs/INSTALL.md)。下面讲的是开发时从工作区运行。
 
 需要 Node 24 和 pnpm。大脑的 TypeScript 由 Node 直接执行；唯一要构建的是网页面板，它是大脑直接发的静态文件（`panel/`，`pnpm build:panel`）。产线规划的原版计算器、校验代码和 HiGHS WASM 已随 `vendor/gtnh-planner/` 发布，不需再装运行包或 Java sidecar；更新这些固定上游文件时才需要重建它们。
 
@@ -43,14 +45,14 @@ pnpm start                # 等于 node --disable-sigusr1 src/main.ts
 
 ### 连哪个游戏
 
-默认值按正式部署来：bridge 端口 `25590`，**口令文件没有默认值**。没配口令文件时大脑不去连游戏（也不重试、不刷日志），面板左上角写着“游戏还没配置”。
+mod 启动的大脑从 mod 那里拿到 bridge 的地址和自己的口令，面板上显示游戏连接由服务器管理。手动运行的大脑：bridge 端口 `25590`，**口令文件没有默认值**。没配口令文件时大脑不去连游戏（也不重试、不刷日志），面板左上角写着“游戏还没配置”。
 配置的办法二选一：面板“设置 → 游戏连接”填端口和口令文件路径（存进 `config.json`，保存后立刻按新的设置重连），或者用环境变量（优先于面板上填的）。
 
-口令文件是游戏服务器目录下的 `config/aiplayer/bridge-token.txt`，mod 首次启动时生成。配了但读不到、或者连不上时，大脑照常运行并自己重试，面板上写明原因。
+口令文件是游戏服务器目录下的 `config/aiplayer/bridge-token.txt`，mod 首次启动时生成。用它连接的大脑在 mod 看来是一个工具：除了 `summon` 和 `roster`（需要由 mod 启动的大脑）以外都能用。配了但读不到、或者连不上时，大脑照常运行并自己重试，面板上写明原因。
 
-**连测试服长期跑着**用仓库根目录的 `tools/brain`（`deploy`、`start`、`stop`、`status`、`log`）：它把某个提交的 `brain/` 复制一份到 `.run/brain/`，作为 systemd 用户服务 `aiplayer-brain-test` 运行，数据仍在 `brain/data/testserver/`。这样它不随启动它的终端退出，也不会在重启时带上工作区里改到一半的代码。
+**连测试服长期跑着**用仓库根目录的 `tools/brain`（`deploy`、`start`、`stop`、`status`、`log`）：它把某个提交的 `brain/` 复制一份到 `.run/brain/`，作为 systemd 用户服务 `aiplayer-brain-test` 运行，数据仍在 `brain/data/testserver/`，面板在 28776 端口。这样它不随启动它的终端退出，也不会在重启时带上工作区里改到一半的代码。测试服的 jar 自己带着大脑时，启动测试服要加 `-Daiplayer.dev.noBrains=true`，或者改让它的 mod 来运行这份副本（`tools/brain build`，再加 `-Daiplayer.dev.brainDir`）；见 [docs/DEPLOY.md](../docs/DEPLOY.md) 的“测试实例”。
 
-**开发时在前台直接跑工作区的源码**（端口 25591，口令文件在 `../testserver/`；和上面那个不能同时开，面板端口相同）：
+**开发时在前台直接跑工作区的源码**（端口 25591，口令文件在 `../testserver/`；和上面那个不能同时开，数据目录相同）：
 
 ```sh
 pnpm dev:testserver
@@ -156,7 +158,7 @@ AIPLAYER_DATA_DIR=/tmp/aiplayer-demo AIPLAYER_BRIDGE_PORT=25600 AIPLAYER_BRIDGE_
 
 ## 数据目录里有什么
 
-默认 `brain/data/`，目录权限 700，文件权限 600。全部是可读的 JSON，可以直接备份或删除。
+默认 `brain/data/`；在服务器上是 `<服务器目录>/aiplayer/bots/leader/`，每个队员是 `bots/<id>/`。目录权限 700，文件权限 600。全部是可读的 JSON，可以直接备份或删除。
 
 | 文件 | 内容 | 删掉会怎样 |
 |---|---|---|
@@ -187,7 +189,7 @@ AIPLAYER_DATA_DIR=/tmp/aiplayer-demo AIPLAYER_BRIDGE_PORT=25600 AIPLAYER_BRIDGE_
 
 ## 面板
 
-默认 `http://127.0.0.1:28765/`，只监听本机；把 `AIPLAYER_PANEL_HOST` 设成 `0.0.0.0`（`pnpm dev:testserver` 和 systemd 模板已经这样设）后，局域网里用 `http://这台机器的地址:28765/` 打开。
+默认 `http://127.0.0.1:28765/`，只监听本机；把 `AIPLAYER_PANEL_HOST` 设成 `0.0.0.0`（`pnpm dev:testserver` 已经这样设；在服务器上是 mod 的 `aiplayer.json` 里的 `panelHost`）后，局域网里用 `http://这台机器的地址:28765/` 打开。
 
 界面围绕“这一个 AI 玩家”来组织。深色，不引任何外部资源；窗口窄（游戏开在旁边）时状态区在顶上收成一行（点开看全部）、导航挪到底部、各页排成一列。接口的字段见 `docs/BRAIN_SPEC.md` 的“面板的数据接口”。
 
@@ -612,17 +614,9 @@ pnpm live:testserver --transcript /tmp/live.txt   # 把每次给模型看的内�
 
 ## 作为后台服务运行
 
-`aiplayer-brain.service` 是 systemd 用户服务的模板（没有安装）。要用的话：
+在服务器上，mod 就是服务管理器：第一个玩家进服时启动队长的大脑（此后随服务器一起启动），队长或主人要求时启动队员的大脑，大脑自己结束了就再启动（间隔 2、4、8 … 300 秒），服务器停止时把它们全部结束。在服务器控制台用 `aiplayer brain status|start|stop|restart [id]` 查看和控制。要大脑停止时，mod 结束它的标准输入；10 秒后还没走就强行结束。
 
-```sh
-pnpm install && pnpm build:panel           # 依赖和面板；以后每次更新代码也要跑
-cp aiplayer-brain.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now aiplayer-brain
-journalctl --user -u aiplayer-brain -f      # 首次启动的面板口令在这里
-```
-
-停止时（SIGTERM）它会打断正在进行的一轮决策并把状态落盘；没处理完的事件下次启动接着处理。
+停止时（mod 管理时是标准输入结束，否则是 SIGTERM）它会打断正在进行的一轮决策并把状态落盘；没处理完的事件下次启动接着处理。
 
 ## 已知的限制
 

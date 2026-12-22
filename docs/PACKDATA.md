@@ -12,7 +12,7 @@
 
 | | |
 |---|---|
-| 放在哪 | `brain/packdata/`（生成物，不进 git）。换地方：环境变量 `AIPLAYER_PACKDATA`，或 `config.json` 的 `packdataDir`；相对路径相对 `brain/` |
+| 放在哪 | 在服务器上是 `<服务器目录>/aiplayer/packdata/`（mod 给它启动的大脑设好 `AIPLAYER_PACKDATA`）。从工作区运行的大脑是 `brain/packdata/`（生成物，不进 git）。换地方：环境变量 `AIPLAYER_PACKDATA`，或 `config.json` 的 `packdataDir`；相对路径相对 `brain/` |
 | 怎么来 | `tools/make-packdata.py <子命令> …`（Python 3 标准库）。客户端包只读，不解压到磁盘 |
 | 大脑什么时候读 | 启动时读一次。重新生成之后要重启大脑 |
 | 缺了会怎样 | 目录或某个文件不在、读不了时，那一部分当没有，用它的工具退回去问服务器；启动日志里 `[packdata]` 开头的行逐项说明读到了什么、没读到什么 |

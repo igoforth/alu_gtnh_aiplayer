@@ -61,7 +61,7 @@ pnpm install --frozen-lockfile   # with dev dependencies: Next, React and TypeSc
 pnpm build:panel                 # next build → panel/out
 ```
 
-`tools/brain deploy` and `tools/live deploy` do this in their clean checkouts, copy `panel/out` with the release, and install only the runtime dependencies there. The panel's packages are all dev dependencies, so `pnpm install --prod` in a release installs nothing for it. CI builds the panel in the brain job.
+`tools/brain deploy` does this in its clean checkout, keeps `panel/out` in the copy, and installs only the runtime dependencies there. `pnpm dist` packs `panel/out` into the brain that the mod's jar carries, and refuses to pack when it is missing. The panel's packages are all dev dependencies, so `pnpm install --prod` in a release installs nothing for it. CI builds the panel in the brain job.
 
 ## The transition
 
