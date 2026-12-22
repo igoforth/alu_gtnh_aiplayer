@@ -105,6 +105,8 @@ export function promptContent(messages: readonly Message[]): { content: Block[];
 
   const names = new Map<string, string>()
   const content: Block[] = []
+  /** Where each message to the model ends: the last block of a call was the last one here at that time. */
+  const ends: number[] = []
   for (const m of normalized) {
     if (m.role === 'assistant') {
       const lines = ['[assistant]']
@@ -136,7 +138,12 @@ export function promptContent(messages: readonly Message[]): { content: Block[];
       }
     }
     content.push({ type: 'text', text: lines.join('\n') }, ...images.map(imageBlock))
+    ends.push(content.length - 1)
   }
+  // Claude Code marks only the very end for the prompt cache, and Claude 5.6 does not look back inside a message for
+  // where an earlier call's mark was: without a mark of our own there, every call pays for the whole history again.
+  const before = ends.at(-2)
+  if (before !== undefined) content[before] = { ...content[before], cache_control: { type: 'ephemeral', ttl: '1h' } }
   return { content, replayed: true }
 }
 
@@ -166,11 +173,14 @@ export function toolServer(tools: readonly ToolSpec[], closed: AbortSignal): Mcp
   return server
 }
 
-/** The environment for Claude Code: ours, minus anything that would bill an API key. */
+/**
+ * The environment for Claude Code: ours, minus anything that would bill an API key. Its cache marks are held to one
+ * hour because the one promptContent sets is, and the API refuses a longer mark after a shorter one.
+ */
 export function childEnv(extra: Record<string, string>): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...process.env }
   for (const name of BILLING_ENV) delete env[name]
-  return { ...env, ENABLE_TOOL_SEARCH: 'false', ...extra }
+  return { ...env, ENABLE_TOOL_SEARCH: 'false', ENABLE_PROMPT_CACHING_1H: '1', ...extra }
 }
 
 /** An empty directory for the session, so no project instructions or memory from elsewhere load into it. */

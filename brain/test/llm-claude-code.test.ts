@@ -116,11 +116,20 @@ describe('Claude Code adapter', () => {
     const { content, replayed } = promptContent(messages)
     assert.ok(replayed)
     assert.deepEqual(content, [
-      { type: 'text', text: '[user]\ngo' },
+      { type: 'text', text: '[user]\ngo', cache_control: { type: 'ephemeral', ttl: '1h' } },
       { type: 'text', text: '[assistant]\nok\n<tool_call tool="mcp__brain__say" id="t1">{"message":"hi"}</tool_call>' },
       { type: 'text', text: '[user]\n<tool_result tool="mcp__brain__say" id="t1" error="true">\nsaid\n(picture: map)\n</tool_result>' },
       { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } },
     ])
+  })
+
+  it('marks for the prompt cache where the call before ended', () => {
+    const text = (role: 'user' | 'assistant', t: string): Message => ({ role, content: [{ type: 'text', text: t }] })
+    const earlier = [text('user', 'a'), text('assistant', 'b'), text('user', 'c')]
+    const marks = (messages: Message[]) => promptContent(messages).content.flatMap((b, i) => (b.cache_control ? [[i, b.cache_control]] : []))
+    assert.deepEqual(marks([...earlier, text('assistant', 'd'), text('user', 'e')]), [[2, { type: 'ephemeral', ttl: '1h' }]])
+    assert.equal(promptContent(earlier).content.length - 1, 2)
+    assert.equal(childEnv({}).ENABLE_PROMPT_CACHING_1H, '1')
   })
 
   it('keeps API keys and cloud switches out of the Claude Code environment', () => {
