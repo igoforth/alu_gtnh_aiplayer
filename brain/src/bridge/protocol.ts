@@ -1347,6 +1347,71 @@ export interface HelloResult {
 
 export type BridgeRole = 'leader' | 'member' | 'tool'
 
+/**
+ * A managed squad (squad.list, squad.start, squad.stop): the bots besides the leader that the mod keeps as stored
+ * identities and runs as its own child processes. Only the leader's connection may call these.
+ */
+export type SquadIdentityState = 'stopped' | 'starting' | 'running' | 'restarting' | 'stopping' | 'failed'
+
+/** What the owner or the leader can give a member besides its name: all three are text, the skin an account's name. */
+export interface SquadCustomization {
+  /** What it mainly does in the squad. */
+  job?: string
+  /** Its speaking style. */
+  style?: string
+  /** The name of the Minecraft account whose skin it wears. */
+  skin?: string
+}
+
+export interface SquadIdentity extends SquadCustomization {
+  /** The mod's own name for it, which never changes. */
+  id: string
+  name: string
+  state: SquadIdentityState
+  /** epoch ms */
+  createdAt: number
+  /** epoch ms */
+  lastStartedAt?: number
+  /** Whether its body is in the game. */
+  botOnline?: boolean
+  /** Why it is failed. */
+  error?: string
+}
+
+export interface SquadListResult {
+  /** How many members may run at once. */
+  max: number
+  /** How many do now. */
+  running: number
+  identities: SquadIdentity[]
+}
+
+/** Starts a stored identity (set: what to change about it from this start on), or makes a new one and starts it. */
+export type SquadStartParams = { id: string; set?: SquadCustomization } | { create: { name: string } & SquadCustomization }
+
+export interface SquadStartResult {
+  id: string
+  name: string
+  state: SquadIdentityState
+}
+
+export interface SquadStopResult {
+  id: string
+  state: SquadIdentityState
+}
+
+/** The data of the squad.changed event. */
+export interface SquadChanged {
+  id: string
+  name: string
+  state: SquadIdentityState
+  reason?: string
+}
+
+/** The same limits the body puts on a member's customization. */
+export const SQUAD_JOB_MAX_CHARS = 600
+export const SQUAD_STYLE_MAX_CHARS = 2000
+
 export interface BridgeEvent {
   event: string
   /** Increases monotonically within one serverEpoch; a few events may not have it. */
