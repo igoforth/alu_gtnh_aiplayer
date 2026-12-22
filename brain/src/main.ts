@@ -184,9 +184,9 @@ async function main(): Promise<void> {
   // Helpers the talk line sent off: those still thinking (helpers-state.json) and the whole course of the finished
   // ones (helpers/)
   const helperStore = new HelperStore(dataDir)
-  // Feedback book: before saving, removes this brain's real secrets from the attached context (they normally don't
-  // appear in it; this is a safety net)
-  const feedback = new FeedbackStore(dataDir, {
+  // Feedback book, one for the whole squad: before saving, removes this brain's real secrets from the attached context
+  // (they normally don't appear in it; this is a safety net)
+  const feedback = new FeedbackStore(sharedDir, {
     secrets: () => {
       const c = config.get()
       const bridgeSettings = config.bridgeSettings()
@@ -199,6 +199,9 @@ async function main(): Promise<void> {
       return [c.panel.password, c.panel.sessionSecret, bridgeToken, ...c.providers.flatMap((p) => [p.apiKey, ...Object.values(p.extraHeaders ?? {})])]
     },
   })
+  // What this bot noted before it wrote the squad's book goes into it
+  const adopted = feedback.adopt(dataDir)
+  if (adopted > 0) info(`[feedback] moved ${adopted} entries of this bot's own feedback book into the squad's`)
   const resumeFile = new JsonFile<ResumeState | undefined>(path.join(dataDir, 'bridge-state.json'), parseResume, { throttleMs: 250 })
   const agentStateFile = new JsonFile<PersistedAgentState>(path.join(dataDir, 'agent-state.json'), parseAgentState)
   const talkState = new JsonFile<PersistedAgentState>(talkStateFile, parseAgentState)

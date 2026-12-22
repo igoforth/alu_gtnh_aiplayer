@@ -207,3 +207,73 @@ describe('feedback book: saving', () => {
     assert.equal(reopened.unread(), 1)
   })
 })
+
+describe('feedback book: one for a squad', () => {
+  it('Two brains write the same file: each sees what the other noted and marked, numbers never repeat, the same problem from another bot adds to the count, and the daily limit is per bot', (t) => {
+    const s = store(t)
+    const alpha = s.book
+    const beta = s.open()
+    const a = alpha.submit(REPORT, CONTEXT)
+    assert.ok('report' in a)
+    const b = beta.submit({ ...REPORT, title: 'Another thing' }, { ...CONTEXT, bot: 'Beta' })
+    assert.ok('report' in b)
+    assert.deepEqual([a.report.id, b.report.id], ['f1', 'f2'])
+    assert.deepEqual(alpha.list().map((r) => [r.id, r.context.bot]).sort(), [['f1', 'Alu'], ['f2', 'Beta']])
+
+    // The same problem, met by the other bot
+    const again = beta.submit(REPORT, { ...CONTEXT, bot: 'Beta' })
+    assert.ok('report' in again && again.merged)
+    assert.equal(alpha.get('f1')?.count, 2)
+
+    // Marked on one brain's panel, seen on the other's
+    alpha.setStatus('f2', 'handled')
+    assert.equal(beta.get('f2')?.status, 'handled')
+    assert.equal(beta.unread(), 1)
+
+    // One bot filling its day leaves room for the other
+    for (let i = 0; i < FEEDBACK_LIMITS.perDay; i++) beta.submit({ ...REPORT, title: `Loop ${i}` }, { ...CONTEXT, bot: 'Beta' })
+    assert.ok('full' in beta.submit({ ...REPORT, title: 'One more' }, { ...CONTEXT, bot: 'Beta' }))
+    assert.ok('report' in alpha.submit({ ...REPORT, title: 'One more' }, CONTEXT))
+    assert.equal(fs.existsSync(`${s.file}.lock`), false)
+  })
+
+  it("A lock left by a brain that died doesn't stop the others for long", (t) => {
+    const s = store(t)
+    fs.writeFileSync(`${s.file}.lock`, '')
+    const old = new Date(Date.now() - 60_000)
+    fs.utimesSync(`${s.file}.lock`, old, old)
+    assert.ok('report' in s.book.submit(REPORT, CONTEXT))
+  })
+
+  it("A bot's own book goes into the squad's once: entries keep their number where it is free and get a new one where it isn't, with their counts and statuses", (t) => {
+    const squad = store(t)
+    const leader = store(t)
+    const member = store(t)
+    leader.book.submit(REPORT, CONTEXT)
+    leader.book.submit({ ...REPORT, title: 'Second' }, CONTEXT)
+    leader.book.setStatus('f2', 'handled')
+    member.book.submit({ ...REPORT, title: 'From the member' }, { ...CONTEXT, bot: 'Beta' })
+    member.clock.now += HOUR
+    member.book.submit({ ...REPORT, title: 'From the member' }, { ...CONTEXT, bot: 'Beta' })
+    member.book.setStatus('f1', 'seen')
+
+    assert.equal(squad.book.adopt(leader.tmp.dir), 2)
+    assert.equal(squad.book.adopt(member.tmp.dir), 1)
+    assert.deepEqual(
+      squad.open().list().map((r) => [r.id, r.title, r.context.bot, r.count, r.status]).sort(),
+      [
+        ['f1', REPORT.title, 'Alu', 1, 'new'],
+        ['f2', 'Second', 'Alu', 1, 'handled'],
+        ['f3', 'From the member', 'Beta', 2, 'seen'],
+      ],
+    )
+    // Taken in once: the old file has another name now
+    assert.equal(fs.existsSync(member.file), false)
+    assert.equal(fs.existsSync(`${member.file}.moved`), true)
+    assert.equal(squad.book.adopt(member.tmp.dir), 0)
+    // A bot in no squad: its book is where it always was
+    assert.equal(leader.open().adopt(leader.tmp.dir), 0)
+    const next = squad.book.submit({ ...REPORT, title: 'After' }, CONTEXT)
+    assert.ok('report' in next && next.report.id === 'f4')
+  })
+})

@@ -4,12 +4,15 @@
 //
 // It is stored in feedback.jsonl in the data directory, which is only appended to and never rewritten: one line is
 // one event, such as a new entry, the same problem coming up again, or a change of status.
-// At startup these events are replayed from the beginning to give the current state. That way a badly written line
-// costs at most that line, and old records can't vanish because a rewrite went wrong.
+// These events are replayed from the beginning to give the current state. That way a badly written line costs at
+// most that line, and old records can't vanish because a rewrite went wrong.
+//
+// The bots of a squad write one book, in the folder they share (docs/SQUAD.md). Each brain is its own process: it
+// replays the file again whenever another one has written it, and takes the file's lock while it gives out a number.
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { appendLine } from './files.ts'
+import { appendLine, FILE_MODE } from './files.ts'
 import { isRecord } from '../util.ts'
 
 export const FEEDBACK_CATEGORIES = ['missing_tool', 'tool_problem', 'data_or_manual', 'cannot_do', 'other'] as const
@@ -86,11 +89,15 @@ export const FEEDBACK_LIMITS = {
   tasks: 10,
   /** The same problem (same category and title) submitted again within this long counts toward the same entry. */
   mergeWindowMs: 24 * 60 * 60 * 1000,
-  /** At most this many new entries in 24 hours: keeps a runaway loop from filling the feedback book. */
+  /** At most this many new entries from one bot in 24 hours: keeps a runaway loop from filling the feedback book. */
   perDay: 50,
 } as const
 
 const FILE = 'feedback.jsonl'
+/** What a bot's own book is called once its entries are in the squad's. */
+const MOVED = 'feedback.jsonl.moved'
+/** A lock older than this was left by a brain that died holding it. Holding it takes well under a millisecond. */
+const LOCK_STALE_MS = 2000
 const REDACTED = '[redacted]'
 /** Things that look like secrets: keys with a prefix such as sk-…, and what follows Bearer. */
 const KEY_LIKE = /\b(?:sk|pk|rk|key|api)-[A-Za-z0-9_-]{12,}|Bearer\s+[A-Za-z0-9._~+/=-]{12,}/g
@@ -111,12 +118,38 @@ function isStatus(v: unknown): v is FeedbackStatus {
   return v === 'new' || v === 'seen' || v === 'handled'
 }
 
+/** Runs fn while this process holds the file's lock, so two brains never give out the same number. */
+function locked<T>(file: string, fn: () => T): T {
+  const lock = `${file}.lock`
+  let held = false
+  for (;;) {
+    try {
+      fs.closeSync(fs.openSync(lock, 'wx', FILE_MODE))
+      held = true
+      break
+    } catch (e) {
+      // The folder can't be written: the write that follows says so itself
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') break
+      const s = fs.statSync(lock, { throwIfNoEntry: false })
+      if (s && Date.now() - s.mtimeMs > LOCK_STALE_MS) fs.rmSync(lock, { force: true })
+      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5)
+    }
+  }
+  try {
+    return fn()
+  } finally {
+    if (held) fs.rmSync(lock, { force: true })
+  }
+}
+
 export class FeedbackStore {
   private readonly file: string | undefined
   private readonly now: () => number
   private readonly secrets: () => readonly string[]
-  private readonly reports = new Map<string, FeedbackReport>()
+  private reports = new Map<string, FeedbackReport>()
   private nextNumber = 1
+  /** The file's state when it was last replayed here. */
+  private stamp = ''
 
   /**
    * Without dataDir everything stays in memory (for tests).
@@ -128,14 +161,22 @@ export class FeedbackStore {
     this.secrets = opts.secrets ?? (() => [])
     if (dataDir) {
       this.file = path.join(dataDir, FILE)
-      this.load()
+      this.refresh()
     }
   }
 
-  private load(): void {
+  /** Replays the file when it isn't as it was at the last replay: another brain of the squad, or this one, wrote it. */
+  private refresh(): void {
+    if (!this.file) return
+    const s = fs.statSync(this.file, { throwIfNoEntry: false })
+    const stamp = s ? `${s.ino} ${s.mtimeMs} ${s.size}` : ''
+    if (stamp === this.stamp) return
+    this.stamp = stamp
+    this.reports = new Map()
+    this.nextNumber = 1
     let text: string
     try {
-      text = fs.readFileSync(this.file!, 'utf8')
+      text = fs.readFileSync(this.file, 'utf8')
     } catch {
       return // the file doesn't exist yet
     }
@@ -156,6 +197,7 @@ export class FeedbackStore {
       const r = event.report as unknown as FeedbackReport
       if (typeof r.title !== 'string' || !isCategory(r.category) || typeof r.time !== 'number' || !isRecord(r.context)) return
       if (typeof r.goal !== 'string' || typeof r.problem !== 'string' || !Array.isArray(r.context.recentTools) || !Array.isArray(r.context.tasks)) return
+      if (this.reports.has(event.id)) return
       this.reports.set(event.id, { ...r, id: event.id, lastTime: r.time, count: 1, status: 'new' })
       const n = Number(/^f(\d+)$/.exec(event.id)?.[1])
       if (Number.isFinite(n)) this.nextNumber = Math.max(this.nextNumber, n + 1)
@@ -195,6 +237,11 @@ export class FeedbackStore {
    * Returns full when too much was recorded that day, in which case this one wasn't.
    */
   submit(input: FeedbackInput, context: FeedbackContext): { report: FeedbackReport; merged: boolean } | { full: true } {
+    return this.file ? locked(this.file, () => this.record(input, context)) : this.record(input, context)
+  }
+
+  private record(input: FeedbackInput, context: FeedbackContext): { report: FeedbackReport; merged: boolean } | { full: true } {
+    this.refresh()
     const now = this.now()
     const L = FEEDBACK_LIMITS
     // Remove secrets before cutting: the other way round, a secret that happened to be cut in half couldn't be
@@ -218,7 +265,7 @@ export class FeedbackStore {
       }
     }
     let recent = 0
-    for (const r of this.reports.values()) if (now - r.time < 24 * 60 * 60 * 1000) recent++
+    for (const r of this.reports.values()) if (r.context.bot === context.bot && now - r.time < 24 * 60 * 60 * 1000) recent++
     if (recent >= L.perDay) return { full: true }
 
     const attached: FeedbackContext = {
@@ -247,6 +294,7 @@ export class FeedbackStore {
 
   /** Newest first (by the most recent submission). With open as status: those not handled yet (seen or not). */
   list(filter: { category?: FeedbackCategory; status?: FeedbackStatus | 'open' } = {}): FeedbackReport[] {
+    this.refresh()
     return [...this.reports.values()]
       .filter((r) => filter.category === undefined || r.category === filter.category)
       .filter((r) => filter.status === undefined || (filter.status === 'open' ? r.status !== 'handled' : r.status === filter.status))
@@ -254,17 +302,20 @@ export class FeedbackStore {
   }
 
   get(id: string): FeedbackReport | undefined {
+    this.refresh()
     return this.reports.get(id)
   }
 
   /** How many the owner hasn't seen. */
   unread(): number {
+    this.refresh()
     let n = 0
     for (const r of this.reports.values()) if (r.status === 'new') n++
     return n
   }
 
   setStatus(id: string, status: FeedbackStatus): FeedbackReport | undefined {
+    this.refresh()
     const report = this.reports.get(id)
     if (!report) return undefined
     if (report.status !== status) {
@@ -272,5 +323,43 @@ export class FeedbackStore {
       this.append({ t: 'status', id, time: this.now(), status })
     }
     return report
+  }
+
+  /**
+   * Takes in the book a bot kept in its own data directory before it wrote the squad's: every event as it was written,
+   * its entries under their old numbers where those are free here and under new ones where they aren't. The old file
+   * is then renamed, so it is taken in once. Returns how many entries came over.
+   */
+  adopt(ownDir: string): number {
+    const own = path.join(ownDir, FILE)
+    if (!this.file || own === this.file || !fs.existsSync(own)) return 0
+    return locked(this.file, () => {
+      this.refresh()
+      const ids = new Map<string, string>()
+      const lines: string[] = []
+      for (const line of fs.readFileSync(own, 'utf8').split('\n')) {
+        let event: unknown
+        try {
+          event = JSON.parse(line)
+        } catch {
+          continue
+        }
+        if (!isRecord(event) || typeof event.id !== 'string') continue
+        if (event.t === 'report' && !ids.has(event.id)) {
+          const taken = this.reports.has(event.id) || [...ids.values()].includes(event.id)
+          if (taken || !/^f\d+$/.test(event.id)) ids.set(event.id, `f${this.nextNumber++}`)
+          else {
+            ids.set(event.id, event.id)
+            this.nextNumber = Math.max(this.nextNumber, Number(event.id.slice(1)) + 1)
+          }
+        }
+        const id = ids.get(event.id)
+        if (id !== undefined) lines.push(JSON.stringify({ ...event, id }))
+      }
+      if (lines.length > 0) appendLine(this.file!, lines.join('\n'))
+      fs.renameSync(own, path.join(ownDir, MOVED))
+      this.stamp = ''
+      return ids.size
+    })
   }
 }

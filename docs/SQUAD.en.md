@@ -24,7 +24,7 @@ A bot is known in the squad by an id kept in its data directory (`squad-id`), no
 | Shared | Each bot's own |
 |---|---|
 | Jobs, messages about them, claims, who is in the squad (`squad.db`, SQLite) | Memory, to-do list, conversations, reminders |
-| The base's methods (`methods.json`) and the owner's manuals (`manuals/`): the leader copies in its own when the folder has none | Model choice, limits, speaking style, daily token limit |
+| The base's methods (`methods.json`) and the owner's manuals (`manuals/`): the leader copies in its own when the folder has none. The feedback book (`feedback.jsonl`): each bot's own earlier entries are moved in at its first start, renumbered where a number is taken | Model choice, limits, speaking style, daily token limit |
 
 ## Coming into the game
 
