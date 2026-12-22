@@ -24,6 +24,8 @@ export interface Doing {
 }
 
 export interface SquadMember {
+  /** Which bot it is, whatever it is called. */
+  id: string
   name: string
   role: SquadRole
   /** When its brain last showed a sign of life (epoch ms). */
@@ -146,6 +148,11 @@ export class SquadStore {
       CREATE INDEX IF NOT EXISTS message_waiting ON message (member) WHERE taken_at IS NULL;
       CREATE TABLE IF NOT EXISTS claim (what TEXT PRIMARY KEY COLLATE NOCASE, by TEXT NOT NULL COLLATE NOCASE, job INTEGER, note TEXT, at INTEGER NOT NULL);
     `)
+    // Where the member's panel is, for the leader's (panel/gateway.ts). A file from before this has no such columns
+    this.write(() => {
+      const has = new Set(this.rows('PRAGMA table_info(member)').map((r) => String(r.name)))
+      for (const column of ['panel_url', 'panel_key']) if (!has.has(column)) this.db.exec(`ALTER TABLE member ADD COLUMN ${column} TEXT`)
+    })
   }
 
   close(): void {
@@ -207,11 +214,26 @@ export class SquadStore {
   }
 
   members(): SquadMember[] {
-    return this.rows("SELECT * FROM member ORDER BY role = 'leader' DESC, name").map((r) => ({ name: String(r.name), role: r.role as SquadRole, seenAt: Number(r.seen_at), doing: parseDoing(r.doing) }))
+    return this.rows("SELECT * FROM member ORDER BY role = 'leader' DESC, name").map((r) => ({ id: String(r.id), name: String(r.name), role: r.role as SquadRole, seenAt: Number(r.seen_at), doing: parseDoing(r.doing) }))
   }
 
   self(): string {
     return this.name
+  }
+
+  // ── The panels ──
+
+  /** Where this bot's panel is and the key that opens it, for the leader's panel. */
+  openDoor(url: string, key: string): void {
+    this.run('UPDATE member SET panel_url = ?, panel_key = ? WHERE id = ?', url, key, this.id)
+  }
+
+  /** A member by its id, with the way into its panel; no door while its brain is not running. */
+  memberDoor(id: string, now: number): { name: string; door?: { url: string; key: string } } | undefined {
+    const row = this.rows("SELECT * FROM member WHERE id = ? AND role = 'member'", id)[0]
+    if (!row) return undefined
+    const open = now - Number(row.seen_at) < SQUAD_GONE_MS && typeof row.panel_url === 'string' && typeof row.panel_key === 'string'
+    return { name: String(row.name), ...(open ? { door: { url: String(row.panel_url), key: String(row.panel_key) } } : {}) }
   }
 
   job(id: number): Job | undefined {

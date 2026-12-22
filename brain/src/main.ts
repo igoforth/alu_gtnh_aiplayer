@@ -536,6 +536,7 @@ async function main(): Promise<void> {
     methodsEnv: () => ({ book: packdata.recipes, items: packdata.items, fluids: packdata.fluids }),
     todo,
     icons: itemIcons ?? false,
+    ...(squad ? { squad } : {}),
     bridge,
     bridgeStatus: () => bridgeClient.status(),
     agent,
@@ -582,10 +583,10 @@ async function main(): Promise<void> {
       watchers.stop()
       await Promise.all([agent.stop(), planner.close(), firstPerson.close()])
       ownedIcons?.close?.()
-      squad?.close()
       packdata.close?.()
       bridgeClient.stop()
       await panel.close()
+      squad?.close()
       resumeFile.flush()
       chatLog.flush()
       process.exit(0)

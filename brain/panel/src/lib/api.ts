@@ -2,6 +2,7 @@
 // error messages come back in it. A 401 anywhere but the login means the session is gone: the shell shows the login.
 
 import { _, currentLanguage } from '@/i18n'
+import { apiUrl, shownBot } from './bot'
 import { createStore } from './store'
 import { toast } from './toast'
 
@@ -21,11 +22,12 @@ export const authLost = createStore(0)
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
+/** Asks the brain of the bot the panel shows; `bot` names another of the squad (null: the one whose panel this is). */
 // biome-ignore lint/suspicious/noExplicitAny: answers are JSON of many shapes; each caller states the one it reads
-export async function api<T = any>(method: Method, path: string, body?: unknown): Promise<T> {
+export async function api<T = any>(method: Method, path: string, body?: unknown, bot: string | null = shownBot()): Promise<T> {
   let res: Response
   try {
-    res = await fetch(`/api${path}`, {
+    res = await fetch(apiUrl(path, bot), {
       method,
       credentials: 'same-origin',
       headers: { 'X-Panel-Lang': currentLanguage(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },

@@ -4,6 +4,7 @@
 
 import { api } from './api'
 import { authLost } from './api'
+import { apiUrl } from './bot'
 import { type LogEntry, type Timeline, buildTimeline } from './logmodel'
 import { createStore } from './store'
 
@@ -107,7 +108,7 @@ export const lastId = (): number => {
 export function startLog(): void {
   if (stream) return
   update({ stream: 'connecting' })
-  const source = new EventSource(`/api/events?after=${lastId()}`)
+  const source = new EventSource(apiUrl(`/events?after=${lastId()}`))
   stream = source
   source.onopen = () => {
     const wasBroken = logStore.get().stream === 'retrying'

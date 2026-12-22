@@ -23,6 +23,10 @@
 //   --blueprints <directory>  puts the .schematic files of this directory into the mock body's blueprints (only reads
 //   them, the way the real body does).
 //
+//   --squad         the bot leads a squad: Beta and Gamma are two more real brains (panels on the brain's port + 1 and
+//   + 2, data in squad/ in the data directory) with a few jobs between them. With --shape fake, /api/squad says each is
+//   busy with something else.
+//
 // Only ports reserved for mock services are used (see ports.ts): body 25610, model 25611, the brain's panel 28772,
 // proxy 28771.
 // Another checkout (worktree) uses a port range of its own: --bridge-port, --llm-port, --brain-port, --port.
@@ -55,10 +59,12 @@ const PROXY_PORT = Number(arg('port', '28771'))
 const BLUEPRINTS = arg('blueprints', '')
 const TOKEN = 'mock-token'
 const BOT = 'Alu'
+const MEMBERS = process.argv.includes('--squad') ? ['Beta', 'Gamma'] : []
+const SQUAD_DIR = path.join(DATA_DIR, 'squad')
 
 // ── The mock body: an inventory of items, armor, people nearby, terrain below its feet ──
 
-const bridge = new MockBridge({ port: BRIDGE_PORT, token: TOKEN, bots: [BOT], autoFinishMs: 6000 })
+const bridge = new MockBridge({ port: BRIDGE_PORT, token: TOKEN, bots: [BOT, ...MEMBERS], autoFinishMs: 6000 })
 const bot = bridge.bots.get(BOT)!
 // Real blueprints: read the way the real body does, and what blueprint.list / read / check answer with
 if (BLUEPRINTS) {
@@ -863,23 +869,26 @@ function forward(req: http.IncomingMessage, res: http.ServerResponse): void {
   req.pipe(upstream)
 }
 
-/** Asks the brain whether this browser is logged in (the endpoints answered here also require it). */
-function authed(req: http.IncomingMessage): Promise<boolean> {
+/** Asks the brain for some JSON as this browser (its cookie, and the host the cookie is named after). */
+function askBrain(req: http.IncomingMessage, route: string): Promise<{ status: number; body: Json }> {
   return new Promise((resolve) => {
-    const r = http.get({ host: '127.0.0.1', port: BRAIN_PORT, path: '/api/session', headers: { host: req.headers.host ?? '', cookie: req.headers.cookie ?? '' } }, (up) => {
+    const r = http.get({ host: '127.0.0.1', port: BRAIN_PORT, path: route, headers: { host: req.headers.host ?? '', cookie: req.headers.cookie ?? '' } }, (up) => {
       let body = ''
       up.on('data', (c) => (body += c))
       up.on('end', () => {
         try {
-          resolve(JSON.parse(body).authenticated === true)
+          resolve({ status: up.statusCode ?? 502, body: JSON.parse(body) as Json })
         } catch {
-          resolve(false)
+          resolve({ status: 502, body: {} })
         }
       })
     })
-    r.on('error', () => resolve(false))
+    r.on('error', () => resolve({ status: 502, body: {} }))
   })
 }
+
+/** Whether this browser is logged in (the endpoints answered here also require it). */
+const authed = async (req: http.IncomingMessage): Promise<boolean> => (await askBrain(req, '/api/session')).body.authenticated === true
 
 function json(res: http.ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body)
@@ -1062,6 +1071,12 @@ const proxy = http.createServer((req, res) => {
       if (!(await authed(req))) return json(res, 401, { error: { code: 'unauthorized', message: 'Log in first' } })
       if (await fake(req, res, url)) return
     }
+    if (SHAPE !== 'real' && MEMBERS.length > 0 && url.pathname === '/api/squad') {
+      const { status, body } = await askBrain(req, '/api/squad')
+      const doing: Json = { [BOT]: { state: 'thinking' }, Beta: { state: 'task', detail: 'dig' }, Gamma: { state: 'routine', detail: 'Nether brick run' } }
+      for (const m of body.squad?.members ?? []) m.doing = doing[m.name] ?? m.doing
+      return json(res, status, body)
+    }
     forward(req, res)
   })()
 })
@@ -1094,6 +1109,18 @@ async function seedBrain(): Promise<void> {
     if (id) await brainApi(cookie, 'POST', `/api/providers/${id}/models`, { name: 'mock-fast', label: 'mock-fast' })
     await brainApi(cookie, 'POST', '/api/providers', { kind: 'anthropic-messages', label: 'mock API (Anthropic wire format)', baseUrl: `http://127.0.0.1:${LLM_PORT}`, apiKey: 'sk-ant-mock-not-a-real-key', model: 'claude-mock' })
     console.log('[dev] Gave the brain two providers that point to the mock model.')
+  }
+  // The members get theirs through the leader's panel, as the owner would do it
+  for (const name of MEMBERS) {
+    const at = `/bots/dev-${name.toLowerCase()}/api/providers`
+    for (let n = 0; n < 40; n++) {
+      const theirs = await brainApi(cookie, 'GET', at)
+      if (Array.isArray(theirs.providers)) {
+        if (theirs.providers.length === 0) await brainApi(cookie, 'POST', at, { kind: 'openai-chat', label: 'mock API', baseUrl: `http://127.0.0.1:${LLM_PORT}/v1`, apiKey: 'sk-mock-not-a-real-key', model: 'mock-deep' })
+        break
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
   }
 }
 
@@ -1257,6 +1284,46 @@ b.save('tricolor')`
   }
 }
 
+/** The squad's shared file: who is in it, and jobs that are open, waiting for an answer and ended. */
+async function seedSquad(): Promise<void> {
+  const { SquadStore } = await import('../src/store/squad.ts')
+  const join = (name: string, dir: string, role: 'leader' | 'member') => {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    const id = path.join(dir, 'squad-id')
+    if (!fs.existsSync(id)) fs.writeFileSync(id, `dev-${name.toLowerCase()}`)
+    const store = new SquadStore(SQUAD_DIR, { id: fs.readFileSync(id, 'utf8').trim(), name, role })
+    store.join(Date.now())
+    return store
+  }
+  const leader = join(BOT, DATA_DIR, 'leader')
+  const [beta, gamma] = MEMBERS.map((name) => join(name, path.join(SQUAD_DIR, name), 'member'))
+  if (leader.openJobs().length === 0 && leader.endedJobs(1).length === 0) {
+    const now = Date.now()
+    const min = 60_000
+    const plates = leader.assign('Beta', 'Silver Tide', 'Press 64 steel plates in the bending machine and leave them in the chest by the door.', 'work', now - 190 * min)
+    beta!.report(plates.id, 'done', '64 steel plates are in the chest at (-519, 69, 40).', now - 150 * min)
+    const wood = leader.assign('Gamma', 'Hollow Oak', 'Bring back 128 oak logs from the forest north of the base.', 'talk', now - 140 * min)
+    gamma!.report(wood.id, 'failed', 'The forest is gone: only 31 logs were left. They are in the wood chest.', now - 95 * min)
+    const quarry = leader.assign('Beta', 'Midnight Quarry', 'Clear the ground south of the base down to y=69, 32 by 32, and put the stone into the drawer wall. Leave the two torches at the corners standing.', 'work', now - 42 * min)
+    beta!.report(quarry.id, 'progress', 'About two thirds done; the drawers for cobblestone are nearly full.', now - 6 * min)
+    const nether = leader.assign('Gamma', 'Ember Gate', 'Fetch 256 nether bricks from the fortress and come back through the same portal.', 'talk', now - 25 * min)
+    gamma!.report(nether.id, 'question', 'A blaze spawner is in the way. Break it, or go around?', now - 2 * min)
+    beta!.claim('South drawer wall', { job: quarry.id, note: 'storing stone' }, now - 40 * min)
+  }
+  for (const store of [leader, beta!, gamma!]) {
+    store.leave()
+    store.close()
+  }
+}
+
+/** Starts a real brain against the mock body; `extra` is what differs between the bots. */
+const startBrain = (extra: Record<string, string>) =>
+  spawn(process.execPath, ['--disable-sigusr1', 'src/main.ts'], {
+    cwd: BRAIN,
+    env: { ...process.env, AIPLAYER_PANEL_HOST: '127.0.0.1', AIPLAYER_BRIDGE_PORT: String(BRIDGE_PORT), AIPLAYER_BRIDGE_TOKEN: TOKEN, AIPLAYER_PACKDATA: PACKDATA, ...(MEMBERS.length > 0 ? { AIPLAYER_SQUAD_DIR: SQUAD_DIR } : {}), ...extra },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+
 async function main(): Promise<void> {
   fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 })
   await seedData().catch((e) => console.log(`[dev] Could not put samples into the data directory: ${e instanceof Error ? e.message : String(e)}`))
@@ -1273,10 +1340,15 @@ async function main(): Promise<void> {
     setScene(scene)
   }
 
-  const child = spawn(process.execPath, ['--disable-sigusr1', 'src/main.ts'], {
-    cwd: BRAIN,
-    env: { ...process.env, AIPLAYER_PANEL_HOST: '127.0.0.1', AIPLAYER_PANEL_PORT: String(BRAIN_PORT), AIPLAYER_DATA_DIR: DATA_DIR, AIPLAYER_BRIDGE_PORT: String(BRIDGE_PORT), AIPLAYER_BRIDGE_TOKEN: TOKEN, AIPLAYER_PACKDATA: PACKDATA },
-    stdio: ['ignore', 'pipe', 'inherit'],
+  if (MEMBERS.length > 0) await seedSquad()
+  const child = startBrain({ AIPLAYER_PANEL_PORT: String(BRAIN_PORT), AIPLAYER_DATA_DIR: DATA_DIR, ...(MEMBERS.length > 0 ? { AIPLAYER_SQUAD_ROLE: 'leader' } : {}) })
+  const members = MEMBERS.map((name, n) => {
+    const dir = path.join(SQUAD_DIR, name)
+    // A bot's name is only in its config
+    if (!fs.existsSync(path.join(dir, 'config.json'))) fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ bot: { name } }), { mode: 0o600 })
+    const member = startBrain({ AIPLAYER_PANEL_PORT: String(BRAIN_PORT + 1 + n), AIPLAYER_DATA_DIR: dir, AIPLAYER_SQUAD_ROLE: 'member' })
+    member.stdout.resume()
+    return member
   })
   let ready = false
   child.stdout.on('data', (chunk: Buffer) => {
@@ -1299,7 +1371,7 @@ async function main(): Promise<void> {
 
   const stop = (): void => {
     clearInterval(ticker)
-    child.kill('SIGTERM')
+    for (const brain of [child, ...members]) brain.kill('SIGTERM')
     proxy.close()
     void bridge.stop()
     void llm.stop()

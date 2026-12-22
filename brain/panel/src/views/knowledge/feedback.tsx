@@ -7,6 +7,7 @@
 import { useEffect } from 'react'
 import { ActButton, Badge, Empty, Kv, LoadError } from '@/components/ui'
 import { N_, _, t, useTranslation } from '@/i18n'
+import { apiUrl } from '@/lib/bot'
 import { api } from '@/lib/api'
 import { dateTime, num, when } from '@/lib/format'
 import { taskState } from '@/lib/game'
@@ -239,7 +240,7 @@ function Feedback({ v, data }: { v: FeedbackView; data: FeedbackList }) {
         <span className="spacer" />
         {/* The export is what the filter shows now, each with the situation it attached */}
         {list.length > 0 ? (
-          <a className="button" href={`/api/feedback/export${feedbackQuery(v)}`} download="">
+          <a className="button" href={apiUrl(`/feedback/export${feedbackQuery(v)}`)} download="">
             {exported === 1 ? _('Export this 1 entry') : _('Export these {{n}} entries', { n: exported })}
           </a>
         ) : null}

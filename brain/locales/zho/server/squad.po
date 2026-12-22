@@ -1,0 +1,14 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "There is no such bot in the squad"
+msgstr "小队里没有这个 bot"
+
+msgid "{{name}}'s brain does not answer; it may be restarting"
+msgstr "{{name}} 的大脑没有回应，可能正在重启"
+
+msgid "{{name}}'s brain is not running"
+msgstr "{{name}} 的大脑没在运行"

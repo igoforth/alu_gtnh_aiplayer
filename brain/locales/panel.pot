@@ -51,8 +51,8 @@ msgstr ""
 
 #: panel/src/components/items.tsx:428
 #: panel/src/lib/logmodel.ts:1273
-#: panel/src/shell/side.tsx:256
-#: panel/src/views/chat/tools.tsx:403
+#: panel/src/shell/side.tsx:257
+#: panel/src/views/chat/tools.tsx:404
 #: panel/src/views/now/work.tsx:308
 #: panel/src/views/now/work.tsx:519
 msgid "(no name)"
@@ -76,7 +76,7 @@ msgstr ""
 msgid "(the start is in earlier records)"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:96
+#: panel/src/views/chat/tools.tsx:97
 msgid "(this picture has been cleaned up)"
 msgstr ""
 
@@ -113,11 +113,13 @@ msgstr ""
 #: panel/src/lib/logmodel.ts:1488
 #: panel/src/lib/logmodel.ts:1493
 #: panel/src/lib/status.ts:86
-#: panel/src/shell/side.tsx:408
+#: panel/src/shell/side.tsx:409
 #: panel/src/views/knowledge/methods.tsx:689
 #: panel/src/views/now/game.tsx:69
 #: panel/src/views/settings/game.tsx:86
 #: panel/src/views/settings/models.tsx:43
+#: panel/src/views/squad/page.tsx:41
+#: panel/src/views/squad/page.tsx:179
 msgid ", "
 msgstr ""
 
@@ -143,9 +145,9 @@ msgstr ""
 msgid "1 book"
 msgstr ""
 
-#: panel/src/shell/side.tsx:263
-#: panel/src/shell/side.tsx:568
-#: panel/src/views/chat/tools.tsx:359
+#: panel/src/shell/side.tsx:264
+#: panel/src/shell/side.tsx:571
+#: panel/src/views/chat/tools.tsx:360
 msgid "1 call"
 msgstr ""
 
@@ -153,11 +155,11 @@ msgstr ""
 msgid "1 column is in an unloaded chunk and is drawn dark."
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:313
+#: panel/src/views/chat/tools.tsx:314
 msgid "1 earlier row; show it"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:348
+#: panel/src/views/chat/tools.tsx:349
 msgid "1 earlier step; show it"
 msgstr ""
 
@@ -169,12 +171,12 @@ msgstr ""
 msgid "1 error"
 msgstr ""
 
-#: panel/src/shell/side.tsx:264
-#: panel/src/views/chat/tools.tsx:365
+#: panel/src/shell/side.tsx:265
+#: panel/src/views/chat/tools.tsx:366
 msgid "1 failed"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:433
+#: panel/src/views/chat/tools.tsx:434
 msgid "1 failed step"
 msgstr ""
 
@@ -194,7 +196,7 @@ msgstr ""
 msgid "1 kind"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:461
+#: panel/src/views/build/viewer.tsx:462
 msgid "1 kind of block is not in the color table; its color in the picture only tells it apart and is not its real color."
 msgstr ""
 
@@ -203,11 +205,11 @@ msgstr ""
 msgid "1 model call, {{chars}} characters shown to it, the API reported {{input}} input and {{output}} output tokens, waited {{time}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:335
+#: panel/src/shell/side.tsx:336
 msgid "1 more queued"
 msgstr ""
 
-#: panel/src/shell/side.tsx:401
+#: panel/src/shell/side.tsx:402
 msgid "1 more thing is waiting for it"
 msgstr ""
 
@@ -224,8 +226,12 @@ msgstr ""
 msgid "1 multiblock machine. Click it to see how it is built."
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:276
+#: panel/src/views/knowledge/feedback.tsx:277
 msgid "1 older entry is not listed; the export has everything."
+msgstr ""
+
+#: panel/src/shell/roster.tsx:54
+msgid "1 open job"
 msgstr ""
 
 #: panel/src/views/knowledge/guide.tsx:148
@@ -258,7 +264,7 @@ msgstr ""
 msgid "1 step so far"
 msgstr ""
 
-#: panel/src/shell/side.tsx:298
+#: panel/src/shell/side.tsx:299
 #: panel/src/views/now/work.tsx:381
 msgid "1 task queued"
 msgstr ""
@@ -310,11 +316,11 @@ msgstr ""
 msgid "2x wire"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:20
+#: panel/src/views/build/viewer.tsx:21
 msgid "3D (drag to rotate)"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:127
+#: panel/src/views/chat/tools.tsx:128
 msgid "3D preview"
 msgstr ""
 
@@ -328,13 +334,13 @@ msgstr ""
 
 #: panel/src/lib/markdown.ts:479
 #: panel/src/views/chat/items.tsx:585
-#: panel/src/views/knowledge/feedback.tsx:184
+#: panel/src/views/knowledge/feedback.tsx:185
 #: panel/src/views/now/work.tsx:596
 msgid "; "
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: panel/src/views/build/blueprints.tsx:258
+#: panel/src/views/build/blueprints.tsx:259
 msgid "A .schematic file exported by Schematica, at most {{max}}. Once it is uploaded, it can build from it; one with the same name as an existing schematic overwrites it."
 msgstr ""
 
@@ -342,7 +348,7 @@ msgstr ""
 msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
 msgstr ""
 
-#: panel/src/shell/side.tsx:206
+#: panel/src/shell/side.tsx:207
 msgid "A change takes effect from the next turn; no restart needed"
 msgstr ""
 
@@ -374,7 +380,7 @@ msgstr ""
 msgid "A whisper in the game"
 msgstr ""
 
-#: panel/src/shell/panel.tsx:60
+#: panel/src/shell/panel.tsx:63
 msgid "AI player"
 msgstr ""
 
@@ -382,6 +388,7 @@ msgstr ""
 msgid "AI player · panel"
 msgstr ""
 
+#: panel/src/lib/squad.ts:104
 #: panel/src/lib/status.ts:52
 msgid "API outage"
 msgstr ""
@@ -472,7 +479,7 @@ msgstr ""
 msgid "Aliases"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:70
+#: panel/src/views/knowledge/feedback.tsx:71
 #: panel/src/views/knowledge/methods.tsx:944
 msgid "All"
 msgstr ""
@@ -485,27 +492,32 @@ msgstr ""
 msgid "All canceled"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:225
+#: panel/src/views/knowledge/feedback.tsx:226
 msgid "All categories"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:126
+#: panel/src/views/knowledge/production.tsx:127
 msgid "All parameters"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:110
+#: panel/src/views/knowledge/production.tsx:111
 msgid "All raw fields"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:69
+#: panel/src/views/knowledge/feedback.tsx:70
 msgid "Already handled"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: panel/src/views/squad/page.tsx:143
+msgid "An order for {{name}}"
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:707
 msgid "An ore dictionary prefix (ingot: every ingot), an ore dictionary name (ingotSteel: steel ingot) or an item id (minecraft:stone/0; without /meta it means any meta). Click a slot in the inventory to see its id."
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:315
+#: panel/src/views/knowledge/production.tsx:316
 msgid "Analysis section"
 msgstr ""
 
@@ -514,7 +526,7 @@ msgid "Another ore dictionary prefix, such as ingot. Leave it empty to use the f
 msgstr ""
 
 #. Keep the placeholders: {{maxSide}} {{x}} {{z}}
-#: panel/src/views/build/viewer.tsx:192
+#: panel/src/views/build/viewer.tsx:193
 msgid "Another part: from x {{x}}, z {{z}}, {{maxSide}} cells east and south"
 msgstr ""
 
@@ -522,8 +534,8 @@ msgstr ""
 msgid "Answer it"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:65
-#: panel/src/views/chat/tools.tsx:223
+#: panel/src/views/chat/tools.tsx:66
+#: panel/src/views/chat/tools.tsx:224
 msgid "Arguments"
 msgstr ""
 
@@ -540,7 +552,7 @@ msgstr ""
 msgid "Asking the API which models it has…"
 msgstr ""
 
-#: panel/src/shell/side.tsx:522
+#: panel/src/shell/side.tsx:525
 #: panel/src/views/now/work.tsx:73
 msgid "Asking the brain…"
 msgstr ""
@@ -549,11 +561,11 @@ msgstr ""
 msgid "Assembler"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:298
+#: panel/src/views/knowledge/production.tsx:299
 msgid "Assumptions / limits"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:75
+#: panel/src/views/knowledge/production.tsx:76
 msgid "Assumptions and limits"
 msgstr ""
 
@@ -582,17 +594,17 @@ msgstr ""
 msgid "Automatic presence is on: with no real players on the server and nothing on its hands, it went offline. It comes back by itself when a real player joins, you send an instruction here, or one of its reminders is due; you can also click “Bring online” now."
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:126
-#: panel/src/views/knowledge/production.tsx:175
-#: panel/src/views/knowledge/production.tsx:293
+#: panel/src/views/knowledge/production.tsx:127
+#: panel/src/views/knowledge/production.tsx:176
+#: panel/src/views/knowledge/production.tsx:294
 msgid "Average EU/t"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:295
+#: panel/src/views/knowledge/production.tsx:296
 msgid "Average steam mB/s"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:175
+#: panel/src/views/knowledge/production.tsx:176
 msgid "Avg. steam mB/s"
 msgstr ""
 
@@ -613,7 +625,7 @@ msgstr ""
 msgid "Back to latest (new entries)"
 msgstr ""
 
-#: panel/src/shell/side.tsx:158
+#: panel/src/shell/side.tsx:159
 msgid "Back when someone comes"
 msgstr ""
 
@@ -640,7 +652,7 @@ msgid "Base methods"
 msgstr ""
 
 #. Keep the placeholders: {{parent}}
-#: panel/src/views/knowledge/production.tsx:412
+#: panel/src/views/knowledge/production.tsx:413
 msgid "Based on {{parent}}"
 msgstr ""
 
@@ -660,12 +672,12 @@ msgstr ""
 msgid "Block appearance"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:443
+#: panel/src/views/build/viewer.tsx:444
 msgid "Blocks in this part"
 msgstr ""
 
-#: panel/src/shell/side.tsx:292
-#: panel/src/shell/side.tsx:315
+#: panel/src/shell/side.tsx:293
+#: panel/src/shell/side.tsx:316
 #: panel/src/views/now/work.tsx:380
 msgid "Body"
 msgstr ""
@@ -700,16 +712,17 @@ msgstr ""
 msgid "Boots (empty)"
 msgstr ""
 
-#: panel/src/shell/side.tsx:518
+#: panel/src/shell/side.tsx:521
 msgid "Both lines"
 msgstr ""
 
-#: panel/src/lib/data.ts:58
+#: panel/src/lib/data.ts:59
 msgid "Brain"
 msgstr ""
 
-#: panel/src/shell/side.tsx:97
+#: panel/src/shell/side.tsx:98
 #: panel/src/views/now/game.tsx:375
+#: panel/src/views/squad/page.tsx:67
 msgid "Bring online"
 msgstr ""
 
@@ -717,9 +730,10 @@ msgstr ""
 msgid "Broke off mid-thought, with nothing after"
 msgstr ""
 
-#: panel/src/shell/side.tsx:96
+#: panel/src/shell/side.tsx:97
 #: panel/src/views/now/game.tsx:374
 #: panel/src/views/settings/player.tsx:143
+#: panel/src/views/squad/page.tsx:64
 msgid "Brought it online"
 msgstr ""
 
@@ -749,11 +763,11 @@ msgstr ""
 msgid "C"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:64
+#: panel/src/views/knowledge/production.tsx:65
 msgid "Calculated; check the conditions"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:62
+#: panel/src/views/knowledge/production.tsx:63
 msgid "Calculation failed"
 msgstr ""
 
@@ -777,8 +791,8 @@ msgstr ""
 msgid "Can fill"
 msgstr ""
 
-#: panel/src/shell/side.tsx:304
-#: panel/src/shell/side.tsx:345
+#: panel/src/shell/side.tsx:305
+#: panel/src/shell/side.tsx:346
 #: panel/src/views/knowledge/manuals.tsx:167
 #: panel/src/views/knowledge/methods.tsx:860
 #: panel/src/views/now/work.tsx:364
@@ -794,48 +808,49 @@ msgstr ""
 msgid "Cancel all"
 msgstr ""
 
-#: panel/src/shell/side.tsx:340
+#: panel/src/shell/side.tsx:341
 msgid "Cancel this task (queued ones stay)"
 msgstr ""
 
 #: panel/src/lib/game.ts:19
-#: panel/src/shell/side.tsx:303
-#: panel/src/shell/side.tsx:342
+#: panel/src/shell/side.tsx:304
+#: panel/src/shell/side.tsx:343
 #: panel/src/views/now/work.tsx:363
+#: panel/src/views/squad/page.tsx:85
 msgid "Canceled"
 msgstr ""
 
 #. Keep the placeholders: {{reason}}
-#: panel/src/views/build/blueprints.tsx:130
+#: panel/src/views/build/blueprints.tsx:131
 msgid "Cannot be read: {{reason}}"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:61
+#: panel/src/views/knowledge/feedback.tsx:62
 msgid "Cannot do"
 msgstr ""
 
 #: panel/src/shell/bar.tsx:27
 #: panel/src/shell/bar.tsx:30
-#: panel/src/shell/side.tsx:101
+#: panel/src/shell/side.tsx:102
 msgid "Cannot reach the brain"
 msgstr ""
 
-#: panel/src/shell/side.tsx:495
+#: panel/src/shell/side.tsx:498
 #: panel/src/views/now/work.tsx:68
 msgid "Cannot reach the brain process"
 msgstr ""
 
-#: panel/src/lib/api.ts:35
+#: panel/src/lib/api.ts:37
 msgid "Cannot reach the brain process (it may not be running)"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: panel/src/shell/side.tsx:522
+#: panel/src/shell/side.tsx:525
 msgid "Cannot reach the brain process: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: panel/src/shell/side.tsx:295
+#: panel/src/shell/side.tsx:296
 msgid "Cannot see it ({{error}})"
 msgstr ""
 
@@ -874,7 +889,7 @@ msgstr ""
 msgid "Chat"
 msgstr ""
 
-#: panel/src/shell/side.tsx:362
+#: panel/src/shell/side.tsx:363
 #: panel/src/views/now/work.tsx:347
 msgid "Chat page"
 msgstr ""
@@ -896,7 +911,7 @@ msgstr ""
 msgid "Choices: {{options}}"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:434
+#: panel/src/views/knowledge/production.tsx:435
 msgid "Choose an analysis"
 msgstr ""
 
@@ -933,7 +948,7 @@ msgstr ""
 msgid "Click a slot to see what it is."
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:286
+#: panel/src/views/knowledge/feedback.tsx:287
 msgid "Click an entry on the left for details"
 msgstr ""
 
@@ -945,11 +960,11 @@ msgstr ""
 msgid "Click “Add provider” and fill in the API address and key. Without one it cannot think."
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:407
+#: panel/src/views/build/viewer.tsx:408
 msgid "Close"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:127
+#: panel/src/views/chat/tools.tsx:128
 msgid "Close 3D preview"
 msgstr ""
 
@@ -990,7 +1005,7 @@ msgstr ""
 msgid "Confirming ({{k}}/{{n}})"
 msgstr ""
 
-#: panel/src/shell/side.tsx:542
+#: panel/src/shell/side.tsx:545
 #: panel/src/views/settings/game.tsx:34
 msgid "Connected"
 msgstr ""
@@ -1003,11 +1018,11 @@ msgstr ""
 msgid "Connecting"
 msgstr ""
 
-#: panel/src/shell/side.tsx:544
+#: panel/src/shell/side.tsx:547
 msgid "Connecting now"
 msgstr ""
 
-#: panel/src/shell/side.tsx:108
+#: panel/src/shell/side.tsx:109
 msgid "Connecting to the game"
 msgstr ""
 
@@ -1053,7 +1068,7 @@ msgstr ""
 msgid "Context"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:126
+#: panel/src/views/knowledge/production.tsx:127
 msgid "Continuous load"
 msgstr ""
 
@@ -1094,7 +1109,7 @@ msgid "Could not fetch them ({{why}}): {{message}}. You can type the model name 
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: panel/src/views/chat/tools.tsx:324
+#: panel/src/views/chat/tools.tsx:325
 msgid "Could not get the details: {{error}}"
 msgstr ""
 
@@ -1104,7 +1119,7 @@ msgid "Could not get the list of drafts: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: panel/src/views/build/images.tsx:141
+#: panel/src/views/build/images.tsx:142
 msgid "Could not get the list of images: {{message}}"
 msgstr ""
 
@@ -1114,7 +1129,7 @@ msgid "Could not get the list of multiblock structures: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: panel/src/views/build/blueprints.tsx:345
+#: panel/src/views/build/blueprints.tsx:346
 msgid "Could not get the list of schematics: {{message}}"
 msgstr ""
 
@@ -1134,7 +1149,7 @@ msgid "Could not load the 3D preview data: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: panel/src/views/knowledge/production.tsx:442
+#: panel/src/views/knowledge/production.tsx:443
 msgid "Could not load the analysis: {{message}}"
 msgstr ""
 
@@ -1149,7 +1164,7 @@ msgid "Could not load the contents of this book: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: panel/src/views/knowledge/feedback.tsx:109
+#: panel/src/views/knowledge/feedback.tsx:110
 msgid "Could not load the feedback book: {{message}}"
 msgstr ""
 
@@ -1159,7 +1174,7 @@ msgid "Could not load the guide: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: panel/src/views/knowledge/production.tsx:393
+#: panel/src/views/knowledge/production.tsx:394
 msgid "Could not load the list of analyses: {{message}}"
 msgstr ""
 
@@ -1183,12 +1198,12 @@ msgstr ""
 msgid "Could not load this page: {{message}}"
 msgstr ""
 
-#: panel/src/lib/api.ts:75
+#: panel/src/lib/api.ts:77
 msgid "Could not read this file"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: panel/src/views/build/blueprints.tsx:106
+#: panel/src/views/build/blueprints.tsx:107
 #: panel/src/views/build/text.ts:23
 msgid "Could not read this schematic: {{message}}"
 msgstr ""
@@ -1196,6 +1211,11 @@ msgstr ""
 #. Keep the placeholders: {{message}}
 #: panel/src/views/knowledge/methods.tsx:826
 msgid "Could not record it: {{message}}"
+msgstr ""
+
+#. Keep the placeholders: {{names}}
+#: panel/src/views/squad/page.tsx:179
+msgid "Could not stop {{names}}; the others stopped"
 msgstr ""
 
 #: panel/src/components/items.tsx:417
@@ -1242,7 +1262,7 @@ msgstr ""
 msgid "Damage value (meta)"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:60
+#: panel/src/views/knowledge/feedback.tsx:61
 msgid "Data or manual problem"
 msgstr ""
 
@@ -1278,9 +1298,9 @@ msgstr ""
 msgid "Default routine time limit (minutes)"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:181
+#: panel/src/views/build/blueprints.tsx:182
 #: panel/src/views/build/drafts.tsx:97
-#: panel/src/views/build/images.tsx:176
+#: panel/src/views/build/images.tsx:177
 #: panel/src/views/knowledge/manuals.tsx:206
 #: panel/src/views/knowledge/memory.tsx:84
 #: panel/src/views/settings/models.tsx:218
@@ -1294,7 +1314,7 @@ msgid "Delete the draft \"{{name}}\"? Schematics already published to the game a
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/build/images.tsx:170
+#: panel/src/views/build/images.tsx:171
 msgid "Delete the image \"{{name}}\"?"
 msgstr ""
 
@@ -1324,7 +1344,7 @@ msgid "Delete the provider “{{provider}}”? Its API key and its {{count}} mod
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/build/blueprints.tsx:172
+#: panel/src/views/build/blueprints.tsx:173
 msgid "Delete the schematic \"{{name}}\" from the game server?"
 msgstr ""
 
@@ -1336,9 +1356,9 @@ msgid "Deleted"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/build/blueprints.tsx:176
+#: panel/src/views/build/blueprints.tsx:177
 #: panel/src/views/build/drafts.tsx:92
-#: panel/src/views/build/images.tsx:171
+#: panel/src/views/build/images.tsx:172
 msgid "Deleted {{name}}"
 msgstr ""
 
@@ -1351,11 +1371,11 @@ msgstr ""
 msgid "Details"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:297
+#: panel/src/views/knowledge/production.tsx:298
 msgid "Diagnostic records"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:74
+#: panel/src/views/knowledge/production.tsx:75
 msgid "Diagnostics"
 msgstr ""
 
@@ -1364,7 +1384,7 @@ msgid "Did not finish: the brain is stopping"
 msgstr ""
 
 #. Keep the placeholders: {{reason}}
-#: panel/src/views/chat/tools.tsx:248
+#: panel/src/views/chat/tools.tsx:249
 msgid "Did not wait: {{reason}}"
 msgstr ""
 
@@ -1407,6 +1427,7 @@ msgid "Do not remove the covers on the sides"
 msgstr ""
 
 #: panel/src/lib/game.ts:19
+#: panel/src/views/squad/page.tsx:83
 msgid "Done"
 msgstr ""
 
@@ -1419,16 +1440,16 @@ msgstr ""
 msgid "Double plate"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:323
+#: panel/src/views/knowledge/production.tsx:324
 msgid "Download the full analysis JSON"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:326
+#: panel/src/views/knowledge/production.tsx:327
 msgid "Download the original plan JSON"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/build/viewer.tsx:244
+#: panel/src/views/build/viewer.tsx:245
 msgid "Draft: {{name}}"
 msgstr ""
 
@@ -1468,12 +1489,12 @@ msgstr ""
 msgid "EN"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:443
+#: panel/src/views/chat/tools.tsx:444
 msgid "Each step (1 call)"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/views/chat/tools.tsx:443
+#: panel/src/views/chat/tools.tsx:444
 msgid "Each step ({{n}} calls)"
 msgstr ""
 
@@ -1485,7 +1506,7 @@ msgstr ""
 msgid "East"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:139
+#: panel/src/views/build/blueprints.tsx:140
 #: panel/src/views/build/drafts.tsx:50
 msgid "East–west (x) × height (y) × north–south (z)"
 msgstr ""
@@ -1510,7 +1531,7 @@ msgstr ""
 msgid "Edit provider: {{provider}}"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:23
+#: panel/src/views/build/viewer.tsx:24
 msgid "Elevation"
 msgstr ""
 
@@ -1546,8 +1567,12 @@ msgstr ""
 msgid "Empty uses the API default"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:258
+#: panel/src/views/chat/tools.tsx:259
 msgid "End"
+msgstr ""
+
+#: panel/src/views/squad/page.tsx:220
+msgid "Ended lately"
 msgstr ""
 
 #: panel/src/views/knowledge/guide.tsx:484
@@ -1583,6 +1608,10 @@ msgstr ""
 msgid "Every step is also on the Chat page (marked \"Helper {{id}}\")."
 msgstr ""
 
+#: panel/src/views/squad/page.tsx:180
+msgid "Everyone stopped"
+msgstr ""
+
 #: panel/src/views/chat/page.tsx:174
 msgid "Everything"
 msgstr ""
@@ -1601,23 +1630,23 @@ msgid "Experience level"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/views/knowledge/feedback.tsx:243
+#: panel/src/views/knowledge/feedback.tsx:244
 msgid "Export these {{n}} entries"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:243
+#: panel/src/views/knowledge/feedback.tsx:244
 msgid "Export this 1 entry"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:292
+#: panel/src/views/knowledge/production.tsx:293
 msgid "External input records"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:72
+#: panel/src/views/knowledge/production.tsx:73
 msgid "External inputs"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:73
+#: panel/src/views/knowledge/production.tsx:74
 msgid "External outputs"
 msgstr ""
 
@@ -1651,6 +1680,7 @@ msgid "Facing"
 msgstr ""
 
 #: panel/src/lib/game.ts:19
+#: panel/src/views/squad/page.tsx:84
 msgid "Failed"
 msgstr ""
 
@@ -1665,7 +1695,7 @@ msgid "Failed once since {{since}}; retrying at {{time}}. {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{time}}
-#: panel/src/shell/side.tsx:378
+#: panel/src/shell/side.tsx:379
 msgid "Failed once; retrying at {{time}}"
 msgstr ""
 
@@ -1685,7 +1715,7 @@ msgid "Failed {{failures}} times in a row; retrying at {{time}}: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{time}}
-#: panel/src/shell/side.tsx:379
+#: panel/src/shell/side.tsx:380
 msgid "Failed {{n}} times in a row; retrying at {{time}}"
 msgstr ""
 
@@ -1694,7 +1724,7 @@ msgstr ""
 msgid "Failed: {{error}}"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:336
+#: panel/src/views/build/viewer.tsx:337
 msgid "Farther parts are darker."
 msgstr ""
 
@@ -1702,7 +1732,7 @@ msgstr ""
 msgid "Fed from"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:255
+#: panel/src/views/knowledge/feedback.tsx:256
 msgid "Feedback"
 msgstr ""
 
@@ -1714,8 +1744,8 @@ msgstr ""
 msgid "Fetch from the API"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:265
-#: panel/src/views/build/images.tsx:99
+#: panel/src/views/build/blueprints.tsx:266
+#: panel/src/views/build/images.tsx:100
 msgid "File"
 msgstr ""
 
@@ -1723,16 +1753,16 @@ msgstr ""
 msgid "Fill blocks"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:274
-#: panel/src/views/build/images.tsx:119
+#: panel/src/views/build/blueprints.tsx:275
+#: panel/src/views/build/images.tsx:120
 msgid "Filled in when you choose a file; you can change it"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:224
+#: panel/src/views/knowledge/feedback.tsx:225
 msgid "Filter by category"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:232
+#: panel/src/views/knowledge/feedback.tsx:233
 msgid "Filter by status"
 msgstr ""
 
@@ -1744,7 +1774,7 @@ msgstr ""
 msgid "Fine wire"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:21
+#: panel/src/views/chat/tools.tsx:22
 #: panel/src/views/now/work.tsx:25
 msgid "Finished"
 msgstr ""
@@ -1776,16 +1806,16 @@ msgstr ""
 msgid "Finished {{n}} steps, checking ({{tool}})"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:221
+#: panel/src/views/build/blueprints.tsx:222
 msgid "First choose a .schematic file and give it a name"
 msgstr ""
 
-#: panel/src/views/build/images.tsx:68
+#: panel/src/views/build/images.tsx:69
 msgid "First choose an image and give it a name"
 msgstr ""
 
 #. Keep the placeholders: {{axis}}
-#: panel/src/views/build/viewer.tsx:178
+#: panel/src/views/build/viewer.tsx:179
 msgid "First {{axis}} cell"
 msgstr ""
 
@@ -1793,7 +1823,7 @@ msgstr ""
 msgid "Flatten the ground"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:232
+#: panel/src/views/knowledge/production.tsx:233
 msgid "Flow rate"
 msgstr ""
 
@@ -1842,7 +1872,7 @@ msgstr ""
 msgid "For example: This is the test server. Use materials freely; taking things apart to try them is fine."
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:291
+#: panel/src/views/knowledge/production.tsx:292
 msgid "Forced supply / discharge outside the graph"
 msgstr ""
 
@@ -1864,39 +1894,39 @@ msgstr ""
 msgid "Frame box"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:362
+#: panel/src/views/build/viewer.tsx:363
 msgid "From straight above: north is up, south down, west left, east right; higher places are brighter."
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:37
+#: panel/src/views/build/viewer.tsx:38
 msgid "From the east (facing west)"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:36
+#: panel/src/views/build/viewer.tsx:37
 msgid "From the north (facing south)"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:31
+#: panel/src/views/build/viewer.tsx:32
 msgid "From the northeast corner: the east side is on the left, the north side on the right"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:30
+#: panel/src/views/build/viewer.tsx:31
 msgid "From the northwest corner: the north side is on the left, the west side on the right"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:34
+#: panel/src/views/build/viewer.tsx:35
 msgid "From the south (facing north)"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:28
+#: panel/src/views/build/viewer.tsx:29
 msgid "From the southeast corner: the south side is on the left, the east side on the right"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:29
+#: panel/src/views/build/viewer.tsx:30
 msgid "From the southwest corner: the west side is on the left, the south side on the right"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:35
+#: panel/src/views/build/viewer.tsx:36
 msgid "From the west (facing east)"
 msgstr ""
 
@@ -1904,7 +1934,7 @@ msgstr ""
 msgid "From which material"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:80
+#: panel/src/views/knowledge/production.tsx:81
 msgid "Full analysis record"
 msgstr ""
 
@@ -1922,23 +1952,23 @@ msgstr ""
 msgid "Full text"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:79
+#: panel/src/views/knowledge/production.tsx:80
 msgid "Full upstream report"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:175
+#: panel/src/views/knowledge/production.tsx:176
 msgid "Full-speed EU/t"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:294
+#: panel/src/views/knowledge/production.tsx:295
 msgid "Full-speed EU/t of whole machines"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:175
+#: panel/src/views/knowledge/production.tsx:176
 msgid "Full-speed steam mB/s"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:296
+#: panel/src/views/knowledge/production.tsx:297
 msgid "Full-speed steam mB/s of whole machines"
 msgstr ""
 
@@ -1946,7 +1976,7 @@ msgstr ""
 msgid "Furnace"
 msgstr ""
 
-#: panel/src/shell/side.tsx:554
+#: panel/src/shell/side.tsx:557
 msgid "Game"
 msgstr ""
 
@@ -1954,12 +1984,12 @@ msgstr ""
 msgid "Game connection"
 msgstr ""
 
-#: panel/src/shell/side.tsx:106
+#: panel/src/shell/side.tsx:107
 msgid "Game not configured yet"
 msgstr ""
 
 #: panel/src/shell/bar.tsx:31
-#: panel/src/shell/side.tsx:109
+#: panel/src/shell/side.tsx:110
 msgid "Game not connected"
 msgstr ""
 
@@ -2072,8 +2102,12 @@ msgstr ""
 msgid "Handed to the work line by the talk line"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:64
+#: panel/src/views/knowledge/feedback.tsx:65
 msgid "Handled"
+msgstr ""
+
+#: panel/src/shell/roster.tsx:33
+msgid "Has a question"
 msgstr ""
 
 #: panel/src/lib/game.ts:39
@@ -2086,7 +2120,7 @@ msgid "Health"
 msgstr ""
 
 #. Keep the placeholders: {{food}} {{health}} {{maxHealth}}
-#: panel/src/shell/side.tsx:162
+#: panel/src/shell/side.tsx:163
 msgid "Health {{health}} / {{maxHealth}}, food {{food}} / 20"
 msgstr ""
 
@@ -2131,7 +2165,7 @@ msgid "Helpers now use {{model}}, starting with the next one sent out"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{steps}}
-#: panel/src/shell/side.tsx:416
+#: panel/src/shell/side.tsx:417
 msgid "Helpers thinking ({{n}}): {{steps}}"
 msgstr ""
 
@@ -2143,7 +2177,7 @@ msgstr ""
 msgid "Hide"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:166
+#: panel/src/views/build/blueprints.tsx:167
 msgid "Hide materials"
 msgstr ""
 
@@ -2217,7 +2251,7 @@ msgstr ""
 msgid "How to reach the game (bridge)"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:413
+#: panel/src/views/build/viewer.tsx:414
 msgid "How to view"
 msgstr ""
 
@@ -2234,6 +2268,7 @@ msgstr ""
 msgid "Identity and who it listens to"
 msgstr ""
 
+#: panel/src/lib/squad.ts:99
 #: panel/src/lib/status.ts:89
 #: panel/src/shell/bar.tsx:43
 #: panel/src/views/now/work.tsx:143
@@ -2244,7 +2279,7 @@ msgstr ""
 msgid "Image"
 msgstr ""
 
-#: panel/src/views/build/images.tsx:111
+#: panel/src/views/build/images.tsx:112
 msgid "Image name"
 msgstr ""
 
@@ -2253,12 +2288,12 @@ msgid "Images"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/views/build/images.tsx:149
+#: panel/src/views/build/images.tsx:150
 msgid "Images ({{n}})"
 msgstr ""
 
 #. Keep the placeholders: {{maxSide}}
-#: panel/src/views/build/images.tsx:92
+#: panel/src/views/build/images.tsx:93
 msgid "Images for it to make pixel art from or to use as a reference. Any format works: the browser first scales the image to at most {{maxSide}} pixels on the longest side, then sends it to the brain. In chat, just tell it the image's name."
 msgstr ""
 
@@ -2295,10 +2330,11 @@ msgid "In this turn"
 msgstr ""
 
 #: panel/src/views/settings/models.tsx:161
+#: panel/src/views/squad/page.tsx:207
 msgid "In use"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:59
+#: panel/src/views/knowledge/production.tsx:60
 msgid "Infeasible"
 msgstr ""
 
@@ -2314,7 +2350,7 @@ msgstr ""
 msgid "Input container (x y z)"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:61
+#: panel/src/views/knowledge/production.tsx:62
 msgid "Input failed the checks"
 msgstr ""
 
@@ -2326,7 +2362,7 @@ msgstr ""
 msgid "Input plus output. 0 means no limit."
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:63
+#: panel/src/views/knowledge/production.tsx:64
 msgid "Input rejected"
 msgstr ""
 
@@ -2346,13 +2382,13 @@ msgstr ""
 msgid "Inventory"
 msgstr ""
 
-#: panel/src/shell/side.tsx:174
+#: panel/src/shell/side.tsx:175
 #: panel/src/views/now/game.tsx:47
 #: panel/src/views/settings/player.tsx:149
 msgid "Invulnerable"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:21
+#: panel/src/views/build/viewer.tsx:22
 msgid "Isometric"
 msgstr ""
 
@@ -2407,7 +2443,7 @@ msgstr ""
 msgid "It is not in the game, so its health, position and inventory cannot be seen. Click “Bring online” at the top left to bring it into the game."
 msgstr ""
 
-#: panel/src/lib/data.ts:188
+#: panel/src/lib/data.ts:189
 msgid "It is not online"
 msgstr ""
 
@@ -2424,7 +2460,7 @@ msgstr ""
 msgid "It left no message."
 msgstr ""
 
-#: panel/src/shell/side.tsx:498
+#: panel/src/shell/side.tsx:501
 msgid "It may not be running, or the network between this computer and it is down. Below is how things looked just before the connection dropped; it recovers by itself once reconnected."
 msgstr ""
 
@@ -2440,7 +2476,7 @@ msgstr ""
 msgid "It reads the manual by this name. Letters, digits, Chinese characters, underscores and hyphens; no spaces."
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:252
+#: panel/src/views/knowledge/feedback.tsx:253
 msgid "It records problems by itself when it runs into them."
 msgstr ""
 
@@ -2536,8 +2572,12 @@ msgstr ""
 msgid "Items"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:310
+#: panel/src/views/knowledge/production.tsx:311
 msgid "Items are in item/s and fluids in mB/s (1 GT L = 1 mB). Average power use is not the supply capacity whole machines need to run; for steam, running power and machine type conditions, see the machines' full parameters. The different upstream views of external flows must not be added together."
+msgstr ""
+
+#: panel/src/lib/squad.ts:109
+msgid "Its brain is not running"
 msgstr ""
 
 #: panel/src/views/now/game.tsx:55
@@ -2578,7 +2618,7 @@ msgstr ""
 msgid "Large pipe"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:134
+#: panel/src/views/build/blueprints.tsx:135
 msgid "Large schematic, read only when you click \"View\""
 msgstr ""
 
@@ -2607,18 +2647,23 @@ msgstr ""
 msgid "Lathe"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:24
+#: panel/src/views/build/viewer.tsx:25
 msgid "Layer by layer"
 msgstr ""
 
 #. Keep the placeholders: {{layer}} {{layers}}
-#: panel/src/views/build/viewer.tsx:357
+#: panel/src/views/build/viewer.tsx:358
 msgid "Layer {{layer}} of {{layers}} (counting from the bottom). North is up, south down, west left, east right."
 msgstr ""
 
 #. Keep the placeholders: {{layer}} {{layers}} {{y}}
-#: panel/src/views/build/viewer.tsx:353
+#: panel/src/views/build/viewer.tsx:354
 msgid "Layer {{layer}} of {{layers}} (counting from the bottom; y={{y}} in the schematic). North is up, south down, west left, east right."
+msgstr ""
+
+#: panel/src/shell/roster.tsx:32
+#: panel/src/views/squad/page.tsx:35
+msgid "Leader"
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:469
@@ -2633,7 +2678,7 @@ msgstr ""
 msgid "Lens"
 msgstr ""
 
-#: panel/src/views/build/images.tsx:113
+#: panel/src/views/build/images.tsx:114
 msgid "Letters, digits, Chinese characters, underscores and hyphens. You and it both refer to the image by this name."
 msgstr ""
 
@@ -2642,7 +2687,7 @@ msgstr ""
 msgid "Level {{level}}"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:233
+#: panel/src/views/knowledge/production.tsx:234
 msgid "Limit"
 msgstr ""
 
@@ -2651,7 +2696,7 @@ msgstr ""
 msgid "Limits"
 msgstr ""
 
-#: panel/src/lib/data.ts:60
+#: panel/src/lib/data.ts:61
 msgid "Listens to people, replies and looks things up; does not operate the body"
 msgstr ""
 
@@ -2667,19 +2712,19 @@ msgstr ""
 msgid "Loading its tooltip…"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:440
+#: panel/src/views/knowledge/production.tsx:441
 msgid "Loading the analysis…"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:391
+#: panel/src/views/knowledge/production.tsx:392
 msgid "Loading the list of analyses…"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:354
+#: panel/src/views/build/blueprints.tsx:355
 #: panel/src/views/build/drafts.tsx:115
-#: panel/src/views/build/images.tsx:142
+#: panel/src/views/build/images.tsx:143
 #: panel/src/views/build/structures.tsx:124
-#: panel/src/views/chat/tools.tsx:330
+#: panel/src/views/chat/tools.tsx:331
 #: panel/src/views/knowledge/common.tsx:16
 #: panel/src/views/now/helpers.tsx:138
 #: panel/src/views/settings/game.tsx:180
@@ -2692,11 +2737,11 @@ msgid "Loading…"
 msgstr ""
 
 #: panel/src/shell/login.tsx:48
-#: panel/src/shell/panel.tsx:59
+#: panel/src/shell/panel.tsx:62
 msgid "Log in"
 msgstr ""
 
-#: panel/src/shell/app.tsx:88
+#: panel/src/shell/app.tsx:94
 msgid "Log out"
 msgstr ""
 
@@ -2722,7 +2767,7 @@ msgstr ""
 msgid "Machine"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:67
+#: panel/src/views/knowledge/production.tsx:68
 msgid "Machine counts"
 msgstr ""
 
@@ -2739,15 +2784,15 @@ msgstr ""
 msgid "Machine uses"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:126
+#: panel/src/views/knowledge/production.tsx:127
 msgid "Machines to build"
 msgstr ""
 
-#: panel/src/shell/side.tsx:96
+#: panel/src/shell/side.tsx:97
 msgid "Make it join the game"
 msgstr ""
 
-#: panel/src/shell/side.tsx:88
+#: panel/src/shell/side.tsx:89
 msgid "Make it leave the game (its inventory and position are saved)"
 msgstr ""
 
@@ -2769,11 +2814,11 @@ msgstr ""
 msgid "Mark as done"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:160
+#: panel/src/views/knowledge/feedback.tsx:161
 msgid "Mark as handled"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:160
+#: panel/src/views/knowledge/feedback.tsx:161
 msgid "Mark as not handled"
 msgstr ""
 
@@ -2786,11 +2831,11 @@ msgstr ""
 msgid "Mark item {{id}} as done"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:153
+#: panel/src/views/knowledge/feedback.tsx:154
 msgid "Marked as handled"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:153
+#: panel/src/views/knowledge/feedback.tsx:154
 msgid "Marked as not handled"
 msgstr ""
 
@@ -2803,11 +2848,11 @@ msgstr ""
 msgid "Matched in {{where}}"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:229
+#: panel/src/views/knowledge/production.tsx:230
 msgid "Material"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:70
+#: panel/src/views/knowledge/production.tsx:71
 msgid "Material flows"
 msgstr ""
 
@@ -2815,7 +2860,7 @@ msgstr ""
 msgid "Materials"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:443
+#: panel/src/views/build/viewer.tsx:444
 msgid "Materials needed"
 msgstr ""
 
@@ -2835,7 +2880,7 @@ msgstr ""
 msgid "Max total memory length (characters)"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:55
+#: panel/src/views/knowledge/production.tsx:56
 msgid "Meets the calculation targets"
 msgstr ""
 
@@ -2860,13 +2905,13 @@ msgstr ""
 msgid "Minutes before going offline"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:58
+#: panel/src/views/knowledge/feedback.tsx:59
 msgid "Missing tool"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:434
 #: panel/src/lib/logmodel.ts:868
-#: panel/src/shell/side.tsx:424
+#: panel/src/shell/side.tsx:425
 #: panel/src/views/now/activity.tsx:74
 #: panel/src/views/now/helpers.tsx:150
 #: panel/src/views/now/work.tsx:193
@@ -2878,12 +2923,12 @@ msgid "Model API outage"
 msgstr ""
 
 #. Keep the placeholders: {{cached}} {{calls}} {{input}} {{output}}
-#: panel/src/shell/side.tsx:564
+#: panel/src/shell/side.tsx:567
 msgid "Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}"
 msgstr ""
 
 #. Keep the placeholders: {{cached}} {{calls}} {{input}} {{limit}} {{output}}
-#: panel/src/shell/side.tsx:563
+#: panel/src/shell/side.tsx:566
 msgid "Model calls today: {{calls}}; input {{input}} tokens (cached {{cached}}), output {{output}}; daily limit {{limit}}"
 msgstr ""
 
@@ -2908,7 +2953,7 @@ msgid "Model text"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
-#: panel/src/shell/side.tsx:205
+#: panel/src/shell/side.tsx:206
 msgid "Model used by {{line}}"
 msgstr ""
 
@@ -2953,15 +2998,15 @@ msgstr ""
 msgid "Name (player name in the game)"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:407
+#: panel/src/views/knowledge/production.tsx:408
 msgid "Name preview; the full name is in the original plan"
 msgstr ""
 
-#: panel/src/shell/side.tsx:50
+#: panel/src/shell/side.tsx:51
 msgid "Name this server under “Settings → Player” (say “Test server” or “Production server”), so two open panels are never mixed up"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:56
+#: panel/src/views/knowledge/production.tsx:57
 msgid "Needs a continuous external supply"
 msgstr ""
 
@@ -2985,7 +3030,7 @@ msgstr ""
 msgid "New password again"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:267
+#: panel/src/views/knowledge/production.tsx:268
 msgid "Next"
 msgstr ""
 
@@ -3010,20 +3055,20 @@ msgid "No drafts yet"
 msgstr ""
 
 #: panel/src/views/chat/items.tsx:426
-#: panel/src/views/chat/tools.tsx:410
+#: panel/src/views/chat/tools.tsx:411
 msgid "No end record"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:217
+#: panel/src/views/knowledge/production.tsx:218
 msgid "No entries does not mean the plan works; see the status, targets and diagnostics above."
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:217
+#: panel/src/views/knowledge/production.tsx:218
 msgid "No entries on this page"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:267
-#: panel/src/views/build/images.tsx:108
+#: panel/src/views/build/blueprints.tsx:268
+#: panel/src/views/build/images.tsx:109
 msgid "No file chosen yet."
 msgstr ""
 
@@ -3035,7 +3080,7 @@ msgstr ""
 msgid "No icon for it; the colored square only tells it apart"
 msgstr ""
 
-#: panel/src/views/build/images.tsx:151
+#: panel/src/views/build/images.tsx:152
 msgid "No images yet"
 msgstr ""
 
@@ -3047,11 +3092,11 @@ msgstr ""
 msgid "No limit (set under “Limits”)"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:206
+#: panel/src/views/knowledge/production.tsx:207
 msgid "No machine power use on this page"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:119
+#: panel/src/views/knowledge/production.tsx:120
 msgid "No machines on this page"
 msgstr ""
 
@@ -3063,7 +3108,7 @@ msgstr ""
 msgid "No model available yet"
 msgstr ""
 
-#: panel/src/shell/side.tsx:225
+#: panel/src/shell/side.tsx:226
 msgid "No model chosen yet"
 msgstr ""
 
@@ -3075,7 +3120,7 @@ msgstr ""
 msgid "No model set up"
 msgstr ""
 
-#: panel/src/shell/side.tsx:225
+#: panel/src/shell/side.tsx:226
 #: panel/src/views/now/work.tsx:131
 msgid "No model set up yet"
 msgstr ""
@@ -3092,13 +3137,18 @@ msgstr ""
 msgid "No name yet"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:420
+#: panel/src/shell/roster.tsx:54
+#: panel/src/views/squad/page.tsx:41
+msgid "No open jobs"
+msgstr ""
+
+#: panel/src/views/knowledge/production.tsx:421
 msgid "No production analyses yet"
 msgstr ""
 
 #. Keep the placeholders: {{time}}
 #: panel/src/shell/bar.tsx:40
-#: panel/src/shell/side.tsx:330
+#: panel/src/shell/side.tsx:331
 msgid "No progress for {{time}}"
 msgstr ""
 
@@ -3110,7 +3160,7 @@ msgstr ""
 msgid "No record of this turn ending: most likely the brain restarted in the middle of it"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:332
+#: panel/src/views/chat/tools.tsx:333
 msgid "No records."
 msgstr ""
 
@@ -3118,11 +3168,15 @@ msgstr ""
 msgid "No reminders right now."
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:365
+#: panel/src/views/build/blueprints.tsx:366
 msgid "No schematics yet"
 msgstr ""
 
-#: panel/src/shell/side.tsx:300
+#: panel/src/views/squad/page.tsx:162
+msgid "No squad to show"
+msgstr ""
+
+#: panel/src/shell/side.tsx:301
 msgid "No tasks"
 msgstr ""
 
@@ -3130,7 +3184,7 @@ msgstr ""
 msgid "No token file configured yet, so not connecting"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:60
+#: panel/src/views/knowledge/production.tsx:61
 msgid "No valid target"
 msgstr ""
 
@@ -3142,7 +3196,7 @@ msgstr ""
 msgid "Nobody around, so it went offline by itself"
 msgstr ""
 
-#: panel/src/shell/side.tsx:127
+#: panel/src/shell/side.tsx:128
 msgid "Nobody around; went offline by itself"
 msgstr ""
 
@@ -3150,11 +3204,11 @@ msgstr ""
 msgid "Nobody else is on the server right now."
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:175
+#: panel/src/views/knowledge/production.tsx:176
 msgid "Node"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:126
+#: panel/src/views/knowledge/production.tsx:127
 msgid "Node / shared group"
 msgstr ""
 
@@ -3162,12 +3216,12 @@ msgstr ""
 msgid "None"
 msgstr ""
 
-#: panel/src/shell/side.tsx:244
+#: panel/src/shell/side.tsx:245
 msgid "None running"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{status}}
-#: panel/src/shell/side.tsx:244
+#: panel/src/shell/side.tsx:245
 msgid "None running (last: {{id}}, {{status}})"
 msgstr ""
 
@@ -3177,6 +3231,11 @@ msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:887
 msgid "None yet."
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: panel/src/views/squad/page.tsx:196
+msgid "None. {{name}} gives out jobs when you ask for something the others can do."
 msgstr ""
 
 #: panel/src/lib/game.ts:55
@@ -3191,11 +3250,11 @@ msgstr ""
 msgid "Northwest"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:90
+#: panel/src/views/knowledge/production.tsx:91
 msgid "Not assessed yet"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:56
+#: panel/src/views/chat/tools.tsx:57
 msgid "Not back yet"
 msgstr ""
 
@@ -3207,15 +3266,15 @@ msgstr ""
 msgid "Not chosen yet"
 msgstr ""
 
-#: panel/src/shell/side.tsx:546
+#: panel/src/shell/side.tsx:549
 msgid "Not configured yet"
 msgstr ""
 
-#: panel/src/shell/side.tsx:547
+#: panel/src/shell/side.tsx:550
 msgid "Not connected"
 msgstr ""
 
-#: panel/src/lib/data.ts:188
+#: panel/src/lib/data.ts:189
 #: panel/src/views/now/game.tsx:362
 msgid "Not connected to the game"
 msgstr ""
@@ -3233,12 +3292,16 @@ msgstr ""
 msgid "Not connected; retrying automatically"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:67
+#: panel/src/views/knowledge/feedback.tsx:68
 msgid "Not handled yet"
 msgstr ""
 
+#: panel/src/lib/squad.ts:103
+msgid "Not in the game"
+msgstr ""
+
 #: panel/src/shell/bar.tsx:36
-#: panel/src/shell/side.tsx:145
+#: panel/src/shell/side.tsx:146
 msgid "Not online"
 msgstr ""
 
@@ -3246,11 +3309,11 @@ msgstr ""
 msgid "Not opened"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:64
+#: panel/src/views/knowledge/feedback.tsx:65
 msgid "Not seen"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:68
+#: panel/src/views/knowledge/feedback.tsx:69
 msgid "Not seen yet"
 msgstr ""
 
@@ -3330,7 +3393,7 @@ msgstr ""
 msgid "Nothing found"
 msgstr ""
 
-#: panel/src/shell/side.tsx:466
+#: panel/src/shell/side.tsx:469
 msgid "Nothing is running right now"
 msgstr ""
 
@@ -3338,11 +3401,11 @@ msgstr ""
 msgid "Nothing logged yet"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:251
+#: panel/src/views/knowledge/feedback.tsx:252
 msgid "Nothing matches this filter"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:251
+#: panel/src/views/knowledge/feedback.tsx:252
 msgid "Nothing recorded yet"
 msgstr ""
 
@@ -3358,7 +3421,7 @@ msgstr ""
 msgid "Nothing to replace: there are no turns before the latest stretch."
 msgstr ""
 
-#: panel/src/shell/side.tsx:480
+#: panel/src/shell/side.tsx:483
 msgid "Nothing to stop"
 msgstr ""
 
@@ -3398,7 +3461,7 @@ msgstr ""
 msgid "Offline"
 msgstr ""
 
-#: panel/src/shell/side.tsx:136
+#: panel/src/shell/side.tsx:137
 msgid "Offline (your choice)"
 msgstr ""
 
@@ -3412,6 +3475,10 @@ msgstr ""
 
 #: panel/src/components/items.tsx:454
 msgid "On"
+msgstr ""
+
+#: panel/src/lib/squad.ts:101
+msgid "On a task"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{name}}
@@ -3439,7 +3506,7 @@ msgstr ""
 msgid "One per line, by recipe page name."
 msgstr ""
 
-#: panel/src/shell/side.tsx:115
+#: panel/src/shell/side.tsx:116
 msgid "Online"
 msgstr ""
 
@@ -3469,6 +3536,10 @@ msgstr ""
 msgid "Only makes steel plates"
 msgstr ""
 
+#: panel/src/views/squad/page.tsx:162
+msgid "Only the panel of a bot that leads a squad shows it."
+msgstr ""
+
 #: src/render/viewer3d.js:453
 msgid "Only this layer"
 msgstr ""
@@ -3488,11 +3559,15 @@ msgstr ""
 msgid "Open interface: {{title}}"
 msgstr ""
 
+#: panel/src/views/squad/page.tsx:194
+msgid "Open jobs"
+msgstr ""
+
 #: panel/src/views/now/game.tsx:381
 msgid "Open settings"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:98
+#: panel/src/views/chat/tools.tsx:99
 msgid "Open the full-size picture"
 msgstr ""
 
@@ -3509,7 +3584,7 @@ msgstr ""
 msgid "Opened"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:287
+#: panel/src/views/knowledge/feedback.tsx:288
 msgid "Opening one counts as seeing it; the number in the navigation is how many have not been seen yet."
 msgstr ""
 
@@ -3527,11 +3602,11 @@ msgstr ""
 msgid "Optional; when empty, the model name is shown"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:78
+#: panel/src/views/knowledge/production.tsx:79
 msgid "Original plan"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:62
+#: panel/src/views/knowledge/feedback.tsx:63
 msgid "Other"
 msgstr ""
 
@@ -3584,7 +3659,7 @@ msgstr ""
 msgid "Owners"
 msgstr ""
 
-#: panel/src/shell/app.tsx:100
+#: panel/src/shell/app.tsx:107
 msgid "Pages"
 msgstr ""
 
@@ -3627,12 +3702,12 @@ msgstr ""
 msgid "Pick up drops"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:99
+#: panel/src/views/chat/tools.tsx:100
 msgid "Picture from the tool result"
 msgstr ""
 
 #. Keep the placeholders: {{title}}
-#: panel/src/views/build/viewer.tsx:425
+#: panel/src/views/build/viewer.tsx:426
 msgid "Picture of {{title}}"
 msgstr ""
 
@@ -3644,8 +3719,8 @@ msgstr ""
 msgid "Place blocks"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:46
-#: panel/src/views/build/viewer.tsx:453
+#: panel/src/views/build/blueprints.tsx:47
+#: panel/src/views/build/viewer.tsx:454
 msgid "Place by hand"
 msgstr ""
 
@@ -3678,7 +3753,7 @@ msgstr ""
 msgid "Position in the contents"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:261
+#: panel/src/views/knowledge/production.tsx:262
 msgid "Previous"
 msgstr ""
 
@@ -3687,12 +3762,12 @@ msgid "Previous step"
 msgstr ""
 
 #: panel/src/views/knowledge/page.tsx:27
-#: panel/src/views/knowledge/production.tsx:452
+#: panel/src/views/knowledge/production.tsx:453
 msgid "Production planning"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:1340
-#: panel/src/views/chat/tools.tsx:400
+#: panel/src/views/chat/tools.tsx:401
 msgid "Program"
 msgstr ""
 
@@ -3703,6 +3778,10 @@ msgstr ""
 #. Keep the placeholders: {{n}}
 #: panel/src/lib/logmodel.ts:1473
 msgid "Program ({{n}} lines)"
+msgstr ""
+
+#: panel/src/views/squad/page.tsx:76
+msgid "Progress"
 msgstr ""
 
 #: panel/src/views/chat/items.tsx:85
@@ -3728,6 +3807,7 @@ msgid "Published as the schematic {{name}}"
 msgstr ""
 
 #: panel/src/views/now/work.tsx:34
+#: panel/src/views/squad/page.tsx:77
 msgid "Question"
 msgstr ""
 
@@ -3757,7 +3837,7 @@ msgstr ""
 msgid "Reached the step limit"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:403
+#: panel/src/views/build/viewer.tsx:404
 msgid "Read again"
 msgstr ""
 
@@ -3765,7 +3845,7 @@ msgstr ""
 msgid "Read in Chinese"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:400
+#: panel/src/views/build/viewer.tsx:401
 msgid "Read it again when the schematic has changed in the game"
 msgstr ""
 
@@ -3806,7 +3886,7 @@ msgstr ""
 msgid "Recipe number"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:76
+#: panel/src/views/knowledge/production.tsx:77
 msgid "Recipe sources"
 msgstr ""
 
@@ -3819,15 +3899,15 @@ msgstr ""
 msgid "Records of how this base makes things: what you taught it and what it decided itself, {{n}} in all. It follows them when working out how much material a thing needs (what plates are made with, what is taken ready-made instead of being made, which recipe steel rods use, which machine is dedicated to what), and it also sees the relevant entry when looking up methods or machines. Entries added or changed here count as set by you, and the next use follows the new version."
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:454
+#: panel/src/views/knowledge/production.tsx:455
 msgid "Refresh"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:184
+#: panel/src/views/knowledge/feedback.tsx:185
 msgid "Related tasks"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:57
+#: panel/src/views/knowledge/production.tsx:58
 msgid "Relies on supply or discharge outside the graph"
 msgstr ""
 
@@ -3915,7 +3995,7 @@ msgid "Reply on the Chat page (or in the input box below); the talk line passes 
 msgstr ""
 
 #. Keep the placeholders: {{page}}
-#: panel/src/shell/side.tsx:362
+#: panel/src/shell/side.tsx:363
 msgid "Reply on the {{page}} and the talk line passes it on."
 msgstr ""
 
@@ -3925,7 +4005,7 @@ msgid "Report"
 msgstr ""
 
 #. Keep the placeholders: {{status}}
-#: panel/src/lib/api.ts:48
+#: panel/src/lib/api.ts:50
 msgid "Request failed ({{status}})"
 msgstr ""
 
@@ -3944,27 +4024,28 @@ msgid "Restored the default"
 msgstr ""
 
 #: panel/src/lib/logmodel.ts:1002
-#: panel/src/views/chat/tools.tsx:71
-#: panel/src/views/chat/tools.tsx:225
+#: panel/src/views/chat/tools.tsx:72
+#: panel/src/views/chat/tools.tsx:226
 #: panel/src/views/now/work.tsx:522
+#: panel/src/views/squad/page.tsx:78
 msgid "Result"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:71
+#: panel/src/views/chat/tools.tsx:72
 msgid "Result (error)"
 msgstr ""
 
 #. Keep the placeholders: {{task}}
-#: panel/src/views/chat/tools.tsx:225
+#: panel/src/views/chat/tools.tsx:226
 msgid "Result (task {{task}})"
 msgstr ""
 
 #: panel/src/components/ui.tsx:68
-#: panel/src/views/build/blueprints.tsx:401
+#: panel/src/views/build/blueprints.tsx:402
 msgid "Retry"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:56
+#: panel/src/views/chat/tools.tsx:57
 msgid "Returned an error"
 msgstr ""
 
@@ -3976,7 +4057,7 @@ msgstr ""
 msgid "Rod"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:321
+#: panel/src/views/build/viewer.tsx:322
 msgid "Rotate"
 msgstr ""
 
@@ -3988,15 +4069,15 @@ msgstr ""
 msgid "Round"
 msgstr ""
 
-#: panel/src/shell/side.tsx:243
-#: panel/src/shell/side.tsx:251
-#: panel/src/views/chat/tools.tsx:400
+#: panel/src/shell/side.tsx:244
+#: panel/src/shell/side.tsx:252
+#: panel/src/views/chat/tools.tsx:401
 #: panel/src/views/now/work.tsx:305
 msgid "Routine"
 msgstr ""
 
-#: panel/src/shell/side.tsx:275
-#: panel/src/views/chat/tools.tsx:414
+#: panel/src/shell/side.tsx:276
+#: panel/src/views/chat/tools.tsx:415
 #: panel/src/views/now/work.tsx:317
 msgid "Routine stopped"
 msgstr ""
@@ -4011,12 +4092,12 @@ msgstr ""
 msgid "Routine {{id}} is running in the background"
 msgstr ""
 
-#: panel/src/shell/side.tsx:69
+#: panel/src/shell/side.tsx:70
 msgid "Rules"
 msgstr ""
 
 #. Keep the placeholders: {{rules}}
-#: panel/src/shell/side.tsx:62
+#: panel/src/shell/side.tsx:63
 msgid "Rules here: {{rules}}"
 msgstr ""
 
@@ -4024,17 +4105,21 @@ msgstr ""
 msgid "Running"
 msgstr ""
 
-#: panel/src/shell/side.tsx:260
-#: panel/src/views/chat/tools.tsx:28
+#: panel/src/lib/squad.ts:102
+msgid "Running a routine"
+msgstr ""
+
+#: panel/src/shell/side.tsx:261
+#: panel/src/views/chat/tools.tsx:29
 #: panel/src/views/now/work.tsx:310
 msgid "Running for"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:68
+#: panel/src/views/knowledge/production.tsx:69
 msgid "Running power and steam"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:145
+#: panel/src/views/knowledge/production.tsx:146
 msgid "Running power, steam and upstream fields"
 msgstr ""
 
@@ -4147,13 +4232,13 @@ msgstr ""
 msgid "Scheduled"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:269
+#: panel/src/views/build/blueprints.tsx:270
 msgid "Schematic name"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/build/blueprints.tsx:396
-#: panel/src/views/build/viewer.tsx:244
+#: panel/src/views/build/blueprints.tsx:397
+#: panel/src/views/build/viewer.tsx:245
 msgid "Schematic: {{name}}"
 msgstr ""
 
@@ -4161,12 +4246,12 @@ msgstr ""
 msgid "Schematics"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:347
+#: panel/src/views/build/blueprints.tsx:348
 msgid "Schematics are stored on the game server, so viewing and uploading them needs a game connection. Drafts and images are on the brain side and do not."
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/views/build/blueprints.tsx:363
+#: panel/src/views/build/blueprints.tsx:364
 msgid "Schematics on the server ({{n}})"
 msgstr ""
 
@@ -4206,7 +4291,7 @@ msgstr ""
 msgid "See everything on the Chat page"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:64
+#: panel/src/views/knowledge/feedback.tsx:65
 msgid "Seen, not handled"
 msgstr ""
 
@@ -4216,6 +4301,7 @@ msgstr ""
 
 #: panel/src/views/chat/page.tsx:229
 #: panel/src/views/now/activity.tsx:181
+#: panel/src/views/squad/page.tsx:149
 msgid "Send"
 msgstr ""
 
@@ -4225,6 +4311,11 @@ msgstr ""
 
 #: panel/src/views/chat/items.tsx:163
 msgid "Sent to the talk line by the work line"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: panel/src/views/squad/page.tsx:135
+msgid "Sent to {{name}}"
 msgstr ""
 
 #: panel/src/views/settings/player.tsx:351
@@ -4277,15 +4368,15 @@ msgstr ""
 msgid "Shaped Crafting"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:139
+#: panel/src/views/knowledge/production.tsx:140
 msgid "Shared machines, rounded to whole machines on their combined load"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:421
+#: panel/src/views/knowledge/production.tsx:422
 msgid "She can build the graph and calculate straight from the local recipes; she needs neither the game client nor a plan imported by the owner."
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:71
+#: panel/src/views/knowledge/production.tsx:72
 msgid "Shortages"
 msgstr ""
 
@@ -4317,12 +4408,12 @@ msgstr ""
 msgid "Sign-in"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:386
+#: panel/src/views/build/blueprints.tsx:387
 msgid "Sizes are east–west (x) × height (y) × north–south (z). When you click \"View\", the brain reads the schematic from the game, for the 3D view you can rotate and the sketches it draws (with view_draft it sees a schematic as this kind of picture too). It builds without rotating or mirroring."
 msgstr ""
 
 #. Keep the placeholders: {{folder}}
-#: panel/src/views/build/blueprints.tsx:382
+#: panel/src/views/build/blueprints.tsx:383
 msgid "Sizes are east–west (x) × height (y) × north–south (z). When you click \"View\", the brain reads the schematic from the game, for the 3D view you can rotate and the sketches it draws (with view_draft it sees a schematic as this kind of picture too). The files are in {{folder}} on the game server; you can also put them there directly, with no restart. It builds without rotating or mirroring."
 msgstr ""
 
@@ -4374,6 +4465,14 @@ msgstr ""
 msgid "Spring"
 msgstr ""
 
+#: panel/src/shell/roster.tsx:53
+#: panel/src/shell/route.ts:14
+#: panel/src/views/squad/page.tsx:161
+#: panel/src/views/squad/page.tsx:168
+#: panel/src/views/squad/page.tsx:170
+msgid "Squad"
+msgstr ""
+
 #. Keep the placeholders: {{what}}
 #: panel/src/views/knowledge/methods.tsx:234
 msgid "Stale: {{what}}"
@@ -4383,7 +4482,7 @@ msgstr ""
 msgid "State"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:284
+#: panel/src/views/knowledge/production.tsx:285
 msgid "Static analysis"
 msgstr ""
 
@@ -4404,7 +4503,7 @@ msgstr ""
 msgid "Step {{n}} (closing)"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:20
+#: panel/src/views/chat/tools.tsx:21
 #: panel/src/views/now/work.tsx:24
 msgid "Still running"
 msgstr ""
@@ -4419,18 +4518,27 @@ msgid "Still working, left a note"
 msgstr ""
 
 #: panel/src/views/now/helpers.tsx:214
+#: panel/src/views/squad/page.tsx:53
 msgid "Stop"
 msgstr ""
 
-#: panel/src/shell/side.tsx:485
+#: panel/src/shell/side.tsx:488
 msgid "Stop all"
 msgstr ""
 
-#: panel/src/shell/side.tsx:485
+#: panel/src/views/squad/page.tsx:184
+msgid "Stop everyone"
+msgstr ""
+
+#: panel/src/shell/side.tsx:488
 msgid "Stop everything"
 msgstr ""
 
-#: panel/src/shell/side.tsx:463
+#: panel/src/views/squad/page.tsx:174
+msgid "Stop everything every bot of the squad is doing"
+msgstr ""
+
+#: panel/src/shell/side.tsx:466
 msgid "Stop everything: interrupt the step the work line is thinking about, stop the routine, cancel every task the body is doing or has queued, and stop the helpers that are thinking (what they have worked out is still handed back to the talk line)"
 msgstr ""
 
@@ -4438,7 +4546,7 @@ msgstr ""
 msgid "Stop it: what it has worked out so far is still handed back to the talk line, noting that you stopped it"
 msgstr ""
 
-#: panel/src/shell/side.tsx:278
+#: panel/src/shell/side.tsx:279
 msgid "Stop routine"
 msgstr ""
 
@@ -4446,11 +4554,11 @@ msgstr ""
 msgid "Stop the routine"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:415
+#: panel/src/views/chat/tools.tsx:416
 msgid "Stop this routine"
 msgstr ""
 
-#: panel/src/shell/side.tsx:273
+#: panel/src/shell/side.tsx:274
 msgid "Stop this routine; the task it is doing is canceled too, and the model is woken to see the result"
 msgstr ""
 
@@ -4458,12 +4566,17 @@ msgstr ""
 msgid "Stop waiting"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:23
+#. Keep the placeholders: {{name}}
+#: panel/src/shell/side.tsx:488
+msgid "Stop {{name}}"
+msgstr ""
+
+#: panel/src/views/chat/tools.tsx:24
 #: panel/src/views/now/work.tsx:27
 msgid "Stopped"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:24
+#: panel/src/views/chat/tools.tsx:25
 #: panel/src/views/now/work.tsx:28
 msgid "Stopped at the limit"
 msgstr ""
@@ -4472,7 +4585,7 @@ msgstr ""
 msgid "Stopped for another reason"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:22
+#: panel/src/views/chat/tools.tsx:23
 #: panel/src/views/now/helpers.tsx:26
 #: panel/src/views/now/work.tsx:26
 msgid "Stopped on an error"
@@ -4487,7 +4600,7 @@ msgid "Stopped: today's usage limit was reached"
 msgstr ""
 
 #. Keep the placeholders: {{what}}
-#: panel/src/shell/side.tsx:479
+#: panel/src/shell/side.tsx:482
 msgid "Stopped: {{what}}"
 msgstr ""
 
@@ -4507,11 +4620,11 @@ msgstr ""
 msgid "Subpages"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:56
+#: panel/src/views/chat/tools.tsx:57
 msgid "Succeeded"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:429
+#: panel/src/views/chat/tools.tsx:430
 msgid "Summary shown to the model at the end"
 msgstr ""
 
@@ -4544,12 +4657,14 @@ msgstr ""
 msgid "Take items"
 msgstr ""
 
-#: panel/src/shell/side.tsx:93
+#: panel/src/shell/side.tsx:94
+#: panel/src/views/squad/page.tsx:67
 msgid "Take offline"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/shell/side.tsx:89
+#: panel/src/shell/side.tsx:90
+#: panel/src/views/squad/page.tsx:60
 msgid "Take {{name}} offline? The task it is doing will be interrupted."
 msgstr ""
 
@@ -4557,7 +4672,7 @@ msgstr ""
 msgid "Taken ready-made"
 msgstr ""
 
-#: panel/src/shell/side.tsx:173
+#: panel/src/shell/side.tsx:174
 msgid "Takes no damage, and mobs do not target it"
 msgstr ""
 
@@ -4597,15 +4712,15 @@ msgstr ""
 msgid "Talk to {{name}} directly as the owner. Enter sends, Shift+Enter starts a new line"
 msgstr ""
 
-#: panel/src/lib/data.ts:65
+#: panel/src/lib/data.ts:66
 msgid "Talking and working are one line for now"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:69
+#: panel/src/views/knowledge/production.tsx:70
 msgid "Targets"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:58
+#: panel/src/views/knowledge/production.tsx:59
 msgid "Targets or constraints not met"
 msgstr ""
 
@@ -4622,6 +4737,11 @@ msgstr ""
 #. Keep the placeholders: {{duration}} {{phase}}
 #: panel/src/views/now/work.tsx:391
 msgid "Task progress has not moved for {{duration}}; it may be stuck. {{phase}}"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: panel/src/views/squad/page.tsx:144
+msgid "Tell {{name}} what you want done; it hands out the work"
 msgstr ""
 
 #: panel/src/views/settings/model-forms.tsx:418
@@ -4662,7 +4782,7 @@ msgstr ""
 msgid "The #number before each recipe when it looks up methods (as find_recipes gives it). Numbers change when the recipe book is re-exported; what is recorded is what the recipe looks like."
 msgstr ""
 
-#: panel/src/shell/app.tsx:94
+#: panel/src/shell/app.tsx:101
 msgid "The AI player's status and navigation"
 msgstr ""
 
@@ -4687,7 +4807,7 @@ msgstr ""
 msgid "The End"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:458
+#: panel/src/views/knowledge/production.tsx:459
 msgid "The analyses she left after building the graph, calculating and revising on her own; you do not have to draw anything first. The upstream English plans and results are kept as they are. These are static predictions, not construction drawings, and they do not prove that the machines, stock, power or piping on site are already enough."
 msgstr ""
 
@@ -4737,7 +4857,7 @@ msgstr ""
 msgid "The fluid registry name (the one in brackets), or its name."
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:206
+#: panel/src/views/knowledge/production.tsx:207
 msgid "The full upstream parameters are still in the analysis record."
 msgstr ""
 
@@ -4778,16 +4898,16 @@ msgstr ""
 msgid "The last text the model wrote in this turn"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:192
+#: panel/src/views/knowledge/feedback.tsx:193
 msgid "The last tool call before this was recorded"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/views/knowledge/feedback.tsx:193
+#: panel/src/views/knowledge/feedback.tsx:194
 msgid "The last {{n}} tool calls before this was recorded"
 msgstr ""
 
-#: panel/src/lib/data.ts:64
+#: panel/src/lib/data.ts:65
 msgid "The line that operates the body: tasks and routines belong to it"
 msgstr ""
 
@@ -4825,7 +4945,9 @@ msgstr ""
 msgid "The old one (#{{ref}}) can no longer be found: {{recipe}}. Use the current number."
 msgstr ""
 
-#: panel/src/lib/data.ts:379
+#: panel/src/lib/data.ts:380
+#: panel/src/views/squad/page.tsx:49
+#: panel/src/views/squad/page.tsx:176
 msgid "The owner clicked \"Stop everything\" on the panel"
 msgstr ""
 
@@ -4857,7 +4979,7 @@ msgstr ""
 msgid "The part of its mind the talk line sends out to look things up and think. What it hands back when done wakes the talk line."
 msgstr ""
 
-#: panel/src/lib/data.ts:61
+#: panel/src/lib/data.ts:62
 msgid "The part of the talk line's mind sent off to think about one thing: it only looks things up and changes nothing, then hands back to the talk line"
 msgstr ""
 
@@ -4869,7 +4991,7 @@ msgstr ""
 msgid "The port the body (mod) listens on, set in config/aiplayer/aiplayer.json on the game server (bridgePort). The default on a production server is 25590."
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:430
+#: panel/src/views/chat/tools.tsx:431
 msgid "The program it wrote"
 msgstr ""
 
@@ -4877,7 +4999,7 @@ msgstr ""
 msgid "The program said this for it; the model did not write it"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:472
+#: panel/src/views/build/viewer.tsx:473
 msgid "The program that generated it"
 msgstr ""
 
@@ -4894,7 +5016,7 @@ msgstr ""
 msgid "The recipe page name, as in NEI: {{examples}}…"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:157
+#: panel/src/views/chat/tools.tsx:158
 msgid "The records of this run are gone (only the last 300 runs are kept)"
 msgstr ""
 
@@ -4903,16 +5025,20 @@ msgid "The second half of the ore dictionary name, such as Steel. Leave it empty
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/build/blueprints.tsx:226
+#: panel/src/views/build/blueprints.tsx:227
 msgid "The server already has a schematic called \"{{name}}\". Overwrite it with this file?"
 msgstr ""
 
-#: panel/src/shell/side.tsx:62
+#: panel/src/shell/side.tsx:63
 msgid "The server this panel is connected to (change its name under “Settings → Player”)"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:178
+#: panel/src/views/knowledge/feedback.tsx:179
 msgid "The situation at the time (attached by the brain automatically)"
+msgstr ""
+
+#: panel/src/shell/roster.tsx:51
+msgid "The squad"
 msgstr ""
 
 #: panel/src/views/chat/items.tsx:261
@@ -4932,7 +5058,7 @@ msgid "The talk line should answer fast and the work line should think deeply: p
 msgstr ""
 
 #. Keep the placeholders: {{time}}
-#: panel/src/shell/side.tsx:326
+#: panel/src/shell/side.tsx:327
 msgid "The task has made no progress for {{time}} (the body keeps reporting the same number); it may be stuck. You can cancel it."
 msgstr ""
 
@@ -4956,7 +5082,7 @@ msgstr ""
 msgid "The two new passwords do not match"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:303
+#: panel/src/views/knowledge/production.tsx:304
 msgid "The upstream solver used supply or discharge from outside the graph. Reaching the target numbers does not mean the supply and the byproducts are taken care of; see the external inputs, shortages and diagnostics."
 msgstr ""
 
@@ -4974,7 +5100,7 @@ msgid "The white arrow is it (pointing the way it faces); yellow dots are player
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/build/images.tsx:71
+#: panel/src/views/build/images.tsx:72
 msgid "There is already an image called \"{{name}}\". Overwrite it with this one?"
 msgstr ""
 
@@ -5004,6 +5130,7 @@ msgstr ""
 msgid "Thinking about step {{n}}"
 msgstr ""
 
+#: panel/src/lib/squad.ts:100
 #: panel/src/lib/status.ts:58
 #: panel/src/views/chat/items.tsx:41
 msgid "Thinking now"
@@ -5014,7 +5141,7 @@ msgstr ""
 msgid "Thinking…"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:451
+#: panel/src/views/build/viewer.tsx:452
 msgid "This block is not in the color table; the color only tells it apart"
 msgstr ""
 
@@ -5042,12 +5169,12 @@ msgstr ""
 msgid "This browser cannot run WebGL, so the 3D preview is unavailable; see the brain's pictures below."
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:208
+#: panel/src/views/build/blueprints.tsx:209
 msgid "This file is empty."
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{size}}
-#: panel/src/views/build/blueprints.tsx:210
+#: panel/src/views/build/blueprints.tsx:211
 msgid "This file is {{size}}; a schematic can be at most {{max}}."
 msgstr ""
 
@@ -5059,11 +5186,11 @@ msgstr ""
 msgid "This is a default manual shipped with the program. Once you save, it uses your edited copy; to switch back, click \"Restore default\" on this manual."
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:438
+#: panel/src/views/build/viewer.tsx:439
 msgid "This is a sketch drawn by block color, not how it looks in the game: no textures, and stairs, fences and the like are just drawn smaller. It sees this kind of picture too (when its model can see images)."
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:119
+#: panel/src/views/knowledge/production.tsx:120
 msgid "This is empty when the calculation failed, no node runs, or paging has reached the end."
 msgstr ""
 
@@ -5096,16 +5223,16 @@ msgid "This page is only in English"
 msgstr ""
 
 #. Keep the placeholders: {{server}}
-#: panel/src/shell/side.tsx:60
+#: panel/src/shell/side.tsx:61
 msgid "This panel is connected to: {{server}}"
 msgstr ""
 
 #. Keep the placeholders: {{reason}}
-#: panel/src/views/build/viewer.tsx:295
+#: panel/src/views/build/viewer.tsx:296
 msgid "This picture could not be drawn: {{reason}}"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:291
+#: panel/src/views/build/viewer.tsx:292
 msgid "This picture could not be drawn; try another view or reload the page."
 msgstr ""
 
@@ -5118,7 +5245,7 @@ msgid "This recipe is no longer in the recipe book"
 msgstr ""
 
 #. Keep the placeholders: {{maxSide}} {{x}} {{x1}} {{x2}} {{y1}} {{y2}} {{z}} {{z1}} {{z2}}
-#: panel/src/views/build/viewer.tsx:186
+#: panel/src/views/build/viewer.tsx:187
 msgid "This schematic is {{x}} cells east–west and {{z}} cells north–south, and at most {{maxSide}} per side can be viewed at once. This is the part x {{x1}}–{{x2}}, y {{y1}}–{{y2}}, z {{z1}}–{{z2}} (counted from 0 at the lowest corner of the schematic). The blocks and counts below are for this part only."
 msgstr ""
 
@@ -5130,7 +5257,7 @@ msgstr ""
 msgid "This server"
 msgstr ""
 
-#: panel/src/shell/side.tsx:52
+#: panel/src/shell/side.tsx:53
 msgid "This server has no name yet"
 msgstr ""
 
@@ -5156,7 +5283,7 @@ msgstr ""
 msgid "This version of the brain cannot read the cells of a schematic yet."
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:105
+#: panel/src/views/build/blueprints.tsx:106
 msgid "This version of the brain cannot read the contents of a schematic yet."
 msgstr ""
 
@@ -5217,8 +5344,9 @@ msgstr ""
 msgid "Told {{id}} to stop"
 msgstr ""
 
-#: panel/src/shell/side.tsx:90
+#: panel/src/shell/side.tsx:91
 #: panel/src/views/settings/player.tsx:146
+#: panel/src/views/squad/page.tsx:64
 msgid "Took it offline"
 msgstr ""
 
@@ -5226,7 +5354,7 @@ msgstr ""
 msgid "Tool call"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:59
+#: panel/src/views/knowledge/feedback.tsx:60
 msgid "Tool problem"
 msgstr ""
 
@@ -5239,7 +5367,7 @@ msgstr ""
 msgid "Tools are things like hammers, files and wrenches that are not used up. When this is checked, the entry does not count when the one used needs tools."
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:403
+#: panel/src/views/chat/tools.tsx:404
 msgid "Tools called in run_program"
 msgstr ""
 
@@ -5248,7 +5376,7 @@ msgstr ""
 msgid "Tooltip: {{screen}}"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:22
+#: panel/src/views/build/viewer.tsx:23
 msgid "Top view"
 msgstr ""
 
@@ -5272,12 +5400,16 @@ msgstr ""
 msgid "Triple plate"
 msgstr ""
 
+#: panel/src/views/squad/page.tsx:80
+msgid "Trouble"
+msgstr ""
+
 #: panel/src/views/chat/page.tsx:135
-#: panel/src/views/chat/tools.tsx:326
+#: panel/src/views/chat/tools.tsx:327
 msgid "Try again"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:252
+#: panel/src/views/knowledge/feedback.tsx:253
 msgid "Try another filter."
 msgstr ""
 
@@ -5289,7 +5421,7 @@ msgstr ""
 msgid "Turbine blade"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:183
+#: panel/src/views/knowledge/feedback.tsx:184
 msgid "Turn"
 msgstr ""
 
@@ -5299,17 +5431,17 @@ msgid "Turn {{n}}"
 msgstr ""
 
 #. Keep the placeholders: {{turn}}
-#: panel/src/shell/side.tsx:385
+#: panel/src/shell/side.tsx:386
 #: panel/src/views/chat/items.tsx:468
 msgid "Turn {{turn}}"
 msgstr ""
 
-#: panel/src/shell/app.tsx:47
+#: panel/src/shell/app.tsx:52
 msgid "Unfinished items on the todo list (not started, or waiting on someone)"
 msgstr ""
 
 #. Keep the placeholders: {{open}} {{waiting}}
-#: panel/src/shell/app.tsx:46
+#: panel/src/shell/app.tsx:51
 msgid "Unfinished on the todo list: {{open}} not started, {{waiting}} waiting on someone"
 msgstr ""
 
@@ -5322,15 +5454,15 @@ msgstr ""
 msgid "Unknown dimension"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:290
+#: panel/src/views/knowledge/production.tsx:291
 msgid "Unmet targets / shortage records"
 msgstr ""
 
-#: panel/src/shell/app.tsx:57
+#: panel/src/shell/app.tsx:62
 msgid "Unread entries in the feedback book"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:143
+#: panel/src/views/build/blueprints.tsx:144
 msgid "Unreadable"
 msgstr ""
 
@@ -5345,7 +5477,7 @@ msgid "Up to {{duration}}"
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: panel/src/views/build/images.tsx:182
+#: panel/src/views/build/images.tsx:183
 msgid "Up to {{max}} are kept, in the brain's data directory."
 msgstr ""
 
@@ -5368,59 +5500,59 @@ msgstr ""
 msgid "Updating live"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:283
-#: panel/src/views/build/images.tsx:128
+#: panel/src/views/build/blueprints.tsx:284
+#: panel/src/views/build/images.tsx:129
 msgid "Upload"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:365
+#: panel/src/views/build/blueprints.tsx:366
 msgid "Upload a .schematic file below, or publish one of its drafts here."
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:256
+#: panel/src/views/build/blueprints.tsx:257
 msgid "Upload a schematic"
 msgstr ""
 
-#: panel/src/views/build/images.tsx:90
+#: panel/src/views/build/images.tsx:91
 msgid "Upload an image"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: panel/src/views/build/blueprints.tsx:244
-#: panel/src/views/build/images.tsx:78
+#: panel/src/views/build/blueprints.tsx:245
+#: panel/src/views/build/images.tsx:79
 msgid "Upload failed: {{message}}"
 msgstr ""
 
-#: panel/src/views/build/images.tsx:151
+#: panel/src/views/build/images.tsx:152
 msgid "Upload one below, then tell it \"make pixel art from the image xx\"."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/build/blueprints.tsx:236
-#: panel/src/views/build/images.tsx:75
+#: panel/src/views/build/blueprints.tsx:237
+#: panel/src/views/build/images.tsx:76
 msgid "Uploaded {{name}}"
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{size}}
-#: panel/src/views/build/blueprints.tsx:238
+#: panel/src/views/build/blueprints.tsx:239
 msgid "Uploaded {{name}} ({{size}}, 1 block)"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{name}} {{size}}
-#: panel/src/views/build/blueprints.tsx:239
+#: panel/src/views/build/blueprints.tsx:240
 msgid "Uploaded {{name}} ({{size}}, {{n}} blocks)"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:77
+#: panel/src/views/knowledge/production.tsx:78
 msgid "Upstream nodes"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:175
+#: panel/src/views/knowledge/production.tsx:176
 msgid "Upstream parameters"
 msgstr ""
 
 #. Keep the placeholders: {{total}}
-#: panel/src/views/knowledge/production.tsx:164
+#: panel/src/views/knowledge/production.tsx:165
 msgid "Upstream total EU/t: {{total}} (in Build mode, the nameplate value); the actual average and the full-speed demand of whole machines are listed separately."
 msgstr ""
 
@@ -5440,11 +5572,11 @@ msgstr ""
 msgid "Use this one"
 msgstr ""
 
-#: panel/src/shell/side.tsx:567
+#: panel/src/shell/side.tsx:570
 msgid "Used today"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:314
+#: panel/src/views/build/viewer.tsx:315
 msgid "Uses the game textures (for blocks that have them). The other views are sketches the brain draws, which is what it sees itself."
 msgstr ""
 
@@ -5456,11 +5588,11 @@ msgstr ""
 msgid "Using the default prompt"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:182
+#: panel/src/views/knowledge/feedback.tsx:183
 msgid "Versions"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:154
+#: panel/src/views/build/blueprints.tsx:155
 #: panel/src/views/build/drafts.tsx:63
 msgid "View"
 msgstr ""
@@ -5469,33 +5601,33 @@ msgstr ""
 msgid "View from straight above"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:166
+#: panel/src/views/build/blueprints.tsx:167
 msgid "View materials"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:194
+#: panel/src/views/build/viewer.tsx:195
 msgid "View this part"
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:197
+#: panel/src/views/knowledge/production.tsx:198
 msgid "Voltage, amperage and machine type conditions"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:244
+#: panel/src/views/chat/tools.tsx:245
 msgid "Wait"
 msgstr ""
 
 #. Keep the placeholders: {{seconds}}
-#: panel/src/views/chat/tools.tsx:247
+#: panel/src/views/chat/tools.tsx:248
 msgid "Waited {{seconds}} s"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:376
+#: panel/src/views/chat/tools.tsx:377
 msgid "Waiting for"
 msgstr ""
 
 #: panel/src/shell/bar.tsx:29
-#: panel/src/shell/side.tsx:359
+#: panel/src/shell/side.tsx:360
 msgid "Waiting for an answer"
 msgstr ""
 
@@ -5505,6 +5637,11 @@ msgstr ""
 
 #: panel/src/lib/status.ts:78
 msgid "Waiting for the routine to finish"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: panel/src/views/squad/page.tsx:107
+msgid "Waiting for {{name}} to answer"
 msgstr ""
 
 #: panel/src/views/now/work.tsx:330
@@ -5592,7 +5729,7 @@ msgstr ""
 msgid "What about it to leave alone"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:176
+#: panel/src/views/knowledge/feedback.tsx:177
 msgid "What happened"
 msgstr ""
 
@@ -5604,7 +5741,7 @@ msgstr ""
 msgid "What it is dedicated to"
 msgstr ""
 
-#: panel/src/shell/side.tsx:518
+#: panel/src/shell/side.tsx:521
 msgid "What it is doing"
 msgstr ""
 
@@ -5614,7 +5751,7 @@ msgid "What it is waiting on"
 msgstr ""
 
 #. Keep the placeholders: {{total}} {{unread}}
-#: panel/src/views/knowledge/feedback.tsx:218
+#: panel/src/views/knowledge/feedback.tsx:219
 msgid "What it noted down here by itself when something seemed wrong while it worked: no suitable tool, a wrong tool result, a manual that does not match reality, something you asked for that it cannot do. Recording the same problem again within a day only adds to its count. {{total}} in all, {{unread}} not seen yet."
 msgstr ""
 
@@ -5622,11 +5759,11 @@ msgstr ""
 msgid "What it remembers"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:175
+#: panel/src/views/knowledge/feedback.tsx:176
 msgid "What it was trying to do"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:177
+#: panel/src/views/knowledge/feedback.tsx:178
 msgid "What it wishes it had"
 msgstr ""
 
@@ -5659,7 +5796,7 @@ msgstr ""
 msgid "What was said"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:187
+#: panel/src/views/knowledge/feedback.tsx:188
 msgid "What woke this turn"
 msgstr ""
 
@@ -5734,7 +5871,7 @@ msgstr ""
 msgid "Which key is held"
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:347
+#: panel/src/views/build/viewer.tsx:348
 msgid "Which layer to view"
 msgstr ""
 
@@ -5774,7 +5911,7 @@ msgstr ""
 msgid "Which server this brain is connected to. With two panels open at once (say one for the test server and one for production), this is how you tell them apart: the name shows at the top left and on the browser tab; a name with “prod” in it is red, one with “test” in it is green."
 msgstr ""
 
-#: panel/src/views/build/viewer.tsx:329
+#: panel/src/views/build/viewer.tsx:330
 msgid "Which side to view from"
 msgstr ""
 
@@ -5800,7 +5937,7 @@ msgstr ""
 msgid "Whispered to {{player}} in the game: only they see it"
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:181
+#: panel/src/views/knowledge/feedback.tsx:182
 msgid "Who"
 msgstr ""
 
@@ -5821,12 +5958,16 @@ msgstr ""
 msgid "Why"
 msgstr ""
 
+#: panel/src/views/squad/page.tsx:79
+msgid "Why it failed"
+msgstr ""
+
 #: panel/src/views/knowledge/methods.tsx:847
 msgid "Why it is set this way (one sentence; it can see this)"
 msgstr ""
 
 #. Keep the placeholders: {{maxSide}}
-#: panel/src/views/build/blueprints.tsx:137
+#: panel/src/views/build/blueprints.tsx:138
 msgid "Wider than {{maxSide}} cells; click \"View\" to see it part by part"
 msgstr ""
 
@@ -5955,7 +6096,7 @@ msgstr ""
 msgid "You (panel)"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:269
+#: panel/src/views/build/blueprints.tsx:270
 msgid "You and it both refer to the schematic by this name."
 msgstr ""
 
@@ -5963,19 +6104,19 @@ msgstr ""
 msgid "You can ask it to \"design a cute little hut\", or upload an image for it to make pixel art from."
 msgstr ""
 
-#: panel/src/views/knowledge/production.tsx:435
+#: panel/src/views/knowledge/production.tsx:436
 msgid "You can have her compare different recipes, machine types, output targets and resource constraints. Each calculation saves a new record and never overwrites earlier plans."
 msgstr ""
 
-#: panel/src/shell/side.tsx:134
+#: panel/src/shell/side.tsx:135
 msgid "You clicked “Take offline” on the panel. It does not come back by itself when someone joins; click “Bring online”."
 msgstr ""
 
-#: panel/src/shell/side.tsx:143
+#: panel/src/shell/side.tsx:144
 msgid "You want it online, but it is not in the game: it may have been kicked or lost its connection. Click “Bring online” to call it back."
 msgstr ""
 
-#: panel/src/lib/api.ts:46
+#: panel/src/lib/api.ts:48
 msgid "Your session has expired; please log in again"
 msgstr ""
 
@@ -5983,7 +6124,7 @@ msgstr ""
 msgid "Your “Go online” and “Go offline” are remembered: when the brain reconnects to the game, it brings it in or not by your last choice. If it is kicked, it only comes back when you click “Go online” here. Going offline through “Automatic presence” below is different: it comes back by itself when someone arrives. By default it is invulnerable and does not lose hunger; with invulnerability off it can get hurt and die, drops items by the server's rules and respawns automatically."
 msgstr ""
 
-#: panel/src/views/knowledge/feedback.tsx:197
+#: panel/src/views/knowledge/feedback.tsx:198
 msgid "[error]"
 msgstr ""
 
@@ -6004,12 +6145,12 @@ msgstr ""
 msgid "any player"
 msgstr ""
 
-#: panel/src/shell/side.tsx:387
+#: panel/src/shell/side.tsx:388
 msgid "at the limit, wrapping up"
 msgstr ""
 
 #. Keep the placeholders: {{brain}} {{mod}}
-#: panel/src/views/knowledge/feedback.tsx:182
+#: panel/src/views/knowledge/feedback.tsx:183
 msgid "brain {{brain}}, mod {{mod}}"
 msgstr ""
 
@@ -6018,12 +6159,12 @@ msgstr ""
 msgid "by {{author}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:474
+#: panel/src/shell/side.tsx:477
 msgid "canceled 1 task"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:474
+#: panel/src/shell/side.tsx:477
 msgid "canceled {{n}} tasks"
 msgstr ""
 
@@ -6095,7 +6236,7 @@ msgstr ""
 msgid "expires {{time}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:22
+#: panel/src/shell/side.tsx:23
 msgid "finished"
 msgstr ""
 
@@ -6104,7 +6245,7 @@ msgstr ""
 msgid "fired {{time}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:496
+#: panel/src/shell/side.tsx:499
 #: panel/src/views/now/work.tsx:300
 #: panel/src/views/now/work.tsx:383
 #: panel/src/views/now/work.tsx:603
@@ -6157,13 +6298,17 @@ msgstr ""
 msgid "ingot, ingotSteel or minecraft:stone/0"
 msgstr ""
 
-#: panel/src/shell/side.tsx:472
+#: panel/src/shell/side.tsx:475
 msgid "interrupted the step it was thinking about"
 msgstr ""
 
 #: panel/src/views/chat/page.tsx:160
 #: panel/src/views/chat/page.tsx:214
 msgid "it"
+msgstr ""
+
+#: panel/src/views/squad/page.tsx:94
+msgid "just now"
 msgstr ""
 
 #: panel/src/views/settings/player.tsx:196
@@ -6183,7 +6328,7 @@ msgstr ""
 msgid "night"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:365
+#: panel/src/views/chat/tools.tsx:366
 msgid "no errors"
 msgstr ""
 
@@ -6222,38 +6367,38 @@ msgstr ""
 msgid "slot {{slot}}"
 msgstr ""
 
-#: panel/src/views/chat/tools.tsx:360
+#: panel/src/views/chat/tools.tsx:361
 msgid "started 1 task"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/views/chat/tools.tsx:360
+#: panel/src/views/chat/tools.tsx:361
 msgid "started {{n}} tasks"
 msgstr ""
 
-#: panel/src/shell/side.tsx:475
+#: panel/src/shell/side.tsx:478
 msgid "stopped 1 helper"
 msgstr ""
 
-#: panel/src/shell/side.tsx:25
+#: panel/src/shell/side.tsx:26
 msgid "stopped at the limit"
 msgstr ""
 
-#: panel/src/shell/side.tsx:23
+#: panel/src/shell/side.tsx:24
 msgid "stopped on an error"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
-#: panel/src/shell/side.tsx:473
+#: panel/src/shell/side.tsx:476
 msgid "stopped routine {{id}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:473
+#: panel/src/shell/side.tsx:476
 msgid "stopped the routine"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:475
+#: panel/src/shell/side.tsx:478
 msgid "stopped {{n}} helpers"
 msgstr ""
 
@@ -6273,7 +6418,7 @@ msgstr ""
 msgid "the body has no task"
 msgstr ""
 
-#: panel/src/views/build/blueprints.tsx:130
+#: panel/src/views/build/blueprints.tsx:131
 msgid "the game side gave no size"
 msgstr ""
 
@@ -6315,7 +6460,7 @@ msgid "tool calls"
 msgstr ""
 
 #. Keep the placeholders: {{seconds}}
-#: panel/src/views/chat/tools.tsx:364
+#: panel/src/views/chat/tools.tsx:365
 msgid "waited once, {{seconds}} s"
 msgstr ""
 
@@ -6325,7 +6470,7 @@ msgid "waited once, {{seconds}} s in all"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{seconds}}
-#: panel/src/views/chat/tools.tsx:364
+#: panel/src/views/chat/tools.tsx:365
 #: panel/src/views/now/work.tsx:445
 msgid "waited {{n}} times, {{seconds}} s in all"
 msgstr ""
@@ -6334,7 +6479,7 @@ msgstr ""
 msgid "waiting for"
 msgstr ""
 
-#: panel/src/shell/side.tsx:24
+#: panel/src/shell/side.tsx:25
 msgid "was stopped"
 msgstr ""
 
@@ -6344,7 +6489,7 @@ msgid "wrote it {{when}}"
 msgstr ""
 
 #. Keep the placeholders: {{about}} {{cells}} {{readMax}} {{reads}}
-#: panel/src/views/build/viewer.tsx:383
+#: panel/src/views/build/viewer.tsx:384
 msgid "{{about}} The whole schematic is {{cells}} cells; the game gives at most {{readMax}} at a time, so it was read in {{reads}} passes."
 msgstr ""
 
@@ -6354,8 +6499,8 @@ msgid "{{action}}? Memory is not affected. Once cleared, it does not remember wh
 msgstr ""
 
 #. Keep the placeholders: {{block}} {{reason}}
-#: panel/src/views/build/blueprints.tsx:43
-#: panel/src/views/build/viewer.tsx:449
+#: panel/src/views/build/blueprints.tsx:44
+#: panel/src/views/build/viewer.tsx:450
 msgid ""
 "{{block}}\n"
 "It does not place this; left for people: {{reason}}"
@@ -6372,7 +6517,7 @@ msgid "{{calls}} model calls, {{chars}} characters shown to it, the API reported
 msgstr ""
 
 #. Keep the placeholders: {{cells}} {{readMax}}
-#: panel/src/views/build/blueprints.tsx:133
+#: panel/src/views/build/blueprints.tsx:134
 msgid "{{cells}} cells; the game reads at most {{readMax}} at a time"
 msgstr ""
 
@@ -6431,8 +6576,13 @@ msgstr ""
 msgid "{{doing}} · for"
 msgstr ""
 
+#. Keep the placeholders: {{doing}} {{job}}
+#: panel/src/shell/roster.tsx:36
+msgid "{{doing}} · {{job}}"
+msgstr ""
+
 #. Keep the placeholders: {{earlier}} {{next}}
-#: panel/src/shell/side.tsx:479
+#: panel/src/shell/side.tsx:482
 #: panel/src/views/now/work.tsx:448
 #: panel/src/views/settings/game.tsx:82
 msgid "{{earlier}}, {{next}}"
@@ -6449,12 +6599,12 @@ msgid "{{facing}}, looking up"
 msgstr ""
 
 #. Keep the placeholders: {{facts}} {{kinds}}
-#: panel/src/views/build/viewer.tsx:377
+#: panel/src/views/build/viewer.tsx:378
 msgid "{{facts}}, {{kinds}}. On the game server; read from the game when opened."
 msgstr ""
 
 #. Keep the placeholders: {{facts}} {{kinds}} {{when}}
-#: panel/src/views/build/viewer.tsx:374
+#: panel/src/views/build/viewer.tsx:375
 msgid "{{facts}}, {{kinds}}. Saved {{when}}."
 msgstr ""
 
@@ -6464,7 +6614,7 @@ msgid "{{facts}}."
 msgstr ""
 
 #. Keep the placeholders: {{first}} {{last}} {{total}}
-#: panel/src/views/knowledge/production.tsx:264
+#: panel/src/views/knowledge/production.tsx:265
 msgid "{{first}}–{{last}} of {{total}}"
 msgstr ""
 
@@ -6490,27 +6640,27 @@ msgid "{{h}} h {{m}} min"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{type}}
-#: panel/src/views/knowledge/feedback.tsx:123
+#: panel/src/views/knowledge/feedback.tsx:124
 msgid "{{id}} ({{type}})"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{step}}
-#: panel/src/shell/side.tsx:408
+#: panel/src/shell/side.tsx:409
 msgid "{{id}} step {{step}}"
 msgstr ""
 
 #. Keep the placeholders: {{category}} {{id}} {{last}} {{n}} {{status}} {{when}}
-#: panel/src/views/knowledge/feedback.tsx:165
+#: panel/src/views/knowledge/feedback.tsx:166
 msgid "{{id}} · {{category}} · {{status}} · first recorded {{when}}, {{n}} times in all, most recently {{last}}"
 msgstr ""
 
 #. Keep the placeholders: {{category}} {{id}} {{status}} {{when}}
-#: panel/src/views/knowledge/feedback.tsx:173
+#: panel/src/views/knowledge/feedback.tsx:174
 msgid "{{id}} · {{category}} · {{status}} · recorded {{when}}"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{task}}
-#: panel/src/shell/side.tsx:414
+#: panel/src/shell/side.tsx:415
 msgid "{{id}}: {{task}}"
 msgstr ""
 
@@ -6580,12 +6730,12 @@ msgid "{{layer}} (y={{y}})"
 msgstr ""
 
 #. Keep the placeholders: {{left}} {{more}}
-#: panel/src/views/chat/tools.tsx:314
+#: panel/src/views/chat/tools.tsx:315
 msgid "{{left}} earlier rows; show {{more}} more"
 msgstr ""
 
 #. Keep the placeholders: {{left}} {{more}}
-#: panel/src/views/chat/tools.tsx:348
+#: panel/src/views/chat/tools.tsx:349
 msgid "{{left}} earlier steps; show {{more}} more"
 msgstr ""
 
@@ -6595,7 +6745,7 @@ msgid "{{line}} is waiting for an answer"
 msgstr ""
 
 #. Keep the placeholders: {{line}} {{model}}
-#: panel/src/shell/side.tsx:218
+#: panel/src/shell/side.tsx:219
 msgid "{{line}} now uses {{model}}, from the next turn"
 msgstr ""
 
@@ -6686,6 +6836,11 @@ msgstr ""
 msgid "{{ms}} ms"
 msgstr ""
 
+#. Keep the placeholders: {{m}}
+#: panel/src/views/squad/page.tsx:94
+msgid "{{m}} min ago"
+msgstr ""
+
 #. Keep the placeholders: {{m}} {{s}}
 #: panel/src/lib/format.ts:51
 #: panel/src/lib/format.ts:59
@@ -6713,6 +6868,11 @@ msgid "{{name}} is not online"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/squad/page.tsx:50
+msgid "{{name}} stopped"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
 #: panel/src/components/sprites.tsx:269
 msgid "{{name}}'s avatar"
 msgstr ""
@@ -6723,7 +6883,7 @@ msgid "{{name}}'s language"
 msgstr ""
 
 #. Keep the placeholders: {{from}} {{height}} {{name}} {{width}}
-#: panel/src/views/build/images.tsx:50
+#: panel/src/views/build/images.tsx:51
 msgid "{{name}}, originally {{from}}; it will be scaled to {{width}}×{{height}} pixels before uploading."
 msgstr ""
 
@@ -6743,18 +6903,23 @@ msgid "{{name}}, {{amount}}, held"
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{size}}
-#: panel/src/views/build/blueprints.tsx:212
+#: panel/src/views/build/blueprints.tsx:213
 msgid "{{name}}, {{size}}."
 msgstr ""
 
 #. Keep the placeholders: {{height}} {{name}} {{width}}
-#: panel/src/views/build/images.tsx:49
+#: panel/src/views/build/images.tsx:50
 msgid "{{name}}, {{width}}×{{height}} pixels."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
 #: panel/src/lib/logmodel.ts:1274
 msgid "{{name}}: 1 call"
+msgstr ""
+
+#. Keep the placeholders: {{name}} {{note}}
+#: panel/src/views/squad/page.tsx:212
+msgid "{{name}}: {{note}}"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{name}}
@@ -6783,9 +6948,9 @@ msgid "{{n}} books"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:263
-#: panel/src/shell/side.tsx:568
-#: panel/src/views/chat/tools.tsx:359
+#: panel/src/shell/side.tsx:264
+#: panel/src/shell/side.tsx:571
+#: panel/src/views/chat/tools.tsx:360
 msgid "{{n}} calls"
 msgstr ""
 
@@ -6810,13 +6975,13 @@ msgid "{{n}} errors"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:264
-#: panel/src/views/chat/tools.tsx:365
+#: panel/src/shell/side.tsx:265
+#: panel/src/views/chat/tools.tsx:366
 msgid "{{n}} failed"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/views/chat/tools.tsx:433
+#: panel/src/views/chat/tools.tsx:434
 msgid "{{n}} failed steps"
 msgstr ""
 
@@ -6861,17 +7026,17 @@ msgid "{{n}} kinds"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/views/build/viewer.tsx:462
+#: panel/src/views/build/viewer.tsx:463
 msgid "{{n}} kinds of block are not in the color table; the colors given to them in the picture only tell them apart and are not their real colors."
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:335
+#: panel/src/shell/side.tsx:336
 msgid "{{n}} more queued"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:401
+#: panel/src/shell/side.tsx:402
 msgid "{{n}} more things are waiting for it"
 msgstr ""
 
@@ -6886,13 +7051,18 @@ msgid "{{n}} more: {{link}}"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/views/knowledge/feedback.tsx:277
+#: panel/src/views/knowledge/feedback.tsx:278
 msgid "{{n}} older entries are not listed; the export has everything."
 msgstr ""
 
 #. Keep the placeholders: {{n}}
 #: panel/src/views/now/game.tsx:100
 msgid "{{n}} online"
+msgstr ""
+
+#. Keep the placeholders: {{n}}
+#: panel/src/shell/roster.tsx:54
+msgid "{{n}} open jobs"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
@@ -6922,7 +7092,7 @@ msgid "{{n}} steps"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:299
+#: panel/src/shell/side.tsx:300
 #: panel/src/views/now/work.tsx:381
 msgid "{{n}} tasks queued"
 msgstr ""
@@ -6943,7 +7113,7 @@ msgid "{{n}} thinking"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/shell/side.tsx:568
+#: panel/src/shell/side.tsx:571
 msgid "{{n}} tokens"
 msgstr ""
 
@@ -7018,12 +7188,12 @@ msgid "{{reason}}. Set up the connection in Settings → Game connection."
 msgstr ""
 
 #. Keep the placeholders: {{size}}
-#: panel/src/views/build/blueprints.tsx:140
+#: panel/src/views/build/blueprints.tsx:141
 msgid "{{size}}, 1 block"
 msgstr ""
 
 #. Keep the placeholders: {{kinds}} {{size}}
-#: panel/src/views/build/blueprints.tsx:33
+#: panel/src/views/build/blueprints.tsx:34
 msgid "{{size}}, 1 block, {{kinds}}."
 msgstr ""
 
@@ -7033,12 +7203,12 @@ msgid "{{size}}, 1 block, {{when}}"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{size}}
-#: panel/src/views/build/blueprints.tsx:140
+#: panel/src/views/build/blueprints.tsx:141
 msgid "{{size}}, {{n}} blocks"
 msgstr ""
 
 #. Keep the placeholders: {{kinds}} {{n}} {{size}}
-#: panel/src/views/build/blueprints.tsx:34
+#: panel/src/views/build/blueprints.tsx:35
 msgid "{{size}}, {{n}} blocks, {{kinds}}."
 msgstr ""
 
@@ -7058,12 +7228,12 @@ msgid "{{status}}, {{time}}"
 msgstr ""
 
 #. Keep the placeholders: {{ending}} {{status}}
-#: panel/src/views/chat/tools.tsx:259
+#: panel/src/views/chat/tools.tsx:260
 msgid "{{status}}: {{ending}}"
 msgstr ""
 
 #. Keep the placeholders: {{ending}} {{status}} {{value}}
-#: panel/src/views/chat/tools.tsx:259
+#: panel/src/views/chat/tools.tsx:260
 msgid "{{status}}: {{ending}}; returned {{value}}"
 msgstr ""
 
@@ -7083,7 +7253,7 @@ msgid "{{steps}} steps so far"
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{steps}}
-#: panel/src/shell/side.tsx:386
+#: panel/src/shell/side.tsx:387
 msgid "{{steps}}/{{max}} steps"
 msgstr ""
 
@@ -7094,7 +7264,7 @@ msgid "{{s}} s"
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{task}}
-#: panel/src/views/knowledge/feedback.tsx:125
+#: panel/src/views/knowledge/feedback.tsx:126
 msgid "{{task}}: {{error}}"
 msgstr ""
 
@@ -7122,6 +7292,11 @@ msgstr ""
 #. Keep the placeholders: {{count}} {{from}} {{text}} {{to}}
 #: panel/src/views/settings/records.tsx:33
 msgid "{{text}}; the {{count}} earlier turns (between turns {{from}}–{{to}}) are in a handoff note"
+msgstr ""
+
+#. Keep the placeholders: {{time}}
+#: panel/src/views/squad/page.tsx:94
+msgid "{{time}} ago"
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{kind}} {{time}}
@@ -7220,17 +7395,17 @@ msgid "{{width}}×{{depth}} blocks, north up"
 msgstr ""
 
 #. Keep the placeholders: {{height}} {{size}} {{when}} {{width}}
-#: panel/src/views/build/images.tsx:161
+#: panel/src/views/build/images.tsx:162
 msgid "{{width}}×{{height}} pixels, {{size}}, {{when}}"
 msgstr ""
 
 #. Keep the placeholders: {{x}} {{y}} {{z}}
-#: panel/src/views/build/viewer.tsx:370
+#: panel/src/views/build/viewer.tsx:371
 msgid "{{x}} east–west × {{y}} high × {{z}} north–south, 1 block"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{x}} {{y}} {{z}}
-#: panel/src/views/build/viewer.tsx:371
+#: panel/src/views/build/viewer.tsx:372
 msgid "{{x}} east–west × {{y}} high × {{z}} north–south, {{n}} blocks"
 msgstr ""
 
@@ -7239,7 +7414,7 @@ msgstr ""
 msgid "×{{n}}, last at {{time}}"
 msgstr ""
 
-#: panel/src/shell/side.tsx:123
+#: panel/src/shell/side.tsx:124
 msgid "“Automatic presence” is on: with no real players on the server and nothing on its hands, it went offline by itself when the time came. It comes back by itself when a real player joins, you send an instruction from the panel, or one of its reminders is due."
 msgstr ""
 

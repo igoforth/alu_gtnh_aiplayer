@@ -1,6 +1,7 @@
 'use client'
 
-// The frame once logged in: the status area and the navigation on the left, the chosen page on the right.
+// The frame once logged in: the status area and the navigation on the left, the chosen page on the right. For a bot that
+// leads a squad, all of its bots in a bar above them.
 // On a narrow screen: a one-line status on top (its sheet has the rest), the page, and the navigation at the bottom.
 
 import { type ComponentType, useCallback, useState } from 'react'
@@ -8,16 +9,19 @@ import { useTranslation } from '@/i18n'
 import { act, api } from '@/lib/api'
 import { usePanel } from '@/lib/data'
 import { useKeyboardRoom, useNarrow } from '@/lib/narrow'
+import { useSquad } from '@/lib/squad'
 import { BuildPage } from '@/views/build/page'
 import { ChatPage } from '@/views/chat/page'
 import { KnowledgePage } from '@/views/knowledge/page'
 import { NowPage } from '@/views/now/page'
 import { SettingsPage } from '@/views/settings/page'
+import { SquadPage } from '@/views/squad/page'
 import { TodoPage } from '@/views/todo/page'
 import type { PageProps } from '@/views/types'
 import { StatusBar, useDismiss } from './bar'
 import { PageIcon } from './icons'
-import { PAGES, PAGE_IDS, type PageId, type Route } from './route'
+import { Roster } from './roster'
+import { BOT_PAGES, PAGES, type PageId, type Route } from './route'
 import { SideFoot, SideStatus } from './side'
 
 const VIEWS: Record<PageId, ComponentType<PageProps>> = {
@@ -27,6 +31,7 @@ const VIEWS: Record<PageId, ComponentType<PageProps>> = {
   knowledge: KnowledgePage,
   build: BuildPage,
   settings: SettingsPage,
+  squad: SquadPage,
 }
 
 /** The counts beside "Todo" (unfinished items) and "Knowledge" (unread feedback). */
@@ -70,6 +75,7 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
   useKeyboardRoom(narrow)
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
+  const squad = useSquad()
   const side = useDismiss(narrow && open, close)
   const bottom = (
     <div className="side-bottom">
@@ -90,7 +96,8 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
     </div>
   )
   return (
-    <div id="app" className={`app${s.lostAt !== null ? ' stale' : ''}`} data-env={tone}>
+    <div id="app" className={`app${squad ? ' with-squad' : ''}${s.lostAt !== null ? ' stale' : ''}`} data-env={tone}>
+      {squad ? <Roster squad={squad} route={route} /> : null}
       <aside id="side" ref={side} className={`side${narrow && open ? ' open' : ''}`} aria-label={_("The AI player's status and navigation")}>
         {narrow ? <StatusBar open={open} onToggle={() => setOpen(!open)} /> : null}
         <div id="side-status" className="side-status" aria-live="polite" hidden={narrow && !open}>
@@ -98,7 +105,7 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
           {narrow && open ? bottom : null}
         </div>
         <nav id="nav" className="nav" aria-label={_('Pages')}>
-          {PAGE_IDS.map((page) => (
+          {BOT_PAGES.map((page) => (
             <button
               key={page}
               type="button"

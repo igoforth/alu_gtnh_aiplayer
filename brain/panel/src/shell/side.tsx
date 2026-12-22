@@ -13,6 +13,7 @@ import { type PanelState, actions, agentHint, agentLabel, bodyAgent, botSkin, en
 import { clock, compact, duration, num } from '@/lib/format'
 import { dimName, pos, taskName } from '@/lib/game'
 import { CLOSING_HINT, closingNow } from '@/lib/logmodel'
+import { useSquad } from '@/lib/squad'
 import { type ModelStateView, STALE_TASK_MS, modelState, taskProgress, taskStaleMs } from '@/lib/status'
 import { toast } from '@/lib/toast'
 import type { AgentView } from '@/lib/types'
@@ -440,6 +441,8 @@ function LineCard({ agent, ownsBody, alone, s }: { agent: AgentView; ownsBody: b
 
 export function StopAll({ s, short = false }: { s: PanelState; short?: boolean }) {
   const { _ } = useTranslation()
+  // With other bots on the same panel, the button says whom it stops
+  const name = useSquad() ? s.overview?.bot?.name : undefined
   const agents = s.status?.agents ?? []
   // Brains with the stop-everything endpoint can interrupt the step being thought about too; others only routines and tasks
   const working = agents.filter((a) => a.agent !== 'talk')
@@ -482,7 +485,7 @@ export function StopAll({ s, short = false }: { s: PanelState; short?: boolean }
         void refresh()
       }}
     >
-      {short ? _('Stop all') : _('Stop everything')}
+      {name ? _('Stop {{name}}', { name }) : short ? _('Stop all') : _('Stop everything')}
     </ActButton>
   )
 }

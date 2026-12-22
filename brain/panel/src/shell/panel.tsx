@@ -9,6 +9,7 @@ import { _, initI18n, t } from '@/i18n'
 import { api, authLost } from '@/lib/api'
 import { environmentOf, envTone, startPolling, stopPolling, usePanel } from '@/lib/data'
 import { clearLog, startLog } from '@/lib/logstore'
+import { startSquad, stopSquad } from '@/lib/squad'
 import { hideToast } from '@/lib/toast'
 import { App } from './app'
 import { Login } from './login'
@@ -27,6 +28,7 @@ function Shell() {
 
   const showLogin = useCallback(() => {
     stopPolling()
+    stopSquad()
     clearLog()
     hideToast()
     setSession('login')
@@ -34,6 +36,7 @@ function Shell() {
   const showApp = useCallback(() => {
     setSession('app')
     startPolling()
+    startSquad()
     startLog()
   }, [])
 

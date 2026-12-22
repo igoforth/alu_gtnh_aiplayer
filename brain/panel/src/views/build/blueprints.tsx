@@ -6,6 +6,7 @@
 import { type SyntheticEvent, useEffect, useRef, useState } from 'react'
 import { ActButton, Badge, Empty, Field, LoadError } from '@/components/ui'
 import { useTranslation } from '@/i18n'
+import { apiUrl } from '@/lib/bot'
 import { ApiError, api, fileToBase64 } from '@/lib/api'
 import { fileSize, num } from '@/lib/format'
 import { toast } from '@/lib/toast'
@@ -117,7 +118,7 @@ function BlueprintRow({
       {size && !big && !wide ? (
         <Thumb
           key={seq}
-          src={`/api/blueprints/picture?${new URLSearchParams({ name: b.name, plain: '1', size: '96', t: stamp })}`}
+          src={apiUrl(`/blueprints/picture?${new URLSearchParams({ name: b.name, plain: '1', size: '96', t: stamp })}`)}
           onClick={() => {
             void view()
           }}

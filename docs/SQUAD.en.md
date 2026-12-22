@@ -4,7 +4,7 @@
 
 One bot is one brain process with its own data directory, model settings, memory, to-do list, history and panel. A squad is several such brains that share one folder: one **leader** gives out jobs, the **members** do them and report back. The owner talks to the leader, and can still talk to any member directly. The body (the mod) already runs several bots at once (`maxBots`, 4 by default) and needs no change.
 
-Code: `store/squad.ts` (the shared file), `agent/squad.ts` (one bot's link to it), `tools/squad.ts`, `squadSection` in `agent/prompt.ts`; tests in `test/squad.test.ts`. A bot in no squad has none of the tools, and its prompt does not mention squads.
+Code: `store/squad.ts` (the shared file), `agent/squad.ts` (one bot's link to it), `tools/squad.ts`, `squadSection` in `agent/prompt.ts`, `panel/gateway.ts` (one panel for all); tests in `test/squad.test.ts` and `test/gateway.test.ts`. A bot in no squad has none of the tools, and its prompt does not mention squads.
 
 ## Setting it up
 
@@ -56,8 +56,22 @@ The bots do not read each other's lines back: chat from the squad's own bots is 
 
 `claim` marks a machine, a chest, an area or a stock of material as in use. Another bot claiming the same name is refused and told who has it. Claims are only a note: nothing in the game is locked, and two different names for the same machine do not collide. A claim made for a job goes when the job ends; the leader can release anyone's.
 
+## One panel for all of them
+
+The leader's panel shows every bot. The bots of the squad stand in front of its status area, the leader first and the members under it, each with what it is doing; choosing one shows that bot, with all of its pages and settings. The **Squad** page has all of them at once: bringing each into the game or taking it out, stopping one or everyone, the jobs with the latest word on each, what is claimed, and a line to the leader. The leader's login is enough for all.
+
+How it works:
+
+- What the browser asks about a member goes to the leader's panel as `/bots/<id>/api/…` (`id`: the member's `squad-id`). The leader checks the login and the Origin, then passes it on to that member's own panel and streams the answer back.
+- Each member writes its panel's address and a key into `squad.db` when its panel starts; the key is a new one every time. The member takes a request that shows the key as one from its leader. The browser never gets the address or the key, and a member's own login, logout and password are not reachable this way.
+- `GET /api/squad` answers `{ squad: { members, jobs, ended, claims } }` on the leader, `{ squad: null }` on any other bot.
+- The bot shown is in the page's address (`?bot=<id>`; none: the leader), and changing it loads the page afresh, so nothing of one bot can end up under another.
+- A member whose brain is not running answers 503 `bot_down`; its page says it cannot be reached and recovers by itself.
+
+A member's own panel still works at its own port with its own password, and can stay on `127.0.0.1`: only the leader's needs to be reachable.
+
 ## Not there yet
 
-- The panel does not show jobs or claims, and `squad` cannot be set there.
+- `squad` cannot be set on the panel.
 - Daily token limits are per bot; there is no limit for the squad as a whole.
 - Members cannot write to each other; what one needs from another goes through the leader.

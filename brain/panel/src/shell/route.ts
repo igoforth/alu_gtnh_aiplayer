@@ -11,9 +11,11 @@ export const PAGES = {
   knowledge: N_('Knowledge'),
   build: N_('Build'),
   settings: N_('Settings'),
+  squad: N_('Squad'),
 } as const
 export type PageId = keyof typeof PAGES
-export const PAGE_IDS = Object.keys(PAGES) as PageId[]
+/** The pages about the bot shown: what the navigation lists. The squad's page is reached from the roster. */
+export const BOT_PAGES = ['now', 'chat', 'todo', 'knowledge', 'build', 'settings'] as const satisfies readonly PageId[]
 
 /** Where the old panel's addresses (#models and the like) land now. */
 const OLD_HASHES: Record<string, string> = {

@@ -8,6 +8,7 @@ import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } fr
 import { ActButton } from '@/components/ui'
 import { type Scene, Viewer3D } from '@/components/viewer3d'
 import { N_, useTranslation } from '@/i18n'
+import { apiUrl } from '@/lib/bot'
 import { api } from '@/lib/api'
 import { num, when } from '@/lib/format'
 import { byHandText, kindsText, modelProblem, rgb } from './text'
@@ -62,7 +63,7 @@ export function layersOf(v: Viewed): [number, number] {
 
 /** A draft's picture, drawn by the brain. The address carries when it was saved, so a re-saved draft is drawn again. */
 export function draftPictureUrl(draft: { name: string; savedAt?: number }, params: Record<string, string>): string {
-  return `/api/drafts/picture?${new URLSearchParams({ name: draft.name, t: String(draft.savedAt ?? 0), ...params })}`
+  return apiUrl(`/drafts/picture?${new URLSearchParams({ name: draft.name, t: String(draft.savedAt ?? 0), ...params })}`)
 }
 
 /** The part of a schematic being viewed: the pictures and the 3D data are asked for that box. */
@@ -72,7 +73,7 @@ const boxParams = (box: Box | undefined): Record<string, string> =>
 function pictureUrl(v: Viewed, params: Record<string, string>): string {
   if (v.kind === 'draft') return draftPictureUrl(v.data, params)
   const d = v.data
-  return `/api/blueprints/picture?${new URLSearchParams({ name: d.name, ...(d.version ? { v: d.version } : {}), ...boxParams(d.box), ...params })}`
+  return apiUrl(`/blueprints/picture?${new URLSearchParams({ name: d.name, ...(d.version ? { v: d.version } : {}), ...boxParams(d.box), ...params })}`)
 }
 
 function modelPath(v: Viewed): string {

@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ActButton, Since } from '@/components/ui'
 import { type Scene, Viewer3D } from '@/components/viewer3d'
 import { N_, _, useTranslation } from '@/i18n'
+import { apiUrl } from '@/lib/bot'
 import { api } from '@/lib/api'
 import { actions } from '@/lib/data'
 import { duration } from '@/lib/format'
@@ -89,7 +90,7 @@ export function Tool({ tool, ctx }: { tool: ToolCall; ctx: ViewContext }) {
 function Picture({ id, hasScene }: { id: string; hasScene: boolean }) {
   const { _ } = useTranslation()
   const [gone, setGone] = useState(false)
-  const src = `/api/pictures/file?id=${encodeURIComponent(id)}`
+  const src = apiUrl(`/pictures/file?id=${encodeURIComponent(id)}`)
   return (
     <div className="log-picture-box">
       {gone ? (

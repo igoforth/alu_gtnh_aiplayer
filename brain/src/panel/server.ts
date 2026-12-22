@@ -45,6 +45,7 @@ import { MANUAL_BODY_MAX_CHARS, MANUAL_NAME_MAX_CHARS, MANUAL_SUMMARY_MAX_CHARS,
 import type { ManualStore } from '../store/manuals.ts'
 import type { MemoryStore } from '../store/memory.ts'
 import type { Reminder } from '../store/reminders.ts'
+import type { SquadStore } from '../store/squad.ts'
 import type { Watcher } from '../store/watchers.ts'
 import type { UsageStore } from '../store/usage.ts'
 import type { ItemIcons } from '../packdata/icons.ts'
@@ -53,6 +54,7 @@ import { SkinPictures, lookUpSkin, skinPictureSource, skinTexture } from './skin
 import type { SkinLookup } from './skin.ts'
 import { BlueprintViews, pictureRequest } from './blueprint-view.ts'
 import { PanelFiles, contentSecurityPolicy } from './static.ts'
+import { DoorClosed, SQUAD_KEY_HEADER, doorUrl, passOn, squadBoard } from './gateway.ts'
 import {
   LoginLimiter,
   sessionCookieName,
@@ -60,6 +62,7 @@ import {
   createSessionValue,
   originAllowed,
   parseCookies,
+  safeEqual,
   sessionCookie,
   verifySessionValue,
 } from './auth.ts'
@@ -113,6 +116,8 @@ export interface PanelDeps {
    * configured packdata directory. Without it the inventory uses substitutes.
    */
   icons?: ItemIcons | false
+  /** The squad this bot is in: the leader's panel shows all of it, a member's lets the leader's in (gateway.ts). */
+  squad?: SquadStore
   bridge: BridgeApi
   bridgeStatus(): BridgeStatus
   /** Brings it up if it is offline automatically (agent/presence.ts); does nothing otherwise. */
@@ -197,6 +202,8 @@ const MODELS_PER_PROVIDER_MAX = 40
  */
 const FEEDBACK_LIST_MAX = 300
 const PASSWORD_MIN_CHARS = 8
+/** The endpoints about the login itself. */
+const SESSION_ROUTES: ReadonlySet<string> = new Set(['/session', '/login', '/logout', '/settings/password'])
 
 const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
@@ -360,6 +367,8 @@ export class PanelServer {
    */
   private readonly blueprintViews: BlueprintViews
   private readonly skinPictures: SkinPictures
+  /** What the leader's panel shows to be let in here; only a member of a squad has one. */
+  private squadKey: string | undefined
 
   constructor(deps: PanelDeps) {
     this.deps = deps
@@ -390,7 +399,12 @@ export class PanelServer {
           for (const res of this.streams) res.write(': ping\n\n')
         }, 25_000)
         this.heartbeat.unref()
-        resolve({ host, port: typeof addr === 'object' && addr ? addr.port : port })
+        const bound = typeof addr === 'object' && addr ? addr.port : port
+        if (this.deps.squad?.role === 'member') {
+          this.squadKey = crypto.randomBytes(32).toString('base64url')
+          this.deps.squad.openDoor(doorUrl(host, bound), this.squadKey)
+        }
+        resolve({ host, port: bound })
       })
     })
   }
@@ -419,6 +433,9 @@ export class PanelServer {
       if (url.pathname.startsWith('/api/')) {
         res.setHeader('Cache-Control', 'no-store')
         await this.handleApi(req, res, url)
+      } else if (url.pathname.startsWith('/bots/')) {
+        res.setHeader('Cache-Control', 'no-store')
+        await this.handleMember(req, res, url)
       } else {
         this.serveStatic(req, res, url.pathname)
       }
@@ -516,6 +533,34 @@ export class PanelServer {
     }
   }
 
+  /** /bots/<id>/api/…: about a member of the squad this bot leads. Logged in here is enough; the member's panel answers. */
+  private async handleMember(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
+    const [, id, route] = /^\/bots\/([A-Za-z0-9_-]{1,80})\/api(\/.*)$/.exec(url.pathname) ?? []
+    const squad = this.deps.squad
+    if (id === undefined || route === undefined || squad?.role !== 'leader') throw new HttpError(404, 'not_found', N_('No such endpoint'))
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !originAllowed(req)) {
+      throw new HttpError(403, 'bad_origin', N_('Writes must come from the panel page itself (the Origin does not match)'))
+    }
+    if (!this.hasSession(req)) throw new HttpError(401, 'unauthorized', N_('Log in first'))
+    // The login is this panel's, for the whole squad: a member's own is not reached from here
+    if (SESSION_ROUTES.has(route)) throw new HttpError(404, 'not_found', N_('No such endpoint'))
+    const member = squad.memberDoor(id, this.now())
+    if (!member) throw new HttpError(404, 'no_such_bot', N_('There is no such bot in the squad'))
+    if (!member.door) throw new HttpError(503, 'bot_down', N_("{{name}}'s brain is not running"), { name: member.name })
+    try {
+      await passOn(req, res, member.door, `/api${route}${url.search}`)
+    } catch (e) {
+      if (!(e instanceof DoorClosed)) throw e
+      if (!res.headersSent && !res.destroyed) throw new HttpError(503, 'bot_down', N_("{{name}}'s brain does not answer; it may be restarting"), { name: member.name })
+    }
+  }
+
+  /** The request comes from the panel of this bot's leader, which has checked the login and the Origin itself. */
+  private fromLeader(req: http.IncomingMessage): boolean {
+    const key = req.headers[SQUAD_KEY_HEADER]
+    return this.squadKey !== undefined && typeof key === 'string' && safeEqual(key, this.squadKey)
+  }
+
   private productionPlanner(): PlannerWorkspace {
     if (!this.deps.planner) throw new HttpError(503, 'unavailable', N_('This brain has no production planner'))
     return this.deps.planner
@@ -525,7 +570,8 @@ export class PanelServer {
     const method = req.method ?? 'GET'
     const route = url.pathname.slice('/api'.length)
     const isWrite = method !== 'GET' && method !== 'HEAD'
-    if (isWrite && !originAllowed(req)) {
+    const fromLeader = this.fromLeader(req)
+    if (isWrite && !fromLeader && !originAllowed(req)) {
       throw new HttpError(403, 'bad_origin', N_('Writes must come from the panel page itself (the Origin does not match)'))
     }
 
@@ -541,7 +587,7 @@ export class PanelServer {
       return
     }
 
-    if (!this.hasSession(req)) throw new HttpError(401, 'unauthorized', N_('Log in first'))
+    if (!fromLeader && !this.hasSession(req)) throw new HttpError(401, 'unauthorized', N_('Log in first'))
 
     if (route === '/logout' && method === 'POST') {
       res.setHeader('Set-Cookie', sessionCookie('', { secure: this.isSecure(req), clear: true, name: sessionCookieName(req) }))
@@ -678,6 +724,9 @@ export class PanelServer {
     switch (key) {
       case 'GET /overview':
         return this.overview()
+      // Everyone in the squad this bot leads; null for a bot in no squad, and for a member (its leader's panel has them)
+      case 'GET /squad':
+        return { squad: this.deps.squad?.role === 'leader' ? squadBoard(this.deps.squad, this.now()) : null }
       case 'GET /live':
         return this.live.live(t)
       case 'GET /minimap':

@@ -1,9 +1,9 @@
 // The page icons of the bottom bar on a phone: 20×20 line drawings in the text's color.
 
 import type { ReactNode } from 'react'
-import type { PageId } from './route'
+import type { BOT_PAGES } from './route'
 
-const PATHS: Record<PageId, ReactNode> = {
+const PATHS: Record<(typeof BOT_PAGES)[number], ReactNode> = {
   now: <path d="M2.5 10.5h3.2l2.1-5.5 4 10 2.2-4.5h3.5" />,
   chat: <path d="M3.5 4h13v9.5H9L5.5 17v-3.5h-2z" />,
   todo: <path d="M3 5.5l1.5 1.5L7 4M3 13l1.5 1.5L7 11.5M10 5.5h7M10 13h7" />,
@@ -12,7 +12,7 @@ const PATHS: Record<PageId, ReactNode> = {
   settings: <path d="M3 6h8M15 6h2M3 14h2M9 14h8M13 4v4M7 12v4" />,
 }
 
-export function PageIcon({ page }: { page: PageId }) {
+export function PageIcon({ page }: { page: (typeof BOT_PAGES)[number] }) {
   return (
     <svg
       className="nav-icon"

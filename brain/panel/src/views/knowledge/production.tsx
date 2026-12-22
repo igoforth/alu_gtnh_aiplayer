@@ -6,6 +6,7 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Badge, Empty, Kv, LoadError } from '@/components/ui'
 import { N_, _, t, useTranslation } from '@/i18n'
+import { apiUrl } from '@/lib/bot'
 import { api } from '@/lib/api'
 import { dateTime } from '@/lib/format'
 import { messageOf, sessionLost } from './common'
@@ -319,10 +320,10 @@ function AnalysisReport({ id, data, section, load }: { id: string; data: Analysi
             </option>
           ))}
         </select>
-        <a className="button small" href={`/api/production/export?id=${encodeURIComponent(id)}`}>
+        <a className="button small" href={apiUrl(`/production/export?id=${encodeURIComponent(id)}`)}>
           {_('Download the full analysis JSON')}
         </a>
-        <a className="button small" href={`/api/production/export?id=${encodeURIComponent(id)}&format=project`}>
+        <a className="button small" href={apiUrl(`/production/export?id=${encodeURIComponent(id)}&format=project`)}>
           {_('Download the original plan JSON')}
         </a>
       </div>

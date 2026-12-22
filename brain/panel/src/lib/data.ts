@@ -11,6 +11,7 @@
 import { useSyncExternalStore } from 'react'
 import { N_, _, t } from '@/i18n'
 import { api } from './api'
+import { apiUrl } from './bot'
 import { LINE_NAMES } from './logmodel'
 import { createStore } from './store'
 import type { AgentView, Live, Overview, Routine, StatusView, TodoList } from './types'
@@ -45,7 +46,7 @@ export const serverNow = (): number => Date.now() + panelStore.get().skew
 /** Where the bot's skin picture is: the address changes with the picture. Null when it has none to fetch. */
 export function botSkin(overview: Overview | null | undefined): string | null {
   const hash = overview?.bot?.skinPicture
-  return typeof hash === 'string' && hash !== '' ? `/api/bot/skin.png?v=${encodeURIComponent(hash)}` : null
+  return typeof hash === 'string' && hash !== '' ? apiUrl(`/bot/skin.png?v=${encodeURIComponent(hash)}`) : null
 }
 
 const currentBotSkin = (): string | null => botSkin(panelStore.get().overview)

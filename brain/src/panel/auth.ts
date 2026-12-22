@@ -22,7 +22,7 @@ function sign(secret: string, password: string, expires: number): string {
   return crypto.createHmac('sha256', `${secret}\n${password}`).update(`session:${expires}`).digest('base64url')
 }
 
-function safeEqual(a: string, b: string): boolean {
+export function safeEqual(a: string, b: string): boolean {
   const ha = crypto.createHash('sha256').update(a).digest()
   const hb = crypto.createHash('sha256').update(b).digest()
   return crypto.timingSafeEqual(ha, hb)

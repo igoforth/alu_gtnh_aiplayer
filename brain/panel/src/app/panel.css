@@ -3852,6 +3852,284 @@ a.pick:hover {
   }
 }
 
+/* ── The squad: its bots in a bar above the frame (shell/roster.tsx), and the page about all of them ── */
+.app.with-squad {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.roster {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 10px;
+  background: var(--code);
+  border-bottom: 1px solid var(--line-strong);
+  overflow-x: auto;
+}
+.roster ul {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roster li {
+  flex: 0 1 240px;
+  /* A tile too narrow for the words "Has a question" has a mark on the face instead */
+  container-type: inline-size;
+  min-width: 132px;
+}
+.roster a {
+  color: var(--text);
+  text-decoration: none;
+}
+.roster-squad {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.roster-squad .muted {
+  font-size: 12px;
+  font-weight: 400;
+}
+.roster-bot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+.roster-squad:hover,
+.roster-bot:hover {
+  background: var(--raised);
+}
+.roster-squad[aria-current],
+.roster-bot[aria-current] {
+  background: var(--accent-bg);
+}
+/* The members hang on their leader: a line from it to the first, and one under all of them */
+.roster .leader + .member {
+  position: relative;
+  margin-left: 26px;
+}
+.roster .leader + .member::before {
+  content: "";
+  position: absolute;
+  left: -24px;
+  top: 50%;
+  width: 18px;
+  border-top: 2px solid var(--line-strong);
+}
+.roster .member .roster-bot {
+  box-shadow: inset 0 -2px 0 var(--line-strong);
+}
+.roster-head {
+  position: relative;
+  flex: none;
+}
+.roster-head canvas {
+  display: block;
+}
+.roster-ask {
+  display: none;
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  width: 16px;
+  border-radius: 50%;
+  background: var(--warn);
+  color: var(--accent-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.roster-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.roster-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.roster-name > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.roster-name .badge {
+  flex: none;
+}
+.roster-role {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--faint);
+}
+.roster .state {
+  min-width: 0;
+}
+.roster-doing {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.page-squad {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.squad-bots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px;
+}
+.squad-bot {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.squad-bot-head {
+  display: flex;
+  gap: 12px;
+}
+.squad-bot h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.squad-bot-jobs {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+}
+.squad-jobs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.squad-jobs > li {
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.squad-jobs > li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.squad-job summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  cursor: pointer;
+}
+.squad-job-name {
+  font-weight: 600;
+}
+.squad-job-when {
+  margin-left: auto;
+  font-size: 12.5px;
+}
+.squad-job-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.squad-job-last {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+.squad-job-last .label {
+  margin-right: 4px;
+}
+.squad-claim {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+@container (max-width: 225px) {
+  .roster-name .badge {
+    display: none;
+  }
+  .roster-ask {
+    display: block;
+  }
+}
+@media (max-width: 940px) {
+  .app.with-squad {
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  }
+  .roster {
+    grid-row: 1;
+    padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 4px max(8px, env(safe-area-inset-left));
+  }
+  .roster li {
+    flex: 0 1 84px;
+    min-width: 46px;
+  }
+  .roster .leader + .member {
+    margin-left: 16px;
+  }
+  .roster .leader + .member::before {
+    left: -15px;
+    width: 12px;
+  }
+  .roster-squad {
+    padding: 4px 6px;
+    font-size: 13px;
+  }
+  .roster-squad .muted {
+    font-size: 11px;
+  }
+  .roster-bot {
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px 2px 4px;
+  }
+  .roster-text {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    max-width: 100%;
+  }
+  .roster-name {
+    min-width: 0;
+    font-size: 12px;
+  }
+  /* Still read out: what is hidden here is only out of sight */
+  .roster :is(.roster-role, .roster-doing) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .roster .state {
+    order: -1;
+  }
+  .with-squad .status-bar {
+    grid-row: 2;
+    padding-top: 8px;
+  }
+  .with-squad :is(.side-status, .main) {
+    grid-row: 3;
+  }
+  .with-squad .side > .nav {
+    grid-row: 4;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

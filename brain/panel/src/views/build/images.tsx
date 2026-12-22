@@ -5,6 +5,7 @@
 import { type ChangeEvent, type SyntheticEvent, useRef, useState } from 'react'
 import { ActButton, Empty, Field, LoadError } from '@/components/ui'
 import { useTranslation } from '@/i18n'
+import { apiUrl } from '@/lib/bot'
 import { api } from '@/lib/api'
 import { fileSize, when } from '@/lib/format'
 import { toast } from '@/lib/toast'
@@ -153,7 +154,7 @@ export function ImagesPane({ active, visit }: Omit<PaneProps, 'viewer'>) {
           <ul className="plain">
             {list.map((i) => (
               <li key={i.name} className="with-thumb">
-                <img className="thumb" alt="" loading="lazy" src={`/api/images/file?name=${encodeURIComponent(i.name)}&t=${i.uploadedAt}`} />
+                <img className="thumb" alt="" loading="lazy" src={apiUrl(`/images/file?name=${encodeURIComponent(i.name)}&t=${i.uploadedAt}`)} />
                 <div className="grow">
                   <span className="mono">{i.name}</span>
                 </div>
