@@ -572,9 +572,12 @@ async function main(): Promise<void> {
   info(`[panel] panel address: http://${shownHost}:${bound.port}/`)
   const pages = new PanelFiles()
   if (!pages.built()) info(`[panel] the panel's pages are not built (${pages.root} is missing): run pnpm build:panel in brain/; the API works meanwhile`)
-  if (config.passwordGenerated) {
+  if (config.passwordGenerated && !managed) {
     info(`[panel] first start: generated the panel password: ${config.get().panel.password}`)
     info(`[panel] the password is saved in ${config.file} (panel.password); edit that file to change it`)
+  } else if (config.passwordGenerated) {
+    // What a brain the game server started prints goes to a log file others on the machine may read
+    info(`[panel] first start: generated the panel password; it is panel.password in ${config.file}, and editing that file changes it`)
   } else {
     info(`[panel] the panel password is panel.password in ${config.file}`)
   }

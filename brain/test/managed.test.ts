@@ -81,7 +81,7 @@ function panelPort(brain: Brain): number | undefined {
 }
 
 it('managed: takes the token from standard input, connects, tells the body where the panel listens, and shuts down when standard input ends', async (t) => {
-  const { bridge, brain, diag } = await setUp(t, { managed: true })
+  const { bridge, brain, dir, diag } = await setUp(t, { managed: true })
   brain.child.stdin!.write(`${JSON.stringify({ token: bridge.token })}\n`)
 
   const ready = await waitFor('brain.ready', () => bridge.requests.find((r) => r.method === 'brain.ready'), 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -91,6 +91,10 @@ it('managed: takes the token from standard input, connects, tells the body where
   assert.equal(bridge.connectedClients, 1)
   // The token goes nowhere but to the bridge
   assert.ok(!brain.output().includes(bridge.token), 'the token is not printed')
+  // Nor is the panel password it made on this first start: the game server keeps what a brain prints in a log file
+  const password = (JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')) as { panel: { password: string } }).panel.password
+  assert.ok(password.length >= 16 && !brain.output().includes(password), 'the panel password is not printed')
+  assert.ok(brain.output().includes(`generated the panel password; it is panel.password in ${path.join(dir, 'config.json')}`), diag())
 
   // The parent goes away: the pipe ends, and the brain shuts down as it does on SIGTERM
   const closedAt = Date.now()
