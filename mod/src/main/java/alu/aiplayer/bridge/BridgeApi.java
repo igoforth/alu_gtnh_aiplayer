@@ -334,6 +334,18 @@ public final class BridgeApi {
             if (sent[2] > 0) o.addProperty("cutChars", sent[2]);
             return o;
         });
+        bridge.register("waypoint.share", p -> {
+            Bot b = bots.requireOnline(J.reqStr(p, "bot"));
+            return alu.aiplayer.bot.WaypointShare.share(
+                b,
+                J.reqStr(p, "name"),
+                J.reqInt(p, "x"),
+                J.reqInt(p, "y"),
+                J.reqInt(p, "z"),
+                J.i(p, "dim", b.player().dimension),
+                J.i(p, "color", 0xFFFFFF) & 0xFFFFFF,
+                J.str(p, "note", ""));
+        });
         bridge.register("bot.command", p -> {
             Bot b = bots.requireOnline(J.reqStr(p, "bot"));
             String command = J.reqStr(p, "command")

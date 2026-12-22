@@ -6,6 +6,7 @@ import { N_, _, t } from '../i18n/agent.ts'
 import { jobLabel } from '../store/squad.ts'
 import type { SquadMessageKind } from '../store/squad.ts'
 import { compactJson, nameOf, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
+import { waypointText } from '../tools/waypoints.ts'
 import { firstLine } from '../util.ts'
 
 export type AgentEvent =
@@ -162,6 +163,17 @@ export function fromBridgeEvent(e: BridgeEvent, botName: string, now: number): A
       const message = s(d.message)
       if (player.length === 0 || message.length === 0) return undefined
       if (sameName(player, botName)) return undefined // what it says itself is already in the history
+      const speaker = speakerOf(d.speaker)
+      return { type: 'chat', time, player, message, isBot: d.isBot === true, ...(speaker ? { speaker } : {}) }
+    }
+    case 'waypoint': {
+      // A waypoint shared with everyone, or a place pointed out with a beacon: heard as a line of public chat
+      const player = s(d.player)
+      if (player.length === 0 || sameName(player, botName)) return undefined
+      const { kind, dim, x, y, z } = d
+      if ((kind !== 'share' && kind !== 'mark') || typeof x !== 'number' || typeof y !== 'number' || typeof z !== 'number' || typeof dim !== 'number') return undefined
+      const dims = Array.isArray(d.dims) ? d.dims.filter((v: unknown): v is number => typeof v === 'number') : []
+      const message = waypointText({ kind, name: s(d.name), x, y, z, dim, ...(dims.length > 1 ? { dims } : {}), ...(s(d.note).length > 0 ? { note: s(d.note) } : {}) })
       const speaker = speakerOf(d.speaker)
       return { type: 'chat', time, player, message, isBot: d.isBot === true, ...(speaker ? { speaker } : {}) }
     }

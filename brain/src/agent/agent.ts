@@ -554,7 +554,7 @@ function turnRange(r: { from: number; to: number; turns: number }): string {
 
 /** A tool called in the wrap-up step that isn't in speaking: it is not run, and the result says so. */
 function closingRefusal(speaking: readonly string[]): string {
-  return `Not executed: this was the one closing step given at the step limit, and in it ${speaking.length > 0 ? `only ${speaking.join(' and ')} run` : 'no tools run'}. The turn ended after that step.`
+  return `Not executed: this was the one closing step given at the step limit, and in it ${speaking.length > 0 ? `only ${speaking.join(', ')} run` : 'no tools run'}. The turn ended after that step.`
 }
 /**
  * At most this many images are attached at once within a turn: when a new one is needed, the oldest is replaced by

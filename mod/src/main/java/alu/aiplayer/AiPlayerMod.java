@@ -95,6 +95,7 @@ public class AiPlayerMod {
             .bus()
             .register(events);
         event.registerServerCommand(new CommandAiPlayer(bots));
+        alu.aiplayer.bot.WaypointShare.listen(bridge, bots);
     }
 
     @Mod.EventHandler
@@ -110,6 +111,7 @@ public class AiPlayerMod {
     public void serverStopping(FMLServerStoppingEvent event) {
         if (bridge == null) return;
         bridge.emit("server.stopping", null);
+        alu.aiplayer.bot.WaypointShare.stop();
         bots.onServerStopping();
         bridge.stop();
         MinecraftForge.EVENT_BUS.unregister(events);

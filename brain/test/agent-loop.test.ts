@@ -1141,7 +1141,7 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     return { isError: part.isError === true, content: part.content }
   }
 
-  it("Talk line (the owner asks for the design of a hut, and it reaches the limit at step 3 of looking things up): it gets one more step to wrap up, in which say and whisper still speak in the game, what it writes still goes to the owner, and other tools aren't run; then the turn ends, and the record says that it was cut short and wrapped up", async (t) => {
+  it("Talk line (the owner asks for the design of a hut, and it reaches the limit at step 3 of looking things up): it gets one more step to wrap up, in which say, whisper and share_waypoint still speak in the game, what it writes still goes to the owner, and other tools aren't run; then the turn ends, and the record says that it was cut short and wrapped up", async (t) => {
     const h = makeAgent({ talkSettings: { maxSteps: 3 } })
     t.onTestFinished(h.cleanup)
     h.talk.enqueue(
@@ -1165,7 +1165,7 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     const seen = h.talk.lastUserText(3)
     assert.ok(
       seen.endsWith(
-        '[System] This turn has reached the 3-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. In this step only say, whisper will run (spoken in the game as usual); the text you write is still only for your owner, on the panel. Any other tool you call will not run.\n' +
+        '[System] This turn has reached the 3-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. In this step only say, whisper, share_waypoint will run (spoken in the game as usual); the text you write is still only for your owner, on the panel. Any other tool you call will not run.\n' +
           '[Who is talking to you] Steve spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.',
       ),
       seen,
@@ -1176,14 +1176,14 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     const turn = h.talkHistory.get().turns[0]!
     assertToolPairs(turn.messages)
     assert.equal(resultIn(turn.messages, 'c_say').isError, false)
-    assert.deepEqual(resultIn(turn.messages, 'c_more'), { isError: true, content: 'Not executed: this was the one closing step given at the step limit, and in it only say and whisper run. The turn ended after that step.' })
+    assert.deepEqual(resultIn(turn.messages, 'c_more'), { isError: true, content: 'Not executed: this was the one closing step given at the step limit, and in it only say, whisper, share_waypoint run. The turn ended after that step.' })
     assert.equal(h.agent.state('talk').turn, null)
 
     // The record: the cut-off is an error; the model call of the wrap-up is marked as such; the sentence that ends
     // the turn says that the limit was reached and which step was the wrap-up
     assert.deepEqual(
       h.log.recent(0, 500).filter((e) => e.kind === 'error' && e.agent === 'talk').map((e) => e.text),
-      ['Reached the 3-step limit per turn; this turn is cut short. It gets one more step to wrap up (only say, whisper will run, and the text it writes is for the owner on the panel), then the turn ends.'],
+      ['Reached the 3-step limit per turn; this turn is cut short. It gets one more step to wrap up (only say, whisper, share_waypoint will run, and the text it writes is for the owner on the panel), then the turn ends.'],
     )
     assert.deepEqual(modelCalls(h, 'talk'), [[1, false, 'Step 1'], [2, false, 'Step 2'], [3, false, 'Step 3'], [4, true, 'Step 4 (wrap-up)']])
     assert.match(turnEnd(h, 'talk'), /^Turn \d+ ended \(4 model calls\): reached the 3-step limit per turn; step 4 was the wrap-up$/)

@@ -356,6 +356,14 @@ There is also the quest book (BetterQuesting): its screen is drawn entirely in t
 
 In-game testing (test server): the copter pack filled to 16000 mB with 16 diesel cells; sneak-pressing toggleActions took `status` 0 → 1 and said `CopterPack: Normal Mode.`; pressing again (not sneaking) took it 1 → 2, `Hover Mode.`; while hovering, `hold {jump:true, y:104}` rose from y 94 to 104.04 in 56 ticks and stayed there; `hold {toward}` went 29 blocks west (top speed 0.7 blocks/tick), and after release slid another 7.7 blocks; `hold {sneak:true, y:86}` landed in 61 ticks; sneak-pressing toggleActions turned it off. Without doing the client half while holding jump (removing `elevate` from the body), the same `hold {jump:true}` did not rise a single block in 100 ticks.
 
+**Map waypoints (Share Where I am)**: the mod behind the Share button of JourneyMap's waypoints and the keys that share or point out a place. Its client sends the server a waypoint and the server passes it on to every client, which prints it in chat (`[JourneyMap] <player> shared a waypoint:`, then the name, the coordinates and `[Save]` `[Edit]` `[Toggle]`, then the note as a grey line) and saves it to the player's map when they click. A bot shares one by sending that same message; what the players send is read on its way in and told as the `waypoint` event. Nothing shows whether anyone saved a waypoint, and a player's own waypoints cannot be read until they share them. The mod is reached by name only: without it `waypoint.share` is `not_found` and no `waypoint` events come.
+
+| Method | Params | Result |
+|---|---|---|
+| `waypoint.share` | `{bot, name, x,y,z, dim?, color?=0xFFFFFF, note?}` | `{name, x,y,z, dim, note?}`: what was sent. Shares the place with every online player as that bot. `dim` defaults to the dimension the bot is in; `name` is cut to 64 characters and `note` to 200, both made one line without formatting codes; `y` outside 0–255 or an empty `name` is `bad_request` |
+
+Not yet tested in the game: written from the source of Share Where I am 2.1.11 and JourneyMap 5.2.24.
+
 **Settings**: `invulnerable` (on by default) takes no damage, and monsters don't target it; `hunger` (off by default), when off, the food level does not drop.
 Eat with the `use` task (hold the food and right-click); once `hunger` is on, it will starve to death if nobody tells it to eat.
 
@@ -783,6 +791,7 @@ Result `result`:
 |---|---|---|
 | `chat` | `{player, uuid, message, isBot, speaker?}` | Every line in public chat, including what bots themselves say (`isBot:true`). Console `/say` doesn't count. Lines from humans carry `speaker`: where they stood, which way they faced and what they pointed at when they said it (PlayerView, see "Server and world") |
 | `whisper` | `{bot, from, message, isBot, speaker?}` | Someone private-messaged the bot with `/tell` `/msg`. `isBot` is whether the sender is another bot (the brain uses this to keep two bots from waking each other up); carries `speaker` when the speaker is an online human |
+| `waypoint` | `{kind, player, uuid, isBot, name, x,y,z, dim, dims?, note?, speaker?}` | Someone shared a map waypoint with everyone (`kind:"share"`: the Share button or the share keys of Share Where I am) or pointed out a place with its beacon key (`kind:"mark"`, the name is then the player's own). Bots' shares come too (`isBot:true`). `x,y,z` is the place in dimension `dim`: the one it was made in when the client says so, otherwise the lowest of the dimensions it shows in, all of which are in `dims` when there are several. `player` is whose connection it came in on, not the name written in the message. Humans' carry `speaker` as in `chat` |
 | `bot.message` | `{bot, text}` | Other system messages sent to the bot (command echoes, death messages, etc.) |
 | `task.update` | `{bot, task:TaskInfo}` | Sent once each when a task starts, completes, fails or is canceled; progress changes are not pushed |
 | `machine.circuit` | `{bot, task, machine:{x,y,z}, bus?:{x,y,z}, dim, set, was, now?, restored, reason?}` | A programmed circuit set by a `process` with `leave` was set back after that batch finished (`restored:true`, `now` equals `was`), or was not set back (`restored:false`, with `reason` saying why: it was changed to `now` partway, or there is no circuit setting there anymore). `bus` is the input bus the circuit is on (multiblock); `set` is what that task set |

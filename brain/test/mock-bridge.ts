@@ -402,6 +402,8 @@ export class MockBridge {
   readonly hellos: Json[] = []
   /** What the bots said in public chat. */
   readonly chatLog: { bot: string; message: string }[] = []
+  /** Whether the server has the Share Where I am mod; without it waypoint.share answers not_found. */
+  waypointSharing = true
   /** The commands the bots ran. */
   readonly commandLog: { bot: string; command: string }[] = []
   readonly bots = new Map<string, MockBot>()
@@ -1566,6 +1568,15 @@ export class MockBridge {
           rest = rest.slice(end).trim()
         }
         return { lines, ...(whole.length > 1000 ? { cutChars: whole.length - 1000 } : {}) }
+      }
+      case 'waypoint.share': {
+        const bot = this.onlineBot(p.bot)
+        if (!this.waypointSharing) throw new RpcError('not_found', 'this server has no Share Where I am mod, so a waypoint cannot be shared; say the coordinates in chat')
+        const note = String(p.note ?? '')
+        const sent = { name: String(p.name), x: Number(p.x), y: Number(p.y), z: Number(p.z), dim: typeof p.dim === 'number' ? p.dim : bot.dim, ...(note.length > 0 ? { note } : {}) }
+        // The mod passes it on to the clients; the body hears it on its way in, the bot's own included
+        this.emit('waypoint', { kind: 'share', player: bot.name, uuid: `uuid-${bot.name}`, isBot: true, ...sent })
+        return sent
       }
       case 'bot.command':
         return { output: this.command(this.onlineBot(p.bot), String(p.command ?? '')) }

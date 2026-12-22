@@ -286,6 +286,14 @@ export class BridgeApi {
   botChat(bot: string, message: string): Promise<{ lines?: number; droppedLines?: number; cutChars?: number }> {
     return this.call('bot.chat', { bot, message })
   }
+  /**
+   * Shares a waypoint with every player as the bot, through the Share Where I am mod: each client prints it in chat
+   * with a button that saves it to the player's JourneyMap, and note as a line under it. dim defaults to the dimension
+   * the bot is in. not_found when the server lacks that mod; older bodies answer unknown_method.
+   */
+  waypointShare(bot: string, waypoint: { name: string; x: number; y: number; z: number; dim?: number; color?: number; note?: string }): Promise<{ name: string; x: number; y: number; z: number; dim: number; note?: string }> {
+    return this.call('waypoint.share', { bot, ...waypoint })
+  }
   botCommand(bot: string, command: string): Promise<{ output?: string[] }> {
     return this.call('bot.command', { bot, command })
   }

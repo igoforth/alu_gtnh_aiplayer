@@ -354,6 +354,14 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 
 实测（测试服）：直升机背包 16 个柴油单元灌满 16000 mB；蹲着按 toggleActions `status` 0 → 1、说 `CopterPack: Normal Mode.`，再按（不蹲）1 → 2、`Hover Mode.`；悬停时 `hold {jump:true, y:104}` 56 tick 从 y 94 升到 104.04 并停在那里；`hold {toward}` 向西 29 格（最快 0.7 格/tick），松手后又滑了 7.7 格；`hold {sneak:true, y:86}` 61 tick 落地；蹲着按 toggleActions 关机。按住跳时不做客户端的那一半（把身体里的 `elevate` 去掉），同样的 `hold {jump:true}` 100 tick 一格也没升。
 
+**地图路径点（Share Where I am）**：JourneyMap 路径点的 Share 按钮、分享或指出一个位置的那几个键，背后是这个 mod。它的客户端把路径点发给服务器，服务器转给每个客户端，客户端在聊天里打印出来（`[JourneyMap] <玩家> shared a waypoint:`，然后是名字、坐标和 `[Save]` `[Edit]` `[Toggle]`，再是灰色的一行备注），玩家点了就存进他的地图。bot 分享时发的是同一条消息；玩家发来的在进来的路上被读到，作为 `waypoint` 事件报出来。有没有人存了路径点看不出来；玩家自己的路径点在他分享之前读不到。这个 mod 只按名字去找：没有它时 `waypoint.share` 是 `not_found`，也不会有 `waypoint` 事件。
+
+| 方法 | 参数 | 结果 |
+|---|---|---|
+| `waypoint.share` | `{bot, name, x,y,z, dim?, color?=0xFFFFFF, note?}` | `{name, x,y,z, dim, note?}`：发出去的内容。以这个 bot 的身份把这个位置分享给所有在线玩家。`dim` 默认是 bot 所在的维度；`name` 截到 64 个字符、`note` 截到 200 个，都压成一行、去掉格式码；`y` 不在 0–255 或 `name` 为空是 `bad_request` |
+
+还没有在游戏里实测：照 Share Where I am 2.1.11 和 JourneyMap 5.2.24 的源码写的。
+
 **设置**：`invulnerable`（默认开）不受伤害，怪物也不把它当目标；`hunger`（默认关）关着时饱食度不下降。
 进食用 `use` 任务（把食物拿在手里右键）；打开 `hunger` 后没人让它吃它就会饿死。
 
@@ -781,6 +789,7 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
 |---|---|---|
 | `chat` | `{player, uuid, message, isBot, speaker?}` | 公共聊天里的每一句，含 bot 自己说的（`isBot:true`）。控制台 `/say` 不算。真人说的带 `speaker`：他说这句话时站在哪、朝哪看、指着什么（PlayerView，见“服务器与世界”） |
 | `whisper` | `{bot, from, message, isBot, speaker?}` | 有人用 `/tell` `/msg` 私聊 bot。`isBot` 是发来的是不是另一个 bot（大脑据此不让两个 bot 互相叫醒）；说话的人是在线的真人时带 `speaker` |
+| `waypoint` | `{kind, player, uuid, isBot, name, x,y,z, dim, dims?, note?, speaker?}` | 有人把一个地图路径点分享给了所有人（`kind:"share"`：Share Where I am 的 Share 按钮或分享键），或者用它的信标键指出了一个位置（`kind:"mark"`，这时名字是玩家自己的名字）。bot 分享的也会来（`isBot:true`）。`x,y,z` 是在 `dim` 这个维度里的位置：客户端说了它是在哪个维度建的就用那个，否则用它显示的维度里最小的那个；有好几个维度时都列在 `dims` 里。`player` 是消息从谁的连接进来的，不是消息里写的名字。真人发的和 `chat` 一样带 `speaker` |
 | `bot.message` | `{bot, text}` | 发给 bot 的其他系统消息（指令回显、死亡信息等） |
 | `task.update` | `{bot, task:TaskInfo}` | 任务开始、完成、失败、取消时各发一次；进度变化不推送 |
 | `machine.circuit` | `{bot, task, machine:{x,y,z}, bus?:{x,y,z}, dim, set, was, now?, restored, reason?}` | 带 `leave` 的 `process` 设过的编程电路，在那一批做完后设回去了（`restored:true`，`now` 就是 `was`），或者没设回去（`restored:false`，`reason` 说为什么：中途被设成了 `now`、那里没有电路设置了）。`bus` 是电路在的输入总线（多方块）；`set` 是那个任务设的 |

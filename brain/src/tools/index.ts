@@ -53,6 +53,7 @@ import { forget, remember, setReminder } from './memory.ts'
 import { baseMethods, setBaseMethod } from './methods.ts'
 import { todo } from './todo.ts'
 import { watch } from './watchers.ts'
+import { shareWaypoint } from './waypoints.ts'
 import {
   findBlocks,
   getPlayerPosition,
@@ -191,6 +192,7 @@ export const WORK_TOOLS: readonly Tool[] = [
 export const TALK_TOOLS: readonly Tool[] = [
   say,
   whisper,
+  shareWaypoint,
   tellWorker,
   workerStatus,
   stopWork,
@@ -390,11 +392,11 @@ export function libraryFor(tools: readonly Tool[], view: ModelView): Tool[] {
 }
 
 /**
- * Tools for speaking in the game (the talk line's say and whisper). In the extra wrap-up step after a turn reached
+ * Tools for speaking in the game (the talk line's say, whisper and share_waypoint). In the extra wrap-up step after a turn reached
  * its step limit, only these run (agent.ts):
  * that step is only for telling people how far things got and what the result is.
  */
-export const SPEAKING_TOOLS: readonly string[] = [say.name, whisper.name]
+export const SPEAKING_TOOLS: readonly string[] = [say.name, whisper.name, shareWaypoint.name]
 /** The talk line's alone: speaking in the game, managing the work line, sending off helpers. */
 const TALK_ONLY: readonly string[] = [...SPEAKING_TOOLS, tellWorker.name, workerStatus.name, stopWork.name, startHelper.name, helperStatus.name]
 /**

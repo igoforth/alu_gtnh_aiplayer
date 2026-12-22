@@ -109,20 +109,20 @@ const ACTING = [
 ]
 // All tools a model that can see images gets. One that can't has two fewer: view_area and view_image.
 const WORK_TOOLS_WITH_VISION = ['report', ...LOOKUPS, 'run_program', ...ACTING, ...NOTES]
-const TALK_TOOLS_WITH_VISION = ['say', 'whisper', 'tell_worker', 'worker_status', 'stop_work', 'start_helper', 'helper_status', ...LOOKUPS, 'run_program', ...NOTES]
+const TALK_TOOLS_WITH_VISION = ['say', 'whisper', 'share_waypoint', 'tell_worker', 'worker_status', 'stop_work', 'start_helper', 'helper_status', ...LOOKUPS, 'run_program', ...NOTES]
 const TOOLS_WITH_VISION: Record<LineName, string[]> = { talk: TALK_TOOLS_WITH_VISION, work: WORK_TOOLS_WITH_VISION }
 const LIBRARY = ['recent_chat', 'read_log', 'list_stock', 'list_drawers', 'list_entities', 'find_uses', 'list_quest_lines', 'probe_block', 'check_blueprint', 'read_blueprint', 'haul_items', 'read_blocks', 'find_structure', 'check_structure', 'total_materials', 'production_plan']
 const OLD_NAMES = ['list_blueprints', 'list_drafts', 'list_images', 'set_home', 'list_homes', 'join_team']
 
 describe('the list of tools the model gets', () => {
-  it('Each line has its own list: the work line has everything that operates the body and report, and nothing that speaks to players; the talk line has the two for speaking in the game (say, whisper), the three for handing over jobs and managing the work line and all that only look, and not a single one that moves the body; memory, reminders and manuals are in both', async (t) => {
+  it('Each line has its own list: the work line has everything that operates the body and report, and nothing that speaks to players; the talk line has the three for speaking in the game (say, whisper, share_waypoint), the three for handing over jobs and managing the work line and all that only look, and not a single one that moves the body; memory, reminders and manuals are in both', async (t) => {
     const h = setup(t, { vision: true })
     const work = (await offered(h, 'work')).map((tool) => tool.name)
     const talk = (await offered(h, 'talk')).map((tool) => tool.name)
     assert.deepEqual([...work].sort(), [...WORK_TOOLS_WITH_VISION].sort())
     assert.deepEqual([...talk].sort(), [...TALK_TOOLS_WITH_VISION].sort())
     for (const name of ACTING) assert.equal(talk.includes(name), false, `the talk line must not be offered ${name}`)
-    for (const name of ['say', 'whisper', 'tell_worker', 'worker_status', 'stop_work']) assert.equal(work.includes(name), false, `the work line must not be offered ${name}`)
+    for (const name of ['say', 'whisper', 'share_waypoint', 'tell_worker', 'worker_status', 'stop_work']) assert.equal(work.includes(name), false, `the work line must not be offered ${name}`)
     assert.equal(talk.includes('say'), true)
   })
 
@@ -360,7 +360,9 @@ describe('the list of tools the model gets', () => {
   // Watchers (`watch`): adds one read-only background watcher management tool to both lines (+1,684 chars, flat slim
   // schema).
   // work 63,809 (ceiling 62,200 → 63,900), talk 31,243 (ceiling 29,600 → 31,350; 49.0% of work).
-  for (const [line, ceiling] of [['work', 63_900], ['talk', 31_350]] as const) {
+  // Map waypoints (`share_waypoint`): one more way for the talk line to speak to players, which no other tool can
+  // do (+795 chars). talk 32,038 (ceiling 31,350 → 32,100); the work line is unchanged.
+  for (const [line, ceiling] of [['work', 63_900], ['talk', 32_100]] as const) {
     it(`Against growing back: the list of tools ${line === 'work' ? 'the work line' : 'the talk line'} gets every turn (for a model that cannot see pictures) is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))
@@ -478,7 +480,7 @@ describe('library functions: not in the list, called in programs', () => {
 
     // Talk line: what is listed are its own tools and the library functions that only look things up
     const talk = (await lineCalls(setup(t, { vision: false }), 'talk', 'fly_to_the_moon')).content
-    assert.match(talk, /^There is no tool named "fly_to_the_moon"\. Your tools: say, whisper, tell_worker, worker_status, stop_work, start_helper, helper_status, get_status, .*, report_problem\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, .*, total_materials, production_plan, view_area, view_image\.$/)
+    assert.match(talk, /^There is no tool named "fly_to_the_moon"\. Your tools: say, whisper, share_waypoint, tell_worker, worker_status, stop_work, start_helper, helper_status, get_status, .*, report_problem\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, .*, total_materials, production_plan, view_area, view_image\.$/)
     assert.doesNotMatch(talk, /haul_items|go_to|start_routine/)
   })
 
