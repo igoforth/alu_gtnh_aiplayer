@@ -69,6 +69,7 @@ pnpm dev:testserver
 | `AIPLAYER_MANAGED` | 由游戏服务器的 mod 把大脑当子进程启动时为 `1`：这时 bridge 口令从标准输入的一行 `{"token":"…"}` 读取，优先于上面两项；标准输入一结束大脑就正常关闭，这一行没有或不对时以退出码 78 退出 | 不设 |
 | `AIPLAYER_PACKDATA` | 本地资料（任务书、物品表、配方册等）的目录（相对路径相对 `brain/`） | `brain/packdata/` |
 | `AIPLAYER_SQUAD_DIR`、`AIPLAYER_SQUAD_ROLE` | 小队共用的文件夹和这个 bot 的角色（`leader` / `member`），见 [docs/SQUAD.md](../docs/SQUAD.md) | 空（不在小队里） |
+| `AIPLAYER_IDENTITY`、`AIPLAYER_SEED_FROM` | mod 启动小队队员时设的：队员所存身份的 id，以及队长的数据目录（新队员的配置按它生成一次：模型和密钥、主人、语言、各项上限），见 [docs/SQUAD.md](../docs/SQUAD.md) | 不设 |
 | `AIPLAYER_VIEW_CHROME` | 第一人称重建使用的Chrome/Chromium可执行文件；仅该模式需要 | 探测常见安装位置 |
 | `AIPLAYER_VIEW_TIMEOUT_MS` | 一次第一人称观察的总时限，正整数毫秒 | `45000` |
 | `AIPLAYER_LANGUAGE` | 设置里没写语言时用哪种：`eng` 或 `zho`。bot 自己的语言是 `bot.language`（设置 → 玩家 → 语言），面板的语言每个人在同一张卡片里自己选 | `eng` |
