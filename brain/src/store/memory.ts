@@ -2,7 +2,7 @@
 
 import path from 'node:path'
 import { readJson, writeJsonAtomic } from './files.ts'
-import { isRecord } from '../util.ts'
+import { isRecord, localDateKey } from '../util.ts'
 
 export interface MemoryNote {
   key: string
@@ -72,10 +72,10 @@ export class MemoryStore {
     return existed
   }
 
-  /** 放进提示词的文本；没有笔记时返回空字符串。 */
+  /** 放进提示词的文本，每条带上最后一次写它的日期（没有记下时间的不带）；没有笔记时返回空字符串。 */
   render(): string {
     return this.list()
-      .map((n) => `- ${n.key}: ${n.text.replace(/\s*\n\s*/g, ' / ')}`)
+      .map((n) => `- ${n.key}${n.updatedAt > 0 ? ` (${localDateKey(n.updatedAt)})` : ''}: ${n.text.replace(/\s*\n\s*/g, ' / ')}`)
       .join('\n')
   }
 

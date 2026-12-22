@@ -371,7 +371,7 @@ describe('agent 的一轮决策', () => {
     const result = second[second.length - 1]!.content[0]!
     assert.ok(result.type === 'tool_result' && result.isError === true && result.toolCallId === 'bad')
     assert.match(result.content, /not valid JSON/)
-    assert.match(h.memory.render(), /仓库: 这次对了/)
+    assert.match(h.memory.render(), /仓库 \(\d{4}-\d\d-\d\d\): 这次对了/)
   })
 
   it('工具参数不合规或 bridge 报错时，模型收到 isError 的结果而不是一轮崩掉', async (t) => {
