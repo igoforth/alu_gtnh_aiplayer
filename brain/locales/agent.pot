@@ -498,7 +498,7 @@ msgid "Compacting history"
 msgstr ""
 
 #. Keep the placeholders: {{version}}
-#: src/main.ts:487
+#: src/main.ts:494
 msgid "Connected to the game server (mod {{version}})."
 msgstr ""
 
@@ -812,11 +812,11 @@ msgid "List every member of your squad the game server has stored, running or no
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/main.ts:508
+#: src/main.ts:515
 msgid "Lost the connection to the game server ({{error}}); reconnecting."
 msgstr ""
 
-#: src/main.ts:509
+#: src/main.ts:516
 msgid "Lost the connection to the game server; reconnecting."
 msgstr ""
 
@@ -1154,7 +1154,7 @@ msgstr ""
 msgid "The brain stopped or restarted before it finished."
 msgstr ""
 
-#: src/main.ts:522
+#: src/main.ts:529
 msgid "The bridge connection settings changed; reconnecting with the new settings."
 msgstr ""
 
@@ -2628,12 +2628,12 @@ msgid "{{name}} was not online after connecting to the game, so it was brought o
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/main.ts:477
+#: src/main.ts:483
 msgid "{{name}} was taken offline (reason unknown). It stays offline until someone clicks \"Go online\" on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{reason}}
-#: src/main.ts:476
+#: src/main.ts:482
 msgid "{{name}} was taken offline ({{reason}}). It stays offline until someone clicks \"Go online\" on the panel."
 msgstr ""
 

@@ -199,7 +199,9 @@ export const roster: Tool = {
     if (list.identities.length === 0) return `No member is stored yet; ${countWords(list)}.`
     const lines = list.identities.map((m) => {
       const more = [...(m.job ? [`Job: ${m.job.replace(/\s+/g, ' ').trim()}`] : []), ...(m.skin ? [`Skin: ${m.skin}`] : [])]
-      return `- ${m.name}: ${stateWords(m, now)}.${more.length > 0 ? ` ${more.join('. ')}` : ''}`
+      // A job is the owner's own sentence and may end in its own full stop
+      const said = more.reduce((line, part) => `${line}${/[.!?。！？]$/.test(line) ? ' ' : '. '}${part}`, '.')
+      return `- ${m.name}: ${stateWords(m, now)}${said}`
     })
     return [`${countWords(list)}.`, ...lines].join('\n')
   },

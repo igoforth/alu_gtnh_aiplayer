@@ -59,12 +59,12 @@ function startBrain(dataDir: string, bridge: MockBridge, opts: { managed: boolea
 
 async function setUp(
   t: TestContext,
-  opts: { managed: boolean; tokenInEnv?: boolean; env?: Record<string, string>; prepare?: (dir: string) => { dataDir: string; env: Record<string, string> } },
+  opts: { managed: boolean; tokenInEnv?: boolean; env?: Record<string, string>; prepare?: (dir: string, bridge: MockBridge) => { dataDir: string; env: Record<string, string> } },
 ): Promise<{ bridge: MockBridge; brain: Brain; dir: string; diag: () => string }> {
   const tmp = tmpDir('aiplayer-managed-')
   const bridge = new MockBridge()
   await bridge.start()
-  const prepared = opts.prepare?.(tmp.dir)
+  const prepared = opts.prepare?.(tmp.dir, bridge)
   const brain = startBrain(prepared?.dataDir ?? tmp.dir, bridge, { ...opts, env: { ...opts.env, ...prepared?.env } })
   t.onTestFinished(async () => {
     if (brain.child.exitCode === null && brain.child.signalCode === null) brain.child.kill('SIGKILL')
@@ -81,7 +81,7 @@ function panelPort(brain: Brain): number | undefined {
 }
 
 it('managed: takes the token from standard input, connects, tells the body where the panel listens, and shuts down when standard input ends', async (t) => {
-  const { bridge, brain, diag } = await setUp(t, { managed: true })
+  const { bridge, brain, dir, diag } = await setUp(t, { managed: true })
   brain.child.stdin!.write(`${JSON.stringify({ token: bridge.token })}\n`)
 
   const ready = await waitFor('brain.ready', () => bridge.requests.find((r) => r.method === 'brain.ready'), 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -91,6 +91,10 @@ it('managed: takes the token from standard input, connects, tells the body where
   assert.equal(bridge.connectedClients, 1)
   // The token goes nowhere but to the bridge
   assert.ok(!brain.output().includes(bridge.token), 'the token is not printed')
+  // Nor is the panel password it made on this first start: the game server keeps what a brain prints in a log file
+  const password = (JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')) as { panel: { password: string } }).panel.password
+  assert.ok(password.length >= 16 && !brain.output().includes(password), 'the panel password is not printed')
+  assert.ok(brain.output().includes(`generated the panel password; it is panel.password in ${path.join(dir, 'config.json')}`), diag())
 
   // The parent goes away: the pipe ends, and the brain shuts down as it does on SIGTERM
   const closedAt = Date.now()
@@ -118,6 +122,38 @@ it('managed: a body from before managed mode answers unknown_method, and the bra
 
   brain.child.stdin!.end()
   assert.equal(await brain.exited, 0)
+})
+
+it('managed: a squad member that is started again comes into the game, though the events it missed tell of the logout its body got when its brain last ended', async (t) => {
+  const { bridge, brain, dir, diag } = await setUp(t, {
+    managed: true,
+    prepare: (dir, bridge) => {
+      const dataDir = path.join(dir, 'member')
+      fs.mkdirSync(dataDir)
+      // Its last run heard everything up to here. Then the game server sent it out (squad.stop), or gave it up after
+      // its brain kept ending: the body leaves the game, and the brain is not there to hear of it
+      bridge.addBot('Alu', false)
+      const heard = bridge.emit('bot.spawned', { bot: 'Alu' })
+      bridge.emit('bot.despawned', { bot: 'Alu', reason: 'despawned' })
+      fs.writeFileSync(path.join(dataDir, 'bridge-state.json'), JSON.stringify({ serverEpoch: bridge.epoch, lastSeq: heard }))
+      return { dataDir, env: { AIPLAYER_SQUAD_DIR: path.join(dir, 'shared'), AIPLAYER_SQUAD_ROLE: 'member', AIPLAYER_IDENTITY: 'alu' } }
+    },
+  })
+  brain.child.stdin!.write(`${JSON.stringify({ token: bridge.token })}\n`)
+
+  await waitFor('the body is brought into the game', () => bridge.requests.some((r) => r.method === 'bot.spawn' && r.params.name === 'Alu'), 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  assert.match(brain.output(), /resuming after seq \d+/, diag())
+  const wantOnline = (): unknown => (JSON.parse(fs.readFileSync(path.join(dir, 'member', 'config.json'), 'utf8')) as { bot: { wantOnline: unknown } }).bot.wantOnline
+  assert.equal(wantOnline(), true)
+
+  // Taken out of the game while its brain runs, it stays out, as any bot does
+  bridge.kick('Alu')
+  await waitFor('the choice is offline', () => wantOnline() === false, 5000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  await sleep(500)
+  assert.equal(bridge.requests.filter((r) => r.method === 'bot.spawn').length, 1)
+
+  brain.child.stdin!.end()
+  assert.equal(await brain.exited, 0, diag())
 })
 
 it('managed: a first line that is not a token line ends the start with exit code 78 and says why', async (t) => {

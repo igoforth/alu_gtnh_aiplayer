@@ -346,6 +346,27 @@ class BrainSupervisorTest {
     }
 
     @Test
+    void aBrainThatIsUpAgainNoLongerSaysWhyItEnded() throws Exception {
+        startLeader();
+        brains.ready("leader", "Alu", "127.0.0.1", 28765);
+        launcher.last()
+            .exit(137);
+        worker.await();
+        assertTrue(
+            brains.status()
+                .get(0)
+                .startsWith("leader: restarting, bot Alu (it ended by itself (exit code 137))"),
+            brains.status()
+                .get(0));
+        worker.takeLater(0)
+            .get(0).task.run();
+        brains.ready("leader", "Alu", "127.0.0.1", 28765);
+        String line = brains.status()
+            .get(0);
+        assertTrue(line.startsWith("leader: running for 0 s, started 2 times, bot Alu, panel http://127.0.0.1:28765/, log "), line);
+    }
+
+    @Test
     void statusNamesStateAndLog() {
         startLeader();
         brains.ready("leader", "Alu", "127.0.0.1", 28765);
