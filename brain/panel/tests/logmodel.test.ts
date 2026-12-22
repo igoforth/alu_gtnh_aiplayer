@@ -1,7 +1,7 @@
 // The step before the panel draws the activity log as a timeline (src/lib/logmodel.ts): entries → something said, each
 // step of a turn, one run of a program… The log has an old shape and a new one (old logs are kept 14 days, and paging
 // back reaches them): both must be read right, or the owner sees the wrong thing on the Chat page.
-// These ran in Chinese in the brain's tests, so they still do.
+// Runs in Chinese, the language of the old logs; logmodel-eng.test.ts covers English.
 
 import assert from 'node:assert/strict'
 import { beforeAll, describe, it } from 'vitest'
