@@ -106,16 +106,20 @@ describe('the bar with the bots', () => {
     const links = within(await bar()).getAllByRole('link')
     assert.deepEqual(
       links.map((a) => a.getAttribute('href')),
-      ['#squad', '/#settings/panel', '/?bot=b-2#settings/panel', '/?bot=c-3#settings/panel', '/?bot=d-4#settings/panel'],
+      ['#squad', '/?bot=b-2#settings/panel', '/?bot=c-3#settings/panel', '/?bot=d-4#settings/panel'],
     )
     assert.deepEqual(
       links.map((a) => a.getAttribute('aria-current')),
-      [null, 'true', null, null, null],
+      [null, null, null, null],
     )
-    assert.match(links[1]?.textContent ?? '', /AlphaLeader.*Thinking now/)
-    assert.match(links[2]?.textContent ?? '', /Beta.*Has a question.*Brick run · Ember Gate/)
-    assert.match(links[3]?.textContent ?? '', /Gamma.*Not in the game/)
-    assert.match(links[4]?.textContent ?? '', /Delta.*Its brain is not running/)
+    // The one shown is no link: its card stands in the list, and nowhere else
+    const shown = [...document.querySelectorAll('.roster .shown')]
+    assert.equal(shown.length, 1)
+    assert.match(shown[0]?.textContent ?? '', /Alpha.*Stop Alpha.*Leader.*Thinking now/)
+    assert.equal(document.querySelectorAll('.side .pcard').length, 1)
+    assert.match(links[1]?.textContent ?? '', /Beta.*Has a question.*Brick run · Ember Gate/)
+    assert.match(links[2]?.textContent ?? '', /Gamma.*Not in the game/)
+    assert.match(links[3]?.textContent ?? '', /Delta.*Its brain is not running/)
     await screen.findByRole('button', { name: 'Stop Alpha' })
   })
 
@@ -135,13 +139,9 @@ describe('showing a member', () => {
     at('/?bot=b-2#now')
     render(<Panel />)
     await screen.findByRole('button', { name: 'Stop Beta' })
-    const current = within(await bar())
-      .getAllByRole('link')
-      .filter((a) => a.getAttribute('aria-current') === 'true')
-    assert.deepEqual(
-      current.map((a) => a.getAttribute('href')),
-      ['/?bot=b-2#now'],
-    )
+    await waitFor(() => assert.match(document.querySelector('.roster .shown')?.textContent ?? '', /Beta/))
+    const others = within(await bar()).getAllByRole('link')
+    assert.equal(others[1]?.getAttribute('href'), '/#now')
     const shared = calls.filter((c) => c.startsWith('GET /api'))
     assert.deepEqual([...new Set(shared)].sort(), ['GET /api/session', 'GET /api/squad'])
     assert.ok(calls.includes('GET /bots/b-2/api/overview'))
@@ -171,7 +171,7 @@ describe('the Squad page', () => {
     // From here a bot opens on "Now"
     assert.equal(
       within(await bar())
-        .getAllByRole('link')[2]
+        .getAllByRole('link')[1]
         ?.getAttribute('href'),
       '/?bot=b-2#now',
     )

@@ -9,6 +9,7 @@ import { type ReactNode, useState } from 'react'
 import { ActButton, Badge, Kv, LINK, ProgressBar, Since, withLink } from '@/components/ui'
 import { WatcherRow } from '@/components/watchers'
 import { N_, _, t, useTranslation } from '@/i18n'
+import { ModelPicker } from '@/shell/side'
 import { type PanelState, actions, agentLabel, bodyAgent, refresh, serverNow, usePanel } from '@/lib/data'
 import { clock, compact, duration, num, when } from '@/lib/format'
 import { taskName, taskState } from '@/lib/game'
@@ -479,7 +480,7 @@ function DetailsFold({ s, agents, owner }: { s: PanelState; agents: NowAgent[]; 
                 [
                   _('Model in use'),
                   m.provider || m.model ? (
-                    `${m.provider ?? '?'} / ${m.model ?? '?'}`
+                    <ModelPicker key="model" agent={a} s={s} />
                   ) : (
                     <span key="none" className="bad">
                       {_('Not set up yet')}

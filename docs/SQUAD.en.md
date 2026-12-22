@@ -58,7 +58,7 @@ The bots do not read each other's lines back: chat from the squad's own bots is 
 
 ## One panel for all of them
 
-The leader's panel shows every bot. The bots of the squad stand in front of its status area, the leader first and the members under it, each with what it is doing; choosing one shows that bot, with all of its pages and settings. The **Squad** page has all of them at once: bringing each into the game or taking it out, stopping one or everyone, the jobs with the latest word on each, what is claimed, and a line to the leader. The leader's login is enough for all.
+The leader's panel shows every bot. The bots of the squad stand in its side bar (on a phone, in a bar at the top), the leader first, each with what it is doing; the one shown has its full card there, the others a small row. Choosing one shows that bot, with all of its pages and settings. The **Squad** page has all of them at once: bringing each into the game or taking it out, stopping one or everyone, the jobs with the latest word on each, what is claimed, and a line to the leader. The leader's login is enough for all.
 
 How it works:
 

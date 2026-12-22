@@ -1,8 +1,9 @@
 'use client'
 
-// The frame once logged in: the status area and the navigation on the left, the chosen page on the right. For a bot that
-// leads a squad, all of its bots in a bar above them.
-// On a narrow screen: a one-line status on top (its sheet has the rest), the page, and the navigation at the bottom.
+// The frame once logged in: the status area and the navigation on the left, the chosen page on the right. A bot that
+// leads a squad has all of its bots in the status area.
+// On a narrow screen: a one-line status on top (its sheet has the rest) with the squad's bots in a bar above it, the
+// page, and the navigation at the bottom.
 
 import { type ComponentType, useCallback, useState } from 'react'
 import { useTranslation } from '@/i18n'
@@ -97,11 +98,11 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
   )
   return (
     <div id="app" className={`app${squad ? ' with-squad' : ''}${s.lostAt !== null ? ' stale' : ''}`} data-env={tone}>
-      {squad ? <Roster squad={squad} route={route} /> : null}
+      {squad && narrow ? <Roster squad={squad} route={route} /> : null}
       <aside id="side" ref={side} className={`side${narrow && open ? ' open' : ''}`} aria-label={_("The AI player's status and navigation")}>
         {narrow ? <StatusBar open={open} onToggle={() => setOpen(!open)} /> : null}
         <div id="side-status" className="side-status" aria-live="polite" hidden={narrow && !open}>
-          {narrow && !open ? null : <SideStatus sheet={narrow} />}
+          {narrow && !open ? null : <SideStatus sheet={narrow} route={route} />}
           {narrow && open ? bottom : null}
         </div>
         <nav id="nav" className="nav" aria-label={_('Pages')}>

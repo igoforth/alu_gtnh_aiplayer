@@ -1,7 +1,8 @@
 'use client'
 
 // The status area that is always there: a player card (name, online or not, health and position: the body's things),
-// and under it one status card per line. The model, the routine (its background script) and the body (its task in
+// and under it, for a bot on its own, one status card per line. In a squad the card stands in the list of its bots
+// (roster.tsx) instead. The model, the routine (its background script) and the body (its task in
 // the game) are three kinds of "working", written apart. Routines and body tasks hang under the line that has the body.
 
 import { type ReactNode, useState } from 'react'
@@ -17,6 +18,8 @@ import { useSquad } from '@/lib/squad'
 import { type ModelStateView, STALE_TASK_MS, modelState, taskProgress, taskStaleMs } from '@/lib/status'
 import { toast } from '@/lib/toast'
 import type { AgentView } from '@/lib/types'
+import { Roster } from './roster'
+import type { Route } from './route'
 
 /** How the last routine ended: goes in the middle of a sentence, lower case. */
 const LAST_RUN_STATES: Record<string, string> = {
@@ -184,7 +187,7 @@ function PlayerCard({ s }: { s: PanelState }) {
 
 // ── Each line's status card ──
 
-function ModelPicker({ agent, s }: { agent: AgentView; s: PanelState }) {
+export function ModelPicker({ agent, s }: { agent: AgentView; s: PanelState }) {
   const { _ } = useTranslation()
   const [picked, setPicked] = useState<string | null>(null)
   const o = s.overview
@@ -506,22 +509,39 @@ function LostBanner({ lostAt }: { lostAt: number }) {
   )
 }
 
-/** The player card and the lines: the top of the side bar. In the narrow screen's sheet, "Stop" is on the bar above it. */
-export function SideStatus({ sheet = false }: { sheet?: boolean }) {
+/** The list of the squad's bots, or the player card and the lines: the top of the side bar. In the narrow screen's sheet, "Stop" is on the bar above it. */
+export function SideStatus({ sheet = false, route }: { sheet?: boolean; route: Route }) {
   const { _ } = useTranslation()
   const s = usePanel()
   const agents = s.status?.agents ?? []
   const owner = bodyAgent(s.status)
+  const squad = useSquad()
   return (
     <>
       <EnvBand s={s} />
       {s.lostAt !== null ? <LostBanner lostAt={s.lostAt} /> : null}
-      <PlayerCard s={s} />
-      <div className="lines-head">
-        <span className="side-label">{agents.length > 1 ? _('Both lines') : _('What it is doing')}</span>
-        {sheet ? null : <StopAll s={s} />}
-      </div>
-      {agents.length === 0 ? (
+      {squad && !sheet ? (
+        <Roster
+          squad={squad}
+          route={route}
+          card={
+            <>
+              <PlayerCard s={s} />
+              <StopAll s={s} />
+            </>
+          }
+        />
+      ) : (
+        <PlayerCard s={s} />
+      )}
+      {squad ? null : (
+        <div className="lines-head">
+          <span className="side-label">{agents.length > 1 ? _('Both lines') : _('What it is doing')}</span>
+          {sheet ? null : <StopAll s={s} />}
+        </div>
+      )}
+      {squad ? agents.map((a) => <WaitingRow key={a.agent} agent={a} />) : null}
+      {squad ? null : agents.length === 0 ? (
         <p className="muted pad">{s.error ? _('Cannot reach the brain process: {{error}}', { error: s.error }) : _('Asking the brain…')}</p>
       ) : (
         agents.map((a) => <LineCard key={a.agent} agent={a} ownsBody={a === owner} alone={agents.length === 1} s={s} />)
