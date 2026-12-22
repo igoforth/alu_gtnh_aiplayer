@@ -221,9 +221,9 @@ export class ImageStore {
    */
   save(name: string, png: Buffer): ImageInfo {
     if (!isValidImageName(name)) {
-      throw new DesignStoreError(`图片名字只能用字母、数字、汉字、下划线和连字符，以字母、数字或汉字开头，最长 ${IMAGE_NAME_MAX_CHARS} 个字符`)
+      throw new DesignStoreError(N_('An image name can only have letters, digits, Chinese characters, underscores and hyphens, starts with a letter, a digit or a Chinese character, and is at most {{max}} characters long'), { max: IMAGE_NAME_MAX_CHARS })
     }
-    if (png.length > IMAGE_MAX_BYTES) throw new DesignStoreError(`这张图有 ${Math.ceil(png.length / 1024)} KiB，最大 ${IMAGE_MAX_BYTES / 1024} KiB`)
+    if (png.length > IMAGE_MAX_BYTES) throw new DesignStoreError(N_('This image is {{size}} KiB; the most is {{max}} KiB'), { size: Math.ceil(png.length / 1024), max: IMAGE_MAX_BYTES / 1024 })
     let image: DecodedImage
     try {
       image = decodePng(png, { maxPixels: IMAGE_MAX_SIDE * IMAGE_MAX_SIDE })
@@ -232,10 +232,10 @@ export class ImageStore {
       throw new DesignStoreError(N_('This image cannot be read'))
     }
     if (image.width > IMAGE_MAX_SIDE || image.height > IMAGE_MAX_SIDE) {
-      throw new DesignStoreError(`这张图是 ${image.width}×${image.height}，每一边最大 ${IMAGE_MAX_SIDE} 像素`)
+      throw new DesignStoreError(N_('This image is {{width}}×{{height}}; each side can be at most {{max}} pixels'), { width: image.width, height: image.height, max: IMAGE_MAX_SIDE })
     }
     const existing = this.list()
-    if (!existing.some((i) => i.name === name) && existing.length >= IMAGES_MAX) throw new DesignStoreError(`图片已经有 ${IMAGES_MAX} 张了，先删掉几张不用的`)
+    if (!existing.some((i) => i.name === name) && existing.length >= IMAGES_MAX) throw new DesignStoreError(N_('There are already {{count}} images: delete a few you do not need first'), { count: IMAGES_MAX })
     ensureDir(this.dir)
     const tmp = `${this.pngFile(name)}.${process.pid}.tmp`
     fs.writeFileSync(tmp, png, { mode: FILE_MODE })

@@ -25,6 +25,9 @@ msgstr "A chisel is a hand tool, not a machine and not a recipe: held and right-
 msgid "A short name without spaces, e.g. \"mold-sources\"."
 msgstr "A short name without spaces, e.g. \"模具从哪来\"."
 
+msgid "A way, e.g. \"Shaped Crafting\"."
+msgstr "A way, e.g. \"有序合成\"."
+
 msgid "Chisel — {{label}} carries the ore name {{ore}}, which chisel group \"{{group}}\" ({{count}} blocks) takes: a chisel turns it into any block of that group ({{cost}}): {{variants}}."
 msgstr "凿子 (Chisel) — {{label}} carries the ore name {{ore}}, which chisel group \"{{group}}\" ({{count}} blocks) takes: a chisel turns it into any block of that group ({{cost}}): {{variants}}."
 
@@ -36,6 +39,9 @@ msgstr "凿子 (Chisel) — {{label}} is one of the {{count}} blocks of chisel g
 
 msgid "Find items, and fluids, by name: words of the English or Chinese name, the id, or an ore-dictionary name (every word must match). Gives the name, id/meta, how many recipes make and use each, its ore names, and its chisel group if it is in one; a fluid with its internal name. Names are the English ones shown in the game, the ones your owner says. With 5 or fewer items listed, each also has its tooltip (what a player reads hovering over it) and its page in the in-game guide; an id/meta as query is that one item."
 msgstr "Find items, and fluids, by name: words of the Chinese or English name, the id, or an ore-dictionary name (every word must match). Gives the name, id/meta, how many recipes make and use each, its ore names, and its chisel group if it is in one; a fluid with its internal name. Names are the Chinese ones shown in the game, the ones your owner says. With 5 or fewer items listed, each also has its tooltip (what a player reads hovering over it) and its page in the in-game guide; an id/meta as query is that one item."
+
+msgid "How it is built (the machine's own notes; \"any casing\" means that part may replace any casing):"
+msgstr "How it is built (the machine's own notes; \"任意机械方块\" means that part may replace any casing):"
 
 msgid "Instead of \"id\": a fluid, by name or internal name, e.g. \"molten steel\", \"molten.steel\"."
 msgstr "Instead of \"id\": a fluid, by name or internal name, e.g. \"熔融钢\", \"molten.steel\"."
@@ -58,20 +64,35 @@ msgstr "Only recipes with a product or another ingredient whose name, id or ore 
 msgid "Only recipes with an ingredient whose name, id or ore name contains this, e.g. \"steel\"."
 msgstr "Only recipes with an ingredient whose name, id or ore name contains this, e.g. \"钢\"."
 
+msgid "Only this way: a name from the summary, e.g. \"Bending Machine\"."
+msgstr "Only this way: a name from the summary, e.g. \"卷板机\"."
+
 msgid "The machine's name or part of it, English or Chinese, e.g. \"Electric Blast Furnace\"."
 msgstr "The machine's name or part of it, Chinese or English, e.g. \"大型蒸汽离心机\"."
+
+msgid "The other way, e.g. \"Assembler\"."
+msgstr "The other way, e.g. \"组装机\"."
 
 msgid "There are no images. Your owner can upload some on the \"Schematics\" page of the control panel."
 msgstr "There are no images. Your owner can upload some on the \"图纸\" page of the control panel."
 
+msgid "With \"part\": the way, as find_recipes names it, e.g. \"Bending Machine\"."
+msgstr "With \"part\": the way, as find_recipes names it, e.g. \"卷板机\"."
+
 msgid "With path: false gives the Chinese version, where a page has both (the English one is given otherwise)."
 msgstr "With path: the English version, where a page has both."
+
+msgid "Words that must be in its tooltip, e.g. \"cover\"; alone or with query."
+msgstr "Words that must be in its tooltip, e.g. \"覆盖板\"; alone or with query."
 
 msgid "Words to look for, e.g. \"steel plate\", \"electric motor\", \"plateSteel\"."
 msgstr "Words to look for, e.g. \"钢板\", \"electric motor\", \"plateSteel\"."
 
 msgid "chisel"
 msgstr "凿子"
+
+msgid "no way of making is named \"{{name}}\": use a name as find_recipes lists the ways (e.g. \"Bending Machine\", \"Shaped Crafting\")"
+msgstr "no way of making is named \"{{name}}\": use a name as find_recipes lists the ways (e.g. \"卷板机\", \"有序合成\")"
 
 msgid "the last character was cut off (at most {{max}} characters at a time, {{perLine}} to a line{{sent}})"
 msgstr "最后 1 个字被截掉了（一次最多说 {{max}} 字，每 {{perLine}} 字一行{{sent}}）"

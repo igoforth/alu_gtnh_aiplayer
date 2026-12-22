@@ -38,6 +38,11 @@ msgstr ""
 msgid "A skin is given by the name of a Minecraft account: 1–16 letters, digits or _"
 msgstr ""
 
+#. Keep the placeholders: {{max}}
+#: src/design/store.ts:224
+msgid "An image name can only have letters, digits, Chinese characters, underscores and hyphens, starts with a letter, a digit or a Chinese character, and is at most {{max}} characters long"
+msgstr ""
+
 #: src/llm/anthropic-messages.ts:328
 msgid "Anthropic Messages fields, e.g. {\"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 4096}} or {\"cache_control\": {\"type\": \"ephemeral\", \"ttl\": \"1h\"}}. Do not use reasoning_effort here."
 msgstr ""
@@ -578,6 +583,11 @@ msgstr ""
 msgid "The work line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
 msgstr ""
 
+#. Keep the placeholders: {{count}}
+#: src/design/store.ts:238
+msgid "There are already {{count}} images: delete a few you do not need first"
+msgstr ""
+
 #. Keep the placeholders: {{max}}
 #: src/design/store.ts:113
 msgid "There are already {{max}} drafts: delete some you do not need first"
@@ -655,6 +665,21 @@ msgstr ""
 
 #: src/design/png.ts:74
 msgid "This image has no size"
+msgstr ""
+
+#. Keep the placeholders: {{height}} {{width}}
+#: src/design/png.ts:75
+msgid "This image has {{width}}×{{height}} pixels, which is too large"
+msgstr ""
+
+#. Keep the placeholders: {{max}} {{size}}
+#: src/design/store.ts:226
+msgid "This image is {{size}} KiB; the most is {{max}} KiB"
+msgstr ""
+
+#. Keep the placeholders: {{height}} {{max}} {{width}}
+#: src/design/store.ts:235
+msgid "This image is {{width}}×{{height}}; each side can be at most {{max}} pixels"
 msgstr ""
 
 #: src/design/png.ts:50

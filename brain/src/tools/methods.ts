@@ -21,6 +21,7 @@ import type { MachineMethod, Method, MethodBy, MethodPos, OrderMethod, PartMetho
 import { serves, thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
 import { circuitOf, fluidOptions, fluidLabel, fluidText, isTool, lookAround, mergedSlots, namer, productName, quantity, slotName } from './recipe-book.ts'
 import type { Namer } from './recipe-book.ts'
+import { N_, _ } from '../i18n/agent.ts'
 import { arr, bool, int, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext } from './types.ts'
@@ -61,7 +62,7 @@ export function waysNamed(book: RecipeBook, text: string): { name: string; handl
   if (wanted.length === 0) return { error: 'a way needs a name' }
   const exact = book.handlers.filter((h) => h.key.toLowerCase() === wanted || h.name.toLowerCase() === wanted)
   const found = exact.length > 0 ? exact : book.handlers.filter((h) => h.key.toLowerCase().includes(wanted) || h.name.toLowerCase().includes(wanted))
-  if (found.length === 0) return { error: `no way of making is named "${text.trim()}": use a name as find_recipes lists the ways (e.g. "卷板机", "有序合成")` }
+  if (found.length === 0) return { error: _('no way of making is named "{{name}}": use a name as find_recipes lists the ways (e.g. "Bending Machine", "Shaped Crafting")', { name: text.trim() }) }
   const names = [...new Set(found.map((h) => h.name))]
   if (names.length > 1) return { error: `"${text.trim()}" fits several ways: ${names.slice(0, 12).join(', ')}${names.length > 12 ? ', …' : ''}. Give the one you mean by its full name` }
   return { name: names[0]!, handlers: book.handlers.filter((h) => h.name === names[0]) }
@@ -539,11 +540,11 @@ export const setBaseMethod: Tool = {
   inputSchema: obj({
     part: str('Ore-dictionary prefix of a kind of part: "plate", "stick", "screw", "wireGt01".'),
     material: str('With "part": only this material, e.g. "Steel".'),
-    way: str('With "part": the way, as find_recipes names it, e.g. "卷板机".'),
+    way: str(N_('With "part": the way, as find_recipes names it, e.g. "Bending Machine".')),
     from: str('With "part": the form it is made from, e.g. "ingot".'),
     ready: str('Prefix ("ingot"), ore name ("ingotSteel") or item id ("mod:name/meta").'),
-    use: str('A way, e.g. "有序合成".'),
-    over: str('The other way, e.g. "组装机".'),
+    use: str(N_('A way, e.g. "Shaped Crafting".')),
+    over: str(N_('The other way, e.g. "Assembler".')),
     noTools: bool('With "use": only when its recipe needs no tools.'),
     id: str('Item id of a particular thing.'),
     meta: int('Its meta (default 0).', { min: 0 }),

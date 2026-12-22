@@ -64,7 +64,7 @@ export const findItem: Tool = {
   ),
   inputSchema: obj({
     query: str(N_('Words to look for, e.g. "steel plate", "electric motor", "plateSteel".'), { maxLength: 80 }),
-    tip: str('Words that must be in its tooltip, e.g. "覆盖板"; alone or with query.', { maxLength: 80 }),
+    tip: str(N_('Words that must be in its tooltip, e.g. "cover"; alone or with query.'), { maxLength: 80 }),
     page: int('Page of the matches (default 1).', { min: 1 }),
     limit: int('Matches per page (default 12).', { min: 1, max: SEARCH_MAX_LIMIT }),
   }),
@@ -83,7 +83,7 @@ const recipeQuery = {
   id: str('Item id, e.g. "gregtech:gt.metaitem.01".'),
   meta: int('Item meta (default 0).', { min: 0 }),
   fluid: str(N_('Instead of "id": a fluid, by name or internal name, e.g. "molten steel", "molten.steel".'), { maxLength: 80 }),
-  way: str('Only this way: a name from the summary, e.g. "卷板机".', { maxLength: 120 }),
+  way: str(N_('Only this way: a name from the summary, e.g. "Bending Machine".'), { maxLength: 120 }),
   contains: str(N_('Only recipes with an ingredient whose name, id or ore name contains this, e.g. "steel".'), { maxLength: 60 }),
   circuit: int('Only recipes with this programmed circuit.', { min: 0, max: 24 }),
   page: int('Page of the recipes (10 per page).', { min: 1 }),

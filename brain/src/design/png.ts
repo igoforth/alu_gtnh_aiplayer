@@ -72,7 +72,7 @@ export function decodePng(bytes: Buffer, limits: { maxPixels: number } = { maxPi
         if (!kind || !kind.depths.includes(header.depth) || body[10] !== 0 || body[11] !== 0) throw new PngError(N_('This kind of PNG cannot be read (unknown color format)'))
         if (body[12] !== 0) throw new PngError(N_('This PNG is interlaced and cannot be read: save it without interlacing and upload it again'))
         if (header.width === 0 || header.height === 0) throw new PngError(N_('This image has no size'))
-        if (header.width * header.height > limits.maxPixels) throw new PngError(`这张图有 ${header.width}×${header.height} 像素，太大了`)
+        if (header.width * header.height > limits.maxPixels) throw new PngError(N_('This image has {{width}}×{{height}} pixels, which is too large'), { width: header.width, height: header.height })
         break
       }
       case 'PLTE':

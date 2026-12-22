@@ -21,7 +21,7 @@
 
 import { BridgeError } from '../bridge/protocol.ts'
 import type { InventoryItem } from '../bridge/protocol.ts'
-import { N_ } from '../i18n/agent.ts'
+import { N_, _ } from '../i18n/agent.ts'
 import { StructureBook, structureCells } from '../packdata/index.ts'
 import { ownName } from '../packdata/names.ts'
 import type { ItemTable, Structure, StructurePart, StructureRow } from '../packdata/index.ts'
@@ -173,7 +173,7 @@ export const findStructure: Tool = {
     if (page !== undefined) lines.push(`I${page.slice(1)}`)
     const notes = machine.structureInfo.filter((l) => !noise(l))
     if (notes.length > 0) {
-      lines.push('How it is built (the machine\'s own notes; "任意机械方块" means that part may replace any casing):')
+      lines.push(_('How it is built (the machine\'s own notes; "any casing" means that part may replace any casing):'))
       lines.push(...notes.slice(0, NOTES_SHOWN).map((l) => `- ${l}`))
       if (notes.length > NOTES_SHOWN) lines.push(`- … ${notes.length - NOTES_SHOWN} more line(s)`)
     }
