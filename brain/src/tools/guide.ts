@@ -12,7 +12,7 @@ import { bool, int, obj, str } from './schema.ts'
 import { DEFAULT_RESULT_MAX_CHARS, fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
-const NO_GUIDE = 'This brain has no in-game guide: that data (guide.jsonl) was not exported for it.'
+const NO_GUIDE = 'This brain has no in-game guide: its packdata has no guide pages.'
 const HITS_PER_PAGE = 10
 /** 读一页时，页头和结尾那几行留的余地。 */
 const READ_OVERHEAD = 700

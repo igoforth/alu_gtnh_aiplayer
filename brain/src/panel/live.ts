@@ -73,8 +73,8 @@ export interface ControlView {
   open?: boolean
   /** kind 是 choice：能选哪几样。 */
   options?: string[]
-  /** kind 是 fluid：格里是什么流体（name 是中文名，查不到是身体给的）、多少 mB、能装多少；空的没有 id。 */
-  fluid?: { id?: string; name?: string; amount: number; capacity?: number; fills?: boolean; drains?: boolean }
+  /** kind 是 fluid：格里是什么流体（name 是中文名，查不到是身体给的；look 是它的图标，图集里没有就不带）、多少 mB、能装多少；空的没有 id。 */
+  fluid?: { id?: string; name?: string; look?: ItemLook; amount: number; capacity?: number; fills?: boolean; drains?: boolean }
 }
 
 /** 一个界面最多给面板这么多个控件（再多的不列，带上一共多少个）。 */
@@ -111,7 +111,7 @@ function finite(v: unknown): v is number {
 }
 
 /** 身体给的一个控件 → 面板显示的。认不出来（没有 key）的不要。 */
-function controlView(raw: unknown): ControlView | undefined {
+function controlView(raw: unknown, icons: ItemIcons | undefined): ControlView | undefined {
   if (raw === null || typeof raw !== 'object') return undefined
   const r = raw as Record<string, unknown>
   if (typeof r.key !== 'string' || r.key.length === 0) return undefined
@@ -127,6 +127,8 @@ function controlView(raw: unknown): ControlView | undefined {
     if (id !== undefined) {
       view.fluid.id = id
       view.fluid.name = fluidName(id, typeof r.name === 'string' ? r.name : undefined)
+      const icon = icons?.indexOfFluid?.(id)
+      if (icon !== undefined) view.fluid.look = { icon }
     }
     if (finite(r.capacity)) view.fluid.capacity = r.capacity
     if (typeof r.fills === 'boolean') view.fluid.fills = r.fills
@@ -343,7 +345,8 @@ export class PanelLive {
       slots.push(view)
     }
     const all = screen.controls
-    const controls = Array.isArray(all) ? all.slice(0, CONTROLS_MAX).map((c) => controlView(c)).filter((c): c is ControlView => c !== undefined) : []
+    const icons = this.itemIcons()
+    const controls = Array.isArray(all) ? all.slice(0, CONTROLS_MAX).map((c) => controlView(c, icons)).filter((c): c is ControlView => c !== undefined) : []
     return {
       name: screen.screen ?? '',
       slotCount: screen.slotCount ?? slots.length,

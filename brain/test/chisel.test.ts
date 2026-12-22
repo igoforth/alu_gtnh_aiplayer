@@ -225,6 +225,6 @@ describe('凿子的组', () => {
     assert.equal((await modelCalls(h, 'find_recipes', { id: 'chisel:nucrete', meta: 3 })).content, "The recipe book has no recipe that makes 结构混凝土 [chisel:nucrete/3] (the recipe book is what this client's NEI shows, exported). The library function find_uses shows what it is used for.")
     assert.deepEqual(await program(h, `return [data.available(), data.chiselGroups(), data.chiselGroupsOf('chisel:nucrete', 3)]`), [['items'], [], []])
     const sum = await program(h, `const r = await tool('total_materials', { id: 'chisel:nucrete', meta: 3, chisel: [{ id: 'chisel:nucrete', meta: 3, from: { id: 'chisel:nucrete' } }] }); return [r.ok, r.text]`)
-    assert.deepEqual(sum, [false, 'There is no chisel data on this brain (carving.jsonl), so a chisel step cannot be checked.'])
+    assert.deepEqual(sum, [false, 'There is no chisel data on this brain, so a chisel step cannot be checked.'])
   })
 })

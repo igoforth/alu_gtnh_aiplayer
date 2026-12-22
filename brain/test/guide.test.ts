@@ -78,7 +78,7 @@ describe.skipIf(skip)('游戏内指南', () => {
     assert.equal(f.packdata.guide, undefined)
     assert.deepEqual(f.log.filter((line) => line.includes('guide')), [])
     const res = await f.read({ query: '冷冻' })
-    assert.deepEqual([res.isError, res.text], [true, 'This brain has no in-game guide: that data (guide.jsonl) was not exported for it.'])
+    assert.deepEqual([res.isError, res.text], [true, 'This brain has no in-game guide: its packdata has no guide pages.'])
     assert.equal((await f.call('find_item', { query: '真空冷冻机' })).text.includes('guide'), false)
   })
 

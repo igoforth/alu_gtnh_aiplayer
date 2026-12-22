@@ -242,7 +242,7 @@ describe('the Build page in English', () => {
   it('multiblock structures without packdata say the brain does not have the data', async () => {
     answers['/structures'] = { available: false, total: 0, machines: [] }
     render(<BuildPage sub="structures" />)
-    await screen.findByText('The brain does not have this data (packdata/structures.jsonl).')
+    await screen.findByText('The brain does not have this data.')
     assert.equal(pane('structures').querySelector('.card h2')?.textContent, 'Multiblock structures')
     assert.equal(pane('structures').querySelector('input[type="search"]'), null)
   })

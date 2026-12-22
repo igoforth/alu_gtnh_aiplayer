@@ -25,11 +25,11 @@ msgstr ""
 msgid " ({{part}}; an ore dictionary name)"
 msgstr ""
 
-#: panel/src/components/items.tsx:707
+#: panel/src/components/items.tsx:708
 msgid "(Nothing under the name in this view)"
 msgstr ""
 
-#: panel/src/components/items.tsx:706
+#: panel/src/components/items.tsx:707
 msgid "(With no key held there is nothing under the name; it appears only while holding Shift)"
 msgstr ""
 
@@ -109,7 +109,7 @@ msgid "({{x}}, {{z}}) no surface, or the chunk is not loaded"
 msgstr ""
 
 #: panel/src/components/items.tsx:472
-#: panel/src/components/items.tsx:497
+#: panel/src/components/items.tsx:498
 #: panel/src/lib/logmodel.ts:1488
 #: panel/src/lib/logmodel.ts:1493
 #: panel/src/lib/status.ts:86
@@ -245,7 +245,7 @@ msgid "1 slot used"
 msgstr ""
 
 #. Keep the placeholders: {{filled}}
-#: panel/src/components/items.tsx:583
+#: panel/src/components/items.tsx:584
 msgid "1 slot, {{filled}} filled"
 msgstr ""
 
@@ -644,7 +644,7 @@ msgstr ""
 msgid "Be careful with “Gets hungry” on: it can eat the food it carries, but it only eats when it is woken and sees its hunger is low; if nobody wakes it and it carries no food, it still starves once the hunger bar runs out. Keep it off unless you have a reason."
 msgstr ""
 
-#: panel/src/components/items.tsx:539
+#: panel/src/components/items.tsx:540
 msgid "Besides the slots"
 msgstr ""
 
@@ -729,7 +729,7 @@ msgstr ""
 msgid "Buildings it designed by writing programs. For now they are only on the brain side; nothing is in the game yet. If you like one, tell it, or click \"Publish to game\" here."
 msgstr ""
 
-#: panel/src/components/items.tsx:507
+#: panel/src/components/items.tsx:508
 msgid "Button"
 msgstr ""
 
@@ -882,7 +882,7 @@ msgid "Chisel"
 msgstr ""
 
 #. Keep the placeholders: {{options}}
-#: panel/src/components/items.tsx:497
+#: panel/src/components/items.tsx:498
 msgid "Choices: {{options}}"
 msgstr ""
 
@@ -919,7 +919,7 @@ msgstr ""
 msgid "Click a page in the contents on the left."
 msgstr ""
 
-#: panel/src/components/items.tsx:731
+#: panel/src/components/items.tsx:732
 msgid "Click a slot to see what it is."
 msgstr ""
 
@@ -1047,7 +1047,7 @@ msgstr ""
 msgid "Continuous load"
 msgstr ""
 
-#: panel/src/components/items.tsx:537
+#: panel/src/components/items.tsx:538
 msgid "Controls on the interface"
 msgstr ""
 
@@ -1375,7 +1375,7 @@ msgstr ""
 msgid "Dismiss"
 msgstr ""
 
-#: panel/src/components/items.tsx:512
+#: panel/src/components/items.tsx:513
 msgid "Display"
 msgstr ""
 
@@ -1445,7 +1445,7 @@ msgstr ""
 
 #. Keep the placeholders: {{percent}}
 #: panel/src/components/items.tsx:161
-#: panel/src/components/items.tsx:737
+#: panel/src/components/items.tsx:738
 msgid "Durability {{percent}}% left"
 msgstr ""
 
@@ -1504,8 +1504,8 @@ msgstr ""
 msgid "Elevation"
 msgstr ""
 
-#: panel/src/components/items.tsx:476
 #: panel/src/components/items.tsx:477
+#: panel/src/components/items.tsx:478
 msgid "Empty"
 msgstr ""
 
@@ -2156,16 +2156,16 @@ msgstr ""
 msgid "Holding"
 msgstr ""
 
-#: panel/src/components/items.tsx:624
+#: panel/src/components/items.tsx:625
 msgid "Holding Ctrl"
 msgstr ""
 
-#: panel/src/components/items.tsx:623
+#: panel/src/components/items.tsx:624
 msgid "Holding Shift"
 msgstr ""
 
 #. Keep the placeholders: {{amount}}
-#: panel/src/components/items.tsx:484
+#: panel/src/components/items.tsx:485
 msgid "Holds {{amount}} mB"
 msgstr ""
 
@@ -2254,11 +2254,11 @@ msgstr ""
 msgid "In progress"
 msgstr ""
 
-#: panel/src/components/items.tsx:589
+#: panel/src/components/items.tsx:590
 msgid "In slot number order, not their positions in the game."
 msgstr ""
 
-#: panel/src/components/items.tsx:588
+#: panel/src/components/items.tsx:589
 msgid "In slot number order, not their positions in the game. The light ones are output slots."
 msgstr ""
 
@@ -2270,7 +2270,7 @@ msgstr ""
 msgid "In the game here"
 msgstr ""
 
-#: panel/src/components/items.tsx:676
+#: panel/src/components/items.tsx:677
 msgid "In the game there is nothing under its name."
 msgstr ""
 
@@ -2322,7 +2322,7 @@ msgstr ""
 msgid "Instead of this one"
 msgstr ""
 
-#: panel/src/components/items.tsx:596
+#: panel/src/components/items.tsx:597
 msgid "Interface slots"
 msgstr ""
 
@@ -2643,7 +2643,7 @@ msgstr ""
 msgid "Loading earlier entries…"
 msgstr ""
 
-#: panel/src/components/items.tsx:669
+#: panel/src/components/items.tsx:670
 msgid "Loading its tooltip…"
 msgstr ""
 
@@ -3014,7 +3014,7 @@ msgstr ""
 msgid "No images yet"
 msgstr ""
 
-#: panel/src/components/items.tsx:622
+#: panel/src/components/items.tsx:623
 msgid "No key"
 msgstr ""
 
@@ -3358,7 +3358,7 @@ msgstr ""
 msgid "Nugget"
 msgstr ""
 
-#: panel/src/components/items.tsx:512
+#: panel/src/components/items.tsx:513
 msgid "Number"
 msgstr ""
 
@@ -3387,7 +3387,7 @@ msgid "On"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{name}}
-#: panel/src/components/items.tsx:605
+#: panel/src/components/items.tsx:606
 msgid "On the cursor: {{name}} ×{{n}}"
 msgstr ""
 
@@ -3456,7 +3456,7 @@ msgid "Only when {{way}} needs no tools"
 msgstr ""
 
 #. Keep the placeholders: {{title}}
-#: panel/src/components/items.tsx:581
+#: panel/src/components/items.tsx:582
 msgid "Open interface: {{title}}"
 msgstr ""
 
@@ -3485,7 +3485,7 @@ msgstr ""
 msgid "Opening one counts as seeing it; the number in the navigation is how many have not been seen yet."
 msgstr ""
 
-#: panel/src/components/items.tsx:495
+#: panel/src/components/items.tsx:496
 msgid "Option"
 msgstr ""
 
@@ -4602,7 +4602,7 @@ msgstr ""
 msgid "Testing…"
 msgstr ""
 
-#: panel/src/components/items.tsx:512
+#: panel/src/components/items.tsx:513
 msgid "Text"
 msgstr ""
 
@@ -4662,7 +4662,7 @@ msgid "The body, written for it to read. Markdown works."
 msgstr ""
 
 #: panel/src/views/build/structures.tsx:127
-msgid "The brain does not have this data (packdata/structures.jsonl)."
+msgid "The brain does not have this data."
 msgstr ""
 
 #: panel/src/shell/login.tsx:42
@@ -4745,6 +4745,10 @@ msgstr ""
 
 #: panel/src/lib/data.ts:64
 msgid "The line that operates the body: tasks and routines belong to it"
+msgstr ""
+
+#: panel/src/views/knowledge/guide.tsx:754
+msgid "The local packdata has no guide pages (see \"In-game guide\" in docs/PACKDATA.md)."
 msgstr ""
 
 #: panel/src/views/build/structures.tsx:58
@@ -4938,7 +4942,7 @@ msgstr ""
 msgid "These are used as they are and not made from below: working out materials stops at them and does not expand their ingredients. It can be a class of parts (an ore dictionary prefix: ingot is every ingot), an ore dictionary name (ingotSteel), or one item."
 msgstr ""
 
-#: panel/src/components/items.tsx:719
+#: panel/src/components/items.tsx:720
 msgid "These lines were read from a freshly made sample: charge, stored amounts, experience, binding and the like describe the sample, not the one it has."
 msgstr ""
 
@@ -5003,7 +5007,7 @@ msgstr ""
 msgid "This file is {{size}}; a schematic can be at most {{max}}."
 msgstr ""
 
-#: panel/src/components/items.tsx:592
+#: panel/src/components/items.tsx:593
 msgid "This interface has no slots of its own."
 msgstr ""
 
@@ -5196,7 +5200,7 @@ msgid "Tools called in run_program"
 msgstr ""
 
 #. Keep the placeholders: {{screen}}
-#: panel/src/components/items.tsx:701
+#: panel/src/components/items.tsx:702
 msgid "Tooltip: {{screen}}"
 msgstr ""
 
@@ -5681,7 +5685,7 @@ msgstr ""
 msgid "Which class of parts (ore dictionary prefix)"
 msgstr ""
 
-#: panel/src/components/items.tsx:686
+#: panel/src/components/items.tsx:687
 msgid "Which key is held"
 msgstr ""
 
@@ -6061,10 +6065,6 @@ msgstr ""
 
 #: panel/src/lib/logmodel.ts:1421
 msgid "from"
-msgstr ""
-
-#: panel/src/views/knowledge/guide.tsx:754
-msgid "guide.jsonl was not exported to the local packdata (see \"In-game guide\" in docs/PACKDATA.md)."
 msgstr ""
 
 #: panel/src/views/chat/items.tsx:221
@@ -6923,7 +6923,7 @@ msgid "{{part}} ({{material}}) ← {{way}}"
 msgstr ""
 
 #. Keep the placeholders: {{percent}}
-#: panel/src/components/items.tsx:477
+#: panel/src/components/items.tsx:478
 msgid "{{percent}}% full"
 msgstr ""
 
@@ -6998,7 +6998,7 @@ msgid "{{size}}, {{n}} blocks, {{when}}"
 msgstr ""
 
 #. Keep the placeholders: {{filled}} {{slots}}
-#: panel/src/components/items.tsx:583
+#: panel/src/components/items.tsx:584
 msgid "{{slots}} slots, {{filled}} filled"
 msgstr ""
 
@@ -7100,12 +7100,12 @@ msgid "{{tokens}} ({{cached}} from cache)"
 msgstr ""
 
 #. Keep the placeholders: {{shown}} {{total}}
-#: panel/src/components/items.tsx:542
+#: panel/src/components/items.tsx:543
 msgid "{{total}} in all, {{shown}} listed here; view only"
 msgstr ""
 
 #. Keep the placeholders: {{total}}
-#: panel/src/components/items.tsx:543
+#: panel/src/components/items.tsx:544
 msgid "{{total}} in all; view only"
 msgstr ""
 

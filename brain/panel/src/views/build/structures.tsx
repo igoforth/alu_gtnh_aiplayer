@@ -124,7 +124,7 @@ export function StructuresPane({ active, visit }: { active: boolean; visit: unkn
   if (!shown) return <p className="muted loading">{_('Loading…')}</p>
   const { list, picked, detail } = shown
   const hint = !list.available
-    ? _('The brain does not have this data (packdata/structures.jsonl).')
+    ? _('The brain does not have this data.')
     : list.machines.length === 0
       ? _('No multiblock machine has these words in its name.')
       : list.total > list.machines.length

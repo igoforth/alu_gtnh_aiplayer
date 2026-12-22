@@ -183,6 +183,7 @@ interface SubjectIndices {
   itemSubject: Map<string, number>
   fluidSubject: Map<string, number>
   oreSubject: Map<string, number>
+  /** The NBT stacks of an item, in key order. */
   stacksOfItem: Map<number, number[]>
   choicesOfMember: Map<number, number[]>
   oresOfItem: Map<string, string[]>
@@ -225,7 +226,7 @@ function buildIndices(db: DatabaseSync, names: Map<number, LocalizedName>): Subj
     }
   }
   if (hasTable(db, 'stacks')) {
-    for (const r of db.prepare('SELECT item, subject FROM stacks').all() as { item: number; subject: number }[]) {
+    for (const r of db.prepare('SELECT st.item, st.subject FROM stacks st JOIN subjects s ON s.id = st.subject ORDER BY s.key').all() as { item: number; subject: number }[]) {
       pushMulti(stacksOfItem, r.item, r.subject)
     }
   }
@@ -295,6 +296,15 @@ function createSearchHelper(db: DatabaseSync): SqliteSearchHelper | undefined {
 
 // ── Domain loaders ──
 
+/**
+ * The subject whose name and tooltip stand for an item: the item itself, or for one that only has names with NBT
+ * (tool parts, assembled tools) its first named stack. Undefined when nothing names it.
+ */
+function formOfItem(subject: number, names: Map<number, LocalizedName>, indices: SubjectIndices): number | undefined {
+  if (names.has(subject)) return subject
+  return indices.stacksOfItem.get(subject)?.find((stack) => names.has(stack))
+}
+
 function loadSqliteItems(db: DatabaseSync, names: Map<number, LocalizedName>, indices: SubjectIndices): ItemTable | undefined {
   if (!hasTable(db, 'items')) return undefined
   // Order NEI-listed items first by nei_index, then non-NEI items by subject id.
@@ -308,19 +318,25 @@ function loadSqliteItems(db: DatabaseSync, names: Map<number, LocalizedName>, in
   if (rows.length === 0) return undefined
   const items: PackItemInfo[] = []
   for (const r of rows) {
-    const localized = names.get(r.subject)
+    const form = formOfItem(r.subject, names, indices)
+    const localized = form === undefined ? undefined : names.get(form)
     const fallbackName = r.meta === 0 ? r.registry : `${r.registry}@${r.meta}`
     const name = localized?.name ?? fallbackName
     const key = `${r.registry}/${r.meta}`
     const exactOres = indices.oresOfItem.get(key)
     const wildOres = r.meta === ANY_META ? undefined : indices.oresOfItem.get(`${r.registry}/${ANY_META}`)
     const ores = exactOres && wildOres ? [...new Set([...exactOres, ...wildOres])] : (exactOres ?? wildOres)
+    const variants = (indices.stacksOfItem.get(r.subject) ?? []).filter((stack) => {
+      const other = names.get(stack)?.name
+      return stack !== form && other !== undefined && other !== name
+    }).length
     const info: PackItemInfo = {
       id: r.registry,
       meta: r.meta,
       name,
       ...(localized?.en ? { en: localized.en } : {}),
       ...(ores && ores.length > 0 ? { ores } : {}),
+      ...(variants > 0 ? { variants } : {}),
     }
     items.push(info)
   }
@@ -707,15 +723,22 @@ function loadSqliteGuide(db: DatabaseSync): { guide: GuideBook; rows: number } |
   return { guide: new GuideBook(pages), rows: pages.length }
 }
 
-function loadSqliteTooltips(db: DatabaseSync): { table: TooltipTable; rows: number } | undefined {
+function loadSqliteTooltips(db: DatabaseSync, names: Map<number, LocalizedName>, indices: SubjectIndices): { table: TooltipTable; rows: number } | undefined {
   if (!hasTable(db, 'tooltips')) return undefined
-  const rows = db.prepare("SELECT s.key, t.lang, t.mode, t.lines FROM tooltips t JOIN subjects s ON s.id = t.subject WHERE s.kind = 'item' AND t.lang IN ('en_US', 'zh_CN') ORDER BY t.subject, CASE WHEN t.lang = 'zh_CN' THEN 0 ELSE 1 END").all() as {
-    key: string; lang: string; mode: string; lines: string
+  const rows = db.prepare("SELECT t.subject, s.key, t.lang, t.mode, t.lines FROM tooltips t JOIN subjects s ON s.id = t.subject WHERE s.kind IN ('item', 'stack') AND t.lang IN ('en_US', 'zh_CN') ORDER BY t.subject, CASE WHEN t.lang = 'zh_CN' THEN 0 ELSE 1 END").all() as {
+    subject: number; key: string; lang: string; mode: string; lines: string
   }[]
   if (rows.length === 0) return undefined
+  // A stack's tooltip counts only when that stack stands for its item
+  const forms = new Set<number>()
+  for (const item of indices.stacksOfItem.keys()) {
+    const form = formOfItem(item, names, indices)
+    if (form !== undefined) forms.add(form)
+  }
   const chosenLang = new Map<string, string>()
   const grouped = new Map<string, { id: string; meta: number; tip?: string[]; shift?: string[]; ctrl?: string[] }>()
   for (const r of rows) {
+    if (r.key.includes('#') && !forms.has(r.subject)) continue
     const lang = chosenLang.get(r.key)
     if (lang !== undefined && lang !== r.lang) continue
     chosenLang.set(r.key, r.lang)
@@ -1303,6 +1326,11 @@ function createSqliteIcons(dir: string, imagesDb: DatabaseSync, ownsDb: boolean)
   for (const r of itemRows) addRow(r.key, r.image)
   // NBT-only items (e.g. TConstruct tools, amazingtrophies) have no `kind = 'item'` icon; keep one representative stack icon as fallback.
   for (const r of stackRows) addRow(r.key, r.image)
+  const fluids = new Map<string, number>()
+  for (const r of imagesDb.prepare("SELECT key, image FROM icons WHERE kind = 'fluid' ORDER BY key").all() as { key: string; image: string }[]) {
+    fluids.set(r.key, shaByIndex.length)
+    shaByIndex.push(r.image)
+  }
   const totalCount = shaByIndex.length
 
   const perSheet = ICON_SHEET_COLUMNS * ICON_SHEET_ROWS
@@ -1329,6 +1357,7 @@ function createSqliteIcons(dir: string, imagesDb: DatabaseSync, ownsDb: boolean)
       const m = metaVal === undefined ? 0 : metaVal
       return byKey.get(`${id}/${m}`) ?? byKey.get(`${id}/0`) ?? byKey.get(`${id}/${ANY_META}`) ?? first.get(id)
     },
+    indexOfFluid: (fluid: string) => fluids.get(fluid),
     readSheet(n: number): Buffer | undefined {
       if (closed || !Number.isInteger(n) || n < 0 || n >= sheetCount) return undefined
       const cached = sheetCache.get(n)
@@ -1520,7 +1549,7 @@ export function loadPackDataSqlite(dir: string, log: (message: string) => void =
   }
 
   try {
-    const loaded = loadSqliteTooltips(dataDb)
+    const loaded = loadSqliteTooltips(dataDb, names, indices)
     if (loaded) {
       data.tooltips = loaded.table
       const { shift, ctrl } = loaded.table.counts()

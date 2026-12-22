@@ -71,7 +71,7 @@ export interface ScreenControl {
   readOnly?: boolean
   open?: boolean
   options?: string[]
-  fluid?: { id?: string; name?: string; amount: number; capacity?: number; fills?: boolean; drains?: boolean }
+  fluid?: { id?: string; name?: string; look?: ItemLook; amount: number; capacity?: number; fills?: boolean; drains?: boolean }
 }
 
 export interface ScreenView {
@@ -95,7 +95,7 @@ export interface InventoryView {
 }
 
 /** The name to show: the body's English name when the panel is in English and the body gave one, otherwise the local name. */
-const shownName = (item: ItemView): string => (currentLanguage() === 'eng' && item.en) || item.name
+const shownName = (item: Pick<ItemView, 'name' | 'en'>): string => (currentLanguage() === 'eng' && item.en) || item.name
 
 /** How many of a thing: "1 item", "64 items". */
 const amountText = (n: number): string => (n === 1 ? _('1 item') : _('{{n}} items', { n }))
@@ -103,7 +103,7 @@ const amountText = (n: number): string => (n === 1 ? _('1 item') : _('{{n}} item
 // ── Icons ──
 
 /** An item's icon; with no picture sheet (or no picture in it), a colored square with the name's first letter. */
-export function ItemIcon({ item, looks, size = ICON }: { item: ItemView; looks: Looks | null | undefined; size?: number }) {
+export function ItemIcon({ item, looks, size = ICON }: { item: Pick<ItemView, 'name' | 'en' | 'look'>; looks: Looks | null | undefined; size?: number }) {
   const look = item.look ?? {}
   const style: CSSProperties = { width: `${size}px`, height: `${size}px` }
   const icons = looks?.icons
@@ -433,7 +433,7 @@ export function screenTitle(name: string | null | undefined): string {
 const compactNumber = (n: unknown): string => (typeof n === 'number' ? n.toLocaleString('zh-CN') : '?')
 
 /** One thing on a screen besides its slots: a switch on or off, a tab open or not, a fluid slot's fluid, the chosen option… View only. */
-function ControlRow({ c }: { c: ScreenControl }) {
+function ControlRow({ c, looks }: { c: ScreenControl; looks: Looks | null | undefined }) {
   const { _ } = useTranslation()
   const name = (
     <span className="ctl-name" title={c.key}>
@@ -473,6 +473,7 @@ function ControlRow({ c }: { c: ScreenControl }) {
     return (
       <div className="ctl fluid" title={`${c.key}${f.id ? `\n${f.id}` : ''}`}>
         <span className="ctl-kind">{_('Fluid slot')}</span>
+        {has && f.look ? <ItemIcon item={{ name: f.name ?? '', look: f.look }} looks={looks} size={16} /> : null}
         <span className="ctl-fluid">{has ? (f.name ?? f.id) : _('Empty')}</span>
         <span className="ctl-tank" role="img" aria-label={has ? _('{{percent}}% full', { percent: Math.round(ratio * 100) }) : _('Empty')}>
           <span style={{ width: `${Math.round(ratio * 100)}%` }} />
@@ -521,7 +522,7 @@ function ControlRow({ c }: { c: ScreenControl }) {
 }
 
 /** The controls grouped by the panel they are on; with only one panel its name is left out. */
-function ControlsBlock({ screen }: { screen: ScreenView }) {
+function ControlsBlock({ screen, looks }: { screen: ScreenView; looks: Looks | null | undefined }) {
   const { _ } = useTranslation()
   const controls = screen.controls ?? []
   if (controls.length === 0) return null
@@ -544,19 +545,19 @@ function ControlsBlock({ screen }: { screen: ScreenView }) {
         </span>
       </div>
       {[...panels.entries()].map(([panel, list]) => (
-        <ControlGroup key={panel} panel={panels.size > 1 && panel ? panel : ''} list={list} />
+        <ControlGroup key={panel} panel={panels.size > 1 && panel ? panel : ''} list={list} looks={looks} />
       ))}
     </div>
   )
 }
 
-function ControlGroup({ panel, list }: { panel: string; list: ScreenControl[] }) {
+function ControlGroup({ panel, list, looks }: { panel: string; list: ScreenControl[]; looks: Looks | null | undefined }) {
   return (
     <>
       {panel ? <div className="ctl-panel">{panel}</div> : null}
       {list.map((c, n) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the controls come in the screen's own order; keys can repeat
-        <ControlRow key={n} c={c} />
+        <ControlRow key={n} c={c} looks={looks} />
       ))}
     </>
   )
@@ -603,7 +604,7 @@ export function ScreenPanel({
         />
       )}
       {screen.cursor ? <p className="mc-note">{_('On the cursor: {{name}} ×{{n}}', { name: shownName(screen.cursor), n: screen.cursor.count })}</p> : null}
-      <ControlsBlock screen={screen} />
+      <ControlsBlock screen={screen} looks={looks} />
     </div>
   )
 }

@@ -31,7 +31,7 @@ const TIERS_LISTED = 20
 const NOTES_SHOWN = 24
 const EXAMPLES = 5
 const MATCHES_LISTED = 12
-const NO_DATA = 'There is no multiblock structure data on this brain (packdata/structures.jsonl), so structures cannot be looked up. Say so to your owner; the machine\'s tooltip in the game (hold Shift) has its structure notes.'
+const NO_DATA = 'There is no multiblock structure data on this brain, so structures cannot be looked up. Say so to your owner; the machine\'s tooltip in the game (hold Shift) has its structure notes.'
 
 const partName = (p: StructurePart): string => nameOf({ id: p.id, meta: p.meta }) ?? p.name ?? itemKey(p)
 const partLabel = (p: StructurePart): string => `${partName(p)} [${itemKey(p)}]`

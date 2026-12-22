@@ -49,6 +49,8 @@ export interface ItemIcons {
    * 只靠附加数据区分的物品（匠魂工具、GregTech 工具）拿到的是这个 id 在物品表里那一种的样子，材质不同时颜色会不对。
    */
   indexOf(id: string, meta?: number): number | undefined
+  /** Which icon a fluid has, by its registry name; absent when this source has only item icons. */
+  indexOfFluid?(fluid: string): number | undefined
 }
 
 /** items.jsonl 的每一行是谁：按行号（从 0 数，空行不算）。 */

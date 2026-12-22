@@ -343,8 +343,8 @@ msgstr "这个大脑上没有“基地的做法”这份存储"
 msgid "This brain has no helpers"
 msgstr "这个大脑没有子思维"
 
-msgid "This brain has no in-game guide data (guide.jsonl was not exported)"
-msgstr "这个大脑没有游戏内指南的资料（guide.jsonl 没导出）"
+msgid "This brain has no in-game guide data"
+msgstr "这个大脑没有游戏内指南的资料"
 
 msgid "This brain has no production planner"
 msgstr "这台大脑没有接入产线计算模块"

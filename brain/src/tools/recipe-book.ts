@@ -767,7 +767,7 @@ export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined,
   const query = (input.query ?? '').trim()
   const tip = (input.tip ?? '').trim()
   if (query.length < 1 && tip.length < 1) return fail('Give a word of the name (Chinese, English, an id or an ore-dictionary name) as "query", or words of its tooltip as "tip".')
-  if (tip.length > 0 && !tooltips) return fail('This brain has no tooltips of the items: that data (tooltips.jsonl) was not exported for it. "query" searches names.')
+  if (tip.length > 0 && !tooltips) return fail('This brain has no tooltips of the items: its packdata has none. "query" searches names.')
   const limit = input.limit ?? ITEMS_PER_PAGE
   const page = Math.max(1, input.page ?? 1)
   const offset = (page - 1) * limit

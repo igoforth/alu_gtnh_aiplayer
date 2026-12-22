@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest'
-import { InventoryPanel, type ItemView, ItemTip, Slot, SlotDetail, type SlotView, screenTitle } from '@/components/items'
+import { InventoryPanel, type ItemView, ItemTip, ScreenPanel, Slot, SlotDetail, type SlotView, screenTitle } from '@/components/items'
 import { useLanguage } from './catalog'
 
 const steelPlate: ItemView = {
@@ -49,6 +49,26 @@ describe('items in English', () => {
     assert.match(detailText({ item: { ...steelPlate, en: undefined } }), /^钢板 ×64/)
     assert.equal(screenTitle('ContainerChisel'), 'Chisel (ContainerChisel)')
     assert.equal(screenTitle(undefined), '(no name)')
+  })
+
+  it('a fluid slot shows the icon of its fluid, and only the name when there is none', () => {
+    const fluid = (key: string, look?: { icon: number }) => ({ key, name: 'tank', kind: 'fluid', fluid: { id: key, name: key, amount: 5, capacity: 10, ...(look ? { look } : {}) } })
+    const { container } = render(
+      <ScreenPanel
+        screen={{ name: 'Machine', slots: [], controls: [fluid('water', { icon: 5 }), fluid('lava')] }}
+        looks={{ icons: { columns: 2, rows: 2, sheets: ['/a.png', '/b.png'] } }}
+      />,
+    )
+    const rows = [...container.querySelectorAll('.ctl.fluid')]
+    assert.deepEqual(
+      rows.map((row) => row.querySelector('.ctl-fluid')?.textContent),
+      ['water', 'lava'],
+    )
+    // Icon 5 of 4 to a sheet: the second sheet's second cell
+    const style = rows[0]?.querySelector<HTMLElement>('.icon')?.style
+    assert.match(style?.backgroundImage ?? '', /\/b\.png/)
+    assert.equal(style?.backgroundPosition, '-16px 0px')
+    assert.equal(rows[1]?.querySelector('.icon'), null)
   })
 
   it('hovering a slot shows the tooltip: the English name, the local one under it, the id and the facts', () => {

@@ -145,7 +145,7 @@ describe('物品的提示文字', () => {
     assert.deepEqual(f.log.filter((line) => line.includes('tooltip')), [])
     assert.equal((await f.find({ query: '基础卷板机' })).text, '"基础卷板机" matches 1 item(s), most alike first.\n- 基础卷板机 [gregtech:gt.blockmachines/221]')
     const res = await f.find({ tip: '覆盖板' })
-    assert.deepEqual([res.isError, res.text], [true, 'This brain has no tooltips of the items: that data (tooltips.jsonl) was not exported for it. "query" searches names.'])
+    assert.deepEqual([res.isError, res.text], [true, 'This brain has no tooltips of the items: its packdata has none. "query" searches names.'])
   })
 
   it('找到的物品不多（不超过五个）：每个下面带着它的提示，原样的行；末尾说一句这些字是谁、对着什么看到的；没有提示的物品照常列', async (t) => {

@@ -317,7 +317,7 @@ const GUIDE_HITS_MAX = 100
 
 /** GET /api/guide/search?q=…&book=…&limit=…：按词找页（标题、读成字的正文、讲的物品的名字；每个词都要有）。标题对上的在前。 */
 export function guideSearch(guide: GuideBook | undefined, params: URLSearchParams, reject: Reject): unknown {
-  if (!guide) return reject(404, 'not_found', N_('This brain has no in-game guide data (guide.jsonl was not exported)'))
+  if (!guide) return reject(404, 'not_found', N_('This brain has no in-game guide data'))
   const q = (params.get('q') ?? '').trim()
   if (q.length === 0) return reject(400, 'bad_request', N_('What to look for: q'))
   const book = params.get('book') ?? undefined
@@ -331,7 +331,7 @@ export function guideSearch(guide: GuideBook | undefined, params: URLSearchParam
  * “中文名 [id/meta]”，配方框、立体图、图片各是一句“游戏里这里显示的是什么”，页间链接是 book:path），sections 是各小节从第几个字符起。
  */
 export function guidePage(guide: GuideBook | undefined, params: URLSearchParams, reject: Reject): unknown {
-  if (!guide) return reject(404, 'not_found', N_('This brain has no in-game guide data (guide.jsonl was not exported)'))
+  if (!guide) return reject(404, 'not_found', N_('This brain has no in-game guide data'))
   const ref = (params.get('path') ?? '').trim()
   const entry = guide.get(ref)
   if (!entry) return reject(404, 'not_found', ref.length > 0 ? N_('The guide has no page {{page}}') : N_('Which page to read: path (book:path)'), { page: ref })

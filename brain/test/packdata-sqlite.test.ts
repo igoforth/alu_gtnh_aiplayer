@@ -729,6 +729,43 @@ describe('SQLite PackData loader', () => {
     assert.deepEqual(splitItemKey('mod:thing'), { id: 'mod:thing', meta: 0 })
   })
 
+  it('an item that only has names with NBT: its first named stack gives it its name and tooltip; fluids have icons of their own', (t) => {
+    const tmp = tmpDir('sqlite-forms-')
+    t.onTestFinished(tmp.cleanup)
+    buildSyntheticDb(tmp.dir, { withImages: true })
+    const db = new DatabaseSync(path.join(tmp.dir, 'data.sqlite'))
+    const subject = (kind: string, key: string) => Number(db.prepare('INSERT INTO subjects (kind, key) VALUES (?, ?)').run(kind, key).lastInsertRowid)
+    const axe = subject('item', 'TConstruct:hatchetHead@7')
+    db.prepare('INSERT INTO items (subject, registry, meta, mod_id, in_nei, nei_index, max_stack, block, unlocalized) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(axe, 'TConstruct:hatchetHead', 7, 'TConstruct', 0, null, 64, null, null)
+    // Inserted out of key order, and the first by key has no name
+    for (const [hash, name, tip] of [['cccc', 'Copper Axe Head', 'Durability: 180'], ['aaaa', undefined, 'nameless'], ['bbbb', 'Bronze Axe Head', 'Durability: 350']] as const) {
+      const stack = subject('stack', `TConstruct:hatchetHead@7#${hash}`)
+      db.prepare('INSERT INTO stacks VALUES (?, ?, ?)').run(stack, axe, '{}')
+      if (name) db.prepare('INSERT INTO names VALUES (?, ?, ?, ?)').run(stack, 'en_US', name, 'game')
+      db.prepare('INSERT INTO tooltips VALUES (?, ?, ?, ?)').run(stack, 'en_US', 'plain', JSON.stringify([tip]))
+    }
+    db.close()
+    const img = new DatabaseSync(path.join(tmp.dir, 'images.sqlite'))
+    img.prepare("INSERT INTO icons SELECT 'fluid', 'water', image FROM icons WHERE kind = 'item' AND key = 'minecraft:stone@0'").run()
+    img.close()
+
+    const data = loadPackData(tmp.dir)
+    try {
+      const item = data.items?.get('TConstruct:hatchetHead', 7)
+      assert.deepEqual([item?.name, item?.variants], ['Bronze Axe Head', 1])
+      assert.deepEqual(data.tooltips?.get('TConstruct:hatchetHead', 7), { tip: ['Durability: 350'] })
+      assert.deepEqual(data.tooltips?.search('350').map((h) => [h.id, h.meta]), [['TConstruct:hatchetHead', 7]])
+      // An item with a name of its own keeps it, whatever its stacks are called
+      assert.equal(data.items?.get('bartworks:BioLabParts', 0)?.name, 'Culture')
+      const icons = data.icons!
+      assert.equal(icons.indexOfFluid!('water'), icons.count - 1)
+      assert.equal(icons.indexOfFluid!('lava'), undefined)
+      assert.equal(icons.indexOf('water', 0), undefined)
+    } finally {
+      data.close?.()
+    }
+  })
+
   it('falls back to representative stack icons for NBT-only items without overriding item icons', (t) => {
     const tmp = tmpDir('sqlite-stack-icons-')
     t.onTestFinished(tmp.cleanup)

@@ -1451,8 +1451,8 @@ msgstr "后端没提供这份存储。"
 msgid "The body, written for it to read. Markdown works."
 msgstr "正文，写给它看。可以用 Markdown。"
 
-msgid "The brain does not have this data (packdata/structures.jsonl)."
-msgstr "大脑没有这份资料（packdata/structures.jsonl）。"
+msgid "The brain does not have this data."
+msgstr "大脑没有这份资料。"
 
 msgid "The browser does not recognize this file as an image"
 msgstr "这个文件浏览器认不出是图片"
@@ -1474,6 +1474,9 @@ msgstr "记这条之前最近的 1 次工具调用"
 
 msgid "The last {{n}} tool calls before this was recorded"
 msgstr "记这条之前最近的 {{n}} 次工具调用"
+
+msgid "The local packdata has no guide pages (see \"In-game guide\" in docs/PACKDATA.md)."
+msgstr "本地资料里没有指南的页（见 docs/PACKDATA.md 的“游戏内指南”）。"
 
 msgid "The machine's own description"
 msgstr "机器自己的说明"
@@ -1894,9 +1897,6 @@ msgstr "例如：要在基地里找仓库、机器、工作台的位置时看。
 
 msgid "e.g. base layout"
 msgstr "例如：基地布局"
-
-msgid "guide.jsonl was not exported to the local packdata (see \"In-game guide\" in docs/PACKDATA.md)."
-msgstr "本地资料里的 guide.jsonl 没导出（见 docs/PACKDATA.md 的“游戏内指南”）。"
 
 msgid "ingot, ingotSteel or minecraft:stone/0"
 msgstr "ingot、ingotSteel 或 minecraft:stone/0"

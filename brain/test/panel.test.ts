@@ -1994,6 +1994,19 @@ describe('面板：“现在”页的数据（游戏里的它）', () => {
     assert.equal((await bare.call('GET', '/api/icons/sheet?n=0')).status, 404)
   })
 
+  it("a fluid slot on the open screen carries the fluid's icon when the pictures have one", async (t) => {
+    const { icons } = fixtureIcons(t)
+    const s = await setup(t, {}, { icons: { ...icons, indexOfFluid: (fluid: string) => (fluid === 'water' ? 1 : undefined) } })
+    await s.login()
+    s.game.handlers['screen.look'] = () => ({ open: true, screen: 'Machine', slots: [], controls: [
+      { key: 'tank:0', kind: 'fluid', fluid: 'water', name: 'Water', amount: 5, capacity: 10 },
+      { key: 'tank:1', kind: 'fluid', fluid: 'lava', name: 'Lava', amount: 5, capacity: 10 },
+      { key: 'tank:2', kind: 'fluid', capacity: 10 },
+    ] })
+    const live = (await s.call('GET', '/api/live')).json
+    assert.deepEqual(live.screen.controls.map((c: { fluid: { look?: unknown } }) => c.fluid.look ?? null), [{ icon: 1 }, null, null])
+  })
+
   it('图集在大脑运行期间被重新导出了：不再用旧的行号去指新的图（宁可没图也不能错位）', async (t) => {
     const { icons, dir } = fixtureIcons(t)
     const file = path.join(dir, 'icons', 'icons.json')

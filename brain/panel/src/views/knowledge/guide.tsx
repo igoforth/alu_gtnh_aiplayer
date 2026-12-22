@@ -751,7 +751,7 @@ export function GuidePane({ visit, arg }: { visit: number; arg: string | undefin
     return (
       <Empty
         title={_('This brain has no in-game guide data')}
-        hint={_('guide.jsonl was not exported to the local packdata (see "In-game guide" in docs/PACKDATA.md).')}
+        hint={_('The local packdata has no guide pages (see "In-game guide" in docs/PACKDATA.md).')}
       />
     )
   }

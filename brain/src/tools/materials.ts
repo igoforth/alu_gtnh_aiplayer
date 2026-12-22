@@ -382,7 +382,7 @@ export const totalMaterials: Tool = {
     for (const [n, c] of carved.entries()) {
       const to = { id: c.id.trim(), meta: c.meta ?? 0 }
       const from = { id: c.from.id.trim(), meta: c.from.meta ?? 0 }
-      if (!carving) return fail('There is no chisel data on this brain (carving.jsonl), so a chisel step cannot be checked.')
+      if (!carving) return fail('There is no chisel data on this brain, so a chisel step cannot be checked.')
       const group = carving.between({ ...from, ores: items?.get(from.id, from.meta)?.ores ?? [] }, to)
       if (!group) {
         const groupsOf = (x: { id: string; meta: number }): string => {
