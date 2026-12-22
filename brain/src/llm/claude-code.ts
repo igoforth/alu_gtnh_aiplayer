@@ -175,12 +175,24 @@ export function toolServer(tools: readonly ToolSpec[], closed: AbortSignal): Mcp
 
 /**
  * The environment for Claude Code: ours, minus anything that would bill an API key. Its cache marks are held to one
- * hour because the one promptContent sets is, and the API refuses a longer mark after a shorter one.
+ * hour because the one promptContent sets is, and the API refuses a longer mark after a shorter one; left to itself
+ * Claude Code drops to five minutes once the subscription is past its usage limits.
  */
 export function childEnv(extra: Record<string, string>): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...process.env }
   for (const name of BILLING_ENV) delete env[name]
-  return { ...env, ENABLE_TOOL_SEARCH: 'false', ENABLE_PROMPT_CACHING_1H: '1', ...extra }
+  return {
+    ...env,
+    ENABLE_TOOL_SEARCH: 'false',
+    ENABLE_PROMPT_CACHING_1H: '1',
+    CLAUDE_CODE_PROMPT_CACHE_TTL: '1h',
+    // A reply that does not come as a stream never reaches the assembler, and a tool call in it would wait on the
+    // tool server until the timeout. Let the stream's failure come back as an error the brain retries.
+    CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK: '1',
+    // The brain compacts its own history; a prompt that is too long has to come back as that error.
+    DISABLE_AUTO_COMPACT: '1',
+    ...extra,
+  }
 }
 
 /** An empty directory for the session, so no project instructions or memory from elsewhere load into it. */
@@ -199,6 +211,9 @@ function baseOptions(config: ProviderConfig, abort: AbortController, extraEnv: R
     persistSession: false,
     // Without a title Claude Code sends the whole conversation to a second model, uncached, to name the session.
     title: 'aiplayer',
+    // The prompt is game text. Without this Claude Code reads any file a player names as @/path into the model's
+    // context, and takes a message that starts with / as one of its own commands.
+    verbatimPrompts: true,
     permissionMode: 'dontAsk',
     tools: [],
     abortController: abort,
@@ -213,10 +228,16 @@ function baseOptions(config: ProviderConfig, abort: AbortController, extraEnv: R
   return options
 }
 
-/** Sorts a failure Claude Code reported in words into the brain's error kinds. */
-export function classifyClaudeCodeError(message: string): LlmError {
+/** The subscription's usage window is used up, in the wordings Claude Code has for it. */
+const USAGE_LIMIT_RE = /usage limit|hit your (?:\w+ ){0,3}limit|out of (?:extra )?usage|credit balance/i
+
+/**
+ * Sorts a failure Claude Code reported in words into the brain's error kinds. `detail` (its last stderr lines) is
+ * shown with the error and takes no part in the sorting.
+ */
+export function classifyClaudeCodeError(message: string, detail = ''): LlmError {
   const text = message.trim() || 'Claude Code failed without saying why'
-  const kind: LlmErrorKind = /usage limit|rate.?limit|\b429\b/i.test(text)
+  const kind: LlmErrorKind = USAGE_LIMIT_RE.test(text) || /rate.?limit|\b429\b/i.test(text)
     ? 'rate_limit'
     : /overloaded|\b529\b/i.test(text)
       ? 'overloaded'
@@ -224,12 +245,13 @@ export function classifyClaudeCodeError(message: string): LlmError {
         ? 'context_length'
         : /\/login|log ?in|not logged|oauth|authenticat|unauthori[sz]ed|invalid api key|\b401\b|\b403\b/i.test(text)
           ? 'auth'
-          : /ENOENT|spawn|executable/i.test(text)
+          : /ENOENT|EACCES|executable/i.test(text)
             ? 'bad_request'
             : 'server'
   // The subscription's usage window: trying again within minutes does nothing.
-  const retryable = /usage limit/i.test(text) ? false : undefined
-  return new LlmError(kind, `Claude Code: ${text}`, retryable === undefined ? {} : { retryable })
+  const retryable = USAGE_LIMIT_RE.test(text) ? false : undefined
+  const shown = [text, detail.trim()].filter((t) => t.length > 0).join('\n')
+  return new LlmError(kind, `Claude Code: ${shown}`, retryable === undefined ? {} : { retryable })
 }
 
 function mapStopReason(reason: unknown): StopReason {
@@ -262,6 +284,7 @@ export class MessageAssembler {
       case 'message_start': {
         const message = (event.message ?? {}) as Record<string, unknown>
         this.blocks = []
+        this.stopReason = null
         this.started = true
         this.model = typeof message.model === 'string' ? message.model : ''
         this.usage = (message.usage ?? {}) as Record<string, unknown>
@@ -385,6 +408,10 @@ function createClaudeCodeClient(config: ProviderConfig, deps: AdapterDeps): LlmC
         q = query({ prompt: once(content), options })
         for await (const message of q) {
           checkInit(message, wantsTools)
+          // Claude Code would sit out the usage window itself, for hours; the brain has its own way to wait.
+          if (message.type === 'system' && message.subtype === 'api_retry' && message.usage_limit) {
+            throw new LlmError('rate_limit', `Claude Code: usage limit reached, resets ${new Date(message.usage_limit.resets_at * 1000).toISOString()}`, { retryable: false })
+          }
           if (message.type === 'stream_event' && message.parent_tool_use_id === null) {
             if (assembler.push(message.event as unknown as Record<string, unknown>)) break
           } else if (message.type === 'result') {
@@ -401,7 +428,7 @@ function createClaudeCodeClient(config: ProviderConfig, deps: AdapterDeps): LlmC
         if (timedOut) throw new LlmError('timeout', `Claude Code did not finish within ${Math.round(timeoutMs / 1000)} s`)
         if (req.signal?.aborted) throw new LlmError('aborted', 'the call was stopped')
         if (e instanceof LlmError) throw e
-        throw classifyClaudeCodeError([errorText(e), ...stderr.slice(-3)].join('\n'))
+        throw classifyClaudeCodeError(errorText(e), stderr.slice(-3).join('\n'))
       } finally {
         clearTimeout(timer)
         req.signal?.removeEventListener('abort', onAbort)
@@ -434,7 +461,7 @@ async function listClaudeCodeModels(config: ProviderConfig, deps: AdapterDeps & 
   } catch (e) {
     if (e instanceof LlmError) throw e
     if (abort.signal.aborted) throw new LlmError('timeout', 'Claude Code did not list its models in time')
-    throw classifyClaudeCodeError([errorText(e), ...stderr.slice(-3)].join('\n'))
+    throw classifyClaudeCodeError(errorText(e), stderr.slice(-3).join('\n'))
   } finally {
     clearTimeout(timer)
     deps.signal?.removeEventListener('abort', onAbort)

@@ -73,6 +73,8 @@ describe('Claude Code adapter', () => {
     assert.equal(options.persistSession, false)
     // without one, a second model is sent the whole conversation to name the session
     assert.equal(options.title, 'aiplayer')
+    // without it, a player who writes @/some/file has Claude Code read that file to the model
+    assert.equal(options.verbatimPrompts, true)
     assert.ok(options.mcpServers?.brain)
     assert.deepEqual(prompt[0]!.message.content, [{ type: 'text', text: 'hello' }])
   })
@@ -106,6 +108,34 @@ describe('Claude Code adapter', () => {
     assert.equal(classifyClaudeCodeError('Prompt is too long').kind, 'context_length')
     assert.equal(classifyClaudeCodeError('API Error: 529 Overloaded').kind, 'overloaded')
     assert.equal(classifyClaudeCodeError('API Error: 429 rate limit').retryable, true)
+    for (const text of ["You've hit your session limit · resets 3am", "You've hit your limit", "You're out of extra usage", 'Credit balance is too low']) {
+      const e = classifyClaudeCodeError(text)
+      assert.equal(e.kind, 'rate_limit', text)
+      assert.equal(e.retryable, false, text)
+    }
+    // what Claude Code printed last is shown, and does not decide the kind
+    const crash = classifyClaudeCodeError('spawn claude EAGAIN', 'oauth token refreshed')
+    assert.equal(crash.kind, 'server')
+    assert.equal(crash.retryable, true)
+    assert.match(crash.message, /oauth token refreshed/)
+    assert.equal(classifyClaudeCodeError('spawn claude ENOENT').kind, 'bad_request')
+  })
+
+  it('does not wait out the usage window inside Claude Code', async () => {
+    const waiting = { type: 'system', subtype: 'api_retry', attempt: 1, max_retries: 10, retry_delay_ms: 3_600_000, error_status: 429, error: 'rate_limit', usage_limit: { resets_at: 1_798_000_000 } } as unknown as SDKMessage
+    const q = fakeQuery([init(), waiting, ...toolTurn(['{}'])])
+    await assert.rejects(
+      createClient(CONFIG, { retry: false, claudeQuery: q.fn }).generate({ system: '', tools: [], messages: [{ role: 'user', content: [{ type: 'text', text: 'x' }] }] }),
+      (e: unknown) => e instanceof LlmError && e.kind === 'rate_limit' && !e.retryable,
+    )
+    assert.ok(q.closed())
+  })
+
+  it('keeps Claude Code from falling back, compacting or shortening the cache on its own', () => {
+    const env = childEnv({})
+    assert.equal(env.CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK, '1')
+    assert.equal(env.DISABLE_AUTO_COMPACT, '1')
+    assert.equal(env.CLAUDE_CODE_PROMPT_CACHE_TTL, '1h')
   })
 
   it('replays earlier turns as one block per message, results under their tool names, pictures after their block', () => {
