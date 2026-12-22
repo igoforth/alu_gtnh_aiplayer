@@ -1146,7 +1146,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(blueprint.source, 'default')
     assert.match(blueprint.summary, /schematic/)
     assert.match(blueprint.body, /check_blueprint/)
-    assert.deepEqual(listed.json.limits, { nameMaxChars: 40, summaryMaxChars: 150, bodyMaxChars: 12000, maxUserManuals: 50 })
+    assert.deepEqual(listed.json.limits, { nameMaxChars: 40, summaryMaxChars: 500, bodyMaxChars: 50000, maxUserManuals: 50 })
 
     const created = await s.call('PUT', '/api/manuals', { name: 'base-layout', summary: 'When looking for the storage or machines in the base.', body: 'The storage is around (100,64,200).' })
     assert.equal(created.status, 200)
@@ -1199,9 +1199,9 @@ describe('panel: conversation, AI player, memory', () => {
       assert.equal((await s.call('DELETE', '/api/manuals', { name })).status, 400, `delete "${name}"`)
     }
     assert.equal(fs.readFileSync(path.join(s.tmp.dir, 'config.json'), 'utf8'), config)
-    const tooLong = await s.call('PUT', '/api/manuals', { name: 'base', summary: 'When looking for the storage', body: '长'.repeat(12001) })
+    const tooLong = await s.call('PUT', '/api/manuals', { name: 'base', summary: 'When looking for the storage', body: '长'.repeat(50001) })
     assert.equal(tooLong.status, 400)
-    assert.match(tooLong.json.error.message, /at most 12000/)
+    assert.match(tooLong.json.error.message, /at most 50000/)
     assert.equal((await s.call('PUT', '/api/manuals', { name: 'base', summary: '', body: 'Text' })).status, 400)
     assert.equal((await s.call('PUT', '/api/manuals', { name: 'base', summary: 'When looking for the storage', body: 'Text' }, { origin: 'https://evil.example' })).status, 403)
     assert.equal((await s.call('DELETE', '/api/manuals', { name: 'blueprint' }, { origin: 'https://evil.example' })).status, 403)
@@ -2188,7 +2188,7 @@ describe('panel: the two lines', () => {
     for (const key of ['routine', 'lastRoutine', 'body', 'waitingAnswer', 'lastReport']) assert.equal(key in talk, false, key)
     // Work line: its own model, thinking about step 2, the reason for this turn; the answer it is waiting for and the
     // latest message; the task the body is doing
-    assert.deepEqual([work.model.state, work.model.model, work.model.step, work.turn.steps, work.turn.maxSteps, work.turn.about], ['thinking', 'gpt-x', 2, 1, 16, 'From the talk line (it wrote this sentence): Move the cobblestone into the chest'])
+    assert.deepEqual([work.model.state, work.model.model, work.model.step, work.turn.steps, work.turn.maxSteps, work.turn.about], ['thinking', 'gpt-x', 2, 1, 16, 'From the talk line: Move the cobblestone into the chest'])
     assert.deepEqual([work.waitingAnswer.text, work.lastReport.type, work.lastReport.text], ['Which chest?', 'question', 'Which chest?'])
     assert.equal(typeof work.waitingAnswer.since, 'number')
     assert.deepEqual([work.routine, work.lastRoutine, work.body.online, work.body.task.id, work.body.task.progress], [null, null, true, 't7', { done: 3, total: 8 }])

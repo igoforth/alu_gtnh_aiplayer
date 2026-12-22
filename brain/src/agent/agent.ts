@@ -36,7 +36,7 @@ import { HARD_LIMIT_SHARE, compactHistory, contextTokens, estimateTokens, histor
 import type { CompactResult, ContextGauge, TurnRange } from './compaction.ts'
 import { buildSnapshot, composeArrivals, composeTurnMessage, manualStatusLine, manualsInContext, talkClosing } from './context.ts'
 import type { ActiveWatcherSummary, PendingReminder } from './context.ts'
-import { agoText, clauses, describeEvent, eventLine, isHumanInput, modelCallsText, sentences } from './events.ts'
+import { agoText, clauses, describeEvent, eventHeadline, eventLine, isHumanInput, modelCallsText, sentences } from './events.ts'
 import type { AgentEvent, SaidEvent, WorkerNote } from './events.ts'
 import { RoutineRunner, describeRoutine } from './routine.ts'
 import type { RoutineLimits, RoutineView } from './routine.ts'
@@ -505,6 +505,8 @@ const SELF_CANCELED_KEPT = 200
 const ENDED_SEEN_MAX = 200
 /** How much of a turn's cause is kept in the state (one line). */
 const ABOUT_CHARS = 100
+/** How many characters the log line of a turn's start gives to what set it off. */
+const TURN_LINE_CHARS = 200
 /** How many recent tool calls of a turn are kept for worker_status, and how much of each result. */
 const PEEK_STEPS_KEPT = 8
 const PEEK_RESULT_CHARS = 600
@@ -1452,16 +1454,19 @@ export class Agent {
     })
     const userText = composeTurnMessage(triggers, shownBackground, stateText, startedAt, talk ? talkClosing(triggers) : undefined, changes)
     const turnMessages: Message[] = [{ role: 'user', content: [{ type: 'text', text: userText }] }]
+    // One event gets the whole line; several share it
+    const room = Math.max(60, Math.floor(TURN_LINE_CHARS / Math.max(1, triggers.length)))
+    const events = triggers.map((e) => eventHeadline(e, room)).join(_('; '))
     this.log.add({
       kind: 'turn',
       turn: turnId,
       text: modelName
-        ? _('Turn {{turn}} started ({{model}}): {{events}}', { turn: turnId, model: modelName, events: triggers.map((e) => firstLine(describeEvent(e), 40)).join(_('; ')) })
-        : _('Turn {{turn}} started: {{events}}', { turn: turnId, events: triggers.map((e) => firstLine(describeEvent(e), 40)).join(_('; ')) }),
+        ? _('Turn {{turn}} started ({{model}}): {{events}}', { turn: turnId, model: modelName, events })
+        : _('Turn {{turn}} started: {{events}}', { turn: turnId, events }),
       detail: userText,
     })
     this.turnTrace = { turn: turnId, instruction: triggers.map((e) => eventLine(e, startedAt)).join('\n'), calls: [], tasks: new Map() }
-    this.turnNow = { id: turnId, startedAt, steps: 0, maxSteps: settings.maxSteps, about: firstLine(triggers[0] ? describeEvent(triggers[0]) : '', ABOUT_CHARS) }
+    this.turnNow = { id: turnId, startedAt, steps: 0, maxSteps: settings.maxSteps, about: triggers[0] ? eventHeadline(triggers[0], ABOUT_CHARS) : '' }
     for (const ev of triggers) if (ev.type === 'task_ended' || ev.type === 'task_started') this.traceTask(ev.task)
 
     // The tool list depends on the line and on this turn's model: tools that show images go only to models that can

@@ -18,12 +18,12 @@ import type { Language, Vars } from '../i18n/index.ts'
 import { ensureDir, writeFileAtomic } from './files.ts'
 
 export const MANUAL_NAME_MAX_CHARS = 40
-export const MANUAL_SUMMARY_MAX_CHARS = 150
+export const MANUAL_SUMMARY_MAX_CHARS = 500
 /**
  * A manual is given to the model whole (the "size limit for a single tool result" doesn't cut it), so the body needs
- * a limit of its own.
+ * a limit of its own. The longest shipped manual fits with room to spare, so that the owner can save an edited copy.
  */
-export const MANUAL_BODY_MAX_CHARS = 12_000
+export const MANUAL_BODY_MAX_CHARS = 50_000
 export const USER_MANUALS_MAX = 50
 /**
  * Manuals it wrote itself (writing down a method the owner taught it): at most this many, each body at most this many

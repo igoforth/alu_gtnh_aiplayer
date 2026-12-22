@@ -236,7 +236,7 @@ describe("a turn of the agent's decisions", () => {
     await waitFor('the tool is running', () => finishTool !== undefined)
     const acting = h.agent.state()
     const turn = acting.turn!.id
-    assert.deepEqual([acting.model.state, acting.model.turn, acting.model.step, acting.turn!.steps, acting.turn!.maxSteps, acting.turn!.about], ['tools', turn, 1, 1, 16, 'From the talk line (it wrote this sentence): Go to the storage'])
+    assert.deepEqual([acting.model.state, acting.model.turn, acting.model.step, acting.turn!.steps, acting.turn!.maxSteps, acting.turn!.about], ['tools', turn, 1, 1, 16, 'From the talk line: Go to the storage'])
     // The work line is busy while the talk line is idle: each line has a state of its own
     assert.equal(h.agent.state('talk').model.state, 'idle')
 

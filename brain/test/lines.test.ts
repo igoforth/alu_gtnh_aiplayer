@@ -1092,11 +1092,11 @@ describe('the owner asks "what are you doing"', () => {
     h.agent.handleEvent(chat('Steve', 'Alu and now?'))
     await waitFor('the talk line answered', () => h.game.said.length === 2)
     // The line that is visible without calling a tool
-    assert.match(h.talk.lastUserText(2), new RegExp(`Work line: busy\\. Turn ${turn} \\(started \\d+ s ago, because of: From the talk line \\(it wrote this sentence\\): Move the cobblestone into the chest\\); 1 step thought through, now thinking about step 2\\.`))
+    assert.match(h.talk.lastUserText(2), new RegExp(`Work line: busy\\. Turn ${turn} \\(started \\d+ s ago, because of: From the talk line: Move the cobblestone into the chest\\); 1 step thought through, now thinking about step 2\\.`))
     // The details
     const detail = h.talk.requests[3]!.messages.at(-1)!.content.find((p) => p.type === 'tool_result')!
     const text = detail.type === 'tool_result' ? detail.content : ''
-    assert.match(text, new RegExp(`^Worker: busy\\. Turn ${turn}, started \\d+ s ago; 1 of at most 16 steps done, now thinking about step 2 for \\d+ s\\.\\nWhat started the turn: From the talk line \\(it wrote this sentence\\): Move the cobblestone into the chest\\nIts last 1 tool call\\(s\\) this turn:\\n- step 1: get_status \\{\\} → Alu: online in overworld`))
+    assert.match(text, new RegExp(`^Worker: busy\\. Turn ${turn}, started \\d+ s ago; 1 of at most 16 steps done, now thinking about step 2 for \\d+ s\\.\\nWhat started the turn: From the talk line: Move the cobblestone into the chest\\nIts last 1 tool call\\(s\\) this turn:\\n- step 1: get_status \\{\\} → Alu: online in overworld`))
     assert.match(text, /\nBody: on task t7 haul \[running\] 3\/8\.\nQueued: t8 craft\.\nRoutine: none\.$/)
     assert.deepEqual(h.game.said, ['Nothing right now', 'Hauling cobblestone, 3/8 so far'])
     thinking.answer(reply(''))

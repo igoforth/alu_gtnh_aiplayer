@@ -1079,9 +1079,9 @@ it("end to end: each line has its own model, and the owner only switches the wor
   // The entry shows the beginning of what started the turn, and its detail all of it
   const turnStart = (agent: string, re: RegExp, all: RegExp) => assert.ok(entries.some((e) => e.kind === 'turn' && e.agent === agent && re.test(e.text) && all.test(e.detail ?? '')), `${agent} ${re} ${all}\n${log.join('\n')}`)
   turnStart('talk', /^Turn \d+ started \(talk \/ talk-e2e\): Steve whispers to you: Are you there/, /Steve whispers to you: Are you there/)
-  turnStart('work', /^Turn \d+ started \(Mock API \/ gpt-fast\): From the talk line \(it wrote this senten…$/, /From the talk line \(it wrote this sentence\): Are you there/)
-  turnStart('work', /^Turn \d+ started \(Mock API \/ Thinking\): From the talk line \(it wrote this senten…$/, /From the talk line \(it wrote this sentence\): Still there\?/)
-  turnStart('talk', /^Turn \d+ started \(talk \/ talk-e2e\): The work line has stopped \(no task of it…$/, /The work line has stopped \(no task of its own on the body, no routine running\); it left this: Yes, still here/)
+  turnStart('work', /^Turn \d+ started \(Mock API \/ gpt-fast\): From the talk line: Are you there[^\n]*$/, /From the talk line \(it wrote this sentence\): Are you there/)
+  turnStart('work', /^Turn \d+ started \(Mock API \/ Thinking\): From the talk line: Still there\?$/, /From the talk line \(it wrote this sentence\): Still there\?/)
+  turnStart('talk', /^Turn \d+ started \(talk \/ talk-e2e\): From the work line: Yes, still here/, /The work line has stopped \(no task of its own on the body, no routine running\); it left this: Yes, still here/)
   assert.ok(log.includes("The work line's model was switched to Mock API / Thinking on the panel; it takes effect from the next turn."))
 
   // 5. When adding a model, the API can be asked which ones it has: with the key that is stored
@@ -2179,7 +2179,7 @@ it('end to end: the data the panel gets: while the model is thinking the state s
 
   // 1. The work line's model is thinking: which turn, which step, since when, and why this turn was started
   const thinking = await until('the model thinking', (a) => a.model.state === 'thinking')
-  assert.deepEqual([thinking.model.step, thinking.model.purpose, thinking.turn.steps, thinking.turn.maxSteps, thinking.turn.about], [1, 'turn', 0, 60, 'From the talk line (it wrote this sentence): Take a walk over there'])
+  assert.deepEqual([thinking.model.step, thinking.model.purpose, thinking.turn.steps, thinking.turn.maxSteps, thinking.turn.about], [1, 'turn', 0, 60, 'From the talk line: Take a walk over there'])
   assert.equal(thinking.model.turn, thinking.turn.id)
   assert.ok(Math.abs(Date.now() - thinking.model.since) < 5000, JSON.stringify(thinking.model))
 

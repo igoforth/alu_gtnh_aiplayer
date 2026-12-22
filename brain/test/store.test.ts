@@ -376,9 +376,8 @@ describe('manuals', () => {
     return { tmp, defaults, mine, store: new ManualStore(defaults, mine) }
   }
 
-  it('The default manuals shipped with the code, in Chinese: all those required are there, the first line of each is "when to read", and the text is within the limit', (t) => {
-    // The limit is meant for the Chinese texts
-    setFallbackLanguage('zho')
+  for (const lang of ['zho', 'eng'] as const) it(`The default manuals shipped with the code (${lang}): all those required are there, the first line of each is "when to read", and an edited copy of each can be saved`, (t) => {
+    setFallbackLanguage(lang)
     t.onTestFinished(() => setFallbackLanguage('eng'))
     const shipped = new ManualStore(DEFAULT_MANUALS_DIR, path.join(DEFAULT_MANUALS_DIR, 'no-such-user-dir')).list()
     const names = shipped.map((m) => m.name)
@@ -388,6 +387,9 @@ describe('manuals', () => {
       assert.ok(m.summary.length >= 8 && m.summary.length <= MANUAL_SUMMARY_MAX_CHARS, `${m.name} starts with a one-line "when to read": ${m.summary}`)
       assert.equal(m.summary.startsWith('#'), false, `${m.name}: the first line is a sentence, not a heading`)
       assert.ok(m.body.length > 100 && m.body.length <= MANUAL_BODY_MAX_CHARS, `${m.name} body is ${m.body.length} chars`)
+      const mine = setup(t).store
+      mine.save({ name: m.name, summary: m.summary, body: `${m.body}\n${'x'.repeat(2000)}` })
+      assert.equal(mine.get(m.name)?.source, 'user')
     }
   })
 

@@ -6,6 +6,7 @@ import { N_, _, t } from '../i18n/agent.ts'
 import { jobLabel } from '../store/squad.ts'
 import type { SquadMessageKind } from '../store/squad.ts'
 import { compactJson, nameOf, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
+import { firstLine } from '../util.ts'
 
 export type AgentEvent =
   /**
@@ -384,6 +385,14 @@ export function describeEvent(ev: AgentEvent): string {
     case 'helper':
       return helperText(ev)
   }
+}
+
+/** What a log line has room for: for a message from the other line only what it says, not the words around it. */
+export function eventHeadline(ev: AgentEvent, max: number): string {
+  if (ev.type === 'told') return firstLine(_('From the talk line: {{text}}', { text: ev.text }), max)
+  if (ev.type === 'worker') return firstLine(_('From the work line: {{text}}', { text: ev.text }), max)
+  if (ev.type === 'todo') return firstLine(_('Still open: {{items}}', { items: [...(ev.jobs ?? []), ...ev.open].map((i) => `#${i.id} ${i.text}`).join(_('; ')) }), max)
+  return firstLine(describeEvent(ev), max)
 }
 
 /** The reminder to a member that has stopped with jobs still open; its own to-do items, if any, go along in one line. */

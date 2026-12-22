@@ -93,14 +93,14 @@ describe('manuals in English', () => {
     setFallbackLanguage('eng')
     const tooLong = (() => {
       try {
-        store.save({ name: 'base', summary: 'when looking for storage', body: 'x'.repeat(12_001) })
+        store.save({ name: 'base', summary: 'when looking for storage', body: 'x'.repeat(50_001) })
       } catch (e) {
         return e
       }
     })()
     assert.ok(tooLong instanceof ManualError)
-    assert.equal(tooLong.message, 'The text of the manual is 12001 characters; it can be at most 12000. If it is too long, split it into several manuals')
-    assert.equal(translator('server', 'zho')(tooLong.key, tooLong.vars), '手册正文有 12001 个字符，最长 12000。太长就拆成几本')
+    assert.equal(tooLong.message, 'The text of the manual is 50001 characters; it can be at most 50000. If it is too long, split it into several manuals')
+    assert.equal(translator('server', 'zho')(tooLong.key, tooLong.vars), '手册正文有 50001 个字符，最长 50000。太长就拆成几本')
     assert.throws(() => store.save({ name: 'has space', summary: 's', body: 'b' }), /^ManualError: A manual name can only have letters, digits, Chinese characters/)
     assert.throws(() => store.remove('../config'), /^ManualError: Invalid manual name$/)
 
