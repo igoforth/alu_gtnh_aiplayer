@@ -329,7 +329,7 @@ msgstr ""
 #: panel/src/lib/markdown.ts:479
 #: panel/src/views/chat/items.tsx:585
 #: panel/src/views/knowledge/feedback.tsx:184
-#: panel/src/views/now/work.tsx:598
+#: panel/src/views/now/work.tsx:596
 msgid "; "
 msgstr ""
 
@@ -339,7 +339,7 @@ msgid "A .schematic file exported by Schematica, at most {{max}}. Once it is upl
 msgstr ""
 
 #: panel/src/views/settings/models.tsx:131
-msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area on the left."
+msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
 msgstr ""
 
 #: panel/src/shell/side.tsx:206
@@ -448,11 +448,11 @@ msgstr ""
 msgid "Address"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:167
+#: panel/src/views/chat/page.tsx:172
 msgid "Adds every turn: each model step, the tools it called, runs of the programs it wrote, and errors"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:169
+#: panel/src/views/chat/page.tsx:174
 msgid "Adds game events (system messages, tasks starting…) and all the notes"
 msgstr ""
 
@@ -601,11 +601,11 @@ msgstr ""
 msgid "Back"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:195
+#: panel/src/views/chat/page.tsx:200
 msgid "Back to latest"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:195
+#: panel/src/views/chat/page.tsx:200
 msgid "Back to latest (new entries)"
 msgstr ""
 
@@ -806,6 +806,8 @@ msgstr ""
 msgid "Cannot do"
 msgstr ""
 
+#: panel/src/shell/bar.tsx:27
+#: panel/src/shell/bar.tsx:30
 #: panel/src/shell/side.tsx:101
 msgid "Cannot reach the brain"
 msgstr ""
@@ -860,7 +862,7 @@ msgid "Changed by you"
 msgstr ""
 
 #: panel/src/shell/route.ts:9
-#: panel/src/views/chat/page.tsx:159
+#: panel/src/views/chat/page.tsx:164
 msgid "Chat"
 msgstr ""
 
@@ -947,11 +949,11 @@ msgstr ""
 msgid "Collapse"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:178
+#: panel/src/views/chat/page.tsx:183
 msgid "Collapse all"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:177
+#: panel/src/views/chat/page.tsx:182
 msgid "Collapse every turn that is open"
 msgstr ""
 
@@ -976,7 +978,7 @@ msgid "Compact the history above (tokens)"
 msgstr ""
 
 #. Keep the placeholders: {{k}} {{n}}
-#: panel/src/components/watchers.tsx:104
+#: panel/src/components/watchers.tsx:100
 msgid "Confirming ({{k}}/{{n}})"
 msgstr ""
 
@@ -1001,7 +1003,7 @@ msgstr ""
 msgid "Connecting to the game"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:126
+#: panel/src/views/chat/page.tsx:127
 msgid "Connecting…"
 msgstr ""
 
@@ -1051,7 +1053,7 @@ msgstr ""
 msgid "Controls on the interface"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:186
+#: panel/src/views/chat/page.tsx:191
 msgid "Conversation and activity log"
 msgstr ""
 
@@ -1109,7 +1111,7 @@ msgid "Could not get the list of schematics: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: panel/src/views/chat/page.tsx:132
+#: panel/src/views/chat/page.tsx:133
 msgid "Could not load earlier entries: {{error}}"
 msgstr ""
 
@@ -1367,7 +1369,7 @@ msgstr ""
 msgid "Dimension {{dim}}"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:95
+#: panel/src/components/watchers.tsx:91
 msgid "Disabled"
 msgstr ""
 
@@ -1573,7 +1575,7 @@ msgstr ""
 msgid "Every step is also on the Chat page (marked \"Helper {{id}}\")."
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:169
+#: panel/src/views/chat/page.tsx:174
 msgid "Everything"
 msgstr ""
 
@@ -1948,6 +1950,7 @@ msgstr ""
 msgid "Game not configured yet"
 msgstr ""
 
+#: panel/src/shell/bar.tsx:31
 #: panel/src/shell/side.tsx:109
 msgid "Game not connected"
 msgstr ""
@@ -1965,7 +1968,7 @@ msgstr ""
 msgid "Gets hungry"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:210
+#: panel/src/views/chat/page.tsx:215
 #: panel/src/views/now/activity.tsx:176
 msgid "Give it an instruction"
 msgstr ""
@@ -2136,6 +2139,10 @@ msgstr ""
 msgid "Hide materials"
 msgstr ""
 
+#: panel/src/shell/bar.tsx:67
+msgid "Hide the full status"
+msgstr ""
+
 #: panel/src/views/settings/page.tsx:30
 msgid "History and reminders"
 msgstr ""
@@ -2186,7 +2193,7 @@ msgstr ""
 msgid "How it ended"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:173
+#: panel/src/views/chat/page.tsx:178
 msgid "How much to show"
 msgstr ""
 
@@ -2220,6 +2227,7 @@ msgid "Identity and who it listens to"
 msgstr ""
 
 #: panel/src/lib/status.ts:89
+#: panel/src/shell/bar.tsx:43
 #: panel/src/views/now/work.tsx:143
 msgid "Idle"
 msgstr ""
@@ -2571,7 +2579,7 @@ msgid "Last call"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: panel/src/components/watchers.tsx:145
+#: panel/src/components/watchers.tsx:146
 msgid "Last error: {{error}}"
 msgstr ""
 
@@ -2635,11 +2643,11 @@ msgstr ""
 msgid "Listens to people, replies and looks things up; does not operate the body"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:126
+#: panel/src/views/chat/page.tsx:127
 msgid "Live updates dropped, reconnecting…"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:128
+#: panel/src/views/chat/page.tsx:129
 msgid "Loading earlier entries…"
 msgstr ""
 
@@ -2676,7 +2684,7 @@ msgstr ""
 msgid "Log in"
 msgstr ""
 
-#: panel/src/shell/app.tsx:101
+#: panel/src/shell/app.tsx:88
 msgid "Log out"
 msgstr ""
 
@@ -2774,7 +2782,7 @@ msgstr ""
 msgid "Marked as not handled"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:101
+#: panel/src/components/watchers.tsx:97
 msgid "Matched"
 msgstr ""
 
@@ -2825,6 +2833,11 @@ msgstr ""
 
 #: panel/src/views/settings/player.tsx:345
 msgid "Mentioning any of these in chat also counts as calling it."
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: panel/src/views/chat/page.tsx:214
+msgid "Message {{name}}"
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:739
@@ -3072,6 +3085,7 @@ msgid "No production analyses yet"
 msgstr ""
 
 #. Keep the placeholders: {{time}}
+#: panel/src/shell/bar.tsx:40
 #: panel/src/shell/side.tsx:330
 msgid "No progress for {{time}}"
 msgstr ""
@@ -3211,6 +3225,7 @@ msgstr ""
 msgid "Not handled yet"
 msgstr ""
 
+#: panel/src/shell/bar.tsx:36
 #: panel/src/shell/side.tsx:145
 msgid "Not online"
 msgstr ""
@@ -3307,7 +3322,7 @@ msgstr ""
 msgid "Nothing is running right now"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:190
+#: panel/src/views/chat/page.tsx:195
 msgid "Nothing logged yet"
 msgstr ""
 
@@ -3366,6 +3381,7 @@ msgstr ""
 msgid "Off"
 msgstr ""
 
+#: panel/src/shell/bar.tsx:36
 #: panel/src/views/settings/player.tsx:131
 msgid "Offline"
 msgstr ""
@@ -3428,7 +3444,7 @@ msgstr ""
 msgid "Only for which material"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:228
+#: panel/src/views/chat/page.tsx:156
 msgid "Only it sees what you send here; it does not show up in the game chat. Its words are above, each marked with where it said them: public chat (everyone in the game sees it), whisper → someone, or panel only (only you see it)."
 msgstr ""
 
@@ -3556,7 +3572,7 @@ msgstr ""
 msgid "Owners"
 msgstr ""
 
-#: panel/src/shell/app.tsx:71
+#: panel/src/shell/app.tsx:100
 msgid "Pages"
 msgstr ""
 
@@ -3634,7 +3650,7 @@ msgstr ""
 msgid "Players online"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:166
+#: panel/src/views/chat/page.tsx:171
 msgid "Plus the model's decisions"
 msgstr ""
 
@@ -4107,7 +4123,7 @@ msgstr ""
 msgid "Say something to it (only it sees this; it stays out of the game chat)"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:191
+#: panel/src/views/chat/page.tsx:196
 msgid "Say something to it below, or call its name in the game."
 msgstr ""
 
@@ -4115,7 +4131,7 @@ msgstr ""
 msgid "Say something to it, or call its name in the game."
 msgstr ""
 
-#: panel/src/components/watchers.tsx:100
+#: panel/src/components/watchers.tsx:96
 msgid "Scheduled"
 msgstr ""
 
@@ -4186,7 +4202,7 @@ msgstr ""
 msgid "Sees pictures"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:224
+#: panel/src/views/chat/page.tsx:229
 #: panel/src/views/now/activity.tsx:181
 msgid "Send"
 msgstr ""
@@ -4257,7 +4273,7 @@ msgstr ""
 msgid "Shortages"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:149
+#: panel/src/views/chat/page.tsx:150
 msgid "Show earlier"
 msgstr ""
 
@@ -4271,6 +4287,10 @@ msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:218
 msgid "Show the default content (before your changes)"
+msgstr ""
+
+#: panel/src/shell/bar.tsx:67
+msgid "Show the full status"
 msgstr ""
 
 #: src/render/viewer3d.js:376
@@ -4380,6 +4400,10 @@ msgstr ""
 
 #: panel/src/views/now/helpers.tsx:214
 msgid "Stop"
+msgstr ""
+
+#: panel/src/shell/side.tsx:485
+msgid "Stop all"
 msgstr ""
 
 #: panel/src/shell/side.tsx:485
@@ -4540,16 +4564,16 @@ msgstr ""
 msgid "Talk line: max model calls per turn"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:163
+#: panel/src/views/chat/page.tsx:168
 msgid "Talk only"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:156
+#: panel/src/views/chat/page.tsx:161
 msgid "Talk to it directly as the owner. Enter sends, Shift+Enter starts a new line"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/chat/page.tsx:155
+#: panel/src/views/chat/page.tsx:160
 msgid "Talk to {{name}} directly as the owner. Enter sends, Shift+Enter starts a new line"
 msgstr ""
 
@@ -4610,7 +4634,7 @@ msgstr ""
 msgid "Text the model wrote. Only what it says with say reaches the game chat"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:145
+#: panel/src/views/chat/page.tsx:146
 msgid "That's the start: older entries have expired and been deleted (they are kept for 14 days)."
 msgstr ""
 
@@ -4618,7 +4642,7 @@ msgstr ""
 msgid "The #number before each recipe when it looks up methods (as find_recipes gives it). Numbers change when the recipe book is re-exported; what is recorded is what the recipe looks like."
 msgstr ""
 
-#: panel/src/shell/app.tsx:67
+#: panel/src/shell/app.tsx:94
 msgid "The AI player's status and navigation"
 msgstr ""
 
@@ -4726,7 +4750,7 @@ msgid "The host it connects to is {{host}}; it can only be changed in config.jso
 msgstr ""
 
 #. Keep the placeholders: {{books}} {{pages}}
-#: panel/src/views/knowledge/guide.tsx:761
+#: panel/src/views/knowledge/guide.tsx:758
 msgid "The in-game guide bundled with the modpack (the book a player opens with G in the game): {{books}}, {{pages}}. This is the text the brain renders it into, the same as what it reads with read_guide: items are written as \"name [id]\", and pictures, recipe boxes and 3D scenes are one sentence of description each."
 msgstr ""
 
@@ -4747,7 +4771,7 @@ msgstr ""
 msgid "The line that operates the body: tasks and routines belong to it"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:754
+#: panel/src/views/knowledge/guide.tsx:752
 msgid "The local packdata has no guide pages (see \"In-game guide\" in docs/PACKDATA.md)."
 msgstr ""
 
@@ -4884,7 +4908,7 @@ msgid "The talk line only talks and looks things up, so its turns are short anyw
 msgstr ""
 
 #: panel/src/views/settings/models.tsx:128
-msgid "The talk line should answer fast and the work line should think deeply: pick a model for each, or the same one for both. A change applies from the next turn, with no restart. You can also switch on the cards in the status area on the left."
+msgid "The talk line should answer fast and the work line should think deeply: pick a model for each, or the same one for both. A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
 msgstr ""
 
 #. Keep the placeholders: {{time}}
@@ -4986,7 +5010,7 @@ msgstr ""
 msgid "This brain has no base methods"
 msgstr ""
 
-#: panel/src/views/knowledge/guide.tsx:753
+#: panel/src/views/knowledge/guide.tsx:752
 msgid "This brain has no in-game guide data"
 msgstr ""
 
@@ -5027,7 +5051,7 @@ msgstr ""
 msgid "This is stuck waiting on someone or something"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:141
+#: panel/src/views/chat/page.tsx:142
 msgid "This is the earliest entry the brain keeps in memory; this version of the brain cannot page back through the log files."
 msgstr ""
 
@@ -5228,7 +5252,7 @@ msgstr ""
 msgid "Triple plate"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:134
+#: panel/src/views/chat/page.tsx:135
 #: panel/src/views/chat/tools.tsx:326
 msgid "Try again"
 msgstr ""
@@ -5260,16 +5284,16 @@ msgstr ""
 msgid "Turn {{turn}}"
 msgstr ""
 
-#: panel/src/shell/app.tsx:43
+#: panel/src/shell/app.tsx:47
 msgid "Unfinished items on the todo list (not started, or waiting on someone)"
 msgstr ""
 
 #. Keep the placeholders: {{open}} {{waiting}}
-#: panel/src/shell/app.tsx:42
+#: panel/src/shell/app.tsx:46
 msgid "Unfinished on the todo list: {{open}} not started, {{waiting}} waiting on someone"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:102
+#: panel/src/components/watchers.tsx:98
 #: panel/src/lib/game.ts:17
 msgid "Unknown"
 msgstr ""
@@ -5282,7 +5306,7 @@ msgstr ""
 msgid "Unmet targets / shortage records"
 msgstr ""
 
-#: panel/src/shell/app.tsx:53
+#: panel/src/shell/app.tsx:57
 msgid "Unread entries in the feedback book"
 msgstr ""
 
@@ -5320,7 +5344,7 @@ msgstr ""
 msgid "Updated {{when}}"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:126
+#: panel/src/views/chat/page.tsx:127
 msgid "Updating live"
 msgstr ""
 
@@ -5450,6 +5474,7 @@ msgstr ""
 msgid "Waiting for"
 msgstr ""
 
+#: panel/src/shell/bar.tsx:29
 #: panel/src/shell/side.tsx:359
 msgid "Waiting for an answer"
 msgstr ""
@@ -5531,7 +5556,7 @@ msgstr ""
 msgid "Watchers ({{count}})"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:106
+#: panel/src/components/watchers.tsx:102
 msgid "Watching"
 msgstr ""
 
@@ -5585,7 +5610,7 @@ msgstr ""
 msgid "What it wishes it had"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:163
+#: panel/src/views/chat/page.tsx:168
 msgid "What players said, what it said, and what you said on the panel"
 msgstr ""
 
@@ -5606,11 +5631,11 @@ msgstr ""
 msgid "What to take ready-made"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:183
+#: panel/src/views/chat/page.tsx:188
 msgid "What was done"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:182
+#: panel/src/views/chat/page.tsx:187
 msgid "What was said"
 msgstr ""
 
@@ -5762,6 +5787,10 @@ msgstr ""
 #. Keep the placeholders: {{name}}
 #: panel/src/views/settings/player.tsx:429
 msgid "Who it is, how it talks, its boundaries. The work line does not talk to players and has no use for this part. How to do each kind of job goes in “Knowledge → Manuals”. {{name}} in the prompt is replaced with its name."
+msgstr ""
+
+#: panel/src/views/chat/page.tsx:234
+msgid "Who sees what you send?"
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:950
@@ -5947,11 +5976,11 @@ msgstr ""
 msgid "and more, {{n}} in all"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:79
+#: panel/src/components/watchers.tsx:75
 msgid "any fluid"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:83
+#: panel/src/components/watchers.tsx:79
 msgid "any player"
 msgstr ""
 
@@ -5979,7 +6008,7 @@ msgid "canceled {{n}} tasks"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: panel/src/views/now/work.tsx:597
+#: panel/src/views/now/work.tsx:595
 msgid "cannot see the body ({{error}})"
 msgstr ""
 
@@ -5994,7 +6023,7 @@ msgid "checked it off {{when}}"
 msgstr ""
 
 #. Keep the placeholders: {{time}}
-#: panel/src/components/watchers.tsx:116
+#: panel/src/components/watchers.tsx:112
 msgid "checked {{time}}"
 msgstr ""
 
@@ -6019,12 +6048,12 @@ msgstr ""
 msgid "e.g. base layout"
 msgstr ""
 
-#: panel/src/components/watchers.tsx:114
+#: panel/src/components/watchers.tsx:110
 msgid "edge"
 msgstr ""
 
 #. Keep the placeholders: {{d}}
-#: panel/src/components/watchers.tsx:114
+#: panel/src/components/watchers.tsx:110
 msgid "edge · cooldown {{d}}"
 msgstr ""
 
@@ -6037,12 +6066,12 @@ msgid "errors"
 msgstr ""
 
 #. Keep the placeholders: {{interval}}
-#: panel/src/components/watchers.tsx:112
+#: panel/src/components/watchers.tsx:108
 msgid "every {{interval}}"
 msgstr ""
 
 #. Keep the placeholders: {{time}}
-#: panel/src/components/watchers.tsx:118
+#: panel/src/components/watchers.tsx:114
 msgid "expires {{time}}"
 msgstr ""
 
@@ -6051,14 +6080,14 @@ msgid "finished"
 msgstr ""
 
 #. Keep the placeholders: {{time}}
-#: panel/src/components/watchers.tsx:117
+#: panel/src/components/watchers.tsx:113
 msgid "fired {{time}}"
 msgstr ""
 
 #: panel/src/shell/side.tsx:496
 #: panel/src/views/now/work.tsx:300
 #: panel/src/views/now/work.tsx:383
-#: panel/src/views/now/work.tsx:605
+#: panel/src/views/now/work.tsx:603
 #: panel/src/views/settings/compact.tsx:85
 msgid "for"
 msgstr ""
@@ -6112,7 +6141,8 @@ msgstr ""
 msgid "interrupted the step it was thinking about"
 msgstr ""
 
-#: panel/src/views/chat/page.tsx:155
+#: panel/src/views/chat/page.tsx:160
+#: panel/src/views/chat/page.tsx:214
 msgid "it"
 msgstr ""
 
@@ -6137,7 +6167,7 @@ msgstr ""
 msgid "no errors"
 msgstr ""
 
-#: panel/src/views/now/work.tsx:595
+#: panel/src/views/now/work.tsx:593
 msgid "no routine running"
 msgstr ""
 
@@ -6219,7 +6249,7 @@ msgstr ""
 msgid "tasks"
 msgstr ""
 
-#: panel/src/views/now/work.tsx:597
+#: panel/src/views/now/work.tsx:595
 msgid "the body has no task"
 msgstr ""
 
@@ -6347,7 +6377,7 @@ msgid "{{count}} active"
 msgstr ""
 
 #. Keep the placeholders: {{count}}
-#: panel/src/views/now/work.tsx:571
+#: panel/src/views/now/work.tsx:570
 msgid "{{count}} disabled"
 msgstr ""
 
@@ -6409,7 +6439,7 @@ msgid "{{facts}}, {{kinds}}. Saved {{when}}."
 msgstr ""
 
 #. Keep the placeholders: {{facts}}
-#: panel/src/views/now/work.tsx:623
+#: panel/src/views/now/work.tsx:621
 msgid "{{facts}}."
 msgstr ""
 
@@ -6419,7 +6449,7 @@ msgid "{{first}}–{{last}} of {{total}}"
 msgstr ""
 
 #. Keep the placeholders: {{fluid}} {{mb}} {{op}} {{pos}}
-#: panel/src/components/watchers.tsx:80
+#: panel/src/components/watchers.tsx:76
 msgid "{{fluid}} {{op}} {{mb}} mB at {{pos}}"
 msgstr ""
 
@@ -6470,7 +6500,7 @@ msgid "{{items}}, etc. ({{n}} in all)"
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{item}} {{op}} {{where}}
-#: panel/src/components/watchers.tsx:76
+#: panel/src/components/watchers.tsx:72
 msgid "{{item}} {{op}} {{count}} at {{where}}"
 msgstr ""
 
@@ -6750,7 +6780,7 @@ msgid "{{n}} entries no longer match"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: panel/src/components/watchers.tsx:119
+#: panel/src/components/watchers.tsx:115
 msgid "{{n}} error(s)"
 msgstr ""
 
@@ -6928,7 +6958,7 @@ msgid "{{percent}}% full"
 msgstr ""
 
 #. Keep the placeholders: {{pos}} {{r}}
-#: panel/src/components/watchers.tsx:75
+#: panel/src/components/watchers.tsx:71
 msgid "{{pos}} (r={{r}})"
 msgstr ""
 
@@ -7145,12 +7175,12 @@ msgid "{{what}} taken ready-made"
 msgstr ""
 
 #. Keep the placeholders: {{pos}} {{r}} {{who}}
-#: panel/src/components/watchers.tsx:86
+#: panel/src/components/watchers.tsx:82
 msgid "{{who}} leaves {{r}} blocks of {{pos}}"
 msgstr ""
 
 #. Keep the placeholders: {{pos}} {{r}} {{who}}
-#: panel/src/components/watchers.tsx:87
+#: panel/src/components/watchers.tsx:83
 msgid "{{who}} within {{r}} blocks of {{pos}}"
 msgstr ""
 

@@ -438,7 +438,7 @@ function LineCard({ agent, ownsBody, alone, s }: { agent: AgentView; ownsBody: b
   )
 }
 
-function StopAll({ s }: { s: PanelState }) {
+export function StopAll({ s, short = false }: { s: PanelState; short?: boolean }) {
   const { _ } = useTranslation()
   const agents = s.status?.agents ?? []
   // Brains with the stop-everything endpoint can interrupt the step being thought about too; others only routines and tasks
@@ -482,7 +482,7 @@ function StopAll({ s }: { s: PanelState }) {
         void refresh()
       }}
     >
-      {_('Stop everything')}
+      {short ? _('Stop all') : _('Stop everything')}
     </ActButton>
   )
 }
@@ -503,8 +503,8 @@ function LostBanner({ lostAt }: { lostAt: number }) {
   )
 }
 
-/** The player card and the lines: the top of the side bar. */
-export function SideStatus() {
+/** The player card and the lines: the top of the side bar. In the narrow screen's sheet, "Stop" is on the bar above it. */
+export function SideStatus({ sheet = false }: { sheet?: boolean }) {
   const { _ } = useTranslation()
   const s = usePanel()
   const agents = s.status?.agents ?? []
@@ -516,7 +516,7 @@ export function SideStatus() {
       <PlayerCard s={s} />
       <div className="lines-head">
         <span className="side-label">{agents.length > 1 ? _('Both lines') : _('What it is doing')}</span>
-        <StopAll s={s} />
+        {sheet ? null : <StopAll s={s} />}
       </div>
       {agents.length === 0 ? (
         <p className="muted pad">{s.error ? _('Cannot reach the brain process: {{error}}', { error: s.error }) : _('Asking the brain…')}</p>

@@ -126,9 +126,9 @@ function LinesCard({ lines, state }: { lines: LineChoice[]; state: ProviderState
       <p className="muted">
         {many
           ? _(
-              'The talk line should answer fast and the work line should think deeply: pick a model for each, or the same one for both. A change applies from the next turn, with no restart. You can also switch on the cards in the status area on the left.',
+              'The talk line should answer fast and the work line should think deeply: pick a model for each, or the same one for both. A change applies from the next turn, with no restart. You can also switch on the cards in the status area.',
             )
-          : _('A change applies from the next turn, with no restart. You can also switch on the cards in the status area on the left.')}
+          : _('A change applies from the next turn, with no restart. You can also switch on the cards in the status area.')}
       </p>
       {choices.length === 0 ? (
         <p className="error">{_('No models to choose from yet: add a provider and a model for it below. Until then it cannot think.')}</p>

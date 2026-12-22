@@ -111,7 +111,8 @@ export const providers = (): ProviderState => ({
       label: 'Anthropic-compatible (Messages)',
       baseUrlExample: 'https://api.anthropic.com',
       extraBodyPlaceholder: '{"thinking": {"type": "enabled", "budget_tokens": 4096}}',
-      extraBodyHint: 'Anthropic Messages fields, e.g. {"thinking": {"type": "enabled", "budget_tokens": 4096}} or {"cache_control": {"type": "ephemeral", "ttl": "1h"}}. Do not use reasoning_effort here.',
+      extraBodyHint:
+        'Anthropic Messages fields, e.g. {"thinking": {"type": "enabled", "budget_tokens": 4096}} or {"cache_control": {"type": "ephemeral", "ttl": "1h"}}. Do not use reasoning_effort here.',
       options: [
         {
           key: 'authStyle',

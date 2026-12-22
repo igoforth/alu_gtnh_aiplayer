@@ -66,11 +66,7 @@ export function watcherSummary(w: WatcherItem, _: Translate): string {
       }
     }
     case 'item_count': {
-      const item = t.ore
-        ? `ore:${t.ore}`
-        : t.meta !== undefined
-          ? `${t.id ?? ''}@${t.meta}`
-          : (t.id ?? '')
+      const item = t.ore ? `ore:${t.ore}` : t.meta !== undefined ? `${t.id ?? ''}@${t.meta}` : (t.id ?? '')
       const op = compareSymbol(t.op)
       const where = t.radius && t.radius > 0 ? _('{{pos}} (r={{r}})', { pos: formatPos(t.at), r: t.radius }) : formatPos(t.at)
       return _('{{item}} {{op}} {{count}} at {{where}}', { item, op, count: t.count, where })
@@ -118,7 +114,11 @@ function WatcherMeta({ w }: { w: WatcherItem }) {
   if (w.expiresAt !== undefined) parts.push(_('expires {{time}}', { time: dateTime(w.expiresAt) }))
   if (w.errors && w.errors > 0) parts.push(_('{{n}} error(s)', { n: w.errors }))
   if (parts.length === 0) return null
-  return <div className="muted" style={{ fontSize: '0.85em' }}>{parts.join(' · ')}</div>
+  return (
+    <div className="muted" style={{ fontSize: '0.85em' }}>
+      {parts.join(' · ')}
+    </div>
+  )
 }
 
 export function WatcherRow({ w, two, compact = false }: { w: WatcherItem; two: boolean; compact?: boolean }) {
@@ -139,11 +139,11 @@ export function WatcherRow({ w, two, compact = false }: { w: WatcherItem; two: b
           <strong>{w.note}</strong>
           {w.label ? <span className="muted mono">{` [${w.label}]`}</span> : null}
         </div>
-        <div className="muted mono" style={{ fontSize: '0.9em' }}>{watcherSummary(w, _)}</div>
+        <div className="muted mono" style={{ fontSize: '0.9em' }}>
+          {watcherSummary(w, _)}
+        </div>
         {compact ? null : <WatcherMeta w={w} />}
-        {!w.enabled && w.lastError ? (
-          <div style={{ fontSize: '0.85em', color: 'var(--bad)' }}>{_('Last error: {{error}}', { error: w.lastError })}</div>
-        ) : null}
+        {!w.enabled && w.lastError ? <div style={{ fontSize: '0.85em', color: 'var(--bad)' }}>{_('Last error: {{error}}', { error: w.lastError })}</div> : null}
       </div>
       <ActButton
         className="small danger"

@@ -1,0 +1,26 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
+msgstr "换了以后下一轮起生效，不用重启。状态区的卡片上也能换。"
+
+msgid "Hide the full status"
+msgstr "收起完整状态"
+
+msgid "Message {{name}}"
+msgstr "跟 {{name}} 说"
+
+msgid "Show the full status"
+msgstr "展开完整状态"
+
+msgid "Stop all"
+msgstr "全部停下"
+
+msgid "The talk line should answer fast and the work line should think deeply: pick a model for each, or the same one for both. A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
+msgstr "对话线回话要快，干活线要想得深，可以各选各的，也可以选同一个。换了以后下一轮起生效，不用重启。状态区的卡片上也能换。"
+
+msgid "Who sees what you send?"
+msgstr "你发的话谁看得到？"

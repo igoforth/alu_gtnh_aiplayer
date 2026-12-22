@@ -567,9 +567,7 @@ function WatchersNowCard({ watchers, two }: { watchers: NonNullable<PanelState['
       <div className="now-card-head">
         <span className="tag routine">{_('Watchers')}</span>
         <strong>{_('{{count}} active', { count: active.filter((w) => w.enabled).length })}</strong>
-        {active.some((w) => !w.enabled) ? (
-          <span className="muted">{_('{{count}} disabled', { count: active.filter((w) => !w.enabled).length })}</span>
-        ) : null}
+        {active.some((w) => !w.enabled) ? <span className="muted">{_('{{count}} disabled', { count: active.filter((w) => !w.enabled).length })}</span> : null}
       </div>
       <ul className="plain">
         {active.map((w) => (

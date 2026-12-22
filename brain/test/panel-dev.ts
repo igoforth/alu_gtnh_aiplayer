@@ -819,7 +819,7 @@ function forward(req: http.IncomingMessage, res: http.ServerResponse): void {
 /** 问一下大脑：这个浏览器登录了没有（顶替的接口也要登录了才给）。 */
 function authed(req: http.IncomingMessage): Promise<boolean> {
   return new Promise((resolve) => {
-    const r = http.get({ host: '127.0.0.1', port: BRAIN_PORT, path: '/api/session', headers: { cookie: req.headers.cookie ?? '' } }, (up) => {
+    const r = http.get({ host: '127.0.0.1', port: BRAIN_PORT, path: '/api/session', headers: { host: req.headers.host ?? '', cookie: req.headers.cookie ?? '' } }, (up) => {
       let body = ''
       up.on('data', (c) => (body += c))
       up.on('end', () => {

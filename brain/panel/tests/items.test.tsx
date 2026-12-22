@@ -52,7 +52,12 @@ describe('items in English', () => {
   })
 
   it('a fluid slot shows the icon of its fluid, and only the name when there is none', () => {
-    const fluid = (key: string, look?: { icon: number }) => ({ key, name: 'tank', kind: 'fluid', fluid: { id: key, name: key, amount: 5, capacity: 10, ...(look ? { look } : {}) } })
+    const fluid = (key: string, look?: { icon: number }) => ({
+      key,
+      name: 'tank',
+      kind: 'fluid',
+      fluid: { id: key, name: key, amount: 5, capacity: 10, ...(look ? { look } : {}) },
+    })
     const { container } = render(
       <ScreenPanel
         screen={{ name: 'Machine', slots: [], controls: [fluid('water', { icon: 5 }), fluid('lava')] }}

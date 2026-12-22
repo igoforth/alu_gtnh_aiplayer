@@ -162,7 +162,7 @@ Default `brain/data/`, directory mode 700, file mode 600. Everything is readable
 
 Default `http://127.0.0.1:28765/`, listening on this machine only; after setting `AIPLAYER_PANEL_HOST` to `0.0.0.0` (`pnpm dev:testserver` and the systemd template already do this), open it on the LAN at `http://这台机器的地址:28765/` (this machine's address).
 
-The interface is organized around "this one AI player". It is dark-themed and loads no external resources; when the window is narrow (with the game open beside it) the status area moves to the top and the pages stack into one column. The interface's fields are in the "Panel data interface (面板的数据接口)" section of `docs/BRAIN_SPEC.md`.
+The interface is organized around "this one AI player". It is dark-themed and loads no external resources; when the window is narrow (with the game open beside it) the status area becomes one line at the top (tap it for the rest), the navigation moves to the bottom and the pages stack into one column. The interface's fields are in the "Panel data interface (面板的数据接口)" section of `docs/BRAIN_SPEC.md`.
 
 **The status area always shown on the left** (visible from every page):
 

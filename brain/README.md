@@ -158,7 +158,7 @@ AIPLAYER_DATA_DIR=/tmp/aiplayer-demo AIPLAYER_BRIDGE_PORT=25600 AIPLAYER_BRIDGE_
 
 默认 `http://127.0.0.1:28765/`，只监听本机；把 `AIPLAYER_PANEL_HOST` 设成 `0.0.0.0`（`pnpm dev:testserver` 和 systemd 模板已经这样设）后，局域网里用 `http://这台机器的地址:28765/` 打开。
 
-界面围绕“这一个 AI 玩家”来组织。深色，不引任何外部资源；窗口窄（游戏开在旁边）时状态区挪到顶上、各页排成一列。接口的字段见 `docs/BRAIN_SPEC.md` 的“面板的数据接口”。
+界面围绕“这一个 AI 玩家”来组织。深色，不引任何外部资源；窗口窄（游戏开在旁边）时状态区在顶上收成一行（点开看全部）、导航挪到底部、各页排成一列。接口的字段见 `docs/BRAIN_SPEC.md` 的“面板的数据接口”。
 
 **左边常驻的状态区**（在哪一页都看得到）：
 

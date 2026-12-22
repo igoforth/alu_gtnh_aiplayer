@@ -14,6 +14,7 @@ import { actions, usePanel } from '@/lib/data'
 import { LEVEL, type Level, layoutRows } from '@/lib/logmodel'
 import { entryCount, lastId, loadOlder, logStore, useLog, useTimeline } from '@/lib/logstore'
 import { useItemNames } from '@/lib/names'
+import { useNarrow } from '@/lib/narrow'
 import type { PageProps } from '../types'
 import { chatDraft, openVersion, saveLevel, savedLevel, setTurnsOpen, turnOpen, viewContext } from './state'
 import { TimelineView, drawRows, withDays } from './timeline'
@@ -151,6 +152,10 @@ export function ChatPage(_props: PageProps) {
     )
   }
 
+  const narrow = useNarrow()
+  const audience = _(
+    'Only it sees what you send here; it does not show up in the game chat. Its words are above, each marked with where it said them: public chat (everyone in the game sees it), whisper → someone, or panel only (only you see it).',
+  )
   const placeholder = s.overview
     ? _('Talk to {{name}} directly as the owner. Enter sends, Shift+Enter starts a new line', { name: s.overview.bot?.name ?? _('it') })
     : _('Talk to it directly as the owner. Enter sends, Shift+Enter starts a new line')
@@ -206,7 +211,7 @@ export function ChatPage(_props: PageProps) {
           ref={input}
           rows={2}
           maxLength={2000}
-          placeholder={placeholder}
+          placeholder={narrow ? _('Message {{name}}', { name: s.overview?.bot?.name ?? _('it') }) : placeholder}
           aria-label={_('Give it an instruction')}
           value={draft}
           onChange={(ev) => {
@@ -224,11 +229,14 @@ export function ChatPage(_props: PageProps) {
           {_('Send')}
         </button>
       </form>
-      <p className="hint composer-hint">
-        {_(
-          'Only it sees what you send here; it does not show up in the game chat. Its words are above, each marked with where it said them: public chat (everyone in the game sees it), whisper → someone, or panel only (only you see it).',
-        )}
-      </p>
+      {narrow ? (
+        <details className="hint composer-hint">
+          <summary>{_('Who sees what you send?')}</summary>
+          {audience}
+        </details>
+      ) : (
+        <p className="hint composer-hint">{audience}</p>
+      )}
     </section>
   )
 }

@@ -1,11 +1,13 @@
 'use client'
 
 // The frame once logged in: the status area and the navigation on the left, the chosen page on the right.
+// On a narrow screen: a one-line status on top (its sheet has the rest), the page, and the navigation at the bottom.
 
-import type { ComponentType } from 'react'
+import { type ComponentType, useCallback, useState } from 'react'
 import { useTranslation } from '@/i18n'
 import { act, api } from '@/lib/api'
 import { usePanel } from '@/lib/data'
+import { useKeyboardRoom, useNarrow } from '@/lib/narrow'
 import { BuildPage } from '@/views/build/page'
 import { ChatPage } from '@/views/chat/page'
 import { KnowledgePage } from '@/views/knowledge/page'
@@ -13,6 +15,8 @@ import { NowPage } from '@/views/now/page'
 import { SettingsPage } from '@/views/settings/page'
 import { TodoPage } from '@/views/todo/page'
 import type { PageProps } from '@/views/types'
+import { StatusBar, useDismiss } from './bar'
+import { PageIcon } from './icons'
 import { PAGES, PAGE_IDS, type PageId, type Route } from './route'
 import { SideFoot, SideStatus } from './side'
 
@@ -62,11 +66,36 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
   const { _, t } = useTranslation()
   const s = usePanel()
   const View = VIEWS[route.page]
+  const narrow = useNarrow()
+  useKeyboardRoom(narrow)
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
+  const side = useDismiss(narrow && open, close)
+  const bottom = (
+    <div className="side-bottom">
+      <div id="side-foot">
+        <SideFoot />
+      </div>
+      <button
+        id="logout"
+        type="button"
+        className="quiet small"
+        onClick={async () => {
+          await act(() => api('POST', '/logout', {}))
+          onLogout()
+        }}
+      >
+        {_('Log out')}
+      </button>
+    </div>
+  )
   return (
     <div id="app" className={`app${s.lostAt !== null ? ' stale' : ''}`} data-env={tone}>
-      <aside id="side" className="side" aria-label={_("The AI player's status and navigation")}>
-        <div id="side-status" className="side-status" aria-live="polite">
-          <SideStatus />
+      <aside id="side" ref={side} className={`side${narrow && open ? ' open' : ''}`} aria-label={_("The AI player's status and navigation")}>
+        {narrow ? <StatusBar open={open} onToggle={() => setOpen(!open)} /> : null}
+        <div id="side-status" className="side-status" aria-live="polite" hidden={narrow && !open}>
+          {narrow && !open ? null : <SideStatus sheet={narrow} />}
+          {narrow && open ? bottom : null}
         </div>
         <nav id="nav" className="nav" aria-label={_('Pages')}>
           {PAGE_IDS.map((page) => (
@@ -76,31 +105,18 @@ export function App({ route, tone, onLogout }: { route: Route; tone: string; onL
               data-page={page}
               aria-current={page === route.page ? 'page' : 'false'}
               onClick={() => {
+                close()
                 location.hash = `#${page}`
               }}
             >
               <span className="nav-mark" aria-hidden="true" />
-              <span>{t(PAGES[page])}</span>
+              {narrow ? <PageIcon page={page} /> : null}
+              <span className="nav-name">{t(PAGES[page])}</span>
               <NavCount page={page} />
             </button>
           ))}
         </nav>
-        <div className="side-bottom">
-          <div id="side-foot">
-            <SideFoot />
-          </div>
-          <button
-            id="logout"
-            type="button"
-            className="quiet small"
-            onClick={async () => {
-              await act(() => api('POST', '/logout', {}))
-              onLogout()
-            }}
-          >
-            {_('Log out')}
-          </button>
-        </div>
+        {narrow ? null : bottom}
       </aside>
       <main id="main" className="main">
         <View key={route.page} sub={route.sub} />

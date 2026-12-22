@@ -139,9 +139,6 @@ msgstr "立体场景"
 msgid "; "
 msgstr "；"
 
-msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area on the left."
-msgstr "换了以后下一轮起生效，不用重启。左边状态区的卡片上也能换。"
-
 msgid "A change takes effect from the next turn; no restart needed"
 msgstr "换了以后下一轮起生效，不用重启"
 
@@ -1813,9 +1810,6 @@ msgstr "对话线还没派过子思维。它要查很多步的事、设计建筑
 
 msgid "The talk line only talks and looks things up, so its turns are short anyway. Default 20."
 msgstr "对话线只说话和查资料，一轮本来就短。默认 20。"
-
-msgid "The talk line should answer fast and the work line should think deeply: pick a model for each, or the same one for both. A change applies from the next turn, with no restart. You can also switch on the cards in the status area on the left."
-msgstr "对话线回话要快，干活线要想得深，可以各选各的，也可以选同一个。换了以后下一轮起生效，不用重启。左边状态区的卡片上也能换。"
 
 msgid "The task has made no progress for {{time}} (the body keeps reporting the same number); it may be stuck. You can cancel it."
 msgstr "任务进度已经 {{time}}没动（身体报的进度一直是同一个数），可能卡住了。可以取消它。"

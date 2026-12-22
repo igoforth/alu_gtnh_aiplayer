@@ -48,6 +48,8 @@ const OVERVIEW = {
   feedback: { unread: 2 },
   server: { tps: 20 },
 }
+/** What /api/status answers, besides the time. */
+let status: Record<string, unknown> = STATUS
 /** What /api/overview answers. */
 let overview: Record<string, unknown> = OVERVIEW
 
@@ -66,7 +68,7 @@ function fakeBrain(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
   }
   if (!loggedIn) return Promise.resolve(json({ error: { code: 'unauthorized', message: 'no' } }, 401))
   if (path === '/status')
-    return Promise.resolve(statusAnswers401 ? json({ error: { code: 'unauthorized', message: 'no' } }, 401) : json({ ...STATUS, time: Date.now() }))
+    return Promise.resolve(statusAnswers401 ? json({ error: { code: 'unauthorized', message: 'no' } }, 401) : json({ ...status, time: Date.now() }))
   if (path === '/overview') return Promise.resolve(json(overview))
   if (path === '/live') return Promise.resolve(json({ online: true, name: 'Alu', dim: 0, block: { x: 1, y: 64, z: -3 }, health: 18, maxHealth: 20, food: 17 }))
   if (path === '/todo') return Promise.resolve(json({ available: true, counts: { open: 2, waiting: 1, done: 0 }, items: [] }))
@@ -94,6 +96,7 @@ beforeEach(() => {
   loggedIn = false
   statusAnswers401 = false
   overview = OVERVIEW
+  status = STATUS
   localStorage.setItem('panel.lang', 'zho')
   globalThis.fetch = fakeBrain as typeof fetch
   ;(globalThis as { EventSource?: unknown }).EventSource = FakeEventSource
@@ -194,5 +197,77 @@ describe('the shell in Chinese', () => {
     })
     await waitFor(() => assert.equal(screen.getByRole('button', { name: /^现在/ }).getAttribute('aria-current'), 'page'))
     location.hash = ''
+  })
+})
+
+describe('the shell on a narrow screen', () => {
+  const bar = () => document.querySelector('.status-bar') as HTMLElement
+  const sheet = () => document.getElementById('side-status') as HTMLElement
+
+  async function open(): Promise<void> {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    loggedIn = true
+    render(<Panel />)
+    await waitFor(() => assert.ok(bar()?.textContent?.includes('Alu')))
+  }
+
+  it('one line says who, which server and what it is doing; the full status opens under it and closes again', async () => {
+    await open()
+    await waitFor(() => assert.match(bar().textContent ?? '', /测试服.*正在想第 3 步/))
+    assert.equal(sheet().hidden, true)
+    assert.equal(document.querySelectorAll('.pcard').length, 0)
+    const toggle = within(bar()).getByRole('button', { name: /展开完整状态/ })
+    fireEvent.click(toggle)
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+    assert.equal(sheet().hidden, false)
+    within(sheet()).getByText('干活线')
+    // What the side bar has at its bottom is in the sheet; stopping stays on the bar alone
+    within(sheet()).getByRole('button', { name: '退出登录' })
+    assert.equal(screen.getAllByRole('button', { name: /全部停下/ }).length, 1)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => assert.equal(sheet().hidden, true))
+    fireEvent.click(toggle)
+    fireEvent.pointerDown(document.getElementById('main') as HTMLElement)
+    await waitFor(() => assert.equal(sheet().hidden, true))
+    fireEvent.click(toggle)
+    fireEvent.click(screen.getByRole('button', { name: /^对话/ }))
+    await waitFor(() => assert.equal(sheet().hidden, true))
+    location.hash = ''
+  })
+
+  it('a question for the owner comes before the routine that is running', async () => {
+    const work = { ...STATUS.agents[1], routine: { id: 'r1', name: '造焦炉', startedAt: Date.now() - 5000, calls: 1, errors: 0 } }
+    status = { ...STATUS, agents: [STATUS.agents[0], work] }
+    await open()
+    await waitFor(() => assert.match(bar().textContent ?? '', /造焦炉/))
+    status = { ...STATUS, agents: [STATUS.agents[0], { ...work, waitingAnswer: { text: '要几个？', since: Date.now() } }] }
+    await waitFor(() => assert.match(bar().textContent ?? '', /在等回答/), { timeout: 3000 })
+  })
+
+  it('makes room for the on-screen keyboard, and takes the room back', async () => {
+    const view = Object.assign(new EventTarget(), { height: 700, scale: 1 })
+    vi.stubGlobal('visualViewport', view)
+    vi.stubGlobal('scrollTo', () => {})
+    const root = document.documentElement
+    Object.defineProperty(root, 'clientHeight', { configurable: true, value: 700 })
+    try {
+      await open()
+      const resize = (height: number, scale = 1) => {
+        Object.assign(view, { height, scale })
+        view.dispatchEvent(new Event('resize'))
+      }
+      resize(640)
+      assert.equal(root.hasAttribute('data-keyboard'), false)
+      resize(400)
+      assert.equal(root.hasAttribute('data-keyboard'), true)
+      assert.equal(root.style.getPropertyValue('--visible-height'), '400px')
+      resize(350, 2)
+      assert.equal(root.hasAttribute('data-keyboard'), false)
+      resize(400)
+      resize(700)
+      assert.equal(root.style.getPropertyValue('--visible-height'), '')
+    } finally {
+      Reflect.deleteProperty(root, 'clientHeight')
+    }
   })
 })

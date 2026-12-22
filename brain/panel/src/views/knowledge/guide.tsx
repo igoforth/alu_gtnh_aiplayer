@@ -749,10 +749,7 @@ export function GuidePane({ visit, arg }: { visit: number; arg: string | undefin
   if (!books) return <Loading />
   if (!books.available) {
     return (
-      <Empty
-        title={_('This brain has no in-game guide data')}
-        hint={_('The local packdata has no guide pages (see "In-game guide" in docs/PACKDATA.md).')}
-      />
+      <Empty title={_('This brain has no in-game guide data')} hint={_('The local packdata has no guide pages (see "In-game guide" in docs/PACKDATA.md).')} />
     )
   }
   return (
