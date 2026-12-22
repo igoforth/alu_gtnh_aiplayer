@@ -8,6 +8,10 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import alu.aiplayer.bot.BotManager;
+import alu.aiplayer.brain.BrainLauncher;
+import alu.aiplayer.brain.BrainRuntime;
+import alu.aiplayer.brain.BrainSupervisor;
+import alu.aiplayer.brain.Platform;
 import alu.aiplayer.bridge.BridgeApi;
 import alu.aiplayer.bridge.BridgeServer;
 import alu.aiplayer.craft.RecipeBook;
@@ -22,7 +26,8 @@ import cpw.mods.fml.common.event.FMLServerStoppingEvent;
 
 /**
  * Server-side only. Adds no blocks, items or network channels, so clients connect without it.
- * It keeps AI players in the world (the "body") and serves the local bridge the brain service talks to.
+ * It keeps AI players in the world (the "body"), serves the local bridge their brains talk to, and starts those
+ * brains as processes of its own.
  */
 @Mod(
     modid = AiPlayerMod.MODID,
@@ -43,6 +48,7 @@ public class AiPlayerMod {
     private BotManager bots;
     private ServerEvents events;
     private BlueprintStore blueprints;
+    private BrainSupervisor brains;
 
     public AiPlayerMod() {
         instance = this;
@@ -89,12 +95,16 @@ public class AiPlayerMod {
         bridge = new BridgeServer(config.bridgeHost, config.bridgePort, new File(configDir, "bridge-token.txt"));
         bots = new BotManager(config, bridge);
         new BridgeApi(bridge, bots).registerAll();
-        events = new ServerEvents(bridge, bots);
+        brains = newSupervisor(
+            event.getServer()
+                .getFile("aiplayer"));
+        alu.aiplayer.bridge.BrainApi.register(bridge, brains);
+        events = new ServerEvents(bridge, bots, brains);
         MinecraftForge.EVENT_BUS.register(events);
         FMLCommonHandler.instance()
             .bus()
             .register(events);
-        event.registerServerCommand(new CommandAiPlayer(bots));
+        event.registerServerCommand(new CommandAiPlayer(bots, brains));
         alu.aiplayer.bot.WaypointShare.listen(bridge, bots);
     }
 
@@ -102,6 +112,7 @@ public class AiPlayerMod {
     public void serverStarted(FMLServerStartedEvent event) {
         bots.onServerStarted();
         bridge.start();
+        brains.start();
         // By now mods and scripts have finished changing recipes.
         RecipeBook.reset();
         RecipeBook.buildInBackground();
@@ -111,6 +122,8 @@ public class AiPlayerMod {
     public void serverStopping(FMLServerStoppingEvent event) {
         if (bridge == null) return;
         bridge.emit("server.stopping", null);
+        // Their standard input ends here, which is how a brain is asked to stop; none outlives the server.
+        brains.shutdown();
         alu.aiplayer.bot.WaypointShare.stop();
         bots.onServerStopping();
         bridge.stop();
@@ -121,5 +134,56 @@ public class AiPlayerMod {
         bridge = null;
         bots = null;
         events = null;
+        brains = null;
+    }
+
+    /**
+     * The supervisor of the brain processes, which keeps everything under {@code home}, the server's aiplayer
+     * directory. Two JVM properties change what it runs, for development only:
+     * {@code -Daiplayer.dev.brainDir=<dir>} runs the brain of a working tree in place of the jar's, and
+     * {@code -Daiplayer.dev.noBrains=true} starts none.
+     */
+    private BrainSupervisor newSupervisor(File home) {
+        BrainSupervisor.Settings settings = new BrainSupervisor.Settings();
+        settings.home = home;
+        settings.panelHost = config.panelHost;
+        settings.panelPort = config.panelPort;
+        settings.noBrains = Boolean.parseBoolean(System.getProperty("aiplayer.dev.noBrains", "false"));
+        String dev = System.getProperty("aiplayer.dev.brainDir", "")
+            .trim();
+        if (!dev.isEmpty()) settings.devBrainDir = new File(dev).getAbsoluteFile();
+        BrainRuntime runtime = new BrainRuntime(
+            new File(home, "runtime"),
+            Platform.current(),
+            BrainRuntime.jarResources(),
+            BrainRuntime.httpFetcher(proxy(config.brainProxy)),
+            config.nodeMirror,
+            LOG::info);
+        if (!runtime.hasBrain() && settings.devBrainDir == null && !settings.noBrains) {
+            LOG.warn(
+                "This build of the mod carries no brain (it was built without one), so no AI player can think. "
+                    + "Install a release jar.");
+        }
+        return new BrainSupervisor(
+            settings,
+            new BrainLauncher(runtime, settings.devBrainDir, System.getenv(), config.brainProxy),
+            BrainSupervisor.worker(),
+            new BrainHost(config, bridge));
+    }
+
+    /** The proxy named by a setting like http://host:port, or null when there is none or it cannot be read. */
+    private static java.net.Proxy proxy(String url) {
+        String u = url == null ? "" : url.trim();
+        if (u.isEmpty()) return null;
+        try {
+            java.net.URI uri = new java.net.URI(u);
+            if (uri.getHost() == null || uri.getPort() < 0) throw new IllegalArgumentException("no host and port");
+            return new java.net.Proxy(
+                java.net.Proxy.Type.HTTP,
+                java.net.InetSocketAddress.createUnresolved(uri.getHost(), uri.getPort()));
+        } catch (java.net.URISyntaxException | IllegalArgumentException e) {
+            LOG.warn("brainProxy in aiplayer.json is not like http://host:port ({}); downloading without a proxy", u);
+            return null;
+        }
     }
 }

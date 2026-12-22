@@ -813,7 +813,7 @@ Used by managed mode, where the mod starts the brain as its own child process. T
 
 | Method | Params | Result |
 |---|---|---|
-| `brain.ready` | `{name, panel:{host,port}}` | `{}`. Sent by a managed brain after each `hello`: `name` is its bot's name, `panel` the address its panel really listens on (the port may have been picked by the system), so that the mod can tell the admin where the panel is. Bodies from before managed mode answer `unknown_method`; the brain logs that once and works as usual. Not yet tested in the game |
+| `brain.ready` | `{name, panel:{host,port}}` | `{}`. Sent by a managed brain after each `hello`: `name` is its bot's name, `panel` the address its panel really listens on (the port may have been picked by the system), so that the mod can tell the admin where the panel is: for the leader it writes `AI player panel: http://host:port/ (password: panel.password in …/config.json)` to the server log, without the password. Roles `leader` and `member` only; a `tool` gets `denied`. A `name` longer than 64 characters, a `host` longer than 255 or a `port` outside 0–65535 is `bad_request`. Bodies from before managed mode answer `unknown_method`; the brain logs that once and works as usual. Tested outside the game with a real brain against the mod's bridge; not yet tested in the game |
 
 ## Events
 

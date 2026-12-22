@@ -40,6 +40,9 @@ import alu.aiplayer.util.J;
 /** All bots known to this world: who exists, who is online, and the save file that remembers both. */
 public final class BotManager implements TaskQueue.Listener {
 
+    /** The most bots that are ever online at once, whatever the settings say: a leader and the six it may call in. */
+    public static final int MAX_BOTS = 7;
+
     private final ModConfig config;
     private final BridgeServer bridge;
     private final Map<String, Bot> bots = new LinkedHashMap<>();
@@ -229,7 +232,7 @@ public final class BotManager implements TaskQueue.Listener {
         }
         int online = 0;
         for (Bot other : bots.values()) if (other.online()) online++;
-        if (online >= config.maxBots) throw RpcException.denied("at most " + config.maxBots + " bots may be online");
+        if (online >= maxBots()) throw RpcException.denied("at most " + maxBots() + " bots may be online");
         JsonObject checkedSkin = skin == null ? null : validSkin(skin);
         boolean created = b == null;
         if (created) {
@@ -351,6 +354,11 @@ public final class BotManager implements TaskQueue.Listener {
         if (scm.func_152599_k()
             .func_152683_b(profile) != null) scm.func_152601_d(profile);
         dirty = true;
+    }
+
+    /** How many bots may be online at once: the setting, and never more than {@link #MAX_BOTS}. */
+    public int maxBots() {
+        return Math.min(MAX_BOTS, config.maxBots);
     }
 
     private static void checkName(String name) {

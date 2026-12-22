@@ -811,7 +811,7 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
 
 | 方法 | 参数 | 结果 |
 |---|---|---|
-| `brain.ready` | `{name, panel:{host,port}}` | `{}`。托管的大脑每次 `hello` 之后发一次：`name` 是它的 bot 的名字，`panel` 是面板实际监听的地址（端口可能是系统选的），mod 据此告诉管理员面板在哪。托管模式之前的身体返回 `unknown_method`，大脑只记一行日志，照常工作。尚未进游戏测试 |
+| `brain.ready` | `{name, panel:{host,port}}` | `{}`。托管的大脑每次 `hello` 之后发一次：`name` 是它的 bot 的名字，`panel` 是面板实际监听的地址（端口可能是系统选的），mod 据此告诉管理员面板在哪：队长的，它在服务器日志里写一行 `AI player panel: http://host:port/ (password: panel.password in …/config.json)`，不带密码。只有 `leader` 和 `member` 能调，`tool` 返回 `denied`。`name` 超过 64 个字符、`host` 超过 255 个字符或 `port` 不在 0–65535 之内是 `bad_request`。托管模式之前的身体返回 `unknown_method`，大脑只记一行日志，照常工作。在游戏外用真实的大脑连 mod 的 bridge 测过；尚未进游戏测试 |
 
 ## 事件
 

@@ -16,12 +16,38 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.util.J;
 
-/** Settings in config/aiplayer/aiplayer.json. Missing keys are filled with defaults and written back. */
+/**
+ * Settings in config/aiplayer/aiplayer.json. Missing keys are filled with defaults and written back; keys this
+ * version does not know stay in the file as they are.
+ */
 public final class ModConfig {
 
     public String bridgeHost = "127.0.0.1";
     public int bridgePort = 25590;
-    public int maxBots = 4;
+    /**
+     * How many bots may be online at once: the leader and those it calls in. Never more than
+     * {@link alu.aiplayer.bot.BotManager#MAX_BOTS}, whatever is written here.
+     */
+    public int maxBots = 7;
+    /** Where the leader's web panel listens. The bots it calls in take a free port on 127.0.0.1. */
+    public String panelHost = "127.0.0.1";
+    public int panelPort = 28765;
+    /**
+     * How many bots the leader may call in, each with a brain process of its own (about 350 MB). At most
+     * {@link alu.aiplayer.brain.BrainSupervisor#MAX_SUBORDINATES}; a lower number here lowers it, a higher one does
+     * not raise it.
+     */
+    public int maxSubordinates = 6;
+    /**
+     * A base URL that serves what https://nodejs.org/dist serves, for a server that cannot reach nodejs.org. Empty
+     * for nodejs.org itself. Whatever it sends is checked against the same pinned hash.
+     */
+    public String nodeMirror = "";
+    /**
+     * An HTTP proxy, as http://host:port, for what the brains fetch (their models) and for the Node download. Empty
+     * for none, in which case the brains use the proxy the server's own environment names, if any.
+     */
+    public String brainProxy = "";
     /**
      * Console commands the server runs once for each bot the first time it joins, with {name} standing for the
      * bot's name. For giving every bot the same skin or team, e.g. "skin {name} set SomeAccount".
@@ -121,6 +147,12 @@ public final class ModConfig {
         c.bridgeHost = J.str(o, "bridgeHost", c.bridgeHost);
         c.bridgePort = J.i(o, "bridgePort", c.bridgePort);
         c.maxBots = J.i(o, "maxBots", c.maxBots);
+        c.panelHost = J.str(o, "panelHost", c.panelHost);
+        c.panelPort = J.i(o, "panelPort", c.panelPort);
+        if (c.panelPort < 0 || c.panelPort > 65535) c.panelPort = new ModConfig().panelPort;
+        c.maxSubordinates = Math.max(0, J.i(o, "maxSubordinates", c.maxSubordinates));
+        c.nodeMirror = J.str(o, "nodeMirror", c.nodeMirror);
+        c.brainProxy = J.str(o, "brainProxy", c.brainProxy);
         JsonArray first = J.array(o, "newBotCommands");
         if (first != null) for (JsonElement e : first) c.newBotCommands.add(e.getAsString());
         c.defaultInvulnerable = J.bool(o, "defaultInvulnerable", c.defaultInvulnerable);
@@ -136,7 +168,7 @@ public final class ModConfig {
             c.fillerBlocks = new ArrayList<>();
             for (JsonElement e : filler) c.fillerBlocks.add(e.getAsString());
         }
-        c.save(file);
+        c.save(file, o);
         return c;
     }
 
@@ -165,11 +197,16 @@ public final class ModConfig {
         return out;
     }
 
-    private void save(File file) {
-        JsonObject o = new JsonObject();
+    /** Writes the settings into what the file held, so that keys only another version knows are kept. */
+    private void save(File file, JsonObject o) {
         o.addProperty("bridgeHost", bridgeHost);
         o.addProperty("bridgePort", bridgePort);
         o.addProperty("maxBots", maxBots);
+        o.addProperty("panelHost", panelHost);
+        o.addProperty("panelPort", panelPort);
+        o.addProperty("maxSubordinates", maxSubordinates);
+        o.addProperty("nodeMirror", nodeMirror);
+        o.addProperty("brainProxy", brainProxy);
         o.add("newBotCommands", toArray(newBotCommands));
         o.addProperty("defaultInvulnerable", defaultInvulnerable);
         o.addProperty("defaultHunger", defaultHunger);

@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.BotManager;
+import alu.aiplayer.brain.BrainSupervisor;
 import alu.aiplayer.bridge.BridgeServer;
 import alu.aiplayer.util.J;
 import cpw.mods.fml.common.eventhandler.EventPriority;
@@ -23,11 +24,13 @@ public final class ServerEvents {
 
     private final BridgeServer bridge;
     private final BotManager bots;
+    private final BrainSupervisor brains;
     private final java.util.Map<String, Long> lastHurtEvent = new java.util.HashMap<>();
 
-    ServerEvents(BridgeServer bridge, BotManager bots) {
+    ServerEvents(BridgeServer bridge, BotManager bots, BrainSupervisor brains) {
         this.bridge = bridge;
         this.bots = bots;
+        this.brains = brains;
     }
 
     @SubscribeEvent
@@ -78,6 +81,8 @@ public final class ServerEvents {
 
     @SubscribeEvent
     public void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        // The first person to join starts the leader's brain; nobody leaving stops it.
+        if (!bots.isBot(event.player)) brains.ensureLeader();
         emitPlayer("player.join", event.player);
     }
 
