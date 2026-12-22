@@ -1,6 +1,6 @@
-// A bot's place in its squad (docs/SQUAD.md): tells the other brains what this bot is doing, answers the leader's call into
-// the game, says which whispers come from squad-mates and how often they may wake this bot, and writes the few lines about
-// the squad in "Current state". What the bots tell each other goes through the game, not through here.
+// A bot's place in its squad (docs/SQUAD.md): tells the other brains what this bot is doing, says which whispers come
+// from squad-mates and how often they may wake this bot, and writes the few lines about the squad in "Current state".
+// What the bots tell each other goes through the game, not through here.
 // Each brain looks at the shared file once a second.
 
 import { N_, _, t } from '../i18n/agent.ts'
@@ -10,19 +10,11 @@ import type { SquadAccess } from '../tools/types.ts'
 import { errorText } from '../util.ts'
 import { agoText } from './events.ts'
 
-/** How this bot comes into the game and leaves it (main.ts). */
-export interface SquadBody {
-  /** Called in, or sent out, by the leader. */
-  set(online: boolean): Promise<void>
-}
-
 export interface SquadDeps {
   store: SquadStore
   botName(): string
   /** What this bot is doing now. */
   doing(): Doing
-  /** The bot's own body, seen from outside the conversation. */
-  body: SquadBody
   /** A line for the activity log. */
   log(text: string, detail?: string): void
   now(): number
@@ -33,8 +25,6 @@ export interface SquadDeps {
 const POLL_MS = 1000
 /** An unchanged "what it is doing" is written again this often, as a sign of life. */
 const BEAT_MS = 10_000
-/** A call into the game that failed is tried again after this long. */
-const CALL_RETRY_MS = 30_000
 /**
  * Whispers from one squad-mate wake this bot at most this often per hour. Beyond that they still arrive, as background:
  * two models being polite to each other would otherwise go on, at the owner's cost, with no one watching.
@@ -55,10 +45,8 @@ export class Squad {
   readonly store: SquadStore
   private readonly deps: SquadDeps
   private timer: NodeJS.Timeout | undefined
-  private busy = false
   private lastBeat = 0
   private lastDoing = ''
-  private nextCall = 0
   /** The last error from the shared file, so that the same one is logged once. */
   private lastError = ''
   /** When each squad-mate's whispers woke this bot, within the last hour. */
@@ -70,9 +58,9 @@ export class Squad {
   }
 
   start(): void {
-    this.timer = setInterval(() => void this.poll(), this.deps.pollMs ?? POLL_MS)
+    this.timer = setInterval(() => this.poll(), this.deps.pollMs ?? POLL_MS)
     this.timer.unref?.()
-    void this.poll()
+    this.poll()
   }
 
   stop(): void {
@@ -103,9 +91,7 @@ export class Squad {
     return wake
   }
 
-  private async poll(): Promise<void> {
-    if (this.busy) return
-    this.busy = true
+  private poll(): void {
     try {
       const now = this.deps.now()
       const name = this.deps.botName()
@@ -116,28 +102,11 @@ export class Squad {
         this.lastDoing = key
         this.lastBeat = now
       }
-      await this.answerCall(now)
       this.lastError = ''
     } catch (e) {
       const error = errorText(e)
       if (error !== this.lastError) this.deps.log(_("Could not read the squad's shared file; trying again every second: {{error}}", { error }))
       this.lastError = error
-    } finally {
-      this.busy = false
-    }
-  }
-
-  private async answerCall(now: number): Promise<void> {
-    const come = this.store.called()
-    if (come === undefined || now < this.nextCall) return
-    try {
-      await this.deps.body.set(come)
-      this.store.answered(come)
-      this.nextCall = 0
-      this.deps.log(come ? _('Came into the game: the leader of the squad called.') : _('Left the game: the leader of the squad sent it out.'))
-    } catch (e) {
-      this.nextCall = now + CALL_RETRY_MS
-      this.deps.log(_('The leader of the squad called, but coming in or leaving failed; trying again in {{seconds}} seconds: {{error}}', { seconds: CALL_RETRY_MS / 1000, error: errorText(e) }))
     }
   }
 
@@ -168,11 +137,7 @@ export class Squad {
   /** What the tools use. */
   access(): SquadAccess {
     return {
-      summon: (name, come) => {
-        const member = this.store.summon(name, come, this.deps.now())
-        this.deps.log(come ? _('Called {{name}} into the game.', { name: member.name }) : _('Sent {{name}} out of the game.', { name: member.name }))
-        return come ? `${member.name} is called and should be in the game within a few seconds; the state you are shown says when. Until it is in, it hears no whisper.` : `${member.name} is told to leave.`
-      },
+      log: (text) => this.deps.log(text),
       mate: (name) => this.mate(name),
     }
   }

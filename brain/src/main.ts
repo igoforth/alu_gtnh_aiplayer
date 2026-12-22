@@ -3,7 +3,8 @@
 //   node src/main.ts
 // Environment variables: AIPLAYER_DATA_DIR, AIPLAYER_PANEL_HOST, AIPLAYER_PANEL_PORT,
 //          AIPLAYER_BRIDGE_HOST, AIPLAYER_BRIDGE_PORT, AIPLAYER_BRIDGE_TOKEN, AIPLAYER_BRIDGE_TOKEN_FILE,
-//          AIPLAYER_PACKDATA, AIPLAYER_MANAGED (started by the game server's mod: managed.ts)
+//          AIPLAYER_PACKDATA, AIPLAYER_SQUAD_DIR, AIPLAYER_SQUAD_ROLE,
+//          AIPLAYER_MANAGED (started by the game server's mod: managed.ts), with AIPLAYER_IDENTITY and AIPLAYER_SEED_FROM
 
 import { useBotLanguage } from './i18n/index.ts'
 import { _ } from './i18n/agent.ts'
@@ -18,7 +19,6 @@ import type { LinkState } from './agent/lines.ts'
 import { WatcherScheduler, watcherEvent } from './agent/watchers.ts'
 import { BridgeApi } from './bridge/api.ts'
 import { BridgeClient } from './bridge/client.ts'
-import { BridgeError } from './bridge/protocol.ts'
 import { readBridgeToken } from './bridge/token.ts'
 import type { ResumeState } from './bridge/client.ts'
 import { DesignWorkspace } from './design/index.ts'
@@ -28,7 +28,7 @@ import { loadItemIcons } from './packdata/icons.ts'
 import { loadPackData } from './packdata/index.ts'
 import { useLocalNames } from './tools/format.ts'
 import { PanelServer } from './panel/server.ts'
-import { SkinPictures } from './panel/skin.ts'
+import { SkinPictures, lookUpSkin } from './panel/skin.ts'
 import { PanelFiles } from './panel/static.ts'
 import { EXIT_CONFIG, Managed, ManagedStartError, isManaged } from './managed.ts'
 import { PlannerEngine } from './planner/engine.ts'
@@ -41,6 +41,7 @@ import { ConfigStore, modelDisplayName, overridesFromEnv, spawnParams } from './
 import { FeedbackStore } from './store/feedback.ts'
 import { HelperStore } from './store/helpers.ts'
 import { MethodStore } from './store/methods.ts'
+import { seedIdentity } from './store/identity.ts'
 import { SquadStore } from './store/squad.ts'
 import { TodoStore } from './store/todo.ts'
 import { PictureStore } from './store/pictures.ts'
@@ -74,6 +75,7 @@ function toAgentSettings(c: BrainConfig, line: LineName): AgentSettings {
     aliases: c.bot.aliases,
     owners: c.bot.owners,
     persona: c.bot.systemPrompt,
+    job: c.bot.job,
     environment: c.bot.environment,
     lineSteps: { talk: c.bot.limits.talkMaxSteps, work: c.bot.limits.maxSteps },
     wakeMode: c.bot.wake.mode,
@@ -151,13 +153,21 @@ async function main(): Promise<void> {
   ensureDir(dataDir)
 
   // ── store ──
+  // A squad member the mod starts has its config made from its identity and the leader's settings (store/identity.ts)
+  if (managed) {
+    const seedFrom = process.env.AIPLAYER_SEED_FROM
+    await seedIdentity({ dataDir, ...(seedFrom ? { seedFrom: path.resolve(BRAIN_ROOT, seedFrom) } : {}), lookUpSkin, log: (message) => info(`[identity] ${message}`) })
+  }
   const config = new ConfigStore(dataDir, { ...overridesFromEnv(process.env), ...(managed ? { bridgeToken: managed.token } : {}) })
   useBotLanguage(() => config.get().bot.language)
   const log = new ActivityLog(dataDir)
   // A bot in a squad shares a folder with the others: who is in it, the base's methods and the owner's manuals
   const squadSettings = config.squad()
   const sharedDir = squadSettings ? path.resolve(BRAIN_ROOT, squadSettings.dir) : dataDir
-  const squad = squadSettings ? new SquadStore(sharedDir, { id: squadId(dataDir), name: config.get().bot.name, role: squadSettings.role }) : undefined
+  const identity = managed ? process.env.AIPLAYER_IDENTITY : undefined
+  const squad = squadSettings ? new SquadStore(sharedDir, { id: squadId(dataDir), name: config.get().bot.name, role: squadSettings.role, ...(identity ? { identity } : {}) }) : undefined
+  // A member the mod started is in the game for as long as its brain runs: being started is being summoned
+  const summoned = managed !== undefined && squad?.role === 'member'
   if (squad) {
     squad.join(Date.now())
     // The leader brings what it knows about the base when the shared folder has nothing yet
@@ -378,22 +388,6 @@ async function main(): Promise<void> {
     methods,
     todo,
     ...(squad ? { squad } : {}),
-    squadBody: {
-      set: async (online) => {
-        const { bot } = config.get()
-        const status = await bridge.botStatus(bot.name).catch((e: unknown) => {
-          if (e instanceof BridgeError && (e.code === 'not_found' || e.code === 'offline')) return undefined
-          throw e
-        })
-        // Written down first: when it goes offline, that is then not taken for someone having thrown it out
-        config.update((c) => {
-          c.bot.wantOnline = online
-          c.bot.awayIdle = false
-        })
-        if (online && !status?.online) await bridge.botSpawn(spawnParams(bot))
-        if (!online && status?.online) await bridge.botDespawn(bot.name)
-      },
-    },
     versions: () => {
       const mod = bridgeClient.status().hello?.modVersion
       return { brain: VERSION, ...(mod !== undefined ? { mod } : {}) }
@@ -438,6 +432,7 @@ async function main(): Promise<void> {
    */
   const ensureBotOnline = async (): Promise<void> => {
     const { name } = config.get().bot
+    if (summoned && !config.get().bot.wantOnline) config.update((c) => void (c.bot.wantOnline = true))
     if (!config.get().bot.wantOnline || config.get().bot.awayIdle) return
     try {
       const list = await bridge.botList()
@@ -547,6 +542,7 @@ async function main(): Promise<void> {
     todo,
     icons: itemIcons ?? false,
     ...(squad ? { squad } : {}),
+    managed: managed !== undefined,
     bridge,
     bridgeStatus: () => bridgeClient.status(),
     agent,

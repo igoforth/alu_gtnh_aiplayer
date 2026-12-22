@@ -116,9 +116,9 @@ msgstr ""
 #: panel/src/shell/side.tsx:412
 #: panel/src/views/knowledge/methods.tsx:689
 #: panel/src/views/now/game.tsx:69
-#: panel/src/views/settings/game.tsx:86
+#: panel/src/views/settings/game.tsx:87
 #: panel/src/views/settings/models.tsx:43
-#: panel/src/views/squad/page.tsx:123
+#: panel/src/views/squad/page.tsx:266
 msgid ", "
 msgstr ""
 
@@ -339,6 +339,10 @@ msgstr ""
 msgid "A .schematic file exported by Schematica, at most {{max}}. Once it is uploaded, it can build from it; one with the same name as an existing schematic overwrites it."
 msgstr ""
 
+#: panel/src/views/squad/page.tsx:174
+msgid "A bot of its own in the game, with its own memory and to-do list. It starts with the models, owners, language and limits of the leader, which you can change on its own pages afterwards."
+msgstr ""
+
 #: panel/src/views/settings/models.tsx:131
 msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
 msgstr ""
@@ -383,7 +387,7 @@ msgstr ""
 msgid "AI player · panel"
 msgstr ""
 
-#: panel/src/lib/squad.ts:76
+#: panel/src/lib/squad.ts:94
 #: panel/src/lib/status.ts:52
 msgid "API outage"
 msgstr ""
@@ -446,7 +450,8 @@ msgstr ""
 msgid "Add something to do"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:53
+#: panel/src/views/settings/game.tsx:54
+#: panel/src/views/settings/game.tsx:185
 msgid "Address"
 msgstr ""
 
@@ -504,7 +509,7 @@ msgid "Already handled"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/squad/page.tsx:87
+#: panel/src/views/squad/page.tsx:227
 msgid "An order for {{name}}"
 msgstr ""
 
@@ -541,6 +546,11 @@ msgstr ""
 
 #: panel/src/components/items.tsx:378
 msgid "Armor"
+msgstr ""
+
+#: panel/src/views/squad/page.tsx:60
+#: panel/src/views/squad/page.tsx:200
+msgid "As many members are running as the game server allows at once"
 msgstr ""
 
 #: panel/src/views/settings/model-forms.tsx:132
@@ -690,7 +700,7 @@ msgstr ""
 msgid "Body text: {{n}} characters."
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:60
+#: panel/src/views/settings/game.tsx:61
 msgid "Body version"
 msgstr ""
 
@@ -717,7 +727,7 @@ msgstr ""
 
 #: panel/src/shell/side.tsx:101
 #: panel/src/views/now/game.tsx:375
-#: panel/src/views/squad/page.tsx:59
+#: panel/src/views/squad/page.tsx:124
 msgid "Bring online"
 msgstr ""
 
@@ -728,7 +738,7 @@ msgstr ""
 #: panel/src/shell/side.tsx:100
 #: panel/src/views/now/game.tsx:374
 #: panel/src/views/settings/player.tsx:143
-#: panel/src/views/squad/page.tsx:56
+#: panel/src/views/squad/page.tsx:121
 msgid "Brought it online"
 msgstr ""
 
@@ -1000,15 +1010,15 @@ msgid "Confirming ({{k}}/{{n}})"
 msgstr ""
 
 #: panel/src/shell/side.tsx:565
-#: panel/src/views/settings/game.tsx:34
+#: panel/src/views/settings/game.tsx:35
 msgid "Connected"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:68
+#: panel/src/views/settings/game.tsx:69
 msgid "Connected at"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:38
+#: panel/src/views/settings/game.tsx:39
 msgid "Connecting"
 msgstr ""
 
@@ -1208,7 +1218,7 @@ msgid "Could not record it: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{names}}
-#: panel/src/views/squad/page.tsx:123
+#: panel/src/views/squad/page.tsx:266
 msgid "Could not stop {{names}}; the others stopped"
 msgstr ""
 
@@ -1224,7 +1234,11 @@ msgstr ""
 msgid "Crafting table"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:43
+#: panel/src/views/squad/page.tsx:198
+msgid "Create and start"
+msgstr ""
+
+#: panel/src/views/settings/game.tsx:44
 msgid "Current connection"
 msgstr ""
 
@@ -1597,7 +1611,7 @@ msgstr ""
 msgid "Every step is also on the Chat page (marked \"Helper {{id}}\")."
 msgstr ""
 
-#: panel/src/views/squad/page.tsx:124
+#: panel/src/views/squad/page.tsx:267
 msgid "Everyone stopped"
 msgstr ""
 
@@ -1843,7 +1857,7 @@ msgid "Food {{food}}/20"
 msgstr ""
 
 #. Keep the placeholders: {{example}}
-#: panel/src/views/settings/game.tsx:150
+#: panel/src/views/settings/game.tsx:151
 #: panel/src/views/settings/model-forms.tsx:282
 msgid "For example {{example}}"
 msgstr ""
@@ -2231,7 +2245,8 @@ msgstr ""
 msgid "How this thing is written in the record"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:131
+#: panel/src/views/settings/game.tsx:132
+#: panel/src/views/settings/game.tsx:180
 msgid "How to reach the game (bridge)"
 msgstr ""
 
@@ -2252,7 +2267,7 @@ msgstr ""
 msgid "Identity and who it listens to"
 msgstr ""
 
-#: panel/src/lib/squad.ts:71
+#: panel/src/lib/squad.ts:89
 #: panel/src/lib/status.ts:89
 #: panel/src/shell/bar.tsx:43
 #: panel/src/views/now/work.tsx:144
@@ -2559,7 +2574,11 @@ msgstr ""
 msgid "Items are in item/s and fluids in mB/s (1 GT L = 1 mB). Average power use is not the supply capacity whole machines need to run; for steam, running power and machine type conditions, see the machines' full parameters. The different upstream views of external flows must not be added together."
 msgstr ""
 
-#: panel/src/lib/squad.ts:81
+#: panel/src/views/squad/page.tsx:43
+msgid "Its body leaves the game and its brain ends. Its memory and settings are kept."
+msgstr ""
+
+#: panel/src/lib/squad.ts:99
 msgid "Its brain is not running"
 msgstr ""
 
@@ -2567,8 +2586,25 @@ msgstr ""
 msgid "Its food level drops. Change it in Settings → Player"
 msgstr ""
 
+#: panel/src/views/squad/page.tsx:179
+msgid "Its player name in the game: 1–16 characters, no spaces."
+msgstr ""
+
+#: panel/src/views/squad/page.tsx:186
+msgid "Job"
+msgstr ""
+
+#: panel/src/views/settings/player.tsx:452
+#: panel/src/views/settings/player.tsx:453
+msgid "Job in the squad"
+msgstr ""
+
 #: panel/src/views/now/helpers.tsx:191
 msgid "Just sent out"
+msgstr ""
+
+#: panel/src/lib/squad.ts:132
+msgid "Keeps failing to start"
 msgstr ""
 
 #: panel/src/views/settings/compact.tsx:131
@@ -2645,7 +2681,7 @@ msgid "Layer {{layer}} of {{layers}} (counting from the bottom; y={{y}} in the s
 msgstr ""
 
 #: panel/src/shell/roster.tsx:18
-#: panel/src/views/squad/page.tsx:30
+#: panel/src/views/squad/page.tsx:84
 msgid "Leader"
 msgstr ""
 
@@ -2710,10 +2746,10 @@ msgstr ""
 #: panel/src/views/chat/tools.tsx:331
 #: panel/src/views/knowledge/common.tsx:16
 #: panel/src/views/now/helpers.tsx:138
-#: panel/src/views/settings/game.tsx:180
+#: panel/src/views/settings/game.tsx:207
 #: panel/src/views/settings/limits.tsx:153
 #: panel/src/views/settings/models.tsx:333
-#: panel/src/views/settings/player.tsx:452
+#: panel/src/views/settings/player.tsx:475
 #: panel/src/views/settings/records.tsx:214
 #: panel/src/views/todo/page.tsx:55
 msgid "Loading…"
@@ -2777,6 +2813,10 @@ msgstr ""
 
 #: panel/src/shell/side.tsx:92
 msgid "Make it leave the game (its inventory and position are saved)"
+msgstr ""
+
+#: panel/src/views/settings/game.tsx:183
+msgid "Managed by the game server"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
@@ -2974,6 +3014,7 @@ msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:98
 #: panel/src/views/settings/player.tsx:53
+#: panel/src/views/squad/page.tsx:179
 msgid "Name"
 msgstr ""
 
@@ -2999,6 +3040,10 @@ msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:237
 msgid "New manual"
+msgstr ""
+
+#: panel/src/views/squad/page.tsx:172
+msgid "New member"
 msgstr ""
 
 #: panel/src/views/knowledge/memory.tsx:127
@@ -3150,7 +3195,7 @@ msgstr ""
 msgid "No schematics yet"
 msgstr ""
 
-#: panel/src/views/squad/page.tsx:106
+#: panel/src/views/squad/page.tsx:246
 msgid "No squad to show"
 msgstr ""
 
@@ -3158,7 +3203,7 @@ msgstr ""
 msgid "No tasks"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:36
+#: panel/src/views/settings/game.tsx:37
 msgid "No token file configured yet, so not connecting"
 msgstr ""
 
@@ -3166,7 +3211,7 @@ msgstr ""
 msgid "No valid target"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:86
+#: panel/src/views/settings/game.tsx:87
 msgid "Nobody"
 msgstr ""
 
@@ -3261,7 +3306,7 @@ msgstr ""
 msgid "Not connected to the game; the buttons below cannot be used for now."
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:39
+#: panel/src/views/settings/game.tsx:40
 msgid "Not connected; retrying automatically"
 msgstr ""
 
@@ -3269,7 +3314,7 @@ msgstr ""
 msgid "Not handled yet"
 msgstr ""
 
-#: panel/src/lib/squad.ts:75
+#: panel/src/lib/squad.ts:93
 msgid "Not in the game"
 msgstr ""
 
@@ -3304,6 +3349,10 @@ msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:887
 msgid "Not set yet."
+msgstr ""
+
+#: panel/src/lib/squad.ts:127
+msgid "Not started"
 msgstr ""
 
 #: panel/src/lib/status.ts:79
@@ -3450,7 +3499,7 @@ msgstr ""
 msgid "On"
 msgstr ""
 
-#: panel/src/lib/squad.ts:73
+#: panel/src/lib/squad.ts:91
 msgid "On a task"
 msgstr ""
 
@@ -3509,7 +3558,7 @@ msgstr ""
 msgid "Only makes steel plates"
 msgstr ""
 
-#: panel/src/views/squad/page.tsx:106
+#: panel/src/views/squad/page.tsx:246
 msgid "Only the panel of a bot that leads a squad shows it."
 msgstr ""
 
@@ -3702,7 +3751,7 @@ msgstr ""
 msgid "Player"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:86
+#: panel/src/views/settings/game.tsx:87
 msgid "Players online"
 msgstr ""
 
@@ -3710,7 +3759,7 @@ msgstr ""
 msgid "Plus the model's decisions"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:134
+#: panel/src/views/settings/game.tsx:135
 msgid "Port"
 msgstr ""
 
@@ -3821,7 +3870,7 @@ msgstr ""
 msgid "Read-only"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:71
+#: panel/src/views/settings/game.tsx:72
 msgid "Reason"
 msgstr ""
 
@@ -3973,6 +4022,10 @@ msgstr ""
 msgid "Request failed ({{status}})"
 msgstr ""
 
+#: panel/src/lib/squad.ts:130
+msgid "Restarting"
+msgstr ""
+
 #: panel/src/views/knowledge/manuals.tsx:206
 #: panel/src/views/settings/player.tsx:422
 msgid "Restore default"
@@ -4065,10 +4118,11 @@ msgid "Rules here: {{rules}}"
 msgstr ""
 
 #: panel/src/lib/game.ts:19
+#: panel/src/lib/squad.ts:129
 msgid "Running"
 msgstr ""
 
-#: panel/src/lib/squad.ts:74
+#: panel/src/lib/squad.ts:92
 msgid "Running a routine"
 msgstr ""
 
@@ -4142,11 +4196,12 @@ msgstr ""
 #: panel/src/views/settings/player.tsx:206
 #: panel/src/views/settings/player.tsx:396
 #: panel/src/views/settings/player.tsx:438
+#: panel/src/views/settings/player.tsx:461
 #: panel/src/views/todo/todo.tsx:206
 msgid "Save"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:167
+#: panel/src/views/settings/game.tsx:168
 msgid "Save and reconnect"
 msgstr ""
 
@@ -4156,7 +4211,7 @@ msgstr ""
 msgid "Saved"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:118
+#: panel/src/views/settings/game.tsx:119
 msgid "Saved; connecting with the new settings"
 msgstr ""
 
@@ -4166,6 +4221,7 @@ msgstr ""
 
 #: panel/src/views/settings/language.tsx:27
 #: panel/src/views/settings/player.tsx:408
+#: panel/src/views/settings/player.tsx:449
 msgid "Saved; takes effect from the next turn"
 msgstr ""
 
@@ -4264,8 +4320,17 @@ msgstr ""
 
 #: panel/src/views/chat/page.tsx:229
 #: panel/src/views/now/activity.tsx:181
-#: panel/src/views/squad/page.tsx:93
+#: panel/src/views/squad/page.tsx:233
 msgid "Send"
+msgstr ""
+
+#: panel/src/views/squad/page.tsx:52
+msgid "Send out"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: panel/src/views/squad/page.tsx:45
+msgid "Send {{name}} out? The task it is doing will be interrupted, and its brain ends."
 msgstr ""
 
 #: panel/src/views/now/activity.tsx:158
@@ -4277,15 +4342,20 @@ msgid "Sent to the talk line by the work line"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/squad/page.tsx:79
+#: panel/src/views/squad/page.tsx:219
 msgid "Sent to {{name}}"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: panel/src/views/squad/page.tsx:49
+msgid "Sent {{name}} out"
 msgstr ""
 
 #: panel/src/views/settings/player.tsx:351
 msgid "Separated by spaces, for example: alu lulu"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:79
+#: panel/src/views/settings/game.tsx:80
 msgid "Server"
 msgstr ""
 
@@ -4310,6 +4380,10 @@ msgstr ""
 #: panel/src/views/knowledge/methods.tsx:506
 #: panel/src/views/knowledge/methods.tsx:945
 msgid "Set by you"
+msgstr ""
+
+#: panel/src/views/settings/game.tsx:183
+msgid "Set up by"
 msgstr ""
 
 #. Keep the placeholders: {{masked}}
@@ -4381,6 +4455,7 @@ msgid "Sizes are east–west (x) × height (y) × north–south (z). When you cl
 msgstr ""
 
 #: panel/src/views/settings/player.tsx:321
+#: panel/src/views/squad/page.tsx:182
 msgid "Skin"
 msgstr ""
 
@@ -4420,6 +4495,10 @@ msgstr ""
 msgid "Southwest"
 msgstr ""
 
+#: panel/src/views/squad/page.tsx:191
+msgid "Speaking style"
+msgstr ""
+
 #: panel/src/views/knowledge/methods.tsx:168
 msgid "Specific things"
 msgstr ""
@@ -4428,11 +4507,11 @@ msgstr ""
 msgid "Spring"
 msgstr ""
 
-#: panel/src/shell/roster.tsx:61
+#: panel/src/shell/roster.tsx:83
 #: panel/src/shell/route.ts:14
-#: panel/src/views/squad/page.tsx:105
-#: panel/src/views/squad/page.tsx:112
-#: panel/src/views/squad/page.tsx:114
+#: panel/src/views/squad/page.tsx:245
+#: panel/src/views/squad/page.tsx:254
+#: panel/src/views/squad/page.tsx:256
 msgid "Squad"
 msgstr ""
 
@@ -4441,7 +4520,20 @@ msgstr ""
 msgid "Stale: {{what}}"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:47
+#: panel/src/views/squad/page.tsx:65
+msgid "Start"
+msgstr ""
+
+#: panel/src/lib/squad.ts:128
+msgid "Starting"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
+#: panel/src/views/squad/page.tsx:62
+msgid "Starting {{name}}"
+msgstr ""
+
+#: panel/src/views/settings/game.tsx:48
 msgid "State"
 msgstr ""
 
@@ -4481,7 +4573,7 @@ msgid "Still working, left a note"
 msgstr ""
 
 #: panel/src/views/now/helpers.tsx:214
-#: panel/src/views/squad/page.tsx:45
+#: panel/src/views/squad/page.tsx:100
 msgid "Stop"
 msgstr ""
 
@@ -4489,7 +4581,7 @@ msgstr ""
 msgid "Stop all"
 msgstr ""
 
-#: panel/src/views/squad/page.tsx:128
+#: panel/src/views/squad/page.tsx:271
 msgid "Stop everyone"
 msgstr ""
 
@@ -4497,7 +4589,7 @@ msgstr ""
 msgid "Stop everything"
 msgstr ""
 
-#: panel/src/views/squad/page.tsx:118
+#: panel/src/views/squad/page.tsx:261
 msgid "Stop everything every bot of the squad is doing"
 msgstr ""
 
@@ -4567,6 +4659,10 @@ msgstr ""
 msgid "Stopped: {{what}}"
 msgstr ""
 
+#: panel/src/lib/squad.ts:131
+msgid "Stopping"
+msgstr ""
+
 #: panel/src/views/now/work.tsx:316
 msgid "Stops it and cancels the task it is doing; the model is woken to see the result"
 msgstr ""
@@ -4621,13 +4717,13 @@ msgid "Take items"
 msgstr ""
 
 #: panel/src/shell/side.tsx:97
-#: panel/src/views/squad/page.tsx:59
+#: panel/src/views/squad/page.tsx:124
 msgid "Take offline"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
 #: panel/src/shell/side.tsx:93
-#: panel/src/views/squad/page.tsx:52
+#: panel/src/views/squad/page.tsx:117
 msgid "Take {{name}} offline? The task it is doing will be interrupted."
 msgstr ""
 
@@ -4703,7 +4799,7 @@ msgid "Task progress has not moved for {{duration}}; it may be stuck. {{phase}}"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/squad/page.tsx:88
+#: panel/src/views/squad/page.tsx:228
 msgid "Tell {{name}} what you want done; it hands out the work"
 msgstr ""
 
@@ -4833,6 +4929,14 @@ msgstr ""
 msgid "The game is not connected: the skin it has there stays until you change it again while connected."
 msgstr ""
 
+#: panel/src/views/settings/game.tsx:193
+msgid "The game server started this brain and gave it the address and the token, anew at each start. There is nothing to set here: the port is bridgePort in the game server’s config/aiplayer/aiplayer.json."
+msgstr ""
+
+#: panel/src/views/squad/page.tsx:60
+msgid "The game server starts its brain, and it comes into the game"
+msgstr ""
+
 #. Keep the placeholders: {{name}} {{was}}
 #: panel/src/views/settings/player.tsx:241
 msgid "The game's mod is too old to rename a player: the player named {{was}} stays in the game, and {{name}} comes online as a new player."
@@ -4848,7 +4952,7 @@ msgid "The guide has no such page ({{path}})"
 msgstr ""
 
 #. Keep the placeholders: {{host}}
-#: panel/src/views/settings/game.tsx:164
+#: panel/src/views/settings/game.tsx:165
 msgid "The host it connects to is {{host}}; it can only be changed in config.json or an environment variable."
 msgstr ""
 
@@ -4899,6 +5003,10 @@ msgstr ""
 msgid "The model was last called at {{time}}."
 msgstr ""
 
+#: panel/src/views/squad/page.tsx:182
+msgid "The name of a Minecraft account whose skin it wears. Empty: the default skin."
+msgstr ""
+
 #: panel/src/views/knowledge/methods.tsx:721
 msgid "The name of the other method."
 msgstr ""
@@ -4909,8 +5017,8 @@ msgid "The old one (#{{ref}}) can no longer be found: {{recipe}}. Use the curren
 msgstr ""
 
 #: panel/src/lib/data.ts:380
-#: panel/src/views/squad/page.tsx:41
-#: panel/src/views/squad/page.tsx:120
+#: panel/src/views/squad/page.tsx:96
+#: panel/src/views/squad/page.tsx:263
 msgid "The owner clicked \"Stop everything\" on the panel"
 msgstr ""
 
@@ -4950,7 +5058,7 @@ msgstr ""
 msgid "The password is kept in config.json in the data directory. If you forget it, edit panel.password in that file and restart the brain. After a change, sign-ins in all other browsers stop working; this browser stays signed in."
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:137
+#: panel/src/views/settings/game.tsx:138
 msgid "The port the body (mod) listens on, set in config/aiplayer/aiplayer.json on the game server (bridgePort). The default on a production server is 25590."
 msgstr ""
 
@@ -5000,7 +5108,7 @@ msgstr ""
 msgid "The situation at the time (attached by the brain automatically)"
 msgstr ""
 
-#: panel/src/shell/roster.tsx:59
+#: panel/src/shell/roster.tsx:81
 msgid "The squad"
 msgstr ""
 
@@ -5033,7 +5141,7 @@ msgstr ""
 msgid "The task the talk line gave it (full text)"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:160
+#: panel/src/views/settings/game.tsx:161
 msgid "The token currently comes straight from the environment variable AIPLAYER_BRIDGE_TOKEN; the token file is not used."
 msgstr ""
 
@@ -5050,7 +5158,7 @@ msgid "The upstream solver used supply or discharge from outside the graph. Reac
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{value}}
-#: panel/src/views/settings/game.tsx:100
+#: panel/src/views/settings/game.tsx:101
 msgid "The value in use comes from the environment variable {{name}}: {{value}}. A value changed here only takes effect once that variable is removed."
 msgstr ""
 
@@ -5093,7 +5201,7 @@ msgstr ""
 msgid "Thinking about step {{n}}"
 msgstr ""
 
-#: panel/src/lib/squad.ts:72
+#: panel/src/lib/squad.ts:90
 #: panel/src/lib/status.ts:58
 #: panel/src/views/chat/items.tsx:41
 msgid "Thinking now"
@@ -5298,7 +5406,7 @@ msgstr ""
 msgid "Todo list"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:144
+#: panel/src/views/settings/game.tsx:145
 msgid "Token file path"
 msgstr ""
 
@@ -5309,7 +5417,7 @@ msgstr ""
 
 #: panel/src/shell/side.tsx:94
 #: panel/src/views/settings/player.tsx:146
-#: panel/src/views/squad/page.tsx:56
+#: panel/src/views/squad/page.tsx:121
 msgid "Took it offline"
 msgstr ""
 
@@ -5704,6 +5812,14 @@ msgstr ""
 msgid "What it is waiting on"
 msgstr ""
 
+#: panel/src/views/squad/page.tsx:186
+msgid "What it mainly does in the squad, in a sentence or two. It reads this every turn."
+msgstr ""
+
+#: panel/src/views/settings/player.tsx:455
+msgid "What it mainly does in the squad, in a sentence or two: it reads this every turn, next to what the leader asks of it. Empty: no job of its own. What the leader sets when it starts this member replaces it."
+msgstr ""
+
 #. Keep the placeholders: {{total}} {{unread}}
 #: panel/src/views/knowledge/feedback.tsx:219
 msgid "What it noted down here by itself when something seemed wrong while it worked: no suitable tool, a wrong tool result, a manual that does not match reality, something you asked for that it cannot do. Recording the same problem again within a day only adds to its count. {{total}} in all, {{unread}} not seen yet."
@@ -5893,6 +6009,10 @@ msgstr ""
 
 #: panel/src/views/knowledge/feedback.tsx:182
 msgid "Who"
+msgstr ""
+
+#: panel/src/views/squad/page.tsx:191
+msgid "Who it is and how it talks. Empty: the default style."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
@@ -6138,11 +6258,11 @@ msgstr ""
 msgid "checked {{time}}"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:154
+#: panel/src/views/settings/game.tsx:155
 msgid "config/aiplayer/bridge-token.txt under the game server directory, created when the mod first starts. Use an absolute path; a relative path is relative to the brain/ directory. Leave it empty to not connect to the game."
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:80
+#: panel/src/views/settings/game.tsx:81
 msgid "day"
 msgstr ""
 
@@ -6262,7 +6382,7 @@ msgid "minutes (decimals allowed)"
 msgstr ""
 
 #. Keep the placeholders: {{mc}} {{mod}} {{protocol}}
-#: panel/src/views/settings/game.tsx:61
+#: panel/src/views/settings/game.tsx:62
 msgid "mod {{mod}} / MC {{mc}} / protocol {{protocol}}"
 msgstr ""
 
@@ -6270,7 +6390,7 @@ msgstr ""
 msgid "near"
 msgstr ""
 
-#: panel/src/views/settings/game.tsx:80
+#: panel/src/views/settings/game.tsx:81
 msgid "night"
 msgstr ""
 
@@ -6296,7 +6416,7 @@ msgid "on {{month}}/{{day}} at {{time}}"
 msgstr ""
 
 #: panel/src/views/now/game.tsx:73
-#: panel/src/views/settings/game.tsx:80
+#: panel/src/views/settings/game.tsx:81
 msgid "raining"
 msgstr ""
 
@@ -6525,7 +6645,7 @@ msgstr ""
 #. Keep the placeholders: {{earlier}} {{next}}
 #: panel/src/shell/side.tsx:485
 #: panel/src/views/now/work.tsx:449
-#: panel/src/views/settings/game.tsx:82
+#: panel/src/views/settings/game.tsx:83
 msgid "{{earlier}}, {{next}}"
 msgstr ""
 
@@ -6784,7 +6904,7 @@ msgid "{{m}} min {{s}} s"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/settings/game.tsx:86
+#: panel/src/views/settings/game.tsx:87
 msgid "{{name}} (bot)"
 msgstr ""
 
@@ -6799,12 +6919,17 @@ msgid "{{name}} in the game"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
+#: panel/src/views/squad/page.tsx:165
+msgid "{{name}} is created and starting"
+msgstr ""
+
+#. Keep the placeholders: {{name}}
 #: panel/src/views/now/game.tsx:362
 msgid "{{name}} is not online"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/squad/page.tsx:42
+#: panel/src/views/squad/page.tsx:97
 msgid "{{name}} stopped"
 msgstr ""
 
@@ -7111,6 +7236,11 @@ msgstr ""
 #. Keep the placeholders: {{reason}}
 #: panel/src/views/now/game.tsx:368
 msgid "{{reason}}. Set up the connection in Settings → Game connection."
+msgstr ""
+
+#. Keep the placeholders: {{max}} {{running}}
+#: panel/src/views/squad/page.tsx:257
+msgid "{{running}} of at most {{max}} members running"
 msgstr ""
 
 #. Keep the placeholders: {{size}}
