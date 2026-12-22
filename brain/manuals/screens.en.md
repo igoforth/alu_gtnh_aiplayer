@@ -30,7 +30,7 @@ The body operates the container slots the server can open, and the controls it r
 - **The names are given by the screen itself** (fluidAutoOutput, itemAutoOutput, powerSwitch, cover_panel_west, ghostCircuitPanel, sideSelection_…), and neither the body nor this manual knows what each one does: reading its name, looking at its current value, and pressing it to see what the screen turns into is how you work it out yourself.
 - Those marked display only are just a display and take no changes; a shown value is only a display too.
 - Some screens are drawn entirely in the client and don't exist on the server (the quest book): open_screen says right away that it can't open it, and which tool presses its buttons.
-- Some mods' buttons are drawn only in their own client (equip / unequip on the screens of the Adventure Backpack items: putting it on your back, taking it off). The body does what that mod's client does when the button is pressed, so they are also listed as `[button]`, followed by what it says when the mouse is over it. After pressing, the screen may close, and the result goes on to say what you are now wearing on your back.
+- Some mods' buttons are drawn only in their own client (equip / unequip on the screens of the Adventure Backpack items: putting it on your back, taking it off; the shape buttons of the Tinkers' Construct Stencil Table; assemble on the Steve's Carts Cart Assembler). The body does what that mod's client does when the button is pressed, so they are also listed as `[button]`, followed by what it says when the mouse is over it. After pressing, the screen may close, and the result goes on to say what you are now wearing on your back.
 - use_control presses or sets a control, given its name (key):
   - Without value it presses it once, the same as a player clicking it: a switch flips; a panel opens (or closes if already open); a button does its thing; for fluid slots, see the next item. right: true is a right-click, and shift: true holds Shift.
   - With value it sets it to that value: true / false for a switch, a number, text, or one of the options.
@@ -69,6 +69,11 @@ The body operates the container slots the server can open, and the controls it r
 # Tinkers' Construct Stencil Table
 - `open_screen` lists `stencil:number` shape buttons, with labels giving the pattern's name and id/meta. First put a Blank Pattern into SlotBlankPattern (0), then `use_control {key:"stencil:number"}` to choose one of the listed shapes; this is the native screen's selection protocol and doesn't hand out the finished pattern directly.
 - After choosing, a preview appears in the product slot (1); the Blank Pattern is used up only when you take the product with click_slot. When there is a Pattern Chest next to it, shift-clicking the product sends it to the Pattern Chest first; to get it into your own inventory, pick it up with a normal left-click and put it in an empty slot of yours. Go by the screen after the click.
+
+# Steve's Carts Cart Assembler
+- `open_screen` lists an `assemble` button, labelled Assemble cart (Modify cart when a cart is in it to be changed). Put the hull and the modules into its slots first, then `use_control {key:"assemble"}`: this is the click on the screen's own button, and it puts in no modules or fuel for you.
+- When the assembler won't start (no hull, modules that don't go together, a cart still in the output slot, already assembling), the press fails and the error gives the assembler's own reasons. Fix what it says and press again.
+- Starting doesn't check fuel. Assembling only moves forward while the assembler has fuel, so without fuel it starts and then stands still: put fuel in its fuel slot. It takes a while; the finished cart appears in the output slot, and you take it out with click_slot.
 
 # Not screens: buttons, levers and doors in the world
 - These are blocks, and a player right-clicks them with an empty hand. use_item with no id and only on right-clicks that block once with an empty hand: `use_item { on: { x: 7, y: 65, z: 5 } }` presses the button there (a lever flips to the other side, a door opens or closes).

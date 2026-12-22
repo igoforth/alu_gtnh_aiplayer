@@ -61,6 +61,13 @@ public final class ModClients {
                 AiPlayerMod.LOG.warn("Tinkers Construct is here but its stencil controls cannot be reached", t);
             }
         }
+        if (Loader.isModLoaded("StevesCarts")) {
+            try {
+                out.add(new StevesCartsClient());
+            } catch (Throwable t) {
+                AiPlayerMod.LOG.warn("Steve's Carts is here but its cart assembler's button cannot be reached", t);
+            }
+        }
         return out;
     }
 

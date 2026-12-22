@@ -139,7 +139,7 @@ Container：
 - `key` 可以写全（`fluidAutoOutput:0`），也可以只写冒号前的名字（不重名时）；`panel` 只在重名时需要。
 - 实测：流体提取机 `screen.press {key:"fluidAutoOutput"}` 之后，它罐里的 288 mB 熔融钢几秒内进了隔壁的固化器；固化器 `screen.press {key:"cover_panel_west"}` 之后格子从 40 个变成 49 个，多出来的 9 个就是西面覆盖板里的东西。
 - 这些改的是机器的设置，和玩家点那个按钮是一回事。
-- **只画在 mod 客户端里的按钮**也在 `controls` 里：有的 mod 的界面是原版那种做法，按钮只存在于它的客户端，点了由客户端给服务器发它自己的消息。身体替 bot 做那个客户端的事（见下面“mod 的客户端”），所以这些按钮同样列出来、同样用 `screen.press` 按：`{"key":"equip","kind":"button","label":"Shoulder Copter Pack"}`，`label` 是鼠标移上去时它写的话（英文）。现在有的：探险背包（Adventure Backpack）三样背在背上的东西的界面——从手里打开的有 `equip`（背到背上），从背上打开的有 `unequip`（卸下来）。按了以后界面关上，和客户端点完就关一样；`unequip` 是这个 mod 自己隔 0.2 秒才把东西放回背包。
+- **只画在 mod 客户端里的按钮**也在 `controls` 里：有的 mod 的界面是原版那种做法，按钮只存在于它的客户端，点了由客户端给服务器发它自己的消息。身体替 bot 做那个客户端的事（见下面“mod 的客户端”），所以这些按钮同样列出来、同样用 `screen.press` 按：`{"key":"equip","kind":"button","label":"Shoulder Copter Pack"}`，`label` 是鼠标移上去时它写的话（英文）。除了它们，还有匠魂模具加工台的 `stencil:<编号>` 和史蒂夫的矿车（Steve's Carts）矿车装配机的 `assemble`（都见“mod 的客户端”）。探险背包（Adventure Backpack）的：三样背在背上的东西的界面——从手里打开的有 `equip`（背到背上），从背上打开的有 `unequip`（卸下来）。按了以后界面关上，和客户端点完就关一样；`unequip` 是这个 mod 自己隔 0.2 秒才把东西放回背包。
 
 `world.block.orientation` 是已识别的原生朝向事实，目前抽屉为 `{front,source,placement}`：front由tile的Dir读取，不把block meta当朝向，也不写Dir绕过正常放置。
 
@@ -327,13 +327,18 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 
 有的 mod 让玩家做的事有一半在客户端里：按它加的键、右键它的某些物品、点它界面上画的按钮、按住跳时它做的事。客户端算完，再给服务器发它自己的消息。bot 没有客户端，身体替它做客户端的那一半：照那个 mod 客户端的代码做，发它自己的消息，交给服务器上这个 mod 的处理代码，和真客户端发来的一样。做了什么由那个 mod 决定，身体只报看得见的变化。
 
-现在有的只有探险背包（Adventure Backpack）：
+做全了的是探险背包（Adventure Backpack）：
 
 - 它的两个键：`keys.adventureBackpack.openInventory`（打开背上那件的界面；手里拿着背包时打开手里那个；它的界面开着时再按是关上）和 `keys.adventureBackpack.toggleActions`（穿着直升机背包时蹲着按是开关、不蹲按是普通和悬停之间切换；煤喷气背包蹲着按是开关；背包不蹲按是工具循环的开关、蹲着按是夜视的开关；手里拿着软管时换它接的罐）。
 - 右键它的三样东西（在空中）：客户端向服务器要这件东西的界面。`screen.open {item}`、`use` 任务、`deposit`/`withdraw` 的随身包都走这条路，所以这三样从手里能打开界面，背包能当随身的包用。
 - 界面上的 `equip` / `unequip` 按钮（见上面“界面上的控件”）。
 - 按住跳：直升机背包开着、有油时把人往上提（它客户端里的 `elevate`，紧接在这个 mod 自己每 tick 的悬停、慢落之后）；煤喷气背包开着、有蒸汽时告诉服务器“正按着跳”，往上推的是它服务器这边的代码。按住跳是 `hold` 任务。
 - 它的客户端打印的几句话（`CopterPack: Normal Mode.` 这类，配置 Chat Spam 开着时）当成 bot 收到的消息：进 `bot.message` 事件，也在 `bot.key` 的 `said` 里。
+
+另有两个 mod 各只有一个按钮：
+
+- 匠魂（Tinkers' Construct）：模具加工台的 `stencil:<编号>` 形状按钮（见下面 `screen.open`）。
+- 史蒂夫的矿车（Steve's Carts）：矿车装配机的 `{"key":"assemble","kind":"button","label":"Assemble cart"}`（里面放着要改装的矿车时 `label` 是 `Modify cart`）。`screen.press` 做的就是界面上点那一下做的事：这个 mod 的 0 号包、不带数据，交给打开着的那台装配机。装配机有错误时不理这一下，所以身体先读它的错误，有就以 `invalid` 失败，带上装配机自己的那几句话（没有车体、模块互相不搭、产物格里还有一辆车）；已经在装配、或者按完没有开始，也是 `invalid`。开始时不查燃料：没燃料会开始了却停着不动。身体不替它放模块和燃料，也不等矿车做好。照 StevesCarts 2.3.15 的字节码写的，还没在游戏里跑过。
 
 还有任务书（BetterQuesting）：它的界面整个只在客户端里画，按钮发的消息见下面“任务书的按钮”。
 
