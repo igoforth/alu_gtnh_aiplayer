@@ -12,7 +12,7 @@ function captured(file: string): Record<string, TaskInfo> {
   return JSON.parse(fs.readFileSync(new URL(`./fixtures/process-receipts-${file}.json`, import.meta.url), 'utf8'))
 }
 
-it('旧身体加工完成通知：西箱新增两个外壳、PE 是余液；两块退料只报一笔', async t => {
+it("An old body's notice of finished processing: two more casings in the west chest, the PE is leftover fluid; the two returned pieces are reported only once", async t => {
   const h = makeAgent(); t.onTestFinished(h.cleanup)
   const tasks = captured('legacy')
   for (const task of [tasks.beforeCasings!, tasks.beforeReturn!]) {
@@ -31,13 +31,13 @@ it('旧身体加工完成通知：西箱新增两个外壳、PE 是余液；两�
   }
 })
 
-it('例程等组装机：同一种容量瓶既有成品也有退料，分列实收且旧 outputs 保持背包净增', async t => {
+it('A routine waits for the assembler: the same kind of capacity cell is both a product and returned material, so what was received is listed separately and the old outputs stay the net gain of the inventory', async t => {
   const tmp = tmpDir(), h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }) })
   t.onTestFinished(async () => { await h.agent.stop(); tmp.cleanup() })
   const task = captured('current').flasks!
   h.game.handlers['task.start'] = () => ({ task: { ...task, state: 'queued', result: undefined } })
   h.llm.enqueue(reply('', [{ name: 'start_routine', input: { code: `const r = await tool('process_items',{machine:{x:10,y:190,z:7},inputs:[{id:'gregtech:gt.Volumetric_Flask',count:32}],circuit:1,wait:5}); const d=r.data.result; return [d.outputsBasis,d.outputs[0].count,d.collected[0].count,d.returnedInputs[0].count,r.text]` } }]), reply(''))
-  h.agent.handleEvent(told('加工容量瓶并核收据'))
+  h.agent.handleEvent(told('Process the capacity cells and check the receipt'))
   await waitFor('process requested', () => h.game.callsOf('task.start').length === 1)
   h.agent.handleEvent({ type: 'task_ended', time: Date.now(), task })
   await waitFor('routine result', () => h.agent.status().routine?.status === 'done')

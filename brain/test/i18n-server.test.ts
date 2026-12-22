@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterEach, describe, it } from 'vitest'
+import { afterEach, beforeEach, describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { readBridgeToken } from '../src/bridge/token.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
@@ -72,7 +72,8 @@ async function panel(t: Finish) {
 }
 
 describe('the panel server in English', () => {
-  afterEach(() => setFallbackLanguage('zho'))
+  beforeEach(() => setFallbackLanguage('zho'))
+  afterEach(() => setFallbackLanguage('eng'))
 
   it('answers in the language each request asks for, including a store error passed on as the whole message', async (t) => {
     const s = await panel(t)
@@ -140,7 +141,8 @@ describe('the panel server in English', () => {
 })
 
 describe('the stores in English', () => {
-  afterEach(() => setFallbackLanguage('zho'))
+  beforeEach(() => setFallbackLanguage('zho'))
+  afterEach(() => setFallbackLanguage('eng'))
 
   it('a config error is a TextError: its message is English, and it keeps its key for the panel', () => {
     try {
@@ -174,7 +176,8 @@ describe('the stores in English', () => {
 })
 
 describe('the bridge in English', () => {
-  afterEach(() => setFallbackLanguage('zho'))
+  beforeEach(() => setFallbackLanguage('zho'))
+  afterEach(() => setFallbackLanguage('eng'))
 
   it('says why a token file is no use', (t) => {
     setFallbackLanguage('eng')

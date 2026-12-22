@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
-import { afterEach, describe, it } from 'vitest'
+import { afterEach, beforeEach, describe, it } from 'vitest'
 import { setFallbackLanguage, translator } from '../src/i18n/index.ts'
 import { ManualError, ManualStore, manualInText, manualVersion } from '../src/store/manuals.ts'
 import { readManual } from '../src/tools/manuals.ts'
@@ -20,7 +20,8 @@ const shipped = fs.readdirSync(DEFAULT_MANUALS_DIR).filter((f) => f.endsWith('.m
 const text = (name: string, suffix: string): string => fs.readFileSync(path.join(DEFAULT_MANUALS_DIR, `${name}${suffix}`), 'utf8')
 
 describe('manuals in English', () => {
-  afterEach(() => setFallbackLanguage('zho'))
+  beforeEach(() => setFallbackLanguage('zho'))
+  afterEach(() => setFallbackLanguage('eng'))
 
   it('with eng, read_manual gives the English translation under the same name; with zho, the Chinese original', async (t) => {
     const tmp = tmpDir()
@@ -182,7 +183,7 @@ describe('the English manuals are complete translations', () => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     setFallbackLanguage('eng')
-    t.onTestFinished(() => setFallbackLanguage('zho'))
+    t.onTestFinished(() => setFallbackLanguage('eng'))
     const store = new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals'))
     assert.deepEqual(store.list().map((m) => m.name), shipped)
     for (const m of store.list()) {

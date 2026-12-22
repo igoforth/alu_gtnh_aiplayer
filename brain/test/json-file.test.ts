@@ -7,8 +7,8 @@ import { tmpDir, waitFor } from './helpers.ts'
 
 const parse = (raw: unknown) => (raw as { n: number } | undefined) ?? { n: 0 }
 
-describe('JsonFile 节流落盘', () => {
-  it('定时落盘失败不会从定时器里抛出；改动留着，之后重试写上', async (t) => {
+describe('JsonFile saving at intervals', () => {
+  it("A failed timed save doesn't throw out of the timer; the change is kept and a later retry writes it", async (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const file = path.join(tmp.dir, 'state.json')
@@ -22,14 +22,14 @@ describe('JsonFile 节流落盘', () => {
     // The target is taken by a directory that isn't empty, so the rename is bound to fail
     fs.mkdirSync(path.join(file, 'x'), { recursive: true })
     store.set({ n: 1 })
-    await waitFor('第一次写失败', () => errors.length > 0)
+    await waitFor('the first write failed', () => errors.length > 0)
     fs.rmSync(file, { recursive: true })
-    await waitFor('重试后写上', () => fs.existsSync(file) && fs.statSync(file).isFile())
+    await waitFor('written after the retry', () => fs.existsSync(file) && fs.statSync(file).isFile())
     assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { n: 1 })
-    assert.deepEqual(fs.readdirSync(tmp.dir), ['state.json'], '临时文件不留下')
+    assert.deepEqual(fs.readdirSync(tmp.dir), ['state.json'], 'no temporary file is left')
   })
 
-  it('flush 写失败时抛出，改动仍算没写，下次 flush 写上', (t) => {
+  it('When the write in flush fails it throws, the change still counts as unwritten, and the next flush writes it', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const file = path.join(tmp.dir, 'state.json')

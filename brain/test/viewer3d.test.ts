@@ -64,8 +64,8 @@ function planes(data: Float32Array): string[] {
   return out.sort()
 }
 
-describe('三维预览：把盒子变成三角形', () => {
-  it('一个方块六个面，每个面两个三角形；位置照“x 最快、其次 z、最后 y”的顺序摆', () => {
+describe('3D preview: turning a box into triangles', () => {
+  it('A block has six faces of two triangles each; the positions follow the order "x fastest, then z, y last"', () => {
     // In a 3×1×2 box only the cell (2, 0, 1) has a block
     const s = scene([3, 1, 2], [STONE], { '2,0,1': 1 })
     const m = mesh(s)
@@ -98,7 +98,7 @@ describe('三维预览：把盒子变成三角形', () => {
     assert.deepEqual([...new Set(all.map((v) => v.light))].sort(), [0.5, 0.62, 0.8, 1])
   })
 
-  it('两块挨着的不透明方块，中间那两个面不画；空气和调色板里的空项不画', () => {
+  it("Between two opaque blocks side by side the two inner faces aren't drawn; air and empty entries of the palette aren't drawn", () => {
     const s = scene([2, 1, 1], [STONE, null], { '0,0,0': 1, '1,0,0': 1 })
     assert.equal(mesh(s).faces, 10)
     assert.ok(!planes(mesh(s).opaque).includes('x=1'))
@@ -106,7 +106,7 @@ describe('三维预览：把盒子变成三角形', () => {
     assert.deepEqual([mesh(scene([2, 1, 1], [STONE, null], { '0,0,0': 1, '1,0,0': 2 })).faces, mesh(scene([2, 1, 1], [STONE, null], { '0,0,0': 1, '1,0,0': 2 })).blocks], [6, 1])
   })
 
-  it('剖开：只画到第几层，露出来的那一层顶面要画；只看一层时上下的面都画', () => {
+  it('Cutting open: it draws only up to a layer, with the top faces of the layer laid open; with a single layer both upper and lower faces are drawn', () => {
     // A column three blocks high
     const column = scene([1, 3, 1], [STONE], { '0,0,0': 1, '0,1,0': 1, '0,2,0': 1 })
     const whole = mesh(column)
@@ -122,7 +122,7 @@ describe('三维预览：把盒子变成三角形', () => {
     assert.equal(mesh(column, { cut: 99 }).faces, 14)
   })
 
-  it('玻璃这类半透明的另放一批（后画）；它不挡后面方块的面，同一种挨着的中间不画', () => {
+  it("Translucent ones such as glass are a batch of their own (drawn later); they don't hide the faces of blocks behind them, and between two of the same kind side by side nothing is drawn", () => {
     // Stone, glass, glass in a row
     const s = scene([3, 1, 1], [STONE, GLASS], { '0,0,0': 1, '1,0,0': 2, '2,0,0': 2 })
     const m = mesh(s)
@@ -137,7 +137,7 @@ describe('三维预览：把盒子变成三角形', () => {
     assert.deepEqual([m.faces, m.blocks], [15, 3])
   })
 
-  it('不是整块的方块画成小一号的盒子，六个面都画，也不挡旁边方块的面', () => {
+  it("Blocks that aren't full cubes are drawn as a smaller box with all six faces, and don't hide the faces of blocks next to them", () => {
     const torch = kind('minecraft:torch', { shape: 'small' })
     const slab = kind('minecraft:stone_slab', { shape: 'slab' })
     const s = scene([3, 1, 1], [STONE, torch, slab], { '0,0,0': 1, '1,0,0': 2, '2,0,0': 3 })
@@ -152,7 +152,7 @@ describe('三维预览：把盒子变成三角形', () => {
     assert.deepEqual([half.length, Math.max(...half.map((v) => v.p[1]!)), Math.min(...half.map((v) => v.p[0]!)), Math.max(...half.map((v) => v.p[0]!))], [36, 0.5, 2, 3])
   })
 
-  it('有图集时：有贴图的面的贴图坐标落在它那一格里（顶面用顶面那张，染色的带着染色）；没贴图的方块照旧按颜色', () => {
+  it('With an atlas: the texture coordinates of textured faces fall into their cell (the top face uses the one for the top, dyed ones carry the dye); blocks without a texture use their color as before', () => {
     const atlas = { url: '/api/textures/atlas.png', tile: 16, columns: 4, rows: 2 }
     // Grass block: the side is cell 5 (column 1, row 1), the top cell 2, tinted green; next to it one without a
     // texture
@@ -196,7 +196,7 @@ describe('三维预览：把盒子变成三角形', () => {
     assert.ok(flat.some((v) => v.rgb.join() === '200,210,220') && !flat.some((v) => v.rgb.join() === '145,189,89'))
   })
 
-  it('面太多时停下来并说明没画全', () => {
+  it('With too many faces it stops and says that not everything was drawn', () => {
     const blocks: Record<string, number> = {}
     for (let x = 0; x < 10; x += 2) blocks[`${x},0,0`] = 1
     const m = mesh(scene([10, 1, 1], [STONE], blocks), { maxFaces: 20 })

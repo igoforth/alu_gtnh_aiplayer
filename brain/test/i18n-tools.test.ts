@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterEach, describe, it } from 'vitest'
+import { afterEach, beforeEach, describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { setFallbackLanguage } from '../src/i18n/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
@@ -86,7 +86,8 @@ function setup(t: { onTestFinished(fn: () => void): void }) {
 }
 
 describe('tools in English', () => {
-  afterEach(() => setFallbackLanguage('zho'))
+  beforeEach(() => setFallbackLanguage('zho'))
+  afterEach(() => setFallbackLanguage('eng'))
 
   it('one choice for every game name: the English variant in English, the Chinese name otherwise', () => {
     const plate = { name: '钢板', en: 'Steel Plate' }

@@ -462,7 +462,7 @@ describe("a turn of the agent's decisions", () => {
     h.agent.handleBridgeEvent({ event: 'machine.circuit', time: Date.now(), data: { bot: 'Other', task: 't9', machine: { x: 0, y: 64, z: 0 }, set: 2, was: 0, restored: true } })
     await sleep(50)
     assert.equal(h.llm.requests.length, turns, 'she is not woken for it')
-    h.agent.handleEvent(told('看看卷板机'))
+    h.agent.handleEvent(told('Look at the bending machine'))
     await h.agent.whenIdle()
     const text = h.llm.lastUserText(turns)
     assert.match(text, /The drop-and-go batch for task t7 is done: the programmed circuit at \(-538,69,40\) has been set back to the original 1 \(this batch used 9\)/)

@@ -24,7 +24,7 @@ async function failure(p: Promise<unknown>): Promise<LlmError> {
   assert.fail('expected the call to fail')
 }
 
-describe('Anthropic 兼容适配器', () => {
+describe('the Anthropic-compatible adapter', () => {
   const llm = new MockLlm()
   beforeAll(async () => {
     await llm.start()
@@ -36,7 +36,7 @@ describe('Anthropic 兼容适配器', () => {
 
   const client = (extra = {}) => createClient(anthropicConfig(llm.anthropicBaseUrl, extra), { retry: false })
 
-  it('发到 /v1/messages，带版本头和 x-api-key；system 和最后一个工具带缓存标记', async () => {
+  it('Sent to /v1/messages with the version header and x-api-key; system and the last tool carry cache markers', async () => {
     llm.enqueue({ text: 'hi' })
     await client({ extraBody: { top_k: 5 } }).generate(request([user('hello')]))
     const sent = llm.requests[0]!
@@ -58,7 +58,7 @@ describe('Anthropic 兼容适配器', () => {
     assert.deepEqual(sent.body.messages, [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }])
   })
 
-  it('authStyle=bearer 改用 Authorization 头；关掉 promptCaching 后不带缓存标记', async () => {
+  it('authStyle=bearer uses the Authorization header instead; with promptCaching off there are no cache markers', async () => {
     llm.enqueue({ text: 'hi' })
     await client({ maxOutputTokens: 900, options: { authStyle: 'bearer', promptCaching: false } }).generate(request([user('hello')]))
     const sent = llm.requests[0]!
@@ -69,7 +69,7 @@ describe('Anthropic 兼容适配器', () => {
     assert.equal(JSON.stringify(sent.body).includes('cache_control'), false)
   })
 
-  it('这次调用要求“输出至少给这么多”（写交接记录的调用）：配置的上限比它小或者没配就用它，配置得更大的照配置', async () => {
+  it('This call asks for "at least this much output" (the calls that write handoff notes): used when the configured limit is smaller or missing, while a larger configured one stays', async () => {
     llm.enqueue({ text: 'a' }, { text: 'b' }, { text: 'c' })
     await client({ maxOutputTokens: 900 }).generate(request([user('hello')], { minOutputTokens: 30_000 }))
     await client({}).generate(request([user('hello')], { minOutputTokens: 30_000 }))
@@ -77,7 +77,7 @@ describe('Anthropic 兼容适配器', () => {
     assert.deepEqual(llm.requests.map((r) => r.body.max_tokens), [30_000, 30_000, 64_000])
   })
 
-  it('连续的同角色消息合并，工具结果紧跟工具调用并排在文本前面', async () => {
+  it('Consecutive messages of the same role are merged, and tool results follow the tool calls directly, before the text', async () => {
     llm.enqueue({ text: 'ok' })
     await client().generate(
       request([
@@ -131,7 +131,7 @@ describe('Anthropic 兼容适配器', () => {
     ])
   })
 
-  it('历史里缺了结果的工具调用会被补上一个错误结果，接口不会因为配对不上而拒绝', async () => {
+  it("A tool call in the history without a result gets an error result, so that the API doesn't refuse because the pairs don't match", async () => {
     llm.enqueue({ text: 'ok' })
     await client().generate(
       request([
@@ -148,11 +148,11 @@ describe('Anthropic 兼容适配器', () => {
     assert.deepEqual(last.content[1], { type: 'text', text: 'next event' })
   })
 
-  it('解析出文本、工具调用、结束原因；用量把缓存读写算进输入', async () => {
+  it('Parses text, tool calls and the reason for ending; usage counts cache reads and writes as input', async () => {
     llm.enqueue({
       text: 'Starting.',
       toolCalls: [
-        { id: 'tu_a', name: 'say', input: { message: '好' } },
+        { id: 'tu_a', name: 'say', input: { message: 'OK' } },
         { id: 'tu_b', name: 'go_to', input: { x: 2 } },
       ],
       usage: { input: 50, output: 30, cacheRead: 2000, cacheWrite: 400 },
@@ -160,14 +160,14 @@ describe('Anthropic 兼容适配器', () => {
     const result = await client().generate(request([user('hi')]))
     assert.deepEqual(result.message.content, [
       { type: 'text', text: 'Starting.' },
-      { type: 'tool_call', id: 'tu_a', name: 'say', input: { message: '好' } },
+      { type: 'tool_call', id: 'tu_a', name: 'say', input: { message: 'OK' } },
       { type: 'tool_call', id: 'tu_b', name: 'go_to', input: { x: 2 } },
     ])
     assert.equal(result.stopReason, 'tool_use')
     assert.deepEqual(result.usage, { inputTokens: 2450, outputTokens: 30, cacheReadTokens: 2000, cacheWriteTokens: 400 })
   })
 
-  it('thinking 和 redacted_thinking 块在下一次请求里原样、原位置回传', async () => {
+  it('thinking and redacted_thinking blocks go back unchanged and in the same place in the next request', async () => {
     llm.enqueue({
       thinking: { thinking: 'I should flatten first.', signature: 'sig-abc123' },
       redactedThinking: 'ENCRYPTED==',
@@ -199,7 +199,7 @@ describe('Anthropic 兼容适配器', () => {
     })
   })
 
-  it('别的适配器产生的 OpaquePart 被丢弃', async () => {
+  it('An OpaquePart made by another adapter is dropped', async () => {
     llm.enqueue({ text: 'ok' })
     await client().generate(
       request([
@@ -217,7 +217,7 @@ describe('Anthropic 兼容适配器', () => {
     assert.deepEqual(llm.requests[0]!.body.messages[1], { role: 'assistant', content: [{ type: 'text', text: 'answer' }] })
   })
 
-  it('cacheConversation 打开后最后一条消息也带缓存标记', async () => {
+  it('With cacheConversation on, the last message carries a cache marker too', async () => {
     llm.enqueue({ text: 'ok' })
     await client({ options: { cacheConversation: true } }).generate(request([user('one'), { role: 'assistant', content: [{ type: 'text', text: 'two' }] }, user('three')]))
     const messages = llm.requests[0]!.body.messages
@@ -225,7 +225,7 @@ describe('Anthropic 兼容适配器', () => {
     assert.equal(messages[0].content[0].cache_control, undefined)
   })
 
-  it('cacheTtl=1h 给所有缓存标记加上 ttl: "1h" 并合并 extended-cache-ttl beta 头', async () => {
+  it('cacheTtl=1h adds ttl: "1h" to all cache markers and merges in the extended-cache-ttl beta header', async () => {
     llm.enqueue({ text: 'ok' }, { text: 'ok' })
     await client({
       extraHeaders: { 'Anthropic-Beta': 'interleaved-thinking-2025-05-14' },
@@ -247,7 +247,7 @@ describe('Anthropic 兼容适配器', () => {
     assert.deepEqual(def.body.system[0].cache_control, { type: 'ephemeral' })
   })
 
-  it('解析响应里的 input_transformations（空数组或缺失时省略）', async () => {
+  it('Parses input_transformations in the response (left out when the array is empty or missing)', async () => {
     const withTransform = {
       id: 'msg_1',
       type: 'message',
@@ -279,7 +279,7 @@ describe('Anthropic 兼容适配器', () => {
     assert.equal(r3.inputTransformations, undefined)
   })
 
-  it('dropMismatchedThinking 打开后带上 beta 头；已配置 thinking 时合并 block_binding，不覆盖原有字段', async () => {
+  it('With dropMismatchedThinking on, the beta header is sent; when thinking is configured, block_binding is merged in without overwriting existing fields', async () => {
     llm.enqueue({ text: 'ok' }, { text: 'ok' }, { text: 'ok' })
     await client({
       extraHeaders: { 'Anthropic-Beta': 'interleaved-thinking-2025-05-14' },
@@ -308,7 +308,7 @@ describe('Anthropic 兼容适配器', () => {
     assert.deepEqual(llm.requests[2]!.body.thinking, { type: 'adaptive' })
   })
 
-  it('thinking 和 effort 选项：adaptive 与 dropMismatchedThinking 配合，extraBody 可覆盖', async () => {
+  it('The thinking and effort options: adaptive works together with dropMismatchedThinking, and extraBody can override', async () => {
     llm.enqueue({ text: 'ok' }, { text: 'ok' }, { text: 'ok' }, { text: 'ok' })
 
     // By default none is sent
@@ -341,7 +341,7 @@ describe('Anthropic 兼容适配器', () => {
     assert.deepEqual(llm.requests[3]!.body.output_config, { format: 'json', effort: 'low' })
   })
 
-  it('收到 thinking signature 前缀不匹配的 400 时，自动去掉 Anthropic thinking 块重试一次', async () => {
+  it('On a 400 about a thinking signature with the wrong prefix it removes the Anthropic thinking blocks by itself and retries once', async () => {
     llm.enqueue(
       {
         status: 400,
@@ -374,7 +374,7 @@ describe('Anthropic 兼容适配器', () => {
     assert.deepEqual(res.message.content, [{ type: 'text', text: 'recovered' }])
   })
 
-  it('请求里没有 thinking 块或其他 400 错误时，不触发签名回退重试', async () => {
+  it("Without thinking blocks in the request, or on other 400 errors, the retry for signatures isn't triggered", async () => {
     llm.enqueue({
       status: 400,
       errorType: 'invalid_request_error',
@@ -404,26 +404,26 @@ describe('Anthropic 兼容适配器', () => {
     assert.equal(llm.requests.length, 2)
   })
 
-  describe('错误分类', () => {
-    it('529 overloaded_error 是 overloaded，可重试', async () => {
+  describe('classes of errors', () => {
+    it('529 overloaded_error is overloaded and can be retried', async () => {
       llm.enqueue({ status: 529, errorType: 'overloaded_error', errorMessage: 'Overloaded' })
       const e = await failure(client().generate(request([user('hi')])))
       assert.deepEqual([e.kind, e.retryable, e.status], ['overloaded', true, 529])
     })
 
-    it('401 authentication_error 是 auth', async () => {
+    it('401 authentication_error is auth', async () => {
       llm.enqueue({ status: 401, errorType: 'authentication_error', errorMessage: 'invalid x-api-key' })
       const e = await failure(client().generate(request([user('hi')])))
       assert.deepEqual([e.kind, e.retryable], ['auth', false])
     })
 
-    it('400 且说 prompt is too long 是 context_length', async () => {
+    it('400 saying prompt is too long is context_length', async () => {
       llm.enqueue({ status: 400, errorType: 'invalid_request_error', errorMessage: 'prompt is too long: 210000 tokens > 200000 maximum' })
       const e = await failure(client().generate(request([user('hi')])))
       assert.deepEqual([e.kind, e.retryable], ['context_length', false])
     })
 
-    it('429 rate_limit_error 是 rate_limit', async () => {
+    it('429 rate_limit_error is rate_limit', async () => {
       llm.enqueue({ status: 429, errorType: 'rate_limit_error', errorMessage: 'rate limited', headers: { 'retry-after': '3' } })
       const e = await failure(client().generate(request([user('hi')])))
       assert.deepEqual([e.kind, e.retryable, e.retryAfterMs], ['rate_limit', true, 3000])

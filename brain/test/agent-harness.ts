@@ -341,7 +341,7 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     models: {
       talk: { llm: () => (has('talk') ? talk : undefined), canSee: () => opts.vision === true },
       work: { llm: () => (has('work') ? llm : undefined), canSee: () => opts.vision === true },
-      ...(helper ? { helper: { llm: () => helper, name: () => '子思维的模型', canSee: () => opts.vision === true } } : {}),
+      ...(helper ? { helper: { llm: () => helper, name: () => "the helpers' model", canSee: () => opts.vision === true } } : {}),
     },
     helperSteps: () => helperSteps.value,
     helperStore,

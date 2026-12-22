@@ -7,7 +7,7 @@ import { MockLlm } from './mock-llm.ts'
 
 const REQ = { system: 's', messages: [user('hi')], tools: [] }
 
-describe('重试、用量回调、测试连接', () => {
+describe('retries, usage callback, testing the connection', () => {
   const llm = new MockLlm()
   beforeAll(async () => {
     await llm.start()
@@ -17,7 +17,7 @@ describe('重试、用量回调、测试连接', () => {
     llm.requests.length = 0
   })
 
-  it('接口过载两次后恢复：调用方拿到结果，一共请求了三次', async () => {
+  it('The API recovers after being overloaded twice: the caller gets the result, with three requests in all', async () => {
     llm.enqueue({ status: 529, errorType: 'overloaded_error' }, { status: 529, errorType: 'overloaded_error' }, { text: 'finally' })
     const client = createClient(anthropicConfig(llm.anthropicBaseUrl), { retry: { baseDelayMs: 5, maxDelayMs: 20 } })
     const result = await client.generate(REQ)
@@ -25,7 +25,7 @@ describe('重试、用量回调、测试连接', () => {
     assert.equal(llm.requests.length, 3)
   })
 
-  it('鉴权失败不重试，只请求一次', async () => {
+  it("Failed authentication isn't retried: only one request", async () => {
     llm.enqueue({ status: 401, errorMessage: 'bad key' }, { text: 'should not be reached' })
     const client = createClient(openaiConfig(llm.openaiBaseUrl), { retry: { baseDelayMs: 5 } })
     await assert.rejects(client.generate(REQ), (e: unknown) => e instanceof LlmError && e.kind === 'auth')
@@ -34,14 +34,14 @@ describe('重试、用量回调、测试连接', () => {
     await createClient(openaiConfig(llm.openaiBaseUrl), { retry: false }).generate(REQ)
   })
 
-  it('一直失败时在 maxAttempts 次后放弃，把最后的错误交给调用方', async () => {
+  it('When it keeps failing it gives up after maxAttempts and hands the last error to the caller', async () => {
     llm.enqueue({ status: 500 }, { status: 500 }, { status: 500 })
     const client = createClient(openaiConfig(llm.openaiBaseUrl), { retry: { maxAttempts: 3, baseDelayMs: 5 } })
     await assert.rejects(client.generate(REQ), (e: unknown) => e instanceof LlmError && e.kind === 'server')
     assert.equal(llm.requests.length, 3)
   })
 
-  it('服务端给了 Retry-After 时至少等那么久', async () => {
+  it('When the server gave Retry-After it waits at least that long', async () => {
     llm.enqueue({ status: 429, headers: { 'retry-after': '2' } }, { text: 'ok' })
     const waits: number[] = []
     const client = createClient(openaiConfig(llm.openaiBaseUrl), {
@@ -57,7 +57,7 @@ describe('重试、用量回调、测试连接', () => {
     assert.ok(waits[0]! >= 2000, `waited ${waits[0]} ms`)
   })
 
-  it('等待重试期间被 AbortSignal 打断，立刻以 aborted 结束，不再请求', async () => {
+  it('Interrupted by an AbortSignal while waiting to retry, it ends at once with aborted and makes no more requests', async () => {
     llm.enqueue({ status: 503 }, { text: 'should not be reached' })
     const client = createClient(openaiConfig(llm.openaiBaseUrl), { retry: { baseDelayMs: 60_000, maxDelayMs: 60_000 } })
     const ctl = new AbortController()
@@ -69,7 +69,7 @@ describe('重试、用量回调、测试连接', () => {
     await createClient(openaiConfig(llm.openaiBaseUrl), { retry: false }).generate(REQ)
   })
 
-  it('超时照常重试；这次调用说了“超时不重试”（写交接记录的那种）就只请求一次，别的可重试的错它也照常重试', async () => {
+  it('Timeouts are retried as usual; a call that said "don\'t retry timeouts" (the kind that writes handoff notes) makes only one request, while other retryable errors are still retried', async () => {
     // The model's timeout is 60 ms and the API answers after 400 ms: every try times out
     const slow = { text: 'too late', delayMs: 400 }
     const client = (kind: 'openai' | 'anthropic') =>
@@ -92,7 +92,7 @@ describe('重试、用量回调、测试连接', () => {
     assert.deepEqual([result.message.content, llm.requests.length], [[{ type: 'text', text: 'ok now' }], 2])
   })
 
-  it('这次调用要求“至少等这么久”（写交接记录的那种）：模型配置的超时比它短就用它，配置得更长的照配置；等得比 fetch 自己那五分钟还长时换成不设上限的连接器', async () => {
+  it('This call asks to "wait at least this long" (the kind that writes handoff notes): used when the model\'s configured timeout is shorter, while a longer one stays; when the wait is longer than fetch\'s own five minutes, a connector without a limit is used', async () => {
     // The model's timeout is 60 ms and the API answers after 300 ms: normally a timeout; this call asks to wait at
     // least 2 seconds, so it gets the answer
     llm.enqueue({ text: 'slow but fine', delayMs: 300 })
@@ -119,7 +119,7 @@ describe('重试、用量回调、测试连接', () => {
     assert.ok(typeof seen[1] === 'object' && seen[1] !== null && seen[1] !== usual && seen[1].constructor === usual.constructor, 'a dispatcher of its own, of the same kind as the global one')
   })
 
-  it('每次成功的调用都把用量交给回调；失败的尝试不计', async () => {
+  it("The usage of every successful call goes to the callback; failed attempts don't count", async () => {
     llm.enqueue({ status: 500 }, { text: 'a', usage: { input: 300, output: 12 } })
     const records: UsageRecord[] = []
     const client = createClient(openaiConfig(llm.openaiBaseUrl), { retry: { baseDelayMs: 5 }, onUsage: (r) => records.push(r) })
@@ -130,7 +130,7 @@ describe('重试、用量回调、测试连接', () => {
     assert.deepEqual(records[0]!.usage, { inputTokens: 300, outputTokens: 12 })
   })
 
-  it('测试连接：通了返回模型名和耗时', async () => {
+  it('Testing the connection: when it works it returns the model name and the time it took', async () => {
     llm.enqueue({ text: 'pong' })
     const res = await testConnection(anthropicConfig(llm.anthropicBaseUrl))
     assert.equal(res.ok, true)
@@ -141,7 +141,7 @@ describe('重试、用量回调、测试连接', () => {
     assert.equal(llm.requests[0]!.body.tools, undefined)
   })
 
-  it('测试连接：key 不对时返回失败原因，不抛错也不重试', async () => {
+  it('Testing the connection: with a wrong key it returns the reason, without throwing or retrying', async () => {
     llm.enqueue({ status: 401, errorMessage: 'Incorrect API key provided' })
     const res = await testConnection(openaiConfig(llm.openaiBaseUrl))
     assert.equal(res.ok, false)
@@ -151,7 +151,7 @@ describe('重试、用量回调、测试连接', () => {
     assert.equal(llm.requests.length, 1)
   })
 
-  it('模拟模型服务像真实接口一样拒绝配不上对的工具调用和结果（这样适配器漏了整理时测试会失败）', async () => {
+  it("The mock model service refuses tool calls and results that don't match, as a real API does (so a test fails when an adapter forgets to tidy them up)", async () => {
     const post = async (path: string, body: unknown) => {
       const res = await fetch(`http://127.0.0.1:${llm.port}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       return { status: res.status, json: (await res.json()) as any }

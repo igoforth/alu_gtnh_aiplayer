@@ -77,8 +77,8 @@ function generate(args: string[]): { status: number | null; stdout: string; stde
   return { status: run.status, stdout: run.stdout, stderr: run.stderr }
 }
 
-describe.skipIf(pythonMissing())('方块贴图', () => {
-  it('生成器：从套在包里的 mod jar 和另给的原版 jar 里取出颜色表点名的贴图，各种存法的 PNG 都读对，拼成一张图集', (t) => {
+describe.skipIf(pythonMissing())('block textures', () => {
+  it('Generator: takes the textures named in the color table from mod jars nested in the pack and from a vanilla jar given separately, reads PNGs stored in every way and puts them together into an atlas', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const f = writeFixture(tmp.dir)
@@ -119,7 +119,7 @@ describe.skipIf(pythonMissing())('方块贴图', () => {
     assert.equal(meta.textures.generatedAt, index.generatedAt)
   })
 
-  it('生成器：只给一个 jar 也行；没有颜色表、一张贴图都找不到时说清楚，不留下半截文件', (t) => {
+  it('Generator: a single jar will do; without a color table or with not a single texture found it says so and leaves no half-written file', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const f = writeFixture(tmp.dir)
@@ -146,7 +146,7 @@ describe.skipIf(pythonMissing())('方块贴图', () => {
     assert.match(generate(['--out', empty]).stderr, /give --client .* --jar .* or both/)
   })
 
-  it('大脑读图集的目录；三维预览的数据里，有贴图的方块指到图集的第几格（顶面另有贴图的另指），没有的只有颜色', (t) => {
+  it('The brain reads the atlas directory; in the data for the 3D preview, blocks with a texture point to their cell in the atlas (and separately when the top has its own), and those without only have a color', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const f = writeFixture(tmp.dir)
@@ -184,7 +184,7 @@ describe.skipIf(pythonMissing())('方块贴图', () => {
     assert.ok(plain.kinds.every((k) => k === null || (k.tex === undefined && k.texTop === undefined)))
   })
 
-  it('图集目录坏了、缺了图：大脑照常起来，说明原因，三维预览按颜色画', (t) => {
+  it('The atlas directory is broken or a picture is missing: the brain starts as usual and says why, and the 3D preview draws with colors', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const dir = path.join(tmp.dir, 'packdata')

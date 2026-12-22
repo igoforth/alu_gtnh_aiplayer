@@ -44,7 +44,7 @@ function turnWithPicture(image: ImageAttachment): Message[] {
 
 const request = (messages: Message[]): GenerateRequest => ({ system: 'You are a test bot.', messages, tools: TOOLS })
 
-describe('把图给模型看', () => {
+describe('showing pictures to the model', () => {
   const llm = new MockLlm()
   beforeAll(async () => {
     await llm.start()
@@ -56,7 +56,7 @@ describe('把图给模型看', () => {
     llm.clearScript()
   })
 
-  it('OpenAI 兼容：工具结果里的图放在紧跟其后的一条 user 消息里（tool 消息只能是文字），前面写明是哪个结果的图', async () => {
+  it('OpenAI-compatible: pictures in tool results go into a user message right after them (tool messages can only be text), stating in front which result they belong to', async () => {
     const image = picture('iso view of the world at x 0..3')
     await createClient(openaiConfig(llm.openaiBaseUrl), { retry: false }).generate(request(turnWithPicture(image)))
     assert.deepEqual(llm.rejected, [])
@@ -75,7 +75,7 @@ describe('把图给模型看', () => {
     assert.deepEqual(imagesInRequest(llm.requests[0]!).map((i) => [i.mediaType, i.bytes.toString('base64')]), [['image/png', image.data]])
   })
 
-  it('Anthropic 兼容：图就放在 tool_result 的内容里，文字在前、图在后', async () => {
+  it('Anthropic-compatible: pictures go into the content of the tool_result, text first and pictures after', async () => {
     const image = picture('iso view of the world at x 0..3')
     await createClient(anthropicConfig(llm.anthropicBaseUrl, { options: { promptCaching: false } }), { retry: false }).generate(request(turnWithPicture(image)))
     assert.deepEqual(llm.rejected, [])
@@ -97,7 +97,7 @@ describe('把图给模型看', () => {
     assert.equal(imagesInRequest(llm.requests[0]!).length, 1)
   })
 
-  it('没有图的消息发出去的样子和以前一样：内容还是一整段文字', async () => {
+  it('Messages without pictures are sent as they used to be: the content is still a single text', async () => {
     const plain = withoutImages(turnWithPicture(picture('p')))
     await createClient(openaiConfig(llm.openaiBaseUrl), { retry: false }).generate(request(plain))
     await createClient(anthropicConfig(llm.anthropicBaseUrl), { retry: false }).generate(request(plain))
@@ -112,7 +112,7 @@ describe('把图给模型看', () => {
     assert.deepEqual([imagesInRequest(llm.requests[0]!), imagesInRequest(llm.requests[1]!)], [[], []])
   })
 
-  it('只留最近的几张图：更早的换成一句占位文字（写着那是什么图），放在原来那段结果的最前面；原来的消息不动', () => {
+  it("Only the latest few pictures are kept: earlier ones become a placeholder sentence (saying which picture it was) at the very front of that result; the original messages aren't touched", () => {
     const a = picture('first look', 10)
     const b = picture('second look', 20)
     const c = picture('third look', 30)
@@ -145,7 +145,7 @@ describe('把图给模型看', () => {
     assert.deepEqual(messages, before)
   })
 
-  it('换掉旧图后，只丢掉它之后的 Anthropic thinking 块；更早的 thinking 和其他适配器的 opaque 块留着', () => {
+  it('After old pictures were replaced, only the Anthropic thinking blocks after them are dropped; earlier thinking and opaque blocks of other adapters stay', () => {
     const img1 = picture('first', 10)
     const img2 = picture('second', 20)
     const messages: Message[] = [
@@ -186,7 +186,7 @@ describe('把图给模型看', () => {
     assert.equal(messages[3]!.role === 'assistant' ? messages[3]!.content.length : 0, 4)
   })
 
-  it('测试连接：模型标着“能看图”时请求里带一张小图，接口不收图就当场报出来；没标的不带图', async () => {
+  it("Testing the connection: with a model marked as able to see pictures the request has a small one, and an API that doesn't take pictures is reported on the spot; without the mark there is no picture", async () => {
     const seeing = await testConnection(openaiConfig(llm.openaiBaseUrl, { vision: true }))
     assert.deepEqual([seeing.ok, seeing.withPicture, seeing.reply], [true, true, 'ok'])
     assert.equal(imagesInRequest(llm.requests[0]!).length, 1)
@@ -205,7 +205,7 @@ describe('把图给模型看', () => {
     assert.match(refused.error!.message, /does not support image input/)
   })
 
-  it('模拟的模型服务像真实接口那样拒绝放错地方或内容不对的图', async () => {
+  it('The mock model service refuses pictures in the wrong place or with wrong content, as a real API does', async () => {
     const good = picture('p')
     const send = (path: string, body: unknown, headers: Record<string, string> = {}) =>
       fetch(`http://127.0.0.1:${llm.port}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
