@@ -62,7 +62,16 @@ cd brain && pnpm translations:check         # every key translated, none called 
 cd brain && pnpm lint                       # Biome lint; the formatter is off so the code keeps upstream's hand formatting, except in panel/ (pnpm check:fix formats it)
 cd brain && pnpm translations:collect       # regenerate locales/*.pot after changing any _() / N_() text
 cd brain && pnpm translations:check         # templates current, every key translated, placeholders match, parts agree
-cd mod && ./gradlew build                   # JDK 25; output in mod/build/libs/
+cd mod && ./gradlew build                   # JDK 25; output in mod/build/libs/. Without -PbrainDist the jar carries no brain and says so when the server starts
+cd mod && ./gradlew build -PbrainDist=../brain/dist   # the jar with the packed brain inside (assets/aiplayer/brain.zip + runtime.json); what CI builds
+```
+
+A jar equal to a release, built locally (the release workflow does the same with the tag as the version). The brain must carry the mod's version, which Gradle derives from git, so commit first:
+
+```bash
+V=$(tools/gradle -q properties --property version | sed -n 's/^version: //p')
+(cd brain && pnpm install --frozen-lockfile && pnpm build:panel && node scripts/dist.ts --version "$V")
+tools/gradle build -PbrainDist=../brain/dist -Prelease   # fails without the brain or when its version is not $V; output mod/build/libs/aiplayer-$V.jar
 ```
 
 If you change in-game behavior (pathfinding, GUIs, storing/retrieving, machines, inventory counting), test it in-game on an isolated test instance and put where you tested and the before/after results in the PR. Passing only the mock tests does not count as verified.

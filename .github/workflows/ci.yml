@@ -2,14 +2,26 @@ name: CI
 
 # The brain's checks (with the web panel's build) and the mod's build, on every push and pull request.
 # The brain job also packs the brain (`pnpm dist`), runs the tests against that archive and uploads it as the
-# artifact `brain-dist`; the mod job downloads it to brain/dist, where a local `pnpm dist` puts it too.
+# artifact `brain-dist`; the mod job downloads it to brain/dist, where a local `pnpm dist` puts it too, and builds
+# the jar with that brain inside (-PbrainDist).
+# The release workflow calls this one with the tag as `version`: the brain and the mod are then both built as that
+# version, the build fails unless the jar carries exactly that brain (-Prelease), and the jar is uploaded as the
+# artifact `mod-jar`.
 # The brain test suite includes the vendored planner's integrity checks: hashes of its upstream sources, its
 # mod catalog and its build outputs (brain/test/planner-engine.test.ts).
 
 on:
   push:
+    # Tags are built by the release workflow, through workflow_call below.
+    branches: ['**']
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: The release version to build the brain and the mod as (the tag). Empty for an ordinary build.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -41,8 +53,10 @@ jobs:
       - run: pnpm translations:check
       # The web panel's static export (next build); the tests then also check the CSP of the real page
       - run: pnpm build:panel
-      # brain/dist/brain.zip and manifest.json: the brain as it is shipped
-      - run: pnpm dist
+      # brain/dist/brain.zip and manifest.json: the brain as it is shipped. A release carries the mod's version.
+      - run: node scripts/dist.ts ${RELEASE_VERSION:+--version "$RELEASE_VERSION"}
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
       # The whole suite; test/dist.test.ts unpacks the archive just built and starts a brain from it
       - run: pnpm test
         env:
@@ -75,4 +89,20 @@ jobs:
         with:
           name: brain-dist
           path: brain/dist
-      - run: ./gradlew --no-daemon build
+      # The jar with that brain inside. For a release the mod takes the same version (the convention plugin reads
+      # VERSION) and -Prelease fails the build unless the brain carries it too.
+      - name: Build the mod with the brain inside
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$RELEASE_VERSION" ]; then
+            VERSION="$RELEASE_VERSION" ./gradlew --no-daemon build -PbrainDist=../brain/dist -Prelease
+          else
+            ./gradlew --no-daemon build -PbrainDist=../brain/dist
+          fi
+      - if: inputs.version != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mod-jar
+          path: mod/build/libs/aiplayer-${{ inputs.version }}.jar
+          if-no-files-found: error
