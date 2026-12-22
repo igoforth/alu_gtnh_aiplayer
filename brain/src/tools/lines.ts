@@ -1,5 +1,7 @@
-// 两条线之间的工具（docs/TALK_WORK.md）：对话线把事交给干活线、看它在干什么、让一切停下；干活线向对话线汇报和提问；
-// 还有两条线都能用的“最近的聊天记录”。这里只做参数和措辞，事情本身由 agent/lines.ts 办。
+// The tools between the two lines (docs/TALK_WORK.md): the talk line hands jobs to the work line, sees what it is
+// doing and makes everything stop; the work line reports to the talk line and asks it questions;
+// plus "recent chat", which both lines can use. Only the parameters and the wording are here; the work itself is done
+// by agent/lines.ts.
 
 import { clockTime, speakerLine } from '../agent/events.ts'
 import type { ChatLine } from '../store/chat-log.ts'
@@ -77,15 +79,20 @@ const SAID_HOW: Record<ChatLine['kind'], (l: ChatLine) => string> = {
   replied: () => 'you replied on the panel:',
 }
 
-/** 聊天记录里的一句写成一两行：时间、谁、原话；别人说的带着他当时站在哪、指着什么。 */
+/**
+ * A chat log entry as one or two lines: time, who, the original words; for what others said, with where they stood
+ * and what they pointed at.
+ */
 export function chatLineText(l: ChatLine): string {
   const view = l.speaker ? `\n    (${speakerLine(l.who, l.speaker)})` : ''
   return `[${clockTime(l.time)}] ${SAID_HOW[l.kind](l)} ${l.text}${view}`
 }
 
 /**
- * 最近的聊天记录，只读。库函数：不占清单，程序里调；模型直接调这个名字也照常执行。
- * 干活线拿到的事附着当时的原话，但更早的几句（主人先说了指着哪个、后来才说“对，就那个”）要靠它自己查。
+ * Recent chat, read-only. A library function: it takes no room in the list and is called from programs; the model
+ * calling this name directly runs it too.
+ * A job given to the work line comes with the original words of that moment, but for earlier sentences (the owner
+ * first said which one they were pointing at, and only later "yes, that one") it has to look here itself.
  */
 export const recentChat: Tool = {
   name: 'recent_chat',

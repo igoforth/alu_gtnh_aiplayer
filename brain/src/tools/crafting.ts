@@ -1,8 +1,11 @@
-// 给它一个目标（“做一个 XX”）时用得上的工具：这是哪个物品、它怎么做、能拿来做什么、原料存在基地哪里、附近有哪些机器，
-// 以及用身上的材料手工合成、用一台 GregTech 机器加工。查的那几个只读。
+// Tools for when it is given a goal ("make an X"): which item this is, how it is made, what it can be made into,
+// where in the base the ingredients are stored and which machines are nearby,
+// plus crafting by hand from carried materials and processing in a GregTech machine. The lookups are read-only.
 //
-// 找物品、查做法、查用途读本地的物品表和配方册（packdata，中文名、全部配方）；没有本地资料时退回去问服务器（英文、不全）。
-// 怎么挑配方写在 crafting 手册里，这里的说明只讲每个工具给什么、要什么。
+// Finding items, recipes and uses reads the local item table and recipe book (packdata: display names in the pack's
+// language, all recipes); without local packdata it falls back to asking the server (English, incomplete).
+// How to choose a recipe is in the crafting manual; the descriptions here only say what each tool gives and what it
+// needs.
 
 import { BridgeError } from '../bridge/protocol.ts'
 import type { BlockPos, StockQuery, StockResult } from '../bridge/protocol.ts'
@@ -24,22 +27,28 @@ import { AT, lookFrom } from './where.ts'
 import type { At } from './where.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
-// 协议里的上限
+// The limit in the protocol
 export const SEARCH_MAX_LIMIT = 40
 export const STOCK_MAX_ITEMS = 24
 export const STOCK_MAX_RADIUS = 64
 export const CRAFT_MAX_COUNT = 2304
 export const CRAFT_MAX_ROUNDS = 64
 export const MACHINES_MAX_RADIUS = 64
-/** find_in_storage 看整个基地时，四个查询点各往斜方向错开这么多格。 */
-/** 看一大片时，文字里每样东西列最多的这么几处（data 里是全的）。 */
+/** When find_in_storage looks at the whole base, how many blocks diagonally each of the four query points is offset. */
+/** When looking at a large area, the text lists at most this many places for each thing (data has all of them). */
 const STOCK_PLACES_SHOWN = 6
 
-/** 文字里每样东西列最多的几处（data 里是全的）：一个网络的总线对着一整墙抽屉时，身体把它们全列出来。 */
+/**
+ * The text lists at most a few places for each thing (data has all of them): when a network's bus faces a whole wall
+ * of drawers, the body lists every one.
+ */
 function fewPlaces(res: StockResult): StockResult {
   return { ...res, items: (res.items ?? []).map((it) => ({ ...it, places: (it.places ?? []).slice(0, STOCK_PLACES_SHOWN), ...((it.places ?? []).length > STOCK_PLACES_SHOWN || it.morePlaces ? { morePlaces: (it.morePlaces ?? 0) + Math.max(0, (it.places ?? []).length - STOCK_PLACES_SHOWN) } : {}) })) }
 }
-/** 身体不认识的机器是从容器里认出来的，容器一次最多看 32 格。 */
+/**
+ * Machines the body doesn't know are recognized from the containers, and containers can be seen at most 32 blocks
+ * away at a time.
+ */
 const OTHER_MACHINES_RADIUS = 32
 export const MACHINES_MAX_LIMIT = 60
 const MACHINES_DEFAULT_LIMIT = 30
@@ -62,7 +71,7 @@ export const findItem: Tool = {
   async run(ctx, i: { query?: string; tip?: string; page?: number; limit?: number }) {
     const items = ctx.packdata?.items
     if (items) return findItemLocal(items, ctx.packdata?.recipes, i, { carving: ctx.packdata?.carving, fluids: ctx.packdata?.fluids, guide: ctx.packdata?.guide, tooltips: ctx.packdata?.tooltips })
-    // 没有本地物品表：问服务器（它只认英文名）
+    // No local item table: ask the server (it only knows English names)
     const query = (i.query ?? '').trim()
     if (query.length === 0) return fail('Give "query": without the local item table only names can be searched, on the game server.')
     const res = await ctx.bridge.itemSearch(query, i.limit)
@@ -81,8 +90,9 @@ const recipeQuery = {
 }
 
 /**
- * 查一样东西的做法时：基地的做法里定过它（这一样，或者它这一类零件）的话，在结果的第一行后面说一句。
- * 只陈述记录里写了什么；列出来的做法照旧是全的、照配方册的先后。
+ * When looking up how to make something: if the base methods settle it (for this thing, or for the kind of part it
+ * is), say so in a sentence after the first line of the result.
+ * It only states what the record says; the recipes listed are still complete and in the recipe book's order.
  */
 function withMethodNote(ctx: ToolContext, i: { id?: string; meta?: number; fluid?: string }, res: ToolResult | string): ToolResult | string {
   const methods = ctx.methods
@@ -115,7 +125,8 @@ export const findRecipes: Tool = {
     if (i.machine && i.tier) return fail('Give machine or tier, not both.')
     if ((i.machine || i.tier) && !ctx.packdata?.recipes) return fail('Overclock prediction needs the local recipe book for base ticks and recipe map.')
     if (ctx.packdata?.recipes) return withMethodNote(ctx, i, await findRecipesLocal(ctx, i))
-    // 没有本地配方册：问服务器（英文，每种机器只给前几条；只能按物品问）
+    // No local recipe book: ask the server (English, only the first few recipes per machine; can only be asked by
+    // item)
     if (i.id === undefined) return fail('There is no recipe book on this brain: only an item ("id") can be asked about, from the game server.')
     const id = i.id
     const machine = i.way?.trim()
@@ -123,7 +134,7 @@ export const findRecipes: Tool = {
       const res = await ctx.bridge.recipeFind({ id, ...(i.meta !== undefined ? { meta: i.meta } : {}), ...(machine ? { machine } : {}), bot: ctx.botName })
       return formatRecipes(res, machine ? { machineFilter: machine } : {})
     } catch (e) {
-      // 身体的原话里说的是协议方法名（item.search），模型只认得工具名
+      // The body's own words use the protocol's method name (item.search), while the model only knows tool names
       if (e instanceof BridgeError && e.code === 'not_found' && /no such item/i.test(e.message)) {
         return fail(`No item ${itemKey({ id, meta: i.meta ?? 0 })} is known on this server. Use find_item to get the exact id and meta (many GregTech items share one id and differ only in meta).`)
       }
@@ -132,7 +143,10 @@ export const findRecipes: Tool = {
   },
 }
 
-/** 库函数（不在发给模型的清单里：程序里调，模型直接调也照常执行）。 */
+/**
+ * A library function (not in the list sent to the model: called from programs, and it also runs when the model calls
+ * it directly).
+ */
 export const findUses: Tool = {
   name: 'find_uses',
   brief: '{id | fluid, meta?, way?, contains?, circuit?, page?}: recipes that use an item or fluid -> ways[{way, recipes}]; with way/contains/circuit/page: recipes[{recipe, in, out, fluidsIn, fluidsOut}]',
@@ -167,24 +181,28 @@ export const findInStorage: Tool = {
       if (it.ore !== undefined) wanted.push({ ore: it.ore })
       else wanted.push(it.meta === undefined ? { id: it.id! } : { id: it.id!, meta: it.meta })
     }
-    // 没说看多远：给了 at 看它周围 32 格；也没给 at 是看整个基地（它周围 BASE_RADIUS 格）
+    // No distance given: with at, look at the 32 blocks around it; without at either, look at the whole base
+    // (BASE_RADIUS blocks around itself)
     const radius = i.radius ?? (i.at === undefined ? BASE_RADIUS : 32)
-    // 比身体一次看得了的远：切成每个方向 64 格的几块，各查一次再合起来（块挨着不重叠，同一个容器只会在一块里）
+    // Farther than the body can see at once: cut into pieces of 64 blocks each way, query each once and put them
+    // together (the pieces adjoin without overlapping, and a container is in only one of them)
     if (radius > STOCK_MAX_RADIUS) {
       const where = await spotOf(ctx, i.at)
       if (!where) return fail(`${ctx.botName} is not in the game world, so there is no "around you" to look at: give "at".`)
       const started = Date.now()
       const cut = pieces(where.spot, radius, STOCK_MAX_RADIUS)
-      // areas：合起来盖住的整片，在整片里却不在这一块自己范围里的方块留给把它放在范围里的那一块
+      // areas: the whole area covered together; a block that is in the whole area but outside this piece's own range
+      // is left to the piece that has it in range
       const answers = await eachPiece(cut.centers, (center) => ctx.bridge.worldStock(center, { items: wanted, radius: STOCK_MAX_RADIUS, areas: [cut.box] }))
       const merged: StockResult = {
         containersLookedInto: answers.reduce((n, a) => n + (a.containersLookedInto ?? 0), 0),
         items: wanted.map((q, n) => {
-          // 同一个存放点（网络、共用物品栏、被几块都读到的方块）可以出现在好几块里：按键只算一次，多算的从合计里减掉
+          // The same storage place (a network, a shared inventory, a block read by several pieces) can appear in
+          // several pieces: by its key it counts once, and what was counted extra is subtracted from the totals
           const { places, dropped } = mergeStockPlaces(answers.map((a) => a.items?.[n]?.places))
           const listed = places.sort((x, y) => y.count - x.count)
           const total = answers.reduce((sum, a) => sum + (a.items?.[n]?.total ?? 0), 0) - dropped
-          // 每一块最多列几处：没列出来的照实带上
+          // At most how many places each piece lists: those not listed are truthfully carried along
           const more = answers.reduce((sum, a) => sum + (a.items?.[n]?.morePlaces ?? 0), 0)
           return { ...q, total: Math.max(total, listed.reduce((sum, p) => sum + p.count, 0)), places: listed, ...(more > 0 ? { morePlaces: more } : {}) }
         }),
@@ -193,12 +211,15 @@ export const findInStorage: Tool = {
     }
     const from = await lookFrom(ctx, i.at)
     const res = await ctx.bridge.worldStock(from.center, { items: wanted, radius })
-    // data：给程序用的原样结果（每样东西的 total 和 places）
+    // data: the unchanged result for programs (total and places of each thing)
     return { content: formatStock(fewPlaces(res), radius, from), data: res }
   },
 }
 
-/** 离它现在站的地方最近的合成台（身体认的那几种）；附近没有、或者问不到，就是 undefined。 */
+/**
+ * The crafting table nearest to where it stands now (the kinds the body knows); undefined when there is none nearby
+ * or the question can't be answered.
+ */
 async function nearestTable(ctx: ToolContext): Promise<{ x: number; y: number; z: number } | undefined> {
   try {
     const me = await whereItStands(ctx)
@@ -210,7 +231,7 @@ async function nearestTable(ctx: ToolContext): Promise<{ x: number; y: number; z
   }
 }
 
-/** 身上现在有什么；问不到（没连上、不在线）就当不知道。 */
+/** What it carries now; when that can't be asked (not connected, not online) it counts as unknown. */
 async function carriedOrNone(ctx: ToolContext): Promise<Carried | undefined> {
   try {
     const status = await ctx.bridge.botStatus(ctx.botName)
@@ -236,7 +257,7 @@ export const craftItem: Tool = {
   async run(ctx, i: { recipe?: number; count?: number; table?: unknown; id?: string; meta?: number; queue?: boolean }) {
     const book = ctx.packdata?.recipes
     if (!book) {
-      // 没有本地配方册：按服务器自己知道的配方做
+      // No local recipe book: craft by the recipes the server itself knows
       if (i.id === undefined) return fail('There is no recipe book on this brain: give "id" (and "meta") of the item, with "recipe" as numbered by find_recipes.')
       return startTask(ctx, { type: 'craft', id: i.id, meta: i.meta, count: i.count, recipe: i.recipe, table: i.table }, i.queue)
     }
@@ -255,8 +276,9 @@ export const craftItem: Tool = {
     // The body checks the product's exact meta, so a product of any meta is left for the grid to say
     const gives = product.alt === undefined && product.meta !== ANY_META ? { id: product.id, meta: product.meta, count: product.n } : undefined
     const grid = craftGrid(recipe, await carriedOrNone(ctx))
-    // 要工作台又没指定：现在就动手的，找离它此刻最近的一个交给身体（它查做法和动手合成常常不在同一个地方）；
-    // 排队的不知道轮到时它在哪，留给身体到时自己找
+    // A crafting table is needed and none was specified: when starting right now, find the one nearest to it at this
+    // moment and give it to the body (looking up a recipe and crafting often don't happen in the same place);
+    // for a queued craft it isn't known where it will be when its turn comes, so the body is left to find one then
     const table = i.table ?? (i.queue || fitsPocketGrid(recipe) ? undefined : await nearestTable(ctx))
     return startTask(ctx, { type: 'craft', grid, gives, rounds, table }, i.queue)
   },
@@ -278,14 +300,17 @@ export const findMachines: Tool = {
     const book = ctx.packdata?.recipes
     const handlers = book?.handlers
     const wayName = (key: string): string | undefined => handlers?.find((h) => h.key === key)?.name
-    // 身体按名字筛只认它自己的英文名。名字写的是中文（结果里写的就是中文名）：把范围里的都要来，在这边照中文名和配方页的中文名筛
+    // When filtering by name the body only knows its own English names. When the name isn't English (results show
+    // names in the pack's language, which can be Chinese): get everything in range and filter here, by the local
+    // names and the names of the recipe pages
     const chinese = name !== undefined && /[^\x00-\x7f]/.test(name)
     const asked = await ctx.bridge.worldMachines(
       from.center,
       { radius, ...(name !== undefined && !chinese ? { name } : {}), ...(chinese ? { limit: MACHINES_MAX_LIMIT } : i.limit !== undefined ? { limit: i.limit } : {}) },
     )
     let res = asked
-    // 范围里的机器比一次要得来的多时，没要来的那些这边筛不到：照实说
+    // When there are more machines in range than one request returns, those not returned can't be filtered here: say
+    // so truthfully
     let unseen = ''
     if (chinese) {
       const word = name!.toLowerCase()
@@ -295,22 +320,24 @@ export const findMachines: Tool = {
       const inRange = asked.total ?? all.length
       if (inRange > all.length) unseen = `\nOnly the nearest ${all.length} of the ${inRange} machines in range were looked at for that Chinese name: a smaller radius, or the English name, covers the others.`
     }
-    // 身体不认识的机器（别的 mod 的、熔炉）：把同一片地方的容器看一遍，照配方册认
+    // Machines the body doesn't know (other mods' ones, furnaces): look at the containers of the same area and
+    // recognize them by the recipe book
     let others: OtherMachineLine[] = []
     if (book) {
       try {
         const seen = await ctx.bridge.worldContainers(from.center, { radius: Math.min(radius, OTHER_MACHINES_RADIUS), limit: 100 })
         const word = name?.toLowerCase()
-        // 网络的存储总线读到的范围外的方块不算“这里的”机器
+        // Blocks out of range that a network's storage bus reads don't count as machines "here"
         others = otherMachines((seen.containers ?? []).filter((c) => !c.outOfRange), asked.machines ?? [], book, ctx.packdata?.items)
           .map((o) => ({ ...o, wayNames: o.ways.map((key) => wayName(key) ?? key) }))
           .filter((o) => word === undefined || `${o.name ?? ''}\n${nameOf(o.item) ?? ''}\n${nameOf(o.item, { lang: 'zho' }) ?? ''}\n${o.wayNames.join('\n')}`.toLowerCase().includes(word))
       } catch (e) {
-        // 容器看不了时，身体认识的那些机器照样给
+        // When the containers can't be seen, the machines the body knows are still given
         if (!(e instanceof BridgeError)) throw e
       }
     }
-    // 游戏内指南里讲这种机器的页：每一页只在头一台那里说一次
+    // Pages of the in-game guide about this kind of machine: each page is mentioned only once, at the first machine
+    // it applies to
     const guide = ctx.packdata?.guide
     const told = new Set<string>()
     const guideOf = (item: { id: string; meta?: number } | undefined): string | undefined => {
@@ -319,12 +346,13 @@ export const findMachines: Tool = {
       told.add(note)
       return note
     }
-    // 身体给机器的 id + meta 就是它作为物品的那一对（和配方页的 machines 一样）；没给全的拿它的英文名到物品表里对
+    // The id + meta the body gives for a machine is the pair it has as an item (the same as machines on the recipe
+    // pages); when they are incomplete, match its English name in the item table
     const guideLine = guide
       ? (m: { id?: string; meta?: number; name?: string; item?: { id: string; meta: number } }) =>
           guideOf(m.item ?? (typeof m.id === 'string' && typeof m.meta === 'number' ? { id: m.id, meta: m.meta } : itemOfBlock(ctx.packdata?.items, { ...m, tileEntity: true })))
       : undefined
-    // 基地的做法里给这台机器记了用途的：也带在它下面
+    // When the base methods record what this machine is dedicated to, that goes below it too
     const methods = ctx.methods
     const noteLine =
       guideLine || methods
@@ -334,25 +362,29 @@ export const findMachines: Tool = {
             return lines.length > 0 ? lines.join('\n    ') : undefined
           }
         : undefined
-    // data：身体的原样回答（每台机器的状态、总线和仓、覆盖板、流体罐），加上照配方册认出来的别的机器
+    // data: the body's unchanged answer (each machine's state, buses and hatches, covers, fluid tanks), plus the
+    // other machines recognized by the recipe book
     return { content: formatMachines(res, { radius, of: from.of, hint: from.hint, others, ...(name !== undefined ? { name } : {}), ...(handlers ? { wayName } : {}), ...(noteLine ? { guide: noteLine } : {}) }) + unseen, data: { machines: res.machines ?? [], total: res.total ?? res.machines?.length ?? 0, others } }
   },
 }
 
-/** 一台机器的罐里现在有没有配方要的那几种流体：读得到就说有多少，读不到就说读不到。 */
+/**
+ * Whether a machine's tanks now hold the fluids the recipe needs: how much when that can be read, and that it can't
+ * be read when it can't.
+ */
 async function tankNote(ctx: ToolContext, machine: unknown, fluids: readonly RecipeFluid[], nm: Namer): Promise<string> {
   const at = machine as { x?: unknown; y?: unknown; z?: unknown }
   if (typeof at.x !== 'number' || typeof at.y !== 'number' || typeof at.z !== 'number') return ''
   const pos = { x: at.x, y: at.y, z: at.z }
   try {
-    // 身体认识的机器：多方块看输入仓，单方块看它自己的罐
+    // Machines the body knows: for a multiblock look at the input hatches, for a single block at its own tanks
     const near = await ctx.bridge.worldMachines(pos, { radius: 2 })
     const m = (near.machines ?? []).find((x) => x.x === pos.x && x.y === pos.y && x.z === pos.z)
     if (m && (m.kind === 'multiblock' || m.tanks !== undefined)) {
       const have = fluids.flatMap(fluidOptions).map((f) => `${quantity(fluidInside(m, f.f) ?? 0)} mB ${nm.fluid(f)}`)
       return `${m.kind === 'multiblock' ? 'Its input hatches' : 'Its tanks'} now hold ${have.join(', ')}.`
     }
-    // 别的方块：它自己报的罐
+    // Other blocks: the tanks they report themselves
     const block = await ctx.bridge.worldBlock(pos)
     if (block.tanks !== undefined) {
       const have = fluids.flatMap(fluidOptions).map((f) => `${quantity(block.tanks!.filter((t) => t.fluid === f.f).reduce((n, t) => n + (t.amount ?? 0), 0))} mB ${nm.fluid(f)}`)
@@ -365,7 +397,10 @@ async function tankNote(ctx: ToolContext, machine: unknown, fluids: readonly Rec
   }
 }
 
-/** 一组“什么东西、几个”。每一项怎么写由那个参数的说明讲（“each {id, meta?, count}”），不在每一格里重复。 */
+/**
+ * A group of "what and how many". How to write an entry is explained by that parameter's description ("each {id,
+ * meta?, count}") and not repeated in every field.
+ */
 const stackList = (description: string, max: number, min = 1) => arr(description, obj({ id: str(), meta: int(undefined, { min: 0 }), count: int(undefined, { min: 1 }) }, ['id', 'count']), { min, max })
 
 interface ProcessInput {
@@ -409,24 +444,28 @@ export const processItems: Tool = {
     let circuit = i.circuit
     let expect = i.expect
     let fluidNote = ''
-    // 这一批是哪条配方的几轮、配方册上一轮多久：身体不认识这一项、原样带回（TaskInfo.params），放下就走时拿它算全部还要多久
+    // How many rounds of which recipe this batch is, and how long a round takes by the recipe book: the body doesn't
+    // know this field and returns it as it is (TaskInfo.params); when leaving after loading, it is used to work out
+    // how long all of it still takes
     let batch: { ref: number; rounds: number; ticks?: number } | undefined
     if (i.recipe !== undefined) {
       const book = ctx.packdata?.recipes
       if (!book) return fail('There is no recipe book on this brain: give "inputs" (and "circuit") yourself.')
       const recipe = book.get(i.recipe)
       if (!recipe) return fail(`There is no recipe #${i.recipe}. Take the number from find_recipes (numbers change when the recipe book is re-exported).`)
-      // 哪个 mod 的机器都行：身体认识的（GregTech）读得懂状态，别的照玩家的办法把原料点进去、等、取产物
+      // Machines of any mod will do: the state of those the body knows (GregTech) can be read; for others it does
+      // what a player does, clicking the ingredients in, waiting and taking the products
       if (!isMachineWay(recipe.handler)) {
         return fail(`Recipe #${i.recipe} is a "${recipe.handler.name}" recipe, not a machine recipe${recipe.handler.grid ? ': make it with craft_item' : ': this page has no supported machine mapping; other player actions may apply'}.`)
       }
       const plan = processPlan(recipe, i.rounds ?? 1, await carriedOrNone(ctx), ctx.packdata?.items, i.moldInside === true)
-      // 自己另给了 inputs 的，放进去的是几轮就说不准了
+      // When inputs was also given by the caller, there is no telling how many rounds were put in
       if (i.inputs === undefined) batch = { ref: recipe.ref, rounds: i.rounds ?? 1, ...(recipe.ticks !== undefined ? { ticks: recipe.ticks } : {}) }
       inputs ??= plan.inputs
       circuit ??= plan.circuit
       expect ??= plan.expect.length > 0 ? plan.expect : undefined
-      // 配方要的流体不替它准备：没给装满的单元时，照实说这台机器的罐里现在有什么（读得到的话），免得不开工时它不知道差在哪
+      // Fluids the recipe needs aren't prepared for it: when no filled cells were given, say truthfully what this
+      // machine's tanks hold now (if that can be read), so that when it doesn't start the model knows what is missing
       if (plan.fluids.length > 0 && i.fluids === undefined) {
         const nm = namer(ctx.packdata?.items, ctx.packdata?.fluids)
         const need = plan.fluids.map((f) => fluidText(f, nm)).join(' and ')

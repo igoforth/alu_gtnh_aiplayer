@@ -1,15 +1,18 @@
-// 提醒的定时：到点把提醒交给 agent。提醒本身落在 ReminderStore 里，进程重启不丢；
-// 重启时已经过点的会立刻触发。
+// Timing of reminders: hands a reminder to the agent when it comes due. The reminders themselves are in
+// ReminderStore, so a process restart loses none; those already due at a restart fire at once.
 
 import type { Reminder, ReminderStore } from '../store/reminders.ts'
 import type { AgentEvent } from './events.ts'
 
-/** 到点的提醒变成给 agent 的事件：哪条线定的就到哪条线（没记是哪条线的，是对话线定的）。 */
+/**
+ * Turns a due reminder into an event for the agent: it goes to the line that set it (with no line recorded, the talk
+ * line set it).
+ */
 export function reminderEvent(r: Reminder, time: number): AgentEvent {
   return { type: 'reminder', time, note: r.note, ...(r.line !== undefined ? { line: r.line } : {}) }
 }
 
-const MAX_TIMER_MS = 2_000_000_000 // setTimeout 的上限约 24.8 天
+const MAX_TIMER_MS = 2_000_000_000 // setTimeout is limited to about 24.8 days
 
 export class ReminderScheduler {
   private readonly store: ReminderStore
@@ -66,7 +69,8 @@ export class ReminderScheduler {
     const now = this.now()
     for (const r of this.store.list()) {
       if (r.dueAt > now) break
-      // 先交出去再删：中途崩溃的话重启后会再触发一次，不会丢。
+      // Hand it over before deleting it: after a crash in between, it fires once more following the restart instead
+      // of being lost.
       try {
         this.fire(r)
       } finally {

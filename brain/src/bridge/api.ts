@@ -1,4 +1,5 @@
-// 协议方法的有类型薄封装。不含任何策略：参数原样发出去，结果原样拿回来。
+// Thin typed wrappers for the protocol methods. No policy at all: arguments are sent as they are and results come
+// back as they are.
 
 import type {
   BlockInfo,
@@ -42,7 +43,7 @@ import type {
   TaskSpec,
 } from './protocol.ts'
 
-/** BridgeClient 满足这个接口；测试里可以换成假的。 */
+/** BridgeClient satisfies this interface; tests can substitute a fake. */
 export interface Requester {
   request(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }): Promise<unknown>
 }
@@ -60,18 +61,21 @@ export class BridgeApi {
     return this.requester.request(method, { ...params }) as Promise<T>
   }
 
-  // 服务器与世界（只读）
+  // Server and world (read-only)
   serverInfo(): Promise<ServerInfo> {
     return this.call('server.info')
   }
-  /** detail / path：连同这个方块自己知道的全部（它对扫描器说的话、存档里的全部数据；path 只看其中一部分）。 */
+  /**
+   * detail / path: also returns everything the block knows about itself (what it tells scanners, and all of its saved
+   * data; path selects only part of that).
+   */
   worldBlock(p: Dim & BlockPos & { detail?: boolean; path?: string }): Promise<BlockInfo> {
     return this.call('world.block', p)
   }
   worldScan(p: Dim & { x1: number; z1: number; x2: number; z2: number }): Promise<ScanResult> {
     return this.call('world.scan', p)
   }
-  /** 一个盒子里的全部方块（两角任意顺序，每边最多 64 格）。 */
+  /** All blocks in a box (corners in any order, at most 64 blocks per side). */
   worldBlocks(p: Dim & { x1: number; y1: number; z1: number; x2: number; y2: number; z2: number }): Promise<WorldBlocks> {
     return this.call('world.blocks', p)
   }
@@ -82,17 +86,21 @@ export class BridgeApi {
   worldFind(center: Center, p: { blocks: string[]; radius?: number; limit?: number }): Promise<{ matches?: FindMatch[]; total?: number }> {
     return this.call('world.find', { ...center, ...p })
   }
-  /** 一个在线玩家站在哪、朝哪看、指着什么。 */
+  /** Where an online player stands, where they look and what they point at. */
   worldPlayer(name: string): Promise<PlayerView & { name?: string; isBot?: boolean }> {
     return this.call('world.player', { name })
   }
-  /** 一个抽屉管理器管着的全部抽屉，逐格列出（给的位置是普通抽屉时只有它自己）。below：只列有货而且少于这个数的格。 */
+  /**
+   * All drawers a drawer controller manages, slot by slot (only the drawer itself when the position is an ordinary
+   * drawer). below: lists only slots that have items and fewer than this number.
+   */
   worldDrawers(p: Dim & BlockPos & { below?: number; offset?: number; limit?: number }): Promise<DrawersResult> {
     return this.call('world.drawers', p)
   }
   /**
-   * 由近到远。total 是范围里的总数，containers 只是从 offset 起的一页。
-   * kinds：每个容器最多列多少种物品（默认 60，最多 2000），没列的记在 moreKinds 里。把一个容器看全：以它为中心、radius 0、kinds 给大。
+   * From near to far. total is the number within range; containers is just one page of it starting at offset.
+   * kinds: how many kinds of items to list per container (60 by default, 2000 at most); those not listed are counted
+   * in moreKinds. To see one container in full: center on it, radius 0, and a large kinds.
    */
   worldContainers(center: Center, p: { radius?: number; offset?: number; limit?: number; kinds?: number; areas?: StockArea[] } = {}): Promise<{ containers?: ContainerInfo[]; total?: number; offset?: number }> {
     return this.call('world.containers', { ...center, ...p })
@@ -104,12 +112,16 @@ export class BridgeApi {
     return this.call('world.entity', p)
   }
 
-  // 物品、配方、库存（只读）。服务器刚启动、配方索引还没建好时这几个方法返回 busy。
-  /** 按英文显示名或 id 找物品，最像的排前面。 */
+  // Items, recipes, stock (read-only). When the server has just started and the recipe index isn't built yet, these
+  // methods return busy.
+  /** Finds items by English display name or id, closest match first. */
   itemSearch(query: string, limit?: number): Promise<{ items?: ItemSearchHit[] }> {
     return this.call('item.search', limit === undefined ? { query } : { query, limit })
   }
-  /** 某个物品怎么做。带 bot 时原料里有它身上现有的数量（have）。machine 给了就只列名字里含它的机器的配方。 */
+  /**
+   * How to make an item. With bot, the ingredients include how many it carries (have). With machine, only recipes of
+   * machines whose name contains it are listed.
+   */
   recipeOverclock(p: { bot?: string; eut: number; ticks: number; recipeKey: string; machine?: BlockPos; tier?: string }): Promise<{ eut?: number; ticks?: number; overclocks?: number; scope?: string; source?: string; unavailable?: string }> {
     return this.call('recipe.overclock', p)
   }
@@ -117,12 +129,18 @@ export class BridgeApi {
   recipeFind(p: { id: string; meta?: number; bot?: string; crafting?: number; machines?: number; machine?: string }): Promise<RecipeFindResult> {
     return this.call('recipe.find', p)
   }
-  /** 附近的 GregTech 单方块加工机器，由近到远。name 给了就只列名字或配方种类里含它的。 */
+  /**
+   * Nearby GregTech single-block processing machines, from near to far. With name, only those whose name or recipe
+   * type contains it.
+   */
   worldMachines(center: Center, p: { radius?: number; name?: string; limit?: number } = {}): Promise<{ machines?: MachineInfo[]; total?: number }> {
     return this.call('world.machines', { ...center, ...p })
   }
-  // ── 界面（通用）：打开、看格子、点、关。只在 bot 没有任务在跑时可用 ──
-  /** 打开一个方块的界面（side / hit / sneak：点哪个面、哪一点、蹲不蹲——有的方块这样打开的是另一个界面），或者身上一件东西的界面。 */
+  // ── Screens (generic): open, look at slots, click, close. Available only while the bot has no task running ──
+  /**
+   * Opens the screen of a block (side / hit / sneak: which face to click, at which point, and whether to sneak; some
+   * blocks open a different screen that way), or the screen of an item it carries.
+   */
   recipeTradeRules(item: { id: string; meta: number }): Promise<{ source: string; scope: string; trades: Record<string, unknown>[]; unavailable?: string }> {
     return this.call('recipe.tradeRules', item)
   }
@@ -136,11 +154,14 @@ export class BridgeApi {
   screenClick(bot: string, p: { slot: number; button?: number; shift?: boolean }): Promise<ScreenState> {
     return this.call('screen.click', { bot, ...p })
   }
-  /** 按一下界面上格子以外的一样东西：开关翻过来、面板打开或关上、按钮做它的事、流体格照鼠标上拿着的容器装或倒。 */
+  /**
+   * Presses something on the screen other than a slot: a switch flips, a panel opens or closes, a button does its
+   * thing, a fluid slot fills or drains depending on the container held on the cursor.
+   */
   screenPress(bot: string, p: { key: string; panel?: string; button?: number; shift?: boolean }): Promise<ScreenState> {
     return this.call('screen.press', { bot, ...p })
   }
-  /** 把一个开关、数字、文字或选项设成 value。 */
+  /** Sets a switch, number, text or choice to value. */
   screenSet(bot: string, p: { key: string; panel?: string; value: boolean | number | string }): Promise<ScreenState> {
     return this.call('screen.set', { bot, ...p })
   }
@@ -148,62 +169,74 @@ export class BridgeApi {
     return this.call('screen.close', { bot })
   }
 
-  /** 这些东西存在附近哪些箱子、抽屉里，各多少。 */
+  /** In which nearby chests and drawers these items are stored, and how many in each. */
   worldStock(center: Center, p: { items: StockQuery[]; radius?: number; areas?: StockArea[] }): Promise<StockResult> {
     return this.call('world.stock', { ...center, ...p })
   }
 
-  // 任务书（只读）。服务器没装任务书时这几个方法返回 not_found。
-  /** 一个玩家做完了哪些任务。任务的内容大脑自己有（本地资料），只有进度要问服务器。 */
+  // Quest book (read-only). These methods return not_found when the server has no quest book installed.
+  /**
+   * Which quests a player has completed. The brain has the quests' contents itself (local packdata) and only asks the
+   * server for progress.
+   */
   questProgress(player: string): Promise<QuestProgress> {
     return this.call('quest.progress', { player })
   }
-  // 下面三个连内容一起问服务器（英文），本地没有任务书资料时才用。player 给了才有进度。
+  // The next three ask the server for the contents as well (in English) and are used only without local quest book
+  // data. Progress is included only when player is given.
   questLines(player?: string): Promise<{ lines?: QuestLine[]; quests?: number }> {
     return this.call('quest.lines', player === undefined ? {} : { player })
   }
-  /** query 的每个词都要出现在标题或说明里；line 是章节名的一部分；state 需要 player。 */
+  /**
+   * Every word of query has to appear in the title or description; line is part of a chapter's name; state requires
+   * player.
+   */
   questSearch(p: { query?: string; line?: string; state?: string; player?: string; limit?: number }): Promise<{ quests?: QuestHit[]; total?: number }> {
     return this.call('quest.search', p)
   }
   questGet(id: string, player?: string): Promise<QuestDetail> {
     return this.call('quest.get', player === undefined ? { id } : { id, player })
   }
-  // 任务书的按钮：bot 替自己按（身体做客户端那一半）。task、reward、choice 是 quest.get 里的第几个，从 0 数。
-  // 只在没有任务在跑时可用（否则 busy）；老的身体没有这几个方法（unknown_method）。
-  /** 任务界面的“检测/提交”。 */
+  // The quest book's buttons: the bot presses them for itself (the body does the client's half). task, reward and
+  // choice are the position in quest.get, counted from 0.
+  // Available only while no task is running (busy otherwise); older bodies don't have these methods (unknown_method).
+  /** "Detect/Submit" on the quest screen. */
   questSubmit(bot: string, id: string): Promise<QuestPressResult> {
     return this.call('quest.submit', { bot, id })
   }
-  /** 一个勾选框子任务的框。 */
+  /** The box of a checkbox task. */
   questCheck(bot: string, id: string, task: number): Promise<QuestPressResult> {
     return this.call('quest.check', { bot, id, task })
   }
-  /** 挑一样的奖励里点一样。 */
+  /** Picks one item of a choice reward. */
   questChoose(bot: string, id: string, reward: number, choice: number): Promise<QuestPressResult> {
     return this.call('quest.choose', { bot, id, reward, choice })
   }
-  /** 任务界面的“领取”。 */
+  /** "Claim" on the quest screen. */
   questClaim(bot: string, id: string): Promise<QuestPressResult> {
     return this.call('quest.claim', { bot, id })
   }
 
-  // 图纸
+  // Blueprints
   blueprintList(): Promise<{ blueprints?: BlueprintEntry[]; folder?: string }> {
     return this.call('blueprint.list')
   }
-  /** 把世界和图纸逐格对比，只读。带 bot 时用它所在的维度，materials 里有它身上的数量（have）。 */
+  /**
+   * Compares the world with the blueprint block by block, read-only. With bot, its dimension is used and materials
+   * includes what it carries (have).
+   */
   blueprintCheck(p: BlueprintPlacement & { bot?: string; dim?: number; layers?: boolean }): Promise<BlueprintCheck> {
     return this.call('blueprint.check', p)
   }
   /**
-   * 图纸本身的内容（材料表、每一格），和世界无关。from / to 是图纸内部的两个角（从最低角的 0 数起，两头都含），不给就是整张；
-   * 一次最多 262144 格，超了 too_large。cells:false 只要材料表。
+   * The blueprint's own contents (material list, every block), independent of the world. from / to are two corners
+   * inside the blueprint (counted from 0 at the lowest corner, both inclusive); the whole blueprint when absent. At
+   * most 262144 blocks at a time, too_large beyond that. cells:false returns only the material list.
    */
   blueprintRead(p: { name: string; from?: BlockPos; to?: BlockPos; cells?: boolean }): Promise<BlueprintContent> {
     return this.call('blueprint.read', p)
   }
-  /** data 是 .schematic 文件内容的 base64（文件最大 2 MiB）。同名覆盖。 */
+  /** data is the base64 of the .schematic file's contents (file size at most 2 MiB). The same name is overwritten. */
   blueprintPut(name: string, data: string): Promise<BlueprintEntry> {
     return this.call('blueprint.put', { name, data })
   }
@@ -211,17 +244,21 @@ export class BridgeApi {
     return this.call('blueprint.remove', { name })
   }
 
-  // bot 生命周期
+  // Bot lifecycle
   botList(): Promise<{ bots?: BotListEntry[] }> {
     return this.call('bot.list')
   }
-  /** skin：签过名的 textures 属性；不给时身体用它记着的（新 bot 就是默认皮肤）。 */
+  /**
+   * skin: the signed textures property; when absent the body uses the one it remembers (a new bot has the default
+   * skin).
+   */
   botSpawn(p: { name: string; dim?: number; x?: number; y?: number; z?: number; skin?: SkinProperty }): Promise<BotStatus> {
     return this.call('bot.spawn', p)
   }
   /**
-   * 改名字、换皮肤，它还是同一个玩家（UUID 不变）。skin 给 null 是去掉，不给是不动。在线时马上下线再上线，任务被中断。
-   * 老的身体没有这个方法：unknown_method。
+   * Changes the name or skin; it stays the same player (the UUID doesn't change). skin null removes it, absent leaves
+   * it alone. When online it logs out and in again at once, and its task is interrupted.
+   * Older bodies don't have this method: unknown_method.
    */
   botProfile(p: { bot: string; name?: string; skin?: SkinProperty | null }): Promise<BotStatus> {
     return this.call('bot.profile', p)
@@ -229,7 +266,7 @@ export class BridgeApi {
   botDespawn(bot: string): Promise<Record<string, never>> {
     return this.call('bot.despawn', { bot })
   }
-  /** 忘掉一个离线的 bot（玩家存档不删）。 */
+  /** Forgets an offline bot (its player save isn't deleted). */
   botRemove(bot: string): Promise<Record<string, never>> {
     return this.call('bot.remove', { bot })
   }
@@ -240,8 +277,10 @@ export class BridgeApi {
     return this.call('bot.configure', { bot, settings })
   }
   /**
-   * 公共聊天里说话。超过 100 字身体自己分行（尽量断在标点后），约每秒一行；一次最多 1000 字，排队最多 20 行。
-   * 返回排进去了几行、队列满了没排进去的行数、超长被截掉的字数（老的身体什么都不返回）。
+   * Speaks in public chat. The body splits text over 100 characters into lines itself (after punctuation where
+   * possible), about one line per second; at most 1000 characters at a time and 20 lines queued.
+   * Returns how many lines were queued, how many didn't fit because the queue was full, and how many characters were
+   * cut for length (older bodies return nothing).
    */
   botChat(bot: string, message: string): Promise<{ lines?: number; droppedLines?: number; cutChars?: number }> {
     return this.call('bot.chat', { bot, message })
@@ -258,21 +297,24 @@ export class BridgeApi {
   botProbe(bot: string, pos: BlockPos): Promise<ProbeResult> {
     return this.call('bot.probe', { bot, ...pos })
   }
-  /** 身体按得了的 mod 的键（老的身体没有这个方法：unknown_method）。 */
+  /** Mod keys the body can press (older bodies don't have this method: unknown_method). */
   botKeys(): Promise<{ keys?: KeyInfo[]; clientOnly?: ClientOnlyScreen[] }> {
     return this.call('bot.keys')
   }
-  /** 像玩家那样按一下一个 mod 的键；sneak 是按着 Shift。只在没有任务在跑时可用（否则 busy）。 */
+  /**
+   * Presses a mod's key once, as a player would; sneak means holding Shift. Available only while no task is running
+   * (busy otherwise).
+   */
   botKey(bot: string, key: string, sneak?: boolean): Promise<KeyPressResult> {
     return this.call('bot.key', { bot, key, ...(sneak === true ? { sneak: true } : {}) })
   }
 
-  // 任务
-  /** replaced：replace 模式下被它取消的任务 id。 */
+  // Tasks
+  /** replaced: ids of the tasks it canceled in replace mode. */
   taskStart(bot: string, task: TaskSpec, mode: 'replace' | 'append' = 'replace'): Promise<{ task: TaskInfo; replaced?: string[] }> {
     return this.call('task.start', { bot, task, mode })
   }
-  /** ids：被取消的任务 id。 */
+  /** ids: ids of the canceled tasks. */
   taskCancel(bot: string, id?: string): Promise<{ canceled?: number; ids?: string[] }> {
     return this.call('task.cancel', id === undefined ? { bot } : { bot, id })
   }

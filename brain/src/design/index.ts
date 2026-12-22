@@ -1,6 +1,9 @@
-// “自己出设计”这件事在大脑这边的全部家当：跑程序的沙箱、图纸草稿、主人传的图片。
-// 流程：模型写一段程序 → 在沙箱里跑（script/sandbox.ts）→ 程序存下的草稿在这里检查、落盘 → 主人在面板上看过同意 →
-// 转成 .schematic 发给身体（schematic.ts + blueprint.put）→ 之后就是普通的图纸，照现有的办法盖。
+// Everything the brain has for "making its own designs": the sandbox that runs programs, blueprint drafts, and images
+// the owner uploaded.
+// The flow: the model writes a program → it runs in the sandbox (script/sandbox.ts) → the drafts it saved are checked
+// here and written to disk → the owner looks at them on the panel and agrees → they are converted to .schematic and
+// sent to the body (schematic.ts + blueprint.put) → from then on they are ordinary blueprints, built in the usual
+// way.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -26,19 +29,19 @@ export { SCHEMATIC_MAX_BYTES, toSchematic } from './schematic.ts'
 export { DRAFTS_MAX, DesignStoreError, DraftStore, IMAGES_MAX, IMAGE_MAX_BYTES, IMAGE_MAX_SIDE, IMAGE_NAME_MAX_CHARS, ImageStore, isValidImageName } from './store.ts'
 export type { DraftRecord, DraftSummary, ImageInfo } from './store.ts'
 
-/** 一个程序一次最多存这么多张草稿。 */
+/** A program may save at most this many drafts at a time. */
 export const PROGRAM_MAX_DRAFTS = 8
 export const PROGRAM_TIMEOUT_MAX_MS = 30_000
 
 export interface ProgramRun {
   outcome: SandboxOutcome
-  /** 这次存下来的草稿。 */
+  /** The drafts saved this time. */
   saved: DraftSummary[]
-  /** 程序想存、但没存成的草稿，和原因（给模型看，英文）。 */
+  /** Drafts the program wanted to save but couldn't, and why (for the model, English). */
   rejected: { name: string; reason: string }[]
 }
 
-/** 上一个程序还没跑完。 */
+/** The previous program hasn't finished. */
 export class DesignBusyError extends Error {
   constructor() {
     super('another program is still running')
@@ -47,9 +50,12 @@ export class DesignBusyError extends Error {
 }
 
 export interface DesignOptions {
-  /** 大脑的数据目录；草稿在它下面的 drafts/，图片在 images/。 */
+  /** The brain's data directory; drafts are in drafts/ below it and images in images/. */
   dataDir: string
-  /** 本地资料（物品表、任务书、方块颜色表）。没有时颜色表用内置的，程序里查不到资料。 */
+  /**
+   * Local packdata (item table, quest book, block color table). Without it the built-in color table is used and
+   * programs have no data to look up.
+   */
   packdata?: PackData
   limits?: Partial<SandboxLimits>
   now?: () => number
@@ -61,7 +67,7 @@ export class DesignWorkspace {
   private readonly packdata: PackData | undefined
   private readonly limits: SandboxLimits
   private readonly now: () => number
-  /** 正在跑程序的位子（一个位子同时只跑一个；两条线各占一个）。 */
+  /** Slots with a program running (one program at a time per slot; each of the two lines has its own). */
   private readonly running = new Set<string>()
 
   constructor(opts: DesignOptions) {
@@ -72,7 +78,7 @@ export class DesignWorkspace {
     this.now = opts.now ?? Date.now
   }
 
-  /** 方块的显示名：物品表里有就用它的，否则看方块颜色表里有没有。 */
+  /** A block's display name: from the item table if it is there, otherwise from the block color table. */
   nameOf(kind: DraftKind): string | undefined {
     const item = this.packdata?.items?.get(kind.id, kind.meta)
     if (item) return gameName(item)
@@ -80,17 +86,20 @@ export class DesignWorkspace {
     return row ? blockColorName(row) : undefined
   }
 
-  /** 程序的日志一共留多少字符（写“日志满了”的说明时用）。 */
+  /** How many characters of a program's log are kept in total (used when explaining that "the log is full"). */
   get logChars(): number {
     return this.limits.logChars
   }
 
-  /** 方块颜色表（面板画预览也用它）。 */
+  /** The block color table (the panel uses it for previews too). */
   colors(): ReturnType<typeof blockColors> {
     return blockColors(this.packdata)
   }
 
-  /** 程序能查的本地资料：平文件模式给真实路径，SQLite 模式（或缺少平文件时）经宿主按需序列化。 */
+  /**
+   * Local packdata programs can query: real paths in flat-file mode; in SQLite mode (or when flat files are missing)
+   * the host serializes it on demand.
+   */
   private dataSources(): { files: Record<string, string>; remoteData: Record<string, () => string | undefined> } {
     const pack = this.packdata
     const dir = pack?.dir
@@ -143,12 +152,17 @@ export class DesignWorkspace {
   }
 
   /**
-   * 在沙箱里跑一个程序，把它存下的草稿检查过后落盘。程序本身出了什么事（报错、超时、吃光内存）都在 outcome 里，不抛错；
-   * 只有上一个程序还没跑完时抛 DesignBusyError。
-   * hooks：程序调工具时怎么办、中途怎么停（见 script/sandbox.ts）。background：这是后台的例程，不占“同时只跑一个程序”的位子
-   * （例程要跑很久，不能让它挡着模型临时算点东西；例程自己同时只有一个，由 agent/routine.ts 管）。
-   * valueChars：程序 return 的值最多交回来多少字符。调用的人给的是“单个工具结果上限”那个设置现在的值，不另设一个数。
-   * slot：占哪个位子。对话线和干活线各有一个，谁也不挡谁；同一个位子里上一个还没跑完才抛 DesignBusyError。
+   * Runs a program in the sandbox, checks the drafts it saved and writes them to disk. Whatever happened to the
+   * program itself (an error, a timeout, running out of memory) is in outcome and isn't thrown; only when the
+   * previous program hasn't finished is a DesignBusyError thrown.
+   * hooks: what to do when the program calls tools, and how to stop it midway (see script/sandbox.ts). background:
+   * this is a background routine and doesn't take the slot for "one program at a time" (a routine runs for long and
+   * must not keep the model from computing something quickly; that there is only one routine at a time is up to
+   * agent/routine.ts).
+   * valueChars: how many characters of the program's return value are handed back at most. The caller passes the
+   * current value of the "size limit for a single tool result" setting rather than there being a separate number.
+   * slot: which slot it takes. The talk line and the work line each have one and don't block each other;
+   * DesignBusyError is thrown only when the previous program in the same slot hasn't finished.
    */
   async run(code: string, opts: { timeoutMs?: number; hooks?: SandboxHooks; background?: boolean; valueChars?: number; slot?: string } = {}): Promise<ProgramRun> {
     const slot = opts.slot ?? 'main'
@@ -184,7 +198,7 @@ export class DesignWorkspace {
       const saved: DraftSummary[] = []
       const rejected: ProgramRun['rejected'] = []
       if (outcome.status === 'ok') {
-        // 程序交上来的草稿不可信：逐张检查，过关的才存
+        // Drafts handed over by a program can't be trusted: check each one and save only those that pass
         for (const raw of outcome.drafts.slice(0, PROGRAM_MAX_DRAFTS)) {
           const name = raw !== null && typeof raw === 'object' && typeof (raw as { name?: unknown }).name === 'string' ? (raw as { name: string }).name : '?'
           try {

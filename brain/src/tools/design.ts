@@ -1,7 +1,11 @@
-// 自己出设计：模型写一段 JavaScript 程序，在沙箱里跑，产物是图纸草稿（存在大脑这边，不在游戏里）。
-// 草稿给主人看过、同意了，再发布成服务器上的图纸，之后就用 check_blueprint / build_blueprint 照着盖。
-// 程序是纯计算，动不了世界；沙箱保证什么、不保证什么见 docs/SCRIPTS.md。
-// 列图纸、草稿、图片合成了一个 list_designs；旧的三个名字（list_blueprints、list_drafts、list_images）不在清单里了，调到照常执行。
+// Making its own designs: the model writes a JavaScript program that runs in the sandbox and produces a blueprint
+// draft (stored on the brain's side, not in the game).
+// Once the owner has seen the draft and agreed, it is published as a blueprint on the server, and from then on built
+// with check_blueprint / build_blueprint.
+// Programs are pure computation and can't touch the world; for what the sandbox guarantees and what it doesn't see
+// docs/SCRIPTS.md.
+// Listing blueprints, drafts and images is one tool, list_designs; the three old names (list_blueprints, list_drafts,
+// list_images) aren't in the list but still run when called.
 
 import { BridgeError } from '../bridge/protocol.ts'
 import { _ } from '../i18n/agent.ts'
@@ -19,13 +23,19 @@ import type { Tool, ToolContext, ToolResult } from './types.ts'
 import { errorText } from '../util.ts'
 
 export const PROGRAM_MAX_CHARS = 20_000
-/** start_routine 的 minutes 参数在 schema 里最多写到多少（七天）；真正的上限是主人在面板上设的那个。 */
+/**
+ * The highest value the schema allows for start_routine's minutes parameter (seven days); the real limit is the one
+ * the owner set on the panel.
+ */
 export const ROUTINE_MINUTES_SCHEMA_MAX = 7 * 24 * 60
-/** run_program 的程序连同它等查询结果的时间，最多这么久（模型的这一轮在等它）。 */
+/**
+ * The longest a run_program program may take, including the time it waits for query results (the model's turn is
+ * waiting for it).
+ */
 export const PROGRAM_WALL_MAX_MS = 90_000
-/** 一次预览大约画这么多字符的格子。 */
+/** About how many characters of cells a preview draws at a time. */
 export const PREVIEW_BUDGET_CHARS = 4200
-/** 跑完程序顺手带上的预览：草稿小才带。 */
+/** The preview that comes along after a program has run: only when the draft is small. */
 const AUTO_PREVIEW_BUDGET_CHARS = 1500
 const MATERIALS_SHOWN = 24
 
@@ -43,15 +53,17 @@ function summaryText(d: DraftSummary): string {
 }
 
 /**
- * 没说沿哪个方向切片时：沿最薄的那个方向（片数最少）。一样薄就按 y（一层层俯视）。
- * 竖着的像素画只有一格厚，这样一片就是整幅画，而不是几十层每层一行。
+ * When no slicing direction is given: along the thinnest direction (the fewest slices). When equal, by y (top views
+ * layer by layer).
+ * Upright pixel art is only one block thick, so this way one slice is the whole picture instead of dozens of layers
+ * of one row each.
  */
 function thinnestAxis(draft: Draft): Axis {
   const { x, y, z } = draft.size
   return y <= x && y <= z ? 'y' : z <= x ? 'z' : 'x'
 }
 
-/** 材料表：每种要多少，带中文名（查得到的话）。 */
+/** Material list: how many of each kind, with the display name (when it can be found). */
 function materialLines(design: DesignWorkspace, draft: Draft): string[] {
   const all = materialsOf(draft)
   const lines = all.slice(0, MATERIALS_SHOWN).map((m) => {
@@ -92,12 +104,17 @@ function programFailure(run: ProgramRun, timeoutMs: number): string {
   }
 }
 
-/** “返回值被截了”的说明大约占这么多字符：算还能给返回值留多少地方时先扣掉。 */
+/**
+ * About how many characters the note "the return value was cut" takes: subtracted first when working out how much
+ * room is left for the return value.
+ */
 const CUT_NOTE_CHARS = 360
 
 /**
- * 程序 return 的值写成给模型看的那一段。total 是它原来多长，room 是这次结果里还放得下多少。
- * 放不下时只给开头，并写明：一共多少字符、给了多少、剩下的怎么拿到。不声不响地截掉会让模型把半截结果当成全部。
+ * Writes the value a program returned as the part shown to the model. total is its original length, room is how much
+ * still fits into this result.
+ * When it doesn't fit, only the beginning is given, stating how many characters there are in all, how many were given
+ * and how to get the rest. Cutting it silently would make the model take half a result for the whole.
  */
 export function returnedText(value: string, total: number, room: number, limit: string): string {
   if (total <= value.length && value.length <= room) return `Returned: ${value}`
@@ -108,7 +125,10 @@ export function returnedText(value: string, total: number, room: number, limit: 
   )
 }
 
-/** 程序的日志满了时跟在日志后面的那句话。dropped 是没留下（或者只留下开头）的条数。 */
+/**
+ * The sentence after the log when a program's log is full. dropped is the number of entries that weren't kept (or of
+ * which only the beginning was).
+ */
 export function logFullNote(dropped: number, logChars: number): string {
   return `… (the log is full: it holds ${logChars} characters in all, so ${dropped} log line(s) after this point were cut short or dropped. Log less, or return what you need)`
 }
@@ -128,7 +148,8 @@ export const runProgramTool: Tool = {
     const design = workspace(ctx)
     let run: ProgramRun
     const timeoutMs = (i.timeout ?? 10) * 1000
-    // 返回值最多给多少：跟“单个工具结果上限”那个设置走，和模型直接调工具时看到的一样多
+    // How much of the return value is given at most: follows the "limit for a single tool result" setting, as much as
+    // the model sees when calling a tool directly
     const resultMax = ctx.maxResultChars?.() ?? DEFAULT_RESULT_MAX_CHARS
     try {
       const query = ctx.queryFromProgram
@@ -137,7 +158,8 @@ export const runProgramTool: Tool = {
         timeoutMs,
         valueChars: resultMax,
         ...(ctx.programSlot !== undefined ? { slot: ctx.programSlot } : {}),
-        // 程序里可以调查询类的工具；整个程序连等结果的时间有个总上限，到了就停
+        // Programs can call lookup tools; the whole program, waiting for results included, has a total time limit and
+        // stops when it is reached
         hooks: { signal: AbortSignal.timeout(PROGRAM_WALL_MAX_MS), ...(query ? { onCall: (call) => query(call.name, call.input) } : {}) },
       })
       ctx.hooks.programEnded?.({ ok: run.outcome.status === 'ok', note: run.outcome.status })
@@ -155,7 +177,8 @@ export const runProgramTool: Tool = {
     }
     if (o.status !== 'ok') return fail(out.join('\n'))
     if (o.value !== undefined) {
-      // 整个结果（连前面的日志）不超过上限：返回值放不下的部分在这里截掉并写明，不留给外层去拦腰截
+      // The whole result (with the log before it) stays within the limit: the part of the return value that doesn't
+      // fit is cut here with a note, rather than leaving it to the outer layer to cut in the middle
       const total = o.valueLength ?? o.value.length
       const used = out.reduce((n, part) => n + part.length + 1, 0) + 'Returned: '.length
       const fits = total <= o.value.length && used + o.value.length <= resultMax
@@ -169,14 +192,16 @@ export const runProgramTool: Tool = {
       if (!record) continue
       out.push(`Saved draft "${saved.name}": ${summaryText(saved)}. It is only a draft on the brain: nothing is in the game yet.`)
       out.push('Materials:', ...materialLines(design, record.draft))
-      // 小草稿把预览直接带上，省一次来回；大的让它自己用 view_draft 挑着看
+      // A small draft comes with its preview right away, saving a round trip; for a large one it chooses what to look
+      // at with view_draft
       const preview = renderPreview(record.draft, { along: thinnestAxis(record.draft), budget: AUTO_PREVIEW_BUDGET_CHARS, nameOf: (k) => design.nameOf(k) })
       if (!/^Not drawn:|^Only /m.test(preview)) out.push(preview)
       else out.push(`It is too big to show whole here: look at it with view_draft (name "${saved.name}").`)
       if (ctx.canSeeImages?.() === true) out.push(`To see what it looks like, view_draft with name "${saved.name}" and picture "iso".`)
     }
     if (run.saved.length > 0) {
-      // 子思维没有 publish_draft：它把草稿交回对话线，发布、盖是主人点头以后干活线的事
+      // Helpers have no publish_draft: one hands its draft back to the talk line, and publishing and building are the
+      // work line's business once the owner has agreed
       out.push(
         ctx.helper !== undefined
           ? 'Check the design. The talk line sees only what you hand back: put in the draft\'s name, what it looks like, what it needs and where it would go. Publishing and building it are for the worker, once your owner agrees.'
@@ -226,7 +251,7 @@ export const stopRoutine: Tool = {
   },
 }
 
-/** 主人传的图片：给模型看的那段文字，和给程序用的列表。 */
+/** Images uploaded by the owner: the text for the model and the list for programs. */
 function imageListing(design: DesignWorkspace): { text: string; images: { name: string; width: number; height: number }[] } {
   const images = design.images.list().map((i) => ({ name: i.name, width: i.width, height: i.height }))
   const text =
@@ -236,7 +261,7 @@ function imageListing(design: DesignWorkspace): { text: string; images: { name: 
   return { text, images }
 }
 
-/** 它的程序存下的草稿：给模型看的那段文字，和给程序用的列表。 */
+/** Drafts its programs saved: the text for the model and the list for programs. */
 function draftListing(ctx: ToolContext, design: DesignWorkspace): { text: string; drafts: DraftSummary[] } {
   const drafts = design.drafts.list()
   if (drafts.length === 0) return { text: 'There are no drafts. A program saves one with blueprint(...).save(name) (see the "design" manual).', drafts }
@@ -247,7 +272,10 @@ function draftListing(ctx: ToolContext, design: DesignWorkspace): { text: string
   return { text: `${drafts.length} draft(s), newest first:\n${drafts.map((d) => `- ${d.name}: ${summaryText(d)}, saved ${age(d.savedAt)}`).join('\n')}`, drafts }
 }
 
-/** 旧名字：不在发给模型的清单里（并进了 list_designs），程序里、旧笔记里调到它照常执行。 */
+/**
+ * An old name: not in the list sent to the model (merged into list_designs), but it still runs when a program or an
+ * old note calls it.
+ */
 export const listImages: Tool = {
   name: 'list_images',
   description:
@@ -259,7 +287,7 @@ export const listImages: Tool = {
   },
 }
 
-/** 旧名字，同上。 */
+/** An old name, as above. */
 export const listDrafts: Tool = {
   name: 'list_drafts',
   description:
@@ -275,8 +303,10 @@ export const DESIGN_KINDS = ['blueprints', 'drafts', 'images'] as const
 type DesignKind = (typeof DESIGN_KINDS)[number]
 
 /**
- * 能照着盖、能拿来设计的三样东西一起列：服务器上的图纸、大脑这边的草稿、主人传的图片。
- * 不给 kind 就三样都列；那时哪一样列不出来（没连上游戏、这个大脑没配设计用的目录）就在那一段里照实说，别的照列。
+ * Lists the three things that can be built from or designed with: blueprints on the server, drafts on the brain's
+ * side, images uploaded by the owner.
+ * Without kind all three are listed; when one of them can't be (not connected to the game, or this brain has no
+ * directory configured for designs), that part says so truthfully and the others are listed as usual.
  */
 export const listDesigns: Tool = {
   name: 'list_designs',
@@ -293,7 +323,8 @@ export const listDesigns: Tool = {
           parts.push(listing.text)
           data.blueprints = listing.blueprints
         } catch (e) {
-          // 只问图纸时照常报错；三样一起列时这一样列不出来不该挡住另外两样
+          // When only blueprints were asked for the error is reported as usual; when listing all three, one that
+          // can't be listed shouldn't block the other two
           if (i.kind !== undefined || !(e instanceof BridgeError)) throw e
           parts.push(`The blueprints on the game server could not be listed (${e.code}: ${e.message}).`)
         }
@@ -338,7 +369,7 @@ const coordinate = int(undefined, { min: 0 })
 
 const VIEW_DRAFT_TEXT =
   'Look at a blueprint draft, or with "blueprint" a blueprint on the server: size, materials, and its cells drawn in characters, slice by slice. x1..x2, y1..y2, z1..z2 show only that part (cells count from 0).'
-/** view_draft 不管模型能不能看图都有的参数（文字那一半）。 */
+/** The parameters view_draft has whether or not the model can see images (the text half). */
 const viewDraftTextParams = {
   name: str('Draft or blueprint name, as list_designs shows it.', { maxLength: 80 }),
   blueprint: bool('true: a blueprint on the game server, not a draft.'),
@@ -353,8 +384,10 @@ const viewDraftTextParams = {
 }
 
 /**
- * 看一张草稿。文字那一半（尺寸、材料表、字符画、生成它的程序）谁都用得上，所以模型不能看图时它留在清单里，
- * 只是换成不提图的那份说明和参数（textOnly）；画成图的三个参数只给能看图的模型。执行的都是同一个函数。
+ * Looks at a draft. The text half (size, material list, character drawing, the program that made it) is useful to
+ * everyone, so it stays in the list when the model can't see images,
+ * only with a description and parameters that don't mention pictures (textOnly); the three parameters for drawing a
+ * picture are only given to models that can see images. The same function runs either way.
  */
 export const viewDraft: Tool = {
   name: 'view_draft',
@@ -376,7 +409,8 @@ export const viewDraft: Tool = {
     const record = design.drafts.get(i.name.trim())
     if (!record) return fail(`There is no draft named "${i.name.trim()}". list_designs shows the ones there are.`)
     const { draft } = record
-    // data：给程序用的那一半（尺寸和材料表；每一格是什么，程序自己画的草稿它自己知道）
+    // data: the half for programs (size and material list; what each cell is, a program knows itself for a draft it
+    // drew)
     const data = { name: draft.name, size: draft.size, blocks: blockCount(draft), materials: materialsOf(draft).map((m) => ({ id: m.id, meta: m.meta, ...(design.nameOf(m) ? { name: design.nameOf(m) } : {}), count: m.count })) }
     const head = `Draft "${draft.name}": ${sizeText(draft.size)} (x east-west × y up × z north-south), ${blockCount(draft)} block(s) of ${draft.kinds.length} kind(s). It is a draft on the brain, not in the game.`
     const box = Object.fromEntries((['x1', 'x2', 'y1', 'y2', 'z1', 'z2'] as const).flatMap((k) => (i[k] === undefined ? [] : [[k, i[k]]])))
@@ -386,7 +420,7 @@ export const viewDraft: Tool = {
       if (i.picture !== undefined) {
         const grid = cropGrid(gridFromDraft(draft), box)
         const spec = viewSpec({ view: i.picture, from: i.from, layer: i.layer }, grid, (layer) => layer - grid.origin.y)
-        // 图上的字只有 ASCII：名字里有别的字就不写名字
+        // Text on the picture is ASCII only: when the name has other characters it isn't written
         const picture = renderView(grid, looksForTable(design.colors()), spec, { title: /^[\x20-\x7e]+$/.test(draft.name) ? `Draft "${draft.name}"` : 'Draft' })
         const words = viewWords(spec, grid)
         const result = pictureResult(
@@ -404,7 +438,8 @@ export const viewDraft: Tool = {
         )
         return { ...result, data }
       }
-      // 预览自己按预算裁过了，不要再被“单个工具结果上限”拦腰截断
+      // The preview has already cropped itself to its budget; it must not be cut again in the middle by the "limit
+      // for a single tool result"
       return { content: [head, 'Materials:', ...materialLines(design, draft), preview(), ...program].join('\n'), data, keepWhole: true }
     } catch (e) {
       if (e instanceof PreviewError || e instanceof GridError) return fail(`${e.message}.`)
@@ -413,12 +448,16 @@ export const viewDraft: Tool = {
   },
 }
 
-/** 文字预览要把读到的那一块放回整张图纸那么大的盒子里（坐标才对得上）：盒子最多这么多格（身体收的图纸最多 4,000,000 格）。 */
+/**
+ * For a text preview the part that was read has to go back into a box the size of the whole blueprint (so the
+ * coordinates match): the box has at most this many cells (the body accepts blueprints of at most 4,000,000 blocks).
+ */
 const PLAN_TEXT_MAX_CELLS = 4_000_000
 
 /**
- * 读到的一块（grid）放进整张图纸那么大的一张草稿里，给字符预览和材料计数用（和草稿同一个画法、同一套坐标）。
- * 草稿的格子里 n 指 kinds[n - 1]，盒子的 kinds[0] 是空气：去掉它下标就对上了。
+ * Puts the part that was read (grid) into a draft the size of the whole blueprint, for the character preview and the
+ * material count (the same drawing and the same coordinates as drafts).
+ * In a draft's cells n means kinds[n - 1], while the box's kinds[0] is air: without that one the indexes match.
  */
 function planDraft(name: string, size: { x: number; y: number; z: number }, grid: VoxelGrid): Draft {
   const kinds = grid.kinds.slice(1).map((k) => ({ id: k.id, meta: k.meta }))
@@ -436,19 +475,21 @@ function planDraft(name: string, size: { x: number; y: number; z: number }, grid
 }
 
 /**
- * view_draft 加 blueprint: true：服务器上的一张图纸，看法和草稿一样（字符画、四种图）。格子问身体要（blueprint.read，大的分几次读），
- * 材料表是身体给的（带得由人放的原因）。一张图每边最多 PLAN_PICTURE_MAX_SIDE 格，更大的说清楚、让它用 x1..z2 挑一块。
+ * view_draft with blueprint: true: a blueprint on the server, looked at the same way as a draft (character drawing,
+ * the four pictures). The cells are asked from the body (blueprint.read, in several reads for a large one), and
+ * the material list is the body's (with the reasons why some have to be placed by a person). A picture has at most
+ * PLAN_PICTURE_MAX_SIDE blocks per side; for larger ones it says so and has the model choose a part with x1..z2.
  */
 async function viewBlueprint(ctx: ToolContext, i: ViewInput): Promise<ToolResult | string> {
   const name = i.name.trim().replace(/\.schematic$/i, '')
   const head = await readPlanHead(ctx.bridge, name)
   const { size } = head
-  // 显示名：身体给的名字对回本地的中文名（和 read_blueprint 的材料表一样）
+  // Display names: the names the body gives are matched to the local ones (as in read_blueprint's material list)
   const given = new Map(head.materials.map((m) => [blockKey(m), m.name]))
   const names = (k: BlockKind): string | undefined => nameOf({ id: k.id, meta: k.meta, name: given.get(blockKey(k)) }) ?? ctx.design?.nameOf(k)
   const byHand = head.materials.filter((m) => m.byHand !== undefined).reduce((n, m) => n + m.count, 0)
   const top = `Blueprint "${head.name}" (on the game server): ${sizeText(size)} (x east-west × y up × z north-south), ${head.blocks} block(s) of ${head.materials.length} kind(s)${byHand > 0 ? `, ${byHand} of them for a player to place by hand` : ''}.`
-  // data：给程序用的那一半（尺寸和材料表；每一格是什么用 read_blueprint）
+  // data: the half for programs (size and material list; read_blueprint tells what each cell is)
   const data: BlueprintData = head
   const program = i.program ? ['A blueprint on the server keeps no program; read_blueprint gives its cells.'] : []
   const asked = Object.fromEntries((['x1', 'x2', 'y1', 'y2', 'z1', 'z2'] as const).flatMap((k) => (i[k] === undefined ? [] : [[k, i[k]]])))
@@ -468,7 +509,8 @@ async function viewBlueprint(ctx: ToolContext, i: ViewInput): Promise<ToolResult
     const preview = (): string => {
       if (size.x * size.y * size.z > PLAN_TEXT_MAX_CELLS) return tooBig
       const draft = planDraft(head.name, size, grid)
-      // 字符按整张图纸的材料表发：只读了一块时，分几次看同一个字符也还是同一种方块
+      // Characters are assigned from the material list of the whole blueprint: when only a part was read, the same
+      // character is still the same kind of block across several looks
       return renderPreview(draft, { along: (i.along as Axis | undefined) ?? thinnestAxis(draft), box: asked, budget: PREVIEW_BUDGET_CHARS, nameOf: names, order: head.materials.map(blockKey) })
     }
     if (i.picture !== undefined) {
@@ -527,7 +569,7 @@ export const publishDraft: Tool = {
     try {
       saved = await ctx.bridge.blueprintPut(target, file.toString('base64'))
     } catch (e) {
-      // 身体不收这个文件：把它的原话给模型，草稿还在
+      // The body doesn't accept this file: give its own words to the model; the draft is still there
       if (e instanceof BridgeError && e.code === 'bad_request') return fail(`The game server did not accept the blueprint: ${e.message}. The draft is still there.`)
       throw e
     }

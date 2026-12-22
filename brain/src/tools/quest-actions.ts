@@ -1,10 +1,15 @@
-// 任务书的按钮（意见簿 f23）：bot 替自己按“检测/提交”、勾选框、“领取”，挑一样的奖励先点选项。
+// The quest book's buttons (feedback entry f23): for itself, the bot presses "Detect/Submit", ticks checkboxes and
+// presses "Claim", choosing an option first for rewards where one can be chosen.
 //
-// 任务书的界面只在游戏客户端里画，服务器上没有，所以打不开；它的每个按钮在客户端里是给服务器发一条任务书自己的消息。
-// 身体替 bot 做客户端那一半（docs/PROTOCOL.md 的“任务书的按钮”）：quest.submit / quest.check / quest.choose / quest.claim，
-// 只动 bot 自己的进度。这里把模型给的编号（get_quest 里的 task N、option N，从 1 数）换成身体要的“第几个”（从 0 数，
-// 和 quest.get 的顺序一样，也就是本地资料里的顺序），按完把看得见的变化原样说出来：交掉了什么、拿到了什么、每个子任务、
-// 任务现在的状态；按钮在客户端里是灰的就说为什么。
+// The quest book's GUI is drawn only in the game client and doesn't exist on the server, so it can't be opened; on
+// the client each of its buttons sends the server a message of the quest book's own.
+// The body does the client's half for the bot ("Quest book buttons" in docs/PROTOCOL.md): quest.submit / quest.check
+// / quest.choose / quest.claim,
+// touching only the bot's own progress. Here the numbers the model gives (task N and option N from get_quest, counted
+// from 1) are converted to the index the body wants (counted from 0,
+// in the same order as quest.get, which is also the order in the local packdata), and after pressing, the visible
+// changes are told as they are: what was handed in, what was received, each task,
+// and the quest's current state; when a button would be gray on the client, it says why.
 
 import { BridgeError } from '../bridge/protocol.ts'
 import type { QuestPressItem, QuestPressResult } from '../bridge/protocol.ts'
@@ -17,8 +22,10 @@ import { ToolFailure, fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
 /**
- * 交完、打完勾，子任务都满足了以后，任务书要到它下一次查这个玩家时（每 3 秒一次）才把任务标成完成。
- * 最多等这么久，等到了就报最后的状态，没等到就照实说。测试里可以改小。
+ * Once everything was handed in and ticked and all tasks are satisfied, the quest book marks the quest complete only
+ * the next time it checks this player (every 3 seconds).
+ * Wait at most this long; report the final state if it came, and say truthfully if it didn't. Tests can make it
+ * shorter.
  */
 export const questSettle = { ms: 4000, pollMs: 500 }
 
@@ -31,7 +38,10 @@ interface QuestBookInput {
   choice?: number
 }
 
-/** 一个任务的子任务和奖励的样子（只要类型和要几个），本地资料有就用本地的，没有问服务器。 */
+/**
+ * What a quest's tasks and rewards look like (only types and required amounts), from the local packdata when there is
+ * some, otherwise from the server.
+ */
 interface Shape {
   tasks: { type: string; wanted: number[] | number | undefined }[]
   rewards: { type: string; options: number }[]
@@ -62,7 +72,7 @@ function itemsText(items: readonly QuestPressItem[]): string {
   return items.map((i) => formatItem({ id: i.id, meta: i.meta ?? 0, count: i.count, ...(i.name !== undefined ? { name: i.name } : {}) })).join(', ')
 }
 
-/** 记着的数对着要的数：9/9, 5/5。 */
+/** The recorded numbers against the required ones: 9/9, 5/5. */
 function countedText(progress: number[] | number | undefined, wanted: number[] | number | undefined): string {
   if (progress === undefined) return ''
   if (Array.isArray(progress)) {
@@ -87,7 +97,10 @@ function taskLines(r: QuestPressResult, shape: Shape | undefined): string[] {
   return out
 }
 
-/** 等任务书把子任务都满足了的任务标成完成。返回等到的状态和用了多久；没等到返回 undefined。 */
+/**
+ * Waits for the quest book to mark a quest complete whose tasks are all satisfied. Returns the state it reached and
+ * how long it took; undefined when it didn't come.
+ */
 async function settle(ctx: ToolContext, id: string): Promise<{ state: string; ms: number } | undefined> {
   const started = Date.now()
   while (Date.now() - started < questSettle.ms) {
@@ -104,7 +117,8 @@ async function settle(ctx: ToolContext, id: string): Promise<{ state: string; ms
 }
 
 function pressedText(ctx: ToolContext, r: QuestPressResult, what: string, shape: Shape | undefined, settled: { state: string; ms: number } | undefined | 'not waited'): string {
-  // 任务名用本地资料里的（中文，和 get_quest、find_quests 一样）；没有就是服务器给的英文
+  // The quest's name is the local packdata's (as in get_quest and find_quests); without it, the English name from the
+  // server
   const local = ctx.packdata?.quests?.get(r.quest.id)
   const q = { ...r.quest, name: local ? gameName(local) : r.quest.name }
   const lines: string[] = []
@@ -172,7 +186,8 @@ export const questBook: Tool = {
       let what: string
       let chosen: QuestPressResult | undefined
       if (i.action === 'submit') {
-        // 子任务要几个只用来把数写成 3/9；问不到不耽误按
+        // How many the tasks need is only used to write numbers as 3/9; not being able to ask doesn't hold up
+        // pressing
         shape = await shapeOf(ctx, id).catch((e: unknown) => {
           if (e instanceof BridgeError) return undefined
           throw e

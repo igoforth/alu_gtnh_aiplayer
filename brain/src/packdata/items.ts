@@ -1,5 +1,6 @@
-// 本地物品表：items.jsonl，一行一个物品（格式见 docs/PACKDATA.md）。
-// 给物品配中文名（任务书、背包、箱子、配方里的东西都靠它），按中文名、英文名、id、矿辞名找物品。
+// Local item table: items.jsonl, one item per line (format in docs/PACKDATA.md).
+// Gives items their display names (things in the quest book, inventory, chests and recipes all rely on it) and finds
+// items by display name, English name, id or ore dictionary name.
 
 import { editDistance } from './fluids.ts'
 import { ANY_META } from './recipes.ts'
@@ -7,26 +8,32 @@ import { ANY_META } from './recipes.ts'
 export interface PackItemInfo {
   id: string
   meta: number
-  /** 中文显示名。 */
+  /** Display name in the pack's language. */
   name: string
-  /** 英文名，可能没有（和中文名一样时不写）。 */
+  /** English name; may be absent (left out when it is the same as the display name). */
   en?: string
   ores?: string[]
-  /** 同一个 id + meta 下还有几种只靠附加数据区分的变体（不同材质的 GregTech 工具）。 */
+  /**
+   * How many variants under the same id + meta are told apart only by attached data (GregTech tools of different
+   * materials).
+   */
   variants?: number
 }
 
 export interface ItemSearchResult {
-  /** 最像的在前，从 offset 起的一页。 */
+  /** Closest match first; one page starting at offset. */
   hits: PackItemInfo[]
-  /** 一共有多少个对得上。 */
+  /** How many match in total. */
   total: number
 }
 
 export class ItemTable {
   private readonly byKey = new Map<string, PackItemInfo>()
   private readonly list: PackItemInfo[] = []
-  /** 每个物品一段小写的文字：中文名、英文名、id/meta、矿辞名，找物品时在里面找词。 */
+  /**
+   * A piece of lower-case text per item (display name, English name, id/meta, ore dictionary names) in which words
+   * are looked for when searching.
+   */
   private haystacks: string[] | undefined
   private ores: Map<string, PackItemInfo[]> | undefined
   private english: Map<string, PackItemInfo | null> | undefined
@@ -51,20 +58,24 @@ export class ItemTable {
     return this.byKey.size
   }
 
-  /** 全部物品（按文件里的顺序）。 */
+  /** All items (in the order of the file). */
   all(): readonly PackItemInfo[] {
     return this.list
   }
 
-  /** meta 缺省（任何变体都行）时拿 meta 0 的那个来叫名字。 */
+  /** Without meta (any variant works), takes the one with meta 0 for the name. */
   get(id: string, meta?: number): PackItemInfo | undefined {
     return this.byKey.get(`${id}/${meta === undefined || meta === ANY_META ? 0 : meta}`)
   }
 
   /**
-   * 服务器给的英文显示名 → 物品表里的那一项：同一个 id 下英文名正好是它的那个。
-   * 世界里的方块（箱子、机器）只知道 id 和英文名，它的 meta 不是物品的 meta，所以靠名字对。
-   * 同一个英文名对着几个中文名不一样的物品时不认（返回 undefined）；中文名也一样的（比如物品表里另有一条“任何 meta”的同名条目）照认。
+   * The English display name given by the server → the entry in the item table: the one under the same id whose
+   * English name is exactly that.
+   * For blocks in the world (chests, machines) only the id and English name are known, and their meta isn't the
+   * item's meta, so they are matched by name.
+   * Not accepted (returns undefined) when one English name belongs to several items with different display names;
+   * accepted when the display names are the same too (for example when the item table also has an "any meta" entry of
+   * the same name).
    */
   byEnglishName(id: string, english: string): PackItemInfo | undefined {
     this.english ??= this.englishIndex((item) => `${item.id}\n${(item.en ?? item.name).toLowerCase()}`)
@@ -72,8 +83,9 @@ export class ItemTable {
   }
 
   /**
-   * 只有英文显示名、连 id 都没有的东西（身体报的“旁边接着的管道”“东西在哪个容器里”）：整张物品表里英文名正好是它的那个。
-   * 几个物品英文名相同而中文名不同时不认。
+   * For things with only an English display name and not even an id (the body's "pipe attached next to it", "which
+   * container it is in"): the one in the whole item table whose English name is exactly that.
+   * Not accepted when several items share the English name but have different display names.
    */
   byEnglishNameAlone(english: string): PackItemInfo | undefined {
     this.englishAnyId ??= this.englishIndex((item) => (item.en ?? item.name).toLowerCase())
@@ -86,21 +98,25 @@ export class ItemTable {
       const key = keyOf(item)
       const seen = index.get(key)
       if (seen === undefined) index.set(key, item)
-      // 同一个英文名、中文名不一样：记成 null，谁也不认；“任何 meta”的条目让位给点名 meta 的
+      // Same English name but different display names: recorded as null and neither is accepted; an "any meta" entry
+      // gives way to one that names its meta
       else if (seen !== null && seen.name !== item.name) index.set(key, null)
       else if (seen !== null && seen.meta === ANY_META) index.set(key, item)
     }
     return index
   }
 
-  /** 有没有以这个前缀开头的矿辞名（前缀后面是大写字母或数字：ingot 对上 ingotSteel）。 */
+  /**
+   * Whether there is an ore dictionary name starting with this prefix (followed by a capital letter or digit: ingot
+   * matches ingotSteel).
+   */
   hasOrePrefix(prefix: string): boolean {
     this.withOre('')
     for (const ore of this.ores!.keys()) if (ore.startsWith(prefix) && /[A-Z0-9]/.test(ore.charAt(prefix.length))) return true
     return false
   }
 
-  /** 登记在这个矿辞名下的物品。 */
+  /** Items registered under this ore dictionary name. */
   withOre(ore: string): readonly PackItemInfo[] {
     if (!this.ores) {
       this.ores = new Map()
@@ -116,8 +132,10 @@ export class ItemTable {
   }
 
   /**
-   * 按名字找物品。query 按空白分成几个词，每个词都要出现在中文名、英文名、id 或矿辞名里（不分大小写）。
-   * 排序：名字正好是 query 的最前，其次是以它开头的、名字里含它的、只有 id 或矿辞名对上的；同一档里名字短的在前。
+   * Finds items by name. query is split into words at whitespace, and every word has to appear in the display name,
+   * English name, id or ore dictionary names (ignoring case).
+   * Order: names that are exactly query first, then those starting with it, those containing it, and those matching
+   * only by id or ore dictionary name; within each group shorter names come first.
    */
   search(query: string, opts: { limit?: number; offset?: number } = {}): ItemSearchResult {
     const whole = query.trim().toLowerCase()
@@ -169,8 +187,9 @@ export class ItemTable {
   }
 
   /**
-   * 名字和 query 只差一两个字的物品（记错、打错一个字时用），最像的在前；同名的只留一个。
-   * 只在什么都没搜到的时候才用，所以每次把整张表过一遍也无妨。
+   * Items whose name differs from query by only a character or two (for a misremembered or mistyped character),
+   * closest first; only one of each name is kept.
+   * Used only when a search found nothing at all, so going over the whole table each time doesn't matter.
    */
   closest(query: string, limit = 5): PackItemInfo[] {
     const text = query.trim().toLowerCase()
@@ -192,7 +211,7 @@ export class ItemTable {
   }
 }
 
-/** items.jsonl 的一行。认不出来（没有 id 或名字）时返回 undefined。 */
+/** One line of items.jsonl. Returns undefined when it can't be recognized (no id or name). */
 export function parseItem(raw: unknown): PackItemInfo | undefined {
   if (raw === null || typeof raw !== 'object') return undefined
   const r = raw as Record<string, unknown>

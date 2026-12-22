@@ -1,15 +1,18 @@
-// 草稿 → Schematica 的 .schematic 文件（gzip 压缩的 NBT），身体的 blueprint.put 收的就是它。
-// 写法以 mod/src/main/java/alu/aiplayer/world/Blueprint.java 的读法为准：
-//   Width / Height / Length：x / y / z 三个方向的尺寸；
-//   Blocks：每格一个字节，是方块的数字 id 的低 8 位；格子的顺序是 x + (y * Length + z) * Width；
-//   AddBlocks：数字 id 超过 255 时才有，每格半个字节（id 的第 9–12 位），偶数格在高半字节（Schematica 的习惯）；
-//   Data：每格的 meta；
-//   SchematicaMapping：注册名 → 这个文件里用的数字 id。身体按名字认方块，所以数字 id 是这里自己编的：空气 0，其余从 1 排起。
+// Draft → Schematica's .schematic file (gzip-compressed NBT), which is what the body's blueprint.put takes.
+// The format follows how mod/src/main/java/alu/aiplayer/world/Blueprint.java reads it:
+//   Width / Height / Length: the size along x / y / z;
+//   Blocks: one byte per position, the low 8 bits of the block's numeric id; positions are ordered x + (y * Length +
+//   z) * Width;
+//   AddBlocks: only when numeric ids exceed 255, half a byte per position (bits 9–12 of the id), with even positions
+//   in the high half (Schematica's convention);
+//   Data: the meta of each position;
+//   SchematicaMapping: registry name → the numeric id used in this file. The body identifies blocks by name, so the
+//   numeric ids are made up here: air is 0 and the rest count up from 1.
 
 import zlib from 'node:zlib'
 import type { Draft } from './draft.ts'
 
-/** 协议定的 blueprint.put 的文件上限。 */
+/** The file size limit for blueprint.put set by the protocol. */
 export const SCHEMATIC_MAX_BYTES = 2 * 1024 * 1024
 
 const TAG_SHORT = 2
@@ -55,11 +58,11 @@ function compound(name: string, children: Buffer[]): Buffer {
   return named(TAG_COMPOUND, name, Buffer.concat([...children, Buffer.from([0])]))
 }
 
-/** 把草稿写成 .schematic 文件的字节。 */
+/** Writes a draft as the bytes of a .schematic file. */
 export function toSchematic(draft: Draft): Buffer {
   const { x: sx, y: sy, z: sz } = draft.size
   const volume = sx * sy * sz
-  // 同一种方块的不同 meta 共用一个数字 id
+  // Different metas of one block share a numeric id
   const numericId = new Map<string, number>([['minecraft:air', 0]])
   const idOfKind = draft.kinds.map((kind) => {
     let n = numericId.get(kind.id)

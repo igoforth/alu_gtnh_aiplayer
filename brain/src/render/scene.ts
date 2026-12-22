@@ -1,6 +1,8 @@
-// 三维预览要的数据：一个盒子里每一格是什么，加上每种方块怎么画（贴图在图集的第几格、没贴图时用什么颜色、透不透、多大）。
-// 面板拿到它，在浏览器里用 WebGL 画成可以拖着转的立体图（render/viewer3d.js）。
-// 盒子本身存盘、传输时用的是 world.blocks 那个样子：最小角、各边格数、调色板、“下标, 连续几格”的序列。
+// The data for the 3D preview: what is at each position of a box, plus how to draw each kind of block (which cell of
+// the atlas its texture is in, the color to use without a texture, whether it is see-through, how large it is).
+// The panel draws it in the browser with WebGL as a 3D view that can be dragged around (render/viewer3d.js).
+// For storage and transfer the box itself is written like world.blocks: lowest corner, number of blocks per side,
+// palette, and a sequence of "index, run length".
 
 import type { TextureAtlas } from '../packdata/textures.ts'
 import { countKinds } from './grid.ts'
@@ -9,7 +11,7 @@ import { isAir, kindKey } from './looks.ts'
 import type { BlockKind, BlockLooks, Shape } from './looks.ts'
 import type { RGB } from './raster.ts'
 
-/** 存盘用的盒子，和协议里 world.blocks 的回应一个样子（用 gridFromBlocks 读回来）。 */
+/** A box as stored on disk, the same as the protocol's world.blocks response (read back with gridFromBlocks). */
 export interface StoredBlocks {
   x: number
   y: number
@@ -37,13 +39,13 @@ export function blocksOfGrid(grid: VoxelGrid): StoredBlocks {
 }
 
 export interface SceneKind {
-  /** "minecraft:wool/14"；位置记号是 "@名字"。 */
+  /** "minecraft:wool/14"; position markers are "@name". */
   key: string
-  /** 显示名，查不到就没有。 */
+  /** Display name; absent when it can't be found. */
   name?: string
-  /** 盒子里有多少格。 */
+  /** How many positions in the box. */
   count: number
-  /** 没有贴图时用的颜色，也是图例里的色块：侧面、顶面。 */
+  /** The color used without a texture, also the swatch in the legend: side and top. */
   side: RGB
   top: RGB
   alpha: number
@@ -51,12 +53,15 @@ export interface SceneKind {
   /** Experimental first-person mesh: holes in opaque textures must not hide adjacent faces. */
   cutout?: boolean
   marker?: true
-  /** 颜色是不是真的（false：颜色表里没有，是由名字算的，只为了区分）。 */
+  /**
+   * Whether the color is real (false: it isn't in the color table and was computed from the name, only to tell blocks
+   * apart).
+   */
   known: boolean
-  /** 侧面、顶面的贴图在图集的第几格。没有就按颜色画。 */
+  /** Which cell of the atlas the textures of the side and top are in. Without them it is drawn in color. */
   tex?: number
   texTop?: number
-  /** 贴图要再染上的颜色（草的顶面、树叶）。 */
+  /** The color the texture has to be tinted with (the top of grass, leaves). */
   tint?: RGB
   tintTop?: RGB
 }
@@ -64,18 +69,18 @@ export interface SceneKind {
 export interface Scene {
   size: { x: number; y: number; z: number }
   origin: { x: number; y: number; z: number }
-  /** 下标同 runs 里的调色板下标；0 号（空气）和别的空气是 null。 */
+  /** Same indices as the palette indices in runs; number 0 (air) and other kinds of air are null. */
   kinds: (SceneKind | null)[]
-  /** “调色板下标, 连续几格”，x 最快、其次 z、最后 y。 */
+  /** "Palette index, run length", with x running fastest, then z, then y. */
   runs: number[]
-  /** 贴图的图集。没有时全部按颜色画。 */
+  /** The texture atlas. Without it everything is drawn in color. */
   atlas?: { url: string; tile: number; columns: number; rows: number }
 }
 
 export interface SceneOptions {
   nameOf?: (kind: BlockKind) => string | undefined
   textures?: TextureAtlas
-  /** 面板从哪取图集那张图。给了 textures 才用得上。 */
+  /** Where the panel gets the atlas image. Only used when textures is given. */
   atlasUrl?: string
 }
 
@@ -93,7 +98,7 @@ export function sceneOf(grid: VoxelGrid, looks: BlockLooks, opts: SceneOptions =
     if (side !== undefined) {
       out.tex = side
       if (look.tint) out.tint = look.tint
-      // 顶面的贴图：有另一张就用另一张，那张图集里没有就退回侧面的
+      // Texture of the top: a separate one if there is one, falling back to the side's when the atlas doesn't have it
       const top = look.texTop !== undefined ? tiles?.get(look.texTop) : undefined
       if (top !== undefined && top !== side) out.texTop = top
       if (look.tintTop && top !== undefined) out.tintTop = look.tintTop

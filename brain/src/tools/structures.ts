@@ -1,15 +1,23 @@
-// 多方块机器的结构（玩家说的“投影”）：一台多方块有哪些等级、每个等级怎么搭、要哪些方块，两个等级之间差什么；
-// 以及对着世界里现成的那台比——哪些位置现在是什么、要换成什么，材料还差多少。
-// 数据是本地的 structures.jsonl（packdata/structures.ts）；世界里的方块用 world.blocks 读。
+// Structures of multiblock machines (what players call the "projection"): which tiers a multiblock has, how each is
+// built and which blocks it takes, what differs between two tiers;
+// and comparing with the one that stands in the world: which positions hold what now and what they have to become,
+// and which materials are still missing.
+// The data is the local structures.jsonl (packdata/structures.ts); blocks in the world are read with world.blocks.
 //
-// 这里的三个都是**库函数**（见 tools/index.ts 的 LIBRARY_TOOLS）：不在每一轮发给模型的工具清单里，在它写的程序里调
-// （await tool('find_structure', …)）；模型直接调了也照常执行。结构数据本身在程序里也能直接拿（data.structure），
-// 模型想自己算等级差异、自己对世界时用得上。
+// The three here are all **library functions** (see LIBRARY_TOOLS in tools/index.ts): not in the tool list sent to
+// the model every turn but called in the programs it writes
+// (await tool('find_structure', …)); the model calling them directly runs them too. Programs can also get the
+// structure data itself (data.structure),
+// which is useful when the model wants to work out the difference between tiers or compare with the world on its own.
 //
-// 对着世界比的规矩：
-//   - 结构数据里主机一律朝南；世界里那台朝哪不知道，四个水平朝向各对一遍，挑对得最上的。
-//   - 各种仓、总线、主机在世界里是同一个方块（gregtech:gt.blockmachines），分不出是哪一种：
-//     预览里是机器零件的位置，世界里是任何机器零件都算对；预览里是机械方块、世界里是机器零件（主人在那里放了仓）也算对，不算要换。
+// Rules for comparing with the world:
+//   - In the structure data the controller always faces south; which way the one in the world faces isn't known, so
+//     all four horizontal facings are compared and the best match is taken.
+//   - Hatches, buses and the controller are all the same block in the world (gregtech:gt.blockmachines), so which one
+//     it is can't be told:
+//     where the preview has a machine part, any machine part in the world counts as right; where the preview has a
+//     casing and the world a machine part (the owner put a hatch there), that counts as right too and not as
+//     something to replace.
 
 import { BridgeError } from '../bridge/protocol.ts'
 import type { InventoryItem } from '../bridge/protocol.ts'
@@ -42,10 +50,15 @@ const tiersText = (tiers: readonly number[]): string => (tiers.length === 1 ? `t
 const materials = (blocks: readonly (StructurePart & { n: number })[]): string => blocks.map((b) => `${b.n}× ${partLabel(b)}`).join(', ') || 'nothing'
 const sameShape = (a: StructureRow, b: StructureRow): boolean => a.size.every((n, i) => n === b.size[i]) && a.controller.every((n, i) => n === b.controller[i])
 
-/** 说明文字里对搭建没用的几行（分隔线、“按住 Shift”、每台机器都有的那几句）。 */
+/**
+ * Lines in the description that don't help with building (separators, "hold Shift", the sentences every machine has).
+ */
 const noise = (line: string): boolean => /^-{5,}$/.test(line.trim()) || /LSHIFT|全息投影仪来查看|可共享其侧面方块|以节省方块/.test(line) || line.trim() === '结构:'
 
-/** 两个等级之间差什么：同样大小时一格一格比（“69× 镀铜砖块 → 脱氧钢机械方块”），大小不一样时只能比材料清单。 */
+/**
+ * What differs between two tiers: when they are the same size, compare cell by cell ("69× Bronze Plated Bricks →
+ * Solid Steel Machine Casing"); when the sizes differ, only the material lists can be compared.
+ */
 export function tierDifference(from: StructureRow, to: StructureRow): string[] {
   if (sameShape(from, to)) {
     const a = structureCells(from)
@@ -86,8 +99,9 @@ interface StructureQuery {
 }
 
 /**
- * 按名字找机器：中文名（结构数据里的）和英文名（物品表里这台主机的 en）都认，问的每个词都要在其中一个名字里。
- * 名字正好是它的排前面。
+ * Finds machines by name: the display name (in the structure data) and the English one (en of this controller in the
+ * item table) both count, and every word asked for has to be in one of them.
+ * Those whose name is exactly it come first.
  */
 function searchMachines(book: StructureBook, items: ItemTable | undefined, name: string): { hits: Structure[]; exact: Structure[] } {
   const whole = name.trim().toLowerCase()
@@ -98,7 +112,7 @@ function searchMachines(book: StructureBook, items: ItemTable | undefined, name:
   return { hits: [...exact, ...partial], exact }
 }
 
-/** 找到问的是哪台机器；找不到、有好几台重名时返回给模型的一段话。 */
+/** Finds which machine is meant; when there is none, or several share the name, returns a text for the model. */
 function resolve(book: StructureBook, q: StructureQuery, items?: ItemTable): Structure | ToolResult | string {
   if (q.id !== undefined) {
     const machine = book.get(q.id.trim(), q.meta ?? 0)
@@ -154,7 +168,7 @@ export const findStructure: Tool = {
     const lines: string[] = [`${head}: a multiblock machine with ${tiers.length} tier(s)${tiers.length > 1 ? ` (${tiers[0]}–${tiers.at(-1)}; the tier is how many Multiblock Structure Hologram Projectors are stacked when it is built)` : ''}.`]
     const about = machine.info.filter((l) => !noise(l))
     if (about.length > 0) lines.push(`About it: ${about.slice(0, 8).join(' | ')}`)
-    // 游戏内指南里有讲这台机器的页：带一行页名和怎么读
+    // The in-game guide has a page on this machine: add a line with the page's name and how to read it
     const page = guideNote(ctx.packdata?.guide, machine.id, machine.meta)
     if (page !== undefined) lines.push(`I${page.slice(1)}`)
     const notes = machine.structureInfo.filter((l) => !noise(l))
@@ -171,7 +185,8 @@ export const findStructure: Tool = {
         lines.push(`From tier ${from.tiers.at(-1)} to tier ${to.tiers[0]}: ${tierDifference(from, to).join('; ')}`)
       }
     } else {
-      // 等级很多（高炉每种线圈一级）：把每级都一样的和随等级变的分开说
+      // Many tiers (a blast furnace has one per kind of coil): tell apart what is the same in every tier and what
+      // changes with the tier
       const first = machine.rows[0]!
       const common = first.blocks.filter((b) => machine.rows.every((r) => r.blocks.some((x) => sameItem(x, b) && x.n === b.n)))
       const shapes = new Set(machine.rows.map((r) => r.size.join('×')))
@@ -188,7 +203,7 @@ export const findStructure: Tool = {
   },
 }
 
-// ── 对着世界里现成的那台比 ──
+// ── Comparing with the one that stands in the world ──
 
 export type Facing = 'south' | 'west' | 'north' | 'east'
 const FACINGS: readonly Facing[] = ['south', 'west', 'north', 'east']
@@ -200,7 +215,7 @@ interface At {
 }
 
 export interface StructureChange extends At {
-  /** 现在是什么；null 是空的。 */
+  /** What is there now; null is empty. */
   from: { id: string; meta: number } | null
   to: StructurePart
 }
@@ -209,20 +224,23 @@ export interface StructureComparison {
   machine: Structure
   tier: number
   row: StructureRow
-  /** 世界里那台主机的正面朝哪。 */
+  /** Which way the front of the controller in the world faces. */
   facing: Facing
-  /** 这个等级一共多少格有方块、其中多少格已经对了。 */
+  /** How many cells of this tier have a block, and how many of them are already right. */
   total: number
   right: number
-  /** 其中预览是机械方块、世界里是机器零件（仓、总线）的。 */
+  /** Of those, where the preview has a casing and the world a machine part (hatch, bus). */
   hatches: number
   changes: StructureChange[]
-  /** 它现在最像哪个等级（同样大小的等级里对得最上的）。 */
+  /** Which tier it is most like now (the best match among tiers of the same size). */
   looksLike: { tiers: number[]; right: number; total: number }
   unloaded: number
 }
 
-/** 结构数据里的一格（主机朝南）在世界里的位置：绕主机转 k 个直角（南 → 西 → 北 → 东）。 */
+/**
+ * Where a cell of the structure data (controller facing south) is in the world: turned k right angles around the
+ * controller (south → west → north → east).
+ */
 function place(row: StructureRow, at: At, k: number, x: number, y: number, z: number): At {
   const dx = x - row.controller[0]
   const dz = z - row.controller[2]
@@ -238,7 +256,7 @@ interface WorldBox {
   unloaded: number
 }
 
-/** 读世界里一个盒子的方块（world.blocks），展开成每格一个调色板下标。 */
+/** Reads the blocks of a box in the world (world.blocks), expanded to one palette index per cell. */
 async function readBox(ctx: ToolContext, a: At, b: At, dim: number | undefined): Promise<WorldBox> {
   const min = { x: Math.min(a.x, b.x), y: Math.max(0, Math.min(a.y, b.y)), z: Math.min(a.z, b.z) }
   const max = { x: Math.max(a.x, b.x), y: Math.min(255, Math.max(a.y, b.y)), z: Math.max(a.z, b.z) }
@@ -268,10 +286,13 @@ function blockAt(box: WorldBox, p: At): { id: string; meta: number } | null {
   return index === 0 ? null : (box.palette[index] ?? null)
 }
 
-/** 流着的水和岩浆是另一个方块 id。 */
+/** Flowing water and lava have another block id. */
 const still = (id: string): string => id.replace(':flowing_', ':')
 
-/** 世界里这一格算不算对：same 是同一种方块，hatch 是机器零件占着机械方块的位置。 */
+/**
+ * Whether this cell in the world counts as right: same is the same kind of block, hatch is a machine part in place of
+ * a casing.
+ */
 function fits(want: StructurePart, got: { id: string; meta: number } | null): 'same' | 'hatch' | undefined {
   if (!got) return undefined
   if (still(got.id) === still(want.id)) return want.id === GT_MACHINES || got.meta === want.meta ? 'same' : undefined
@@ -302,12 +323,12 @@ function compare(row: StructureRow, at: At, k: number, box: WorldBox): { total: 
   return out
 }
 
-/** 把世界里 at 那台主机周围的方块，和这台机器 tier 等级的结构对一遍。 */
+/** Compares the blocks around the controller at at in the world with this machine's structure at tier. */
 export async function compareStructure(ctx: ToolContext, at: At, machine: Structure, tier: number): Promise<StructureComparison> {
   const row = StructureBook.rowOf(machine, tier)!
   const status = await ctx.bridge.botStatus(ctx.botName)
   const dim = status.online === false ? undefined : status.dim
-  // 同样大小的几个等级一起比：既挑朝向，也看它现在最像哪一级
+  // Compare the tiers of the same size together: this finds the facing and also which tier it is most like now
   const rows = machine.rows.filter((r) => sameShape(r, row))
   const corners = (k: number): [At, At] => [place(row, at, k, 0, 0, 0), place(row, at, k, row.size[0] - 1, row.size[1] - 1, row.size[2] - 1)]
   const boxes = await Promise.all([0, 1, 2, 3].map((k) => readBox(ctx, ...corners(k), dim)))
@@ -324,7 +345,10 @@ export async function compareStructure(ctx: ToolContext, at: At, machine: Struct
   return { machine, tier, row, facing: FACINGS[best.k]!, ...target, looksLike: { tiers: best.row.tiers, right: now.right, total: now.total }, unloaded: boxes[best.k]!.unloaded }
 }
 
-/** 这些方块身上有多少、周围的箱子和抽屉里有多少（往四周错开几个点各查一次）。 */
+/**
+ * How many of these blocks are carried, and how many are in the chests and drawers around (one query each at several
+ * points offset around).
+ */
 async function onHand(ctx: ToolContext, parts: readonly StructurePart[]): Promise<Map<string, { carried: number; stored: number }>> {
   const out = new Map<string, { carried: number; stored: number }>(parts.map((p) => [itemKey(p), { carried: 0, stored: 0 }]))
   if (parts.length === 0) return out
@@ -338,13 +362,16 @@ async function onHand(ctx: ToolContext, parts: readonly StructurePart[]): Promis
   const points = spread(me, 48)
   const answers = await Promise.all(points.map((c) => ctx.bridge.worldStock(c, { items: parts.map((p) => ({ id: p.id, meta: p.meta })), radius: 64, areas: points.map((p) => cube(p, 64)) })))
   parts.forEach((p, n) => {
-    // 四个点各自的答案里同一个存放点会重：只算一次
+    // The same storage place can repeat in the answers of the four points: count it once
     out.get(itemKey(p))!.stored = mergeStockPlaces(answers.map((res) => res.items?.[n]?.places)).places.reduce((a, b) => a + b.count, 0)
   })
   return out
 }
 
-/** check_structure 要用的那台机器：给了 id 就是它；没给就问身体 at 那里是哪台多方块主机。 */
+/**
+ * Which machine check_structure is about: the one with the given id; without an id, ask the body which multiblock
+ * controller is at at.
+ */
 export async function structureAt(ctx: ToolContext, book: StructureBook, at: At, given: { id?: string; meta?: number }): Promise<Structure | ToolResult> {
   if (given.id !== undefined) {
     return book.get(given.id.trim(), given.meta ?? 0) ?? fail(`No multiblock structure is known for ${itemKey({ id: given.id.trim(), meta: given.meta ?? 0 })}. Find the machine with find_structure first.`)
@@ -388,10 +415,11 @@ export const checkStructure: Tool = {
     ]
     if (c.hatches > 0) lines.push(`(${c.hatches} position(s) hold a machine part — a bus, a hatch — where the projection shows a casing: they count as right and stay.)`)
     if (c.unloaded > 0) lines.push(`(${c.unloaded} block(s) are in chunks that are not loaded and were read as unknown: go closer and check again.)`)
-    // 世界里的方块没有名字：是这台机器别的等级用的方块时，用结构数据里的名字
+    // Blocks in the world have no name: for one used in another tier of this machine, use the name in the structure
+    // data
     const known = new Map(machine.rows.flatMap((r) => r.palette).map((p) => [itemKey(p), p]))
     const worldName = (b: { id: string; meta: number }): string => nameOf(b, { block: true }) ?? known.get(itemKey(b))?.name ?? itemKey(b)
-    // 按“现在是什么 → 要换成什么”归组
+    // Group by "what is there now → what it has to become"
     const groups = new Map<string, { from: StructureChange['from']; to: StructurePart; at: At[] }>()
     for (const ch of c.changes) {
       const key = `${ch.from ? itemKey(ch.from) : ''}>${itemKey(ch.to)}`
@@ -405,7 +433,7 @@ export const checkStructure: Tool = {
       const where = g.at.slice(0, EXAMPLES).map(formatPos).join(' ')
       lines.push(`- ${g.at.length}× ${was} → ${partLabel(g.to)}, at ${where}${g.at.length > EXAMPLES ? ` … (${g.at.length - EXAMPLES} more)` : ''}`)
     }
-    // 材料：要几个、身上几个、仓库里几个、还差几个
+    // Materials: how many are needed, how many are carried, how many are in storage, how many are missing
     const need = new Map<string, StructurePart & { count: number }>()
     for (const ch of c.changes) {
       const n = need.get(itemKey(ch.to))
@@ -443,7 +471,10 @@ export const checkStructure: Tool = {
   },
 }
 
-/** 读世界里一个盒子的全部方块（world.blocks）：程序自己对结构、数方块时用。 */
+/**
+ * Reads all blocks of a box in the world (world.blocks): for programs that compare structures or count blocks
+ * themselves.
+ */
 export const readBlocks: Tool = {
   name: 'read_blocks',
   brief: '{x1, y1, z1, x2, y2, z2}: every block of a box -> palette[], cells[]',

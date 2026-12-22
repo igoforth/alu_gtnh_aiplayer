@@ -1,17 +1,22 @@
-// 物品图标的图集：packdata 的 icons/ 下面若干张大图（icons-000.png …），每张里一格一个物品的图标（从真客户端渲染出来的），
-// 加一个说明文件 icons.json。面板的物品栏用它；大脑自己不解这些图，只把文件原样交给面板，并告诉面板一样东西的图标是第几个。
+// The atlas of item icons: several large images under icons/ in the packdata (icons-000.png …), each a grid with one
+// item's icon per cell (rendered by the real client), plus a description file, icons.json. The panel's inventory uses
+// it; the brain doesn't decode these images itself, it just hands the files to the panel unchanged and tells it the
+// index of each item's icon.
 //
-// icons.json：
+// icons.json:
 //   { "format": 1, "generatedAt": "…", "cell": 32, "columns": 64, "rows": 64, "count": 63676,
 //     "itemsSha1": "…", "files": ["icons-000.png", …], "missing": [726, 727, 941], … }
-// - 第 n 个图标是 items.jsonl 第 n 行（从 0 数）的那个物品的。
-// - 一张图 columns × rows 格：第 n 个在第 floor(n / (columns*rows)) 张里；张内第 i = n % (columns*rows) 格，
-//   左上角 x = (i % columns) * cell，y = floor(i / columns) * cell。
-// - missing：画出来是空的那几个的编号（“空气”这类本来就看不见的），面板对它们用替代的画法。
-// - count 应当等于 items.jsonl 的行数，itemsSha1 是每行 "<id>/<meta>\n" 依次拼起来的 SHA-1：
-//   对不上说明图集和物品表不是同一次导出的，图标会全部错位，这时当没有图标。
+// - Icon n belongs to the item on line n of items.jsonl (counted from 0).
+// - One image is columns × rows cells: icon n is in image floor(n / (columns*rows)), at cell i = n % (columns*rows)
+//   in it, whose top left corner is x = (i % columns) * cell, y = floor(i / columns) * cell.
+// - missing: indices of icons that came out empty (things like "air" that can't be seen anyway); the panel draws a
+//   substitute for them.
+// - count should equal the number of lines in items.jsonl, and itemsSha1 is the SHA-1 of "<id>/<meta>\n" for every
+//   line, concatenated: a mismatch means the atlas and the item table aren't from the same export and every icon
+//   would be shifted, so it is treated as having no icons.
 //
-// 没有这份资料（目录不在、文件缺、对不上）时返回 undefined，面板改用替代的画法（方块贴图，或者一个色块加一个字）。
+// Without this data (the directory is missing, a file is missing, or it doesn't match) undefined is returned and the
+// panel draws a substitute (the block texture, or a color swatch with a letter).
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -21,20 +26,26 @@ import { ANY_META } from './recipes.ts'
 import { loadSqliteIconsFromDir } from './sqlite.ts'
 
 export interface ItemIcons {
-  /** icons/ 目录。 */
+  /** The icons/ directory. */
   dir: string
-  /** 一格的边长（像素）。 */
+  /** Side length of a cell (pixels). */
   cell: number
-  /** 一张图里一行几格、几行。 */
+  /** Cells per row, and rows, in one image. */
   columns: number
   rows: number
-  /** 每张图的文件（绝对路径），按顺序。 */
+  /** The file of each image (absolute paths), in order. */
   files: string[]
-  /** 一共多少个图标（含画出来是空的那几个）。 */
+  /** How many icons in total (including those that came out empty). */
   count: number
-  /** 这份图集的版本（生成时间）。面板把它带在地址里，重新生成以后浏览器不会接着用旧的。 */
+  /**
+   * The version of this atlas (time of generation). The panel includes it in the URL, so that after regeneration the
+   * browser doesn't go on using the old one.
+   */
   version: string
-  /** 读的时候 icons.json 的修改时刻（毫秒）。之后它变了，就是图集在大脑运行期间被重新导出了：行号对不上了，不能再用。 */
+  /**
+   * Modification time of icons.json when it was read (ms). If it changes later, the atlas was exported again while
+   * the brain was running: the line numbers no longer match and it can't be used any more.
+   */
   loadedMtimeMs?: number
   /** Backing manifest/database file checked by itemIconsStillValid (defaults to icons/icons.json). */
   sourceFile?: string
@@ -43,24 +54,26 @@ export interface ItemIcons {
   /** Close any backing database handle held by this icon source. */
   close?(): void
   /**
-   * 一样东西的图标是第几个；没有就是 undefined。
-   * 按 id/meta 找不到时（docs/PACKDATA.md 的“物品图标”）：用这个 id 的 meta 0 那一行（有耐久的工具和护甲，meta 是磨损掉的耐久），
-   * 再没有用不限 meta（32767）的那一行，再没有用这个 id 的头一行。
-   * 只靠附加数据区分的物品（匠魂工具、GregTech 工具）拿到的是这个 id 在物品表里那一种的样子，材质不同时颜色会不对。
+   * The index of an item's icon; undefined when there is none.
+   * When id/meta isn't found (see "Item icons" in docs/PACKDATA.md): use the line with meta 0 of this id (tools and
+   * armor with durability, where meta is the durability worn off), failing that the line for any meta (32767),
+   * failing that the first line of this id.
+   * Items told apart only by attached data (Tinkers' tools, GregTech tools) get the look of the one this id has in
+   * the item table, so the colors are off when the material differs.
    */
   indexOf(id: string, meta?: number): number | undefined
   /** Which icon a fluid has, by its registry name; absent when this source has only item icons. */
   indexOfFluid?(fluid: string): number | undefined
 }
 
-/** items.jsonl 的每一行是谁：按行号（从 0 数，空行不算）。 */
+/** Which item each line of items.jsonl is, by line number (counted from 0, blank lines not counted). */
 export interface ItemLines {
-  /** "id/meta" → 行号（同一个 id/meta 出现两次时是头一次的）。 */
+  /** "id/meta" → line number (the first when the same id/meta appears twice). */
   byKey: Map<string, number>
-  /** id → 它的头一行的行号。 */
+  /** id → the number of its first line. */
   first: Map<string, number>
   count: number
-  /** 每行 "<id>/<meta>\n" 依次拼起来的 SHA-1。 */
+  /** SHA-1 of "<id>/<meta>\n" for every line, concatenated. */
   sha1: string
 }
 
@@ -81,7 +94,7 @@ export function itemLines(itemsJsonl: string): ItemLines {
         if (typeof row.meta === 'number') meta = row.meta
       }
     } catch {
-      /* 坏行也占一个行号 */
+      /* A bad line takes up a line number too */
     }
     hash.update(`${id}/${meta}\n`)
     if (id.length === 0) continue
@@ -97,7 +110,10 @@ function whole(v: unknown, what: string, max: number): number {
   return v
 }
 
-/** icons.json 的内容 + 物品表的行 → 图集。对不上时抛 Error（消息给人看）。 */
+/**
+ * Contents of icons.json + the lines of the item table → the atlas. Throws an Error (with a message for people to
+ * read) when they don't match.
+ */
 export function parseItemIcons(raw: unknown, dir: string, lines: ItemLines): ItemIcons {
   if (!isRecord(raw)) throw new Error('icons.json is not a JSON object')
   if (raw.format !== undefined && raw.format !== 1) throw new Error(`icons.json is in format version ${String(raw.format)}, but this brain reads only version 1`)
@@ -108,7 +124,7 @@ export function parseItemIcons(raw: unknown, dir: string, lines: ItemLines): Ite
   if (!Array.isArray(raw.files) || raw.files.length === 0) throw new Error('icons.json has no files')
   const files: string[] = []
   for (const name of raw.files) {
-    // 只认 icons/ 目录里的一层文件名
+    // Only plain file names directly in the icons/ directory are accepted
     if (typeof name !== 'string' || !/^[A-Za-z0-9._-]+\.png$/.test(name) || name.startsWith('.')) throw new Error(`the files of icons.json have a name that is not understood: ${String(name).slice(0, 60)}`)
     files.push(path.join(dir, name))
   }
@@ -116,7 +132,7 @@ export function parseItemIcons(raw: unknown, dir: string, lines: ItemLines): Ite
   if (count !== lines.count) throw new Error(`the atlas has ${count} icons and the item table (items.jsonl) ${lines.count} lines: they are not from the same export`)
   if (typeof raw.itemsSha1 === 'string' && raw.itemsSha1.length > 0 && raw.itemsSha1.toLowerCase() !== lines.sha1) throw new Error('the atlas does not match the item table (items.jsonl): itemsSha1 differs, so they are not from the same export')
   const missing = new Set<number>(Array.isArray(raw.missing) ? raw.missing.filter((n): n is number => typeof n === 'number') : [])
-  // 超时没画完时：这个编号以后的都没画
+  // When rendering ran out of time: nothing from this index on was drawn
   const cutShort = typeof raw.cutShort === 'number' && Number.isInteger(raw.cutShort) && raw.cutShort >= 0 ? raw.cutShort : count
   const drawn = (n: number | undefined): number | undefined => (n === undefined || n >= count || n >= cutShort || missing.has(n) ? undefined : n)
 
@@ -131,13 +147,17 @@ export function parseItemIcons(raw: unknown, dir: string, lines: ItemLines): Ite
     indexOf(id, meta) {
       const exact = drawn(lines.byKey.get(`${id}/${meta === undefined ? 0 : meta}`))
       if (exact !== undefined) return exact
-      // 有耐久的工具和护甲，meta 是磨损掉的耐久，表里只有 meta 0 的那一行
+      // For tools and armor with durability, meta is the durability worn off, and the table only has the line with
+      // meta 0
       return drawn(lines.byKey.get(`${id}/0`)) ?? drawn(lines.byKey.get(`${id}/${ANY_META}`)) ?? drawn(lines.first.get(id))
     },
   }
 }
 
-/** 读 packdata 目录下的 icons/。没有、读不了、和物品表对不上时返回 undefined，原因交给 log。图本身不读，只看文件在不在。 */
+/**
+ * Reads icons/ under the packdata directory. Returns undefined when it is missing, can't be read or doesn't match the
+ * item table, with the reason going to log. The images themselves aren't read, only checked for existence.
+ */
 export function loadItemIcons(packdataDir: string, log: (message: string) => void = () => {}): ItemIcons | undefined {
   if (fs.existsSync(path.join(packdataDir, 'images.sqlite'))) {
     return loadSqliteIconsFromDir(packdataDir, log)
@@ -179,8 +199,10 @@ export function loadItemIcons(packdataDir: string, log: (message: string) => voi
 }
 
 /**
- * 这份图集还是不是读的时候那一份：icons.json 没被换过。图集是整套重新导出的，物品表的行数和顺序每次都会变一点，
- * 换过以后内存里的“哪样东西是第几个”就对不上磁盘上的图了——宁可没图也不能错位。只看文件的修改时刻，不重读。
+ * Whether this atlas is still the one that was read: icons.json hasn't been replaced. Atlases are exported as a
+ * complete set, and the number and order of lines in the item table change a little every time, so after a
+ * replacement the "which item has which index" in memory no longer matches the images on disk; no icon is better than
+ * a wrong one. Only the file's modification time is checked, nothing is reread.
  */
 export function itemIconsStillValid(icons: ItemIcons): boolean {
   if (icons.loadedMtimeMs === undefined) return true

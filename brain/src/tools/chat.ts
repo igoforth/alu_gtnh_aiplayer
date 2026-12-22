@@ -7,8 +7,9 @@ import { fail } from './types.ts'
 import type { Tool } from './types.ts'
 
 /**
- * 聊天是单行的：换行压成空格。开头的 / 去掉——身体如果是按“玩家发了一条聊天”来实现 bot.chat，
- * 以 / 开头的内容会被当成指令执行，绕过指令允许列表。
+ * Chat is a single line: line breaks are collapsed to spaces. A leading / is removed: if the body implements bot.chat
+ * as "the player sent a chat message", content starting with / would be run as a command, bypassing the command
+ * allow-list.
  */
 export function cleanChatText(text: string, max: number): string {
   const oneLine = text
@@ -19,21 +20,28 @@ export function cleanChatText(text: string, max: number): string {
   return oneLine.length > max ? `${oneLine.slice(0, max - 1)}…` : oneLine
 }
 
-/** 把文字拆成每段不超过 size 个字符（按 UTF-16 长度算，和身体那边数的一样），平衡分行、不切词、不留孤词。 */
+/**
+ * Splits text into pieces of at most size characters (in UTF-16 length, counted as the body does), balancing the
+ * lines, without cutting words or leaving orphans.
+ */
 export function chunks(text: string, size: number): string[] {
   return splitChatText(text, { limit: size })
 }
 
 const PUBLIC_CHAT_CHUNKER = new ChatChunker({ limit: SAY_LINE_CHARS, balance: true, avoidLeadingSlash: true })
 
-/** 聊天用的文字：单行（换行压成空格）、去掉控制字符和开头的 /。不截短。 */
+/**
+ * Text for chat: a single line (line breaks collapsed to spaces), without control characters and a leading /. Doesn't
+ * shorten.
+ */
 function chatLine(text: string): string {
   return cleanChatText(text, Number.POSITIVE_INFINITY)
 }
 
 /**
- * 聊天里显示不了 markdown：粗体、斜体、行内代码、代码块的围栏、标题、引用、列表符号这些记号去掉，字留下；链接留下文字和地址。
- * 只去成对的强调记号，算式里的星号（2*3*4）和物品 id 里的下划线不动。
+ * Chat can't display markdown: the marks for bold, italics, inline code, code fences, headings, quotes and list
+ * bullets are removed and the text stays; links keep their text and address.
+ * Only paired emphasis marks are removed; asterisks in formulas (2*3*4) and underscores in item ids are left alone.
  */
 export function plainChat(text: string): string {
   return text
@@ -48,21 +56,29 @@ export function plainChat(text: string): string {
     .replace(/\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g, '$1 $2')
 }
 
-/** 一次在公共聊天里说话的结果：发出去的是什么、身体说发成了几行、截没截、丢没丢。 */
+/**
+ * The outcome of speaking in public chat: what was sent, how many lines the body says it became, whether it was cut
+ * or lost lines.
+ */
 export interface Spoken {
-  /** 清理过、真正交给身体的那段文字。 */
+  /** The cleaned text actually handed to the body. */
   text: string
-  /** empty：清理完什么都不剩，没有发；sent：发了（可能截了尾、丢了后面几行）；unsent：一行都没排进去。 */
+  /**
+   * empty: nothing was left after cleaning, so nothing was sent; sent: it was sent (possibly with the end cut or
+   * later lines lost); unsent: not a single line was queued.
+   */
   outcome: 'empty' | 'sent' | 'unsent'
-  /** 身体说发成了几行（老的身体不说）。 */
+  /** How many lines the body says it became (older bodies don't say). */
   lines?: number
   cutChars: number
   droppedLines: number
 }
 
 /**
- * 在公共聊天里说一段话（对话线的 say、程序替它说的话都走这里）：去掉 markdown 记号，压成一行，交给身体。
- * 怎么分行、截没截由身体定，它的回话里有，照实带回去。身体不在线、bridge 断了时抛 BridgeError。
+ * Says something in public chat (the talk line's say, and what the program says on its behalf, both go through here):
+ * removes markdown marks, collapses to one line, and hands it to the body.
+ * How it is split into lines and whether it is cut is up to the body; its answer says so and is passed back as it is.
+ * Throws a BridgeError when the body is offline or the bridge is down.
  */
 export async function speakInChat(bridge: BridgeApi, botName: string, text: string): Promise<Spoken> {
   const normalized = normalizeChatText(plainChat(text))
@@ -81,7 +97,10 @@ export async function speakInChat(bridge: BridgeApi, botName: string, text: stri
   return { text: logical, outcome: lines === 0 && droppedLines > 0 ? 'unsent' : 'sent', ...(lines !== undefined ? { lines } : {}), cutChars, droppedLines }
 }
 
-/** 这次说话有什么不寻常（没发出去、截了尾、丢了几行），写成一句话（给模型看，也记进日志）；一切正常是 undefined。 */
+/**
+ * What was unusual about speaking this time (not sent, end cut, lines lost), as one sentence (for the model, and also
+ * logged); undefined when everything is normal.
+ */
 export function spokenTrouble(s: Spoken): string | undefined {
   if (s.outcome === 'unsent') {
     return s.droppedLines === 1
@@ -110,8 +129,10 @@ export function spokenTrouble(s: Spoken): string | undefined {
 }
 
 /**
- * 对话线在公共聊天里说话：服务器里所有人都看得到。它不调工具写的字只给主人在面板上看，游戏里没人看到。
- * 怎么分行、截没截、丢没丢由身体定，它的回话里有，照实写进结果。
+ * The talk line speaks in public chat: everyone on the server sees it. Text it writes without calling a tool is only
+ * for the owner on the panel, and nobody in the game sees it.
+ * How it is split into lines, whether it is cut and whether lines are lost is up to the body; its answer says so and
+ * goes truthfully into the result.
  */
 export const say: Tool = {
   name: 'say',
@@ -148,7 +169,7 @@ export const whisper: Tool = {
     if (!PLAYER_NAME_RE.test(input.player)) return fail(`"${input.player}" is not a valid player name`)
     const whole = chatLine(input.message)
     if (whole.length === 0) return fail('message is empty')
-    // 太长的只发开头那一段，并在结果里写明（不悄悄截掉）
+    // When too long, send only the beginning and say so in the result (no silent cutting)
     const text = whole.length > WHISPER_MAX_CHARS ? whole.slice(0, WHISPER_MAX_CHARS) : whole
     const output: string[] = []
     const prefix = COMMANDS.whisper(input.player, '')
@@ -161,7 +182,8 @@ export const whisper: Tool = {
     } finally {
       ctx.hooks.commandEnd?.()
     }
-    // 实测的回显：送到了是 “You whisper to <玩家>: <内容>”，对方不在线是 “That player cannot be found”。
+    // Echoes seen in practice: "You whisper to <player>: <text>" when delivered, "That player cannot be found" when
+    // they are offline.
     const reply = output.join(' | ')
     if (WHISPER_FAILED_RE.test(reply)) return fail(`${input.player} did not get it. The server replied: ${reply}`)
     ctx.hooks.spoke?.({ kind: 'whisper', to: input.player, text })

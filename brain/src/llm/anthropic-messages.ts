@@ -1,22 +1,27 @@
 // i18n-domain: server (the adapter's label and option descriptions are shown in the panel's provider settings)
-// Anthropic 兼容的 Messages 接口：POST {baseUrl}/v1/messages
+// Anthropic-compatible Messages API: POST {baseUrl}/v1/messages
 //
-// 开关（ProviderConfig.options）：
-//   authStyle              'x-api-key'（默认）| 'bearer' —— 第三方网关常用 Authorization: Bearer
-//   promptCaching          true（默认）| false —— 给 system 和最后一个工具定义加 cache_control
-//   cacheConversation      false（默认）| true —— 额外给最后一条消息加 cache_control，
-//                          一轮里多步工具调用时前面的对话走缓存价。需要 promptCaching 开着。
-//   cacheTtl               '5m'（默认）| '1h' —— 缓存存活时间；'1h' 给 cache_control 加上 ttl: '1h'
-//                          并带上 extended-cache-ttl-2025-04-11 beta 头（写价 2×，高于 5 分钟的 1.25×）。
-//   thinking               'default'（默认）| 'adaptive' | 'disabled' —— 是否设置 thinking 字段。
-//                          extraBody.thinking 可以覆盖它。
-//   effort                 'default'（默认）| 'low' | 'medium' | 'high' | 'xhigh' | 'max' ——
-//                          设置 output_config.effort（不覆盖 extraBody.output_config.effort）。
-//   dropMismatchedThinking false（默认）| true —— 请求头带 thinking-binding-controls beta，
-//                          并在 thinking（选项或 extraBody）已配置为对象时加上 prefix_mismatch_behavior: "drop_block"
-//                          （前缀变化后由服务端丢弃失效的 thinking 块，而不是直接 400）。
+// Options (ProviderConfig.options):
+//   authStyle              'x-api-key' (default) | 'bearer': third-party gateways often use Authorization: Bearer
+//   promptCaching          true (default) | false: adds cache_control to system and to the last tool definition
+//   cacheConversation      false (default) | true: also adds cache_control to the last message, so that during a turn
+//                          with many tool steps the conversation so far is billed at the cache price. Needs
+//                          promptCaching to be on.
+//   cacheTtl               '5m' (default) | '1h': how long the cache lives; '1h' adds ttl: '1h' to cache_control and
+//                          sends the extended-cache-ttl-2025-04-11 beta header (writes cost 2×, against 1.25× for 5
+//                          minutes).
+//   thinking               'default' (default) | 'adaptive' | 'disabled': whether to set the thinking field.
+//                          extraBody.thinking can override it.
+//   effort                 'default' (default) | 'low' | 'medium' | 'high' | 'xhigh' | 'max': sets
+//                          output_config.effort (doesn't override extraBody.output_config.effort).
+//   dropMismatchedThinking false (default) | true: sends the thinking-binding-controls beta header, and when thinking
+//                          (from the option or extraBody) is configured as an object, adds
+//                          prefix_mismatch_behavior: "drop_block" (after the prefix changes, the server drops
+//                          thinking
+//                          blocks that became invalid instead of answering 400).
 //
-// 图片：工具结果里的图直接放在 tool_result 的内容里（文字块后面跟图片块）；user 消息里的图是普通的图片块。
+// Images: those in tool results go directly into the content of tool_result (a text block followed by image blocks);
+// those in user messages are ordinary image blocks.
 
 import { LlmError } from './errors.ts'
 import { LIST_MODELS_TIMEOUT_MS, asNumber, asRecord, getJson, joinUrl, parseInputTransformations, postJson, requestTimeoutMs } from './http.ts'
@@ -42,7 +47,7 @@ export const EXTENDED_CACHE_TTL_BETA = 'extended-cache-ttl-2025-04-11'
 export const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01'
 /** Anthropic rejects replayed thinking blocks whose signature no longer matches the preceding prefix. */
 export const THINKING_SIGNATURE_ERROR_RE = /invalid `signature` in `thinking` block|bound to a different conversation|prefix_mismatch_behavior/i
-/** 接口要求必须给 max_tokens；配置和请求都没给时用这个。 */
+/** The API requires max_tokens; this is used when neither the config nor the request gives it. */
 export const ANTHROPIC_DEFAULT_MAX_TOKENS = 4096
 
 const THINKING_MODES = ['default', 'adaptive', 'disabled'] as const
@@ -108,8 +113,9 @@ function imageBlock(image: ImageAttachment): Block {
 export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest): Record<string, unknown> {
   const options = readOptions(config)
 
-  // 格式约束（角色交替、结果紧跟调用、结果排在文本前、无空块）由 normalizeMessages 保证。
-  // thinking / redacted_thinking 等 OpaquePart 留在原位置，原样写回。
+  // normalizeMessages guarantees the format constraints (alternating roles, results right after their calls, results
+  // before text, no empty blocks).
+  // OpaqueParts such as thinking / redacted_thinking stay in place and are written back unchanged.
   const messages = normalizeMessages(req.messages, { keepOpaque: (p) => p.provider === ANTHROPIC_KIND })
   const wire: { role: 'user' | 'assistant'; content: Block[] }[] = []
   for (const m of messages) {
@@ -136,7 +142,8 @@ export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest)
           const block: Block = {
             type: 'tool_result',
             tool_use_id: p.toolCallId,
-            // 没有图时内容还是一个字符串（和以前一样）；有图时是文字块加图片块（文字块不能是空的）
+            // Without images the content stays a single string; with images it is a text block plus image blocks (a
+            // text block can't be empty)
             content: images.length === 0 ? p.content : [...(p.content.trim().length > 0 ? [{ type: 'text', text: p.content }] : []), ...images.map(imageBlock)],
           }
           if (p.isError) block.is_error = true
@@ -146,7 +153,7 @@ export function buildAnthropicBody(config: ProviderConfig, req: GenerateRequest)
       wire.push({ role: 'user', content })
     }
   }
-  // 接口要求第一条是 user
+  // The API requires the first message to be user
   if (wire.length === 0 || wire[0]!.role !== 'user') {
     wire.unshift({ role: 'user', content: [{ type: 'text', text: '(continue)' }] })
   }
@@ -223,7 +230,8 @@ export function parseAnthropicResponse(json: unknown, config: ProviderConfig): G
     } else if (block.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string') {
       content.push({ type: 'tool_call', id: block.id, name: block.name, input: block.input ?? {} })
     } else {
-      // thinking、redacted_thinking，以及以后新增的块类型：原样留着，回放时放回原位置。
+      // thinking, redacted_thinking and any block types added in the future: keep them as they are and put them back
+      // in place on replay.
       content.push({ type: 'opaque', provider: ANTHROPIC_KIND, data: block })
     }
   }
@@ -231,7 +239,7 @@ export function parseAnthropicResponse(json: unknown, config: ProviderConfig): G
   const u = asRecord(root.usage) ?? {}
   const cacheRead = asNumber(u.cache_read_input_tokens)
   const cacheWrite = asNumber(u.cache_creation_input_tokens)
-  // Anthropic 的 input_tokens 不含缓存读写，统一口径里要加回去。
+  // Anthropic's input_tokens excludes cache reads and writes; the unified meaning adds them back.
   const usage: Usage = {
     inputTokens: asNumber(u.input_tokens) + cacheRead + cacheWrite,
     outputTokens: asNumber(u.output_tokens),
@@ -288,7 +296,10 @@ function createAnthropicClient(config: ProviderConfig, deps: AdapterDeps): LlmCl
   }
 }
 
-/** GET {baseUrl}/v1/models：Anthropic 的模型列表，形状是 {data:[{id, display_name}]}。第三方网关不一定有这个接口。 */
+/**
+ * GET {baseUrl}/v1/models: Anthropic's model list, shaped {data:[{id, display_name}]}. Third-party gateways don't
+ * necessarily have this endpoint.
+ */
 async function listAnthropicModels(config: ProviderConfig, deps: AdapterDeps & { signal?: AbortSignal }): Promise<RemoteModel[]> {
   const options = readOptions(config)
   const auth: Record<string, string> = options.authStyle === 'bearer' ? { authorization: `Bearer ${config.apiKey}` } : { 'x-api-key': config.apiKey }

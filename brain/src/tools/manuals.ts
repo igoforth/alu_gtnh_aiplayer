@@ -1,5 +1,6 @@
-// 手册：各类活具体怎么做，以及主人写的关于这个服务器、这个基地的说明。
-// 提示词里只列手册的名字和“什么时候看”；模型要干那类事时用 read_manual 读整本。
+// Manuals: how to do each kind of work, and the owner's notes about this server and this base.
+// The prompt lists only the manuals' names and "when to read it"; when the model is about to do that kind of thing it
+// reads the whole one with read_manual.
 
 import { N_ } from '../i18n/agent.ts'
 import { ManualError, SELF_MANUAL_BODY_MAX_CHARS, manualText } from '../store/manuals.ts'

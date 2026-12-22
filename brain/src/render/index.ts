@@ -1,4 +1,5 @@
-// 简图渲染：把草稿或者世界里的一块地方按方块颜色画成 PNG。零依赖，纯软件画。
+// Rough picture rendering: draws a draft or a region of the world as a PNG by block colors. No dependencies, drawn
+// purely in software.
 
 export { AREA_MAX_SIDE, GridError, cropGrid, countKinds, gridFromBlocks, gridFromDraft, markerId, withMarkers } from './grid.ts'
 export type { GridBox, Marker, VoxelGrid } from './grid.ts'

@@ -1,5 +1,7 @@
-// 意见簿：模型觉得哪里有问题时自己记一条（缺工具、工具结果不对或看不懂、同一件事反复失败、手册和实际不符、
-// 主人让做却做不到）。记下的东西主人在面板的“意见簿”页看。提交不是求助：记完照常干活。
+// Feedback book: an entry the model records itself when something seems wrong (a missing tool, a wrong or unreadable
+// tool result, the same thing failing repeatedly, a manual that doesn't match reality,
+// something the owner asked for that can't be done). The owner reads the entries on the panel's "Feedback" page.
+// Submitting isn't asking for help: it goes on working afterwards.
 
 import { FEEDBACK_CATEGORIES, FEEDBACK_LIMITS } from '../store/feedback.ts'
 import type { FeedbackCategory } from '../store/feedback.ts'

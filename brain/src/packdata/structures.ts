@@ -1,6 +1,8 @@
-// 多方块机器怎么搭（structures.jsonl，格式见 docs/PACKDATA.md）：一行是一台多方块机器在某个等级下的完整结构，
-// 也就是 NEI 里那个结构预览（玩家说的“投影”）。等级就是“多方块结构全息投影仪”叠几个。
-// 结构用和身体 world.blocks 同一种写法：palette + runs，下标 = (y*sz + z)*sx + x。主机在数据里一律朝南。
+// How multiblock machines are built (structures.jsonl, format in docs/PACKDATA.md): one line is the complete
+// structure of a multiblock machine at some tier, that is, the structure preview in NEI (what players call the
+// "projection"). The tier is how many "multiblock structure hologram projectors" are stacked.
+// Structures are written the same way as the body's world.blocks: palette + runs, with index = (y*sz + z)*sx + x. In
+// the data the controller always faces south.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -12,29 +14,32 @@ export interface StructurePart {
   name?: string
 }
 
-/** 一台机器在某几个等级下的结构（几个等级结构一样的并成一行）。 */
+/** A machine's structure at certain tiers (tiers with the same structure are merged into one line). */
 export interface StructureRow {
   tiers: number[]
-  /** x、y、z 各几格。 */
+  /** Number of blocks along x, y and z. */
   size: [number, number, number]
-  /** 主机在这个盒子里的位置（从 0 数）；主机正面朝南（+z）。 */
+  /** Position of the controller in this box (counted from 0); the controller faces south (+z). */
   controller: [number, number, number]
-  /** 材料清单。 */
+  /** The material list. */
   blocks: (StructurePart & { n: number })[]
-  /** palette[0] 是空气。机器零件（各种仓、主机）的 meta 是它作为物品时的 meta。 */
+  /**
+   * palette[0] is air. The meta of machine parts (hatches of all kinds, the controller) is the one they have as
+   * items.
+   */
   palette: StructurePart[]
-  /** “调色板下标, 连续几格”交替。 */
+  /** "Palette index, run length" alternating. */
   runs: Int32Array
 }
 
 export interface Structure {
-  /** 主机这件物品。 */
+  /** The controller as an item. */
   id: string
   meta: number
   name: string
   maxTier: number
   rows: StructureRow[]
-  /** 主机的说明文字，和按住 Shift 看到的结构说明（中文）。 */
+  /** The controller's description, and the structure description shown when holding Shift (in the pack's language). */
   info: string[]
   structureInfo: string[]
 }
@@ -46,7 +51,7 @@ function part(v: unknown): StructurePart | undefined {
   return { id: v.id, meta: isWhole(v.meta) ? v.meta : 0, ...(typeof v.name === 'string' ? { name: v.name } : {}) }
 }
 
-/** 把一行的 runs 展开成每格一个调色板下标。 */
+/** Expands a line's runs into one palette index per position. */
 export function structureCells(row: StructureRow): Uint16Array {
   const cells = new Uint16Array(row.size[0] * row.size[1] * row.size[2])
   let at = 0
@@ -72,7 +77,10 @@ export class StructureBook {
     return new StructureBook(machines)
   }
 
-  /** 读 dir 里的 structures.jsonl。文件不在时返回 undefined；认不出来的行跳过（bad 是跳过了几行）。 */
+  /**
+   * Reads structures.jsonl in dir. Returns undefined when the file is missing; lines that can't be recognized are
+   * skipped (bad is how many).
+   */
   static load(dir: string): { book: StructureBook; rows: number; bad: number } | undefined {
     const file = path.join(dir, 'structures.jsonl')
     if (!fs.existsSync(file)) return undefined
@@ -104,7 +112,7 @@ export class StructureBook {
         machine = { id: raw.id, meta: raw.meta, name: typeof raw.name === 'string' ? raw.name : key, maxTier: 0, rows: [], info: [], structureInfo: [] }
         machines.set(key, machine)
       }
-      // 说明文字只在这台机器的第一行带
+      // Only the machine's first line carries the description
       if (machine.info.length === 0) machine.info = stringsOf(raw.info)
       if (machine.structureInfo.length === 0) machine.structureInfo = stringsOf(raw.structureInfo)
       machine.maxTier = Math.max(machine.maxTier, isWhole(raw.maxTier) ? raw.maxTier : 0, ...tiers)
@@ -123,7 +131,7 @@ export class StructureBook {
     return this.byItem.get(`${id}/${meta}`)
   }
 
-  /** 名字正好是它的排前面，然后是名字里含它的（不分大小写）。 */
+  /** Machines whose name is exactly the query first, then those whose name contains it (ignoring case). */
   search(query: string): Structure[] {
     const q = query.trim().toLowerCase()
     if (q.length === 0) return []
@@ -132,12 +140,12 @@ export class StructureBook {
     return [...exact, ...partial]
   }
 
-  /** 这个等级用的是哪一行。 */
+  /** Which line this tier uses. */
   static rowOf(machine: Structure, tier: number): StructureRow | undefined {
     return machine.rows.find((r) => r.tiers.includes(tier))
   }
 
-  /** 这台机器有哪些等级。 */
+  /** Which tiers this machine has. */
   static tiersOf(machine: Structure): number[] {
     return [...new Set(machine.rows.flatMap((r) => r.tiers))].sort((a, b) => a - b)
   }

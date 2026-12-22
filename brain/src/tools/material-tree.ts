@@ -1,16 +1,27 @@
-// 把“做一样东西要用到的整棵树”走完并算数。纯计算：只读配方册和物品表，不碰身体。
+// Walks the whole tree of what it takes to make something and does the arithmetic. Pure computation: it only reads
+// the recipe book and the item table and doesn't touch the body.
 //
-// 路线怎么选不归这里管：每样东西用哪条配方（或者不做、要现成的），由调用的人给的选择函数说了算（Choose）。
-// 选择函数可以是“只用点了名的那几条”、可以是查一张记好的表、也可以是照一份优先的做法挑——这里都一样走。
-// 这里只定和“选哪条”无关的事：
-//   - 什么算同一样东西：登记在材料件矿辞名下的物品（钢锭、钢板……）按矿辞名算一样，哪个 mod 的都行；
-//     配方里写“任何 xxx”的一格按那个矿辞名；别的按 id/meta；流体按注册名。见 TreeThing.key。
-//     两格写法不同、定下来却是同一条配方的同一样产物时（“铜箔”和“铜箔或退火铜箔”），并成一样，数量加在一起。
-//   - 环：选定的配方要用到树上在它上面的东西（锭磨成粉、粉再炼回锭），这条配方不往下走，这样东西当原料，记下是哪条配方绕回去的。
-//   - 不消耗的（模具、手工工具、配方里数量是 0 的）：整棵树只要一个。做不做它也问选择函数（asked.kept）。
-//   - 数量：沿树乘下去，一轮出几个就按轮数往上取整；流体按 mB。有概率才出的产物不算数。
-//   - 编程电路不算原料。
-//   - 库存（可选，run 的 have）：一样东西现有的先用掉，只把缺的那部分往下算；现成的够了，它下面那一截就不用做。目标自己不扣。
+// Which route to take isn't decided here: which recipe is used for each thing (or not making it and wanting it
+// ready-made) is up to the chooser function the caller gives (Choose).
+// The chooser can be "only the recipes that were named", a lookup in a recorded table, or a pick by a list of
+// preferred methods; the walk is the same for all of them.
+// Only things unrelated to "which one to choose" are settled here:
+//   - What counts as the same thing: items registered under a material part's ore dictionary name (steel ingot, steel
+//     plate, …) count as the same by that name, whichever mod they come from;
+//     a slot that says "any xxx" in a recipe goes by that ore dictionary name; everything else by id/meta; fluids by
+//     registry name. See TreeThing.key.
+//     When two slots are written differently but settle on the same product of the same recipe ("copper foil" and
+//     "copper foil or annealed copper foil"), they are merged into one thing and their amounts added.
+//   - Loops: when the chosen recipe needs something above it in the tree (an ingot ground into dust, the dust smelted
+//     back into the ingot), that recipe isn't followed further, the thing counts as a raw material, and which recipe
+//     looped back is recorded.
+//   - Not consumed (molds, hand tools, those with amount 0 in the recipe): one is enough for the whole tree. Whether
+//     to make it is also asked of the chooser (asked.kept).
+//   - Amounts: multiplied down the tree; when a round makes several, rounds are rounded up; fluids are in mB.
+//     Products that only come with a chance don't count.
+//   - Programmed circuits don't count as ingredients.
+//   - Stock (optional, run's have): what there is of a thing is used first and only the missing part is followed
+//     down; when there is enough, the part below it needn't be made. The target itself isn't deducted.
 
 import { ANY_META } from '../packdata/index.ts'
 import { isCertain, isProduct } from '../packdata/recipes.ts'
@@ -18,20 +29,27 @@ import type { Recipe, RecipeBook, RecipeFluid, RecipeHandler, RecipeSlot } from 
 import type { ItemTable } from '../packdata/items.ts'
 import { circuitOf, fluidOptions, isTool, mergedSlots, unifiedOre } from './recipe-book.ts'
 
-/** 一样东西最多看这么多种物品（一个矿辞名下登记的）、这么多条配方。 */
+/**
+ * At most this many kinds of items (registered under one ore dictionary name) and this many recipes are looked at for
+ * one thing.
+ */
 const MEMBERS_MAX = 80
 const REFS_MAX = 3000
 const REFS_CHUNK = 250
-/** 整棵树最多展开这么多样要做的东西；到了就停，剩下的当原料并记下（cut）。 */
+/**
+ * At most this many things to make are expanded in the whole tree; then it stops, and the rest count as raw materials
+ * with a record of it (cut).
+ */
 export const TREE_MAX_THINGS = 4000
 
 export interface TreeThing<N = unknown> {
   /**
-   * 这样东西是谁，在一本配方册里是稳定的（可以拿来当表的键）：
-   * ore:<矿辞名>（材料件，或者“任何 xxx”）、<id>/<meta>、<id>/*（任何 meta）、any:<id/meta,…>（列出来的任一种）、fluid:<注册名>、fluids:<注册名=比例|…>（列出来的任一种流体）。
+   * Which thing this is, stable within a recipe book (it can serve as the key of a table):
+   * ore:<ore dictionary name> (a material part, or "any xxx"), <id>/<meta>, <id>/* (any meta), any:<id/meta,…> (any
+   * of those listed), fluid:<registry name>, fluids:<registry name=ratio|…> (any of the fluids listed).
    */
   key: string
-  /** 物品：配方里要它的那一格（叫名字用；点名要过的话是点名的那一格）。 */
+  /** Items: the recipe slot that wants it (used for naming; when it was asked for by name, that slot). */
   slot?: RecipeSlot
   fluid?: { f: string; name: string }
   /**
@@ -39,62 +57,86 @@ export interface TreeThing<N = unknown> {
    * them, and the amounts of this thing (needed) count that ratio: needed × mb is what it takes of each.
    */
   fluidAlt?: { f: string; name: string; mb: number }[]
-  /** 算作“就是它”的物品。 */
+  /** The items that count as "being it". */
   members: { id: string; meta: number }[]
-  /** 离目标几层（目标是 0）；走最短的那条路数。 */
+  /** How many levels from the target (the target is 0), counted along the shortest path. */
   level: number
-  /** 选择函数带回来的话（这条是照什么定的、为什么不做），原样留着。 */
+  /** What the chooser returned with it (what this was decided by, why it isn't made), kept unchanged. */
   note?: N
-  // ── 要做的 ──
+  // ── Those to make ──
   recipe?: Recipe
-  /** 一轮出多少（物品按个，流体按 mB）。 */
+  /** How much a round makes (items by count, fluids in mB). */
   yield?: number
-  /** 做出来的是哪一种物品（一个矿辞名下有好几种时，配方出的那一种）。 */
+  /** Which item is made (when there are several under one ore dictionary name, the one the recipe produces). */
   made?: { id: string; meta: number }
-  /** 它的配方要的东西。kept：不消耗的（整棵树只要一个）。 */
+  /** What its recipe needs. kept: not consumed (one is enough for the whole tree). */
   inputs: { thing: TreeThing<N>; n: number; kept: boolean }[]
-  // ── 没做的（原料）──
-  /** 选定的配方要用到上面的东西（或者它自己）：哪条配方、要的是哪样。 */
+  // ── Those not made (raw materials) ──
+  /** The chosen recipe needs something above it (or itself): which recipe, and which thing it needs. */
   loop?: { recipe: Recipe; needs: TreeThing<N> }
-  /** 选定的配方做不出它。 */
+  /** The chosen recipe can't make it. */
   unfit?: Recipe
-  /** 到了上限，没再问。 */
+  /** The limit was reached, so it wasn't asked. */
   cut?: boolean
-  // ── 数量 ──
-  /** 一共要多少（物品按个，流体按 mB）。 */
+  // ── Amounts ──
+  /** How much is needed in all (items by count, fluids in mB). */
   needed: number
-  /** 其中拿现成的顶掉多少（没给库存时是 0）。要做的东西，轮数只算剩下的；原料，还缺的是剩下的。 */
+  /**
+   * How much of it is covered by stock (0 when no stock was given). For things to make, rounds count only the rest;
+   * for raw materials, the rest is what is still missing.
+   */
   fromStock: number
   rounds: number
-  /** 只作为“不消耗的”被要过（数量是 1）。 */
+  /** It was only ever wanted as "not consumed" (the amount is 1). */
   keptOnly: boolean
 }
 
-/** 一样东西有哪些配方可选：给选择函数看的。读配方（get）要读文件，所以都是用到才算。 */
+/**
+ * Which recipes there are for a thing, for the chooser to look at. Reading a recipe (get) reads a file, so everything
+ * is computed only when used.
+ */
 export interface Options {
-  /** 做得出它的配方的编号，按配方册里的先后。 */
+  /** Numbers of the recipes that make it, in the recipe book's order. */
   refs(): readonly number[]
-  /** 这条配方一轮出多少这样东西（有概率才出的不算）、出的是什么；出不了是 n: 0。 */
+  /**
+   * How much of this thing the recipe makes per round (not counting what only comes with a chance), and which item;
+   * n: 0 when it doesn't make it.
+   */
   yield(recipe: Recipe): { n: number; product?: string }
-  /** 这条配方是不是拿这样东西自己当原料（充电、修理、升级、同一种东西互换）。 */
+  /**
+   * Whether this recipe takes the thing itself as an ingredient (charging, repairing, upgrading, swapping between
+   * forms of the same thing).
+   */
   feedsOnItself(recipe: Recipe): boolean
-  /** 按配方册里的先后，第一条做得出它、又不拿它自己当原料的配方；accept 筛加工方式（哪一页）。 */
+  /**
+   * In the recipe book's order, the first recipe that makes it without taking it as an ingredient; accept filters the
+   * way of processing (which page).
+   */
   first(accept?: (way: RecipeHandler) => boolean): Recipe | undefined
-  /** 同 first，但给前 limit 条（看它是不是“只有一条、没得选”，或者把几种做法各摆一条出来）。 */
+  /**
+   * Like first, but gives the first limit of them (to see whether there is "only one, no choice", or to show one of
+   * each method).
+   */
   recipes(limit: number, accept?: (way: RecipeHandler) => boolean): Recipe[]
-  /** 做得出它的各种加工方式各有几条（不读文件）。 */
+  /** How many recipes each way of making it has (doesn't read files). */
   ways(): Map<RecipeHandler, number>
 }
 
-/** 这一回是怎么问到它的。 */
+/** How it came to be asked about this time. */
 export interface Asked {
-  /** 它就是目标。 */
+  /** It is the target. */
   target: boolean
-  /** 到现在只作为“不消耗的”被要过（模具、工具）；以后被当原料要到时会再问一次。 */
+  /**
+   * So far it was only wanted as "not consumed" (molds, tools); if it is later wanted as an ingredient, it is asked
+   * about again.
+   */
   kept: boolean
 }
 
-/** 用哪条配方；不给 recipe 就是不做、要现成的。note 原样记在那样东西上。 */
+/**
+ * Which recipe to use; without recipe it isn't made and is wanted ready-made. note is recorded on the thing
+ * unchanged.
+ */
 export interface Choice<N = unknown> {
   recipe?: Recipe
   note?: N
@@ -104,23 +146,27 @@ export type Choose<N = unknown> = (thing: TreeThing<N>, options: Options, asked:
 
 export interface TreeResult<N = unknown> {
   target: TreeThing<N>
-  /** 要做的，先做的在前（后面的行要用到的排前面）。 */
+  /** Those to make, the ones made first in front (what later rows need comes earlier). */
   made: TreeThing<N>[]
-  /** 要现成的物品（消耗的），先被要到的在前。 */
+  /** Items wanted ready-made (consumed), the ones wanted first in front. */
   raw: TreeThing<N>[]
-  /** 不消耗、整棵树只要一个、也没做的。 */
+  /** Not consumed, one is enough for the whole tree, and not made either. */
   kept: TreeThing<N>[]
-  /** 要现成的流体。 */
+  /** Fluids wanted ready-made. */
   fluids: TreeThing<N>[]
-  /** 用了现成的那些（要做的、原料、不消耗的都可能在里面），离目标近的在前。 */
+  /**
+   * Those for which stock was used (things to make, raw materials and unconsumed ones can all be in it), the ones
+   * nearest to the target in front.
+   */
   stocked: TreeThing<N>[]
-  /** 到了上限没走完。 */
+  /** The limit was reached before the walk was finished. */
   cut: boolean
 }
 
 /**
- * 配方里的一格是“哪样东西”（TreeThing.key）：登记在材料件矿辞名下的物品按矿辞名算一样（哪个 mod 的都行），
- * “任何 xxx”按矿辞名，别的按 id/meta。
+ * "Which thing" a recipe slot is (TreeThing.key): items registered under a material part's ore dictionary name count
+ * as the same by that name (whichever mod),
+ * "any xxx" goes by the ore dictionary name, everything else by id/meta.
  */
 export function thingKeyOfSlot(slot: RecipeSlot, items: ItemTable | undefined): string {
   if (slot.kind === 'item') {
@@ -133,14 +179,14 @@ export function thingKeyOfSlot(slot: RecipeSlot, items: ItemTable | undefined): 
 
 export const thingKeyOfFluid = (fluid: string): string => `fluid:${fluid}`
 
-/** 把成品拆回材料的那几页（电弧炉回收、研磨机回收……）。 */
+/** The pages that take finished products apart into materials (arc furnace recycling, macerator recycling, …). */
 export const isRecycling = (way: RecipeHandler | undefined): boolean => /recycling/i.test(way?.key ?? '')
 
-/** 这条配方出的这样东西，合不合那一格原料的要求。 */
+/** Whether this product of the recipe satisfies what that ingredient slot wants. */
 export function serves(slot: RecipeSlot, out: { id: string; meta: number }, items: ItemTable | undefined): boolean {
   if (slot.kind === 'item') {
     if (slot.id === out.id && (slot.meta === ANY_META || slot.meta === out.meta)) return true
-    // 同一个材料件矿辞名下的另一个 id（EnderIO 的玄钢锭和 GregTech 的玄钢锭）
+    // Another id under the same material part's ore dictionary name (EnderIO's dark steel ingot and GregTech's)
     const a = slot.meta === ANY_META ? undefined : unifiedOre(items?.get(slot.id, slot.meta))
     return a !== undefined && a === unifiedOre(items?.get(out.id, out.meta))
   }
@@ -155,22 +201,25 @@ export class MaterialTree<N = unknown> {
   private readonly items: ItemTable | undefined
   private readonly choose: Choose<N>
   private readonly things = new Map<string, TreeThing<N>>()
-  /** 一条配方的一样产物已经算在哪样东西名下；后来定到同一条配方同一样产物上的东西并过去（alias）。 */
+  /**
+   * Which thing a product of a recipe already counts as; things that later settle on the same product of the same
+   * recipe are merged into it (alias).
+   */
   private readonly producers = new Map<string, TreeThing<N>>()
   private readonly alias = new Map<TreeThing<N>, TreeThing<N>>()
-  /** 见过的东西；值是上一次问它时它是不是“不消耗的”。 */
+  /** Things already seen; the value is whether it was "not consumed" when it was last asked about. */
   private readonly visited = new Map<TreeThing<N>, boolean>()
   private madeCount = 0
   private cut = false
 
-  /** book 可以没有（只有凿子那种自造的“配方”时）：那样 Options 里查不到任何配方。 */
+  /** book may be absent (when there are only made-up "recipes" such as the chisel's): then Options finds no recipes. */
   constructor(book: RecipeBook | undefined, items: ItemTable | undefined, choose: Choose<N>) {
     this.book = book
     this.items = items
     this.choose = choose
   }
 
-  // ── 一样东西 ──
+  // ── A thing ──
 
   private keyOfSlot(slot: RecipeSlot): string {
     return thingKeyOfSlot(slot, this.items)
@@ -191,7 +240,7 @@ export class MaterialTree<N = unknown> {
       thing = { key, slot, members, level: 0, inputs: [], needed: 0, fromStock: 0, rounds: 0, keptOnly: false }
       this.things.set(key, thing)
     } else if (thing.slot && thing.slot.kind !== 'item' && slot.kind === 'item') {
-      // 同一样东西先被“任何 xxx”要过、现在被点名要：叫名字用点了名的那一种
+      // The same thing was first wanted by an "any xxx" and is now wanted by name: use the named one for its name
       thing.slot = slot
     }
     return thing
@@ -232,7 +281,7 @@ export class MaterialTree<N = unknown> {
     return { thing, n: unit }
   }
 
-  /** 一个矿辞名下的物品：配方里列出来的，加上物品表里登记的。 */
+  /** The items under an ore dictionary name: those listed in the recipe plus those registered in the item table. */
   private membersOf(ore: string, listed: readonly [string, number][]): { id: string; meta: number }[] {
     const out = new Map<string, { id: string; meta: number }>()
     for (const [id, meta] of listed) if (meta !== ANY_META) out.set(`${id}/${meta}`, { id, meta })
@@ -240,19 +289,20 @@ export class MaterialTree<N = unknown> {
     return [...out.values()].slice(0, MEMBERS_MAX)
   }
 
-  /** 并到别的东西上的，算那一样。 */
+  /** One that was merged into another counts as that one. */
   private canon(thing: TreeThing<N>): TreeThing<N> {
     return this.alias.get(thing) ?? thing
   }
 
-  // ── 一样东西有哪些配方 ──
+  // ── Which recipes a thing has ──
 
   private refsOf(thing: TreeThing<N>): number[] {
     if (!this.book) return []
     if (thing.fluid) return [...this.book.makesFluid(thing.fluid.f)]
     const lists = thing.members.map((m) => this.book!.makesOf(m.id, m.meta))
     if (lists.length === 1) return lists[0]!.length > REFS_MAX ? lists[0]!.slice(0, REFS_MAX) : [...lists[0]!]
-    // 几种物品都算数时轮流各取一段：电动工具每种有几百条配方，别让它们把普通的那种挤出去
+    // When several items count, take a stretch from each in turn: electric tools have hundreds of recipes each and
+    // mustn't crowd out the ordinary one
     const refs = new Set<number>()
     for (let from = 0; refs.size < REFS_MAX && lists.some((list) => list.length > from); from += REFS_CHUNK) {
       for (const list of lists) for (let n = from; n < Math.min(list.length, from + REFS_CHUNK) && refs.size < REFS_MAX; n++) refs.add(list[n]!)
@@ -314,11 +364,12 @@ export class MaterialTree<N = unknown> {
     }
   }
 
-  // ── 走 ──
+  // ── The walk ──
 
   private visit(thing: TreeThing<N>, path: TreeThing<N>[], asked: Asked): void {
     const before = this.visited.get(thing)
-    // 见过了就不再问；只有一种情况再问一次：上回它只是“不消耗的”、没做，这回被当原料要
+    // Once seen it isn't asked about again, with one exception: last time it was only "not consumed" and wasn't made,
+    // and this time it is wanted as an ingredient
     // A group of fluids nobody decided between has no recipe to ask for
     if (thing.fluidAlt) return
     if (before !== undefined && !(before && !asked.kept && thing.recipe === undefined && thing.loop === undefined && !this.alias.has(thing))) return
@@ -340,7 +391,8 @@ export class MaterialTree<N = unknown> {
       thing.unfit = recipe
       return
     }
-    // 这条配方的这样产物已经算在另一样东西名下：并过去（那样东西正在上面，就是绕回去了）
+    // This product of the recipe already counts as another thing: merge into it (if that thing is above, this has
+    // looped back)
     const product = `${recipe.ref}|${y.product}`
     const same = this.producers.get(product)
     if (same && same !== thing) {
@@ -350,7 +402,7 @@ export class MaterialTree<N = unknown> {
     }
     const slots = mergedSlots(recipe.in).filter((s) => circuitOf(s) === undefined)
     const stays = (s: RecipeSlot): boolean => s.n === 0 || isTool(s)
-    // 它要用到树上在它上面的东西（或者它自己）：这条配方不往下走
+    // It needs something above it in the tree (or itself): don't follow this recipe further
     const above = new Set([...path, thing])
     const fluids = recipe.fin.map((f) => this.inputOfFluid(f, above))
     for (const child of [...slots.filter((s) => !stays(s)).map((s) => this.thingOfSlot(s)), ...fluids.map((f) => f.thing)]) {
@@ -378,8 +430,9 @@ export class MaterialTree<N = unknown> {
   }
 
   /**
-   * 走一遍：每样东西定下用哪条配方（问选择函数），返回目标。数量还没算（count 做这件事）；
-   * 中间可以拿 all() 去查库存。一个对象只走一次。
+   * Walks the tree once: settles which recipe each thing uses (by asking the chooser) and returns the target. The
+   * amounts aren't computed yet (count does that);
+   * in between, all() can be used to look up the stock. An object walks only once.
    */
   walk(target: { slot: RecipeSlot } | { fluid: RecipeFluid | { f: string; name: string } }): TreeThing<N> {
     const top = 'slot' in target ? this.thingOfSlot(target.slot) : this.thingOfFluid(target.fluid)
@@ -388,12 +441,15 @@ export class MaterialTree<N = unknown> {
     return top
   }
 
-  /** 树上的每样东西（走完以后；并到别的东西上的不算），目标在最前。 */
+  /** Everything in the tree (after the walk; things merged into others don't count), the target first. */
   all(): TreeThing<N>[] {
     return this.order()
   }
 
-  /** 走一遍并算数。目标是一个物品（配方里的一格的写法）或者一种流体；count 是个数或 mB。 */
+  /**
+   * Walks the tree and computes the amounts. The target is an item (written like a recipe slot) or a fluid; count is
+   * a number of items or mB.
+   */
   run(target: { slot: RecipeSlot } | { fluid: RecipeFluid | { f: string; name: string } }, count: number, have?: (thing: TreeThing<N>) => number): TreeResult<N> {
     this.walk(target)
     return this.count(count, have)
@@ -402,7 +458,10 @@ export class MaterialTree<N = unknown> {
   private top: TreeThing<N> | undefined
   private ordered: TreeThing<N>[] | undefined
 
-  /** 用到别人的排在别人前面（目标最前）：照这个先后算数量，轮到一样东西时要它多少已经加全了。 */
+  /**
+   * Things that use others come before them (the target first): amounts are computed in this order, so when a thing's
+   * turn comes, everything wanted of it has been added up.
+   */
   private order(): TreeThing<N>[] {
     if (this.ordered) return this.ordered
     const top = this.top
@@ -420,7 +479,7 @@ export class MaterialTree<N = unknown> {
       order.unshift(t)
     }
     walk(top)
-    // 层数：从目标起走最短的路
+    // Level: the shortest path from the target
     const level = new Map<TreeThing<N>, number>([[top, 0]])
     for (const t of order) for (const input of t.inputs) level.set(input.thing, Math.min(level.get(input.thing) ?? Infinity, (level.get(t) ?? 0) + 1))
     for (const [t, n] of level) t.level = n
@@ -429,7 +488,8 @@ export class MaterialTree<N = unknown> {
   }
 
   /**
-   * 算数量（walk 之后）。have：这样东西现有多少（库存）——先用掉现成的，只把缺的往下算；目标自己不扣。可以用不同的 have 再算一遍。
+   * Computes the amounts (after walk). have: how much there is of a thing (stock); that is used first and only the
+   * missing part is followed down; the target itself isn't deducted. It can be computed again with a different have.
    */
   count(count: number, have?: (thing: TreeThing<N>) => number): TreeResult<N> {
     const top = this.top
@@ -445,7 +505,8 @@ export class MaterialTree<N = unknown> {
     const keptAsked = new Set<TreeThing<N>>()
     const consumed = new Set<TreeThing<N>>([top])
     const counted = new Set<TreeThing<N>>()
-    // 没做的：照被要到的先后（从目标往下、一条配方里照格子的先后）
+    // Those not made: in the order they were wanted (from the target down, and within a recipe in the order of its
+    // slots)
     const leaves: TreeThing<N>[] = []
     const stocked: TreeThing<N>[] = []
     for (const t of order) {
@@ -457,12 +518,13 @@ export class MaterialTree<N = unknown> {
       }
       if (!t.recipe) continue
       t.rounds = Math.ceil((t.needed - t.fromStock) / (t.yield ?? 1))
-      // 现成的够了：它下面那一截不用做
+      // There is enough in stock: the part below it needn't be made
       if (t.rounds === 0) continue
       for (const input of t.inputs) {
         if (!input.thing.recipe && !leaves.includes(input.thing)) leaves.push(input.thing)
         if (input.kept) {
-          // 不消耗的：整棵树只要一个（做它自己要用到它的——模头压出来的板再做这个模头——不再加）
+          // Not consumed: one is enough for the whole tree (when making it needs it itself, such as a die whose plate
+          // is pressed with the die, nothing is added)
           if (!keptAsked.has(input.thing) && !counted.has(input.thing)) {
             keptAsked.add(input.thing)
             input.thing.needed += 1

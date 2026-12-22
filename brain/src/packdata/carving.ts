@@ -1,6 +1,9 @@
-// 凿子（Chisel）的组（carving.jsonl，格式见 docs/PACKDATA.md）：一行一组，组里的任何一种方块都能用凿子变成同组的另一种，
-// 一换一，不耗别的材料。配方册里没有这些（凿子不是配方），而图纸要的常常是某个具体花纹（chisel:nucrete/7）。
-// 有的组还认一个矿辞名：这个矿辞名下的东西也能凿成这一组，哪怕它自己不在组里。
+// Groups of the chisel (Chisel) (carving.jsonl, format in docs/PACKDATA.md): one group per line, and the chisel turns
+// any block of a group into any other of the same group, one for one, without other materials. The recipe book
+// doesn't have these (the chisel isn't a recipe), while blueprints often ask for one particular pattern
+// (chisel:nucrete/7).
+// Some groups also accept an ore dictionary name: anything registered under it can be carved into this group too,
+// even if it isn't in the group itself.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -14,12 +17,15 @@ export interface CarvingVariant {
 
 export interface CarvingGroup {
   group: string
-  /** 这一组认的矿辞名：这个名下的东西也能凿成这一组。 */
+  /** The ore dictionary name this group accepts: anything under it can be carved into this group too. */
   ore?: string
   variants: CarvingVariant[]
 }
 
-/** 一样东西和一个组的关系：member 是它就是组里的一种；不是的话，它只是带着这组认的矿辞名（能凿成这组里的任何一种）。 */
+/**
+ * How a thing relates to a group: member means it is one of the group; otherwise it only carries the ore dictionary
+ * name the group accepts (and can be carved into any of the group).
+ */
 export interface CarvingMatch {
   group: CarvingGroup
   member: boolean
@@ -59,7 +65,7 @@ export class CarvingBook {
     }
   }
 
-  /** 读 carving.jsonl。文件不在时返回 undefined。 */
+  /** Reads carving.jsonl. Returns undefined when the file is missing. */
   static load(dir: string): { book: CarvingBook; bad: number } | undefined {
     let content: string
     try {
@@ -84,14 +90,15 @@ export class CarvingBook {
     return groups.length > 0 ? { book: new CarvingBook(groups), bad } : undefined
   }
 
-  /** 一共多少种方块（同一种在两个组里算两次）。 */
+  /** How many kinds of blocks in total (one that is in two groups counts twice). */
   get variants(): number {
     return this.groups.reduce((n, g) => n + g.variants.length, 0)
   }
 
   /**
-   * 这样东西和哪几个组有关系：它是组里的一种，或者它带着某个组认的矿辞名（ores 是它的矿辞名）。
-   * 一样东西可以在不止一个组里。
+   * Which groups a thing relates to: it is one of the group, or it carries an ore dictionary name the group accepts
+   * (ores are its ore dictionary names).
+   * A thing can be in more than one group.
    */
   groupsOf(id: string, meta: number, ores: readonly string[] = []): CarvingMatch[] {
     const out: CarvingMatch[] = (this.byItem.get(keyOf(id, meta)) ?? []).map((group) => ({ group, member: true }))
@@ -101,7 +108,10 @@ export class CarvingBook {
     return out
   }
 
-  /** 这两样东西能不能用凿子从 from 变成 to：to 是某个组里的一种，from 也在那个组里，或者带着那个组认的矿辞名。 */
+  /**
+   * Whether the chisel can turn from into to: to is one of some group, and from is in that group too or carries the
+   * ore dictionary name it accepts.
+   */
   between(from: { id: string; meta: number; ores?: readonly string[] }, to: { id: string; meta: number }): CarvingGroup | undefined {
     const targets = this.byItem.get(keyOf(to.id, to.meta)) ?? []
     return this.groupsOf(from.id, from.meta, from.ores ?? []).find((m) => targets.includes(m.group))?.group

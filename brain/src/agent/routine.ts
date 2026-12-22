@@ -1,11 +1,17 @@
-// 例程：模型写的程序在后台跑，程序里可以一个个调工具（查询的直接拿结果，会开任务的等任务做完再往下走）。
-// 模型启动它以后这一轮就可以结束；例程做完、出错、被停掉或者碰到上限时，再把模型叫醒，带上它的日志。
+// Routines: a program the model wrote runs in the background and can call tools one after another (lookups return
+// their result directly; calls that start a task wait for the task to finish before going on).
+// Once the model has started one, its turn can end; when the routine finishes, fails, is stopped or hits a limit, the
+// model is woken with its log.
 //
-// 例程里调的每个工具和模型自己调走的是同一条路（runTool）：同样的校验。每一步记进这次运行自己的记录（run-log.ts），
-// 面板的对话日志里是一条滚动更新的汇总加上出错的那几步。
-// 程序本身照旧跑在沙箱里（script/sandbox.ts），碰不到文件和网络，只多了“调工具”这一个口子。
-// 管着它的：总时长（默认和最长由主人在面板上定）、连续失败的次数、程序自己的计算时间、每秒最多调几次工具（超了自动等，
-// 不报错）；随时可停。调多少次工具、开多少个任务不设上限：一口气搬一万多个东西的活就该让它一口气做完。同一时间只跑一个。
+// Every tool called in a routine takes the same path as when the model calls it itself (runTool), with the same
+// validation. Each step goes into the run's own record (run-log.ts); the panel's conversation log has one summary
+// that keeps updating, plus the steps that failed.
+// The program itself runs in the sandbox as always (script/sandbox.ts), without access to files or the network;
+// calling tools is the only extra opening it has.
+// What keeps it in check: total duration (the owner sets the default and the maximum on the panel), consecutive
+// failures, the program's own computing time, and tool calls per second (above that it waits automatically, without
+// an error); it can be stopped at any time. There is no limit on how many tools it calls or tasks it starts: a job
+// that hauls over ten thousand items in one go should get to finish in one go. Only one runs at a time.
 
 import type { BridgeApi } from '../bridge/api.ts'
 import { BridgeError } from '../bridge/protocol.ts'
@@ -23,26 +29,35 @@ import type { Tool, ToolContext, ToolResult } from '../tools/index.ts'
 import { errorText } from '../util.ts'
 
 export interface RoutineLimits {
-  /** 没说跑多久时，从开始到结束最多多久（等任务的时间算在内）。 */
+  /** The longest it may take from start to finish when no duration is given (waiting for tasks included). */
   wallMs: number
-  /** 它自己要求的时长最多给到多久。 */
+  /** The longest duration it gets when it asks for one itself. */
   maxWallMs: number
-  /** 连着失败这么多次就停。 */
+  /** Stop after this many failures in a row. */
   failuresInARow: number
-  /** 程序自己最多算多久（等工具结果的时间不算）。 */
+  /** How long the program itself may compute (waiting for tool results not included). */
   computeMs: number
-  /** 每秒最多调几次工具：超了就自动等一下再调，不算错。免得一个不停的循环把游戏服务器打爆。 */
+  /**
+   * Maximum tool calls per second: above that it waits a moment before the call, which isn't an error. Keeps an
+   * endless loop from overwhelming the game server.
+   */
   callsPerSecond: number
 }
 
-/** 时长的两个数是没人配置时用的；平时由主人在面板的设置里定（agent 每次启动例程时现问）。 */
+/**
+ * The two durations are used when nobody has configured them; normally the owner sets them in the panel's settings
+ * (the agent asks each time a routine starts).
+ */
 export const DEFAULT_ROUTINE_LIMITS: RoutineLimits = { wallMs: 120 * 60_000, maxWallMs: 12 * 60 * 60_000, failuresInARow: 3, computeMs: 20_000, callsPerSecond: 20 }
-/** 例程里不能调的工具：不能自己再跑程序、再开例程。 */
+/** Tools that can't be called in a routine: it can't run programs or start routines itself. */
 export const ROUTINE_BLOCKED_TOOLS: readonly string[] = ['run_program', 'start_routine', 'stop_routine', 'routine_status']
 const CALLS_KEPT = 12
 const LOGS_KEPT = 40
 const LOG_LINE_CHARS = 300
-/** 等任务结束时隔这么久自己去问一次：万一任务结束的事件丢了（断线重连）。 */
+/**
+ * While waiting for a task to end, ask for its state this often: the end event may have been lost (disconnect and
+ * reconnect).
+ */
 const TASK_POLL_MS = 5000
 
 export type RoutineStatus = 'running' | 'done' | 'failed' | 'stopped' | 'limit'
@@ -50,59 +65,74 @@ export type RoutineStatus = 'running' | 'done' | 'failed' | 'stopped' | 'limit'
 export interface RoutineCall {
   n: number
   tool: string
-  /** 参数，截短了的。 */
+  /** The arguments, shortened. */
   input: string
   ok: boolean
-  /** 结果的第一行，截短了的。 */
+  /** The first line of the result, shortened. */
   result: string
   ms: number
   taskId?: string
 }
 
-/** 一个任务开始或结束了（agent 的事件里的那两种）。 */
+/** A task started or ended (those two kinds among the agent's events). */
 export interface RoutineTaskEvent {
   type: 'task_started' | 'task_ended'
   time: number
   task: TaskInfo
 }
 
-/** 例程现在（或者结束时）的样子：给 routine_status、面板和叫醒模型的那条消息用。 */
+/**
+ * What a routine looks like now (or at its end): used for routine_status, the panel, and the message that wakes the
+ * model.
+ */
 export interface RoutineView {
   id: string
   name: string
   status: RoutineStatus
   startedAt: number
   endedAt?: number
-  /** 调了多少次工具，其中开了多少个任务。 */
+  /** How many tool calls it made, and how many of them started a task. */
   calls: number
   actions: number
-  /** 程序自己等了几次（wait、setTimeout）、一共等了多久（毫秒）。没等过时没有。 */
+  /**
+   * How many times the program waited by itself (wait, setTimeout) and for how long in total (ms). Absent when it
+   * never waited.
+   */
   waits?: { count: number; ms: number }
-  /** 正等着的那一步。 */
+  /** The step it is waiting on. */
   current?: { tool: string; input: string; since: number; taskId?: string }
-  /** 最近的几次调用。 */
+  /** The most recent calls. */
   recent: RoutineCall[]
-  /** 程序 log 出来的最近几行。 */
+  /** The most recent lines the program logged. */
   logs: string[]
-  /** 更早的日志行有多少条没留下（只留最近 LOGS_KEPT 行）。 */
+  /** How many earlier log lines weren't kept (only the last LOGS_KEPT lines are). */
   logsDropped?: number
-  /** 程序的日志满了（一共只留这么多字符）：这以后 log 的都没留下，上面那几行不是最新的。数字是那个上限。 */
+  /**
+   * The program's log is full (it keeps only this many characters in total): nothing logged after that was kept, so
+   * the lines above aren't the latest. The number is that limit.
+   */
   logFull?: number
-  /** 日志满了以后没留下（或者只留下开头）的有多少条；例程结束时才知道。 */
+  /**
+   * How many entries weren't kept (or only their beginning was) after the log was full; known only when the routine
+   * ends.
+   */
   logLost?: number
-  /** 为什么结束（英文，给模型看）。 */
+  /** Why it ended (English, for the model). */
   ending?: string
-  /** 为什么结束（中文，给主人看：活动日志和面板用）。 */
+  /** Why it ended (in the owner's language: for the activity log and the panel). */
   endingText?: string
-  /** 程序 return 的值（太长时只有开头，见 valueLength）。 */
+  /** The value the program returned (only the beginning when too long, see valueLength). */
   value?: string
-  /** 程序 return 的值原来多长；只在它比 value 长（被截了）时有。 */
+  /** How long the returned value originally was; present only when it is longer than value (it was cut). */
   valueLength?: number
-  /** 它存下的图纸草稿。 */
+  /** Blueprint drafts it saved. */
   drafts?: string[]
-  /** 这一次最多能跑多久（毫秒）。 */
+  /** How long this run may take at most (ms). */
   limitMs?: number
-  /** 这次运行的结构化快照（面板用）：调了多少次、开了多少任务、出错多少次、全量记录在哪个文件。 */
+  /**
+   * A structured snapshot of this run (for the panel): how many calls, how many tasks started, how many errors, and
+   * which file has the full record.
+   */
   run?: ActivityRun
 }
 
@@ -111,21 +141,33 @@ export interface RoutineDeps {
   bridge: BridgeApi
   botName(): string
   tools: readonly Tool[]
-  /** 调工具用的上下文：和模型调工具用的是同一个，只是开了任务时多告诉这边一声。 */
+  /**
+   * The context for tool calls: the same one used when the model calls tools, except that a started task is also
+   * reported here.
+   */
   context(onTaskStarted: (task: TaskInfo) => void): ToolContext
   log: Pick<ActivityLog, 'add' | 'update'>
   now(): number
-  /** 例程结束了。 */
+  /** The routine ended. */
   ended(view: RoutineView): void
-  /** 停例程时取消它正在做的任务（经 agent，这样这次取消不会再把模型叫醒一遍）。 */
+  /**
+   * Cancels the task it is doing when the routine is stopped (through the agent, so that this cancel doesn't wake the
+   * model again).
+   */
   cancelTask(id: string): Promise<void>
-  /** 扣下的任务事件送回 agent 的事件入口（这时谁开的任务已经清楚了）。 */
+  /** Returns a held task event to the agent's event entry point (by then it is clear who started the task). */
   redeliver(ev: RoutineTaskEvent): void
-  /** 各项上限。给函数的话每次启动例程时现问（主人在面板上改了时长，下一个例程就照新的来）。 */
+  /**
+   * The limits. A function is asked each time a routine starts (when the owner changes the duration on the panel, the
+   * next routine follows the new one).
+   */
   limits?: Partial<RoutineLimits> | (() => Partial<RoutineLimits>)
-  /** 每次运行的全量记录落在哪；不给就不落盘。 */
+  /** Where the full record of each run is written; nothing is written to disk when absent. */
   runs?: RunLogStore
-  /** “单个工具结果上限”现在是多少：一个工具结果最多给程序这么多字符的文字（data 不受限制），程序 return 的值也照它截。 */
+  /**
+   * The current "size limit for a single tool result": the program gets at most this many characters of text from a
+   * tool result (data isn't limited), and the program's return value is cut to it too.
+   */
   maxResultChars?(): number
 }
 
@@ -135,21 +177,24 @@ interface Running {
   limits: RoutineLimits
   failures: number
   timer: NodeJS.Timeout
-  /** 例程开的、还没结束的任务：任务 id → 等它的那个 promise 的 resolve。 */
+  /** Tasks the routine started that haven't ended: task id → the resolve of the promise waiting for it. */
   waiters: Map<string, (task: TaskInfo) => void>
   owned: Set<string>
-  /** 先于“开始等”就到了的任务结束。 */
+  /** Task ends that arrived before the waiting began. */
   finished: Map<string, TaskInfo>
-  /** 正在执行的工具调用有几个（还没回来）。 */
+  /** How many tool calls are being executed (not returned yet). */
   calling: number
-  /** 工具调用还没回来时到的、还不知道是谁开的任务的事件，见 hold。 */
+  /** Events for tasks of unknown origin that arrived before a tool call returned; see hold. */
   held: RoutineTaskEvent[]
   ended: boolean
-  /** 这次运行的记录员：全量写文件，对话日志里一条汇总。 */
+  /** The recorder of this run: everything goes to the file, the conversation log gets one summary. */
   record: RunRecorder
-  /** 最近几次调用开始的时刻（毫秒，单调时钟）：限速用。 */
+  /** When the most recent calls started (ms, monotonic clock): used for the rate limit. */
   stamps: number[]
-  /** 开始的时刻（单调时钟）：和总时长的那个定时器是同一只表，算“还剩多久”用。 */
+  /**
+   * When it started (monotonic clock): the same clock as the total-duration timer, for working out how much time is
+   * left.
+   */
   startedMono: number
 }
 
@@ -158,14 +203,14 @@ export class RoutineRunner {
   private running: Running | undefined
   private last: RoutineView | undefined
   private seq = 1
-  /** 停下时发出去的那次“取消任务”（成没成都算完）。 */
+  /** The "cancel task" sent when it stopped (counts as done whether or not it succeeded). */
   private canceling: Promise<void> = Promise.resolve()
 
   constructor(deps: RoutineDeps) {
     this.deps = deps
   }
 
-  /** 正在跑的例程；没有时是上一个跑完的（没有跑过就是 undefined）。 */
+  /** The running routine; without one, the last that finished (undefined if none ever ran). */
   view(): RoutineView | undefined {
     const view = this.running?.view ?? this.last
     if (!view) return undefined
@@ -177,16 +222,18 @@ export class RoutineRunner {
     return this.running !== undefined
   }
 
-  /** 这个任务是不是正在跑的例程开的（是的话，它结束时不用叫醒模型）。 */
+  /** Whether this task was started by the running routine (if so, its end needn't wake the model). */
   owns(taskId: string): boolean {
     return this.running?.owned.has(taskId) === true
   }
 
   /**
-   * 例程正调着一个工具的那一小会儿，来了一个谁也不认识的任务的事件：多半就是这次调用开的任务，
-   * 只是“开了”的回话还没处理到（任务一开就结束、或者这边忙了一下，回话和事件会一起到）。
-   * 这里先扣下并返回 true；等调用回来（这时已经知道哪个任务是它开的）再原样送回 agent（deps.redeliver）：
-   * 是例程开的，agent 会转给 taskEnded；不是的照平常的办法处理。
+   * An event arrives for a task nobody knows, in the short while the routine is calling a tool: most likely that very
+   * call started the task and the "started" reply just hasn't been processed (when a task ends right after starting,
+   * or things are briefly busy here, the reply and the event arrive together).
+   * It is held here first and true is returned; once the call returns (by then it is known which task it started),
+   * the event goes back to the agent unchanged (deps.redeliver): the agent passes the routine's own on to taskEnded
+   * and handles others as usual.
    */
   hold(ev: RoutineTaskEvent): boolean {
     const run = this.running
@@ -195,12 +242,12 @@ export class RoutineRunner {
     return true
   }
 
-  /** 把扣下的事件送回 agent。 */
+  /** Returns the held events to the agent. */
   private release(run: Running): void {
     for (const ev of run.held.splice(0)) this.deps.redeliver(ev)
   }
 
-  /** agent 转过来的：例程开的一个任务结束了。 */
+  /** Passed on by the agent: a task the routine started has ended. */
   taskEnded(task: TaskInfo): void {
     const run = this.running
     if (!run || !run.owned.has(task.id)) return
@@ -210,13 +257,14 @@ export class RoutineRunner {
   }
 
   /**
-   * 启动一个例程。已经有一个在跑时返回 error。启动以后立刻返回；程序在后台跑。
+   * Starts a routine. Returns error when one is already running. Returns right after starting; the program runs in
+   * the background.
    */
   start(code: string, opts: { name?: string; minutes?: number } = {}): { view: RoutineView; minutes: number; asked?: number } | { error: string } {
     if (this.running) return { error: `routine ${this.running.view.id} ("${this.running.view.name}") is still running: wait for it, or stop it with stop_routine` }
     const given = typeof this.deps.limits === 'function' ? this.deps.limits() : (this.deps.limits ?? {})
     const limits: RoutineLimits = { ...DEFAULT_ROUTINE_LIMITS, ...given }
-    // 它要多久就给多久，到主人设的最长为止
+    // It gets the duration it asks for, up to the maximum the owner set
     if (opts.minutes !== undefined) limits.wallMs = Math.min(limits.maxWallMs, Math.max(1, opts.minutes) * 60_000)
     const id = `r${this.seq++}`
     const view: RoutineView = { id, name: (opts.name ?? '').trim().slice(0, 60) || id, status: 'running', startedAt: this.deps.now(), calls: 0, actions: 0, recent: [], logs: [], limitMs: limits.wallMs }
@@ -269,12 +317,18 @@ export class RoutineRunner {
     return { view: this.view()!, minutes, ...(opts.minutes !== undefined && opts.minutes > minutes ? { asked: opts.minutes } : {}) }
   }
 
-  /** 例程停下时要取消的那个任务已经取消完了（或者没取消成）。大脑退出前等它一下，免得请求还没发出去连接就断了。 */
+  /**
+   * The task that had to be canceled when the routine stopped has been canceled (or that failed). The brain waits for
+   * this before exiting, so the connection doesn't close before the request has gone out.
+   */
   whenCanceled(): Promise<void> {
     return this.canceling
   }
 
-  /** 停掉正在跑的例程（模型或主人要求的）。reason 给模型看（英文），said 给主人看（中文）。没有在跑的返回 false。 */
+  /**
+   * Stops the running routine (at the model's or the owner's request). reason is for the model (English), said for
+   * the owner (their language). Returns false when none is running.
+   */
   stop(reason: string, said: string): boolean {
     const run = this.running
     if (!run) return false
@@ -286,12 +340,13 @@ export class RoutineRunner {
     return this.deps.maxResultChars?.() ?? DEFAULT_RESULT_MAX_CHARS
   }
 
-  // ── 程序调工具 ──
+  // ── The program calling tools ──
 
   private async call(run: Running, call: ProgramCall): Promise<ProgramCallResult> {
     const { view, limits } = run
     if (run.ended) return { ok: false, text: 'the routine has been stopped' }
-    // 限速：这一秒里已经调够了就等到下一次能调的时候（不算错，程序只是觉得这一步慢了一点）
+    // Rate limit: when this second's calls are used up, wait until the next one is allowed (not an error; to the
+    // program the step is just a little slower)
     await this.pace(run)
     if (run.ended) return { ok: false, text: 'the routine has been stopped' }
     const n = ++view.calls
@@ -305,7 +360,8 @@ export class RoutineRunner {
       started = task
       run.owned.add(task.id)
     })
-    // 例程里不能再跑程序、再开例程；别的工具和模型自己调走同一条路
+    // A routine can't run programs or start routines; every other tool takes the same path as when the model calls it
+    // itself
     let res: ToolResult
     run.calling++
     try {
@@ -315,13 +371,13 @@ export class RoutineRunner {
     } finally {
       run.calling--
     }
-    // 调用期间扣下的任务事件：这时已经知道哪个任务是它开的了
+    // Task events held during the call: by now it is known which task it started
     if (run.calling === 0) this.release(run)
     let result: ProgramCallResult = { ok: res.isError !== true, text: res.content, ...('data' in res && res.data !== undefined ? { data: res.data } : {}) }
     let taskId: string | undefined
     const task = started as TaskInfo | undefined
     if (task && res.isError !== true) {
-      // 开了一个任务：等它做完，把任务的结局当成这次调用的结果
+      // It started a task: wait for it to finish and use the task's outcome as the result of this call
       taskId = task.id
       view.actions++
       view.current.taskId = task.id
@@ -329,14 +385,15 @@ export class RoutineRunner {
       run.owned.delete(task.id)
       if (final) {
         result = { ok: final.state === 'done', text: formatTask(final), data: dataWithLocalNames({ task: final.id, state: final.state, ...(final.result ? { result: final.result } : {}), ...(final.error ? { error: final.error } : {}) }) }
-        // 任务被别人取消了（主人在面板上、模型另开了任务）：这是叫例程停下
+        // Someone else canceled the task (the owner on the panel, or the model by starting another): that means the
+        // routine should stop
         if (final.state === 'canceled' && !run.ended) this.finish(run, 'stopped', `its task ${final.id} (${final.type}) was canceled by someone else`, _('its task {{id}} ({{type}}) was canceled by someone else', { id: final.id, type: final.type }))
       } else {
         result = { ok: false, text: 'the routine was stopped while this task was running' }
       }
     }
     const line = result.text.split('\n')[0] ?? ''
-    // 每一步的全量进这次运行的记录；对话日志里只有汇总和出错的
+    // Every step goes in full into this run's record; the conversation log has only the summary and the failures
     run.record.call({ n, tool: call.name, input: call.input, ok: result.ok, text: result.text, ms: this.deps.now() - since, ...(taskId ? { task: taskId } : {}) })
     view.recent.push({ n, tool: call.name, input, ok: result.ok, result: clip(line, 200), ms: this.deps.now() - since, ...(taskId ? { taskId } : {}) })
     if (view.recent.length > CALLS_KEPT) view.recent.shift()
@@ -347,9 +404,11 @@ export class RoutineRunner {
   }
 
   /**
-   * 程序自己等一会儿（wait、setTimeout）。算进总时长（这一次给的分钟数），不算进程序自己的计算时间；不算工具调用：不限速、
-   * 不算进“连着几次失败”。一次等会超过剩下的时长的，当场不让等并说还剩多少（等到一半例程就被停了，程序连收尾的机会都没有）。
-   * 例程被停掉时等到一半也就不等了。
+   * The program waits a while by itself (wait, setTimeout). This counts toward the total duration (the minutes given
+   * this time) but not toward the program's own computing time; it isn't a tool call, so it isn't rate-limited and
+   * doesn't count toward "failures in a row". A wait longer than the time left is refused on the spot, stating how
+   * much is left (otherwise the routine would be stopped mid-wait and the program would have no chance to wrap up).
+   * When the routine is stopped, a wait in progress ends too.
    */
   private async wait(run: Running, ms: number): Promise<{ ok: boolean; text: string }> {
     if (run.ended) return { ok: false, text: 'the routine has been stopped' }
@@ -385,7 +444,10 @@ export class RoutineRunner {
     return { ok: true, text: `waited ${said}` }
   }
 
-  /** 限速：最近一秒里调用已经到了上限，就等到最早那一次满一秒。 */
+  /**
+   * Rate limit: when the calls in the last second have reached the maximum, wait until the earliest of them is a full
+   * second old.
+   */
   private async pace(run: Running): Promise<void> {
     const perSecond = Math.max(1, Math.floor(run.limits.callsPerSecond))
     for (;;) {
@@ -397,7 +459,7 @@ export class RoutineRunner {
     run.stamps.push(performance.now())
   }
 
-  /** 等一个任务结束。例程被停掉时返回 undefined。 */
+  /** Waits for a task to end. Returns undefined when the routine is stopped. */
   private waitForTask(run: Running, id: string): Promise<TaskInfo | undefined> {
     const already = run.finished.get(id)
     if (already) {
@@ -415,7 +477,7 @@ export class RoutineRunner {
       const stopped = (): void => done(undefined)
       run.waiters.set(id, done)
       run.abort.signal.addEventListener('abort', stopped, { once: true })
-      // 事件丢了也不至于一直等：隔一会儿自己问一次任务列表
+      // Doesn't wait forever if an event is lost: ask for the task list every so often
       poll = setInterval(() => {
         this.deps.bridge.taskList(this.deps.botName()).then(
           (list) => {
@@ -428,7 +490,7 @@ export class RoutineRunner {
     })
   }
 
-  // ── 结束 ──
+  // ── Ending ──
 
   private programEnded(run: Running, result: ProgramRun): void {
     if (run.ended) return
@@ -469,7 +531,8 @@ export class RoutineRunner {
     run.record.end(status === 'running' ? 'stopped' : status, ending, view.value)
     view.run = run.record.view()
     this.release(run)
-    // 停下来时它开的任务还在游戏里跑：取消掉（程序自己跑完的不会走到这里还带着任务）
+    // When it stopped, a task it started was still running in the game: cancel it (a program that finished by itself
+    // never gets here with a task)
     if (task !== undefined && status !== 'done') {
       this.canceling = this.deps.cancelTask(task).catch((e: unknown) => {
         if (!(e instanceof BridgeError)) this.deps.log.add({ kind: 'error', text: _('Routine {{id}} could not cancel its task {{task}} when it stopped: {{error}}', { id: view.id, task, error: errorText(e) }) })
@@ -484,14 +547,17 @@ function ranFull(minutes: number): string {
   return minutes === 1 ? _('ran for the full minute it was given') : _('ran for the full {{minutes}} minutes it was given', { minutes })
 }
 
-/** 毫秒 → 秒，整数就不带小数。 */
+/** Milliseconds → seconds, without decimals for whole numbers. */
 function secondsText(ms: number): string {
   return String(Math.round(ms / 100) / 10)
 }
 
 const STATUS_WORDS: Record<RoutineStatus, string> = { running: 'is running', done: 'finished', failed: 'FAILED', stopped: 'was STOPPED', limit: 'was STOPPED at a limit' }
 
-/** 例程的情况写成一段话（英文，给模型看）：状态、做到哪了、最近几步、程序的日志。 */
+/**
+ * Puts a routine's situation into text (English, for the model): its state, how far it got, the last few steps, the
+ * program's log.
+ */
 export function describeRoutine(view: RoutineView, now: number): string {
   const lines: string[] = []
   const took = Math.max(0, Math.round(((view.endedAt ?? now) - view.startedAt) / 1000))
@@ -499,7 +565,8 @@ export function describeRoutine(view: RoutineView, now: number): string {
   lines.push(`Routine ${view.id} ("${view.name}") ${STATUS_WORDS[view.status]}${view.ending && view.status !== 'running' ? `: ${view.ending}` : ''}. ${view.calls} tool call(s), ${view.actions} task(s)${waited}, ${took} s ${view.status === 'running' ? 'so far' : 'in all'}.`)
   if (view.current) lines.push(`Now waiting for: ${view.current.tool} ${view.current.input}${view.current.taskId ? ` (task ${view.current.taskId})` : ''}, for ${Math.round((now - view.current.since) / 1000)} s.`)
   if (view.value !== undefined) {
-    // 返回值太长时只有开头：写明一共多少、给了多少、剩下的怎么拿
+    // When the return value is too long only its beginning is given: state the full length, how much was given, and
+    // how to get the rest
     lines.push(
       view.valueLength !== undefined && view.valueLength > view.value.length
         ? `It returned (CUT: this is only the first ${view.value.length} of ${view.valueLength} characters, the most a returned value holds. To get the rest, have the program return less: the fields it needs from r.data, or a summary): ${view.value}`
@@ -508,7 +575,7 @@ export function describeRoutine(view: RoutineView, now: number): string {
   }
   if (view.drafts && view.drafts.length > 0) lines.push(`It saved draft(s): ${view.drafts.join(', ')}.`)
   if (view.recent.length > 0) {
-    // 每次调用只留结果的第一行；调用多了只留最近的几次
+    // Only the first line of each call's result is kept, and with many calls only the last few
     lines.push(`Last ${view.recent.length}${view.calls > view.recent.length ? ` of ${view.calls}` : ''} call(s), the first line of each result:`)
     for (const c of view.recent) lines.push(`- #${c.n} ${c.tool} ${c.input} → ${c.ok ? '' : 'FAILED: '}${c.result}`)
   }
@@ -516,7 +583,7 @@ export function describeRoutine(view: RoutineView, now: number): string {
     const earlier = view.logsDropped ?? 0
     lines.push(`Its log (last ${view.logs.length}${earlier > 0 ? ` of ${view.logs.length + earlier}` : ''} line(s)${earlier > 0 ? '; the earlier ones are not kept' : ''}):`, ...view.logs.map((l) => `  ${l}`))
   }
-  // 日志满了：上面的不是它最后说的话
+  // The log is full: the lines above aren't the last thing it said
   if (view.logFull !== undefined) {
     lines.push(`  … (its log is full: a program's log holds ${view.logFull} characters in all, so ${view.logLost !== undefined ? `${view.logLost} line(s)` : 'the lines'} it logged after this point were cut short or dropped)`)
   }

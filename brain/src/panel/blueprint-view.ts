@@ -1,12 +1,19 @@
-// 面板“建造 → 图纸”页的“查看”：游戏服务器上的一张图纸长什么样。和草稿的查看是同一套：大脑画的四种简图（和模型用
-// view_draft 看到的是同一种图，render/views.ts）、三维预览的数据（render/scene.ts）、每种方块的颜色和数量。
-// 格子问身体要（tools/blueprint.ts 的 readPlanCells：一次读不完的分几次读）；读到的留一会儿，换着角度看、一层层翻不用每次再问游戏。
-// “查看”那一下总是重新读，并给出这一份的版本号，之后的图和三维数据都带着它。
-// 一次最多看每边 256 格（和草稿一样大）：更宽的图纸先给最低角那一块，写明是哪一块、怎么换。
-// 列表里的小图：只给一次读得完的图纸画（不超过 262,144 格、每边不超过 256 格），画好的留在内存里，
-// 图纸列表上它的“尺寸-方块数”没变就一直用，不过期；变了才重新读。身体的 blueprint.read 跑在游戏的主线程上，开页面不该每次都去读。
+// "View" on the panel's "Build → Blueprints" page: what a blueprint on the game server looks like. It is the same set
+// as viewing a draft: the four kinds of rough pictures drawn by the brain (the same ones the model sees with
+// view_draft, render/views.ts), the data for the 3D preview (render/scene.ts), and the color and count of each kind
+// of block.
+// Blocks are requested from the body (readPlanCells in tools/blueprint.ts: what can't be read at once is read in
+// several parts); what was read is kept for a while, so changing the angle or going through the layers doesn't ask
+// the game every time.
+// Clicking "View" always reads afresh and gives this copy a version, which the pictures and 3D data afterwards carry.
+// At most 256 blocks per side can be viewed at a time (as large as a draft): for wider blueprints the part at the
+// lowest corner is given first, stating which part it is and how to change it.
+// Thumbnails in the list are drawn only for blueprints that can be read at once (at most 262,144 blocks and 256 per
+// side). Drawn ones stay in memory and are used without expiring for as long as the blueprint's "size-block count" in
+// the list stays the same, and are reread only when it changes. The body's blueprint.read runs on the game's main
+// thread, so opening the page shouldn't read every time.
 //
-// 和 server.ts 分开放：server.ts 里只有几行路由指到这里。
+// Kept apart from server.ts, which has only a few lines of routes pointing here.
 
 import crypto from 'node:crypto'
 import type { BridgeApi } from '../bridge/api.ts'
@@ -19,7 +26,10 @@ import { N_ } from '../i18n/index.ts'
 import { CAUSE_ONLY } from './data-api.ts'
 import type { Reject } from './data-api.ts'
 
-/** 怎么看（简图那四种）：从地址里读出来。层号是盒子里的 y（layers 是这个盒子从第几层到第几层），换成画的时候的第几层。 */
+/**
+ * How to view it (the four kinds of rough pictures): read from the URL. The layer number is y in the box (layers is
+ * from which layer to which this box covers) and is converted to the layer number used when drawing.
+ */
 export function pictureRequest(q: URLSearchParams, layers: [number, number], reject: Reject): { spec: ViewSpec; size: number; plain: boolean } {
   const view = q.get('view') ?? 'iso'
   const from = q.get('from')
@@ -44,56 +54,63 @@ export function pictureRequest(q: URLSearchParams, layers: [number, number], rej
   return { spec, size, plain: q.get('plain') === '1' }
 }
 
-/** 读到的一张图纸（的一块）。 */
+/** A blueprint (or a part of one) that has been read. */
 interface Loaded {
   head: BlueprintData
   box: PlanBox
   grid: VoxelGrid
-  /** 这一块分几次读的（一次最多 262144 格）。 */
+  /** How many reads this part took (at most 262144 blocks each). */
   reads: number
-  /** 这一份内容的版本号：内容一样就一样。图和三维数据的地址带着它。 */
+  /** The version of this content: the same for the same content. The URLs of pictures and 3D data carry it. */
   version: string
   at: number
 }
 
 export interface BlueprintViewDeps {
   bridge: BridgeApi
-  /** 方块在简图上长什么样（和草稿、和模型看到的图同一张表）。 */
+  /** How blocks look on rough pictures (the same table used for drafts and for the pictures the model sees). */
   looks(): BlockLooks
-  /** 本地资料里的显示名（物品表、颜色表）。 */
+  /** The display name in the local packdata (item table, color table). */
   localName(kind: BlockKind): string | undefined
-  /** 三维预览的数据（server.ts 的 model：带上贴图图集）。 */
+  /** Data for the 3D preview (model in server.ts: with the texture atlas). */
   scene(grid: VoxelGrid, nameOf: (kind: BlockKind) => string | undefined): Scene
   reject: Reject
   now(): number
 }
 
-/** 既没带版本号、也不是列表里的小图的请求，用多久以前读的还算数。 */
+/** For requests with neither a version nor being a thumbnail in the list: how old a read may be and still count. */
 const UNVERSIONED_FRESH_MS = 5 * 60_000
-/** 读过的图纸留几份（一份最多 256×256×256 格的盒子）。 */
+/** How many blueprints that were read are kept (each a box of at most 256×256×256 blocks). */
 const LOADED_KEPT = 8
-/** 画好的图留几张。 */
+/** How many drawn pictures are kept. */
 const PICTURES_KEPT = 48
 const NAME_MAX_CHARS = 80
 
 export class BlueprintViews {
   private readonly deps: BlueprintViewDeps
-  /** 键是“名字 + 地址里给的范围”。放的是 Promise：同一张图纸同时来几个请求，只问游戏一次。 */
+  /**
+   * The key is "name + the range given in the URL". Promises are stored: several requests for the same blueprint at
+   * once ask the game only once.
+   */
   private readonly loaded = new Map<string, Promise<Loaded>>()
   private readonly pictures = new Map<string, Buffer>()
   /**
-   * 列表里的小图：名字 → 画的时候那张图纸的“尺寸-方块数”，和画好的图（按怎么画分）。只在内存里，只留 PNG（不留格子），
-   * 大脑重启了重新读一轮。
+   * Thumbnails in the list: name → the blueprint's "size-block count" when it was drawn, and the pictures (by how
+   * they were drawn). In memory only, and only the PNGs (not the blocks); after a brain restart everything is read
+   * once more.
    */
   private readonly thumbs = new Map<string, { stamp: string; pngs: Map<string, Buffer> }>()
-  /** 正在为小图读的（名字 + 尺寸-方块数）：同时来的请求等同一次。 */
+  /** Reads in progress for thumbnails (name + size-block count): simultaneous requests wait for the same one. */
   private readonly thumbReads = new Map<string, Promise<Loaded>>()
 
   constructor(deps: BlueprintViewDeps) {
     this.deps = deps
   }
 
-  /** 这张图纸变了（面板上传、删除、发布草稿覆盖了它）：读过的、画好的都不要了。 */
+  /**
+   * This blueprint changed (uploaded or deleted on the panel, or overwritten by publishing a draft): discard
+   * everything read and drawn.
+   */
   forget(name: string): void {
     for (const key of [...this.loaded.keys()]) if (key.split('\n')[0] === name) this.loaded.delete(key)
     for (const key of [...this.pictures.keys()]) if (JSON.parse(key)[0] === name) this.pictures.delete(key)
@@ -101,8 +118,10 @@ export class BlueprintViews {
   }
 
   /**
-   * GET /api/blueprints/view?name=&x1=&z1=…：重新问游戏读这张图纸（大的分几次读），回尺寸、整张的材料表、看的是哪一块、
-   * 这一块里每种方块的颜色和数量，和版本号。范围（x1..z2，图纸里从 0 数）不给就是整张；比每边 256 格宽的，没给的那一头只到 256 格。
+   * GET /api/blueprints/view?name=&x1=&z1=…: asks the game again for this blueprint (in several reads when large) and
+   * returns its size, the material list of the whole, which part is being viewed, the color and count of each kind of
+   * block in that part, and the version. Without a range (x1..z2, counted from 0 in the blueprint) it is the whole;
+   * when it is wider than 256 blocks per side, an end that isn't given goes only up to 256 blocks.
    */
   async view(q: URLSearchParams): Promise<unknown> {
     const got = await this.load(q, { fresh: true })
@@ -116,15 +135,16 @@ export class BlueprintViews {
     return {
       ...(dataWithLocalNames(head) as object),
       box,
-      // 看的只是一块（整张比每边 256 格宽）
+      // Only a part is being viewed (the whole is wider than 256 blocks per side)
       part: !whole,
       maxSide: PLAN_PICTURE_MAX_SIDE,
-      // 整张一共多少格、一次最多读多少格、这一块读了几次
+      // How many positions the whole has, how many can be read at a time, and how many reads this part took
       cells: head.size.x * head.size.y * head.size.z,
       readMax: BLUEPRINT_READ_MAX_CELLS,
       reads: got.reads,
       version: got.version,
-      // 这一块里有的方块：颜色和图上的一致；颜色表里没有的给的是由名字定的颜色，只用来区分
+      // The blocks in this part: colors match the picture; for those missing from the color table, a color derived
+      // from the name is given, only to tell them apart
       kinds: grid.kinds.flatMap((kind, i) => {
         if (i === 0 || counts[i] === 0) return []
         const look = looks.of(kind)
@@ -135,8 +155,9 @@ export class BlueprintViews {
   }
 
   /**
-   * GET /api/blueprints/picture?name=&v=&x1..z2&view=&from=&layer=&size=&plain=：图（PNG），和模型用 view_draft 要到的同一种。
-   * 不带 v、带着 t（列表里的“尺寸-方块数”）的是列表里的小图（thumbnail）。
+   * GET /api/blueprints/picture?name=&v=&x1..z2&view=&from=&layer=&size=&plain=: the picture (PNG), the same kind the
+   * model gets with view_draft.
+   * Without v but with t (the "size-block count" in the list) it is a thumbnail for the list (thumbnail).
    */
   async picture(q: URLSearchParams): Promise<Buffer> {
     if (!q.has('v') && q.has('t')) return this.thumbnail(q)
@@ -158,8 +179,10 @@ export class BlueprintViews {
   }
 
   /**
-   * 列表里的小图（整张）：t 是列表上这张图纸的“尺寸-方块数”（如 11×12×12-496）。一次读不完的（超过 262,144 格）、
-   * 比每边 256 格宽的不画：不问游戏，回 400 too_large。画过、而 t 没变的直接给，不再问游戏，也不过期。
+   * A thumbnail in the list (the whole blueprint): t is the blueprint's "size-block count" in the list (such as
+   * 11×12×12-496). Those that can't be read at once (over 262,144 blocks) or are wider than 256 blocks per side
+   * aren't drawn: the game isn't asked and the answer is 400 too_large. When already drawn and t hasn't changed it is
+   * given directly, without asking the game and without expiring.
    */
   private async thumbnail(q: URLSearchParams): Promise<Buffer> {
     const reject = this.deps.reject
@@ -195,7 +218,8 @@ export class BlueprintViews {
       if (e instanceof GridError) return reject(400, 'bad_request', CAUSE_ONLY, undefined, e)
       throw e
     }
-    // 记在读到的那一份的“尺寸-方块数”下（列表要是旧的，下次带着新的来就对上了）
+    // Stored under the "size-block count" of what was actually read (if the list was out of date, the next request
+    // with the new value will match)
     const real = `${got.head.size.x}×${got.head.size.y}×${got.head.size.z}-${got.head.blocks}`
     const entry = this.thumbs.get(name)?.stamp === real ? this.thumbs.get(name)! : { stamp: real, pngs: new Map<string, Buffer>() }
     entry.pngs.set(how, png)
@@ -203,19 +227,19 @@ export class BlueprintViews {
     return png
   }
 
-  /** GET /api/blueprints/model?name=&v=&x1..z2：三维预览要的数据（和草稿的同一种）。 */
+  /** GET /api/blueprints/model?name=&v=&x1..z2: the data for the 3D preview (the same kind as for a draft). */
   async model(q: URLSearchParams): Promise<unknown> {
     const got = await this.load(q, { version: q.get('v') ?? undefined })
     return { name: got.head.name, ...this.deps.scene(got.grid, this.namer(got.head)) }
   }
 
-  /** 方块的显示名：本地的中文名，没有就用身体给的。 */
+  /** A block's display name: the local one, or the one the body gave when there is none. */
   private namer(head: BlueprintData): (kind: BlockKind) => string | undefined {
     const given = new Map(head.materials.map((m) => [kindKey(m), m.name]))
     return (kind) => nameOf({ id: kind.id, meta: kind.meta, name: given.get(kindKey(kind)) }) ?? this.deps.localName(kind) ?? given.get(kindKey(kind))
   }
 
-  /** 地址里的图纸名（不带路径；带着 .schematic 的去掉）。 */
+  /** The blueprint name in the URL (without a path; .schematic is removed when present). */
   private planName(q: URLSearchParams): string {
     const name = (q.get('name') ?? '').trim().replace(/\.schematic$/i, '')
     if (name.length === 0 || name.length > NAME_MAX_CHARS || name.includes('..') || /[/\\]/.test(name)) return this.deps.reject(400, 'bad_request', N_('The schematic name (without a path) is required'))
@@ -223,8 +247,9 @@ export class BlueprintViews {
   }
 
   /**
-   * 拿一张图纸的一块：fresh 时总是重新问游戏；带着版本号、而留着的那一份正是这个版本时直接用；
-   * 都没带时留着的不超过五分钟就用。正在读的那一份，后来的请求等它，不再问一次。
+   * Gets a part of a blueprint: with fresh it always asks the game again; when a version is given and the kept copy
+   * is exactly that version, it is used directly; with neither, the kept copy is used if it is no older than five
+   * minutes. Later requests wait for a read in progress instead of asking again.
    */
   private async load(q: URLSearchParams, opts: { fresh?: boolean; version?: string | undefined }): Promise<Loaded> {
     const reject = this.deps.reject
@@ -246,12 +271,13 @@ export class BlueprintViews {
     const reading = this.read(name, asked)
     this.keep(key, reading)
     reading.then(
-      // 读到以后也记在实际的范围下：查看器之后要图时把六个数都写全了（查看时可能一个都没写）
+      // Once read, also store it under the actual range: when the viewer asks for pictures later it writes out all
+      // six numbers (the view request may have had none)
       (got) => {
         const exact = `${name}\n${JSON.stringify(got.box)}`
         if (exact !== key) this.keep(exact, reading)
       },
-      // 读失败的不留着（下次再问游戏）
+      // A failed read isn't kept (the game is asked again next time)
       () => {
         if (this.loaded.get(key) === reading) this.loaded.delete(key)
       },
@@ -270,7 +296,8 @@ export class BlueprintViews {
     const head = await readPlanHead(this.deps.bridge, name)
     const { size } = head
     if (!(size.x > 0 && size.y > 0 && size.z > 0)) return reject(502, 'bad_answer', N_('The schematic {{name}} from the game side has no size'), { name })
-    // 每根轴：从给的那一头起（不给是 0），到给的另一头（不给就到边，但最多 256 格）
+    // For each axis: from the given end (0 when absent) to the other given end (to the edge when absent, but at most
+    // 256 blocks)
     const range = (axis: 'x' | 'y' | 'z'): [number, number] => {
       const max = size[axis] - 1
       const lo = asked[`${axis}1`] ?? 0

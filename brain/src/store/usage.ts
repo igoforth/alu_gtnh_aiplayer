@@ -1,4 +1,4 @@
-// 用量记账：按本地日期累计。
+// Usage accounting: accumulated by local date.
 
 import path from 'node:path'
 import type { Usage } from '../llm/index.ts'
@@ -59,7 +59,7 @@ export class UsageStore {
     return { ...(this.days.get(localDateKey(now)) ?? emptyDay()) }
   }
 
-  /** 今天已用的 token（输入+输出），和每日上限比较用。 */
+  /** Tokens used today (input + output), compared with the daily limit. */
   todayTokens(now: number = Date.now()): number {
     const d = this.today(now)
     return d.inputTokens + d.outputTokens

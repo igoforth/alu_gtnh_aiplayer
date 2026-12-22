@@ -1,5 +1,7 @@
-// read_log：翻它自己的活动日志（面板“对话”页看的那一份，logs/activity-*.jsonl）。只读，库函数，两条线都有。
-// 历史压缩把较早的轮换成了交接记录，原文就不在对话历史里了；主人以前说过的话、当时查到的东西，靠它翻回去。
+// read_log: looks through its own activity log (the one on the panel's "Chat" page, logs/activity-*.jsonl).
+// Read-only, a library function, available to both lines.
+// History compaction replaces earlier turns with a handoff note, and the original text is no longer in the
+// conversation history; what the owner once said and what was found back then can be looked up here.
 
 import { cutDetail } from '../store/activity-log.ts'
 import { DETAIL_MAX, LOG_KEEP_DAYS } from '../store/activity-log.ts'
@@ -10,17 +12,17 @@ import type { Tool, ToolResult } from './types.ts'
 
 const LOG_LIMIT_DEFAULT = 30
 const LOG_LIMIT_MAX = 200
-/** 一页里每条的正文、详细内容各给这么多字符；要看全用 id。 */
+/** How many characters of each entry's text and details are given on a page; to see it all, use id. */
 const TEXT_SHOWN = 400
 const DETAIL_SHOWN = 300
 
-/** 模型说的类别 → 日志里的 kind。 */
+/** The categories the model names → kinds in the log. */
 const KIND_GROUPS: Record<string, readonly ActivityKind[]> = {
   said: ['say'],
   heard: ['chat', 'whisper', 'command'],
   tools: ['tool_call', 'tool_result'],
   relay: ['relay'],
-  // 两条线写的字：干活线的，和对话线的（只给主人在面板上看）
+  // What the two lines write: the work line's, and the talk line's (shown only to the owner on the panel)
   thought: ['model_text', 'reply'],
   turns: ['turn'],
   events: ['event'],
@@ -28,20 +30,22 @@ const KIND_GROUPS: Record<string, readonly ActivityKind[]> = {
   runs: ['run'],
   calls: ['model_call'],
 }
-/** 没说要哪几类时：除了模型调用的账以外的全部。 */
+/** When no categories are named: everything except the accounts of model calls. */
 const DEFAULT_KINDS: readonly ActivityKind[] = Object.entries(KIND_GROUPS).flatMap(([group, kinds]) => (group === 'calls' ? [] : kinds))
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 
-/** 日志里的时间写成 月-日 时:分:秒（本地时间）。 */
+/** Writes a time in the log as month-day hour:minute:second (local time). */
 export function logStamp(time: number): string {
   const d = new Date(time)
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
 /**
- * 模型写的时间读成时间戳（本地时间）："2026-11-11 14:30"、"11-11 14:30"、"14:30"（今天的）、"2026-11-11"；秒可以带。
- * end：只写了日期时取这一天的最后一刻，只写到分时取这一分钟的最后一秒。读不懂返回 undefined。
+ * Reads a time the model wrote as a timestamp (local time): "2026-11-11 14:30", "11-11 14:30", "14:30" (today),
+ * "2026-11-11"; seconds are allowed.
+ * end: with only a date, take the last moment of that day; with only minutes, the last second of that minute. Returns
+ * undefined when it can't be understood.
  */
 export function parseLogTime(text: string, now: number, end: boolean): number | undefined {
   const m = /^(?:(?:(\d{4})-)?(\d{1,2})-(\d{1,2}))?(?:[ T]?(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(text.trim())
@@ -59,7 +63,10 @@ export function parseLogTime(text: string, now: number, end: boolean): number | 
   return Number.isNaN(at) ? undefined : at
 }
 
-/** 详细内容和它原来多长：日志落盘时超过上限的被截过，末尾留着原长。 */
+/**
+ * The details and their original length: those over the limit were cut when the log was written, with the original
+ * length kept at the end.
+ */
 function detailOf(e: ActivityEntry): { text: string; original?: number } | undefined {
   if (e.detail === undefined || e.detail.length === 0) return undefined
   // The truncation note is written in the bot's language of the day; cutDetail reads it in any language.
@@ -68,12 +75,12 @@ function detailOf(e: ActivityEntry): { text: string; original?: number } | undef
 
 function headOf(e: ActivityEntry): string {
   const where = `${e.agent !== undefined ? ` ${e.agent}` : ''}${e.helper !== undefined ? ` ${e.helper}` : ''}${e.turn !== undefined ? ` turn ${e.turn}` : ''}${e.step !== undefined ? ` step ${e.step}` : ''}`
-  // 悄悄话发给谁另放在 to 里（text 只有原话）
+  // Whom a whisper went to is kept separately in to (text has only the words)
   const to = e.kind === 'say' && e.channel === 'whisper' ? ` (whisper to ${e.to ?? '?'})` : ''
   return `#${e.id} [${logStamp(e.time)}]${where} · ${e.kind}${e.who !== undefined ? ` ${e.who}` : ''}${to}${e.isError ? ' (error)' : ''}:`
 }
 
-/** 一页里的一条：一行正文，有详细内容的再给个开头。 */
+/** An entry on a page: a line of text, and for those with details, their beginning. */
 function entryLines(e: ActivityEntry): string {
   const text = e.text.length > TEXT_SHOWN ? `${e.text.slice(0, TEXT_SHOWN)}… (${e.text.length} chars; id: ${e.id} shows it whole)` : e.text
   const detail = detailOf(e)
@@ -84,8 +91,10 @@ function entryLines(e: ActivityEntry): string {
 }
 
 /**
- * 翻活动日志。库函数：不占清单，程序里调；模型直接调这个名字也照常执行。
- * 给了起点（turn、from、after）就从头往后读，否则给最晚的那些；一页放不下时写明前后各还有多少、怎么接着读。
+ * Looks through the activity log. A library function: it takes no room in the list and is called from programs; the
+ * model calling this name directly runs it too.
+ * With a starting point (turn, from, after) it reads forward from there, otherwise it gives the latest ones; when a
+ * page isn't enough, it says how many there are before and after and how to read on.
  */
 export const readLog: Tool = {
   name: 'read_log',
@@ -118,7 +127,7 @@ export const readLog: Tool = {
     const now = ctx.now()
     const cap = ctx.maxResultChars?.() ?? DEFAULT_RESULT_MAX_CHARS
 
-    // 一条看全
+    // One entry in full
     if (i.id !== undefined) {
       const page = ctx.activityLog.search({ id: i.id, limit: 1, from: 'earliest' })
       const e = page.entries[0]
@@ -191,7 +200,8 @@ export const readLog: Tool = {
       return { content: `${none} (asked for: ${what}). ${reach}`, data: { entries: [], matched: page.matched, earlier: page.earlier, later: page.later, shown: 0 } }
     }
 
-    // 一页的文字不超过单个结果的上限：放得下几条给几条，从这一页读的那一头起
+    // A page's text stays within the limit of a single result: as many entries as fit, starting from the end this
+    // page is read from
     const budget = Math.max(800, cap - 700)
     const texts = page.entries.map(entryLines)
     const forward = query.from === 'earliest'

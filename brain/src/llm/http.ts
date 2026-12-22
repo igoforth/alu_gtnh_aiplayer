@@ -1,28 +1,37 @@
-// 两个适配器共用的 HTTP 部分：超时、打断、把各种失败归成 LlmError。
+// The HTTP part shared by both adapters: timeouts, aborting, and turning all kinds of failures into LlmError.
 
 import { LlmError, classifyHttpError, parseRetryAfter } from './errors.ts'
 import type { InputTransformation } from './types.ts'
 import { errorText, isRecord } from '../util.ts'
 
 export const DEFAULT_TIMEOUT_MS = 120_000
-/** 拉模型列表不该等很久：这只是填表时的一个方便。 */
+/** Fetching the model list shouldn't take long: it is only a convenience while filling in a form. */
 export const LIST_MODELS_TIMEOUT_MS = 15_000
 
-/** 这次调用实际等多久：模型配置的超时（没配是默认的两分钟）；这次调用自己要求至少等更久的，用更久的那个。 */
+/**
+ * How long this call actually waits: the timeout in the model's config (two minutes by default); if the call itself
+ * asks for a longer minimum, that one is used.
+ */
 export function requestTimeoutMs(configured: number | undefined, atLeast: number | undefined): number {
   const base = configured !== undefined && configured > 0 ? configured : DEFAULT_TIMEOUT_MS
   return atLeast !== undefined ? Math.max(base, atLeast) : base
 }
 
-/** Node 自带的 fetch 等响应头、等下一段正文各只等这么久，到点就断（报成网络错误），不管我们自己的超时设了多长。 */
+/**
+ * Node's built-in fetch waits only this long for the response headers, and again for each next piece of the body,
+ * then breaks off (reported as a network error), however long our own timeout is.
+ */
 const FETCH_OWN_WAIT_MS = 300_000
 
 let patient: object | null | undefined
 
 /**
- * 一个不设“等响应头、等正文”上限的连接器：我们的超时比 fetch 自己那五分钟长的时候用它（写交接记录的那种调用，
- * 模型写一两万字要好几分钟才回响应头），超时只由我们自己的计时管。
- * 零依赖，不能 import undici：连接器的类拿的是 Node 全局那个的（全局的是带代理的那种时，新建的也带代理）。拿不到就不换，照旧。
+ * A dispatcher without a limit on waiting for headers and body: used when our timeout is longer than fetch's own five
+ * minutes (calls such as writing a handoff note, where the model writes ten or twenty thousand characters and takes
+ * several minutes before answering with headers), so that only our own timer decides about timeouts.
+ * With zero dependencies undici can't be imported: the dispatcher's class is taken from Node's global one (when the
+ * global one goes through a proxy, so does the new one). If it can't be had, nothing is replaced and things stay as
+ * they were.
  */
 export function patientDispatcher(): object | undefined {
   if (patient === undefined) {
@@ -30,7 +39,8 @@ export function patientDispatcher(): object | undefined {
     try {
       const key = Symbol.for('undici.globalDispatcher.1')
       const globals = globalThis as unknown as Record<symbol, { constructor?: new (opts: Record<string, unknown>) => object } | undefined>
-      // 进程里还没用过 fetch 时全局的连接器还没建：发一个不出门的请求让它建出来
+      // The global dispatcher doesn't exist until the process has used fetch: send a request that never leaves the
+      // machine to have it created
       if (globals[key] === undefined) void fetch('data:,').catch(() => {})
       const Agent = globals[key]?.constructor
       if (typeof Agent === 'function') patient = new Agent({ headersTimeout: 0, bodyTimeout: 0 })
@@ -55,7 +65,10 @@ export interface PostJsonResult {
   headers: Headers
 }
 
-/** 从错误响应正文里取出消息和类型。两家的形状都是 {error:{message,type,code}}，网关偶尔给 {error:"…"} 或 {message}。 */
+/**
+ * Takes the message and type out of an error response body. Both providers use {error:{message,type,code}}; gateways
+ * occasionally give {error:"…"} or {message}.
+ */
 export function extractErrorInfo(json: unknown, text: string): { message: string; type?: string } {
   if (json && typeof json === 'object') {
     const obj = json as Record<string, unknown>
@@ -91,7 +104,7 @@ export function postJson(opts: PostJsonOptions): Promise<PostJsonResult> {
   return sendJson('POST', opts)
 }
 
-/** GET 一个 JSON（拉模型列表用）。出错的归类和 postJson 一样。 */
+/** GETs a JSON document (used for the model list). Errors are classified as in postJson. */
 export function getJson(opts: Omit<PostJsonOptions, 'body'>): Promise<PostJsonResult> {
   return sendJson('GET', { ...opts, body: undefined })
 }
@@ -102,8 +115,9 @@ async function sendJson(method: 'GET' | 'POST', opts: PostJsonOptions): Promise<
 
   if (opts.signal?.aborted) throw new LlmError('aborted', 'request aborted')
 
-  // 地址、请求头（比如 key 里混进了中文或换行）不合法时 fetch 会抛 TypeError，
-  // 和网络故障长得一样。提前构造一次，把它归成不可重试的 bad_request。
+  // fetch throws a TypeError when the address or a header is invalid (for example a key with Chinese characters or a
+  // line break in it), which looks just like a network failure. Construct them once beforehand and classify that as a
+  // non-retryable bad_request.
   let url: URL
   let headers: Headers
   let payload: string | undefined
@@ -146,11 +160,12 @@ async function sendJson(method: 'GET' | 'POST', opts: PostJsonOptions): Promise<
       json = JSON.parse(text)
       parsed = true
     } catch {
-      /* 留给下面按状态码处理 */
+      /* Left to be handled by status code below */
     }
 
     if (res.status >= 300 && res.status < 400) {
-      // 跟随重定向会把 POST 变成 GET 或丢掉鉴权头，不如直接告诉用户改地址。（GET 也一样处理：鉴权头不该跟着跳到别的主机。）
+      // Following the redirect would turn POST into GET or lose the auth header, so it is better to tell the user to
+      // change the address. (GET is treated the same: the auth header shouldn't follow along to another host.)
       const location = res.headers.get('location') ?? '(unknown)'
       throw new LlmError('bad_request', `server redirected to ${location}; set baseUrl to the final address`, {
         status: res.status,

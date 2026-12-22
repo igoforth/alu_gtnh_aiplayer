@@ -1,4 +1,5 @@
-// 落盘的公共部分：目录 700、文件 600、写入先写临时文件再改名。
+// Common parts of writing to disk: directories 700, files 600, and writes go to a temporary file first and are then
+// renamed.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -6,19 +7,20 @@ import path from 'node:path'
 export const DIR_MODE = 0o700
 export const FILE_MODE = 0o600
 
-/** 建目录并把权限收紧到 700（已存在的目录也会被改）。 */
+/** Creates a directory and tightens its mode to 700 (existing directories are changed too). */
 export function ensureDir(dir: string): void {
   fs.mkdirSync(dir, { recursive: true, mode: DIR_MODE })
   try {
     fs.chmodSync(dir, DIR_MODE)
   } catch {
-    /* 不是属主时改不了，留给使用者处理 */
+    /* Can't be changed when we aren't the owner; left to the user */
   }
 }
 
 /**
- * 先写临时文件、刷到磁盘再改名。不刷盘的话改名可能先于数据落盘，整机断电或虚拟机被关掉后
- * 留下一个空文件，readJson 会把它当坏文件挪走、按空处理（配置、密钥就没了）。
+ * Writes a temporary file, flushes it to disk and then renames it. Without the flush the rename could reach the disk
+ * before the data, and after a power failure or a VM being shut off an empty file would remain, which readJson would
+ * move away as broken and treat as empty (config and keys would be gone).
  */
 export function writeFileAtomic(file: string, content: string | Uint8Array): void {
   ensureDir(path.dirname(file))
@@ -43,7 +45,10 @@ export function writeJsonAtomic(file: string, data: unknown): void {
   writeFileAtomic(file, `${JSON.stringify(data, null, 2)}\n`)
 }
 
-/** 读 JSON；文件不存在返回 undefined。内容损坏时把坏文件改名留底并返回 undefined，不让进程起不来。 */
+/**
+ * Reads JSON; returns undefined when the file doesn't exist. When the content is broken, the bad file is renamed and
+ * kept and undefined is returned, so the process can still start.
+ */
 export function readJson(file: string): unknown {
   let text: string
   try {

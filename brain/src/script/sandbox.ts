@@ -1,15 +1,20 @@
-// 在沙箱子进程里跑模型写的 JavaScript 程序。程序是纯计算：画图纸、读图片的像素、查本地资料、算数。
-// 它动不了游戏世界，也碰不到大脑的数据（配置、API key、记忆）。
+// Runs JavaScript programs the model wrote in a sandboxed child process. The programs are pure computation: drawing
+// blueprints, reading image pixels, querying local packdata, arithmetic.
+// They can't affect the game world, and can't get at the brain's data (config, API keys, memory).
 //
-// 三层限制（真实的边界和没有保证的地方写在 docs/SCRIPTS.md，改这里之前先看）：
-//   1. 单独的子进程，带 Node 的 permission 模型：只能读这个目录（runner 和 prelude）、图片目录、本地资料目录；
-//      不能写任何文件，不能起子进程、worker，不能加载原生模块。环境变量是空的。
-//   2. 子进程里，程序跑在一个全新的 vm 上下文里：没有 process、require、import、fetch、定时器，
-//      也不能用 eval / new Function（--disallow-code-generation-from-strings）。
-//   3. 资源：时限（vm 自己的超时，加上这边的硬杀）、JS 堆上限（--max-old-space-size）、
-//      常驻内存上限（这边盯着 /proc，只在 Linux 上有）、输出字节上限。
+// There are three layers of restriction (the real boundaries, and what isn't guaranteed, are in docs/SCRIPTS.md; read
+// it before changing anything here):
+//   1. A separate child process with Node's permission model: it can read only this directory (runner and prelude),
+//      the image directory and the local packdata directory; it can't write any file, start child processes or
+//      workers, or load native modules. Its environment is empty.
+//   2. Inside the child process the program runs in a brand-new vm context: without process, require, import, fetch
+//      and timers, and without eval / new Function (--disallow-code-generation-from-strings).
+//   3. Resources: a time limit (vm's own timeout, plus a hard kill from this side), a JS heap limit
+//      (--max-old-space-size), a resident memory limit (watched here through /proc, only on Linux), and an output
+//      size limit in bytes.
 //
-// 这一层只管“把程序跑完、把它交上来的东西原样拿回来”。交上来的草稿是不可信的 JSON，由 design/draft.ts 检查。
+// This layer only sees to it that the program runs to its end and that what it hands over comes back unchanged. The
+// drafts handed over are untrusted JSON, checked by design/draft.ts.
 
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -18,15 +23,18 @@ import type { BlockColor } from '../packdata/index.ts'
 import { errorText } from '../util.ts'
 
 export interface SandboxLimits {
-  /** 程序最多跑多久。 */
+  /** How long the program may run at most. */
   timeoutMs: number
-  /** JS 堆的上限（MiB）。 */
+  /** JS heap limit (MiB). */
   heapMb: number
-  /** 子进程常驻内存的上限（MiB）：大数组不在 JS 堆里，靠这个管。只在 Linux 上生效。 */
+  /**
+   * Resident memory limit of the child process (MiB): large arrays aren't in the JS heap, and this is what covers
+   * them. Only effective on Linux.
+   */
   rssMb: number
-  /** 子进程标准输出的上限（字节）：草稿就是从这里回来的。 */
+  /** Limit on the child process's standard output (bytes): drafts come back this way. */
   outputBytes: number
-  /** log 一共最多留多少字符。 */
+  /** How many characters of log are kept in total. */
   logChars: number
 }
 
@@ -38,26 +46,32 @@ export const DEFAULT_SANDBOX_LIMITS: SandboxLimits = {
   logChars: 4000,
 }
 
-/** 程序里 blueprint()、save()、resize() 的上限：告诉它，免得它白算；真正把关的是 design/draft.ts。 */
+/**
+ * The limits of blueprint(), save() and resize() in the program: it is told about them so it doesn't compute in vain;
+ * the real check is design/draft.ts.
+ */
 export interface ProgramLimits {
   maxSide: number
   maxCells: number
   maxKinds: number
   maxDrafts: number
   maxPixels: number
-  /** 程序 return 的值最多交回来多少字符（更长的只交开头，并在结果里说明原来多长）。 */
+  /**
+   * How many characters of the program's return value are handed back at most (for longer ones only the beginning,
+   * with the original length stated in the result).
+   */
   valueChars: number
 }
 
 export interface SandboxInput {
-  /** 程序的源码：一个 async 函数的函数体。 */
+  /** The program's source: the body of an async function. */
   code: string
-  /** 方块颜色表。 */
+  /** The block color table. */
   palette: readonly BlockColor[]
-  /** 程序能读的图片，和它们所在的目录（每张图一个 <名字>.rgba）。 */
+  /** The images the program can read, and the directory they are in (one <name>.rgba per image). */
   images: readonly { name: string; width: number; height: number }[]
   imagesDir: string
-  /** 程序能查的本地资料：名字 → 文件。 */
+  /** The local packdata the program can query: name → file. */
   data: Readonly<Record<string, string>>
   /** Optional host-side lazy readers for datasets backed by SQLite rather than flat JSONL files. */
   remoteData?: Readonly<Record<string, () => string | undefined>>
@@ -69,13 +83,13 @@ export interface ProgramError {
   message: string
   line?: number
   column?: number
-  /** 语法错误时：出错的那一行源码和下面的 ^ 记号。 */
+  /** For syntax errors: the offending source line and the ^ marker below it. */
   source?: string
-  /** 运行时出错：程序自己的调用栈（最里面的在前）。 */
+  /** For runtime errors: the program's own call stack (innermost first). */
   frames?: string[]
 }
 
-/** 程序调的一次工具，和它的结果。 */
+/** One tool call by the program, and its result. */
 export interface ProgramCall {
   id: number
   name: string
@@ -84,53 +98,67 @@ export interface ProgramCall {
 
 export interface ProgramCallResult {
   ok: boolean
-  /** 模型会看到的那段文字。 */
+  /** The text the model would see. */
   text: string
-  /** 同一个结果的数据形式（有些工具没有）。 */
+  /** The same result as data (some tools have none). */
   data?: unknown
 }
 
-/** 程序运行期间这一头能做的事。 */
+/** What this side can do while the program runs. */
 export interface SandboxHooks {
-  /** 程序调了一个工具：执行它，把结果给回去。没给这个钩子，程序就调不了工具。等结果的时间不算进程序的计算时限。 */
+  /**
+   * The program called a tool: run it and give the result back. Without this hook the program can't call tools. Time
+   * spent waiting for the result doesn't count toward the program's computing limit.
+   */
   onCall?(call: ProgramCall): Promise<ProgramCallResult>
   /**
-   * 程序要等 ms 毫秒（wait、setTimeout）：等完了给回 ok，不让等（超过了剩下的时长、被停掉了）给回原因。等的时间和等工具结果一样不算进计算时限。
-   * 没给这个钩子，程序就不能等（run_program 的程序在模型的一轮里跑）。
+   * The program wants to wait ms milliseconds (wait, setTimeout): answers ok when done, or the reason when it isn't
+   * allowed (longer than the time left, or stopped). Like waiting for a tool result, this doesn't count toward the
+   * computing limit.
+   * Without this hook the program can't wait (run_program programs run within a turn of the model).
    */
   onWait?(ms: number): Promise<{ ok: boolean; text: string }>
-  /** 程序 log 了一行。 */
+  /** The program logged a line. */
   onLog?(text: string): void
-  /** 程序的日志满了（logChars）：这以后 log 的都不再留下。只报一次。 */
+  /** The program's log is full (logChars): nothing logged after this is kept. Reported only once. */
   onLogFull?(): void
-  /** 中途把程序停掉（主人取消、总时长到了）。 */
+  /** Stops the program midway (canceled by the owner, or total duration reached). */
   signal?: AbortSignal
 }
 
 export type SandboxOutcome = {
-  /** 程序 log 出来的行（到被杀为止的也在）。 */
+  /** The lines the program logged (including those up to the moment it was killed). */
   logs: string[]
-  /** 超出上限没留下（或者只留下了开头）的 log 条数。 */
+  /** How many log entries over the limit weren't kept (or only their beginning was). */
   logDropped: number
   durationMs: number
 } & (
-  /** valueLength：程序 return 的值原来多长；只在它比交回来的 value 长（被截了）时有。 */
+  /**
+   * valueLength: how long the program's return value originally was; present only when it is longer than the value
+   * handed back (it was cut).
+   */
   | { status: 'ok'; value?: string; valueLength?: number; drafts: unknown[] }
   | { status: 'error'; error: ProgramError }
-  /** timeout 算得太久；memory 内存超了；output 输出太多；stopped 被这一头停掉了；crashed 子进程自己死了（detail 是它最后说的话）。 */
+  /**
+   * timeout: it computed too long; memory: it used too much memory; output: too much output; stopped: it was stopped
+   * from this side; crashed: the child process died by itself (detail is the last thing it said).
+   */
   | { status: 'timeout' | 'memory' | 'output' | 'stopped' | 'crashed'; detail?: string }
 )
 
 const SCRIPT_DIR = import.meta.dirname
-/** 程序报错的那句话最多留这么长。 */
+/** How much of the program's error message is kept at most. */
 const PROGRAM_ERROR_MESSAGE_CHARS = 1000
 const RUNNER = path.join(SCRIPT_DIR, 'runner.mjs')
-/** vm 自己的超时没拦住（比如卡在收尾）时，过这么久由这边硬杀。 */
+/** When vm's own timeout doesn't stop it (say, it is stuck wrapping up), this side kills it after this long. */
 const KILL_GRACE_MS = 1500
 const RSS_POLL_MS = 25
 const PAGE_BYTES = 4096
 
-/** 子进程现在占多少常驻内存；读不到（不是 Linux、进程刚没了）返回 undefined。 */
+/**
+ * How much resident memory the child process uses now; undefined when it can't be read (not Linux, or the process has
+ * just gone).
+ */
 function residentBytes(pid: number): number | undefined {
   try {
     const pages = Number(fs.readFileSync(`/proc/${pid}/statm`, 'utf8').split(' ')[1])
@@ -146,9 +174,10 @@ function realDir(dir: string): string {
 }
 
 /**
- * 沙箱子进程是怎么起的：Node 的参数（不含入口文件）和进程的环境。
- * 只许读 readable 里的路径（要给真实路径，permission 模型按真实路径比对），别的权限一概没有；环境变量是空的，
- * 父进程的环境（代理设置、可能有的各种 key）一样都不带过去。
+ * How the sandbox child process is started: Node's arguments (without the entry file) and the process's environment.
+ * It may only read the paths in readable (real paths are needed, since the permission model compares real paths) and
+ * has no other permission at all; the environment is empty, and nothing of the parent's (proxy settings, any keys
+ * there may be) is passed on.
  */
 export function sandboxSpawn(readable: readonly string[], heapMb: number): { args: string[]; options: { cwd: string; env: Record<string, string>; windowsHide: true } } {
   return {
@@ -156,7 +185,8 @@ export function sandboxSpawn(readable: readonly string[], heapMb: number): { arg
       '--permission',
       ...readable.map((p) => `--allow-fs-read=${p}`),
       '--disallow-code-generation-from-strings',
-      // 让 runner 能自己接管 import()（见 runner.mjs）；这个开关会打一条“实验性功能”的警告，不要它
+      // Lets the runner take over import() itself (see runner.mjs); this flag prints an "experimental feature"
+      // warning, which isn't wanted
       '--experimental-vm-modules',
       '--no-warnings',
       `--max-old-space-size=${heapMb}`,
@@ -165,17 +195,20 @@ export function sandboxSpawn(readable: readonly string[], heapMb: number): { arg
   }
 }
 
-/** 跑一个程序。不管程序怎么样（死循环、吃内存、狂打日志、把自己弄崩），这个函数都会在时限后不久返回，不抛错。 */
+/**
+ * Runs a program. Whatever the program does (an endless loop, eating memory, logging wildly, crashing itself), this
+ * function returns soon after the time limit and doesn't throw.
+ */
 export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_SANDBOX_LIMITS, hooks: SandboxHooks = {}): Promise<SandboxOutcome> {
   const started = Date.now()
-  // permission 模型按真实路径比对
+  // The permission model compares real paths
   const imagesDir = realDir(input.imagesDir)
   const data: Record<string, string> = {}
   for (const [key, file] of Object.entries(input.data)) {
     try {
       data[key] = fs.realpathSync(file)
     } catch {
-      /* 文件不在：这样资料就当没有 */
+      /* The file is missing: this data counts as absent */
     }
   }
   const remoteData = input.remoteData ?? {}
@@ -207,7 +240,8 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
       killedFor ??= why
       child.kill('SIGKILL')
     }
-    // 时限管的是程序自己算了多久。它在等工具结果的时候表停着：等一个任务做完可能要几分钟
+    // The time limit is on how long the program itself computes. The clock stops while it waits for a tool result:
+    // waiting for a task to finish may take minutes
     let computeLeft = limits.timeoutMs + KILL_GRACE_MS
     let armedAt = Date.now()
     let timer: NodeJS.Timeout | undefined = setTimeout(() => kill('timeout'), computeLeft)
@@ -274,7 +308,8 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
         }
         if (!settled && !child.stdin.destroyed) child.stdin.write(`${JSON.stringify(reply)}\n`)
       } else if (m.t === 'wait' && typeof m.id === 'number' && typeof m.ms === 'number') {
-        // 程序要等一会儿：和等工具结果一样，表停下，等完把结果写回它的标准输入
+        // The program wants to wait a while: as with a tool result, the clock stops, and when it is over the result
+        // is written to its standard input
         const id = m.id
         if (waitingCalls++ === 0) pauseClock()
         const run = hooks.onWait ? hooks.onWait(Math.max(0, m.ms)) : Promise.resolve({ ok: false, text: 'this program cannot wait' })
@@ -286,7 +321,8 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
             child.stdin.write(`${JSON.stringify({ t: 'result', id, ok: result.ok, text: result.text })}\n`)
           })
       } else if (m.t === 'call' && typeof m.id === 'number' && typeof m.name === 'string') {
-        // 程序调了一个工具：表停下，执行完把结果写回它的标准输入，表再走
+        // The program called a tool: the clock stops, and once the tool has run the result is written to its standard
+        // input and the clock goes on
         const call: ProgramCall = { id: m.id, name: m.name, input: m.input }
         if (waitingCalls++ === 0) pauseClock()
         const run = hooks.onCall ? hooks.onCall(call) : Promise.resolve<ProgramCallResult>({ ok: false, text: 'this program cannot call tools' })
@@ -317,7 +353,7 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
     child.stderr.on('data', (chunk: string) => {
       if (stderr.length < 8000) stderr += chunk
     })
-    // 子进程起不来、或者它先死了管道断了，都不能让这个进程跟着出事
+    // If the child process can't start, or died first and broke the pipe, this process must not go down with it
     child.stdin.on('error', () => {})
     child.on('error', (e) => finish({ ...base(), status: 'crashed', detail: `the sandbox process could not be started: ${e.message}` }))
     child.on('close', (_code, signal) => {
@@ -334,12 +370,12 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
       }
       if (done?.timedOut === true) return finish({ ...base(), status: 'timeout' })
       if (done !== undefined) return finish({ ...base(), status: 'error', error: programError(done.error) })
-      // 没来得及交结果就没了：堆撑爆时 V8 会自己中止进程
+      // Gone before it could hand over a result: V8 aborts the process itself when the heap overflows
       if (/heap out of memory|Allocation failed/i.test(stderr)) return finish({ ...base(), status: 'memory' })
       const last = stderr.trim().split('\n').filter((l) => l.trim().length > 0).slice(-3).join(' / ')
       finish({ ...base(), status: 'crashed', detail: `the sandbox process ended${signal ? ` (${signal})` : ''} without a result${last ? `: ${last.slice(0, 300)}` : ''}` })
     })
-    // 第一行是请求；管道留着，程序调工具时结果从这里送回去
+    // The first line is the request; the pipe stays open, and results go back through it when the program calls tools
     child.stdin.write(`${request}\n`)
     child.on('close', () => child.stdin.destroy())
   })
@@ -350,7 +386,7 @@ function programError(raw: unknown): ProgramError {
   const message = typeof r.message === 'string' ? r.message : 'unknown error'
   const error: ProgramError = {
     name: typeof r.name === 'string' ? r.name.slice(0, 80) : 'Error',
-    // 报错的话太长时只留开头，并写明留了多少
+    // When the error message is too long keep only its beginning, stating how much was kept
     message: message.length > PROGRAM_ERROR_MESSAGE_CHARS ? `${message.slice(0, PROGRAM_ERROR_MESSAGE_CHARS)}… [only the first ${PROGRAM_ERROR_MESSAGE_CHARS} of the ${message.length} characters of this message are kept]` : message,
   }
   if (typeof r.line === 'number') error.line = r.line

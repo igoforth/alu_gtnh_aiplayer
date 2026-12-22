@@ -1,4 +1,4 @@
-// 把协议数据排成给模型看的紧凑文本。agent 的状态快照和工具结果共用。
+// Lays out protocol data as compact text for the model. Shared by the agent's state snapshot and tool results.
 
 import type {
   AttachedBlock,
@@ -39,7 +39,7 @@ import type { Language } from '../i18n/index.ts'
 import { gameName, localName } from '../packdata/names.ts'
 import { isRecord } from '../util.ts'
 
-/** 超长截断，并说明截掉了多少。 */
+/** Cuts what is too long and says how much was cut. */
 export function clip(text: string, max: number): string {
   if (text.length <= max) return text
   return `${text.slice(0, max)}\n…[truncated: ${text.length - max} more characters]`
@@ -68,7 +68,7 @@ export function formatPos(p: { x: number; y: number; z: number } | undefined): s
   return `(${Math.floor(p.x)},${Math.floor(p.y)},${Math.floor(p.z)})`
 }
 
-/** 物品的写法：id，meta 不为 0 时写成 id/meta。 */
+/** How an item is written: id, or id/meta when meta isn't 0. */
 export function itemKey(item: { id: string; meta?: number }): string {
   return item.meta ? `${item.id}/${item.meta}` : item.id
 }
@@ -79,12 +79,12 @@ export interface MergedItem {
   meta: number
   count: number
   name?: string
-  /** 同种物品里最低的剩余耐久（仅工具）。 */
+  /** The lowest remaining durability among items of the same kind (tools only). */
   minDurability?: number
   damageRanges?: { min: number; max: number; limit: number }[]
 }
 
-/** 按物品（id + meta）合并数量。 */
+/** Merges counts by item (id + meta). */
 export function mergeItems(items: readonly (Item | InventoryItem)[]): MergedItem[] {
   const map = new Map<string, MergedItem>()
   for (const it of items) {
@@ -112,33 +112,42 @@ export function mergeItems(items: readonly (Item | InventoryItem)[]): MergedItem
 }
 
 /**
- * 显示名是不是一个没翻译的语言键（GregTech 的物品在服务器端常常这样，如 gt.metaitem.01.32764.name）。
- * 这种名字对模型没用，还会让它误以为那就是物品的名字。
+ * Whether a display name is an untranslated language key (GregTech items are often like that on the server side, such
+ * as gt.metaitem.01.32764.name).
+ * Such a name is useless to the model and would also make it believe that is what the item is called.
  */
 export function isUntranslatedName(name: string): boolean {
   return /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/.test(name)
 }
 
-/** 给人和模型看的显示名；没有或没翻译时返回 undefined。 */
+/** The display name for people and the model to read; undefined when there is none or it isn't translated. */
 export function displayName(name: string | undefined): string | undefined {
   return name && name.length > 0 && !isUntranslatedName(name) ? name : undefined
 }
 
-/** 物品表里查名字用的接口（packdata 的 ItemTable 满足）。 */
+/** The interface for looking up names in the item table (packdata's ItemTable satisfies it). */
 export interface LocalNames {
   get(id: string, meta?: number): { name: string; en?: string; variants?: number } | undefined
   byEnglishName(id: string, english: string): { name: string; en?: string } | undefined
-  /** 只有英文名、没有 id 的东西（接着的管道、东西所在的容器）：整张表里英文名正好是它的那个。 */
+  /**
+   * For things with only an English name and no id (attached pipes, the container something is in): the one in the
+   * whole table whose English name is exactly that.
+   */
   byEnglishNameAlone?(english: string): { name: string; en?: string } | undefined
 }
 
 /**
- * 本地物品表（中文名）。大脑启动时设一次（main.ts）；没设（没有本地资料）时，名字就用服务器给的英文名。
- * 放在模块里而不是一层层传：服务器回来的东西到处都在排版（背包、箱子、任务结果、事件），每一处都该用同一份名字。
+ * The local item table (display names in the pack's language). Set once when the brain starts (main.ts); when it
+ * isn't set (no local packdata), names are the English ones from the server.
+ * It lives in the module instead of being passed down layer by layer: what comes back from the server is laid out
+ * everywhere (inventory, chests, task results, events), and every place should use the same names.
  */
 let localNames: LocalNames | undefined
 
-/** 流体表里查名字用的接口（packdata 的 FluidTable 满足）：注册名 → 中文名、英文名。 */
+/**
+ * The interface for looking up names in the fluid table (packdata's FluidTable satisfies it): registry name → display
+ * name, English name.
+ */
 export interface LocalFluids {
   get(fluid: string): { name: string; en?: string } | undefined
 }
@@ -151,8 +160,9 @@ export function useLocalNames(names: LocalNames | undefined, fluids?: LocalFluid
 }
 
 /**
- * 一种流体给模型看的名字：本地资料里有就用游戏里的中文名，没有就用身体给的（英文），再没有就是注册名。
- * fluid 是注册名（molten.steel），given 是身体给的显示名。
+ * A fluid's name for the model: the display name from the local packdata if it has one, otherwise what the body gave
+ * (English), otherwise the registry name.
+ * fluid is the registry name (molten.steel), given the display name from the body.
  */
 export function fluidName(fluid: string | undefined, given?: string): string {
   const local = fluid !== undefined ? localFluids?.get(fluid) : undefined
@@ -160,24 +170,27 @@ export function fluidName(fluid: string | undefined, given?: string): string {
   return (local !== undefined ? localName(local) : undefined) ?? displayName(given) ?? local?.name ?? fluid ?? 'fluid'
 }
 
-/** 一个流体罐：有多少、能装多少、是什么（带注册名，查配方用得上）；空罐只有容量。 */
+/**
+ * A fluid tank: how much it holds, how much it can hold, and of what (with the registry name, useful for looking up
+ * recipes); an empty tank has only its capacity.
+ */
 export function tankText(t: Tank): string {
   const capacity = typeof t.capacity === 'number' ? t.capacity : undefined
   if (t.fluid === undefined || !((t.amount ?? 0) > 0)) return `empty${capacity !== undefined ? ` (holds up to ${capacity} mB)` : ''}`
   return `${t.amount}${capacity !== undefined ? ` of ${capacity}` : ''} mB ${fluidName(t.fluid, t.name)} [fluid ${t.fluid}]`
 }
 
-/** 一个方块的全部流体罐写成一句；没有罐是空串。 */
+/** All fluid tanks of a block as one sentence; an empty string when it has none. */
 export function tanksText(tanks: readonly Tank[] | undefined): string {
   if (!tanks || tanks.length === 0) return ''
   return `${tanks.length === 1 ? 'tank' : 'tanks'}: ${tanks.map(tankText).join('; ')}`
 }
 
-/** 覆盖板里的东西怎么拿：好几处结果的末尾用同一句。 */
+/** How to get at what is in a cover: several results end with this same sentence. */
 export const COVER_NOTE =
   'What a cover holds is not in the block\'s own slots: it is behind the cover\'s own screen, opened by sneaking and right-clicking that face. deposit_items / withdraw_items reach it with container {x, y, z, side, sneak: true}; open_screen with "at", "side" and sneak: true shows it.'
 
-/** 一块覆盖板写成一句：哪个面、是什么、能装东西的还有装着什么。 */
+/** A cover as one sentence: which side, what it is, and for those that hold things, what is in it. */
 export function coverText(c: Cover, itemLimit = 12): string {
   const what = c.id !== undefined ? `${nameOf(c) ?? c.id} [${itemKey({ id: c.id, meta: c.meta ?? 0 })}]` : (displayName(c.name) ?? 'a cover')
   let s = `cover on its ${c.side} face: ${what}`
@@ -190,17 +203,23 @@ export function coverText(c: Cover, itemLimit = 12): string {
   return s
 }
 
-/** 有没有哪块覆盖板是能装东西的（要不要在结果末尾说怎么拿）。 */
+/** Whether any cover can hold things (whether the end of the result should say how to get at them). */
 export const holdsCoverItems = (x: { covers?: readonly Cover[] }): boolean => (x.covers ?? []).some((c) => c.slots !== undefined)
 
 /**
- * 一样东西给模型看的名字：有本地物品表就用中文名，否则是服务器给的英文名。
- * - 先拿服务器给的英文名在同一个 id 下对（世界里的方块、带附加数据的物品只有这个办法对得准）；
- * - 再按 id + meta 查（block 为 true 时不查：方块的 meta 是朝向之类，不是物品的 meta）。
- *   同一个 id + meta 下有好几种只靠附加数据区分的变体（匠魂工具每种材质一个）时，表里的名字只是其中一种的：
- *   服务器给了名字又和表里的对不上，说明手里这件是另一种变体，用服务器给的（英文但是准的）；
- * - 还对不上、或者压根没有 id（身体只报了名字：接着的管道、东西所在的容器），拿英文名在整张表里对；
- * - 都没有就是服务器给的名字（没翻译的语言键不算名字）。
+ * A thing's name for the model: the display name when there is a local item table, otherwise the English name from
+ * the server.
+ * - First the English name from the server is matched under the same id (for blocks in the world and items with extra
+ *   data, only this is accurate);
+ * - then id + meta is looked up (not when block is true: a block's meta is its facing and the like, not the item's
+ *   meta).
+ *   When one id + meta has several variants told apart only by extra data (Tinkers' tools, one per material), the
+ *   name in the table belongs to just one of them:
+ *   if the server gave a name and it doesn't match the table's, the one at hand is another variant, and the server's
+ *   name is used (English but accurate);
+ * - if there is still no match, or there is no id at all (the body reported only a name: attached pipes, the
+ *   container something is in), the English name is matched across the whole table;
+ * - failing all that, it is the name the server gave (an untranslated language key doesn't count as a name).
  */
 export function nameOf(x: { id?: unknown; meta?: unknown; name?: unknown }, opts: { block?: boolean; lang?: Language } = {}): string | undefined {
   const server = typeof x.name === 'string' ? displayName(x.name) : undefined
@@ -220,8 +239,9 @@ export function nameOf(x: { id?: unknown; meta?: unknown; name?: unknown }, opts
 }
 
 /**
- * 任务结果、错误详情这类原样给模型看的 JSON：里面带 id 的东西补上（或换成）本地物品表的名字。
- * 没有本地物品表时原样返回。
+ * JSON given to the model as it is, such as task results and error details: things in it that have an id get (or have
+ * replaced) the local item table's name.
+ * Returned unchanged when there is no local item table.
  */
 export function withLocalNames(value: unknown, depth = 0): unknown {
   if (!localNames || depth > 6 || value === null || typeof value !== 'object') return value
@@ -237,25 +257,32 @@ export function withLocalNames(value: unknown, depth = 0): unknown {
 }
 
 /**
- * 工具结果的 data（给它写的程序用的那一份）里的名字：凡是带 id 的东西（物品、方块、容器、机器），name 换成游戏里的中文名，
- * 身体给的英文名留在 en 里。全局一个规矩：name 是游戏里看到的名字，en 是英文原名（和本地物品表、任务书的写法一致）。
- * 文字结果里早就是中文名了；data 不换的话，程序统计完只能自己翻译，译出来的未必是游戏里的叫法。
- * 没有本地物品表、或者这样东西表里查不到时原样不动。接着的管道（attached）只有名字没有 id，也照名字换。
- * 只换本来就带着名字的：没有 name 的东西（一个只有 id、meta、count 的清单项）不添字段，形状不变。
+ * The names in a tool result's data (the copy for the programs it writes): for everything with an id (items, blocks,
+ * containers, machines), name becomes the game's display name and the English name from the body stays in en. One
+ * rule everywhere: name is the name seen in the game, en the English original (as the local item table and the quest
+ * book write it).
+ * The text results have display names already; if data didn't, a program would have to translate its tallies itself,
+ * and what it came up with might not be what the game calls them.
+ * Left unchanged when there is no local item table or it doesn't have the thing. Attached pipes (attached) have only
+ * a name and no id, and are replaced by name.
+ * Only things that already have a name are changed: those without name (a list entry with just id, meta and count)
+ * get no extra field, and the shape stays the same.
  */
 export function dataWithLocalNames(value: unknown, depth = 0, key = ''): unknown {
   if ((!localNames && !localFluids) || depth > 10 || value === null || typeof value !== 'object') return value
-  // 一个方块自己存的数据、自己说的话（inspect_block 的 detail）是原文，一个字都不动
+  // The data a block stores itself and what it says itself (inspect_block's detail) are original text: not a
+  // character is touched
   if (key === 'saved' || key === 'says') return value
   if (Array.isArray(value)) {
-    // 一长串数字（每格一个下标的 cells、runs）不用看
+    // A long run of numbers (cells and runs, one index per cell) needn't be looked at
     if (typeof value[0] === 'number') return value
     return value.map((v) => dataWithLocalNames(v, depth + 1, key))
   }
   const thing = value as { id?: unknown; meta?: unknown; name?: unknown; en?: unknown; x?: unknown; count?: unknown; fluid?: unknown; fluidName?: unknown; fluidEn?: unknown }
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(value)) out[k] = dataWithLocalNames(v, depth + 1, k)
-  // 流体（罐、输入输出仓里的）：同一个规矩，名字是游戏里的中文名，身体给的英文名留在 en（仓上是 fluidEn）
+  // Fluids (in tanks, input and output hatches): the same rule, the name is the game's display name and the English
+  // one from the body stays in en (fluidEn on hatches)
   if (typeof thing.fluid === 'string') {
     const info = localFluids?.get(thing.fluid)
     const local = info !== undefined ? localName(info) : undefined
@@ -271,9 +298,11 @@ export function dataWithLocalNames(value: unknown, depth = 0, key = ''): unknown
     if (typeof thing.id !== 'string') return out
   }
   const named = typeof thing.id === 'string' && thing.id.includes(':')
-  // 名字已经不是英文的（工具自己从本地资料里取的中文名、带着编号的写法）就不动它
+  // When the name is no longer English (a display name the tool took from the local packdata itself, a form with a
+  // number), leave it alone
   if (typeof thing.name === 'string' && /^[\x20-\x7e]*$/.test(thing.name) && (named || key === 'attached')) {
-    // 世界里的方块（有坐标、没有数量）：meta 是朝向之类，不按物品的 meta 查
+    // A block in the world (it has coordinates and no count): its meta is its facing and the like, so don't look it
+    // up as an item's meta
     const block = typeof thing.x === 'number' && typeof thing.count !== 'number'
     const local = nameOf(thing, { block })
     if (local !== undefined && local !== thing.name) {
@@ -305,8 +334,10 @@ export function formatItems(items: readonly (Item | InventoryItem)[], limit: num
 export const SKIPPED_EXAMPLES_SHOWN = 5
 
 /**
- * 任务结果给模型看之前先收一收：区域任务的 skippedExamples 是一串坐标，只留前几个并说明还有多少。
- * 其余字段（removed、placed、skipped、freeSlots、level、clearedDownTo、moved、missing……）原样保留。
+ * Trims a task result before the model sees it: an area task's skippedExamples is a string of coordinates, of which
+ * only the first few are kept with a note on how many more there are.
+ * The other fields (removed, placed, skipped, freeSlots, level, clearedDownTo, moved, missing, …) are kept as they
+ * are.
  */
 export function trimTaskResult(result: Record<string, unknown>): Record<string, unknown> {
   const examples = result.skippedExamples
@@ -344,11 +375,15 @@ export function formatTask(task: TaskInfo, opts: { params?: boolean } = {}): str
 }
 
 /**
- * 有些任务的错误详情和结果是几张表（照图纸建的结果、合成时缺的原料）：原样的 JSON 很长，截断了模型就看不到后半截。
- * 这类任务在这里排成几行短文本（字段名照协议）。返回里没有的那一项，调用方照旧给紧凑 JSON。
+ * Some tasks' error details and results are tables (the result of building from a blueprint, the ingredients missing
+ * when crafting): as raw JSON they are long, and once cut the model can't see the second half.
+ * Tasks of this kind are laid out here as a few lines of short text (field names follow the protocol). For an item
+ * that isn't in the return value, the caller gives compact JSON as usual.
  */
 export function taskLines(task: TaskInfo): { error?: string[]; result?: string[] } {
-  // 走路、区域任务和照图纸建的结果自己排垫脚和路上挖的；别的任务（去箱子、机器、水边……）路上也会垫、会挖，排在它们自己的结果后面
+  // Walking, area tasks and building from blueprints lay out scaffolding and what was dug on the way in their own
+  // results; other tasks (going to a chest, a machine, water, …) also pillar and dig on the way, and that goes after
+  // their own results
   if (task.result && !TERRAIN_OWN_TYPES.has(task.type) && hasTerrainLines(task.result)) {
     const rest: Record<string, unknown> = { ...task.result }
     for (const key of TERRAIN_KEYS) delete rest[key]
@@ -368,13 +403,15 @@ export function taskLines(task: TaskInfo): { error?: string[]; result?: string[]
     if (detail && Array.isArray(detail.missing)) out.error = craftErrorLines(detail)
     if (result && isRecord(result.item)) out.result = craftResultLines(result)
   } else if (task.type === 'process') {
-    // 机器没收原料、没开工时，detail 是那台机器的状态
+    // When a machine didn't take the ingredients or didn't start, detail is that machine's state
     if (detail && (typeof detail.storedEU === 'number' || typeof detail.recipes === 'string')) out.error = processErrorLines(detail)
-    // 放下就走（leave）的结果里没有产物，是“放进去了、机器开工了”和那一刻机器的状态
+    // The result of leaving after loading (leave) has no products; it is "put in, the machine started" and the
+    // machine's state at that moment
     if (result && result.left === true) out.result = processLeftLines(result, task.params)
     else if (result && Array.isArray(result.outputs)) out.result = processResultLines(result, task.params)
   } else if (task.type === 'place' || task.type === 'fill' || task.type === 'flatten' || task.type === 'dig' || task.type === 'clear') {
-    // 一格也没放上的 place、fill 也走这里：跳过的原因是整句话，放进 JSON 会被截掉
+    // A place or fill that placed nothing also goes here: the reasons for skipping are whole sentences and would be
+    // cut inside JSON
     const placeLike = (task.type === 'place' || task.type === 'fill') && result !== undefined && (isRecord(result.skipped) || count(result.cameOutDifferent) > 0)
     if (result && (Array.isArray(result.placedItems) || placeLike || hasTerrainLines(result))) out.result = areaResultLines(result)
   } else if (task.type === 'goto' || task.type === 'goto_player' || task.type === 'follow') {
@@ -387,7 +424,7 @@ export function taskLines(task: TaskInfo): { error?: string[]; result?: string[]
   return out
 }
 
-/** Minecraft 的 dayTime（0–23999，0 是早上 6 点）换成钟点。 */
+/** Converts Minecraft's dayTime (0–23999, where 0 is 6 in the morning) to clock time. */
 export function formatDayTime(dayTime: number): string {
   const t = ((dayTime % 24000) + 24000) % 24000
   const hour = Math.floor(t / 1000 + 6) % 24
@@ -407,7 +444,8 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number } = {
       (flags.length > 0 ? `, ${flags.join(', ')}` : ''),
   )
   if (status.held) lines.push(`Holding: ${formatItem(mergeItems([status.held])[0]!)}`)
-  // 工具单独一行、全部列出：干活前模型最需要知道的就是手里有什么工具，不能被一长串杂物挤掉。
+  // Tools get a line of their own and are all listed: what the model most needs to know before working is which tools
+  // it has, and that must not be crowded out by a long string of odds and ends.
   const inv = status.inventory ?? []
   const tools = inv.filter((i) => typeof i.durability === 'number')
   const others = inv.filter((i) => typeof i.durability !== 'number')
@@ -429,13 +467,16 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number } = {
   return lines.join('\n')
 }
 
-/** 一个带小数的位置（飞的时候半格也要紧）。 */
+/** A position with decimals (half a block matters when flying). */
 export function exactPos(p: { x: number; y: number; z: number }): string {
   const n = (v: number): string => String(Math.round(v * 100) / 100)
   return `(${n(p.x)}, ${n(p.y)}, ${n(p.z)})`
 }
 
-/** 上一刻往哪动了多少（格/tick，一秒 20 tick）；几乎没动就是 not moving。 */
+/**
+ * How far it moved in which direction in the last moment (blocks per tick, 20 ticks a second); not moving when it
+ * hardly moved.
+ */
 export function motionText(m: Vec3 | undefined): string {
   if (!m) return ''
   const parts: string[] = []
@@ -445,14 +486,17 @@ export function motionText(m: Vec3 | undefined): string {
   return parts.length > 0 ? `moving ${parts.join(' and ')} blocks per tick` : 'not moving'
 }
 
-/** 不在地上时：离下面多高、上一刻往哪动了。 */
+/** When not on the ground: how high above what is below, and how it moved in the last moment. */
 export function airText(aboveGround: number | undefined, motion: Vec3 | undefined): string {
   const height = typeof aboveGround === 'number' ? `${aboveGround} blocks above the ground` : 'nothing below you within 256 blocks (or not loaded)'
   const moving = motionText(motion)
   return `in the air, ${height}${moving ? `, ${moving}` : ''}`
 }
 
-/** 一件东西自己存的数据里的单个值（数、字、开关）写成 path=value，最多 max 个；列表只说有几项。 */
+/**
+ * The single values (numbers, text, switches) in the data an item stores itself, written as path=value, max at most;
+ * for lists only the number of entries is given.
+ */
 export function dataValues(data: unknown, max: number): string {
   const out: string[] = []
   let more = 0
@@ -471,7 +515,10 @@ export function dataValues(data: unknown, max: number): string {
 
 export const WORN_VALUES_SHOWN = 16
 
-/** 一件穿在盔甲格以外的东西：在哪、是什么、它的罐、它自己存的数据里的值（键是那个 mod 起的名字，原样）。 */
+/**
+ * Something worn outside the armor slots: where it is, what it is, its tanks, and the values in the data it stores
+ * itself (keys are the names that mod chose, unchanged).
+ */
 export function wornText(w: WornItem): string {
   const name = nameOf(w)
   const parts = [`on your ${w.slot}: ${name ? `"${name}" ` : ''}[${itemKey(w)}]`]
@@ -505,24 +552,26 @@ export function formatServerInfo(info: ServerInfo, botName: string, botDim: numb
 export const SHARED_NOTE = 'one inventory shared with the blocks linked to it, such as ender chests of the same colours or linked ender barrels: what it holds is counted once, at one of them'
 
 /**
- * 几次 world.stock 的答案合起来时，同一个存放点认作同一个的键：同一个 ME 网络、同一个共用物品栏（末影箱、连起来的末影桶）各算一处；
- * 其余按位置，同一个方块自己的格子和它各个面上的覆盖板是不同的存放点。
+ * The key by which the same storage place is recognized when the answers of several world.stock calls are put
+ * together: one ME network and one shared inventory (ender chests, linked ender tanks) each count as one place;
+ * the rest go by position, where a block's own slots and the covers on its sides are different storage places.
  */
-/** 一个网络经接口读到的网络太多、没有一一跟下去时的说明。 */
+/** The note for when a network reads too many networks through interfaces to follow every one. */
 export const MORE_NETWORKS_NOTE = 'this network reads more ME networks through interfaces than were followed: what those keep is in its terminal list but not counted separately here'
 
 export function stockPlaceKey(place: StockPlace): string {
   if (place.kind === 'me_terminal' && typeof place.network === 'string') return `me:${place.network}`
   if (place.kind !== 'cover' && typeof place.shared === 'string') return `shared:${place.shared}`
   const at = `${place.x},${place.y},${place.z},${place.kind === 'cover' ? (place.side ?? '') : ''}`
-  // 别的世界里的方块：和这个世界里同位置的不是一处
+  // A block in another dimension: not the same place as the one at the same position in this dimension
   return place.dim !== undefined ? `${place.dim}@${at}` : at
 }
 
 /**
- * 几次 world.stock 里同一样东西的存放点合成一份，每份东西只算一次：按 stockPlaceKey 取并集，同一个键只留第一处；
- * 留下那处的 readBy 是各处 readBy 的并集；
- * dropped：重复的那些处的 count 之和（各次答案的 total 加起来以后要减掉的）。
+ * Merges the storage places of the same thing from several world.stock calls into one list in which everything counts
+ * once: the union by stockPlaceKey, keeping only the first place for a key;
+ * the readBy of the one kept is the union of all readBys;
+ * dropped: the sum of the counts of the repeated places (to be subtracted after adding up the totals of the answers).
  */
 export function mergeStockPlaces(lists: readonly (readonly StockPlace[] | undefined)[]): { places: StockPlace[]; dropped: number } {
   const places = new Map<string, StockPlace>()
@@ -544,12 +593,15 @@ export function mergeStockPlaces(lists: readonly (readonly StockPlace[] | undefi
 }
 
 export function formatContainer(c: ContainerInfo, itemLimit: number): string {
-  // 抽屉（Storage Drawers）标出来：它的“格”是抽屉格，数量是真实库存，一格可以上万
+  // Drawers (Storage Drawers) are marked: their "slots" are drawer compartments, the counts are real stock, and one
+  // compartment can hold over ten thousand
   const drawers = c.kind === 'drawers' || c.kind === 'drawer_controller'
-  // ME 终端（Applied Energistics）：电缆某个面上的一个部件，列的是它那个网络里存着的东西，没有格子
+  // ME terminal (Applied Energistics): a part on one side of a cable that lists what is stored in its network and has
+  // no slots
   const terminal = c.kind === 'me_terminal'
   const kind = c.kind === 'drawers' ? ' [drawers]' : c.kind === 'drawer_controller' ? ' [drawer controller]' : c.kind === 'deep_storage' ? ' [bulk storage]' : terminal ? ` [ME terminal${c.side ? ` on the ${c.side} face` : ''}]` : c.kind === 'me_network' ? ' [ME network]' : c.kind ? ` [${c.kind}]` : ''
-  // GregTech 的机器：原料格、产物格分开数（整个物品栏的大小还算上了玩家不放东西的格子，说明不了能放几样料）
+  // GregTech machines: input and output slots are counted separately (the size of the whole inventory also counts
+  // slots the player doesn't put things in and doesn't tell how many ingredients fit)
   const ms = c.machineSlots
   const machineSlotText =
     ms === undefined
@@ -562,35 +614,39 @@ export function formatContainer(c: ContainerInfo, itemLimit: number): string {
   const slots = machineSlotText ?? (c.slots !== undefined ? ` ${c.usedSlots ?? '?'}/${c.slots} ${drawers ? 'drawer slots' : 'slots'} used` : '')
   const head = `${formatPos(c)} ${nameOf(c, { block: true }) ?? c.id} [${c.id}]${kind}${slots}`
   const notes: string[] = []
-  // 抽屉管理器自己不装东西：它管的东西用 list_drawers 看
+  // A drawer controller holds nothing itself: see what it manages with list_drawers
   if (c.kind === 'drawer_controller' && c.slaveOf) notes.push(`opens the drawers of the controller at ${formatPos(c.slaveOf)}; the library function list_drawers lists what they hold, given either position`)
   else if (c.kind === 'drawer_controller') notes.push(`manages ${c.drawers ?? '?'} drawer block(s); the library function list_drawers lists what they hold, given this position`)
-  // 桶、超级箱：只装一种东西，数量是真实存量（它的格子只露出输出格那一组）
+  // Barrels, super chests: they hold one kind of thing and the count is the real stock (their slots show only the
+  // output group)
   if (c.kind === 'deep_storage') notes.push(`holds one kind of item in bulk; real count${typeof c.capacity === 'number' ? `, room for ${c.capacity} in all` : ''}`)
-  // 末影箱、连起来的末影桶：几个是同一个箱子
+  // Ender chests, linked ender tanks: several of them are the same chest
   if (c.shared) notes.push(SHARED_NOTE)
   if (c.controller) notes.push(`managed by the drawer controller at ${formatPos(c.controller)}`)
   if (terminal && c.online !== false && !c.sameNetworkAs) notes.push(`what its ME network stores${typeof c.kinds === 'number' ? `, ${c.kinds} kind(s)` : ''}; real counts${(c.items ?? []).some((it) => it.own !== undefined && it.own < (it.count ?? 1)) ? '; part of it sits in the chests, drawers, barrels or other networks its storage buses read' : ''}`)
-  // 经接口读到的网络：终端不在这份答案里，从读它的那个网络的终端取
+  // A network read through an interface: its terminal isn't in this answer; take from the terminal of the network
+  // that reads it
   if (c.kind === 'me_network') notes.push(`ME network ${c.network ?? '?'}, reached through an interface by the network of the terminal at ${formatPos(c)}; withdraw there; what that network stores itself, real counts`)
-  // ME 存储总线对着它：它的东西在那个网络的终端里也看得到
+  // An ME storage bus faces it: its contents are also visible in that network's terminal
   if (c.dim !== undefined) notes.push(`in dimension ${c.dim}, reached by an ME network across worlds`)
   if (c.moreNetworks) notes.push(MORE_NETWORKS_NOTE)
   if (c.readBy && c.readBy.length > 0) notes.push(`an ME network's storage bus faces it (${c.readBy.join(', ')}), so its items also show in that network's terminals${c.outOfRange ? '; listed although out of range because a network listed here reaches it' : ''}`)
   if (ms !== undefined && typeof ms.circuit === 'number') notes.push(ms.circuit > 0 ? `programmed circuit ${ms.circuit} set (a setting of its own, not in a slot)` : 'no programmed circuit set')
   const auto = attachedText(c.attached)
   if (auto) notes.push(auto)
-  // 流体罐里现在有什么（机器的罐、储罐、超级缸）
+  // What the fluid tanks hold now (a machine's tanks, storage tanks, super tanks)
   const tanks = tanksText(c.tanks)
   if (tanks) notes.push(tanks)
   const note = notes.length > 0 ? ` (${notes.join('; ')})` : ''
-  // 各个面上的覆盖板各占一行：能装东西的写出装着什么（这些东西不在它自己的格子里）
+  // Covers on each side get a line each: those that hold things say what is in them (these aren't in its own slots)
   const covers = (c.covers ?? []).map((cover) => `\n  ${coverText(cover, Math.min(itemLimit, 12))}`).join('')
   if (c.kind === 'drawer_controller') return `${head}${note}${covers}`
-  // 黑着的终端什么都看不到；同一个网络的另一个终端已经把东西列出来了的，这里不再列（不是空的）
+  // A dark terminal shows nothing; when another terminal of the same network has already listed the contents, they
+  // aren't listed again here (it isn't empty)
   if (terminal && c.online === false) return `${head}${note}: dark (its network has no power or no channel for it): nothing can be seen or taken through it`
   if (terminal && c.sameNetworkAs) return `${head}${note}: the same ME network as the terminal at ${formatPos(c.sameNetworkAs)}; its contents are listed there`
-  // 没列出来的种数算在一起：这里只列前 itemLimit 种的，加上身体自己没给的（moreKinds）。怎么看全由调用的工具在结果里说
+  // Kinds that aren't listed are counted together: only the first itemLimit are listed here, plus those the body
+  // itself didn't give (moreKinds). How to see everything is for the calling tool to say in its result
   const merged = mergeItems(c.items ?? [])
   const hidden = Math.max(0, merged.length - itemLimit) + count(c.moreKinds)
   const listed = merged.slice(0, itemLimit).map(formatItem).join(', ')
@@ -599,7 +655,10 @@ export function formatContainer(c: ContainerInfo, itemLimit: number): string {
 
 const SEEN_KINDS: Record<string, string> = { container: 'container', drawers: 'drawers', deep_storage: 'bulk storage', drawer_controller: 'drawer controller', machine: 'machine', me_terminal: 'ME terminal' }
 
-/** 一个玩家站在哪、朝哪看、准星指着什么、面前有哪些容器（world.player）。给模型看的英文。 */
+/**
+ * Where a player stands, which way they face, what their crosshair points at and which containers are in front of
+ * them (world.player). English, for the model.
+ */
 export function formatPlayerView(name: string, view: PlayerView): string {
   const lines = [`${name} is in ${dimName(view.dim)} at ${formatPos(view.block ?? view.pos)}${view.facing ? `, facing ${view.facing}` : ''}.`]
   const seen = (b: NonNullable<PlayerView['lookingAt']>): string => {
@@ -639,16 +698,16 @@ export function formatEntities(entities: readonly EntityInfo[]): string {
   return [...players, ...rest, ...extra].join('; ')
 }
 
-// ── 地形扫描 ──
+// ── Terrain scan ──
 
 export const FULL_GRID_MAX = 24
 
 interface ScanSummary {
   width: number
   depth: number
-  histogram: [number, number][] // [y, 列数]，按 y 升序
-  topBlocks: [string, number][] // [方块 id, 列数]，按列数降序
-  liquidIds: Set<string> // topBlocks 里哪些是液体
+  histogram: [number, number][] // [y, number of columns], ascending by y
+  topBlocks: [string, number][] // [block id, number of columns], descending by number of columns
+  liquidIds: Set<string> // which of topBlocks are liquids
   minY: number
   maxY: number
   modeY: number
@@ -732,15 +791,16 @@ function cell(y: number): string {
   return y < 0 ? '--' : String(y)
 }
 
-/** 这一列的顶上是不是液体（要有 liquidPalette 才知道）。 */
+/** Whether the top of this column is a liquid (only known when there is a liquidPalette). */
 function isLiquidColumn(scan: ScanResult, zi: number, xi: number): boolean {
   const idx = scan.tops?.[zi]?.[xi]
   return typeof idx === 'number' && (scan.liquidPalette ?? []).includes(idx)
 }
 
 /**
- * 区域 ≤ 24×24 时给完整高度网格；更大时给降采样网格（每格是若干列的平均高度）。
- * 两种情况都带高度直方图。
+ * For an area ≤ 24×24 the complete height grid; for larger ones a downsampled grid (each cell is the average height
+ * of several columns).
+ * Both come with a height histogram.
  */
 export function formatScan(scan: ScanResult): string {
   const s = summarizeScan(scan)
@@ -782,7 +842,8 @@ export function formatScan(scan: ScanResult): string {
     }
   }
 
-  // 身体只给近地表的带数据方块（最低地表以下 6 格以内），矿洞深处的不在里面
+  // The body only gives blocks with data near the surface (within 6 blocks below the lowest ground); those deep in
+  // caves aren't included
   const tiles = scan.tileEntities ?? []
   if (tiles.length > 0) {
     const shown = tiles.slice(0, 24).map((t) => `${t.id} ${formatPos(t)}`)
@@ -794,7 +855,7 @@ export function formatScan(scan: ScanResult): string {
   return lines.join('\n')
 }
 
-/** look_around 用的一行地形摘要。 */
+/** A one-line terrain summary for look_around. */
 export function formatTerrainSummary(scan: ScanResult): string {
   const s = summarizeScan(scan)
   if (s.histogram.length === 0) return 'no terrain data'
@@ -813,17 +874,17 @@ export function formatTerrainSummary(scan: ScanResult): string {
   return parts.join('; ')
 }
 
-// ── 图纸 ──
+// ── Blueprints ──
 
-/** blueprint.check 的结果里每张表最多给模型看这么多种（身体最多给 30 种）。 */
+/** At most this many kinds per table of a blueprint.check result are shown to the model (the body gives at most 30). */
 export const BLUEPRINT_MATERIALS_SHOWN = 30
 export const BLUEPRINT_KINDS_SHOWN = 15
-/** 层的概况最多列这么多行（相邻且数字相同的层合成一行）。 */
+/** The layer overview lists at most this many rows (adjacent layers with the same numbers are merged into one row). */
 export const BLUEPRINT_LAYER_ROWS_SHOWN = 24
-/** 任务失败时的缺料清单身体不设上限，这里最多列这么多种。 */
+/** The body puts no limit on the list of missing materials when a task fails; at most this many are listed here. */
 export const BLUEPRINT_MISSING_SHOWN = 12
 
-/** 任务结果、错误详情里的一张表：只留带 id 的对象。 */
+/** A table in a task result or error detail: keeps only objects with an id. */
 function kindList(v: unknown): Record<string, unknown>[] {
   return Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => isRecord(x) && typeof x.id === 'string') : []
 }
@@ -832,14 +893,14 @@ function count(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0
 }
 
-/** 一种方块：数量× id 或 id/meta，带显示名。 */
+/** A kind of block: count× id or id/meta, with the display name. */
 function kindText(n: unknown, b: { id?: unknown; meta?: unknown; name?: unknown }): string {
   const m: MergedItem = { id: String(b.id), meta: count(b.meta), count: count(n) }
   if (typeof b.name === 'string') m.name = b.name
   return formatItem(m)
 }
 
-/** 一张表最多列 limit 项，多出来的说明还有几种、共多少个。 */
+/** Lists at most limit entries of a table, and says how many more kinds there are and how many blocks in total. */
 function capKinds<T>(items: readonly T[], limit: number, line: (item: T) => string, amount: (item: T) => number): string[] {
   const out = items.slice(0, limit).map(line)
   if (items.length > limit) {
@@ -850,7 +911,8 @@ function capKinds<T>(items: readonly T[], limit: number, line: (item: T) => stri
 }
 
 function materialText(m: BlueprintMaterial | Record<string, unknown>): string {
-  // 放它用的是另一种物品（朝南的楼梯是普通的楼梯物品，上半砖是普通的台阶物品）：取的、数的都是那一种
+  // Placing it uses a different item (a stair facing south is the ordinary stair item, an upper slab the ordinary
+  // slab item): that is the one fetched and counted
   const item = isRecord(m.item) && typeof m.item.id === 'string' ? ` (placed with [${itemKey({ id: m.item.id, meta: typeof m.item.meta === 'number' ? m.item.meta : 0 })}])` : ''
   return `${kindText(m.need, m)}${item}${typeof m.have === 'number' ? ` (you carry ${m.have})` : ''}`
 }
@@ -859,7 +921,10 @@ function byHandText(b: BlueprintByHand | Record<string, unknown>): string {
   return `${kindText(b.count, b)}${typeof b.why === 'string' && b.why.length > 0 ? ` (${b.why})` : ''}`
 }
 
-/** 挡路或多出来的一种方块：是不是天然地形、按现在的 clear 会挖掉多少、多少个带数据谁也不动。 */
+/**
+ * A kind of block that is in the way or extra: whether it is natural terrain, how many would be dug with the current
+ * clear, and how many have data and are never touched.
+ */
 function obstacleText(o: BlueprintObstacle | Record<string, unknown>): string {
   const notes: string[] = [o.natural === true ? 'natural terrain' : 'not natural terrain']
   if (typeof o.removable === 'number') notes.push(`clear digs ${o.removable}`)
@@ -882,7 +947,10 @@ export function formatBlueprintList(list: readonly BlueprintEntry[], folder: str
   return `${list.length} blueprint(s) on the server. Sizes are x × y (height) × z, counted from the lowest corner:\n${lines.join('\n')}`
 }
 
-/** 层的概况：只列还有活要干的层，相邻且数字相同的合成一行。 */
+/**
+ * Layer overview: lists only the layers that still have work to do; adjacent ones with the same numbers are merged
+ * into one row.
+ */
 function layerLines(layers: readonly number[][]): string[] {
   const rows = layers.filter((r) => Array.isArray(r) && r.length >= 6)
   const open = rows.filter((r) => r[1]! - r[2]! > 0 || r[5]! > 0)
@@ -905,8 +973,9 @@ function layerLines(layers: readonly number[][]): string[] {
 }
 
 /**
- * blueprint.check 的结果排成短文本：各项计数、要放的材料、得由人放的、挡路的和多出来的、还有活要干的层。
- * clearGiven：这次检查有没有给 clear（不给就一块都不挖，要说清楚）。
+ * Lays out a blueprint.check result as short text: the counts, materials to place, those a person has to place, what
+ * is in the way or extra, and the layers that still have work to do.
+ * clearGiven: whether this check was given clear (without it nothing is dug, which has to be said clearly).
  */
 export function formatBlueprintCheck(c: BlueprintCheck, opts: { clearGiven: boolean }): string {
   const lines: string[] = []
@@ -972,7 +1041,7 @@ export function formatBlueprintCheck(c: BlueprintCheck, opts: { clearGiven: bool
     lines.push('Standing where the blueprint is empty (extraBlocks):')
     for (const l of capKinds(extraBlocks, BLUEPRINT_KINDS_SHOWN, obstacleText, (o) => count(o.count))) lines.push(`- ${l}`)
   }
-  // 会被挖掉、又不是天然地形的：可能是别人盖的东西，单独点出来
+  // What would be dug and isn't natural terrain: it may have been built by someone, so it is pointed out separately
   const built = [...blockedBy, ...extraBlocks].filter((o) => o.natural !== true && count(o.removable) > 0)
   if (built.length > 0) {
     lines.push(
@@ -987,8 +1056,11 @@ export function formatBlueprintCheck(c: BlueprintCheck, opts: { clearGiven: bool
   return lines.join('\n')
 }
 
-/** 身体报的“这次对地形做了什么”：垫的方块、路上挖掉的、没拆掉的垫脚、卸货卸下的东西。 */
-/** 结果里自己排了垫脚和路上挖的任务。 */
+/**
+ * "What was done to the terrain this time" as the body reports it: blocks pillared up, dug on the way, scaffolding
+ * not taken down, things unloaded.
+ */
+/** Tasks whose own result lays out the scaffolding and what was dug on the way. */
 const TERRAIN_OWN_TYPES = new Set(['blueprint', 'place', 'fill', 'flatten', 'dig', 'clear', 'goto', 'goto_player', 'follow'])
 
 const TERRAIN_KEYS = [
@@ -1028,8 +1100,10 @@ const BLUEPRINT_RESULT_KEYS = new Set([
 ])
 
 /**
- * blueprint 任务的结果排成几行短文本（字段名照协议）：挖了放了多少、跳过了什么、
- * now（此刻世界和图纸的对比）、还缺的材料、得由人放的、还挡着的。
+ * Lays out a blueprint task's result as a few lines of short text (field names follow the protocol): how much was dug
+ * and placed, what was skipped,
+ * now (the world compared with the blueprint at this moment), materials still missing, those a person has to place,
+ * and what is still in the way.
  */
 export function blueprintResultLines(result: Record<string, unknown>): string[] {
   const lines: string[] = []
@@ -1058,15 +1132,16 @@ export function blueprintResultLines(result: Record<string, unknown>): string[] 
   if (blockedBy.length > 0) lines.push(`blockedBy (still in the way): ${blockedBy.map(obstacleText).join(', ')}`)
   const extraBlocks = kindList(result.extraBlocks)
   if (extraBlocks.length > 0) lines.push(`extraBlocks (still where the blueprint is empty): ${extraBlocks.map(obstacleText).join(', ')}`)
-  // 协议以后加的字段不能悄悄丢掉
+  // Fields the protocol adds later must not be dropped silently
   const rest = Object.fromEntries(Object.entries(result).filter(([k]) => !BLUEPRINT_RESULT_KEYS.has(k)))
   if (Object.keys(rest).length > 0) lines.push(`other: ${compactJson(rest, 300)}`)
   return lines
 }
 
 /**
- * 放方块的任务（place、fill、flatten、照图纸建）实际用的是哪几种物品：同一个 id 的不同 meta 是不同的方块，
- * 放混了一眼看得出来。身体给的 placedItems 没有就是空的。
+ * Which items a task that places blocks (place, fill, flatten, building from a blueprint) actually used: different
+ * metas of one id are different blocks,
+ * so a mix-up is visible at a glance. Empty when the body gave no placedItems.
  */
 function placedFromText(placedItems: unknown): string {
   const kinds = kindList(placedItems)
@@ -1076,8 +1151,10 @@ function placedFromText(placedItems: unknown): string {
 const pointText = (e: Record<string, unknown>): string => `(${String(e.x)},${String(e.y)},${String(e.z)})`
 
 /**
- * 区域任务跳过的格子：每种原因一行，几格、举几个坐标。原因可能是一整句话（要朝某个方向放的格子写着缺什么），
- * 放在 JSON 里会被截断，所以单独成行；例子里的原因和那一行重复，只写坐标。
+ * Cells an area task skipped: one line per reason, with how many cells and a few example coordinates. A reason can be
+ * a whole sentence (for cells that need a certain facing it says what is missing)
+ * and would be cut inside JSON, so each gets its own line; the reason in the examples repeats that line, so only the
+ * coordinates are written.
  */
 function skippedLines(result: Record<string, unknown>): string[] {
   const skipped = isRecord(result.skipped) ? result.skipped : undefined
@@ -1094,7 +1171,7 @@ function skippedLines(result: Record<string, unknown>): string[] {
   return lines
 }
 
-/** 放下去了、但朝向（meta）和要的不一样的格子。 */
+/** Cells that were placed but came out with a different facing (meta) than wanted. */
 function cameOutLines(result: Record<string, unknown>): string[] {
   const n = count(result.cameOutDifferent)
   if (n === 0) return []
@@ -1104,8 +1181,10 @@ function cameOutLines(result: Record<string, unknown>): string[] {
 }
 
 /**
- * 区域任务的结果：挖了放了多少等照旧是紧凑 JSON；放了哪几种、跳过了什么（按原因）、哪些放出来朝向不对、垫脚和路上挖的、卸了什么，
- * 各自成行（坐标和整句的原因不能被截断）。
+ * The result of an area task: how much was dug and placed and so on stays compact JSON; which kinds were placed, what
+ * was skipped (by reason), which came out facing the wrong way, scaffolding and what was dug on the way, and what was
+ * unloaded
+ * each get a line of their own (coordinates and reasons in whole sentences must not be cut).
  */
 export function areaResultLines(result: Record<string, unknown>): string[] {
   const { placedItems, skipped, skippedExamples, cameOutDifferent, cameOutExamples, remainingDrops, collectionProblem, ...rest } = result
@@ -1115,7 +1194,10 @@ export function areaResultLines(result: Record<string, unknown>): string[] {
 }
 
 
-/** 捡不到的物品逐堆列全：实际位置和整句原因不能被紧凑 JSON 截掉。地形改动由 taskLines 的通用分支追加。 */
+/**
+ * Lists every pile of items that couldn't be picked up: actual positions and reasons in whole sentences must not be
+ * cut by compact JSON. Terrain changes are appended by the general branch of taskLines.
+ */
 function collectResultLines(result: Record<string, unknown>): string[] {
   const rest = { ...result }
   const head: string[] = []
@@ -1183,7 +1265,8 @@ export function terrainLines(result: Record<string, unknown>): string[] {
     const all = result.climbingBlocks.filter(isRecord)
     const total = all.length + count(result.climbingBlocksNotListed)
     const standing = typeof result.climbingBlocksStanding === 'number' ? result.climbingBlocksStanding : all.filter((c) => c.standing === true).length
-    // 每一块：还在、这个任务自己拆了（taken down）、不在了又不是它拆的（gone）
+    // Each block: still there, taken down by this task itself (taken down), or gone without the task having taken it
+    // down (gone)
     const state = (c: Record<string, unknown>): string => (c.standing === true ? '' : c.takenDown === true ? ' (taken down)' : ' (gone)')
     let s = `climbing blocks put down on the way: ${total}, still standing ${standing}: ${cellsText(all, (c) => `${cellText(c)} ${String(c.id)}${state(c)}`)}`
     if (count(result.climbingBlocksNotListed) > 0) s += `; ${count(result.climbingBlocksNotListed)} more not listed`
@@ -1210,7 +1293,10 @@ export function terrainLines(result: Record<string, unknown>): string[] {
   return lines
 }
 
-/** 走路类任务的结果：在哪、和要的高度差几格，再加路上对地形做了什么。 */
+/**
+ * The result of a walking task: where it is, how many blocks off the wanted height, plus what was done to the terrain
+ * on the way.
+ */
 export function moveResultLines(result: Record<string, unknown>): string[] {
   const block = result.block as { x: number; y: number; z: number }
   let head = `at ${formatPos(block)}`
@@ -1220,7 +1306,7 @@ export function moveResultLines(result: Record<string, unknown>): string[] {
   return [head, ...terrainLines(result), ...(Object.keys(rest).length > 0 ? [`other: ${compactJson(rest, 300)}`] : [])]
 }
 
-/** blueprint 任务失败时的 detail：missing 是每种材料缺多少。 */
+/** detail of a failed blueprint task: missing is how many of each material are lacking. */
 export function blueprintErrorLines(detail: Record<string, unknown>): string[] {
   const lines: string[] = []
   const { missing, supplyProblem, ...rest } = detail
@@ -1238,14 +1324,20 @@ export function blueprintErrorLines(detail: Record<string, unknown>): string[] {
   return lines
 }
 
-// ── 物品、配方、库存 ──
+// ── Items, recipes, stock ──
 
-/** id/meta 的写法；meta 缺省（任何变体都行）时写明 any meta，免得和 meta 0 混在一起。 */
+/**
+ * How id/meta is written; when meta is absent (any variant will do) it says any meta, so it isn't confused with meta
+ * 0.
+ */
 function idText(x: { id?: unknown; meta?: unknown }): string {
   return typeof x.meta === 'number' ? itemKey({ id: String(x.id), meta: x.meta }) : `${String(x.id)} (any meta)`
 }
 
-/** 名字加引号（前面带一个空格）；没有名字就是空的。给的是带 id 的东西时用 nameOf（有中文名用中文名），只给了名字就用它。 */
+/**
+ * A name in quotes (with a space before it); empty when there is no name. For things with an id nameOf is used (the
+ * display name if there is one); when only a name is given, that is used.
+ */
 function quoted(x: unknown, opts: { block?: boolean } = {}): string {
   const shown = typeof x === 'string' ? displayName(x) : isRecord(x) ? nameOf(x, opts) : undefined
   return shown ? ` "${shown}"` : ''
@@ -1253,7 +1345,7 @@ function quoted(x: unknown, opts: { block?: boolean } = {}): string {
 
 export function formatItemSearch(query: string, hits: readonly ItemSearchHit[]): string {
   if (hits.length === 0) {
-    // 服务器上的显示名是英文的：中文名搜不到，要模型自己译成英文
+    // Display names on the server are English: a Chinese name finds nothing, and the model has to translate it itself
     const english = /^[\x20-\x7e]*$/.test(query) ? '' : ' Item names on this server are in English: translate the name and search for that.'
     return `No item has all the words of "${query}" in its name or id.${english} Try fewer or other words (one distinctive word often works).`
   }
@@ -1269,14 +1361,18 @@ export function formatItemSearch(query: string, hits: readonly ItemSearchHit[]):
   return `${hits.length} item(s) match "${query}", best match first (written as id or id/meta):\n${lines.join('\n')}`
 }
 
-/** 配方里的一样原料：要几个、是确定的物品还是“任何 xxx”（矿辞名）、是不是只磨损不消耗的工具、身上已有几个。 */
+/**
+ * An ingredient of a recipe: how many, whether it is one definite item or "any xxx" (an ore dictionary name), whether
+ * it is a tool that only wears and isn't consumed, how many are already carried.
+ */
 export function ingredientText(ing: RecipeIngredient | Record<string, unknown>): string {
   const n = count(ing.count)
   let s: string
   if (typeof ing.id === 'string') {
     s = `${n}× ${idText(ing)}${quoted(ing)}`
   } else {
-    // 矿辞（或一组可以互相替换的物品）：name 是 “Steel Screw (any screwSteel)” 这样的，去掉后缀就是 example 的名字
+    // Ore dictionary (or a group of interchangeable items): name is like "Steel Screw (any screwSteel)", and without
+    // the suffix it is example's name
     const example = isRecord(ing.example) ? ing.example : undefined
     const exampleName = typeof ing.name === 'string' ? ing.name.replace(/ \((any [^()]*)\)$| or similar$/, '') : undefined
     const eg = example ? `${idText(example)}${quoted(exampleName)}` : quoted(exampleName).trim()
@@ -1309,8 +1405,9 @@ function machineRecipeText(r: MachineRecipe): string {
 }
 
 /**
- * recipe.find 的结果排成短文本：合成台配方（每样原料一行）、机器配方（一条一行）、每种机器有几条（一行）、熔炉。
- * machineFilter：这次查询有没有指定只看某种机器。
+ * Lays out a recipe.find result as short text: crafting table recipes (a line per ingredient), machine recipes (a
+ * line each), how many recipes each machine has (one line), furnace.
+ * machineFilter: whether this query asked for only one machine.
  */
 export function formatRecipes(r: RecipeFindResult, opts: { machineFilter?: string } = {}): string {
   const item = r.item ?? { id: '?' }
@@ -1364,9 +1461,12 @@ export function formatRecipes(r: RecipeFindResult, opts: { machineFilter?: strin
   return lines.join('\n')
 }
 
-/** world.stock 的结果：每样东西一共多少、在哪几处（坐标、容器名、是不是抽屉、数量、具体是哪种物品）。 */
+/**
+ * The world.stock result: how many of each thing in total and in which places (coordinates, container name, whether
+ * it is a drawer, count, exactly which item).
+ */
 export function formatStock(res: StockResult, radius: number, from: { of: string; hint: string; looked?: string } = { of: 'you', hint: '' }): string {
-  // 切成几块查的：查了哪几块、花了多久
+  // Queried in pieces: which pieces were queried and how long it took
   const looked = from.looked ? ` (${from.looked})` : ''
   const containers = count(res.containersLookedInto)
   const items = res.items ?? []
@@ -1378,7 +1478,8 @@ export function formatStock(res: StockResult, radius: number, from: { of: string
   ]
   let inCover = false
   for (const it of items) {
-    // 点名了 meta 的带上名字（不限 meta 的不带：那会是 meta 0 的名字，具体是哪几种下面每一处都写着）
+    // Those named with a meta get the name (those with any meta don't: it would be meta 0's name, and each place
+    // below says exactly which kinds they are)
     const what = typeof it.ore === 'string' ? `any ${it.ore} (ore name)` : `${idText(it)}${typeof it.meta === 'number' ? quoted(it) : ''}`
     if (count(it.total) === 0) {
       lines.push(`- ${what}: none in storage here`)
@@ -1388,15 +1489,16 @@ export function formatStock(res: StockResult, radius: number, from: { of: string
     for (const p of it.places ?? []) {
       const exact = (p.items ?? []).map((x) => kindText(x.count, x)).join(', ')
       if (p.kind === 'cover') {
-        // 在覆盖板里：不在那个方块自己的格子里，要点那个面、蹲着打开覆盖板的界面才拿得到
+        // In a cover: not in the block's own slots; it can only be reached by clicking that side while sneaking to
+        // open the cover's GUI
         inCover = true
         const side = p.side ?? '?'
         lines.push(`  - ${formatPos(p)} ${nameOf({ name: p.container }) ?? 'block'}, in the cover "${nameOf({ name: p.cover }) ?? 'cover'}" on its ${side} face: ${p.count}${exact ? ` (${exact})` : ''} — container {x: ${p.x}, y: ${p.y}, z: ${p.z}, side: "${side}", sneak: true}`)
         continue
       }
-      // 在 ME 网络里：从那个终端取，container 就是终端的位置
+      // In an ME network: take it from that terminal; container is the terminal's position
       const kind = p.kind === 'me_terminal' ? (p.through ? ` [ME network ${p.network ?? '?'}, through this terminal]` : ' [ME network, through this terminal]') : p.kind === 'deep_storage' ? ' [bulk storage]' : p.kind ? ` [${p.kind}]` : ''
-      // ME 存储总线对着它：从那个网络的终端也取得出来
+      // An ME storage bus faces it: it can also be taken from that network's terminal
       const read = `${p.moreNetworks ? ` (${MORE_NETWORKS_NOTE})` : ''}${p.dim !== undefined ? ` (in dimension ${p.dim})` : ''}${p.readBy && p.readBy.length > 0 ? ` (an ME storage bus of ${p.readBy.join(', ')} faces it: also in that network's terminals)` : ''}`
       lines.push(`  - ${formatPos(p)} ${nameOf({ name: p.container }) ?? 'container'}${kind}: ${p.count}${exact ? ` (${exact})` : ''}${read}`)
     }
@@ -1406,7 +1508,10 @@ export function formatStock(res: StockResult, radius: number, from: { of: string
   return lines.join('\n')
 }
 
-/** craft 任务以 no_material 失败时的 detail：missing 是每样原料还差多少（格式同配方里的原料）。 */
+/**
+ * detail of a craft task that failed with no_material: missing is how many of each ingredient are lacking (in the
+ * same format as ingredients in recipes).
+ */
 export function craftErrorLines(detail: Record<string, unknown>): string[] {
   const lines: string[] = []
   const { missing, ...rest } = detail
@@ -1417,7 +1522,7 @@ export function craftErrorLines(detail: Record<string, unknown>): string[] {
   return lines
 }
 
-/** craft 任务的结果：多出来几个什么、背包还剩几格。 */
+/** The result of a craft task: how many more of what, and how many inventory slots are free. */
 export function craftResultLines(result: Record<string, unknown>): string[] {
   const { crafted, item, rounds, requestedRounds, freeSlots, ...rest } = result
   let line = `crafted ${isRecord(item) ? kindText(crafted, item) : String(crafted)}`
@@ -1428,8 +1533,10 @@ export function craftResultLines(result: Record<string, unknown>): string[] {
 }
 
 /**
- * use 任务的结果：右键用了一件东西以后看得见的变化（背包里多了少了什么、是否打开了界面、血量和饱食度）。
- * 做了什么由那件物品自己决定，身体只报这些痕迹；什么都没变时明说，免得模型以为用成了。
+ * The result of a use task: the visible changes after right-clicking with something (what the inventory gained and
+ * lost, whether a GUI opened, health and food).
+ * What it did is up to that item, and the body only reports these traces; when nothing changed it says so plainly, so
+ * the model doesn't believe it worked.
  */
 export function useResultLines(result: Record<string, unknown>, params?: Record<string, unknown>): string[] {
   if (params?.entity !== undefined || result.entityBefore !== undefined) {
@@ -1443,20 +1550,23 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
   }
   const { used, gained, lost, openedScreen, health, food, freeSlots, clicks, side, left, blockBefore, blockNow, dataChanged, dataChangedMore, dataMovingLeftOut, placeCell, notPlaced, lookedAt, liquid, crosshair, crosshairNone, fluidContainer, alsoInAir, looking, lookingAtNothing, faceUnseen, ...rest } = result
   const item = isRecord(params?.item) ? params.item : undefined
-  // 没指定 meta 时不按 id + meta 查名字（那会拿到 meta 0 的名字）：只拿服务器给的名字在这个 id 下对
+  // Without a given meta, don't look the name up by id + meta (that would give meta 0's name): only match the
+  // server's name under this id
   const what = nameOf({ id: item?.id, meta: item?.meta, name: used }, { block: typeof item?.meta !== 'number' }) ?? (typeof item?.id === 'string' ? idText(item) : 'the item')
   const got = kindList(gained)
   const gone = kindList(lost)
   const list = (items: Record<string, unknown>[]): string => (items.length > 0 ? items.map((x) => kindText(x.count, x)).join(', ') : 'nothing')
-  // 空手点方块时没有“用了什么”；对着方块点的写明点了几下、点的哪个面
+  // When a block was clicked with an empty hand there is no "what was used"; when a block was clicked, state how many
+  // clicks and on which side
   const button = left === true ? 'left-clicked' : 'right-clicked'
   const parts = [clicks === 0 ? `no click was made${params?.left === true ? ' (left click requested)' : ''}` : item === undefined && params?.on !== undefined ? `${button} with an empty hand` : left === true ? `left-clicked holding "${what}"` : `used "${what}"`]
   // A missing result flag says nothing about server version, especially when preparation failed before clicking.
   if (params?.left === true && left !== true && clicks !== 0) parts.push(left === false ? 'the body reported a RIGHT click although a left click was requested' : 'the body did not report which mouse button was used')
   if (typeof clicks === 'number' && (clicks !== 1 || typeof side === 'string')) parts.push(`${clicks} click(s)${typeof side === 'string' ? ` on the ${side} face` : ''}`)
-  // 找不到看得见那个面的地方：点击隔着挡在前面的东西也到了，东西自己沿视线做的事碰到的是挡着的东西
+  // No place was found from which that side is visible: the click got there through what is in front, and what the
+  // item does along the line of sight hit the thing in the way
   if (faceUnseen === true) parts.push('you found nowhere to stand with that face in sight, so you clicked it from within reach through what is in front of it (the server takes such a click; what an item does along your look, such as a bucket pouring, meets what is in front)')
-  // 点的那一格点之前、现在是什么：方块变了、被带走了，在这里看得出
+  // What the clicked block was before the click and is now: that it changed or was taken shows here
   const block = (v: unknown): string => {
     const m = typeof v === 'string' ? /^(.+)\/(\d+)$/.exec(v) : null
     if (!m) return String(v)
@@ -1464,7 +1574,8 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
     return `${name ? `${name} ` : ''}[${m[1]}/${m[2]}]`
   }
   const hitText = (h: Record<string, unknown>): string => `${block(h.block)} at (${String(h.x)},${String(h.y)},${String(h.z)}), its ${String(h.side)} face`
-  // 对着液体：没有哪一下点击能瞄准液体，玩家是看着它右键；准星落在它后面、下面的实心方块上（或者够得着的地方什么都没有）
+  // Aimed at a liquid: no click can target a liquid, and a player looks at it and right-clicks; the crosshair lands
+  // on the solid block behind or below it (or on nothing within reach)
   if (typeof lookedAt === 'string') {
     const l = isRecord(liquid) ? liquid : {}
     const what = typeof l.name === 'string' ? l.name : 'liquid'
@@ -1473,7 +1584,8 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
     if (isRecord(crosshair)) parts.push(`the click went to the block under the crosshair, ${hitText(crosshair)}`)
     else if (crosshairNone === true) parts.push('nothing solid was under the crosshair within reach, so the item was only used in the air')
   }
-  // 点方块没起任何作用时，玩家的游戏会再对着视线方向用一次手里的东西（桶装水、倒水、吃东西都是这一下）
+  // When clicking a block did nothing, a player's game uses the held item once more along the line of sight (filling
+  // a bucket, emptying it and eating are this use)
   if (typeof alsoInAir === 'number' && alsoInAir > 0) {
     const met = isRecord(looking) ? `its look met ${hitText(looking)}` : lookingAtNothing === true ? 'its look met nothing within reach' : ''
     const after = crosshairNone === true ? 'the item was used in the air' : 'the click on the block came to nothing, so the item was also used in the air along your look, as a player\'s game does'
@@ -1483,7 +1595,8 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
   if (typeof blockBefore === 'string' && typeof blockNow === 'string') {
     parts.push(blockChanged ? `the block there was ${block(blockBefore)}, now ${block(blockNow)}` : `the block there is still ${block(blockNow)}`)
   }
-  // 手里的方块放进的是点的那个面外面的一格（点的是草、薄雪这类一碰就让开的东西时是它自己那一格）：那一格点之前、现在是什么
+  // The held block goes into the cell outside the clicked side (or into the clicked cell itself when that is
+  // something that gives way, such as grass or thin snow): what that cell was before the click and is now
   let placeChanged = false
   if (isRecord(placeCell) && typeof placeCell.before === 'string' && typeof placeCell.now === 'string') {
     const at = `(${String(placeCell.x)},${String(placeCell.y)},${String(placeCell.z)})`
@@ -1492,7 +1605,8 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
     parts.push(placeChanged ? `${where} was ${block(placeCell.before)}, now ${block(placeCell.now)}` : `${where} is still ${block(placeCell.now)}`)
   }
   if (typeof notPlaced === 'string') parts.push(`the block in your hand did not go in: ${notPlaced}`)
-  // 点的那个方块自己存的数据（朝向、覆盖板、设置）哪些值变了；点之前就在自己变的（进度、电量）身体已经去掉了
+  // Which values of the data the clicked block stores itself (facing, covers, settings) changed; the body has already
+  // removed those that were changing on their own before the click (progress, charge)
   const dataMoved = Array.isArray(dataChanged) && dataChanged.length > 0
   if (Array.isArray(dataChanged)) {
     const changes = dataChanged.filter(isRecord).map((c) => `${String(c.key)} ${c.was === undefined ? '(none)' : String(c.was)} → ${c.now === undefined ? '(gone)' : String(c.now)}`)
@@ -1501,7 +1615,8 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
     parts.push(changes.length > 0 ? `its saved data changed: ${changes.join(', ')}${more}${moving}` : `its saved data did not change${moving}`)
   }
   parts.push(`gained: ${list(got)}`, `lost: ${list(gone)}`)
-  // 对着液体用了、背包没变：游戏的流体登记里这件东西装这种液体是什么样（一个空桶装了水是水桶），照实说
+  // Used on a liquid and the inventory didn't change: say truthfully what this item looks like filled with this
+  // liquid in the game's fluid registry (an empty bucket filled with water is a water bucket)
   if (got.length === 0 && gone.length === 0 && isRecord(fluidContainer)) {
     const filled = isRecord(fluidContainer.filledIs) ? fluidContainer.filledIs : undefined
     if (filled) parts.push(`the fluid registry lists ${kindText(1, filled)} as its filled form; that registry does not say which player action fills it; nothing was taken this time`)
@@ -1520,7 +1635,7 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
 
 export const HOLD_TRACK_SHOWN = 12
 
-/** 为什么松的手（hold 任务结果的 stopped）。 */
+/** Why the keys were released (stopped in a hold task's result). */
 const HOLD_STOPS: Record<string, string> = {
   ticks: 'the time was up',
   y: 'your feet reached the height given',
@@ -1529,8 +1644,9 @@ const HOLD_STOPS: Record<string, string> = {
 }
 
 /**
- * hold 任务的结果：按了哪几个键、多久、为什么松手，现在在哪、离地多高、怎么在动，路上的几个点，穿着的东西的罐。
- * 做了什么由世界和身上穿的东西决定，这里只报看得见的。
+ * The result of a hold task: which keys were held, for how long, why they were released, where it is now, how high
+ * above the ground, how it is moving, a few points on the way, and the tanks of what it wears.
+ * What it did is decided by the world and by what it wears; only what is visible is reported here.
  */
 export function holdResultLines(result: Record<string, unknown>, params?: Record<string, unknown>): string[] {
   const keys = ['jump', 'sneak'].filter((k) => params?.[k] === true)
@@ -1555,18 +1671,21 @@ export function holdResultLines(result: Record<string, unknown>, params?: Record
   return lines
 }
 
-// ── 任务书 ──
+// ── Quest book ──
 
 export const QUEST_LINES_SHOWN = 120
 
-/** 任务要的或奖励的一样物品。任务书里存的不一定齐全：id、meta、名字都可能缺。 */
+/**
+ * An item a quest asks for or gives as a reward. What the quest book stores isn't always complete: id, meta and name
+ * can each be missing.
+ */
 export function questItemText(i: QuestItem): string {
   const n = count(i.count) || 1
   const what = typeof i.id === 'string' ? `${idText(i)}${quoted(i)}` : quoted(i.name).trim() || 'an unknown item'
   return `${n}× ${what}${typeof i.ore === 'string' && i.ore.length > 0 ? ` (or any ${i.ore})` : ''}`
 }
 
-/** 章节列表：每章总数；给了玩家时还有已完成的和现在能做的。 */
+/** Chapter list: the total of each chapter; with a player given, also those completed and those available now. */
 export function formatQuestLines(res: { lines?: QuestLine[]; quests?: number }, player: string | undefined): string {
   const lines = res.lines ?? []
   if (lines.length === 0) return 'The quest book has no chapters.'
@@ -1581,7 +1700,7 @@ export function formatQuestLines(res: { lines?: QuestLine[]; quests?: number }, 
   return `${head}\n${rows.join('\n')}`
 }
 
-/** 搜索结果：id、标题、章节、状态。 */
+/** Search results: id, title, chapter, state. */
 export function formatQuestSearch(
   res: { quests?: QuestHit[]; total?: number },
   asked: { query?: string; line?: string; state?: string; player?: string },
@@ -1593,7 +1712,8 @@ export function formatQuestSearch(
   if (asked.query) filters.push(`words "${asked.query}"`)
   const what = `${filters.length > 0 ? ` (${filters.join('; ')})` : ''}${asked.player ? ` for ${asked.player}` : ''}`
   if (quests.length === 0) {
-    // 这个函数只在本地没有任务书资料、搜索落到服务器上时用：服务器那本是英文的
+    // This function is only used when there is no local quest book data and the search goes to the server, whose book
+    // is English
     const english = /^[\x20-\x7e]*$/.test(`${asked.query ?? ''}${asked.line ?? ''}`)
       ? ''
       : " The local quest book data is not loaded, so this search ran on the game server, whose quest book is in English: search with English words."
@@ -1608,7 +1728,10 @@ export function formatQuestSearch(
   return `${head} (id "title" [chapter]: state)\n${rows.join('\n')}`
 }
 
-/** 一个任务的详情：说明、前置（完成没）、每个子任务要什么（完成没、物品是否被收走）、奖励。 */
+/**
+ * A quest's details: description, prerequisites (completed or not), what each task asks for (completed or not,
+ * whether the items are taken), rewards.
+ */
 export function formatQuest(q: QuestDetail, player: string | undefined): string {
   const lines: string[] = []
   let head = `Quest ${q.id} "${q.name}"${q.line ? `, chapter "${q.line}"` : ''}.`
@@ -1666,17 +1789,21 @@ export function formatQuest(q: QuestDetail, player: string | undefined): string 
   return lines.join('\n')
 }
 
-// ── 机器 ──
+// ── Machines ──
 
-/** 配方页的编号 → 页名（配方册里的中文名）。 */
+/** Number of a recipe page → its name (as the recipe book has it). */
 export type WayName = (key: string) => string | undefined
 
-/** 一台机器现在的状态：等级、有没有电、是不是正在忙、是不是被关掉了；多方块还有结构完不完整、炉温。 */
+/**
+ * A machine's current state: tier, whether it has power, whether it is busy, whether it was switched off; for
+ * multiblocks also whether the structure is complete, and the furnace heat.
+ */
 function machineStateText(m: MachineInfo | Record<string, unknown>, wayName?: WayName): string {
   if (m.unreadable === true) return 'its state cannot be read'
   const parts: string[] = []
   if (m.kind === 'multiblock') parts.push(m.formed === false ? 'multiblock, STRUCTURE NOT COMPLETE (cannot be used)' : 'multiblock, formed')
-  // 跑哪种配方：配方册里那一页的名字（find_recipes 里的 way 就是它），没有配方册时是身体给的英文
+  // Which kind of recipe it runs: the name of that page in the recipe book (find_recipes' way is exactly that), or
+  // the body's English when there is no recipe book
   const way = typeof m.recipeKey === 'string' ? wayName?.(m.recipeKey) : undefined
   if (way !== undefined) parts.push(`runs "${way}" recipes`)
   else if (typeof m.recipes === 'string') parts.push(`runs ${m.recipes} recipes`)
@@ -1684,7 +1811,7 @@ function machineStateText(m: MachineInfo | Record<string, unknown>, wayName?: Wa
   if (typeof m.heat === 'number') parts.push(`coil heat ${m.heat} K`)
   if (typeof m.inputSlots === 'number') parts.push(`${m.inputSlots} input slot(s)${typeof m.outputSlots === 'number' ? `, ${m.outputSlots} output slot(s)` : ''}`)
   if (typeof m.circuit === 'number') parts.push(`programmed circuit ${m.circuit} set${typeof m.inputSlots === 'number' ? ' (a setting of its own, not in an input slot)' : ''}`)
-  // 蒸汽机器不烧电：0 EU 不是“没电”（它有没有蒸汽身体读不出来）
+  // Steam machines don't use power: 0 EU doesn't mean "no power" (the body can't read whether it has steam)
   const steam = m.steam === true || /\bSteam\b/.test(typeof m.name === 'string' ? m.name : '')
   if (steam) parts.push('steam-powered (whether it has steam cannot be read)')
   else if (typeof m.storedEU === 'number') parts.push(m.storedEU > 0 ? `has power (${m.storedEU} EU stored)` : 'NO POWER (0 EU stored)')
@@ -1701,8 +1828,10 @@ function machineStateText(m: MachineInfo | Record<string, unknown>, wayName?: Wa
 }
 
 /**
- * 单方块机器自己的自动输出（界面上的两个开关）：开着时，做出来的东西不留在它的产物格里，从输出面推给挨着的方块。
- * 实测：压缩机输出面朝下、下面是输入总线，做出的钢块一个不剩全进了总线。
+ * A single-block machine's own auto output (the two switches in its GUI): when on, what it makes doesn't stay in its
+ * output slots but is pushed from the output side into the adjacent block.
+ * Measured: with a compressor's output side facing down onto an input bus, every steel block it made went into the
+ * bus.
  */
 export function autoOutputText(a: AutoOutput | undefined, configurationOnly = false): string {
   if (!a) return ''
@@ -1716,21 +1845,25 @@ export function autoOutputText(a: AutoOutput | undefined, configurationOnly = fa
 }
 
 /**
- * 服务器自己的保护（原版的出生点保护）用一句话说：是什么、范围多大、对谁。身体在任务失败的消息里说的是同一件事。
- * 只陈述事实：怎么办由模型自己定。
+ * The server's own protection (vanilla spawn protection) as a sentence: what it is, how far it reaches, and for whom.
+ * The body says the same thing in the message of a failed task.
+ * It only states the facts: what to do about it is the model's decision.
  */
 export function protectionText(p: Protection): string {
   if (p.by !== 'spawn protection' || !p.spawn) return 'the server protects it from you (its own block protection; it is not the spawn area)'
   return `the server's spawn protection covers it: in the overworld, within ${p.range} block(s) of the world spawn (${p.spawn.x}, ${p.spawn.z}), that is x ${p.x1} to ${p.x2} and z ${p.z1} to ${p.z2} at every height, a player who is not a server operator can neither click, dig nor place, and you are not an operator`
 }
 
-/** 紧挨着一个容器、会自己送料抽料的方块：写出来提醒这是自动化的一环。 */
+/**
+ * Blocks right next to a container that feed or extract by themselves: written out as a reminder that this is part of
+ * an automation.
+ */
 export function attachedText(attached: readonly AttachedBlock[] | undefined): string {
   if (!attached || attached.length === 0) return ''
   return `AUTOMATED: ${attached.map((a) => `${nameOf(a, { block: true }) ?? a.kind ?? 'pipe'} at ${formatPos(a)}`).join(', ')} feeds or drains it`
 }
 
-/** 多方块机器的一个总线或仓。 */
+/** A bus or hatch of a multiblock machine. */
 function hatchLine(h: MachineHatch): string {
   const parts: string[] = [`${h.kind ?? 'hatch'} ${formatPos(h)}`]
   if (h.slots !== undefined) parts.push(`${h.usedSlots ?? '?'}/${h.slots} slots used`)
@@ -1743,8 +1876,11 @@ function hatchLine(h: MachineHatch): string {
   return `    ${parts.join(', ')}`
 }
 
-/** world.machines 的结果：每台机器的坐标、名字、跑哪种配方、等级、有没有电、是不是正在忙。 */
-/** 身体读不懂状态的机器（照配方册认出来的）：find_machines 里的一行。 */
+/**
+ * The world.machines result: each machine's coordinates, name, which kind of recipe it runs, tier, whether it has
+ * power, whether it is busy.
+ */
+/** A machine whose state the body can't read (recognized by the recipe book): a line in find_machines. */
 export interface OtherMachineLine {
   x: number
   y: number
@@ -1752,12 +1888,15 @@ export interface OtherMachineLine {
   id: string
   name?: string
   item: { id: string; meta: number }
-  /** 它能做哪几页配方（页的名字）。 */
+  /** Which recipe pages it can do (their names). */
   wayNames: string[]
   attached?: readonly AttachedBlock[]
 }
 
-/** 一台机器下面另带的一行：游戏内指南里讲它的页（每一页只说一次）、基地的做法里给它记的用途。find_machines 传进来。 */
+/**
+ * Extra lines below a machine: the in-game guide page about it (each page mentioned only once) and what the base
+ * methods record it is dedicated to. Passed in by find_machines.
+ */
 type GuideLine = (m: { x?: number; y?: number; z?: number; id?: string; meta?: number; name?: string; item?: { id: string; meta: number } }) => string | undefined
 
 function otherMachineLines(others: readonly OtherMachineLine[], radius: number, guide?: GuideLine): string[] {
@@ -1797,17 +1936,18 @@ export function formatMachines(
     const far = typeof m.dist === 'number' ? `, ${Math.round(m.dist)} blocks away` : ''
     lines.push(`- ${formatPos(m)}${quoted(m) || ' machine'}: ${machineStateText(m, asked.wayName)}${far}`)
     for (const h of [...(m.inputBuses ?? []), ...(m.inputHatches ?? []), ...(m.outputBuses ?? []), ...(m.outputHatches ?? [])]) lines.push(hatchLine(h))
-    // 它自己的流体罐、各个面上的覆盖板
+    // Its own fluid tanks and the covers on its sides
     const tanks = tanksText(m.tanks)
     if (tanks) lines.push(`    ${tanks}`)
     for (const cover of m.covers ?? []) lines.push(`    ${coverText(cover)}`)
     if (holdsCoverItems(m)) coverItems = true
     const page = asked.guide?.(m)
     if (page !== undefined) lines.push(`    ${page}`)
-    // 它正在做（或者卡在）哪条配方：输入里有什么流体、设的几号电路都在上面了，拿去查就是那一条
+    // Which recipe it is working on (or stuck at): the fluids in its inputs and the circuit number set are all here,
+    // and looking them up leads to exactly that one
     const way = typeof m.recipeKey === 'string' ? asked.wayName?.(m.recipeKey) : undefined
     const input = [...(m.inputHatches ?? [])].find((h) => h.fluid !== undefined && (h.amount ?? 0) > 0)
-    // 编程电路：单方块设在机器上，多方块设在输入总线上
+    // Programmed circuit: set on the machine for a single block, on the input bus for a multiblock
     const circuit = typeof m.circuit === 'number' ? m.circuit : (m.inputBuses ?? []).find((b) => typeof b.circuit === 'number')?.circuit
     if (way !== undefined && input?.fluid !== undefined) {
       lines.push(`    the recipe it is on, with all it takes and gives: the library function find_uses {fluid: "${input.fluid}", way: "${way}"${circuit !== undefined ? `, circuit: ${circuit}` : ''}}`)
@@ -1822,7 +1962,7 @@ export function formatMachines(
   )
 }
 
-/** process 任务失败时的 detail：那台机器的状态，加上据此最可能的原因。 */
+/** detail of a failed process task: the state of that machine, plus the most likely reason judging by it. */
 export function processErrorLines(detail: Record<string, unknown>): string[] {
   const where = typeof detail.x === 'number' ? ` at ${formatPos(detail as { x: number; y: number; z: number })}` : ''
   let line = `machine${quoted(detail)}${where}: ${machineStateText(detail)}`
@@ -1832,11 +1972,14 @@ export function processErrorLines(detail: Record<string, unknown>): string[] {
 }
 
 /**
- * process 任务的结果：放进去多少、取回了什么（产物，以及没被消耗的电路、模具和没用完的原料）。
- * 产物是流体的配方（流体提取机把钢板化成熔融钢）没有物品可取：身体看到机器的罐（多方块是输出仓）里的东西变了，算做成，
- * 结果带 fluids（那里现在有什么）。照实说：做成了，产物是流体，现在在哪、多少；它留在原处。
+ * The result of a process task: how much was put in and what was taken back (products, as well as circuits and molds
+ * that aren't consumed and unused ingredients).
+ * A recipe whose product is a fluid (a fluid extractor turning steel plates into molten steel) has no item to take:
+ * when the body sees that the machine's tank (the output hatch for a multiblock) changed, it counts as done, and
+ * the result has fluids (what is there now). Say truthfully: it worked, the product is a fluid, where it is now and
+ * how much; it stays where it is.
  */
-/** 多少 tick 写成人读的时长：一分钟以内写秒，以上写分秒。 */
+/** A number of ticks as a duration for people to read: in seconds below a minute, in minutes and seconds above. */
 function ticksText(ticks: number): string {
   const seconds = Math.max(0, ticks) / 20
   if (seconds < 60) return `${+seconds.toFixed(seconds < 10 ? 1 : 0)} s`
@@ -1845,12 +1988,17 @@ function ticksText(ticks: number): string {
 }
 
 /**
- * process 任务带 leave 时的结果：原料放进去了、机器开工了，任务就结束了，产物和没消耗的模具留在机器里。
- * 这一轮、全部几轮大概还要多久：照那一刻机器的进度算（progress / maxProgress，单位 tick）；几轮是 process_items 发任务时带上的（params.recipe）。
+ * The result of a process task with leave: the ingredients are in, the machine has started and the task is over,
+ * while the products and molds that aren't consumed stay in the machine.
+ * How long this round and all rounds will roughly take: worked out from the machine's progress at that moment
+ * (progress / maxProgress, in ticks); the number of rounds was attached by process_items when it sent the task
+ * (params.recipe).
  */
 /**
- * 机器开工那一刻打算做出什么（身体读的是机器自己记着的产物）；和这次要的对不上时照实说：
- * 多半是别的东西进了机器（管道送来的），或者它还带着原来的编程电路。
+ * What the machine intends to make at the moment it started (the body reads the products the machine itself has
+ * recorded); say truthfully when that doesn't match what was wanted this time:
+ * most likely something else got into the machine (delivered by a pipe), or it still has its previous programmed
+ * circuit.
  */
 function makingText(making: unknown, params: Record<string, unknown> | undefined): string {
   const list = kindList(making)
@@ -1887,12 +2035,12 @@ export function processLeftLines(result: Record<string, unknown>, params: Record
   }
   line += `. Nothing reports when it finishes: find_machines or inspect_block shows whether it is still busy, and set_reminder wakes you after the minutes you give. What it makes stays in the machine, and so does what was put in and is not used up (a mold): withdraw_items with ${at ? `container ${at}` : 'the machine as the container'} takes the products (a multiblock: from its output bus), and with fromInputs: true what sits in its input slots`
   line += makingText(making, params)
-  // 电路没变（配方不要电路、机器上本来就没有）就不提
+  // Don't mention it when the circuit didn't change (the recipe needs none and the machine had none)
   const circuitText = (n: number): string => (n === 0 ? '0 (none)' : String(n))
   if (isRecord(circuit) && typeof circuit.now === 'number' && circuit.now !== count(circuit.was)) {
     line +=
       circuit.setBack === true
-        ? // 身体在这一批做完后改回去（机器不跑配方了、原料格里没有这一批要消耗的东西了），改回去或者改不回去都会来一条消息
+        ? // The body changes it back once this batch is done (the machine isn't running a recipe any more and the input slots hold nothing this batch consumes); a message comes whether or not it could be changed back
           `. Programmed circuit: now ${circuitText(circuit.now)}, it was ${circuitText(count(circuit.was))}; it stays ${circuitText(circuit.now)} for the rounds still to come, and the body sets it back to ${circuitText(count(circuit.was))} once this batch is done (the machine runs no recipe and nothing this batch uses up is left in its input slots); you are told when it has, or why it could not`
         : `. Programmed circuit: now ${circuitText(circuit.now)}, it was ${circuitText(count(circuit.was))}; it stays ${circuitText(circuit.now)} until someone sets it again`
   }
@@ -1901,7 +2049,10 @@ export function processLeftLines(result: Record<string, unknown>, params: Record
   return [line]
 }
 
-/** 产物被送到的一个容器（process 结果的 elsewhere 一项）：多少、哪个容器、挨着机器（多方块是输出总线）的哪个面。 */
+/**
+ * A container the products were delivered to (an entry of elsewhere in a process result): how many, which container,
+ * and on which side of the machine (of the output bus for a multiblock) it is.
+ */
 function elsewhereText(p: Record<string, unknown>): string {
   const items = kindList(p.items)
     .map((o) => kindText(o.count, o))
@@ -1913,8 +2064,9 @@ function elsewhereText(p: Record<string, unknown>): string {
 }
 
 /**
- * 原料没放全：哪样没放进去多少、身上还有几个；没放进去时原料格里有什么（挡着的多半就是它们）。
- * 身上已经不够的，是没带够，不是格子挡着。
+ * Not all ingredients went in: how many of which didn't, and how many are still carried; when they didn't go in, what
+ * is in the input slots (most likely that is what is in the way).
+ * When not enough are carried any more, too few were brought and the slots aren't the problem.
  */
 function notPutText(notPut: unknown, inputSlots: unknown): string {
   const missing = kindList(notPut)
@@ -1976,7 +2128,8 @@ export function processResultLines(result: Record<string, unknown>, params?: Rec
   const got = kindList(collected)
   const list = (v: unknown): string => kindList(v).map((o) => kindText(o.count, o)).join(', ')
   let line = `put ${count(put)} item(s) into the machine${notPutText(notPut, inputSlots)}`
-  // 机器自己记着的：这次看着它做完了几轮、做出了什么（和取回了多少是两件事：产物可能被它自己、覆盖板或管道送走）
+  // Recorded by the machine itself: how many rounds it was seen finishing this time and what it made (separate from
+  // how much was taken back: products may have been moved out by the machine itself, a cover or a pipe)
   if (count(rounds) > 0) line += `; it finished ${count(rounds)} round(s) of a recipe${kindList(made).length > 0 ? `, making ${list(made)} in all` : ''}`
   if (Array.isArray(collected)) line += `; collected from output: ${list(got) || 'nothing'}`
   else {
@@ -1994,12 +2147,12 @@ export function processResultLines(result: Record<string, unknown>, params?: Rec
     line += '; no matching gain observed nearby; item destination unknown'
   }
   if (places.length > 0 || (got.length === 0 && count(rounds) > 0)) {
-    // 东西自己离开机器的路：它自己的自动输出，和接在它身上的管道、漏斗
+    // Ways things leave the machine by themselves: its own auto output, and pipes and hoppers attached to it
     const auto = autoOutputText(isRecord(autoOutput) ? (autoOutput as AutoOutput) : undefined, true)
     if (auto) line += `; ${auto}`
     const plumbed = attachedText(Array.isArray(attached) ? (attached as AttachedBlock[]) : undefined)
     if (plumbed) line += `; ${plumbed}`
-    // 身体那句英文说明讲的是同一件事，上面已经说全了
+    // The body's English note says the same thing, which has already been said in full above
     delete rest.note
   }
   if (Array.isArray(passedTo) && passedTo.length) {
@@ -2010,7 +2163,7 @@ export function processResultLines(result: Record<string, unknown>, params?: Rec
   if (Array.isArray(fluids)) delete rest.note // older bodies called a tank snapshot proof of fluid production
   if (timedOut === true) {
     line += '; timedOut: the wait limit was reached; later production and delivery were not observed'
-    // 身体的说明就是这一句
+    // The body's note is this very sentence
     if (got.length === 0 && count(rounds) === 0) delete rest.note
   }
   if (typeof freeSlots === 'number') line += `; freeSlots ${freeSlots}`

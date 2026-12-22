@@ -1,13 +1,17 @@
-// 对话线派子思维（agent/helpers.ts）：派一个出去想一件事、看它们在想什么和想出了什么、停掉一个。
-// 这里只做参数和措辞，事情本身由 agent/helpers.ts 办。
+// The talk line's use of helpers (agent/helpers.ts): sending one off to think about something, seeing what they are
+// thinking and what they came up with, stopping one.
+// Only the parameters and the wording are here; the work itself is done by agent/helpers.ts.
 
 import { bool, obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool } from './types.ts'
 
-/** 同时最多几个子思维在想（主人定的）。第四个派不出去，如实说是哪三个在想。 */
+/**
+ * How many helpers can think at the same time (decided by the owner). A fourth can't be sent, and the reply says
+ * truthfully which three are thinking.
+ */
 export const HELPERS_MAX = 3
-/** 交给子思维的任务最多这么长：它的背景都要写在里面。 */
+/** The longest a task given to a helper can be: all its background has to be written into it. */
 export const HELPER_TASK_MAX_CHARS = 8000
 const HELPER_ID_RE = /^h\d+$/
 

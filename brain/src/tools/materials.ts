@@ -1,20 +1,30 @@
-// total_materials（库函数：不在发给模型的工具清单里，程序里调，模型直接调也照常执行）：做一样东西，整棵树要什么、先干哪些。
+// total_materials (a library function: not in the tool list sent to the model, called from programs, and it also runs
+// when the model calls it directly): what the whole tree needs to make something, and which jobs come first.
 //
-// 每样要做的东西用哪条配方，按这个先后定——都是别人定好的，这里不替它选：
-//   1. 这一次调用里点了名的（recipes、chisel）；
-//   2. “基地的做法”里给这样东西记的那条配方；
-//      （基地的做法说它“当现成的”：不往下做，记成要现成的原料）
-//   3. “基地的做法”里它这一类零件的做法（plate ← 卷板机，从 ingot）；
-//      “两种做法用的料一样时用哪一种”（有序合成胜过组装机，只在手工不用工具时）：条件对上了就用那一种；
-//   4. “基地的做法”里总的先后：排在最前、做得出它的那种做法；
-//   5. 只有一种做法、只有一条配方：没得选；
-//   6. 都不是：不展开，列进“没定过做法的”，把它的几种做法摆出来。它定了（记进基地的做法，或者这一次点名）再算一次，就接着往下走。
-// 一格能放几种流体的：其中一种点了名或者记了配方就用那一种，都没有就把几种和各自的用量都列出来，不替它选。
-// 流体只有点了名或者记了配方的才往下做，别的记成要现成的流体（“没得选”“总的先后”对流体不作数：副产物出它的配方到处都是）。
+// Which recipe each thing to make uses is settled in this order. All of it was decided by others, and nothing is
+// chosen for them here:
+//   1. what this very call named (recipes, chisel);
+//   2. the recipe the base methods record for this thing;
+//      (when the base methods say it is "ready-made", it isn't followed further and is recorded as a raw material
+//      wanted ready-made)
+//   3. the base methods' way for this kind of part (plate ← bending machine, from ingot);
+//      "which to use when two methods take the same materials" (shaped crafting over the assembler, only when no
+//      tools are needed by hand): when the condition holds, that one is used;
+//   4. the base methods' overall order: the foremost method that can make it;
+//   5. there is only one method with only one recipe: no choice;
+//   6. none of these: it isn't expanded but listed under "no method decided", with its methods laid out. Once it is
+//      decided (recorded in the base methods, or named in a call) and computed again, the walk goes on from there.
+// When a slot accepts several fluids: if one was named or has a recorded recipe, that one is used; if none was, all
+// are listed with their amounts, and nothing is chosen for the caller.
+// Fluids are only followed further when named or recorded, otherwise they are recorded as fluids wanted ready-made
+// ("no choice" and "overall order" don't apply to fluids: recipes that give them as a byproduct are everywhere).
 //
-// 库存（默认看）：现成的先用掉，只把缺的往下算，用了哪里的列出来；接着管道、漏斗的容器里的另算一栏、不计入（那是主人的自动化）；
-// 机器里的不算。stock: false 是从零算。
-// 走树和算数在 material-tree.ts；这里是选择函数、查库存、和把结果排出来。
+// Stock (looked at by default): what there is gets used first, only the missing part is followed down, and it lists
+// where the used stock is; what is in containers attached to pipes or hoppers is counted in a separate column and not
+// included (that is the owner's automation);
+// what is in machines doesn't count. stock: false computes from zero.
+// The tree walk and arithmetic are in material-tree.ts; here are the chooser, the stock lookup, and the layout of the
+// result.
 
 import { _, t as tr } from '../i18n/agent.ts'
 import { ANY_META } from '../packdata/index.ts'
@@ -58,49 +68,65 @@ import type { Tool, ToolContext, ToolResult } from './types.ts'
 
 const RECIPES_MAX = 2000
 const CHISEL_MAX = 200
-/** 看一样东西是不是“只有一条配方”时最多读这么多条；照“一类零件”的做法找配方时最多看这么多条。 */
+/**
+ * At most this many recipes are read to see whether a thing has "only one recipe", and looked at when finding a
+ * recipe by the method for "a kind of part".
+ */
 const ONLY_SCAN = 12
 const PART_SCAN = 40
-/** “没定过做法的”在文字里细摆这么多样（每样最多这么几种做法），再多的只列名字；data 里是全的。 */
+/**
+ * The text lays out at most this many things under "no method decided" in detail (each with at most this many
+ * methods); further ones are listed by name only, and data has all of them.
+ */
 const UNDECIDED_SHOWN = 20
 const UNDECIDED_WAYS = 5
-/** 一张单子在文字里最多列这么多样（data 里是全的）。 */
+/** A list has at most this many entries in the text (data has all of them). */
 const LISTED_MAX = 60
-/** 活儿清单以外的部分最多占一个结果的这么大一份；超了就每张单子少列几样。 */
+/**
+ * Everything besides the job list takes at most this share of a result; beyond it, each list shows a few entries
+ * fewer.
+ */
 const TOTALS_SHARE = 0.7
-/** 查库存：身体一次最多问这么多样、看这么远；往四周错开四个点各问一次（和 find_in_storage 看整个基地时一样）。 */
+/**
+ * Looking up stock: at most this many things the body is asked about at once, and how far it looks; four points
+ * offset around are each asked once (as when find_in_storage looks at the whole base).
+ */
 const STOCK_BATCH = 24
 const STOCK_RADIUS = 64
 const STOCK_STEP = 48
 const ANY_QUERIES_MAX = 6
-/** 凿子的一步当成一条“配方”来算：编号是负的（真配方的编号从 0 起），一个进一个出。 */
+/** A chisel step is computed as a "recipe": its number is negative (real recipes count from 0), one in and one out. */
 const CHISEL_HANDLER: RecipeHandler = { key: 'chisel', name: 'chisel', machines: [], grid: false, gregtech: false }
 const isChiselStep = (r: Recipe): boolean => r.ref < 0
 
-// ── 每样东西用哪条配方 ──
+// ── Which recipe each thing uses ──
 
 type Rule = 'named' | 'thing' | 'part' | 'same' | 'order' | 'only'
 
 interface Note {
-  /** 照哪一条定的。 */
+  /** What it was decided by. */
   rule?: Rule
-  /** 照的是基地的做法里哪一条。 */
+  /** Which entry of the base methods it follows. */
   method?: Method
-  /** 照“总的先后”时：对上的是哪种做法。 */
+  /** When following the "overall order": which method matched. */
   orderWay?: string
-  /** 没定：有不止一条配方，没有哪条规矩管得到它。留着它的选项，摆做法时用。 */
+  /**
+   * Undecided: there is more than one recipe, and no rule covers it. Its options are kept for laying out the methods.
+   */
   undecided?: Options
-  /** 基地的做法里给它记的那条配方，在配方册里认不回来了。 */
+  /** The recipe the base methods record for it can't be found in the recipe book any more. */
   stale?: ThingMethod
-  /** 它这一类零件的做法用不上：那种做法没有做它的配方（或者不是从那种料来）。 */
+  /**
+   * The method for its kind of part can't be used: that method has no recipe that makes it (or none from that stock).
+   */
   partMiss?: PartMethod
-  /** 只有它操作不了的页做得出它（在世界里发生的事、信息页）。 */
+  /** Only pages it can't operate make it (things that happen in the world, info pages). */
   onlyOther?: string[]
-  /** 基地的做法说它当现成的：不往下做。 */
+  /** The base methods say it is ready-made: don't follow it further. */
   ready?: ReadyMethod
 }
 
-/** 它自己操作得了的做法（合成格、机器），回收的页不算。 */
+/** Methods it can operate itself (crafting grid, machines); recycling pages don't count. */
 const runnable = (way: RecipeHandler): boolean => !isRecycling(way) && wayKind(way) !== 'other'
 
 function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | undefined, env: { book: NonNullable<ToolContext['packdata']>['recipes']; items: ItemTable | undefined }): Choose<Note> {
@@ -109,7 +135,7 @@ function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | unde
   const order = methods?.order()
   const rules = all.filter((m): m is SameMethod => m.kind === 'same')
   return (thing, options, asked) => {
-    // 1. 这一次点了名的：一条配方只当一样产物的做法
+    // 1. Named this time: a recipe serves as the method for only one of its products
     for (const recipe of chosen) {
       const y = options.yield(recipe)
       if (y.n === 0 || (makes.get(recipe.ref) ?? y.product) !== y.product) continue
@@ -117,19 +143,19 @@ function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | unde
       return { recipe, note: { rule: 'named' } }
     }
     const note: Note = {}
-    // 2. 基地的做法里给这样东西记的配方
+    // 2. The recipe the base methods record for this thing
     const own = methods?.thingFor(thing.key)
     if (own) {
       const recipe = resolveMark(own.recipe, env.book, env.items, options.refs)
       if (recipe && options.yield(recipe).n > 0) return { recipe, note: { rule: 'thing', method: own } }
       note.stale = own
     }
-    // 流体到此为止：没点名、没记配方的，是要现成的
+    // This is as far as fluids go: one that wasn't named and has no recorded recipe is wanted ready-made
     if (thing.fluid) return { note }
-    // 当现成的：不往下做（目标自己除外）
+    // Ready-made: don't follow it further (except the target itself)
     const ready = asked.target ? undefined : readyMethodFor(all, thing, env.items)
     if (ready) return { note: { ...note, ready } }
-    // 3. 它这一类零件的做法
+    // 3. The method for its kind of part
     const part = partMethodFor(all, oresOfThing(thing, env.items))
     if (part) {
       const ways = new Set(handlersOf(env.book, part.entry.way))
@@ -137,7 +163,8 @@ function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | unde
       if (recipe) return { recipe, note: { ...note, rule: 'part', method: part.entry } }
       note.partMiss = part.entry
     }
-    // 3b. 两种做法用的料一样时用哪一种：两种都做得出它，有一对配方料一样（use 那条要不用工具时，它不用工具）
+    // 3b. Which to use when two methods take the same materials: both can make it, and a pair of their recipes takes
+    // the same materials (when use must need no tools, that one needs none)
     for (const rule of rules) {
       const useWays = new Set(handlersOf(env.book, rule.use))
       const overWays = new Set(handlersOf(env.book, rule.over))
@@ -148,13 +175,13 @@ function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | unde
         if (over.some((other) => sameIngredients(recipe, other, options.yield(recipe).n, options.yield(other).n, env.items))) return { recipe, note: { ...note, rule: 'same', method: rule } }
       }
     }
-    // 4. 总的先后
+    // 4. Overall order
     for (const way of order?.ways ?? []) {
       const ways = new Set(handlersOf(env.book, way))
       const recipe = options.first((w) => ways.has(w))
       if (recipe) return { recipe, note: { ...note, rule: 'order', method: order!, orderWay: way } }
     }
-    // 5. 没得选：一种做法、一条配方（配方册里一模一样的重复只算一条）
+    // 5. No choice: one method, one recipe (exact duplicates in the recipe book count as one)
     const distinct = new Map<string, Recipe>()
     for (const recipe of options.recipes(ONLY_SCAN, runnable)) if (!distinct.has(signature(recipe))) distinct.set(signature(recipe), recipe)
     if (distinct.size === 1) return { recipe: [...distinct.values()][0]!, note: { ...note, rule: 'only' } }
@@ -162,48 +189,54 @@ function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | unde
       const other = [...new Set([...options.ways().keys()].filter((way) => !isRecycling(way) && wayKind(way) === 'other').map((way) => way.name))]
       return { note: { ...note, ...(other.length > 0 ? { onlyOther: other } : {}) } }
     }
-    // 6. 没定
+    // 6. Undecided
     return { note: { ...note, undecided: options } }
   }
 }
 
-// ── 库存 ──
+// ── Stock ──
 
 interface Place {
   x: number
   y: number
   z: number
-  /** 在别的世界（维度）里：网络跨世界读到的方块。 */
+  /** In another dimension: a block a network reads across dimensions. */
   dim?: number
   container?: string
   count: number
-  /** 接着管道、漏斗的容器（automated: true 时也算进库存）：接的是什么 */
+  /** Container attached to pipes or hoppers (also counted as stock with automated: true): what is attached */
   by?: string
 }
 
 interface Held {
-  /** 拿得到的：箱子、抽屉里的（接着管道的、机器里的不算），加上身上的。 */
+  /** What can be taken: in chests and drawers (not those attached to pipes, nor machines), plus what is carried. */
   free: number
   places: Place[]
   carried: number
-  /** 接着管道、漏斗的容器里的：不计入。 */
+  /** In containers attached to pipes or hoppers: not included. */
   automated: number
   automatedPlaces: (Place & { by: string })[]
 }
 
 interface Storage {
   held: Map<TreeThing<Note>, Held>
-  /** 看了多少个容器。 */
+  /** How many containers were looked at. */
   containers: number
-  /** 容器太多、没扫完（哪些接着管道可能认不全）。 */
+  /** There were too many containers to scan them all (it may not be fully known which have pipes attached). */
   cut: boolean
 }
 
 const posKey = (p: { x: number; y: number; z: number }): string => `${p.x},${p.y},${p.z}`
-/** 接在一个容器上的漏斗、管道叫什么（只要名字；format.ts 的 attachedText 是带坐标的一整句）。 */
+/**
+ * What the hoppers and pipes attached to a container are called (names only; attachedText in format.ts is a whole
+ * sentence with coordinates).
+ */
 const attachedNames = (attached: readonly AttachedBlock[]): string => attached.map((a) => a.name ?? a.kind ?? 'a pipe').join(', ')
 
-/** 一样东西怎么问身体：矿辞名、id/meta、不分 meta；“几种里任一种”的一种一种问（最多 ANY_QUERIES_MAX 种）。流体不问。 */
+/**
+ * How to ask the body about a thing: ore dictionary name, id/meta, any meta; "any of several" is asked one kind at a
+ * time (at most ANY_QUERIES_MAX kinds). Fluids aren't asked about.
+ */
 function queriesOf(thing: TreeThing<Note>): StockQuery[] {
   if (thing.fluid) return []
   if (thing.key.startsWith('ore:')) return [{ ore: thing.key.slice(4) }]
@@ -213,28 +246,32 @@ function queriesOf(thing: TreeThing<Note>): StockQuery[] {
 }
 
 /**
- * 看整个基地的库存里这些东西各有多少、在哪。机器（和它的总线、仓）里的不算库存；接着管道、漏斗的容器里的另记。
- * 问不到（没连上、不在线）时返回原因。
+ * How many of these things the whole base has in stock, and where. What is in machines (and their buses and hatches)
+ * doesn't count as stock; what is in containers attached to pipes or hoppers is recorded separately.
+ * Returns the reason when it can't be asked (not connected, not online).
  */
 async function lookIntoStorage(ctx: ToolContext, things: readonly TreeThing<Note>[], around: Surroundings, countAutomated = false): Promise<Storage | { error: string }> {
   try {
     const me = await whereItStands(ctx)
     if (!me) return { error: `offline: ${ctx.botName} is not in the game world` }
     const [scan, status] = await Promise.all([scanContainers(ctx, me), ctx.bridge.botStatus(ctx.botName)])
-    // 每个容器是不是机器、接没接管道
+    // Whether each container is a machine, and whether pipes are attached
     const flags = new Map<string, { machine?: true; attached?: AttachedBlock[] }>()
     for (const m of around.machines) {
       flags.set(posKey(m), { machine: true })
       for (const h of [...(m.inputBuses ?? []), ...(m.outputBuses ?? []), ...(m.inputHatches ?? []), ...(m.outputHatches ?? [])]) flags.set(posKey(h), { machine: true })
     }
-    // 身体读不懂、配方册认得的机器（熔炉里的燃料和没取走的产物也不是库存）
+    // Machines the body can't read but the recipe book knows (a furnace's fuel and products not taken out aren't
+    // stock either)
     around.others ??= ctx.packdata?.recipes ? otherMachines(scan.containers, around.machines, ctx.packdata.recipes, ctx.packdata.items, me) : []
     for (const o of around.others) flags.set(posKey(o), { machine: true })
-    // 共用一个物品栏的几个方块：哪一个接了管道、漏斗，整份东西就都算接着自动化（不管身体报的是哪一个）
+    // Several blocks sharing one inventory: when any of them has pipes or hoppers attached, all of its contents count
+    // as attached to automation (whichever one the body reported)
     const sharedAttached = new Map<string, AttachedBlock[]>()
     for (const c of scan.containers) if (c.shared && c.attached && c.attached.length > 0) sharedAttached.set(c.shared, [...(sharedAttached.get(c.shared) ?? []), ...c.attached])
     for (const c of scan.containers) {
-      // 别的世界里的方块：和这个世界里同位置的不是一个，不拿它的标记去盖
+      // A block in another dimension isn't the one at the same position in this dimension: don't overwrite with its
+      // marks
       if (c.dim !== undefined) continue
       const known = flags.get(posKey(c))
       const machine = known?.machine === true || c.kind === 'machine' || c.kind === 'drawer_controller'
@@ -255,15 +292,18 @@ async function lookIntoStorage(ctx: ToolContext, things: readonly TreeThing<Note
       const answers = await Promise.all(points.map((at) => ctx.bridge.worldStock(at, { items: batch.map((b) => b.query), radius: STOCK_RADIUS, areas: points.map((p) => cube(p, STOCK_RADIUS)) })))
       batch.forEach(({ thing }, n) => {
         const h = held.get(thing)!
-        // 四次查询的范围有重叠：同一个存放点只算一次（同一个方块自己的格子和它各个面上的覆盖板是不同的存放点；同颜色的末影箱是同一处；
-        // 每个键只算一次）
+        // The ranges of the four queries overlap: the same storage place counts once (a block's own slots and the
+        // covers on its sides are different storage places; ender chests of the same color are one place;
+        // each key counts once)
         for (const place of mergeStockPlaces(answers.map((a) => a.items?.[n]?.places)).places) {
-          // 别的世界里的方块：这个世界里同位置的那个不是它
+          // A block in another dimension: the one at the same position in this dimension isn't it
           const flag = place.dim === undefined ? flags.get(posKey(place)) : undefined
-          // 机器自己的格子不算，除非有 ME 存储总线对着它（那时它的东西是网络的存货）
+          // A machine's own slots don't count, unless an ME storage bus faces it (then its contents are the network's
+          // stock)
           if (flag?.machine && place.kind !== 'cover' && !place.readBy?.length) continue
           const at: Place = { x: place.x, y: place.y, z: place.z, ...(place.dim !== undefined ? { dim: place.dim } : {}), count: place.count, ...(place.container ? { container: place.container } : {}) }
-          // 共用物品栏：这次报的可能是没接自动化的那一个，哪一个接着都算
+          // A shared inventory: the one reported this time may be one without automation attached; if any has it, it
+          // counts
           const attached = flag?.attached ?? (place.shared ? sharedAttached.get(place.shared) : undefined)
           if (attached && !countAutomated) {
             h.automated += place.count
@@ -286,7 +326,7 @@ async function lookIntoStorage(ctx: ToolContext, things: readonly TreeThing<Note
   }
 }
 
-// ── 工具 ──
+// ── The tool ──
 
 interface Input {
   id?: string
@@ -300,7 +340,7 @@ interface Input {
   from?: number
 }
 
-/** 一样东西叫什么：做出来的是哪一种就叫哪一种（“任何钢板”做出来的是 GregTech 的钢板）。 */
+/** What a thing is called: named after the one that is made ("any steel plate" is made as GregTech's steel plate). */
 function thingName(t: TreeThing<Note>, nm: Namer, ids: boolean): string {
   if (t.fluid) return (t.fluidAlt ?? [t.fluid]).map((f) => nm.fluid(f)).join(' or ')
   if (t.made) return ids ? nm.label(t.made.id, t.made.meta) : nm.name(t.made.id, t.made.meta)
@@ -315,7 +355,7 @@ function thingData(t: TreeThing<Note>, nm: Namer): Record<string, unknown> {
   return { ...which, name: slotName(slot, nm, false) }
 }
 
-/** 这条配方是照哪一条定的，写成方括号里的一句。 */
+/** What this recipe was decided by, as a phrase in square brackets. */
 function ruleText(note: Note | undefined): string {
   if (note?.rule === 'named') return 'named by you'
   if (note?.rule === 'thing') return `base method for it (${note.method!.by === 'owner' ? 'owner' : 'you'})`
@@ -356,7 +396,7 @@ export const totalMaterials: Tool = {
     const carved = i.chisel ?? []
     if (!book) return fail('There is no recipe book on this brain, so nothing can be added up.')
     const nm = namer(items, ctx.packdata?.fluids)
-    // 目标是一个物品，或者一种流体（数量按 mB）
+    // The target is an item or a fluid (amount in mB)
     const wantsItem = typeof i.id === 'string' && i.id.trim().length > 0
     const wantsFluid = typeof i.fluid === 'string' && i.fluid.trim().length > 0
     if (wantsItem === wantsFluid) return fail('Give exactly one target: "id" (an item) or "fluid" (a fluid; "count" is then mB).')
@@ -377,7 +417,8 @@ export const totalMaterials: Tool = {
       if (!recipe) return fail(`There is no recipe #${ref}. Take the numbers from find_recipes (they change when the recipe book is re-exported).`)
       chosen.push(recipe)
     }
-    // 凿子的一步：两样东西得在同一个组里（或者原料带着那个组认的矿辞名）
+    // A chisel step: both things have to be in the same group (or the ingredient has an ore dictionary name that
+    // group accepts)
     const groupOfStep = new Map<number, string>()
     for (const [n, c] of carved.entries()) {
       const to = { id: c.id.trim(), meta: c.meta ?? 0 }
@@ -396,11 +437,11 @@ export const totalMaterials: Tool = {
       chosen.push({ ref, handler: CHISEL_HANDLER, in: [{ kind: 'item', id: from.id, meta: from.meta, n: 1 }], out: [{ id: to.id, meta: to.meta, n: 1 }], fin: [], fout: [] })
     }
 
-    // ── 走树：每样东西定配方 ──
+    // ── Walking the tree: settling each thing's recipe ──
     const walker = new MaterialTree<Note>(book, items, chooseByMethods(chosen, methods, { book, items }))
     const top = walker.walk(liquid ? { fluid: { f: liquid.fluid, name: liquid.name } } : { slot: { kind: 'item', id: target.id, meta: target.meta, n: 1 } })
     const everything = walker.all()
-    // 点了名的配方绕成了圈：不猜该断在哪
+    // The named recipes form a loop: don't guess where to break it
     const looped = everything.find((t) => t.loop && chosen.includes(t.loop.recipe))?.loop
     if (looped) {
       const again = looped.needs.recipe ?? looped.recipe
@@ -408,7 +449,7 @@ export const totalMaterials: Tool = {
       return fail(`These recipes feed each other in a circle (${loop}), so the amounts cannot be added up. Leave out the recipe that turns a product back into its ingredient.`)
     }
 
-    // ── 基地里有什么：机器、合成台、库存 ──
+    // ── What the base has: machines, crafting tables, stock ──
     const around = await lookAround(ctx)
     const wantStock = i.stock !== false
     const storage = wantStock && !around.error ? await lookIntoStorage(ctx, everything, around, i.automated === true) : undefined
@@ -431,12 +472,14 @@ export const totalMaterials: Tool = {
     const byRule = (rule: Rule): number => jobs.filter((t) => t.note?.rule === rule).length
     const byMethod = byRule('thing') + byRule('part') + byRule('same') + byRule('order')
 
-    // 先后：一样东西的原料都是现成的（原料、库存）就是第 1 批；要等别的做出来的，排在它们后面一批
+    // Order: a thing whose ingredients are all at hand (raw materials, stock) is batch 1; one that waits for others
+    // to be made is in the batch after them
     const wave = new Map<TreeThing<Note>, number>()
     for (const t of jobs) wave.set(t, 1 + Math.max(0, ...t.inputs.map((input) => wave.get(input.thing) ?? 0)))
     const waves = Math.max(0, ...wave.values())
 
-    // 每种做法基地里现在怎样：一条条看（电压、炉温不一样），说法一样的并成一句
+    // How the base stands for each method: look recipe by recipe (voltages and furnace heats differ), and merge those
+    // with the same wording into one sentence
     const stateOf = (handler: RecipeHandler, things: readonly TreeThing<Note>[]): { text: string; refs: number[]; rank: number }[] => {
       const groups = new Map<string, { text: string; refs: number[]; rank: number }>()
       for (const t of things) {
@@ -454,8 +497,8 @@ export const totalMaterials: Tool = {
       return `${machineText(m)} — base's methods: ${parts.join('; ')} (${methodSource(entry)})`
     }
 
-    // ── 文字 ──
-    // 流体带着注册名：不同的流体会重名（两种“熔融钢”）
+    // ── The text ──
+    // Fluids carry their registry name: different fluids can share a name (two kinds of "Molten Steel")
     const fluidText = (f: { f: string; name: string }): string => `${nm.fluid(f)} [fluid ${f.f}]`
     /** The fluids that do, each with how much of it n of this thing is. */
     const fluidAmounts = (t: TreeThing<Note>, n: number): { f: string; name: string; mb: number }[] => (t.fluidAlt ?? [{ ...t.fluid!, mb: 1 }]).map((f) => ({ ...f, mb: f.mb * n }))
@@ -492,7 +535,7 @@ export const totalMaterials: Tool = {
     if (tree.cut) head.push(`The tree was cut off at ${TREE_MAX_THINGS} things to make: what lies below that is counted as raw.`)
     if (stale.length > 0) head.push(`Recorded in the base's methods but no longer in the recipe book (set_base_method records it anew, or removes it): ${stale.map((t) => `${thingName(t, nm, false)} — it was ${t.note!.stale!.recipe.wayName}: ${t.note!.stale!.recipe.text} [key ${t.note!.stale!.key}]`).join('; ')}`)
 
-    /** 没定的一样东西：它的几种做法各摆一条。 */
+    /** An undecided thing: lay out one of each of its methods. */
     const waysOf = (t: TreeThing<Note>): { way: RecipeHandler; recipe: Recipe; more: number; state: string }[] => {
       const options = t.note!.undecided!
       const counts = options.ways()
@@ -509,7 +552,7 @@ export const totalMaterials: Tool = {
     const totalsWith = (listMax: number): string[] => {
       const listed = <T>(things: readonly T[], each: (t: T) => string, sep = ', '): string => `${things.slice(0, listMax).map(each).join(sep)}${things.length > listMax ? `${sep}… and ${things.length - listMax} more (all of them are in data)` : ''}`
       const out: string[] = []
-      // 2. 没定过做法的
+      // 2. Those with no method decided
       if (undecided.length > 0) {
         out.push(`NOT DECIDED, ${undecided.length} (each has more than one recipe and nothing says which: no recipe named, no base method for it or its kind of part, no way of the base's order makes it). Nothing below them is expanded. To decide one: set_base_method (it is then followed every time), or name a recipe # in "recipes" for this once; then run this again.`)
         for (const [n, t] of undecided.slice(0, Math.min(UNDECIDED_SHOWN, listMax)).entries()) {
@@ -521,7 +564,7 @@ export const totalMaterials: Tool = {
         const rest = undecided.slice(Math.min(UNDECIDED_SHOWN, listMax))
         if (rest.length > 0) out.push(`… and ${rest.length} more not decided: ${listed(rest, (t) => amount(t, short(t)))}`)
       }
-      // 3. 还缺的原料
+      // 3. Raw materials still missing
       if (missing.length > 0) {
         out.push(`${held ? 'Raw materials still missing after storage' : 'Raw materials needed'} (${missing.length}):`)
         const groups: [string, (t: TreeThing<Note>) => boolean, (t: TreeThing<Note>) => string][] = [
@@ -537,7 +580,7 @@ export const totalMaterials: Tool = {
           if (group.length > 0) out.push(`- ${label} (${group.length}): ${listed(group, (t) => `${amount(t, short(t))}${haveText(t)}${more(t)}`)}`)
         }
       } else if (jobs.length > 0) out.push(held ? 'No raw material is missing: storage covers them.' : 'No raw material is needed.')
-      // 4. 缺的能力
+      // 4. Missing capabilities
       const lacking: string[] = []
       const byWay = new Map<RecipeHandler, TreeThing<Note>[]>()
       for (const t of jobs) if (!isChiselStep(t.recipe!)) byWay.set(t.recipe!.handler, [...(byWay.get(t.recipe!.handler) ?? []), t])
@@ -559,12 +602,12 @@ export const totalMaterials: Tool = {
       if (lacking.length > 0) out.push('Missing capability:', ...lacking)
       if (around.error && jobs.length > 0) out.push(`Which machines and crafting tables stand in the base could not be checked (${around.error}).`)
       else if (around.machinesTotal > around.machines.length) out.push(`(Only ${around.machines.length} of about ${around.machinesTotal} machines within ${MACHINES_REACH} blocks were checked.)`)
-      // 用了哪里的库存；接着管道的另算
+      // Where the used stock is; what is attached to pipes is counted separately
       if (held) {
         if (tree.stocked.length > 0) {
           out.push(`Used from storage (${tree.stocked.length}): ${listed(tree.stocked, (t) => {
             const h = held.get(t)
-            // 那里一共有多少、在哪（拿几个是上面那个数）
+            // How much is there in total and where (how many to take is the number above)
             const where = [...(h && h.carried > 0 ? [`${quantity(h.carried)} on you`] : []), ...(h?.places ?? []).slice(0, 2).map((p) => `${quantity(p.count)} at ${formatPos(p)}${p.dim !== undefined ? ` in dim ${p.dim}` : ''}${p.by ? ` (AUTOMATED: ${p.by})` : ''}`)]
             return `${amount(t, t.fromStock)}${where.length > 0 ? ` (there are ${where.join(', ')}${(h?.places.length ?? 0) > 2 ? ', …' : ''})` : ''}`
           }, '; ')}`)
@@ -577,7 +620,7 @@ export const totalMaterials: Tool = {
       return out
     }
 
-    // 5. 活儿清单：一批一批，每批里按做法分组
+    // 5. The job list: batch by batch, grouped by method within each batch
     const waitsOn = (t: TreeThing<Note>): TreeThing<Note>[] => t.inputs.map((input) => input.thing).filter((x) => undecided.includes(x))
     const jobLine = (t: TreeThing<Note>): string => {
       const r = t.recipe!
@@ -586,7 +629,7 @@ export const totalMaterials: Tool = {
       const over = makes - toMake
       const left = over > 0 ? `; ${quantity(over)} left over` : ''
       const stock = t.fromStock > 0 ? `; ${quantity(t.fromStock)} more come from storage` : ''
-      // 它要的东西里有还没定做法的：定了、做出来之前这一条开不了工
+      // Something it needs has no method decided yet: this one can't start until that is decided and made
       const open = waitsOn(t)
       const waits = open.length > 0 ? ` — takes NOT DECIDED: ${open.map((x) => thingName(x, nm, false)).join(', ')}` : ''
       if (isChiselStep(r)) {
@@ -595,7 +638,7 @@ export const totalMaterials: Tool = {
       }
       return `  - #${r.ref} × ${t.rounds} → ${t.fluid ? `${quantity(makes)} mB ${fluidText(t.fluid)}` : `${quantity(makes)}× ${thingName(t, nm, true)}`}${left}${stock} [${ruleText(t.note)}]${waits}`
     }
-    // 排好的活儿：批次在前，同一批里同一种做法挨着
+    // The jobs in order: by batch first, and within a batch the same method side by side
     const ordered = [...jobs].sort((a, b) => wave.get(a)! - wave.get(b)! || jobs.indexOf(a) - jobs.indexOf(b))
     const grouped: TreeThing<Note>[] = []
     for (let w = 1; w <= waves; w++) {
@@ -648,7 +691,7 @@ export const totalMaterials: Tool = {
     const range = cont || to < grouped.length ? ` (jobs ${from}–${to} of ${grouped.length}${to < grouped.length ? `; the rest: the same call with from: ${to + 1}` : ''}; data has all of them)` : ''
     const lines = grouped.length > 0 ? [...before, `Jobs, ${grouped.length}, by when they can start and by way${range}:`, ...jobLines] : before
 
-    // ── data：全的 ──
+    // ── data: everything ──
     const heldData = (t: TreeThing<Note>): Record<string, unknown> => {
       const h = held?.get(t)
       return h ? { inStorage: h.free, ...(h.places.length > 0 ? { places: h.places } : {}), ...(h.carried > 0 ? { carried: h.carried } : {}), ...(h.automated > 0 ? { automated: h.automated, automatedPlaces: h.automatedPlaces } : {}) } : {}
@@ -664,7 +707,8 @@ export const totalMaterials: Tool = {
       }
       return { recipe: r.ref, way: r.handler.name, rounds: t.rounds, makes, needed: t.needed, ...rule }
     }
-    // 保留旧数据原因码 "cannot run" 兼容调用方；只指规划器没有可展开步骤，不是全局玩家能力判断。
+    // "cannot run" is a reason code callers depend on; it only means the planner has no step to expand, not a
+    // judgment on what a player can do in general.
     const why = (t: TreeThing<Note>): string => (t.note?.undecided ? 'undecided' : t.note?.ready ? 'ready' : t.loop ? 'loop' : t.unfit ? 'unfit' : t.cut ? 'limit' : t.note?.onlyOther ? 'cannot run' : 'none')
     const steps = jobs.map(jobData)
     return {
@@ -681,7 +725,7 @@ export const totalMaterials: Tool = {
           ways: undecidedWays.get(t)!.map((w) => ({ way: w.way.name, recipe: w.recipe.ref, text: recipeText(w.recipe, nm), more: w.more, state: w.state })),
         })),
         missing: missing.map((t) => ({ ...thingData(t, nm), count: short(t), needed: t.needed, why: why(t), ...heldData(t) })),
-        // 先做的在前；jobs 是同一批活儿照“哪一批、哪种做法”排的
+        // Those made first come first; jobs is the same work ordered by "which batch, which method"
         steps,
         jobs: grouped.map(jobData),
         raw: tree.raw.map((t) => ({ ...thingData(t, nm), count: t.needed, why: why(t), ...(t.fromStock > 0 ? { fromStock: t.fromStock } : {}) })),

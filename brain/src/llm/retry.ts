@@ -2,23 +2,26 @@ import { LlmError } from './errors.ts'
 import type { GenerateRequest, GenerateResult, LlmClient } from './types.ts'
 
 export interface RetryOptions {
-  /** 总尝试次数（含第一次），默认 4。 */
+  /** Total number of attempts (the first included), 4 by default. */
   maxAttempts?: number
-  /** 第一次重试前的等待，之后每次翻倍。默认 1000。 */
+  /** Wait before the first retry, doubled each time after. 1000 by default. */
   baseDelayMs?: number
-  /** 单次等待的上限。默认 30000。 */
+  /** Upper limit for a single wait. 30000 by default. */
   maxDelayMs?: number
-  /** 服务端要求的 Retry-After 超过这个值就不等了，直接把错误交给上层。默认 120000。 */
+  /**
+   * If the Retry-After the server asks for exceeds this, don't wait but hand the error to the layer above. 120000 by
+   * default.
+   */
   maxRetryAfterMs?: number
-  /** 抖动比例 0–1，默认 0.2。 */
+  /** Jitter ratio 0–1, 0.2 by default. */
   jitter?: number
   onRetry?: (info: { attempt: number; delayMs: number; error: LlmError }) => void
-  /** 测试用。 */
+  /** For tests. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
   random?: () => number
 }
 
-/** 可被 AbortSignal 打断的等待。被打断时抛 LlmError('aborted')。 */
+/** A wait an AbortSignal can interrupt. Throws LlmError('aborted') when interrupted. */
 export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -46,7 +49,10 @@ export function retryDelayMs(attempt: number, error: LlmError, opts: RetryOption
   return Math.round(Math.max(backoff, error.retryAfterMs ?? 0))
 }
 
-/** 只对 retryable 的 LlmError 做指数退避重试；尊重 Retry-After；可被请求里的 signal 打断。 */
+/**
+ * Retries only retryable LlmErrors, with exponential backoff; respects Retry-After; can be interrupted by the signal
+ * in the request.
+ */
 export function withRetry(client: LlmClient, opts: RetryOptions = {}): LlmClient {
   const maxAttempts = Math.max(1, opts.maxAttempts ?? 4)
   const maxRetryAfterMs = opts.maxRetryAfterMs ?? 120_000

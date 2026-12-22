@@ -1,4 +1,4 @@
-// 组装每一轮给模型的 user 消息：待处理事件 + 背景 + 当前状态快照。
+// Builds the user message for each turn: events to handle + background + a snapshot of the current state.
 
 import type { BridgeApi } from '../bridge/api.ts'
 import { BridgeError } from '../bridge/protocol.ts'
@@ -14,16 +14,16 @@ import { errorText } from '../util.ts'
 
 export interface Snapshot {
   text: string
-  /** bot 是否在线；bridge 不通时为 undefined。 */
+  /** Whether the bot is online; undefined when the bridge is down. */
   online: boolean | undefined
-  /** 这次现场快照确认身体在线、没有运行或排队的任务。 */
+  /** This snapshot confirms that the body is online with no running or queued task. */
   bodyIdle: boolean
 }
 
 export interface PendingReminder {
   dueAt: number
   note: string
-  /** 哪条线定的（没有是对话线）。 */
+  /** Which line set it (the talk line when absent). */
   line?: 'talk' | 'work'
 }
 
@@ -44,13 +44,16 @@ function realTime(now: number): string {
   return _('{{time}} ({{weekday}})', { time, weekday: t(WEEKDAYS[d.getDay()]!) })
 }
 
-/** 当前状态快照：位置、血量、背包摘要、当前任务和队列、在线玩家、提醒、工作清单、时间。拿不到的部分如实说明。 */
+/**
+ * Snapshot of the current state: position, health, inventory summary, current task and queue, online players,
+ * reminders, to-do list, time. Parts that couldn't be obtained are stated as such.
+ */
 export async function buildSnapshot(
   bridge: BridgeApi,
   botName: string,
   reminders: readonly PendingReminder[],
   now: number,
-  /** 工作清单那几行（shown.ts 的 todoText）；空字符串就不写。 */
+  /** The to-do list lines (todoText in shown.ts); left out when it is an empty string. */
   todo = '',
   activeWatchers: readonly ActiveWatcherSummary[] = [],
 ): Promise<Snapshot> {
@@ -95,12 +98,14 @@ export async function buildSnapshot(
   return { text: lines.join('\n'), online, bodyIdle }
 }
 
-/** 背景事件太多时只留最近的这么多条。 */
+/** When there are too many background events, keep only this many of the most recent. */
 export const BACKGROUND_SHOWN = 30
 
 /**
- * 对话线每一轮消息的最后一句：这一轮是谁、在哪跟它说的，它写的字谁看得到。放在最后，离它下笔最近，小模型也不会弄错
- * （它写的字不进游戏，只给主人在面板上看；在游戏里说话要用 say、whisper）。
+ * The last sentence of the talk line's message each turn: who spoke to it in this turn and where, and who can see the
+ * text it writes. Placed last, closest to where it starts writing, so even a small model gets it right
+ * (the text it writes doesn't enter the game and is only for the owner on the panel; speaking in the game takes say
+ * or whisper).
  */
 export function talkClosing(events: readonly AgentEvent[]): string {
   const unique = (names: string[]): string[] => [...new Map(names.map((n) => [n.toLowerCase(), n])).values()]
@@ -129,7 +134,10 @@ export function talkClosing(events: readonly AgentEvent[]): string {
   return `${_('[Who is talking to you]')} ${parts.join(' ')}`
 }
 
-/** closing：放在最后的一句（对话线的 talkClosing）。changes：记忆、手册、基地的做法后来改了什么（shown.ts），放在状态前面：旧的状态会被拿掉，它不能跟着没了。 */
+/**
+ * closing: the sentence placed last (the talk line's talkClosing). changes: what changed later in memory, manuals and
+ * base methods (shown.ts), placed before the state: old state gets removed, and this must not go with it.
+ */
 export function composeTurnMessage(
   triggers: readonly AgentEvent[],
   background: readonly AgentEvent[],
@@ -153,17 +161,20 @@ export function composeTurnMessage(
 }
 
 /**
- * 一轮进行到一半时新到的事（有人说话、任务结束、例程有结果……本来会另开一轮的那些）：接在刚凑齐的工具结果后面，
- * 这一轮就让模型看到。格式和开头的“需要你处理的事”一样（说话的带着他站在哪、指着什么）。
+ * Events that arrive halfway through a turn (someone spoke, a task ended, a routine has a result: those that would
+ * otherwise start another turn): joined after the tool results just completed, so the model sees them within this
+ * turn. Same format as "things you need to handle" at the start (with where the speaker stands and what they point
+ * at).
  */
 export function composeArrivals(events: readonly AgentEvent[], now: number, closing?: string): string {
   return `${_('[For you to handle (arrived while you were on your last step)]')}\n${events.map((e) => eventLine(e, now)).join('\n')}${closing !== undefined ? `\n\n${closing}` : ''}`
 }
 
 /**
- * 哪几本手册的原文现在还完整地留在这段对话里。
- * 只认 read_manual 的工具结果里完整的那种：被历史压缩截短了的不算，主人后来改过的（版本对不上）也不算——
- * 这两种情况模型手里都没有能用的原文，要用时得重新读。
+ * Which manuals' original text is still complete in this conversation.
+ * Only complete ones in read_manual results count: those shortened by history compaction don't, and neither do those
+ * the owner changed later (version mismatch). In both cases the model has no usable text and has to read the manual
+ * again.
  */
 export function manualsInContext(messages: readonly Message[], manuals: readonly Manual[]): string[] {
   const current = new Map(manuals.map((m) => [m.name, manualVersion(m)]))
@@ -180,8 +191,9 @@ export function manualsInContext(messages: readonly Message[], manuals: readonly
 }
 
 /**
- * “当前状态”里讲手册的那一行。没有手册时返回空字符串。
- * 对话线不动手，不用“做事之前先看”：只在它读过的还留着时说一声。
+ * The line about manuals in "current state". Returns an empty string when there are no manuals.
+ * The talk line doesn't do the work itself and needs no "read before you act": it is only mentioned when one it read
+ * is still there.
  */
 export function manualStatusLine(manuals: readonly Manual[], inContext: readonly string[], line: 'talk' | 'work' = 'work'): string {
   if (manuals.length === 0) return ''

@@ -1,4 +1,5 @@
-// 记忆：模型通过工具读写的持久笔记（键 → 文本）。地点（home 名字和用途）也记在这里。
+// Memory: lasting notes the model reads and writes through tools (key → text). Places (names and purposes of homes)
+// are recorded here too.
 
 import path from 'node:path'
 import { readJson, writeJsonAtomic } from './files.ts'
@@ -10,7 +11,7 @@ export interface MemoryNote {
   updatedAt: number
 }
 
-/** 一条笔记在提示词里的那一行。 */
+/** The line for one note in the prompt. */
 export interface MemoryLine {
   key: string
   line: string
@@ -54,7 +55,10 @@ export class MemoryStore {
     return n
   }
 
-  /** 写一条笔记。键或文本不合法、或总长度会超上限时抛 Error，消息可以直接给模型或人看。 */
+  /**
+   * Writes a note. Throws an Error when the key or text is invalid or the total length would exceed the limit, with a
+   * message that can be given to the model or people directly.
+   */
   set(key: string, text: string, now: number = Date.now()): void {
     const k = key.trim()
     const t = text.trim()
@@ -78,7 +82,10 @@ export class MemoryStore {
     return existed
   }
 
-  /** 放进提示词的各条，一条一行，带上最后一次写它的日期（没有记下时间的不带）。 */
+  /**
+   * The entries to put into the prompt, one line each, with the date each was last written (left out when no time was
+   * recorded).
+   */
   lines(): MemoryLine[] {
     return this.list().map((n) => ({ key: n.key, line: `- ${n.key}${n.updatedAt > 0 ? ` (${localDateKey(n.updatedAt)})` : ''}: ${n.text.replace(/\s*\n\s*/g, ' / ')}` }))
   }

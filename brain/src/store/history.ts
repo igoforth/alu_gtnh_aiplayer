@@ -1,5 +1,6 @@
-// 对话历史。按“轮”存：一轮从一条事件消息开始，包含这一轮里所有的模型回复和工具结果。
-// 压缩只整轮整轮地切，所以工具调用和结果永远成对。
+// Conversation history, stored by turn: a turn starts with an event message and includes all model replies and tool
+// results in it.
+// Compaction only cuts whole turns, so tool calls and results always come in pairs.
 
 import path from 'node:path'
 import { withoutImages } from '../llm/index.ts'
@@ -13,21 +14,30 @@ export interface Turn {
   messages: Message[]
 }
 
-/** 摘要是哪几轮压成的。 */
+/** Which turns the summary was made from. */
 export interface SummaryRange {
-  /** 第一轮和最后一轮的编号。两条线共用一个计数器，所以中间的编号不一定都是这条线的。 */
+  /**
+   * Numbers of the first and last turn. The two lines share one counter, so not every number in between belongs to
+   * this line.
+   */
   from: number
   to: number
-  /** 一共多少轮。 */
+  /** How many turns in total. */
   turns: number
-  /** 这之前还有更早的轮也在摘要里，但当时没有记下是哪几轮（加这项记录之前留下的老摘要）。 */
+  /**
+   * There are even earlier turns in the summary, but it wasn't recorded which ones (an old summary left from before
+   * this field existed).
+   */
   unknownBefore?: boolean
 }
 
 export interface HistoryState {
-  /** 更早的轮换成的交接记录（字段名是它还叫“摘要”时留下的）；没有则为空字符串。 */
+  /**
+   * The handoff note that replaced earlier turns (the field name dates from when it was called a "summary"); an empty
+   * string when there is none.
+   */
   summary: string
-  /** 摘要是哪几轮压成的；老数据里没有这一项（那时没记）。 */
+  /** Which turns the summary was made from; absent in old data (it wasn't recorded then). */
   summaryOf?: SummaryRange
   turns: Turn[]
   nextTurnId: number
@@ -43,13 +53,13 @@ function isMessage(v: unknown): v is Message {
 }
 
 /**
- * 轮的编号从哪来。两条线（对话线、干活线）各有一份历史，但共用一个计数器：日志里的 turn 不会重号，
- * 单看编号就知道是哪一轮。
+ * Where turn numbers come from. The two lines (talk, work) each have a history but share one counter: turn never
+ * repeats in the log, and the number alone tells which turn it is.
  */
 export class TurnIds {
   private nextId = 1
 
-  /** 至少从这个数起（各份历史启动时把自己存着的下一个编号报上来）。 */
+  /** Count from at least this number (at startup each history reports the next number it has stored). */
   atLeast(next: number): void {
     this.nextId = Math.max(this.nextId, next)
   }
@@ -63,12 +73,16 @@ export class HistoryStore {
   private readonly file: string
   private readonly ids: TurnIds | undefined
   private state: HistoryState = { summary: '', turns: [], nextTurnId: 1 }
-  /** 代数：历史被整体换掉（replace、clear）一次加一；记一轮（appendTurn）不算。不落盘。 */
+  /**
+   * Generation: goes up by one each time the history is replaced as a whole (replace, clear); recording a turn
+   * (appendTurn) doesn't count. Not saved to disk.
+   */
   private changes = 0
 
   /**
-   * file：历史落在数据目录的哪个文件（默认 history.json，干活线的；对话线是 talk-history.json）。
-   * ids：和别的历史共用的编号计数器；不给就自己数。
+   * file: which file in the data directory holds the history (history.json by default, the work line's; the talk
+   * line's is talk-history.json).
+   * ids: the counter for turn numbers shared with other histories; without it the history counts by itself.
    */
   constructor(dataDir: string, opts: { file?: string; ids?: TurnIds } = {}) {
     this.file = path.join(dataDir, opts.file ?? 'history.json')
@@ -104,8 +118,9 @@ export class HistoryStore {
   }
 
   /**
-   * 这份历史的代数。两次读到的一样，就是这期间只在后面记过新的轮，前面的没被换过、清过
-   * （后台写的交接记录换进去之前拿它核对）。
+   * The generation of this history. If two readings are equal, only new turns were added at the end meanwhile and
+   * nothing before them was replaced or cleared (checked before swapping in a handoff note written in the
+   * background).
    */
   generation(): number {
     return this.changes
@@ -119,8 +134,10 @@ export class HistoryStore {
   }
 
   /**
-   * 一轮结束，记进历史。这一轮里给模型看过的图不存：换成一句占位文字。
-   * 图很贵，留在历史里的话之后每一轮都要为同一张图再付一次钱；要再看，它会重新要。
+   * A turn has ended: record it in the history. Images the model was shown in it aren't stored but replaced by a
+   * placeholder sentence.
+   * Images are expensive: left in the history, the same one would be paid for again in every later turn; to look
+   * again, it asks for it again.
    */
   appendTurn(turn: Turn): void {
     this.state.turns.push({ ...turn, messages: withoutImages(turn.messages) })
@@ -128,8 +145,9 @@ export class HistoryStore {
   }
 
   /**
-   * 压缩后整体替换。folded：这次折进摘要里的是哪几轮——和以前记着的并起来，摘要开头据此写明“这是第几轮到第几轮压成的”。
-   * 原来就有摘要、却没有记着范围的（老数据）：并起来的范围带 unknownBefore。
+   * Replaces everything after a compaction. folded: which turns were folded into the summary this time. Merged with
+   * what was recorded before, it lets the beginning of the summary state which turns it was made from.
+   * When there already was a summary without a recorded range (old data), the merged range has unknownBefore.
    */
   replace(summary: string, turns: Turn[], folded?: SummaryRange): void {
     const before = this.state.summaryOf

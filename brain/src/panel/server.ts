@@ -1,6 +1,7 @@
-// 网页面板：静态页面（panel/ 构建出的 Next.js 导出，static.ts）+ HTTP API。只用 node:http。
-// 鉴权规则：除登录和会话查询外，所有 /api/ 都要会话；所有写操作（非 GET）校验 Origin。
-// API key 只写不读：任何接口都不返回完整 key。
+// The web panel: static pages (the Next.js export built from panel/, static.ts) + the HTTP API. Uses only node:http.
+// Authentication: apart from logging in and querying the session, everything under /api/ needs a session; every write
+// (non-GET) has its Origin checked.
+// API keys can be written but never read: no endpoint returns a complete key.
 
 import { LANGUAGES, N_, TextError, defaultLanguage, isLanguage, languageOf, panelCatalog, translator } from '../i18n/index.ts'
 import type { Language, Translate, Vars } from '../i18n/index.ts'
@@ -73,71 +74,91 @@ export interface PanelDeps {
   memory: MemoryStore
   usage: UsageStore
   log: ActivityLog
-  /** 干活线的历史（只有一条线时就是“对话历史”）。 */
+  /** The work line's history (simply "the conversation history" when there is only one line). */
   history: HistoryStore
-  /** 对话线的历史。没提供时（老的装配、测试）面板只管干活线那一份。 */
+  /** The talk line's history. When absent (older assemblies, tests) the panel only deals with the work line's. */
   talkHistory?: HistoryStore
   manuals: ManualStore
-  /** 它自己出设计用的：图纸草稿和主人传的图片。 */
+  /** For making its own designs: blueprint drafts and images the owner uploaded. */
   design: DesignWorkspace
   /** Read-only access to offline production analyses; these routes cannot start a calculation or body task. */
   planner?: PlannerWorkspace
-  /** 意见簿：它自己记下的反馈。 */
+  /** Feedback book: feedback it recorded itself. */
   feedback: FeedbackStore
-  /** 它看过的图（对话日志里显示），和画那张图用的盒子（三维预览用）。没提供时日志里就没有图。 */
+  /**
+   * Images it looked at (shown in the conversation log), and the box each was drawn from (for the 3D preview). When
+   * absent the log has no images.
+   */
   pictures?: { get(id: string): Buffer | undefined; blocks(id: string): unknown }
-  /** 方块贴图的图集（本地资料里的 textures/）。没提供时三维预览按方块颜色画。 */
+  /** Atlas of block textures (textures/ in the local packdata). When absent the 3D preview draws in block colors. */
   textures?: TextureAtlas
-  /** 多方块机器怎么搭（本地资料里的 structures.jsonl）。没提供时“多方块结构”一块说明没有这份资料。 */
+  /**
+   * How multiblock machines are built (structures.jsonl in the local packdata). When absent the "Multiblock
+   * structures" section says this data is missing.
+   */
   structures?: StructureBook
-  /** 游戏内指南（本地资料里的 guide.jsonl）。没提供时 /api/guide 说没有这份资料。 */
+  /** The in-game guide (guide.jsonl in the local packdata). When absent /api/guide says this data is missing. */
   guide?: GuideBook
-  /** 基地的做法（store/methods.ts），和查对一条记录用的本地资料。 */
+  /** Base methods (store/methods.ts), and the local packdata used to check an entry. */
   methods?: MethodAccess
   methodsEnv?(): MethodsEnv
-  /** 工作清单（store/todo.ts）：两条线和主人共用的那一份。没提供时 /api/todo 说没有。 */
+  /** The to-do list (store/todo.ts): the one shared by both lines and the owner. When absent /api/todo says so. */
   todo?: TodoPanelAccess
-  /** 物品的提示文字（本地资料里的 tooltips.jsonl）。没提供时 /api/items/tooltips 说没有这份资料。 */
+  /**
+   * Item tooltips (tooltips.jsonl in the local packdata). When absent /api/items/tooltips says this data is missing.
+   */
   tooltips?: TooltipTable
-  /** 物品图标的图集（本地资料里的 icons/）。false：没有；不给：面板自己到配置的 packdata 目录里找一次。没有时物品栏用替代的画法。 */
+  /**
+   * Atlas of item icons (icons/ in the local packdata). false: there is none; absent: the panel looks once in the
+   * configured packdata directory. Without it the inventory uses substitutes.
+   */
   icons?: ItemIcons | false
   bridge: BridgeApi
   bridgeStatus(): BridgeStatus
-  /** 它是自动下线的话让它上来（agent/presence.ts）；不是的话什么都不做。 */
+  /** Brings it up if it is offline automatically (agent/presence.ts); does nothing otherwise. */
   comeBack?(reason: string): Promise<void>
   agent: {
     handleEvent(ev: AgentEvent): void
-    /** 干活线的状态（例程、盯着的任务在它那里）。 */
+    /** The work line's status (the routine and the tracked tasks are there). */
     status(): AgentStatus
-    /** 一条线的状态。 */
+    /** One line's status. */
     statusOf?(line: LineName): AgentStatus
-    /** 一条线的模型和这一轮现在的样子（GET /api/status 用）。 */
+    /** What one line's model and turn look like right now (used by GET /api/status). */
     state?(line: LineName): AgentState
-    /** 两条线之间留着的事：干活线在等的回答、它最近一次送来的话。 */
+    /** What is pending between the two lines: the answer the work line is waiting for, and the last message it sent. */
     linkState?(): LinkState
-    /** 总停止：取消身体的全部任务、停掉例程、打断干活线正在想的那一步。 */
+    /**
+     * Full stop: cancels all of the body's tasks, stops the routine, and interrupts the step the work line is
+     * thinking through.
+     */
     stopWork?(reason: string, by: 'panel'): Promise<StopResult>
-    /** 执行一个会取消任务的请求；期间和之后收到的对应“任务被取消”不叫醒模型。 */
+    /**
+     * Runs a request that cancels tasks; the matching "task canceled" received during and after it doesn't wake the
+     * model.
+     */
     ownCancel<T extends { ids?: string[]; replaced?: string[] }>(fn: () => Promise<T>): Promise<T>
-    /** 停掉正在跑的例程；没有在跑的返回 false。 */
+    /** Stops the running routine; returns false when none is running. */
     stopRoutine?(): boolean
-    /** 一条线下一次调模型时上下文大概多大（token）：和它的压缩阈值比的那个数。没提供时按历史的字符数估。 */
+    /**
+     * Roughly how large a line's context will be at its next model call (tokens): the number compared with its
+     * compaction threshold. When absent it is estimated from the history's characters.
+     */
     contextTokens?(line: LineName): number
-    /** 现在就把一条线的历史写成交接记录（dryRun：只写不存）。 */
+    /** Writes a line's history into a handoff note now (dryRun: writes without storing). */
     compactNow?(line: LineName, opts: { dryRun?: boolean }): Promise<CompactNowResult>
-    /** 对话线派出去的子思维：在想的和最近结束的（不带过程）。 */
+    /** Helpers the talk line sent off: those thinking and those finished recently (without the course). */
     helperOverview?(limit?: number): HelperOverview
-    /** 一个子思维的完整记录。 */
+    /** The complete record of one helper. */
     helperView?(id: string): HelperRecord | undefined
-    /** 停掉一个在想的子思维；不在想的返回 false。 */
+    /** Stops a helper that is thinking; returns false when it isn't. */
     stopHelper?(id: string): boolean
   }
   reminders: { list(): Reminder[]; remove(id: string): boolean }
   watchers?: { list(): Watcher[]; remove(id: string): boolean }
-  /** 它写的程序（例程、run_program）每次运行的明细。没提供时 /api/runs 是空的。 */
+  /** Details of every run of the programs it writes (routines, run_program). When absent /api/runs is empty. */
   runs?: RunLogStore
   testConnection(config: ProviderConfig): Promise<TestConnectionResult>
-  /** 问一家接口它有哪些模型（config.model 用不上）。 */
+  /** Asks an API which models it has (config.model isn't used). */
   listModels(config: ProviderConfig): Promise<RemoteModelsResult>
   /** Looks up the skin a Minecraft account wears (Mojang); without it, skin.ts asks Mojang itself. */
   lookUpSkin?(account: string): Promise<SkinLookup>
@@ -160,14 +181,20 @@ type ProfileOutcome = {
 } & ({ state: 'applied'; online: boolean; rejoinError?: string } | { state: 'not_in_game' | 'old_body' | 'disconnected' })
 
 const MAX_BODY_BYTES = 1024 * 1024
-/** 图纸文件的上限，协议定的（blueprint.put 最大 2 MiB）。 */
+/** Upper limit for a blueprint file, set by the protocol (blueprint.put takes at most 2 MiB). */
 export const BLUEPRINT_MAX_BYTES = 2 * 1024 * 1024
-/** 上传图纸的请求体：文件的 base64（长 4/3）加上名字和 JSON 的壳。只有这一个接口放宽到这么大。 */
+/**
+ * The request body for uploading a blueprint: the file in base64 (4/3 as long) plus the name and the JSON around it.
+ * Only this one endpoint allows bodies this large.
+ */
 const BLUEPRINT_BODY_MAX_BYTES = Math.ceil(BLUEPRINT_MAX_BYTES / 3) * 4 + 4096
 const BLUEPRINT_NAME_MAX_CHARS = 80
 const COMMAND_MAX_CHARS = 2000
 const MODELS_PER_PROVIDER_MAX = 40
-/** 意见簿的列表一次最多给这么多条（新的在前）；更早的在导出的文件里。 */
+/**
+ * The feedback book's list gives at most this many entries at a time (newest first); earlier ones are in the exported
+ * file.
+ */
 const FEEDBACK_LIST_MAX = 300
 const PASSWORD_MIN_CHARS = 8
 
@@ -178,7 +205,7 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Content-Security-Policy': contentSecurityPolicy(),
 }
 
-/** 给人看的错误：带 HTTP 状态码，消息直接显示在面板上。 */
+/** An error for people to read: with an HTTP status code, and a message shown directly on the panel. */
 /**
  * `message` is an English key (marked with N_), translated into the request's language when it is sent. A list in
  * `vars` is joined with that language's separator; a `cause` (a lower layer's error) fills the key's {{error}}, a
@@ -197,7 +224,7 @@ class HttpError extends Error {
   }
 }
 
-/** data-api.ts 里的接口出错时用它回。 */
+/** Endpoints in data-api.ts answer with this on an error. */
 const panelReject: Reject = (status, code, message, vars, cause) => {
   throw new HttpError(status, code, message, vars, cause)
 }
@@ -231,7 +258,10 @@ function tooManyAttempts(waitMs: number): HttpError {
 
 const SENSITIVE_HEADER_RE = /key|token|secret|auth|cookie|password/i
 
-/** 面板能看到的服务商配置：没有 apiKey，只有掩码和“已设置”标记；敏感的自定义请求头同样打码。它下面的模型原样给。 */
+/**
+ * The provider config the panel may see: no apiKey, only a mask and a "set" flag; sensitive custom headers are masked
+ * too. The models under it are given as they are.
+ */
 export function maskProvider(p: StoredProvider): Record<string, unknown> {
   const { apiKey, extraHeaders, ...rest } = p
   const out: Record<string, unknown> = { ...rest, apiKeySet: apiKey.length > 0, apiKeyMasked: maskSecret(apiKey) }
@@ -252,11 +282,13 @@ function sameHost(a: string, b: string): boolean {
 }
 
 /**
- * 把面板提交的内容和已保存的配置合成一份完整的服务商配置。
- * - apiKey 留空 = 不修改；
- * - 打过码的请求头原样交回来 = 不修改；
- * - 服务地址换了主机却没重填 key：拒绝。否则谁登上面板都能把地址指到自己的机器上把 key 套走；
- * - 没带 models 的：已有的服务商，下面的模型原样留着（模型有自己的接口来增删改）；新建的可以用 model 顺手带上第一个模型。
+ * Merges what the panel submitted with the saved config into a complete provider config.
+ * - an empty apiKey = no change;
+ * - a masked header handed back as it was = no change;
+ * - the base URL points to a different host and the key wasn't entered again: refused. Otherwise anyone who gets onto
+ *   the panel could point the address at their own machine and obtain the key;
+ * - without models: for an existing provider the models under it stay as they are (models have their own endpoints
+ *   for adding, changing and deleting); a new one can bring its first model along with model.
  */
 export function mergeProvider(input: unknown, existing: StoredProvider | undefined, id: string): StoredProvider {
   if (!isRecord(input)) throw new HttpError(400, 'bad_request', N_('The request is not valid'))
@@ -294,7 +326,10 @@ export function mergeProvider(input: unknown, existing: StoredProvider | undefin
   return clean
 }
 
-/** 草稿的图画好了留着：同一张草稿换着角度看，不用每次重画。存着这么多张。 */
+/**
+ * Drawn pictures of drafts are kept: looking at the same draft from another angle needn't draw it again each time.
+ * This many are stored.
+ */
 const DRAFT_PICTURES_CACHED = 48
 
 export class PanelServer {
@@ -303,17 +338,26 @@ export class PanelServer {
   private readonly limiter = new LoginLimiter()
   private readonly server: http.Server
   private readonly streams = new Set<http.ServerResponse>()
-  /** 画好的草稿图：键是“草稿名、存盘时间、怎么看、多大”。 */
+  /** Drawn draft pictures: the key is "draft name, time saved, how it is viewed, size". */
   private readonly draftPictures = new Map<string, Buffer>()
   private looks: { table: object; looks: BlockLooks } | undefined
   private unsubscribeLog: (() => void) | undefined
   private heartbeat: NodeJS.Timeout | undefined
   private overviewCache: { at: number; data: unknown } | undefined
-  /** “现在”页的数据：身上的东西、开着的界面、附近的人、脚下的俯视图（live.ts）。 */
+  /**
+   * Data for the "Now" page: what it carries, the open screen, people nearby, the top view of the ground around it
+   * (live.ts).
+   */
   private readonly live: PanelLive
-  /** 实时日志推过的最大的条目 id（比它小的再推来，是同一条的新样子）。 */
+  /**
+   * The largest entry id pushed on the live log so far (one with a smaller id pushed again is a new version of the
+   * same entry).
+   */
   private lastBroadcastId = 0
-  /** 服务器上的图纸长什么样（“图纸”页的“查看”）：读到的格子和画好的图留一会儿（blueprint-view.ts）。 */
+  /**
+   * What blueprints on the server look like ("View" on the "Blueprints" page): blocks read and pictures drawn are
+   * kept for a while (blueprint-view.ts).
+   */
   private readonly blueprintViews: BlueprintViews
   private readonly skinPictures: SkinPictures
 
@@ -362,7 +406,7 @@ export class PanelServer {
     })
   }
 
-  // ── 请求入口 ──
+  // ── Entry point for requests ──
 
   private now(): number {
     return this.deps.now ? this.deps.now() : Date.now()
@@ -485,7 +529,8 @@ export class PanelServer {
       throw new HttpError(403, 'bad_origin', N_('Writes must come from the panel page itself (the Origin does not match)'))
     }
 
-    // 不需要会话的两个接口。服务器的名字没登录也给：登录页上就分得清是哪个服务器的面板（规矩不给）
+    // The two endpoints that need no session. The server's name is given even without logging in, so the login page
+    // already tells which server's panel this is (the rules aren't given)
     if (route === '/session' && method === 'GET') {
       const server = this.deps.config.get().bot.environment?.name ?? ''
       this.json(res, 200, { authenticated: this.hasSession(req), ...(server ? { server } : {}) })
@@ -517,7 +562,8 @@ export class PanelServer {
     }
     if (route === '/blueprints/picture' && method === 'GET') {
       const png = await this.blueprintViews.picture(url.searchParams)
-      // 地址里带着版本号（内容变了号就变），可以放心缓存一会儿；列表里的小图不带，留得短一些
+      // The URL carries a version (it changes when the content does), so this can safely be cached for a while;
+      // thumbnails in the list don't carry one and are kept for less
       res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': `private, max-age=${url.searchParams.has('v') ? 600 : 60}` })
       res.end(png)
       return
@@ -552,7 +598,8 @@ export class PanelServer {
       return
     }
 
-    // 到这里会话和 Origin 都已经验过了，才开始读请求体；上传图纸的请求体比别的接口大
+    // By this point both the session and the Origin have been checked, and only now is the request body read; the
+    // body for uploading a blueprint is larger than for other endpoints
     const uploadsBlueprint = route === '/blueprints' && method === 'POST'
     const body = !isWrite
       ? {}
@@ -593,7 +640,7 @@ export class PanelServer {
     this.json(res, 200, { ok: true })
   }
 
-  // ── 实时日志（SSE） ──
+  // ── Live log (SSE) ──
 
   private openStream(req: http.IncomingMessage, res: http.ServerResponse, url: URL): void {
     const after = Number(req.headers['last-event-id'] ?? url.searchParams.get('after') ?? 0) || 0
@@ -614,15 +661,16 @@ export class PanelServer {
   }
 
   private broadcast(entry: ActivityEntry): void {
-    // 原地改过的条目（model_call、run）再推一次时不带 SSE 的 id 行：浏览器断线重连用的 Last-Event-ID 还是最新那条的，
-    // 不会因为收到一条旧 id 的更新就把后面的全部重发一遍。条目自己的 id 在 data 里。
+    // When an entry changed in place (model_call, run) is pushed again, the SSE id line is left out: the
+    // Last-Event-ID the browser uses to reconnect stays that of the newest entry, so an update to an old id doesn't
+    // cause everything after it to be sent again. The entry's own id is in data.
     const update = entry.id <= this.lastBroadcastId
     if (!update) this.lastBroadcastId = entry.id
     const frame = update ? `data: ${JSON.stringify(entry)}\n\n` : this.frame(entry)
     for (const res of this.streams) res.write(frame)
   }
 
-  // ── 路由 ──
+  // ── Routes ──
 
   /** `t` is the request's language, for what an answer says besides its errors. */
   private async dispatch(method: string, route: string, body: Record<string, unknown>, url: URL, t: Translate): Promise<unknown> {
@@ -638,7 +686,8 @@ export class PanelServer {
         return this.live.itemNames(url.searchParams.get('q') ?? '')
       case 'GET /items/tooltips':
         return itemTooltips(this.deps.tooltips, url.searchParams)
-      // 下面五个是面板要的数据（形状见 docs/BRAIN_SPEC.md 的“面板的数据接口”），实现在 data-api.ts
+      // The next five are the data the panel needs (shapes in "The panel's data API" in docs/BRAIN_SPEC.md),
+      // implemented in data-api.ts
       case 'GET /log':
         return logPage(this.deps.log, url.searchParams)
       case 'GET /status':
@@ -660,7 +709,7 @@ export class PanelServer {
           this.now(),
           t,
         )
-      // 对话线派出去的子思维：列表（不带过程）、一个的完整过程、停掉一个
+      // Helpers the talk line sent off: the list (without the course), the whole course of one, stopping one
       case 'GET /helpers': {
         const limit = Math.min(60, Math.max(1, Number(url.searchParams.get('limit') ?? 20) || 20))
         const helpers = this.helperStatus(limit)
@@ -734,7 +783,8 @@ export class PanelServer {
       case 'POST /tasks/cancel':
         return this.cancelTask(body)
       case 'POST /routine/stop': {
-        // 例程：它写的程序在后台一步步调工具。停掉以后它正在做的任务也取消，模型会被叫醒看结果
+        // Routine: a program it wrote calls tools step by step in the background. Stopping it also cancels the task
+        // it is doing, and the model is woken to look at the result
         const stopped = this.deps.agent.stopRoutine?.() ?? false
         if (stopped) this.deps.log.add({ kind: 'info', text: _('The running routine was stopped on the panel.') })
         this.overviewCache = undefined
@@ -789,7 +839,7 @@ export class PanelServer {
       case 'DELETE /images':
         return this.imageDelete(body)
       case 'POST /history/clear': {
-        // 两条线各有一份历史：line 说清哪一份，不带就是两份都清
+        // Each line has its own history: line says which one, and without it both are cleared
         const line = body.line
         if (line !== undefined && line !== 'talk' && line !== 'work') throw new HttpError(400, 'bad_request', N_('line can only be talk or work'))
         if (line !== 'talk') this.deps.history.clear()
@@ -841,7 +891,7 @@ export class PanelServer {
     throw new HttpError(404, 'not_found', N_('No such endpoint'))
   }
 
-  // ── 概览 ──
+  // ── Overview ──
 
   private async overview(): Promise<unknown> {
     const now = this.now()
@@ -884,10 +934,11 @@ export class PanelServer {
       bot: { name, wantOnline: cfg.bot.wantOnline, skinPicture: cfg.bot.skin ? (skinPictureSource(cfg.bot.skin.value)?.hash ?? null) : null, status, ...(statusError ? { error: statusError } : {}) },
       tasks,
       server,
-      // 干活线的状态（原来唯一的那个）；对话线的在 talk
+      // The work line's status (the only one there used to be); the talk line's is in talk
       agent: this.deps.agent.status(),
       talk: this.deps.agent.statusOf?.('talk') ?? null,
-      // 两条线各用哪个服务商的哪个模型（provider 是干活线的，留着给还没改的界面）
+      // Which provider and model each line uses (provider is the work line's, kept for interfaces that haven't
+      // switched yet)
       lineModels: { talk: lineModel('talk'), work: lineModel('work') },
       provider: active
         ? {
@@ -900,10 +951,10 @@ export class PanelServer {
             modelLabel: modelDisplayName(active.model),
           }
         : null,
-      // 能切过去的全部模型（页头那个切换用）
+      // All models that can be switched to (used by the switcher in the header)
       models: cfg.providers.flatMap((p) => p.models.map((m) => ({ providerId: p.id, providerLabel: p.label, modelId: m.id, label: modelDisplayName(m) }))),
       usage: { today: this.deps.usage.today(now), dailyTokenLimit: cfg.bot.limits.dailyTokenLimit },
-      // 意见簿里主人还没看过的条数：导航上的那个数字
+      // How many feedback book entries the owner hasn't seen: the number in the navigation
       feedback: { unread: this.deps.feedback.unread() },
       reminders: this.deps.reminders.list(),
       watchers: this.deps.watchers?.list() ?? [],
@@ -914,7 +965,10 @@ export class PanelServer {
     return data
   }
 
-  /** 子思维：在想的和最近结束的，和它们用的模型（主人单独选的，或者对话线的）。没有子思维的大脑是 undefined。 */
+  /**
+   * Helpers: those thinking and those finished recently, and the model they use (chosen by the owner, or the talk
+   * line's). undefined for a brain without helpers.
+   */
   private helperStatus(limit: number): HelperStatus | undefined {
     const overview = this.deps.agent.helperOverview?.(limit)
     if (!overview) return undefined
@@ -923,7 +977,7 @@ export class PanelServer {
     return { ...overview, model: picked ? { provider: picked.provider.label, model: picked.model.name, providerId: picked.provider.id, modelId: picked.model.id, own: own !== undefined } : null }
   }
 
-  /** 一条线的历史有多长、离压缩还有多远。 */
+  /** How long a line's history is, and how far it is from compaction. */
   private historySize(line: LineName): HistorySize | undefined {
     const store = line === 'talk' ? this.deps.talkHistory : this.deps.history
     if (!store) return undefined
@@ -932,14 +986,18 @@ export class PanelServer {
     return {
       turns: h.turns.length,
       hasSummary: h.summary.length > 0,
-      // 和阈值比的那个数：这条线下一次调模型时上下文大概多大（见 agent 的 contextTokens）
+      // The number compared with the threshold: roughly how large this line's context will be at its next model call
+      // (see contextTokens in the agent)
       estimatedTokens: this.deps.agent.contextTokens?.(line) ?? historyTokens(h.summary, h.turns),
       threshold: line === 'talk' ? limits.talkHistoryTokenThreshold : limits.historyTokenThreshold,
       ...(h.summaryOf ? { summaryOf: h.summaryOf } : {}),
     }
   }
 
-  /** 总停止（和对话线的 stop_work 是同一件事，另外连在想的子思维一起停）：取消身体的全部任务、停掉例程、打断干活线正在想的那一步。 */
+  /**
+   * Full stop (the same thing as the talk line's stop_work, plus stopping the helpers still thinking): cancels all of
+   * the body's tasks, stops the routine, and interrupts the step the work line is thinking through.
+   */
   private async stopWork(body: Record<string, unknown>): Promise<unknown> {
     if (!this.deps.agent.stopWork) throw new HttpError(501, 'not_supported', N_('This brain cannot stop everything'))
     const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) : ''
@@ -948,29 +1006,31 @@ export class PanelServer {
     return { ok: res.error === undefined, turn: res.turn !== undefined, routine: res.routine ?? null, tasks: res.tasks.length, dropped: res.dropped, helpers: res.helpers.length, ...(res.error !== undefined ? { error: res.error } : {}) }
   }
 
-  // ── 对话 ──
+  // ── Conversation ──
 
   private async command(body: Record<string, unknown>): Promise<unknown> {
     const text = typeof body.text === 'string' ? body.text.trim() : ''
     if (text.length === 0) throw new HttpError(400, 'bad_request', N_('The instruction cannot be empty'))
     if (text.length > COMMAND_MAX_CHARS) throw new HttpError(400, 'bad_request', N_('The instruction is too long (at most {{max}} characters)'), { max: COMMAND_MAX_CHARS })
-    // 它是自动下线的话先让它上来，指令照常交给它
+    // If it is offline automatically, bring it up first; the command is handed to it as usual
     await this.deps.comeBack?.(_('The owner sent an instruction from the panel'))
     this.deps.agent.handleEvent({ type: 'panel_command', time: this.now(), text })
     return { ok: true }
   }
 
-  // ── 模型：服务商（接口地址、类型、key）和它下面的模型分开管 ──
+  // ── Models: providers (address, type, key) and the models under them are managed separately ──
 
   /** The providers, and the adapters with their labels and option descriptions in the request's language. */
   private providers(t: Translate): unknown {
     const cfg = this.deps.config.get()
     return {
       providers: cfg.providers.map(maskProvider),
-      // 干活线用的（只有一条线时“当前用的”就是它）；两条线各用哪个在 lines 里
+      // The one the work line uses (with a single line, this is simply "the one in use"); which one each line uses is
+      // in lines
       activeProviderId: cfg.activeProviderId,
       activeModelId: cfg.activeModelId,
-      // 子思维的：主人没给它单独选时两个 id 是空的、followsTalk 是 true（用对话线的）
+      // The helpers': when the owner hasn't chosen one for them, both ids are empty and followsTalk is true (the talk
+      // line's is used)
       lines: {
         talk: { providerId: cfg.talkProviderId, modelId: cfg.talkModelId },
         work: { providerId: cfg.activeProviderId, modelId: cfg.activeModelId },
@@ -997,7 +1057,7 @@ export class PanelServer {
     return m
   }
 
-  /** 新建服务商。可以用 model（和输出上限这些）顺手带上它的第一个模型。 */
+  /** Creates a provider. Its first model can be brought along with model (and the output limit and so on). */
   private createProvider(body: Record<string, unknown>, t: Translate): unknown {
     const id = `p_${crypto.randomBytes(5).toString('hex')}`
     const provider = mergeProvider(body, undefined, id)
@@ -1025,15 +1085,16 @@ export class PanelServer {
     return this.providers(t)
   }
 
-  /** 改用这个服务商（用它下面的第一个模型）。要指定模型用 useModel。 */
+  /** Switches to this provider (using the first model under it). useModel is for choosing a specific model. */
   private activateProvider(id: string, t: Translate): unknown {
     const provider = this.findProvider(id)
     return this.switchTo(t, provider, provider.models[0])
   }
 
   /**
-   * 页头和“模型”页的切换：哪条线改用哪个服务商的哪个模型。line 是 talk 或 work；不带就是两条线一起换。
-   * 那条线的下一轮起生效，不用重启。
+   * The switch in the header and on the "Models" page: which line changes to which provider's which model. line is
+   * talk or work; without it both lines change together.
+   * It takes effect from that line's next turn, without a restart.
    */
   private useModel(body: Record<string, unknown>, t: Translate): unknown {
     if (body.line === 'helper') return this.useHelperModel(body, t)
@@ -1044,8 +1105,9 @@ export class PanelServer {
   }
 
   /**
-   * 子思维用哪个模型：{ line: 'helper', providerId, modelId }；providerId 给空字符串就是不单独选、用对话线的（对话线换了它跟着换）。
-   * 下一个派出去的起生效，在想的照旧用它开始时的。
+   * Which model helpers use: { line: 'helper', providerId, modelId }; an empty string as providerId means not
+   * choosing separately and using the talk line's (following it when it changes).
+   * It takes effect from the next one sent off; those thinking go on with the one they started with.
    */
   private useHelperModel(body: Record<string, unknown>, t: Translate): unknown {
     if (typeof body.providerId !== 'string') throw new HttpError(400, 'bad_request', N_("providerId is required (an empty string means the talk line's)"))
@@ -1102,10 +1164,11 @@ export class PanelServer {
     return this.providers(t)
   }
 
-  /** 面板提交的模型设置 → 一个合法的模型配置。 */
+  /** Model settings submitted by the panel → a valid model config. */
   private modelFrom(body: Record<string, unknown>, provider: StoredProvider, id: string): ModelConfig {
     try {
-      // 模型名可以叫 name，也可以叫 model（和测试连接、旧接口的写法一致）
+      // The model's name may be given as name or as model (consistent with testing the connection and the old
+      // endpoint)
       return sanitizeModel({ ...body, id, name: body.name ?? body.model }, provider.kind)
     } catch (e) {
       throw new HttpError(400, 'bad_request', CAUSE_ONLY, undefined, e)
@@ -1135,7 +1198,10 @@ export class PanelServer {
     return { model, ...(this.providers(t) as object) }
   }
 
-  /** 删掉正在用的那个模型时，改用这个服务商下面剩下的第一个；一个都不剩就是“没配模型”，不会自己跳到别的服务商去。 */
+  /**
+   * When the model in use is deleted, the first one left under this provider is used instead; with none left it is
+   * "no model configured", without jumping to another provider by itself.
+   */
   private deleteModel(providerId: string, modelId: string, t: Translate): unknown {
     const provider = this.findProvider(providerId)
     this.findModel(provider, modelId)
@@ -1144,8 +1210,9 @@ export class PanelServer {
   }
 
   /**
-   * 测试连接、拉模型列表时用哪个服务商：带了 baseUrl 的是表单里正在填的草稿（key 留空且带了 id 时用已保存的 key）；
-   * 只带 id 的就是已经保存的那一个。
+   * Which provider to use for testing the connection and fetching the model list: with baseUrl it is the draft being
+   * filled in on the form (when the key is empty and an id is given, the saved key is used); with only an id it is
+   * the saved one.
    */
   private providerFor(body: Record<string, unknown>): StoredProvider {
     const id = typeof body.id === 'string' ? body.id : ''
@@ -1154,20 +1221,27 @@ export class PanelServer {
     return mergeProvider({ ...body, models: [] }, existing, existing?.id ?? 'draft')
   }
 
-  /** 测试连接：可以测还没保存的草稿。测哪个模型：modelId 指已保存的一个，否则就是请求里带的模型名和设置。 */
+  /**
+   * Tests the connection: a draft that isn't saved yet can be tested too. Which model is tested: modelId names a
+   * saved one, otherwise it is the model name and settings in the request.
+   */
   private async testProvider(body: Record<string, unknown>): Promise<unknown> {
     const provider = this.providerFor(body)
     const model = typeof body.modelId === 'string' ? this.findModel(provider, body.modelId) : this.modelFrom(body, provider, 'draft')
     return this.deps.testConnection(resolveModel(provider, model))
   }
 
-  /** 问接口它有哪些模型，给填模型名时挑。拉不到（接口没有这个功能、key 不对、网络不通）不是错误：结果里说明原因，照样可以手填。 */
+  /**
+   * Asks the API which models it has, to choose from when filling in the model name. Failing to get them (the API
+   * doesn't have this feature, the key is wrong, the network is down) isn't an error: the result says why, and the
+   * name can still be typed by hand.
+   */
   private async remoteModels(body: Record<string, unknown>): Promise<unknown> {
     const provider = this.providerFor(body)
     return this.deps.listModels({ ...resolveModel(provider, { id: 'draft', name: '', label: '' }) })
   }
 
-  // ── AI 玩家 ──
+  // ── AI player ──
 
   private botInfo(): unknown {
     const bot = this.deps.config.get().bot
@@ -1207,7 +1281,7 @@ export class PanelServer {
       if (aliases) c.bot.aliases = aliases
       if (owners) c.bot.owners = owners
       if (typeof body.systemPrompt === 'string') {
-        // 和默认的一模一样就存成空，以后默认提示词更新了能跟着变
+        // When it is exactly the default, store it as empty, so it follows the default prompt when that is updated
         // The default persona in any language counts as the default: it then follows the bot's language.
         const submitted = body.systemPrompt.trim()
         c.bot.systemPrompt = LANGUAGES.some((lang) => submitted === defaultPersona(lang).trim()) ? '' : body.systemPrompt
@@ -1281,12 +1355,12 @@ export class PanelServer {
   private async spawn(): Promise<unknown> {
     const { bot } = this.deps.config.get()
     const name = bot.name
-    // 主人手动点的上线：不再算“自动下线中”
+    // The owner clicked bring online: it no longer counts as "offline automatically"
     this.deps.config.update((c) => {
       c.bot.wantOnline = true
       c.bot.awayIdle = false
     })
-    // 已经在线时身体会拒绝再 spawn（bad_request: bot is already online），所以先看一眼
+    // The body refuses another spawn when it is already online (bad_request: bot is already online), so look first
     let status = await this.deps.bridge.botStatus(name).catch(() => undefined)
     if (!status?.online) {
       status = await this.deps.bridge.botSpawn(spawnParams(bot))
@@ -1298,7 +1372,8 @@ export class PanelServer {
 
   private async despawn(): Promise<unknown> {
     const name = this.deps.config.get().bot.name
-    // 主人手动点的下线：一直不上来，直到他手动上线。“自动下线中”跟着就没了（它只在主人要它在线时才算数，见 config 的 awayIdle）
+    // The owner clicked take offline: it stays offline until they bring it online by hand. "Offline automatically"
+    // goes along with that (it only counts while the owner wants it online, see awayIdle in the config)
     this.deps.config.update((c) => {
       c.bot.wantOnline = false
     })
@@ -1321,7 +1396,7 @@ export class PanelServer {
 
   private async cancelTask(body: Record<string, unknown>): Promise<unknown> {
     const id = typeof body.id === 'string' && body.id.length > 0 ? body.id : undefined
-    // 主人自己在面板上取消的，不用为这个再叫醒模型
+    // The owner canceled it on the panel, so the model needn't be woken for it
     const name = this.deps.config.get().bot.name
     const res = await this.deps.agent.ownCancel(() => this.deps.bridge.taskCancel(name, id))
     this.overviewCache = undefined
@@ -1329,13 +1404,14 @@ export class PanelServer {
     return { canceled: res.canceled ?? 0 }
   }
 
-  // ── 手册：默认的随代码发布，主人写的（和改过的）在数据目录里 ──
+  // ── Manuals: the defaults ship with the code, those the owner wrote (or changed) are in the data directory ──
 
   private manualList(): unknown {
     const defaults = new Map(this.deps.manuals.defaults().map((m) => [m.name, m]))
     return {
       manuals: this.deps.manuals.list().map((m) => {
-        // 主人改过的默认手册：把默认的原文也带上，面板上可以对照、可以恢复
+        // A default manual the owner changed: include the default's original text too, so the panel can compare and
+        // restore
         const original = m.overridesDefault ? defaults.get(m.name) : undefined
         return original ? { ...m, default: { summary: original.summary, body: original.body } } : m
       }),
@@ -1343,7 +1419,10 @@ export class PanelServer {
     }
   }
 
-  /** 新建或改写一本主人的手册。名字和默认手册一样就是盖住那本默认的。名字的校验在 ManualStore 里（出不了手册目录）。 */
+  /**
+   * Creates or rewrites one of the owner's manuals. With the same name as a default manual it overrides that default.
+   * The name is checked in ManualStore (it can't leave the manuals directory).
+   */
   private manualSave(body: Record<string, unknown>): unknown {
     if (typeof body.name !== 'string' || typeof body.summary !== 'string' || typeof body.body !== 'string') {
       throw new HttpError(400, 'bad_request', N_('name, summary and body are required'))
@@ -1351,7 +1430,8 @@ export class PanelServer {
     const previous = typeof body.previousName === 'string' ? body.previousName.trim() : ''
     try {
       const saved = this.deps.manuals.save({ name: body.name, summary: body.summary, body: body.body })
-      // 改名：新名字存好后删掉旧的那本（旧的是默认手册的话删不到，默认的还在）
+      // Rename: delete the old one after the new name is saved (if the old one is a default manual it can't be
+      // deleted, and the default remains)
       if (previous.length > 0 && previous !== saved.name) this.deps.manuals.remove(previous)
       this.deps.log.add({
         kind: 'info',
@@ -1366,7 +1446,10 @@ export class PanelServer {
     }
   }
 
-  /** 删掉主人的那本。它盖着一本默认手册时，这就是“恢复默认”。默认手册本身删不掉。 */
+  /**
+   * Deletes the owner's version. When it overrides a default manual, this is "restore the default". Default manuals
+   * themselves can't be deleted.
+   */
   private manualDelete(body: Record<string, unknown>): unknown {
     if (typeof body.name !== 'string') throw new HttpError(400, 'bad_request', N_('name is required'))
     const name = body.name.trim()
@@ -1382,14 +1465,17 @@ export class PanelServer {
     return { removed, restoredDefault, ...(this.manualList() as object) }
   }
 
-  // ── 图纸：身体上的 .schematic 文件，这里只是转手 ──
+  // ── Blueprints: .schematic files on the body, only passed along here ──
 
   private async blueprints(): Promise<unknown> {
     const res = await this.deps.bridge.blueprintList()
     return { blueprints: res.blueprints ?? [], folder: res.folder ?? '', maxBytes: BLUEPRINT_MAX_BYTES }
   }
 
-  /** 图纸名就是身体那边的文件名（不带后缀）。身体自己也会查；这里先把带路径的挡掉，不让它出这个进程。 */
+  /**
+   * A blueprint's name is its file name on the body's side (without the extension). The body checks it too; names
+   * with a path are blocked here first so that they never leave this process.
+   */
   private blueprintName(raw: unknown): string {
     const name = typeof raw === 'string' ? raw.trim().replace(/\.schematic$/i, '') : ''
     if (name.length === 0) throw new HttpError(400, 'bad_request', N_('The schematic name is required'))
@@ -1399,7 +1485,10 @@ export class PanelServer {
     return name
   }
 
-  /** 浏览器把文件读成 base64 交上来，原样转给身体的 blueprint.put（同名覆盖）。文件是不是能用的图纸由身体判断。 */
+  /**
+   * The browser reads the file as base64 and submits it, and it is passed unchanged to the body's blueprint.put (the
+   * same name is overwritten). Whether the file is a usable blueprint is for the body to judge.
+   */
   private async uploadBlueprint(body: Record<string, unknown>): Promise<unknown> {
     const name = this.blueprintName(body.name)
     const data = typeof body.data === 'string' ? body.data : ''
@@ -1413,7 +1502,7 @@ export class PanelServer {
     try {
       saved = await this.deps.bridge.blueprintPut(name, data)
     } catch (e) {
-      // 不是能用的图纸：身体会说明原因，原话给人看
+      // Not a usable blueprint: the body gives the reason, and its words are shown to people as they are
       if (e instanceof BridgeError && e.code === 'bad_request') throw new HttpError(400, 'bad_blueprint', N_('The game side did not accept this schematic: {{message}}'), { message: e.message })
       throw e
     }
@@ -1439,13 +1528,16 @@ export class PanelServer {
     return { removed, ...((await this.blueprints()) as object) }
   }
 
-  // ── 草稿：它自己写程序设计出来的建筑，存在大脑这边，还没发到游戏里 ──
+  // ── Drafts: buildings it designed by writing a program, kept on the brain's side and not yet sent to the game ──
 
   private draftList(): unknown {
     return { drafts: this.deps.design.drafts.list(), max: DRAFTS_MAX }
   }
 
-  /** 一张草稿的全部内容，给面板画预览：每种方块的颜色和数量，格子是“下标, 连续几格”的序列（顺序同 .schematic）。 */
+  /**
+   * The full content of a draft, for the panel to draw its preview: the color and count of each kind of block, with
+   * the cells as a sequence of "index, run length" (in the order of .schematic).
+   */
   private draftView(name: string): unknown {
     const record = this.deps.design.drafts.get(name)
     if (!record) throw new HttpError(404, 'not_found', N_('No such draft'))
@@ -1461,7 +1553,8 @@ export class PanelServer {
       kinds: draft.kinds.map((kind) => {
         const key = kindKey(kind)
         const look = looks.of(kind)
-        // 颜色和图上的一致。颜色表里没有的方块给的是由名字定的颜色：看得出是不同的方块，但不是它真实的颜色
+        // Colors match the picture. Blocks missing from the color table get a color derived from the name: enough to
+        // see they are different blocks, but not their real color
         return { key, name: design.nameOf(kind) ?? null, count: counts.get(key) ?? 0, color: look.top, colorKnown: look.source !== 'hash' }
       }),
       runs: storeDraft(draft).runs,
@@ -1469,7 +1562,10 @@ export class PanelServer {
     }
   }
 
-  /** 方块在简图上长什么样：和它（模型）看到的图用同一张表。颜色表换了（重新加载资料）就重建。 */
+  /**
+   * How blocks look on rough pictures: the same table as for the pictures it (the model) sees. Rebuilt when the color
+   * table is replaced (packdata reloaded).
+   */
   private blockLooks(): BlockLooks {
     const table = this.deps.design.colors()
     if (this.looks?.table !== table) this.looks = { table, looks: new BlockLooks(table) }
@@ -1477,16 +1573,18 @@ export class PanelServer {
   }
 
   /**
-   * 草稿的图（PNG）：和它用 view_draft 要到的是同一种图。
-   * view：iso（默认）/ top / side / layer；from：iso 是四个角之一，side 是四边之一；layer：第几层；
-   * size：最长边（64–1024）；plain=1 只要画面，不带说明和图例（列表里的小图）。
+   * A picture of a draft (PNG): the same kind it gets with view_draft.
+   * view: iso (default) / top / side / layer; from: one of the four corners for iso, one of the four sides for side;
+   * layer: which layer; size: the longest side (64–1024); plain=1 gives only the picture without caption and legend
+   * (thumbnails in the list).
    */
   private draftPicture(res: http.ServerResponse, url: URL): void {
     const q = url.searchParams
     const record = this.deps.design.drafts.get(q.get('name') ?? '')
     if (!record) throw new HttpError(404, 'not_found', N_('No such draft'))
     const { draft } = record
-    // 怎么看：和图纸的图同一套读法（blueprint-view.ts），草稿的层是 0 到高 - 1
+    // How to view it: read the same way as for blueprint pictures (blueprint-view.ts); a draft's layers are 0 to
+    // height - 1
     const { spec, size, plain } = pictureRequest(q, [0, draft.size.y - 1], panelReject)
     const key = JSON.stringify([draft.name, record.savedAt, spec, size, plain])
     let png = this.draftPictures.get(key)
@@ -1498,15 +1596,19 @@ export class PanelServer {
         throw e
       }
       this.draftPictures.set(key, png)
-      // 存满了丢最早放进去的
+      // When full, drop the one put in earliest
       if (this.draftPictures.size > DRAFT_PICTURES_CACHED) this.draftPictures.delete(this.draftPictures.keys().next().value!)
     }
-    // 草稿重新存过以后地址里的时间会变（面板带着 savedAt），所以同一个地址的图可以放心缓存一会儿
+    // Once a draft is saved again the time in the URL changes (the panel includes savedAt), so a picture at a given
+    // URL can safely be cached for a while
     res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'private, max-age=60' })
     res.end(png)
   }
 
-  /** 三维预览要的数据：盒子里每一格是什么，每种方块怎么画（贴图在图集第几格，或者什么颜色）。nameOf 不给就用本地资料里的名字。 */
+  /**
+   * The data for the 3D preview: what is at each position of the box, and how to draw each kind of block (which cell
+   * of the atlas its texture is in, or which color). Without nameOf the names in the local packdata are used.
+   */
   private model(grid: VoxelGrid, nameOf?: (kind: BlockKind) => string | undefined): Scene {
     const textures = this.deps.textures
     return sceneOf(grid, this.blockLooks(), {
@@ -1515,7 +1617,7 @@ export class PanelServer {
     })
   }
 
-  /** 多方块机器的名单（按名字搜）。 */
+  /** The list of multiblock machines (searched by name). */
   private structureList(query: string): unknown {
     const book = this.deps.structures
     if (!book) return { available: false, total: 0, machines: [] }
@@ -1523,7 +1625,10 @@ export class PanelServer {
     return { available: true, total: hits.length, machines: hits.slice(0, 60).map((m) => ({ id: m.id, meta: m.meta, name: m.name, tiers: StructureBook.tiersOf(m) })) }
   }
 
-  /** 一台多方块机器某个等级的结构：材料清单、说明文字，和三维预览要的数据（和草稿的预览同一种）。 */
+  /**
+   * The structure of a multiblock machine at one tier: material list, description, and the data for the 3D preview
+   * (the same kind as for a draft's preview).
+   */
   private structureModel(id: string, meta: number, tierText: string | null): unknown {
     const machine = this.deps.structures?.get(id, meta)
     if (!machine) throw new HttpError(404, 'not_found', N_('There is no structure for this multiblock'))
@@ -1547,7 +1652,10 @@ export class PanelServer {
     return { name: record.draft.name, ...this.model(gridFromDraft(record.draft)) }
   }
 
-  /** 对话日志里一张简图的三维预览：画那张图时存下的盒子。主人传的图片这类没有盒子的是 404。 */
+  /**
+   * The 3D preview of a rough picture in the conversation log: the box stored when it was drawn. Images without a
+   * box, such as those the owner uploaded, give a 404.
+   */
   private pictureModel(id: string): unknown {
     const blocks = this.deps.pictures?.blocks(id)
     if (blocks === undefined) throw new HttpError(404, 'not_found', N_('This picture has no 3D preview (it may have been cleaned up)'))
@@ -1559,7 +1667,7 @@ export class PanelServer {
     }
   }
 
-  /** 贴图图集那张图，原样给。地址里带着版本，所以可以让浏览器一直留着。 */
+  /** The image of the texture atlas, unchanged. The URL carries a version, so the browser may keep it for good. */
   private textureAtlas(res: http.ServerResponse): void {
     const textures = this.deps.textures
     let png: Buffer | undefined
@@ -1567,7 +1675,7 @@ export class PanelServer {
       if (textures?.readPng) png = textures.readPng()
       else if (textures?.file) png = fs.readFileSync(textures.file)
     } catch {
-      /* 文件没了：当没有 */
+      /* The file is gone: treat it as absent */
     }
     if (!png) throw new HttpError(404, 'not_found', N_('There are no block textures'))
     res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'private, max-age=604800, immutable' })
@@ -1593,7 +1701,7 @@ export class PanelServer {
     res.end(picture.png)
   }
 
-  /** 物品图标图集的一张图，原样给。地址里带着版本，所以可以让浏览器一直留着。 */
+  /** One image of the item icon atlas, unchanged. The URL carries a version, so the browser may keep it for good. */
   private iconSheet(res: http.ServerResponse, url: URL): void {
     const png = this.live.iconSheet(Number(url.searchParams.get('n') ?? 0))
     if (!png) throw new HttpError(404, 'not_found', N_('No such item icon sheet'))
@@ -1601,7 +1709,7 @@ export class PanelServer {
     res.end(png)
   }
 
-  /** 它看过的一张图（对话日志里的）。 */
+  /** An image it looked at (from the conversation log). */
   private pictureFile(res: http.ServerResponse, url: URL): void {
     const bytes = this.deps.pictures?.get(url.searchParams.get('id') ?? '')
     if (!bytes) throw new HttpError(404, 'not_found', N_('This picture has been cleaned up'))
@@ -1621,7 +1729,10 @@ export class PanelServer {
     return { removed, ...(this.draftList() as object) }
   }
 
-  /** 主人看过觉得行，直接在面板上把草稿发成游戏里的图纸（和它自己用 publish_draft 是一回事）。 */
+  /**
+   * The owner looked at it and is satisfied: publishes the draft from the panel as a blueprint in the game (the same
+   * thing as it using publish_draft itself).
+   */
   private async draftPublish(body: Record<string, unknown>): Promise<unknown> {
     const name = this.draftName(body.name)
     const record = this.deps.design.drafts.get(name)
@@ -1644,7 +1755,8 @@ export class PanelServer {
     return { saved }
   }
 
-  // ── 图片：主人传给它做像素画、当参考的。浏览器已经缩小并转成了 PNG ──
+  // ── Images: uploaded by the owner for pixel art or as references. The browser has already scaled them down and
+  // converted them to PNG ──
 
   private imageList(): unknown {
     return { images: this.deps.design.images.list(), max: IMAGES_MAX, maxSide: IMAGE_MAX_SIDE, maxBytes: IMAGE_MAX_BYTES }
@@ -1672,7 +1784,7 @@ export class PanelServer {
     return { removed, ...(this.imageList() as object) }
   }
 
-  /** 图片本身（给页面上的 <img> 用）。名字由 ImageStore 校验，出不了图片目录。 */
+  /** The image itself (for <img> on the page). ImageStore checks the name, which can't leave the image directory. */
   private imageFile(res: http.ServerResponse, url: URL): void {
     const png = this.deps.design.images.png(url.searchParams.get('name') ?? '')
     if (!png) throw new HttpError(404, 'not_found', N_('No such image'))
@@ -1680,9 +1792,12 @@ export class PanelServer {
     res.end(png)
   }
 
-  // ── 意见簿：它干活时自己记下的反馈 ──
+  // ── Feedback book: feedback it recorded itself while working ──
 
-  /** 地址里的筛选条件：category 是五个类别之一，status 是 new / seen / handled，或者 open（还没处理的）。不认识的当没给。 */
+  /**
+   * Filters in the URL: category is one of the five categories, status is new / seen / handled, or open (not handled
+   * yet). Unknown values count as absent.
+   */
   private feedbackFilter(url: URL): { category?: FeedbackCategory; status?: FeedbackStatus | 'open' } {
     const category = url.searchParams.get('category')
     const status = url.searchParams.get('status')
@@ -1692,7 +1807,7 @@ export class PanelServer {
     return filter
   }
 
-  /** 列表：新的在前，只带标题这些；附带的现场在详情里。 */
+  /** The list: newest first, only with titles and the like; the attached context is in the details. */
   private feedbackList(url: URL): unknown {
     const all = this.deps.feedback.list(this.feedbackFilter(url))
     const shown = all.slice(0, FEEDBACK_LIST_MAX)
@@ -1721,7 +1836,10 @@ export class PanelServer {
     return { report, unread: this.deps.feedback.unread() }
   }
 
-  /** 导出成一个 JSON 文件：筛出来的每一条，连同附带的现场。主人整包拿去给人看。 */
+  /**
+   * Exports to one JSON file: every entry that matches the filter, with its attached context. The owner hands the
+   * whole package to someone else to look at.
+   */
   private feedbackExport(res: http.ServerResponse, url: URL): void {
     const filter = this.feedbackFilter(url)
     const reports = this.deps.feedback.list(filter)
@@ -1737,20 +1855,20 @@ export class PanelServer {
     res.end(text)
   }
 
-  // ── 设置：bridge 的端口和口令文件、面板口令 ──
+  // ── Settings: the bridge's port and token file, the panel password ──
 
   private settings(): unknown {
     const cfg = this.deps.config.get()
     const effective = this.deps.config.bridgeSettings()
     return {
-      // 存在 config.json 里的值（面板上改的就是这些）
+      // Values stored in config.json (these are what the panel changes)
       bridge: { port: cfg.bridge.port, tokenFile: cfg.bridge.tokenFile },
-      // 实际在用的值（环境变量优先）
+      // Values actually in use (environment variables take precedence)
       effective: {
         host: effective.host,
         port: effective.port,
         tokenFile: effective.tokenFile,
-        // 口令本身只说有没有，不显示
+        // Only whether there is a token is said; the token itself isn't shown
         tokenInline: effective.token.length > 0,
         configured: effective.token.length > 0 || effective.tokenFile.length > 0,
       },
@@ -1760,8 +1878,9 @@ export class PanelServer {
   }
 
   /**
-   * 只开放端口和口令文件路径。bridge 的主机不在面板上改：
-   * 主机固定是本机时，就算有人把口令文件路径指向别的文件，内容也只会发给本机的端口。
+   * Only the port and the token file path can be changed. The bridge's host isn't changed on the panel: with the host
+   * fixed to this machine, even if someone points the token file path at another file, its contents are only sent to
+   * a port on this machine.
    */
   private updateBridge(body: Record<string, unknown>): unknown {
     const port = typeof body.port === 'string' && body.port.trim() !== '' ? Number(body.port) : body.port
@@ -1785,7 +1904,10 @@ export class PanelServer {
     return this.settings()
   }
 
-  /** 改面板口令：要先给出当前口令。改完旧的登录全部失效，这个浏览器换一个新的会话接着用。 */
+  /**
+   * Changes the panel password: the current one has to be given first. Afterwards all old logins are invalid, and
+   * this browser gets a new session to go on with.
+   */
   private changePassword(req: http.IncomingMessage, res: http.ServerResponse, body: Record<string, unknown>): void {
     const key = req.socket.remoteAddress ?? 'unknown'
     const now = this.now()
@@ -1809,7 +1931,7 @@ export class PanelServer {
     this.json(res, 200, { ok: true })
   }
 
-  // ── 记忆 ──
+  // ── Memory ──
 
   private memoryList(): unknown {
     return {
@@ -1828,7 +1950,7 @@ export class PanelServer {
     } catch (e) {
       throw new HttpError(400, 'bad_request', N_('Not saved: {{error}}'), undefined, e)
     }
-    // 改名：新键存好后删掉旧键
+    // Rename: delete the old key after the new one is saved
     if (typeof body.previousKey === 'string' && body.previousKey.trim() !== body.key.trim()) {
       this.deps.memory.delete(body.previousKey)
     }

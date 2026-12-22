@@ -1,10 +1,11 @@
-# systemd 用户服务模板（正式部署用）。没有安装；要用时：
-#   1. 把下面标了 <…> 的占位值换成正式服的实际值
-#   2. 在 brain/ 下跑一次 pnpm install && pnpm build:panel，装好依赖、构建网页面板（以后每次更新代码也要跑）
+# systemd user service template (for a production deployment). It isn't installed; to use it:
+#   1. Replace the placeholders marked <…> below with the production server's actual values
+#   2. Run pnpm install && pnpm build:panel once in brain/ to install the dependencies and build the web panel
+#      (again after every code update)
 #   3. cp aiplayer-brain.service ~/.config/systemd/user/
 #   4. systemctl --user daemon-reload && systemctl --user enable --now aiplayer-brain
-# 首次启动生成的面板口令看：journalctl --user -u aiplayer-brain
-# 想让它在没人登录时也运行：loginctl enable-linger $USER
+# The panel password generated at the first start: journalctl --user -u aiplayer-brain
+# To keep it running when nobody is logged in: loginctl enable-linger $USER
 
 [Unit]
 Description=GTNH AI player brain (aiplayer-brain)
@@ -13,38 +14,43 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-# %h 是用户的家目录。仓库不在这个位置时改这两行。
+# %h is the user's home directory. Change these two lines when the repository isn't at this location.
 WorkingDirectory=%h/workshop/alu_gtnh_aiplayer/brain
-# --disable-sigusr1：不让别的进程用信号把它的调试口打开（它跑程序的沙箱和它是同一个用户，见 docs/SCRIPTS.md）。
+# --disable-sigusr1: keeps other processes from opening its debug port with a signal (the sandbox in which it runs
+# programs is the same user as it is, see docs/SCRIPTS.md).
 ExecStart=%h/.nvm/versions/node/v24.22.1/bin/node --disable-sigusr1 src/main.ts
 
-# ── 连哪个游戏（必填）──
-# 身体（mod）的 bridge 端口：正式服是 25590（游戏服务器 config/aiplayer/aiplayer.json 的 bridgePort）。
+# ── Which game to connect to (required) ──
+# Bridge port of the body (mod): 25590 in production (bridgePort in the game server's config/aiplayer/aiplayer.json).
 Environment=AIPLAYER_BRIDGE_PORT=25590
-# bridge 口令文件：游戏服务器目录下的 config/aiplayer/bridge-token.txt，写绝对路径。
-# 这一项没有默认值；不配的话大脑不会去连游戏（也可以启动后在面板的“设置”页填）。
-Environment=AIPLAYER_BRIDGE_TOKEN_FILE=<正式服目录>/config/aiplayer/bridge-token.txt
+# Bridge token file: config/aiplayer/bridge-token.txt in the game server's directory, as an absolute path.
+# There is no default; without it the brain doesn't connect to the game (it can also be filled in on the panel's
+# "Settings" page after starting).
+Environment=AIPLAYER_BRIDGE_TOKEN_FILE=<production server directory>/config/aiplayer/bridge-token.txt
 
-# ── 数据和面板（按需改）──
-# 数据目录：配置（含 API key）、记忆、历史都在这里。正式服和测试服不要共用一个。
+# ── Data and panel (change as needed) ──
+# Data directory: config (API keys included), memory and history are all here. Production and test servers must not share
+# one.
 Environment=AIPLAYER_DATA_DIR=%h/workshop/alu_gtnh_aiplayer/brain/data
-# 0.0.0.0 = 局域网里的其他电脑也能打开面板（要口令）；只想本机访问就改成 127.0.0.1。
+# 0.0.0.0 = other computers on the local network can open the panel too (with the password); for this machine only, change
+# it to 127.0.0.1.
 Environment=AIPLAYER_PANEL_HOST=0.0.0.0
 Environment=AIPLAYER_PANEL_PORT=28765
-# 本地资料（任务书等，tools/make-packdata.py 生成）默认在 brain/packdata；放在别处时取消注释。
+# Local packdata (quest book and so on, made by tools/make-packdata.py) is in brain/packdata by default; uncomment when it is
+# elsewhere.
 #Environment=AIPLAYER_PACKDATA=%h/workshop/alu_gtnh_aiplayer/brain/packdata
 
-# ── 模型接口要走代理时取消注释 ──
+# ── Uncomment when the model API has to go through a proxy ──
 #Environment=NODE_USE_ENV_PROXY=1
 #Environment=HTTPS_PROXY=http://127.0.0.1:7890
 
-# 收到 SIGTERM 后它会打断当前这一轮并把状态落盘，一般 1 秒内退出。
+# On SIGTERM it interrupts the current turn and saves its state to disk, and usually exits within 1 second.
 KillSignal=SIGTERM
 TimeoutStopSec=15
 Restart=on-failure
 RestartSec=5
 
-# 新建的文件默认只有属主可读写（数据目录里有 API key）。
+# New files are readable and writable only by their owner by default (the data directory has API keys).
 UMask=0077
 NoNewPrivileges=true
 

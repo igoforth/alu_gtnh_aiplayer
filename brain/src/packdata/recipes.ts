@@ -1,33 +1,46 @@
-// 本地配方册：handlers.json（配方页：一种加工方式）和 recipes.jsonl（一行一条配方），格式见 docs/PACKDATA.md。
+// Local recipe book: handlers.json (recipe pages: one way of processing each) and recipes.jsonl (one recipe per
+// line), format in docs/PACKDATA.md.
 //
-// recipes.jsonl 有一百来兆、三十万条。启动时从头到尾读一遍，只在内存里留索引：每条配方在文件里的位置、属于哪一页，
-// 以及“哪些配方产出这个物品”“哪些配方用到这个物品（或这个矿辞名）”两张倒排表。配方本身用到时才从文件里读那一行。
-// 流体也有同样的两张表（哪些配方产出、用到这种流体），外加流体的注册名 → 中文名：GregTech 的页把流体写在 fin / fout 里。
-// 真实的整合包：读一遍不到一秒，索引占四十兆左右。
-// fake:true 是照抄的 GregTech 的 mFakeRecipe：这条配方是给 NEI 显示用的，机器自己另有一套找配方的办法（板材切割机三种冷却液各显示一条、
-// 扫描仪、装配线、工业凿子……）。它不是“假的”：玩家在 NEI 里看到的就是它们，一样进倒排表、一样查得到，只是配方上带着这个事实。
+// recipes.jsonl is over a hundred MB with three hundred thousand lines. It is read once from start to finish at
+// startup, and only an index stays in memory: each recipe's position in the file, which page it belongs to, and two
+// inverted tables, "which recipes make this item" and "which recipes use this item (or this ore dictionary name)". A
+// recipe's own line is read from the file only when it is needed.
+// Fluids have the same two tables (which recipes make and use the fluid), plus registry name → display name:
+// GregTech's pages put fluids in fin / fout.
+// For the real modpack, one pass takes under a second and the index about forty MB.
+// fake:true is copied from GregTech's mFakeRecipe: the recipe is there for NEI to display, and the machine has its
+// own way of finding recipes (the cutting machine shows one for each of three coolants, the scanner, the assembly
+// line, the industrial chisel, …). It isn't "fake": it is what players see in NEI, goes into the inverted tables and
+// is found like any other; the recipe just carries this fact.
 //
-// 一条配方的编号（ref）就是它在 recipes.jsonl 里是第几行（从 0 数）。文件重新导出以后编号会变，所以编号只在这次运行里用。
+// A recipe's number (ref) is simply its line in recipes.jsonl (counted from 0). Numbers change when the file is
+// exported again, so they are only used within one run.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { errorText, isRecord } from '../util.ts'
 
 export interface RecipeHandler {
-  /** 配方页的编号，recipes.jsonl 用它指回来。 */
+  /** The recipe page's key, by which recipes.jsonl refers back to it. */
   key: string
-  /** NEI 里这个标签页的名字（中文）。 */
+  /** The name of this tab in NEI (in the pack's language). */
   name: string
   mod?: string
-  /** 能做这类配方的机器（物品的 id + meta，和 world.machines 给的那一对一样）。 */
+  /** Machines that can do this kind of recipe (the item's id + meta, the same pair world.machines gives). */
   machines: { id: string; meta: number }[]
-  /** 合成台类的页（有序或无序合成）。 */
+  /** Crafting grid pages (shaped or shapeless crafting). */
   grid: boolean
-  /** 直接从 GregTech 的配方表里读出来的页：有电压、时长，原料数量是准的。 */
+  /**
+   * Pages read directly from GregTech's recipe tables: they have voltage and duration, and their ingredient amounts
+   * are accurate.
+   */
   gregtech: boolean
 }
 
-/** 配方的一格原料。meta 是 ANY_META 表示任何 meta 都行。n 为 0：要放进去但不消耗（编程电路、模具、模头）。 */
+/**
+ * One ingredient slot of a recipe. A meta of ANY_META means any meta works. n of 0: has to be put in but isn't
+ * consumed (programmed circuits, molds, extruder shapes).
+ */
 export type RecipeSlot =
   | { kind: 'item'; id: string; meta: number; n: number; g?: number; name?: string; nbt?: unknown; stackKey?: string }
   | { kind: 'ore'; ore: string; n: number; g?: number; any: [string, number][]; more: number }
@@ -37,9 +50,9 @@ export interface RecipeStack {
   id: string
   meta: number
   n: number
-  /** 有这个概率才出（0–1）。 */
+  /** Comes out only with this probability (0–1). */
   chance?: number
-  /** 带附加数据、显示名和物品表里不一样时的名字。 */
+  /** The name when it carries attached data and its display name differs from the item table's. */
   name?: string
   /** Canonical typed NBT JSON when sourced from gtnh-almanac SQLite. */
   nbt?: unknown
@@ -61,7 +74,7 @@ export interface RecipeFluid {
 }
 
 export interface Recipe {
-  /** 编号：recipes.jsonl 里的第几行（或 SQLite 模式下 recipes.id）。 */
+  /** The number: which line of recipes.jsonl (or recipes.id in SQLite mode). */
   ref: number
   /** Stable content key (`recipes.key`) when sourced from gtnh-almanac SQLite. */
   key?: string
@@ -70,15 +83,18 @@ export interface Recipe {
   out: RecipeStack[]
   fin: RecipeFluid[]
   fout: RecipeFluid[]
-  /** 每刻耗电、时长（刻）：只有 GregTech 的页有。 */
+  /** Power use per tick and duration (ticks): only on GregTech's pages. */
   eut?: number
   ticks?: number
-  /** 配方页自己的附加数值（高炉是炉温）。 */
+  /** The recipe page's own extra value (furnace heat for blast furnaces). */
   special?: number
   /** Shaped crafting grid dimensions when provided by SQLite. */
   width?: number
   height?: number
-  /** 游戏把这条标成了“NEI 里显示用的”（GregTech 的 mFakeRecipe）：机器不是照普通办法逐条对的。不是说它做不出来。 */
+  /**
+   * The game marks this one as "for display in NEI" (GregTech's mFakeRecipe): the machine doesn't match it one by one
+   * in the ordinary way. That doesn't mean it can't be made.
+   */
   fake?: true
   /** GT hidden recipe flag (`recipes.hidden === 1`). */
   hidden?: true
@@ -87,7 +103,7 @@ export interface Recipe {
 }
 
 export const ANY_META = 32767
-/** 编程电路：配方里 n 为 0 的这个物品，meta 就是电路号。 */
+/** Programmed circuit: for this item with n of 0 in a recipe, meta is the circuit number. */
 export const CIRCUIT_ID = 'gregtech:gt.integrated_circuit'
 
 export const VENDING_HANDLER = 'com.cubefury.vendingmachine.integration.nei.NeiRecipeHandler'
@@ -190,7 +206,7 @@ function list<T>(raw: unknown, read: (v: unknown) => T | undefined): T[] {
   return out
 }
 
-/** handlers.json 的一项。没有 key 的不要。 */
+/** One entry of handlers.json. Those without a key are dropped. */
 export function parseHandler(raw: unknown): RecipeHandler | undefined {
   if (!isRecord(raw) || typeof raw.key !== 'string' || raw.key.length === 0) return undefined
   const handler: RecipeHandler = {
@@ -204,7 +220,7 @@ export function parseHandler(raw: unknown): RecipeHandler | undefined {
   return handler
 }
 
-/** 倒排表的键。 */
+/** Keys of the inverted tables. */
 export const itemPosting = (id: string, meta: number): string => (meta === ANY_META ? `${id}/*` : `${id}/${meta}`)
 const orePosting = (ore: string): string => `ore:${ore}`
 
@@ -241,9 +257,9 @@ export interface RecipeBookBackend {
 
 export class RecipeBook {
   readonly handlers: readonly RecipeHandler[]
-  /** recipes.jsonl 里一共多少条。 */
+  /** How many recipes recipes.jsonl has in total. */
   readonly size: number
-  /** 其中游戏标成“NEI 里显示用的”（fake:true）有多少条。它们照常查得到。 */
+  /** How many of them the game marks as "for display in NEI" (fake:true). They can be found as usual. */
   readonly fake: number
   readonly isSqlite: boolean
   private readonly backend?: RecipeBookBackend
@@ -253,10 +269,10 @@ export class RecipeBook {
   private readonly handlerOf: Uint16Array
   private readonly makes: Map<string, number[]>
   private readonly used: Map<string, number[]>
-  /** 流体（注册名）→ 产出它的配方、用到它的配方。 */
+  /** Fluid (registry name) → the recipes that make it, the recipes that use it. */
   private readonly fluidMakes: Map<string, number[]>
   private readonly fluidUsed: Map<string, number[]>
-  /** 流体的注册名 → 配方册里的名字（中文）。 */
+  /** Fluid registry name → its name in the recipe book (in the pack's language). */
   private readonly fluidNames: Map<string, string>
   private readonly byKey: Map<string, RecipeHandler>
   private buffer = Buffer.allocUnsafe(64 * 1024)
@@ -281,8 +297,9 @@ export class RecipeBook {
   }
 
   /**
-   * 读 dir 里的 handlers.json 和 recipes.jsonl，建好索引。recipes.jsonl 不在时返回 undefined；读不了时抛错。
-   * 读不出来的行（不是 JSON、没有 h）跳过，条数在 bad 里。
+   * Reads handlers.json and recipes.jsonl in dir and builds the indexes. Returns undefined when recipes.jsonl is
+   * missing; throws when it can't be read.
+   * Lines that can't be read (not JSON, no h) are skipped, and bad holds their number.
    */
   static load(dir: string): { book: RecipeBook; bad: number; ms: number } | undefined {
     const file = path.join(dir, 'recipes.jsonl')
@@ -299,7 +316,8 @@ export class RecipeBook {
         handlers.push(h)
       }
     } catch (e) {
-      // 没有配方页的说明也能用：页名就用它的编号，只是不知道哪些机器能做
+      // It works without the descriptions of recipe pages too: the key serves as the page name, and only which
+      // machines can do it is unknown
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`handlers.json: ${errorText(e)}`)
     }
     const offsets: number[] = []
@@ -321,7 +339,7 @@ export class RecipeBook {
     let bad = 0
     let fake = 0
     const onLine = (text: string, offset: number, length: number): void => {
-      // 每一行都占一个编号（坏行也占）：编号就是行号
+      // Every line takes a number (bad ones too): the number is the line number
       const ref = offsets.length
       offsets.push(offset)
       lengths.push(length)
@@ -439,7 +457,7 @@ export class RecipeBook {
     return this.backend ? this.backend.handler(key) : this.byKey.get(key)
   }
 
-  /** 这条配方属于哪一页（不用读文件）。 */
+  /** Which page a recipe belongs to (without reading the file). */
   handlerOfRecipe(ref: number): RecipeHandler | undefined {
     if (this.backend) return this.backend.handlerOfRecipe(ref)
     return this.handlers[this.handlerOf[ref] ?? 0xffff]
@@ -461,7 +479,7 @@ export class RecipeBook {
     return [...groups].map(([handler, refs]) => ({ handler, refs }))
   }
 
-  /** 产出这个物品的配方的编号，按文件里的顺序。 */
+  /** Numbers of the recipes that make this item, in the order of the file. */
   makesOf(id: string, meta: number): readonly number[] {
     if (this.backend) return this.backend.makesOf(id, meta)
     const exact = this.makes.get(itemPosting(id, meta)) ?? EMPTY
@@ -470,8 +488,9 @@ export class RecipeBook {
   }
 
   /**
-   * 用到这个物品的配方的编号：点名要它的、要这个 id 的任何 meta 的、要它所在的某个矿辞名的。
-   * ores 是这个物品登记在哪些矿辞名下（物品表里有）。
+   * Numbers of the recipes that use this item: those asking for it by name, for any meta of its id, or for one of its
+   * ore dictionary names.
+   * ores is the ore dictionary names the item is registered under (the item table has them).
    */
   usesOf(id: string, meta: number, ores: readonly string[] = []): number[] {
     if (this.backend) return this.backend.usesOf(id, meta, ores)
@@ -481,31 +500,33 @@ export class RecipeBook {
     return [...new Set(lists.flat())].sort((a, b) => a - b)
   }
 
-  /** 产出这种流体（注册名，如 molten.steel）的配方的编号，按文件里的顺序。 */
+  /** Numbers of the recipes that make this fluid (registry name, such as molten.steel), in the order of the file. */
   makesFluid(fluid: string): readonly number[] {
     if (this.backend) return this.backend.makesFluid(fluid)
     return this.fluidMakes.get(fluid) ?? EMPTY
   }
 
-  /** 用到这种流体的配方的编号。 */
+  /** Numbers of the recipes that use this fluid. */
   usesFluid(fluid: string): readonly number[] {
     if (this.backend) return this.backend.usesFluid(fluid)
     return this.fluidUsed.get(fluid) ?? EMPTY
   }
 
-  /** 流体的名字（配方册里的中文名）；配方册里没出现过这种流体就是 undefined。 */
+  /**
+   * A fluid's name (the display name in the recipe book); undefined when the fluid never appears in the recipe book.
+   */
   fluidName(fluid: string): string | undefined {
     if (this.backend) return this.backend.fluidName(fluid)
     return this.fluidNames.get(fluid)
   }
 
-  /** 配方册里出现过的全部流体：注册名和名字。 */
+  /** All fluids that appear in the recipe book: registry name and name. */
   fluidEntries(): IterableIterator<[string, string]> {
     if (this.backend) return this.backend.fluidEntries()
     return this.fluidNames.entries()
   }
 
-  /** 做得出多少种物品、多少种物品（和矿辞名）被用作原料。 */
+  /** How many kinds of items can be made, and how many (with ore dictionary names) are used as ingredients. */
   get counts(): { products: number; ingredients: number } {
     if (this.backend) return this.backend.counts
     return { products: this.makes.size, ingredients: this.used.size }
@@ -531,7 +552,7 @@ export class RecipeBook {
     return this.backend?.datasetInfo?.()
   }
 
-  /** 读一条配方。编号不对、那一行读不出来，返回 undefined。 */
+  /** Reads one recipe. Returns undefined when the number is wrong or the line can't be read. */
   get(ref: number): Recipe | undefined {
     if (this.backend) return this.backend.get(ref)
     if (!Number.isInteger(ref) || ref < 0 || ref >= this.size) return undefined
@@ -563,7 +584,7 @@ export class RecipeBook {
     try {
       fs.closeSync(this.fd)
     } catch {
-      /* 已经关了 */
+      /* Already closed */
     }
   }
 }

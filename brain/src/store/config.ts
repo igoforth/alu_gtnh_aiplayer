@@ -1,4 +1,4 @@
-// 配置（含密钥）。落在数据目录的 config.json，权限 600。
+// Configuration (secrets included). Stored as config.json in the data directory with mode 600.
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -13,68 +13,84 @@ import type { Language } from '../i18n/index.ts'
 export interface PanelConfig {
   host: string
   port: number
-  /** 面板访问口令，首次启动随机生成。 */
+  /** The panel's access password, generated at random at the first start. */
   password: string
-  /** 给会话 cookie 签名用。 */
+  /** Used to sign session cookies. */
   sessionSecret: string
 }
 
 export interface BridgeConfig {
   host: string
   port: number
-  /** 直接写口令；留空则读 tokenFile。 */
+  /** The token written directly; when empty, tokenFile is read. */
   token: string
-  /** 口令文件路径；相对路径相对 brain/ 目录。和 token 都为空表示还没配置，那时不去连接。 */
+  /**
+   * Path of the token file; relative paths are relative to brain/. When it and token are both empty nothing is
+   * configured yet, and no connection is made.
+   */
   tokenFile: string
   requestTimeoutMs: number
 }
 
 export interface WakeConfig {
-  /** mention：提到名字或刚对话过才触发；all：所有聊天都触发。 */
+  /** mention: triggers only when its name is mentioned or they just talked; all: every chat message triggers. */
   mode: 'mention' | 'all'
-  /** 玩家和 bot 对话后，多少秒内不用再叫名字。 */
+  /** After a player talks with the bot, for how many seconds its name isn't needed. */
   conversationWindowSec: number
 }
 
 export interface LimitsConfig {
-  /** 干活线每轮决策最多调几次模型。 */
+  /** How many model calls the work line may make per turn at most. */
   maxSteps: number
-  /** 对话线每轮最多调几次模型。 */
+  /** How many model calls the talk line may make per turn at most. */
   talkMaxSteps: number
-  /** 对话线派出去的子思维，每个最多调几次模型（到了再给它一次不能调工具的机会写交回的话）。 */
+  /**
+   * How many model calls each helper sent off by the talk line may make at most (at the limit it gets one more
+   * chance, without tools, to write its reply).
+   */
   helperMaxSteps: number
-  /** 每日 token 上限（输入+输出，两条线合计），0 为不限。 */
+  /** Daily token limit (input + output, both lines together); 0 means unlimited. */
   dailyTokenLimit: number
-  /** 干活线的历史估算 token 超过这个值就压缩。 */
+  /** The work line's history is compacted when its estimated tokens exceed this. */
   historyTokenThreshold: number
-  /** 对话线的历史估算 token 超过这个值就压缩。它的上下文里只有对话、它查的东西和干活线的汇报，压得勤一点回话才快。 */
+  /**
+   * The talk line's history is compacted when its estimated tokens exceed this. Its context holds only conversation,
+   * things it looked up and the work line's reports, and compacting more often keeps its replies fast.
+   */
   talkHistoryTokenThreshold: number
   /**
-   * 超过阈值时交接记录在后台写（两条线共用这一个开关，默认开）：写的这一两分钟里这条线照常接下一轮，写回来以后在下一轮开始之前换进去。
-   * 关掉就是一轮结束时就地写，写完才接下一轮。
+   * Past the threshold, the handoff note is written in the background (one switch for both lines, on by default):
+   * during the minute or two it takes, the line goes on taking turns, and the note is swapped in before the next turn
+   * starts once it has returned.
+   * When off, it is written in place at the end of a turn, and the next turn waits until it is written.
    */
   backgroundCompaction: boolean
-  /** 记忆总长度上限（字符）。 */
+  /** Limit on the total length of memory (characters). */
   memoryMaxChars: number
-  /** 单个工具结果的长度上限（字符）。 */
+  /** Limit on the length of a single tool result (characters). */
   toolResultMaxChars: number
-  /** 例程（它写的后台程序）没说跑多久时最多跑几分钟。 */
+  /** How many minutes a routine (a background program it wrote) may run at most when it doesn't say. */
   routineMinutes: number
-  /** 例程自己要求时长时最多给到几分钟。 */
+  /** How many minutes a routine gets at most when it asks for a duration itself. */
   routineMaxMinutes: number
 }
 
-/** 自动上下线：服务器上没有真人、它手上也没事，过一阵自己下线；有真人进服、面板上发指令、提醒到点再上来。 */
+/**
+ * Automatic login and logout: with no real person on the server and nothing on its hands, it goes offline by itself
+ * after a while; it comes back when a real person joins, a command is sent from the panel, or a reminder comes due.
+ */
 export interface PresenceConfig {
-  /** 开没开。默认关。 */
+  /** Whether it is on. Off by default. */
   idleOffline: boolean
-  /** 没有真人、没有事，过多少分钟下线（可以写小数）。 */
+  /** How many minutes without real people and without anything to do before going offline (fractions allowed). */
   idleMinutes: number
 }
 
 /**
- * 这个实例接的是哪个服务器：主人起的名字（“测试服”“正式服”），和他给这里写的规矩（自由文字，可空）。
- * 这是这个实例的设置，不是它的记忆：换一个服务器是另一份。每一轮的提示词里照实给它。
+ * Which server this instance is connected to: the name the owner gave it ("test server", "production"), and the rules
+ * they wrote for it (free text, may be empty).
+ * It is a setting of this instance, not part of its memory: another server has its own. It is given to it as written
+ * in every turn's prompt.
  */
 export interface EnvironmentConfig {
   name: string
@@ -104,42 +120,58 @@ export interface BotConfig {
   /** The skin it wears in the game; null for the default one. */
   skin: BotSkin | null
   aliases: string[]
-  /** 主人名单。非空时只有名单里的玩家能指挥。 */
+  /** Owner list. When not empty, only players on it can give orders. */
   owners: string[]
-  /** 对话线的说话风格（主人在面板上改的那一段）；空字符串表示用默认的。字段名是分成两条线之前留下的。 */
+  /**
+   * The talk line's speaking style (the part the owner changes on the panel); an empty string means the default. The
+   * field name dates from before the split into two lines.
+   */
   systemPrompt: string
   wake: WakeConfig
   limits: LimitsConfig
-  /** 面板上按了“上线”为 true，“下线”为 false。bridge 连上时据此决定要不要把 bot 叫出来。 */
+  /**
+   * true after "bring online" is pressed on the panel, false after "take offline". Decides whether to call the bot
+   * out when the bridge connects.
+   */
   wantOnline: boolean
   environment: EnvironmentConfig
   presence: PresenceConfig
-  /** 它现在是自动下线的（presence.idleOffline 开着、没人没事时自己下的）。主人手动上线、下线都会清掉它。不是设置，是记下来的状态。 */
+  /**
+   * It is offline automatically right now (with presence.idleOffline on, it went offline by itself when nobody was
+   * there and nothing was to be done). Cleared whenever the owner brings it online or takes it offline by hand. Not a
+   * setting but recorded state.
+   */
   awayIdle: boolean
   /** The language the bot reads and speaks: prompts, manuals, tool results, game names. */
   language: Language
 }
 
-/** 一个服务商下面的一个模型，和跟着模型走的设置。 */
+/** A model under a provider, and the settings that belong to the model. */
 export interface ModelConfig {
-  /** 这个服务商里唯一。 */
+  /** Unique within the provider. */
   id: string
-  /** 发给接口的模型名。 */
+  /** The model name sent to the API. */
   name: string
-  /** 给人看的名字；空字符串就显示模型名。同一个模型可以存两份（比如开不开思考），靠它区分。 */
+  /**
+   * A name for people to read; when it is an empty string the model name is shown. The same model can be saved twice
+   * (say, with thinking on and off), and this tells them apart.
+   */
   label: string
   maxOutputTokens?: number
   temperature?: number
   timeoutMs?: number
-  /** 浅合并进请求体：思考相关的参数（reasoning_effort、thinking……）放这里。 */
+  /** Shallow-merged into the request body: parameters about thinking (reasoning_effort, thinking, …) go here. */
   extraBody?: Record<string, unknown>
-  /** 适配器里跟着模型走的开关（见各适配器文件）。 */
+  /** Adapter options that belong to the model (see each adapter's file). */
   options?: Record<string, unknown>
-  /** 这个模型能看图：开着时，它要看的图（简图、主人传的图片）会真的发给它；关着（默认）时只给文字说明。 */
+  /**
+   * This model can see images: when on, images it wants to look at (rough pictures, ones the owner uploaded) are
+   * really sent to it; when off (the default), only a text description is given.
+   */
   vision?: boolean
 }
 
-/** 一家模型服务：接口类型、地址、key，和它下面的模型。 */
+/** A model service: API type, address, key, and the models under it. */
 export interface StoredProvider {
   id: string
   label: string
@@ -147,80 +179,104 @@ export interface StoredProvider {
   baseUrl: string
   apiKey: string
   extraHeaders?: Record<string, string>
-  /** 适配器里跟着服务商走的开关（比如 key 放在哪个请求头）。 */
+  /** Adapter options that belong to the provider (for example which header the key goes in). */
   options?: Record<string, unknown>
   models: ModelConfig[]
 }
 
 export interface BrainConfig {
   /**
-   * 3：对话线和干活线各选一个模型（docs/TALK_WORK.md）。2 是只有一条线、只选一个模型的格式；1 是一个服务商只有一个模型的旧格式。
-   * 读到旧的自动转成 3，原文件留一份底。
+   * 3: the talk line and the work line each choose a model (docs/TALK_WORK.md). 2 is the format with a single line
+   * and a single model chosen; 1 is the old format with one model per provider.
+   * Older ones are converted to 3 automatically when read, and a copy of the original file is kept.
    */
   version: 3
   panel: PanelConfig
   bridge: BridgeConfig
   bot: BotConfig
   providers: StoredProvider[]
-  /** 干活线用的服务商 id；空字符串表示还没选。（字段名是只有一条线时留下的。） */
+  /**
+   * id of the provider the work line uses; an empty string means none is chosen yet. (The field name dates from when
+   * there was a single line.)
+   */
   activeProviderId: string
-  /** 干活线用的是这个服务商下面的哪个模型；空字符串表示它下面还没有模型。 */
+  /** Which model under this provider the work line uses; an empty string means it has no models yet. */
   activeModelId: string
-  /** 对话线用的服务商和模型。旧配置里没有：和干活线用同一个。 */
+  /** The provider and model the talk line uses. Old configs don't have them: the same as the work line's. */
   talkProviderId: string
   talkModelId: string
   /**
-   * 对话线派出去的子思维用的服务商和模型。空字符串（旧配置、没选、选的那家不在了）：用对话线的——不存成对话线的 id，
-   * 对话线换了模型它跟着换。
+   * The provider and model used by helpers the talk line sends off. An empty string (an old config, nothing chosen,
+   * or the chosen provider is gone) means the talk line's are used; the talk line's id isn't stored, so that it
+   * follows when the talk line changes model.
    */
   helperProviderId: string
   helperModelId: string
-  /** 本地资料（任务书、物品表）的目录；相对路径相对 brain/ 目录，空字符串表示用默认的 packdata。 */
+  /**
+   * Directory of the local packdata (quest book, item table); relative paths are relative to brain/, and an empty
+   * string means the default packdata.
+   */
   packdataDir: string
 }
 
-/** 本地资料目录的默认位置（相对 brain/）。 */
+/** Default location of the local packdata (relative to brain/). */
 export const DEFAULT_PACKDATA_DIR = 'packdata'
 
-/** 默认按正式部署来：端口 25590，口令文件没有默认值（必须显式配置）。 */
+/**
+ * Defaults follow the production deployment: port 25590, and no default for the token file (it has to be configured
+ * explicitly).
+ */
 export const DEFAULT_BRIDGE_PORT = 25590
 
-/** 每轮步数上限最多能设到多少。 */
+/** The highest value the step limit per turn can be set to. */
 export const MAX_STEPS_LIMIT = 500
 
 export const DEFAULT_LIMITS: LimitsConfig = {
-  // “给一个目标它自己去办”这类活要查物品、查配方、找库存、取料、合成，一轮里几十步是常事
+  // Jobs of the kind "here is a goal, go and see to it" involve looking up items and recipes, finding stock, fetching
+  // materials and crafting; dozens of steps in a turn are common
   maxSteps: 60,
-  // 对话线一轮就是回一句话、查几样东西、把事交出去
+  // A talk line turn is just answering a sentence, looking up a few things and handing the job over
   talkMaxSteps: 20,
-  // 子思维专门想一件事：一层层查配方、对库存要二三十步，设计一栋建筑要写好几段程序、看草稿、改了再看
+  // A helper thinks about one thing: going through recipes layer by layer and checking stock takes twenty or thirty
+  // steps, and designing a building takes several programs, looking at the draft, changing it and looking again
   helperMaxSteps: 40,
   dailyTokenLimit: 0,
-  // 这条线的上下文（提示词、工具清单和历史，按模型接口报的输入 token 校准）超过这么多就压缩历史。
-  // 现在的模型上下文大多是一百万 token，压一次要重写整段提示词缓存、还会丢细节，所以给得宽；对话线的事少，给一半。
+  // The history is compacted when this line's context (prompt, tool list and history, calibrated with the input
+  // tokens the model API reported) exceeds this.
+  // Most models now have a context of a million tokens, and each compaction rewrites the whole prompt cache and loses
+  // details, so this is generous; the talk line has less to deal with and gets half.
   historyTokenThreshold: 240_000,
   talkHistoryTokenThreshold: 120_000,
-  // 就地写时正式服上对话线每次卡 90–194 秒（玩家说话要等一两分钟），干活线 107–660 秒
+  // When writing in place, the talk line on production was blocked for 90–194 seconds each time (players who spoke
+  // waited a minute or two), and the work line for 107–660 seconds
   backgroundCompaction: true,
   memoryMaxChars: 4000,
   toolResultMaxChars: 20_000,
-  // 例程不限调用次数（一口气搬一万多个东西的活要几千次调用），靠时长、连续失败和随时可停来管：默认两小时，最长十二小时
+  // Routines have no limit on the number of calls (hauling over ten thousand items in one go takes thousands); they
+  // are kept in check by duration, consecutive failures and being stoppable at any time: two hours by default, twelve
+  // at most
   routineMinutes: 120,
   routineMaxMinutes: 720,
 }
 
-/** 例程时长最多能设到多少分钟（七天）。 */
+/** The highest value the duration of a routine can be set to in minutes (seven days). */
 export const ROUTINE_MINUTES_LIMIT = 7 * 24 * 60
 
-/** 对话窗口默认 5 分钟：实测 60 秒太短，隔一分钟多、话里没带名字的句子它就不理了。 */
+/**
+ * The conversation window is 5 minutes by default: 60 seconds proved too short in practice, since it ignored messages
+ * without its name that came a little over a minute later.
+ */
 export const DEFAULT_WAKE: WakeConfig = { mode: 'mention', conversationWindowSec: 300 }
 
 export const DEFAULT_PRESENCE: PresenceConfig = { idleOffline: false, idleMinutes: 5 }
-/** 自动下线最短、最长等多少分钟（最短 3 秒：给测试用的，平时没人会设这么短）。 */
+/**
+ * The shortest and longest wait in minutes before going offline automatically (3 seconds at the shortest: that is for
+ * tests, nobody would normally set it so short).
+ */
 export const PRESENCE_MINUTES_MIN = 0.05
 export const PRESENCE_MINUTES_MAX = 24 * 60
 
-/** 配置文件现在的版本号。 */
+/** The current version of the config file. */
 export const CONFIG_VERSION = 3
 
 export function defaultConfig(): BrainConfig {
@@ -253,7 +309,8 @@ export function defaultConfig(): BrainConfig {
   }
 }
 
-// ── 容错读取：字段类型不对就退回默认值，不让一份手改坏的配置把进程卡死 ──
+// ── Tolerant reading: a field of the wrong type falls back to its default, so a config broken by hand-editing
+// doesn't keep the process from starting ──
 
 function str(v: unknown, fallback: string): string {
   return typeof v === 'string' ? v : fallback
@@ -265,7 +322,7 @@ function int(v: unknown, fallback: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(n)))
 }
 
-/** 和 int 一样，但留着小数。 */
+/** Like int, but keeps fractions. */
 function num(v: unknown, fallback: number, min: number, max: number): number {
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v
   if (typeof n !== 'number' || !Number.isFinite(n)) return fallback
@@ -293,7 +350,10 @@ function stringMap(v: unknown): Record<string, string> | undefined {
   return Object.keys(out).length > 0 ? out : undefined
 }
 
-/** 玩家名：1–16 个字符，不能有空白、斜杠、反斜杠和 §。不开正版验证的服务器上可以是中文，和身体（mod）认的是同一条规则。 */
+/**
+ * Player names: 1–16 characters without whitespace, slashes, backslashes and §. On servers without online-mode
+ * authentication they can be Chinese; the same rule as the body's (the mod).
+ */
 export function isValidPlayerName(name: string): boolean {
   return /^[^\s/\\§]{1,16}$/u.test(name)
 }
@@ -322,7 +382,7 @@ export function spawnParams(bot: Pick<BotConfig, 'name' | 'skin'>): { name: stri
   return { name: bot.name, ...(bot.skin ? { skin: { value: bot.skin.value, signature: bot.skin.signature } } : {}) }
 }
 
-/** 适配器的开关里，哪些是跟着服务商走的（其余的跟着模型）。 */
+/** Which of the adapter's options belong to the provider (the rest belong to the model). */
 function providerOptionKeys(kind: ProviderKind): Set<string> {
   const adapter: Adapter = ADAPTERS[kind]
   return new Set(adapter.options.filter((o) => o.scope === 'provider').map((o) => o.key))
@@ -338,14 +398,15 @@ export function isValidModelId(id: string): boolean {
   return /^[A-Za-z0-9_-]{1,40}$/.test(id)
 }
 
-/** 给人看的模型名字。 */
+/** The model's name for people to read. */
 export function modelDisplayName(model: Pick<ModelConfig, 'name' | 'label'>): string {
   return model.label.length > 0 ? model.label : model.name
 }
 
 /**
- * 把一份来自文件或面板的模型配置整理成合法形状。不合法时抛 Error（消息给人看）。
- * kind 是它所在服务商的接口类型：决定哪些开关算它的。
+ * Brings a model config from a file or the panel into valid shape. Throws an Error (with a message for people to
+ * read) when it is invalid.
+ * kind is the API type of its provider: it decides which options are its own.
  */
 export function sanitizeModel(raw: unknown, kind: ProviderKind): ModelConfig {
   if (!isRecord(raw)) throw new TextError(N_('A model config must be an object'))
@@ -374,14 +435,17 @@ export function sanitizeModel(raw: unknown, kind: ProviderKind): ModelConfig {
 }
 
 /**
- * 把一份来自文件或面板的服务商配置整理成合法形状。不合法时抛 Error（消息给人看）。
- * 这里不处理“空 key 表示不修改”，那是面板接口的语义。
+ * Brings a provider config from a file or the panel into valid shape. Throws an Error (with a message for people to
+ * read) when it is invalid.
+ * "An empty key means no change" isn't handled here; that is the semantics of the panel's endpoint.
  *
- * 认两种写法：
- * - 现在的：models 是它下面的模型列表；
- * - 旧的（一个服务商只有一个模型）：model 是模型名，输出上限、温度、超时、额外请求参数和开关都直接挂在服务商上。
- *   这种会被转成“这个服务商下面的第一个模型”，跟着模型走的设置一起挪过去。
- * lenient：某个模型不合法时跳过它而不是整条作废（读配置文件时用，免得一处手误把整家服务商连同 key 丢掉）。
+ * Two forms are accepted:
+ * - the current one: models is the list of models under it;
+ * - the old one (one model per provider): model is the model name, and the output limit, temperature, timeout, extra
+ *   request parameters and options hang directly on the provider.
+ *   This is converted into "the first model under this provider", and settings that belong to the model move along.
+ * lenient: skip an invalid model instead of rejecting the whole entry (used when reading the config file, so one slip
+ * doesn't lose a whole provider with its key).
  */
 export function sanitizeProvider(raw: unknown, opts: { lenient?: boolean } = {}): StoredProvider {
   if (!isRecord(raw)) throw new TextError(N_('A provider config must be an object'))
@@ -418,7 +482,7 @@ export function sanitizeProvider(raw: unknown, opts: { lenient?: boolean } = {})
   if (Array.isArray(raw.models)) {
     for (const m of raw.models) addModel(m)
   } else if (raw.model !== undefined) {
-    // 旧格式：整条就是一个模型
+    // Old format: the whole entry is one model
     addModel({ id: 'm1', name: raw.model, maxOutputTokens: raw.maxOutputTokens, temperature: raw.temperature, timeoutMs: raw.timeoutMs, extraBody: raw.extraBody, options: raw.options })
   }
 
@@ -438,12 +502,12 @@ export function sanitizeProvider(raw: unknown, opts: { lenient?: boolean } = {})
   return out
 }
 
-/** 是不是旧格式的服务商配置（一个服务商只有一个模型）。 */
+/** Whether this is a provider config in the old format (one model per provider). */
 function isLegacyProvider(raw: unknown): boolean {
   return isRecord(raw) && !Array.isArray(raw.models) && raw.model !== undefined
 }
 
-/** 一个服务商加上它的一个模型 → 模型调用层要的那种“一家接口、一个模型”的配置。 */
+/** A provider plus one of its models → the "one API, one model" config the model call layer wants. */
 export function resolveModel(provider: StoredProvider, model: ModelConfig): ProviderConfig {
   const out: ProviderConfig = { id: provider.id, label: provider.label, kind: provider.kind, baseUrl: provider.baseUrl, apiKey: provider.apiKey, model: model.name }
   if (model.maxOutputTokens !== undefined) out.maxOutputTokens = model.maxOutputTokens
@@ -478,14 +542,16 @@ export function normalizeConfig(raw: unknown): BrainConfig {
       }
     }
   }
-  // 当前用的服务商不在了就用第一个；当前用的模型不在它下面了就用它的第一个模型（它下面没有模型就是空）。不会自己跳到别的服务商去。
+  // If the provider in use is gone, the first one is used; if the model in use is no longer under it, its first model
+  // is used (empty when it has none). It never jumps to another provider by itself.
   const activeProvider = providers.find((p) => p.id === str(raw.activeProviderId, '')) ?? providers[0]
   const activeModel = activeProvider?.models.find((m) => m.id === str(raw.activeModelId, '')) ?? activeProvider?.models[0]
-  // 对话线的：没选过（旧配置）、或者选的那家不在了，就和干活线用同一个
+  // The talk line's: when nothing was chosen (old config) or the chosen provider is gone, the same as the work line's
   const talkPicked = providers.find((p) => p.id === str(raw.talkProviderId, ''))
   const talkProvider = talkPicked ?? activeProvider
   const talkModel = talkProvider?.models.find((m) => m.id === str(raw.talkModelId, '')) ?? (talkPicked ? talkPicked.models[0] : activeModel)
-  // 子思维的：选的那家不在了就是“没选”（用对话线的）；那家还在、模型删了就用它的第一个
+  // The helpers': if the chosen provider is gone it is "not chosen" (the talk line's is used); if the provider is
+  // there but the model was deleted, its first one is used
   const helperProvider = providers.find((p) => p.id === str(raw.helperProviderId, ''))
   const helperModel = helperProvider?.models.find((m) => m.id === str(raw.helperModelId, '')) ?? helperProvider?.models[0]
   const name = str(bot.name, d.bot.name).trim()
@@ -526,7 +592,7 @@ export function normalizeConfig(raw: unknown): BrainConfig {
         memoryMaxChars: int(limits.memoryMaxChars, DEFAULT_LIMITS.memoryMaxChars, 200, 100_000),
         toolResultMaxChars: int(limits.toolResultMaxChars, DEFAULT_LIMITS.toolResultMaxChars, 500, 100_000),
         routineMinutes: int(limits.routineMinutes, DEFAULT_LIMITS.routineMinutes, 1, ROUTINE_MINUTES_LIMIT),
-        // 最长不能比默认的还短
+        // The maximum can't be shorter than the default
         routineMaxMinutes: Math.max(int(limits.routineMaxMinutes, DEFAULT_LIMITS.routineMaxMinutes, 1, ROUTINE_MINUTES_LIMIT), int(limits.routineMinutes, DEFAULT_LIMITS.routineMinutes, 1, ROUTINE_MINUTES_LIMIT)),
       },
       wantOnline: bot.wantOnline === true,
@@ -538,7 +604,7 @@ export function normalizeConfig(raw: unknown): BrainConfig {
         idleOffline: presence.idleOffline === true,
         idleMinutes: num(presence.idleMinutes, DEFAULT_PRESENCE.idleMinutes, PRESENCE_MINUTES_MIN, PRESENCE_MINUTES_MAX),
       },
-      // 自动下线只在主人要它在线时才有意义
+      // Being offline automatically only makes sense while the owner wants it online
       awayIdle: bot.awayIdle === true && bot.wantOnline === true,
       language: isLanguage(bot.language) ? bot.language : defaultLanguage(),
     },
@@ -553,7 +619,7 @@ export function normalizeConfig(raw: unknown): BrainConfig {
   }
 }
 
-/** 环境变量给的覆盖值，优先于配置文件，不写回文件。 */
+/** Overrides from environment variables, which take precedence over the config file and aren't written back to it. */
 export interface ConfigOverrides {
   panelHost?: string
   panelPort?: number
@@ -585,11 +651,13 @@ export function overridesFromEnv(env: NodeJS.ProcessEnv): ConfigOverrides {
 
 export class ConfigStore {
   readonly file: string
-  /** 这次启动是不是刚生成了面板口令（用来决定要不要打印）。 */
+  /** Whether this start has just generated the panel password (decides whether to print it). */
   readonly passwordGenerated: boolean
   /**
-   * 这次启动把旧配置升成了现在的格式时做了什么，要让主人知道的（main 记进活动日志）。
-   * 目前只有一件：主人改过的旧人设被清空了（它是分成两条线之前的整段核心提示词，不能当“说话风格”用），原文在哪份备份里。
+   * What was done when this start upgraded an old config to the current format and the owner should know (main puts
+   * it into the activity log).
+   * So far there is only one thing: a persona the owner had changed was cleared (it was the whole core prompt from
+   * before the split into two lines and can't serve as a "speaking style"), and which backup has the original.
    * Written in the bot's language from the config just read, since the log keeps them as text.
    */
   readonly upgradeNotes: string[] = []
@@ -603,8 +671,9 @@ export class ConfigStore {
     const raw = readJson(this.file)
     this.config = normalizeConfig(raw)
     let dirty = raw === undefined
-    // 旧格式：转成新的写回去。原文件先留一份底，万一要退回旧版本的大脑还用得上。
-    // 1（一个服务商只有一个模型）留成 .v1.bak；2（只有一条线、只选一个模型）留成 .v2.bak。
+    // Old format: convert it and write it back. A copy of the original file is kept first, in case one has to go back
+    // to an old version of the brain.
+    // 1 (one model per provider) is kept as .v1.bak; 2 (a single line, a single model chosen) as .v2.bak.
     if (isRecord(raw) && raw.version !== CONFIG_VERSION) {
       dirty = true
       const legacy = Array.isArray(raw.providers) && raw.providers.some(isLegacyProvider)
@@ -622,8 +691,10 @@ export class ConfigStore {
       } catch (e) {
         console.error(`[config] could not back up the old config: ${errorText(e)}`)
       }
-      // 主人改过的旧人设是整段核心提示词（里面写着“用 say 说话”“干活靠任务”）：现在这个字段只是对话线的说话风格，
-      // 照旧用会让对话线读到一堆不再成立的话。清空、改用默认风格；原文在备份里（没留成底就不动它）。
+      // A persona the owner had changed is the whole core prompt (it says things like "speak with say" and "work
+      // through tasks"): this field is now only the talk line's speaking style, and using it as it is would have the
+      // talk line read many things that no longer hold. Clear it and use the default style; the original is in the
+      // backup (if no copy could be kept, leave it alone).
       const oldPersona = isRecord(raw.bot) && typeof raw.bot.systemPrompt === 'string' ? raw.bot.systemPrompt.trim() : ''
       if (oldPersona.length > 0 && kept) {
         this.config.bot.systemPrompt = ''
@@ -654,17 +725,17 @@ export class ConfigStore {
     if (dirty) this.save()
   }
 
-  /** 当前配置。当作只读用；要改走 update。 */
+  /** The current config. Treat it as read-only; changes go through update. */
   get(): BrainConfig {
     return this.config
   }
 
-  /** 改配置并落盘。mutate 里抛错则什么都不变。 */
+  /** Changes the config and saves it. If mutate throws, nothing changes. */
   update(mutate: (draft: BrainConfig) => void): BrainConfig {
     const draft = structuredClone(this.config)
     mutate(draft)
     const next = normalizeConfig(draft)
-    // 这两项不允许被整理成空
+    // These two may not be tidied into being empty
     next.panel.password = next.panel.password || this.config.panel.password
     next.panel.sessionSecret = next.panel.sessionSecret || this.config.panel.sessionSecret
     this.config = next
@@ -684,7 +755,10 @@ export class ConfigStore {
     return () => this.listeners.delete(fn)
   }
 
-  /** 这条线现在用的是哪个服务商的哪个模型；还没配、或者选的服务商下面没有模型时是 undefined。 */
+  /**
+   * Which provider and model this line uses now; undefined when nothing is configured yet or the chosen provider has
+   * no models.
+   */
   lineSelection(line: 'talk' | 'work'): { provider: StoredProvider; model: ModelConfig } | undefined {
     const [providerId, modelId] = line === 'talk' ? [this.config.talkProviderId, this.config.talkModelId] : [this.config.activeProviderId, this.config.activeModelId]
     const provider = this.config.providers.find((p) => p.id === providerId)
@@ -692,36 +766,36 @@ export class ConfigStore {
     return provider && model ? { provider, model } : undefined
   }
 
-  /** 这条线用的那个模型的调用配置（服务商的地址、key 加上这个模型自己的设置）。 */
+  /** The call config of the model this line uses (the provider's address and key plus the model's own settings). */
   lineProvider(line: 'talk' | 'work'): ProviderConfig | undefined {
     const active = this.lineSelection(line)
     return active ? resolveModel(active.provider, active.model) : undefined
   }
 
-  /** 主人给子思维单独选的服务商和模型；没选是 undefined（那时子思维用对话线的）。 */
+  /** The provider and model the owner chose for helpers; undefined when none was (helpers then use the talk line's). */
   helperSelection(): { provider: StoredProvider; model: ModelConfig } | undefined {
     const provider = this.config.providers.find((p) => p.id === this.config.helperProviderId)
     const model = provider?.models.find((m) => m.id === this.config.helperModelId)
     return provider && model ? { provider, model } : undefined
   }
 
-  /** 子思维单独选的那个模型的调用配置；没选是 undefined。 */
+  /** The call config of the model chosen for helpers; undefined when none was. */
   helperProvider(): ProviderConfig | undefined {
     const picked = this.helperSelection()
     return picked ? resolveModel(picked.provider, picked.model) : undefined
   }
 
-  /** 干活线用的是哪个服务商的哪个模型（只有一条线时“当前用的”就是它）。 */
+  /** Which provider and model the work line uses (with a single line, this is simply "the one in use"). */
   activeSelection(): { provider: StoredProvider; model: ModelConfig } | undefined {
     return this.lineSelection('work')
   }
 
-  /** 干活线用的那个模型的调用配置。 */
+  /** The call config of the model the work line uses. */
   activeProvider(): ProviderConfig | undefined {
     return this.lineProvider('work')
   }
 
-  /** 面板实际监听的地址（环境变量优先）。 */
+  /** The address the panel actually listens on (environment variables take precedence). */
   panelAddress(): { host: string; port: number } {
     return {
       host: this.overrides.panelHost ?? this.config.panel.host,
@@ -729,7 +803,10 @@ export class ConfigStore {
     }
   }
 
-  /** 哪些项正被环境变量覆盖着（面板上改了也不生效，要提示给人看）。 */
+  /**
+   * Which entries are currently overridden by environment variables (changing them on the panel has no effect, and
+   * people have to be told).
+   */
   overridden(): { panelHost: boolean; panelPort: boolean; bridgeHost: boolean; bridgePort: boolean; bridgeToken: boolean; bridgeTokenFile: boolean } {
     const o = this.overrides
     return {
@@ -742,12 +819,15 @@ export class ConfigStore {
     }
   }
 
-  /** 本地资料的目录（环境变量优先；都没配就是默认的）。相对路径由调用方按 brain/ 目录解析。 */
+  /**
+   * Directory of the local packdata (environment variable first; the default when neither is set). The caller
+   * resolves relative paths against brain/.
+   */
   packdataDir(): string {
     return this.overrides.packdataDir ?? (this.config.packdataDir || DEFAULT_PACKDATA_DIR)
   }
 
-  /** bridge 实际使用的连接参数（环境变量优先）。 */
+  /** The connection parameters the bridge actually uses (environment variables take precedence). */
   bridgeSettings(): BridgeConfig {
     const b = this.config.bridge
     return {
@@ -764,7 +844,7 @@ export class ConfigStore {
   }
 }
 
-/** 给人看的 key 掩码：只露开头几位和末 4 位。 */
+/** The mask of a key for people to read: shows only the first few and the last 4 characters. */
 export function maskSecret(secret: string): string {
   if (secret.length === 0) return ''
   if (secret.length <= 8) return '…'

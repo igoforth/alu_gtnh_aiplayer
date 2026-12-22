@@ -1,21 +1,31 @@
-// 子思维（主人叫它“查询脑”）：对话线派出去专门想一件事的那部分心思。
+// Helpers (the owner calls them "lookup brains"): parts of its mind the talk line sends off to think about one thing.
 //
-// - 只有对话线能派（start_helper），干活线不派，子思维自己也不能再往下派：只有一层。同时最多 HELPERS_MAX（3）个。
-// - 每个都是全新的上下文：自己的系统提示词（prompts/<语言>/helper.md，加上她的记忆、基地的做法、手册目录，都只读）、
-//   子思维的工具清单（tools/index.ts 的 HELPER_TOOLS：只查不改，run_program 里也只能查，画草稿也在 run_program 里）、
-//   对话线写的任务。不压缩历史（它短命）；上下文超长就结束并照实说。
-// - 记不记交给对话线：记忆、清单、手册、基地的做法、提醒它都没有；说话、交事、动身体、发布或删草稿也没有。按名字硬调
-//   这些不执行，照实告诉它（tools/index.ts 的 otherLine）。
-// - 它不调工具、只写字的那一步就是最后一步：那段话连同任务、几步、多久原样交回对话线（一个 helper 事件，叫醒对话线）。
-//   到了步数上限，再给它一次不能调工具的机会写交回的话；被停、出错、上下文超长、每日 token 用完时交回它最后写的话并写明怎么结束的。
-//   这是内部的话，不进游戏聊天。
-// - 每一步照两条线的格式记进活动日志（kind 一样，agent: 'helper'，helper: 'h3'，step；model_call 的 purpose 是 helper），
-//   用量记在同一本账上（每日 token 上限两条线和子思维合计）。
-// - 落盘（store/helpers.ts）：在想的那几个一步写一次，大脑重启时它们就没了，启动后告诉对话线哪几个没想完（叫醒一次）；
-//   结束了的整个过程存一份，给面板看、给 helper_status 翻。
+// - Only the talk line can send them (start_helper). The work line can't, and helpers can't send further ones: there
+//   is a single level. At most HELPERS_MAX (3) at a time.
+// - Each has a completely fresh context: its own system prompt (prompts/<language>/helper.md, plus her memory, the
+//   base methods and the manuals' table of contents, all read-only), the helper tool list (HELPER_TOOLS in
+//   tools/index.ts: it looks things up and changes nothing, also inside run_program, which is where blueprints are
+//   drafted too), and the task the talk line wrote. Its history isn't compacted (it is short-lived); when the context
+//   gets too long it ends and says so.
+// - Recording is left to the talk line: it has no memory, to-do list, manual, base method or reminder tools, and none
+//   for speaking, handing over jobs, moving the body, or publishing or deleting drafts. Calling these by name anyway
+//   doesn't run them, and it is told so (otherLine in tools/index.ts).
+// - The step in which it calls no tool and only writes text is its last: that text goes back to the talk line
+//   verbatim with the task, the steps and the duration (one helper event, which wakes the talk line).
+//   At the step limit it gets one more chance, without tools, to write its reply; when it is stopped, fails, has too
+//   long a context or the daily tokens run out, the last text it wrote is handed back with how it ended.
+//   These are internal words and don't enter the game chat.
+// - Every step goes into the activity log in the format of the two lines (same kind, agent: 'helper', helper: 'h3',
+//   step; the purpose of model_call is helper), and usage goes on the same account (the daily token limit covers both
+//   lines and the helpers together).
+// - On disk (store/helpers.ts): those still thinking are written once per step; a brain restart ends them, and after
+//   the start the talk line is told which ones hadn't finished (woken once).
+//   The whole course of a finished one is saved for the panel to show and for helper_status to look through.
 //
-// 调模型、跑工具、记日志用的是两条线的同一套：runTool、modelToolSpecs、RunRecorder、modelCallText、日志条目的格式。
-// 一轮的循环本身是这里的：两条线那一份（agent.ts）和历史、压缩、叫停、事件队列、例程缠在一起，子思维一样都不要。
+// Calling the model, running tools and logging use the same set as the two lines: runTool, modelToolSpecs,
+// RunRecorder, modelCallText and the format of log entries.
+// The loop of a turn is its own: the one for the two lines (agent.ts) is entangled with history, compaction, halting,
+// the event queue and routines, none of which a helper needs.
 
 import type { BridgeApi } from '../bridge/api.ts'
 import type { DesignWorkspace } from '../design/index.ts'
@@ -45,20 +55,25 @@ import { errorText, firstLine } from '../util.ts'
 
 export { HELPERS_MAX }
 
-/** 子思维结束的事件（交给对话线的那一个）。 */
+/** The event for a finished helper (the one handed to the talk line). */
 export type HelperEvent = Extract<AgentEvent, { type: 'helper' }>
 
 export interface HelpersDeps {
-  /** 对话线的设置：名字、这个服务器、每日 token 上限、单个工具结果上限都照它。 */
+  /**
+   * The talk line's settings: the name, this server, the daily token limit and the size limit for a single tool
+   * result all follow it.
+   */
   settings(): AgentSettings
-  /** 每个子思维最多走几步（设置里的 helperMaxSteps）。 */
+  /** How many steps each helper may take at most (helperMaxSteps in the settings). */
   maxSteps(): number
-  /** 子思维用的模型。主人没单独给它选时，上层给的是对话线的。 */
+  /** The model helpers use. When the owner hasn't chosen one for them, the layer above provides the talk line's. */
   model: { llm(): LlmClient | undefined; name?(): string | undefined; canSee?(): boolean }
   bridge: BridgeApi
   memory: MemoryAccess & { lines(): MemoryLine[] }
   manuals: ManualAccess
-  /** 工具上下文要的（它的清单里没有定提醒的工具，按名字调也不执行）。 */
+  /**
+   * Needed by the tool context (its list has no tool for setting reminders, and calling one by name doesn't run it).
+   */
   reminders: ReminderAccess
   packdata?: PackData
   design?: DesignWorkspace
@@ -71,50 +86,53 @@ export interface HelpersDeps {
   log: ActivityLog
   runLogs?: RunLogStore
   pictures?: { save(bytes: Buffer, blocks?: unknown, mediaType?: 'image/png' | 'image/jpeg'): string }
-  /** 任务书进度、附近机器的短时缓存：和两条线共用一份。 */
+  /** Short-lived caches of quest book progress and nearby machines: shared with the two lines. */
   caches: { questProgress: QuestProgressCache; surroundings: SurroundingsCache }
-  /** 今天已经用掉的 token（两条线和子思维合计）。 */
+  /** Tokens used so far today (both lines and helpers together). */
   todayTokens(): number
-  /** worker_status 给的那段话（agent/lines.ts）。 */
+  /** The text worker_status gives (agent/lines.ts). */
   workerStatus?(detail: boolean): Promise<string>
-  /** run_program 的程序编号（p12）：和两条线接着数，不重号。 */
+  /** Number for a run_program program (p12): counted on together with the two lines, so none repeats. */
   nextProgramId(): string
-  /** 一个子思维结束了：交给对话线（叫醒它）。 */
+  /** A helper has finished: hand it to the talk line (waking it). */
   deliver(ev: HelperEvent): void
-  /** 落盘；不给就只在内存里（测试、没有数据目录时）。 */
+  /** Storage on disk; without it everything stays in memory (tests, or no data directory). */
   store?: HelperStore
-  /** 查任务书进度时默认看谁的。 */
+  /** Whose quest book progress is looked up by default. */
   defaultPlayer?(): string | undefined
   now?(): number
 }
 
-/** 在想的一个。 */
+/** One that is thinking. */
 interface Running {
   record: HelperRecord
   abort: AbortController
-  /** 被谁停的（给人看的一句）；没被停是 undefined。 */
+  /** Who stopped it (a sentence for people to read); undefined when it wasn't stopped. */
   stopping?: string
-  /** 大脑要停：它没想完，不交回，留给下次启动告诉对话线。 */
+  /** The brain is stopping: it hasn't finished and isn't handed back; the talk line is told after the next start. */
   closing: boolean
-  /** 正在想的那一步从什么时候开始。 */
+  /** When the step being thought through started. */
   thinkingSince?: number
-  /** 最近一步是什么时候（落盘，重启后说它想了多久）。 */
+  /** When the most recent step was (saved, so that after a restart it can be said how long it had been thinking). */
   updatedAt: number
-  /** 这个子思维记的日志：每一条都带 agent: 'helper' 和它的编号。 */
+  /** The log entries of this helper: each carries agent: 'helper' and its number. */
   log: Pick<ActivityLog, 'add' | 'update'>
   ctx?: ToolContext
   programRun?: RunRecorder
   programCalls: number
-  /** 最近几次工具调用（往意见簿里记一条时附上）。 */
+  /** The last few tool calls (attached when it writes a feedback book entry). */
   trace: FeedbackToolCall[]
   done: Promise<void>
 }
 
-/** 面板和对话线看到的在想的一个：记录（不带过程）加上它现在在干什么。 */
+/**
+ * One that is thinking, as the panel and the talk line see it: its record (without the course) plus what it is doing
+ * right now.
+ */
 export interface HelperNow extends HelperSummary {
-  /** 正在想的那一步从什么时候开始；在执行工具时没有。 */
+  /** When the step being thought through started; absent while a tool is running. */
   thinkingSince?: number
-  /** 最近一次调的工具（名字）。 */
+  /** The tool called most recently (name). */
   lastTool?: string
 }
 
@@ -125,15 +143,18 @@ export interface HelperOverview {
   recent: HelperSummary[]
 }
 
-/** 结束了的记录在过程里每个工具结果、参数各留多长（面板看的；全文在活动日志里也有一份，同样有上限）。 */
+/**
+ * How much of each tool result and its arguments is kept in the course of a finished record (for the panel; the
+ * activity log has its own copy of the full text, also with a limit).
+ */
 const RESULT_KEPT = 8000
 const INPUT_KEPT = 2000
 const TRACE_KEPT = 8
-/** 没有落盘时内存里留几个结束了的。 */
+/** How many finished ones are kept in memory when there is no storage on disk. */
 const RECENT_IN_MEMORY = 20
-/** helper_status 不给 id 时列最近结束的几个。 */
+/** How many recently finished ones helper_status lists without an id. */
 const RECENT_LISTED = 5
-/** 大脑要停时最多等它们收尾这么久。 */
+/** How long to wait at most for them to wrap up when the brain is stopping. */
 const CLOSE_WAIT_MS = 3000
 
 const END_EN: Record<HelperEnd, string> = {
@@ -153,9 +174,9 @@ export class Helpers {
   private readonly deps: HelpersDeps
   private readonly running = new Map<string, Running>()
   private nextId: number
-  /** 大脑重启前在想、没想完的（start 时告诉对话线）。 */
+  /** Those that were thinking and hadn't finished before the brain restarted (the talk line is told in start). */
   private lost: HelperState['running']
-  /** 没有落盘时，结束了的留在这里。 */
+  /** Finished ones are kept here when there is no storage on disk. */
   private recent: HelperRecord[] = []
   private closed = false
 
@@ -164,7 +185,8 @@ export class Helpers {
     const saved = deps.store?.state() ?? { nextId: 1, running: [] }
     this.nextId = saved.nextId
     this.lost = saved.running
-    // 面板上看得到它们没想完：大脑正常停下时已经存过一份（带着想到的那几步），被强杀的只有落盘的那几项
+    // The panel shows that they didn't finish: when the brain stopped normally, a copy was already saved (with the
+    // steps they had got through); after a hard kill there are only the fields that were on disk
     for (const r of this.lost) {
       const kept = deps.store?.get(r.id)
       if (kept && kept.status !== 'running') continue
@@ -177,9 +199,12 @@ export class Helpers {
     return this.deps.now ? this.deps.now() : Date.now()
   }
 
-  // ── 对外 ──
+  // ── Public interface ──
 
-  /** 开始工作：重启前没想完的告诉对话线（一起叫醒它一次）。 */
+  /**
+   * Starts working: tells the talk line about those that hadn't finished before the restart (waking it once for all
+   * of them).
+   */
   start(): void {
     const lost = this.lost.splice(0)
     for (const r of lost) {
@@ -197,7 +222,10 @@ export class Helpers {
     }
   }
 
-  /** 大脑要停：停掉在想的（它们没想完，下次启动告诉对话线），等它们收尾。 */
+  /**
+   * The brain is stopping: stops those thinking (they haven't finished; the talk line is told after the next start)
+   * and waits for them to wrap up.
+   */
   async close(): Promise<void> {
     this.closed = true
     const all = [...this.running.values()]
@@ -211,17 +239,17 @@ export class Helpers {
     this.persist()
   }
 
-  /** 有没有在想的（自动下线看它：有就不下线）。 */
+  /** Whether any is thinking (automatic logout looks at this: it stays online if so). */
   busy(): boolean {
     return this.running.size > 0
   }
 
-  /** 对话线的工具要的口子。 */
+  /** The interface the talk line's tools need. */
   access(): HelperAccess {
     return { start: (task) => this.dispatch(task), status: (id, stop) => this.statusText(id, stop) }
   }
 
-  /** 停掉一个。why 是给人看的一句（谁停的）。不在想的返回 false。 */
+  /** Stops one. why is a sentence for people to read (who stopped it). Returns false when it isn't thinking. */
   stop(id: string, why: string): boolean {
     const r = this.running.get(id)
     if (!r || r.abort.signal.aborted) return false
@@ -230,29 +258,32 @@ export class Helpers {
     return true
   }
 
-  /** 停掉在想的全部（主人在面板上点“全部停下”）。返回停了哪几个；它们到现在想到的照样交回对话线，写明 why。 */
+  /**
+   * Stops all that are thinking (the owner clicked "stop everything" on the panel). Returns which ones were stopped;
+   * what they have thought of so far is still handed back to the talk line, with why.
+   */
   stopAll(why: string): string[] {
     return [...this.running.keys()].filter((id) => this.stop(id, why))
   }
 
-  /** 在想的和最近结束的（面板的列表；不带过程）。 */
+  /** Those thinking and those finished recently (the panel's list; without the course). */
   overview(limit = 20): HelperOverview {
     return { max: HELPERS_MAX, maxSteps: this.deps.maxSteps(), running: [...this.running.values()].map((r) => this.nowView(r)), recent: this.ended(limit) }
   }
 
-  /** 一个的完整记录（在想的是到现在为止的）。 */
+  /** The complete record of one (up to now, for one still thinking). */
   view(id: string): (HelperRecord & { thinkingSince?: number }) | undefined {
     const r = this.running.get(id)
     if (r) return { ...structuredClone(r.record), ...(r.thinkingSince !== undefined ? { thinkingSince: r.thinkingSince } : {}) }
     return this.deps.store?.get(id) ?? this.recent.find((x) => x.id === id)
   }
 
-  /** 等在想的都结束（测试用）。 */
+  /** Waits until all that are thinking have finished (for tests). */
   async whenIdle(): Promise<void> {
     while (this.running.size > 0) await Promise.all([...this.running.values()].map((r) => r.done))
   }
 
-  /** 对话线每一轮“当前状态”里讲子思维的那几行；没有在想的是空字符串。 */
+  /** The lines about helpers in the talk line's "current state" each turn; an empty string when none is thinking. */
   stateLines(now: number): string {
     if (this.running.size === 0) return ''
     const lines = [_('Helpers (the ones you sent out to think things through; at most {{max}} think at once, and what each hands back when it is done wakes you):', { max: HELPERS_MAX })]
@@ -271,7 +302,7 @@ export class Helpers {
     return lines.join('\n')
   }
 
-  // ── 派出去 ──
+  // ── Sending off ──
 
   private dispatch(task: string): string {
     if (this.closed) return 'Not started: the brain is shutting down.'
@@ -302,7 +333,8 @@ export class Helpers {
     this.persist()
     r.log.add({ kind: 'turn', text: model ? _('Helper {{id}} started ({{model}}): {{task}}', { id, model, task: firstLine(task, 100) }) : _('Helper {{id}} started: {{task}}', { id, task: firstLine(task, 100) }), detail: task })
     r.done = this.run(r, llm).catch((e: unknown) => {
-      // 走到这里是程序自己的毛病：记下来，照样交回（它想到的不能悄悄丢）
+      // Getting here is a fault in the program itself: log it, and still hand back (what it had thought of must not
+      // vanish silently)
       r.log.add({ kind: 'error', text: _('Helper {{id}} hit an internal error: {{error}}', { id, error: e instanceof Error ? (e.stack ?? e.message) : String(e) }) })
       if (this.running.get(id) === r && r.record.status === 'running') {
         this.finish(r, 'failed', this.lastText(r), sentences(_('The program hit an internal error: {{error}}.', { error: errorText(e) }), this.lastText(r) ? _('Below is the last thing it wrote before the error.') : ''))
@@ -311,7 +343,7 @@ export class Helpers {
     return `Helper ${id} is thinking about it now (at most ${record.maxSteps} steps). There is nothing to wait for: when it ends, what it wrote last comes to you whole, as an event that wakes you. ${this.running.size} of ${HELPERS_MAX} helpers are thinking now.`
   }
 
-  // ── 一个子思维从头想到尾 ──
+  // ── One helper, from start to finish ──
 
   private async run(r: Running, llm: LlmClient): Promise<void> {
     const settings = this.deps.settings()
@@ -329,7 +361,8 @@ export class Helpers {
     const tools = modelToolSpecs(HELPER_TOOLS, { canSee, line: 'helper' })
     const ctx = this.toolContext(r, settings.botName, canSee)
     r.ctx = ctx
-    // 派出去那一刻身体在哪、谁在线、几点：设计、找东西时用得上（拿不到的照实写在里面）
+    // Where the body is, who is online and what time it is at the moment of sending: useful for designing and for
+    // finding things (what couldn't be obtained is stated in it)
     const snapshot = await buildSnapshot(this.deps.bridge, settings.botName, [], this.now()).then(
       (s) => s.text,
       (e: unknown) => _('Could not get it: {{error}}', { error: errorText(e) }),
@@ -345,7 +378,7 @@ export class Helpers {
       if (limit > 0 && this.deps.todayTokens() >= limit) {
         return this.finish(r, 'budget', lastText, sentences(_("Today's model usage reached its limit ({{limit}} tokens, the two lines and the helpers together); it stopped at step {{step}}.", { limit, step: rec.steps }), lastText ? _('Below is the last thing it wrote before that.') : ''))
       }
-      // 到了上限：再给它一次不能调工具的机会，把到现在为止的写成交回的话
+      // The limit is reached: one more chance, without tools, to write up what it has so far as its reply
       const final = rec.steps >= rec.maxSteps
       if (final) {
         const last = messages[messages.length - 1]
@@ -400,7 +433,8 @@ export class Helpers {
         } else if (call.invalid) {
           res = { content: `Not executed: the arguments were not valid JSON (${call.invalid.reason}). You sent: ${clip(call.invalid.raw, 300)}\nCall the tool again with valid JSON arguments.`, isError: true }
         } else {
-          // 不在清单里的名字照常找；说话、交事、动身体、记东西的不执行，结果里照实说（otherLine）
+          // Names not in the list are still looked up; speaking, handing over jobs, moving the body and recording
+          // things aren't run, and the result says so (otherLine)
           res = await runTool(HELPER_TOOLS, ctx, call.name, call.input, { maxResultChars: this.deps.settings().toolResultMaxChars })
         }
         const entry: ActivityInput = { kind: 'tool_result', step: rec.steps, source: 'model', who: call.name, text: firstLine(res.content, 160) }
@@ -438,8 +472,9 @@ export class Helpers {
   }
 
   /**
-   * 调一次模型：和两条线一样，在活动日志里是一条 model_call（开始想时就有，回来或出错时原地改成结果），purpose 是 helper。
-   * 过程里多一步。
+   * Makes one model call: as for the two lines, it is one model_call entry in the activity log (there when thinking
+   * starts, changed in place to the outcome when it returns or fails), with purpose helper.
+   * Adds one step to the course.
    */
   private async callModel(r: Running, llm: LlmClient, req: GenerateRequest, n: number, final: boolean): Promise<GenerateResult> {
     const started = performance.now()
@@ -485,7 +520,8 @@ export class Helpers {
       return result
     } catch (e) {
       const kind = e instanceof LlmError ? e.kind : 'unknown'
-      // 被停下（对话线、主人）不是出错；大脑要停时中止的照旧记成中止
+      // Being stopped (by the talk line or the owner) is not an error; an abort because the brain is stopping is
+      // still recorded as aborted
       if (kind === 'aborted' && r.stopping !== undefined && !r.closing) settle({ state: 'halted', stop: 'halted' })
       else settle({ state: 'failed', stop: 'error', errorKind: kind, error: kind === 'aborted' ? _('The brain is stopping, so this call was aborted') : errorText(e) })
       step.error = kind === 'aborted' ? (r.closing ? _('The brain is stopping, so this call was aborted') : _('Stopped partway through thinking')) : errorText(e)
@@ -493,7 +529,7 @@ export class Helpers {
     }
   }
 
-  /** 它最后写的那段字。 */
+  /** The last text it wrote. */
   private lastText(r: Running): string {
     for (let i = r.record.transcript.length - 1; i >= 0; i--) {
       const text = r.record.transcript[i]!.text
@@ -502,7 +538,10 @@ export class Helpers {
     return ''
   }
 
-  /** 结束了：记下、落盘、交回对话线。大脑要停时不交回（下次启动告诉对话线它没想完）。 */
+  /**
+   * Finished: record it, save it, hand it back to the talk line. Not handed back when the brain is stopping (after
+   * the next start the talk line is told it hadn't finished).
+   */
   private finish(r: Running, status: HelperEnd, text: string, note?: string): void {
     const rec = r.record
     const now = this.now()
@@ -513,7 +552,8 @@ export class Helpers {
       rec.note = _('The brain stopped or restarted before it finished.')
       this.saveRecord(rec)
       r.log.add({ kind: 'turn', text: _('Helper {{id}} did not finish: the brain is stopping ({{calls}}, {{spent}})', { id: rec.id, calls: modelCallsText(rec.steps), spent: spentText(now - rec.startedAt) }) })
-      // 留在 running 里：close() 落盘时它还在“在想的”里，下次启动告诉对话线
+      // Stays in running: when close() saves, it is still among those "thinking", and the talk line is told after the
+      // next start
       return
     }
     const stoppedNote = (): string =>
@@ -559,7 +599,7 @@ export class Helpers {
     }
   }
 
-  // ── 它调工具用的上下文 ──
+  // ── The context for its tool calls ──
 
   private toolContext(r: Running, botName: string, canSee: boolean): ToolContext {
     const deps = this.deps
@@ -573,7 +613,7 @@ export class Helpers {
       ...(deps.workerStatus ? { worker: { tell: () => notYours, status: (detail: boolean) => deps.workerStatus!(detail), stop: async () => notYours } } : {}),
       ...(deps.chatLog ? { chatLog: deps.chatLog } : {}),
       activityLog: deps.log,
-      // 每个子思维的程序各占一个位子：和两条线、和别的子思维都不互相挡着
+      // Each helper's program has its own slot: it neither blocks nor is blocked by the two lines or other helpers
       programSlot: `helper:${id}`,
       canSeeImages: () => canSee,
       maxResultChars: () => deps.settings().toolResultMaxChars,
@@ -624,7 +664,10 @@ export class Helpers {
     }
   }
 
-  /** run_program 的程序里调一个工具：只许查询类的，走和它直接调工具同一条路；每一次记进这个程序的运行记录。 */
+  /**
+   * A tool called inside a run_program program: only lookup tools, by the same path as when it calls one directly;
+   * each call goes into that program's run record.
+   */
   private async query(r: Running, name: string, input: unknown): Promise<ProgramToolResult> {
     const record = r.programRun
     const n = ++r.programCalls
@@ -642,7 +685,7 @@ export class Helpers {
     return out
   }
 
-  // ── 给对话线（helper_status）和面板看的 ──
+  // ── For the talk line (helper_status) and the panel ──
 
   private nowView(r: Running): HelperNow {
     const { transcript, ...rest } = r.record
@@ -650,7 +693,7 @@ export class Helpers {
     return { ...structuredClone(rest), ...(r.thinkingSince !== undefined ? { thinkingSince: r.thinkingSince } : {}), ...(lastTool !== undefined ? { lastTool } : {}) }
   }
 
-  /** 结束了的（不带过程），新的在前。 */
+  /** Finished ones (without the course), newest first. */
   private ended(limit: number): HelperSummary[] {
     if (this.deps.store) return this.deps.store.list(limit)
     return this.recent.slice(0, limit).map(({ transcript: _t, ...rest }) => rest)
@@ -710,7 +753,7 @@ export class Helpers {
   }
 }
 
-/** 模型接口的错写成一句：哪一类、HTTP 状态、原话。 */
+/** A model API error as one sentence: its kind, the HTTP status and the original words. */
 function llmErrorText(e: unknown): string {
   return e instanceof LlmError ? `${e.kind}${e.status !== undefined ? ` (HTTP ${e.status})` : ''}: ${e.message}` : errorText(e)
 }

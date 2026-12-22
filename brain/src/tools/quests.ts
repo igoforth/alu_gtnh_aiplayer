@@ -1,8 +1,11 @@
-// 任务书（BetterQuesting）：章节、任务的说明和要求、某个玩家的进度。这三个只查不改；bot 按自己任务书上的按钮是 quest-actions.ts。
+// Quest book (BetterQuesting): chapters, quests' descriptions and requirements, a player's progress. These three only
+// look and change nothing; the bot pressing buttons in its own quest book is quest-actions.ts.
 //
-// 任务书的内容是静态的，读大脑本地的资料（ctx.packdata.quests，中文，见 quest-book.ts）；只有“谁做完了哪些”问服务器。
-// 本地没有任务书资料时，这三个工具整个退回去问服务器（quest.lines / quest.search / quest.get）：那边的文字是英文的，
-// 也翻不了页。下面带 OnServer 的函数就是这条退路。
+// The quest book's content is static and read from the brain's local packdata (ctx.packdata.quests, see
+// quest-book.ts); only "who completed what" is asked from the server.
+// Without local quest book data, all three tools fall back to asking the server (quest.lines / quest.search /
+// quest.get): the text there is English,
+// and it can't be paged. The functions with OnServer below are that fallback.
 
 import { BridgeError } from '../bridge/protocol.ts'
 import { formatQuest, formatQuestLines, formatQuestSearch } from './format.ts'
@@ -17,8 +20,10 @@ export const QUEST_SEARCH_MAX_LIMIT = 60
 const player = str('Whose progress (default: your owner, or whoever just talked to you).', { maxLength: 40 })
 
 /**
- * 带着“看谁的进度”去问服务器。模型没说看谁的，就用默认的那个玩家（主人名单里的第一个，或者刚才跟它说话的人）；
- * 任务书不认识这个默认的玩家（比如他从没进过服务器）时，照样给出不带进度的结果，并说明原因。
+ * Asks the server with "whose progress to look at". When the model doesn't say whose, it is the default player (the
+ * first on the owner list, or whoever just spoke with it);
+ * when the quest book doesn't know that default player (say, they have never joined the server), the result is given
+ * without progress, with the reason.
  */
 async function askQuestBook<T>(
   ctx: ToolContext,
@@ -55,7 +60,7 @@ async function findQuestsOnServer(ctx: ToolContext, i: FindQuestsInput): Promise
   const query = i.query?.trim() || undefined
   const line = i.line?.trim() || undefined
   const { res, player: who, note } = await askQuestBook(ctx, i.player, (p) => {
-    // 按状态筛要知道是谁的进度
+    // Filtering by state needs to know whose progress it is
     if (i.state !== undefined && p === undefined) {
       throw new ToolFailure('Filtering by state needs a player whose progress to look at: give "player".')
     }
@@ -77,7 +82,10 @@ async function findQuestsOnServer(ctx: ToolContext, i: FindQuestsInput): Promise
   )
 }
 
-/** 库函数（不在发给模型的清单里：程序里调，模型直接调也照常执行）。 */
+/**
+ * A library function (not in the list sent to the model: called from programs, and it also runs when the model calls
+ * it directly).
+ */
 export const listQuestLines: Tool = {
   name: 'list_quest_lines',
   brief: '{player?}: quest book chapters, progress -> lines[{name, quests, complete, available}]',
@@ -89,7 +97,7 @@ export const listQuestLines: Tool = {
     if (book) return listQuestLinesLocal(ctx, book, i.player)
     const { res, player: who, note } = await askQuestBook(ctx, i.player, (p) => ctx.bridge.questLines(p))
     const lines = res.lines ?? []
-    // 服务器那本是英文的，只有一个名字；data 的形状和读本地资料时一样
+    // The server's book is English and has only one name; data has the same shape as when reading local packdata
     const data: QuestLinesData = {
       ...(typeof res.quests === 'number' ? { quests: res.quests } : {}),
       ...(who !== undefined && lines.some((l) => typeof l.complete === 'number') ? { player: who } : {}),

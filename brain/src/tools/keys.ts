@@ -1,7 +1,9 @@
-// 玩家的键盘：按一下 mod 加的键（press_key），按住移动的键一段时间（hold_keys）。
-// 身体是服务器里的假玩家，没有客户端；mod 在客户端里为一个键、为“按住跳”做的事，身体照那个 mod 的客户端代码做（docs/PROTOCOL.md 的
-// bot.key 和 hold 任务）。按了会怎样由那个 mod 决定：这里只把看得见的变化原样说出来（开了什么界面、穿着的东西的数据哪几个值变了、
-// 游戏说了什么），不解释任何一个值是什么意思。
+// The player's keyboard: pressing a key a mod adds (press_key), and holding movement keys for a while (hold_keys).
+// The body is a fake player inside the server without a client; what a mod does on the client for a key, or for
+// "holding jump", the body does following that mod's client code (bot.key and the hold task in
+// docs/PROTOCOL.md). What a press leads to is up to that mod: here only the visible changes are told as they are
+// (which GUI opened, which values changed in the data of what it wears,
+// what the game said), without explaining what any value means.
 
 import { BridgeError } from '../bridge/protocol.ts'
 import type { ClientOnlyScreen, KeyInfo, KeyPressResult } from '../bridge/protocol.ts'
@@ -11,7 +13,7 @@ import { queue, startTask } from './tasks.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
-/** 一个键写成一行：名字、游戏“控制”设置里叫什么、属于哪个 mod。 */
+/** A key as one line: its name, what the game's Controls settings call it, which mod it belongs to. */
 function keyLine(k: KeyInfo): string {
   return `- ${k.key}${k.name ? ` "${k.name}"` : ''}${k.category ? ` (${k.category})` : ''}`
 }
@@ -27,7 +29,8 @@ async function keyList(ctx: ToolContext): Promise<ToolResult> {
     if (e instanceof BridgeError && e.code === 'unknown_method') return fail('The body on the game server is older than mod keys: it has no keys to press.')
     throw e
   }
-  // 只在客户端里打开一个界面的键（任务书的键）：按不了，说清楚它做的事用什么做
+  // Keys that only open a GUI on the client (the quest book's key) can't be pressed; say clearly what to use for what
+  // they do
   const others = clientOnly.map(
     (c) => `- ${c.key ?? ''}${c.keyName ? ` "${c.keyName}"` : ''}: only opens ${c.screen} in a game client; there is nothing to press here. ${clientOnlyText(c).replace(/^.*?Instead, /, 'Instead, ')}`,
   )
@@ -36,7 +39,7 @@ async function keyList(ctx: ToolContext): Promise<ToolResult> {
   return { content: [`The keys mods add here that you can press (press_key with "key"):`, ...keys.map(keyLine), ...tail].join('\n'), data: { keys, clientOnly } }
 }
 
-/** 按完一个键看得见的变化。 */
+/** The visible changes after pressing a key. */
 export function formatKeyPress(r: KeyPressResult, sneak: boolean): string {
   const lines = [`Pressed ${r.key}${sneak ? ' while sneaking' : ''}.`]
   const changed = r.changed ?? []
@@ -77,7 +80,7 @@ export const pressKey: Tool = {
   },
 }
 
-/** hold 任务一次最多按多久（身体的上限是 1200 tick）。 */
+/** The longest a hold task holds keys at a time (the body's limit is 1200 ticks). */
 export const HOLD_MAX_SECONDS = 60
 
 export const holdKeys: Tool = {

@@ -1,10 +1,14 @@
-// 它写的程序（后台的例程、run_program 当场跑的程序）调工具的记录。
+// Records of the tool calls made by programs it wrote (background routines, and programs run on the spot with
+// run_program).
 //
-// 一个例程可以调几千次工具。每一次都往活动日志里记两条的话，面板的对话日志一下就被刷没了（实测一个下午 700 条工具调用里
-// 574 条是例程的），主人也分不清哪些是模型自己调的。所以分两处记：
-//   - 每一次调用的全量（参数、结果全文、用时、开的任务）写进这次运行自己的文件：数据目录 logs/runs/<种类>-<时间>-<编号>.jsonl，
-//     主人事后查得到它每一步干了什么（面板上点开那条汇总就是读这个文件）；
-//   - 活动日志里一次运行只有一条滚动更新的汇总（“例程 r3：已调 312 次工具，64 秒，3 次出错”），外加每一次出错的调用各一条。
+// One routine can call tools thousands of times. With two activity log entries per call, the panel's conversation log
+// would be washed away in no time (measured: 574 of 700 tool calls in one afternoon came from routines), and the
+// owner couldn't tell which ones the model made itself. So the record is kept in two places:
+//   - every call in full (arguments, complete result, duration, task started) goes into the run's own file,
+//     logs/runs/<kind>-<time>-<id>.jsonl in the data directory, where the owner can check afterwards what each step
+//     did (opening the summary on the panel reads this file);
+//   - the activity log has just one summary per run, which keeps updating ("Routine r3: 312 tool calls, 64 seconds, 3
+//     errors"), plus one entry for each call that failed.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -16,25 +20,39 @@ import { clip, compactJson } from '../tools/format.ts'
 export type RunKind = ActivityRun['kind']
 export type RunStatus = ActivityRun['status']
 
-/** 一次运行现在的样子：活动日志里那条汇总带着它，面板据此显示和更新。 */
+/**
+ * What a run looks like right now: the summary in the activity log carries it, and the panel displays and updates
+ * from it.
+ */
 export type RunInfo = ActivityRun
 
-/** 运行记录文件里的一行。 */
+/** One line of a run record file. */
 export type RunRecord =
   | { t: 'start'; time: number; id: string; kind: RunKind; name: string; code: string }
-  /** textLength：结果原来多长；只在 text 被裁短了（这次运行的记录已经很大）时有。 */
+  /**
+   * textLength: how long the result originally was; present only when text was cut (this run's record is already very
+   * large).
+   */
   | { t: 'call'; time: number; n: number; tool: string; input: unknown; ok: boolean; text: string; ms: number; task?: string; textLength?: number }
   | { t: 'log'; time: number; text: string }
-  /** 例程自己等了一次（wait、setTimeout）：ms 是它要等多久，ok 是等完了；没让等、等到一半被停的带 text（为什么）。 */
+  /**
+   * The routine waited once by itself (wait, setTimeout): ms is how long it asked for, ok means it waited to the end;
+   * a refused wait or one stopped midway has text (why).
+   */
   | { t: 'wait'; time: number; ms: number; ok: boolean; text?: string }
   | { t: 'end'; time: number; status: RunStatus; ending: string; calls: number; tasks: number; errors: number; value?: string; waits?: number; waitedMs?: number }
 
 const KEEP_FILES = 300
-/** 一次调用的结果在记录文件里最多留这么长（整段给的大结果，比如一万字的清单，再长就截并写明）。 */
+/**
+ * How much of one call's result the record file keeps at most (large results are given whole, such as a list of ten
+ * thousand characters; anything longer is cut and marked).
+ */
 const RECORD_TEXT_MAX = 20_000
 /**
- * 一次运行的记录写到这么大以后，后面每一步的结果只留开头（出错的照样留全）：例程能跑十二小时、调几万次工具，
- * 每次都是上万字的清单的话会把磁盘写满。参数、成没成、用时、开的任务照记，所以“每一步干了什么”还是查得到。
+ * Once a run's record has grown to this size, later results keep only their beginning (failures are still kept in
+ * full): a routine can run for twelve hours and call tools tens of thousands of times, and a list of over ten
+ * thousand characters every time would fill the disk. Arguments, success, duration and the task started are still
+ * recorded, so "what each step did" can still be looked up.
  */
 export const RUN_FULL_TEXT_BYTES = 20 * 1024 * 1024
 const RECORD_TEXT_AFTER = 400
@@ -46,10 +64,10 @@ function stamp(time: number): string {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
 }
 
-/** 运行记录的落盘：一次运行一个文件。 */
+/** Stores run records on disk: one file per run. */
 export class RunLogStore {
   private readonly dir: string
-  /** 一次运行的记录写到多大以后，结果只留开头。 */
+  /** How large a run's record may grow before results keep only their beginning. */
   readonly fullTextBytes: number
 
   constructor(dataDir: string, opts: { fullTextBytes?: number } = {}) {
@@ -59,12 +77,12 @@ export class RunLogStore {
     this.prune()
   }
 
-  /** 给一次新的运行起一个文件名（文件在写第一行时才出现）。 */
+  /** Names the file for a new run (the file appears only when the first line is written). */
   create(kind: RunKind, id: string, startedAt: number): string {
     return `${kind}-${stamp(startedAt)}-${id}.jsonl`
   }
 
-  /** 追加一行，返回写了多少字符（没写成是 0）。 */
+  /** Appends a line and returns how many characters were written (0 if that failed). */
   append(file: string, record: RunRecord): number {
     if (!FILE_RE.test(file)) return 0
     try {
@@ -77,7 +95,10 @@ export class RunLogStore {
     }
   }
 
-  /** 读一次运行的记录：从第 after 行之后起最多 limit 行，和一共多少行。文件名不合规或文件不在时是空的。 */
+  /**
+   * Reads a run's record: at most limit lines after line after, and how many lines there are in total. Empty when the
+   * file name is invalid or the file doesn't exist.
+   */
   read(file: string, after = 0, limit = 500): { records: RunRecord[]; total: number } {
     if (!FILE_RE.test(file)) return { records: [], total: 0 }
     let lines: string[]
@@ -91,13 +112,13 @@ export class RunLogStore {
       try {
         records.push(JSON.parse(line) as RunRecord)
       } catch {
-        /* 坏行跳过 */
+        /* Skip bad lines */
       }
     }
     return { records, total: lines.length }
   }
 
-  /** 记录文件，按开始的时间从早到晚（文件名里的时间在种类后面）。 */
+  /** Record files from earliest to latest by start time (the time in the file name comes after the kind). */
   private files(): string[] {
     try {
       return fs
@@ -109,14 +130,20 @@ export class RunLogStore {
     }
   }
 
-  /** 这个编号（r3、p12）最近的一次运行的记录文件。编号每次大脑重启从 1 重新数，所以同一个编号可以有好几个文件。 */
+  /**
+   * The record file of the most recent run with this id (r3, p12). Ids start again from 1 whenever the brain
+   * restarts, so one id can have several files.
+   */
   find(id: string): string | undefined {
     return this.files()
       .reverse()
       .find((f) => f.endsWith(`-${id}.jsonl`))
   }
 
-  /** 最近的若干次运行，新的在前：每次的头（start）和尾（end；还在跑、或者大脑中途重启了的没有）。 */
+  /**
+   * The most recent runs, newest first: the head (start) and tail (end; missing while still running or when the brain
+   * restarted midway) of each.
+   */
   list(limit = 50): ActivityRun[] {
     const out: ActivityRun[] = []
     for (const file of this.files().reverse().slice(0, Math.max(1, limit))) {
@@ -131,7 +158,7 @@ export class RunLogStore {
     return out
   }
 
-  /** 文件的最后一行。 */
+  /** The last line of the file. */
   private last(file: string): RunRecord | undefined {
     try {
       const lines = fs.readFileSync(path.join(this.dir, file), 'utf8').trimEnd().split('\n')
@@ -146,7 +173,7 @@ export class RunLogStore {
       const files = this.files()
       for (const f of files.slice(0, Math.max(0, files.length - KEEP_FILES))) fs.rmSync(path.join(this.dir, f), { force: true })
     } catch {
-      /* 清理不了不影响干活 */
+      /* A failed cleanup doesn't get in the way of the work */
     }
   }
 }
@@ -163,7 +190,7 @@ const SUMMARY: Record<RunStatus, string> = {
   limit: N_('{{who}}: stopped at a limit, {{counts}}'),
 }
 
-/** 汇总那一行字。 */
+/** The text of the summary line. */
 export function runSummaryText(run: RunInfo, now: number): string {
   const seconds = Math.max(0, Math.round(((run.endedAt ?? now) - run.startedAt) / 1000))
   const kind = t(KIND_WORD[run.kind])
@@ -177,24 +204,30 @@ export function runSummaryText(run: RunInfo, now: number): string {
 }
 
 export interface RunRecorderDeps {
-  /** 活动日志（哪条线的程序，由调用的人给的这个口子带上 agent 字段）。 */
+  /** Activity log (the caller provides this interface, which adds the agent field for the line whose program it is). */
   log: Pick<ActivityLog, 'add' | 'update'>
-  /** 不给就不落盘（测试、没有数据目录时）：汇总和出错的那几条照样记在活动日志里。 */
+  /**
+   * Nothing is written to disk when absent (tests, or no data directory): the summary and the failures are still
+   * recorded in the activity log.
+   */
   store?: RunLogStore
   now(): number
 }
 
-/** 活动日志里的汇总最快多久更新一次。 */
+/** The minimum interval between updates of the summary in the activity log. */
 const SUMMARY_EVERY_MS = 1000
 
-/** 一次运行的记录员：全量写文件，活动日志里维护一条汇总，出错的调用另记。 */
+/**
+ * The recorder of one run: writes everything to the file, maintains one summary in the activity log, and logs failed
+ * calls separately.
+ */
 export class RunRecorder {
   private readonly deps: RunRecorderDeps
   private readonly info: RunInfo
   private entry: ActivityEntry | undefined
   private lastUpdate = 0
   private ended = false
-  /** 这次运行的记录已经写了多少（字符数，当字节数的下限用）。 */
+  /** How much has been written for this run (in characters, used as a lower bound on bytes). */
   private written = 0
 
   constructor(deps: RunRecorderDeps, run: { id: string; kind: RunKind; name: string; code: string }) {
@@ -211,13 +244,13 @@ export class RunRecorder {
     return { ...this.info }
   }
 
-  /** 开始等一步（工具名和参数）；这一步回来以后用 call 记结果。 */
+  /** A step begins to be waited for (tool name and arguments); when it returns, call records the result. */
   waiting(tool: string, input: unknown): void {
     this.info.waiting = `${tool} ${compactJson(input, 120)}`
     this.refresh(false)
   }
 
-  /** 一次调用结束了。 */
+  /** One call has ended. */
   call(call: { n: number; tool: string; input: unknown; ok: boolean; text: string; ms: number; task?: string }): void {
     const time = this.deps.now()
     this.info.calls = Math.max(this.info.calls, call.n)
@@ -225,13 +258,14 @@ export class RunRecorder {
     if (!call.ok) this.info.errors++
     delete this.info.waiting
     if (this.info.file && this.deps.store) {
-      // 记录已经很大了：这以后成功的结果只留开头，并写明原来多长
+      // The record is already very large: from here on successful results keep only their beginning, with the
+      // original length stated
       const brief = call.ok && this.written > this.deps.store.fullTextBytes && call.text.length > RECORD_TEXT_AFTER
       const text = brief ? `${call.text.slice(0, RECORD_TEXT_AFTER)}…` : clip(call.text, RECORD_TEXT_MAX)
       this.written += this.deps.store.append(this.info.file, { t: 'call', time, n: call.n, tool: call.tool, input: call.input, ok: call.ok, text, ms: call.ms, ...(call.task !== undefined ? { task: call.task } : {}), ...(brief ? { textLength: call.text.length } : {}) })
     }
     if (!call.ok) {
-      // 出错的调用单独记一条：汇总折着的时候也看得到
+      // A failed call gets its own entry, visible even while the summary is collapsed
       const line = call.text.split('\n')[0] ?? ''
       this.deps.log.add({
         kind: 'tool_result',
@@ -246,7 +280,10 @@ export class RunRecorder {
     this.refresh(false)
   }
 
-  /** 例程自己等完了一次（或者没让等、等到一半被停了）。等不算工具调用，也不算出错。 */
+  /**
+   * The routine finished waiting once by itself (or the wait was refused, or stopped midway). Waiting is neither a
+   * tool call nor an error.
+   */
   waited(wait: { ms: number; ok: boolean; text?: string }): void {
     delete this.info.waiting
     if (wait.ok) {
@@ -257,12 +294,12 @@ export class RunRecorder {
     this.refresh(false)
   }
 
-  /** 程序 log 的一行（只进记录文件）。 */
+  /** One line logged by the program (only goes into the record file). */
   logLine(text: string): void {
     if (this.info.file) this.deps.store?.append(this.info.file, { t: 'log', time: this.deps.now(), text })
   }
 
-  /** 这次运行结束了。 */
+  /** This run has ended. */
   end(status: Exclude<RunStatus, 'running'>, ending: string, value?: string): void {
     if (this.ended) return
     this.ended = true
@@ -275,11 +312,14 @@ export class RunRecorder {
     this.refresh(true)
   }
 
-  /** 活动日志里的那条汇总：第一次有调用时才出现；之后原地更新（跑着的时候最快一秒一次，结束时一定更新并落盘）。 */
+  /**
+   * The summary in the activity log: appears with the first call and is updated in place afterwards (at most once a
+   * second while running; always updated and saved at the end).
+   */
   private refresh(final: boolean): void {
     const now = this.deps.now()
     if (!this.entry) {
-      // 一次工具都没调的程序（纯计算、画图纸）不占一行
+      // A program that called no tool at all (pure computation, drawing blueprints) doesn't take up a line
       if (this.info.calls === 0 && this.info.waiting === undefined) return
       this.entry = this.deps.log.add({ kind: 'run', text: runSummaryText(this.info, now), source: this.info.kind, runId: this.info.id, run: this.view() })
       this.lastUpdate = now
@@ -288,7 +328,8 @@ export class RunRecorder {
     if (!final && now - this.lastUpdate < SUMMARY_EVERY_MS) return
     this.lastUpdate = now
     const patch = { text: runSummaryText(this.info, now), run: this.view() }
-    // 跑了很久、那一条已经滚出内存了：改不了原来那条，就另记一条（结束时的定稿不能丢）
+    // It ran so long that the entry has scrolled out of memory: the original can't be changed, so log another one
+    // (the final version at the end must not be lost)
     this.entry = this.deps.log.update(this.entry.id, patch, { persist: final }) ?? (final ? this.deps.log.add({ kind: 'run', source: this.info.kind, runId: this.info.id, ...patch }) : this.entry)
   }
 }

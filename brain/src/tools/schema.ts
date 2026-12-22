@@ -1,5 +1,7 @@
-// 工具参数的 schema 写法和校验。只支持工具定义里实际用到的那一小部分 JSON Schema。
-// 校验时顺手做两种宽容处理：数字写成了字符串（"64"）、布尔写成了字符串（"true"）。
+// How tool parameter schemas are written and checked. Supports only the small part of JSON Schema that the tool
+// definitions actually use.
+// The check is lenient in two ways along the way: numbers written as strings ("64") and booleans written as strings
+// ("true").
 
 export type Schema =
   | { type: 'string'; description?: string; enum?: string[]; minLength?: number; maxLength?: number }
@@ -17,9 +19,10 @@ export interface ObjectSchema {
   additionalProperties?: boolean
 }
 
-// ── 写 schema 的小帮手 ──
-// 说明每一轮都发给模型：参数名自己说得清的（x、y、z、id、meta……）可以不写说明（不给或给空串），
-// 怎么写交给上一层那个参数的说明去讲（“each {id, meta?, count?}”）。
+// ── Small helpers for writing schemas ──
+// Descriptions are sent to the model every turn: parameters whose name says enough (x, y, z, id, meta, …) may go
+// without one (leave it out or give an empty string),
+// and how to write them is explained by the description of the parameter one level up ("each {id, meta?, count?}").
 
 export function obj(properties: Record<string, Schema>, required: string[] = [], description?: string): ObjectSchema {
   const s: ObjectSchema = { type: 'object', properties, required, additionalProperties: false }
@@ -59,12 +62,12 @@ export function arr(description: string | undefined, items: Schema, range: { min
   return s
 }
 
-/** 一个方块的位置 {x, y, z}（整数）。 */
+/** A block's position {x, y, z} (integers). */
 export function pos(description?: string): ObjectSchema {
   return obj({ x: int(), y: int(), z: int() }, ['x', 'y', 'z'], description)
 }
 
-// ── 校验 ──
+// ── Checking ──
 
 export type ValidationResult = { ok: true; value: unknown } | { ok: false; errors: string[] }
 
@@ -138,13 +141,14 @@ function check(schema: Schema, value: unknown, path: string, errors: string[]): 
         }
         Object.defineProperty(out, key, { value: check(sub, v, path ? `${path}.${key}` : key, errors), enumerable: true, configurable: true, writable: true })
       }
-      // 默认忽略多给的字段；原生JSON载荷须明确additionalProperties:true才保留。
+      // Extra fields are ignored by default; a native JSON payload is only kept when additionalProperties:true is
+      // stated explicitly.
       return out
     }
   }
 }
 
-/** 校验并返回整理过的参数（多余字段去掉、字符串数字转成数字）。 */
+/** Checks the arguments and returns them tidied up (extra fields removed, numeric strings turned into numbers). */
 export function validate(schema: Schema, input: unknown): ValidationResult {
   const errors: string[] = []
   const value = check(schema, input ?? {}, '', errors)

@@ -1,46 +1,52 @@
-// 图纸草稿：它自己写程序设计出来、还没发到游戏里的建筑。就是一个盒子，每一格要么空着、要么是一种方块（注册名 + meta）。
-// 草稿存在大脑的数据目录里；主人看过同意了，才转成 .schematic 发给身体（见 schematic.ts）。
+// Blueprint drafts: buildings it designed by writing a program, not yet sent to the game. A draft is just a box in
+// which every position is either empty or one kind of block (registry name + meta).
+// Drafts are kept in the brain's data directory; only once the owner has looked and agreed is one converted to
+// .schematic and sent to the body (see schematic.ts).
 //
-// 程序跑在沙箱里，它交上来的东西不可信：parseDraft 把它当成任意 JSON 逐项检查，过了这一关的才是 Draft。
+// The program runs in the sandbox and what it hands over can't be trusted: parseDraft treats it as arbitrary JSON and
+// checks every item, and only what passes is a Draft.
 
 import { isRecord } from '../util.ts'
 import { kindKey } from '../render/looks.ts'
 
-/** 一种方块。 */
+/** A kind of block. */
 export interface DraftKind {
   id: string
-  /** 0–15。 */
+  /** 0–15. */
   meta: number
 }
 
 export interface Draft {
   name: string
-  /** x 是东西向（东为正），y 是高，z 是南北向（南为正）。和 Schematica 的 Width / Height / Length 一一对应。 */
+  /**
+   * x runs west to east (east is positive), y is height, z runs north to south (south is positive). They map one to
+   * one to Schematica's Width / Height / Length.
+   */
   size: { x: number; y: number; z: number }
-  /** 格子里的数 n（n ≥ 1）指的是 kinds[n - 1]。 */
+  /** A number n in a cell (n ≥ 1) means kinds[n - 1]. */
   kinds: DraftKind[]
-  /** 每格一个数：cells[x + (y * size.z + z) * size.x]；0 是空的。顺序和 .schematic 文件里的一样。 */
+  /** One number per cell: cells[x + (y * size.z + z) * size.x]; 0 is empty. Same order as in a .schematic file. */
   cells: Uint16Array
 }
 
-/** 存盘和传输用的样子：格子压成“下标, 连续几格, 下标, 连续几格……”。 */
+/** The form used for saving and transfer: cells are compressed to "index, run length, index, run length, …". */
 export interface StoredDraft {
   name: string
   size: { x: number; y: number; z: number }
-  /** "注册名" 或 "注册名/meta"。 */
+  /** "registry name" or "registry name/meta". */
   kinds: string[]
   runs: number[]
 }
 
 export const DRAFT_NAME_MAX_CHARS = 60
-/** 世界只有 256 高；x、z 给到 256 已经是四个 64×64 的图纸任务那么宽。 */
+/** The world is only 256 high; 256 along x and z is already as wide as four 64×64 blueprint tasks. */
 export const DRAFT_MAX_SIDE = 256
 export const DRAFT_MAX_CELLS = 2_000_000
-/** .schematic 里一种方块（不分 meta）占一个 12 位的数字 id，0 留给空气。 */
+/** In a .schematic, a block (regardless of meta) takes one 12-bit numeric id, with 0 reserved for air. */
 export const DRAFT_MAX_BLOCK_IDS = 4095
 export const DRAFT_MAX_KINDS = 8000
 
-/** 草稿不合规：消息是给写程序的模型看的（英文），告诉它哪里不对。 */
+/** The draft is invalid: the message is for the model that wrote the program (English) and tells it what is wrong. */
 export class DraftError extends Error {
   constructor(message: string) {
     super(message)
@@ -49,8 +55,9 @@ export class DraftError extends Error {
 }
 
 /**
- * 草稿名也是发布以后图纸的名字、存盘的文件名：不能带路径和 Windows 文件名不许有的字符，不能以点开头。
- * 和面板、身体对图纸名的规矩一致。
+ * A draft's name is also the blueprint's name once published and the name of the saved file: it can't contain a path
+ * or characters Windows forbids in file names, and can't start with a dot.
+ * The same rules as the panel's and the body's for blueprint names.
  */
 export function isValidDraftName(name: string): boolean {
   return (
@@ -63,7 +70,7 @@ export function isValidDraftName(name: string): boolean {
   )
 }
 
-/** "minecraft:wool/14" → { id, meta }。写得不对时返回 undefined。 */
+/** "minecraft:wool/14" → { id, meta }. Returns undefined when written wrongly. */
 export function parseKind(text: string): DraftKind | undefined {
   const m = /^([^/\s][^/]*:[^/]*[^/\s])(?:\/(\d{1,2}))?$/.exec(text)
   if (!m || m[1]!.length > 200 || /[\u0000-\u001f]/.test(m[1]!)) return undefined
@@ -71,7 +78,10 @@ export function parseKind(text: string): DraftKind | undefined {
   return meta <= 15 ? { id: m[1]!, meta } : undefined
 }
 
-/** { id, meta } → "minecraft:wool/14"；meta 0 不写（和画图那边认方块用的是同一个）。 */
+/**
+ * { id, meta } → "minecraft:wool/14"; meta 0 is left out (the same function the drawing side uses to identify
+ * blocks).
+ */
 export { kindKey }
 
 function side(v: unknown, axis: string, max: number): number {
@@ -80,7 +90,10 @@ function side(v: unknown, axis: string, max: number): number {
   return v
 }
 
-/** 把一份不可信的草稿（沙箱里的程序交上来的，或者盘上读回来的）检查一遍。不合规就抛 DraftError。 */
+/**
+ * Checks an untrusted draft (handed over by a program in the sandbox, or read back from disk). Throws a DraftError
+ * when it is invalid.
+ */
 export function parseDraft(raw: unknown): Draft {
   if (!isRecord(raw)) throw new DraftError('the draft is not an object')
   const name = typeof raw.name === 'string' ? raw.name : ''
@@ -121,7 +134,10 @@ export function parseDraft(raw: unknown): Draft {
   return compact({ name, size, kinds, cells })
 }
 
-/** 去掉一格都没用上的方块种类（程序可能先放了又全部盖掉），空气当成空。下标随之重排。 */
+/**
+ * Removes kinds of blocks no position uses (the program may have placed them and covered them all later) and treats
+ * air as empty. Indices are renumbered accordingly.
+ */
 function compact(draft: Draft): Draft {
   const used = new Uint32Array(draft.kinds.length + 1)
   for (const cell of draft.cells) used[cell]!++
@@ -150,7 +166,7 @@ export function storeDraft(draft: Draft): StoredDraft {
   return { name: draft.name, size: { ...draft.size }, kinds: draft.kinds.map(kindKey), runs }
 }
 
-/** 草稿里有多少格放了方块。 */
+/** How many positions in the draft have a block. */
 export function blockCount(draft: Draft): number {
   let n = 0
   for (const cell of draft.cells) if (cell !== 0) n++
@@ -161,7 +177,7 @@ export interface Material extends DraftKind {
   count: number
 }
 
-/** 材料表：每种方块要多少个，多的在前。 */
+/** The material list: how many of each kind of block, most numerous first. */
 export function materialsOf(draft: Draft): Material[] {
   const counts = new Uint32Array(draft.kinds.length + 1)
   for (const cell of draft.cells) counts[cell]!++
@@ -171,7 +187,7 @@ export function materialsOf(draft: Draft): Material[] {
     .sort((a, b) => b.count - a.count || kindKey(a).localeCompare(kindKey(b)))
 }
 
-/** 草稿里 (x, y, z) 那一格的下标（0 是空）。 */
+/** The index at (x, y, z) in the draft (0 is empty). */
 export function cellAt(draft: Draft, x: number, y: number, z: number): number {
   return draft.cells[x + (y * draft.size.z + z) * draft.size.x]!
 }

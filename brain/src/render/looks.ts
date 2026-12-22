@@ -1,6 +1,9 @@
-// 一种方块在简图上长什么样：侧面和顶面的颜色、透不透、占多大地方。
-// 颜色先查方块颜色表（blocks.jsonl，只有整块的方块），再查下面这份内置的补充（草、水、树叶、玻璃这些颜色表里没有的常见方块），
-// 再按名字猜（别的模组的树叶、玻璃、水……），都不行就由名字算一个固定的颜色：看得出是不同的方块，但不是它真实的颜色。
+// How a kind of block looks on rough pictures: the colors of its side and top, whether it is see-through, how much
+// space it takes.
+// Colors come first from the block color table (blocks.jsonl, which only has full blocks), then from the built-in
+// supplement below (common blocks missing from the table, such as grass, water, leaves and glass), then from a guess
+// by name (leaves, glass, water, … of other mods); failing all that a fixed color is computed from the name: enough
+// to see they are different blocks, but not their real color.
 
 import { BUILTIN_BLOCK_COLORS } from '../packdata/blocks.ts'
 import type { BlockColor } from '../packdata/blocks.ts'
@@ -12,55 +15,66 @@ export interface BlockKind {
 }
 
 /**
- * 占多大地方（都是示意）：full 整格；slab 下半格；small 中间一小块（花草、火把）；flat 贴地一薄层（地毯、铁轨、雪）；
- * post 中间一根柱子（栅栏、墙、玻璃板）。
+ * How much space it takes (all schematic): full, the whole block; slab, the lower half; small, a small piece in the
+ * middle (flowers, torches); flat, a thin layer on the ground (carpets, rails, snow); post, a pillar in the middle
+ * (fences, walls, glass panes).
  */
 export type Shape = 'full' | 'slab' | 'small' | 'flat' | 'post'
 
-/** 颜色是哪来的：table 颜色表；builtin 内置的补充；guess 按名字猜的一类（树叶、玻璃……）；hash 由名字算的，只为了区分。 */
+/**
+ * Where the color comes from: table, the color table; builtin, the built-in supplement; guess, a category guessed
+ * from the name (leaves, glass, …); hash, computed from the name, only to tell blocks apart.
+ */
 export type LookSource = 'table' | 'builtin' | 'guess' | 'hash'
 
 export interface BlockLook {
   side: RGB
   top: RGB
-  /** 不透明度，0–1。玻璃、水、冰小于 1。 */
+  /** Opacity, 0–1. Below 1 for glass, water and ice. */
   alpha: number
   shape: Shape
   source: LookSource
-  /** 这不是方块，是图上标位置用的记号（自己、别的玩家）。 */
+  /** Not a block but a mark for a position on the picture (itself, another player). */
   marker?: boolean
-  /** 侧面、顶面的贴图名（面板的三维预览用；简图只用颜色）。没有就按颜色画。 */
+  /**
+   * Texture names of the side and top (for the panel's 3D preview; rough pictures use only colors). Without them it
+   * is drawn in color.
+   */
   tex?: string
   texTop?: string
-  /** 贴图是灰的、要再染上这个颜色的（草的顶面、树叶）：侧面和顶面各自的染色。 */
+  /**
+   * For textures that are gray and have to be tinted with this color (the top of grass, leaves): the tint of the side
+   * and of the top.
+   */
   tint?: RGB
   tintTop?: RGB
 }
 
-/** 还没加载的区块里的格子（world.blocks 记成 id 为 "?" 的方块）。 */
+/** Positions in chunks that aren't loaded (world.blocks records them as a block with id "?"). */
 export const UNLOADED_ID = '?'
-/** 图上标位置用的假方块：id 是 "@名字"。 */
+/** Fake blocks used to mark positions on the picture: the id is "@name". */
 export const MARKER_PREFIX = '@'
 
 export function isAir(kind: BlockKind): boolean {
   return kind.id === 'minecraft:air'
 }
 
-/** "minecraft:wool/14"；meta 0 不写。 */
+/** "minecraft:wool/14"; meta 0 is left out. */
 export function kindKey(kind: BlockKind): string {
   return kind.meta ? `${kind.id}/${kind.meta}` : kind.id
 }
 
 /**
- * 由名字算出一个固定的颜色：色相和明暗都取自名字的散列。
- * 品红和青色那两段色相留给位置记号（自己、别的玩家），算出来的颜色避开它们，免得把一台机器看成一个人。
+ * Computes a fixed color from a name: both hue and brightness are taken from the name's hash.
+ * The hues around magenta and cyan are reserved for position markers (itself, other players), and computed colors
+ * avoid them, so a machine isn't taken for a person.
  */
 export function stableColor(key: string): [number, number, number] {
   let hash = 2166136261
   for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619)
   hash = Math.imul(hash ^ (hash >>> 15), 2246822519)
   hash = (hash ^ (hash >>> 13)) >>> 0
-  // 可用的色相：0–170、205–285、345–360，一共 265 度
+  // Usable hues: 0–170, 205–285, 345–360, 265 degrees in total
   const slot = hash % 265
   const hue = slot < 170 ? slot : slot < 250 ? slot + 35 : slot + 95
   const light = 0.4 + ((hash >>> 9) % 30) / 100
@@ -79,7 +93,8 @@ const OAK: RGB = [156, 127, 78]
 const COBBLE: RGB = [122, 122, 122]
 const LEAF: RGB = [58, 120, 40]
 const PLANT: RGB = [84, 150, 52]
-// 原版的草顶面和树叶贴图是灰的，游戏按群系染色：这里用平原的草色和默认的树叶色
+// The vanilla textures of grass tops and leaves are gray, and the game tints them by biome: here the grass color of
+// plains and the default leaf color are used
 const GRASS_TINT: RGB = [145, 189, 89]
 const LEAF_TINT: RGB = [72, 181, 24]
 const LEAVES: Builtin = { side: LEAF, tex: 'leaves_oak', tint: LEAF_TINT }
@@ -91,8 +106,10 @@ const post = (side: RGB, alpha = 1): Builtin => ({ side, shape: 'post', alpha })
 const flat = (side: RGB): Builtin => ({ side, shape: 'flat' })
 const small = (side: RGB): Builtin => ({ side, shape: 'small' })
 
-// 原版里颜色表没有的常见方块（颜色表只收贴图是一整块的方块），和没有颜色表时也该认得的那几样（石头、泥土、木头……）。
-// 颜色是照着游戏里的样子定的近似值；颜色表里有的以颜色表为准。
+// Common vanilla blocks missing from the color table (which only takes blocks whose texture is a full block), and
+// those that should be known even without a color table (stone, dirt, wood, …).
+// The colors are approximations chosen by how things look in the game; for what is in the color table, the table
+// takes precedence.
 const BUILTIN: Record<string, Builtin> = {
   'minecraft:stone': { side: [125, 125, 125], tex: 'stone' },
   'minecraft:cobblestone': { side: COBBLE, tex: 'cobblestone' },
@@ -170,24 +187,27 @@ const BUILTIN: Record<string, Builtin> = {
 }
 
 /**
- * 原版里“另一种方块换了个形状”的那些（楼梯、半砖、地毯、染色玻璃）：颜色照着原来那种方块查，形状和透明度用这里的。
- * fallback 是颜色表里查不到原来那种方块时用的颜色（只有内置小表时）。
+ * Vanilla blocks that are "another block in a different shape" (stairs, slabs, carpets, stained glass): the color is
+ * looked up as the original block, while shape and opacity come from here.
+ * fallback is the color used when the color table doesn't have the original block (with only the small built-in
+ * table).
  */
 interface Alias {
   as: (meta: number) => BlockKind
   fallback: RGB
   shape?: Shape
   alpha?: number
-  /** 不用原来那种方块的贴图，用这张（染色玻璃有自己的贴图）。 */
+  /** Uses this texture instead of the original block's (stained glass has its own textures). */
   tex?: (meta: number) => string
 }
-// 原版染色方块贴图名里的颜色，按 meta
+// The color names in the textures of vanilla dyed blocks, by meta
 const DYES = ['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray', 'silver', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black']
 const stainedGlass = (meta: number): string => `glass_${DYES[meta & 15]}`
 const wool = (meta: number): BlockKind => ({ id: 'minecraft:wool', meta })
 const planks = (meta: number): BlockKind => ({ id: 'minecraft:planks', meta: meta <= 5 ? meta : 0 })
 const block = (id: string, meta = 0) => (): BlockKind => ({ id: `minecraft:${id}`, meta })
-// 石台阶的 meta 低 3 位是材质：石头、砂岩、（旧的）木头、圆石、砖、石砖、地狱砖、石英
+// The low 3 bits of a stone slab's meta are its material: stone, sandstone, (old) wood, cobblestone, brick, stone
+// brick, nether brick, quartz
 const STONE_SLABS = [block('double_stone_slab'), block('sandstone'), block('planks'), block('cobblestone'), block('brick_block'), block('stonebrick'), block('nether_brick'), block('quartz_block')]
 const stairsOf = (as: () => BlockKind, fallback: RGB): Alias => ({ as, fallback })
 const ALIASES: Record<string, Alias> = {
@@ -211,7 +231,7 @@ const ALIASES: Record<string, Alias> = {
   'minecraft:quartz_stairs': stairsOf(block('quartz_block'), [236, 233, 226]),
 }
 
-// 按名字猜一类：别的模组里的树叶、水、玻璃、花草……名字里通常带着这些词。
+// Guesses a category by name: leaves, water, glass, flowers, … of other mods usually have these words in their names.
 const GUESSES: { test: RegExp; look: Builtin }[] = [
   { test: /leaves|leaf/i, look: LEAVES },
   { test: /lava/i, look: LAVA },
@@ -222,7 +242,8 @@ const GUESSES: { test: RegExp; look: Builtin }[] = [
   { test: /torch/i, look: small([255, 216, 60]) },
 ]
 
-// 名字看得出不是整块的：颜色还是查不到（由名字算），但至少形状别画成一整格。
+// Those whose name shows they aren't full blocks: the color still can't be found (it is computed from the name), but
+// at least they aren't drawn as a whole block.
 const SHAPES: { test: RegExp; shape: Shape }[] = [
   { test: /slab|halfstep|half_step/i, shape: 'slab' },
   { test: /fence|wall(?!paper)|pane|bars|pole|pillar_thin|ladder|door(?!.*block)/i, shape: 'post' },
@@ -230,7 +251,10 @@ const SHAPES: { test: RegExp; shape: Shape }[] = [
   { test: /button|lever|torch|sign|flower|sapling/i, shape: 'small' },
 ]
 
-/** 原版里 meta 的一部分是朝向或上下半格、不是另一种方块的那些：查颜色时把这部分去掉。 */
+/**
+ * Vanilla blocks where part of meta is the orientation or the upper/lower half and not another kind of block: that
+ * part is removed when looking up the color.
+ */
 function tableMeta(kind: BlockKind): number {
   if (kind.id === 'minecraft:log' || kind.id === 'minecraft:log2') return kind.meta & 3
   if (kind.id === 'minecraft:quartz_block' && kind.meta > 2) return 2
@@ -238,13 +262,14 @@ function tableMeta(kind: BlockKind): number {
   return kind.meta
 }
 
-/** 查一种方块长什么样。一张表建一个，查过的记着。 */
+/** Looks up how a kind of block looks. One is built per table and remembers what was looked up. */
 export class BlockLooks {
   private readonly table = new Map<string, BlockColor>()
   private readonly seen = new Map<string, BlockLook>()
 
   constructor(table: readonly BlockColor[]) {
-    // 同一种方块在表里出现两次时用头一次的；内置的羊毛和染色粘土垫在最后（表里有就用表里的）
+    // When the same block appears twice in the table the first counts; the built-in wool and stained clay go last
+    // (what is in the table takes precedence)
     for (const row of [...table, ...BUILTIN_BLOCK_COLORS]) {
       const key = kindKey(row)
       if (!this.table.has(key)) this.table.set(key, row)
@@ -298,12 +323,15 @@ function fromBuiltin(b: Builtin, source: LookSource): BlockLook {
   return look
 }
 
-/** 位置标记的颜色：0 号（自己）是品红，别的（其他玩家）是青色。都是地形里少见的颜色。 */
+/**
+ * Colors of position markers: number 0 (itself) is magenta and the others (other players) cyan. Both are rare in
+ * terrain.
+ */
 function stableMarkerColor(index: number): RGB {
   return index === 0 ? [255, 0, 200] : [0, 220, 255]
 }
 
-/** 一个颜色大概叫什么（英文）：给文字图例用，好把名字和图上的颜色对上。 */
+/** Roughly what a color is called (English): used in the text legend to match names with the colors on the picture. */
 export function colorName(c: RGB): string {
   const r = c[0] / 255
   const g = c[1] / 255

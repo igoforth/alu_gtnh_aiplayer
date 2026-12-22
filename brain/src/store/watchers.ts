@@ -1,4 +1,4 @@
-// 监视器（含定时提醒）的落盘。调度和求值由 agent/watchers.ts 负责。
+// Watchers (timed reminders included) on disk. agent/watchers.ts does the scheduling and evaluation.
 
 import fs from 'node:fs'
 import path from 'node:path'

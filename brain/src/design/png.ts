@@ -1,7 +1,9 @@
-// PNG 解码：把一个 PNG 文件读成 RGBA 像素。只用内置的 zlib。
-// 面板上传图片时浏览器已经把图缩小并转成了 PNG，所以大脑只需要会读 PNG（不碰 JPEG）。
-// 支持：灰度、RGB、调色板、灰度+透明、RGBA；位深 1/2/4/8/16（16 位取高 8 位）。不支持隔行扫描（Adam7）。
 // i18n-domain: server
+// PNG decoding: reads a PNG file into RGBA pixels, using only the built-in zlib.
+// When an image is uploaded on the panel, the browser has already scaled it down and converted it to PNG, so the
+// brain only needs to read PNG (it never deals with JPEG).
+// Supported: grayscale, RGB, palette, grayscale + alpha, RGBA; bit depths 1/2/4/8/16 (the high 8 bits of 16).
+// Interlacing (Adam7) isn't supported.
 
 import zlib from 'node:zlib'
 import { N_, TextError } from '../i18n/index.ts'
@@ -11,11 +13,11 @@ import { PNG_SIGNATURE } from '../render/png.ts'
 export interface DecodedImage {
   width: number
   height: number
-  /** 一行接一行、从上到下，每个像素 4 个字节：红、绿、蓝、不透明度（0–255）。 */
+  /** Row by row from top to bottom, 4 bytes per pixel: red, green, blue, opacity (0–255). */
   rgba: Buffer
 }
 
-/** 不是能读的 PNG：消息是给上传的人看的。 */
+/** Not a PNG that can be read: the message is for the person who uploaded it. */
 export class PngError extends TextError {
   constructor(key: string, vars?: Vars) {
     super(key, vars)
@@ -23,7 +25,7 @@ export class PngError extends TextError {
   }
 }
 
-/** 每种颜色类型一个像素有几个采样，和允许的位深。 */
+/** For each color type: the number of samples per pixel and the allowed bit depths. */
 const COLOR_TYPES: Record<number, { samples: number; depths: number[] }> = {
   0: { samples: 1, depths: [1, 2, 4, 8, 16] },
   2: { samples: 3, depths: [8, 16] },
@@ -41,7 +43,8 @@ function paeth(a: number, b: number, c: number): number {
 }
 
 /**
- * 解码。maxPixels 是宽×高的上限：超过就拒绝，不去解压（免得一个小文件解出一大片内存）。
+ * Decodes. maxPixels limits width × height: anything larger is refused without decompressing (so a small file can't
+ * unpack into a huge amount of memory).
  */
 export function decodePng(bytes: Buffer, limits: { maxPixels: number } = { maxPixels: 4_000_000 }): DecodedImage {
   if (bytes.length < PNG_SIGNATURE.length || !bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) throw new PngError(N_('This is not a PNG file'))
@@ -85,7 +88,7 @@ export function decodePng(bytes: Buffer, limits: { maxPixels: number } = { maxPi
         ended = true
         break
       default:
-        break // 其余的块（时间、注释、色彩空间……）用不上
+        break // other chunks (time, comments, color space, …) aren't needed
     }
   }
   if (!header) throw new PngError(N_('The PNG file has a bad header'))
@@ -103,7 +106,7 @@ export function decodePng(bytes: Buffer, limits: { maxPixels: number } = { maxPi
   }
   if (raw.length !== expected) throw new PngError(N_('The PNG file is damaged (its pixel data does not match its size)'))
 
-  // 逐行还原滤波。bpp：一个像素占几个字节（不足一个字节的算一个）。
+  // Undo the filter row by row. bpp: bytes per pixel (less than one byte counts as one).
   const bpp = Math.max(1, (samples * depth) >> 3)
   const pixels = Buffer.alloc(height * rowBytes)
   for (let y = 0; y < height; y++) {
@@ -125,7 +128,7 @@ export function decodePng(bytes: Buffer, limits: { maxPixels: number } = { maxPi
     }
   }
 
-  /** 第 y 行的第 n 个采样，原始值（位深不足 8 时是 0..2^depth-1；16 位时是高 8 位）。 */
+  /** The n-th sample of row y, raw (0..2^depth-1 for bit depths under 8; the high 8 bits for 16-bit). */
   const sample = (y: number, n: number): number => {
     const row = y * rowBytes
     if (depth === 8) return pixels[row + n]!
@@ -133,9 +136,10 @@ export function decodePng(bytes: Buffer, limits: { maxPixels: number } = { maxPi
     const bit = n * depth
     return (pixels[row + (bit >> 3)]! >> (8 - depth - (bit & 7))) & ((1 << depth) - 1)
   }
-  /** 位深不足 8 的灰度值拉伸到 0..255。 */
+  /** Grayscale values with a bit depth under 8 are stretched to 0..255. */
   const scale = depth < 8 ? 255 / ((1 << depth) - 1) : 1
-  // 灰度和 RGB 可以指定一种颜色当透明色（tRNS 里是 16 位的值；16 位图这里只比高 8 位）
+  // Grayscale and RGB can name one color as transparent (tRNS holds 16-bit values; for 16-bit images only the high 8
+  // bits are compared here)
   const keyOf = (i: number): number | undefined => {
     if (!transparency || transparency.length < (i + 1) * 2) return undefined
     const v = transparency.readUInt16BE(i * 2)

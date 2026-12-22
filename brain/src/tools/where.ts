@@ -1,6 +1,8 @@
-// “看周围”的工具（look_around、find_blocks、list_containers、list_stock、find_in_storage、find_machines）共用的中心点：
-// 默认以它自己为中心；给了 at 就以那个地方为中心。主人说的是某个地方的东西（他的箱子、抽屉管理器、某台机器）时，
-// 应该以那个地方为中心看，而不是以自己为中心——它站在五十格外时，以自己为中心什么也看不到。
+// The center shared by the tools that "look around" (look_around, find_blocks, list_containers, list_stock,
+// find_in_storage, find_machines):
+// itself by default; with at, that place. When the owner is talking about something at a certain place (their chests,
+// a drawer controller, some machine),
+// that place should be the center and not itself: standing fifty blocks away, it would see nothing around itself.
 
 import type { Center } from '../bridge/protocol.ts'
 import { formatPos } from './format.ts'
@@ -13,8 +15,10 @@ export interface At {
   z: number
 }
 
-// 好几个工具都带着它，每轮都发给模型：说明尽量短，x、y、z 不另写说明。
-// 以自己为中心什么都没找到时，结果里另有一句提醒（ELSEWHERE_HINT），所以这里不用多说。
+// Several tools have it and it is sent to the model every turn: keep the description as short as possible, without
+// descriptions for x, y and z.
+// When nothing was found around itself, the result has a separate reminder (ELSEWHERE_HINT), so nothing more is
+// needed here.
 export const AT = obj(
   { x: { type: 'integer' }, y: { type: 'integer', minimum: 0, maximum: 255 }, z: { type: 'integer' } },
   ['x', 'y', 'z'],
@@ -23,18 +27,19 @@ export const AT = obj(
 
 export interface LookFrom {
   center: Center
-  /** 结果里“within N blocks of …”的那半句：you，或者那个地方的坐标。 */
+  /** The end of "within N blocks of …" in the result: you, or that place's coordinates. */
   of: string
-  /** 以自己为中心、什么都没找到时附上的提醒；给了 at 的不用。 */
+  /** The reminder added when nothing was found around itself; not used when at was given. */
   hint: string
 }
 
 export const ELSEWHERE_HINT = ' If it is at some other place (where your owner is, or a position they named), look around that place: give "at".'
 
-/** 给了 at 时以它为中心（在它自己所在的那个维度里），否则以它自己为中心。 */
+/** Around at when given (in the dimension it is in itself), otherwise around itself. */
 export async function lookFrom(ctx: ToolContext, at: At | undefined): Promise<LookFrom> {
   if (!at) return { center: { bot: ctx.botName }, of: 'you', hint: ELSEWHERE_HINT }
-  // 坐标本身不带维度：不说的话身体当成主世界，所以把它现在所在的维度带上
+  // The coordinates themselves have no dimension: unsaid, the body takes it as the overworld, so include the
+  // dimension it is in now
   const status = await ctx.bridge.botStatus(ctx.botName)
   return { center: { x: at.x, y: at.y, z: at.z, ...(status.dim !== undefined ? { dim: status.dim } : {}) }, of: formatPos(at), hint: '' }
 }

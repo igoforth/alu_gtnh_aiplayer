@@ -1,9 +1,14 @@
-// 自动上下线：服务器上没有真人、它手上也没事，过一阵自己下线；有真人进服、主人从面板发指令、它定的提醒到点时再上来。
-// 默认关（设置里的 bot.presence.idleOffline）。
+// Automatic login and logout: with no real person on the server and nothing on its hands, it goes offline by itself
+// after a while; it comes back when a real person joins, the owner sends a command from the panel, or a reminder it
+// set comes due.
+// Off by default (bot.presence.idleOffline in the settings).
 //
-// 只接自动下线：主人手动点的“下线”不归这里管（那时 wantOnline 是 false，这里什么都不做），手动下线后不会被这里叫上来。
-// “它现在是自动下线的”记在配置里（bot.awayIdle），所以大脑重启以后还是：连上游戏不把它叫出来，等上面那三件事。
-// 别的 bot 不算真人。它下线以后，谁进了服、谁走了，身体照样会告诉大脑（bridge 连着的是服务器，不是它这个人）。
+// This only handles automatic logout: "take offline" clicked by the owner isn't its business (wantOnline is false
+// then, and nothing here does anything), and it is never called back up from here after that.
+// "It is offline automatically right now" is recorded in the config (bot.awayIdle), so it still holds after the brain
+// restarts: connecting to the game doesn't bring it out, it waits for one of the three things above.
+// Other bots don't count as real people. While it is offline, the body still tells the brain who joins and leaves
+// (the bridge is connected to the server, not to its player).
 
 import { _ } from '../i18n/agent.ts'
 import { BridgeError } from '../bridge/protocol.ts'
@@ -14,21 +19,21 @@ import { errorText } from '../util.ts'
 
 export interface PresenceSettings {
   botName: string
-  /** 它穿的皮肤：上线时一起交给身体。 */
+  /** The skin it wears: given to the body together with the login. */
   skin: BotSkin | null
-  /** 主人要不要它在线（面板上的上线 / 下线）。 */
+  /** Whether the owner wants it online (bring online / take offline on the panel). */
   wantOnline: boolean
-  /** 开没开自动上下线。 */
+  /** Whether automatic login and logout is on. */
   enabled: boolean
-  /** 没有真人、没有事，过多少分钟下线。 */
+  /** How many minutes without real people and without anything to do before going offline. */
   idleMinutes: number
-  /** 现在是不是自动下线的。 */
+  /** Whether it is offline automatically right now. */
   away: boolean
 }
 
 export interface PresenceDeps {
   settings(): PresenceSettings
-  /** 把“现在是自动下线的”记下来（落盘）。 */
+  /** Records "offline automatically right now" (saved to disk). */
   setAway(away: boolean): void
   bridge: {
     serverInfo(): Promise<ServerInfo>
@@ -37,26 +42,30 @@ export interface PresenceDeps {
     botSpawn(p: { name: string; skin?: { value: string; signature: string } }): Promise<unknown>
     botDespawn(bot: string): Promise<unknown>
   }
-  /** 和游戏连着没有。 */
+  /** Whether it is connected to the game. */
   connected(): boolean
-  /** 它在不在线（不知道是 undefined）。 */
+  /** Whether it is online (undefined when unknown). */
   online(): boolean | undefined
-  /** 大脑这边有没有事：哪条线在跑一轮或排着事、盯着任务、例程在跑、工作清单上有没做的（Lines.busy）。平时的检查和下线前的复查都看它。 */
+  /**
+   * Whether the brain has anything going on: a line running a turn or with queued events, a tracked task, a running
+   * routine, open items on the to-do list (Lines.busy). Both the regular check and the recheck before going offline
+   * look at it.
+   */
   busy(): boolean
   log(entry: { kind: 'info' | 'error'; text: string }): void
   now?(): number
 }
 
-/** 身体明确说了不行（不是断线、超时那种“不知道它做没做”）。 */
+/** The body explicitly refused (as opposed to a disconnect or timeout, where it is unknown whether it did it). */
 const refused = (e: unknown): boolean => e instanceof BridgeError && e.code !== 'disconnected' && e.code !== 'timeout'
 
 export class Presence {
   private readonly deps: PresenceDeps
-  /** 服务器上的真人（名字小写）；还没查过是 undefined。 */
+  /** Real people on the server (lower-case names); undefined before the first check. */
   private humans: Set<string> | undefined
-  /** 从什么时候起“没有真人、也没有事”。 */
+  /** Since when there have been "no real people and nothing to do". */
   private idleSince: number | undefined
-  /** 上线、下线一件一件做，不交叉。 */
+  /** Logins and logouts are done one at a time and never overlap. */
   private chain: Promise<void> = Promise.resolve()
 
   constructor(deps: PresenceDeps) {
@@ -78,7 +87,10 @@ export class Presence {
     return new Set((info.players ?? []).filter((p) => p.isBot !== true && p.name.toLowerCase() !== me).map((p) => p.name.toLowerCase()))
   }
 
-  /** 连上游戏以后：查一遍服务器上有谁。它是自动下线的、而服务器上有真人，就上来。 */
+  /**
+   * After connecting to the game: check who is on the server. If it is offline automatically and there is a real
+   * person on the server, bring it up.
+   */
   onReady(): Promise<void> {
     return this.serial(async () => {
       this.idleSince = undefined
@@ -97,7 +109,7 @@ export class Presence {
     this.idleSince = undefined
   }
 
-  /** 身体推来的事件：只看真人进服、离开。 */
+  /** Events pushed by the body: only real people joining and leaving matter here. */
   onEvent(e: BridgeEvent): void {
     if (e.event !== 'player.join' && e.event !== 'player.leave') return
     const name = typeof e.data.player === 'string' ? e.data.player : ''
@@ -110,7 +122,7 @@ export class Presence {
     if (this.deps.settings().away) void this.comeBack(_('{{name}} joined the server', { name }))
   }
 
-  /** 隔一会儿调一次：该下线了没有。 */
+  /** Called every so often: is it time to go offline. */
   tick(): Promise<void> {
     return this.serial(async () => {
       const s = this.deps.settings()
@@ -119,13 +131,15 @@ export class Presence {
         return
       }
       if (s.away) {
-        // 记着“自动下线中”、它却在线（那次下线没收到答复其实没下成，或者别人把它叫上来了）：问身体一句，真在线就不算了
+        // It is recorded as "offline automatically" but is online (that logout got no answer and didn't actually
+        // happen, or someone else called it up): ask the body, and drop the record if it really is online
         if (this.deps.online() === true) {
           const status = await this.deps.bridge.botStatus(s.botName).catch(() => undefined)
           if (status?.online === true) this.deps.setAway(false)
           return
         }
-        // 开关关掉了：不再是“自动下线中”，照主人原来的意思上线
+        // The switch was turned off: it is no longer "offline automatically", so bring it online as the owner
+        // originally wanted
         if (!s.enabled) await this.back(_('Automatic presence was turned off'))
         return
       }
@@ -140,8 +154,9 @@ export class Presence {
   }
 
   /**
-   * 它是自动下线的话，让它上来（reason 写进日志：为什么上来）。不是自动下线的什么都不做。
-   * 主人从面板发指令、它定的提醒到点时先调这个，等它回来再把那件事交给它。
+   * If it is offline automatically, bring it up (reason goes into the log: why it came up). Does nothing otherwise.
+   * Called first when the owner sends a command from the panel or a reminder it set comes due; the matter is handed
+   * to it once it is back.
    */
   comeBack(reason: string): Promise<void> {
     return this.serial(() => this.back(reason))
@@ -150,7 +165,8 @@ export class Presence {
   private async back(reason: string): Promise<void> {
     const s = this.deps.settings()
     if (!s.away) return
-    // “自动下线中”只在主人要它在线时才记得住（面板上点下线会把它清掉），所以走到这里主人是要它在线的
+    // "Offline automatically" is only remembered while the owner wants it online (clicking take offline on the panel
+    // clears it), so getting here means the owner wants it online
     this.deps.setAway(false)
     this.idleSince = undefined
     try {
@@ -158,14 +174,16 @@ export class Presence {
       if (status?.online !== true) await this.deps.bridge.botSpawn(spawnParams({ name: s.botName, skin: s.skin }))
       this.deps.log({ kind: 'info', text: _('{{bot}} came online by itself: {{reason}}.', { bot: s.botName, reason }) })
     } catch (e) {
-      // 没上成（多半是和游戏断着）：还算自动下线中，下一次有事再试
+      // It didn't come up (most likely the game is disconnected): it still counts as offline automatically, and is
+      // tried again the next time something happens
       this.deps.setAway(true)
       this.deps.log({ kind: 'error', text: _('Tried to bring {{bot}} online by itself ({{reason}}), but it failed: {{error}}', { bot: s.botName, reason, error: errorText(e) }) })
     }
   }
 
   private async leave(s: PresenceSettings): Promise<void> {
-    // 下线前再问一遍身体：进出的事件万一漏了一个，以它现在说的为准；身体自己排着的任务大脑不一定都盯着
+    // Ask the body once more before going offline: in case a join or leave event was missed, go by what it says now;
+    // the brain also doesn't necessarily track every task queued on the body
     let tasks: TaskList
     try {
       this.humans = this.humansIn(await this.deps.bridge.serverInfo())
@@ -178,14 +196,16 @@ export class Presence {
       this.idleSince = undefined
       return
     }
-    // 先记下再下线：身体紧接着发来的“它下线了”才不会被当成“被人弄下线”
+    // Record it before going offline, so that the "it went offline" event the body sends right after isn't taken as
+    // "someone took it offline"
     this.deps.setAway(true)
     this.idleSince = undefined
     try {
       await this.deps.bridge.botDespawn(s.botName)
       this.deps.log({ kind: 'info', text: _('{{bot}} went offline by itself: no real players on the server and nothing on its hands for {{minutes}} minutes. It comes back by itself when a real player joins, the owner sends an instruction from the panel, or one of its reminders is due.', { bot: s.botName, minutes: +s.idleMinutes.toFixed(2) }) })
     } catch (e) {
-      // 身体说不行：没下成。断线、超时：不知道它下没下——先当它下了（记着的不动），它其实还在线的话下一次检查会改回来
+      // The body refused: it didn't go offline. Disconnect or timeout: unknown whether it did. Assume it did (leave
+      // the record alone); if it is in fact still online, the next check puts that right
       if (refused(e)) this.deps.setAway(false)
       this.deps.log({ kind: 'error', text: _('Tried to take {{bot}} offline by itself, but it failed: {{error}}', { bot: s.botName, error: errorText(e) }) })
     }

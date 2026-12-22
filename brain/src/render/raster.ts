@@ -1,22 +1,26 @@
-// 一块画布：宽×高个像素，每个像素红、绿、蓝三个字节。会画矩形、凸多边形、线和一种 5×7 的点阵字。
-// 简图渲染（views.ts）全靠它；不依赖任何图形库。
+// A canvas: width × height pixels of three bytes each, red, green, blue. Draws rectangles, convex polygons, lines and
+// a 5×7 bitmap font.
+// Rough picture rendering (views.ts) relies on it entirely; it depends on no graphics library.
 
 export type RGB = readonly [number, number, number]
 
 export const WHITE: RGB = [255, 255, 255]
 export const BLACK: RGB = [0, 0, 0]
 
-/** 颜色整体调亮调暗：factor 1 不变，小于 1 变暗，大于 1 变亮（到 255 为止）。 */
+/**
+ * Brightens or darkens a color as a whole: factor 1 leaves it alone, below 1 is darker, above 1 brighter (up to 255).
+ */
 export function shade(c: RGB, factor: number): RGB {
   return [Math.min(255, Math.round(c[0] * factor)), Math.min(255, Math.round(c[1] * factor)), Math.min(255, Math.round(c[2] * factor))]
 }
 
-/** 两个颜色按比例混：t 是 b 占的份量。 */
+/** Mixes two colors: t is the share of b. */
 export function mix(a: RGB, b: RGB, t: number): RGB {
   return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)]
 }
 
-// 经典的 5×7 点阵字（ASCII 32–126），每个字 5 列，一列一个字节，最低位是最上面一行；g、p、q、y 和逗号用到第 8 行。
+// The classic 5×7 bitmap font (ASCII 32–126): 5 columns per character, one byte per column, with the lowest bit as
+// the top row; g, p, q, y and the comma extend into row 8.
 // prettier-ignore
 const FONT = Uint8Array.from([
   0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x5f,0x00,0x00, 0x00,0x07,0x00,0x07,0x00, 0x14,0x7f,0x14,0x7f,0x14,
@@ -45,10 +49,10 @@ const FONT = Uint8Array.from([
   0x00,0x00,0x7f,0x00,0x00, 0x00,0x41,0x36,0x08,0x00, 0x02,0x01,0x02,0x04,0x02,
 ])
 
-/** 一个字占的宽（含字间距），放大 1 倍时的像素数。 */
+/** Width of one character (with spacing) in pixels at scale 1. */
 export const GLYPH_ADVANCE = 6
 
-/** 这段字画出来有多宽。 */
+/** How wide this text is when drawn. */
 export function textWidth(text: string, scale = 1): number {
   return text.length === 0 ? 0 : (text.length * GLYPH_ADVANCE - 1) * scale
 }
@@ -56,7 +60,7 @@ export function textWidth(text: string, scale = 1): number {
 export class Raster {
   readonly width: number
   readonly height: number
-  /** 一行接一行、从上到下，每个像素 3 个字节。 */
+  /** Row by row from top to bottom, 3 bytes per pixel. */
   readonly data: Uint8Array
 
   constructor(width: number, height: number, background: RGB = WHITE) {
@@ -72,7 +76,10 @@ export class Raster {
     return [this.data[at]!, this.data[at + 1]!, this.data[at + 2]!]
   }
 
-  /** 画一行里的一段（左闭右开），画布外的部分不画。alpha 小于 1 时和底下的颜色混。 */
+  /**
+   * Draws a stretch of one row (left inclusive, right exclusive); parts outside the canvas aren't drawn. An alpha
+   * below 1 mixes with the color underneath.
+   */
   private span(y: number, x0: number, x1: number, c: RGB, alpha: number): void {
     if (y < 0 || y >= this.height) return
     const from = Math.max(0, x0)
@@ -102,7 +109,7 @@ export class Raster {
     for (let row = Math.max(0, Math.round(y)); row < y1; row++) this.span(row, x0, x1, c, alpha)
   }
 
-  /** 矩形的边框，线宽 1 像素，画在矩形里面。 */
+  /** The outline of a rectangle, 1 pixel wide, drawn inside it. */
   strokeRect(x: number, y: number, w: number, h: number, c: RGB, alpha = 1): void {
     this.fillRect(x, y, w, 1, c, alpha)
     this.fillRect(x, y + h - 1, w, 1, c, alpha)
@@ -111,8 +118,9 @@ export class Raster {
   }
 
   /**
-   * 填一个凸多边形。points 是 x0, y0, x1, y1, ……（像素坐标，可以带小数）。
-   * 一个像素算不算在里面看它的中心，边上的归左上：两个共用一条边的多边形既不留缝也不重叠（半透明的面不会在接缝处叠深）。
+   * Fills a convex polygon. points is x0, y0, x1, y1, … (pixel coordinates, fractions allowed).
+   * Whether a pixel is inside goes by its center, and edges belong to the top left: two polygons sharing an edge
+   * neither leave a gap nor overlap (semi-transparent faces don't get darker at the seam).
    */
   fillPolygon(points: readonly number[], c: RGB, alpha = 1): void {
     const n = points.length / 2
@@ -141,7 +149,7 @@ export class Raster {
     }
   }
 
-  /** 一条 1 像素宽的线。 */
+  /** A line 1 pixel wide. */
   line(x0: number, y0: number, x1: number, y1: number, c: RGB, alpha = 1): void {
     let x = Math.round(x0)
     let y = Math.round(y0)
@@ -167,7 +175,7 @@ export class Raster {
     }
   }
 
-  /** 写一行字，(x, y) 是左上角。只有 ASCII 可打印字符，别的画成 “?”。 */
+  /** Writes a line of text with its top left corner at (x, y). Only printable ASCII; anything else is drawn as "?". */
   text(x: number, y: number, text: string, c: RGB, scale = 1): void {
     let left = Math.round(x)
     const top = Math.round(y)
@@ -184,7 +192,7 @@ export class Raster {
     }
   }
 
-  /** 把另一块画布原样贴上来。 */
+  /** Pastes another canvas as it is. */
   blit(src: Raster, dx: number, dy: number): void {
     for (let y = 0; y < src.height; y++) {
       const ty = y + dy

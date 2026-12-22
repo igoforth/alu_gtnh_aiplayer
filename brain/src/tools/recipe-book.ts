@@ -1,9 +1,14 @@
-// 配方册的本地一条路：找物品、查做法（NEI 的 R）、查用途（NEI 的 U），以及把一条配方变成合成 / 加工任务的参数。
-// 数据是本地资料里的物品表和配方册（packdata/），不问服务器；只有“基地里现在做得了哪些”要看一眼附近的机器和工作台。
+// The local path of the recipe book: finding items, looking up how something is made (NEI's R) and used (NEI's U),
+// and turning a recipe into the parameters of a crafting or processing task.
+// The data is the item table and recipe book in the local packdata (packdata/), and the server isn't asked; only
+// "which of them the base can make now" takes a look at nearby machines and crafting tables.
 //
-// 同一个物品常有很多条配方：不同的加工方式耗料不同，工具类每种材质各有一条。所以先按配方页（一种加工方式）汇总，
-// 算清每个成品耗多少料、要什么电压、附近有没有能做的机器，再让模型按方式、按原料筛选和翻页看具体的。
-// 结果是给模型看的：说明用英文，物品名是物品表里的中文名。
+// An item often has many recipes: different ways of processing take different amounts of material, and tools have one
+// per material. So they are first summarized by recipe page (one way of processing),
+// working out how much material each product takes, which voltage it needs and whether a machine nearby can make it,
+// and then the model filters by way or ingredient and pages through the details.
+// The results are for the model: the explanations are English, and item names are the display names in the item
+// table.
 
 import { BridgeError } from '../bridge/protocol.ts'
 import type { AttachedBlock, BlockPos, ContainerInfo, FindMatch, InventoryItem, MachineInfo } from '../bridge/protocol.ts'
@@ -23,23 +28,31 @@ import { gtFluidUnitNote } from './unit-notes.ts'
 
 export const RECIPES_PER_PAGE = 10
 export const ITEMS_PER_PAGE = 12
-/** 汇总里一种方式下最多直接列几条配方；再多的只举例，让它筛。 */
+/**
+ * How many recipes at most are listed directly under one way in the summary; beyond that only examples are given, and
+ * the model filters.
+ */
 const WAY_RECIPES_SHOWN = 3
 const WAYS_SHOWN = 20
 const USE_WAYS_SHOWN = 30
-// 基地常常比身体一次查询的范围大（仓库在这头，高炉在那头，隔着六七十格）。所以看“基地里有什么”时，
-// 以它站的地方为中心、往四个方向各错开一点各查一次，合起来看：下面的 REACH 是这样合起来每个方向看得到多远。
-/** 身体的 world.machines 一次最多看 64 格、world.find 一次最多看 48 格。 */
+// A base is often larger than what the body sees in one query (the storage at one end, the blast furnace at the
+// other, sixty or seventy blocks apart). So to see "what the base has",
+// queries are made around where it stands, offset a little in four directions, and put together: the REACH below is
+// how far each way that sees in total.
+/** The body's world.machines sees at most 64 blocks at a time, world.find at most 48. */
 const MACHINES_QUERY_RADIUS = 64
 const MACHINES_QUERY_STEP = 48
 export const TABLES_RADIUS = 48
 const TABLES_QUERY_STEP = 40
 export const MACHINES_REACH = MACHINES_QUERY_STEP + MACHINES_QUERY_RADIUS
 const TABLES_REACH = TABLES_QUERY_STEP + TABLES_RADIUS
-/** 有 3×3 合成格、身体不给 table 时会自己去找的方块（和 mod 的 CraftTask.TABLES 是同一张表）。 */
+/**
+ * Blocks with a 3×3 crafting grid that the body looks for itself when no table is given (the same table as the mod's
+ * CraftTask.TABLES).
+ */
 export const CRAFTING_TABLES = ['minecraft:crafting_table', 'TConstruct:CraftingStation', 'TConstruct:CraftingSlab', 'Natura:Natura.workbench']
 
-// GregTech 的电压等级：每刻耗电不超过这个数的配方，这一级的机器做得了
+// GregTech's voltage tiers: a machine of this tier can run recipes that use no more than this per tick
 const TIERS: readonly [string, number][] = [
   ['ULV', 8],
   ['LV', 32],
@@ -58,7 +71,7 @@ const TIERS: readonly [string, number][] = [
   ['MAX', 2147483647],
 ]
 
-/** 每刻耗这么多电的配方最低要哪一级的机器。 */
+/** The lowest tier of machine that a recipe using this much power per tick needs. */
 export function tierOf(eut: number): string {
   return (TIERS.find(([, volts]) => eut <= volts) ?? TIERS[TIERS.length - 1]!)[0]
 }
@@ -67,7 +80,7 @@ function voltsOf(tier: string | undefined): number | undefined {
   return TIERS.find(([name]) => name === tier)?.[1]
 }
 
-/** 数量：整数照写，不是整数的留两位小数。 */
+/** An amount: whole numbers as they are, others with two decimals. */
 export function quantity(n: number): string {
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100)
 }
@@ -76,12 +89,12 @@ function seconds(ticks: number): string {
   return `${quantity(Math.round(ticks / 2) / 10)} s`
 }
 
-// ── 名字 ──
+// ── Names ──
 
 export interface Namer {
-  /** 中文名；物品表里没有就是 id/meta。 */
+  /** Display name; id/meta when the item table doesn't have it. */
   name(id: string, meta: number): string
-  /** "钢板 [gregtech:gt.metaitem.01/17305]" */
+  /** "Steel Plate [gregtech:gt.metaitem.01/17305]" */
   label(id: string, meta: number, special?: string): string
   /** A thing whose own record names it in Chinese (a chisel variant): in English its item's English name, else that name. */
   own(id: string, meta: number, own: string | undefined): string
@@ -146,16 +159,21 @@ export function namer(items: ItemTable | undefined, fluids?: FluidTable): Namer 
   }
 }
 
-// GregTech 把登记在同一个“材料件”矿辞名下的物品当成同一种东西（玄钢锭有 EnderIO 的和 GregTech 的两个 id，
-// 机器配方写的是其中一个，放哪个都行；高炉出的也是其中一个）。只有这些前缀的矿辞名是这样。
+// GregTech treats items registered under the same "material part" ore dictionary name as the same thing (dark steel
+// ingots have two ids, EnderIO's and GregTech's;
+// machine recipes name one of them and accept either, and the blast furnace makes one of them too). Only ore
+// dictionary names with these prefixes are like that.
 const UNIFIED_ORE = /^(ingot|ingotHot|plate|plateDouble|plateDense|dust|dustSmall|dustTiny|gem|nugget|block|stick|stickLong|bolt|screw|ring|gear|gearGt|gearGtSmall|foil|rotor|spring|springSmall|round|wireFine|lens)[A-Z]/
 
-/** 这个物品的“材料件”矿辞名（有的话）：同名下的别的物品和它可以互换。 */
+/**
+ * The item's "material part" ore dictionary name (if it has one): other items under the same name are interchangeable
+ * with it.
+ */
 export function unifiedOre(info: PackItemInfo | undefined): string | undefined {
   return info?.ores?.find((o) => UNIFIED_ORE.test(o))
 }
 
-/** 和它可以互换的别的物品（同一个材料件矿辞名下的）。 */
+/** Other items interchangeable with it (under the same material part's ore dictionary name). */
 function interchangeable(items: ItemTable | undefined, id: string, meta: number): { ore: string; others: PackItemInfo[] } | undefined {
   const ore = unifiedOre(items?.get(id, meta))
   if (!ore || !items) return undefined
@@ -164,13 +182,17 @@ function interchangeable(items: ItemTable | undefined, id: string, meta: number)
 }
 
 export const isTool = (slot: RecipeSlot): boolean => slot.kind === 'ore' && slot.ore.startsWith('craftingTool')
-/** 编程电路：配方里 n 为 0 的那个物品，meta 是电路号。不是这种格子时返回 undefined。 */
+/**
+ * Programmed circuit: the item with n of 0 in a recipe, whose meta is the circuit number. Returns undefined when it
+ * isn't such a slot.
+ */
 export const circuitOf = (slot: RecipeSlot): number | undefined => (slot.kind === 'item' && slot.id === CIRCUIT_ID && slot.n === 0 ? slot.meta : undefined)
 
-/** 一格原料叫什么。ids：带不带 id（拿去找货、取货要用）。 */
+/** What an ingredient slot is called. ids: whether to include the id (needed for finding and fetching it). */
 export function slotName(slot: RecipeSlot, nm: Namer, ids: boolean): string {
   if (slot.kind === 'item') return ids ? nm.label(slot.id, slot.meta, slot.name) : (slot.name ?? nm.name(slot.id, slot.meta))
-  // 举哪一种当例子：GregTech 自己的那种最常见（列在最前面的常常是别的 mod 里登记了同一个矿辞名的东西）
+  // Which one to use as the example: GregTech's own is the most common (the first listed is often something from
+  // another mod registered under the same ore dictionary name)
   const first = slot.any.find(([id]) => id.startsWith('gregtech:')) ?? slot.any[0]
   const example = first ? nm.name(first[0], first[1]) : undefined
   if (slot.kind === 'ore') return `any ${slot.ore}${example ? ` (e.g. ${ids && first ? nm.label(first[0], first[1]) : example})` : ''}`
@@ -182,7 +204,7 @@ function slotKey(slot: RecipeSlot): string {
   return slot.kind === 'item' ? `${slot.id}/${slot.meta}/${slot.name ?? ''}` : slot.kind === 'ore' ? `ore:${slot.ore}` : `any:${slot.any.map((a) => a.join('/')).join(',')}`
 }
 
-/** 同一种原料占了好几格的合成一项（合成台配方里 4 格同样的东西）。 */
+/** Merges slots with the same ingredient into one entry (4 slots of the same thing in a crafting table recipe). */
 export function mergedSlots(slots: readonly RecipeSlot[]): RecipeSlot[] {
   const merged = new Map<string, RecipeSlot>()
   for (const s of slots) {
@@ -194,19 +216,22 @@ export function mergedSlots(slots: readonly RecipeSlot[]): RecipeSlot[] {
   return [...merged.values()]
 }
 
-/** 两条配方是不是一模一样（导出的配方册里同一条常常重复好几遍）。 */
+/** Whether two recipes are exactly the same (the exported recipe book often repeats the same one several times). */
 export function signature(r: Recipe): string {
   return JSON.stringify([r.handler.key, r.in.map((s) => [slotKey(s), s.n, s.g ?? -1]), r.out.map((o) => [o.alt ?? [o.id, o.meta], o.n, o.chance ?? 1]), r.fin.map((f) => fluidOptions(f).map((c) => [c.f, c.mb])), r.fout.map((f) => fluidOptions(f).map((c) => [c.f, c.mb])), r.eut ?? 0, r.ticks ?? 0, r.special ?? 0])
 }
 
-// ── 身上有多少 ──
+// ── How much is carried ──
 
 export interface Carried {
-  /** 这种物品身上有几个（meta 是 ANY_META 时不分 meta）。 */
+  /** How many of this item are carried (any meta when meta is ANY_META). */
   of(id: string, meta: number): number
-  /** 配方的这一格身上有几个。unified：GregTech 机器的配方，同一个材料件矿辞名下的别的物品也算。 */
+  /**
+   * How many are carried for this slot of the recipe. unified: a GregTech machine recipe, where other items under the
+   * same material part's ore dictionary name count too.
+   */
   ofSlot(slot: RecipeSlot, unified?: boolean): number
-  /** 身上登记在这个矿辞名下的东西，多的在前。 */
+  /** What is carried that is registered under this ore dictionary name, the most numerous first. */
   underOre(ore: string): { id: string; meta: number; count: number }[]
 }
 
@@ -242,48 +267,61 @@ export function carried(inventory: readonly InventoryItem[], items: ItemTable | 
         return ore ? Math.max(of(slot.id, slot.meta), oreCount(ore)) : of(slot.id, slot.meta)
       }
       const listed = slot.any.reduce((sum, [id, meta]) => sum + of(id, meta), 0)
-      // 矿辞名：列出来的只是前 12 种，身上的东西按物品表里它登记的矿辞名再认一遍，取多的
+      // Ore dictionary name: only the first 12 kinds are listed, so what is carried is checked again by the ore
+      // dictionary names the item table registers it under, and the larger number is taken
       return slot.kind === 'ore' ? Math.max(listed, oreCount(slot.ore)) : listed
     },
   }
 }
 
-// ── 附近有什么机器、工作台 ──
+// ── Which machines and crafting tables are nearby ──
 
 /**
- * 身体读不懂状态的机器：别的 mod 的机器、原版熔炉、不是“加工机器”那一类的 GregTech 方块。
- * 它在世界里是一个容器（world.containers 列得出来），而配方册里有配方页把它（作为物品的 id + meta）列为做这类配方的机器。
- * 身体照玩家的办法用它：把原料点进去，等里面不再变化，把产物格里的东西取回来。
+ * A machine whose state the body can't read: another mod's machine, a vanilla furnace, or a GregTech block that isn't
+ * a "processing machine".
+ * In the world it is a container (world.containers lists it), and the recipe book has a page that lists it (id + meta
+ * as an item) as a machine for that kind of recipe.
+ * The body uses it as a player does: click the ingredients in, wait until nothing inside changes any more, and take
+ * what is in the output slots.
  */
 export interface OtherMachine {
   x: number
   y: number
   z: number
-  /** 方块 id 和服务器给的英文名。 */
+  /** Block id and the English name from the server. */
   id: string
   name?: string
-  /** 它是配方册里的哪个物品（配方页的 machines 里的那一对）。 */
+  /** Which item of the recipe book it is (the pair in a recipe page's machines). */
   item: { id: string; meta: number }
-  /** 它能做哪几页的配方（handlers.json 的 key）。 */
+  /** Which recipe pages it can do (keys in handlers.json). */
   ways: string[]
   attached?: AttachedBlock[]
   dist?: number
 }
 
 export interface Surroundings {
-  /** 身体读得懂状态的机器（GregTech 的单方块加工机器、多方块主机），由近到远（dist 是到它站的地方的距离）。 */
+  /**
+   * Machines whose state the body can read (GregTech's single-block processing machines and multiblock controllers),
+   * nearest first (dist is the distance from where it stands).
+   */
   machines: MachineInfo[]
-  /** 身体读不懂状态、但配方册说能做某类配方的机器。没查过时是 undefined（查一次要把周围的容器扫一遍，见 findOthers）。 */
+  /**
+   * Machines whose state the body can't read but which the recipe book says can do some kind of recipe. undefined
+   * when not looked up yet (that takes scanning the containers around, see findOthers).
+   */
   others?: OtherMachine[]
-  /** 范围里一共多少台（machines 只是每次查询里最近的那些）。 */
+  /** How many machines there are in range in all (machines has only the nearest ones of each query). */
   machinesTotal: number
-  /** 合成台，由近到远。 */
+  /** Crafting tables, nearest first. */
   tables: FindMatch[]
-  /** 没看成（没连上游戏、bot 不在线）时的原因。 */
+  /** Why it couldn't be looked at (not connected to the game, the bot isn't online). */
   error?: string
 }
 
-/** 附近的机器和工作台，记一小会儿：连着查几个物品的做法时不用每次都问身体。 */
+/**
+ * Nearby machines and crafting tables, remembered for a little while: looking up several items in a row needn't ask
+ * the body every time.
+ */
 export class SurroundingsCache {
   private at = 0
   private value: Surroundings | undefined
@@ -316,7 +354,7 @@ export interface Spot {
   dim?: number
 }
 
-/** 它现在站在哪。不在线、没有位置时是 undefined。 */
+/** Where it stands now. undefined when it isn't online or has no position. */
 export async function whereItStands(ctx: ToolContext): Promise<Spot | undefined> {
   const status = await ctx.bridge.botStatus(ctx.botName)
   const at = status.block ?? status.pos
@@ -324,7 +362,10 @@ export async function whereItStands(ctx: ToolContext): Promise<Spot | undefined>
   return { x: Math.floor(at.x), y: Math.floor(at.y), z: Math.floor(at.z), ...(status.dim !== undefined ? { dim: status.dim } : {}) }
 }
 
-/** 以 me 为中心、在水平面上排成 n×n 的一格格查询点，相邻两个点隔 step（n 为 2 时是往四个斜方向各错开 step）。 */
+/**
+ * Query points laid out horizontally as an n×n grid around me, neighbors step apart (with n = 2, each offset by step
+ * in the four diagonal directions).
+ */
 export function spread(me: Spot, step: number, n: 2 | 3 = 2): Spot[] {
   const offsets = n === 2 ? [-step, step] : [-step, 0, step]
   return offsets.flatMap((dx) => offsets.map((dz) => ({ ...me, x: me.x + dx, z: me.z + dz })))
@@ -332,7 +373,7 @@ export function spread(me: Spot, step: number, n: 2 | 3 = 2): Spot[] {
 
 const distance = (a: Spot, b: { x: number; y: number; z: number }): number => Math.round(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) * 10) / 10
 
-/** 它周围（每个方向 TABLES_REACH 格以内）的合成台，由近到远。 */
+/** Crafting tables around it (within TABLES_REACH blocks each way), nearest first. */
 export async function findTables(ctx: ToolContext, me: Spot, limit = 4): Promise<FindMatch[]> {
   const found = await Promise.all(spread(me, TABLES_QUERY_STEP).map((at) => ctx.bridge.worldFind(at, { blocks: CRAFTING_TABLES, radius: TABLES_RADIUS, limit })))
   const tables = new Map<string, FindMatch>()
@@ -360,7 +401,7 @@ export async function lookAround(ctx: ToolContext): Promise<Surroundings> {
     }
     const sorted = [...machines.values()].sort((a, b) => (a.dist ?? 0) - (b.dist ?? 0))
     around = { machines: sorted, machinesTotal: sorted.length + missed, tables }
-    // 没看成的不记：下次再试
+    // Don't remember a look that failed: try again next time
     ctx.surroundings?.set(around)
   } catch (e) {
     if (!(e instanceof BridgeError)) throw e
@@ -369,9 +410,12 @@ export async function lookAround(ctx: ToolContext): Promise<Surroundings> {
   return around
 }
 
-// ── 身体不认识的机器：照配方册认 ──
+// ── Machines the body doesn't know: recognized by the recipe book ──
 
-/** 一个方块 id 下，配方册里列为“机器”的那些物品（meta、英文名）各自能做哪几页配方。 */
+/**
+ * Under a block id, the items the recipe book lists as "machines" (meta, English name) and which recipe pages each
+ * can do.
+ */
 type Catalog = Map<string, { meta: number; en?: string; ways: string[] }[]>
 const CATALOGS = new WeakMap<RecipeBook, Catalog>()
 
@@ -380,7 +424,7 @@ function catalogOf(book: RecipeBook, items: ItemTable | undefined): Catalog {
   if (catalog) return catalog
   catalog = new Map()
   for (const h of book.handlers) {
-    // 合成台那一类不是“机器”；没列机器的页（信息页、图表）也不是
+    // Crafting tables aren't "machines"; pages that list no machine (info pages, charts) aren't either
     if (wayKind(h) === 'craft' || wayKind(h) === 'other') continue
     for (const m of h.machines) {
       let list = catalog.get(m.id)
@@ -397,12 +441,14 @@ function catalogOf(book: RecipeBook, items: ItemTable | undefined): Catalog {
   return catalog
 }
 
-/** 烧着的熔炉是另一个方块 id（minecraft:lit_furnace）：当成没烧着的那个。 */
+/** A burning furnace has another block id (minecraft:lit_furnace): treat it as the unlit one. */
 const unlit = (id: string): string => id.replace(/:lit_/, ':')
 
 /**
- * 这个容器是不是配方册里的一台机器。world.containers 只给方块 id 和名字、不给 meta，所以这样认：
- * 这个 id 下只有一种机器的（熔炉），就是它；有好几种的（IC2:blockMachine、gregtech:gt.blockmachines），按名字对。
+ * Whether this container is a machine in the recipe book. world.containers gives only block id and name, without
+ * meta, so it is recognized like this:
+ * when the id has only one kind of machine (a furnace), it is that; when it has several (IC2:blockMachine,
+ * gregtech:gt.blockmachines), match by name.
  */
 function asOtherMachine(c: ContainerInfo, catalog: Catalog): OtherMachine | undefined {
   if (typeof c.id !== 'string') return undefined
@@ -423,7 +469,10 @@ function asOtherMachine(c: ContainerInfo, catalog: Catalog): OtherMachine | unde
   }
 }
 
-/** 一批容器里，身体不认识、配方册认得的机器。known 是身体认识的那些（连同它们的总线和仓），不重复算。 */
+/**
+ * Among a batch of containers, the machines the body doesn't know but the recipe book does. known are those the body
+ * knows (with their buses and hatches), which aren't counted again.
+ */
 export function otherMachines(containers: readonly ContainerInfo[], known: readonly MachineInfo[], book: RecipeBook, items: ItemTable | undefined, from?: Spot): OtherMachine[] {
   const catalog = catalogOf(book, items)
   const taken = new Set<string>()
@@ -443,12 +492,13 @@ export function otherMachines(containers: readonly ContainerInfo[], known: reado
 const CONTAINERS_QUERY_RADIUS = 32
 const CONTAINERS_QUERY_STEP = 64
 const CONTAINERS_PAGE = 100
-/** 把周围的容器扫一遍时最多看这么多个。 */
+/** At most this many containers are looked at when scanning those around. */
 export const CONTAINERS_SCAN_MAX = 1200
 
 /**
- * 把周围的容器扫一遍（world.containers 一次最多看 32 格：以 me 为中心 3×3 九个点各查一次，每个方向看得到 96 格）。
- * cut：容器太多、没读完。
+ * Scans the containers around (world.containers sees at most 32 blocks at a time: nine points in 3×3 around me are
+ * each queried once, seeing 96 blocks each way).
+ * cut: there were too many containers to read them all.
  */
 export async function scanContainers(ctx: ToolContext, me: Spot): Promise<{ containers: ContainerInfo[]; cut: boolean }> {
   const seen = new Map<string, ContainerInfo>()
@@ -458,7 +508,7 @@ export async function scanContainers(ctx: ToolContext, me: Spot): Promise<{ cont
       const res = await ctx.bridge.worldContainers(at, { radius: CONTAINERS_QUERY_RADIUS, offset, limit: CONTAINERS_PAGE })
       const got: ContainerInfo[] = res.containers ?? []
       const total = res.total ?? offset + got.length
-      // 相邻两次查询的边上会重：一个容器只算一次
+      // Neighboring queries overlap at their edges: a container counts once
       for (const c of got) if (!seen.has(`${c.x},${c.y},${c.z}`)) seen.set(`${c.x},${c.y},${c.z}`, c)
       if (got.length === 0 || res.offset === undefined || offset + got.length >= total) break
       offset += got.length
@@ -469,7 +519,10 @@ export async function scanContainers(ctx: ToolContext, me: Spot): Promise<{ cont
   return { containers: [...seen.values()], cut }
 }
 
-/** 周围有哪些身体不认识的机器（查过就记在 around 里；问不到游戏时当没有）。 */
+/**
+ * Which machines the body doesn't know are around (kept in around once looked up; when the game can't be asked it
+ * counts as none).
+ */
 export async function findOthers(ctx: ToolContext, around: Surroundings): Promise<OtherMachine[]> {
   if (around.others) return around.others
   const book = ctx.packdata?.recipes
@@ -490,12 +543,18 @@ export function otherText(m: OtherMachine): string {
   return `${nameOf(m, { block: true }) ?? 'machine'} at ${formatPos(m)}`
 }
 
-/** 烧蒸汽、不烧电：存着多少电、电压够不够都无从说起。身体还没有单独的字段，先按名字认（Steam Macerator、High Pressure Steam Furnace）。 */
+/**
+ * Burns steam instead of using power: how much power is stored and whether the voltage is enough don't apply. The
+ * body has no separate field for it yet, so it is recognized by name (Steam Macerator, High Pressure Steam Furnace).
+ */
 export function runsOnSteam(m: MachineInfo): boolean {
   return m.steam === true || /\bSteam\b/.test(m.name ?? '')
 }
 
-/** 这台机器的电力身体读不出来：蒸汽机器，或者没有能源仓却已经成型的多方块（蒸汽多方块）。 */
+/**
+ * The body can't read this machine's power: a steam machine, or a multiblock that is formed but has no energy hatch
+ * (a steam multiblock).
+ */
 function powerUnread(m: MachineInfo): boolean {
   return runsOnSteam(m) || (m.kind === 'multiblock' && m.formed !== false && (m.inputVoltage ?? 0) === 0)
 }
@@ -509,12 +568,13 @@ export function machineText(m: MachineInfo): string {
   return `${nameOf(m) ?? 'machine'} at ${formatPos(m)}${tier}${m.active === true ? ', busy right now' : ''}`
 }
 
-/** 这台机器现在做不了这条配方的原因；空的就是做得了。 */
+/** Why this machine can't do this recipe now; empty when it can. */
 function machineProblems(m: MachineInfo, recipe: Recipe | undefined): string[] {
   const problems: string[] = []
   if (m.unreadable === true) return ['its state cannot be read']
   if (m.kind === 'multiblock' && m.formed === false) problems.push(`its structure is not complete${m.idleReason ? ` (${m.idleReason})` : ''}`)
-  // 蒸汽机器不烧电：没有“没电”“电压不够”这回事（它有没有蒸汽、压力够不够，身体读不出来，只能试）
+  // Steam machines don't use power: "no power" and "voltage too low" don't apply (whether it has steam at sufficient
+  // pressure can't be read by the body, only tried)
   const unread = powerUnread(m)
   if (m.kind !== 'multiblock' && m.storedEU === 0 && !unread) problems.push('NO POWER')
   if (m.switchedOff === true) problems.push('switched off')
@@ -524,7 +584,9 @@ function machineProblems(m: MachineInfo, recipe: Recipe | undefined): string[] {
   return problems
 }
 
-/** 有序合成摆不摆得进 2×2（随身的合成格）；无序合成看是不是不超过 4 格。 */
+/**
+ * Whether a shaped recipe fits into 2×2 (the carried crafting grid); a shapeless one, whether it has at most 4 slots.
+ */
 export function fitsPocketGrid(recipe: Recipe): boolean {
   const cells = recipe.in.filter((s) => s.g !== undefined).map((s) => s.g!)
   if (cells.length === 0) return recipe.in.reduce((n, s) => n + Math.max(1, s.n), 0) <= 4
@@ -534,34 +596,41 @@ export function fitsPocketGrid(recipe: Recipe): boolean {
   return Math.max(...rows) - Math.min(...rows) <= 1 && Math.max(...columns) - Math.min(...columns) <= 1
 }
 
-/** 手工合成做得了的配方：合成台类的页，格子在 3×3 以内。 */
+/** Recipes that can be crafted by hand: crafting table pages whose grid is within 3×3. */
 export function isHandCraft(recipe: Recipe): boolean {
   return recipe.handler.grid && recipe.in.length > 0 && recipe.in.reduce((n, s) => n + Math.max(1, s.g === undefined ? s.n : 1), 0) <= 9 && recipe.in.every((s) => s.g === undefined || s.g <= 8)
 }
 
 /**
- * 这种方式是哪一类：
- *   craft   手工合成；
- *   machine GregTech 的机器配方（身体读得懂这类机器的状态；同一个材料件矿辞名下的东西放哪个都行）；
- *   device  别的机器（原版熔炉、别的 mod 的机器）：配方页列着做它的机器，身体照玩家的办法用——把原料点进去、等、取产物；
- *   other   没有受支持的合成/机器映射的页：不能直接按编号交给合成或加工任务，不判断其他玩家动作是否能完成。
+ * Which kind this way is:
+ *   craft   crafting by hand;
+ *   machine a GregTech machine recipe (the body can read this kind of machine's state; anything under the same
+ *   material part's ore dictionary name can be put in);
+ *   device  another machine (a vanilla furnace, another mod's machine): the recipe page lists the machines for it,
+ *   and the body uses them as a player does: click the ingredients in, wait, take the products;
+ *   other   a page without a supported crafting or machine mapping: it can't be given to a crafting or processing
+ *   task by number, which says nothing about whether other player actions can do it.
  */
 export function wayKind(h: RecipeHandler): 'machine' | 'device' | 'craft' | 'other' {
   if (h.grid) return 'craft'
   if (h.key === VENDING_HANDLER) return 'other' // Exchanging through its own trade interface is not input/wait/output processing.
   if (h.gregtech) return 'machine'
-  // 列着合成台的页其实是合成（AE2、ProjectRed 自己的合成页，导出时没标成合成格）：不是“把原料点进去等着”的机器
+  // A page that lists crafting tables is really crafting (AE2's and ProjectRed's own crafting pages, not marked as
+  // crafting grids in the export): it isn't a machine to "click the ingredients into and wait"
   return h.machines.length > 0 && !h.machines.some((m) => CRAFTING_TABLES.includes(m.id)) ? 'device' : 'other'
 }
 
-/** 用机器做的（不管身体认不认识那种机器）。 */
+/** Made with a machine (whether or not the body knows that kind of machine). */
 export const isMachineWay = (h: RecipeHandler): boolean => wayKind(h) === 'machine' || wayKind(h) === 'device'
 
-/** 身体读不懂状态的机器，开工前该知道的一句话。 */
+/** What should be known before starting a machine whose state the body can't read, in one sentence. */
 const UNREAD_NOTE = 'its state cannot be read (not a machine the body knows): it is used the way a player would — inputs in, wait, products out; if it needs fuel or anything else the recipe does not list, add that to "inputs"'
 
 interface Availability {
-  /** 排序用：0 已通过所列条件，1 手工工具配方/可尝试，2 有机器但现在不行，3 附近没有，4 不能直接按编号合成/加工。 */
+  /**
+   * For sorting: 0 passed the listed conditions, 1 a hand tool recipe or one that can be tried, 2 there is a machine
+   * but it can't right now, 3 none nearby, 4 can't be crafted or processed by number.
+   */
   rank: number
   text: string
 }
@@ -573,25 +642,27 @@ export function availability(h: RecipeHandler, recipes: readonly Recipe[], aroun
   if (kind === 'craft') {
     const craftable = recipes.filter(isHandCraft)
     if (craftable.length === 0) return { rank: 4, text: 'not supported by craft_item: this page has no readable recipe fitting its crafting grid' }
-    // 手工工具配方（锤子敲板那类）：照实说它要工具，用不用由模型定
+    // A hand tool recipe (such as plates hammered by hand): say truthfully that it needs tools; whether to use it is
+    // the model's decision
     const tools = craftable.every((r) => r.in.some(isTool))
     const hand = tools ? 'uses hand tools (may wear out or be consumed)' : ''
     if (craftable.some(fitsPocketGrid)) return { rank: tools ? 1 : 0, text: ['CAN CRAFT NOW in your own 2x2 grid (no table needed)', hand].filter(Boolean).join('; ') }
     if (around.error) return { rank: tools ? 1 : 0, text: ['by hand at a crafting table', hand].filter(Boolean).join('; ') }
     const table = around.tables[0]
     if (!table) return { rank: 3, text: [`needs a crafting table: none within ${TABLES_REACH} blocks`, hand].filter(Boolean).join('; ') }
-    // 不给坐标：合成时由 craft_item 找离它那时最近的一个（它查做法和动手合成常常不在同一个地方）
+    // No coordinates: when crafting, craft_item finds the one nearest to it at that moment (looking up a recipe and
+    // crafting often don't happen in the same place)
     const far = typeof table.dist === 'number' ? `, the nearest ${Math.max(1, Math.round(table.dist))} block(s) from here` : ''
     return { rank: tools ? 1 : 0, text: [`CAN CRAFT NOW (needs a crafting table${far}; craft_item walks to the nearest one by itself)`, hand].filter(Boolean).join('; ') }
   }
-  // 看不了附近有什么机器时：机器做法照样排在手工工具配方前面
+  // When nearby machines can't be looked at: machine methods still come before hand tool recipes
   if (around.error) return { rank: 0, text: 'machine recipe' }
   const candidates = around.machines.filter((m) => runsWay(m, h))
-  // 身体不认识、配方册认得的机器：可以试
+  // Machines the body doesn't know but the recipe book does: they can be tried
   const untested = (around.others ?? []).filter((o) => o.ways.includes(h.key))
   const tryOn = untested.length > 0 ? `CAN TRY on ${otherText(untested[0]!)}${untested.length > 1 ? ` (and ${untested.length - 1} more)` : ''}: ${UNREAD_NOTE}` : undefined
   if (candidates.length === 0) return tryOn ? { rank: 1, text: tryOn } : { rank: 3, text: `no such machine within ${MACHINES_REACH} blocks` }
-  // 拿最省电的那条配方来比：它都做不了，别的更做不了
+  // Compare with the recipe that uses the least power: if even that can't be done, neither can the others
   const easiest = [...recipes].sort((a, b) => (a.eut ?? 0) - (b.eut ?? 0) || (a.special ?? 0) - (b.special ?? 0))[0]
   const judged = candidates.map((m) => ({ m, problems: machineProblems(m, easiest) }))
   const ready = judged.filter((j) => j.problems.length === 0)
@@ -605,7 +676,10 @@ export function availability(h: RecipeHandler, recipes: readonly Recipe[], aroun
   return { rank: 2, text: `machine here but not usable now: ${machineText(best.m)}: ${best.problems.join(', ')}` }
 }
 
-/** 这台机器里现在有多少这种流体：多方块看输入仓，单方块看它自己的罐。读不到（身体没报罐）是 undefined。 */
+/**
+ * How much of this fluid the machine holds now: for multiblocks look at the input hatches, for single blocks at their
+ * own tanks. undefined when it can't be read (the body reported no tanks).
+ */
 export function fluidInside(m: MachineInfo, fluid: string): number | undefined {
   if (m.kind === 'multiblock') return (m.inputHatches ?? []).filter((h) => h.fluid === fluid).reduce((n, h) => n + (h.amount ?? 0), 0)
   if (m.tanks === undefined) return undefined
@@ -613,12 +687,14 @@ export function fluidInside(m: MachineInfo, fluid: string): number | undefined {
 }
 
 /**
- * 这条配方要的流体，附近做它的机器里现在有没有：多方块看输入仓，单方块看它自己的罐（身体报的 tanks）。
- * 罐里有什么就说什么；身体没报这台机器的罐才说读不到。
+ * Whether the nearby machines for this recipe now hold the fluid it needs: input hatches for multiblocks, their own
+ * tanks for single blocks (the tanks the body reports).
+ * Whatever is in the tanks is told; only when the body reported no tanks for the machine does it say they can't be
+ * read.
  */
 function fluidFact(recipe: Recipe, candidates: readonly MachineInfo[], nm: Namer): string {
   if (recipe.fin.length === 0 || candidates.length === 0) return ''
-  // 先看多方块，再看报了罐的单方块；都没有就是读不到
+  // Multiblocks first, then single blocks that reported tanks; with neither, it can't be read
   const m = candidates.find((c) => c.kind === 'multiblock') ?? candidates.find((c) => c.tanks !== undefined) ?? candidates[0]!
   const where = m.kind === 'multiblock' ? `the input hatches of the ${nameOf(m) ?? 'machine'} at ${formatPos(m)}` : `the tanks of the ${nameOf(m) ?? 'machine'} at ${formatPos(m)}`
   if (m.kind !== 'multiblock' && m.tanks === undefined) return ` [what ${where} hold cannot be read; inspect_block with "detail" shows everything the machine keeps]`
@@ -626,10 +702,13 @@ function fluidFact(recipe: Recipe, candidates: readonly MachineInfo[], nm: Namer
   return ` [${where} now hold ${have.join(', ')}]`
 }
 
-// ── 一条配方写成一行 ──
+// ── A recipe as one line ──
 
 interface LineOptions {
-  /** 查的是哪个物品：给了就在后面算出“每个成品耗多少”。same 是和它可以互换的别的 id，出的是它们也算。 */
+  /**
+   * Which item is being looked up: when given, "how much each product takes" is worked out at the end. same are other
+   * ids interchangeable with it, and making those counts too.
+   */
   target?: { id: string; meta: number; same?: readonly { id: string; meta: number }[] }
   have?: Carried
 }
@@ -640,7 +719,7 @@ function outputText(recipe: Recipe, nm: Namer): string {
   return [...items, ...fluids].join(', ') || 'nothing listed'
 }
 
-/** 这条配方出几个要查的那个物品（有概率的按期望算）。 */
+/** How many of the item being looked up this recipe makes (the expected number for those that come with a chance). */
 export function yieldOf(recipe: Recipe, target: { id: string; meta: number; same?: readonly { id: string; meta: number }[] }): number {
   const is = (o: RecipeStack): boolean => o.alt === undefined && [target, ...(target.same ?? [])].some((t) => isProduct(o, t.id, t.meta))
   return recipe.out.reduce((n, o) => (is(o) ? n + o.n * (o.chance ?? 1) : n), 0)
@@ -654,7 +733,8 @@ export function recipeLine(recipe: Recipe, nm: Namer, opts: LineOptions = {}): s
   const consumed = slots.filter((s) => s.n > 0 && !isTool(s))
   const machine = recipe.handler.gregtech
   const have = (s: RecipeSlot): string => (opts.have ? ` (you carry ${opts.have.ofSlot(s, machine)})` : '')
-  // 机器配方里点名的材料件：同一个矿辞名下的别的物品放进去也行，写明，免得它以为非这个 id 不可
+  // A material part named in a machine recipe: other items under the same ore dictionary name can be put in too,
+  // which is stated so it doesn't believe only this id will do
   const orAny = (s: RecipeSlot): string => {
     if (!machine || s.kind !== 'item') return ''
     const same = nm.interchangeable(s.id, s.meta)
@@ -680,15 +760,16 @@ export function recipeLine(recipe: Recipe, nm: Namer, opts: LineOptions = {}): s
   if (recipe.ticks !== undefined) power.push(seconds(recipe.ticks))
   if (recipe.special !== undefined) power.push(/blast/i.test(recipe.handler.key) ? `coil heat ${recipe.special} K` : `special value ${recipe.special}`)
   if (recipe.handler.grid) power.push(isHandCraft(recipe) ? (fitsPocketGrid(recipe) ? 'fits your 2x2 grid' : 'needs a crafting table (3x3)') : 'grid too big for you')
-  // 游戏标成“NEI 里显示用的”那些：照常列出来，带一个标记；这是什么意思在结果末尾说一次（FAKE_FACT）
+  // Those the game marks as "for display in NEI": listed as usual with a tag, and what that means is said once at the
+  // end of the result (FAKE_FACT)
   return `${power.length > 0 ? `${line} — ${power.join(', ')}` : line}${recipe.fake ? ` ${FAKE_TAG}` : ''}`
 }
 
-/** 配方行后面的标记，和它是什么意思（GregTech 的 mFakeRecipe：给 NEI 显示用的配方）。 */
+/** The tag after a recipe line and what it means (GregTech's mFakeRecipe: recipes for display in NEI). */
 export const FAKE_TAG = '[NEI display]'
 export const FAKE_FACT = `${FAKE_TAG}: the game marks these recipes as shown in NEI for display — the machine finds what to make its own way, not by matching this exact line (a cutting machine shows one line per coolant). They are what a player sees in NEI for the thing, and process_items can try them like any other.`
 
-// ── 找物品 ──
+// ── Finding items ──
 
 function requireBook(ctx: ToolContext): { items: ItemTable | undefined; recipes: RecipeBook; packdata: PackData } {
   const packdata = ctx.packdata
@@ -696,20 +777,25 @@ function requireBook(ctx: ToolContext): { items: ItemTable | undefined; recipes:
   return { items: packdata.items, recipes: packdata.recipes, packdata }
 }
 
-/** 一种流体给模型看的写法：名字加注册名（查配方时两个都认）。 */
+/** How a fluid is written for the model: name plus registry name (recipe lookups accept both). */
 export const fluidLabel = (f: FluidInfo): string => `${gameName(f)} [fluid ${f.fluid}]`
 
-/** 产出（或者用到）这种流体的配方：GregTech 的页写在 fout / fin 里；别的页把流体画成“流体展示”物品，也算上。 */
+/**
+ * Recipes that make (or use) this fluid: GregTech's pages have it in fout / fin; other pages draw fluids as "fluid
+ * display" items, which count too.
+ */
 export function fluidRefs(recipes: RecipeBook, fluids: FluidTable | undefined, fluid: string, which: 'makes' | 'uses'): number[] {
   const display = fluids?.displayItems(fluid) ?? []
   const lists = which === 'makes' ? [recipes.makesFluid(fluid), ...display.map((d) => recipes.makesOf(d.id, d.meta))] : [recipes.usesFluid(fluid), ...display.map((d) => recipes.usesOf(d.id, d.meta))]
   return lists.length === 1 ? [...lists[0]!] : [...new Set(lists.flat())].sort((a, b) => a - b)
 }
 
-/** find_item 里一次最多列这么多种流体。 */
+/** At most this many fluids are listed by find_item at a time. */
 const FLUIDS_SHOWN = 8
 
-/** 找物品时顺带找到的流体：流体不是物品，但主人说的、机器里装的常常是它。 */
+/**
+ * Fluids found along with items: a fluid isn't an item, but it is often what the owner means or what a machine holds.
+ */
 function fluidLines(fluids: FluidTable, recipes: RecipeBook | undefined, found: readonly FluidInfo[]): string[] {
   const lines = found.slice(0, FLUIDS_SHOWN).map((f) => {
     const facts = recipes ? `: ${fluidRefs(recipes, fluids, f.fluid, 'makes').length} recipe(s) make it; used in ${fluidRefs(recipes, fluids, f.fluid, 'uses').length}` : ''
@@ -722,9 +808,15 @@ function fluidLines(fluids: FluidTable, recipes: RecipeBook | undefined, found: 
 
 const FLUID_HOW = 'A fluid is not an item: find_recipes (how it is made) and the library function find_uses (what takes it) are asked with "fluid" instead of "id": its name, or the internal name in the brackets.'
 
-/** find_item 的一页里不超过这么多个物品时，每个带上它的提示文字和“指南里有这一页”；多了就不逐个带，结尾说怎么看某一个的。 */
+/**
+ * When a page of find_item has no more than this many items, each comes with its tooltip and "the guide has a page on
+ * this"; with more they don't, and the end says how to see it for one of them.
+ */
 export const FEW_ITEMS = 5
-/** 一页里有两个以上物品时，提示的每个画面最多给这么多行（只有一个物品时全给）。 */
+/**
+ * With two or more items on a page, each screen of a tooltip gives at most this many lines (all of them when there is
+ * only one item).
+ */
 const TIP_LINES_SHOWN = 12
 
 const TIP_SCREENS = [
@@ -733,11 +825,14 @@ const TIP_SCREENS = [
   ['ctrl', 'tooltip while Ctrl is held (it replaces the lines above)'],
 ] as const
 
-/** 提示是谁看到的：一个事实，带了提示的结果末尾说一次。 */
+/** Who saw the tooltips: a fact, said once at the end of results that have them. */
 export const TOOLTIP_FACT =
   'A tooltip is what a new player reads hovering over a fresh sample of the item: lines about charge, stored amount, bindings or a tool\'s level are the sample\'s, not those of the one you hold.'
 
-/** 一件物品的提示，写成缩进在它下面的几行：三个画面分开，各标明是哪个；行首的空格原样留着（竖线后面的就是那一行）。 */
+/**
+ * An item's tooltip as a few lines indented below it: the three screens are separate, each labeled; leading spaces
+ * are kept (what follows the bar is the line itself).
+ */
 function tooltipLines(tooltip: ItemTooltip, item: { id: string; meta: number }, whole: boolean): string[] {
   const out: string[] = []
   for (const [key, label] of TIP_SCREENS) {
@@ -750,7 +845,10 @@ function tooltipLines(tooltip: ItemTooltip, item: { id: string; meta: number }, 
   return out
 }
 
-/** find_item 用的别的资料：凿子的组、流体表、游戏内指南、物品的提示文字。哪样没有，结果里就没有那一样。 */
+/**
+ * The other data find_item uses: chisel groups, fluid table, in-game guide, item tooltips. What isn't available is
+ * simply absent from the result.
+ */
 export interface ItemExtras {
   carving?: CarvingBook | undefined
   fluids?: FluidTable | undefined
@@ -759,8 +857,9 @@ export interface ItemExtras {
 }
 
 /**
- * 找物品。query：名字、id、矿辞名里的词；tip：提示文字里的词（和名字分开找，两样都给就是都要对上）。
- * query 正好是一个物品的 id/meta 时就是那一个物品（别的地方写物品都是这个写法）。
+ * Finds items. query: words in the name, id or ore dictionary names; tip: words in the tooltip (searched separately
+ * from the name; when both are given, both have to match).
+ * When query is exactly an item's id/meta, it is that one item (items are written that way everywhere else).
  */
 export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined, input: { query?: string; tip?: string; page?: number; limit?: number }, extras: ItemExtras = {}): ToolResult | string {
   const { carving, fluids, guide, tooltips } = extras
@@ -774,14 +873,15 @@ export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined,
 
   let hits: PackItemInfo[]
   let total: number
-  /** 按提示找时：每件物品是哪一行对上的。 */
+  /** When searching by tooltip: which line matched for each item. */
   const matched = new Map<string, TooltipHit>()
-  // 物品的 id 里可以有空格、竖线；最后一个斜杠后面是 meta
+  // An item id can contain spaces and bars; what follows the last slash is the meta
   const exact = /^(\S.*:.*\S)\/(\d+)$/.exec(query)
   const one = exact ? items.get(exact[1]!, Number(exact[2])) : undefined
   if (tip.length > 0) {
     for (const hit of tooltips!.search(tip)) matched.set(`${hit.id}/${hit.meta}`, hit)
-    // 名字也给了：两样都要对上，按名字像不像排；只给了提示：按物品表的顺序
+    // When a name is given too, both have to match, sorted by how close the name is; with only a tooltip given, in
+    // the item table's order
     const named = query.length > 0 ? (one ? [one] : items.search(query, { limit: Number.MAX_SAFE_INTEGER }).hits).filter((i) => matched.has(itemKey(i))) : [...matched.values()].map((h) => items.get(h.id, h.meta) ?? { id: h.id, meta: h.meta, name: itemKey(h) })
     total = named.length
     hits = named.slice(offset, offset + limit)
@@ -794,7 +894,8 @@ export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined,
     total = found.total
   }
 
-  // 名字对得上的流体（中文名、英文名、内部名都认）：列在第一页的后面。按提示找时不管流体（流体没有提示）
+  // Fluids whose name matches (display, English and internal names all count) are listed at the end of the first
+  // page. Searches by tooltip ignore fluids (they have no tooltip)
   const liquid = fluids && query.length > 0 && tip.length === 0 ? fluids.search(query) : { exact: [], partial: [] }
   const liquids = [...liquid.exact, ...liquid.partial]
   const fluidPart = fluids && liquids.length > 0 && page === 1 ? [`Fluids matching "${query}" (${liquids.length}):`, ...fluidLines(fluids, recipes, liquids), FLUID_HOW] : []
@@ -802,24 +903,27 @@ export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined,
   if (total === 0) {
     if (fluidPart.length > 0) return { content: [`No item matches "${query}".`, ...fluidPart].join('\n'), keepWhole: true }
     if (tip.length > 0) return `No item has ${what} (every word must be there; a tooltip is the text a player reads hovering over the item, in Chinese here).${query.length > 0 ? ` ${matched.size} item(s) have "${tip}" in their tooltip under any name.` : ''}`
-    // 什么都没对上：名字只差一两个字的（记错、打错一个字）列出来
+    // Nothing matched: list names that differ by only a character or two (misremembered or mistyped)
     const near = [...items.closest(query, 5).map((i) => `${gameName(i)} [${itemKey(i)}]`), ...(fluids?.closest(query, 5) ?? []).map(fluidLabel)]
     return `No item or fluid matches "${query}".${near.length > 0 ? ` Names one or two characters away: ${near.join(', ')}.` : ''} Try fewer or other words: part of the Chinese name, of the English name, of the id, or an ore-dictionary name such as plateSteel.`
   }
   if (hits.length === 0) return fail(`${what} matches ${total} item(s): there is no page ${page} (${Math.ceil(total / limit)} page(s)).`)
-  // 英文名只在帮得上忙时带：这一页里中文名重了，或者是拿英文搜的
+  // The other name is included only when it helps: display names repeat on this page, or the search was in the other
+  // language
   // (In English the other name is the Chinese one, shown when English names repeat or the query is in Chinese.)
   const names = new Map<string, number>()
   for (const h of hits) names.set(gameName(h), (names.get(gameName(h)) ?? 0) + 1)
   const asked = query.toLowerCase()
   const inOther = englishNames() ? /[^\x00-\x7f]/.test(query) : /[a-z]{2}/i.test(query)
-  // 物品少的时候每个带上提示文字和“指南里有这一页”；多了不逐个带，结尾说有几个有、怎么看某一个的
+  // With few items each comes with its tooltip and "the guide has a page on this"; with many they don't, and the end
+  // says how many have one and how to see it for one of them
   const few = hits.length <= FEW_ITEMS
   let tipsShown = false
   const lines = hits.flatMap((h) => {
     const other = otherName(h)
     const en = other && (names.get(gameName(h))! > 1 || (inOther && other.toLowerCase().includes(asked.split(/\s+/)[0]!))) ? ` (${other})` : ''
-    // NEI 的“流体展示”物品不是能拿在手里的东西：它是配方画面上代表一种流体的那张图。说它是哪种流体，不说“没有配方”
+    // NEI's "fluid display" items can't be held in the hand: they are the picture that stands for a fluid on the
+    // recipe screen. Say which fluid it is instead of "no recipe"
     const pictured = fluids?.ofDisplayItem(h.id, h.meta)
     if (pictured !== undefined) {
       const which = pictured.length > 0 ? `the fluid ${pictured.map(fluidLabel).join(' or ')}` : 'a fluid no recipe in the book handles'
@@ -832,15 +936,15 @@ export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined,
       facts.push(made > 0 ? `${made} recipe(s) make it` : 'no recipe makes it', used > 0 ? `used in ${used}` : 'used in none')
     }
     if (h.ores && h.ores.length > 0) facts.push(`ore names: ${h.ores.slice(0, 4).join(', ')}${h.ores.length > 4 ? ` +${h.ores.length - 4}` : ''}`)
-    // 凿子的组：它是组里的一种时写出来（这种东西配方册里常常查不到做法）
+    // Chisel groups: written out when it is a member of one (the recipe book often has no way to make such things)
     const groups = (carving?.groupsOf(h.id, h.meta) ?? []).map((m) => `"${m.group.group}"`)
     if (groups.length > 0) facts.push(`chisel group ${groups.join(', ')}`)
     if (h.variants) facts.push(`${h.variants} variants that differ only in their data (same id/meta)`)
-    // 游戏内指南里有讲它的页：写出页名和怎么读
+    // The in-game guide has a page on it: write the page's name and how to read it
     const guidePage = few ? guideNote(guide, h.id, h.meta) : undefined
     if (guidePage !== undefined) facts.push(guidePage)
     const tooltip = tooltips?.get(h.id, h.meta)
-    // 物品多、又是按提示找的：只给对上的那一行
+    // Many items, found by tooltip: give only the line that matched
     const hit = matched.get(itemKey(h))
     if (!few && hit && hit.line.length > 0) facts.push(`tooltip${hit.screen === 'tip' ? '' : ` while ${hit.screen === 'shift' ? 'Shift' : 'Ctrl'} is held`} has: "${hit.line.trim()}"`)
     const head = `- ${gameName(h)} [${itemKey(h)}]${en}${facts.length > 0 ? `: ${facts.join('; ')}` : ''}`
@@ -865,7 +969,7 @@ export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined,
     if (inGuide > 0) tail.push(`${inGuide} of these have a page in the in-game guide: read_guide {id, meta} lists the pages about one.`)
     if (tooltips && hits.some((h) => tooltips.get(h.id, h.meta) !== undefined)) tail.push(`Tooltips (what a player reads hovering over an item) are given when ${FEW_ITEMS} or fewer items are listed: find_item {query: "<id/meta>"} is that one item.`)
   }
-  // data：这一页的物品，带各自的全部提示（三个画面，不截）
+  // data: the items on this page, each with its complete tooltip (all three screens, uncut)
   const data = {
     total,
     page,
@@ -879,11 +983,11 @@ export function findItemLocal(items: ItemTable, recipes: RecipeBook | undefined,
   return { content: [head, ...lines, ...fluidPart, ...tail].join('\n'), data, keepWhole: true }
 }
 
-// ── 查做法、查用途 ──
+// ── How something is made and used ──
 
 interface Way {
   handler: RecipeHandler
-  /** 这种方式下的配方（查做法时去掉了一模一样的）。 */
+  /** The recipes of this way (exact duplicates removed when looking up how something is made). */
   recipes: Recipe[]
 }
 
@@ -892,19 +996,19 @@ interface RecipeQuery {
   tier?: string
   id?: string
   meta?: number
-  /** 查的是一种流体：它的名字（中文、英文）或者注册名。 */
+  /** A fluid is being looked up: its name (display or English) or registry name. */
   fluid?: string
   way?: string
   contains?: string
-  /** 只要设这个编程电路号的配方。 */
+  /** Only recipes that set this programmed circuit number. */
   circuit?: number
   page?: number
 }
 
-/** 问的是哪样东西：一个物品，或者一种流体。 */
+/** What is being asked about: an item, or a fluid. */
 type Asked = { kind: 'item'; id: string; meta: number; info?: PackItemInfo; label: string; note: string } | { kind: 'fluid'; fluid: FluidInfo; label: string; note: string }
 
-/** 这条配方设的编程电路号（没有就是 undefined）。 */
+/** The programmed circuit number this recipe sets (undefined when there is none). */
 function circuitNumber(r: Recipe): number | undefined {
   for (const s of r.in) {
     const c = circuitOf(s)
@@ -913,16 +1017,17 @@ function circuitNumber(r: Recipe): number | undefined {
   return undefined
 }
 
-/** 几种流体列成一句，带各有多少条配方（让它挑）。 */
+/** Several fluids listed in one sentence, each with how many recipes it has (to choose from). */
 function fluidChoices(recipes: RecipeBook, fluids: FluidTable, list: readonly FluidInfo[]): string {
   const shown = list.slice(0, 12).map((f) => `${fluidLabel(f)} (${fluidRefs(recipes, fluids, f.fluid, 'makes').length} recipe(s) make it, ${fluidRefs(recipes, fluids, f.fluid, 'uses').length} use it)`)
   return `${shown.join('; ')}${list.length > 12 ? `; and ${list.length - 12} more` : ''}`
 }
 
 /**
- * 把 find_recipes / find_uses 的 id 或 fluid 认成一样东西。
- * fluid：注册名正好对上的就是它；否则按名字找，正好一种就用它，好几种时列出来让它挑。
- * id 是 NEI 的“流体展示”物品时，问的其实是那种流体。
+ * Recognizes the id or fluid of find_recipes / find_uses as one thing.
+ * fluid: an exact registry name is that one; otherwise search by name, using it when there is exactly one, and
+ * listing them to choose from when there are several.
+ * When id is NEI's "fluid display" item, the fluid is what is really being asked about.
  */
 function resolveAsked(packdata: PackData, recipes: RecipeBook, input: RecipeQuery, nm: Namer): Asked | ToolResult {
   const id = input.id?.trim() ?? ''
@@ -953,7 +1058,10 @@ function resolveAsked(packdata: PackData, recipes: RecipeBook, input: RecipeQuer
   return { kind: 'item', ...item, label: nm.label(item.id, item.meta), note: '' }
 }
 
-/** 用模型给的词挑方式：先当页的编号，再当页名，再看编号或页名里含不含。 */
+/**
+ * Picks ways by the word the model gave: first as a page's number, then as a page name, then by whether the number or
+ * page name contains it.
+ */
 function pickWays<T extends { handler: RecipeHandler }>(ways: readonly T[], asked: string): T[] {
   const text = asked.trim().toLowerCase()
   const exact = ways.filter((w) => w.handler.key.toLowerCase() === text)
@@ -963,7 +1071,7 @@ function pickWays<T extends { handler: RecipeHandler }>(ways: readonly T[], aske
   return ways.filter((w) => w.handler.key.toLowerCase().includes(text) || w.handler.name.toLowerCase().includes(text))
 }
 
-/** 模型该怎么写这种方式：页名；同名的页不止一个时用页的编号。 */
+/** How the model should write this way: the page name, or the page's number when several pages share the name. */
 function wayLabel(h: RecipeHandler, all: readonly { handler: RecipeHandler }[]): string {
   return all.filter((w) => w.handler.name === h.name).length > 1 ? h.key : h.name
 }
@@ -982,7 +1090,7 @@ function resolveItem(recipes: RecipeBook, input: { id: string; meta?: number }, 
   const id = input.id.trim()
   const meta = input.meta ?? 0
   const info = nm.item(id, meta)
-  // 物品表、配方册、凿子的组里都没见过这个 id/meta：多半是写错了
+  // Neither the item table, the recipe book nor the chisel groups have this id/meta: most likely it was mistyped
   if (!info && recipes.makesOf(id, meta).length === 0 && recipes.usesOf(id, meta).length === 0 && (carving?.groupsOf(id, meta).length ?? 0) === 0) {
     return fail(`No item ${itemKey({ id, meta })} is known. Get the exact id and meta with find_item (many GregTech items share one id and differ only in meta).`)
   }
@@ -1061,13 +1169,16 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<
   const asked = resolveAsked(packdata, recipes, input, nm)
   if ('content' in asked) return asked
   const label = asked.label
-  // 问的是物品时的那几样；问的是流体时没有凿子、没有“同一种东西的另一个 id”
+  // The things that apply when asking about an item; with a fluid there is no chisel and no "other id of the same
+  // thing"
   const target = asked.kind === 'item' ? asked : { id: '', meta: 0 }
-  // 凿子：它是某个组里的一种时，可以从同组的另一种凿出来。这不是配方，配方册里没有，照实另列
+  // Chisel: when it is a member of a group, it can be carved from another one of the group. That isn't a recipe and
+  // the recipe book doesn't have it, so it is truthfully listed separately
   const carve = asked.kind === 'item' ? chiselMatches(packdata.carving, { id: asked.id, meta: asked.meta, ores: asked.info?.ores ?? [] }, 'made') : []
   const carveData = carve.length > 0 ? { data: { item: { id: target.id, meta: target.meta, name: nm.name(target.id, target.meta) }, chisel: chiselData(carve, nm) } } : {}
   if (input.way !== undefined && isChiselWay(input.way) && carve.length > 0) return { content: chiselDetail(carve, target, label, nm), ...carveData, keepWhole: true }
-  // 同一个材料件矿辞名下的别的 id 是同一种东西：做它们的配方也算（高炉出的玄钢锭是 EnderIO 的那个 id）
+  // Other ids under the same material part's ore dictionary name are the same thing: recipes that make them count too
+  // (the blast furnace's dark steel ingot is EnderIO's id)
   const same = asked.kind === 'item' ? nm.interchangeable(asked.id, asked.meta) : undefined
   const twins = (same?.others ?? []).filter((o) => recipes.makesOf(o.id, o.meta).length > 0)
   const refs =
@@ -1080,14 +1191,16 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<
     if (carve.length > 0) {
       return { content: [`No recipe in the recipe book makes ${label}. It is made another way:`, ...chiselSummary(carve, target, label, nm, 'made')].join('\n'), ...carveData, keepWhole: true }
     }
-    // 只陈述配方册里有没有：它是这个客户端的 NEI 导出来的，不替它担保“这东西做不出来”
+    // Only state whether the recipe book has it: it was exported from this client's NEI, which is no guarantee that
+    // "this can't be made"
     if (asked.kind === 'fluid') return `The recipe book has no recipe that gives ${label}${asked.note} (the recipe book is what this client's NEI shows, exported). The library function find_uses shows what takes it.`
     return `The recipe book has no recipe that makes ${label} (the recipe book is what this client's NEI shows, exported). The library function find_uses shows what it is used for.`
   }
-  // 查的是物品时，每条配方后面算“每个成品耗多少”；流体不算（一条配方出好几种流体，按哪种算都不对）
+  // When looking up an item, "how much each product takes" follows each recipe; not for fluids (a recipe can make
+  // several, and counting by any one of them would be wrong)
   const wanted = asked.kind === 'item' ? { target: { id: target.id, meta: target.meta, same: twins } } : {}
   const twinNote = `${asked.note}${twins.length > 0 ? ` Recipes that make ${twins.map((o) => nm.label(o.id, o.meta)).join(', ')} are included: under the ore name ${same!.ore} it is the same thing (GregTech machines and "any ${same!.ore}" recipes take either).` : ''}`
-  // 按方式分组，去掉一模一样的
+  // Group by way, removing exact duplicates
   const ways: Way[] = []
   const seen = new Set<string>()
   let duplicates = 0
@@ -1109,7 +1222,8 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<
 
   const contains = input.contains?.trim().toLowerCase()
   if (input.way !== undefined || contains || input.circuit !== undefined || input.page !== undefined || input.machine || input.tier) {
-    // 具体的配方：按方式、按“原料里含某物”、按编程电路号筛，翻页
+    // The recipes themselves: filtered by way, by "an ingredient contains X" and by programmed circuit number, in
+    // pages
     let chosen = ways
     if (input.way !== undefined && input.way.trim().length > 0) {
       chosen = pickWays(ways, input.way)
@@ -1132,13 +1246,14 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<
     }
   }
 
-  // 汇总：每种方式几条、每个成品耗多少、附近做不做得了
+  // Summary: how many recipes each way has, how much each product takes, whether it can be made nearby
   const around = await lookAround(ctx)
-  // 有别的 mod 的机器、熔炉这类做法时，看看周围有没有这样的机器（身体不认识它们，要把容器扫一遍照配方册认）
+  // When there are methods with other mods' machines or furnaces, see whether such machines are around (the body
+  // doesn't know them, so the containers are scanned and recognized by the recipe book)
   if (ways.some((w) => isMachineWay(w.handler))) await findOthers(ctx, around)
   const judged = ways
     .map((w, order) => ({ ...w, order, avail: availability(w.handler, w.recipes, around) }))
-    // 不排“哪种更好”：照配方册里的先后
+    // No ranking by "which is better": in the recipe book's order
     .sort((a, b) => a.order - b.order)
   const lines: string[] = [`${label} can be made ${ways.length} way(s), ${total} recipe(s) in all${merged}${carve.length > 0 ? ', and with a chisel (last entry)' : ''}.${twinNote} Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:`]
   if (around.error) lines.push(`(Which machines and crafting tables are around you could not be checked: ${around.error}.)`)
@@ -1148,7 +1263,8 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<
     const count = w.recipes.length
     lines.push(`${n + 1}. ${w.handler.name}${wayLabel(w.handler, ways) === w.handler.name ? '' : ` (way "${w.handler.key}")`} — ${count} recipe(s); ${w.avail.text}`)
     const shown = count <= WAY_RECIPES_SHOWN ? w.recipes : w.recipes.slice(0, 2)
-    // 这种方式附近有机器时，逐条看这条配方它做不做得了（同一台高炉，炉温够做这条不够做那条）
+    // When there are machines for this way nearby, check recipe by recipe whether they can do it (the same blast
+    // furnace may be hot enough for one and not for another)
     const candidates = wayKind(w.handler) === 'machine' && !around.error ? around.machines.filter((m) => runsWay(m, w.handler)) : []
     for (const r of shown) {
       if (r.fake) anyFake = true
@@ -1174,7 +1290,10 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery): Promise<
   return { content: lines.join('\n'), ...carveData, keepWhole: true }
 }
 
-/** 一条配方的数据形式，给程序用（find_uses 的 data.recipes）。count 为 0 的原料是要放进去但不消耗的（编程电路、模具）。 */
+/**
+ * A recipe as data, for programs (data.recipes of find_uses). Ingredients with count 0 have to be put in but aren't
+ * consumed (programmed circuits, molds).
+ */
 export function recipeData(r: Recipe, nm: Namer): Record<string, unknown> {
   const slot = (s: RecipeSlot): Record<string, unknown> => ({
     ...(s.kind === 'item' ? { id: s.id, ...(s.meta === ANY_META ? {} : { meta: s.meta }) } : s.kind === 'ore' ? { ore: s.ore } : { any: s.any.map(([id, meta]) => itemKey({ id, meta })) }),
@@ -1204,14 +1323,15 @@ export function recipeData(r: Recipe, nm: Namer): Record<string, unknown> {
     ...(r.fout.length > 0 ? { fluidsOut: r.fout.map(fluid) } : {}),
     ...(r.eut !== undefined ? { eut: r.eut } : {}),
     ...(r.ticks !== undefined ? { ticks: r.ticks } : {}),
-    // 游戏标成“NEI 里显示用的”（见 FAKE_FACT）
+    // Marked by the game as "for display in NEI" (see FAKE_FACT)
     ...(r.fake ? { fake: true } : {}),
   }
 }
 
 /**
- * 查用途。data（给程序用）：item 是问的那样东西，total 是用到它的配方数；
- * 只给 id/meta 时 ways 是每种方式各有几条（全部方式，不止文字里列出来的那些）；给了 way / contains / page 时 recipes 是这一页的配方。
+ * Looks up uses. data (for programs): item is the thing asked about, total the number of recipes that use it;
+ * with only id/meta, ways has how many recipes each way has (all ways, not only those listed in the text); with way /
+ * contains / page, recipes has the recipes of this page.
  */
 export async function findUsesLocal(ctx: ToolContext, input: RecipeQuery): Promise<ToolResult | string> {
   const { items, recipes, packdata } = requireBook(ctx)
@@ -1283,14 +1403,15 @@ async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise
   if (asked.kind === 'fluid') {
     refs = fluidRefs(recipes, packdata.fluids, asked.fluid.fluid, 'uses')
   } else {
-    // 点名要“同一种东西的另一个 id”的机器配方也算用到它
+    // Machine recipes that name "another id of the same thing" also count as using it
     const same = nm.interchangeable(asked.id, asked.meta)
     const own = recipes.usesOf(asked.id, asked.meta, asked.info?.ores ?? [])
     refs = same ? [...new Set([...own, ...same.others.flatMap((o) => recipes.usesOf(o.id, o.meta))])].sort((a, b) => a - b) : own
   }
-  // data 里问的是哪样东西：物品在 item，流体在 fluid
+  // Which thing data is about: items in item, fluids in fluid
   const item = asked.kind === 'item' ? { item: { id: asked.id, meta: asked.meta, name: nm.name(asked.id, asked.meta) } } : { fluid: { ...asked.fluid, name: gameName(asked.fluid) } }
-  // 凿子：它在某个组里（或者带着某个组认的矿辞名）时，能凿成那个组里别的方块。不是配方，照实另列
+  // Chisel: when it is in a group (or has an ore dictionary name some group accepts), it can be carved into the
+  // group's other blocks. Not a recipe, so it is truthfully listed separately
   const carve = asked.kind === 'item' ? chiselMatches(packdata.carving, { id: asked.id, meta: asked.meta, ores: asked.info?.ores ?? [] }, 'uses') : []
   const carveData = carve.length > 0 ? { chisel: chiselData(carve, nm) } : {}
   if (input.way !== undefined && isChiselWay(input.way) && carve.length > 0) return { content: chiselDetail(carve, target, label, nm), data: { ...item, total: refs.length, ...carveData }, keepWhole: true }
@@ -1298,7 +1419,8 @@ async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise
     if (carve.length > 0) return { content: [`Nothing in the recipe book uses ${label} as an ingredient. It has another use:`, ...chiselSummary(carve, target, label, nm, 'uses').map((line) => (line.startsWith(' ') ? line : `- ${line}`))].join('\n'), data: { ...item, total: 0, ways: [], ...carveData }, keepWhole: true }
     return { content: `Nothing in the recipe book uses ${label} as an ingredient.${asked.note}`, data: { ...item, total: 0, ways: [] } }
   }
-  // 用到它的配方可以上万条：分组只看每条属于哪一页，不读配方本身
+  // There can be over ten thousand recipes that use it: grouping looks only at which page each belongs to and doesn't
+  // read the recipes
   const groups = new Map<RecipeHandler, number[]>()
   for (const ref of refs) {
     const h = recipes.handlerOfRecipe(ref)
@@ -1321,7 +1443,8 @@ async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise
     const scope = `${chosen.length === ways.length ? '' : ` by ${chosen.map((w) => `"${wayLabel(w.handler, ways)}"`).join(', ')}`}${contains ? ` whose product or other ingredient contains "${input.contains!.trim()}"` : ''}${input.circuit !== undefined ? ` with programmed circuit ${input.circuit}` : ''}`
     let loaded: Map<number, Recipe> | undefined
     if (contains || input.circuit !== undefined) {
-      // 要看内容才筛得了：这一步把候选的都读一遍（上万条也就一两百毫秒）
+      // Filtering needs their content: this step reads all candidates (even for over ten thousand that is a hundred
+      // or two milliseconds)
       loaded = new Map()
       list = list.filter((ref) => {
         const r = recipes.get(ref)
@@ -1356,12 +1479,12 @@ async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise
 
   const lines: string[] = [`${label} is an ingredient of ${refs.length} recipe(s), in ${ways.length} way(s) (the same recipe can be listed more than once in the book):${asked.note}`]
   for (const w of ways.slice(0, USE_WAYS_SHOWN)) {
-    // 每种方式举几个产物当例子
+    // A few products of each way as examples
     const examples: string[] = []
     for (const ref of w.refs) {
       const r = recipes.get(ref)
       const first = r?.out[0]
-      // 只出流体的配方（蒸馏）：拿它出的第一种流体当例子
+      // A recipe that makes only fluids (distillation): use the first fluid it makes as the example
       const name = first ? (first.name ?? nm.name(first.id, first.meta)) : r?.fout[0] !== undefined ? nm.fluid(r.fout[0]) : undefined
       if (name && !examples.includes(name)) examples.push(name)
       if (examples.length >= 3) break
@@ -1374,23 +1497,28 @@ async function findIngredientUses(ctx: ToolContext, input: RecipeQuery): Promise
   return { content: lines.join('\n'), data: { ...item, total: refs.length, ways: ways.map((w) => ({ way: wayLabel(w.handler, ways), name: w.handler.name, recipes: w.refs.length })), ...carveData }, keepWhole: true }
 }
 
-// ── 把一条配方变成任务的参数 ──
+// ── Turning a recipe into a task's parameters ──
 
 export type GridCell = null | { id: string; meta?: number } | { ore: string }
 
 function cellOf(slot: RecipeSlot, have: Carried | undefined): GridCell {
   if (slot.kind === 'ore') return { ore: slot.ore }
   if (slot.kind === 'item') return slot.meta === ANY_META ? { id: slot.id } : { id: slot.id, meta: slot.meta }
-  // 几种都行又没有矿辞名：身上有哪种用哪种，都没有就写第一种（任务会报缺什么）
+  // Several will do and there is no ore dictionary name: use whichever is carried, or write the first one when none
+  // is (the task will report what is missing)
   const pick = slot.any.find(([id, meta]) => (have?.of(id, meta) ?? 0) > 0) ?? slot.any[0]!
   return pick[1] === ANY_META ? { id: pick[0] } : { id: pick[0], meta: pick[1] }
 }
 
-/** 没有指定位置的原料按这个顺序占格子（NEI 画无序合成也是这个顺序）：前四样正好摆成 2×2，随身的合成格就做得了。 */
+/**
+ * Ingredients without a given position take the slots in this order (the order NEI draws shapeless recipes in, too):
+ * the first four make a 2×2, which the carried crafting grid can do.
+ */
 const FREE_CELLS = [0, 1, 3, 4, 6, 7, 2, 5, 8]
 
 /**
- * 合成任务的摆法：3×3 的 9 格，一行一行数。配方册里带位置（g）的每格放在它自己的位置；不带位置的（无序合成）依次占空着的格子。
+ * The layout for a crafting task: the 9 slots of a 3×3, counted row by row. Slots with a position (g) in the recipe
+ * book go to their own place; those without (shapeless recipes) take the free slots in turn.
  */
 export function craftGrid(recipe: Recipe, have?: Carried): GridCell[] {
   const grid: GridCell[] = Array.from({ length: 9 }, () => null)
@@ -1408,23 +1536,38 @@ export function craftGrid(recipe: Recipe, have?: Carried): GridCell[] {
 
 export interface ProcessPlan {
   /**
-   * 要放进机器的东西：消耗的原料乘上轮数，模具模头这类不消耗的各 1 个、带 stays（身体据此知道放下就走的那一批什么时候算做完：
-   * 不消耗的留在原料格里不算没做完）。
+   * What to put into the machine: consumed ingredients times the number of rounds, and one each of molds and dies
+   * that aren't consumed, with stays (that is how the body knows when a batch left there counts as done:
+   * what isn't consumed staying in the input slots doesn't mean it is unfinished).
    */
   inputs: { id: string; meta?: number; count: number; stays?: true }[]
   /**
-   * 配方要的编程电路号（不当物品去找，由 circuit 参数设）。GregTech 的配方不要电路的是 0（清掉）：机器上留着的电路会让同一批料
-   * 凑成另一条配方（意见簿 f5：组装机留着电路 1，铁杆 + 铁环要做车轮，它拿铁杆按“铁杆 + 电路 1”做了铁栅栏）；没有电路设置的
-   * GregTech 机器，身体当 0 已经是这样。别的机器（熔炉、别的 mod 的）没有这个设置，不带。
+   * The programmed circuit number the recipe needs (not searched for as an item but set by the circuit parameter).
+   * GregTech recipes that need no circuit have 0 (clear it): a circuit left in the machine would make the same
+   * materials
+   * add up to another recipe (feedback entry f5: an assembler still had circuit 1, iron rods + iron rings were meant
+   * to become wheels, and it made iron bars from the rods by "iron rod + circuit 1"); on a GregTech machine without a
+   * circuit setting
+   * the body treats 0 as already being so. Other machines (furnaces, other mods') have no such setting, and it is
+   * left out.
    */
   circuit?: number
-  /** 预期的产物（多方块机器的输出总线不留东西时，身体靠它去箱子里取；GregTech 机器做出来的一样都不是它们时，任务失败）。 */
+  /**
+   * The expected products (when a multiblock's output bus doesn't keep things, the body uses this to fetch them from
+   * the chest; when nothing a GregTech machine made is among them, the task fails).
+   */
   expect: { id: string; meta?: number; count: number }[]
-  /** 配方要的流体：要么机器已经接好，要么带着装了流体的单元用 fluids 给。 */
+  /**
+   * Fluids the recipe needs: either the machine is already connected, or filled cells are brought along and given
+   * with fluids.
+   */
   fluids: RecipeFluid[]
 }
 
-/** moldInside：配方要的模具、模头（不消耗的那格）已经在机器里了，不用带、不用放。 */
+/**
+ * moldInside: the mold or die the recipe needs (the slot that isn't consumed) is already in the machine and needn't
+ * be brought or put in.
+ */
 export function processPlan(recipe: Recipe, rounds: number, have?: Carried, items?: ItemTable, moldInside = false): ProcessPlan {
   const plan: ProcessPlan = { inputs: [], ...(recipe.handler.gregtech ? { circuit: 0 } : {}), expect: [], fluids: recipe.fin.map((f) => ({ f: f.f, name: f.name, mb: f.mb * rounds, ...(f.alt ? { alt: f.alt.map((c) => ({ ...c, mb: c.mb * rounds })) } : {}) })) }
   for (const slot of mergedSlots(recipe.in)) {
@@ -1434,23 +1577,25 @@ export function processPlan(recipe: Recipe, rounds: number, have?: Carried, item
       continue
     }
     if (slot.n === 0 && moldInside) continue
-    // 模具、模头这类不消耗的放 1 个；消耗的乘上轮数
+    // One of those that aren't consumed, such as molds and dies; consumed ones times the number of rounds
     const count = slot.n === 0 ? 1 : slot.n * rounds
     const stays = slot.n === 0 ? { stays: true as const } : {}
     if (slot.kind === 'item') {
-      // 配方点名的那个 id 身上不够、而同一个材料件矿辞名下的另一种够：放那一种（机器当它们是同一种东西）
+      // Not enough is carried of the id the recipe names, while there is enough of another one under the same
+      // material part's ore dictionary name: put that in (the machine takes them for the same thing)
       const ore = have && slot.meta !== ANY_META && have.of(slot.id, slot.meta) < count ? unifiedOre(items?.get(slot.id, slot.meta)) : undefined
       const twin = ore ? have!.underOre(ore).find((x) => x.count >= count && !(x.id === slot.id && x.meta === slot.meta)) : undefined
       if (twin) plan.inputs.push({ id: twin.id, meta: twin.meta, count, ...stays })
       else plan.inputs.push({ id: slot.id, ...(slot.meta === ANY_META ? {} : { meta: slot.meta }), count, ...stays })
       continue
     }
-    // 几种都行的（矿辞名或一组物品）：身上有哪种放哪种，都没有就写列出来的第一种
+    // Several will do (an ore dictionary name or a group of items): put in whichever is carried, or write the first
+    // one listed when none is
     const pick = slot.any.find(([id, meta]) => (have?.of(id, meta) ?? 0) > 0) ?? slot.any[0]
     if (pick) plan.inputs.push({ id: pick[0], ...(pick[1] === ANY_META ? {} : { meta: pick[1] }), count, ...stays })
   }
   for (const o of recipe.out) {
-    // 有概率才出的、几样里出一样的，不算进“一定要取回来的”
+    // Those that only come with a chance, or where one of several comes out, don't count as "must be taken back"
     if (isCertain(o)) plan.expect.push({ id: o.id, ...(o.meta === ANY_META ? {} : { meta: o.meta }), count: o.n * rounds })
   }
   return plan

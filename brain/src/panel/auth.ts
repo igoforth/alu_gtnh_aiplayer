@@ -1,4 +1,4 @@
-// 面板的鉴权：口令登录、签名的会话 cookie、登录限速、写操作的 Origin 校验。
+// Authentication for the panel: password login, signed session cookie, login rate limit, Origin check for writes.
 
 import crypto from 'node:crypto'
 import type http from 'node:http'
@@ -6,8 +6,9 @@ import type http from 'node:http'
 export const SESSION_COOKIE = 'aiplayer_session'
 
 /**
- * 这个面板的会话 cookie 叫什么。浏览器按主机名存 cookie，不分端口：同一台机器上开两个面板（测试服一个、正式服一个）
- * 用同一个名字的话，登录一个就把另一个的会话盖掉。所以名字里带上浏览器访问的端口。
+ * What this panel's session cookie is called. Browsers store cookies by host name, regardless of port: if two panels
+ * on one machine (one for the test server, one for production) used the same name, logging in to one would overwrite
+ * the other's session. So the name includes the port the browser accesses.
  */
 export function sessionCookieName(req: http.IncomingMessage): string {
   const host = typeof req.headers.host === 'string' ? req.headers.host : ''
@@ -17,7 +18,7 @@ export function sessionCookieName(req: http.IncomingMessage): string {
 export const SESSION_TTL_MS = 30 * 24 * 3600 * 1000
 
 function sign(secret: string, password: string, expires: number): string {
-  // 密钥里带上口令：改了口令，旧会话全部失效
+  // The password is part of the secret: changing it invalidates all old sessions
   return crypto.createHmac('sha256', `${secret}\n${password}`).update(`session:${expires}`).digest('base64url')
 }
 
@@ -31,7 +32,7 @@ export function checkPassword(given: unknown, expected: string): boolean {
   return typeof given === 'string' && expected.length > 0 && safeEqual(given, expected)
 }
 
-/** 会话是无状态的：cookie 值 = 过期时间.签名。大脑重启不用重新登录。 */
+/** Sessions are stateless: cookie value = expiry.signature. No new login is needed after the brain restarts. */
 export function createSessionValue(secret: string, password: string, now: number): string {
   const expires = now + SESSION_TTL_MS
   return `${expires}.${sign(secret, password, expires)}`
@@ -71,8 +72,9 @@ export function sessionCookie(value: string, opts: { secure: boolean; clear?: bo
 }
 
 /**
- * 写操作必须带 Origin，而且要和请求的 Host 一致（浏览器发的同源请求都满足）。
- * 别的网站的页面发来的请求 Origin 对不上；命令行脚本要自己带上这个头。
+ * Writes must carry an Origin that matches the request's Host (same-origin requests from a browser always do).
+ * Requests from pages on other sites have a different Origin; command-line scripts have to send this header
+ * themselves.
  */
 export function originAllowed(req: http.IncomingMessage): boolean {
   const origin = req.headers.origin
@@ -85,7 +87,7 @@ export function originAllowed(req: http.IncomingMessage): boolean {
   }
 }
 
-/** 登录限速：同一个来源连续输错 5 次，锁 60 秒。 */
+/** Login rate limit: 5 wrong passwords in a row from the same source lock it for 60 seconds. */
 export class LoginLimiter {
   private readonly failures = new Map<string, { count: number; lockedUntil: number }>()
   private readonly maxFailures: number
@@ -96,7 +98,7 @@ export class LoginLimiter {
     this.lockMs = lockMs
   }
 
-  /** 还要等多少毫秒才能再试；0 表示可以。 */
+  /** How many ms until the next try is allowed; 0 means now. */
   retryAfter(key: string, now: number): number {
     const f = this.failures.get(key)
     return f && f.lockedUntil > now ? f.lockedUntil - now : 0

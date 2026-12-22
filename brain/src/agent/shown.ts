@@ -1,9 +1,13 @@
-// 这条线的对话里已经给模型看过什么：系统提示词里的手册目录、基地的做法、记忆，和工作清单。
+// What the model has already been shown in this line's conversation: the manuals' table of contents, base methods and
+// memory in the system prompt, and the to-do list.
 //
-// 提示词缓存按前缀认：系统提示词在整段对话前面，那几节改一个字，后面几十万字的历史就得全部重新写一遍缓存。
-// 所以系统提示词写好以后不动，后来改了什么写在下一轮开头；工作清单也一样，给过一次整张，之后只给变了的。
-// 历史被整个换过（压缩、清空：HistoryStore.generation 变了）时缓存反正作废，前面给过的也不一定还在，从头给一遍。
-// 只在内存里：重启以后头一轮从头给。
+// The prompt cache matches by prefix: the system prompt precedes the whole conversation, so changing one character in
+// those sections means writing hundreds of thousands of characters of history to the cache again.
+// So the system prompt stays fixed once written, and later changes go at the start of the next turn. The to-do list
+// works the same way: given in full once, after that only what changed.
+// When the history has been replaced as a whole (compacted, cleared: HistoryStore.generation changed) the cache is
+// void anyway and what was given before may be gone, so everything is given afresh.
+// Kept in memory only: the first turn after a restart gives everything afresh.
 
 import { _ } from '../i18n/agent.ts'
 import type { TodoItem } from '../store/todo.ts'
@@ -11,7 +15,7 @@ import { todoChangesText, todoLine, todoStateText } from '../tools/todo.ts'
 import { buildSystemPrompt, knowledgeOf } from './prompt.ts'
 import type { Knowledge, PromptInput } from './prompt.ts'
 
-/** 和给过的比，现在多了、改了的几行，和没有了的那几条的键。 */
+/** Compared with what was given: the lines added or changed, and the keys of the entries that are gone. */
 function difference(told: ReadonlyMap<string, string>, now: ReadonlyMap<string, string>): { lines: string[]; gone: string[] } {
   return {
     lines: [...now].filter(([key, line]) => told.get(key) !== line).map(([, line]) => line),
@@ -19,7 +23,10 @@ function difference(told: ReadonlyMap<string, string>, now: ReadonlyMap<string, 
   }
 }
 
-/** 记忆、手册目录、基地的做法和给过的比变了什么；没变时是 undefined。 */
+/**
+ * What changed in memory, the manuals' table of contents and base methods compared with what was given; undefined
+ * when nothing did.
+ */
 function knowledgeChanges(told: Knowledge, now: Knowledge): string | undefined {
   const parts: string[] = []
   const add = (what: { changed: string; gone: string }, d: { lines: string[]; gone: string[] }): void => {
@@ -35,16 +42,19 @@ function knowledgeChanges(told: Knowledge, now: Knowledge): string | undefined {
 
 export class Shown {
   private generation: number | undefined
-  /** 现在用着的系统提示词，和写它时别的几节（名字、主人、这个服务器……）是什么样。 */
+  /**
+   * The system prompt in use, and what the other sections (name, owners, this server, …) looked like when it was
+   * written.
+   */
   private base: { frame: string; system: string } | undefined
-  /** 历史里已经说到的。 */
+  /** What the history already says. */
   private told: Knowledge | undefined
   private todo: ReadonlyMap<number, string> | undefined
-  /** 正在跑的这一轮里给了的：这一轮记进历史（commit）才算数。 */
+  /** What was given in the running turn: it counts only once the turn is recorded in the history (commit). */
   private turnTold: Knowledge | undefined
   private turnTodo: Map<number, string> | undefined
 
-  /** 一轮开头：generation 是历史现在的代数。 */
+  /** Start of a turn: generation is the history's current generation. */
   begin(generation: number): void {
     this.turnTold = undefined
     this.turnTodo = undefined
@@ -55,7 +65,7 @@ export class Shown {
     this.todo = undefined
   }
 
-  /** 这一轮用的系统提示词，和要写在这一轮开头的那几处改动。 */
+  /** The system prompt for this turn, and the changes to write at its start. */
   system(input: PromptInput): { system: string; changes: string | undefined } {
     const now = knowledgeOf(input)
     const frame = buildSystemPrompt({ ...input, memory: [], manuals: [], methods: [] })
@@ -68,7 +78,10 @@ export class Shown {
     return { system: this.base.system, changes: knowledgeChanges(this.told, now) }
   }
 
-  /** “当前状态”里工作清单那几行：这段对话里没给过就是整张，给过了只写变了的。 */
+  /**
+   * The to-do list lines in "current state": the whole list if this conversation hasn't had it yet, otherwise only
+   * what changed.
+   */
   todoText(items: readonly TodoItem[], now: number): string {
     this.turnTodo = new Map(items.map((i) => [i.id, JSON.stringify(i)]))
     if (!this.todo) return todoStateText(items, now)
@@ -78,16 +91,17 @@ export class Shown {
     return todoChangesText(items, changed, gone, now)
   }
 
-  /** 这一轮里它调了 todo：结果里写着的那几条它看过了，下一轮不用再说。 */
+  /** It called todo in this turn: it has seen the items written in the result, so the next turn needn't repeat them. */
   sawTodo(content: string, items: readonly TodoItem[], now: number): void {
     if (!this.turnTodo) return
     const ids = new Set(items.map((i) => i.id))
-    // 没有了的：结果里说到了才算它知道（可能是另一条线、主人这时候删的）
+    // Items that are gone: it knows only if the result mentioned them (the other line or the owner may have deleted
+    // them just now)
     for (const id of [...this.turnTodo.keys()]) if (!ids.has(id) && new RegExp(`#${id}(?!\\d)`).test(content)) this.turnTodo.delete(id)
     for (const i of items) if (content.includes(todoLine(i, now))) this.turnTodo.set(i.id, JSON.stringify(i))
   }
 
-  /** 这一轮记进历史了。 */
+  /** This turn has been recorded in the history. */
   commit(): void {
     if (this.turnTold) this.told = this.turnTold
     if (this.turnTodo) this.todo = this.turnTodo
