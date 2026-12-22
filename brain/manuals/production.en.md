@@ -1,5 +1,15 @@
 Read this before planning a production line.
 
+# When it pays off
+
+- Before proposing or building a line, or adding a machine to one: solve the setups you are choosing between and compare. A guess said a Steam Purifier would speed up an ore line; the solve showed the same output for more than twice the steam.
+- "How fast, how many machines, what limits it": the load of each step shows the bottleneck and the whole machines to build.
+- Power and steam budgets: average and full-speed EU/t per group with voltage and amps, and steam in mB/s, to hold against what the base can supply.
+- Loops and byproducts (a gas recycled back into a reactor, creosote from coke ovens): the solve shows what must be fed in or carried away to keep the line running.
+- Overclock tier, parallels, coils, or one machine shared by several recipes: change the setting and solve again.
+
+In a squad the saved analyses are in the shared folder: `list` and `read` show every bot's.
+
 Read it when you need to plan "how much per second, how many machines, how much flow of each item/fluid and how much power", or compare several setups. Use the library function `production_plan`, which both lines, helpers and `run_program` can call. What it saves is a static analysis on the brain's side, not a game task; building the graph, solving, viewing and exporting never place machines, take materials, change base methods or start body tasks. It needs no client, and you don't have to ask the owner to draw a graph or import a file first.
 
 # From goal to plan

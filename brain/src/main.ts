@@ -231,7 +231,9 @@ async function main(): Promise<void> {
   // ──
   useLocalNames(packdata.items, packdata.fluids)
   const design = new DesignWorkspace({ dataDir, packdata })
-  const planner = new PlannerWorkspace({ directory: path.join(dataDir, 'production-plans'), packdata, engine: new PlannerEngine() })
+  const planner = new PlannerWorkspace({ directory: path.join(sharedDir, 'production-plans'), packdata, engine: new PlannerEngine() })
+  const adoptedPlans = await planner.store.adopt(path.join(dataDir, 'production-plans'))
+  if (adoptedPlans > 0) info(`[planner] moved ${adoptedPlans} of this bot's own production analyses into the squad's`)
   const firstPerson = new FirstPersonRenderer(packdata)
   const pictures = new PictureStore(dataDir)
 

@@ -63,7 +63,9 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // Work line 3,600 → 3,700: the table of manuals has another line for wear (putting things on the back, refueling,
     // pressing mod keys, flying, about 55 characters), now 3,640; the talk line has it too, 3,340
     // After the general self-check the work line is now 3,848; no separate hint was added for each incident.
-    assert.ok(work.length < 3900, `the work system prompt is ${work.length} chars`)
+    // 3,900 → 4,000: a sentence that production lines are planned from production_plan's numbers (about 50
+    // characters; the talk line has it too), now 3,952
+    assert.ok(work.length < 4000, `the work system prompt is ${work.length} chars`)
     // Talk line 3,200 → 3,300: the facts "only the owner sees what you write, on the panel", "speak in the game with
     // say and whisper" and "the work line doesn't see what you write either" were added (about 80 characters), now
     // about 3,210
@@ -71,7 +73,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // hand back wakes it (about 70 characters)
     // 3,400 → 3,700: a sentence on the & format codes that work in chat (to highlight important words, about 250
     // characters)
-    assert.ok(talk.length < 3700, `the talk system prompt is ${talk.length} chars`)
+    // 3,700 → 3,800: the sentence on production_plan (about 60 characters), now 3,758
+    assert.ok(talk.length < 3800, `the talk system prompt is ${talk.length} chars`)
   })
 
   it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async (t) => {

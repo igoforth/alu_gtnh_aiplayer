@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { link, lstat, mkdir, open, readdir, unlink } from 'node:fs/promises'
+import { copyFile, link, lstat, mkdir, open, readdir, rmdir, unlink } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -228,6 +228,8 @@ async function openRecord(file: string): Promise<FileHandle> {
   }
 }
 
+const RECORD_FILE = /^pp_[0-9a-f]{32}\.json$/
+
 /** Append-only files: publish a fully fsynced inode with link(), which never replaces an old record. */
 export class PlannerStore {
   readonly directory: string
@@ -306,10 +308,39 @@ export class PlannerStore {
     }
     const summaries: PlannerRecordSummary[] = []
     for (const file of files) {
-      if (/^pp_[0-9a-f]{32}\.json$/.test(file.name)) summaries.push(recordSummary(await this.get(file.name.slice(0, -5))))
+      if (RECORD_FILE.test(file.name)) summaries.push(recordSummary(await this.get(file.name.slice(0, -5))))
     }
     summaries.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
     return plannerPage(summaries, options)
+  }
+
+  /**
+   * Moves the records of another folder into this one: a bot that joins a squad brings the analyses it saved in its
+   * own data directory. A record whose id is already here stays where it is. Returns how many were moved.
+   */
+  async adopt(from: string): Promise<number> {
+    const source = path.resolve(from)
+    if (source === this.directory) return 0
+    let files
+    try { files = await readdir(source, { withFileTypes: true }) } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
+      throw error
+    }
+    let moved = 0
+    for (const file of files) {
+      if (!file.isFile() || !RECORD_FILE.test(file.name)) continue
+      await mkdir(this.directory, { recursive: true, mode: 0o700 })
+      try {
+        await copyFile(path.join(source, file.name), path.join(this.directory, file.name), constants.COPYFILE_EXCL)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue
+        throw error
+      }
+      await unlink(path.join(source, file.name))
+      moved++
+    }
+    await rmdir(source).catch(() => undefined)
+    return moved
   }
 
   async export(id: string): Promise<{ filename: string; mediaType: 'application/json'; json: string; record: PlannerRecord }> {

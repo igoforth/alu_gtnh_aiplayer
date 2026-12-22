@@ -369,7 +369,7 @@ msgstr ""
 msgid "A record of how this base makes things: what the owner taught, and what you decided yourself. total_materials follows this record when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry."
 msgstr ""
 
-#: src/main.ts:313
+#: src/main.ts:315
 msgid "A reminder it set is due"
 msgstr ""
 
@@ -386,7 +386,7 @@ msgstr ""
 msgid "A trial write is already running on this line; wait for it to come back"
 msgstr ""
 
-#: src/main.ts:313
+#: src/main.ts:315
 msgid "A watcher it set triggered"
 msgstr ""
 
@@ -512,7 +512,7 @@ msgid "Compacting history"
 msgstr ""
 
 #. Keep the placeholders: {{version}}
-#: src/main.ts:480
+#: src/main.ts:482
 msgid "Connected to the game server (mod {{version}})."
 msgstr ""
 
@@ -838,11 +838,11 @@ msgid "Left the game: the leader of the squad sent it out."
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/main.ts:501
+#: src/main.ts:503
 msgid "Lost the connection to the game server ({{error}}); reconnecting."
 msgstr ""
 
-#: src/main.ts:502
+#: src/main.ts:504
 msgid "Lost the connection to the game server; reconnecting."
 msgstr ""
 
@@ -1175,7 +1175,7 @@ msgstr ""
 msgid "The brain stopped or restarted before it finished."
 msgstr ""
 
-#: src/main.ts:515
+#: src/main.ts:517
 msgid "The bridge connection settings changed; reconnecting with the new settings."
 msgstr ""
 
@@ -1374,7 +1374,7 @@ msgstr ""
 msgid "The server is shutting down"
 msgstr ""
 
-#: src/main.ts:374
+#: src/main.ts:376
 msgid "The squad has something for it"
 msgstr ""
 
@@ -1559,7 +1559,7 @@ msgid "Tried to bring {{bot}} online by itself ({{reason}}), but it failed: {{er
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{name}}
-#: src/main.ts:445
+#: src/main.ts:447
 msgid "Tried to bring {{name}} online, but it failed: {{error}}"
 msgstr ""
 
@@ -2738,17 +2738,17 @@ msgid "{{name}} spoke to you in the game chat. To answer them, use say (everyone
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/main.ts:443
+#: src/main.ts:445
 msgid "{{name}} was not online after connecting to the game, so it was brought online."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/main.ts:470
+#: src/main.ts:472
 msgid "{{name}} was taken offline (reason unknown). It stays offline until someone clicks \"Go online\" on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{reason}}
-#: src/main.ts:469
+#: src/main.ts:471
 msgid "{{name}} was taken offline ({{reason}}). It stays offline until someone clicks \"Go online\" on the panel."
 msgstr ""
 

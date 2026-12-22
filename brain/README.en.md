@@ -141,7 +141,7 @@ Default `brain/data/`, directory mode 700, file mode 600. Everything is readable
 | `talk-history.json` | The **talk line**'s conversation history and summary | The talk line does not remember what was said or what it handed off |
 | `usage.json` | Daily call counts and token counts (kept 90 days) | Today's usage resets to zero |
 | `reminders.json` | Reminders it set for itself that are not yet due (each records which line set it) | Reminders are lost |
-| `production-plans/pp_*.json` | Immutable production line analyses: the upstream plan, local binding snapshot, engine/input hashes, the full upstream result, diagnostics and assumptions. A new one is created on each solve; old plans are never overwritten | These plans and the basis for comparing them are lost; the game world and the base's methods are unaffected |
+| `production-plans/pp_*.json` | In a squad it is in the shared folder, one set for all its bots. Immutable production line analyses: the upstream plan, local binding snapshot, engine/input hashes, the full upstream result, diagnostics and assumptions. A new one is created on each solve; old plans are never overwritten | These plans and the basis for comparing them are lost; the game world and the base's methods are unaffected |
 | `methods.json` | The base's methods: records of how things are made (taught by the owner, or decided by itself) | It has to ask again how each thing is made |
 | `todo.json` | The todo list: what has been handed down and is not done yet (shared by both lines and the owner) | Only what is remembered in conversation history remains |
 | `bridge-state.json` | The last seen `serverEpoch` and `lastSeq`, used to resume after a disconnect | The next connection does not replay missed events |
