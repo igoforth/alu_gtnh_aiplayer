@@ -89,6 +89,20 @@ export interface ProgramToolResult {
 /** 哪条线：对话的（talk）还是干活的（work）。见 docs/TALK_WORK.md。 */
 export type LineName = 'talk' | 'work'
 
+/**
+ * The bot's place in its squad (agent/squad.ts). The strings are what the model reads as the result; a change that is
+ * refused throws SquadRefused (store/squad.ts).
+ */
+export interface SquadAccess {
+  assign(to: string, codename: string, text: string): string
+  tell(job: number, text: string): string
+  cancel(job: number, reason: string, stop: boolean): string
+  report(job: number, kind: 'progress' | 'question' | 'done' | 'failed', text: string): string
+  status(job?: number): string
+  claim(what: string, opts: { job?: number; note?: string }): string
+  release(what: string): string
+}
+
 /** 谁在调工具：两条线之一，或者对话线派出去的子思维（helper，只查不改，见 agent/helpers.ts）。 */
 export type ToolLine = LineName | 'helper'
 
@@ -200,6 +214,8 @@ export interface ToolContext {
   todo?: TodoAccess
   /** 意见簿。上层没提供时 report_problem 用不了。 */
   feedback?: FeedbackAccess
+  /** Only for a bot in a squad. */
+  squad?: SquadAccess
   /** 后台例程。上层没提供时 start_routine 这几个工具用不了。 */
   routines?: RoutineAccess
   /** run_program 的程序里调工具：只许查询类的（不开任务、不改东西）。上层没提供时程序调不了工具。 */

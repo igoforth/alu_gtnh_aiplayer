@@ -91,6 +91,7 @@ One PR does one thing. Describe the symptom, the cause, what you changed, how yo
 | [docs/ARCHITECTURE.en.md](docs/ARCHITECTURE.en.md) | Overall design |
 | [docs/BRAIN_SPEC.en.md](docs/BRAIN_SPEC.en.md) | Behavior spec for the brain |
 | [docs/TALK_WORK.en.md](docs/TALK_WORK.en.md) | How the talk line and the work line divide the work |
+| [docs/SQUAD.en.md](docs/SQUAD.en.md) | Several bots with a leader: jobs, reports, claims, what they share |
 | [brain/README.en.md](brain/README.en.md) | How the brain runs, env vars, data directory, code layout, known limitations |
 | [docs/PACKDATA.en.md](docs/PACKDATA.en.md) | Packdata format and how to export it |
 | [docs/SCRIPTS.en.md](docs/SCRIPTS.en.md) | The sandbox that programs written by the model run in |

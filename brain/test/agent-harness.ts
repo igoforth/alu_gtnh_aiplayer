@@ -22,6 +22,7 @@ import type { Requester } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { LlmError } from '../src/llm/index.ts'
 import type { AssistantPart, GenerateRequest, GenerateResult, LlmClient, Message } from '../src/llm/index.ts'
+import type { SquadStore } from '../src/store/squad.ts'
 import { ActivityLog } from '../src/store/activity-log.ts'
 import type { ActivityEntry } from '../src/store/activity-log.ts'
 import { ChatLog } from '../src/store/chat-log.ts'
@@ -265,6 +266,8 @@ export interface MakeAgentOptions {
   migrated?: boolean
   /** 大脑的钟（不给是真的钟）。 */
   now?: () => number
+  /** The squad the bot is in (store/squad.ts). */
+  squad?: SquadStore
 }
 
 export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
@@ -348,6 +351,7 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     ...(opts.packdata ? { packdata: opts.packdata } : {}),
     ...(opts.migrated ? { migrated: true } : {}),
     ...(opts.now ? { now: opts.now } : {}),
+    ...(opts.squad ? { squad: opts.squad, squadPollMs: 10 } : {}),
   })
   agent.start()
   const harness: AgentHarness = {

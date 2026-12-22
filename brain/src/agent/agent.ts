@@ -17,6 +17,8 @@ import type { FeedbackContext, FeedbackStore, FeedbackTask, FeedbackToolCall } f
 import type { ChatLog } from '../store/chat-log.ts'
 import type { HistoryStore, Turn } from '../store/history.ts'
 import type { MemoryLine } from '../store/memory.ts'
+import type { SquadRole } from '../store/squad.ts'
+import type { SquadAccess } from '../tools/types.ts'
 import { speakInChat } from '../tools/chat.ts'
 import { clip, compactJson } from '../tools/format.ts'
 import type { DesignWorkspace } from '../design/index.ts'
@@ -160,6 +162,8 @@ export interface LineLinks {
   todoCurrent?(ev: Extract<AgentEvent, { type: 'todo' }>): boolean
   /** 对话线派子思维（start_helper、helper_status）：事情由 agent/helpers.ts 办，这里只是转交给工具。 */
   helpers?: HelperAccess
+  /** For a bot in a squad (agent/squad.ts): its role, the tools' side of it, and its lines in "Current state". */
+  squad?: { role: SquadRole; access: SquadAccess; stateText(): string }
 }
 
 /** “现在就写交接记录”（面板的接口）的结果。 */
@@ -771,7 +775,7 @@ export class Agent {
     }
 
     // 有人说话（对话线）、对话线交来了事（干活线）：都是“有人介入了”
-    if (isHumanInput(ev) || ev.type === 'told') {
+    if (isHumanInput(ev) || ev.type === 'told' || ev.type === 'squad') {
       this.failureStreak = 0
       if (ev.type === 'chat') {
         this.lastExchange.set(ev.player.toLowerCase(), now)
@@ -1210,7 +1214,7 @@ export class Agent {
     const manualLine = manualStatusLine(manuals, manualsInContext(this.priorMessages(), manuals), this.line)
     // 对话线每一轮都看得到干活线现在在干什么：不用调工具就答得出“你在干嘛”
     const workerLine = talk ? await links?.workerLine?.(startedAt) : undefined
-    const stateText = [snapshot.text, workerLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
+    const stateText = [snapshot.text, workerLine, links?.squad?.stateText(), manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
     // 对话线：大脑升级以后头一轮，背景里告诉它写的字不再说进游戏（只告诉一次，见 textNotSaidTold）
     const shownBackground: AgentEvent[] = talk && !this.textNotSaidTold ? [{ type: 'notice', time: startedAt, wake: false, text: t(TEXT_NOT_SAID_NOTE) }, ...background] : background
     // 对话线：消息最后一句写明这一轮是谁、在哪跟它说的，它写的字谁看得到（离它下笔最近）
@@ -1227,6 +1231,7 @@ export class Agent {
       ...(settings.environment ? { environment: settings.environment } : {}),
       ...(this.deps.methods ? { methods: this.deps.methods.list() } : {}),
       ...(settings.lineSteps ? { steps: settings.lineSteps } : {}),
+      ...(links?.squad ? { squad: links.squad.role } : {}),
     })
     const userText = composeTurnMessage(triggers, shownBackground, stateText, startedAt, talk ? talkClosing(triggers) : undefined, changes)
     const turnMessages: Message[] = [{ role: 'user', content: [{ type: 'text', text: userText }] }]
@@ -2186,6 +2191,7 @@ export class Agent {
       programSlot: this.line,
       ...(this.line === 'talk' && links ? { worker: this.workerAccess(links) } : {}),
       ...(this.line === 'talk' && links?.helpers ? { helpers: links.helpers } : {}),
+      ...(links?.squad ? { squad: links.squad.access } : {}),
       ...(this.line === 'work' && links?.toTalk ? { talk: { report: (text: string, question: boolean) => links.toTalk!(question ? 'question' : 'report', text, this.turnAt()) } } : {}),
       ...(this.deps.chatLog ? { chatLog: this.deps.chatLog } : {}),
       activityLog: this.deps.log,

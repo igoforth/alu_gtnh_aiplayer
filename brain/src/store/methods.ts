@@ -14,6 +14,7 @@
 //
 // 这里只管存和按键查；一条记录写得对不对（做法认不认得、配方做不做得出那样东西）由写它的人先查好（tools/methods.ts）。
 
+import fs from 'node:fs'
 import path from 'node:path'
 import { readJson, writeJsonAtomic } from './files.ts'
 import { isRecord, trimmedText } from '../util.ts'
@@ -173,12 +174,28 @@ function parse(raw: unknown): Method | undefined {
   return undefined
 }
 
+/** The file may be shared by the brains of a squad: it is read again whenever another process has written it. */
 export class MethodStore {
   private readonly file: string
-  private readonly entries = new Map<string, Method>()
+  private entries = new Map<string, Method>()
+  /** The file's state when it was last read or written here. */
+  private stamp = ''
 
   constructor(dataDir: string) {
     this.file = path.join(dataDir, 'methods.json')
+    this.refresh()
+  }
+
+  private fileStamp(): string {
+    const s = fs.statSync(this.file, { throwIfNoEntry: false })
+    return s ? `${s.ino} ${s.mtimeMs} ${s.size}` : ''
+  }
+
+  private refresh(): void {
+    const stamp = this.fileStamp()
+    if (stamp === this.stamp) return
+    this.stamp = stamp
+    this.entries = new Map()
     const raw = readJson(this.file)
     if (isRecord(raw) && Array.isArray(raw.entries)) {
       for (const item of raw.entries) {
@@ -190,42 +207,51 @@ export class MethodStore {
 
   /** 全部条目：一类零件、当现成的、同料时的先后、总的先后、具体的东西、机器；每种里先记的在前。 */
   list(): Method[] {
+    this.refresh()
+    return this.sorted()
+  }
+
+  private sorted(): Method[] {
     return [...this.entries.values()].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.at - b.at || a.key.localeCompare(b.key))
   }
 
   get(key: string): Method | undefined {
+    this.refresh()
     return this.entries.get(key)
   }
 
   /** 记一条；同一个键的旧记录被换掉。满了（METHODS_MAX）又不是改旧的，抛错。 */
   set(entry: Method): void {
+    this.refresh()
     if (!this.entries.has(entry.key) && this.entries.size >= METHODS_MAX) throw new Error(`the base's methods are full (${METHODS_MAX} entries): remove one that is no longer true first`)
     this.entries.set(entry.key, entry)
     this.save()
   }
 
   remove(key: string): boolean {
+    this.refresh()
     if (!this.entries.delete(key)) return false
     this.save()
     return true
   }
 
   thingFor(thing: string): ThingMethod | undefined {
-    const entry = this.entries.get(thingKey(thing))
+    const entry = this.get(thingKey(thing))
     return entry?.kind === 'thing' ? entry : undefined
   }
 
   order(): OrderMethod | undefined {
-    const entry = this.entries.get(ORDER_KEY)
+    const entry = this.get(ORDER_KEY)
     return entry?.kind === 'order' ? entry : undefined
   }
 
   machineAt(p: MethodPos): MachineMethod | undefined {
-    const entry = this.entries.get(machineKey(p))
+    const entry = this.get(machineKey(p))
     return entry?.kind === 'machine' ? entry : undefined
   }
 
   private save(): void {
-    writeJsonAtomic(this.file, { version: 1, entries: this.list() })
+    writeJsonAtomic(this.file, { version: 1, entries: this.sorted() })
+    this.stamp = this.fileStamp()
   }
 }

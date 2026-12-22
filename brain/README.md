@@ -67,6 +67,7 @@ pnpm dev:testserver
 | `AIPLAYER_BRIDGE_TOKEN_FILE` | bridge 口令文件（相对路径相对 `brain/`） | 无，不配就不连 |
 | `AIPLAYER_BRIDGE_TOKEN` | 直接给 bridge 口令（优先于文件） | – |
 | `AIPLAYER_PACKDATA` | 本地资料（任务书、物品表、配方册等）的目录（相对路径相对 `brain/`） | `brain/packdata/` |
+| `AIPLAYER_SQUAD_DIR`、`AIPLAYER_SQUAD_ROLE` | 小队共用的文件夹和这个 bot 的角色（`leader` / `member`），见 [docs/SQUAD.md](../docs/SQUAD.md) | 空（不在小队里） |
 | `AIPLAYER_VIEW_CHROME` | 第一人称重建使用的Chrome/Chromium可执行文件；仅该模式需要 | 探测常见安装位置 |
 | `AIPLAYER_VIEW_TIMEOUT_MS` | 一次第一人称观察的总时限，正整数毫秒 | `45000` |
 | `AIPLAYER_LANGUAGE` | 设置里没写语言时用哪种：`eng` 或 `zho`。bot 自己的语言是 `bot.language`（设置 → 玩家 → 语言），面板的语言每个人在同一张卡片里自己选 | `eng` |

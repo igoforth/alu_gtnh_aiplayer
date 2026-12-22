@@ -67,6 +67,7 @@ The data directory is the separate `brain/data/testserver/`, so memory, conversa
 | `AIPLAYER_BRIDGE_TOKEN_FILE` | Bridge password file (relative paths are relative to `brain/`) | None; not connecting if unset |
 | `AIPLAYER_BRIDGE_TOKEN` | Bridge password given directly (takes precedence over the file) | – |
 | `AIPLAYER_PACKDATA` | Directory of the local packdata (quest book, item table, recipe book, etc.) (relative paths are relative to `brain/`) | `brain/packdata/` |
+| `AIPLAYER_SQUAD_DIR`, `AIPLAYER_SQUAD_ROLE` | The folder a squad shares and this bot's role in it (`leader` / `member`); see [docs/SQUAD.en.md](../docs/SQUAD.en.md) | empty (in no squad) |
 | `AIPLAYER_VIEW_CHROME` | Chrome/Chromium executable used for first-person reconstruction; only that mode needs it | Probes common install locations |
 | `AIPLAYER_VIEW_TIMEOUT_MS` | Total time limit for one first-person observation, positive integer milliseconds | `45000` |
 | `AIPLAYER_LANGUAGE` | Language used when a setting has none: `eng` or `zho`. The bot's own language is `bot.language` (Settings → Player → Language), and each panel viewer picks the panel's language in the same card | `eng` |

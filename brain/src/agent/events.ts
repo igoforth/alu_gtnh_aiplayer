@@ -2,6 +2,8 @@
 
 import type { BridgeEvent, PlayerView, SeenBlock, TaskInfo } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
+import { jobLabel } from '../store/squad.ts'
+import type { SquadMessageKind } from '../store/squad.ts'
 import { compactJson, nameOf, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
 
 export type AgentEvent =
@@ -43,7 +45,7 @@ export type AgentEvent =
    */
   | { type: 'told'; time: number; text: string; said: SaidEvent[]; saidBefore?: boolean }
   /** 干活线被叫停了（对话线的 stop_work，或主人在面板上按的总停止）。只是告诉它发生了什么，不叫醒它。 */
-  | { type: 'halted'; time: number; by: 'talk' | 'panel'; reason: string; said: SaidEvent[] }
+  | { type: 'halted'; time: number; by: 'talk' | 'panel' | 'squad'; reason: string; said: SaidEvent[] }
   /**
    * 干活线送给对话线的：中途汇报、提问（在等回答）、它停下来时留下的文字、它还在干（在等自己的任务或例程）时一轮结束留下的文字、
    * 它出了状况（程序替它报的：模型接口故障、到步数上限……）。waiting：progress 时它还在等什么（程序写的一句）。
@@ -53,7 +55,13 @@ export type AgentEvent =
    * 干活线停下来了（身体上没有任务、没有例程、也没有在等的回答），工作清单上却还有没做的：程序叫醒它一次，列出那几条（agent/lines.ts）。
    * open 是叫醒那一刻清单上“没做”的（在等人的不算）。
    */
-  | { type: 'todo'; time: number; open: { id: number; text: string }[] }
+  | { type: 'todo'; time: number; open: { id: number; text: string }[]; jobs?: { id: number; text: string }[] }
+  /**
+   * From another bot of the squad, about a job (agent/squad.ts). To a member's work line: assigned, told, canceled
+   * (stopped: its body was stopped as well). To the leader's line that gave the job: the rest; lost is the program noticing
+   * that the member's brain is not running, with the open jobs in text.
+   */
+  | { type: 'squad'; time: number; kind: SquadMessageKind | 'lost'; job: number; codename: string; from: string; line: 'talk' | 'work'; wake: boolean; text: string; stopped?: boolean }
   /**
    * 对话线派出去的子思维结束了（agent/helpers.ts）。task 是对话线当时写的任务，steps 调了几次模型，ms 用了多久；
    * text 是它最后写的那段话（全文，不截），note 是程序写的一句：它为什么在这里结束。叫醒对话线，由它决定说不说、记不记、交不交给干活线。
@@ -314,14 +322,17 @@ export function describeEvent(ev: AgentEvent): string {
       return `${_('From the talk line (it wrote this sentence): {{text}}', { text: ev.text })}${saidBlock(ev.said, none)}`
     }
     case 'halted': {
-      const by = ev.by === 'panel' ? _('your owner pressed stop on the panel') : _('by the talk line')
+      const by = ev.by === 'panel' ? _('your owner pressed stop on the panel') : ev.by === 'squad' ? _('by your leader, who took back a job') : _('by the talk line')
       return (
         (ev.reason ? _('You were stopped ({{by}}): {{reason}}', { by, reason: ev.reason }) : _('You were stopped ({{by}}).', { by })) +
         `\n  ${_("The body's task queue and routine have been canceled, the step you were thinking through was interrupted, and the events you had not handled yet were set aside. This is only to tell you what happened; nothing needs to be done about it. Wait for new instructions before doing anything more.")}` +
         saidBlock(ev.said, '')
       )
     }
+    case 'squad':
+      return squadText(ev)
     case 'todo': {
+      if (ev.jobs && ev.jobs.length > 0) return jobsText(ev.jobs, ev.open)
       const items = ev.open.map((i) => `#${i.id} ${i.text.length > TODO_TEXT_SHOWN ? `${i.text.slice(0, TODO_TEXT_SHOWN)}…` : i.text}`).join(_(', '))
       return ev.open.length === 1
         ? _('[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but 1 item on the todo list is not done and not marked as waiting on someone: {{items}}', { items })
@@ -333,6 +344,36 @@ export function describeEvent(ev: AgentEvent): string {
     case 'helper':
       return helperText(ev)
   }
+}
+
+/** The reminder to a member that has stopped with jobs still open; its own to-do items, if any, go along in one line. */
+function jobsText(jobs: readonly { id: number; text: string }[], open: readonly { id: number; text: string }[]): string {
+  const list = (items: readonly { id: number; text: string }[]): string => items.map((i) => `#${i.id} ${i.text.length > TODO_TEXT_SHOWN ? `${i.text.slice(0, TODO_TEXT_SHOWN)}…` : i.text}`).join(_(', '))
+  const text = _(
+    '[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but these jobs from your leader are still open: {{jobs}}. The leader hears nothing until you report: carry on with them, or use report_job (done, failed, or a question).',
+    { jobs: list(jobs) },
+  )
+  return open.length > 0 ? sentences(text, _('Not done on the todo list either: {{items}}.', { items: list(open) })) : text
+}
+
+const SQUAD_TEXT: Record<Exclude<Extract<AgentEvent, { type: 'squad' }>['kind'], 'canceled'>, string> = {
+  assigned: N_('Your leader {{from}} gives you job #{{job}}: {{text}}'),
+  told: N_('Your leader {{from}} writes about job #{{job}}: {{text}}'),
+  progress: N_('{{from}} notes about job #{{job}}: {{text}}'),
+  question: N_('{{from}} asks about job #{{job}} (it is waiting for an answer; give one with job_message): {{text}}'),
+  done: N_('{{from}} has finished job #{{job}}: {{text}}'),
+  failed: N_('{{from}} could not do job #{{job}} and has ended it: {{text}}'),
+  trouble: N_('{{from}} cannot go on with job #{{job}} right now (the program reports this for it): {{text}}'),
+  lost: N_("{{from}}'s brain has not been running for a few minutes, and it has jobs open: {{text}}. It carries on when it is back; you can also take the jobs back."),
+}
+
+function squadText(ev: Extract<AgentEvent, { type: 'squad' }>): string {
+  const job = jobLabel({ id: ev.job, codename: ev.codename })
+  if (ev.kind !== 'canceled') return t(SQUAD_TEXT[ev.kind], { from: ev.from, job, text: ev.text })
+  const said = ev.text
+    ? _('Your leader {{from}} has taken back job #{{job}}: {{text}}', { from: ev.from, job, text: ev.text })
+    : _('Your leader {{from}} has taken back job #{{job}}, without giving a reason.', { from: ev.from, job })
+  return ev.stopped ? sentences(said, _("Your body's tasks and routine were canceled along with it.")) : said
 }
 
 /** How a helper ended, as a phrase: keys marked with N_(), shown with t(). */

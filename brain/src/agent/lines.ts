@@ -20,6 +20,7 @@ import type { PackData } from '../packdata/index.ts'
 import type { PlannerWorkspace } from '../planner/workspace.ts'
 import type { FirstPersonRenderer } from '../vision/renderer.ts'
 import type { MemoryLine } from '../store/memory.ts'
+import type { Doing, SquadStore } from '../store/squad.ts'
 import type { ActivityLog } from '../store/activity-log.ts'
 import type { ChatLog } from '../store/chat-log.ts'
 import type { FeedbackStore } from '../store/feedback.ts'
@@ -30,7 +31,7 @@ import type { HelperRecord, HelperStore } from '../store/helpers.ts'
 import { N_, _, t } from '../i18n/agent.ts'
 import { DEFAULT_LIMITS } from '../store/config.ts'
 import { clip, formatTask } from '../tools/format.ts'
-import { LINE_TOOLS, QuestProgressCache, SurroundingsCache } from '../tools/index.ts'
+import { LINE_TOOLS, QuestProgressCache, SurroundingsCache, squadTools } from '../tools/index.ts'
 import type { LineName, ManualAccess, MemoryAccess, ReminderAccess, WatcherAccess } from '../tools/index.ts'
 import { Agent, DEFAULT_TIMING, newLineShared } from './agent.ts'
 import type { AgentSettings, AgentState, AgentStatus, AgentTiming, CompactNowResult, LinePeek, LineShared, PersistedAgentState, TurnAt } from './agent.ts'
@@ -42,6 +43,8 @@ import type { AgentEvent, SaidEvent, WorkerNote } from './events.ts'
 import { describeRoutine } from './routine.ts'
 import type { RoutineLimits } from './routine.ts'
 import type { RunLogStore } from './run-log.ts'
+import { Squad } from './squad.ts'
+import type { SquadEvent } from './squad.ts'
 import { errorText, firstLine } from '../util.ts'
 
 /** 一条线用的模型。 */
@@ -91,6 +94,9 @@ export interface LinesDeps {
   methods?: MethodAccess
   /** 工作清单（store/todo.ts 的 TodoStore）：两条线用同一份；清单一变（谁改的都算）这里要知道。 */
   todo?: TodoAccess & { revision(): number; onChange(fn: () => void): void }
+  /** What the bot shares with its squad (docs/SQUAD.md); not given for a bot in no squad. squadPollMs: tests make it shorter. */
+  squad?: SquadStore
+  squadPollMs?: number
   versions?(): { brain: string; mod?: string }
   reminders: ReminderAccess & { list(): PendingReminder[] }
   watchers?: WatcherAccess & { listActive?(line: LineName): ActiveWatcherSummary[] }
@@ -166,6 +172,7 @@ export function lineOf(ev: AgentEvent): LineName | 'both' {
     case 'reminder':
       return ev.line ?? 'talk'
     case 'watcher':
+    case 'squad':
       return ev.line
     case 'chat':
     case 'whisper':
@@ -208,6 +215,9 @@ function shown(text: string, max: number): string {
   return text.length > max ? _('{{start}}… ({{length}} characters in all; this is only the start)', { start: text.slice(0, max), length: text.length }) : text
 }
 
+/** Who stopped the work line: the talk line, the owner on the panel, or the leader of the squad. */
+type Halter = Extract<AgentEvent, { type: 'halted' }>['by']
+
 export class Lines {
   readonly talk: Agent
   readonly work: Agent
@@ -228,6 +238,10 @@ export class Lines {
   /** 清单连续叫醒后，原先提示的条目一条都没处理、也没留任务或提问的轮数。只用于放慢节奏。 */
   private todoStalls = 0
   private closed = false
+  /** This bot's place in its squad. */
+  private readonly squad: Squad | undefined
+  /** The work line's latest order came from the squad's leader, not from the talk line: the talk line is not woken for what it leaves. */
+  private squadWork = false
   // ── 有人进服 ──
   /** 为谁进服叫醒过对话线、是哪一刻的进服（名字小写；只在内存里）。 */
   private joinWoke = new Map<string, number>()
@@ -240,6 +254,22 @@ export class Lines {
   constructor(deps: LinesDeps) {
     this.deps = deps
     this.links = { ...(deps.persist?.links?.load() ?? {}) }
+    if (deps.squad) {
+      this.squad = new Squad({
+        store: deps.squad,
+        botName: () => deps.settings('work').botName,
+        doing: () => this.doing(),
+        deliver: (ev) => this.fromSquad(ev),
+        stopBody: async (reason) => void (await this.stopWork(reason, 'squad')),
+        log: (text, detail) => deps.log.add({ kind: 'info', text, ...(detail !== undefined && detail !== text ? { detail } : {}) }),
+        now: () => this.now(),
+        ...(deps.squadPollMs !== undefined ? { pollMs: deps.squadPollMs } : {}),
+      })
+      this.squadWork = this.squad.hasOpenJobs()
+    }
+    const squad = this.squad
+    const tools = (line: LineName) => (squad ? [...LINE_TOOLS[line], ...squadTools(squad.store.role, line)] : LINE_TOOLS[line])
+    const squadLink = (line: LineName) => (squad ? { squad: { role: squad.store.role, access: squad.access(line), stateText: () => squad.stateText() } } : {})
     const caches = { questProgress: new QuestProgressCache(deps.bridge, () => this.now()), surroundings: new SurroundingsCache(() => this.now()) }
     const common = {
       shared: this.shared,
@@ -313,9 +343,10 @@ export class Lines {
       ...persist('work'),
       line: 'work',
       settings: () => deps.settings('work'),
-      tools: LINE_TOOLS.work,
+      tools: tools('work'),
       history: deps.histories.work,
       links: {
+        ...squadLink('work'),
         toTalk: (kind, text, at, waiting) => this.toTalk(kind, text, at, waiting), outside: () => this.outside(), ended: (turn) => this.workEnded(turn.triggers),
         todoCurrent: (ev) => ev === this.todoWake && !this.closed && !this.todoHalted && !this.links.waiting && this.talk.idle(),
       },
@@ -326,9 +357,10 @@ export class Lines {
       ...persist('talk'),
       line: 'talk',
       settings: () => deps.settings('talk'),
-      tools: LINE_TOOLS.talk,
+      tools: tools('talk'),
       history: deps.histories.talk,
       links: {
+        ...squadLink('talk'),
         tell: (text, said, saidBefore, at) => this.tell(text, said, saidBefore, at),
         workerStatus: (detail) => this.workerStatus(detail),
         stopWork: async (reason, said, at) => this.stopText(await this.stopWork(reason, 'talk', said, at)),
@@ -357,6 +389,7 @@ export class Lines {
     this.work.start()
     // 重启前没想完的子思维：告诉对话线（一起叫醒它一次）
     this.helpers.start()
+    this.squad?.start()
     // 重启前清单上就有没做的、而干活线没有别的事接着做
     this.armTodo()
   }
@@ -364,6 +397,7 @@ export class Lines {
   /** 停下：两条线各自打断正在进行的一轮并收尾；没处理完的事已经落盘，下次启动各自接着来。在想的子思维停掉，下次启动告诉对话线。 */
   async stop(): Promise<void> {
     this.closed = true
+    this.squad?.stop()
     this.todoWake = undefined
     this.clearTodoTimer()
     // 还在等身体上线的进服：不再交过去（重启以后人还在的话，对话线在状态里看得到谁在线）
@@ -388,6 +422,12 @@ export class Lines {
     // 别的 bot 说的话不算：两个 bot 你一句我一句，不该一次次把防空转的数清零
     const fromBot = (ev.type === 'chat' || ev.type === 'whisper') && ev.isBot === true
     if (!fromBot && (ev.type === 'chat' || ev.type === 'whisper' || ev.type === 'panel_command' || ev.type === 'reminder' || ev.type === 'task_ended' || ev.type === 'death')) this.outside()
+    // What the squad's bots say to each other is acted out for the players; the orders themselves come as "squad" events.
+    // It stays in the chat log and the activity log, and out of this bot's conversation
+    if (ev.type === 'chat' && ev.isBot && this.squad?.store.members().some((m) => m.name.toLowerCase() === ev.player.toLowerCase())) {
+      this.deps.log.add({ kind: 'chat', who: ev.player, text: ev.message, time: ev.time })
+      return
+    }
     const to = lineOf(ev)
     // 刚上线：下线期间清单上多出来的事，那时看过一眼就放下了（不在线叫醒它也没用），现在再看
     if (ev.type === 'spawned') queueMicrotask(() => this.armTodo())
@@ -531,7 +571,7 @@ export class Lines {
    */
   busy(): boolean {
     const work = this.work.status()
-    return !this.talk.idle() || !this.work.idle() || work.trackedTasks.length > 0 || work.routine?.status === 'running' || this.todoOpen().length > 0 || this.helpers.busy()
+    return !this.talk.idle() || !this.work.idle() || work.trackedTasks.length > 0 || work.routine?.status === 'running' || this.hasToDo() || this.helpers.busy()
   }
 
   // ── 工作清单 ──
@@ -540,11 +580,37 @@ export class Lines {
     return (this.deps.todo?.list() ?? []).filter((i) => i.state === 'open').map((i) => ({ id: i.id, text: i.text }))
   }
 
+  private hasToDo(): boolean {
+    return this.todoOpen().length > 0 || (this.squad?.toDo().length ?? 0) > 0
+  }
+
+  // ── The squad ──
+
+  /** What this bot is doing, for the rest of the squad. */
+  private doing(): Doing {
+    if (this.shared.online === false) return { state: 'offline' }
+    const peek = this.work.peek()
+    const outage = peek.state.model.outage
+    if (outage) return { state: 'stuck', detail: firstLine(outage.lastError, 120) }
+    const task = peek.trackedTasks[0]
+    if (task !== undefined) return { state: 'task', detail: peek.taskTypes[task] ?? task }
+    if (peek.routine?.status === 'running') return { state: 'routine', detail: peek.routine.name }
+    return { state: peek.state.turn ? 'thinking' : 'idle' }
+  }
+
+  /** A message from another bot of the squad, for the line it is meant for. A new job, a result: something from outside. */
+  private fromSquad(ev: SquadEvent): void {
+    if (ev.kind !== 'question' && ev.kind !== 'told' && ev.kind !== 'progress') this.outside()
+    if (this.squad?.store.role === 'member') this.squadWork = true
+    this[ev.line].handleEvent(ev)
+  }
+
   /** 干活线走完了一轮：它为别的事（不只是清单的那句）走的，就算“来了别的事”，被叫停的也解开。过一小会儿看要不要叫醒它。 */
   private workEnded(triggers: readonly AgentEvent[]): void {
     const nudge = triggers.find((ev) => ev.type === 'todo')
     const openIds = new Set(this.todoOpen().map((i) => i.id))
-    if (nudge && triggers.every((ev) => ev.type === 'todo') && this.workStopped() && nudge.open.every((i) => openIds.has(i.id))) {
+    const openJobs = new Set(this.squad?.toDo().map((j) => j.id))
+    if (nudge && triggers.every((ev) => ev.type === 'todo') && this.workStopped() && nudge.open.every((i) => openIds.has(i.id)) && (nudge.jobs ?? []).every((j) => openJobs.has(j.id))) {
       this.todoStalls++
       if (this.todoStalls === 2) this.deps.log.add({ agent: 'work', kind: 'info', text: _('The todo list has had the same open items for two turns in a row, with no task running. Reminders will slow down while it keeps working on them.') })
     } else this.todoStalls = 0
@@ -566,10 +632,10 @@ export class Lines {
 
   /** 正常推进、清单编辑用原间隔；没有进展沿用脑的重试节奏，走到最后一档仍会再叫。 */
   private armTodo(stalls = 0): void {
-    if (!this.deps.todo || this.closed) return
+    if ((!this.deps.todo && !this.squad) || this.closed) return
     this.clearTodoTimer()
     const checkId = this.todoCheckId
-    if (this.todoOpen().length === 0) {
+    if (!this.hasToDo()) {
       this.todoStalls = 0
       return
     }
@@ -591,7 +657,7 @@ export class Lines {
   }
 
   private canCheckTodo(checkId: number): boolean {
-    return checkId === this.todoCheckId && !this.closed && !this.todoHalted && this.shared.online !== false && this.todoOpen().length > 0
+    return checkId === this.todoCheckId && !this.closed && !this.todoHalted && this.shared.online !== false && this.hasToDo()
   }
 
   private async checkTodo(checkId: number): Promise<void> {
@@ -626,7 +692,8 @@ export class Lines {
     const open = this.todoOpen()
     // 正常收尾会按本轮进展重设计时；若这一轮提前退出（如上下文超限放弃该轮），仍留一次低频复查。
     this.armTodo(Infinity)
-    this.todoWake = { type: 'todo', time: this.now(), open }
+    const jobs = this.squad?.toDo() ?? []
+    this.todoWake = { type: 'todo', time: this.now(), open, ...(jobs.length > 0 ? { jobs } : {}) }
     this.work.handleEvent(this.todoWake)
   }
 
@@ -665,6 +732,7 @@ export class Lines {
 
   /** tell_worker：把一件事交给干活线，或者带一句话。当时的人的原话原样附上。 */
   private tell(text: string, said: SaidEvent[], saidBefore: boolean, at: TurnAt): string {
+    this.squadWork = false
     const now = this.now()
     const ev: AgentEvent = { type: 'told', time: now, text, said, ...(saidBefore ? { saidBefore: true } : {}) }
     const spinning = this.spinning('talk')
@@ -705,7 +773,7 @@ export class Lines {
    * 面板上的总停止（主人点的“全部停下”）连在想的子思维也一起停：它们到现在想到的照样交回对话线，写明是主人在面板上停的。
    * 对话线的 stop_work 不停子思维（它们是对话线自己派的，要停用 helper_status）。
    */
-  async stopWork(reason: string, by: 'talk' | 'panel', said: SaidEvent[] = [], at: TurnAt = {}): Promise<StopResult> {
+  async stopWork(reason: string, by: Halter, said: SaidEvent[] = [], at: TurnAt = {}): Promise<StopResult> {
     const botName = this.deps.settings('work').botName
     const note: Extract<AgentEvent, { type: 'halted' }> = { type: 'halted', time: this.now(), by, reason, said }
     const halt = this.work.halt(note)
@@ -754,7 +822,10 @@ export class Lines {
         helpers.length === 0 ? undefined : helpers.length === 1 ? _('also stopped helper {{helpers}}', { helpers: helpers[0]! }) : _('also stopped helpers {{helpers}}', { helpers: helpers.join(_(', ')) }),
       ].filter((part) => part !== undefined),
     )
-    const stopLine = reason
+    const stopLine =
+      by === 'squad'
+        ? _('Squad leader → work line: stop; {{what}}.', { what })
+        : reason
       ? by === 'panel'
         ? _('Panel → work line: stop ({{reason}}); {{what}}.', { reason: firstLine(reason, 80), what })
         : _('Talk line → work line: stop ({{reason}}); {{what}}.', { reason: firstLine(reason, 80), what })
@@ -762,11 +833,11 @@ export class Lines {
         ? _('Panel → work line: stop; {{what}}.', { what })
         : _('Talk line → work line: stop; {{what}}.', { what })
     this.deps.log.add({
-      kind: 'relay',
+      kind: by === 'squad' ? 'info' : 'relay',
       ...(by === 'talk' ? { agent: 'talk', ...at } : {}),
       text: stopLine,
       detail: describeEvent(note),
-      relay: { type: 'stop', from: by, to: 'work', quotes: said.length },
+      ...(by === 'squad' ? {} : { relay: { type: 'stop', from: by, to: 'work', quotes: said.length } }),
       ...(error !== undefined ? { isError: true } : {}),
     })
     return result
@@ -800,7 +871,10 @@ export class Lines {
     const line = firstLine(text, 120)
     const progress = kind === 'progress'
     // 普通汇报和中途留的话一样只作背景：它们不等谁回话，对话线为它醒一次只会回一句“好，继续”
-    const quiet = progress || kind === 'report'
+    // What it leaves after a job of the squad's leader went to the leader with report_job: no one is waiting for it here
+    const leftForSquad = kind === 'result' && this.squadWork
+    const quiet = progress || kind === 'report' || leftForSquad
+    if (kind === 'trouble') this.squad?.trouble(text)
     // 出了状况是程序替它报的（本来就限频）、只作背景的不叫醒谁：都不算两条线之间的你来我往
     const spinning = kind !== 'trouble' && !quiet && this.spinning('work')
     this.deps.log.add({
@@ -813,7 +887,7 @@ export class Lines {
       ...(kind === 'trouble' ? { isError: true } : {}),
     })
     this.saveLinks({ ...this.links, ...(kind === 'question' ? { waiting: { text, since: now } } : {}), lastReport: { type: kind, text, time: now } })
-    this.talk.handleEvent({ type: 'worker', time: now, kind, text, ...(progress && waiting !== undefined ? { waiting } : {}) }, spinning ? { background: true } : {})
+    this.talk.handleEvent({ type: 'worker', time: now, kind, text, ...(progress && waiting !== undefined ? { waiting } : {}) }, spinning || leftForSquad ? { background: true } : {})
     if (spinning) return `Sent, but it does not wake the talk line. ${SPINNING}`
     if (kind === 'report') return 'Sent. It does not wake the talk line: it reads this the next time it is woken (someone speaks to it, you ask a question, you stop and leave a note). When you need an answer, send a question.'
     return kind === 'question'

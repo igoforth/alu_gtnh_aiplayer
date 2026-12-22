@@ -6,6 +6,7 @@ import path from 'node:path'
 import { ADAPTERS, isProviderKind } from '../llm/index.ts'
 import type { Adapter, ProviderConfig, ProviderKind } from '../llm/index.ts'
 import { FILE_MODE, readJson, writeJsonAtomic } from './files.ts'
+import type { SquadRole } from './squad.ts'
 import { errorText, isRecord } from '../util.ts'
 import { N_, TextError, defaultLanguage, isLanguage, translator } from '../i18n/index.ts'
 import type { Language } from '../i18n/index.ts'
@@ -177,6 +178,13 @@ export interface BrainConfig {
   helperModelId: string
   /** 本地资料（任务书、物品表）的目录；相对路径相对 brain/ 目录，空字符串表示用默认的 packdata。 */
   packdataDir: string
+  squad: SquadConfig
+}
+
+/** The squad this bot is in: the folder its brains share (relative to brain/; empty: in no squad) and its role. Read at start-up. */
+export interface SquadConfig {
+  dir: string
+  role: SquadRole
 }
 
 /** 本地资料目录的默认位置（相对 brain/）。 */
@@ -250,6 +258,7 @@ export function defaultConfig(): BrainConfig {
     helperProviderId: '',
     helperModelId: '',
     packdataDir: '',
+    squad: { dir: '', role: 'member' },
   }
 }
 
@@ -550,7 +559,13 @@ export function normalizeConfig(raw: unknown): BrainConfig {
     helperProviderId: helperProvider && helperModel ? helperProvider.id : '',
     helperModelId: helperProvider && helperModel ? helperModel.id : '',
     packdataDir: str(raw.packdataDir, '').trim().slice(0, 1000),
+    squad: squadConfig(raw.squad),
   }
+}
+
+function squadConfig(raw: unknown): SquadConfig {
+  if (!isRecord(raw)) return { dir: '', role: 'member' }
+  return { dir: str(raw.dir, '').trim().slice(0, 1000), role: raw.role === 'leader' ? 'leader' : 'member' }
 }
 
 /** 环境变量给的覆盖值，优先于配置文件，不写回文件。 */
@@ -562,6 +577,7 @@ export interface ConfigOverrides {
   bridgeToken?: string
   bridgeTokenFile?: string
   packdataDir?: string
+  squad?: SquadConfig
 }
 
 export function overridesFromEnv(env: NodeJS.ProcessEnv): ConfigOverrides {
@@ -580,6 +596,7 @@ export function overridesFromEnv(env: NodeJS.ProcessEnv): ConfigOverrides {
   if (env.AIPLAYER_BRIDGE_TOKEN) out.bridgeToken = env.AIPLAYER_BRIDGE_TOKEN
   if (env.AIPLAYER_BRIDGE_TOKEN_FILE) out.bridgeTokenFile = env.AIPLAYER_BRIDGE_TOKEN_FILE
   if (env.AIPLAYER_PACKDATA) out.packdataDir = env.AIPLAYER_PACKDATA
+  if (env.AIPLAYER_SQUAD_DIR) out.squad = { dir: env.AIPLAYER_SQUAD_DIR, role: env.AIPLAYER_SQUAD_ROLE === 'leader' ? 'leader' : 'member' }
   return out
 }
 
@@ -745,6 +762,12 @@ export class ConfigStore {
   /** 本地资料的目录（环境变量优先；都没配就是默认的）。相对路径由调用方按 brain/ 目录解析。 */
   packdataDir(): string {
     return this.overrides.packdataDir ?? (this.config.packdataDir || DEFAULT_PACKDATA_DIR)
+  }
+
+  /** The squad this bot is in; undefined when it is in none. */
+  squad(): SquadConfig | undefined {
+    const squad = this.overrides.squad ?? this.config.squad
+    return squad.dir ? squad : undefined
   }
 
   /** bridge 实际使用的连接参数（环境变量优先）。 */

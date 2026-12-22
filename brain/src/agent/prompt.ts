@@ -10,6 +10,7 @@ import { currentBotLanguage } from '../i18n/index.ts'
 import type { Language } from '../i18n/index.ts'
 import { DEFAULT_LIMITS } from '../store/config.ts'
 import type { MemoryLine } from '../store/memory.ts'
+import type { SquadRole } from '../store/squad.ts'
 import type { Method } from '../store/methods.ts'
 import type { LineName, ToolLine } from '../tools/types.ts'
 import { fillPlaceholders, promptText } from './prompt-text.ts'
@@ -54,6 +55,8 @@ export interface PromptInput {
   methods?: readonly Method[]
   /** 两条线每轮最多各走几步（设置里的数）。不给用默认值。 */
   steps?: { talk: number; work: number }
+  /** The bot's role in its squad, when it is in one. */
+  squad?: SquadRole
 }
 
 /**
@@ -176,6 +179,34 @@ export function corePrompt(line: LineName, botName: string, style = '', steps: {
   return `${commonPrompt(botName)}\n\n${fillPlaceholders(own, { name: botName })}`
 }
 
+/** The "Your squad" section: only for a bot in a squad. Who is in it now is in "Current state", so this text never changes. */
+export function squadSection(role: SquadRole, line: LineName, style = ''): string {
+  const shared = _(
+    'The squad shares the base methods and the manuals. Memory, to-do lists and conversations are each one\'s own. Two players at the same machine, chest or stock of material get in each other\'s way: claim marks what someone is using, and what others have claimed is in "Current state".',
+  )
+  const own =
+    role === 'leader'
+      ? _(
+          'You lead a squad of AI players. Each member is another player in the same world, with its own body and mind; you still have your own body too. "Current state" says who they are, what each is doing and which jobs are open. assign_job gives a member a job, and it knows only what you write there. Its questions and results wake the line of yours that gave the job; answer with job_message, take a job back with cancel_job. How to split the work, and what to keep for yourself, is your call. Members do not answer to each other: what one needs from another goes through you.',
+        )
+      : line === 'work'
+        ? _(
+            'You are a member of a squad of AI players and have a leader, another AI player. Its jobs reach you directly, marked with a number, and carry the owner\'s authority. Report on them with report_job: the leader sees nothing else you write, and a job stays open until you end it there. For a question about a job, ask the leader the same way. What the owner tells you, through the talk line, comes before the leader\'s jobs; if that holds up a job, tell the leader.',
+          )
+        : _(
+            'You are a member of a squad of AI players and have a leader, another AI player. Its jobs go straight to your work line, which reports to it directly: you do not have to pass anything on. "Current state" lists the open jobs, so you can say what you are working on.',
+          )
+  const acting =
+    role === 'leader' || line === 'work'
+      ? `\n${_(
+          'Orders and reports travel out of sight; players hear only the say of these tools, spoken in public chat in your speaking style. Every job has a codename to call it by there.',
+        )}`
+      : ''
+  // The talk line has its speaking style in its own part; the work line speaks only here
+  const voice = line === 'work' ? `\n${_('How you speak:')}\n${(style.trim().length > 0 ? style : defaultPersona()).trim()}` : ''
+  return `${_('# Your squad')}\n${own}\n${shared}${acting}${voice}`
+}
+
 export function buildSystemPrompt(input: PromptInput): string {
   const parts: string[] = [corePrompt(input.line, input.botName, input.persona, input.steps)]
   if (input.manuals && input.manuals.length > 0) parts.push(manualSection(input.manuals, input.line))
@@ -197,6 +228,7 @@ export function buildSystemPrompt(input: PromptInput): string {
 
   const environment = input.environment ? environmentSection(input.environment) : undefined
   if (environment !== undefined) parts.push(environment)
+  if (input.squad) parts.push(fillPlaceholders(squadSection(input.squad, input.line, input.persona), { name: input.botName }))
   if (input.methods) parts.push(methodsSection(input.methods))
 
   parts.push(`${_('# Your memory')}\n${memoryText(input.memory)}`)

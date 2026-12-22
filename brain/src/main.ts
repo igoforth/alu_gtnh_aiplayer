@@ -6,6 +6,7 @@
 
 import { useBotLanguage } from './i18n/index.ts'
 import { _ } from './i18n/agent.ts'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { AgentSettings, PersistedAgentState } from './agent/agent.ts'
@@ -37,6 +38,7 @@ import { ConfigStore, modelDisplayName, overridesFromEnv, spawnParams } from './
 import { FeedbackStore } from './store/feedback.ts'
 import { HelperStore } from './store/helpers.ts'
 import { MethodStore } from './store/methods.ts'
+import { SquadStore } from './store/squad.ts'
 import { TodoStore } from './store/todo.ts'
 import { PictureStore } from './store/pictures.ts'
 import type { BrainConfig } from './store/config.ts'
@@ -114,6 +116,22 @@ function parseLinkState(raw: unknown): LinkState {
   return out
 }
 
+/** Which bot of a squad this data directory is, for good: its name can change. */
+function squadId(dataDir: string): string {
+  const file = path.join(dataDir, 'squad-id')
+  if (!fs.existsSync(file)) fs.writeFileSync(file, randomUUID())
+  return fs.readFileSync(file, 'utf8').trim()
+}
+
+/** Copies the base's methods and the owner's manuals into the squad's folder, each only where the folder has none. */
+function shareKnowledge(from: string, to: string): void {
+  for (const name of ['methods.json', 'manuals']) {
+    const source = path.join(from, name)
+    const target = path.join(to, name)
+    if (fs.existsSync(source) && !fs.existsSync(target)) fs.cpSync(source, target, { recursive: true })
+  }
+}
+
 async function main(): Promise<void> {
   // 相对路径相对 brain/ 目录（和口令文件路径的规矩一样），不看当前目录在哪
   const dataDir = path.resolve(BRAIN_ROOT, process.env.AIPLAYER_DATA_DIR ?? 'data')
@@ -123,11 +141,21 @@ async function main(): Promise<void> {
   const config = new ConfigStore(dataDir, overridesFromEnv(process.env))
   useBotLanguage(() => config.get().bot.language)
   const log = new ActivityLog(dataDir)
+  // A bot in a squad shares a folder with the others: the jobs and claims, the base's methods and the owner's manuals
+  const squadSettings = config.squad()
+  const sharedDir = squadSettings ? path.resolve(BRAIN_ROOT, squadSettings.dir) : dataDir
+  const squad = squadSettings ? new SquadStore(sharedDir, { id: squadId(dataDir), name: config.get().bot.name, role: squadSettings.role }) : undefined
+  if (squad) {
+    squad.join(Date.now())
+    // The leader brings what it knows about the base when the shared folder has nothing yet
+    if (squad.role === 'leader') shareKnowledge(dataDir, sharedDir)
+    info(`[squad] ${squad.self()} is a ${squad.role} of the squad in ${sharedDir}`)
+  }
   // 它写的程序（例程、run_program）每次运行的全量记录：logs/runs/
   const runLogs = new RunLogStore(dataDir)
   const memory = new MemoryStore(dataDir, () => config.get().bot.limits.memoryMaxChars)
   // 手册：默认的随代码发布（brain/manuals），主人写的和改过的在数据目录里；同名时主人的盖住默认的
-  const manuals = new ManualStore(path.join(BRAIN_ROOT, 'manuals'), path.join(dataDir, 'manuals'))
+  const manuals = new ManualStore(path.join(BRAIN_ROOT, 'manuals'), path.join(sharedDir, 'manuals'))
   // 两条线各有一份历史和状态（docs/TALK_WORK.md）。干活线沿用原来的文件名（history.json、agent-state.json）：
   // 只有一条线时留下的历史里大多是干活的记录，原样归它，不用搬；对话线从空的开始（talk-history.json、talk-state.json）。
   // 轮的编号两条线共用一个计数器，日志里不重号。
@@ -141,7 +169,7 @@ async function main(): Promise<void> {
   const usage = new UsageStore(dataDir)
   const watcherStore = new WatcherStore(dataDir)
   // 基地的做法：主人教的、它自己定过的，怎么做东西的记录
-  const methods = new MethodStore(dataDir)
+  const methods = new MethodStore(sharedDir)
   // 工作清单：一串交代下来的事还剩哪些没做（两条线和主人共用一份）
   const todo = new TodoStore(dataDir)
   // 对话线派出去的子思维：在想的（helpers-state.json）和想完了的整个过程（helpers/）
@@ -317,6 +345,7 @@ async function main(): Promise<void> {
     feedback,
     methods,
     todo,
+    ...(squad ? { squad } : {}),
     versions: () => {
       const mod = bridgeClient.status().hello?.modVersion
       return { brain: VERSION, ...(mod !== undefined ? { mod } : {}) }
@@ -507,6 +536,7 @@ async function main(): Promise<void> {
       watchers.stop()
       await Promise.all([agent.stop(), planner.close(), firstPerson.close()])
       ownedIcons?.close?.()
+      squad?.close()
       packdata.close?.()
       bridgeClient.stop()
       await panel.close()
