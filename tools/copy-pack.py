@@ -10,9 +10,10 @@ import os
 import shutil
 import sys
 
-# Left out at the top of the instance: the world (and zipped copies of it), logs, backups and caches kept per world.
+# Left out at the top of the instance: the world (and zipped copies of it), logs, backups and caches kept per world,
+# and aiplayer, where the server's own bots keep their settings (with API keys), memory and panel password.
 TOP = ["world*", "logs", "backups", "journeymap", "visualprospecting", "crash-reports", "manager-jvm.conf",
-       ".gtnh-version", "usercache.json", "usernamecache.json"]
+       ".gtnh-version", "usercache.json", "usernamecache.json", "aiplayer"]
 
 
 def skip(rel):

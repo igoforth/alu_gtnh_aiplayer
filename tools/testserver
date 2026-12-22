@@ -13,6 +13,9 @@ SOURCE=${AIPLAYER_SOURCE_INSTANCE:-}
 GAME_PORT=${AIPLAYER_TEST_GAME_PORT:-10186}
 RCON_PORT=${AIPLAYER_TEST_RCON_PORT:-25576}
 BRIDGE_PORT=${AIPLAYER_TEST_BRIDGE_PORT:-25591}
+# Where the panel of the brain the mod starts itself listens. Not 28765, the mod's default, which a real server on
+# this machine may have, and not the port of the brain tools/brain runs (AIPLAYER_BRAIN_PANEL_PORT).
+PANEL_PORT=${AIPLAYER_TEST_PANEL_PORT:-28775}
 MEMORY=${AIPLAYER_TEST_MEMORY:-6G}
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -22,8 +25,15 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 # server down that way, without a save).
 UNIT=${AIPLAYER_TEST_UNIT:-aiplayer-testserver}
 # On Windows (Git Bash) there is no systemd: the server is started detached by PowerShell and known by the pid it
-# got, kept in testserver/.pid. The java that runs GTNH 2.9 (21 or newer) is AIPLAYER_TEST_JAVA, extra JVM flags
-# AIPLAYER_TEST_JVM_ARGS.
+# got, kept in testserver/.pid. The java that runs GTNH 2.9 (21 or newer) is AIPLAYER_TEST_JAVA.
+#
+# Extra JVM flags are AIPLAYER_TEST_JVM_ARGS, split at spaces. That is where the mod's two development properties go,
+# which decide what brain the test server runs:
+#   (neither)                               the brain inside the installed jar, when it was built with one
+#                                           (tools/gradle build -PbrainDist=../brain/dist); a jar without one
+#                                           starts none and says so
+#   -Daiplayer.dev.brainDir=$ROOT/.run/brain  the copy of brain/ that "tools/brain build" made, unchecked
+#   -Daiplayer.dev.noBrains=true            none: for a brain run separately (tools/brain start, pnpm dev:testserver)
 WINDOWS=false
 [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]] && WINDOWS=true
 JAVA=${AIPLAYER_TEST_JAVA:-$(command -v java || true)}
@@ -50,12 +60,13 @@ else
     running() { systemctl --user is-active --quiet "$UNIT"; }
 fi
 
-# Copies the pack from the source instance, leaving out its world and everything kept per world.
+# Copies the pack from the source instance, leaving out its world and everything kept per world, and /aiplayer:
+# the bots' settings with their API keys, their memory and the panel's password stay with the server they belong to.
 copy_pack() {
     if command -v rsync >/dev/null; then
         rsync -a \
             --exclude '/World*' --exclude '/world*' --exclude '/logs' --exclude '/backups' --exclude '/journeymap' \
-            --exclude '/visualprospecting' --exclude '/crash-reports' --exclude '/manager-jvm.conf' \
+            --exclude '/visualprospecting' --exclude '/crash-reports' --exclude '/manager-jvm.conf' --exclude '/aiplayer' \
             --exclude '/.gtnh-version' --exclude '/usercache.json' --exclude '/usernamecache.json' \
             --exclude '/mods/aiplayer*.jar' --exclude '/serverutilities/server' --exclude '/config/aiplayer/bridge-token.txt' \
             "$SOURCE/" "$TS/"
@@ -90,8 +101,8 @@ setup() {
     grep -q '^rcon.password=' "$props" || echo "rcon.password=$pass" >>"$props"
     (umask 077; printf '%s\n' "$pass" >"$TS/.rcon-password")
     mkdir -p "$TS/config/aiplayer"
-    printf '{\n  "bridgePort": %s\n}\n' "$BRIDGE_PORT" >"$TS/config/aiplayer/aiplayer.json"
-    printf 'test instance created: %s (game %s, rcon %s, bridge %s)\n' "$TS" "$GAME_PORT" "$RCON_PORT" "$BRIDGE_PORT"
+    printf '{\n  "bridgePort": %s,\n  "panelPort": %s\n}\n' "$BRIDGE_PORT" "$PANEL_PORT" >"$TS/config/aiplayer/aiplayer.json"
+    printf 'test instance created: %s (game %s, rcon %s, bridge %s, panel %s)\n' "$TS" "$GAME_PORT" "$RCON_PORT" "$BRIDGE_PORT" "$PANEL_PORT"
 }
 
 install() {
@@ -131,12 +142,14 @@ start() {
         powershell -NoProfile -Command "\$p = Start-Process -FilePath '$(cygpath -w "$JAVA")' -ArgumentList $args -WorkingDirectory '$(cygpath -w "$TS")' -WindowStyle Hidden -RedirectStandardOutput console.log -RedirectStandardError console.err.log -PassThru; [IO.File]::WriteAllText('$(cygpath -w "$TS")\.pid', [string]\$p.Id)" </dev/null >/dev/null 2>&1
     else
     systemctl --user reset-failed "$UNIT" 2>/dev/null || true
+    local jvm_args=()
+    read -r -a jvm_args <<<"${AIPLAYER_TEST_JVM_ARGS:-}"
     # SIGTERM makes the server save and stop; it gets two minutes for that before systemd kills it.
     systemd-run --user --quiet --collect --unit="$UNIT" --description="GTNH AI player test server" \
         --working-directory="$TS" --setenv=LANG="${LANG:-en_US.UTF-8}" \
         -p StandardOutput="append:$TS/console.log" -p StandardError="append:$TS/console.log" \
         -p TimeoutStopSec=120 \
-        "$(command -v java)" "-Xms$MEMORY" "-Xmx$MEMORY" -Dfml.readTimeout=180 -Dfml.queryResult=confirm \
+        "$JAVA" "-Xms$MEMORY" "-Xmx$MEMORY" -Dfml.readTimeout=180 -Dfml.queryResult=confirm "${jvm_args[@]}" \
         @java9args.txt -jar lwjgl3ify-forgePatches.jar nogui
     fi
     local waited=0 limit=${1:-600}

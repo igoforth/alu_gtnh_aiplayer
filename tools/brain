@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
-# Run the brain that drives the test instance (testserver/), as its own systemd user unit.
+# Run a brain for the test instance (testserver/) separately from the game server, as its own systemd user unit,
+# or only make the copy of brain/ that the test server's mod runs itself.
 #
-# Two things this is for:
+# A released mod starts its brains itself. This is the other way, kept for development: a brain that connects with
+# the test instance's token file, which a mod with or without a brain of its own accepts as a tool. Start the test
+# server with -Daiplayer.dev.noBrains=true when its jar carries a brain, so that there is one brain and not two; or
+# let the mod run the copy made here: "tools/brain build", then -Daiplayer.dev.brainDir=<repo>/.run/brain
+# (AIPLAYER_TEST_JVM_ARGS, see tools/testserver) and "tools/testserver rcon aiplayer brain restart" after each build.
+#
+# Two things the separate unit is for:
 # - The brain must not be a child of the shell that started it. A process left behind by a shell belongs to
 #   that shell's service and is killed with it (an agent host restarting took the brain down that way).
 # - It runs a copy of brain/ as it was at a commit (.run/brain), not the working tree. The tree is edited
@@ -9,8 +16,8 @@
 #   gets to run.
 #
 # Its data (settings with the API keys, memory, history) stays in brain/data/testserver, and the pack data
-# in brain/packdata; neither is part of the copy. The live server's brain is a separate, permanent unit:
-# brain/aiplayer-brain.service and docs/DEPLOY.md.
+# in brain/packdata; neither is part of the copy. A brain the test server's mod runs keeps its data in
+# testserver/aiplayer/ instead. A real server is never reached from here: docs/DEPLOY.md.
 set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
@@ -23,7 +30,8 @@ DATA="$ROOT/brain/data/testserver"
 LOG="$ROOT/brain/data/dev-testserver.log"
 NODE=${AIPLAYER_NODE:-$HOME/.nvm/versions/node/v24.22.1/bin/node}
 BRIDGE_PORT=${AIPLAYER_TEST_BRIDGE_PORT:-25591}
-PANEL_PORT=${AIPLAYER_BRAIN_PANEL_PORT:-28765}
+# Not 28765: that is where a real server's panel listens by default, and one may run on this machine.
+PANEL_PORT=${AIPLAYER_BRAIN_PANEL_PORT:-28776}
 PACKDATA=${AIPLAYER_BRAIN_PACKDATA:-$ROOT/brain/packdata}
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -72,8 +80,8 @@ stop() {
     echo "stopped"
 }
 
-# Puts brain/ as it is at a commit (HEAD when none is given) in place of the running copy, and restarts.
-deploy() {
+# Puts brain/ as it is at a commit (HEAD when none is given) in place of the copy; the unit, if it runs, is stopped.
+build() {
     local commit tmp
     commit=$(git -C "$ROOT" rev-parse --verify --quiet "${1:-HEAD}^{commit}") || die "no such commit: ${1:-HEAD}"
     mkdir -p "$ROOT/.run"
@@ -95,6 +103,12 @@ deploy() {
     mv "$tmp/brain" "$RUN"
     rm -f "$tmp/build.log"
     rmdir "$tmp"
+    printf 'built %s in %s\n' "$(describe "$commit")" "$RUN"
+}
+
+# The same, and the unit started on the new copy.
+deploy() {
+    build "$@"
     start
 }
 
@@ -108,11 +122,12 @@ status() {
 }
 
 case ${1:-help} in
+    build) shift; build "$@" ;;
     deploy) shift; deploy "$@" ;;
     start) start ;;
     stop) stop ;;
     restart) stop; start ;;
     status) status ;;
     log) exec tail -n "${2:-40}" "$LOG" ;;
-    *) echo "usage: tools/brain deploy [commit]|start|stop|restart|status|log [n]" ;;
+    *) echo "usage: tools/brain build [commit]|deploy [commit]|start|stop|restart|status|log [n]" ;;
 esac
