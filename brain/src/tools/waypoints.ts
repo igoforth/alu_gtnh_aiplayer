@@ -45,7 +45,7 @@ export function waypointText(w: SharedWaypoint): string {
 export const shareWaypoint: Tool = {
   name: 'share_waypoint',
   description:
-    'Share a place with everyone as a map waypoint: players see its name and coordinates in chat with a [Save] button that puts it on their JourneyMap. Use it when you tell a player where something is. Waypoints players share reach you as chat lines in brackets.',
+    'Share a place with everyone as a map waypoint: players see its name and coordinates in public chat with a [Save] button that puts it on their JourneyMap. The chat line already shows the coordinates, so what you say needs only the name. Give dimension when the place is in a different dimension from yours. Waypoints players share reach you as chat lines in brackets.',
   inputSchema: obj(
     {
       name: str('Name on the map.', { maxLength: NAME_MAX }),
@@ -53,7 +53,7 @@ export const shareWaypoint: Tool = {
       y: int(undefined, { min: 0, max: 255 }),
       z: int(),
       dimension: int('Dimension id (0 overworld, -1 nether). Default: where you are.'),
-      note: str('One short line shown under it in chat.', { maxLength: NOTE_MAX }),
+      note: str('One short line shown under it in chat; it can be your whole message.', { maxLength: NOTE_MAX }),
     },
     ['name', 'x', 'y', 'z'],
   ),

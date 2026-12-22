@@ -362,7 +362,9 @@ describe('the list of tools the model gets', () => {
   // work 63,809 (ceiling 62,200 → 63,900), talk 31,243 (ceiling 29,600 → 31,350; 49.0% of work).
   // Map waypoints (`share_waypoint`): one more way for the talk line to speak to players, which no other tool can
   // do (+795 chars). talk 32,038 (ceiling 31,350 → 32,100); the work line is unchanged.
-  for (const [line, ceiling] of [['work', 63_900], ['talk', 32_100]] as const) {
+  // `share_waypoint` says that the chat line carries the coordinates and when to give the dimension (+186 chars).
+  // talk 32,224 (ceiling 32,100 → 32,250).
+  for (const [line, ceiling] of [['work', 63_900], ['talk', 32_250]] as const) {
     it(`Against growing back: the list of tools ${line === 'work' ? 'the work line' : 'the talk line'} gets every turn (for a model that cannot see pictures) is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))

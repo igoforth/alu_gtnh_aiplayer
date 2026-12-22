@@ -56,7 +56,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // The user asked for preparing the inventory, checking for its own mistakes and basic game units to be included;
     // the work line's core is now 2,450 characters, details stay in the manuals, and no whole manual goes into every
     // turn.
-    for (const line of ['talk', 'work'] as const) assert.ok(corePrompt(line, 'Alu').length <= (line === 'work' ? 2500 : 2400), `the ${line} core prompt is ${corePrompt(line, 'Alu').length} chars`)
+    // The talk line's says that a place a person has to find goes out as a map waypoint.
+    for (const line of ['talk', 'work'] as const) assert.ok(corePrompt(line, 'Alu').length <= (line === 'work' ? 2500 : 2520), `the ${line} core prompt is ${corePrompt(line, 'Alu').length} chars`)
     // Each limit went up by 300: there is the "Base methods" section (three lines when empty, about 130 characters),
     // and the talk line has two more facts (only writing without calling a tool ends the turn; what takes many steps
     // to look up can be given to the work line, about 130 characters)
@@ -74,7 +75,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // 3,400 → 3,700: a sentence on the & format codes that work in chat (to highlight important words, about 250
     // characters)
     // 3,700 → 3,800: the sentence on production_plan (about 60 characters), now 3,758
-    assert.ok(talk.length < 3800, `the talk system prompt is ${talk.length} chars`)
+    assert.ok(talk.length < 3950, `the talk system prompt is ${talk.length} chars`)
   })
 
   it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async (t) => {
@@ -137,7 +138,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.ok(
       talk.slice(common.length).startsWith(
         '\n\n# You are the talk line\n- **The text you write is seen only by the owner, on the panel**; nobody in the game sees it. When the owner talks to you from the panel, writing text is how you reply to them.\n' +
-          '- To speak in the game, use say (public chat, everyone sees it) or whisper (only that person sees it).\n' +
+          '- To speak in the game, use say (public chat, everyone sees it), whisper (only that person sees it) or share_waypoint (a place, posted in public chat, which people save to their map with one click). When a person needs to find a place (where you are, where you built or left something, a place the work line reported to you), share it once with share_waypoint, named as they would look for it; its note can be your whole answer, and afterwards you call the place by its name. A place meant for one person only goes by whisper, with the coordinates. Other bots have no map: whisper them the coordinates and the dimension.\n' +
           "- The work line can't see the text you write either: to reply to it, hand it a job or answer its questions, use tell_worker.\n",
       ),
     )
