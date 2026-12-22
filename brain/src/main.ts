@@ -3,7 +3,7 @@
 //   node src/main.ts
 // Environment variables: AIPLAYER_DATA_DIR, AIPLAYER_PANEL_HOST, AIPLAYER_PANEL_PORT,
 //          AIPLAYER_BRIDGE_HOST, AIPLAYER_BRIDGE_PORT, AIPLAYER_BRIDGE_TOKEN, AIPLAYER_BRIDGE_TOKEN_FILE,
-//          AIPLAYER_PACKDATA
+//          AIPLAYER_PACKDATA, AIPLAYER_MANAGED (started by the game server's mod: managed.ts)
 
 import { useBotLanguage } from './i18n/index.ts'
 import { _ } from './i18n/agent.ts'
@@ -30,6 +30,7 @@ import { useLocalNames } from './tools/format.ts'
 import { PanelServer } from './panel/server.ts'
 import { SkinPictures } from './panel/skin.ts'
 import { PanelFiles } from './panel/static.ts'
+import { EXIT_CONFIG, Managed, ManagedStartError, isManaged } from './managed.ts'
 import { PlannerEngine } from './planner/engine.ts'
 import { PlannerWorkspace } from './planner/workspace.ts'
 import { FirstPersonRenderer } from './vision/renderer.ts'
@@ -138,13 +139,19 @@ function shareKnowledge(from: string, to: string): void {
 }
 
 async function main(): Promise<void> {
+  // Started by the game server's mod: the bridge token comes on standard input, which then stays open for as long as
+  // the server lives. Until the service is up, the server going away just ends the process
+  const managed = isManaged(process.env)
+    ? await Managed.start({ input: process.stdin, parentGoneEarly: () => process.exit(0), log: (message) => info(`[managed] ${message}`) })
+    : undefined
+
   // Relative paths are relative to brain/ (the same rule as for the token file's path), regardless of the current
   // directory
   const dataDir = path.resolve(BRAIN_ROOT, process.env.AIPLAYER_DATA_DIR ?? 'data')
   ensureDir(dataDir)
 
   // ── store ──
-  const config = new ConfigStore(dataDir, overridesFromEnv(process.env))
+  const config = new ConfigStore(dataDir, { ...overridesFromEnv(process.env), ...(managed ? { bridgeToken: managed.token } : {}) })
   useBotLanguage(() => config.get().bot.language)
   const log = new ActivityLog(dataDir)
   // A bot in a squad shares a folder with the others: who is in it, the base's methods and the owner's manuals
@@ -570,6 +577,11 @@ async function main(): Promise<void> {
     info('[bridge] no bridge token file is configured yet, so the brain is not connecting to the game: set it on the panel under Settings, or with the AIPLAYER_BRIDGE_TOKEN_FILE environment variable')
   }
 
+  // The mod learns the panel's address from the brain, which may have let the system pick the port
+  if (managed) {
+    bridgeClient.onReady(() => void managed.announceReady(bridge, config.get().bot.name, { host: bound.host, port: bound.port }))
+  }
+
   bridgeClient.start()
   watchers.start()
   agent.start()
@@ -597,12 +609,18 @@ async function main(): Promise<void> {
   }
   process.on('SIGINT', () => shutdown('SIGINT'))
   process.on('SIGTERM', () => shutdown('SIGTERM'))
+  managed?.onParentGone(() => shutdown('the end of standard input'))
   process.on('unhandledRejection', (reason) => {
     console.error('[main] unhandled rejection:', reason)
   })
 }
 
 main().catch((e) => {
+  if (e instanceof ManagedStartError) {
+    // Starting again would fail the same way: the exit code tells the parent so
+    console.error(`[main] cannot start in managed mode: ${e.message}`)
+    process.exit(EXIT_CONFIG)
+  }
   console.error('[main] startup failed:', e instanceof Error ? (e.stack ?? e.message) : e)
   process.exit(1)
 })

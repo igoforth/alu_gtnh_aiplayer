@@ -66,6 +66,7 @@ pnpm dev:testserver
 | `AIPLAYER_BRIDGE_HOST` / `AIPLAYER_BRIDGE_PORT` | 身体的 bridge 地址 | `127.0.0.1` / `25590` |
 | `AIPLAYER_BRIDGE_TOKEN_FILE` | bridge 口令文件（相对路径相对 `brain/`） | 无，不配就不连 |
 | `AIPLAYER_BRIDGE_TOKEN` | 直接给 bridge 口令（优先于文件） | – |
+| `AIPLAYER_MANAGED` | 由游戏服务器的 mod 把大脑当子进程启动时为 `1`：这时 bridge 口令从标准输入的一行 `{"token":"…"}` 读取，优先于上面两项；标准输入一结束大脑就正常关闭，这一行没有或不对时以退出码 78 退出 | 不设 |
 | `AIPLAYER_PACKDATA` | 本地资料（任务书、物品表、配方册等）的目录（相对路径相对 `brain/`） | `brain/packdata/` |
 | `AIPLAYER_SQUAD_DIR`、`AIPLAYER_SQUAD_ROLE` | 小队共用的文件夹和这个 bot 的角色（`leader` / `member`），见 [docs/SQUAD.md](../docs/SQUAD.md) | 空（不在小队里） |
 | `AIPLAYER_VIEW_CHROME` | 第一人称重建使用的Chrome/Chromium可执行文件；仅该模式需要 | 探测常见安装位置 |

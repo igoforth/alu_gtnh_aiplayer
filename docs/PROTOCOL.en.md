@@ -48,6 +48,7 @@ The first request after connecting must be `hello`; otherwise the mod returns `u
   - Sent but it does not match (the server restarted): replay every buffered event since this start. The client should reset lastSeq to zero.
   - Not sent (a brand-new client): no replay.
 - `protocol` is now 2. From 2 on, an ME network's counts cover only the network's own storage: chests, drawers and barrels faced by a storage bus, and other networks read through an interface, are places of their own (see `own` and `readBy` in `world.stock` and `world.containers`). A new brain on an old body: there is no `own`, so everything a terminal lists counts as the network's, which can double-count as before. An old brain on a new body: terminal counts get smaller and what storage buses face is reported separately, so the sum is the real total. On a version mismatch the brain only logs a warning and connects as usual.
+- Used by managed mode (the mod starts the brain itself), optional: `role` is who the mod takes this connection for, from the token it came with: `"leader"` or `"member"` for a brain the mod started, `"tool"` for the token file (debug scripts, a brain run separately); `managed:true` when the mod started this client; `identity` is the stored identity it was started as. A body from before managed mode sends none of them, and a client that does not know them ignores them.
 
 ## Common data
 
@@ -791,6 +792,14 @@ Result `result`:
   - When no cell in the target range can be stood on (the target cell has something walking won't dig, the cell overhead has something, or the ground underfoot is empty and `climb:false`), it fails with `unreachable` right at the start, without pathfinding: the message begins with `nothing to stand on at the destination:` and says which cell is what; `error.detail` is `{x,y,z, feet, head, below}`, the last three being `{id, meta?}` of those three cells (`{loaded:false}` when not loaded). Previously such a target would be treated as reached: it reported completion while standing two blocks lower, or filled in the top of a staircase with dirt to climb.
   - When it can't get there with `climb:false` but could if allowed to place blocks, the message is `no way there without stacking blocks to climb on; one that stacks N exists (climb: true allows stacking them)`, and `error.detail.climbingBlocksWouldTake` is N; when it carries no stepping blocks, the message adds a sentence saying so.
 - `hold`: `{held, stopped, from, pos, block, onGround, aboveGround?, motion, lowest, highest, distance?, track, tanks?}`. `held` is how many ticks were held; `stopped` is why it released (`ticks` time up, `y` reached that height, `above` reached that height above ground, `arrived` came within `range` of `toward`); `from` and `pos` are the start and current positions (fractional); `aboveGround` and `motion` are as in `BotStatus` (if still moving at the moment of release, it will keep sliding a bit afterwards); `lowest` and `highest` are the lowest and highest foot positions; `distance` is how far it is from `toward` now; `track` is up to about 30 points along the way `[{t, x,y,z, above?}]` (`t` is the tick number); `tanks` is the tanks of worn things `[{slot, fluid?, name?, amount, capacity, was}]` (`was` is the amount at the start).
+
+### Managed brains
+
+Used by managed mode, where the mod starts the brain as its own child process. The mod gives that process its bridge token as one line on standard input, `{"token":"…"}`, and keeps the pipe open; when the pipe ends the brain shuts down. A brain started separately with the token file never calls these.
+
+| Method | Params | Result |
+|---|---|---|
+| `brain.ready` | `{name, panel:{host,port}}` | `{}`. Sent by a managed brain after each `hello`: `name` is its bot's name, `panel` the address its panel really listens on (the port may have been picked by the system), so that the mod can tell the admin where the panel is. Bodies from before managed mode answer `unknown_method`; the brain logs that once and works as usual. Not yet tested in the game |
 
 ## Events
 

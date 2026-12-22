@@ -402,6 +402,10 @@ export class MockBridge {
   readonly hellos: Json[] = []
   /** What the bots said in public chat. */
   readonly chatLog: { bot: string; message: string }[] = []
+  /** Whether the body starts brains itself (managed mode); without it brain.ready answers unknown_method. */
+  managesBrains = true
+  /** What a body with managed mode adds to its hello response (role, managed, identity); none by default. */
+  helloExtra: Json = {}
   /** Whether the server has the Share Where I am mod; without it waypoint.share answers not_found. */
   waypointSharing = true
   /** The commands the bots ran. */
@@ -822,6 +826,7 @@ export class MockBridge {
         mcVersion: '1.7.10',
         serverEpoch: this.epoch,
         seq: this.seq,
+        ...this.helloExtra,
       })
       // Replay, right after the hello response:
       //   with an epoch that matches → those with seq > lastSeq; with one that doesn't → everything in the buffer
@@ -1654,6 +1659,12 @@ export class MockBridge {
       case 'task.list': {
         const bot = this.bot(p.bot)
         return { active: bot.task, queue: bot.queue, recent: bot.recent.slice(0, 10) }
+      }
+      case 'brain.ready': {
+        if (!this.managesBrains) throw new RpcError('unknown_method', `unknown method: ${method}`)
+        const panel = p.panel as Json | undefined
+        if (typeof p.name !== 'string' || typeof panel?.host !== 'string' || typeof panel.port !== 'number') throw new RpcError('bad_request', 'name and panel {host, port} are required')
+        return {}
       }
       default:
         throw new RpcError('unknown_method', `unknown method: ${method}`)
