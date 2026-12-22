@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Write brain/almanac-data.json: the gtnh-almanac dataset a brain downloads for each GTNH pack version.
+
+Each `data-<version>` release of igoforth/gtnh-almanac carries the pack's data as zstd-compressed SQLite files, and
+its notes give the sha256 of each file and the build they are from. This reads the notes of every such release and
+pins, per pack version, the two files the brain uses (the data and the images) by URL and sha256.
+
+    tools/pin-almanac            regenerate brain/almanac-data.json from the release notes
+    tools/pin-almanac --check    exit 1 when brain/almanac-data.json is not what the release notes give
+    tools/pin-almanac --verify   also download every pinned file (about 370 MB) and check its sha256
+"""
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUTPUT = ROOT / "brain" / "almanac-data.json"
+REPO = "igoforth/gtnh-almanac"
+API = f"https://api.github.com/repos/{REPO}/releases?per_page=100"
+DOWNLOAD = f"https://github.com/{REPO}/releases/download"
+TAG = re.compile(r"^data-(\d+\.\d+\.\d+(?:[.-][0-9A-Za-z.-]+)?)$")
+ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|.*\|\s*`([0-9a-f]{64})`\s*\|\s*$", re.M)
+BUILD = re.compile(r"^Build `([0-9a-f]{16,64})`", re.M)
+CHUNK = 1024 * 1024
+
+
+def open_url(url: str):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "pin-almanac"}), timeout=60)
+
+
+def version_key(version: str) -> list:
+    return [int(part) if part.isdigit() else part for part in re.split(r"[.-]", version)]
+
+
+def releases() -> dict:
+    with open_url(API) as response:
+        listed = json.load(response)
+    pinned = {}
+    for release in listed:
+        match = TAG.match(release.get("tag_name", ""))
+        if not match or release.get("draft"):
+            continue
+        version = match.group(1)
+        notes = release.get("body") or ""
+        sums = dict(ROW.findall(notes))
+        build = BUILD.search(notes)
+        data, images = f"gtnh-{version}.sqlite.zst", f"gtnh-{version}.images.sqlite.zst"
+        assets = {asset["name"] for asset in release.get("assets", [])}
+        missing = [name for name in (data, images) if name not in sums or name not in assets]
+        if missing or not build:
+            sys.exit(f"release {release['tag_name']}: its notes or assets lack {', '.join(missing) or 'the build line'}")
+        pinned[version] = {
+            "build": build.group(1),
+            "data": {"url": f"{DOWNLOAD}/data-{version}/{data}", "sha256": sums[data]},
+            "images": {"url": f"{DOWNLOAD}/data-{version}/{images}", "sha256": sums[images]},
+        }
+    if not pinned:
+        sys.exit(f"{REPO} has no data-<version> release")
+    return {"releases": {version: pinned[version] for version in sorted(pinned, key=version_key)}}
+
+
+def verify(manifest: dict) -> None:
+    for version, release in manifest["releases"].items():
+        for kind in ("data", "images"):
+            digest = hashlib.sha256()
+            size = 0
+            with open_url(release[kind]["url"]) as response:
+                while chunk := response.read(CHUNK):
+                    digest.update(chunk)
+                    size += len(chunk)
+            if digest.hexdigest() != release[kind]["sha256"]:
+                sys.exit(f"{release[kind]['url']}: sha256 is {digest.hexdigest()}, and the release notes say {release[kind]['sha256']}")
+            print(f"{version} {kind}: {size} bytes, sha256 as in the release notes")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--check", action="store_true", help="compare, write nothing")
+    parser.add_argument("--verify", action="store_true", help="download every pinned file and check its sha256")
+    args = parser.parse_args()
+    manifest = releases()
+    if args.verify:
+        verify(manifest)
+    text = json.dumps(manifest, indent=2) + "\n"
+    if args.check:
+        if not OUTPUT.is_file() or OUTPUT.read_text(encoding="utf-8") != text:
+            sys.exit(f"{OUTPUT} is not what the release notes of {REPO} give: run tools/pin-almanac")
+        print(f"{OUTPUT} is current: {', '.join(manifest['releases'])}")
+        return
+    OUTPUT.write_text(text, encoding="utf-8")
+    print(f"wrote {OUTPUT}: {', '.join(manifest['releases'])}")
+
+
+if __name__ == "__main__":
+    main()

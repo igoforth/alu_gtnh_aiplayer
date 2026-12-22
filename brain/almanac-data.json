@@ -1,0 +1,48 @@
+{
+  "releases": {
+    "2.9.0": {
+      "build": "14f9960058d77e0cf726f9615ef6b2281a2c7a1071275a3a3474363b1fd08d4f",
+      "data": {
+        "url": "https://github.com/igoforth/gtnh-almanac/releases/download/data-2.9.0/gtnh-2.9.0.sqlite.zst",
+        "sha256": "042293e8a3a7231c345592dc8d774bcc55cab3b13488c0c80385902520113a55"
+      },
+      "images": {
+        "url": "https://github.com/igoforth/gtnh-almanac/releases/download/data-2.9.0/gtnh-2.9.0.images.sqlite.zst",
+        "sha256": "08f760b7e1cc83a878dab11aba48ce1cb148481ea7a022a0263aaa43631005f9"
+      }
+    },
+    "2.9.1": {
+      "build": "a1a99aa2406fb724a8d749afbfd351b99d37ccc4f3d77317e948c47234afcab0",
+      "data": {
+        "url": "https://github.com/igoforth/gtnh-almanac/releases/download/data-2.9.1/gtnh-2.9.1.sqlite.zst",
+        "sha256": "17e0dc33b9d9cf2715ac52c98e0ac604907fb68ba552214a7dee5857286074b4"
+      },
+      "images": {
+        "url": "https://github.com/igoforth/gtnh-almanac/releases/download/data-2.9.1/gtnh-2.9.1.images.sqlite.zst",
+        "sha256": "e6f7704f9fad624a791064b92a95931f37182dfe17eff9ed4102b571fc727802"
+      }
+    },
+    "2.9.2": {
+      "build": "b72a2efc8d8ccd0813461b805b1892bb2384472447b961fca2928370c47bcfa4",
+      "data": {
+        "url": "https://github.com/igoforth/gtnh-almanac/releases/download/data-2.9.2/gtnh-2.9.2.sqlite.zst",
+        "sha256": "5cf50d3e0dca640865c62c41693224d919a7ce83f8de57c89e6e0a6b232e2fba"
+      },
+      "images": {
+        "url": "https://github.com/igoforth/gtnh-almanac/releases/download/data-2.9.2/gtnh-2.9.2.images.sqlite.zst",
+        "sha256": "cf66c73fe04f5265c34ac1c169cc28087d5ffa5e9bd26a57ed06cc63ffc1853c"
+      }
+    },
+    "2.9.3": {
+      "build": "76dd66f4fdfa33482a51ab280f7f95fa74be94b60ffa2405082a640b716f4ee7",
+      "data": {
+        "url": "https://github.com/igoforth/gtnh-almanac/releases/download/data-2.9.3/gtnh-2.9.3.sqlite.zst",
+        "sha256": "b15a9b97f3912fc858a10a8ca414ff433ccfb913587e23bcaaeb7bd0b6aad43e"
+      },
+      "images": {
+        "url": "https://github.com/igoforth/gtnh-almanac/releases/download/data-2.9.3/gtnh-2.9.3.images.sqlite.zst",
+        "sha256": "e68c99e093d0b3f93045123ca042c8904930491e9dc6f48f0e203f944d7460e5"
+      }
+    }
+  }
+}

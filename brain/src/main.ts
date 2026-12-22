@@ -3,7 +3,7 @@
 //   node src/main.ts
 // Environment variables: AIPLAYER_DATA_DIR, AIPLAYER_PANEL_HOST, AIPLAYER_PANEL_PORT,
 //          AIPLAYER_BRIDGE_HOST, AIPLAYER_BRIDGE_PORT, AIPLAYER_BRIDGE_TOKEN, AIPLAYER_BRIDGE_TOKEN_FILE,
-//          AIPLAYER_PACKDATA, AIPLAYER_MANAGED (started by the game server's mod: managed.ts)
+//          AIPLAYER_PACKDATA, AIPLAYER_PACK_VERSION, AIPLAYER_MANAGED (started by the game server's mod: managed.ts)
 
 import { useBotLanguage } from './i18n/index.ts'
 import { _ } from './i18n/agent.ts'
@@ -25,6 +25,7 @@ import { DesignWorkspace } from './design/index.ts'
 import { createClient, listRemoteModels, testConnection } from './llm/index.ts'
 import type { LlmClient } from './llm/index.ts'
 import { loadItemIcons } from './packdata/icons.ts'
+import { preparePackData } from './packdata/fetch.ts'
 import { loadPackData } from './packdata/index.ts'
 import { useLocalNames } from './tools/format.ts'
 import { PanelServer } from './panel/server.ts'
@@ -226,7 +227,11 @@ async function main(): Promise<void> {
 
   // ── Local packdata (quest book, item table): read once at startup; for parts that are missing, the tools involved
   // ask the server ──
-  const packdata = loadPackData(path.resolve(BRAIN_ROOT, config.packdataDir()), (message) => info(`[packdata] ${message}`))
+  const packdataDir = path.resolve(BRAIN_ROOT, config.packdataDir())
+  // A directory without a dataset gets the one pinned for the server's pack version first (packdata/fetch.ts). The
+  // start waits for that download, up to three minutes, because everything below is built on what is read here
+  await preparePackData({ dir: packdataDir, log: (message) => info(`[packdata] ${message}`) }).ready
+  const packdata = loadPackData(packdataDir, (message) => info(`[packdata] ${message}`))
   // The atlas of item icons (for the panel's inventory): in SQLite mode it was opened along with the packdata;
   // otherwise check once at startup whether it comes from the same export as the item table
   const ownedIcons = packdata.icons === undefined ? loadItemIcons(packdata.dir, (message) => info(`[packdata] ${message}`)) : undefined

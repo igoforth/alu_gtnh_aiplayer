@@ -315,6 +315,8 @@ export async function buildDist(options: DistOptions = {}): Promise<Dist> {
     { path: 'package.json', data: json({ name: pkg.name, version, private: true, description: pkg.description, type: 'module', engines: pkg.engines }) },
     { path: 'VERSION', data: Buffer.from(`${version}\n`) },
     { path: 'addons.json', data: json(addonsFromLockfile(fs.readFileSync(path.join(BRAIN_ROOT, 'pnpm-lock.yaml'), 'utf8'))) },
+    // Which dataset to download for which pack version (src/packdata/fetch.ts)
+    { path: 'almanac-data.json', data: fs.readFileSync(path.join(BRAIN_ROOT, 'almanac-data.json')) },
     { path: 'LICENSE', data: fs.readFileSync(path.join(REPO_ROOT, 'LICENSE')) },
     { path: 'NOTICE', data: fs.readFileSync(path.join(REPO_ROOT, 'NOTICE')) },
     { path: 'THIRD-PARTY-NOTICES', data: notices([...bundled.values()].sort((a, b) => comparePaths(`${a.name}@${a.version}`, `${b.name}@${b.version}`)), panelBundled) },

@@ -70,6 +70,7 @@ pnpm dev:testserver
 | `AIPLAYER_PACKDATA` | 本地资料（任务书、物品表、配方册等）的目录（相对路径相对 `brain/`） | `brain/packdata/` |
 | `AIPLAYER_ADDONS_DIR` | 打包好的大脑把为 Claude Code 取来的 Agent SDK 放在哪；绝对路径，几个大脑可以共用（见下面“Claude Code 和 Agent SDK 附加组件”） | 数据目录下的 `addons/` |
 | `AIPLAYER_CLAUDE_CODE_PATH` | 另外指定一个 Claude Code 可执行文件，代替 Agent SDK 自带的 | Agent SDK 自带的 |
+| `AIPLAYER_PACK_VERSION` | 服务器跑的 GTNH 版本，比如 `2.9.3`；游戏服务器的 mod 启动大脑时会设好。有了它，资料目录里没有数据集时就按这个版本下载钉好的那一份（见下面“数据集自己下载”） | 不设（什么都不下载） |
 | `AIPLAYER_SQUAD_DIR`、`AIPLAYER_SQUAD_ROLE` | 小队共用的文件夹和这个 bot 的角色（`leader` / `member`），见 [docs/SQUAD.md](../docs/SQUAD.md) | 空（不在小队里） |
 | `AIPLAYER_VIEW_CHROME` | 第一人称重建使用的Chrome/Chromium可执行文件；仅该模式需要 | 探测常见安装位置 |
 | `AIPLAYER_VIEW_TIMEOUT_MS` | 一次第一人称观察的总时限，正整数毫秒 | `45000` |
@@ -113,6 +114,18 @@ tools/make-packdata.py textures --client <客户端包.zip> --jar <原版 minecr
 bot 的皮肤在面板上设：“设置 → 玩家”的“皮肤”一栏填一个 Minecraft 正版账号的名字。大脑向 Mojang 要这个账号签过名的皮肤，在设置里存一份，交给身体（用 `bot.profile`，每次 `bot.spawn` 也带着）；它在线的话会下线再立刻上线，好让大家看到。服务器上另外装了皮肤 mod 的（我们的正式服装了 PierceSkinRestorer：控制台执行 `skin <bot名> set <正版用户名>`），那个 mod 可能在它上线时换上自己的皮肤；两样碰在一起会怎样还没试过，二选一。
 
 模型接口要走代理时，启动前加 `NODE_USE_ENV_PROXY=1`（Node 内置的 fetch 默认不看 `HTTP_PROXY`）。
+
+### 数据集自己下载
+
+[gtnh-almanac](https://github.com/igoforth/gtnh-almanac) 把从运行中的游戏里读出来的整合包资料按 GTNH 版本发布成两个 SQLite 数据库：`data.sqlite`（物品、配方、任务、指南、物品提示、多方块结构）和 `images.sqlite`（物品图标和方块贴图）。资料目录里有 `data.sqlite` 时，大脑全部从它读，上面说的那些文件就用不着了。
+
+大脑知道服务器的整合包版本（`AIPLAYER_PACK_VERSION`）、而资料目录里又没有数据集时，会在读资料之前先把它取来：
+
+- **取什么、从哪取：** GitHub 上 gtnh-almanac 的 `data-<版本>` 发布里的 `gtnh-<版本>.sqlite.zst`（约 40 MB，解开后的数据库 155 MB）和 `gtnh-<版本>.images.sqlite.zst`（约 50 MB，解开后 105 MB）。
+- **怎么钉住：** `brain/almanac-data.json` 按整合包版本写明两个地址、各自的 sha256 和构建号；`tools/pin-almanac` 从发布说明重新生成它，`pnpm dist` 把它一起打包。下载时边收边算哈希，边用 Node 自带的 zstd 解压到目标旁边的一个文件里，哈希对上了才改名到位。
+- **你放的文件归你：** 不是大脑自己取来的、或者取来之后被改过的 `data.sqlite`、`images.sqlite`，原样使用，绝不替换；按文件导出的资料（`meta.json`、`quests.jsonl` 等）也一样。离线时就这么办：用 `zstd -d` 把两个文件解开，存成 `data.sqlite` 和 `images.sqlite`。目录里的 `almanac.json` 是大脑记下自己取了什么的便条；它自己取来的数据集，在整合包版本或钉住的内容变了之后会被换掉。
+- **几个大脑共用一个目录：** 一个下载，其余的等它。
+- **启动时最多等三分钟**，之后有什么用什么；下载失败会有一行 `[packdata]` 日志，说明原因和手动放文件的办法，大脑照常运行，只是没有数据集，像以前一样去问服务器。整合包版本没钉住或者不知道时什么都不下载，并用一行日志说明。
 
 ### Claude Code 和 Agent SDK 附加组件
 

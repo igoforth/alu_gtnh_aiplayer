@@ -70,6 +70,7 @@ The data directory is the separate `brain/data/testserver/`, so memory, conversa
 | `AIPLAYER_PACKDATA` | Directory of the local packdata (quest book, item table, recipe book, etc.) (relative paths are relative to `brain/`) | `brain/packdata/` |
 | `AIPLAYER_ADDONS_DIR` | Where a packaged brain keeps the Agent SDK it fetches for Claude Code; an absolute path, which several brains may share (see "Claude Code and the Agent SDK add-on" below) | `addons/` in the data directory |
 | `AIPLAYER_CLAUDE_CODE_PATH` | A Claude Code executable to run in place of the one that comes with the Agent SDK | the Agent SDK's own |
+| `AIPLAYER_PACK_VERSION` | The GTNH version the server runs, such as `2.9.3`; the game server's mod sets it for the brains it starts. With it, a packdata directory that has no dataset gets the one pinned for that version by download (see "The dataset, downloaded by itself" below) | unset (nothing is downloaded) |
 | `AIPLAYER_SQUAD_DIR`, `AIPLAYER_SQUAD_ROLE` | The folder a squad shares and this bot's role in it (`leader` / `member`); see [docs/SQUAD.en.md](../docs/SQUAD.en.md) | empty (in no squad) |
 | `AIPLAYER_VIEW_CHROME` | Chrome/Chromium executable used for first-person reconstruction; only that mode needs it | Probes common install locations |
 | `AIPLAYER_VIEW_TIMEOUT_MS` | Total time limit for one first-person observation, positive integer milliseconds | `45000` |
@@ -117,6 +118,18 @@ When the packdata lives elsewhere, point to it with the environment variable `AI
 The bot's skin is set on the panel: "Settings → Player", the Skin field, takes the name of a premium Minecraft account. The brain asks Mojang for that account's signed skin, keeps a copy in its settings and gives it to the body (with `bot.profile`, and with every `bot.spawn`); if the bot is online it logs out and straight back in to show it. A server that also runs a skin mod of its own (our production server has PierceSkinRestorer: `skin <bot名> set <正版用户名>` (`<bot name>`, `<licensed account username>`) in the console) may put that mod's skin on it at login instead; how the two meet has not been tried, so use one of them.
 
 When the model API has to go through a proxy, add `NODE_USE_ENV_PROXY=1` before starting (Node's built-in fetch ignores `HTTP_PROXY` by default).
+
+### The dataset, downloaded by itself
+
+[gtnh-almanac](https://github.com/igoforth/gtnh-almanac) publishes the pack's data read from the running game as two SQLite databases for each GTNH version: `data.sqlite` (items, recipes, quests, guide, tooltips, structures) and `images.sqlite` (item icons and block textures). When the packdata directory has a `data.sqlite`, the brain reads everything from it and the files described above are not needed.
+
+A brain that knows the server's pack version (`AIPLAYER_PACK_VERSION`) and finds no dataset in its packdata directory fetches it before reading packdata:
+
+- **What and from where:** `gtnh-<version>.sqlite.zst` (about 40 MB, 155 MB as a database) and `gtnh-<version>.images.sqlite.zst` (about 50 MB, 105 MB) from the `data-<version>` release of gtnh-almanac on GitHub.
+- **Pinned:** `brain/almanac-data.json` names, for each pack version, the two URLs, their sha256 and the build; `tools/pin-almanac` regenerates it from the release notes, and `pnpm dist` ships it. A download is hashed as it arrives and decompressed (Node's built-in zstd) into a file beside the target, which is renamed into place only when the hash matches.
+- **Files you placed are yours:** a `data.sqlite` or `images.sqlite` that the brain did not fetch itself, or that changed since, is used as it is and never replaced; so is an export in files (`meta.json`, `quests.jsonl` …). That is also the offline way: decompress the two files with `zstd -d` and save them as `data.sqlite` and `images.sqlite`. `almanac.json` in the directory is the brain's note of what it fetched; a dataset it fetched is replaced when the pack version or the pin changes.
+- **Several brains, one directory:** one downloads and the others wait for it.
+- **The start waits** up to three minutes for the download and then goes on with what is there; a failed download is one `[packdata]` line that says why and how to place the files by hand, and the brain runs without the dataset, asking the server as before. A pack version that is not pinned, or none, downloads nothing and says so in one line.
 
 ### Claude Code and the Agent SDK add-on
 

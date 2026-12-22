@@ -28,6 +28,7 @@ import path from 'node:path'
 import { Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import zlib from 'node:zlib'
+import { DownloadError, download, lockOrDone, megabytes } from '../download.ts'
 import { errorText, isRecord } from '../util.ts'
 
 export interface AddonPackage {
@@ -70,12 +71,6 @@ const MARKER = 'installed.json'
 /** The executable is 160 MB packed and 320 MB unpacked; anything far beyond that is not what was pinned. */
 const MAX_TARBALL_BYTES = 1024 ** 3
 const MAX_UNPACKED_BYTES = 4 * 1024 ** 3
-/** How long the registry may take to answer, and how long a download may stand still. */
-const RESPONSE_TIMEOUT_MS = 60_000
-const STALL_TIMEOUT_MS = 60_000
-const LOCK_BEAT_MS = 2_000
-const LOCK_STALE_MS = 30_000
-const LOCK_POLL_MS = 250
 /** A work directory this old was left by a brain that died. */
 const ABANDONED_MS = 3_600_000
 
@@ -145,18 +140,6 @@ export function readAddons(file: string = ADDONS_FILE): Addons {
 /** The file name of a tarball, as the registry serves it and as a copy placed by hand is called. */
 export function tarballName(url: string): string {
   return decodeURIComponent(new URL(url).pathname.split('/').at(-1) ?? '')
-}
-
-function megabytes(bytes: number): string {
-  return `${(bytes / 1_048_576).toFixed(1)} MB`
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-function code(e: unknown): string {
-  return isRecord(e) && typeof e.code === 'string' ? e.code : ''
 }
 
 function integrityOf(hash: ReturnType<typeof createHash>): string {
@@ -344,60 +327,24 @@ export async function extractTarGz(archive: string, dest: string): Promise<{ fil
 
 // ---- getting the tarballs ----
 
-function describeFetchError(e: unknown): string {
-  if (e instanceof Error) {
-    const cause = (e as { cause?: unknown }).cause
-    const detail = isRecord(cause) ? [cause.code, cause.message].filter((v) => typeof v === 'string' && v !== '').join(' ') : ''
-    return detail ? `${e.message}: ${detail}` : e.message
-  }
-  return String(e)
-}
-
-/**
- * Downloads a tarball to a file, checking it against its pinned sha512 on the way. The built-in fetch goes through
- * the proxy in HTTPS_PROXY when NODE_USE_ENV_PROXY=1, as the model calls do.
- */
-export async function downloadTarball(pkg: AddonPackage, file: string, fetchFn: typeof fetch = fetch): Promise<number> {
-  const abort = new AbortController()
-  let why = ''
-  let timer: NodeJS.Timeout | undefined
-  const arm = (ms: number, what: string) => {
-    clearTimeout(timer)
-    timer = setTimeout(() => {
-      why = what
-      abort.abort()
-    }, ms)
-  }
+/** Downloads a tarball to a file, checking it against its pinned sha512 on the way. */
+export async function downloadTarball(pkg: AddonPackage, file: string, fetchFn?: typeof fetch): Promise<number> {
   const hash = createHash('sha512')
-  let size = 0
-  let out: fs.promises.FileHandle | undefined
+  const out = await fs.promises.open(file, 'w', 0o644)
+  let size: number
   try {
-    arm(RESPONSE_TIMEOUT_MS, `no answer within ${RESPONSE_TIMEOUT_MS / 1000} s`)
-    const res = await fetchFn(pkg.url, { signal: abort.signal, redirect: 'follow' })
-    if (res.status !== 200 || !res.body) {
-      await res.body?.cancel().catch(() => {})
-      throw new AddonError(`the server answered HTTP ${res.status}`)
-    }
-    const declared = Number(res.headers.get('content-length') ?? 0)
-    if (declared > MAX_TARBALL_BYTES) throw new AddonError(`it is ${megabytes(declared)}, more than the ${megabytes(MAX_TARBALL_BYTES)} allowed`)
-    out = await fs.promises.open(file, 'w', 0o644)
-    const reader = res.body.getReader()
-    for (;;) {
-      arm(STALL_TIMEOUT_MS, `the download stood still for ${STALL_TIMEOUT_MS / 1000} s`)
-      const { done, value } = await reader.read()
-      if (done) break
-      size += value.length
-      if (size > MAX_TARBALL_BYTES) throw new AddonError(`it is more than the ${megabytes(MAX_TARBALL_BYTES)} allowed`)
-      hash.update(value)
-      await out.write(value)
-    }
+    size = await download(pkg.url, {
+      fetch: fetchFn,
+      maxBytes: MAX_TARBALL_BYTES,
+      write: (chunk) => {
+        hash.update(chunk)
+        return out.write(chunk)
+      },
+    })
   } catch (e) {
-    abort.abort()
-    await out?.close().catch(() => {})
+    await out.close().catch(() => {})
     await fs.promises.rm(file, { force: true }).catch(() => {})
-    throw new DownloadFailure(`${pkg.url}: ${why || (e instanceof AddonError ? e.message : describeFetchError(e))}`, { cause: e })
-  } finally {
-    clearTimeout(timer)
+    throw e
   }
   await out.close()
   const actual = integrityOf(hash)
@@ -407,9 +354,6 @@ export async function downloadTarball(pkg: AddonPackage, file: string, fetchFn: 
   }
   return size
 }
-
-/** The download did not complete; an offline install is the way around it. */
-class DownloadFailure extends AddonError {}
 
 /** Checks a tarball that was placed by hand against its pinned sha512. */
 async function verifyTarball(pkg: AddonPackage, file: string): Promise<number> {
@@ -499,27 +443,6 @@ export function installedAgentSdk(target: AgentSdkTarget): InstalledAgentSdk | u
   return { dir, entry, executable, version: addon.version, platform }
 }
 
-/** Takes the lock file, or says that someone else holds it. A lock nobody has touched for a while is taken away first. */
-function tryLock(lock: string): boolean {
-  try {
-    fs.writeFileSync(lock, `${process.pid}\n`, { flag: 'wx' })
-    return true
-  } catch (e) {
-    if (code(e) !== 'EEXIST') throw e
-  }
-  try {
-    if (Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS) {
-      // Renamed away first, so that of several brains that see it stale only one removes it
-      const aside = `${lock}.${process.pid}-${randomBytes(4).toString('hex')}`
-      fs.renameSync(lock, aside)
-      fs.rmSync(aside, { force: true })
-    }
-  } catch {
-    // Gone or taken over meanwhile: the next try tells
-  }
-  return false
-}
-
 function removeAbandoned(dir: string, name: string): void {
   let entries: string[]
   try {
@@ -561,22 +484,13 @@ async function install(opts: EnsureOptions, platform: string, pinned: AddonPlatf
   }
 
   // Another brain may be installing: wait for its tree, or for the lock
-  for (;;) {
-    const there = installedAgentSdk(opts)
-    if (there) return there
-    let locked: boolean
-    try {
-      locked = tryLock(lock)
-    } catch (e) {
-      throw new AddonError(`cannot write to the add-on directory ${opts.dir}: ${errorText(e)}`, { cause: e })
-    }
-    if (locked) break
-    await sleep(LOCK_POLL_MS)
+  let held: Awaited<ReturnType<typeof lockOrDone<InstalledAgentSdk>>>
+  try {
+    held = await lockOrDone(lock, () => installedAgentSdk(opts))
+  } catch (e) {
+    throw new AddonError(`cannot write to the add-on directory ${opts.dir}: ${errorText(e)}`, { cause: e })
   }
-  const beat = setInterval(() => {
-    const now = new Date()
-    fs.utimes(lock, now, now, () => {})
-  }, LOCK_BEAT_MS)
+  if ('done' in held) return held.done
   const work = path.join(opts.dir, `.${name}.${process.pid}-${randomBytes(4).toString('hex')}.tmp`)
   try {
     const there = installedAgentSdk(opts)
@@ -599,7 +513,7 @@ async function install(opts: EnsureOptions, platform: string, pinned: AddonPlatf
       try {
         tarballs.push({ file, size: await downloadTarball(pkg, file, opts.fetch), downloaded: true })
       } catch (e) {
-        if (!(e instanceof DownloadFailure)) throw e
+        if (!(e instanceof DownloadError)) throw e
         throw new AddonError(`cannot download the Claude Agent SDK, which Claude Code needs: ${e.message}. ${offlineHelp(opts.dir, packages)}`, { cause: e })
       }
     }
@@ -661,9 +575,8 @@ async function install(opts: EnsureOptions, platform: string, pinned: AddonPlatf
     if (e instanceof AddonError) throw e
     throw new AddonError(`cannot install the Claude Agent SDK into ${opts.dir}: ${errorText(e)}`, { cause: e })
   } finally {
-    clearInterval(beat)
     await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {})
-    await fs.promises.rm(lock, { force: true }).catch(() => {})
+    await held.release()
   }
 }
 

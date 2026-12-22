@@ -2,6 +2,8 @@
 
 *English translation of [PACKDATA.md](PACKDATA.md). The Chinese original is authoritative when they differ.*
 
+> **The dataset now arrives by itself.** For GTNH 2.9.0–2.9.3 a brain that knows the server's pack version downloads gtnh-almanac's `data.sqlite` and `images.sqlite` into the packdata directory when it has none, and reads everything from them; see "The dataset, downloaded by itself" in [brain/README.en.md](../brain/README.en.md). Exporting, as described below, is only needed for other pack versions, or when you want your own export.
+
 Static data lives locally in the brain; only live state is asked of the server.
 
 The parts of the modpack that do not change as the game is played (quest book names, descriptions, prerequisites, requirements and rewards; item names; recipes) are complete in the client modpack, and they come with Chinese text.

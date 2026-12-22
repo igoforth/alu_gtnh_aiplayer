@@ -16,6 +16,8 @@ import { readZip, writeZip } from '../scripts/zip.ts'
 import type { ZipEntry } from '../scripts/zip.ts'
 import { loadResources } from '../src/i18n/index.ts'
 import { addonPlatform } from '../src/llm/addon.ts'
+import { readAlmanacManifest } from '../src/packdata/fetch.ts'
+import type { AlmanacManifest } from '../src/packdata/fetch.ts'
 import { DEVELOPMENT_VERSION, brainVersion } from '../src/version.ts'
 import { fakeRegistry, tarGz } from './fixture-addon.ts'
 import { tmpDir, waitFor } from './helpers.ts'
@@ -154,7 +156,7 @@ describe.skipIf(!available)('the packed brain', () => {
 
     assert.deepEqual(
       [...new Set(paths.map((p) => p.split('/')[0]!))].sort(),
-      ['LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES', 'VERSION', 'addons.json', 'locales', 'manuals', 'node_modules', 'package.json', 'panel', 'prompts', 'src', 'vendor'],
+      ['LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES', 'VERSION', 'addons.json', 'almanac-data.json', 'locales', 'manuals', 'node_modules', 'package.json', 'panel', 'prompts', 'src', 'vendor'],
     )
     for (const needed of ['src/main.ts', 'src/script/runner.mjs', 'src/planner/engine-worker.ts', 'prompts/eng/work.md', 'prompts/zho/work.md', 'manuals/production.md', 'manuals/production.en.md', 'locales/zho/agent/agent.po', 'panel/out/index.html', 'vendor/gtnh-planner/dist/highs.wasm', 'vendor/gtnh-planner/upstream/LICENSE']) {
       assert.ok(paths.includes(needed), needed)
@@ -241,6 +243,11 @@ describe.skipIf(!available)('the packed brain', () => {
     assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'addons.json'), 'utf8'))), ['claude-agent-sdk'])
     fs.writeFileSync(path.join(root, 'addons.json'), JSON.stringify(registry.addons(platform)))
     const addonsDir = path.join(tmp.dir, 'addons')
+    // Likewise the dataset: almanac-data.json names GitHub, and this brain is sent to a server that has no such file
+    const almanac = JSON.parse(fs.readFileSync(path.join(root, 'almanac-data.json'), 'utf8')) as AlmanacManifest
+    assert.deepEqual(almanac, readAlmanacManifest(path.join(BRAIN_ROOT, 'almanac-data.json')))
+    for (const kind of ['data', 'images'] as const) almanac.releases['2.9.3']![kind].url = `${registry.origin}/gtnh-2.9.3.${kind}.zst`
+    fs.writeFileSync(path.join(root, 'almanac-data.json'), JSON.stringify(almanac))
     const env = { ...process.env }
     delete env.NODE_USE_ENV_PROXY
     delete env.NODE_PATH
@@ -260,6 +267,7 @@ describe.skipIf(!available)('the packed brain', () => {
         // The catalogs are in the archive too: everything the model reads is then Chinese
         AIPLAYER_LANGUAGE: 'zho',
         AIPLAYER_PACKDATA: path.join(dataDir, 'no-packdata'),
+        AIPLAYER_PACK_VERSION: '2.9.3',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
@@ -287,6 +295,10 @@ describe.skipIf(!available)('the packed brain', () => {
     }, 30_000).catch((e) => assert.fail(`${e.message}${diag()}`))
     await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
     assert.equal(bridge.hellos[0]!.client, `brain/${manifest.version}`)
+    // The dataset for the pack version could not be had: said in one line, and the brain runs without
+    assert.match(out, /\[packdata\] Downloading the GTNH 2\.9\.3 dataset \(build 76dd66f4fdfa3348\) from 127\.0\.0\.1:\d+ into /)
+    assert.match(out, /\[packdata\] Cannot download the GTNH 2\.9\.3 dataset: http:\/\/127\.0\.0\.1:\d+\/gtnh-2\.9\.3\.data\.zst: the server answered HTTP 404\. The brain goes on with what is in /)
+    assert.deepEqual(fs.readdirSync(path.join(dataDir, 'no-packdata')), [])
 
     // 2. The panel: the page of the static export, and a script it loads
     const page = await fetch(`${started.origin}/`)
@@ -349,7 +361,7 @@ describe.skipIf(!available)('the packed brain', () => {
     assert.match(answer, /"ok":false/)
     assert.match(answer, /query\(\) of the SDK from the registry of this test/)
     assert.deepEqual(fs.readdirSync(addonsDir), [`claude-agent-sdk-9.8.7-${platform}`])
-    assert.equal(registry.requests.length, 2)
+    assert.equal(registry.requests.filter((url) => url.includes('claude-agent-sdk')).length, 2)
     assert.match(out, /\[addon\] downloading the Claude Agent SDK 9\.8\.7 for /)
     assert.match(out, /\[addon\] the Claude Agent SDK 9\.8\.7 for \S+ is ready in /)
     assert.equal(child.exitCode, null, `the brain is still running${diag()}`)

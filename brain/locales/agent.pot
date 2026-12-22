@@ -364,7 +364,7 @@ msgstr ""
 msgid "A record of how this base makes things: what the owner taught, and what you decided yourself. total_materials follows this record when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry."
 msgstr ""
 
-#: src/main.ts:322
+#: src/main.ts:327
 msgid "A reminder it set is due"
 msgstr ""
 
@@ -381,7 +381,7 @@ msgstr ""
 msgid "A trial write is already running on this line; wait for it to come back"
 msgstr ""
 
-#: src/main.ts:322
+#: src/main.ts:327
 msgid "A watcher it set triggered"
 msgstr ""
 
@@ -452,7 +452,7 @@ msgstr ""
 msgid "Below is the last thing it wrote before the error."
 msgstr ""
 
-#: src/main.ts:222
+#: src/main.ts:223
 msgid "Brain upgrade: from this start on, the brain has a talk line and a work line. The old conversation history and unfinished events go to the work line (the queued \"someone spoke\" events go to the talk line), and the talk line starts with an empty history; memory and manuals are shared by both lines and are still there."
 msgstr ""
 
@@ -502,7 +502,7 @@ msgid "Compacting history"
 msgstr ""
 
 #. Keep the placeholders: {{version}}
-#: src/main.ts:487
+#: src/main.ts:492
 msgid "Connected to the game server (mod {{version}})."
 msgstr ""
 
@@ -811,11 +811,11 @@ msgid "Left the game: the leader of the squad sent it out."
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/main.ts:508
+#: src/main.ts:513
 msgid "Lost the connection to the game server ({{error}}); reconnecting."
 msgstr ""
 
-#: src/main.ts:509
+#: src/main.ts:514
 msgid "Lost the connection to the game server; reconnecting."
 msgstr ""
 
@@ -1144,7 +1144,7 @@ msgstr ""
 msgid "The brain stopped or restarted before it finished."
 msgstr ""
 
-#: src/main.ts:522
+#: src/main.ts:527
 msgid "The bridge connection settings changed; reconnecting with the new settings."
 msgstr ""
 
@@ -1505,7 +1505,7 @@ msgid "Tried to bring {{bot}} online by itself ({{reason}}), but it failed: {{er
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{name}}
-#: src/main.ts:452
+#: src/main.ts:457
 msgid "Tried to bring {{name}} online, but it failed: {{error}}"
 msgstr ""
 
@@ -2605,17 +2605,17 @@ msgid "{{name}} spoke to you in the game chat. To answer them, use say (everyone
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/main.ts:450
+#: src/main.ts:455
 msgid "{{name}} was not online after connecting to the game, so it was brought online."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/main.ts:477
+#: src/main.ts:482
 msgid "{{name}} was taken offline (reason unknown). It stays offline until someone clicks \"Go online\" on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{reason}}
-#: src/main.ts:476
+#: src/main.ts:481
 msgid "{{name}} was taken offline ({{reason}}). It stays offline until someone clicks \"Go online\" on the panel."
 msgstr ""
 
