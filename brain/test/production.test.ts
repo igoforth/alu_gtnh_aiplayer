@@ -45,7 +45,7 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, loca
     manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(dir, 'manuals')),
     reminders: { add() { throw new Error('Planning must not create reminders.') } }, hooks: {}, now: Date.now,
   }
-  const run = (input: unknown) => runTool(ALL_TOOLS, ctx, 'production_plan', input, { maxResultChars: 3000 })
+  const run = (input: unknown) => runTool(ALL_TOOLS, ctx, 'planner', input, { maxResultChars: 3000 })
   return { dir, directory, engine, planner, packdata, ctx, calls, run }
 }
 
@@ -195,12 +195,12 @@ test('a helper sandbox program can construct and calculate native projects using
   const result = await runTool(ALL_TOOLS, s.ctx, 'run_program', {
     timeout: 30,
     code: `
-      const described = await tool('production_plan', {action: 'describe'});
+      const described = await tool('planner', {action: 'describe'});
       if (!described.ok) throw new Error(described.text);
       const plan = described.data.exampleProject;
-      const solved = await tool('production_plan', {action: 'solve', project: plan});
+      const solved = await tool('planner', {action: 'solve', project: plan});
       if (!solved.ok) throw new Error(solved.text);
-      const read = await tool('production_plan', {action: 'read', id: solved.data.id, section: 'goals'});
+      const read = await tool('planner', {action: 'read', id: solved.data.id, section: 'goals'});
       return {id: solved.data.id, status: solved.data.explanation.status, goals: read.data.items};
     `,
   })
@@ -636,4 +636,14 @@ test('a plan too large for a chat link is not sent', async (t) => {
   assert.equal(refused.isError, true)
   assert.match(refused.content, /Not shared: this plan takes \d+ characters as the planner's text and a chat link holds at most 28000\./)
   assert.deepEqual(sent, [])
+})
+
+test('the name it had before, production_plan, still runs for saved routines and notes', async () => {
+  const { programTools, libraryFor, TALK_TOOLS, QUERY_TOOLS } = await import('../src/tools/index.ts')
+  const callable = programTools(TALK_TOOLS)
+  const named = (name: string) => callable.find((tool) => tool.name === name)
+  assert.ok(named('planner'))
+  assert.equal(named('production_plan')?.run, named('planner')?.run)
+  assert.ok(QUERY_TOOLS.includes('production_plan') && QUERY_TOOLS.includes('planner'))
+  assert.deepEqual(libraryFor(TALK_TOOLS, { canSee: false, line: 'talk' }).filter((tool) => tool.name.includes('plan')).map((tool) => tool.name), ['planner'])
 })

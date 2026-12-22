@@ -382,11 +382,11 @@ msgstr "例程 {{id}} 停下时没能取消它的任务 {{task}}：{{error}}"
 msgid "Saturday"
 msgstr "周六"
 
-msgid "Saved production plans: {{count}}. Newest: {{names}}. production_plan list shows them all with ids, read opens one."
-msgstr "存好的产线方案：{{count}} 个。最新的：{{names}}。production_plan list 列出全部和 id，read 打开一个。"
+msgid "Saved production plans: {{count}}. Newest: {{names}}. planner list shows them all with ids, read opens one."
+msgstr "存好的产线方案：{{count}} 个。最新的：{{names}}。planner list 列出全部和 id，read 打开一个。"
 
-msgid "Saved production plans: {{count}}. production_plan list shows them all with ids, read opens one."
-msgstr "存好的产线方案：{{count}} 个。production_plan list 列出全部和 id，read 打开一个。"
+msgid "Saved production plans: {{count}}. planner list shows them all with ids, read opens one."
+msgstr "存好的产线方案：{{count}} 个。planner list 列出全部和 id，read 打开一个。"
 
 msgid "Send out a new one if you still need it."
 msgstr "要的话重新派一个。"

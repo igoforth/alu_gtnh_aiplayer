@@ -57,7 +57,7 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // the work line's core is now 2,450 characters, details stay in the manuals, and no whole manual goes into every
     // turn.
     // The talk line's says that a place a person has to find goes out as a map waypoint.
-    // Both → 2,550: the sentence on production_plan now says when to start from it and that a saved plan is read
+    // Both → 2,550: the sentence on planner now says when to start from it and that a saved plan is read
     // before a new one is solved (about 25 characters more on the talk line, 30 on the work line), now 2,542 and 2,533
     for (const line of ['talk', 'work'] as const) assert.ok(corePrompt(line, 'Alu').length <= 2550, `the ${line} core prompt is ${corePrompt(line, 'Alu').length} chars`)
     // Each limit went up by 300: there is the "Base methods" section (three lines when empty, about 130 characters),
@@ -66,9 +66,9 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // Work line 3,600 → 3,700: the table of manuals has another line for wear (putting things on the back, refueling,
     // pressing mod keys, flying, about 55 characters), now 3,640; the talk line has it too, 3,340
     // After the general self-check the work line is now 3,848; no separate hint was added for each incident.
-    // 3,900 → 4,000: a sentence that production lines are planned from production_plan's numbers (about 50
+    // 3,900 → 4,000: a sentence that production lines are planned from planner's numbers (about 50
     // characters; the talk line has it too), now 3,952
-    // That sentence now says when to start from production_plan (30 characters more), now 3,985
+    // That sentence now says when to start from planner (30 characters more), now 3,985
     assert.ok(work.length < 4000, `the work system prompt is ${work.length} chars`)
     // Talk line 3,200 → 3,300: the facts "only the owner sees what you write, on the panel", "speak in the game with
     // say and whisper" and "the work line doesn't see what you write either" were added (about 80 characters), now
@@ -77,8 +77,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // hand back wakes it (about 70 characters)
     // 3,400 → 3,700: a sentence on the & format codes that work in chat (to highlight important words, about 250
     // characters)
-    // 3,700 → 3,800: the sentence on production_plan (about 60 characters), now 3,758
-    // 3,950 → 3,980: that sentence says when to start from production_plan (22 characters more), now 3,961
+    // 3,700 → 3,800: the sentence on planner (about 60 characters), now 3,758
+    // 3,950 → 3,980: that sentence says when to start from planner (22 characters more), now 3,961
     assert.ok(talk.length < 3980, `the talk system prompt is ${talk.length} chars`)
   })
 

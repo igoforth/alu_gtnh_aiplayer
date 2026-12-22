@@ -33,7 +33,7 @@ Building the panel needs the dev dependencies, so the install is a plain `pnpm i
 
 ### Production line planning
 
-The library function `production_plan` accepts the upstream English `FactoryProject` and lets the model build the graph, solve, save, compare and read results on its own. Both lines and the lookup helper can call it; the panel's "Knowledge → Production lines (知识 → 产线规划)" only views and downloads, and does not start calculations or game tasks. Usage is in the [production manual](manuals/production.md).
+The library function `planner` accepts the upstream English `FactoryProject` and lets the model build the graph, solve, save, compare and read results on its own. Both lines and the lookup helper can call it; the panel's "Knowledge → Production lines (知识 → 产线规划)" only views and downloads, and does not start calculations or game tasks. Usage is in the [production manual](manuals/production.md).
 
 This module uses the calculation implementation of [GTNH Factory Flow](https://github.com/jackwrichards/gtnh-factory-flow) directly, and uses and draws on the machine catalog and rules of the same author's original [GTNH Planner](https://github.com/jackwrichards/gtnh-planner-mod); it uses HiGHS WASM. Pinned versions, changes, rebuild instructions and the MIT license are in [vendor/gtnh-planner](vendor/gtnh-planner/); project attribution is in the root [README](../README.md) and [NOTICE](../NOTICE). It is not a remote interface to the localized (Chinese) client.
 

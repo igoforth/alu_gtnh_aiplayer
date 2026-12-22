@@ -37,9 +37,9 @@ it('a real packaged-capable brain plans through a scripted HTTP model while the 
     c.bridge.token = ''; c.bridge.tokenFile = ''; c.providers = []
   })
   const program = `
-const contract = await tool('production_plan', {action:'reference',reference:'project',query:'interface FactoryProject'});
+const contract = await tool('planner', {action:'reference',reference:'project',query:'interface FactoryProject'});
 if (!contract.ok || !contract.data.total) throw new Error('Native contract not available: '+contract.text);
-const d = await tool('production_plan', {action:'describe'${ref !== undefined ? `,refs:[${ref}]` : ''}});
+const d = await tool('planner', {action:'describe'${ref !== undefined ? `,refs:[${ref}]` : ''}});
 if (!d.ok) throw new Error(d.text);
 let p = ${ref !== undefined ? 'd.data.projectTemplate' : 'd.data.exampleProject'};
 if (${ref !== undefined}) {
@@ -56,9 +56,9 @@ if (${ref !== undefined}) {
   p.edges.push({id:'out',source:n.id,target:'product',sourceHandle:handle('output',out),targetHandle:handle('input',out),resourceKind:out.kind,resourceId:out.id});
 }
 p.name='Brain process constructed this native plan';
-const first=await tool('production_plan',{action:'solve',project:p});
+const first=await tool('planner',{action:'solve',project:p});
 if (!first.ok) throw new Error(first.text);
-const saved=await tool('production_plan',{action:'read',id:first.data.id,section:'machines'});
+const saved=await tool('planner',{action:'read',id:first.data.id,section:'machines'});
 if (!saved.ok) throw new Error(saved.text);
 return {id:first.data.id,nativeContractFound:true,staticAnalysis:saved.data.summary.staticAnalysis,averageEuT:saved.data.summary.averageEuT,machines:saved.data.items};
 `
@@ -70,7 +70,7 @@ return {id:first.data.id,nativeContractFound:true,staticAnalysis:saved.data.summ
       for await (const chunk of req) chunks.push(Buffer.from(chunk))
       const body = JSON.parse(Buffer.concat(chunks).toString())
       calls++
-      indexVisible ||= body.tools.some((entry: { function?: { description?: string } }) => entry.function?.description?.includes('production_plan'))
+      indexVisible ||= body.tools.some((entry: { function?: { description?: string } }) => entry.function?.description?.includes('planner'))
       const result = body.messages.findLast((message: { role: string }) => message.role === 'tool')
       let message
       if (result) {

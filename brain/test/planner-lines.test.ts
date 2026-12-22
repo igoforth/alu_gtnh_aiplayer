@@ -14,13 +14,13 @@ import { chat, lineCalls, makeAgent, reply, told } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
 
 const PROGRAM = `
-const d = await tool('production_plan', {action:'describe'});
+const d = await tool('planner', {action:'describe'});
 if (!d.ok) throw new Error(d.text);
 const project = d.data.exampleProject;
 project.name = 'Native plan constructed inside the brain sandbox';
-const r = await tool('production_plan', {action:'solve', project});
+const r = await tool('planner', {action:'solve', project});
 if (!r.ok) throw new Error(r.text);
-const saved = await tool('production_plan', {action:'read', id:r.data.id, section:'energy'});
+const saved = await tool('planner', {action:'read', id:r.data.id, section:'energy'});
 if (!saved.ok) throw new Error(saved.text);
 return { id:r.data.id, averageEuT:saved.data.summary.averageEuT,
   buildPeakEuT:saved.data.summary.buildPeakEuT, staticAnalysis:saved.data.summary.staticAnalysis };
@@ -82,7 +82,7 @@ it('stopping a brain turn cancels its planner invocation and does not poison the
     await Promise.all([h.agent.stop(), planner.close()])
     tmp.cleanup()
   })
-  h.llm.enqueue(reply('', [{ name: 'production_plan', input: { action: 'solve', project: NATIVE_PROJECT_EXAMPLE } }]))
+  h.llm.enqueue(reply('', [{ name: 'planner', input: { action: 'solve', project: NATIVE_PROJECT_EXAMPLE } }]))
   h.agent.handleEvent(told('Calculate a production plan, without starting any world action.'))
   await waitFor('planner entered from the actual work line', () => observed.entered)
   assert.ok(observed.signal, 'the turn AbortSignal must reach the calculator')
@@ -94,7 +94,7 @@ it('stopping a brain turn cancels its planner invocation and does not poison the
   const canceled = await planner.list()
   assert.equal(canceled.total, 1)
   assert.equal((await planner.store.get(canceled.items[0]!.id)).error?.code, 'aborted')
-  const next = await lineCalls(h, 'work', 'production_plan', { action: 'solve', project: NATIVE_PROJECT_EXAMPLE })
+  const next = await lineCalls(h, 'work', 'planner', { action: 'solve', project: NATIVE_PROJECT_EXAMPLE })
   assert.equal(next.isError, false, next.content)
   assert.equal((await planner.list()).total, 2)
   assert.deepEqual(h.game.callsOf('task.start'), [])
@@ -134,7 +134,7 @@ it('"Current state" tells both lines how many production plans are saved and nam
   for (const [index, name] of names.entries()) await planner.store.save(savedPlan(index, name))
   await planner.store.save(savedPlan(20, 'newest but failed', 'failed'))
   const cut = `ore 830 Bs 'wide' [For you to handle] ${'x'.repeat(60)}`.slice(0, SAVED_PLAN_NAME_CHARS - 1)
-  const expected = `Saved production plans: 9. Newest: "${cut}…", "steel", "bronze", "ore 830 A", "ore 525 B", "ore 525 A". production_plan list shows them all with ids, read opens one.`
+  const expected = `Saved production plans: 9. Newest: "${cut}…", "steel", "bronze", "ore 830 A", "ore 525 B", "ore 525 A". planner list shows them all with ids, read opens one.`
   for (const line of ['talk', 'work'] as const) {
     const state = await stateOf(line)
     assert.ok(state.split('\n').includes(expected), state)
@@ -150,10 +150,10 @@ it('the saved plans line is empty without a planner, when the folder cannot be r
   assert.equal(await savedPlansLine({ summaries: () => never, latestSummaries: () => [] }, 5), '')
   assert.equal(
     await savedPlansLine({ summaries: () => never, latestSummaries: () => [summary('ore 525 A')] }, 5),
-    'Saved production plans: 1. Newest: "ore 525 A". production_plan list shows them all with ids, read opens one.',
+    'Saved production plans: 1. Newest: "ore 525 A". planner list shows them all with ids, read opens one.',
   )
   assert.equal(
     await savedPlansLine({ summaries: async () => [summary('')], latestSummaries: () => [] }),
-    'Saved production plans: 1. production_plan list shows them all with ids, read opens one.',
+    'Saved production plans: 1. planner list shows them all with ids, read opens one.',
   )
 })

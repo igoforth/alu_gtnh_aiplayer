@@ -10,14 +10,14 @@
 
 在小队里，保存的分析放在共享目录：`list` 和 `read` 能看到每个机器人的。
 
-需要规划“每秒生产多少、要几台机器、各路物品/流体流量和耗电多少”，或比较几种配置时看。用库函数 `production_plan`，两条线、查想子思维和 `run_program` 都能调。它保存的是大脑端的静态分析，不是游戏任务；构图、求解、查看和导出都不会放机器、拿材料、改基地做法或启动身体任务。无需客户端，不需要先让主人画图或导入文件。
+需要规划“每秒生产多少、要几台机器、各路物品/流体流量和耗电多少”，或比较几种配置时看。用库函数 `planner`，两条线、查想子思维和 `run_program` 都能调。它保存的是大脑端的静态分析，不是游戏任务；构图、求解、查看和导出都不会放机器、拿材料、改基地做法或启动身体任务。无需客户端，不需要先让主人画图或导入文件。
 
 # 从目标到方案
 
 1. 用 `find_recipes` 自己选配方和路线。这里不自动搜索整条最优路线。
-2. `production_plan {action:"describe", refs:[配方编号,…]}` 取得本地配方的原版英文数据、稳定来源签名、端口、机型选项和必要设置。省略 refs 则看能力说明和完整可计算的原生示例。
+2. `planner {action:"describe", refs:[配方编号,…]}` 取得本地配方的原版英文数据、稳定来源签名、端口、机型选项和必要设置。省略 refs 则看能力说明和完整可计算的原生示例。
 3. 用返回的 `data.projectTemplate` 起步，或自行构造原生 `FactoryProject`：配方放在 `recipes`，机器放在 `nodes`，原料来源/产物目标放在 `storages`，流量连线放在 `edges`。自己确定目标、原料供给上限、机器上限、共享机器和机型参数。模板没有替你连好所有原料和产物。
-4. `production_plan {action:"solve", project:原生对象}`。读摘要中的状态、未满足目标、shortfalls、外部输入假设、forced flows 和诊断，再看机器和流量详情。保存成功只说明分析记录落盘，不表示目标已满足，更不是现场已经有产能。
+4. `planner {action:"solve", project:原生对象}`。读摘要中的状态、未满足目标、shortfalls、外部输入假设、forced flows 和诊断，再看机器和流量详情。保存成功只说明分析记录落盘，不表示目标已满足，更不是现场已经有产能。
 5. 复制/修改图和约束，再 solve；可带 `parentId:旧记录ID`。每次得到新记录，旧图和旧结果保留，不能通过这个工具覆盖或修改旧方案。
 6. 给主人的解释用中文；内部计算继续用原版英文标识、字段和数据。确定方案后另查现场、库存、供电/供汽、管路与机器成型，再走已有材料/执行工具。静态预测不代替现场验收。
 
@@ -25,14 +25,14 @@
 
 ```js
 // 在 run_program 里；也可直接调库函数名字，不必写程序。
-const d = await tool('production_plan', {action: 'describe'});
+const d = await tool('planner', {action: 'describe'});
 const project = d.data.exampleProject;
 // 这是声明的算术示例，不是已验证的本服配方。换成自己查到的配方再用于实际规划。
-const first = await tool('production_plan', {action: 'solve', project});
+const first = await tool('planner', {action: 'solve', project});
 if (!first.ok) return first;
 const changed = JSON.parse(JSON.stringify(project));
 changed.storages.find(s => s.id === 'product').targetPerSecond = 2;
-const second = await tool('production_plan', {
+const second = await tool('planner', {
   action: 'solve', project: changed, parentId: first.data.id
 });
 return {
@@ -67,7 +67,7 @@ return {
 
 # 查原版英文参数
 
-不要根据例子猜复杂字段。`production_plan {action:"reference", reference:"project", query:"interface FactoryProject"}` 查原版计划、Recipe、FactoryNode、机型控制、fuelProfiles、storage 和报告类型；`reference:"solver"` 查原版配平结果与约束类型。它返回英文声明和原注释，外加本集成明确命名的类型，不翻译字段或枚举。
+不要根据例子猜复杂字段。`planner {action:"reference", reference:"project", query:"interface FactoryProject"}` 查原版计划、Recipe、FactoryNode、机型控制、fuelProfiles、storage 和报告类型；`reference:"solver"` 查原版配平结果与约束类型。它返回英文声明和原注释，外加本集成明确命名的类型，不翻译字段或枚举。
 
 先用 query 找类型/字段，记下 `data.items[].line`；再省略 query，用 `offset:line-1, limit:80` 读取周围定义。跟随 total/more/nextOffset 可读完整内容，不只提供最简单的示例。代码是类型参考，不是让你直接放进 JavaScript 沙箱执行的程序；原版字段还受 describe 中机型条件与本地运行限额检查。
 
@@ -96,13 +96,13 @@ return {
 - 概率产物是长期期望产量，短批次不会保证收齐。实际有限批次备料用 `total_materials` 等工具；产线计算与有限材料树互补。
 - `satisfied` 是在列出的静态假设下满足目标；`needs-external-supply` 还依赖外部供料；`requires-forced-flow` 表示求解器在机器端口补料或排料，检查 `forcedFlows` 并在图中补上来源或去向；`unmet/infeasible/unanchored/invalid/failed` 按摘要和诊断处理。求解 Promise 正常返回、原生 `solved:true`、保存了 ID，都不足以替代这些条件检查。
 - 本地 ref 是当前配方文件的行号。绑定记录保留完整配方签名和数据版本，再算时会核对；变更后重新 describe 更新绑定，或明确设置 allowStaleBindings 按旧快照假设算。原版/自写配方也能算，但标为 `declared-unverified`，不声称与本服匹配。
-- 超时、引擎忙、取消或错误：看错误码；没有报告就没有计算结论。减少图规模、改约束或合理增大时限后再算，得到的是另一条记录。run_program 也有自己的时限；长计算可直接调 production_plan，不要误把程序超时当引擎成功。
+- 超时、引擎忙、取消或错误：看错误码；没有报告就没有计算结论。减少图规模、改约束或合理增大时限后再算，得到的是另一条记录。run_program 也有自己的时限；长计算可直接调 planner，不要误把程序超时当引擎成功。
 
 给主人汇报：先说目标是否达到、还缺哪路持续输入或哪项约束；再给机器数量、稳态流量、耗电和主要假设；最后给你建议的下一步现场核查。中文名只作显示附注，原版计算身份保留。
 
 # 把方案分享给玩家
 
-`production_plan {action:"share", id}` 以你的名义把一份存好的分析发到聊天里。装了客户端 mod GTNH Planner 的玩家会看到“<你的名字> shared the plan [名称]”，点一下就在自己的 planner 里打开：卡片、卡片之间的连线、抽屉都在。其他玩家看到的是一张同名纸的链接。玩家想自己看这条产线、或者照着建的时候就分享；有没有人打开，看不出来。
+`planner {action:"share", id}` 以你的名义把一份存好的分析发到聊天里。装了客户端 mod GTNH Planner 的玩家会看到“<你的名字> shared the plan [名称]”，点一下就在自己的 planner 里打开：卡片、卡片之间的连线、抽屉都在。其他玩家看到的是一张同名纸的链接。玩家想自己看这条产线、或者照着建的时候就分享；有没有人打开，看不出来。
 
 - planner 会用游戏自己的配方把方案重新算一遍，所以玩家看到的数字是 planner 的。两边数字不一样时，说清哪些是你的。
 - `places` 指出每台机器放在哪：`{"<nodeId>":[{x,y,z,dim?,facing?}]}`，那张卡片的每台机器一个位置，facing 0 南、1 西、2 北、3 东。玩家会在那个位置看到这台机器的半透明虚影，多方块是整个结构立在那个位置上。虚影只是画面：玩家可以穿过去，什么也不会被建造。选你看过的位置（空地、放得下结构、玩家正在建的地方），每台机器各占一个位置。

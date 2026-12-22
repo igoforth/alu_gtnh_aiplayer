@@ -33,7 +33,7 @@ pnpm start                # 等于 node --disable-sigusr1 src/main.ts
 
 ### 产线规划
 
-库函数 `production_plan` 接受原版英文 `FactoryProject`，让模型自行构图、求解、保存、比较和读取结果。两条线和查想子思维均可调用；面板「知识 → 产线规划」只读查看与下载，不启动计算或游戏任务。用法见 [production 手册](manuals/production.md)。
+库函数 `planner` 接受原版英文 `FactoryProject`，让模型自行构图、求解、保存、比较和读取结果。两条线和查想子思维均可调用；面板「知识 → 产线规划」只读查看与下载，不启动计算或游戏任务。用法见 [production 手册](manuals/production.md)。
 
 此模块直接使用 [GTNH Factory Flow](https://github.com/jackwrichards/gtnh-factory-flow) 的计算实现，并使用、借鉴同作者原版 [GTNH Planner](https://github.com/jackwrichards/gtnh-planner-mod) 的机器目录和规则；采用 HiGHS WASM。固定版本、改动、重建方式及 MIT 许可在 [vendor/gtnh-planner](vendor/gtnh-planner/)，项目署名见根目录 [README](../README.zh-CN.md#产线规划与来源) 和 [NOTICE](../NOTICE)。不是汉化客户端的远程接口。
 

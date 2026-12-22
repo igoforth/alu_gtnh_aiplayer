@@ -10,14 +10,14 @@ Read this before planning a production line.
 
 In a squad the saved analyses are in the shared folder: `list` and `read` show every bot's.
 
-Read it when you need to plan "how much per second, how many machines, how much flow of each item/fluid and how much power", or compare several setups. Use the library function `production_plan`, which both lines, helpers and `run_program` can call. What it saves is a static analysis on the brain's side, not a game task; building the graph, solving, viewing and exporting never place machines, take materials, change base methods or start body tasks. It needs no client, and you don't have to ask the owner to draw a graph or import a file first.
+Read it when you need to plan "how much per second, how many machines, how much flow of each item/fluid and how much power", or compare several setups. Use the library function `planner`, which both lines, helpers and `run_program` can call. What it saves is a static analysis on the brain's side, not a game task; building the graph, solving, viewing and exporting never place machines, take materials, change base methods or start body tasks. It needs no client, and you don't have to ask the owner to draw a graph or import a file first.
 
 # From goal to plan
 
 1. Choose the recipes and route yourself with `find_recipes`. It doesn't search for the best overall route automatically.
-2. `production_plan {action:"describe", refs:[recipe numbers,…]}` gets the local recipes' original English data, stable source signatures, ports, machine options and required settings. Leave out refs to see the capability description and a complete native example that can be computed.
+2. `planner {action:"describe", refs:[recipe numbers,…]}` gets the local recipes' original English data, stable source signatures, ports, machine options and required settings. Leave out refs to see the capability description and a complete native example that can be computed.
 3. Start from the returned `data.projectTemplate`, or build a native `FactoryProject` yourself: recipes go in `recipes`, machines in `nodes`, raw-material sources/product targets in `storages`, and flow connections in `edges`. Decide the targets, raw-material supply limits, machine limits, shared machines and machine-type parameters yourself. The template hasn't connected every raw material and product for you.
-4. `production_plan {action:"solve", project:native object}`. Read the status, unmet targets, shortfalls, external input assumptions, forced flows and diagnostics in the summary, then look at the machine and flow details. Saving successfully only means the analysis record was written to disk, not that the targets are met, and still less that the capacity exists on site.
+4. `planner {action:"solve", project:native object}`. Read the status, unmet targets, shortfalls, external input assumptions, forced flows and diagnostics in the summary, then look at the machine and flow details. Saving successfully only means the analysis record was written to disk, not that the targets are met, and still less that the capacity exists on site.
 5. Copy/change the graph and constraints, then solve again; you can pass `parentId:old record ID`. Each time you get a new record, the old graph and old result are kept, and this tool can't overwrite or change an old plan.
 6. Explain things to the owner in English; keep using the original English identifiers, fields and data for the internal computation. Once a plan is settled, check the site, stock, power/steam supply, piping and whether machines are formed separately, then go on with the existing materials/execution tools. A static prediction doesn't replace checking on site.
 
@@ -25,14 +25,14 @@ Read it when you need to plan "how much per second, how many machines, how much 
 
 ```js
 // In run_program; you can also call the library function by name directly, without writing a program.
-const d = await tool('production_plan', {action: 'describe'});
+const d = await tool('planner', {action: 'describe'});
 const project = d.data.exampleProject;
 // This is a declared arithmetic example, not a recipe verified on this server. Swap in recipes you looked up before using it for real planning.
-const first = await tool('production_plan', {action: 'solve', project});
+const first = await tool('planner', {action: 'solve', project});
 if (!first.ok) return first;
 const changed = JSON.parse(JSON.stringify(project));
 changed.storages.find(s => s.id === 'product').targetPerSecond = 2;
-const second = await tool('production_plan', {
+const second = await tool('planner', {
   action: 'solve', project: changed, parentId: first.data.id
 });
 return {
@@ -67,7 +67,7 @@ Sections that can be read:
 
 # Looking up the original English parameters
 
-Don't guess complex fields from examples. `production_plan {action:"reference", reference:"project", query:"interface FactoryProject"}` looks up the original plan, Recipe, FactoryNode, machine-type controls, fuelProfiles, storage and report types; `reference:"solver"` looks up the original balancing result and constraint types. It returns the English declarations and original comments, plus the types this integration names explicitly, without translating fields or enums.
+Don't guess complex fields from examples. `planner {action:"reference", reference:"project", query:"interface FactoryProject"}` looks up the original plan, Recipe, FactoryNode, machine-type controls, fuelProfiles, storage and report types; `reference:"solver"` looks up the original balancing result and constraint types. It returns the English declarations and original comments, plus the types this integration names explicitly, without translating fields or enums.
 
 First find a type/field with query and note `data.items[].line`; then leave out query and read the definitions around it with `offset:line-1, limit:80`. Following total/more/nextOffset reads the complete content, not just the simplest example. The code is a type reference, not a program to put straight into the JavaScript sandbox and run; the original fields are also checked against the machine-type conditions in describe and the local running limits.
 
@@ -96,13 +96,13 @@ Keep to `FactoryProject schemaVersion:1`. Internally, don't invent a field proto
 - Chanced products are the long-run expected output, and short batches aren't guaranteed to collect all of it. To prepare materials for an actual finite batch, use tools such as `total_materials`; production-line computation and the finite material tree complement each other.
 - `satisfied` means the targets are met under the static assumptions listed; `needs-external-supply` still depends on external supply; `requires-forced-flow` means the solver is adding or discharging material at machine ports: check `forcedFlows` and add the sources or destinations to the graph; handle `unmet/infeasible/unanchored/invalid/failed` according to the summary and diagnostics. The solve Promise returning normally, a native `solved:true`, or a saved ID is never enough to replace checking these conditions.
 - A local ref is a line number in the current recipe file. A binding record keeps the complete recipe signature and data version, which are checked when computing again; after a change, describe again to update the bindings, or explicitly set allowStaleBindings to compute on the assumptions of the old snapshot. Original/self-written recipes can be computed too, but they are marked `declared-unverified` and make no claim to match this server.
-- Timeout, engine busy, cancelled or an error: look at the error code; no report means no computed conclusion. Reduce the size of the graph, change the constraints or reasonably raise the time limit, then compute again; what you get is another record. run_program also has its own time limit; for long computations call production_plan directly, and don't mistake a program timeout for the engine succeeding.
+- Timeout, engine busy, cancelled or an error: look at the error code; no report means no computed conclusion. Reduce the size of the graph, change the constraints or reasonably raise the time limit, then compute again; what you get is another record. run_program also has its own time limit; for long computations call planner directly, and don't mistake a program timeout for the engine succeeding.
 
 Reporting to the owner: first say whether the targets are reached and which continuous input or constraint is still missing; then give the machine counts, steady-state flows, power use and the main assumptions; finally, give the on-site checks you suggest as the next step. Display names are only notes for display; keep the original identities used in the computation.
 
 # Sharing a plan with players
 
-`production_plan {action:"share", id}` posts a saved analysis in chat as you. Players who run the GTNH Planner client mod see "<your name> shared the plan [name]" and open it in their planner with a click: the cards, the wires between them and the drawers. Other players see a link to a paper of that name. Share when a player wants to look at the line themselves or build from it; nothing shows whether anyone opened it.
+`planner {action:"share", id}` posts a saved analysis in chat as you. Players who run the GTNH Planner client mod see "<your name> shared the plan [name]" and open it in their planner with a click: the cards, the wires between them and the drawers. Other players see a link to a paper of that name. Share when a player wants to look at the line themselves or build from it; nothing shows whether anyone opened it.
 
 - The planner works the plan out again from the game's own recipes, so the numbers the player sees are the planner's. Say which numbers are yours when they differ.
 - `places` shows where each machine goes: `{"<nodeId>":[{x,y,z,dim?,facing?}]}`, one spot for each machine of that card, with facing 0 south, 1 west, 2 north, 3 east. The player then sees a see-through ghost of the machine on that spot, a multiblock as its whole structure standing on it. A ghost is only a picture: players walk through it and nothing is built. Choose spots you have looked at (free ground, room for the structure, where the player is building), and give each machine its own spot.

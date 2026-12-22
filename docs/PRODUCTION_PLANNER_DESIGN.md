@@ -61,7 +61,7 @@
 ### 工具、记录和手册（tool worker）
 
 `brain/src/tools/production.ts`、`brain/src/planner/store.ts`、`workspace.ts`、工具入口测试及manuals/production.md。
-- 一个库函数 `production_plan`，进入现有工具库索引，供两条线和查想子思维调用，不添一排专用常驻工具。
+- 一个库函数 `planner`，进入现有工具库索引，供两条线和查想子思维调用，不添一排专用常驻工具。
 - actions：`describe`（配方/机型/端口）、`reference`（分页查原版英文类型、字段与注释，不限于示例）、`solve`（所给计划）、`read`（保存的计划/结果，按section分页）、`list`、`export`（机器可读JSON）。默认describe需明确参数，solve不隐式施工。与adapter类型联调；不要自己再实现配平/机器数学。
 - 求解产生不可变分析记录（plan、resolved recipe snapshots、engine/source versions、report、时间、父记录可选）。同计划可按内容签名缓存；修改产生新记录，不覆盖旧结果。它是分析产物，不是向服务器发操作，helper只产生分析记录不改既有方案。
 - 原始JSON完整保存，给模型的文字按节点/流/诊断分页，明确total/more；不能用截断JSON丢掉最后的短缺/警告。最重要的未满足条件必须在摘要里。

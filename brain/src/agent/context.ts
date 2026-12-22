@@ -234,8 +234,8 @@ export async function savedPlansLine(store: Pick<PlannerStore, 'summaries' | 'la
       if (names.length === SAVED_PLAN_NAMES) break
     }
     const count = plans.length
-    if (names.length === 0) return _('Saved production plans: {{count}}. production_plan list shows them all with ids, read opens one.', { count })
-    return _('Saved production plans: {{count}}. Newest: {{names}}. production_plan list shows them all with ids, read opens one.', { count, names: names.map((name) => `"${name}"`).join(_(', ')) })
+    if (names.length === 0) return _('Saved production plans: {{count}}. planner list shows them all with ids, read opens one.', { count })
+    return _('Saved production plans: {{count}}. Newest: {{names}}. planner list shows them all with ids, read opens one.', { count, names: names.map((name) => `"${name}"`).join(_(', ')) })
   } catch {
     return ''
   } finally {

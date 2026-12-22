@@ -980,12 +980,12 @@ msgstr ""
 
 #. Keep the placeholders: {{count}} {{names}}
 #: src/agent/context.ts:238
-msgid "Saved production plans: {{count}}. Newest: {{names}}. production_plan list shows them all with ids, read opens one."
+msgid "Saved production plans: {{count}}. Newest: {{names}}. planner list shows them all with ids, read opens one."
 msgstr ""
 
 #. Keep the placeholders: {{count}}
 #: src/agent/context.ts:237
-msgid "Saved production plans: {{count}}. production_plan list shows them all with ids, read opens one."
+msgid "Saved production plans: {{count}}. planner list shows them all with ids, read opens one."
 msgstr ""
 
 #: src/agent/helpers.ts:220

@@ -10,7 +10,7 @@
 //      model knows about them from the index in run_program's description
 //      (a line each: name, main parameters, what is in data) and calls them in the programs it writes with await
 //      tool(name, args).
-//   3. Old names (LEGACY_TOOLS): the former names of tools that were merged. Neither sent nor listed in the index;
+//   3. Old names (LEGACY_TOOLS): the former names of tools that were merged or renamed. Neither sent nor listed in the index;
 //      they only keep saved routines, notes and manuals it wrote itself working.
 //
 // Not being in the list doesn't mean it can't be called: runTool looks a name up in all three layers, so when the
@@ -39,7 +39,7 @@ import { buildBlueprint, checkBlueprint, listBlueprints, readBlueprint } from '.
 import { say, whisper } from './chat.ts'
 import { craftItem, findInStorage, findItem, findMachines, findRecipes, findUses, processItems } from './crafting.ts'
 import { totalMaterials } from './materials.ts'
-import { productionPlan } from './production.ts'
+import { productionPlan, productionPlanOldName } from './production.ts'
 import { deleteDraft, listDesigns, listDrafts, listImages, publishDraft, routineStatus, runProgramTool, startRoutine, stopRoutine, viewDraft } from './design.ts'
 import { reportProblem } from './feedback.ts'
 import { clip, dataWithLocalNames } from './format.ts'
@@ -314,7 +314,7 @@ export const LIBRARY_TOOLS: readonly Tool[] = [
  * Neither sent to the model nor listed in the library index; they run as usual from programs and when the model calls
  * them directly, so that saved routines and notes keep working.
  */
-export const LEGACY_TOOLS: readonly Tool[] = [listBlueprints, listDrafts, listImages, setHome, listHomes, joinTeam]
+export const LEGACY_TOOLS: readonly Tool[] = [listBlueprints, listDrafts, listImages, setHome, listHomes, joinTeam, productionPlanOldName]
 
 /**
  * Everything that can be called by name: the model's tools plus library functions and old names. tool() in programs
@@ -362,6 +362,7 @@ export const QUERY_TOOLS: readonly string[] = [
   'list_drafts',
   'list_images',
   'list_homes',
+  'production_plan',
 ]
 
 /**

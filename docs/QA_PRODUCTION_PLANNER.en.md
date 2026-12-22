@@ -6,7 +6,7 @@
 
 ## What was delivered
 
-- A `production_plan` library function, callable by both lines, the research helpers and sandbox programs. The model gets upstream Recipe / Node / machine type configuration from local recipes, builds and modifies the upstream English FactoryProject itself, then computes, saves and compares; the owner doesn't have to draw a diagram first.
+- A `planner` library function, callable by both lines, the research helpers and sandbox programs. The model gets upstream Recipe / Node / machine type configuration from local recipes, builds and modifies the upstream English FactoryProject itself, then computes, saves and compares; the owner doesn't have to draw a diagram first.
 - `describe / reference / solve / read / list / export`. reference looks up the complete English declarations and comments by type or field, rather than giving only a simple example; the original graph and results don't go through Chinese item-name localization or deletion of unknown fields.
 - The upstream TypeScript machine math and balancer, plus HiGHS WASM, run in a brain-side worker, with no dependence on the client, a JVM, web accounts or online downloads. Input / graph size / actual LP matrix have budgets, and cancellation, busy, timeout, missing assets and failure are all clearly distinguished.
 - Upstream totals, actual average power use, integer-machine full-speed power/steam demand, targets, shortages, forced supply/discharge, external supply and one-time setup conditions are recorded separately. Calculation results can't pass themselves off as sufficient inventory or a factory already running.

@@ -14,7 +14,7 @@ it('helpers can discover and page the full original English contracts, not only 
   const planner = new PlannerWorkspace({ directory, engine })
   t.onTestFinished(async () => { await planner.close(); tmp.cleanup() })
   const ctx = { helper: 'h1', planner } as ToolContext
-  const call = (input: unknown) => runTool(ALL_TOOLS, ctx, 'production_plan', input)
+  const call = (input: unknown) => runTool(ALL_TOOLS, ctx, 'planner', input)
   const described = await call({ action: 'describe' })
   assert.match(described.content, /action:"reference"/)
   const found = await call({ action: 'reference', reference: 'project', query: 'export interface FactoryProject' })

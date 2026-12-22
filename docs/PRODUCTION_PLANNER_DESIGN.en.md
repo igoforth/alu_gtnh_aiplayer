@@ -63,7 +63,7 @@ The user has authorized completing the design, self-review, implementation and t
 ### Tools, records and manual (tool worker)
 
 `brain/src/tools/production.ts`, `brain/src/planner/store.ts`, `workspace.ts`, tool entry tests, and manuals/production.md.
-- One library function, `production_plan`, added to the existing tool library index, callable by both lines and by the research helpers, rather than adding a row of dedicated always-on tools.
+- One library function, `planner`, added to the existing tool library index, callable by both lines and by the research helpers, rather than adding a row of dedicated always-on tools.
 - actions: `describe` (recipes/machine types/ports), `reference` (paged lookup of upstream English types, fields and comments, not limited to the examples), `solve` (a given plan), `read` (saved plans/results, paged by section), `list`, `export` (machine-readable JSON). By default describe requires explicit arguments, and solve never implicitly builds. Integrate with the adapter types; don't implement balancing or machine math again yourself.
 - A solve produces an immutable analysis record (plan, resolved recipe snapshots, engine/source versions, report, time, optional parent record). The same plan can be cached by content signature; a modification produces a new record and does not overwrite old results. It is an analysis artifact, not an operation sent to the server; helpers only produce analysis records and don't change existing plans.
 - The raw JSON is saved in full; the text given to the model is paged by node/flow/diagnostic, with explicit total/more. Truncating the JSON must not drop the final shortages/warnings. The most important unmet conditions must be in the summary.
