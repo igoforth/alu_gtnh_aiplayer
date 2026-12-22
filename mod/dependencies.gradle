@@ -42,4 +42,9 @@ dependencies {
     compileOnly("com.github.GTNewHorizons:Applied-Energistics-2-Unofficial:rv3-beta-1095-GTNH:dev") { transitive = false }
     // Its part interfaces extend types of GTNHLib, so the compiler needs those too.
     compileOnly("com.github.GTNewHorizons:GTNHLib:0.11.54:dev") { transitive = false }
+
+    // Unit tests only (src/test); nothing of it reaches the jar.
+    testImplementation(platform("org.junit:junit-bom:5.14.5"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
