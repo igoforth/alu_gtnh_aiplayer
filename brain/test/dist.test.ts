@@ -15,7 +15,9 @@ import type { Addons, Manifest } from '../scripts/dist.ts'
 import { readZip, writeZip } from '../scripts/zip.ts'
 import type { ZipEntry } from '../scripts/zip.ts'
 import { loadResources } from '../src/i18n/index.ts'
+import { addonPlatform } from '../src/llm/addon.ts'
 import { DEVELOPMENT_VERSION, brainVersion } from '../src/version.ts'
+import { fakeRegistry, tarGz } from './fixture-addon.ts'
 import { tmpDir, waitFor } from './helpers.ts'
 import { MockBridge } from './mock-bridge.ts'
 import { MockLlm, talkRelay } from './mock-llm.ts'
@@ -195,7 +197,7 @@ describe.skipIf(!available)('the packed brain', () => {
     await assert.rejects(buildDist({ version: 'two words' }), /not a usable version/)
   })
 
-  it('unpacked somewhere else and started with nothing but Node: it connects to the body, serves the panel, reads a manual in the language set, and solves a production plan from a program (the sandbox and the planner both find their files); a Claude Code provider says that the Agent SDK is missing', async (t) => {
+  it('unpacked somewhere else and started with nothing but Node: it connects to the body, serves the panel, reads a manual in the language set, and solves a production plan from a program (the sandbox and the planner both find their files); a Claude Code provider fetches the Agent SDK as an add-on', async (t) => {
     const { manifest, entries } = await dist()
     const tmp = tmpDir('aiplayer-dist-')
     const root = path.join(tmp.dir, 'brain')
@@ -228,6 +230,17 @@ describe.skipIf(!available)('the packed brain', () => {
       }),
       { mode: 0o600 },
     )
+    // The registry addons.json names is the real one; this brain is given one of this test's instead
+    const platform = addonPlatform()
+    const registry = await fakeRegistry(platform, {
+      sdk: tarGz([
+        { name: 'package/package.json', data: JSON.stringify({ name: AGENT_SDK, type: 'module', main: 'sdk.mjs' }) },
+        { name: 'package/sdk.mjs', data: "export function query() { throw new Error('query() of the SDK from the registry of this test') }\n" },
+      ]),
+    })
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'addons.json'), 'utf8'))), ['claude-agent-sdk'])
+    fs.writeFileSync(path.join(root, 'addons.json'), JSON.stringify(registry.addons(platform)))
+    const addonsDir = path.join(tmp.dir, 'addons')
     const env = { ...process.env }
     delete env.NODE_USE_ENV_PROXY
     delete env.NODE_PATH
@@ -238,6 +251,7 @@ describe.skipIf(!available)('the packed brain', () => {
       env: {
         ...env,
         AIPLAYER_DATA_DIR: dataDir,
+        AIPLAYER_ADDONS_DIR: addonsDir,
         AIPLAYER_PANEL_HOST: '127.0.0.1',
         AIPLAYER_PANEL_PORT: '0',
         AIPLAYER_BRIDGE_HOST: '127.0.0.1',
@@ -256,6 +270,7 @@ describe.skipIf(!available)('the packed brain', () => {
     t.onTestFinished(async () => {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
       await exited
+      await registry.stop()
       await bridge.stop()
       await llm.stop()
       await talk.stop()
@@ -318,8 +333,9 @@ describe.skipIf(!available)('the packed brain', () => {
     assert.match(seen(2), /staticAnalysis\\*":true/)
 
     // 4. Claude Code needs the Agent SDK, which the archive leaves out: the brain runs without it, and using that
-    //    provider says what is missing
+    //    provider fetches it by addons.json (here from a registry on this machine) and starts it
     assert.equal(fs.existsSync(path.join(root, 'node_modules', '@anthropic-ai')), false)
+    assert.equal(fs.existsSync(addonsDir), false, 'nothing is fetched before Claude Code is used')
     const login = await fetch(`${started.origin}/api/login`, { method: 'POST', headers: { origin: started.origin, 'content-type': 'application/json' }, body: JSON.stringify({ password: started.password }) })
     assert.equal(login.status, 200)
     const cookie = login.headers.getSetCookie()[0]!.split(';')[0]!
@@ -331,7 +347,11 @@ describe.skipIf(!available)('the packed brain', () => {
     const answer = JSON.stringify(await tested.json())
     assert.equal(tested.status, 200, answer)
     assert.match(answer, /"ok":false/)
-    assert.match(answer, /the Claude Agent SDK \(@anthropic-ai\/claude-agent-sdk\) could not be loaded, so Claude Code cannot be used/)
+    assert.match(answer, /query\(\) of the SDK from the registry of this test/)
+    assert.deepEqual(fs.readdirSync(addonsDir), [`claude-agent-sdk-9.8.7-${platform}`])
+    assert.equal(registry.requests.length, 2)
+    assert.match(out, /\[addon\] downloading the Claude Agent SDK 9\.8\.7 for /)
+    assert.match(out, /\[addon\] the Claude Agent SDK 9\.8\.7 for \S+ is ready in /)
     assert.equal(child.exitCode, null, `the brain is still running${diag()}`)
 
     // 5. It stops when told to

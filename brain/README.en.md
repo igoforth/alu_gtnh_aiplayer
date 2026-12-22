@@ -68,6 +68,8 @@ The data directory is the separate `brain/data/testserver/`, so memory, conversa
 | `AIPLAYER_BRIDGE_TOKEN` | Bridge password given directly (takes precedence over the file) | – |
 | `AIPLAYER_MANAGED` | `1` when the game server's mod starts the brain as its child: the bridge password is then read from one line on standard input, `{"token":"…"}`, and takes precedence over both entries above; the brain shuts down when standard input ends, and exits with code 78 when that line is missing or wrong | unset |
 | `AIPLAYER_PACKDATA` | Directory of the local packdata (quest book, item table, recipe book, etc.) (relative paths are relative to `brain/`) | `brain/packdata/` |
+| `AIPLAYER_ADDONS_DIR` | Where a packaged brain keeps the Agent SDK it fetches for Claude Code; an absolute path, which several brains may share (see "Claude Code and the Agent SDK add-on" below) | `addons/` in the data directory |
+| `AIPLAYER_CLAUDE_CODE_PATH` | A Claude Code executable to run in place of the one that comes with the Agent SDK | the Agent SDK's own |
 | `AIPLAYER_SQUAD_DIR`, `AIPLAYER_SQUAD_ROLE` | The folder a squad shares and this bot's role in it (`leader` / `member`); see [docs/SQUAD.en.md](../docs/SQUAD.en.md) | empty (in no squad) |
 | `AIPLAYER_VIEW_CHROME` | Chrome/Chromium executable used for first-person reconstruction; only that mode needs it | Probes common install locations |
 | `AIPLAYER_VIEW_TIMEOUT_MS` | Total time limit for one first-person observation, positive integer milliseconds | `45000` |
@@ -115,6 +117,19 @@ When the packdata lives elsewhere, point to it with the environment variable `AI
 The bot's skin is set on the panel: "Settings → Player", the Skin field, takes the name of a premium Minecraft account. The brain asks Mojang for that account's signed skin, keeps a copy in its settings and gives it to the body (with `bot.profile`, and with every `bot.spawn`); if the bot is online it logs out and straight back in to show it. A server that also runs a skin mod of its own (our production server has PierceSkinRestorer: `skin <bot名> set <正版用户名>` (`<bot name>`, `<licensed account username>`) in the console) may put that mod's skin on it at login instead; how the two meet has not been tried, so use one of them.
 
 When the model API has to go through a proxy, add `NODE_USE_ENV_PROXY=1` before starting (Node's built-in fetch ignores `HTTP_PROXY` by default).
+
+### Claude Code and the Agent SDK add-on
+
+The "Claude Code" model kind (the Claude subscription, no API key) runs through Anthropic's Agent SDK, which wraps the Claude Code executable. A working tree has it in `node_modules` after `pnpm install` and uses that. A packaged brain (`pnpm dist`) does not carry it, because its licence does not allow passing it on, and fetches it itself the first time a Claude Code model is set up or used:
+
+- **What:** two tarballs from `registry.npmjs.org`, `@anthropic-ai/claude-agent-sdk` (1.6 MB) and the package with the executable for this machine, such as `@anthropic-ai/claude-agent-sdk-linux-x64` (about 160 MB, 320 MB unpacked). Linux (glibc and musl), macOS and Windows on x64 and arm64 have one; elsewhere Claude Code cannot be used.
+- **Pinned:** `addons.json` at the packaged brain's root names the exact version, the two URLs and their sha512, taken from `pnpm-lock.yaml` when it was packed. A file that does not match is not unpacked and the error names it.
+- **Where:** `AIPLAYER_ADDONS_DIR` (an absolute path; several brains may share it, one downloads and the others wait), else `addons/` in the data directory. The tree is `claude-agent-sdk-<version>-<platform>/`; it is built aside and renamed into place whole, and each start checks it against `addons.json` (its `installed.json` and the sizes of the two files that are run) without hashing it again. Delete the directory to have it fetched again.
+- **Offline:** download the two files named in the error message (or in `addons.json`) on another machine and put them into the add-on directory under their own names, e.g. `claude-agent-sdk-0.3.353.tgz` and `claude-agent-sdk-linux-x64-0.3.353.tgz`. They are checked the same way, used in place of a download, and left where they are.
+- **Proxy:** the download goes the way the model calls go, so `NODE_USE_ENV_PROXY=1` with `HTTPS_PROXY` applies.
+- `AIPLAYER_CLAUDE_CODE_PATH` still names another Claude Code executable to run in place of the fetched one.
+
+The brain logs one `[addon]` line when the download starts and one when the add-on is ready. Until then calls to a Claude Code model wait; when it fails, the model's error says why and what to do, and the next call tries again.
 
 ### Look at the panel first, without a game or a real model
 

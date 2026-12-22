@@ -607,6 +607,8 @@ async function turnDone(session: Session): Promise<boolean> {
 
 function createClaudeCodeClient(config: ProviderConfig, deps: AdapterDeps): LlmClient {
   const loadQuery = async (): Promise<QueryFn> => deps.claudeQuery ?? sdkQuery()
+  // A packaged brain downloads the SDK once: start now, so the first call waits less. A failure is reported by that call.
+  if (!deps.claudeQuery) void sdkQuery().catch(() => {})
   /** Sessions waiting for the brain to bring tool results. */
   const waiting: Session[] = []
 

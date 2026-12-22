@@ -68,6 +68,8 @@ pnpm dev:testserver
 | `AIPLAYER_BRIDGE_TOKEN` | 直接给 bridge 口令（优先于文件） | – |
 | `AIPLAYER_MANAGED` | 由游戏服务器的 mod 把大脑当子进程启动时为 `1`：这时 bridge 口令从标准输入的一行 `{"token":"…"}` 读取，优先于上面两项；标准输入一结束大脑就正常关闭，这一行没有或不对时以退出码 78 退出 | 不设 |
 | `AIPLAYER_PACKDATA` | 本地资料（任务书、物品表、配方册等）的目录（相对路径相对 `brain/`） | `brain/packdata/` |
+| `AIPLAYER_ADDONS_DIR` | 打包好的大脑把为 Claude Code 取来的 Agent SDK 放在哪；绝对路径，几个大脑可以共用（见下面“Claude Code 和 Agent SDK 附加组件”） | 数据目录下的 `addons/` |
+| `AIPLAYER_CLAUDE_CODE_PATH` | 另外指定一个 Claude Code 可执行文件，代替 Agent SDK 自带的 | Agent SDK 自带的 |
 | `AIPLAYER_SQUAD_DIR`、`AIPLAYER_SQUAD_ROLE` | 小队共用的文件夹和这个 bot 的角色（`leader` / `member`），见 [docs/SQUAD.md](../docs/SQUAD.md) | 空（不在小队里） |
 | `AIPLAYER_VIEW_CHROME` | 第一人称重建使用的Chrome/Chromium可执行文件；仅该模式需要 | 探测常见安装位置 |
 | `AIPLAYER_VIEW_TIMEOUT_MS` | 一次第一人称观察的总时限，正整数毫秒 | `45000` |
@@ -111,6 +113,19 @@ tools/make-packdata.py textures --client <客户端包.zip> --jar <原版 minecr
 bot 的皮肤在面板上设：“设置 → 玩家”的“皮肤”一栏填一个 Minecraft 正版账号的名字。大脑向 Mojang 要这个账号签过名的皮肤，在设置里存一份，交给身体（用 `bot.profile`，每次 `bot.spawn` 也带着）；它在线的话会下线再立刻上线，好让大家看到。服务器上另外装了皮肤 mod 的（我们的正式服装了 PierceSkinRestorer：控制台执行 `skin <bot名> set <正版用户名>`），那个 mod 可能在它上线时换上自己的皮肤；两样碰在一起会怎样还没试过，二选一。
 
 模型接口要走代理时，启动前加 `NODE_USE_ENV_PROXY=1`（Node 内置的 fetch 默认不看 `HTTP_PROXY`）。
+
+### Claude Code 和 Agent SDK 附加组件
+
+“Claude Code”这种模型接口（用 Claude 订阅，不用 API key）要通过 Anthropic 的 Agent SDK，它里面包着 Claude Code 的可执行文件。在源码目录里 `pnpm install` 之后它就在 `node_modules` 里，直接用。打包好的大脑（`pnpm dist`）不带它，因为它的许可不允许我们转发；头一次配置或使用 Claude Code 模型时，大脑自己去取：
+
+- **取什么：** `registry.npmjs.org` 上的两个压缩包，`@anthropic-ai/claude-agent-sdk`（1.6 MB）和这台机器对应的可执行文件包，比如 `@anthropic-ai/claude-agent-sdk-linux-x64`（约 160 MB，解开后 320 MB）。Linux（glibc 和 musl）、macOS、Windows 的 x64 和 arm64 都有；别的平台用不了 Claude Code。
+- **怎么钉住：** 打包好的大脑根目录下的 `addons.json` 写明确切的版本、两个地址和各自的 sha512，是打包时从 `pnpm-lock.yaml` 里取的。对不上的文件不会解开，报错里会说是哪个文件。
+- **放在哪：** `AIPLAYER_ADDONS_DIR`（绝对路径；几个大脑可以共用，一个下载，其余的等着），没设就是数据目录下的 `addons/`。目录树叫 `claude-agent-sdk-<版本>-<平台>/`；先在旁边建好，再整个改名到位，每次启动拿它跟 `addons.json` 对一遍（它的 `installed.json`，以及要运行的两个文件的大小），不再重新算哈希。删掉这个目录就会重新取。
+- **离线：** 在别的机器上把报错信息里（或 `addons.json` 里）写的两个文件下载下来，原名放进附加组件目录，比如 `claude-agent-sdk-0.3.353.tgz` 和 `claude-agent-sdk-linux-x64-0.3.353.tgz`。它们同样要校验，校验过就不再下载，文件留在原处。
+- **代理：** 下载跟模型请求走同一条路，所以 `NODE_USE_ENV_PROXY=1` 加 `HTTPS_PROXY` 同样管用。
+- `AIPLAYER_CLAUDE_CODE_PATH` 照旧可以另外指定一个 Claude Code 可执行文件，代替取来的那个。
+
+开始下载时大脑记一行 `[addon]` 日志，装好时再记一行。在这之前对 Claude Code 模型的请求会等着；失败的话，模型的报错里会说原因和该怎么办，下一次请求会再试。
 
 ### 不连游戏、不用真模型，先看看面板
 

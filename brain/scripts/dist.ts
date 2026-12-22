@@ -21,6 +21,7 @@ import { parseArgs } from 'node:util'
 import { rolldown } from 'rolldown'
 import { comparePaths, writeZip } from './zip.ts'
 import type { ZipEntry } from './zip.ts'
+import type { AddonPackage, AddonPlatform, Addons } from '../src/llm/addon.ts'
 
 const BRAIN_ROOT = path.resolve(import.meta.dirname, '..')
 const REPO_ROOT = path.resolve(BRAIN_ROOT, '..')
@@ -59,29 +60,7 @@ const NPM_REGISTRY = 'https://registry.npmjs.org'
 /** What the panel's static export has bundled in, for the notices. */
 const PANEL_BUNDLED = ['next', 'react', 'react-dom', 'i18next', 'react-i18next']
 
-export interface AddonPackage {
-  name: string
-  /** The package's tarball on the npm registry. */
-  url: string
-  /** Subresource-integrity form, as in pnpm-lock.yaml: `sha512-<base64>`. */
-  integrity: string
-}
-
-export interface AddonPlatform extends AddonPackage {
-  os: string
-  cpu: string
-  /** Only where the lockfile tells glibc and musl builds apart. */
-  libc?: string
-}
-
-export interface Addons {
-  'claude-agent-sdk': {
-    version: string
-    sdk: AddonPackage
-    /** By the suffix of the package's name, the way the SDK names its platforms: `linux-x64`, `linux-x64-musl`, `win32-arm64`. */
-    platforms: Record<string, AddonPlatform>
-  }
-}
+export type { AddonPackage, AddonPlatform, Addons } from '../src/llm/addon.ts'
 
 export interface Manifest {
   version: string
