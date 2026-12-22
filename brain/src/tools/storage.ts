@@ -185,7 +185,7 @@ export const listDrawers: Tool = {
   async run(ctx, i: { x: number; y: number; z: number; below?: number; page?: number }): Promise<ToolResult | string> {
     const page = i.page ?? 1
     const offset = (page - 1) * DRAWER_SLOTS_PER_PAGE
-    const res = await ctx.bridge.worldDrawers({ x: i.x, y: i.y, z: i.z, ...(i.below !== undefined ? { below: i.below } : {}), offset, limit: DRAWER_SLOTS_PER_PAGE })
+    const res = await ctx.bridge.worldDrawers({ bot: ctx.botName, x: i.x, y: i.y, z: i.z, ...(i.below !== undefined ? { below: i.below } : {}), offset, limit: DRAWER_SLOTS_PER_PAGE })
     const slots = res.slots ?? []
     const total = res.total ?? offset + slots.length
     const where = res.controller ? `The drawer controller at ${formatPos(res.controller)} manages ${res.drawers ?? '?'} drawer block(s)` : `The drawers at ${formatPos(i)}`

@@ -442,6 +442,20 @@ describe('observing', () => {
     assert.equal(chest.content, '(-51,99,-87): minecraft:chest/3 "Chest" [solid, tileEntity, inventory] hardness 2.5')
   })
 
+  it('What is asked about a place is asked in the dimension the bot is in', async (t) => {
+    const s = setup(t)
+    s.game.handlers['world.block'] = (p) => ({ x: p.x, y: p.y, z: p.z, loaded: false })
+    s.game.handlers['world.scan'] = () => ({ heights: [[64]] })
+    s.game.handlers['world.drawers'] = () => ({ slots: [] })
+    await s.run('inspect_block', { x: 25, y: 64, z: -84 })
+    await s.run('inspect_block', { x: 25, y: 64, z: -84, detail: true })
+    await s.run('scan_area', { x1: 0, z1: 0, x2: 0, z2: 0 })
+    await s.run('list_drawers', { x: 1, y: 64, z: 1 })
+    const asked = ['world.block', 'world.scan', 'world.drawers'].flatMap((m) => s.game.callsOf(m))
+    assert.equal(asked.length, 4)
+    for (const p of asked) assert.equal(p.bot, 'Alu')
+  })
+
   it('probe_block: a block inside spawn protection is reported truthfully as not allowed by the server even when a tool could dig it: what it is, where the spawn point is, how far it reaches, whom it is for; it doesn\'t say "you can dig it"', async (t) => {
     const s = setup(t)
     // Exactly what the body gave on the test server (spawn-protection=1, spawn point (-136, 154))

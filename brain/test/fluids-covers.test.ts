@@ -473,7 +473,7 @@ describe("all of a block's data (inspect_block's detail)", () => {
       // the end
       'Names in the above, as the game shows them: fluid.gas_gas = Refinery Gas; gas_gas = Refinery Gas',
     ])
-    assert.deepEqual(h.game.callsOf('world.block').at(-1), { ...HATCH, detail: true })
+    assert.deepEqual(h.game.callsOf('world.block').at(-1), { bot: 'Alu', ...HATCH, detail: true })
     // Looking at just a part
     const part = await modelCalls(h, 'inspect_block', { ...HATCH, path: 'gt.covers' })
     const partLines = part.content.split('\n')
@@ -482,7 +482,7 @@ describe("all of a block's data (inspect_block's detail)", () => {
       '  [0]: {"side":4,"item":{"item":"gregtech:gt.metaitem.01","meta":32380,"count":1,"name":"Basic Item Holder"}}',
       'Names in the above, as the game shows them: fluid.gas_gas = Refinery Gas',
     ])
-    assert.deepEqual(h.game.callsOf('world.block').at(-1), { ...HATCH, detail: true, path: 'gt.covers' })
+    assert.deepEqual(h.game.callsOf('world.block').at(-1), { bot: 'Alu', ...HATCH, detail: true, path: 'gt.covers' })
     // The path doesn't exist: say so and give the top level
     const wrong = (await modelCalls(h, 'inspect_block', { ...HATCH, path: 'nope' })).content.split('\n')
     const wrongStart = wrong.findIndex((line) => line.startsWith('There is nothing at'))

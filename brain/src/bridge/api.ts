@@ -48,7 +48,8 @@ export interface Requester {
   request(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }): Promise<unknown>
 }
 
-type Dim = { dim?: number }
+/** Which dimension: dim, else the one this bot is in (the Overworld when neither is given or the bot is offline). */
+type Dim = { dim?: number; bot?: string }
 
 export class BridgeApi {
   private readonly requester: Requester

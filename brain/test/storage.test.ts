@@ -185,7 +185,7 @@ describe('list_drawers: every slot a drawer controller manages', () => {
       offset: Number(p.offset ?? 0),
     })
     const low = await s.run('list_drawers', { x: 9, y: 64, z: 0, below: 128 })
-    assert.deepEqual(s.game.callsOf('world.drawers')[0], { x: 9, y: 64, z: 0, below: 128, offset: 0, limit: 60 })
+    assert.deepEqual(s.game.callsOf('world.drawers')[0], { bot: 'Alu', x: 9, y: 64, z: 0, below: 128, offset: 0, limit: 60 })
     assert.deepEqual(low.content.split('\n'), [
       'The drawer controller at (9,64,0) manages 120 drawer block(s): 166 of 353 slots hold something. These are slots holding fewer than 128 1–2 of 54 (page 1 of 1).',
       '- (-515,70,86) slot 0: 4× Steel Ingot [gregtech:gt.metaitem.01/11305], room for 2044 more',

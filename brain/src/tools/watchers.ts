@@ -198,6 +198,11 @@ export const watch: Tool = {
     if (!input.trigger) return fail('trigger is required when adding a watcher.')
     const built = buildTrigger(input.trigger, now)
     if (typeof built === 'string') return fail(built)
+    // A place without a dimension is in the one the body is in now; it may be elsewhere when the watcher looks
+    if ('at' in built && built.at.dim === undefined) {
+      const status = await ctx.bridge.botStatus(ctx.botName).catch(() => undefined)
+      if (status?.dim !== undefined && status.dim !== 0) built.at = { ...built.at, dim: status.dim }
+    }
 
     try {
       const { watcher, replacedId } = ctx.watchers.addWatcher({

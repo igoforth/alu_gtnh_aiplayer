@@ -1248,7 +1248,7 @@ export interface StockArea {
 }
 
 /** The center for world.find / world.containers / world.entities: a coordinate, or "where a certain bot stands". */
-export type Center = (BlockPos & { dim?: number }) | { bot: string }
+export type Center = (BlockPos & { dim?: number; bot?: string }) | { bot: string }
 
 /**
  * bot.probe: the contents of world.block, plus whether it can dig the block now, with which tool, and how long that

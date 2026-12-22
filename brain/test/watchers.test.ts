@@ -507,6 +507,15 @@ describe('watch tool & compatibility', () => {
     })
     assert.equal(bad.isError, true)
 
+    // Set in the Nether without a dimension: it keeps looking there wherever the body goes; one that is named stays
+    game.handlers['bot.status'] = () => ({ name: 'Alu', online: true, dim: -1 })
+    for (const [label, at, dim] of [['nether', { x: 5, y: 64, z: 6 }, -1], ['home', { x: 5, y: 64, z: 6, dim: 0 }, 0]] as const) {
+      await runTool([watch], ctx, 'watch', { action: 'add', label, note: label, trigger: { kind: 'machine', at, state: 'idle' } })
+      const { trigger } = store.list().find((w) => w.label === label)!
+      assert.deepEqual('at' in trigger && trigger.at, { x: 5, y: 64, z: 6, dim })
+      store.removeByLabel(label)
+    }
+
     const listed = await runTool([watch], ctx, 'watch', { action: 'list' })
     assert.match(listed.content, /1 watcher\(s\)/)
     assert.match(listed.content, /EBF 50%/)

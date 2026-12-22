@@ -153,7 +153,7 @@ export const scanArea: Tool = {
       const parts = { length: pieceCount(whole, SCAN_MAX_SIDE), shown: boxPieces(whole, SCAN_MAX_SIDE, 16) }
       return fail(`The area is ${width}×${depth}; one scan covers at most ${SCAN_MAX_SIDE}×${SCAN_MAX_SIDE}, so this area is ${parts.length} scans: ${parts.shown.map((p) => `(${p.x1}, ${p.z1})–(${p.x2}, ${p.z2})`).join('; ')}${parts.length > 16 ? `; … ${parts.length - 16} more in the same pattern` : ''}.`)
     }
-    const scan = await ctx.bridge.worldScan(input)
+    const scan = await ctx.bridge.worldScan({ bot: ctx.botName, ...input })
     if (!Array.isArray(scan.heights)) return fail(`unexpected scan result: ${compactJson(scan)}`)
     return formatScan(scan)
   },
@@ -278,9 +278,10 @@ export const inspectBlock: Tool = {
   ),
   async run(ctx, input: BlockPos & { detail?: boolean; path?: string }): Promise<ToolResult> {
     const at = { x: input.x, y: input.y, z: input.z }
+    const here = { bot: ctx.botName, ...at }
     const path = input.path?.trim()
     const deep = input.detail === true || (path !== undefined && path.length > 0)
-    const block = await ctx.bridge.worldBlock(deep ? { ...at, detail: true, ...(path ? { path } : {}) } : at)
+    const block = await ctx.bridge.worldBlock(deep ? { ...here, detail: true, ...(path ? { path } : {}) } : here)
     // The in-game guide has a page on this kind of block: add a line with the page's name and how to read it
     const item = itemOfBlock(ctx.packdata?.items, block)
     const page = item ? guideNote(ctx.packdata?.guide, item.id, item.meta) : undefined

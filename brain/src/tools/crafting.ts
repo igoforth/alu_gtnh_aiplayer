@@ -378,14 +378,14 @@ async function tankNote(ctx: ToolContext, machine: unknown, fluids: readonly Rec
   const pos = { x: at.x, y: at.y, z: at.z }
   try {
     // Machines the body knows: for a multiblock look at the input hatches, for a single block at its own tanks
-    const near = await ctx.bridge.worldMachines(pos, { radius: 2 })
+    const near = await ctx.bridge.worldMachines({ bot: ctx.botName, ...pos }, { radius: 2 })
     const m = (near.machines ?? []).find((x) => x.x === pos.x && x.y === pos.y && x.z === pos.z)
     if (m && (m.kind === 'multiblock' || m.tanks !== undefined)) {
       const have = fluids.flatMap(fluidOptions).map((f) => `${quantity(fluidInside(m, f.f) ?? 0)} mB ${nm.fluid(f)}`)
       return `${m.kind === 'multiblock' ? 'Its input hatches' : 'Its tanks'} now hold ${have.join(', ')}.`
     }
     // Other blocks: the tanks they report themselves
-    const block = await ctx.bridge.worldBlock(pos)
+    const block = await ctx.bridge.worldBlock({ bot: ctx.botName, ...pos })
     if (block.tanks !== undefined) {
       const have = fluids.flatMap(fluidOptions).map((f) => `${quantity(block.tanks!.filter((t) => t.fluid === f.f).reduce((n, t) => n + (t.amount ?? 0), 0))} mB ${nm.fluid(f)}`)
       return `Its tanks now hold ${have.join(', ')} (${block.tanks.map(tankText).join('; ')}).`

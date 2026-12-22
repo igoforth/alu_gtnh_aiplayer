@@ -82,7 +82,7 @@ describe('routines', () => {
 
     // The first step is a query (world.drawers), then the first fetch task is started, and it stops there to wait
     await taskStarted(h, 1)
-    assert.deepEqual(h.game.callsOf('world.drawers'), [{ x: 1, y: 64, z: 1, below: 128, offset: 0, limit: 60 }])
+    assert.deepEqual(h.game.callsOf('world.drawers'), [{ bot: 'Alu', x: 1, y: 64, z: 1, below: 128, offset: 0, limit: 60 }])
     assert.deepEqual(h.game.callsOf('task.start')[0], { bot: 'Alu', task: { type: 'withdraw', container: { x: 2, y: 64, z: 1 }, items: [{ id: 'minecraft:coal', meta: 0, count: 40 }] }, mode: 'replace' })
     // The model can look at the progress now
     const status = await modelCalls(h, 'routine_status', {}, 'Alu how far are you')
