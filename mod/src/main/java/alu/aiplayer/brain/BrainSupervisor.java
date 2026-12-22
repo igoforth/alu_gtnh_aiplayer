@@ -39,11 +39,11 @@ import alu.aiplayer.util.AtomicFile;
  * Under the server's {@code aiplayer} directory:
  *
  * <pre>
- * runtime/            the unpacked brain and Node ({@link BrainRuntime})
+ * runtime/            the unpacked brain and Node ({@link BrainRuntime}); runtime/addons/ is the brains' own
+ * packdata/           where the brains look for packdata, and put what they download of it
  * bots/leader/        the leader's data directory
  * bots/&lt;id&gt;/          one for each bot the leader can call in, with its identity.json
  * shared/             what the squad shares
- * packdata/           where the brains look for packdata
  * logs/&lt;id&gt;.log       what each brain prints
  * squad-state.json    which brains were running, so that they are started again after a server restart: the
  *                     leader's with the server, the others once the leader's is started
@@ -66,7 +66,10 @@ public final class BrainSupervisor {
     public enum State {
 
         STOPPED("stopped"),
-        /** Being started, or started and not yet connected. */
+        /**
+         * Being started, or started and not yet connected. However long that takes (a first start downloads its
+         * data), it is never taken for a failure: only the process ending is.
+         */
         STARTING("starting"),
         /** Connected: it has told the mod it is ready. */
         RUNNING("running"),
@@ -185,6 +188,8 @@ public final class BrainSupervisor {
         public int panelPort = 28765;
         /** The admin's own limit on called-in bots; counts only when lower than {@link #MAX_SUBORDINATES}. */
         public int maxSubordinates = MAX_SUBORDINATES;
+        /** The GTNH pack version the server runs (2.9.3), told to the brains; null when it is not known. */
+        public String packVersion;
         /** Development: start no brain at all. */
         public boolean noBrains;
         /** Development: the working tree brains are run from, only to say so in the log. */
@@ -468,6 +473,8 @@ public final class BrainSupervisor {
             for (Child c : children.values()) {
                 StringBuilder s = new StringBuilder(c.id).append(": ")
                     .append(c.state.id);
+                // A brain may take minutes before it connects: the first time it downloads what it needs.
+                if (c.state == State.STARTING && c.running != null) s.append(" (not connected yet)");
                 if (c.running != null) s.append(" for ")
                     .append((now - c.startedAt) / 1000)
                     .append(" s");
@@ -832,8 +839,9 @@ public final class BrainSupervisor {
                 }
             }
             spec = spec(c);
+            // The brains write to all of these themselves; nothing in them is ever checked or removed here.
             for (File dir : new File[] { spec.dataDir, new File(home, "shared"), new File(home, "packdata"),
-                spec.log.getParentFile() }) {
+                new File(new File(home, "runtime"), "addons"), spec.log.getParentFile() }) {
                 if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
             }
             if (!c.leader && identities.started(c.id, settings.clock.millis()) != null) identities.save(c.id);
@@ -1035,7 +1043,9 @@ public final class BrainSupervisor {
         env.put("AIPLAYER_SQUAD_DIR", new File(home, "shared").getPath());
         env.put("AIPLAYER_SQUAD_ROLE", c.leader ? "leader" : "member");
         env.put("AIPLAYER_PACKDATA", new File(home, "packdata").getPath());
-        env.put("AIPLAYER_RUNTIME_DIR", new File(home, "runtime").getPath());
+        // Shared by all brains, which install what they fetch themselves there (the Agent SDK).
+        env.put("AIPLAYER_ADDONS_DIR", new File(new File(home, "runtime"), "addons").getPath());
+        if (settings.packVersion != null) env.put("AIPLAYER_PACK_VERSION", settings.packVersion);
         env.put("AIPLAYER_BRIDGE_HOST", host.bridgeHost());
         env.put("AIPLAYER_BRIDGE_PORT", Integer.toString(port));
         env.put("AIPLAYER_PANEL_HOST", c.leader ? settings.panelHost : "127.0.0.1");

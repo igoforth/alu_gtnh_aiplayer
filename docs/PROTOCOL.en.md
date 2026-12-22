@@ -39,7 +39,7 @@ The first request after connecting must be `hello`; otherwise the mod returns `u
 
 ```jsonc
 {"id":1,"method":"hello","params":{"token":"…","client":"brain/0.1.0","lastSeq":120,"serverEpoch":"k3j9…"}}
-→ {"protocol":2,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131,"role":"tool","managed":false}
+→ {"protocol":2,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131,"packVersion":"2.9.3","role":"tool","managed":false}
 ```
 
 - `serverEpoch`: randomly generated on each server start. `seq` increments from 1 within an epoch; the `seq` in the response is the number of the last event already sent.
@@ -48,6 +48,7 @@ The first request after connecting must be `hello`; otherwise the mod returns `u
   - Sent but it does not match (the server restarted): replay every buffered event since this start. The client should reset lastSeq to zero.
   - Not sent (a brand-new client): no replay.
 - `protocol` is now 2. From 2 on, an ME network's counts cover only the network's own storage: chests, drawers and barrels faced by a storage bus, and other networks read through an interface, are places of their own (see `own` and `readBy` in `world.stock` and `world.containers`). A new brain on an old body: there is no `own`, so everything a terminal lists counts as the network's, which can double-count as before. An old brain on a new body: terminal counts get smaller and what storage buses face is reported separately, so the sum is the real total. On a version mismatch the brain only logs a warning and connects as usual.
+- `packVersion`, optional: the version of the GTNH pack the server runs (`"2.9.3"`), as the pack's core mod (NewHorizonsCoreMod) has it in its config; absent when that mod is missing or names no version (its placeholder `2.9.x` counts as none). Added without bumping the version: an older body does not send it and an older client ignores it. A managed brain gets the same value as `AIPLAYER_PACK_VERSION`. The field was checked against the classes of core mod 2.9.108; not yet tested in the game.
 - Used by managed mode (the mod starts the brain itself), optional: `role` is who the mod takes this connection for, from the token it came with: `"leader"` or `"member"` for a brain the mod started, `"tool"` for the token file (debug scripts, a brain run separately); `managed:true` when the mod started this client; `identity` is the stored identity it was started as. A body from before managed mode sends none of them, and a client that does not know them ignores them.
 
 ### Roles

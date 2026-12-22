@@ -49,6 +49,7 @@ public class AiPlayerMod {
     private ServerEvents events;
     private BlueprintStore blueprints;
     private BrainHost brainHost;
+    private BrainSupervisor.Settings brainSettings;
     private BrainSupervisor brains;
 
     public AiPlayerMod() {
@@ -96,7 +97,9 @@ public class AiPlayerMod {
         bridge = new BridgeServer(config.bridgeHost, config.bridgePort, new File(configDir, "bridge-token.txt"));
         bots = new BotManager(config, bridge);
         new BridgeApi(bridge, bots).registerAll();
+        brainSettings = new BrainSupervisor.Settings();
         brains = newSupervisor(
+            brainSettings,
             event.getServer()
                 .getFile("aiplayer"));
         alu.aiplayer.bridge.BrainApi.register(bridge, brains);
@@ -112,6 +115,15 @@ public class AiPlayerMod {
     @Mod.EventHandler
     public void serverStarted(FMLServerStartedEvent event) {
         bots.onServerStarted();
+        // By now every mod is set up, the pack's own among them.
+        alu.aiplayer.util.PackVersion.Found pack = alu.aiplayer.util.PackVersion.detect();
+        if (pack == null) {
+            LOG.info("The GTNH pack version is not known (NewHorizonsCoreMod is absent or its config names none)");
+        } else {
+            LOG.info("GTNH pack version {} (from {})", pack.version, pack.source);
+            bridge.setPackVersion(pack.version);
+            brainSettings.packVersion = pack.version;
+        }
         bridge.start();
         brains.start();
         // By now mods and scripts have finished changing recipes.
@@ -137,6 +149,7 @@ public class AiPlayerMod {
         events = null;
         brains = null;
         brainHost = null;
+        brainSettings = null;
     }
 
     /**
@@ -145,8 +158,7 @@ public class AiPlayerMod {
      * {@code -Daiplayer.dev.brainDir=<dir>} runs the brain of a working tree in place of the jar's, and
      * {@code -Daiplayer.dev.noBrains=true} starts none.
      */
-    private BrainSupervisor newSupervisor(File home) {
-        BrainSupervisor.Settings settings = new BrainSupervisor.Settings();
+    private BrainSupervisor newSupervisor(BrainSupervisor.Settings settings, File home) {
         settings.home = home;
         settings.panelHost = config.panelHost;
         settings.panelPort = config.panelPort;

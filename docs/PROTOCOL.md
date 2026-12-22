@@ -37,7 +37,7 @@
 
 ```jsonc
 {"id":1,"method":"hello","params":{"token":"…","client":"brain/0.1.0","lastSeq":120,"serverEpoch":"k3j9…"}}
-→ {"protocol":2,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131,"role":"tool","managed":false}
+→ {"protocol":2,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131,"packVersion":"2.9.3","role":"tool","managed":false}
 ```
 
 - `serverEpoch`：服务器每次启动随机生成。`seq` 在一个 epoch 内从 1 递增；响应里的 `seq` 是已经发出的最后一个事件的序号。
@@ -46,6 +46,7 @@
   - 带了但不一致（服务器重启过）：补发这次启动以来缓冲里的全部事件。客户端应把 lastSeq 归零。
   - 没带（全新客户端）：不补发。
 - `protocol` 现在是 2。从 2 起，ME 网络的个数只算网络自己的存储：存储总线对着的箱子、抽屉、桶和经接口读到的别的网络各算各的存放点（见 `world.stock`、`world.containers` 的 `own`、`readBy`）。新大脑连旧身体：没有 `own`，终端列的全算网络的，和以前一样可能重复算。旧大脑连新身体：终端的个数变小，存储总线对着的东西单独报出来，加起来就是真实总数。版本不一致时大脑只在日志里警告，照常连接。
+- `packVersion`，可以没有：服务器跑的 GTNH 整合包版本（`"2.9.3"`），取自整合包核心 mod（NewHorizonsCoreMod）的配置；没有这个 mod 或者它没写版本时不带（它的占位值 `2.9.x` 算没有）。新增字段，没有升版本号：旧身体不发，旧客户端忽略。托管的大脑同时从 `AIPLAYER_PACK_VERSION` 得到同一个值。字段名对照核心 mod 2.9.108 的类核对过；尚未进游戏测试。
 - 托管模式（mod 自己启动大脑）用的，都可以没有：`role` 是 mod 按连接带来的口令认定的身份：mod 启动的大脑是 `"leader"` 或 `"member"`，用口令文件连上的（调试脚本、单独运行的大脑）是 `"tool"`；`managed:true` 表示这个客户端是 mod 启动的；`identity` 是它启动时用的那个已存身份。托管模式之前的身体这几项都不发，不认识它们的客户端直接忽略。
 
 ### 角色

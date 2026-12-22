@@ -86,7 +86,9 @@ class BrainSupervisorTest {
         assertEquals(new File(home, "bots/leader").getAbsolutePath(), env.get("AIPLAYER_DATA_DIR"));
         assertEquals(new File(home, "shared").getAbsolutePath(), env.get("AIPLAYER_SQUAD_DIR"));
         assertEquals(new File(home, "packdata").getAbsolutePath(), env.get("AIPLAYER_PACKDATA"));
-        assertEquals(new File(home, "runtime").getAbsolutePath(), env.get("AIPLAYER_RUNTIME_DIR"));
+        assertEquals(new File(home, "runtime/addons").getAbsolutePath(), env.get("AIPLAYER_ADDONS_DIR"));
+        assertTrue(new File(home, "runtime/addons").isDirectory());
+        assertFalse(env.containsKey("AIPLAYER_PACK_VERSION"), "left out when the pack is not known");
         assertEquals("127.0.0.1", env.get("AIPLAYER_BRIDGE_HOST"));
         assertEquals("25777", env.get("AIPLAYER_BRIDGE_PORT"));
         assertEquals("0.0.0.0", env.get("AIPLAYER_PANEL_HOST"));
@@ -315,6 +317,32 @@ class BrainSupervisorTest {
         assertEquals(0, launcher.prepared);
         assertTrue(host.logged("DEVELOPMENT: no brain is started (-Daiplayer.dev.noBrains=true)"));
         assertEquals("No brain is started: -Daiplayer.dev.noBrains=true.", brains.startNow("leader"));
+    }
+
+    @Test
+    void thePackVersionIsHandedOnWhenKnown() {
+        settings.packVersion = "2.9.3";
+        startLeader();
+        assertEquals("2.9.3", launcher.last().spec.environment.get("AIPLAYER_PACK_VERSION"));
+    }
+
+    @Test
+    void aBrainThatTakesLongToConnectIsLeftAlone() {
+        startLeader();
+        // Ten minutes of downloading: nothing is put off, nothing is ended, and status says what it waits for.
+        clock.now += 600_000;
+        worker.drain();
+        assertTrue(worker.takeLater(0)
+            .isEmpty());
+        assertEquals(State.STARTING, brains.state("leader"));
+        assertTrue(launcher.last()
+            .alive());
+        assertTrue(
+            brains.status()
+                .get(0)
+                .startsWith("leader: starting (not connected yet) for 600 s"),
+            brains.status()
+                .get(0));
     }
 
     @Test

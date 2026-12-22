@@ -136,6 +136,7 @@ public final class BridgeServer {
     private final ArrayDeque<BufferedEvent> events = new ArrayDeque<>();
     private long seq;
     private volatile ServerSocket serverSocket;
+    private volatile String packVersion;
 
     /** Must be constructed on the server thread. */
     public BridgeServer(String host, int port, File tokenFile) {
@@ -194,6 +195,11 @@ public final class BridgeServer {
                 c.closeAfterFlush();
             }
         }
+    }
+
+    /** The GTNH pack version the server runs, for the hello result; null (the default) when it is not known. */
+    public void setPackVersion(String version) {
+        this.packVersion = version;
     }
 
     /** The port the bridge listens on (the one the system chose when it was configured as 0); 0 when not listening. */
@@ -416,6 +422,8 @@ public final class BridgeServer {
         result.addProperty("mcVersion", "1.7.10");
         result.addProperty("serverEpoch", epoch);
         result.addProperty("seq", seq);
+        String pack = packVersion;
+        if (pack != null) result.addProperty("packVersion", pack);
         result.addProperty("role", caller.role.id);
         result.addProperty("managed", caller.managed);
         if (caller.identity != null) result.addProperty("identity", caller.identity);
