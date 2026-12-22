@@ -351,7 +351,7 @@ export const MOCK_CLIENT_ONLY = {
 }
 
 /** The real mod's default allowedCommands. An entry can have several words: team join only allows team join …. */
-const ALLOWED_COMMANDS = ['home', 'sethome', 'delhome', 'homes', 'spawn', 'back', 'tell', 'msg', 'w', 'tpa', 'tpaccept', 'team join']
+const ALLOWED_COMMANDS = ['home', 'sethome', 'delhome', 'homes', 'spawn', 'back', 'tell', 'msg', 'w', 'tpa', 'tpaccept', 'team join', 'chunks claim', 'chunks unclaim', 'chunks load', 'chunks unload', 'chunks info']
 
 /** A command has at most 100 characters including the slash. */
 const COMMAND_MAX_CHARS = 99

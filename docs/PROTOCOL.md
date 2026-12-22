@@ -272,7 +272,7 @@ PlayerView（`world.player` 的结果，也是 `chat`、`whisper` 事件里的 `
 实测（`tools/check-harvest.py`，测试服）：BOP 亚麻 `foliage/3` 和原版树叶都报可用剪刀；查询不改方块或背包；自动挖亚麻不回收亚麻植株，拿剪刀左键得到植株，剪树叶得到树叶。BOP 植物普通掉落有随机性，具体规则见 terrain 手册，不把某次没掉东西判为程序错误。
 实测（测试服）：钢管道方块（`gregtech:gt.blockcasings2` 13）`needs` 是 `wrench` 2 级；铁镐 `classes {pickaxe:3}`、`level -1`、挖不动；没有材料数据的扳手（`/give` 出来的）`level 0`、挖不动；钢扳手 `level 3`、25 tick。石头是 `pickaxe` 0 级，铁镐 `level 3` 但 `strength 0`。
 
-`allowedCommands` 默认：`home`、`sethome`、`delhome`、`homes`、`spawn`、`back`、`tell`、`msg`、`w`、`tpa`、`tpaccept`、`team join`。
+`allowedCommands` 默认：`home`、`sethome`、`delhome`、`homes`、`spawn`、`back`、`tell`、`msg`、`w`、`tpa`、`tpaccept`、`team join`、`chunks claim`、`chunks unclaim`、`chunks load`、`chunks unload`、`chunks info`。`chunks` 这几条是 ServerUtilities 的指令：每条只管 bot 脚下的那个区块，算在它所在的队伍名下；`chunks unclaim_all` 和 `chunks unload_all` 不在列表里。还没有 bot 在游戏里实际执行过。
 一项可以是几个词：`team join` 只放行 `team join …`，不放行 `team leave`。`home` 任务也受这个列表约束。
 在这台服务器（ServerUtilities）上实测：`sethome 名字` 回 `Home '名字' set!`；`home list` 回 `Alu: 1 / 99: 名字, …`；不存在的 home 回 `Unknown Home: '名字'!`。
 

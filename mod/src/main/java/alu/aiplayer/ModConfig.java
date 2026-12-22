@@ -33,7 +33,7 @@ public final class ModConfig {
     public boolean sprint = true;
     /**
      * Commands a bot may run. An entry is one or more words; a command is allowed when it begins with all the words
-     * of some entry ("team join" allows "team join base" but not "team leave").
+     * of some entry ("team join" allows "team join base" but not "team leave"; the "chunks" entries leave out unclaim_all and unload_all).
      */
     public Set<String> allowedCommands = new HashSet<>(
         Arrays.asList(
@@ -48,7 +48,12 @@ public final class ModConfig {
             "w",
             "tpa",
             "tpaccept",
-            "team join"));
+            "team join",
+            "chunks claim",
+            "chunks unclaim",
+            "chunks load",
+            "chunks unload",
+            "chunks info"));
     /** How far, in blocks, a task may send a bot on foot. Farther than this it should use /home first. */
     public int maxTravel = 256;
     /**

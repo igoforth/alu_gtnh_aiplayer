@@ -104,7 +104,7 @@ API key、记忆和对话历史都存在 `brain/data/` 里。别把它提交到 
 
 - 默认无敌、不掉饱食度，可以在面板里关掉。
 - 紧急停止：管理员执行 `/aiplayer stop <名字>` 取消它的全部任务，`/aiplayer despawn <名字>` 让它下线。
-- 它能执行的服务器指令有白名单，默认只有 `home` `sethome` `delhome` `homes` `spawn` `back` `tell` `msg` `w` `tpa` `tpaccept` `team join`。要加的话，改服务器上 `config/aiplayer/aiplayer.json` 里的 `allowedCommands`，再重启服务器。
+- 它能执行的服务器指令有白名单，默认只有 `home` `sethome` `delhome` `homes` `spawn` `back` `tell` `msg` `w` `tpa` `tpaccept` `team join` `chunks claim` `chunks unclaim` `chunks load` `chunks unload` `chunks info`（后五条是认领、放弃、常加载它脚下那个 ServerUtilities 区块，算在它所在的队伍名下）。要加的话，改服务器上 `config/aiplayer/aiplayer.json` 里的 `allowedCommands`，再重启服务器。
 - 服务器开着白名单时，它第一次上线会被自动加进去。
 - 在出生点保护范围内，它和普通玩家一样，点不了也挖不了。
 - 图纸：把 `.schematic` 放进服务器的 `config/aiplayer/schematics/`，或者在面板上传。箱子、楼梯、机器这类带朝向或内容的方块它还不放，会列出来留给人。

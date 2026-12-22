@@ -25,6 +25,12 @@ Read this when you need to go somewhere, walk up to a player, follow someone, te
 - go_home to a home that doesn't exist fails with invalid: first send `home list` with run_command to see the names.
 - Which commands run_command can send is decided by the server's allow list, which you can't read; a command not on it is refused, and the result says so. When one is refused, don't retry it; tell the owner.
 
+# Claiming and loading chunks
+- Land on the server is claimed chunk by chunk for a ServerUtilities team, and a claimed chunk can also be kept loaded, so the machines in it keep running while nobody is near. All of this is run_command, and each command acts on the one chunk you are standing in: walk there first.
+- `chunks info` says whose the chunk is. `chunks claim` claims it for your team and `chunks unclaim` gives it up. `chunks load` keeps a claimed chunk loaded and `chunks unload` stops that.
+- You have to be on a team. The team has one limit on claimed chunks and one on loaded chunks, shared by all its members; at the limit the server refuses, and its reply says so.
+- Unclaiming takes away the protection that keeps other players from digging and opening chests there, and unloading lets the machines in the chunk stop when everyone has left. Both change what your team holds: do them when the owner has asked for it or agreed.
+
 # When you can't get there
 - unreachable: there is no path, or it is too far. If it is too far, teleport nearby first; otherwise pick a target you can reach, or ask someone.
 - stuck: several tries made no progress (chasing a player for 5 minutes without catching up is this too). First look at the situation with get_status and look_around, then try once more; if it still fails, ask someone.

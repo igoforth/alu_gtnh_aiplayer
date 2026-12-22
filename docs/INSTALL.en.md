@@ -104,7 +104,7 @@ Then just say its name and talk to it in game.
 
 - By default it is invulnerable and doesn't lose hunger; you can turn this off in the panel.
 - Emergency stop: an admin runs `/aiplayer stop <name>` to cancel all its tasks, and `/aiplayer despawn <name>` to take it offline.
-- The server commands it may run are whitelisted. By default only `home` `sethome` `delhome` `homes` `spawn` `back` `tell` `msg` `w` `tpa` `tpaccept` `team join`. To add more, edit `allowedCommands` in `config/aiplayer/aiplayer.json` on the server and restart the server.
+- The server commands it may run are whitelisted. By default only `home` `sethome` `delhome` `homes` `spawn` `back` `tell` `msg` `w` `tpa` `tpaccept` `team join` `chunks claim` `chunks unclaim` `chunks load` `chunks unload` `chunks info` (the last five claim, give up and chunkload the ServerUtilities chunk it stands in, for the team it is on). To add more, edit `allowedCommands` in `config/aiplayer/aiplayer.json` on the server and restart the server.
 - When the server has a whitelist on, it is added automatically the first time it goes online.
 - Inside spawn protection it is like an ordinary player: it can't click or dig anything.
 - Schematics: put `.schematic` files in the server's `config/aiplayer/schematics/`, or upload them in the panel. It doesn't place blocks with a facing or contents yet, such as chests, stairs and machines; it lists them and leaves them for a person.

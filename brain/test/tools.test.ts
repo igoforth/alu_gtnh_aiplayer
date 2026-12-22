@@ -2048,7 +2048,7 @@ describe('sending server commands (run_command)', () => {
     assert.equal(
       res.content,
       'The game server refused "/team leave": it is not on its allow list of commands for bots. Asking again gives the same answer. ' +
-        "The list is in the mod's config (allowedCommands) and cannot be read from here; unless your owner changed it, it holds: home, sethome, delhome, homes, spawn, back, tell, msg, w, tpa, tpaccept, team join. A player can run the command, or your owner can add it to the list.",
+        "The list is in the mod's config (allowedCommands) and cannot be read from here; unless your owner changed it, it holds: home, sethome, delhome, homes, spawn, back, tell, msg, w, tpa, tpaccept, team join, chunks claim, chunks unclaim, chunks load, chunks unload, chunks info. A player can run the command, or your owner can add it to the list.",
     )
   })
 

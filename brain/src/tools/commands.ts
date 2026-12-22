@@ -32,7 +32,7 @@ export const COMMANDS = {
  * The protocol has no way to read the list in force: this one is only given to the model for reference when a command
  * is denied, with a note that the owner may have changed it.
  */
-export const DEFAULT_ALLOWED_COMMANDS: readonly string[] = ['home', 'sethome', 'delhome', 'homes', 'spawn', 'back', 'tell', 'msg', 'w', 'tpa', 'tpaccept', 'team join']
+export const DEFAULT_ALLOWED_COMMANDS: readonly string[] = ['home', 'sethome', 'delhome', 'homes', 'spawn', 'back', 'tell', 'msg', 'w', 'tpa', 'tpaccept', 'team join', 'chunks claim', 'chunks unclaim', 'chunks load', 'chunks unload', 'chunks info']
 
 /** The longest a command can be (the body's limit is 100 characters including the slash). */
 export const COMMAND_MAX_CHARS = 99
