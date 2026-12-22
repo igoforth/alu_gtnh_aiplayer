@@ -177,7 +177,7 @@ export function llmDown(kind: 'server' | 'auth' | 'context_length' = 'server'): 
 
 export const BASE_SETTINGS: AgentSettings = {
   botName: 'Alu',
-  aliases: ['阿鲁'],
+  aliases: ['Aru'],
   owners: [],
   persona: '',
   wakeMode: 'mention',
@@ -451,7 +451,7 @@ export function relays(h: AgentHarness, type?: NonNullable<ActivityEntry['relay'
 export function sentToTalk(h: AgentHarness): string[] {
   return relays(h)
     .filter((e) => e.relay?.from === 'work')
-    .map((e) => e.detail ?? e.text.replace(/^干活线 → 对话线（[^）]*）：/, ''))
+    .map((e) => e.detail ?? e.text.replace(/^Work line → talk line \([^)]*\): /, ''))
 }
 
 /**

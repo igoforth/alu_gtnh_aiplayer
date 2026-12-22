@@ -31,11 +31,11 @@ function toolResults(req: GenerateRequest): ToolResultPart[] {
   return req.messages.flatMap((m) => (m.role === 'user' ? m.content.filter((p) => p.type === 'tool_result') : []))
 }
 
-describe('agent：把图给模型看', () => {
-  it('能看图的模型：它要的图跟在工具结果里发过去；到了下一轮，这张图换成一句占位文字，不再重新发、不再算钱；历史文件里没有图', async (t) => {
+describe('agent: showing images to the model', () => {
+  it('A model that can see images: the image it asked for is sent along with the tool result; in the next turn it is replaced by a placeholder text and not sent or paid for again; the history file has no image', async (t) => {
     const h = agentWithWorld(t, { vision: true })
-    h.llm.enqueue(reply('', [{ id: 'look', name: 'view_area', input: { radius: 4 } }]), reply('', [{ id: 'note', name: 'report', input: { text: '一小堆石头。' } }]), reply(''))
-    h.agent.handleEvent(told('看看你周围'))
+    h.llm.enqueue(reply('', [{ id: 'look', name: 'view_area', input: { radius: 4 } }]), reply('', [{ id: 'note', name: 'report', input: { text: 'A small pile of stone.' } }]), reply(''))
+    h.agent.handleEvent(told('Look around you'))
     await h.agent.whenIdle()
 
     // 1st request: no picture yet
@@ -51,8 +51,8 @@ describe('agent：把图给模型看', () => {
     assert.equal(countImages(h.llm.requests[2]!.messages), 1)
 
     // The next turn
-    h.llm.enqueue(reply('', [{ name: 'report', input: { text: '还是那堆石头。' } }]), reply(''))
-    h.agent.handleEvent(told('现在呢'))
+    h.llm.enqueue(reply('', [{ name: 'report', input: { text: 'Still that pile of stone.' } }]), reply(''))
+    h.agent.handleEvent(told('And now?'))
     await h.agent.whenIdle()
     for (const n of [3, 4]) {
       const req = h.llm.requests[n]!
@@ -69,10 +69,10 @@ describe('agent：把图给模型看', () => {
     assert.ok(saved.length < 30_000, `history.json is ${saved.length} chars`)
   })
 
-  it('看不了图的模型：同一个工具只给文字（开头写明看不了图），请求里没有图；图照样存一份，面板的对话日志里看得到', async (t) => {
+  it("A model that can't see images: the same tool gives only text (saying at the start that images can't be seen), and the request has no image; the image is stored all the same and shown in the panel's conversation log", async (t) => {
     const h = agentWithWorld(t)
     h.llm.enqueue(reply('', [{ id: 'look', name: 'view_area', input: { radius: 4 } }]), reply(''))
-    h.agent.handleEvent(told('看看你周围'))
+    h.agent.handleEvent(told('Look around you'))
     await h.agent.whenIdle()
     assert.equal(countImages(h.llm.requests[1]!.messages), 0)
     const result = toolResults(h.llm.requests[1]!).find((r) => r.toolCallId === 'look')!
@@ -94,12 +94,12 @@ describe('agent：把图给模型看', () => {
     assert.equal(h.log.recent(0, 100).filter((e) => e.pictures !== undefined).length, 1)
   })
 
-  it(`一轮里要了很多张图：同时跟着的最多 ${LIVE_IMAGES_MAX} 张，更早的换成占位文字`, async (t) => {
+  it(`Many images asked for in one turn: at most ${LIVE_IMAGES_MAX} are sent at the same time, and earlier ones are replaced by placeholder text`, async (t) => {
     const h = agentWithWorld(t, { vision: true })
     const looks = LIVE_IMAGES_MAX + 2
     for (let n = 0; n < looks; n++) h.llm.enqueue(reply('', [{ id: `look${n}`, name: 'view_area', input: { radius: 2 + n } }]))
     h.llm.enqueue(reply(''))
-    h.agent.handleEvent(told('多看几眼'))
+    h.agent.handleEvent(told('Look a few more times'))
     await h.agent.whenIdle()
     // One more for each further look, up to the limit
     assert.deepEqual(h.llm.requests.map((r) => countImages(r.messages)), [0, 1, 2, 3, 4, 4, 4])
@@ -130,7 +130,7 @@ describe('agent：把图给模型看', () => {
     assert.equal(fs.readdirSync(store.dir).filter(file => /\.(png|jpg)$/.test(file)).length, PICTURES_KEPT)
   })
 
-  it('留给面板看的图只留最近的若干张，旧的自动清掉；编号不合规的取不到', (t) => {
+  it('Only the most recent images are kept for the panel, and old ones are cleaned up automatically; an invalid id gets nothing', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const store = new PictureStore(tmp.dir)

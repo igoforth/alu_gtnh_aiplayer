@@ -4,17 +4,45 @@ import { describe, it } from 'vitest'
 import { truncateOldToolResults } from '../src/agent/compaction.ts'
 import { manualsInContext } from '../src/agent/context.ts'
 import { commonPrompt, corePrompt, defaultPersona } from '../src/agent/prompt.ts'
+import { setFallbackLanguage } from '../src/i18n/index.ts'
 import type { Message } from '../src/llm/index.ts'
 import { ManualStore, manualText } from '../src/store/manuals.ts'
 import { DEFAULT_MANUALS_DIR, chat, makeAgent, reply, told } from './agent-harness.ts'
 
 /** The line for the model that says "which manuals' contents are still in this conversation". */
 function manualLine(userText: string): string {
-  return userText.split('\n').find((l) => l.startsWith('手册：')) ?? ''
+  return userText.split('\n').find((l) => l.startsWith('Manuals:')) ?? ''
 }
 
-describe('手册：提示词只列目录，要用时才读', () => {
-  it('两条线的系统提示词里都有手册目录（默认的和主人写的各带一句什么时候看），各类活的细节不在提示词里；干活线的那份写着动手前先看，对话线的只说它也能读', async (t) => {
+describe('manuals: the prompt lists only a table, and they are read when needed', () => {
+  it("Both lines' system prompts have the table of manuals (the default ones and the owner's, each with a sentence on when to read it), and the details of each kind of job aren't in the prompt; the work line's says to read before acting, the talk line's only that it can read them too", async (t) => {
+    const h = makeAgent()
+    t.onTestFinished(h.cleanup)
+    h.manuals.save({ name: 'base-layout', summary: 'When you need to find the storage, machines or crafting tables in the base.', body: 'The storage is around (100,64,200).' })
+    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
+    h.agent.handleEvent(told('Go to the storage'))
+    await h.agent.whenIdle()
+    const work = h.llm.requests[0]!.system ?? ''
+    const talk = h.talk.requests[0]!.system ?? ''
+    for (const system of [work, talk]) {
+      assert.match(system, /^# Manuals$/m)
+      for (const name of ['blueprint', 'crafting', 'containers', 'terrain', 'travel', 'quests']) {
+        assert.match(system, new RegExp(`^- ${name}: .{8,}$`, 'm'), `the catalogue lists ${name}`)
+      }
+      assert.match(system, /^- base-layout \(written by the owner\): When you need to find the storage, machines or crafting tables in the base\.$/m)
+      // The body of the manual isn't in the prompt: it only appears when the model goes and reads it
+      assert.equal(system.includes('The storage is around (100,64,200)'), false)
+      assert.equal(/needsClimbingBlocks|maxFillDepth|craftingTool|Tinkers/.test(system), false)
+    }
+    assert.match(work, /read it with read_manual first, then act/)
+    assert.match(talk, /the work line reads them itself before it acts\. When you need to answer questions about such things, or want to give the work line clearer instructions, you can read them with read_manual\./)
+    assert.equal(talk.includes('read it with read_manual first, then act'), false)
+  })
+
+  it('How long the Chinese system prompts may get: the core of each line, and the whole prompt with the table of manuals', async (t) => {
+    // The limits below are in Chinese characters
+    setFallbackLanguage('zho')
+    t.onTestFinished(() => setFallbackLanguage('eng'))
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.manuals.save({ name: '基地布局', summary: '要在基地里找仓库、机器、工作台时看。', body: '仓库在 (100,64,200) 一带。' })
@@ -23,19 +51,8 @@ describe('手册：提示词只列目录，要用时才读', () => {
     await h.agent.whenIdle()
     const work = h.llm.requests[0]!.system ?? ''
     const talk = h.talk.requests[0]!.system ?? ''
-    for (const system of [work, talk]) {
-      assert.match(system, /^# 手册$/m)
-      for (const name of ['blueprint', 'crafting', 'containers', 'terrain', 'travel', 'quests']) {
-        assert.match(system, new RegExp(`^- ${name}：.{8,}$`, 'm'), `the catalogue lists ${name}`)
-      }
-      assert.match(system, /^- 基地布局（主人写的）：要在基地里找仓库、机器、工作台时看。$/m)
-      // The body of the manual isn't in the prompt: it only appears when the model goes and reads it
-      assert.equal(system.includes('仓库在 (100,64,200)'), false)
-      assert.equal(/needsClimbingBlocks|maxFillDepth|craftingTool|匠魂/.test(system), false)
-    }
     assert.match(work, /先用 read_manual 看完再动手/)
     assert.match(talk, /干活线动手之前会自己看。你要回答这类问题、或者想把事交代得更清楚时，可以用 read_manual 读。/)
-    assert.equal(talk.includes('先用 read_manual 看完再动手'), false)
     // The user asked for preparing the inventory, checking for its own mistakes and basic game units to be included;
     // the work line's core is now 2,450 characters, details stay in the manuals, and no whole manual goes into every
     // turn.
@@ -57,174 +74,174 @@ describe('手册：提示词只列目录，要用时才读', () => {
     assert.ok(talk.length < 3700, `the talk system prompt is ${talk.length} chars`)
   })
 
-  it('对话线的提示词里有两句事实：只写了字没调工具这一轮就到此为止；要查很多步的事可以交给干活线，两条线每轮各能走几步用的是设置里的数。干活线的提示词里没有这两句', async (t) => {
+  it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async (t) => {
     const h = makeAgent({ settings: { lineSteps: { talk: 12, work: 80 } } })
     t.onTestFinished(h.cleanup)
-    h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
-    h.agent.handleEvent(told('去仓库'))
+    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
+    h.agent.handleEvent(told('Go to the storage'))
     await h.agent.whenIdle()
     const talk = h.talk.requests[0]!.system ?? ''
     const facts =
-      '- 这一步只写了字、没有调工具，这一轮就到此为止。说了“我去查”，而这一步里没调工具、也没交给干活线，之后没有人会接着做。\n' +
-      '- 要查很多步的事两条线都查得了：你一轮最多 12 步（到了上限再给你一步收尾，只能说话），干活线一轮最多 80 步。交给它查，它查完会带话回来。也可以派子思维（start_helper）去查、去设计草稿：它另起一份上下文，你这一轮照常结束，它交回的话会叫醒你。\n'
+      "- If a step only writes text and calls no tool, the turn ends there. If you said \"I'll check\" but called no tool in that step and handed nothing to the work line, nobody will follow up afterwards.\n" +
+      "- Both lines can handle lookups that take many steps: your step limit per turn is 12 (at the limit you get one more step to wrap up, talking only), and the work line's is 80. Hand it to the work line and it will report back when it's done. You can also send out a helper (start_helper) to look things up or design a draft: it starts a context of its own, your turn ends as usual, and the message it hands back wakes you.\n"
     assert.ok(talk.includes(facts), talk.slice(0, 1800))
-    assert.equal((h.llm.requests[0]!.system ?? '').includes('这一轮就到此为止'), false)
+    assert.equal((h.llm.requests[0]!.system ?? '').includes('the turn ends there'), false)
     // When nobody gives these two numbers the defaults are used: 20 and 60
-    assert.match(corePrompt('talk', 'Alu'), /你一轮最多 20 步（到了上限再给你一步收尾，只能说话），干活线一轮最多 60 步。/)
+    assert.match(corePrompt('talk', 'Alu'), /your step limit per turn is 20 \(at the limit you get one more step to wrap up, talking only\), and the work line's is 60\./)
   })
 
-  it('主人在设置里写了这个服务器叫什么、这里的规矩：两条线每一轮的系统提示词里都有这一节，原话照给，并写明这是这个服务器的设置、不是它的记忆；主人改了下一轮就是新的；两样都没写就没有这一节', async (t) => {
-    const h = makeAgent({ settings: { environment: { name: '测试服', rules: '材料随便用，不必逐项问我。\n别动 (100,64,200) 那排箱子。' } } })
+  it("The owner wrote in the settings what this server is called and its rules: both lines' system prompts have this section every turn, with the original words and stating that these are this server's settings and not its memory; when the owner changes it, the next turn has the new one; with neither written there is no such section", async (t) => {
+    const h = makeAgent({ settings: { environment: { name: 'Test server', rules: 'Use materials freely, no need to ask me about each one.\nLeave the row of chests at (100,64,200) alone.' } } })
     t.onTestFinished(h.cleanup)
-    h.memory.set('note', '钢锭在主仓库')
-    h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
-    h.agent.handleEvent(told('去仓库'))
+    h.memory.set('note', 'Steel ingots are in the main storage')
+    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
+    h.agent.handleEvent(told('Go to the storage'))
     await h.agent.whenIdle()
-    const section = '# 这个服务器\n你现在在的这个服务器，主人叫它「测试服」。这一节是主人给这个服务器写的设置，不是你记下来的：换一个服务器会是另一份。\n主人给这里写的规矩（他的原话）：\n材料随便用，不必逐项问我。\n别动 (100,64,200) 那排箱子。\n\n# 基地的做法\n'
+    const section = '# This server\nThe owner calls the server you are on now "Test server". This section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones.\nThe rules the owner wrote for this place, in their own words:\nUse materials freely, no need to ask me about each one.\nLeave the row of chests at (100,64,200) alone.\n\n# Base methods\n'
     for (const system of [h.llm.requests[0]!.system ?? '', h.talk.requests[0]!.system ?? '']) assert.ok(system.includes(section), system.slice(-600))
 
     // Moved to production: the owner wrote only the name and no rules
-    h.settings.environment = { name: '正式服', rules: '' }
-    h.agent.handleEvent(told('再去一趟'))
+    h.settings.environment = { name: 'Main server', rules: '' }
+    h.agent.handleEvent(told('Go once more'))
     await h.agent.whenIdle()
     const moved = h.llm.requests.at(-1)!.system ?? ''
-    assert.ok(moved.includes('# 这个服务器\n你现在在的这个服务器，主人叫它「正式服」。这一节是主人给这个服务器写的设置，不是你记下来的：换一个服务器会是另一份。\n\n# 基地的做法\n'), moved.slice(-400))
-    assert.equal(moved.includes('材料随便用'), false)
+    assert.ok(moved.includes('# This server\nThe owner calls the server you are on now "Main server". This section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones.\n\n# Base methods\n'), moved.slice(-400))
+    assert.equal(moved.includes('Use materials freely'), false)
     // Only rules, no name
-    h.settings.environment = { name: '', rules: '挖矿去矿世界。' }
-    h.agent.handleEvent(told('再去一趟'))
+    h.settings.environment = { name: '', rules: 'Mine in the mining world.' }
+    h.agent.handleEvent(told('Go once more'))
     await h.agent.whenIdle()
-    assert.ok((h.llm.requests.at(-1)!.system ?? '').includes('# 这个服务器\n这一节是主人给这个服务器写的设置，不是你记下来的：换一个服务器会是另一份。\n主人给这里写的规矩（他的原话）：\n挖矿去矿世界。\n\n# 基地的做法\n'))
+    assert.ok((h.llm.requests.at(-1)!.system ?? '').includes('# This server\nThis section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones.\nThe rules the owner wrote for this place, in their own words:\nMine in the mining world.\n\n# Base methods\n'))
     // Both empty: the section isn't there
     h.settings.environment = { name: ' ', rules: '' }
-    h.agent.handleEvent(told('再去一趟'))
+    h.agent.handleEvent(told('Go once more'))
     await h.agent.whenIdle()
-    assert.equal((h.llm.requests.at(-1)!.system ?? '').includes('# 这个服务器'), false)
+    assert.equal((h.llm.requests.at(-1)!.system ?? '').includes('# This server'), false)
   })
 
-  it('两条线的提示词：公共部分一样；对话线的最前面写着它写的字谁看得到、在游戏里说话用什么，干活线的写着它操作身体、怎么汇报；谁也没有对方那一段', async (t) => {
+  it("Both lines' prompts: the common part is the same; the talk line's begins with who sees what it writes and what to use for speaking in the game, the work line's says that it operates the body and how it reports; neither has the other's part", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
-    h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
-    h.agent.handleEvent(told('去仓库'))
+    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
+    h.agent.handleEvent(told('Go to the storage'))
     await h.agent.whenIdle()
     const work = h.llm.requests[0]!.system ?? ''
     const talk = h.talk.requests[0]!.system ?? ''
     const common = commonPrompt('Alu')
     assert.ok(work.startsWith(common) && talk.startsWith(common))
-    assert.match(common, /对话线：听人说话、回话、查资料。它不操作身体。\n- 干活线：操作身体的只有它。它不对玩家说话。/)
+    assert.match(common, /The talk line: listens to people, replies, looks things up\. It does not operate the body\.\n- The work line: the only one that operates the body\. It does not talk to players\./)
     // This fact is the first item in the talk line's own part
     assert.ok(
       talk.slice(common.length).startsWith(
-        '\n\n# 你是对话线\n- **你写的字只有主人在面板上看得到**，游戏里没人看到。主人从面板跟你说话时，写字就是回他。\n' +
-          '- 在游戏里说话用 say（公共聊天，所有人都看到）或 whisper（只有那个人看到）。\n' +
-          '- 干活线也看不到你写的字：回它、交事给它、答它的问题，都用 tell_worker。\n',
+        '\n\n# You are the talk line\n- **The text you write is seen only by the owner, on the panel**; nobody in the game sees it. When the owner talks to you from the panel, writing text is how you reply to them.\n' +
+          '- To speak in the game, use say (public chat, everyone sees it) or whisper (only that person sees it).\n' +
+          "- The work line can't see the text you write either: to reply to it, hand it a job or answer its questions, use tell_worker.\n",
       ),
     )
     // Not a sentence of the kind "what you write is what you say" is left
-    assert.equal(/写出来的文字就是|写的字就是|什么都不写就是不说/.test(talk), false)
-    assert.match(talk, /你没有任何让身体动的工具/)
-    assert.match(talk, /stop_work 一次让一切停下/)
-    assert.equal(talk.includes('# 干活靠任务'), false)
-    assert.ok(work.slice(common.length).startsWith('\n\n# 你是干活线\n- 你用工具操纵身体。跟玩家说话的是对话线'))
-    assert.match(work, /一轮结束时留下的文字自动送给对话线/)
+    assert.equal(/text you write is what you say|what you write is said|writing nothing (means|is) (saying|not speaking)/i.test(talk), false)
+    assert.match(talk, /You have no tools that move the body/)
+    assert.match(talk, /stop_work stops everything at once/)
+    assert.equal(talk.includes('# Work is done through tasks'), false)
+    assert.ok(work.slice(common.length).startsWith('\n\n# You are the work line\n- You operate the body with tools. The talk line is the one that talks to players'))
+    assert.match(work, /The text you leave at the end of a turn goes to the talk line automatically/)
     // Both lines are told the same fact (not an order): when a task or routine the work line started ends, it goes on
     // by itself; what it leaves while still working is only background, and only what it leaves once it has stopped
     // wakes the talk line
-    assert.match(talk, /干活线开的任务、例程一结束，它自己会被叫醒接着做，不需要谁提醒；它还在干的时候留的话、中途的汇报只作为背景给你。它停下来了、或者提问，才会出现在“需要你处理的事”里。/)
-    assert.match(work, /你开的任务或例程还没结束时留的话，只作为背景给它，不叫醒它；你停下来了（身体上没有你开的任务，也没有例程在跑）留的话才叫醒它。/)
-    assert.match(work, /# 干活靠任务/)
-    assert.equal(work.includes('# 说话风格'), false)
+    assert.match(talk, /When a task or routine the work line started ends, the work line is woken automatically to carry on; nobody needs to remind it\. Messages it leaves and progress reports while it is still working reach you only as background\. Only when it stops or asks a question does it show up under "For you to handle"\./)
+    assert.match(work, /A message you leave while a task or routine you started is still running reaches the talk line only as background and does not wake it; only a message you leave once you have stopped \(no task of yours on the body and no routine running\) wakes it\./)
+    assert.match(work, /# Work is done through tasks/)
+    assert.equal(work.includes('# Speaking style'), false)
     // The prompt doesn't present tools only the other line has as "yours": the work line's doesn't mention
     // tell_worker, and the talk line isn't taught to start tasks
     assert.equal(work.includes('tell_worker'), false)
     assert.equal(/queue: true/.test(talk), false)
   })
 
-  it('主人在面板上改的那一段是对话线的说话风格：换成他的那份，别的部分照旧；干活线的提示词里没有它', async (t) => {
-    const h = makeAgent({ settings: { persona: '- 只说文言文，自称{{name}}。' } })
+  it("What the owner changes on the panel is the talk line's speaking style: it becomes his version with everything else as before; the work line's prompt doesn't have it", async (t) => {
+    const h = makeAgent({ settings: { persona: '- Speak only like a pirate, and call yourself {{name}}.' } })
     t.onTestFinished(h.cleanup)
-    h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
-    h.agent.handleEvent(told('去仓库'))
+    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
+    h.agent.handleEvent(told('Go to the storage'))
     await h.agent.whenIdle()
     const talk = h.talk.requests[0]!.system ?? ''
-    assert.match(talk, /# 说话风格\n- 只说文言文，自称Alu。\n\n# 记/)
+    assert.match(talk, /# Speaking style\n- Speak only like a pirate, and call yourself Alu\.\n\n# Remembering/)
     assert.equal(talk.includes(defaultPersona().split('\n')[0]!), false, 'the default style is not mixed in')
-    assert.match(talk, /\*\*你写的字只有主人在面板上看得到\*\*/)
-    assert.match(talk, /^# 手册$/m)
-    assert.equal((h.llm.requests[0]!.system ?? '').includes('文言文'), false)
+    assert.match(talk, /\*\*The text you write is seen only by the owner, on the panel\*\*/)
+    assert.match(talk, /^# Manuals$/m)
+    assert.equal((h.llm.requests[0]!.system ?? '').includes('pirate'), false)
   })
 
-  it('读过的手册，之后每一轮的“当前状态”都写明它的内容还在对话里；主人把那本手册改了以后就不再算看过', async (t) => {
+  it('A manual that was read: the "Current state" of every later turn says that its text is still in the conversation; once the owner changes that manual it no longer counts as read', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('', [{ name: 'read_manual', input: { name: 'blueprint' } }]), reply(''))
-    h.agent.handleEvent(told('照图纸盖个房子'))
+    h.agent.handleEvent(told('Build a house by the blueprint'))
     await h.agent.whenIdle()
-    assert.equal(manualLine(h.llm.lastUserText(0)), '手册：这段对话里现在没有任何一本手册的内容，要做某类事之前先 read_manual。')
+    assert.equal(manualLine(h.llm.lastUserText(0)), "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job.")
     // The tool result is the whole manual
     assert.match(h.llm.lastUserText(1), /^Manual "blueprint": /)
 
-    h.agent.handleEvent(told('放在 100 64 200'))
+    h.agent.handleEvent(told('Put it at 100 64 200'))
     await h.agent.whenIdle()
-    assert.equal(manualLine(h.llm.lastUserText(2)), '手册：blueprint 的内容还在这段对话里，不用重看；其余的要用之前先 read_manual。')
+    assert.equal(manualLine(h.llm.lastUserText(2)), 'Manuals: the text of blueprint is still in this conversation, so no need to read it again; read_manual the others before you use them.')
 
     // The owner changed this manual on the panel: the copy the model has is the old one
-    h.manuals.save({ name: 'blueprint', summary: '盖房子之前看（我们服的规矩）。', body: '一律先问我，不许自己清场。' })
-    h.agent.handleEvent(told('开始吧'))
+    h.manuals.save({ name: 'blueprint', summary: 'Before building a house (the rules of our server).', body: 'Always ask me first, no clearing on your own.' })
+    h.agent.handleEvent(told('Go ahead'))
     await h.agent.whenIdle()
-    assert.equal(manualLine(h.llm.lastUserText(3)), '手册：这段对话里现在没有任何一本手册的内容，要做某类事之前先 read_manual。')
+    assert.equal(manualLine(h.llm.lastUserText(3)), "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job.")
   })
 
-  it('对话线也能读手册；它不动手，状态里没有“做事之前先看”那句，只在它读过的还留着时说一声', async (t) => {
+  it('The talk line can read manuals too; it doesn\'t act, so its state doesn\'t have the sentence "read before you start", and only mentions the ones it read that are still there', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
-    h.talk.enqueue(reply('', [{ name: 'read_manual', input: { name: 'crafting' } }]), reply('要先查配方再找库存'))
-    h.agent.handleEvent(chat('Steve', 'Alu 你平时怎么做东西的'))
+    h.talk.enqueue(reply('', [{ name: 'read_manual', input: { name: 'crafting' } }]), reply('Look up the recipe first, then the stock'))
+    h.agent.handleEvent(chat('Steve', 'Alu how do you usually make things'))
     await h.agent.whenIdle()
     assert.equal(manualLine(h.talk.lastUserText(0)), '')
     assert.match(h.talk.lastUserText(1), /^Manual "crafting": /)
-    h.agent.handleEvent(chat('Steve', 'Alu 再说细点'))
+    h.agent.handleEvent(chat('Steve', 'Alu in more detail'))
     await h.agent.whenIdle()
-    assert.equal(manualLine(h.talk.lastUserText(2)), '手册：crafting 的内容还在这段对话里。')
+    assert.equal(manualLine(h.talk.lastUserText(2)), 'Manuals: the text of crafting is still in this conversation.')
     // Each line has a context of its own: the talk line having read it doesn't mean the work line has
-    h.agent.handleEvent(told('做一个桨叶'))
+    h.agent.handleEvent(told('Make a blade'))
     await h.agent.whenIdle()
-    assert.equal(manualLine(h.llm.lastUserText(0)), '手册：这段对话里现在没有任何一本手册的内容，要做某类事之前先 read_manual。')
+    assert.equal(manualLine(h.llm.lastUserText(0)), "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job.")
   })
 
-  it('历史压缩把较早的手册原文折进交接记录以后，那本不再算看过，最近读的那本还在', async (t) => {
+  it("Once history compaction has folded an earlier manual's text into the handoff note, it no longer counts as read, while the one read most recently is still there", async (t) => {
     // The history limit is lowered so that two large manuals don't fit; in auto mode the first step isn't saved on
     // its own any more, and the handoff note is written right away
     const h = makeAgent({ settings: { historyTokenThreshold: 3000, backgroundCompaction: false } })
     t.onTestFinished(h.cleanup)
-    h.manuals.save({ name: '基地布局', summary: '要在基地里找东西时看。', body: `仓库在东边。${'一排排的箱子。'.repeat(770)}` })
-    h.manuals.save({ name: '机器清单', summary: '要知道基地里有哪些机器时看。', body: `车床在二楼。${'一台又一台。'.repeat(900)}` })
-    h.llm.auto = (_seen, req) => (req.tools.length === 0 ? reply('<summary>之前看过基地布局。</summary>') : reply(''))
+    h.manuals.save({ name: 'base-layout', summary: 'When you need to find something in the base.', body: `The storage is in the east. ${'Rows and rows of chests. '.repeat(210)}` })
+    h.manuals.save({ name: 'machine-list', summary: 'When you need to know which machines the base has.', body: `The lathe is on the second floor. ${'One machine after another. '.repeat(210)}` })
+    h.llm.auto = (_seen, req) => (req.tools.length === 0 ? reply('<summary>The base-layout manual was read before.</summary>') : reply(''))
     const say = async (text: string) => {
       h.agent.handleEvent(told(text))
       await h.agent.whenIdle()
     }
-    h.llm.enqueue(reply('', [{ name: 'read_manual', input: { name: '基地布局' } }]), reply(''))
-    await say('Alu 仓库在哪')
-    await say('Alu 知道了吗')
-    assert.match(manualLine(h.llm.lastUserText(2)), /^手册：基地布局 的内容还在这段对话里/)
-    h.llm.enqueue(reply('', [{ name: 'read_manual', input: { name: '机器清单' } }]), reply(''))
-    await say('Alu 车床在哪')
+    h.llm.enqueue(reply('', [{ name: 'read_manual', input: { name: 'base-layout' } }]), reply(''))
+    await say('Alu where is the storage')
+    await say('Alu got it?')
+    assert.match(manualLine(h.llm.lastUserText(2)), /^Manuals: the text of base-layout is still in this conversation/)
+    h.llm.enqueue(reply('', [{ name: 'read_manual', input: { name: 'machine-list' } }]), reply(''))
+    await say('Alu where is the lathe')
 
     // Now the history is over the limit: the turn with the earlier one (the base layout) was replaced by the handoff
     // note, and the machine list just read is still there
-    await say('Alu 再说一遍仓库在哪')
+    await say('Alu tell me again where the storage is')
     const lastTurn = h.llm.requests.findLast((r) => r.tools.length > 0)!
     const lastIndex = h.llm.requests.indexOf(lastTurn)
-    assert.equal(manualLine(h.llm.lastUserText(lastIndex)), '手册：机器清单 的内容还在这段对话里，不用重看；其余的要用之前先 read_manual。')
+    assert.equal(manualLine(h.llm.lastUserText(lastIndex)), 'Manuals: the text of machine-list is still in this conversation, so no need to read it again; read_manual the others before you use them.')
     const sent = JSON.stringify(lastTurn.messages)
-    assert.equal(sent.includes('一排排的箱子'), false, 'the old manual text is gone from what the model sees')
-    assert.ok(sent.includes('之前看过基地布局。'))
-    assert.ok(sent.includes('车床在二楼'))
+    assert.equal(sent.includes('Rows and rows of chests'), false, 'the old manual text is gone from what the model sees')
+    assert.ok(sent.includes('The base-layout manual was read before.'))
+    assert.ok(sent.includes('The lathe is on the second floor'))
   })
 
-  it('旧的工具结果被截短时，手册不留半截：整段换成一句话，也不再算作“内容还在”', () => {
+  it('When old tool results are cut, no half manual is left: all of it is replaced with a sentence, and it no longer counts as "text still in the conversation"', () => {
     // Only the default manuals shipped with the code, none by the owner
     const manuals = new ManualStore(DEFAULT_MANUALS_DIR, path.join(DEFAULT_MANUALS_DIR, 'no-user-manuals-here'))
     const blueprint = manuals.get('blueprint')!
@@ -232,7 +249,7 @@ describe('手册：提示词只列目录，要用时才读', () => {
       id,
       startedAt: id,
       messages: [
-        { role: 'user', content: [{ type: 'text', text: `第 ${id} 轮` }] },
+        { role: 'user', content: [{ type: 'text', text: `Turn ${id}` }] },
         { role: 'assistant', content: [{ type: 'tool_call', id: `c${id}`, name: 'read_manual', input: { name: 'blueprint' } }] },
         { role: 'user', content: [{ type: 'tool_result', toolCallId: `c${id}`, content: text }] },
       ],
@@ -249,37 +266,37 @@ describe('手册：提示词只列目录，要用时才读', () => {
   })
 })
 
-describe('任务书：默认看谁的进度', () => {
+describe('quest book: whose progress is looked at by default', () => {
   const lines = () => ({ lines: [{ name: 'Tier 0 - Stone Age', quests: 52, complete: 1, available: 2 }], quests: 3814 })
 
-  it('有主人名单时看名单里第一个人的，哪怕这句话是名单里另一个人说的', async (t) => {
+  it('With an owner list it is that of the first person on it, even when someone else on the list said this', async (t) => {
     const h = makeAgent({ settings: { owners: ['Steve', 'Alex'] } })
     t.onTestFinished(h.cleanup)
     h.game.handlers['quest.lines'] = lines
     h.talk.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply(''))
-    h.agent.handleEvent(chat('Alex', 'Alu 任务书推到哪了'))
+    h.agent.handleEvent(chat('Alex', 'Alu how far along is the quest book'))
     await h.agent.whenIdle()
     assert.deepEqual(h.game.callsOf('quest.lines'), [{ player: 'Steve' }])
   })
 
-  it('没有主人名单时看刚才跟它说话的那个玩家的（两条线看的是同一个人）；面板上下的指令没有玩家，就不带', async (t) => {
+  it('Without an owner list it is that of the player who just spoke with it (the same person for both lines); a command on the panel has no player, so none is given', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.game.handlers['quest.lines'] = lines
     h.talk.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply(''))
-    h.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: '看看任务书' })
+    h.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: 'Look at the quest book' })
     await h.agent.whenIdle()
     assert.deepEqual(h.game.callsOf('quest.lines'), [{}])
 
     h.talk.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply(''))
-    h.agent.handleEvent(chat('Alex', 'Alu 我任务书推到哪了'))
+    h.agent.handleEvent(chat('Alex', 'Alu how far along is my quest book'))
     await h.agent.whenIdle()
     assert.deepEqual(h.game.callsOf('quest.lines')[1], { player: 'Alex' })
 
     // The work line didn't hear Alex directly, but "whoever just spoke with it" concerns the same player, so it looks
     // up Alex's progress too
     h.llm.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply(''))
-    h.agent.handleEvent(told('看看任务书推到哪了', []))
+    h.agent.handleEvent(told('See how far along the quest book is', []))
     await h.agent.whenIdle()
     assert.deepEqual(h.game.callsOf('quest.lines')[2], { player: 'Alex' })
   })
