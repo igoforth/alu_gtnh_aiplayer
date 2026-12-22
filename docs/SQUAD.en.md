@@ -26,6 +26,12 @@ A bot is known in the squad by an id kept in its data directory (`squad-id`), no
 | Jobs, messages about them, claims, who is in the squad (`squad.db`, SQLite) | Memory, to-do list, conversations, reminders |
 | The base's methods (`methods.json`) and the owner's manuals (`manuals/`): the leader copies in its own when the folder has none | Model choice, limits, speaking style, daily token limit |
 
+## Coming into the game
+
+A member's brain can wait outside the game: it uses memory (about 350 MB) but no tokens. The leader calls it in with `summon` and sends it out with `leave: true`; its tool says to do so when the owner asks. The member's brain does it, exactly as "Go online" and "Go offline" on its panel would, and tries again every 30 seconds when it fails. The leader cannot start a brain that is not running.
+
+What is sent to a member outside the game waits until it is in. One that went offline by itself (automatic presence) comes back for a job by itself.
+
 ## Jobs
 
 1. Either line of the leader gives a job with `assign_job`, under a codename it picks (no two open jobs share one). It goes straight to the member's **work line**; the member sees only that text.

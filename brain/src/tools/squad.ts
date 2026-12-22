@@ -28,7 +28,7 @@ function change(ctx: ToolContext, fn: (squad: SquadAccess) => string): ToolResul
 const sayAloud = {
   // No least length: an empty line is a choice
   type: 'string' as const,
-  description: 'What your body says in public chat as you do this, in your speaking style: one short line, under 100 characters, calling the job by its codename. Everyone on the server reads it. Empty: say nothing.',
+  description: 'What your body says in public chat as you do this, in your speaking style: one short line, under 100 characters, where a job goes by its codename. Everyone on the server reads it. Empty: say nothing.',
 }
 
 /** Makes the change, then says the line. A line that could not be said takes nothing back: the result tells of both. */
@@ -65,6 +65,17 @@ export const assignJob: Tool = {
     if (text.length === 0) return fail('text is empty')
     if (codename.length === 0) return fail('codename is empty')
     return changeAloud(ctx, i.say, (squad) => squad.assign(i.to, codename, text))
+  },
+}
+
+export const summon: Tool = {
+  name: 'summon',
+  description:
+    'Call a member of your squad into the game, or send it out again with leave: true (that cuts off what its body is doing; its open jobs are kept). Outside the game a member waits without costing anything; a job given to it then starts once it is in. ' +
+    'Who is called in is your owner\'s decision: do it when they ask for it, and ask them when you think you need someone. It takes a few seconds; "Current state" shows who is in.',
+  inputSchema: obj({ name: str('The member, by name.'), leave: bool(), say: sayAloud }, ['name', 'say']),
+  async run(ctx, i: { name: string; leave?: boolean; say: string }) {
+    return changeAloud(ctx, i.say, (squad) => squad.summon(i.name, i.leave !== true))
   },
 }
 
@@ -144,6 +155,6 @@ export const claim: Tool = {
 
 /** The tools a bot gets on top of its line's own. A member's jobs are its work line's: its talk line only looks. */
 export function squadTools(role: SquadRole, line: 'talk' | 'work'): readonly Tool[] {
-  if (role === 'leader') return [assignJob, jobMessage, cancelJob, squadStatus, claim]
+  if (role === 'leader') return [summon, assignJob, jobMessage, cancelJob, squadStatus, claim]
   return line === 'work' ? [reportJob, squadStatus, claim] : [squadStatus]
 }

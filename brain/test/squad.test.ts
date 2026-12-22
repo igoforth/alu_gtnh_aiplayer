@@ -124,6 +124,69 @@ describe('a squad: jobs', () => {
   })
 })
 
+describe('a squad: coming into the game', () => {
+  it('a summoned member comes in and only then gets the job that waited; dismissed, it leaves', async (t) => {
+    const calls: boolean[] = []
+    let member: AgentHarness | undefined
+    const { alpha, beta } = squadOf(t, {
+      squadBody: {
+        away: () => false,
+        comeBack: async () => {},
+        set: async (online) => {
+          calls.push(online)
+          member!.agent.handleEvent(online ? { type: 'spawned', time: Date.now() } : { type: 'despawned', time: Date.now(), reason: 'sent out' })
+        },
+      },
+    })
+    member = beta.h
+    beta.h.agent.handleEvent({ type: 'despawned', time: Date.now(), reason: 'not needed' })
+    await waitFor('the leader sees it is out', () => alpha.store.members().find((m) => m.name === 'Beta')!.doing.state === 'offline')
+    const given = await lineCalls(alpha.h, 'work', 'assign_job', { to: 'Beta', codename: 'Nightfall', text: 'Dig a cellar', say: '' })
+    assert.match(given.content, /It is not in the game/)
+    await sleep(80)
+    assert.equal(requestWith(beta.h.llm, 'Dig a cellar'), undefined)
+    await lineCalls(alpha.h, 'work', 'summon', { name: 'beta', say: '' })
+    await waitFor('it came in and got the job', () => requestWith(beta.h.llm, 'Dig a cellar') !== undefined)
+    await lineCalls(alpha.h, 'work', 'summon', { name: 'Beta', leave: true, say: '' })
+    await waitFor('it left', () => calls.length === 2)
+    assert.deepEqual(calls, [true, false])
+    assert.equal(beta.store.called(), undefined)
+    assert.equal(alpha.store.job(1)!.state, 'open')
+  })
+
+  it('one that went offline by itself comes back for a job; a job taken back before it was seen leaves no trace', async (t) => {
+    let away = true
+    let back = 0
+    let member: AgentHarness | undefined
+    const { alpha, beta } = squadOf(t, {
+      squadBody: {
+        away: () => away,
+        comeBack: async () => {
+          back++
+          away = false
+          member!.agent.handleEvent({ type: 'spawned', time: Date.now() })
+        },
+        set: async () => {},
+      },
+    })
+    member = beta.h
+    beta.h.agent.handleEvent({ type: 'despawned', time: Date.now(), reason: 'idle' })
+    alpha.store.assign('Beta', 'Nightfall', 'Chop wood', 'work', Date.now())
+    await waitFor('it came back for the job', () => requestWith(beta.h.llm, 'Chop wood') !== undefined)
+    assert.equal(back, 1)
+    beta.h.agent.handleEvent({ type: 'despawned', time: Date.now(), reason: 'sent out' })
+    const { id } = alpha.store.assign('Beta', 'Dawn', 'Never mind', 'work', Date.now())
+    alpha.store.cancel(id, '', false, 'work', Date.now())
+    assert.deepEqual(beta.store.waiting(), [])
+  })
+
+  it('a member whose brain is down cannot be summoned', (t) => {
+    const { alpha, beta } = squadOf(t)
+    beta.store.leave()
+    assert.throws(() => alpha.store.summon('Beta', true, Date.now() + SQUAD_GONE_MS * 2), /only your owner can start it/)
+  })
+})
+
 describe('a squad: what the players hear', () => {
   it('the line is said in public chat by the bot that acts, and the order itself is not', async (t) => {
     const { alpha, beta } = squadOf(t)
@@ -189,7 +252,7 @@ describe('a squad: what each sees', () => {
       const own = new Set(LINE_TOOLS[line].map((x) => x.name))
       return (line === 'talk' ? h.talk : h.llm).requests[0]!.tools!.map((x) => x.name).filter((n) => !own.has(n))
     }
-    const lead = ['assign_job', 'job_message', 'cancel_job', 'squad_status', 'claim']
+    const lead = ['summon', 'assign_job', 'job_message', 'cancel_job', 'squad_status', 'claim']
     assert.deepEqual(await extra(alpha.h, 'talk'), lead)
     assert.deepEqual(await extra(alpha.h, 'work'), lead)
     assert.deepEqual(await extra(beta.h, 'talk'), ['squad_status'])

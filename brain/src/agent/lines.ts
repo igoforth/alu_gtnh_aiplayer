@@ -44,7 +44,7 @@ import { describeRoutine } from './routine.ts'
 import type { RoutineLimits } from './routine.ts'
 import type { RunLogStore } from './run-log.ts'
 import { Squad } from './squad.ts'
-import type { SquadEvent } from './squad.ts'
+import type { SquadBody, SquadEvent } from './squad.ts'
 import { errorText, firstLine } from '../util.ts'
 
 /** 一条线用的模型。 */
@@ -97,6 +97,8 @@ export interface LinesDeps {
   /** What the bot shares with its squad (docs/SQUAD.md); not given for a bot in no squad. squadPollMs: tests make it shorter. */
   squad?: SquadStore
   squadPollMs?: number
+  /** How the body comes into the game and leaves it, for a bot in a squad. */
+  squadBody?: Omit<SquadBody, 'online'>
   versions?(): { brain: string; mod?: string }
   reminders: ReminderAccess & { list(): PendingReminder[] }
   watchers?: WatcherAccess & { listActive?(line: LineName): ActiveWatcherSummary[] }
@@ -260,6 +262,12 @@ export class Lines {
         botName: () => deps.settings('work').botName,
         doing: () => this.doing(),
         deliver: (ev) => this.fromSquad(ev),
+        body: {
+          online: () => this.shared.online,
+          away: () => deps.squadBody?.away() ?? false,
+          comeBack: async () => deps.squadBody?.comeBack(),
+          set: async (online) => deps.squadBody?.set(online),
+        },
         stopBody: async (reason) => void (await this.stopWork(reason, 'squad')),
         log: (text, detail) => deps.log.add({ kind: 'info', text, ...(detail !== undefined && detail !== text ? { detail } : {}) }),
         now: () => this.now(),

@@ -12,12 +12,25 @@ import type { AgentEvent } from './events.ts'
 
 export type SquadEvent = Extract<AgentEvent, { type: 'squad' }>
 
+/** How this bot comes into the game and leaves it (main.ts). */
+export interface SquadBody {
+  /** undefined: not known right now. */
+  online(): boolean | undefined
+  /** It went offline by itself for want of anything to do, and may come back by itself. */
+  away(): boolean
+  comeBack(): Promise<void>
+  /** Called in, or sent out, by the leader. */
+  set(online: boolean): Promise<void>
+}
+
 export interface SquadDeps {
   store: SquadStore
   botName(): string
   /** What this bot is doing now. */
   doing(): Doing
   deliver(ev: SquadEvent): void
+  /** The bot's own body, seen from outside the conversation. */
+  body: SquadBody
   /** The leader canceled a job and wants the body stopped as well. */
   stopBody(reason: string): Promise<void>
   /** A line for the activity log. */
@@ -34,6 +47,8 @@ const BEAT_MS = 10_000
 const TROUBLE_GAP_MS = 30 * 60_000
 /** A brain that is down for a restart is back well within this; after it the leader is told. */
 const LOST_AFTER_MS = 2 * 60_000
+/** A call into the game that failed is tried again after this long. */
+const CALL_RETRY_MS = 30_000
 const JOB_START_CHARS = 100
 const JOB_OWN_CHARS = 300
 const WORD_CHARS = 160
@@ -61,6 +76,7 @@ export class Squad {
   private lastBeat = 0
   private lastDoing = ''
   private lastTrouble = 0
+  private nextCall = 0
   /** Members with open jobs whose brain has gone quiet: when that was first seen, and whether the leader was told. */
   private readonly lost = new Map<string, { since: number; told: boolean }>()
   /** The last error from the shared file, so that the same one is logged once. */
@@ -122,9 +138,15 @@ export class Squad {
         this.lastDoing = key
         this.lastBeat = now
       }
-      for (const m of this.store.waiting()) {
-        if (!this.timer) return
-        await this.take(m)
+      await this.answerCall(now)
+      const waiting = this.store.waiting()
+      if (waiting.some((m) => m.wake) && this.deps.body.online() === false && this.deps.body.away()) await this.deps.body.comeBack()
+      // A member outside the game cannot work: what it is sent waits until it is in. The leader hears of everything at once
+      if (this.store.role === 'leader' || this.deps.body.online() !== false) {
+        for (const m of waiting) {
+          if (!this.timer) return
+          await this.take(m)
+        }
       }
       if (this.store.role === 'leader') this.checkLost(now)
       this.lastError = ''
@@ -134,6 +156,20 @@ export class Squad {
       this.lastError = error
     } finally {
       this.busy = false
+    }
+  }
+
+  private async answerCall(now: number): Promise<void> {
+    const come = this.store.called()
+    if (come === undefined || now < this.nextCall) return
+    try {
+      await this.deps.body.set(come)
+      this.store.answered(come)
+      this.nextCall = 0
+      this.deps.log(come ? _('Came into the game: the leader of the squad called.') : _('Left the game: the leader of the squad sent it out.'))
+    } catch (e) {
+      this.nextCall = now + CALL_RETRY_MS
+      this.deps.log(_('The leader of the squad called, but coming in or leaving failed; trying again in {{seconds}} seconds: {{error}}', { seconds: CALL_RETRY_MS / 1000, error: errorText(e) }))
     }
   }
 
@@ -221,12 +257,17 @@ export class Squad {
     const now = (): number => this.deps.now()
     const quiet = 'It arrives as background and wakes no one: there have been many questions and answers about this job in the last hour. Ending the job, or a new job, still gets through.'
     return {
+      summon: (name, come) => {
+        const member = this.store.summon(name, come, now())
+        this.deps.log(come ? _('Called {{name}} into the game.', { name: member.name }) : _('Sent {{name}} out of the game.', { name: member.name }))
+        return come ? `${member.name} is called and should be in the game within a few seconds; the state you are shown says when. A job can be given to it already.` : `${member.name} is told to leave; its open jobs are kept.`
+      },
       assign: (to, codename, text) => {
         const job = this.store.assign(to, codename, text, line, now())
         const member = this.store.members().find((m) => m.name.toLowerCase() === job.to.toLowerCase())
         const gone = member !== undefined && now() - member.seenAt >= SQUAD_GONE_MS
         this.deps.log(_('Gave {{name}} job #{{id}}: {{text}}', { name: job.to, id: jobLabel(job), text: firstLine(text, 120) }), text)
-        return `Job #${jobLabel(job)} given to ${job.to}. ${gone ? "Its brain is not running right now: the job is kept, and it gets it when it is back." : 'What it asks and its result come to you as events.'}`
+        return `Job #${jobLabel(job)} given to ${job.to}. ${gone ? 'Its brain is not running right now: the job is kept, and it gets it when it is back.' : member?.doing.state === 'offline' ? 'It is not in the game: it gets the job once it is (summon).' : 'What it asks and its result come to you as events.'}`
       },
       tell: (id, text) => {
         const { job, wake } = this.store.tell(id, text, line, now())

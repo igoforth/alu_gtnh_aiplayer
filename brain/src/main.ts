@@ -17,6 +17,7 @@ import type { LinkState } from './agent/lines.ts'
 import { WatcherScheduler, watcherEvent } from './agent/watchers.ts'
 import { BridgeApi } from './bridge/api.ts'
 import { BridgeClient } from './bridge/client.ts'
+import { BridgeError } from './bridge/protocol.ts'
 import { readBridgeToken } from './bridge/token.ts'
 import type { ResumeState } from './bridge/client.ts'
 import { DesignWorkspace } from './design/index.ts'
@@ -346,6 +347,24 @@ async function main(): Promise<void> {
     methods,
     todo,
     ...(squad ? { squad } : {}),
+    squadBody: {
+      away: () => config.get().bot.awayIdle,
+      comeBack: () => presence?.comeBack(_('The squad has something for it')) ?? Promise.resolve(),
+      set: async (online) => {
+        const { bot } = config.get()
+        const status = await bridge.botStatus(bot.name).catch((e: unknown) => {
+          if (e instanceof BridgeError && (e.code === 'not_found' || e.code === 'offline')) return undefined
+          throw e
+        })
+        // Written down first: when it goes offline, that is then not taken for someone having thrown it out
+        config.update((c) => {
+          c.bot.wantOnline = online
+          c.bot.awayIdle = false
+        })
+        if (online && !status?.online) await bridge.botSpawn(spawnParams(bot))
+        if (!online && status?.online) await bridge.botDespawn(bot.name)
+      },
+    },
     versions: () => {
       const mod = bridgeClient.status().hello?.modVersion
       return { brain: VERSION, ...(mod !== undefined ? { mod } : {}) }

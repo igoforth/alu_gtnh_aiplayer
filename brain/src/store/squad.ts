@@ -135,7 +135,7 @@ export class SquadStore {
     this.db = new DatabaseSync(path.join(dir, 'squad.db'))
     this.db.exec('PRAGMA busy_timeout = 3000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;')
     this.db.exec(`
-      CREATE TABLE IF NOT EXISTS member (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, role TEXT NOT NULL, seen_at INTEGER NOT NULL, doing TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS member (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, role TEXT NOT NULL, seen_at INTEGER NOT NULL, doing TEXT NOT NULL, call INTEGER);
       CREATE TABLE IF NOT EXISTS job (
         id INTEGER PRIMARY KEY AUTOINCREMENT, codename TEXT NOT NULL COLLATE NOCASE, member TEXT NOT NULL COLLATE NOCASE, line TEXT NOT NULL, text TEXT NOT NULL,
         state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, last_kind TEXT, last_text TEXT, last_at INTEGER,
@@ -177,7 +177,7 @@ export class SquadStore {
         this.name = wanted
         throw e
       }
-      this.run('INSERT INTO member VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET role = excluded.role, seen_at = excluded.seen_at', this.id, this.name, this.role, now, '{"state":"idle"}')
+      this.run('INSERT INTO member (id, name, role, seen_at, doing) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET role = excluded.role, seen_at = excluded.seen_at', this.id, this.name, this.role, now, '{"state":"idle"}')
       this.run('DELETE FROM message WHERE taken_at < ?', now - KEPT_MS)
     })
   }
@@ -231,13 +231,41 @@ export class SquadStore {
     return this.rows(`SELECT * FROM job WHERE state <> 'open' ${mine} ORDER BY ended_at DESC, id DESC LIMIT ?`, ...(mine ? [this.name] : []), limit).map(toJob)
   }
 
+  // ── Coming into the game and leaving it ──
+
+  /** The leader calls a member into the game (true) or sends it out. Refused while its brain is down: a call kept for later would come as a surprise. */
+  summon(name: string, come: boolean, now: number): SquadMember {
+    return this.write(() => {
+      const member = this.memberNamed(name)
+      if (now - member.seenAt >= SQUAD_GONE_MS) throw new SquadRefused(`${member.name}'s brain is not running, and only your owner can start it`)
+      this.run('UPDATE member SET call = ? WHERE name = ?', Number(come), member.name)
+      return member
+    })
+  }
+
+  /** What the leader last asked of this bot and it has not done yet: to come (true), to leave (false). */
+  called(): boolean | undefined {
+    const call = this.rows('SELECT call FROM member WHERE id = ?', this.id)[0]?.call
+    return typeof call === 'number' ? call === 1 : undefined
+  }
+
+  /** The call was carried out; one that came meanwhile and says otherwise stays. */
+  answered(come: boolean): void {
+    this.run('UPDATE member SET call = NULL WHERE id = ? AND call = ?', this.id, Number(come))
+  }
+
   // ── The leader ──
+
+  private memberNamed(name: string): SquadMember {
+    const members = this.members().filter((m) => m.role === 'member')
+    const member = members.find((m) => m.name.toLowerCase() === name.trim().toLowerCase())
+    if (!member) throw new SquadRefused(`there is no member named "${name}" (${members.length > 0 ? `members: ${members.map((m) => m.name).join(', ')}` : 'no one has joined yet'})`)
+    return member
+  }
 
   assign(to: string, codename: string, text: string, line: SquadLine, now: number): Job {
     return this.write(() => {
-      const members = this.members().filter((m) => m.role === 'member')
-      const member = members.find((m) => m.name.toLowerCase() === to.trim().toLowerCase())
-      if (!member) throw new SquadRefused(`there is no member named "${to}" (${members.length > 0 ? `members: ${members.map((m) => m.name).join(', ')}` : 'no one has joined yet'})`)
+      const member = this.memberNamed(to)
       const open = this.openJobs().filter((j) => j.to.toLowerCase() === member.name.toLowerCase()).length
       if (open >= JOBS_OPEN_MAX) throw new SquadRefused(`${member.name} already has ${open} open jobs, the most one member can have`)
       const taken = this.rows("SELECT * FROM job WHERE state = 'open' AND codename = ?", codename)[0]
@@ -264,7 +292,10 @@ export class SquadStore {
     return this.write(() => {
       const job = this.openJob(id)
       this.end(id, 'canceled', now)
-      this.send(job.to, 'canceled', id, line, reason, now, true, stop)
+      // The member has not seen the job yet: then there is nothing to tell it, now or later
+      const unseen = this.rows("SELECT 1 FROM message WHERE job = ? AND kind = 'assigned' AND taken_at IS NULL", id).length > 0
+      if (unseen) this.run('DELETE FROM message WHERE job = ? AND taken_at IS NULL', id)
+      else this.send(job.to, 'canceled', id, line, reason, now, true, stop)
       return job
     })
   }

@@ -94,6 +94,7 @@ export type LineName = 'talk' | 'work'
  * refused throws SquadRefused (store/squad.ts).
  */
 export interface SquadAccess {
+  summon(name: string, come: boolean): string
   assign(to: string, codename: string, text: string): string
   tell(job: number, text: string): string
   cancel(job: number, reason: string, stop: boolean): string

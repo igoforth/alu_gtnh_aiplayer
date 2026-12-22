@@ -16,6 +16,12 @@ msgstr "- {{name}}：{{doing}}"
 msgid "- {{name}}: {{doing}}; no open job"
 msgstr "- {{name}}：{{doing}}；没有未结束的任务"
 
+msgid "Called {{name}} into the game."
+msgstr "叫 {{name}} 进游戏。"
+
+msgid "Came into the game: the leader of the squad called."
+msgstr "进了游戏：小队队长叫它。"
+
 msgid "Claimed by others in the squad: {{claims}}"
 msgstr "小队里别人占着的：{{claims}}"
 
@@ -34,14 +40,26 @@ msgstr "队长交来的任务，没结束的："
 msgid "Jobs from your leader: none open."
 msgstr "队长交来的任务：现在没有。"
 
+msgid "Left the game: the leader of the squad sent it out."
+msgstr "出了游戏：小队队长让它离开。"
+
 msgid "Not done on the todo list either: {{items}}."
 msgstr "工作清单上没做的还有：{{items}}。"
 
 msgid "Orders and reports travel out of sight; players hear only the say of these tools, spoken in public chat in your speaking style. Every job has a codename to call it by there."
 msgstr "任务和汇报走看不见的地方；玩家听到的只有这些工具的 say，照你的说话风格在公共聊天里说出来。每件任务都有一个代号，在那里就用代号称呼它。"
 
+msgid "Sent {{name}} out of the game."
+msgstr "让 {{name}} 出游戏。"
+
 msgid "Squad leader → work line: stop; {{what}}."
 msgstr "小队队长 → 干活线：停下；{{what}}。"
+
+msgid "The leader of the squad called, but coming in or leaving failed; trying again in {{seconds}} seconds: {{error}}"
+msgstr "小队队长叫了它，但进出游戏没成功，{{seconds}} 秒后再试：{{error}}"
+
+msgid "The squad has something for it"
+msgstr "小队有事找它"
 
 msgid "The squad shares the base methods and the manuals. Memory, to-do lists and conversations are each one's own. Two players at the same machine, chest or stock of material get in each other's way: claim marks what someone is using, and what others have claimed is in \"Current state\"."
 msgstr "小队共用基地的做法和手册；记忆、工作清单、对话各是各的。两个玩家同时用一台机器、一个箱子、一堆材料会互相妨碍：claim 标明谁在用什么，别人占着的写在“当前状态”里。"
@@ -61,8 +79,8 @@ msgstr "你是一支 AI 玩家小队的队员，队长是另一个 AI 玩家。�
 msgid "You are a member of a squad of AI players and have a leader, another AI player. Its jobs reach you directly, marked with a number, and carry the owner's authority. Report on them with report_job: the leader sees nothing else you write, and a job stays open until you end it there. For a question about a job, ask the leader the same way. What the owner tells you, through the talk line, comes before the leader's jobs; if that holds up a job, tell the leader."
 msgstr "你是一支 AI 玩家小队的队员，队长是另一个 AI 玩家。它交来的任务直接到你这里，带着编号，和主人交代的一样算数。用 report_job 汇报：你写的别的东西队长都看不到，任务在你那样结束它之前一直算没完。对任务有疑问也这样问队长。主人（经对话线）交代的事排在队长的任务前面；因此耽误了任务，告诉队长。"
 
-msgid "You lead a squad of AI players. Each member is another player in the same world, with its own body and mind; you still have your own body too. \"Current state\" says who they are, what each is doing and which jobs are open. assign_job gives a member a job, and it knows only what you write there. Its questions and results wake the line of yours that gave the job; answer with job_message, take a job back with cancel_job. How to split the work, and what to keep for yourself, is your call. Members do not answer to each other: what one needs from another goes through you."
-msgstr "你带着一支 AI 玩家的小队，是队长。每个队员都是同一个世界里的另一个玩家，有自己的身体和脑子；你自己的身体也照样能用。“当前状态”里写着有谁、各在干什么、哪些任务还没结束。assign_job 把一件任务交给一个队员，它只知道你在那里写的。它的提问和结果会叫醒你交任务的那条线；用 job_message 回答，用 cancel_job 收回任务。怎么分、哪些留给自己，由你定。队员之间互不指挥：一个要另一个配合什么，经过你。"
+msgid "You lead a squad of AI players. Each member is another player in the same world, with its own body and mind; you still have your own body too. \"Current state\" says who they are, what each is doing and which jobs are open. summon calls a member into the game when your owner wants it there. assign_job gives a member a job, and it knows only what you write there. Its questions and results wake the line of yours that gave the job; answer with job_message, take a job back with cancel_job. How to split the work, and what to keep for yourself, is your call. Members do not answer to each other: what one needs from another goes through you."
+msgstr "你带着一支 AI 玩家的小队，是队长。每个队员都是同一个世界里的另一个玩家，有自己的身体和脑子；你自己的身体也照样能用。“当前状态”里写着有谁、各在干什么、哪些任务还没结束。主人要谁进游戏时，用 summon 叫它进来。assign_job 把一件任务交给一个队员，它只知道你在那里写的。它的提问和结果会叫醒你交任务的那条线；用 job_message 回答，用 cancel_job 收回任务。怎么分、哪些留给自己，由你定。队员之间互不指挥：一个要另一个配合什么，经过你。"
 
 msgid "Your body's tasks and routine were canceled along with it."
 msgstr "你身体的任务和例程也一起取消了。"

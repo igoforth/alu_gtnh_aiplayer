@@ -187,7 +187,7 @@ export function squadSection(role: SquadRole, line: LineName, style = ''): strin
   const own =
     role === 'leader'
       ? _(
-          'You lead a squad of AI players. Each member is another player in the same world, with its own body and mind; you still have your own body too. "Current state" says who they are, what each is doing and which jobs are open. assign_job gives a member a job, and it knows only what you write there. Its questions and results wake the line of yours that gave the job; answer with job_message, take a job back with cancel_job. How to split the work, and what to keep for yourself, is your call. Members do not answer to each other: what one needs from another goes through you.',
+          'You lead a squad of AI players. Each member is another player in the same world, with its own body and mind; you still have your own body too. "Current state" says who they are, what each is doing and which jobs are open. summon calls a member into the game when your owner wants it there. assign_job gives a member a job, and it knows only what you write there. Its questions and results wake the line of yours that gave the job; answer with job_message, take a job back with cancel_job. How to split the work, and what to keep for yourself, is your call. Members do not answer to each other: what one needs from another goes through you.',
         )
       : line === 'work'
         ? _(
