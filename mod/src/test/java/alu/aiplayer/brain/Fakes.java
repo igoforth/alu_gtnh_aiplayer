@@ -228,6 +228,49 @@ public final class Fakes {
             log.add(line);
         }
 
+        public final List<com.google.gson.JsonObject> changes = Collections
+            .synchronizedList(new ArrayList<com.google.gson.JsonObject>());
+        public final List<String> despawned = Collections.synchronizedList(new ArrayList<String>());
+        /** Names a person has played under. */
+        public final List<String> takenNames = new ArrayList<>();
+
+        @Override
+        public void changed(com.google.gson.JsonObject data) {
+            changes.add(data);
+        }
+
+        @Override
+        public void despawn(String botName) {
+            despawned.add(botName);
+        }
+
+        @Override
+        public void checkNewName(String name) {
+            if (takenNames.contains(name)) {
+                throw new Refused("denied", "A player named " + name + " has already played on this server.");
+            }
+        }
+
+        @Override
+        public Boolean botOnline(String name) {
+            return null;
+        }
+
+        /** The states one bot went through, as squad.changed told them. */
+        public List<String> states(String id) {
+            List<String> out = new ArrayList<>();
+            synchronized (changes) {
+                for (com.google.gson.JsonObject c : changes) {
+                    if (c.get("id")
+                        .getAsString()
+                        .equals(id)) out.add(
+                            c.get("state")
+                                .getAsString());
+                }
+            }
+            return out;
+        }
+
         public boolean logged(String part) {
             synchronized (log) {
                 for (String l : log) if (l.contains(part)) return true;

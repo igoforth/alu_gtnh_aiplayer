@@ -356,6 +356,25 @@ public final class BotManager implements TaskQueue.Listener {
         dirty = true;
     }
 
+    /**
+     * Whether a bot that does not exist yet may be given that name: refuses a name that is no name, one another bot
+     * has, one a player online has, and one a person has played here under.
+     */
+    public void checkNewName(String name) {
+        checkName(name);
+        Bot other = find(name);
+        if (other != null) throw RpcException.denied("Another bot is already named " + other.name + ".");
+        if (MinecraftServer.getServer()
+            .getConfigurationManager()
+            .func_152612_a(name) != null) {
+            throw RpcException.denied("A player named " + name + " is online, so a bot cannot take that name.");
+        }
+        if (humanPlayedAs(name, null)) {
+            throw RpcException.denied(
+                "A player named " + name + " has already played on this server, so a bot cannot take that name.");
+        }
+    }
+
     /** How many bots may be online at once: the setting, and never more than {@link #MAX_BOTS}. */
     public int maxBots() {
         return Math.min(MAX_BOTS, config.maxBots);

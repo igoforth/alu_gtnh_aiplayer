@@ -48,6 +48,7 @@ public class AiPlayerMod {
     private BotManager bots;
     private ServerEvents events;
     private BlueprintStore blueprints;
+    private BrainHost brainHost;
     private BrainSupervisor brains;
 
     public AiPlayerMod() {
@@ -99,7 +100,7 @@ public class AiPlayerMod {
             event.getServer()
                 .getFile("aiplayer"));
         alu.aiplayer.bridge.BrainApi.register(bridge, brains);
-        events = new ServerEvents(bridge, bots, brains);
+        events = new ServerEvents(bridge, bots, brainHost, brains);
         MinecraftForge.EVENT_BUS.register(events);
         FMLCommonHandler.instance()
             .bus()
@@ -135,6 +136,7 @@ public class AiPlayerMod {
         bots = null;
         events = null;
         brains = null;
+        brainHost = null;
     }
 
     /**
@@ -148,6 +150,7 @@ public class AiPlayerMod {
         settings.home = home;
         settings.panelHost = config.panelHost;
         settings.panelPort = config.panelPort;
+        settings.maxSubordinates = config.maxSubordinates;
         settings.noBrains = Boolean.parseBoolean(System.getProperty("aiplayer.dev.noBrains", "false"));
         String dev = System.getProperty("aiplayer.dev.brainDir", "")
             .trim();
@@ -164,11 +167,22 @@ public class AiPlayerMod {
                 "This build of the mod carries no brain (it was built without one), so no AI player can think. "
                     + "Install a release jar.");
         }
+        int places = Math.min(BrainSupervisor.MAX_SUBORDINATES, settings.maxSubordinates);
+        if (bots.maxBots() < 1 + places) {
+            LOG.warn(
+                "maxBots is {} in aiplayer.json: the leader may call in {} bots, but only {} of them can be in the "
+                    + "game at once. Set maxBots to {} to have room for all.",
+                bots.maxBots(),
+                places,
+                Math.max(0, bots.maxBots() - 1),
+                1 + places);
+        }
+        brainHost = new BrainHost(config, bridge, bots);
         return new BrainSupervisor(
             settings,
             new BrainLauncher(runtime, settings.devBrainDir, System.getenv(), config.brainProxy),
             BrainSupervisor.worker(),
-            new BrainHost(config, bridge));
+            brainHost);
     }
 
     /** The proxy named by a setting like http://host:port, or null when there is none or it cannot be read. */

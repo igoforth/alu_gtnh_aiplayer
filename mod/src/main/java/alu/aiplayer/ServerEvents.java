@@ -24,10 +24,12 @@ public final class ServerEvents {
 
     private final BridgeServer bridge;
     private final BotManager bots;
+    private final BrainHost brainHost;
     private final BrainSupervisor brains;
     private final java.util.Map<String, Long> lastHurtEvent = new java.util.HashMap<>();
 
-    ServerEvents(BridgeServer bridge, BotManager bots, BrainSupervisor brains) {
+    ServerEvents(BridgeServer bridge, BotManager bots, BrainHost brainHost, BrainSupervisor brains) {
+        this.brainHost = brainHost;
         this.bridge = bridge;
         this.bots = bots;
         this.brains = brains;
@@ -37,6 +39,7 @@ public final class ServerEvents {
     public void onServerTick(TickEvent.ServerTickEvent event) {
         // End of tick is where the server would have handled this tick's client packets.
         if (event.phase != TickEvent.Phase.END) return;
+        brainHost.pump();
         bridge.pump();
         bots.tick();
     }

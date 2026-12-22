@@ -7,21 +7,29 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 import alu.aiplayer.util.AtomicFile;
 
 /**
  * Keeps the brains running: the processes the mod starts itself, one for each bot it is the body of. This class
  * decides when one is started, started again or given up; {@link Launcher} is what actually starts it.
+ * <p>
+ * There is the leader's brain, and those of the bots the leader calls in ({@link Identities}). Of the latter at
+ * most {@link #MAX_SUBORDINATES} have a process at any moment: {@link #reserve} is the one place a slot is given
+ * out, and no process is started without one.
  * <p>
  * Threads. Everything that touches a file or a process runs on one worker thread ({@code aiplayer-brains}), and
  * each running brain has one thread of its own that does nothing but wait for it to end. The public methods only
@@ -33,16 +41,25 @@ import alu.aiplayer.util.AtomicFile;
  * <pre>
  * runtime/            the unpacked brain and Node ({@link BrainRuntime})
  * bots/leader/        the leader's data directory
+ * bots/&lt;id&gt;/          one for each bot the leader can call in, with its identity.json
  * shared/             what the squad shares
  * packdata/           where the brains look for packdata
  * logs/&lt;id&gt;.log       what each brain prints
- * squad-state.json    which brains were running, so that they are started again after a server restart
+ * squad-state.json    which brains were running, so that they are started again after a server restart: the
+ *                     leader's with the server, the others once the leader's is started
  * </pre>
  */
 public final class BrainSupervisor {
 
     /** The identity of the leader's brain. */
     public static final String LEADER = "leader";
+    /**
+     * The most bots the leader can have called in at once, each with a process of its own. A setting can lower it
+     * and nothing can raise it.
+     */
+    public static final int MAX_SUBORDINATES = 6;
+    /** A called-in bot's brain that ends this many times in a row without having run a minute is given up. */
+    public static final int FAST_FAILURES_BEFORE_GIVING_UP = 5;
     /** How long a brain that was asked to stop has before it is ended without asking. Its own limit is 8 s. */
     public static final long STOP_GRACE_MS = 10_000L;
 
@@ -142,6 +159,21 @@ public final class BrainSupervisor {
         void info(String line);
 
         void warn(String line);
+
+        /** A called-in bot's brain changed state: the data of the event {@code squad.changed}. */
+        void changed(JsonObject data);
+
+        /** Takes the bot of that name out of the game, if it is in it. Runs on the server thread, now or soon. */
+        void despawn(String botName);
+
+        /**
+         * Whether a new bot may take that name: throws {@link Refused} when a person has played under it or
+         * another bot has it. Called on the server thread.
+         */
+        void checkNewName(String name);
+
+        /** Whether the bot of that name is in the game; null when there is no such bot. On the server thread. */
+        Boolean botOnline(String name);
     }
 
     public static final class Settings {
@@ -151,6 +183,8 @@ public final class BrainSupervisor {
         /** Where the leader's panel listens. */
         public String panelHost = "127.0.0.1";
         public int panelPort = 28765;
+        /** The admin's own limit on called-in bots; counts only when lower than {@link #MAX_SUBORDINATES}. */
+        public int maxSubordinates = MAX_SUBORDINATES;
         /** Development: start no brain at all. */
         public boolean noBrains;
         /** Development: the working tree brains are run from, only to say so in the log. */
@@ -189,6 +223,11 @@ public final class BrainSupervisor {
         String label() {
             return leader ? "the leader's brain" : "the brain of " + id;
         }
+
+        /** Whether it takes up one of the places for called-in bots: it has a process, or is to get one. */
+        boolean holdsSlot() {
+            return !leader && state != State.STOPPED && state != State.FAILED;
+        }
     }
 
     private final Object lock = new Object();
@@ -200,6 +239,9 @@ public final class BrainSupervisor {
     private final File stateFile;
     private final Map<String, Child> children = new LinkedHashMap<>();
     private final Child leader;
+    private final Identities identities;
+    /** The called-in bots that were running when the server last stopped and have not been started again yet. */
+    private final Set<String> toRestore = new LinkedHashSet<>();
     private boolean prepared;
     private boolean started;
     private boolean shuttingDown;
@@ -215,6 +257,7 @@ public final class BrainSupervisor {
         this.stateFile = new File(home, "squad-state.json");
         this.leader = new Child(LEADER);
         children.put(LEADER, leader);
+        this.identities = new Identities(new File(home, "bots"));
     }
 
     /** The worker of a real server: one daemon thread named {@code aiplayer-brains}. */
@@ -254,6 +297,7 @@ public final class BrainSupervisor {
         synchronized (lock) {
             if (started) return;
             started = true;
+            for (String problem : identities.load()) host.warn("Not a usable identity: " + problem);
             resume = readState();
         }
         if (settings.devBrainDir != null) {
@@ -357,7 +401,7 @@ public final class BrainSupervisor {
      */
     public String startNow(String id) {
         synchronized (lock) {
-            Child c = children.get(id);
+            Child c = known(id);
             if (c == null) return "No brain " + id + ".";
             if (settings.noBrains) return "No brain is started: -Daiplayer.dev.noBrains=true.";
             if (shuttingDown || !started) return "The server is not running.";
@@ -365,7 +409,15 @@ public final class BrainSupervisor {
                 case STOPPED:
                 case FAILED:
                 case RESTARTING:
-                    begin(c);
+                    if (!c.leader && !c.holdsSlot()) {
+                        try {
+                            reserve(id);
+                        } catch (Refused e) {
+                            return e.getMessage();
+                        }
+                    } else {
+                        begin(c);
+                    }
                     return "Starting " + c.label() + ".";
                 case STOPPING:
                     c.restartAsked = true;
@@ -379,7 +431,7 @@ public final class BrainSupervisor {
     /** Stops a brain and starts it again. */
     public String restart(String id) {
         synchronized (lock) {
-            Child c = children.get(id);
+            Child c = known(id);
             if (c == null) return "No brain " + id + ".";
             if (shuttingDown) return "The server is stopping.";
             if (c.state == State.STARTING || c.state == State.RUNNING) {
@@ -393,14 +445,19 @@ public final class BrainSupervisor {
 
     /** Stops a brain until someone starts it again; a person joining starts the leader's. */
     public String stopNow(String id) {
+        String bot;
+        String label;
         synchronized (lock) {
-            Child c = children.get(id);
+            Child c = known(id);
             if (c == null) return "No brain " + id + ".";
             if (shuttingDown) return "The server is stopping.";
             if (c.state == State.STOPPED || c.state == State.FAILED) return capital(c.label()) + " is not running.";
             askToStop(c);
-            return "Stopping " + c.label() + ".";
+            bot = c.leader ? null : botName(c);
+            label = c.label();
         }
+        if (bot != null) host.despawn(bot);
+        return "Stopping " + label + ".";
     }
 
     /** One line for each brain, and one for what they run on. */
@@ -429,6 +486,14 @@ public final class BrainSupervisor {
                 lines.add(s.toString());
             }
         }
+        int stored = identities.size();
+        if (stored > 0) {
+            int held;
+            synchronized (lock) {
+                held = held();
+            }
+            lines.add(stored + " called-in bot(s) stored, " + held + " of at most " + maxSubordinates() + " running.");
+        }
         if (settings.noBrains) lines.add("No brain is started: -Daiplayer.dev.noBrains=true.");
         if (settings.devBrainDir != null) lines.add("Brains run from the working tree " + settings.devBrainDir + ".");
         return lines;
@@ -449,6 +514,10 @@ public final class BrainSupervisor {
             c.botName = botName;
             c.panelHost = panelHost;
             c.panelPort = panelPort;
+            if (!c.leader) {
+                // It is up, so it has taken over what was pending; and its bot is called what it says.
+                if (identities.confirmed(id, botName) != null) saveIdentity(id);
+            }
             if (c.state == State.STARTING) become(c, State.RUNNING, null);
             if (c.leader && moved) {
                 // Where the password is, not the password: this goes to a log others can read.
@@ -478,6 +547,200 @@ public final class BrainSupervisor {
             Child c = children.get(id);
             return c == null ? null : c.state;
         }
+    }
+
+    // ---- the squad: what the leader's brain asks for ------------------------------------------------------------
+    // Called on the server thread, by the bridge's handlers.
+
+    /** How many bots the leader may have called in at once. */
+    public int maxSubordinates() {
+        return Math.max(0, Math.min(MAX_SUBORDINATES, settings.maxSubordinates));
+    }
+
+    /**
+     * Gives the identity one of the places for called-in bots and has its brain started. This is the only way a
+     * called-in bot's process comes to be, so the count can never pass {@link #MAX_SUBORDINATES}.
+     *
+     * @throws Refused {@code not_found} when there is no such identity, {@code denied} when every place is taken
+     *                 or no brain can be started here, {@code busy} while the brains are still being made ready
+     */
+    public void reserve(String id) {
+        synchronized (lock) {
+            if (identities.find(id) == null) throw new Refused("not_found", "There is no squad member with the id " + id + "; squad.list shows the ones there are.");
+            Child c = known(id);
+            if (c.holdsSlot()) return;
+            checkPlace();
+            toRestore.remove(id);
+            begin(c);
+        }
+    }
+
+    /** Under the lock: throws unless one more called-in bot's brain can be started now. */
+    private void checkPlace() {
+        if (settings.noBrains) {
+            throw new Refused(
+                "denied",
+                "This server starts no brains at all (it runs with -Daiplayer.dev.noBrains=true), so no squad member "
+                    + "can be started.");
+        }
+        if (!started || shuttingDown) {
+            throw new Refused("denied", "The game server is stopping, so no squad member can be started now.");
+        }
+        int max = maxSubordinates();
+        if (max == 0) {
+            throw new Refused(
+                "denied",
+                "This server allows no squad members (maxSubordinates is 0 in its aiplayer.json); only its admin can "
+                    + "change that.");
+        }
+        if (held() >= max) {
+            throw new Refused(
+                "denied",
+                held() + " of at most "
+                    + max
+                    + " squad members are running; one has to be sent out before another can start.");
+        }
+        if (!prepared) {
+            throw new Refused(
+                "busy",
+                "The game server is still getting the brain program ready; try again in a moment.");
+        }
+    }
+
+    /** {@code squad.list}: every stored identity with the state of its brain. */
+    public JsonObject squadList() {
+        JsonObject o = new JsonObject();
+        JsonArray list = new JsonArray();
+        synchronized (lock) {
+            o.addProperty("max", maxSubordinates());
+            o.addProperty("running", held());
+            for (Identities.Identity i : identities.list()) {
+                Child c = children.get(i.id);
+                JsonObject e = new JsonObject();
+                e.addProperty("id", i.id);
+                e.addProperty("name", i.name);
+                if (!i.job.isEmpty()) e.addProperty("job", i.job);
+                if (!i.style.isEmpty()) e.addProperty("style", i.style);
+                if (!i.skin.isEmpty()) e.addProperty("skin", i.skin);
+                e.addProperty("state", (c == null ? State.STOPPED : c.state).id);
+                e.addProperty("createdAt", i.createdAt);
+                if (i.lastStartedAt > 0) e.addProperty("lastStartedAt", i.lastStartedAt);
+                Boolean online = host.botOnline(c == null ? i.name : botName(c));
+                if (online != null) e.addProperty("botOnline", online);
+                if (c != null && c.error != null && (c.state == State.FAILED || c.state == State.RESTARTING)) {
+                    e.addProperty("error", c.error);
+                }
+                list.add(e);
+            }
+        }
+        o.add("identities", list);
+        return o;
+    }
+
+    /**
+     * {@code squad.start} with an id: starts that bot's brain. The fields given (null: not given) are stored first
+     * and reach the brain at its next start. One that is on its way, running or stopping is left as it is; the
+     * answer says which.
+     */
+    public JsonObject squadStart(String id, String job, String style, String skin) {
+        synchronized (lock) {
+            if (!Identities.validId(id) || identities.find(id) == null) {
+                throw new Refused("not_found", "There is no squad member with the id " + id + "; squad.list shows the ones there are.");
+            }
+            if (job != null || style != null || skin != null) {
+                identities.change(id, job, style, skin);
+                saveIdentity(id);
+            }
+            reserve(id);
+            return brief(children.get(id));
+        }
+    }
+
+    /** {@code squad.start} with create: a new identity, and its brain started. */
+    public JsonObject squadCreate(String name, String job, String style, String skin) {
+        synchronized (lock) {
+            if (!Identities.validName(name)) {
+                throw new IllegalArgumentException(
+                    "A bot's name has 1 to 16 characters and no space, slash or format sign in it.");
+            }
+            Identities.checked("job", job);
+            Identities.checked("style", style);
+            Identities.checked("skin", skin);
+            if (name.equalsIgnoreCase(leader.botName)) throw new Refused("denied", name + " is the leader's own name, so a squad member cannot take it.");
+            host.checkNewName(name);
+            // Asked before anything is stored: a bot there is no place for is not created.
+            checkPlace();
+            Identities.Identity identity = identities.create(name, job, style, skin, settings.clock.millis());
+            saveIdentity(identity.id);
+            reserve(identity.id);
+            return brief(children.get(identity.id));
+        }
+    }
+
+    /**
+     * {@code squad.stop}: takes that bot out of the game and ends its brain. Its identity and everything it knows
+     * stay, for the next time it is called in.
+     */
+    public JsonObject squadStop(String id) {
+        String bot;
+        JsonObject answer;
+        synchronized (lock) {
+            if (!Identities.validId(id) || identities.find(id) == null) {
+                throw new Refused("not_found", "There is no squad member with the id " + id + "; squad.list shows the ones there are.");
+            }
+            if (shuttingDown) {
+                throw new Refused("denied", "The game server is stopping, and every brain with it.");
+            }
+            Child c = known(id);
+            bot = botName(c);
+            if (c.holdsSlot() && c.state != State.STOPPING) askToStop(c);
+            answer = brief(c);
+        }
+        // The body first: the brain that is about to end must not leave a bot standing in the world.
+        host.despawn(bot);
+        return answer;
+    }
+
+    private JsonObject brief(Child c) {
+        JsonObject o = new JsonObject();
+        o.addProperty("id", c.id);
+        o.addProperty("name", botName(c));
+        o.addProperty("state", c.state.id);
+        return o;
+    }
+
+    /** Under the lock: how many places for called-in bots are taken. */
+    private int held() {
+        int n = 0;
+        for (Child c : children.values()) if (c.holdsSlot()) n++;
+        return n;
+    }
+
+    /** Under the lock: the brain with that id, also one that has not been started since the server started. */
+    private Child known(String id) {
+        Child c = children.get(id);
+        if (c == null && identities.find(id) != null) {
+            c = new Child(id);
+            children.put(id, c);
+        }
+        return c;
+    }
+
+    /** What the bot is called: as its brain last said, else as its identity says. */
+    private String botName(Child c) {
+        if (c.botName != null) return c.botName;
+        Identities.Identity i = identities.find(c.id);
+        return i == null ? c.id : i.name;
+    }
+
+    private void saveIdentity(final String id) {
+        worker.run(guarded(() -> {
+            try {
+                identities.save(id);
+            } catch (IOException e) {
+                host.warn("Cannot write the identity of " + id + ": " + e);
+            }
+        }));
     }
 
     // ---- starting and ending ----------------------------------------------------------------------------------
@@ -573,6 +836,7 @@ public final class BrainSupervisor {
                 spec.log.getParentFile() }) {
                 if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
             }
+            if (!c.leader && identities.started(c.id, settings.clock.millis()) != null) identities.save(c.id);
             token = host.issueToken(c.leader, c.id);
             running = launcher.start(spec, token);
         } catch (IOException | RuntimeException e) {
@@ -627,11 +891,38 @@ public final class BrainSupervisor {
         }
         // The server began to stop meanwhile, and whoever sees the brains off may not have seen this one.
         if (late) running.closeInput();
+        else if (c.leader) restoreSquad();
+    }
+
+    /**
+     * On the worker, once the leader's brain has a process: the bots that were with it when the server stopped are
+     * started again, as many as there are places for.
+     */
+    private void restoreSquad() {
+        List<String> ids;
+        synchronized (lock) {
+            ids = new ArrayList<>(toRestore);
+            toRestore.clear();
+        }
+        for (String id : ids) {
+            try {
+                reserve(id);
+                host.info("Starting " + id + " again, which was called in when the server stopped");
+            } catch (Refused e) {
+                host.warn("Not starting " + id + " again: " + e.getMessage());
+            }
+        }
+        if (!ids.isEmpty()) {
+            synchronized (lock) {
+                saveState();
+            }
+        }
     }
 
     /** On the worker: a brain's process has ended. */
     private void exited(Child c, Running running, int code) {
         String token;
+        String gone = null;
         synchronized (lock) {
             if (c.running != running) return;
             token = c.token;
@@ -668,6 +959,11 @@ public final class BrainSupervisor {
             }
         }
         if (token != null) host.revokeToken(token);
+        synchronized (lock) {
+            // Stopped or given up: nothing thinks for the bot any more, so it does not stay in the game.
+            if (!c.leader && !shuttingDown && (c.state == State.STOPPED || c.state == State.FAILED)) gone = botName(c);
+        }
+        if (gone != null) host.despawn(gone);
     }
 
     /**
@@ -696,11 +992,20 @@ public final class BrainSupervisor {
 
     /** Whether a brain that keeps ending is given up. Never the leader's: without it there is no AI player at all. */
     private boolean giveUp(Child c) {
-        return false;
+        return !c.leader && c.backoff.fastFailures() >= FAST_FAILURES_BEFORE_GIVING_UP;
     }
 
+    /** Under the lock. A called-in bot's change of state is told to every bridge client ({@code squad.changed}). */
     private void become(Child c, State state, String reason) {
+        if (c.state == state) return;
         c.state = state;
+        if (c.leader) return;
+        JsonObject data = new JsonObject();
+        data.addProperty("id", c.id);
+        data.addProperty("name", botName(c));
+        data.addProperty("state", state.id);
+        if (reason != null) data.addProperty("reason", reason);
+        host.changed(data);
     }
 
     private int runningCount() {
@@ -742,15 +1047,26 @@ public final class BrainSupervisor {
 
     // ---- what is remembered across a server restart -----------------------------------------------------------
 
-    /** Whether the leader's brain was running when the server last stopped. */
+    /**
+     * Reads {@code squad-state.json}: {@code {"leader": true, "subordinates": ["<id>", …]}}. Returns whether the
+     * leader's brain was running when the server last stopped, and notes which called-in bots were.
+     */
     private boolean readState() {
         try {
             if (!stateFile.isFile()) return false;
             JsonElement e = new JsonParser()
                 .parse(new String(Files.readAllBytes(stateFile.toPath()), StandardCharsets.UTF_8));
             if (!e.isJsonObject()) return false;
-            JsonElement l = e.getAsJsonObject()
-                .get("leader");
+            JsonObject o = e.getAsJsonObject();
+            JsonElement subs = o.get("subordinates");
+            if (subs != null && subs.isJsonArray()) {
+                for (JsonElement id : subs.getAsJsonArray()) {
+                    if (!id.isJsonPrimitive()) continue;
+                    if (identities.find(id.getAsString()) != null) toRestore.add(id.getAsString());
+                    else host.warn(stateFile + " names " + id + ", which is not a stored bot; left out");
+                }
+            }
+            JsonElement l = o.get("leader");
             return l != null && l.isJsonPrimitive() && l.getAsBoolean();
         } catch (IOException | RuntimeException e) {
             host.warn("Cannot read " + stateFile + " (" + e + "); no brain is started until a person joins");
@@ -765,6 +1081,11 @@ public final class BrainSupervisor {
             synchronized (lock) {
                 if (shuttingDown) return;
                 o.addProperty("leader", leader.wanted || leader.restartAsked);
+                JsonArray subs = new JsonArray();
+                Set<String> ids = new LinkedHashSet<>(toRestore);
+                for (Child c : children.values()) if (!c.leader && (c.wanted || c.restartAsked)) ids.add(c.id);
+                for (String id : ids) subs.add(new JsonPrimitive(id));
+                o.add("subordinates", subs);
             }
             String text = new GsonBuilder().setPrettyPrinting()
                 .create()

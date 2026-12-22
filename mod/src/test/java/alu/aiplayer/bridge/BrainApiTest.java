@@ -59,6 +59,12 @@ class BrainApiTest {
                 super.revokeToken(token);
                 server.revokeToken(token);
             }
+
+            @Override
+            public void changed(JsonObject data) {
+                super.changed(data);
+                server.emit("squad.changed", data);
+            }
         };
         BrainSupervisor.Settings settings = new BrainSupervisor.Settings();
         settings.home = tmp.resolve("aiplayer")
@@ -155,5 +161,132 @@ class BrainApiTest {
         TestClient late = new TestClient(server);
         clients.add(late);
         assertEquals("unauthorized", errorCode(late.hello(token)));
+    }
+
+    // ---- the squad ---------------------------------------------------------------------------------------------
+
+    private TestClient leader() throws IOException {
+        brains.ready("leader", "Alu", "127.0.0.1", 28765);
+        return connect(launcher.started.get(0).token);
+    }
+
+    @Test
+    void onlyTheLeadersBrainRunsTheSquad() throws Exception {
+        TestClient leader = leader();
+        JsonObject made = leader.call("squad.start", json("{\"create\":{\"name\":\"Beta\",\"job\":\"mines\"}}"));
+        assertEquals(json("{\"id\":\"beta\",\"name\":\"Beta\",\"state\":\"starting\"}"), made.getAsJsonObject("result"));
+        worker.drain();
+        assertEquals(2, launcher.started.size());
+
+        // A member is a brain the mod started too, and still not the leader; a tool even less.
+        TestClient member = connect(launcher.last().token);
+        TestClient tool = connect(fileToken());
+        for (TestClient c : new TestClient[] { member, tool }) {
+            assertEquals("denied", errorCode(c.call("squad.list", null)));
+            assertEquals("denied", errorCode(c.call("squad.start", json("{\"create\":{\"name\":\"Gamma\"}}"))));
+            assertEquals("denied", errorCode(c.call("squad.start", json("{\"id\":\"beta\"}"))));
+            assertEquals("denied", errorCode(c.call("squad.stop", json("{\"id\":\"beta\"}"))));
+        }
+        worker.drain();
+        assertEquals(2, launcher.started.size());
+        assertEquals(State.STARTING, brains.state("beta"));
+
+        // The member may say it is ready, and that is about itself, whatever it writes in the request.
+        JsonObject ready = member.call("brain.ready", json("{\"identity\":\"leader\",\"name\":\"Beta\",\"panel\":{\"host\":\"127.0.0.1\",\"port\":40001}}"));
+        assertTrue(
+            ready.get("ok")
+                .getAsBoolean());
+        assertEquals(State.RUNNING, brains.state("beta"));
+        assertEquals("http://127.0.0.1:28765/", brains.panelUrl());
+
+        JsonObject list = leader.call("squad.list", null)
+            .getAsJsonObject("result");
+        assertEquals(
+            6,
+            list.get("max")
+                .getAsInt());
+        assertEquals(
+            1,
+            list.get("running")
+                .getAsInt());
+        JsonObject beta = list.getAsJsonArray("identities")
+            .get(0)
+            .getAsJsonObject();
+        assertEquals(
+            "running",
+            beta.get("state")
+                .getAsString());
+        assertEquals(
+            "mines",
+            beta.get("job")
+                .getAsString());
+        assertTrue(
+            beta.get("createdAt")
+                .getAsJsonPrimitive()
+                .isNumber());
+
+        JsonObject stopped = leader.call("squad.stop", json("{\"id\":\"beta\"}"))
+            .getAsJsonObject("result");
+        assertEquals(
+            "stopping",
+            stopped.get("state")
+                .getAsString());
+        assertTrue(host.despawned.contains("Beta"));
+    }
+
+    @Test
+    void refusalsCarryTheProtocolsCodes() throws Exception {
+        TestClient leader = leader();
+        assertEquals("not_found", errorCode(leader.call("squad.start", json("{\"id\":\"nobody\"}"))));
+        assertEquals("not_found", errorCode(leader.call("squad.start", json("{\"id\":\"../leader\"}"))));
+        assertEquals("not_found", errorCode(leader.call("squad.stop", json("{\"id\":\"nobody\"}"))));
+        assertEquals("bad_request", errorCode(leader.call("squad.stop", json("{}"))));
+        assertEquals("bad_request", errorCode(leader.call("squad.start", json("{}"))));
+        assertEquals(
+            "bad_request",
+            errorCode(leader.call("squad.start", json("{\"id\":\"x\",\"create\":{\"name\":\"X\"}}"))));
+        assertEquals("bad_request", errorCode(leader.call("squad.start", json("{\"create\":{\"name\":\"two words\"}}"))));
+        assertEquals("bad_request", errorCode(leader.call("squad.start", json("{\"create\":{\"name\":\"X\",\"job\":7}}"))));
+        assertEquals("bad_request", errorCode(leader.call("squad.start", json("{\"create\":{}}"))));
+        host.takenNames.add("Steve");
+        assertEquals("denied", errorCode(leader.call("squad.start", json("{\"create\":{\"name\":\"Steve\"}}"))));
+        for (int i = 1; i <= 6; i++) {
+            JsonObject r = leader.call("squad.start", json("{\"create\":{\"name\":\"B" + i + "\"}}"));
+            assertTrue(
+                r.get("ok")
+                    .getAsBoolean(),
+                r.toString());
+        }
+        JsonObject seventh = leader.call("squad.start", json("{\"create\":{\"name\":\"B7\"}}"));
+        assertEquals("denied", errorCode(seventh));
+        assertEquals(
+            "6 of at most 6 squad members are running; one has to be sent out before another can start.",
+            seventh.getAsJsonObject("error")
+                .get("message")
+                .getAsString());
+        assertEquals("bad_request", errorCode(leader.call("squad.start", json("{\"id\":\"b1\",\"set\":\"job\"}"))));
+        // null clears, like an empty text.
+        JsonObject set = leader.call("squad.start", json("{\"id\":\"b1\",\"set\":{\"job\":null,\"style\":\"calm\"}}"));
+        assertEquals(
+            "starting",
+            set.getAsJsonObject("result")
+                .get("state")
+                .getAsString());
+    }
+
+    @Test
+    void everyClientHearsWhenASquadMembersStateChanges() throws Exception {
+        TestClient leader = leader();
+        TestClient tool = connect(fileToken());
+        leader.call("squad.start", json("{\"create\":{\"name\":\"Beta\"}}"));
+        worker.drain();
+        tool.settle();
+        JsonObject event = null;
+        for (JsonObject e : tool.events) {
+            if (e.get("event")
+                .getAsString()
+                .equals("squad.changed")) event = e;
+        }
+        assertEquals(json("{\"id\":\"beta\",\"name\":\"Beta\",\"state\":\"starting\"}"), event.getAsJsonObject("data"));
     }
 }

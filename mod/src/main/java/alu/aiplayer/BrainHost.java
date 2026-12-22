@@ -1,17 +1,77 @@
 package alu.aiplayer;
 
-import alu.aiplayer.brain.BrainSupervisor;
-import alu.aiplayer.bridge.BridgeServer;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
-/** What the brain supervisor needs from the running server: bridge tokens, the bridge's address and the log. */
+import com.google.gson.JsonObject;
+
+import alu.aiplayer.bot.Bot;
+import alu.aiplayer.bot.BotManager;
+import alu.aiplayer.brain.BrainSupervisor;
+import alu.aiplayer.brain.Refused;
+import alu.aiplayer.bridge.BridgeServer;
+import alu.aiplayer.bridge.RpcException;
+
+/**
+ * What the brain supervisor needs from the running server: bridge tokens, the bridge's address, the log, and the
+ * bots in the game. Made on the server thread.
+ */
 final class BrainHost implements BrainSupervisor.Host {
 
     private final ModConfig config;
     private final BridgeServer bridge;
+    private final BotManager bots;
+    private final Thread serverThread = Thread.currentThread();
+    /** What the supervisor's own threads want done on the server thread. */
+    private final ConcurrentLinkedQueue<Runnable> onServerThread = new ConcurrentLinkedQueue<>();
 
-    BrainHost(ModConfig config, BridgeServer bridge) {
+    BrainHost(ModConfig config, BridgeServer bridge, BotManager bots) {
         this.config = config;
         this.bridge = bridge;
+        this.bots = bots;
+    }
+
+    /** Once a tick, on the server thread. */
+    void pump() {
+        Runnable r;
+        while ((r = onServerThread.poll()) != null) {
+            try {
+                r.run();
+            } catch (RuntimeException e) {
+                AiPlayerMod.LOG.warn("A step the brain supervisor asked for failed", e);
+            }
+        }
+    }
+
+    @Override
+    public void changed(JsonObject data) {
+        // From another thread than the server's the bridge sends it with the next tick.
+        bridge.emit("squad.changed", data);
+    }
+
+    @Override
+    public void despawn(final String botName) {
+        if (Thread.currentThread() != serverThread) {
+            onServerThread.add(() -> despawn(botName));
+            return;
+        }
+        Bot b = bots.find(botName);
+        if (b != null && (b.online() || b.wantOnline)) bots.despawn(b);
+    }
+
+    @Override
+    public void checkNewName(String name) {
+        try {
+            bots.checkNewName(name);
+        } catch (RpcException e) {
+            if (e.code.equals("bad_request")) throw new IllegalArgumentException(e.getMessage());
+            throw new Refused(e.code, e.getMessage());
+        }
+    }
+
+    @Override
+    public Boolean botOnline(String name) {
+        Bot b = bots.find(name);
+        return b == null ? null : b.online();
     }
 
     @Override

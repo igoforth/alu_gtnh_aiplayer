@@ -812,11 +812,25 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
 | 方法 | 参数 | 结果 |
 |---|---|---|
 | `brain.ready` | `{name, panel:{host,port}}` | `{}`。托管的大脑每次 `hello` 之后发一次：`name` 是它的 bot 的名字，`panel` 是面板实际监听的地址（端口可能是系统选的），mod 据此告诉管理员面板在哪：队长的，它在服务器日志里写一行 `AI player panel: http://host:port/ (password: panel.password in …/config.json)`，不带密码。只有 `leader` 和 `member` 能调，`tool` 返回 `denied`。`name` 超过 64 个字符、`host` 超过 255 个字符或 `port` 不在 0–65535 之内是 `bad_request`。托管模式之前的身体返回 `unknown_method`，大脑只记一行日志，照常工作。在游戏外用真实的大脑连 mod 的 bridge 测过；尚未进游戏测试 |
+| `squad.list` | – | 只有 `leader` 能调。`{max, running, identities:[{id, name, job?, style?, skin?, state, createdAt, lastStartedAt?, botOnline?, error?}]}`：队长能叫来的每一个 bot。`max` 是同时能有大脑进程的个数（6，管理员设了 `maxSubordinates` 时更少）；`running` 是已经有进程或即将有进程的个数（状态 `starting` `running` `restarting` `stopping`）。`id` 是这个身份不变的 id（`a-z 0-9 _ -`，最多 32 个，由 mod 生成）；`job` 是这个 bot 负责什么（最多 600 字符），`style` 是它怎么说话（最多 2000 字符），`skin` 是它用谁的皮肤（账号名）；`createdAt` 和 `lastStartedAt` 是 1970 年以来的毫秒数；`botOnline` 是它的身体在不在游戏里（从没有过身体时不带）；`error` 说明 `failed` 和 `restarting` 的原因 |
+| `squad.start` | `{id, set?:{job?, style?, skin?}}` 或 `{create:{name, job?, style?, skin?}}` | 只有 `leader` 能调。启动一个已存的 bot 的大脑进程；或者先存下一个新的，再启动它。结果 `{id, name, state:"starting"}`。已经在 `starting` `running` `restarting` `stopping` 的不动它，结果里是它当前的状态，不算错误。`set` 改已存的字段（空字符串或 `null` 表示清掉），大脑下次启动时生效。mod 不替它上线身体：大脑连上以后自己上线 |
+| `squad.stop` | `{id}` | 只有 `leader` 能调。先让这个 bot 的身体下线，再结束它的大脑进程（先请它退出，10 秒后还在就强行结束）。结果 `{id, name, state:"stopping"}`；没有进程的返回它的状态（`stopped` 或 `failed`），不算错误。它的身份和数据都留着 |
+
+状态：`stopped`；`starting`（进程正在启动，或者已经在跑但还没调 `brain.ready`；第一次启动要下载数据，可能要几分钟）；`running`；`restarting`（它自己退出了，隔 2、4、8 … 300 秒后重新启动）；`stopping`；`failed`（连续五次没跑满一分钟就退出，或者以退出码 78 退出，或者这台机器上启动不了：它的身体被下线，直到再次 `squad.start` 之前一直是这个状态）。
+
+`squad.*` 的错误。`message` 是一句完整的英文，可以原样给人看：
+- `denied`：调用者不是队长的大脑；名额满了（`max`），或者 `maxSubordinates` 是 0；`create` 时名字是队长的、另一个已存的 bot 的、游戏里另一个 bot 的、在线玩家的或者在这里玩过的玩家的；已经存了 24 个 bot（上限；删除要由管理员删它的目录）；服务器正在关闭，或者不启动任何大脑。
+- `not_found`：没有这个 `id` 的 bot（不可能是 id 的东西也是这个）。
+- `bad_request`：`id` 和 `create` 都没给或都给了；名字不是 1–16 个不含空格的字符；字段不是文本或太长；`skin` 不是账号名。
+- `busy`：mod 还在解包大脑或下载 Node，稍后再试。
+
+新旧混用：这些方法和事件 `squad.changed` 是新增的，没有升版本号。之前的身体返回 `unknown_method`，大脑把它当作“这个身体不能叫 bot 来”。用口令文件单独启动的大脑是 `tool`，调用返回 `denied`，其余照旧。不认识 `squad.changed` 的客户端忽略它，和别的未知事件一样。
 
 ## 事件
 
 | event | data | 说明 |
 |---|---|---|
+| `squad.changed` | `{id, name, state, reason?}` | 队长能叫来的某个 bot 的大脑进程换了状态（状态见 `squad.list`）。`failed` 和 `restarting` 时 `reason` 说明原因。发给所有客户端。尚未进游戏测试 |
 | `chat` | `{player, uuid, message, isBot, speaker?}` | 公共聊天里的每一句，含 bot 自己说的（`isBot:true`）。控制台 `/say` 不算。真人说的带 `speaker`：他说这句话时站在哪、朝哪看、指着什么（PlayerView，见“服务器与世界”） |
 | `whisper` | `{bot, from, message, isBot, speaker?}` | 有人用 `/tell` `/msg` 私聊 bot。`isBot` 是发来的是不是另一个 bot（这样的私聊只有发送者在同一个小队里才叫醒大脑，而且每小时有次数上限，免得两个 bot 没完没了地互相叫醒）；说话的人是在线的真人时带 `speaker` |
 | `waypoint` | `{kind, player, uuid, isBot, name, x,y,z, dim, dims?, note?, speaker?}` | 有人把一个地图路径点分享给了所有人（`kind:"share"`：Share Where I am 的 Share 按钮或分享键），或者用它的信标键指出了一个位置（`kind:"mark"`，这时名字是玩家自己的名字）。bot 分享的也会来（`isBot:true`）。`x,y,z` 是在 `dim` 这个维度里的位置：客户端说了它是在哪个维度建的就用那个，否则用它显示的维度里最小的那个；有好几个维度时都列在 `dims` 里。`player` 是消息从谁的连接进来的，不是消息里写的名字。真人发的和 `chat` 一样带 `speaker` |
