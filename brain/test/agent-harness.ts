@@ -419,7 +419,7 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
  * This is the agent's whole path: the tool list is given by the current model, the call goes through runTool, and the
  * result is cut by the "limit for a single tool result".
  */
-export async function modelCalls(h: AgentHarness, name: string, input: unknown = {}, said = 'Alu 干活'): Promise<{ content: string; isError: boolean }> {
+export async function modelCalls(h: AgentHarness, name: string, input: unknown = {}, said = 'Alu get to work'): Promise<{ content: string; isError: boolean }> {
   return lineCalls(h, 'work', name, input, said)
 }
 
@@ -427,7 +427,7 @@ export async function modelCalls(h: AgentHarness, name: string, input: unknown =
  * As above, with line deciding which line's model makes the call: the talk line is woken by a sentence from Steve,
  * the work line gets that sentence handed over by the talk line.
  */
-export async function lineCalls(h: AgentHarness, line: LineName, name: string, input: unknown = {}, said = 'Alu 干活'): Promise<{ content: string; isError: boolean }> {
+export async function lineCalls(h: AgentHarness, line: LineName, name: string, input: unknown = {}, said = 'Alu get to work'): Promise<{ content: string; isError: boolean }> {
   const llm = line === 'talk' ? h.talk : h.llm
   const before = llm.requests.length
   llm.enqueue(reply('', [{ id: `c${line}${before}`, name, input }]), reply(''))

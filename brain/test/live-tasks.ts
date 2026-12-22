@@ -53,7 +53,7 @@ const CASING = 'gregtech:gt.blockcasings2'
 const PATTERN = 'TConstruct:woodPattern'
 
 async function main(): Promise<number> {
-  if (AT.length !== 3 || AT.some((n) => !Number.isInteger(n))) throw new Error('给 --at x,y,z：摆场景的地方（bot 站的那一格）')
+  if (AT.length !== 3 || AT.some((n) => !Number.isInteger(n))) throw new Error('Give --at x,y,z: where to set the scene (the block the bot stands on)')
   const [cx, cy, cz] = AT as [number, number, number]
   const compressor = { x: cx + 2, y: cy + 1, z: cz }
   const bus = { x: cx + 2, y: cy, z: cz }
@@ -69,11 +69,11 @@ async function main(): Promise<number> {
   })
   observer.start()
   const game = new BridgeApi(observer)
-  await until(`连上测试服的 bridge（127.0.0.1:${TESTSERVER_BRIDGE_PORT}）`, () => observer.isConnected(), 8000)
+  await until(`connected to the test server's bridge (127.0.0.1:${TESTSERVER_BRIDGE_PORT})`, () => observer.isConnected(), 8000)
 
   // ── Mock model and brain ──
   const llm = new MockLlm()
-  llm.fallback = (req) => (Array.isArray(req.body?.tools) && req.body.tools.length > 0 ? { text: '' } : { text: '（联调脚本的摘要）' })
+  llm.fallback = (req) => (Array.isArray(req.body?.tools) && req.body.tools.length > 0 ? { text: '' } : { text: '(summary written by the live script)' })
   await llm.start(LLM_PORT)
   const talkLlm = new MockLlm()
   talkLlm.fallback = talkRelay()
@@ -81,11 +81,11 @@ async function main(): Promise<number> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aiplayer-live-tasks-'))
   fs.chmodSync(dataDir, 0o700)
   const brain = await startBrain(dataDir, undefined, PANEL_PORT)
-  say(`大脑已启动，面板 ${brain.origin}，数据目录 ${dataDir}`)
+  say(`The brain has started, panel ${brain.origin}, data directory ${dataDir}`)
 
   const problems: string[] = []
   let calls = 0
-  if (TRANSCRIPT) fs.writeFileSync(TRANSCRIPT, `身体三件事联调 ${new Date().toLocaleString('zh-CN')}\n`)
+  if (TRANSCRIPT) fs.writeFileSync(TRANSCRIPT, `Three things of the body, live run ${new Date().toLocaleString('en-GB')}\n`)
   const step = (s: Step) => (req: RecordedLlmRequest): MockReply => {
     const seen = lastTurnText(req)
     let reply: MockReply
@@ -97,14 +97,14 @@ async function main(): Promise<number> {
     }
     calls++
     if (TRANSCRIPT) {
-      const did = [reply.text ? `文本：${reply.text}` : '', ...(reply.toolCalls ?? []).map((c) => `调用 ${c.name} ${JSON.stringify(c.input ?? {})}`)].filter(Boolean)
-      fs.appendFileSync(TRANSCRIPT, `\n━━━ 干活线第 ${calls} 次（${stamp()}）━━━\n【它看到的（最后一条）】\n${seen}\n【它的回应】\n${did.join('\n') || '（空文本，这一轮结束）'}\n`)
+      const did = [reply.text ? `text: ${reply.text}` : '', ...(reply.toolCalls ?? []).map((c) => `call ${c.name} ${JSON.stringify(c.input ?? {})}`)].filter(Boolean)
+      fs.appendFileSync(TRANSCRIPT, `\n━━━ Work line, call ${calls} (${stamp()}) ━━━\n[What it saw (the last message)]\n${seen}\n[Its reply]\n${did.join('\n') || '(empty text, the turn ends)'}\n`)
     }
     return reply
   }
   const expect = (text: string, re: RegExp, what: string): RegExpExecArray => {
     const m = re.exec(text)
-    if (!m) throw new Error(`${what}：结果里没有 ${re}；看到的是 ${text.slice(0, 900)}`)
+    if (!m) throw new Error(`${what}: the result has no ${re}; what it saw was ${text.slice(0, 900)}`)
     return m
   }
   const call = (name: string, input: unknown): MockReply => ({ toolCalls: [{ name, input }] })
@@ -116,73 +116,73 @@ async function main(): Promise<number> {
   llm.enqueue(
     // ── 1. The compressor ──
     step(call('process_items', { machine: compressor, inputs: [{ ...INGOT, count: 54 }] })),
-    step(waiting('压缩机在转。')),
+    step(waiting('The compressor is running.')),
     step((seen) => {
-      expect(seen, /任务 \w+（process）完成了。/, '加工算做成（不是失败）')
-      expect(seen, /it finished 6 round\(s\) of a recipe, making 6× gregtech:gt\.blockmetal6\/13/, '跑了 6 轮、做了 6 个钢块')
-      expect(seen, /took out: nothing/, '一个没取回')
-      expect(seen, new RegExp(`is now in: 6× gregtech:gt\\.blockmetal6/13 [^;]*at \\(${bus.x},${bus.y},${bus.z}\\), against the down face of the machine`), '6 个钢块在下面的输入总线里')
-      expect(seen, /AUTO-OUTPUT of items on: what it makes leaves by its down face/, '自动输出朝下')
+      expect(seen, /Task \w+ \(process\) finished\./, 'processing counts as finished (not failed)')
+      expect(seen, /it finished 6 round\(s\) of a recipe, making 6× gregtech:gt\.blockmetal6\/13/, 'ran 6 rounds and made 6 steel blocks')
+      expect(seen, /took out: nothing/, 'took none out')
+      expect(seen, new RegExp(`is now in: 6× gregtech:gt\\.blockmetal6/13 [^;]*at \\(${bus.x},${bus.y},${bus.z}\\), against the down face of the machine`), 'the 6 steel blocks are in the input bus below')
+      expect(seen, /AUTO-OUTPUT of items on: what it makes leaves by its down face/, 'auto-output faces down')
       return call('withdraw_items', { container: bus, items: [{ ...BLOCK, count: 6 }] })
     }),
-    step(waiting('去总线里取。')),
+    step(waiting('Going to take them from the bus.')),
     step((seen) => {
-      expect(seen, /任务 \w+（withdraw）完成了。 结果：\{"moved":6\}/, '从总线取回 6 个')
+      expect(seen, /Task \w+ \(withdraw\) finished\. Result: \{"moved":6\}/, 'took 6 out of the bus')
       return call('fill_area', { ...row, item: CASING })
     }),
     // ── 2. Filling a row of casings without a meta ──
-    step(waiting('在砌那一排。')),
+    step(waiting('Building the row.')),
     step((seen) => {
-      expect(seen, /任务 \w+（fill）失败了：no_material — out of gregtech:gt\.blockcasings2:0; 10 more needed/, '只认 meta 0，用完就停')
-      expect(seen, /placed from: 8× gregtech:gt\.blockcasings2 "[^"]+"\n/, '结果写着放的是 8 个 meta 0')
+      expect(seen, /Task \w+ \(fill\) failed: no_material — out of gregtech:gt\.blockcasings2:0; 10 more needed/, 'accepts only meta 0 and stops when it runs out')
+      expect(seen, /placed from: 8× gregtech:gt\.blockcasings2 "[^"]+"\n/, 'the result says 8 of meta 0 were placed')
       return call('open_screen', { at: partBuilder })
     }),
     // ── 3. The part builder: first as in the feedback book ──
     step((seen) => {
-      expect(seen, /Screen "PartCrafterContainer" is open/, '打开了部件加工台')
-      expect(seen, /- slots 0–1 \[SlotPattern\] \(takes only some things; of what you carry: [^)]*\[TConstruct:woodPattern\/9\]\): empty \(2\)/, '0、1 两格只收模具，写着身上的模具')
-      return call('click_slot', { slot: mySlot(seen, PATTERN, '身上的模具在哪一格') })
+      expect(seen, /Screen "PartCrafterContainer" is open/, 'the part builder is open')
+      expect(seen, /- slots 0–1 \[SlotPattern\] \(takes only some things; of what you carry: [^)]*\[TConstruct:woodPattern\/9\]\): empty \(2\)/, 'slots 0 and 1 take only patterns, and the carried pattern is named')
+      return call('click_slot', { slot: mySlot(seen, PATTERN, 'which slot has the carried pattern') })
     }),
     step(call('click_slot', { slot: 2 })),
-    step((seen) => call('click_slot', { slot: mySlot(seen, 'minecraft:planks', '身上的木板在哪一格') })),
+    step((seen) => call('click_slot', { slot: mySlot(seen, 'minecraft:planks', 'which slot has the carried planks') })),
     step(call('click_slot', { slot: 3 })),
     step((seen) => {
       const mine = its(seen)
-      expect(mine, /- slots 0–1 \[SlotPattern\] \(takes only some things; of what you carry: none; it takes e\.g\. [^)]*\): empty \(2\)/, '模具不在身上时 0、1 两格仍是只收模具的格子（以前说成产物格）')
-      expect(mine, /- slot 2: 1× [^\n]*\[TConstruct:woodPattern\/9\]/, '模具在格 2')
-      expect(mine, /- slot 4 \[SlotOnlyTake\] \(OUTPUT: products appear here, nothing can be put in\): empty/, '产物格是空的')
-      expect(mine, /Where the screen draws them [^\n]*: y 27: 0 \(x 40\), 2 \(x 58\), 4–5 \(x 102–120\); y 45: 1 \(x 40\), 3 \(x 58\), 6–7 \(x 102–120\)/, '格子一行行怎么排')
+      expect(mine, /- slots 0–1 \[SlotPattern\] \(takes only some things; of what you carry: none; it takes e\.g\. [^)]*\): empty \(2\)/, 'slots 0 and 1 still take only patterns when no pattern is carried')
+      expect(mine, /- slot 2: 1× [^\n]*\[TConstruct:woodPattern\/9\]/, 'the pattern is in slot 2')
+      expect(mine, /- slot 4 \[SlotOnlyTake\] \(OUTPUT: products appear here, nothing can be put in\): empty/, 'the output slots are empty')
+      expect(mine, /Where the screen draws them [^\n]*: y 27: 0 \(x 40\), 2 \(x 58\), 4–5 \(x 102–120\); y 45: 1 \(x 40\), 3 \(x 58\), 6–7 \(x 102–120\)/, 'how the rows of slots are laid out')
       return call('click_slot', { slot: 2, shift: true })
     }),
     step(call('click_slot', { slot: 3, shift: true })),
     // ── Placed again by that line: the pattern into 0, planks into 2 ──
-    step((seen) => call('click_slot', { slot: mySlot(seen, PATTERN, '模具回到身上') })),
+    step((seen) => call('click_slot', { slot: mySlot(seen, PATTERN, 'the pattern is carried again') })),
     step(call('click_slot', { slot: 0 })),
-    step((seen) => call('click_slot', { slot: mySlot(seen, 'minecraft:planks', '木板回到身上') })),
+    step((seen) => call('click_slot', { slot: mySlot(seen, 'minecraft:planks', 'the planks are carried again') })),
     step(call('click_slot', { slot: 2 })),
     step((seen) => {
-      expect(its(seen), /- slot 4 \[SlotOnlyTake\] \(OUTPUT: products appear here, nothing can be put in\): 1× [^\n]*\[TConstruct:binding\]/, '产物格出了木绑定结')
+      expect(its(seen), /- slot 4 \[SlotOnlyTake\] \(OUTPUT: products appear here, nothing can be put in\): 1× [^\n]*\[TConstruct:binding\]/, 'the output slot shows a wooden binding')
       return call('click_slot', { slot: 4, shift: true })
     }),
     step((seen) => {
-      mySlot(seen, 'TConstruct:binding', '木绑定结到了身上')
+      mySlot(seen, 'TConstruct:binding', 'the wooden binding is carried')
       return call('click_slot', { slot: 0, shift: true })
     }),
     step(call('click_slot', { slot: 2, shift: true })),
     step(call('close_screen', {})),
-    step({ text: '钢块做了 6 个（压缩机推进了下面的总线，取回来了）；那一排只放了 8 个坚固钢机械方块，缺 10 个；部件加工台做出了一个木绑定结。' }),
+    step({ text: 'Made 6 steel blocks (the compressor pushed them into the bus below and I took them out); only 8 solid steel machine casings went into the row, 10 are missing; the part builder made a wooden binding.' }),
   )
   const scripted = llm.remaining
 
   let code = 0
   try {
-    const work = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: '模拟（干活线脚本）', baseUrl: llm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-tasks', model: 'scripted-work' })
+    const work = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: 'mock (work line script)', baseUrl: llm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-tasks', model: 'scripted-work' })
     await brain.call('POST', '/models/use', { providerId: work.provider.id, modelId: work.provider.models[0].id, line: 'work' })
-    const talk = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: '对话线（只传话）', baseUrl: talkLlm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-talk', model: 'talk-relay' })
+    const talk = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: 'talk line (relays only)', baseUrl: talkLlm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-talk', model: 'talk-relay' })
     await brain.call('POST', '/models/use', { providerId: talk.provider.id, modelId: talk.provider.models[0].id, line: 'talk' })
-    await until('大脑连上测试服', async () => (await brain.call('GET', '/overview')).bridge.state === 'connected', 10_000)
+    await until('the brain connected to the test server', async () => (await brain.call('GET', '/overview')).bridge.state === 'connected', 10_000)
     await brain.call('POST', '/bot/spawn', {})
-    await until(`${BOT} 在线`, async () => (await game.botStatus(BOT)).online === true, 15_000)
+    await until(`${BOT} is online`, async () => (await game.botStatus(BOT)).online === true, 15_000)
     await game.taskCancel(BOT)
     await game.screenClose(BOT).catch(() => undefined)
 
@@ -200,7 +200,7 @@ async function main(): Promise<number> {
         [partBuilder, 'TConstruct:ToolStationBlock', 1, ''],
       ] as const) {
         const placed = await set(p.x, p.y, p.z, block, meta, nbt)
-        if (!/placed/i.test(placed) || /couldn't/i.test(placed)) throw new Error(`摆 ${block} 在 (${p.x},${p.y},${p.z})：${placed}`)
+        if (!/placed/i.test(placed) || /couldn't/i.test(placed)) throw new Error(`placing ${block} at (${p.x},${p.y},${p.z}): ${placed}`)
       }
       say(await rcon.send(`tp ${BOT} ${cx} ${cy} ${cz}`))
       await rcon.send(`clear ${BOT}`)
@@ -210,9 +210,9 @@ async function main(): Promise<number> {
     }
     await sleep(1000)
 
-    say('面板上对它说：用压缩机把钢锭压成钢块，砌那一排机械方块，再用部件加工台做一个木绑定结')
-    await brain.call('POST', '/command', { text: '用旁边的压缩机把 54 个钢锭压成钢块；然后砌那一排机械方块；再用部件加工台做一个木绑定结。' })
-    await until('脚本用完、大脑空闲', async () => {
+    say('Telling it on the panel: press the steel ingots into steel blocks in the compressor, build the row of machine casings, then make a wooden binding in the part builder')
+    await brain.call('POST', '/command', { text: 'Press the 54 steel ingots into steel blocks in the compressor next to you; then build the row of machine casings; then make a wooden binding in the part builder.' })
+    await until('script used up, brain idle', async () => {
       if (problems.length > 0) return true
       if (llm.remaining !== 0) return false
       const o = await brain.call('GET', '/overview')
@@ -224,13 +224,13 @@ async function main(): Promise<number> {
     // ── A look at the world ──
     const filled = await game.worldBlocks({ x1: row.x1, y1: row.y1, z1: row.z1, x2: row.x2, y2: row.y2, z2: row.z2 })
     const kinds = (filled.palette ?? []).map((p) => `${p.id}/${p.meta}`)
-    say(`那一排里的方块：${JSON.stringify(kinds)}，runs ${JSON.stringify(filled.runs)}`)
-    if (kinds.some((k) => k === `${CASING}/13`)) throw new Error('那一排里放了钢管道方块（meta 13）')
+    say(`Blocks in the row: ${JSON.stringify(kinds)}, runs ${JSON.stringify(filled.runs)}`)
+    if (kinds.some((k) => k === `${CASING}/13`)) throw new Error('Steel pipe casings (meta 13) went into the row')
     const inv = (await game.botStatus(BOT)).inventory ?? []
     const count = (id: string, meta?: number) => inv.filter((i) => i.id === id && (meta === undefined || i.meta === meta)).reduce((n, i) => n + i.count, 0)
-    say(`${BOT} 身上：钢块 ${count(BLOCK.id, BLOCK.meta)}，钢管道方块 ${count(CASING, 13)}，坚固钢机械方块 ${count(CASING, 0)}，木绑定结 ${count('TConstruct:binding')}，模具 ${count(PATTERN, 9)}`)
-    if (count(BLOCK.id, BLOCK.meta) !== 6 || count(CASING, 13) !== 10 || count('TConstruct:binding') !== 1) throw new Error('身上的东西和预期不符')
-    say(`✔ 走完了：干活线调了 ${calls} 次模型（脚本 ${scripted} 步）`)
+    say(`${BOT} carries: ${count(BLOCK.id, BLOCK.meta)} steel blocks, ${count(CASING, 13)} steel pipe casings, ${count(CASING, 0)} solid steel machine casings, ${count('TConstruct:binding')} wooden bindings, ${count(PATTERN, 9)} patterns`)
+    if (count(BLOCK.id, BLOCK.meta) !== 6 || count(CASING, 13) !== 10 || count('TConstruct:binding') !== 1) throw new Error('What it carries is not as expected')
+    say(`✔ All done: the work line called the model ${calls} times (${scripted} scripted steps)`)
   } catch (e) {
     code = 1
     say(`✖ ${e instanceof Error ? e.message : String(e)}`)
@@ -249,7 +249,7 @@ async function main(): Promise<number> {
 main().then(
   (code) => process.exit(code),
   (e) => {
-    console.error('联调脚本自己出错了：', e)
+    console.error('The live script itself failed:', e)
     process.exit(3)
   },
 )

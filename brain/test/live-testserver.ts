@@ -76,9 +76,9 @@ interface Outcome {
 class Skip extends Error {}
 
 async function main(): Promise<number> {
-  assert.ok(!RESERVED_PORTS.includes(TESTSERVER_BRIDGE_PORT) || TESTSERVER_BRIDGE_PORT === 25591, '只允许连测试服的 bridge')
+  assert.ok(!RESERVED_PORTS.includes(TESTSERVER_BRIDGE_PORT) || TESTSERVER_BRIDGE_PORT === 25591, "only the test server's bridge may be connected to")
   if (!fs.existsSync(TOKEN_FILE)) {
-    console.error(`找不到测试服的 bridge 口令文件：${TOKEN_FILE}\n测试服要先带着 mod 启动过一次。`)
+    console.error(`The test server's bridge token file is missing: ${TOKEN_FILE}\nThe test server has to have been started once with the mod.`)
     return 2
   }
 
@@ -96,24 +96,24 @@ async function main(): Promise<number> {
   observer.start()
   const game = new BridgeApi(observer)
   try {
-    await until('连上测试服的 bridge', () => observer.isConnected(), 8000)
+    await until("connected to the test server's bridge", () => observer.isConnected(), 8000)
   } catch {
-    console.error(`连不上测试服的 bridge（127.0.0.1:${TESTSERVER_BRIDGE_PORT}）：${observer.status().lastError ?? '未知原因'}\n先确认 tools/testserver status 是 running。`)
+    console.error(`Could not connect to the test server's bridge (127.0.0.1:${TESTSERVER_BRIDGE_PORT}): ${observer.status().lastError ?? 'unknown reason'}\nFirst make sure tools/testserver status says running.`)
     observer.stop()
     return 2
   }
   const hello = observer.status().hello!
-  say(`已连上测试服：mod ${hello.modVersion}，协议 ${hello.protocol}，epoch ${hello.serverEpoch}`)
+  say(`Connected to the test server: mod ${hello.modVersion}, protocol ${hello.protocol}, epoch ${hello.serverEpoch}`)
 
   let status: BotStatus = await game.botStatus(BOT).catch(() => ({ name: BOT, online: false }))
   if (!status.online) {
-    console.error(`${BOT} 不在线。先让它上线（tools/bridge.py call bot.spawn '{"name":"${BOT}"}'）。`)
+    console.error(`${BOT} is not online. Bring it online first (tools/bridge.py call bot.spawn '{"name":"${BOT}"}').`)
     observer.stop()
     return 2
   }
   const tools = (status.inventory ?? []).filter((i) => i.id.startsWith('TConstruct:')).map((i) => i.id)
   if (!tools.includes('TConstruct:shovel') || !tools.includes('TConstruct:pickaxe')) {
-    console.error(`${BOT} 没有匠魂镐或铲（现有：${tools.join(', ') || '无'}）。先跑 tools/test-kit.sh ${BOT}。`)
+    console.error(`${BOT} has no Tinkers' pickaxe or shovel (it has: ${tools.join(', ') || 'none'}). Run tools/test-kit.sh ${BOT} first.`)
     observer.stop()
     return 2
   }
@@ -121,7 +121,7 @@ async function main(): Promise<number> {
   await game.taskCancel(BOT)
   await sleep(300)
 
-  if (TRANSCRIPT) fs.writeFileSync(TRANSCRIPT, `联调记录 ${new Date().toLocaleString('zh-CN')}\n`)
+  if (TRANSCRIPT) fs.writeFileSync(TRANSCRIPT, `Live run ${new Date().toLocaleString('en-GB')}\n`)
   const llm = new MockLlm()
   // Only one kind of request outside the script is expected: when the history is too long, the brain has the model
   // write a summary (that request has no tools).
@@ -130,7 +130,7 @@ async function main(): Promise<number> {
     const tools = req.api === 'openai' ? req.body?.tools : req.body?.tools
     if (Array.isArray(tools) && tools.length > 0) return { text: '' }
     summaryCalls++
-    return { text: `（联调脚本写的第 ${summaryCalls} 份摘要）之前在测试服上做过一串联调动作：设过家 ${HOME}，平过一小块地，在两个箱子之间存取和搬运过东西，都已经做完，没有遗留的事。` }
+    return { text: `(Summary no. ${summaryCalls} written by the live script) A series of live-test actions was done on the test server: the home ${HOME} was set, a small piece of ground was flattened, things were stored, taken out and moved between two chests; all of it is finished and nothing is left over.` }
   }
   await llm.start() // a temporary port
   // The talk line's model: only relays
@@ -141,7 +141,7 @@ async function main(): Promise<number> {
   fs.chmodSync(dataDir, 0o700)
   let brain = await startBrain(dataDir)
   const password = /generated the panel password: (\S+)/.exec(brain.output())![1]!
-  say(`大脑已启动，面板 ${brain.origin}，数据目录 ${dataDir}`)
+  say(`The brain has started, panel ${brain.origin}, data directory ${dataDir}`)
 
   const outcomes: Outcome[] = []
   const findings: string[] = []
@@ -160,7 +160,7 @@ async function main(): Promise<number> {
   const directTask = async (task: { type: string } & Record<string, unknown>, timeoutMs = 120_000) => {
     const mark = events.length
     const res = await game.taskStart(BOT, task)
-    return until(`${task.type}（还原用）结束`, () => {
+    return until(`${task.type} (to restore things) to end`, () => {
       const e = events.slice(mark).find((ev) => ev.event === 'task.update' && (ev.data.task as TaskInfo).id === res.task.id && ['done', 'failed', 'canceled'].includes((ev.data.task as TaskInfo).state) && (ev.data.task as TaskInfo).finishedAt !== undefined)
       return e ? (e.data.task as TaskInfo) : undefined
     }, timeoutMs)
@@ -170,7 +170,7 @@ async function main(): Promise<number> {
   for (const c of CHESTS) {
     const block = await game.worldBlock(c)
     if (block.id !== 'minecraft:chest') {
-      console.error(`(${c.x},${c.y},${c.z}) 不是箱子（${block.loaded === false ? '区块没加载' : block.id}）。用 LIVE_CHESTS 指定联调用的两个箱子。`)
+      console.error(`(${c.x},${c.y},${c.z}) is not a chest (${block.loaded === false ? 'the chunk is not loaded' : block.id}). Name the two chests for the live run with LIVE_CHESTS.`)
       observer.stop()
       return 2
     }
@@ -178,11 +178,11 @@ async function main(): Promise<number> {
   const base = CHESTS[CHESTS.length - 1]!
   const farFromChests = () => Math.hypot((status.block?.x ?? 0) - base.x, (status.block?.z ?? 0) - base.z)
   if (farFromChests() > 8) {
-    say(`${BOT} 离联调用的箱子 ${Math.round(farFromChests())} 格，先让它走到箱子旁边`)
+    say(`${BOT} is ${Math.round(farFromChests())} blocks from the chests of the live run; walking it there first`)
     const walk = await directTask({ type: 'goto', x: base.x, y: base.y, z: base.z, range: 3 }, 300_000)
     status = await game.botStatus(BOT)
     if (walk.state !== 'done' || farFromChests() > 8) {
-      console.error(`${BOT} 走不到箱子旁边（${JSON.stringify(walk.error ?? walk.result)}），现在在 ${JSON.stringify(status.block)}。先把它弄到 (${base.x},${base.y},${base.z}) 附近再跑。`)
+      console.error(`${BOT} cannot walk to the chests (${JSON.stringify(walk.error ?? walk.result)}); it is at ${JSON.stringify(status.block)}. Get it close to (${base.x},${base.y},${base.z}) and run again.`)
       observer.stop()
       return 2
     }
@@ -197,7 +197,7 @@ async function main(): Promise<number> {
   /** Reads a chest's contents from list_containers's tool result (which is how "the model" knows what is in it). */
   const parseChest = (text: string, at: { x: number; y: number; z: number }) => {
     const line = text.split('\n').find((l) => l.includes(`(${at.x},${at.y},${at.z})`))
-    assert.ok(line, `list_containers 的结果里有 (${at.x},${at.y},${at.z}) 这个箱子：${text.slice(0, 300)}`)
+    assert.ok(line, `the result of list_containers has the chest at (${at.x},${at.y},${at.z}): ${text.slice(0, 300)}`)
     const items: { id: string; meta?: number; count: number }[] = []
     for (const m of line.slice(line.indexOf('slots used:')).matchAll(/(\d+)× ([^\s\/,]+)(?:\/(\d+))?/g)) {
       items.push(m[3] === undefined ? { id: m[2]!, count: Number(m[1]) } : { id: m[2]!, meta: Number(m[3]), count: Number(m[1]) })
@@ -210,7 +210,7 @@ async function main(): Promise<number> {
    */
   const scriptErrors: string[] = []
   const failIfScriptBroke = () => {
-    if (scriptErrors.length > 0) throw new Error(`模型看到的内容和预期不符：${scriptErrors.splice(0).join(' ‖ ')}`)
+    if (scriptErrors.length > 0) throw new Error(`What the model saw is not as expected: ${scriptErrors.splice(0).join(' ‖ ')}`)
   }
 
   /**
@@ -230,10 +230,10 @@ async function main(): Promise<number> {
           reply = { text: '' }
         }
         if (TRANSCRIPT) {
-          const said = [reply.text ? `文本：${reply.text}` : '', ...(reply.toolCalls ?? []).map((c) => `调用 ${c.name} ${JSON.stringify(c.input ?? {})}`)].filter(Boolean)
+          const said = [reply.text ? `text: ${reply.text}` : '', ...(reply.toolCalls ?? []).map((c) => `call ${c.name} ${JSON.stringify(c.input ?? {})}`)].filter(Boolean)
           fs.appendFileSync(
             TRANSCRIPT,
-            `\n━━━ 第 ${llm.requests.length} 次模型调用（${req.api}，${stamp()}）━━━\n【模型看到的（最后一条）】\n${seen}\n【模型的回应（脚本）】\n${said.join('\n') || '（空文本，结束这一轮）'}\n`,
+            `\n━━━ Model call ${llm.requests.length} (${req.api}, ${stamp()}) ━━━\n[What the model saw (the last message)]\n${seen}\n[The model's reply (scripted)]\n${said.join('\n') || '(empty text, the turn ends)'}\n`,
           )
         }
         return reply
@@ -243,7 +243,7 @@ async function main(): Promise<number> {
   const modelCalls = () => llm.requests.length
   const idle = async () => {
     // The brain's turn is over and the answers in the script are used up
-    await until('大脑空闲且脚本用完', async () => {
+    await until('the brain to be idle with the script used up', async () => {
       if (llm.remaining !== 0) return false
       const overview = await brain.call('GET', '/overview')
       return overview.agent.busy === false && overview.agent.pending === 0 && overview.talk.busy === false && overview.talk.pending === 0
@@ -251,13 +251,13 @@ async function main(): Promise<number> {
   }
   const eventsSince = (mark: number) => events.slice(mark)
   const taskEnd = (mark: number, type: string, timeoutMs: number) =>
-    until(`${type} 任务结束`, () => {
+    until(`the ${type} task to end`, () => {
       failIfScriptBroke()
       const e = eventsSince(mark).find((ev) => ev.event === 'task.update' && ev.data.bot === BOT && (ev.data.task as TaskInfo).type === type && ['done', 'failed', 'canceled'].includes((ev.data.task as TaskInfo).state))
       return e ? (e.data.task as TaskInfo) : undefined
     }, timeoutMs)
   const botSaid = (mark: number, re: RegExp, timeoutMs = 20_000) =>
-    until(`${BOT} 在聊天里说 ${re}`, () => {
+    until(`${BOT} to say ${re} in chat`, () => {
       failIfScriptBroke()
       return eventsSince(mark).find((ev) => ev.event === 'chat' && ev.data.player === BOT && re.test(String(ev.data.message)))
     }, timeoutMs)
@@ -279,21 +279,21 @@ async function main(): Promise<number> {
       // Calls that write a summary don't count as "woken too often"
       const extra = modelCalls() - callsBefore - (scripted - scriptedBefore) - (summaryCalls - summariesBefore)
       if (extra > 0) {
-        const texts = llm.requests.slice(-extra - (summaryCalls - summariesBefore)).map((r) => lastTurnText(r).split('[当前状态]')[0]!.trim().slice(0, 300))
-        findings.push(`「${name}」里模型被多叫醒了 ${extra} 次（脚本没预料到）。最近的几次请求：${texts.join(' ‖ ')}`)
+        const texts = llm.requests.slice(-extra - (summaryCalls - summariesBefore)).map((r) => lastTurnText(r).split('[Current state]')[0]!.trim().slice(0, 300))
+        findings.push(`In "${name}" the model was woken ${extra} more times than the script expected. The last requests: ${texts.join(' ‖ ')}`)
       }
       outcomes.push({ name, ok: true, seconds: (Date.now() - started) / 1000, notes })
-      say(`  ✔ 通过（${((Date.now() - started) / 1000).toFixed(1)} 秒）`)
+      say(`  ✔ passed (${((Date.now() - started) / 1000).toFixed(1)} s)`)
       for (const n of notes) say(`    · ${n}`)
     } catch (e) {
       if (e instanceof Skip) {
         outcomes.push({ name, ok: false, skipped: e.message, seconds: 0, notes })
-        say(`  – 跳过（没有验证）：${e.message}`)
+        say(`  – skipped (not verified): ${e.message}`)
         return
       }
       const error = [e instanceof Error ? e.message : String(e), ...scriptErrors.splice(0)].join(' ‖ ')
       outcomes.push({ name, ok: false, seconds: (Date.now() - started) / 1000, notes, error })
-      say(`  ✖ 失败：${error}`)
+      say(`  ✖ failed: ${error}`)
       for (const n of notes) say(`    · ${n}`)
       const log = await brain.call('GET', '/log').catch(() => ({ entries: [] }))
       for (const entry of (log.entries as { kind: string; who?: string; text: string }[]).slice(-14)) say(`    | ${entry.kind} ${entry.who ?? ''} ${entry.text.slice(0, 220)}`)
@@ -308,25 +308,25 @@ async function main(): Promise<number> {
     // ── Preparation: configure models on the panel (Anthropic-compatible first, OpenAI-compatible in the second
     // half) and bring the bot "online" ──
     script({ text: 'pong' })
-    const anthropic = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: '模拟 Anthropic', baseUrl: llm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-0001', model: 'claude-live' })
-    const test = await brain.call('POST', '/providers/test', { id: anthropic.provider.id, kind: 'anthropic-messages', label: '模拟 Anthropic', baseUrl: llm.anthropicBaseUrl, apiKey: '', model: 'claude-live' })
-    assert.equal(test.ok, true, '面板上测试连接')
-    const openai = await brain.call('POST', '/providers', { kind: 'openai-chat', label: '模拟 OpenAI', baseUrl: llm.openaiBaseUrl, apiKey: 'sk-live-fake-0002', model: 'gpt-live' })
+    const anthropic = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: 'mock Anthropic', baseUrl: llm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-0001', model: 'claude-live' })
+    const test = await brain.call('POST', '/providers/test', { id: anthropic.provider.id, kind: 'anthropic-messages', label: 'mock Anthropic', baseUrl: llm.anthropicBaseUrl, apiKey: '', model: 'claude-live' })
+    assert.equal(test.ok, true, 'testing the connection on the panel')
+    const openai = await brain.call('POST', '/providers', { kind: 'openai-chat', label: 'mock OpenAI', baseUrl: llm.openaiBaseUrl, apiKey: 'sk-live-fake-0002', model: 'gpt-live' })
     // The talk line uses another provider (the one that only relays), the work line the one configured above
-    const forTalk = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: '对话线（只传话）', baseUrl: talkLlm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-0003', model: 'talk-live' })
+    const forTalk = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: 'talk line (relays only)', baseUrl: talkLlm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-0003', model: 'talk-live' })
     await brain.call('POST', '/models/use', { providerId: forTalk.provider.id, modelId: forTalk.provider.models[0].id, line: 'talk' })
-    await until('大脑连上测试服', async () => (await brain.call('GET', '/overview')).bridge.state === 'connected', 10_000)
+    await until('the brain connected to the test server', async () => (await brain.call('GET', '/overview')).bridge.state === 'connected', 10_000)
     await brain.call('POST', '/bot/spawn', {})
     // Lower the threshold of history compaction so that it is sure to happen in this run; the scenarios after that
     // also show that work goes on after compacting
     await brain.call('PUT', '/bot', { limits: { historyTokenThreshold: 12_000 } })
     const overview = await brain.call('GET', '/overview')
     assert.equal(overview.bot.status.online, true)
-    say(`准备好了：面板概览里 ${BOT} 在线，位置 ${JSON.stringify(overview.bot.status.block)}，背包空位 ${overview.bot.status.freeSlots}`)
+    say(`Ready: the panel's overview has ${BOT} online at ${JSON.stringify(overview.bot.status.block)}, free inventory slots ${overview.bot.status.freeSlots}`)
 
     // ── 1. Setting a home (to teleport back later from farther away) ──
     let homeBlock = status.block!
-    await scenario('set_home：把现在的位置设成家并记进记忆', async (notes) => {
+    await scenario('set_home: make the current position a home and note it in memory', async (notes) => {
       status = await game.botStatus(BOT)
       homeBlock = status.block!
       const mark = events.length
@@ -334,7 +334,7 @@ async function main(): Promise<number> {
       script(
         {
           toolCalls: [
-            { name: 'set_home', input: { name: HOME, note: '联调用的临时家' } },
+            { name: 'set_home', input: { name: HOME, note: 'temporary home of the live run' } },
             { name: 'list_homes', input: {} },
             // Ask along the way whether the block at its feet can be dug now (bot.probe)
             { name: 'probe_block', input: { x: homeBlock.x, y: homeBlock.y - 1, z: homeBlock.z } },
@@ -344,31 +344,31 @@ async function main(): Promise<number> {
           ],
         },
         (text) => {
-          assert.match(text, new RegExp(`Home '${HOME}' set!`), 'sethome 的真实回显')
-          assert.match(text, new RegExp(`${BOT}: \\d+ / 99: .*${HOME}`), 'home list 的真实回显')
+          assert.match(text, new RegExp(`Home '${HOME}' set!`), 'the real reply of sethome')
+          assert.match(text, new RegExp(`${BOT}: \\d+ / 99: .*${HOME}`), 'the real reply of home list')
           const m = /^\(-?\d+,\d+,-?\d+\): \S+.*\nYou can dig it in about [\d.]+ s \(\d+ ticks\) using (TConstruct:\w+:\d+ \(slot \d+\)|your bare hand)\./m.exec(text)
-          assert.ok(m, `probe_block 的结果：${text.slice(-400)}`)
+          assert.ok(m, `the result of probe_block: ${text.slice(-400)}`)
           probe = m[0].replace('\n', ' / ')
-          assert.match(text, /Could not join\. The server replied: Team 'no_such_team_xyz' not found!/, 'team join 的真实回显')
-          return { text: `家设好了，叫 ${HOME}。` }
+          assert.match(text, /Could not join\. The server replied: Team 'no_such_team_xyz' not found!/, 'the real reply of team join')
+          return { text: `Home set, it is called ${HOME}.` }
         },
       )
-      await command(`把你现在站的地方设成家，名字叫 ${HOME}`)
-      await botSaid(mark, /家设好了/)
+      await command(`Make the place you are standing at a home, called ${HOME}`)
+      await botSaid(mark, /Home set/)
       const memory = await brain.call('GET', '/memory')
       const note = (memory.notes as { key: string; text: string }[]).find((n) => n.key === `home:${HOME}`)
-      assert.ok(note, '记忆里有 home 这一条')
-      assert.match(note.text, new RegExp(`\\(${homeBlock.x},${homeBlock.y},${homeBlock.z}\\) dim 0 — 联调用的临时家`))
-      notes.push(`家在 (${homeBlock.x},${homeBlock.y},${homeBlock.z})，记忆：${note.text}`)
-      notes.push(`probe_block 脚下那一格：${probe}`)
+      assert.ok(note, 'the memory has a home entry')
+      assert.match(note.text, new RegExp(`\\(${homeBlock.x},${homeBlock.y},${homeBlock.z}\\) dim 0 — temporary home of the live run`))
+      notes.push(`home at (${homeBlock.x},${homeBlock.y},${homeBlock.z}), memory: ${note.text}`)
+      notes.push(`probe_block of the block underfoot: ${probe}`)
     })
 
     // ── 2. A command from the panel → get_status + scan_area → a small flatten → woken by the end of the task → say
     // ──
     let flat: { x1: number; z1: number; y: number } | undefined
-    await scenario('flatten：面板下指令 → 看状态和地形 → 平一小块地 → 任务结束后被叫醒 → 回话', async (notes) => {
+    await scenario('flatten: an instruction from the panel → look at the state and the terrain → flatten a small piece of ground → woken when the task ends → answer', async (notes) => {
       const area = await pickFlattenWindow(game, BOT)
-      notes.push(`选的区域：x ${area.x1}..${area.x2}，z ${area.z1}..${area.z2}（${area.note}）`)
+      notes.push(`the area picked: x ${area.x1}..${area.x2}, z ${area.z1}..${area.z2} (${area.note})`)
       const mark = events.length
       let chosenY = -1
       let firstTurnDoneAt = 0
@@ -379,62 +379,62 @@ async function main(): Promise<number> {
         (text) => {
           // "The model" reads the most common height from the real scan result and takes it as the height to flatten
           // to
-          assert.match(text, new RegExp(`${BOT}: online in overworld`), 'get_status 的结果')
+          assert.match(text, new RegExp(`${BOT}: online in overworld`), 'the result of get_status')
           const m = /most common (\d+)/.exec(text)
-          assert.ok(m, `scan_area 的结果里有最常见高度：${text.slice(0, 300)}`)
+          assert.ok(m, `the result of scan_area has the most common height: ${text.slice(0, 300)}`)
           chosenY = Number(m[1])
           return {
-            thinking: { thinking: `这块地大多在 y=${chosenY}，就平到这个高度。`, signature: 'sig-live' },
+            thinking: { thinking: `Most of this ground is at y=${chosenY}, so I will flatten it to that height.`, signature: 'sig-live' },
             toolCalls: [
               { name: 'flatten_area', input: { x1: area.x1, z1: area.z1, x2: area.x2, z2: area.z2, y: chosenY } },
             ],
           }
         },
         (text) => {
-          assert.match(text, /Task t\w+ \(flatten\) started\./, '任务启动后的工具结果')
+          assert.match(text, /Task t\w+ \(flatten\) started\./, 'the tool result after the task started')
           firstTurnDoneAt = Date.now()
           return { text: '' }
         },
         // The task ends → the brain is woken → it answers. The answer is taken from the real task result.
         (text) => {
-          const m = /任务 (t\w+)（flatten）完成了。 结果：(\{.*\})/.exec(text)
-          assert.ok(m, `被叫醒时看到任务结果：${text.slice(0, 400)}`)
+          const m = /Task (t\w+) \(flatten\) finished\. Result: (\{.*\})/.exec(text)
+          assert.ok(m, `sees the task result when woken: ${text.slice(0, 400)}`)
           const result = JSON.parse(m[2]!)
-          return { text: `平好了，挖了 ${result.removed} 块，填了 ${result.placed} 块。` }
+          return { text: `Flat now: dug ${result.removed} blocks, filled in ${result.placed}.` }
         },
       )
-      await command(`把 x ${area.x1}..${area.x2}、z ${area.z1}..${area.z2} 这一小块地平一下，高度你自己看着定。`)
+      await command(`Flatten the small piece of ground x ${area.x1}..${area.x2}, z ${area.z1}..${area.z2}; pick the height yourself.`)
       const task = await taskEnd(mark, 'flatten', 180_000)
-      assert.equal(task.state, 'done', `flatten 的结局：${JSON.stringify(task.error ?? task.result)}`)
-      const report = await botSaid(mark, /平好了，挖了 \d+ 块/)
+      assert.equal(task.state, 'done', `how flatten ended: ${JSON.stringify(task.error ?? task.result)}`)
+      const report = await botSaid(mark, /Flat now: dug \d+ blocks/)
       // No model calls while the bot works: between the end of the first turn and the end of the task, no request
       // reached the model
       const duringWork = llm.requests.filter((r) => r.at > firstTurnDoneAt + 50 && r.at < (task.finishedAt ?? 0)).length
-      assert.equal(duringWork, 0, '任务进行期间没有调用模型')
+      assert.equal(duringWork, 0, 'no model call while the task runs')
       const seconds = ((task.finishedAt ?? 0) - (task.startedAt ?? 0)) / 1000
-      notes.push(`任务 ${task.id}：${seconds.toFixed(1)} 秒，结果 ${JSON.stringify(task.result)}`)
-      notes.push(`它说：${String(report.data.message)}`)
+      notes.push(`task ${task.id}: ${seconds.toFixed(1)} s, result ${JSON.stringify(task.result)}`)
+      notes.push(`it said: ${String(report.data.message)}`)
       assert.equal(task.result?.level, chosenY)
       flat = { x1: area.x1, z1: area.z1, y: chosenY }
-      if (task.result?.climbingBlocksLeftStanding) findings.push(`flatten ${task.id} 留下了 ${String(task.result.climbingBlocksLeftStanding)} 块没拆掉的垫脚方块。`)
+      if (task.result?.climbingBlocksLeftStanding) findings.push(`flatten ${task.id} left ${String(task.result.climbingBlocksLeftStanding)} climbing blocks standing.`)
       // It really is flat in the world: within the area (except for skipped columns) every height is chosenY
       const after = await game.worldScan(area)
       const skippedColumns = Object.values((task.result?.skipped ?? {}) as Record<string, number>).reduce((a, b) => a + b, 0)
       const off = after.heights.flat().filter((y) => y !== chosenY).length
-      notes.push(`平完再扫：${after.heights.flat().length - off}/${after.heights.flat().length} 列在 y=${chosenY}`)
+      notes.push(`scanned again after flattening: ${after.heights.flat().length - off}/${after.heights.flat().length} columns at y=${chosenY}`)
       if (off > skippedColumns) {
         // The brain's side works; the task reports "done, nothing skipped" while the world isn't flat, which has to
         // be looked at on the body's side
         findings.push(
-          `flatten ${task.id}（x ${area.x1}..${area.x2}，z ${area.z1}..${area.z2}，y=${chosenY}）报告 done、跳过 ${skippedColumns} 列，但再扫时有 ${off} 列不在 y=${chosenY}：${JSON.stringify(after.heights)}。同样的参数再跑一次 flatten 可以清掉。`,
+          `flatten ${task.id} (x ${area.x1}..${area.x2}, z ${area.z1}..${area.z2}, y=${chosenY}) reported done with ${skippedColumns} columns skipped, but a second scan has ${off} columns not at y=${chosenY}: ${JSON.stringify(after.heights)}. Running flatten again with the same arguments clears them.`,
         )
       }
     })
 
     // ── 2b. clear_area (with dropoff) → fetch what was unloaded into the chest → fill_area puts it back ──
-    await scenario('clear + dropoff + fill：清掉一小块、东西自动卸进箱子、取回来、再填上', async (notes) => {
+    await scenario('clear + dropoff + fill: clear a small piece, things are unloaded into a chest by themselves, take them back, fill it in again', async (notes) => {
       if (!flat || !emptyChest || !stockChest) {
-        throw new Skip('需要先跑过 flatten，并且附近要有一个空箱子和一个有货的箱子')
+        throw new Skip('needs flatten to have run, and an empty chest and a stocked one nearby')
       }
       const y = flat.y
       const box = { x1: flat.x1, y1: y, z1: flat.z1, x2: flat.x1 + 1, y2: y, z2: flat.z1 + 1 }
@@ -449,8 +449,8 @@ async function main(): Promise<number> {
       const restoreAndFill: Step[] = [
         // Woken by the end of clear: see what is new in the chest
         (text) => {
-          const m = /任务 t\w+（clear）完成了。 结果：(\{.*\})/.exec(text)
-          assert.ok(m, `被叫醒时看到 clear 的结果：${text.slice(0, 400)}`)
+          const m = /Task t\w+ \(clear\) finished\. Result: (\{.*\})/.exec(text)
+          assert.ok(m, `sees the result of clear when woken: ${text.slice(0, 400)}`)
           clearResult = JSON.parse(m[1]!)
           return { toolCalls: [{ name: 'list_containers', input: { radius: 32 } }] }
         },
@@ -459,15 +459,15 @@ async function main(): Promise<number> {
         (text) => {
           const inB = parseChest(text, B)
           unloaded = inB.reduce((n, i) => n + i.count, 0)
-          assert.ok(inB.length > 0, '清完以后东西卸进了箱子')
+          assert.ok(inB.length > 0, 'after clearing, things were unloaded into the chest')
           const inA = parseChest(text, A)
           const extraA = inA.map((i) => ({ ...i, count: i.count - (aBefore.get(i.meta ? `${i.id}/${i.meta}` : i.id) ?? 0) })).filter((i) => i.count > 0)
           const fill: Step[] = [
             { toolCalls: [{ name: 'fill_area', input: { ...box, item: 'minecraft:dirt' } }] },
             { text: '' },
             (t3) => {
-              assert.match(t3, /任务 t\w+（fill）完成了。 结果：\{"removed":0,"placed":4/, `被叫醒时看到 fill 的结果：${t3.slice(0, 300)}`)
-              return { text: '清掉又填回去了，东西也都拿回来了。' }
+              assert.match(t3, /Task t\w+ \(fill\) finished\. Result: \{"removed":0,"placed":4/, `sees the result of fill when woken: ${t3.slice(0, 300)}`)
+              return { text: 'Cleared and filled in again, and everything is back with me.' }
             },
           ]
           // Whether another fetch is needed is known only now, so the later steps are queued here
@@ -482,20 +482,20 @@ async function main(): Promise<number> {
       ]
       script({ toolCalls: [{ name: 'clear_area', input: { ...box, dropoff: [B, A] } }] }, { text: '' }, ...restoreAndFill)
       try {
-        await command(`把 (${box.x1},${y},${box.z1}) 到 (${box.x2},${y},${box.z2}) 这四格清掉，挖出来的东西卸到箱子里，然后把东西拿回来、用泥土填上。`)
+        await command(`Clear the four cells from (${box.x1},${y},${box.z1}) to (${box.x2},${y},${box.z2}) and unload what you dig into the chest, then take it back and fill them in with dirt.`)
         const clear = await taskEnd(mark, 'clear', 120_000)
         assert.equal(clear.state, 'done', JSON.stringify(clear.error ?? clear.result))
-        for (const c of cells) assert.equal((await game.worldBlock(c)).air, true, `清完以后 (${c.x},${c.y},${c.z}) 是空的`)
+        for (const c of cells) assert.equal((await game.worldBlock(c)).air, true, `(${c.x},${c.y},${c.z}) is empty after clearing`)
         assert.equal(clear.result?.removed, 4)
         assert.equal(clear.result?.clearedDownTo, y)
         // It unloaded at the end: note how much is left in the inventory after unloading
         const afterClear = await game.botStatus(BOT)
-        notes.push(`clear ${clear.id}：${JSON.stringify(clear.result)}；任务结束时背包空位 ${afterClear.freeSlots}（开始时 ${36 - [...invBefore.keys()].length} 左右）`)
+        notes.push(`clear ${clear.id}: ${JSON.stringify(clear.result)}; free inventory slots when the task ended ${afterClear.freeSlots} (about ${36 - [...invBefore.keys()].length} at the start)`)
         const fill = await taskEnd(mark, 'fill', 240_000)
         assert.equal(fill.state, 'done', JSON.stringify(fill.error ?? fill.result))
-        await botSaid(mark, /清掉又填回去了/)
-        for (const c of cells) assert.equal((await game.worldBlock(c)).id, 'minecraft:dirt', `填完以后 (${c.x},${c.y},${c.z}) 是泥土`)
-        notes.push(`从箱子里取回 ${unloaded} 个东西；fill ${fill.id}：${JSON.stringify(fill.result)}`)
+        await botSaid(mark, /Cleared and filled in again/)
+        for (const c of cells) assert.equal((await game.worldBlock(c)).id, 'minecraft:dirt', `(${c.x},${c.y},${c.z}) is dirt after filling`)
+        notes.push(`took ${unloaded} items back out of the chest; fill ${fill.id}: ${JSON.stringify(fill.result)}`)
         void clearResult
       } finally {
         // Whether it worked or not, what is extra in the chests has to go back into the inventory
@@ -508,58 +508,58 @@ async function main(): Promise<number> {
       }
       const invAfter = totals((await game.botStatus(BOT)).inventory)
       const changed = [...new Set([...invBefore.keys(), ...invAfter.keys()])].filter((k) => invBefore.get(k) !== invAfter.get(k)).map((k) => `${k} ${invBefore.get(k) ?? 0}→${invAfter.get(k) ?? 0}`)
-      notes.push(`背包和这一场开始时相比：${changed.join('，') || '没有变化'}`)
-      assert.equal((await chestAt(B))?.usedSlots ?? 0, 0, '空箱子还原成空的')
+      notes.push(`inventory compared with the start of this scenario: ${changed.join(', ') || 'no change'}`)
+      assert.equal((await chestAt(B))?.usedSlots ?? 0, 0, 'the empty chest is empty again')
     })
 
     // ── 3. Teleporting home (the flattened place is a dozen blocks from home) ──
-    await scenario('go_home：传送回一开始设的家', async (notes) => {
+    await scenario('go_home: teleport back to the home set at the beginning', async (notes) => {
       let before = (await game.botStatus(BOT)).block!
       if (Math.hypot(before.x - homeBlock.x, before.z - homeBlock.z) < 5) {
         // Too close to home to see a teleport: have it walk some ten blocks southeast first (the grass downhill)
         const away = { x: homeBlock.x + 9, z: homeBlock.z + 7 }
         const m = events.length
         script({ toolCalls: [{ name: 'go_to', input: away }] }, { text: '' }, { text: '' })
-        await command(`先走到 x=${away.x} z=${away.z}`)
+        await command(`First walk to x=${away.x} z=${away.z}`)
         const walk = await taskEnd(m, 'goto', 60_000)
         assert.equal(walk.state, 'done', JSON.stringify(walk.error ?? walk.result))
         await idle()
         before = (await game.botStatus(BOT)).block!
-        notes.push(`先走开：goto ${walk.id} → (${before.x},${before.y},${before.z})`)
+        notes.push(`walked away first: goto ${walk.id} → (${before.x},${before.y},${before.z})`)
       }
-      assert.ok(Math.hypot(before.x - homeBlock.x, before.z - homeBlock.z) >= 5, `传送前它应该离家有一段距离，现在在 ${JSON.stringify(before)}，家在 ${JSON.stringify(homeBlock)}`)
+      assert.ok(Math.hypot(before.x - homeBlock.x, before.z - homeBlock.z) >= 5, `it should be some way from home before teleporting; it is at ${JSON.stringify(before)}, home is at ${JSON.stringify(homeBlock)}`)
       const mark = events.length
       script(
         { toolCalls: [{ name: 'go_home', input: { name: HOME } }] },
         { text: '' },
         (text) => {
-          assert.match(text, /任务 t\w+（home）完成了。 结果：\{"dim":0,"block":\{/, `被叫醒时看到结果：${text.slice(0, 300)}`)
-          return { text: '到家了。' }
+          assert.match(text, /Task t\w+ \(home\) finished\. Result: \{"dim":0,"block":\{/, `sees the result when woken: ${text.slice(0, 300)}`)
+          return { text: 'Back home.' }
         },
       )
-      await command(`回 ${HOME}`)
+      await command(`Go back to ${HOME}`)
       const task = await taskEnd(mark, 'home', 30_000)
       assert.equal(task.state, 'done', JSON.stringify(task.error ?? task.result))
-      await botSaid(mark, /到家了/)
+      await botSaid(mark, /Back home/)
       const after = (await game.botStatus(BOT)).block!
       const dist = Math.hypot(after.x - homeBlock.x, after.z - homeBlock.z)
-      assert.ok(dist <= 1.5 && Math.abs(after.y - homeBlock.y) <= 1, `传送后在 ${JSON.stringify(after)}，家在 ${JSON.stringify(homeBlock)}`)
-      notes.push(`从 (${before.x},${before.y},${before.z}) 传送到 (${after.x},${after.y},${after.z})；任务结果 ${JSON.stringify(task.result)}`)
+      assert.ok(dist <= 1.5 && Math.abs(after.y - homeBlock.y) <= 1, `after teleporting it is at ${JSON.stringify(after)}, home is at ${JSON.stringify(homeBlock)}`)
+      notes.push(`teleported from (${before.x},${before.y},${before.z}) to (${after.x},${after.y},${after.z}); task result ${JSON.stringify(task.result)}`)
     })
 
     // ── 4. Storing in a chest and retrieving it again ──
-    await scenario('deposit / withdraw：把一种东西存进箱子，再取回同样的数量', async (notes) => {
-      if (!emptyChest) throw new Skip('附近要有一个空箱子')
+    await scenario('deposit / withdraw: put one kind of item in a chest, then take the same number out', async (notes) => {
+      if (!emptyChest) throw new Skip('needs an empty chest nearby')
       const box = emptyChest
       status = await game.botStatus(BOT)
       const counts = new Map<string, number>()
       for (const it of status.inventory ?? []) if (!it.id.startsWith('TConstruct:') && !it.meta) counts.set(it.id, (counts.get(it.id) ?? 0) + it.count)
       const [itemId, have] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? []
-      assert.ok(itemId && have, '背包里有能存的东西')
+      assert.ok(itemId && have, 'the inventory has something to store')
       const amount = Math.min(have, 70)
       const before = (box.items ?? []).filter((i) => i.id === itemId).reduce((n, i) => n + i.count, 0)
       const at = { x: box.x, y: box.y, z: box.z }
-      notes.push(`箱子 (${at.x},${at.y},${at.z})，物品 ${itemId} ×${amount}（背包里有 ${have}，箱子里原有 ${before}）`)
+      notes.push(`chest (${at.x},${at.y},${at.z}), item ${itemId} ×${amount} (${have} in the inventory, ${before} in the chest at first)`)
 
       const mark = events.length
       // The answers of three turns are queued beforehand: look at the chest and store → (woken when stored) retrieve
@@ -567,69 +567,69 @@ async function main(): Promise<number> {
       script(
         { toolCalls: [{ name: 'list_containers', input: { radius: 32 } }] },
         (text) => {
-          assert.match(text, new RegExp(`\\(${at.x},${at.y},${at.z}\\) Chest \\[minecraft:chest\\]`), 'list_containers 的结果里有这个箱子')
+          assert.match(text, new RegExp(`\\(${at.x},${at.y},${at.z}\\) Chest \\[minecraft:chest\\]`), 'the result of list_containers has this chest')
           return { toolCalls: [{ name: 'deposit_items', input: { container: at, items: [{ id: itemId, count: amount }] } }] }
         },
         { text: '' },
         (text) => {
-          assert.match(text, /任务 t\w+（deposit）完成了。 结果：\{"moved":\d+/, `被叫醒时看到 deposit 的结果：${text.slice(0, 300)}`)
+          assert.match(text, /Task t\w+ \(deposit\) finished\. Result: \{"moved":\d+/, `sees the result of deposit when woken: ${text.slice(0, 300)}`)
           return { toolCalls: [{ name: 'withdraw_items', input: { container: at, items: [{ id: itemId, count: amount }] } }] }
         },
         { text: '' },
         (text) => {
-          assert.match(text, /任务 t\w+（withdraw）完成了。 结果：\{"moved":\d+/, `被叫醒时看到 withdraw 的结果：${text.slice(0, 300)}`)
-          return { text: '存进去又取回来了，数量没变。' }
+          assert.match(text, /Task t\w+ \(withdraw\) finished\. Result: \{"moved":\d+/, `sees the result of withdraw when woken: ${text.slice(0, 300)}`)
+          return { text: 'Stored and taken out again, the count is unchanged.' }
         },
       )
-      const sent = await rcon(`tell ${BOT} 把 ${amount} 个 ${itemId} 存进箱子`)
-      assert.equal(sent.code, 0, `RCON tell：${sent.out}`)
+      const sent = await rcon(`tell ${BOT} Put ${amount} of ${itemId} in the chest`)
+      assert.equal(sent.code, 0, `RCON tell: ${sent.out}`)
       const deposit = await taskEnd(mark, 'deposit', 90_000)
       assert.equal(deposit.state, 'done', JSON.stringify(deposit.error ?? deposit.result))
       assert.equal(deposit.result?.moved, amount)
       const whisper = eventsSince(mark).find((e) => e.event === 'whisper')
-      notes.push(`触发方式：RCON tell → whisper 事件 from=${String(whisper?.data.from)}`)
-      notes.push(`deposit ${deposit.id}：${JSON.stringify(deposit.result)}`)
+      notes.push(`triggered by: RCON tell → whisper event from=${String(whisper?.data.from)}`)
+      notes.push(`deposit ${deposit.id}: ${JSON.stringify(deposit.result)}`)
       const withdraw = await taskEnd(mark, 'withdraw', 90_000)
       assert.equal(withdraw.state, 'done', JSON.stringify(withdraw.error ?? withdraw.result))
       assert.equal(withdraw.result?.moved, amount)
-      await botSaid(mark, /数量没变/)
-      notes.push(`withdraw ${withdraw.id}：${JSON.stringify(withdraw.result)}`)
+      await botSaid(mark, /the count is unchanged/)
+      notes.push(`withdraw ${withdraw.id}: ${JSON.stringify(withdraw.result)}`)
       const after = await game.botStatus(BOT)
       const haveAfter = (after.inventory ?? []).filter((i) => i.id === itemId).reduce((n, i) => n + i.count, 0)
-      assert.equal(haveAfter, have, '背包里这种东西的数量和开始时一样')
+      assert.equal(haveAfter, have, 'the inventory has as many of this item as at the start')
     })
 
     // ── 4b. haul: moving something between the two chests and back ──
-    await scenario('haul_items：把一种东西从一个箱子搬到另一个，再搬回去', async (notes) => {
+    await scenario('haul_items: move one kind of item from one chest to another, then back', async (notes) => {
       if (!emptyChest || !stockChest) {
-        throw new Skip('附近要有一个空箱子和一个有货的箱子')
+        throw new Skip('needs an empty chest and a stocked one nearby')
       }
       const A = posOf(stockChest)
       const B = posOf(emptyChest)
       // Choose the kind with the lowest count in the chest with goods (one trip is enough)
       const stock = ((await chestAt(A))?.items ?? []).filter((i) => !i.id.startsWith('questbook:')).sort((x, y) => x.count - y.count)[0]
-      assert.ok(stock, '有货的箱子里有东西可搬')
+      assert.ok(stock, 'the stocked chest has something to move')
       const filter = stock.meta ? { id: stock.id, meta: stock.meta } : { id: stock.id }
       const mark = events.length
       script(
         { toolCalls: [{ name: 'haul_items', input: { from: A, to: B, items: [filter] } }] },
         { text: '' },
         (text) => {
-          assert.match(text, new RegExp(`任务 t\\w+（haul）完成了。 结果：\\{"moved":${stock.count},"trips":\\d+`), `被叫醒时看到 haul 的结果：${text.slice(0, 300)}`)
+          assert.match(text, new RegExp(`Task t\\w+ \\(haul\\) finished\\. Result: \\{"moved":${stock.count},"trips":\\d+`), `sees the result of haul when woken: ${text.slice(0, 300)}`)
           return { toolCalls: [{ name: 'haul_items', input: { from: B, to: A, items: [filter] } }] }
         },
         { text: '' },
         (text) => {
-          assert.match(text, new RegExp(`任务 t\\w+（haul）完成了。 结果：\\{"moved":${stock.count},"trips":\\d+`), `被叫醒时看到第二趟 haul 的结果：${text.slice(0, 300)}`)
-          return { text: '搬过去又搬回来了。' }
+          assert.match(text, new RegExp(`Task t\\w+ \\(haul\\) finished\\. Result: \\{"moved":${stock.count},"trips":\\d+`), `sees the result of the second haul when woken: ${text.slice(0, 300)}`)
+          return { text: 'Moved it there and back again.' }
         },
       )
-      await command(`把箱子 (${A.x},${A.y},${A.z}) 里的 ${stock.id} 全搬到 (${B.x},${B.y},${B.z})，再搬回来`)
+      await command(`Move all the ${stock.id} in the chest at (${A.x},${A.y},${A.z}) to (${B.x},${B.y},${B.z}), then move it back`)
       const first = await taskEnd(mark, 'haul', 120_000)
       assert.equal(first.state, 'done', JSON.stringify(first.error ?? first.result))
-      await botSaid(mark, /搬过去又搬回来了/, 120_000)
+      await botSaid(mark, /Moved it there and back again/, 120_000)
       const hauls = eventsSince(mark).filter((e) => e.event === 'task.update' && (e.data.task as TaskInfo).type === 'haul' && (e.data.task as TaskInfo).state === 'done').map((e) => e.data.task as TaskInfo)
-      notes.push(`${stock.id} ×${stock.count}：去 ${hauls[0]?.id} ${JSON.stringify(hauls[0]?.result)}，回 ${hauls[1]?.id} ${JSON.stringify(hauls[1]?.result)}`)
+      notes.push(`${stock.id} ×${stock.count}: there ${hauls[0]?.id} ${JSON.stringify(hauls[0]?.result)}, back ${hauls[1]?.id} ${JSON.stringify(hauls[1]?.result)}`)
       // Both chests are as they were at the start; the same kind of item in the bot's own inventory wasn't touched
       const key = stock.meta ? `${stock.id}/${stock.meta}` : stock.id
       assert.equal(totals((await chestAt(A))?.items).get(key), stock.count)
@@ -638,10 +638,10 @@ async function main(): Promise<number> {
 
     // ── Switch to the OpenAI-compatible provider, which all later scenarios use ──
     await brain.call('POST', '/models/use', { providerId: openai.provider.id, modelId: openai.provider.models[0].id, line: 'work' })
-    say('已在面板上把干活线的模型换成 OpenAI 兼容的那一条')
+    say("Switched the work line's model to the OpenAI-compatible one on the panel")
 
     // ── 5. Waking again after a task failed ──
-    await scenario('失败再唤醒：fill 用背包里没有的方块（no_material）', async (notes) => {
+    await scenario('woken after a failure: fill with a block it does not carry (no_material)', async (notes) => {
       // It needs a cell that is certainly air with a solid block below: right above the place just flattened is the
       // most reliable (the ground often has a thin layer of snow, which isn't air)
       let spot = flat ? { x: flat.x1 + 2, y: flat.y + 1, z: flat.z1 + 2 } : undefined
@@ -650,115 +650,115 @@ async function main(): Promise<number> {
         if (!here.air || !below.solid) spot = undefined
       }
       spot ??= await findEmptySpot(game, BOT)
-      notes.push(`要放的位置：(${spot.x},${spot.y},${spot.z})`)
+      notes.push(`the cell to fill: (${spot.x},${spot.y},${spot.z})`)
       const mark = events.length
       script(
         { toolCalls: [{ name: 'fill_area', input: { x1: spot.x, y1: spot.y, z1: spot.z, x2: spot.x, y2: spot.y, z2: spot.z, item: 'minecraft:diamond_block' } }] },
         { text: '' },
         (text) => {
-          const m = /任务 t\w+（fill）失败了：no_material — (.*?) detail=(\{.*?\})(?: 已完成的部分|$)/m.exec(text)
-          assert.ok(m, `被叫醒时看到失败原因：${text.slice(0, 400)}`)
+          const m = /Task t\w+ \(fill\) failed: no_material — (.*?) detail=(\{.*?\})(?: Done so far|$)/m.exec(text)
+          assert.ok(m, `sees the reason for the failure when woken: ${text.slice(0, 400)}`)
           const detail = JSON.parse(m[2]!)
-          const what = detail.item?.id ?? detail.items?.[0]?.id ?? '东西'
-          return { text: `放不了：我没有 ${what}，还差 ${detail.missing} 个。` }
+          const what = detail.item?.id ?? detail.items?.[0]?.id ?? 'the thing'
+          return { text: `Cannot place it: I have no ${what}, ${detail.missing} missing.` }
         },
       )
-      await command(`在 (${spot.x},${spot.y},${spot.z}) 放一个钻石块`)
+      await command(`Place a diamond block at (${spot.x},${spot.y},${spot.z})`)
       const task = await taskEnd(mark, 'fill', 60_000)
       assert.equal(task.state, 'failed')
       assert.equal(task.error?.code, 'no_material')
-      const said = await botSaid(mark, /我没有 minecraft:diamond_block，还差 1 个/)
-      notes.push(`fill ${task.id} 失败：${JSON.stringify(task.error)}`)
-      notes.push(`它说：${String(said.data.message)}`)
+      const said = await botSaid(mark, /I have no minecraft:diamond_block, 1 missing/)
+      notes.push(`fill ${task.id} failed: ${JSON.stringify(task.error)}`)
+      notes.push(`it said: ${String(said.data.message)}`)
     })
 
-    await scenario('失败再唤醒：go_home 去一个不存在的家（invalid）', async (notes) => {
+    await scenario('woken after a failure: go_home to a home that does not exist (invalid)', async (notes) => {
       const mark = events.length
       script(
         { toolCalls: [{ name: 'go_home', input: { name: 'no_such_home_xyz' } }] },
         { text: '' },
         (text) => {
-          assert.match(text, /任务 t\w+（home）失败了：invalid — Unknown Home: 'no_such_home_xyz'!/, `被叫醒时看到失败原因：${text.slice(0, 300)}`)
-          return { text: '没有叫 no_such_home_xyz 的家。' }
+          assert.match(text, /Task t\w+ \(home\) failed: invalid — Unknown Home: 'no_such_home_xyz'!/, `sees the reason for the failure when woken: ${text.slice(0, 300)}`)
+          return { text: 'There is no home called no_such_home_xyz.' }
         },
       )
-      await command('回 no_such_home_xyz')
+      await command('Go back to no_such_home_xyz')
       const task = await taskEnd(mark, 'home', 30_000)
       assert.equal(task.state, 'failed')
-      await botSaid(mark, /没有叫 no_such_home_xyz 的家/)
-      notes.push(`home ${task.id} 失败：${JSON.stringify(task.error)}`)
+      await botSaid(mark, /There is no home called no_such_home_xyz/)
+      notes.push(`home ${task.id} failed: ${JSON.stringify(task.error)}`)
     })
 
-    await scenario('withdraw 箱子里没有的东西：任务算完成，但结果里有 missing', async (notes) => {
-      if (!emptyChest) throw new Skip('附近要有一个空箱子')
+    await scenario('withdraw something the chest does not have: the task counts as finished, but the result has missing', async (notes) => {
+      if (!emptyChest) throw new Skip('needs an empty chest nearby')
       const box = emptyChest
       const mark = events.length
       script(
         { toolCalls: [{ name: 'withdraw_items', input: { container: { x: box.x, y: box.y, z: box.z }, items: [{ id: 'minecraft:diamond', count: 2 }] } }] },
         { text: '' },
         (text) => {
-          const m = /任务 t\w+（withdraw）完成了。 结果：(\{.*\})/.exec(text)
-          assert.ok(m, `被叫醒时看到结果：${text.slice(0, 300)}`)
+          const m = /Task t\w+ \(withdraw\) finished\. Result: (\{.*\})/.exec(text)
+          assert.ok(m, `sees the result when woken: ${text.slice(0, 300)}`)
           const result = JSON.parse(m[1]!)
           assert.equal(result.moved, 0)
-          return { text: `箱子里没有钻石，缺 ${result.missing[0].count} 个。` }
+          return { text: `The chest has no diamonds, ${result.missing[0].count} missing.` }
         },
       )
-      await command('从箱子里拿 2 个钻石')
+      await command('Take 2 diamonds from the chest')
       const task = await taskEnd(mark, 'withdraw', 60_000)
       assert.equal(task.state, 'done')
-      await botSaid(mark, /箱子里没有钻石，缺 2 个/)
-      notes.push(`withdraw ${task.id}：${JSON.stringify(task.result)}`)
+      await botSaid(mark, /The chest has no diamonds, 2 missing/)
+      notes.push(`withdraw ${task.id}: ${JSON.stringify(task.result)}`)
     })
 
-    await scenario('失败再唤醒：go_to 一个 5000 格外的地方（unreachable，太远）', async (notes) => {
+    await scenario('woken after a failure: go_to a place 5000 blocks away (unreachable, too far)', async (notes) => {
       const here = (await game.botStatus(BOT)).block!
       const mark = events.length
       script(
         { toolCalls: [{ name: 'go_to', input: { x: here.x + 5000, z: here.z } }] },
         { text: '' },
         (text) => {
-          const hits = text.match(/任务 t\w+（goto）失败了：unreachable — that is 5000 blocks away and the bot walks at most \d+; teleport closer first/g) ?? []
-          assert.equal(hits.length, 1, `被叫醒时看到一次“太远”的失败：${text.slice(0, 400)}`)
-          return { text: '太远了走不过去，得先传送到附近。' }
+          const hits = text.match(/Task t\w+ \(goto\) failed: unreachable — that is 5000 blocks away and the bot walks at most \d+; teleport closer first/g) ?? []
+          assert.equal(hits.length, 1, `sees one "too far" failure when woken: ${text.slice(0, 400)}`)
+          return { text: 'Too far to walk; I have to teleport closer first.' }
         },
       )
-      await command(`走到 x=${here.x + 5000} z=${here.z}`)
+      await command(`Walk to x=${here.x + 5000} z=${here.z}`)
       const task = await taskEnd(mark, 'goto', 30_000)
       assert.equal(task.state, 'failed')
       assert.equal(task.error?.code, 'unreachable')
-      await botSaid(mark, /太远了走不过去/)
+      await botSaid(mark, /Too far to walk/)
       const copies = eventsSince(mark).filter((e) => e.event === 'task.update' && (e.data.task as TaskInfo).id === task.id && (e.data.task as TaskInfo).state === 'failed').length
-      notes.push(`goto ${task.id} 失败：${task.error?.message}；身体为这次失败发了 ${copies} 个 task.update`)
-      if (copies > 1) findings.push(`任务一开始就失败时（goto 太远），身体发了 ${copies} 次 failed 的 task.update（第一次没有 finishedAt）。大脑按任务 id 去重了，模型只看到一次。`)
+      notes.push(`goto ${task.id} failed: ${task.error?.message}; the body sent ${copies} task.update for this failure`)
+      if (copies > 1) findings.push(`When a task fails right at the start (goto, too far), the body sends the failed task.update ${copies} times (the first without finishedAt). The brain removes duplicates by task id, so the model saw it only once.`)
     })
 
-    await scenario('失败再唤醒：把镐存进箱子后去挖石头（no_tool），再把镐取回来', async (notes) => {
+    await scenario('woken after a failure: put the pickaxe in a chest and go dig stone (no_tool), then take the pickaxe back', async (notes) => {
       if (!emptyChest) {
-        throw new Skip('附近要有一个空箱子')
+        throw new Skip('needs an empty chest nearby')
       }
       const B = posOf(emptyChest)
       const pick = { id: 'TConstruct:pickaxe', count: 1 }
       const hasPick = async () => ((await game.botStatus(BOT)).inventory ?? []).some((i) => i.id === pick.id)
-      assert.ok(await hasPick(), '开始时背包里有匠魂镐')
+      assert.ok(await hasPick(), "the inventory has the Tinkers' pickaxe at the start")
       const stone = await findSurfaceStone(game, BOT)
-      notes.push(`要挖的石头：(${stone.x},${stone.y},${stone.z})`)
+      notes.push(`the stone to dig: (${stone.x},${stone.y},${stone.z})`)
       const mark = events.length
       script(
         { toolCalls: [{ name: 'deposit_items', input: { container: B, items: [pick] } }] },
         { text: '' },
         (text) => {
-          assert.match(text, /任务 t\w+（deposit）完成了。 结果：\{"moved":1/, `镐存进去了：${text.slice(0, 300)}`)
+          assert.match(text, /Task t\w+ \(deposit\) finished\. Result: \{"moved":1/, `the pickaxe is in the chest: ${text.slice(0, 300)}`)
           return { toolCalls: [{ name: 'probe_block', input: stone }, { name: 'dig_blocks', input: { blocks: [stone] } }] }
         },
         (text) => {
           // Without a pickaxe, probe already says it can't be dug
-          assert.match(text, /You cannot dig it/, `没有镐时 probe_block 的结果：${text.slice(0, 400)}`)
+          assert.match(text, /You cannot dig it/, `the result of probe_block without a pickaxe: ${text.slice(0, 400)}`)
           return { text: '' }
         },
         (text) => {
-          const m = /任务 t\w+（dig）失败了：no_tool — (.*?) detail=(\{.*?\})(?: 已完成的部分|$)/m.exec(text)
-          assert.ok(m, `被叫醒时看到 no_tool：${text.slice(0, 400)}`)
+          const m = /Task t\w+ \(dig\) failed: no_tool — (.*?) detail=(\{.*?\})(?: Done so far|$)/m.exec(text)
+          assert.ok(m, `sees no_tool when woken: ${text.slice(0, 400)}`)
           const detail = JSON.parse(m[2]!)
           assert.equal(detail.block, 'minecraft:stone')
           return {
@@ -769,18 +769,18 @@ async function main(): Promise<number> {
         },
         { text: '' },
         (text) => {
-          assert.match(text, /任务 t\w+（withdraw）完成了。 结果：\{"moved":1/, `镐取回来了：${text.slice(0, 300)}`)
-          return { text: '镐拿回来了。' }
+          assert.match(text, /Task t\w+ \(withdraw\) finished\. Result: \{"moved":1/, `the pickaxe is back: ${text.slice(0, 300)}`)
+          return { text: 'I have the pickaxe back.' }
         },
       )
       try {
-        await command(`把镐存进箱子 (${B.x},${B.y},${B.z})，然后去挖 (${stone.x},${stone.y},${stone.z}) 那块石头`)
+        await command(`Put the pickaxe in the chest at (${B.x},${B.y},${B.z}), then go dig the stone at (${stone.x},${stone.y},${stone.z})`)
         const dig = await taskEnd(mark, 'dig', 120_000)
         assert.equal(dig.state, 'failed', JSON.stringify(dig.result))
         assert.equal(dig.error?.code, 'no_tool')
-        notes.push(`dig ${dig.id} 失败：${JSON.stringify(dig.error)}`)
-        await botSaid(mark, /镐拿回来了/, 90_000)
-        assert.equal((await game.worldBlock(stone)).id, 'minecraft:stone', '那块石头还在')
+        notes.push(`dig ${dig.id} failed: ${JSON.stringify(dig.error)}`)
+        await botSaid(mark, /I have the pickaxe back/, 90_000)
+        assert.equal((await game.worldBlock(stone)).id, 'minecraft:stone', 'the stone is still there')
       } finally {
         // Whether it worked or not, the pickaxe has to go back into the inventory
         await sleep(300)
@@ -789,180 +789,180 @@ async function main(): Promise<number> {
           await directTask({ type: 'withdraw', container: B, items: [pick] }).catch(() => {})
         }
       }
-      assert.ok(await hasPick(), '结束时镐在背包里')
+      assert.ok(await hasPick(), 'the pickaxe is in the inventory at the end')
     })
 
     // ── 5b. Picking things up from the ground ──
-    await scenario('collect_items：捡起几格外掉在地上的东西', async (notes) => {
+    await scenario('collect_items: pick up things lying on the ground a few blocks away', async (notes) => {
       const here = (await game.botStatus(BOT)).block!
       const spot = { x: here.x + 4, y: here.y + 1, z: here.z + 1 }
       const before = totals((await game.botStatus(BOT)).inventory).get('minecraft:snowball') ?? 0
       // Put a dropped item a few blocks away with RCON (5 snowballs; the numeric item id in 1.7.10 is 332)
       const summoned = await rcon(`summon Item ${spot.x} ${spot.y} ${spot.z} {Item:{id:332,Count:5,Damage:0}}`)
-      assert.match(summoned.out, /summoned/i, `RCON summon：${summoned.out}`)
+      assert.match(summoned.out, /summoned/i, `RCON summon: ${summoned.out}`)
       await sleep(600)
       const lying = ((await game.worldEntities(spot, { radius: 6 })).entities ?? []).filter((e) => e.type === 'item')
-      assert.ok(lying.length >= 1, '地上有掉落物')
+      assert.ok(lying.length >= 1, 'there are drops on the ground')
       const expected = lying.filter((e) => e.item?.id === 'minecraft:snowball').reduce((n, e) => n + (e.item?.count ?? 0), 0)
       const mark = events.length
       script(
         { toolCalls: [{ name: 'look_around', input: { radius: 8 } }] },
         (text) => {
-          assert.match(text, /\d+× dropped item minecraft:snowball/, `look_around 看得到地上的雪球：${text.slice(0, 400)}`)
+          assert.match(text, /\d+× dropped item minecraft:snowball/, `look_around sees the snowballs on the ground: ${text.slice(0, 400)}`)
           return { toolCalls: [{ name: 'collect_items', input: { x: spot.x, y: here.y, z: spot.z, radius: 6 } }] }
         },
         { text: '' },
         (text) => {
-          assert.match(text, /任务 t\w+（collect）完成了。 结果：\{"pickedUpStacks":\d+/, `被叫醒时看到 collect 的结果：${text.slice(0, 300)}`)
-          return { text: '地上的东西捡起来了。' }
+          assert.match(text, /Task t\w+ \(collect\) finished\. Result: \{"pickedUpStacks":\d+/, `sees the result of collect when woken: ${text.slice(0, 300)}`)
+          return { text: 'Picked up what was on the ground.' }
         },
       )
-      await command('把你旁边地上的东西捡起来')
+      await command('Pick up the things on the ground next to you')
       const task = await taskEnd(mark, 'collect', 60_000)
       assert.equal(task.state, 'done', JSON.stringify(task.error ?? task.result))
-      await botSaid(mark, /捡起来了/)
+      await botSaid(mark, /Picked up/)
       const left = ((await game.worldEntities(spot, { radius: 4 })).entities ?? []).filter((e) => e.type === 'item' && e.item?.id === 'minecraft:snowball')
-      assert.equal(left.length, 0, '放下的雪球被捡走了')
+      assert.equal(left.length, 0, 'the snowballs put down were picked up')
       const after = totals((await game.botStatus(BOT)).inventory).get('minecraft:snowball') ?? 0
-      assert.ok(after - before >= 5, `背包里的雪球至少多了放下的 5 个（${before} → ${after}）`)
-      notes.push(`collect ${task.id}：${JSON.stringify(task.result)}；雪球 ${before} → ${after}（当时地上共有 ${expected} 个）`)
+      assert.ok(after - before >= 5, `the inventory has at least the 5 snowballs more (${before} → ${after})`)
+      notes.push(`collect ${task.id}: ${JSON.stringify(task.result)}; snowballs ${before} → ${after} (${expected} on the ground at the time)`)
     })
 
     // ── 5c. Bringing something to someone else (another bot), then teleporting home ──
-    await scenario(`give_items：走到 ${OTHER} 面前把东西扔给它，再传送回家`, async (notes) => {
+    await scenario(`give_items: walk up to ${OTHER} and throw it something, then teleport home`, async (notes) => {
       const other = await game.botStatus(OTHER).catch(() => undefined)
       if (!other?.online) {
-        throw new Skip(`${OTHER} 不在线`)
+        throw new Skip(`${OTHER} is not online`)
       }
       const before = totals((await game.botStatus(BOT)).inventory).get('minecraft:snowball') ?? 0
-      assert.ok(before >= 3, '背包里有雪球可送')
+      assert.ok(before >= 3, 'the inventory has snowballs to give')
       const from = (await game.botStatus(BOT)).block!
       const mark = events.length
       script(
         { toolCalls: [{ name: 'get_player_position', input: { player: OTHER } }] },
         (text) => {
-          assert.match(text, new RegExp(`${OTHER} is in overworld \\(dim 0\\) at \\(-?\\d+,\\d+,-?\\d+\\)`), `get_player_position 的结果：${text.slice(0, 200)}`)
+          assert.match(text, new RegExp(`${OTHER} is in overworld \\(dim 0\\) at \\(-?\\d+,\\d+,-?\\d+\\)`), `the result of get_player_position: ${text.slice(0, 200)}`)
           return { toolCalls: [{ name: 'give_items', input: { player: OTHER, items: [{ id: 'minecraft:snowball', count: 3 }] } }] }
         },
         { text: '' },
         (text) => {
-          assert.match(text, /任务 t\w+（give）完成了。 结果：\{"dropped":3/, `被叫醒时看到 give 的结果：${text.slice(0, 300)}`)
+          assert.match(text, /Task t\w+ \(give\) finished\. Result: \{"dropped":3/, `sees the result of give when woken: ${text.slice(0, 300)}`)
           return { toolCalls: [{ name: 'go_home', input: { name: HOME } }] }
         },
         { text: '' },
         (text) => {
-          assert.match(text, /任务 t\w+（home）完成了/, `传送回家：${text.slice(0, 200)}`)
-          return { text: '东西送到了，我回来了。' }
+          assert.match(text, /Task t\w+ \(home\) finished/, `teleported home: ${text.slice(0, 200)}`)
+          return { text: 'Delivered, and I am back.' }
         },
       )
-      await command(`给 ${OTHER} 送 3 个雪球，然后回家`)
+      await command(`Bring ${OTHER} 3 snowballs, then go home`)
       const give = await taskEnd(mark, 'give', 180_000)
       assert.equal(give.state, 'done', JSON.stringify(give.error ?? give.result))
-      await botSaid(mark, /东西送到了/, 60_000)
+      await botSaid(mark, /Delivered/, 60_000)
       const after = totals((await game.botStatus(BOT)).inventory).get('minecraft:snowball') ?? 0
-      assert.equal(before - after, 3, '背包里少了 3 个雪球')
+      assert.equal(before - after, 3, 'the inventory has 3 snowballs fewer')
       const dist = Math.hypot(from.x - (other.block?.x ?? 0), from.z - (other.block?.z ?? 0))
       const seconds = ((give.finishedAt ?? 0) - (give.startedAt ?? 0)) / 1000
-      notes.push(`give ${give.id}：走了约 ${dist.toFixed(0)} 格，${seconds.toFixed(1)} 秒，结果 ${JSON.stringify(give.result)}；雪球 ${before} → ${after}`)
+      notes.push(`give ${give.id}: walked about ${dist.toFixed(0)} blocks, ${seconds.toFixed(1)} s, result ${JSON.stringify(give.result)}; snowballs ${before} → ${after}`)
       const still = await game.botStatus(OTHER)
       const moved = JSON.stringify(still.block) !== JSON.stringify(other.block)
-      notes.push(`${OTHER} ${moved ? `的位置变了：${JSON.stringify(other.block)} → ${JSON.stringify(still.block)}` : `没被挪动：还在 (${still.block?.x},${still.block?.y},${still.block?.z})`}，任务 ${still.task ? still.task.type : '无'}`)
-      if (moved) findings.push(`give_items 之后 ${OTHER} 的位置变了：${JSON.stringify(other.block)} → ${JSON.stringify(still.block)}（可能是被走过去的 ${BOT} 挤开的）。`)
+      notes.push(`${OTHER} ${moved ? `moved: ${JSON.stringify(other.block)} → ${JSON.stringify(still.block)}` : `was not moved: still at (${still.block?.x},${still.block?.y},${still.block?.z})`}, task ${still.task ? still.task.type : 'none'}`)
+      if (moved) findings.push(`After give_items the position of ${OTHER} changed: ${JSON.stringify(other.block)} → ${JSON.stringify(still.block)} (${BOT} may have pushed it aside when walking up).`)
     })
 
     // ── 6. Cancelling a task itself: "the task was cancelled" shouldn't wake it again ──
-    await scenario('cancel_task：跟随任务被它自己取消后，不会为“任务被取消”再叫醒模型', async (notes) => {
+    await scenario('cancel_task: after it cancels its own follow task, the model is not woken again for "the task was canceled"', async (notes) => {
       let mark = events.length
       script({ toolCalls: [{ name: 'follow_player', input: { player: 'Nobody_Online' } }] }, { text: '' })
-      await command('跟着 Nobody_Online')
-      await until('follow 任务开始', () => eventsSince(mark).some((e) => e.event === 'task.update' && (e.data.task as TaskInfo).type === 'follow' && (e.data.task as TaskInfo).state === 'running'), 10_000)
+      await command('Follow Nobody_Online')
+      await until('the follow task to start', () => eventsSince(mark).some((e) => e.event === 'task.update' && (e.data.task as TaskInfo).type === 'follow' && (e.data.task as TaskInfo).state === 'running'), 10_000)
       await idle()
       mark = events.length
       script(
         { toolCalls: [{ name: 'cancel_task', input: {} }] },
         (text) => {
-          assert.match(text, /Canceled 1 task\(s\): t\w+\./, `cancel_task 的结果：${text.slice(0, 200)}`)
-          return { text: '不跟了。' }
+          assert.match(text, /Canceled 1 task\(s\): t\w+\./, `the result of cancel_task: ${text.slice(0, 200)}`)
+          return { text: 'No longer following.' }
         },
       )
-      await command('别跟了')
-      await botSaid(mark, /不跟了/)
+      await command('Stop following')
+      await botSaid(mark, /No longer following/)
       const canceled = await taskEnd(mark, 'follow', 5000)
       assert.equal(canceled.state, 'canceled')
-      notes.push(`follow ${canceled.id} 被取消；之后模型没有被再次叫醒（由本场结束时的“多余调用”检查保证）`)
+      notes.push(`follow ${canceled.id} was canceled; the model was not woken again after that (ensured by the check for extra calls at the end of this scenario)`)
     })
 
     // ── 7. Resuming after a brain restart: the task ends while the brain is away, and it is still woken after the
     // restart ──
-    await scenario('大脑重启续传：任务在大脑停着的时候结束，重启后靠补发的事件被叫醒', async (notes) => {
+    await scenario('the brain resumes after a restart: a task ends while the brain is down, and the replayed event wakes it after the restart', async (notes) => {
       const here = (await game.botStatus(BOT)).block!
       // Walk to a place a dozen blocks away (the grass downhill to the southeast), enough to walk for several seconds
       const target = { x: here.x + 12, z: here.z + 9 }
       const mark = events.length
       script({ toolCalls: [{ name: 'go_to', input: target }] }, { text: '' })
-      await command(`走到 x=${target.x} z=${target.z}`)
-      await until('goto 任务开始', () => eventsSince(mark).some((e) => e.event === 'task.update' && (e.data.task as TaskInfo).type === 'goto' && (e.data.task as TaskInfo).state === 'running'), 10_000)
+      await command(`Walk to x=${target.x} z=${target.z}`)
+      await until('the goto task to start', () => eventsSince(mark).some((e) => e.event === 'task.update' && (e.data.task as TaskInfo).type === 'goto' && (e.data.task as TaskInfo).state === 'running'), 10_000)
       await idle()
       brain.child.kill('SIGTERM')
-      assert.equal(await brain.exited, 0, '大脑正常退出')
+      assert.equal(await brain.exited, 0, 'the brain exits cleanly')
       const task = await taskEnd(mark, 'goto', 90_000)
-      notes.push(`大脑停着的时候 goto ${task.id} 结束了：${task.state} ${JSON.stringify(task.result ?? task.error)}`)
+      notes.push(`goto ${task.id} ended while the brain was down: ${task.state} ${JSON.stringify(task.result ?? task.error)}`)
       const resume = JSON.parse(fs.readFileSync(path.join(dataDir, 'bridge-state.json'), 'utf8'))
       const endSeq = events.find((e) => e.event === 'task.update' && (e.data.task as TaskInfo).id === task.id && (e.data.task as TaskInfo).state === task.state)!.seq!
-      assert.ok(resume.lastSeq < endSeq, `大脑落盘的位置（${resume.lastSeq}）在任务结束事件（${endSeq}）之前`)
+      assert.ok(resume.lastSeq < endSeq, `the position the brain saved (${resume.lastSeq}) is before the event of the task's end (${endSeq})`)
 
       script(
         (text) => {
-          assert.match(text, new RegExp(`任务 ${task.id}（goto）${task.state === 'done' ? '完成了' : '失败了'}`), `重启后被叫醒时看到任务结局：${text.slice(0, 300)}`)
-          return { text: '我回来了，刚才那段路走完了。' }
+          assert.match(text, new RegExp(`Task ${task.id} \\(goto\\) ${task.state === 'done' ? 'finished' : 'failed'}`), `sees how the task ended when woken after the restart: ${text.slice(0, 300)}`)
+          return { text: 'I am back; that walk is finished.' }
         },
       )
       const mark2 = events.length
       brain = await startBrain(dataDir, password)
-      await botSaid(mark2, /我回来了/, 30_000)
-      assert.match(brain.output(), /resuming after seq \d+/, '重启后带着落盘的位置续传')
-      notes.push(`重启后的握手：${/\[bridge\] connected.*$/m.exec(brain.output())?.[0] ?? ''}`)
+      await botSaid(mark2, /I am back/, 30_000)
+      assert.match(brain.output(), /resuming after seq \d+/, 'resumes from the saved position after the restart')
+      notes.push(`the handshake after the restart: ${/\[bridge\] connected.*$/m.exec(brain.output())?.[0] ?? ''}`)
     })
 
     // ── 8. Restart of the test server (optional) ──
     if (RESTART_SERVER) {
-      await scenario('测试服重启：bot 自动上线，大脑自己重连，之后照常听指令', async (notes) => {
+      await scenario('the test server restarts: the bot comes online by itself, the brain reconnects by itself, and it takes instructions as before', async (notes) => {
         // Before the restart, leave a task that doesn't end by itself (following someone who isn't online waits in
         // place)
         const m0 = events.length
         script({ toolCalls: [{ name: 'follow_player', input: { player: 'Nobody_Online' } }] }, { text: '' })
-        await command('跟着 Nobody_Online')
-        const started = await until('follow 任务开始', () => eventsSince(m0).find((e) => e.event === 'task.update' && (e.data.task as TaskInfo).type === 'follow' && (e.data.task as TaskInfo).state === 'running'), 10_000)
+        await command('Follow Nobody_Online')
+        const started = await until('the follow task to start', () => eventsSince(m0).find((e) => e.event === 'task.update' && (e.data.task as TaskInfo).type === 'follow' && (e.data.task as TaskInfo).state === 'running'), 10_000)
         const followId = (started.data.task as TaskInfo).id
         await idle()
 
         const epochBefore = (await brain.call('GET', '/overview')).bridge.hello.serverEpoch
-        const spawnLogBefore = ((await brain.call('GET', '/log')).entries as { text: string }[]).filter((e) => /已经让它上线/.test(e.text)).length
-        say('    正在重启测试服（tools/testserver restart），要等它完全起来…')
+        const spawnLogBefore = ((await brain.call('GET', '/log')).entries as { text: string }[]).filter((e) => /so it was brought online/.test(e.text)).length
+        say('    Restarting the test server (tools/testserver restart); this waits until it is fully up…')
         const t0 = Date.now()
         const res = await run(path.join(REPO_ROOT, 'tools', 'testserver'), ['restart'], 600_000)
-        assert.equal(res.code, 0, `tools/testserver restart：${res.out.slice(-300)}`)
-        notes.push(`tools/testserver restart：${res.out.split('\n').slice(-2).join(' / ')}（共 ${((Date.now() - t0) / 1000).toFixed(0)} 秒）`)
-        const ov = await until('大脑重连上新启动的服务器', async () => {
+        assert.equal(res.code, 0, `tools/testserver restart: ${res.out.slice(-300)}`)
+        notes.push(`tools/testserver restart: ${res.out.split('\n').slice(-2).join(' / ')} (${((Date.now() - t0) / 1000).toFixed(0)} s in all)`)
+        const ov = await until('the brain to reconnect to the restarted server', async () => {
           const o = await brain.call('GET', '/overview')
           return o.bridge.state === 'connected' && o.bridge.hello.serverEpoch !== epochBefore ? o : undefined
         }, 60_000, 500)
-        notes.push(`大脑重连：epoch ${epochBefore} → ${ov.bridge.hello.serverEpoch}`)
-        await until(`${BOT} 自动上线`, async () => (await brain.call('GET', '/overview')).bot.status?.online === true, 30_000, 500)
-        await until('脚本自己的连接也回来了', () => observer.isConnected(), 30_000)
+        notes.push(`the brain reconnected: epoch ${epochBefore} → ${ov.bridge.hello.serverEpoch}`)
+        await until(`${BOT} to come online by itself`, async () => (await brain.call('GET', '/overview')).bot.status?.online === true, 30_000, 500)
+        await until("the script's own connection to come back", () => observer.isConnected(), 30_000)
         await sleep(1500)
         const log = (await brain.call('GET', '/log')).entries as { kind: string; text: string }[]
-        const spawnLogAfter = log.filter((e) => /已经让它上线/.test(e.text)).length
-        notes.push(spawnLogAfter > spawnLogBefore ? '它不是自己回来的：大脑发现它不在线后把它叫了出来' : 'bot 是自己回来的（mod 的行为），大脑没有重复 spawn')
-        assert.ok(log.some((e) => e.kind === 'event' && /你上线了/.test(e.text)), '大脑收到了重启后的上线事件（靠补发）')
+        const spawnLogAfter = log.filter((e) => /so it was brought online/.test(e.text)).length
+        notes.push(spawnLogAfter > spawnLogBefore ? 'it did not come back by itself: the brain found it offline and brought it online' : 'the bot came back by itself (the mod does this); the brain did not spawn it again')
+        assert.ok(log.some((e) => e.kind === 'event' && /You came online/.test(e.text)), 'the brain received the event of coming online after the restart (replayed)')
 
         // The task that wasn't finished before the restart: the body starts it over by itself, and the brain needn't
         // (and didn't) start it again
         const tasks = await game.taskList(BOT)
-        assert.equal(tasks.active?.id, followId, `重启后正在执行的还是那个任务：${JSON.stringify(tasks.active)}`)
+        assert.equal(tasks.active?.id, followId, `the task running after the restart is still the same one: ${JSON.stringify(tasks.active)}`)
         assert.equal(tasks.active?.state, 'running')
-        assert.deepEqual((await brain.call('GET', '/overview')).agent.trackedTasks, [followId], '大脑还记着这个没结束的任务')
-        notes.push(`重启前的 follow ${followId} 在重启后自己重新开始了`)
+        assert.deepEqual((await brain.call('GET', '/overview')).agent.trackedTasks, [followId], 'the brain still remembers this unfinished task')
+        notes.push(`the follow ${followId} from before the restart started again by itself`)
         // The owner cancels it on the panel: the model shouldn't be woken for that (ensured by the check for "extra
         // calls" at the end of this scenario)
         const m1 = events.length
@@ -974,10 +974,10 @@ async function main(): Promise<number> {
         const mark = events.length
         script({ toolCalls: [{ name: 'get_status', input: {} }] }, (text) => {
           assert.match(text, new RegExp(`${BOT}: online in overworld`))
-          return { text: '服务器重启后我还在。' }
+          return { text: 'I am still here after the server restart.' }
         })
-        await command('服务器刚重启过，你还好吗')
-        await botSaid(mark, /服务器重启后我还在/, 30_000)
+        await command('The server has just restarted, are you all right?')
+        await botSaid(mark, /I am still here after the server restart/, 30_000)
       })
     }
   } finally {
@@ -995,13 +995,13 @@ async function main(): Promise<number> {
       const diff = (a: Map<string, number>, b: Map<string, number>) =>
         [...new Set([...a.keys(), ...b.keys()])].filter((k) => (a.get(k) ?? 0) !== (b.get(k) ?? 0)).map((k) => `${k} ${a.get(k) ?? 0}→${b.get(k) ?? 0}`)
       const end = await game.botStatus(BOT)
-      fixtureChanges.push(`${BOT} 的背包：${diff(startInventory, totals(end.inventory)).join('，') || '没有变化'}（现在在 ${JSON.stringify(end.block)}）`)
+      fixtureChanges.push(`${BOT}'s inventory: ${diff(startInventory, totals(end.inventory)).join(', ') || 'no change'} (now at ${JSON.stringify(end.block)})`)
       for (const c of startChests) {
         const now = await chestAt(c)
-        fixtureChanges.push(`箱子 (${c.x},${c.y},${c.z})：${diff(totals(c.items), totals(now?.items)).join('，') || '没有变化'}`)
+        fixtureChanges.push(`chest (${c.x},${c.y},${c.z}): ${diff(totals(c.items), totals(now?.items)).join(', ') || 'no change'}`)
       }
     } catch (e) {
-      fixtureChanges.push(`没能比较背包和箱子：${e instanceof Error ? e.message : String(e)}`)
+      fixtureChanges.push(`could not compare the inventory and the chests: ${e instanceof Error ? e.message : String(e)}`)
     }
     observer.stop()
     await llm.stop()
@@ -1010,35 +1010,35 @@ async function main(): Promise<number> {
   }
 
   // ── Summary ──
-  console.log('\n══ 联调结果 ══')
+  console.log('\n══ Results of the live run ══')
   for (const o of outcomes) {
-    if (o.skipped) console.log(`– ${o.name}：跳过，没有验证（${o.skipped}）`)
-    else console.log(`${o.ok ? '✔' : '✖'} ${o.name}（${o.seconds.toFixed(1)} 秒）${o.error ? `\n    ${o.error}` : ''}`)
+    if (o.skipped) console.log(`– ${o.name}: skipped, not verified (${o.skipped})`)
+    else console.log(`${o.ok ? '✔' : '✖'} ${o.name} (${o.seconds.toFixed(1)} s)${o.error ? `\n    ${o.error}` : ''}`)
   }
   const apis = new Map<string, number>()
   for (const r of llm.requests) apis.set(r.api, (apis.get(r.api) ?? 0) + 1)
-  console.log(`模型调用：${llm.requests.length} 次（${[...apis.entries()].map(([k, v]) => `${k} ${v}`).join('，')}），全部发往本机的模拟模型服务`)
+  console.log(`Model calls: ${llm.requests.length} (${[...apis.entries()].map(([k, v]) => `${k} ${v}`).join(', ')}), all to the mock model service on this machine`)
   console.log(
     summaryCalls > 0
-      ? `其中 ${summaryCalls} 次是历史太长时写摘要（压缩阈值被这个脚本调低到了 12000）；压缩之后的场景见上面的结果`
-      : '这一趟没有触发历史压缩',
+      ? `${summaryCalls} of them wrote a summary because the history was too long (this script lowers the compaction threshold to 12000); the scenarios after the compaction are in the results above`
+      : 'this run did not trigger history compaction',
   )
   // The mock model service checks each request by the rules of the real APIs (alternating roles, tool calls paired
   // with results); anything it rejected means that the brain sent an invalid request
   if (llm.rejected.length > 0) {
-    findings.push(`有 ${llm.rejected.length} 个请求的消息格式不合规，被模拟模型服务拒绝：${llm.rejected.slice(0, 3).map((r) => `${r.api} ${r.reason}`).join(' ‖ ')}`)
+    findings.push(`${llm.rejected.length} requests had malformed messages and were rejected by the mock model service: ${llm.rejected.slice(0, 3).map((r) => `${r.api} ${r.reason}`).join(' ‖ ')}`)
   }
-  console.log(`请求格式：${llm.requests.length - llm.rejected.length}/${llm.requests.length} 个通过了模拟模型服务按真实接口规矩做的检查`)
+  console.log(`Request format: ${llm.requests.length - llm.rejected.length}/${llm.requests.length} passed the mock model service's checks, which follow the rules of the real APIs`)
   if (findings.length > 0) {
-    console.log('\n需要留意：')
+    console.log('\nWorth attention:')
     for (const f of findings) console.log(`- ${f}`)
   }
-  console.log('\n和开始时相比（挖出来的土石、送出去和捡回来的雪球会体现在这里）：')
+  console.log('\nCompared with the start (the dug dirt and stone and the snowballs given away and picked up show here):')
   for (const f of fixtureChanges) console.log(`- ${f}`)
   const skipped = outcomes.filter((o) => o.skipped).length
   const failed = outcomes.filter((o) => !o.ok && !o.skipped).length
   const passed = outcomes.length - skipped - failed
-  console.log(`\n${passed} 场通过，${failed} 场失败，${skipped} 场跳过（跳过的没有验证）。`)
+  console.log(`\n${passed} scenarios passed, ${failed} failed, ${skipped} skipped (skipped ones are not verified).`)
   // Having sent an invalid request counts as failed too, since a real API would refuse it. With anything skipped it
   // isn't a full pass either.
   return failed === 0 && skipped === 0 && llm.rejected.length === 0 ? 0 : 1
@@ -1072,11 +1072,11 @@ async function pickFlattenWindow(game: BridgeApi, bot: string): Promise<{ x1: nu
       // Prefer the nearest that is at least 8 blocks away: it teleports home from there later, and too close wouldn't
       // show a teleport
       const score = dist >= 8 ? dist : 1000 - dist
-      if (!best || score < best.score) best = { x1, z1, x2: x1 + size - 1, z2: z1 + size - 1, note: `高度 ${min}..${max}，离它 ${dist.toFixed(0)} 格`, score }
+      if (!best || score < best.score) best = { x1, z1, x2: x1 + size - 1, z2: z1 + size - 1, note: `heights ${min}..${max}, ${dist.toFixed(0)} blocks from it`, score }
     }
   }
   if (best) return best
-  return { x1: region.x2 - 3, z1: region.z2 - 3, x2: region.x2, z2: region.z2, note: '这一片已经没有不平的小块了，用一块已经平的' }
+  return { x1: region.x2 - 3, z1: region.z2 - 3, x2: region.x2, z2: region.z2, note: 'no uneven piece is left around here, using one that is already flat' }
 }
 
 /**
@@ -1099,7 +1099,7 @@ async function findSurfaceStone(game: BridgeApi, bot: string): Promise<{ x: numb
       if (!best || d < best.d) best = { x, y, z, d }
     })
   })
-  if (!best) throw new Error('bot 附近 10 格内没有露在地表的石头')
+  if (!best) throw new Error('no stone is exposed at the surface within 10 blocks of the bot')
   const found = best as { x: number; y: number; z: number }
   return { x: found.x, y: found.y, z: found.z }
 }
@@ -1123,13 +1123,13 @@ async function findEmptySpot(game: BridgeApi, bot: string): Promise<{ x: number;
       if (below.solid && !below.tileEntity && above.air) return at
     }
   }
-  throw new Error('bot 身边 5 格内找不到可以放方块的空位')
+  throw new Error('no free cell to place a block in within 5 blocks of the bot')
 }
 
 main().then(
   (code) => process.exit(code),
   (e) => {
-    console.error('联调脚本自己出错了：', e)
+    console.error('The live script itself failed:', e)
     process.exit(3)
   },
 )

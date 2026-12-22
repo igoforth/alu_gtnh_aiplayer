@@ -50,7 +50,7 @@ const FENCE = { id: 'gregtech:gt.blockfencemetal', meta: 0 }
 const WHEEL_RECIPE = 109339
 
 async function main(): Promise<number> {
-  if (AT.length !== 3 || AT.some((n) => !Number.isInteger(n))) throw new Error('给 --at x,y,z：bot 站的那一格')
+  if (AT.length !== 3 || AT.some((n) => !Number.isInteger(n))) throw new Error('Give --at x,y,z: the block the bot stands on')
   const [cx, cy, cz] = AT as [number, number, number]
   const machine = { x: cx, y: cy, z: cz - 3 }
   const chest = { x: cx - 1, y: cy, z: cz - 3 }
@@ -64,10 +64,10 @@ async function main(): Promise<number> {
   })
   observer.start()
   const game = new BridgeApi(observer)
-  await until(`连上测试服的 bridge（127.0.0.1:${TESTSERVER_BRIDGE_PORT}）`, () => observer.isConnected(), 8000)
+  await until(`connected to the test server's bridge (127.0.0.1:${TESTSERVER_BRIDGE_PORT})`, () => observer.isConnected(), 8000)
 
   const llm = new MockLlm()
-  llm.fallback = (req) => (Array.isArray(req.body?.tools) && req.body.tools.length > 0 ? { text: '' } : { text: '（联调脚本的摘要）' })
+  llm.fallback = (req) => (Array.isArray(req.body?.tools) && req.body.tools.length > 0 ? { text: '' } : { text: '(summary written by the live script)' })
   await llm.start(LLM_PORT)
   const talkLlm = new MockLlm()
   talkLlm.fallback = talkRelay()
@@ -75,12 +75,12 @@ async function main(): Promise<number> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aiplayer-live-process-'))
   fs.chmodSync(dataDir, 0o700)
   const brain = await startBrain(dataDir, undefined, PANEL_PORT)
-  say(`大脑已启动，面板 ${brain.origin}，数据目录 ${dataDir}`)
+  say(`The brain has started, panel ${brain.origin}, data directory ${dataDir}`)
 
   const problems: string[] = []
   const seenTexts: string[] = []
   let calls = 0
-  if (TRANSCRIPT) fs.writeFileSync(TRANSCRIPT, `f5 组装机联调 ${new Date().toLocaleString('zh-CN')}\n`)
+  if (TRANSCRIPT) fs.writeFileSync(TRANSCRIPT, `f5 assembling machine, live run ${new Date().toLocaleString('en-GB')}\n`)
   const step = (s: Step) => (req: RecordedLlmRequest): MockReply => {
     const seen = lastTurnText(req)
     seenTexts.push(seen)
@@ -93,13 +93,13 @@ async function main(): Promise<number> {
     }
     calls++
     if (TRANSCRIPT) {
-      const did = [reply.text ? `文本：${reply.text}` : '', ...(reply.toolCalls ?? []).map((c) => `调用 ${c.name} ${JSON.stringify(c.input ?? {})}`)].filter(Boolean)
-      fs.appendFileSync(TRANSCRIPT, `\n━━━ 干活线第 ${calls} 次（${stamp()}）━━━\n【它看到的（最后一条）】\n${seen}\n【它的回应】\n${did.join('\n') || '（空文本，这一轮结束）'}\n`)
+      const did = [reply.text ? `text: ${reply.text}` : '', ...(reply.toolCalls ?? []).map((c) => `call ${c.name} ${JSON.stringify(c.input ?? {})}`)].filter(Boolean)
+      fs.appendFileSync(TRANSCRIPT, `\n━━━ Work line, call ${calls} (${stamp()}) ━━━\n[What it saw (the last message)]\n${seen}\n[Its reply]\n${did.join('\n') || '(empty text, the turn ends)'}\n`)
     }
     return reply
   }
   const expect = (text: string, re: RegExp, what: string): void => {
-    if (!re.test(text)) throw new Error(`${what}：结果里没有 ${re}；看到的是 ${text.slice(0, 1500)}`)
+    if (!re.test(text)) throw new Error(`${what}: the result has no ${re}; what it saw was ${text.slice(0, 1500)}`)
   }
   const call = (name: string, input: unknown): MockReply => ({ toolCalls: [{ name, input }] })
 
@@ -108,25 +108,25 @@ async function main(): Promise<number> {
   let phase = 1
   llm.enqueue(
     step(call('process_items', { machine, recipe: WHEEL_RECIPE, rounds: 2 })),
-    step({ text: '组装机在做车轮。' }),
+    step({ text: 'The assembling machine is making the wheels.' }),
     step((seen) => {
-      expect(seen, /任务 \w+（process）完成了。/, '照配方做：完成了')
-      expect(seen, /it finished 2 round\(s\) of a recipe, making 2× gregtech:gt\.metaitem\.01\/32100/, '做了 2 轮、2 个车轮')
-      expect(seen, new RegExp(`nearby containers gained matching items: 2× gregtech:gt\\.metaitem\\.01/32100 [^;]*at \\(${chest.x},${chest.y},${chest.z}\\), against the west face`), '车轮在西边的箱子里')
-      return { text: '车轮做好了，在西边箱子里。' }
+      expect(seen, /Task \w+ \(process\) finished\./, 'working by the recipe: finished')
+      expect(seen, /it finished 2 round\(s\) of a recipe, making 2× gregtech:gt\.metaitem\.01\/32100/, 'did 2 rounds and made 2 wheels')
+      expect(seen, new RegExp(`nearby containers gained matching items: 2× gregtech:gt\\.metaitem\\.01/32100 [^;]*at \\(${chest.x},${chest.y},${chest.z}\\), against the west face`), 'the wheels are in the chest to the west')
+      return { text: 'The wheels are done, in the chest to the west.' }
     }),
   )
   const firstPart = llm.remaining
 
   let code = 0
   try {
-    const work = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: '模拟（干活线脚本）', baseUrl: llm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-process', model: 'scripted-work' })
+    const work = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: 'mock (work line script)', baseUrl: llm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-process', model: 'scripted-work' })
     await brain.call('POST', '/models/use', { providerId: work.provider.id, modelId: work.provider.models[0].id, line: 'work' })
-    const talk = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: '对话线（只传话）', baseUrl: talkLlm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-talk', model: 'talk-relay' })
+    const talk = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: 'talk line (relays only)', baseUrl: talkLlm.anthropicBaseUrl, apiKey: 'sk-ant-live-fake-talk', model: 'talk-relay' })
     await brain.call('POST', '/models/use', { providerId: talk.provider.id, modelId: talk.provider.models[0].id, line: 'talk' })
-    await until('大脑连上测试服', async () => (await brain.call('GET', '/overview')).bridge.state === 'connected', 10_000)
+    await until('the brain connected to the test server', async () => (await brain.call('GET', '/overview')).bridge.state === 'connected', 10_000)
     await brain.call('POST', '/bot/spawn', {}).catch(() => undefined)
-    await until(`${BOT} 在线`, async () => (await game.botStatus(BOT)).online === true, 15_000)
+    await until(`${BOT} is online`, async () => (await game.botStatus(BOT)).online === true, 15_000)
 
     /**
      * Sets up the scene: the same machine as on production (circuit 1, item auto output facing west), an empty chest
@@ -147,7 +147,7 @@ async function main(): Promise<number> {
           [machine, 'gregtech:gt.blockmachines', 0, nbt],
         ] as const) {
           const placed = await set(p.x, p.y, p.z, block, meta, data)
-          if (!/placed/i.test(placed) || /couldn't/i.test(placed)) throw new Error(`摆 ${block} 在 (${p.x},${p.y},${p.z})：${placed}`)
+          if (!/placed/i.test(placed) || /couldn't/i.test(placed)) throw new Error(`placing ${block} at (${p.x},${p.y},${p.z}): ${placed}`)
         }
         say(await rcon.send(`tp ${BOT} ${cx} ${cy} ${cz}`))
         await rcon.send(`clear ${BOT}`)
@@ -160,12 +160,12 @@ async function main(): Promise<number> {
       // worlds and can't be written into NBT)
       const screen = await game.screenOpen(BOT, { x: machine.x, y: machine.y, z: machine.z })
       const control = (screen.controls ?? []).find((c) => c.kind === 'circuit')
-      if (!control) throw new Error('机器界面上没有电路控件')
+      if (!control) throw new Error('The machine screen has no circuit control')
       await game.screenSet(BOT, { key: control.key, value: 1 })
       await game.screenClose(BOT)
       const m = (await game.worldMachines({ x: machine.x, y: machine.y, z: machine.z }, { radius: 0 })).machines?.[0]
-      say(`机器：电路 ${m?.circuit}，自动输出 ${JSON.stringify(m?.autoOutput)}`)
-      if (m?.circuit !== 1) throw new Error('电路没设成 1')
+      say(`Machine: circuit ${m?.circuit}, auto-output ${JSON.stringify(m?.autoOutput)}`)
+      if (m?.circuit !== 1) throw new Error('The circuit was not set to 1')
     }
     /** What is carried, in the chest and on the machine now. */
     const look = async (): Promise<{ carried: (k: { id: string; meta: number }) => number; inChest: (k: { id: string; meta: number }) => number; circuit: number | undefined }> => {
@@ -188,32 +188,32 @@ async function main(): Promise<number> {
 
     // ── 1. By the recipe ──
     await stage()
-    say('面板上对它说：用组装机照 #109339 做 2 个铁矿车车轮')
-    await brain.call('POST', '/command', { text: `用 (${machine.x},${machine.y},${machine.z}) 的组装机照配方 #${WHEEL_RECIPE} 做 2 个铁矿车车轮。` })
-    await idle(firstPart - 3, '第一段脚本用完、大脑空闲')
+    say('Telling it on the panel: make 2 iron minecart wheels in the assembling machine by recipe #109339')
+    await brain.call('POST', '/command', { text: `Use the assembling machine at (${machine.x},${machine.y},${machine.z}) to make 2 iron minecart wheels by recipe #${WHEEL_RECIPE}.` })
+    await idle(firstPart - 3, 'first part of the script used up, brain idle')
     let w = await look()
-    say(`第 1 段之后：身上铁杆 ${w.carried(ROD)}、铁环 ${w.carried(RING)}；箱子里车轮 ${w.inChest(WHEEL)}、铁栅栏 ${w.inChest(FENCE)}；机器电路 ${w.circuit}`)
-    if (w.carried(ROD) !== 3 || w.carried(RING) !== 0 || w.inChest(WHEEL) !== 2 || w.inChest(FENCE) !== 0 || w.circuit !== 1) throw new Error('第 1 段：世界里和预期不符（应是铁杆 3、铁环 0、车轮 2、铁栅栏 0、电路恢复成 1）')
+    say(`After part 1: carrying ${w.carried(ROD)} iron rods, ${w.carried(RING)} iron rings; in the chest ${w.inChest(WHEEL)} wheels, ${w.inChest(FENCE)} iron fences; machine circuit ${w.circuit}`)
+    if (w.carried(ROD) !== 3 || w.carried(RING) !== 0 || w.inChest(WHEEL) !== 2 || w.inChest(FENCE) !== 0 || w.circuit !== 1) throw new Error('Part 1: the world is not as expected (should be 3 iron rods, 0 iron rings, 2 wheels, 0 iron fences, circuit back to 1)')
 
     // ── 2. The model sets the circuit to 1 itself: the machine makes iron bars ──
     phase = 2
     await stage()
     llm.enqueue(
       step(call('process_items', { machine, recipe: WHEEL_RECIPE, rounds: 2, circuit: 1 })),
-      step({ text: '组装机在做车轮。' }),
+      step({ text: 'The assembling machine is making the wheels.' }),
       step((seen) => {
-        expect(seen, /任务 \w+（process）失败了：invalid — the machine ran another recipe than the one these inputs were for: it made \(or was making\) 1x Iron Fence \[gregtech:gt\.blockfencemetal:0\], none of 2x Iron Minecart Wheels \[gregtech:gt\.metaitem\.01:32100\]/, '做的不是车轮：失败了，说做了什么、要的是什么')
-        expect(seen, /it ran with programmed circuit 1 as this task set it \(set back to 1 now\)/, '说了它是带着几号电路跑的')
-        expect(seen, /inputs actually returned: 4× gregtech:gt\.metaitem\.01\/28032 [^,;]*, 1× gregtech:gt\.metaitem\.01\/23032/, '没进配方的 4 铁环 1 铁杆取回来了')
-        expect(seen, new RegExp(`nearby containers gained matching items: 1× gregtech:gt\\.blockfencemetal [^;]*at \\(${chest.x},${chest.y},${chest.z}\\)`), '铁栅栏在西边的箱子里')
-        return { text: '组装机做成了铁栅栏，不是车轮；剩下的料取回来了。' }
+        expect(seen, /Task \w+ \(process\) failed: invalid — the machine ran another recipe than the one these inputs were for: it made \(or was making\) 1x Iron Fence \[gregtech:gt\.blockfencemetal:0\], none of 2x Iron Minecart Wheels \[gregtech:gt\.metaitem\.01:32100\]/, 'it did not make wheels: failed, saying what it made and what was wanted')
+        expect(seen, /it ran with programmed circuit 1 as this task set it \(set back to 1 now\)/, 'says which circuit it ran with')
+        expect(seen, /inputs actually returned: 4× gregtech:gt\.metaitem\.01\/28032 [^,;]*, 1× gregtech:gt\.metaitem\.01\/23032/, 'the 4 iron rings and 1 iron rod that went into no recipe were taken back')
+        expect(seen, new RegExp(`nearby containers gained matching items: 1× gregtech:gt\\.blockfencemetal [^;]*at \\(${chest.x},${chest.y},${chest.z}\\)`), 'the iron fence is in the chest to the west')
+        return { text: 'The assembling machine made an iron fence, not wheels; the leftover materials were taken back.' }
       }),
     )
-    await brain.call('POST', '/command', { text: '再用那台组装机做 2 个车轮，这次电路设成 1。' })
-    await idle(0, '第二段脚本用完、大脑空闲')
+    await brain.call('POST', '/command', { text: 'Make 2 more wheels in that assembling machine, this time with the circuit set to 1.' })
+    await idle(0, 'second part of the script used up, brain idle')
     w = await look()
-    say(`第 2 段之后：身上铁杆 ${w.carried(ROD)}、铁环 ${w.carried(RING)}；箱子里车轮 ${w.inChest(WHEEL)}、铁栅栏 ${w.inChest(FENCE)}；机器电路 ${w.circuit}`)
-    if (w.carried(ROD) !== 4 || w.carried(RING) !== 4 || w.inChest(FENCE) !== 1 || w.circuit !== 1) throw new Error('第 2 段：世界里和预期不符（应是铁杆 4、铁环 4、铁栅栏 1、电路 1）')
+    say(`After part 2: carrying ${w.carried(ROD)} iron rods, ${w.carried(RING)} iron rings; in the chest ${w.inChest(WHEEL)} wheels, ${w.inChest(FENCE)} iron fences; machine circuit ${w.circuit}`)
+    if (w.carried(ROD) !== 4 || w.carried(RING) !== 4 || w.inChest(FENCE) !== 1 || w.circuit !== 1) throw new Error('Part 2: the world is not as expected (should be 4 iron rods, 4 iron rings, 1 iron fence, circuit 1)')
 
     // ── 3. Leaving after loading in a routine and fetching once it is done (feedback entry f20: routines had no way
     // to wait before, and setTimeout was a ReferenceError) ──
@@ -222,7 +222,7 @@ async function main(): Promise<number> {
     const routine = `
 const machine = ${JSON.stringify(machine)}, chest = ${JSON.stringify(chest)}
 const r = await tool("process_items", { machine, recipe: ${WHEEL_RECIPE}, rounds: 2, leave: true })
-if (!r.ok) return "没开工：" + r.text
+if (!r.ok) return "Did not start: " + r.text
 let looks = 0, idle = false
 for (let i = 0; i < 30 && !idle; i++) {
   await new Promise((resolve) => setTimeout(resolve, 1000))
@@ -234,26 +234,26 @@ await wait(0.5)
 const took = await tool("withdraw_items", { container: chest, items: [{ id: "${GT}", meta: ${WHEEL.meta}, count: 2 }] })
 return looks + " looks; " + took.text`
     llm.enqueue(
-      step(call('start_routine', { code: routine, name: '组装机做车轮，等做完再取' })),
-      step({ text: '例程在跑。' }),
+      step(call('start_routine', { code: routine, name: 'wheels in the assembling machine, taken out once done' })),
+      step({ text: 'The routine is running.' }),
       step((seen) => {
-        expect(seen, /Routine r\d+ \("组装机做车轮，等做完再取"\) finished: the program finished\. \d+ tool call\(s\), 2 task\(s\), \d+ wait\(s\) of its own \([\d.]+ s in all\)/, '例程跑完了，写着等了几次')
-        expect(seen, /It returned: \d+ looks; t\w+ withdraw \[done\] result=\{"moved":2\}/, '等做完以后从箱子里取回了 2 个车轮')
+        expect(seen, /Routine r\d+ \("wheels in the assembling machine, taken out once done"\) finished: the program finished\. \d+ tool call\(s\), 2 task\(s\), \d+ wait\(s\) of its own \([\d.]+ s in all\)/, 'the routine finished, saying how many times it waited')
+        expect(seen, /It returned: \d+ looks; t\w+ withdraw \[done\] result=\{"moved":2\}/, 'the 2 wheels were taken from the chest once done')
         // On leaving the circuit was cleared to 0; when this batch is done the body changes it back to 1 and tells
         // her (only background)
-        expect(seen, new RegExp(`任务 t\\w+ 放下就走的那一批做完了：\\(${machine.x},${machine.y},${machine.z}\\) 的编程电路已经改回原来的 1（这一批用的是 0（无））`), '电路改回去了')
-        return { text: '车轮取回来了。' }
+        expect(seen, new RegExp(`The drop-and-go batch for task t\\w+ is done: the programmed circuit at \\(${machine.x},${machine.y},${machine.z}\\) has been set back to the original 1 \\(this batch used 0 \\(none\\)\\)`), 'the circuit was set back')
+        return { text: 'The wheels are taken out.' }
       }),
     )
-    await brain.call('POST', '/command', { text: '用例程做 2 个车轮，放下就走，等它做完再从箱子里取回来。' })
-    await idle(0, '第三段脚本用完、大脑空闲')
+    await brain.call('POST', '/command', { text: 'Make 2 wheels with a routine: drop the materials and go, wait until it is done, then take them out of the chest.' })
+    await idle(0, 'third part of the script used up, brain idle')
     w = await look()
-    say(`第 3 段之后：身上铁杆 ${w.carried(ROD)}、铁环 ${w.carried(RING)}、车轮 ${w.carried(WHEEL)}；箱子里车轮 ${w.inChest(WHEEL)}；机器电路 ${w.circuit}`)
-    if (w.carried(WHEEL) !== 2 || w.inChest(WHEEL) !== 0 || w.carried(ROD) !== 3 || w.circuit !== 1) throw new Error('第 3 段：世界里和预期不符（应是身上车轮 2、铁杆 3，箱子里没有车轮，电路改回了 1）')
-    say(`✔ 走完了：干活线调了 ${calls} 次模型`)
+    say(`After part 3: carrying ${w.carried(ROD)} iron rods, ${w.carried(RING)} iron rings, ${w.carried(WHEEL)} wheels; in the chest ${w.inChest(WHEEL)} wheels; machine circuit ${w.circuit}`)
+    if (w.carried(WHEEL) !== 2 || w.inChest(WHEEL) !== 0 || w.carried(ROD) !== 3 || w.circuit !== 1) throw new Error('Part 3: the world is not as expected (should be 2 wheels and 3 iron rods carried, no wheels in the chest, circuit back to 1)')
+    say(`✔ All done: the work line called the model ${calls} times`)
   } catch (e) {
     code = 1
-    say(`✖（第 ${phase} 段）${e instanceof Error ? e.message : String(e)}`)
+    say(`✖ (part ${phase}) ${e instanceof Error ? e.message : String(e)}`)
     const log = await brain.call('GET', '/log').catch(() => ({ entries: [] }))
     for (const entry of (log.entries as { kind: string; who?: string; text: string }[]).slice(-16)) say(`  | ${entry.kind} ${entry.who ?? ''} ${entry.text.slice(0, 400)}`)
   } finally {
@@ -269,7 +269,7 @@ return looks + " looks; " + took.text`
 main().then(
   (code) => process.exit(code),
   (e) => {
-    console.error('联调脚本自己出错了：', e)
+    console.error('The live script itself failed:', e)
     process.exit(3)
   },
 )

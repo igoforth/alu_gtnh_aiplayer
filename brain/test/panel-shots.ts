@@ -70,11 +70,11 @@ fromChrome.on('data', (chunk: Buffer) => {
       if (msg.error) w?.reject(new Error(`${msg.error.message}`))
       else w?.resolve(msg.result ?? {})
     } else if (msg.method === 'Runtime.exceptionThrown') {
-      problems.push(`没接住的异常：${msg.params.exceptionDetails?.exception?.description ?? msg.params.exceptionDetails?.text}`)
+      problems.push(`Uncaught exception: ${msg.params.exceptionDetails?.exception?.description ?? msg.params.exceptionDetails?.text}`)
     } else if (msg.method === 'Runtime.consoleAPICalled' && (msg.params.type === 'error' || msg.params.type === 'warning')) {
-      problems.push(`console.${msg.params.type}：${(msg.params.args ?? []).map((a: Json) => a.value ?? a.description ?? '').join(' ')}`)
+      problems.push(`console.${msg.params.type}: ${(msg.params.args ?? []).map((a: Json) => a.value ?? a.description ?? '').join(' ')}`)
     } else if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') {
-      problems.push(`页面报错：${msg.params.entry.text} ${msg.params.entry.url ?? ''}`)
+      problems.push(`Page error: ${msg.params.entry.text} ${msg.params.entry.url ?? ''}`)
     }
   }
 })
@@ -101,7 +101,7 @@ async function main(): Promise<void> {
   await page('Emulation.setFocusEmulationEnabled', { enabled: true })
   const evaluate = async (expression: string): Promise<unknown> => {
     const res = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true })
-    if (res.exceptionDetails) throw new Error(`页面里的脚本出错：${res.exceptionDetails.exception?.description ?? res.exceptionDetails.text}`)
+    if (res.exceptionDetails) throw new Error(`Script failed in the page: ${res.exceptionDetails.exception?.description ?? res.exceptionDetails.text}`)
     return res.result?.value
   }
   let size: [number, number] = [1360, 900]
@@ -116,14 +116,14 @@ async function main(): Promise<void> {
   const password = arg('password') ?? dev.password
   if (password) {
     const ok = await evaluate(`fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:${JSON.stringify(password)}})}).then(r=>r.status)`)
-    if (ok !== 200) console.log(`登录没成：HTTP ${String(ok)}`)
+    if (ok !== 200) console.log(`Login failed: HTTP ${String(ok)}`)
     await page('Page.navigate', { url: `${BASE}/` })
     await sleep(1200)
   }
 
   const find = (selector: string, what: string): Promise<[number, number]> =>
     evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; el.scrollIntoView({block:'center'}); const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()`).then((box) => {
-      if (!box) throw new Error(`没有可${what}的 ${selector}`)
+      if (!box) throw new Error(`Nothing to ${what} at ${selector}`)
       return box as [number, number]
     })
   const actions: Record<string, (value: any, step: Json) => Promise<void>> = {
@@ -144,7 +144,7 @@ async function main(): Promise<void> {
     waitFor: async (v) => {
       const deadline = Date.now() + 10_000
       while (!(await evaluate(`!!document.querySelector(${JSON.stringify(v)})`))) {
-        if (Date.now() > deadline) throw new Error(`等不到 ${v}`)
+        if (Date.now() > deadline) throw new Error(`Never appeared: ${v}`)
         await sleep(100)
       }
     },
@@ -152,31 +152,31 @@ async function main(): Promise<void> {
     files: async (v) => {
       const doc = await page('DOM.getDocument')
       const node = await page('DOM.querySelector', { nodeId: doc.root.nodeId, selector: v[0] })
-      if (!node.nodeId) throw new Error(`没有可选文件的 ${v[0]}`)
+      if (!node.nodeId) throw new Error(`No file input at ${v[0]}`)
       await page('DOM.setFileInputFiles', { nodeId: node.nodeId, files: v.slice(1) })
     },
     type: async (v) => {
       const found = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(v[0])}); if (!el) return false; el.focus(); el.value = ${JSON.stringify(v[1])}; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); return true })()`)
-      if (!found) throw new Error(`没有可填的 ${v[0]}`)
+      if (!found) throw new Error(`Nothing to fill in at ${v[0]}`)
     },
     click: async (v) => {
       const found = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(v)}); if (!el) return false; el.scrollIntoView({block:'center'}); el.click(); return true })()`)
-      if (!found) throw new Error(`没有可点的 ${v}`)
+      if (!found) throw new Error(`Nothing to click at ${v}`)
     },
     // Clicks a button: the one whose text is exactly text, inside within (a selector, optional)
     press: async (v) => {
       const [text, within] = Array.isArray(v) ? v : [v, 'body']
       const found = await evaluate(`(() => { const root = [...document.querySelectorAll(${JSON.stringify(within)})].filter((r) => r.offsetParent !== null || r === document.body); for (const r of root) { const b = [...r.querySelectorAll('button, a.button, summary')].find((x) => x.textContent.trim() === ${JSON.stringify(text)} && x.offsetParent !== null); if (b) { b.scrollIntoView({block:'center'}); b.click(); return true } } return false })()`)
-      if (!found) throw new Error(`没有写着“${text}”的按钮（在 ${within} 里）`)
+      if (!found) throw new Error(`No button labelled "${text}" (inside ${within})`)
     },
     hover: async (v) => {
-      const box = await find(v, '指')
+      const box = await find(v, 'hover over')
       await page('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box[0], y: box[1] })
     },
     // Really clicks with the mouse (triggering hover, focus and so on), while click calls the element's click()
     // directly
     mouse: async (v) => {
-      const box = await find(v, '点')
+      const box = await find(v, 'click')
       for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page('Input.dispatchMouseEvent', { type, x: box[0], y: box[1], button: 'left', clickCount: 1 })
     },
     key: async (v) => {
@@ -199,7 +199,7 @@ async function main(): Promise<void> {
       const { data } = await page('Page.captureScreenshot', { format: 'png' })
       const file = path.join(OUT, v)
       fs.writeFileSync(file, Buffer.from(data, 'base64'))
-      console.log(`截图 → ${file}`)
+      console.log(`Screenshot → ${file}`)
       if (step.full) await setSize(size[0], size[1])
     },
     full: async () => {},
@@ -208,12 +208,12 @@ async function main(): Promise<void> {
     // The actions of a step are done in the order written
     for (const [name, value] of Object.entries(step)) {
       const action = actions[name]
-      if (!action) throw new Error(`步骤单里有不认识的动作：${name}`)
+      if (!action) throw new Error(`Unknown action in the plan: ${name}`)
       await action(value, step)
     }
   }
   for (const p of problems) console.log(p)
-  console.log(`页面报错 ${problems.length} 条`)
+  console.log(`Page errors: ${problems.length}`)
 }
 
 main()

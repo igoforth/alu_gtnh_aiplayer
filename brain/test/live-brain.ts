@@ -37,7 +37,7 @@ function localSetting(key: string): string | undefined {
 function testserverBridgePort(): number {
   const value = localSetting('AIPLAYER_TEST_BRIDGE_PORT')
   const port = Number(value || 25591)
-  if (!Number.isInteger(port) || (RESERVED_PORTS.includes(port) && port !== 25591)) throw new Error(`不是测试服的 bridge 端口：${String(value)}`)
+  if (!Number.isInteger(port) || (RESERVED_PORTS.includes(port) && port !== 25591)) throw new Error(`Not the test server's bridge port: ${String(value)}`)
   return port
 }
 
@@ -66,7 +66,7 @@ export async function until<T>(what: string, probe: () => T | undefined | false 
   for (;;) {
     const value = await probe()
     if (value) return value
-    if (Date.now() > deadline) throw new Error(`等了 ${Math.round(timeoutMs / 1000)} 秒也没等到：${what}`)
+    if (Date.now() > deadline) throw new Error(`Waited ${Math.round(timeoutMs / 1000)} s in vain for: ${what}`)
     await sleep(intervalMs)
   }
 }
@@ -94,7 +94,7 @@ export const rcon = (command: string) => run(path.join(REPO_ROOT, 'tools', 'test
  */
 export async function openRcon(): Promise<{ send(command: string): Promise<string>; close(): void }> {
   const port = Number(localSetting('AIPLAYER_TEST_RCON_PORT') ?? 25576)
-  if (!Number.isInteger(port) || (RESERVED_PORTS.includes(port) && port !== 25576)) throw new Error(`不是测试服的 rcon 端口：${port}`)
+  if (!Number.isInteger(port) || (RESERVED_PORTS.includes(port) && port !== 25576)) throw new Error(`Not the test server's rcon port: ${port}`)
   const password = fs.readFileSync(path.join(REPO_ROOT, 'testserver', '.rcon-password'), 'utf8').trim()
   const socket = net.createConnection({ host: '127.0.0.1', port })
   await new Promise<void>((resolve, reject) => socket.once('connect', resolve).once('error', reject))
@@ -181,8 +181,8 @@ export async function startBrain(dataDir: string, password?: string, panelPort =
   child.stdout!.on('data', (d: Buffer) => (out += d.toString()))
   child.stderr!.on('data', (d: Buffer) => (out += d.toString()))
   const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)))
-  const origin = await until('大脑打印面板地址', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(out)?.[1], 15_000)
-  const pw = password ?? (await until('大脑打印面板口令', () => /generated the panel password: (\S+)/.exec(out)?.[1], 5000))
+  const origin = await until('the brain to print the panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(out)?.[1], 15_000)
+  const pw = password ?? (await until('the brain to print the panel password', () => /generated the panel password: (\S+)/.exec(out)?.[1], 5000))
   let cookie = ''
   const call = async (method: string, route: string, body?: unknown) => {
     const res = await fetch(`${origin}/api${route}`, {
@@ -191,7 +191,7 @@ export async function startBrain(dataDir: string, password?: string, panelPort =
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     })
     const json: any = await res.json().catch(() => undefined)
-    if (!res.ok) throw new Error(`面板 ${method} ${route} → ${res.status} ${JSON.stringify(json)}`)
+    if (!res.ok) throw new Error(`Panel ${method} ${route} → ${res.status} ${JSON.stringify(json)}`)
     const set = res.headers.getSetCookie()[0]
     if (set) cookie = set.split(';')[0]!
     return json
