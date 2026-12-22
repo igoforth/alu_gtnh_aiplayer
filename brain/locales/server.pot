@@ -74,7 +74,7 @@ msgstr ""
 msgid "Cache the conversation history too: saves more when a turn makes several tool calls. Needs the option above turned on"
 msgstr ""
 
-#: src/llm/claude-code.ts:435
+#: src/llm/claude-code.ts:700
 msgid "Claude Code (Claude subscription, no API key)"
 msgstr ""
 
@@ -613,7 +613,7 @@ msgstr ""
 msgid "There is no such bot in the squad"
 msgstr ""
 
-#: src/llm/claude-code.ts:442
+#: src/llm/claude-code.ts:707
 msgid "Thinking effort. default is Claude Code's own default"
 msgstr ""
 

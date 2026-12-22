@@ -3852,34 +3852,17 @@ a.pick:hover {
   }
 }
 
-/* ── The squad: its bots in a bar above the frame (shell/roster.tsx), and the page about all of them ── */
-.app.with-squad {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-.roster {
-  grid-column: 1 / -1;
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-  padding: 6px 10px;
-  background: var(--code);
-  border-bottom: 1px solid var(--line-strong);
-  overflow-x: auto;
-}
+/* ── The squad: its bots in the side bar (shell/roster.tsx), and the page about all of them ── */
 .roster ul {
-  flex: 1;
   display: flex;
-  gap: 4px;
+  flex-direction: column;
   min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .roster li {
-  flex: 0 1 240px;
-  /* A tile too narrow for the words "Has a question" has a mark on the face instead */
-  container-type: inline-size;
-  min-width: 132px;
+  border-top: 1px solid var(--line);
 }
 .roster a {
   color: var(--text);
@@ -3887,9 +3870,10 @@ a.pick:hover {
 }
 .roster-squad {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 4px 10px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
   border-radius: 6px;
   font-weight: 650;
   line-height: 1.4;
@@ -3903,7 +3887,7 @@ a.pick:hover {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 5px 8px;
+  padding: 6px 8px;
   border-radius: 6px;
 }
 .roster-squad:hover,
@@ -3914,21 +3898,27 @@ a.pick:hover {
 .roster-bot[aria-current] {
   background: var(--accent-bg);
 }
-/* The members hang on their leader: a line from it to the first, and one under all of them */
-.roster .leader + .member {
-  position: relative;
-  margin-left: 26px;
+.roster .shown {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 8px;
+  background: var(--raised);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
-.roster .leader + .member::before {
-  content: "";
-  position: absolute;
-  left: -24px;
-  top: 50%;
-  width: 18px;
-  border-top: 2px solid var(--line-strong);
+.roster-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  order: 1;
+  font-size: 13px;
 }
-.roster .member .roster-bot {
-  box-shadow: inset 0 -2px 0 var(--line-strong);
+.roster .shown .stop-all {
+  order: 2;
+}
+.roster-now .badge {
+  flex: none;
 }
 .roster-head {
   position: relative;
@@ -3938,7 +3928,6 @@ a.pick:hover {
   display: block;
 }
 .roster-ask {
-  display: none;
   position: absolute;
   top: -5px;
   right: -7px;
@@ -3955,9 +3944,12 @@ a.pick:hover {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
 .roster-name {
+  flex: none;
+  max-width: 60%;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -3968,8 +3960,13 @@ a.pick:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The mark on the face says it to the eye; the words stay for a screen reader */
 .roster-name .badge {
-  flex: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .roster-role {
   font-size: 11.5px;
@@ -4057,34 +4054,52 @@ a.pick:hover {
   gap: 2px 10px;
 }
 
-@container (max-width: 225px) {
-  .roster-name .badge {
-    display: none;
-  }
-  .roster-ask {
-    display: block;
-  }
-}
 @media (max-width: 940px) {
   .app.with-squad {
     grid-template-rows: auto auto minmax(0, 1fr) auto;
   }
   .roster {
     grid-row: 1;
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+    background: var(--code);
+    border-bottom: 1px solid var(--line-strong);
+    overflow-x: auto;
     padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 4px max(8px, env(safe-area-inset-left));
   }
+  .roster ul {
+    flex: 1;
+    flex-direction: row;
+    gap: 4px;
+  }
   .roster li {
+    border-top: 0;
     flex: 0 1 84px;
     min-width: 46px;
   }
+  /* The members hang on their leader: a line from it to the first, and one under all of them */
   .roster .leader + .member {
+    position: relative;
     margin-left: 16px;
   }
   .roster .leader + .member::before {
+    content: "";
+    position: absolute;
     left: -15px;
+    top: 50%;
     width: 12px;
+    border-top: 2px solid var(--line-strong);
+  }
+  .roster .member .roster-bot {
+    box-shadow: inset 0 -2px 0 var(--line-strong);
   }
   .roster-squad {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
     padding: 4px 6px;
     font-size: 13px;
   }
@@ -4104,6 +4119,8 @@ a.pick:hover {
     max-width: 100%;
   }
   .roster-name {
+    flex: 0 1 auto;
+    max-width: none;
     min-width: 0;
     font-size: 12px;
   }
