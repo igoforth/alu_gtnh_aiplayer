@@ -454,6 +454,13 @@ describe('observing', () => {
     const asked = ['world.block', 'world.scan', 'world.drawers'].flatMap((m) => s.game.callsOf(m))
     assert.equal(asked.length, 4)
     for (const p of asked) assert.equal(p.bot, 'Alu')
+
+    // look_around reads the ground around the bot by coordinates: those are of the dimension it stands in
+    s.game.handlers['bot.status'] = () => ({ name: 'Alu', online: true, dim: -1, pos: { x: 25.5, y: 63, z: -82.5 }, block: { x: 25, y: 63, z: -83 }, health: 20, maxHealth: 20, food: 20, inventory: [], freeSlots: 36, task: null, queue: [] })
+    s.game.handlers['world.entities'] = () => ({ entities: [] })
+    s.game.handlers['world.containers'] = () => ({ containers: [] })
+    await s.run('look_around', {})
+    assert.equal(s.game.callsOf('world.scan').at(-1)?.dim, -1)
   })
 
   it('probe_block: a block inside spawn protection is reported truthfully as not allowed by the server even when a tool could dig it: what it is, where the spawn point is, how far it reaches, whom it is for; it doesn\'t say "you can dig it"', async (t) => {

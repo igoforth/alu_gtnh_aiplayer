@@ -101,7 +101,7 @@ export const lookAround: Tool = {
     const [entities, containers, scan] = await Promise.allSettled([
       ctx.bridge.worldEntities(center, { radius }),
       ctx.bridge.worldContainers(center, { radius: Math.min(radius, CONTAINERS_MAX_RADIUS) }),
-      ctx.bridge.worldScan({ x1: mid.x - terrainR, z1: mid.z - terrainR, x2: mid.x + terrainR, z2: mid.z + terrainR, ...(input.at && me.dim !== undefined ? { dim: me.dim } : {}) }),
+      ctx.bridge.worldScan({ x1: mid.x - terrainR, z1: mid.z - terrainR, x2: mid.x + terrainR, z2: mid.z + terrainR, ...(me.dim !== undefined ? { dim: me.dim } : {}) }),
     ])
     const lines: string[] = [`You are at ${formatPos(me)} in ${dimName(me.dim)}. Within ${radius} blocks${input.at ? ` of ${formatPos(input.at)}` : ''}:`]
 
