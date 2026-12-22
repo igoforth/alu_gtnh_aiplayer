@@ -55,7 +55,7 @@ function setup(t: { onTestFinished(fn: () => void): void }, dualUse = false) {
   return { game, packdata, run: (name: string, input: unknown = {}) => runTool(ALL_TOOLS, ctx, name, input, { maxResultChars: 20000 }) }
 }
 
-it('空手左键准备失败、0次点击：报告没点，不把缺少left标志说成旧身体右键', async (t) => {
+it("Preparing an empty-handed left click fails with 0 clicks: it reports that nothing was clicked, and doesn't take the missing left flag for an old body's right click", async (t) => {
   const s = setup(t)
   s.game.handlers['task.list'] = () => ({ active: null, queue: [], recent: [{
     id: 'f49', type: 'use', state: 'failed', params: { on: { x: 1, y: 64, z: 1 }, left: true },
@@ -67,7 +67,7 @@ it('空手左键准备失败、0次点击：报告没点，不把缺少left标�
   assert.doesNotMatch(answer.content, /older than|RIGHT click|right-clicked/)
 })
 
-it('open_screen将物品、方块和潜行上下文一起交给身体，界面留下供点击', async (t) => {
+it('open_screen gives the item, block and sneaking context to the body together, and the screen stays open for clicking', async (t) => {
   const s = setup(t)
   s.game.handlers['screen.open'] = () => ({ open: true, screen: 'ContainerOreFinder', slots: [{ slot: 0 }], slotCount: 37 })
   const answer = await s.run('open_screen', { item: { id: 'ifu:ifu_buildingKit' }, at: { x: 301, y: 79, z: 300 }, side: 'up', sneak: true })
@@ -75,11 +75,11 @@ it('open_screen将物品、方块和潜行上下文一起交给身体，界面�
   assert.deepEqual(s.game.callsOf('screen.open'), [{ bot: 'Alu', item: { id: 'ifu:ifu_buildingKit' }, x: 301, y: 79, z: 300, side: 'up', sneak: true }])
 })
 
-it('查铜商品能找到售货机成本及静态冷却条件，不把其它NEI页的other算成商品', async (t) => {
+it("Looking up a copper product finds the vending machine's cost and static cooldown condition, without taking other from other NEI pages for a product", async (t) => {
   const s = setup(t)
   const answer = await s.run('find_recipes', { ...copper, way: '自动售货机' })
   assert.equal(answer.isError, undefined, answer.content)
-  assert.match(answer.content, /64× 铜矿石/)
+  assert.match(answer.content, /64× Copper Ore/)
   assert.match(answer.content, /50× 匠师币\$1/)
   assert.match(answer.content, /"cooldownSeconds":1200/)
   assert.match(answer.content, /"questId":"00000000-0000-0000-0000-000000000339"/)
@@ -87,7 +87,7 @@ it('查铜商品能找到售货机成本及静态冷却条件，不把其它NEI�
   assert.deepEqual(s.packdata.recipes!.makesOf('minecraft:diamond', 0), [])
 })
 
-it('查售货机用途把它可做的交易另列，不把机器本身当耗材，并能筛商品', async (t) => {
+it('Looking up what a vending machine is used for lists the trades it can do separately, without taking the machine itself for a material, and can filter by product', async (t) => {
   const s = setup(t)
   const summary = await s.run('find_uses', machine)
   assert.match(summary.content, /Nothing .*as an ingredient/)
@@ -95,12 +95,12 @@ it('查售货机用途把它可做的交易另列，不把机器本身当耗材�
   assert.equal((summary.data as any).total, 0)
   assert.equal((summary.data as any).performedBy.total, 1)
   const detail = await s.run('find_uses', { ...machine, way: '自动售货机', contains: '铜' })
-  assert.match(detail.content, /64× 铜矿石/)
+  assert.match(detail.content, /64× Copper Ore/)
   assert.equal((detail.data as any).total, 0)
   assert.equal((detail.data as any).performedBy.recipes[0].out[0].count, 64)
 })
 
-it('机器物品也作原料时，原料与catalyst用途各自保留way/contains/circuit筛选和第二页', async (t) => {
+it('When a machine item is also an ingredient, the ingredient and catalyst uses each keep the way/contains/circuit filters and the second page', async (t) => {
   const s = setup(t, true)
   const answer = await s.run('find_uses', { ...machine, way: 'demo.shared', contains: 'keep', circuit: 2, page: 2 })
   assert.equal(answer.isError, undefined, answer.content)

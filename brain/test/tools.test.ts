@@ -111,7 +111,7 @@ describe('说话', () => {
   it('不开正版验证的服务器上玩家可以叫中文名：私聊、走过去、跟随、递东西都认', async (t) => {
     const s = setup(t)
     s.game.handlers['bot.command'] = () => ({ output: ['You whisper to 阿露: 在'] })
-    assert.deepEqual(await s.run('whisper', { player: '阿露', message: '在' }), { content: 'Whisper sent.' })
+    assert.deepEqual(await s.run('whisper', { player: '阿露', message: 'Here' }), { content: 'Whisper sent.' })
     assert.deepEqual(s.game.callsOf('bot.command'), [{ bot: 'Alu', command: 'tell 阿露 在' }])
     for (const tool of ['go_to_player', 'follow_player']) {
       const res = await s.run(tool, { player: '阿露' })
@@ -164,7 +164,7 @@ describe('说话', () => {
   it('whisper 的对象不在线时，模型得知没送到，也不算它说过话', async (t) => {
     const s = setup(t)
     s.game.handlers['bot.command'] = () => ({ output: ['That player cannot be found'] })
-    const res = await s.run('whisper', { player: 'Herobrine', message: '在吗' })
+    const res = await s.run('whisper', { player: 'Herobrine', message: 'Are you there' })
     assert.equal(res.isError, true)
     assert.match(res.content, /Herobrine did not get it\. The server replied: That player cannot be found/)
     assert.deepEqual(s.spoke, [])
@@ -1807,7 +1807,7 @@ describe('物品、配方、库存、合成', () => {
 describe('手册', () => {
   it('list_manuals 列出每本手册的名字和“什么时候看”；主人写的标出来', async (t) => {
     const s = setup(t)
-    s.manuals.save({ name: '基地布局', summary: '要在基地里找仓库、机器、工作台时看。', body: '仓库在 (100,64,200) 一带，工作台在仓库门口。' })
+    s.manuals.save({ name: 'base-layout', summary: 'When you need to find the storage, machines or crafting tables in the base.', body: '仓库在 (100,64,200) 一带，工作台在仓库门口。' })
     const res = await s.run('list_manuals')
     assert.equal(res.isError, undefined)
     const lines = res.content.split('\n')
@@ -1815,7 +1815,7 @@ describe('手册', () => {
     for (const name of ['blueprint', 'crafting', 'containers', 'terrain', 'travel', 'quests']) {
       assert.ok(lines.some((l) => new RegExp(`^- ${name}: .{8,}`).test(l)), `lists ${name} with its one-line summary`)
     }
-    assert.equal(lines.at(-1), '- 基地布局 (written by your owner): 要在基地里找仓库、机器、工作台时看。')
+    assert.equal(lines.at(-1), '- base-layout (written by your owner): When you need to find the storage, machines or crafting tables in the base.')
   })
 
   it('它把主人教的做法写成自己的手册（write_manual）：之后列得出、读得到，标着是它写的；盖不了默认的和主人写的；有长度和本数的上限', async (t) => {
@@ -1849,9 +1849,9 @@ describe('手册', () => {
     assert.equal(whole.content.includes('[truncated'), false)
     assert.match(whole.content, /\[end of manual "blueprint", version [0-9a-f]{8}\]$/)
 
-    s.manuals.save({ name: 'blueprint', summary: '盖房子之前看（我们服的规矩）。', body: '一律先问我，不许自己清场。' })
+    s.manuals.save({ name: 'blueprint', summary: 'Before building a house (the rules of our server).', body: 'Always ask me first, no clearing on your own.' })
     const mine = await s.run('read_manual', { name: 'blueprint' })
-    assert.match(mine.content, /^Manual "blueprint" \(written by your owner\): 盖房子之前看（我们服的规矩）。\n\n一律先问我，不许自己清场。\n\n\[end of manual/)
+    assert.match(mine.content, /^Manual "blueprint" \(written by your owner\): Before building a house \(the rules of our server\)\.\n\nAlways ask me first, no clearing on your own\.\n\n\[end of manual/)
   })
 
   it('read_manual：没有这本手册时列出有哪些', async (t) => {

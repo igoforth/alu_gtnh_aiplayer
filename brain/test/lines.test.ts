@@ -63,7 +63,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
     const log = h.log.recent(0, 200)
     assert.deepEqual(log.filter((e) => e.kind === 'reply').map((e) => [e.agent, e.step, e.who, e.text]), [['talk', 1, 'Alu', '我看一下'], ['talk', 2, 'Alu', '身上有 64 个泥土']])
     assert.deepEqual(log.filter((e) => e.kind === 'say' || e.kind === 'model_text'), [])
-    assert.equal(closing(h.talk.lastUserText(0)), '[谁在跟你说话] 这是主人在面板上说的，你写的字他看得到。')
+    assert.equal(closing(h.talk.lastUserText(0)), '[Who is talking to you] Your owner said this on the panel and can see the text you write.')
     // In a step that both wrote text and called a tool, nothing else follows the tool result (no "this was already
     // said")
     assert.deepEqual(h.talk.requests[1]!.messages.at(-1)!.content.map((p) => p.type), ['tool_result'])
@@ -98,7 +98,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
     const said = h.log.recent(0, 200).filter((e) => e.kind === 'say')
     assert.deepEqual(said.map((e) => [e.agent, e.step, e.who, e.channel, e.to, e.text]), [['talk', 1, 'Alu', 'public', undefined, '我看一下'], ['talk', 2, 'Alu', 'public', undefined, '身上有 64 个泥土']])
     assert.equal(h.talk.requests[1]!.messages.at(-1)!.content.find((p) => p.type === 'tool_result' && p.content.startsWith('Said'))?.type, 'tool_result')
-    assert.equal(closing(h.talk.lastUserText(0)), '[谁在跟你说话] Steve 是在游戏聊天里对你说的；要回他得用 say（所有人都看到）或 whisper（只有那个人看到），只写字他看不到。')
+    assert.equal(closing(h.talk.lastUserText(0)), '[Who is talking to you] Steve spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.')
     assert.deepEqual(h.chatLog.recent().lines.map((l) => [l.kind, l.who, l.text]), [
       ['chat', 'Steve', 'Alu 你身上有什么'],
       ['said', 'Alu', '我看一下'],
@@ -122,7 +122,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.talk.enqueue(reply(''))
-    h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
+    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
     h.agent.handleEvent(chat('Bob', 'Alu 也帮我看看'))
     h.agent.handleEvent({ type: 'whisper', time: Date.now(), from: 'Eve', message: '偷偷问一句' })
     h.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: '先别理他们' })
@@ -134,7 +134,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
     h.llm.enqueue(reply('挖完了'))
     h.agent.handleEvent(told('挖个坑', []))
     await h.agent.whenIdle()
-    assert.equal(closing(h.talk.lastUserText(h.talk.requests.length - 1)), '[谁在跟你说话] 这一轮没有人跟你说话。你写的字只有主人在面板上看得到，游戏里的人看不到；要在游戏里说话用 say 或 whisper。')
+    assert.equal(closing(h.talk.lastUserText(h.talk.requests.length - 1)), '[Who is talking to you] No one spoke to you this turn. Only your owner, on the panel, sees the text you write; people in the game do not. To speak in the game, use say or whisper.')
   })
 
   it('它查东西的时候游戏里有人说了一句：接在工具结果后面的那段也以“谁在跟你说话”结尾', async (t) => {
@@ -207,7 +207,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.talk.enqueue(says('在的'))
-    h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
+    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
     await h.agent.whenIdle()
     const calls = h.talk.requests.length
     // The body pushes what it said itself back as chat
@@ -223,7 +223,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
     // In the next turn it sees these in the background (without repeating what it said itself)
     h.agent.handleEvent(chat('Steve', 'Alu 刚才谁来了'))
     await h.agent.whenIdle()
-    const background = h.talk.lastUserText(h.talk.requests.length - 1).split('[最近发生的事')[1]?.split('[当前状态]')[0] ?? ''
+    const background = h.talk.lastUserText(h.talk.requests.length - 1).split('[最近发生的事')[1]?.split('[Current state]')[0] ?? ''
     assert.match(background, /Robo（另一个 bot） 说：Alu 你好呀/)
     assert.match(background, /Bob（另一个 bot） 进入了服务器[\s\S]*Bob 离开了服务器/)
     assert.equal(background.includes('在的'), false)
@@ -238,18 +238,18 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
     await h.agent.whenIdle()
     assert.deepEqual(h.game.said, [])
     const written = h.log.recent(0, 200).find((e) => e.kind === 'reply')!
-    assert.deepEqual([written.agent, written.text, written.detail], ['talk', '我这边模型接口连不上了，先歇一会儿，好了再继续。', '这句话是程序替它说的，不是模型说的。这一轮不是游戏里的人叫醒的，所以只写在面板上、没在游戏里说'])
-    assert.deepEqual(h.chatLog.recent().lines.filter((l) => l.kind === 'replied').map((l) => l.text), ['我这边模型接口连不上了，先歇一会儿，好了再继续。'])
+    assert.deepEqual([written.agent, written.text, written.detail], ['talk', "I can't reach my model interface right now. I'll rest a bit and carry on when it's back.", 'The program said this for it, not the model. This turn was not woken by anyone in the game, so it is only written on the panel and was not said in the game'])
+    assert.deepEqual(h.chatLog.recent().lines.filter((l) => l.kind === 'replied').map((l) => l.text), ["I can't reach my model interface right now. I'll rest a bit and carry on when it's back."])
     // The API recovers for a while and fails again, this time after being woken by someone in the game: the notice on
     // the panel doesn't keep it from speaking in the game (each has its own rate limit)
     h.talk.enqueue(llmDown())
-    h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
+    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
     await waitFor('said in the game', () => h.game.said.length === 1)
     await h.agent.whenIdle()
-    assert.deepEqual(h.game.said, ['我这边模型接口连不上了，先歇一会儿，好了再继续。'])
+    assert.deepEqual(h.game.said, ["I can't reach my model interface right now. I'll rest a bit and carry on when it's back."])
     const said = h.log.recent(0, 200).filter((e) => e.kind === 'say')
-    assert.deepEqual(said.map((e) => [e.agent, e.channel, e.detail]), [['talk', 'public', '这句话是程序替它说的，不是模型说的']])
-    assert.deepEqual(h.chatLog.recent().lines.filter((l) => l.kind === 'said').map((l) => l.text), ['我这边模型接口连不上了，先歇一会儿，好了再继续。'])
+    assert.deepEqual(said.map((e) => [e.agent, e.channel, e.detail]), [['talk', 'public', 'The program said this for it, not the model']])
+    assert.deepEqual(h.chatLog.recent().lines.filter((l) => l.kind === 'said').map((l) => l.text), ["I can't reach my model interface right now. I'll rest a bit and carry on when it's back."])
   })
 
   it('大脑升级以后头一回：历史里有以前的轮（那时写的字就是说出去的话），对话线下一轮在背景里被告知一次；之后、重启以后都不再说；写交接记录时以前那些字标成说出去的话', async (t) => {
@@ -262,7 +262,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
       id: h.talkHistory.newTurnId(),
       startedAt: Date.now() - 3_600_000,
       messages: [
-        { role: 'user', content: [{ type: 'text', text: '[需要你处理的事]\n[10:00:00] Steve 说：Alu 在吗' }] },
+        { role: 'user', content: [{ type: 'text', text: '[For you to handle]\n[10:00:00] Steve says: Alu are you there' }] },
         { role: 'assistant', content: [{ type: 'text', text: `在的在的${'。'.repeat(4000)}` }] },
       ],
     })
@@ -276,17 +276,17 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
       summaries.push(req.messages.map((m) => m.content.map((p) => (p.type === 'text' ? p.text : '')).join('')).join('\n'))
       return reply('记录')
     }
-    again.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: '在吗' })
+    again.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: 'Are you there' })
     await again.agent.whenIdle()
-    const background = (n: number) => again.talk.lastUserText(n).split('[最近发生的事')[1]?.split('[当前状态]')[0] ?? ''
+    const background = (n: number) => again.talk.lastUserText(n).split('[最近发生的事')[1]?.split('[Current state]')[0] ?? ''
     assert.ok(background(0).includes(translated(TEXT_NOT_SAID_NOTE)))
     assert.equal(again.talkPersisted.state?.textNotSaidTold, true)
-    again.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: '还在吗' })
+    again.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: 'Still there?' })
     await again.agent.whenIdle()
     assert.equal(background(again.talk.requests.filter((r) => r.tools.length > 0).length - 1).includes('大脑升级了'), false)
     // When the handoff note is written, the text of that earlier turn is "said in public chat" and that from after
     // the upgrade is "written"
-    for (const words of ['再说一句', '又一句', '最后一句']) {
+    for (const words of ['One more thing', '又一句', '最后一句']) {
       again.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: words })
       await again.agent.whenIdle()
     }
@@ -301,7 +301,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
     assert.equal(third.log.recent(0, 50).some((e) => e.text.startsWith('大脑升级：从这次启动起，对话线写的字')), false)
     const before = third.talk.requests.length
     third.talk.auto = undefined
-    third.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: '在吗' })
+    third.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: 'Are you there' })
     await third.agent.whenIdle()
     assert.equal(third.talk.lastUserText(before).includes('大脑升级了'), false)
   })
@@ -309,7 +309,7 @@ describe('对话线说话：写的字只给主人在面板上看，在游戏里�
   it('没有以前的数据（头一回启动）：不说大脑升级了', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
-    h.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: '在吗' })
+    h.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: 'Are you there' })
     await h.agent.whenIdle()
     assert.equal(h.talk.lastUserText(0).includes('大脑升级了'), false)
     assert.equal(h.log.recent(0, 50).some((e) => e.text.startsWith('大脑升级：从这次启动起，对话线写的字')), false)
@@ -338,7 +338,7 @@ describe('对话线把事交给干活线', () => {
       todo(h.llm.lastUserText(0)).split('\n').slice(1).join('\n'),
       [
         `[${clock}] 对话线交给你的（这一句是它写的）：把主人指的那个东西拆掉`.replace(clock, todo(h.llm.lastUserText(0)).slice(11, 19)),
-        '  当时的原话（程序原样附上的，不是转述；括号里是说话的人站在哪、指着什么）：',
+        '  What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood and what they pointed at):',
         `    [${clock}] Steve 说：Alu 把这个拆了`,
         '      （Steve 站在 (12,64,3) 面朝北，指着 Chest (13,64,2)［容器］）',
       ].join('\n'),
@@ -366,11 +366,11 @@ describe('对话线把事交给干活线', () => {
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
       // While the talk line checks the state in step 2, the owner adds a sentence
-      if (++asked === 2) h.agent.handleEvent(chat('Steve', '顺便带点煤'))
+      if (++asked === 2) h.agent.handleEvent(chat('Steve', 'Bring some coal too'))
       return status(p)
     }
     h.talk.enqueue(
-      reply('好', [{ name: 'tell_worker', input: { text: '去仓库拿铁' } }, { name: 'tell_worker', input: { text: '拿完放进箱子' } }]),
+      reply('OK', [{ name: 'tell_worker', input: { text: '去仓库拿铁' } }, { name: 'tell_worker', input: { text: '拿完放进箱子' } }]),
       reply('', [{ name: 'get_status' }]),
       reply('', [{ name: 'tell_worker', input: { text: '再带点煤' } }]),
       reply(''),
@@ -434,7 +434,7 @@ describe('对话线把事交给干活线', () => {
     // Work line: step 1 checks the state, and the model call of step 2 doesn't return (it is thinking)
     const thinking = held()
     h.llm.enqueue(reply('', [{ name: 'get_status' }]), thinking.script, reply('', [{ name: 'go_to', input: { x: 5, y: 64, z: 5 } }]), reply(''), reply('搬完了'))
-    h.agent.handleEvent(told('把圆石搬到箱子里'))
+    h.agent.handleEvent(told('Move the cobblestone into the chest'))
     await waitFor('the worker is thinking about step 2', thinking.started)
     const turn = h.agent.state('work').turn!.id
 
@@ -474,7 +474,7 @@ describe('对话线把事交给干活线', () => {
       return status(p)
     }
     h.llm.enqueue(reply('', [{ name: 'get_status' }]), reply('知道了，放左边'))
-    h.agent.handleEvent(told('把圆石搬到箱子里'))
+    h.agent.handleEvent(told('Move the cobblestone into the chest'))
     await h.agent.whenIdle()
     const second = h.llm.requests[1]!.messages.at(-1)!
     assert.deepEqual(second.content.map((p) => p.type), ['tool_result', 'text'])
@@ -615,7 +615,7 @@ describe('叫停', () => {
       if (++asked === 2) stopping = h.agent.stopWork('', 'panel')
       return status(p)
     }
-    h.llm.enqueue(reply('', [{ id: 'a', name: 'get_status' }, { id: 'b', name: 'go_to', input: { x: 9, y: 64, z: 9 } }]), reply('不该走到这一步'))
+    h.llm.enqueue(reply('', [{ id: 'a', name: 'get_status' }, { id: 'b', name: 'go_to', input: { x: 9, y: 64, z: 9 } }]), reply("It shouldn't come to this"))
     h.agent.handleEvent(told('先看看再过去'))
     await waitFor('stop was requested', () => stopping !== undefined)
     await stopping
@@ -626,9 +626,9 @@ describe('叫停', () => {
     assert.equal(h.llm.requests.length, 2)
     // In the background, the job that wasn't done comes before "You were halted"
     h.llm.enqueue(reply(''))
-    h.agent.handleEvent(told('现在呢'))
+    h.agent.handleEvent(told('And now?'))
     await h.agent.whenIdle()
-    assert.match(h.llm.lastUserText(2).slice(h.llm.lastUserText(2).indexOf('[最近发生的事')), /你被叫停了（主人在控制面板上按的停止）。/)
+    assert.match(h.llm.lastUserText(2).slice(h.llm.lastUserText(2).indexOf('[最近发生的事')), /You were stopped \(your owner pressed stop on the panel\)\./)
     // The job it didn't get to think about at all: it is in the background of the next turn (the "look first, then go
     // there" one above), before "You were halted"
     const background = h.llm.lastUserText(1).slice(h.llm.lastUserText(1).indexOf('[最近发生的事'))
@@ -670,7 +670,7 @@ describe('干活线汇报和提问', () => {
     // Talk line: the owner's words → answer and hand over; "which chest" it knows itself and answers directly;
     // "whether to use the lathe" it can't answer, so it asks the owner, and passes the answer on.
     h.talk.auto = (seen) => {
-      if (/Steve 说：Alu 行，用车床/.test(seen)) return says('好', [{ name: 'tell_worker', input: { text: '主人同意用车床' } }])
+      if (/Steve 说：Alu 行，用车床/.test(seen)) return says('OK', [{ name: 'tell_worker', input: { text: '主人同意用车床' } }])
       if (/干活线提问[^\n]*模头/.test(seen)) return says('模头（杆）没库存也没配方，改用车床做钢杆行吗？')
       if (/干活线提问[^\n]*放哪个箱子/.test(seen)) return reply('', [{ name: 'tell_worker', input: { text: '放 (30,64,30) 的箱子，记忆里写着那是成品箱' } }])
       if (/Steve 说：Alu 做一个直升机桨叶/.test(seen)) return says('好，我去做。', [{ name: 'tell_worker', input: { text: '做一个直升机桨叶' } }])
@@ -761,11 +761,11 @@ describe('干活线汇报和提问', () => {
     h.talk.enqueue(says('哪个？是你指着的那个箱子吗'))
     h.agent.handleEvent({ ...chat('Steve', 'Alu 把这个拆了', Date.now() - 60_000), speaker: POINTING })
     await h.agent.whenIdle()
-    h.agent.handleEvent(chat('Bob', '今天挖到钻石了'))
+    h.agent.handleEvent(chat('Bob', 'Dug up diamonds today'))
     const seen = await lineCalls(h, 'work', 'recent_chat', { minutes: 5 })
     assert.equal(seen.isError, false)
     assert.match(seen.content, /^3 chat line\(s\) in the last 5 minute\(s\), oldest first:\n\[[\d:]+\] Steve: Alu 把这个拆了\n {4}\(Steve 站在 \(12,64,3\) 面朝北，指着 Chest \(13,64,2\)［容器］\)\n\[[\d:]+\] you said: 哪个？是你指着的那个箱子吗\n\[[\d:]+\] Bob: 今天挖到钻石了$/)
-    assert.match((await lineCalls(h, 'work', 'recent_chat', { limit: 1 })).content, /^The latest 1 of 3 chat line\(s\), oldest first \(the earlier 2 are not shown: ask with a larger limit, up to 100, or with player\):\n\[[\d:]+\] Bob: 今天挖到钻石了$/)
+    assert.match((await lineCalls(h, 'work', 'recent_chat', { limit: 1 })).content, /^The latest 1 of 3 chat line\(s\), oldest first \(the earlier 2 are not shown: ask with a larger limit, up to 100, or with player\):\n\[[\d:]+\] Bob: Dug up diamonds today$/)
     assert.match((await lineCalls(h, 'work', 'recent_chat', { player: 'Steve' })).content, /^1 chat line\(s\) by Steve, oldest first:/)
   })
 })
@@ -834,7 +834,7 @@ describe('干活线还在干的时候留下的话', () => {
       /\n干活线：还在干，这会儿没有在想——在等它自己开的任务结束。任务一结束（做完、失败或被取消）它自己会被叫醒接着做，不需要提醒。\n {2}它开的任务 t1（withdraw）：在跑，进度 3\/8，已经跑了 1[23] 秒。\n {2}它最近一次送来的（还在干，中途留下的话，\d+ 秒前）：正在从箱子取 8 个铁粉；取到后会放回 3 个\n\n\[谁在跟你说话\] /,
     )
     assert.match(asked.slice(asked.indexOf('[最近发生的事')), /干活线还在干（在等它开的任务结束：t1（withdraw）），这是它中途留下的话：正在从箱子取 8 个铁粉；取到后会放回 3 个/)
-    assert.equal(todo(asked).includes('干活线'), false)
+    assert.equal(todo(asked).includes('The work line'), false)
 
     // 3. The fetch task ends: the work line is woken by itself and goes on (nobody passed on a message), starts the
     //    task that puts them back and leaves another sentence, again background
@@ -855,7 +855,7 @@ describe('干活线还在干的时候留下的话', () => {
     const done = h.talk.lastUserText(4)
     assert.match(todo(done), /干活线停下来了（身体上没有它开的任务，也没有例程在跑），它留下的话：拿了 8 个铁粉，放回 3 个，身上留 5 个。/)
     assert.match(done.slice(done.indexOf('[最近发生的事')), /干活线还在干（在等它开的任务结束：t2（deposit）），这是它中途留下的话：取到了，正在放回 3 个/)
-    assert.match(done, /\n干活线：空闲，没有在想（上一轮（第 \d+ 轮）\d+ 秒前结束）；身体上没有它开的任务，也没有例程在跑。\n/)
+    assert.match(done, /\nWork line: idle, not thinking \(its last turn \(turn \d+\) ended \d+ s ago\); no task of its own is on the body and no routine is running\.\n/)
     // The whole matter: the talk line passed on only one message; the work line had three turns (taking the job,
     // fetched, put back), none of them because it was urged
     assert.deepEqual(relays(h).map((e) => e.relay!.type), ['tell', 'progress', 'progress', 'result'])
@@ -922,7 +922,7 @@ describe('干活线还在干的时候留下的话', () => {
     h.agent.handleEvent(told('再去仓库看一眼', []))
     last.answer(reply('走到了'))
     await h.agent.whenIdle()
-    assert.deepEqual(relays(h).map((e) => [e.relay!.type, e.relay!.waiting ?? null]), [['progress', '它的例程 r1（走过去）在后台跑'], ['progress', '还有 1 件刚到的事等它处理'], ['result', null]])
+    assert.deepEqual(relays(h).map((e) => [e.relay!.type, e.relay!.waiting ?? null]), [['progress', '它的例程 r1（走过去）在后台跑'], ['progress', '1 event that just arrived is waiting for it'], ['result', null]])
     // The talk line woke only once, for the final "it has stopped"
     assert.equal(h.talk.requests.length, 2)
     assert.match(todo(h.talk.lastUserText(1)), /干活线停下来了（身体上没有它开的任务，也没有例程在跑），它留下的话：都办完了/)
@@ -956,11 +956,11 @@ describe('两条线互相叫醒', () => {
     // The owner speaks: back to normal, and the message that didn't wake it is visible in the background
     h.talk.auto = undefined
     h.llm.auto = undefined
-    h.talk.enqueue(reply('好', [{ name: 'tell_worker', input: { text: '去仓库' } }]), reply(''))
-    h.agent.handleEvent(chat('Steve', 'Alu 去仓库'))
+    h.talk.enqueue(reply('OK', [{ name: 'tell_worker', input: { text: 'Go to the storage' } }]), reply(''))
+    h.agent.handleEvent(chat('Steve', 'Alu go to the storage'))
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 7)
-    assert.match(todo(h.llm.lastUserText(6)), /对话线交给你的（这一句是它写的）：去仓库/)
+    assert.match(todo(h.llm.lastUserText(6)), /From the talk line \(it wrote this sentence\): Go to the storage/)
     assert.match(h.llm.lastUserText(6).slice(h.llm.lastUserText(6).indexOf('[最近发生的事')), /对话线交给你的（这一句是它写的）：收到，辛苦了/)
   })
 
@@ -1013,12 +1013,12 @@ describe('对话窗口', () => {
   it('它在游戏里说了话（干活线做完了，它 say 告诉人）以后，最近跟它说过话的人接一句不用再叫名字；只写了字（只在面板上）不算', async (t) => {
     const h = makeAgent({ settings: { conversationWindowSec: 0.25 } })
     t.onTestFinished(h.cleanup)
-    h.talk.enqueue(says('好'), reply(''))
+    h.talk.enqueue(says('OK'), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu 去拿点铁'))
     await h.agent.whenIdle()
     // Past the conversation window: a message without its name doesn't wake it any more
     await sleep(320)
-    h.agent.handleEvent(chat('Steve', '今天天气不错'))
+    h.agent.handleEvent(chat('Steve', 'Nice weather today'))
     await sleep(30)
     assert.equal(h.talk.requests.length, 2)
 
@@ -1026,7 +1026,7 @@ describe('对话窗口', () => {
     h.talk.enqueue(says('铁拿到了，放哪？'), reply(''), reply(''))
     h.agent.handleEvent({ type: 'worker', time: Date.now(), kind: 'result', text: '拿到 3 个铁锭' })
     await h.agent.whenIdle()
-    assert.deepEqual(h.game.said, ['好', '铁拿到了，放哪？'])
+    assert.deepEqual(h.game.said, ['OK', '铁拿到了，放哪？'])
     h.agent.handleEvent(chat('Steve', '放箱子里'))
     await h.agent.whenIdle()
     assert.equal(h.talk.requests.length, 5)
@@ -1054,8 +1054,8 @@ describe('对话窗口', () => {
     let clock = Date.now()
     const h = makeAgent({ settings: { conversationWindowSec: 300 }, now: () => clock })
     t.onTestFinished(h.cleanup)
-    h.talk.enqueue(says('在'), reply(''))
-    h.agent.handleEvent(chat('Steve', 'Alu 在吗', clock))
+    h.talk.enqueue(says('Here'), reply(''))
+    h.agent.handleEvent(chat('Steve', 'Alu are you there', clock))
     await h.agent.whenIdle()
     clock += 7 * 60_000
     h.agent.handleEvent(chat('Steve', '帮我看看箱子', clock))
@@ -1065,7 +1065,7 @@ describe('对话窗口', () => {
     const why = (text: string): string | undefined => h.log.recent(0, 100).find((e) => e.kind === 'chat' && e.text === text)?.detail
     assert.equal(why('帮我看看箱子'), '没有叫醒模型：没提到它的名字，说话的人也不在对话窗口内（窗口 5 分钟；Steve 上次和它说上话是 7 分钟前）。')
     // Someone who hasn't talked with it: only the window is mentioned
-    assert.equal(why('有人吗'), '没有叫醒模型：没提到它的名字，说话的人也不在对话窗口内（窗口 5 分钟）。')
+    assert.equal(why('有人吗'), 'Did not wake the model: its name was not mentioned and the speaker is not within the conversation window (the window is 5 minutes).')
   })
 })
 
@@ -1075,16 +1075,16 @@ describe('主人问“你在干嘛”', () => {
     t.onTestFinished(h.cleanup)
     // When the work line is idle
     h.talk.enqueue(says('闲着呢'), reply(''))
-    h.agent.handleEvent(chat('Steve', 'Alu 你在干嘛'))
+    h.agent.handleEvent(chat('Steve', 'Alu what are you doing'))
     await h.agent.whenIdle()
-    assert.match(h.talk.lastUserText(0), /\[当前状态\]\n[\s\S]*\n干活线：空闲，没有在想（大脑启动以后它还没有做过事）；身体上没有它开的任务，也没有例程在跑。/)
+    assert.match(h.talk.lastUserText(0), /\[Current state\]\n[\s\S]*\nWork line: idle, not thinking \(it has done nothing since the brain started\); no task of its own is on the body and no routine is running\./)
 
     // The work line is busy: it took a job, checked the state once and is thinking about step 2; the body is doing a
     // task
     h.game.handlers['task.list'] = () => ({ active: { id: 't7', type: 'haul', state: 'running', progress: { done: 3, total: 8 } }, queue: [{ id: 't8', type: 'craft', state: 'queued' }], recent: [] })
     const thinking = held()
     h.llm.enqueue(reply('', [{ name: 'get_status' }]), thinking.script)
-    h.agent.handleEvent(told('把圆石搬到箱子里'))
+    h.agent.handleEvent(told('Move the cobblestone into the chest'))
     await waitFor('the worker is thinking about step 2', thinking.started)
     const turn = h.agent.state('work').turn!.id
 
@@ -1092,11 +1092,11 @@ describe('主人问“你在干嘛”', () => {
     h.agent.handleEvent(chat('Steve', 'Alu 现在呢'))
     await waitFor('the talk line answered', () => h.game.said.length === 2)
     // The line that is visible without calling a tool
-    assert.match(h.talk.lastUserText(2), new RegExp(`干活线：在忙。第 ${turn} 轮（\\d+ 秒前开始，起因：对话线交给你的（这一句是它写的）：把圆石搬到箱子里），已经想完 1 步，正在想第 2 步。`))
+    assert.match(h.talk.lastUserText(2), new RegExp(`Work line: busy. Turn ${turn} (started \\d+ s ago, because of: From the talk line (it wrote this sentence): Move the cobblestone into the chest); 1 step thought through, now thinking about step 2.`))
     // The details
     const detail = h.talk.requests[3]!.messages.at(-1)!.content.find((p) => p.type === 'tool_result')!
     const text = detail.type === 'tool_result' ? detail.content : ''
-    assert.match(text, new RegExp(`^Worker: busy\\. Turn ${turn}, started \\d+ s ago; 1 of at most 16 steps done, now thinking about step 2 for \\d+ s\\.\\nWhat started the turn: 对话线交给你的（这一句是它写的）：把圆石搬到箱子里\\nIts last 1 tool call\\(s\\) this turn:\\n- step 1: get_status \\{\\} → Alu: online in overworld`))
+    assert.match(text, new RegExp(`^Worker: busy\\. Turn ${turn}, started \\d+ s ago; 1 of at most 16 steps done, now thinking about step 2 for \\d+ s\\.\\nWhat started the turn: From the talk line (it wrote this sentence): Move the cobblestone into the chest\\nIts last 1 tool call\\(s\\) this turn:\\n- step 1: get_status \\{\\} → Alu: online in overworld`))
     assert.match(text, /\nBody: on task t7 haul \[running\] 3\/8\.\nQueued: t8 craft\.\nRoutine: none\.$/)
     assert.deepEqual(h.game.said, ['闲着呢', '在搬圆石，搬了 3/8'])
     thinking.answer(reply(''))
@@ -1140,7 +1140,7 @@ describe('事件分给哪条线', () => {
     h.agent.handleEvent(taskEnded('t1', 'failed', { error: { code: 'stuck', message: 'no progress' } }))
     await h.agent.whenIdle()
     assert.deepEqual([h.llm.requests.length, h.talk.requests.length], [1, 0])
-    h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
+    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
     await h.agent.whenIdle()
     assert.deepEqual([h.llm.requests.length, h.talk.requests.length], [1, 1])
     assert.equal(/任务 t1/.test(h.talk.lastUserText(0)), false)
@@ -1153,7 +1153,7 @@ describe('事件分给哪条线', () => {
     await h.agent.whenIdle()
     assert.deepEqual([h.llm.requests.length, h.talk.requests.length], [2, 2])
     assert.match(todo(h.talk.lastUserText(1)), /你死了（Zombie）/)
-    assert.match(h.talk.lastUserText(1), /你下线了（Kicked by an operator\.）\n[^\n]*你上线了/)
+    assert.match(h.talk.lastUserText(1), /You went offline \(Kicked by an operator\.\)\n[^\n]*You came online/)
     assert.match(todo(h.llm.lastUserText(1)), /你死了（Zombie）/)
     // Each of these events of the body has just one entry in the log
     assert.equal(h.log.recent(0, 200).filter((e) => e.kind === 'event' && e.text.startsWith('你死了')).length, 1)
@@ -1188,7 +1188,7 @@ describe('两条线各有各的上下文', () => {
     // The talk line's context: what it said itself, the job it handed over and the work line's question are all
     // there; the tools the work line called aren't
     const talkSaw = JSON.stringify(again.talk.requests[talkBefore]!.messages)
-    assert.ok(talkSaw.includes('好，我去拿。') && talkSaw.includes('干活线提问') && !talkSaw.includes('go_to'))
+    assert.ok(talkSaw.includes('好，我去拿。') && talkSaw.includes('The work linequestion') && !talkSaw.includes('go_to'))
     assert.match(again.talk.lastUserText(talkBefore), /它在等你回答（\d+ 秒前问的）：拿到以后放哪？/)
     // The work line's context: its own turn (the task it started, the question it asked) is there; what the talk line
     // said isn't
@@ -1242,7 +1242,7 @@ describe('从只有一条线的老数据升上来', () => {
       startedAt: Date.now() - 3_600_000,
       messages: [
         { role: 'user', content: [{ type: 'text', text: '[需要你处理的事]\nSteve 说：Alu 把土放进箱子' }] },
-        { role: 'assistant', content: [{ type: 'tool_call', id: 'old1', name: 'say', input: { message: '好' } }] },
+        { role: 'assistant', content: [{ type: 'tool_call', id: 'old1', name: 'say', input: { message: 'OK' } }] },
         { role: 'user', content: [{ type: 'tool_result', toolCallId: 'old1', content: 'Said in public chat.' }] },
       ],
     })
@@ -1280,7 +1280,7 @@ describe('有人进服', () => {
     h.agent.handleBridgeEvent({ seq: 1, time, event: 'player.join', data: { player, uuid: `u-${player}`, ...(isBot ? { isBot: true } : {}) } })
   const leave = (h: AgentHarness, player: string, time: number): void => h.agent.handleBridgeEvent({ seq: 1, time, event: 'player.leave', data: { player, uuid: `u-${player}` } })
   /** The "Things that need you" section of the turns for which the talk line was woken. */
-  const woken = (h: AgentHarness): string[] => h.talk.requests.map((_, n) => h.talk.lastUserText(n).split('[最近发生的事')[0]!.split('[当前状态]')[0]!)
+  const woken = (h: AgentHarness): string[] => h.talk.requests.map((_, n) => h.talk.lastUserText(n).split('[最近发生的事')[0]!.split('[Current state]')[0]!)
 
   it('真人进服叫醒对话线一次（事件只写事实：谁进来了、距他上次离开多久、他上次说话是多久以前）；别的 bot 进服、有人离开只作背景；同一个人 10 分钟内再进服只作背景，过了 10 分钟再叫醒', async (t) => {
     const clock = { now: Date.now() }
@@ -1317,7 +1317,7 @@ describe('有人进服', () => {
     const second = h.talk.lastUserText(1)
     assert.match(woken(h)[1]!, /\] Steve 进入了服务器（距他上次离开服务器 30 秒；他上次在聊天里说话是 70 分钟前）\n/)
     // The events in between are visible in the background
-    const background = second.split('[最近发生的事')[1]!.split('[当前状态]')[0]!
+    const background = second.split('[最近发生的事')[1]!.split('[Current state]')[0]!
     assert.match(background, /Robo（另一个 bot） 进入了服务器[\s\S]*Steve 离开了服务器[\s\S]*Steve 进入了服务器/)
     // Someone else joining isn't affected by Steve
     join(h, 'Alex', clock.now + 1000)
@@ -1338,8 +1338,8 @@ describe('有人进服', () => {
     h.away.value = false
     h.agent.handleEvent({ type: 'spawned', time: Date.now() })
     await waitFor('the talk line was woken once the body was online', () => h.talk.requests.length === 1, 700)
-    assert.match(woken(h)[0]!, /\] Steve 进入了服务器\n/)
-    assert.match(h.talk.lastUserText(0), /\] 你上线了/)
+    assert.match(woken(h)[0]!, /\] Steve joined the server\n/)
+    assert.match(h.talk.lastUserText(0), /\] You came online/)
     await h.agent.whenIdle()
 
     // Coming online failed: once the wait is over, wake anyway
@@ -1349,7 +1349,7 @@ describe('有人进服', () => {
     await sleep(700)
     assert.equal(h.talk.requests.length, 1, 'still waiting for the body')
     await waitFor('woken after waiting', () => h.talk.requests.length === 2, 3000)
-    assert.match(woken(h)[1]!, /\] Alex 进入了服务器\n/)
+    assert.match(woken(h)[1]!, /\] Alex joined the server\n/)
     await h.agent.whenIdle()
 
     // Taken offline by the owner by hand: that isn't offline automatically and nobody will bring it online, so wake

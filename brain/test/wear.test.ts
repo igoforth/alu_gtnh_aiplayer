@@ -177,8 +177,8 @@ const RISE = {
   tanks: [{ fluid: 'fuel', name: 'Fuel', amount: 15969, capacity: 16000, slot: 'back', was: 15999 }],
 }
 
-describe('背在身上的东西和玩家的键盘（直升机背包，意见簿 f22）', () => {
-  it('从手里打开直升机背包的界面：两个燃料格写着收身上的柴油单元（不是“放不进东西”），按钮带着它在游戏里的说明；Shift 点柴油单元进去、空单元取回，按 equip 穿上以后说背上穿着什么、罐里多少', async (t) => {
+describe("what is worn on the body, and the player's keyboard (copter pack, feedback entry f22)", () => {
+  it('Opening the copter pack\'s screen from the hand: the two fuel slots say they take the diesel cells carried (not "nothing can be put in"), and the buttons come with their in-game descriptions; Shift-clicking a diesel cell puts it in, the empty cells are taken back, and after pressing equip it says what is worn on the back and how much is in the tank', async (t) => {
     const h = setup(t)
     const opened = await modelCalls(h, 'open_screen', { item: { id: COPTER } })
     assert.equal(opened.isError, false, opened.content)
@@ -194,12 +194,12 @@ describe('背在身上的东西和玩家的键盘（直升机背包，意见簿 
     assert.equal(worn.isError, false, worn.content)
     assert.deepEqual(worn.content.split('\n').slice(0, 2), [
       'Pressed; the screen closed with it. What you wear outside the armor slots now:',
-      '- on your back: "直升机背包" [adventurebackpack:copterPack]; tank: 16000 of 16000 mB 柴油 [fluid fuel]; its data: wearableData.fuelTank.Amount=16000, wearableData.fuelTank.FluidName="fuel", wearableData.inventory=[0 entries], wearableData.status=0, wearableData.tickCounter=0',
+      '- on your back: "直升机背包" [adventurebackpack:copterPack]; tank: 16000 of 16000 mB Fuel [fluid fuel]; its data: wearableData.fuelTank.Amount=16000, wearableData.fuelTank.FluidName="fuel", wearableData.inventory=[0 entries], wearableData.status=0, wearableData.tickCounter=0',
     ])
     assert.deepEqual(h.game.callsOf('screen.press'), [{ bot: 'Alu', key: 'equip' }])
   })
 
-  it('press_key 不给键：列出身体按得了的键；按一下：身体收到键名和 sneak，结果写着穿着的东西的数据哪个值变了、游戏说了什么；打开了界面就是界面的样子；什么都没变时照实说', async (t) => {
+  it("press_key without a key lists the keys the body can press; pressing one: the body gets the key's name and sneak, and the result says which value of the worn item's data changed and what the game said; when a screen opened, what it looks like; when nothing changed, that is said truthfully", async (t) => {
     const h = setup(t)
     const list = await modelCalls(h, 'press_key', {})
     assert.equal(list.content, ['The keys mods add here that you can press (press_key with "key"):', `- ${OPEN} "Open Inventory" (Adventure Backpack)`, `- ${ACTION} "Toggle Actions" (Adventure Backpack)`].join('\n'))
@@ -226,7 +226,7 @@ describe('背在身上的东西和玩家的键盘（直升机背包，意见簿 
     assert.match(screen.content, /- unequip \[button\]: "Unshoulder Copter Pack"/)
   })
 
-  it('press_key 碰到身体拒绝：有任务在跑、没有这个键、身体比键旧，都照实说怎么办', async (t) => {
+  it('press_key is refused by the body: a task is running, there is no such key, or the body is older than the keys; each says truthfully what to do', async (t) => {
     const h = setup(t)
     h.b.state.busy = true
     const busy = await modelCalls(h, 'press_key', { key: ACTION })
@@ -240,7 +240,7 @@ describe('背在身上的东西和玩家的键盘（直升机背包，意见簿 
     assert.deepEqual([old.isError, old.content], [true, 'The body on the game server is older than mod keys: it has no keys to press.'])
   })
 
-  it('hold_keys 开一个 hold 任务：秒换成 tick，只带按着的键，toward、range、y、above 原样给；queue 是排队', async (t) => {
+  it('hold_keys starts a hold task: seconds become ticks, only the keys held are included, and toward, range, y and above are passed on as given; queue means queueing', async (t) => {
     const h = setup(t)
     await modelCalls(h, 'hold_keys', { seconds: 10, jump: true, y: 104 })
     await modelCalls(h, 'hold_keys', { seconds: 2.5, toward: { x: 70, z: -70 }, range: 8, sneak: false, queue: true })
@@ -262,7 +262,7 @@ describe('背在身上的东西和玩家的键盘（直升机背包，意见簿 
     assert.ok(seen.includes('now at (33.48, 68, -9.3): on the ground, moving down 0.18 and 0.01 sideways (x -0.01, z 0) blocks per tick'), seen)
   })
 
-  it('hold 任务结束：干活线被叫醒时看到按了什么、多久、为什么松手，现在在哪、离地多高、怎么在动，路上的几个点，背着的罐用了多少；get_status 在空中时写着离地多高、穿着什么', async (t) => {
+  it('The end of a hold task: when woken the work line sees what was pressed, for how long and why it was let go, where it is now, how high above the ground and how it is moving, some points on the way, and how much of the worn tank was used; get_status in the air gives the height above the ground and what is worn', async (t) => {
     const h = setup(t)
     h.llm.enqueue({ message: { role: 'assistant', content: [] }, stopReason: 'end', usage: { inputTokens: 1, outputTokens: 1 }, model: 'scripted' })
     h.agent.handleEvent(taskEnded('t9', 'done', { type: 'hold', params: { type: 'hold', ticks: 300, jump: true, above: 10 }, result: RISE }))
@@ -273,7 +273,7 @@ describe('背在身上的东西和玩家的键盘（直升机背包，意见簿 
       'now at (63.51, 78.08, -9.29): in the air, 10.08 blocks above the ground, moving up 0.18 blocks per tick',
       'started at (63.51, 68, -9.29); lowest y 68, highest y 78.08',
       'on the way: 0s (63.51, 68, -9.29) 0 up; 0.5s (63.51, 69.8, -9.29) 1.8 up; 1s (63.51, 71.6, -9.29) 3.6 up; 2.8s (63.51, 78.08, -9.29) 10.08 up',
-      'tanks of what you wear: 15969 of 16000 mB 柴油 [fluid fuel] (was 15999)',
+      'tanks of what you wear: 15969 of 16000 mB Fuel [fluid fuel] (was 15999)',
     ]) assert.ok(seen.includes(line), `missing: ${line}\nin: ${seen}`)
     await h.agent.whenIdle()
 
@@ -283,10 +283,10 @@ describe('背在身上的东西和玩家的键盘（直升机背包，意见簿 
     h.b.state.air = { aboveGround: 10.04, motion: { x: 0, y: 0, z: 0 } }
     const status = await modelCalls(h, 'get_status')
     assert.match(status.content, /at block \(100,104,-70\), health 20\/20, food 20, in the air, 10\.04 blocks above the ground, not moving\n/)
-    assert.match(status.content, /\nWorn on your back: "直升机背包" \[adventurebackpack:copterPack\]; tank: 15969 of 16000 mB 柴油 \[fluid fuel\]; its data: .*wearableData\.status=2/)
+    assert.match(status.content, /\nWorn on your back: "直升机背包" \[adventurebackpack:copterPack\]; tank: 15969 of 16000 mB Fuel \[fluid fuel\]; its data: .*wearableData\.status=2/)
   })
 
-  it('一个干活线的一轮里照着手册做下来：打开、灌油、穿上、开机、切悬停、按住跳——每一步打到身体上的就是玩家那几个动作', async (t) => {
+  it('One turn of the work line following the manual: open, fill, put on, start, switch to hover, hold jump; what reaches the body at each step is exactly what a player would do', async (t) => {
     const h = setup(t)
     const steps: [string, unknown][] = [
       ['open_screen', { item: { id: COPTER } }],
@@ -298,7 +298,7 @@ describe('背在身上的东西和玩家的键盘（直升机背包，意见簿 
       ['hold_keys', { seconds: 15, jump: true, above: 10 }],
     ]
     h.llm.enqueue(...steps.map(([name, input], n) => ({ message: { role: 'assistant' as const, content: [{ type: 'tool_call' as const, id: `s${n}`, name, input }] }, stopReason: 'tool_use' as const, usage: { inputTokens: 1, outputTokens: 1 }, model: 'scripted' })), { message: { role: 'assistant', content: [] }, stopReason: 'end', usage: { inputTokens: 1, outputTokens: 1 }, model: 'scripted' })
-    h.agent.handleEvent(told('给直升机背包灌上柴油，穿上，飞到离地十格'))
+    h.agent.handleEvent(told('Fill the copter pack with diesel, put it on, and fly ten blocks off the ground'))
     await h.agent.whenIdle()
     const acts = h.game.calls.filter((c) => ['screen.open', 'screen.click', 'screen.press', 'bot.key', 'task.start'].includes(c.method)).map((c) => [c.method, c.params])
     assert.deepEqual(acts, [
@@ -313,7 +313,7 @@ describe('背在身上的东西和玩家的键盘（直升机背包，意见簿 
     assert.deepEqual([h.b.state.worn, h.b.state.fuel, h.b.state.status], [true, 16000, 2])
   })
 
-  it('模拟身体（npm run mock-bridge、面板开发用的）照协议应答：列键、按键（有任务在跑时 busy、没有的键 bad_request）、背上的直升机背包开关、状态里的 worn 和离地高度、hold 任务', async (t) => {
+  it("The mock body (npm run mock-bridge, used for panel development) answers by the protocol: listing keys, pressing keys (busy while a task runs, bad_request for a key that doesn't exist), the switch of the copter pack on the back, worn and the height above the ground in the status, and hold tasks", async (t) => {
     const bridge = new MockBridge({ bots: ['Alu'] })
     await bridge.start()
     const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: bridge.port }), token: () => bridge.token, clientName: 'brain/test', requestTimeoutMs: 2000, reconnectMinMs: 20, reconnectMaxMs: 100, resume: { load: () => undefined, save: () => {} } })

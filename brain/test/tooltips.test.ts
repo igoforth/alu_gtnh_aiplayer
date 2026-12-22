@@ -136,59 +136,59 @@ function setup(t: { onTestFinished(fn: () => void): void }, opts: { tooltips?: b
   return { packdata, log, find }
 }
 
-describe('物品的提示文字', () => {
-  it('启动时读进来，日志里一行：多少个物品有提示（只剩界面提示的不算）、另有 Shift 版和 Ctrl 版的各多少', (t) => {
+describe('the tooltips of items', () => {
+  it("Read at startup with one line in the log: how many items have a tooltip (those with nothing left but interface hints don't count), and how many have a Shift and a Ctrl version", (t) => {
     const f = setup(t)
     assert.deepEqual(f.log.filter((line) => line.includes('tooltip')), ['Item tooltips: 14 items have them (2 with another version while Shift is held, 1 while Ctrl is held; that is what is left of the 15 lines of the file after dropping the lines that are only interface hints).'])
   })
 
-  it('它不是照现在这份物品表取的：日志里说一声，按 id/meta 照用；没记是照哪一份取的就不说', async (t) => {
+  it("It wasn't taken from the item table of now: the log mentions it and it is used by id/meta as usual; when it doesn't record which one it was taken from, nothing is said", async (t) => {
     const other = setup(t, { sha: 'other' })
     assert.match(other.log.find((line) => line.includes('tooltip'))!, /^Item tooltips: 14 items have them \([^)]*\); they were not taken against the current item table \(itemsSha1 differs\), so they are matched by id\/meta anyway\.$/)
     assert.ok((await other.find({ query: '基础槽位扩展' })).text.includes('      | 作为覆盖板在机器GUI中使用，可容纳9个物品'))
     assert.equal(setup(t, { sha: 'none' }).log.find((line) => line.includes('tooltip'))!.includes('itemsSha1 differs'), false)
   })
 
-  it('这份资料没导出：find_item 照常找物品、不带提示；按提示里的字找时照实说没有这份资料', async (t) => {
+  it("These data weren't exported: find_item finds items as usual without tooltips; searching by words in tooltips says truthfully that the data isn't there", async (t) => {
     const f = setup(t, { tooltips: false })
     assert.deepEqual(f.log.filter((line) => line.includes('tooltip')), [])
-    assert.equal((await f.find({ query: '基础卷板机' })).text, '"基础卷板机" matches 1 item(s), most alike first.\n- 基础卷板机 [gregtech:gt.blockmachines/221]')
+    assert.equal((await f.find({ query: '基础卷板机' })).text, '"基础卷板机" matches 1 item(s), most alike first.\n- Basic Bending Machine [gregtech:gt.blockmachines/221] (基础卷板机)')
     const res = await f.find({ tip: '覆盖板' })
     assert.deepEqual([res.isError, res.text], [true, 'This brain has no tooltips of the items: its packdata has none. "query" searches names.'])
   })
 
-  it('找到的物品不多（不超过五个）：每个下面带着它的提示，原样的行；末尾说一句这些字是谁、对着什么看到的；没有提示的物品照常列', async (t) => {
+  it('Few items found (at most five): each has its tooltip below it, the lines as they are; the end says once who saw these words and on what; items without a tooltip are listed as usual', async (t) => {
     const f = setup(t)
     const res = await f.find({ query: '基础' })
     assert.equal(
       res.text,
       [
         '"基础" matches 2 item(s), most alike first.',
-        '- 基础卷板机 [gregtech:gt.blockmachines/221]',
+        '- Basic Bending Machine [gregtech:gt.blockmachines/221] (基础卷板机)',
         '    tooltip:',
         '      | 嘘,他是坏的!我们要本德! ! !',
         '      | 机器类型: 卷板机',
         '      | 电压输入：32 (LV)',
         '      | 容量：2,048 EU',
-        '- 基础槽位扩展 [gregtech:gt.metaitem.01/32380]',
+        '- Basic Item Holder [gregtech:gt.metaitem.01/32380] (基础槽位扩展)',
         '    tooltip:',
         '      | 作为覆盖板在机器GUI中使用，可容纳9个物品',
         FACT,
       ].join('\n'),
     )
     // An item without a tooltip: an ordinary line, and without that sentence
-    assert.equal((await f.find({ query: '石头' })).text, '"石头" matches 1 item(s), most alike first.\n- 石头 [minecraft:stone]')
+    assert.equal((await f.find({ query: '石头' })).text, '"石头" matches 1 item(s), most alike first.\n- Stone [minecraft:stone] (石头)')
     // The same in both lines
     assert.equal((await f.find({ query: '基础' }, 'talk')).text, res.text)
   })
 
-  it('三个画面分开给、各标明是哪个：不按键的、按住 Shift 换成的、按住 Ctrl 换成的；不按键时没有字的只给按键的那一版', async (t) => {
+  it('The three versions are given separately, each marked: without a key, the one Shift changes it to, and the one Ctrl changes it to; when there is nothing without a key, only the version with the key is given', async (t) => {
     const f = setup(t)
     assert.equal(
       (await f.find({ query: '铁杖端' })).text,
       [
         '"铁杖端" matches 1 item(s), most alike first.',
-        '- 铁杖端 [Thaumcraft:WandCap]',
+        '- Iron Wand Cap [Thaumcraft:WandCap] (铁杖端)',
         '    tooltip:',
         '      | 按住CTRL以显示神秘时代法杖信息',
         '    tooltip while Ctrl is held (it replaces the lines above):',
@@ -199,19 +199,19 @@ describe('物品的提示文字', () => {
     )
     assert.equal(
       (await f.find({ query: '冷却单元' })).text,
-      ['"冷却单元" matches 1 item(s), most alike first.', '- 冷却单元 [IC2:itemCellEmpty/1]', '    tooltip while Shift is held (it replaces the lines above):', '      | 容器大小：1,000 L = 6 * 144 L + 136 L', '      | 冷却剂', FACT].join('\n'),
+      ['"冷却单元" matches 1 item(s), most alike first.', '- Coolant Cell [IC2:itemCellEmpty/1] (冷却单元)', '    tooltip while Shift is held (it replaces the lines above):', '      | 容器大小：1,000 L = 6 * 144 L + 136 L', '      | 冷却剂', FACT].join('\n'),
     )
   })
 
-  it('只是界面提示、不是这件物品的信息的行不给：“长按 [G] 打开指南”、Spice of Life 对新号说的两行、Ztones 的滚轮提示；去掉以后什么都不剩的物品算没有提示', async (t) => {
+  it('Lines that are only interface hints and not about the item aren\'t given: "hold [G] to open the guide", the two lines Spice of Life shows new players, and Ztones\' scroll wheel hint; an item with nothing left after that counts as having no tooltip', async (t) => {
     const f = setup(t)
     // Food: hunger and saturation stay, and those two lines with the empty line before them are gone
     const apple = await f.find({ query: '苹果' })
-    assert.equal(apple.text, ['"苹果" matches 1 item(s), most alike first.', '- 苹果 [minecraft:apple]', '    tooltip:', '      | 饥饿值：2', '      | 饱和度：0.3', FACT].join('\n'))
+    assert.equal(apple.text, ['"苹果" matches 1 item(s), most alike first.', '- Apple [minecraft:apple] (苹果)', '    tooltip:', '      | 饥饿值：2', '      | 饱和度：0.3', FACT].join('\n'))
     assert.deepEqual(apple.data.items[0].tooltip, { tip: ['饥饿值：2', '饱和度：0.3'] })
     // A block with only a hint about the mouse wheel: no tooltip
     const aurora = await f.find({ query: '极光方块' })
-    assert.equal(aurora.text, '"极光方块" matches 1 item(s), most alike first.\n- 极光方块 [Ztones:tile.auroraBlock]')
+    assert.equal(aurora.text, '"极光方块" matches 1 item(s), most alike first.\n- Aurora Block [Ztones:tile.auroraBlock] (极光方块)')
     assert.equal('tooltip' in aurora.data.items[0], false)
     // Multiblock controller: "长按 [G] 打开指南" (hold [G] for the guide) is in neither version; indentation and separators
     // are unchanged
@@ -222,11 +222,11 @@ describe('物品的提示文字', () => {
     assert.ok(separator.text.endsWith(`\n      | ---\n      | 使用多方块机器全息投影仪来查看或建造整体结构！\n${FACT}`))
   })
 
-  it('只有一个物品时提示全给；有几个物品时每个画面最多给十二行，写明还有几行、怎么看全；query 写成 id/meta 就是那一个物品', async (t) => {
+  it('With a single item the whole tooltip is given; with several, at most twelve lines per version, saying how many lines are left and how to see all; a query written as id/meta is that one item', async (t) => {
     const f = setup(t)
     // Searching for "机" (machine): three machines
     const two = await f.find({ query: '机' })
-    assert.deepEqual(two.data.items.map((i: any) => i.name), ['基础卷板机', '高级卷板机', '大型蒸汽离心机'])
+    assert.deepEqual(two.data.items.map((i: any) => i.name), ['Basic Bending Machine', 'Advanced Bending Machine', 'Steam Separator'])
     // The version while Shift is held has fifteen lines without the GUI hints: twelve are given, three are left
     assert.ok(two.text.includes('      |    3 青铜燃烧室\n      | … 3 more line(s): find_item {query: "gregtech:gt.blockmachines/31080"} gives all of it\n'), two.text)
     assert.equal(two.text.includes('使用多方块机器全息投影仪'), false)
@@ -234,30 +234,30 @@ describe('物品的提示文字', () => {
     assert.equal(two.data.items[2].tooltip.shift.length, 15)
     // Asking the way it said: just this one item, everything given
     const one = await f.find({ query: 'gregtech:gt.blockmachines/31080' })
-    assert.deepEqual([one.data.total, one.data.items.map((i: any) => i.name)], [1, ['大型蒸汽离心机']])
+    assert.deepEqual([one.data.total, one.data.items.map((i: any) => i.name)], [1, ['Steam Separator']])
     assert.ok(one.text.includes('      | 使用多方块机器全息投影仪来查看或建造整体结构！'))
     assert.equal(one.text.includes('more line(s)'), false)
     // Even when it is the beginning of another item's id/meta it is only itself: 221 doesn't bring 2210 along
-    assert.deepEqual((await f.find({ query: 'gregtech:gt.blockmachines/221' })).data.items.map((i: any) => i.name), ['基础卷板机'])
+    assert.deepEqual((await f.find({ query: 'gregtech:gt.blockmachines/221' })).data.items.map((i: any) => i.name), ['Basic Bending Machine'])
     // What isn't any item's id/meta (here the beginning of three metas) is still searched for as a word
     assert.deepEqual((await f.find({ query: 'gregtech:gt.blockframes/1' })).data.items.map((i: any) => i.meta), [10, 18, 19])
     // An item with meta 0 is written without "/0" elsewhere; written in full it is recognized too
-    assert.deepEqual((await f.find({ query: 'minecraft:apple/0' })).data.items.map((i: any) => i.name), ['苹果'])
+    assert.deepEqual((await f.find({ query: 'minecraft:apple/0' })).data.items.map((i: any) => i.name), ['Apple'])
   })
 
-  it('找到的物品多（超过五个）：不逐个带提示，结尾说物品少的时候才带、怎么看某一个的；程序里每个物品的提示照样是全的', async (t) => {
+  it("Many items found (more than five): they don't come with tooltips, and the end says that tooltips come only with few items and how to see one; in a program every item's tooltip is complete as before", async (t) => {
     const f = setup(t)
     const res = await f.find({ query: '框架' })
     assert.equal(
       res.text,
       [
         '"框架" matches 6 item(s), most alike first.',
-        '- 锂框架 [gregtech:gt.blockframes/6]',
-        '- 铍框架 [gregtech:gt.blockframes/8]',
-        '- 碳框架 [gregtech:gt.blockframes/10]',
-        '- 镁框架 [gregtech:gt.blockframes/18]',
-        '- 铝框架 [gregtech:gt.blockframes/19]',
-        '- 生硅框架 [gregtech:gt.blockframes/20]',
+        '- Frame Box [gregtech:gt.blockframes/6] (锂框架)',
+        '- Frame Box [gregtech:gt.blockframes/8] (铍框架)',
+        '- Frame Box [gregtech:gt.blockframes/10] (碳框架)',
+        '- Frame Box [gregtech:gt.blockframes/18] (镁框架)',
+        '- Frame Box [gregtech:gt.blockframes/19] (铝框架)',
+        '- Frame Box [gregtech:gt.blockframes/20] (生硅框架)',
         'Tooltips (what a player reads hovering over an item) are given when 5 or fewer items are listed: find_item {query: "<id/meta>"} is that one item.',
       ].join('\n'),
     )
@@ -265,7 +265,7 @@ describe('物品的提示文字', () => {
     assert.deepEqual([res.data.total, res.data.page, res.data.pages], [6, 1, 1])
   })
 
-  it('按提示里的字找物品（tip）：和按名字找分开——名字里没有“覆盖板”的东西也找得到，名字搜不会被提示里的字带出一堆；多的时候每条给对上的那一行', async (t) => {
+  it('Finding items by words in the tooltip (tip) is separate from finding by name: things without "覆盖板" in their name are found too, and searching by name doesn\'t bring up a pile through tooltips; when there are many, each comes with the line that matched', async (t) => {
     const f = setup(t)
     // No name has "覆盖板" (cover) in it: not found by name
     assert.match((await f.find({ query: '覆盖板' })).text, /^No item or fluid matches "覆盖板"\./)
@@ -276,27 +276,27 @@ describe('物品的提示文字', () => {
       byTip.text,
       [
         '"覆盖板" in its tooltip matches 8 item(s).',
-        '- 基础槽位扩展 [gregtech:gt.metaitem.01/32380]: tooltip has: "作为覆盖板在机器GUI中使用，可容纳9个物品"',
-        '- 优质槽位扩展 [gregtech:gt.metaitem.01/32381]: tooltip has: "作为覆盖板在机器GUI中使用，可容纳12个物品"',
-        ...FRAMES.map(([meta, name]) => `- ${name}框架 [gregtech:gt.blockframes/${meta}]: tooltip has: "只是一个能安装覆盖板的方块"`),
+        '- Basic Item Holder [gregtech:gt.metaitem.01/32380]: tooltip has: "作为覆盖板在机器GUI中使用，可容纳9个物品"',
+        '- Good Item Holder [gregtech:gt.metaitem.01/32381]: tooltip has: "作为覆盖板在机器GUI中使用，可容纳12个物品"',
+        ...FRAMES.map(([meta, name]) => `- Frame Box [gregtech:gt.blockframes/${meta}] (${name}框架): tooltip has: "只是一个能安装覆盖板的方块"`),
         'Tooltips (what a player reads hovering over an item) are given when 5 or fewer items are listed: find_item {query: "<id/meta>"} is that one item.',
       ].join('\n'),
     )
     // Several words all have to be in the same item's tooltip; the version shown only while a key is held is searched
     // as well, saying which version it is
-    assert.deepEqual((await f.find({ tip: '覆盖板 12个' })).data.items.map((i: any) => i.name), ['优质槽位扩展'])
+    assert.deepEqual((await f.find({ tip: '覆盖板 12个' })).data.items.map((i: any) => i.name), ['Good Item Holder'])
     const held = await f.find({ tip: '青铜燃烧室', limit: 1, page: 1 })
-    assert.equal(held.data.items[0].name, '大型蒸汽离心机')
+    assert.equal(held.data.items[0].name, 'Steam Separator')
     // With both name and tooltip given both have to match, and with few items left the whole tooltip is included
     const both = await f.find({ query: '槽位', tip: '覆盖板' })
     assert.equal(
       both.text,
       [
         '"覆盖板" in its tooltip and "槽位" in its name matches 2 item(s), most alike first.',
-        '- 基础槽位扩展 [gregtech:gt.metaitem.01/32380]',
+        '- Basic Item Holder [gregtech:gt.metaitem.01/32380] (基础槽位扩展)',
         '    tooltip:',
         '      | 作为覆盖板在机器GUI中使用，可容纳9个物品',
-        '- 优质槽位扩展 [gregtech:gt.metaitem.01/32381]',
+        '- Good Item Holder [gregtech:gt.metaitem.01/32381] (优质槽位扩展)',
         '    tooltip:',
         '      | 作为覆盖板在机器GUI中使用，可容纳12个物品',
         FACT,
@@ -307,11 +307,11 @@ describe('物品的提示文字', () => {
     assert.equal((await f.find({ query: '石头', tip: '覆盖板' })).text, 'No item has "覆盖板" in its tooltip and "石头" in its name (every word must be there; a tooltip is the text a player reads hovering over the item, in Chinese here). 8 item(s) have "覆盖板" in their tooltip under any name.')
   })
 
-  it('按提示找到很多、对上的那一行在按住键的那一版里：写明是哪一版', async (t) => {
+  it('Many found by tooltip, with the matching line in the version shown while a key is held: it says which version', async (t) => {
     const f = setup(t)
     // More than five results: six frames plus a centrifuge, all of which have "方块" (block)
     const res = await f.find({ tip: '方块' })
     assert.equal(res.data.total, 7)
-    assert.ok(res.text.includes('- 大型蒸汽离心机 [gregtech:gt.blockmachines/31080]: tooltip while Shift is held has: "1 蒸汽仓: 任意机械方块"'), res.text)
+    assert.ok(res.text.includes('- Steam Separator [gregtech:gt.blockmachines/31080]: tooltip while Shift is held has: "1 蒸汽仓: 任意机械方块"'), res.text)
   })
 })

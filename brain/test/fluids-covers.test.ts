@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
+import { setFallbackLanguage } from '../src/i18n/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { makeAgent, modelCalls } from './agent-harness.ts'
@@ -164,17 +165,17 @@ async function program(h: AgentHarness, code: string): Promise<any> {
 
 const COVER_NOTE =
   'What a cover holds is not in the block\'s own slots: it is behind the cover\'s own screen, opened by sneaking and right-clicking that face. deposit_items / withdraw_items reach it with container {x, y, z, side, sneak: true}; open_screen with "at", "side" and sneak: true shows it.'
-const WEST = 'cover on its west face: 基础槽位扩展 [gregtech:gt.metaitem.01/32380], 1/9 slots used: 1× gregtech:gt.metaitem.01/32322 "模具（环）"'
-const SOUTH = 'cover on its south face: 基础槽位扩展 [gregtech:gt.metaitem.01/32380], 0/9 slots used: empty'
+const WEST = 'cover on its west face: Basic Item Holder [gregtech:gt.metaitem.01/32380], 1/9 slots used: 1× gregtech:gt.metaitem.01/32322 "Mold (Ring)"'
+const SOUTH = 'cover on its south face: Basic Item Holder [gregtech:gt.metaitem.01/32380], 0/9 slots used: empty'
 
-describe('覆盖板里的东西', () => {
-  it('找模具：它在一台机器某个面的覆盖板里——find_in_storage 写明是哪台机器、哪个面、哪块覆盖板，和取它用的容器写法；照那个写法去取，身体收到的容器带着面和“蹲着”', async (t) => {
+describe('what is inside covers', () => {
+  it('Finding a mold that is in a cover on some face of a machine: find_in_storage says which machine, which face and which cover, and how to write the container to take it from; taken that way, the container the body gets has the face and "sneaking"', async (t) => {
     const h = setup(t)
     const found = await modelCalls(h, 'find_in_storage', { items: [{ id: GT, meta: 32322 }], radius: 32 })
     assert.deepEqual(found.content.split('\n'), [
       'Looked into 7 container(s) within 32 blocks of you. withdraw_items takes things out (container = the position, items = the exact id/meta).',
-      '- gregtech:gt.metaitem.01/32322 "模具（环）": 1 in total',
-      '  - (-525,70,41) 基础流体固化器, in the cover "基础槽位扩展" on its west face: 1 — container {x: -525, y: 70, z: 41, side: "west", sneak: true}',
+      '- gregtech:gt.metaitem.01/32322 "Mold (Ring)": 1 in total',
+      '  - (-525,70,41) Basic Fluid Solidifier, in the cover "Basic Item Holder" on its west face: 1 — container {x: -525, y: 70, z: 41, side: "west", sneak: true}',
       'A place "in the cover … on its … face" is not the block\'s own slots: the cover has a screen of its own, opened by sneaking and right-clicking that face. withdraw_items / deposit_items take the container written after it.',
     ])
     // Fetch it as written, then put it back: container reaches the body unchanged with side and sneak
@@ -188,7 +189,7 @@ describe('覆盖板里的东西', () => {
     assert.equal((await modelCalls(h, 'withdraw_items', { container: { ...SOLIDIFIER, side: 'left' }, items: [{ id: GT }] })).content, 'Invalid arguments for withdraw_items: container.side must be one of: down, up, north, south, west, east')
   })
 
-  it('不带范围找（看整个基地）时：同一台机器自己的格子和它各个面的覆盖板是不同的存放点，四个方向重叠查到的同一处只算一次', async (t) => {
+  it("Without a range (looking over the whole base): a machine's own slots and the covers on its faces are different places, and the same place found in all four overlapping directions counts only once", async (t) => {
     const h = setup(t)
     h.game.handlers['world.stock'] = () => ({
       containersLookedInto: 3,
@@ -202,7 +203,7 @@ describe('覆盖板里的东西', () => {
     assert.deepEqual(places, [['cover', 'west', 1, 'Basic Item Holder'], ['cover', 'south', 1, 'Basic Item Holder'], ['machine', null, 1, null]])
   })
 
-  it('开覆盖板自己的界面：open_screen 带着点哪个面、哪一点、蹲不蹲交给身体；没说是哪个方块时如实说', async (t) => {
+  it("Opening a cover's own screen: open_screen passes on which face, which point and whether to sneak to the body; when the block isn't given it says so", async (t) => {
     const h = setup(t)
     const opened = await modelCalls(h, 'open_screen', { at: SOLIDIFIER, side: 'west', sneak: true })
     assert.match(opened.content, /^Screen "Basic Item Holder"/)
@@ -215,31 +216,31 @@ describe('覆盖板里的东西', () => {
     assert.deepEqual([lost.isError, lost.content], [true, '"side" and "hit" say how to click a block: give the block as "at".'])
   })
 
-  it('看一台机器、看一片容器、看附近的机器：各个面的覆盖板和里面的东西都照实列出来，并写明怎么够得着；仓库总表把覆盖板里的东西算进去', async (t) => {
+  it('Looking at a machine, at a stretch of containers and at the machines nearby: the covers on each face and what is in them are all listed, with how to reach them; the stock table counts what is in covers', async (t) => {
     const h = setup(t)
     assert.deepEqual((await modelCalls(h, 'inspect_block', SOLIDIFIER)).content.split('\n'), [
-      '(-525,70,41): gregtech:gt.blockmachines "基础流体固化器" [solid, tileEntity, inventory] hardness 2',
-      'tank: 144 of 16000 mB 熔融钢 [fluid molten.steel]',
+      '(-525,70,41): gregtech:gt.blockmachines "Basic Fluid Solidifier" [solid, tileEntity, inventory] hardness 2',
+      'tank: 144 of 16000 mB Molten Steel [fluid molten.steel]',
       WEST,
       SOUTH,
       COVER_NOTE,
     ])
     assert.deepEqual((await modelCalls(h, 'list_containers', { at: SOLIDIFIER, radius: 4 })).content.split('\n'), [
       'Within 4 blocks of (-525,70,41): 2 container(s).',
-      '- (-525,70,41) 基础流体固化器 [gregtech:gt.blockmachines] [machine] 0/2 slots used (tank: 144 of 16000 mB 熔融钢 [fluid molten.steel]): empty',
+      '- (-525,70,41) Basic Fluid Solidifier [gregtech:gt.blockmachines] [machine] 0/2 slots used (tank: 144 of 16000 mB Molten Steel [fluid molten.steel]): empty',
       `  ${WEST}`,
       `  ${SOUTH}`,
       // Chlorine isn't in the recipe book: it has no display name, so the body's is used
-      '- (-524,69,48) 超级缸 I [gregtech:gt.blockmachines] [machine] 0/2 slots used (tank: 67000 of 4000000 mB Chlorine [fluid chlorine]): empty',
+      '- (-524,69,48) Super Tank I [gregtech:gt.blockmachines] [machine] 0/2 slots used (tank: 67000 of 4000000 mB Chlorine [fluid chlorine]): empty',
       COVER_NOTE,
     ])
     const machines = (await modelCalls(h, 'find_machines', { radius: 32 })).content.split('\n')
     assert.deepEqual(machines.slice(1, 6), [
-      '- (-525,70,41) "基础流体固化器": runs "流体固化器" recipes, tier LV, 1 input slot(s), has power (4000 EU stored), idle, 3 blocks away',
-      '    tank: 144 of 16000 mB 熔融钢 [fluid molten.steel]',
+      '- (-525,70,41) "Basic Fluid Solidifier": runs "流体固化器" recipes, tier LV, 1 input slot(s), has power (4000 EU stored), idle, 3 blocks away',
+      '    tank: 144 of 16000 mB Molten Steel [fluid molten.steel]',
       `    ${WEST}`,
       `    ${SOUTH}`,
-      '- (-527,70,41) "基础流体提取机": runs "流体提取机" recipes, tier LV, 1 input slot(s), has power (4000 EU stored), idle, 5 blocks away',
+      '- (-527,70,41) "Basic Fluid Extractor": runs "流体提取机" recipes, tier LV, 1 input slot(s), has power (4000 EU stored), idle, 5 blocks away',
     ])
     assert.equal(machines[6], '    tank: empty (holds up to 16000 mB)')
     assert.equal(machines.at(-1), COVER_NOTE)
@@ -248,14 +249,16 @@ describe('覆盖板里的东西', () => {
     const stock = await program(h, `const r = await tool('list_stock', { at: ${JSON.stringify(SOLIDIFIER)}, radius: 4 }); return { text: r.text.split('\\n'), places: r.data.items[0].places }`)
     assert.deepEqual(stock.text, [
       'Looked into 0 chest(s) and drawer(s) and 2 cover(s) that hold items within 4 blocks of (-525,70,41) (the own slots of 2 machine(s) and drawer controller(s) not counted): 1 kind(s) of item. A place marked "cover <side>" is a cover on that face of the block there: withdraw_items with container {x, y, z, side, sneak: true}. 1 item(s), most first:',
-      '- 1× 模具（环） [gregtech:gt.metaitem.01/32322]: (-525,70,41) cover west 1',
+      '- 1× Mold (Ring) [gregtech:gt.metaitem.01/32322]: (-525,70,41) cover west 1',
     ])
     assert.deepEqual(stock.places, [{ ...SOLIDIFIER, kind: 'cover', side: 'west', count: 1 }])
   })
 })
 
-describe('流体', () => {
-  it('机器状态里的流体叫游戏里的中文名（石油、含硫轻燃油），程序拿到的数据里英文原名留着；罐、覆盖板在数据里是全的', async (t) => {
+describe('fluids', () => {
+  it("In Chinese, fluids in a machine's status have the Chinese name from the game (石油, 含硫轻燃油), and the data a program gets keeps the English original; tanks and covers are complete in the data", async (t) => {
+    setFallbackLanguage('zho')
+    t.onTestFinished(() => setFallbackLanguage('eng'))
     const h = setup(t)
     const tower = (await modelCalls(h, 'find_machines', { radius: 32 })).content.split('\n').slice(7, 12)
     assert.deepEqual(tower, [
@@ -277,72 +280,72 @@ describe('流体', () => {
     })
   })
 
-  it('找得到流体：用中文名、英文名、内部名都行，写明它是流体、怎么拿它去查配方；NEI 的“流体展示”物品说清它是哪种流体的图；记错一个字时给出相近的名字', async (t) => {
+  it('Fluids can be found by Chinese name, English name or internal name; it says that it is a fluid and how to look up recipes with it; NEI\'s "fluid display" item says which fluid it pictures; with one character wrong it gives similar names', async (t) => {
     const h = setup(t)
     const HOW = 'A fluid is not an item: find_recipes (how it is made) and the library function find_uses (what takes it) are asked with "fluid" instead of "id": its name, or the internal name in the brackets.'
     assert.deepEqual((await modelCalls(h, 'find_item', { query: '含硫轻燃油' })).content.split('\n'), [
       '"含硫轻燃油" matches 1 item(s), most alike first.',
-      '- 含硫轻燃油 [NotEnoughItems:neiFluidDisplay/137]: not an item you can hold — NEI\'s picture of the fluid 含硫轻燃油 [fluid liquid_sufluriclight_fuel]',
+      "- Sulfuric Light Fuel [NotEnoughItems:neiFluidDisplay/137] (含硫轻燃油): not an item you can hold — NEI's picture of the fluid Sulfuric Light Fuel [fluid liquid_sufluriclight_fuel]",
       'Fluids matching "含硫轻燃油" (1):',
-      '- 含硫轻燃油 [fluid liquid_sufluriclight_fuel] (Sulfuric Light Fuel): 3 recipe(s) make it; used in 0',
+      '- Sulfuric Light Fuel [fluid liquid_sufluriclight_fuel] (含硫轻燃油): 3 recipe(s) make it; used in 0',
       HOW,
     ])
     // English name, internal name
     for (const query of ['sulfuric light fuel', 'liquid_sufluriclight_fuel']) {
-      assert.match((await modelCalls(h, 'find_item', { query })).content, /\n- 含硫轻燃油 \[fluid liquid_sufluriclight_fuel\] \(Sulfuric Light Fuel\): 3 recipe\(s\) make it; used in 0\n/)
+      assert.match((await modelCalls(h, 'find_item', { query })).content, /\n- Sulfuric Light Fuel \[fluid liquid_sufluriclight_fuel\] \(含硫轻燃油\): 3 recipe\(s\) make it; used in 0\n/)
     }
     // Both fluids of the same name are listed, each with how many recipes it has
     const steel = (await modelCalls(h, 'find_item', { query: '熔融钢' })).content.split('\n')
     assert.deepEqual(steel.slice(2, 5), [
       'Fluids matching "熔融钢" (2):',
-      '- 熔融钢 [fluid molten.steel] (Molten Steel): 1 recipe(s) make it; used in 1',
-      '- 熔融钢 [fluid steel.molten] (Molten Steel): 0 recipe(s) make it; used in 1',
+      '- Molten Steel [fluid molten.steel] (熔融钢): 1 recipe(s) make it; used in 1',
+      '- Molten Steel [fluid steel.molten] (熔融钢): 0 recipe(s) make it; used in 1',
     ])
     // The owner's case: remembered as "含硫轻燃料" (one character off)
     assert.equal(
       (await modelCalls(h, 'find_item', { query: '含硫轻燃料' })).content,
-      'No item or fluid matches "含硫轻燃料". Names one or two characters away: 含硫轻燃油 [NotEnoughItems:neiFluidDisplay/137], 含硫轻燃油 [fluid liquid_sufluriclight_fuel]. Try fewer or other words: part of the Chinese name, of the English name, of the id, or an ore-dictionary name such as plateSteel.',
+      'No item or fluid matches "含硫轻燃料". Names one or two characters away: Sulfuric Light Fuel [NotEnoughItems:neiFluidDisplay/137], Sulfuric Light Fuel [fluid liquid_sufluriclight_fuel]. Try fewer or other words: part of the Chinese name, of the English name, of the id, or an ore-dictionary name such as plateSteel.',
     )
   })
 
-  it('按流体查做法：熔融钢怎么来——哪种机器、吃什么、附近那台机器的罐里现在有多少；同名的两种流体让它挑；拿 NEI 的流体展示物品来问，答的是那种流体；别的 mod 把流体画成物品的配方也算上', async (t) => {
+  it("Looking up recipes by fluid: how molten steel is made: which machine, what it takes, and how much is in the tank of the machine nearby now; of two fluids with the same name it has to choose; asked with NEI's fluid display item, the answer is about that fluid; recipes in which another mod draws the fluid as an item count too", async (t) => {
     const h = setup(t)
     const made = (await modelCalls(h, 'find_recipes', { fluid: 'molten.steel' })).content.split('\n')
     assert.deepEqual(made.slice(0, 3), [
-      "熔融钢 [fluid molten.steel] can be made 1 way(s), 1 recipe(s) in all. Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:",
-      '1. 流体提取机 — 1 recipe(s); CAN RUN NOW on 基础流体提取机 at (-527,70,41) LV',
-      '   #0: 1× 钢板 [gregtech:gt.metaitem.01/17305] → 144 mB 熔融钢 — LV (30 EU/t), 1.2 s',
+      "Molten Steel [fluid molten.steel] can be made 1 way(s), 1 recipe(s) in all. Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:",
+      '1. 流体提取机 — 1 recipe(s); CAN RUN NOW on Basic Fluid Extractor at (-527,70,41) LV',
+      '   #0: 1× Steel Plate [gregtech:gt.metaitem.01/17305] → 144 mB Molten Steel — LV (30 EU/t), 1.2 s',
     ])
     // The name matches two fluids: both are listed with how many recipes each has, to choose from
     const both = await modelCalls(h, 'find_recipes', { fluid: '熔融钢' })
-    assert.deepEqual([both.isError, both.content], [true, '2 fluids are named "熔融钢": 熔融钢 [fluid molten.steel] (1 recipe(s) make it, 1 use it); 熔融钢 [fluid steel.molten] (0 recipe(s) make it, 1 use it). Give the internal name in the brackets as "fluid".'])
+    assert.deepEqual([both.isError, both.content], [true, '2 fluids are named "熔融钢": Molten Steel [fluid molten.steel] (1 recipe(s) make it, 1 use it); Molten Steel [fluid steel.molten] (0 recipe(s) make it, 1 use it). Give the internal name in the brackets as "fluid".'])
     // Asked with the id of the fluid display item (which is what searching the English name finds): the answer is
     // about that fluid
     const light = (await modelCalls(h, 'find_recipes', { id: NEI, meta: 137 })).content.split('\n')
-    assert.equal(light[0], "含硫轻燃油 [fluid liquid_sufluriclight_fuel] can be made 1 way(s), 3 recipe(s) in all. (含硫轻燃油 [NotEnoughItems:neiFluidDisplay/137] is NEI's picture of this fluid, not an item you can hold: this is about the fluid itself.) Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:")
+    assert.equal(light[0], "Sulfuric Light Fuel [fluid liquid_sufluriclight_fuel] can be made 1 way(s), 3 recipe(s) in all. (Sulfuric Light Fuel [NotEnoughItems:neiFluidDisplay/137] is NEI's picture of this fluid, not an item you can hold: this is about the fluid itself.) Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:")
     // Oil: GregTech's pages have no recipe that makes it, and another mod's page draws it as an item; it is found all
     // the same
     const oil = (await modelCalls(h, 'find_recipes', { fluid: '石油' })).content.split('\n')
-    assert.match(oil[0]!, /^石油 \[fluid oil\] can be made 1 way\(s\), 1 recipe\(s\) in all\./)
+    assert.match(oil[0]!, /^Oil \[fluid oil\] can be made 1 way\(s\), 1 recipe\(s\) in all\./)
     assert.match(oil[1]!, /^1\. 抽油机 — 1 recipe\(s\); /)
     // A fluid that doesn't exist; both given
     assert.equal((await modelCalls(h, 'find_recipes', { fluid: '岩浆' })).content, 'No fluid matches "岩浆". A fluid is asked for by its Chinese or English name or its internal name; find_item finds fluids too.')
     assert.equal((await modelCalls(h, 'find_recipes', { id: GT, fluid: 'oil' })).content, 'Give exactly one of "id" (an item) or "fluid" (a fluid: its name, or its internal name such as molten.steel).')
   })
 
-  it('配方要的流体不再是“看不到”：固化器的罐里现在有多少熔融钢、一轮要多少，照实写；照配方开工时也说罐里有多少；身体没报罐的才说没报', async (t) => {
+  it('The fluid a recipe needs is no longer "can\'t be seen": how much molten steel is in the solidifier\'s tank now and how much a round takes is written truthfully; starting work by the recipe says how much is in the tank too; only when the body reported no tank does it say that none was reported', async (t) => {
     const h = setup(t)
     const ring = (await modelCalls(h, 'find_recipes', { id: GT, meta: 28305 })).content.split('\n')
     assert.deepEqual(ring.slice(1, 3), [
-      '1. 流体固化器 — 1 recipe(s); CAN RUN NOW on 基础流体固化器 at (-525,70,41) LV',
-      '   #1: 36 mB 熔融钢 (fluid); needs 模具（环） [gregtech:gt.metaitem.01/32322] (stays in the machine, not used up) → 1× 钢环 — LV (30 EU/t), 5 s [the tanks of the 基础流体固化器 at (-525,70,41) now hold 144 mB 熔融钢 (one round takes 36)]',
+      '1. 流体固化器 — 1 recipe(s); CAN RUN NOW on Basic Fluid Solidifier at (-525,70,41) LV',
+      '   #1: 36 mB Molten Steel (fluid); needs Mold (Ring) [gregtech:gt.metaitem.01/32322] (stays in the machine, not used up) → 1× Steel Ring — LV (30 EU/t), 5 s [the tanks of the Basic Fluid Solidifier at (-525,70,41) now hold 144 mB Molten Steel (one round takes 36)]',
     ])
     // Starting: two rounds need 72 mB, and the tank has 144 now
     const started = await modelCalls(h, 'process_items', { machine: SOLIDIFIER, recipe: 1, rounds: 2, moldInside: true })
-    assert.match(started.content, / This recipe also takes 72 mB 熔融钢 in all, from inside the machine \(its tank, or a multiblock's input hatch\)\. Its tanks now hold 144 mB 熔融钢\.$/)
+    assert.match(started.content, / This recipe also takes 72 mB Molten Steel in all, from inside the machine \(its tank, or a multiblock's input hatch\)\. Its tanks now hold 144 mB Molten Steel\.$/)
   })
 
-  it('身体没报一台机器的罐时：照实说读不到，指到能看它全部数据的办法，不说成“没有”', async (t) => {
+  it('The body didn\'t report a machine\'s tanks: it says truthfully that they can\'t be read and points to how to see all its data, instead of saying "none"', async (t) => {
     const h = setup(t)
     // The same solidifier, only this time the body gave no tanks
     const solidifier: Record<string, unknown> = { ...MACHINES[0]! }
@@ -350,102 +353,102 @@ describe('流体', () => {
     h.game.handlers['world.machines'] = () => ({ machines: [solidifier], total: 1 })
     h.game.handlers['world.block'] = () => ({ ...BLOCK, id: 'gregtech:gt.blockmachines', meta: 0, name: 'Basic Fluid Solidifier' })
     const blind = (await modelCalls(h, 'find_recipes', { id: GT, meta: 28305 })).content.split('\n')[2]!
-    assert.match(blind, / \[what the tanks of the 基础流体固化器 at \(-525,70,41\) hold cannot be read; inspect_block with "detail" shows everything the machine keeps\]$/)
+    assert.match(blind, / \[what the tanks of the Basic Fluid Solidifier at \(-525,70,41\) hold cannot be read; inspect_block with "detail" shows everything the machine keeps\]$/)
     assert.match((await modelCalls(h, 'process_items', { machine: SOLIDIFIER, recipe: 1, moldInside: true })).content, / What its tanks hold is not reported; inspect_block with "detail" shows everything the machine keeps\.$/)
   })
 
-  it('一台机器现在在做哪条配方：加工方式 + 输入里的流体 + 编程电路号一筛就是那一条，全部产物和数量都在；按产物、按原料筛也行', async (t) => {
+  it('Which recipe a machine is on now: filtering by way of making + the fluid that goes in + the circuit number leaves exactly that one, with all products and amounts; filtering by product and by ingredient works too', async (t) => {
     const h = setup(t)
     // The query find_machines gives below the distillation tower, copied as it is
     const running = await program(h, `const r = await tool('find_uses', { fluid: "oil", way: "蒸馏塔", circuit: 9 }); return { text: r.text.split('\\n'), data: r.data }`)
     assert.deepEqual(running.text, [
       // Only the distillation tower uses oil, so the beginning needn't say "by" which way
-      'Recipes that use 石油 [fluid oil] with programmed circuit 9: 1 recipe(s).',
-      '#3: 1000 mB 石油 (fluid); needs programmed circuit 9 → 1000 mB 含硫轻燃油, 1200 mB 炼油气 — HV (480 EU/t), 3.2 s',
+      'Recipes that use Oil [fluid oil] with programmed circuit 9: 1 recipe(s).',
+      '#3: 1000 mB Oil (fluid); needs programmed circuit 9 → 1000 mB Sulfuric Light Fuel, 1200 mB Refinery Gas — HV (480 EU/t), 3.2 s',
     ])
     assert.deepEqual(running.data, {
-      fluid: { fluid: 'oil', name: '石油', en: 'Oil' },
+      fluid: { fluid: 'oil', name: 'Oil', en: 'Oil' },
       total: 1,
       page: 1,
       pages: 1,
       recipes: [{
         recipe: 3,
         way: '蒸馏塔',
-        in: [{ id: 'gregtech:gt.integrated_circuit', meta: 9, name: '编程电路 9', count: 0 }],
+        in: [{ id: 'gregtech:gt.integrated_circuit', meta: 9, name: 'Programmed Circuit', count: 0 }],
         out: [],
-        fluidsIn: [{ fluid: 'oil', name: '石油', mb: 1000 }],
-        fluidsOut: [{ fluid: LIGHT, name: '含硫轻燃油', mb: 1000 }, { fluid: 'gas_gas', name: '炼油气', mb: 1200 }],
+        fluidsIn: [{ fluid: 'oil', name: 'Oil', mb: 1000 }],
+        fluidsOut: [{ fluid: LIGHT, name: 'Sulfuric Light Fuel', mb: 1000 }, { fluid: 'gas_gas', name: 'Refinery Gas', mb: 1200 }],
         eut: 480,
         ticks: 64,
       }],
     })
     // Without a circuit: oil has two in the distillation tower; the summary lists by way
     const uses = await program(h, `const r = await tool('find_uses', { fluid: "石油" }); return [r.text.split('\\n')[0], r.text.split('\\n')[1], r.data.ways]`)
-    assert.deepEqual(uses, ['石油 [fluid oil] is an ingredient of 2 recipe(s), in 1 way(s) (the same recipe can be listed more than once in the book):', '- 蒸馏塔: 2 recipe(s), e.g. makes 含硫轻燃油', [{ way: '蒸馏塔', name: '蒸馏塔', recipes: 2 }]])
+    assert.deepEqual(uses, ['Oil [fluid oil] is an ingredient of 2 recipe(s), in 1 way(s) (the same recipe can be listed more than once in the book):', '- 蒸馏塔: 2 recipe(s), e.g. makes Sulfuric Light Fuel', [{ way: '蒸馏塔', name: '蒸馏塔', recipes: 2 }]])
     // Looking from the product's side (find_recipes is in the tool list): two in the distillation tower with circuit
     // 9 give sulfuric light fuel, and filtering for ingredients containing "石油" (oil) leaves exactly that one
     const byProduct = (await modelCalls(h, 'find_recipes', { fluid: LIGHT, way: '蒸馏塔', circuit: 9 })).content.split('\n')
     assert.deepEqual(byProduct.slice(0, 3), [
-      '含硫轻燃油 [fluid liquid_sufluriclight_fuel] with programmed circuit 9: 2 recipe(s).',
-      '#3: 1000 mB 石油 (fluid); needs programmed circuit 9 → 1000 mB 含硫轻燃油, 1200 mB 炼油气 — HV (480 EU/t), 3.2 s',
-      '#4: 1000 mB 重油 (fluid); needs programmed circuit 9 → 450 mB 含硫轻燃油 — HV (480 EU/t), 3.2 s',
+      'Sulfuric Light Fuel [fluid liquid_sufluriclight_fuel] with programmed circuit 9: 2 recipe(s).',
+      '#3: 1000 mB Oil (fluid); needs programmed circuit 9 → 1000 mB Sulfuric Light Fuel, 1200 mB Refinery Gas — HV (480 EU/t), 3.2 s',
+      '#4: 1000 mB Heavy Oil (fluid); needs programmed circuit 9 → 450 mB Sulfuric Light Fuel — HV (480 EU/t), 3.2 s',
     ])
     const narrowed = (await modelCalls(h, 'find_recipes', { fluid: LIGHT, circuit: 9, contains: '石油' })).content.split('\n')
-    assert.deepEqual(narrowed.slice(0, 2), ['含硫轻燃油 [fluid liquid_sufluriclight_fuel] with an ingredient containing "石油" with programmed circuit 9: 1 recipe(s).', '#3: 1000 mB 石油 (fluid); needs programmed circuit 9 → 1000 mB 含硫轻燃油, 1200 mB 炼油气 — HV (480 EU/t), 3.2 s'])
+    assert.deepEqual(narrowed.slice(0, 2), ['Sulfuric Light Fuel [fluid liquid_sufluriclight_fuel] with an ingredient containing "石油" with programmed circuit 9: 1 recipe(s).', '#3: 1000 mB Oil (fluid); needs programmed circuit 9 → 1000 mB Sulfuric Light Fuel, 1200 mB Refinery Gas — HV (480 EU/t), 3.2 s'])
     // A circuit number that doesn't match: none, stating how many there were before filtering
-    assert.equal((await modelCalls(h, 'find_recipes', { fluid: LIGHT, circuit: 5 })).content.split('\n')[0], 'No recipe for 含硫轻燃油 [fluid liquid_sufluriclight_fuel] with programmed circuit 5 (3 recipe(s) before the "contains" and "circuit" filter; 3 in all). Try another word: part of an ingredient\'s Chinese or English name, id or ore name.')
+    assert.equal((await modelCalls(h, 'find_recipes', { fluid: LIGHT, circuit: 5 })).content.split('\n')[0], 'No recipe for Sulfuric Light Fuel [fluid liquid_sufluriclight_fuel] with programmed circuit 5 (3 recipe(s) before the "contains" and "circuit" filter; 3 in all). Try another word: part of an ingredient\'s Chinese or English name, id or ore name.')
   })
 
-  it('算总料时带着流体的一步：做 5 个钢环要 180 mB 熔融钢，点名了出它的配方就按 mB 往下乘——流体提取机一轮出 144，所以化 2 个钢板（多 108 mB）；没点名的流体记成要供的，写着现在哪个罐里有多少；重名的流体带着注册名分得开', async (t) => {
+  it('Counting total materials with a fluid step: 5 steel rings need 180 mB of molten steel, and with the recipe that gives it named, it is multiplied down by mB: a round of the extractor gives 144, so 2 steel plates are melted (108 mB more than needed); a fluid without a named recipe is recorded as to be supplied, with which tank holds how much now; fluids with the same name can be told apart by the registry name', async (t) => {
     const h = setup(t)
     // Computed from zero (without looking at stock): the solidifier's recipe is named for the steel ring and the
     // extractor's for the molten steel
     const sum = await program(h, `const r = await tool('total_materials', { id: '${GT}', meta: 28305, count: 5, stock: false, recipes: [1, 0] }); return { text: r.text.split('\\n'), data: r.data }`)
     assert.deepEqual(sum.text, [
-      "For 5× 钢环 [gregtech:gt.metaitem.01/28305]: 3 thing(s) to make in 3 wave(s) (2 named by you, 1 with only one recipe); 0 thing(s) NOT DECIDED. This adds up amounts by the base's methods (0 entries); it chooses no recipe.",
+      "For 5× Steel Ring [gregtech:gt.metaitem.01/28305]: 3 thing(s) to make in 3 wave(s) (2 named by you, 1 with only one recipe); 0 thing(s) NOT DECIDED. This adds up amounts by the base's methods (0 entries); it chooses no recipe.",
       'Storage was not looked into (stock: false): everything is counted from nothing.',
       'No raw material is needed.',
       'Missing capability:',
       // Steel plates have only one recipe: cast from the other fluid called "Molten Steel" (Tinkers'), which isn't
       // the one the extractor makes, so it has to be supplied
-      "- fluids to supply (a fluid is made only by a recipe you name or one the base's methods record for it): 288 mB 熔融钢 [fluid steel.molten] (no machine tank here holds any that can be read)",
-      '- needed at hand but not used up, one of each: 模具（环） [gregtech:gt.metaitem.01/32322]',
+      "- fluids to supply (a fluid is made only by a recipe you name or one the base's methods record for it): 288 mB Molten Steel [fluid steel.molten] (no machine tank here holds any that can be read)",
+      '- needed at hand but not used up, one of each: Mold (Ring) [gregtech:gt.metaitem.01/32322]',
       'Jobs, 3, by when they can start and by way:',
       'Wave 1 — these take only raw materials and what is in storage:',
-      '- 流体固化器 (1 job(s)) — CAN RUN NOW on 基础流体固化器 at (-525,70,41) LV',
-      '  - #6 × 2 → 2× 钢板 [gregtech:gt.metaitem.01/17305] [only recipe]',
+      '- 流体固化器 (1 job(s)) — CAN RUN NOW on Basic Fluid Solidifier at (-525,70,41) LV',
+      '  - #6 × 2 → 2× Steel Plate [gregtech:gt.metaitem.01/17305] [only recipe]',
       'Wave 2 — these take things made in wave 1 (or earlier):',
-      '- 流体提取机 (1 job(s)) — CAN RUN NOW on 基础流体提取机 at (-527,70,41) LV',
-      '  - #0 × 2 → 288 mB 熔融钢 [fluid molten.steel]; 108 left over [named by you]',
+      '- 流体提取机 (1 job(s)) — CAN RUN NOW on Basic Fluid Extractor at (-527,70,41) LV',
+      '  - #0 × 2 → 288 mB Molten Steel [fluid molten.steel]; 108 left over [named by you]',
       'Wave 3 — these take things made in wave 2 (or earlier):',
-      '- 流体固化器 (1 job(s)) — CAN RUN NOW on 基础流体固化器 at (-525,70,41) LV',
-      '  - #1 × 5 → 5× 钢环 [gregtech:gt.metaitem.01/28305] [named by you]',
+      '- 流体固化器 (1 job(s)) — CAN RUN NOW on Basic Fluid Solidifier at (-525,70,41) LV',
+      '  - #1 × 5 → 5× Steel Ring [gregtech:gt.metaitem.01/28305] [named by you]',
     ])
     assert.deepEqual(sum.data.steps, [
-      { recipe: 6, way: '流体固化器', rounds: 2, makes: { id: GT, meta: 17305, name: '钢板', count: 2 }, needed: 2, rule: 'only', wave: 1, level: 2 },
-      { recipe: 0, way: '流体提取机', rounds: 2, makes: { fluid: 'molten.steel', name: '熔融钢', count: 288 }, needed: 180, rule: 'named', wave: 2, level: 1 },
-      { recipe: 1, way: '流体固化器', rounds: 5, makes: { id: GT, meta: 28305, name: '钢环', count: 5 }, needed: 5, rule: 'named', wave: 3, level: 0 },
+      { recipe: 6, way: '流体固化器', rounds: 2, makes: { id: GT, meta: 17305, name: 'Steel Plate', count: 2 }, needed: 2, rule: 'only', wave: 1, level: 2 },
+      { recipe: 0, way: '流体提取机', rounds: 2, makes: { fluid: 'molten.steel', name: 'Molten Steel', count: 288 }, needed: 180, rule: 'named', wave: 2, level: 1 },
+      { recipe: 1, way: '流体固化器', rounds: 5, makes: { id: GT, meta: 28305, name: 'Steel Ring', count: 5 }, needed: 5, rule: 'named', wave: 3, level: 0 },
     ])
-    assert.deepEqual([sum.data.raw, sum.data.fluids], [[], [{ fluid: 'steel.molten', name: '熔融钢', mb: 288 }]])
+    assert.deepEqual([sum.data.raw, sum.data.fluids], [[], [{ fluid: 'steel.molten', name: 'Molten Steel', mb: 288 }]])
     // Only the solidifier's recipe is named: nobody said where the molten steel comes from, so it is a fluid to
     // supply; the solidifier's tank has 144 mB now, which is stated
     const only = await program(h, `const r = await tool('total_materials', { id: '${GT}', meta: 28305, count: 5, stock: false, recipes: [1] }); return [r.text.split('\\n').find((line) => line.startsWith('- fluids')), r.data.fluids]`)
     assert.deepEqual(only, [
-      "- fluids to supply (a fluid is made only by a recipe you name or one the base's methods record for it): 180 mB 熔融钢 [fluid molten.steel] (tanks here hold 144 mB in 基础流体固化器 at (-525,70,41) LV)",
-      [{ fluid: 'molten.steel', name: '熔融钢', mb: 180 }],
+      "- fluids to supply (a fluid is made only by a recipe you name or one the base's methods record for it): 180 mB Molten Steel [fluid molten.steel] (tanks here hold 144 mB in Basic Fluid Solidifier at (-525,70,41) LV)",
+      [{ fluid: 'molten.steel', name: 'Molten Steel', mb: 180 }],
     ])
     // The target itself is a fluid: the amount is in mB
     const liquid = await program(h, `const r = await tool('total_materials', { fluid: 'molten.steel', count: 1000, stock: false, recipes: [0] }); return [r.text.split('\\n')[0], r.text.split('\\n').at(-1), r.data.target]`)
     assert.deepEqual(liquid, [
-      "For 1000 mB 熔融钢 [fluid molten.steel]: 2 thing(s) to make in 2 wave(s) (1 named by you, 1 with only one recipe); 0 thing(s) NOT DECIDED. This adds up amounts by the base's methods (0 entries); it chooses no recipe.",
-      '  - #0 × 7 → 1008 mB 熔融钢 [fluid molten.steel]; 8 left over [named by you]',
-      { fluid: 'molten.steel', name: '熔融钢', count: 1000 },
+      "For 1000 mB Molten Steel [fluid molten.steel]: 2 thing(s) to make in 2 wave(s) (1 named by you, 1 with only one recipe); 0 thing(s) NOT DECIDED. This adds up amounts by the base's methods (0 entries); it chooses no recipe.",
+      '  - #0 × 7 → 1008 mB Molten Steel [fluid molten.steel]; 8 left over [named by you]',
+      { fluid: 'molten.steel', name: 'Molten Steel', count: 1000 },
     ])
   })
 })
 
-describe('一个方块的全部数据（inspect_block 的 detail）', () => {
-  it('看一个输出仓为什么空着还说“输出空间不足”：它自己说的话、它存档里的全部数据原样给出来（锁定的流体就在里面），内部名字附一个中文对照；只看一部分用 path', async (t) => {
+describe("all of a block's data (inspect_block's detail)", () => {
+  it('Looking into why an output hatch is empty and still says "not enough output space": what it says itself and all the data in its save are given as they are (the locked fluid is in there), with the display names of internal names; path looks at only a part', async (t) => {
     const h = setup(t)
     const plain = (await modelCalls(h, 'inspect_block', HATCH)).content
     assert.equal(plain, '(-518,70,58): gregtech:gt.blockmachines "Output Hatch (HV)" [solid, tileEntity, inventory] hardness 2\ntank: empty (holds up to 16000 mB)')
@@ -468,7 +471,7 @@ describe('一个方块的全部数据（inspect_block 的 detail）', () => {
       '  gt.covers: [{"side":4,"item":{"item":"gregtech:gt.metaitem.01","meta":32380,"count":1,"name":"Basic Item Holder"}}]',
       // The original text isn't changed by a character; internal names whose display names can be found are listed at
       // the end
-      'Names in the above, as the game shows them: fluid.gas_gas = 炼油气; gas_gas = 炼油气; gregtech:gt.metaitem.01/32380 = 基础槽位扩展',
+      'Names in the above, as the game shows them: fluid.gas_gas = Refinery Gas; gas_gas = Refinery Gas',
     ])
     assert.deepEqual(h.game.callsOf('world.block').at(-1), { ...HATCH, detail: true })
     // Looking at just a part
@@ -477,7 +480,7 @@ describe('一个方块的全部数据（inspect_block 的 detail）', () => {
     assert.deepEqual(partLines.slice(partLines.findIndex((line) => line.startsWith('Its saved data under'))), [
       'Its saved data under "gt.covers":',
       '  [0]: {"side":4,"item":{"item":"gregtech:gt.metaitem.01","meta":32380,"count":1,"name":"Basic Item Holder"}}',
-      'Names in the above, as the game shows them: fluid.gas_gas = 炼油气; gregtech:gt.metaitem.01/32380 = 基础槽位扩展',
+      'Names in the above, as the game shows them: fluid.gas_gas = Refinery Gas',
     ])
     assert.deepEqual(h.game.callsOf('world.block').at(-1), { ...HATCH, detail: true, path: 'gt.covers' })
     // The path doesn't exist: say so and give the top level
@@ -488,7 +491,7 @@ describe('一个方块的全部数据（inspect_block 的 detail）', () => {
     assert.equal((await modelCalls(h, 'inspect_block', { x: 0, y: 60, z: 0, detail: true })).content, '(0,60,0): minecraft:stone "Stone" [solid] hardness 1.5\nIt keeps no data of its own (this block keeps no data of its own: its id and meta are all there is).')
   })
 
-  it('程序里拿得到同一份数据，一个键不少、一个字不改：写个循环就能把一片机器的某个设置扫一遍', async (t) => {
+  it('A program gets the same data with no key missing and nothing changed: a loop can scan one setting over a stretch of machines', async (t) => {
     const h = setup(t)
     const got = await program(h, `const r = await tool('inspect_block', { x: ${HATCH.x}, y: ${HATCH.y}, z: ${HATCH.z}, detail: true }); return { locked: r.data.saved.lockedFluidName, keys: Object.keys(r.data.saved), says: r.data.says, cover: r.data.saved['gt.covers'][0].item, shown: r.data.saved.mDisplayed, name: r.data.name }`)
     assert.deepEqual(got, {
@@ -503,7 +506,7 @@ describe('一个方块的全部数据（inspect_block 的 detail）', () => {
     })
   })
 
-  it('存档数据比一个结果装得下的还多：能放几项放几项，写明一共多长、每一项多长，照着挑一项用 path 往里看；程序拿到的 data 照样是全的', async (t) => {
+  it('The saved data is more than a result can hold: as many entries as fit, saying how long it is in all and how long each entry is, so one can be picked to look into with path; the data a program gets is complete all the same', async (t) => {
     const h = setup(t, { toolResultMaxChars: 900 })
     const big = { mMode: 9, Inventory: Array.from({ length: 30 }, (_, n) => ({ item: 'minecraft:cobblestone', meta: 0, count: 64, name: 'Cobblestone', Slot: n })), lockedFluidName: 'gas_gas' }
     h.game.handlers['world.block'] = (p) => ({ ...BLOCK, id: 'gregtech:gt.blockmachines', meta: 0, name: 'Output Hatch (HV)', ...(p.detail === true ? { class: 'X', saved: big, savedCut: true } : {}) })
@@ -516,7 +519,7 @@ describe('一个方块的全部数据（inspect_block 的 detail）', () => {
     // The item that fits is given; the one that doesn't gets its beginning with its length stated
     assert.equal(lines[3], '  mMode: 9')
     assert.match(lines[4]!, new RegExp(`^  Inventory: \\[\\{"item":"minecraft:cobblestone".*… \\(cut: ${whole} characters\\)$`))
-    assert.deepEqual(lines.slice(5), ['… 1 more key(s) not shown.', 'Where an entry says "ask for this path" or "more entr(ies)", that part was left out: give it as "path" (written like gt.covers or Inventory[3].tag).', 'Names in the above, as the game shows them: gas_gas = 炼油气'])
+    assert.deepEqual(lines.slice(5), ['… 1 more key(s) not shown.', 'Where an entry says "ask for this path" or "more entr(ies)", that part was left out: give it as "path" (written like gt.covers or Inventory[3].tag).', 'Names in the above, as the game shows them: gas_gas = Refinery Gas'])
     assert.equal(await program(h, `return (await tool('inspect_block', { x: 1, y: 2, z: 3, detail: true })).data.saved.Inventory.length`), 30)
   })
 })

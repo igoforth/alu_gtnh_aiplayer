@@ -107,10 +107,10 @@ function setup(t: { onTestFinished(fn: () => void): void }) {
   const name = (thing: TreeThing): string => (thing.fluid ? thing.fluid.name : thing.made ? nm.name(thing.made.id, thing.made.meta) : slotName(thing.slot!, nm, false))
   /** Writes a result as a few readable lines: to make (first things first), raw materials, not consumed, fluids. */
   const show = (res: TreeResult) => ({
-    made: res.made.map((x) => `#${x.recipe!.ref} ${x.recipe!.handler.name} × ${x.rounds} → ${x.rounds * x.yield!} ${name(x)}（要 ${x.needed}，第 ${x.level} 层）`),
-    raw: res.raw.map((x) => `${x.needed} ${name(x)}${x.loop ? `（#${x.loop.recipe.ref} 要回头用${name(x.loop.needs)}）` : ''}${x.unfit ? `（#${x.unfit.ref} 做不出它）` : ''}`),
+    made: res.made.map((x) => `#${x.recipe!.ref} ${x.recipe!.handler.name} × ${x.rounds} → ${x.rounds * x.yield!} ${name(x)} (needs ${x.needed}, level ${x.level})`),
+    raw: res.raw.map((x) => `${x.needed} ${name(x)}${x.loop ? ` (#${x.loop.recipe.ref} needs ${name(x.loop.needs)} again)` : ''}${x.unfit ? ` (#${x.unfit.ref} does not make it)` : ''}`),
     kept: res.kept.map(name),
-    fluids: res.fluids.map((x) => `${x.needed} mB ${name(x)}${x.loop ? `（#${x.loop.recipe.ref} 要回头用${name(x.loop.needs)}）` : ''}`),
+    fluids: res.fluids.map((x) => `${x.needed} mB ${name(x)}${x.loop ? ` (#${x.loop.recipe.ref} needs ${name(x.loop.needs)} again)` : ''}`),
   })
   const slot = (p: { id: string; meta: number }): RecipeSlot => ({ kind: 'item', id: p.id, meta: p.meta, n: 1 })
   const walk = (target: { id: string; meta: number }, count: number, choose: Choose) => show(new MaterialTree(book, items, choose).run({ slot: slot(target) }, count))
@@ -132,7 +132,7 @@ const firstListed: Choose = (_thing, options, asked) => {
   return recipe ? { recipe } : {}
 }
 
-describe('走完整棵配方树（内核）', () => {
+describe('walking the whole recipe tree (the core)', () => {
   it('a slot that takes any of several fluids: one line for the group in its ratio, or the fluid that has a recipe chosen', (t) => {
     const s = setup(t)
     const boards = { [`${X.panel.id}/0`]: M.panel, [`${X.board.id}/0`]: M.board }
@@ -148,28 +148,28 @@ describe('走完整棵配方树（内核）', () => {
     assert.deepEqual([melted.fluid!.f, melted.needed, melted.rounds], ['molten.tin', 1728, 12])
   })
 
-  it('每样都取配方册里列在最前的那条：直升机桨叶的树走到底——4 根柄 36 个钢锭，钢锭从钢粉炼；钢粉的配方要回头用钢锭，所以钢粉算原料，并记下是哪条配方绕回去的', (t) => {
+  it('Everything takes the recipe listed first in the book: the tree of copter blades goes to the end: 4 shafts, 36 steel ingots, ingots smelted from steel dust; the recipe for steel dust needs steel ingots again, so steel dust counts as a raw material, with a record of which recipe led back', (t) => {
     const s = setup(t)
     assert.deepEqual(s.walk(P.blades, 1, firstListed), {
-      made: [`#${R.smeltSteel} 工业高炉 × 36 → 36 钢锭（要 36，第 2 层）`, `#${R.shaft} 压模机 × 4 → 4 精炼铁柄（要 4，第 1 层）`, `#${R.blades} 有序合成 × 1 → 1 直升机桨叶（要 1，第 0 层）`],
-      raw: ['3 钢螺丝', '1 钢齿轮', `36 钢粉（#${R.grindIngot} 要回头用钢锭）`],
-      kept: ['any craftingToolScrewdriver (e.g. 螺丝刀)', '模头（转轴）'],
+      made: [`#${R.smeltSteel} 工业高炉 × 36 → 36 Steel Ingot (needs 36, level 2)`, `#${R.shaft} 压模机 × 4 → 4 Shaft (Refined Iron) (needs 4, level 1)`, `#${R.blades} 有序合成 × 1 → 1 Copter Blades (needs 1, level 0)`],
+      raw: ['3 Steel Screw', '1 Steel Gear', `36 Steel Dust (#${R.grindIngot} needs Steel Ingot again)`],
+      kept: ['any craftingToolScrewdriver (e.g. Screwdriver)', 'Extruder Shape (Shaft)'],
       fluids: [],
     })
     // The recycling page (taking a steel pin apart into nuggets) comes first, and the choosing function said not to
     // choose it; the one that drops a nugget only by chance doesn't count as a method; the one chosen is the real
     // method after them: 9 from 1 steel ingot, so 10 take 2 rounds
-    assert.deepEqual(s.walk(X.nugget, 10, firstListed).made.at(-1), `#${M.nugget} 有序合成 × 2 → 18 钢粒（要 10，第 0 层）`)
+    assert.deepEqual(s.walk(X.nugget, 10, firstListed).made.at(-1), `#${M.nugget} 有序合成 × 2 → 18 Steel Nugget (needs 10, level 0)`)
     // With another choosing function that accepts recycling pages: the same thing goes by the recycling one (a steel
     // pin gives 2, so 10 take 5 rounds)
     const anyFirst: Choose = (_thing, options, asked) => {
       const recipe = asked.kept ? undefined : options.first()
       return recipe ? { recipe } : {}
     }
-    assert.deepEqual(s.walk(X.nugget, 10, anyFirst).made.at(-1), `#${M.nuggetRecycle} 电弧炉回收 × 5 → 10 钢粒（要 10，第 0 层）`)
+    assert.deepEqual(s.walk(X.nugget, 10, anyFirst).made.at(-1), `#${M.nuggetRecycle} 电弧炉回收 × 5 → 10 Steel Nugget (needs 10, level 0)`)
   })
 
-  it('照一张记好的表走（哪样东西用哪条配方）：3 个桨叶——12 根柄 108 个钢锭，模头（转轴）只做 1 个，玄钢粉搅拌机一轮出 3 个所以 4 个要 2 轮，高炉要的氧合计 4000 mB；表里没有的都算原料', (t) => {
+  it("By a table worked out beforehand (which recipe for which thing): 3 blades: 12 shafts and 108 steel ingots, the extruder shape (shaft) is made only once, a round of the mixer gives 3 dark steel dust so 4 take 2 rounds, and the oxygen the furnace needs is 4000 mB in all; what the table doesn't have counts as a raw material", (t) => {
     const s = setup(t)
     const table = {
       'adventurebackpack:backpackComponent/6': R.blades,
@@ -183,61 +183,61 @@ describe('走完整棵配方树（内核）', () => {
     }
     assert.deepEqual(s.walk(P.blades, 3, s.byTable(table)), {
       made: [
-        `#${R.mixDark} 搅拌机 × 2 → 6 玄钢粉（要 4，第 5 层）`,
-        `#${R.smeltDarkOxygen} 工业高炉 × 4 → 4 玄钢锭（要 4，第 4 层）`,
-        `#${R.bendDark} 卷板机 × 4 → 4 玄钢板（要 4，第 3 层）`,
-        `#${R.shaftShape} 有序合成 × 1 → 1 模头（转轴）（要 1，第 2 层）`,
-        `#${R.shaft} 压模机 × 12 → 12 精炼铁柄（要 12，第 1 层）`,
-        `#${R.blades} 有序合成 × 3 → 3 直升机桨叶（要 3，第 0 层）`,
+        `#${R.mixDark} 搅拌机 × 2 → 6 Dark Steel Dust (needs 4, level 5)`,
+        `#${R.smeltDarkOxygen} 工业高炉 × 4 → 4 Dark Steel (needs 4, level 4)`,
+        `#${R.bendDark} 卷板机 × 4 → 4 Dark Steel Plate (needs 4, level 3)`,
+        `#${R.shaftShape} 有序合成 × 1 → 1 Extruder Shape (Shaft) (needs 1, level 2)`,
+        `#${R.shaft} 压模机 × 12 → 12 Shaft (Refined Iron) (needs 12, level 1)`,
+        `#${R.blades} 有序合成 × 3 → 3 Copter Blades (needs 3, level 0)`,
       ],
-      raw: ['9 钢螺丝', '3 钢齿轮', '108 钢锭', '1 模头（杆）', '2 磁钢粉', '2 煤粉', '2 黑曜石粉'],
-      kept: ['any craftingToolScrewdriver (e.g. 螺丝刀)', 'any craftingToolHardHammer (e.g. 锤)'],
+      raw: ['9 Steel Screw', '3 Steel Gear', '108 Steel Ingot', '1 Extruder Shape (Rod)', '2 Magnetic Steel Dust', '2 Coal Dust', '2 Obsidian Dust'],
+      kept: ['any craftingToolScrewdriver (e.g. Screwdriver)', 'any craftingToolHardHammer (e.g. Hammer)'],
       fluids: ['4000 mB 氧'],
     })
   })
 
-  it('两格写法不同、定下来是同一条配方的同一样产物：并成一行、数量加在一起（锁要 1 个钢片，门闩那格“钢销或钢片”要 2 个 → 钢片一共压 3 个）；拿锁自己当原料的那条不算做锁的办法', (t) => {
+  it('The same product of the same recipe reached through two differently written slots: merged into one line with the amounts added up (the lock needs 1 steel sheet, the latch\'s slot "steel pin or steel sheet" needs 2, so 3 sheets are pressed in all); the recipe that takes a lock itself as an ingredient doesn\'t count as a way to make a lock', (t) => {
     const s = setup(t)
     assert.deepEqual(s.walk(X.lock, 1, firstListed), {
       // 3 steel sheets take 3 steel ingots; by "the first in the list" the ingots are smelted from steel dust, and
       // steel dust comes back to steel ingots
-      made: [`#${R.smeltSteel} 工业高炉 × 3 → 3 钢锭（要 3，第 2 层）`, `#${R.sheetExtrude} 压模机 × 3 → 3 钢片（要 3，第 1 层）`, `#${M.latch} 无序合成 × 1 → 1 门闩（要 1，第 1 层）`, `#${M.lock} 有序合成 × 1 → 1 锁（要 1，第 0 层）`],
-      raw: ['1 钢螺丝', `3 钢粉（#${R.grindIngot} 要回头用钢锭）`],
-      kept: ['模头（板）'],
+      made: [`#${R.smeltSteel} 工业高炉 × 3 → 3 Steel Ingot (needs 3, level 2)`, `#${R.sheetExtrude} 压模机 × 3 → 3 Steel Sheet (needs 3, level 1)`, `#${M.latch} 无序合成 × 1 → 1 Latch (needs 1, level 1)`, `#${M.lock} 有序合成 × 1 → 1 Lock (needs 1, level 0)`],
+      raw: ['1 Steel Screw', `3 Steel Dust (#${R.grindIngot} needs Steel Ingot again)`],
+      kept: ['Extruder Shape (Plate)'],
       fluids: [],
     })
   })
 
-  it('模头（杆）先只是留在压模机里（不消耗），后来又被合进模头（转轴）用掉：被用掉时再问一次要不要做——做的话是 2 个（留在机器里的 1 个 + 用掉的 1 个），8 块钢板', (t) => {
+  it('The extruder shape (rod) first only stays in the extruder (not used up) and is then used up in the extruder shape (shaft): when it is used up, whether to make it is asked again; if so it is 2 (the 1 that stays in the machine + the 1 used up), 8 steel plates', (t) => {
     const s = setup(t)
     const table = s.byTable({ 'demo:crank/0': M.crank, 'ore:stickSteel': R.rodExtrude, 'miscutils:MU-metaitem.01/32040': R.shaftShape, 'gregtech:gt.metaitem.01/32351': M.rodShape })
     // Things that only sit in the machine and aren't consumed aren't made; only what is used up is made by the table
     const consumedOnly: Choose = (thing, options, asked) => (asked.kept ? {} : table(thing, options, asked))
     const res = s.walk(X.crank, 1, consumedOnly)
     assert.deepEqual(res.made, [
-      `#${M.rodShape} 有序合成 × 2 → 2 模头（杆）（要 2，第 2 层）`,
-      `#${R.rodExtrude} 压模机 × 1 → 2 钢杆（要 1，第 1 层）`,
-      `#${R.shaftShape} 有序合成 × 1 → 1 模头（转轴）（要 1，第 1 层）`,
-      `#${M.crank} 有序合成 × 1 → 1 曲柄（要 1，第 0 层）`,
+      `#${M.rodShape} 有序合成 × 2 → 2 Extruder Shape (Rod) (needs 2, level 2)`,
+      `#${R.rodExtrude} 压模机 × 1 → 2 Steel Rod (needs 1, level 1)`,
+      `#${R.shaftShape} 有序合成 × 1 → 1 Extruder Shape (Shaft) (needs 1, level 1)`,
+      `#${M.crank} 有序合成 × 1 → 1 Crank (needs 1, level 0)`,
     ])
-    assert.deepEqual([res.raw, res.kept], [['4 玄钢板', '1 钢锭', '8 钢板'], ['any craftingToolHardHammer (e.g. 锤)']])
+    assert.deepEqual([res.raw, res.kept], [['4 Dark Steel Plate', '1 Steel Ingot', '8 Steel Plate'], ['any craftingToolHardHammer (e.g. Hammer)']])
   })
 
-  it('流体：表里记了出它的配方，就算到那条配方头上，按 mB 取整轮数（5 个钢销 180 mB，一轮化出 144，所以化 2 个钢锭）；钢锭要是又记成拿熔融钢浇，那是绕回去了，钢锭算原料', (t) => {
+  it('Fluids: when the table records the recipe that gives one, it is worked out through that recipe, with rounds rounded up by mB (5 steel pins take 180 mB and a round melts 144, so 2 steel ingots are melted); if steel ingots are recorded as cast from molten steel, that leads back, and steel ingots count as a raw material', (t) => {
     const s = setup(t)
     const pour = { 'demo:pin/0': R.pinCast, 'fluid:molten.steel': M.meltIngot }
     assert.deepEqual(s.walk(P.pin, 5, s.byTable(pour)), {
-      made: [`#${M.meltIngot} 流体提取机 × 2 → 288 熔融钢（要 180，第 1 层）`, `#${R.pinCast} 流体固化器 × 5 → 5 钢销（要 5，第 0 层）`],
-      raw: ['2 钢锭'],
+      made: [`#${M.meltIngot} 流体提取机 × 2 → 288 熔融钢 (needs 180, level 1)`, `#${R.pinCast} 流体固化器 × 5 → 5 Steel Pin (needs 5, level 0)`],
+      raw: ['2 Steel Ingot'],
       kept: [],
       fluids: [],
     })
     // Where the molten steel comes from isn't recorded: it is a fluid to be supplied
-    assert.deepEqual(s.walk(P.pin, 5, s.byTable({ 'demo:pin/0': R.pinCast })), { made: [`#${R.pinCast} 流体固化器 × 5 → 5 钢销（要 5，第 0 层）`], raw: [], kept: [], fluids: ['180 mB 熔融钢'] })
-    assert.deepEqual(s.walk(P.pin, 5, s.byTable({ ...pour, 'ore:ingotSteel': M.castIngot })).raw, [`2 钢锭（#${M.castIngot} 要回头用熔融钢）`])
+    assert.deepEqual(s.walk(P.pin, 5, s.byTable({ 'demo:pin/0': R.pinCast })), { made: [`#${R.pinCast} 流体固化器 × 5 → 5 Steel Pin (needs 5, level 0)`], raw: [], kept: [], fluids: ['180 mB 熔融钢'] })
+    assert.deepEqual(s.walk(P.pin, 5, s.byTable({ ...pour, 'ore:ingotSteel': M.castIngot })).raw, [`2 Steel Ingot (#${M.castIngot} needs 熔融钢 again)`])
   })
 
-  it('给了库存：现成的先用掉，只把缺的往下算——柄有 5 根就只压 7 根，模头（转轴）有现成的，它下面那一截（玄钢板、玄钢锭、玄钢粉）整个不用做；目标自己不扣；换一份库存可以再算一遍', (t) => {
+  it("With stock given: what is there is used first and only what is missing is worked out further: with 5 shafts only 7 are pressed, and with an extruder shape (shaft) ready the whole part below it (dark steel plate, ingot, dust) isn't made; the target itself isn't deducted; it can be worked out again with other stock", (t) => {
     const s = setup(t)
     const table = s.byTable({
       'adventurebackpack:backpackComponent/6': R.blades,
@@ -255,25 +255,25 @@ describe('走完整棵配方树（内核）', () => {
     const res = tree.count(3, (thing) => stock[thing.key] ?? 0)
     const got = s.show(res)
     // 12 shafts with 5 in stock, so 7 are pressed: 63 steel ingots
-    assert.deepEqual(got.made, [`#${R.shaft} 压模机 × 7 → 7 精炼铁柄（要 12，第 1 层）`, `#${R.blades} 有序合成 × 3 → 3 直升机桨叶（要 3，第 0 层）`])
-    assert.deepEqual(got.raw, ['9 钢螺丝', '3 钢齿轮', '63 钢锭'])
+    assert.deepEqual(got.made, [`#${R.shaft} 压模机 × 7 → 7 Shaft (Refined Iron) (needs 12, level 1)`, `#${R.blades} 有序合成 × 3 → 3 Copter Blades (needs 3, level 0)`])
+    assert.deepEqual(got.raw, ['9 Steel Screw', '3 Steel Gear', '63 Steel Ingot'])
     assert.deepEqual(res.stocked.map((x) => [x.key, x.needed, x.fromStock]), [['ore:screwSteel', 9, 2], ['IC2:itemRecipePart/12', 12, 5], ['miscutils:MU-metaitem.01/32040', 1, 1], ['ore:ingotSteel', 63, 20]])
     // The same tree computed again without stock: everything from scratch
     const zero = s.show(tree.count(3))
     assert.equal(zero.made.length, 6)
-    assert.deepEqual(zero.raw, ['9 钢螺丝', '3 钢齿轮', '108 钢锭', '1 模头（杆）', '2 磁钢粉', '2 煤粉', '2 黑曜石粉'])
+    assert.deepEqual(zero.raw, ['9 Steel Screw', '3 Steel Gear', '108 Steel Ingot', '1 Extruder Shape (Rod)', '2 Magnetic Steel Dust', '2 Coal Dust', '2 Obsidian Dust'])
   })
 
-  it('表里记的配方做不出那样东西（配方册重新导出、编号对不上了）：那样东西算原料，并带着那条对不上的配方', (t) => {
+  it("A recipe in the table doesn't make the thing (the recipe book was exported again and the numbers no longer match): the thing counts as a raw material, together with the recipe that doesn't fit", (t) => {
     const s = setup(t)
     // The recorded choice for shafts is the one that bends steel plates in the bending machine
     assert.deepEqual(s.walk(P.blades, 1, s.byTable({ 'adventurebackpack:backpackComponent/6': R.blades, 'IC2:itemRecipePart/12': R.bendSteel })), {
-      made: [`#${R.blades} 有序合成 × 1 → 1 直升机桨叶（要 1，第 0 层）`],
-      raw: [`4 精炼铁柄（#${R.bendSteel} 做不出它）`, '3 钢螺丝', '1 钢齿轮'],
-      kept: ['any craftingToolScrewdriver (e.g. 螺丝刀)'],
+      made: [`#${R.blades} 有序合成 × 1 → 1 Copter Blades (needs 1, level 0)`],
+      raw: [`4 Shaft (Refined Iron) (#${R.bendSteel} does not make it)`, '3 Steel Screw', '1 Steel Gear'],
+      kept: ['any craftingToolScrewdriver (e.g. Screwdriver)'],
       fluids: [],
     })
     // Not even the target itself has a recipe: the target counts as a raw material, as many as wanted
-    assert.deepEqual(s.walk(P.blades, 2, s.byTable({})), { made: [], raw: ['2 直升机桨叶'], kept: [], fluids: [] })
+    assert.deepEqual(s.walk(P.blades, 2, s.byTable({})), { made: [], raw: ['2 Copter Blades'], kept: [], fluids: [] })
   })
 })

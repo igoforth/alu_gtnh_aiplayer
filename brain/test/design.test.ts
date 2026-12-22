@@ -86,28 +86,28 @@ function slices(content: string): Record<string, string[]> {
 // Three small images saved by PIL (independent of the decoder here), and the pixels PIL itself reads from them
 const PNG_FIXTURES = [
   {
-    what: 'RGBA，带 Sub 和 Paeth 滤波',
+    what: 'RGBA with Sub and Paeth filters',
     size: [7, 5],
     file: 'iVBORw0KGgoAAAANSUhEUgAAAAcAAAAFCAYAAACJmvbYAAAAZElEQVR42k3MMQ3DMBBA0VfJBI7CSZba2bO3EAiIlECmIOgUBJmKICAKwnQ6NEO3J33p33CvjIrKUjkuv4tuEIiZOC/vxFp0iE5+SORGvkhF9yDGL7SFdtDQ/rc5004mTDvP9QvVuBJHPgkLjgAAAABJRU5ErkJggg==',
     rgba: 'AAAAKCUAAP9KAAD/bwAAZJQAAP+5AAD/3gAAoAA9AP8lPRH/Sj0iUG89M/+UPUT/uT1VjN49Zv8AegD/JXoiPEp6RP9vemb/lHqIeLl6qv/eesz/ALcAKCW3M/9Kt2b/b7eZZJS3zP+5t///3rcyoAD0AP8l9ET/SvSIUG/0zP+U9BD/ufRUjN70mP8=',
   },
   {
-    what: '4 色调色板（每像素 2 位），其中一色透明',
+    what: 'palette of 4 colors (2 bits per pixel), one of them transparent',
     size: [9, 4],
     file: 'iVBORw0KGgoAAAANSUhEUgAAAAkAAAAEAgMAAAAhYf1dAAAADFBMVEUAAAD/AAAA/wAAAP+bwBPcAAAAAnRSTlP/AOW3MEoAAAAYSURBVHicY5CWZmDIyXFg2LixgeHYsQMAHlYFfYIlbSoAAAAASUVORK5CYII=',
     rgba: 'AAAA//8AAAAA/wD/AAD//wAAAP//AAAAAP8A/wAA//8AAAD//wAAAAD/AP8AAP//AAAA//8AAAAA/wD/AAD//wAAAP//AAAAAP8A/wAA//8AAAD//wAAAAD/AP8AAP//AAAA//8AAAAA/wD/AAD//wAAAP//AAAAAP8A/wAA//8AAAD//wAAAAD/AP8AAP//',
   },
   {
-    what: '8 位灰度',
+    what: '8-bit gray',
     size: [7, 5],
     file: 'iVBORw0KGgoAAAANSUhEUgAAAAcAAAAFCAAAAACs8akEAAAALklEQVR4nAXBwQ0AIAgDQEn4NbU2jAD7L2f8excLAIAYkiRztCUp27Z9c6rqnf405QQw1E+gvwAAAABJRU5ErkJggg==',
     rgba: 'AAAA/wsLC/8WFhb/ISEh/ywsLP83Nzf/QkJC/yQkJP8xMTH/Pj4+/0tLS/9YWFj/ZWVl/3Jycv9ISEj/V1dX/2VlZf90dHT/g4OD/5KSkv+hoaH/a2tr/3x8fP+NjY3/np6e/6+vr//AwMD/s7Oz/4+Pj/+ioqL/tbW1/8jIyP+9vb3/0NDQ/+Pj4/8=',
   },
 ] as const
 
-describe('PNG 解码', () => {
+describe('PNG decoding', () => {
   for (const fixture of PNG_FIXTURES) {
-    it(`读得出和 PIL 一样的像素：${fixture.what}`, () => {
+    it(`Reads the same pixels as PIL: ${fixture.what}`, () => {
       const image = decodePng(Buffer.from(fixture.file, 'base64'))
       assert.deepEqual([image.width, image.height], fixture.size)
       assert.equal(image.rgba.toString('base64'), fixture.rgba)
@@ -115,15 +115,15 @@ describe('PNG 解码', () => {
   }
 })
 
-describe('写程序出设计', () => {
-  it('写一段程序画个小棚子：存成草稿，结果里有尺寸、材料表和一层层的预览', async (t) => {
+describe('designing with a program', () => {
+  it('A program draws a small shed: it is saved as a draft, and the result has the size, the materials and a preview layer by layer', async (t) => {
     const s = setup(t)
     const res = await s.program(
       [
         "const b = blueprint(3, 2, 3)",
-        "b.fill(0, 0, 0, 2, 0, 2, 'minecraft:planks')        // 地板",
-        "b.walls(0, 1, 0, 2, 1, 2, 'minecraft:cobblestone')  // 一圈墙",
-        'b.set(1, 1, 0, null)                                // 北墙留个门',
+        "b.fill(0, 0, 0, 2, 0, 2, 'minecraft:planks')        // floor",
+        "b.walls(0, 1, 0, 2, 1, 2, 'minecraft:cobblestone')  // a ring of walls",
+        'b.set(1, 1, 0, null)                                // a door in the north wall',
         "b.save('hut')",
         'return b.get(0, 1, 0)',
       ].join('\n'),
@@ -151,7 +151,7 @@ describe('写程序出设计', () => {
     assert.match((await s.run('list_designs', { kind: 'drafts' })).content, /^1 draft\(s\), newest first:\n- hut: 3×2×3 \(x east-west × y up × z north-south\), 16 block\(s\) of 2 kind\(s\), saved 0 min ago$/)
   })
 
-  it('实心盒子、空心盒子、四面墙、连线各画出什么', async (t) => {
+  it('What solid boxes, hollow boxes, four walls and lines draw', async (t) => {
     const s = setup(t)
     await s.program(`
       blueprint(3, 3, 3).box(0, 0, 0, 2, 2, 2, 'minecraft:stone').save('box')
@@ -169,7 +169,7 @@ describe('写程序出设计', () => {
     assert.deepEqual(await view('line', 'z'), { 'z=0': ['...A', '..A.', '.A..', 'A...'] })
   })
 
-  it('程序写错了：语法错误和运行时的错误都告诉它在第几行，什么都不存', async (t) => {
+  it('Mistakes in the program: syntax errors and runtime errors both say which line, and nothing is saved', async (t) => {
     const s = setup(t)
     const syntax = await s.run('run_program', { code: "const b = blueprint(2, 2, 2)\nb.set(0, 0, 0 'minecraft:stone')\nb.save('x')" })
     assert.equal(syntax.isError, true)
@@ -186,7 +186,7 @@ describe('写程序出设计', () => {
     assert.match((await s.run('list_designs', { kind: 'drafts' })).content, /^There are no drafts\./)
   })
 
-  it('像素画：读主人传的图片，一个像素一个颜色最接近的方块，透明的地方空着', async (t) => {
+  it('Pixel art: it reads a picture the owner uploaded, a block of the closest color for each pixel, with transparent places left empty', async (t) => {
     const s = setup(t)
     // The colors are exactly the average colors of red wool, blue wool, white stained clay and black wool; the top
     // right corner is transparent
@@ -214,12 +214,12 @@ describe('写程序出设计', () => {
     `)
     assert.match(res, /^Returned: \[\[\{"name":"flag","width":3,"height":2\}\],"minecraft:wool"\]$/m)
     // An upright picture is only one block thick: by default the preview is the whole of it seen from the south
-    assert.match(res, /^Legend: \. empty; A minecraft:wool\/14 "红色羊毛"; B minecraft:stained_hardened_clay "白色染色粘土"; C minecraft:wool\/11 "蓝色羊毛"; D minecraft:wool\/15 "黑色羊毛"$/m)
+    assert.match(res, /^Legend: \. empty; A minecraft:wool\/14 "Red Wool"; B minecraft:stained_hardened_clay "White Stained Clay"; C minecraft:wool\/11 "Blue Wool"; D minecraft:wool\/15 "Black Wool"$/m)
     // Upper row: red, blue, empty; lower row: white clay, black, red
     assert.deepEqual(slices(res), { 'z=0': ['AC.', 'BDA'] })
   })
 
-  it('img.resize 缩小时每格取它盖住的那一块的平均色；透明的像素不参与', async (t) => {
+  it("When img.resize shrinks, each pixel takes the average color of the piece it covers; transparent pixels don't take part", async (t) => {
     const s = setup(t)
     const a = [200, 0, 0, 255]
     const b = [100, 40, 0, 255]
@@ -237,7 +237,7 @@ describe('写程序出设计', () => {
     assert.match(res, /^Returned: \[2,1,\[150,20,0,255\],\[0,0,255,64\]\]$/m)
   })
 
-  it('有本地资料时：配色用 blocks.jsonl 的颜色表，材料带物品表里的中文名，程序里能查物品', async (t) => {
+  it('With local packdata: colors come from the table in blocks.jsonl, the materials have display names from the item table, and programs can look up items', async (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const lines = (rows: object[]) => rows.map((r) => `${JSON.stringify(r)}\n`).join('')
@@ -259,20 +259,20 @@ describe('写程序出设计', () => {
       return [palette().length, data.available(), data.item('chisel:marble', 3).en, data.item('minecraft:dirt')]
     `)
     assert.match(res, /^Returned: \[2,\["items"\],"Marble Bricks",null\]$/m)
-    assert.match(res, /^- 1× chisel:marble\/3 "大理石砖"$/m)
+    assert.match(res, /^- 1× chisel:marble\/3 "Marble Bricks"$/m)
     assert.match(res, /^- 1× minecraft:planks "橡木木板"$/m)
     // There is no quest book data here: looking it up gives an explanation instead of an empty result
     const quests = await s.run('run_program', { code: 'return data.quests().length' })
     assert.match(quests.content, /Error: the quests data is not loaded on this brain; data\.available\(\) says what is/)
   })
 
-  it('没有物品表和方块颜色表时：配色用内置的 16 色羊毛和 16 色染色粘土', async (t) => {
+  it('Without an item table and a table of block colors: the built-in 16 colors of wool and 16 of stained clay are used', async (t) => {
     const s = setup(t)
     const res = await s.program('return [palette().length, palette()[14], data.available()]')
-    assert.match(res, /^Returned: \[32,\{"id":"minecraft:wool","meta":14,"name":"红色羊毛","color":\[151,52,49\]\},\[\]\]$/m)
+    assert.match(res, /^Returned: \[32,\{"id":"minecraft:wool","meta":14,"name":"Red Wool","color":\[151,52,49\]\},\[\]\]$/m)
   })
 
-  it('大草稿不会一次全倒出来：写明没画哪些、怎么要；可以指定只看哪几层、从哪边看', async (t) => {
+  it("A large draft isn't poured out all at once: it says what wasn't drawn and how to ask for it; which layers and from which side can be given", async (t) => {
     const s = setup(t)
     await s.program(`
       const b = blueprint(40, 12, 30)
@@ -306,7 +306,7 @@ describe('写程序出设计', () => {
     assert.equal((await s.run('view_draft', { name: 'nope' })).isError, true)
   })
 
-  it('view_draft 可以把生成草稿的程序要回来（改一改再跑）；delete_draft 删掉草稿', async (t) => {
+  it('view_draft can get back the program that made a draft (to change and run again); delete_draft deletes a draft', async (t) => {
     const s = setup(t)
     const code = "const b = blueprint(1, 1, 1)\nb.set(0, 0, 0, 'minecraft:wool/4')\nb.save('dot')"
     await s.program(code)
@@ -317,7 +317,7 @@ describe('写程序出设计', () => {
     assert.match((await s.run('list_designs', { kind: 'drafts' })).content, /^There are no drafts\./)
   })
 
-  it('手册里的两个例子照抄就能跑：小屋和像素画各存下一张草稿', async (t) => {
+  it('The two examples in the manual run as they are: the hut and the pixel art each save a draft', async (t) => {
     const s = setup(t)
     s.design.images.save('cat', png(Array.from({ length: 6 }, (_, y) => Array.from({ length: 8 }, (_, x) => [x * 30, y * 40, 200, x === 0 ? 0 : 255]))))
     const manual = fs.readFileSync(path.join(DEFAULT_MANUALS_DIR, 'design.md'), 'utf8')
@@ -332,8 +332,8 @@ describe('写程序出设计', () => {
   })
 })
 
-describe('发布草稿', () => {
-  it('publish_draft 把草稿转成 .schematic 发给游戏：身体照它的读法读出来，每一格都和草稿一样', async (t) => {
+describe('publishing a draft', () => {
+  it('publish_draft turns a draft into a .schematic and sends it to the game: read the way the body does, every position is the same as in the draft', async (t) => {
     const s = setup(t)
     await s.program(`
       const b = blueprint(4, 3, 2)
@@ -367,7 +367,7 @@ describe('发布草稿', () => {
     assert.match((await s.run('list_designs', { kind: 'drafts' })).content, /^1 draft\(s\)/)
   })
 
-  it('用了三百种方块的草稿（数字 id 超过一个字节）也能发布并原样读回', async (t) => {
+  it('A draft with three hundred kinds of blocks (numeric ids beyond a byte) can be published and read back unchanged too', async (t) => {
     const s = setup(t)
     await s.program(`
       const b = blueprint(20, 1, 15)
@@ -383,7 +383,7 @@ describe('发布草稿', () => {
     }
   })
 
-  it.skipIf(pythonMissing())('和 tools/make-test-schematic.py 做的那张参考图纸（真实 mod 读得了的）读出来一模一样', async (t) => {
+  it.skipIf(pythonMissing())('The reference blueprint made by tools/make-test-schematic.py (which the real mod can read) reads out exactly the same', async (t) => {
     const s = setup(t)
     const reference = path.join(s.tmp.dir, 'reference.schematic')
     const made = spawnSync('python3', [path.resolve(import.meta.dirname, '../../tools/make-test-schematic.py'), reference], { encoding: 'utf8' })
@@ -410,7 +410,7 @@ describe('发布草稿', () => {
     assert.deepEqual(cells(got), cells(want))
   })
 
-  it('游戏不收这张图纸时，把它的原话告诉模型；草稿没有因此丢掉', async (t) => {
+  it("When the game doesn't accept the blueprint, its own words are told to the model; the draft isn't lost", async (t) => {
     const s = setup(t)
     await s.program("blueprint(1, 1, 1).set(0, 0, 0, 'minecraft:stone').save('dot')")
     s.game.handlers['blueprint.put'] = () => {
@@ -424,9 +424,9 @@ describe('发布草稿', () => {
   })
 })
 
-describe('程序交上来的草稿不可信', () => {
+describe("drafts handed in by a program aren't trusted", () => {
   const good = { name: 'a', size: { x: 2, y: 1, z: 1 }, kinds: ['minecraft:stone'], runs: [1, 2] }
-  it('合规的草稿收下；名字带路径的、格子和尺寸对不上的、方块写得不对的、大得离谱的都不收', () => {
+  it("Drafts that follow the rules are accepted; those with a path in the name, cells that don't match the size, wrongly written blocks or absurd sizes aren't", () => {
     assert.deepEqual([...parseDraft(good).cells], [1, 1])
     const reject = (change: object, why: RegExp) => assert.throws(() => parseDraft({ ...good, ...change }), (e: unknown) => e instanceof DraftError && why.test(e.message), JSON.stringify(change))
     reject({ name: '../../config' }, /cannot be a draft name/)
@@ -444,8 +444,8 @@ describe('程序交上来的草稿不可信', () => {
   })
 })
 
-describe('程序篡改了交回来的草稿', () => {
-  it('把草稿的名字改成带路径的：大脑不存它，并告诉模型为什么；数据目录以外什么都没多出来', async (t) => {
+describe('a program tampers with the draft it hands back', () => {
+  it("The draft's name is changed to one with a path: the brain doesn't store it and tells the model why; nothing appears outside the data directory", async (t) => {
     const s = setup(t)
     // The program and the API are in the same context, so it can change things the API uses internally: here it turns
     // "the saved draft" into a forged one
@@ -462,11 +462,11 @@ describe('程序篡改了交回来的草稿', () => {
   })
 })
 
-describe('沙箱', () => {
+describe('the sandbox', () => {
   // Tests lower the limits, otherwise those that run out of memory would take several seconds
   const tight = { heapMb: 64, rssMb: 300 }
 
-  it('死循环的程序到时间就被停掉；大脑不受影响，接着照常能跑别的程序', async (t) => {
+  it("A program in an endless loop is stopped when its time is up; the brain isn't affected and can run other programs afterwards", async (t) => {
     const s = setup(t)
     const started = Date.now()
     const res = await s.run('run_program', { code: "log('working')\nfor (;;) {}", timeout: 1 })
@@ -478,7 +478,7 @@ describe('沙箱', () => {
     assert.match(await s.program('return 6 * 7'), /^Returned: 42$/m)
   })
 
-  it('程序把收尾也卡死（vm 自己的超时管不到那里）：过了时限由大脑把子进程杀掉', async (t) => {
+  it("A program that gets its wrap-up stuck too (beyond the reach of vm's own timeout): past the time limit the brain kills the child process", async (t) => {
     const s = setup(t)
     const started = Date.now()
     // The program itself returned at once; what hangs is converting the result to JSON afterwards
@@ -489,7 +489,7 @@ describe('沙箱', () => {
     assert.match(await s.program('return 6 * 7'), /^Returned: 42$/m)
   })
 
-  it('吃内存的程序被停掉：不管是塞满 JS 堆，还是开一堆大数组', async (t) => {
+  it('A program that eats memory is stopped, whether it fills the JS heap or creates a pile of large arrays', async (t) => {
     const s = setup(t, { limits: tight })
     const heap = await s.run('run_program', { code: "const all = []\nfor (;;) all.push({ n: all.length, text: 'x'.repeat(20) + all.length })" })
     assert.equal(heap.isError, true)
@@ -504,7 +504,7 @@ describe('沙箱', () => {
     assert.match(await s.program('return 1 + 1'), /^Returned: 2$/m)
   })
 
-  it('程序里没有文件、进程和网络的入口：想读文件、想联网的办法都落空，没有一个连接连出去', async (t) => {
+  it('There is no way to files, processes or the network in a program: ways to read files or go online all fail, and not a single connection goes out', async (t) => {
     const s = setup(t)
     let connections = 0
     const server = net.createServer((socket) => {
@@ -545,7 +545,7 @@ describe('沙箱', () => {
     assert.equal(res.includes('sk-very-secret'), false)
   })
 
-  it('沙箱进程本身（就算程序逃出了那层 vm）：读不了数据目录里的配置，写不了文件，起不了进程和线程', async (t) => {
+  it("The sandbox process itself (even if a program escaped the vm): it can't read the config in the data directory, write files, or start processes and threads", async (t) => {
     const s = setup(t)
     const secret = path.join(s.tmp.dir, 'config.json')
     fs.writeFileSync(secret, '{"apiKey":"sk-very-secret"}')
@@ -587,7 +587,7 @@ describe('沙箱', () => {
     })
   })
 
-  it('日志打得太多只留开头，返回的东西太长只给开头：两样都写明一共多少、留了多少、剩下的怎么拿，不悄悄截掉', async (t) => {
+  it('Of too much logging only the start is kept, and of a too long return value only the start is given: both say how much there was, how much was kept and how to get the rest, instead of cutting silently', async (t) => {
     const s = setup(t)
     const res = await s.program("for (let i = 0; i < 5000; i++) log('line ' + i)\nreturn 'y'.repeat(100000)")
     const log = /^Log:\n([\s\S]*?)\n… \(the log is full: it holds 4000 characters in all, so (\d+) log line\(s\) after this point were cut short or dropped\. Log less, or return what you need\)$/m.exec(res)
@@ -603,14 +603,14 @@ describe('沙箱', () => {
     assert.ok(Number(returned[1]) > 15000 && res.length <= 20000, `${returned[1]} shown, ${res.length} in all`)
   })
 
-  it('程序报错的那句话太长时只留开头，并写明留了多少', async (t) => {
+  it("When a program's error message is too long only the start is kept, saying how much", async (t) => {
     const s = setup(t)
     const res = await s.run('run_program', { code: "throw new Error('e'.repeat(3000))" })
     assert.equal(res.isError, true)
     assert.match(res.content, /^The program failed at line 1, column \d+: Error: e{1000}… \[only the first 1000 of the 3000 characters of this message are kept\]\n/)
   })
 
-  it('返回的东西只要放得下一个工具结果就整段给：五千字符的文字不会被截', async (t) => {
+  it("What is returned is given whole as long as it fits into a tool result: a text of five thousand characters isn't cut", async (t) => {
     const s = setup(t)
     const res = await s.program("return 'line of a long table\\n'.repeat(250)")
     assert.equal(res.split('\n').filter((line) => line === 'line of a long table').length, 249)
@@ -618,7 +618,7 @@ describe('沙箱', () => {
     assert.doesNotMatch(res, /CUT/)
   })
 
-  it('一次只跑一个程序：上一个还没完，第二个被告知等着', async (t) => {
+  it("Only one program runs at a time: while the last one isn't done, the second is told to wait", async (t) => {
     const s = setup(t)
     const first = s.run('run_program', { code: 'const end = Date.now() + 400\nwhile (Date.now() < end) {}\nreturn 1' })
     const second = await s.run('run_program', { code: 'return 2' })

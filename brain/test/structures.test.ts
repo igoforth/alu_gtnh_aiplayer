@@ -103,8 +103,8 @@ function buildFacingWest(put: (x: number, y: number, z: number, b: Block | null)
   )
 }
 
-describe('多方块结构：本地资料', () => {
-  it('structures.jsonl 在就加载（认不出来的行跳过并说明），不在就当没有；三个库函数不在发给模型的工具清单里，程序里（连只许查询的 run_program）调得到', (t) => {
+describe('multiblock structures: local packdata', () => {
+  it("structures.jsonl is loaded when it is there (lines that aren't recognized are skipped, which is said), and counts as absent when it isn't; the three library functions aren't in the tool list sent to the model, and can be called in programs (also in the query-only run_program)", (t) => {
     const s = setup(t, { badLine: true })
     assert.ok(s.said.includes('Multiblock structures: 4 machines, 10 tier structures (skipped 1 unreadable line).'), s.said.join('\n'))
     assert.deepEqual(s.packdata.structures!.get(S.centrifuge.id, S.centrifuge.meta)!.rows.map((r) => [r.tiers, r.size, r.blocks.map((b) => b.n)]), [[[1], [3, 2, 3], [15, 1, 1]], [[2], [3, 2, 3], [15, 1, 1]]])
@@ -118,7 +118,7 @@ describe('多方块结构：本地资料', () => {
     }
   })
 
-  it('程序里把它当数据拿：data.structure 按中文名或主机的 id/meta 取一台机器各等级的结构、材料、说明；重名的要给 id/meta', async (t) => {
+  it("Taken as data in a program: data.structure takes a machine by Chinese name or the controller's id/meta and gives the structure, materials and notes of each tier; when several share a name the id/meta is needed", async (t) => {
     const s = setup(t)
     const res = await s.model('run_program', {
       code: `
@@ -150,14 +150,14 @@ describe('多方块结构：本地资料', () => {
   })
 })
 
-describe('多方块结构：库函数（程序里 await tool(…) 调）', () => {
-  it('find_structure：有哪些等级、各要什么方块、机器自己的结构说明、两个等级之间差什么；等级多的把“每级都一样的”和“随等级变的”分开说；重名的列出来让它挑', async (t) => {
+describe('multiblock structures: library functions (called in a program with await tool(…))', () => {
+  it('find_structure: which tiers there are, which blocks each needs, the machine\'s own notes on its structure, and what differs between two tiers; with many tiers it separates "the same in every tier" from "changes with the tier"; machines sharing a name are listed for it to choose', async (t) => {
     const s = setup(t)
     const overview = (await s.lib('find_structure', { name: '蒸汽离心' })).content.split('\n')
     assert.deepEqual(overview, [
       '大型蒸汽离心机 [gregtech:gt.blockmachines/31080]: a multiblock machine with 2 tier(s) (1–2; the tier is how many Multiblock Structure Hologram Projectors are stacked when it is built).',
       'About it: 机器类型: 离心机 | 并行：8',
-      'How it is built (the machine\'s own notes; "任意机械方块" means that part may replace any casing):',
+      'How it is built (the machine\'s own notes; "any casing" means that part may replace any casing):',
       '- 大小: 3x3x2 (LxWxH)',
       '- 控制器: 底层，正面中央',
       '- 1+ 蒸汽输入总线: 任意机械方块',
@@ -181,7 +181,7 @@ describe('多方块结构：库函数（程序里 await tool(…) 调）', () =>
     assert.match((await setup(t, { structures: false }).lib('find_structure', { name: '工业高炉' })).content, /^There is no multiblock structure data on this brain/)
   })
 
-  it('check_structure：世界里那台主机朝西（数据里朝南）也对得上；预览是机械方块、世界里是仓的位置算对；列出哪些位置要换成什么，材料对着身上和仓库算还差多少', async (t) => {
+  it('check_structure: it also matches when the controller in the world faces west (south in the data); positions where the preview has a machine casing and the world a hatch count as right; it lists which positions have to become what, and works out from the inventory and storage how much material is still missing', async (t) => {
     const s = setup(t)
     buildFacingWest(s.put)
     // The owner put a hatch at a corner of the back's upper layer ((0,1,0) in the data, (102,65,199) in the world);
@@ -225,7 +225,7 @@ describe('多方块结构：库函数（程序里 await tool(…) 调）', () =>
     assert.equal((await s.lib('check_structure', { at: AT, tier: 2, ...S.centrifuge })).isError, undefined)
   })
 
-  it('手册里那段示例程序（“这台机器升到某一级要换什么”）是真能跑的：照抄进 run_program，结论和 check_structure 一样', async (t) => {
+  it('The example program in the manual ("what has to be replaced to bring this machine to a tier") really runs: copied as it is into run_program, its conclusion is the same as check_structure\'s', async (t) => {
     const s = setup(t)
     buildFacingWest(s.put)
     s.put(102, 65, 199, HATCH)
@@ -241,7 +241,7 @@ describe('多方块结构：库函数（程序里 await tool(…) 调）', () =>
     assert.deepEqual(/^Returned: ([\s\S]*)$/m.exec(res)![1]!.split('\n').slice(0, 3), ['主机朝西，现在是 1 级的样子；对着 2 级要换 15 处', '14× 脱氧钢机械方块：身上 3，仓库 5，还差 6', '1× 钢齿轮箱机械方块：身上 0，仓库 0，还差 1'])
   })
 
-  it('read_blocks：一个盒子里每格是什么，给程序自己对结构、数方块用', async (t) => {
+  it('read_blocks: what is in each position of a box, for programs to compare structures and count blocks themselves', async (t) => {
     const s = setup(t)
     s.put(10, 64, 10, S.copper)
     s.put(11, 65, 10, S.steel)
