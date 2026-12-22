@@ -73,6 +73,18 @@ export interface RecipeFluid {
   alt?: { f: string; name: string; mb: number }[]
 }
 
+/** What only the game knows of how a recipe shows there, for the builds that record it. */
+export interface GamePage {
+  /** The page NEI lists the recipe on; null when the game files it under no page of its own. Absent: not recorded. */
+  category?: string | null
+  /**
+   * For each of the recipe's `out`, then each of its `fout`: the place in the game's own output list, items and fluids
+   * in one count. Null where the game keeps no one order. Absent: not recorded.
+   */
+  out?: (number | null)[]
+  fout?: (number | null)[]
+}
+
 export interface Recipe {
   /** The number: which line of recipes.jsonl (or recipes.id in SQLite mode). */
   ref: number
@@ -257,6 +269,7 @@ export interface RecipeBookBackend {
   planningRecipe?(ref: number): Recipe | undefined
   planningRecipeByKey?(key: string): Recipe | undefined
   refOfKey?(key: string): number | undefined
+  gamePage?(key: string): GamePage | undefined
   rawSnapshot?(ref: number): Record<string, unknown> | undefined
   datasetInfo?(): Record<string, string>
   close(): void
@@ -555,6 +568,11 @@ export class RecipeBook {
   /** `getByKey`, which also finds the registry records `planningRecipe` returns (SQLite mode only). */
   planningRecipeByKey(key: string): Recipe | undefined {
     return this.backend?.planningRecipeByKey ? this.backend.planningRecipeByKey(key) : this.getByKey(key)
+  }
+
+  /** The recipe's NEI page and the game's order of its outputs, as far as the data records them (SQLite mode only). */
+  gamePage(key: string): GamePage | undefined {
+    return this.backend?.gamePage?.(key)
   }
 
   /** Resolve a stable gtnh-almanac content key to its local numeric ref (SQLite mode only). */

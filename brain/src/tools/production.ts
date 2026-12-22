@@ -178,7 +178,7 @@ export const productionPlan: Tool = {
           const record = await planner.store.get(requireId(input))
           const report = record.report !== null && typeof record.report === 'object' ? (record.report as { nodes?: Record<string, { theoreticalMachinesRequired?: unknown }> }).nodes : undefined
           const machines = Object.fromEntries(Object.entries(report ?? {}).flatMap(([node, row]) => typeof row?.theoreticalMachinesRequired === 'number' ? [[node, row.theoreticalMachinesRequired]] : []))
-          const plan = sharePlan(record.id, record.preparedProject ?? record.project, { machines, ...(input.places !== undefined ? { places: input.places } : {}) })
+          const plan = sharePlan(record.id, record.preparedProject ?? record.project, { machines, ...(ctx.packdata?.recipes ? { gamePage: (key: string) => ctx.packdata?.recipes?.gamePage(key) } : {}), ...(input.places !== undefined ? { places: input.places } : {}) })
           const data = { id: record.id, name: plan.name, cards: plan.cards, drawers: plan.drawers, wires: plan.wires, ghosts: plan.ghosts, chars: plan.data.length, notes: plan.notes }
           if (plan.data.length > SHARE_CHARS_MAX) {
             return { isError: true, content: `Not shared: this plan takes ${plan.data.length} characters as the planner's text and a chat link holds at most ${SHARE_CHARS_MAX}. Share a smaller part of it as its own analysis.`, data }

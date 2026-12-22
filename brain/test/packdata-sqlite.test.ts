@@ -654,6 +654,27 @@ describe('SQLite PackData loader', () => {
     assert.deepEqual(read(), before)
   })
 
+  it('gives a recipe\'s NEI page and the game\'s order of its outputs where the build records them', (t) => {
+    const tmp = tmpDir('sqlite-game-page-')
+    t.onTestFinished(tmp.cleanup)
+    buildSyntheticDb(tmp.dir)
+    const page = (key: string) => {
+      const data = loadPackData(tmp.dir, () => {})
+      try { return data.recipes!.gamePage(key) } finally { data.close?.() }
+    }
+    assert.deepEqual(page('key-macerator-001'), {}, 'a build without the table and the column records neither')
+    assert.equal(page('no-such-key'), undefined)
+
+    const db = new DatabaseSync(path.join(tmp.dir, 'data.sqlite'))
+    db.exec('CREATE TABLE gt_recipe_categories (recipe INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY (recipe, name)) STRICT, WITHOUT ROWID; ALTER TABLE slots ADD COLUMN position INTEGER')
+    db.prepare('INSERT INTO gt_recipe_categories VALUES (?, ?)').run(1, 'gt.recipe.category.macerator_recycling')
+    db.prepare("UPDATE slots SET position = slot WHERE recipe IN (1, 2) AND side = 'out'").run()
+    db.close()
+    assert.deepEqual(page('key-macerator-001'), { category: 'gt.recipe.category.macerator_recycling', out: [0], fout: [] })
+    assert.deepEqual(page('key-fusion-0001'), { category: null, out: [], fout: [0] }, 'no page of its own, and a fluid output')
+    assert.deepEqual(page('key-vat-0000001'), { category: null, out: [], fout: [null] }, 'an order the game does not keep')
+  })
+
   /** Adds recipes with their category, items and stacks to a synthetic database. */
   function addRecipes(dir: string, rows: { id: number; category: string; family?: string; handlerClass?: string; native?: string; natural?: string; eut?: number; ticks?: number; width?: number; extra?: object
     slots: { side: string; kind?: string; key: string; amount?: number; kept?: boolean; chance?: number; nbt?: object; name?: string }[] }[]) {

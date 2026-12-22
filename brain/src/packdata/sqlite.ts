@@ -31,7 +31,7 @@ import { composeAtlasPng } from './png.ts'
 import { QuestBook } from './quests.ts'
 import type { PackItem, PackQuest, PackQuestLine, PackQuestReward, PackQuestTask } from './quests.ts'
 import { ANY_META, RecipeBook, VENDING_HANDLER, choiceStack, uniquePairs } from './recipes.ts'
-import type { Recipe, RecipeBookBackend, RecipeFluid, RecipeHandler, RecipeSlot, RecipeStack } from './recipes.ts'
+import type { GamePage, Recipe, RecipeBookBackend, RecipeFluid, RecipeHandler, RecipeSlot, RecipeStack } from './recipes.ts'
 import { StructureBook } from './structures.ts'
 import type { Structure, StructurePart, StructureRow } from './structures.ts'
 import type { TextureAtlas } from './textures.ts'
@@ -861,6 +861,9 @@ class SqliteRecipeBackend implements RecipeBookBackend {
   private readonly stmtRefByKey: StatementSync
   private readonly stmtCategoryOfRef: StatementSync
   private readonly stmtSlotsByRecipe: StatementSync
+  /** Prepared on first use; null when the build does not record it. */
+  private stmtGameCategory: StatementSync | null | undefined
+  private stmtGameOutputs: StatementSync | null | undefined
   private readonly stmtChoiceMembers: StatementSync
   private readonly stmtOreMembers: StatementSync
   private readonly stmtRecipesByCategory: StatementSync
@@ -1084,6 +1087,37 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     if (this.closed || !key) return undefined
     const row = this.stmtRefByKey.get(key) as { id: number } | undefined
     return row && this.handlerOfRecipe(row.id) ? row.id : undefined
+  }
+
+  gamePage(key: string): GamePage | undefined {
+    if (this.closed || !key) return undefined
+    const ref = (this.stmtRefByKey.get(key) as { id: number } | undefined)?.id
+    if (ref === undefined) return undefined
+    this.stmtGameCategory ??= hasTable(this.db, 'gt_recipe_categories') ? this.db.prepare('SELECT DISTINCT name FROM gt_recipe_categories WHERE recipe = ? ORDER BY name') : null
+    this.stmtGameOutputs ??= (this.db.prepare('PRAGMA table_info(slots)').all() as { name: string }[]).some((column) => column.name === 'position')
+      ? this.db.prepare("SELECT su.kind, sl.subject, sl.position FROM slots sl JOIN subjects su ON su.id = sl.subject WHERE sl.recipe = ? AND sl.side = 'out' ORDER BY sl.slot")
+      : null
+    const page: GamePage = {}
+    if (this.stmtGameCategory) {
+      const names = this.stmtGameCategory.all(ref) as { name: string }[]
+      page.category = names.length === 1 ? names[0]!.name : null
+    }
+    if (this.stmtGameOutputs) {
+      // The same walk as hydrateRow's, so that the places line up with the recipe's out and fout.
+      const out: (number | null)[] = [], fout: (number | null)[] = []
+      for (const row of this.stmtGameOutputs.all(ref) as { kind: string; subject: number; position: number | null }[]) {
+        if (row.kind === 'fluid') fout.push(row.position)
+        else if (row.kind === 'item' || row.kind === 'stack') out.push(row.position)
+        else if (row.kind === 'choice') {
+          const members = this.stmtChoiceMembers.all(row.subject) as { kind: string }[]
+          if (members.some((member) => member.kind === 'item' || member.kind === 'stack')) out.push(row.position)
+          if (members.some((member) => member.kind === 'fluid')) fout.push(row.position)
+        }
+      }
+      page.out = out
+      page.fout = fout
+    }
+    return page
   }
 
   getByKey(key: string): Recipe | undefined {

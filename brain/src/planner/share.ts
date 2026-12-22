@@ -4,7 +4,7 @@
 // tell is said in the notes.
 import { createHash } from 'node:crypto'
 import { gunzipSync, gzipSync } from 'node:zlib'
-import type { Recipe as LocalRecipe, RecipeSlot } from '../packdata/recipes.ts'
+import type { GamePage, Recipe as LocalRecipe, RecipeSlot } from '../packdata/recipes.ts'
 import { ANY_META } from '../packdata/recipes.ts'
 import { CRAFTING, SMELTING, catalogMachine, isCoilTier, isHandCrafting, overclockTierIndex, recipeTierIndex, tierIndex, tierName } from './catalog.ts'
 import type { CatalogMachine } from './catalog.ts'
@@ -17,6 +17,8 @@ export interface ShareOptions {
   places?: Record<string, SharePlace[]>
   /** Machines each node needs by the plan's report, by node id (`node#r1` for a shared machine's further recipes). */
   machines?: Record<string, number>
+  /** A recipe's NEI page and the game's order of its outputs, by the recipe's key in the local data. */
+  gamePage?: (recipeKey: string) => GamePage | undefined
 }
 export interface SharedPlan {
   /** The plan text: the mod's save as compact JSON, gzipped, in standard base64. */
@@ -54,10 +56,13 @@ const MACHINES_MAX = 4096
 const AMPS_MAX = 16_777_216
 const FACINGS = ['south', 'west', 'north', 'east']
 const GT_PROFILE = 'gregtech:unified'
-/** GregTech files some recipes of these maps under a category of their own, which NEI names the page by. */
+/**
+ * GregTech files some recipes of these maps under a category of their own, which NEI names the page by. Only for
+ * local data that does not record the page.
+ */
 const SUBCATEGORY_MAPS = new Set(['gt.recipe.macerator', 'gt.recipe.arcfurnace', 'gt.recipe.fluidextractor', 'gt.recipe.alloysmelter',
   'gt.recipe.hammer', 'gt.recipe.extruder', 'gt.recipe.fluidsolidifier', 'gt.recipe.alloyblastsmelter'])
-/** The local data keeps these maps' outputs sorted, not in the game's order. */
+/** Local data that does not record the game's order keeps these maps' outputs sorted. */
 const SORTED_OUTPUT_MAPS = new Set(['gt.recipe.centrifuge', 'gt.recipe.multicentrifuge', 'gt.recipe.eyeofharmony'])
 /** Machine options the mod keeps under their own names; every other one goes under machine:<id>. */
 const isModelledOption = (key: string): boolean => key.startsWith('tgs') || key.startsWith('bioVat')
@@ -91,6 +96,8 @@ interface Section {
   snapshot: Snapshot
   inputs: Port[]
   outputs: Port[]
+  /** Whether the outputs stand in the game's order. */
+  ordered: boolean
   json: Json
 }
 
@@ -120,7 +127,20 @@ function addPort(ports: Port[], port: Port): void {
  * in slot order, then the fluids. Slots of the same thing are one port. Each port keeps every resource id the plan
  * may wire it by.
  */
-function portsOf(recipe: Recipe, snapshot: Snapshot): { inputs: Port[]; outputs: Port[] } {
+/**
+ * The recipe's outputs in the game's order: the indexes of `out`, then of `fout`. Undefined when the game keeps no one
+ * order for them, or the local data does not record it and sorts this page's outputs itself.
+ */
+function outputOrder(snapshot: Snapshot, page: GamePage | undefined): { out: number[]; fout: number[] } | undefined {
+  const plain = { out: snapshot.out.map((_, index) => index), fout: snapshot.fout.map((_, index) => index) }
+  if (page?.out?.length !== snapshot.out.length || page.fout?.length !== snapshot.fout.length) return SORTED_OUTPUT_MAPS.has(snapshot.handler.key) ? undefined : plain
+  const out = page.out, fout = page.fout
+  if (!snapshot.handler.gregtech) return plain
+  if ([...out, ...fout].some(position => position === null)) return undefined
+  return { out: plain.out.sort((a, b) => out[a]! - out[b]!), fout: plain.fout.sort((a, b) => fout[a]! - fout[b]!) }
+}
+
+function portsOf(recipe: Recipe, snapshot: Snapshot, order: { out: number[]; fout: number[] } | undefined): { inputs: Port[]; outputs: Port[] } {
   const inputs: Port[] = [], outputs: Port[] = []
   snapshot.in.forEach((slot, index) => {
     const item = concrete(slot)
@@ -131,27 +151,28 @@ function portsOf(recipe: Recipe, snapshot: Snapshot): { inputs: Port[]; outputs:
     addPort(inputs, { kind: 'item', ids, same: itemKey(item.id, item.meta), key: itemKey(item.id, item.meta), label: native?.displayName ?? item.id })
   })
   for (const fluid of snapshot.fin) if (fluid.mb > 0) addPort(inputs, { kind: 'fluid', ids: new Set([fluid.f]), same: fluid.f, key: `fluid:${fluid.f}`, label: fluid.name ?? fluid.f })
-  snapshot.out.forEach((stack, index) => {
+  for (const index of order?.out ?? snapshot.out.keys()) {
+    const stack = snapshot.out[index]!
     const native = recipe.outputs[index]
     const id = stack.stackKey ?? (stack.meta === 0 ? stack.id : `${stack.id}@${stack.meta}`)
     // Stacks that differ only in their extra data are different outputs to the mod.
     addPort(outputs, { kind: 'item', ids: new Set([id, ...(native ? [native.id] : [])]), same: id, key: itemKey(stack.id, stack.meta), label: native?.displayName ?? stack.id })
-  })
-  for (const fluid of snapshot.fout) addPort(outputs, { kind: 'fluid', ids: new Set([fluid.f]), same: fluid.f, key: `fluid:${fluid.f}`, label: fluid.name ?? fluid.f })
+  }
+  for (const fluid of (order?.fout ?? [...snapshot.fout.keys()]).map(index => snapshot.fout[index]!)) addPort(outputs, { kind: 'fluid', ids: new Set([fluid.f]), same: fluid.f, key: `fluid:${fluid.f}`, label: fluid.name ?? fluid.f })
   return { inputs, outputs }
 }
 
-function handlerName(snapshot: Snapshot): string {
+function handlerName(snapshot: Snapshot, page?: GamePage): string {
   if (snapshot.handler.key === CRAFTING) return snapshot.width === undefined ? 'codechicken.nei.recipe.ShapelessRecipeHandler' : 'codechicken.nei.recipe.ShapedRecipeHandler'
   if (snapshot.handler.key === SMELTING) return 'codechicken.nei.recipe.FurnaceRecipeHandler'
-  return snapshot.handler.key
+  return page?.category ?? snapshot.handler.key
 }
 
 /**
  * The recipe as NEI finds it again: the page it is on, one item for every slot the page shows (the ones that are not
  * used up too) and one product. Undefined when a slot has no item to name.
  */
-function recipeIdOf(snapshot: Snapshot): Json | undefined {
+function recipeIdOf(snapshot: Snapshot, page: GamePage | undefined, order: { out: number[]; fout: number[] } | undefined): Json | undefined {
   const slots = [...snapshot.in]
   // A shaped grid is compared slot by slot.
   if (snapshot.handler.key === CRAFTING && snapshot.width !== undefined) slots.sort((a, b) => (a.g ?? 0) - (b.g ?? 0))
@@ -162,10 +183,10 @@ function recipeIdOf(snapshot: Snapshot): Json | undefined {
     ingredients.push(neiItem(item.id, item.meta))
   }
   for (const fluid of snapshot.fin) ingredients.push({ Count: `${fluid.mb}L`, gtFluidName: fluid.f })
-  const product = snapshot.out[0], fluid = snapshot.fout[0]
+  const product = snapshot.out[order?.out[0] ?? 0], fluid = snapshot.fout[order?.fout[0] ?? 0]
   const result = product ? neiItem(product.id, product.meta, 0) : fluid ? { Count: '0L', gtFluidName: fluid.f } : undefined
   if (!result || ingredients.length === 0) return undefined
-  return { handlerName: handlerName(snapshot), ingredients, result }
+  return { handlerName: handlerName(snapshot, page), ingredients, result }
 }
 
 /**
@@ -316,7 +337,7 @@ export function sharePlan(planId: string, value: unknown, options: ShareOptions 
   const left: string[] = []
   const sections = new Map<string, Section[]>()
   const nodes: Json[] = [], groups: Json[] = []
-  const subcategories = new Set<string>()
+  const subcategories = new Set<string>(), ownPages = new Set<string>()
   let ghosts = 0
 
   for (const node of project.nodes) {
@@ -337,17 +358,20 @@ export function sharePlan(planId: string, value: unknown, options: ShareOptions 
       if (!recipe || !snapshot) { why = recipe?.power ? 'a power card' : 'its recipe is not one of the local recipe book'; break }
       if (snapshot.natural !== undefined) { why = recipe.kind === 'bee_produce' ? 'a bee card' : recipe.kind === 'crop_produce' ? 'a crop card' : 'a card the planner reads from the game'; break }
       if (!snapshot.handler.gregtech && snapshot.handler.key !== CRAFTING && snapshot.handler.key !== SMELTING) { why = `a ${snapshot.handler.key} recipe, which only the game can name for the planner`; break }
-      const recipeId = recipeIdOf(snapshot)
+      const page = snapshot.key !== undefined ? options.gamePage?.(snapshot.key) : undefined
+      const order = outputOrder(snapshot, page)
+      const recipeId = recipeIdOf(snapshot, page, order)
       if (!recipeId) { why = 'its recipe has a slot with no item the local data can name'; break }
       const own = index === 0 ? count : 1
       const card = cardOf(node, recipe, snapshot, own, notes)
       if (!card) { why = `no block is known for machine ${node.machineHandlerId ?? recipe.machineType}`; break }
       if (card.inferredBlock) notes.add('A single-block machine above its lowest tier: its block is taken from the block numbering, so its ghost may show another tier of the same machine. The voltage on the card is the plan\'s.')
-      if (SUBCATEGORY_MAPS.has(snapshot.handler.key)) subcategories.add(want.key)
+      if (page?.category === undefined) { if (SUBCATEGORY_MAPS.has(snapshot.handler.key)) subcategories.add(want.key) }
+      else if (page.category !== null && page.category !== snapshot.handler.key) ownPages.add(want.key)
       if (snapshot.in.some(slot => slot.kind === 'item' && (slot.nbt !== undefined || slot.stackKey !== undefined))) notes.add(`Card ${want.key}: an ingredient carries extra data that is not written, so the card may open empty.`)
       if (snapshot.in.some(slot => slot.kind !== 'item')) notes.add(`Card ${want.key}: a slot that takes any of several items is named by the first one listed.`)
       const id = uuid(planId, `node:${want.key}`)
-      const ports = portsOf(recipe, snapshot)
+      const ports = portsOf(recipe, snapshot, order)
       const fixed = !shared && pinned
       const json: Json = {
         id, x: Math.round(node.position?.x ?? 0), y: Math.round(node.position?.y ?? 0), machine: card.machine, recipeId, handlerRecipeIndex: 0,
@@ -356,7 +380,7 @@ export function sharePlan(planId: string, value: unknown, options: ShareOptions 
         ...(fixed && solving && node.solvePinExact ? { machineCountExact: true } : {}),
         ...(card.config ? { machineConfig: card.config } : {}),
       }
-      made.push({ key: want.key, uuid: id, recipe, snapshot, ...ports, json })
+      made.push({ key: want.key, uuid: id, recipe, snapshot, ...ports, ordered: order !== undefined, json })
     }
     if (why !== undefined) { leave(why); continue }
     const spots = places.get(node.id)
@@ -381,6 +405,7 @@ export function sharePlan(planId: string, value: unknown, options: ShareOptions 
   for (const nodeId of places.keys()) if (!sections.has(nodeId)) throw new PlanShareError('bad_places', `places names "${nodeId}", which is left out of the shared plan: ${left.find(entry => entry.startsWith(`${nodeId} (`))}.`)
   if (nodes.length === 0) throw new PlanShareError('nothing_to_share', `No card of this plan can be written for the planner. Left out: ${left.join('; ') || 'the plan has no nodes'}.`)
   if (subcategories.size > 0) notes.add(`Card(s) ${[...subcategories].join(', ')}: GregTech files some recipes of this machine (recycling, molding, tool parts) under a page of their own, which the local data does not record. Such a card opens empty in the planner, with its wires missing; the player then picks the recipe on it.`)
+  if (ownPages.size > 0) notes.add(`Card(s) ${[...ownPages].join(', ')}: NEI lists the recipe on a page of its own (recycling, molding, tool parts). A client whose GregTech settings fold that page into the machine's main one may open the card empty; the player then picks the recipe on it.`)
   if (left.length > 0) notes.add(`Left out, with their wires: ${left.join('; ')}.`)
 
   const storages = new Map((project.storages ?? []).map(storage => [storage.id, storage]))
@@ -407,8 +432,8 @@ export function sharePlan(planId: string, value: unknown, options: ShareOptions 
   }
   if (dropped > 0) notes.add(`${dropped} wire(s) are left out: an end is a card that is left out, or names a resource the card's recipe has no port for.`)
   for (const section of wiredOutputs) {
-    if (SORTED_OUTPUT_MAPS.has(section.snapshot.handler.key) && section.outputs.length > 1) {
-      notes.add(`Card ${section.key} (${section.snapshot.handler.key}) has several outputs, and the local data does not keep this page's outputs in the game's order: a wire or drawer on one of them may sit on another output in the planner. Check that card's outputs there.`)
+    if (!section.ordered && section.outputs.length > 1) {
+      notes.add(`Card ${section.key} (${section.snapshot.handler.key}) has several outputs, and their order in the game is not known here (the game keeps no one order for some recipes, and older local data sorts this page's): a wire or drawer on one of them may sit on another output in the planner. Check that card's outputs there.`)
     }
   }
 

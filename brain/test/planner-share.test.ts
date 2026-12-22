@@ -138,6 +138,31 @@ test('a line with a fluid, a shared machine, drawers and spots', () => {
   assert.deepEqual(decodePlan(shared.data) as PlanGraph, graph)
 })
 
+test('the NEI page and the game\'s output order are used where the local data records them', () => {
+  const line = oreLine()
+  for (const made of line.recipes as ReturnType<typeof recipe>[]) Object.assign(made.metadata.localBinding.snapshot, { key: made.id })
+  const pages: Record<string, { category?: string | null; out?: (number | null)[]; fout?: (number | null)[] }> = {
+    crush: { category: 'gt.recipe.macerator', out: [0, 1], fout: [] },
+    grind: { category: 'gt.recipe.category.macerator_recycling', out: [0], fout: [] },
+    wash: { category: null, out: [0], fout: [] },
+    // The local data lists the galena dust second; the game lists it first.
+    spin: { category: 'gt.recipe.centrifuge', out: [1, 0], fout: [] },
+  }
+  const shared = sharePlan('pp_2', line, { gamePage: key => pages[key] })
+  const [crush, grind, wash, spin] = shared.graph.nodes as [Record<string, { handlerName: string; result: unknown }>, Record<string, { handlerName: string }>, Record<string, { handlerName: string }>, Record<string, { handlerName: string; result: unknown }>]
+  assert.deepEqual([crush, grind, wash, spin].map(card => card.recipeId!.handlerName), ['gt.recipe.macerator', 'gt.recipe.category.macerator_recycling', 'gt.recipe.simplewasher', 'gt.recipe.centrifuge'])
+  assert.deepEqual(spin.recipeId!.result, { Count: 0, Damage: 2830, strId: GT }, 'the product NEI names the recipe by is the game\'s first')
+  assert.deepEqual((shared.graph.drawers[2] as { links: unknown }).links, [{ nodeId: spin.id, portIndex: 0 }])
+  const notes = shared.notes.join('\n')
+  assert.doesNotMatch(notes, /GregTech files some recipes|has several outputs/)
+  assert.match(notes, /Card\(s\) grinder#r1: NEI lists the recipe on a page of its own/)
+
+  pages.spin = { category: 'gt.recipe.centrifuge', out: [null, null], fout: [] }
+  const unstable = sharePlan('pp_2', line, { gamePage: key => pages[key] })
+  assert.deepEqual((unstable.graph.drawers[2] as { links: unknown }).links, [{ nodeId: (unstable.graph.nodes[3] as { id: string }).id, portIndex: 1 }])
+  assert.match(unstable.notes.join('\n'), /Card sep \(gt\.recipe\.centrifuge\) has several outputs.*may sit on another output/)
+})
+
 test('what cannot be written is left out and named, never guessed', () => {
   const bee = recipe('bee', 'bees', { out: [{ id: 'Forestry:beeCombs', meta: 0, n: 1 }], gregtech: false })
   ;(bee.metadata.localBinding.snapshot as Record<string, unknown>).natural = 'forestry.speciesForest'
