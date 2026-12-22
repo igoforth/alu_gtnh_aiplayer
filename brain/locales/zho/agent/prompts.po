@@ -88,6 +88,12 @@ msgstr "另外记着 {{things}}、 {{machines}}：base_methods 看。"
 msgid "Also recorded: {{things}}. base_methods has the details."
 msgstr "另外记着 {{things}}：base_methods 看。"
 
+msgid "Base methods, new or changed:"
+msgstr "基地的做法，新记的和改过的："
+
+msgid "Base methods, no longer true:"
+msgstr "基地的做法，不再算数的："
+
 msgid "Every turn that follows the note is newer."
 msgstr "后面接着的轮都比它新。"
 
@@ -115,8 +121,23 @@ msgstr "它调用工具"
 msgid "Its thoughts"
 msgstr "它的想法"
 
+msgid "Later changes to memory, manuals and base methods are listed at the start of a turn; the latest one holds."
+msgstr "记忆、手册、基地的做法后来的改动写在轮次开头，以最近的为准。"
+
 msgid "Manuals written by the owner cover what is particular to this server and this base; where they differ from other manuals, the owner's manuals win."
 msgstr "主人写的手册讲的是这个服务器、这个基地特有的情况，和别的手册有出入时以主人写的为准。"
+
+msgid "Manuals, deleted:"
+msgstr "手册，删掉了的："
+
+msgid "Manuals, new or changed:"
+msgstr "手册，新写的和改过的："
+
+msgid "Memory, deleted:"
+msgstr "记忆，删掉了的："
+
+msgid "Memory, new or changed:"
+msgstr "记忆，新记的和改过的："
 
 msgid "No owner list is set: any player on the server can ask you for help. Messages from the control panel come from the server's owner, and their word is final."
 msgstr "没有设主人名单：服务器里的玩家都可以请你帮忙。控制面板发来的话来自服务器的主人，以他的为准。"
@@ -174,6 +195,9 @@ msgstr "你的游戏名是 {{name}}。"
 
 msgid "Your in-game name is {{name}}. Other names people may use for you: {{aliases}}."
 msgstr "你的游戏名是 {{name}}。别人也可能这样叫你：{{aliases}}。"
+
+msgid "[Changed in your memory, manuals and base methods]"
+msgstr "[记忆、手册、基地的做法有改动]"
 
 msgid "[Current state]"
 msgstr "[当前状态]"

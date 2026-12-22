@@ -1,4 +1,4 @@
-// 系统提示词 = 公共部分（你是谁、这个世界的事实、一个玩家两条线）+ 这条线自己的部分 + 程序每轮生成的几节（手册目录、名字、主人、记忆）。
+// 系统提示词 = 公共部分（你是谁、这个世界的事实、一个玩家两条线）+ 这条线自己的部分 + 程序生成的几节（手册目录、名字、主人、记忆）。
 // 两条线（docs/TALK_WORK.md）：对话线只跟人说话和查资料，干活线操作身体。各自的部分只写事实和后果：两条线各能做什么、
 // 事情怎么来怎么去；什么时候该交出去、该问谁由模型自己判断。
 // 主人在面板上能改的那一段是对话线的“说话风格”（defaultPersona）；干活线不跟玩家说话，没有这一段。
@@ -9,6 +9,7 @@ import { _ } from '../i18n/agent.ts'
 import { currentBotLanguage } from '../i18n/index.ts'
 import type { Language } from '../i18n/index.ts'
 import { DEFAULT_LIMITS } from '../store/config.ts'
+import type { MemoryLine } from '../store/memory.ts'
 import type { Method } from '../store/methods.ts'
 import type { LineName, ToolLine } from '../tools/types.ts'
 import { fillPlaceholders, promptText } from './prompt-text.ts'
@@ -41,8 +42,8 @@ export interface PromptInput {
   botName: string
   aliases: readonly string[]
   owners: readonly string[]
-  /** MemoryStore.render() 的结果。 */
-  memory: string
+  /** MemoryStore.lines() 的结果。 */
+  memory: readonly MemoryLine[]
   /** 现在有哪些手册（默认的和主人写的）。不给或为空时提示词里没有手册一节。 */
   manuals?: readonly ManualListing[]
   /** 读到了游戏内指南（packdata 的 guide.jsonl）时：一共几页。没读到就没有“游戏内指南”那一节。 */
@@ -56,7 +57,7 @@ export interface PromptInput {
 }
 
 /**
- * “基地的做法”一节：这个基地怎么做东西的记录。由程序生成（和手册目录一样，记了、改了下一轮就是新的）。
+ * “基地的做法”一节：这个基地怎么做东西的记录。由程序生成（和手册目录一样；写好以后又改了的，见 shown.ts）。
  * 一类零件怎么做、总的先后这两种很短，全文列出；具体的东西和机器只给条数和怎么看。两条线一样。
  */
 export function methodsSection(methods: readonly Method[], opts: { readOnly?: boolean } = {}): string {
@@ -132,8 +133,17 @@ export function guideSection(pages: number): string {
   return `${_('# In-game guide')}\n${_('This modpack comes with an in-game guide (the book players open with G in the game, {{pages}}), and what read_guide reads is the same text the owner sees. It is a human-written guide for version 2.9, from around May 2026; for recipes and multiblock structures, the data exported from this client is what counts (find_recipes, find_structure).', { pages: size })}`
 }
 
+/** 手册目录里的一行。 */
+function manualEntry(m: ManualListing): string {
+  return m.self
+    ? _('- {{name}} (written by you): {{summary}}', { name: m.name, summary: m.summary })
+    : m.source === 'user'
+      ? _('- {{name}} (written by the owner): {{summary}}', { name: m.name, summary: m.summary })
+      : _('- {{name}}: {{summary}}', { name: m.name, summary: m.summary })
+}
+
 /**
- * “手册”一节：有哪些手册、各在什么时候看。由程序生成：主人在面板上增删手册会立刻反映出来。
+ * “手册”一节：有哪些手册、各在什么时候看。由程序生成；主人在面板上增删了手册，下一轮就告诉它（shown.ts）。
  * 干活线的那份带着“动手做某类事之前先看对应的手册”；对话线不动手，只说明手册在哪、它也能读。
  */
 export function manualSection(manuals: readonly ManualListing[], line: ToolLine = 'work'): string {
@@ -143,13 +153,7 @@ export function manualSection(manuals: readonly ManualListing[], line: ToolLine 
       : line === 'helper'
         ? _('How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for calling tools from a program, see the routines manual.')
         : _('How each kind of job is done is written in the manuals, not here. Before you do one of the kinds of things below, if you have not read the matching manual in this conversation yet, read it with read_manual first, then act; "Current state" says which manuals\' text is still in this conversation, and you don\'t need to read those again.')
-  const entry = (m: ManualListing): string =>
-    m.self
-      ? _('- {{name}} (written by you): {{summary}}', { name: m.name, summary: m.summary })
-      : m.source === 'user'
-        ? _('- {{name}} (written by the owner): {{summary}}', { name: m.name, summary: m.summary })
-        : _('- {{name}}: {{summary}}', { name: m.name, summary: m.summary })
-  const lines = [_('# Manuals'), head, ...manuals.map(entry)]
+  const lines = [_('# Manuals'), head, ...manuals.map(manualEntry)]
   if (manuals.some((m) => m.source === 'user' && !m.self)) {
     lines.push(_("Manuals written by the owner cover what is particular to this server and this base; where they differ from other manuals, the owner's manuals win."))
   }
@@ -195,16 +199,38 @@ export function buildSystemPrompt(input: PromptInput): string {
   if (environment !== undefined) parts.push(environment)
   if (input.methods) parts.push(methodsSection(input.methods))
 
-  parts.push(`${_('# Your memory')}\n${input.memory.trim().length > 0 ? input.memory : _('(Nothing remembered yet)')}`)
+  parts.push(`${_('# Your memory')}\n${memoryText(input.memory)}`)
+  parts.push(_('Later changes to memory, manuals and base methods are listed at the start of a turn; the latest one holds.'))
   return parts.join('\n\n')
+}
+
+const memoryText = (memory: readonly MemoryLine[]): string => (memory.length > 0 ? memory.map((m) => m.line).join('\n') : _('(Nothing remembered yet)'))
+
+/** 系统提示词里会在对话中途变的那几节，拆成一条一行（键 → 那一行），好比出改了哪几条。 */
+export interface Knowledge {
+  memory: ReadonlyMap<string, string>
+  manuals: ReadonlyMap<string, string>
+  /** 键就是那一行本身。 */
+  methods: ReadonlyMap<string, string>
+}
+
+export function knowledgeOf(input: Pick<PromptInput, 'memory' | 'manuals' | 'methods'>): Knowledge {
+  const methods = input.methods ?? []
+  // 头两行是标题和说明
+  const methodLines = methods.length > 0 ? methodsSection(methods).split('\n').slice(2) : []
+  return {
+    memory: new Map(input.memory.map((m) => [m.key, m.line])),
+    manuals: new Map((input.manuals ?? []).map((m) => [m.name, manualEntry(m)])),
+    methods: new Map(methodLines.map((line) => [line, line])),
+  }
 }
 
 export interface HelperPromptInput {
   botName: string
   /** 最多几步。 */
   steps: number
-  /** MemoryStore.render() 的结果（只读，和两条线看到的是同一份）。 */
-  memory: string
+  /** MemoryStore.lines() 的结果（只读，和两条线看到的是同一份）。 */
+  memory: readonly MemoryLine[]
   manuals?: readonly ManualListing[]
   guide?: { pages: number }
   environment?: { name: string; rules: string }
@@ -223,6 +249,6 @@ export function buildHelperPrompt(input: HelperPromptInput): string {
   const environment = input.environment ? environmentSection(input.environment) : undefined
   if (environment !== undefined) parts.push(environment)
   if (input.methods) parts.push(methodsSection(input.methods, { readOnly: true }))
-  parts.push(`${_('# Her memory (read-only: this is the same one both lines see every turn)')}\n${input.memory.trim().length > 0 ? input.memory : _('(Nothing remembered yet)')}`)
+  parts.push(`${_('# Her memory (read-only: this is the same one both lines see every turn)')}\n${memoryText(input.memory)}`)
   return parts.join('\n\n')
 }

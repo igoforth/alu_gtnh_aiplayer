@@ -24,6 +24,7 @@ import type { GenerateRequest, GenerateResult, LlmClient, Message, ToolResultPar
 import type { PackData } from '../packdata/index.ts'
 import type { PlannerWorkspace } from '../planner/workspace.ts'
 import type { FirstPersonRenderer } from '../vision/renderer.ts'
+import type { MemoryLine } from '../store/memory.ts'
 import type { ActivityInput, ActivityLog, ActivityModelCall } from '../store/activity-log.ts'
 import type { FeedbackStore, FeedbackToolCall } from '../store/feedback.ts'
 import type { HelperRecord, HelperState, HelperStep, HelperStore, HelperSummary } from '../store/helpers.ts'
@@ -55,7 +56,7 @@ export interface HelpersDeps {
   /** 子思维用的模型。主人没单独给它选时，上层给的是对话线的。 */
   model: { llm(): LlmClient | undefined; name?(): string | undefined; canSee?(): boolean }
   bridge: BridgeApi
-  memory: MemoryAccess & { render(): string }
+  memory: MemoryAccess & { lines(): MemoryLine[] }
   manuals: ManualAccess
   /** 工具上下文要的（它的清单里没有定提醒的工具，按名字调也不执行）。 */
   reminders: ReminderAccess
@@ -319,7 +320,7 @@ export class Helpers {
     const system = buildHelperPrompt({
       botName: settings.botName,
       steps: rec.maxSteps,
-      memory: this.deps.memory.render(),
+      memory: this.deps.memory.lines(),
       manuals: this.deps.manuals.list(),
       ...(this.deps.packdata?.guide ? { guide: { pages: this.deps.packdata.guide.size } } : {}),
       ...(settings.environment ? { environment: settings.environment } : {}),

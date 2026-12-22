@@ -253,7 +253,7 @@ describe('基地的做法', () => {
     ])
   })
 
-  it('每一轮两条线的系统提示词里有“基地的做法”一节：一类零件怎么做、总的先后全文列出，具体的东西和机器只说各有几条、怎么看；记了新的下一轮就在；一条都没有时也说还没记', async (t) => {
+  it('每一轮两条线的系统提示词里有“基地的做法”一节：一类零件怎么做、总的先后全文列出，具体的东西和机器只说各有几条、怎么看；记了新的，下一轮开头列出来，提示词不变，历史换过以后才写进去；一条都没有时也说还没记', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
@@ -270,6 +270,17 @@ describe('基地的做法', () => {
     h.methods.set({ kind: 'same', key: 'same:有序合成>组装机', use: '有序合成', over: '组装机', noTools: true, by: 'owner', at: NOW, why: '组装机还要耗电' })
     h.methods.set({ kind: 'thing', key: 'thing:demo:pin/0', thing: 'demo:pin/0', name: '钢销', recipe: { ref: 51, way: 'k', wayName: '烧制', in: [], out: [], fin: [], fout: [], text: '1× 钢锭 → 8× 钢销' }, by: 'self', at: NOW, why: '' })
     h.methods.set({ kind: 'machine', key: 'machine:16,64,-8', x: 16, y: 64, z: -8, does: '专门压板', by: 'owner', at: NOW, why: '' })
+    h.agent.handleEvent(chat('Steve', 'Alu 还在吗'))
+    h.agent.handleEvent(told('再去一趟'))
+    await h.agent.whenIdle()
+    for (const llm of [h.llm, h.talk]) {
+      assert.equal(llm.requests.at(-1)!.system, llm.requests[0]!.system)
+      const opening = llm.lastUserText(llm.requests.length - 1)
+      assert.ok(opening.includes('基地的做法，新记的和改过的：\n一类零件怎么做（2 条，写的是矿辞前缀）：\n- plate ← 卷板机，从 ingot（主人定的：一锭一板）\n'), opening)
+      assert.equal(opening.includes('专门压板'), false)
+    }
+    h.history.clear()
+    h.talkHistory.clear()
     h.agent.handleEvent(chat('Steve', 'Alu 还在吗'))
     h.agent.handleEvent(told('再去一趟'))
     await h.agent.whenIdle()

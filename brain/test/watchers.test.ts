@@ -452,7 +452,7 @@ describe('Events, Wake, Routing & Volley Safety', () => {
       'Alu',
       [{ dueAt: NOW + 120_000, note: 'check炉子', line: 'work' }],
       NOW,
-      [],
+      '',
       [{ id: 'w3', note: 'EBF ready', mode: 'edge', kind: 'machine', label: 'ebf' }],
     )
     assert.match(snap.text, /Active watchers: w3 \[ebf\] \(machine\/edge\): "EBF ready"/)

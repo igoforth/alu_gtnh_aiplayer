@@ -7,9 +7,7 @@ import { N_, _, t } from '../i18n/agent.ts'
 import type { Message } from '../llm/index.ts'
 import { manualInText, manualVersion } from '../store/manuals.ts'
 import type { Manual } from '../store/manuals.ts'
-import type { TodoItem } from '../store/todo.ts'
 import { formatServerInfo, formatStatus } from '../tools/format.ts'
-import { todoStateText } from '../tools/todo.ts'
 import { eventLine } from './events.ts'
 import type { AgentEvent } from './events.ts'
 import { errorText } from '../util.ts'
@@ -52,8 +50,8 @@ export async function buildSnapshot(
   botName: string,
   reminders: readonly PendingReminder[],
   now: number,
-  /** 工作清单（两条线一样）：没做的、在等人的全列，加最近做完的几条。 */
-  todo: readonly TodoItem[] = [],
+  /** 工作清单那几行（shown.ts 的 todoText）；空字符串就不写。 */
+  todo = '',
   activeWatchers: readonly ActiveWatcherSummary[] = [],
 ): Promise<Snapshot> {
   const lines: string[] = []
@@ -92,8 +90,7 @@ export async function buildSnapshot(
     const shown = activeWatchers.slice(0, 5).map((w) => (w.label ? `${w.id} [${w.label}] (${w.kind}/${w.mode}): "${w.note}"` : `${w.id} (${w.kind}/${w.mode}): "${w.note}"`))
     lines.push(`Active watchers: ${shown.join(_('; '))}${activeWatchers.length > 5 ? _(' ({{count}} in all)', { count: activeWatchers.length }) : ''}`)
   }
-  const list = todoStateText(todo, now)
-  if (list.length > 0) lines.push(list)
+  if (todo.length > 0) lines.push(todo)
   lines.push(`Real time: ${realTime(now)}`)
   return { text: lines.join('\n'), online, bodyIdle }
 }
@@ -132,13 +129,14 @@ export function talkClosing(events: readonly AgentEvent[]): string {
   return `${_('[Who is talking to you]')} ${parts.join(' ')}`
 }
 
-/** closing：放在最后的一句（对话线的 talkClosing）。 */
+/** closing：放在最后的一句（对话线的 talkClosing）。changes：记忆、手册、基地的做法后来改了什么（shown.ts），放在状态前面：旧的状态会被拿掉，它不能跟着没了。 */
 export function composeTurnMessage(
   triggers: readonly AgentEvent[],
   background: readonly AgentEvent[],
   snapshot: string,
   now: number,
   closing?: string,
+  changes?: string,
 ): string {
   const parts: string[] = []
   parts.push(`${_('[For you to handle]')}\n${triggers.map((e) => eventLine(e, now)).join('\n')}`)
@@ -148,6 +146,7 @@ export function composeTurnMessage(
     const omitted = skipped === 0 ? '' : `${skipped === 1 ? _('(1 earlier one left out)') : _('({{count}} earlier ones left out)', { count: skipped })}\n`
     parts.push(`${_('[Recent events (background only; no response needed)]')}\n${omitted}${shown.map((e) => eventLine(e, now)).join('\n')}`)
   }
+  if (changes !== undefined) parts.push(changes)
   parts.push(`${_('[Current state]')}\n${snapshot}`)
   if (closing !== undefined) parts.push(closing)
   return parts.join('\n\n')

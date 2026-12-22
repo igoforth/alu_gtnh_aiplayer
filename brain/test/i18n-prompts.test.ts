@@ -107,7 +107,7 @@ describe('prompts in English', () => {
       botName: 'Alu',
       aliases: ['Lulu', 'Al'],
       owners: ['Steve', 'Alex'],
-      memory: '',
+      memory: [],
       manuals: [
         { name: 'crafting', summary: 'Read before making things.', source: 'default' },
         { name: 'base-layout', summary: 'Read to find things in the base.', source: 'user' },
@@ -143,7 +143,7 @@ describe('prompts in English', () => {
     ]) {
       assert.ok(system.includes(part), part)
     }
-    const alone = buildSystemPrompt({ line: 'talk', persona: '', botName: 'Alu', aliases: [], owners: [], memory: '- the base is at (0,64,0)', guide: { pages: 1 }, environment: { name: '', rules: '' }, methods: [] })
+    const alone = buildSystemPrompt({ line: 'talk', persona: '', botName: 'Alu', aliases: [], owners: [], memory: [{ key: 'base', line: '- base: at (0,64,0)' }], guide: { pages: 1 }, environment: { name: '', rules: '' }, methods: [] })
     assert.match(alone, /\n# Your name\nYour in-game name is Alu\.\n/)
     assert.match(alone, /\n# Owners\nNo owner list is set: any player on the server can ask you for help\./)
     assert.match(alone, /open with G in the game, 1 page\)/)
@@ -154,7 +154,7 @@ describe('prompts in English', () => {
 
   it('the helper prompt is English, with its name and steps filled in and its base methods read-only', () => {
     setFallbackLanguage('eng')
-    const system = buildHelperPrompt({ botName: 'Alu', steps: 40, memory: '', manuals: [{ name: 'design', summary: 'Read before drawing a schematic.', source: 'default' }], methods: [METHODS[0]!] })
+    const system = buildHelperPrompt({ botName: 'Alu', steps: 40, memory: [], manuals: [{ name: 'design', summary: 'Read before drawing a schematic.', source: 'default' }], methods: [METHODS[0]!] })
     assert.match(system, /^You are the part of Alu's mind that she sent out to think about one thing\. Alu is a player/)
     assert.match(system, /Your step limit is 40 \(each model call is one step\)\./)
     assert.match(system, /For drawing drafts, see the design manual; for calling tools from a program, see the routines manual\./)

@@ -19,6 +19,7 @@ import type { LlmClient } from '../llm/index.ts'
 import type { PackData } from '../packdata/index.ts'
 import type { PlannerWorkspace } from '../planner/workspace.ts'
 import type { FirstPersonRenderer } from '../vision/renderer.ts'
+import type { MemoryLine } from '../store/memory.ts'
 import type { ActivityLog } from '../store/activity-log.ts'
 import type { ChatLog } from '../store/chat-log.ts'
 import type { FeedbackStore } from '../store/feedback.ts'
@@ -77,7 +78,7 @@ export interface LinesDeps {
   /** 工具结果带的图存一份给面板的对话日志显示；没提供就不存。 */
   pictures?: { save(bytes: Buffer, blocks?: unknown, mediaType?: 'image/png' | 'image/jpeg'): string }
   bridge: BridgeApi
-  memory: MemoryAccess & { render(): string }
+  memory: MemoryAccess & { lines(): MemoryLine[] }
   manuals: ManualAccess
   packdata?: PackData
   design?: DesignWorkspace

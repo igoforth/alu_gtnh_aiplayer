@@ -61,7 +61,21 @@ export function todoStateText(items: readonly TodoItem[], now: number): string {
   return lines.join('\n')
 }
 
-/** 整张清单（工具的结果）。 */
+/** 这段对话里已经给过整张清单以后，状态里写的那几行：各有哪几条、和上次给它看的比变了哪几条（changed）、哪几条没有了（gone）。 */
+export function todoChangesText(items: readonly TodoItem[], changed: readonly TodoItem[], gone: readonly number[], now: number): string {
+  if (items.length === 0 && gone.length === 0) return ''
+  const of = (state: TodoItem['state']): string => {
+    const list = items.filter((i) => i.state === state)
+    return state !== 'done' && list.length > 0 ? `${list.length} (${ids(list.map((i) => i.id))})` : String(list.length)
+  }
+  const lines = [`To-do list (todo; the same list for both lines and your owner): not done ${of('open')}, waiting ${of('waiting')}, done ${of('done')}`]
+  if (changed.length === 0 && gone.length === 0) lines.push('Nothing on it changed since it was last shown to you in this conversation; todo without input shows all of it.')
+  if (changed.length > 0) lines.push('New or changed since it was last shown to you in this conversation (todo without input shows all of it):', ...changed.map((i) => todoLine(i, now)))
+  if (gone.length > 0) lines.push(`No longer on it: ${ids(gone)}`)
+  return lines.join('\n')
+}
+
+/** 整张清单（工具不带输入时的结果）。 */
 export function todoListText(items: readonly TodoItem[], now: number): string {
   if (items.length === 0) return 'The to-do list is empty.'
   const c = counts(items)
@@ -102,7 +116,7 @@ export const todo: Tool = {
   name: 'todo',
   description:
     'The to-do list, kept apart from your history: both lines and your owner (on the panel) see and change the same one; it outlasts restarts. Without input it returns the list. ' +
-    'add: new items (not done). change, by id: text, note ("" removes it), state ("open" = not done, also to reopen; "waiting" with waitingFor = who or what it waits for; "done"), or remove: true. Returns the whole list.',
+    'add: new items (not done). change, by id: text, note ("" removes it), state ("open" = not done, also to reopen; "waiting" with waitingFor = who or what it waits for; "done"), or remove: true. Returns the items that were added or changed.',
   inputSchema: obj({
     add: arr(undefined, obj({ text: str(), note }, ['text'])),
     change: arr(undefined, obj({ id: int(), text: str(), note, state: str(undefined, { enum: ['open', 'waiting', 'done'] }), waitingFor: str(), remove: bool() }, ['id'])),
@@ -120,7 +134,9 @@ export const todo: Tool = {
       if (e instanceof TodoRefused) return fail(`Nothing was changed: ${e.problems.join(' ')}`)
       return fail(errorText(e))
     }
-    const head = changedText(res, before)
-    return { content: [head, todoListText(res.items, ctx.now())].filter(Boolean).join('\n'), data: res }
+    const c = counts(res.items)
+    const touched = res.items.filter((i) => res.added.includes(i.id) || res.changed.includes(i.id))
+    const lines = [changedText(res, before), ...touched.map((i) => todoLine(i, ctx.now())), `The list now: ${c.open} not done, ${c.waiting} waiting, ${c.done} done.`]
+    return { content: lines.filter(Boolean).join('\n'), data: res }
   },
 }

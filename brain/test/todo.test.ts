@@ -42,7 +42,7 @@ function nudges(h: AgentHarness): string[] {
 }
 
 describe('工作清单：两条线写、看', () => {
-  it('对话线加的、干活线改的是同一张；结果是整张清单，写明这次改了什么、谁什么时候写的；两条线每一轮的“当前状态”里都列着没做完的、在等人的和最近做完的', async (t) => {
+  it('对话线加的、干活线改的是同一张；改的结果写明改了什么、只列动过的那几条，不带参数是整张；两条线头一次看到的“当前状态”里都列着没做完的、在等人的和最近做完的', async (t) => {
     // 叫醒干活线的那一段这里不看：等得够久，测试期间不会发生
     const { h, clock } = setup(t, { timing: { todoNudgeMs: 600_000 } })
     const added = await lineCalls(h, 'talk', 'todo', {
@@ -50,20 +50,19 @@ describe('工作清单：两条线写、看', () => {
     })
     assert.deepEqual(added.content.split('\n'), [
       'Changed: added #1, #2, #3.',
-      'To-do list: 3 not done, 0 waiting, 0 done.',
       '- #1 not done: 把东边箱子里的钢锭搬进仓库 (the talk line, 22:30)',
       '- #2 not done: 修二号高炉 (the talk line, 22:30) — note: 主人说不急',
       '- #3 not done: 挖完北边的矿洞 (the talk line, 22:30)',
+      'The list now: 3 not done, 0 waiting, 0 done.',
     ])
     clock.t += 2 * MIN
     const changed = await lineCalls(h, 'work', 'todo', { change: [{ id: 1, state: 'done' }, { id: 2, waitingFor: 'Steve 把高炉的钥匙给我' }, { id: 3, note: '矿洞口有岩浆' }] })
     assert.deepEqual(changed.content.split('\n'), [
       'Changed: #1 marked done; #2 marked waiting; #3 changed.',
-      'To-do list: 1 not done, 1 waiting, 1 done.',
+      '- #1 done 22:32: 把东边箱子里的钢锭搬进仓库',
       '- #2 waiting for Steve 把高炉的钥匙给我: 修二号高炉 (the talk line, 22:30) — note: 主人说不急',
       '- #3 not done: 挖完北边的矿洞 (the talk line, 22:30) — note: 矿洞口有岩浆',
-      'Done (latest first):',
-      '- #1 done 22:32: 把东边箱子里的钢锭搬进仓库',
+      'The list now: 1 not done, 1 waiting, 1 done.',
     ])
     // 存下的是谁写的、谁改的
     assert.deepEqual(
@@ -77,19 +76,41 @@ describe('工作清单：两条线写、看', () => {
     // 不带参数：就是看
     clock.t += MIN
     const looked = await lineCalls(h, 'talk', 'todo', {})
-    assert.equal(looked.content, changed.content.split('\n').slice(1).join('\n'))
-    // 两条线下一轮开头的“当前状态”里都列着
-    const expected = [
-      'To-do list (todo; the same list for both lines and your owner): 1 not done, 1 waiting, 1 done',
+    assert.deepEqual(looked.content.split('\n'), [
+      'To-do list: 1 not done, 1 waiting, 1 done.',
       '- #2 waiting for Steve 把高炉的钥匙给我: 修二号高炉 (the talk line, 22:30) — note: 主人说不急',
       '- #3 not done: 挖完北边的矿洞 (the talk line, 22:30) — note: 矿洞口有岩浆',
-      'Latest done:',
+      'Done (latest first):',
       '- #1 done 22:32: 把东边箱子里的钢锭搬进仓库',
-    ]
-    assert.deepEqual(listInState(h.talk.lastUserText(h.talk.requests.length - 2)), expected)
+    ])
+    // 状态里：对话线上回看过这三条，干活线后来都改了，列改了的；干活线的都是自己改的、结果里看过了，不再列
+    const head = 'To-do list (todo; the same list for both lines and your owner): not done 1 (#3), waiting 1 (#2), done 1'
+    assert.deepEqual(listInState(h.talk.lastUserText(h.talk.requests.length - 2)), [
+      head,
+      'New or changed since it was last shown to you in this conversation (todo without input shows all of it):',
+      '- #1 done 22:32: 把东边箱子里的钢锭搬进仓库',
+      '- #2 waiting for Steve 把高炉的钥匙给我: 修二号高炉 (the talk line, 22:30) — note: 主人说不急',
+      '- #3 not done: 挖完北边的矿洞 (the talk line, 22:30) — note: 矿洞口有岩浆',
+    ])
+    const nothing = [head, 'Nothing on it changed since it was last shown to you in this conversation; todo without input shows all of it.']
     h.agent.handleEvent(told('高炉的事先放着'))
     await h.agent.whenIdle()
-    assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), expected)
+    assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), nothing)
+    // 主人在面板上删了一条：说哪一条没有了
+    h.todo.apply({ change: [{ id: 3, remove: true }] }, 'owner', clock.t)
+    h.agent.handleEvent(told('还有别的吗'))
+    await h.agent.whenIdle()
+    assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), [head.replace('not done 1 (#3)', 'not done 0'), 'No longer on it: #3'])
+    // 重启、历史清空以后这段对话里没有了：从头给整张
+    h.history.clear()
+    h.agent.handleEvent(told('接着干'))
+    await h.agent.whenIdle()
+    assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), [
+      'To-do list (todo; the same list for both lines and your owner): 0 not done, 1 waiting, 1 done',
+      '- #2 waiting for Steve 把高炉的钥匙给我: 修二号高炉 (the talk line, 22:30) — note: 主人说不急',
+      'Latest done:',
+      '- #1 done 22:32: 把东边箱子里的钢锭搬进仓库',
+    ])
   })
 
   it('一次改动里有一处不对，整次不做，说清哪几处；做完的只留最近 20 条，清掉的照实列出', async (t) => {

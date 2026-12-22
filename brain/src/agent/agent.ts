@@ -16,6 +16,7 @@ import type { TodoAccess } from '../tools/todo.ts'
 import type { FeedbackContext, FeedbackStore, FeedbackTask, FeedbackToolCall } from '../store/feedback.ts'
 import type { ChatLog } from '../store/chat-log.ts'
 import type { HistoryStore, Turn } from '../store/history.ts'
+import type { MemoryLine } from '../store/memory.ts'
 import { speakInChat } from '../tools/chat.ts'
 import { clip, compactJson } from '../tools/format.ts'
 import type { DesignWorkspace } from '../design/index.ts'
@@ -30,10 +31,10 @@ import { buildSnapshot, composeArrivals, composeTurnMessage, manualStatusLine, m
 import type { ActiveWatcherSummary, PendingReminder } from './context.ts'
 import { agoText, clauses, describeEvent, eventLine, isHumanInput, modelCallsText, sentences } from './events.ts'
 import type { AgentEvent, SaidEvent, WorkerNote } from './events.ts'
-import { buildSystemPrompt } from './prompt.ts'
 import { RoutineRunner, describeRoutine } from './routine.ts'
 import type { RoutineLimits, RoutineView } from './routine.ts'
 import { RunRecorder } from './run-log.ts'
+import { Shown } from './shown.ts'
 import type { RunLogStore } from './run-log.ts'
 import { DEFAULT_WAKE_TUNING, decideWake } from './wake.ts'
 import type { WakeDecision, WakePolicy } from './wake.ts'
@@ -245,7 +246,7 @@ export interface AgentDeps {
   pictures?: { save(bytes: Buffer, blocks?: unknown, mediaType?: 'image/png' | 'image/jpeg'): string }
   bridge: BridgeApi
   tools: readonly Tool[]
-  memory: MemoryAccess & { render(): string }
+  memory: MemoryAccess & { lines(): MemoryLine[] }
   /** 手册：提示词里列目录，模型用 read_manual 读。 */
   manuals: ManualAccess
   /** 本地资料（任务书、物品表）。没有时相关工具改问服务器。 */
@@ -573,6 +574,8 @@ export class Agent {
   private dryRun: AbortController | undefined
   /** 在后台写的那份交接记录（一条线同时最多一份）。回来了、还没换进去的也在这里。 */
   private bg: BackgroundJob | undefined
+  /** 这条线的对话里已经给模型看过什么。 */
+  private readonly shown = new Shown()
   /** 后台写记录连着没写成几次；在这之前不再在后台试（timing.backgroundRetryMs）。 */
   private bgFailures = 0
   private bgRetryAt = 0
@@ -1183,12 +1186,13 @@ export class Agent {
 
     // 后台写的交接记录回来了就先换进去，这一轮从头用新的历史
     this.adoptBackground()
+    this.shown.begin(this.deps.history.generation())
     this.abort = new AbortController()
     const signal = this.abort.signal
     // 提醒到点叫醒的是对话线，干活线的状态里不列
     // 状态里只列这条线自己定的提醒（到点叫醒的是定它的那条线）
     const activeWatchers = this.deps.watchers?.listActive?.(this.line) ?? []
-    const snapshot = await buildSnapshot(this.deps.bridge, settings.botName, this.deps.reminders.list().filter((r) => (r.line ?? 'talk') === this.line), startedAt, this.deps.todo?.list() ?? [], activeWatchers)
+    const snapshot = await buildSnapshot(this.deps.bridge, settings.botName, this.deps.reminders.list().filter((r) => (r.line ?? 'talk') === this.line), startedAt, this.shown.todoText(this.deps.todo?.list() ?? [], startedAt), activeWatchers)
     if (snapshot.online !== undefined) this.shared.online = snapshot.online
     // 提醒不是主人指令：入队到实际调用之间可能已挂起、下线或有新工作。仅丢弃过时提醒，同批其他事件照常处理。
     for (let i = triggers.length - 1; i >= 0; i--) {
@@ -1210,7 +1214,21 @@ export class Agent {
     // 对话线：大脑升级以后头一轮，背景里告诉它写的字不再说进游戏（只告诉一次，见 textNotSaidTold）
     const shownBackground: AgentEvent[] = talk && !this.textNotSaidTold ? [{ type: 'notice', time: startedAt, wake: false, text: t(TEXT_NOT_SAID_NOTE) }, ...background] : background
     // 对话线：消息最后一句写明这一轮是谁、在哪跟它说的，它写的字谁看得到（离它下笔最近）
-    const userText = composeTurnMessage(triggers, shownBackground, stateText, startedAt, talk ? talkClosing(triggers) : undefined)
+    // 系统提示词写好以后不动，后来改了的写在这一轮开头
+    const { system, changes } = this.shown.system({
+      line: this.line,
+      persona: settings.persona,
+      botName: settings.botName,
+      aliases: settings.aliases,
+      owners: settings.owners,
+      memory: this.deps.memory.lines(),
+      manuals,
+      ...(this.deps.packdata?.guide ? { guide: { pages: this.deps.packdata.guide.size } } : {}),
+      ...(settings.environment ? { environment: settings.environment } : {}),
+      ...(this.deps.methods ? { methods: this.deps.methods.list() } : {}),
+      ...(settings.lineSteps ? { steps: settings.lineSteps } : {}),
+    })
+    const userText = composeTurnMessage(triggers, shownBackground, stateText, startedAt, talk ? talkClosing(triggers) : undefined, changes)
     const turnMessages: Message[] = [{ role: 'user', content: [{ type: 'text', text: userText }] }]
     this.log.add({
       kind: 'turn',
@@ -1224,19 +1242,6 @@ export class Agent {
     this.turnNow = { id: turnId, startedAt, steps: 0, maxSteps: settings.maxSteps, about: firstLine(triggers[0] ? describeEvent(triggers[0]) : '', ABOUT_CHARS) }
     for (const ev of triggers) if (ev.type === 'task_ended' || ev.type === 'task_started') this.traceTask(ev.task)
 
-    const system = buildSystemPrompt({
-      line: this.line,
-      persona: settings.persona,
-      botName: settings.botName,
-      aliases: settings.aliases,
-      owners: settings.owners,
-      memory: this.deps.memory.render(),
-      manuals,
-      ...(this.deps.packdata?.guide ? { guide: { pages: this.deps.packdata.guide.size } } : {}),
-      ...(settings.environment ? { environment: settings.environment } : {}),
-      ...(this.deps.methods ? { methods: this.deps.methods.list() } : {}),
-      ...(settings.lineSteps ? { steps: settings.lineSteps } : {}),
-    })
     // 清单按这条线、这一轮用的模型给：看图的工具只发给能看图的模型；库函数不在清单里，在 run_program 说明后面的索引里
     const toolSpecs = modelToolSpecs(this.deps.tools, { canSee, line: this.line })
     // 到了步数上限以后的收尾那一步里还会执行的：这条线在游戏里说话的工具（对话线的 say、whisper；干活线没有）
@@ -1255,6 +1260,7 @@ export class Agent {
 
     const saveTurn = () => {
       this.deps.history.appendTurn({ id: turnId, startedAt, messages: turnMessages })
+      this.shown.commit()
       this.inFlight = []
     }
     const appendNote = (note: string) => {
@@ -1428,6 +1434,7 @@ export class Agent {
             this.toolRunning = false
           }
         }
+        if (call.name === 'todo' && !res.isError) this.shown.sawTodo(res.content, this.deps.todo?.list() ?? [], this.now())
         this.turnTrace.calls.push({
           tool: call.name,
           input: compactJson(call.invalid ? call.invalid.raw : call.input, TRACE_INPUT_CHARS),

@@ -310,10 +310,10 @@ describe('记忆、历史、用量', () => {
     a.set('home:base', 'y'.repeat(40), new Date(2026, 11, 21, 12).getTime())
     const b = new MemoryStore(tmp.dir, () => 50)
     assert.deepEqual(b.list().map((n) => [n.key, n.text]), [['home:base', 'y'.repeat(40)]])
-    assert.equal(b.render(), `- home:base (2026-12-21): ${'y'.repeat(40)}`)
+    assert.deepEqual(b.lines(), [{ key: 'home:base', line: `- home:base (2026-12-21): ${'y'.repeat(40)}` }])
     // 没有记下时间的旧笔记不带日期
     b.set('home:base', 'z', 0)
-    assert.equal(b.render(), '- home:base: z')
+    assert.deepEqual(b.lines(), [{ key: 'home:base', line: '- home:base: z' }])
   })
 
   it('历史重启后还在，轮的编号接着往下排', (t) => {

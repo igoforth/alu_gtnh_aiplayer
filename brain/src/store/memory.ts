@@ -10,6 +10,12 @@ export interface MemoryNote {
   updatedAt: number
 }
 
+/** 一条笔记在提示词里的那一行。 */
+export interface MemoryLine {
+  key: string
+  line: string
+}
+
 export const MEMORY_KEY_MAX = 64
 export const MEMORY_TEXT_MAX = 1000
 
@@ -72,11 +78,9 @@ export class MemoryStore {
     return existed
   }
 
-  /** 放进提示词的文本，每条带上最后一次写它的日期（没有记下时间的不带）；没有笔记时返回空字符串。 */
-  render(): string {
-    return this.list()
-      .map((n) => `- ${n.key}${n.updatedAt > 0 ? ` (${localDateKey(n.updatedAt)})` : ''}: ${n.text.replace(/\s*\n\s*/g, ' / ')}`)
-      .join('\n')
+  /** 放进提示词的各条，一条一行，带上最后一次写它的日期（没有记下时间的不带）。 */
+  lines(): MemoryLine[] {
+    return this.list().map((n) => ({ key: n.key, line: `- ${n.key}${n.updatedAt > 0 ? ` (${localDateKey(n.updatedAt)})` : ''}: ${n.text.replace(/\s*\n\s*/g, ' / ')}` }))
   }
 
   private save(): void {
