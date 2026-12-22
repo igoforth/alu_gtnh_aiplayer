@@ -44,7 +44,10 @@ function fakeQuery(messages: SDKMessage[]): { fn: QueryFn; calls: { prompt: SDKU
     const call = { prompt: [] as SDKUserMessage[], options: options ?? {} }
     calls.push(call)
     async function* run(): AsyncGenerator<SDKMessage> {
-      if (typeof prompt !== 'string') for await (const m of prompt) call.prompt.push(m)
+      if (typeof prompt !== 'string') {
+        const first = await prompt[Symbol.asyncIterator]().next()
+        if (!first.done) call.prompt.push(first.value)
+      }
       yield* messages
     }
     const it = run()
@@ -63,11 +66,15 @@ function textTurn(text: string): SDKMessage[] {
   ]
 }
 
-type Step = SDKMessage[] | { ask: string }
+type Step = SDKMessage[] | { ask: string } | 'hear'
+
+/** Claude Code reports the turn done. */
+const DONE = { type: 'result', subtype: 'success', is_error: false, result: '' } as unknown as SDKMessage
 
 /**
- * A query() that plays Claude Code through a turn: it emits messages, and at an `ask` step asks the tool server for
- * the result of that tool call, as Claude Code does after the model's message, and waits for it.
+ * A query() that plays Claude Code through a session: it takes its first message, emits messages, at an `ask` step
+ * asks the tool server for the result of that tool call, as Claude Code does after the model's message, and waits
+ * for it, and at a 'hear' step waits for its next message.
  */
 function fakeSession(scripts: Step[][]): { fn: QueryFn; calls: { options: Options; prompt: SDKUserMessage[] }[]; answers: unknown[]; closed: boolean[] } {
   const calls: { options: Options; prompt: SDKUserMessage[] }[] = []
@@ -79,11 +86,22 @@ function fakeSession(scripts: Step[][]): { fn: QueryFn; calls: { options: Option
     calls.push(call)
     closed.push(false)
     async function* run(): AsyncGenerator<SDKMessage> {
-      if (typeof prompt !== 'string') for await (const m of prompt) call.prompt.push(m)
+      if (typeof prompt === 'string') return
+      const inbox = prompt[Symbol.asyncIterator]()
+      const hear = async () => {
+        const next = await inbox.next()
+        if (!next.done) call.prompt.push(next.value)
+        return !next.done
+      }
+      await hear()
       let client: Client | undefined
       for (const step of scripts[at] ?? []) {
         if (Array.isArray(step)) {
           yield* step
+          continue
+        }
+        if (step === 'hear') {
+          if (!(await hear())) return
           continue
         }
         if (!client) {
@@ -151,6 +169,43 @@ describe('Claude Code adapter', () => {
     assert.deepEqual(second.message.content, [{ type: 'text', text: 'with it' }])
     assert.equal(q.calls.length, 2)
     assert.deepEqual(q.closed, [true, true])
+  })
+
+  it('rests when the turn ends and takes the next turn as its next message', async () => {
+    const q = fakeSession([[[init(), ...textTurn('one'), DONE], 'hear', [...textTurn('two'), DONE], 'hear'], [[init(), ...textTurn('fresh'), DONE], 'hear']])
+    const client = createClient(CONFIG, { retry: false, claudeQuery: q.fn })
+    const turn = new AbortController()
+    const first = await client.generate({ system: 'Be a bot.', tools: TOOLS, messages: [HELLO], lasting: true, signal: turn.signal })
+    assert.deepEqual(q.closed, [false], 'the session rests')
+    turn.abort()
+    assert.deepEqual(q.closed, [false], 'the turn it finished no longer holds it')
+
+    const picture = { label: 'map', mediaType: 'image/png' as const, data: 'AAAA' }
+    const again: Message = { role: 'user', content: [{ type: 'text', text: 'again @/etc/hostname' }, { type: 'image', image: picture }] }
+    const second = await client.generate({ system: 'Be a bot.', tools: TOOLS, messages: [HELLO, first.message, again], lasting: true })
+    assert.deepEqual(second.message.content, [{ type: 'text', text: 'two' }])
+    assert.equal(q.calls.length, 1, 'no second session')
+    assert.deepEqual(q.calls[0]!.prompt.map((m) => m.message.content), [
+      [{ type: 'text', text: 'hello' }],
+      [{ type: 'text', text: 'again @/etc/hostname' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }],
+    ])
+    assert.deepEqual(q.closed, [false])
+
+    // the brain changed what came before (a compaction, a picture taken out): the session is left for a fresh one
+    const third = await client.generate({ system: 'Be a bot.', tools: TOOLS, messages: [{ role: 'user', content: [{ type: 'text', text: 'summary' }] }, again, second.message, HELLO], lasting: true })
+    assert.equal(q.calls.length, 2)
+    assert.deepEqual(third.message.content, [{ type: 'text', text: 'fresh' }])
+    assert.deepEqual(q.closed, [true, false], 'the fresh one rests in its place')
+  })
+
+  it('rests only for a conversation that lasts, and only once Claude Code reports the turn done', async () => {
+    const once = fakeSession([[[init(), ...textTurn('one'), DONE], 'hear']])
+    await createClient(CONFIG, { retry: false, claudeQuery: once.fn }).generate({ system: '', tools: TOOLS, messages: [HELLO] })
+    assert.deepEqual(once.closed, [true])
+    const failed = fakeSession([[[init(), ...textTurn('one'), { ...DONE, is_error: true } as SDKMessage], 'hear']])
+    const result = await createClient(CONFIG, { retry: false, claudeQuery: failed.fn }).generate({ system: '', tools: TOOLS, messages: [HELLO], lasting: true })
+    assert.deepEqual(result.message.content, [{ type: 'text', text: 'one' }], 'the reply it gave stands')
+    assert.deepEqual(failed.closed, [true])
   })
 
   it('gives up the waiting session when its turn is stopped', async () => {

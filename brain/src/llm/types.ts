@@ -97,6 +97,11 @@ export interface GenerateRequest {
    */
   noRetryOnTimeout?: boolean
   temperature?: number
+  /**
+   * The conversation goes on after this call's reply ends the turn: later requests will be these messages, the
+   * reply, and what comes next. An adapter that holds a session for the conversation may keep it for them.
+   */
+  lasting?: boolean
   signal?: AbortSignal
 }
 

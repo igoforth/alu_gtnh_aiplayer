@@ -1582,7 +1582,7 @@ export class Agent {
         // in this step (all of them for the work line) isn't run, and the result says so. tool_choice isn't used to
         // block them: some upstreams accept only auto and answer 400 to the whole request for any other value, which
         // would leave this line stuck halfway
-        const request: GenerateRequest = { system, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)], tools: toolSpecs, signal }
+        const request: GenerateRequest = { system, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)], tools: toolSpecs, lasting: true, signal }
         result = await this.callModel(llm, request, { purpose: 'turn', turn: turnId, step: steps + 1, ...(closing ? { final: true } : {}) })
       } catch (e) {
         returnUnanswered()

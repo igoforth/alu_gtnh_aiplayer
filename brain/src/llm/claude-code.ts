@@ -7,12 +7,14 @@
 // refused before it sends anything, so this adapter never bills an API key. For API keys use the
 // anthropic-messages adapter.
 //
-// A Claude Code session lasts for one turn of the brain:
+// A Claude Code session lasts while the brain's conversation goes on from where the session is:
 // - the brain's tools are served by an in-process MCP server, so the model calls them natively; the server never
 //   runs them. When the model's message ends in tool calls, generate() hands them to the brain and the session
 //   waits. The brain runs the tools and calls generate() again with their results; if that request is the same
 //   conversation plus those results, they are given to the waiting session, which goes on from there with the
 //   model's own thinking and Claude Code's own prompt caching.
+// - when the model's message ends the turn and the request said its conversation lasts, the session rests. A
+//   request that is the same conversation plus one new user message is given to it as its next message.
 // - any other request starts a fresh session. Claude Code takes only user messages as input, so the conversation
 //   so far is replayed as a transcript in one message: one content block for each finished turn and one for each
 //   message of the turn under way, so the prompt cache matches the unchanged prefix from one session to the next.
@@ -69,7 +71,9 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const satisfies rea
 const LIST_MODELS_TIMEOUT_MS = 30_000
 /** How long a session waits for the brain to bring its tools' results before it is given up. */
 const WAITING_MS = 10 * 60_000
-/** Sessions that may wait at once; the helpers share one client. */
+/** How long a session rests between turns before it is given up: a little less than the prompt cache keeps what it sent. */
+const RESTING_MS = 55 * 60_000
+/** Sessions that may wait or rest at once; the helpers share one client. */
 const WAITING_MAX = 4
 /** Claude Code names the model's tool call to the tool server here. */
 const TOOL_USE_ID_META = 'claudecode/toolUseId'
@@ -142,8 +146,14 @@ function transcript(m: Message, names: Map<string, string>): { text: string; ima
   return { text: lines.join('\n'), images }
 }
 
+/** A user message without tool results, as Claude Code takes it. */
+function plainContent(m: UserMessage): Block[] {
+  const content: Block[] = m.content.flatMap((p) => (p.type === 'text' ? [{ type: 'text', text: p.text }] : p.type === 'image' ? [imageBlock(p.image)] : []))
+  return content.length > 0 ? content : [{ type: 'text', text: '(continue)' }]
+}
+
 /**
- * The content of the one user message a fresh session receives. A conversation that is a single user message goes
+ * The content of the first user message a fresh session receives. A conversation that is a single user message goes
  * as it is; a longer one is replayed as a transcript (pictures follow the block they belong to).
  *
  * The blocks are cut where sessions end, so that what an earlier session was sent is a whole number of this one's
@@ -154,10 +164,7 @@ export function promptContent(messages: readonly Message[]): { content: Block[];
   const normalized = normalizeMessages(messages, { keepOpaque: () => false })
   if (normalized.length === 0) return { content: [{ type: 'text', text: '(continue)' }], replayed: false }
   const only = normalized[0]!
-  if (normalized.length === 1 && opensTurn(only)) {
-    const content: Block[] = only.content.map((p) => (p.type === 'text' ? { type: 'text', text: p.text } : imageBlock((p as { image: ImageAttachment }).image)))
-    return { content, replayed: false }
-  }
+  if (normalized.length === 1 && opensTurn(only)) return { content: plainContent(only), replayed: false }
 
   const names = new Map<string, string>()
   const content: Block[] = []
@@ -441,8 +448,37 @@ export class MessageAssembler {
   }
 }
 
-async function* once(content: Block[]): AsyncGenerator<SDKUserMessage> {
-  yield { type: 'user', message: { role: 'user', content: content as never }, parent_tool_use_id: null, session_id: '' }
+/** The user messages a session is given, one at a time, for as long as it lasts. */
+export class Inbox implements AsyncIterable<SDKUserMessage> {
+  private queued: SDKUserMessage[] = []
+  private reader: ((next: IteratorResult<SDKUserMessage>) => void) | undefined
+  private ended = false
+
+  give(content: Block[]): void {
+    const message: SDKUserMessage = { type: 'user', message: { role: 'user', content: content as never }, parent_tool_use_id: null, session_id: '' }
+    if (this.reader) {
+      const reader = this.reader
+      this.reader = undefined
+      reader({ value: message, done: false })
+    } else this.queued.push(message)
+  }
+
+  end(): void {
+    this.ended = true
+    this.reader?.({ value: undefined, done: true })
+    this.reader = undefined
+  }
+
+  [Symbol.asyncIterator](): AsyncIterator<SDKUserMessage> {
+    return {
+      next: () => {
+        const message = this.queued.shift()
+        if (message) return Promise.resolve({ value: message, done: false })
+        if (this.ended) return Promise.resolve({ value: undefined, done: true })
+        return new Promise((resolve) => (this.reader = resolve))
+      },
+    }
+  }
 }
 
 /** Refuses a session that would bill an API key, and one whose tool server did not come up. */
@@ -457,19 +493,20 @@ function checkInit(message: SDKMessage, wantsTools: boolean): void {
   }
 }
 
-/** A Claude Code session, running or waiting for tool results. */
+/** A Claude Code session: running, waiting for tool results, or resting between turns. */
 interface Session {
   /** What must be the same for a later request to go on in this session: model, effort, system prompt, tools, output limit. */
   key: string
   query: Query
   messages: AsyncIterator<SDKMessage>
   abort: AbortController
+  inbox: Inbox
   desk: ToolDesk
   stderr: string[]
   wantsTools: boolean
   /** The conversation as the session has it, through the model's last message: one JSON text per message. */
   sent: string[]
-  /** The ids of the tool calls in the model's last message. */
+  /** The ids of the tool calls in the model's last message; none when the session rests. */
   calls: string[]
   idle?: ReturnType<typeof setTimeout>
   /** Takes back what was set up for the wait. */
@@ -483,6 +520,7 @@ function closeSession(session: Session): void {
   clearTimeout(session.idle)
   session.release?.()
   session.desk.close()
+  session.inbox.end()
   session.abort.abort()
   session.query.close()
 }
@@ -535,6 +573,24 @@ async function readReply(session: Session): Promise<MessageAssembler> {
   throw new LlmError('server', 'Claude Code ended before the model finished its reply')
 }
 
+/**
+ * After a message that ends the turn, reads on until Claude Code reports the turn done, so the session is ready for
+ * its next message. False when it did anything else.
+ */
+async function turnDone(session: Session): Promise<boolean> {
+  try {
+    for (;;) {
+      const next = await session.messages.next()
+      if (next.done) return false
+      const message = next.value
+      if (message.type === 'result') return !message.is_error && message.subtype === 'success'
+      if (message.type === 'stream_event' && message.parent_tool_use_id === null && (message.event as { type?: string }).type === 'message_start') return false
+    }
+  } catch {
+    return false
+  }
+}
+
 function createClaudeCodeClient(config: ProviderConfig, deps: AdapterDeps): LlmClient {
   const query = deps.claudeQuery ?? sdkQuery
   /** Sessions waiting for the brain to bring tool results. */
@@ -556,11 +612,16 @@ function createClaudeCodeClient(config: ProviderConfig, deps: AdapterDeps): LlmC
       options.mcpServers = { [TOOL_SERVER]: { type: 'sdk', name: TOOL_SERVER, instance: toolServer(req.tools, desk) } }
       options.allowedTools = [`mcp__${TOOL_SERVER}`]
     }
-    const q = query({ prompt: once(promptContent(req.messages).content), options })
-    return { key, query: q, messages: q[Symbol.asyncIterator](), abort, desk, stderr, wantsTools, sent: [], calls: [] }
+    const inbox = new Inbox()
+    inbox.give(promptContent(req.messages).content)
+    const q = query({ prompt: inbox, options })
+    return { key, query: q, messages: q[Symbol.asyncIterator](), abort, inbox, desk, stderr, wantsTools, sent: [], calls: [] }
   }
 
-  /** The waiting session this request goes on from, if it is that session's conversation plus the results it waits for. */
+  /**
+   * The session this request goes on from: a waiting one, if the request is its conversation plus the results it
+   * waits for, or a resting one, if the request is its conversation plus one user message without tool results.
+   */
   const resume = (key: string, wire: readonly string[], last: Message | undefined): Session | undefined => {
     if (last?.role !== 'user') return undefined
     const results = new Set(last.content.flatMap((p) => (p.type === 'tool_result' ? [p.toolCallId] : [])))
@@ -574,14 +635,17 @@ function createClaudeCodeClient(config: ProviderConfig, deps: AdapterDeps): LlmC
     return session
   }
 
-  /** Keeps the session until its results come, the turn it belongs to is stopped, or it has waited too long. */
+  /**
+   * Keeps the session until the brain comes back to it or it has been kept too long. One that waits for tool results
+   * (`turn` given) is also given up when its turn is stopped.
+   */
   const wait = (session: Session, turn: AbortSignal | undefined): void => {
     const drop = () => {
       const at = waiting.indexOf(session)
       if (at >= 0) waiting.splice(at, 1)
       closeSession(session)
     }
-    session.idle = setTimeout(drop, WAITING_MS)
+    session.idle = setTimeout(drop, session.calls.length > 0 ? WAITING_MS : RESTING_MS)
     session.idle.unref?.()
     turn?.addEventListener('abort', drop, { once: true })
     session.release = () => {
@@ -602,9 +666,11 @@ function createClaudeCodeClient(config: ProviderConfig, deps: AdapterDeps): LlmC
       const names = new Set(req.tools.map((t) => t.name))
 
       let session = resume(key, wire, normalized.at(-1))
-      // Any other session that began as this conversation did has been left behind by it.
+      // Any other session that began as this conversation did has been left behind by it. So has one that rests
+      // for a lasting conversation with the same prompt and tools: that is this one, before the brain rewrote its start.
       for (let n = waiting.length - 1; n >= 0; n--) {
-        if (waiting[n]!.key === key && waiting[n]!.sent[0] === wire[0]) closeSession(waiting.splice(n, 1)[0]!)
+        const other = waiting[n]!
+        if (other.key === key && (other.sent[0] === wire[0] || (req.lasting === true && other.calls.length === 0))) closeSession(waiting.splice(n, 1)[0]!)
       }
 
       let timedOut = false
@@ -622,6 +688,7 @@ function createClaudeCodeClient(config: ProviderConfig, deps: AdapterDeps): LlmC
           const last = normalized.at(-1) as UserMessage
           const after = last.content.filter((p) => p.type !== 'tool_result')
           const lastCall = session.calls.at(-1)
+          if (lastCall === undefined) session.inbox.give(plainContent(last))
           for (const p of last.content) if (p.type === 'tool_result') session.desk.bring(p.toolCallId, toolAnswer(p, p.toolCallId === lastCall ? after : []))
           try {
             assembler = await readReply(session)
@@ -641,14 +708,19 @@ function createClaudeCodeClient(config: ProviderConfig, deps: AdapterDeps): LlmC
         const ids = new Set(calls.map((c) => c.id))
         // The session waits for the results only when Claude Code will ask for every one of them: the reply ended
         // in tool calls, each a call it can pass on to the tool server.
-        if (!timedOut && !session.abort.signal.aborted && result.stopReason === 'tool_use' && calls.length > 0 && ids.size === calls.length && !session.desk.unmatched && calls.every((c) => !c.invalid && c.id.length > 0 && names.has(c.name))) {
-          const reply = normalizeMessages([result.message], { keepOpaque: () => false })[0]
-          if (reply) {
-            session.sent = [...wire, JSON.stringify(reply)]
-            session.calls = [...ids]
-            wait(session, req.signal)
-            kept = true
-          }
+        const live = () => !timedOut && !session!.abort.signal.aborted && !req.signal?.aborted
+        const reply = normalizeMessages([result.message], { keepOpaque: () => false })[0]
+        if (reply && live() && result.stopReason === 'tool_use' && calls.length > 0 && ids.size === calls.length && !session.desk.unmatched && calls.every((c) => !c.invalid && c.id.length > 0 && names.has(c.name))) {
+          session.sent = [...wire, JSON.stringify(reply)]
+          session.calls = [...ids]
+          wait(session, req.signal)
+          kept = true
+        } else if (reply && req.lasting && live() && result.stopReason === 'end' && calls.length === 0 && (await turnDone(session)) && live()) {
+          // The turn is over; the session rests until the conversation's next message.
+          session.sent = [...wire, JSON.stringify(reply)]
+          session.calls = []
+          wait(session, undefined)
+          kept = true
         }
         return result
       } catch (e) {
