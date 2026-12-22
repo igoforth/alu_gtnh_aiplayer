@@ -424,7 +424,7 @@ describe('Events, Wake, Routing & Volley Safety', () => {
     let step = 0
     h.talk.auto = (seen) => {
       if (step >= VOLLEY_MAX) return undefined
-      if (/干活线停下来了|监视器/.test(seen) && !/Handed to the worker|Delivered, but/.test(seen)) {
+      if (/The work line has stopped|Watcher/.test(seen) && !/Handed to the worker|Delivered, but/.test(seen)) {
         step++
         // Fire a watcher event mid-volley: it must NOT reset the volley counter.
         h.agent.handleEvent({ type: 'watcher', time: Date.now(), id: 'w1', note: `mid ${step}`, line: 'work', reason: 'triggered' })
@@ -433,7 +433,7 @@ describe('Events, Wake, Routing & Volley Safety', () => {
       return undefined
     }
     h.llm.auto = (seen) => {
-      if (/对话线交给你的/.test(seen.split('\n\n[')[0]!)) {
+      if (/From the talk line/.test(seen.split('\n\n[')[0]!)) {
         return reply(`pong ${step}`)
       }
       return undefined
@@ -442,7 +442,7 @@ describe('Events, Wake, Routing & Volley Safety', () => {
     h.agent.handleEvent({ type: 'watcher', time: Date.now(), id: 'w1', note: 'tick 0', line: 'talk', reason: 'triggered' })
     await h.agent.whenIdle()
     const entries = h.log.recent(0, 300).filter((e) => e.kind === 'relay')
-    assert.ok(entries.some((e) => e.text.includes('只作背景')), `expected volley limit to trip; got: ${entries.map((e) => e.text).join(' | ')}`)
+    assert.ok(entries.some((e) => e.text.includes('background only')), `expected volley limit to trip; got: ${entries.map((e) => e.text).join(' | ')}`)
   })
 
   it('lists active watchers in buildSnapshot without mutating system prompt', async () => {
@@ -450,7 +450,7 @@ describe('Events, Wake, Routing & Volley Safety', () => {
     const snap = await buildSnapshot(
       new BridgeApi(game),
       'Alu',
-      [{ dueAt: NOW + 120_000, note: 'check炉子', line: 'work' }],
+      [{ dueAt: NOW + 120_000, note: 'check the furnace', line: 'work' }],
       NOW,
       '',
       [{ id: 'w3', note: 'EBF ready', mode: 'edge', kind: 'machine', label: 'ebf' }],

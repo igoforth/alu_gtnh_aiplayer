@@ -81,8 +81,8 @@ function setup(init: Partial<PresenceSettings> = {}) {
   return { settings, world, calls, spawned, log, presence, event, after }
 }
 
-describe('自动上下线', () => {
-  it('开着的时候：服务器上没有真人、它手上也没事，满 5 分钟自己下线，日志里写明为什么下、什么时候会回来；不到 5 分钟不下', async () => {
+describe('going online and offline automatically', () => {
+  it("While switched on: with no real players on the server and nothing on its hands, it goes offline by itself after 5 minutes, and the log says why and when it will come back; before 5 minutes it doesn't", async () => {
     const s = setup()
     await s.presence.onReady()
     await s.after(0)
@@ -90,13 +90,13 @@ describe('自动上下线', () => {
     assert.deepEqual([s.calls, s.settings.away], [[], false])
     await s.after(0.1)
     assert.deepEqual([s.calls, s.world.online, s.settings.away], [['despawn'], false, true])
-    assert.deepEqual(s.log, ['info: Alu 自动下线了：服务器上没有真人，它手上也没有事，已经 5 分钟。有真人进服、主人在面板上发指令、或者它定的提醒到点，它会自己再上来。'])
+    assert.deepEqual(s.log, ['info: Alu went offline by itself: no real players on the server and nothing on its hands for 5 minutes. It comes back by itself when a real player joins, the owner sends an instruction from the panel, or one of its reminders is due.'])
     // Once offline it doesn't go offline again
     await s.after(30)
     assert.deepEqual(s.calls, ['despawn'])
   })
 
-  it('自己上来时把它穿的皮肤交给身体；没有皮肤就只给名字', async () => {
+  it('When it comes up by itself, the skin it wears is handed to the body; without a skin only the name is given', async () => {
     const skin = { account: 'Notch', value: 'dmFsdWU=', signature: 'c2ln' }
     const s = setup({ away: true, skin })
     await s.presence.comeBack('test')
@@ -105,13 +105,13 @@ describe('自动上下线', () => {
     assert.deepEqual([s.spawned, plain.spawned], [[{ name: 'Alu', skin: { value: 'dmFsdWU=', signature: 'c2ln' } }], [{ name: 'Alu' }]])
   })
 
-  it('有真人在、它手上有事、身体还排着任务：都不下线，5 分钟从这些都没了以后重新数；别的 bot 在不算有人', async () => {
+  it("With a real person there, something on its hands or tasks queued on the body it doesn't go offline, and the 5 minutes are counted anew once all of that is gone; another bot being there doesn't count as someone", async () => {
     const s = setup()
     s.world.players = [{ name: 'Steve' }, { name: 'Robo', isBot: true }]
     await s.presence.onReady()
     await s.after(0)
     await s.after(60)
-    assert.deepEqual(s.calls, [], '有真人在')
+    assert.deepEqual(s.calls, [], 'a real player is there')
     // The real person left and only another bot remains: the 5 minutes count from his leaving (however often it was
     // checked while he was there)
     await s.after(1)
@@ -119,21 +119,21 @@ describe('自动上下线', () => {
     s.event('player.leave', 'Steve')
     await s.after(0)
     await s.after(2)
-    assert.deepEqual(s.calls, [], '人走了才 2 分钟')
+    assert.deepEqual(s.calls, [], 'only 2 minutes since they left')
     await s.after(2)
     // It gets busy (a line is in a turn, a task is being watched, a routine is running)
     s.world.busy = true
     await s.after(10)
-    assert.deepEqual(s.calls, [], '手上有事')
+    assert.deepEqual(s.calls, [], 'something on its hands')
     // After being busy it also counts from the beginning (however often it was checked while busy)
     await s.after(3)
     await s.after(2)
     s.world.busy = false
     await s.after(0)
     await s.after(3)
-    assert.deepEqual(s.calls, [], '忙完才 3 分钟')
+    assert.deepEqual(s.calls, [], 'only 3 minutes since it got done')
     await s.after(1.9)
-    assert.deepEqual(s.calls, [], '忙完才 4.9 分钟')
+    assert.deepEqual(s.calls, [], 'only 4.9 minutes since it got done')
     await s.after(0.1)
     assert.deepEqual(s.calls, ['despawn'])
     s.event('player.join', 'Steve')
@@ -145,14 +145,14 @@ describe('自动上下线', () => {
     // well: only asking the body when the time comes shows it
     s.world.task = { id: 't9' }
     await s.after(1)
-    assert.deepEqual(s.calls, ['despawn', 'spawn'], '身体有任务：没有再下线')
+    assert.deepEqual(s.calls, ['despawn', 'spawn'], 'the body has a task: it did not go offline again')
     s.world.task = null
     await s.after(0)
     await s.after(5)
     assert.deepEqual(s.calls, ['despawn', 'spawn', 'despawn'])
   })
 
-  it('进服的事件漏了一个（大脑以为服务器上没人）：下线前再问一遍身体，其实有人，就不下线', async () => {
+  it('One join event was missed (the brain thinks that nobody is on the server): before going offline it asks the body once more, someone is there after all, and it stays', async () => {
     const s = setup()
     await s.presence.onReady()
     await s.after(0)
@@ -163,7 +163,7 @@ describe('自动上下线', () => {
     assert.deepEqual([s.calls, s.settings.away], [[], false])
   })
 
-  it('自动下线以后：有真人进服就上来，日志写明是谁；别的 bot 进服不算', async () => {
+  it("After going offline automatically: when a real person joins it comes up, and the log says who; another bot joining doesn't count", async () => {
     const s = setup()
     await s.presence.onReady()
     await s.after(0)
@@ -175,34 +175,34 @@ describe('自动上下线', () => {
     s.event('player.join', 'Steve')
     await s.presence.tick()
     assert.deepEqual([s.calls, s.world.online, s.settings.away], [['despawn', 'spawn'], true, false])
-    assert.equal(s.log.at(-1), 'info: Alu 自动上线了：Steve 进了服务器。')
+    assert.equal(s.log.at(-1), 'info: Alu came online by itself: Steve joined the server.')
     // As long as someone is there, it stays
     await s.after(60)
     assert.deepEqual(s.calls, ['despawn', 'spawn'])
   })
 
-  it('自动下线以后：主人从面板发指令、它定的提醒到点，先让它上来（日志写明原因）；它本来就在线时这一步什么都不做', async () => {
+  it('After going offline automatically: when the owner sends an instruction from the panel or a reminder it set is due, it is brought up first (the log says why); when it is online already this step does nothing', async () => {
     const s = setup()
     await s.presence.onReady()
-    await s.presence.comeBack('主人在面板上发了指令')
+    await s.presence.comeBack('The owner sent an instruction from the panel')
     assert.deepEqual([s.calls, s.log], [[], []])
     await s.after(0)
     await s.after(5)
-    await s.presence.comeBack('它定的提醒到点了')
+    await s.presence.comeBack('A reminder it set is due')
     assert.deepEqual([s.calls, s.world.online, s.settings.away], [['despawn', 'spawn'], true, false])
-    assert.equal(s.log.at(-1), 'info: Alu 自动上线了：它定的提醒到点了。')
+    assert.equal(s.log.at(-1), 'info: Alu came online by itself: A reminder it set is due.')
     // The matter is done and still nobody is there: offline again after another 5 minutes
     await s.after(0)
     await s.after(5)
     assert.deepEqual(s.calls, ['despawn', 'spawn', 'despawn'])
   })
 
-  it('主人手动点的下线不算自动下线：有真人进服、发指令、提醒到点都不会把它叫上来', async () => {
+  it("Taken offline by the owner by hand doesn't count as going offline automatically: neither a real person joining, nor an instruction, nor a due reminder brings it up", async () => {
     // "Go offline" was clicked on the panel: it isn't wanted online, and it isn't offline automatically either
     const s = setup({ wantOnline: false, away: false })
     await s.presence.onReady()
     s.event('player.join', 'Steve')
-    await s.presence.comeBack('主人在面板上发了指令')
+    await s.presence.comeBack('The owner sent an instruction from the panel')
     await s.after(60)
     assert.deepEqual([s.calls, s.world.online, s.log], [[], false, []])
     // Offline automatically, and the owner clicked "Go offline" on top (the panel changed both): it doesn't come
@@ -218,7 +218,7 @@ describe('自动上下线', () => {
     assert.deepEqual([t.calls, t.world.online], [['despawn'], false])
   })
 
-  it('默认是关的：没人没事多久都不下线。开着时自动下线了、主人把开关关掉：它上来', async () => {
+  it('Off by default: with nobody there and nothing to do it never goes offline. When it went offline automatically while this was on and the owner switches it off, it comes up', async () => {
     const off = setup({ enabled: false })
     await off.presence.onReady()
     await off.after(0)
@@ -231,10 +231,10 @@ describe('自动上下线', () => {
     s.settings.enabled = false
     await s.presence.tick()
     assert.deepEqual([s.calls, s.world.online, s.settings.away], [['despawn', 'spawn'], true, false])
-    assert.equal(s.log.at(-1), 'info: Alu 自动上线了：自动上下线关掉了。')
+    assert.equal(s.log.at(-1), 'info: Alu came online by itself: Automatic presence was turned off.')
   })
 
-  it('大脑重启时它正自动下线：连上游戏后服务器上没有真人就还是下线；有真人就上来', async () => {
+  it('The brain restarts while it is offline automatically: when connected to the game and no real people are on the server it stays offline; with a real person it comes up', async () => {
     const empty = setup({ away: true })
     await empty.presence.onReady()
     await empty.after(60)
@@ -243,23 +243,23 @@ describe('自动上下线', () => {
     someone.world.players = [{ name: 'Steve' }, { name: 'Alex' }]
     await someone.presence.onReady()
     assert.deepEqual([someone.calls, someone.world.online, someone.settings.away], [['spawn'], true, false])
-    assert.equal(someone.log.at(-1), 'info: Alu 自动上线了：服务器上有真人（steve、alex）。')
+    assert.equal(someone.log.at(-1), 'info: Alu came online by itself: Real players are on the server (steve, alex).')
   })
 
-  it('和游戏断着的时候不数时间；上线、下线身体没答应：状态不乱，日志记下没成功，下一次有事再试', async () => {
+  it("Time isn't counted while disconnected from the game; when the body refuses to go online or offline the state stays right, the log notes that it failed, and it tries again the next time something happens", async () => {
     const s = setup()
     await s.presence.onReady()
     s.world.connected = false
     await s.after(0)
     await s.after(60)
-    assert.deepEqual(s.calls, [], '断着不数')
+    assert.deepEqual(s.calls, [], 'time while disconnected does not count')
     s.world.connected = true
     // Going offline failed: doesn't count as offline automatically
     s.world.refuse = true
     await s.after(0)
     await s.after(5)
     assert.deepEqual([s.calls, s.world.online, s.settings.away], [['despawn'], true, false])
-    assert.equal(s.log.at(-1), 'error: 想让 Alu 自动下线但没成功：the bot is in a fight')
+    assert.equal(s.log.at(-1), 'error: Tried to take Alu offline by itself, but it failed: the bot is in a fight')
     s.world.refuse = false
     await s.after(0)
     await s.after(5)
@@ -269,13 +269,13 @@ describe('自动上下线', () => {
     s.event('player.join', 'Steve')
     await s.presence.tick()
     assert.deepEqual([s.world.online, s.settings.away], [false, true])
-    assert.equal(s.log.at(-1), 'error: 想让 Alu 自动上线（Steve 进了服务器）但没成功：the server is full')
+    assert.equal(s.log.at(-1), 'error: Tried to bring Alu online by itself (Steve joined the server), but it failed: the server is full')
     s.world.refuse = false
-    await s.presence.comeBack('主人在面板上发了指令')
+    await s.presence.comeBack('The owner sent an instruction from the panel')
     assert.deepEqual([s.world.online, s.settings.away], [true, false])
   })
 
-  it('下线的请求发出去了、答复没回来（连接正好断了，或者大脑正好在停）：它其实下线了，就仍然算自动下线中；它其实还在线，下一次检查问过身体就不算了', async () => {
+  it('The request to go offline went out and no answer came back (the connection broke just then, or the brain was just stopping): when it did go offline it still counts as offline automatically; when it is in fact online, the next check asks the body and it no longer counts', async () => {
     // The body did it, and the answer was lost
     const s = setup()
     await s.presence.onReady()

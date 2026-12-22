@@ -90,11 +90,11 @@ function isShadeOf(a: RGB, b: RGB, range: [number, number]): boolean {
   return ratios.every((r) => Math.abs(r - ratios[0]!) < 0.04 && r >= range[0] && r <= range[1])
 }
 
-describe('简图：等轴测', () => {
+describe('sketches: isometric', () => {
   // Two blocks side by side from west to east: red in the west, blue in the east
   const pair = grid([2, 1, 1], { '0,0,0': 'minecraft:wool/14', '1,0,0': 'minecraft:wool/11' })
 
-  it('站在哪个角，看见的就是朝着那个角的两个面，三个面明暗不同；换一个角，东西的左右跟着换', () => {
+  it('From a corner one sees the two faces towards that corner, with the three faces in different brightness; from another corner left and right change accordingly', () => {
     const left = (c: RGB) => shade(c, ISO_SHADE.left)
     const right = (c: RGB) => shade(c, ISO_SHADE.right)
     /**
@@ -122,7 +122,7 @@ describe('简图：等轴测', () => {
     assert.equal(new Set([RED, left(RED), right(RED)].map(String)).size, 3)
   })
 
-  it('被挡住的方块不画；顶上空着的那一截不留白', () => {
+  it("Hidden blocks aren't drawn; the empty part at the top leaves no blank space", () => {
     // A solid 3×3×3 red cube with a blue block hidden in the very middle: it can't be seen from any corner
     const blocks: Record<string, string> = {}
     for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) for (let z = 0; z < 3; z++) blocks[`${x},${y},${z}`] = 'minecraft:wool/14'
@@ -143,7 +143,7 @@ describe('简图：等轴测', () => {
     assert.equal(hollow.height, low.height)
   })
 
-  it('整张图最长的一边不超过上限：范围越大每格画得越小；小东西也不会放大到一格几十像素以上', () => {
+  it("The longest side of the picture doesn't exceed the limit: the larger the range, the smaller each cell; small things aren't enlarged to dozens of pixels per cell and more either", () => {
     const all: Record<string, string> = {}
     for (let x = 0; x < 64; x++) for (let z = 0; z < 64; z++) for (let y = 0; y < 64; y++) if (y < 20 || (x + z) % 9 === 0) all[`${x},${y},${z}`] = 'minecraft:wool/14'
     const big = grid([64, 64, 64], all)
@@ -158,12 +158,12 @@ describe('简图：等轴测', () => {
   })
 })
 
-describe('简图：俯视、立面、分层', () => {
+describe('sketches: top view, elevation, layers', () => {
   // The column x=0: white on top of red; x=2: blue in the north (z=0), yellow in the south (z=2), both in the ground
   // layer
   const scene = grid([3, 2, 3], { '0,0,0': 'minecraft:wool/14', '0,1,0': 'minecraft:wool', '2,0,0': 'minecraft:wool/11', '2,0,2': 'minecraft:wool/4' })
 
-  it('俯视图：上北下南、左西右东，每一列画最上面那块；低的地方暗一些', () => {
+  it('Top view: north up and south down, west left and east right, each column showing its topmost block; lower places are darker', () => {
     const p = plain(scene, { view: 'top' })
     assert.deepEqual([p.width, p.height], [3 * p.cell, 3 * p.cell])
     // The column in the northwest corner has white on top (the red below can't be seen), and being the highest it has
@@ -177,7 +177,7 @@ describe('简图：俯视、立面、分层', () => {
     assert.deepEqual(cellOf(p, 1, 1), BACKGROUND)
   })
 
-  it('立面图：站在哪一边就画最靠那一边的方块，左右是站在那里看到的左右；远处的暗', () => {
+  it('Elevation: it draws the blocks nearest to the side one stands on, with left and right as seen from there; farther ones are darker', () => {
     // Standing in the south looking north: east is on the right. In the column x=2 the yellow one in the south is in
     // front; in the column x=0 red and white are both at the far end
     const south = plain(scene, { view: 'side', from: 'south' })
@@ -200,7 +200,7 @@ describe('简图：俯视、立面、分层', () => {
     assert.ok(isShadeOf(cellOf(west, 2, 1), YELLOW, [DEPTH_SHADE.side - 0.02, DEPTH_SHADE.side + 0.02]))
   })
 
-  it('分层：只画那一层，图例也只算那一层', () => {
+  it('Layers: only that layer is drawn, and the legend counts only that layer', () => {
     const upper = renderView(scene, looks, { view: 'layer', layer: 1 }, { plain: true })
     const p = pixelsOf(upper.png)
     assert.ok(p.count(WHITE) > 100)
@@ -209,7 +209,7 @@ describe('简图：俯视、立面、分层', () => {
     assert.deepEqual(renderView(scene, looks, { view: 'layer', layer: 0 }, { plain: true }).legend.map((e) => e.kind.meta).sort((a, b) => a - b), [4, 11, 14])
   })
 
-  it('玻璃、水这类透明方块透得出后面的东西；非整块的（火把、栅栏）画小一点，不把一格占满', () => {
+  it("Transparent blocks such as glass and water let what is behind show through; those that aren't full cubes (torches, fences) are drawn smaller and don't fill the cell", () => {
     // From above: a layer of water on sand has a color between the two; the cell next to it with only sand has the
     // sand's own color (nothing else is above either)
     const pond = grid([2, 2, 1], { '0,0,0': 'minecraft:wool/4', '0,1,0': 'minecraft:water', '1,1,0': 'minecraft:wool/4' })
@@ -232,8 +232,8 @@ describe('简图：俯视、立面、分层', () => {
   })
 })
 
-describe('简图：位置记号', () => {
-  it('自己和别的玩家标在站的那一格（脚和头两格高），不盖掉方块；图例里记号排在最前面，方块种类再多也不会被挤掉', () => {
+describe('sketches: position marks', () => {
+  it("It and other players are marked in the cell they stand in (feet and head, two cells high) without covering blocks; marks come first in the legend and aren't pushed out however many kinds of blocks there are", () => {
     // A row of 14 different blocks on the ground (y=0), each two deep; Alu stands on the one at x=3, Steve on x=9;
     // another player is stuck inside a block, and one is outside the box
     const blocks: Record<string, string> = {}
@@ -269,7 +269,7 @@ describe('简图：位置记号', () => {
   })
 })
 
-describe('简图：颜色从哪来', () => {
+describe('sketches: where the colors come from', () => {
   function packWith(t: { onTestFinished(fn: () => void): void }, rows: unknown[]): PackData {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
@@ -279,9 +279,9 @@ describe('简图：颜色从哪来', () => {
     return data
   }
 
-  it('颜色表里有的用表里的：侧面用 color，顶面用 top（没有 top 就和侧面一样）', (t) => {
+  it('What the color table has is taken from it: color for the sides, top for the top (without top it is like the sides)', (t) => {
     const data = packWith(t, [
-      { id: 'minecraft:dirt', meta: 2, name: '灰化土', color: [122, 87, 57], top: [90, 63, 28], en: 'Podzol', falls: false },
+      { id: 'minecraft:dirt', meta: 2, name: 'Podzol', color: [122, 87, 57], top: [90, 63, 28], en: 'Podzol', falls: false },
       { id: 'chisel:nucrete', meta: 7, name: '核凝土', color: [40, 160, 200], light: 15 },
     ])
     const table = new BlockLooks(data.blocks!)
@@ -294,7 +294,7 @@ describe('简图：颜色从哪来', () => {
     assert.equal(side.count([90, 63, 28]), 0)
   })
 
-  it('表里没有的：常见的原版方块有内置的颜色；别的按名字猜一类，或者由名字算一个固定的颜色，并在图例里标出来', () => {
+  it("What the table doesn't have: common vanilla blocks have built-in colors; others are guessed from the name or get a fixed color computed from it, and the legend marks this", () => {
     const of = (id: string, meta = 0) => looks.of({ id, meta })
     // Grass block: green on top, more like dirt on the sides; water is translucent; unknown leaves count as leaves by
     // their name
@@ -348,8 +348,8 @@ function setup(t: { onTestFinished(fn: () => void): void }, opts: { vision?: boo
   return { tmp, game, design, world, run }
 }
 
-describe('view_area：看世界里的一块地方', () => {
-  it('不给范围就是看自己周围：向身体要那个盒子里的方块，画成图，文字里有范围、图例，自己和旁边的玩家标在图上', async (t) => {
+describe('view_area: looking at a place in the world', () => {
+  it('Without a range it looks around itself: it asks the body for the blocks of that box and draws them; the text has the range and the legend, and it and the players nearby are marked in the picture', async (t) => {
     const s = setup(t, { vision: true })
     // The bot stands at (10, 64, -4) on stone ground, with a low wall of red wool next to it
     for (let x = -2; x <= 22; x++) for (let z = -16; z <= 8; z++) s.world[`${x},63,${z}`] = 'minecraft:stone'
@@ -363,7 +363,7 @@ describe('view_area：看世界里的一块地方', () => {
     assert.ok(lines.includes('- the magenta marker is you (Alu)'), res.content)
     assert.ok(lines.includes('- the cyan marker is the player Steve'), res.content)
     assert.ok(lines.includes('- 625× minecraft:stone (gray)'), res.content)
-    assert.ok(lines.includes('- 8× minecraft:wool/14 "红色羊毛" (red)'), res.content)
+    assert.ok(lines.includes('- 8× minecraft:wool/14 "Red Wool" (red)'), res.content)
     assert.match(res.content, /schematic drawing made from block colours, not what the game looks like/)
 
     assert.equal(res.images?.length, 1)
@@ -376,7 +376,7 @@ describe('view_area：看世界里的一块地方', () => {
     assert.ok(p.count([255, 0, 200]) > 10 && p.count([0, 220, 255]) > 10)
   })
 
-  it('给两个对角和看法：要的就是那个盒子（哪个角在前都行）；俯视、立面、分层各是各的图；layer 用世界里的 y', async (t) => {
+  it('With two corners and a view: exactly that box is requested (whichever corner comes first); top view, elevation and layer are each their own picture; layer takes the y of the world', async (t) => {
     const s = setup(t, { vision: true })
     s.world['100,70,200'] = 'minecraft:wool/14'
     s.world['101,71,200'] = 'minecraft:wool/11'
@@ -392,13 +392,13 @@ describe('view_area：看世界里的一块地方', () => {
     assert.match(side.content, /: side view from the west, /)
     const layer = await s.run('view_area', { ...box, view: 'layer', layer: 71 })
     assert.match(layer.content, /: layer y=71 from above \(north up\), /)
-    assert.match(layer.content, /In that layer \(most common first\):\n- 1× minecraft:wool\/11 "蓝色羊毛" \(blue\)\nThis is a schematic/)
+    assert.match(layer.content, /In that layer \(most common first\):\n- 1× minecraft:wool\/11 "Blue Wool" \(blue\)\nThis is a schematic/)
     const p = pixelsOf(layer.images![0]!.data)
     assert.ok(p.count(BLUE) > 100)
     assert.equal(p.count(RED), 0)
   })
 
-  it('没加载的区块如实说；盒子里什么都没有也说', async (t) => {
+  it('Chunks not loaded are stated truthfully; so is a box with nothing in it', async (t) => {
     const s = setup(t, { vision: true })
     for (let y = 60; y <= 61; y++) for (let z = 0; z <= 1; z++) s.world[`0,${y},${z}`] = '?'
     const res = await s.run('view_area', { x1: 0, y1: 60, z1: 0, x2: 3, y2: 61, z2: 1 })
@@ -409,7 +409,7 @@ describe('view_area：看世界里的一块地方', () => {
     assert.equal(empty.images?.length, 1)
   })
 
-  it('参数不对时不去问身体，说清怎么改；身体回的数据对不上约定时不画', async (t) => {
+  it("With wrong parameters the body isn't asked, and it says how to fix them; when the body's data doesn't match what was agreed, nothing is drawn", async (t) => {
     const s = setup(t, { vision: true })
     const refused = async (input: unknown, why: RegExp) => {
       const res = await s.run('view_area', input)
@@ -446,7 +446,7 @@ describe('view_area：看世界里的一块地方', () => {
     await refused({}, /You are not in the game world, so there is no "around you": give x1, y1, z1, x2, y2, z2\./)
   })
 
-  it('有整合包的方块颜色表时：图上用表里的颜色，图例里用表里的中文名，不再说颜色是配的', async (t) => {
+  it("With the modpack's block color table: the picture uses the colors of the table, the legend its names, and it no longer says that the colors are made up", async (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'blocks.jsonl'), `${JSON.stringify({ id: 'chisel:nucrete', meta: 7, name: '核凝土', color: [40, 160, 200], top: [250, 250, 20], en: 'Nucrete' })}\n`)
@@ -456,13 +456,13 @@ describe('view_area：看世界里的一块地方', () => {
     s.world['1,60,0'] = 'chisel:nucrete/8'
     const res = await s.run('view_area', { x1: 0, y1: 60, z1: 0, x2: 1, y2: 60, z2: 0, view: 'top' })
     const lines = res.content.split('\n')
-    assert.ok(lines.includes('- 1× chisel:nucrete/7 "核凝土" (yellow top, cyan sides)'), res.content)
+    assert.ok(lines.includes('- 1× chisel:nucrete/7 "Nucrete" (yellow top, cyan sides)'), res.content)
     // The same registry name with a meta the table doesn't have is another block: another meta's color isn't borrowed
     assert.ok(lines.some((l) => /^- 1× chisel:nucrete\/8 \([a-z ]+; colour made up, not its real colour\)$/.test(l)), res.content)
     assert.ok(pixelsOf(res.images![0]!.data).count([250, 250, 20]) > 500)
   })
 
-  it('模型看不了图时：开头写明看不了，给文字说明（范围、图例、一层一层各有什么）；图照样画出来（面板上主人看得到）', async (t) => {
+  it("When the model can't see pictures: the beginning says so and a text description is given (range, legend, what is on each layer); the picture is still drawn (the owner sees it on the panel)", async (t) => {
     const s = setup(t)
     for (let x = 0; x <= 3; x++) for (let z = 0; z <= 3; z++) for (let y = 60; y <= 61; y++) s.world[`${x},${y},${z}`] = 'minecraft:stone'
     for (let x = 0; x <= 3; x++) s.world[`${x},62,0`] = 'minecraft:wool/14'
@@ -475,12 +475,12 @@ describe('view_area：看世界里的一块地方', () => {
       'Area x 0..3, y 60..64, z 0..3 (4×5×4 blocks).',
       'In it (most common first):',
       '- 32× minecraft:stone (gray)',
-      '- 4× minecraft:wool/14 "红色羊毛" (red)',
+      '- 4× minecraft:wool/14 "Red Wool" (red)',
       machine,
       'This is a schematic drawing made from block colours, not what the game looks like. Use it for shape, layout and looks; for exact ids, counts and positions trust the query tools.',
       'Layer by layer, from the bottom up:',
       'y=60..61: 16 of 16 cells filled: 16 stone',
-      'y=62: 5 of 16 cells filled: 4 红色羊毛, 1 gregtech:gt.blockmachines/3',
+      'y=62: 5 of 16 cells filled: 4 Red Wool, 1 gregtech:gt.blockmachines/3',
       'y=63..64: empty',
     ])
     // A block the color table doesn't have: says that its color is a made-up one
@@ -490,7 +490,7 @@ describe('view_area：看世界里的一块地方', () => {
   })
 })
 
-describe('view_draft 的 picture、view_image', () => {
+describe('picture of view_draft, and view_image', () => {
   const HUT = `
     const b = blueprint(5, 4, 5)
     b.walls(0, 0, 0, 4, 2, 4, "minecraft:wool/11")
@@ -498,7 +498,7 @@ describe('view_draft 的 picture、view_image', () => {
     b.set(2, 0, 2, "minecraft:wool/4")
     b.save("hut")`
 
-  it('草稿画成图：整体看、切掉屋顶看里面、只看一层；图上的说明里有草稿名', async (t) => {
+  it('Drawing a draft: the whole, the inside with the roof cut off, a single layer; the text with the picture has the name of the draft', async (t) => {
     const s = setup(t, { vision: true })
     assert.equal((await s.run('run_program', { code: HUT })).isError, undefined)
     const whole = await s.run('view_draft', { name: 'hut', picture: 'iso' })
@@ -506,7 +506,7 @@ describe('view_draft 的 picture、view_image', () => {
     const lines = whole.content.split('\n')
     assert.match(lines[0]!, /^Draft "hut": 5×4×5 /)
     assert.match(lines[1]!, /^Picture: iso view from the southeast corner, \d+×\d+ px, 1 block = \d+ px\.$/)
-    assert.deepEqual(lines.slice(2, 6), ['In it (most common first):', '- 48× minecraft:wool/11 "蓝色羊毛" (blue)', '- 25× minecraft:wool/14 "红色羊毛" (red)', '- 1× minecraft:wool/4 "黄色羊毛" (yellow)'])
+    assert.deepEqual(lines.slice(2, 6), ['In it (most common first):', '- 48× minecraft:wool/11 "Blue Wool" (blue)', '- 25× minecraft:wool/14 "Red Wool" (red)', '- 1× minecraft:wool/4 "Yellow Wool" (yellow)'])
     assert.equal(whole.images![0]!.label, 'iso view from the southeast corner of the draft "hut"')
     // The roof covers it: the yellow one inside can't be seen; the red roof and the blue walls can
     const outside = pixelsOf(whole.images![0]!.data)
@@ -527,7 +527,7 @@ describe('view_draft 的 picture、view_image', () => {
     assert.match((await s.run('run_program', { code: HUT })).content, /To see what it looks like, view_draft with name "hut" and picture "iso"\./)
   })
 
-  it('模型看不了图时要草稿的图：写明看不了，给的是字符预览', async (t) => {
+  it("Asking for a draft's picture when the model can't see pictures: it says so and gives the character preview", async (t) => {
     const s = setup(t)
     const made = await s.run('run_program', { code: HUT })
     assert.doesNotMatch(made.content, /picture "iso"/)
@@ -537,7 +537,7 @@ describe('view_draft 的 picture、view_image', () => {
     assert.equal(lines[0], NO_VISION_NOTE)
     assert.match(lines[1]!, /^Draft "hut": 5×4×5 /)
     assert.ok(!res.content.includes('Picture:'))
-    assert.match(res.content, /\nLegend: \. empty; A minecraft:wool\/11 "蓝色羊毛"; B minecraft:wool\/14 "红色羊毛"; C minecraft:wool\/4 "黄色羊毛"\n/)
+    assert.match(res.content, /\nLegend: \. empty; A minecraft:wool\/11 "Blue Wool"; B minecraft:wool\/14 "Red Wool"; C minecraft:wool\/4 "Yellow Wool"\n/)
     assert.match(res.content, /\ny=3:\nBBBBB\n/)
   })
 
@@ -556,7 +556,7 @@ describe('view_draft 的 picture、view_image', () => {
   )
   const HUT_WITH_CHEST = HUT.replace('b.save("hut")', 'b.set(1, 0, 1, "minecraft:chest/2")\n    b.save("hut")')
 
-  it('服务器上的图纸也能看：view_draft 加 blueprint，图和同样内容的草稿一样；材料表带着得由人放的原因；切掉屋顶、只看一层也一样', async (t) => {
+  it('Blueprints on the server can be viewed too: view_draft with blueprint gives the same picture as a draft of the same content; the list of materials has the reasons why a person has to place something; cutting off the roof and a single layer work the same', async (t) => {
     const s = setup(t, { vision: true })
     s.game.handlers['blueprint.read'] = blueprintReadAnswer({ hut: HUT_PLAN })
     const res = await s.run('view_draft', { name: 'hut', blueprint: true, picture: 'iso' })
@@ -590,7 +590,7 @@ describe('view_draft 的 picture、view_image', () => {
     // just like a draft's
     const words = await s.run('view_draft', { name: 'hut', blueprint: true, along: 'y', y1: 0, y2: 0 })
     assert.equal(words.isError, undefined, words.content)
-    assert.ok(words.content.includes('- 1× 箱子 [minecraft:chest/2] — a player has to place it: it holds contents or settings') || words.content.includes('- 1× Chest [minecraft:chest/2] — a player has to place it: it holds contents or settings'), words.content)
+    assert.ok(words.content.includes('- 1× Chest [minecraft:chest/2] — a player has to place it: it holds contents or settings') || words.content.includes('- 1× Chest [minecraft:chest/2] — a player has to place it: it holds contents or settings'), words.content)
     assert.match(words.content, /\ny=0:\nAAAAA\nA[CD]\.\.A\nA\.[CD]\.A\nA\.\.\.A\nAAAAA(\n|$)/)
     assert.doesNotMatch(words.content, /y=1/)
     // The same when only a part was read: characters are assigned by the material list of the whole blueprint, so B
@@ -601,7 +601,7 @@ describe('view_draft 的 picture、view_image', () => {
     assert.deepEqual([(words.data as { source: string }).source, (words.data as { materials: unknown[] }).materials.length], ['server', 4])
   })
 
-  it('一次读不完的大图纸（超过 262144 格）分几次读，拼起来画；结果里写明读了几次', async (t) => {
+  it("A large blueprint that can't be read at once (over 262144 cells) is read in several goes and put together; the result says how many", async (t) => {
     const s = setup(t, { vision: true })
     // 70×60×70 = 294000 cells: a solid blue tower with a few red layers on top (only in the part returned by the
     // second read)
@@ -623,7 +623,7 @@ describe('view_draft 的 picture、view_image', () => {
     assert.ok(res.content.includes('- 4500× minecraft:wool/14'), res.content)
   })
 
-  it('一张图最多每边 256 格：更宽的图纸要图时说清楚、指给它怎么挑一块，挑了就只读那一块；字符画照常给（画不下的写明）', async (t) => {
+  it("A picture has at most 256 cells per side: asking for one of a wider blueprint says so and shows how to pick a part, and with a part only that part is read; the character drawing is given as usual (stating what doesn't fit)", async (t) => {
     const s = setup(t, { vision: true })
     const LONG = mockBlueprint('road', { x: 300, y: 1, z: 3 }, [{ id: 'minecraft:wool', meta: 11, name: 'Blue Wool' }, { id: 'minecraft:wool', meta: 14, name: 'Red Wool' }], (x) => (x >= 250 ? 2 : 1))
     s.game.handlers['blueprint.read'] = blueprintReadAnswer({ road: LONG })
@@ -644,7 +644,7 @@ describe('view_draft 的 picture、view_image', () => {
     assert.match(text.content, /Only x 0 to 127 is drawn of x 0 to 299: give x1 and x2 for the rest\./)
   })
 
-  it('看图纸时游戏那头出了事：没有这张图纸、没连上游戏，都照实说；模型看不了图时给字符画', async (t) => {
+  it("Something is wrong on the game's side while viewing a blueprint: no such blueprint and not connected to the game are both stated truthfully; when the model can't see pictures it gets the character drawing", async (t) => {
     const s = setup(t, { vision: true })
     s.game.handlers['blueprint.read'] = blueprintReadAnswer({ hut: HUT_PLAN })
     const missing = await s.run('view_draft', { name: 'nope', blueprint: true, picture: 'iso' })
@@ -664,7 +664,7 @@ describe('view_draft 的 picture、view_image', () => {
     assert.match(words.content, /\ny=3:\nBBBBB\n/)
   })
 
-  it('看主人传的图片：小图放大到看得清，透明的地方垫灰白格子；看不了图时给尺寸和主要颜色', async (t) => {
+  it("Viewing an image the owner uploaded: small ones are enlarged until they are clear, transparent parts get a grey and white checkerboard; when it can't see pictures it gets the size and the main colors", async (t) => {
     // 2×2: red top left, blue top right, transparent bottom left, red bottom right
     const png = encodePng({ width: 2, height: 2, rgba: Buffer.from([255, 0, 0, 255, 0, 0, 255, 255, 9, 9, 9, 0, 255, 0, 0, 255]) })
     const s = setup(t, { vision: true })

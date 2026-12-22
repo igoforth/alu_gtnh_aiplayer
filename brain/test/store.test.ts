@@ -4,6 +4,7 @@ import path from 'node:path'
 import { describe, it } from 'vitest'
 import { lineOf } from '../src/agent/lines.ts'
 import { ReminderScheduler, reminderEvent } from '../src/agent/reminders.ts'
+import { setFallbackLanguage } from '../src/i18n/index.ts'
 import { ActivityLog } from '../src/store/activity-log.ts'
 import { ConfigStore, maskSecret, overridesFromEnv } from '../src/store/config.ts'
 import { ensureDir } from '../src/store/files.ts'
@@ -18,8 +19,8 @@ import { sleep, tmpDir, waitFor } from './helpers.ts'
 
 const mode = (file: string) => fs.statSync(file).mode & 0o777
 
-describe('数据目录', () => {
-  it('目录权限 700，里面每个文件权限 600', (t) => {
+describe('the data directory', () => {
+  it('The directory has mode 700 and every file in it mode 600', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const dir = path.join(tmp.dir, 'data')
@@ -42,7 +43,7 @@ describe('数据目录', () => {
     for (const f of files) assert.equal(mode(path.join(f.parentPath, f.name)), 0o600, f.name)
   })
 
-  it('配置文件被手改坏时，进程照样能起来，坏文件留底', (t) => {
+  it('When the configuration file was broken by hand, the process still starts and the broken file is kept', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'config.json'), '{ "panel": { "port": 9000, ')
@@ -51,7 +52,7 @@ describe('数据目录', () => {
     assert.ok(fs.readdirSync(tmp.dir).some((f) => f.startsWith('config.json.corrupt-')))
   })
 
-  it('配置里类型不对的字段退回默认值，其余字段保留', (t) => {
+  it('Fields of the wrong type in the configuration fall back to their defaults, and the other fields are kept', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(
@@ -74,7 +75,7 @@ describe('数据目录', () => {
     assert.equal(c.activeProviderId, 'ok')
   })
 
-  it('旧配置（一个服务商只有一个模型）自动转成新格式：原来的模型成了这个服务商下面的第一个模型，调用时用的设置和以前一模一样；原文件留了底', (t) => {
+  it('An old configuration (one model per provider) is converted to the new format: the old model becomes the first model of that provider, and calls use exactly the same settings as before; the original file is kept', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const file = path.join(tmp.dir, 'config.json')
@@ -84,7 +85,7 @@ describe('数据目录', () => {
       providers: [
         {
           id: 'main',
-          label: '主力',
+          label: 'Main',
           kind: 'openai-chat',
           baseUrl: 'https://api.example.com/v1',
           apiKey: 'sk-old-openai-key-123456',
@@ -96,7 +97,7 @@ describe('数据目录', () => {
           extraBody: { reasoning_effort: 'low' },
           options: { maxTokensField: 'max_completion_tokens', systemRole: 'developer' },
         },
-        { id: 'ant', label: '备用', kind: 'anthropic-messages', baseUrl: 'https://gateway.example', apiKey: 'sk-old-ant-key-654321', model: 'claude-old', options: { authStyle: 'bearer', promptCaching: false } },
+        { id: 'ant', label: 'Spare', kind: 'anthropic-messages', baseUrl: 'https://gateway.example', apiKey: 'sk-old-ant-key-654321', model: 'claude-old', options: { authStyle: 'bearer', promptCaching: false } },
       ],
       activeProviderId: 'ant',
     })
@@ -108,7 +109,7 @@ describe('数据目录', () => {
     // What stays with the provider is what a provider has only one of; what belongs to a model moved to the model
     assert.deepEqual(c.providers[0], {
       id: 'main',
-      label: '主力',
+      label: 'Main',
       kind: 'openai-chat',
       baseUrl: 'https://api.example.com/v1',
       apiKey: 'sk-old-openai-key-123456',
@@ -126,7 +127,7 @@ describe('数据目录', () => {
     // The configuration given to the model layer is the same as the entry before the migration
     assert.deepEqual(store.activeProvider(), {
       id: 'ant',
-      label: '备用',
+      label: 'Spare',
       kind: 'anthropic-messages',
       baseUrl: 'https://gateway.example',
       apiKey: 'sk-old-ant-key-654321',
@@ -145,18 +146,18 @@ describe('数据目录', () => {
     assert.equal(fs.readFileSync(`${file}.v1.bak`, 'utf8'), 'untouched')
   })
 
-  it('只有一条线时的配置自动补上对话线的那几项：两条线用的都是原来选的模型，对话线有自己的步数上限和历史压缩阈值；原文件留了底；主人改过的旧人设清空并说明原文在哪', (t) => {
+  it("A configuration from when there was only one line gets the talk line's settings: both lines use the model chosen before, and the talk line has its own step limit and compaction threshold; the original file is kept; an old persona the owner edited is cleared, saying where the original is", (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const file = path.join(tmp.dir, 'config.json')
     const providers = [
-      { id: 'main', label: '主力', kind: 'openai-chat', baseUrl: 'https://api.example.com/v1', apiKey: 'sk-key-123456', models: [{ id: 'a', name: 'gpt-a', label: '' }, { id: 'b', name: 'gpt-b', label: '快的' }] },
-      { id: 'ant', label: '备用', kind: 'anthropic-messages', baseUrl: 'https://api.anthropic.example', apiKey: 'sk-ant-key-654321', models: [{ id: 'c', name: 'claude-c', label: '' }] },
+      { id: 'main', label: 'Main', kind: 'openai-chat', baseUrl: 'https://api.example.com/v1', apiKey: 'sk-key-123456', models: [{ id: 'a', name: 'gpt-a', label: '' }, { id: 'b', name: 'gpt-b', label: 'Fast' }] },
+      { id: 'ant', label: 'Spare', kind: 'anthropic-messages', baseUrl: 'https://api.anthropic.example', apiKey: 'sk-ant-key-654321', models: [{ id: 'c', name: 'claude-c', label: '' }] },
     ]
     const old = JSON.stringify({
       version: 2,
       panel: { password: 'keep-me', sessionSecret: 'keep-this-too' },
-      bot: { name: 'Alu', owners: ['Steve'], systemPrompt: '你是 {{name}}。玩家只能看到你用 say 说的话。干活靠任务。', limits: { maxSteps: 80, historyTokenThreshold: 200_000 } },
+      bot: { name: 'Alu', owners: ['Steve'], systemPrompt: 'You are {{name}}. Players only see what you say with say. Work goes through tasks.', limits: { maxSteps: 80, historyTokenThreshold: 200_000 } },
       providers,
       activeProviderId: 'main',
       activeModelId: 'b',
@@ -175,7 +176,7 @@ describe('数据目录', () => {
     // speaking style: it is cleared, stating which copy has the original
     assert.equal(c.bot.systemPrompt, '')
     assert.equal(store.upgradeNotes.length, 1)
-    assert.match(store.upgradeNotes[0]!, /已经清空、改用默认风格。原文（\d+ 字）留在 .*config\.json\.v2\.bak 的 bot\.systemPrompt 里/)
+    assert.match(store.upgradeNotes[0]!, /so it was cleared and the default style is used\. The original \(\d+ characters\) is kept in bot\.systemPrompt in .*config\.json\.v2\.bak/)
     // A copy of the original file was kept with tight permissions; the current file is in the new format
     assert.equal(fs.readFileSync(`${file}.v2.bak`, 'utf8'), old)
     assert.equal(fs.statSync(`${file}.v2.bak`).mode & 0o777, 0o600)
@@ -200,7 +201,7 @@ describe('数据目录', () => {
     assert.deepEqual([again.get().talkProviderId, again.get().talkModelId, again.lineProvider('talk')?.model], ['main', 'b', 'gpt-b'])
   })
 
-  it('没改过人设的旧配置升上来：没有要说明的事；全新的数据目录不留底', (t) => {
+  it("An old configuration whose persona wasn't changed: there is nothing to explain; an entirely new data directory keeps no copy", (t) => {
     const tmp = tmpDir()
     const fresh = tmpDir()
     t.onTestFinished(tmp.cleanup)
@@ -212,24 +213,24 @@ describe('数据目录', () => {
     assert.deepEqual(fs.readdirSync(fresh.dir), ['config.json'])
   })
 
-  it('当前用的模型不在了（手改配置改坏了）：改用这个服务商下面的第一个；一处写坏的模型不连累整个服务商和它的 key', (t) => {
+  it("The model in use no longer exists (the configuration was edited by hand and broken): the first one of the provider is used; one broken model doesn't take the whole provider and its key with it", (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(
       path.join(tmp.dir, 'config.json'),
       JSON.stringify({
         version: 2,
-        providers: [{ id: 'main', label: '主力', kind: 'openai-chat', baseUrl: 'https://api.example.com/v1', apiKey: 'sk-key-123456', models: [{ id: 'a', name: 'gpt-a' }, { id: 'b', name: '' }, { id: 'c', name: 'gpt-c', label: '备选' }] }],
+        providers: [{ id: 'main', label: 'Main', kind: 'openai-chat', baseUrl: 'https://api.example.com/v1', apiKey: 'sk-key-123456', models: [{ id: 'a', name: 'gpt-a' }, { id: 'b', name: '' }, { id: 'c', name: 'gpt-c', label: 'Alternative' }] }],
         activeProviderId: 'main',
         activeModelId: 'gone',
       }),
     )
     const store = new ConfigStore(tmp.dir)
-    assert.deepEqual(store.get().providers[0]!.models.map((m) => [m.id, m.name, m.label]), [['a', 'gpt-a', ''], ['c', 'gpt-c', '备选']])
+    assert.deepEqual(store.get().providers[0]!.models.map((m) => [m.id, m.name, m.label]), [['a', 'gpt-a', ''], ['c', 'gpt-c', 'Alternative']])
     assert.deepEqual([store.get().activeModelId, store.activeProvider()?.model, store.activeProvider()?.apiKey], ['a', 'gpt-a', 'sk-key-123456'])
   })
 
-  it('皮肤：默认没有；存着的账号名和签过名的 textures 原样读回；缺一样、账号名不合法、不是 base64、超过身体的长度上限的都当没有', (t) => {
+  it("Skin: none by default; the stored account name and signed textures are read back unchanged; with one missing, an invalid account name, something other than base64 or longer than the body's limit it counts as none", (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     assert.equal(new ConfigStore(tmp.dir).get().bot.skin, null)
@@ -255,7 +256,7 @@ describe('数据目录', () => {
     }
   })
 
-  it('对话窗口默认 5 分钟（说过话以后隔一两分钟再说，不用再叫名字）；配置文件里已经存着的值不动', (t) => {
+  it("The conversation window is 5 minutes by default (after talking, one can go on a minute or two later without the name again); a value already in the configuration file isn't touched", (t) => {
     const fresh = tmpDir()
     const existing = tmpDir()
     t.onTestFinished(fresh.cleanup)
@@ -267,7 +268,7 @@ describe('数据目录', () => {
     assert.equal(new ConfigStore(existing.dir).get().bot.wake.conversationWindowSec, 60)
   })
 
-  it('每轮最多调模型的次数默认 60（查配方、找材料的目标要走很多步，干活时新到的话也接在这一轮里）；配置文件里已经存着的值不动', (t) => {
+  it("By default a turn calls the model at most 60 times (a goal of looking up recipes and finding materials takes many steps, and what arrives during work goes into the same turn); a value already in the configuration file isn't touched", (t) => {
     const fresh = tmpDir()
     const existing = tmpDir()
     t.onTestFinished(fresh.cleanup)
@@ -277,7 +278,7 @@ describe('数据目录', () => {
     assert.equal(new ConfigStore(existing.dir).get().bot.limits.maxSteps, 16)
   })
 
-  it('环境变量覆盖面板和 bridge 的地址，但不写回配置文件', (t) => {
+  it('Environment variables override the addresses of the panel and the bridge without being written back to the configuration file', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const config = new ConfigStore(
@@ -296,7 +297,7 @@ describe('数据目录', () => {
     assert.equal(onDisk.bridge.tokenFile, '')
   })
 
-  it('key 的掩码只露前缀和末四位，短的完全不露', () => {
+  it('The mask of a key shows only the prefix and the last four characters, and nothing at all of a short one', () => {
     assert.equal(maskSecret('sk-abcdefghijklmnop1234'), 'sk-…1234')
     assert.equal(maskSecret('abcdefghijklmnop9999'), '…9999')
     assert.equal(maskSecret('short'), '…')
@@ -304,12 +305,12 @@ describe('数据目录', () => {
   })
 })
 
-describe('记忆、历史、用量', () => {
-  it('记忆重启后还在；超过总长度上限时拒绝写入', (t) => {
+describe('memory, history, usage', () => {
+  it('Memory is still there after a restart; when the total length limit would be exceeded, the write is refused', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const a = new MemoryStore(tmp.dir, () => 50)
-    a.set('home:base', '(0,64,0) 仓库')
+    a.set('home:base', '(0,64,0) storage')
     assert.throws(() => a.set('long', 'x'.repeat(60)), /memory is full/)
     // When an existing key is overwritten, the old content isn't counted
     a.set('home:base', 'y'.repeat(40), new Date(2026, 11, 21, 12).getTime())
@@ -321,7 +322,7 @@ describe('记忆、历史、用量', () => {
     assert.deepEqual(b.lines(), [{ key: 'home:base', line: '- home:base: z' }])
   })
 
-  it('历史重启后还在，轮的编号接着往下排', (t) => {
+  it('The history is still there after a restart, and the turn numbers go on from there', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const a = new HistoryStore(tmp.dir)
@@ -335,7 +336,7 @@ describe('记忆、历史、用量', () => {
     assert.deepEqual([new HistoryStore(tmp.dir).get().summary, new HistoryStore(tmp.dir).get().turns.length], ['', 0])
   })
 
-  it('用量按天累计，换了一天从零开始', (t) => {
+  it('Usage adds up by day and starts from zero on a new day', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const day1 = new Date(2026, 10, 10, 23, 50).getTime()
@@ -349,7 +350,7 @@ describe('记忆、历史、用量', () => {
     assert.equal(new UsageStore(tmp.dir).todayTokens(day1), 1650)
   })
 
-  it('活动日志重启后能看到之前的记录，编号接着往下排', (t) => {
+  it('After a restart the activity log still has the earlier entries, and the numbers go on from there', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const a = new ActivityLog(tmp.dir)
@@ -362,7 +363,7 @@ describe('记忆、历史、用量', () => {
   })
 })
 
-describe('手册', () => {
+describe('manuals', () => {
   /** A temporary directory of "default manuals" and a temporary data directory. */
   function setup(t: { onTestFinished(fn: () => void): void }) {
     const tmp = tmpDir()
@@ -370,12 +371,15 @@ describe('手册', () => {
     const defaults = path.join(tmp.dir, 'shipped')
     const mine = path.join(tmp.dir, 'data', 'manuals')
     fs.mkdirSync(defaults)
-    fs.writeFileSync(path.join(defaults, 'blueprint.md'), '照图纸盖建筑之前看。\n\n# 准备\n先 check_blueprint。\n')
-    fs.writeFileSync(path.join(defaults, 'travel.md'), '\n要去某个地方时看。\n\n走不到就先传送。\n')
+    fs.writeFileSync(path.join(defaults, 'blueprint.md'), 'Before building from a blueprint.\n\n# Preparation\ncheck_blueprint first.\n')
+    fs.writeFileSync(path.join(defaults, 'travel.md'), '\nWhen going somewhere.\n\nTeleport first when you cannot walk there.\n')
     return { tmp, defaults, mine, store: new ManualStore(defaults, mine) }
   }
 
-  it('随代码发布的默认手册：要求的那几本都在，每本第一行是“什么时候看”，正文不超过上限', () => {
+  it('The default manuals shipped with the code, in Chinese: all those required are there, the first line of each is "when to read", and the text is within the limit', (t) => {
+    // The limit is meant for the Chinese texts
+    setFallbackLanguage('zho')
+    t.onTestFinished(() => setFallbackLanguage('eng'))
     const shipped = new ManualStore(DEFAULT_MANUALS_DIR, path.join(DEFAULT_MANUALS_DIR, 'no-such-user-dir')).list()
     const names = shipped.map((m) => m.name)
     for (const name of ['blueprint', 'crafting', 'containers', 'terrain', 'travel', 'quests']) assert.ok(names.includes(name), `${name} is shipped`)
@@ -387,38 +391,38 @@ describe('手册', () => {
     }
   })
 
-  it('文件的第一行是“什么时候看”，其余是正文；默认的和主人写的列在一起，主人新写的排在后面', (t) => {
+  it('The first line of the file is "when to read" and the rest is the text; default manuals and the owner\'s are listed together, the owner\'s new ones after the others', (t) => {
     const s = setup(t)
     assert.deepEqual(s.store.list(), [
-      { name: 'blueprint', summary: '照图纸盖建筑之前看。', body: '# 准备\n先 check_blueprint。', source: 'default', overridesDefault: false },
-      { name: 'travel', summary: '要去某个地方时看。', body: '走不到就先传送。', source: 'default', overridesDefault: false },
+      { name: 'blueprint', summary: 'Before building from a blueprint.', body: '# Preparation\ncheck_blueprint first.', source: 'default', overridesDefault: false },
+      { name: 'travel', summary: 'When going somewhere.', body: 'Teleport first when you cannot walk there.', source: 'default', overridesDefault: false },
     ])
-    s.store.save({ name: '基地布局', summary: '要在基地里找仓库、机器时看。', body: '仓库在 (100,64,200) 一带。' })
-    assert.deepEqual(s.store.list().map((m) => [m.name, m.source]), [['blueprint', 'default'], ['travel', 'default'], ['基地布局', 'user']])
-    assert.equal(s.store.get('基地布局')?.body, '仓库在 (100,64,200) 一带。')
+    s.store.save({ name: 'base-layout', summary: 'When looking for the storage or machines in the base.', body: 'The storage is around (100,64,200).' })
+    assert.deepEqual(s.store.list().map((m) => [m.name, m.source]), [['blueprint', 'default'], ['travel', 'default'], ['base-layout', 'user']])
+    assert.equal(s.store.get('base-layout')?.body, 'The storage is around (100,64,200).')
     // In the data directory, readable only by the owner like the other data files
-    assert.equal(mode(path.join(s.mine, '基地布局.md')), 0o600)
+    assert.equal(mode(path.join(s.mine, 'base-layout.md')), 0o600)
     assert.equal(mode(s.mine), 0o700)
   })
 
-  it('主人写了一本和默认手册同名的：读到的是主人的；删掉主人的那本，默认的就回来了', (t) => {
+  it("The owner wrote a manual with the name of a default one: the owner's is what is read; when it is deleted, the default one is back", (t) => {
     const s = setup(t)
-    const saved = s.store.save({ name: 'blueprint', summary: '盖房子之前看（我们服的规矩）。', body: '一律先问我。' })
+    const saved = s.store.save({ name: 'blueprint', summary: 'Before building a house (the rules of our server).', body: 'Always ask me first.' })
     assert.equal(saved.overridesDefault, true)
-    assert.deepEqual(s.store.get('blueprint'), { name: 'blueprint', summary: '盖房子之前看（我们服的规矩）。', body: '一律先问我。', source: 'user', overridesDefault: true })
+    assert.deepEqual(s.store.get('blueprint'), { name: 'blueprint', summary: 'Before building a house (the rules of our server).', body: 'Always ask me first.', source: 'user', overridesDefault: true })
     assert.deepEqual(s.store.list().map((m) => m.name), ['blueprint', 'travel'])
     // The default one is untouched
-    assert.equal(s.store.defaults().find((m) => m.name === 'blueprint')?.body, '# 准备\n先 check_blueprint。')
+    assert.equal(s.store.defaults().find((m) => m.name === 'blueprint')?.body, '# Preparation\ncheck_blueprint first.')
 
     assert.equal(s.store.remove('blueprint'), true)
     assert.equal(s.store.get('blueprint')?.source, 'default')
-    assert.equal(s.store.get('blueprint')?.body, '# 准备\n先 check_blueprint。')
+    assert.equal(s.store.get('blueprint')?.body, '# Preparation\ncheck_blueprint first.')
     // The default manual itself can't be deleted
     assert.equal(s.store.remove('blueprint'), false)
     assert.equal(fs.existsSync(path.join(s.defaults, 'blueprint.md')), true)
   })
 
-  it('手册名带路径、带点、带空格的一律存不进去也删不到：数据目录外面的文件不受影响', (t) => {
+  it("A manual name with a path, a dot or a space can be neither saved nor deleted: files outside the data directory aren't affected", (t) => {
     const s = setup(t)
     const outside = path.join(s.tmp.dir, 'data', 'config.md')
     fs.mkdirSync(path.dirname(outside), { recursive: true })
@@ -432,62 +436,62 @@ describe('手册', () => {
     assert.deepEqual(fs.readdirSync(path.join(s.tmp.dir, 'data')), ['config.md'])
   })
 
-  it('没写“什么时候看”、正文是空的或者太长的手册存不进去；名字只差大小写的不能并存', (t) => {
+  it('A manual without "when to read", with empty text or too long can\'t be saved; two names that differ only in case can\'t exist side by side', (t) => {
     const s = setup(t)
-    assert.throws(() => s.store.save({ name: 'base', summary: '  ', body: '正文' }), /什么时候看/)
-    assert.throws(() => s.store.save({ name: 'base', summary: '找仓库时看', body: '   ' }), /正文不能是空的/)
-    assert.throws(() => s.store.save({ name: 'base', summary: '找仓库时看', body: '长'.repeat(MANUAL_BODY_MAX_CHARS + 1) }), /最长/)
-    assert.throws(() => s.store.save({ name: 'Blueprint', summary: '盖房子时看', body: '正文' }), /已经有一本叫“blueprint”/)
+    assert.throws(() => s.store.save({ name: 'base', summary: '  ', body: 'Text' }), /when to read/)
+    assert.throws(() => s.store.save({ name: 'base', summary: 'When looking for the storage', body: '   ' }), /The text of the manual cannot be empty/)
+    assert.throws(() => s.store.save({ name: 'base', summary: 'When looking for the storage', body: '长'.repeat(MANUAL_BODY_MAX_CHARS + 1) }), /can be at most/)
+    assert.throws(() => s.store.save({ name: 'Blueprint', summary: 'When building a house', body: 'Text' }), /There is already a manual named "blueprint"/)
     assert.deepEqual(s.store.list().map((m) => m.name), ['blueprint', 'travel'])
     // Finding ignores case and an extra extension
     assert.equal(s.store.get('Blueprint.md')?.name, 'blueprint')
   })
 })
 
-describe('提醒', () => {
-  it('到点触发一次，然后从清单里消失', async (t) => {
+describe('reminders', () => {
+  it('It fires once when due and then disappears from the list', async (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const fired: Reminder[] = []
     const s = new ReminderScheduler(new ReminderStore(tmp.dir), (r) => fired.push(r))
     s.start()
     t.onTestFinished(() => s.stop())
-    s.add(Date.now() + 60, '看看熔炉')
-    s.add(Date.now() + 3_600_000, '一小时后的事')
+    s.add(Date.now() + 60, 'Look at the furnace')
+    s.add(Date.now() + 3_600_000, 'Something an hour later')
     assert.equal(fired.length, 0)
     await waitFor('reminder fired', () => fired.length === 1)
-    assert.equal(fired[0]!.note, '看看熔炉')
+    assert.equal(fired[0]!.note, 'Look at the furnace')
     await sleep(100)
     assert.equal(fired.length, 1)
-    assert.deepEqual(s.list().map((r) => r.note), ['一小时后的事'])
+    assert.deepEqual(s.list().map((r) => r.note), ['Something an hour later'])
   })
 
-  it('进程重启不丢：没到点的继续等，重启期间过点的启动后立刻触发', async (t) => {
+  it('Not lost when the process restarts: those not yet due keep waiting, and those that became due during the restart fire right after the start', async (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     // The previous process registered two reminders and exited
     const before = new ReminderStore(tmp.dir)
-    before.add(Date.now() - 5000, '重启期间到点的')
-    before.add(Date.now() + 3_600_000, '还没到点的')
+    before.add(Date.now() - 5000, 'Due during the restart')
+    before.add(Date.now() + 3_600_000, 'Not due yet')
 
     const fired: Reminder[] = []
     const s = new ReminderScheduler(new ReminderStore(tmp.dir), (r) => fired.push(r))
     s.start()
     t.onTestFinished(() => s.stop())
     await waitFor('overdue reminder fired', () => fired.length === 1)
-    assert.equal(fired[0]!.note, '重启期间到点的')
-    assert.deepEqual(new ReminderStore(tmp.dir).list().map((r) => r.note), ['还没到点的'])
+    assert.equal(fired[0]!.note, 'Due during the restart')
+    assert.deepEqual(new ReminderStore(tmp.dir).list().map((r) => r.note), ['Not due yet'])
   })
 
-  it('哪条线定的记在提醒上，重启不丢：到点时干活线定的交给干活线，对话线定的、还有以前没记是哪条线的交给对话线', async (t) => {
+  it("Which line set it is noted on the reminder and survives a restart: when due, the work line's go to the work line, while the talk line's and those from before, which didn't note a line, go to the talk line", async (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     // In the previous process the work line set one and the talk line set one; another is left from before both lines
     // could set them (without line in the file)
     const before = new ReminderScheduler(new ReminderStore(tmp.dir), () => undefined)
-    before.add(Date.now() - 3000, '去压模机取柄', 'work')
-    before.add(Date.now() - 2000, '问问 Steve', 'talk')
-    before.add(Date.now() - 1000, '以前留下的')
+    before.add(Date.now() - 3000, 'Fetch the shafts from the extruder', 'work')
+    before.add(Date.now() - 2000, 'Ask Steve', 'talk')
+    before.add(Date.now() - 1000, 'Left from before')
     const fired: Reminder[] = []
     const s = new ReminderScheduler(new ReminderStore(tmp.dir), (r) => fired.push(r))
     s.start()
@@ -499,9 +503,9 @@ describe('提醒', () => {
         return [r.note, lineOf(event), event]
       }),
       [
-        ['去压模机取柄', 'work', { type: 'reminder', time: 1000, note: '去压模机取柄', line: 'work' }],
-        ['问问 Steve', 'talk', { type: 'reminder', time: 1000, note: '问问 Steve', line: 'talk' }],
-        ['以前留下的', 'talk', { type: 'reminder', time: 1000, note: '以前留下的' }],
+        ['Fetch the shafts from the extruder', 'work', { type: 'reminder', time: 1000, note: 'Fetch the shafts from the extruder', line: 'work' }],
+        ['Ask Steve', 'talk', { type: 'reminder', time: 1000, note: 'Ask Steve', line: 'talk' }],
+        ['Left from before', 'talk', { type: 'reminder', time: 1000, note: 'Left from before' }],
       ],
     )
   })

@@ -16,13 +16,13 @@ const NOW = 1_800_000_000_000
 const HOUR = 60 * 60 * 1000
 
 const REPORT: FeedbackInput = {
-  title: '没有能看箱子里附魔书是什么附魔的工具',
+  title: 'No tool to see which enchantment an enchanted book in a chest has',
   category: 'missing_tool',
-  goal: '主人让我把带“时运”的附魔书拿给他',
-  problem: 'list_containers 只给出 minecraft:enchanted_book，看不出是哪种附魔',
-  wish: '容器里的物品带上 NBT 摘要',
+  goal: 'The owner asked me to bring the enchanted book with "Fortune"',
+  problem: 'list_containers only gives minecraft:enchanted_book, so the enchantment cannot be seen',
+  wish: 'Items in containers come with an NBT summary',
 }
-const CONTEXT: FeedbackContext = { bot: 'Alu', brainVersion: '0.1.0', modVersion: '0.3.1', turn: 7, instruction: '[12:00:00] Steve 说：Alu 把时运书给我', recentTools: [], tasks: [] }
+const CONTEXT: FeedbackContext = { bot: 'Alu', brainVersion: '0.1.0', modVersion: '0.3.1', turn: 7, instruction: '[12:00:00] Steve says: Alu give me the Fortune book', recentTools: [], tasks: [] }
 
 function store(t: { onTestFinished(fn: () => void): void }, opts: { secrets?: string[] } = {}) {
   const tmp = tmpDir()
@@ -32,8 +32,8 @@ function store(t: { onTestFinished(fn: () => void): void }, opts: { secrets?: st
   return { tmp, clock, open, book: open(), file: path.join(tmp.dir, 'feedback.jsonl') }
 }
 
-describe('意见簿：提交', () => {
-  it('模型干活时记一条：它填的内容原样留下，大脑附上这一轮的指令原文、最近的工具调用和结果、相关任务和失败码、版本；然后它照常接着干', async (t) => {
+describe('feedback book: submitting', () => {
+  it('The model notes something down while working: what it filled in is kept as it is, and the brain attaches the instruction of this turn verbatim, the latest tool calls and results, related tasks with failure codes, and versions; then it goes on working as usual', async (t) => {
     const s = store(t)
     const h = makeAgent({ feedback: s.book })
     t.onTestFinished(h.cleanup)
@@ -45,9 +45,9 @@ describe('意见簿：提交', () => {
     h.llm.enqueue(
       reply('', [{ name: 'find_item', input: { query: 'stone bricks' } }]),
       reply('', [{ name: 'report_problem', input: REPORT }]),
-      reply('石砖不够，查物品的工具还报错了，先停一下'),
+      reply('Not enough stone bricks, and the item lookup failed too, so I stop for now'),
     )
-    h.agent.handleEvent(told('接着把墙砌完', [chat('Steve', 'Alu 接着把墙砌完')]))
+    h.agent.handleEvent(told('Finish the wall', [chat('Steve', 'Alu finish the wall')]))
     h.agent.handleEvent(taskEnded('t9', 'failed', { error: { code: 'no_material', message: '15 blocks were left unplaced for want of material' } }))
     await h.agent.whenIdle()
 
@@ -60,8 +60,8 @@ describe('意见簿：提交', () => {
     const c = report.context
     assert.deepEqual([c.bot, c.brainVersion, c.modVersion, typeof c.turn], ['Alu', 'brain-under-test', 'mod-under-test', 'number'])
     // What woke this turn: the owner's original words and the reason of the failed task are both there
-    assert.match(c.instruction, /Steve 说：Alu 接着把墙砌完/)
-    assert.match(c.instruction, /任务 t9（flatten）失败了：no_material — 15 blocks were left unplaced for want of material/)
+    assert.match(c.instruction, /Steve says: Alu finish the wall/)
+    assert.match(c.instruction, /Task t9 \(flatten\) failed: no_material — 15 blocks were left unplaced for want of material/)
     assert.deepEqual(c.tasks, [{ id: 't9', type: 'flatten', state: 'failed', error: 'no_material' }])
     // The tool call before this entry: what was called, arguments, result, whether it was an error
     assert.equal(c.recentTools.length, 1)
@@ -71,38 +71,38 @@ describe('意见簿：提交', () => {
     // The model learns that it was noted and nobody will answer; it goes on and leaves what people should know to the
     // talk line; the owner sees in the conversation log that an entry was recorded
     assert.match(h.llm.lastUserText(2), /^Noted as f1\. Nobody will answer it: carry on with what you were doing/)
-    assert.deepEqual(sentToTalk(h), ['石砖不够，查物品的工具还报错了，先停一下'])
-    assert.ok(h.log.recent(0, 100).some((e) => e.kind === 'info' && e.text === `它在意见簿里记了一条（f1）：${REPORT.title}`))
+    assert.deepEqual(sentToTalk(h), ['Not enough stone bricks, and the item lookup failed too, so I stop for now'])
+    assert.ok(h.log.recent(0, 100).some((e) => e.kind === 'info' && e.text === `It added an entry to the feedback book (f1): ${REPORT.title}`))
   })
 
-  it('两条线的核心提示词里都告诉了它什么时候记；对话线也能记，附的是它那一轮的原话', async (t) => {
+  it('The core prompts of both lines tell it when to note something down; the talk line can do it too, with the words of its own turn attached', async (t) => {
     const s = store(t)
     const h = makeAgent({ feedback: s.book })
     t.onTestFinished(h.cleanup)
-    h.talk.enqueue(reply('', [{ name: 'report_problem', input: REPORT }]), reply('记下了'))
-    h.agent.handleEvent(chat('Steve', 'Alu 你查不到石砖吗'))
-    h.agent.handleEvent(told('去仓库'))
+    h.talk.enqueue(reply('', [{ name: 'report_problem', input: REPORT }]), reply('Noted'))
+    h.agent.handleEvent(chat('Steve', 'Alu can you not look up stone bricks'))
+    h.agent.handleEvent(told('Go to the storage'))
     await h.agent.whenIdle()
-    assert.match(h.llm.requests[0]!.system, /普通游戏困难不等于 Bug；处理后仍异常或回执与实际矛盾，再记 report_problem，写清证据与未确定之处。/)
-    assert.match(h.talk.requests[0]!.system, /工具不够用、结果不对、手册和实际对不上：report_problem 记一条，留给维护的人看，没人回复。/)
+    assert.match(h.llm.requests[0]!.system, /Ordinary game difficulty is not a bug; only when something is still wrong after that, or what a tool reported contradicts what actually happened, record it with report_problem, with the evidence and what is still uncertain\./)
+    assert.match(h.talk.requests[0]!.system, /When the tools fall short, a result is wrong, or a manual doesn't match reality: record it with report_problem\. It is for the maintainers to read; nobody replies there\./)
     const [report] = s.book.list()
-    assert.match(report!.context.instruction, /Steve 说：Alu 你查不到石砖吗/)
+    assert.match(report!.context.instruction, /Steve says: Alu can you not look up stone bricks/)
   })
 })
 
-describe('意见簿：同一个问题不刷屏', () => {
-  it('类别和标题一样的，一天之内再提交只加次数；标题不同、隔了一天、或者原来那条已经处理了，才另记一条', async (t) => {
+describe("feedback book: the same problem doesn't flood it", () => {
+  it('With the same kind and title, submitting again within a day only adds to the count; another title, a day later, or the earlier entry having been dealt with makes a new entry', async (t) => {
     const s = store(t)
     const first = s.book.submit(REPORT, CONTEXT)
     assert.deepEqual('full' in first ? null : [first.report.id, first.merged], ['f1', false])
     s.clock.now += 2 * HOUR
     // A title differing in case and whitespace counts as the same; the other text the model wrote this time doesn't
     // overwrite the first
-    const again = s.book.submit({ ...REPORT, title: `  ${REPORT.title} `, problem: '又遇到了' }, { ...CONTEXT, turn: 9 })
+    const again = s.book.submit({ ...REPORT, title: `  ${REPORT.title} `, problem: 'It happened again' }, { ...CONTEXT, turn: 9 })
     assert.deepEqual('full' in again ? null : [again.report.id, again.merged, again.report.count, again.report.problem], ['f1', true, 2, REPORT.problem])
     assert.deepEqual(s.book.list().map((r) => [r.id, r.count, r.time, r.lastTime]), [['f1', 2, NOW, NOW + 2 * HOUR]])
 
-    const other = s.book.submit({ ...REPORT, title: '找不到去下界的路' }, CONTEXT)
+    const other = s.book.submit({ ...REPORT, title: 'Cannot find the way to the Nether' }, CONTEXT)
     assert.deepEqual('full' in other ? null : [other.report.id, other.merged], ['f2', false])
     const otherCategory = s.book.submit({ ...REPORT, category: 'tool_problem' }, CONTEXT)
     assert.deepEqual('full' in otherCategory ? null : otherCategory.report.id, 'f3')
@@ -120,23 +120,23 @@ describe('意见簿：同一个问题不刷屏', () => {
     assert.deepEqual(s.book.list().map((r) => r.id), ['f5', 'f4', 'f2', 'f3', 'f1'])
   })
 
-  it('一天里新记的条数有上限：再多的不记，并让模型知道', async (t) => {
+  it("The number of new entries per day is limited: more aren't noted, and the model is told", async (t) => {
     const s = store(t)
-    for (let i = 0; i < FEEDBACK_LIMITS.perDay; i++) assert.equal('full' in s.book.submit({ ...REPORT, title: `问题 ${i}` }, CONTEXT), false)
-    assert.deepEqual(s.book.submit({ ...REPORT, title: '又一个' }, CONTEXT), { full: true })
+    for (let i = 0; i < FEEDBACK_LIMITS.perDay; i++) assert.equal('full' in s.book.submit({ ...REPORT, title: `Problem ${i}` }, CONTEXT), false)
+    assert.deepEqual(s.book.submit({ ...REPORT, title: 'Yet another' }, CONTEXT), { full: true })
     // Problems already recorded can still go up in count
-    assert.equal('full' in s.book.submit({ ...REPORT, title: '问题 3' }, CONTEXT), false)
+    assert.equal('full' in s.book.submit({ ...REPORT, title: 'Problem 3' }, CONTEXT), false)
     assert.equal(s.book.list().length, FEEDBACK_LIMITS.perDay)
     s.clock.now += 25 * HOUR
-    assert.equal('full' in s.book.submit({ ...REPORT, title: '第二天的' }, CONTEXT), false)
+    assert.equal('full' in s.book.submit({ ...REPORT, title: 'From the next day' }, CONTEXT), false)
   })
 })
 
-describe('意见簿：附带的现场', () => {
-  it('太长的裁短并写明裁了多少：指令原文、工具的参数和结果各有上限，工具调用只留最近的几次', (t) => {
+describe('feedback book: the scene attached', () => {
+  it('What is too long is cut, stating how much was cut: the instruction and the parameters and results of tools each have a limit, and only the latest tool calls are kept', (t) => {
     const s = store(t)
     const calls = Array.from({ length: 10 }, (_, i) => ({ tool: `tool_${i}`, input: `{"n":${i},"pad":"${'p'.repeat(1000)}"}`, result: `result ${i} ${'r'.repeat(3000)}`, ...(i === 9 ? { isError: true } : {}) }))
-    const res = s.book.submit({ ...REPORT, problem: 'x'.repeat(5000) }, { ...CONTEXT, instruction: `主人说：${'很长的话'.repeat(1000)}`, recentTools: calls, tasks: Array.from({ length: 30 }, (_, i) => ({ id: `t${i}` })) })
+    const res = s.book.submit({ ...REPORT, problem: 'x'.repeat(5000) }, { ...CONTEXT, instruction: `Your owner says:${' a long sentence'.repeat(400)}`, recentTools: calls, tasks: Array.from({ length: 30 }, (_, i) => ({ id: `t${i}` })) })
     assert.ok(!('full' in res))
     const { report } = res
     const cut = (text: string, max: number, original: number) => {
@@ -144,8 +144,8 @@ describe('意见簿：附带的现场', () => {
       assert.equal(text.slice(0, 4), text.slice(0, 4).trim())
     }
     cut(report.problem, FEEDBACK_LIMITS.problem, 5000)
-    cut(report.context.instruction, FEEDBACK_LIMITS.instruction, 4 + 4000)
-    assert.ok(report.context.instruction.startsWith('主人说：很长的话'))
+    cut(report.context.instruction, FEEDBACK_LIMITS.instruction, 'Your owner says:'.length + ' a long sentence'.length * 400)
+    assert.ok(report.context.instruction.startsWith('Your owner says: a long sentence'))
     // The 6 nearest to the problem: the 4th to the 9th
     assert.deepEqual(report.context.recentTools.map((c) => c.tool), ['tool_4', 'tool_5', 'tool_6', 'tool_7', 'tool_8', 'tool_9'])
     const last = report.context.recentTools.at(-1)!
@@ -160,13 +160,13 @@ describe('意见簿：附带的现场', () => {
     assert.ok(JSON.stringify(report).length < budget, `one report stays within ${budget} characters (${JSON.stringify(report).length})`)
   })
 
-  it('不带密钥：这台大脑上真正的 key 和口令、长得像 key 的串，存之前都被抹掉', (t) => {
+  it("No secrets: this brain's real keys and passwords, and strings that look like keys, are removed before saving", (t) => {
     const s = store(t, { secrets: ['panel-password-123', 'bridge-token-abcdef', 'my-api-key-0001'] })
     const res = s.book.submit(
-      { ...REPORT, problem: '主人把口令 panel-password-123 发给了我' },
+      { ...REPORT, problem: 'The owner sent me the password panel-password-123' },
       {
         ...CONTEXT,
-        instruction: '主人通过控制面板对你说：key 是 my-api-key-0001，还有 sk-live-ABCDEFGHIJKLMNOP-9876',
+        instruction: 'Your owner says to you from the panel: the key is my-api-key-0001, and also sk-live-ABCDEFGHIJKLMNOP-9876',
         recentTools: [{ tool: 'say', input: '{"message":"Authorization: Bearer abcdefghijklmnop123456"}', result: 'token bridge-token-abcdef' }],
       },
     )
@@ -175,34 +175,34 @@ describe('意见簿：附带的现场', () => {
     for (const secret of ['panel-password-123', 'bridge-token-abcdef', 'my-api-key-0001', 'sk-live-ABCDEFGHIJKLMNOP-9876', 'abcdefghijklmnop123456']) {
       assert.equal(saved.includes(secret), false, secret)
     }
-    assert.equal(res.report.problem, '主人把口令 [redacted] 发给了我')
-    assert.equal(res.report.context.instruction, '主人通过控制面板对你说：key 是 [redacted]，还有 [redacted]')
+    assert.equal(res.report.problem, 'The owner sent me the password [redacted]')
+    assert.equal(res.report.context.instruction, 'Your owner says to you from the panel: the key is [redacted], and also [redacted]')
   })
 })
 
-describe('意见簿：存盘', () => {
-  it('记过的、加过的次数、标过的状态，大脑重启后都在；文件只往后加，坏掉的一行不连累别的', (t) => {
+describe('feedback book: saving', () => {
+  it("Entries, counts added and statuses set are all there after the brain restarts; the file is only appended to, and one broken line doesn't affect the others", (t) => {
     const s = store(t)
     s.book.submit(REPORT, { ...CONTEXT, recentTools: [{ tool: 'find_item', input: '{}', result: 'ok' }], tasks: [{ id: 't1', error: 'stuck' }] })
     const afterFirst = fs.readFileSync(s.file, 'utf8')
     s.clock.now += HOUR
     s.book.submit(REPORT, CONTEXT)
-    s.book.submit({ ...REPORT, title: '另一个问题', category: 'cannot_do' }, CONTEXT)
+    s.book.submit({ ...REPORT, title: 'Another problem', category: 'cannot_do' }, CONTEXT)
     s.book.setStatus('f1', 'seen')
     s.book.setStatus('f2', 'handled')
     // What was written before wasn't changed by a single character
     assert.ok(fs.readFileSync(s.file, 'utf8').startsWith(afterFirst))
-    fs.appendFileSync(s.file, '{"t":"report","id":"f9","report":{"title":"半截\n')
+    fs.appendFileSync(s.file, '{"t":"report","id":"f9","report":{"title":"cut off\n')
 
     const reopened = s.open()
     assert.deepEqual(reopened.list().map((r) => [r.id, r.title, r.category, r.count, r.status, r.time, r.lastTime]), [
-      ['f2', '另一个问题', 'cannot_do', 1, 'handled', NOW + HOUR, NOW + HOUR],
+      ['f2', 'Another problem', 'cannot_do', 1, 'handled', NOW + HOUR, NOW + HOUR],
       ['f1', REPORT.title, 'missing_tool', 2, 'seen', NOW, NOW + HOUR],
     ])
     assert.deepEqual(reopened.get('f1')!.context, { ...CONTEXT, recentTools: [{ tool: 'find_item', input: '{}', result: 'ok' }], tasks: [{ id: 't1', error: 'stuck' }] })
     assert.equal(reopened.unread(), 0)
     // Further entries continue the numbering
-    const next = reopened.submit({ ...REPORT, title: '第三个问题' }, CONTEXT)
+    const next = reopened.submit({ ...REPORT, title: 'A third problem' }, CONTEXT)
     assert.equal('full' in next ? '' : next.report.id, 'f3')
     assert.equal(reopened.unread(), 1)
   })

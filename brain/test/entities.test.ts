@@ -16,7 +16,7 @@ function setup() {
   return { game, run }
 }
 
-it('f30：程序查实体得到精确位置、稳定身份与羊毛状态，再用这只实体右键剪毛或左键攻击', async (t) => {
+it('f30: a program looks up entities with exact positions, stable identities and the state of the wool, then right-clicks this entity to shear it or left-clicks to attack', async (t) => {
   const tmp = tmpDir()
   const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }) })
   t.onTestFinished(async () => { await h.agent.stop(); tmp.cleanup() })
@@ -38,7 +38,7 @@ it('f30：程序查实体得到精确位置、稳定身份与羊毛状态，再�
   ])
 })
 
-it('实体列表翻页不隐藏剩余实体，单体精查保留状态并如实报告已消失', async () => {
+it("Paging the list of entities doesn't hide the rest, and looking up a single one keeps its state and truthfully reports when it is gone", async () => {
   const { game, run } = setup()
   game.handlers['world.entities'] = () => ({ entities: [sheep], total: 81, offset: 0, more: 80 })
   const listed = await run('list_entities', { radius: 64 })
@@ -54,7 +54,7 @@ it('实体列表翻页不隐藏剩余实体，单体精查保留状态并如实�
   assert.match(missing.content, /no longer loaded\/alive/)
 })
 
-it('实体动作的结果展示全部羊毛状态、掉落与伤害；失败后保留已尝试的次数，不把发包叫做剪毛成功', async () => {
+it("The result of acting on an entity shows the full state of the wool, the drops and the damage; after a failure the number of tries is kept, and sending the packet isn't called a successful shearing", async () => {
   const { game, run } = setup()
   const entity = { uuid: sheep.uuid, dim: 0 }
   game.handlers['task.list'] = () => ({ recent: [{

@@ -20,8 +20,8 @@ import { MockBridge } from './mock-bridge.ts'
 
 const WRENCH = 'gregtech:gt.metatool.01'
 
-describe('模拟身体：放方块的那一格、挖方块要什么工具', () => {
-  it('probe 一格 GregTech 机器外壳：写着要 wrench 2 级，扳手挖得动、匠魂镐不是扳手；拿着楼梯点地面上表面，楼梯进的是上面那一格；那一格有东西了就写明为什么没放进去', async (t) => {
+describe('the simulated body: the cell a block is placed in, and which tool digging needs', () => {
+  it("probing a GregTech machine casing: it states that a wrench of level 2 is needed, that the wrench can dig it and that a Tinkers' pickaxe isn't a wrench; clicking the top of the ground with a stair puts it into the cell above; when that cell is taken it states why it didn't go in", async (t) => {
     const bridge = new MockBridge({ bots: ['Alu'] })
     await bridge.start()
     const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: bridge.port }), token: () => bridge.token, clientName: 'brain/test', requestTimeoutMs: 2000, reconnectMinMs: 20, reconnectMaxMs: 100, resume: { load: () => undefined, save: () => {} } })
@@ -59,7 +59,7 @@ describe('模拟身体：放方块的那一格、挖方块要什么工具', () =
     assert.equal(second.notPlaced, 'the cell the block would go into, (0,65,0), is taken by minecraft:spruce_stairs/0 "Spruce Wood Stairs"')
   })
 
-  it('对着水用空桶（意见簿 f24）：看着水的上表面右键，桶装满、那格水没了；对着流动的水装不了，照实写着不是源方块', async (t) => {
+  it("An empty bucket on water (feedback book f24): right-clicking the top of the water fills the bucket and that water is gone; flowing water can't be scooped, and it says truthfully that it isn't a source block", async (t) => {
     const bridge = new MockBridge({ bots: ['Alu'] })
     await bridge.start()
     const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: bridge.port }), token: () => bridge.token, clientName: 'brain/test', requestTimeoutMs: 2000, reconnectMinMs: 20, reconnectMaxMs: 100, resume: { load: () => undefined, save: () => {} } })

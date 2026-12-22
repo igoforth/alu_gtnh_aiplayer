@@ -19,7 +19,7 @@ interface Harness {
   saved: { state: ResumeState | undefined }
 }
 
-describe('bridge 客户端', () => {
+describe('the bridge client', () => {
   let bridge: MockBridge
   const clients: BridgeClient[] = []
 
@@ -54,7 +54,7 @@ describe('bridge 客户端', () => {
     await bridge.stop()
   })
 
-  it('握手时带上口令和客户端名，之后能发请求拿到结果', async () => {
+  it('The handshake carries the token and the client name, and after it requests get their results', async () => {
     const h = connect()
     await connected(h)
     assert.equal(bridge.hellos[0]!.token, bridge.token)
@@ -67,7 +67,7 @@ describe('bridge 客户端', () => {
     assert.equal(h.client.status().hello?.modVersion, 'v0.1.0-mock')
   })
 
-  it('world.blocks：一个盒子里的方块照协议的顺序回来（x 最快，其次 z，最后 y；0 号是空气；没加载的记成 "?"），大脑读得出每一格是什么', async () => {
+  it('world.blocks: the blocks of a box come back in the order of the protocol (x fastest, then z, y last; number 0 is air; unloaded ones are "?"), and the brain can tell what every cell is', async () => {
     const h = connect()
     await connected(h)
     // Fake world: y=64 is grass, below it stone, above it air; (12,64,-4) is a chest, (14,64,-4) a drawer; chunks
@@ -89,7 +89,7 @@ describe('bridge 客户端', () => {
     await assert.rejects(new BridgeApi(h.client).worldBlocks({ x1: 0, y1: 0, z1: 0, x2: 64, y2: 0, z2: 0 }), (e) => e instanceof BridgeError && e.code === 'too_large')
   })
 
-  it('对方返回错误时，请求以带错误码的 BridgeError 失败', async () => {
+  it('When the other side returns an error, the request fails with a BridgeError that has the error code', async () => {
     const h = connect()
     await connected(h)
     await assert.rejects(new BridgeApi(h.client).botStatus('Nobody'), (e: unknown) => {
@@ -100,7 +100,7 @@ describe('bridge 客户端', () => {
     })
   })
 
-  it('对方一直不回时，请求在超时后以 timeout 失败，连接继续可用', async () => {
+  it('When the other side never answers, the request fails with timeout after a while and the connection stays usable', async () => {
     bridge.on('server.info', () => NO_REPLY)
     const h = connect({ requestTimeoutMs: 80 })
     await connected(h)
@@ -109,13 +109,13 @@ describe('bridge 客户端', () => {
     assert.equal(list.bots.length, 1)
   })
 
-  it('没连上时请求立刻以 disconnected 失败', async () => {
+  it('When not connected, a request fails at once with disconnected', async () => {
     await bridge.stop()
     const h = connect()
     await assert.rejects(h.client.request('server.info'), (e: unknown) => e instanceof BridgeError && e.code === 'disconnected')
   })
 
-  it('口令不对时连不上，状态里说明是口令被拒绝', async () => {
+  it("With the wrong token it can't connect, and the state says that the token was refused", async () => {
     const h = connect({ token: 'wrong-token' })
     const status = await waitFor('unauthorized reported', () => {
       const s = h.client.status()
@@ -125,7 +125,7 @@ describe('bridge 客户端', () => {
     assert.equal(bridge.connectedClients, 0)
   })
 
-  it('还没配置口令时根本不去连、也不重试；配置好并 restart 之后连上', async () => {
+  it("With no token configured it doesn't connect or retry at all; it connects once configured and restarted", async () => {
     let token: string | undefined
     const client = new BridgeClient({
       address: () => ({ host: '127.0.0.1', port: bridge.port }),
@@ -148,12 +148,12 @@ describe('bridge 客户端', () => {
     assert.equal(bridge.hellos.length, 1)
   })
 
-  it('启动时还读不到口令（游戏服务器还没生成口令文件）：说明原因并继续重试，口令有了就自己连上', async () => {
+  it("The token can't be read yet at the start (the game server hasn't written the token file): it says why and keeps trying, and connects by itself once the token is there", async () => {
     let tokenFileExists = false
     const client = new BridgeClient({
       address: () => ({ host: '127.0.0.1', port: bridge.port }),
       token: () => {
-        if (!tokenFileExists) throw new Error('读不到 bridge 口令文件 /somewhere/bridge-token.txt（ENOENT）')
+        if (!tokenFileExists) throw new Error('Cannot read the bridge token file /somewhere/bridge-token.txt (ENOENT)')
         return bridge.token
       },
       clientName: 'brain/test',
@@ -163,7 +163,7 @@ describe('bridge 客户端', () => {
     clients.push(client)
     client.start()
     assert.equal(client.status().state, 'waiting')
-    assert.match(client.status().lastError ?? '', /读不到 bridge 口令文件/)
+    assert.match(client.status().lastError ?? '', /Cannot read the bridge token file/)
     assert.equal(bridge.connectedClients, 0)
 
     tokenFileExists = true
@@ -171,7 +171,7 @@ describe('bridge 客户端', () => {
     assert.equal(client.status().lastError, undefined)
   })
 
-  it('大脑先启动、游戏服务器后启动：服务器起来后自己连上', async () => {
+  it('The brain starts first and the game server later: it connects by itself once the server is up', async () => {
     await bridge.stop()
     const h = connect()
     await waitFor('a failed attempt is reported', () => h.client.status().lastError !== undefined)
@@ -181,7 +181,7 @@ describe('bridge 客户端', () => {
     assert.equal(bridge.connectedClients, 1)
   })
 
-  it('等响应的时候连接断了，请求以 disconnected 失败', async () => {
+  it('When the connection breaks while waiting for a response, the request fails with disconnected', async () => {
     bridge.on('server.info', () => NO_REPLY)
     const h = connect()
     await connected(h)
@@ -190,7 +190,7 @@ describe('bridge 客户端', () => {
     await assert.rejects(pending, (e: unknown) => e instanceof BridgeError && e.code === 'disconnected')
   })
 
-  it('跨多个 TCP 包、带多字节字符的大响应能完整收到', async () => {
+  it('A large response over several TCP packets with multi-byte characters is received whole', async () => {
     const big = '方块'.repeat(300_000) // About 1.8 MB of UTF-8
     bridge.on('world.block', () => ({ id: 'minecraft:stone', name: big }))
     const h = connect()
@@ -200,7 +200,7 @@ describe('bridge 客户端', () => {
     assert.equal(block.name, big)
   })
 
-  it('2 MiB 的图纸文件（协议允许的最大）经 blueprint.put 完整送到身体', async () => {
+  it('A 2 MiB schematic file (the largest the protocol allows) reaches the body whole through blueprint.put', async () => {
     const file = Buffer.alloc(2 * 1024 * 1024)
     for (let i = 0; i < file.length; i++) file[i] = (i * 31 + (i >> 8)) & 0xff
     let received: Buffer | undefined
@@ -215,7 +215,7 @@ describe('bridge 客户端', () => {
     assert.ok(received && received.equals(file), 'the body got every byte of the file')
   })
 
-  it('事件按发生顺序交给监听者', async () => {
+  it('Events are handed to the listener in the order they happened', async () => {
     const h = connect()
     await connected(h)
     bridge.chat('Steve', 'one')
@@ -232,7 +232,7 @@ describe('bridge 客户端', () => {
     )
   })
 
-  it('断线后自动重连，补上断线期间错过的事件，已经收到的不重复', async () => {
+  it('After the connection was lost it reconnects by itself and gets the events missed meanwhile, without repeating those already received', async () => {
     const h = connect()
     await connected(h)
     bridge.chat('Steve', 'before')
@@ -262,7 +262,7 @@ describe('bridge 客户端', () => {
     await waitFor('live again', () => h.events.length === 4)
   })
 
-  it('大脑进程重启后（新的客户端实例）从落盘的位置接着收', async () => {
+  it('After the brain process restarted (a new client instance) it goes on from the position saved on disk', async () => {
     const first = connect()
     await connected(first)
     bridge.chat('Steve', 'seen by first')
@@ -276,7 +276,7 @@ describe('bridge 客户端', () => {
     assert.equal(first.saved.state?.lastSeq, 2)
   })
 
-  it('全新的客户端不收以前的事件，从握手那一刻之后开始听；之后重连只补真正错过的', async () => {
+  it("An entirely new client doesn't get earlier events and listens from the handshake on; later reconnects only get what was really missed", async () => {
     bridge.chat('Steve', 'long before the brain existed 1')
     bridge.chat('Steve', 'long before the brain existed 2')
     const h = connect()
@@ -298,7 +298,7 @@ describe('bridge 客户端', () => {
     assert.equal(bridge.hellos[1]!.lastSeq, 2)
   })
 
-  it('服务器重启后（epoch 变了）：补上它这次启动以来的事件，通知上层重新拉状态，新事件照常收到', async () => {
+  it('After the server restarted (the epoch changed): it gets the events since this start, tells the upper layer to fetch the state again, and receives new events as usual', async () => {
     const h = connect()
     await connected(h)
     bridge.chat('Steve', 'a')
@@ -329,8 +329,8 @@ describe('bridge 客户端', () => {
   })
 })
 
-describe('bridge 口令', () => {
-  it('没配置时返回 undefined；直接写的口令优先于文件', (t) => {
+describe('the bridge token', () => {
+  it('Without configuration it returns undefined; a token written directly takes precedence over the file', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'token.txt'), 'from-file-123\n')
@@ -340,22 +340,22 @@ describe('bridge 口令', () => {
     assert.equal(readBridgeToken({ token: 'inline-456', tokenFile: 'token.txt' }, tmp.dir), 'inline-456')
   })
 
-  it('口令文件不存在、是空的时说明原因', (t) => {
+  it("When the token file doesn't exist or is empty, it says why", (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'empty.txt'), '  \n')
-    assert.throws(() => readBridgeToken({ token: '', tokenFile: 'missing.txt' }, tmp.dir), /读不到 bridge 口令文件 .*missing\.txt（ENOENT）/)
-    assert.throws(() => readBridgeToken({ token: '', tokenFile: 'empty.txt' }, tmp.dir), /是空的/)
+    assert.throws(() => readBridgeToken({ token: '', tokenFile: 'missing.txt' }, tmp.dir), /Cannot read the bridge token file .*missing\.txt \(ENOENT\)/)
+    assert.throws(() => readBridgeToken({ token: '', tokenFile: 'empty.txt' }, tmp.dir), /is empty/)
   })
 
-  it('路径指向的不是口令文件（多行、带空格）时不把内容当口令发出去', (t) => {
+  it("When the path points to something that isn't a token file (several lines, with spaces), its content isn't sent as the token", (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'passwd'), 'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1::/usr/sbin:/usr/sbin/nologin\n')
     fs.writeFileSync(path.join(tmp.dir, 'note.txt'), 'this is a sentence with spaces')
     fs.writeFileSync(path.join(tmp.dir, 'huge.txt'), 'a'.repeat(300))
     for (const name of ['passwd', 'note.txt', 'huge.txt']) {
-      assert.throws(() => readBridgeToken({ token: '', tokenFile: name }, tmp.dir), /看起来不是 bridge 口令文件/, name)
+      assert.throws(() => readBridgeToken({ token: '', tokenFile: name }, tmp.dir), /does not look like a bridge token file/, name)
     }
   })
 })

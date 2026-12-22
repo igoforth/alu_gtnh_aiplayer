@@ -83,7 +83,7 @@ async function program(h: AgentHarness, code: string): Promise<any> {
 async function offered(h: AgentHarness, line: LineName = 'work'): Promise<{ name: string; description: string; inputSchema: { properties: Record<string, unknown> } }[]> {
   const llm = line === 'talk' ? h.talk : h.llm
   const before = llm.requests.length
-  h.agent.handleEvent(line === 'talk' ? chat('Steve', 'Alu 在吗') : told('看看'))
+  h.agent.handleEvent(line === 'talk' ? chat('Steve', 'Alu are you there') : told('Take a look'))
   await waitFor('the model was asked', () => llm.requests.length > before)
   await h.agent.whenIdle()
   return llm.requests[before]!.tools as never
@@ -114,8 +114,8 @@ const TOOLS_WITH_VISION: Record<LineName, string[]> = { talk: TALK_TOOLS_WITH_VI
 const LIBRARY = ['recent_chat', 'read_log', 'list_stock', 'list_drawers', 'list_entities', 'find_uses', 'list_quest_lines', 'probe_block', 'check_blueprint', 'read_blueprint', 'haul_items', 'read_blocks', 'find_structure', 'check_structure', 'total_materials', 'production_plan']
 const OLD_NAMES = ['list_blueprints', 'list_drafts', 'list_images', 'set_home', 'list_homes', 'join_team']
 
-describe('模型拿到的工具清单', () => {
-  it('两条线各有各的清单：干活线有操作身体的全部和 report，没有对玩家说话的；对话线有在游戏里说话的两个（say、whisper）、交事和管干活线的三个、所有只查不动的，没有任何一个会动身体的；记忆、提醒、手册两条线都有', async (t) => {
+describe('the list of tools the model gets', () => {
+  it('Each line has its own list: the work line has everything that operates the body and report, and nothing that speaks to players; the talk line has the two for speaking in the game (say, whisper), the three for handing over jobs and managing the work line and all that only look, and not a single one that moves the body; memory, reminders and manuals are in both', async (t) => {
     const h = setup(t, { vision: true })
     const work = (await offered(h, 'work')).map((tool) => tool.name)
     const talk = (await offered(h, 'talk')).map((tool) => tool.name)
@@ -126,7 +126,7 @@ describe('模型拿到的工具清单', () => {
     assert.equal(talk.includes('say'), true)
   })
 
-  it('对话线直接调了会动身体的名字（工具、库函数、旧名字）：不执行，如实告诉它这归干活线、用 tell_worker 交过去；程序里调也一样；只查不动的照常执行', async (t) => {
+  it("The talk line directly calls a name that moves the body (tool, library function, old name): it isn't run, and it is told truthfully that this belongs to the work line and to pass it on with tell_worker; the same when called in a program; those that only look run as usual", async (t) => {
     const h = setup(t)
     const haul = { from: CHEST, to: BARREL, items: [{ id: 'minecraft:coal', count: 64 }] }
     const tried: [string, unknown][] = [
@@ -153,11 +153,11 @@ describe('模型拿到的工具清单', () => {
     assert.equal((await lineCalls(h, 'talk', 'list_stock', {})).isError, false)
     assert.equal((await lineCalls(h, 'talk', 'list_blueprints', {})).isError, false)
     // The work line calling those of the talk line is told in the same way that they aren't its own
-    const mine = await lineCalls(h, 'work', 'tell_worker', { text: '去挖土' })
+    const mine = await lineCalls(h, 'work', 'tell_worker', { text: 'Dig some dirt' })
     assert.deepEqual([mine.isError, mine.content], [true, `Not done: "tell_worker" is the talk line's tool for handing you work and stopping you; you are the worker. To tell the talk line something, use report.`])
   })
 
-  it('能看图的模型：看图的三个工具都在；不能看图的模型：没有 view_area 和 view_image，view_draft 留着但只有出文字的那些参数', async (t) => {
+  it("A model that can see pictures has all three tools for pictures; one that can't has neither view_area nor view_image, and view_draft stays with only the parameters that give text", async (t) => {
     for (const line of ['work', 'talk'] as const) {
       const seeing = await offered(setup(t, { vision: true }), line)
       assert.deepEqual(seeing.map((tool) => tool.name).sort(), [...TOOLS_WITH_VISION[line]].sort())
@@ -171,7 +171,7 @@ describe('模型拿到的工具清单', () => {
     }
   })
 
-  it('库函数和合并掉的旧名字都不在清单里；run_program 的说明后面有库函数的索引，每个一行，整份不超过 2550 字符；start_routine 的说明指过去', async (t) => {
+  it("Library functions and the old names that were merged aren't in the list; the description of run_program ends with the index of library functions, one line each, no longer than 2550 characters in all; the description of start_routine points there", async (t) => {
     for (const line of ['work', 'talk'] as const) {
       for (const vision of [true, false]) {
         const tools = await offered(setup(t, { vision }), line)
@@ -202,7 +202,7 @@ describe('模型拿到的工具清单', () => {
     }
   })
 
-  it('发给它的参数 schema 里没有对调对没用的键（additionalProperties、minLength:1、空的 required），校验照旧：空字符串、缺必填的一样被拦下并说明', async (t) => {
+  it("The parameter schema sent to it has no keys that don't help in calling it right (additionalProperties, minLength:1, an empty required), and the checks are as before: empty strings and missing required fields are still caught and explained", async (t) => {
     const h = setup(t)
     const sent = JSON.stringify(await offered(h))
     for (const key of ['"additionalProperties"', '"minLength"', '"required":[]']) assert.equal(sent.includes(key), false, key)
@@ -217,7 +217,7 @@ describe('模型拿到的工具清单', () => {
     assert.equal(h.game.callsOf('task.start').length, 0)
   })
 
-  it('手册里教它在程序里调的每一个名字都真的调得到', () => {
+  it('Every name the manuals teach it to call in a program can really be called', () => {
     const callable = new Set([...WORK_TOOLS_WITH_VISION, ...LIBRARY, ...OLD_NAMES])
     for (const file of fs.readdirSync(DEFAULT_MANUALS_DIR)) {
       const text = fs.readFileSync(path.join(DEFAULT_MANUALS_DIR, file), 'utf8')
@@ -361,17 +361,17 @@ describe('模型拿到的工具清单', () => {
   // schema).
   // work 63,809 (ceiling 62,200 → 63,900), talk 31,243 (ceiling 29,600 → 31,350; 49.0% of work).
   for (const [line, ceiling] of [['work', 63_900], ['talk', 31_350]] as const) {
-    it(`防回涨：${line === 'work' ? '干活线' : '对话线'}（不能看图的模型）每一轮收到的工具清单不超过 ${ceiling.toLocaleString('en-US')} 字符`, () => {
+    it(`Against growing back: the list of tools ${line === 'work' ? 'the work line' : 'the talk line'} gets every turn (for a model that cannot see pictures) is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))
         .sort((a, b) => b.chars - a.chars)
       const total = sizes.reduce((n, s) => n + s.chars, 0)
       assert.ok(
         total <= ceiling,
-        `发给${line === 'work' ? '干活线' : '对话线'}的工具清单现在是 ${total} 字符（${sizes.length} 个工具），超过了上限 ${ceiling}。\n` +
-          '这些字符每一轮都发。先看新加的东西能不能做成库函数（src/tools/index.ts 的 LIBRARY_TOOLS，只在索引里占一行）、' +
-          '能不能并进现有的工具、说明能不能只留“调对它所必需的”（怎么用好写进手册，调错了才要知道的写进出错的结果）；确实要加，再把这条测试里的上限调高。\n' +
-          `各工具的大小（大的在前）：\n${sizes.map((s) => `  ${String(s.chars).padStart(5)}  ${s.name}`).join('\n')}`,
+        `The list of tools sent to ${line === 'work' ? 'the work line' : 'the talk line'} is now ${total} characters (${sizes.length} tools), over the limit of ${ceiling}.\n` +
+          'These characters are sent every turn. First see whether what was added can be a library function (LIBRARY_TOOLS in src/tools/index.ts, only one line in the index), ' +
+          'whether it can be merged into an existing tool, and whether the description can keep only "what is needed to call it right" (how to use it well goes into a manual, what matters only after a wrong call into the error); when it really has to be added, raise the limit in this test.\n' +
+          `Size of each tool (largest first):\n${sizes.map((s) => `  ${String(s.chars).padStart(5)}  ${s.name}`).join('\n')}`,
       )
     })
   }
@@ -380,14 +380,14 @@ describe('模型拿到的工具清单', () => {
   // makes both longer by the same amount and brings the ratio closer to a half:
   // with todo it was 27,259 to 54,386 (50.1%), and the limit became 52%. With the two for sending off helpers (only
   // the talk line has them) it was 28,852 to 54,392 (53.0%), and the limit became 54%
-  it('对话线的清单明显比干活线的小：不到 54%', () => {
+  it("The talk line's list is clearly smaller than the work line's: under 54%", () => {
     const size = (line: LineName) => modelToolSpecs(LINE_TOOLS[line], { canSee: false, line }).reduce((n, spec) => n + JSON.stringify(spec).length, 0)
     assert.ok(size('talk') < size('work') * 0.54, `talk ${size('talk')}, work ${size('work')}`)
   })
 })
 
-describe('库函数：不在清单里，在程序里调', () => {
-  it('只查不动的库函数在 run_program 里都调得到，程序从 data 里直接拿数', async (t) => {
+describe('library functions: not in the list, called in programs', () => {
+  it('Library functions that only look can all be called in run_program, and the program takes its numbers directly from data', async (t) => {
     const h = setup(t)
     const got = await program(
       h,
@@ -413,14 +413,14 @@ describe('库函数：不在清单里，在程序里调', () => {
       stock: [['gregtech:gt.metaitem.01', 11305, 64, 1]],
       drawers: [[2, 'minecraft:coal', 40], [3, 'gregtech:gt.metaitem.01', 7]],
       uses: { way: '研磨机', name: '研磨机', recipes: 1 },
-      ground: [[27, ['钢板'], ['钢粉', '小撮钢粉']]],
+      ground: [[27, ['Steel Plate'], ['Steel Dust', 'Tiny Pile of Steel Dust']]],
       chapters: [{ name: 'Steam', quests: 9, complete: 3, available: 2 }],
       probe: [true, 12, 'TConstruct:pickaxe'],
       check: [4, 6, 6, 2],
     })
   })
 
-  it('模型照旧习惯直接调库函数的名字：照常执行，看到的和程序里拿到的是同一段文字', async (t) => {
+  it('The model calls a library function by name out of habit: it runs as usual, and what it sees is the same text a program gets', async (t) => {
     const h = setup(t)
     const calls: [string, unknown][] = [
       ['list_stock', {}],
@@ -444,7 +444,7 @@ describe('库函数：不在清单里，在程序里调', () => {
     assert.deepEqual([bad.isError, bad.content], [true, 'Invalid arguments for list_drawers: y is required; z is required'])
   })
 
-  it('haul_items 会开任务：例程里调，等任务做完拿到它的结局；run_program 里调不了并指到 start_routine；模型直接调也照常开任务', async (t) => {
+  it("haul_items starts a task: called in a routine it waits until the task is done and gets its outcome; in run_program it can't be called and points to start_routine; called by the model directly it starts the task as usual", async (t) => {
     const h = setup(t)
     const haul = { from: CHEST, to: BARREL, items: [{ id: 'minecraft:coal', count: 64 }] }
     const refused = await program(h, `const r = await tool('haul_items', ${JSON.stringify(haul)}); return [r.ok, r.text]`)
@@ -452,7 +452,7 @@ describe('库函数：不在清单里，在程序里调', () => {
     assert.match(refused[1], /^haul_items cannot be called from run_program: a program there can only look things up \(get_status, .*\)\. To act, start the program with start_routine\.$/)
     assert.equal(h.game.callsOf('task.start').length, 0)
 
-    await modelCalls(h, 'start_routine', { code: `const r = await tool('haul_items', ${JSON.stringify(haul)}); return [r.ok, r.data]`, name: '搬煤' })
+    await modelCalls(h, 'start_routine', { code: `const r = await tool('haul_items', ${JSON.stringify(haul)}); return [r.ok, r.data]`, name: 'Haul coal' })
     await waitFor('the routine started the task', () => h.game.callsOf('task.start').length === 1)
     assert.deepEqual(h.game.callsOf('task.start')[0], { bot: 'Alu', task: { type: 'haul', ...haul }, mode: 'replace' })
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'haul', result: { moved: 64 } }))
@@ -465,7 +465,7 @@ describe('库函数：不在清单里，在程序里调', () => {
     assert.deepEqual(h.agent.status().trackedTasks, ['t2'])
   })
 
-  it('调了一个不存在的名字：报错里分两组列出能调的——这条线的工具，和库函数；看图的两个按它能不能看图归组', async (t) => {
+  it("Calling a name that doesn't exist: the error lists what can be called in two groups, this line's tools and the library functions; the two for pictures are grouped by whether it can see pictures", async (t) => {
     const blind = (await modelCalls(setup(t, { vision: false }), 'fly_to_the_moon')).content
     assert.match(blind, /^There is no tool named "fly_to_the_moon"\. Your tools: report, get_status, .*, report_problem\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, list_drawers, list_entities, find_uses, list_quest_lines, probe_block, check_blueprint, read_blueprint, haul_items, read_blocks, find_structure, check_structure, total_materials, production_plan, view_area, view_image\.$/)
     assert.doesNotMatch(/Your tools: (.*)\. Library functions/.exec(blind)![1]!, /view_area|view_image|\bsay\b|whisper/)
@@ -482,7 +482,7 @@ describe('库函数：不在清单里，在程序里调', () => {
     assert.doesNotMatch(talk, /haul_items|go_to|start_routine/)
   })
 
-  it('不能看图的模型：view_area、view_image 给的文字和数据在程序里拿得到——范围、各种方块各多少、一层层各有什么；图片的尺寸和主要颜色', async (t) => {
+  it("For a model that can't see pictures, the text and data of view_area and view_image can be had in a program: the range, how many of each block, what is on each layer; the size and main colors of an image", async (t) => {
     const h = setup(t, { vision: false })
     // A small pile in the world: 8 stone in the lower layer, 2 planks in the upper
     const blocks: Record<string, string> = {}
@@ -505,8 +505,8 @@ describe('库函数：不在清单里，在程序里调', () => {
   })
 })
 
-describe('合并后的工具', () => {
-  it('list_designs：服务器上的图纸、它存的草稿、主人传的图片一起列，或者只列一种；旧的三个名字在程序里照样能调，给的是同样的内容', async (t) => {
+describe('the merged tools', () => {
+  it('list_designs: the blueprints on the server, the drafts it saved and the images the owner uploaded are listed together, or only one kind; the three old names still work in programs with the same content', async (t) => {
     const h = setup(t)
     await modelCalls(h, 'run_program', { code: `blueprint(2, 1, 1).fill(0, 0, 0, 1, 0, 0, 'minecraft:planks').save('step')` })
     h.design.images.save('flag', encodePng({ width: 2, height: 1, rgba: Buffer.from([151, 52, 49, 255, 0, 0, 0, 0]) }))
@@ -539,22 +539,22 @@ describe('合并后的工具', () => {
     assert.deepEqual((await modelCalls(h, 'list_designs')).content.split('\n').slice(0, 2), ['The blueprints on the game server could not be listed (disconnected: bridge is not connected to the game server).', '1 draft(s), newest first:'])
   })
 
-  it('set_home、list_homes、join_team 这三个旧名字在程序里照样能调：列家只查不动，run_program 里就行；设家、加入队伍在例程里', async (t) => {
+  it('The old names set_home, list_homes and join_team still work in programs: listing homes only looks, so run_program will do; setting a home and joining a team go in a routine', async (t) => {
     const h = setup(t)
     const replies: Record<string, string[]> = { 'home list': ['Alu: 1 / 99: base'], 'sethome mine': ["Home 'mine' set!"], 'team join steves_base': ["You joined team 'steves_base'"] }
     h.game.handlers['bot.command'] = (p) => ({ output: replies[String(p.command)] ?? [] })
     const looked = await program(h, `const homes = await tool('list_homes', {}); const set = await tool('set_home', { name: 'mine' }); return [homes.ok, homes.text, set.ok]`)
     assert.deepEqual(looked, [true, 'Server replied: Alu: 1 / 99: base', false])
 
-    await modelCalls(h, 'start_routine', { code: `const set = await tool('set_home', { name: 'mine', note: '矿洞口' }); const joined = await tool('join_team', { team: 'steves_base' }); return [set.ok, joined.ok, joined.text]` })
+    await modelCalls(h, 'start_routine', { code: `const set = await tool('set_home', { name: 'mine', note: 'mine entrance' }); const joined = await tool('join_team', { team: 'steves_base' }); return [set.ok, joined.ok, joined.text]` })
     await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
     assert.equal(h.agent.status().routine!.value, `[true,true,"Ran /team join steves_base. The server replied: You joined team 'steves_base'"]`)
     assert.deepEqual(h.game.callsOf('bot.command').map((p) => p.command), ['home list', 'sethome mine', 'team join steves_base'])
-    assert.equal(h.memory.get('home:mine')?.text, '(10,64,-4) dim 0 — 矿洞口')
+    assert.equal(h.memory.get('home:mine')?.text, '(10,64,-4) dim 0 — mine entrance')
   })
 })
 
-describe('图纸里有什么（read_blueprint）', () => {
+describe('what is in a blueprint (read_blueprint)', () => {
   /**
    * A 4×3×4 stone brick hut (a floor and two layers of wall) with a chest inside: just like the blueprint the owner
    * uploaded.
@@ -578,14 +578,15 @@ describe('图纸里有什么（read_blueprint）', () => {
     assert.equal(res.isError, false, res.content)
     return /^Returned: ([\s\S]*)$/m.exec(res.content)![1]!
   }
-  const example = (title: string): string => {
-    const manual = fs.readFileSync(path.join(DEFAULT_MANUALS_DIR, 'blueprint.md'), 'utf8')
-    const code = new RegExp(`## 例子：${title}[^\\n]*\\n(?:[^\\n]*\\n)*?\`\`\`js\\n([\\s\\S]*?)\`\`\``).exec(manual)?.[1]
+  /** An example from the blueprint manual, in English or in the Chinese half of the pair. */
+  const example = (title: string, file = 'blueprint.en.md'): string => {
+    const manual = fs.readFileSync(path.join(DEFAULT_MANUALS_DIR, file), 'utf8')
+    const code = new RegExp(`## (?:Example: |例子：)${title}[^\\n]*\\n(?:[^\\n]*\\n)*?\`\`\`js\\n([\\s\\S]*?)\`\`\``).exec(manual)?.[1]
     assert.ok(code, `the blueprint manual has the example "${title}"`)
     return code
   }
 
-  it('主人问“这张图纸要哪些材料”：不用知道它放在哪，就拿到整张的材料表（哪些得由人放）；程序拿到每一格；自己的草稿也一样读', async (t) => {
+  it('The owner asks "which materials does this blueprint need": without knowing where it goes, it gets the list of materials for the whole (and which a person has to place); a program gets every cell; its own drafts are read the same way', async (t) => {
     const h = withBlueprints(t)
     const text = (await modelCalls(h, 'read_blueprint', { name: 'cabin.schematic' })).content.split('\n')
     assert.deepEqual(text, [
@@ -609,7 +610,7 @@ describe('图纸里有什么（read_blueprint）', () => {
     assert.equal((await modelCalls(h, 'read_blueprint', { name: 'nope', draft: true })).content, 'There is no draft named "nope". list_designs shows the ones there are.')
   })
 
-  it('大图纸一次读不完格子：材料表照给，写明怎么一块块读；给了 from、to 就读那一块', async (t) => {
+  it("A large blueprint whose cells can't be read at once: the list of materials is still given, stating how to read it part by part; with from and to only that part is read", async (t) => {
     const h = withBlueprints(t)
     const whole = (await modelCalls(h, 'read_blueprint', { name: 'hall' })).content.split('\n')
     assert.deepEqual(whole, [
@@ -622,17 +623,18 @@ describe('图纸里有什么（read_blueprint）', () => {
     assert.deepEqual(floor, [128, 2, 128, 32768, 1, 0])
   })
 
-  it('手册里的例子“算一张图纸的材料，对一遍身上和仓库”照抄着能跑：每种要多少、身上和仓库各有多少、还差多少，得由人放的单列', async (t) => {
+  it("The manual's example of adding up a blueprint's materials and comparing with the inventory and storage runs as copied: how many of each are needed, how many are in the inventory and the storage, how many are missing, and those a person has to place listed separately", async (t) => {
     const h = withBlueprints(t)
     const status = h.game.handlers['bot.status']!
     h.game.handlers['bot.status'] = (p) => ({ ...(status(p) as object), inventory: [{ slot: 0, id: 'minecraft:stonebrick', meta: 0, count: 10, name: 'Stone Bricks' }] })
     // Like the body, sees only what is within radius blocks around the center: the chest is at (12,64,-4)
     const sees = (p: Record<string, unknown>): boolean => typeof p.x !== 'number' || Math.max(Math.abs(12 - Number(p.x)), Math.abs(64 - Number(p.y)), Math.abs(-4 - Number(p.z))) <= Number(p.radius)
     h.game.handlers['world.stock'] = (p) => !sees(p) ? { containersLookedInto: 0, items: (p.items as object[]).map((q) => ({ ...q, total: 0, places: [] })) } : ({ containersLookedInto: 1, items: (p.items as { id: string }[]).map((q) => (q.id === 'minecraft:stonebrick' ? { ...q, total: 25, places: [{ x: 12, y: 64, z: -4, container: 'Chest', count: 25 }] } : { ...q, total: 0, places: [] })) })
-    assert.deepEqual((await returned(h, example('算一张图纸的材料'))).split('\n'), ['40× Stone Bricks：身上 10，仓库 25，还差 5', '1× Chest：得主人自己放（it holds contents or settings）'])
+    assert.deepEqual((await returned(h, example("work out a schematic's materials"))).split('\n'), ['40× Stone Bricks: carried 10, in storage 25, short 5', '1× Chest: the owner has to place these (it holds contents or settings)'])
+    assert.deepEqual((await returned(h, example('算一张图纸的材料', 'blueprint.md'))).split('\n'), ['40× Stone Bricks：身上 10，仓库 25，还差 5', '1× Chest：得主人自己放（it holds contents or settings）'])
   })
 
-  it('手册里的例子“不知道原点时，拿图纸和现场比”照抄着能跑：小屋盖在 (30,65,30)，只知道大概在哪也找得到它的最低角', async (t) => {
+  it("The manual's example for comparing a blueprint with the site without knowing the origin runs as copied: the hut stands at (30,65,30), and knowing only roughly where it is, its lowest corner is found", async (t) => {
     const h = withBlueprints(t)
     const blocks: Record<string, string> = {}
     for (let y = 0; y < 3; y++) for (let z = 0; z < 4; z++) for (let x = 0; x < 4; x++) {
@@ -641,27 +643,28 @@ describe('图纸里有什么（read_blueprint）', () => {
     }
     h.game.handlers['world.blocks'] = (p) => worldBlocksAnswer(p, blocks)
     // Only roughly known where: some ten blocks from the real origin
-    const code = example('不知道原点时').replace(/const near = \{[^}]*\}/, 'const near = { x: 41, y: 70, z: 22 }')
-    assert.equal(await returned(h, code), '对得最上的位置：最低角在 (30, 65, 30)，样本 41 格里对上 41 格')
+    const near = (code: string): string => code.replace(/const near = \{[^}]*\}/, 'const near = { x: 41, y: 70, z: 22 }')
+    assert.equal(await returned(h, near(example('when the origin is unknown'))), 'Best match: lowest corner at (30, 65, 30); of 41 sample cells, 41 match')
+    assert.equal(await returned(h, near(example('不知道原点时', 'blueprint.md'))), '对得最上的位置：最低角在 (30, 65, 30)，样本 41 格里对上 41 格')
   })
 })
 
-describe('用 run_command 发悄悄话', () => {
-  it('干活线没有 whisper，但它用 run_command 发的 tell / msg / w 送到了，日志和聊天记录里照样记成它说的；对方不在线没送到的不记', async (t) => {
+describe('whispering with run_command', () => {
+  it("The work line has no whisper, but a tell / msg / w it sent with run_command and that was delivered is noted in the log and the chat record as said by it; when the other is offline and it wasn't delivered, it isn't noted", async (t) => {
     const h = setup(t)
     h.game.handlers['bot.command'] = (p) => ({ output: String(p.command).includes('Herobrine') ? ['That player cannot be found'] : [`You whisper to Steve: ${String(p.command).slice('tell Steve '.length)}`] })
-    await modelCalls(h, 'run_command', { command: 'tell Steve 东西放你箱子里了' })
-    await modelCalls(h, 'run_command', { command: 'msg Herobrine 在吗' })
-    assert.deepEqual(h.game.callsOf('bot.command').map((p) => p.command), ['tell Steve 东西放你箱子里了', 'msg Herobrine 在吗'])
+    await modelCalls(h, 'run_command', { command: 'tell Steve Put it in your chest' })
+    await modelCalls(h, 'run_command', { command: 'msg Herobrine are you there' })
+    assert.deepEqual(h.game.callsOf('bot.command').map((p) => p.command), ['tell Steve Put it in your chest', 'msg Herobrine are you there'])
     assert.deepEqual(h.game.said, [])
     // In the panel's conversation log this sentence is recorded as said by it and marked as the work line's
-    assert.deepEqual(h.log.recent(0, 80).filter((e) => e.kind === 'say').map((e) => [e.agent, e.channel, e.to, e.text]), [['work', 'whisper', 'Steve', '东西放你箱子里了']])
-    assert.deepEqual(h.chatLog.recent().lines.filter((l) => l.kind === 'whispered').map((l) => [l.to, l.text]), [['Steve', '东西放你箱子里了']])
+    assert.deepEqual(h.log.recent(0, 80).filter((e) => e.kind === 'say').map((e) => [e.agent, e.channel, e.to, e.text]), [['work', 'whisper', 'Steve', 'Put it in your chest']])
+    assert.deepEqual(h.chatLog.recent().lines.filter((l) => l.kind === 'whispered').map((l) => [l.to, l.text]), [['Steve', 'Put it in your chest']])
   })
 })
 
-describe('程序 return 的值和一个工具结果一样长', () => {
-  it('五千字符的结果整段给；主人把“单个工具结果上限”调小以后照新上限截，并写明一共多少、给了多少、剩下的怎么拿', async (t) => {
+describe('the value a program returns can be as long as a tool result', () => {
+  it('A result of five thousand characters is given whole; once the owner lowers the "limit for a single tool result" it is cut at the new limit, stating how much there is, how much was given and how to get the rest', async (t) => {
     const code = `return 'x'.repeat(5000)`
     const whole = await modelCalls(setup(t), 'run_program', { code })
     assert.match(whole.content, /^The program finished in [\d.]+ s\.\nReturned: x{5000}$/)

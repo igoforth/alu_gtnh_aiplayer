@@ -61,8 +61,8 @@ function setup(t: { onTestFinished(fn: () => void): void }) {
 
 // Which tools the model gets, how library functions are called and whether old names still work: see
 // tool-list.test.ts. Here only whether each tool itself is written properly.
-describe('工具的写法', () => {
-  it('按名字调得到的每一个（工具、库函数、旧名字）：名字不重复，参数 schema 是对象，说明是英文', () => {
+describe('how tools are written', () => {
+  it('Every one that can be called by name (tools, library functions, old names): names are not repeated, the parameter schema is an object, the description is in English', () => {
     const all = programTools(ALL_TOOLS)
     assert.equal(all.length, ALL_TOOLS.length + LIBRARY_TOOLS.length + LEGACY_TOOLS.length)
     assert.equal(new Set(all.map((x) => x.name)).size, all.length)
@@ -72,7 +72,7 @@ describe('工具的写法', () => {
     }
   })
 
-  it('所有启动任务的工具都带 queue 参数', () => {
+  it('Every tool that starts a task has the queue parameter', () => {
     const taskTools = [
       'go_to', 'go_to_player', 'follow_player', 'go_home', 'flatten_area', 'clear_area', 'fill_area', 'dig_blocks',
       'place_blocks', 'build_blueprint', 'deposit_items', 'withdraw_items', 'haul_items', 'collect_items', 'give_items', 'use_item', 'hold_keys', 'craft_item', 'process_items',
@@ -84,10 +84,10 @@ describe('工具的写法', () => {
   })
 })
 
-describe('说话', () => {
+describe('speaking', () => {
   // Public chat isn't in this suite: the talk line speaks there with say (joined into one line, leading / removed,
   // what was cut or dropped told truthfully), see lines.test.ts.
-  it('whisper 太长时只发开头那一段，并写明发了多少、一共多少', async (t) => {
+  it('When a whisper is too long only the beginning is sent, and it says how much was sent and how much there was', async (t) => {
     const s = setup(t)
     s.game.handlers['bot.command'] = () => ({ output: [] })
     const res = await s.run('whisper', { player: 'Steve', message: '字'.repeat(300) })
@@ -95,24 +95,24 @@ describe('说话', () => {
     assert.equal(s.game.callsOf('bot.command').map((p) => String(p.command).slice('tell Steve '.length)).join(''), '字'.repeat(220))
   })
 
-  it('whisper 用 tell 指令私聊指定玩家；名字不合法时不执行任何指令', async (t) => {
+  it("whisper sends private words to a named player with the tell command; when the name isn't valid, no command is run", async (t) => {
     const s = setup(t)
     s.game.handlers['bot.command'] = (p) => ({ output: [`You whisper to Steve: ${String(p.command).slice('tell Steve '.length)}`] })
-    const ok = await s.run('whisper', { player: 'Steve', message: '东西放你箱子里了' })
+    const ok = await s.run('whisper', { player: 'Steve', message: 'Put it in your chest' })
     assert.deepEqual(ok, { content: 'Whisper sent.' })
-    assert.deepEqual(s.game.callsOf('bot.command'), [{ bot: 'Alu', command: 'tell Steve 东西放你箱子里了' }])
-    assert.deepEqual(s.spoke, [{ kind: 'whisper', to: 'Steve', text: '东西放你箱子里了' }])
+    assert.deepEqual(s.game.callsOf('bot.command'), [{ bot: 'Alu', command: 'tell Steve Put it in your chest' }])
+    assert.deepEqual(s.spoke, [{ kind: 'whisper', to: 'Steve', text: 'Put it in your chest' }])
     const bad = await s.run('whisper', { player: 'Steve op', message: 'x' })
     assert.equal(bad.isError, true)
     assert.equal(s.game.callsOf('bot.command').length, 1)
     assert.deepEqual(s.open(), { cancels: 0, commands: 0 })
   })
 
-  it('不开正版验证的服务器上玩家可以叫中文名：私聊、走过去、跟随、递东西都认', async (t) => {
+  it('On a server without account verification players can have Chinese names: whispering, walking over, following and handing things all accept them', async (t) => {
     const s = setup(t)
-    s.game.handlers['bot.command'] = () => ({ output: ['You whisper to 阿露: 在'] })
+    s.game.handlers['bot.command'] = () => ({ output: ['You whisper to 阿露: Here'] })
     assert.deepEqual(await s.run('whisper', { player: '阿露', message: 'Here' }), { content: 'Whisper sent.' })
-    assert.deepEqual(s.game.callsOf('bot.command'), [{ bot: 'Alu', command: 'tell 阿露 在' }])
+    assert.deepEqual(s.game.callsOf('bot.command'), [{ bot: 'Alu', command: 'tell 阿露 Here' }])
     for (const tool of ['go_to_player', 'follow_player']) {
       const res = await s.run(tool, { player: '阿露' })
       assert.equal(res.isError, undefined, `${tool}: ${res.content}`)
@@ -124,10 +124,10 @@ describe('说话', () => {
     assert.equal((await s.run('whisper', { player: '阿露 op', message: 'x' })).isError, true)
   })
 
-  it('长的私聊拆成几条 tell，每条指令都不超过身体允许的 99 个字符', async (t) => {
+  it('A long whisper is split into several tell commands, none longer than the 99 characters the body allows', async (t) => {
     const s = setup(t)
     s.game.handlers['bot.command'] = () => ({ output: [] })
-    const long = '这是一段很长的悄悄话，'.repeat(15) // 165 characters
+    const long = 'Aquietlongwhisper'.repeat(10).slice(0, 165) // 165 characters
     const res = await s.run('whisper', { player: 'LongPlayerName16', message: long })
     assert.equal(res.isError, undefined)
     const commands = s.game.callsOf('bot.command').map((p) => String(p.command))
@@ -140,20 +140,20 @@ describe('说话', () => {
     assert.equal(commands.map((c) => c.slice('tell LongPlayerName16 '.length)).join(''), long)
   })
 
-  it('说话和指令太密被身体拒绝时，模型得知“等几秒再说”，而不是“不让用”', async (t) => {
+  it('When the body refuses because of speaking or commanding too often, the model learns to "wait a few seconds and say it again" rather than that it "isn\'t allowed"', async (t) => {
     const s = setup(t)
     // The real mod's two kinds of denied, with the original messages
     s.game.handlers['bot.command'] = () => {
       throw new BridgeError('denied', 'too many chat lines and commands in a short time; try again in a few seconds')
     }
-    const busy = await s.run('whisper', { player: 'Steve', message: '还有一句' })
+    const busy = await s.run('whisper', { player: 'Steve', message: 'One more thing' })
     s.game.handlers['bot.command'] = () => {
       throw new BridgeError('denied', 'command is not on the bot allow list: team leave')
     }
     assert.equal(busy.isError, true)
     assert.match(busy.content, /wait a few seconds, then do it once more/)
     assert.equal(/not allowed|ask a player/i.test(busy.content), false)
-    assert.deepEqual(s.spoke, [], '没说出去就不算说过话')
+    assert.deepEqual(s.spoke, [], 'what was not said does not count as having spoken')
 
     const forbidden = await s.run('list_homes')
     assert.equal(forbidden.isError, true)
@@ -161,7 +161,7 @@ describe('说话', () => {
     assert.equal(/wait a few seconds/.test(forbidden.content), false)
   })
 
-  it('whisper 的对象不在线时，模型得知没送到，也不算它说过话', async (t) => {
+  it("When the one whispered to is offline, the model learns that it wasn't delivered, and it doesn't count as having spoken", async (t) => {
     const s = setup(t)
     s.game.handlers['bot.command'] = () => ({ output: ['That player cannot be found'] })
     const res = await s.run('whisper', { player: 'Herobrine', message: 'Are you there' })
@@ -171,8 +171,8 @@ describe('说话', () => {
   })
 })
 
-describe('观察', () => {
-  it('get_status 把背包按物品合并', async (t) => {
+describe('observing', () => {
+  it('get_status merges the inventory by item', async (t) => {
     const s = setup(t)
     s.game.handlers['bot.status'] = () => ({
       name: 'Alu',
@@ -210,7 +210,7 @@ describe('观察', () => {
     assert.match(res.content, /Queued tasks: t8 deposit/)
   })
 
-  it('scan_area：24×24 以内给每一列的确切高度', async (t) => {
+  it('scan_area: up to 24×24 it gives the exact height of every column', async (t) => {
     const s = setup(t)
     s.game.handlers['world.scan'] = () => ({
       x1: 100,
@@ -242,7 +242,7 @@ describe('观察', () => {
     assert.match(res.content, /Blocks with data near the surface.*: minecraft:chest \(101,65,200\)$/m)
   })
 
-  it('scan_area：更大的区域给直方图和降采样网格，不给全量网格', async (t) => {
+  it('scan_area: for a larger area it gives a histogram and a downsampled grid, not the full grid', async (t) => {
     const s = setup(t)
     s.game.handlers['world.scan'] = () => ({
       x1: 0,
@@ -261,7 +261,7 @@ describe('观察', () => {
     assert.equal(rows[19]!.startsWith('z=38: '), true)
   })
 
-  it('scan_area：超过 64×64 直接报错让模型分块，不去问游戏', async (t) => {
+  it('scan_area: over 64×64 it is an error right away telling the model to split it, without asking the game', async (t) => {
     const s = setup(t)
     const res = await s.run('scan_area', { x1: 0, z1: 0, x2: 64, z2: 10 })
     assert.equal(res.isError, true)
@@ -278,7 +278,7 @@ describe('观察', () => {
     assert.ok(Date.now() - started < 1000)
   })
 
-  it('look_around 合并实体、箱子摘要和地形摘要；其中一项拿不到时其余照给', async (t) => {
+  it("look_around combines entities, a summary of the chests and a summary of the terrain; when one of them can't be had the others are still given", async (t) => {
     const s = setup(t)
     s.game.handlers['world.entities'] = () => ({
       entities: [
@@ -305,7 +305,7 @@ describe('观察', () => {
     assert.deepEqual(s.game.callsOf('world.entities')[0], { bot: 'Alu', radius: 16 })
   })
 
-  it('find_blocks / list_containers 以 bot 为中心；结果比显示的多时说明总数', async (t) => {
+  it('find_blocks / list_containers are centred on the bot; when there are more results than shown, the total is stated', async (t) => {
     const s = setup(t)
     s.game.handlers['world.find'] = () => ({
       matches: [
@@ -330,7 +330,7 @@ describe('观察', () => {
     assert.equal(s.game.callsOf('bot.status').length, 0)
   })
 
-  it('主人说的是五十格外那个地方的东西：以自己为中心什么都看不到，结果里提醒换个中心；给 at 就以那里为中心看，六个“看周围”的工具都一样', async (t) => {
+  it('The owner means things at a place over fifty blocks away: centred on itself nothing is seen, and the result suggests another centre; with at it looks around there, the same for all six tools that look around', async (t) => {
     const s = setup(t)
     // The drawer controller is at (60,64,-4) with the owner's chest and a lathe next to it; it stands at (10,64,-4),
     // fifty blocks away.
@@ -387,7 +387,7 @@ describe('观察', () => {
     assert.equal(half.isError, true)
   })
 
-  it('抽屉在 list_containers 和 look_around 里标成 [drawers]，数量是抽屉里的真实库存；箱子照旧', async (t) => {
+  it('Drawers are marked [drawers] in list_containers and look_around, and the counts are the real stock in the drawers; chests are as before', async (t) => {
     const s = setup(t)
     s.game.handlers['world.containers'] = () => ({
       containers: [
@@ -404,20 +404,20 @@ describe('观察', () => {
     assert.match(around.content, /^- \(-45,99,-83\) Oak Drawers 1x2 \[StorageDrawers:fullDrawers2\] \[drawers\] .*12800× minecraft:cobblestone/m)
   })
 
-  it('JABBA 桶在 list_containers 里标成 [bulk storage]，数量是桶里的真实存量，不是输出格那一组', async (t) => {
+  it('JABBA barrels are marked [bulk storage] in list_containers, and the count is the real amount in the barrel, not the one stack in the output slot', async (t) => {
     // Feedback f2: the barrel has 914 steel ingots, and only the 64 in the output slot were reported
     const s = setup(t)
     s.game.handlers['world.containers'] = () => ({
       containers: [
-        { x: 176, y: 58, z: 406, id: 'JABBA:barrel', name: '更好的桶', kind: 'deep_storage', capacity: 4096, slots: 1, usedSlots: 1, items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 914, name: 'Steel Ingot' }] },
+        { x: 176, y: 58, z: 406, id: 'JABBA:barrel', name: 'Better Barrel', kind: 'deep_storage', capacity: 4096, slots: 1, usedSlots: 1, items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 914, name: 'Steel Ingot' }] },
       ],
       total: 1,
     })
     const listed = (await s.run('list_containers')).content.split('\n')
-    assert.equal(listed[1], '- (176,58,406) 更好的桶 [JABBA:barrel] [bulk storage] 1/1 slots used (holds one kind of item in bulk; real count, room for 4096 in all): 914× gregtech:gt.metaitem.01/11305 "Steel Ingot"')
+    assert.equal(listed[1], '- (176,58,406) Better Barrel [JABBA:barrel] [bulk storage] 1/1 slots used (holds one kind of item in bulk; real count, room for 4096 in all): 914× gregtech:gt.metaitem.01/11305 "Steel Ingot"')
   })
 
-  it('模型看到的工具说明里写明：存取、搬运、补给和卸货的位置都可以是抽屉', () => {
+  it('The tool descriptions the model sees say that the positions for storing, taking, hauling, supplying and unloading can all be drawers', () => {
     // When the user tried it, the model said "drawers may not be recognized as containers" and didn't even try; only
     // these descriptions can tell it whether that works
     const tool = (name: string) => programTools(ALL_TOOLS).find((x) => x.name === name)!
@@ -432,7 +432,7 @@ describe('观察', () => {
     }
   })
 
-  it('inspect_block：区块没加载时说清楚看不到，而不是报一个空方块', async (t) => {
+  it("inspect_block: when the chunk isn't loaded it says that it can't be seen, instead of reporting an empty block", async (t) => {
     const s = setup(t)
     s.game.handlers['world.block'] = (p) => ({ x: p.x, y: p.y, z: p.z, loaded: false })
     const far = await s.run('inspect_block', { x: 5000, y: 64, z: 5000 })
@@ -442,7 +442,7 @@ describe('观察', () => {
     assert.equal(chest.content, '(-51,99,-87): minecraft:chest/3 "Chest" [solid, tileEntity, inventory] hardness 2.5')
   })
 
-  it('probe_block：出生点保护里的一格，工具挖得动也照实说服务器不让动：是什么、出生点在哪、范围多大、对谁；不说“你能挖”', async (t) => {
+  it('probe_block: a block inside spawn protection is reported truthfully as not allowed by the server even when a tool could dig it: what it is, where the spawn point is, how far it reaches, whom it is for; it doesn\'t say "you can dig it"', async (t) => {
     const s = setup(t)
     // Exactly what the body gave on the test server (spawn-protection=1, spawn point (-136, 154))
     s.game.handlers['bot.probe'] = () => ({
@@ -459,7 +459,7 @@ describe('观察', () => {
     assert.equal(lines.length, 2)
   })
 
-  it('probe_block：说明现在能不能挖、用哪件工具、要多久', async (t) => {
+  it('probe_block: says whether it can be dug now, with which tool and how long it takes', async (t) => {
     const s = setup(t)
     s.game.handlers['bot.probe'] = () => ({
       id: 'minecraft:grass', meta: 0, name: 'Grass Block', air: false, solid: true, hardness: 0.6,
@@ -498,7 +498,7 @@ describe('观察', () => {
     assert.match(hammer.content, /TConstruct:hammer:0 is never used \(it breaks several blocks at once\)/)
   })
 
-  it('查亚麻的采集方式：可空手打掉不代表掉亚麻，剪刀是否能采集另外说明，查询不承诺掉落表', async (t) => {
+  it("Looking up how to harvest flax: breaking by hand doesn't mean flax drops, whether shears can harvest it is said separately, and the lookup doesn't promise a drop table", async (t) => {
     const s = setup(t)
     const block = { id: 'BiomesOPlenty:foliage', meta: 3, name: 'Flax', hardness: 0, canDig: true, digTicks: 1, toolSlot: -1,
       needs: { toolRequired: false }, candidates: [{ slot: -1, item: 'hand', harvest: true, ticks: 1 }],
@@ -511,7 +511,7 @@ describe('观察', () => {
     assert.deepEqual(r.data, block)
   })
 
-  it('probe_block 写明这一格要什么工具、几级，身上每件工具为什么不行（拍视频时：钢管道方块只给了 harvest:false，它不知道要的是扳手）', async (t) => {
+  it("probe_block states which tool at which level the block needs, and why each tool in the inventory won't do (while the video was filmed the steel pipe casing only gave harvest:false, and it didn't know that it needed a wrench)", async (t) => {
     const s = setup(t)
     // Exactly what the body gave on the test server: an iron pickaxe, a wrench without a material (level 0) and a
     // steel wrench (level 3) on a Steel Pipe Casing
@@ -546,7 +546,7 @@ describe('观察', () => {
     assert.ok((await s.run('probe_block', { x: 0, y: 60, z: 0 })).content.includes('It needs no required tool; drops still depend on the block and the tool used.'))
   })
 
-  it('use_item 拿着方块对一个面右键：结果写明方块进的是哪一格、那一格之前和现在是什么；没进去时写明原因（意见簿 f16：梯子其实放上了，结果只说“点的那一格还是混凝土”，它以为放了个空）', async (t) => {
+  it('use_item right-clicks a face while holding a block: the result says which cell the block went into and what that cell was before and is now; when it didn\'t go in, it says why (feedback book f16: the ladder had in fact been placed, but the result only said "the clicked cell is still concrete", so it thought it had missed)', async (t) => {
     const s = setup(t)
     // That click on production as it was, plus the cell the body reports now
     const ladder = { used: 'Ladder', clicks: 1, side: 'west', blockBefore: 'chisel:cobblestone/14', blockNow: 'chisel:cobblestone/14', placeCell: { x: -622, y: 69, z: 134, before: 'minecraft:air/0', now: 'minecraft:ladder/5' }, gained: [], lost: [{ id: 'minecraft:ladder', meta: 0, name: 'Ladder', count: 1 }], health: 20, food: 20, freeSlots: 15 }
@@ -567,7 +567,7 @@ describe('观察', () => {
     assert.ok(lines.at(-3)!.includes('the clicked block gives way, so a block from the hand goes into its own cell (5,64,5) was [minecraft:tallgrass/1], now [minecraft:stone/0]'), lines.at(-3))
   })
 
-  it('check_blueprint：图纸里朝向由放法决定的方块（楼梯、半砖、原木）现在由身体照图放，材料写着要取的是哪一种物品（朝南的楼梯是普通的楼梯物品 meta 0，上半砖是普通的台阶物品）', async (t) => {
+  it('check_blueprint: blocks of a blueprint whose facing depends on how they are placed (stairs, slabs, logs) are now placed by the body following the picture, and the materials state which item to fetch (a stair facing south is the ordinary stair item with meta 0, an upper slab the ordinary slab item)', async (t) => {
     const s = setup(t)
     s.game.handlers['blueprint.check'] = () => ({
       name: 'cabin', origin: { x: 30, y: 65, z: 30 }, cells: 12, done: 0, toPlace: 12, byHand: 0, blocked: 0, extra: 0, willRemove: 0,
@@ -581,7 +581,7 @@ describe('观察', () => {
     assert.ok(text.includes('8× minecraft:stone_slab/8 "Stone Slab" (placed with [minecraft:stone_slab]) (you carry 0)'), text)
   })
 
-  it('use_item 对着水（意见簿 f24：空单元点水源 8 下、桶点水源 1 下都没反应）：结果写明是看着水的哪个面右键的、准星落在哪、东西又对着视线用了一次、它看到的是那格水；装上了照实说；对着流动的水、拿着装不了水的东西也照实说', async (t) => {
+  it("use_item on water (feedback book f24: an empty cell on a water source clicked 8 times and a bucket on a water source once, all without effect): the result says which face of the water was right-clicked, where the crosshair fell, that the item was used again along the line of sight, and which water cell it saw; when it was filled that is stated; flowing water and an item that can't hold water are stated truthfully too", async (t) => {
     const s = setup(t)
     // Exactly what the body gave on the test server (a copy of production's save): the same bucket, the same water
     // source
@@ -614,7 +614,7 @@ describe('观察', () => {
     assert.ok((await s.run('task_status')).content.includes('1 click(s) on the up face; you found nowhere to stand with that face in sight, so you clicked it from within reach through what is in front of it'))
   })
 
-  it('get_player_position：不在线时说明谁在线', async (t) => {
+  it('get_player_position: when the player is offline it says who is online', async (t) => {
     const s = setup(t)
     const there = await s.run('get_player_position', { player: 'steve' })
     assert.match(there.content, /Steve is in overworld \(dim 0\) at \(12,64,3\)/)
@@ -623,7 +623,7 @@ describe('观察', () => {
     assert.match(gone.content, /Online now: Steve/)
   })
 
-  it('bot 不在线时，需要位置的工具给出明确的错误', async (t) => {
+  it('When the bot is offline, tools that need a position give a clear error', async (t) => {
     const s = setup(t)
     s.game.online = false
     const res = await s.run('look_around')
@@ -632,8 +632,8 @@ describe('观察', () => {
   })
 })
 
-describe('任务类工具', () => {
-  it('施工、拾取和定位把显式挖路/垫脚/落差选择交给身体', async (t) => {
+describe('task tools', () => {
+  it('Building, picking up and positioning hand the explicit choices on digging a way, scaffolding and drops to the body', async (t) => {
     const s = setup(t)
     const options = { dig: true, climb: true, maxDrop: 1 }
     const box = { x1: 0, y1: 64, z1: 0, x2: 1, y2: 65, z2: 1 }
@@ -655,13 +655,13 @@ describe('任务类工具', () => {
     }
   })
 
-  it('从当前站位点击方块的选择不会被工具吞掉', async (t) => {
+  it("The choice to click a block from where it stands now isn't swallowed by the tool", async (t) => {
     const s = setup(t)
     await s.run('use_item', { on: { x: 1, y: 64, z: 1 }, side: 'south', approach: 'current' })
     assert.deepEqual(s.game.callsOf('task.start')[0]!.task, { type: 'use', on: { x: 1, y: 64, z: 1 }, side: 'south', approach: 'current' })
   })
 
-  it('默认 replace，queue: true 时用 append 排到队尾', async (t) => {
+  it('replace by default; with queue: true it is appended to the end of the queue', async (t) => {
     const s = setup(t)
     const a = await s.run('go_to', { x: 1, y: 64, z: 2 })
     const b = await s.run('deposit_items', { container: { x: 5, y: 64, z: 5 }, keep: ['minecraft:torch'], queue: true })
@@ -678,7 +678,7 @@ describe('任务类工具', () => {
     assert.deepEqual(s.open(), { cancels: 0, commands: 0 })
   })
 
-  it('go_to 可以只给 x 和 z（走到那里的地面）；place_blocks 可以带补给箱', async (t) => {
+  it('go_to can take only x and z (walk to the ground there); place_blocks can come with supply chests', async (t) => {
     const s = setup(t)
     await s.run('go_to', { x: -60, z: -60 })
     await s.run('place_blocks', { blocks: [{ x: 1, y: 65, z: 1, item: 'minecraft:cobblestone' }], supply: [{ x: 5, y: 64, z: 5 }] })
@@ -691,7 +691,7 @@ describe('任务类工具', () => {
     )
   })
 
-  it('跟人走也默认不垫方块（和 go_to 一样，留下方块该是她自己选的）：go_to_player、follow_player 交给身体的任务总是写明 climb，给了 climb:true 才是 true', async (t) => {
+  it("Walking after a person doesn't place blocks by default either (the same as go_to: leaving blocks behind should be its own choice): the tasks go_to_player and follow_player hand to the body always state climb, and only climb:true makes it true", async (t) => {
     const s = setup(t)
     await s.run('go_to_player', { player: 'Steve' })
     await s.run('follow_player', { player: 'Steve', climb: true })
@@ -704,7 +704,7 @@ describe('任务类工具', () => {
     )
   })
 
-  it('go_to 给了高度就按 range 核对高度（意见簿 f15：要 y73、range 0，身体按老规矩差 2 格也算到，站在 y71 报完成）；默认不垫方块，climb:true 才允许；takeBack 原样带过去', async (t) => {
+  it('With a height, go_to checks the height by range (feedback book f15: it wanted y73 with range 0, and the body still counted 2 blocks off as arrived and reported done at y71); by default no blocks are placed, only climb:true allows it; takeBack is passed on as it is', async (t) => {
     const s = setup(t)
     await s.run('go_to', { x: -622, y: 73, z: 134, range: 0 })
     await s.run('go_to', { x: -622, y: 73, z: 134 })
@@ -719,7 +719,7 @@ describe('任务类工具', () => {
     )
   })
 
-  it('go_to 的结果里写着到了哪、和要的高度差几格、路上垫了哪几块（还在不在）、挖掉了什么（意见簿 f15/f17：垫了泥土一个字没提，她自己扫才找到）', async (t) => {
+  it('The result of go_to says where it got to, how far that is from the height wanted, which blocks it placed on the way (and whether they are still there) and what it dug (feedback book f15/f17: it placed dirt without a word about it, and she only found it by scanning herself)', async (t) => {
     const s = setup(t)
     s.game.handlers['task.list'] = () => ({
       active: null,
@@ -750,7 +750,7 @@ describe('任务类工具', () => {
     assert.match(text, /t2 goto \[failed\] error=unreachable: no way there without stacking blocks to climb on; one that stacks 2 exists \(climb: true allows stacking them\).*partial result: at \(-623,69,131\), feet 4 below the height asked for/)
   })
 
-  it('放方块不给 meta 就是 0（意见簿：说明写着默认 0，身体收到的却是“哪种都行”，把钢管道方块混进了钢机械方块）：fill_area、place_blocks 交给身体的每一格都带着 meta，给了的照给的', async (t) => {
+  it('Placing blocks without a meta means 0 (feedback book: the description said 0 by default while the body got "any kind will do", and steel pipe casings got mixed into the steel machine casings): every cell fill_area and place_blocks hand to the body has a meta, and a given one is used as it is', async (t) => {
     const s = setup(t)
     await s.run('fill_area', { x1: 0, y1: 64, z1: 0, x2: 8, y2: 65, z2: 0, item: 'gregtech:gt.blockcasings2' })
     await s.run('fill_area', { x1: 0, y1: 64, z1: 0, x2: 8, y2: 65, z2: 0, item: 'gregtech:gt.blockcasings2', meta: 13 })
@@ -759,7 +759,7 @@ describe('任务类工具', () => {
     assert.deepEqual([tasks[0]!.meta, tasks[1]!.meta, tasks[2]!.blocks!.map((b) => b.meta)], [0, 13, [0, 13]])
   })
 
-  it('place_blocks 每一格可以说放下去要是哪个 meta（意见簿 f16：楼梯的朝向由站位定，模型指定不了）：blockMeta 原样交给身体；给了 blockMeta 没给 meta 时不替它填 0（用哪种物品由身体挑），两个都没给的照旧是 0', async (t) => {
+  it("In place_blocks each cell can say which meta it should have once placed (feedback book f16: the facing of stairs depends on where one stands, so the model couldn't set it): blockMeta is handed to the body as it is; with blockMeta and no meta it isn't filled in with 0 (the body picks the item), and with neither it is 0 as before", async (t) => {
     const s = setup(t)
     await s.run('place_blocks', {
       blocks: [
@@ -779,7 +779,7 @@ describe('任务类工具', () => {
     assert.equal(bad.content, 'Invalid arguments for place_blocks: blocks[0].blockMeta must be <= 15')
   })
 
-  it('fill_area 也可以说放下去要是哪个 meta（一整排朝向相同的楼梯、横放的原木）：blockMeta 原样交给身体，给了它不给 meta 时不替它填 0；两个都不给的照旧是 0', async (t) => {
+  it("fill_area can say which meta the blocks should have once placed too (a whole row of stairs facing the same way, logs lying down): blockMeta is handed to the body as it is, with it and no meta it isn't filled in with 0; with neither it is 0 as before", async (t) => {
     const s = setup(t)
     await s.run('fill_area', { x1: 0, y1: 70, z1: 0, x2: 8, y2: 70, z2: 0, item: 'minecraft:spruce_stairs', blockMeta: 6 })
     await s.run('fill_area', { x1: 0, y1: 64, z1: 2, x2: 4, y2: 64, z2: 2, item: 'minecraft:log', meta: 1, blockMeta: 5 })
@@ -791,7 +791,7 @@ describe('任务类工具', () => {
     assert.equal(bad.content, 'Invalid arguments for fill_area: blockMeta must be <= 15')
   })
 
-  it('放方块的结果：跳过的原因是一整句话时每种一行、不被截断，写着几格、在哪；放下去了但朝向不对的也列出来；一格没放上的也这样说', async (t) => {
+  it('The result of placing blocks: when the reason for skipping is a whole sentence, one line per kind, not cut off, saying how many cells and where; those placed but facing the wrong way are listed too; when not a single one was placed it says so in the same way', async (t) => {
     const s = setup(t)
     // Exactly what the body gave on the test server (one cell with nothing to click, one stair to be /9)
     const needs = 'to come out as /8 it has to be placed by clicking the upper half of the side of a block north, south, west or east of it; or the underside of the block above it; there is no such block there'
@@ -825,7 +825,7 @@ describe('任务类工具', () => {
     assert.equal(text.includes('…'), false, 'nothing was cut off')
   })
 
-  it('顶掉旧任务时，把身体报告的被取消任务告诉上层和模型', async (t) => {
+  it('When an old task is pushed out, the canceled tasks the body reports are told to the upper layer and to the model', async (t) => {
     const s = setup(t)
     s.game.handlers['task.start'] = () => ({ task: { id: 't9', type: 'goto', state: 'queued' }, replaced: ['t7', 't8'] })
     const res = await s.run('go_to', { x: 1, z: 2 })
@@ -833,7 +833,7 @@ describe('任务类工具', () => {
     assert.deepEqual(s.cancels, [['t7', 't8']])
   })
 
-  it('各任务工具把参数原样映射到协议里的任务类型', async (t) => {
+  it('Every task tool maps its parameters unchanged to the task type in the protocol', async (t) => {
     const s = setup(t)
     await s.run('flatten_area', { x1: 0, z1: 0, x2: 15, z2: 15, y: 64, fill: false, maxFillDepth: 2, dropoff: [{ x: 1, y: 65, z: 1 }] })
     await s.run('fill_area', { x1: 0, y1: 64, z1: 0, x2: 4, y2: 66, z2: 4, item: 'minecraft:cobblestone', shape: 'walls' })
@@ -850,7 +850,7 @@ describe('任务类工具', () => {
     ])
   })
 
-  it('随身的包当容器：deposit_items / withdraw_items 给 bag 时，交给身体的容器是“这件物品打开的界面”；往包里放没列东西、位置和包都给或都没给，不开任务', async (t) => {
+  it('A bag carried along as a container: when deposit_items / withdraw_items are given bag, the container handed to the body is "the screen this item opens"; putting into the bag without listing items, or giving both or neither of position and bag, starts no task', async (t) => {
     const s = setup(t)
     await s.run('deposit_items', { bag: { id: 'Backpack:backpack' }, items: [{ id: 'minecraft:coal', count: 16 }] })
     await s.run('withdraw_items', { bag: { id: 'Backpack:backpack', meta: 3 }, items: [{ id: 'minecraft:coal', count: 4 }], queue: true })
@@ -866,7 +866,7 @@ describe('任务类工具', () => {
     assert.equal(s.game.callsOf('task.start').length, 2)
   })
 
-  it('从机器的原料格里取（主人留在里面的模具、模头）：withdraw_items 给 fromInputs，原样交给身体；不给时不带这一项；对随身的包没有这回事', async (t) => {
+  it("Taking from a machine's input slots (molds and extruder shapes the owner left in there): withdraw_items with fromInputs is handed to the body as it is; without it the field is absent; it means nothing for a carried bag", async (t) => {
     const s = setup(t)
     const shape = { id: 'gregtech:gt.metaitem.01', meta: 32351, count: 1 }
     await s.run('withdraw_items', { container: { x: -525, y: 69, z: 38 }, items: [shape], fromInputs: true })
@@ -880,7 +880,7 @@ describe('任务类工具', () => {
     assert.equal(s.game.callsOf('task.start').length, 2)
   })
 
-  it('use_item 点方块的哪个面、哪一点、连点几下都由它定：拿着东西对抽屉正面连点两下，空手按一个按钮；没说拿什么也没说点哪时如实说', async (t) => {
+  it('In use_item it decides which face of the block, which point and how many clicks: double-clicking the front of a drawer with an item, pressing a button with an empty hand; saying neither what to hold nor where to click is reported truthfully', async (t) => {
     const s = setup(t)
     // The compartment's front / hit are given unchanged as side / hit (they are in list_drawers's data)
     await s.run('use_item', { id: 'minecraft:dirt', on: { x: 5, y: 64, z: 5 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2, every: 3 })
@@ -895,7 +895,7 @@ describe('任务类工具', () => {
     assert.equal(s.game.callsOf('task.start').length, 2)
   })
 
-  it('use_item 把身上的一件东西拿到手里右键用：对空中、对某个方块、蹲着用；做完以后模型看到的是背包里多了少了什么、血量和饱食度、是否打开了界面', async (t) => {
+  it('use_item takes something from the inventory into the hand and right-clicks with it: into the air, on a block, sneaking; afterwards the model sees what the inventory gained and lost, health and food, and whether a screen was opened', async (t) => {
     const s = setup(t)
     await s.run('use_item', { id: 'minecraft:bread' })
     await s.run('use_item', { id: 'minecraft:flint_and_steel', meta: 0, on: { x: 3, y: 64, z: 5 }, sneak: true, queue: true })
@@ -920,7 +920,7 @@ describe('任务类工具', () => {
     ])
   })
 
-  it('use_item 左键（主人那次：拿着凿子左键门框，原地凿出花纹）：身体收到 left；没给方块时如实说；结果里写着那一格从什么变成了什么，没变的也写明', async (t) => {
+  it("use_item with a left click (the owner's case: left-clicking the door frame with a chisel carves the pattern in place): the body gets left; without a block it says so truthfully; the result says what the cell turned from and into, and says so when it didn't change", async (t) => {
     const s = setup(t)
     await s.run('use_item', { id: 'chisel:chisel', on: { x: -556, y: 66, z: 123 }, left: true })
     assert.deepEqual(s.game.callsOf('task.start').map((p) => p.task), [{ type: 'use', item: { id: 'chisel:chisel' }, on: { x: -556, y: 66, z: 123 }, left: true }])
@@ -948,7 +948,7 @@ describe('任务类工具', () => {
     ])
   })
 
-  it('use_item 点方块以后，结果里写着方块自己存的数据哪些值变了（主人那次：扳手点总线上表面中间，朝向从下变成了上）；没变的写明没变；自己在变的身体已经去掉，说一声去掉了几个', async (t) => {
+  it("After use_item clicked a block, the result says which values of the data the block stores changed (the owner's case: a wrench on the middle of the top of a bus turned its facing from down to up); when nothing changed it says so; values changing on their own were already removed by the body, and it says how many were", async (t) => {
     const s = setup(t)
     const done = (id: string, finishedAt: number, extra: Record<string, unknown>) => ({ id, type: 'use', state: 'done', finishedAt, params: { type: 'use', item: { id: 'gregtech:gt.metatool.01', meta: 16 }, on: { x: 1, y: 64, z: 1 }, side: 'up' }, result: { used: 'Wrench', clicks: 1, side: 'up', blockBefore: 'gregtech:gt.blockmachines/0', blockNow: 'gregtech:gt.blockmachines/0', gained: [], lost: [], health: 20, food: 20, freeSlots: 30, ...extra } })
     s.game.handlers['task.list'] = () => ({
@@ -968,7 +968,7 @@ describe('任务类工具', () => {
     ])
   })
 
-  it('机器加工：结果里写着机器开工时打算做出什么；和这批要的对不上时照实说（主人那次：卷板机还带着电路 1，9 块黑曜石板先被做成了箔；压模机有管道往里送料，做出来的是别的）', async (t) => {
+  it("Processing in a machine: the result says what the machine meant to make when it started; when that doesn't match what was asked for, it says so truthfully (the owner's case: the bending machine still had circuit 1 and first made foil from 9 obsidian plates; a pipe fed the extruder, which made something else)", async (t) => {
     const s = setup(t)
     const M = { x: -538, y: 69, z: 40 }
     const plates = [{ id: 'gregtech:gt.metaitem.01', meta: 17804, count: 9 }]
@@ -992,7 +992,7 @@ describe('任务类工具', () => {
     assert.match(t1!, /set out to make 4× gregtech:gt\.metaitem\.01\/29804 "Obsidian Foil": NOT what this batch was for/)
   })
 
-  it('放下就走：电路这批做完后由身体改回原值，结果里照实说；原料没放全时说哪样没放进去、原料格里当时有什么（意见簿 f1：压模机里有别人的模头）', async (t) => {
+  it("Put in and leave: after the batch the body sets the circuit back to its old value and the result says so; when not all materials went in, it says which didn't and what was in the input slots then (feedback book f1: someone else's extruder shape was in the extruder)", async (t) => {
     const s = setup(t)
     const M = { x: -538, y: 69, z: 40 }
     const plates = [{ id: 'gregtech:gt.metaitem.01', meta: 17804, count: 9 }]
@@ -1010,7 +1010,7 @@ describe('任务类工具', () => {
     assert.match(t2!, /partial result: put 2 item\(s\) into the machine — NOT everything went in: 1× gregtech:gt\.metaitem\.01\/32350 "Extruder Shape \(Plate\)" did not go in \(you carry 1\)\. Its input slots then held 1× gregtech:gt\.metaitem\.01\/32351 "Extruder Shape \(Rod\)", 2× gregtech:gt\.metaitem\.01\/11305 "Steel Ingot"; net inventory gain: none/)
   })
 
-  it('机器做的不是要的东西（意见簿 f5：组装机带着电路 1，铁杆 + 铁环做成了铁栅栏、被自动输出推进箱子）：任务是失败，取回来的没用上的原料不说成“又一些产物”，铁栅栏在哪写着', async (t) => {
+  it('The machine made something other than what was asked for (feedback book f5: the assembler had circuit 1 and made iron bars from iron rods and rings, pushed into a chest by its auto-output): the task failed, unused materials taken back aren\'t called "some more output", and it says where the iron bars are', async (t) => {
     const s = setup(t)
     const M = { x: -536, y: 69, z: 40 }
     const fence = { id: 'gregtech:gt.blockfencemetal', meta: 0, name: 'Iron Fence' }
@@ -1045,7 +1045,7 @@ describe('任务类工具', () => {
     assert.match(line, /; nearby containers gained matching items: 1× gregtech:gt\.blockfencemetal "Iron Fence" in "Diamond Chest" at \(-537,69,40\), against the west face/)
   })
 
-  it('挖东西的区域任务可以指定背包满了怎么办（overflow）；别的取值被拒绝', async (t) => {
+  it('Area tasks that dig can say what to do when the inventory is full (overflow); other values are refused', async (t) => {
     const s = setup(t)
     await s.run('clear_area', { x1: 0, y1: 60, z1: 0, x2: 3, y2: 62, z2: 3, overflow: 'leave' })
     await s.run('flatten_area', { x1: 0, z1: 0, x2: 3, z2: 3, y: 64, overflow: 'fail' })
@@ -1062,7 +1062,7 @@ describe('任务类工具', () => {
     assert.equal(s.game.callsOf('task.start').length, 2)
   })
 
-  it('give_items 把东西送给玩家；任务队列满了时模型得知要先等或取消', async (t) => {
+  it('give_items hands things to a player; when the task queue is full, the model learns that it has to wait or cancel first', async (t) => {
     const s = setup(t)
     const res = await s.run('give_items', { player: 'Steve', items: [{ id: 'minecraft:cobblestone', count: 64 }, { id: 'minecraft:torch' }] })
     assert.match(res.content, /Task t1 \(give\) started/)
@@ -1081,7 +1081,7 @@ describe('任务类工具', () => {
     assert.match(full.content, /^too_large: at most 32 tasks may wait in the queue \(Your task queue is full/)
   })
 
-  it('超出协议上限的参数在本地就被拒绝，并告诉模型怎么拆', async (t) => {
+  it("Parameters over the protocol's limits are refused locally, and the model is told how to split them", async (t) => {
     const s = setup(t)
     const clear = await s.run('clear_area', { x1: 0, y1: 60, z1: 0, x2: 63, y2: 70, z2: 63 })
     const flatten = await s.run('flatten_area', { x1: 0, z1: 0, x2: 64, z2: 3, y: 64 })
@@ -1093,7 +1093,7 @@ describe('任务类工具', () => {
     assert.equal(s.game.callsOf('task.start').length, 0)
   })
 
-  it('collect_items 不给坐标时捡脚下周围，默认不挖不垫；也能明确允许挖路和垫块', async (t) => {
+  it('collect_items without coordinates picks up around its feet and by default neither digs nor places; digging a way and placing blocks can be allowed explicitly', async (t) => {
     const s = setup(t)
     await s.run('collect_items', { radius: 6 })
     assert.deepEqual(s.game.callsOf('task.start')[0]!.task, { type: 'collect', x: 10, y: 64, z: -4, radius: 6, dig: false, climb: false, maxDrop: 3 })
@@ -1101,7 +1101,7 @@ describe('任务类工具', () => {
     assert.deepEqual(s.game.callsOf('task.start')[1]!.task, { type: 'collect', x: -448, y: 61, z: 111, radius: 6, dig: true, climb: true, maxDrop: 3 })
   })
 
-  it('任务被游戏拒绝时，模型看到错误码', async (t) => {
+  it('When the game refuses a task, the model sees the error code', async (t) => {
     const s = setup(t)
     s.game.handlers['task.start'] = () => {
       throw new BridgeError('offline', 'Alu is offline')
@@ -1112,7 +1112,7 @@ describe('任务类工具', () => {
     assert.deepEqual(s.started, [])
   })
 
-  it('task_status 列出正在做的、排队的和最近结束的（含失败原因）', async (t) => {
+  it('task_status lists what is running, queued and recently ended (with the reasons of failures)', async (t) => {
     const s = setup(t)
     s.game.handlers['task.list'] = () => ({
       active: { id: 't3', type: 'clear', state: 'running', progress: { done: 10, total: 90, phase: 'digging' }, params: { x1: 0 } },
@@ -1129,7 +1129,7 @@ describe('任务类工具', () => {
     assert.ok(res.content.indexOf('t2 fill') < res.content.indexOf('t1 goto'), 'newest first')
   })
 
-  it('cancel_task 可以取消单个任务或全部', async (t) => {
+  it('cancel_task can cancel a single task or all of them', async (t) => {
     const s = setup(t)
     s.game.handlers['task.cancel'] = (p) => (p.id ? { canceled: 1, ids: [p.id] } : { canceled: 2, ids: ['t5', 't6'] })
     const one = await s.run('cancel_task', { id: 't4' })
@@ -1140,7 +1140,7 @@ describe('任务类工具', () => {
     assert.deepEqual(s.cancels, [['t4'], ['t5', 't6']])
   })
 
-  it('任务被游戏拒绝后，“正在取消”的状态不会卡住', async (t) => {
+  it('After the game refused a task, the "canceling" state doesn\'t get stuck', async (t) => {
     const s = setup(t)
     s.game.handlers['task.start'] = () => {
       throw new BridgeError('bad_request', 'unknown task type: goto')
@@ -1193,8 +1193,8 @@ const WORKSHOP_CHECK = {
   ],
 }
 
-describe('图纸', () => {
-  it('list_blueprints 列出每张图纸的名字、尺寸和方块数；读不了的写明原因', async (t) => {
+describe('blueprints', () => {
+  it('list_blueprints lists the name, size and block count of every blueprint; for unreadable ones it says why', async (t) => {
     const s = setup(t)
     s.game.handlers['blueprint.list'] = () => ({
       blueprints: [
@@ -1212,7 +1212,7 @@ describe('图纸', () => {
     assert.match((await s.run('list_blueprints')).content, /no blueprints on the server yet.*upload/)
   })
 
-  it('图纸名照文件名写成了 "cabin.schematic"：去掉后缀照常用；没有这张图纸时指到 list_designs', async (t) => {
+  it('A blueprint name written like the file name "cabin.schematic": the suffix is dropped and it works as usual; when there is no such blueprint it points to list_designs', async (t) => {
     const s = setup(t)
     // The real mod's words
     s.game.handlers['blueprint.check'] = (p) => {
@@ -1226,7 +1226,7 @@ describe('图纸', () => {
     assert.deepEqual([missing.isError, missing.content], [true, 'bad_request: there is no blueprint named "castle"; blueprint.list shows the ones there are (list_designs shows the blueprints on the server; a name is the file name without ".schematic".)'])
   })
 
-  it('check_blueprint 带着 bot 去对比，把结果排成短文本：计数、材料（要多少、身上有多少）、得由人放的、挡路的', async (t) => {
+  it('check_blueprint compares with the bot and puts the result in short text: counts, materials (how many needed, how many carried), what a person has to place, what is in the way', async (t) => {
     const s = setup(t)
     s.game.handlers['blueprint.check'] = () => WORKSHOP_CHECK
     const res = await s.run('check_blueprint', { name: '02_Workshop_v3', x: -592, y: 63, z: 80, clear: ['natural'] })
@@ -1263,14 +1263,14 @@ describe('图纸', () => {
     assert.equal(text.includes('INCOMPLETE'), false)
   })
 
-  it('check_blueprint：有格子所在的区块没加载时，提醒结果不完整、要走近再查', async (t) => {
+  it("check_blueprint: when chunks of some cells aren't loaded, it warns that the result is incomplete and to go closer and check again", async (t) => {
     const s = setup(t)
     s.game.handlers['blueprint.check'] = () => ({ ...WORKSHOP_CHECK, unloaded: 1820 })
     const res = await s.run('check_blueprint', { name: '02_Workshop_v3', x: -592, y: 63, z: 80 })
     assert.match(res.content, /INCOMPLETE: 1820 cells are in chunks that are not loaded.*only be compared from near enough for the chunks to be loaded/)
   })
 
-  it('check_blueprint：没给 clear 时说明一块都不会挖；clear 会挖到不是天然地形的方块时单独点出来', async (t) => {
+  it("check_blueprint: without clear it says that not a single block will be dug; when clear would dig blocks that aren't natural terrain, they are pointed out separately", async (t) => {
     const s = setup(t)
     s.game.handlers['blueprint.check'] = () => ({ ...WORKSHOP_CHECK, willRemove: 0 })
     const none = await s.run('check_blueprint', { name: '02_Workshop_v3', x: -592, y: 63, z: 80 })
@@ -1285,7 +1285,7 @@ describe('图纸', () => {
     assert.match(planks.content, /this clear list would dig out blocks that are not natural terrain \(35× minecraft:planks "Oak Wood Planks"\)\. Someone may have built them\./)
   })
 
-  it('build_blueprint 启动 blueprint 任务：位置、分块范围、方块选项、补给和卸货的容器原样带过去；queue 时排到队尾', async (t) => {
+  it('build_blueprint starts a blueprint task: position, range of the part, block options, and supply and unloading containers are passed on unchanged; with queue it goes to the end of the queue', async (t) => {
     const s = setup(t)
     const res = await s.run('build_blueprint', {
       name: '02_Workshop_v3', x: -592, y: 63, z: 80,
@@ -1313,7 +1313,7 @@ describe('图纸', () => {
     assert.deepEqual(s.started, ['t1', 't2'])
   })
 
-  it('模型把“不限制”写成空列表时当作没给（身体那边 only: [] 的意思是哪种方块都不管）', async (t) => {
+  it('When the model writes "no limit" as an empty list it is taken as not given (for the body only: [] means that no kind of block counts)', async (t) => {
     const s = setup(t)
     s.game.handlers['blueprint.check'] = () => WORKSHOP_CHECK
     const check = await s.run('check_blueprint', { name: 'hut', x: 20, y: 65, z: 20, only: [], skip: [], clear: [] })
@@ -1323,7 +1323,7 @@ describe('图纸', () => {
     assert.deepEqual(s.game.callsOf('task.start')[0]!.task, { type: 'blueprint', name: 'hut', x: 20, y: 65, z: 20, dig: false, climb: false, maxDrop: 3 })
   })
 
-  it('图纸超过 64×64 列、没有这张图纸时，身体的原话转给模型', async (t) => {
+  it("A blueprint over 64×64 columns and a blueprint that doesn't exist: the body's own words are passed to the model", async (t) => {
     const s = setup(t)
     // The real mod's words
     const tooWide = 'one task works on at most 64x64 columns and this covers 160x160; give x1, x2, z1, z2 to take it a part at a time'
@@ -1343,7 +1343,7 @@ describe('图纸', () => {
     assert.ok(check.content.includes(unknown), check.content)
   })
 
-  it('task_status 里照图纸建的任务：缺的材料和现在的对比是整理过的文字，不是截掉半截的 JSON', async (t) => {
+  it('A blueprint task in task_status: the missing materials and the current comparison are laid out as text, not JSON cut off halfway', async (t) => {
     const s = setup(t)
     s.game.handlers['task.list'] = () => ({
       active: null,
@@ -1374,7 +1374,7 @@ describe('图纸', () => {
     assert.match(text, /extraBlocks \(still where the blueprint is empty\): 14× gregtech:gt\.blockmachines \(not natural terrain, clear digs 0, 14 of them hold data and are never dug\)$/m)
   })
 
-  it('照图纸建的结果：没拆掉的垫脚列出坐标，卸货卸下了什么照实说（意见簿 f21：只报“2 块”，她自己扫出 13 块；带的 327 泥土多半被卸进了箱子，她以为用掉了）', async (t) => {
+  it('The result of building from a blueprint: scaffold blocks not taken down are listed with coordinates, and what was unloaded is stated truthfully (feedback book f21: it only said "2 blocks" and she found 13 by scanning herself; most of the 327 dirt she had brought was probably unloaded into the chest, and she thought it was used up)', async (t) => {
     const s = setup(t)
     s.game.handlers['task.list'] = () => ({
       active: null,
@@ -1402,7 +1402,7 @@ describe('图纸', () => {
     assert.doesNotMatch(text, /other:/)
   })
 
-  it('去水边、箱子、机器的路上垫了、挖了，也和走路一样照实列出（测试服：拿空单元去取水，回来身上多了 10 泥土、4 沙砾，结果里没说在哪挖的，填不回去）', async (t) => {
+  it("Blocks placed and dug on the way to water, a chest or a machine are listed truthfully as with walking (test server: after fetching water with empty cells it had 10 dirt and 4 gravel more, and the result didn't say where they were dug, so they couldn't be put back)", async (t) => {
     const s = setup(t)
     s.game.handlers['task.list'] = () => ({
       active: null,
@@ -1428,7 +1428,7 @@ describe('图纸', () => {
     assert.doesNotMatch(text, /dugOnTheWay|"climbingBlocks"/)
   })
 
-  it('照图纸建的结果列出这次垫的每一块：在哪、还在不在、是不是它自己拆的，拆了但掉落物没回到身上的有几块（意见簿 f25：放一根铁栏杆，结果只有 removed 6，泥土少了 5 块，分不清哪些是垫脚）', async (t) => {
+  it("The result of building from a blueprint lists every block placed as scaffolding this time: where, whether it is still there, whether it took it down itself, and for how many the drops didn't come back to it (feedback book f25: placing one iron bar only said removed 6 with 5 dirt fewer, and one couldn't tell which were scaffolding)", async (t) => {
     const s = setup(t)
     s.game.handlers['task.list'] = () => ({
       active: null,
@@ -1520,8 +1520,8 @@ const SCREW_RECIPES = {
   total: { crafting: 0, machines: 4, smelting: 1 },
 }
 
-describe('物品、配方、库存、合成', () => {
-  it('find_item 按名字找物品：给出 id/meta、名字、各类配方有几条、矿辞名；中文名搜不到时提醒用英文名', async (t) => {
+describe('items, recipes, stock, crafting', () => {
+  it('find_item finds items by name: it gives id/meta, the name, how many recipes of each kind and the ore dictionary names; when a Chinese name finds nothing it suggests the English one', async (t) => {
     const s = setup(t)
     s.game.handlers['item.search'] = (p) =>
       p.query === 'copter'
@@ -1548,7 +1548,7 @@ describe('物品、配方、库存、合成', () => {
     assert.equal(/in English/.test((await s.run('find_item', { query: 'helicopter' })).content), false)
   })
 
-  it('find_recipes：合成配方里每样原料写清要几个、是确定的物品还是“任何 xxx”、工具可能耗尽、身上已有几个', async (t) => {
+  it('find_recipes: for crafting recipes each ingredient states how many are needed, whether it is a certain item or "any xxx", that tools may wear out, and how many are carried', async (t) => {
     const s = setup(t)
     s.game.handlers['recipe.find'] = () => BLADES_RECIPES
     const res = await s.run('find_recipes', { id: 'adventurebackpack:backpackComponent', meta: 6 })
@@ -1570,7 +1570,7 @@ describe('物品、配方、库存、合成', () => {
     assert.equal(/"ingredients"|"example"|\{"count"/.test(text), false)
   })
 
-  it('find_recipes：机器配方写清机器、等级、电压、耗时、原料（标出不消耗的）、流体、产物；每种机器有几条压成一行', async (t) => {
+  it('find_recipes: machine recipes state the machine, tier, voltage, time, inputs (marking those not consumed), fluids and outputs; the count per machine fits on one line', async (t) => {
     const s = setup(t)
     s.game.handlers['recipe.find'] = () => SCREW_RECIPES
     const text = (await s.run('find_recipes', { id: GT, meta: 27305 })).content
@@ -1591,7 +1591,7 @@ describe('物品、配方、库存、合成', () => {
     assert.deepEqual(s.game.callsOf('recipe.find')[1], { id: GT, meta: 27305, machine: 'Fluid Solidifier', bot: 'Alu' })
   })
 
-  it('find_recipes：没有任何做法的物品、服务器不认识的 id，都说清楚下一步', async (t) => {
+  it("find_recipes: an item with no way of making it and an id the server doesn't know both say what to do next", async (t) => {
     const s = setup(t)
     s.game.handlers['recipe.find'] = () => ({ item: { id: 'IC2:itemRecipePart', meta: 12, name: 'Shaft (Refined Iron)' }, crafting: [], machines: [], total: { crafting: 0, machines: 0, smelting: 0 } })
     const raw = await s.run('find_recipes', { id: 'IC2:itemRecipePart', meta: 12 })
@@ -1605,7 +1605,7 @@ describe('物品、配方、库存、合成', () => {
     assert.match(unknown.content, /No item gregtech:gt\.metaitem\.01 is known on this server\. Use find_item to get the exact id and meta/)
   })
 
-  it('find_in_storage：每样东西一共多少、在哪几处（坐标、容器、是不是抽屉、数量、具体是哪种物品）；没有的也说明', async (t) => {
+  it('find_in_storage: how many of each item in all and in which places (coordinates, container, whether it is a drawer, count, which item exactly); missing ones are stated too', async (t) => {
     const s = setup(t)
     // Like the body: only what is within radius blocks around the center is visible. These chests are all around
     // (-51..-45, 99, -87..-83)
@@ -1651,7 +1651,7 @@ describe('物品、配方、库存、合成', () => {
     ])
   })
 
-  it('find_in_storage 给一个比身体一次看得远的半径（100）：切成每块每个方向 64 格的几块，各块里的数加起来；同一样东西在两头的两个箱子都列出来', async (t) => {
+  it('find_in_storage with a radius larger than the body sees at once (100): it is cut into pieces of 64 blocks per direction and the counts are added up; the same item in two chests at the two ends is listed for both', async (t) => {
     const s = setup(t)
     // It stands at (10,64,-4). One chest is in the west (-60,64,-4), one in the east (80,70,0): 100 blocks in each
     // direction, with x cut into -118..10 and 11..139,
@@ -1678,7 +1678,7 @@ describe('物品、配方、库存、合成', () => {
     assert.equal(s.game.callsOf('world.stock').length, 8)
   })
 
-  it('find_in_storage：附近一个容器都没有时提醒先去仓库；每一项只能是物品 id 或矿辞名之一', async (t) => {
+  it('find_in_storage: with no container nearby it suggests going to the storage first; each entry can only be one of an item id or an ore dictionary name', async (t) => {
     const s = setup(t)
     s.game.handlers['world.stock'] = () => ({ items: [{ ore: 'screwSteel', total: 0, places: [] }], containersLookedInto: 0 })
     const nothing = await s.run('find_in_storage', { items: [{ ore: 'screwSteel' }], radius: 48 })
@@ -1691,7 +1691,7 @@ describe('物品、配方、库存、合成', () => {
     assert.equal(s.game.callsOf('world.stock').length, 1)
   })
 
-  it('craft_item 启动 craft 任务：要几个、用第几条配方、用哪个工作台都带过去；只给 id 时其余用身体的默认值', async (t) => {
+  it("craft_item starts a craft task: how many, which recipe and which crafting table are passed on; with only an id the body's defaults are used for the rest", async (t) => {
     const s = setup(t)
     const queued = await s.run('craft_item', { id: 'adventurebackpack:backpackComponent', meta: 6, count: 2, recipe: 1, table: { x: -49, y: 99, z: -85 }, queue: true })
     assert.match(queued.content, /Task t1 \(craft\) added to the end of your queue/)
@@ -1703,7 +1703,7 @@ describe('物品、配方、库存、合成', () => {
     assert.deepEqual(s.started, ['t1', 't2'])
   })
 
-  it('服务器刚启动、配方索引还没建好（busy）时，模型得知没出错、过几秒再试', async (t) => {
+  it("When the server just started and the recipe index isn't built yet (busy), the model learns that nothing is wrong and to try again in a few seconds", async (t) => {
     const s = setup(t)
     // The real mod's words
     const busy = () => {
@@ -1717,7 +1717,7 @@ describe('物品、配方、库存、合成', () => {
     }
   })
 
-  it('find_machines：每台机器的坐标、名字、跑哪种配方、等级、有没有电、是不是正在忙或被关了；可以按名字筛', async (t) => {
+  it('find_machines: coordinates, name, recipes run, tier, whether it has power, whether it is busy or switched off, for each machine; can be filtered by name', async (t) => {
     const s = setup(t)
     // A result of world.machines in the shape of docs/PROTOCOL.md
     s.game.handlers['world.machines'] = (p) =>
@@ -1752,7 +1752,7 @@ describe('物品、配方、库存、合成', () => {
     assert.match(none.content, /Any block with a screen can still be used as a machine: give its position to process_items, or open it with open_screen\./)
   })
 
-  it('process_items 启动 process 任务：哪台机器、放进去什么（含不消耗的编程电路）、最多等多久；原料没写数量的不发出去', async (t) => {
+  it("process_items starts a process task: which machine, what to put in (with programmed circuits that aren't consumed) and how long to wait at most; inputs without a count aren't sent", async (t) => {
     const s = setup(t)
     const machine = { x: -38, y: 99, z: -80 }
     const inputs = [
@@ -1774,7 +1774,7 @@ describe('物品、配方、库存、合成', () => {
     assert.equal(s.game.callsOf('task.start').length, 2)
   })
 
-  it('task_status 里合成失败的任务：还缺的原料是整理过的文字（要几个、是什么、是不是工具）', async (t) => {
+  it('A failed crafting task in task_status: the missing ingredients are laid out as text (how many, what, whether it is a tool)', async (t) => {
     const s = setup(t)
     s.game.handlers['task.list'] = () => ({
       active: null,
@@ -1804,10 +1804,10 @@ describe('物品、配方、库存、合成', () => {
   })
 })
 
-describe('手册', () => {
-  it('list_manuals 列出每本手册的名字和“什么时候看”；主人写的标出来', async (t) => {
+describe('manuals', () => {
+  it('list_manuals lists the name and "when to read" of every manual, marking those written by the owner', async (t) => {
     const s = setup(t)
-    s.manuals.save({ name: 'base-layout', summary: 'When you need to find the storage, machines or crafting tables in the base.', body: '仓库在 (100,64,200) 一带，工作台在仓库门口。' })
+    s.manuals.save({ name: 'base-layout', summary: 'When you need to find the storage, machines or crafting tables in the base.', body: 'The storage is around (100,64,200), with the crafting table at its door.' })
     const res = await s.run('list_manuals')
     assert.equal(res.isError, undefined)
     const lines = res.content.split('\n')
@@ -1818,28 +1818,28 @@ describe('手册', () => {
     assert.equal(lines.at(-1), '- base-layout (written by your owner): When you need to find the storage, machines or crafting tables in the base.')
   })
 
-  it('它把主人教的做法写成自己的手册（write_manual）：之后列得出、读得到，标着是它写的；盖不了默认的和主人写的；有长度和本数的上限', async (t) => {
+  it("It writes what the owner taught it into a manual of its own (write_manual): afterwards it is listed and readable, marked as written by it; it can't cover default ones or the owner's; there are limits on length and number", async (t) => {
     const s = setup(t)
-    const saved = await s.run('write_manual', { name: '模具从哪来', when: '缺模具、模头的时候', text: '主人说：先看压模机的原料格。' })
-    assert.equal(saved.content, 'Saved as your manual "模具从哪来" (14 characters). It is in the list of manuals from now on, and your owner can see and edit it on the control panel.')
-    assert.match((await s.run('list_manuals')).content, /\n- 模具从哪来 \(written by you\): 缺模具、模头的时候$/m)
-    assert.match((await s.run('read_manual', { name: '模具从哪来' })).content, /^Manual "模具从哪来" \(written by you, from what your owner taught you\): 缺模具、模头的时候\n\n主人说：先看压模机的原料格。\n/)
+    const saved = await s.run('write_manual', { name: 'mold-sources', when: 'When a mold or an extruder shape is missing', text: 'The owner says: look at the input slots of the extruder first.' })
+    assert.equal(saved.content, 'Saved as your manual "mold-sources" (62 characters). It is in the list of manuals from now on, and your owner can see and edit it on the control panel.')
+    assert.match((await s.run('list_manuals')).content, /\n- mold-sources \(written by you\): When a mold or an extruder shape is missing$/m)
+    assert.match((await s.run('read_manual', { name: 'mold-sources' })).content, /^Manual "mold-sources" \(written by you, from what your owner taught you\): When a mold or an extruder shape is missing\n\nThe owner says: look at the input slots of the extruder first\.\n/)
     // Writing again under the name of its own one rewrites it
-    await s.run('write_manual', { name: '模具从哪来', when: '缺模具、模头的时候', text: '主人说：先看压模机的原料格，拿之前问他。' })
-    assert.match((await s.run('read_manual', { name: '模具从哪来' })).content, /拿之前问他。/)
+    await s.run('write_manual', { name: 'mold-sources', when: 'When a mold or an extruder shape is missing', text: 'The owner says: look at the input slots of the extruder first, and ask before taking anything.' })
+    assert.match((await s.run('read_manual', { name: 'mold-sources' })).content, /ask before taking anything\./)
     // The name of a default manual or of one the owner wrote can't be overwritten
     const builtin = await s.run('write_manual', { name: 'crafting', when: 'x', text: 'y' })
     assert.deepEqual([builtin.isError, builtin.content], [true, 'there already is a manual named "crafting" (a built-in one): pick another name for yours'])
-    s.manuals.save({ name: '基地', summary: '找基地里的东西时', body: '仓库在南边。' })
-    assert.match((await s.run('write_manual', { name: '基地', when: 'x', text: 'y' })).content, /^there already is a manual named "基地" \(written by your owner\)/)
+    s.manuals.save({ name: 'base', summary: 'When looking for things in the base', body: 'The storage is in the south.' })
+    assert.match((await s.run('write_manual', { name: 'base', when: 'x', text: 'y' })).content, /^there already is a manual named "base" \(written by your owner\)/)
     // Too long, or too many
     assert.match((await s.run('write_manual', { name: '长', when: 'x', text: '字'.repeat(4001) })).content, /^Invalid arguments|at most 4000/)
-    for (let n = 2; n <= 20; n++) await s.run('write_manual', { name: `笔记${n}`, when: '第 n 本', text: '内容' })
-    const full = await s.run('write_manual', { name: '第二十一本', when: 'x', text: 'y' })
+    for (let n = 2; n <= 20; n++) await s.run('write_manual', { name: `note${n}`, when: 'Number n', text: 'Text' })
+    const full = await s.run('write_manual', { name: 'twenty-first', when: 'x', text: 'y' })
     assert.match(full.content, /^you have written 20 manuals, the most you can keep \(20\): rewrite one of yours instead/)
   })
 
-  it('read_manual 给出整本手册，比“单个工具结果上限”长也不截断；主人改过的默认手册读到的是主人的那份', async (t) => {
+  it('read_manual gives the whole manual, not cut off even when longer than the "limit for a single tool result"; for a default manual the owner changed, the owner\'s is what is read', async (t) => {
     const s = setup(t)
     const whole = await s.run('read_manual', { name: 'blueprint' }, 300)
     assert.equal(whole.isError, undefined)
@@ -1854,7 +1854,7 @@ describe('手册', () => {
     assert.match(mine.content, /^Manual "blueprint" \(written by your owner\): Before building a house \(the rules of our server\)\.\n\nAlways ask me first, no clearing on your own\.\n\n\[end of manual/)
   })
 
-  it('read_manual：没有这本手册时列出有哪些', async (t) => {
+  it('read_manual: when there is no such manual it lists those there are', async (t) => {
     const s = setup(t)
     const res = await s.run('read_manual', { name: 'cooking' })
     assert.equal(res.isError, true)
@@ -1864,8 +1864,8 @@ describe('手册', () => {
 
 // The fallback without local quest book data: everything is asked from the server (in English). The main way, with
 // local data, is in packdata.test.ts.
-describe('任务书（本地没有资料，问服务器）', () => {
-  it('list_quest_lines：每章的总数、主人已完成的和现在能做的', async (t) => {
+describe('quest book (no local data, asks the server)', () => {
+  it('list_quest_lines: the total of every chapter, how many the owner completed and how many can be done now', async (t) => {
     const s = setup(t)
     s.who.defaultPlayer = 'Steve'
     s.game.handlers['quest.lines'] = () => ({
@@ -1884,7 +1884,7 @@ describe('任务书（本地没有资料，问服务器）', () => {
     assert.match(res.content, /^- Tier 0\.5 - Steam: 12 \/ 8 \/ 80$/m)
   })
 
-  it('find_quests：可以只按状态列（主人现在能做的），也可以按章节和词筛；结果是 id、标题、章节、状态', async (t) => {
+  it('find_quests: can list by status alone (those the owner can do now), or filter by chapter and words; the result is id, title, chapter and status', async (t) => {
     const s = setup(t)
     s.who.defaultPlayer = 'Steve'
     s.game.handlers['quest.search'] = () => ({
@@ -1919,7 +1919,7 @@ describe('任务书（本地没有资料，问服务器）', () => {
     assert.equal(s.game.callsOf('quest.search').length, 3)
   })
 
-  it('get_quest：说明、前置任务完成没、每个子任务要什么（类型、物品、是否收走、完成没）、奖励', async (t) => {
+  it('get_quest: description, whether prerequisites are done, what every task wants (type, items, whether they are taken, whether it is done), rewards', async (t) => {
     const s = setup(t)
     s.who.defaultPlayer = 'Steve'
     // The example in docs/PROTOCOL.md with the omitted parts filled in
@@ -1967,7 +1967,7 @@ describe('任务书（本地没有资料，问服务器）', () => {
     ])
   })
 
-  it('看谁的进度：没有默认的人就不带 player；按状态筛却不知道看谁的，说明要给 player', async (t) => {
+  it('Whose progress: without a default person no player is sent; filtering by status without knowing whose says that player is needed', async (t) => {
     const s = setup(t)
     s.game.handlers['quest.lines'] = () => ({ lines: [{ name: 'Tier 0 - Stone Age', quests: 52 }], quests: 3814 })
     s.game.handlers['quest.search'] = () => ({ quests: [], total: 0 })
@@ -1981,7 +1981,7 @@ describe('任务书（本地没有资料，问服务器）', () => {
     assert.equal(s.game.callsOf('quest.search').length, 0)
   })
 
-  it('默认要看的那个玩家任务书不认识（从没进过服务器）时，照样给出不带进度的结果并说明；服务器没装任务书时说清楚', async (t) => {
+  it("When the quest book doesn't know the default player (never joined the server), the result without progress is still given, with a note; when the server has no quest book it says so", async (t) => {
     const s = setup(t)
     s.who.defaultPlayer = 'Ghost'
     // The real mod's words
@@ -2008,8 +2008,8 @@ describe('任务书（本地没有资料，问服务器）', () => {
   })
 })
 
-describe('发服务器指令（run_command）', () => {
-  it('设家、列家、加入队伍都是它：指令原样发出去（开头的 / 去掉），服务器的回显原样给它，程序拿到的是数据', async (t) => {
+describe('sending server commands (run_command)', () => {
+  it("Setting homes, listing homes and joining teams are all this: the command is sent as it is (without the leading /), the server's echo is passed on as it is, and programs get data", async (t) => {
     const s = setup(t)
     const replies: Record<string, string[]> = { 'sethome base': ["Home 'base' set!"], 'home list': ['Alu: 2 / 99: base, mine'], 'team join steves_base': ["You joined team 'steves_base'"], 'team join nope': ["Team 'nope' not found!"] }
     s.game.handlers['bot.command'] = (p) => ({ output: replies[String(p.command)] ?? [] })
@@ -2023,7 +2023,7 @@ describe('发服务器指令（run_command）', () => {
     assert.deepEqual(s.open(), { cancels: 0, commands: 0 })
   })
 
-  it('不在服务器允许列表里的指令：被拒绝时结果写明原因、默认允许哪些、重试没用', async (t) => {
+  it("A command not on the server's allow list: when refused, the result says why, what is allowed by default, and that trying again is no use", async (t) => {
     const s = setup(t)
     // The real mod's words
     s.game.handlers['bot.command'] = (p) => {
@@ -2038,7 +2038,7 @@ describe('发服务器指令（run_command）', () => {
     )
   })
 
-  it('空的、带换行的、太长的指令不发出去', async (t) => {
+  it("Commands that are empty, contain line breaks or are too long aren't sent", async (t) => {
     const s = setup(t)
     for (const command of ['/', 'sethome a\nop Steve', `tell Steve ${'x'.repeat(95)}`]) assert.equal((await s.run('run_command', { command })).isError, true, command)
     assert.equal(s.game.callsOf('bot.command').length, 0)
@@ -2048,17 +2048,17 @@ describe('发服务器指令（run_command）', () => {
 // set_home, list_homes and join_team are the names from before they were merged into run_command: they aren't in the
 // list sent to the model any more,
 // and stored routines and notes that call them (or the model calling them directly out of old habit) still run.
-describe('home、记忆、提醒', () => {
-  it('set_home 执行 sethome 指令，并把地点和用途记进记忆', async (t) => {
+describe('home, memory, reminders', () => {
+  it('set_home runs the sethome command and puts the place and what it is for into memory', async (t) => {
     const s = setup(t)
     s.game.handlers['bot.command'] = () => ({ output: ["Home 'base' set!"] })
-    const res = await s.run('set_home', { name: 'base', note: '主仓库' })
+    const res = await s.run('set_home', { name: 'base', note: 'main storage' })
     assert.deepEqual(s.game.callsOf('bot.command'), [{ bot: 'Alu', command: 'sethome base' }])
     assert.match(res.content, /Server replied: Home 'base' set!/)
-    assert.equal(s.memory.get('home:base')?.text, '(10,64,-4) dim 0 — 主仓库')
+    assert.equal(s.memory.get('home:base')?.text, '(10,64,-4) dim 0 — main storage')
   })
 
-  it('指令当下没有回显、回显晚一步才到时，list_homes 也能把它拿到', async (t) => {
+  it('When the command has no echo at once and it arrives a moment later, list_homes gets it too', async (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const game = new FakeGame()
@@ -2084,7 +2084,7 @@ describe('home、记忆、提醒', () => {
     assert.ok(asked[0]![1] > 0)
   })
 
-  it('join_team 执行 team join；队伍不存在时模型得知没加成', async (t) => {
+  it("join_team runs team join; when the team doesn't exist the model learns that it didn't join", async (t) => {
     const s = setup(t)
     s.game.handlers['bot.command'] = (p) => ({ output: String(p.command).endsWith('steves_base') ? ["You joined team 'steves_base'"] : ["Team 'nope' not found!"] })
     const ok = await s.run('join_team', { team: 'steves_base' })
@@ -2099,17 +2099,17 @@ describe('home、记忆、提醒', () => {
     assert.equal(s.game.callsOf('bot.command').length, 2)
   })
 
-  it('home 名字里有空格等字符时拒绝，不执行指令', async (t) => {
+  it('A home name with spaces or the like is refused, and no command is run', async (t) => {
     const s = setup(t)
     const res = await s.run('set_home', { name: 'base; op Steve' })
     assert.equal(res.isError, true)
     assert.equal(s.game.callsOf('bot.command').length, 0)
   })
 
-  it('remember / forget 读写记忆；记忆满了时把原因告诉模型', async (t) => {
+  it('remember / forget read and write memory; when memory is full the model is told why', async (t) => {
     const s = setup(t)
-    await s.run('remember', { key: 'job', text: '在给 Steve 平 0,0 到 31,31' })
-    assert.equal(s.memory.get('job')?.text, '在给 Steve 平 0,0 到 31,31')
+    await s.run('remember', { key: 'job', text: 'Flattening 0,0 to 31,31 for Steve' })
+    assert.equal(s.memory.get('job')?.text, 'Flattening 0,0 to 31,31 for Steve')
     const full = await s.run('remember', { key: 'big', text: 'x'.repeat(400) })
     assert.equal(full.isError, true)
     assert.match(full.content, /memory is full/)
@@ -2118,15 +2118,15 @@ describe('home、记忆、提醒', () => {
     assert.equal((await s.run('forget', { key: 'job' })).isError, true)
   })
 
-  it('set_reminder 登记一个若干分钟后的提醒', async (t) => {
+  it('set_reminder registers a reminder for some minutes later', async (t) => {
     const s = setup(t)
-    await s.run('set_reminder', { minutes: 30, note: '看看熔炉' })
-    assert.deepEqual(s.reminders, [{ dueAt: NOW + 30 * 60_000, note: '看看熔炉' }])
+    await s.run('set_reminder', { minutes: 30, note: 'Look at the furnace' })
+    assert.deepEqual(s.reminders, [{ dueAt: NOW + 30 * 60_000, note: 'Look at the furnace' }])
   })
 })
 
-describe('工具结果', () => {
-  it('超长的结果被截断并说明截掉了多少', async (t) => {
+describe('tool results', () => {
+  it('A result that is too long is cut off, stating how much was cut', async (t) => {
     const s = setup(t)
     s.game.handlers['bot.command'] = () => ({ output: ['h'.repeat(5000)] })
     const res = await s.run('list_homes', {}, 800)
@@ -2134,7 +2134,7 @@ describe('工具结果', () => {
     assert.match(res.content, /\[truncated: \d+ more characters\]$/)
   })
 
-  it('数字写成了字符串也能用；类型完全不对时列出问题', async (t) => {
+  it('Numbers written as strings work too; when types are entirely wrong the problems are listed', async (t) => {
     const s = setup(t)
     const ok = await s.run('go_to', { x: '12', y: '64', z: '-3' })
     assert.equal(ok.isError, undefined)
