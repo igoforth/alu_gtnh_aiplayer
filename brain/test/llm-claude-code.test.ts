@@ -71,6 +71,8 @@ describe('Claude Code adapter', () => {
     assert.deepEqual(options.allowedTools, ['mcp__brain'])
     assert.equal(options.maxTurns, 1)
     assert.equal(options.persistSession, false)
+    // without one, a second model is sent the whole conversation to name the session
+    assert.equal(options.title, 'aiplayer')
     assert.ok(options.mcpServers?.brain)
     assert.deepEqual(prompt[0]!.message.content, [{ type: 'text', text: 'hello' }])
   })

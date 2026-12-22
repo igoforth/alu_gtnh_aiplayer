@@ -197,6 +197,8 @@ function baseOptions(config: ProviderConfig, abort: AbortController, extraEnv: R
     settingSources: [],
     strictMcpConfig: true,
     persistSession: false,
+    // Without a title Claude Code sends the whole conversation to a second model, uncached, to name the session.
+    title: 'aiplayer',
     permissionMode: 'dontAsk',
     tools: [],
     abortController: abort,
