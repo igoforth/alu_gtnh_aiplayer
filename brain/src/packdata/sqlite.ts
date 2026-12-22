@@ -1181,6 +1181,14 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     const slotRows = this.stmtSlotsByRecipe.all(row.id) as unknown as SlotRow[]
     const isVending = handler.key === VENDING_HANDLER
     const hasOut = slotRows.some((s) => s.side === 'out')
+    // A shaped recipe numbers its slots row by row over its own width; g is the cell of the 3-wide grid. A recipe
+    // without a width is shapeless at the crafting table (no cell: any free one does), and on a page that draws its
+    // own grid the slot is the cell already.
+    const cell = (slot: number): { g?: number } => {
+      if (!handler.grid) return {}
+      if (row.width !== null && row.width > 0) return { g: Math.floor(slot / row.width) * 3 + (slot % row.width) }
+      return handler.key === 'minecraft:crafting' ? {} : { g: slot }
+    }
     const parsedExtra = parseJson(row.extra)
     const extra = isRecord(parsedExtra) ? parsedExtra : undefined
 
@@ -1214,7 +1222,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
         } else if (s.kind === 'ore') {
           const oreRows = this.stmtOreMembers.all(s.subject) as { registry: string; meta: number }[]
           const any: [string, number][] = oreRows.map((m) => [m.registry, m.meta])
-          inputs.push({ kind: 'ore', ore: s.key, n: effectiveAmount, ...(handler.grid ? { g: s.slot } : {}), any, more: 0 })
+          inputs.push({ kind: 'ore', ore: s.key, n: effectiveAmount, ...cell(s.slot), any, more: 0 })
         } else if (s.kind === 'choice') {
           const cRows = this.stmtChoiceMembers.all(s.subject) as { kind: string; key: string; amount: number | null }[]
           const itemAny: [string, number][] = []
@@ -1236,7 +1244,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
             })
           }
           if (itemAny.length > 0) {
-            inputs.push({ kind: 'any', n: effectiveAmount, ...(handler.grid ? { g: s.slot } : {}), any: uniquePairs(itemAny), more: 0 })
+            inputs.push({ kind: 'any', n: effectiveAmount, ...cell(s.slot), any: uniquePairs(itemAny), more: 0 })
           }
         } else if (s.kind === 'item' || s.kind === 'stack') {
           const parsed = splitItemKey(s.key)
@@ -1245,7 +1253,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
             id: parsed.id,
             meta: parsed.meta,
             n: effectiveAmount,
-            ...(handler.grid ? { g: s.slot } : {}),
+            ...cell(s.slot),
             ...(nbt !== undefined ? { nbt } : {}),
             ...(parsed.stackKey ? { stackKey: parsed.stackKey } : {}),
           })

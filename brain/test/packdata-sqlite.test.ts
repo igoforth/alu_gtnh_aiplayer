@@ -16,7 +16,7 @@ import { ALMANAC_APP_ID, openAlmanacDb, splitItemKey } from '../src/packdata/sql
 import { VENDING_HANDLER } from '../src/packdata/recipes.ts'
 import { describeRecipes, portHandle, prepareProject } from '../src/planner/adapter.ts'
 import type { DescribedRecipe, FactoryProject } from '../src/planner/model.ts'
-import { namer, processPlan, recipeData, recipeLine } from '../src/tools/recipe-book.ts'
+import { craftGrid, namer, processPlan, recipeData, recipeLine } from '../src/tools/recipe-book.ts'
 import { tmpDir } from './helpers.ts'
 
 const DATA_DDL = `
@@ -683,6 +683,28 @@ describe('SQLite PackData loader', () => {
   }
   const errors = (result: { issues: { severity: string; code: string }[] }) => result.issues.filter((i) => i.severity === 'error').map((i) => i.code)
   const planOf = (d: DescribedRecipe, patch: object = {}) => ({ schemaVersion: 1, id: 'p', name: 'p', recipes: [d.recipe], nodes: [{ ...d.nodeTemplate, ...patch }], storages: [], edges: [], fuelProfiles: [] })
+
+  it('lays a shaped recipe out by its own width, and leaves a shapeless one to the free cells', (t) => {
+    const tmp = tmpDir('sqlite-shape-')
+    t.onTestFinished(tmp.cleanup)
+    buildSyntheticDb(tmp.dir)
+    const stone = { side: 'in', key: 'minecraft:stone@0' }
+    const out = { side: 'out', key: 'minecraft:slab@0' }
+    addRecipes(tmp.dir, [
+      { id: 710, category: 'minecraft:crafting', width: 1, slots: [stone, stone, { side: 'in', kind: 'ore', key: 'craftingToolSaw' }, out] },
+      { id: 711, category: 'minecraft:crafting', width: 2, slots: [stone, stone, stone, stone, out] },
+      { id: 712, category: 'minecraft:crafting', width: 3, slots: [stone, stone, stone, stone, out] },
+      { id: 713, category: 'minecraft:crafting', slots: [stone, stone, stone, out] },
+    ])
+    const data = loadPackData(tmp.dir, () => {})
+    try {
+      const cells = (ref: number) => craftGrid(data.recipes!.get(ref)!).flatMap((c, n) => (c === null ? [] : [n]))
+      assert.deepEqual(cells(710), [0, 3, 6], 'one wide: a column')
+      assert.deepEqual(cells(711), [0, 1, 3, 4], 'two wide: a 2×2')
+      assert.deepEqual(cells(712), [0, 1, 2, 3], 'three wide: the slot is the cell')
+      assert.deepEqual(cells(713), [0, 1, 3], 'shapeless: the free cells in turn, a 2×2 first')
+    } finally { data.close?.() }
+  })
 
   it('plans crafting and furnace recipes, which carry no time of their own', (t) => {
     const tmp = tmpDir('sqlite-craft-')
