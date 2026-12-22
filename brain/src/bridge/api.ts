@@ -297,6 +297,10 @@ export class BridgeApi {
   botCommand(bot: string, command: string): Promise<{ output?: string[] }> {
     return this.call('bot.command', { bot, command })
   }
+  /** One bot whispers to another: long, at once, line breaks kept (bodies from before it answer unknown_method). */
+  botTell(bot: string, to: string, message: string): Promise<{ output?: string[] }> {
+    return this.call('bot.tell', { bot, to, message })
+  }
   botLook(bot: string, pos: BlockPos): Promise<Record<string, never>> {
     return this.call('bot.look', { bot, ...pos })
   }

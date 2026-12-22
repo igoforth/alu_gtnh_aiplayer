@@ -258,6 +258,7 @@ PlayerView（`world.player` 的结果，也是 `chat`、`whisper` 事件里的 `
 | `bot.configure` | `{bot, settings:{invulnerable?,hunger?}}` | `{settings}` |
 | `bot.chat` | `{bot, message}` | `{lines, droppedLines?, cutChars?}`：排进去了几行；队列满了没排进去的行数；超过 1000 字被截掉的字数。以该玩家身份在公共聊天说话，超过 100 字自动分行（尽量在标点或空格后面断开，不把一句话从中间切开），约每秒一行；一次最多 1000 字，排队最多 20 行，超出的丢弃。每一行开头的 `/` 和空白都会被去掉，聊天内容不会被当成指令 |
 | `bot.command` | `{bot, command}` | `{output:[string]}`。以该玩家身份执行指令（不带 `/`，连斜杠最多 100 字符，超出返回 `bad_request`）。`output` 是执行当下服务器回给它的消息；之后才到的走 `bot.message` 事件。指令必须以 mod 配置 `allowedCommands` 里某一项的全部单词开头，否则 `denied`。短时间内说话和指令加起来超过大约 8 条也返回 `denied`（再多会被服务器当刷屏踢掉），等几秒再试 |
+| `bot.tell` | `{bot, to, message}` | `{output:[string]}`。用服务器自己的 `/tell` 私聊另一个 bot，直接交给指令系统：一条消息最多 4000 字符，保留换行，不计入聊天行的节奏。只在 bot 之间用，因为不需要哪个客户端来显示：`to` 不是另一个 bot 返回 `not_found`，那个 bot 不在游戏里返回 `offline`，`allowedCommands` 里没有 `tell` 返回 `denied`，超过 4000 返回 `too_large`。对方收到带 `isBot:true` 的 `whisper` 事件。没有这个方法的旧身体返回 `unknown_method`，大脑改发普通私聊。还没在游戏里测过 |
 | `bot.look` | `{bot, x,y,z}` | `{}` |
 | `bot.snapshot` | `{bot, radius?=12}`，radius为0–31 | 只读第一人称快照，见下；不改变站位或朝向，不加载缺失区块 |
 | `bot.drop` | `{bot, items:[ItemFilter]\|all:true}` | `{dropped:n}`，丢在面前 |
@@ -788,7 +789,7 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
 | event | data | 说明 |
 |---|---|---|
 | `chat` | `{player, uuid, message, isBot, speaker?}` | 公共聊天里的每一句，含 bot 自己说的（`isBot:true`）。控制台 `/say` 不算。真人说的带 `speaker`：他说这句话时站在哪、朝哪看、指着什么（PlayerView，见“服务器与世界”） |
-| `whisper` | `{bot, from, message, isBot, speaker?}` | 有人用 `/tell` `/msg` 私聊 bot。`isBot` 是发来的是不是另一个 bot（大脑据此不让两个 bot 互相叫醒）；说话的人是在线的真人时带 `speaker` |
+| `whisper` | `{bot, from, message, isBot, speaker?}` | 有人用 `/tell` `/msg` 私聊 bot。`isBot` 是发来的是不是另一个 bot（这样的私聊只有发送者在同一个小队里才叫醒大脑，而且每小时有次数上限，免得两个 bot 没完没了地互相叫醒）；说话的人是在线的真人时带 `speaker` |
 | `waypoint` | `{kind, player, uuid, isBot, name, x,y,z, dim, dims?, note?, speaker?}` | 有人把一个地图路径点分享给了所有人（`kind:"share"`：Share Where I am 的 Share 按钮或分享键），或者用它的信标键指出了一个位置（`kind:"mark"`，这时名字是玩家自己的名字）。bot 分享的也会来（`isBot:true`）。`x,y,z` 是在 `dim` 这个维度里的位置：客户端说了它是在哪个维度建的就用那个，否则用它显示的维度里最小的那个；有好几个维度时都列在 `dims` 里。`player` 是消息从谁的连接进来的，不是消息里写的名字。真人发的和 `chat` 一样带 `speaker` |
 | `bot.message` | `{bot, text}` | 发给 bot 的其他系统消息（指令回显、死亡信息等） |
 | `task.update` | `{bot, task:TaskInfo}` | 任务开始、完成、失败、取消时各发一次；进度变化不推送 |

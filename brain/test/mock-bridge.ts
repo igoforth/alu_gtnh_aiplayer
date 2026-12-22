@@ -1580,6 +1580,14 @@ export class MockBridge {
       }
       case 'bot.command':
         return { output: this.command(this.onlineBot(p.bot), String(p.command ?? '')) }
+      case 'bot.tell': {
+        const bot = this.onlineBot(p.bot)
+        const to = [...this.bots.values()].find((b) => b !== bot && b.name.toLowerCase() === String(p.to).toLowerCase())
+        if (!to) throw new RpcError('not_found', `no other bot is named ${String(p.to)}`)
+        if (!to.online) throw new RpcError('offline', `${to.name} is not in the game`)
+        this.emit('whisper', { bot: to.name, from: bot.name, message: String(p.message), isBot: true })
+        return { output: [`You whisper to ${to.name}: ${String(p.message)}`] }
+      }
       case 'bot.look':
         this.onlineBot(p.bot)
         return {}

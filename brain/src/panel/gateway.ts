@@ -6,13 +6,10 @@
 // never sees a member's address, key or session.
 
 import http from 'node:http'
-import type { Job, Claim, SquadMember, SquadStore } from '../store/squad.ts'
+import type { SquadMember, SquadStore } from '../store/squad.ts'
 import { SQUAD_GONE_MS } from '../store/squad.ts'
 
 export const SQUAD_KEY_HEADER = 'x-aiplayer-squad-key'
-
-/** Jobs that ended, as many as the squad page shows. */
-const ENDED_SHOWN = 12
 
 /** What of a browser's request reaches the member. Cookies, the Origin and the client's address stay behind. */
 const PASSED_ON = ['accept', 'accept-language', 'content-type', 'content-length', 'last-event-id', 'x-panel-lang'] as const
@@ -71,21 +68,13 @@ export function passOn(req: http.IncomingMessage, res: http.ServerResponse, door
   })
 }
 
-/** GET /api/squad: everyone in the squad and what is between them, for the leader's panel. */
+/** GET /api/squad: everyone in the squad and what each is doing, for the leader's panel. */
 export interface SquadBoard {
   members: (Pick<SquadMember, 'id' | 'name' | 'role' | 'doing' | 'seenAt'> & { running: boolean })[]
-  /** Open jobs, oldest first. */
-  jobs: Job[]
-  /** Jobs that ended, latest first. */
-  ended: Job[]
-  claims: Claim[]
 }
 
 export function squadBoard(store: SquadStore, now: number): SquadBoard {
   return {
     members: store.members().map((m) => ({ ...m, running: now - m.seenAt < SQUAD_GONE_MS })),
-    jobs: store.openJobs(),
-    ended: store.endedJobs(ENDED_SHOWN),
-    claims: store.claims(),
   }
 }

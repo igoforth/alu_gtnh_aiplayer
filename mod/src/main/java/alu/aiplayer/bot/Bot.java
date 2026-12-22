@@ -234,6 +234,39 @@ public final class Bot implements BotConnection.Listener {
         return heardSince(mark);
     }
 
+    /** The most one bot can whisper to another at a time. */
+    public static final int TELL_MAX_CHARS = 4000;
+
+    /**
+     * Whispers to another bot with the server's own /tell, handed straight to the command system: no chat packet,
+     * so neither its 100 characters nor the pace of chat lines apply, and line breaks are kept. Only between bots:
+     * no client has to show it. Returns what the server told this bot while doing so.
+     */
+    public List<String> tell(Bot to, String message) {
+        String command = "tell " + to.name + " ";
+        if (!manager.config()
+            .commandAllowed(command.trim())) {
+            throw RpcException.denied("command is not on the bot allow list: tell");
+        }
+        StringBuilder text = new StringBuilder(message.length());
+        for (int i = 0; i < message.length(); i++) {
+            char ch = message.charAt(i);
+            if (ch == '\n' || ch == '\t') text.append(ch);
+            else if (ch >= ' ' && ch != 127 && ch != '\u00a7') text.append(ch);
+        }
+        String clean = text.toString()
+            .trim();
+        if (clean.isEmpty()) throw RpcException.badRequest("message is empty");
+        if (clean.length() > TELL_MAX_CHARS) {
+            throw RpcException.tooLarge("at most " + TELL_MAX_CHARS + " characters in one whisper between bots");
+        }
+        long mark = heardMark();
+        net.minecraft.server.MinecraftServer.getServer()
+            .getCommandManager()
+            .executeCommand(player(), command + clean);
+        return heardSince(mark);
+    }
+
     /** A mark in what this bot has been told, for {@link #heardSince}. */
     public long heardMark() {
         return heardSeq;

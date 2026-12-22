@@ -18,32 +18,6 @@ const SQUAD: SquadView = {
     { id: 'c-3', name: 'Gamma', role: 'member', running: true, seenAt: NOW, doing: { state: 'offline' } },
     { id: 'd-4', name: 'Delta', role: 'member', running: false, seenAt: 0, doing: { state: 'idle' } },
   ],
-  jobs: [
-    {
-      id: 3,
-      codename: 'Ember Gate',
-      to: 'Beta',
-      text: 'Fetch 256 nether bricks',
-      state: 'open',
-      at: NOW - 300_000,
-      last: { kind: 'question', text: 'Break the spawner?', at: NOW },
-      waiting: true,
-    },
-  ],
-  ended: [
-    {
-      id: 2,
-      codename: 'Hollow Oak',
-      to: 'Gamma',
-      text: 'Fetch logs',
-      state: 'failed',
-      at: NOW - 900_000,
-      last: { kind: 'failed', text: 'The forest is gone', at: NOW },
-      waiting: false,
-      endedAt: NOW - 600_000,
-    },
-  ],
-  claims: [{ what: 'furnace 2', by: 'Beta', job: 3, at: NOW }],
 }
 
 let squad: SquadView | null = SQUAD
@@ -100,7 +74,7 @@ afterEach(() => {
 })
 
 describe('the bar with the bots', () => {
-  it('has the leader first, what each does, and who has a question; each opens on the page shown now', async () => {
+  it('has the leader first and what each does; each opens on the page shown now', async () => {
     at('/#settings/panel')
     render(<Panel />)
     const links = within(await bar()).getAllByRole('link')
@@ -117,7 +91,7 @@ describe('the bar with the bots', () => {
     assert.equal(shown.length, 1)
     assert.match(shown[0]?.textContent ?? '', /Alpha.*Stop Alpha.*Leader.*Thinking now/)
     assert.equal(document.querySelectorAll('.side .pcard').length, 1)
-    assert.match(links[1]?.textContent ?? '', /Beta.*Has a question.*Brick run · Ember Gate/)
+    assert.match(links[1]?.textContent ?? '', /Beta.*Brick run$/)
     assert.match(links[2]?.textContent ?? '', /Gamma.*Not in the game/)
     assert.match(links[3]?.textContent ?? '', /Delta.*Its brain is not running/)
     await screen.findByRole('button', { name: 'Stop Alpha' })
@@ -175,18 +149,6 @@ describe('the Squad page', () => {
         ?.getAttribute('href'),
       '/?bot=b-2#now',
     )
-  })
-
-  it('shows each job with its latest word, what ended and what is in use', async () => {
-    at('/#squad')
-    render(<Panel />)
-    const page = within((await screen.findByRole('region', { name: 'Squad' })) as HTMLElement)
-    page.getByText('Waiting for Alpha to answer')
-    page.getByText('Break the spawner?')
-    page.getByText('5 min ago')
-    page.getByText('Failed')
-    page.getByText('The forest is gone')
-    page.getByText('furnace 2')
   })
 
   it('stopping everyone names those it could not stop', async () => {

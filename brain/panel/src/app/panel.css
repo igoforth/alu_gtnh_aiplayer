@@ -3879,10 +3879,6 @@ a.pick:hover {
   line-height: 1.4;
   white-space: nowrap;
 }
-.roster-squad .muted {
-  font-size: 12px;
-  font-weight: 400;
-}
 .roster-bot {
   display: flex;
   align-items: center;
@@ -3917,28 +3913,11 @@ a.pick:hover {
 .roster .shown .stop-all {
   order: 2;
 }
-.roster-now .badge {
-  flex: none;
-}
 .roster-head {
-  position: relative;
   flex: none;
 }
 .roster-head canvas {
   display: block;
-}
-.roster-ask {
-  position: absolute;
-  top: -5px;
-  right: -7px;
-  width: 16px;
-  border-radius: 50%;
-  background: var(--warn);
-  color: var(--accent-ink);
-  font-size: 11.5px;
-  font-weight: 700;
-  line-height: 16px;
-  text-align: center;
 }
 .roster-text {
   flex: 1;
@@ -3959,14 +3938,6 @@ a.pick:hover {
 .roster-name > :first-child {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-/* The mark on the face says it to the eye; the words stay for a screen reader */
-.roster-name .badge {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 .roster-role {
   font-size: 11.5px;
@@ -4005,53 +3976,6 @@ a.pick:hover {
   align-items: center;
   gap: 8px;
   font-size: 15px;
-}
-.squad-bot-jobs {
-  margin: 2px 0 0;
-  font-size: 12.5px;
-}
-.squad-jobs {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.squad-jobs > li {
-  padding: 9px 0;
-  border-top: 1px solid var(--line);
-}
-.squad-jobs > li:first-child {
-  border-top: 0;
-  padding-top: 0;
-}
-.squad-job summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 10px;
-  cursor: pointer;
-}
-.squad-job-name {
-  font-weight: 600;
-}
-.squad-job-when {
-  margin-left: auto;
-  font-size: 12.5px;
-}
-.squad-job-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.squad-job-last {
-  margin: 3px 0 0;
-  overflow-wrap: anywhere;
-}
-.squad-job-last .label {
-  margin-right: 4px;
-}
-.squad-claim {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 10px;
 }
 
 @media (max-width: 940px) {
@@ -4102,9 +4026,6 @@ a.pick:hover {
     gap: 0;
     padding: 4px 6px;
     font-size: 13px;
-  }
-  .roster-squad .muted {
-    font-size: 11px;
   }
   .roster-bot {
     flex-direction: column;

@@ -4,10 +4,12 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { describe, it } from 'vitest'
-import { JOB_WAKES_PER_HOUR, SQUAD_GONE_MS, SquadRefused, SquadStore } from '../src/store/squad.ts'
+import { MATE_WAKES_PER_HOUR, Squad } from '../src/agent/squad.ts'
+import { SQUAD_GONE_MS, SquadRefused, SquadStore } from '../src/store/squad.ts'
+import { BridgeError } from '../src/bridge/protocol.ts'
 import { MethodStore } from '../src/store/methods.ts'
 import { LINE_TOOLS } from '../src/tools/index.ts'
-import { chat, lineCalls, llmDown, makeAgent, reply, told } from './agent-harness.ts'
+import { chat, lineCalls, makeAgent, reply, told } from './agent-harness.ts'
 import type { AgentHarness, MakeAgentOptions } from './agent-harness.ts'
 import { sleep, tmpDir, waitFor } from './helpers.ts'
 
@@ -28,8 +30,19 @@ function squadOf(t: T, opts: MakeAgentOptions = {}) {
   }
   const alpha = make('Alpha', 'leader')
   const beta = make('Beta', 'member')
+  // One game for both: what one whispers with bot.tell, the other's body hears. offline: bots that are not in the game
+  const bots: Record<string, AgentHarness> = { alpha: alpha.h, beta: beta.h }
+  const offline = new Set<string>()
+  for (const h of [alpha.h, beta.h]) {
+    h.game.handlers['bot.tell'] = (p) => {
+      const to = String(p.to).toLowerCase()
+      if (offline.has(to)) throw new BridgeError('offline', `${String(p.to)} is not in the game`)
+      bots[to]?.agent.handleEvent({ type: 'whisper', time: Date.now(), from: String(p.bot), message: String(p.message), isBot: true })
+      return { output: [`You whisper to ${String(p.to)}: ${String(p.message)}`] }
+    }
+  }
   t.onTestFinished(() => shared.cleanup())
-  return { shared: shared.dir, make, alpha, beta }
+  return { shared: shared.dir, make, alpha, beta, offline }
 }
 
 /** The opening of the first request that has the text in it. */
@@ -37,147 +50,80 @@ function requestWith(llm: AgentHarness['llm'], text: string): string | undefined
   return llm.requests.map((_, i) => llm.lastUserText(i)).find((opening) => opening.includes(text))
 }
 
-describe('a squad: jobs', () => {
-  it('a job goes to the member and its result back to the line of the leader that gave it; both end up closed', async (t) => {
+describe('a squad: whispers', () => {
+  it("what the leader whispers reaches the member's talk line word for word, and the answer comes back the same way", async (t) => {
     const { alpha, beta } = squadOf(t)
-    beta.h.llm.enqueue(reply('', [{ id: 'r1', name: 'report_job', input: { job: 1, state: 'done', text: '64 iron plates are in the chest at 10,64,10', say: '' } }]), reply('done'))
-    const given = await lineCalls(alpha.h, 'work', 'assign_job', { to: 'beta', codename: 'Nightfall', text: 'Make 64 iron plates', say: '' })
-    assert.equal(given.isError, false)
-    assert.match(given.content, /^Job #1 "Nightfall" given to Beta\. What it asks/)
-    await waitFor('the leader hears of the result', () => requestWith(alpha.h.llm, '64 iron plates are in the chest') !== undefined)
-    assert.match(requestWith(beta.h.llm, 'Make 64 iron plates')!, /Your leader Alpha gives you job #1 "Nightfall": Make 64 iron plates/)
-    assert.equal(alpha.store.job(1)!.state, 'done')
-    assert.equal(alpha.store.openJobs().length, 0)
-    // Neither talk line was woken: the leader's work line gave the job, and the member's result went to the leader
+    beta.h.talk.enqueue(reply('', [{ id: 'a', name: 'whisper', input: { player: 'alpha', message: 'Done: 64 plates are in the chest at 10,64,10' } }]), reply(''))
+    const sent = await lineCalls(alpha.h, 'talk', 'whisper', { player: 'beta', message: 'Make 64 iron plates.\nPut them in the chest at 10,64,10.' }, 'Alpha, plates please')
+    assert.deepEqual(sent, { content: 'Whispered to Beta.', isError: false })
+    await waitFor('the answer reached the leader', () => requestWith(alpha.h.talk, 'Done: 64 plates') !== undefined)
+    assert.match(requestWith(beta.h.talk, 'Make 64 iron plates')!, /Alpha, a bot of your squad, whispers to you: Make 64 iron plates\.\nPut them in the chest at 10,64,10\./)
+    assert.match(requestWith(alpha.h.talk, 'Done: 64 plates')!, /Beta, a bot of your squad, whispers to you: Done: 64 plates are in the chest at 10,64,10/)
+    // In one piece through the game, not as a player's chat lines
+    assert.deepEqual(alpha.h.game.callsOf('bot.tell').map((c) => [c.bot, c.to]), [['Alpha', 'Beta']])
+    assert.deepEqual(alpha.h.game.callsOf('bot.command'), [])
     await Promise.all([alpha.h.agent.whenIdle(), beta.h.agent.whenIdle()])
+  })
+
+  it('a whisper finds no one outside the game, goes to a player as ever, and is not the work line\'s', async (t) => {
+    const { alpha, offline } = squadOf(t)
+    offline.add('beta')
+    const gone = await lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'Come to the base' }, 'Alpha, call Beta over')
+    assert.deepEqual(gone, { content: 'Beta did not get it: it is not in the game. A whisper does not wait for it.', isError: true })
+    await lineCalls(alpha.h, 'talk', 'whisper', { player: 'Steve', message: 'hello' }, 'Alpha, say hello')
+    assert.deepEqual(alpha.h.game.callsOf('bot.command').map((c) => c.command), ['tell Steve hello'])
+    const work = await lineCalls(alpha.h, 'work', 'whisper', { player: 'Beta', message: 'hello' })
+    assert.match(work.content, /^Not done: "whisper" is not yours\./)
+  })
+
+  it('a body from before long whispers sends a short one as to a player, and refuses a long one', async (t) => {
+    const { alpha } = squadOf(t)
+    delete alpha.h.game.handlers['bot.tell']
+    const short = await lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'hello' }, 'Alpha, greet Beta')
+    assert.equal(short.isError, false)
+    assert.deepEqual(alpha.h.game.callsOf('bot.command').map((c) => c.command), ['tell Beta hello'])
+    const long = await lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'x'.repeat(300) }, 'Alpha, more')
+    assert.match(long.content, /^Not sent: the body on the game server is older than long whispers between bots/)
+  })
+
+  it("a squad-mate's whisper wakes the talk line; a strange bot's does not, and neither does the mate's twenty-first in an hour", async (t) => {
+    const { beta } = squadOf(t)
+    const whispers = (from: string, message: string) => beta.h.agent.handleEvent({ type: 'whisper', time: Date.now(), from, message, isBot: true })
+    whispers('Stranger', 'psst')
+    await beta.h.agent.whenIdle()
     assert.equal(beta.h.talk.requests.length, 0)
-  })
-
-  it('a question waits without reminders until the leader answers, and progress does not wake the leader', async (t) => {
-    const { alpha, beta } = squadOf(t, { timing: { todoNudgeMs: 20 } })
-    beta.h.llm.enqueue(
-      reply('', [
-        { id: 'p', name: 'report_job', input: { job: 1, state: 'progress', text: 'halfway there', say: '' } },
-        { id: 'q', name: 'report_job', input: { job: 1, state: 'question', text: 'Which furnace may I use?', say: '' } },
-      ]),
-      reply('waiting'),
-    )
-    await lineCalls(alpha.h, 'talk', 'assign_job', { to: 'Beta', codename: 'Nightfall', text: 'Smelt the copper', say: '' }, 'Alpha, copper please')
-    await waitFor('the question reached the talk line, which gave the job', () => requestWith(alpha.h.talk, 'Which furnace may I use?') !== undefined)
-    assert.equal(alpha.h.llm.requests.length, 0)
+    for (let i = 1; i <= MATE_WAKES_PER_HOUR; i++) {
+      whispers('Alpha', `note ${i}`)
+      await waitFor(`whisper ${i} woke it`, () => requestWith(beta.h.talk, `note ${i}`) !== undefined)
+      await beta.h.agent.whenIdle()
+    }
+    const before = beta.h.talk.requests.length
+    whispers('Alpha', 'one too many')
+    await sleep(80)
     await beta.h.agent.whenIdle()
-    const before = beta.h.llm.requests.length
-    await sleep(150)
-    assert.equal(beta.h.llm.requests.length, before)
-    beta.h.llm.enqueue(reply('', [{ id: 'd', name: 'report_job', input: { job: 1, state: 'done', text: 'smelted', say: '' } }]), reply(''))
-    const answered = await lineCalls(alpha.h, 'talk', 'job_message', { job: 1, text: 'The one at 5,64,5', say: '' }, 'Alpha, the one at 5,64,5')
-    assert.match(answered.content, /It was waiting for an answer/)
-    await waitFor('the job is done', () => alpha.store.job(1)!.state === 'done')
-    assert.ok(requestWith(beta.h.llm, 'The one at 5,64,5'))
-  })
-
-  it('a member that stops with a job open is reminded of it; one that reported is not', async (t) => {
-    const { alpha, beta } = squadOf(t, { timing: { todoNudgeMs: 20 } })
-    beta.h.llm.enqueue(reply('I will do it later'), reply('', [{ id: 'f', name: 'report_job', input: { job: 1, state: 'failed', text: 'no copper anywhere', say: '' } }]), reply(''))
-    alpha.store.assign('Beta', 'Nightfall', 'Fetch copper', 'work', Date.now())
-    await waitFor('the job ended', () => alpha.store.job(1)!.state === 'failed')
-    assert.match(requestWith(beta.h.llm, 'You have stopped')!, /#1 "Nightfall": Fetch copper/)
+    assert.equal(beta.h.talk.requests.length, before)
+    // It is still there, as background, the next time something wakes it
+    beta.h.agent.handleEvent(chat('Steve', 'Beta hi'))
+    await waitFor('it read the last one too', () => requestWith(beta.h.talk, 'one too many') !== undefined)
     await beta.h.agent.whenIdle()
-    const n = beta.h.llm.requests.length
-    await sleep(100)
-    assert.equal(beta.h.llm.requests.length, n)
-  })
-
-  it('canceling with stop: true stops the body and tells the member; its claim for the job goes', async (t) => {
-    const { alpha, beta } = squadOf(t)
-    beta.store.claim('macerator 1,2,3', {}, Date.now())
-    alpha.store.assign('Beta', 'Nightfall', 'Dig', 'work', Date.now())
-    await waitFor('it started', () => requestWith(beta.h.llm, 'Dig') !== undefined)
-    await beta.h.agent.whenIdle()
-    beta.store.claim('macerator 1,2,3', { job: 1 }, Date.now())
-    await lineCalls(alpha.h, 'work', 'cancel_job', { job: 1, reason: 'creepers', stop: true, say: '' })
-    await waitFor('it was told', () => requestWith(beta.h.llm, 'creepers') !== undefined)
-    assert.equal(beta.h.game.callsOf('task.cancel').length > 0, true)
-    assert.deepEqual(alpha.store.claims(), [])
-    assert.equal(alpha.store.job(1)!.state, 'canceled')
-  })
-
-  it('an order given while the member is down waits for it, and the leader is told so', async (t) => {
-    const { alpha, beta, shared } = squadOf(t)
-    await beta.h.agent.stop()
-    const given = await lineCalls(alpha.h, 'work', 'assign_job', { to: 'Beta', codename: 'Nightfall', text: 'Chop wood', say: '' })
-    assert.match(given.content, /Its brain is not running right now/)
-    const back = new SquadStore(shared, { id: 'Beta', name: 'Beta', role: 'member' })
-    t.onTestFinished(() => back.close())
-    back.join(Date.now())
-    const again = beta.h.restart({ squad: back })
-    t.onTestFinished(() => again.agent.stop())
-    await waitFor('it got the job', () => requestWith(again.llm, 'Chop wood') !== undefined)
-  })
-
-  it("a member's model outage reaches the leader for the open job", async (t) => {
-    const { alpha, beta } = squadOf(t)
-    beta.h.llm.enqueue(llmDown('auth'), llmDown('auth'), llmDown('auth'))
-    alpha.store.assign('Beta', 'Nightfall', 'Dig', 'work', Date.now())
-    await waitFor('the leader hears of it', () => alpha.h.llm.requests.some((_, i) => alpha.h.llm.lastUserText(i).includes('the program reports this for it')))
-    assert.equal(alpha.store.job(1)!.state, 'open')
   })
 })
 
 describe('a squad: coming into the game', () => {
-  it('a summoned member comes in and only then gets the job that waited; dismissed, it leaves', async (t) => {
+  it('a summoned member comes in, and leaves when sent out; the line is said in public chat', async (t) => {
     const calls: boolean[] = []
-    let member: AgentHarness | undefined
-    const { alpha, beta } = squadOf(t, {
-      squadBody: {
-        away: () => false,
-        comeBack: async () => {},
-        set: async (online) => {
-          calls.push(online)
-          member!.agent.handleEvent(online ? { type: 'spawned', time: Date.now() } : { type: 'despawned', time: Date.now(), reason: 'sent out' })
-        },
-      },
-    })
-    member = beta.h
-    beta.h.agent.handleEvent({ type: 'despawned', time: Date.now(), reason: 'not needed' })
-    await waitFor('the leader sees it is out', () => alpha.store.members().find((m) => m.name === 'Beta')!.doing.state === 'offline')
-    const given = await lineCalls(alpha.h, 'work', 'assign_job', { to: 'Beta', codename: 'Nightfall', text: 'Dig a cellar', say: '' })
-    assert.match(given.content, /It is not in the game/)
-    await sleep(80)
-    assert.equal(requestWith(beta.h.llm, 'Dig a cellar'), undefined)
-    await lineCalls(alpha.h, 'work', 'summon', { name: 'beta', say: '' })
-    await waitFor('it came in and got the job', () => requestWith(beta.h.llm, 'Dig a cellar') !== undefined)
-    await lineCalls(alpha.h, 'work', 'summon', { name: 'Beta', leave: true, say: '' })
+    const { alpha, beta } = squadOf(t, { squadBody: { set: async (online) => void calls.push(online) } })
+    const called = await lineCalls(alpha.h, 'talk', 'summon', { name: 'beta', say: 'Beta, to me.' }, 'Alpha, bring Beta in')
+    assert.match(called.content, /^Beta is called and should be in the game within a few seconds.* Said in public chat\.$/)
+    await waitFor('it came in', () => calls.length === 1)
+    await lineCalls(alpha.h, 'talk', 'summon', { name: 'Beta', leave: true, say: '' }, 'Alpha, send Beta home')
     await waitFor('it left', () => calls.length === 2)
     assert.deepEqual(calls, [true, false])
     assert.equal(beta.store.called(), undefined)
-    assert.equal(alpha.store.job(1)!.state, 'open')
-  })
-
-  it('one that went offline by itself comes back for a job; a job taken back before it was seen leaves no trace', async (t) => {
-    let away = true
-    let back = 0
-    let member: AgentHarness | undefined
-    const { alpha, beta } = squadOf(t, {
-      squadBody: {
-        away: () => away,
-        comeBack: async () => {
-          back++
-          away = false
-          member!.agent.handleEvent({ type: 'spawned', time: Date.now() })
-        },
-        set: async () => {},
-      },
-    })
-    member = beta.h
-    beta.h.agent.handleEvent({ type: 'despawned', time: Date.now(), reason: 'idle' })
-    alpha.store.assign('Beta', 'Nightfall', 'Chop wood', 'work', Date.now())
-    await waitFor('it came back for the job', () => requestWith(beta.h.llm, 'Chop wood') !== undefined)
-    assert.equal(back, 1)
-    beta.h.agent.handleEvent({ type: 'despawned', time: Date.now(), reason: 'sent out' })
-    const { id } = alpha.store.assign('Beta', 'Dawn', 'Never mind', 'work', Date.now())
-    alpha.store.cancel(id, '', false, 'work', Date.now())
-    assert.deepEqual(beta.store.waiting(), [])
+    assert.deepEqual(alpha.h.game.said, ['Beta, to me.'])
+    const stranger = await lineCalls(alpha.h, 'talk', 'summon', { name: 'Delta', say: 'Delta, come.' }, 'Alpha, bring Delta in')
+    assert.equal(stranger.isError, true)
+    assert.deepEqual(alpha.h.game.said, ['Beta, to me.'])
   })
 
   it('a member whose brain is down cannot be summoned', (t) => {
@@ -187,81 +133,48 @@ describe('a squad: coming into the game', () => {
   })
 })
 
-describe('a squad: what the players hear', () => {
-  it('the line is said in public chat by the bot that acts, and the order itself is not', async (t) => {
-    const { alpha, beta } = squadOf(t)
-    beta.h.llm.enqueue(reply('', [{ id: 'r', name: 'report_job', input: { job: 1, state: 'done', text: 'chest at 10,64,10', say: 'It is done, Lady Alpha. Nightfall is yours to read.' } }]), reply(''))
-    const given = await lineCalls(alpha.h, 'work', 'assign_job', { to: 'Beta', codename: 'Nightfall', text: 'Make 64 iron plates at 5,64,5', say: 'Beta, Nightfall begins. The rest is in the dossier.' })
-    assert.match(given.content, /^Job #1 "Nightfall" given to Beta\..* Said in public chat\.$/)
-    await waitFor('the job is done', () => alpha.store.job(1)!.state === 'done')
-    await Promise.all([alpha.h.agent.whenIdle(), beta.h.agent.whenIdle()])
-    assert.deepEqual(alpha.h.game.callsOf('bot.chat').map((c) => [c.bot, c.message]), [['Alpha', 'Beta, Nightfall begins. The rest is in the dossier.']])
-    assert.deepEqual(beta.h.game.callsOf('bot.chat').map((c) => c.message), ['It is done, Lady Alpha. Nightfall is yours to read.'])
-  })
-
-  it('an order that cannot be said still counts, and a refused one is not said', async (t) => {
-    const { alpha } = squadOf(t)
-    alpha.h.game.handlers['bot.chat'] = () => {
-      throw new Error('the body is away')
-    }
-    const given = await lineCalls(alpha.h, 'work', 'assign_job', { to: 'Beta', codename: 'Nightfall', text: 'Dig', say: 'Beta, dig.' })
-    assert.equal(given.isError, false)
-    assert.match(given.content, /^Job #1 "Nightfall" given.*The line was not said in chat: the body is away\.$/)
-    alpha.h.game.handlers['bot.chat'] = () => ({})
-    const said = alpha.h.game.callsOf('bot.chat').length
-    const refused = await lineCalls(alpha.h, 'work', 'assign_job', { to: 'Nobody', codename: 'Nightfall', text: 'Dig', say: 'Nobody, dig.' })
-    assert.equal(refused.isError, true)
-    assert.equal(alpha.h.game.callsOf('bot.chat').length, said)
-  })
-
-  it("the squad's own chatter does not pile up in a member's conversation; another bot's does, as background", async (t) => {
-    const { beta } = squadOf(t)
-    const says = (player: string, message: string) => beta.h.agent.handleEvent({ type: 'chat', time: Date.now(), player, message, isBot: true })
-    says('Alpha', 'Beta, see Nightfall')
-    says('Stranger', 'hello all')
-    beta.h.agent.handleEvent(chat('Steve', 'Beta hi'))
-    await beta.h.agent.whenIdle()
-    const seen = beta.h.talk.lastUserText(0)
-    assert.equal(seen.includes('Nightfall'), false)
-    assert.ok(seen.includes('hello all'))
-    assert.ok(beta.h.chatLog.recent({ limit: 10 }).lines.some((l) => l.text.includes('Nightfall')))
-  })
-})
-
 describe('a squad: what each sees', () => {
-  it('the leader sees members and jobs in its state, a member its own jobs and what others claimed', async (t) => {
+  it('each sees the others and what they are doing in its state, and hears what they say in public chat', async (t) => {
     const { alpha, beta } = squadOf(t)
-    alpha.store.claim('lathe 9,64,9', {}, Date.now())
-    beta.h.agent.handleEvent(told('look'))
-    await beta.h.agent.whenIdle()
-    const seen = beta.h.llm.lastUserText(0)
-    assert.match(seen, /Jobs from your leader: none open/)
-    assert.match(seen, /lathe 9,64,9 \(Alpha\)/)
     beta.store.beat('Beta', { state: 'task', detail: 'dig' }, Date.now())
     alpha.h.agent.handleEvent(told('look'))
     await alpha.h.agent.whenIdle()
-    assert.match(alpha.h.llm.lastUserText(0), /Your squad:\n- Beta: .*no open job/)
+    assert.match(alpha.h.llm.lastUserText(0), /Your squad:\n- Beta: its body is on a task \(dig\)/)
     assert.match(alpha.h.llm.requests[0]!.system ?? '', /^# Your squad$/m)
+    beta.h.agent.handleEvent({ type: 'chat', time: Date.now(), player: 'Alpha', message: 'I have the lathe at 9,64,9 until dusk', isBot: true })
+    await beta.h.agent.whenIdle()
+    assert.equal(beta.h.talk.requests.length, 0)
+    beta.h.agent.handleEvent(chat('Steve', 'Beta hi'))
+    await beta.h.agent.whenIdle()
+    const seen = beta.h.talk.lastUserText(0)
+    assert.match(seen, /Your squad:\n- Alpha, the leader: /)
+    assert.ok(seen.includes('I have the lathe at 9,64,9 until dusk'))
   })
 
-  it('each line has the tools of its role; a bot in no squad has none and its prompt says nothing of it', async (t) => {
+  it('the talk line whispers to squad-mates and the leader summons; a bot in no squad has neither and its prompt says nothing of it', async (t) => {
     const { alpha, beta } = squadOf(t)
-    const extra = async (h: AgentHarness, line: 'talk' | 'work'): Promise<string[]> => {
+    const tools = async (h: AgentHarness, line: 'talk' | 'work') => {
       h.agent.handleEvent(line === 'talk' ? chat('Steve', `${h.settings.botName} hi`) : told('hi'))
       await h.agent.whenIdle()
-      const own = new Set(LINE_TOOLS[line].map((x) => x.name))
-      return (line === 'talk' ? h.talk : h.llm).requests[0]!.tools!.map((x) => x.name).filter((n) => !own.has(n))
+      return (line === 'talk' ? h.talk : h.llm).requests[0]!.tools!
     }
-    const lead = ['summon', 'assign_job', 'job_message', 'cancel_job', 'squad_status', 'claim']
-    assert.deepEqual(await extra(alpha.h, 'talk'), lead)
-    assert.deepEqual(await extra(alpha.h, 'work'), lead)
-    assert.deepEqual(await extra(beta.h, 'talk'), ['squad_status'])
-    assert.deepEqual(await extra(beta.h, 'work'), ['report_job', 'squad_status', 'claim'])
+    const extra = async (h: AgentHarness, line: 'talk' | 'work'): Promise<string[]> => {
+      const own = new Set(LINE_TOOLS[line].map((x) => x.name))
+      return (await tools(h, line)).map((x) => x.name).filter((n) => !own.has(n))
+    }
+    const whisper = (list: Awaited<ReturnType<typeof tools>>) => list.filter((x) => x.name === 'whisper').map((x) => x.description.includes('bot of your squad'))
+    assert.deepEqual(whisper(await tools(alpha.h, 'talk')), [true])
+    assert.deepEqual(await extra(alpha.h, 'talk'), ['summon'])
+    assert.deepEqual(await extra(alpha.h, 'work'), [])
+    assert.deepEqual(whisper(await tools(beta.h, 'talk')), [true])
+    assert.deepEqual(await extra(beta.h, 'talk'), [])
+    assert.deepEqual(await extra(beta.h, 'work'), [])
     const solo = makeAgent()
     t.onTestFinished(async () => {
       await solo.agent.stop()
       solo.cleanup()
     })
+    assert.deepEqual(whisper(await tools(solo, 'talk')), [false])
     assert.deepEqual(await extra(solo, 'work'), [])
     assert.equal((solo.llm.requests[0]!.system ?? '').includes('squad'), false)
   })
@@ -281,63 +194,37 @@ describe('the shared file', () => {
     return { dir: tmp.dir, alpha, beta, gamma }
   }
 
-  it('refuses a second leader while the first one runs, a stranger, and a report on a job that is not yours', (t) => {
-    const { dir, alpha, gamma } = stores(t)
+  it('refuses a second leader while the first one runs, and to summon a stranger', (t) => {
+    const { dir, alpha } = stores(t)
     const second = new SquadStore(dir, { id: 'Zeta', name: 'Zeta', role: 'leader' })
     t.onTestFinished(() => second.close())
     assert.throws(() => second.join(2000), SquadRefused)
+    assert.throws(() => alpha.summon('Delta', true, 2000), /members: Beta, Gamma/)
     second.join(1000 + SQUAD_GONE_MS)
-    assert.throws(() => alpha.assign('Delta', 'Nightfall', 'x', 'work', 2000), /members: Beta, Gamma/)
-    const job = alpha.assign('Beta', 'Nightfall', 'x', 'work', 2000)
-    assert.throws(() => gamma.report(job.id, 'done', 'x', 2000), /Beta's, not yours/)
-    assert.throws(() => alpha.assign('Gamma', 'nightfall', 'y', 'work', 2000), /already called "Nightfall"/)
-    alpha.cancel(job.id, '', false, 'work', 3000)
-    assert.throws(() => alpha.tell(job.id, 'x', 'work', 3000), /already canceled/)
   })
 
-  it('one holder per claim, whatever the case; the leader can release it', (t) => {
-    const { alpha, beta, gamma } = stores(t)
-    beta.claim('Lathe 1,2,3', { note: 'rods' }, 1)
-    assert.throws(() => gamma.claim('lathe 1,2,3', {}, 2), /claimed by Beta \(rods\)/)
-    assert.throws(() => gamma.release('lathe 1,2,3'), SquadRefused)
-    alpha.release('lathe 1,2,3')
-    assert.equal(gamma.claim('lathe 1,2,3', {}, 3).by, 'Gamma')
+  it("a squad-mate's whispers stop waking after many in an hour, and wake again when the hour has passed", (t) => {
+    const { beta } = stores(t)
+    let now = 1000
+    const squad = new Squad({ store: beta, botName: () => 'Beta', doing: () => ({ state: 'idle' }), body: { set: async () => {} }, log: () => {}, now: () => now })
+    assert.deepEqual([squad.mate('alpha'), squad.mate('Beta'), squad.mate('Steve')], ['Alpha', undefined, undefined])
+    for (let i = 1; i <= MATE_WAKES_PER_HOUR; i++) assert.equal(squad.wakes('Alpha'), true, `whisper ${i}`)
+    assert.equal(squad.wakes('alpha'), false)
+    assert.equal(squad.wakes('Gamma'), true)
+    now += 3_600_000
+    assert.equal(squad.wakes('Alpha'), true)
   })
 
-  it('stops waking after many questions and answers in an hour, but a result still wakes', (t) => {
-    const { alpha, beta } = stores(t)
-    const { id } = alpha.assign('Beta', 'Nightfall', 'x', 'work', 1000)
-    for (let i = 0; i < JOB_WAKES_PER_HOUR / 2; i++) {
-      assert.equal(beta.report(id, 'question', '?', 2000).wake, true)
-      assert.equal(alpha.tell(id, '!', 'work', 2000).wake, true)
-    }
-    assert.equal(beta.report(id, 'question', '?', 3000).wake, false)
-    assert.equal(beta.report(id, 'done', 'ok', 3000).wake, true)
-  })
-
-  it('a renamed bot keeps its jobs, messages and claims', (t) => {
-    const { alpha, beta } = stores(t)
-    const { id } = alpha.assign('Beta', 'Nightfall', 'x', 'work', 1000)
-    beta.claim('a', {}, 1000)
-    beta.beat('Epsilon', { state: 'idle' }, 2000)
-    assert.equal(alpha.job(id)!.to, 'Epsilon')
-    assert.equal(beta.waiting().length, 1)
-    assert.equal(alpha.claims()[0]!.by, 'Epsilon')
-    assert.deepEqual(alpha.members().map((m) => m.name), ['Alpha', 'Epsilon', 'Gamma'])
-  })
-
-  it('a bot renamed while its brain was down comes back as the same bot; a name in use is refused', (t) => {
+  it('a renamed bot is still the same bot; a name in use is refused', (t) => {
     const { dir, alpha, beta } = stores(t)
-    const { id } = alpha.assign('Beta', 'Nightfall', 'x', 'work', 1000)
-    beta.leave()
-    const back = new SquadStore(dir, { id: 'Beta', name: 'Epsilon', role: 'member' })
-    t.onTestFinished(() => back.close())
-    back.join(2000)
-    assert.equal(back.openJobs()[0]?.id, id)
-    assert.deepEqual(back.waiting().map((m) => m.text), ['x'])
+    beta.beat('Epsilon', { state: 'idle' }, 2000)
     assert.deepEqual(alpha.members().map((m) => m.name), ['Alpha', 'Epsilon', 'Gamma'])
-    assert.throws(() => back.beat('gamma', { state: 'idle' }, 3000), /already called gamma/)
-    assert.equal(alpha.job(id)!.to, 'Epsilon')
+    beta.leave()
+    const back = new SquadStore(dir, { id: 'Beta', name: 'Zeta', role: 'member' })
+    t.onTestFinished(() => back.close())
+    back.join(3000)
+    assert.deepEqual(alpha.members().map((m) => m.name), ['Alpha', 'Gamma', 'Zeta'])
+    assert.throws(() => back.beat('gamma', { state: 'idle' }, 4000), /already called gamma/)
   })
 
   it('a base method recorded by one brain is there for another, and neither overwrites the other', (t) => {

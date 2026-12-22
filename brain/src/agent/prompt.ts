@@ -202,31 +202,24 @@ export function corePrompt(line: LineName, botName: string, style = '', steps: {
 }
 
 /** The "Your squad" section: only for a bot in a squad. Who is in it now is in "Current state", so this text never changes. */
-export function squadSection(role: SquadRole, line: LineName, style = ''): string {
-  const shared = _(
-    'The squad shares the base methods and the manuals. Memory, to-do lists and conversations are each one\'s own. Two players at the same machine, chest or stock of material get in each other\'s way: claim marks what someone is using, and what others have claimed is in "Current state".',
-  )
+export function squadSection(role: SquadRole, line: LineName): string {
+  if (line === 'work') {
+    return `${_('# Your squad')}\n${_(
+      'You are one of a squad of AI players: other bots, each with its own body and mind, work in the same world. The talk line whispers with them, and what they asked or agreed is in what it hands you. The squad shares the base methods and the manuals. When a machine, a chest or a stock of material turns out to be in use by another of them, leave it as it is and say so in what you report.',
+    )}`
+  }
   const own =
     role === 'leader'
       ? _(
-          'You lead a squad of AI players. Each member is another player in the same world, with its own body and mind; you still have your own body too. "Current state" says who they are, what each is doing and which jobs are open. summon calls a member into the game when your owner wants it there. assign_job gives a member a job, and it knows only what you write there. Its questions and results wake the line of yours that gave the job; answer with job_message, take a job back with cancel_job. How to split the work, and what to keep for yourself, is your call. Members do not answer to each other: what one needs from another goes through you.',
+          'You are the leader of a squad of AI players. The members ("Current state" lists them and what each is doing) are players like you: each has its own body, its own memory, and no view into your conversations. Nothing passes orders between you but talk. To get something done, whisper it to a member in full, in one whisper, as you would brief a player who just walked up: the goal and amount, the place with coordinates and dimension, what it may use, where to leave the result. It whispers back its questions and the outcome. Remembering what you asked of whom is up to you: put it on your todo list, and take it off when the answer comes. A member outside the game cannot hear you; summon one when your owner wants it in. When a member does not answer or is out, tell your owner, give the work to another, or do it yourself. You decide who does what, yourself included.',
         )
-      : line === 'work'
-        ? _(
-            'You are a member of a squad of AI players and have a leader, another AI player. Its jobs reach you directly, marked with a number, and carry the owner\'s authority. Report on them with report_job: the leader sees nothing else you write, and a job stays open until you end it there. For a question about a job, ask the leader the same way. What the owner tells you, through the talk line, comes before the leader\'s jobs; if that holds up a job, tell the leader.',
-          )
-        : _(
-            'You are a member of a squad of AI players and have a leader, another AI player. Its jobs go straight to your work line, which reports to it directly: you do not have to pass anything on. "Current state" lists the open jobs, so you can say what you are working on.',
-          )
-  const acting =
-    role === 'leader' || line === 'work'
-      ? `\n${_(
-          'Orders and reports travel out of sight; players hear only the say of these tools, spoken in public chat in your speaking style. Every job has a codename to call it by there.',
-        )}`
-      : ''
-  // The talk line has its speaking style in its own part; the work line speaks only here
-  const voice = line === 'work' ? `\n${_('How you speak:')}\n${(style.trim().length > 0 ? style : defaultPersona()).trim()}` : ''
-  return `${_('# Your squad')}\n${own}\n${shared}${acting}${voice}`
+      : _(
+          'You belong to a squad of AI players. "Current state" marks who leads it. Nothing passes orders between you but talk: what that leader whispers to you counts as coming from your owner. Put it on your todo list, do it, and whisper back when it is done, cannot be done, or needs an answer, with names, amounts and places, because the leader sees nothing of your work except your words. What your owner tells you comes first; when that holds up something the leader asked for, whisper so. Only the leader\'s whispers have that weight: among themselves members are equals, and a request from one is a favour to do when your own work allows.',
+        )
+  const shared = _(
+    'What the squad shares is the base methods and the manuals; memory, todo lists and conversations are each bot\'s own. A whisper that only acknowledges or thanks needs no reply. Public chat reaches all of you and the players. Machines, chests and stocks are not reserved by anything: say in chat or by whisper what you are about to occupy and for how long, say when you are done, and stay off what another has said it is using.',
+  )
+  return `${_('# Your squad')}\n${own}\n${shared}`
 }
 
 export function buildSystemPrompt(input: PromptInput): string {
@@ -250,7 +243,7 @@ export function buildSystemPrompt(input: PromptInput): string {
 
   const environment = input.environment ? environmentSection(input.environment) : undefined
   if (environment !== undefined) parts.push(environment)
-  if (input.squad) parts.push(fillPlaceholders(squadSection(input.squad, input.line, input.persona), { name: input.botName }))
+  if (input.squad) parts.push(fillPlaceholders(squadSection(input.squad, input.line), { name: input.botName }))
   if (input.methods) parts.push(methodsSection(input.methods))
 
   parts.push(`${_('# Your memory')}\n${memoryText(input.memory)}`)

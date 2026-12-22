@@ -826,7 +826,8 @@ export class Agent {
       this.endedSeen = saved.endedSeen.slice(-ENDED_SEEN_MAX)
       // Lines regenerates to-do reminders from the list and the body as they are at this start; outdated entries are
       // not replayed.
-      const queue = saved.queue.filter((ev) => ev.type !== 'todo')
+      // A brain from before the squad's bots whispered may have left a "squad" event: there is no such thing any more
+      const queue = saved.queue.filter((ev) => ev.type !== 'todo' && (ev as { type: string }).type !== 'squad')
       if (queue.length > 0) {
         this.pending = [
           { type: 'notice', time: this.now(), wake: true, text: t(RESTART_NOTE) },
@@ -961,7 +962,7 @@ export class Agent {
 
     // Someone spoke (talk line), or the talk line handed something over (work line): either way someone has stepped
     // in
-    if (isHumanInput(ev) || ev.type === 'told' || ev.type === 'squad') {
+    if (isHumanInput(ev) || ev.type === 'told') {
       this.failureStreak = 0
       if (ev.type === 'chat') {
         this.lastExchange.set(ev.player.toLowerCase(), now)

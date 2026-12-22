@@ -4,23 +4,14 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "1 open job"
-msgstr "1 件任务进行中"
-
 msgid "An order for {{name}}"
 msgstr "给 {{name}} 的指令"
 
 msgid "Could not stop {{names}}; the others stopped"
 msgstr "没能停下 {{names}}，其余的停下了"
 
-msgid "Ended lately"
-msgstr "最近结束的"
-
 msgid "Everyone stopped"
 msgstr "全都停下了"
-
-msgid "Has a question"
-msgstr "有事要问"
 
 msgid "Its brain is not running"
 msgstr "大脑没在运行"
@@ -28,14 +19,8 @@ msgstr "大脑没在运行"
 msgid "Leader"
 msgstr "队长"
 
-msgid "No open jobs"
-msgstr "没有进行中的任务"
-
 msgid "No squad to show"
 msgstr "没有小队可看"
-
-msgid "None. {{name}} gives out jobs when you ask for something the others can do."
-msgstr "没有。你要的事别人能做时，{{name}} 会分派任务。"
 
 msgid "Not in the game"
 msgstr "不在游戏里"
@@ -45,12 +30,6 @@ msgstr "在做一个任务"
 
 msgid "Only the panel of a bot that leads a squad shows it."
 msgstr "只有队长的面板显示小队。"
-
-msgid "Open jobs"
-msgstr "进行中的任务"
-
-msgid "Progress"
-msgstr "进展"
 
 msgid "Running a routine"
 msgstr "在跑例程"
@@ -76,32 +55,5 @@ msgstr "告诉 {{name}} 要做什么，由它分派"
 msgid "The squad"
 msgstr "小队成员"
 
-msgid "Trouble"
-msgstr "故障"
-
-msgid "Waiting for {{name}} to answer"
-msgstr "在等 {{name}} 回答"
-
-msgid "Why it failed"
-msgstr "没做成的原因"
-
-msgid "just now"
-msgstr "刚刚"
-
-msgid "{{doing}} · {{job}}"
-msgstr "{{doing}} · {{job}}"
-
-msgid "{{m}} min ago"
-msgstr "{{m}} 分钟前"
-
 msgid "{{name}} stopped"
 msgstr "{{name}} 停下了"
-
-msgid "{{name}}: {{note}}"
-msgstr "{{name}}：{{note}}"
-
-msgid "{{n}} open jobs"
-msgstr "{{n}} 件任务进行中"
-
-msgid "{{time}} ago"
-msgstr "{{time}}前"

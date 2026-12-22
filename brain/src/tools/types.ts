@@ -116,13 +116,8 @@ export type LineName = 'talk' | 'work'
  */
 export interface SquadAccess {
   summon(name: string, come: boolean): string
-  assign(to: string, codename: string, text: string): string
-  tell(job: number, text: string): string
-  cancel(job: number, reason: string, stop: boolean): string
-  report(job: number, kind: 'progress' | 'question' | 'done' | 'failed', text: string): string
-  status(job?: number): string
-  claim(what: string, opts: { job?: number; note?: string }): string
-  release(what: string): string
+  /** Another bot of the squad by that name, spelled as it is; undefined: there is none. */
+  mate(name: string): string | undefined
 }
 
 /**

@@ -118,8 +118,7 @@ msgstr ""
 #: panel/src/views/now/game.tsx:69
 #: panel/src/views/settings/game.tsx:86
 #: panel/src/views/settings/models.tsx:43
-#: panel/src/views/squad/page.tsx:41
-#: panel/src/views/squad/page.tsx:179
+#: panel/src/views/squad/page.tsx:123
 msgid ", "
 msgstr ""
 
@@ -228,10 +227,6 @@ msgstr ""
 
 #: panel/src/views/knowledge/feedback.tsx:277
 msgid "1 older entry is not listed; the export has everything."
-msgstr ""
-
-#: panel/src/shell/roster.tsx:72
-msgid "1 open job"
 msgstr ""
 
 #: panel/src/views/knowledge/guide.tsx:148
@@ -388,7 +383,7 @@ msgstr ""
 msgid "AI player · panel"
 msgstr ""
 
-#: panel/src/lib/squad.ts:104
+#: panel/src/lib/squad.ts:76
 #: panel/src/lib/status.ts:52
 msgid "API outage"
 msgstr ""
@@ -509,7 +504,7 @@ msgid "Already handled"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/squad/page.tsx:143
+#: panel/src/views/squad/page.tsx:87
 msgid "An order for {{name}}"
 msgstr ""
 
@@ -722,7 +717,7 @@ msgstr ""
 
 #: panel/src/shell/side.tsx:101
 #: panel/src/views/now/game.tsx:375
-#: panel/src/views/squad/page.tsx:67
+#: panel/src/views/squad/page.tsx:59
 msgid "Bring online"
 msgstr ""
 
@@ -733,7 +728,7 @@ msgstr ""
 #: panel/src/shell/side.tsx:100
 #: panel/src/views/now/game.tsx:374
 #: panel/src/views/settings/player.tsx:143
-#: panel/src/views/squad/page.tsx:64
+#: panel/src/views/squad/page.tsx:56
 msgid "Brought it online"
 msgstr ""
 
@@ -816,7 +811,6 @@ msgstr ""
 #: panel/src/shell/side.tsx:307
 #: panel/src/shell/side.tsx:346
 #: panel/src/views/now/work.tsx:364
-#: panel/src/views/squad/page.tsx:85
 msgid "Canceled"
 msgstr ""
 
@@ -1214,7 +1208,7 @@ msgid "Could not record it: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{names}}
-#: panel/src/views/squad/page.tsx:179
+#: panel/src/views/squad/page.tsx:123
 msgid "Could not stop {{names}}; the others stopped"
 msgstr ""
 
@@ -1427,7 +1421,6 @@ msgid "Do not remove the covers on the sides"
 msgstr ""
 
 #: panel/src/lib/game.ts:19
-#: panel/src/views/squad/page.tsx:83
 msgid "Done"
 msgstr ""
 
@@ -1571,10 +1564,6 @@ msgstr ""
 msgid "End"
 msgstr ""
 
-#: panel/src/views/squad/page.tsx:220
-msgid "Ended lately"
-msgstr ""
-
 #: panel/src/views/knowledge/guide.tsx:484
 msgid "English"
 msgstr ""
@@ -1608,7 +1597,7 @@ msgstr ""
 msgid "Every step is also on the Chat page (marked \"Helper {{id}}\")."
 msgstr ""
 
-#: panel/src/views/squad/page.tsx:180
+#: panel/src/views/squad/page.tsx:124
 msgid "Everyone stopped"
 msgstr ""
 
@@ -1680,7 +1669,6 @@ msgid "Facing"
 msgstr ""
 
 #: panel/src/lib/game.ts:19
-#: panel/src/views/squad/page.tsx:84
 msgid "Failed"
 msgstr ""
 
@@ -2106,11 +2094,6 @@ msgstr ""
 msgid "Handled"
 msgstr ""
 
-#: panel/src/shell/roster.tsx:33
-#: panel/src/shell/roster.tsx:53
-msgid "Has a question"
-msgstr ""
-
 #: panel/src/lib/game.ts:39
 msgid "Haul items"
 msgstr ""
@@ -2269,7 +2252,7 @@ msgstr ""
 msgid "Identity and who it listens to"
 msgstr ""
 
-#: panel/src/lib/squad.ts:99
+#: panel/src/lib/squad.ts:71
 #: panel/src/lib/status.ts:89
 #: panel/src/shell/bar.tsx:43
 #: panel/src/views/now/work.tsx:144
@@ -2331,7 +2314,6 @@ msgid "In this turn"
 msgstr ""
 
 #: panel/src/views/settings/models.tsx:161
-#: panel/src/views/squad/page.tsx:207
 msgid "In use"
 msgstr ""
 
@@ -2577,7 +2559,7 @@ msgstr ""
 msgid "Items are in item/s and fluids in mB/s (1 GT L = 1 mB). Average power use is not the supply capacity whole machines need to run; for steam, running power and machine type conditions, see the machines' full parameters. The different upstream views of external flows must not be added together."
 msgstr ""
 
-#: panel/src/lib/squad.ts:109
+#: panel/src/lib/squad.ts:81
 msgid "Its brain is not running"
 msgstr ""
 
@@ -2662,8 +2644,8 @@ msgstr ""
 msgid "Layer {{layer}} of {{layers}} (counting from the bottom; y={{y}} in the schematic). North is up, south down, west left, east right."
 msgstr ""
 
-#: panel/src/shell/roster.tsx:20
-#: panel/src/views/squad/page.tsx:35
+#: panel/src/shell/roster.tsx:18
+#: panel/src/views/squad/page.tsx:30
 msgid "Leader"
 msgstr ""
 
@@ -3138,11 +3120,6 @@ msgstr ""
 msgid "No name yet"
 msgstr ""
 
-#: panel/src/shell/roster.tsx:72
-#: panel/src/views/squad/page.tsx:41
-msgid "No open jobs"
-msgstr ""
-
 #: panel/src/views/knowledge/production.tsx:421
 msgid "No production analyses yet"
 msgstr ""
@@ -3173,7 +3150,7 @@ msgstr ""
 msgid "No schematics yet"
 msgstr ""
 
-#: panel/src/views/squad/page.tsx:162
+#: panel/src/views/squad/page.tsx:106
 msgid "No squad to show"
 msgstr ""
 
@@ -3234,11 +3211,6 @@ msgstr ""
 msgid "None yet."
 msgstr ""
 
-#. Keep the placeholders: {{name}}
-#: panel/src/views/squad/page.tsx:196
-msgid "None. {{name}} gives out jobs when you ask for something the others can do."
-msgstr ""
-
 #: panel/src/lib/game.ts:55
 msgid "North"
 msgstr ""
@@ -3297,7 +3269,7 @@ msgstr ""
 msgid "Not handled yet"
 msgstr ""
 
-#: panel/src/lib/squad.ts:103
+#: panel/src/lib/squad.ts:75
 msgid "Not in the game"
 msgstr ""
 
@@ -3478,7 +3450,7 @@ msgstr ""
 msgid "On"
 msgstr ""
 
-#: panel/src/lib/squad.ts:101
+#: panel/src/lib/squad.ts:73
 msgid "On a task"
 msgstr ""
 
@@ -3537,7 +3509,7 @@ msgstr ""
 msgid "Only makes steel plates"
 msgstr ""
 
-#: panel/src/views/squad/page.tsx:162
+#: panel/src/views/squad/page.tsx:106
 msgid "Only the panel of a bot that leads a squad shows it."
 msgstr ""
 
@@ -3558,10 +3530,6 @@ msgstr ""
 #. Keep the placeholders: {{title}}
 #: panel/src/components/items.tsx:582
 msgid "Open interface: {{title}}"
-msgstr ""
-
-#: panel/src/views/squad/page.tsx:194
-msgid "Open jobs"
 msgstr ""
 
 #: panel/src/views/now/game.tsx:381
@@ -3781,10 +3749,6 @@ msgstr ""
 msgid "Program ({{n}} lines)"
 msgstr ""
 
-#: panel/src/views/squad/page.tsx:76
-msgid "Progress"
-msgstr ""
-
 #: panel/src/views/chat/items.tsx:85
 msgid "Public chat"
 msgstr ""
@@ -3808,7 +3772,6 @@ msgid "Published as the schematic {{name}}"
 msgstr ""
 
 #: panel/src/views/now/work.tsx:35
-#: panel/src/views/squad/page.tsx:77
 msgid "Question"
 msgstr ""
 
@@ -4028,7 +3991,6 @@ msgstr ""
 #: panel/src/views/chat/tools.tsx:72
 #: panel/src/views/chat/tools.tsx:226
 #: panel/src/views/now/work.tsx:523
-#: panel/src/views/squad/page.tsx:78
 msgid "Result"
 msgstr ""
 
@@ -4106,7 +4068,7 @@ msgstr ""
 msgid "Running"
 msgstr ""
 
-#: panel/src/lib/squad.ts:102
+#: panel/src/lib/squad.ts:74
 msgid "Running a routine"
 msgstr ""
 
@@ -4302,7 +4264,7 @@ msgstr ""
 
 #: panel/src/views/chat/page.tsx:229
 #: panel/src/views/now/activity.tsx:181
-#: panel/src/views/squad/page.tsx:149
+#: panel/src/views/squad/page.tsx:93
 msgid "Send"
 msgstr ""
 
@@ -4315,7 +4277,7 @@ msgid "Sent to the talk line by the work line"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/squad/page.tsx:135
+#: panel/src/views/squad/page.tsx:79
 msgid "Sent to {{name}}"
 msgstr ""
 
@@ -4466,11 +4428,11 @@ msgstr ""
 msgid "Spring"
 msgstr ""
 
-#: panel/src/shell/roster.tsx:71
+#: panel/src/shell/roster.tsx:61
 #: panel/src/shell/route.ts:14
-#: panel/src/views/squad/page.tsx:161
-#: panel/src/views/squad/page.tsx:168
-#: panel/src/views/squad/page.tsx:170
+#: panel/src/views/squad/page.tsx:105
+#: panel/src/views/squad/page.tsx:112
+#: panel/src/views/squad/page.tsx:114
 msgid "Squad"
 msgstr ""
 
@@ -4519,7 +4481,7 @@ msgid "Still working, left a note"
 msgstr ""
 
 #: panel/src/views/now/helpers.tsx:214
-#: panel/src/views/squad/page.tsx:53
+#: panel/src/views/squad/page.tsx:45
 msgid "Stop"
 msgstr ""
 
@@ -4527,7 +4489,7 @@ msgstr ""
 msgid "Stop all"
 msgstr ""
 
-#: panel/src/views/squad/page.tsx:184
+#: panel/src/views/squad/page.tsx:128
 msgid "Stop everyone"
 msgstr ""
 
@@ -4535,7 +4497,7 @@ msgstr ""
 msgid "Stop everything"
 msgstr ""
 
-#: panel/src/views/squad/page.tsx:174
+#: panel/src/views/squad/page.tsx:118
 msgid "Stop everything every bot of the squad is doing"
 msgstr ""
 
@@ -4659,13 +4621,13 @@ msgid "Take items"
 msgstr ""
 
 #: panel/src/shell/side.tsx:97
-#: panel/src/views/squad/page.tsx:67
+#: panel/src/views/squad/page.tsx:59
 msgid "Take offline"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
 #: panel/src/shell/side.tsx:93
-#: panel/src/views/squad/page.tsx:60
+#: panel/src/views/squad/page.tsx:52
 msgid "Take {{name}} offline? The task it is doing will be interrupted."
 msgstr ""
 
@@ -4741,7 +4703,7 @@ msgid "Task progress has not moved for {{duration}}; it may be stuck. {{phase}}"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/squad/page.tsx:144
+#: panel/src/views/squad/page.tsx:88
 msgid "Tell {{name}} what you want done; it hands out the work"
 msgstr ""
 
@@ -4947,8 +4909,8 @@ msgid "The old one (#{{ref}}) can no longer be found: {{recipe}}. Use the curren
 msgstr ""
 
 #: panel/src/lib/data.ts:380
-#: panel/src/views/squad/page.tsx:49
-#: panel/src/views/squad/page.tsx:176
+#: panel/src/views/squad/page.tsx:41
+#: panel/src/views/squad/page.tsx:120
 msgid "The owner clicked \"Stop everything\" on the panel"
 msgstr ""
 
@@ -5038,7 +5000,7 @@ msgstr ""
 msgid "The situation at the time (attached by the brain automatically)"
 msgstr ""
 
-#: panel/src/shell/roster.tsx:69
+#: panel/src/shell/roster.tsx:59
 msgid "The squad"
 msgstr ""
 
@@ -5131,7 +5093,7 @@ msgstr ""
 msgid "Thinking about step {{n}}"
 msgstr ""
 
-#: panel/src/lib/squad.ts:100
+#: panel/src/lib/squad.ts:72
 #: panel/src/lib/status.ts:58
 #: panel/src/views/chat/items.tsx:41
 msgid "Thinking now"
@@ -5347,7 +5309,7 @@ msgstr ""
 
 #: panel/src/shell/side.tsx:94
 #: panel/src/views/settings/player.tsx:146
-#: panel/src/views/squad/page.tsx:64
+#: panel/src/views/squad/page.tsx:56
 msgid "Took it offline"
 msgstr ""
 
@@ -5399,10 +5361,6 @@ msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:73
 msgid "Triple plate"
-msgstr ""
-
-#: panel/src/views/squad/page.tsx:80
-msgid "Trouble"
 msgstr ""
 
 #: panel/src/views/chat/page.tsx:135
@@ -5638,11 +5596,6 @@ msgstr ""
 
 #: panel/src/lib/status.ts:78
 msgid "Waiting for the routine to finish"
-msgstr ""
-
-#. Keep the placeholders: {{name}}
-#: panel/src/views/squad/page.tsx:107
-msgid "Waiting for {{name}} to answer"
 msgstr ""
 
 #: panel/src/views/now/work.tsx:331
@@ -5957,10 +5910,6 @@ msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:837
 msgid "Why"
-msgstr ""
-
-#: panel/src/views/squad/page.tsx:79
-msgid "Why it failed"
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:847
@@ -6308,10 +6257,6 @@ msgstr ""
 msgid "it"
 msgstr ""
 
-#: panel/src/views/squad/page.tsx:94
-msgid "just now"
-msgstr ""
-
 #: panel/src/views/settings/player.tsx:196
 msgid "minutes (decimals allowed)"
 msgstr ""
@@ -6577,11 +6522,6 @@ msgstr ""
 msgid "{{doing}} · for"
 msgstr ""
 
-#. Keep the placeholders: {{doing}} {{job}}
-#: panel/src/shell/roster.tsx:23
-msgid "{{doing}} · {{job}}"
-msgstr ""
-
 #. Keep the placeholders: {{earlier}} {{next}}
 #: panel/src/shell/side.tsx:485
 #: panel/src/views/now/work.tsx:449
@@ -6837,11 +6777,6 @@ msgstr ""
 msgid "{{ms}} ms"
 msgstr ""
 
-#. Keep the placeholders: {{m}}
-#: panel/src/views/squad/page.tsx:94
-msgid "{{m}} min ago"
-msgstr ""
-
 #. Keep the placeholders: {{m}} {{s}}
 #: panel/src/lib/format.ts:51
 #: panel/src/lib/format.ts:59
@@ -6869,7 +6804,7 @@ msgid "{{name}} is not online"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: panel/src/views/squad/page.tsx:50
+#: panel/src/views/squad/page.tsx:42
 msgid "{{name}} stopped"
 msgstr ""
 
@@ -6916,11 +6851,6 @@ msgstr ""
 #. Keep the placeholders: {{name}}
 #: panel/src/lib/logmodel.ts:1274
 msgid "{{name}}: 1 call"
-msgstr ""
-
-#. Keep the placeholders: {{name}} {{note}}
-#: panel/src/views/squad/page.tsx:212
-msgid "{{name}}: {{note}}"
 msgstr ""
 
 #. Keep the placeholders: {{n}} {{name}}
@@ -7059,11 +6989,6 @@ msgstr ""
 #. Keep the placeholders: {{n}}
 #: panel/src/views/now/game.tsx:100
 msgid "{{n}} online"
-msgstr ""
-
-#. Keep the placeholders: {{n}}
-#: panel/src/shell/roster.tsx:72
-msgid "{{n}} open jobs"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
@@ -7293,11 +7218,6 @@ msgstr ""
 #. Keep the placeholders: {{count}} {{from}} {{text}} {{to}}
 #: panel/src/views/settings/records.tsx:33
 msgid "{{text}}; the {{count}} earlier turns (between turns {{from}}–{{to}}) are in a handoff note"
-msgstr ""
-
-#. Keep the placeholders: {{time}}
-#: panel/src/views/squad/page.tsx:94
-msgid "{{time}} ago"
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{kind}} {{time}}

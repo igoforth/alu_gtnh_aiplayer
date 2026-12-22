@@ -147,7 +147,7 @@ async function main(): Promise<void> {
   const config = new ConfigStore(dataDir, overridesFromEnv(process.env))
   useBotLanguage(() => config.get().bot.language)
   const log = new ActivityLog(dataDir)
-  // A bot in a squad shares a folder with the others: the jobs and claims, the base's methods and the owner's manuals
+  // A bot in a squad shares a folder with the others: who is in it, the base's methods and the owner's manuals
   const squadSettings = config.squad()
   const sharedDir = squadSettings ? path.resolve(BRAIN_ROOT, squadSettings.dir) : dataDir
   const squad = squadSettings ? new SquadStore(sharedDir, { id: squadId(dataDir), name: config.get().bot.name, role: squadSettings.role }) : undefined
@@ -372,8 +372,6 @@ async function main(): Promise<void> {
     todo,
     ...(squad ? { squad } : {}),
     squadBody: {
-      away: () => config.get().bot.awayIdle,
-      comeBack: () => presence?.comeBack(_('The squad has something for it')) ?? Promise.resolve(),
       set: async (online) => {
         const { bot } = config.get()
         const status = await bridge.botStatus(bot.name).catch((e: unknown) => {

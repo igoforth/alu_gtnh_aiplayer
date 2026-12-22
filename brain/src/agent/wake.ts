@@ -65,7 +65,6 @@ export interface WakeDecision {
     | 'worker'
     | 'todo'
     | 'helper'
-    | 'squad'
     | 'player_join'
     | 'not_owner'
     | 'not_addressed'
@@ -124,6 +123,7 @@ export function decideWake(ev: AgentEvent, policy: WakePolicy, state: WakeState)
     case 'whisper': {
       // A whisper from another bot (or from itself) doesn't wake it: two bots whispering to each other would go back
       // and forth without end
+      if (ev.mate) return state.botOnline === false ? no('bot_offline') : ev.wake ? yes('whisper') : no('background')
       if (ev.isBot === true || ev.from.toLowerCase() === policy.botName.toLowerCase()) return no('other_bot')
       if (!isOwner(ev.from, policy.owners)) return no('not_owner')
       if (state.botOnline === false) return no('bot_offline')
@@ -165,8 +165,6 @@ export function decideWake(ev: AgentEvent, policy: WakePolicy, state: WakeState)
     case 'todo':
       return yes('todo')
     // From another bot of the squad: what needs an answer or a decision wakes the line it is for (store/squad.ts decides)
-    case 'squad':
-      return ev.wake ? yes('squad') : no('background')
     // A helper the talk line sent off has finished: the talk line has to decide whether to say or record what it
     // handed back
     case 'helper':

@@ -1,29 +1,24 @@
 'use client'
 
 // The Squad page: all of the bots at once, whichever one is shown.
-//   Each bot: what it is doing, its open jobs, bringing it into the game or taking it out, stopping it.
-//   The jobs the leader gave out, the latest word on each; what is claimed; what ended lately.
-//   A line to the leader: that is who gives the others their work.
+//   Each bot: what it is doing, bringing it into the game or taking it out, stopping it.
+//   A line to the leader: that is who tells the others what to do.
 
 import { useState } from 'react'
 import { PlayerHead } from '@/components/sprites'
 import { ActButton, Badge, Empty } from '@/components/ui'
-import { N_, useTranslation } from '@/i18n'
+import { useTranslation } from '@/i18n'
 import { act, api } from '@/lib/api'
 import { botHref } from '@/lib/bot'
-import { useClock } from '@/lib/clock'
-import { serverNow } from '@/lib/data'
-import { duration } from '@/lib/format'
-import { type SquadBot, type SquadJob, type SquadView, addressOf, doingOf, isBusy, jobsOf, refreshSquad, skinOf, useSquad } from '@/lib/squad'
+import { type SquadBot, addressOf, doingOf, isBusy, refreshSquad, skinOf, useSquad } from '@/lib/squad'
 import { toast } from '@/lib/toast'
 import type { PageProps } from '../types'
 
 const stop = (bot: SquadBot, reason: string) => api('POST', '/work/stop', { reason }, addressOf(bot))
 
-function BotCard({ bot, squad }: { bot: SquadBot; squad: SquadView }) {
+function BotCard({ bot }: { bot: SquadBot }) {
   const { _ } = useTranslation()
   const doing = doingOf(bot)
-  const jobs = jobsOf(squad, bot)
   const outside = bot.doing.state === 'offline'
   return (
     <section className={`card squad-bot ${bot.role}`} aria-label={bot.name}>
@@ -37,9 +32,6 @@ function BotCard({ bot, squad }: { bot: SquadBot; squad: SquadView }) {
           <span className={`state ${doing.tone}`} title={doing.hint}>
             {doing.text}
           </span>
-          {bot.role === 'member' ? (
-            <p className="muted squad-bot-jobs">{jobs.length === 0 ? _('No open jobs') : jobs.map((j) => j.codename).join(_(', '))}</p>
-          ) : null}
         </div>
       </div>
       <div className="row">
@@ -68,54 +60,6 @@ function BotCard({ bot, squad }: { bot: SquadBot; squad: SquadView }) {
         </ActButton>
       </div>
     </section>
-  )
-}
-
-/** What the member's last word on a job is. */
-const WORDS: Record<string, string> = {
-  progress: N_('Progress'),
-  question: N_('Question'),
-  done: N_('Result'),
-  failed: N_('Why it failed'),
-  trouble: N_('Trouble'),
-}
-const ENDINGS: Record<string, { tone: string; text: string }> = {
-  done: { tone: 'ok', text: N_('Done') },
-  failed: { tone: 'bad', text: N_('Failed') },
-  canceled: { tone: '', text: N_('Canceled') },
-}
-
-const MINUTE_MS = 60_000
-/** How long ago, to the minute. */
-function Ago({ at, className }: { at: number; className: string }) {
-  const { _ } = useTranslation()
-  useClock()
-  const minutes = Math.floor(Math.max(0, serverNow() - at) / MINUTE_MS)
-  const text = minutes < 1 ? _('just now') : minutes < 60 ? _('{{m}} min ago', { m: minutes }) : _('{{time}} ago', { time: duration(minutes * MINUTE_MS) })
-  return <span className={className}>{text}</span>
-}
-
-function JobRow({ job, leader }: { job: SquadJob; leader: string }) {
-  const { _, t } = useTranslation()
-  const ending = ENDINGS[job.state]
-  return (
-    <li className="squad-job">
-      <details>
-        <summary>
-          <span className="squad-job-name">{job.codename}</span>
-          <span className="muted">{job.to}</span>
-          {job.waiting ? <Badge tone="warn" text={_('Waiting for {{name}} to answer', { name: leader })} /> : null}
-          {ending ? <Badge tone={ending.tone} text={t(ending.text)} /> : null}
-          <Ago at={job.endedAt ?? job.at} className="muted squad-job-when" />
-        </summary>
-        <p className="squad-job-text">{job.text}</p>
-      </details>
-      {job.last ? (
-        <p className={`squad-job-last${job.last.kind === 'question' && job.waiting ? ' warn' : ''}`}>
-          <span className="label">{t(WORDS[job.last.kind] ?? job.last.kind)}</span> {job.last.text}
-        </p>
-      ) : null}
-    </li>
   )
 }
 
@@ -186,45 +130,10 @@ export function SquadPage(_props: PageProps) {
       </div>
       <div className="squad-bots">
         {squad.members.map((bot) => (
-          <BotCard key={bot.id} bot={bot} squad={squad} />
+          <BotCard key={bot.id} bot={bot} />
         ))}
       </div>
       <TellLeader leader={leader} />
-      <section className="card">
-        <h2>{_('Open jobs')}</h2>
-        {squad.jobs.length === 0 ? (
-          <p className="muted">{_('None. {{name}} gives out jobs when you ask for something the others can do.', { name: leader.name })}</p>
-        ) : (
-          <ul className="squad-jobs">
-            {squad.jobs.map((j) => (
-              <JobRow key={j.id} job={j} leader={leader.name} />
-            ))}
-          </ul>
-        )}
-      </section>
-      {squad.claims.length > 0 ? (
-        <section className="card">
-          <h2>{_('In use')}</h2>
-          <ul className="squad-jobs">
-            {squad.claims.map((c) => (
-              <li key={c.what} className="squad-claim">
-                <span className="squad-job-name">{c.what}</span>
-                <span className="muted">{c.note ? _('{{name}}: {{note}}', { name: c.by, note: c.note }) : c.by}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {squad.ended.length > 0 ? (
-        <section className="card">
-          <h2>{_('Ended lately')}</h2>
-          <ul className="squad-jobs">
-            {squad.ended.map((j) => (
-              <JobRow key={j.id} job={j} leader={leader.name} />
-            ))}
-          </ul>
-        </section>
-      ) : null}
     </section>
   )
 }

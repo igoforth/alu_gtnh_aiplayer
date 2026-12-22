@@ -24,8 +24,7 @@
 //   them, the way the real body does).
 //
 //   --squad         the bot leads a squad: Beta and Gamma are two more real brains (panels on the brain's port + 1 and
-//   + 2, data in squad/ in the data directory) with a few jobs between them. With --shape fake, /api/squad says each is
-//   busy with something else.
+//   + 2, data in squad/ in the data directory). With --shape fake, /api/squad says each is busy with something else.
 //
 // Only ports reserved for mock services are used (see ports.ts): body 25610, model 25611, the brain's panel 28772,
 // proxy 28771.
@@ -1284,7 +1283,7 @@ b.save('tricolor')`
   }
 }
 
-/** The squad's shared file: who is in it, and jobs that are open, waiting for an answer and ended. */
+/** The squad's shared file: who is in it. */
 async function seedSquad(): Promise<void> {
   const { SquadStore } = await import('../src/store/squad.ts')
   const join = (name: string, dir: string, role: 'leader' | 'member') => {
@@ -1297,19 +1296,6 @@ async function seedSquad(): Promise<void> {
   }
   const leader = join(BOT, DATA_DIR, 'leader')
   const [beta, gamma] = MEMBERS.map((name) => join(name, path.join(SQUAD_DIR, name), 'member'))
-  if (leader.openJobs().length === 0 && leader.endedJobs(1).length === 0) {
-    const now = Date.now()
-    const min = 60_000
-    const plates = leader.assign('Beta', 'Silver Tide', 'Press 64 steel plates in the bending machine and leave them in the chest by the door.', 'work', now - 190 * min)
-    beta!.report(plates.id, 'done', '64 steel plates are in the chest at (-519, 69, 40).', now - 150 * min)
-    const wood = leader.assign('Gamma', 'Hollow Oak', 'Bring back 128 oak logs from the forest north of the base.', 'talk', now - 140 * min)
-    gamma!.report(wood.id, 'failed', 'The forest is gone: only 31 logs were left. They are in the wood chest.', now - 95 * min)
-    const quarry = leader.assign('Beta', 'Midnight Quarry', 'Clear the ground south of the base down to y=69, 32 by 32, and put the stone into the drawer wall. Leave the two torches at the corners standing.', 'work', now - 42 * min)
-    beta!.report(quarry.id, 'progress', 'About two thirds done; the drawers for cobblestone are nearly full.', now - 6 * min)
-    const nether = leader.assign('Gamma', 'Ember Gate', 'Fetch 256 nether bricks from the fortress and come back through the same portal.', 'talk', now - 25 * min)
-    gamma!.report(nether.id, 'question', 'A blaze spawner is in the way. Break it, or go around?', now - 2 * min)
-    beta!.claim('South drawer wall', { job: quarry.id, note: 'storing stone' }, now - 40 * min)
-  }
   for (const store of [leader, beta!, gamma!]) {
     store.leave()
     store.close()

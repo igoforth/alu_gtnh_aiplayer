@@ -184,16 +184,11 @@ describe("the leader's panel for the whole squad", () => {
     assert.equal((await ask('GET', '/bots/id-Alpha/api/overview')).status, 404)
   })
 
-  it('GET /api/squad: everyone, their jobs and claims; a member and a bot on its own have none to show', async (t) => {
-    const { alpha, beta, ask } = await pair(t)
-    const job = alpha.squad.assign('Beta', 'Nightfall', 'Make 64 plates', 'talk', Date.now())
-    beta.squad.report(job.id, 'question', 'Which furnace?', Date.now())
-    beta.squad.claim('furnace 2', { job: job.id }, Date.now())
+  it('GET /api/squad: everyone and what each is doing; a member and a bot on its own have none to show', async (t) => {
+    const { ask } = await pair(t)
     const { squad } = (await ask('GET', '/api/squad')).json
+    assert.deepEqual(Object.keys(squad), ['members'])
     assert.deepEqual(squad.members.map((m: { id: string; role: string; running: boolean }) => [m.id, m.role, m.running]), [['id-Alpha', 'leader', true], ['id-Beta', 'member', true]])
-    assert.equal(squad.jobs[0].codename, 'Nightfall')
-    assert.equal(squad.jobs[0].waiting, true)
-    assert.equal(squad.claims[0].what, 'furnace 2')
     assert.deepEqual((await ask('GET', '/bots/id-Beta/api/squad')).json, { squad: null })
   })
 

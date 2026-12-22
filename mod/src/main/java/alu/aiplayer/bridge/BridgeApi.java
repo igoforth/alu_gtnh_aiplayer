@@ -358,6 +358,18 @@ public final class BridgeApi {
             o.add("output", a);
             return o;
         });
+        bridge.register("bot.tell", p -> {
+            Bot b = bots.requireOnline(J.reqStr(p, "bot"));
+            Bot to = bots.find(J.reqStr(p, "to"));
+            if (to == null || to == b) throw RpcException.notFound("no other bot is named " + J.reqStr(p, "to"));
+            if (!to.online()) throw RpcException.offline(to.name + " is not in the game");
+            List<String> out = b.tell(to, J.reqStr(p, "message"));
+            JsonArray a = new JsonArray();
+            for (String line : out) a.add(J.prim(line));
+            JsonObject o = new JsonObject();
+            o.add("output", a);
+            return o;
+        });
         bridge.register("bot.look", p -> {
             Bot b = bots.requireOnline(J.reqStr(p, "bot"));
             Motion.face(b.player(), J.reqCoord(p, "x") + 0.5, J.reqHeight(p, "y") + 0.5, J.reqCoord(p, "z") + 0.5);

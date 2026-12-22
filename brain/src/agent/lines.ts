@@ -54,7 +54,7 @@ import { describeRoutine } from './routine.ts'
 import type { RoutineLimits } from './routine.ts'
 import type { RunLogStore } from './run-log.ts'
 import { Squad } from './squad.ts'
-import type { SquadBody, SquadEvent } from './squad.ts'
+import type { SquadBody } from './squad.ts'
 import { errorText, firstLine } from '../util.ts'
 
 /** The model a line uses. */
@@ -126,7 +126,7 @@ export interface LinesDeps {
   squad?: SquadStore
   squadPollMs?: number
   /** How the body comes into the game and leaves it, for a bot in a squad. */
-  squadBody?: Omit<SquadBody, 'online'>
+  squadBody?: SquadBody
   versions?(): { brain: string; mod?: string }
   reminders: ReminderAccess & { list(): PendingReminder[] }
   watchers?: WatcherAccess & { listActive?(line: LineName): ActiveWatcherSummary[] }
@@ -218,7 +218,6 @@ export function lineOf(ev: AgentEvent): LineName | 'both' {
     case 'reminder':
       return ev.line ?? 'talk'
     case 'watcher':
-    case 'squad':
       return ev.line
     case 'chat':
     case 'whisper':
@@ -261,7 +260,7 @@ function shown(text: string, max: number): string {
   return text.length > max ? _('{{start}}… ({{length}} characters in all; this is only the start)', { start: text.slice(0, max), length: text.length }) : text
 }
 
-/** Who stopped the work line: the talk line, the owner on the panel, or the leader of the squad. */
+/** Who stopped the work line: the talk line, or the owner on the panel. */
 type Halter = Extract<AgentEvent, { type: 'halted' }>['by']
 
 export class Lines {
@@ -295,8 +294,6 @@ export class Lines {
   private closed = false
   /** This bot's place in its squad. */
   private readonly squad: Squad | undefined
-  /** The work line's latest order came from the squad's leader, not from the talk line: the talk line is not woken for what it leaves. */
-  private squadWork = false
   // ── People joining ──
   /** Whom the talk line was woken for on joining, and the time of that join (lower-case names; in memory only). */
   private joinWoke = new Map<string, number>()
@@ -317,23 +314,22 @@ export class Lines {
         store: deps.squad,
         botName: () => deps.settings('work').botName,
         doing: () => this.doing(),
-        deliver: (ev) => this.fromSquad(ev),
         body: {
-          online: () => this.shared.online,
-          away: () => deps.squadBody?.away() ?? false,
-          comeBack: async () => deps.squadBody?.comeBack(),
           set: async (online) => deps.squadBody?.set(online),
         },
-        stopBody: async (reason) => void (await this.stopWork(reason, 'squad')),
         log: (text, detail) => deps.log.add({ kind: 'info', text, ...(detail !== undefined && detail !== text ? { detail } : {}) }),
         now: () => this.now(),
         ...(deps.squadPollMs !== undefined ? { pollMs: deps.squadPollMs } : {}),
       })
-      this.squadWork = this.squad.hasOpenJobs()
     }
     const squad = this.squad
-    const tools = (line: LineName) => (squad ? [...LINE_TOOLS[line], ...squadTools(squad.store.role, line)] : LINE_TOOLS[line])
-    const squadLink = (line: LineName) => (squad ? { squad: { role: squad.store.role, access: squad.access(line), stateText: () => squad.stateText() } } : {})
+    // A squad's whisper stands in for the line's own
+    const tools = (line: LineName) => {
+      if (!squad) return LINE_TOOLS[line]
+      const own = squadTools(squad.store.role, line)
+      return [...LINE_TOOLS[line].filter((t) => !own.some((o) => o.name === t.name)), ...own]
+    }
+    const squadLink = () => (squad ? { squad: { role: squad.store.role, access: squad.access(), stateText: () => squad.stateText() } } : {})
     const caches = { questProgress: new QuestProgressCache(deps.bridge, () => this.now()), surroundings: new SurroundingsCache(() => this.now()) }
     const common = {
       shared: this.shared,
@@ -411,7 +407,7 @@ export class Lines {
       tools: tools('work'),
       history: deps.histories.work,
       links: {
-        ...squadLink('work'),
+        ...squadLink(),
         toTalk: (kind, text, at, waiting) => this.toTalk(kind, text, at, waiting), outside: () => this.outside(), ended: (turn) => this.workEnded(turn.triggers),
         todoCurrent: (ev) => ev === this.todoWake && !this.closed && !this.todoHalted && !this.links.waiting && this.talk.idle(),
       },
@@ -425,7 +421,7 @@ export class Lines {
       tools: tools('talk'),
       history: deps.histories.talk,
       links: {
-        ...squadLink('talk'),
+        ...squadLink(),
         tell: (text, said, saidBefore, at) => this.tell(text, said, saidBefore, at),
         workerStatus: (detail) => this.workerStatus(detail),
         stopWork: async (reason, said, at) => this.stopText(await this.stopWork(reason, 'talk', said, at)),
@@ -498,12 +494,8 @@ export class Lines {
     // prevents idle loops
     const fromBot = (ev.type === 'chat' || ev.type === 'whisper') && ev.isBot === true
     if (!fromBot && (ev.type === 'chat' || ev.type === 'whisper' || ev.type === 'panel_command' || ev.type === 'reminder' || ev.type === 'task_ended' || ev.type === 'death')) this.outside()
-    // What the squad's bots say to each other is acted out for the players; the orders themselves come as "squad" events.
-    // It stays in the chat log and the activity log, and out of this bot's conversation
-    if (ev.type === 'chat' && ev.isBot && this.squad?.store.members().some((m) => m.name.toLowerCase() === ev.player.toLowerCase())) {
-      this.deps.log.add({ kind: 'chat', who: ev.player, text: ev.message, time: ev.time })
-      return
-    }
+    // A whisper from a bot of the squad is heard as a player's is, and may wake the talk line: only so often an hour
+    if (ev.type === 'whisper' && ev.isBot === true && ev.mate === undefined && this.squad?.mate(ev.from) !== undefined) ev = { ...ev, mate: true, wake: this.squad.wakes(ev.from) }
     const to = lineOf(ev)
     // Just came online: whatever was added to the list while offline was looked at once and put aside (waking it
     // while offline is no use), so look again now
@@ -674,7 +666,7 @@ export class Lines {
   }
 
   private hasToDo(): boolean {
-    return this.todoOpen().length > 0 || (this.squad?.toDo().length ?? 0) > 0
+    return this.todoOpen().length > 0
   }
 
   // ── The squad ──
@@ -691,13 +683,6 @@ export class Lines {
     return { state: peek.state.turn ? 'thinking' : 'idle' }
   }
 
-  /** A message from another bot of the squad, for the line it is meant for. A new job, a result: something from outside. */
-  private fromSquad(ev: SquadEvent): void {
-    if (ev.kind !== 'question' && ev.kind !== 'told' && ev.kind !== 'progress') this.outside()
-    if (this.squad?.store.role === 'member') this.squadWork = true
-    this[ev.line].handleEvent(ev)
-  }
-
   /**
    * The work line finished a turn: if that was for something else (not just the to-do reminder), it counts as
    * "something else came up", and a halt is lifted too. A little later it is checked whether to wake it.
@@ -705,8 +690,7 @@ export class Lines {
   private workEnded(triggers: readonly AgentEvent[]): void {
     const nudge = triggers.find((ev) => ev.type === 'todo')
     const openIds = new Set(this.todoOpen().map((i) => i.id))
-    const openJobs = new Set(this.squad?.toDo().map((j) => j.id))
-    if (nudge && triggers.every((ev) => ev.type === 'todo') && this.workStopped() && nudge.open.every((i) => openIds.has(i.id)) && (nudge.jobs ?? []).every((j) => openJobs.has(j.id))) {
+    if (nudge && triggers.every((ev) => ev.type === 'todo') && this.workStopped() && nudge.open.every((i) => openIds.has(i.id))) {
       this.todoStalls++
       if (this.todoStalls === 2) this.deps.log.add({ agent: 'work', kind: 'info', text: _('The todo list has had the same open items for two turns in a row, with no task running. Reminders will slow down while it keeps working on them.') })
     } else this.todoStalls = 0
@@ -732,7 +716,7 @@ export class Lines {
    * retry intervals, and still calls again after reaching the last one.
    */
   private armTodo(stalls = 0): void {
-    if ((!this.deps.todo && !this.squad) || this.closed) return
+    if (!this.deps.todo || this.closed) return
     this.clearTodoTimer()
     const checkId = this.todoCheckId
     if (!this.hasToDo()) {
@@ -800,8 +784,7 @@ export class Lines {
     // A normal wrap-up resets the timer according to the turn's progress; if the turn exits early (for example given
     // up because the context is too long), one low-frequency recheck remains.
     this.armTodo(Infinity)
-    const jobs = this.squad?.toDo() ?? []
-    this.todoWake = { type: 'todo', time: this.now(), open, ...(jobs.length > 0 ? { jobs } : {}) }
+    this.todoWake = { type: 'todo', time: this.now(), open }
     this.work.handleEvent(this.todoWake)
   }
 
@@ -846,7 +829,6 @@ export class Lines {
    * verbatim.
    */
   private tell(text: string, said: SaidEvent[], saidBefore: boolean, at: TurnAt): string {
-    this.squadWork = false
     const now = this.now()
     const ev: AgentEvent = { type: 'told', time: now, text, said, ...(saidBefore ? { saidBefore: true } : {}) }
     const spinning = this.spinning('talk')
@@ -945,9 +927,7 @@ export class Lines {
       ].filter((part) => part !== undefined),
     )
     const stopLine =
-      by === 'squad'
-        ? _('Squad leader → work line: stop; {{what}}.', { what })
-        : reason
+      reason
       ? by === 'panel'
         ? _('Panel → work line: stop ({{reason}}); {{what}}.', { reason: firstLine(reason, 80), what })
         : _('Talk line → work line: stop ({{reason}}); {{what}}.', { reason: firstLine(reason, 80), what })
@@ -955,11 +935,11 @@ export class Lines {
         ? _('Panel → work line: stop; {{what}}.', { what })
         : _('Talk line → work line: stop; {{what}}.', { what })
     this.deps.log.add({
-      kind: by === 'squad' ? 'info' : 'relay',
+      kind: 'relay',
       ...(by === 'talk' ? { agent: 'talk', ...at } : {}),
       text: stopLine,
       detail: describeEvent(note),
-      ...(by === 'squad' ? {} : { relay: { type: 'stop', from: by, to: 'work', quotes: said.length } }),
+      relay: { type: 'stop', from: by, to: 'work', quotes: said.length },
       ...(error !== undefined ? { isError: true } : {}),
     })
     return result
@@ -997,10 +977,7 @@ export class Lines {
     const progress = kind === 'progress'
     // Ordinary reports, like words left midway, are background only: they wait for no reply, and waking the talk line
     // for one would only get "OK, carry on"
-    // What it leaves after a job of the squad's leader went to the leader with report_job: no one is waiting for it here
-    const leftForSquad = kind === 'result' && this.squadWork
-    const quiet = progress || kind === 'report' || leftForSquad
-    if (kind === 'trouble') this.squad?.trouble(text)
+    const quiet = progress || kind === 'report'
     // Trouble is reported by the program on its behalf (rate-limited anyway), and background-only messages wake
     // nobody: neither counts as back-and-forth between the two lines
     const spinning = kind !== 'trouble' && !quiet && this.spinning('work')
@@ -1014,7 +991,7 @@ export class Lines {
       ...(kind === 'trouble' ? { isError: true } : {}),
     })
     this.saveLinks({ ...this.links, ...(kind === 'question' ? { waiting: { text, since: now } } : {}), lastReport: { type: kind, text, time: now } })
-    this.talk.handleEvent({ type: 'worker', time: now, kind, text, ...(progress && waiting !== undefined ? { waiting } : {}) }, spinning || leftForSquad ? { background: true } : {})
+    this.talk.handleEvent({ type: 'worker', time: now, kind, text, ...(progress && waiting !== undefined ? { waiting } : {}) }, spinning ? { background: true } : {})
     if (spinning) return `Sent, but it does not wake the talk line. ${SPINNING}`
     if (kind === 'report') return 'Sent. It does not wake the talk line: it reads this the next time it is woken (someone speaks to it, you ask a question, you stop and leave a note). When you need an answer, send a question.'
     return kind === 'question'

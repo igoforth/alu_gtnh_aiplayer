@@ -1,6 +1,5 @@
-// The squad this panel's bot leads (GET /api/squad): who is in it, what each is doing, the jobs between them and what is
-// claimed. Asked every two seconds, whichever bot is shown. A bot that leads no squad answers null once, and is not asked
-// again; its panel shows nothing about squads.
+// The squad this panel's bot leads (GET /api/squad): who is in it and what each is doing. Asked every two seconds, whichever bot
+// is shown. A bot that leads no squad answers null once, and is not asked again; its panel shows nothing about squads.
 
 import { N_, _, t } from '@/i18n'
 import { api } from './api'
@@ -18,33 +17,8 @@ export interface SquadBot {
   doing: { state: 'idle' | 'thinking' | 'task' | 'routine' | 'offline' | 'stuck'; detail?: string }
 }
 
-export interface SquadJob {
-  id: number
-  codename: string
-  /** The name of the member it was given to. */
-  to: string
-  text: string
-  state: 'open' | 'done' | 'failed' | 'canceled'
-  at: number
-  last?: { kind: 'progress' | 'question' | 'done' | 'failed' | 'trouble' | string; text: string; at: number }
-  /** The member asked the leader something and has no answer yet. */
-  waiting: boolean
-  endedAt?: number
-}
-
-export interface SquadClaim {
-  what: string
-  by: string
-  job?: number
-  note?: string
-  at: number
-}
-
 export interface SquadView {
   members: SquadBot[]
-  jobs: SquadJob[]
-  ended: SquadJob[]
-  claims: SquadClaim[]
 }
 
 /** The squad; null until the first answer, and for a bot that leads none. */
@@ -92,8 +66,6 @@ export const isShown = (bot: SquadBot): boolean => addressOf(bot) === shownBot()
 
 /** A bot's skin picture. Without a version in the address: the browser asks each time the page loads. */
 export const skinOf = (bot: SquadBot): string => apiUrl('/bot/skin.png', addressOf(bot))
-
-export const jobsOf = (squad: SquadView, bot: SquadBot): SquadJob[] => squad.jobs.filter((j) => j.to.toLowerCase() === bot.name.toLowerCase())
 
 const DOING: Record<SquadBot['doing']['state'], { tone: string; text: string }> = {
   idle: { tone: 'ok', text: N_('Idle') },
