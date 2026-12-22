@@ -116,6 +116,10 @@ export interface BotSkin {
 export const SKIN_VALUE_MAX_CHARS = 16_000
 export const SKIN_SIGNATURE_MAX_CHARS = 2000
 
+/** The same limits the body puts on a squad member's job and speaking style (squad.start). */
+export const JOB_MAX_CHARS = 600
+export const STYLE_MAX_CHARS = 2000
+
 export interface BotConfig {
   name: string
   /** The skin it wears in the game; null for the default one. */
@@ -128,6 +132,8 @@ export interface BotConfig {
    * field name dates from before the split into two lines.
    */
   systemPrompt: string
+  /** What it mainly does in its squad, in a sentence or two; empty for none. Its prompt shows it to a member of a squad. */
+  job: string
   wake: WakeConfig
   limits: LimitsConfig
   /**
@@ -218,10 +224,12 @@ export interface BrainConfig {
    * string means the default packdata.
    */
   packdataDir: string
-  squad: SquadConfig
 }
 
-/** The squad this bot is in: the folder its brains share (relative to brain/; empty: in no squad) and its role. Read at start-up. */
+/**
+ * The squad this bot is in: the folder its brains share (relative to brain/) and its role. Whoever starts the brain
+ * says so in its environment (AIPLAYER_SQUAD_DIR, AIPLAYER_SQUAD_ROLE); it is not a setting.
+ */
 export interface SquadConfig {
   dir: string
   role: SquadRole
@@ -298,6 +306,7 @@ export function defaultConfig(): BrainConfig {
       aliases: [],
       owners: [],
       systemPrompt: '',
+      job: '',
       wake: { ...DEFAULT_WAKE },
       limits: { ...DEFAULT_LIMITS },
       wantOnline: false,
@@ -314,7 +323,6 @@ export function defaultConfig(): BrainConfig {
     helperProviderId: '',
     helperModelId: '',
     packdataDir: '',
-    squad: { dir: '', role: 'member' },
   }
 }
 
@@ -586,6 +594,7 @@ export function normalizeConfig(raw: unknown): BrainConfig {
       aliases: strList(bot.aliases),
       owners: strList(bot.owners),
       systemPrompt: str(bot.systemPrompt, '').slice(0, 20_000),
+      job: str(bot.job, '').trim().slice(0, JOB_MAX_CHARS),
       wake: {
         mode: wake.mode === 'all' ? 'all' : 'mention',
         conversationWindowSec: int(wake.conversationWindowSec, DEFAULT_WAKE.conversationWindowSec, 0, 3600),
@@ -625,13 +634,7 @@ export function normalizeConfig(raw: unknown): BrainConfig {
     helperProviderId: helperProvider && helperModel ? helperProvider.id : '',
     helperModelId: helperProvider && helperModel ? helperModel.id : '',
     packdataDir: str(raw.packdataDir, '').trim().slice(0, 1000),
-    squad: squadConfig(raw.squad),
   }
-}
-
-function squadConfig(raw: unknown): SquadConfig {
-  if (!isRecord(raw)) return { dir: '', role: 'member' }
-  return { dir: str(raw.dir, '').trim().slice(0, 1000), role: raw.role === 'leader' ? 'leader' : 'member' }
 }
 
 /** Overrides from environment variables, which take precedence over the config file and aren't written back to it. */
@@ -662,7 +665,7 @@ export function overridesFromEnv(env: NodeJS.ProcessEnv): ConfigOverrides {
   if (env.AIPLAYER_BRIDGE_TOKEN) out.bridgeToken = env.AIPLAYER_BRIDGE_TOKEN
   if (env.AIPLAYER_BRIDGE_TOKEN_FILE) out.bridgeTokenFile = env.AIPLAYER_BRIDGE_TOKEN_FILE
   if (env.AIPLAYER_PACKDATA) out.packdataDir = env.AIPLAYER_PACKDATA
-  if (env.AIPLAYER_SQUAD_DIR) out.squad = { dir: env.AIPLAYER_SQUAD_DIR, role: env.AIPLAYER_SQUAD_ROLE === 'leader' ? 'leader' : 'member' }
+  if (env.AIPLAYER_SQUAD_DIR?.trim()) out.squad = { dir: env.AIPLAYER_SQUAD_DIR.trim(), role: env.AIPLAYER_SQUAD_ROLE === 'leader' ? 'leader' : 'member' }
   return out
 }
 
@@ -846,8 +849,7 @@ export class ConfigStore {
 
   /** The squad this bot is in; undefined when it is in none. */
   squad(): SquadConfig | undefined {
-    const squad = this.overrides.squad ?? this.config.squad
-    return squad.dir ? squad : undefined
+    return this.overrides.squad
   }
 
   /** The connection parameters the bridge actually uses (environment variables take precedence). */
