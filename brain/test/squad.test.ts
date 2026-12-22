@@ -219,7 +219,7 @@ describe('a squad the game server runs: summon and roster', () => {
   it('roster lists every member the game server keeps, running or not, and how many run of the most allowed', async (t) => {
     const { alpha, kept, summon } = managedSquad(t)
     await summon({ name: 'Gamma' })
-    kept.add('Delta', { state: 'failed', error: 'ended 5 times within a minute of starting', skin: 'Notch' })
+    kept.add('Delta', { state: 'failed', error: 'ended 5 times within a minute of starting', job: 'Mines ores.', skin: 'Notch' })
     kept.add('Eta', { state: 'running', botOnline: false })
     const listed = await lineCalls(alpha.h, 'talk', 'roster', {}, 'Alpha, who is there')
     assert.deepEqual(listed, {
@@ -227,7 +227,7 @@ describe('a squad the game server runs: summon and roster', () => {
         '2 of at most 6 members are running.',
         '- Beta: stopped, last started 3 hours ago. Job: Smelts what the others mine.',
         '- Gamma: running, in the game.',
-        '- Delta: failed (ended 5 times within a minute of starting): its brain kept ending and the game server gave up; a start tries again. Skin: Notch',
+        '- Delta: failed (ended 5 times within a minute of starting): its brain kept ending and the game server gave up; a start tries again. Job: Mines ores. Skin: Notch',
         '- Eta: running, its body is not in the game.',
       ].join('\n'),
       isError: false,
