@@ -10,10 +10,10 @@ Both sides must ignore fields and events they do not recognize.
 
 - TCP, the mod listens, default `127.0.0.1:25590` (`bridgePort` in the mod config `config/aiplayer/aiplayer.json`; the test instance uses 25591).
 - Each message is one line of UTF-8 JSON terminated by `\n`. Maximum line size is 4 MiB.
-- At most 8 clients may be connected at once (the brain, debug scripts). Events are broadcast to all authenticated clients.
+- At most 12 clients may be connected at once (the brains, debug scripts). Events are broadcast to all authenticated clients.
 - `hello` must complete within 5 seconds of connecting; before that, only one line of at most 4 KiB may be sent.
 - A client that sends faster than the server can process is throttled (at most 64 pending requests per connection); requests are never dropped.
-- Token: generated on the mod's first start and written to `config/aiplayer/bridge-token.txt` (readable by the owner only).
+- Token: generated on the mod's first start and written to `config/aiplayer/bridge-token.txt` (readable by the owner only). A brain process the mod starts itself gets a random token of its own instead, which exists only in memory; see "Roles" below.
 
 ## Message shape
 
@@ -39,7 +39,7 @@ The first request after connecting must be `hello`; otherwise the mod returns `u
 
 ```jsonc
 {"id":1,"method":"hello","params":{"token":"…","client":"brain/0.1.0","lastSeq":120,"serverEpoch":"k3j9…"}}
-→ {"protocol":2,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131}
+→ {"protocol":2,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131,"role":"tool","managed":false}
 ```
 
 - `serverEpoch`: randomly generated on each server start. `seq` increments from 1 within an epoch; the `seq` in the response is the number of the last event already sent.
@@ -49,6 +49,20 @@ The first request after connecting must be `hello`; otherwise the mod returns `u
   - Not sent (a brand-new client): no replay.
 - `protocol` is now 2. From 2 on, an ME network's counts cover only the network's own storage: chests, drawers and barrels faced by a storage bus, and other networks read through an interface, are places of their own (see `own` and `readBy` in `world.stock` and `world.containers`). A new brain on an old body: there is no `own`, so everything a terminal lists counts as the network's, which can double-count as before. An old brain on a new body: terminal counts get smaller and what storage buses face is reported separately, so the sum is the real total. On a version mismatch the brain only logs a warning and connects as usual.
 - Used by managed mode (the mod starts the brain itself), optional: `role` is who the mod takes this connection for, from the token it came with: `"leader"` or `"member"` for a brain the mod started, `"tool"` for the token file (debug scripts, a brain run separately); `managed:true` when the mod started this client; `identity` is the stored identity it was started as. A body from before managed mode sends none of them, and a client that does not know them ignores them.
+
+### Roles
+
+The token a client says `hello` with decides its role, and the `hello` result states it:
+
+| `role` | Token | `managed` | `identity` |
+|---|---|---|---|
+| `leader` | Issued by the mod to the leader's brain process, which it started | `true` | That brain's identity id |
+| `member` | Issued by the mod to the brain process of a bot the leader called in | `true` | That brain's identity id |
+| `tool` | The one in the token file | `false` | Absent |
+
+- A token the mod issued is revoked when the mod stops keeping that process. After that a `hello` with it returns `unauthorized`, and the connections that used it are closed.
+- A method can be open to certain roles only; a client of another role gets `denied`. A method in this document whose entry names no role is open to all three.
+- These fields were added without bumping the version. An old body does not send them: a client treats a missing `role` as `tool` and a missing `managed` as `false`. An old client ignores them and connects with the token file as before.
 
 ## Common data
 

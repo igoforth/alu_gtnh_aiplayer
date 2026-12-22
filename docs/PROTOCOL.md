@@ -8,10 +8,10 @@
 
 - TCP，mod 监听，默认 `127.0.0.1:25590`（mod 配置 `config/aiplayer/aiplayer.json` 的 `bridgePort`；测试实例用 25591）。
 - 每条消息是一行 UTF-8 JSON，以 `\n` 结束。单行上限 4 MiB。
-- 最多 8 个客户端同时连接（大脑、调试脚本）。事件广播给所有已认证客户端。
+- 最多 12 个客户端同时连接（各个大脑、调试脚本）。事件广播给所有已认证客户端。
 - 连接后 5 秒内必须完成 `hello`，在那之前只能发一行、不超过 4 KiB。
 - 客户端发得比服务器处理得快时会被压住（每个连接最多 64 条待处理请求），不会丢请求。
-- 口令：mod 首次启动生成，写在 `config/aiplayer/bridge-token.txt`（仅属主可读）。
+- 口令：mod 首次启动生成，写在 `config/aiplayer/bridge-token.txt`（仅属主可读）。mod 自己启动的大脑进程不用它，各有一个只存在内存里的随机口令，见下面的“角色”。
 
 ## 消息形状
 
@@ -37,7 +37,7 @@
 
 ```jsonc
 {"id":1,"method":"hello","params":{"token":"…","client":"brain/0.1.0","lastSeq":120,"serverEpoch":"k3j9…"}}
-→ {"protocol":2,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131}
+→ {"protocol":2,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131,"role":"tool","managed":false}
 ```
 
 - `serverEpoch`：服务器每次启动随机生成。`seq` 在一个 epoch 内从 1 递增；响应里的 `seq` 是已经发出的最后一个事件的序号。
@@ -47,6 +47,20 @@
   - 没带（全新客户端）：不补发。
 - `protocol` 现在是 2。从 2 起，ME 网络的个数只算网络自己的存储：存储总线对着的箱子、抽屉、桶和经接口读到的别的网络各算各的存放点（见 `world.stock`、`world.containers` 的 `own`、`readBy`）。新大脑连旧身体：没有 `own`，终端列的全算网络的，和以前一样可能重复算。旧大脑连新身体：终端的个数变小，存储总线对着的东西单独报出来，加起来就是真实总数。版本不一致时大脑只在日志里警告，照常连接。
 - 托管模式（mod 自己启动大脑）用的，都可以没有：`role` 是 mod 按连接带来的口令认定的身份：mod 启动的大脑是 `"leader"` 或 `"member"`，用口令文件连上的（调试脚本、单独运行的大脑）是 `"tool"`；`managed:true` 表示这个客户端是 mod 启动的；`identity` 是它启动时用的那个已存身份。托管模式之前的身体这几项都不发，不认识它们的客户端直接忽略。
+
+### 角色
+
+客户端 `hello` 用的口令决定它的角色，`hello` 的结果里写明：
+
+| `role` | 口令 | `managed` | `identity` |
+|---|---|---|---|
+| `leader` | mod 发给队长的大脑进程的，这个进程由 mod 启动 | `true` | 这个大脑的身份 id |
+| `member` | mod 发给队长叫来的 bot 的大脑进程的 | `true` | 这个大脑的身份 id |
+| `tool` | 口令文件里的 | `false` | 不带 |
+
+- mod 发的口令，在 mod 不再管那个进程时作废。之后用它 `hello` 返回 `unauthorized`，用过它的连接被断开。
+- 方法可以只对某些角色开放，别的角色调用返回 `denied`。本文档里的方法，条目里没写角色的，三种角色都能调。
+- 这几个字段是新增的，没有升版本号。旧身体不发它们：客户端把没有 `role` 当作 `tool`，没有 `managed` 当作 `false`。旧客户端忽略它们，照旧用口令文件连接。
 
 ## 通用数据
 

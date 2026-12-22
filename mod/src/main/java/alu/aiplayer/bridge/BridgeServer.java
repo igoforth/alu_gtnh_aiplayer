@@ -41,6 +41,11 @@ import alu.aiplayer.util.J;
  * A connection can do nothing until it has said hello with the token: before that it may send one short line and
  * has a few seconds to do it. After that, a client that sends faster than the server works is made to wait rather
  * than allowed to pile requests up in memory.
+ * <p>
+ * The token a connection says hello with decides who it is ({@link Caller}): the token in the file makes it a
+ * {@link Role#TOOL}, as every client was before there were roles; a token from {@link #issueToken} makes it the
+ * brain process that token was handed to. A method registered for certain roles answers {@code denied} to the
+ * others.
  */
 public final class BridgeServer {
 
@@ -49,10 +54,66 @@ public final class BridgeServer {
         JsonElement handle(JsonObject params) throws Exception;
     }
 
+    /** A handler that is told which client is asking. */
+    public interface CallerHandler {
+
+        JsonElement handle(Caller caller, JsonObject params) throws Exception;
+    }
+
+    /** What a connection is, as its token says. */
+    public enum Role {
+
+        /** The brain of the bot that leads the squad, started by the mod. */
+        LEADER("leader"),
+        /** The brain of a bot the leader called in, started by the mod. */
+        MEMBER("member"),
+        /** Anything that connects with the token file: debug scripts, live tests, a brain someone runs by hand. */
+        TOOL("tool");
+
+        /** The role's name in the protocol. */
+        public final String id;
+
+        Role(String id) {
+            this.id = id;
+        }
+    }
+
+    /** The client behind a request. */
+    public static final class Caller {
+
+        public final Role role;
+        /** Which of the mod's brain identities this is; null for the token file's clients. */
+        public final String identity;
+        /** Whether the mod started this client and gave it its token. */
+        public final boolean managed;
+
+        Caller(Role role, String identity, boolean managed) {
+            this.role = role;
+            this.identity = identity;
+            this.managed = managed;
+        }
+
+        @Override
+        public String toString() {
+            return identity == null ? role.id : role.id + " " + identity;
+        }
+    }
+
+    private static final class Method {
+
+        final Set<Role> roles;
+        final CallerHandler handler;
+
+        Method(Set<Role> roles, CallerHandler handler) {
+            this.roles = roles;
+            this.handler = handler;
+        }
+    }
+
     private static final int MAX_LINE_BYTES = 4 * 1024 * 1024;
     private static final int MAX_HELLO_BYTES = 4096;
     private static final int HELLO_TIMEOUT_MS = 5000;
-    private static final int MAX_CONNECTIONS = 8;
+    private static final int MAX_CONNECTIONS = 12;
     private static final int MAX_PENDING_PER_CONNECTION = 64;
     private static final int EVENT_BUFFER = 1000;
     private static final int MAX_REQUESTS_PER_TICK = 200;
@@ -62,9 +123,13 @@ public final class BridgeServer {
     private final String host;
     private final int port;
     private final String token;
+    private final Caller fileCaller = new Caller(Role.TOOL, null, false);
+    /** Tokens handed to brain processes; guarded by itself, together with each connection's {@code issued}. */
+    private final Map<String, Caller> issued = new HashMap<>();
+    private final SecureRandom random = new SecureRandom();
     private final String epoch;
     private final Thread serverThread = Thread.currentThread();
-    private final Map<String, Handler> methods = new HashMap<>();
+    private final Map<String, Method> methods = new HashMap<>();
     private final List<Conn> conns = new CopyOnWriteArrayList<>();
     private final ConcurrentLinkedQueue<Incoming> inbox = new ConcurrentLinkedQueue<>();
     private final ConcurrentLinkedQueue<Object[]> deferredEvents = new ConcurrentLinkedQueue<>();
@@ -78,12 +143,63 @@ public final class BridgeServer {
         this.port = port;
         this.token = loadOrCreateToken(tokenFile);
         byte[] raw = new byte[9];
-        new SecureRandom().nextBytes(raw);
+        random.nextBytes(raw);
         this.epoch = hex(raw);
     }
 
+    /** A method every authenticated client may call. */
     public void register(String method, Handler handler) {
-        methods.put(method, handler);
+        methods.put(method, new Method(EnumSet.allOf(Role.class), (caller, params) -> handler.handle(params)));
+    }
+
+    /** A method every authenticated client may call, whose handler is told who calls. */
+    public void register(String method, CallerHandler handler) {
+        methods.put(method, new Method(EnumSet.allOf(Role.class), handler));
+    }
+
+    /** A method only the given roles may call; a client of another role is answered {@code denied}. */
+    public void register(String method, Set<Role> roles, CallerHandler handler) {
+        methods.put(method, new Method(EnumSet.copyOf(roles), handler));
+    }
+
+    /**
+     * Makes a token for one brain process. A connection that says hello with it is that role and identity, for as
+     * long as the token is not revoked. The token is random and exists only in memory; hand it to the process in a
+     * way nothing else can read. May be called from any thread.
+     */
+    public String issueToken(Role role, String identity) {
+        if (role == null || identity == null || identity.isEmpty()) {
+            throw new IllegalArgumentException("a token is issued to a role and an identity");
+        }
+        byte[] raw = new byte[24];
+        random.nextBytes(raw);
+        String t = hex(raw);
+        synchronized (issued) {
+            issued.put(t, new Caller(role, identity, true));
+        }
+        return t;
+    }
+
+    /**
+     * Ends a token from {@link #issueToken}: no hello with it is accepted any more, and connections that used it
+     * are closed. A token that was never issued, or already revoked, is ignored. May be called from any thread.
+     */
+    public void revokeToken(String token) {
+        synchronized (issued) {
+            if (issued.remove(token) == null) return;
+            for (Conn c : conns) {
+                if (!token.equals(c.issued)) continue;
+                // What it has already sent and the server has not yet run is refused too.
+                c.authed = false;
+                c.closeAfterFlush();
+            }
+        }
+    }
+
+    /** The port the bridge listens on (the one the system chose when it was configured as 0); 0 when not listening. */
+    public int port() {
+        ServerSocket ss = serverSocket;
+        return ss == null ? 0 : ss.getLocalPort();
     }
 
     public void start() {
@@ -215,12 +331,17 @@ public final class BridgeServer {
                 conn.closeAfterFlush();
                 return;
             }
-            Handler h = methods.get(method);
-            if (h == null) {
+            Method m = methods.get(method);
+            if (m == null) {
                 conn.send(error(id, "unknown_method", "unknown method: " + method));
                 return;
             }
-            JsonElement result = h.handle(params);
+            Caller caller = conn.caller;
+            if (!m.roles.contains(caller.role)) {
+                conn.send(error(id, "denied", method + " is not for a client with the role " + caller.role.id));
+                return;
+            }
+            JsonElement result = m.handler.handle(caller, params);
             JsonObject res = new JsonObject();
             res.add("id", id);
             res.addProperty("ok", true);
@@ -256,8 +377,30 @@ public final class BridgeServer {
     }
 
     private void hello(Conn conn, JsonElement id, JsonObject params) {
-        String given = J.str(params, "token", "");
-        if (!MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
+        byte[] given = J.str(params, "token", "")
+            .getBytes(StandardCharsets.UTF_8);
+        Caller caller = null;
+        // Under the lock a token cannot be revoked between being accepted here and being noted on the connection.
+        synchronized (issued) {
+            String from = null;
+            for (Map.Entry<String, Caller> e : issued.entrySet()) {
+                if (MessageDigest.isEqual(
+                    given,
+                    e.getKey()
+                        .getBytes(StandardCharsets.UTF_8))) {
+                    from = e.getKey();
+                    caller = e.getValue();
+                }
+            }
+            if (caller == null && MessageDigest.isEqual(given, token.getBytes(StandardCharsets.UTF_8))) {
+                caller = fileCaller;
+            }
+            if (caller != null) {
+                conn.issued = from;
+                conn.caller = caller;
+            }
+        }
+        if (caller == null) {
             conn.send(error(id, "unauthorized", "bad token"));
             conn.closeAfterFlush();
             return;
@@ -273,6 +416,9 @@ public final class BridgeServer {
         result.addProperty("mcVersion", "1.7.10");
         result.addProperty("serverEpoch", epoch);
         result.addProperty("seq", seq);
+        result.addProperty("role", caller.role.id);
+        result.addProperty("managed", caller.managed);
+        if (caller.identity != null) result.addProperty("identity", caller.identity);
         JsonObject res = new JsonObject();
         res.add("id", id);
         res.addProperty("ok", true);
@@ -286,7 +432,7 @@ public final class BridgeServer {
                 if (e.seq > last) conn.send(e.line);
             }
         }
-        AiPlayerMod.LOG.info("Bridge client connected: {}", conn.client);
+        AiPlayerMod.LOG.info("Bridge client connected: {} ({})", conn.client, caller);
     }
 
     /** Bytes of the text in UTF-8, counted without encoding it (a lone surrogate counts 3, at most 2 too many). */
@@ -397,6 +543,10 @@ public final class BridgeServer {
         volatile boolean authed;
         volatile boolean closed;
         volatile String client = "?";
+        /** Who this is, from its hello on. */
+        volatile Caller caller;
+        /** The issued token it said hello with, null for the token file's; guarded by {@code issued}. */
+        String issued;
         private Thread writer;
 
         Conn(Socket socket) {
