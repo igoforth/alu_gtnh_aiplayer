@@ -58,6 +58,11 @@ public final class BrainRuntime {
 
     public static final String BRAIN_RESOURCE = "assets/aiplayer/brain.zip";
     public static final String MANIFEST_RESOURCE = "assets/aiplayer/runtime.json";
+    /**
+     * The Node pins by themselves ({@code mod/node-runtime.json}). Every build carries them, so that a build
+     * without a brain can still run one from a working tree (the supervisor's development switch).
+     */
+    public static final String PINS_RESOURCE = "assets/aiplayer/node-runtime.json";
 
     private static final long MAX_BRAIN_BYTES = 512L << 20;
     private static final int MAX_BRAIN_ENTRIES = 50_000;
@@ -127,6 +132,7 @@ public final class BrainRuntime {
     private final String nodeMirror;
     private final Consumer<String> log;
     private Manifest manifest;
+    private NodePins pins;
 
     /**
      * @param runtimeDir {@code <server>/aiplayer/runtime}
@@ -191,7 +197,7 @@ public final class BrainRuntime {
     }
 
     public synchronized String nodeVersion() throws IOException {
-        return manifest().node.version;
+        return pins().version;
     }
 
     /** Where the brain is unpacked; the working directory of a brain process. */
@@ -211,7 +217,12 @@ public final class BrainRuntime {
      */
     public synchronized void prepare() throws IOException {
         prepareBrain();
-        prepareNode();
+        installNode();
+    }
+
+    /** Only the Node half of {@link #prepare()}, for running a brain that is not the jar's. */
+    public synchronized void prepareNode() throws IOException {
+        installNode();
     }
 
     /**
@@ -238,7 +249,7 @@ public final class BrainRuntime {
         if (!actual.equals(build.binarySha256)) {
             throw new Unavailable(
                 Reason.MISMATCH,
-                node + " is not the official Node " + manifest().node.version
+                node + " is not the official Node " + pins().version
                     + " binary (sha256 "
                     + actual
                     + ", expected "
@@ -287,6 +298,28 @@ public final class BrainRuntime {
         if (node == null || !node.isJsonObject()) throw new IOException(MANIFEST_RESOURCE + " has no node pins");
         manifest = new Manifest(sha, Collections.unmodifiableMap(files), NodePins.parse(node.getAsJsonObject()));
         return manifest;
+    }
+
+    /** The Node pins: the manifest's, or in a build without a brain the ones it carries by themselves. */
+    private NodePins pins() throws IOException {
+        if (pins != null) return pins;
+        try {
+            pins = manifest().node;
+        } catch (Unavailable e) {
+            if (e.reason != Reason.NO_BRAIN) throw e;
+            try (InputStream in = resources.open(PINS_RESOURCE)) {
+                if (in == null) throw e;
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                EntryPaths.copy(in, bytes, MAX_MANIFEST_BYTES, PINS_RESOURCE);
+                JsonElement parsed = new JsonParser()
+                    .parse(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+                if (!parsed.isJsonObject()) throw new IOException(PINS_RESOURCE + " is not a JSON object");
+                pins = NodePins.parse(parsed.getAsJsonObject());
+            } catch (JsonParseException bad) {
+                throw new IOException(PINS_RESOURCE + " is not valid JSON", bad);
+            }
+        }
+        return pins;
     }
 
     private static Unavailable noBrain() {
@@ -397,7 +430,7 @@ public final class BrainRuntime {
     // ---- Node ----
 
     private NodePins.Build build() throws IOException {
-        NodePins pins = manifest().node;
+        NodePins pins = pins();
         NodePins.Build build = platform == null ? null : pins.platforms.get(platform);
         if (build == null) {
             throw new Unavailable(
@@ -411,11 +444,11 @@ public final class BrainRuntime {
     }
 
     private File nodeFile() throws IOException {
-        File dir = new File(new File(root, "node"), manifest().node.version + "-" + platform);
+        File dir = new File(new File(root, "node"), pins().version + "-" + platform);
         return new File(dir, platform.startsWith("win-") ? "node.exe" : "node");
     }
 
-    private void prepareNode() throws IOException {
+    private void installNode() throws IOException {
         NodePins.Build build = build();
         File node = nodeFile();
         File dir = node.getParentFile();
@@ -471,7 +504,7 @@ public final class BrainRuntime {
                 Files.deleteIfExists(tmp.toPath());
             }
             if (downloaded) Files.deleteIfExists(archive.toPath());
-            log.accept("Installed Node " + manifest().node.version + " for " + platform + " to " + node);
+            log.accept("Installed Node " + pins().version + " for " + platform + " to " + node);
         }
         removeOthers(dir.getParentFile(), dir.getName(), "Node");
     }
@@ -479,13 +512,13 @@ public final class BrainRuntime {
     private void download(NodePins.Build build, File archive) throws IOException {
         String url = build.url;
         if (!nodeMirror.isEmpty()) {
-            url = nodeMirror.replaceAll("/+$", "") + "/v" + manifest().node.version + "/" + build.archiveName;
+            url = nodeMirror.replaceAll("/+$", "") + "/v" + pins().version + "/" + build.archiveName;
         }
         File dir = archive.getParentFile();
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
         File part = new File(dir, build.archiveName + ".part");
         String hint = "; to install without a download, put " + build.url + " into " + dir;
-        log.accept("Downloading Node " + manifest().node.version + " for " + platform + " from " + url);
+        log.accept("Downloading Node " + pins().version + " for " + platform + " from " + url);
         MessageDigest md = Hashes.sha256();
         try {
             try (InputStream in = new DigestInputStream(fetcher.open(url), md);

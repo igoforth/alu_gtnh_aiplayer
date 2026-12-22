@@ -1,0 +1,42 @@
+name: Release
+
+# A tag v* publishes one file: aiplayer-<tag>.jar, the mod with the brain of the same version inside, and beside it
+# its SHA-256. Everything is built and checked by the CI workflow, called here with the tag as the version; this
+# workflow only attaches what that produced to a GitHub release.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ github.ref_name }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mod-jar
+          path: release
+      - name: Publish the jar and its SHA-256
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          jar="aiplayer-$TAG.jar"
+          test -f "$jar"
+          sha256sum "$jar" > "$jar.sha256"
+          cat "$jar.sha256" >> "$GITHUB_STEP_SUMMARY"
+          gh release create "$TAG" "$jar" "$jar.sha256" --repo "$GITHUB_REPOSITORY" --title "$TAG" --verify-tag --generate-notes

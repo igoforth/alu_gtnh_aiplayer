@@ -110,6 +110,16 @@ class BridgeServerTest {
     }
 
     @Test
+    void helloSaysThePackVersionWhenItIsKnown() throws IOException {
+        assertFalse(result(connect().hello(fileToken())).has("packVersion"));
+        server.setPackVersion("2.9.3");
+        assertEquals(
+            "2.9.3",
+            result(connect().hello(fileToken())).get("packVersion")
+                .getAsString());
+    }
+
+    @Test
     void theFileTokenIsATool() throws IOException {
         Client c = connect();
         JsonObject hello = result(c.hello(fileToken()));

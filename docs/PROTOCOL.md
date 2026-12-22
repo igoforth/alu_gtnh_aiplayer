@@ -37,7 +37,7 @@
 
 ```jsonc
 {"id":1,"method":"hello","params":{"token":"…","client":"brain/0.1.0","lastSeq":120,"serverEpoch":"k3j9…"}}
-→ {"protocol":2,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131,"role":"tool","managed":false}
+→ {"protocol":2,"modVersion":"0.1.0","mcVersion":"1.7.10","serverEpoch":"k3j9…","seq":131,"packVersion":"2.9.3","role":"tool","managed":false}
 ```
 
 - `serverEpoch`：服务器每次启动随机生成。`seq` 在一个 epoch 内从 1 递增；响应里的 `seq` 是已经发出的最后一个事件的序号。
@@ -46,6 +46,7 @@
   - 带了但不一致（服务器重启过）：补发这次启动以来缓冲里的全部事件。客户端应把 lastSeq 归零。
   - 没带（全新客户端）：不补发。
 - `protocol` 现在是 2。从 2 起，ME 网络的个数只算网络自己的存储：存储总线对着的箱子、抽屉、桶和经接口读到的别的网络各算各的存放点（见 `world.stock`、`world.containers` 的 `own`、`readBy`）。新大脑连旧身体：没有 `own`，终端列的全算网络的，和以前一样可能重复算。旧大脑连新身体：终端的个数变小，存储总线对着的东西单独报出来，加起来就是真实总数。版本不一致时大脑只在日志里警告，照常连接。
+- `packVersion`，可以没有：服务器跑的 GTNH 整合包版本（`"2.9.3"`），取自整合包核心 mod（NewHorizonsCoreMod）的配置；没有这个 mod 或者它没写版本时不带（它的占位值 `2.9.x` 算没有）。新增字段，没有升版本号：旧身体不发，旧客户端忽略。托管的大脑同时从 `AIPLAYER_PACK_VERSION` 得到同一个值。字段名对照核心 mod 2.9.108 的类核对过；尚未进游戏测试。
 - 托管模式（mod 自己启动大脑）用的，都可以没有：`role` 是 mod 按连接带来的口令认定的身份：mod 启动的大脑是 `"leader"` 或 `"member"`，用口令文件连上的（调试脚本、单独运行的大脑）是 `"tool"`；`managed:true` 表示这个客户端是 mod 启动的；`identity` 是它启动时用的那个已存身份。托管模式之前的身体这几项都不发，不认识它们的客户端直接忽略。
 
 ### 角色
@@ -811,22 +812,32 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
 
 | 方法 | 参数 | 结果 |
 |---|---|---|
-| `brain.ready` | `{name, panel:{host,port}}` | `{}`。托管的大脑每次 `hello` 之后发一次：`name` 是它的 bot 的名字，`panel` 是面板实际监听的地址（端口可能是系统选的），mod 据此告诉管理员面板在哪。托管模式之前的身体返回 `unknown_method`，大脑只记一行日志，照常工作。尚未进游戏测试 |
-| `squad.list` | – | `{max, running, identities:[{id, name, job?, style?, skin?, state, createdAt, lastStartedAt?, botOnline?, error?}]}`。mod 存成身份的队员。`max`：最多同时运行几个（6，`maxSubordinates` 调小时更少）；`running`：现在有进程的有几个。`state` 是 `stopped`、`starting`、`running`、`restarting`、`stopping`、`failed` 之一；`createdAt`、`lastStartedAt` 是 epoch 毫秒；`skin` 是 Minecraft 账号的名字；`error` 说明为什么是 `failed`。三个 `squad.*` 方法只有队长的连接能调（否则 `denied`）。大脑这一侧是对着模拟的身体写的，尚未进游戏测试 |
-| `squad.start` | `{id, set?:{job?, style?, skin?}}` 或 `{create:{name, job?, style?, skin?}}` | `{id, name, state:"starting"}`。启动一个已存身份的大脑，或者新建一个身份并启动。`set` 从这次启动起修改这个身份（`job` 最多 600 字符，`style` 最多 2000）。启动一个已经在运行的，返回它当前的状态。错误：`denied`（到了上限，或者名字属于玩过的真人，或者已有身份用了这个名字）、`not_found`（没有这个 id）、`bad_request`（名字不合法或字段太长）、`busy`（运行环境还在准备） |
-| `squad.stop` | `{id}` | `{id, state:"stopping"}`。mod 先让这个身份的身体退出游戏，再结束它的大脑。没在运行的返回它当前的状态 |
+| `brain.ready` | `{name, panel:{host,port}}` | `{}`。托管的大脑每次 `hello` 之后发一次：`name` 是它的 bot 的名字，`panel` 是面板实际监听的地址（端口可能是系统选的），mod 据此告诉管理员面板在哪：队长的，它在服务器日志里写一行 `AI player panel: http://host:port/ (password: panel.password in …/config.json)`，不带密码。只有 `leader` 和 `member` 能调，`tool` 返回 `denied`。`name` 超过 64 个字符、`host` 超过 255 个字符或 `port` 不在 0–65535 之内是 `bad_request`。托管模式之前的身体返回 `unknown_method`，大脑只记一行日志，照常工作。在游戏外用真实的大脑连 mod 的 bridge 测过；尚未进游戏测试 |
+| `squad.list` | – | 只有 `leader` 能调。`{max, running, identities:[{id, name, job?, style?, skin?, state, createdAt, lastStartedAt?, botOnline?, error?}]}`：队长能叫来的每一个 bot。`max` 是同时能有大脑进程的个数（6，管理员设了 `maxSubordinates` 时更少）；`running` 是已经有进程或即将有进程的个数（状态 `starting` `running` `restarting` `stopping`）。`id` 是这个身份不变的 id（`a-z 0-9 _ -`，最多 32 个，由 mod 生成）；`job` 是这个 bot 负责什么（最多 600 字符），`style` 是它怎么说话（最多 2000 字符），`skin` 是它用谁的皮肤（账号名）；`createdAt` 和 `lastStartedAt` 是 1970 年以来的毫秒数；`botOnline` 是它的身体在不在游戏里（从没有过身体时不带）；`error` 说明 `failed` 和 `restarting` 的原因 |
+| `squad.start` | `{id, set?:{job?, style?, skin?}}` 或 `{create:{name, job?, style?, skin?}}` | 只有 `leader` 能调。启动一个已存的 bot 的大脑进程；或者先存下一个新的，再启动它。结果 `{id, name, state:"starting"}`。已经在 `starting` `running` `restarting` `stopping` 的不动它，结果里是它当前的状态，不算错误。`set` 改已存的字段（空字符串或 `null` 表示清掉），大脑下次启动时生效。mod 不替它上线身体：大脑连上以后自己上线 |
+| `squad.stop` | `{id}` | 只有 `leader` 能调。先让这个 bot 的身体下线，再结束它的大脑进程（先请它退出，10 秒后还在就强行结束）。结果 `{id, name, state:"stopping"}`；没有进程的返回它的状态（`stopped` 或 `failed`），不算错误。它的身份和数据都留着 |
+
+状态：`stopped`；`starting`（进程正在启动，或者已经在跑但还没调 `brain.ready`；第一次启动要下载数据，可能要几分钟）；`running`；`restarting`（它自己退出了，隔 2、4、8 … 300 秒后重新启动）；`stopping`；`failed`（连续五次没跑满一分钟就退出，或者以退出码 78 退出，或者这台机器上启动不了：它的身体被下线，直到再次 `squad.start` 之前一直是这个状态）。
+
+`squad.*` 的错误。`message` 是一句完整的英文，可以原样给人看：
+- `denied`：调用者不是队长的大脑；名额满了（`max`），或者 `maxSubordinates` 是 0；`create` 时名字是队长的、另一个已存的 bot 的、游戏里另一个 bot 的、在线玩家的或者在这里玩过的玩家的；已经存了 24 个 bot（上限；删除要由管理员删它的目录）；服务器正在关闭，或者不启动任何大脑。
+- `not_found`：没有这个 `id` 的 bot（不可能是 id 的东西也是这个）。
+- `bad_request`：`id` 和 `create` 都没给或都给了；名字不是 1–16 个不含空格的字符；字段不是文本或太长；`skin` 不是账号名。
+- `busy`：mod 还在解包大脑或下载 Node，稍后再试。
+
+新旧混用：这些方法和事件 `squad.changed` 是新增的，没有升版本号。之前的身体返回 `unknown_method`，大脑把它当作“这个身体不能叫 bot 来”。用口令文件单独启动的大脑是 `tool`，调用返回 `denied`，其余照旧。不认识 `squad.changed` 的客户端忽略它，和别的未知事件一样。
 
 ## 事件
 
 | event | data | 说明 |
 |---|---|---|
+| `squad.changed` | `{id, name, state, reason?}` | 队长能叫来的某个 bot 的大脑进程换了状态（状态见 `squad.list`）。`failed` 和 `restarting` 时 `reason` 说明原因。发给所有客户端。尚未进游戏测试 |
 | `chat` | `{player, uuid, message, isBot, speaker?}` | 公共聊天里的每一句，含 bot 自己说的（`isBot:true`）。控制台 `/say` 不算。真人说的带 `speaker`：他说这句话时站在哪、朝哪看、指着什么（PlayerView，见“服务器与世界”） |
 | `whisper` | `{bot, from, message, isBot, speaker?}` | 有人用 `/tell` `/msg` 私聊 bot。`isBot` 是发来的是不是另一个 bot（这样的私聊只有发送者在同一个小队里才叫醒大脑，而且每小时有次数上限，免得两个 bot 没完没了地互相叫醒）；说话的人是在线的真人时带 `speaker` |
 | `waypoint` | `{kind, player, uuid, isBot, name, x,y,z, dim, dims?, note?, speaker?}` | 有人把一个地图路径点分享给了所有人（`kind:"share"`：Share Where I am 的 Share 按钮或分享键），或者用它的信标键指出了一个位置（`kind:"mark"`，这时名字是玩家自己的名字）。bot 分享的也会来（`isBot:true`）。`x,y,z` 是在 `dim` 这个维度里的位置：客户端说了它是在哪个维度建的就用那个，否则用它显示的维度里最小的那个；有好几个维度时都列在 `dims` 里。`player` 是消息从谁的连接进来的，不是消息里写的名字。真人发的和 `chat` 一样带 `speaker` |
 | `bot.message` | `{bot, text}` | 发给 bot 的其他系统消息（指令回显、死亡信息等） |
 | `task.update` | `{bot, task:TaskInfo}` | 任务开始、完成、失败、取消时各发一次；进度变化不推送 |
 | `machine.circuit` | `{bot, task, machine:{x,y,z}, bus?:{x,y,z}, dim, set, was, now?, restored, reason?}` | 带 `leave` 的 `process` 设过的编程电路，在那一批做完后设回去了（`restored:true`，`now` 就是 `was`），或者没设回去（`restored:false`，`reason` 说为什么：中途被设成了 `now`、那里没有电路设置了）。`bus` 是电路在的输入总线（多方块）；`set` 是那个任务设的 |
-| `squad.changed` | `{id, name, state, reason?}` | 一个队员的大脑换了状态（见 `squad.list`）：开始启动、起来了、被停掉、自己结束后正在重启，或者彻底失败 |
 | `bot.spawned` | `{bot, was?}` | 上线，以及死亡后重生。`was`：`bot.profile` 改名之后的那次上线，带上它原来的名字 |
 | `bot.despawned` | `{bot, reason, rejoin?}` | `rejoin:true`：`bot.profile` 重新上线的下线那一半；同一个 tick 里它就又上线了（后面跟着 `bot.spawned`） |
 | `bot.hurt` | `{bot, source, amount, health}` | 每个 bot 最多每 2 秒一次 |
