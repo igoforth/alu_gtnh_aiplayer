@@ -4,7 +4,7 @@ An AI player for GTNH 2.9.0 (Minecraft 1.7.10) servers. It is a real player enti
 
 *中文版：[README.zh-CN.md](README.zh-CN.md). Install guide: [docs/INSTALL.en.md](docs/INSTALL.en.md). Development notes: [CLAUDE.md](CLAUDE.md).*
 
-![The panel's chat page: what was said on the left, what was done on the right](docs/img/panel-chat.png)
+![The panel's chat page with a squad of three bots in the side bar: what was said on the left, what was done on the right](docs/img/panel-chat.png)
 
 ## It has two parts
 

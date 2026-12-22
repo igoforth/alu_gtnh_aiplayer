@@ -4,7 +4,7 @@ GTNH 2.9.0（Minecraft 1.7.10）服务器里的 AI 玩家。它是一个真的�
 
 *An AI player for GT New Horizons 2.9.0 servers, driven by an LLM. English: [README.md](README.md) — every doc has an English version beside it as `*.en.md`. Development notes: [CLAUDE.md](CLAUDE.md).*
 
-![面板的对话页：左边是说了什么，右边是干了什么](docs/img/panel-chat.png)
+![面板的对话页，侧栏里是三个 bot 的小队：左边是说了什么，右边是干了什么](docs/img/panel-chat.zh.png)
 
 ## 它由两部分组成
 

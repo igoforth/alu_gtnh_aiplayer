@@ -242,6 +242,7 @@ interface ProviderConfig {
 - 看面板、截图用的两个脚本（不连真的游戏、不用真的模型，端口见各自文件头）：
   - `node test/panel-dev.ts [--shape fake|real] [--lines 1|2] [--scene …]`：模拟身体 + 真的大脑（子进程）+ 一层代理。`real` 是大脑真实给的数据；`fake` 由代理顶替“它在干什么”那几个接口，可以把“正在想第 3 步”“例程跑到一半”“干活线在等回答”这些一闪而过的时刻摆住，`--lines 2` 是两条线的假数据。`POST /__dev/status {"holdMs": 8000}`：接下来这么久里的 `/api/status` 都压到那时才回（看状态第一次回来之前页面画成什么样、回来以后改没改过来）。模拟模型认“一直查”“一直干”：对话线 / 干活线一步步查到每轮的步数上限，看收尾那一步。
   - `node test/panel-shots.ts --plan '<步骤单>'`：自己起一个无头 Chrome（临时目录，经管道说 CDP，不占端口），照步骤单去点、去截图，并把页面里的报错打出来。
+  - `node test/readme-shots.ts`：重拍 README 里对话页的图，`docs/img/panel-chat.png`（英文）和 `docs/img/panel-chat.zh.png`（中文）。每种语言演一段编出来的对话（模拟身体上三个真的大脑组成的小队，模拟模型照脚本回答），再用 `panel-shots.ts` 截图；先跑 `pnpm build:panel`，Chrome 不在 PATH 上时加 `--chrome <路径>`。
 
 ### 面板的数据接口
 

@@ -7,6 +7,7 @@
 //
 // The list is an array with an object per step; the actions of a step are done in the order written:
 //   size: [width, height]     changes the window size
+//   scale: 2                  device pixels per CSS pixel from here on (a screenshot is that many times larger)
 //   goto: "#chat"             goes to this address (one that starts with # only changes the hash, without reloading)
 //   reload: true              reloads the page
 //   dev: { scene: "routine" } or { bot: {…} } or { bridge: { up: false } }   changes the fake environment (POST
@@ -105,7 +106,8 @@ async function main(): Promise<void> {
     return res.result?.value
   }
   let size: [number, number] = [1360, 900]
-  const setSize = (w: number, h: number): Promise<Json> => page('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false })
+  let scale = 1
+  const setSize = (w: number, h: number): Promise<Json> => page('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: scale, mobile: false })
   await setSize(...size)
 
   // Log in: get the password from the fake environment (GET /__dev) and send the login request in the page for the
@@ -129,6 +131,10 @@ async function main(): Promise<void> {
   const actions: Record<string, (value: any, step: Json) => Promise<void>> = {
     size: async (v) => {
       size = v
+      await setSize(size[0], size[1])
+    },
+    scale: async (v) => {
+      scale = Number(v)
       await setSize(size[0], size[1])
     },
     dev: async (v) => {
