@@ -525,7 +525,11 @@ public final class BrainSupervisor {
                 // It is up, so it has taken over what was pending; and its bot is called what it says.
                 if (identities.confirmed(id, botName) != null) saveIdentity(id);
             }
-            if (c.state == State.STARTING) become(c, State.RUNNING, null);
+            if (c.state == State.STARTING) {
+                // Why it ended before is in the log; a brain that is up again has nothing wrong with it.
+                c.error = null;
+                become(c, State.RUNNING, null);
+            }
             if (c.leader && moved) {
                 // Where the password is, not the password: this goes to a log others can read.
                 line = "AI player panel: " + url(panelHost, panelPort)
