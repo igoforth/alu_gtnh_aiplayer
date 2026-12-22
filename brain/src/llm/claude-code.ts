@@ -92,6 +92,18 @@ export const REPLAY_NOTE = [
   'is not from the tool: it is what reached you next in the conversation.',
 ].join(' ')
 
+/** A line holding only the head of a user turn. */
+const USER_TURN = /(?:^|\n)[ \t]*\[user\][ \t]*(?:\n|$)/
+
+/**
+ * The model's own words: its text up to a user turn it wrote itself. Earlier turns reach it as text under these heads,
+ * and now and then it carries on in that form past its own turn, making up what reaches it next.
+ */
+export function ownWords(text: string): string {
+  const made = USER_TURN.exec(text)
+  return made ? text.slice(0, made.index).trimEnd() : text
+}
+
 export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options?: Options }) => Query
 
 type Block = Record<string, unknown>
@@ -422,7 +434,9 @@ export class MessageAssembler {
     for (const block of this.blocks) {
       if (!block || block.kind === 'other') continue
       if (block.kind === 'text') {
-        if (block.text.length > 0) content.push({ type: 'text', text: block.text })
+        const text = ownWords(block.text)
+        if (text.length < block.text.length) console.error(`[claude-code] left out a user turn the model wrote itself (${block.text.length - text.length} characters)`)
+        if (text.length > 0) content.push({ type: 'text', text })
         continue
       }
       const name = block.name.startsWith(TOOL_PREFIX) ? block.name.slice(TOOL_PREFIX.length) : block.name

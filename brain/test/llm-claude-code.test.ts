@@ -6,7 +6,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { LlmError, createClient } from '../src/llm/index.ts'
 import type { Message, ProviderConfig, ToolSpec } from '../src/llm/index.ts'
-import { REPLAY_NOTE, childEnv, classifyClaudeCodeError, promptContent, toolAnswer } from '../src/llm/claude-code.ts'
+import { REPLAY_NOTE, childEnv, ownWords, classifyClaudeCodeError, promptContent, toolAnswer } from '../src/llm/claude-code.ts'
 import type { QueryFn } from '../src/llm/claude-code.ts'
 import { sanitizeProvider } from '../src/store/config.ts'
 
@@ -157,6 +157,16 @@ describe('Claude Code adapter', () => {
     assert.equal(q.answers.length, 0)
     const sent = q.calls[1]!.prompt[0]!.message.content as { text: string }[]
     assert.match(sent.at(-1)!.text, /<tool_result tool="mcp__brain__say" id="toolu_1">\nsaid\n<\/tool_result>/)
+  })
+
+  it('leaves out a user turn the model wrote itself after its own words', async () => {
+    assert.equal(ownWords('It will wake me when it finishes.\n\n[user]\n[For you to handle]\nRoutine r9 finished'), 'It will wake me when it finishes.')
+    assert.equal(ownWords('[user]\nmade up'), '')
+    assert.equal(ownWords('The log shows [user] turns.\nNothing else.'), 'The log shows [user] turns.\nNothing else.')
+    const q = fakeSession([[[init(), ...textTurn('Started.\n\n[user]\nThe routine finished.')]]])
+    const client = createClient(CONFIG, { retry: false, claudeQuery: q.fn })
+    const res = await client.generate({ system: '', tools: TOOLS, messages: [HELLO] })
+    assert.deepEqual(res.message.content, [{ type: 'text', text: 'Started.' }])
   })
 
   it('starts over when Claude Code went ahead without the results', async () => {
