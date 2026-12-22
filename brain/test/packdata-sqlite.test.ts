@@ -615,6 +615,45 @@ describe('SQLite PackData loader', () => {
     assert.equal(data.recipes?.get(1), undefined)
   })
 
+  it('leaves out the registry families whose recipes the NEI pages already list', (t) => {
+    const tmp = tmpDir('sqlite-twins-')
+    t.onTestFinished(tmp.cleanup)
+    buildSyntheticDb(tmp.dir)
+    const read = () => {
+      const data = loadPackData(tmp.dir, () => {})
+      try {
+        const book = data.recipes!
+        return {
+          size: book.size,
+          fake: book.fake,
+          counts: book.counts,
+          handlers: book.handlers.map((h) => h.key),
+          makes: book.makesOf('gregtech:gt.metaitem.01', 17305),
+          uses: book.usesOf('minecraft:stone', 0),
+          twins: [900, 901, 902, 903].map((ref) => [book.get(ref), book.refOfKey(`key-twin-${ref}`), book.getByKey(`key-twin-${ref}`), book.handlerOfRecipe(ref)]),
+        }
+      } finally {
+        data.close?.()
+      }
+    }
+    const before = read()
+    assert.ok(before.makes.length > 0 && before.uses.length > 0)
+
+    const db = new DatabaseSync(path.join(tmp.dir, 'data.sqlite'))
+    const subject = (kind: string, key: string) => (db.prepare('SELECT id FROM subjects WHERE kind = ? AND key = ?').get(kind, key) as { id: number }).id
+    const [stone, plate] = [subject('item', 'minecraft:stone@0'), subject('item', 'gregtech:gt.metaitem.01@17305')]
+    for (const [i, family] of ['thaumcraft', 'bees', 'crops', 'mobs'].entries()) {
+      const ref = 900 + i
+      db.prepare("INSERT INTO subjects (id, kind, key) VALUES (?, 'category', ?)").run(90_000 + i, `${family}:page`)
+      db.prepare('INSERT INTO categories VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(90_000 + i, `${family}:page`, 'registry', family, family, null, 0, 'registry', 0, 1)
+      db.prepare('INSERT INTO recipes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(ref, `key-twin-${ref}`, 90_000 + i, null, null, null, null, null, null, 1, 1, 0, null)
+      db.prepare('INSERT INTO slots VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(ref, 'in', 0, stone, 1, 1, null, null)
+      db.prepare('INSERT INTO slots VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(ref, 'out', 0, plate, 1, 1, null, null)
+    }
+    db.close()
+    assert.deepEqual(read(), before)
+  })
+
   it('prefers zh_CN when available and uses search_cjk for CJK queries', (t) => {
     const tmp = tmpDir('sqlite-zh-')
     t.onTestFinished(tmp.cleanup)

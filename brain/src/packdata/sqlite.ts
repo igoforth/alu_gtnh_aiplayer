@@ -799,6 +799,12 @@ interface SlotRow {
   stack_nbt: string | null
 }
 
+/**
+ * Categories read from these registries describe what NEI pages of the same database already list, so the recipe book
+ * leaves them out: with both, each such recipe would show twice.
+ */
+const REGISTRY_TWIN_FAMILIES: ReadonlySet<string> = new Set(['thaumcraft', 'bees', 'crops', 'mobs'])
+
 class SqliteRecipeBackend implements RecipeBookBackend {
   readonly handlers: readonly RecipeHandler[]
   readonly size: number
@@ -827,6 +833,8 @@ class SqliteRecipeBackend implements RecipeBookBackend {
   private readonly stmtOreMembers: StatementSync
   private readonly stmtRecipesByCategory: StatementSync
   private readonly stmtVendingCategory: number[]
+  /** SQL for a `recipes r` in the book: not hidden, and not in a category the book leaves out. */
+  private readonly listed: string
 
   constructor(
     db: DatabaseSync,
@@ -843,9 +851,12 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     this.indices = indices
 
     // Load categories and category_machines once (only ~364 rows).
-    const catRows = db.prepare(
+    const allCategories = db.prepare(
       'SELECT c.subject, s.key, c.native, c.source, c.family, c.mod_id, c.handler_class, c.grid, c.recipes FROM categories c JOIN subjects s ON s.id = c.subject ORDER BY c.subject',
     ).all() as unknown as CategoryRow[]
+    const catRows = allCategories.filter((c) => !REGISTRY_TWIN_FAMILIES.has(c.family))
+    const leftOut = allCategories.filter((c) => REGISTRY_TWIN_FAMILIES.has(c.family)).map((c) => c.subject)
+    this.listed = leftOut.length > 0 ? `r.hidden = 0 AND r.category NOT IN (${leftOut.join(',')})` : 'r.hidden = 0'
 
     const machinesByCat = new Map<number, { id: string; meta: number }[]>()
     if (hasTable(db, 'category_machines')) {
@@ -888,7 +899,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     this.handlers = handlers
     this.stmtVendingCategory = vendingCats
 
-    const stats = db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(display_only), 0) AS fake FROM recipes WHERE hidden = 0').get() as { total: number; fake: number }
+    const stats = db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(r.display_only), 0) AS fake FROM recipes r WHERE ${this.listed}`).get() as { total: number; fake: number }
     this.size = Number(stats.total)
     this.fake = Number(stats.fake)
 
@@ -910,8 +921,8 @@ class SqliteRecipeBackend implements RecipeBookBackend {
 
   get counts(): { products: number; ingredients: number } {
     if (!this.cachedCounts) {
-      const prod = this.db.prepare("SELECT COUNT(DISTINCT sl.subject) AS n FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.side = 'out' AND r.hidden = 0").get() as { n: number }
-      const ing = this.db.prepare("SELECT COUNT(DISTINCT sl.subject) AS n FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.side = 'in' AND r.hidden = 0").get() as { n: number }
+      const prod = this.db.prepare(`SELECT COUNT(DISTINCT sl.subject) AS n FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.side = 'out' AND ${this.listed}`).get() as { n: number }
+      const ing = this.db.prepare(`SELECT COUNT(DISTINCT sl.subject) AS n FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.side = 'in' AND ${this.listed}`).get() as { n: number }
       this.cachedCounts = { products: Number(prod.n), ingredients: Number(ing.n) }
     }
     return this.cachedCounts
@@ -982,11 +993,11 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     const placeholders = subjects.map(() => '?').join(',')
     if (includeVendingOther && this.stmtVendingCategory.length > 0) {
       const catPlaceholders = this.stmtVendingCategory.map(() => '?').join(',')
-      const sql = `SELECT DISTINCT sl.recipe FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.subject IN (${placeholders}) AND r.hidden = 0 AND (sl.side = 'out' OR (sl.side = 'other' AND r.category IN (${catPlaceholders}))) ORDER BY sl.recipe`
+      const sql = `SELECT DISTINCT sl.recipe FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.subject IN (${placeholders}) AND ${this.listed} AND (sl.side = 'out' OR (sl.side = 'other' AND r.category IN (${catPlaceholders}))) ORDER BY sl.recipe`
       const rows = this.db.prepare(sql).all(...subjects, ...this.stmtVendingCategory) as { recipe: number }[]
       return rows.map((r) => r.recipe)
     }
-    const rows = this.db.prepare(`SELECT DISTINCT sl.recipe FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.subject IN (${placeholders}) AND sl.side = ? AND r.hidden = 0 ORDER BY sl.recipe`).all(...subjects, side) as { recipe: number }[]
+    const rows = this.db.prepare(`SELECT DISTINCT sl.recipe FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.subject IN (${placeholders}) AND sl.side = ? AND ${this.listed} ORDER BY sl.recipe`).all(...subjects, side) as { recipe: number }[]
     return rows.map((r) => r.recipe)
   }
 
@@ -1032,7 +1043,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
   refOfKey(key: string): number | undefined {
     if (this.closed || !key) return undefined
     const row = this.stmtRefByKey.get(key) as { id: number } | undefined
-    return row?.id
+    return row && this.handlerOfRecipe(row.id) ? row.id : undefined
   }
 
   getByKey(key: string): Recipe | undefined {
