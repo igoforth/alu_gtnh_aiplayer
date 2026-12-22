@@ -1,6 +1,8 @@
 name: CI
 
 # The brain's checks (with the web panel's build) and the mod's build, on every push and pull request.
+# The brain job also packs the brain (`pnpm dist`), runs the tests against that archive and uploads it as the
+# artifact `brain-dist`; the mod job downloads it to brain/dist, where a local `pnpm dist` puts it too.
 # The brain test suite includes the vendored planner's integrity checks: hashes of its upstream sources, its
 # mod catalog and its build outputs (brain/test/planner-engine.test.ts).
 
@@ -39,9 +41,20 @@ jobs:
       - run: pnpm translations:check
       # The web panel's static export (next build); the tests then also check the CSP of the real page
       - run: pnpm build:panel
+      # brain/dist/brain.zip and manifest.json: the brain as it is shipped
+      - run: pnpm dist
+      # The whole suite; test/dist.test.ts unpacks the archive just built and starts a brain from it
       - run: pnpm test
+        env:
+          AIPLAYER_DIST: dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: brain-dist
+          path: brain/dist/
+          if-no-files-found: error
 
   mod:
+    needs: brain
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -57,4 +70,9 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      # The packed brain of this commit: brain/dist/brain.zip and brain/dist/manifest.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: brain-dist
+          path: brain/dist
       - run: ./gradlew --no-daemon build

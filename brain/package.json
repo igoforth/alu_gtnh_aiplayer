@@ -13,6 +13,7 @@
     "dev": "node --watch --disable-sigusr1 src/main.ts",
     "dev:testserver": "AIPLAYER_PANEL_HOST=0.0.0.0 AIPLAYER_DATA_DIR=data/testserver AIPLAYER_BRIDGE_PORT=25591 AIPLAYER_BRIDGE_TOKEN_FILE=../testserver/config/aiplayer/bridge-token.txt node --disable-sigusr1 src/main.ts",
     "build:panel": "pnpm --filter @aiplayer/panel build",
+    "dist": "node scripts/dist.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.json && pnpm --filter @aiplayer/panel typecheck",
@@ -33,6 +34,7 @@
     "@biomejs/biome": "^2.6.11",
     "@types/gettext-parser": "^9.0.0",
     "@types/node": "^24.0.0",
+    "rolldown": "^1.5.1",
     "typescript": "^5.9.0",
     "vitest": "^5.1.2"
   },

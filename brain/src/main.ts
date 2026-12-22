@@ -54,8 +54,8 @@ import { WatcherStore } from './store/watchers.ts'
 import { UsageStore } from './store/usage.ts'
 import type { LineName } from './tools/index.ts'
 import { errorText, isRecord, stringsOf } from './util.ts'
+import { VERSION } from './version.ts'
 
-const VERSION = '0.1.0'
 /** How often to check whether it is time to go offline automatically. */
 const PRESENCE_TICK_MS = 1000
 const BRAIN_ROOT = path.resolve(import.meta.dirname, '..')
