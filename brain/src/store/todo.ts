@@ -1,45 +1,53 @@
-// 工作清单：主人一次交代了一串事时，“还要做什么”记在这里，不只留在对话历史里。
-// 两条线都能看、都能改（工具 todo），主人在面板上也能改。单独一个文件（todo.json），重启不丢，和历史压缩无关。
+// To-do list: when the owner asks for several things at once, "what is still to be done" is recorded here and not
+// only in the conversation history.
+// Both lines can see and change it (the todo tool), and so can the owner on the panel. It has a file of its own
+// (todo.json), survives restarts, and has nothing to do with history compaction.
 //
-// 每一条：编号、内容、状态（没做 / 在等人 / 做完）、谁写的（对话线 / 干活线 / 主人）、什么时候、可选的一句备注。
-// 在等人的写着等谁、等什么。做完的只留最近 TODO_DONE_KEPT 条，更早的清掉（改动的结果里照实列出清掉了哪几条）。
+// Each item has: a number, its text, a state (not done / waiting for someone / done), who wrote it (talk line / work
+// line / owner), when, and an optional note.
+// Items waiting for someone say whom and what they are waiting for. Only the most recent TODO_DONE_KEPT done items
+// are kept and earlier ones are cleared (the result of the change lists truthfully which ones).
 //
-// 一次改动里的几处要么全做、要么一处都不做：有一处不对（编号不在清单上、标成在等人却没写等什么……）整次拒绝，说清哪几处。
+// The changes in one edit are made either all or not at all: if anything is wrong (a number that isn't on the list,
+// marked as waiting for someone without saying what for, …) the whole edit is refused, saying exactly what.
 
 import path from 'node:path'
 import { readJson, writeJsonAtomic } from './files.ts'
 import { isRecord } from '../util.ts'
 
 export type TodoState = 'open' | 'waiting' | 'done'
-/** 谁写的：对话线、干活线、主人（面板）。 */
+/** Who wrote it: talk line, work line, owner (panel). */
 export type TodoBy = 'talk' | 'work' | 'owner'
 
 export interface TodoItem {
   id: number
   text: string
   state: TodoState
-  /** 在等谁、等什么（在等人时才有）。 */
+  /** Whom and what it is waiting for (only while waiting for someone). */
   waitingFor?: string
-  /** 一句备注。 */
+  /** A note. */
   note?: string
-  /** 谁写下的、什么时候（epoch ms）。 */
+  /** Who wrote it down and when (epoch ms). */
   by: TodoBy
   at: number
-  /** 最近一次谁改的、什么时候（写下以后没改过就没有）。 */
+  /** Who changed it most recently and when (absent when unchanged since it was written). */
   changedBy?: TodoBy
   changedAt?: number
-  /** 什么时候标成做完的。 */
+  /** When it was marked done. */
   doneAt?: number
 }
 
-/** 改一条：给了哪几样改哪几样。state open 是“没做”（做完的、在等人的重新打开）；remove 是删掉。 */
+/**
+ * Changes an item: whatever is given is changed. state open means "not done" (reopens one that is done or waiting for
+ * someone); remove deletes it.
+ */
 export interface TodoChange {
   id: number
   text?: string
-  /** 空字符串是去掉备注。 */
+  /** An empty string removes the note. */
   note?: string
   state?: TodoState
-  /** 等谁、等什么。给了而没给 state，就是标成在等人。 */
+  /** Whom and what it is waiting for. Given without state, it marks the item as waiting for someone. */
   waitingFor?: string
   remove?: boolean
 }
@@ -50,24 +58,24 @@ export interface TodoEdit {
 }
 
 export interface TodoApplied {
-  /** 改完以后的整张清单。 */
+  /** The whole list after the change. */
   items: TodoItem[]
   added: number[]
   changed: number[]
   removed: number[]
-  /** 做完的超过了 TODO_DONE_KEPT 条，清掉的那几条（最早做完的）。 */
+  /** When there were more than TODO_DONE_KEPT done items: the ones that were cleared (those done earliest). */
   cleared: number[]
 }
 
-/** 没做完的（没做 + 在等人）最多这么多条。 */
+/** At most this many unfinished items (not done + waiting for someone). */
 export const TODO_OPEN_MAX = 100
-/** 做完的留最近这么多条。 */
+/** How many of the most recent done items are kept. */
 export const TODO_DONE_KEPT = 20
 export const TODO_TEXT_MAX_CHARS = 500
 export const TODO_NOTE_MAX_CHARS = 300
 export const TODO_WAITING_MAX_CHARS = 200
 
-/** 改动不对：problems 是给模型、给面板看的那几句（英文）。 */
+/** The change is wrong: problems are the sentences for the model and the panel (English). */
 export class TodoRefused extends Error {
   readonly problems: string[]
   constructor(problems: string[]) {
@@ -97,14 +105,14 @@ function parse(raw: unknown): TodoItem | undefined {
   }
 }
 
-/** 压成一行、去掉首尾空白。 */
+/** Collapses to one line and trims whitespace at both ends. */
 const oneLine = (text: string): string => text.replace(/\s*\n\s*/g, ' ').trim()
 
 export class TodoStore {
   private readonly file: string
   private items: TodoItem[] = []
   private nextId = 1
-  /** 改过几次（不落盘）：清单变没变就看它。 */
+  /** How many times it was changed (not saved): shows whether the list has changed. */
   private rev = 0
   private readonly listeners: (() => void)[] = []
 
@@ -122,7 +130,7 @@ export class TodoStore {
     this.nextId = Math.max(top + 1, isRecord(raw) && typeof raw.nextId === 'number' ? raw.nextId : 1)
   }
 
-  /** 整张清单，照编号排。 */
+  /** The whole list, by number. */
   list(): TodoItem[] {
     return this.items.map((i) => ({ ...i }))
   }
@@ -131,12 +139,12 @@ export class TodoStore {
     return this.rev
   }
 
-  /** 清单一变就调（两条线、面板，谁改的都算）。 */
+  /** Called whenever the list changes (whoever changed it: either line or the panel). */
   onChange(fn: () => void): void {
     this.listeners.push(fn)
   }
 
-  /** 加几条、改几条。有一处不对整次不做，抛 TodoRefused。 */
+  /** Adds and changes items. If anything is wrong nothing is done and TodoRefused is thrown. */
   apply(edit: TodoEdit, by: TodoBy, now: number): TodoApplied {
     const problems: string[] = []
     const adds = (edit.add ?? []).map((a) => ({ text: oneLine(a.text ?? ''), note: oneLine(a.note ?? '') }))
@@ -206,7 +214,7 @@ export class TodoStore {
       added.push(id)
       left.push({ id, text: a.text, state: 'open', ...(a.note ? { note: a.note } : {}), by, at: now })
     }
-    // 做完的只留最近 TODO_DONE_KEPT 条
+    // Only the most recent TODO_DONE_KEPT done items are kept
     const done = left.filter((i) => i.state === 'done').sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0) || b.id - a.id)
     const cleared = done.slice(TODO_DONE_KEPT).map((i) => i.id)
     this.items = left.filter((i) => !cleared.includes(i.id)).sort((a, b) => a.id - b.id)

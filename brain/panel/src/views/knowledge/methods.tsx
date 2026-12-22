@@ -109,9 +109,9 @@ const prefixLabel = (prefix: string | undefined): string => {
   return key ? t(key) : (prefix ?? '')
 }
 
-/** Recipe page names as the recipe book has them, for the form's examples. They are game data, so they stay as written. */
-const WAYS = { plateBender: '卷板机', lathe: '车床', shaped: '有序合成', assembler: '组装机' }
-const WAY_EXAMPLES = [WAYS.plateBender, WAYS.lathe, WAYS.shaped]
+/** Recipe page names for the form's examples, as the game has them in the viewer's language. */
+const WAYS = { plateBender: N_('Bending Machine'), lathe: N_('Lathe'), shaped: N_('Shaped Crafting'), assembler: N_('Assembler') }
+const wayExamples = (): string[] => [WAYS.plateBender, WAYS.lathe, WAYS.shaped].map((way) => t(way))
 
 /**
  * A translated phrase with elements in it: the text around each {{name}} goes in a muted span, and nodes[name] in its
@@ -686,9 +686,9 @@ function MethodForm({ kind, m, error, picked }: { kind: string; m: MethodEntry |
         <FieldOf
           label={_('Which method')}
           htmlFor="mf-way"
-          hint={_('The recipe page name, as in NEI: {{examples}}…', { examples: WAY_EXAMPLES.join(_(', ')) })}
+          hint={_('The recipe page name, as in NEI: {{examples}}…', { examples: wayExamples().join(_(', ')) })}
         >
-          {text('mf-way', 'way', { required: true, placeholder: WAYS.plateBender })}
+          {text('mf-way', 'way', { required: true, placeholder: t(WAYS.plateBender) })}
         </FieldOf>
         <FieldOf
           label={_('From which material')}
@@ -716,10 +716,10 @@ function MethodForm({ kind, m, error, picked }: { kind: string; m: MethodEntry |
     fields = (
       <>
         <FieldOf label={_('Use this one')} htmlFor="mf-use" hint={_('The recipe page name, as in NEI.')}>
-          {text('mf-use', 'use', { required: true, placeholder: WAYS.shaped })}
+          {text('mf-use', 'use', { required: true, placeholder: t(WAYS.shaped) })}
         </FieldOf>
         <FieldOf label={_('Instead of this one')} htmlFor="mf-over" hint={_('The name of the other method.')}>
-          {text('mf-over', 'over', { required: true, placeholder: WAYS.assembler })}
+          {text('mf-over', 'over', { required: true, placeholder: t(WAYS.assembler) })}
         </FieldOf>
         <div className="field-wide">
           <label className="check">
@@ -737,7 +737,7 @@ function MethodForm({ kind, m, error, picked }: { kind: string; m: MethodEntry |
   } else if (kind === 'order') {
     fields = (
       <FieldOf label={_('Methods, first choice first')} htmlFor="mf-ways" hint={_('One per line, by recipe page name.')} wide>
-        <textarea id="mf-ways" rows={4} required value={value('ways')} placeholder={WAY_EXAMPLES.join('\n')} onChange={set('ways')} />
+        <textarea id="mf-ways" rows={4} required value={value('ways')} placeholder={wayExamples().join('\n')} onChange={set('ways')} />
       </FieldOf>
     )
   } else if (kind === 'thing') {

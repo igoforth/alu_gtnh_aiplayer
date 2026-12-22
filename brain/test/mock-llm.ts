@@ -1,7 +1,9 @@
-// 模拟模型服务：同时会说 OpenAI chat completions 和 Anthropic messages 两种线格式，按脚本回应。
-//   OpenAI 兼容：   baseUrl = http://127.0.0.1:<port>/v1   → POST /v1/chat/completions
-//   Anthropic 兼容：baseUrl = http://127.0.0.1:<port>      → POST /v1/messages
-// 也能独立运行（npm run mock-llm -- [--port 25601]），那时用一套很傻的固定规则回应，只为了手动看面板。
+// Mock model service: speaks both the OpenAI chat completions and the Anthropic messages wire format and answers by
+// script.
+//   OpenAI-compatible:    baseUrl = http://127.0.0.1:<port>/v1   → POST /v1/chat/completions
+//   Anthropic-compatible: baseUrl = http://127.0.0.1:<port>      → POST /v1/messages
+// It also runs on its own (npm run mock-llm -- [--port 25601]) and then answers by a set of very simple fixed rules,
+// only for looking at the panel by hand.
 
 import http from 'node:http'
 import { MOCK_LLM_DEFAULT_PORT, checkMockPort } from './ports.ts'
@@ -10,39 +12,39 @@ export interface MockToolCall {
   name: string
   input?: unknown
   id?: string
-  /** OpenAI：把 function.arguments 原样设成这个字符串（用来模拟坏 JSON）。 */
+  /** OpenAI: sets function.arguments to exactly this string (for simulating broken JSON). */
   rawArguments?: string
 }
 
 export interface MockReply {
   text?: string
   toolCalls?: MockToolCall[]
-  /** Anthropic：放在最前面的 thinking 块；OpenAI：变成 reasoning_content。 */
+  /** Anthropic: the thinking block at the very front; OpenAI: becomes reasoning_content. */
   thinking?: { thinking: string; signature: string }
-  /** Anthropic：redacted_thinking 块的 data。 */
+  /** Anthropic: the data of a redacted_thinking block. */
   redactedThinking?: string
-  /** 覆盖结束原因（OpenAI 的 finish_reason / Anthropic 的 stop_reason）。 */
+  /** Overrides the stop reason (OpenAI's finish_reason / Anthropic's stop_reason). */
   stop?: string
   usage?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number }
-  /** 返回这个 HTTP 状态的错误。 */
+  /** Returns an error with this HTTP status. */
   status?: number
   errorType?: string
   errorMessage?: string
   headers?: Record<string, string>
   delayMs?: number
-  /** 一直不回应，直到对方断开。 */
+  /** Never answers until the other side disconnects. */
   hang?: boolean
-  /** 原样作为响应体（用来模拟不合规的服务）。 */
+  /** Used as the response body as it is (for simulating a service that doesn't follow the format). */
   rawBody?: string
 }
 
 export interface RecordedLlmRequest {
   api: 'openai' | 'anthropic'
-  /** 收到请求的时刻（epoch ms）。 */
+  /** When the request arrived (epoch ms). */
   at: number
   path: string
   headers: http.IncomingHttpHeaders
-  /** 请求体，任意 JSON。 */
+  /** The request body, any JSON. */
   body: any
 }
 
@@ -50,7 +52,10 @@ export type Responder = (req: RecordedLlmRequest) => MockReply
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 
-/** 一张图的内容对不对：base64 能解、文件头和它声称的类型对得上。真实接口对不上时回 400（“Could not process image”）。 */
+/**
+ * Whether an image's content is right: the base64 decodes and the file header matches the type it claims. The real
+ * APIs answer 400 when it doesn't ("Could not process image").
+ */
 function checkImage(mediaType: unknown, data: unknown): string | undefined {
   if (typeof mediaType !== 'string' || !IMAGE_TYPES.includes(mediaType)) return `unsupported image media type ${String(mediaType)}`
   if (typeof data !== 'string' || data.length === 0 || data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return 'image data is not valid base64'
@@ -63,7 +68,9 @@ function checkImage(mediaType: unknown, data: unknown): string | undefined {
 
 const DATA_URL = /^data:([a-z]+\/[a-z0-9.+-]+);base64,(.*)$/s
 
-/** OpenAI 的一条消息内容：字符串，或者一组分段（文字、图片）。图片只有 user 消息能带。 */
+/**
+ * The content of an OpenAI message: a string or an array of parts (text, images). Only user messages can have images.
+ */
 function checkOpenAiContent(m: any, i: number): string | undefined {
   if (!Array.isArray(m.content)) return undefined
   if (m.content.length === 0) return `messages.${i}: content must not be an empty array`
@@ -84,7 +91,7 @@ function checkOpenAiContent(m: any, i: number): string | undefined {
   return undefined
 }
 
-/** Anthropic 的一个图片块。 */
+/** An Anthropic image block. */
 function checkAnthropicImage(block: any, where: string): string | undefined {
   const source = block.source
   if (source?.type !== 'base64') return `${where}: image.source.type must be base64 (this mock does not fetch remote images)`
@@ -92,7 +99,7 @@ function checkAnthropicImage(block: any, where: string): string | undefined {
   return bad ? `${where}: ${bad}` : undefined
 }
 
-/** 一次请求里带的全部图片（两种线格式都认）：类型和文件内容。 */
+/** All images in a request (in both wire formats): type and file content. */
 export function imagesInRequest(req: RecordedLlmRequest): { mediaType: string; bytes: Buffer }[] {
   const out: { mediaType: string; bytes: Buffer }[] = []
   const messages: any[] = Array.isArray(req.body?.messages) ? req.body.messages : []
@@ -114,8 +121,10 @@ export function imagesInRequest(req: RecordedLlmRequest): { mediaType: string; b
 }
 
 /**
- * 像真实接口那样检查请求里的消息格式；不合规时返回原因（真实接口会回 400）。
- * 只查会让真实接口拒绝请求的那几条：角色顺序、工具调用和结果的配对、空内容。
+ * Checks the message format of a request as the real APIs do; returns the reason when it isn't valid (a real API
+ * would answer 400).
+ * Only checks what makes the real APIs refuse a request: the order of roles, the pairing of tool calls and results,
+ * empty content.
  */
 export function validateRequest(api: 'openai' | 'anthropic', body: any): string | undefined {
   const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
@@ -138,7 +147,7 @@ export function validateRequest(api: 'openai' | 'anthropic', body: any): string 
           const bad = checkAnthropicImage(b, `messages.${i}`)
           if (bad) return bad
         }
-        // tool_result 的内容：一个字符串，或者一组文字块和图片块
+        // The content of tool_result: a string or an array of text and image blocks
         if (b.type === 'tool_result' && Array.isArray(b.content)) {
           for (const inner of b.content) {
             if (inner?.type === 'text') {
@@ -160,7 +169,7 @@ export function validateRequest(api: 'openai' | 'anthropic', body: any): string 
         for (const r of results) if (!pending.includes(r.tool_use_id)) return `messages.${i}: unexpected tool_use_id ${r.tool_use_id} in tool_result; no matching tool_use in the previous message`
         const missing = pending.filter((id) => !results.some((r) => r.tool_use_id === id))
         if (missing.length > 0) return `messages.${i}: tool_use ids ${missing.join(', ')} were found without tool_result blocks immediately after`
-        // tool_result 必须排在这条消息的最前面
+        // tool_result has to come first in the message
         const firstOther = blocks.findIndex((b) => b.type !== 'tool_result')
         if (firstOther !== -1 && blocks.slice(firstOther).some((b) => b.type === 'tool_result')) return `messages.${i}: tool_result blocks must come first in the user message`
         pending = []
@@ -203,18 +212,18 @@ export function validateRequest(api: 'openai' | 'anthropic', body: any): string 
 export class MockLlm {
   port = 0
   readonly requests: RecordedLlmRequest[] = []
-  /** 脚本用完之后怎么回。默认回一句纯文本。 */
+  /** What to answer once the script is used up. By default a sentence of plain text. */
   fallback: Responder = () => ({ text: 'ok' })
-  /** 像真实接口那样拒绝格式不对的请求（400，不消耗脚本）。默认开。 */
+  /** Refuses requests with a wrong format like the real APIs (400, without using up the script). On by default. */
   strict = true
-  /** 被拒绝的请求和原因。 */
+  /** The requests that were refused, with the reason. */
   readonly rejected: { api: string; reason: string }[] = []
   /**
-   * “列出模型”接口（GET …/models）回什么：一个列表，或者一个错误。两种线格式共用这一份，
-   * 按请求带没带 anthropic-version 头决定回哪家的形状。
+   * What the "list models" endpoint (GET …/models) answers: a list or an error. Both wire formats share it,
+   * and whether the request has an anthropic-version header decides whose shape is returned.
    */
   modelList: { id: string; displayName?: string }[] | { status: number; message: string; rawBody?: string } = [{ id: 'gpt-mock' }, { id: 'claude-mock', displayName: 'Claude Mock' }]
-  /** 收到的“列出模型”请求：路径、查询串和请求头。 */
+  /** The "list models" requests received: path, query string and headers. */
   readonly modelListRequests: { path: string; query: string; headers: http.IncomingHttpHeaders }[] = []
   private readonly script: (MockReply | Responder)[] = []
   private server: http.Server | undefined
@@ -228,7 +237,7 @@ export class MockLlm {
     return `http://127.0.0.1:${this.port}`
   }
 
-  /** 按顺序排入回应；每个请求消耗一个。 */
+  /** Queues answers in order; each request uses up one. */
   enqueue(...replies: (MockReply | Responder)[]): this {
     this.script.push(...replies)
     return this
@@ -238,7 +247,7 @@ export class MockLlm {
     return this.script.length
   }
 
-  /** 把还没用掉的脚本清掉，返回清掉了几条。 */
+  /** Clears what is left of the script and returns how many entries were cleared. */
   clearScript(): number {
     return this.script.splice(0).length
   }
@@ -283,7 +292,7 @@ export class MockLlm {
     try {
       body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     } catch {
-      /* 留空 */
+      /* left empty */
     }
     const record: RecordedLlmRequest = { api, at: Date.now(), path, headers: req.headers, body }
     this.requests.push(record)
@@ -324,7 +333,7 @@ export class MockLlm {
     res.end(JSON.stringify(api === 'openai' ? this.openaiBody(record, reply) : this.anthropicBody(record, reply)))
   }
 
-  /** GET …/models：OpenAI 回 {object:'list', data:[{id}]}；Anthropic 回 {data:[{id, display_name}], has_more}。 */
+  /** GET …/models: OpenAI answers {object:'list', data:[{id}]}, Anthropic {data:[{id, display_name}], has_more}. */
   private listModels(req: http.IncomingMessage, res: http.ServerResponse, path: string): void {
     const anthropic = req.headers['anthropic-version'] !== undefined
     this.modelListRequests.push({ path, query: (req.url ?? '').split('?')[1] ?? '', headers: req.headers })
@@ -395,15 +404,18 @@ export class MockLlm {
   }
 }
 
-// ── 独立运行：一套固定规则，假装是个模型 ──
+// ── Running on its own: a set of fixed rules that pretends to be a model ──
 
-/** 取出请求里最后一条 user 消息的文字和“是不是刚拿到工具结果”，两种线格式都认。 */
+/**
+ * Takes the text of the last user message from a request and whether it has just received tool results, in both wire
+ * formats.
+ */
 function lastUserTurn(req: RecordedLlmRequest): { text: string; afterTool: boolean } {
   const messages: any[] = Array.isArray(req.body?.messages) ? req.body.messages : []
   const last = messages[messages.length - 1]
   if (!last) return { text: '', afterTool: false }
   if (req.api === 'openai') {
-    // 工具结果带图时，图在紧跟着的一条 user 消息里（内容是分段的）
+    // When a tool result has images, they are in a user message right after it (with content in parts)
     if (Array.isArray(last.content)) {
       const text = last.content.filter((part: any) => part?.type === 'text').map((part: any) => part.text).join('\n')
       return { text, afterTool: messages[messages.length - 2]?.role === 'tool' }
@@ -417,33 +429,38 @@ function lastUserTurn(req: RecordedLlmRequest): { text: string; afterTool: boole
   }
 }
 
-/** 请求的系统提示词（两种线格式都认）。 */
+/** The system prompt of a request (in both wire formats). */
 function systemOf(req: RecordedLlmRequest): string {
   if (req.api === 'anthropic') return typeof req.body?.system === 'string' ? req.body.system : JSON.stringify(req.body?.system ?? '')
   const first = (Array.isArray(req.body?.messages) ? req.body.messages : [])[0]
   return first && (first.role === 'system' || first.role === 'developer') ? (typeof first.content === 'string' ? first.content : JSON.stringify(first.content)) : ''
 }
 
-/** 这次请求是对话线发的（它的系统提示词里写着“你是对话线”）。 */
+/** This request was sent by the talk line (its system prompt says "You are the talk line", in English or Chinese). */
 export function isTalkLine(req: RecordedLlmRequest): boolean {
-  return systemOf(req).includes('# 你是对话线')
+  return /# (?:You are the talk line|你是对话线)/.test(systemOf(req))
 }
 
-/** “需要你处理的事”里的各件事（开头的、和做上一步时新到的），去掉时间。一件事可以有好几行。 */
+/**
+ * The items under "For you to handle" (at the start, and those that arrived during the last step), without the
+ * times. An item can have several lines.
+ */
 function thingsToHandle(text: string): string[] {
   const out: string[] = []
   for (const section of text.split(/\n\n(?=\[)/)) {
-    if (!section.startsWith('[需要你处理的事')) continue
+    if (!/^\[(?:For you to handle|需要你处理的事)/.test(section)) continue
     const body = section.slice(section.indexOf('\n') + 1)
-    out.push(...body.split(/^\[(?:\d+月\d+日 )?\d\d:\d\d:\d\d\] /m).map((part) => part.trim()).filter((part) => part.length > 0))
+    out.push(...body.split(/^\[(?:\d+\/\d+ |\d+月\d+日 )?\d\d:\d\d:\d\d\] /m).map((part) => part.trim()).filter((part) => part.length > 0))
   }
   return out
 }
 
 /**
- * 只会传话的对话线（两条线的端到端场景里，要证明的是干活线怎么干活时用它）：
- * 有人说话 → 原样交给干活线（tell_worker），自己不出声；干活线送来的话（汇报、提问、做完留下的、出了状况）→ 说给人听。
- * whisperTo 给了就用悄悄话说给这个玩家，不给就用 say 在公共聊天里说（对话线不调工具写的字不进游戏）。
+ * A talk line that only relays (used in end-to-end scenarios of both lines whose subject is how the work line works):
+ * someone speaks → handed to the work line unchanged (tell_worker) without a word; what the work line sends (reports,
+ * questions, what it leaves when done, problems) → said to people.
+ * With whisperTo it is whispered to that player, otherwise said in public chat with say (what the talk line writes
+ * without calling a tool doesn't reach the game).
  */
 export function talkRelay(opts: { whisperTo?: string } = {}): Responder {
   return (req) => {
@@ -451,8 +468,11 @@ export function talkRelay(opts: { whisperTo?: string } = {}): Responder {
     const { text } = lastUserTurn(req)
     const toolCalls: MockToolCall[] = []
     for (const thing of thingsToHandle(text)) {
-      const fromWorker = /^干活线(?:汇报：|提问（[^）]*）：|停下来了（[^）]*），它留下的话：|出了状况（[^）]*）：)([\s\S]*)$/.exec(thing)
-      const said = /^(?:\S+(?:（另一个 bot）)? 说：|\S+ 私聊你：|主人通过控制面板对你说：)([^\n]*)/.exec(thing)
+      // In both languages the bot can speak
+      const fromWorker = /^(?:The work line reports|The work line asks \([^)]*\)|The work line has stopped \([^)]*\); it left this|Something went wrong with the work line \([^)]*\)): ([\s\S]*)$/.exec(thing)
+        ?? /^干活线(?:汇报：|提问（[^）]*）：|停下来了（[^）]*），它留下的话：|出了状况（[^）]*）：)([\s\S]*)$/.exec(thing)
+      const said = /^(?:\S+(?: \(another bot\))? says|\S+ whispers to you|Your owner says to you from the panel): ([^\n]*)/.exec(thing)
+        ?? /^(?:\S+(?:（另一个 bot）)? 说：|\S+ 私聊你：|主人通过控制面板对你说：)([^\n]*)/.exec(thing)
       if (fromWorker) {
         if (opts.whisperTo !== undefined) toolCalls.push({ name: 'whisper', input: { player: opts.whisperTo, message: fromWorker[1]! } })
         else toolCalls.push({ name: 'say', input: { text: fromWorker[1]! } })
@@ -464,27 +484,30 @@ export function talkRelay(opts: { whisperTo?: string } = {}): Responder {
   }
 }
 
-/** 独立运行时的假模型：对话线只传话；干活线认得“平”“跟”“停”“看看”这几个字。 */
+/**
+ * The fake model when run on its own: the talk line only relays; the work line knows the words for flatten, follow,
+ * stop and look.
+ */
 export const demoResponder: Responder = (req) => {
   if (isTalkLine(req)) return talkRelay()(req)
   const { text, afterTool } = lastUserTurn(req)
   if (afterTool) return { text: '' }
   if (!Array.isArray(req.body?.tools) || req.body.tools.length === 0) return { text: 'pong' }
-  const todo = text.split('[最近发生的事')[0]?.split('[当前状态]')[0] ?? ''
-  if (/完成了/.test(todo)) return { text: '搞定了。' }
-  if (/失败了/.test(todo)) return { text: '刚才那个活没干成，你来看看？' }
-  if (/平/.test(todo)) {
+  const todo = text.split(/\[(?:Recent events|最近发生的事|Current state\]|当前状态\])/)[0] ?? ''
+  if (/\) finished\.|完成了/.test(todo)) return { text: 'All done.' }
+  if (/\) failed: |失败了/.test(todo)) return { text: 'That job did not work out, can you come and look?' }
+  if (/flatten|平/i.test(todo)) {
     return {
       toolCalls: [
-        { name: 'report', input: { text: '好，我把脚下这块 8×8 平到 y=64。' } },
+        { name: 'report', input: { text: 'OK, I will flatten the 8×8 under my feet to y=64.' } },
         { name: 'flatten_area', input: { x1: 6, z1: -8, x2: 13, z2: -1, y: 64 } },
       ],
     }
   }
-  if (/跟/.test(todo)) return { toolCalls: [{ name: 'follow_player', input: { player: 'Steve' } }] }
-  if (/停/.test(todo)) return { toolCalls: [{ name: 'cancel_task', input: {} }] }
-  if (/看看|周围/.test(todo)) return { toolCalls: [{ name: 'look_around', input: {} }] }
-  return { text: '我是模拟模型，只认得“平”“跟”“停”“看看”这几个字。' }
+  if (/follow|跟/i.test(todo)) return { toolCalls: [{ name: 'follow_player', input: { player: 'Steve' } }] }
+  if (/stop|停/i.test(todo)) return { toolCalls: [{ name: 'cancel_task', input: {} }] }
+  if (/look|看看|周围/i.test(todo)) return { toolCalls: [{ name: 'look_around', input: {} }] }
+  return { text: 'I am a mock model and only know the words "flatten", "follow", "stop" and "look".' }
 }
 
 if (import.meta.main) {
@@ -492,17 +515,17 @@ if (import.meta.main) {
   const llm = new MockLlm()
   llm.fallback = demoResponder
   const wantPort = Number(i !== -1 ? process.argv[i + 1] : (process.env.MOCK_LLM_PORT ?? MOCK_LLM_DEFAULT_PORT))
-  checkMockPort(wantPort, '模拟模型服务')
+  checkMockPort(wantPort, 'the mock model service')
   const port = await llm.start(wantPort)
-  console.log(`模拟模型服务在 127.0.0.1:${port} 监听。在面板“设置”里的“模型”页添加：`)
-  console.log(`  OpenAI 兼容：   服务地址 ${llm.openaiBaseUrl}   key 随便填，模型名随便填`)
-  console.log(`  Anthropic 兼容：服务地址 ${llm.anthropicBaseUrl}        key 随便填，模型名随便填`)
-  console.log('它不是模型，只按几条固定规则回应：对话线只传话，干活线认得 平/跟/停/看看。两条线可以都选它。')
+  console.log(`The mock model service listens on 127.0.0.1:${port}. Add it on the panel, under Settings, Models:`)
+  console.log(`  OpenAI-compatible:    address ${llm.openaiBaseUrl}   any key, any model name`)
+  console.log(`  Anthropic-compatible: address ${llm.anthropicBaseUrl}        any key, any model name`)
+  console.log('It is not a model and only answers by a few fixed rules: the talk line only relays, and the work line knows flatten/follow/stop/look. Both lines can use it.')
   let printed = 0
   setInterval(() => {
     while (printed < llm.requests.length) {
       const r = llm.requests[printed++]!
-      console.log(`收到 ${r.api} 请求，model=${r.body?.model}，${Array.isArray(r.body?.messages) ? r.body.messages.length : 0} 条消息`)
+      console.log(`received an ${r.api} request, model=${r.body?.model}, ${Array.isArray(r.body?.messages) ? r.body.messages.length : 0} messages`)
     }
   }, 300)
 }

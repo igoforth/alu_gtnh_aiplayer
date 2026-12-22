@@ -1,15 +1,18 @@
-// 程序能用的 API（docs/SCRIPTS.md 里列的那些）。这个文件不是被 import 的：runner.mjs 把它当成源码，
-// 在一个全新的 vm 上下文里求值，得到下面这个函数，再调用它一次把 API 装到那个上下文的全局对象上。
+// The API programs can use (what docs/SCRIPTS.md lists). This file isn't imported: runner.mjs takes it as source,
+// evaluates it in a brand-new vm context to get the function below, and calls that once to install the API on the
+// context's global object.
 //
-// 这里的代码和模型写的程序跑在同一个上下文里，所以规矩是：
-//   - 宿主那边只给进来一个函数 hostCall(op, arg)，收的、回的都只有字符串；它只存在闭包里，程序拿不到。
-//   - 调 hostCall 出了任何意外都在这里换成本上下文自己的 Error 再抛，不让宿主那边的对象漏进来。
-// 这是纯 JavaScript（不是 TypeScript）：vm 只认 JavaScript。
+// The code here runs in the same context as the program the model wrote, so the rules are:
+//   - The host passes in a single function, hostCall(op, arg), which takes and returns only strings; it exists only
+//     in the closure, where the program can't get at it.
+//   - Anything unexpected from calling hostCall is replaced here by this context's own Error before being thrown, so
+//     that no host object leaks in.
+// This is plain JavaScript (not TypeScript): vm only understands JavaScript.
 (function boot(hostCall, configJson) {
   'use strict'
   const config = JSON.parse(configJson)
 
-  /** 问宿主要东西。失败时宿主回的是 "E" 开头的字符串。 */
+  /** Asks the host for something. On failure the host returns a string starting with "E". */
   function host(op, arg) {
     let reply
     try {
@@ -38,10 +41,10 @@
     host('log', values.map(show).join(' '))
   }
 
-  // ── 方块的写法 ──
+  // ── How blocks are written ──
 
   const KIND = /^([^/\s][^/]*:[^/]*[^/\s])(?:\/(\d{1,2}))?$/
-  /** 'minecraft:wool/14'、{ id, meta } → 规范的写法 "id" 或 "id/meta"；空（null、'air'）→ null。 */
+  /** 'minecraft:wool/14', { id, meta } → the canonical form "id" or "id/meta"; empty (null, 'air') → null. */
   function kindKey(block) {
     if (block === null || block === undefined || block === false || block === 'air' || block === 'minecraft:air') return null
     let id
@@ -64,7 +67,7 @@
     return meta === 0 ? id : `${id}/${meta}`
   }
 
-  // ── 图纸 ──
+  // ── Blueprints ──
 
   const saved = new Map()
 
@@ -131,21 +134,21 @@
       if (z < 0 || z >= this.#sz) throw new RangeError(`${what}: z ${z} is outside the blueprint (z runs from 0 to ${this.#sz - 1})`)
     }
 
-    /** 放一个方块；block 给 null 是清空这一格。 */
+    /** Places a block; null as block clears the position. */
     set(x, y, z, block) {
       this.#inside(x, y, z, 'set')
       this.#cells[x + (y * this.#sz + z) * this.#sx] = this.#index(block)
       return this
     }
 
-    /** 这一格是什么：'minecraft:wool/14' 这样的写法，空的是 null。 */
+    /** What is at this position, written like 'minecraft:wool/14'; null when empty. */
     get(x, y, z) {
       this.#inside(x, y, z, 'get')
       const index = this.#cells[x + (y * this.#sz + z) * this.#sx]
       return index === 0 ? null : this.#kinds[index - 1]
     }
 
-    /** 盒子里符合条件的格子都放上 block。两个角哪个在前都行。 */
+    /** Puts block at every matching position of the box. The two corners can be in any order. */
     #region(what, x1, y1, z1, x2, y2, z2, block, wanted) {
       this.#inside(x1, y1, z1, what)
       this.#inside(x2, y2, z2, what)
@@ -163,22 +166,22 @@
       return this
     }
 
-    /** 实心的盒子。 */
+    /** A solid box. */
     fill(x1, y1, z1, x2, y2, z2, block) {
       return this.#region('fill', x1, y1, z1, x2, y2, z2, block, () => true)
     }
 
-    /** 空心的盒子：只有六个面。 */
+    /** A hollow box: only the six faces. */
     box(x1, y1, z1, x2, y2, z2, block) {
       return this.#region('box', x1, y1, z1, x2, y2, z2, block, (onX, onY, onZ) => onX || onY || onZ)
     }
 
-    /** 四面墙：没有地板和顶。 */
+    /** Four walls, without floor and ceiling. */
     walls(x1, y1, z1, x2, y2, z2, block) {
       return this.#region('walls', x1, y1, z1, x2, y2, z2, block, (onX, _onY, onZ) => onX || onZ)
     }
 
-    /** 两点之间的一条直线。 */
+    /** A straight line between two points. */
     line(x1, y1, z1, x2, y2, z2, block) {
       this.#inside(x1, y1, z1, 'line')
       this.#inside(x2, y2, z2, 'line')
@@ -194,7 +197,10 @@
       return this
     }
 
-    /** 把现在的样子存成一张草稿（同名的后存的盖掉先存的）。草稿在大脑这边，不在游戏里。 */
+    /**
+     * Saves the current state as a draft (of two with the same name, the one saved later overwrites the earlier).
+     * Drafts are on the brain's side, not in the game.
+     */
     save(name) {
       if (typeof name !== 'string' || name.trim().length === 0) throw new TypeError('save(name): give the draft a name')
       if (!saved.has(name) && saved.size >= config.limits.maxDrafts) throw new RangeError(`one program can save at most ${config.limits.maxDrafts} drafts`)
@@ -211,7 +217,7 @@
     }
   }
 
-  // ── 图片 ──
+  // ── Images ──
 
   function makeImage(name, width, height, pixels) {
     const inside = (x, y) => {
@@ -223,13 +229,16 @@
       name,
       width,
       height,
-      /** [红, 绿, 蓝, 不透明度]，都是 0–255；(0, 0) 是左上角。 */
+      /** [red, green, blue, opacity], all 0–255; (0, 0) is the top left corner. */
       pixel(x, y) {
         inside(x, y)
         const o = (y * width + x) * 4
         return [pixels[o], pixels[o + 1], pixels[o + 2], pixels[o + 3]]
       },
-      /** 缩成 w×h 的新图（h 不给就按比例）。缩小时每个新像素是它盖住的那一块的平均色。 */
+      /**
+       * Scales to a new w×h image (proportionally when h isn't given). When shrinking, each new pixel is the average
+       * color of the area it covers.
+       */
       resize(w, h) {
         whole(w, 'resize: width')
         if (h === undefined) h = Math.max(1, Math.round((height * w) / width))
@@ -242,7 +251,7 @@
           for (let tx = 0; tx < w; tx++) {
             const x0 = Math.floor((tx * width) / w)
             const x1 = Math.max(x0 + 1, Math.floor(((tx + 1) * width) / w))
-            // 颜色按不透明度加权，免得透明像素把边缘带黑
+            // Weight colors by opacity, so transparent pixels don't darken the edges
             let r = 0
             let g = 0
             let b = 0
@@ -271,7 +280,7 @@
     })
   }
 
-  /** 主人在面板上传的一张图片。 */
+  /** An image the owner uploaded on the panel. */
   function image(name) {
     const reply = host('image', name)
     const cut = reply.indexOf(';')
@@ -285,11 +294,13 @@
     return config.images.map((i) => ({ name: i.name, width: i.width, height: i.height }))
   }
 
-  // ── 方块颜色 ──
+  // ── Block colors ──
 
   /**
-   * 两个颜色看着差多少：按红色的多少给三个分量加权的 RGB 距离（“redmean”）。
-   * 试过 CIELAB 和 Oklab：对着羊毛这种偏灰的颜色表，前者会把纯蓝配成紫色，后者会把黄、粉配成白色；这个最不离谱。
+   * How different two colors look: an RGB distance that weights the three components by the amount of red
+   * ("redmean").
+   * CIELAB and Oklab were tried: against a grayish color table like wool, the former matches pure blue to purple and
+   * the latter yellow and pink to white; this one is the least off.
    */
   function distance(a, b) {
     const mean = (a[0] + b[0]) / 2
@@ -302,12 +313,12 @@
   const table = config.palette.map((p) => ({ id: p.id, meta: p.meta, name: p.name, color: p.color, key: p.meta === 0 ? p.id : `${p.id}/${p.meta}` }))
   const publicEntry = (e) => ({ id: e.id, meta: e.meta, ...(e.name ? { name: e.name } : {}), color: [...e.color] })
 
-  /** 方块颜色表：每种方块和它贴图的平均色。 */
+  /** The block color table: each kind of block with the average color of its texture. */
   function palette() {
     return table.map(publicEntry)
   }
 
-  /** among 的写法 → 颜色表里符合的那些。'minecraft:wool' 指它的所有 meta。 */
+  /** A spec in among → the matching entries of the color table. 'minecraft:wool' means all of its metas. */
   const subsets = new Map()
   function subset(among) {
     if (among === undefined || among === null) return table
@@ -324,7 +335,10 @@
     return list
   }
 
-  /** 颜色最接近的方块。nearestBlock(r, g, b) 或 nearestBlock([r, g, b])，后面可以再跟一个 among 列表限定只在哪些方块里挑。 */
+  /**
+   * The block closest in color. nearestBlock(r, g, b) or nearestBlock([r, g, b]), optionally followed by a list among
+   * that limits which blocks to choose from.
+   */
   function nearestBlock(r, g, b, among) {
     if (Array.isArray(r)) {
       among = g
@@ -344,7 +358,7 @@
     return publicEntry(best)
   }
 
-  // ── 本地资料 ──
+  // ── Local packdata ──
 
   const loaded = new Map()
   function dataset(key, parse) {
@@ -358,41 +372,50 @@
       .map((line) => JSON.parse(line))
   let itemIndex
   const data = Object.freeze({
-    /** 物品表：[{ id, meta, name, en?, ores? }]。 */
+    /** The item table: [{ id, meta, name, en?, ores? }]. */
     items: () => dataset('items', jsonLines),
-    /** 一种物品，没有就是 null。 */
+    /** One kind of item, or null when there is none. */
     item(id, meta = 0) {
       if (!itemIndex) itemIndex = new Map(data.items().map((i) => [`${i.id}/${i.meta ?? 0}`, i]))
       return itemIndex.get(`${id}/${meta}`) ?? null
     },
-    /** 任务书的全部任务（字段见 docs/PACKDATA.md）。 */
+    /** All quests of the quest book (fields in docs/PACKDATA.md). */
     quests: () => dataset('quests', jsonLines),
-    /** 任务书的章节。 */
+    /** The chapters of the quest book. */
     questLines: () => dataset('questLines', (text) => JSON.parse(text).lines),
-    /** 多方块机器：[{ id, meta, name, tiers }]（主机这件物品、它有哪些等级）。 */
+    /** Multiblock machines: [{ id, meta, name, tiers }] (the controller as an item, and the tiers it has). */
     structures: () => [...structureIndex().values()].map((m) => ({ id: m.id, meta: m.meta, name: m.name, tiers: m.tiers })),
     /**
-     * 一台多方块机器各等级的结构。给主机的 id（和 meta），或者它的名字（中文名，或者物品表里它的英文名；要正好是它；好几台重名时报错，列出各自的 id/meta）。没有就是 null。
-     * 返回 { id, meta, name, tiers, info, structureInfo, rows, tier(n) }；rows 的每一项是一种搭法：
-     * { tiers, size: [x, y, z], controller: [x, y, z], blocks: [{ id, meta, name, n }], palette, cells }，
-     * cells[(y * size[2] + z) * size[0] + x] 是 palette 的下标（0 是空），主机正面朝南（+z）。tier(n) 是第 n 级用的那一项。
+     * The structures of a multiblock machine at each tier. Give the controller's id (and meta) or its name (the
+     * display name, or its English name in the item table; it has to be exact, and when several share the name an
+     * error lists the id/meta of each). null when there is none.
+     * Returns { id, meta, name, tiers, info, structureInfo, rows, tier(n) }; each entry of rows is one way to build
+     * it:
+     * { tiers, size: [x, y, z], controller: [x, y, z], blocks: [{ id, meta, name, n }], palette, cells }, where
+     * cells[(y * size[2] + z) * size[0] + x] is an index into palette (0 is empty) and the controller faces south
+     * (+z). tier(n) is the entry used for tier n.
      */
     structure(idOrName, meta = 0) {
       const index = structureIndex()
       const text = String(idOrName)
       const byId = index.get(`${text}/${meta}`)
       if (byId) return byId
-      // 中文名（结构数据里的）或者英文名（物品表里这台主机的 en，不分大小写）
+      // The display name (from the structure data) or the English name (en of this controller in the item table,
+      // ignoring case)
       const english = config.data.includes('items') ? text.toLowerCase() : undefined
       const named = [...index.values()].filter((m) => m.name === text || (english !== undefined && (data.item(m.id, m.meta)?.en ?? '').toLowerCase() === english))
       if (named.length > 1) throw new Error(`${named.length} machines are named ${text}: use data.structure(id, meta) with one of ${named.map((m) => `${m.id}/${m.meta}`).join(', ')}`)
       return named[0] ?? null
     },
-    /** 凿子的全部组：[{ group, ore?, variants: [{ id, meta, name }] }]。同组里的任何一种都能用凿子变成另一种，一换一。 */
+    /**
+     * All groups of the chisel: [{ group, ore?, variants: [{ id, meta, name }] }]. Any variant can be turned into any
+     * other in the same group with the chisel, one for one.
+     */
     chiselGroups: () => carvingIndex().groups,
     /**
-     * 一样东西在凿子的哪几个组里：[{ group, ore?, variants, member }]，一个都没有就是 []。
-     * member 为 true 是它就是组里的一种；false 是它只带着那个组认的矿辞名（能凿成那一组，自己不在组里）。
+     * Which chisel groups a thing is in: [{ group, ore?, variants, member }], or [] when none.
+     * member true means it is a variant of the group; false means it only carries the ore dictionary name the group
+     * accepts (it can be carved into the group but isn't in it).
      */
     chiselGroupsOf(id, meta = 0) {
       const index = carvingIndex()
@@ -401,14 +424,15 @@
       for (const ore of ores) for (const g of index.byOre.get(ore) ?? []) if (!found.some((f) => f.group === g.group)) found.push({ ...g, member: false })
       return found
     },
-    /** 现在有哪几样资料：['items', 'quests', 'questLines', 'structures', 'carving'] 里的几个。 */
+    /** Which data is available now: some of ['items', 'quests', 'questLines', 'structures', 'carving']. */
     available: () => [...config.data],
   })
 
   let carving
   function carvingIndex() {
     if (carving) return carving
-    // 认不出来的行（没有组名、没有变体）跳过，和大脑自己读这份资料时一样
+    // Lines that can't be recognized (no group name, no variants) are skipped, as when the brain reads this data
+    // itself
     const groups = (config.data.includes('carving') ? dataset('carving', jsonLines) : []).filter((g) => g && typeof g.group === 'string' && Array.isArray(g.variants) && g.variants.length > 0)
     const byItem = new Map()
     const byOre = new Map()
@@ -437,7 +461,7 @@
         structures.set(key, machine)
       }
       const row = { tiers: raw.tiers, size: raw.size, controller: raw.controller, blocks: raw.blocks, palette: raw.palette }
-      // 每格一个下标，用到时才展开（大的结构有二十万格）
+      // One index per position, expanded only when needed (a large structure has two hundred thousand)
       let cells
       Object.defineProperty(row, 'cells', {
         enumerable: false,
@@ -464,10 +488,12 @@
     return structures
   }
 
-  // ── 调工具 ──
-  // 程序 await tool(名字, 参数)：请求经宿主交给大脑，大脑照模型自己调工具的那条路执行，结果再送回来。
-  // 等结果的时候这个进程是停着的，不算进计算时限。回来的是 { ok, text, data }：
-  // ok 成没成，text 是模型会看到的那段文字，data 是同一个结果的数据形式（有些工具没有）。
+  // ── Calling tools ──
+  // The program does await tool(name, arguments): the request goes through the host to the brain, which runs it by
+  // the same path as when the model calls a tool itself, and the result is sent back.
+  // While waiting for the result this process stands still, which doesn't count toward the computing limit. It
+  // returns { ok, text, data }: ok is whether it succeeded, text is what the model would see, and data is the same
+  // result as data (some tools have none).
 
   const waiting = new Map()
   let nextCall = 1
@@ -486,7 +512,7 @@
       host('call', request)
     })
   }
-  /** 宿主把一个工具结果（或者“等完了”）送回来（一个 JSON 字符串）。 */
+  /** The host sends back a tool result (or "done waiting"), as a JSON string. */
   function deliver(text) {
     let message
     try {
@@ -500,9 +526,12 @@
     settle(message)
   }
 
-  // ── 等 ──
-  // 例程里等一段时间（等机器做完一批再去取）：和调工具一样过宿主，由大脑那边计时。等的时候这个进程停着，不算进计算时限；
-  // 算进例程的总时长，等到超过剩下的时长的一次等，大脑当场拒绝并说还剩多少。run_program 的程序在模型的一轮里跑，不等。
+  // ── Waiting ──
+  // Waiting for a while in a routine (say, for a machine to finish a batch before collecting it): it goes through the
+  // host like a tool call, and the brain does the timing. This process stands still meanwhile, which doesn't count
+  // toward the computing limit; it does count toward the routine's total duration, and the brain refuses a single
+  // wait longer than the time left on the spot, saying how much is left. run_program programs run within a turn of
+  // the model and don't wait.
 
   const NO_WAIT =
     'there is no waiting in this program: it runs inside your turn (run_program). A routine (start_routine) can wait with await wait(seconds); or end your turn: a task that ends wakes you, and set_reminder wakes you after the minutes you give'
@@ -514,13 +543,15 @@
       host('wait', JSON.stringify({ id, ms }))
     })
   }
-  /** 等 seconds 秒（可以是小数）。 */
+  /** Waits this many seconds (fractions allowed). */
   function wait(seconds) {
     if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return Promise.reject(new TypeError(`wait(seconds): give a number of seconds, 0 or more, not ${show(seconds)}`))
     return hostWait(Math.round(seconds * 1000))
   }
-  // setTimeout 照 JavaScript 的写法（毫秒），底下是同一个等：模型顺手写的 await new Promise((r) => setTimeout(r, 5000)) 照样能用。
-  // 回调里抛出来的（或者它返回的 promise 被拒绝）当成程序出错，和 Node 里没人接的异常一样让程序停下。
+  // setTimeout as written in JavaScript (ms), with the same waiting underneath: await new Promise((r) =>
+  // setTimeout(r, 5000)), which models tend to write, works as it is.
+  // What a callback throws (or a rejection of the promise it returns) counts as a program error and stops the
+  // program, like an uncaught exception in Node.
   const timers = new Set()
   let nextTimer = 1
   function setTimeout(callback, ms, ...args) {
@@ -551,14 +582,17 @@
     throw new Error('setInterval is not available here: repeat in a loop with await wait(seconds)')
   }
 
-  // ── 装到全局上 ──
+  // ── Installing on the global object ──
 
   const outcome = { state: 'pending' }
   function describe(error) {
     if (error instanceof Error) return { name: String(error.name), message: String(error.message), stack: String(error.stack ?? '') }
     return { name: 'Thrown', message: show(error), stack: '' }
   }
-  /** 程序在主体以外出了错（setTimeout 的回调里）：和主体出错一样结束。 */
+  /**
+   * The program failed outside its main body (in a setTimeout callback): it ends the same way as when the main body
+   * fails.
+   */
   function failed(error) {
     if (outcome.state !== 'pending') return
     outcome.state = 'failed'
@@ -570,7 +604,8 @@
         if (outcome.state !== 'pending') return
         outcome.state = 'done'
         if (value !== undefined) {
-          // 太长的只交开头那一段，连同原来一共多长：那一头好写明截了多少
+          // When too long only the beginning is handed over, with the original total length, so the other side can
+          // say how much was cut
           const text = show(value)
           outcome.value = text.slice(0, config.limits.valueChars)
           if (text.length > outcome.value.length) outcome.valueLength = text.length
@@ -587,8 +622,9 @@
   Object.defineProperty(globalThis, config.finishName, { value: finish, writable: false, configurable: false })
 
   /**
-   * 宿主来取结果：一个 JSON 字符串。给了参数就是先把一个工具结果送进来。
-   * waiting 是还在等结果的工具调用有几个：不为 0 时程序没完是正常的，宿主去等结果。
+   * The host comes for the result: a JSON string. With an argument, a tool result is delivered first.
+   * waiting is how many tool calls are still waiting for a result: when it isn't 0, an unfinished program is normal,
+   * and the host goes on to wait for results.
    */
   return (delivered) => {
     if (typeof delivered === 'string') deliver(delivered)

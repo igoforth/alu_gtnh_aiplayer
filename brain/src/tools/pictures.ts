@@ -1,8 +1,11 @@
-// 看图：把世界里的一块地方画成简图（view_area），看主人传的图片（view_image）；草稿的图在 design.ts 的 view_draft。
-// 图都从工具结果的 images 走，上层统一决定给不给模型看（模型要能看图，而且图只在这一轮里附带）。
-// 模型看不了图时，同样的工具照常返回文字说明：尺寸、图例、一层一层的概要。
-// 这两个都标着 picture：模型能看图时才进工具清单；不能看图时列在库函数的索引里（程序里调，拿文字和 data），
-// 模型直接调也照常执行。
+// Looking at pictures: drawing a place in the world as a rough picture (view_area), and looking at images the owner
+// uploaded (view_image); pictures of drafts are view_draft in design.ts.
+// Pictures all travel in the tool result's images, and the layer above decides in one place whether the model gets to
+// see them (it has to be able to see images, and they are attached only during this turn).
+// When the model can't see images, the same tools still return the text: sizes, legend, a layer-by-layer summary.
+// Both are marked with picture: they are in the tool list only when the model can see images; when it can't, they are
+// listed in the library index (called from programs for the text and data),
+// and the model calling them directly runs them too.
 
 import { boxPieces, pieceCount } from './reach.ts'
 import { firstPersonView } from './first-person.ts'
@@ -40,11 +43,11 @@ import type { Tool, ToolContext, ToolImage, ToolResult } from './types.ts'
 export const VIEWS = ['iso', 'top', 'side', 'layer'] as const
 const FROM = [...CORNERS, ...SIDES]
 
-/** 模型看不了图时，带图的工具结果开头的那句话。 */
+/** The sentence at the start of a result with pictures when the model can't see images. */
 export const NO_VISION_NOTE =
   'No picture is attached: the model you are running on cannot see pictures (your owner can pick a model that can on the panel). What follows is a description in words.'
 
-/** 图和它的文字说明后面都跟的一句：这是示意图。 */
+/** The sentence that follows both a picture and its text description: this is a schematic. */
 export const SCHEMATIC_NOTE =
   'This is a schematic drawing made from block colours, not what the game looks like. Use it for shape, layout and looks; for exact ids, counts and positions trust the query tools.'
 
@@ -52,7 +55,7 @@ export function canSee(ctx: ToolContext): boolean {
   return ctx.canSeeImages?.() === true
 }
 
-// 一份方块颜色表建一次“长什么样”的查找表，名字的查找表也一样
+// The lookup table "what it looks like" is built once per block color table, and so is the one for names
 const looksCache = new WeakMap<object, BlockLooks>()
 const namesCache = new WeakMap<object, Map<string, BlockColor>>()
 
@@ -69,7 +72,7 @@ export function looksFor(packdata: PackData | undefined): BlockLooks {
   return looksForTable(blockColors(packdata))
 }
 
-/** 方块的显示名：物品表里有就用它的，否则看方块颜色表。 */
+/** A block's display name: the item table's when it has one, otherwise from the block color table. */
 export function blockNames(packdata: PackData | undefined): NameOf {
   const table = blockColors(packdata)
   let names = namesCache.get(table)
@@ -88,8 +91,10 @@ export function blockNames(packdata: PackData | undefined): NameOf {
 }
 
 /**
- * 模型说的“怎么看”→ 画哪种图。写得不对时抛 ToolFailure，告诉它怎么写。
- * layerOf：把模型给的 layer 换成盒子里的第几层（世界里是 y 坐标，草稿里就是第几层）。
+ * "How to look" as the model says it → which kind of picture to draw. When it is written wrongly a ToolFailure is
+ * thrown that says how to write it.
+ * layerOf: turns the layer the model gave into a layer of the box (in the world it is a y coordinate, in a draft
+ * simply the layer number).
  */
 export function viewSpec(i: { view?: string; from?: string; layer?: number }, grid: VoxelGrid, layerOf: (layer: number) => number): ViewSpec {
   const view = (i.view ?? 'iso') as (typeof VIEWS)[number]
@@ -109,7 +114,7 @@ export function viewSpec(i: { view?: string; from?: string; layer?: number }, gr
   return { view: 'iso', from: (i.from as Corner | undefined) ?? 'southeast' }
 }
 
-/** 一句话说这是哪种图。 */
+/** Which kind of picture this is, in one sentence. */
 export function viewWords(spec: ViewSpec, grid: VoxelGrid): string {
   switch (spec.view) {
     case 'iso':
@@ -128,14 +133,16 @@ export const VIEW_PARAMS = {
   from: str('Where you look from. iso: a corner (default southeast). side: the side you stand on (default south).', { enum: FROM }),
 }
 
-/** 一张简图，连同画它用的那个盒子（面板的三维预览用）。 */
+/** A rough picture together with the box it was drawn from (for the panel's 3D preview). */
 export function toImage(picture: Picture, label: string, grid: VoxelGrid): ToolImage {
   return { label, mediaType: 'image/png', data: picture.png, blocks: blocksOfGrid(grid) }
 }
 
 /**
- * 带图的工具结果。图总是带上（上层存一份给面板看；模型能看图时才给模型）；
- * 模型看不了图时在最前面说明，并加上 fallback：只在看不了图时才有用的那部分文字。
+ * A tool result with pictures. The pictures are always included (the layer above keeps a copy for the panel, and
+ * gives them to the model only when it can see images);
+ * when the model can't see images, it says so at the very start and adds fallback: the part of the text that is only
+ * useful without pictures.
  */
 export function pictureResult(ctx: ToolContext, text: string[], image: ToolImage, fallback: () => string[] = () => []): ToolResult {
   if (canSee(ctx)) return { content: text.join('\n'), images: [image], keepWhole: true }
@@ -160,7 +167,7 @@ interface AreaInput {
 const AREA_DEFAULT_RADIUS = 12
 const AREA_MAX_RADIUS = Math.floor((AREA_MAX_SIDE - 1) / 2)
 const MARKED_PLAYERS_MAX = 4
-/** 盒子太大时，结果里最多写出这么多块的坐标。 */
+/** When the box is too large, the result writes out the coordinates of at most this many pieces. */
 const PIECES_LISTED = 16
 
 export const viewArea: Tool = {
@@ -187,7 +194,7 @@ export const viewArea: Tool = {
     const given = corners.filter((v) => v !== undefined).length
     if (given !== 0 && given !== 6) return fail('Give all of x1, y1, z1, x2, y2, z2 (two opposite corners), or none of them to look around yourself.')
 
-    // 自己在哪：没给范围时以它为中心；给了范围时用来在图上标出自己
+    // Where it is itself: the center when no range was given; with a range given, used to mark itself on the picture
     const status = await ctx.bridge.botStatus(ctx.botName).catch((e: unknown) => {
       if (e instanceof BridgeError && given === 6 && (e.code === 'offline' || e.code === 'not_found')) return undefined
       throw e
@@ -200,12 +207,14 @@ export const viewArea: Tool = {
       const at = me?.block ?? (me?.pos ? { x: Math.floor(me.pos.x), y: Math.floor(me.pos.y), z: Math.floor(me.pos.z) } : undefined)
       if (!at) return fail('You are not in the game world, so there is no "around you": give x1, y1, z1, x2, y2, z2.')
       const r = i.radius ?? AREA_DEFAULT_RADIUS
-      // 脚下留几层看得出地面，往上多看一些：地面以上才是要看的
+      // Keep a few layers below its feet so the ground is visible, and look further up: what is above the ground is
+      // what matters
       box = { x1: at.x - r, z1: at.z - r, x2: at.x + r, z2: at.z + r, y1: Math.max(0, at.y - 3), y2: Math.min(255, at.y + Math.max(8, r)) }
     }
     const sides = [Math.abs(box.x2 - box.x1) + 1, Math.abs(box.y2 - box.y1) + 1, Math.abs(box.z2 - box.z1) + 1]
     if (sides.some((n) => n > AREA_MAX_SIDE)) {
-      // 照实说要分几块，并把每一块的两个角写出来：照着一块块看，不用一次次试
+      // Say truthfully how many pieces it takes and write out the two corners of each: they can be looked at one by
+      // one without trial and error
       const parts = { length: pieceCount(box, AREA_MAX_SIDE) }
       const shown = boxPieces(box, AREA_MAX_SIDE, PIECES_LISTED)
       return fail(
@@ -226,7 +235,7 @@ export const viewArea: Tool = {
 
     const o = area.origin
     const s = area.size
-    // 标出自己和范围里的其他玩家（同一个维度、站在这个盒子里的）
+    // Mark itself and other players in range (in the same dimension and standing in this box)
     const inside = (p: { x: number; y: number; z: number }): boolean =>
       Math.floor(p.x) >= o.x && Math.floor(p.x) < o.x + s.x && Math.floor(p.z) >= o.z && Math.floor(p.z) < o.z + s.z && Math.floor(p.y) >= o.y - 1 && Math.floor(p.y) < o.y + s.y
     const markers: Marker[] = []
@@ -254,7 +263,8 @@ export const viewArea: Tool = {
       toImage(picture, `${viewWords(spec, area)} of the world at ${where}`, grid),
       () => (empty ? [] : ['Layer by layer, from the bottom up:', ...layerLines(spec.view === 'layer' ? cropGrid(area, { y1: spec.layer, y2: spec.layer }) : area, names)]),
     )
-    // data：给程序用的——看的是哪个盒子、里面各种方块各多少（每一格是什么用 read_blocks）
+    // data, for programs: which box was looked at and how many of each kind of block are in it (read_blocks tells
+    // what each cell is)
     const kinds = picture.legend.filter((e) => !e.look.marker && e.kind.id !== UNLOADED_ID).map((e) => ({ id: e.kind.id, meta: e.kind.meta, ...(names(e.kind) ? { name: names(e.kind) } : {}), count: e.count }))
     return { ...result, data: { x: o.x, y: o.y, z: o.z, sx: s.x, sy: s.y, sz: s.z, unloaded: area.unloaded, kinds } }
   },
@@ -262,14 +272,20 @@ export const viewArea: Tool = {
 
 // ── view_image ──
 
-/** 小图放大到最长边至少这么多像素再给模型看（像素画只有几十像素，太小了看不清）；放大是一格变成整数个像素，不糊。 */
+/**
+ * Small images are enlarged so that the longest side has at least this many pixels before the model sees them (pixel
+ * art has only a few dozen, too small to make out); each pixel becomes a whole number of pixels, so it isn't blurred.
+ */
 const IMAGE_SHOW_SIDE = 384
 const CHECKER: [RGB, RGB] = [
   [255, 255, 255],
   [224, 224, 224],
 ]
 
-/** 主人传的图片 → 给模型看的 PNG：放大到看得清，透明的地方垫上灰白格子。 */
+/**
+ * An image the owner uploaded → a PNG for the model: enlarged until it is legible, with a gray and white checkerboard
+ * under transparent parts.
+ */
 export function showableImage(png: Buffer): { png: Buffer; width: number; height: number; scale: number; transparent: number; colors: string[] } {
   const image = decodePng(png)
   const { width, height, rgba } = image
@@ -285,7 +301,7 @@ export function showableImage(png: Buffer): { png: Buffer; width: number; height
       if (alpha < 0.5) transparent++
       else tally.set(colorName(color), (tally.get(colorName(color)) ?? 0) + 1)
       if (alpha < 1) {
-        // 透明的地方垫灰白格子，一格 4 个原图像素
+        // A gray and white checkerboard under transparent parts, 4 original pixels per square
         const under = CHECKER[(Math.floor(x / 4) + Math.floor(y / 4)) % 2]!
         out.fillRect(x * scale, y * scale, scale, scale, under)
       }
@@ -325,7 +341,8 @@ export const viewImage: Tool = {
       { label: `the uploaded image "${name}"`, mediaType: 'image/png', data: shown.png },
       () => [`Main colours: ${shown.colors.join(', ') || 'none (all transparent)'}.`, 'A program can read every pixel with image(name) (see the "design" manual).'],
     )
-    // data：尺寸、透明的占多少（0–1）、主要颜色（“颜色名 百分比”）。每个像素程序自己用 image(name) 读
+    // data: size, share of transparent pixels (0–1), main colors ("color name percentage"). A program reads the
+    // individual pixels itself with image(name)
     return { ...result, data: { name, width: info.width, height: info.height, transparent: shown.transparent / pixels, colors: shown.colors } }
   },
 }

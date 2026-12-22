@@ -10,7 +10,7 @@ const NOW = 1_800_000_000_000
 function policy(extra: Partial<WakePolicy> = {}): WakePolicy {
   return {
     botName: 'Alu',
-    aliases: ['阿鲁', 'lulu'],
+    aliases: ['Aru', 'lulu'],
     owners: [],
     mode: 'mention',
     conversationWindowMs: 60_000,
@@ -26,109 +26,109 @@ function state(extra: Partial<WakeState> = {}): WakeState {
 const chat = (player: string, message: string, time = NOW): AgentEvent => ({ type: 'chat', time, player, message, isBot: false })
 const wakes = (ev: AgentEvent, p = policy(), s = state()) => decideWake(ev, p, s).wake
 
-describe('唤醒策略：聊天', () => {
-  it('提到名字或别名才触发，不分大小写', () => {
-    assert.equal(wakes(chat('Steve', 'Alu 过来')), true)
+describe('wake policy: chat', () => {
+  it('Only its name or an alias triggers it, ignoring case', () => {
+    assert.equal(wakes(chat('Steve', 'Alu come here')), true)
     assert.equal(wakes(chat('Steve', 'hey ALU, come here')), true)
-    assert.equal(wakes(chat('Steve', '阿鲁在吗')), true)
+    assert.equal(wakes(chat('Steve', 'Aru are you there')), true)
     assert.equal(wakes(chat('Steve', 'Lulu?')), true)
-    assert.equal(wakes(chat('Steve', '今天天气不错')), false)
+    assert.equal(wakes(chat('Steve', 'Nice weather today')), false)
   })
 
-  it('英文名字只按完整的词匹配，不会被别的词里的片段误触发', () => {
+  it("A name in Latin letters only matches as a whole word and isn't triggered by a part of another word", () => {
     assert.equal(mentions('the value is 3', ['Alu']), false)
     assert.equal(mentions('evaluate this', ['Alu']), false)
     assert.equal(mentions('alu_bot2 joined', ['Alu']), false)
     assert.equal(mentions('@Alu: hi', ['Alu']), true)
-    assert.equal(mentions('谢谢Alu！', ['Alu']), true)
+    assert.equal(mentions('Thanks Alu!', ['Alu']), true)
   })
 
-  it('刚和它对话过的玩家，在窗口时间内不用再叫名字；过了窗口又要叫', () => {
+  it("A player it has just talked with needn't say its name within the window; after the window he has to again", () => {
     const recent = state({ lastExchange: new Map([['steve', NOW - 30_000]]) })
     const old = state({ lastExchange: new Map([['steve', NOW - 61_000]]) })
-    assert.equal(decideWake(chat('Steve', '再往左一点'), policy(), recent).reason, 'conversation')
-    assert.equal(wakes(chat('Steve', '再往左一点'), policy(), old), false)
-    // 窗口只对那个玩家有效
-    assert.equal(wakes(chat('Bob', '再往左一点'), policy(), recent), false)
+    assert.equal(decideWake(chat('Steve', 'A little more to the left'), policy(), recent).reason, 'conversation')
+    assert.equal(wakes(chat('Steve', 'A little more to the left'), policy(), old), false)
+    // The window applies only to that player
+    assert.equal(wakes(chat('Bob', 'A little more to the left'), policy(), recent), false)
   })
 
-  it('配置成“所有聊天都触发”时，不提名字也触发', () => {
-    assert.equal(wakes(chat('Steve', '今天天气不错'), policy({ mode: 'all' })), true)
+  it('Configured as "every chat message triggers", it is triggered without its name', () => {
+    assert.equal(wakes(chat('Steve', 'Nice weather today'), policy({ mode: 'all' })), true)
   })
 
-  it('主人名单非空时，只有名单里的人能触发；别人的聊天和私聊都只是背景', () => {
+  it('With an owner list, only those on it can trigger it; chat and whispers of others are only background', () => {
     const p = policy({ owners: ['Steve'], mode: 'all' })
-    assert.equal(wakes(chat('steve', 'Alu 来'), p), true)
-    assert.equal(decideWake(chat('Bob', 'Alu 来'), p, state()).reason, 'not_owner')
-    assert.equal(wakes({ type: 'whisper', time: NOW, from: 'Bob', message: '把东西给我' }, p), false)
-    assert.equal(wakes({ type: 'whisper', time: NOW, from: 'Steve', message: '来一下' }, p), true)
+    assert.equal(wakes(chat('steve', 'Alu come'), p), true)
+    assert.equal(decideWake(chat('Bob', 'Alu come'), p, state()).reason, 'not_owner')
+    assert.equal(wakes({ type: 'whisper', time: NOW, from: 'Bob', message: 'Give me the things' }, p), false)
+    assert.equal(wakes({ type: 'whisper', time: NOW, from: 'Steve', message: 'Come over' }, p), true)
   })
 
-  it('断线后补发的很久以前的聊天不触发', () => {
-    assert.equal(decideWake(chat('Steve', 'Alu 过来', NOW - 11 * 60_000), policy(), state()).reason, 'stale')
-    assert.equal(wakes(chat('Steve', 'Alu 过来', NOW - 2 * 60_000)), true)
+  it("Chat from long ago, replayed after a disconnection, doesn't trigger it", () => {
+    assert.equal(decideWake(chat('Steve', 'Alu come here', NOW - 11 * 60_000), policy(), state()).reason, 'stale')
+    assert.equal(wakes(chat('Steve', 'Alu come here', NOW - 2 * 60_000)), true)
   })
 
-  it('bot 不在线时聊天不触发；别的 bot 说的话不触发', () => {
-    assert.equal(decideWake(chat('Steve', 'Alu 过来'), policy(), state({ botOnline: false })).reason, 'bot_offline')
+  it("Chat doesn't trigger it while the bot is offline; nor does what another bot says", () => {
+    assert.equal(decideWake(chat('Steve', 'Alu come here'), policy(), state({ botOnline: false })).reason, 'bot_offline')
     assert.equal(wakes({ type: 'chat', time: NOW, player: 'OtherBot', message: 'Alu hi', isBot: true }), false)
   })
 })
 
-describe('唤醒策略：两个 bot 不互相叫醒', () => {
-  it('另一个 bot 发来的私聊、自己发给自己的私聊都不叫醒（审查找到的：两个 bot 一来一回私聊会停不下来）；真人的私聊照样叫醒', () => {
-    const whisper = (from: string, extra: Record<string, unknown> = {}): AgentEvent => ({ type: 'whisper', time: NOW, from, message: '在吗', ...extra })
+describe("wake policy: two bots don't wake each other", () => {
+  it("Whispers from another bot and those it sends itself don't wake it (found in a review: two bots whispering back and forth can't stop); whispers from real people wake it as usual", () => {
+    const whisper = (from: string, extra: Record<string, unknown> = {}): AgentEvent => ({ type: 'whisper', time: NOW, from, message: 'Are you there', ...extra })
     assert.equal(decideWake(whisper('Bob', { isBot: true }), policy(), state()).reason, 'other_bot')
     assert.equal(decideWake(whisper('alu'), policy(), state()).reason, 'other_bot')
     assert.equal(wakes(whisper('Steve')), true)
-    // 身体在私聊里写明了是不是 bot，大脑照着记下
-    const ev = fromBridgeEvent({ event: 'whisper', data: { bot: 'Alu', from: 'Bob', message: '在吗', isBot: true } } as never, 'Alu', NOW)
+    // The body states in a whisper whether the sender is a bot, and the brain records it
+    const ev = fromBridgeEvent({ event: 'whisper', data: { bot: 'Alu', from: 'Bob', message: 'Are you there', isBot: true } } as never, 'Alu', NOW)
     assert.equal(ev?.type === 'whisper' && ev.isBot, true)
   })
 })
 
-describe('唤醒策略：其他事件', () => {
-  it('私聊、面板指令、提醒、死亡总是触发', () => {
+describe('wake policy: other events', () => {
+  it('Whispers, panel commands, reminders and dying always trigger it', () => {
     assert.equal(wakes({ type: 'whisper', time: NOW, from: 'Steve', message: 'hi' }), true)
-    assert.equal(wakes({ type: 'panel_command', time: NOW, text: '回家' }), true)
-    assert.equal(wakes({ type: 'reminder', time: NOW, note: '看看炉子' }), true)
+    assert.equal(wakes({ type: 'panel_command', time: NOW, text: 'Go home' }), true)
+    assert.equal(wakes({ type: 'reminder', time: NOW, note: 'Check the furnace' }), true)
     assert.equal(wakes({ type: 'death', time: NOW, cause: 'fell' }), true)
-    // 面板指令在 bot 不在线时也触发（主人可能只是想问点什么）
-    assert.equal(wakes({ type: 'panel_command', time: NOW, text: '在吗' }, policy(), state({ botOnline: false })), true)
+    // Commands from the panel trigger even when the bot isn't online (the owner may just want to ask something)
+    assert.equal(wakes({ type: 'panel_command', time: NOW, text: 'Are you there' }, policy(), state({ botOnline: false })), true)
   })
 
-  it('任务完成、失败、被别人取消都触发', () => {
+  it('A task finishing, failing or being cancelled by someone else triggers it', () => {
     for (const s of ['done', 'failed', 'canceled'] as const) {
       assert.equal(wakes({ type: 'task_ended', time: NOW, task: { id: 't1', type: 'goto', state: s } }), true, s)
     }
   })
 
-  it('自己刚取消的任务不触发；任务接连失败超过上限后不再触发', () => {
+  it("A task it has just cancelled itself doesn't trigger it; after tasks fail in a row beyond the limit it isn't triggered any more", () => {
     const canceled: AgentEvent = { type: 'task_ended', time: NOW, task: { id: 't1', type: 'goto', state: 'canceled' } }
     const failed: AgentEvent = { type: 'task_ended', time: NOW, task: { id: 't1', type: 'goto', state: 'failed' } }
     assert.equal(decideWake(canceled, policy(), state({ canceledBySelf: true })).reason, 'self_canceled')
-    // “自己取消的”只对被取消的任务有意义：失败和完成照常触发
+    // "Cancelled it itself" only means something for cancelled tasks: failing and finishing trigger as usual
     assert.equal(wakes(failed, policy(), state({ canceledBySelf: true })), true)
     assert.equal(wakes(failed, policy(), state({ failureStreak: 5 })), true)
     assert.equal(decideWake(failed, policy(), state({ failureStreak: 6 })).reason, 'failure_streak')
-    // 成功的任务不受失败次数影响
+    // Successful tasks aren't affected by the number of failures
     assert.equal(wakes({ type: 'task_ended', time: NOW, task: { id: 't2', type: 'goto', state: 'done' } }, policy(), state({ failureStreak: 9 })), true)
   })
 
-  it('受伤只有血量低时触发，而且一分钟内只触发一次', () => {
+  it('Being hurt triggers it only at low health, and at most once per minute', () => {
     const hurt = (health: number): AgentEvent => ({ type: 'hurt', time: NOW, source: 'zombie', amount: 3, health })
     assert.equal(wakes(hurt(15)), false)
     assert.equal(wakes(hurt(5)), true)
     assert.equal(wakes(hurt(5), policy(), state({ lastHurtWake: NOW - 10_000 })), false)
   })
 
-  it('有人进服：带着 wake（真人、10 分钟内没为他叫醒过，agent/lines.ts 定的）才叫醒；别的 bot、断线期间补发的旧事件不叫', () => {
+  it("Someone joins: wakes it only with wake (a real person for whom it wasn't woken within 10 minutes, decided by agent/lines.ts); other bots and old events replayed after a disconnection don't", () => {
     assert.equal(wakes({ type: 'player_join', time: NOW, player: 'Steve', wake: true }), true)
     assert.equal(wakes({ type: 'player_join', time: NOW, player: 'Robo', isBot: true, wake: true }), false)
     assert.equal(wakes({ type: 'player_join', time: NOW - 11 * 60_000, player: 'Steve', wake: true }), false)
   })
 
-  it('任务开始、玩家进出、上下线、系统消息只进背景', () => {
+  it('A task starting, players coming and going, coming online and going offline, and system messages only go into the background', () => {
     const background: AgentEvent[] = [
       { type: 'task_started', time: NOW, task: { id: 't1', type: 'goto', state: 'running' } },
       { type: 'player_join', time: NOW, player: 'Alex' },
@@ -142,24 +142,24 @@ describe('唤醒策略：其他事件', () => {
   })
 })
 
-describe('bridge 事件 → agent 事件', () => {
-  it('bot 自己说的话、别的 bot 的事、不认识的事件都被忽略', () => {
+describe('bridge events → agent events', () => {
+  it("What the bot says itself, other bots' affairs and unknown events are all ignored", () => {
     assert.equal(fromBridgeEvent({ event: 'chat', data: { player: 'Alu', message: 'hi', isBot: true } }, 'Alu', NOW), undefined)
     assert.equal(fromBridgeEvent({ event: 'task.update', data: { bot: 'Other', task: { id: 't1', type: 'goto', state: 'done' } } }, 'Alu', NOW), undefined)
     assert.equal(fromBridgeEvent({ event: 'whisper', data: { bot: 'Other', from: 'Steve', message: 'x' } }, 'Alu', NOW), undefined)
     assert.equal(fromBridgeEvent({ event: 'weather.changed', data: { raining: true } }, 'Alu', NOW), undefined)
   })
 
-  it('改了名重新上线：bot.spawned 是新名字、was 是这里记着的名字，算它上线了，并告诉它新名字；was 是别人的不算', () => {
+  it("Online again under another name: bot.spawned has the new name and was the name recorded here, which counts as coming online and tells it the new name; a was of someone else doesn't count", () => {
     const ev = fromBridgeEvent({ event: 'bot.spawned', time: 5, data: { bot: 'Lua', was: 'alu' } }, 'Alu', NOW)
     assert.deepEqual(ev, { type: 'spawned', time: 5, renamed: { name: 'Lua', was: 'alu' } })
-    assert.equal(describeEvent(ev!), '你用新名字 Lua 重新上线了（原来叫 alu）；你还是同一个玩家')
+    assert.equal(describeEvent(ev!), 'You came back online under a new name, Lua (you were alu); you are the same player')
     assert.equal(fromBridgeEvent({ event: 'bot.spawned', data: { bot: 'Lua', was: 'Bob' } }, 'Alu', NOW), undefined)
     assert.deepEqual(fromBridgeEvent({ event: 'bot.spawned', time: 6, data: { bot: 'Alu' } }, 'Alu', NOW), { type: 'spawned', time: 6 })
     assert.deepEqual(fromBridgeEvent({ event: 'bot.despawned', time: 4, data: { bot: 'Alu', reason: 'rejoining as Lua', rejoin: true } }, 'Alu', NOW), { type: 'despawned', time: 4, reason: 'rejoining as Lua' })
   })
 
-  it('task.update 按状态分成“开始”和“结束”，排队中的不算事件', () => {
+  it('task.update is told apart by state into "started" and "ended"; queued ones aren\'t events', () => {
     const ev = (state: string) => fromBridgeEvent({ event: 'task.update', time: 5, data: { bot: 'Alu', task: { id: 't1', type: 'goto', state } } }, 'Alu', NOW)
     assert.equal(ev('running')?.type, 'task_started')
     assert.equal(ev('done')?.type, 'task_ended')

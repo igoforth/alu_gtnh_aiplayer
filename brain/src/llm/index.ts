@@ -1,4 +1,4 @@
-// 模型调用层的对外入口。上层只从这里导入。
+// The entry point of the model call layer. Layers above import only from here.
 
 export type {
   Adapter,

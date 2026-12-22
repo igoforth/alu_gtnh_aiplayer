@@ -1,8 +1,10 @@
-/* 面板的样式。深色；游戏味只放在物品格子、血量这些组件上（.mc-*），别的地方是普通的排版。
-   颜色的分工：
-     --model   模型在想、模型调的工具          --routine 例程（它写的后台脚本）
-     --program run_program 当场跑的程序       --body    身体在游戏里做的任务
-     --accent  能点的东西、你在面板上说的话     --ok / --warn / --bad 正常、要留意、出错 */
+/* The panel's styles. Dark; the game look is limited to components like item slots and health (.mc-*), and
+   everything else is plain typography.
+   What each color is for:
+     --model   the model thinking, and the tools it calls   --routine a routine (a background script it wrote)
+     --program a program run on the spot by run_program     --body    tasks the body does in the game
+     --accent  things you can click, what you say on the panel
+     --ok / --warn / --bad   normal, needs attention, error */
 
 @import url("./production.css");
 
@@ -122,7 +124,7 @@ pre {
   padding: 0 4px;
 }
 
-/* ── 表单控件 ── */
+/* ── Form controls ── */
 button,
 input,
 select,
@@ -346,7 +348,7 @@ button.small {
   text-align: center;
 }
 
-/* ── 小标记 ── */
+/* ── Small tags ── */
 .badge,
 .chip {
   display: inline-block;
@@ -433,7 +435,7 @@ button.small {
   background: var(--bad-bg);
 }
 
-/* 状态：一个小圆点加几个字 */
+/* State: a small dot and a few words */
 .state {
   display: inline-flex;
   align-items: center;
@@ -668,7 +670,7 @@ pre.code.bad {
   margin-top: 4px;
 }
 
-/* ── 登录 ── */
+/* ── Login ── */
 .login {
   min-height: 100vh;
   display: flex;
@@ -701,7 +703,7 @@ pre.code.bad {
   width: 100%;
 }
 
-/* ── 框架：左边常驻的状态区和导航，右边是页面 ── */
+/* ── Frame: the permanent status area and navigation on the left, the page on the right ── */
 .app {
   display: grid;
   grid-template-columns: var(--side) minmax(0, 1fr);
@@ -794,7 +796,8 @@ pre.code.bad {
   flex: none;
 }
 
-/* 这个面板接的是哪个服务器：正式服是红底斜纹，一眼和测试服分得开（主人可能两个面板同时开着） */
+/* Which server this panel is connected to: production has red diagonal stripes, so it can be told from the test
+   server at a glance (the owner may have both panels open) */
 .env-band {
   display: flex;
   align-items: center;
@@ -1093,7 +1096,7 @@ a.lane-note.helper-note:hover {
   padding-left: 0;
 }
 
-/* ── “现在”页 ── */
+/* ── The "Now" page ── */
 .page-now {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 384px;
@@ -1274,7 +1277,7 @@ a.lane-note.helper-note:hover {
   margin: 0 2px;
   font-size: 13px;
 }
-/* 子思维：对话线派出去想事的那部分心思（helpers.js） */
+/* Helpers: the parts of its mind the talk line sends off to think something through (helpers.js) */
 .helpers-card h4 {
   margin: 10px 0 4px;
 }
@@ -1491,7 +1494,7 @@ ul.plain.helper-list > li:first-child {
   min-height: 2.6em;
 }
 
-/* ── 游戏里的界面：经典的灰底、凹槽格子 ── */
+/* ── In-game screens: the classic gray background and inset slots ── */
 .mc-wrap {
   display: flex;
   flex-direction: column;
@@ -1765,7 +1768,7 @@ ul.plain.helper-list > li:first-child {
   width: 352px;
   max-width: 100%;
 }
-/* 物品的提示文字：照游戏里的样子，深紫底、紫色描边 */
+/* Item tooltips, as they look in the game: deep purple background, purple border */
 .mc-tt-box {
   margin-top: 6px;
 }
@@ -1844,7 +1847,7 @@ ul.plain.helper-list > li:first-child {
   overflow-wrap: anywhere;
 }
 
-/* ── “对话”页 ── */
+/* ── The "Conversation" page ── */
 .page-chat {
   display: flex;
   flex-direction: column;
@@ -1960,7 +1963,7 @@ ul.plain.helper-list > li:first-child {
   margin: 0 10px;
 }
 
-/* 只看对话：一列，居中 */
+/* Conversation only: one column, centered */
 .page-chat.talk-only .lane-heads {
   display: none;
 }
@@ -1976,7 +1979,7 @@ ul.plain.helper-list > li:first-child {
   padding-right: 0;
 }
 
-/* 一句话 */
+/* One message */
 .msg {
   margin: 8px 0 2px;
   max-width: 94%;
@@ -2037,7 +2040,8 @@ ul.plain.helper-list > li:first-child {
   border-style: dashed;
   border-color: var(--line-strong);
 }
-/* 在哪里说的：公屏醒目（游戏里所有人看得到），私聊虚线，只在面板是灰蓝、气泡也换成面板的样子 */
+/* Where it was said: public chat stands out (everyone in the game sees it), whispers have a dashed line, and
+   panel-only messages are gray-blue with a panel-style bubble */
 .ch {
   display: inline-flex;
   align-items: center;
@@ -2097,7 +2101,7 @@ ul.plain.helper-list > li:first-child {
   text-align: right;
 }
 
-/* 一轮决策 */
+/* One turn of decisions */
 .turn {
   margin: 3px 0;
 }
@@ -2358,7 +2362,7 @@ ul.plain.helper-list > li:first-child {
   color: var(--bad);
 }
 
-/* 两条线之间的往来：横跨两边的一条 */
+/* Exchanges between the two lines: a strip across both sides */
 .trow.span {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -2450,7 +2454,7 @@ ul.plain.helper-list > li:first-child {
   background: var(--model-bg);
 }
 
-/* 它写的程序的一次运行 */
+/* One run of a program it wrote */
 .run {
   margin: 6px 0;
   padding: 7px 10px;
@@ -2576,7 +2580,7 @@ ul.plain.helper-list > li:first-child {
   max-width: 760px;
 }
 
-/* ── 三维预览、图纸 ── */
+/* ── 3D preview, blueprints ── */
 .swatch-dot {
   display: inline-block;
   width: 11px;
@@ -2677,7 +2681,7 @@ p.pre {
   font-weight: 650;
 }
 
-/* ── 知识、建造、设置：标题、二级标签、左列表右详情 ── */
+/* ── Knowledge, Build, Settings: titles, second-level tabs, list on the left with details on the right ── */
 .page-title {
   font-size: 20px;
   font-weight: 700;
@@ -2780,7 +2784,7 @@ button[aria-pressed="true"] {
   max-height: calc(100vh - 330px);
 }
 
-/* ── 工作清单 ── */
+/* ── To-do list ── */
 .count.soft {
   background: var(--raised);
   color: var(--muted);
@@ -3005,7 +3009,7 @@ button[aria-pressed="true"] {
   color: var(--warn);
 }
 
-/* ── 知识 → 基地的做法 ── */
+/* ── Knowledge → Base methods ── */
 .card.methods {
   margin-bottom: 14px;
 }
@@ -3131,7 +3135,7 @@ button[aria-pressed="true"] {
   margin-bottom: 10px;
 }
 
-/* ── 知识 → 指南 ── */
+/* ── Knowledge → Guide ── */
 .split.guide {
   grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
 }
@@ -3492,7 +3496,7 @@ a.pick:hover {
   gap: 6px;
 }
 
-/* ── 提示条 ── */
+/* ── Toasts ── */
 .toast {
   position: fixed;
   left: 50%;
@@ -3512,7 +3516,8 @@ a.pick:hover {
   border-color: #7a2e2a;
 }
 
-/* ── 窄一些的窗口（游戏开在旁边）：状态区挪到上面，各页一列 ── */
+/* ── Narrower windows (with the game open beside it): the status area moves to the top, and pages become one
+   column ── */
 @media (max-width: 1100px) {
   .page-now {
     grid-template-columns: minmax(0, 1fr);
@@ -3533,7 +3538,7 @@ a.pick:hover {
   white-space: nowrap;
 }
 
-/* 窄屏：状态区收成一行，点开是完整的状态（盖在页面上） */
+/* Narrow screens: the status area shrinks to one line; tapping it opens the full status (over the page) */
 .status-bar {
   display: flex;
   align-items: center;
@@ -3636,7 +3641,7 @@ a.pick:hover {
     grid-template-rows: auto minmax(0, 1fr) auto;
     height: var(--visible-height, 100dvh);
   }
-  /* 状态在顶上、导航在底下，各占框架的一行 */
+  /* Status at the top, navigation at the bottom, each taking one row of the frame */
   .side {
     display: contents;
   }
@@ -3725,7 +3730,7 @@ a.pick:hover {
   .page {
     padding: 14px 14px 22px;
   }
-  /* 手机上先看它在做什么，再看游戏里的样子 */
+  /* On a phone, show what it is doing first, then how things look in the game */
   .now-game {
     order: 0;
   }
@@ -3743,7 +3748,7 @@ a.pick:hover {
   .now-since {
     margin-left: 8px;
   }
-  /* iOS 在字小于 16px 的输入框上会自己放大页面 */
+  /* iOS zooms the page by itself for input fields with text smaller than 16px */
   :is(input, textarea, select):not([type="checkbox"], [type="range"]) {
     font-size: 16px;
   }
@@ -3809,7 +3814,7 @@ a.pick:hover {
   .memo-actions {
     flex-direction: row;
   }
-  /* 两条线叠成一列：还是时间顺序，干活的那一层缩进一点 */
+  /* The two lines stacked in one column: still in time order, with the work layer slightly indented */
   .lane-heads {
     display: none;
   }

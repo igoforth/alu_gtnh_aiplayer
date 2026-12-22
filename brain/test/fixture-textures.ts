@@ -1,6 +1,9 @@
-// 贴图样本：几张小 PNG（各种存法），和每张按公式算出来的 16×16 像素（RGBA，base64）。
-// 文件是 PIL 存的（隔行的那张 PIL 不会存，是手拼的，再让 PIL 读回来对过）。
-// 生成器（tools/make-packdata.py textures）要把它们读对、拼进图集；期望的像素不是用被测的解码器算的。
+// Texture samples: a few small PNGs (stored in various ways), and the 16×16 pixels of each worked out by formula
+// (RGBA, base64).
+// The files were saved by PIL (which can't save the interlaced one, so that was put together by hand and checked by
+// having PIL read it back).
+// The generator (tools/make-packdata.py textures) has to read them correctly and put them into the atlas; the
+// expected pixels weren't computed with the decoder under test.
 
 export const TEXTURE_FIXTURES = {
   // RGB 8-bit

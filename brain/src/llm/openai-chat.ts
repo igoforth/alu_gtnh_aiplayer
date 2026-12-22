@@ -1,13 +1,15 @@
 // i18n-domain: server (the adapter's label and option descriptions are shown in the panel's provider settings)
-// OpenAI 兼容的 Chat Completions 接口：POST {baseUrl}/chat/completions
+// OpenAI-compatible Chat Completions API: POST {baseUrl}/chat/completions
 //
-// 开关（ProviderConfig.options）：
-//   maxTokensField   'max_tokens'（默认）| 'max_completion_tokens'
-//   systemRole       'system'（默认）| 'developer'
-//   replayReasoning  false（默认）| true —— 是否把响应里的 reasoning_content 等字段在后续请求里带回去
+// Options (ProviderConfig.options):
+//   maxTokensField   'max_tokens' (default) | 'max_completion_tokens'
+//   systemRole       'system' (default) | 'developer'
+//   replayReasoning  false (default) | true: whether fields such as reasoning_content in responses are sent back in
+//   later requests
 //
-// 图片：这个接口只让 user 消息带图（tool 消息的内容只能是文字）。所以工具结果里的图放在紧跟其后的一条 user 消息里，
-// 每张图前面有一句“这是上面哪个工具结果的图”；tool 消息里留一句“图在下一条消息里”。
+// Images: this API lets only user messages carry images (the content of a tool message can only be text). So images
+// from tool results go into a user message right after them, each preceded by a sentence saying which tool result
+// above it belongs to; the tool message keeps a sentence saying the image is in the next message.
 
 import { LlmError } from './errors.ts'
 import { LIST_MODELS_TIMEOUT_MS, asNumber, asRecord, getJson, joinUrl, postJson, requestTimeoutMs } from './http.ts'
@@ -30,7 +32,7 @@ import { N_ } from '../i18n/index.ts'
 
 export const OPENAI_CHAT_KIND = 'openai-chat'
 
-/** 各家兼容接口放“思考过程”的字段名。原样存进 OpaquePart。 */
+/** Field names under which compatible APIs put the thinking process. Stored unchanged in an OpaquePart. */
 const REASONING_FIELDS = ['reasoning_content', 'reasoning', 'reasoning_details'] as const
 
 interface OpenAiOptions {
@@ -82,7 +84,8 @@ export function buildOpenAiBody(config: ProviderConfig, req: GenerateRequest): R
           type: 'function',
           function: {
             name: p.name,
-            // 参数当初就不是合法 JSON 的调用，回放时给一个空对象，免得接口校验不过。
+            // A call whose arguments weren't valid JSON to begin with gets an empty object on replay, so the API's
+            // validation passes.
             arguments: p.invalid ? '{}' : JSON.stringify(p.input ?? {}),
           },
         }))
@@ -96,7 +99,7 @@ export function buildOpenAiBody(config: ProviderConfig, req: GenerateRequest): R
       if (out.content === null && calls.length === 0) continue
       wire.push(out)
     } else {
-      // normalizeMessages 已保证工具结果在前
+      // normalizeMessages guarantees that tool results come first
       const parts: WirePart[] = []
       let pictures = 0
       for (const p of m.content) {
@@ -119,7 +122,7 @@ export function buildOpenAiBody(config: ProviderConfig, req: GenerateRequest): R
           parts.push({ type: 'text', text: p.text })
         }
       }
-      // 没有图时还是一整段文字（和以前一样）；有图时才用分段的写法
+      // Without images it stays one piece of text; the multi-part form is used only with images
       if (pictures > 0) wire.push({ role: 'user', content: parts })
       else if (parts.length > 0) wire.push({ role: 'user', content: parts.map((part) => (part.type === 'text' ? part.text : '')).join('\n\n') })
     }
@@ -155,7 +158,7 @@ function contentToText(content: unknown): string {
 
 function mapFinishReason(reason: unknown, hasToolCalls: boolean): StopReason {
   if (reason === 'length') return 'max_tokens'
-  // 有些兼容服务在带工具调用时仍然报 stop，所以以“有没有工具调用”为准
+  // Some compatible services still report stop when there are tool calls, so go by whether there are any
   if (hasToolCalls) return 'tool_use'
   if (reason === 'stop') return 'end'
   return 'other'
@@ -167,7 +170,7 @@ export function parseOpenAiResponse(json: unknown, config: ProviderConfig): Gene
   const choice = asRecord(choices[0])
   const msg = asRecord(choice?.message)
   if (!choice || !msg) {
-    // 有的网关用 200 包一个错误
+    // Some gateways wrap an error in a 200
     const err = asRecord(root.error)
     const detail = err && typeof err.message === 'string' ? err.message : JSON.stringify(json).slice(0, 300)
     throw new LlmError('server', `response has no choices: ${detail}`)
@@ -194,7 +197,7 @@ export function parseOpenAiResponse(json: unknown, config: ProviderConfig): Gene
     const id = typeof call.id === 'string' && call.id.length > 0 ? call.id : `call_${index}_${Date.now().toString(36)}`
     const args = fn.arguments
     if (args !== undefined && args !== null && typeof args === 'object') {
-      // 个别兼容服务直接给对象
+      // A few compatible services give an object directly
       content.push({ type: 'tool_call', id, name: fn.name, input: args })
       return
     }
@@ -249,7 +252,7 @@ function createOpenAiClient(config: ProviderConfig, deps: AdapterDeps): LlmClien
   }
 }
 
-/** GET {baseUrl}/models：OpenAI 兼容接口的模型列表，形状是 {data:[{id}]}。 */
+/** GET {baseUrl}/models: the model list of OpenAI-compatible APIs, shaped {data:[{id}]}. */
 async function listOpenAiModels(config: ProviderConfig, deps: AdapterDeps & { signal?: AbortSignal }): Promise<RemoteModel[]> {
   const base = config.baseUrl.replace(/\/+$/, '').replace(/\/chat\/completions$/, '')
   const { json } = await getJson({
@@ -260,7 +263,7 @@ async function listOpenAiModels(config: ProviderConfig, deps: AdapterDeps & { si
     signal: deps.signal,
   })
   const root = asRecord(json) ?? {}
-  // 有的兼容服务直接给一个数组
+  // Some compatible services give an array directly
   const list = Array.isArray(json) ? json : Array.isArray(root.data) ? root.data : Array.isArray(root.models) ? root.models : undefined
   if (!list) throw new LlmError('server', 'the response has no list of models')
   const models: RemoteModel[] = []

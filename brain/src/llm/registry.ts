@@ -1,5 +1,5 @@
-// 适配器注册表。新增一家接口：在 llm/ 下加一个导出 Adapter 的文件，然后在 ADAPTERS 里加一行。
-// ProviderKind 类型、面板里的“接口类型”下拉框都从这张表来，别处不用改。
+// Adapter registry. To add an API: add a file under llm/ that exports an Adapter, then a line in ADAPTERS.
+// The ProviderKind type and the panel's "API type" dropdown both come from this table; nothing else needs changing.
 
 import { anthropicMessages } from './anthropic-messages.ts'
 import { claudeCode } from './claude-code.ts'
@@ -53,15 +53,16 @@ export function listAdapters(): AdapterInfo[] {
 
 export interface RemoteModelsResult {
   ok: boolean
-  /** 成功时：接口说它有的模型，按名字排好。 */
+  /** On success: the models the API says it has, sorted by name. */
   models?: RemoteModel[]
-  /** 失败时：原因。unsupported 是这种接口类型根本没有“列出模型”这回事。 */
+  /** On failure: why. unsupported means this API type has no such thing as listing models. */
   error?: { kind: LlmErrorKind | 'unsupported' | 'unknown'; status?: number; message: string }
 }
 
 /**
- * 问一家接口它有哪些模型，给面板填模型名时挑。不重试；拉不到不算故障——照样可以手填模型名。
- * config.model 用不上，可以是空的。
+ * Asks an API which models it has, to choose from when filling in the model name on the panel. No retries; failing to
+ * get the list isn't a fault, since the name can still be typed by hand.
+ * config.model isn't used and may be empty.
  */
 export async function listRemoteModels(config: ProviderConfig, opts: { fetch?: typeof fetch; signal?: AbortSignal } = {}): Promise<RemoteModelsResult> {
   if (!isProviderKind(config.kind)) return { ok: false, error: { kind: 'bad_request', message: `unknown provider kind: ${String(config.kind)}` } }
@@ -82,15 +83,15 @@ export async function listRemoteModels(config: ProviderConfig, opts: { fetch?: t
 }
 
 export interface CreateClientOptions {
-  /** 每次成功调用后收到用量，由上层记账。 */
+  /** Receives the usage after every successful call; the layer above does the accounting. */
   onUsage?: (record: UsageRecord) => void
-  /** 重试参数；传 false 关掉重试（测试连接时用）。 */
+  /** Retry options; false turns retries off (used when testing the connection). */
   retry?: RetryOptions | false
   fetch?: typeof fetch
   claudeQuery?: QueryFn
 }
 
-/** 按配置造一个可用的客户端：适配器 → 用量回调 → 重试。 */
+/** Builds a ready client from the config: adapter → usage callback → retries. */
 export function createClient(config: ProviderConfig, opts: CreateClientOptions = {}): LlmClient {
   if (!isProviderKind(config.kind)) {
     throw new LlmError('bad_request', `unknown provider kind: ${String(config.kind)}`)

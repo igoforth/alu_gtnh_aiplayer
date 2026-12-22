@@ -1,4 +1,5 @@
-// 问一家接口它有哪些模型（面板填模型名时用）。对着模拟的模型服务：两种线格式、拉到和拉不到。
+// Asking a provider's API which models it has (used when filling in the model name on the panel). Against the mock
+// model service: two wire formats, with and without an answer.
 
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
@@ -6,7 +7,7 @@ import { listRemoteModels } from '../src/llm/index.ts'
 import { anthropicConfig, freePort, openaiConfig } from './helpers.ts'
 import { MockLlm } from './mock-llm.ts'
 
-describe('拉模型列表', () => {
+describe('fetching the list of models', () => {
   const llm = new MockLlm()
   beforeAll(async () => {
     await llm.start()
@@ -17,7 +18,7 @@ describe('拉模型列表', () => {
     llm.modelListRequests.length = 0
   })
 
-  it('OpenAI 兼容：GET {服务地址}/models，带着 key；拿回模型名，按名字排好、去掉重复的', async () => {
+  it('OpenAI-compatible: GET {address}/models with the key; the model names come back sorted by name without repeats', async () => {
     const res = await listRemoteModels(openaiConfig(llm.openaiBaseUrl, { model: '', extraHeaders: { 'x-team': 'gtnh' } }))
     assert.deepEqual(res, { ok: true, models: [{ id: 'alpha-mini' }, { id: 'zeta-large' }] })
     assert.equal(llm.modelListRequests.length, 1)
@@ -27,7 +28,7 @@ describe('拉模型列表', () => {
     assert.equal(sent.headers['x-team'], 'gtnh')
   })
 
-  it('Anthropic 兼容：GET {服务地址}/v1/models，key 放在 x-api-key（或按设置放在 Bearer）；接口给的显示名一起带回来', async () => {
+  it('Anthropic-compatible: GET {address}/v1/models with the key in x-api-key (or as Bearer when set so); the display names the API gives come along', async () => {
     const res = await listRemoteModels(anthropicConfig(llm.anthropicBaseUrl, { model: '' }))
     assert.deepEqual(res, { ok: true, models: [{ id: 'alpha-mini', label: 'Alpha Mini' }, { id: 'zeta-large' }] })
     const sent = llm.modelListRequests[0]!
@@ -38,13 +39,13 @@ describe('拉模型列表', () => {
     assert.deepEqual([llm.modelListRequests[1]!.headers['x-api-key'], llm.modelListRequests[1]!.headers.authorization], [undefined, 'Bearer sk-ant-test-5678'])
   })
 
-  it('拉不到不抛错，说明原因：key 不对、接口没有这个功能、回的不是模型列表、连不上', async () => {
+  it("A failure doesn't throw but says why: wrong key, the API doesn't have this feature, the answer isn't a list of models, can't connect", async () => {
     llm.modelList = { status: 401, message: 'Incorrect API key provided' }
     const denied = await listRemoteModels(openaiConfig(llm.openaiBaseUrl))
     assert.deepEqual([denied.ok, denied.error?.kind, denied.error?.status, denied.models], [false, 'auth', 401, undefined])
     assert.match(denied.error!.message, /Incorrect API key provided/)
 
-    // 第三方网关常常没有这个接口
+    // Third-party gateways often don't have this endpoint
     llm.modelList = { status: 404, message: 'no route GET /v1/models' }
     const missing = await listRemoteModels(anthropicConfig(llm.anthropicBaseUrl))
     assert.deepEqual([missing.ok, missing.error?.status], [false, 404])

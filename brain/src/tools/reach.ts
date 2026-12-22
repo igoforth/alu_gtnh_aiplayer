@@ -1,7 +1,11 @@
-// 看一大片（一个基地）：身体一次只看得了那么远（world.stock 每个方向 64 格，world.containers 32 格），
-// 要看的比这大时，这里把它切成身体看得了的几块，各问一次再合起来。
-// 身体看的是一个立方体（水平方向和上下都按 radius 算），所以块也是立方体：一块挨一块、不重叠，同一个容器只会落在一块里。
-// 上下只切到 0–255（世界就这么高）。结果里照实写切成了几块、合起来盖住的是哪一片、花了多久。
+// Looking at a large area (a base): the body sees only so far at a time (world.stock 64 blocks each way,
+// world.containers 32);
+// when more has to be looked at, it is cut here into pieces the body can see, each asked once, and the answers are
+// put together.
+// The body looks at a cube (radius applies horizontally and vertically), so the pieces are cubes too: side by side
+// without overlapping, so that a container falls into only one of them.
+// Vertically they are cut to 0–255 (the height of the world). The result says truthfully how many pieces there were,
+// which area they cover together, and how long it took.
 
 import type { BlockPos } from '../bridge/protocol.ts'
 import { formatPos } from './format.ts'
@@ -9,11 +13,11 @@ import { whereItStands } from './recipe-book.ts'
 import type { ToolContext } from './types.ts'
 import type { At } from './where.ts'
 
-/** 查容器、查库存时最远能看到每个方向多少格：够盖住一个基地。 */
+/** How many blocks each way can be looked at when searching containers and stock: enough to cover a base. */
 export const BASE_RADIUS = 160
-/** 同时向身体问几块。 */
+/** How many pieces the body is asked about at the same time. */
 const PARALLEL = 6
-/** 花的时间超过这么久就在结果里写出来。 */
+/** When it took longer than this, the result says so. */
 const SLOW_MS = 5000
 
 export interface Spot3 extends BlockPos {
@@ -30,19 +34,22 @@ export interface Box3 {
 }
 
 export interface Pieces {
-  /** 每一块的中心；每块是以它为中心、每个方向 radius 格的立方体。 */
+  /** The center of each piece; each is the cube of radius blocks each way around it. */
   centers: Spot3[]
   radius: number
-  /** 这些块合起来盖住的那一片。 */
+  /** The area these pieces cover together. */
   box: Box3
 }
 
-/** 以 at 为中心、每个方向 radius 格的立方体（身体一次查询看的那一块）。 */
+/** The cube of radius blocks each way around at (the piece the body looks at in one query). */
 export function cube(at: { x: number; y: number; z: number }, radius: number): Box3 {
   return { x1: at.x - radius, y1: at.y - radius, z1: at.z - radius, x2: at.x + radius, y2: at.y + radius, z2: at.z + radius }
 }
 
-/** 一条轴上从 lo 到 hi 切成每段 2r+1 格：各段的中心。段数凑不整时，多出来的那点两头各分一半。 */
+/**
+ * Cuts an axis from lo to hi into stretches of 2r+1 blocks: the center of each. When it doesn't divide evenly, the
+ * excess is split between both ends.
+ */
 function axis(lo: number, hi: number, r: number): number[] {
   const side = 2 * r + 1
   const n = Math.ceil((hi - lo + 1) / side)
@@ -50,7 +57,9 @@ function axis(lo: number, hi: number, r: number): number[] {
   return Array.from({ length: n }, (_, k) => start + k * side + r)
 }
 
-/** 以 center 为中心、每个方向 radius 格的一片，切成每个方向 piece 格的立方体（上下只到 0–255）。 */
+/**
+ * Cuts the area of radius blocks each way around center into cubes of piece blocks each way (vertically only 0–255).
+ */
 export function pieces(center: Spot3, radius: number, piece: number): Pieces {
   const ylo = Math.max(0, center.y - radius)
   const yhi = Math.min(255, center.y + radius)
@@ -67,11 +76,15 @@ export function pieces(center: Spot3, radius: number, piece: number): Pieces {
 }
 
 /**
- * 一个盒子每边最多 side 格（画图、扫地面的上限）时，大的盒子要分成几块：每块的两个角，照 x、z、y 的先后。
- * 给模型看的一句话：分成几块、每块的坐标，照着一块块调就行，不用一次次试。
+ * When a box may have at most side blocks per side (the limit for drawing and scanning the ground), the pieces a
+ * larger one is cut into: the two corners of each, in the order x, z, y.
+ * A sentence for the model: how many pieces, and the coordinates of each, so they can be called one by one without
+ * trial and error.
  */
 export function boxPieces(box: Box3, side: number, limit = Number.POSITIVE_INFINITY): Box3[] {
-  // 按编号算出第几块，不把整条轴先排出来：坐标大得离谱时（上亿格，或者大到加 side 都不变），排一条轴就会把进程堵死
+  // Compute the piece from its number without laying out the whole axis first: with absurdly large coordinates (over
+  // a hundred million blocks, or so large that adding side changes nothing), laying out an axis would hang the
+  // process
   const axis = (a: number, b: number) => ({ lo: Math.min(a, b), hi: Math.max(a, b), n: Math.ceil((Math.abs(b - a) + 1) / side) })
   const ax = axis(box.x1, box.x2)
   const ay = axis(box.y1, box.y2)
@@ -91,20 +104,23 @@ export function boxPieces(box: Box3, side: number, limit = Number.POSITIVE_INFIN
   return out
 }
 
-/** 一个盒子按每边 side 格分，一共几块（算出来，不一块块排）。 */
+/** How many pieces a box makes at side blocks per side (computed, not laid out piece by piece). */
 export function pieceCount(box: Box3, side: number): number {
   const n = (a: number, b: number): number => Math.ceil((Math.abs(b - a) + 1) / side)
   return n(box.x1, box.x2) * n(box.y1, box.y2) * n(box.z1, box.z2)
 }
 
-/** “查了哪几块”：几块、每块多大、合起来是哪一片；慢的时候带上花了多久。 */
+/**
+ * "Which pieces were looked at": how many, how large each is, which area they cover together; with how long it took
+ * when it was slow.
+ */
 export function piecesText(p: Pieces, ms: number): string {
   const side = 2 * p.radius + 1
   const b = p.box
   return `in ${p.centers.length} piece(s) of ${side}×${side}×${side} blocks covering x ${b.x1}..${b.x2}, y ${b.y1}..${b.y2}, z ${b.z1}..${b.z2}${ms >= SLOW_MS ? `; looking took ${Math.round(ms / 100) / 10} s` : ''}`
 }
 
-/** 一次至多问 PARALLEL 块，结果照块的先后排。 */
+/** Asks about at most PARALLEL pieces at a time; the results are in the order of the pieces. */
 export async function eachPiece<T>(centers: readonly Spot3[], ask: (center: Spot3) => Promise<T>): Promise<T[]> {
   const out: T[] = new Array(centers.length)
   let next = 0
@@ -119,7 +135,10 @@ export async function eachPiece<T>(centers: readonly Spot3[], ask: (center: Spot
   return out
 }
 
-/** 切块要一个真的坐标：给了 at 就是它（在它现在所在的维度里），不然是它站的地方；它不在游戏里时返回 undefined。 */
+/**
+ * Cutting into pieces needs real coordinates: at when given (in the dimension it is in now), otherwise where it
+ * stands; undefined when it isn't in the game.
+ */
 export async function spotOf(ctx: ToolContext, at: At | undefined): Promise<{ spot: Spot3; of: string } | undefined> {
   if (at) {
     const status = await ctx.bridge.botStatus(ctx.botName)

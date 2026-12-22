@@ -1,42 +1,47 @@
-// 本地任务书：quests.jsonl + questlines.json（格式见 docs/PACKDATA.md 的“任务书”一节）。
-// 这里只有静态内容和纯计算：按 id 取任务、按词/章节/状态找任务、由“已完成的任务 id”算出每个任务是做完了、能做还是没解锁。
-// 谁完成了哪些要问服务器（quest.progress），那不归这一层管。
+// Local quest book: quests.jsonl + questlines.json (format in the "Quest book" section of docs/PACKDATA.md).
+// There is only static content and pure computation here: getting a quest by id, finding quests by
+// words/chapter/state, and working out from "the ids of completed quests" whether each quest is done, available or
+// still locked.
+// Who completed what has to be asked of the server (quest.progress), which isn't this layer's business.
 
 import { isRecord } from '../util.ts'
 
-/** 任务要的或奖励的一样物品。meta 缺省是任何变体都行；ore 是可以用登记在这个矿辞名下的任何物品代替。 */
+/**
+ * An item a quest asks for or rewards. Without meta any variant works; ore means any item registered under that ore
+ * dictionary name can be used instead.
+ */
 export interface PackItem {
   id?: string
   meta?: number
   count: number
   ore?: string
-  /** 物品自带的 NBT（蜜蜂的种类、附魔书的附魔……）。 */
+  /** NBT the item comes with (a bee's species, the enchantments of an enchanted book, …). */
   nbt?: unknown
 }
 
 export interface PackQuestTask {
-  /** retrieval、optional_retrieval、crafting、checkbox、hunt、location、fluid、meeting…… */
+  /** retrieval, optional_retrieval, crafting, checkbox, hunt, location, fluid, meeting, … */
   type: string
   items?: PackItem[]
-  /** items 里有任意一样就够。 */
+  /** Any one of items is enough. */
   anyOne?: boolean
-  /** 比对物品时不看 NBT。 */
+  /** NBT is ignored when comparing items. */
   ignoreNBT?: boolean
-  /** 交任务时东西会不会被收走。 */
+  /** Whether the items are taken away when the quest is turned in. */
   consume?: boolean
   fluids?: { fluid: string; mb: number }[]
-  /** crafting：怎么做出来的才算，craft / smelt / anvil。 */
+  /** crafting: which ways of making it count, craft / smelt / anvil. */
   allow?: string[]
-  /** hunt（打这么多只）、meeting（走到这么多只旁边）：生物的注册名和个数。 */
+  /** hunt (kill this many), meeting (go near this many): the creature's registry name and the number. */
   target?: string
   count?: number
   range?: number
-  /** 有 range 才有 x y z（离那个点多近）；没有就是到了那个维度就算。 */
+  /** x y z are present only with range (how close to that point); without it, reaching the dimension is enough. */
   location?: { name?: string; dim?: number; x?: number; y?: number; z?: number; range?: number; biome?: number; structure?: string; invert?: boolean }
 }
 
 export interface PackQuestReward {
-  /** item（都给）、choice（挑一样）、questcompletion（顺带把另一个任务标成完成）、xp…… */
+  /** item (all are given), choice (pick one), questcompletion (marks another quest as completed too), xp, … */
   type: string
   items?: PackItem[]
   quest?: string
@@ -45,29 +50,34 @@ export interface PackQuestReward {
 }
 
 export interface PackQuest {
-  /** 和服务器（quest.progress、quest.get）用的是同一种 id：老任务是一小段十六进制数，新任务是完整的小写 UUID。 */
+  /**
+   * The same kind of id the server uses (quest.progress, quest.get): a short hexadecimal number for old quests, a
+   * full lower-case UUID for new ones.
+   */
   id: string
-  /** 中文名；整合包没翻译的是英文原文。 */
+  /** Display name in the pack's language; the English original where the modpack hasn't translated it. */
   name: string
-  /** 英文原名；和 name 一样时没有。 */
+  /** The original English name; absent when it is the same as name. */
   en?: string
   desc: string
   descEn?: string
   /**
-   * 所在章节的 id，按书里章节的顺序；空的是不在任何章节里（玩家在书里看不到）。
-   * QuestBook 里的任务，这一项一律按 questlines.json 重新填过，和章节表不会对不上。
+   * ids of the chapters it is in, in the order of the book's chapters; empty when it is in no chapter (players can't
+   * see it in the book).
+   * For quests in QuestBook this field is always refilled from questlines.json, so it can't disagree with the chapter
+   * table.
    */
   lines: string[]
   main: boolean
-  /** 不是 NORMAL 时才有：CHAIN、UNLOCKED、SECRET、HIDDEN。 */
+  /** Present only when it isn't NORMAL: CHAIN, UNLOCKED, SECRET, HIDDEN. */
   visibility?: string
-  /** 前置任务的 id。 */
+  /** ids of the prerequisite quests. */
   pre: string[]
-  /** 前置之间的关系：AND（全部）、OR（任意一个）、XOR（恰好一个）…… */
+  /** How the prerequisites relate: AND (all), OR (any), XOR (exactly one), … */
   logic: string
-  /** 子任务之间的关系：AND 或 OR。 */
+  /** How the tasks relate: AND or OR. */
   taskLogic: string
-  /** 可以重复做：做完多少 tick 之后能再做。 */
+  /** Can be repeated: how many ticks after completion it can be done again. */
   repeat?: number
   autoClaim?: boolean
   tasks: PackQuestTask[]
@@ -80,18 +90,19 @@ export interface PackQuestLine {
   en?: string
   desc: string
   descEn?: string
-  /** 这一章里的任务，按推进的先后排。 */
+  /** The quests of this chapter, in order of progression. */
   quests: string[]
 }
 
-/** complete 做完了；available 前置满足、还没做完（现在能做）；locked 前置没满足。 */
+/** complete: done; available: prerequisites met and not done yet (can be done now); locked: prerequisites not met. */
 export type QuestState = 'complete' | 'available' | 'locked'
 
 const LEGACY_PREFIX = '00000000-0000-0000-0000-'
 
 /**
- * 把模型或服务器给的任务 id 整理成资料里的写法：小写；老任务（一小段十六进制数，或者它穿着 UUID 外衣的样子）去掉前导零。
- * 和 mod 的 Quests.shortId 是同一套规矩。
+ * Brings a quest id given by the model or the server into the form used in the data: lower case; for old quests (a
+ * short hexadecimal number, or one dressed up as a UUID) leading zeros are removed.
+ * The same rules as the mod's Quests.shortId.
  */
 export function normalizeQuestId(raw: string): string {
   let id = raw.trim().toLowerCase()
@@ -100,14 +111,14 @@ export function normalizeQuestId(raw: string): string {
   return id
 }
 
-/** 像不像一个任务 id（十六进制短号或 UUID）。 */
+/** Whether it looks like a quest id (a short hexadecimal number or a UUID). */
 export function isQuestId(id: string): boolean {
   return /^[0-9a-f]{1,12}$/.test(id) || /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
 }
 
 /**
- * BetterQuesting 的 EnumLogic.getResult：done 是已满足的个数，total 是总数。
- * （对着 BetterQuesting 3.8.92-GTNH 的字节码核对过；XNOR 在它那里就是“差一个全满”。）
+ * BetterQuesting's EnumLogic.getResult: done is how many are satisfied, total how many there are.
+ * (Checked against the bytecode of BetterQuesting 3.8.92-GTNH; XNOR there really means "all but one".)
  */
 export function logicHolds(logic: string, done: number, total: number): boolean {
   switch (logic) {
@@ -127,57 +138,66 @@ export function logicHolds(logic: string, done: number, total: number): boolean 
 }
 
 export interface QuestFilter {
-  /** 空格隔开的词，每个都要出现在名称或描述里（中文、英文都算）。 */
+  /**
+   * Words separated by spaces, each of which has to appear in the name or description (in the pack's language or in
+   * English).
+   */
   query?: string
-  /** 章节名（中文或英文）的一部分。 */
+  /** Part of a chapter's name (in the pack's language or in English). */
   line?: string
-  /** unclaimed：做完了、奖励还没领的（complete 里的一部分）。 */
+  /** unclaimed: completed with rewards not claimed yet (a part of complete). */
   state?: QuestState | 'unclaimed'
-  /** 这个玩家已完成的任务 id；按状态筛、或者想让结果带上状态时给。 */
+  /**
+   * ids of the quests this player has completed; given to filter by state or to have the state included in the
+   * results.
+   */
   done?: ReadonlySet<string>
-  /** 其中有奖励还没领的。 */
+  /** Those among them with rewards not claimed yet. */
   unclaimed?: ReadonlySet<string>
 }
 
 export interface QuestMatch {
   quest: PackQuest
-  /** 结果里显示的章节：按章节筛时是对得上的那一章，否则是它的第一章。 */
+  /** The chapter shown in the result: the matching one when filtering by chapter, otherwise the first one it is in. */
   line: PackQuestLine
   state?: QuestState
-  /** 做完了，奖励还没领。 */
+  /** Completed, reward not claimed yet. */
   unclaimed?: boolean
 }
 
 export interface QuestSearchResult {
-  /** 全部结果，已经排好：没给词时按书里的顺序；给了词时名称里对上的在前。 */
+  /**
+   * All results, already sorted: in the order of the book without words, and with name matches first when words were
+   * given.
+   */
   matches: QuestMatch[]
-  /** 给了 line 时，名字对得上的章节（一个都没有说明章节名写错了）。 */
+  /** When line was given: the chapters whose name matches (none means the chapter name was wrong). */
   lines?: PackQuestLine[]
-  /** 也符合条件、但不在任何章节里的任务数（书里看不到的内部任务，不列出来）。 */
+  /** How many quests also match but are in no chapter (internal quests that can't be seen in the book; not listed). */
   outsideBook: number
 }
 
 interface Indexed {
   quest: PackQuest
-  /** 在书里的先后；不在任何章节里的是 -1。 */
+  /** Position in the book; -1 when it is in no chapter. */
   order: number
   title: string
   text: string
 }
 
 export class QuestBook {
-  /** 章节，按书里的顺序。 */
+  /** Chapters in the order of the book. */
   readonly lines: readonly PackQuestLine[]
   private readonly byId = new Map<string, Indexed>()
   private readonly lineById = new Map<string, PackQuestLine>()
-  /** 在书里的任务，按书里的顺序（一章接一章，每个任务算在它第一次出现的地方）。 */
+  /** The quests in the book, in its order (chapter by chapter, each quest counted where it first appears). */
   private readonly inBook: Indexed[] = []
   private readonly outside: Indexed[] = []
 
   constructor(quests: readonly PackQuest[], lines: readonly PackQuestLine[]) {
     for (const given of quests) {
       if (this.byId.has(given.id)) continue
-      // 谁在哪一章以章节表为准（下面填），不看任务自己那份
+      // Which chapter a quest is in goes by the chapter table (filled in below), not by the quest's own list
       const quest: PackQuest = { ...given, lines: [] }
       this.byId.set(quest.id, {
         quest,
@@ -186,7 +206,7 @@ export class QuestBook {
         text: `${quest.desc}\n${quest.descEn ?? ''}`.toLowerCase(),
       })
     }
-    // 章节里列着、但任务表里没有的任务不算数
+    // Quests listed in a chapter but missing from the quest table don't count
     this.lines = lines.map((line) => ({ ...line, quests: [...new Set(line.quests)].filter((id) => this.byId.has(id)) }))
     for (const line of this.lines) {
       this.lineById.set(line.id, line)
@@ -201,7 +221,7 @@ export class QuestBook {
     for (const entry of this.byId.values()) if (entry.order < 0) this.outside.push(entry)
   }
 
-  /** 任务总数（包括不在任何章节里的）。 */
+  /** Total number of quests (including those in no chapter). */
   get size(): number {
     return this.byId.size
   }
@@ -215,7 +235,7 @@ export class QuestBook {
     return this.byId.get(normalizeQuestId(id))?.quest
   }
 
-  /** 任务所在的章节，按书里的顺序。 */
+  /** The chapters a quest is in, in the order of the book. */
   linesOf(quest: PackQuest): PackQuestLine[] {
     return quest.lines.map((id) => this.lineById.get(id)).filter((l): l is PackQuestLine => l !== undefined)
   }
@@ -225,8 +245,9 @@ export class QuestBook {
   }
 
   /**
-   * 和 BetterQuesting 算“解锁”的办法一样：没有前置就是解锁的；否则数一数前置里做完了几个，交给前置之间的关系去判。
-   * 前置指向一个不存在的任务时，它算进总数，但永远不算做完。
+   * The same way BetterQuesting works out "unlocked": without prerequisites it is unlocked; otherwise count how many
+   * prerequisites are completed and let their logic decide.
+   * A prerequisite pointing to a quest that doesn't exist counts toward the total but is never completed.
    */
   state(quest: PackQuest, done: ReadonlySet<string>): QuestState {
     if (done.has(quest.id)) return 'complete'
@@ -235,7 +256,7 @@ export class QuestBook {
     return logicHolds(quest.logic, met, quest.pre.length) ? 'available' : 'locked'
   }
 
-  /** 一章的进度：做完的、现在能做的。 */
+  /** Progress of a chapter: completed, and available now. */
   progressOf(line: PackQuestLine, done: ReadonlySet<string>): { complete: number; available: number } {
     let complete = 0
     let available = 0
@@ -253,7 +274,10 @@ export class QuestBook {
     const lines = wantLine === undefined || wantLine.length === 0 ? undefined : this.lines.filter((l) => `${l.name}\n${l.en ?? ''}`.toLowerCase().includes(wantLine))
     const lineIds = lines ? new Set(lines.map((l) => l.id)) : undefined
 
-    /** 这个任务符合条件的话，给出它名称里没对上（只在描述里对上）的词数；不符合是 undefined。 */
+    /**
+     * If this quest matches, gives the number of words that didn't match in its name (only in the description);
+     * undefined when it doesn't match.
+     */
     const fits = (entry: Indexed): { misses: number; state: QuestState | undefined; unclaimed: boolean } | undefined => {
       const state = filter.done ? this.state(entry.quest, filter.done) : undefined
       const unclaimed = state === 'complete' && filter.unclaimed?.has(entry.quest.id) === true
@@ -279,11 +303,12 @@ export class QuestBook {
       found.push({ match, misses: fit.misses, entry })
     }
     if (words.length > 0) {
-      // 名称里对上的词越多越靠前；词全在名称里的，名称短的（更像就是要找的那个）在前；其余按书里的顺序
+      // More words matched in the name come first; when all are in the name, shorter names (more likely the one being
+      // looked for) come first; the rest in the order of the book
       const length = (f: { misses: number; match: QuestMatch }): number => (f.misses === 0 ? f.match.quest.name.length : 0)
       found.sort((a, b) => a.misses - b.misses || length(a) - length(b) || a.entry.order - b.entry.order)
     }
-    // 按章节筛的时候，不在任何章节里的任务本来就不可能对上
+    // When filtering by chapter, quests in no chapter can't match anyway
     const outsideBook = lineIds ? 0 : this.outside.filter((entry) => fits(entry) !== undefined).length
     const result: QuestSearchResult = { matches: found.map((f) => f.match), outsideBook }
     if (lines) result.lines = lines
@@ -291,7 +316,7 @@ export class QuestBook {
   }
 }
 
-// ── 读文件 ──
+// ── Reading the files ──
 
 function text(v: unknown): string {
   return typeof v === 'string' ? v : ''
@@ -365,7 +390,10 @@ function parseReward(raw: Record<string, unknown>): PackQuestReward {
   return reward
 }
 
-/** quests.jsonl 的一行。认不出来（没有 id 或名字）时返回 undefined；里面类型不对的项当它没有。 */
+/**
+ * One line of quests.jsonl. Returns undefined when it can't be recognized (no id or name); fields of the wrong type
+ * are treated as absent.
+ */
 export function parseQuest(raw: unknown): PackQuest | undefined {
   if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id.length === 0 || typeof raw.name !== 'string') return undefined
   const quest: PackQuest = {

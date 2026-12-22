@@ -1,5 +1,7 @@
-// 方块贴图：生成器（tools/make-packdata.py textures）从 mod 的 jar 里取贴图、拼成图集 → 大脑读图集的目录 →
-// 三维预览要的数据里每种方块指到图集的第几格。样本包是这里现造的：一个套着 jar 的客户端 zip，加一个“原版”jar。
+// Block textures: the generator (tools/make-packdata.py textures) takes textures from the mods' jars and puts them
+// into an atlas → the brain reads the atlas's index →
+// in the data for the 3D preview each kind of block points to a cell of the atlas. The sample pack is made here: a
+// client zip with a jar inside, plus a "vanilla" jar.
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -16,7 +18,10 @@ import { makeZip, tmpDir, worldBlocksAnswer } from './helpers.ts'
 const GENERATOR = path.resolve(import.meta.dirname, '../../tools/make-packdata.py')
 const png = (name: keyof typeof TEXTURE_FIXTURES): Buffer => Buffer.from(TEXTURE_FIXTURES[name].png, 'base64')
 
-/** 颜色表里的几行：名字起得和真的一样刁（带目录、带空格和括号、大写）。 */
+/**
+ * A few lines of the color table, with names as awkward as the real ones (with directories, spaces, parentheses,
+ * capitals).
+ */
 const BLOCK_ROWS = [
   { id: 'minecraft:stone', meta: 0, name: '石头', color: [125, 125, 125], tex: 'stone' },
   { id: 'chisel:marble', meta: 0, name: '大理石', color: [200, 200, 200], top: [230, 230, 230], tex: 'chisel:marble/raw', texTop: 'stone' },
@@ -28,15 +33,15 @@ const BLOCK_ROWS = [
 ]
 
 function writeFixture(dir: string): { client: string; vanilla: string; out: string } {
-  // 客户端包：mod 的 jar 套在 zip 里
+  // The client pack: the mod's jar is inside the zip
   const modJar = makeZip([
     { name: 'assets/chisel/textures/blocks/marble/raw.png', data: png('chisel:marble/raw') },
     { name: 'assets/ztones/textures/blocks/sets/kryp/kryp_ (7).png', data: png('ztones:sets/kryp/kryp_ (7)') },
     { name: 'assets/gregtech/textures/blocks/iconsets/BIG.png', data: png('gregtech:iconsets/BIG') },
-    // 这个 mod 换掉了原版的泥土贴图
+    // This mod replaces the vanilla dirt texture
     { name: 'assets/minecraft/textures/blocks/dirt.png', data: png('dirt@mod') },
     { name: 'assets/broken/textures/blocks/bad.png', data: 'this is not a png' },
-    // 不是方块贴图的不管
+    // Not a block texture: ignored
     { name: 'assets/chisel/textures/items/chisel.png', data: png('stone') },
   ])
   const client = path.join(dir, 'Fixture-client.zip')
@@ -61,7 +66,7 @@ function writeFixture(dir: string): { client: string; vanilla: string; out: stri
   const out = path.join(dir, 'packdata')
   fs.mkdirSync(out)
   fs.writeFileSync(path.join(out, 'blocks.jsonl'), BLOCK_ROWS.map((r) => JSON.stringify(r)).join('\n'))
-  // 别的子命令记下的东西要留着
+  // What other subcommands recorded has to stay
   fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ nei: { blocks: 7 } }))
   return { client, vanilla, out }
 }
@@ -72,8 +77,8 @@ function generate(args: string[]): { status: number | null; stdout: string; stde
   return { status: run.status, stdout: run.stdout, stderr: run.stderr }
 }
 
-describe.skipIf(pythonMissing())('方块贴图', () => {
-  it('生成器：从套在包里的 mod jar 和另给的原版 jar 里取出颜色表点名的贴图，各种存法的 PNG 都读对，拼成一张图集', (t) => {
+describe.skipIf(pythonMissing())('block textures', () => {
+  it('Generator: takes the textures named in the color table from mod jars nested in the pack and from a vanilla jar given separately, reads PNGs stored in every way and puts them together into an atlas', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const f = writeFixture(tmp.dir)
@@ -85,7 +90,7 @@ describe.skipIf(pythonMissing())('方块贴图', () => {
 
     const index = JSON.parse(fs.readFileSync(path.join(f.out, 'textures', 'atlas.json'), 'utf8'))
     assert.deepEqual([index.format, index.tile, index.columns, index.rows], [1, 16, 7, 1])
-    // 先是颜色表里点到的（按出现的先后），再是原版里别的方块贴图
+    // First what the color table names (in order of appearance), then the other vanilla block textures
     assert.deepEqual(index.tiles, { stone: 0, 'chisel:marble/raw': 1, 'ztones:sets/kryp/kryp_ (7)': 2, 'gregtech:iconsets/BIG': 3, dirt: 4, grass_top: 5, water_still: 6 })
     assert.deepEqual(index.missing, ['nowhere:missing', 'broken:bad'])
 
@@ -96,15 +101,16 @@ describe.skipIf(pythonMissing())('方块贴图', () => {
       for (let y = 0; y < 16; y++) atlas.rgba.copy(out, y * 64, (y * atlas.width + n * 16) * 4, (y * atlas.width + n * 16 + 16) * 4)
       return out.toString('base64')
     }
-    // 每一格的像素和样本的一样：8 位 RGB、隔行的 4 位调色板带透明、16 位灰度、32×32 缩成 16×16（半透明的角按不透明的那部分算颜色）
+    // The pixels of each cell are those of the samples: 8-bit RGB, an interlaced 4-bit palette with transparency,
+    // 16-bit grayscale, 32×32 reduced to 16×16 (the color of a half transparent corner comes from its opaque part)
     assert.equal(tile(0), TEXTURE_FIXTURES.stone.rgba)
     assert.equal(tile(1), TEXTURE_FIXTURES['chisel:marble/raw'].rgba)
     assert.equal(tile(2), TEXTURE_FIXTURES['ztones:sets/kryp/kryp_ (7)'].rgba)
     assert.equal(tile(3), TEXTURE_FIXTURES['gregtech:iconsets/BIG'].rgba)
-    // 泥土：mod 换过的那张，不是原版 jar 里的
+    // Dirt: the one the mod replaced, not that of the vanilla jar
     assert.equal(tile(4), TEXTURE_FIXTURES['dirt@mod'].rgba)
     assert.equal(tile(5), TEXTURE_FIXTURES.grass_top.rgba)
-    // 动画贴图（16×48 的长条）只取最上面那一帧
+    // An animated texture (a 16×48 strip) uses only its topmost frame
     assert.equal(tile(6), TEXTURE_FIXTURES.water_still.rgba)
 
     const meta = JSON.parse(fs.readFileSync(path.join(f.out, 'meta.json'), 'utf8'))
@@ -113,13 +119,13 @@ describe.skipIf(pythonMissing())('方块贴图', () => {
     assert.equal(meta.textures.generatedAt, index.generatedAt)
   })
 
-  it('生成器：只给一个 jar 也行；没有颜色表、一张贴图都找不到时说清楚，不留下半截文件', (t) => {
+  it('Generator: a single jar will do; without a color table or with not a single texture found it says so and leaves no half-written file', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const f = writeFixture(tmp.dir)
     const only = generate(['--jar', f.vanilla, '--out', f.out])
     assert.equal(only.status, 0, only.stderr)
-    // 原版 jar 里只有石头、泥土、水和草顶：颜色表点到的别的几张都找不到
+    // The vanilla jar has only stone, dirt, water and the grass top: the others the color table names aren't found
     const index = JSON.parse(fs.readFileSync(path.join(f.out, 'textures', 'atlas.json'), 'utf8'))
     assert.deepEqual(Object.keys(index.tiles), ['stone', 'dirt', 'grass_top', 'water_still'])
     assert.equal(index.missing.length, 5)
@@ -140,7 +146,7 @@ describe.skipIf(pythonMissing())('方块贴图', () => {
     assert.match(generate(['--out', empty]).stderr, /give --client .* --jar .* or both/)
   })
 
-  it('大脑读图集的目录；三维预览的数据里，有贴图的方块指到图集的第几格（顶面另有贴图的另指），没有的只有颜色', (t) => {
+  it('The brain reads the atlas directory; in the data for the 3D preview, blocks with a texture point to their cell in the atlas (and separately when the top has its own), and those without only have a color', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const f = writeFixture(tmp.dir)
@@ -151,7 +157,8 @@ describe.skipIf(pythonMissing())('方块贴图', () => {
     const textures = data.textures!
     assert.deepEqual([textures.tile, textures.columns, textures.rows, textures.tiles.get('ztones:sets/kryp/kryp_ (7)'), textures.file], [16, 7, 1, 2, path.join(f.out, 'textures', 'atlas.png')])
 
-    // 一排方块：大理石（侧面和顶面两张贴图）、石头、草方块（原版的：颜色表里没有，内置的，顶面贴图要染绿）、没贴图的、不认识的
+    // A row of blocks: marble (two textures, side and top), stone, a grass block (vanilla: not in the color table but
+    // built in, with a top texture to be tinted green), one without a texture, an unknown one
     const grid = gridFromBlocks(
       worldBlocksAnswer({ x1: 0, y1: 0, z1: 0, x2: 5, y2: 0, z2: 0 }, { '0,0,0': 'chisel:marble', '1,0,0': 'minecraft:stone', '2,0,0': 'minecraft:grass', '3,0,0': 'nowhere:block', '4,0,0': 'gregtech:gt.blockmachines/3', '5,0,0': 'minecraft:water' }),
     )
@@ -162,20 +169,22 @@ describe.skipIf(pythonMissing())('方块贴图', () => {
     assert.equal(scene.kinds[0], null)
     assert.deepEqual(scene.kinds[1], { key: 'chisel:marble', name: '大理石', count: 1, side: [200, 200, 200], top: [230, 230, 230], alpha: 1, shape: 'full', known: true, tex: 1, texTop: 0 })
     assert.deepEqual([scene.kinds[2]!.tex, scene.kinds[2]!.texTop], [0, undefined])
-    // 草方块：侧面那张（grass_side）样本里没有，所以顶面的也不单用，整个按颜色画
+    // Grass block: the samples don't have its side texture (grass_side), so the top one isn't used alone either, and
+    // all of it is drawn in colors
     assert.deepEqual([scene.kinds[3]!.key, scene.kinds[3]!.tex, scene.kinds[3]!.known, scene.kinds[3]!.top[1]! > 150], ['minecraft:grass', undefined, true, true])
     assert.deepEqual([scene.kinds[4]!.tex, scene.kinds[4]!.known, scene.kinds[4]!.side], [undefined, true, [2, 2, 2]])
     assert.deepEqual([scene.kinds[5]!.tex, scene.kinds[5]!.known], [undefined, false])
-    // 水：原版的水贴图在图集里（不在颜色表里，是跟着原版全部方块贴图一起带上的），半透明
+    // Water: the vanilla water texture is in the atlas (not named by the color table but brought along with all
+    // vanilla block textures), translucent
     assert.deepEqual([scene.kinds[6]!.tex, scene.kinds[6]!.alpha < 1], [6, true])
 
-    // 没有图集时：一样的数据，只是都没有贴图
+    // Without an atlas: the same data, only without textures
     const plain = sceneOf(grid, new BlockLooks(data.blocks!))
     assert.equal(plain.atlas, undefined)
     assert.ok(plain.kinds.every((k) => k === null || (k.tex === undefined && k.texTop === undefined)))
   })
 
-  it('图集目录坏了、缺了图：大脑照常起来，说明原因，三维预览按颜色画', (t) => {
+  it('The atlas directory is broken or a picture is missing: the brain starts as usual and says why, and the 3D preview draws with colors', (t) => {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
     const dir = path.join(tmp.dir, 'packdata')
@@ -187,19 +196,19 @@ describe.skipIf(pythonMissing())('方块贴图', () => {
     const none = load()
     assert.equal(none.textures, undefined)
     assert.ok(none.lines.some((l) => /^No block textures \(textures\/atlas\.json and atlas\.png\); the panel's 3D preview is drawn in block colors\./.test(l)), none.lines.join('\n'))
-    // 有目录没有图
+    // An index without its image
     fs.writeFileSync(path.join(dir, 'textures', 'atlas.json'), JSON.stringify({ tile: 16, columns: 1, rows: 1, tiles: { stone: 0 } }))
     assert.equal(load().textures, undefined)
     fs.writeFileSync(path.join(dir, 'textures', 'atlas.png'), png('stone'))
     assert.equal((load().textures as { tiles: Map<string, number> }).tiles.get('stone'), 0)
-    // 目录写坏了
+    // A broken index
     for (const bad of ['{not json', JSON.stringify({ tile: 16, columns: 0, rows: 1, tiles: { stone: 0 } }), JSON.stringify({ tile: 16, columns: 1, rows: 1, tiles: {} })]) {
       fs.writeFileSync(path.join(dir, 'textures', 'atlas.json'), bad)
       const broken = load()
       assert.equal(broken.textures, undefined, bad)
       assert.ok(broken.lines.some((l) => l.startsWith('Cannot read the block textures (')), broken.lines.join('\n'))
     }
-    // 指到图集外面的那几条不要，别的照用
+    // Entries that point outside the atlas are dropped and the others used as usual
     fs.writeFileSync(path.join(dir, 'textures', 'atlas.json'), JSON.stringify({ tile: 16, columns: 2, rows: 1, tiles: { stone: 0, dirt: 1, far: 2, odd: 'x' } }))
     assert.deepEqual([...(load().textures as { tiles: Map<string, number> }).tiles.keys()], ['stone', 'dirt'])
   })

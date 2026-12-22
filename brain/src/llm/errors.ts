@@ -25,7 +25,7 @@ export class LlmError extends Error {
   kind: LlmErrorKind
   status?: number
   retryable: boolean
-  /** 服务端通过 Retry-After 要求的最短等待，毫秒。 */
+  /** The minimum wait the server asked for with Retry-After, in ms. */
   retryAfterMs?: number
 
   constructor(
@@ -52,8 +52,8 @@ export const CONTEXT_LENGTH_RE =
 const QUOTA_RE = /insufficient_quota|quota exceeded|billing|credit balance/i
 
 /**
- * 按 HTTP 状态码和错误正文分类。errorType 是正文里各家自己的错误类型字段
- * （OpenAI 的 error.code / error.type，Anthropic 的 error.type）。
+ * Classifies by HTTP status code and error body. errorType is each provider's own error type field in the body
+ * (OpenAI's error.code / error.type, Anthropic's error.type).
  */
 export function classifyHttpError(
   status: number,
@@ -71,7 +71,7 @@ export function classifyHttpError(
     return new LlmError('auth', msg, opts)
   }
   if (status === 429 || /rate_limit/.test(type)) {
-    // 余额或配额用完也常常是 429，但重试没有意义。
+    // An exhausted balance or quota is often a 429 too, but retrying is pointless.
     if (QUOTA_RE.test(text)) opts.retryable = false
     return new LlmError('rate_limit', msg, opts)
   }
@@ -87,7 +87,7 @@ export function classifyHttpError(
   return new LlmError('server', msg, opts)
 }
 
-/** 解析 Retry-After（秒数或 HTTP 日期）和非标准的 retry-after-ms。 */
+/** Parses Retry-After (seconds or an HTTP date) and the non-standard retry-after-ms. */
 export function parseRetryAfter(headers: Headers, now: number = Date.now()): number | undefined {
   const ms = headers.get('retry-after-ms')
   if (ms !== null) {

@@ -1,6 +1,9 @@
-// 启动任务的工具。任务是异步的：这里只负责启动，结果以后通过事件回来。
-// 还有以它的身份发服务器指令的 run_command（设家、列家、加入队伍都是它；旧的 set_home、list_homes、join_team
-// 不在清单里了，调到照常执行）。haul_items 是库函数：不在清单里，例程里调，模型直接调也照常开任务。
+// Tools that start tasks. Tasks are asynchronous: they are only started here, and the results come back later as
+// events.
+// Also run_command, which sends a server command as the bot (setting a home, listing homes and joining a team are all
+// done with it; the old set_home, list_homes and join_team
+// aren't in the list any more but still run when called). haul_items is a library function: not in the list, called
+// from routines, and the model calling it directly starts the task too.
 
 import { BridgeError } from '../bridge/protocol.ts'
 import type { TaskSpec } from '../bridge/protocol.ts'
@@ -14,24 +17,31 @@ import type { Tool, ToolContext, ToolResult } from './types.ts'
 import { errorText } from '../util.ts'
 import { ENTITY } from './entities.ts'
 
-// 协议里的上限
+// Limits in the protocol
 export const BLOCK_LIST_MAX = 256
 export const BOX_MAX_VOLUME = 32768
 export const FLATTEN_MAX_SIDE = 64
 
-// ── 好几个工具共用的参数：同一种参数只有一套措辞，写短（这些说明每一轮都发给模型）──
-// 参数名自己说得清的（x、y、z、id、meta、count）不再各写一句，怎么写由上一层那个参数的说明讲。
+// ── Parameters shared by several tools: one wording per kind of parameter, kept short (these descriptions are sent
+// to the model every turn) ──
+// Parameters whose name says enough (x, y, z, id, meta, count) get no sentence of their own; how to write them is
+// explained by the parameter one level up.
 
-/** 任务排不排队。“默认顶掉当前任务和整个队列”核心提示词里也讲。 */
+/**
+ * Whether the task is queued. That it "replaces the current task and the whole queue by default" is also in the core
+ * prompt.
+ */
 export const queue = bool('true: queue it after your other tasks. Default: start now, replacing them.')
 
 
-/** 方块的六个面（use_item 的 side、存取和开界面时点哪个面）。 */
+/** The six sides of a block (use_item's side, and which side to click when storing, retrieving and opening GUIs). */
 export const USE_SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
 
 /**
- * 存取用的容器位置。带 side / sneak 时不是普通地右键它，而是点那个面（蹲着或不蹲），打开什么界面就往什么界面里存取：
- * 机器某个面上的覆盖板（槽位扩展）有它自己的界面，里面的东西这样才拿得到。
+ * A container's position for storing and retrieving. With side / sneak it isn't an ordinary right-click on it but a
+ * click on that side (sneaking or not), and things go into or come out of whatever GUI opens:
+ * a cover on a side of a machine (slot extension) has a GUI of its own, and only this way can its contents be
+ * reached.
  */
 const containerAt = obj(
   { x: int(), y: int(), z: int(), side: str(undefined, { enum: USE_SIDES }), sneak: bool() },
@@ -39,36 +49,49 @@ const containerAt = obj(
   'Position of the container. "side" (a face) and "sneak": that face is clicked, sneaking or not, and the screen that opens is used (a cover on a machine\'s face has its own).',
 )
 
-/** 一个盒子的两个对角。说明写在工具自己的说明里（BOX_WORDS），六个坐标不各写一句。 */
+/**
+ * Two opposite corners of a box. The explanation is in the tool's own description (BOX_WORDS) instead of a sentence
+ * for each of the six coordinates.
+ */
 export const boxProps = { x1: int(), y1: int(undefined, { min: 0, max: 255 }), z1: int(), x2: int(), y2: int(undefined, { min: 0, max: 255 }), z2: int() }
 export const boxRequired = ['x1', 'y1', 'z1', 'x2', 'y2', 'z2']
 export const BOX_WORDS = 'The box: any two opposite corners (x1, y1, z1) and (x2, y2, z2).'
 
-/** 物品清单里的一项。怎么写由清单那个参数的说明讲（EACH_ITEM）。 */
+/** An entry of an item list. How to write it is explained by the list parameter's description (EACH_ITEM). */
 const itemFilter = obj({ id: str(), meta: int(undefined, { min: 0 }), count: int(undefined, { min: 1 }) }, ['id'])
 export const EACH_ITEM = 'each {id, meta?, count?}; no meta: any meta, no count: all of it'
 
-/** 随身的包当容器（协议里 deposit / withdraw 的 container 写成 {item:{id,meta?}}）：身上这件东西右键打开的那个界面。 */
+/**
+ * A carried bag as a container (written as {item:{id,meta?}} for container in the protocol's deposit / withdraw): the
+ * GUI that opens when right-clicking with this carried item.
+ */
 const bag = obj({ id: str(), meta: int(undefined, { min: 0 }) }, ['id'], 'Instead of "container": a bag you carry, as {id, meta?} of the bag item.')
 
-/** container 和 bag 只能给一个；返回任务参数里的 container，或者给模型的一句错误。 */
+/**
+ * Only one of container and bag may be given; returns the container for the task's parameters, or an error sentence
+ * for the model.
+ */
 function containerOrBag(i: { container?: unknown; bag?: { id: string; meta?: number } }): { container: unknown } | { error: string } {
   if ((i.container === undefined) === (i.bag === undefined)) return { error: 'give exactly one of "container" (a position) or "bag" (a bag you carry)' }
   return { container: i.bag ? { item: i.bag.meta === undefined ? { id: i.bag.id } : { id: i.bag.id, meta: i.bag.meta } } : i.container }
 }
 
-/** supply / dropoff：容器坐标的列表。箱子这类有界面的储物方块和抽屉（Storage Drawers）都行。 */
+/**
+ * supply / dropoff: a list of container coordinates. Storage blocks with a GUI, such as chests, and drawers (Storage
+ * Drawers) both work.
+ */
 export const containerList = (description: string): Schema => arr(description, pos(), { min: 1, max: 8 })
-/** 材料用完时去哪取。what：取的是什么（“fill material”“the block”）。 */
+/** Where to fetch more when materials run out. what: what is fetched ("fill material", "the block"). */
 export const supply = (what: string): Schema => containerList(`Containers (chests, drawers) to fetch ${what} from when you run out.`)
-/** 背包满了往哪卸。 */
+/** Where to unload when the inventory is full. */
 export const dropoff = containerList('Containers (chests, drawers) to unload into when your inventory fills up.')
 
 export const overflow = str('Inventory full and no dropoff: "fail" (default) ends the task with inventory_full; "leave" digs on and leaves the drops on the ground.', { enum: ['fail', 'leave'] })
 
 /**
- * 以 bot 身份执行一条指令并拿到服务器的回显。
- * 回显通常在 output 里；当下什么都没有时，再等一小会儿看有没有晚到的系统消息。
+ * Runs a command as the bot and gets the server's echo.
+ * The echo is usually in output; when there is nothing at that moment, wait a little longer for a system message that
+ * arrives late.
  */
 async function sendCommand(ctx: ToolContext, command: string): Promise<string[]> {
   const since = ctx.now()
@@ -89,7 +112,7 @@ function withoutUndefined(task: Record<string, unknown>): TaskSpec {
   return out as TaskSpec
 }
 
-/** 启动或排队一个任务，并把结果说成模型下一步该怎么做。 */
+/** Starts or queues a task, and words the result as what the model should do next. */
 export async function startTask(
   ctx: ToolContext,
   task: Record<string, unknown>,
@@ -110,7 +133,8 @@ export async function startTask(
   if (t.state === 'failed') return fail(`Task could not start: ${formatTask(t)}`)
   ctx.hooks.taskStarted?.(t)
   if (t.state === 'done') return `Task ${t.id} (${t.type}) finished immediately: ${formatTask(t)}`
-  // 身体在响应里总是报 queued，哪怕它马上就开始；所以按“怎么启动的”来说，不按响应里的状态说。
+  // The body's response always reports queued, even when it starts right away; so the wording goes by "how it was
+  // started" and not by the state in the response.
   if (mode === 'append') {
     return `Task ${t.id} (${t.type}) added to the end of your queue. It runs after the tasks before it (right away if there are none). The outcome of each task comes to you by itself when it ends.`
   }
@@ -119,8 +143,10 @@ export async function startTask(
 }
 
 /**
- * 放方块时 meta 的说法（fill_area、place_blocks 共用）。同一个 id 的不同 meta 是不同的方块（钢机械方块和钢管道方块），
- * 所以不给就是 0，只放这一种；身上和 supply 里没有这一种了，任务以 no_material 停下，不拿别的变体顶。
+ * How meta is worded when placing blocks (shared by fill_area and place_blocks). Different metas of one id are
+ * different blocks (Solid Steel Machine Casing and Steel Pipe Casing),
+ * so leaving it out means 0 and only that kind is placed; when neither the inventory nor supply has any more of it,
+ * the task stops with no_material instead of substituting another variant.
  */
 const META_WORDS = 'default 0; only blocks of that meta are placed'
 
@@ -129,9 +155,12 @@ function boxVolume(b: { x1: number; y1: number; z1: number; x2: number; y2: numb
 }
 
 
-// ── 移动 ──
+// ── Moving ──
 
-/** 走路时能不能垫方块往上爬（go_to、go_to_player、follow_player 共用）。默认不垫：在世界里留下方块该是模型自己选的。 */
+/**
+ * Whether it may pillar up with blocks while walking (shared by go_to, go_to_player and follow_player). Not by
+ * default: leaving blocks in the world should be the model's own choice.
+ */
 const climb = bool('true: may stack blocks (dirt, cobblestone) under you to climb. Default false.')
 export const terrainTravel = {
   dig: bool('Allow extra digging for travel (default false; requested digging is unaffected).'),
@@ -142,8 +171,10 @@ export type TravelOptions = { dig?: boolean; climb?: boolean; maxDrop?: number }
 export const safeTravel = (i: TravelOptions): TravelOptions => ({ dig: i.dig ?? false, climb: i.climb ?? false, maxDrop: i.maxDrop ?? 3 })
 
 /**
- * 走路。给了 y 时高度也按 range 核对（身体的 yRange，不给它时身体按老规矩差 2 格也算到）；站不住的目标一开始就失败。
- * 默认不垫方块（身体的 climb 默认是垫，这里总是写明）：在世界里留下方块该是模型自己选的。
+ * Walking. With y given, the height is also checked by range (the body's yRange; without it the body goes by its old
+ * rule that 2 blocks off still counts as arrived); a target where it can't stand fails right at the start.
+ * No pillaring by default (the body's climb defaults to yes, so it is always written out here): leaving blocks in the
+ * world should be the model's own choice.
  */
 export const goTo: Tool = {
   name: 'go_to',
@@ -216,9 +247,11 @@ export const goHome: Tool = {
 }
 
 /**
- * 以它的身份发一条服务器指令，把服务器的回显原样给它。能发哪些由身体的允许列表定（mod 配置的 allowedCommands）：
- * 协议里没有读这份列表的接口，所以说明里只说“不在列表里的会被拒绝、结果会说明”，被拒绝时把默认的列表写给它参考。
- * 指令成没成只有回显知道，这里不替它判断。
+ * Sends a server command as the bot and gives it the server's echo unchanged. Which commands can be sent is decided
+ * by the body's allow list (allowedCommands in the mod config):
+ * the protocol has no way to read that list, so the description only says "those not on the list are denied, and the
+ * result says so", and on a denial the default list is written out for reference.
+ * Only the echo tells whether a command worked, and no judgment is made here.
  */
 export const runCommand: Tool = {
   name: 'run_command',
@@ -234,7 +267,8 @@ export const runCommand: Tool = {
     try {
       output = await sendCommand(ctx, command)
     } catch (e) {
-      // 不在允许列表里：照实说，并把默认的列表给它参考（现在的列表身体不告诉我们）
+      // Not on the allow list: say so truthfully and give the default list for reference (the body doesn't tell us
+      // the current one)
       if (e instanceof BridgeError && e.code === 'denied' && /allow list/i.test(e.message)) {
         return fail(
           `The game server refused "/${command}": it is not on its allow list of commands for bots. Asking again gives the same answer. ` +
@@ -243,8 +277,10 @@ export const runCommand: Tool = {
       }
       throw e
     }
-    // 用它发的悄悄话（tell / msg / w）也算“已经对人说过话”：不然它这一轮最后留的那段文字会被兜底再公开说一遍。
-    // 对方不在线、没送到的不算（和 whisper 一样看回显）。
+    // A whisper sent this way (tell / msg / w) also counts as "already spoke to someone": otherwise the text it
+    // leaves at the end of this turn would be said publicly once more as a fallback.
+    // One that wasn't delivered because the other person is offline doesn't count (judged by the echo, as in
+    // whisper).
     const told = WHISPER_COMMAND_RE.exec(command)
     if (told && !WHISPER_FAILED_RE.test(output.join(' | '))) ctx.hooks.spoke?.({ kind: 'whisper', to: told[1]!, text: told[2]! })
     return {
@@ -254,7 +290,10 @@ export const runCommand: Tool = {
   },
 }
 
-/** 旧名字：不在发给模型的清单里（并进了 run_command），程序里、旧笔记里调到它照常执行（它还顺手把地点记进记忆）。 */
+/**
+ * An old name: not in the list sent to the model (merged into run_command), but it still runs when a program or an
+ * old note calls it (it also records the place in memory along the way).
+ */
 export const setHome: Tool = {
   name: 'set_home',
   description:
@@ -277,12 +316,12 @@ export const setHome: Tool = {
     } catch (e) {
       remembered = ` Could not record it in memory: ${errorText(e)}.`
     }
-    // 指令成没成只有服务器的回显知道，原样给模型判断
+    // Only the server's echo tells whether the command worked: give it to the model unchanged to judge
     return `Ran /sethome ${i.name} at ${formatPos(me)}. Server replied: ${output || '(nothing yet; a late reply would show up as a system message)'}.${remembered}`
   },
 }
 
-/** 旧名字，同上。 */
+/** An old name, as above. */
 export const joinTeam: Tool = {
   name: 'join_team',
   description:
@@ -291,13 +330,14 @@ export const joinTeam: Tool = {
   async run(ctx, i: { team: string }) {
     if (!TEAM_ID_RE.test(i.team)) return fail('team ids may only contain letters, digits, _ and -')
     const output = (await sendCommand(ctx, COMMANDS.joinTeam(i.team))).join(' | ')
-    // 成没成只有服务器的回显知道。实测：队伍不存在时回 Team '名字' not found!
+    // Only the server's echo tells whether it worked. Measured: when the team doesn't exist it answers Team 'name'
+    // not found!
     if (/not found|not invited|can(?:'|no)t|denied|permission/i.test(output)) return fail(`Could not join. The server replied: ${output}`)
     return `Ran /team join ${i.team}. The server replied: ${output || '(nothing)'}`
   },
 }
 
-/** 旧名字，同上。 */
+/** An old name, as above. */
 export const listHomes: Tool = {
   name: 'list_homes',
   description: 'List the homes you have set on the server.',
@@ -310,7 +350,7 @@ export const listHomes: Tool = {
   },
 }
 
-// ── 干活 ──
+// ── Working ──
 
 export const flattenArea: Tool = {
   name: 'flatten_area',
@@ -376,8 +416,10 @@ export const fillArea: Tool = {
     const volume = boxVolume(i)
     if (volume > BOX_MAX_VOLUME) return fail(`box volume is ${volume}; at most ${BOX_MAX_VOLUME} per task. Split it and queue the pieces.`)
     const { queue: q, ...params } = i
-    // 身体收到不带 meta 的是“哪种都行”，会把同一个 id 的几种方块混着放；说明里写的默认 0 要真的交给它。
-    // 给了 blockMeta 不给 meta：用哪种物品由身体挑（能放出这个朝向的那种），同 place_blocks
+    // Without a meta the body takes it as "any kind will do" and would mix several blocks of the same id; the default
+    // 0 written in the description has to be really passed to it.
+    // With blockMeta but no meta, the body chooses which item to use (one that can come out with that facing), as in
+    // place_blocks
     return startTask(ctx, { type: 'fill', ...params, ...safeTravel(i), ...(i.meta === undefined && i.blockMeta !== undefined ? {} : { meta: i.meta ?? 0 }) }, q)
   },
 }
@@ -413,7 +455,8 @@ export const placeBlocks: Tool = {
       ctx,
       {
         type: 'place',
-        // 给了 blockMeta 不给 meta：用哪种物品放由身体挑（能放出这个朝向的那种，比如云杉原木横放 /5 用的是物品 log:1）；否则默认 0
+        // With blockMeta but no meta, the body chooses which item to place with (one that can come out with that
+        // facing; a spruce log lying sideways, /5, uses item log:1, for example); otherwise 0 by default
         blocks: i.blocks.map((b) => (b.meta === undefined && b.blockMeta !== undefined ? b : { ...b, meta: b.meta ?? 0 })),
         supply: i.supply,
         ...safeTravel(i),
@@ -422,7 +465,7 @@ export const placeBlocks: Tool = {
     ),
 }
 
-// ── 搬运 ──
+// ── Moving items ──
 
 export const depositItems: Tool = {
   name: 'deposit_items',
@@ -438,7 +481,8 @@ export const depositItems: Tool = {
   async run(ctx, i: { container?: unknown; bag?: { id: string; meta?: number }; items?: unknown[]; keep?: string[]; queue?: boolean }) {
     const where = containerOrBag(i)
     if ('error' in where) return fail(where.error)
-    // 身体的规矩：往包里放必须说清放什么（不然“除工具和食物以外的全部”会把整个背包倒进去）
+    // The body's rule: putting things into a bag requires saying what (otherwise "everything except tools and food"
+    // would empty the whole inventory into it)
     if (i.bag && i.items === undefined) return fail('Putting things into a bag needs "items": list what goes in.')
     return startTask(ctx, { type: 'deposit', container: where.container, items: i.items, keep: i.keep }, i.queue)
   },
@@ -529,8 +573,10 @@ export const giveItems: Tool = {
 
 
 /**
- * 像玩家那样右键：手里拿着一件东西（或者空手），对着空中或者对着一个方块；可以指定点哪个面、点面上的哪一点、连点几下。
- * 这是通用的那只手：没有现成工具的事（吃、穿戴、按按钮、拉拉杆、对着抽屉连点两下把同类的全放进去）都是它。
+ * Right-clicking as a player does: holding something (or with an empty hand), into the air or at a block; which side
+ * to click, which point on it and how many clicks in a row can be given.
+ * This is the general-purpose hand: whatever has no ready-made tool (eating, putting things on, pressing buttons,
+ * pulling levers, double-clicking a drawer to put in everything of its kind) is done with it.
  */
 export const useItem: Tool = {
   name: 'use_item',
@@ -561,7 +607,7 @@ export const useItem: Tool = {
   },
 }
 
-// ── 任务管理 ──
+// ── Managing tasks ──
 
 export const taskStatus: Tool = {
   name: 'task_status',

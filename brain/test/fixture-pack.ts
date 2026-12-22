@@ -1,9 +1,11 @@
-// 一个极小的“客户端整合包”：只有任务书那几样文件，形状照真实的 GTNH 2.9.0 客户端包抄的
-// （BetterQuesting 的带类型后缀的 JSON、章节目录、QuestLinesOrder.txt、txloader 的 zh_CN.lang）。
-// 测试拿它跑 tools/make-packdata.py，再让大脑读生成出来的资料：生成器和大脑之间的文件约定是真的走了一遍，不是两头各测各的。
+// A tiny "client modpack": only the quest book's files, in the shape of the real GTNH 2.9.0 client pack
+// (BetterQuesting's JSON with type suffixes, the chapter directories, QuestLinesOrder.txt, txloader's zh_CN.lang).
+// The tests run tools/make-packdata.py on it and have the brain read the data it makes: the file agreement between
+// generator and brain is really exercised, instead of each side being tested on its own.
 //
-// 这本书和模拟 bridge 自带的那本（mock-bridge.ts 的 defaultQuestBook）是同一本的“客户端版”：1、2、43、47、4a 和那个 UUID 任务
-// 两边都有，所以模拟 bridge 里 Steve 的进度（做完了 1 和 2）拿来配它正合适。
+// This book is the "client version" of the one the mock bridge has (defaultQuestBook in mock-bridge.ts): 1, 2, 43,
+// 47, 4a and the UUID quest
+// are in both, so Steve's progress in the mock bridge (1 and 2 completed) fits it.
 
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -20,25 +22,25 @@ export const TRAVEL_LINE = '6c06a5f2-4677-47c7-914f-068781b62428'
 
 type Json = Record<string, unknown>
 
-// ── id 的几种写法 ──
+// ── The ways of writing an id ──
 
-/** 资料和服务器用的短 id → 完整的 UUID。 */
+/** The short id used by the packdata and the server → the full UUID. */
 function uuidOf(id: string): string {
   return /^[0-9a-f]{1,12}$/.test(id) ? `00000000-0000-0000-0000-${id.padStart(12, '0')}` : id
 }
 
-/** 文件名、QuestLinesOrder.txt 和 questcompletion 奖励里的写法：UUID 的 base64（URL 安全，带 == 结尾）。 */
+/** As in file names, QuestLinesOrder.txt and questcompletion rewards: the UUID in base64 (URL safe, ending in ==). */
 function base64Of(id: string): string {
   return `${Buffer.from(uuidOf(id).replaceAll('-', ''), 'hex').toString('base64url')}==`
 }
 
-/** 任务文件里的写法：两个有符号的 64 位整数。 */
+/** As in quest files: two signed 64-bit integers. */
 function halves(id: string): { high: bigint; low: bigint } {
   const hex = uuidOf(id).replaceAll('-', '')
   return { high: BigInt.asIntN(64, BigInt(`0x${hex.slice(0, 16)}`)), low: BigInt.asIntN(64, BigInt(`0x${hex.slice(16)}`)) }
 }
 
-/** 和 JSON.stringify 一样，只是认 bigint（64 位整数在这些文件里是直接写出来的数字）。 */
+/** Like JSON.stringify, but it knows bigint (64-bit integers are written directly as numbers in these files). */
 function toJson(v: unknown): string {
   if (typeof v === 'bigint') return v.toString()
   if (Array.isArray(v)) return `[${v.map(toJson).join(',')}]`
@@ -46,7 +48,7 @@ function toJson(v: unknown): string {
   return JSON.stringify(v)
 }
 
-/** BetterQuesting 把列表写成以位置为键的对象：{"0:10": …, "1:10": …}。 */
+/** BetterQuesting writes lists as objects keyed by position: {"0:10": …, "1:10": …}. */
 function list(items: readonly Json[]): Json {
   return Object.fromEntries(items.map((item, i) => [`${i}:10`, item]))
 }
@@ -88,12 +90,12 @@ const choiceReward = (items: Json[]): Json => ({ 'choices:9': list(items), 'igno
 
 interface FixtureQuest {
   id: string
-  /** Quests/ 下的哪个目录（真包里按章节分，另有 NoQuestLine 和 MultipleQuestLine）。 */
+  /** Which directory below Quests/ (in the real pack by chapter, plus NoQuestLine and MultipleQuestLine). */
   folder: string
-  /** 任务文件里的英文原文，带着游戏里的格式码。 */
+  /** The English original in the quest file, with the game's format codes. */
   name: string
   desc: string
-  /** zh_CN.lang 里的写法（%n 换行、%% 百分号）。没有就是整合包没翻译这一个。 */
+  /** As in zh_CN.lang (%n for a line break, %% for a percent sign). Absent means the pack didn't translate this one. */
   zh?: { name: string; desc: string }
   pre?: string[]
   logic?: string
@@ -111,7 +113,7 @@ interface FixtureLine {
   name: string
   desc: string
   zh: { name: string; desc: string }
-  /** 这一章里的任务和它们在画布上的位置。 */
+  /** The quests in this chapter and their positions on the canvas. */
   quests: { id: string; x: number; y: number }[]
 }
 
@@ -207,7 +209,7 @@ const QUEST_LIST: FixtureQuest[] = [
     rewards: [],
   },
   {
-    // 前置是“任意一个”：2 做完了就解锁，哪怕 47 还没做
+    // Prerequisite "any one": unlocked once 2 is completed, even though 47 isn't
     id: '50',
     folder: 'Tier05Steam-AAAAAAAAAAAAAAAAAAAAAg==',
     name: 'Two Roads',
@@ -219,7 +221,7 @@ const QUEST_LIST: FixtureQuest[] = [
     rewards: [],
   },
   {
-    // 前置是“恰好一个”：1 和 2 都做完了，反而锁着
+    // Prerequisite "exactly one": 1 and 2 are both completed, so it is locked
     id: '51',
     folder: 'Tier05Steam-AAAAAAAAAAAAAAAAAAAAAg==',
     name: 'One or the Other',
@@ -231,7 +233,7 @@ const QUEST_LIST: FixtureQuest[] = [
     rewards: [],
   },
   {
-    // 语言文件里没有它；前置指向一个不存在的任务
+    // Not in the language file; its prerequisite points to a quest that doesn't exist
     id: '52',
     folder: 'Tier05Steam-AAAAAAAAAAAAAAAAAAAAAg==',
     name: '§2§lTools of the Trade 4 - Rubber Boots',
@@ -270,7 +272,7 @@ const QUEST_LIST: FixtureQuest[] = [
     rewards: [],
   },
   {
-    // 不在任何章节里的内部任务：玩家在书里看不到
+    // An internal quest in no chapter: players can't see it in the book
     id: '60',
     folder: 'NoQuestLine',
     name: 'Trigger: Skip',
@@ -282,7 +284,8 @@ const QUEST_LIST: FixtureQuest[] = [
   },
 ]
 
-// 章节目录在压缩包里的先后（按字母）和书里的顺序（QuestLinesOrder.txt）故意不一样
+// The order of the chapter directories in the archive (alphabetical) and the order in the book (QuestLinesOrder.txt)
+// differ on purpose
 const LINE_LIST: FixtureLine[] = [
   {
     id: '1',
@@ -355,12 +358,12 @@ function questFile(q: FixtureQuest): string {
   })
 }
 
-/** 那个小客户端包的全部文件。 */
+/** All files of that small client pack. */
 export function fixturePackEntries(): { name: string; data: string }[] {
   const entries: { name: string; data: string }[] = [
     { name: `${ROOT}options.txt`, data: 'lang:zh_CN\n' },
     { name: `${QUESTS}QuestSettings.json`, data: toJson({ 'betterquesting:10': { 'editMode:1': 0, 'pack_name:8': 'GT-New-Horizons' }, 'format:8': '3.1.0' }) },
-    // 书里的顺序：石器时代、出行、蒸汽
+    // The order in the book: Stone Age, travel, steam
     { name: `${QUESTS}QuestLinesOrder.txt`, data: [LINE_LIST[0]!, LINE_LIST[2]!, LINE_LIST[1]!].map((l) => `${base64Of(l.id)}: ${l.name}\n`).join('') },
   ]
   for (const line of [...LINE_LIST].sort((a, b) => a.folder.localeCompare(b.folder))) {
@@ -394,7 +397,10 @@ export function fixturePackEntries(): { name: string; data: string }[] {
   return entries
 }
 
-/** 这台机器上有没有 python3（生成器是 Python 写的；没有就跳过要用它的测试）。 */
+/**
+ * Whether this machine has python3 (the generator is written in Python; without it the tests that need it are
+ * skipped).
+ */
 export function pythonMissing(): string | false {
   const probe = spawnSync('python3', ['--version'], { encoding: 'utf8' })
   return probe.error || probe.status !== 0 ? 'python3 is not available, so tools/make-packdata.py cannot run' : false
@@ -406,14 +412,17 @@ export interface GeneratorRun {
   stderr: string
 }
 
-/** 跑一次 tools/make-packdata.py quests。 */
+/** Runs tools/make-packdata.py quests once. */
 export function runGenerator(clientZip: string, outDir: string): GeneratorRun {
   const run = spawnSync('python3', [GENERATOR, 'quests', '--client', clientZip, '--out', outDir], { encoding: 'utf8' })
   if (run.error) throw run.error
   return { status: run.status, stdout: run.stdout, stderr: run.stderr }
 }
 
-/** 把那个小客户端包写到 dir 里，并用生成器在 dir/packdata 生成资料。返回两者的路径。 */
+/**
+ * Writes that small client pack into dir and makes the packdata in dir/packdata with the generator. Returns both
+ * paths.
+ */
 export function buildFixturePackdata(dir: string): { zip: string; packdata: string } {
   const zip = path.join(dir, 'Fixture-client.zip')
   fs.writeFileSync(zip, makeZip(fixturePackEntries()))

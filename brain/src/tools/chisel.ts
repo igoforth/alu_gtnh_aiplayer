@@ -1,25 +1,28 @@
-// 凿子的组在查做法、查用途里怎么说（数据在 packdata/carving.ts）。
-// 凿子不是配方：配方册里查不到“结构混凝土 /7 怎么来”，而图纸要的常常就是某个具体花纹。这里把它当作又一种做法照实列出来：
-// 它在哪一组、同组有哪些、组认不认矿辞名、凿子是怎么用的。不排序、不推荐，耐久这类数据里没有的照实说没有。
+// How chisel groups are described when looking up how to make or use something (the data is in packdata/carving.ts).
+// The chisel isn't a recipe: the recipe book doesn't say where "Structural Concrete /7" comes from, while blueprints
+// often ask for exactly one particular pattern. Here it is listed as one more way, stating the facts: which group the
+// block is in, what else is in the group, whether the group accepts an ore dictionary name, and how the chisel is
+// used. Nothing is ranked or recommended, and things the data doesn't have, such as durability, are stated as
+// missing.
 
 import { _, N_, t } from '../i18n/agent.ts'
 import type { CarvingBook, CarvingMatch, CarvingVariant } from '../packdata/index.ts'
 import type { Namer } from './recipe-book.ts'
 
-/** find_recipes / find_uses 的 way 参数里指凿子的写法。 */
+/** How the way argument of find_recipes / find_uses refers to the chisel. */
 export const CHISEL_WAY = N_('chisel')
 export const isChiselWay = (asked: string): boolean => /凿|chisel/i.test(asked)
 
-/** 汇总里一组最多列几个方块 id（一个 id 下的各个 meta 并成一行）。 */
+/** How many block ids of a group the summary lists at most (the metas of one id are merged into one line). */
 const IDS_SHOWN = 8
 
-/** 凿子怎么用：它是拿在手里的工具，不是机器。 */
+/** How the chisel is used: it is a tool held in the hand, not a machine. */
 export const chiselHow = (): string =>
   _('A chisel is a hand tool, not a machine and not a recipe: held and right-clicked it opens its own screen (open_screen with "item": the chisel), the blocks go in, and the variant wanted is clicked there (screens manual). Chisels are items: find_item "chisel".')
-/** 一换一、凿子不消耗；耐久数据里没有。 */
+/** One for one, and the chisel isn't consumed; the data doesn't have durability. */
 export const CHISEL_COST = 'one block gives one block, nothing else is used up; what a conversion costs the chisel in durability is not in the data'
 
-/** 一串 meta 写成区间：0–6, 8–15。 */
+/** Writes a list of metas as ranges: 0–6, 8–15. */
 function metaRanges(metas: readonly number[]): string {
   const sorted = [...new Set(metas)].sort((a, b) => a - b)
   const parts: string[] = []
@@ -32,7 +35,7 @@ function metaRanges(metas: readonly number[]): string {
   return parts.join(', ')
 }
 
-/** 一组方块压成几行：同一个 id 的各个 meta 并在一起，带上它们的名字。 */
+/** Compresses a group of blocks into a few lines: the metas of the same id together, with their names. */
 export function variantLines(variants: readonly CarvingVariant[], nm: Namer, max = IDS_SHOWN): string[] {
   const byId = new Map<string, CarvingVariant[]>()
   for (const v of variants) {
@@ -53,14 +56,17 @@ export function variantLines(variants: readonly CarvingVariant[], nm: Namer, max
 
 const isSame = (v: CarvingVariant, item: { id: string; meta: number }): boolean => v.id === item.id && v.meta === item.meta
 
-/** 这样东西和凿子的哪几个组有关系。mode 是 made 时只要“它是组里的一种”的（才凿得出它）。 */
+/**
+ * Which chisel groups a thing relates to. With mode made, only groups it is a member of count (only then can it be
+ * carved).
+ */
 export function chiselMatches(carving: CarvingBook | undefined, item: { id: string; meta: number; ores?: readonly string[] }, mode: 'made' | 'uses'): CarvingMatch[] {
   if (!carving) return []
   const all = carving.groupsOf(item.id, item.meta, item.ores ?? [])
   return mode === 'made' ? all.filter((m) => m.member) : all
 }
 
-/** 给程序的数据：每个组的全部方块，不省略。 */
+/** Data for programs: all blocks of each group, nothing left out. */
 export function chiselData(matches: readonly CarvingMatch[], nm: Namer): Record<string, unknown>[] {
   return matches.map((m) => ({
     group: m.group.group,
@@ -71,8 +77,9 @@ export function chiselData(matches: readonly CarvingMatch[], nm: Namer): Record<
 }
 
 /**
- * 汇总里的那一段。made：这样东西怎么来（从同组的另一种凿出来）；uses：它能凿成什么。
- * label 是 "结构混凝土 [chisel:nucrete/7]"。
+ * The part in the summary. made: where this thing comes from (carved from another one of the group); uses: what it
+ * can be carved into.
+ * label is like "Structural Concrete [chisel:nucrete/7]".
  */
 export function chiselSummary(matches: readonly CarvingMatch[], item: { id: string; meta: number }, label: string, nm: Namer, mode: 'made' | 'uses'): string[] {
   const lines: string[] = []
@@ -93,7 +100,7 @@ export function chiselSummary(matches: readonly CarvingMatch[], item: { id: stri
   return lines
 }
 
-/** way 给了“凿子”时：每个组的全部方块，一行一个。 */
+/** When way is "chisel": all blocks of each group, one per line. */
 export function chiselDetail(matches: readonly CarvingMatch[], item: { id: string; meta: number }, label: string, nm: Namer): string {
   const lines: string[] = []
   for (const m of matches) {

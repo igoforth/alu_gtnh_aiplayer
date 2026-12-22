@@ -1,10 +1,16 @@
-// 游戏内指南（guide.jsonl，格式见 docs/PACKDATA.md 的“游戏内指南”）：整合包带的 GuideNH 指南，玩家在游戏里按 G 看到的那本。
-// 一行一页，正文是原样的 Markdown 加 GuideNH 的标签（<ItemLink …/>、<GameScene>…）。这里做三件事：
-//   1. 排目录：一本书里同一个路径两种语言都有时算一页，给中文的；只有英文的照常算一页。
-//   2. 把标签读成字（render）：物品换成“中文名 [id/meta]”，配方框、立体图、图片各换成一句“游戏里这里显示的是什么”，
-//      只管排版的标签留里面的字，页间链接换成能直接拿去读的写法。不认识的标签原样留着。
-//   3. 找：按词（标题、读成字以后的正文、讲的物品的名字）、按物品。
-// 这一层不知道工具，也不碰 bridge。物品、任务的名字从别的资料来（bind）；哪样没有，就原样留 id。
+// The in-game guide (guide.jsonl, format under "In-game guide" in docs/PACKDATA.md): the GuideNH guide that comes
+// with the modpack, the book players see when pressing G in the game.
+// One page per line, with the text as original Markdown plus GuideNH tags (<ItemLink …/>, <GameScene>…). Three things
+// are done here:
+//   1. Building the table of contents: when a path in a book exists in two languages it counts as one page, and the
+//      Chinese one is given; pages only in English count as usual.
+//   2. Turning tags into words (render): items become "Chinese name [id/meta]"; recipe boxes, 3D scenes and images
+//      each become a sentence saying what the game shows there; tags that only do layout leave the text inside them;
+//      links between pages become a form that can be read directly. Unknown tags stay as they are.
+//   3. Searching: by words (title, the text after tags are turned into words, names of the items described) and by
+//      item.
+// This layer knows nothing of the tools and doesn't touch the bridge. Names of items and quests come from the other
+// data (bind); where one is missing, the id stays as it is.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -19,72 +25,78 @@ import { normalizeQuestId } from './quests.ts'
 import type { QuestBook } from './quests.ts'
 import { isRecord, isWhole, stringsOf } from '../util.ts'
 
-/** 一页讲的是哪件物品：{id, meta}、{id}（任何损害值）或 {id, metas: [516, [520, 536]]}（一串损害值和范围）。 */
+/**
+ * The item a page describes: {id, meta}, {id} (any damage value), or {id, metas: [516, [520, 536]]} (a list of damage
+ * values and ranges).
+ */
 export interface GuideItemRef {
   id: string
   meta?: number
   metas?: (number | [number, number])[]
 }
 
-/** guide.jsonl 的一行。 */
+/** One line of guide.jsonl. */
 export interface GuidePage {
   book: string
-  /** zh_cn、en_us。 */
+  /** zh_cn, en_us. */
   lang: string
   path: string
   title: string
-  /** 目录里的上一级（同一本书里的 path）。 */
+  /** The parent in the table of contents (a path in the same book). */
   parent?: string
   position?: number
   items: GuideItemRef[]
-  /** 页里挂的任务（任务书的 base64 id）。 */
+  /** Quests linked on the page (base64 ids from the quest book). */
   quests: string[]
   categories: string[]
   author?: string
   date?: string
-  /** 原样的正文。 */
+  /** The text as it is. */
   text: string
 }
 
-/** 目录里的一页：一本书里的一个路径。两种语言都有时 page 是中文的、english 是英文的；只有一种时 page 就是那一种。 */
+/**
+ * One page in the table of contents: a path in a book. When both languages exist, page is the Chinese one and english
+ * the English one; with only one language, page is that one.
+ */
 export interface GuideEntry {
   book: string
   path: string
-  /** 能直接拿去读的写法：book:path。 */
+  /** The form that can be read directly: book:path. */
   ref: string
   page: GuidePage
   english?: GuidePage
 }
 
 export interface GuideSection {
-  /** 几个 #。 */
+  /** Number of # characters. */
   level: number
   title: string
-  /** 这个小节的标题在读成字的正文里从第几个字符起。 */
+  /** At which character of the text (after tags are turned into words) this section's heading starts. */
   offset: number
 }
 
 export interface RenderedGuidePage {
-  /** 读成字以后的正文。 */
+  /** The text after tags are turned into words. */
   text: string
   sections: GuideSection[]
 }
 
 export interface GuideBookInfo {
   book: string
-  /** 这本书顶上那一页的标题（没有就是书名）。 */
+  /** Title of the book's top page (the book's name when there is none). */
   title: string
-  /** 一共几页（同一路径两种语言算一页）。 */
+  /** Number of pages in total (one path in two languages counts as one). */
   pages: number
-  /** 其中只有英文的几页。 */
+  /** How many of them are only in English. */
   englishOnly: number
 }
 
 export interface GuideHit {
   entry: GuideEntry
-  /** 3 标题里就有；2 是这一页讲的物品的名字里有；1 只在正文里有。 */
+  /** 3: in the title; 2: in the names of the items the page describes; 1: only in the text. */
   score: number
-  /** 正文里对上的那一处前后的一小段（标题对上的可能没有）。 */
+  /** A short stretch around the match in the text (may be absent when the title matched). */
   snippet?: string
 }
 
@@ -105,7 +117,7 @@ export function otherLanguageMark(entry: GuideEntry): string {
   return inOtherLanguageOnly(entry) ? (englishNames() ? ' [zh]' : ' [en]') : ''
 }
 
-/** 物品、任务的名字从哪来。哪样没有，指南里对应的地方就原样留 id。 */
+/** Where names of items and quests come from. Where one is missing, the guide keeps the id at that place. */
 export interface GuideNames {
   items?: ItemTable | undefined
   fluids?: FluidTable | undefined
@@ -146,7 +158,7 @@ export function parseGuidePage(raw: unknown): GuidePage | undefined {
   return page
 }
 
-/** 这一页讲的物品里有没有这一件。meta 不给：只看 id。 */
+/** Whether this item is among those the page describes. Without meta only the id counts. */
 function refMatches(ref: GuideItemRef, id: string, meta: number | undefined): boolean {
   if (ref.id !== id) return false
   if (meta === undefined) return true
@@ -154,7 +166,10 @@ function refMatches(ref: GuideItemRef, id: string, meta: number | undefined): bo
   return ref.meta === undefined || ref.meta === meta
 }
 
-/** 指南里写物品的办法 mod:name、mod:name:meta、mod:name:meta:{nbt}、mod:name:{nbt}（meta 写 * 是任何损害值）。 */
+/**
+ * How the guide writes items: mod:name, mod:name:meta, mod:name:meta:{nbt}, mod:name:{nbt} (* as meta means any
+ * damage value).
+ */
 export function parseGuideItem(raw: string): { id: string; meta?: number; nbt?: string } {
   const parts = raw.trim().split(':')
   if (parts.length < 2) return { id: raw.trim() }
@@ -167,7 +182,7 @@ export function parseGuideItem(raw: string): { id: string; meta?: number; nbt?: 
   return { id, nbt: rest.join(':') }
 }
 
-/** 任务的 base64 id（一个 UUID 的 16 个字节）→ 任务书里的写法；读不出来返回 undefined。 */
+/** A quest's base64 id (the 16 bytes of a UUID) → how the quest book writes it; undefined when it can't be read. */
 export function questIdFromGuide(raw: string): string | undefined {
   const bytes = Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64')
   if (bytes.length !== 16) return undefined
@@ -175,9 +190,9 @@ export function questIdFromGuide(raw: string): string | undefined {
   return normalizeQuestId(`${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`)
 }
 
-// ── 把正文拆成：字、代码（不动）、认识的标签 ──
+// ── Splitting the text into words, code (left alone) and known tags ──
 
-/** 认识的标签。不在这里面的（<br>、<u>、<details>、命令里的 <player>……）当普通的字，原样留着。 */
+/** Known tags. Anything else (<br>, <u>, <details>, <player> in commands, …) is ordinary text and stays as it is. */
 const KNOWN_TAGS = new Set([
   'ItemLink', 'ItemImage', 'BlockImage', 'Color', 'GameScene', 'RecipeFor', 'RecipesFor', 'Recipe', 'RecipesUsage', 'RecipeUsage',
   'BoxAnnotation', 'DiamondAnnotation', 'LineAnnotation', 'BlockAnnotation', 'TextAnnotation', 'ImageAnnotation',
@@ -189,11 +204,11 @@ const KNOWN_TAGS = new Set([
 
 type Node =
   | { kind: 'text'; text: string }
-  /** 代码（行内的 `…` 和 ``` 围起来的）：里面的东西不当标签、不当链接。 */
+  /** Code (inline `…` and fenced with ```): what is inside is treated neither as tags nor as links. */
   | { kind: 'code'; text: string }
   | { kind: 'tag'; name: string; attrs: Record<string, string>; children: Node[]; closed: boolean }
 
-/** 从 text[at]（一个 <）起读一个认识的标签的开头或结尾；不是就返回 undefined。 */
+/** Reads the opening or closing of a known tag starting at text[at] (a <); returns undefined when it isn't one. */
 function readTag(text: string, at: number): { close: boolean; name: string; attrs: Record<string, string>; selfClosing: boolean; end: number } | undefined {
   const close = /^<\/([A-Za-z][A-Za-z0-9]*)\s*>/.exec(text.slice(at, at + 64))
   if (close) return KNOWN_TAGS.has(close[1]!) ? { close: true, name: close[1]!, attrs: {}, selfClosing: false, end: at + close[0].length } : undefined
@@ -208,7 +223,7 @@ function readTag(text: string, at: number): { close: boolean; name: string; attr
     const name = /^[A-Za-z_][\w.-]*/.exec(text.slice(i, i + 64))
     if (!name) return undefined
     i += name[0].length
-    // 等号两边可以有空白（width ="300"）
+    // There may be whitespace around the equals sign (width ="300")
     let eq = i
     while (eq < text.length && /\s/.test(text[eq]!)) eq++
     if (text[eq] !== '=') {
@@ -242,7 +257,7 @@ function readTag(text: string, at: number): { close: boolean; name: string; attr
   }
 }
 
-/** 没写结尾的标签：它后面的东西不是它里面的，挪出来放在它后面。 */
+/** A tag without a closing: what follows isn't inside it, so move that out and put it after the tag. */
 function unwrap(list: Node[]): void {
   for (let i = 0; i < list.length; i++) {
     const node = list[i]!
@@ -279,7 +294,7 @@ export function parseGuideText(text: string): Node[] {
       const fenced = text.startsWith('```', i)
       const end = fenced ? text.indexOf('```', i + 3) : text.indexOf('`', i + 1)
       const line = text.indexOf('\n', i + 1)
-      // 行内代码不跨行；找不到结尾的反引号就是个普通的字
+      // Inline code doesn't span lines; a backtick with no closing one is an ordinary character
       if (end < 0 || (!fenced && line >= 0 && end > line)) {
         i++
         continue
@@ -298,7 +313,7 @@ export function parseGuideText(text: string): Node[] {
     if (tag.close) {
       let at = stack.length - 1
       while (at >= 0 && stack[at]!.name !== tag.name) at--
-      // 没有对应的开头：当普通的字
+      // No matching opening: treat it as ordinary text
       if (at < 0) {
         i = tag.end
         continue
@@ -319,7 +334,10 @@ export function parseGuideText(text: string): Node[] {
   return root
 }
 
-/** 标题变成链接里 # 后面那一截的写法（小写、空白变横线、去掉标点），认页内的 #节 用。 */
+/**
+ * Turns a heading into the form after # in a link (lower case, whitespace to hyphens, punctuation removed), used to
+ * recognize #sections within a page.
+ */
 export function guideSlug(heading: string): string {
   return heading
     .trim()
@@ -330,7 +348,10 @@ export function guideSlug(heading: string): string {
 
 const fileName = (src: string): string => src.split('/').pop() ?? src
 
-/** 去掉各行共同的那一段缩进（写在标签里面的内容往往整体缩进了几格；行与行之间的相对缩进留着）。 */
+/**
+ * Removes the indentation common to all lines (content written inside a tag is often indented as a whole by a few
+ * spaces; indentation of lines relative to each other stays).
+ */
 function dedent(text: string): string {
   const lines = text.split('\n')
   const indents = lines.filter((line) => line.trim().length > 0).map((line) => /^[ \t]*/.exec(line)![0].length)
@@ -344,10 +365,12 @@ interface RenderContext {
 }
 
 export class GuideBook {
-  /** 全部的行（两种语言各算各的）。 */
+  /** All lines (each language counted separately). */
   readonly pages: readonly GuidePage[]
   private readonly byRef = new Map<string, GuideEntry>()
-  /** 每本书的页，按目录的顺序（先上一级，再它下面的，同级按 position）。 */
+  /**
+   * The pages of each book in table-of-contents order (a parent first, then what is below it, siblings by position).
+   */
   private readonly byBook = new Map<string, GuideEntry[]>()
   private readonly kids = new Map<string, GuideEntry[]>()
   private readonly byItem = new Map<string, GuideEntry[]>()
@@ -383,7 +406,8 @@ export class GuideBook {
         this.byCategory.set(key, [...(this.byCategory.get(key) ?? []), entry])
       }
     }
-    // 同级里的先后：有中文的在前、只有英文的在后，各自按页里写的 position，再按路径
+    // Order among siblings: those with a Chinese version first and English-only ones after, each by the position
+    // written in the page, then by path
     const order = (a: GuideEntry, b: GuideEntry): number =>
       Number(!chinese(a.page)) - Number(!chinese(b.page)) || (a.page.position ?? 1e9) - (b.page.position ?? 1e9) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
     for (const [book, list] of [...books].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
@@ -402,17 +426,17 @@ export class GuideBook {
         ordered.push(entry)
         for (const child of this.kids.get(entry.ref) ?? []) walk(child)
       }
-      // 书顶上那一页（index.md）排最前
+      // The book's top page (index.md) comes first
       const top = (e: GuideEntry): number => (e.path === 'index.md' ? 0 : 1)
       for (const root of roots.sort((a, b) => top(a) - top(b) || order(a, b))) walk(root)
-      // 上一级绕成了圈的（不该有）：照样列出来，不丢
+      // Pages whose parents form a loop (there shouldn't be any): list them anyway, lose nothing
       for (const entry of list) walk(entry)
       this.byBook.set(book, ordered)
     }
     for (const list of this.byCategory.values()) list.sort(order)
   }
 
-  /** 读 guide.jsonl。文件不在返回 undefined。 */
+  /** Reads guide.jsonl. Returns undefined when the file is missing. */
   static load(dir: string): { guide: GuideBook; rows: number; bad: number } | undefined {
     let content: string
     try {
@@ -437,14 +461,17 @@ export class GuideBook {
     return { guide: new GuideBook(pages), rows: pages.length, bad }
   }
 
-  /** 物品、任务的名字从哪来（别的资料读完以后接上）。接上以后以前读成字的结果作废。 */
+  /**
+   * Where names of items and quests come from (attached once the other data has been read). Attaching voids text
+   * rendered earlier.
+   */
   bind(names: GuideNames): void {
     this.names = names
     this.rendered.clear()
     this.haystacks = undefined
   }
 
-  /** 一共几页（同一路径两种语言算一页）。 */
+  /** Number of pages in total (one path in two languages counts as one). */
   get size(): number {
     return this.byRef.size
   }
@@ -458,12 +485,12 @@ export class GuideBook {
     }))
   }
 
-  /** 一本书的全部页，按目录的顺序。 */
+  /** All pages of a book in table-of-contents order. */
   entries(book: string): readonly GuideEntry[] {
     return this.byBook.get(book) ?? []
   }
 
-  /** 一本书顶上的页（没有上一级的）。 */
+  /** The top pages of a book (those without a parent). */
   roots(book: string): GuideEntry[] {
     return this.entries(book).filter((e) => this.parentOf(e) === undefined)
   }
@@ -480,16 +507,22 @@ export class GuideBook {
     return this.kids.get(entry.ref) ?? []
   }
 
-  /** 讲这件物品的页（页自己写明讲的是它）。meta 不给：只看 id。中文的在前。 (In English: those with an English version first.) */
+  /**
+   * Pages that describe this item (the page itself says so). Without meta only the id counts. Those with a Chinese
+   * version come first. (In English: those with an English version first.)
+   */
   about(id: string, meta?: number): GuideEntry[] {
     const list = (this.byItem.get(id) ?? []).filter((e) => e.page.items.some((ref) => refMatches(ref, id, meta)))
     const later = (e: GuideEntry): number => (inOtherLanguageOnly(e) ? 1 : 0)
     return [...list].sort((a, b) => later(a) - later(b))
   }
 
-  // ── 名字 ──
+  // ── Names ──
 
-  /** 一件物品写成“中文名 [id/meta]”；物品表里没有的只有 [id/meta]。 */
+  /**
+   * Writes an item as "name [id/meta]" with its name from the item table; only [id/meta] when the table doesn't have
+   * it.
+   */
   itemText(raw: string, metaAttr?: string): string {
     const item = parseGuideItem(raw)
     const meta = item.meta ?? (metaAttr !== undefined && /^\d+$/.test(metaAttr) ? Number(metaAttr) : undefined)
@@ -511,9 +544,13 @@ export class GuideBook {
     return `[quest ${id ?? raw}]`
   }
 
-  // ── 读成字 ──
+  // ── Turning into words ──
 
-  /** 一页读成字。english：要英文那一版（只有两种语言都有的页才有得选）。结果留着，下次直接给。 (Without `english`: the version in the bot's language.) */
+  /**
+   * Turns a page into words. english: ask for the English version (a choice only for pages that exist in both
+   * languages). The result is kept and given directly the next time. (Without `english`: the version in the bot's
+   * language.)
+   */
   render(entry: GuideEntry, english: boolean = englishNames()): RenderedGuidePage {
     const page = shownPage(entry, english)
     // The names in it follow the bot's language too
@@ -543,7 +580,7 @@ export class GuideBook {
       .map((node, at) => {
         if (node.kind === 'code') return node.text
         if (node.kind === 'text') return this.renderText(node.text, ctx)
-        // 图标紧挨着同一件物品的链接（游戏里是“图标 + 名字”）：只说一次
+        // The icon is right next to a link to the same item ("icon + name" in the game): mention it only once
         if (node.name === 'ItemImage' && node.children.length === 0) {
           const beside = (step: 1 | -1): Node | undefined => {
             let i = at + step
@@ -558,7 +595,7 @@ export class GuideBook {
       .join('')
   }
 
-  /** 普通的字：图片换成一句话，页间链接换成能直接拿去读的写法。 */
+  /** Ordinary text: images become a sentence, and links between pages become a form that can be read directly. */
   private renderText(text: string, ctx: RenderContext): string {
     return text
       .replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (_all, alt: string, src: string, title: string | undefined) => {
@@ -571,7 +608,10 @@ export class GuideBook {
       })
   }
 
-  /** 页里写的链接（../x.md、./a/b.md#节、/a.md、x.md）指的是哪一页：book:path#节。指不到指南里的页（网址、图片）返回 undefined。 */
+  /**
+   * Which page a link in the text (../x.md, ./a/b.md#section, /a.md, x.md) points to: book:path#section. Returns
+   * undefined when it doesn't point to a page of the guide (a URL, an image).
+   */
   resolveLink(from: GuideEntry, target: string): string | undefined {
     const hash = target.indexOf('#')
     const file = hash >= 0 ? target.slice(0, hash) : target
@@ -598,7 +638,7 @@ export class GuideBook {
     return entries.map((e) => `- ${shownPage(e).title}${otherLanguageMark(e)} (${e.ref})`).join('\n')
   }
 
-  /** 标注里的字。 */
+  /** The text of an annotation. */
   private noteText(node: Extract<Node, { kind: 'tag' }>, ctx: RenderContext): string {
     return [node.attrs.text ?? '', this.renderNodes(node.children, ctx)]
       .join(' ')
@@ -639,7 +679,7 @@ export class GuideBook {
       }
       case 'GameScene':
         return this.renderScene(node, ctx)
-      // 这几样本来只出现在场景里；单独出现时各自成一句
+      // These normally appear only inside a scene; on their own each becomes a sentence
       case 'ImportStructureLib':
       case 'ImportStructure':
       case 'ImportPonder':
@@ -665,7 +705,8 @@ export class GuideBook {
       }
       case 'Color':
         return inner()
-      // 排版用的框：留里面的字，去掉为了排进标签里而缩进的那几格
+      // Boxes used for layout: keep the text inside and remove the few spaces it was indented by to sit inside the
+      // tag
       case 'Row':
       case 'Column':
         return dedent(inner())
@@ -715,7 +756,7 @@ export class GuideBook {
     }
   }
 
-  /** 场景里摆的东西，一句话。 */
+  /** What is placed in a scene, as one sentence. */
   private sceneContent(node: Extract<Node, { kind: 'tag' }>): string {
     const a = node.attrs
     const at = ['x', 'y', 'z'].some((k) => a[k] !== undefined) ? ` at (${a.x ?? 0},${a.y ?? 0},${a.z ?? 0})` : ''
@@ -735,7 +776,10 @@ export class GuideBook {
     }
   }
 
-  /** 场景里的一条标注：指着哪里、写了什么。没有字的（只画了一条线、一个框）不留。 */
+  /**
+   * One annotation in a scene: where it points and what it says. Those without text (just a line or a box) aren't
+   * kept.
+   */
   private sceneNote(node: Extract<Node, { kind: 'tag' }>, ctx: RenderContext): string | undefined {
     const text = this.noteText(node, ctx)
     if (text.length === 0) return undefined
@@ -779,7 +823,7 @@ export class GuideBook {
     return [head, ...notes, ...other].join('\n')
   }
 
-  // ── 找 ──
+  // ── Searching ──
 
   private index(): NonNullable<GuideBook['haystacks']>['rows'] {
     // The text searched is the version in the bot's language, so the index is built again when it changes
@@ -802,7 +846,11 @@ export class GuideBook {
     return rows
   }
 
-  /** 按词找页：每个词都要在标题、讲的物品的名字或读成字的正文里。标题对上的在前，其次是讲的物品，再是正文里出现得多的。 */
+  /**
+   * Finds pages by words: every word has to be in the title, the names of the items described, or the text after tags
+   * are turned into words. Title matches come first, then items described, then pages where the text has more
+   * occurrences.
+   */
   search(query: string, opts: { book?: string } = {}): GuideHit[] {
     const words = query
       .toLowerCase()
@@ -829,7 +877,7 @@ export class GuideBook {
     return hits.map(({ entry, score, snippet }) => ({ entry, score, ...(snippet !== undefined ? { snippet } : {}) }))
   }
 
-  /** 读成字以后正文里还留着的标签（不认识的那些），各多少处。核对用。 */
+  /** Tags still left in the text after rendering (the unknown ones) and how often each occurs. For checking. */
   leftoverTags(): Map<string, number> {
     const counts = new Map<string, number>()
     for (const list of this.byBook.values()) {

@@ -1,5 +1,7 @@
-// 工作清单（store/todo.ts）给模型的那一面：工具 todo（两条线都有），和每一轮“当前状态”里那几行。
-// 只陈述清单上有什么、改了什么；做不做、先做哪件由模型定。
+// The side of the to-do list (store/todo.ts) that the model sees: the todo tool (both lines have it), and the lines
+// in each turn's "Current state".
+// It only states what is on the list and what was changed; whether to do something and in which order is the model's
+// decision.
 
 import { TodoRefused } from '../store/todo.ts'
 import type { TodoApplied, TodoBy, TodoEdit, TodoItem } from '../store/todo.ts'
@@ -10,13 +12,13 @@ import { errorText } from '../util.ts'
 
 export interface TodoAccess {
   list(): TodoItem[]
-  /** 有一处不对整次不做，抛 TodoRefused。 */
+  /** If anything is wrong nothing is done and TodoRefused is thrown. */
   apply(edit: TodoEdit, by: TodoBy, now: number): TodoApplied
 }
 
 const WHO: Record<TodoBy, string> = { talk: 'the talk line', work: 'the work line', owner: 'your owner on the panel' }
 
-/** 今天的写几点几分，别的日子带上月日。 */
+/** Today's as hour and minute, other days with month and day. */
 function when(t: number, now: number): string {
   const d = new Date(t)
   const today = new Date(now)
@@ -26,7 +28,7 @@ function when(t: number, now: number): string {
   return sameDay ? clock : `${d.getMonth() + 1}-${d.getDate()} ${clock}`
 }
 
-/** 一条写成一行：编号、状态、内容、谁什么时候写的、备注。 */
+/** An item as one line: number, state, text, who wrote it and when, note. */
 export function todoLine(i: TodoItem, now: number): string {
   const note = i.note ? ` — note: ${i.note}` : ''
   if (i.state === 'done') return `- #${i.id} done ${when(i.doneAt ?? i.changedAt ?? i.at, now)}: ${i.text}${note}`
@@ -40,15 +42,16 @@ const counts = (items: readonly TodoItem[]) => ({
   done: items.filter((i) => i.state === 'done').length,
 })
 
-/** 做完的照做完的先后（最近的在前）。 */
+/** Done items by when they were done (most recent first). */
 const doneLatest = (items: readonly TodoItem[]): TodoItem[] =>
   items.filter((i) => i.state === 'done').sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0) || b.id - a.id)
 
-/** 每一轮“当前状态”里列的几条最近做完的。 */
+/** How many of the most recently done items each turn's "Current state" lists. */
 export const TODO_DONE_IN_STATE = 3
 
 /**
- * “当前状态”里的清单：没做的、在等人的全列，再加最近做完的几条。清单上什么都没有时不写。
+ * The list in "Current state": everything not done or waiting for someone, plus the few most recently done. Nothing
+ * is written when the list is empty.
  */
 export function todoStateText(items: readonly TodoItem[], now: number): string {
   if (items.length === 0) return ''
@@ -61,7 +64,10 @@ export function todoStateText(items: readonly TodoItem[], now: number): string {
   return lines.join('\n')
 }
 
-/** 这段对话里已经给过整张清单以后，状态里写的那几行：各有哪几条、和上次给它看的比变了哪几条（changed）、哪几条没有了（gone）。 */
+/**
+ * The lines written in the state once this conversation has already been given the whole list: which items there are
+ * in each state, which changed (changed) and which are gone (gone) since it last saw them.
+ */
 export function todoChangesText(items: readonly TodoItem[], changed: readonly TodoItem[], gone: readonly number[], now: number): string {
   if (items.length === 0 && gone.length === 0) return ''
   const of = (state: TodoItem['state']): string => {
@@ -75,7 +81,7 @@ export function todoChangesText(items: readonly TodoItem[], changed: readonly To
   return lines.join('\n')
 }
 
-/** 整张清单（工具不带输入时的结果）。 */
+/** The whole list (the tool's result when called without input). */
 export function todoListText(items: readonly TodoItem[], now: number): string {
   if (items.length === 0) return 'The to-do list is empty.'
   const c = counts(items)
@@ -88,7 +94,7 @@ export function todoListText(items: readonly TodoItem[], now: number): string {
 
 const ids = (list: readonly number[]): string => list.map((id) => `#${id}`).join(', ')
 
-/** 这一次改了什么，一句话。 */
+/** What was changed this time, in one sentence. */
 function changedText(res: TodoApplied, before: readonly TodoItem[]): string {
   const parts: string[] = []
   if (res.added.length > 0) parts.push(`added ${ids(res.added)}`)
@@ -109,7 +115,8 @@ interface TodoInput {
   change?: { id: number; text?: string; note?: string; state?: 'open' | 'waiting' | 'done'; waitingFor?: string; remove?: boolean }[]
 }
 
-// 长度不写进 schema（每一轮都发）：太长的由 store/todo.ts 拒绝并说明上限。备注可以是空串（去掉备注）。
+// The length isn't written into the schema (which is sent every turn): store/todo.ts refuses what is too long and
+// states the limit. A note may be an empty string (removes the note).
 const note = { type: 'string' as const }
 
 export const todo: Tool = {

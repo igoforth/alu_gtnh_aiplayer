@@ -1,6 +1,9 @@
-// 最近的聊天记录：别人说的话（公共聊天、悄悄话、面板上发来的）、它自己说出去的话、它在面板上回主人的字，连同说话的人当时站在哪、指着什么。
-// 干活线不直接听人说话，靠这份记录自己核对原话（库函数 recent_chat，只读）；对话线的历史被压缩以后也能回头查。
-// 活动日志里也有聊天，但那里没有站位和指向，而且和别的条目混在一起滚动。这里只留最近的若干句，落在 chat-log.json。
+// Recent chat: what others said (public chat, whispers, messages from the panel), what it said itself, and what it
+// wrote to the owner on the panel, along with where the speaker stood and what they pointed at.
+// The work line doesn't listen to people directly and checks the original words itself in this record (the library
+// function recent_chat, read-only); the talk line can also look back after its history has been compacted.
+// The activity log has chat too, but without position and pointing, and it scrolls by mixed with other entries. Only
+// the most recent messages are kept here, in chat-log.json.
 
 import path from 'node:path'
 import type { PlayerView } from '../bridge/protocol.ts'
@@ -10,16 +13,17 @@ import { isRecord } from '../util.ts'
 export interface ChatLine {
   time: number
   /**
-   * chat 公共聊天；whisper 别人对它的悄悄话；panel 主人在面板上发来的；said 它在公共聊天里说的；whispered 它发出去的悄悄话；
-   * replied 对话线写的字（不进游戏，只给主人在面板上看：主人从面板说话时就是回他）。
+   * chat: public chat; whisper: someone whispered to it; panel: sent by the owner on the panel; said: what it said in
+   * public chat; whispered: a whisper it sent; replied: text the talk line wrote (not in the game, only for the owner
+   * on the panel: the reply when the owner speaks from the panel).
    */
   kind: 'chat' | 'whisper' | 'panel' | 'said' | 'whispered' | 'replied'
-  /** 说话的人（它自己说的是它的名字；面板上发来的是“owner (panel)”）。 */
+  /** The speaker (its own name when it speaks itself; "owner (panel)" for messages from the panel). */
   who: string
   text: string
-  /** whispered：发给谁。 */
+  /** whispered: to whom. */
   to?: string
-  /** 说话的人当时站在哪、朝哪、指着什么（身体给的才有）。 */
+  /** Where the speaker stood, which way they faced and what they pointed at (only when the body provides it). */
   speaker?: PlayerView
 }
 
@@ -40,7 +44,7 @@ export class ChatLog {
   private readonly file: JsonFile<ChatLine[]> | undefined
   private lines: ChatLine[] = []
 
-  /** dataDir 不给则只留在内存里（测试用）。 */
+  /** Without dataDir everything stays in memory (for tests). */
   constructor(dataDir?: string) {
     if (dataDir) {
       this.file = new JsonFile<ChatLine[]>(path.join(dataDir, 'chat-log.json'), parse, { throttleMs: 500 })
@@ -55,8 +59,10 @@ export class ChatLog {
   }
 
   /**
-   * 最近的若干句，按时间顺序。since：只要这个时刻之后的；player：只要这个人说的（不分大小写）。
-   * matched 是符合条件的一共多少句（只给了最近 limit 句时，调用的人据此写明还有多少没给）。
+   * The most recent messages, in time order. since: only those after this moment; player: only those by this person
+   * (ignoring case).
+   * matched is how many match in total (when only the last limit are given, the caller uses it to state how many
+   * weren't).
    */
   recent(opts: { since?: number; limit?: number; player?: string } = {}): { lines: ChatLine[]; matched: number; kept: number } {
     const who = opts.player?.toLowerCase()
@@ -65,7 +71,7 @@ export class ChatLog {
     return { lines: all.slice(Math.max(0, all.length - limit)), matched: all.length, kept: this.lines.length }
   }
 
-  /** 退出前把还没写的落盘。 */
+  /** Saves what hasn't been written yet before exiting. */
   flush(): void {
     this.file?.flush()
   }

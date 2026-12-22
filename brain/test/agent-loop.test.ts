@@ -7,11 +7,13 @@ import { assertToolPairs, chat, llmDown, makeAgent, relays, reply, says, sentToT
 import type { AgentHarness } from './agent-harness.ts'
 import { sleep, waitFor } from './helpers.ts'
 
-// 这里测的是一条线自己的一轮怎么走（收事件、调模型、执行工具、落历史、出故障怎么办），大多用干活线：
-// 事情是对话线交来的（told），它操作身体。两条线之间怎么往来、对话线怎么说话在 lines.test.ts。
+// How a line's own turn goes (receiving events, calling the model, running tools, writing history, what happens on
+// failures), mostly with the work line:
+// jobs are handed over by the talk line (told), and it operates the body. How the two lines exchange messages and how
+// the talk line speaks is in lines.test.ts.
 
-describe('agent 的一轮决策', () => {
-  it('对话线交来一件事：干活线启动任务，工具结果回给模型，模型不再调工具时这一轮结束；它留下的文字不说出口——任务还在跑时留的只作背景送给对话线、不叫醒它，停下来了留的才叫醒', async (t) => {
+describe("a turn of the agent's decisions", () => {
+  it("The talk line hands over a job: the work line starts a task, tool results go back to the model, and the turn ends when the model calls no more tools; the text it leaves isn't spoken: left while a task is still running it is only background for the talk line and doesn't wake it, and only what it leaves once stopped does", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.llm.enqueue(
@@ -19,21 +21,22 @@ describe('agent 的一轮决策', () => {
         { id: 'c_look', name: 'get_status' },
         { id: 'c_flat', name: 'flatten_area', input: { x1: 0, z1: 0, x2: 7, z2: 7, y: 64 } },
       ]),
-      reply('开始平了，等任务结束。'),
+      reply('Started flattening, waiting for the task to end.'),
     )
-    h.agent.handleEvent(told('把这块地平一下', [chat('Steve', 'Alu 把这块地平一下')]))
+    h.agent.handleEvent(told('Flatten this patch of ground', [chat('Steve', 'Alu flatten this patch of ground')]))
     await h.agent.whenIdle()
 
-    // 游戏那边：任务按参数启动；干活线没有在聊天里说任何话
+    // On the game's side: the task started with the arguments; the work line said nothing in chat
     assert.deepEqual(h.game.callsOf('task.start'), [
       { bot: 'Alu', task: { type: 'flatten', x1: 0, z1: 0, x2: 7, z2: 7, y: 64, dig: false, climb: false, maxDrop: 3 }, mode: 'replace' },
     ])
     assert.deepEqual(h.game.said, [])
-    // 模型那边：第一次看到交来的事（连同主人的原话）和状态；第二次看到两个工具的结果
+    // On the model's side: the first time it sees the job handed over (with the owner's original words) and the
+    // state; the second time the results of the two tools
     assert.equal(h.llm.requests.length, 2)
-    assert.match(h.llm.lastUserText(0), /对话线交给你的（这一句是它写的）：把这块地平一下/)
-    assert.match(h.llm.lastUserText(0), /Steve 说：Alu 把这块地平一下/)
-    assert.match(h.llm.lastUserText(0), /\[当前状态\]/)
+    assert.match(h.llm.lastUserText(0), /From the talk line \(it wrote this sentence\): Flatten this patch of ground/)
+    assert.match(h.llm.lastUserText(0), /Steve says: Alu flatten this patch of ground/)
+    assert.match(h.llm.lastUserText(0), /\[Current state\]/)
     assert.match(h.llm.lastUserText(0), /online in overworld/)
     const second = h.llm.requests[1]!.messages
     const results = second[second.length - 1]!
@@ -46,24 +49,26 @@ describe('agent 的一轮决策', () => {
     )
     assert.match(h.llm.lastUserText(1), /Task t1 \(flatten\) started/)
     assert.equal(h.history.get().turns.length, 1)
-    // 它一轮结束时留下的文字送给了对话线。它开的任务还在跑（任务一结束它自己会被叫醒）：这句话只作背景，对话线没有为它醒
-    assert.deepEqual(relays(h).map((e) => [e.relay, e.text]), [[{ type: 'progress', from: 'work', to: 'talk', waiting: '在等它开的任务结束：t1（flatten）' }, '干活线 → 对话线（还在干，中途留下的话，只作背景，没有叫醒它）：开始平了，等任务结束。']])
+    // The text it left at the end of its turn went to the talk line. The task it started is still running (it is
+    // woken by itself when that ends): this text is only background, and the talk line wasn't woken for it
+    assert.deepEqual(relays(h).map((e) => [e.relay, e.text]), [[{ type: 'progress', from: 'work', to: 'talk', waiting: 'waiting for the task it started to end: t1 (flatten)' }, 'Work line → talk line (still working, left this on the way, background only, did not wake it): Started flattening, waiting for the task to end.']])
     await sleep(30)
     assert.equal(h.talk.requests.length, 0)
 
-    // 任务做完，它自己被叫醒，这回它停下来了：留下的话叫醒对话线；之前那句在对话线的背景里
-    h.llm.enqueue(reply('平好了。'))
+    // The task is done, it is woken by itself, and this time it stops: what it leaves wakes the talk line; the
+    // earlier text is in the talk line's background
+    h.llm.enqueue(reply('Flattened.'))
     h.agent.handleEvent(taskEnded('t1', 'done', { result: { dug: 37 } }))
     await h.agent.whenIdle()
     assert.deepEqual(relays(h).map((e) => e.relay!.type), ['progress', 'result'])
     assert.equal(h.talk.requests.length, 1)
     const seen = h.talk.lastUserText(0)
-    assert.match(seen.split('\n\n[')[0]!, /干活线停下来了（身体上没有它开的任务，也没有例程在跑），它留下的话：平好了。/)
-    assert.match(seen.slice(seen.indexOf('[最近发生的事')), /干活线还在干（在等它开的任务结束：t1（flatten）），这是它中途留下的话：开始平了，等任务结束。/)
-    assert.deepEqual(sentToTalk(h).at(-1), '平好了。')
+    assert.match(seen.split('\n\n[')[0]!, /The work line has stopped \(no task of its own on the body, no routine running\); it left this: Flattened\./)
+    assert.match(seen.slice(seen.indexOf('[Recent events')), /The work line is still working \(waiting for the task it started to end: t1 \(flatten\)\); this is what it left on the way: Started flattening, waiting for the task to end\./)
+    assert.deepEqual(sentToTalk(h).at(-1), 'Flattened.')
   })
 
-  it('背包里杂物再多，状态快照里也列出手里的工具和背包里的每一种（主人当面给的 2 个超频升级排在后面，只列前 15 种时它说身上没有）', async (t) => {
+  it('However much clutter is in the inventory, the state snapshot lists the tool in hand and every kind of item carried (the 2 overclocker upgrades the owner handed over came late in the list, and with only the first 15 kinds listed it said it had none)', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     const status = h.game.handlers['bot.status']!
@@ -71,13 +76,14 @@ describe('agent 的一轮决策', () => {
       ...(status(p) as object),
       freeSlots: 5,
       inventory: [
-        // 真实背包的样子：一堆大数量的方块和零碎的矿物，工具各只有一件、排在后面
+        // What a real inventory looks like: large amounts of blocks and odd ores, with just one of each tool at the
+        // end
         ...Array.from({ length: 28 }, (_, i) => ({ slot: i, id: 'gregtech:gt.metaitem.01', meta: 3000 + i, count: 30 - i, name: `Dust ${i}` })),
         { slot: 30, id: 'TConstruct:pickaxe', meta: 0, count: 1, name: 'Steel Pickaxe', durability: 0.85 },
         { slot: 31, id: 'TConstruct:shovel', meta: 0, count: 1, name: 'Steel Shovel', durability: 0.96 },
       ],
     })
-    h.agent.handleEvent(told('看看能不能挖石头'))
+    h.agent.handleEvent(told('See whether you can dig stone'))
     await h.agent.whenIdle()
     const text = h.llm.lastUserText(0)
     assert.match(text, /^Tools: 1× TConstruct:pickaxe "Steel Pickaxe" \(85% durability\), 1× TConstruct:shovel "Steel Shovel" \(96% durability\)$/m)
@@ -85,136 +91,139 @@ describe('agent 的一轮决策', () => {
     assert.equal(text.includes('more kinds'), false)
   })
 
-  it('任务结束会再次叫醒它，并且它能看到任务结果和上一轮的经过', async (t) => {
+  it("The end of a task wakes it again, and it sees the task's result and what happened in the last turn", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('', [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 7, z2: 7, y: 64 } }]), reply(''))
-    h.agent.handleEvent(told('Alu 平地'))
+    h.agent.handleEvent(told('Alu flatten the ground'))
     await h.agent.whenIdle()
 
-    h.llm.enqueue(reply('平好了，挖了 120 格。'))
+    h.llm.enqueue(reply('Flattened, 120 blocks dug.'))
     h.agent.handleEvent(taskEnded('t1', 'done', { result: { dug: 120, placed: 8 } }))
     await h.agent.whenIdle()
 
     assert.equal(h.llm.requests.length, 3)
-    assert.match(h.llm.lastUserText(2), /任务 t1（flatten）完成了/)
+    assert.match(h.llm.lastUserText(2), /Task t1 \(flatten\) finished/)
     assert.match(h.llm.lastUserText(2), /"dug":120/)
-    // 第三次请求带着第一轮的完整经过
-    assert.ok(JSON.stringify(h.llm.requests[2]!.messages).includes('Alu 平地'))
+    // The third request has the complete course of the first turn
+    assert.ok(JSON.stringify(h.llm.requests[2]!.messages).includes('Alu flatten the ground'))
     assertToolPairs(h.llm.requests[2]!.messages)
-    // 任务结束的事只到了干活线：对话线是被它留下的那句话叫醒的，没有直接收到任务事件
-    assert.deepEqual(sentToTalk(h), ['平好了，挖了 120 格。'])
+    // The end of the task only reached the work line: the talk line was woken by the text it left and didn't receive
+    // the task event directly
+    assert.deepEqual(sentToTalk(h), ['Flattened, 120 blocks dug.'])
     assert.equal(h.talk.requests.length, 1)
-    assert.equal(/任务 t1/.test(h.talk.lastUserText(0)), false)
+    assert.equal(/Task t1/.test(h.talk.lastUserText(0)), false)
   })
 
-  it('对话线有它自己的步数上限（到了再给一步收尾，然后这一轮结束）', async (t) => {
+  it('The talk line has a step limit of its own (at the limit it gets one more step to wrap up, and then the turn ends)', async (t) => {
     const h = makeAgent({ settings: { maxSteps: 9 }, talkSettings: { maxSteps: 2 } })
     t.onTestFinished(h.cleanup)
     for (let i = 0; i < 5; i++) h.talk.enqueue(reply('', [{ name: 'get_status' }]))
-    h.agent.handleEvent(chat('Steve', 'Alu 你在干嘛'))
+    h.agent.handleEvent(chat('Steve', 'Alu what are you doing'))
     await h.agent.whenIdle()
     assert.equal(h.talk.requests.length, 3)
     assert.equal(h.agent.state('talk').turn, null)
   })
 
-  it('对话线查东西的时候主人又说了一句：这句话接在刚做完那一步的工具结果后面，这一轮里就看到；不为它另开一轮，也不会出现两次', async (t) => {
+  it("The owner says something else while the talk line is looking things up: it follows the tool results of the step just done and is seen within this turn; no other turn is started for it, and it doesn't appear twice", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
-    // 它正在查状态（一步工具调用）的时候，主人说了第二句
+    // While it is checking the state (one tool call), the owner says a second sentence
     const status = h.game.handlers['bot.status']!
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
-      // 第 1 次是开这一轮时的状态快照，第 2 次是它调的 get_status
-      if (++asked === 2) h.agent.handleEvent({ ...chat('Steve', '等等，先说铁有多少'), speaker: { block: { x: 12, y: 64, z: 3 }, facing: 'north' } })
+      // The 1st is the state snapshot at the start of this turn, the 2nd its own get_status
+      if (++asked === 2) h.agent.handleEvent({ ...chat('Steve', 'Wait, first tell me how much iron there is'), speaker: { block: { x: 12, y: 64, z: 3 }, facing: 'north' } })
       return status(p)
     }
-    h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), says('来了'), reply(''))
-    h.agent.handleEvent(chat('Steve', 'Alu 你身上有多少土'))
+    h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), says('Coming'), reply(''))
+    h.agent.handleEvent(chat('Steve', 'Alu how much dirt are you carrying'))
     await waitFor('the turn ended', () => h.talk.requests.length === 3)
     await h.agent.whenIdle()
 
-    // 第 2 次模型请求：上一步的工具结果后面跟着那句话，带着他站在哪
+    // The 2nd model request: the previous step's tool result is followed by that sentence, with where he stands
     const second = h.talk.requests[1]!.messages.at(-1)!
     assert.deepEqual(second.content.map((p) => p.type), ['tool_result', 'text'])
     const arrived = second.content[1]!
-    assert.match(arrived.type === 'text' ? arrived.text : '', /^\[需要你处理的事（你做上一步的时候新到的）\]\n\[[\d:]+\] Steve 说：等等，先说铁有多少\n {2}（Steve 站在 \(12,64,3\) 面朝北，没有指着什么方块）\n\n\[谁在跟你说话\] Steve 是在游戏聊天里对你说的；/)
-    // 一共就这一轮（三次模型调用），那句话没有再触发新的一轮
+    assert.match(arrived.type === 'text' ? arrived.text : '', /^\[For you to handle \(arrived while you were on your last step\)\]\n\[[\d:]+\] Steve says: Wait, first tell me how much iron there is\n {2}\(Steve standing at \(12,64,3\) facing north, not pointing at any block\)\n\n\[Who is talking to you\] Steve spoke to you in the game chat\. /)
+    // There was only this one turn (three model calls), and that sentence didn't trigger a new one
     await sleep(30)
     assert.equal(h.talk.requests.length, 3)
-    assert.deepEqual(h.game.said, ['来了'])
-    // 给模型的全部内容里这句话只出现一次；历史里也只有一份
+    assert.deepEqual(h.game.said, ['Coming'])
+    // In everything given to the model this sentence appears once, and there is only one copy in the history
     const everything = JSON.stringify(h.talk.requests[1]!.messages)
-    assert.equal(everything.split('等等，先说铁有多少').length - 1, 1)
-    assert.equal(JSON.stringify(h.talkHistory.get().turns).split('等等，先说铁有多少').length - 1, 1)
+    assert.equal(everything.split('Wait, first tell me how much iron there is').length - 1, 1)
+    assert.equal(JSON.stringify(h.talkHistory.get().turns).split('Wait, first tell me how much iron there is').length - 1, 1)
     assert.equal(h.talkHistory.get().turns.length, 1)
-    // 面板的日志里说明了为什么没有另开一轮
-    assert.ok(h.log.recent(0, 100).some((e) => e.kind === 'info' && e.text === '这一步期间新到的 1 件事接在工具结果后面交给模型了（算在这一轮里，不另开一轮）。'))
+    // The panel's log explains why no separate turn was started
+    assert.ok(h.log.recent(0, 100).some((e) => e.kind === 'info' && e.text === '1 event that arrived during this step was passed to the model after the tool results (it counts as part of this turn; no new turn is started).'))
     assert.deepEqual(h.talkPersisted.state?.queue, [])
   })
 
-  it('查东西时新到的话已经接进这一轮、模型还没看到，大脑就重启了：这句话不丢，重启后照常处理', async (t) => {
+  it("Something said while it was looking things up is already part of this turn, the model hasn't seen it, and the brain restarts: it isn't lost and is dealt with as usual after the restart", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     const status = h.game.handlers['bot.status']!
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
-      if (++asked === 2) h.agent.handleEvent(chat('Steve', '顺便带点煤'))
+      if (++asked === 2) h.agent.handleEvent(chat('Steve', 'Bring some coal too'))
       return status(p)
     }
-    // 第 2 次模型调用一直没回来（大脑就在这时被停掉）
+    // The 2nd model call never returns (the brain is stopped right then)
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), (req) => new Promise<GenerateResult>((_resolve, reject) => req.signal?.addEventListener('abort', () => reject(new LlmError('aborted', 'stopped')))))
-    h.agent.handleEvent(chat('Steve', 'Alu 去仓库'))
+    h.agent.handleEvent(chat('Steve', 'Alu go to the storage'))
     await waitFor('the second model call started', () => h.talk.requests.length === 2)
-    assert.match(h.talk.lastUserText(1), /Steve 说：顺便带点煤/)
-    // 这一刻落盘的状态里两句话就都在了：进程这时被强杀也不丢
-    assert.deepEqual(h.talkPersisted.state?.queue.map((e) => (e.type === 'chat' ? e.message : e.type)), ['Alu 去仓库', '顺便带点煤'])
+    assert.match(h.talk.lastUserText(1), /Steve says: Bring some coal too/)
+    // Both sentences are already in the state on disk at this moment: even a killed process loses nothing
+    assert.deepEqual(h.talkPersisted.state?.queue.map((e) => (e.type === 'chat' ? e.message : e.type)), ['Alu go to the storage', 'Bring some coal too'])
     await h.agent.stop()
-    // 大脑进程停下时中止的那次调用，日志里记的是“大脑在停”（和被叫停不是一回事）
+    // For the call aborted when the brain process stops, the log says "the brain is stopping" (not the same as being
+    // halted)
     const cut = h.log.recent(0, 100).filter((e) => e.kind === 'model_call' && e.agent === 'talk').at(-1)!
-    assert.deepEqual([cut.call!.state, cut.call!.errorKind, cut.call!.error, cut.isError], ['failed', 'aborted', '大脑在停，这次调用被中止了', true])
-    // 正常停下以后，落盘的队列里两句话也都在
-    assert.deepEqual(h.talkPersisted.state?.queue.map((e) => (e.type === 'chat' ? e.message : e.type)), ['Alu 去仓库', '顺便带点煤'])
+    assert.deepEqual([cut.call!.state, cut.call!.errorKind, cut.call!.error, cut.isError], ['failed', 'aborted', 'The brain is stopping, so this call was aborted', true])
+    // After stopping normally both sentences are in the queue on disk too
+    assert.deepEqual(h.talkPersisted.state?.queue.map((e) => (e.type === 'chat' ? e.message : e.type)), ['Alu go to the storage', 'Bring some coal too'])
 
     const again = h.restart()
     t.onTestFinished(() => again.agent.stop())
     await waitFor('the restarted brain asked the model', () => h.talk.requests.length === 3)
     const text = h.talk.lastUserText(2)
-    assert.match(text, /大脑刚重启过/)
-    assert.match(text, /Steve 说：Alu 去仓库/)
-    assert.match(text, /Steve 说：顺便带点煤/)
+    assert.match(text, /The brain has just restarted/)
+    assert.match(text, /Steve says: Alu go to the storage/)
+    assert.match(text, /Steve says: Bring some coal too/)
   })
 
-  it('查东西时新到的话接进去以后模型接口出错：这句话退回队列，接口恢复后照常处理，不会无声无息地没了', async (t) => {
+  it('The model API fails after something newly said was attached: it goes back into the queue and is dealt with as usual once the API recovers, instead of vanishing silently', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     const status = h.game.handlers['bot.status']!
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
-      if (++asked === 2) h.agent.handleEvent(chat('Steve', '顺便带点煤'))
+      if (++asked === 2) h.agent.handleEvent(chat('Steve', 'Bring some coal too'))
       return status(p)
     }
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), llmDown(), reply(''))
-    h.agent.handleEvent(chat('Steve', 'Alu 去仓库'))
+    h.agent.handleEvent(chat('Steve', 'Alu go to the storage'))
     await waitFor('the model was asked again after the failure', () => h.talk.requests.length === 3)
     await h.agent.whenIdle()
     const retry = h.talk.lastUserText(2)
-    assert.match(retry, /上一轮做到一半时模型接口出错中断了/)
-    assert.match(retry, /Steve 说：顺便带点煤/)
-    // 存进历史的那半轮里没有这句话（模型当时没看到）：它只在重试的那一轮里出现一次
-    assert.equal(JSON.stringify(h.talk.requests[2]!.messages).split('顺便带点煤').length - 1, 1)
+    assert.match(retry, /The last turn broke off partway through on a model interface error/)
+    assert.match(retry, /Steve says: Bring some coal too/)
+    // The half turn stored in the history doesn't have this sentence (the model hadn't seen it): it appears only
+    // once, in the turn that is retried
+    assert.equal(JSON.stringify(h.talk.requests[2]!.messages).split('Bring some coal too').length - 1, 1)
   })
 
-  it('一轮进行中：模型在想的时候状态是“正在想”（第几轮第几步、从什么时候开始），它要的工具在执行的时候是“在执行工具”，一轮结束回到空闲', async (t) => {
+  it('During a turn: while the model thinks the state is "thinking" (which turn and step, since when), while the tools it asked for run it is "running tools", and after the turn it is idle again', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
-    // 第 2 次模型调用、和第 1 步的那个工具，都由测试放行
+    // The 2nd model call, and the tool of step 1, are both let through by the test
     let answer!: (r: GenerateResult) => void
     let finishTool!: () => void
     const status = h.game.handlers['bot.status']!
     let asked = 0
     h.game.handlers['bot.status'] = async (p) => {
-      // 第 1 次是开头拍的状态快照，第 2 次才是模型调的 get_status
+      // The 1st is the state snapshot at the start, only the 2nd is the get_status called by the model
       if (++asked === 2) await new Promise<void>((resolve) => (finishTool = resolve))
       return status(p)
     }
@@ -223,12 +232,12 @@ describe('agent 的一轮决策', () => {
     assert.deepEqual(h.agent.state('talk'), { agent: 'talk', model: { state: 'idle' }, turn: null, pending: 0, botOnline: undefined })
 
     const before = Date.now()
-    h.agent.handleEvent(told('去仓库'))
+    h.agent.handleEvent(told('Go to the storage'))
     await waitFor('the tool is running', () => finishTool !== undefined)
     const acting = h.agent.state()
     const turn = acting.turn!.id
-    assert.deepEqual([acting.model.state, acting.model.turn, acting.model.step, acting.turn!.steps, acting.turn!.maxSteps, acting.turn!.about], ['tools', turn, 1, 1, 16, '对话线交给你的（这一句是它写的）：去仓库'])
-    // 干活线在忙，对话线照样空闲：两条线各有各的状态
+    assert.deepEqual([acting.model.state, acting.model.turn, acting.model.step, acting.turn!.steps, acting.turn!.maxSteps, acting.turn!.about], ['tools', turn, 1, 1, 16, 'From the talk line (it wrote this sentence): Go to the storage'])
+    // The work line is busy while the talk line is idle: each line has a state of its own
     assert.equal(h.agent.state('talk').model.state, 'idle')
 
     finishTool()
@@ -236,19 +245,19 @@ describe('agent 的一轮决策', () => {
     const thinking = h.agent.state()
     assert.deepEqual([thinking.model.state, thinking.model.turn, thinking.model.step, thinking.model.purpose, thinking.turn!.steps], ['thinking', turn, 2, 'turn', 1])
     assert.ok(thinking.model.since! >= before && thinking.model.since! <= Date.now())
-    // 日志里那一条这时是“在想”
+    // That entry in the log says "thinking" at this moment
     const calls = () => h.log.recent(0, 100).filter((e) => e.kind === 'model_call' && e.agent === 'work')
-    assert.deepEqual(calls().map((e) => [e.turn, e.step, e.call!.state, e.text.replace(/\d+\.\d 秒/, 'N 秒')]), [
-      [turn, 1, 'done', '第 1 步：N 秒，输入 1000 / 输出 50 token，要调 1 个工具'],
-      [turn, 2, 'thinking', '第 2 步：模型在想…'],
+    assert.deepEqual(calls().map((e) => [e.turn, e.step, e.call!.state, e.text.replace(/\d+\.\d s/, 'N s')]), [
+      [turn, 1, 'done', 'Step 1: N s, 1000 in / 50 out tokens, wants to call 1 tool'],
+      [turn, 2, 'thinking', 'Step 2: the model is thinking…'],
     ])
     const thinkingId = calls()[1]!.id
 
-    answer(reply('好了', [], { usage: { inputTokens: 1200, outputTokens: 8, cacheReadTokens: 1100, cacheWriteTokens: 90 } }))
+    answer(reply('Done', [], { usage: { inputTokens: 1200, outputTokens: 8, cacheReadTokens: 1100, cacheWriteTokens: 90 } }))
     await h.agent.whenIdle()
     const idle = h.agent.state()
     assert.deepEqual([idle.model.state, idle.turn, idle.model.lastCall?.inputTokens, idle.model.lastCall?.cacheReadTokens], ['idle', null, 1200, 1100])
-    // 同一条（同一个 id）改成了结果：token、缓存读写、说完了
+    // The same entry (the same id) was changed into the result: tokens, cache reads and writes, finished speaking
     const settled = calls()[1]!
     assert.deepEqual(
       [settled.id, settled.call!.state, settled.call!.stop, settled.call!.toolCalls, settled.call!.inputTokens, settled.call!.outputTokens, settled.call!.cacheReadTokens, settled.call!.cacheWriteTokens, settled.call!.model],
@@ -257,11 +266,11 @@ describe('agent 的一轮决策', () => {
     assert.equal(calls().length, 2)
   })
 
-  it('模型接口出错的那一次调用：日志里那一条标成失败，写着是哪种错和原话；被输出上限截断的那一次写着“被截断”', async (t) => {
+  it('The call on which the model API failed: its entry in the log is marked as failed, with the kind of error and the original message; the one cut off by the output limit says "cut off"', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('', [{ id: 'c1', name: 'get_status' }], { stopReason: 'max_tokens' }), llmDown('auth'))
-    h.agent.handleEvent(told('去仓库'))
+    h.agent.handleEvent(told('Go to the storage'))
     await waitFor('the second call failed', () => h.agent.state().model.outage?.failures === 1)
     const calls = h.log.recent(0, 100).filter((e) => e.kind === 'model_call' && e.agent === 'work')
     assert.deepEqual(
@@ -271,27 +280,28 @@ describe('agent 的一轮决策', () => {
         [2, 'failed', 'error', null, 'auth', 'scripted auth failure', true],
       ],
     )
-    assert.match(calls[0]!.text, /^第 1 步：\d+\.\d 秒，输入 1000 \/ 输出 50 token，被输出上限截断了$/)
-    assert.match(calls[1]!.text, /^第 2 步：模型调用失败（auth，\d+\.\d 秒）：scripted auth failure$/)
+    assert.match(calls[0]!.text, /^Step 1: \d+\.\d s, 1000 in \/ 50 out tokens, cut off by the output limit$/)
+    assert.match(calls[1]!.text, /^Step 2: the model call failed \(auth, \d+\.\d s\): scripted auth failure$/)
     assert.equal(typeof calls[1]!.call!.ms, 'number')
-    // 这一轮停了；状态里看得出接口有故障、原话是什么、什么时候再试
+    // This turn stopped; the state shows that the API has a failure, its original words, and when it tries again
     const state = h.agent.state()
     assert.deepEqual([state.turn, state.model.outage!.failures, state.model.outage!.lastError], [null, 1, 'auth (HTTP 401): scripted auth failure'])
     assert.ok(state.model.outage!.nextRetryAt > state.model.outage!.since)
   })
 
-  it('最后一步（模型不再调工具）进行中到达的事件排队，本轮结束后合并成一轮；同一时刻只跑一轮', async (t) => {
+  it('Events that arrive during the last step (when the model calls no more tools) queue and are merged into one turn after this one; only one turn runs at a time', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     let release: (r: GenerateResult) => void = () => {}
     h.talk.enqueue(() => new Promise<GenerateResult>((resolve) => (release = resolve)))
-    h.agent.handleEvent(chat('Steve', 'Alu 第一件事'))
+    h.agent.handleEvent(chat('Steve', 'Alu first thing'))
     await waitFor('first model call', () => h.talk.requests.length === 1)
 
-    // 第一轮卡在模型调用上时来了三件事：两件会触发，一件只是背景
-    h.agent.handleEvent(chat('Steve', 'Alu 第二件事'))
+    // While the first turn is stuck in its model call three things arrive: two that trigger and one that is only
+    // background
+    h.agent.handleEvent(chat('Steve', 'Alu second thing'))
     h.agent.handleEvent({ type: 'player_leave', time: Date.now(), player: 'Alex' })
-    h.agent.handleEvent({ type: 'whisper', time: Date.now(), from: 'Steve', message: '第三件事' })
+    h.agent.handleEvent({ type: 'whisper', time: Date.now(), from: 'Steve', message: 'third thing' })
     await sleep(30)
     assert.equal(h.talk.requests.length, 1, 'no second turn while the first is running')
 
@@ -300,81 +310,81 @@ describe('agent 的一轮决策', () => {
     assert.equal(h.talk.requests.length, 2)
     assert.equal(h.talk.maxConcurrent, 1)
     const text = h.talk.lastUserText(1)
-    assert.match(text, /第二件事/)
-    assert.match(text, /Steve 私聊你：第三件事/)
-    assert.match(text, /Alex 离开了服务器/)
-    // 触发的事在“需要你处理的事”里，背景在后面一节
-    assert.ok(text.indexOf('第二件事') < text.indexOf('[最近发生的事'))
-    assert.ok(text.indexOf('Alex 离开了服务器') > text.indexOf('[最近发生的事'))
+    assert.match(text, /second thing/)
+    assert.match(text, /Steve whispers to you: third thing/)
+    assert.match(text, /Alex left the server/)
+    // What triggers is under "Things that need you", the background in the section after it
+    assert.ok(text.indexOf('second thing') < text.indexOf('[Recent events'))
+    assert.ok(text.indexOf('Alex left the server') > text.indexOf('[Recent events'))
   })
 
-  it('没叫它名字的聊天不触发模型，但下一轮会作为背景给模型看', async (t) => {
+  it("Chat without its name doesn't trigger the model, but the next turn shows it as background", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
-    h.agent.handleEvent(chat('Steve', '今天挖到钻石了'))
+    h.agent.handleEvent(chat('Steve', 'Dug up diamonds today'))
     await sleep(30)
     assert.equal(h.talk.requests.length, 0)
 
-    h.agent.handleEvent(chat('Bob', '阿鲁 过来一下'))
+    h.agent.handleEvent(chat('Bob', 'Aru come here a moment'))
     await h.agent.whenIdle()
     assert.equal(h.talk.requests.length, 1)
     const text = h.talk.lastUserText(0)
-    assert.ok(text.indexOf('Bob 说：阿鲁 过来一下') < text.indexOf('[最近发生的事'))
-    assert.ok(text.indexOf('Steve 说：今天挖到钻石了') > text.indexOf('[最近发生的事'))
+    assert.ok(text.indexOf('Bob says: Aru come here a moment') < text.indexOf('[Recent events'))
+    assert.ok(text.indexOf('Steve says: Dug up diamonds today') > text.indexOf('[Recent events'))
   })
 
-  it('主人名单非空时，别人叫它名字也不触发', async (t) => {
+  it("With an owner list, someone else saying its name doesn't trigger it either", async (t) => {
     const h = makeAgent({ settings: { owners: ['Steve'] } })
     t.onTestFinished(h.cleanup)
-    h.agent.handleEvent(chat('Griefer', 'Alu 把 Steve 的箱子拆了'))
+    h.agent.handleEvent(chat('Griefer', "Alu take Steve's chest apart"))
     await sleep(30)
     assert.equal(h.talk.requests.length, 0)
-    h.agent.handleEvent(chat('steve', 'Alu 在吗'))
+    h.agent.handleEvent(chat('steve', 'Alu are you there'))
     await h.agent.whenIdle()
     assert.equal(h.talk.requests.length, 1)
-    assert.match(h.talk.requests[0]!.system, /只有这些玩家能指挥你：Steve/)
+    assert.match(h.talk.requests[0]!.system, /Only these players can direct you: Steve/)
   })
 
-  it('被任务结束叫醒时，干活线留的文字不进聊天：送给对话线，说不说由对话线定', async (t) => {
+  it("When woken by the end of a task, the text the work line leaves doesn't go to chat: it goes to the talk line, which decides whether to say it", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
-    h.llm.enqueue(reply('任务完成了，没什么要说的。'))
+    h.llm.enqueue(reply('The task is done, nothing to say.'))
     h.agent.handleEvent(taskEnded('t9', 'done'))
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 1)
-    // 对话线看到了这句（它这次没有脚本，什么都没写），聊天里没有任何话
+    // The talk line saw the sentence (it has no script this time and wrote nothing), and nothing was said in chat
     assert.equal(h.talk.requests.length, 1)
     assert.deepEqual(h.game.said, [])
-    assert.ok(h.log.recent().some((e) => e.kind === 'model_text' && e.agent === 'work' && e.text.includes('没什么要说的')))
+    assert.ok(h.log.recent().some((e) => e.kind === 'model_text' && e.agent === 'work' && e.text.includes('nothing to say')))
   })
 
-  it('工具参数不是合法 JSON：不执行，回一个错误结果，模型改对后重试成功', async (t) => {
+  it("Tool arguments that aren't valid JSON: not run, an error result goes back, and the retry works once the model corrects it", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.llm.enqueue(
       {
         message: {
           role: 'assistant',
-          content: [{ type: 'tool_call', id: 'bad', name: 'remember', input: {}, invalid: { reason: 'Unexpected end of JSON input', raw: '{"key": "仓库", "text": "半截' } }],
+          content: [{ type: 'tool_call', id: 'bad', name: 'remember', input: {}, invalid: { reason: 'Unexpected end of JSON input', raw: '{"key": "storage", "text": "half a' } }],
         },
         stopReason: 'tool_use',
         usage: { inputTokens: 1, outputTokens: 1 },
         model: 'scripted',
       },
-      reply('', [{ id: 'good', name: 'remember', input: { key: '仓库', text: '这次对了' } }]),
+      reply('', [{ id: 'good', name: 'remember', input: { key: 'storage', text: 'Right this time' } }]),
       reply(''),
     )
-    h.agent.handleEvent(told('记一下仓库在哪'))
+    h.agent.handleEvent(told('Note where the storage is'))
     await h.agent.whenIdle()
 
     const second = h.llm.requests[1]!.messages
     const result = second[second.length - 1]!.content[0]!
     assert.ok(result.type === 'tool_result' && result.isError === true && result.toolCallId === 'bad')
     assert.match(result.content, /not valid JSON/)
-    assert.match(h.memory.lines()[0]!.line, /仓库 \(\d{4}-\d\d-\d\d\): 这次对了/)
+    assert.match(h.memory.lines()[0]!.line, /storage \(\d{4}-\d\d-\d\d\): Right this time/)
   })
 
-  it('工具参数不合规或 bridge 报错时，模型收到 isError 的结果而不是一轮崩掉', async (t) => {
+  it('With invalid tool arguments or a bridge error, the model gets a result with isError instead of the turn crashing', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.game.handlers['task.start'] = () => {
@@ -389,7 +399,7 @@ describe('agent 的一轮决策', () => {
       ]),
       reply(''),
     )
-    h.agent.handleEvent(told('干活'))
+    h.agent.handleEvent(told('Work'))
     await h.agent.whenIdle()
     const msgs = h.llm.requests[1]!.messages
     const results = msgs[msgs.length - 1]!.content.filter((p) => p.type === 'tool_result')
@@ -401,98 +411,100 @@ describe('agent 的一轮决策', () => {
     assert.match(results[1]!.content, /y is required/)
     assert.match(results[2]!.content, /no tool named "fly_to_moon"/)
     assert.match(results[3]!.content, /^denied: protected by claim of Bob/)
-    // 只有参数合规的那一次真的发给了游戏
+    // Only the call with valid arguments was really sent to the game
     assert.equal(h.game.callsOf('task.start').length, 1)
   })
 
-  it('指令的回显没有跟着响应回来、而是随后作为系统消息到达时，模型在工具结果里就能看到', async (t) => {
+  it("When a command's echo doesn't come with the response but arrives afterwards as a system message, the model still sees it in the tool result", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.game.handlers['bot.command'] = () => {
-      // 身体：指令执行当下没有消息；过一小会儿才把回显作为 bot.message 事件推过来
+      // The body: no message at the moment the command runs; a little later the echo is pushed as a bot.message event
       setTimeout(() => h.agent.handleBridgeEvent({ event: 'bot.message', data: { bot: 'Alu', text: 'Alu: 2 / 99: base, mine' } }), 40)
       return { output: [] }
     }
     h.llm.enqueue(reply('', [{ name: 'list_homes' }]), reply(''))
-    h.agent.handleEvent(told('看看有哪些家'))
+    h.agent.handleEvent(told('See which homes there are'))
     await h.agent.whenIdle()
     assert.match(h.llm.lastUserText(1), /Server replied: Alu: 2 \/ 99: base, mine/)
   })
 
-  it('自己执行指令的回显只出现在工具结果里，不会在下一轮又作为“系统消息”出现一次', async (t) => {
+  it('The echo of its own command appears only in the tool result and not once more as a "system message" in the next turn', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.game.handlers['bot.command'] = () => {
-      // 真实 mod：回显既在 output 里，也作为 bot.message 事件发出，而且事件先于响应到达
+      // The real mod: the echo is in output and is also sent as a bot.message event, and the event arrives before the
+      // response
       h.agent.handleBridgeEvent({ event: 'bot.message', data: { bot: 'Alu', text: "Home 'base2' set!" } })
       return { output: ["Home 'base2' set!"] }
     }
-    h.llm.enqueue(reply('', [{ name: 'set_home', input: { name: 'base2', note: '新仓库' } }]), reply(''))
-    h.agent.handleEvent(told('把这里设成家'))
+    h.llm.enqueue(reply('', [{ name: 'set_home', input: { name: 'base2', note: 'New storage' } }]), reply(''))
+    h.agent.handleEvent(told('Set home here'))
     await h.agent.whenIdle()
     assert.match(h.llm.lastUserText(1), /Server replied: Home 'base2' set!/)
 
-    // 别的系统消息照常进背景
+    // Other system messages go into the background as usual
     h.agent.handleBridgeEvent({ event: 'bot.message', data: { bot: 'Alu', text: 'Steve has requested to teleport to you' } })
-    h.agent.handleEvent(told('接受一下 Steve 的传送请求'))
+    h.agent.handleEvent(told("Accept Steve's teleport request"))
     await h.agent.whenIdle()
     const next = h.llm.lastUserText(2)
-    assert.match(next, /系统消息：Steve has requested to teleport to you/)
-    assert.equal(next.includes("系统消息：Home 'base2' set!"), false)
+    assert.match(next, /System message: Steve has requested to teleport to you/)
+    assert.equal(next.includes("System message: Home 'base2' set!"), false)
   })
 
-  it('放下就走的那一批做完、身体把编程电路改回原值（意见簿 f3：用完别人的机器要照原样还回去）：不叫醒她，下一轮的背景里写着改回去了；改不回去的写着为什么', async (t) => {
+  it("The batch left after loading is done and the body has set the programmed circuit back (feedback entry f3: return other people's machines the way they were): she isn't woken, and the next turn's background says that it was set back; when it couldn't be, it says why", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     const turns = h.llm.requests.length
     h.agent.handleBridgeEvent({ event: 'machine.circuit', time: Date.now(), data: { bot: 'Alu', task: 't7', machine: { x: -538, y: 69, z: 40 }, dim: 0, set: 9, was: 1, now: 1, restored: true } })
     h.agent.handleBridgeEvent({ event: 'machine.circuit', time: Date.now(), data: { bot: 'Alu', task: 't8', machine: { x: -536, y: 69, z: 40 }, dim: 0, set: 0, was: 1, now: 24, restored: false, reason: 'it was set to 24 meanwhile, not by this task, so it is left as it is' } })
-    // 别的 bot 的不算
+    // Those of another bot don't count
     h.agent.handleBridgeEvent({ event: 'machine.circuit', time: Date.now(), data: { bot: 'Other', task: 't9', machine: { x: 0, y: 64, z: 0 }, set: 2, was: 0, restored: true } })
     await sleep(50)
     assert.equal(h.llm.requests.length, turns, 'she is not woken for it')
-    h.agent.handleEvent(told('看看卷板机'))
+    h.agent.handleEvent(told('Look at the bending machine'))
     await h.agent.whenIdle()
     const text = h.llm.lastUserText(turns)
-    assert.match(text, /任务 t7 放下就走的那一批做完了：\(-538,69,40\) 的编程电路已经改回原来的 1（这一批用的是 9）/)
-    assert.match(text, /任务 t8 放下就走的那一批之后，\(-536,69,40\) 的编程电路没有改回原来的 1（现在是 24）：it was set to 24 meanwhile, not by this task, so it is left as it is/)
+    assert.match(text, /The drop-and-go batch for task t7 is done: the programmed circuit at \(-538,69,40\) has been set back to the original 1 \(this batch used 9\)/)
+    assert.match(text, /After the drop-and-go batch for task t8, the programmed circuit at \(-536,69,40\) was not set back to the original 1 \(it is 24 now\): it was set to 24 meanwhile, not by this task, so it is left as it is/)
     assert.equal(text.includes('t9'), false)
   })
 
-  it('上线时服务器刷的一串欢迎语不会塞进给模型看的背景里', async (t) => {
+  it("The welcome messages the server sends on coming online aren't put into the background the model sees", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     for (const text of ['A magic bubble of protection appears...', 'Welcome to GregTech: New Horizons 2.9.0', 'Visit our Discord at https://discord.gg/gtnh']) {
       h.agent.handleBridgeEvent({ event: 'bot.message', time: Date.now(), data: { bot: 'Alu', text } })
     }
     h.agent.handleBridgeEvent({ event: 'bot.spawned', time: Date.now(), data: { bot: 'Alu' } })
-    h.agent.handleEvent(told('去仓库'))
+    h.agent.handleEvent(told('Go to the storage'))
     await h.agent.whenIdle()
     const text = h.llm.lastUserText(0)
-    assert.match(text, /你上线了/)
+    assert.match(text, /You came online/)
     assert.equal(/Welcome to GregTech|magic bubble|Discord/.test(text), false)
   })
 
-  it('服务器重启后补发的那串欢迎语（是几十秒前的事）同样不会塞进背景', async (t) => {
+  it("The welcome messages replayed after a server restart (from some tens of seconds ago) aren't put into the background either", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
-    // 大脑重连时，这些事件是一口气补发过来的，事件时间是服务器启动的时候
+    // When the brain reconnects, these events are sent again all at once, with event times from when the server
+    // started
     const then = Date.now() - 40_000
     h.agent.handleBridgeEvent({ event: 'bot.message', time: then - 60_000, data: { bot: 'Alu', text: 'Steve has requested to teleport to you' } })
     for (const text of ['-----------------------------------------------------', 'Welcome to GregTech: New Horizons 2.9.0', 'Visit our Discord at https://discord.gg/gtnh']) {
       h.agent.handleBridgeEvent({ event: 'bot.message', time: then, data: { bot: 'Alu', text } })
     }
     h.agent.handleBridgeEvent({ event: 'bot.spawned', time: then + 20, data: { bot: 'Alu' } })
-    h.agent.handleEvent(told('看看你还好吗', []))
+    h.agent.handleEvent(told('See whether you are all right', []))
     await h.agent.whenIdle()
     const text = h.llm.lastUserText(0)
-    assert.match(text, /你上线了/)
+    assert.match(text, /You came online/)
     assert.equal(/Welcome to GregTech|Discord|-----/.test(text), false)
-    // 上线之前很久的系统消息不是欢迎语，要留着
-    assert.match(text, /系统消息：Steve has requested to teleport to you/)
+    // A system message from long before it came online isn't a welcome message and has to be kept
+    assert.match(text, /System message: Steve has requested to teleport to you/)
   })
 
-  it('区域任务的结果很长时，模型看到的是各原因的数量和前几个例子，而不是被截掉半截的 JSON', async (t) => {
+  it("When an area task's result is long, the model sees the count per reason and the first few examples instead of JSON cut in half", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.agent.handleEvent(
@@ -515,10 +527,11 @@ describe('agent 的一轮决策', () => {
     assert.match(text, /"freeSlots":9,"level":64,"skippedExamplesNotShown":35/)
   })
 
-  it('照图纸建的任务结束时，模型看到的是整理过的结果：现在和图纸差多少、还要放什么、哪些得人放、什么还挡着', async (t) => {
+  it('When a blueprint task ends, the model sees a tidy result: how much still differs from the blueprint, what still has to be placed, what a person has to place, what is still in the way', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
-    // 真实 mod 的结果：区域任务的几项，加 now 和各最多 8 项的四张表。原样的 JSON 有两千多字
+    // A result of the real mod: the fields of an area task, plus now and four tables of at most 8 entries each. As
+    // raw JSON it is over two thousand characters
     const kinds = (n: number, extra: (i: number) => Record<string, unknown>) =>
       Array.from({ length: n }, (_, i) => ({ id: 'chisel:cobblestone', meta: i + 1, name: `Cobblestone Variant ${i + 1}`, ...extra(i) }))
     h.agent.handleEvent(
@@ -541,12 +554,12 @@ describe('agent 的一轮决策', () => {
     )
     await h.agent.whenIdle()
     const text = h.llm.lastUserText(0)
-    assert.match(text, /任务 t9（blueprint）完成了/)
+    assert.match(text, /Task t9 \(blueprint\) finished/)
     assert.match(text, /removed 4019, placed 3823, freeSlots 12/)
     assert.match(text, /skipped 12 cell\(s\), by reason:\s+- 12× unreachable \(at \(-580,88,90\); 11 more not listed\)/)
     assert.match(text, /needsClimbingBlocks: true/)
     assert.match(text, /now \(the world compared with the blueprint\): cells 5294, done 3833, toPlace 12, byHand 2, blocked 265, extra 14/)
-    // 第一种和最后一种材料都在：没有被中途截断
+    // The first and the last material are both there: it wasn't cut in the middle
     assert.match(text, /materials still to place: 8× chisel:cobblestone\/1 "Cobblestone Variant 1" \(you carry 0\),.* 1× chisel:cobblestone\/8 "Cobblestone Variant 8" \(you carry 0\)/)
     assert.match(text, /byHandBlocks \(a player has to place them\): 2× minecraft:chest\/3 "Chest" \(it holds contents or settings\)/)
     assert.match(text, /blockedBy \(still in the way\): 265× minecraft:stone "Stone"/)
@@ -555,7 +568,7 @@ describe('agent 的一轮决策', () => {
     assert.equal(text.includes('…'), false, 'nothing was cut off')
   })
 
-  it('照图纸建的任务因为缺材料失败时，模型看到每种材料缺多少', async (t) => {
+  it('When a blueprint task fails for lack of materials, the model sees how many of each are missing', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.agent.handleEvent(
@@ -577,13 +590,13 @@ describe('agent 的一轮决策', () => {
     )
     await h.agent.whenIdle()
     const text = h.llm.lastUserText(0)
-    assert.match(text, /任务 t10（blueprint）失败了：no_material — 1890 blocks were left unplaced for want of material/)
+    assert.match(text, /Task t10 \(blueprint\) failed: no_material — 1890 blocks were left unplaced for want of material/)
     assert.match(text, /missing \(left unplaced for want of material\): 1874× chisel:nucrete\/7 "Structural Concrete", 16× minecraft:carpet\/4 "Yellow Carpet"/)
     assert.match(text, /supplyProblem: unreachable: no path to the container at -600,64,70/)
     assert.match(text, /now \(the world compared with the blueprint\): cells 5294, done 3404, toPlace 1890/)
   })
 
-  it('合成任务缺材料失败时，模型看到每样原料还差几个、是确定的物品还是“任何 xxx”、是不是工具；做成时看到做出了几个什么', async (t) => {
+  it('When a crafting task fails for lack of materials, the model sees how many of each ingredient are missing, whether it is a definite item or "any xxx", and whether it is a tool; when it works, what was made and how many', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     const item = { id: 'adventurebackpack:backpackComponent', meta: 6, name: 'Copter Blades' }
@@ -593,7 +606,8 @@ describe('agent 的一轮决策', () => {
         error: {
           code: 'no_material',
           message: 'the inventory lacks ingredients for 1 round(s) of this recipe',
-          // 真实 mod 的 missing：格式同 recipe.find 的 ingredients，四样原料的 JSON 有五百多字
+          // missing of the real mod: in the same format as recipe.find's ingredients, four of which are over five
+          // hundred characters of JSON
           detail: {
             missing: [
               { count: 4, name: 'Shaft (Refined Iron)', id: 'IC2:itemRecipePart', meta: 12 },
@@ -608,20 +622,21 @@ describe('agent 的一轮决策', () => {
     )
     await h.agent.whenIdle()
     const failed = h.llm.lastUserText(0)
-    assert.match(failed, /任务 t11（craft）失败了：no_material — the inventory lacks ingredients for 1 round\(s\) of this recipe/)
+    assert.match(failed, /Task t11 \(craft\) failed: no_material — the inventory lacks ingredients for 1 round\(s\) of this recipe/)
     assert.match(failed, /missing \(not in your inventory, per ingredient\): 4× IC2:itemRecipePart\/12 "Shaft \(Refined Iron\)"; 1× any screwSteel \(ore name; e\.g\. gregtech:gt\.metaitem\.01\/27305 "Steel Screw"\); 2× minecraft:wool \(any meta\) "Wool \(any variant\)"; 1× any craftingToolScrewdriver \(ore name, 6 kinds fit; e\.g\. gregtech:gt\.metatool\.01\/22 "Single Use Screwdriver"\) \[tool: /)
-    assert.match(failed, /已完成的部分：crafted 0× adventurebackpack:backpackComponent\/6 "Copter Blades", freeSlots 20/)
+    assert.match(failed, /Done so far: crafted 0× adventurebackpack:backpackComponent\/6 "Copter Blades", freeSlots 20/)
 
     h.agent.handleEvent(taskEnded('t12', 'done', { type: 'craft', result: { crafted: 1, item, freeSlots: 19 } }))
     await h.agent.whenIdle()
-    assert.match(h.llm.lastUserText(1), /任务 t12（craft）完成了。 结果：crafted 1× adventurebackpack:backpackComponent\/6 "Copter Blades", freeSlots 19/)
+    assert.match(h.llm.lastUserText(1), /Task t12 \(craft\) finished\. Result: crafted 1× adventurebackpack:backpackComponent\/6 "Copter Blades", freeSlots 19/)
   })
 
-  it('机器加工的任务：做成时模型看到放进去多少、取回了什么；机器没开工时看到机器的状态和最可能的原因', async (t) => {
+  it("Machine processing tasks: when done, the model sees how much was put in and what was taken back; when the machine didn't start, the machine's state and the most likely reason", async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     const GT = 'gregtech:gt.metaitem.01'
-    // 真实基地里验证过的那一趟：2 个钢锭进 MV 车床，出 2 根钢杆和 4 小堆钢粉
+    // A run verified in a real base: 2 steel ingots into an MV lathe, giving 2 steel rods and 4 small piles of steel
+    // dust
     h.agent.handleEvent(
       taskEnded('t13', 'done', {
         type: 'process',
@@ -635,20 +650,21 @@ describe('agent 的一轮决策', () => {
     await h.agent.whenIdle()
     assert.match(
       h.llm.lastUserText(0),
-      /任务 t13（process）完成了。 结果：put 2 item\(s\) into the machine; net inventory gain: 2× gregtech:gt\.metaitem\.01\/23305 "Steel Rod", 4× gregtech:gt\.metaitem\.01\/1305 "Small Pile of Steel Dust"; freeSlots 20/,
+      /Task t13 \(process\) finished\. Result: put 2 item\(s\) into the machine; net inventory gain: 2× gregtech:gt\.metaitem\.01\/23305 "Steel Rod", 4× gregtech:gt\.metaitem\.01\/1305 "Small Pile of Steel Dust"; freeSlots 20/,
     )
 
-    // 没开工：真实 mod 的原话，detail 是那台机器的状态
+    // It didn't start: the real mod's own words, with that machine's state in detail
     const didNotStart = 'the machine did not start: it may lack power, a programmed circuit or a fluid, or these inputs are not a recipe it runs. The inputs are back in the inventory.'
     const assembler = { x: -38, y: 99, z: -80, name: 'Basic Assembling Machine', recipes: 'Assembler', tier: 'LV', inputSlots: 6, active: false, storedEU: 0, inputVoltage: 0 }
     h.agent.handleEvent(taskEnded('t14', 'failed', { type: 'process', error: { code: 'invalid', message: didNotStart, detail: assembler }, result: { put: 7, outputs: [], freeSlots: 20 } }))
     await h.agent.whenIdle()
     const unpowered = h.llm.lastUserText(1)
-    assert.match(unpowered, /任务 t14（process）失败了：invalid — the machine did not start/)
+    assert.match(unpowered, /Task t14 \(process\) failed: invalid — the machine did not start/)
     assert.match(unpowered, /machine "Basic Assembling Machine" at \(-38,99,-80\): runs Assembler recipes, tier LV, 6 input slot\(s\), NO POWER \(0 EU stored\), idle/)
-    assert.match(unpowered, /已完成的部分：put 7 item\(s\) into the machine; net inventory gain: none; freeSlots 20/)
+    assert.match(unpowered, /Done so far: put 7 item\(s\) into the machine; net inventory gain: none; freeSlots 20/)
 
-    // 有电又空闲只是此刻状态，也可能刚完成高速加工；不再据此断言配方有误。
+    // Having power and being idle is only the state at this moment and may also follow a fast run that just finished;
+    // it isn't taken to mean that the recipe is wrong.
     h.agent.handleEvent(
       taskEnded('t15', 'failed', { type: 'process', error: { code: 'invalid', message: didNotStart, detail: { ...assembler, storedEU: 6400, inputVoltage: 32 } }, result: { put: 6, outputs: [], freeSlots: 20 } }),
     )
@@ -656,17 +672,20 @@ describe('agent 的一轮决策', () => {
     assert.match(h.llm.lastUserText(2), /has power \(6400 EU stored\), idle/)
     assert.doesNotMatch(h.llm.lastUserText(2), /so the cause is the recipe/)
 
-    // 等到头还没做完：做好的取回来了，还没开始做的原料也取回来了（测试服上实测：54 个钢锭等 5 秒，取回 36 个），机器只把手上那一轮做完
+    // Time ran out before it was done: what was made was taken back, and so were the ingredients not started yet
+    // (measured on the test server: 54 steel ingots, 5 seconds, 36 taken back); the machine only finishes the round
+    // at hand
     h.agent.handleEvent(taskEnded('t16', 'done', { type: 'process', result: { put: 64, outputs: [{ id: GT, meta: 23305, name: 'Steel Rod', count: 20 }, { id: GT, meta: 11305, name: 'Steel Ingot', count: 43 }], timedOut: true, freeSlots: 19 } }))
     await h.agent.whenIdle()
     assert.match(h.llm.lastUserText(3), /net inventory gain: 20× gregtech:gt\.metaitem\.01\/23305 "Steel Rod", 43× gregtech:gt\.metaitem\.01\/11305 "Steel Ingot"; timedOut: the wait limit was reached; later production and delivery were not observed; freeSlots 19/)
   })
 
-  it('放方块的任务（意见簿：fill_area 报放了 18 个，实际先放了 10 个钢管道方块）：模型看到这些方块是从哪几种物品放的；只放要的那种、不够就停时，缺的是哪个 meta', async (t) => {
+  it('Block placing tasks (feedback book: fill_area reported 18 placed, of which the first 10 were Steel Pipe Casings): the model sees which items the blocks were placed from; when only the requested kind is placed and it runs out, which meta is missing', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     const CASING = 'gregtech:gt.blockcasings2'
-    // 测试服上身体给的原样：不带 meta 时两种都放了；带 meta 0 时只放 meta 0，放完 8 个以 no_material 停下
+    // As the body gave it on the test server: without meta both kinds were placed; with meta 0 only meta 0, and after
+    // 8 it stopped with no_material
     h.agent.handleEvent(
       taskEnded('t40', 'done', {
         type: 'fill',
@@ -674,7 +693,7 @@ describe('agent 的一轮决策', () => {
       }),
     )
     await h.agent.whenIdle()
-    assert.match(h.llm.lastUserText(0), /任务 t40（fill）完成了。 结果：\n {2}\{"removed":0,"placed":18,"freeSlots":35\}\n {2}placed from: 10× gregtech:gt\.blockcasings2\/13 "Steel Pipe Casing", 8× gregtech:gt\.blockcasings2 "Solid Steel Machine Casing"\n/)
+    assert.match(h.llm.lastUserText(0), /Task t40 \(fill\) finished\. Result: \n {2}\{"removed":0,"placed":18,"freeSlots":35\}\n {2}placed from: 10× gregtech:gt\.blockcasings2\/13 "Steel Pipe Casing", 8× gregtech:gt\.blockcasings2 "Solid Steel Machine Casing"\n/)
 
     h.agent.handleEvent(
       taskEnded('t41', 'failed', {
@@ -685,16 +704,17 @@ describe('agent 的一轮决策', () => {
     )
     await h.agent.whenIdle()
     const stopped = h.llm.lastUserText(1)
-    assert.match(stopped, /任务 t41（fill）失败了：no_material — out of gregtech:gt\.blockcasings2:0; 10 more needed/)
-    assert.match(stopped, /已完成的部分：\n {2}\{"removed":0,"placed":8,"freeSlots":35\}\n {2}placed from: 8× gregtech:gt\.blockcasings2 "Solid Steel Machine Casing"\n/)
+    assert.match(stopped, /Task t41 \(fill\) failed: no_material — out of gregtech:gt\.blockcasings2:0; 10 more needed/)
+    assert.match(stopped, /Done so far: \n {2}\{"removed":0,"placed":8,"freeSlots":35\}\n {2}placed from: 8× gregtech:gt\.blockcasings2 "Solid Steel Machine Casing"\n/)
   })
 
-  it('产物被机器自己的自动输出送走了（意见簿：压缩机把 6 个钢块推进了下面的输入总线，以前报“没法取出”的失败）：模型看到任务做成了、跑了几轮、做了什么、取回零个、东西现在在哪个容器挨着哪一面、机器的自动输出朝哪', async (t) => {
+  it('The products were sent off by the machine\'s own auto output (feedback book: a compressor pushed 6 steel blocks into the input bus below, which used to be reported as the failure "can\'t take them out"): the model sees that the task worked, how many rounds ran, what was made, that none was taken back, which container on which side has them now, and where the machine\'s auto output faces', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     const BLOCK = { id: 'gregtech:gt.blockmetal6', meta: 13, name: 'Block of Steel' }
     const bus = { x: -532, y: 71, z: 58, name: 'Input Bus (LV)' }
-    // 测试服上这一趟身体给的原样（坐标换成了意见簿里那台）：54 个钢锭进 LV 压缩机，输出面朝下、物品自动输出开着
+    // As the body gave it for this run on the test server (with the coordinates of the machine in the feedback book):
+    // 54 steel ingots into an LV compressor, output side facing down, item auto output on
     h.agent.handleEvent(
       taskEnded('t30', 'done', {
         type: 'process',
@@ -714,11 +734,12 @@ describe('agent 的一轮决策', () => {
     )
     await h.agent.whenIdle()
     assert.equal(
-      h.llm.lastUserText(0).match(/任务 t30（process）.*/)?.[0],
-      '任务 t30（process）完成了。 结果：put 54 item(s) into the machine; it finished 6 round(s) of a recipe, making 6× gregtech:gt.blockmetal6/13 "Block of Steel" in all; net inventory gain: none; when it started it set out to make 1× gregtech:gt.blockmetal6/13 "Block of Steel"; nearby containers gained matching items: 6× gregtech:gt.blockmetal6/13 "Block of Steel" in "Input Bus (LV)" at (-532,71,58), against the down face of the machine; AUTO-OUTPUT of items on: output face down, facing Input Bus (LV) at (-532,71,58); freeSlots 36',
+      h.llm.lastUserText(0).match(/Task t30 \(process\).*/)?.[0],
+      'Task t30 (process) finished. Result: put 54 item(s) into the machine; it finished 6 round(s) of a recipe, making 6× gregtech:gt.blockmetal6/13 "Block of Steel" in all; net inventory gain: none; when it started it set out to make 1× gregtech:gt.blockmetal6/13 "Block of Steel"; nearby containers gained matching items: 6× gregtech:gt.blockmetal6/13 "Block of Steel" in "Input Bus (LV)" at (-532,71,58), against the down face of the machine; AUTO-OUTPUT of items on: output face down, facing Input Bus (LV) at (-532,71,58); freeSlots 36',
     )
 
-    // 输出面接的是管道：做出来了，周围哪个容器都没多出来。去向未知，接在它身上的管道写出来
+    // A pipe is attached to the output side: the products were made, and no container around has more. Where they
+    // went is unknown, and the attached pipe is written out
     const pipe = { x: -532, y: 71, z: 58, name: 'Steel Item Pipe', kind: 'item pipe' }
     h.agent.handleEvent(
       taskEnded('t31', 'done', {
@@ -728,18 +749,19 @@ describe('agent 的一轮决策', () => {
     )
     await h.agent.whenIdle()
     const piped = h.llm.lastUserText(1)
-    assert.match(piped, /任务 t31（process）完成了。 结果：put 9 item\(s\) into the machine; it finished 1 round\(s\) of a recipe, making 1× gregtech:gt\.blockmetal6\/13 "Block of Steel" in all; net inventory gain: none; no matching gain observed nearby; item destination unknown; AUTO-OUTPUT of items on: output face down, facing Steel Item Pipe at \(-532,71,58\); AUTOMATED: Steel Item Pipe at \(-532,71,58\) feeds or drains it; freeSlots 36/)
+    assert.match(piped, /Task t31 \(process\) finished\. Result: put 9 item\(s\) into the machine; it finished 1 round\(s\) of a recipe, making 1× gregtech:gt\.blockmetal6\/13 "Block of Steel" in all; net inventory gain: none; no matching gain observed nearby; item destination unknown; AUTO-OUTPUT of items on: output face down, facing Steel Item Pipe at \(-532,71,58\); AUTOMATED: Steel Item Pipe at \(-532,71,58\) feeds or drains it; freeSlots 36/)
   })
 
-  it('放下就走的加工任务（leave）：结束时模型看到料放进去了、机器开工了，这一轮和全部几轮大概还要多久，产物和模具留在机器里怎么取，电路现在是几原来是几', async (t) => {
+  it('A processing task that leaves after loading (leave): when it ends, the model sees that the materials went in and the machine started, about how long this round and all rounds will take, how to fetch the products and mold left in the machine, and what the circuit is now and was before', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     const GT = 'gregtech:gt.metaitem.01'
     const lathe = { x: 16, y: 64, z: -4, name: 'Advanced Lathe', recipes: 'Lathe', tier: 'MV', inputSlots: 2, active: true, storedEU: 51200, inputVoltage: 128 }
     const note = 'the machine has started and the task ended without waiting for it. What it makes stays in it until it is taken out (withdraw with the machine as the container); what was put in and is not used up, such as a mould, stays in it too'
     const howToTake = 'Nothing reports when it finishes: find_machines or inspect_block shows whether it is still busy, and set_reminder wakes you after the minutes you give. What it makes stays in the machine, and so does what was put in and is not used up (a mold): withdraw_items with container (16,64,-4) takes the products (a multiblock: from its output bus), and with fromInputs: true what sits in its input slots'
-    // 测试服上实测过的那一趟：8 个钢锭进车床，任务 1.2 秒就结束。这台车床一轮 80 tick（4 秒），那一刻第一轮转了 24 tick：
-    // 这一轮还剩 56 tick = 2.8 秒；8 轮一共 640 tick，还剩 616 tick ≈ 31 秒
+    // A run measured on the test server: 8 steel ingots into a lathe, and the task ended after 1.2 seconds. This
+    // lathe takes 80 ticks (4 seconds) per round, and at that moment the first round was at 24 ticks:
+    // 56 ticks = 2.8 seconds left in this round; 8 rounds are 640 ticks, with 616 ticks ≈ 31 seconds left
     h.agent.handleEvent(
       taskEnded('t20', 'done', {
         type: 'process',
@@ -750,11 +772,12 @@ describe('agent 的一轮决策', () => {
     await h.agent.whenIdle()
     const first = h.llm.lastUserText(0)
     assert.ok(
-      first.includes(`任务 t20（process）完成了。 结果：put 8 item(s) into the machine; it started, and the task ended there without waiting for it. On this machine a round takes 4 s; the one running has about 2.8 s left, all 8 rounds about 31 s from now. ${howToTake}; freeSlots 30`),
+      first.includes(`Task t20 (process) finished. Result: put 8 item(s) into the machine; it started, and the task ended there without waiting for it. On this machine a round takes 4 s; the one running has about 2.8 s left, all 8 rounds about 31 s from now. ${howToTake}; freeSlots 30`),
       first,
     )
 
-    // 自己写的 inputs（几轮说不准），设了编程电路：一轮 1280 tick = 1 分 4 秒，刚开工；电路现在 2、原来 24，不恢复
+    // inputs written by itself (the number of rounds is uncertain), with a programmed circuit set: a round is 1280
+    // ticks = 1 minute 4 seconds, just started; the circuit is 2 now and was 24, and isn't changed back
     h.agent.handleEvent(
       taskEnded('t21', 'done', {
         type: 'process',
@@ -768,7 +791,8 @@ describe('agent 的一轮决策', () => {
       /put 36 item\(s\) into the machine; it started, and the task ended there without waiting for it\. On this machine a round takes 1 min 4 s; the one running has about 1 min 4 s left \(how many rounds these inputs make is not known here\)\. Nothing reports when it finishes: .* what sits in its input slots\. Programmed circuit: now 2, it was 24; it stays 2 until someone sets it again; freeSlots 29/,
     )
 
-    // 身体读不懂的机器（别的 mod 的）：没有机器状态，开没开工读不出来；一轮多久只有配方册上的数（200 tick = 10 秒，4 轮 40 秒）
+    // A machine the body can't read (another mod's): without a machine state there is no telling whether it started;
+    // how long a round takes is only the recipe book's number (200 ticks = 10 seconds, 40 seconds for 4 rounds)
     h.agent.handleEvent(
       taskEnded('t22', 'done', {
         type: 'process',
@@ -781,45 +805,46 @@ describe('agent 的一轮决策', () => {
       h.llm.lastUserText(2),
       /put 4 item\(s\) into the machine; the task ended there without waiting, and whether this machine started cannot be read \(it is not a machine the body knows\)\. By the recipe book a round takes 10 s, 4 rounds 40 s\. Nothing reports when it finishes: .* withdraw_items with container \(14,64,-2\) takes the products/,
     )
-    // 身体那句英文说明讲的是同一件事，不再重复一遍
+    // The body's English note says the same thing and isn't repeated
     assert.doesNotMatch(h.llm.lastUserText(2), /other:/)
   })
 
-  it('自己取消任务后收到的“任务被取消”不会再叫醒它；别人取消的照常叫醒', async (t) => {
+  it('"The task was cancelled" after cancelling a task itself doesn\'t wake it again; when someone else cancels it, it does as usual', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
-    // 真实 mod 的顺序：先发被取消任务的事件，再回响应（响应里有 ids）
+    // The real mod's order: first the event of the cancelled task, then the response (which has the ids)
     h.game.handlers['task.cancel'] = () => {
       h.agent.handleEvent(taskEnded('t5', 'canceled'))
       return { canceled: 1, ids: ['t5'] }
     }
     h.llm.enqueue(reply('', [{ name: 'cancel_task' }]), reply(''))
-    h.agent.handleEvent(told('把手上的任务取消'))
+    h.agent.handleEvent(told('Cancel the task at hand'))
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 2)
     assert.match(h.llm.lastUserText(1), /Canceled 1 task\(s\): t5/)
 
-    // 同一个取消在断线续传时又送来一次（finishedAt 不同所以不是简单的重复）：响应里说过是自己取消的，不叫醒
+    // The same cancellation is delivered again when the connection resumes (with another finishedAt, so it isn't a
+    // plain repeat): the response said it cancelled this itself, so it isn't woken
     h.agent.handleEvent(taskEnded('t5', 'canceled', {}, Date.now() + 5))
     await sleep(30)
     assert.equal(h.llm.requests.length, 2)
 
-    // 不是它取消的任务（比如别的调试脚本取消的）照常叫醒它
+    // A task it didn't cancel itself (one cancelled by some debugging script, say) wakes it as usual
     h.agent.handleEvent(taskEnded('t6', 'canceled'))
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 3)
   })
 
-  it('启动新任务顶掉旧任务时，旧任务的“被取消”不会再叫醒它', async (t) => {
+  it('When a new task replaces an old one, "cancelled" for the old one doesn\'t wake it again', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.game.handlers['task.start'] = (p) => {
-      // 旧任务 t1 被顶掉：canceled 事件先到，响应里的 replaced 后到
+      // The old task t1 is replaced: the canceled event arrives first, replaced in the response afterwards
       h.agent.handleEvent(taskEnded('t1', 'canceled'))
       return { task: { id: 't2', type: (p.task as { type: string }).type, state: 'queued' }, replaced: ['t1'] }
     }
     h.llm.enqueue(reply('', [{ name: 'go_to', input: { x: 5, z: 5 } }]), reply(''))
-    h.agent.handleEvent(told('别挖了，过来'))
+    h.agent.handleEvent(told('Stop digging and come here'))
     await h.agent.whenIdle()
     await sleep(30)
     assert.equal(h.llm.requests.length, 2)
@@ -827,7 +852,7 @@ describe('agent 的一轮决策', () => {
     assert.deepEqual(h.agent.status().trackedTasks, ['t2'])
   })
 
-  it('死亡后等身体重生了再决策，模型看到的是重生后的状态', async (t) => {
+  it('After dying it waits until the body has respawned before deciding, and the model sees the state after respawning', async (t) => {
     const h = makeAgent({ timing: { afterDeathDelayMs: 150 } })
     t.onTestFinished(h.cleanup)
     let health = 0
@@ -837,17 +862,17 @@ describe('agent 的一轮决策', () => {
     h.agent.handleEvent(taskEnded('t1', 'failed', { error: { code: 'interrupted', message: 'the bot died' } }))
     await sleep(60)
     assert.equal(h.llm.requests.length, 0, 'does not decide while still dead')
-    health = 20 // 重生了
+    health = 20 // respawned
     h.agent.handleBridgeEvent({ event: 'bot.spawned', time: Date.now(), data: { bot: 'Alu' } })
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 1)
     const text = h.llm.lastUserText(0)
-    assert.match(text, /你死了（Zombie）/)
-    assert.match(text, /任务 t1（flatten）失败了：interrupted/)
+    assert.match(text, /You died \(Zombie\)/)
+    assert.match(text, /Task t1 \(flatten\) failed: interrupted/)
     assert.match(text, /health 20\/20/)
   })
 
-  it('同一个任务结束被重复送达（续传重叠）时只处理一次', async (t) => {
+  it('The end of the same task delivered twice (overlap when resuming) is dealt with only once', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     const ev = taskEnded('t3', 'done')
@@ -855,13 +880,13 @@ describe('agent 的一轮决策', () => {
     h.agent.handleEvent(structuredClone(ev))
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 1)
-    assert.equal((h.llm.lastUserText(0).match(/任务 t3/g) ?? []).length, 1)
+    assert.equal((h.llm.lastUserText(0).match(/Task t3/g) ?? []).length, 1)
   })
 
-  it('任务一开始就失败时身体连发两次 failed（第一次没有结束时间）：模型只看到一次', async (t) => {
+  it('When a task fails at the very start the body sends failed twice (the first without an end time): the model sees it only once', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
-    // 真实 mod 上 goto 一个 5000 格外的坐标时收到的两个事件
+    // The two events received on the real mod when going to coordinates 5000 blocks away
     const task = {
       id: 'tmwalfw9s',
       type: 'goto',
@@ -875,19 +900,19 @@ describe('agent 的一轮决策', () => {
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 1)
     const text = h.llm.lastUserText(0)
-    assert.equal((text.match(/任务 tmwalfw9s（goto）失败了/g) ?? []).length, 1)
+    assert.equal((text.match(/Task tmwalfw9s \(goto\) failed/g) ?? []).length, 1)
     assert.match(text, /unreachable — that is 5000 blocks away and the bot walks at most 256; teleport closer first/)
   })
 
-  it('断线期间结束的任务：重连后对账发现，照样叫醒它', async (t) => {
+  it('A task that ended while disconnected: found when comparing after reconnecting, and it is woken for it as usual', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('', [{ name: 'go_to', input: { x: 1, y: 64, z: 1 } }]), reply(''))
-    h.agent.handleEvent(told('过来'))
+    h.agent.handleEvent(told('Come here'))
     await h.agent.whenIdle()
     assert.deepEqual(h.agent.status().trackedTasks, ['t1'])
 
-    // 断线期间任务失败了，事件没收到；重连后 task.list 的 recent 里有它
+    // A task failed while disconnected and its event was missed; after reconnecting it is in task.list's recent
     h.game.handlers['task.list'] = () => ({
       active: null,
       queue: [],
@@ -896,70 +921,70 @@ describe('agent 的一轮决策', () => {
     await h.agent.onBridgeReady({ epochChanged: false })
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 3)
-    assert.match(h.llm.lastUserText(2), /任务 t1（goto）失败了：unreachable/)
+    assert.match(h.llm.lastUserText(2), /Task t1 \(goto\) failed: unreachable/)
     assert.deepEqual(h.agent.status().trackedTasks, [])
   })
 })
 
-describe('agent 的限制和故障处理', () => {
-  it('对话线的模型接口坏了（游戏里有人叫它）：程序替它在聊天里只说一次，过一会儿自动重试，恢复后把原来的话处理掉', async (t) => {
+describe("the agent's limits and how it deals with failures", () => {
+  it("The talk line's model API is down (someone in the game calls it): the program says so in chat for it just once, retries automatically after a while, and deals with the original message once it recovers", async (t) => {
     const h = makeAgent({ timing: { retryDelaysMs: [30, 30, 30] } })
     t.onTestFinished(h.cleanup)
-    h.talk.enqueue(llmDown(), llmDown(), says('我回来了，这就去。'), reply(''))
-    h.agent.handleEvent(chat('Steve', 'Alu 去挖点土'))
+    h.talk.enqueue(llmDown(), llmDown(), says("I'm back, on my way."), reply(''))
+    h.agent.handleEvent(chat('Steve', 'Alu go dig some dirt'))
 
     await waitFor('outage visible', () => h.agent.statusOf('talk').outage?.failures === 2)
     assert.equal(h.game.said.length, 1, 'announces the outage once, not once per failure')
-    assert.match(h.game.said[0]!, /模型接口/)
+    assert.match(h.game.said[0]!, /model interface/)
 
     await h.agent.whenIdle()
     assert.equal(h.agent.statusOf('talk').outage, undefined)
-    assert.deepEqual(h.game.said.slice(1), ['我回来了，这就去。'])
-    // 恢复后那一次请求里，原来的那句话还在“需要你处理的事”里
-    assert.match(h.talk.lastUserText(2), /Steve 说：Alu 去挖点土/)
+    assert.deepEqual(h.game.said.slice(1), ["I'm back, on my way."])
+    // In the request after recovering, the original sentence is still under "Things that need you"
+    assert.match(h.talk.lastUserText(2), /Steve says: Alu go dig some dirt/)
     assert.equal(h.talkHistory.get().turns.length, 1)
-    // 干活线没受影响：它的状态里没有故障
+    // The work line wasn't affected: its state has no failure
     assert.equal(h.agent.status().outage, undefined)
   })
 
-  it('干活线的模型接口坏了：它不在聊天里说话，对话线被告知一次（哪种错、什么时候再试）；恢复后把交来的事处理掉', async (t) => {
+  it("The work line's model API is down: it doesn't speak in chat, and the talk line is told once (which error, when it tries again); once it recovers it deals with the job it was given", async (t) => {
     const h = makeAgent({ timing: { retryDelaysMs: [30, 30, 30] } })
     t.onTestFinished(h.cleanup)
     h.llm.enqueue(llmDown(), llmDown(), reply('', [{ name: 'go_to', input: { x: 1, y: 64, z: 1 } }]), reply(''))
-    h.agent.handleEvent(told('去挖点土'))
+    h.agent.handleEvent(told('Go dig some dirt'))
     await waitFor('outage visible', () => h.agent.status().outage?.failures === 2)
     await h.agent.whenIdle()
 
     assert.equal(h.agent.status().outage, undefined)
     assert.equal(h.game.callsOf('task.start').length, 1)
-    // 对话线只被告知了一次，不是每失败一次告诉一次；聊天里程序没有替谁说话
+    // The talk line was told only once, not once per failure; the program spoke for nobody in chat
     assert.equal(relays(h, 'trouble').length, 1)
-    assert.match(h.talk.lastUserText(0), /干活线出了状况（这句是程序替它报的）：干活线的模型接口出错了（server \(HTTP 500\): scripted server failure），它手上的事停在半路。0 秒后自动再试/)
+    assert.match(h.talk.lastUserText(0), /Something went wrong with the work line \(the program reports this for it\): The work line's model interface failed \(server \(HTTP 500\): scripted server failure\), so what it was doing stopped halfway\. It tries again by itself in 0 s/)
     assert.deepEqual(h.game.said, [])
-    assert.match(h.llm.lastUserText(2), /Steve 说：去挖点土/)
+    assert.match(h.llm.lastUserText(2), /Steve says: Go dig some dirt/)
   })
 
-  it('接口故障期间不会比退避时间更频繁地重试', async (t) => {
+  it("While the API is down it doesn't retry more often than the backoff allows", async (t) => {
     const h = makeAgent({ timing: { retryDelaysMs: [10_000], humanRetryGapMs: 10_000 } })
     t.onTestFinished(async () => {
       await h.agent.stop()
       h.cleanup()
     })
     h.llm.enqueue(llmDown())
-    h.agent.handleEvent(told('在吗'))
+    h.agent.handleEvent(told('Are you there'))
     await waitFor('first failure', () => h.agent.status().outage?.failures === 1)
-    h.agent.handleEvent(told('？？'))
+    h.agent.handleEvent(told('??'))
     h.agent.handleEvent(taskEnded('t1', 'done'))
     await sleep(80)
     assert.equal(h.llm.requests.length, 1)
     assert.equal(h.agent.status().pending, 3)
   })
 
-  it('模型配置改了以后立刻重试，不用等退避', async (t) => {
+  it('After the model configuration changes it retries at once without waiting for the backoff', async (t) => {
     const h = makeAgent({ timing: { retryDelaysMs: [10_000], nonRetryableDelayMs: 10_000, humanRetryGapMs: 10_000 } })
     t.onTestFinished(h.cleanup)
-    h.llm.enqueue(llmDown('auth'), reply('好了'))
-    h.agent.handleEvent(told('在吗'))
+    h.llm.enqueue(llmDown('auth'), reply('Done'))
+    h.agent.handleEvent(told('Are you there'))
     await waitFor('auth failure', () => h.agent.status().outage?.failures === 1)
     assert.match(h.agent.status().lastCall?.error ?? '', /auth failure/)
     h.agent.notifyConfigChanged()
@@ -968,11 +993,11 @@ describe('agent 的限制和故障处理', () => {
     assert.equal(h.agent.status().lastCall?.ok, true)
   })
 
-  it('一轮做到一半接口坏了：做过的事留在历史里，恢复后提醒它先看状态', async (t) => {
+  it('The API fails in the middle of a turn: what was done stays in the history, and once it recovers it is reminded to look at the state first', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('', [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 3, z2: 3, y: 64 } }]), llmDown(), reply(''))
-    h.agent.handleEvent(told('Alu 平地'))
+    h.agent.handleEvent(told('Alu flatten the ground'))
     await h.agent.whenIdle()
 
     assert.equal(h.game.callsOf('task.start').length, 1)
@@ -980,15 +1005,15 @@ describe('agent 的限制和故障处理', () => {
     const turns = h.history.get().turns
     assert.equal(turns.length, 2)
     assertToolPairs(turns.flatMap((x) => x.messages))
-    assert.match(h.llm.lastUserText(2), /上一轮做到一半时模型接口出错中断了/)
-    // 原来那件事已经在历史里处理过，不会再作为新的事重复出现
-    assert.equal(/Steve 说：Alu 平地/.test(h.llm.lastUserText(2)), false)
+    assert.match(h.llm.lastUserText(2), /The last turn broke off partway through on a model interface error/)
+    // The original matter was already dealt with in the history and doesn't appear again as a new one
+    assert.equal(/Steve says: Alu flatten the ground/.test(h.llm.lastUserText(2)), false)
   })
 
-  it('每日 token 上限是两条线合计的：用完以后两条线都不再调模型，只在聊天里说一次；额度回来后没处理的话作为背景出现', async (t) => {
+  it('The daily token limit is for both lines together: once used up neither line calls the model any more, and it is said in chat only once; when there is an allowance again, messages not dealt with appear as background', async (t) => {
     const h = makeAgent({ settings: { dailyTokenLimit: 5000 } })
     t.onTestFinished(h.cleanup)
-    // 额度是干活线一个人用掉的（它的两次调用各记 2500），对话线一次都还没调过
+    // The work line alone used up the limit (its two calls count 2500 each), and the talk line hasn't made a call yet
     h.llm.enqueue(
       () => {
         h.usedTokens.value += 2500
@@ -998,90 +1023,90 @@ describe('agent 的限制和故障处理', () => {
         h.usedTokens.value += 2500
         return reply('', [{ name: 'get_status' }])
       },
-      reply('不该走到这一步'),
+      reply("It shouldn't come to this"),
     )
-    h.agent.handleEvent(told('看看状态'))
+    h.agent.handleEvent(told('Check the state'))
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 2, 'the worker stops in the middle of its turn when the shared limit is reached')
 
-    // 对话线也想不了了：有人说话，程序替它说一次
-    h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
+    // The talk line can't think either: when someone speaks, the program speaks for it once
+    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
     await h.agent.whenIdle()
-    h.agent.handleEvent(chat('Steve', 'Alu ？'))
+    h.agent.handleEvent(chat('Steve', 'Alu ?'))
     await h.agent.whenIdle()
     assert.equal(h.talk.requests.length, 0)
     assert.equal(h.game.said.length, 1)
-    assert.match(h.game.said[0]!, /额度用完/)
-    // 交给干活线的事同样没有处理
-    h.agent.handleEvent(told('去仓库'))
+    assert.match(h.game.said[0]!, /used up today's model allowance/)
+    // A job handed to the work line isn't dealt with either
+    h.agent.handleEvent(told('Go to the storage'))
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 2)
 
-    // 第二天额度回来了：之前没处理的话作为背景出现
+    // The next day there is allowance again: what wasn't dealt with appears as background
     h.usedTokens.value = 0
-    h.agent.handleEvent(chat('Steve', 'Alu 早'))
+    h.agent.handleEvent(chat('Steve', 'Alu good morning'))
     await h.agent.whenIdle()
     assert.equal(h.talk.requests.length, 1)
-    assert.match(h.talk.lastUserText(0), /Steve 说：Alu 在吗/)
+    assert.match(h.talk.lastUserText(0), /Steve says: Alu are you there/)
   })
 
-  it('一轮当中 token 用到上限：做完手上这一步就停', async (t) => {
+  it('Tokens reach the limit in the middle of a turn: it stops after the step at hand', async (t) => {
     const h = makeAgent({ settings: { dailyTokenLimit: 5000 } })
     t.onTestFinished(h.cleanup)
     h.llm.enqueue(() => {
       h.usedTokens.value = 6000
       return reply('', [{ name: 'get_status' }])
-    }, reply('不该走到这一步'))
+    }, reply("It shouldn't come to this"))
     h.agent.handleEvent(taskEnded('t1', 'done'))
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 1)
     assertToolPairs(h.history.get().turns[0]!.messages)
   })
 
-  it('还没配置模型时，有人叫它会在聊天里说明，而不是没反应', async (t) => {
+  it('Without a configured model, it explains in chat when someone calls it instead of not reacting', async (t) => {
     const h = makeAgent({ noModel: true })
     t.onTestFinished(h.cleanup)
-    h.agent.handleEvent(chat('Steve', 'Alu 在吗'))
+    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
     await h.agent.whenIdle()
     assert.equal(h.game.said.length, 1)
-    assert.match(h.game.said[0]!, /没接上模型/)
+    assert.match(h.game.said[0]!, /not connected to a model/)
   })
 
-  it('只有干活线没配模型：交给它的事没法处理，对话线被告知“身体不会动”，由它跟主人说', async (t) => {
+  it('Only the work line has no model: jobs given to it can\'t be handled, the talk line is told that "the body will not move", and it tells the owner', async (t) => {
     const h = makeAgent({ noModel: 'work' })
     t.onTestFinished(h.cleanup)
-    h.talk.enqueue(says('好', [{ name: 'tell_worker', input: { text: '去仓库' } }]), reply(''), says('我干活的那一半还没接上模型，去面板给它选一个。'), reply(''))
-    h.agent.handleEvent(chat('Steve', 'Alu 去仓库'))
+    h.talk.enqueue(says('OK', [{ name: 'tell_worker', input: { text: 'Go to the storage' } }]), reply(''), says('The half of me that works has no model yet; choose one for it on the panel.'), reply(''))
+    h.agent.handleEvent(chat('Steve', 'Alu go to the storage'))
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 0)
-    assert.match(h.talk.lastUserText(2), /干活线出了状况（这句是程序替它报的）：干活线还没有可用的模型（面板“设置”里的“模型”页里没有给它选上），交给它的事没有处理，身体不会动。/)
-    assert.deepEqual(h.game.said, ['好', '我干活的那一半还没接上模型，去面板给它选一个。'])
+    assert.match(h.talk.lastUserText(2), /Something went wrong with the work line \(the program reports this for it\): The work line has no model available yet \(none is selected for it in the "Models" section of the panel's "Settings" page\), so what was handed to it has not been handled and the body will not move\./)
+    assert.deepEqual(h.game.said, ['OK', 'The half of me that works has no model yet; choose one for it on the panel.'])
   })
 
-  it('大脑重启后两条线各自接着处理重启前没处理完的事', async (t) => {
+  it("After a brain restart each line goes on with what it hadn't dealt with before", async (t) => {
     const h = makeAgent({ timing: { debounceMs: 10_000 } })
     t.onTestFinished(h.cleanup)
-    h.agent.handleEvent(chat('Steve', 'Alu 帮我搬东西'))
-    h.agent.handleEvent(told('把圆石搬到箱子里'))
-    await h.agent.stop() // 还没轮到处理就停了
+    h.agent.handleEvent(chat('Steve', 'Alu help me move things'))
+    h.agent.handleEvent(told('Move the cobblestone into the chest'))
+    await h.agent.stop() // stopped before its turn came
     assert.equal(h.llm.requests.length + h.talk.requests.length, 0)
-    // 两条线各自落盘了自己排着的事
+    // Each line saved the events in its own queue
     assert.deepEqual(h.talkPersisted.state?.queue.map((e) => e.type), ['chat'])
     assert.deepEqual(h.persisted.state?.queue.map((e) => e.type), ['told'])
 
     const h2 = h.restart({ timing: { debounceMs: 0 } })
     await h2.agent.whenIdle()
     assert.equal(h.talk.requests.length, 1)
-    assert.match(h.talk.lastUserText(0), /大脑刚重启过/)
-    assert.match(h.talk.lastUserText(0), /Steve 说：Alu 帮我搬东西/)
-    assert.equal(/把圆石搬到箱子里/.test(h.talk.lastUserText(0)), false)
+    assert.match(h.talk.lastUserText(0), /The brain has just restarted/)
+    assert.match(h.talk.lastUserText(0), /Steve says: Alu help me move things/)
+    assert.equal(/Move the cobblestone into the chest/.test(h.talk.lastUserText(0)), false)
     assert.equal(h.llm.requests.length, 1)
-    assert.match(h.llm.lastUserText(0), /大脑刚重启过/)
-    assert.match(h.llm.lastUserText(0), /对话线交给你的（这一句是它写的）：把圆石搬到箱子里/)
-    assert.equal(/帮我搬东西/.test(h.llm.lastUserText(0)), false)
+    assert.match(h.llm.lastUserText(0), /The brain has just restarted/)
+    assert.match(h.llm.lastUserText(0), /From the talk line \(it wrote this sentence\): Move the cobblestone into the chest/)
+    assert.equal(/help me move things/.test(h.llm.lastUserText(0)), false)
   })
 
-  it('任务接连失败超过上限后干活线不再自动醒来，对话线被告知一次；对话线带话以后恢复', async (t) => {
+  it('After tasks fail in a row beyond the limit the work line no longer wakes by itself, and the talk line is told once; a message from the talk line gets it going again', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     for (let i = 1; i <= 7; i++) {
@@ -1089,10 +1114,10 @@ describe('agent 的限制和故障处理', () => {
       await h.agent.whenIdle()
     }
     assert.equal(h.llm.requests.length, 5)
-    assert.deepEqual(relays(h, 'trouble').map((e) => /身体的任务已经接连失败 6 次，干活线不再为任务失败自动醒来/.test(e.detail ?? e.text)), [true])
+    assert.deepEqual(relays(h, 'trouble').map((e) => /The body's tasks have failed 6 times in a row, so the work line no longer wakes up by itself when a task fails/.test(e.detail ?? e.text)), [true])
     assert.deepEqual(h.game.said, [], 'the worker never speaks in chat')
 
-    h.agent.handleEvent(told('怎么了，再试一次'))
+    h.agent.handleEvent(told('What happened? Try again'))
     await h.agent.whenIdle()
     h.agent.handleEvent(taskEnded('t8', 'failed', { error: { code: 'stuck', message: 'no progress' } }))
     await h.agent.whenIdle()
@@ -1100,149 +1125,155 @@ describe('agent 的限制和故障处理', () => {
   })
 })
 
-describe('一轮到了步数上限：再给一步收尾', () => {
-  /** 这条线的模型调用：第几步、是不是收尾的那一步、日志里那一行开头写的是什么。 */
+describe('the step limit of a turn: one more step to wrap up', () => {
+  /** This line's model calls: which step, whether it is the wrap-up step, how its line in the log begins. */
   const modelCalls = (h: AgentHarness, agent: string): [number | undefined, boolean, string][] =>
     h.log
       .recent(0, 500)
       .filter((e) => e.kind === 'model_call' && e.agent === agent)
-      .map((e) => [e.step, e.call?.final === true, e.text.split('：')[0]!])
-  /** 这条线最后一轮结束的那一句。 */
+      .map((e) => [e.step, e.call?.final === true, e.text.split(': ')[0]!])
+  /** The sentence with which this line's last turn ended. */
   const turnEnd = (h: AgentHarness, agent: string): string => h.log.recent(0, 500).filter((e) => e.kind === 'turn' && e.agent === agent).at(-1)!.text
-  /** 一份历史里最后那条消息里某个调用的结果。 */
+  /** The result of a certain call in the last message of a history. */
   const resultIn = (messages: readonly Message[], id: string): { isError: boolean; content: string } => {
     const part = messages.at(-1)!.content.find((p) => p.type === 'tool_result' && p.toolCallId === id)
     assert.ok(part && part.type === 'tool_result', `no result for ${id}`)
     return { isError: part.isError === true, content: part.content }
   }
 
-  it('对话线（主人请它设计一间小屋，它查到第 3 步就到了上限）：再给它一步收尾——say、whisper 照常说进游戏，写的字照常给主人看，别的工具不执行；之后这一轮结束，记录里写着是截断后收尾的', async (t) => {
+  it("Talk line (the owner asks for the design of a hut, and it reaches the limit at step 3 of looking things up): it gets one more step to wrap up, in which say and whisper still speak in the game, what it writes still goes to the owner, and other tools aren't run; then the turn ends, and the record says that it was cut short and wrapped up", async (t) => {
     const h = makeAgent({ talkSettings: { maxSteps: 3 } })
     t.onTestFinished(h.cleanup)
     h.talk.enqueue(
       reply('', [{ name: 'get_status' }]),
-      reply('先看看周围', [{ name: 'get_status' }]),
+      reply('First a look around', [{ name: 'get_status' }]),
       reply('', [{ name: 'get_status' }]),
-      // 收尾那一步：在游戏里回他一句，写一句给主人看，顺手还想再查一次（不会执行）
-      reply('草稿 hut2 画好了，还没盖。', [
-        { id: 'c_say', name: 'say', input: { text: '小屋的草稿画好了，叫 hut2，面板上能看，要盖跟我说' } },
+      // The wrap-up step: answer him in the game, write a sentence for the owner, and also try to look something up
+      // once more (which isn't run)
+      reply('The draft hut2 is drawn and not built yet.', [
+        { id: 'c_say', name: 'say', input: { text: "The hut's draft hut2 is ready, look at it on the panel" } },
         { id: 'c_more', name: 'get_status' },
       ]),
     )
-    h.agent.handleEvent(chat('Steve', 'Alu 帮我设计一间小屋'))
+    h.agent.handleEvent(chat('Steve', 'Alu design a hut for me'))
     await h.agent.whenIdle()
 
-    // 3 步加 1 步收尾。收尾那一步照旧发整份工具清单、不强制它调什么：说不说、跟谁说由它定，哪些会执行写在消息末尾
+    // 3 steps plus 1 wrap-up step. The wrap-up step sends the whole tool list as usual and doesn't force it to call
+    // anything: whether and to whom to speak is up to it, and which ones run is written at the end of the message
     assert.equal(h.talk.requests.length, 4)
     assert.deepEqual(h.talk.requests[3]!.tools.map((x) => x.name), h.talk.requests[0]!.tools.map((x) => x.name))
     const seen = h.talk.lastUserText(3)
     assert.ok(
       seen.endsWith(
-        '[系统] 这一轮到了每轮 3 步的上限。再给你一步收尾，这一步之后这一轮就结束了，没做完的要等下次被叫醒才能接着做。这一步里只有 say、whisper 会执行（照常说进游戏），写的字照常只给主人在面板上看；调别的工具不会执行。\n' +
-          '[谁在跟你说话] Steve 是在游戏聊天里对你说的；要回他得用 say（所有人都看到）或 whisper（只有那个人看到），只写字他看不到。',
+        '[System] This turn has reached the 3-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. In this step only say, whisper will run (spoken in the game as usual); the text you write is still only for your owner, on the panel. Any other tool you call will not run.\n' +
+          '[Who is talking to you] Steve spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write.',
       ),
       seen,
     )
-    // 游戏里的人收到了回话；那一步要的别的工具没执行，结果里照实写了
-    assert.deepEqual(h.game.said, ['小屋的草稿画好了，叫 hut2，面板上能看，要盖跟我说'])
+    // The people in the game got their answer; the other tool asked for in that step wasn't run, and the result says
+    // so truthfully
+    assert.deepEqual(h.game.said, ["The hut's draft hut2 is ready, look at it on the panel"])
     const turn = h.talkHistory.get().turns[0]!
     assertToolPairs(turn.messages)
     assert.equal(resultIn(turn.messages, 'c_say').isError, false)
     assert.deepEqual(resultIn(turn.messages, 'c_more'), { isError: true, content: 'Not executed: this was the one closing step given at the step limit, and in it only say and whisper run. The turn ended after that step.' })
     assert.equal(h.agent.state('talk').turn, null)
 
-    // 记录：截断是一条错误；收尾的那次模型调用标着收尾；这一轮结束那一句写着到了上限、哪一步是收尾
+    // The record: the cut-off is an error; the model call of the wrap-up is marked as such; the sentence that ends
+    // the turn says that the limit was reached and which step was the wrap-up
     assert.deepEqual(
       h.log.recent(0, 500).filter((e) => e.kind === 'error' && e.agent === 'talk').map((e) => e.text),
-      ['到了每轮 3 步的上限，这一轮被截断。再给它一步收尾（只有 say、whisper 会执行，写的字给主人在面板上看），之后这一轮结束。'],
+      ['Reached the 3-step limit per turn; this turn is cut short. It gets one more step to wrap up (only say, whisper will run, and the text it writes is for the owner on the panel), then the turn ends.'],
     )
-    assert.deepEqual(modelCalls(h, 'talk'), [[1, false, '第 1 步'], [2, false, '第 2 步'], [3, false, '第 3 步'], [4, true, '第 4 步（收尾）']])
-    assert.match(turnEnd(h, 'talk'), /^第 \d+ 轮结束（调了 4 次模型）：到了每轮 3 步的上限，第 4 步是收尾$/)
-    // 写的字照常只在面板上（reply），说的话是 say
+    assert.deepEqual(modelCalls(h, 'talk'), [[1, false, 'Step 1'], [2, false, 'Step 2'], [3, false, 'Step 3'], [4, true, 'Step 4 (wrap-up)']])
+    assert.match(turnEnd(h, 'talk'), /^Turn \d+ ended \(4 model calls\): reached the 3-step limit per turn; step 4 was the wrap-up$/)
+    // What it writes is only on the panel as usual (reply), what it says is say
     assert.deepEqual(
       h.log.recent(0, 500).filter((e) => e.kind === 'reply' || e.kind === 'say').map((e) => [e.kind, e.text]),
-      [['reply', '先看看周围'], ['reply', '草稿 hut2 画好了，还没盖。'], ['say', '小屋的草稿画好了，叫 hut2，面板上能看，要盖跟我说']],
+      [['reply', 'First a look around'], ['reply', 'The draft hut2 is drawn and not built yet.'], ['say', "The hut's draft hut2 is ready, look at it on the panel"]],
     )
   })
 
-  it('到上限那一步期间新到的话不接进收尾（那一步只能说话，接进来就算这一轮办过了）：这一轮结束后为它另开一轮', async (t) => {
+  it("What newly arrives during the step at the limit isn't attached to the wrap-up (that step can only speak, and attaching it would count it as dealt with in this turn): another turn is started for it after this one", async (t) => {
     const h = makeAgent({ talkSettings: { maxSteps: 2 } })
     t.onTestFinished(h.cleanup)
     h.talk.enqueue(
       reply('', [{ name: 'get_status' }]),
-      // 它想第 2 步的时候 Steve 又说了一句
+      // While it is thinking about step 2, Steve speaks again
       () => {
-        h.agent.handleEvent(chat('Steve', '再加个烟囱'))
+        h.agent.handleEvent(chat('Steve', 'Add a chimney too'))
         return reply('', [{ name: 'get_status' }])
       },
-      says('草稿画好了，叫 hut2'),
-      // 新的一轮：看到了那句话，手里是全套工具
-      says('好，给 hut2 加个烟囱'),
+      says("The draft is ready, it's called hut2"),
+      // A new turn: it saw that sentence and has all its tools
+      says('OK, adding a chimney to hut2'),
       reply(''),
     )
-    h.agent.handleEvent(chat('Steve', 'Alu 帮我设计一间小屋'))
+    h.agent.handleEvent(chat('Steve', 'Alu design a hut for me'))
     await waitFor('the next turn ended', () => h.talk.requests.length === 5)
     await h.agent.whenIdle()
-    assert.match(h.talk.lastUserText(2), /\[系统\] 这一轮到了每轮 2 步的上限。/)
-    assert.equal(h.talk.lastUserText(2).includes('再加个烟囱'), false)
-    assert.match(h.talk.lastUserText(3), /^\[需要你处理的事\]\n\[[\d:]+\] Steve 说：再加个烟囱\n/)
-    assert.equal(h.talk.lastUserText(3).includes('步的上限'), false)
-    assert.deepEqual(h.game.said, ['草稿画好了，叫 hut2', '好，给 hut2 加个烟囱'])
+    assert.match(h.talk.lastUserText(2), /\[System\] This turn has reached the 2-step limit per turn\./)
+    assert.equal(h.talk.lastUserText(2).includes('Add a chimney too'), false)
+    assert.match(h.talk.lastUserText(3), /^\[For you to handle\]\n\[[\d:]+\] Steve says: Add a chimney too\n/)
+    assert.equal(h.talk.lastUserText(3).includes('-step limit per turn'), false)
+    assert.deepEqual(h.game.said, ["The draft is ready, it's called hut2", 'OK, adding a chimney to hut2'])
     assert.deepEqual(modelCalls(h, 'talk').map(([step, final]) => [step, final]), [[1, false], [2, false], [3, true], [1, false], [2, false]])
   })
 
-  it('干活线（开了个任务、又查了两步就到了上限）：收尾那一步照旧发整份工具清单，它调的工具不执行；它写的话连同“被截断了”“还在等任务”由程序报给对话线；它收尾的时候对话线的状态里写着这是收尾的一步', async (t) => {
+  it('Work line (started a task and reached the limit two lookups later): the wrap-up step is still sent the whole tool list, and the tools it calls aren\'t run; what it writes goes to the talk line through the program along with "cut short" and "still waiting for a task"; while it wraps up, the talk line\'s state says that this is the wrap-up step', async (t) => {
     const h = makeAgent({ settings: { maxSteps: 3 } })
     t.onTestFinished(h.cleanup)
     h.llm.enqueue(
       reply('', [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 7, z2: 7, y: 64 } }]),
       reply('', [{ name: 'get_status' }]),
       reply('', [{ name: 'get_status' }]),
-      // 收尾那一步：它想的时候主人问“你在干嘛”
+      // The wrap-up step: while it is thinking the owner asks "what are you doing"
       async () => {
-        h.agent.handleEvent(chat('Steve', 'Alu 你在干嘛'))
+        h.agent.handleEvent(chat('Steve', 'Alu what are you doing'))
         await waitFor('the talk line looked at the worker', () => h.talk.requests.length === 1)
-        return reply('平地任务 t1 开了，在等它做完；东边那排还没看。', [{ id: 'c_more', name: 'get_status' }])
+        return reply("Flatten task t1 is started and I'm waiting for it; the row in the east hasn't been looked at yet.", [{ id: 'c_more', name: 'get_status' }])
       },
     )
-    h.agent.handleEvent(told('把这块地平一下'))
+    h.agent.handleEvent(told('Flatten this patch of ground'))
     await waitFor('the talk line heard about the cut', () => h.talk.requests.length === 2)
     await h.agent.whenIdle()
 
     assert.equal(h.llm.requests.length, 4)
     assert.deepEqual(h.llm.requests[3]!.tools.map((x) => x.name), h.llm.requests[0]!.tools.map((x) => x.name))
     assert.ok(
-      h.llm.lastUserText(3).endsWith('[系统] 这一轮到了每轮 3 步的上限。再给你一步收尾，这一步之后这一轮就结束了，没做完的要等下次被叫醒才能接着做。这一步调不了工具（调了也不会执行）；写的字和一轮结束时留下的话一样，送给对话线。'),
+      h.llm.lastUserText(3).endsWith('[System] This turn has reached the 3-step limit per turn. You get one more step to wrap up; the turn ends after it, and anything unfinished has to wait until you are woken next time. No tools can be called in this step (any you call will not run); the text you write goes to the talk line, the same as what you leave at the end of a turn.'),
       h.llm.lastUserText(3),
     )
-    // 它收尾的时候，对话线看到的干活线的现状
-    assert.match(h.talk.lastUserText(0), /\n干活线：在忙。第 \d+ 轮（.*），已经想完 3 步，正在想第 4 步（到了每轮 3 步的上限，这是收尾的一步：不能调工具，写完这一轮就结束）。\n/)
-    // 收尾那一步要的工具没执行
+    // How the work line is doing as the talk line sees it during the wrap-up
+    assert.match(h.talk.lastUserText(0), /\nWork line: busy\. Turn \d+ \(.*\); 3 steps thought through, now thinking about step 4 \(it reached the 3-step limit per turn, so this is the wrap-up step: no tools, and the turn ends once it has written\)\.\n/)
+    // The tool asked for in the wrap-up step wasn't run
     const turn = h.history.get().turns[0]!
     assertToolPairs(turn.messages)
     assert.deepEqual(resultIn(turn.messages, 'c_more'), { isError: true, content: 'Not executed: this was the one closing step given at the step limit, and in it no tools run. The turn ended after that step.' })
-    // 程序替它报给对话线（叫醒对话线）：被截断了、它收尾时写的话原样、它还在等自己开的任务。没有另外的“还在干”那一条
-    const report = '干活线这一轮到了每轮 3 步的上限，被截断了。收尾的那一步（不能再调工具）它写的话：平地任务 t1 开了，在等它做完；东边那排还没看。\n它还在干（在等它开的任务结束：t1（flatten）），这些结束时它自己会被叫醒接着做。'
+    // The program reports to the talk line for it (waking the talk line): that it was cut off, its words from the
+    // wrap-up unchanged, and that it is still waiting for the task it started. There is no separate "still working"
+    // entry
+    const report = "The work line reached the 3-step limit per turn this turn and was cut short. What it wrote in the wrap-up step (with no tools): Flatten task t1 is started and I'm waiting for it; the row in the east hasn't been looked at yet.\nIt is still working (waiting for the task it started to end: t1 (flatten)); when these end it is woken by itself and carries on."
     assert.deepEqual(sentToTalk(h), [report])
     assert.deepEqual(relays(h).map((e) => [e.relay?.type, e.isError]), [['trouble', true]])
-    assert.ok(h.talk.lastUserText(1).includes(`干活线出了状况（这句是程序替它报的）：${report}`), h.talk.lastUserText(1))
-    assert.deepEqual(modelCalls(h, 'work'), [[1, false, '第 1 步'], [2, false, '第 2 步'], [3, false, '第 3 步'], [4, true, '第 4 步（收尾）']])
-    assert.match(turnEnd(h, 'work'), /^第 \d+ 轮结束（调了 4 次模型）：到了每轮 3 步的上限，第 4 步是收尾$/)
+    assert.ok(h.talk.lastUserText(1).includes(`Something went wrong with the work line (the program reports this for it): ${report}`), h.talk.lastUserText(1))
+    assert.deepEqual(modelCalls(h, 'work'), [[1, false, 'Step 1'], [2, false, 'Step 2'], [3, false, 'Step 3'], [4, true, 'Step 4 (wrap-up)']])
+    assert.match(turnEnd(h, 'work'), /^Turn \d+ ended \(4 model calls\): reached the 3-step limit per turn; step 4 was the wrap-up$/)
     assert.deepEqual(h.game.said, [])
   })
 
-  it('到了上限时今天的模型用量也到了上限：不再调模型收尾，照实写没有收尾；对话线拿到的是它这一轮最后写的话', async (t) => {
+  it("Today's model usage reaches its limit along with the step limit: the model isn't called for a wrap-up, and it truthfully says that there was none; the talk line gets what it last wrote in this turn", async (t) => {
     const h = makeAgent({ settings: { maxSteps: 2, dailyTokenLimit: 10_000 } })
     t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('', [{ name: 'get_status' }]), () => {
       h.usedTokens.value = 10_000
-      return reply('看了两次状态，都正常', [{ name: 'get_status' }])
+      return reply('Checked the state twice, all normal', [{ name: 'get_status' }])
     })
-    h.agent.handleEvent(told('看看你现在什么情况'))
+    h.agent.handleEvent(told('See how things are with you now'))
     await waitFor('the talk line was told', () => relays(h, 'trouble').length === 1)
     await h.agent.whenIdle()
     assert.equal(h.llm.requests.length, 2)
-    assert.match(turnEnd(h, 'work'), /^第 \d+ 轮结束（调了 2 次模型）：到了每轮 2 步的上限，没有收尾$/)
-    assert.deepEqual(sentToTalk(h), ['干活线这一轮到了每轮 2 步的上限，被截断了。没有给它收尾的那一步（今天的模型用量到了上限）；它这一轮最后写的是：看了两次状态，都正常\n它停下来了（身体上没有它开的任务，也没有例程在跑）；要它接着做，带话给它（tell_worker）。'])
+    assert.match(turnEnd(h, 'work'), /^Turn \d+ ended \(2 model calls\): reached the 2-step limit per turn; no wrap-up$/)
+    assert.deepEqual(sentToTalk(h), ["The work line reached the 2-step limit per turn this turn and was cut short. It was given no wrap-up step (today's model usage reached its limit); the last thing it wrote this turn: Checked the state twice, all normal\nIt has stopped (no task of its own on the body, no routine running); to have it carry on, pass it a message (tell_worker)."])
   })
 })

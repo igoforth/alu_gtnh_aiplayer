@@ -1,10 +1,17 @@
-// 任务书的按钮：意见簿 f23 那件事——主人让它“打开自己的任务书看看能不能操作”，它拿着任务书 open_screen 什么也没打开，
-// press_key 里也没有任务书的键，于是交不了要收走东西的子任务、打不了勾、领不了奖。任务书的界面只在游戏客户端里画，
-// 服务器上没有；身体替它做客户端那一半（quest.submit / check / choose / claim），大脑给干活线一个 quest_book。
-// 入口是模型用的工具（quest_book、get_quest、find_quests、open_screen、press_key）；游戏是按方法名应答的假服务器，
-// 应答的样子取自测试服上真的身体（木棍与石头交掉 2 个原木、子任务进度 [9,5] [2]、3 秒内任务书标成完成……）。
-// 编号的口径：模型看到的 task N、option N 从 1 数，是 get_quest 列出来的第 N 个；身体收到的是从 0 数的“第几个”
-// （quest.get 的顺序，也就是任务书自己的顺序），任务书里存的编号不一定连着（a6b 的两个子任务存的是 1、2），那由身体去换。
+// The quest book's buttons: feedback entry f23. The owner asked it to "open your quest book and see whether you can
+// use it"; with the quest book in hand open_screen opened nothing,
+// and press_key had no key for it either, so it couldn't hand in tasks that take items, tick checkboxes or claim
+// rewards. The quest book's GUI is drawn only in the game client
+// and doesn't exist on the server; the body does the client's half for it (quest.submit / check / choose / claim),
+// and the brain gives the work line quest_book.
+// The entry points are the tools the model uses (quest_book, get_quest, find_quests, open_screen, press_key); the
+// game is a fake server that answers by method name,
+// with answers taken from the real body on the test server (sticks and stones hands in 2 logs, task progress [9,5]
+// [2], the quest book marks it complete within 3 seconds, …).
+// How things are numbered: the task N and option N the model sees count from 1 and are the N-th that get_quest lists;
+// the body receives an index from 0
+// (in quest.get's order, which is the quest book's own). The numbers stored in the quest book aren't always
+// consecutive (a6b's two tasks are stored as 1 and 2), and the body converts them.
 
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -34,7 +41,7 @@ const CLIENT_ONLY = {
   instead: ['quest.submit', 'quest.check', 'quest.choose', 'quest.claim'],
 }
 
-describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料）', () => {
+describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest book in the local packdata)', () => {
   let packdata: PackData
   const shared = tmpDir('aiplayer-questbook-')
   afterAll(shared.cleanup)
@@ -44,7 +51,7 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
   const settle = { ...questSettle }
   afterAll(() => Object.assign(questSettle, settle))
 
-  /** 干活线的工具上下文；bot 叫 Alu，默认看的是主人 Steve 的进度。 */
+  /** The work line's tool context; the bot is called Alu, and by default the owner Steve's progress is looked at. */
   function setup(t: { onTestFinished(fn: () => void): void }) {
     const tmp = tmpDir()
     t.onTestFinished(tmp.cleanup)
@@ -70,7 +77,7 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     return { game, clock, run }
   }
 
-  it('打勾：不给 task 时按它唯一的勾选框；模型说的 task 2 是第 2 个子任务，身体收到的是从 0 数的 1；等到任务书标完成再报', async (t) => {
+  it("Ticking: without task it is the quest's only checkbox; the model's task 2 is the second task, and the body gets 1, counted from 0; it reports only once the quest book marks it complete", async (t) => {
     const s = setup(t)
     s.game.handlers['quest.check'] = () => ({
       pressed: true,
@@ -88,7 +95,7 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     assert.equal(res.isError, undefined, res.content)
     assert.deepEqual(s.game.callsOf('quest.check'), [{ bot: 'Alu', id: '53', task: 1 }])
     const lines = res.content.split('\n')
-    assert.equal(lines[0], 'Ticked task 2 on quest 53 "每日面包", for yourself.')
+    assert.equal(lines[0], 'Ticked task 2 on quest 53 "Daily Bread", for yourself.')
     assert.deepEqual(lines.slice(1, 4), ['Its tasks now:', '- task 1 (retrieval): not done; 0/1, 0/1', '- task 2 (checkbox): done (was not done)'])
     assert.match(lines[4]!, /^Its tasks are all done; the quest book marked the quest complete, reward unclaimed \d\.\d s later\.$/)
     assert.deepEqual(s.game.callsOf('quest.get'), [
@@ -96,7 +103,8 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
       { id: '53', player: 'Alu' },
     ])
 
-    // 点名第 2 个也一样；点名的不是勾选框、或者没有这一个：不发给身体，照实说
+    // Naming number 2 is the same; one that isn't a checkbox or doesn't exist isn't sent to the body, and the result
+    // says so
     await s.run('quest_book', { id: '53', action: 'tick', task: 2 })
     assert.deepEqual(s.game.callsOf('quest.check')[1], { bot: 'Alu', id: '53', task: 1 })
     const wrong = await s.run('quest_book', { id: '53', action: 'tick', task: 1 })
@@ -108,7 +116,7 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     assert.equal(s.game.callsOf('quest.check').length, 2)
   })
 
-  it('勾一个还锁着的任务：照收（真玩家在查看模式下也点得了），结果写明勾留着、解锁后算；不等任务书标完成', async (t) => {
+  it("Ticking a quest that is still locked: accepted as usual (a real player can click it in view mode too), and the result says that the tick stays and counts once unlocked; it doesn't wait for the quest book to mark it complete", async (t) => {
     const s = setup(t)
     s.game.handlers['quest.check'] = () => ({
       pressed: true,
@@ -124,9 +132,10 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     assert.equal(s.game.callsOf('quest.get').length, 0)
   })
 
-  it('提交：交掉了什么、每个子任务的数（对着要几个，前后都有）；任务书没在等的时间里标完成就照实说，不猜', async (t) => {
+  it("Handing in: what was handed in and the count of every task (out of how many, before and after); when the quest book doesn't mark it complete within the wait, that is said truthfully without guessing", async (t) => {
     const s = setup(t)
-    // 测试服上真的身体交“木棍与石头”时的样子，换成这里的 43（要收走 4 根锡导线）
+    // How the real body on the test server answers when handing in sticks and stones, changed to the 43 here (which
+    // takes 4 tin wires)
     s.game.handlers['quest.submit'] = () => ({
       pressed: true,
       quest: { id: '43', name: 'Wired, Weird?!', state: 'available' },
@@ -139,7 +148,7 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     const res = await s.run('quest_book', { id: '43', action: 'submit' })
     assert.deepEqual(s.game.callsOf('quest.submit'), [{ bot: 'Alu', id: '43' }])
     assert.deepEqual(res.content.split('\n'), [
-      'Pressed Detect/Submit on quest 43 "导线，奇怪？", for yourself.',
+      'Pressed Detect/Submit on quest 43 "Wired, Weird?!", for yourself.',
       'Handed in (taken from your inventory): 3× gregtech:gt.blockmachines/1246 "1x Tin Cable".',
       'Its tasks now:',
       '- task 1 (retrieval): done (was not done); 4/4 (was 1/4)',
@@ -148,7 +157,7 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     assert.ok(s.game.callsOf('quest.get').length >= 2, 'it looked again while waiting')
   })
 
-  it('提交了却什么都没变（身上没有它要的）：照实说没交掉东西、子任务没动，怎么看还差什么；还锁着的任务说清卡在哪个前置', async (t) => {
+  it("Handed in and nothing changed (the inventory has none of what it wants): it says truthfully that nothing was handed in and the tasks didn't move, and how to see what is missing; for a locked quest it says which prerequisite it is stuck at", async (t) => {
     const s = setup(t)
     s.game.handlers['quest.submit'] = (p) =>
       p.id === '47'
@@ -170,7 +179,7 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     assert.match(locked.content, /^Note: the quest is locked: the quest book takes a submission only for an unlocked quest, so nothing was looked at; it needs 43 "Wired, Weird\?!" \(requirement logic AND\)\.$/m)
   })
 
-  it('领奖：挑一样的奖励给 choice，option 2 是第 2 样——身体收到 reward 0、choice 1，再按领取；拿到的照实写，背包放不下的掉在脚边', async (t) => {
+  it("Claiming: a reward to choose one from takes choice, and option 2 is the second thing: the body gets reward 0, choice 1, then claim is pressed; what was received is written truthfully, and what doesn't fit into the inventory drops at its feet", async (t) => {
     const s = setup(t)
     s.game.handlers['quest.choose'] = () => ({
       pressed: true,
@@ -190,7 +199,7 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     assert.deepEqual(s.game.callsOf('quest.claim'), [{ bot: 'Alu', id: '2' }])
     assert.deepEqual(res.content.split('\n'), [
       'Picked option 2 of reward 1 (16× minecraft:torch "Torch"). The server keeps a choice in memory only, not in the save: if it restarts before the reward is claimed, the choice has to be made again.',
-      'Pressed Claim on quest 2 "趁手的工具", for yourself.',
+      'Pressed Claim on quest 2 "Tools of the Trade", for yourself.',
       'Dropped at your feet (it did not fit in your inventory): 16× minecraft:torch "Torch".',
       'Its state for you: complete (was complete, reward unclaimed).',
     ])
@@ -201,7 +210,7 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     assert.equal(s.game.callsOf('quest.choose').length, 1)
   })
 
-  it('领取按钮是灰的：说为什么、任务对它的状态；挑一样的还没挑时，把选项按 option 1、2 列出来', async (t) => {
+  it("The claim button is gray: why, and the quest's state for it; when a reward to choose from hasn't been chosen, the options are listed as option 1, 2", async (t) => {
     const s = setup(t)
     s.game.handlers['quest.claim'] = () => ({
       pressed: false,
@@ -220,12 +229,12 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     })
     const res = await s.run('quest_book', { id: '2', action: 'claim' })
     assert.deepEqual(res.content.split('\n'), [
-      "Not pressed: the Claim button of quest 2 \"趁手的工具\" is greyed out in your quest book: a reward is one to pick from and nothing is picked yet (choices lists it): pick one first; a pick is kept in the server's memory only, so a restart forgets it. Its state for you: complete, reward unclaimed.",
+      "Not pressed: the Claim button of quest 2 \"Tools of the Trade\" is greyed out in your quest book: a reward is one to pick from and nothing is picked yet (choices lists it): pick one first; a pick is kept in the server's memory only, so a restart forgets it. Its state for you: complete, reward unclaimed.",
       'Reward 1 is one to pick: option 1: 8× minecraft:bread "Bread", option 2: 16× minecraft:torch "Torch". quest_book claim with "choice" picks one and claims.',
     ])
   })
 
-  it('在队伍里：结果里写明打勾、交东西算全队，奖励各领各的', async (t) => {
+  it('In a party: the result says that ticks and handed-in items count for the whole party, and everyone claims their own rewards', async (t) => {
     const s = setup(t)
     s.game.handlers['quest.check'] = () => ({
       pressed: true,
@@ -237,7 +246,7 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     assert.match(res.content, /^Alu is in the quest book party "Base" with Steve: a tick or a hand-in counts for the whole party; each member claims rewards for themselves\.$/m)
   })
 
-  it('有任务在跑、身体太旧、任务 id 不对：不按，照实说', async (t) => {
+  it('A task is running, the body is too old, or the quest id is wrong: nothing is pressed, and it says so', async (t) => {
     const s = setup(t)
     s.game.handlers['quest.submit'] = (p) => {
       if (p.id === '43') throw new BridgeError('busy', 'a task is running; the quest book is for when the bot is idle')
@@ -252,7 +261,7 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     assert.deepEqual([old.isError, old.content], [true, "The body on the game server is older than the quest book's buttons: it cannot press them."])
   })
 
-  it('按过以后，它自己的进度马上重新问（不用留着的旧进度）', async (t) => {
+  it('After a press its own progress is asked for again at once (instead of using the old progress kept)', async (t) => {
     const s = setup(t)
     s.game.handlers['quest.claim'] = () => ({ pressed: true, quest: { id: '1', name: 'The Beginning', state: 'complete', was: 'complete, reward unclaimed' } })
     await s.run('find_quests', { state: 'unclaimed', player: 'Alu' })
@@ -263,7 +272,7 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     assert.equal(s.game.callsOf('quest.progress').length, 2)
   })
 
-  it('get_quest 看它自己的：子任务编号、每个做完没和数到几个、挑一样的选了哪个、两个按钮现在能不能按（quest_book 替它按）', async (t) => {
+  it('get_quest for its own: the numbers of the tasks, whether each is done and how far it has counted, what was chosen from a reward to choose, and whether the two buttons can be pressed now (quest_book presses them for it)', async (t) => {
     const s = setup(t)
     s.game.handlers['quest.get'] = (p) =>
       p.id === '53'
@@ -295,12 +304,12 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
     ])
     const tools = (await s.run('get_quest', { id: '2', player: 'Alu' })).content
     assert.match(tools, /^- reward 1: choice \(the player picks one\): option 1: 8× minecraft:bread, option 2: 16× minecraft:torch; chosen now: option 2$/m)
-    // 看主人的：按钮那一行不说 quest_book（那是它自己的按钮）
+    // Looking at the owner's: the line about buttons doesn't mention quest_book (those are its own buttons)
     const steve = (await s.run('get_quest', { id: '53' })).content
     assert.match(steve, /^The quest's buttons in Steve's quest book now: Detect\/Submit can be pressed, Claim is greyed out\.$/m)
   })
 
-  it('拿着任务书 open_screen：照实说这个界面只在客户端里画、服务器上没有，不空等；它的按钮用 quest_book；press_key 的列表里也这样说', async (t) => {
+  it("open_screen while holding the quest book: it says truthfully that this screen is drawn only in the client and doesn't exist on the server, without waiting for nothing; its buttons go through quest_book; the list of press_key says so too", async (t) => {
     const s = setup(t)
     s.game.handlers['screen.open'] = () => ({ open: false, clientOnly: { screen: CLIENT_ONLY.screen, instead: CLIENT_ONLY.instead, text: 'the quest book (BetterQuesting) is a screen drawn only by a game client' } })
     s.game.handlers['screen.look'] = () => ({ open: false })
@@ -321,8 +330,8 @@ describe.skipIf(pythonMissing())('任务书的按钮（本地有任务书资料�
   })
 })
 
-describe('模拟身体（npm run mock-bridge、面板开发用的）', () => {
-  it('照协议应答任务书的四个按钮、只在客户端里的界面：交东西收走背包里的、打勾、挑一样、领奖进背包；按钮灰的 pressed:false；有任务在跑 busy', async (t) => {
+describe('the mock body (npm run mock-bridge, used for panel development)', () => {
+  it("Answers the quest book's four buttons and the client-only screen by the protocol: handing in takes the items from the inventory, ticking, choosing, and claiming puts the reward into the inventory; pressed:false for a gray button; busy while a task runs", async (t) => {
     const bridge = new MockBridge({ bots: ['Alu'] })
     await bridge.start()
     const client = new BridgeClient({
@@ -346,7 +355,8 @@ describe('模拟身体（npm run mock-bridge、面板开发用的）', () => {
     alu.inventory.push({ slot: 20, id: BOOK, meta: 0, count: 1, name: 'Quest Book' })
     assert.equal((await api.screenOpen('Alu', { item: { id: BOOK } })).clientOnly?.screen, CLIENT_ONLY.screen)
 
-    // 假任务书：2 要 1 先做完、奖励挑一样；43 要 2 先做完、收走 4 根锡导线
+    // The fake quest book: 2 needs 1 to be complete and has a reward to choose; 43 needs 2 to be complete and takes 4
+    // tin wires
     bridge.questProgress.set('alu', { complete: new Set(['1']), claimed: new Set() })
     alu.inventory.push({ slot: 21, id: 'gregtech:gt.blockmachines', meta: 1246, count: 6, name: '1x Tin Cable' })
     const locked = await api.questSubmit('Alu', '43')

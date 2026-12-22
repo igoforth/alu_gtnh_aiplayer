@@ -1,21 +1,21 @@
-// 发请求前对消息列表做的、和具体接口无关的整理。
-// 两家接口都要求：角色交替、工具结果紧跟对应的工具调用、没有空内容。
+// Tidying of the message list before a request, independent of the specific API.
+// Both providers require alternating roles, tool results right after their tool calls, and no empty content.
 
 import type { AssistantPart, ImageAttachment, Message, OpaquePart, ToolResultPart, UserPart } from './types.ts'
 
 export interface NormalizeOptions {
-  /** 决定某个 OpaquePart 是否保留（通常是“是不是我这种适配器产生的”）。 */
+  /** Decides whether an OpaquePart is kept (usually "was it produced by my kind of adapter"). */
   keepOpaque: (part: OpaquePart) => boolean
 }
 
 export const MISSING_RESULT_TEXT = 'No result was recorded for this tool call.'
 
-/** 图不再附带以后留在原处的那句话。 */
+/** The sentence left in place of an image that is no longer attached. */
 export function imagePlaceholder(image: ImageAttachment): string {
   return `[picture seen earlier, no longer attached: ${image.label}. Ask for it again if you need to look at it once more.]`
 }
 
-/** 消息里一共带着几张图。 */
+/** How many images the messages carry in total. */
 export function countImages(messages: readonly Message[]): number {
   let n = 0
   for (const m of messages) {
@@ -59,10 +59,13 @@ export function stripAnthropicThinking(messages: readonly Message[], fromIndex =
 }
 
 /**
- * 只留最后 keep 张图，更早的换成占位文字（放在那段内容的最前面，旧结果被截短时也留得住）。
- * 图很贵，同一张图不该每次请求都重新算钱：存进历史之前用 keep = 0 全部换掉；一轮之内只留最近的几张。
- * 换掉某条消息里的图以后，它后面的 Anthropic thinking 签名不再匹配前缀，一并丢掉；更早的保留。
- * 不修改传入的数组和对象；没有要换的图时原样返回。
+ * Keeps only the last keep images and replaces earlier ones with placeholder text (put at the very start of that
+ * content, so it survives when old results are shortened).
+ * Images are expensive, and the same one shouldn't be paid for in every request: before storing in the history all
+ * are replaced with keep = 0, and within a turn only the most recent few are kept.
+ * Once an image in a message is replaced, Anthropic thinking signatures after it no longer match the prefix, so they
+ * are dropped too; earlier ones are kept.
+ * Doesn't modify the arrays and objects passed in; returns them as they are when there is no image to replace.
  */
 export function keepLatestImages(messages: readonly Message[], keep: number): Message[] {
   let drop = countImages(messages) - Math.max(0, keep)
@@ -93,7 +96,7 @@ export function keepLatestImages(messages: readonly Message[], keep: number): Me
   return firstChanged === undefined ? out : stripAnthropicThinking(out, firstChanged + 1).messages
 }
 
-/** 把所有的图都换成占位文字。 */
+/** Replaces every image with placeholder text. */
 export function withoutImages(messages: readonly Message[]): Message[] {
   return keepLatestImages(messages, 0)
 }
@@ -103,16 +106,16 @@ function hasText(text: string): boolean {
 }
 
 /**
- * 返回一份新的消息列表，保证：
- * 1. 不该回放的 OpaquePart 已丢掉，空文本、空消息已丢掉；
- * 2. 连续的同角色消息合并成一条；
- * 3. 每个工具调用在下一条 user 消息里都有结果（缺的补一个错误结果）；
- *    找不到对应调用的工具结果改成普通文本；
- * 4. user 消息里工具结果排在文本和图片前面。
- * 不修改传入的数组和对象。
+ * Returns a new message list that guarantees:
+ * 1. OpaqueParts that shouldn't be replayed, empty text and empty messages have been dropped;
+ * 2. consecutive messages of the same role are merged into one;
+ * 3. every tool call has a result in the next user message (a missing one gets an error result); a tool result
+ *    without a matching call becomes ordinary text;
+ * 4. in user messages, tool results come before text and images.
+ * Doesn't modify the arrays and objects passed in.
  */
 export function normalizeMessages(messages: readonly Message[], opts: NormalizeOptions): Message[] {
-  // 1. 过滤
+  // 1. Filter
   const filtered: Message[] = []
   for (const m of messages) {
     if (m.role === 'assistant') {
@@ -128,7 +131,7 @@ export function normalizeMessages(messages: readonly Message[], opts: NormalizeO
     }
   }
 
-  // 2. 合并连续同角色
+  // 2. Merge consecutive messages of the same role
   const merged: Message[] = []
   for (const m of filtered) {
     const last = merged[merged.length - 1]
@@ -143,17 +146,17 @@ export function normalizeMessages(messages: readonly Message[], opts: NormalizeO
     }
   }
 
-  // 3. 配对
+  // 3. Pair up
   const out: Message[] = []
-  let pendingCalls: string[] = [] // 上一条 assistant 消息里还没见到结果的调用 id
-  let allowed = new Set<string>() // 上一条 assistant 消息里的全部调用 id
+  let pendingCalls: string[] = [] // ids of calls in the previous assistant message with no result seen yet
+  let allowed = new Set<string>() // ids of all calls in the previous assistant message
   const syntheticResults = (ids: string[]): ToolResultPart[] =>
     ids.map((id) => ({ type: 'tool_result', toolCallId: id, content: MISSING_RESULT_TEXT, isError: true }))
 
   for (const m of merged) {
     if (m.role === 'assistant') {
       if (pendingCalls.length > 0) {
-        // 两条 assistant 之间没有 user（合并后不会出现），防御性处理
+        // No user message between two assistant ones (can't happen after merging); handled defensively
         out.push({ role: 'user', content: syntheticResults(pendingCalls) })
       }
       const ids = m.content.filter((p) => p.type === 'tool_call').map((p) => p.id)
@@ -171,7 +174,7 @@ export function normalizeMessages(messages: readonly Message[], opts: NormalizeO
           seen.add(p.toolCallId)
           results.push(p)
         } else {
-          // 对不上调用的结果只能当普通文字给；它带的图跟着放在后面
+          // A result that matches no call can only be given as ordinary text; its images follow after it
           texts.push({ type: 'text', text: `[result of an earlier tool call ${p.toolCallId}]\n${p.content}` })
           for (const image of p.images ?? []) texts.push({ type: 'image', image })
         }
@@ -180,7 +183,7 @@ export function normalizeMessages(messages: readonly Message[], opts: NormalizeO
       }
     }
     const missing = pendingCalls.filter((id) => !seen.has(id))
-    // 4. 结果在前、文本在后；结果按调用顺序排
+    // 4. Results first, text after; results in the order of the calls
     const ordered = [...results, ...syntheticResults(missing)].sort(
       (a, b) => pendingCalls.indexOf(a.toolCallId) - pendingCalls.indexOf(b.toolCallId),
     )

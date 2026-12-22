@@ -1,12 +1,19 @@
-// 看仓库：附近的容器一个个列（list_containers），一个抽屉管理器管着的每一格（list_drawers），
-// 一片仓库合成一张存货总表（list_stock）。都只读。
-// list_drawers 和 list_stock 是库函数（tools/index.ts 的 LIBRARY_TOOLS）：不在发给模型的清单里，程序里调；模型直接调也照常执行。
-// 身体一次只给一页（world.containers 的 total / offset），所以每个结果都写明“这是 N 个里的第几到第几个”，不悄悄截断。
-// 每个容器里的东西向身体要全（kinds 给到上限）：程序拿到的 data 是全的，存货总表也是全的；给模型看的文字一个容器只列前
-// KINDS_PER_LINE 种，并写明怎么把一个容器看全（radius 0）。
-// 带 attached 的容器（旁边接着漏斗、管道）是主人自动化的一环，结果里标出来。
-// ME 终端（kind "me_terminal"）当一个容器列：它的 items 是它那个 ME 网络里存着的东西。同一个网络的几个终端只有一个带着 items
-// （身体在一次查询里已经这样给；切成几块查时这里再按 network 合一遍），所以存货总表不会把一个网络算两遍。
+// Looking at storage: nearby containers one by one (list_containers), every compartment a drawer controller manages
+// (list_drawers),
+// and a storage area merged into one stock table (list_stock). All read-only.
+// list_drawers and list_stock are library functions (LIBRARY_TOOLS in tools/index.ts): not in the list sent to the
+// model, called from programs, and the model calling them directly runs them too.
+// The body gives only one page at a time (total / offset of world.containers), so every result states "these are
+// number so to so of N" and nothing is cut silently.
+// The contents of every container are asked from the body in full (kinds at its limit): the data programs get is
+// complete, and so is the stock table; the text for the model lists only the first
+// KINDS_PER_LINE kinds per container and says how to see one container in full (radius 0).
+// Containers with attached (hoppers or pipes next to them) are part of the owner's automation and marked in the
+// result.
+// An ME terminal (kind "me_terminal") is listed as a container: its items are what is stored in its ME network. Of
+// several terminals of one network only one has items
+// (the body already does this within a query; when queried in pieces they are merged by network again here), so the
+// stock table doesn't count a network twice.
 
 import type { ContainerInfo, DrawerSlot } from '../bridge/protocol.ts'
 import { COVER_NOTE, formatContainer, formatPos, holdsCoverItems, itemKey, mergeItems, nameOf } from './format.ts'
@@ -22,27 +29,35 @@ import { CONTAINERS_MAX_RADIUS } from './observe.ts'
 export const CONTAINERS_PER_PAGE = 20
 export const DRAWER_SLOTS_PER_PAGE = 60
 export const STOCK_LINES_PER_PAGE = 40
-/** list_stock、list_containers 一次最多读这么多个容器（身体一页最多给 100 个）。 */
+/** list_stock and list_containers read at most this many containers at a time (the body gives at most 100 per page). */
 export const STOCK_MAX_CONTAINERS = 3000
-/** 存货总表一次向身体要多少个容器：每个容器的东西都要全，所以一页要得少一些（协议一行最多 4 MiB）。 */
+/**
+ * How many containers the stock table asks from the body at a time: each container's contents have to be complete, so
+ * a page has fewer (a protocol line is at most 4 MiB).
+ */
 const SERVER_PAGE = 50
-/** 一个容器里的东西向身体要全：这是协议允许的最大种数。 */
+/** Ask the body for everything in a container: the largest number of kinds the protocol allows. */
 export const CONTAINER_KINDS_ALL = 2000
-/** 一页列好几个容器时，每个容器在文字里最多列这么多种（data 里是全的）。 */
+/**
+ * When a page lists several containers, at most this many kinds are listed in the text for each (data has all of
+ * them).
+ */
 export const KINDS_PER_LINE = 30
 
-/** 身体没列全的容器（老的身体不认 kinds，一个容器最多给 60 种）。 */
+/** Containers the body didn't list completely (older bodies don't know kinds and give at most 60 per container). */
 const cutByServer = (c: ContainerInfo): boolean => (c.moreKinds ?? 0) > 0 && c.kind !== 'me_terminal' && c.kind !== 'me_network'
-/** 种数比身体一次给得了的还多的 ME 网络（身体给的是数量最多的那些）。 */
+/** An ME network with more kinds than the body can give at once (the body gives the most numerous ones). */
 const hugeNetwork = (c: ContainerInfo): boolean => (c.moreKinds ?? 0) > 0 && (c.kind === 'me_terminal' || c.kind === 'me_network')
 const HUGE_NETWORK_NOTE = `An ME network holding more than ${2000} kinds is listed only as far as that, most first: find_in_storage still finds any particular item in it.`
 
 /**
- * 同一个 ME 网络的终端只留一个带着东西的：照给的顺序（由近到远）第一个带 items 的留着，后面同网络的清掉 items、指到它。
- * 身体在一次查询里已经这样做；这里管的是切成几块各查一次以后合起来的情形。
+ * Only one terminal per ME network keeps its items: in the order given (nearest first), the first with items keeps
+ * them, and later ones of the same network have their items cleared and point to it.
+ * The body already does this within a query; this is for when several pieces were queried and put together.
  */
 export function oneListPerNetwork(containers: ContainerInfo[]): ContainerInfo[] {
-  // 先定每个网络由哪个终端列：后面的终端（包括别的块里指向别处的）都指到它
+  // First settle which terminal lists each network: later ones (including those in other pieces that point elsewhere)
+  // all point to it
   const first = new Map<string, ContainerInfo>()
   for (const c of containers) {
     if (c.kind === 'me_terminal' && typeof c.network === 'string' && c.online !== false && !c.sameNetworkAs && !first.has(c.network)) first.set(c.network, c)
@@ -57,8 +72,11 @@ export function oneListPerNetwork(containers: ContainerInfo[]): ContainerInfo[] 
 }
 
 /**
- * 几份答案里的容器按键取并集：在线、自己列着东西的 ME 终端和 me_network 条目是 me:<网络名>，共用物品栏是 shared:<键>，其余按位置。
- * 同一个键只留第一个，readBy 取并集。twins 是被丢掉的共用物品栏的条目数（给“同一个物品栏”的说明用）。
+ * Takes the union by key of the containers in several answers: an ME terminal that is online and lists contents
+ * itself, and me_network entries, are me:<network name>, a shared inventory is shared:<key>, everything else goes by
+ * position.
+ * Only the first of a key is kept, with the union of readBy. twins is how many entries of shared inventories were
+ * dropped (for the note on "the same inventory").
  */
 export function unionContainers(containers: readonly ContainerInfo[]): { containers: ContainerInfo[]; twins: number } {
   const kept = new Map<string, ContainerInfo>()
@@ -92,11 +110,12 @@ export const listContainers: Tool = {
   }),
   async run(ctx, input: { radius?: number; page?: number; at?: At }): Promise<ToolResult | string> {
     const radius = input.radius ?? 16
-    // radius 0 是“就看这一个容器”：得说是哪一个
+    // radius 0 means "just this one container": it has to be said which one
     if (radius === 0 && !input.at) return fail('radius 0 looks at one container: give its position as "at".')
     const page = input.page ?? 1
     const offset = (page - 1) * CONTAINERS_PER_PAGE
-    // 比身体一次看得了的远：切成几块各看一次，合起来照远近排、自己分页
+    // Farther than the body can see at once: look at each piece once, put them together sorted by distance, and page
+    // here
     if (radius > CONTAINERS_MAX_RADIUS) {
       const wide = await containersInPieces(ctx, input.at, radius)
       if ('error' in wide) return fail(wide.error)
@@ -114,20 +133,23 @@ export const listContainers: Tool = {
       return { content: [`Within ${radius} blocks of ${of} (${looked}): ${range}.`, ...lines, ...notes].join('\n'), data: { total, offset, containers: paged }, keepWhole: true }
     }
     const from = await lookFrom(ctx, input.at)
-    // 每个容器里的东西都要全：data 给程序的是全的；文字里一个容器列多少种在下面定
+    // Everything in each container is wanted: the data for programs is complete, and how many kinds per container the
+    // text lists is decided below
     const res = await ctx.bridge.worldContainers(from.center, { radius, offset, limit: CONTAINERS_PER_PAGE, kinds: CONTAINER_KINDS_ALL })
-    // 老的身体不认 offset / limit，一次全给：自己切一页
+    // Older bodies don't know offset / limit and give everything at once: cut a page here
     const all = res.containers ?? []
     const paged = res.offset === undefined && all.length > CONTAINERS_PER_PAGE ? all.slice(offset, offset + CONTAINERS_PER_PAGE) : all
-    // 一共多少个以身体说的为准（它没说时就是给回来的这些）
+    // How many containers there are in all is what the body says (when it doesn't say, it is those that came back)
     const total = res.total ?? (res.offset === undefined ? all.length : offset + all.length)
     if (total === 0) return radius === 0 ? `There is no container at ${from.of}.` : `No containers within ${radius} blocks of ${from.of}.${from.hint}`
     if (paged.length === 0) return fail(`There is no page ${page}: ${total} container(s) within ${radius} blocks, ${pages(total, CONTAINERS_PER_PAGE)} page(s).`)
-    // 只有一个容器（radius 0，或者范围里就它一个）：里面的东西全列出来。好几个时每个只列前几种
+    // Only one container (radius 0, or it is the only one in range): list everything in it. With several, only the
+    // first few kinds of each
     const whole = radius === 0 || total === 1
     const lines = paged.map((c) => `- ${formatContainer(c, whole ? Number.POSITIVE_INFINITY : KINDS_PER_LINE)}`)
     const range = total > paged.length ? `containers ${offset + 1}–${offset + paged.length} of ${total} (page ${page} of ${pages(total, CONTAINERS_PER_PAGE)}), nearest first` : `${total} container(s)`
-    // 有没列全的：写明怎么看全，不让“还有 N 种”成了看不到
+    // Some weren't listed completely: say how to see everything, so that "N more kinds" doesn't become something it
+    // can't see
     const notes: string[] = []
     if (!whole && paged.some((c) => mergeItems(c.items ?? []).length > KINDS_PER_LINE || cutByServer(c))) {
       notes.push('Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).')
@@ -185,13 +207,16 @@ interface StockLine {
   meta: number
   name?: string
   count: number
-  /** 其中在自动化容器（接着漏斗、管道）里的。 */
+  /** How much of it is in automated containers (with hoppers or pipes attached). */
   automated: number
-  /** kind 是 "cover" 的那一处：东西在这个方块 side 那一面的覆盖板里，不在它自己的格子里。 */
+  /**
+   * For a place whose kind is "cover": the thing is in the cover on that side of the block, not in the block's own
+   * slots.
+   */
   places: { x: number; y: number; z: number; dim?: number; count: number; kind?: string; side?: string; automated?: boolean }[]
 }
 
-/** 把范围里的容器一页一页全读回来（到上限为止）。 */
+/** Reads all containers in range page by page (up to the limit). */
 async function allContainers(ctx: ToolContext, center: LookFrom['center'], radius: number, max = STOCK_MAX_CONTAINERS, areas?: Box3[]): Promise<{ containers: ContainerInfo[]; total: number }> {
   const containers: ContainerInfo[] = []
   let total = 0
@@ -200,7 +225,7 @@ async function allContainers(ctx: ToolContext, center: LookFrom['center'], radiu
     const got = res.containers ?? []
     total = res.total ?? offset + got.length
     containers.push(...got)
-    // 老的身体一次全给（没有 offset）：这就是全部了
+    // Older bodies give everything at once (without offset): that is all of them
     if (got.length === 0 || res.offset === undefined || offset + got.length >= total) break
     offset += got.length
   }
@@ -208,8 +233,10 @@ async function allContainers(ctx: ToolContext, center: LookFrom['center'], radiu
 }
 
 /**
- * 一大片里的容器（比身体一次看得了的远）：切成每块每个方向 CONTAINERS_MAX_RADIUS 格的立方体，各读一遍再合起来，照到中心的远近排。
- * 块挨着不重叠，所以 total 是各块之和；读到上限（STOCK_MAX_CONTAINERS）就不再读，containers 比 total 少。
+ * Containers of a large area (farther than the body can see at once): cut into cubes of CONTAINERS_MAX_RADIUS blocks
+ * each way, read each and put them together, sorted by distance from the center.
+ * The pieces adjoin without overlapping, so total is the sum over the pieces; at the limit (STOCK_MAX_CONTAINERS)
+ * reading stops, and containers is fewer than total.
  */
 async function containersInPieces(
   ctx: ToolContext,
@@ -221,40 +248,46 @@ async function containersInPieces(
   const started = Date.now()
   const cut = pieces(where.spot, radius, CONTAINERS_MAX_RADIUS)
   let read = 0
-  // 有一块没读全（读到上限）：这时合起来的个数才比读到的多
+  // A piece wasn't read completely (the limit was reached): only then is the combined number larger than what was
+  // read
   let capped = false
   const answers = await eachPiece(cut.centers, async (center) => {
     const left = Math.max(0, STOCK_MAX_CONTAINERS - read)
     if (left === 0) {
-      // 已经读够了：这一块只问一共有几个
+      // Enough has been read: only ask this piece how many there are
       const res = await ctx.bridge.worldContainers(center, { radius: CONTAINERS_MAX_RADIUS, offset: 0, limit: 1, kinds: 1 })
       if ((res.total ?? 0) > 0) capped = true
       return { containers: [] as ContainerInfo[], total: res.total ?? 0 }
     }
-    // areas：合起来盖住的整片，在整片里却不在这一块自己范围里的方块留给把它放在范围里的那一块
+    // areas: the whole area covered together; a block that is in the whole area but outside this piece's own range is
+    // left to the piece that has it in range
     const got = await allContainers(ctx, center, CONTAINERS_MAX_RADIUS, left, [cut.box])
     read += got.containers.length
     if (got.containers.length < got.total) capped = true
     return got
   })
-  // 块挨着不重叠，范围里的方块只在一块里；同一处还可能出现在几块里的：总线对着的范围外的方块（按位置），
-  // 经接口读到的网络（按网络名：它的条目放在读它的终端的位置上，和那个终端同位置，不能按位置合）。readBy 取并集。
+  // The pieces adjoin without overlapping, so a block in range is in only one; what can still appear in several is a
+  // block out of range that a bus faces (by position), and
+  // a network read through an interface (by network name: its entry sits at the position of the terminal that reads
+  // it, the same position as that terminal, so it can't be merged by position). readBy is the union.
   const seen = new Map<string, ContainerInfo>()
   for (const a of answers) {
     for (const c of a.containers) {
-      // 别的世界里的方块和这个世界里同位置的不是一处
+      // A block in another dimension isn't the same place as the one at the same position in this dimension
       const key = c.kind === 'me_network' && typeof c.network === 'string' ? `me:${c.network}` : `${c.dim ?? ''}@${c.x},${c.y},${c.z}`
       const had = seen.get(key)
       if (!had) seen.set(key, c)
       else if (c.readBy?.length) seen.set(key, { ...had, readBy: [...new Set([...(had.readBy ?? []), ...c.readBy])] })
     }
   }
-  // 经接口读到的网络，它自己的终端在别的块里列着：那个终端已经列了它，不再列一遍
+  // A network read through an interface whose own terminal is listed in another piece: that terminal has already
+  // listed it, so it isn't listed again
   const listers = new Set([...seen.values()].filter((c) => c.kind === 'me_terminal' && c.online !== false && !c.sameNetworkAs && typeof c.network === 'string').map((c) => c.network!))
   for (const [key, c] of seen) if (c.kind === 'me_network' && typeof c.network === 'string' && listers.has(c.network)) seen.delete(key)
   const d = (c: ContainerInfo): number => Math.hypot(c.x - where.spot.x, c.y - where.spot.y, c.z - where.spot.z)
   const containers = oneListPerNetwork([...seen.values()].sort((a, b) => d(a) - d(b)))
-  // 各块报的个数里有同一处（范围外的方块、网络）重复的：只有没读全时才用各块之和说一共有多少
+  // The numbers the pieces reported contain repeated places (blocks out of range, networks): only when not everything
+  // was read is the sum over the pieces used to say how many there are
   const total = capped ? Math.max(containers.length, answers.reduce((n, a) => n + a.total, 0)) : containers.length
   return { containers, total, of: where.of, looked: `looked ${piecesText(cut, Date.now() - started)}`, pieces: cut }
 }
@@ -272,7 +305,7 @@ export const listStock: Tool = {
   }),
   async run(ctx, i: { radius?: number; contains?: string; below?: number; page?: number; at?: At }): Promise<ToolResult | string> {
     const radius = i.radius ?? 16
-    // 比身体一次看得了的远：切成几块各看一次
+    // Farther than the body can see at once: look at each piece once
     let containers: ContainerInfo[]
     let total: number
     let of: string
@@ -291,10 +324,12 @@ export const listStock: Tool = {
     }
     if (total === 0) return { content: `No containers within ${radius} blocks of ${of}${looked}.${hint}`, data: { items: [] } }
     const listed = containers
-    // 同一个键的只算一次：同一个网络、同颜色的末影箱和连起来的末影桶是同一处；其中哪一个接着自动化，整份都算接着
+    // The same key counts once: one network, ender chests of the same color and linked ender tanks are each one
+    // place; when any of them is attached to automation, all of its contents count as attached
     const sharedAutomated = new Set(listed.filter((c) => c.shared !== undefined && (c.attached?.length ?? 0) > 0).map((c) => c.shared!))
     const { containers: unioned, twins } = unionContainers(listed)
-    // 抽屉管理器自己不装东西；机器自己的格子不算，除非有 ME 存储总线对着它（那时它的东西就是网络的存货，像接着网络的输出总线）
+    // A drawer controller holds nothing itself; a machine's own slots don't count, unless an ME storage bus faces it
+    // (then its contents are the network's stock, like an output bus connected to a network)
     const countedMachine = (c: ContainerInfo): boolean => c.kind === 'machine' && (c.readBy?.length ?? 0) > 0
     const storage = unioned.filter((c) => c.kind !== 'drawer_controller' && (c.kind !== 'machine' || countedMachine(c)))
     const merged = new Map<string, StockLine>()
@@ -315,12 +350,14 @@ export const listStock: Tool = {
       if (hugeNetwork(c)) huge++
       const automated = (c.attached?.length ?? 0) > 0 || (c.shared !== undefined && sharedAutomated.has(c.shared))
       for (const it of c.items ?? []) {
-        // ME 终端只算网络自己存储里的（own）：总线对着的箱子、抽屉、桶、别的网络各有各的条目；me_network 列的本来就是自己的
+        // For an ME terminal only what is in the network's own storage counts (own): the chests, drawers, barrels and
+        // other networks its buses face have entries of their own; what me_network lists is its own to begin with
         const left = c.kind === 'me_terminal' ? (it.own ?? it.count ?? 1) : (it.count ?? 1)
         if (left > 0) put({ ...it, count: left }, { x: c.x, y: c.y, z: c.z, ...(c.dim !== undefined ? { dim: c.dim } : {}), ...(c.kind ? { kind: c.kind } : {}) }, automated)
       }
     }
-    // 覆盖板里装着的东西（机器上的“槽位扩展”，模具常放在这里）也是存货：机器自己的格子不算，覆盖板里的算
+    // What is held in covers (the "slot extension" on machines, where molds are often kept) is stock too: a machine's
+    // own slots don't count, but those in covers do
     let covers = 0
     for (const c of unioned) {
       for (const cover of c.covers ?? []) {
@@ -335,7 +372,8 @@ export const listStock: Tool = {
     if (word) list = list.filter((l) => `${nameOf(l) ?? ''}\n${nameOf(l, { lang: 'zho' }) ?? ''}\n${l.name ?? ''}\n${itemKey(l)}`.toLowerCase().includes(word))
     if (i.below !== undefined) list = list.filter((l) => l.count < i.below!)
     const skipped = unioned.filter((c) => c.kind === 'drawer_controller' || (c.kind === 'machine' && !countedMachine(c))).length
-    // ME 网络：一个网络算一处（带着东西的那个终端）；黑着的终端看不到里面
+    // ME networks: a network counts as one place (the terminal with its contents); a dark terminal can't be looked
+    // into
     const terminals = storage.filter((c) => c.kind === 'me_terminal')
     const networks = terminals.filter((c) => c.online !== false && !c.sameNetworkAs).length + storage.filter((c) => c.kind === 'me_network').length
     const dark = terminals.filter((c) => c.online === false).length
@@ -347,7 +385,8 @@ export const listStock: Tool = {
       ...(huge > 0 ? [HUGE_NETWORK_NOTE.replace('is listed only as far as that, most first', 'is counted only as far as that')] : []),
       ...(covers > 0 ? ['A place marked "cover <side>" is a cover on that face of the block there: withdraw_items with container {x, y, z, side, sneak: true}.'] : []),
       ...(total > containers.length ? [`Only ${containers.length} of ${total} containers were read (at most ${STOCK_MAX_CONTAINERS} at a time): the totals are not complete. Use a smaller radius, or "at" where the storage is.`] : []),
-      // 向身体要的是每个容器的全部；还有没列全的，只会是老的身体（不认 kinds，一个容器最多给 60 种）
+      // Every container was asked for in full: those still incomplete can only come from an older body (which doesn't
+      // know kinds and gives at most 60 per container)
       ...(truncated > 0 ? [`The game server did not list everything in ${truncated} container(s) (its mod is too old to list more than 60 kinds of a container): what it left out is missing from these totals. find_in_storage still finds a particular item.`] : []),
     ]
     const filter = [word ? `containing "${i.contains!.trim()}"` : '', i.below !== undefined ? `with fewer than ${i.below}` : ''].filter(Boolean).join(' and ')

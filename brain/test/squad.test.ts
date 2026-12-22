@@ -45,7 +45,7 @@ describe('a squad: jobs', () => {
     assert.equal(given.isError, false)
     assert.match(given.content, /^Job #1 "Nightfall" given to Beta\. What it asks/)
     await waitFor('the leader hears of the result', () => requestWith(alpha.h.llm, '64 iron plates are in the chest') !== undefined)
-    assert.match(requestWith(beta.h.llm, 'Make 64 iron plates')!, /你的队长 Alpha 交给你任务 #1 "Nightfall"：Make 64 iron plates/)
+    assert.match(requestWith(beta.h.llm, 'Make 64 iron plates')!, /Your leader Alpha gives you job #1 "Nightfall": Make 64 iron plates/)
     assert.equal(alpha.store.job(1)!.state, 'done')
     assert.equal(alpha.store.openJobs().length, 0)
     // Neither talk line was woken: the leader's work line gave the job, and the member's result went to the leader
@@ -81,7 +81,7 @@ describe('a squad: jobs', () => {
     beta.h.llm.enqueue(reply('I will do it later'), reply('', [{ id: 'f', name: 'report_job', input: { job: 1, state: 'failed', text: 'no copper anywhere', say: '' } }]), reply(''))
     alpha.store.assign('Beta', 'Nightfall', 'Fetch copper', 'work', Date.now())
     await waitFor('the job ended', () => alpha.store.job(1)!.state === 'failed')
-    assert.match(requestWith(beta.h.llm, '你停下来了')!, /#1 "Nightfall": Fetch copper/)
+    assert.match(requestWith(beta.h.llm, 'You have stopped')!, /#1 "Nightfall": Fetch copper/)
     await beta.h.agent.whenIdle()
     const n = beta.h.llm.requests.length
     await sleep(100)
@@ -119,7 +119,7 @@ describe('a squad: jobs', () => {
     const { alpha, beta } = squadOf(t)
     beta.h.llm.enqueue(llmDown('auth'), llmDown('auth'), llmDown('auth'))
     alpha.store.assign('Beta', 'Nightfall', 'Dig', 'work', Date.now())
-    await waitFor('the leader hears of it', () => alpha.h.llm.requests.some((_, i) => alpha.h.llm.lastUserText(i).includes('程序替')))
+    await waitFor('the leader hears of it', () => alpha.h.llm.requests.some((_, i) => alpha.h.llm.lastUserText(i).includes('the program reports this for it')))
     assert.equal(alpha.store.job(1)!.state, 'open')
   })
 })
@@ -235,13 +235,13 @@ describe('a squad: what each sees', () => {
     beta.h.agent.handleEvent(told('look'))
     await beta.h.agent.whenIdle()
     const seen = beta.h.llm.lastUserText(0)
-    assert.match(seen, /队长交来的任务：现在没有/)
-    assert.match(seen, /lathe 9,64,9（Alpha）/)
+    assert.match(seen, /Jobs from your leader: none open/)
+    assert.match(seen, /lathe 9,64,9 \(Alpha\)/)
     beta.store.beat('Beta', { state: 'task', detail: 'dig' }, Date.now())
     alpha.h.agent.handleEvent(told('look'))
     await alpha.h.agent.whenIdle()
-    assert.match(alpha.h.llm.lastUserText(0), /你的小队：\n- Beta：.*没有未结束的任务/)
-    assert.match(alpha.h.llm.requests[0]!.system ?? '', /^# 你的小队$/m)
+    assert.match(alpha.h.llm.lastUserText(0), /Your squad:\n- Beta: .*no open job/)
+    assert.match(alpha.h.llm.requests[0]!.system ?? '', /^# Your squad$/m)
   })
 
   it('each line has the tools of its role; a bot in no squad has none and its prompt says nothing of it', async (t) => {
@@ -263,7 +263,7 @@ describe('a squad: what each sees', () => {
       solo.cleanup()
     })
     assert.deepEqual(await extra(solo, 'work'), [])
-    assert.equal((solo.llm.requests[0]!.system ?? '').includes('小队'), false)
+    assert.equal((solo.llm.requests[0]!.system ?? '').includes('squad'), false)
   })
 })
 

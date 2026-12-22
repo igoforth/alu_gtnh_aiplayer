@@ -1,6 +1,9 @@
-// 面板要的“数据那一半”：日志翻页、程序运行的明细、状态（两条线各一项：模型、这一轮；例程和身体挂在干活线下面）、图纸里有什么。
-// 界面在 brain/panel/（Next.js）；这里只出数据，形状写在 docs/BRAIN_SPEC.md 的“面板的数据接口”。
-// 和 server.ts 分开放，是为了两边并行改的时候少撞：server.ts 里只有几行路由指到这里。
+// The data half of the panel: paging through the log, details of program runs, status (one entry per line: model,
+// this turn; the routine and the body hang under the work line), and what is in a blueprint.
+// The interface is in brain/panel/ (Next.js); this only provides data, whose shapes are in "The panel's data API" in
+// docs/BRAIN_SPEC.md.
+// Kept apart from server.ts so that the two sides collide less when changed in parallel: server.ts has only a few
+// lines of routes pointing here.
 
 import type { AgentState, AgentStatus, CompactNowResult } from '../agent/agent.ts'
 import type { HelperOverview } from '../agent/helpers.ts'
@@ -29,9 +32,9 @@ import type { Translate } from '../i18n/index.ts'
 export type PanelVars = Record<string, string | number | boolean | readonly string[]>
 
 /**
- * 出错时怎么回（server.ts 给的是抛它自己的 HttpError）。
- * `message` is an English key marked with N_, translated into the request's language when the answer is sent. A `cause`
- * (a lower layer's error) fills the key's {{error}}: a TextError by its own key, any other error as it reads.
+ * How to answer on an error (server.ts passes one that throws its own HttpError).
+ * `message` is an English key marked with N_, translated into the request's language when the answer is sent. A
+ * `cause` (a lower layer's error) fills the key's {{error}}: a TextError by its own key, any other error as it reads.
  */
 export type Reject = (status: number, code: string, message: string, vars?: PanelVars, cause?: unknown) => never
 
@@ -51,9 +54,11 @@ function whole(text: string | null, fallback: number, min: number, max: number):
 
 /**
  * GET /api/log
- * - ?after=<id>&limit=：id 大于 after 的里面最新的 limit 条，按时间顺序；more 是 after 和这一页第一条之间还有没给的。
- * - ?before=<id>&limit=：紧挨在 id 之前的 limit 条，按时间顺序（内存里不够就读按天存的文件）；more 是更早的还有没有。
- * 不带参数就是最新的 300 条。id 跨重启单调递增，可以当游标。
+ * - ?after=<id>&limit=: the newest limit entries among those with an id greater than after, in time order; more means
+ *   there are entries between after and the first on this page that weren't given.
+ * - ?before=<id>&limit=: the limit entries right before id, in time order (reading the daily files when memory
+ *   doesn't reach); more means there are earlier ones.
+ * Without parameters it is the newest 300. ids increase monotonically across restarts and can serve as cursors.
  */
 export function logPage(log: ActivityLog, params: URLSearchParams): { entries: unknown[]; more: boolean } {
   const limit = whole(params.get('limit'), LOG_PAGE_DEFAULT, 1, LOG_PAGE_MAX)
@@ -64,15 +69,18 @@ export function logPage(log: ActivityLog, params: URLSearchParams): { entries: u
   return { entries, more: log.countAfter(after) > entries.length }
 }
 
-/** GET /api/runs?limit=：最近的程序运行（例程、run_program 的程序），新的在前。 */
+/** GET /api/runs?limit=: recent program runs (routines, run_program programs), newest first. */
 export function runList(runs: RunLogStore | undefined, params: URLSearchParams): { runs: ActivityRun[] } {
   return { runs: runs ? runs.list(whole(params.get('limit'), 50, 1, RUNS_LIST_MAX)) : [] }
 }
 
 /**
- * GET /api/runs/records?file=<run.file>&after=<行号>&limit=：一次运行的明细，一行一条（start / call / log / end）。
- * 也可以给 id=r3（取这个编号最近的一次：编号每次大脑重启从 1 重新数，file 才是唯一的）。
- * next 是下一页的 after；还在跑的运行，文件在长，拿 next 接着读就是新追加的。
+ * GET /api/runs/records?file=<run.file>&after=<line number>&limit=: the details of one run, one entry per line (start
+ * / call / log / end).
+ * id=r3 can be given instead (takes the most recent run with this id: ids start again from 1 whenever the brain
+ * restarts, only file is unique).
+ * next is the after of the next page; while a run is still going its file grows, and reading on from next gives what
+ * was added.
  */
 export function runRecords(runs: RunLogStore | undefined, params: URLSearchParams, reject: Reject): { file: string; total: number; next: number; records: unknown[] } {
   if (!runs) return reject(404, 'not_found', N_('This brain keeps no program run records'))
@@ -85,25 +93,33 @@ export function runRecords(runs: RunLogStore | undefined, params: URLSearchParam
   return { file, total, next: after + records.length, records }
 }
 
-/** 一条线的历史有多长（面板上显示它离压缩还有多远）。 */
+/** How long a line's history is (the panel shows how far it is from compaction). */
 export interface HistorySize {
   turns: number
   hasSummary: boolean
   /**
-   * 这条线下一次调模型时上下文大概多大（token），和 threshold 比的就是它：最近一次模型调用接口报的输入 token
-   * （含提示词和工具清单）加上那之后历史的增减；大脑刚启动、这条线还没调过模型时是历史的“字符 ÷ 3”。
+   * Roughly how large the context will be at this line's next model call (tokens), which is what gets compared with
+   * threshold: the input tokens the API reported for the most recent model call (prompt and tool list included) plus
+   * the change in history since; when the brain has just started and this line hasn't called the model yet, it is
+   * "characters ÷ 3" of the history.
    */
   estimatedTokens: number
-  /** 超过它就压缩（这条线的设置）。 */
+  /** Compact above this (this line's setting). */
   threshold: number
-  /** 历史最前面那份交接记录是哪几轮换成的；没有记录、或者老数据没记，就没有这一项。 */
+  /**
+   * Which turns the handoff note at the start of the history replaced; absent when there is no note or old data
+   * didn't record it.
+   */
   summaryOf?: { from: number; to: number; turns: number; unknownBefore?: boolean }
 }
 
 /**
- * POST /api/history/compact {line, dryRun?}：现在就把一条线的历史写成交接记录——不看阈值，最近那一段以外的全部换掉。
- * dryRun: true 只写不存（历史不动），看它会写成什么；这条线正在跑一轮时也能试。不带 dryRun 的要等这条线停下来，
- * 它正在跑一轮时回 409。用的是这条线自己的模型，要等模型写完才回（记录长的时候一两分钟）。
+ * POST /api/history/compact {line, dryRun?}: writes a line's history into a handoff note now, ignoring the threshold
+ * and replacing everything except the most recent stretch.
+ * dryRun: true writes without storing (the history doesn't change), to see what it would write; this can be tried
+ * while the line is running a turn. Without dryRun the line has to be stopped, and 409 is returned while it is
+ * running a turn. It uses the line's own model and answers only once the model has finished writing (a minute or two
+ * for a long history).
  */
 export async function historyCompact(
   agent: { compactNow?(line: LineName, opts: { dryRun?: boolean }): Promise<CompactNowResult> },
@@ -122,36 +138,48 @@ export async function historyCompact(
 
 export interface StatusDeps {
   agent: {
-    /** 干活线的状态（例程在它那里）。 */
+    /** The work line's status (the routine is there). */
     status(): AgentStatus
-    /** 一条线的模型和这一轮现在的样子。 */
+    /** What one line's model and turn look like right now. */
     state?(line: LineName): AgentState
-    /** 两条线之间留着的事：干活线在等的回答、它最近一次送来的话。 */
+    /** What is pending between the two lines: the answer the work line is waiting for, and the last message it sent. */
     linkState?(): LinkState
   }
   bridge: BridgeApi
-  /** 身体连着没有。 */
+  /** Whether the body is connected. */
   connected(): boolean
   botName(): string
-  /** 这条线现在配置用的是哪家的哪个模型。 */
+  /** Which provider and model this line is configured to use now. */
   model(line: LineName): { provider: string; model: string; providerId: string; modelId: string } | undefined
-  /** 这条线的历史有多长。 */
+  /** How long this line's history is. */
   history?(line: LineName): HistorySize | undefined
-  /** 它现在是不是自动下线的（没有真人、没有事，自己下的）。 */
+  /** Whether it is offline automatically right now (no real people and nothing to do, so it went offline by itself). */
   awayIdle?(): boolean
-  /** 这个实例接的是哪个服务器（主人起的名字和写的规矩）。 */
+  /** Which server this instance is connected to (the name the owner gave it and the rules they wrote). */
   environment?(): { name: string; rules: string }
-  /** 对话线派出去的子思维：在想的和最近结束的，和它们用的模型。没有子思维的大脑不给。 */
+  /**
+   * Helpers the talk line sent off: those thinking and those finished recently, and the model they use. Absent for a
+   * brain without helpers.
+   */
   helpers?(): HelperStatus
 }
 
-/** 子思维用的模型：own 是主人给它单独选的；不是的话就是对话线那个（没有配任何模型时是 null）。 */
+/**
+ * The model helpers use: own means the owner chose it for them; otherwise it is the talk line's (null when no model
+ * is configured at all).
+ */
 export type HelperModel = { provider: string; model: string; providerId: string; modelId: string; own: boolean } | null
 
-/** GET /api/status 和 GET /api/helpers 里的子思维：在想的（不带过程）、最近结束的（不带过程）、最多几个、每个最多几步、用的模型。 */
+/**
+ * The helpers in GET /api/status and GET /api/helpers: those thinking (without the course), those finished recently
+ * (without the course), how many there can be, how many steps each can take, and the model used.
+ */
 export type HelperStatus = HelperOverview & { model: HelperModel }
 
-/** 例程在状态里的样子：结构化的那几项，不带最近的调用和日志（那些在明细接口里）。 */
+/**
+ * What the routine looks like in the status: the structured fields, without recent calls and logs (those are in the
+ * details endpoint).
+ */
 function routineState(view: RoutineView): Record<string, unknown> {
   const run = view.run
   return {
@@ -186,8 +214,10 @@ function taskState(task: TaskInfo): Record<string, unknown> {
 const LINE_TITLE: Record<LineName, string> = { talk: N_('Talk line'), work: N_('Work line') }
 
 /**
- * GET /api/status：两条线各一项，固定顺序 talk、work。每项有自己的模型（空闲 / 正在想 / 在执行工具 / 接口故障）、
- * 正在跑的一轮、排着的事、历史有多长。例程和身体（在做的任务和排队的）只有一份，挂在干活线下面；对话线那一项没有这几个键。
+ * GET /api/status: one entry per line, always in the order talk, work. Each has its own model (idle / thinking /
+ * running tools / API outage), its running turn, queued events, and how long its history is. There is only one
+ * routine and one body (the task being done and those queued), which hang under the work line; the talk line's entry
+ * doesn't have these keys.
  */
 export async function panelStatus(deps: StatusDeps, now: number, t: Translate): Promise<unknown> {
   const status = deps.agent.status()
@@ -196,7 +226,8 @@ export async function panelStatus(deps: StatusDeps, now: number, t: Translate): 
   const work = stateOf('work')
   const routine = status.routine
   const body: { online: boolean | null; task: unknown; queue: unknown[]; error?: string; awayIdle?: true } = { online: work.botOnline ?? null, task: null, queue: [] }
-  // 自动下线中：不在线是它自己下的，有真人进服、面板发指令、提醒到点会自己上来
+  // Offline automatically: it went offline by itself, and comes back when a real person joins, a command is sent from
+  // the panel or a reminder comes due
   if (deps.awayIdle?.() === true) body.awayIdle = true
   if (!deps.connected()) {
     body.online = false
@@ -220,7 +251,8 @@ export async function panelStatus(deps: StatusDeps, now: number, t: Translate): 
       turn: state.turn,
       pending: state.pending,
       ...(history ? { history } : {}),
-      // 后台正在写的交接记录：写的是第几轮到第几轮、快照到第几轮为止、什么时候开始的；没有是 null
+      // The handoff note being written in the background: which turns it covers, up to which turn the snapshot goes,
+      // and when it started; null when there is none
       compacting: state.compacting ?? null,
     }
   }
@@ -229,17 +261,18 @@ export async function panelStatus(deps: StatusDeps, now: number, t: Translate): 
   return {
     time: now,
     environment: deps.environment?.() ?? { name: '', rules: '' },
-    // 对话线派出去的子思维（没有这一项的是没有子思维的大脑）
+    // Helpers the talk line sent off (absent for a brain without helpers)
     ...(helpers ? { helpers } : {}),
     agents: [
       line('talk', stateOf('talk')),
       {
         ...line('work', work),
-        // 它提了问、还没人带话回答；它最近一次送给对话线的话
+        // It asked a question and nobody has passed on an answer yet; the last message it sent to the talk line
         waitingAnswer: links.waiting ?? null,
         lastReport: links.lastReport ?? null,
-        // 它开的、还没看到结束的任务（例程开的也在里面）。没有在跑的一轮、这里却不空（或者例程在跑），就是“还在干，在等自己的任务”：
-        // 任务一结束它自己会被叫醒接着做
+        // Tasks it started whose end it hasn't seen (those a routine started are included). With no turn running but
+        // this not empty (or a routine running), it is "still at work, waiting for its own task": as soon as the task
+        // ends it is woken by itself to carry on
         ownTasks: status.trackedTasks,
         routine: routine && routine.status === 'running' ? routineState(routine) : null,
         lastRoutine: routine && routine.status !== 'running' ? routineState(routine) : null,
@@ -249,7 +282,10 @@ export async function panelStatus(deps: StatusDeps, now: number, t: Translate): 
   }
 }
 
-/** GET /api/helpers/view?id=h3：一个子思维的完整记录（任务、每一步写的字和调的工具、交回的话）；在想的是到现在为止的。 */
+/**
+ * GET /api/helpers/view?id=h3: the complete record of a helper (its task, the text written and tools called at each
+ * step, what it handed back); up to now for one still thinking.
+ */
 export function helperView(agent: { helperView?(id: string): HelperRecord | undefined }, params: URLSearchParams, reject: Reject): HelperRecord {
   const id = (params.get('id') ?? '').trim()
   if (!/^h\d+$/.test(id)) return reject(400, 'bad_request', N_('id must look like h3'))
@@ -258,7 +294,10 @@ export function helperView(agent: { helperView?(id: string): HelperRecord | unde
   return record
 }
 
-/** POST /api/helpers/stop {id}：停掉一个在想的子思维。它到现在想到的照样交回对话线（写明是主人在面板上停的）。 */
+/**
+ * POST /api/helpers/stop {id}: stops a helper that is thinking. What it has thought of so far is still handed back to
+ * the talk line (noting that the owner stopped it on the panel).
+ */
 export function helperStop(agent: { stopHelper?(id: string): boolean }, body: Record<string, unknown>, reject: Reject): { stopped: boolean } {
   const id = typeof body.id === 'string' ? body.id.trim() : ''
   if (!/^h\d+$/.test(id)) return reject(400, 'bad_request', N_('id must look like h3'))
@@ -267,8 +306,9 @@ export function helperStop(agent: { stopHelper?(id: string): boolean }, body: Re
 }
 
 /**
- * GET /api/blueprints/read?name=&draft=1&cells=1：一张图纸（或草稿）里有什么，和库函数 read_blueprint 的 data 同一个形状。
- * 默认只给尺寸和材料表；cells=1 才带格子。
+ * GET /api/blueprints/read?name=&draft=1&cells=1: what is in a blueprint (or draft), in the same shape as the data of
+ * the library function read_blueprint.
+ * By default only the size and material list; the blocks only with cells=1.
  */
 export async function blueprintRead(deps: { bridge: BridgeApi; design: DesignWorkspace }, params: URLSearchParams, reject: Reject): Promise<unknown> {
   const name = (params.get('name') ?? '').trim()
@@ -278,19 +318,19 @@ export async function blueprintRead(deps: { bridge: BridgeApi; design: DesignWor
   return dataWithLocalNames(data)
 }
 
-// ── 游戏内指南（只读；面板“知识”页用） ──
+// ── The in-game guide (read-only; used by the panel's "Knowledge" page) ──
 
-/** 目录和搜索结果里的一页。 */
+/** One page in the table of contents or in search results. */
 interface GuidePageRef {
-  /** 能直接拿去读的写法：book:path。 */
+  /** The form that can be read directly: book:path. */
   path: string
   book: string
   title: string
-  /** 给出来的这一版是什么语言（zh_cn、en_us）：有中文的给中文。 */
+  /** The language of the version given (zh_cn, en_us): Chinese when there is one. */
   lang: string
-  /** 同一路径另有英文版（读的时候带 english=1 拿它）。 */
+  /** The same path also has an English version (add english=1 when reading to get it). */
   english?: true
-  /** 目录里的上一级（同样是 book:path）；顶上的页没有。 */
+  /** The parent in the table of contents (also book:path); top pages don't have one. */
   parent?: string
 }
 
@@ -300,8 +340,9 @@ function guidePageRef(guide: GuideBook, e: GuideEntry): GuidePageRef {
 }
 
 /**
- * GET /api/guide：有哪几本书。带 book=… 时多一项 pages：这本书的全部页，按目录的顺序（上一级在前，同级按书里的次序），
- * 每页带 parent，前端自己搭成树。没有这份资料时 available 是 false。
+ * GET /api/guide: which books there are. With book=… there is also pages: all pages of that book in table-of-contents
+ * order (a parent first, siblings in the order of the book), each with its parent, from which the front end builds
+ * the tree. available is false without this data.
  */
 export function guideBooks(guide: GuideBook | undefined, params: URLSearchParams, reject: Reject): unknown {
   if (!guide) return { available: false, books: [] }
@@ -315,7 +356,10 @@ export function guideBooks(guide: GuideBook | undefined, params: URLSearchParams
 const GUIDE_HITS_DEFAULT = 30
 const GUIDE_HITS_MAX = 100
 
-/** GET /api/guide/search?q=…&book=…&limit=…：按词找页（标题、读成字的正文、讲的物品的名字；每个词都要有）。标题对上的在前。 */
+/**
+ * GET /api/guide/search?q=…&book=…&limit=…: finds pages by words (title, text after tags are turned into words, names
+ * of the items described; every word has to be there). Title matches come first.
+ */
 export function guideSearch(guide: GuideBook | undefined, params: URLSearchParams, reject: Reject): unknown {
   if (!guide) return reject(404, 'not_found', N_('This brain has no in-game guide data'))
   const q = (params.get('q') ?? '').trim()
@@ -327,8 +371,10 @@ export function guideSearch(guide: GuideBook | undefined, params: URLSearchParam
 }
 
 /**
- * GET /api/guide/page?path=book:path&english=1：读一页。text 是读成字以后的正文（和 read_guide 给模型的是同一份：物品换成了
- * “中文名 [id/meta]”，配方框、立体图、图片各是一句“游戏里这里显示的是什么”，页间链接是 book:path），sections 是各小节从第几个字符起。
+ * GET /api/guide/page?path=book:path&english=1: reads a page. text is the text after tags are turned into words (the
+ * same one read_guide gives the model: items become "name [id/meta]", recipe boxes, 3D scenes and images each become
+ * a sentence saying what the game shows there, and links between pages are book:path); sections says at which
+ * character each section starts.
  */
 export function guidePage(guide: GuideBook | undefined, params: URLSearchParams, reject: Reject): unknown {
   if (!guide) return reject(404, 'not_found', N_('This brain has no in-game guide data'))
@@ -344,7 +390,7 @@ export function guidePage(guide: GuideBook | undefined, params: URLSearchParams,
     lang: page.lang,
     ...(page.author !== undefined ? { author: page.author } : {}),
     ...(page.date !== undefined ? { date: page.date } : {}),
-    // 这一页讲的物品（页自己写明的）
+    // The items this page describes (as the page itself states)
     items: page.items,
     children: guide.childrenOf(entry).map((e) => guidePageRef(guide, e)),
     sections: rendered.sections,
@@ -352,14 +398,17 @@ export function guidePage(guide: GuideBook | undefined, params: URLSearchParams,
   }
 }
 
-// ── 物品的提示文字（只读） ──
+// ── Item tooltips (read-only) ──
 
 const TOOLTIPS_PER_REQUEST = 200
 
 /**
- * GET /api/items/tooltips?q=<逗号隔开的 id/meta，最多 200 个>：这些物品的提示文字（玩家把鼠标放上去看到的那几行）。
- * 只回有提示的那些。tip 是什么键都不按时的；shift、ctrl 是按住那个键时**换成**的另一版，不是接在后面。
- * 给的是去掉了只是界面提示的那几行以后的（和模型看到的一样，见 packdata/tooltips.ts 的 UI_ONLY_LINES）。没有这份资料时 available 是 false。
+ * GET /api/items/tooltips?q=<id/meta separated by commas, at most 200>: the tooltips of these items (the lines
+ * players see when hovering over them).
+ * Only those that have one are returned. tip is with no key held; shift and ctrl are other versions that **replace**
+ * it while that key is held, not appended after it.
+ * Lines that are only interface hints have been removed (as the model sees it, see UI_ONLY_LINES in
+ * packdata/tooltips.ts). available is false without this data.
  */
 export function itemTooltips(tooltips: TooltipTable | undefined, params: URLSearchParams): { available: boolean; tooltips: Record<string, ItemTooltip> } {
   const out: Record<string, ItemTooltip> = {}
@@ -375,9 +424,9 @@ export function itemTooltips(tooltips: TooltipTable | undefined, params: URLSear
   return { available: true, tooltips: out }
 }
 
-// ── 基地的做法 ──
+// ── Base methods ──
 
-/** 查对一条记录用得着的本地资料（配方册、物品表、流体表）。 */
+/** The local packdata needed to check an entry (recipe book, item table, fluid table). */
 export interface MethodsEnv {
   book?: RecipeBook | undefined
   items?: ItemTable | undefined
@@ -385,8 +434,9 @@ export interface MethodsEnv {
 }
 
 /**
- * GET /api/methods：基地的做法——这个基地怎么做东西的记录（主人教的、它自己定过的）。全部条目，
- * 每条带 line：给人看的一行（和它用 base_methods 看到的一样，具体东西的配方对回了现在的编号）。没有这份存储时 available 是 false。
+ * GET /api/methods: base methods, the records of how this base makes things (taught by the owner or decided by the
+ * bot itself). All entries, each with line: one line for people to read (the same as it sees with base_methods, with
+ * the recipes of specific items matched back to their current numbers). available is false without this store.
  */
 export function methodsList(methods: MethodAccess | undefined, env: MethodsEnv): unknown {
   if (!methods) return { available: false, total: 0, counts: { part: 0, ready: 0, same: 0, order: 0, thing: 0, machine: 0 }, entries: [] }
@@ -397,9 +447,12 @@ export function methodsList(methods: MethodAccess | undefined, env: MethodsEnv):
 }
 
 /**
- * PUT /api/methods：记一条，或者改一条（同一个键的换掉）。body 和工具 set_base_method 的参数一样：
- * part + way（+ from、material）、id / fluid + recipe、order、machine + does（+ feed、collect、keep），外加 why。
- * 面板上写的算主人定的（by 不给就是 owner）。查对和工具用的是同一个：做法的名字认不认得、配方做不做得出那样东西。
+ * PUT /api/methods: records an entry or changes one (one with the same key is replaced). The body is the same as the
+ * arguments of the set_base_method tool:
+ * part + way (+ from, material), id / fluid + recipe, order, machine + does (+ feed, collect, keep), and why on top
+ * of that.
+ * What is written on the panel counts as set by the owner (by is owner when absent). The checks are the same as the
+ * tool's: whether the name of the method is known, and whether the recipe can make the thing.
  */
 export function methodsPut(methods: MethodAccess | undefined, body: Record<string, unknown>, env: MethodsEnv, now: number, reject: Reject): unknown {
   if (!methods) return reject(503, 'unavailable', N_('This brain has no "base methods" store'))
@@ -414,15 +467,15 @@ export function methodsPut(methods: MethodAccess | undefined, body: Record<strin
   return { entry: { ...built.entry, ...methodState(built.entry, env), line: methodLine(built.entry, env) }, replaced: replaced !== undefined }
 }
 
-/** DELETE /api/methods { key }：删一条。 */
+/** DELETE /api/methods { key }: deletes an entry. */
 export function methodsDelete(methods: MethodAccess | undefined, body: Record<string, unknown>, reject: Reject): unknown {
   if (!methods) return reject(503, 'unavailable', N_('This brain has no "base methods" store'))
   return { removed: typeof body.key === 'string' && methods.remove(body.key) }
 }
 
-// ── 工作清单（store/todo.ts）──
+// ── To-do list (store/todo.ts) ──
 
-/** 面板用的那一面：和工具 todo 是同一份存储。 */
+/** The side the panel uses: the same store as the todo tool's. */
 export interface TodoPanelAccess {
   list(): TodoItem[]
   apply(edit: TodoEdit, by: TodoBy, now: number): TodoApplied
@@ -432,12 +485,12 @@ function todoCounts(items: readonly TodoItem[]): { open: number; waiting: number
   return { open: items.filter((i) => i.state === 'open').length, waiting: items.filter((i) => i.state === 'waiting').length, done: items.filter((i) => i.state === 'done').length }
 }
 
-/** 每一条加上 line：模型在清单里看到的那一行。 */
+/** Adds line to each item: the line the model sees in the list. */
 function todoView(items: readonly TodoItem[], now: number): unknown[] {
   return items.map((i) => ({ ...i, line: todoLine(i, now) }))
 }
 
-/** GET /api/todo：整张清单（照编号排），和各种状态各几条。 */
+/** GET /api/todo: the whole list (by number), and how many items are in each state. */
 export function todoList(todo: TodoPanelAccess | undefined, now: number): unknown {
   if (!todo) return { available: false, counts: { open: 0, waiting: 0, done: 0 }, items: [] }
   const items = todo.list()
@@ -445,8 +498,10 @@ export function todoList(todo: TodoPanelAccess | undefined, now: number): unknow
 }
 
 /**
- * POST /api/todo：主人在面板上加几条、改几条（by 是 owner）。body 和工具 todo 的参数一样：
- * { add?: [{ text, note? }], change?: [{ id, text?, note?, state?, waitingFor?, remove? }] }。有一处不对整次不做，400 说清哪几处。
+ * POST /api/todo: the owner adds or changes items on the panel (by is owner). The body is the same as the todo tool's
+ * arguments:
+ * { add?: [{ text, note? }], change?: [{ id, text?, note?, state?, waitingFor?, remove? }] }. If anything is wrong
+ * nothing is done at all, and the 400 says exactly what.
  */
 export function todoEdit(todo: TodoPanelAccess | undefined, body: Record<string, unknown>, now: number, reject: Reject): unknown {
   if (!todo) return reject(503, 'unavailable', N_('This brain has no todo list'))
@@ -480,7 +535,7 @@ export function todoEdit(todo: TodoPanelAccess | undefined, body: Record<string,
   }
 }
 
-/** DELETE /api/todo { id }：删一条。 */
+/** DELETE /api/todo { id }: deletes an item. */
 export function todoDelete(todo: TodoPanelAccess | undefined, body: Record<string, unknown>, now: number, reject: Reject): unknown {
   if (!todo) return reject(503, 'unavailable', N_('This brain has no todo list'))
   if (typeof body.id !== 'number' || !todo.list().some((i) => i.id === body.id)) return { removed: false }

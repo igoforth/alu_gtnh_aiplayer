@@ -1,13 +1,17 @@
-// 草稿的文字预览：一层一层（或一个竖切面一个竖切面）画成字符，带图例。给模型检查自己的设计用。
-// 大草稿不会一次全倒出来：按字符预算能放几片放几片，放不下的写明没显示哪些、怎么要。
+// Text preview of a draft: drawn as characters layer by layer (or vertical section by vertical section), with a
+// legend. For the model to check its own design.
+// A large draft isn't dumped all at once: as many slices as fit the character budget are shown, with a note on which
+// ones aren't and how to ask for them.
 
 import { kindKey, materialsOf } from './draft.ts'
 import type { Draft, DraftKind } from './draft.ts'
 
-/** 沿哪根轴切片：y 是水平的一层层（俯视），z、x 是竖着的切面（立面）。 */
+/**
+ * The axis to slice along: y gives horizontal layers (seen from above), z and x give vertical sections (elevations).
+ */
 export type Axis = 'x' | 'y' | 'z'
 
-/** 只看这个范围（两端都含）；没给的那一头就是到边。 */
+/** Look only at this range (both ends inclusive); an end that isn't given goes to the edge. */
 export interface Box {
   x1?: number
   x2?: number
@@ -20,24 +24,26 @@ export interface Box {
 export interface PreviewOptions {
   along: Axis
   box?: Box
-  /** 画出来的格子大约不超过这么多字符。 */
+  /** The cells drawn take roughly no more than this many characters. */
   budget: number
-  /** 给方块配显示名（物品表里有的话）。 */
+  /** Gives blocks their display names (when the item table has them). */
   nameOf?: (kind: DraftKind) => string | undefined
   /**
-   * 字符按这个次序发（方块的 kindKey，用得多的在前）。不给就按这张草稿里的用量。
-   * 服务器上的图纸只读了一块时给整张的材料表：分几次看不同的部分，同一个字符还是同一种方块。
+   * Characters are assigned in this order (kindKey of the blocks, most used first). Without it, by how much this
+   * draft uses.
+   * When only part of a blueprint on the server was read, pass the material list of the whole: a character then
+   * stands for the same block when looking at different parts one after another.
    */
   order?: readonly string[]
 }
 
-/** 一片最多画这么宽，再宽的行读起来对不齐。 */
+/** A slice is drawn at most this wide; wider rows are hard to read in alignment. */
 export const PREVIEW_MAX_COLUMNS = 128
 const SYMBOLS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789#%&*+=@$'
 const EMPTY = '.'
 const OTHER = '?'
 
-/** 请求的范围不对：消息给模型看。 */
+/** The requested range is wrong: the message is for the model. */
 export class PreviewError extends Error {
   constructor(message: string) {
     super(message)
@@ -55,8 +61,10 @@ function range(draft: Draft, box: Box, axis: Axis): [number, number] {
 }
 
 /**
- * 每种方块用哪个字符：按用量从多到少发，发完了的都用 “?”。
- * 整张草稿统一发一次，所以分几次看不同的层，同一个字符始终是同一种方块。
+ * Which character stands for each kind of block: assigned from most to least used, and "?" for all the rest once they
+ * run out.
+ * They are assigned once for the whole draft, so a character always stands for the same block when looking at
+ * different layers one after another.
  */
 export function symbolsOf(draft: Draft, given?: readonly string[]): string[] {
   const order = given ?? materialsOf(draft).map(kindKey)
@@ -82,7 +90,7 @@ const VIEWS: Record<Axis, { rows: Axis; columns: Axis; intro: (r: [number, numbe
   },
 }
 
-/** 草稿的图例加上切片。 */
+/** The draft's legend plus slices. */
 export function renderPreview(draft: Draft, opts: PreviewOptions): string {
   const box = opts.box ?? {}
   const view = VIEWS[opts.along]
@@ -91,12 +99,12 @@ export function renderPreview(draft: Draft, opts: PreviewOptions): string {
   const columns = range(draft, box, view.columns)
   const notes: string[] = []
 
-  // 一片放不下时先裁：太宽裁列，太多裁行
+  // When one slice doesn't fit, crop it first: columns if too wide, rows if too many
   const asked = { rows: [...rows] as [number, number], columns: [...columns] as [number, number] }
   if (columns[1] - columns[0] + 1 > PREVIEW_MAX_COLUMNS) columns[1] = columns[0] + PREVIEW_MAX_COLUMNS - 1
   const width = columns[1] - columns[0] + 1
   const fit = Math.max(1, Math.floor(opts.budget / (width + 1)))
-  // 竖切面的行是从上往下画的，裁的时候留上面的
+  // Rows of a vertical section are drawn from top to bottom, so cropping keeps the upper ones
   if (rows[1] - rows[0] + 1 > fit) {
     if (view.rows === 'y') rows[0] = rows[1] - fit + 1
     else rows[1] = rows[0] + fit - 1
@@ -131,7 +139,8 @@ export function renderPreview(draft: Draft, opts: PreviewOptions): string {
     return lines.join('\n')
   }
 
-  // 一样的相邻切片合在一起说（墙那几层通常一模一样）；按预算能放几组放几组
+  // Identical adjacent slices are described together (the layers of a wall are usually exactly alike); show as many
+  // groups as fit the budget
   const groups: { from: number; to: number; text: string }[] = []
   let spent = 0
   let next = slices[0]

@@ -93,9 +93,9 @@ async function main(): Promise<void> {
       const old = new Set(((await game.taskList(BOT)).recent ?? []).map((t) => t.id))
       seen.length = 0
       llm.enqueue({ toolCalls: [{ name: 'craft_item', input: { recipe: s.recipe, count: s.count } }] })
-      await brain.call('POST', '/command', { text: `测试 ${s.name}：craft_item recipe ${s.recipe} count ${s.count}` })
+      await brain.call('POST', '/command', { text: `Test ${s.name}: craft_item recipe ${s.recipe} count ${s.count}` })
       const task = await until('craft task ended', async () => (await game.taskList(BOT)).recent?.find((t) => t.type === 'craft' && !old.has(t.id)), 60_000)
-      await until('model received craft outcome', () => seen.some((x) => x.includes(task.id) && (x.includes('完成') || x.includes('失败'))), 15_000)
+      await until('model received craft outcome', () => seen.some((x) => x.includes(task.id) && (x.includes('finished') || x.includes('failed'))), 15_000)
       const after = await game.botStatus(BOT)
       const evidence = { scenario: s.name, task, before: before.inventory, after: after.inventory }
       say(JSON.stringify(evidence))

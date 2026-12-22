@@ -2,7 +2,7 @@
   "name": "aiplayer-brain",
   "version": "0.1.0",
   "private": true,
-  "description": "GTNH AI 玩家的大脑服务：听事件、调模型、通过 bridge 协议指挥游戏里的身体",
+  "description": "Brain service of the GTNH AI player: listens to events, calls the model and directs the body in the game over the bridge protocol",
   "type": "module",
   "packageManager": "pnpm@12.16.1",
   "engines": {

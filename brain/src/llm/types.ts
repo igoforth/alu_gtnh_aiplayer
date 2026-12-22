@@ -1,4 +1,4 @@
-// 模型调用层对外的统一类型。这一层不知道 Minecraft，也不知道 agent。
+// The common types of the model call layer. This layer knows nothing of Minecraft or of the agent.
 
 import type { QueryFn } from './claude-code.ts'
 import type { ProviderKind } from './registry.ts'
@@ -14,22 +14,25 @@ export interface ToolCallPart {
   name: string
   input: unknown
   /**
-   * 模型给出的参数不是合法 JSON 时由适配器填写。上层不应执行这次调用，
-   * 而是回一个 isError 的工具结果让模型重试。
+   * Filled in by the adapter when the arguments the model gave aren't valid JSON. The layer above should not run the
+   * call, but answer with an isError tool result so that the model tries again.
    */
   invalid?: { reason: string; raw: string }
 }
 
-/** 一张给模型看的图。 */
+/** An image for the model to look at. */
 export interface ImageAttachment {
-  /** 这是什么图（一句话，给模型看）。图不再附带以后，原处留下的占位文字里用它。 */
+  /**
+   * What the image is (one sentence, for the model). Used in the placeholder text left in place once the image is no
+   * longer attached.
+   */
   label: string
   mediaType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
-  /** 文件内容，base64。 */
+  /** The file's contents, base64. */
   data: string
 }
 
-/** user 消息里直接放的一张图。 */
+/** An image placed directly in a user message. */
 export interface ImagePart {
   type: 'image'
   image: ImageAttachment
@@ -41,15 +44,17 @@ export interface ToolResultPart {
   content: string
   isError?: boolean
   /**
-   * 工具结果带的图（简图、主人传的图片、截图……）。只有模型能看图时上层才会放。
-   * 图很贵：只在产生它的那一轮里附带，之后换成一句占位文字（见 messages.ts 的 withoutImages / keepLatestImages）。
+   * Images that come with a tool result (rough maps, images the owner uploaded, screenshots, …). The layer above only
+   * adds them when the model can see images.
+   * Images are expensive: they are attached only in the turn that produced them and replaced by a placeholder
+   * sentence afterwards (see withoutImages / keepLatestImages in messages.ts).
    */
   images?: ImageAttachment[]
 }
 
 /**
- * 某一家特有、必须原样回传的内容（例如 Anthropic 的 thinking 块）。
- * 只回放给产生它的同一种适配器（provider 等于适配器的 kind），其他适配器丢弃。
+ * Content specific to one provider that must be sent back unchanged (for example Anthropic's thinking blocks).
+ * Replayed only to the kind of adapter that produced it (provider equals the adapter's kind); other adapters drop it.
  */
 export interface OpaquePart {
   type: 'opaque'
@@ -76,18 +81,30 @@ export interface GenerateRequest {
   messages: Message[]
   tools: ToolSpec[]
   maxOutputTokens?: number
-  /** 这次调用的输出至少要给这么多 token：模型配置的上限比它小（或者没配）时用它，配置得更大的照配置。 */
+  /**
+   * The output of this call must be allowed at least this many tokens: used when the model's configured limit is
+   * smaller (or absent); a larger configured limit is kept.
+   */
   minOutputTokens?: number
-  /** 这次调用至少等这么久（毫秒）：模型配置的超时比它短（或者没配）时用它，配置得更长的照配置。写很长的东西的调用用。 */
+  /**
+   * This call must wait at least this long (ms): used when the model's configured timeout is shorter (or absent); a
+   * longer configured timeout is kept. For calls that write something very long.
+   */
   minTimeoutMs?: number
-  /** 这次调用超时了不重试：同样的输入、同样的超时，再试结果一样。别的可重试的错照常重试。 */
+  /**
+   * Don't retry this call when it times out: with the same input and the same timeout the outcome would be the same.
+   * Other retryable errors are retried as usual.
+   */
   noRetryOnTimeout?: boolean
   temperature?: number
   signal?: AbortSignal
 }
 
 export interface Usage {
-  /** 输入 token 总数，已包含缓存读写的部分（各家口径在适配器里统一成这个含义）。 */
+  /**
+   * Total input tokens, including cache reads and writes (the adapters convert each provider's figure to this
+   * meaning).
+   */
   inputTokens: number
   outputTokens: number
   cacheReadTokens?: number
@@ -119,7 +136,7 @@ export interface ProviderConfig {
   id: string
   label: string
   kind: ProviderKind
-  /** openai-chat 例: https://api.openai.com/v1   anthropic-messages 例: https://api.anthropic.com */
+  /** openai-chat example: https://api.openai.com/v1   anthropic-messages example: https://api.anthropic.com */
   baseUrl: string
   apiKey: string
   model: string
@@ -127,15 +144,18 @@ export interface ProviderConfig {
   temperature?: number
   timeoutMs?: number
   extraHeaders?: Record<string, string>
-  /** 浅合并进请求体，用来传各家特有参数 */
+  /** Shallow-merged into the request body, for provider-specific parameters */
   extraBody?: Record<string, unknown>
-  /** 适配器自己的开关，见各适配器文件 */
+  /** The adapter's own options, see each adapter's file */
   options?: Record<string, unknown>
-  /** 这个模型能看图。不是适配器的事（适配器见到图就发），是上层决定要不要把图放进消息。 */
+  /**
+   * This model can see images. Not the adapter's concern (an adapter sends any image it gets); the layer above
+   * decides by it whether to put images into messages.
+   */
   vision?: boolean
 }
 
-/** 每次成功调用后交给上层记账的记录。 */
+/** The record handed to the layer above for accounting after every successful call. */
 export interface UsageRecord {
   providerId: string
   kind: string
@@ -144,7 +164,7 @@ export interface UsageRecord {
   durationMs: number
 }
 
-/** 面板用来渲染“适配器开关”的说明。 */
+/** Description from which the panel renders "adapter options". */
 export interface AdapterOptionInfo {
   key: string
   description: string
@@ -152,28 +172,29 @@ export interface AdapterOptionInfo {
   values?: string[]
   default: string | boolean
   /**
-   * 这个开关跟着谁走：provider 是这一家接口的事（比如 key 放在哪个请求头），同一家下面的模型都一样；
-   * model 是这个模型的事（比如输出上限用哪个字段名）。不写就是 model。
+   * What this option belongs to: provider is a matter of the API (for example which header the key goes in) and the
+   * same for all models under it; model is a matter of the model (for example which field name the output limit
+   * uses). model when absent.
    */
   scope?: 'provider' | 'model'
 }
 
-/** 从接口拉到的一个可用模型。 */
+/** An available model fetched from the API. */
 export interface RemoteModel {
-  /** 模型名：发请求时填的就是它。 */
+  /** The model's name: exactly what goes into requests. */
   id: string
-  /** 接口给的显示名，可能没有。 */
+  /** The display name given by the API; may be absent. */
   label?: string
 }
 
 export interface AdapterDeps {
-  /** 可替换的 fetch，默认用内置的。 */
+  /** A replaceable fetch; the built-in one by default. */
   fetch?: typeof fetch
   /** Replaces the Agent SDK's query() for the claude-code adapter (tests). */
   claudeQuery?: QueryFn
 }
 
-/** 一家接口的适配器。新增一家 = 写一个这样的对象并在 registry.ts 登记。 */
+/** The adapter for one API. Adding one = writing an object like this and registering it in registry.ts. */
 export interface Adapter {
   label: string
   baseUrlExample: string
@@ -187,6 +208,9 @@ export interface Adapter {
   ignoresExtraBody?: boolean
   options: AdapterOptionInfo[]
   create(config: ProviderConfig, deps: AdapterDeps): LlmClient
-  /** 问这一家接口有哪些模型。不是每家都有这个接口，没有的不写；拉不到时抛 LlmError。config.model 用不上。 */
+  /**
+   * Asks this API which models it has. Not every provider has such an endpoint; those without leave this out. Throws
+   * an LlmError when the list can't be fetched. config.model isn't used.
+   */
   listModels?(config: ProviderConfig, deps: AdapterDeps & { signal?: AbortSignal }): Promise<RemoteModel[]>
 }

@@ -1,8 +1,9 @@
-// 组装并启动大脑服务。
-//   node src/main.ts
-// 环境变量：AIPLAYER_DATA_DIR、AIPLAYER_PANEL_HOST、AIPLAYER_PANEL_PORT、
-//          AIPLAYER_BRIDGE_HOST、AIPLAYER_BRIDGE_PORT、AIPLAYER_BRIDGE_TOKEN、AIPLAYER_BRIDGE_TOKEN_FILE、AIPLAYER_PACKDATA
 // i18n-domain: agent (its text goes to the activity log, which the model reads back)
+// Assembles and starts the brain service.
+//   node src/main.ts
+// Environment variables: AIPLAYER_DATA_DIR, AIPLAYER_PANEL_HOST, AIPLAYER_PANEL_PORT,
+//          AIPLAYER_BRIDGE_HOST, AIPLAYER_BRIDGE_PORT, AIPLAYER_BRIDGE_TOKEN, AIPLAYER_BRIDGE_TOKEN_FILE,
+//          AIPLAYER_PACKDATA
 
 import { useBotLanguage } from './i18n/index.ts'
 import { _ } from './i18n/agent.ts'
@@ -54,7 +55,7 @@ import type { LineName } from './tools/index.ts'
 import { errorText, isRecord, stringsOf } from './util.ts'
 
 const VERSION = '0.1.0'
-/** 隔多久看一次该不该自动下线。 */
+/** How often to check whether it is time to go offline automatically. */
 const PRESENCE_TICK_MS = 1000
 const BRAIN_ROOT = path.resolve(import.meta.dirname, '..')
 
@@ -62,7 +63,10 @@ function info(message: string): void {
   console.log(`${new Date().toISOString()} ${message}`)
 }
 
-/** 一条线的设置：名字、主人这些两条线一样；每轮步数上限和历史压缩阈值各是各的。 */
+/**
+ * One line's settings: things like the name and owners are the same for both lines, while the step limit per turn and
+ * the compaction threshold are separate.
+ */
 function toAgentSettings(c: BrainConfig, line: LineName): AgentSettings {
   return {
     botName: c.bot.name,
@@ -99,7 +103,7 @@ function parseAgentState(raw: unknown): PersistedAgentState {
     tracked: stringsOf(raw.tracked),
     endedSeen: stringsOf(raw.endedSeen),
     queue,
-    // 对话线：从什么时候起写的字不再说进游戏，这件事告诉过它没有
+    // Talk line: since when written text is no longer spoken in the game, and whether it has been told
     ...(typeof raw.textNotSaidSince === 'number' ? { textNotSaidSince: raw.textNotSaidSince } : {}),
     ...(typeof raw.textNotSaidTold === 'boolean' ? { textNotSaidTold: raw.textNotSaidTold } : {}),
   }
@@ -134,7 +138,8 @@ function shareKnowledge(from: string, to: string): void {
 }
 
 async function main(): Promise<void> {
-  // 相对路径相对 brain/ 目录（和口令文件路径的规矩一样），不看当前目录在哪
+  // Relative paths are relative to brain/ (the same rule as for the token file's path), regardless of the current
+  // directory
   const dataDir = path.resolve(BRAIN_ROOT, process.env.AIPLAYER_DATA_DIR ?? 'data')
   ensureDir(dataDir)
 
@@ -152,16 +157,18 @@ async function main(): Promise<void> {
     if (squad.role === 'leader') shareKnowledge(dataDir, sharedDir)
     info(`[squad] ${squad.self()} is a ${squad.role} of the squad in ${sharedDir}`)
   }
-  // 它写的程序（例程、run_program）每次运行的全量记录：logs/runs/
+  // The full record of every run of the programs it writes (routines, run_program): logs/runs/
   const runLogs = new RunLogStore(dataDir)
   const memory = new MemoryStore(dataDir, () => config.get().bot.limits.memoryMaxChars)
-  // 手册：默认的随代码发布（brain/manuals），主人写的和改过的在数据目录里；同名时主人的盖住默认的
+  // Manuals: the defaults ship with the code (brain/manuals), those the owner wrote or changed are in the data
+  // directory; with the same name, the owner's overrides the default
   const manuals = new ManualStore(path.join(BRAIN_ROOT, 'manuals'), path.join(sharedDir, 'manuals'))
-  // 两条线各有一份历史和状态（docs/TALK_WORK.md）。干活线沿用原来的文件名（history.json、agent-state.json）：
-  // 只有一条线时留下的历史里大多是干活的记录，原样归它，不用搬；对话线从空的开始（talk-history.json、talk-state.json）。
-  // 轮的编号两条线共用一个计数器，日志里不重号。
+  // Each line has its own history and state (docs/TALK_WORK.md). The work line keeps the original file names
+  // (history.json, agent-state.json): the history from when there was a single line is mostly records of work, so it
+  // stays with it and needn't be moved; the talk line starts empty (talk-history.json, talk-state.json).
+  // Both lines share one counter for turn numbers, so none repeats in the log.
   const talkStateFile = path.join(dataDir, 'talk-state.json')
-  // 头一回带着老数据启动：有干活的历史，却还没有对话线的任何文件
+  // The first start with old data: there is a work history but no file of the talk line yet
   const migrated = fs.existsSync(path.join(dataDir, 'history.json')) && !fs.existsSync(talkStateFile) && !fs.existsSync(path.join(dataDir, 'talk-history.json'))
   const turnIds = new TurnIds()
   const history = new HistoryStore(dataDir, { ids: turnIds })
@@ -169,13 +176,16 @@ async function main(): Promise<void> {
   const chatLog = new ChatLog(dataDir)
   const usage = new UsageStore(dataDir)
   const watcherStore = new WatcherStore(dataDir)
-  // 基地的做法：主人教的、它自己定过的，怎么做东西的记录
+  // Base methods: records of how things are made, taught by the owner or decided by the bot itself
   const methods = new MethodStore(sharedDir)
-  // 工作清单：一串交代下来的事还剩哪些没做（两条线和主人共用一份）
+  // The to-do list: what is still open of a series of things it was told to do (one list shared by both lines and the
+  // owner)
   const todo = new TodoStore(dataDir)
-  // 对话线派出去的子思维：在想的（helpers-state.json）和想完了的整个过程（helpers/）
+  // Helpers the talk line sent off: those still thinking (helpers-state.json) and the whole course of the finished
+  // ones (helpers/)
   const helperStore = new HelperStore(dataDir)
-  // 意见簿：存之前把这台大脑上真正的密钥从附带的现场里抹掉（正常不会出现在里面，这是兜底）
+  // Feedback book: before saving, removes this brain's real secrets from the attached context (they normally don't
+  // appear in it; this is a safety net)
   const feedback = new FeedbackStore(dataDir, {
     secrets: () => {
       const c = config.get()
@@ -184,7 +194,7 @@ async function main(): Promise<void> {
       try {
         bridgeToken ||= readBridgeToken(bridgeSettings, BRAIN_ROOT) ?? ''
       } catch {
-        /* 口令文件读不到：那就没有可抹的 */
+        /* The token file can't be read: then there is nothing to remove */
       }
       return [c.panel.password, c.panel.sessionSecret, bridgeToken, ...c.providers.flatMap((p) => [p.apiKey, ...Object.values(p.extraHeaders ?? {})])]
     },
@@ -193,7 +203,8 @@ async function main(): Promise<void> {
   const agentStateFile = new JsonFile<PersistedAgentState>(path.join(dataDir, 'agent-state.json'), parseAgentState)
   const talkState = new JsonFile<PersistedAgentState>(talkStateFile, parseAgentState)
   const linkStateFile = new JsonFile<LinkState>(path.join(dataDir, 'lines-state.json'), parseLinkState)
-  // 对话线的状态文件头一次启动就写下：以后凭它知道“已经是两条线了”，不会把后来才出现的 history.json 当成老数据
+  // Write the talk line's state file at the very first start: from then on it shows that there are already two lines,
+  // so a history.json that appears later isn't taken for old data
   if (!fs.existsSync(talkStateFile)) talkState.set(talkState.get())
   if (migrated) {
     log.add({
@@ -203,14 +214,18 @@ async function main(): Promise<void> {
   }
   for (const note of config.upgradeNotes) log.add({ kind: 'info', text: note })
 
-  // ── 本地资料（任务书、物品表）：启动时读一次；没有的部分，相关工具改问服务器 ──
+  // ── Local packdata (quest book, item table): read once at startup; for parts that are missing, the tools involved
+  // ask the server ──
   const packdata = loadPackData(path.resolve(BRAIN_ROOT, config.packdataDir()), (message) => info(`[packdata] ${message}`))
-  // 物品图标的图集（面板的物品栏用）：SQLite 模式已随 packdata 打开；否则启动时核对一次它和物品表是不是同一次导出的
+  // The atlas of item icons (for the panel's inventory): in SQLite mode it was opened along with the packdata;
+  // otherwise check once at startup whether it comes from the same export as the item table
   const ownedIcons = packdata.icons === undefined ? loadItemIcons(packdata.dir, (message) => info(`[packdata] ${message}`)) : undefined
   const itemIcons = packdata.icons ?? ownedIcons
-  // ── 自己出设计：跑程序的沙箱、图纸草稿（drafts/）、主人传的图片（images/）──
-  // 服务器回来的东西（背包、箱子、任务结果、事件）给模型看时，名字都用本地物品表里的中文名
-  // 物品和流体都用游戏里的中文名（身体给的是英文）
+  // When things from the server (inventory, chests, task results, events) are shown to the model, their names are the
+  // local ones from the item table
+  // Both items and fluids use the names in the local packdata (the body gives English)
+  // ── Making its own designs: the program sandbox, blueprint drafts (drafts/), images the owner uploaded (images/)
+  // ──
   useLocalNames(packdata.items, packdata.fluids)
   const design = new DesignWorkspace({ dataDir, packdata })
   const planner = new PlannerWorkspace({ directory: path.join(dataDir, 'production-plans'), packdata, engine: new PlannerEngine() })
@@ -229,7 +244,8 @@ async function main(): Promise<void> {
     resume: {
       load: () => resumeFile.get(),
       save: (state) => {
-        // 续传位置落盘必须是 lastSeq 之后的事件都已经交给 agent；这里是同步分发，所以成立
+        // The resume position may only be saved once every event up to lastSeq has been handed to the agent; dispatch
+        // is synchronous here, so that holds
         if (state !== undefined) resumeFile.set(state)
       },
     },
@@ -237,7 +253,8 @@ async function main(): Promise<void> {
   })
   const bridge = new BridgeApi(bridgeClient)
 
-  // ── 模型：两条线各用各的。哪条线选的服务商或模型变了就重建它的客户端，agent 那边不用知道 ──
+  // ── Models: each line uses its own. When the provider or model chosen for a line changes, its client is rebuilt,
+  // and the agent needn't know ──
   const llms: Record<LineName, { client: LlmClient | undefined; fingerprint: string }> = { talk: { client: undefined, fingerprint: '' }, work: { client: undefined, fingerprint: '' } }
   const refreshLlm = (line: LineName): boolean => {
     const provider = config.lineProvider(line)
@@ -245,7 +262,7 @@ async function main(): Promise<void> {
     if (fingerprint === llms[line].fingerprint) return false
     llms[line].fingerprint = fingerprint
     try {
-      // 用量记在同一本账上：每日 token 上限是两条线合计的
+      // Usage goes on the same account: the daily token limit covers both lines together
       llms[line].client = provider ? createClient(provider, { onUsage: (record) => usage.add(record.usage) }) : undefined
     } catch (e) {
       llms[line].client = undefined
@@ -255,7 +272,8 @@ async function main(): Promise<void> {
   }
   refreshLlm('talk')
   refreshLlm('work')
-  // 子思维的模型：主人给它单独选了才有自己的客户端，没选时是 undefined，Lines 里退回对话线的。用量记在同一本账上
+  // The helpers' model: they have a client of their own only when the owner chose a model for them; otherwise it is
+  // undefined and Lines falls back to the talk line's. Usage goes on the same account
   const helperLlm: { client: LlmClient | undefined; fingerprint: string } = { client: undefined, fingerprint: '' }
   const refreshHelperLlm = (): void => {
     const provider = config.helperProvider()
@@ -279,7 +297,7 @@ async function main(): Promise<void> {
     canSee: () => config.lineSelection(line)?.model.vision === true,
   })
 
-  // ── agent：对话线和干活线 ──
+  // ── agent: talk line and work line ──
   let agent: Lines
   let presence: Presence | undefined
   const watchers = new WatcherScheduler({
@@ -333,7 +351,8 @@ async function main(): Promise<void> {
     },
     helperSteps: () => config.get().bot.limits.helperMaxSteps,
     helperStore,
-    // 身体是自动下线的：有真人进服时 presence 会把它叫上来，对话线等它上线了再被叫醒
+    // The body is offline automatically: when a real person joins, presence calls it up, and the talk line is woken
+    // once it is online
     awayIdle: () => config.get().bot.awayIdle,
     pictures,
     bridge,
@@ -384,7 +403,8 @@ async function main(): Promise<void> {
     migrated,
   })
 
-  // 自动上下线（默认关）：没有真人、没有事，过一阵自己下线；有真人进服、面板上发指令、提醒到点再上来
+  // Automatic login and logout (off by default): with no real person and nothing to do it goes offline by itself
+  // after a while; it comes back when a real person joins, a command is sent from the panel, or a reminder comes due
   presence = new Presence({
     settings: () => {
       const { bot } = config.get()
@@ -402,7 +422,10 @@ async function main(): Promise<void> {
   const presenceTimer = setInterval(() => void presence?.tick(), PRESENCE_TICK_MS)
   presenceTimer.unref()
 
-  /** 面板上按过“上线”的 bot，连上游戏后要确保它在。它是自动下线的就不叫：等真人进服、指令或提醒。 */
+  /**
+   * For a bot that was brought online from the panel, make sure it is there after connecting to the game. When it is
+   * offline automatically it isn't called: it waits for a real person to join, a command or a reminder.
+   */
   const ensureBotOnline = async (): Promise<void> => {
     const { name } = config.get().bot
     if (!config.get().bot.wantOnline || config.get().bot.awayIdle) return
@@ -410,7 +433,8 @@ async function main(): Promise<void> {
       const list = await bridge.botList()
       const online = (list.bots ?? []).some((b) => b.name.toLowerCase() === name.toLowerCase() && b.online)
       if (online) return
-      // 握手后补发的事件里可能有“它被踢了”，那会把选择改成下线：以查完之后的为准
+      // The events replayed after the handshake may include "it was kicked", which changes the choice to offline: go
+      // by what holds after the check
       if (!config.get().bot.wantOnline) return
       await bridge.botSpawn(spawnParams(config.get().bot))
       log.add({ kind: 'info', text: _('{{name}} was not online after connecting to the game, so it was brought online.', { name }) })
@@ -419,8 +443,10 @@ async function main(): Promise<void> {
     }
   }
 
-  // bot 下线的三种情况：面板上点了“下线”（那时已经把选择记成下线）、服务器在关（重启后它会自己回来，选择不变）、
-  // 被踢或被别的客户端弄下线。最后一种要把选择改成“下线”：否则大脑下次重连时会把它再叫出来，和踢它的人对着干。
+  // There are three ways the bot goes offline: "take offline" was clicked on the panel (the choice was already
+  // recorded as offline then), the server is shutting down (it comes back by itself after the restart, and the choice
+  // doesn't change), or it was kicked or logged out by another client. In the last case the choice has to change to
+  // offline: otherwise the brain would call it out again at the next reconnect, working against whoever kicked it.
   let serverStopping = false
   bridgeClient.onEvent((event) => {
     if (event.event === 'server.stopping') serverStopping = true
@@ -428,7 +454,8 @@ async function main(): Promise<void> {
       const { name, wantOnline, awayIdle } = config.get().bot
       const mine = typeof event.data.bot === 'string' && event.data.bot.toLowerCase() === name.toLowerCase()
       const reason = typeof event.data.reason === 'string' ? event.data.reason : ''
-      // 它自己自动下线的不算“被弄下线”；改名字、换皮肤时的下线马上又上来（rejoin），也不算
+      // Going offline automatically by itself doesn't count as "being taken offline"; nor does the logout during a
+      // rename or skin change, which is followed at once by a login (rejoin)
       if (mine && wantOnline && !awayIdle && !serverStopping && reason !== 'server stopping' && event.data.rejoin !== true) {
         config.update((c) => {
           c.bot.wantOnline = false
@@ -478,7 +505,7 @@ async function main(): Promise<void> {
     const talkChanged = refreshLlm('talk')
     if (refreshLlm('work') || talkChanged) agent.notifyConfigChanged()
     refreshHelperLlm()
-    // 面板上改了 bridge 的端口或口令：断开，按新的参数重连
+    // The bridge's port or token was changed on the panel: disconnect and reconnect with the new parameters
     const next = JSON.stringify(config.bridgeSettings())
     if (next !== bridgeFingerprint) {
       bridgeFingerprint = next
@@ -487,7 +514,7 @@ async function main(): Promise<void> {
     }
   })
 
-  // ── 面板 ──
+  // ── Panel ──
   const panel = new PanelServer({
     comeBack: (reason) => presence?.comeBack(reason) ?? Promise.resolve(),
     config,
@@ -515,7 +542,7 @@ async function main(): Promise<void> {
     reminders,
     watchers: { list: () => watchers.list(), remove: (id: string) => watchers.remove(id) },
     runs: runLogs,
-    // 测试连接也花 token，一样记账
+    // Testing the connection costs tokens too, so it goes on the account as well
     testConnection: (provider) => testConnection(provider, { onUsage: (record) => usage.add(record.usage) }),
     listModels: (provider) => listRemoteModels(provider),
     skinPictures: new SkinPictures({ dir: path.join(dataDir, 'skins') }),
@@ -543,7 +570,7 @@ async function main(): Promise<void> {
   watchers.start()
   agent.start()
 
-  // ── 退出 ──
+  // ── Shutdown ──
   let stopping = false
   const shutdown = (signal: string): void => {
     if (stopping) return

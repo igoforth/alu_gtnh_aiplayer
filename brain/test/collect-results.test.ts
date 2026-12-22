@@ -4,8 +4,8 @@ import { describeEvent } from '../src/agent/events.ts'
 import type { TaskInfo } from '../src/bridge/protocol.ts'
 import { formatTask } from '../src/tools/format.ts'
 
-describe('捡物结束后查剩余物品', () => {
-  it('后一次清理成功仍保留前次未收快照，并说明各自范围和观察时点', () => {
+describe('looking up what is left after picking up ends', () => {
+  it("A later successful cleanup still keeps the earlier snapshot of what wasn't collected, each stating its own range and when it was observed", () => {
     const firstRemaining = Array.from({ length: 15 }, (_, i) => ({
       entityId: 1200 + i, id: 'minecraft:clay_ball', meta: 0, count: 4,
       x: 20.5 + i, y: 69.125, z: 5.5, capacity: 64, reason: `unreachable: earlier drop ${i}; no route`,
@@ -31,7 +31,7 @@ describe('捡物结束后查剩余物品', () => {
     }
   })
 
-  it('施工结束通知保留清理区域最后一堆掉落的容量、位置和上方方块', () => {
+  it('The notice at the end of building keeps the capacity, position and the block above of the last pile of drops in the cleanup area', () => {
     const remainingDrops = Array.from({ length: 15 }, (_, i) => ({
       entityId: 900 + i, id: 'minecraft:cobblestone', meta: 0, count: 1,
       x: 10 + i, y: 69.125, z: 5.5, capacity: 2304,
@@ -56,7 +56,7 @@ describe('捡物结束后查剩余物品', () => {
 
   for (const state of ['done', 'failed'] as const) {
     for (const terrain of [false, true]) {
-      it(`${state}${terrain ? '且改过地形' : ''}：任务状态和结束通知都列全最后一堆的位置、数量和完整原因`, () => {
+      it(`${state}${terrain ? ' with the terrain changed' : ''}: the task state and the notice at the end both list the position, count and full reason of the last pile`, () => {
         // Body data only; no fake implementation of navigation or collection. The list exceeds both old JSON caps.
         const remaining = [
           ...Array.from({ length: 14 }, (_, i) => ({

@@ -1,8 +1,9 @@
-// PNG 编码：把一块 RGB 画布写成 PNG 文件。只用内置的 zlib（压缩和 CRC 都是它的）。解码在 design/png.ts。
+// PNG encoding: writes an RGB canvas as a PNG file, using only the built-in zlib (for both compression and CRC).
+// Decoding is in design/png.ts.
 
 import zlib from 'node:zlib'
 
-/** 每个 PNG 文件开头的那 8 个字节（解码那边也认它）。 */
+/** The 8 bytes at the start of every PNG file (the decoding side recognizes them too). */
 export const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
 function chunk(type: string, body: Buffer): Buffer {
@@ -15,8 +16,8 @@ function chunk(type: string, body: Buffer): Buffer {
 }
 
 /**
- * 8 位真彩色（不带透明度）的 PNG。rgb 是一行接一行、每个像素 3 个字节。
- * 每一行都用“不过滤”：简图是大片的纯色，直接压就已经很小了。
+ * An 8-bit true color PNG (without alpha). rgb is row by row, 3 bytes per pixel.
+ * Every row uses "no filter": rough pictures are large areas of solid color and already compress very well.
  */
 export function encodePng(image: { width: number; height: number; data: Uint8Array }): Buffer {
   const { width, height, data } = image
@@ -28,7 +29,7 @@ export function encodePng(image: { width: number; height: number; data: Uint8Arr
   const header = Buffer.alloc(13)
   header.writeUInt32BE(width, 0)
   header.writeUInt32BE(height, 4)
-  header[8] = 8 // 位深
-  header[9] = 2 // 颜色类型：RGB
+  header[8] = 8 // bit depth
+  header[9] = 2 // color type: RGB
   return Buffer.concat([PNG_SIGNATURE, chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(raw, { level: 6 })), chunk('IEND', Buffer.alloc(0))])
 }

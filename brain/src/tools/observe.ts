@@ -31,16 +31,19 @@ import type { At } from './where.ts'
 import { errorText } from '../util.ts'
 import { gtFluidUnitNote } from './unit-notes.ts'
 
-// 协议里各方法的上限
+// Limits of the methods in the protocol
 export const SCAN_MAX_SIDE = 64
 export const FIND_MAX_RADIUS = 48
-/** 身体一次看容器每个方向最多看这么远；list_containers、list_stock 给得更大时（一个基地，BASE_RADIUS）切成这么大的几块各看一次。 */
+/**
+ * How far the body sees containers at a time in each direction; when list_containers or list_stock is given more (a
+ * base, BASE_RADIUS), it is cut into pieces this large that are each looked at once.
+ */
 export const CONTAINERS_MAX_RADIUS = 32
 export const ENTITIES_MAX_RADIUS = 64
-/** look_around 里每个容器列几种东西（只是概要）。 */
+/** How many kinds of things look_around lists per container (just a summary). */
 const LOOK_KINDS = 3
 
-/** bot 脚下的方块坐标。不在线时以 ToolFailure 结束。 */
+/** Coordinates of the block at the bot's feet. Ends with a ToolFailure when it isn't online. */
 export async function botBlock(ctx: ToolContext): Promise<BlockPos & { dim?: number }> {
   const status = await ctx.bridge.botStatus(ctx.botName)
   if (!status.online) throw new ToolFailure(`${ctx.botName} is offline; it must be brought online first`)
@@ -51,7 +54,7 @@ export async function botBlock(ctx: ToolContext): Promise<BlockPos & { dim?: num
   return out
 }
 
-/** world.block / bot.probe 共用的一行描述。 */
+/** The one-line description shared by world.block and bot.probe. */
 function describeBlock(pos: BlockPos, b: BlockInfo): string {
   if (b.loaded === false || typeof b.id !== 'string') {
     return `${formatPos(pos)}: unknown: that chunk is not loaded (nobody is near it), so it can only be read from nearer.`
@@ -62,7 +65,7 @@ function describeBlock(pos: BlockPos, b: BlockInfo): string {
   if (name) s += ` "${name}"`
   if (flags.length > 0) s += ` [${flags.join(', ')}]`
   if (typeof b.hardness === 'number') s += ` hardness ${b.hardness}${b.hardness < 0 ? ' (unbreakable)' : ''}`
-  // 它的流体罐里现在有什么、各个面上的覆盖板（能装东西的写出装着什么）
+  // What its fluid tanks hold now and the covers on its sides (those that hold things say what is in them)
   const tanks = tanksText(b.tanks)
   if (tanks) s += `\n${tanks}`
   for (const cover of b.covers ?? []) s += `\n${coverText(cover, 40)}`
@@ -78,7 +81,7 @@ export const getStatus: Tool = {
   inputSchema: obj({}),
   async run(ctx) {
     const status = await ctx.bridge.botStatus(ctx.botName)
-    // data：给程序用的原样状态（位置、背包每一格……）
+    // data: the unchanged state for programs (position, every inventory slot, …)
     return { content: formatStatus(status), data: status }
   },
 }
@@ -91,7 +94,7 @@ export const lookAround: Tool = {
   async run(ctx, input: { radius?: number; at?: At }) {
     const radius = input.radius ?? 16
     const me = await botBlock(ctx)
-    // 给了 at：看的是那个地方（和它自己在同一个维度），不是它身边
+    // With at: that place is what is looked at (in the same dimension as the bot), not its own surroundings
     const mid = input.at ?? me
     const center = input.at ? { ...input.at, ...(me.dim !== undefined ? { dim: me.dim } : {}) } : { bot: ctx.botName }
     const terrainR = Math.min(radius, 16)
@@ -116,7 +119,7 @@ export const lookAround: Tool = {
       if (list.length === 0) {
         lines.push(`Containers: none${input.at ? '' : ' near you (to look around another place, give "at")'}`)
       } else {
-        // 这里每个容器只列主要的几种：有没列的就写明怎么看全
+        // Only the main kinds are listed per container here: when some aren't, say how to see everything
         const shown = list.slice(0, 12)
         const cut = shown.some((c) => mergeItems(c.items ?? []).length > LOOK_KINDS || (c.moreKinds ?? 0) > 0)
         lines.push(`Containers (${total})${cut ? `, the ${LOOK_KINDS} main kinds of each (everything in one: list_containers with "at" it and radius 0)` : ''}:`)
@@ -145,7 +148,7 @@ export const scanArea: Tool = {
     const width = Math.abs(input.x2 - input.x1) + 1
     const depth = Math.abs(input.z2 - input.z1) + 1
     if (width > SCAN_MAX_SIDE || depth > SCAN_MAX_SIDE) {
-      // 照实说要分几块，每块的两个角写出来
+      // Say truthfully how many pieces it takes, with the two corners of each written out
       const whole = { x1: input.x1, z1: input.z1, x2: input.x2, z2: input.z2, y1: 0, y2: 0 }
       const parts = { length: pieceCount(whole, SCAN_MAX_SIDE), shown: boxPieces(whole, SCAN_MAX_SIDE, 16) }
       return fail(`The area is ${width}×${depth}; one scan covers at most ${SCAN_MAX_SIDE}×${SCAN_MAX_SIDE}, so this area is ${parts.length} scans: ${parts.shown.map((p) => `(${p.x1}, ${p.z1})–(${p.x2}, ${p.z2})`).join('; ')}${parts.length > 16 ? `; … ${parts.length - 16} more in the same pattern` : ''}.`)
@@ -156,10 +159,13 @@ export const scanArea: Tool = {
   },
 }
 
-/** 一个值写成一行紧凑的 JSON（键一个不丢）。 */
+/** A value as one compact line of JSON (without losing a key). */
 const oneLine = (v: unknown): string => JSON.stringify(v) ?? 'null'
 
-/** 存档数据的顶层一项一行（列表是一个元素一行）：比一整行 JSON 好找，又不比它长多少。 */
+/**
+ * The top level of the saved data, one line per item (for lists, one line per element): easier to search than one
+ * whole line of JSON and hardly longer.
+ */
 function savedLines(saved: unknown): string[] {
   if (Array.isArray(saved)) return saved.map((v, n) => `  [${n}]: ${oneLine(v)}`)
   if (saved !== null && typeof saved === 'object') return Object.entries(saved).map(([k, v]) => `  ${k}: ${oneLine(v)}`)
@@ -169,8 +175,10 @@ function savedLines(saved: unknown): string[] {
 const GLOSSARY_MAX = 24
 
 /**
- * 方块自己的话和存档数据里出现的内部名字，本地资料里查得到中文名的，列一个小对照表（原文不动）：
- * 流体的注册名（gas_gas、molten.steel，或者写成 fluid.gas_gas）、流体的英文名、物品（item + meta）。
+ * For internal names that appear in what the block says and in its saved data, and whose display names the local
+ * packdata has, a small glossary (the original text isn't touched):
+ * registry names of fluids (gas_gas, molten.steel, or written as fluid.gas_gas), English names of fluids, items (item
+ * + meta).
  */
 function glossary(ctx: ToolContext, block: BlockInfo): string[] {
   const fluids = ctx.packdata?.fluids
@@ -186,7 +194,7 @@ function glossary(ctx: ToolContext, block: BlockInfo): string[] {
     else if (Array.isArray(v)) for (const x of v) walk(x, depth + 1)
     else if (v !== null && typeof v === 'object') {
       const o = v as { item?: unknown; meta?: unknown; name?: unknown }
-      // 物品：存档里换好的 {item, meta, count, name}
+      // Items: {item, meta, count, name}, already converted in the saved data
       if (typeof o.item === 'string' && o.item.includes(':')) {
         const key = itemKey({ id: o.item, meta: typeof o.meta === 'number' ? o.meta : 0 })
         const info = ctx.packdata?.items?.get(o.item, typeof o.meta === 'number' ? o.meta : 0)
@@ -198,7 +206,7 @@ function glossary(ctx: ToolContext, block: BlockInfo): string[] {
   }
   for (const line of block.says ?? []) {
     for (const word of line.split(/[\s,;:()]+/)) asFluid(word)
-    // 整行就是一种流体的英文名（"Chlorine"）
+    // The whole line is the English name of a fluid ("Chlorine")
     const named = fluids?.search(line).exact ?? []
     if (named.length === 1 && gameName(named[0]!) !== line && !out.has(line) && out.size < GLOSSARY_MAX) out.set(line, gameName(named[0]!))
   }
@@ -206,7 +214,10 @@ function glossary(ctx: ToolContext, block: BlockInfo): string[] {
   return [...out.entries()].map(([key, name]) => `${key} = ${name}`)
 }
 
-/** 这个方块自己知道的全部（world.block 的 detail）：它对扫描器说的话、存档里的全部数据。不超过 room 个字符。 */
+/**
+ * Everything the block knows about itself (world.block's detail): what it says to a scanner, and all of its saved
+ * data. At most room characters.
+ */
 function describeDetail(ctx: ToolContext, block: BlockInfo, room: number): string[] {
   const lines: string[] = []
   if (typeof block.detail === 'string') return [`It keeps no data of its own (${block.detail}).`]
@@ -227,7 +238,8 @@ function describeDetail(ctx: ToolContext, block: BlockInfo, room: number): strin
   const total = used(body)
   const budget = room - used(lines) - used(cutNote) - used(tail)
   if (total <= budget) return [...lines, ...body, ...cutNote, ...tail]
-  // 放不下：能放几项放几项，写明一共多长、每一项多长（照着大小挑一项用 path 往里看）
+  // It doesn't fit: as many items as fit, stating the total length and the length of each (to choose one by size and
+  // look inside it with path)
   const under = block.path !== undefined && !block.pathNotFound ? block.path : ''
   const sizes = body
     .map((line) => {
@@ -240,7 +252,7 @@ function describeDetail(ctx: ToolContext, block: BlockInfo, room: number): strin
   const shown: string[] = []
   for (const line of body) {
     if (line.length + 1 > left) {
-      // 一项就放不下的，给个开头（至少看得出它是什么）
+      // For an item that doesn't fit by itself, give its beginning (at least it shows what it is)
       if (left > 200) shown.push(`${line.slice(0, left - 60)}… (cut: ${line.length} characters)`)
       break
     }
@@ -269,22 +281,24 @@ export const inspectBlock: Tool = {
     const path = input.path?.trim()
     const deep = input.detail === true || (path !== undefined && path.length > 0)
     const block = await ctx.bridge.worldBlock(deep ? { ...at, detail: true, ...(path ? { path } : {}) } : at)
-    // 游戏内指南里有讲这种方块的页：带一行页名和怎么读
+    // The in-game guide has a page on this kind of block: add a line with the page's name and how to read it
     const item = itemOfBlock(ctx.packdata?.items, block)
     const page = item ? guideNote(ctx.packdata?.guide, item.id, item.meta) : undefined
-    // 基地的做法里给这台机器记了用途的：带上那一条
+    // The base methods record what this machine is dedicated to: include that entry
     const method = methodNoteForMachine(ctx.methods, at)
     const head = `${describeBlock(at, block)}${page !== undefined ? `\nI${page.slice(1)}` : ''}${method !== undefined ? `\nI${method.slice(1)}` : ''}`
-    // data：身体的原样回答（tanks、covers 在里面；要了 detail 时还有 says 和 saved，一个键不少）
+    // data: the body's unchanged answer (tanks and covers are in it; when detail was asked for, also says and saved,
+    // without losing a key)
     const data = { ...at, ...block }
     if (!deep || block.loaded === false || typeof block.id !== 'string') return { content: head, data }
-    // 存档数据可以上万字符：自己按“单个工具结果上限”收，放不下的写明每一项多长、怎么用 path 往里看
+    // Saved data can be over ten thousand characters: trim it here by the "limit for a single tool result", and for
+    // what doesn't fit state how long each item is and how to look inside with path
     const room = (ctx.maxResultChars?.() ?? DEFAULT_RESULT_MAX_CHARS) - head.length - 1
     return { content: [head, ...describeDetail(ctx, block, room)].join('\n'), data, keepWhole: true }
   },
 }
 
-/** 方块要什么工具，照它自己说的（Forge 的工具类别和等级）。 */
+/** Which tool a block needs, as it says itself (Forge's tool class and level). */
 export function needsText(n: ProbeNeeds): string {
   if (n.toolRequired === false) return 'no required tool; drops still depend on the block and the tool used'
   if (typeof n.tool === 'string') return `a tool of class "${n.tool}" at level ${n.level ?? 0} or higher (what the block itself names)`
@@ -292,7 +306,7 @@ export function needsText(n: ProbeNeeds): string {
   return 'a tool, and the block names no tool class: whether a tool harvests it is that tool\'s own call'
 }
 
-/** 身上一件工具（或空手）对这个方块：多少 tick，或者为什么不行。 */
+/** A tool it carries (or the empty hand) against this block: how many ticks, or why it doesn't work. */
 function candidateText(c: ProbeCandidate, needs: ProbeNeeds | undefined): string {
   const what = c.slot < 0 ? 'hand' : c.item
   const classes = c.classes && Object.keys(c.classes).length > 0 ? ` (a tool of class ${Object.entries(c.classes).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''
@@ -310,7 +324,7 @@ function candidateText(c: ProbeCandidate, needs: ProbeNeeds | undefined): string
   return `${what}${classes} ${why}`
 }
 
-/** 库函数（不在发给模型的清单里）。data 是身体的原样回答（bot.probe）。 */
+/** A library function (not in the list sent to the model). data is the body's unchanged answer (bot.probe). */
 export const probeBlock: Tool = {
   name: 'probe_block',
   brief: '{x, y, z}: can you dig it, with what, how long, what tool it needs -> canDig, digTicks, needs, candidates[]',
@@ -322,10 +336,10 @@ export const probeBlock: Tool = {
     const lines = [describeBlock(input, p)]
     if (p.loaded === false || typeof p.id !== 'string') return { content: lines[0]!, data: p }
     if (p.air) return { content: `${lines[0]!}\nNothing to dig there.`, data: p }
-    // 工具挖得动也没用：服务器自己的保护不让你动这一格
+    // That the tool could dig it doesn't help: the server's own protection doesn't let you touch this block
     if (p.protection) return { content: `${lines[0]!}\nThe server refuses your hand on this block: ${protectionText(p.protection)}. Digging it, clicking it or placing against it ends in denied.`, data: p }
     const candidates = p.candidates ?? []
-    // 这个方块要哪一类工具、几级（方块自己说的）；老的身体没有这一项
+    // Which class of tool and level this block needs (as the block says itself); older bodies don't give this
     if (p.needs) lines.push(`It needs ${needsText(p.needs)}.`)
     if (p.shearing) {
       const sh = p.shearing
@@ -333,7 +347,8 @@ export const probeBlock: Tool = {
       else if (sh.shearable === false) lines.push(`The block does not accept ${sh.item} for shearing in its current state.`)
       else lines.push('The block declares shearing support, but could not say whether shears work here.')
     }
-    // excluded：一次挖多格的工具（匠魂锤、挖掘铲、伐木斧等），身体不会用它们
+    // excluded: tools that dig several blocks at once (Tinkers' hammers, excavators, lumber axes and the like), which
+    // the body doesn't use
     const usable = candidates.filter((c) => !c.excluded && c.harvest !== false && typeof c.ticks === 'number' && c.ticks > 0)
     if (p.canDig) {
       const tool = candidates.find((c) => c.slot === p.toolSlot)
@@ -347,7 +362,8 @@ export const probeBlock: Tool = {
       )
     }
     if (p.inReach === false) lines.push('It is out of reach from where you stand (a task walks there by itself).')
-    // 挖不了时每一件都列出来（为什么不行）；挖得了时列除了要用的那件以外的
+    // When it can't be dug, list every one (why it doesn't work); when it can, list those other than the one to be
+    // used
     const others = candidates.filter((c) => (!p.canDig || c.slot !== p.toolSlot) && typeof c.ticks === 'number')
     if (others.length > 0) {
       lines.push(
@@ -397,7 +413,7 @@ export const getPlayerPosition: Tool = {
       const view = await ctx.bridge.worldPlayer(input.player)
       return { content: formatPlayerView(view.name ?? input.player, view), data: view }
     } catch (e) {
-      // 老的身体没有 world.player：退回去只说位置
+      // Older bodies have no world.player: fall back to just the position
       if (!(e instanceof BridgeError) || (e.code !== 'unknown_method' && e.code !== 'not_found')) throw e
       const info = await ctx.bridge.serverInfo()
       const players = info.players ?? []

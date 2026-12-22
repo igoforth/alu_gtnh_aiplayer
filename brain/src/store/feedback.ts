@@ -1,8 +1,11 @@
-// 意见簿：模型在干活时觉得哪里有问题（缺工具、工具结果不对、手册和实际不符、主人让做却做不到……），自己记下的反馈。
-// 上线跑一段时间后，主人在面板上看、导出，拿去改进。
+// Feedback book: what the model records itself when something seems wrong while working (a missing tool, a wrong tool
+// result, a manual that doesn't match reality, something the owner asked for that can't be done, …).
+// After running for a while, the owner looks at it on the panel, exports it and uses it for improvements.
 //
-// 存在数据目录的 feedback.jsonl 里，只追加、不改写：一行是一件事——新记了一条、同一个问题又来了一次、状态改了。
-// 启动时把这些事从头放一遍，就是现在的样子。这样写坏一行最多丢一行，旧的记录不会因为一次改写出错而没了。
+// It is stored in feedback.jsonl in the data directory, which is only appended to and never rewritten: one line is
+// one event, such as a new entry, the same problem coming up again, or a change of status.
+// At startup these events are replayed from the beginning to give the current state. That way a badly written line
+// costs at most that line, and old records can't vanish because a rewrite went wrong.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -10,21 +13,21 @@ import { appendLine } from './files.ts'
 import { isRecord } from '../util.ts'
 
 export const FEEDBACK_CATEGORIES = ['missing_tool', 'tool_problem', 'data_or_manual', 'cannot_do', 'other'] as const
-/** 缺工具 / 工具有问题 / 资料或手册有问题 / 做不到 / 其他。 */
+/** Missing tool / problem with a tool / problem with the data or a manual / can't be done / other. */
 export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number]
-/** new 主人还没看过；seen 看过了、还没处理；handled 已处理。 */
+/** new: the owner hasn't seen it; seen: seen but not handled; handled: handled. */
 export type FeedbackStatus = 'new' | 'seen' | 'handled'
 
-/** 模型自己填的部分。 */
+/** The part the model fills in itself. */
 export interface FeedbackInput {
-  /** 一句话。 */
+  /** One sentence. */
   title: string
   category: FeedbackCategory
-  /** 它当时想做什么。 */
+  /** What it was trying to do. */
   goal: string
-  /** 遇到了什么。 */
+  /** What it ran into. */
   problem: string
-  /** 它希望有什么。 */
+  /** What it wishes there were. */
   wish?: string
 }
 
@@ -39,32 +42,32 @@ export interface FeedbackTask {
   id: string
   type?: string
   state?: string
-  /** 失败码。 */
+  /** Failure code. */
   error?: string
 }
 
-/** 大脑自动附上的部分：提交那一刻的现场。 */
+/** The part the brain attaches automatically: the context at the moment of submission. */
 export interface FeedbackContext {
   bot: string
   brainVersion: string
   modVersion?: string
-  /** 第几轮决策。 */
+  /** Which turn. */
   turn?: number
-  /** 这一轮是被什么叫醒的（主人的话、任务结束……）的原文。 */
+  /** The original text of what woke this turn (the owner's words, a task ending, …). */
   instruction: string
-  /** 这一轮里提交之前最近的几次工具调用和结果。 */
+  /** The most recent tool calls and results of this turn before the submission. */
   recentTools: FeedbackToolCall[]
-  /** 相关的任务和它们的失败码。 */
+  /** Tasks involved and their failure codes. */
   tasks: FeedbackTask[]
 }
 
 export interface FeedbackReport extends FeedbackInput {
   id: string
-  /** 第一次提交的时间。 */
+  /** Time of the first submission. */
   time: number
-  /** 最近一次提交的时间。 */
+  /** Time of the most recent submission. */
   lastTime: number
-  /** 一共提交了几次（短时间内重复提交的合在一起算）。 */
+  /** How many times it was submitted (repeats within a short time are counted together). */
   count: number
   status: FeedbackStatus
   context: FeedbackContext
@@ -76,20 +79,20 @@ export const FEEDBACK_LIMITS = {
   problem: 1000,
   wish: 600,
   instruction: 1500,
-  /** 最近的工具调用留几次。 */
+  /** How many recent tool calls are kept. */
   tools: 6,
   toolInput: 300,
   toolResult: 500,
   tasks: 10,
-  /** 同一个问题（类别和标题都一样）在这么久之内再提交，算在同一条上。 */
+  /** The same problem (same category and title) submitted again within this long counts toward the same entry. */
   mergeWindowMs: 24 * 60 * 60 * 1000,
-  /** 24 小时里最多新记这么多条：防一个坏掉的循环把意见簿刷满。 */
+  /** At most this many new entries in 24 hours: keeps a runaway loop from filling the feedback book. */
   perDay: 50,
 } as const
 
 const FILE = 'feedback.jsonl'
 const REDACTED = '[redacted]'
-/** 长得像密钥的东西：sk-… 这类前缀的 key，和 Bearer 后面的那一串。 */
+/** Things that look like secrets: keys with a prefix such as sk-…, and what follows Bearer. */
 const KEY_LIKE = /\b(?:sk|pk|rk|key|api)-[A-Za-z0-9_-]{12,}|Bearer\s+[A-Za-z0-9._~+/=-]{12,}/g
 
 function clip(text: string, max: number): string {
@@ -116,8 +119,9 @@ export class FeedbackStore {
   private nextNumber = 1
 
   /**
-   * dataDir 不给则只留在内存里（测试用）。
-   * secrets：这台大脑上真正的密钥（API key、面板口令、bridge 口令）。附带的现场里万一出现了它们，存之前抹掉。
+   * Without dataDir everything stays in memory (for tests).
+   * secrets: this brain's real secrets (API keys, panel password, bridge token). Should they appear in the attached
+   * context, they are removed before saving.
    */
   constructor(dataDir?: string, opts: { now?: () => number; secrets?: () => readonly string[] } = {}) {
     this.now = opts.now ?? Date.now
@@ -133,19 +137,19 @@ export class FeedbackStore {
     try {
       text = fs.readFileSync(this.file!, 'utf8')
     } catch {
-      return // 还没有这个文件
+      return // the file doesn't exist yet
     }
     for (const line of text.split('\n')) {
       if (line.trim().length === 0) continue
       try {
         this.apply(JSON.parse(line))
       } catch {
-        /* 坏掉的一行：跳过，别的照常 */
+        /* A broken line: skip it, the others are used as usual */
       }
     }
   }
 
-  /** 把文件里的一件事放到内存里的状态上。 */
+  /** Applies one event from the file to the state in memory. */
   private apply(event: unknown): void {
     if (!isRecord(event) || typeof event.id !== 'string') return
     if (event.t === 'report' && isRecord(event.report)) {
@@ -176,7 +180,7 @@ export class FeedbackStore {
     }
   }
 
-  /** 抹掉密钥：这台大脑上已知的那些原样比对，另外抹掉长得像 key 的串。 */
+  /** Removes secrets: the known ones of this brain by exact match, plus strings that look like keys. */
   private scrub(text: string): string {
     let out = text
     for (const secret of this.secrets()) {
@@ -186,13 +190,15 @@ export class FeedbackStore {
   }
 
   /**
-   * 记一条。同一个问题（类别和标题都一样、还没处理）一天之内又提交的，合到原来那条上只加次数。
-   * 返回 full 表示这一天记得太多了，这条没记。
+   * Records an entry. The same problem (same category and title, not handled yet) submitted again within a day is
+   * merged into the existing entry and only adds to its count.
+   * Returns full when too much was recorded that day, in which case this one wasn't.
    */
   submit(input: FeedbackInput, context: FeedbackContext): { report: FeedbackReport; merged: boolean } | { full: true } {
     const now = this.now()
     const L = FEEDBACK_LIMITS
-    // 先抹密钥再截短：反过来的话，正好被截成两半的密钥就认不出来了
+    // Remove secrets before cutting: the other way round, a secret that happened to be cut in half couldn't be
+    // recognized any more
     const text = (v: string, max: number): string => clip(this.scrub(v.trim()), max)
     const clean: FeedbackInput = {
       title: text(input.title.replace(/\s+/g, ' '), L.title),
@@ -219,7 +225,7 @@ export class FeedbackStore {
       bot: context.bot,
       brainVersion: context.brainVersion,
       instruction: text(context.instruction, L.instruction),
-      // 留最近的几次：离出问题最近的最有用
+      // Keep the last few: those nearest to the problem are the most useful
       recentTools: context.recentTools.slice(-L.tools).map((c) => ({
         tool: c.tool,
         input: text(c.input, L.toolInput),
@@ -239,7 +245,7 @@ export class FeedbackStore {
     return { report, merged: false }
   }
 
-  /** 新的在前（按最近一次提交的时间）。status 给 open 是还没处理的（没看过的和看过的）。 */
+  /** Newest first (by the most recent submission). With open as status: those not handled yet (seen or not). */
   list(filter: { category?: FeedbackCategory; status?: FeedbackStatus | 'open' } = {}): FeedbackReport[] {
     return [...this.reports.values()]
       .filter((r) => filter.category === undefined || r.category === filter.category)
@@ -251,7 +257,7 @@ export class FeedbackStore {
     return this.reports.get(id)
   }
 
-  /** 主人还没看过的条数。 */
+  /** How many the owner hasn't seen. */
   unread(): number {
     let n = 0
     for (const r of this.reports.values()) if (r.status === 'new') n++

@@ -15,7 +15,7 @@ const chat: AgentEvent = { type: 'chat', time: NOW, player: 'Steve', message: 'c
 
 describe('agent text in English', () => {
   beforeEach(() => setFallbackLanguage('eng'))
-  afterEach(() => setFallbackLanguage('zho'))
+  afterEach(() => setFallbackLanguage('eng'))
 
   it('describes events, with singular and plural counts', () => {
     assert.equal(describeEvent({ type: 'task_ended', time: NOW, task: { id: 't3', type: 'walk', state: 'done' } }), 'Task t3 (walk) finished.')

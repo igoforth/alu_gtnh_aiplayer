@@ -1,7 +1,7 @@
 // The step before "Knowledge → Guide" draws a page (lib/markdown.ts): the body the brain renders (Markdown) → blocks and
 // inline parts. Read wrong, the owner sees a heap of marks, links between pages do nothing, tables fall apart.
 // The examples are written the way the modpack's guide really writes them (the gregtech and appliedenergistics2 books).
-// These ran in Chinese before the port, and still do.
+// Runs in Chinese, the language of the guide's pages.
 
 import assert from 'node:assert/strict'
 import { beforeAll, describe, it } from 'vitest'

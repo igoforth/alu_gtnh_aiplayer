@@ -1,4 +1,4 @@
-// The Knowledge page still reads as before in Chinese: base methods and the guide (ported from the brain's i18n-panel2 test).
+// The Knowledge page in Chinese: base methods and the guide.
 
 import assert from 'node:assert/strict'
 import { render, waitFor } from '@testing-library/react'
@@ -11,7 +11,7 @@ import { guide, guidePage, methods, mockApi } from './knowledge-fixtures'
 const api = mockApi()
 beforeAll(() => useLanguage('zho'))
 
-describe('the Knowledge page in Chinese reads as before', () => {
+describe('the Knowledge page in Chinese', () => {
   it('base methods', async () => {
     api.answers['/methods'] = methods
     const { container } = render(<MethodsPane visit={0} />)

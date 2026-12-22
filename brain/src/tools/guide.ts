@@ -1,6 +1,9 @@
-// read_guide：读整合包带的游戏内指南（玩家按 G 看到的那本）。只看，两条线都有。
-// 四种问法：有哪些书和页（目录）、按词找、按物品找讲它的页、读一页（标签已经读成字，见 packdata/guide.ts）。
-// 别的工具（find_item、inspect_block、find_machines、find_structure）在说到一件物品时带一行“指南里有这一页”（guideNote）。
+// read_guide: reads the in-game guide that comes with the pack (the one players open with G). Read-only; both lines
+// have it.
+// Four ways to ask: which books and pages there are (contents), search by words, find the pages about an item, read a
+// page (its tags already turned into text, see packdata/guide.ts).
+// Other tools (find_item, inspect_block, find_machines, find_structure) add a line "the guide has a page on this"
+// when they mention an item (guideNote).
 
 import { N_ } from '../i18n/agent.ts'
 import { guideSlug, inOtherLanguageOnly, otherLanguageMark, shownPage } from '../packdata/guide.ts'
@@ -14,7 +17,7 @@ import type { Tool, ToolContext, ToolResult } from './types.ts'
 
 const NO_GUIDE = 'This brain has no in-game guide: its packdata has no guide pages.'
 const HITS_PER_PAGE = 10
-/** 读一页时，页头和结尾那几行留的余地。 */
+/** Room left for the header and the closing lines when reading a page. */
 const READ_OVERHEAD = 700
 
 const isEnglish = (e: GuideEntry): boolean => !e.page.lang.toLowerCase().startsWith('zh')
@@ -24,8 +27,9 @@ const title = (e: GuideEntry): string => shownPage(e).title
 const languages = (): { own: string; other: string } => (englishNames() ? { own: 'English', other: 'Chinese' } : { own: 'Chinese', other: 'English' })
 
 /**
- * 说到一件物品时带的那一行：指南里讲它的页叫什么、怎么读。没有讲它的页（或者没有指南）返回 undefined。
- * 讲它的不止一页时写第一页，并说还有几页、怎么列出来。
+ * The line added when an item is mentioned: what the guide page about it is called and how to read it. Returns
+ * undefined when no page is about it (or there is no guide).
+ * When more than one page is about it, the first is written, with how many more there are and how to list them.
  */
 export function guideNote(guide: GuideBook | undefined, id: string | undefined, meta?: number): string | undefined {
   if (!guide || id === undefined) return undefined
@@ -37,8 +41,10 @@ export function guideNote(guide: GuideBook | undefined, id: string | undefined, 
 }
 
 /**
- * 世界里的一个方块是物品表里的哪件物品。身体给的 meta 是世界里的（朝向之类），机器的不是它作为物品的 meta：
- * 先拿身体给的英文名在同一个 id 下对；对不上、而它又没有方块实体（普通方块的 meta 就是物品的）时才用 id + meta。
+ * Which item of the item table a block in the world is. The meta the body gives is the one in the world (facing and
+ * the like), and for machines it isn't their meta as an item:
+ * first the English name from the body is matched under the same id; only when that fails and it has no tile entity
+ * (an ordinary block's meta is the item's) is id + meta used.
  */
 export function itemOfBlock(items: ItemTable | undefined, block: { id?: string | undefined; meta?: number | undefined; name?: string | undefined; tileEntity?: boolean | undefined }): { id: string; meta?: number } | undefined {
   if (typeof block.id !== 'string') return undefined
@@ -63,14 +69,14 @@ function entryData(guide: GuideBook, e: GuideEntry): Record<string, unknown> {
   }
 }
 
-/** 没有任何参数：有哪几本书，各多少页，顶上有哪几章。 */
+/** Without any arguments: which books there are, how many pages each has, and the chapters at the top. */
 function listBooks(guide: GuideBook): ToolResult {
   const books = guide.books()
   const { own, other } = languages()
   const otherOnly = (book: string): number => guide.entries(book).filter(inOtherLanguageOnly).length
   const lines = books.map((b) => {
     const roots = guide.roots(b.book)
-    // 顶上那一页（index.md）下面的几章，加上别的没有上一级的页
+    // The chapters below the top page (index.md), plus other pages without a parent
     const top = roots.flatMap((r) => (r.path === 'index.md' && guide.childrenOf(r).length > 0 ? guide.childrenOf(r) : [r]))
     const only = otherOnly(b.book)
     const onlyText = only > 0 ? `, ${only} of them in ${other} only` : ''
@@ -92,7 +98,10 @@ function listBooks(guide: GuideBook): ToolResult {
   }
 }
 
-/** 一本书的目录（或者其中一页下面的那一截）：一页一行，缩进表示上下级。放不下时把深的那几层收起来，写明下面还有几页。 */
+/**
+ * The contents of a book (or the part below one of its pages): a line per page, with indentation for the levels. When
+ * it doesn't fit, the deeper levels are folded and it says how many pages are below.
+ */
 function listPages(guide: GuideBook, book: string, under: string | undefined, cap: number): ToolResult {
   const all = guide.entries(book)
   if (all.length === 0) return fail(`There is no book "${book}" in the guide. Its books: ${guide.books().map((b) => b.book).join(', ')}.`)
@@ -109,7 +118,8 @@ function listPages(guide: GuideBook, book: string, under: string | undefined, ca
   const data = { book, pages: (under !== undefined ? roots.flatMap((r) => [r, ...descendants(guide, r)]) : [...all]).map((e) => entryData(guide, e)) }
   const head = `Pages of the guide book ${book}${scope}: ${count}. Each line is title — path; read one with path: "${book}:<path>".${all.some(inOtherLanguageOnly) ? ` ${englishNames() ? '[zh]' : '[en]'}: in ${languages().other} only.` : ''}`
   const budget = Math.max(200, cap - head.length - 200)
-  // 先整棵给；放不下就一层层收，收起来的那一页后面写着它下面还有几页
+  // Try the whole tree first; when it doesn't fit, fold it level by level, and a folded page says how many pages are
+  // below it
   for (let depth = 12; depth >= 1; depth--) {
     const lines: string[] = []
     const walk = (e: GuideEntry, level: number): void => {
@@ -122,7 +132,7 @@ function listPages(guide: GuideBook, book: string, under: string | undefined, ca
     const text = lines.join('\n')
     if (text.length <= budget || depth === 1) {
       if (text.length <= budget) return { content: `${head}\n${text}`, data, keepWhole: true }
-      // 收到只剩一层还放不下：给到放得下为止，写明还有几行
+      // Still doesn't fit with a single level left: give as much as fits and say how many lines remain
       let used = 0
       const shown = lines.filter((line) => (used += line.length + 1) <= budget)
       return { content: `${head}\n${shown.join('\n')}\n… ${lines.length - shown.length} more line(s) did not fit: ask under one of the pages above, or search with query.`, data, keepWhole: true }
@@ -167,7 +177,7 @@ function pagesAbout(ctx: ToolContext, guide: GuideBook, id: string, meta: number
   return { content: [`${pages.length} guide page(s) about ${item}. Read one with path.`, ...pages.map((e) => `- ${title(e)}${mark(e)} — ${e.ref}`)].join('\n'), data }
 }
 
-/** path 里写的页：book:path，可以带 #节；没写 .md 的补上。 */
+/** The page written in path: book:path, optionally with #section; a missing .md is added. */
 function findPage(guide: GuideBook, raw: string, book: string | undefined): { entry: GuideEntry; anchor?: string } | undefined {
   const hash = raw.indexOf('#')
   const anchor = hash >= 0 ? raw.slice(hash + 1) : undefined
@@ -183,7 +193,7 @@ function findPage(guide: GuideBook, raw: string, book: string | undefined): { en
 function readPage(guide: GuideBook, i: { path: string; book?: string; offset?: number; english?: boolean }, cap: number): ToolResult {
   const found = findPage(guide, i.path, i.book)
   if (!found) {
-    // 文件名一样的页（路径记岔了）列出来
+    // List the pages with the same file name (the path was remembered wrongly)
     const name = (i.path.split('#')[0] ?? '').split(/[:/]/).pop()?.replace(/\.md$/, '') ?? ''
     const near = name.length > 1 ? guide.books().flatMap((b) => guide.entries(b.book).filter((e) => e.path.split('/').pop()?.replace(/\.md$/, '') === name)) : []
     return fail(
@@ -199,7 +209,7 @@ function readPage(guide: GuideBook, i: { path: string; book?: string; offset?: n
   const parent = guide.parentOf(entry)
   const kids = guide.childrenOf(entry)
 
-  // 从哪里读起：offset，或者 path 里 # 后面的那个小节
+  // Where to start reading: offset, or the section after the # in path
   let offset = Math.min(Math.max(0, i.offset ?? 0), text.length)
   let anchorNote = ''
   if (found.anchor !== undefined && i.offset === undefined) {
@@ -239,7 +249,7 @@ function readPage(guide: GuideBook, i: { path: string; book?: string; offset?: n
   const budget = Math.max(1000, cap - headText.length - READ_OVERHEAD)
   let end = text.length
   if (end - offset > budget) {
-    // 尽量在一段的末尾断
+    // Break at the end of a paragraph where possible
     const hard = offset + budget
     const blank = text.lastIndexOf('\n\n', hard)
     const line = text.lastIndexOf('\n', hard)
@@ -250,7 +260,8 @@ function readPage(guide: GuideBook, i: { path: string; book?: string; offset?: n
   const tail: string[] = []
   if (partial) {
     tail.push(`[chars ${offset}–${end} of ${text.length} of this page.${end < text.length ? ` The rest: the same path with offset: ${end}.` : ' This is the end of the page.'}]`)
-    // 小节和各自从哪里起：从头读、或者跳到某一节读的时候给，接着往下读的时候不重复
+    // The sections and where each begins: given when reading from the start or jumping to a section, not repeated
+    // when reading on
     if ((i.offset === undefined || i.offset === 0) && rendered.sections.length > 1) {
       const outline = rendered.sections.filter((s) => rendered.sections.length <= 40 || s.level <= 2)
       tail.push(`Its sections (offset: heading): ${outline.map((s) => `${s.offset}: ${'#'.repeat(s.level)} ${s.title}`).join(' · ')}`)

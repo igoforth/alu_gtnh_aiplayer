@@ -1,8 +1,13 @@
-// 通用的界面动作：打开一个方块（或身上一件东西）的界面、看里面的格子、点一格、按或设界面上格子以外的东西、关掉。
-// 存取（deposit_items / withdraw_items）、加工（process_items）、合成（craft_item）是走某一类界面的现成办法；
-// 这几个是它们底下那一层，给没有现成办法的界面用：没见过的机器、要点按钮才开工的机器、别的 mod 的工作台，
-// 以及机器的设置（自动输出的开关、覆盖板的页签……）。
-// 身体不认界面是哪个 mod 的，点了会怎样由界面自己决定：控件的名字是界面自己起的，这里原样给模型，不替它解释。只在没有任务在跑时可用。
+// General GUI actions: opening the GUI of a block (or of something carried), looking at its slots, clicking a slot,
+// pressing or setting things in the GUI other than slots, closing it.
+// Storing and retrieving (deposit_items / withdraw_items), processing (process_items) and crafting (craft_item) are
+// ready-made ways through certain kinds of GUI;
+// these are the layer below, for GUIs without a ready-made way: machines never seen before, machines that need a
+// button clicked to start, other mods' workbenches,
+// and machine settings (the auto output switches, cover tabs, …).
+// The body doesn't recognize which mod a GUI belongs to, and what a click does is up to the GUI: controls have the
+// names the GUI gave them, passed to the model unchanged and without explanation. Only available while no task is
+// running.
 
 import { BridgeError } from '../bridge/protocol.ts'
 import type { ClientOnlyScreen, Item, ScreenControl, ScreenSlot, ScreenState } from '../bridge/protocol.ts'
@@ -13,24 +18,32 @@ import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
 const SLOTS_SHOWN = 80
-/** 文字里最多列这么多个控件（data 里是全的；身体自己最多给 200 个）。 */
+/** At most this many controls are listed in the text (data has all of them; the body itself gives at most 200). */
 const CONTROLS_SHOWN = 80
 
-// 大小写要分：只有 JS 把数转成字的写法（NaN、Infinity、1e-7）才算数，界面自己写的 "infinity" 是文字
+// Case matters: only what JS writes for a number (NaN, Infinity, 1e-7) counts, and "infinity" written by a GUI is
+// text
 const NUMBER_TEXT = /^(-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?|NaN|-?Infinity)$/
 
-/** 只读数字文字的显示：整数写法原样（大整数不丢位），其余小数截到三位，更小的非零数留三位有效数字，NaN 才是没有值。 */
+/**
+ * Showing read-only numeric text: integers as they are (large ones lose no digits), other decimals cut to three
+ * places, smaller nonzero numbers with three significant digits, and only NaN means there is no value.
+ */
 function numberText(raw: string): string {
   const t = raw.trim()
   if (/^-?\d+$/.test(t)) return t
   const n = Number(t)
   if (Number.isNaN(n)) return 'no value now'
   if (!Number.isFinite(n)) return String(n)
-  // 截掉而不四舍五入：进度 0.9996 是还差一点，写成 1 模型会当这一轮做完了
+  // Cut instead of rounding: progress 0.9996 is still a little short, and written as 1 the model would take this
+  // round for finished
   return String(Number(Math.abs(n) >= 0.001 ? String(n).replace(/(\.\d{3})\d+/, '$1') : n.toPrecision(3)))
 }
 
-/** 一个控件现在的样子：种类、当前值，只是显示用的标明。名字是界面自己起的，原样给。 */
+/**
+ * How a control looks now: kind, current value, and a mark when it is only for display. Its name is the one the GUI
+ * gave it, unchanged.
+ */
 function controlLine(c: ScreenControl): string {
   const shown = (v: unknown): string => (typeof v === 'string' ? JSON.stringify(v) : compactJson(v, 120))
   const fixed = c.readOnly === true ? ', display only' : ''
@@ -41,7 +54,7 @@ function controlLine(c: ScreenControl): string {
       return `- ${c.key} [panel]: ${c.open === true ? 'open (its slots are among the slots above)' : 'closed'}`
     case 'fluid': {
       const holds = c.fluid !== undefined && (c.amount ?? 0) > 0 ? `${c.amount}${typeof c.capacity === 'number' ? ` of ${c.capacity}` : ''} mB ${fluidName(c.fluid, c.name)} [fluid ${c.fluid}]` : `empty${typeof c.capacity === 'number' ? ` (holds up to ${c.capacity} mB)` : ''}`
-      // 拿着容器点它时：能不能从里面取、能不能往里倒
+      // When clicked with a container in hand: whether it can be filled from it or emptied into it
       const ways = [c.drains === true ? 'gives to' : '', c.fills === true ? 'takes from' : ''].filter(Boolean)
       const hand = c.phantom === true ? 'a setting, holds no real fluid' : ways.length > 0 ? `${ways.join(' and ')} a fluid container on your cursor` : 'not worked with a container'
       return `- ${c.key} [fluid slot]: ${holds}; ${hand}${c.cursorFillableMb !== undefined ? `; one cursor container can accept ${c.cursorFillableMb} mB of this fluid now (native simulation)` : ''}`
@@ -49,7 +62,8 @@ function controlLine(c: ScreenControl): string {
     case 'choice':
       return `- ${c.key} [choice${fixed}]: ${shown(c.value)}${c.options && c.options.length > 0 ? ` of ${c.options.join(', ')}` : ''}`
     case 'text':
-      // 只显示用的文字常常是界面把一个数转成的字（GregTech 这一轮做了几成：0.11333333333333333，空着时 0/0 是 NaN）
+      // Display-only text is often a number the GUI turned into text (how far GregTech's current round is:
+      // 0.11333333333333333, and when idle 0/0 is NaN)
       if (c.readOnly === true && typeof c.value === 'string' && NUMBER_TEXT.test(c.value.trim())) {
         return `- ${c.key} [number${fixed}]: ${numberText(c.value)}`
       }
@@ -67,10 +81,12 @@ function controlLine(c: ScreenControl): string {
   }
 }
 
-/** 界面上格子以外的东西，按它们所在的面板分开列。 */
+/** What the GUI has besides slots, listed by the panel it is on. */
 function controlLines(all: readonly ScreenControl[]): string[] {
-  // GregTech 的电路格旁边那个只读的 ghostCircuitIndex 总是电路号减一：电路控件已经写着号，再列它只会让模型以为有两个设置。
-  // 只在同一面板上读得出号的电路控件真的列在文字里时才省掉它；电路读不出或被截在 80 个以外，它是模型唯一能看到的号
+  // The read-only ghostCircuitIndex next to GregTech's circuit slot is always the circuit number minus one: the
+  // circuit control already has the number, and listing this too would make the model believe there are two settings.
+  // It is only left out when a circuit control with a readable number on the same panel is really listed in the text;
+  // when the circuit can't be read or was cut off beyond 80, this is the only number the model can see
   const ghost = (c: ScreenControl) => c.readOnly === true && c.key.split(':')[0] === 'ghostCircuitIndex'
   const circuitShown = (list: readonly ScreenControl[], at: string | undefined) => list.some((o) => o.kind === 'circuit' && o.panel === at && typeof o.value === 'number' && o.unreadable !== true)
   const hidden = new Set(all.filter((c) => ghost(c) && circuitShown(all, c.panel)))
@@ -94,8 +110,9 @@ function controlLines(all: readonly ScreenControl[]): string[] {
   return lines
 }
 /**
- * 打开以后界面常常晚一拍才出现（用物品打开的界面尤其是）：没出现就隔一会儿再看一眼，最多看这么多次。
- * 这样一次 open_screen 就把界面带回来，不用模型为“再看一次”多调一回。
+ * A GUI often appears a moment after opening (especially those opened with an item): when it isn't there yet, look
+ * again after a short while, at most this many times.
+ * That way one open_screen returns the GUI, and the model needn't make another call to "look again".
  */
 export const SCREEN_SETTLE_TRIES = 8
 export const SCREEN_SETTLE_MS = 200
@@ -105,10 +122,13 @@ function stack(item: Item): string {
   return `${item.count ?? 1}× ${name ? `${name} ` : ''}[${itemKey({ id: item.id, meta: item.meta ?? 0 })}]${item.fluidContainer ? ` {container: ${tankText(item.fluidContainer)}}` : ''}`
 }
 
-/** 相邻的空格并成一段（“slots 3–8: empty”），有东西的一格一行。 */
+/**
+ * Adjacent empty slots are merged into a stretch ("slots 3–8: empty"), and those with something in them get a line
+ * each.
+ */
 function slotLines(slots: readonly ScreenSlot[], note: (s: ScreenSlot) => string): string[] {
   const lines: string[] = []
-  // 连着的、同一种（说明一样）的空格并成一行
+  // Consecutive empty slots of the same kind (the same description) are merged into one line
   let empty: number[] = []
   let emptyTag = ''
   const flush = (): void => {
@@ -131,7 +151,7 @@ function slotLines(slots: readonly ScreenSlot[], note: (s: ScreenSlot) => string
   return lines
 }
 
-/** GregTech 机器的格子是干什么的（身体按它在机器里的位置认的）。 */
+/** What a GregTech machine's slots are for (the body recognizes them by their place in the machine). */
 const ROLE_TAGS: Record<string, string> = {
   input: ' (INPUT)',
   output: ' (OUTPUT: products appear here)',
@@ -140,7 +160,10 @@ const ROLE_TAGS: Record<string, string> = {
   circuit: ' (the programmed-circuit setting)',
 }
 
-/** 格子按用途数一遍：几个原料格、几个产物格……（编号连着的写成一段）。 */
+/**
+ * Counts the slots by purpose: how many input slots, how many output slots, … (consecutive numbers written as a
+ * stretch).
+ */
 function roleSummary(slots: readonly ScreenSlot[], circuitControl: boolean): string | undefined {
   const by = new Map<string, number[]>()
   for (const s of slots) if (s.role) by.set(s.role, [...(by.get(s.role) ?? []), s.slot])
@@ -151,15 +174,17 @@ function roleSummary(slots: readonly ScreenSlot[], circuitControl: boolean): str
   return `Of these, by what the machine uses them for: ${parts.join(', ')}.${circuitControl && !by.has('circuit') ? ' The programmed circuit is not one of them: it is a setting of its own (the [programmed circuit] control below), so it takes no input slot.' : ''}`
 }
 
-/** 一件东西的名字和 id（格子收什么的那几句）。 */
+/** A thing's name and id (for the sentences on what a slot accepts). */
 function kindName(t: { id: string; meta?: number; name?: string }): string {
   return `${nameOf(t) ?? t.id} [${itemKey(t)}]`
 }
 
 /**
- * 界面把它自己的格子画在哪：按行（y）从上到下，每行从左到右，编号连着、隔 18 像素挨着的并成一段。
- * 玩家靠位置认格子：部件加工台一行里是模具格、材料格、两个产物格，放不对行就什么都不出。
- * 自己摆格子的界面（GregTech 的）没有位置，不写。
+ * Where the GUI draws its own slots: by row (y) from top to bottom, each row from left to right, with consecutive
+ * numbers 18 pixels apart merged into a stretch.
+ * Players recognize slots by position: a row of the part builder is a pattern slot, a material slot and two output
+ * slots, and nothing comes out when the wrong row is filled.
+ * GUIs that lay out their slots themselves (GregTech's) have no positions, and nothing is written.
  */
 function layoutLine(slots: readonly ScreenSlot[]): string | undefined {
   const placed = slots.filter((s): s is ScreenSlot & { x: number; y: number } => typeof s.x === 'number' && typeof s.y === 'number')
@@ -182,14 +207,18 @@ function layoutLine(slots: readonly ScreenSlot[]): string | undefined {
   return `Where the screen draws them (pixels from its top left; rows top to bottom, each left to right, slot numbers): ${parts.join('; ')}`
 }
 
-/** 界面现在的样子：它自己的格子（原料格、产物格、只显示的）和你背包里的格子分开列，物品用中文名。 */
+/**
+ * How the GUI looks now: its own slots (input, output, display-only) and those of your inventory listed separately,
+ * with items by display name.
+ */
 export function formatScreen(state: ScreenState): string {
   if (state.open !== true) return 'No screen is open right now.'
   const slots = [...(state.slots ?? [])].sort((a, b) => a.slot - b.slot)
   const theirs = slots.filter((s) => s.own !== true)
   const mine = slots.filter((s) => s.own === true)
   const lines: string[] = [`Screen "${state.screen ?? 'unknown'}" is open${typeof state.slotCount === 'number' ? ` (${state.slotCount} slots in all)` : ''}.`]
-  // 格子在代码里的种类（类名）原样写在前面：它常常就说了这格是干什么的（SlotPattern、SlotOnlyTake）
+  // The slot's kind in the code (its class name) is written unchanged in front: it often says what the slot is for
+  // (SlotPattern, SlotOnlyTake)
   const tag = (s: ScreenSlot): string =>
     (s.class !== undefined ? ` [${s.class}]` : '') +
     (s.role !== undefined && ROLE_TAGS[s.role] !== undefined
@@ -220,8 +249,9 @@ export function formatScreen(state: ScreenState): string {
 }
 
 /**
- * 只在 mod 的客户端里画的界面（任务书）：服务器上没有，打不开。说清楚它是什么，它的按钮做的事用哪个工具做。
- * 身体给的是协议方法名（quest.submit……），这里换成做这些事的工具。
+ * A GUI that is drawn only in a mod's client (the quest book) doesn't exist on the server and can't be opened. Say
+ * clearly what it is and which tool does what its buttons do.
+ * The body gives protocol method names (quest.submit, …), which are replaced here by the tools that do these things.
  */
 export function clientOnlyText(c: ClientOnlyScreen): string {
   const methods = c.instead ?? []
@@ -233,7 +263,7 @@ export function clientOnlyText(c: ClientOnlyScreen): string {
   return `No screen opened, and none will: ${c.screen} is a screen drawn only by the game client, and the game server has no such screen to open. Instead, ${tools}.`
 }
 
-/** 身体对界面动作的拒绝，说成模型知道下一步该干什么的话。 */
+/** The body refusing a GUI action, put so that the model knows what to do next. */
 function refusal(e: unknown): ToolResult | undefined {
   if (!(e instanceof BridgeError)) return undefined
   if (e.code === 'busy') return fail('A task of yours is still running: screens can only be used while you have no task. Wait for it to end (or cancel_task), then try again.')
@@ -242,11 +272,14 @@ function refusal(e: unknown): ToolResult | undefined {
   return undefined
 }
 
-/** 身体对“按、设一个控件”的拒绝：它的原话已经说清是哪一样（没有这个控件、重名、只是显示、不是能设的值），补上怎么再看一眼。 */
+/**
+ * The body refusing to "press or set a control": its own words already say which case it is (no such control, an
+ * ambiguous name, display only, not a value that can be set); add how to look again.
+ */
 function controlRefusal(e: unknown): ToolResult | undefined {
   if (!(e instanceof BridgeError)) return undefined
   if (e.code === 'denied') return fail(`Not changed: ${e.message}. A control marked "display only" shows a state and takes no change.`)
-  // 根本没有界面开着：先 open_screen
+  // No GUI is open at all: open_screen first
   if (/no screen is open/i.test(e.message)) return fail('No screen is open: open_screen opens one and lists its controls.')
   if (e.code === 'bad_request' || e.code === 'invalid') return fail(`Not done: ${e.message}. open_screen without arguments lists the controls of the open screen with their kinds and values.`)
   return undefined
@@ -256,7 +289,7 @@ async function act(run: () => Promise<ScreenState>, opened?: { look(): Promise<S
   try {
     let state = await run()
     if (opened) {
-      // 刚发出“打开”：界面还没出现就等一等再看，出现了就是它
+      // "Open" was just sent: when the GUI hasn't appeared yet, wait and look again, and once it appears that is it
       const pause = opened.wait ?? SCREEN_SETTLE_MS
       for (let n = 0; n < SCREEN_SETTLE_TRIES && state.open !== true && !state.clientOnly; n++) {
         await new Promise((resolve) => setTimeout(resolve, pause))
@@ -287,7 +320,8 @@ export const openScreen: Tool = {
     sneak: bool('Use while sneaking.'),
   }),
   async run(ctx: ToolContext, i: { at?: { x: number; y: number; z: number }; item?: { id: string; meta?: number }; side?: string; hit?: { x: number; y: number; z: number }; sneak?: boolean }) {
-    // 什么都不给：看一眼已经开着的界面（界面点开后过一小会儿才出现的、机器做了一会儿之后）
+    // Without any arguments: look at the GUI that is already open (one that appears a little while after a click, or
+    // a machine that has been working for a while)
     const how = { ...(i.side !== undefined ? { side: i.side } : {}), ...(i.hit !== undefined ? { hit: i.hit } : {}), ...(i.sneak === true ? { sneak: true } : {}) }
     if (i.at === undefined && (i.side !== undefined || i.hit !== undefined)) return fail('"side" and "hit" say how to click a block: give the block as "at".')
     if (i.at === undefined && i.item === undefined) return act(() => ctx.bridge.screenLook(ctx.botName))
@@ -331,7 +365,8 @@ export const useControl: Tool = {
     try {
       if (i.value !== undefined) {
         if (i.right === true || i.shift === true) return fail('"right" and "shift" are for pressing; with "value" the control is set, not pressed.')
-        // 参数校验把 true、5 这样的值都收成了字符串：照它本来的样子交给身体（开关要真假，数字要数，文字和选项要字）
+        // The argument check turned values such as true and 5 into strings: hand them to the body as what they are (a
+        // switch wants true or false, a number wants a number, text and options want text)
         const text = i.value
         const value = text === 'true' ? true : text === 'false' ? false : /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : text
         return await act(() => ctx.bridge.screenSet(ctx.botName, { ...which, value }))
@@ -346,7 +381,10 @@ export const useControl: Tool = {
   },
 }
 
-/** 有的按钮一按就关上界面（把拿着的背包穿到背上、从背上卸下来）。等那个 mod 做完（卸背包它自己要等 0.2 秒），说身上现在穿着什么。 */
+/**
+ * Some buttons close the GUI when pressed (putting on the backpack being held, taking it off the back). Once that mod
+ * is done (taking off a backpack waits 0.2 seconds by itself), say what is being worn now.
+ */
 export const AFTER_CLOSE_MS = 500
 
 async function closedBy(ctx: ToolContext, pressed: ToolResult): Promise<ToolResult> {

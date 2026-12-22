@@ -1,4 +1,4 @@
-// 一个小 JSON 状态文件：读一次，之后每次改动落盘（可选节流）。
+// A small JSON state file: read once, then saved on every change (optionally throttled).
 
 import { readJson, writeJsonAtomic } from './files.ts'
 
@@ -12,7 +12,10 @@ export class JsonFile<T> {
   private timer: NodeJS.Timeout | undefined
   private dirty = false
 
-  /** parse 负责把磁盘上的任意内容整理成 T（文件不存在时收到 undefined）。 */
+  /**
+   * parse is responsible for bringing whatever is on disk into a T (it receives undefined when the file doesn't
+   * exist).
+   */
   constructor(file: string, parse: (raw: unknown) => T, opts: { throttleMs?: number; retryMs?: number } = {}) {
     this.file = file
     this.throttleMs = opts.throttleMs ?? 0
@@ -40,8 +43,8 @@ export class JsonFile<T> {
   }
 
   /**
-   * 定时器里的落盘。写不下去（磁盘满、没权限）时异常不能从定时器里冒出去把整个进程带走：
-   * 改动留着，过一会儿再试。
+   * Saving from the timer. When writing fails (disk full, no permission), the exception must not escape from the
+   * timer and take the whole process down: keep the change and try again a little later.
    */
   private flushLater(): void {
     this.timer = undefined
@@ -53,7 +56,10 @@ export class JsonFile<T> {
     }
   }
 
-  /** 把还没写的改动立刻写下去。退出前要调。写失败时抛出，改动仍算没写。 */
+  /**
+   * Writes any unsaved change right away. Has to be called before exiting. Throws when writing fails, and the change
+   * still counts as unsaved.
+   */
   flush(): void {
     if (this.timer) {
       clearTimeout(this.timer)

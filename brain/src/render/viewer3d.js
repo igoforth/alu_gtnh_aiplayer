@@ -1,18 +1,24 @@
 // i18n-domain: panel
-// 三维预览：把一个盒子（每一格是什么方块）画成可以拖着转、滚轮缩放、一层层剖开看的立体图。
-// 手写的 WebGL，没有用任何库。数据是大脑给的（/api/drafts/model、/api/pictures/model，格式见 src/render/scene.ts）：
-// 每种方块要么有贴图（在图集的第几格），要么只有颜色；玻璃和水半透明；楼梯、栅栏这类不是整块的只是画小一点。
+// 3D preview: draws a box (which block is at each position) as a 3D view that can be dragged around, zoomed with the
+// wheel and cut open layer by layer.
+// Handwritten WebGL without any library. The data comes from the brain (/api/drafts/model, /api/pictures/model,
+// format in src/render/scene.ts): each kind of block has either a texture (a cell of the atlas) or just a color;
+// glass and water are semi-transparent; blocks that aren't full, such as stairs and fences, are simply drawn smaller.
 //
-// 分两半：buildMesh 把盒子变成一堆三角形（纯计算，test/viewer3d.test.ts 管着）；createViewer 管画布、镜头和那几个按钮。
+// It has two halves: buildMesh turns the box into triangles (pure computation, covered by test/viewer3d.test.ts);
+// createViewer handles the canvas, the camera and the few buttons.
 // A plain ES module with no imports, so it runs as it is in three places: the web panel bundles it (panel/), the
 // vision renderer serves it to its headless Chrome (src/vision/renderer.ts), and the tests load it under Node.
 
-/** 一个顶点 10 个数：位置 x y z，贴图坐标 u v（没有贴图时是 -1），颜色 r g b a（0–1），明暗。 */
+/**
+ * A vertex is 10 numbers: position x y z, texture coordinates u v (-1 without a texture), color r g b a (0–1),
+ * brightness.
+ */
 export const FLOATS_PER_VERTEX = 10
-/** 画出来的面太多时不再加（一个面 6 个顶点）：浏览器还转得动的量。 */
+/** No more faces are added beyond this many (6 vertices each): an amount browsers can still rotate smoothly. */
 export const MAX_FACES = 500000
 
-/** “调色板下标, 连续几格” → 每格一个下标。顺序是 x 最快，其次 z，最后 y。 */
+/** "Palette index, run length" → one index per position. x runs fastest, then z, then y. */
 export function expandRuns(scene) {
   const { x, y, z } = scene.size
   const cells = new Uint16Array(x * y * z)
@@ -25,7 +31,9 @@ export function expandRuns(scene) {
   return cells
 }
 
-// 六个面：朝哪边、四个角（从外面看：左下、右下、右上、左上）、明暗。顶面最亮，南北面次之，东西面再暗，底面最暗——和大脑画的简图一个路数。
+// The six faces: which way each faces, its four corners (seen from outside: bottom left, bottom right, top right, top
+// left), and brightness. The top is brightest, then the north and south faces, then east and west, and the bottom is
+// darkest, in the same manner as the brain's rough pictures.
 const FACES = [
   { o: [1, 0, 0], c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], light: 0.62 },
   { o: [-1, 0, 0], c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], light: 0.62 },
@@ -35,7 +43,10 @@ const FACES = [
   { o: [0, 0, -1], c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], light: 0.8 },
 ]
 
-/** 不是整块的方块在一格里占的地方：[x0, y0, z0, x1, y1, z1]。和 src/render/views.ts 里画简图用的一致。 */
+/**
+ * The space taken within a position by blocks that aren't full: [x0, y0, z0, x1, y1, z1]. The same as used for rough
+ * pictures in src/render/views.ts.
+ */
 const BOXES = {
   full: [0, 0, 0, 1, 1, 1],
   slab: [0, 0, 0, 1, 0.5, 1],
@@ -44,10 +55,10 @@ const BOXES = {
   post: [0.3, 0, 0.3, 0.7, 1, 0.7],
 }
 
-/** 贴图坐标往格子里缩一点，免得采到隔壁那张贴图的边。 */
+/** Texture coordinates are pulled slightly inward so the edge of the neighboring texture isn't sampled. */
 const TILE_INSET = 0.02
 
-/** 一段会自己变长的 Float32Array：顶点很多，用普通数组太占地方。 */
+/** A Float32Array that grows by itself: there are many vertices, and an ordinary array would take too much space. */
 class Vertices {
   constructor() {
     this.data = new Float32Array(1 << 14)
@@ -65,9 +76,11 @@ class Vertices {
 }
 
 /**
- * 把盒子变成三角形。opts.cut：只画到第几层（从 0 数，默认到顶）；opts.only：只画 cut 那一层。
- * 被不透明的整块挡住的面不画；剖开以后，露出来的那一层的顶面要画。
- * 返回不透明的和半透明的两批顶点（半透明的要后画）、面数、看得见的方块数，以及是不是面太多没画全。
+ * Turns the box into triangles. opts.cut: draw only up to this layer (counted from 0, to the top by default);
+ * opts.only: draw only the layer cut.
+ * Faces hidden by opaque full blocks aren't drawn; when cut open, the tops of the exposed layer are.
+ * Returns the opaque and the semi-transparent vertices (the latter have to be drawn after), the number of faces, the
+ * number of visible blocks, and whether there were too many faces to draw everything.
  */
 export function buildMesh(scene, cells, opts = {}) {
   const { x: sx, y: sy, z: sz } = scene.size
@@ -94,11 +107,12 @@ export function buildMesh(scene, cells, opts = {}) {
     faces++
     const up = face.o[1] === 1
     const glass = kind.alpha < 1
-    // 顶面有自己的贴图就用它的；底面和侧面用同一张
+    // The top uses its own texture if it has one; the bottom and sides use the same one
     const tile = atlas ? (up ? (kind.texTop ?? kind.tex) : kind.tex) : undefined
     const flat = up ? kind.top : kind.side
     const tint = up && kind.texTop !== undefined ? kind.tintTop : up ? (kind.tintTop ?? kind.tint) : kind.tint
-    // 有贴图：颜色是给贴图染的色（不染就是白）；半透明的方块带的是它自己的颜色，贴图镂空的地方露出来。没贴图：就是这个面的颜色
+    // With a texture: the color is the tint for the texture (white when untinted); a semi-transparent block carries
+    // its own color, which shows where the texture has holes. Without a texture: simply the color of this face
     const color = tile === undefined || glass ? flat : (tint ?? [255, 255, 255])
     const out = glass ? transparent : opaque
     out.room(6 * FLOATS_PER_VERTEX)
@@ -109,7 +123,7 @@ export function buildMesh(scene, cells, opts = {}) {
       let u = -1
       let v = -1
       if (tile !== undefined) {
-        // 贴图在这个面上的朝向：从外面看，上面是上，左右不反
+        // Orientation of the texture on this face: seen from outside, up is up, and left and right aren't mirrored
         const across = face.o[0] === 1 ? 1 - corner[2] : face.o[0] === -1 ? corner[2] : face.o[2] === -1 ? 1 - corner[0] : corner[0]
         const down = face.o[1] === 1 ? corner[2] : face.o[1] === -1 ? 1 - corner[2] : 1 - corner[1]
         u = ((tile % atlas.columns) + TILE_INSET + across * (1 - 2 * TILE_INSET)) / atlas.columns
@@ -128,7 +142,7 @@ export function buildMesh(scene, cells, opts = {}) {
       d[o++] = kind.alpha
       d[o] = face.light
     }
-    // 四个角 → 两个三角形（0 1 2、0 2 3）：把第 2、3 个角各再抄一份
+    // Four corners → two triangles (0 1 2, 0 2 3): copy one more of each of corners 2 and 3
     const d = out.data
     d.copyWithin(quadStart + 4 * FLOATS_PER_VERTEX, quadStart + 2 * FLOATS_PER_VERTEX, quadStart + 4 * FLOATS_PER_VERTEX)
     d.copyWithin(quadStart + 3 * FLOATS_PER_VERTEX, quadStart, quadStart + FLOATS_PER_VERTEX)
@@ -150,7 +164,8 @@ export function buildMesh(scene, cells, opts = {}) {
         }
         for (const face of FACES) {
           const neighbor = at(x + face.o[0], y + face.o[1], z + face.o[2])
-          // 对面是不透明的整块，或者是同一种半透明方块（一池水中间的面）：这个面看不见
+          // The other side is an opaque full block, or the same kind of semi-transparent block (a face inside a pool
+          // of water): this face can't be seen
           if (neighbor !== 0 && (solid[neighbor] || (neighbor === cell && !kind.cutout))) continue
           quad(x, y, z, kind, face, box)
         }
@@ -160,10 +175,10 @@ export function buildMesh(scene, cells, opts = {}) {
   return { opaque: opaque.done(), transparent: transparent.done(), faces, blocks, truncated }
 }
 
-// 画出来的顺序是 0 1 2 0 2 3：上面先写了 0 1 2 3，再挪成 0 1 2 | 0 2 3
-// （copyWithin 第一次把 2、3 挪到 4、5 的位置，第二次把 0 抄到 3 的位置。）
+// The drawing order is 0 1 2 0 2 3: above, 0 1 2 3 was written first, and is then moved into 0 1 2 | 0 2 3
+// (The first copyWithin moves 2 and 3 to positions 4 and 5, the second copies 0 to position 3.)
 
-// ── 镜头 ──
+// ── Camera ──
 
 function multiply(a, b) {
   const out = new Float32Array(16)
@@ -179,7 +194,10 @@ function normalize(v) {
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
-/** 绕着 target 转的镜头：angle 是水平转了多少（0 在东边，π/2 在南边），elevation 是抬多高，distance 是离多远。 */
+/**
+ * A camera orbiting target: angle is the horizontal rotation (0 is to the east, π/2 to the south), elevation how high
+ * it is raised, distance how far away it is.
+ */
 export function cameraMatrix(camera, aspect) {
   const near = 0.3
   const far = 4000
@@ -215,7 +233,7 @@ export function firstPersonMatrix(eye, look, aspect, fov = 70, yaw) {
   return multiply(projection, view)
 }
 
-// ── 画 ──
+// ── Drawing ──
 
 export const VERTEX_SHADER = `
 attribute vec3 p; attribute vec2 uv; attribute vec4 c; attribute float l;
@@ -223,7 +241,8 @@ uniform mat4 m;
 varying vec2 vUv; varying vec4 vC; varying float vL;
 void main() { gl_Position = m * vec4(p, 1.0); vUv = uv; vC = c; vL = l; }`
 
-// 不透明的：贴图乘上染色，贴图镂空的地方露出暗一点的底色。半透明的：贴图有的地方显贴图，没有的地方是方块自己的颜色。
+// Opaque: texture times tint, with a slightly darker base color where the texture has holes. Semi-transparent: the
+// texture where there is any, and the block's own color elsewhere.
 export const FRAGMENT_SHADER = `
 precision mediump float;
 uniform sampler2D atlas; uniform float glass; uniform float cutout;
@@ -256,9 +275,10 @@ function el(tag, props = {}, ...children) {
 const english = (key, vars = {}) => key.replace(/\{\{(\w+)\}\}/g, (whole, name) => (name in vars ? String(vars[name]) : whole))
 
 /**
- * 在 root 里放一个三维预览。scene 是大脑给的那份数据。返回 { destroy() }；浏览器开不了 WebGL 时返回 null（root 里写着原因）。
- * _ is the panel's translator (panel/src/i18n.ts). This file stays free of imports because the vision renderer and the tests load
- * it on its own, so the panel hands its translator in.
+ * Puts a 3D preview into root. scene is the data from the brain. Returns { destroy() }; returns null when the browser
+ * can't open WebGL (with the reason written in root).
+ * _ is the panel's translator (panel/src/i18n.ts). This file stays free of imports because the vision renderer and
+ * the tests load it on its own, so the panel hands its translator in.
  */
 export function createViewer(root, scene, _ = english) {
   const canvas = el('canvas', { class: 'viewer3d' })
@@ -269,16 +289,16 @@ export function createViewer(root, scene, _ = english) {
   }
   const { x: W, y: H, z: L } = scene.size
   const cells = expandRuns(scene)
-  // 图集那张图到手之前先按颜色画，到了再换成贴图（不然会先闪一下白的）
+  // Draw in color until the atlas image arrives and then switch to textures (otherwise it flashes white first)
   const flat = { ...scene, atlas: undefined }
   let model = flat
   const state = { cut: H - 1, only: false }
   const camera = { angle: Math.PI / 4, elevation: 0.6, distance: 10, target: [W / 2, H / 2, L / 2] }
-  // 离多远正好把整个盒子看全（视角大约 40 度）
+  // How far away the whole box just fits in view (the field of view is about 40 degrees)
   const fit = () => Math.max(Math.max(W, L) * 1.5 + 4, H * 2 + 4)
   camera.distance = fit()
 
-  // 着色器
+  // Shaders
   const compile = (type, source) => {
     const shader = gl.createShader(type)
     gl.shaderSource(shader, source)
@@ -301,7 +321,7 @@ export function createViewer(root, scene, _ = english) {
   const matrixAt = gl.getUniformLocation(program, 'm')
   const glassAt = gl.getUniformLocation(program, 'glass')
 
-  // 贴图：先放一个白点，图集到了再换上
+  // Texture: a single white pixel at first, replaced when the atlas arrives
   const texture = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, texture)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]))
@@ -317,7 +337,7 @@ export function createViewer(root, scene, _ = english) {
   let destroyed = false
   let opaque
   let transparent
-  // 地上两条线：红的朝东（+x），蓝的朝南（+z），从西北角出发
+  // Two lines on the ground: red to the east (+x), blue to the south (+z), starting from the northwest corner
   const axes = gl.createBuffer()
   const line = (x, z, r, g, b) => [-0.3, 0, -0.3, -1, -1, r, g, b, 1, 1, x, 0, z, -1, -1, r, g, b, 1, 1]
   gl.bindBuffer(gl.ARRAY_BUFFER, axes)
@@ -359,7 +379,7 @@ export function createViewer(root, scene, _ = english) {
     gl.drawArrays(gl.TRIANGLES, 0, opaque.count)
     bind(axes)
     gl.drawArrays(gl.LINES, 0, 4)
-    // 半透明的后画，不写深度：玻璃后面的东西已经画好了
+    // Semi-transparent faces are drawn last without writing depth: what is behind the glass has already been drawn
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
     gl.depthMask(false)
@@ -369,7 +389,7 @@ export function createViewer(root, scene, _ = english) {
     gl.depthMask(true)
   }
 
-  // 工具条
+  // Toolbar
   const status = el('span', { class: 'muted' })
   const where = el('span', { class: 'muted' })
   const slider = el('input', { type: 'range', min: 0, max: H - 1, step: 1, value: H - 1 })
@@ -419,7 +439,7 @@ export function createViewer(root, scene, _ = english) {
       camera.elevation = 0.6
     }),
     preset(_('Cut open to see inside'), () => {
-      // 去掉上面一半，镜头抬高一些往里看
+      // Remove the upper half and raise the camera a little to look inside
       state.cut = Math.max(0, Math.ceil(H / 2) - 1)
       camera.elevation = 1.0
     }),
@@ -440,7 +460,7 @@ export function createViewer(root, scene, _ = english) {
   const hint = el('p', { class: 'hint', text: hintText(scene.atlas !== undefined) })
   root.replaceChildren(toolbar, canvas, hint)
 
-  // 拖动、滚轮
+  // Dragging, wheel
   let last = null
   canvas.addEventListener('pointerdown', (ev) => {
     last = [ev.clientX, ev.clientY]
@@ -468,7 +488,7 @@ export function createViewer(root, scene, _ = english) {
   const resized = new ResizeObserver(draw)
   resized.observe(canvas)
 
-  // 图集到了换上贴图重画一遍；到不了就一直按颜色画
+  // When the atlas arrives, switch to textures and draw again; if it never does, colors stay in use
   if (scene.atlas) {
     const image = new Image()
     image.onload = () => {

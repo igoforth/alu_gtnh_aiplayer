@@ -1,5 +1,6 @@
-// 活动日志：聊天、模型文本、工具调用和结果、错误。
-// 内存里留最近一段给面板实时看（SSE），同时按天追加到 logs/activity-YYYY-MM-DD.jsonl。
+// Activity log: chat, model text, tool calls and results, errors.
+// The most recent stretch stays in memory for the panel to watch live (SSE), and everything is also appended by day
+// to logs/activity-YYYY-MM-DD.jsonl.
 // i18n-domain: agent
 
 import fs from 'node:fs'
@@ -10,49 +11,59 @@ import { LANGUAGES, N_, translator } from '../i18n/index.ts'
 import { t } from '../i18n/agent.ts'
 
 export type ActivityKind =
-  | 'chat' // 游戏里别人说的话
-  | 'whisper' // 别人私聊 bot
-  | 'say' // bot 在游戏里说的话（公共聊天或私聊）
-  | 'reply' // 对话线写的字：不进游戏，只给主人在面板上看（主人从面板说话，这就是回他的话）
-  | 'command' // 面板发来的指令
-  | 'event' // 其他游戏事件（任务结束、受伤、进出……）
-  | 'turn' // 一轮决策开始/结束
-  | 'model_text' // 干活线写的字（不进聊天，也不给对话线看；一轮结束时留下的那段另外送给对话线）
+  | 'chat' // what others say in the game
+  | 'whisper' // someone whispered to the bot
+  | 'say' // what the bot says in the game (public chat or a whisper)
+  | 'reply' // text the talk line writes: not in the game, only for the owner on the panel (when the owner speaks from the panel, this is the reply)
+  | 'command' // a command sent from the panel
+  | 'event' // other game events (a task ended, being hurt, joins and leaves, …)
+  | 'turn' // a turn starts/ends
+  | 'model_text' // text the work line writes (not in the chat, nor shown to the talk line; what it leaves at the end of a turn is also sent to the talk line)
   | 'tool_call'
   | 'tool_result'
   | 'error'
   | 'info'
-  | 'run' // 它写的程序（例程、run_program）的一次运行：一条滚动更新的汇总，明细在 logs/runs/ 里
-  | 'model_call' // 一次模型调用：第几步、用时、token、怎么结束的。开始想时就出现，结束时原地更新
-  | 'relay' // 两条线之间的一次往来：对话线交事或带话、干活线汇报或提问或做完留下的话、叫停。发的那一刻记一条
+  | 'run' // one run of a program it wrote (routine, run_program): a summary that keeps updating, with the details in logs/runs/
+  | 'model_call' // a model call: which step, duration, tokens, how it ended. Appears when thinking starts and is updated in place at the end
+  | 'relay' // an exchange between the two lines: the talk line handing over a job or message, the work line reporting, asking or leaving words when done, a halt. Logged once, when it is sent
 
-/** 两条线之间的一次往来（docs/TALK_WORK.md）。 */
+/** An exchange between the two lines (docs/TALK_WORK.md). */
 export interface ActivityRelay {
   /**
-   * tell：对话线交事或带话；report：干活线中途汇报；question：干活线提问、在等回答；
-   * result：干活线停下来了，这是它留下的文字（叫醒对话线）；progress：干活线一轮结束留了文字，但它开的任务或例程还在跑、
-   * 它的事还没完（只作背景，不叫醒对话线）；trouble：干活线出了状况（模型接口故障、到步数上限……程序替它报的）；stop：叫停。
-   * helper：对话线派出去的子思维结束了（想完、到上限、被停、出错），它最后写的话交回对话线（叫醒它）；条目带 helper 字段。
+   * tell: the talk line hands over a job or passes on a message; report: a progress report from the work line;
+   * question: the work line asks and waits for an answer;
+   * result: the work line has stopped, and this is the text it left (wakes the talk line); progress: the work line
+   * left text at the end of a turn while a task or routine it started is still running and its business isn't
+   * finished (background only, doesn't wake the talk line); trouble: the work line is in trouble (a model API
+   * failure, hitting the step limit, …, reported by the program on its behalf); stop: a halt.
+   * helper: a helper the talk line sent off has ended (finished, hit its limit, was stopped, failed), and the last
+   * thing it wrote goes back to the talk line (waking it); the entry has the helper field.
    */
   type: 'tell' | 'report' | 'question' | 'result' | 'progress' | 'trouble' | 'stop' | 'helper'
   from: 'talk' | 'work' | 'panel' | 'helper'
   to: 'talk' | 'work'
-  /** tell、stop：程序原样附了几句原话。 */
+  /** tell, stop: how many pieces of original wording the program attached verbatim. */
   quotes?: number
-  /** progress：干活线还在等什么（它开的哪个任务、哪个例程；那几样结束时它自己会被叫醒接着做）。 */
+  /**
+   * progress: what the work line is still waiting for (which task or routine it started; it is woken by itself to
+   * carry on when that ends).
+   */
   waiting?: string
 }
 
-/** 对话线说一段话时身体回的发送结果（有不寻常的才记）。 */
+/**
+ * The outcome of sending, as answered by the body when the talk line says something (recorded only when something is
+ * unusual).
+ */
 export interface ActivitySent {
   lines?: number
   cutChars?: number
   droppedLines?: number
 }
 
-/** 一次程序运行（后台的例程，或者 run_program 当场跑的程序）现在的样子。 */
+/** What one program run looks like right now (a background routine, or a program run on the spot with run_program). */
 export interface ActivityRun {
-  /** r3（例程）、p12（run_program 的程序）。 */
+  /** r3 (a routine), p12 (a run_program program). */
   id: string
   kind: 'routine' | 'program'
   name: string
@@ -62,40 +73,52 @@ export interface ActivityRun {
   calls: number
   tasks: number
   errors: number
-  /** 正等着的那一步（工具名和参数，截短了的；例程自己在等时是 "wait 5 s"）。 */
+  /** The step it is waiting on (tool name and arguments, shortened; "wait 5 s" while the routine itself is waiting). */
   waiting?: string
-  /** 例程自己等了几次（wait、setTimeout）、一共等了多久（毫秒）；没等过的没有这两项。 */
+  /**
+   * How many times the routine waited by itself (wait, setTimeout) and for how long in total (ms); both are absent
+   * when it never waited.
+   */
   waits?: number
   waitedMs?: number
-  /** 全量记录在 logs/runs/ 下的哪个文件里；没有落盘时没有这一项。 */
+  /** Which file under logs/runs/ has the full record; absent when nothing is written to disk. */
   file?: string
 }
 
-/** 一次模型调用的账：第几步、用了多久、多少 token、怎么结束的。 */
+/** The account of one model call: which step, how long, how many tokens, how it ended. */
 export interface ActivityModelCall {
-  /** thinking：还在想（只有 step、startedAt、purpose）；done：回来了；failed：出错了；halted：想到一半被叫停了（全部停下打断的，不是出错）。 */
+  /**
+   * thinking: still thinking (only step, startedAt, purpose); done: it returned; failed: it failed; halted: halted in
+   * the middle of thinking (interrupted by a full stop, not an error).
+   */
   state: 'thinking' | 'done' | 'failed' | 'halted'
-  /** turn：一轮里的一步；compact：压缩历史的那次调用（没有 step）；helper：子思维的一步（条目带 helper，没有 turn）。 */
+  /**
+   * turn: a step of a turn; compact: the call that compacts the history (without step); helper: a step of a helper
+   * (the entry has helper and no turn).
+   */
   purpose: 'turn' | 'compact' | 'helper'
-  /** 这一轮的第几次模型调用（从 1 起）。 */
+  /** Which model call of the turn (counted from 1). */
   step?: number
   /**
-   * 到了步数上限以后多给的那一步（收尾）：对话线在这一步里只有 say、whisper 会执行，干活线和子思维不能调工具；
-   * 这一步之后这一轮（子思维）就结束了。
+   * The extra step after the step limit (wrap-up): in it only say and whisper run for the talk line, and the work
+   * line and helpers can't call tools; the turn (or the helper) ends after this step.
    */
   final?: true
   startedAt: number
   ms?: number
-  /** 接口回的模型名。 */
+  /** The model name returned by the API. */
   model?: string
-  /** 输入 token 总数，已含缓存读写的部分。 */
+  /** Total input tokens, including cache reads and writes. */
   inputTokens?: number
   outputTokens?: number
   cacheReadTokens?: number
   cacheWriteTokens?: number
-  /** 怎么结束的：要调工具 / 说完了 / 被输出上限截断 / 别的 / 出错 / 被叫停。 */
+  /**
+   * How it ended: wants to call tools / finished speaking / cut off by the output limit / something else / failed /
+   * halted.
+   */
   stop?: 'tool_calls' | 'end' | 'truncated' | 'other' | 'error' | 'halted'
-  /** 这一步模型要调几个工具。 */
+  /** How many tools the model wants to call in this step. */
   toolCalls?: number
   errorKind?: string
   error?: string
@@ -105,90 +128,120 @@ export interface ActivityEntry {
   id: number
   time: number
   kind: ActivityKind
-  /** 一行能看完的正文。 */
+  /** The body text, readable in one line. */
   text: string
-  /** 说话的人、工具名等。 */
+  /** The speaker, the tool name and so on. */
   who?: string
-  /** 可折叠的详细内容（工具参数、工具结果全文）。 */
+  /** Detailed content that can be collapsed (tool arguments, full tool results). */
   detail?: string
   isError?: boolean
-  /** 属于哪一轮决策。 */
+  /** Which turn it belongs to. */
   turn?: number
-  /** 这条工具结果带的图（store/pictures.ts 里的编号）。面板在这一条下面显示出来。 */
+  /** Images that came with this tool result (ids in store/pictures.ts). The panel shows them below the entry. */
   pictures?: string[]
-  /** pictures 里哪几张还存着画它用的盒子：面板给这几张加一个“三维预览”。 */
+  /** Which of pictures still have the box they were drawn from: the panel adds a "3D preview" to these. */
   scenes?: string[]
   /**
-   * 哪条线的：talk（对话线）、work（干活线）、helper（对话线派出去的子思维，哪一个看 helper）。
-   * 不带的是系统的事（连上、断开、面板上的操作）和分成两条线之前的旧条目。
+   * Which line: talk, work, or helper (one the talk line sent off; see helper for which one).
+   * Without it, the entry is about the system (connecting, disconnecting, operations on the panel) or dates from
+   * before the split into two lines.
    */
   agent?: string
-  /** 子思维的编号（h3）：它的每一步都带着（和 step 一起定位；它不占轮的编号，没有 turn）。跨重启不重号。 */
+  /**
+   * The helper's number (h3): on every step of it (together with step this locates it; helpers take no turn number,
+   * so there is no turn). Never repeats across restarts.
+   */
   helper?: string
-  /** kind 是 relay 时：这次往来是什么、从谁到谁。 */
+  /** When kind is relay: what the exchange was, from whom to whom. */
   relay?: ActivityRelay
-  /** kind 是 say 时：说在哪——public 公共聊天（所有人都看到）、whisper 悄悄话（只有 to 看到）。 */
+  /**
+   * When kind is say: where it was said; public is public chat (everyone sees it), whisper a whisper (only to sees
+   * it).
+   */
   channel?: 'public' | 'whisper'
-  /** kind 是 say、channel 是 whisper 时：悄悄话发给谁（text 只放原话）。 */
+  /** When kind is say and channel is whisper: whom the whisper went to (text holds only the words). */
   to?: string
-  /** kind 是 say、channel 是 public 时：身体回的发送结果里有不寻常的（分了几行、截掉多少字、丢了几行）才带。 */
+  /**
+   * When kind is say and channel is public: present only when the outcome answered by the body had something unusual
+   * (split into several lines, characters cut, lines dropped).
+   */
   sent?: ActivitySent
-  /** 这一轮的第几次模型调用（从 1 起）：model_call、model_text 和模型直接调的工具都带，面板把工具挂在那一步下面。 */
+  /**
+   * Which model call of the turn (counted from 1): on model_call, model_text and tools the model calls directly; the
+   * panel hangs the tools under that step.
+   */
   step?: number
-  /** 工具调用和结果是谁发起的：模型自己、run_program 的程序、后台的例程。 */
+  /** Who started a tool call and its result: the model itself, a run_program program, or a background routine. */
   source?: 'model' | 'program' | 'routine'
-  /** 属于哪次程序运行（r3、p12）。每次大脑重启从 1 重新数，唯一的是 run.file。 */
+  /**
+   * Which program run it belongs to (r3, p12). Counted from 1 again whenever the brain restarts; run.file is what is
+   * unique.
+   */
   runId?: string
-  /** kind 是 run 时：这次运行现在的样子（这一条会原地更新）。例程开始、结束的那两条也带着当时的样子。 */
+  /**
+   * When kind is run: what the run looks like right now (this entry is updated in place). The entries for a routine's
+   * start and end carry how it looked then.
+   */
   run?: ActivityRun
-  /** kind 是 model_call 时：这次模型调用的账（这一条在调用结束时原地更新）。 */
+  /** When kind is model_call: the account of the call (this entry is updated in place when the call ends). */
   call?: ActivityModelCall
 }
 
 export type ActivityInput = Omit<ActivityEntry, 'id' | 'time'> & { time?: number }
 
-/** 在日志里找什么（read_log 用）。几个条件同时给就是都要满足。 */
+/** What to look for in the log (used by read_log). Conditions given together all have to hold. */
 export interface LogQuery {
-  /** 时间段（毫秒时间戳），含两端。 */
+  /** A period (timestamps in ms), both ends inclusive. */
   since?: number
   until?: number
-  /** 第几轮到第几轮，含两端。 */
+  /** From which turn to which turn, both ends inclusive. */
   turnFrom?: number
   turnTo?: number
-  /** 只要这几类。 */
+  /** Only these kinds. */
   kinds?: readonly ActivityKind[]
-  /** 只要这条线的，加上不分线的（系统的事、聊天、分成两条线之前的旧条目）。不给就是全部。 */
+  /**
+   * Only this line's entries, plus those belonging to no line (system matters, chat, old entries from before the
+   * split into two lines). Everything when absent.
+   */
   agent?: string
-  /** 只要这个子思维（h3）的条目。 */
+  /** Only entries of this helper (h3). */
   helper?: string
-  /** 这些词都要出现（不分大小写）：在正文、详细内容、who 里找。 */
+  /** All these words have to appear (ignoring case): looked for in the text, the details and who. */
   words?: readonly string[]
-  /** 只要这一条。 */
+  /** Only this entry. */
   id?: number
-  /** 翻页：只要 id 比它大的 / 比它小的。 */
+  /** Paging: only entries with a larger / smaller id than this. */
   afterId?: number
   beforeId?: number
-  /** 一页最多几条。 */
+  /** How many entries a page has at most. */
   limit: number
-  /** 这一页从哪头取：earliest 最早的那些（往后翻用 afterId）；latest 最晚的那些（往前翻用 beforeId）。 */
+  /**
+   * From which end this page is taken: earliest, the earliest ones (page forward with afterId); latest, the latest
+   * ones (page back with beforeId).
+   */
   from: 'earliest' | 'latest'
 }
 
 export interface LogPage {
-  /** 这一页，按时间顺序。 */
+  /** This page, in time order. */
   entries: ActivityEntry[]
-  /** 符合条件的一共多少条（翻页的 afterId / beforeId 不算条件）。 */
+  /** How many entries match in total (afterId / beforeId for paging don't count as conditions). */
   matched: number
-  /** 符合条件的里面，比这一页早的、晚的各还有多少条。 */
+  /** Among the matching ones, how many are earlier and how many later than this page. */
   earlier: number
   later: number
-  /** 日志里现在最早的一条是什么时候的（更早的已经删掉了）；日志是空的就没有。 */
+  /**
+   * When the earliest entry still in the log is from (earlier ones have been deleted); absent when the log is empty.
+   */
   oldestTime?: number
 }
 
-/** 一条的详细内容最多留这么多字符，超出的截掉并在末尾写明原长。 */
+/**
+ * At most this many characters of an entry's details are kept; the rest is cut, with the original length stated at
+ * the end.
+ */
 export const DETAIL_MAX = 8000
-/** 按天存的文件留最近这么多个（有记录的日子才有文件）。 */
+/** How many of the most recent daily files are kept (only days with entries have a file). */
 export const LOG_KEEP_DAYS = 14
 
 /**
@@ -222,7 +275,7 @@ export class ActivityLog {
   private nextId = 1
   private readonly listeners = new Set<(entry: ActivityEntry) => void>()
 
-  /** dataDir 不给则只留在内存里（测试用）。 */
+  /** Without dataDir everything stays in memory (for tests). */
   constructor(dataDir?: string, opts: { memoryLimit?: number } = {}) {
     this.memoryLimit = opts.memoryLimit ?? 500
     if (dataDir) {
@@ -251,16 +304,18 @@ export class ActivityLog {
       try {
         fn(entry)
       } catch {
-        /* 某个订阅者坏了不影响其他 */
+        /* One broken subscriber doesn't affect the others */
       }
     }
     return entry
   }
 
   /**
-   * 原地改一条（程序运行的汇总跑着的时候不断更新）。订阅者（面板的实时日志）收到的是同一个 id 的新样子。
-   * persist：把新样子也追加进当天的文件（读回来时同一个 id 以最后一行为准）。跑着的时候不落盘，结束时落一次。
-   * 这一条已经滚出内存时返回 undefined。
+   * Changes an entry in place (the summary of a program run keeps updating while it runs). Subscribers (the panel's
+   * live log) receive the new version under the same id.
+   * persist: also append the new version to the day's file (when reading back, the last line counts for a given id).
+   * Nothing is written while running, only once at the end.
+   * Returns undefined when the entry has already scrolled out of memory.
    */
   update(id: number, patch: Partial<Omit<ActivityEntry, 'id'>>, opts: { persist?: boolean } = {}): ActivityEntry | undefined {
     const at = this.entries.findIndex((e) => e.id === id)
@@ -278,35 +333,41 @@ export class ActivityLog {
       try {
         fn(entry)
       } catch {
-        /* 某个订阅者坏了不影响其他 */
+        /* One broken subscriber doesn't affect the others */
       }
     }
     return entry
   }
 
-  /** id 大于 afterId 的最近若干条，按时间顺序。 */
+  /** The most recent entries with an id greater than afterId, in time order. */
   recent(afterId = 0, limit = 200): ActivityEntry[] {
     const list = this.entries.filter((e) => e.id > afterId)
     return list.slice(Math.max(0, list.length - limit))
   }
 
-  /** id 大于 afterId 的一共有多少条还在内存里（recent 只给最新的那些时，用它知道中间有没有漏）。 */
+  /**
+   * How many entries with an id greater than afterId are still in memory (when recent gives only the newest, this
+   * tells whether any in between are missing).
+   */
   countAfter(afterId: number): number {
     return this.entries.reduce((n, e) => n + (e.id > afterId ? 1 : 0), 0)
   }
 
   /**
-   * 往回翻：紧挨在 beforeId 之前的 limit 条，按时间顺序。内存里的不够就去读按天存的文件（新的日子在前，一天天往回）。
-   * more：更早的还有没有。id 跨重启单调递增，所以可以一直拿这一页的第一条的 id 接着往回翻。
+   * Paging back: the limit entries right before beforeId, in time order. When memory doesn't reach, the daily files
+   * are read (newest day first, going back day by day).
+   * more: whether there are earlier ones. ids increase monotonically across restarts, so one can keep going back with
+   * the id of this page's first entry.
    */
   before(beforeId: number, limit = 200): { entries: ActivityEntry[]; more: boolean } {
     const want = Math.max(1, limit)
     const inMemory = this.entries.filter((e) => e.id < beforeId)
     const oldest = this.entries[0]?.id
-    // 内存里够，而且内存里最老的那条比要的这一页还老：直接给
+    // Memory is enough, and its oldest entry is older than the page asked for: give it directly
     if (inMemory.length > want) return { entries: inMemory.slice(inMemory.length - want), more: true }
     if (!this.dir) return { entries: inMemory, more: false }
-    // 从文件里补：只要 id 比内存里最老的还小的（内存里有的以内存为准，它可能被原地改过）
+    // Fill in from the files: only entries with an id smaller than the oldest in memory (for those in memory, memory
+    // counts, since they may have been changed in place)
     const ceiling = Math.min(beforeId, oldest ?? Infinity)
     const older: ActivityEntry[] = []
     let more = false
@@ -324,8 +385,9 @@ export class ActivityLog {
   }
 
   /**
-   * 在整份日志里找（内存里的和按天存的文件）。给了时间段就只读那几天的文件。
-   * 内存里有的以内存为准（它可能被原地改过、还没落盘）。
+   * Searches the whole log (what is in memory and the daily files). When a period is given, only the files of those
+   * days are read.
+   * For entries in memory, memory counts (they may have been changed in place and not saved yet).
    */
   search(query: LogQuery): LogPage {
     const byId = new Map<number, ActivityEntry>()
@@ -338,7 +400,8 @@ export class ActivityLog {
     }
     for (const e of this.entries) byId.set(e.id, e)
     const all = [...byId.values()].sort((a, b) => a.id - b.id)
-    // 最早的一条：没按时间筛文件时就是读到的第一条；筛了就去看最老的那个文件
+    // The earliest entry: the first one read when files weren't filtered by time; when they were, look at the oldest
+    // file
     let oldestTime = all[0]?.time
     if (query.since !== undefined && files.length > 0 && files[0]! < day(query.since)) oldestTime = this.readFile(files[0]!)[0]?.time ?? oldestTime
     const words = (query.words ?? []).map((w) => w.toLowerCase()).filter((w) => w.length > 0)
@@ -372,7 +435,9 @@ export class ActivityLog {
     }
   }
 
-  /** 一天的文件里的全部条目，按 id 排好；同一个 id 出现两次（原地改过的）以后一行为准。 */
+  /**
+   * All entries of one day's file, sorted by id; when an id appears twice (changed in place), the later line counts.
+   */
   private readFile(file: string): ActivityEntry[] {
     if (!this.dir) return []
     const byId = new Map<number, ActivityEntry>()
@@ -388,7 +453,7 @@ export class ActivityLog {
         const e: unknown = JSON.parse(line)
         if (isRecord(e) && typeof e.id === 'number' && typeof e.kind === 'string' && typeof e.text === 'string') byId.set(e.id, e as unknown as ActivityEntry)
       } catch {
-        /* 跳过坏行 */
+        /* Skip bad lines */
       }
     }
     return [...byId.values()].sort((a, b) => a.id - b.id)
@@ -407,7 +472,10 @@ export class ActivityLog {
       .sort()
   }
 
-  /** 启动时把最近一个文件的末尾读回来，这样重启大脑后面板上还能看到之前的日志。 */
+  /**
+   * Reads back the end of the most recent file at startup, so the panel still shows the earlier log after the brain
+   * restarts.
+   */
   private loadTail(): void {
     const files = this.files()
     const last = files[files.length - 1]
@@ -419,18 +487,18 @@ export class ActivityLog {
         try {
           const e: unknown = JSON.parse(line)
           if (isRecord(e) && typeof e.id === 'number' && typeof e.kind === 'string' && typeof e.text === 'string') {
-            // 同一个 id 出现两次是“原地改过的一条”（update）：以后一行为准，位置不变
+            // The same id twice is "an entry changed in place" (update): the later line counts, in the same position
             const at = this.entries.findIndex((old) => old.id === e.id)
             if (at >= 0) this.entries[at] = e as unknown as ActivityEntry
             else this.entries.push(e as unknown as ActivityEntry)
           }
         } catch {
-          /* 跳过坏行 */
+          /* Skip bad lines */
         }
       }
       this.nextId = this.entries.reduce((m, e) => Math.max(m, e.id), 0) + 1
     } catch {
-      /* 读不了就从空开始 */
+      /* Can't be read: start empty */
     }
   }
 

@@ -1,4 +1,4 @@
-// 提醒的落盘。到点触发由 agent/reminders.ts 负责。
+// Reminders on disk. agent/reminders.ts triggers them when they come due.
 
 import path from 'node:path'
 import { readJson, writeJsonAtomic } from './files.ts'
@@ -9,7 +9,10 @@ export interface Reminder {
   dueAt: number
   note: string
   createdAt: number
-  /** 哪条线定的：到点叫醒的是它。没有这一项的是对话线定的（两条线都能定之前留下的）。 */
+  /**
+   * Which line set it: that is the one woken when it comes due. Those without this field were set by the talk line
+   * (left from before both lines could set them).
+   */
   line?: 'talk' | 'work'
 }
 

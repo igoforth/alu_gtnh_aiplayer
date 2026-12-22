@@ -1,4 +1,5 @@
-// agent 的输入事件：来自 bridge 的游戏事件，加上大脑自己产生的（面板指令、提醒、内部通知）。
+// The agent's input events: game events from the bridge, plus those the brain produces itself (panel commands,
+// reminders, internal notices).
 
 import type { BridgeEvent, PlayerView, SeenBlock, TaskInfo } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
@@ -7,27 +8,39 @@ import type { SquadMessageKind } from '../store/squad.ts'
 import { compactJson, nameOf, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
 
 export type AgentEvent =
-  /** speaker：他说这句话时站在哪、朝哪看、指着什么（身体给的；老的身体不给）。 */
+  /**
+   * speaker: where they stood, where they looked and what they pointed at when saying it (provided by the body; older
+   * bodies don't).
+   */
   | { type: 'chat'; time: number; player: string; message: string; isBot: boolean; speaker?: PlayerView }
-  /** isBot：说悄悄话的是另一个 bot（新的身体才给；老的身体不给时当作不是）。 */
+  /** isBot: the whisper came from another bot (only newer bodies provide it; treated as no when absent). */
   | { type: 'whisper'; time: number; from: string; message: string; isBot?: boolean; speaker?: PlayerView }
   | { type: 'bot_message'; time: number; text: string }
   | { type: 'task_started'; time: number; task: TaskInfo }
   | { type: 'task_ended'; time: number; task: TaskInfo }
   /**
-   * 放下就走（leave）的那一批做完了，身体把它设过的编程电路改回原值（restored），或者没改、为什么（reason：中途有人改过、机器没了）。
-   * at 是电路在的地方（单方块是机器，多方块是输入总线）；set 是那个任务设的，was 是原来的，now 是现在的。
+   * A batch that was dropped off and left (leave) is done, and the body set the programmed circuit it had changed
+   * back to its original value (restored), or didn't, and why (reason: someone changed it meanwhile, the machine is
+   * gone).
+   * at is where the circuit is (the machine for a single block, the input bus for a multiblock); set is what the task
+   * set, was the original, now the present value.
    */
   | { type: 'machine_circuit'; time: number; task: string; at: { x: number; y: number; z: number }; machine?: { x: number; y: number; z: number }; set: number; was: number; now?: number; restored: boolean; reason?: string }
   | { type: 'hurt'; time: number; source: string; amount: number; health: number }
   | { type: 'death'; time: number; cause: string }
-  /** renamed：主人把它改了名（bot.profile），它用新名字 name 重新上线，原来叫 was。 */
+  /**
+   * renamed: the owner changed its name (bot.profile); it came online again under the new name, name, and used to be
+   * called was.
+   */
   | { type: 'spawned'; time: number; renamed?: { name: string; was: string } }
   | { type: 'despawned'; time: number; reason: string }
   /**
-   * 有人进了服务器。isBot：进来的是另一个 bot（身体给的；老的身体不给时当作不是）。
-   * wake：这一回要叫醒对话线——agent/lines.ts 定的（真人、同一个人 10 分钟内没为他叫醒过；身体自动下线时等它上线了才交过去）。
-   * lastLeft、lastSaid：大脑见到他上次离开服务器、他上次在聊天里说话是什么时候（知道才有：前者是这次启动以来看到的，后者在聊天记录里）。
+   * Someone joined the server. isBot: another bot joined (provided by the body; treated as no when an older body
+   * doesn't).
+   * wake: this time the talk line is woken, as decided by agent/lines.ts (a real person it wasn't woken for within
+   * the last 10 minutes; when the body went offline automatically, this is handed over once it is online).
+   * lastLeft, lastSaid: when the brain last saw them leave the server and last speak in chat (only when known: the
+   * former from what it has seen since this start, the latter from the chat record).
    */
   | { type: 'player_join'; time: number; player: string; isBot?: boolean; wake?: true; lastLeft?: number; lastSaid?: number }
   | { type: 'player_leave'; time: number; player: string }
@@ -36,24 +49,35 @@ export type AgentEvent =
   | { type: 'reminder'; time: number; note: string; line?: 'talk' | 'work' }
   /** A background watcher fired (predicate matched or auto-disabled after repeated errors). */
   | { type: 'watcher'; time: number; id: string; note: string; line: 'talk' | 'work'; reason: 'triggered' | 'disabled'; summary?: string }
-  /** 大脑自己产生的通知（重连、上一轮中断等）。wake 决定它是否触发一轮决策。 */
-  | { type: 'notice'; time: number; text: string; wake: boolean }
-  // ── 两条线之间的往来（docs/TALK_WORK.md）──
   /**
-   * 对话线交给干活线的事或带的话（tell_worker）。text 是对话线自己写的；said 是当时在跟对话线说话的人的原话，
-   * 由程序原样附上（带站位和指向），不是转述。saidBefore：这一轮的原话已经随上一条附过了，这一条不再重复。
+   * Notices the brain produces itself (reconnects, the last turn being interrupted, and so on). wake decides whether
+   * it triggers a turn.
+   */
+  | { type: 'notice'; time: number; text: string; wake: boolean }
+  // ── Exchanges between the two lines (docs/TALK_WORK.md) ──
+  /**
+   * A job or message the talk line hands to the work line (tell_worker). text is written by the talk line itself;
+   * said is what the people talking to the talk line at that time said, attached verbatim by the program (with
+   * position and pointing), not retold. saidBefore: this turn's words were already attached to an earlier message and
+   * aren't repeated here.
    */
   | { type: 'told'; time: number; text: string; said: SaidEvent[]; saidBefore?: boolean }
-  /** 干活线被叫停了（对话线的 stop_work，或主人在面板上按的总停止）。只是告诉它发生了什么，不叫醒它。 */
+  /**
+   * The work line was halted (by the talk line's stop_work, or by the full stop the owner pressed on the panel). It
+   * only tells it what happened and doesn't wake it.
+   */
   | { type: 'halted'; time: number; by: 'talk' | 'panel' | 'squad'; reason: string; said: SaidEvent[] }
   /**
-   * 干活线送给对话线的：中途汇报、提问（在等回答）、它停下来时留下的文字、它还在干（在等自己的任务或例程）时一轮结束留下的文字、
-   * 它出了状况（程序替它报的：模型接口故障、到步数上限……）。waiting：progress 时它还在等什么（程序写的一句）。
+   * From the work line to the talk line: a progress report, a question (waiting for an answer), the text it left when
+   * it stopped, the text it left at the end of a turn while still going (waiting for its own task or routine), or
+   * trouble (reported by the program on its behalf: a model API failure, hitting the step limit…). waiting: for
+   * progress, what it is still waiting for (a sentence the program writes).
    */
   | { type: 'worker'; time: number; kind: WorkerNote; text: string; waiting?: string }
   /**
-   * 干活线停下来了（身体上没有任务、没有例程、也没有在等的回答），工作清单上却还有没做的：程序叫醒它一次，列出那几条（agent/lines.ts）。
-   * open 是叫醒那一刻清单上“没做”的（在等人的不算）。
+   * The work line has stopped (no task on the body, no routine, no answer it is waiting for) but the to-do list still
+   * has open items: the program wakes it once and lists them (agent/lines.ts).
+   * open is what was "not done" on the list at the moment of waking (items waiting for someone don't count).
    */
   | { type: 'todo'; time: number; open: { id: number; text: string }[]; jobs?: { id: number; text: string }[] }
   /**
@@ -63,22 +87,31 @@ export type AgentEvent =
    */
   | { type: 'squad'; time: number; kind: SquadMessageKind | 'lost'; job: number; codename: string; from: string; line: 'talk' | 'work'; wake: boolean; text: string; stopped?: boolean }
   /**
-   * 对话线派出去的子思维结束了（agent/helpers.ts）。task 是对话线当时写的任务，steps 调了几次模型，ms 用了多久；
-   * text 是它最后写的那段话（全文，不截），note 是程序写的一句：它为什么在这里结束。叫醒对话线，由它决定说不说、记不记、交不交给干活线。
+   * A helper the talk line sent off has finished (agent/helpers.ts). task is the task the talk line wrote, steps how
+   * many model calls it made, ms how long it took; text is the last thing it wrote (in full, not cut), and note is a
+   * sentence from the program on why it ended here. Wakes the talk line, which decides whether to say it, record it
+   * or hand it to the work line.
    */
   | { type: 'helper'; time: number; id: string; task: string; status: HelperEnd; steps: number; ms: number; text: string; note?: string }
 
 /**
- * 子思维怎么结束的：done 想完了（它不再调工具）；limit 到了步数上限（最后再给它一次不能调工具的机会写交回的话）；
- * stopped 被停了；failed 模型接口出错；context 上下文超长；budget 每日 token 上限到了；interrupted 大脑重启时还没想完。
+ * How a helper ended: done, it finished thinking (it stopped calling tools); limit, it hit the step limit (it gets
+ * one last chance, without tools, to write its reply); stopped, it was stopped; failed, the model API failed;
+ * context, the context got too long; budget, the daily token limit was reached; interrupted, the brain restarted
+ * before it had finished.
  */
 export type HelperEnd = 'done' | 'limit' | 'stopped' | 'failed' | 'context' | 'budget' | 'interrupted'
 
-/** 人说的话：聊天、悄悄话、面板上发来的。交事和叫停时原样附给干活线的就是这些。 */
+/**
+ * What people say: chat, whispers, and messages sent from the panel. These are what is attached verbatim for the work
+ * line when handing over a job or halting.
+ */
 export type SaidEvent = Extract<AgentEvent, { type: 'chat' | 'whisper' | 'panel_command' }>
 /**
- * result：干活线停下来了（身体上没有它开的任务、没有例程在跑、也没有等它处理的事），这是它留下的话——叫醒对话线。
- * progress：它一轮结束留了话，但它的事还没完（它开的任务或例程还在跑，结束时它自己会被叫醒接着做）——只作背景，不叫醒对话线。
+ * result: the work line has stopped (no task of its own on the body, no routine running, nothing waiting to be
+ * handled) and these are the words it left; wakes the talk line.
+ * progress: it left words at the end of a turn but its business isn't finished (a task or routine it started is still
+ * running, and it is woken to carry on when that ends); background only, doesn't wake the talk line.
  */
 export type WorkerNote = 'report' | 'question' | 'result' | 'progress' | 'trouble'
 
@@ -94,7 +127,7 @@ function sameName(a: unknown, b: string): boolean {
   return typeof a === 'string' && a.toLowerCase() === b.toLowerCase()
 }
 
-/** 事件里的 speaker：是个对象、至少有位置才认。 */
+/** The speaker in an event: accepted only if it is an object with at least a position. */
 function speakerOf(v: unknown): PlayerView | undefined {
   if (v === null || typeof v !== 'object') return undefined
   const view = v as PlayerView
@@ -114,8 +147,9 @@ function isTaskInfo(v: unknown): v is TaskInfo {
 }
 
 /**
- * 把 bridge 事件翻译成 agent 事件。
- * 返回 undefined 表示这件事和这个 bot 无关（别的 bot 的事、bot 自己说的话、不认识的事件）。
+ * Translates a bridge event into an agent event.
+ * Returns undefined when it has nothing to do with this bot (another bot's business, the bot's own words, an unknown
+ * event).
  */
 export function fromBridgeEvent(e: BridgeEvent, botName: string, now: number): AgentEvent | undefined {
   const d = e.data
@@ -126,7 +160,7 @@ export function fromBridgeEvent(e: BridgeEvent, botName: string, now: number): A
       const player = s(d.player)
       const message = s(d.message)
       if (player.length === 0 || message.length === 0) return undefined
-      if (sameName(player, botName)) return undefined // 自己说的话已经在历史里了
+      if (sameName(player, botName)) return undefined // what it says itself is already in the history
       const speaker = speakerOf(d.speaker)
       return { type: 'chat', time, player, message, isBot: d.isBot === true, ...(speaker ? { speaker } : {}) }
     }
@@ -162,7 +196,8 @@ export function fromBridgeEvent(e: BridgeEvent, botName: string, now: number): A
       }
     }
     case 'bot.spawned':
-      // 改名以后重新上线：事件里是新名字，was 是这里还记着的旧名字（大脑的设置在身体回话之后才改）
+      // Back online after a rename: the event has the new name, and was is the old name still remembered here (the
+      // brain's settings change only after the body has answered)
       if (!mine && sameName(d.was, botName)) return { type: 'spawned', time, renamed: { name: s(d.bot), was: s(d.was) } }
       return mine ? { type: 'spawned', time } : undefined
     case 'bot.despawned':
@@ -183,13 +218,15 @@ export function fromBridgeEvent(e: BridgeEvent, botName: string, now: number): A
 }
 
 /**
- * 任务结束时给模型看的一段话。结果和错误详情一般是紧凑 JSON；
- * 照图纸建、合成这类任务的结果或缺料清单是几张表，由 taskLines 排成几行短文本（字段名照协议），不然截断了模型看不到后半截。
+ * The text shown to the model when a task ends. Results and error details are usually compact JSON; for tasks like
+ * building from a schematic or crafting, the result or the list of missing materials is a set of tables, which
+ * taskLines lays out as a few short lines (field names as in the protocol), since otherwise truncation would hide the
+ * second half from the model.
  */
 function describeTaskEnd(task: TaskInfo): string {
   const head = { id: task.id, type: task.type }
   const lines = taskLines(task)
-  // 整理过的文字：只有一行就接在后面，多行则每行缩进另起
+  // Text already laid out: a single line follows directly, several lines each start on their own indented line
   const block = (ls: string[]) => (ls.length === 1 ? ls[0]! : ls.map((l) => `\n  ${l}`).join(''))
   const hasResult = task.result !== undefined && Object.keys(task.result).length > 0
   const result = !hasResult ? '' : lines.result ? block(lines.result) : compactJson(withLocalNames(trimTaskResult(task.result!)), 700)
@@ -219,7 +256,7 @@ function seenText(b: SeenBlock): string {
   const name = nameOf(b, { block: true }) ?? b.id ?? _('a block')
   const kindKey = b.kind ? SEEN_KIND[b.kind] : undefined
   const kind = kindKey ? t(kindKey) : undefined
-  // 旁边接着漏斗、管道的：是自动化的一环，提一句
+  // A hopper or pipe is attached to it: it is part of automation, so mention it
   const auto = (b.attached ?? []).map((a) => nameOf(a, { block: true }) ?? a.kind ?? _('pipe'))
   const tag = kind && !name.includes(kind) ? _(' [{{kind}}]', { kind }) : ''
   const connected = auto.length > 0 ? _(' (connected to {{attached}})', { attached: auto.join(_(', ')) }) : ''
@@ -227,8 +264,10 @@ function seenText(b: SeenBlock): string {
 }
 
 /**
- * 说话的人当时站在哪、朝哪、准星指着什么、面前有哪些容器，整理成一行。
- * 人说“这个”“我面前的”时，模型靠它知道指的是哪个，不用再问。
+ * Where the speaker stood, which way they faced, what their crosshair pointed at and which containers were in front
+ * of them, as one line.
+ * When someone says "this one" or "the one in front of me", the model knows from it which one is meant without
+ * asking.
  */
 export function speakerLine(name: string, view: PlayerView): string {
   const at = view.block ?? view.pos
@@ -253,7 +292,7 @@ function speakerSuffix(name: string, view: PlayerView | undefined): string {
   return view ? `\n  ${_('({{view}})', { view: speakerLine(name, view) })}` : ''
 }
 
-/** 一句话说明一个事件。给模型看，也用于面板日志。 */
+/** One sentence describing an event. For the model, and also used in the panel's log. */
 export function describeEvent(ev: AgentEvent): string {
   switch (ev.type) {
     case 'chat':
@@ -287,7 +326,8 @@ export function describeEvent(ev: AgentEvent): string {
     case 'despawned':
       return _('You went offline ({{reason}})', { reason: ev.reason })
     case 'player_join': {
-      // 她判断要不要打招呼用得上的事实：离上次离开多久、上次说话是多久以前（知道才写）
+      // Facts it can use to decide whether to say hello: how long since they last left and since they last spoke
+      // (written only when known)
       const facts = [
         ev.lastLeft !== undefined ? _('{{ago}} since they last left the server', { ago: agoText(ev.time - ev.lastLeft) }) : '',
         ev.lastSaid !== undefined ? _('they last spoke in chat {{ago}} ago', { ago: agoText(ev.time - ev.lastSaid) }) : '',
@@ -395,7 +435,7 @@ function secondsText(s: number): string {
   return s === 1 ? _('1 second') : _('{{n}} seconds', { n: s })
 }
 
-/** 隔了多久，给模型看的一个词：秒、分钟、小时、天。 */
+/** How long ago, as a word for the model: seconds, minutes, hours, days. */
 export function agoText(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000))
   // The unit changes from 90 s up, so minutes, hours and days are always at least 2
@@ -405,7 +445,7 @@ export function agoText(ms: number): string {
   return _('{{n}} days', { n: Math.round(s / 86400) })
 }
 
-/** 用了多久，给人和模型看的一个词。 */
+/** How long something took, as a word for people and the model. */
 export function spentText(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000))
   return s < 90 ? secondsText(s) : _('{{n}} minutes', { n: Math.round(s / 60) })
@@ -431,7 +471,10 @@ export function clauses(parts: readonly string[]): string {
   return parts.length === 0 ? '' : parts.reduce((list, item) => _('{{list}}, {{item}}', { list, item }))
 }
 
-/** 子思维结束的事件给对话线看的样子：是哪个、怎么结束的、几步多久、交给它的事、它最后写的话全文。 */
+/**
+ * How a finished helper is shown to the talk line: which one, how it ended, steps and duration, the task it was
+ * given, and the full text it wrote last.
+ */
 function helperText(ev: Extract<AgentEvent, { type: 'helper' }>): string {
   const head = { id: ev.id, ending: t(HELPER_END_WORD[ev.status]), steps: stepsText(ev.steps), spent: spentText(ev.ms) }
   const parts = [
@@ -449,7 +492,10 @@ function helperText(ev: Extract<AgentEvent, { type: 'helper' }>): string {
   return parts.join('\n')
 }
 
-/** 叫醒干活线的那句话里，每一条只给开头这么多字（全文在“当前状态”的清单里）。 */
+/**
+ * How many characters of each item are given in the sentence that wakes the work line (the full text is in the list
+ * in "current state").
+ */
 const TODO_TEXT_SHOWN = 80
 
 const WORKER_NOTE_HEAD: Record<Exclude<WorkerNote, 'progress'>, string> = {
@@ -459,7 +505,10 @@ const WORKER_NOTE_HEAD: Record<Exclude<WorkerNote, 'progress'>, string> = {
   trouble: N_('Something went wrong with the work line (the program reports this for it): {{text}}'),
 }
 
-/** 原样附上的原话：每句一行，带时间；说话的人的站位和指向照 describeEvent 的样子缩进在下面。 */
+/**
+ * Words attached verbatim: one line each, with the time; the speaker's position and pointing are indented below in
+ * the manner of describeEvent.
+ */
 function saidBlock(said: readonly SaidEvent[], none: string): string {
   if (said.length === 0) return none ? `\n  ${none}` : ''
   const lines = said.map((e) => `[${clockTime(e.time)}] ${describeEvent(e)}`.split('\n').map((l) => `    ${l}`).join('\n'))
@@ -472,7 +521,7 @@ export function clockTime(time: number): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
-/** 带时间的一行；不是今天的事再带上日期。 */
+/** One line with the time; the date is added when it isn't today. */
 export function eventLine(ev: AgentEvent, now: number): string {
   const d = new Date(ev.time)
   const today = new Date(now)
@@ -481,7 +530,10 @@ export function eventLine(ev: AgentEvent, now: number): string {
   return `[${date}${clockTime(ev.time)}] ${describeEvent(ev)}`
 }
 
-/** 是不是“有人在跟 bot 说话”这一类事件。兜底说话、对话窗口都只看这一类。 */
+/**
+ * Whether this is an event of the kind "someone is talking to the bot". Both the fallback reply and the conversation
+ * window look only at this kind.
+ */
 export function isHumanInput(ev: AgentEvent): ev is SaidEvent {
   return ev.type === 'chat' || ev.type === 'whisper' || ev.type === 'panel_command'
 }

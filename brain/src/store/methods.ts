@@ -1,18 +1,28 @@
-// “基地的做法”：这个基地怎么做东西的记录——主人教的，和它自己定过的。结构化、落盘（methods.json）、会越记越多，
-// 重启和压缩历史都不丢。total_materials 展开材料时按它走；它本来会看的地方（查做法、看机器）也带上相关的那一条。
+// "Base methods": records of how this base makes things, taught by the owner or decided by the bot itself. They are
+// structured, saved to disk (methods.json), grow over time, and survive restarts and history compaction.
+// total_materials follows them when breaking down materials; the places it would look anyway (looking up how to make
+// something, looking at machines) include the relevant entry too.
 //
-// 六种条目：
-//   part     一类零件怎么做：按矿辞前缀（plate、stick……，可以再限定材料）→ 用哪种做法、从哪种料来（plate ← 卷板机，从 ingot）。
-//   ready    当现成的、不往下做：矿辞前缀（ingot）、矿辞名（ingotSteel）或者一样具体的物品。从零算“整条线要多少资源”时停在锭、粉。
-//   same     有条件的先后：两种做法做同一样东西、用的料一样（工具不算料）时用哪一种；可以加“只在那一种不用工具时”。
-//            （“马达在组装机和工作台上材料一样，组装机还要耗电，手工做就行”）
-//   thing    一样具体的东西用哪条配方。配方册重新导出以后编号会变，所以存的是认得回来的特征（做法 + 原料 + 产物 + 流体），
-//            用的时候对回现在的编号；对不回来的照实说失效了。
-//   order    没有更具体的规矩时，几种做法谁先谁后（只有一条）。
-//   machine  某台机器（坐标）是专门干什么的、进料和收货的容器在哪、别动它的什么。
-// 每条都带：谁定的（主人说的 / 它自己定的）、什么时候、理由（一句）。
+// There are six kinds of entries:
+//   part     how a kind of part is made: by ore dictionary prefix (plate, stick, …, optionally limited to a material)
+//   → which method, from which stock (plate ← bending machine, from ingot).
+//   ready    treated as ready-made and not broken down further: an ore dictionary prefix (ingot), an ore dictionary
+//   name (ingotSteel) or one specific item. When working out "how many resources does the whole line take" from zero,
+//   it stops at ingots and dusts.
+//   same     a conditional preference: which method to use when two methods make the same thing from the same
+//   materials (tools don't count as materials); "only when that one needs no tools" can be added.
+//            ("Motors take the same materials in the assembler and at the crafting table, and the assembler also uses
+//            power, so just make them by hand")
+//   thing    which recipe to use for one specific thing. Numbers change when the recipe book is exported again, so
+//   what is stored are features it can be recognized by (method + ingredients + products + fluids), matched back to
+//   the current number on use; one that can't be matched is truthfully reported as no longer valid.
+//   order    which of several methods comes first when there is no more specific rule (there is only one such entry).
+//   machine  what a certain machine (by coordinates) is dedicated to, where its input and output containers are, and
+//   what about it must not be touched.
+// Each entry has: who decided it (the owner said so / the bot decided itself), when, and why (one sentence).
 //
-// 这里只管存和按键查；一条记录写得对不对（做法认不认得、配方做不做得出那样东西）由写它的人先查好（tools/methods.ts）。
+// This file only stores and looks up by key; whether an entry is right (whether the method is known, whether the
+// recipe can make the thing) is checked beforehand by whoever writes it (tools/methods.ts).
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -25,77 +35,89 @@ export const METHOD_WHY_MAX_CHARS = 200
 export const METHOD_TEXT_MAX_CHARS = 300
 
 interface Common {
-  /** 这一条的键：part:plate、part:plate:Steel、thing:<东西的键>、order、machine:x,y,z。写同一个键就是改。 */
+  /**
+   * The key of this entry: part:plate, part:plate:Steel, thing:<the thing's key>, order, machine:x,y,z. Writing the
+   * same key changes the entry.
+   */
   key: string
   by: MethodBy
-  /** 什么时候定的（epoch ms）。 */
+  /** When it was decided (epoch ms). */
   at: number
   why: string
 }
 
 export interface PartMethod extends Common {
   kind: 'part'
-  /** 矿辞前缀：plate、stick、screw…… */
+  /** Ore dictionary prefix: plate, stick, screw, … */
   prefix: string
-  /** 只管这一种材料（矿辞名里前缀后面的那一半，如 Steel）；不给是这一类全部。 */
+  /**
+   * Applies only to this material (what follows the prefix in the ore dictionary name, such as Steel); absent means
+   * the whole kind.
+   */
   material?: string
-  /** 用哪种做法：配方页的名字（卷板机）。同名的页都算。 */
+  /** Which method: the name of a recipe page (such as the bending machine's). All pages of that name count. */
   way: string
-  /** 从哪种料来：另一个矿辞前缀（ingot）。不给就是这种做法里列在最前的那条。 */
+  /** From which stock: another ore dictionary prefix (ingot). Absent means the recipe listed first for this method. */
   from?: string
 }
 
-/** 当现成的、不往下做的东西。 */
+/** Things treated as ready-made and not broken down further. */
 export interface ReadyMethod extends Common {
   kind: 'ready'
-  /** 怎么认：prefix 矿辞前缀（ingot 管 ingotSteel、ingotCopper……）；ore 一个矿辞名；item 一样物品（meta 不给是任何 meta）。 */
+  /**
+   * How to match: prefix, an ore dictionary prefix (ingot covers ingotSteel, ingotCopper, …); ore, one ore dictionary
+   * name; item, one item (any meta when absent).
+   */
   match: 'prefix' | 'ore' | 'item'
-  /** 前缀、矿辞名，或者物品的 id。 */
+  /** The prefix, the ore dictionary name, or the item's id. */
   text: string
   meta?: number
-  /** 物品叫什么（写下来那时候的中文名）。 */
+  /** What the item is called (its display name when this was written). */
   name?: string
 }
 
-/** 两种做法用的料一样时用哪一种。 */
+/** Which of two methods to use when both take the same materials. */
 export interface SameMethod extends Common {
   kind: 'same'
-  /** 用这一种（配方页的名字）。 */
+  /** Use this one (the name of a recipe page). */
   use: string
-  /** 不用这一种。 */
+  /** Not this one. */
   over: string
-  /** 只在 use 那一种的配方不用工具时才算。 */
+  /** Applies only when the recipe of the use method needs no tools. */
   noTools?: true
 }
 
-/** 一条配方的特征：编号变了还认得出它。 */
+/** The features of a recipe: it can be recognized even after its number changed. */
 export interface RecipeMark {
-  /** 写下来那时候的编号（先试它）。 */
+  /** The number when this was written (tried first). */
   ref: number
-  /** 配方页的内部名和名字。 */
+  /** The recipe page's internal name and its name. */
   way: string
   wayName: string
-  /** 原料、产物：[东西的写法, 数量]，排过序。流体是 [注册名, mB]。 */
+  /** Ingredients and products: [the thing as written, amount], sorted. Fluids are [registry name, mB]. */
   in: [string, number][]
   out: [string, number][]
   fin: [string, number][]
   fout: [string, number][]
-  /** 写下来那时候它长什么样（给人看的一行；失效以后只剩这句话可看）。 */
+  /**
+   * What it looked like when this was written (one line for people to read; once it is no longer valid, this sentence
+   * is all that is left to see).
+   */
   text: string
 }
 
 export interface ThingMethod extends Common {
   kind: 'thing'
-  /** 哪样东西（material-tree.ts 的 TreeThing.key）：ore:plateSteel、id/meta、fluid:注册名。 */
+  /** Which thing (TreeThing.key in material-tree.ts): ore:plateSteel, id/meta, fluid:registry name. */
   thing: string
-  /** 它叫什么（写下来那时候的中文名）。 */
+  /** What it is called (its display name when this was written). */
   name: string
   recipe: RecipeMark
 }
 
 export interface OrderMethod extends Common {
   kind: 'order'
-  /** 做法的名字，先用的在前。 */
+  /** Names of methods, the preferred ones first. */
   ways: string[]
 }
 
@@ -108,14 +130,14 @@ export interface MethodPos {
 export interface MachineMethod extends Common, MethodPos {
   kind: 'machine'
   dim?: number
-  /** 这台机器叫什么（写下来那时候看到的）。 */
+  /** What this machine is called (as seen when this was written). */
   name?: string
-  /** 它是专门干什么的。 */
+  /** What it is dedicated to. */
   does: string
-  /** 进料的容器、收货的容器。 */
+  /** The input container and the output container. */
   feed?: MethodPos
   collect?: MethodPos
-  /** 别动它的什么。 */
+  /** What about it must not be touched. */
   keep?: string
 }
 
@@ -133,7 +155,10 @@ const KIND_ORDER: Record<Method['kind'], number> = { part: 0, ready: 1, same: 2,
 const pos = (v: unknown): MethodPos | undefined => (isRecord(v) && typeof v.x === 'number' && typeof v.y === 'number' && typeof v.z === 'number' ? { x: v.x, y: v.y, z: v.z } : undefined)
 const pairs = (v: unknown): [string, number][] => (Array.isArray(v) ? v.filter((p): p is [string, number] => Array.isArray(p) && typeof p[0] === 'string' && typeof p[1] === 'number').map((p) => [p[0], p[1]]) : [])
 
-/** 文件里的一条读回来；认不出来的丢掉（手改坏的文件不让进程起不来）。 */
+/**
+ * Reads back one entry from the file; unrecognizable ones are dropped (a file broken by hand-editing doesn't keep the
+ * process from starting).
+ */
 function parse(raw: unknown): Method | undefined {
   if (!isRecord(raw) || typeof raw.key !== 'string') return undefined
   const common: Common = { key: raw.key, by: raw.by === 'owner' ? 'owner' : 'self', at: typeof raw.at === 'number' ? raw.at : 0, why: trimmedText(raw.why, METHOD_WHY_MAX_CHARS) }
@@ -205,7 +230,10 @@ export class MethodStore {
     }
   }
 
-  /** 全部条目：一类零件、当现成的、同料时的先后、总的先后、具体的东西、机器；每种里先记的在前。 */
+  /**
+   * All entries: kinds of parts, treated as ready-made, preferences for the same materials, the overall order,
+   * specific things, machines; within each kind, the ones recorded first come first.
+   */
   list(): Method[] {
     this.refresh()
     return this.sorted()
@@ -220,7 +248,10 @@ export class MethodStore {
     return this.entries.get(key)
   }
 
-  /** 记一条；同一个键的旧记录被换掉。满了（METHODS_MAX）又不是改旧的，抛错。 */
+  /**
+   * Records an entry, replacing an old one with the same key. Throws when it is full (METHODS_MAX) and this isn't a
+   * change to an old one.
+   */
   set(entry: Method): void {
     this.refresh()
     if (!this.entries.has(entry.key) && this.entries.size >= METHODS_MAX) throw new Error(`the base's methods are full (${METHODS_MAX} entries): remove one that is no longer true first`)

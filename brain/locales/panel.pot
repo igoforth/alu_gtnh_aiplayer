@@ -135,7 +135,7 @@ msgstr ""
 msgid "1 block"
 msgstr ""
 
-#: src/render/viewer3d.js:389
+#: src/render/viewer3d.js:409
 msgid "1 block visible"
 msgstr ""
 
@@ -545,6 +545,10 @@ msgstr ""
 msgid "Asking the brain…"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:113
+msgid "Assembler"
+msgstr ""
+
 #: panel/src/views/knowledge/production.tsx:298
 msgid "Assumptions / limits"
 msgstr ""
@@ -642,6 +646,10 @@ msgstr ""
 
 #: panel/src/views/settings/player.tsx:153
 msgid "Be careful with “Gets hungry” on: it can eat the food it carries, but it only eats when it is woken and sees its hunger is low; if nobody wakes it and it carries no food, it still starves once the hunger bar runs out. Keep it off unless you have a reason."
+msgstr ""
+
+#: panel/src/views/knowledge/methods.tsx:113
+msgid "Bending Machine"
 msgstr ""
 
 #: panel/src/components/items.tsx:540
@@ -1218,7 +1226,7 @@ msgstr ""
 msgid "Cut off at the output limit"
 msgstr ""
 
-#: src/render/viewer3d.js:421
+#: src/render/viewer3d.js:441
 msgid "Cut open to see inside"
 msgstr ""
 
@@ -1433,11 +1441,11 @@ msgstr ""
 msgid "Drafts ({{n}})"
 msgstr ""
 
-#: src/render/viewer3d.js:438
+#: src/render/viewer3d.js:458
 msgid "Drag to rotate, scroll to zoom. The red line on the ground points east, the blue one south. Blocks that are not full blocks (stairs, fences, torches…) are just drawn smaller."
 msgstr ""
 
-#: src/render/viewer3d.js:439
+#: src/render/viewer3d.js:459
 msgid "Drag to rotate, scroll to zoom. The red line on the ground points east, the blue one south. There are no block textures, so blocks are drawn in their colors. Blocks that are not full blocks (stairs, fences, torches…) are just drawn smaller."
 msgstr ""
 
@@ -1900,7 +1908,7 @@ msgstr ""
 msgid "Full analysis record"
 msgstr ""
 
-#: src/render/viewer3d.js:417
+#: src/render/viewer3d.js:437
 msgid "Full exterior"
 msgstr ""
 
@@ -2593,6 +2601,10 @@ msgstr ""
 
 #: panel/src/views/now/helpers.tsx:109
 msgid "Last step"
+msgstr ""
+
+#: panel/src/views/knowledge/methods.tsx:113
+msgid "Lathe"
 msgstr ""
 
 #: panel/src/views/build/viewer.tsx:24
@@ -3449,7 +3461,7 @@ msgid "Only it sees what you send here; it does not show up in the game chat. It
 msgstr ""
 
 #. Keep the placeholders: {{layer}} {{layers}}
-#: src/render/viewer3d.js:383
+#: src/render/viewer3d.js:403
 msgid "Only layer {{layer}} of {{layers}}"
 msgstr ""
 
@@ -3457,7 +3469,7 @@ msgstr ""
 msgid "Only makes steel plates"
 msgstr ""
 
-#: src/render/viewer3d.js:433
+#: src/render/viewer3d.js:453
 msgid "Only this layer"
 msgstr ""
 
@@ -4261,6 +4273,10 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
+#: panel/src/views/knowledge/methods.tsx:113
+msgid "Shaped Crafting"
+msgstr ""
+
 #: panel/src/views/knowledge/production.tsx:139
 msgid "Shared machines, rounded to whole machines on their combined load"
 msgstr ""
@@ -4293,7 +4309,7 @@ msgstr ""
 msgid "Show the full status"
 msgstr ""
 
-#: src/render/viewer3d.js:376
+#: src/render/viewer3d.js:396
 msgid "Show up to layer"
 msgstr ""
 
@@ -4369,6 +4385,10 @@ msgstr ""
 
 #: panel/src/views/knowledge/production.tsx:284
 msgid "Static analysis"
+msgstr ""
+
+#: panel/src/views/build/structures.tsx:149
+msgid "Steam Centrifuge"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
@@ -5018,7 +5038,7 @@ msgstr ""
 msgid "This brain has no todo list"
 msgstr ""
 
-#: src/render/viewer3d.js:267
+#: src/render/viewer3d.js:287
 msgid "This browser cannot run WebGL, so the 3D preview is unavailable; see the brain's pictures below."
 msgstr ""
 
@@ -5315,7 +5335,7 @@ msgid "Unreadable"
 msgstr ""
 
 #. Keep the placeholders: {{layer}} {{layers}}
-#: src/render/viewer3d.js:383
+#: src/render/viewer3d.js:403
 msgid "Up to layer {{layer}} of {{layers}}"
 msgstr ""
 
@@ -5445,7 +5465,7 @@ msgstr ""
 msgid "View"
 msgstr ""
 
-#: src/render/viewer3d.js:426
+#: src/render/viewer3d.js:446
 msgid "View from straight above"
 msgstr ""
 
@@ -6555,7 +6575,7 @@ msgid "{{label}} · said by the program"
 msgstr ""
 
 #. Keep the placeholders: {{layer}} {{y}}
-#: src/render/viewer3d.js:384
+#: src/render/viewer3d.js:404
 msgid "{{layer}} (y={{y}})"
 msgstr ""
 
@@ -6748,12 +6768,12 @@ msgid "{{n}} blocks"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/render/viewer3d.js:390
+#: src/render/viewer3d.js:410
 msgid "{{n}} blocks visible"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/render/viewer3d.js:387
+#: src/render/viewer3d.js:407
 msgid "{{n}} blocks visible; too many faces to draw them all, so lower the layer"
 msgstr ""
 

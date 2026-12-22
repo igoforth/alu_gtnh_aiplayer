@@ -1,10 +1,15 @@
-// “基地的做法”（store/methods.ts）的工具这一头：
-//   - base_methods：看；set_base_method：记一条、改一条、删一条。两条线都有（主人在聊天里教的，对话线可以直接记）。
-//   - 一条记录写得对不对在这里查：做法的名字认不认得、配方做不做得出那样东西；面板的写接口用的也是这一个（buildMethod）。
-//   - 一条配方记成认得回来的特征（recipeMark），用的时候对回现在的编号（resolveMark）。
-//   - 一样东西归哪条“一类零件”的记录（partMethodFor）、算不算“当现成的”（readyMethodFor）；两条配方算不算“用的料一样”（sameIngredients）。
-//   - 它本来会看的地方带上相关的那一条：查做法（methodNoteForThing）、看机器（methodNoteForMachine）。
-// 工具只陈述记录里写了什么，不替它判断这条记录好不好。
+// The tool side of the "base methods" (store/methods.ts):
+//   - base_methods: look; set_base_method: record, change or delete an entry. Both lines have them (what the owner
+//     teaches in chat, the talk line can record directly).
+//   - Whether an entry is right is checked here: whether the method's name is known, whether the recipe makes that
+//     thing; the panel's write endpoint uses the same check (buildMethod).
+//   - A recipe is recorded as features by which it can be recognized (recipeMark), and matched back to its current
+//     number on use (resolveMark).
+//   - Which "kind of part" entry a thing belongs to (partMethodFor), whether it counts as "ready-made"
+//     (readyMethodFor); whether two recipes "take the same materials" (sameIngredients).
+//   - The places it would look anyway include the relevant entry: looking up how to make something
+//     (methodNoteForThing), looking at a machine (methodNoteForMachine).
+// The tools only state what the entry says and don't judge whether the entry is a good one.
 
 import type { FluidTable, Recipe, RecipeBook, RecipeHandler, RecipeSlot } from '../packdata/index.ts'
 import type { ItemTable } from '../packdata/items.ts'
@@ -16,12 +21,13 @@ import type { MachineMethod, Method, MethodBy, MethodPos, OrderMethod, PartMetho
 import { serves, thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
 import { circuitOf, fluidOptions, fluidLabel, fluidText, isTool, lookAround, mergedSlots, namer, productName, quantity, slotName } from './recipe-book.ts'
 import type { Namer } from './recipe-book.ts'
+import { N_, _ } from '../i18n/agent.ts'
 import { arr, bool, int, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext } from './types.ts'
 import { errorText, localDateKey, trimmedText } from '../util.ts'
 
-/** 存取“基地的做法”：MethodStore 满足。 */
+/** Access to the base methods: MethodStore satisfies it. */
 export interface MethodAccess {
   list(): Method[]
   get(key: string): Method | undefined
@@ -32,44 +38,55 @@ export interface MethodAccess {
   machineAt(p: MethodPos): MachineMethod | undefined
 }
 
-/** 这些前缀各是一种零件：plateDouble 不是 plate 的一种（“板怎么做”的记录管不到双层板）。 */
+/**
+ * Each of these prefixes is a kind of part of its own: plateDouble isn't a kind of plate (the entry "how plates are
+ * made" doesn't cover double plates).
+ */
 const OWN_PREFIXES = ['ingotHot', 'plateDouble', 'plateDense', 'plateTriple', 'plateQuadruple', 'plateQuintuple', 'dustSmall', 'dustTiny', 'dustImpure', 'dustPure', 'stickLong', 'gearGtSmall', 'springSmall', 'wireFine', 'gemFlawless', 'gemExquisite', 'gemFlawed', 'gemChipped']
 const ORDER_MAX = 40
 
 const formatPos = (p: MethodPos): string => `(${p.x},${p.y},${p.z})`
-/** 谁定的、什么时候、理由：每条记录后面都带。 */
+/** Who decided it, when, and why: follows every entry. */
 export const methodSource = (m: Method): string => `${m.by === 'owner' ? 'your owner' : 'you'}, ${localDateKey(m.at)}${m.why ? `: ${m.why}` : ''}`
 
-// ── 做法的名字 ──
+// ── Names of methods ──
 
 /**
- * 一个做法的名字指的是哪几页：内部名或页名正好是它的（同名的页都算——“有序合成”有好几页）。
- * 没有正好的，看名字里含不含：只含在一种名字里就是它；含在几种里就说不清，把候选列出来。
+ * Which pages a method's name refers to: those whose internal name or page name is exactly it (all pages of that name
+ * count, and "Shaped Crafting" has several).
+ * Without an exact match, see which names contain it: when only one name does, that is it; when several do it is
+ * ambiguous, and the candidates are listed.
  */
 export function waysNamed(book: RecipeBook, text: string): { name: string; handlers: RecipeHandler[] } | { error: string } {
   const wanted = text.trim().toLowerCase()
   if (wanted.length === 0) return { error: 'a way needs a name' }
   const exact = book.handlers.filter((h) => h.key.toLowerCase() === wanted || h.name.toLowerCase() === wanted)
   const found = exact.length > 0 ? exact : book.handlers.filter((h) => h.key.toLowerCase().includes(wanted) || h.name.toLowerCase().includes(wanted))
-  if (found.length === 0) return { error: `no way of making is named "${text.trim()}": use a name as find_recipes lists the ways (e.g. "卷板机", "有序合成")` }
+  if (found.length === 0) return { error: _('no way of making is named "{{name}}": use a name as find_recipes lists the ways (e.g. "Bending Machine", "Shaped Crafting")', { name: text.trim() }) }
   const names = [...new Set(found.map((h) => h.name))]
   if (names.length > 1) return { error: `"${text.trim()}" fits several ways: ${names.slice(0, 12).join(', ')}${names.length > 12 ? ', …' : ''}. Give the one you mean by its full name` }
   return { name: names[0]!, handlers: book.handlers.filter((h) => h.name === names[0]) }
 }
 
-/** 记录里存的做法名现在指哪几页（存的是页名；页的内部名也认）。 */
+/**
+ * Which pages the method name stored in an entry refers to now (page names are stored; a page's internal name is
+ * accepted too).
+ */
 export function handlersOf(book: RecipeBook | undefined, way: string): RecipeHandler[] {
   const wanted = way.toLowerCase()
   return (book?.handlers ?? []).filter((h) => h.name.toLowerCase() === wanted || h.key.toLowerCase() === wanted)
 }
 
-// ── 一条配方的特征 ──
+// ── The features of a recipe ──
 
-/** 配方里的一格在特征里怎么写：编程电路写电路号，别的写“哪样东西”。 */
+/**
+ * How a recipe slot is written in the features: a programmed circuit by its circuit number, anything else as "which
+ * thing".
+ */
 const slotMark = (s: RecipeSlot, items: ItemTable | undefined): string => (circuitOf(s) !== undefined ? `circuit:${circuitOf(s)}` : thingKeyOfSlot(s, items))
 const sorted = (pairs: [string, number][]): [string, number][] => [...pairs].sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1])
 
-/** 一条配方给人看的一行：原料 → 产物（不带编号：编号会变）。 */
+/** A recipe as one line for people to read: ingredients → products (without the number, which changes). */
 export function recipeText(recipe: Recipe, nm: Namer): string {
   const slots = mergedSlots(recipe.in)
   const ins = [
@@ -82,7 +99,10 @@ export function recipeText(recipe: Recipe, nm: Namer): string {
   return `${ins.join(' + ') || 'nothing'} → ${outs.join(' + ') || 'nothing'}`
 }
 
-/** 把一条配方记成认得回来的特征：做法 + 原料 + 产物 + 流体（电路号在原料里）。 */
+/**
+ * Records a recipe as features by which it can be recognized: method + ingredients + products + fluids (the circuit
+ * number is among the ingredients).
+ */
 export function recipeMark(recipe: Recipe, items: ItemTable | undefined, fluids?: FluidTable): RecipeMark {
   return {
     ref: recipe.ref,
@@ -98,7 +118,7 @@ export function recipeMark(recipe: Recipe, items: ItemTable | undefined, fluids?
 
 const markKey = (m: RecipeMark): string => JSON.stringify([m.way, m.in, m.out, m.fin, m.fout])
 
-/** 特征里写着它出什么：做得出这些产物的配方就是候选。 */
+/** The features say what it makes: the recipes that make those products are the candidates. */
 function candidatesOf(mark: RecipeMark, book: RecipeBook): number[] {
   const refs = new Set<number>()
   for (const [key] of mark.out) {
@@ -110,8 +130,9 @@ function candidatesOf(mark: RecipeMark, book: RecipeBook): number[] {
 }
 
 /**
- * 记下来的那条配方现在是哪一条：先看原来的编号还是不是它；不是了（配方册重新导出过），在做得出同样产物的配方里
- * 找特征一样的。找不到是 undefined：这条记录失效了。
+ * Which recipe the recorded one is now: first see whether the original number is still it; if not (the recipe book
+ * was exported again), look among the recipes that make the same products
+ * for one with the same features. undefined when there is none: the entry is no longer valid.
  */
 export function resolveMark(mark: RecipeMark, book: RecipeBook | undefined, items: ItemTable | undefined, candidates: () => readonly number[] = () => (book ? candidatesOf(mark, book) : [])): Recipe | undefined {
   if (!book) return undefined
@@ -127,13 +148,18 @@ export function resolveMark(mark: RecipeMark, book: RecipeBook | undefined, item
   return undefined
 }
 
-// ── 一样东西归哪条“一类零件”的记录 ──
+// ── Which "kind of part" entry a thing belongs to ──
 
 /**
- * ores：这样东西登记在哪些矿辞名下。返回管得到它的那条记录（限定了材料的在先，其次前缀长的），和它的材料那一半（Steel）。
- * “板”的记录管不到双层板、小撮粉这些自己另算一种的零件（OWN_PREFIXES）。
+ * ores: the ore dictionary names the thing is registered under. Returns the entry that covers it (one limited to a
+ * material first, then the longer prefix) and its material half (Steel).
+ * An entry for "plate" doesn't cover parts that are kinds of their own, such as double plates and tiny dusts
+ * (OWN_PREFIXES).
  */
-/** 这个前缀管不管这个矿辞名：ore 是前缀加上材料（后面是大写字母或数字），而且不是另算一种的零件（plate 管不到 plateDoubleSteel）。 */
+/**
+ * Whether this prefix covers this ore dictionary name: ore is the prefix plus a material (an uppercase letter or a
+ * digit follows) and isn't a part that is a kind of its own (plate doesn't cover plateDoubleSteel).
+ */
 export function prefixCovers(prefix: string, ore: string): boolean {
   if (!ore.startsWith(prefix) || !/[A-Z0-9]/.test(ore.charAt(prefix.length))) return false
   const own = OWN_PREFIXES.find((p) => ore.startsWith(p) && /[A-Z0-9]/.test(ore.charAt(p.length)))
@@ -155,7 +181,10 @@ export function partMethodFor(methods: readonly Method[], ores: readonly string[
   return best
 }
 
-/** 这样东西是不是“当现成的”：对上的那一条（一样具体的物品 → 矿辞名 → 矿辞前缀，先对上的算）。 */
+/**
+ * Whether this thing is "ready-made": the entry that matches (a specific item → an ore dictionary name → an ore
+ * dictionary prefix; the first match counts).
+ */
 export function readyMethodFor(methods: readonly Method[], thing: { key: string; members: readonly { id: string; meta: number }[] }, items: ItemTable | undefined): ReadyMethod | undefined {
   const ready = methods.filter((m): m is ReadyMethod => m.kind === 'ready')
   if (ready.length === 0) return undefined
@@ -167,13 +196,15 @@ export function readyMethodFor(methods: readonly Method[], thing: { key: string;
   )
 }
 
-/** 一格原料能放哪些物品（配方里写着的那几种）。 */
+/** Which items an ingredient slot accepts (the ones written in the recipe). */
 const slotItems = (s: RecipeSlot): { id: string; meta: number }[] => (s.kind === 'item' ? [{ id: s.id, meta: s.meta }] : s.any.map(([id, meta]) => ({ id, meta })))
 const asItem = (x: { id: string; meta: number }): { id: string; meta: number } => ({ id: x.id, meta: x.meta === ANY_META ? 0 : x.meta })
 
 /**
- * 两条配方用的料一样不一样：消耗的物品一格一格对得上（同样多，放得进同一种东西：钢锭和“任何 ingotSteel”算一样），
- * 流体一样多，做出来的这样东西一样多。工具、编程电路、不消耗的模具不算料。
+ * Whether two recipes take the same materials: the consumed items match slot by slot (the same amount, accepting the
+ * same thing: a steel ingot and "any ingotSteel" count as the same),
+ * the fluids are the same amount, and as much of this thing is made. Tools, programmed circuits and molds that aren't
+ * consumed don't count as materials.
  */
 export function sameIngredients(a: Recipe, b: Recipe, yieldA: number, yieldB: number, items: ItemTable | undefined): boolean {
   if (yieldA !== yieldB) return false
@@ -193,14 +224,20 @@ export function sameIngredients(a: Recipe, b: Recipe, yieldA: number, yieldB: nu
   return true
 }
 
-/** 一样东西登记在哪些矿辞名下（它的键是矿辞名的就是那个；别的看物品表）。 */
+/**
+ * The ore dictionary names a thing is registered under (when its key is an ore dictionary name, that one; otherwise
+ * look in the item table).
+ */
 export function oresOfThing(thing: { key: string; members: readonly { id: string; meta: number }[] }, items: ItemTable | undefined): string[] {
   if (thing.key.startsWith('ore:')) return [thing.key.slice(4)]
   const first = thing.members[0]
   return first && !thing.key.startsWith('any:') ? [...(items?.get(first.id, first.meta)?.ores ?? [])] : []
 }
 
-/** “从哪种料来”对不对得上：这条配方消耗的原料里，有没有登记在 from + 同一种材料 名下的。 */
+/**
+ * Whether "from which stock" matches: whether any ingredient this recipe consumes is registered under from + the same
+ * material.
+ */
 export function comesFrom(recipe: Recipe, from: string, material: string, items: ItemTable | undefined): boolean {
   const fits = (ore: string): boolean => ore.startsWith(from) && ore.length > from.length && (ore.slice(from.length) === material || material.endsWith(ore.slice(from.length)))
   return recipe.in.some((s) => {
@@ -211,12 +248,16 @@ export function comesFrom(recipe: Recipe, from: string, material: string, items:
   })
 }
 
-// ── 一条记录现在还对不对得上 ──
+// ── Whether an entry still matches ──
 
 /**
- * 一条记录在现在这份配方册、物品表里还对不对得上（给面板判断失效用）：
- * recipeNow 是具体东西的那条配方现在的编号（对不回来是 null）；stale 是这条记录说的东西现在找不到了——
- * 配方对不回来、做法的名字（part、same、order 里的）不在配方册里了、当现成的物品或矿辞名不在物品表里了。没有配方册时不判断（都不带）。
+ * Whether an entry still matches the current recipe book and item table (the panel uses it to tell whether it is
+ * still valid):
+ * recipeNow is the current number of a specific thing's recipe (null when it can't be found); stale means what the
+ * entry talks about can't be found now:
+ * the recipe can't be matched back, the method's name (in part, same or order) is no longer in the recipe book, or
+ * the ready-made item or ore dictionary name is no longer in the item table. Without a recipe book nothing is judged
+ * (neither is given).
  */
 export function methodState(m: Method, env: { book?: RecipeBook | undefined; items?: ItemTable | undefined }): { recipeNow?: number | null; stale?: boolean } {
   const book = env.book
@@ -238,14 +279,14 @@ export function methodState(m: Method, env: { book?: RecipeBook | undefined; ite
   return { stale: false }
 }
 
-// ── 一条记录给模型看的一行 ──
+// ── An entry as a line for the model ──
 
-/** “当现成的”管的是什么：ingot parts / ingotSteel / 钢锭 [id/meta]。 */
+/** What "ready-made" covers: ingot parts / ingotSteel / Steel Ingot [id/meta]. */
 export const readyWhat = (m: ReadyMethod): string => (m.match === 'prefix' ? `${m.text} parts` : m.match === 'ore' ? m.text : `${m.name ?? m.text} [${m.meta !== undefined ? `${m.text}/${m.meta}` : `${m.text}, any meta`}]`)
 
 export function methodLine(m: Method, env: { book?: RecipeBook | undefined; items?: ItemTable | undefined } = {}): string {
   const tail = ` — ${methodSource(m)} [key ${m.key}]`
-  // 做法的名字、物品、矿辞名现在找不到了：照实说
+  // The method's name, the item or the ore dictionary name can't be found now: say so truthfully
   const gone = m.kind !== 'thing' && m.kind !== 'machine' && methodState(m, env).stale === true ? ` [NOT FOUND ANY MORE in this ${m.kind === 'ready' ? 'item table' : 'recipe book'}]` : ''
   if (m.kind === 'part') return `${m.prefix}${m.material ? ` of ${m.material}` : ''} ← ${m.way}${m.from ? `, from ${m.from}` : ''}${gone}${tail}`
   if (m.kind === 'order') return `${m.ways.join(' > ')}${gone}${tail}`
@@ -255,7 +296,7 @@ export function methodLine(m: Method, env: { book?: RecipeBook | undefined; item
     const parts = [m.does, ...(m.feed ? [`feed: ${formatPos(m.feed)}`] : []), ...(m.collect ? [`collect: ${formatPos(m.collect)}`] : []), ...(m.keep ? [`do not touch: ${m.keep}`] : [])]
     return `${m.name ?? 'machine'} at ${formatPos(m)}: ${parts.join('; ')}${tail}`
   }
-  // 配方：对回现在的编号；对不回来就照实说
+  // Recipe: match it back to its current number; say so truthfully when that fails
   const book = env.book
   const now = book ? resolveMark(m.recipe, book, env.items) : undefined
   const recipe = !book
@@ -266,7 +307,7 @@ export function methodLine(m: Method, env: { book?: RecipeBook | undefined; item
   return `${m.name} ← ${recipe}${tail}`
 }
 
-// ── 写一条 ──
+// ── Writing an entry ──
 
 export interface MethodInput {
   ready?: string
@@ -296,7 +337,7 @@ export interface MethodEnv {
   items?: ItemTable | undefined
   fluids?: FluidTable | undefined
   now: number
-  /** 这台机器叫什么（查得到的话）。 */
+  /** What this machine is called (when it can be found). */
   machineName?: string
 }
 
@@ -304,8 +345,10 @@ const isPos = (v: unknown): v is MethodPos => typeof v === 'object' && v !== nul
 const PREFIX_RE = /^[a-z][A-Za-z0-9]{1,30}$/
 
 /**
- * 照给的内容造一条记录，顺手查对：做法的名字认不认得、配方做不做得出那样东西。
- * 给的是哪一种看带了什么：part（一类零件）、id / fluid + recipe（一样具体的东西）、order（总的先后）、machine（一台机器）。
+ * Builds an entry from what is given and checks it along the way: whether the method's name is known, whether the
+ * recipe makes that thing.
+ * Which kind it is shows from what comes with it: part (a kind of part), id / fluid + recipe (a specific thing),
+ * order (the overall order), machine (a machine).
  */
 export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method } | { error: string } {
   const kinds = [input.part !== undefined, input.ready !== undefined, input.use !== undefined || input.over !== undefined, input.id !== undefined || input.fluid !== undefined, input.order !== undefined, input.machine !== undefined].filter(Boolean).length
@@ -330,7 +373,7 @@ export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method
 
   if (input.ready !== undefined) {
     const wanted = input.ready.trim()
-    // 一样物品：mod:name 或 mod:name/meta
+    // An item: mod:name or mod:name/meta
     if (wanted.includes(':')) {
       const cut = wanted.lastIndexOf('/')
       const meta = cut > 0 && /^\d+$/.test(wanted.slice(cut + 1)) ? Number(wanted.slice(cut + 1)) : undefined
@@ -340,7 +383,8 @@ export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method
       return { entry: { ...common, kind: 'ready', key: readyKey(id, meta), match: 'item', text: id, ...(meta !== undefined ? { meta } : {}), ...(item ? { name: gameName(item) } : {}) } }
     }
     if (!PREFIX_RE.test(wanted)) return { error: `"${wanted}" is neither an ore-dictionary prefix ("ingot", "dust", "gem"), an ore name ("ingotSteel"), nor an item id ("mod:name" or "mod:name/meta").` }
-    // 正好是一个矿辞名就是那一个；不然是前缀，得真有以它开头的矿辞名
+    // When it is exactly an ore dictionary name, it is that one; otherwise it is a prefix, and there really have to
+    // be ore dictionary names that start with it
     if (env.items && env.items.withOre(wanted).length > 0) return { entry: { ...common, kind: 'ready', key: readyKey(wanted), match: 'ore', text: wanted } }
     if (env.items && !env.items.hasOrePrefix(wanted)) return { error: `No ore name starts with "${wanted}": a prefix is the part of an ore name before the material, such as "ingot" in ingotSteel (find_item shows an item's ore names).` }
     return { entry: { ...common, kind: 'ready', key: readyKey(wanted), match: 'prefix', text: wanted } }
@@ -391,7 +435,7 @@ export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method
     }
   }
 
-  // 一样具体的东西 → 一条配方
+  // A specific thing → a recipe
   if (input.id !== undefined && input.fluid !== undefined) return { error: 'Give "id" (an item) or "fluid", not both.' }
   if (!book) return { error: 'There is no recipe book on this brain, so a recipe cannot be recorded.' }
   if (input.recipe === undefined) return { error: 'A particular thing needs "recipe": the # number of the recipe that makes it (from find_recipes).' }
@@ -409,15 +453,18 @@ export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method
   const id = (input.id ?? '').trim()
   const meta = input.meta ?? 0
   const thing = thingKeyOfSlot({ kind: 'item', id, meta, n: 1 }, env.items)
-  // 做得出它：产物里有它，或者有登记在同一个材料件矿辞名下的
+  // Makes it: it is among the products, or one registered under the same material part's ore dictionary name is
   const makes = recipe.out.some((o) => isCertain(o) && (isProduct(o, id, meta) || thingKeyOfSlot({ kind: 'item', id: o.id, meta: o.meta, n: 1 }, env.items) === thing))
   if (!makes) return { error: `Recipe #${recipe.ref} (${recipe.handler.name}) does not make ${nm.label(id, meta)}: it is ${recipeText(recipe, nm)}.` }
   return { entry: { ...common, kind: 'thing', key: thingKey(thing), thing, name: nm.name(id, meta), recipe: recipeMark(recipe, env.items, env.fluids) } }
 }
 
-// ── 带在别处的那一条 ──
+// ── The entry included elsewhere ──
 
-/** 查一样东西的做法时：基地的做法里有没有定过它（这一样，或者它这一类零件）。 */
+/**
+ * When looking up how to make something: whether the base methods settle it (for this thing, or for the kind of part
+ * it is).
+ */
 export function methodNoteForThing(methods: MethodAccess | undefined, env: { book?: RecipeBook | undefined; items?: ItemTable | undefined }, thing: { key: string; members: readonly { id: string; meta: number }[] }): string | undefined {
   if (!methods) return undefined
   const lines: string[] = []
@@ -437,7 +484,7 @@ export function methodNoteForThing(methods: MethodAccess | undefined, env: { boo
   return lines.length > 0 ? lines.join('\n') : undefined
 }
 
-/** 看一台机器时：基地的做法里记没记它是干什么的。 */
+/** When looking at a machine: whether the base methods record what it is for. */
 export function methodNoteForMachine(methods: MethodAccess | undefined, at: MethodPos): string | undefined {
   const m = methods?.machineAt(at)
   if (!m) return undefined
@@ -445,7 +492,7 @@ export function methodNoteForMachine(methods: MethodAccess | undefined, at: Meth
   return `in the base's methods: ${parts.join('; ')} — ${methodSource(m)}`
 }
 
-// ── 工具 ──
+// ── Tools ──
 
 const NO_STORE = "The base's methods are not available on this brain."
 const KINDS: Method['kind'][] = ['part', 'ready', 'same', 'order', 'thing', 'machine']
@@ -493,11 +540,11 @@ export const setBaseMethod: Tool = {
   inputSchema: obj({
     part: str('Ore-dictionary prefix of a kind of part: "plate", "stick", "screw", "wireGt01".'),
     material: str('With "part": only this material, e.g. "Steel".'),
-    way: str('With "part": the way, as find_recipes names it, e.g. "卷板机".'),
+    way: str(N_('With "part": the way, as find_recipes names it, e.g. "Bending Machine".')),
     from: str('With "part": the form it is made from, e.g. "ingot".'),
     ready: str('Prefix ("ingot"), ore name ("ingotSteel") or item id ("mod:name/meta").'),
-    use: str('A way, e.g. "有序合成".'),
-    over: str('The other way, e.g. "组装机".'),
+    use: str(N_('A way, e.g. "Shaped Crafting".')),
+    over: str(N_('The other way, e.g. "Assembler".')),
     noTools: bool('With "use": only when its recipe needs no tools.'),
     id: str('Item id of a particular thing.'),
     meta: int('Its meta (default 0).', { min: 0 }),
@@ -522,7 +569,7 @@ export const setBaseMethod: Tool = {
       if (!gone || !methods.remove(gone.key)) return fail(`The base's methods have no entry with the key "${i.remove.trim()}". base_methods shows the keys.`)
       return `Removed from the base's methods: ${methodLine(gone, env)}`
     }
-    // 机器叫什么：身边看得到就记下（看不到不耽误记）
+    // What the machine is called: recorded when it can be seen nearby (not seeing it doesn't hold up the entry)
     let machineName: string | undefined
     if (i.machine !== undefined && Number.isInteger(i.machine.x)) {
       const around = await lookAround(ctx).catch(() => undefined)

@@ -1,4 +1,4 @@
-// The Settings page in Chinese reads as before: the provider form's write-only key, the panel language, a trial
+// The Settings page in Chinese: the provider form's write-only key, the panel language, a trial
 // write's result, and a refusal in the brain's words.
 
 import assert from 'node:assert/strict'
@@ -29,8 +29,8 @@ const buttonIn = (el: Element, text: string): HTMLButtonElement => {
 }
 const toastNow = () => ({ message: toastStore.get()?.message, bad: toastStore.get()?.bad })
 
-describe('设置 → 模型：服务商的表单', () => {
-  it('key 框是空的，掩码只在占位提示里；保存时 key 留空，掩码不会发回去', async () => {
+describe('Settings → Models: the form of a provider', () => {
+  it('the key box is empty and the mask only in the placeholder; saving with an empty key does not send the mask back', async () => {
     providerStore.set({ data: providers(), loaded: true })
     brain.answer = () => Response.json(providers())
     render(<ModelsTab shown={false} />)
@@ -52,7 +52,7 @@ describe('设置 → 模型：服务商的表单', () => {
     await waitFor(() => assert.deepEqual(toastNow(), { message: '已保存', bad: false }))
   })
 
-  it('新服务商：请求头不是 JSON 时不发送，说清楚为什么', async () => {
+  it('a new provider: when the request headers are not JSON it does not send and says why', async () => {
     providerStore.set({ data: providers(), loaded: true })
     render(<ModelsTab shown={false} />)
     fireEvent.click(screen.getByRole('button', { name: '添加服务商' }))
@@ -65,8 +65,8 @@ describe('设置 → 模型：服务商的表单', () => {
   })
 })
 
-describe('设置 → 玩家：面板的语言', () => {
-  it('记在这个浏览器里，换了重新载入页面', () => {
+describe("Settings → Player: the panel's language", () => {
+  it('is kept in this browser, and changing it reloads the page', () => {
     const reload = vi.fn()
     vi.stubGlobal('location', { ...window.location, reload })
     render(<LanguageCard bot={botData().bot} />)
@@ -81,8 +81,8 @@ describe('设置 → 玩家：面板的语言', () => {
   })
 })
 
-describe('设置 → 玩家：保存被拒', () => {
-  it('照大脑的原话显示，填的内容留着，按钮只在保存时禁用', async () => {
+describe('Settings → Player: saving is refused', () => {
+  it("shows the brain's own words, keeps what was filled in, and disables the button only while saving", async () => {
     botStore.set(botData())
     let reply: (res: Response) => void = () => {}
     brain.answer = (method) => (method === 'PUT' ? new Promise<Response>((resolve) => (reply = resolve)) : Response.json(botData()))
@@ -98,8 +98,8 @@ describe('设置 → 玩家：保存被拒', () => {
   })
 })
 
-describe('设置 → 玩家：名字和皮肤', () => {
-  it('说明改名还是同一个玩家、现在穿谁的皮肤；没连上游戏时改名，表单里留着一句提醒', async () => {
+describe('Settings → Player: name and skin', () => {
+  it('says that a renamed player is the same one and whose skin it wears; renamed while the game is not connected, the form keeps a reminder', async () => {
     botStore.set({ ...botData(), bot: { ...botData().bot, skin: { account: 'Notch' } } })
     render(<PlayerTab shown={false} />)
     screen.getByText('改名后还是同一个玩家：背包、位置、home 都不变。它在线的话会下线再立刻用新名字上线，手上正在做的事会被打断。')
@@ -122,8 +122,8 @@ describe('设置 → 玩家：名字和皮肤', () => {
   })
 })
 
-describe('设置 → 历史和提醒：试写一份', () => {
-  it('等的时候显示已经多久，回来后照实列出结果，交接记录和草稿能展开', async () => {
+describe('Settings → History and reminders: a trial note', () => {
+  it('shows how long it has waited, then lists the result as it is, and the handoff note and the draft can be opened', async () => {
     showTwoLines()
     let reply: (res: Response) => void = () => {}
     brain.answer = (_method, path) => (path === '/history/compact' ? new Promise<Response>((resolve) => (reply = resolve)) : Response.json({}))

@@ -1,21 +1,36 @@
-// 模型能用的全部东西，分三层，以及执行一次调用的统一入口（runTool）：
+// Everything the model can use, in three layers, and the single entry for running a call (runTool):
 //
-//   1. 工具：连说明和参数 schema 每一轮都发给模型，模型直接调。两条线各有一份清单（docs/TALK_WORK.md）：
-//      对话线的 TALK_TOOLS（说悄悄话、查、记、交事和管干活线；没有任何会动身体的），干活线的 WORK_TOOLS（操作身体的全部，
-//      加上查、记和向对话线汇报；没有对玩家说话的）。看图的那几个（Tool.picture）只在当前模型能看图时才发，见 modelToolSpecs。
-//   2. 库函数（LIBRARY_TOOLS）：不发给模型，不占每一轮的工具清单。模型从 run_program 的说明里那份索引知道它们存在
-//      （每个一行：名字、参数要点、data 里有什么），在它写的程序里 await tool(名字, 参数) 调。
-//   3. 旧名字（LEGACY_TOOLS）：合并掉的工具原来的名字。不发、不列在索引里，只为已经存着的例程、笔记、它自己写的手册还能用。
+//   1. Tools: sent to the model every turn with description and parameter schema, and called by it directly. Each
+//      line has its own list (docs/TALK_WORK.md):
+//      the talk line's TALK_TOOLS (whispering, looking up, recording, handing over jobs and managing the work line;
+//      nothing that moves the body), the work line's WORK_TOOLS (everything that operates the body,
+//      plus looking up, recording and reporting to the talk line; nothing for speaking to players). The ones that
+//      show pictures (Tool.picture) are only sent when the current model can see images, see modelToolSpecs.
+//   2. Library functions (LIBRARY_TOOLS): not sent to the model, so they take no room in each turn's tool list. The
+//      model knows about them from the index in run_program's description
+//      (a line each: name, main parameters, what is in data) and calls them in the programs it writes with await
+//      tool(name, args).
+//   3. Old names (LEGACY_TOOLS): the former names of tools that were merged. Neither sent nor listed in the index;
+//      they only keep saved routines, notes and manuals it wrote itself working.
 //
-// 不在清单里不等于调不到：runTool 按名字找的时候三层都找，所以模型直接调了一个库函数或旧名字，和调工具一样照常执行
-// （同样的参数校验、同样的结果）。旧习惯、旧笔记、小模型的误调都不该变成一次失败。
-// 例外是“另一条线的事”：对话线按名字调到会动身体的、干活线调到对玩家说话的，不执行，如实告诉它这归谁、它自己该怎么办
-// （otherLine）。这不是限制它的能力：身体只有一个，结构上就只有干活线在操作。
-// 对话线派出去的子思维（agent/helpers.ts）有第三份清单 HELPER_TOOLS：只查不改。说话、交事、动身体、记东西（记忆、清单、手册、基地的做法、
-// 提醒）按名字调到同样不执行、照实说——记不记、说不说由对话线拿了它交回的话再定。
+// Not being in the list doesn't mean it can't be called: runTool looks a name up in all three layers, so when the
+// model calls a library function or an old name directly it runs just like a tool
+// (the same argument checks, the same result). Old habits, old notes and a small model's slips shouldn't turn into a
+// failure.
+// The exception is "the other line's business": when the talk line calls something that moves the body by name, or
+// the work line something that speaks to players, it isn't run, and the reply says truthfully whose it is and what to
+// do instead
+// (otherLine). That isn't a restriction on its abilities: there is only one body, so by structure only the work line
+// operates it.
+// Helpers sent off by the talk line (agent/helpers.ts) have a third list, HELPER_TOOLS: looking up only, changing
+// nothing. Speaking, handing over jobs, moving the body and recording things (memory, lists, manuals, base methods,
+// reminders) called by name likewise aren't run, and the reply says so; whether to record or say something is decided
+// by the talk line once it has what the helper handed back.
 //
-// 往清单里加一个工具之前先想：通用能力（走、挖放、用物品、开界面点格子、存取、写程序）加上模型自己的脑子做得到的事，
-// 不做成专用工具；“查一查、算一算”的做成库函数。test/tool-list.test.ts 里有一条按字符数防回涨的测试。
+// Before adding a tool to a list, consider: what the general abilities (walking, digging and placing, using items,
+// opening GUIs and clicking slots, storing and retrieving, writing programs) plus the model's own head can do
+// doesn't become a dedicated tool; "look up and calculate" becomes a library function. test/tool-list.test.ts has a
+// test on the number of characters that keeps the list from growing back.
 
 import { BridgeError } from '../bridge/protocol.ts'
 import { t } from '../i18n/agent.ts'
@@ -92,9 +107,12 @@ export { QuestProgressCache } from './quest-progress.ts'
 export { SurroundingsCache } from './recipe-book.ts'
 
 /**
- * 干活线的工具：操作身体的全部（任务、界面、例程、指令、存取合成加工），加上查、记忆、手册、意见簿，和向对话线汇报的 report。
- * 没有对玩家说话的（跟人说话的是对话线）和提醒（提醒到点叫醒的是对话线）。
- * 带 picture 的三个按模型给（modelToolSpecs）：view_area、view_image 只发给能看图的模型，view_draft 在模型不能看图时换成只出文字的那份说明。
+ * The work line's tools: everything that operates the body (tasks, GUIs, routines, commands, storing, crafting and
+ * processing), plus looking up, memory, manuals, the feedback book, and report for reporting to the talk line.
+ * Nothing for speaking to players (the talk line does that) and no reminders (a reminder that comes due wakes the
+ * talk line).
+ * The three with picture depend on the model (modelToolSpecs): view_area and view_image are only sent to models that
+ * can see images, and view_draft gets the text-only description when the model can't.
  */
 export const WORK_TOOLS: readonly Tool[] = [
   report,
@@ -163,8 +181,12 @@ export const WORK_TOOLS: readonly Tool[] = [
 ]
 
 /**
- * 对话线的工具：在游戏里说话的两个（say 公共聊天、whisper 悄悄话；它不调工具写的字只给主人在面板上看）、交事和管干活线的三个、
- * 派子思维的两个、所有只查不动的、run_program（程序里也只能查）、记忆、提醒、手册、意见簿。没有任何会动身体的：那些事它用 tell_worker 交给干活线。
+ * The talk line's tools: the two for speaking in the game (say for public chat, whisper for whispers; text it writes
+ * without calling a tool is only for the owner on the panel), the three for handing over jobs and managing the work
+ * line,
+ * the two for sending off helpers, everything that only looks and doesn't touch, run_program (programs can only look
+ * things up too), memory, reminders, manuals, the feedback book. Nothing that moves the body: it hands those things
+ * to the work line with tell_worker.
  */
 export const TALK_TOOLS: readonly Tool[] = [
   say,
@@ -208,10 +230,17 @@ export const TALK_TOOLS: readonly Tool[] = [
 ]
 
 /**
- * 子思维的工具：对话线所有只查不改的（世界、箱子库存、配方、任务书、指南、手册、看图、基地的做法、身体的任务和干活线的现状）、
- * run_program（程序里也只能查；画图纸草稿也在这里）和意见簿（给维护的人报工具的问题，不是她的记忆；工具出问题时手里有调用记录的是它）。
- * 没有的：说话、交事和叫停、再派子思维、记忆、提醒、基地的做法的记和改、工作清单、写手册，和任何会动身体的、发布或删草稿的。
- * 写成一份明写的清单而不是“对话线的减去几个”：对话线以后多一个会改东西的工具，不会惄悄到它这里。
+ * The helpers' tools: everything the talk line has that only looks up and changes nothing (the world, chest stock,
+ * recipes, the quest book, the guide, manuals, pictures, base methods, the body's tasks and how the work line is
+ * doing),
+ * run_program (programs can only look things up too; drawing blueprint drafts is here as well) and the feedback book
+ * (it reports tool problems to the maintainers and isn't her memory; when a tool goes wrong, the helper is the one
+ * with the call records at hand).
+ * Not included: speaking, handing over jobs and halting, sending off more helpers, memory, reminders, recording and
+ * changing base methods, the to-do list, writing manuals, and anything that moves the body or publishes or deletes
+ * drafts.
+ * It is an explicit list rather than "the talk line's minus a few": a tool that changes things, added to the talk
+ * line later, won't slip in here unnoticed.
  */
 export const HELPER_TOOLS: readonly Tool[] = [
   workerStatus,
@@ -241,16 +270,22 @@ export const HELPER_TOOLS: readonly Tool[] = [
   reportProblem,
 ]
 
-/** 每条线发给模型的清单。 */
+/** The list each line sends to the model. */
 export const LINE_TOOLS: Record<LineName, readonly Tool[]> = { talk: TALK_TOOLS, work: WORK_TOOLS }
 
-/** 两条线的工具合在一起（每个只出现一次）。不分线的地方用：测试、工具自己的单元测试。 */
+/**
+ * The tools of both lines together (each only once). For places that don't distinguish lines: tests, and the tools'
+ * own unit tests.
+ */
 export const ALL_TOOLS: readonly Tool[] = [...TALK_TOOLS, ...WORK_TOOLS.filter((t) => !TALK_TOOLS.includes(t))]
 
 /**
- * 库函数：不发给模型，不占每一轮的工具清单；在它写的程序里 await tool(名字, 参数) 调，返回 { ok, text, data }。
- * “查一查、把结果算一算”这类事放在这里。每个都要有 brief（索引里的那一行）和结构化的 data。
- * 只查不动手的进下面的 QUERY_TOOLS（run_program 里也能调）；会开任务的（haul_items）只能在例程里调。
+ * Library functions: not sent to the model, so they take no room in each turn's tool list; called in the programs it
+ * writes with await tool(name, args), which returns { ok, text, data }.
+ * Things like "look something up and calculate with the result" belong here. Each must have a brief (its line in the
+ * index) and structured data.
+ * Those that only look go into QUERY_TOOLS below (and can also be called in run_program); one that starts a task
+ * (haul_items) can only be called in a routine.
  */
 export const LIBRARY_TOOLS: readonly Tool[] = [
   recentChat,
@@ -272,22 +307,31 @@ export const LIBRARY_TOOLS: readonly Tool[] = [
 ]
 
 /**
- * 旧名字：合并掉的工具（列图纸 / 草稿 / 图片并成了 list_designs，设家 / 列家 / 加入队伍并成了 run_command）。
- * 不发给模型，也不列在库函数的索引里；程序里、模型直接调都照常执行，免得已经存着的例程和笔记用不了。
+ * Old names: tools that were merged (listing blueprints / drafts / images became list_designs; setting a home /
+ * listing homes / joining a team became run_command).
+ * Neither sent to the model nor listed in the library index; they run as usual from programs and when the model calls
+ * them directly, so that saved routines and notes keep working.
  */
 export const LEGACY_TOOLS: readonly Tool[] = [listBlueprints, listDrafts, listImages, setHome, listHomes, joinTeam]
 
-/** 按名字调得到的全部：模型的工具，加上库函数和旧名字。程序里 tool() 和模型直接调，找的都是这一张表。 */
+/**
+ * Everything that can be called by name: the model's tools plus library functions and old names. tool() in programs
+ * and the model's direct calls look in this same table.
+ */
 export function programTools(tools: readonly Tool[]): Tool[] {
   return [...tools, ...[...LIBRARY_TOOLS, ...LEGACY_TOOLS].filter((hidden) => !tools.some((t) => t.name === hidden.name))]
 }
 
-/** 库函数里会开任务的：不是“只看不动”，run_program 里调不了，只能在例程里调。 */
+/**
+ * Library functions that start a task: they aren't "looking only", so run_program can't call them, only routines can.
+ */
 const LIBRARY_TASKS: readonly string[] = [haulItems.name]
 
 /**
- * 只看不动的：run_program 的程序里可以调（它在模型的这一轮里跑完，不能去开任务）。
- * 会开任务、说话、发指令、改记忆的不在里面：那些要用 start_routine（后台例程）。
+ * Those that only look and don't touch: run_program programs can call them (such a program runs to its end within the
+ * model's turn and can't go starting tasks).
+ * Those that start tasks, speak, send commands or change memory aren't included: they need start_routine (a
+ * background routine).
  */
 export const QUERY_TOOLS: readonly string[] = [
   'get_status',
@@ -311,26 +355,33 @@ export const QUERY_TOOLS: readonly string[] = [
   'task_status',
   'base_methods',
   ...LIBRARY_TOOLS.map((t) => t.name).filter((name) => !LIBRARY_TASKS.includes(name)),
-  // 旧名字里只查不动的
+  // Old names that only look things up
   'list_blueprints',
   'list_drafts',
   'list_images',
   'list_homes',
 ]
 
-/** 发给模型的清单随什么变：当前模型能不能看图；是哪条线（对话线和子思维的库函数索引里只有只查不动的）。 */
+/**
+ * What the list sent to the model depends on: whether the current model can see images, and which line it is (the
+ * library index of the talk line and of helpers has only functions that just look things up).
+ */
 export interface ModelView {
   canSee: boolean
   line?: ToolLine
 }
 
-/** 这个工具对这个模型来说在不在清单里。看图的工具在模型不能看图时不在（除非它有一份只讲文字的说明）。 */
+/**
+ * Whether this tool is in the list for this model. Picture tools aren't when the model can't see images (unless they
+ * have a text-only description).
+ */
 function listedFor(tool: Tool, view: ModelView): boolean {
   return view.canSee || tool.picture !== true || tool.textOnly !== undefined
 }
 
 /**
- * 库函数的索引里有哪些：LIBRARY_TOOLS，加上因为模型不能看图而没进清单的看图工具（它们给的文字和 data 照样拿得到）。
+ * What the library index contains: LIBRARY_TOOLS, plus picture tools that aren't in the list because the model can't
+ * see images (the text and data they give are still available).
  */
 export function libraryFor(tools: readonly Tool[], view: ModelView): Tool[] {
   const queryOnly = view.line === 'talk' || view.line === 'helper'
@@ -339,20 +390,28 @@ export function libraryFor(tools: readonly Tool[], view: ModelView): Tool[] {
 }
 
 /**
- * 在游戏里说话的工具（对话线的 say、whisper）。一轮到了步数上限以后多给的那一步收尾里，执行的只有这些（agent.ts）：
- * 那一步只用来把做到哪、结果是什么告诉人。
+ * Tools for speaking in the game (the talk line's say and whisper). In the extra wrap-up step after a turn reached
+ * its step limit, only these run (agent.ts):
+ * that step is only for telling people how far things got and what the result is.
  */
 export const SPEAKING_TOOLS: readonly string[] = [say.name, whisper.name]
-/** 只归对话线的：在游戏里说话、管干活线、派子思维。 */
+/** The talk line's alone: speaking in the game, managing the work line, sending off helpers. */
 const TALK_ONLY: readonly string[] = [...SPEAKING_TOOLS, tellWorker.name, workerStatus.name, stopWork.name, startHelper.name, helperStatus.name]
-/** 子思维照实被告知“这是记东西的，由对话线定”的那些：记忆、提醒、基地的做法、工作清单、写手册。 */
+/**
+ * Those of which a helper is told truthfully "this records things, which the talk line decides": memory, reminders,
+ * base methods, the to-do list, writing manuals.
+ */
 const RECORDING: readonly string[] = [remember.name, forget.name, setReminder.name, watch.name, setBaseMethod.name, todo.name, writeManual.name]
 
 /**
- * 这个名字是不是另一条线的事。是的话返回给模型的那句话（不执行）；不是返回 undefined（照常找、照常执行）。
- * - 对话线：清单里的和只查不动的都能调；会动身体、会改游戏里东西的（任务、界面、例程、指令、发布图纸……）归干活线。
- * - 干活线：对玩家说话的、提醒、管它自己的那三个、派子思维的两个归对话线。
- * - 子思维：它的清单里的和只查不动的能调；记东西的、说话交事的、动身体的各有一句。
+ * Whether this name is the other line's business. If so, the sentence returned to the model (it isn't run); if not,
+ * undefined (it is looked up and run as usual).
+ * - Talk line: can call what is in its list and what only looks; what moves the body or changes things in the game
+ *   (tasks, GUIs, routines, commands, publishing blueprints, …) is the work line's.
+ * - Work line: speaking to players, reminders, the three that manage it and the two that send off helpers are the
+ *   talk line's.
+ * - Helpers: can call what is in their list and what only looks; recording things, speaking and handing over jobs,
+ *   and moving the body each have their own sentence.
  */
 export function otherLine(line: ToolLine, name: string): string | undefined {
   if (line === 'helper') {
@@ -381,18 +440,23 @@ export const LIBRARY_INDEX_HEAD =
   'Library calls: await tool(name,input). Read .text; compute with .data. Index: name {input}: purpose -> data'
 
 /**
- * 库函数的索引：run_program 的说明后面带着它，模型靠它知道这些函数存在（start_routine 的说明指到这里，不重复）。
- * 每个一行（Tool.brief）。整份不超过 2200 字符（test/tool-list.test.ts 看着；真正的闸是清单总大小那条测试）：它每一轮都发，
- * 写长了就把挪走工具省下的又花回去了；各自的参数和 data 的细节在 routines 手册的“库函数”一节。
+ * The index of library functions: it follows run_program's description, and is how the model knows these functions
+ * exist (start_routine's description points here instead of repeating it).
+ * A line each (Tool.brief). The whole index is at most 2200 characters (watched by test/tool-list.test.ts; the real
+ * gate is the test on the total size of the list): it is sent every turn,
+ * and a long one would spend what moving tools out of the list saved. The details of each function's parameters and
+ * data are in the "Library functions" section of the routines manual.
  */
 export function libraryIndex(tools: readonly Tool[], view: ModelView): string {
   return [LIBRARY_INDEX_HEAD, ...libraryFor(tools, view).map((t) => `- ${t.name} ${t.brief ?? ''}`.trimEnd())].join('\n')
 }
 
 /**
- * 发给模型的那份参数 schema：去掉对“调对这个工具”没有用的键——additionalProperties:false（多给的字段本来就被忽略）、
- * 字符串的 minLength:1（空串照样被校验拦下并说明）、空的 required。这三样在整份清单里有三千多字符，每一轮都发。
- * 校验用的还是工具自己那份完整的 schema（runTool），行为不变。
+ * The parameter schema sent to the model: without the keys that don't help in "calling this tool correctly", which
+ * are additionalProperties:false (extra fields are ignored anyway),
+ * minLength:1 on strings (an empty string is still stopped by the check and explained) and an empty required. Across
+ * the list these come to over three thousand characters, sent every turn.
+ * The check still uses the tool's own complete schema (runTool), so behavior is the same.
  * Descriptions are keys marked with N_() where the tool is defined: they are translated here, for each request, into
  * the bot's language at that moment.
  */
@@ -420,10 +484,12 @@ export function schemaForModel(schema: Schema): Record<string, unknown> {
 }
 
 /**
- * 发给模型的工具清单（每个工具的名字、说明、参数 schema），和工具自己的定义不完全一样：
- *   - 看图的工具（view_area、view_image）只给能看图的模型；view_draft 的文字那一半谁都用得上，不能看图时换成不提图的说明；
- *   - run_program 的说明后面带上库函数的索引；
- *   - 参数 schema 是瘦过的那份（schemaForModel）。
+ * The tool list sent to the model (each tool's name, description and parameter schema), which differs a little from
+ * the tools' own definitions:
+ *   - picture tools (view_area, view_image) are only given to models that can see images; the text half of view_draft
+ *     is useful to all, so without images it gets a description that doesn't mention pictures;
+ *   - run_program's description is followed by the index of library functions;
+ *   - the parameter schemas are the slimmed ones (schemaForModel).
  */
 export function modelToolSpecs(tools: readonly Tool[], view: ModelView): ToolSpec[] {
   const specs: ToolSpec[] = []
@@ -437,7 +503,7 @@ export function modelToolSpecs(tools: readonly Tool[], view: ModelView): ToolSpe
   return specs
 }
 
-/** bridge 错误码 → 给模型的补充说明。 */
+/** bridge error code → an additional explanation for the model. */
 const BRIDGE_HINTS: Record<string, string> = {
   disconnected: 'The brain is not connected to the game server right now. Nothing in the game can be done until it reconnects.',
   timeout: 'The game server did not answer in time; it may be lagging. Try again later.',
@@ -450,10 +516,12 @@ const BRIDGE_HINTS: Record<string, string> = {
 }
 
 /**
- * 同一个错误码下，身体的消息还分几种情况，模型该做的事不一样（消息原文是在真实 mod 上实测的）：
- * - denied + “too many chat lines and commands…”：说话和指令太密了，等几秒就好，不是不让用；
- * - denied + “not on the bot allow list”：这条指令 bot 不能用，重试没用；
- * - too_large + “tasks may wait in the queue”：任务队列满了（最多 32 个）。
+ * Under the same error code the body's message can mean several situations in which the model should do different
+ * things (the messages were recorded on the real mod):
+ * - denied + "too many chat lines and commands…": chat and commands came too fast; waiting a few seconds is enough,
+ *   it isn't forbidden;
+ * - denied + "not on the bot allow list": the bot can't use this command, and retrying is pointless;
+ * - too_large + "tasks may wait in the queue": the task queue is full (32 at most).
  */
 export function bridgeHint(code: string, message: string): string | undefined {
   if (code === 'denied' && /too many chat lines and commands/i.test(message)) {
@@ -462,7 +530,7 @@ export function bridgeHint(code: string, message: string): string | undefined {
   if (code === 'denied' && /allow list/i.test(message)) {
     return 'Bots are not allowed to use this command on this server. Retrying will not help; ask a player to do it.'
   }
-  // 身体的原话里说的是协议方法名（blueprint.list），模型认得的是工具名
+  // The body's own words use the protocol's method name (blueprint.list), while the model knows the tool name
   if (/no blueprint named/i.test(message)) {
     return 'list_designs shows the blueprints on the server; a name is the file name without ".schematic".'
   }
@@ -473,9 +541,10 @@ export function bridgeHint(code: string, message: string): string | undefined {
 }
 
 /**
- * 执行一次工具调用：按名字找工具 → 校验参数 → 运行 → 截断结果。
- * 任何失败都变成 isError 的结果回给模型，不向外抛。
- * tools 是发给模型的那些；库函数和旧名字不用另外传，按名字一样找得到（见文件开头）。
+ * Runs one tool call: find the tool by name → check the arguments → run → cut the result to size.
+ * Any failure becomes an isError result for the model and is never thrown outward.
+ * tools are the ones sent to the model; library functions and old names needn't be passed separately and are found by
+ * name all the same (see the top of this file).
  */
 export async function runTool(
   tools: readonly Tool[],
@@ -485,11 +554,11 @@ export async function runTool(
   opts: { maxResultChars?: number } = {},
 ): Promise<ToolResult> {
   const max = opts.maxResultChars ?? DEFAULT_RESULT_MAX_CHARS
-  // 另一条线的事：不执行，如实说归谁。子思维看的是它自己那一份
+  // The other line's business: don't run it, say truthfully whose it is. Helpers are judged by their own list
   const who: ToolLine | undefined = ctx.helper !== undefined ? 'helper' : ctx.line
   const notMine = who !== undefined ? otherLine(who, name) : undefined
   if (notMine !== undefined) return { content: notMine, isError: true }
-  // 三层都找：模型直接调了一个库函数或旧名字，照常执行
+  // Look in all three layers: a library function or old name the model called directly runs as usual
   const tool = programTools(tools).find((t) => t.name === name)
   if (!tool) {
     const view: ModelView = { canSee: ctx.canSeeImages?.() === true, ...(who !== undefined ? { line: who } : {}) }

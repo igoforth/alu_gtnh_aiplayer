@@ -1,5 +1,6 @@
-// 任务书工具读本地资料的那一半：内容（中文）来自 ctx.packdata.quests，谁做完了哪些问服务器（quest.progress），
-// 做完了 / 现在能做 / 没解锁由前置关系在这里算。
+// The half of the quest book tools that reads local packdata: the content comes from ctx.packdata.quests, who
+// completed what is asked from the server (quest.progress),
+// and completed / available now / locked is worked out here from the prerequisites.
 
 import { BridgeError } from '../bridge/protocol.ts'
 import type { QuestDetail, QuestParty } from '../bridge/protocol.ts'
@@ -12,25 +13,30 @@ import { ToolFailure, fail } from './types.ts'
 import type { ToolContext, ToolResult } from './types.ts'
 
 export const QUEST_SEARCH_DEFAULT_LIMIT = 20
-/** 描述超过这么长就截断并写明（中文描述最长的也就两千多字，英文原文有五千多的）。 */
+/**
+ * Descriptions longer than this are cut with a note (the longest Chinese ones are a little over two thousand
+ * characters, while some English originals are over five thousand).
+ */
 export const QUEST_DESCRIPTION_MAX_CHARS = 4000
 const NBT_SHOWN_CHARS = 120
 
 interface Progress {
-  /** 看的是谁的进度；没有进度可看时是 undefined。 */
+  /** Whose progress is shown; undefined when there is no progress to show. */
   player?: string
   done?: ReadonlySet<string>
-  /** 做完了、有奖励还没领的。 */
+  /** Completed, with rewards not claimed yet. */
   unclaimed?: ReadonlySet<string>
-  /** 有人可看、却没看成的原因。 */
+  /** Why it couldn't be shown although there was someone to look at. */
   why?: string
-  /** 附在结果后面的说明（没看成进度时）。 */
+  /** A note added after the result (when no progress could be shown). */
   note: string
 }
 
 /**
- * 看谁的进度：模型点名的；没点名就是默认的那个玩家（主人名单里的第一个，或者刚才跟它说话的人）。
- * 问不到进度（服务器没见过这个人、连不上游戏、mod 太旧）不算失败：任务的内容照样给，只是不带进度，并说明原因。
+ * Whose progress to look at: the player the model named; without one, the default player (the first on the owner
+ * list, or whoever just spoke with it).
+ * Not being able to get the progress (the server has never seen this person, the game can't be reached, the mod is
+ * too old) isn't a failure: the quests' content is given as usual, only without progress and with the reason.
  */
 async function progressFor(ctx: ToolContext, given: string | undefined): Promise<Progress> {
   const who = given !== undefined && given.trim().length > 0 ? given.trim() : ctx.defaultPlayer?.()
@@ -53,14 +59,17 @@ async function progressFor(ctx: ToolContext, given: string | undefined): Promise
   }
 }
 
-/** list_quest_lines 给程序的 data：每章一项；complete / available 只在看得到某个玩家的进度时有。 */
+/**
+ * The data list_quest_lines gives programs: an entry per chapter; complete / available are there only when some
+ * player's progress can be seen.
+ */
 export interface QuestLinesData {
-  /** 任务书一共多少个任务。 */
+  /** How many quests the quest book has in all. */
   quests?: number
-  /** 看的是谁的进度；没有进度可看时没有这一项。 */
+  /** Whose progress is shown; absent when there is no progress to show. */
   player?: string
   lines: { name: string; en?: string; quests: number; complete?: number; available?: number }[]
-  /** 做完了、奖励还没领的任务有几个（有进度时）。 */
+  /** How many quests are completed with rewards not claimed yet (when there is progress). */
   unclaimed?: number
 }
 
@@ -84,7 +93,7 @@ export async function listQuestLinesLocal(ctx: ToolContext, book: QuestBook, giv
     entry.available = available
     return `- ${name}: ${complete} / ${available} / ${line.quests.length}`
   })
-  // 奖励没领的：提醒主人去领
+  // Rewards not claimed: remind the owner to claim them
   const waiting = done ? book.find({ state: 'unclaimed', done, ...(progress.unclaimed ? { unclaimed: progress.unclaimed } : {}) }).matches.length : 0
   const rewards = waiting > 0 ? `\n${waiting} finished quest(s) still have a reward ${progress.player} has not collected: find_quests with state "unclaimed" lists them.` : ''
   if (done) data.unclaimed = waiting
@@ -106,7 +115,7 @@ export async function findQuestsLocal(ctx: ToolContext, book: QuestBook, i: Find
   const state = i.state as QuestState | 'unclaimed' | undefined
   const progress = await progressFor(ctx, i.player)
   if (state !== undefined && !progress.done) {
-    // 按状态筛要知道是谁的进度
+    // Filtering by state needs to know whose progress it is
     throw new ToolFailure(
       progress.why === undefined ? 'Filtering by state needs a player whose progress to look at: give "player".' : `Cannot filter by state: ${progress.why}.`,
     )
@@ -154,8 +163,10 @@ export async function findQuestsLocal(ctx: ToolContext, book: QuestBook, i: Find
 }
 
 /**
- * 这个任务在书里有哪些要玩家亲手按的：交东西会被收走的子任务（只有按“检测/提交”才交）、勾选框、挑一样的奖励。
- * 做完了的不再说交和勾；奖励领过了的不再说挑。没有进度时（不知道状态）全说。
+ * What in this quest the player has to press by hand in the book: tasks that take the items handed in (they are only
+ * handed in by "Detect/Submit"), checkboxes, choosing one of several rewards.
+ * Once completed, handing in and ticking aren't mentioned; once the reward is claimed, choosing isn't. Without
+ * progress (the state is unknown) everything is mentioned.
  */
 export function bookMarks(quest: PackQuest, state: QuestState | undefined, unclaimed: boolean): string[] {
   const marks: string[] = []
@@ -166,7 +177,7 @@ export function bookMarks(quest: PackQuest, state: QuestState | undefined, uncla
   return marks
 }
 
-/** 任务要的或奖励的一样物品；物品表在的话配上中文名。 */
+/** An item a quest asks for or gives as a reward; with its display name when there is an item table. */
 function itemText(ctx: ToolContext, item: PackItem, withNbt: boolean): string {
   const info = item.id !== undefined ? ctx.packdata?.items?.get(item.id, item.meta) : undefined
   const name = info ? gameName(info) : undefined
@@ -192,10 +203,16 @@ function locationText(l: NonNullable<PackQuestTask['location']>): string {
   return l.invert ? `NOT ${s}` : s
 }
 
-/** 服务器那边一个子任务对这个玩家的样子（quest.get 带 player）：做完没、记着的数。 */
+/**
+ * How a task looks for this player on the server's side (quest.get with player): completed or not, and the recorded
+ * numbers.
+ */
 type TaskStatus = NonNullable<QuestDetail['tasks']>[number]
 
-/** 记着的数对着要的数：每样物品（或流体）一个，猎杀这类是一个数。 */
+/**
+ * The recorded numbers against the required ones: one per item (or fluid), and a single number for kinds such as
+ * hunting.
+ */
 function progressText(t: PackQuestTask, status: TaskStatus): string {
   const p = status.progress
   if (Array.isArray(p)) {
@@ -225,7 +242,8 @@ function taskLine(ctx: ToolContext, t: PackQuestTask, n: number, status?: TaskSt
   if (t.anyOne && items.length > 1) notes.push('any one of these is enough')
   if (t.allow) notes.push(`the player has to make it (${t.allow.join(' or ') || 'no way is allowed'})`)
   const wants: string[] = [
-    // 不看 NBT 的子任务，NBT 只是任务书里摆的那个样品的，说了反而误导
+    // For tasks that ignore NBT, the NBT is just that of the sample shown in the quest book, and mentioning it would
+    // mislead
     ...items.map((i) => itemText(ctx, i, t.ignoreNBT !== true)),
     ...fluids.map((f) => `${f.mb} mB ${f.fluid}`),
   ]
@@ -238,7 +256,7 @@ function taskLine(ctx: ToolContext, t: PackQuestTask, n: number, status?: TaskSt
   return `- task ${n}: ${[t.type, ...notes].join(', ')}: ${wants.join(', ')}${statusText(t, status)}`
 }
 
-/** chosen：挑一样的奖励里这个玩家现在选的是第几样（从 0 数，服务器给的）。 */
+/** chosen: which of the rewards this player has currently chosen (counted from 0, given by the server). */
 function rewardLine(ctx: ToolContext, book: QuestBook, r: PackQuestReward, n: number, chosen?: number): string {
   const head = `- reward ${n}: ${r.type}`
   const items = (r.items ?? []).map((i) => itemText(ctx, i, true))
@@ -253,7 +271,7 @@ function rewardLine(ctx: ToolContext, book: QuestBook, r: PackQuestReward, n: nu
   return `${head} (the player picks one): ${items.map((text, k) => `option ${k + 1}: ${text}`).join(', ')}${picked}`
 }
 
-/** 游戏刻 → 给人看的时长（20 刻一秒）。 */
+/** Game ticks → a duration for people to read (20 ticks a second). */
 function ticksText(ticks: number): string {
   const minutes = ticks / 1200
   if (minutes >= 60) return `${+(minutes / 60).toFixed(1)} h`
@@ -261,7 +279,7 @@ function ticksText(ticks: number): string {
   return `${+(ticks / 20).toFixed(1)} s`
 }
 
-/** 和问服务器那条路上的写法一样：complete, reward unclaimed。 */
+/** Written the same way as on the path that asks the server: complete, reward unclaimed. */
 const UNCLAIMED = ', reward unclaimed'
 
 const STATE_NOTES: Record<QuestState, string> = {
@@ -277,7 +295,10 @@ function requiresHead(quest: PackQuest): string {
   return `Unlocks by the rule ${quest.logic} over these quests:`
 }
 
-/** 一个玩家的任务书队伍：打勾、交东西算全队；领奖算不算全队看服务器的设置。 */
+/**
+ * A player's quest book party: ticking and handing in count for the whole party; whether claiming does depends on the
+ * server's settings.
+ */
 export function partyText(player: string, party: QuestParty): string {
   const others = (party.members ?? []).filter((m) => m.toLowerCase() !== player.toLowerCase())
   return (
@@ -321,7 +342,8 @@ function formatLocalQuest(ctx: ToolContext, book: QuestBook, quest: PackQuest, p
 
   if (quest.tasks.length === 0) out.push('Tasks: none listed.')
   else out.push(quest.taskLogic === 'OR' && quest.tasks.length > 1 ? 'Tasks (any one of them completes the quest):' : 'Tasks (what the quest asks for):')
-  // 服务器那边的子任务、奖励和本地资料是同一个顺序（都是任务书自己的顺序），按位置对；对不上数的不用
+  // The server's tasks and rewards are in the same order as the local packdata (both the quest book's own), so they
+  // are matched by position; when the numbers differ they aren't used
   const tasks = detail?.tasks?.length === quest.tasks.length ? detail.tasks : undefined
   const rewards = detail?.rewards?.length === quest.rewards.length ? detail.rewards : undefined
   quest.tasks.forEach((t, k) => out.push(taskLine(ctx, t, k + 1, tasks?.[k])))
@@ -331,7 +353,8 @@ function formatLocalQuest(ctx: ToolContext, book: QuestBook, quest: PackQuest, p
     quest.rewards.forEach((r, k) => out.push(rewardLine(ctx, book, r, k + 1, rewards?.[k]?.chosen)))
   }
 
-  // 描述放最后：前面那些是办事要用的硬信息，描述长
+  // The description goes last: what comes before it is the hard information needed to get things done, and
+  // descriptions are long
   const desc = gameDescription(quest)
   if (desc.length > 0) {
     const cut = desc.length > QUEST_DESCRIPTION_MAX_CHARS
@@ -357,8 +380,10 @@ export async function getQuestLocal(ctx: ToolContext, book: QuestBook, i: { id: 
 }
 
 /**
- * 这个任务对这个玩家的样子要问服务器（quest.get 带 player）：每个子任务做完没、记着的数，挑一样的奖励选了哪个，
- * 两个按钮能不能按，在不在队伍里。问不到（老的身体、连不上）就不带，任务的内容照样给。
+ * How this quest looks for this player has to be asked from the server (quest.get with player): whether each task is
+ * completed, the recorded numbers, which reward was chosen,
+ * whether the two buttons can be pressed, whether they are in a party. When it can't be asked (an old body, no
+ * connection) that is left out and the quest's content is given as usual.
  */
 async function playerDetail(ctx: ToolContext, id: string, player: string): Promise<QuestDetail | undefined> {
   try {

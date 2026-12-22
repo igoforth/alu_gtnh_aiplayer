@@ -5,25 +5,33 @@ import { createClient } from './registry.ts'
 import type { ProviderConfig, UsageRecord, UserPart } from './types.ts'
 import { errorText } from '../util.ts'
 
-/** 一张 32×32 的小图（白底，中间一个红方块，PNG）：测“这个模型收不收图”用。 */
+/**
+ * A small 32×32 image (white background with a red square in the middle, PNG): used to test whether the model accepts
+ * images.
+ */
 const TEST_PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAMUlEQVR4nGP4T2PAMGrBqAVD2II7cnIkoVELRi0YtWDUglELhqcF1AKjFoxaMAQsAABNEQ+XVFsaWwAAAABJRU5ErkJggg=='
 
 export interface TestConnectionResult {
   ok: boolean
   durationMs: number
-  /** 成功时：服务端报告的模型名和回复开头。 */
+  /** On success: the model name the server reports and the beginning of the reply. */
   model?: string
   reply?: string
-  /** 这次测试带了一张小图（这个模型标着“能看图”）。接口不收图的话测试会失败，原因里是接口的原话。 */
+  /**
+   * This test included a small image (the model is marked "can see images"). If the API doesn't accept images the
+   * test fails, and the reason holds the API's own words.
+   */
   withPicture?: boolean
-  /** 失败时：原因。 */
+  /** On failure: why. */
   error?: { kind: LlmErrorKind | 'unknown'; status?: number; message: string }
 }
 
 /**
- * 发一个最小请求，给面板的“测试连接”按钮用。不重试。
- * 输出上限、extraBody 等都沿用这条配置自己的设置，这样测到的就是实际会用的参数组合。
- * 配置里标着“能看图”时，请求里带一张很小的图：模型其实收不了图的话，这里就能发现，不用等到它干活时才出错。
+ * Sends a minimal request, for the panel's "Test connection" button. No retries.
+ * The output limit, extraBody and so on are this config's own settings, so what gets tested is the combination of
+ * parameters that will really be used.
+ * When the config is marked "can see images", the request includes a tiny image: if the model can't in fact take
+ * images, it shows here instead of only when it is at work.
  */
 export async function testConnection(
   config: ProviderConfig,

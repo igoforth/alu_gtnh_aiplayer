@@ -1,66 +1,84 @@
-// 以 bot 身份执行的游戏指令（不带 /）。集中放在这里，方便按服务器实际装的指令 mod 改。
-// 注意：这些指令还必须在身体那边的允许列表里（mod 配置），否则 bot.command 返回 denied。
+// Game commands run as the bot (without the /). Kept together here so they are easy to change to match the command
+// mods a server actually has.
+// Note: these commands also have to be on the body's allow list (mod config), otherwise bot.command returns denied.
 //
-// 写法按 GTNH 自带的 ServerUtilities 来，回显是在真实服务器上实测的（都是执行当下同步返回）：
-//   sethome 名字   →  Home '名字' set!
-//   home list      →  Alu: 2 / 99: 名字, 名字
-//   team join 不存在的队伍 →  Team '名字' not found!
-//   tell 在线的人   →  You whisper to 名字: 内容
-//   tell 不在线的人 →  That player cannot be found
-// /home <名字> 的传送由身体的 home 任务执行，不在这里；home 不存在时那个任务以 invalid 失败，
-// 消息是 Unknown Home: '名字'!
+// The syntax follows ServerUtilities, which GTNH ships with; the echoes were measured on a real server (all returned
+// synchronously at the moment of execution):
+//   sethome name   →  Home 'name' set!
+//   home list      →  Alu: 2 / 99: name, name
+//   team join a team that doesn't exist →  Team 'name' not found!
+//   tell someone online   →  You whisper to name: text
+//   tell someone offline  →  That player cannot be found
+// The teleport of /home <name> is done by the body's home task, not here; when the home doesn't exist that task fails
+// with invalid, and the message is Unknown Home: 'name'!
 
 export const COMMANDS = {
-  /** 私聊某个玩家。 */
+  /** Whispers to a player. */
   whisper: (player: string, message: string): string => `tell ${player} ${message}`,
-  /** 把当前位置设为一个 home。 */
+  /** Makes the current position a home. */
   setHome: (name: string): string => `sethome ${name}`,
-  /** 列出已有的 home。 */
+  /** Lists the existing homes. */
   listHomes: (): string => 'home list',
-  /** 加入一个已经邀请了它的队伍（主人先执行 /team status <bot> invited）。允许列表里只放行 team join。 */
+  /**
+   * Joins a team it has already been invited to (the owner first runs /team status <bot> invited). The allow list
+   * only lets team join through.
+   */
   joinTeam: (team: string): string => `team join ${team}`,
 } as const
 
 /**
- * 身体的指令允许列表（mod 配置 allowedCommands）的默认内容，照 docs/PROTOCOL.md 抄的。一项可以是几个词（team join）。
- * 协议里没有读现行列表的接口：这份只在指令被拒绝时给模型参考，并写明主人可能改过。
+ * Default content of the body's command allow list (mod config allowedCommands), copied from docs/PROTOCOL.md. An
+ * entry can be several words (team join).
+ * The protocol has no way to read the list in force: this one is only given to the model for reference when a command
+ * is denied, with a note that the owner may have changed it.
  */
 export const DEFAULT_ALLOWED_COMMANDS: readonly string[] = ['home', 'sethome', 'delhome', 'homes', 'spawn', 'back', 'tell', 'msg', 'w', 'tpa', 'tpaccept', 'team join']
 
-/** 一条指令最多这么长（身体的限制是连斜杠 100 个字符）。 */
+/** The longest a command can be (the body's limit is 100 characters including the slash). */
 export const COMMAND_MAX_CHARS = 99
 
-/** 队伍 id：ServerUtilities 的队伍 id 是小写字母、数字、下划线。 */
+/** Team id: ServerUtilities team ids are lowercase letters, digits and underscores. */
 export const TEAM_ID_RE = /^[A-Za-z0-9_-]{1,35}$/
 
-/** /tell 成功时服务器回给发送者的那句话（服务器语言是英文）。 */
+/** What the server answers the sender when /tell succeeds (the server's language is English). */
 export const WHISPER_ECHO_RE = /^You whisper to /
 
-/** 悄悄话的几种指令写法（都在身体默认的允许列表里）：tell 玩家 内容。用 run_command 发它们也算对人说过话。 */
+/**
+ * The ways of writing a whisper command (all on the body's default allow list): tell player text. Sending one with
+ * run_command also counts as having spoken to someone.
+ */
 export const WHISPER_COMMAND_RE = /^(?:tell|msg|w)\s+(\S+)\s+(\S.*)$/i
 
-/** /tell 没送到时的回显。 */
+/** The echo when a /tell wasn't delivered. */
 export const WHISPER_FAILED_RE = /cannot be found|not found|not online/i
 
-/** 指令当下没有回显时，再等这么久看有没有晚到的系统消息。 */
+/** When a command has no echo at once, how much longer to wait for a system message that arrives late. */
 export const COMMAND_REPLY_WAIT_MS = 600
 
 /**
- * 私聊最多这么长。一条 tell 指令放不下的会拆成几条；
- * 短时间内说话加指令超过大约 8 条会被身体拒绝（再多会被服务器当刷屏踢掉），所以总长要压住。
+ * The longest a whisper can be. What doesn't fit into one tell command is split into several;
+ * the body refuses more than about 8 chat lines plus commands within a short time (any more and the server would kick
+ * it for spamming), so the total length has to be kept down.
  */
 export const WHISPER_MAX_CHARS = 220
 
-/** 公共聊天一次最多说多少字：身体的上限（它每 100 字分一行，约每秒发一行；超过的它截掉并在回话里说截了多少）。 */
+/**
+ * How many characters can be said in public chat at a time: the body's limit (it splits into lines of 100 characters
+ * and sends about one line a second; it cuts what is beyond the limit and says in its answer how much was cut).
+ */
 export const SAY_MAX_CHARS = 1000
-/** 公共聊天一行最多多少字（身体分行用的数，写进 say 的说明和结果里）。 */
+/**
+ * How many characters a line of public chat has at most (the number the body splits by; written into say's
+ * description and result).
+ */
 export const SAY_LINE_CHARS = 100
 
-/** home 名字只允许这些字符，免得拼进指令后变成别的意思。 */
+/** A home name may only have these characters, so that it can't change the meaning of the command it is put into. */
 export const HOME_NAME_RE = /^[A-Za-z0-9_-]{1,32}$/
 
 /**
- * 玩家名。不开正版验证的服务器上名字可以是中文等任何文字，所以只挡会让拼出来的指令变成别的意思的字符：
- * 空白、斜杠、反斜杠和颜色符号。和身体对 bot 名字的要求一致。
+ * A player name. On servers without online-mode authentication names can be in any script, Chinese included, so only
+ * the characters that would change the meaning of the resulting command are blocked:
+ * whitespace, slashes, backslashes and the color sign. The same requirements as the body's for the bot's name.
  */
 export const PLAYER_NAME_RE = /^[^\s/\\§]{1,16}$/u

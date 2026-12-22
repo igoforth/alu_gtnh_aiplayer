@@ -1,8 +1,15 @@
-// 放方块和挖方块：意见簿 f16（楼梯朝向指定不了；拿着梯子对墙右键，结果只说“点的那一格还是混凝土”，它以为放了个空）、拍视频时的
-// 工具缺口（钢管道方块铁镐、钒钢镐都“挖不了”，probe 只给 harvest:false，它查了一圈也不知道要的是扳手）和意见簿 f24（空桶、空单元
-// 对水源右键没反应）。
-// 这里是模拟身体（npm run mock-bridge、面板开发用的）照协议应答的那部分：probe 带 needs 和每件工具的等级，use 拿着方块点一个面时
-// 报方块进的那一格、没进去的原因，对着水时看着水面右键、装满。真的身体怎么做的在测试服上测（test/live-place.ts）；大脑怎么说给模型听在 tools.test.ts。
+// Placing and digging blocks: feedback entry f16 (the orientation of stairs couldn't be chosen; right-clicking a wall
+// with a ladder, the result only said "the clicked block is still concrete", and it believed it had placed nothing),
+// the
+// tool that was missing while filming (a Steel Pipe Casing "can't be dug" with an iron or vanadium steel pickaxe,
+// probe only gave harvest:false, and after looking everywhere it still didn't know that a wrench was needed) and
+// feedback entry f24
+// (empty buckets and cells did nothing when right-clicking a water source).
+// This is the part the mock body (used by npm run mock-bridge and panel development) answers by the protocol: probe
+// has needs and each tool's level, use on a side with a block in hand
+// reports the cell the block went into and why it didn't, and at water it looks at the surface, right-clicks and
+// fills. What the real body does is tested on the test server (test/live-place.ts), and how the brain tells the model
+// in tools.test.ts.
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
@@ -13,8 +20,8 @@ import { MockBridge } from './mock-bridge.ts'
 
 const WRENCH = 'gregtech:gt.metatool.01'
 
-describe('模拟身体：放方块的那一格、挖方块要什么工具', () => {
-  it('probe 一格 GregTech 机器外壳：写着要 wrench 2 级，扳手挖得动、匠魂镐不是扳手；拿着楼梯点地面上表面，楼梯进的是上面那一格；那一格有东西了就写明为什么没放进去', async (t) => {
+describe('the simulated body: the cell a block is placed in, and which tool digging needs', () => {
+  it("probing a GregTech machine casing: it states that a wrench of level 2 is needed, that the wrench can dig it and that a Tinkers' pickaxe isn't a wrench; clicking the top of the ground with a stair puts it into the cell above; when that cell is taken it states why it didn't go in", async (t) => {
     const bridge = new MockBridge({ bots: ['Alu'] })
     await bridge.start()
     const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: bridge.port }), token: () => bridge.token, clientName: 'brain/test', requestTimeoutMs: 2000, reconnectMinMs: 20, reconnectMaxMs: 100, resume: { load: () => undefined, save: () => {} } })
@@ -52,7 +59,7 @@ describe('模拟身体：放方块的那一格、挖方块要什么工具', () =
     assert.equal(second.notPlaced, 'the cell the block would go into, (0,65,0), is taken by minecraft:spruce_stairs/0 "Spruce Wood Stairs"')
   })
 
-  it('对着水用空桶（意见簿 f24）：看着水的上表面右键，桶装满、那格水没了；对着流动的水装不了，照实写着不是源方块', async (t) => {
+  it("An empty bucket on water (feedback book f24): right-clicking the top of the water fills the bucket and that water is gone; flowing water can't be scooped, and it says truthfully that it isn't a source block", async (t) => {
     const bridge = new MockBridge({ bots: ['Alu'] })
     await bridge.start()
     const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: bridge.port }), token: () => bridge.token, clientName: 'brain/test', requestTimeoutMs: 2000, reconnectMinMs: 20, reconnectMaxMs: 100, resume: { load: () => undefined, save: () => {} } })

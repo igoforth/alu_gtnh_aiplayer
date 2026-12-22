@@ -154,6 +154,9 @@ msgstr "换一块：从 x{{x}}、z{{z}}起，各往东、往南 {{maxSide}} 格"
 msgid "Armor"
 msgstr "盔甲"
 
+msgid "Assembler"
+msgstr "组装机"
+
 msgid "Assumptions / limits"
 msgstr "假设 / 边界"
 
@@ -183,6 +186,9 @@ msgstr "基地的做法"
 
 msgid "Based on {{parent}}"
 msgstr "基于 {{parent}}"
+
+msgid "Bending Machine"
+msgstr "卷板机"
 
 msgid "Besides the slots"
 msgstr "格子以外的"
@@ -838,6 +844,9 @@ msgstr "大型管道"
 msgid "Large schematic, read only when you click \"View\""
 msgstr "大图纸，点“查看”才读"
 
+msgid "Lathe"
+msgstr "车床"
+
 msgid "Layer by layer"
 msgstr "一层层看"
 
@@ -1349,6 +1358,9 @@ msgstr "它自己定的"
 msgid "Set by you"
 msgstr "你定的"
 
+msgid "Shaped Crafting"
+msgstr "有序合成"
+
 msgid "Shared machines, rounded to whole machines on their combined load"
 msgstr "共享机台，按合计负载取整"
 
@@ -1399,6 +1411,9 @@ msgstr "失效：{{what}}"
 
 msgid "Static analysis"
 msgstr "静态分析"
+
+msgid "Steam Centrifuge"
+msgstr "蒸汽离心机"
 
 msgid "Still to do ({{n}})"
 msgstr "还要做的 {{n}} 条"

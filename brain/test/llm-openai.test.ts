@@ -24,7 +24,7 @@ async function failure(p: Promise<unknown>): Promise<LlmError> {
   assert.fail('expected the call to fail')
 }
 
-describe('OpenAI 兼容适配器', () => {
+describe('the OpenAI-compatible adapter', () => {
   const llm = new MockLlm()
   beforeAll(async () => {
     await llm.start()
@@ -36,7 +36,7 @@ describe('OpenAI 兼容适配器', () => {
 
   const client = (extra = {}) => createClient(openaiConfig(llm.openaiBaseUrl, extra), { retry: false })
 
-  it('把系统提示词、工具定义、之前的工具调用和结果翻译成 chat completions 的请求', async () => {
+  it('Translates the system prompt, tool definitions, earlier tool calls and results into a chat completions request', async () => {
     llm.enqueue({ text: 'done' })
     const history: Message[] = [
       user('Steve: flatten here'),
@@ -69,7 +69,8 @@ describe('OpenAI 兼容适配器', () => {
     assert.equal(sent.body.max_tokens, 777)
     assert.equal(sent.body.temperature, 0.3)
     assert.equal(sent.body.top_p, 0.9)
-    // 有的上游只认 auto，别的值整个请求 400：默认不设置这个字段
+    // Some upstreams accept only auto and answer 400 to the whole request for any other value: by default the field
+    // isn't set
     assert.equal(sent.body.tool_choice, undefined)
     assert.deepEqual(sent.body.tools[0], {
       type: 'function',
@@ -92,7 +93,7 @@ describe('OpenAI 兼容适配器', () => {
     ])
   })
 
-  it('这次调用要求“输出至少给这么多”（写交接记录的调用）：配置的上限比它小或者没配就用它，配置得更大的照配置', async () => {
+  it('This call asks for "at least this much output" (the calls that write handoff notes): used when the configured limit is smaller or missing, while a larger configured one stays', async () => {
     llm.enqueue({ text: 'a' }, { text: 'b' }, { text: 'c' })
     await client({ maxOutputTokens: 777 }).generate(request([user('hi')], { minOutputTokens: 30_000 }))
     await client({}).generate(request([user('hi')], { minOutputTokens: 30_000 }))
@@ -100,7 +101,7 @@ describe('OpenAI 兼容适配器', () => {
     assert.deepEqual(llm.requests.map((r) => r.body.max_tokens), [30_000, 30_000, 128_000])
   })
 
-  it('开关 maxTokensField 和 systemRole 改变输出上限的字段名和系统提示词的角色', async () => {
+  it('The switches maxTokensField and systemRole change the field name of the output limit and the role of the system prompt', async () => {
     llm.enqueue({ text: 'ok' })
     await client({ maxOutputTokens: 500, options: { maxTokensField: 'max_completion_tokens', systemRole: 'developer' } }).generate(
       request([user('hi')]),
@@ -111,11 +112,11 @@ describe('OpenAI 兼容适配器', () => {
     assert.equal(body.messages[0].role, 'developer')
   })
 
-  it('解析出文本、多个工具调用、结束原因和用量', async () => {
+  it('Parses text, several tool calls, the reason for ending and the usage', async () => {
     llm.enqueue({
       text: 'Starting.',
       toolCalls: [
-        { id: 'c1', name: 'say', input: { message: '好' } },
+        { id: 'c1', name: 'say', input: { message: 'OK' } },
         { id: 'c2', name: 'go_to', input: { x: 1 } },
       ],
       usage: { input: 1200, output: 34, cacheRead: 1000 },
@@ -123,7 +124,7 @@ describe('OpenAI 兼容适配器', () => {
     const result = await client().generate(request([user('hi')]))
     assert.deepEqual(result.message.content, [
       { type: 'text', text: 'Starting.' },
-      { type: 'tool_call', id: 'c1', name: 'say', input: { message: '好' } },
+      { type: 'tool_call', id: 'c1', name: 'say', input: { message: 'OK' } },
       { type: 'tool_call', id: 'c2', name: 'go_to', input: { x: 1 } },
     ])
     assert.equal(result.stopReason, 'tool_use')
@@ -131,13 +132,13 @@ describe('OpenAI 兼容适配器', () => {
     assert.equal(result.model, 'gpt-mock')
   })
 
-  it('没有工具调用时结束原因是 end；被长度截断时是 max_tokens', async () => {
+  it('Without tool calls the reason for ending is end; when cut off by length it is max_tokens', async () => {
     llm.enqueue({ text: 'bye' }, { text: 'cut o', stop: 'length' })
     assert.equal((await client().generate(request([user('a')]))).stopReason, 'end')
     assert.equal((await client().generate(request([user('b')]))).stopReason, 'max_tokens')
   })
 
-  it('工具参数不是合法 JSON 时不抛错，而是把这次调用标记出来', async () => {
+  it("Tool arguments that aren't valid JSON don't throw; the call is marked instead", async () => {
     llm.enqueue({ toolCalls: [{ id: 'bad1', name: 'say', rawArguments: '{"message": "oops' }] })
     const result = await client().generate(request([user('hi')]))
     const call = result.message.content.find((p) => p.type === 'tool_call')
@@ -147,7 +148,7 @@ describe('OpenAI 兼容适配器', () => {
     assert.equal(result.stopReason, 'tool_use')
   })
 
-  it('reasoning_content 存成 OpaquePart，默认不回传，打开 replayReasoning 才回传', async () => {
+  it('reasoning_content is stored as an OpaquePart and not sent back by default, only with replayReasoning on', async () => {
     llm.enqueue({ text: 'answer', thinking: { thinking: 'let me think', signature: '' } })
     const first = await client().generate(request([user('q')]))
     assert.deepEqual(first.message.content[0], {
@@ -167,7 +168,7 @@ describe('OpenAI 兼容适配器', () => {
     assert.equal(withReplay.content, 'answer')
   })
 
-  it('别的适配器产生的 OpaquePart 不会发给 OpenAI 接口', async () => {
+  it("An OpaquePart made by another adapter isn't sent to the OpenAI API", async () => {
     llm.enqueue({ text: 'ok' })
     await client({ options: { replayReasoning: true } }).generate(
       request([
@@ -185,8 +186,8 @@ describe('OpenAI 兼容适配器', () => {
     assert.equal(JSON.stringify(llm.requests[0]!.body).includes('secret'), false)
   })
 
-  describe('错误分类', () => {
-    it('401 是 auth，不可重试', async () => {
+  describe('classes of errors', () => {
+    it("401 is auth and can't be retried", async () => {
       llm.enqueue({ status: 401, errorMessage: 'Incorrect API key', errorType: 'invalid_api_key' })
       const e = await failure(client().generate(request([user('hi')])))
       assert.equal(e.kind, 'auth')
@@ -195,7 +196,7 @@ describe('OpenAI 兼容适配器', () => {
       assert.match(e.message, /Incorrect API key/)
     })
 
-    it('429 是 rate_limit，可重试，并带上 Retry-After', async () => {
+    it('429 is rate_limit, can be retried and carries Retry-After', async () => {
       llm.enqueue({ status: 429, errorMessage: 'slow down', headers: { 'retry-after': '7' } })
       const e = await failure(client().generate(request([user('hi')])))
       assert.equal(e.kind, 'rate_limit')
@@ -203,14 +204,14 @@ describe('OpenAI 兼容适配器', () => {
       assert.equal(e.retryAfterMs, 7000)
     })
 
-    it('429 但原因是余额用完时不可重试', async () => {
+    it("429 because the balance is used up can't be retried", async () => {
       llm.enqueue({ status: 429, errorType: 'insufficient_quota', errorMessage: 'You exceeded your current quota' })
       const e = await failure(client().generate(request([user('hi')])))
       assert.equal(e.kind, 'rate_limit')
       assert.equal(e.retryable, false)
     })
 
-    it('400 且说上下文超长是 context_length；普通 400 是 bad_request', async () => {
+    it('400 saying the context is too long is context_length; an ordinary 400 is bad_request', async () => {
       llm.enqueue(
         { status: 400, errorType: 'context_length_exceeded', errorMessage: "This model's maximum context length is 8192 tokens" },
         { status: 400, errorMessage: 'unknown parameter: foo' },
@@ -221,7 +222,7 @@ describe('OpenAI 兼容适配器', () => {
       assert.equal(e.retryable, false)
     })
 
-    it('500 是 server，503 是 overloaded，都可重试', async () => {
+    it('500 is server and 503 is overloaded, both can be retried', async () => {
       llm.enqueue({ status: 500, errorMessage: 'boom' }, { status: 503, errorMessage: 'busy' })
       const a = await failure(client().generate(request([user('a')])))
       const b = await failure(client().generate(request([user('b')])))
@@ -229,7 +230,7 @@ describe('OpenAI 兼容适配器', () => {
       assert.deepEqual([b.kind, b.retryable], ['overloaded', true])
     })
 
-    it('连不上是 network，可重试', async () => {
+    it('Failing to connect is network and can be retried', async () => {
       const port = await freePort()
       const c = createClient(openaiConfig(`http://127.0.0.1:${port}/v1`), { retry: false })
       const e = await failure(c.generate(request([user('hi')])))
@@ -237,14 +238,14 @@ describe('OpenAI 兼容适配器', () => {
       assert.equal(e.retryable, true)
     })
 
-    it('超过 timeoutMs 没回应是 timeout', async () => {
+    it('No answer within timeoutMs is timeout', async () => {
       llm.enqueue({ hang: true })
       const e = await failure(client({ timeoutMs: 80 }).generate(request([user('hi')])))
       assert.equal(e.kind, 'timeout')
       assert.equal(e.retryable, true)
     })
 
-    it('被 AbortSignal 打断是 aborted，不可重试', async () => {
+    it("Interrupted by an AbortSignal is aborted and can't be retried", async () => {
       llm.enqueue({ hang: true })
       const ctl = new AbortController()
       setTimeout(() => ctl.abort(), 30)
@@ -253,13 +254,13 @@ describe('OpenAI 兼容适配器', () => {
       assert.equal(e.retryable, false)
     })
 
-    it('200 但不是 JSON 时报 server 错误而不是崩溃', async () => {
+    it("A 200 that isn't JSON is a server error instead of a crash", async () => {
       llm.enqueue({ rawBody: '<html>gateway</html>' })
       const e = await failure(client().generate(request([user('hi')])))
       assert.equal(e.kind, 'server')
     })
 
-    it('key 里有不能放进请求头的字符时是 bad_request，而不是当成网络故障去重试', async () => {
+    it("A key with characters that can't go into a request header is bad_request, instead of being retried as a network failure", async () => {
       const c = createClient(openaiConfig(llm.openaiBaseUrl, { apiKey: '密钥\n换行' }), { retry: false })
       const e = await failure(c.generate(request([user('hi')])))
       assert.equal(e.kind, 'bad_request')

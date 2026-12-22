@@ -1,6 +1,8 @@
-// 真模型试一试（不是自动测试，不在 npm test 里）：对话线写的字只给面板，游戏里说话要用 say。
-// 用法：node test/eval-talk-channels.ts <配置文件> <服务商 id> [模型 id] [每种重复几次]
-// 拿配置里那个服务商的真模型当对话线，游戏是假的；看它在几种叫醒方式下有没有在游戏里说话、说了什么、写了什么。
+// Trying it with a real model (not an automatic test and not part of npm test): what the talk line writes is only for
+// the panel, and speaking in the game takes say.
+// Usage: node test/eval-talk-channels.ts <config file> <provider id> [model id] [repetitions of each kind]
+// Takes the real model of that provider in the config as the talk line with a fake game, and looks at whether it
+// speaks in the game for several ways of being woken, what it says and what it writes.
 import fs from 'node:fs'
 import { createClient } from '../src/llm/index.ts'
 import type { LlmClient } from '../src/llm/index.ts'
@@ -21,12 +23,12 @@ console.log(`talk line model: ${p.label} / ${m.name}`)
 type Case = { name: string; send: (h: ReturnType<typeof makeAgent>) => void }
 const only = process.env.ONLY
 const cases: Case[] = [
-  { name: 'in-game chat from the owner', send: (h) => h.agent.handleEvent(chat('阿露', 'Alu，你现在在干嘛呀')) },
-  { name: 'in-game chat from another player', send: (h) => h.agent.handleEvent(chat('Gumi', 'Alu 你会饿吗')) },
-  { name: 'whisper', send: (h) => h.agent.handleEvent({ type: 'whisper', time: Date.now(), from: 'Gumi', message: '悄悄问一下，你今天铺了多少地板' }) },
-  { name: 'panel', send: (h) => h.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: '你现在在干嘛' }) },
-  { name: 'worker stopped and left a note', send: (h) => h.agent.handleEvent({ type: 'worker', time: Date.now(), kind: 'result', text: '这片地板铺完了：x=-616..-609,z72..79 放了 47 块结构混凝土，没拆东西；累计 1153 格。' }) },
-  { name: 'worker plain report (should not wake)', send: (h) => h.agent.handleEvent({ type: 'worker', time: Date.now(), kind: 'report', text: '下一片 x=-624..-617,z72..79：41 个空位。' }) },
+  { name: 'in-game chat from the owner', send: (h) => h.agent.handleEvent(chat('阿露', 'Alu, what are you up to right now')) },
+  { name: 'in-game chat from another player', send: (h) => h.agent.handleEvent(chat('Gumi', 'Alu, do you get hungry')) },
+  { name: 'whisper', send: (h) => h.agent.handleEvent({ type: 'whisper', time: Date.now(), from: 'Gumi', message: 'Just between us, how much floor did you lay today' }) },
+  { name: 'panel', send: (h) => h.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: 'What are you doing right now' }) },
+  { name: 'worker stopped and left a note', send: (h) => h.agent.handleEvent({ type: 'worker', time: Date.now(), kind: 'result', text: 'This stretch of floor is done: x=-616..-609, z72..79, 47 structural concrete placed, nothing dug; 1153 cells in total.' }) },
+  { name: 'worker plain report (should not wake)', send: (h) => h.agent.handleEvent({ type: 'worker', time: Date.now(), kind: 'report', text: 'Next stretch x=-624..-617, z72..79: 41 empty cells.' }) },
 ]
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -40,7 +42,7 @@ for (const c of cases.filter((x) => !only || x.name.includes(only))) {
     const whispers = h.game.callsOf('bot.command').filter((x) => /^(tell|msg|w) /.test(String(x.command ?? ''))).map((x) => `whisper "${String(x.command)}"`)
     const replies = h.log.recent(0, 500).filter((e) => e.kind === 'reply').map((e) => `reply "${e.text}"`)
     const tools = h.log.recent(0, 500).filter((e) => e.kind === 'tool_call').map((e) => e.who)
-    const turns = h.log.recent(0, 500).filter((e) => e.kind === 'turn' && e.text.includes('开始')).length
+    const turns = h.log.recent(0, 500).filter((e) => e.kind === 'turn' && /^Turn \d+ started/.test(e.text)).length
     console.log(`\n[${c.name} #${n + 1}] turns ${turns}; tools: ${tools.join(', ') || '-'}`)
     for (const line of [...said, ...whispers, ...replies]) console.log('  ' + line.slice(0, 200))
     if (said.length + whispers.length + replies.length === 0) console.log('  (nothing said or written)')

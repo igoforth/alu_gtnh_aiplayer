@@ -1,10 +1,15 @@
-// agent 测试用的装配：假的 bridge（内存里按方法名应答）、按脚本回应的假模型、真的 store 和工具。
-// 这里只隔开两个外部边界：游戏（Requester）和模型（LlmClient）。
+// The setup for agent tests: a fake bridge (answering by method name in memory), a fake model that answers by script,
+// real stores and tools.
+// Only two outside boundaries are cut off here: the game (Requester) and the model (LlmClient).
 //
-// 一个玩家两条线（docs/TALK_WORK.md）：h.agent 是两条线合起来的那个入口，事件照真实的规矩分——玩家说的话到对话线，
-// 任务、例程、身体的事到干活线。两条线各有一个假模型：h.llm 是干活线的（大多数测试关心的是它怎么操作身体），
-// h.talk 是对话线的。脚本用完的假模型回空文本，所以没给对话线写脚本时它听到什么都不出声、也不交事。
-// 只想让干活线做一件事的测试用 told(...)：那就是对话线交给它的一件事（附着主人的原话）。
+// One player, two lines (docs/TALK_WORK.md): h.agent is the entry to both lines together, and events are divided by
+// the real rules: what players say goes to the talk line,
+// tasks, routines and the body's events to the work line. Each line has a fake model of its own: h.llm is the work
+// line's (most tests are about how it operates the body),
+// h.talk the talk line's. A fake model whose script is used up answers with empty text, so without a script the talk
+// line stays silent and hands over nothing, whatever it hears.
+// Tests that only want the work line to do something use told(...): a job handed over by the talk line (with the
+// owner's original words attached).
 
 import path from 'node:path'
 import type { AgentSettings, AgentTiming, PersistedAgentState } from '../src/agent/agent.ts'
@@ -38,10 +43,10 @@ import { tmpDir, waitFor } from './helpers.ts'
 
 type Json = Record<string, unknown>
 
-/** 随代码发布的默认手册（brain/manuals）。 */
+/** The default manuals shipped with the code (brain/manuals). */
 export const DEFAULT_MANUALS_DIR = path.resolve(import.meta.dirname, '../manuals')
 
-/** 假的游戏侧：记录收到的请求，按方法名返回写死的应答。 */
+/** The fake game side: records the requests it receives and returns fixed answers by method name. */
 export class FakeGame implements Requester {
   readonly calls: { method: string; params: Json }[] = []
   connected = true
@@ -68,7 +73,7 @@ export class FakeGame implements Requester {
     'server.info': () => ({ dayTime: 1000, isDay: true, raining: false, players: [{ name: 'Steve', dim: 0, pos: { x: 12, y: 64, z: 3 } }] }),
     'bot.chat': () => ({}),
     'bot.command': () => ({ output: [] }),
-    // 和真实 mod 一样：响应里的任务总是 queued，params 里带着 type
+    // As with the real mod: the task in the response is always queued, and params include type
     'task.start': (p) => {
       const spec = p.task as Json
       return { task: { id: `t${this.nextTask++}`, type: spec.type, state: 'queued', params: spec }, replaced: [] }
@@ -89,7 +94,7 @@ export class FakeGame implements Requester {
     return this.calls.filter((c) => c.method === method).map((c) => c.params)
   }
 
-  /** bot 在公共聊天里说过的话。 */
+  /** What the bot has said in public chat. */
   get said(): string[] {
     return this.callsOf('bot.chat').map((p) => String(p.message))
   }
@@ -112,21 +117,29 @@ export function reply(text: string, calls: { name: string; input?: unknown; id?:
   }
 }
 
-/** 对话线在公共聊天里说一句（say），同一步里还可以调别的工具。它不调工具写的字不进游戏。 */
+/**
+ * The talk line says something in public chat (say), possibly calling other tools in the same step. Text it writes
+ * without calling a tool doesn't reach the game.
+ */
 export function says(text: string, calls: { name: string; input?: unknown; id?: string }[] = [], extra: Partial<GenerateResult> = {}): GenerateResult {
   return reply('', [{ name: 'say', input: { text } }, ...calls], extra)
 }
 
 /**
- * 按脚本回应的假模型。脚本用完后一律回空文本（结束这一轮）；给了 auto 的话脚本用完后由它按请求的内容回
- * （两条线来回几趟、谁先谁后不好写死顺序的场景用：看它这一步看到了什么，决定回什么）。
+ * A fake model that answers by script. Once the script is used up it always answers with empty text (ending the
+ * turn); when auto is given, that answers instead by the content of the request
+ * (for scenarios where the lines go back and forth in an order that can't be fixed: look at what it saw in this step
+ * and decide what to answer).
  */
 export class ScriptedLlm implements LlmClient {
   readonly requests: GenerateRequest[] = []
   readonly script: Scripted[] = []
-  /** 脚本用完后怎么回。seen 是这一步新看到的全部文字（最后一条 user 消息里的文字和工具结果）。 */
+  /**
+   * How to answer once the script is used up. seen is all text newly seen in this step (the text and tool results in
+   * the last user message).
+   */
   auto: ((seen: string, req: GenerateRequest) => GenerateResult | undefined) | undefined
-  /** 同时在途的 generate 调用数的最大值。 */
+  /** The largest number of generate calls in flight at the same time. */
   maxConcurrent = 0
   private inFlight = 0
 
@@ -136,7 +149,7 @@ export class ScriptedLlm implements LlmClient {
   }
 
   async generate(req: GenerateRequest): Promise<GenerateResult> {
-    // 存一份快照：agent 之后还会往同一个数组里追加消息
+    // Keep a snapshot: the agent goes on appending messages to the same array
     this.requests.push({ ...req, messages: structuredClone(req.messages) })
     this.inFlight++
     this.maxConcurrent = Math.max(this.maxConcurrent, this.inFlight)
@@ -150,7 +163,7 @@ export class ScriptedLlm implements LlmClient {
     }
   }
 
-  /** 第 n 次请求（从 0 数）里最后一条 user 消息的全部文字。 */
+  /** All text of the last user message in the n-th request (counted from 0). */
   lastUserText(n: number): string {
     const messages = this.requests[n]?.messages ?? []
     const last = messages[messages.length - 1]
@@ -165,7 +178,7 @@ export function llmDown(kind: 'server' | 'auth' | 'context_length' = 'server'): 
 
 export const BASE_SETTINGS: AgentSettings = {
   botName: 'Alu',
-  aliases: ['阿鲁'],
+  aliases: ['Aru'],
   owners: [],
   persona: '',
   wakeMode: 'mention',
@@ -177,63 +190,74 @@ export const BASE_SETTINGS: AgentSettings = {
 }
 
 export interface AgentHarness {
-  /** 两条线合起来的入口：事件从这里进，照真实的规矩分给对话线和干活线。 */
+  /**
+   * The entry to both lines together: events go in here and are divided between the talk line and the work line by
+   * the real rules.
+   */
   agent: Lines
   game: FakeGame
-  /** 干活线的假模型。 */
+  /** The work line's fake model. */
   llm: ScriptedLlm
-  /** 对话线的假模型。 */
+  /** The talk line's fake model. */
   talk: ScriptedLlm
-  /** 子思维单独的假模型（helperModel: true 时才有；没有时子思维用对话线的 talk）。 */
+  /** The helpers' own fake model (only with helperModel: true; without it helpers use the talk line's talk). */
   helper: ScriptedLlm | undefined
-  /** 子思维的落盘（临时目录里的 helpers-state.json 和 helpers/）。 */
+  /** What helpers keep on disk (helpers-state.json and helpers/ in the temporary directory). */
   helperStore: HelperStore
-  /** 每个子思维最多几步（改了下一个派出去的起生效）。 */
+  /** How many steps each helper has at most (a change applies from the next one sent off). */
   helperSteps: { value: number }
-  /** 身体现在是不是自动下线的（presence 的 awayIdle）：是的话，有真人进服时等它上线了再叫醒对话线。 */
+  /**
+   * Whether the body is offline automatically right now (presence's awayIdle): if so, when a real person joins, the
+   * talk line is woken only once it is online.
+   */
   away: { value: boolean }
-  /** 干活线的历史。 */
+  /** The work line's history. */
   history: HistoryStore
-  /** 对话线的历史。 */
+  /** The talk line's history. */
   talkHistory: HistoryStore
   memory: MemoryStore
-  /** 基地的做法（临时目录的 methods.json）。 */
+  /** The base methods (methods.json in the temporary directory). */
   methods: MethodStore
-  /** 工作清单（临时目录的 todo.json）。 */
+  /** The to-do list (todo.json in the temporary directory). */
   todo: TodoStore
-  /** 默认手册是随代码发布的那几本；主人写的放在这次测试的临时目录里。 */
+  /** The default manuals are those shipped with the code; the owner's go into this test's temporary directory. */
   manuals: ManualStore
   log: ActivityLog
-  /** 最近的聊天记录（带站位和指向）。 */
+  /** Recent chat (with where people stood and what they pointed at). */
   chatLog: ChatLog
-  /** 它写的程序每次运行的全量记录（临时目录的 logs/runs/）。 */
+  /** The full record of each run of a program it wrote (logs/runs/ in the temporary directory). */
   runLogs: RunLogStore
-  /** 干活线的设置（名字、主人这些两条线一样）。 */
+  /** The work line's settings (name, owners and the like are the same for both lines). */
   settings: AgentSettings
-  /** 对话线的设置。 */
+  /** The talk line's settings. */
   talkSettings: AgentSettings
   reminders: { dueAt: number; note: string; line?: 'talk' | 'work' }[]
-  /** 干活线落盘的状态。 */
+  /** The work line's state on disk. */
   persisted: { state: PersistedAgentState | undefined }
-  /** 对话线落盘的状态，和两条线之间留着的事。 */
+  /** The talk line's state on disk, and what is pending between the two lines. */
   talkPersisted: { state: PersistedAgentState | undefined }
   links: { state: LinkState | undefined }
   usedTokens: { value: number }
   dir: string
-  /** 用同一份落盘数据、同一个假游戏和假模型再造一个 agent（模拟进程重启）。 */
+  /**
+   * Builds another agent from the same data on disk, the same fake game and the same fake models (simulating a
+   * process restart).
+   */
   restart(overrides?: MakeAgentOptions): AgentHarness
   cleanup(): void
 }
 
 export interface MakeAgentOptions {
-  /** 两条线都用的设置。 */
+  /** Settings for both lines. */
   settings?: Partial<AgentSettings>
-  /** 只给对话线的设置（它自己的步数上限、历史压缩阈值）。 */
+  /** Settings for the talk line only (its own step limit and compaction threshold). */
   talkSettings?: Partial<AgentSettings>
   timing?: Partial<AgentTiming>
-  /** 一次程序运行的记录写到多大以后结果只留开头（默认 20 MiB）。 */
+  /**
+   * How large the record of a program run may grow before only the beginning of results is kept (20 MiB by default).
+   */
   runLogFullTextBytes?: number
-  /** 两条线都没有模型；或者只是其中一条没有。 */
+  /** Neither line has a model, or just one of them has none. */
   noModel?: boolean | LineName
   dir?: string
   persisted?: { state: PersistedAgentState | undefined }
@@ -242,29 +266,35 @@ export interface MakeAgentOptions {
   game?: FakeGame
   llm?: ScriptedLlm
   talk?: ScriptedLlm
-  /** 给子思维单独配一个假模型（true 是新造一个）；不给时子思维用对话线的。 */
+  /** Gives helpers a fake model of their own (true makes a new one); without it helpers use the talk line's. */
   helper?: ScriptedLlm | true
-  /** 每个子思维最多几步（不给是设置的默认）。 */
+  /** How many steps each helper has at most (the settings' default when absent). */
   helperSteps?: number
-  /** 有真人进服、身体自动下线时，等它上线最多等多久（不给是 JOIN_SPAWN_WAIT_MS）。 */
+  /**
+   * When a real person joins while the body is offline automatically, how long to wait for it to come online
+   * (JOIN_SPAWN_WAIT_MS when absent).
+   */
   joinSpawnWaitMs?: number
-  /** 意见簿。给了，模型就能用 report_problem，版本号报的是 brain-under-test / mod-under-test。 */
+  /**
+   * The feedback book. When given, the model can use report_problem, and the versions reported are brain-under-test /
+   * mod-under-test.
+   */
   feedback?: FeedbackStore
-  /** 现在用的模型能不能看图（模型上的那个开关）。默认不能。 */
+  /** Whether the current model can see images (the switch on the model). It can't by default. */
   vision?: boolean
-  /** 工具结果带的图存到哪（面板的对话日志从这里取）。 */
+  /** Where images from tool results are saved (the panel's conversation log fetches them from here). */
   pictures?: { save(png: Buffer): string }
-  /** 跑程序的沙箱和草稿（给了才有 run_program、例程这些）。 */
+  /** The sandbox that runs programs, and drafts (run_program, routines and the like exist only when given). */
   design?: DesignWorkspace
   planner?: PlannerWorkspace
   firstPerson?: Pick<FirstPersonRenderer, 'render'>
-  /** 例程的上限（测试里调小）。 */
+  /** Limits of routines (made smaller in tests). */
   routineLimits?: Partial<RoutineLimits>
-  /** 本地资料（物品表、配方册……）。 */
+  /** Local packdata (item table, recipe book, …). */
   packdata?: PackData
-  /** 这次启动是从只有一条线的老数据升上来的。 */
+  /** This start is an upgrade from old data with a single line. */
   migrated?: boolean
-  /** 大脑的钟（不给是真的钟）。 */
+  /** The brain's clock (the real one when absent). */
   now?: () => number
   /** The squad the bot is in (store/squad.ts). */
   squad?: SquadStore
@@ -282,7 +312,8 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
   const helperStore = new HelperStore(tmp.dir)
   const helperSteps = { value: opts.helperSteps ?? 40 }
   const away = { value: false }
-  // 和 main.ts 一样：干活线沿用原来的文件名，对话线另有一份；轮的编号两条线共用
+  // As in main.ts: the work line keeps the original file name, the talk line has its own; both share the counter for
+  // turn numbers
   const turnIds = new TurnIds()
   const history = new HistoryStore(tmp.dir, { ids: turnIds })
   const talkHistory = new HistoryStore(tmp.dir, { file: 'talk-history.json', ids: turnIds })
@@ -314,7 +345,7 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     models: {
       talk: { llm: () => (has('talk') ? talk : undefined), canSee: () => opts.vision === true },
       work: { llm: () => (has('work') ? llm : undefined), canSee: () => opts.vision === true },
-      ...(helper ? { helper: { llm: () => helper, name: () => '子思维的模型', canSee: () => opts.vision === true } } : {}),
+      ...(helper ? { helper: { llm: () => helper, name: () => "the helpers' model", canSee: () => opts.vision === true } } : {}),
     },
     helperSteps: () => helperSteps.value,
     helperStore,
@@ -388,15 +419,20 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
 }
 
 /**
- * 让干活线的模型在一轮里调一个工具（对话线交给它一件事 → 它调这个工具 → 看到结果 → 结束这一轮），返回它看到的那个结果。
- * 走的是 agent 的整条路：工具清单按当前模型给，调用经 runTool，结果照“单个工具结果上限”截。
+ * Has the work line's model call a tool in a turn (the talk line hands it a job → it calls this tool → sees the
+ * result → ends the turn), and returns the result it saw.
+ * This is the agent's whole path: the tool list is given by the current model, the call goes through runTool, and the
+ * result is cut by the "limit for a single tool result".
  */
-export async function modelCalls(h: AgentHarness, name: string, input: unknown = {}, said = 'Alu 干活'): Promise<{ content: string; isError: boolean }> {
+export async function modelCalls(h: AgentHarness, name: string, input: unknown = {}, said = 'Alu get to work'): Promise<{ content: string; isError: boolean }> {
   return lineCalls(h, 'work', name, input, said)
 }
 
-/** 同上，哪条线的模型来调由 line 定：对话线是被 Steve 的一句话叫醒的，干活线是对话线把这句话交过来的。 */
-export async function lineCalls(h: AgentHarness, line: LineName, name: string, input: unknown = {}, said = 'Alu 干活'): Promise<{ content: string; isError: boolean }> {
+/**
+ * As above, with line deciding which line's model makes the call: the talk line is woken by a sentence from Steve,
+ * the work line gets that sentence handed over by the talk line.
+ */
+export async function lineCalls(h: AgentHarness, line: LineName, name: string, input: unknown = {}, said = 'Alu get to work'): Promise<{ content: string; isError: boolean }> {
   const llm = line === 'talk' ? h.talk : h.llm
   const before = llm.requests.length
   llm.enqueue(reply('', [{ id: `c${line}${before}`, name, input }]), reply(''))
@@ -408,21 +444,25 @@ export async function lineCalls(h: AgentHarness, line: LineName, name: string, i
   return part && part.type === 'tool_result' ? { content: part.content, isError: part.isError === true } : { content: '', isError: true }
 }
 
-/** 两条线之间的往来（活动日志里 kind: relay 的那些），可以只要某一种。 */
+/** Exchanges between the two lines (kind: relay in the activity log), optionally of one type only. */
 export function relays(h: AgentHarness, type?: NonNullable<ActivityEntry['relay']>['type']): ActivityEntry[] {
   return h.log.recent(0, 500).filter((e) => e.kind === 'relay' && (type === undefined || e.relay?.type === type))
 }
 
-/** 干活线送给对话线的话（汇报、提问、一轮结束留下的、出了状况），按先后。 */
+/**
+ * What the work line sent to the talk line (reports, questions, what it left at the end of a turn, trouble), in
+ * order.
+ */
 export function sentToTalk(h: AgentHarness): string[] {
   return relays(h)
     .filter((e) => e.relay?.from === 'work')
-    .map((e) => e.detail ?? e.text.replace(/^干活线 → 对话线（[^）]*）：/, ''))
+    .map((e) => e.detail ?? e.text.replace(/^Work line → talk line \([^)]*\): /, ''))
 }
 
 /**
- * 对话线交给干活线的一件事（tell_worker 之后干活线收到的那个事件）。默认附着 Steve 的原话：就是这句 text。
- * said 给空数组就是“对话线自己的决定，没有人说话”。
+ * A job the talk line hands to the work line (the event the work line receives after tell_worker). By default Steve's
+ * original words are attached, which are this very text.
+ * An empty array for said means "the talk line's own decision, nobody spoke".
  */
 export function told(text: string, said: SaidEvent[] = [chat('Steve', text)], time = Date.now()): Extract<AgentEvent, { type: 'told' }> {
   return { type: 'told', time, text, said }
@@ -437,8 +477,9 @@ export function taskEnded(id: string, state: 'done' | 'failed' | 'canceled', ext
 }
 
 /**
- * 检查一份消息列表里工具调用和结果是否成对：
- * 每条带工具调用的 assistant 消息后面紧跟一条 user 消息，里面正好有这些调用的结果；没有多出来的结果。
+ * Checks that tool calls and results in a list of messages come in pairs:
+ * each assistant message with tool calls is directly followed by a user message with exactly the results of those
+ * calls, and there are no extra results.
  */
 export function assertToolPairs(messages: readonly Message[]): void {
   for (let i = 0; i < messages.length; i++) {

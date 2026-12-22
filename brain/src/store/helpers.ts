@@ -1,7 +1,9 @@
-// 子思维（agent/helpers.ts）落盘的两样东西：
-//   - helpers-state.json：下一个编号、现在在想的那几个（编号、任务、什么时候开始、几步了）。大脑重启时在想的那些就没了，
-//     启动后凭它告诉对话线哪几个没想完。很小，每一步写一次。
-//   - helpers/h12.json：想完了（或者没想完就结束了）的一个的完整过程，给面板看、给对话线的 helper_status 翻。留最近 KEEP 个。
+// The two things helpers (agent/helpers.ts) keep on disk:
+//   - helpers-state.json: the next number, and those thinking now (number, task, when it started, how many steps).
+//     Those thinking are gone when the brain restarts, and from this file the talk line is told after the start which
+//     ones hadn't finished. It is small and written once per step.
+//   - helpers/h12.json: the whole course of one that finished (or ended before finishing), for the panel to show and
+//     the talk line's helper_status to look through. The most recent KEEP are kept.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -9,80 +11,80 @@ import type { HelperEnd } from '../agent/events.ts'
 import { ensureDir, readJson, writeJsonAtomic } from './files.ts'
 import { isRecord } from '../util.ts'
 
-/** 在想的一个（落盘的那几项）。 */
+/** One that is thinking (the fields kept on disk). */
 export interface HelperRunning {
   id: string
   task: string
   startedAt: number
   steps: number
-  /** 最近一步是什么时候（重启后说“它想了多久”用）。 */
+  /** When the most recent step was (used after a restart to say how long it had been thinking). */
   updatedAt?: number
 }
 
 export interface HelperState {
-  /** 下一个编号（h 后面的数）。跨重启接着数：日志里的 helper 字段不重号。 */
+  /** The next number (after the h). Counting goes on across restarts: the helper field in the log never repeats. */
   nextId: number
   running: HelperRunning[]
 }
 
-/** 一步里调的一个工具。 */
+/** A tool called in a step. */
 export interface HelperCall {
   name: string
-  /** 参数（JSON，长的截短并写明）。 */
+  /** Arguments (JSON; long ones are shortened with a note). */
   input: string
-  /** 结果（长的截短并写明原来多长）；还没回来没有这一项。 */
+  /** The result (long ones are shortened, stating the original length); absent until it returns. */
   result?: string
   isError?: boolean
   ms?: number
-  /** 结果带的图（store/pictures.ts 的编号）。 */
+  /** Images that came with the result (ids in store/pictures.ts). */
   pictures?: string[]
 }
 
-/** 一步：一次模型调用，和它要调的工具。 */
+/** One step: a model call and the tools it asked for. */
 export interface HelperStep {
   n: number
-  /** 开始想的时间。 */
+  /** When thinking started. */
   at: number
-  /** 模型想了多久；还在想没有这一项。 */
+  /** How long the model thought; absent while still thinking. */
   ms?: number
   inputTokens?: number
   outputTokens?: number
   cacheReadTokens?: number
-  /** 它这一步写的字。 */
+  /** The text it wrote in this step. */
   text?: string
   calls: HelperCall[]
-  /** 这一步模型调用出错了（原话）。 */
+  /** The model call of this step failed (original words). */
   error?: string
-  /** 到上限以后那一步：不能调工具，写交回的话。 */
+  /** The step after the limit: no tools, it writes its reply. */
   final?: true
 }
 
-/** 一个子思维的完整记录。 */
+/** The complete record of a helper. */
 export interface HelperRecord {
   id: string
-  /** 对话线写的任务（全文）。 */
+  /** The task the talk line wrote (in full). */
   task: string
   status: 'running' | HelperEnd
   startedAt: number
   endedAt?: number
-  /** 调了几次模型。 */
+  /** How many model calls it made. */
   steps: number
   maxSteps: number
-  /** 用的模型（给人看的名字）。 */
+  /** The model used (its name for people to read). */
   model?: string
-  /** 交回给对话线的那段话（全文）；没结束、或者什么都没写时没有。 */
+  /** The text handed back to the talk line (in full); absent while it hasn't ended, or when it wrote nothing. */
   final?: string
-  /** 程序写的一句：它为什么在这里结束。 */
+  /** A sentence from the program: why it ended here. */
   note?: string
-  /** 这些步一共多少 token。 */
+  /** How many tokens these steps took in total. */
   usage: { inputTokens: number; outputTokens: number }
   transcript: HelperStep[]
 }
 
-/** 列表里的一项：记录去掉过程。 */
+/** An entry in the list: the record without the course. */
 export type HelperSummary = Omit<HelperRecord, 'transcript'>
 
-/** 想完了的留最近这么多个。 */
+/** How many of the most recent finished ones are kept. */
 const KEEP = 60
 const FILE_RE = /^h(\d+)\.json$/
 
@@ -102,7 +104,7 @@ function summaryOf(r: HelperRecord): HelperSummary {
 export class HelperStore {
   private readonly stateFile: string
   private readonly dir: string
-  /** 想完了的那些的摘要，新的在前（启动时从目录里读一遍）。 */
+  /** Summaries of the finished ones, newest first (read from the directory once at startup). */
   private summaries: HelperSummary[] = []
 
   constructor(dataDir: string) {
@@ -114,7 +116,8 @@ export class HelperStore {
       if (r) this.summaries.push(summaryOf(r))
     }
     this.summaries.sort((a, b) => b.startedAt - a.startedAt)
-    // 编号至少要比留着的记录大：状态文件丢了也不覆盖它们
+    // The number has to be larger than any record that is kept: even if the state file is lost, they aren't
+    // overwritten
     const state = this.state()
     const highest = this.files().reduce((m, f) => Math.max(m, Number(FILE_RE.exec(f)?.[1] ?? 0)), 0)
     if (state.nextId <= highest) this.saveState({ ...state, nextId: highest + 1 })
@@ -128,7 +131,7 @@ export class HelperStore {
     writeJsonAtomic(this.stateFile, state)
   }
 
-  /** 存一个结束了的（同一个编号再存是覆盖）。 */
+  /** Saves one that has ended (saving the same number again overwrites it). */
   saveRecord(record: HelperRecord): void {
     writeJsonAtomic(path.join(this.dir, `${record.id}.json`), record)
     this.summaries = [summaryOf(record), ...this.summaries.filter((s) => s.id !== record.id)]
@@ -140,7 +143,7 @@ export class HelperStore {
     }
   }
 
-  /** 最近结束的（不带过程），新的在前。 */
+  /** Those that ended recently (without the course), newest first. */
   list(limit = 20): HelperSummary[] {
     return this.summaries.slice(0, Math.max(0, limit))
   }
@@ -149,7 +152,7 @@ export class HelperStore {
     return /^h\d+$/.test(id) ? this.read(`${id}.json`) : undefined
   }
 
-  /** 记录文件，按编号从小到大。 */
+  /** Record files, by number in ascending order. */
   private files(): string[] {
     try {
       return fs

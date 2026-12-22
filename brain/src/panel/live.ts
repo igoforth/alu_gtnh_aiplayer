@@ -1,15 +1,20 @@
-// “现在”页要的东西：游戏里的它此刻的样子，整理成面板可以直接画的形状。
-//   - 身上的东西：每一格是什么、叫什么（本地物品表的中文名，查不到用身体给的英文名）、图标怎么画；
-//   - 开着的界面（箱子、机器）的格子；
-//   - 附近的玩家（同一个维度的按远近排）；
-//   - 脚下一片地的俯视图（world.scan 的地表，按方块颜色表上色）。
-// 这里只读不改：问身体的都是只读的请求，问不到的那一部分就是没有，别的照给。
+// What the "Now" page needs: how things are with it in the game at this moment, in a shape the panel can draw
+// directly.
+//   - what it carries: what is in each slot, what it is called (the name in the local item table, or the English name
+//     given by the body when not found), and how to draw its icon;
+//   - the slots of the open screen (chest, machine);
+//   - nearby players (those in the same dimension by distance);
+//   - a top view of the ground around it (the surface from world.scan, colored by the block color table).
+// This only reads and changes nothing: everything asked of the body is read-only, and a part that can't be obtained
+// is simply absent while the others are given as usual.
 //
-// 一样东西的图标怎么画（ItemLook），按这个顺序找：
-//   1. 物品图标图集（packdata 的 icons/）里有它：{ icon: 第几个 }
-//   2. 它是方块，方块贴图图集（textures/）里有它的贴图：{ tex: 第几格 }（面板把那一格贴图放大当图标）
-//   3. 它是颜色表里的方块：{ color: 颜色, known: true }
-//   4. 都不是：{ color: 由 id 算出来的固定颜色, known: false }（面板画成色块加名字的头一个字）
+// How to draw an item's icon (ItemLook), tried in this order:
+//   1. the item icon atlas (icons/ in the packdata) has it: { icon: index }
+//   2. it is a block, and the block texture atlas (textures/) has its texture: { tex: cell } (the panel enlarges that
+//      cell as the icon)
+//   3. it is a block in the color table: { color: color, known: true }
+//   4. none of these: { color: a fixed color computed from the id, known: false } (the panel draws a color swatch
+//      with the first letter of the name)
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -34,11 +39,11 @@ export interface ItemView {
   id: string
   meta: number
   count: number
-  /** 给人看的名字：中文名，查不到是身体给的英文名，再没有就是 id。 */
+  /** The name for people to read: the local one, the English name given by the body when not found, or else the id. */
   name: string
-  /** 身体给的英文名；和 name 一样、或者没有时不带。 */
+  /** The English name given by the body; absent when it is the same as name or there is none. */
   en?: string
-  /** 剩余耐久的比例（0–1），只有工具有。 */
+  /** Fraction of durability left (0–1), tools only. */
   durability?: number
   look: ItemLook
 }
@@ -46,38 +51,44 @@ export interface ItemView {
 export interface SlotView {
   slot: number
   item?: ItemView
-  /** 开着的界面里：这一格是它自己背包的。 */
+  /** On the open screen: this slot belongs to its own inventory. */
   own?: boolean
-  /** 放不进东西的格子（机器出产物的地方）。 */
+  /** A slot nothing can be put into (where the machine gives its products). */
   takesNothing?: boolean
-  /** 只显示、里面没有真东西的格子（编程电路的设置）。 */
+  /** A slot that only displays something and holds no real item (the programmed circuit setting). */
   ghost?: boolean
 }
 
 /**
- * 开着的界面上格子以外的一样东西（docs/PROTOCOL.md 的“界面上的控件”）：开关、选项、数字、能再打开的面板（页签）、流体格、按钮。
- * 名字是界面自己起的（fluidAutoOutput、cover_panel_west……），面板只照着显示，不操作。
+ * Something other than a slot on the open screen ("Controls on a screen" in docs/PROTOCOL.md): a switch, choice,
+ * number, a panel (tab) that can be opened, a fluid slot, a button.
+ * The names are the screen's own (fluidAutoOutput, cover_panel_west, …); the panel only displays them and doesn't
+ * operate them.
  */
 export interface ControlView {
-  /** 它在哪块面板上（界面自己起的名字）。 */
+  /** Which panel it is on (the screen's own name). */
   panel?: string
   key: string
-  /** key 里冒号前面的那一段：给人看的名字。 */
+  /** The part of key before the colon: the name for people to read. */
   name: string
   /** switch | choice | number | text | panel | fluid | button | value | other */
   kind: string
   value?: string | number | boolean
-  /** 只显示、不收玩家的改动。 */
+  /** Display only, doesn't accept changes from the player. */
   readOnly?: boolean
-  /** kind 是 panel：这块面板现在开着没有。 */
+  /** When kind is panel: whether this panel is open now. */
   open?: boolean
-  /** kind 是 choice：能选哪几样。 */
+  /** When kind is choice: the options available. */
   options?: string[]
-  /** kind 是 fluid：格里是什么流体（name 是中文名，查不到是身体给的；look 是它的图标，图集里没有就不带）、多少 mB、能装多少；空的没有 id。 */
+  /**
+   * When kind is fluid: which fluid is in the slot (name is the local name, or the one given by the body when not
+   * found; look is its icon, absent when the atlas doesn't have it), how many mB, and how much it holds; an empty one
+   * has no id.
+   */
   fluid?: { id?: string; name?: string; look?: ItemLook; amount: number; capacity?: number; fills?: boolean; drains?: boolean }
 }
 
-/** 一个界面最多给面板这么多个控件（再多的不列，带上一共多少个）。 */
+/** At most this many controls of one screen are given to the panel (more aren't listed, but the total is included). */
 const CONTROLS_MAX = 80
 
 export interface LiveDeps {
@@ -86,18 +97,21 @@ export interface LiveDeps {
   bridgeStatus(): BridgeStatus
   design: DesignWorkspace
   textures?: TextureAtlas
-  /** 物品图标图集。false：没有，也不用去找；不给：自己到配置的 packdata 目录里找一次。 */
+  /**
+   * The item icon atlas. false: there is none, and don't look for it; absent: look once in the configured packdata
+   * directory.
+   */
   icons?: ItemIcons | false
   now(): number
 }
 
 const BRAIN_ROOT = path.resolve(import.meta.dirname, '..', '..')
-/** 俯视图最多看多远（world.scan 一次最多 64×64 列）。 */
+/** How far the top view reaches at most (world.scan covers at most 64×64 columns at a time). */
 export const MINIMAP_MAX_RADIUS = 31
 const MINIMAP_DEFAULT_RADIUS = 24
 const MINIMAP_CACHE_MS = 2500
 const LIVE_CACHE_MS = 700
-/** 隔这么久看一眼物品图标的说明文件有没有被换过。 */
+/** How often to check whether the description file of the item icons has been replaced. */
 const ICONS_RECHECK_MS = 5000
 const NAMES_PER_REQUEST = 200
 
@@ -110,7 +124,7 @@ function finite(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v)
 }
 
-/** 身体给的一个控件 → 面板显示的。认不出来（没有 key）的不要。 */
+/** A control given by the body → what the panel displays. Those that can't be recognized (no key) are dropped. */
 function controlView(raw: unknown, icons: ItemIcons | undefined): ControlView | undefined {
   if (raw === null || typeof raw !== 'object') return undefined
   const r = raw as Record<string, unknown>
@@ -155,8 +169,10 @@ export class PanelLive {
   }
 
   /**
-   * 物品图标图集：头一次用到时读一次，记住结论。之后只隔一阵看一眼说明文件有没有被换过（大脑运行期间重新导出了资料）：
-   * 换过就当没有图标，直到大脑重启——那时内存里的行号对不上磁盘上的图了。
+   * The item icon atlas: read once on first use, and the outcome is remembered. After that the description file is
+   * only checked every so often for having been replaced (the data was exported again while the brain was running):
+   * if so there are no icons until the brain restarts, since the line numbers in memory no longer match the images on
+   * disk.
    */
   private itemIcons(): ItemIcons | undefined {
     const log = (message: string): void => console.log(`${new Date().toISOString()} [packdata] ${message}`)
@@ -180,12 +196,13 @@ export class PanelLive {
     return this.looks.looks
   }
 
-  /** 面板画图标要的两张图集在哪、怎么切。哪张没有就是 null。 */
+  /** Where the two atlases for drawing icons on the panel are, and how to cut them. One that is missing is null. */
   looksInfo(): { icons: unknown; textures: unknown } {
     const icons = this.itemIcons()
     const textures = this.deps.textures
     return {
-      // 第 n 个图标在第 floor(n / (columns*rows)) 张图里，张内第 n % (columns*rows) 格；面板用到哪张才取哪张
+      // Icon n is in image floor(n / (columns*rows)), at cell n % (columns*rows) in it; the panel fetches only the
+      // images it needs
       icons: icons
         ? {
             cell: icons.cell,
@@ -198,7 +215,7 @@ export class PanelLive {
     }
   }
 
-  /** 物品图标图集的第 n 张图，原样给。没有这张时返回 undefined。 */
+  /** Image n of the item icon atlas, unchanged. Returns undefined when there is no such image. */
   iconSheet(n: number): Buffer | undefined {
     const icons = this.itemIcons()
     if (!icons) return undefined
@@ -212,11 +229,11 @@ export class PanelLive {
     }
   }
 
-  /** 一样东西的图标怎么画。 */
+  /** How to draw an item's icon. */
   lookOf(id: string, meta: number): ItemLook {
     const icon = this.itemIcons()?.indexOf(id, meta)
     if (icon !== undefined) return { icon }
-    // 物品的 meta 可以很大（GregTech 的元物品）；只有 0–15 的才可能是放下去的方块
+    // An item's meta can be large (GregTech's meta items); only 0–15 can be a block that is placed
     if (meta >= 0 && meta <= 15) {
       const look = this.blockLooks().of({ id, meta })
       if (look.source !== 'hash' && !look.marker) {
@@ -233,8 +250,9 @@ export class PanelLive {
   }
 
   /**
-   * 一批物品的中文名（对话页把工具参数里的物品 id 写成名字用）。q 是逗号隔开的 "id/meta"（meta 不写当 0），一次最多 200 个。
-   * 只回查得到名字的那些。
+   * The names of a batch of items (used by the conversation page to show item ids in tool arguments as names). q is
+   * "id/meta" separated by commas (meta is 0 when left out), at most 200 at a time.
+   * Only those whose name can be found are returned.
    */
   itemNames(q: string): { names: Record<string, string> } {
     const names: Record<string, string> = {}
@@ -249,7 +267,7 @@ export class PanelLive {
     return { names }
   }
 
-  /** 身体给的一样东西 → 面板画的一样东西。认不出来（没有 id）时返回 undefined。 */
+  /** An item given by the body → an item the panel draws. Returns undefined when it can't be recognized (no id). */
   itemView(raw: Item | InventoryItem | null | undefined): ItemView | undefined {
     if (!raw || typeof raw.id !== 'string' || raw.id.length === 0) return undefined
     const meta = finite(raw.meta) ? raw.meta : 0
@@ -263,8 +281,9 @@ export class PanelLive {
   }
 
   /**
-   * “现在”页的数据。没连上游戏、它不在线时也回一个完整的对象（online: false 加原因），面板照着画“看不到”的样子。
-   * 同一秒里问几次只问身体一次。
+   * The data of the "Now" page. When the game isn't connected or it is offline, a complete object is returned too
+   * (online: false plus the reason), and the panel draws its "can't see" state from it.
+   * Several requests within the same second ask the body only once.
    */
   async live(t: Translate): Promise<unknown> {
     const now = this.deps.now()
@@ -287,7 +306,7 @@ export class PanelLive {
     const server: ServerInfo | undefined = si.status === 'fulfilled' ? si.value : undefined
     if (!status.online) return { ...base, connected: true, online: false, settings: status.settings ?? {}, players: this.players(server, name, undefined) }
 
-    // 开着的界面：有任务在跑时身体不让看（busy），那就当没有
+    // The open screen: while a task is running the body won't let it be looked at (busy), which is treated as none
     let screen: ScreenState | undefined
     try {
       screen = await this.deps.bridge.screenLook(name)
@@ -319,9 +338,10 @@ export class PanelLive {
       freeSlots: finite(status.freeSlots) ? status.freeSlots : null,
       settings: status.settings ?? {},
       inventory,
-      // 协议里盔甲的顺序是 1.7.10 的 armorInventory：0 靴子、1 护腿、2 胸甲、3 头盔
+      // The order of armor in the protocol is 1.7.10's armorInventory: 0 boots, 1 leggings, 2 chestplate, 3 helmet
       armor: [0, 1, 2, 3].map((n) => this.itemView(status.armor?.[n]) ?? null),
-      // 穿在盔甲格以外的东西（探险背包 mod 的背上那一格）：在哪一格、是什么，罐里多少写在提示里
+      // Things worn outside the armor slots (the back slot of the adventure backpack mod): which slot, what it is,
+      // and how much is in its tanks, written in the hint
       worn: (status.worn ?? []).flatMap((w) => {
         const item = this.itemView(w)
         return item ? [{ slot: w.slot, item, tanks: w.tanks ?? [] }] : []
@@ -357,7 +377,10 @@ export class PanelLive {
     }
   }
 
-  /** 别的玩家：和它同一个维度的按远近排在前面，带距离和方位；别的维度的排后面。 */
+  /**
+   * Other players: those in the same dimension come first by distance, with distance and direction; those in other
+   * dimensions after them.
+   */
   private players(server: ServerInfo | undefined, self: string, status: BotStatus | undefined): unknown[] {
     const out: { name: string; isBot: boolean; dim: number | null; dist: number | null; dx?: number; dy?: number; dz?: number }[] = []
     for (const p of server?.players ?? []) {
@@ -376,8 +399,10 @@ export class PanelLive {
   }
 
   /**
-   * 脚下一片地的俯视图：以它为中心、半径 radius 格的地表。每一列给“是什么方块”（调色板下标）和高度，
-   * 调色板里每种方块带名字和顶面的颜色；面板自己上色、画明暗。它不在线、没连上、区块没加载时 available 是 false。
+   * A top view of the ground around it: the surface within radius blocks of it. Each column gives which block it is
+   * (a palette index) and the height, and each kind of block in the palette has its name and the color of its top;
+   * the panel does the coloring and shading itself. available is false when it is offline, not connected, or the
+   * chunk isn't loaded.
    */
   async minimap(radiusText: string | null, t: Translate): Promise<unknown> {
     const wanted = Number(radiusText ?? MINIMAP_DEFAULT_RADIUS)

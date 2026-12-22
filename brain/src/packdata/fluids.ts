@@ -1,26 +1,30 @@
-// 流体表：流体的注册名（molten.steel，身体报罐子里有什么、配方册的 fin / fout 用的都是它）↔ 游戏里的中文名、英文名。
+// Fluid table: a fluid's registry name (molten.steel, used by the body for what is in a tank and by fin / fout in the
+// recipe book) ↔ its display name in the pack's language and its English name.
 //
-// 没有单独导出的流体表，这里是从两份现成的资料里拼出来的：
-//   - 配方册里每种出现过的流体带着它的中文名（fin / fout 的 name）；
-//   - 物品表里 NEI 给每种流体造了一个“流体展示”物品（NotEnoughItems:neiFluidDisplay，meta 是运行时的流体编号），
-//     有中文名和英文名。它不是能拿在手里的东西，只是配方画面上代表流体的那张图。
-// 两边靠中文名对上（真实的整合包里 1419 种流体对上了 1413 种）。同一个名字可以对着好几种流体
-// （“熔融钢”有 GregTech 的 molten.steel 和匠魂的 steel.molten），那时候都列出来，由问的人挑。
+// No fluid table is exported separately; it is put together here from two existing sources:
+//   - every fluid that appears in the recipe book carries its display name in the pack's language (name in fin /
+//     fout);
+//   - for every fluid, NEI creates a "fluid display" item in the item table (NotEnoughItems:neiFluidDisplay, with the
+//     fluid's runtime number as meta), which has the name in the pack's language and the English one. It isn't
+//     something that can be held, just the picture standing for the fluid on recipe screens.
+// The two are matched by the display name (in the real Chinese modpack, 1413 of 1419 fluids match). One name can
+// belong to several fluids ("熔融钢", molten steel, is both GregTech's molten.steel and Tinkers' steel.molten); all of
+// them are listed then, and whoever asks chooses.
 
 import type { ItemTable } from './items.ts'
 
-/** NEI 的“流体展示”物品：配方画面上代表一种流体的那张图。 */
+/** NEI's "fluid display" item: the picture that stands for a fluid on recipe screens. */
 export const FLUID_DISPLAY_ID = 'NotEnoughItems:neiFluidDisplay'
 
 export interface FluidInfo {
-  /** 注册名。 */
+  /** Registry name. */
   fluid: string
-  /** 中文名（配方册里的）。 */
+  /** Display name in the pack's language (from the recipe book). */
   name: string
   en?: string
 }
 
-/** 两个短字符串的编辑距离，超过 max 就不再算下去（返回 max + 1）。 */
+/** Edit distance between two short strings; stops counting beyond max (returns max + 1). */
 export function editDistance(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return max + 1
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i)
@@ -41,11 +45,14 @@ export function editDistance(a: string, b: string, max: number): number {
 export class FluidTable {
   private readonly byKey = new Map<string, FluidInfo>()
   private readonly byName = new Map<string, FluidInfo[]>()
-  /** 流体展示物品的 meta → 它的中文名；中文名 → 这些物品的 meta。 */
+  /** Meta of a fluid display item → its display name; display name → the metas of those items. */
   private readonly displayName = new Map<number, string>()
   private readonly displayMetas = new Map<string, number[]>()
 
-  /** fluids：配方册里出现过的流体（注册名、中文名）。items：物品表（拿流体展示物品的英文名用），可以没有。 */
+  /**
+   * fluids: fluids that appear in the recipe book (registry name, display name). items: the item table (for the
+   * English names of the fluid display items); optional.
+   */
   constructor(fluids: Iterable<readonly [string, string]>, items?: ItemTable) {
     const english = new Map<string, string>()
     for (const item of items?.all() ?? []) {
@@ -76,8 +83,10 @@ export class FluidTable {
   }
 
   /**
-   * 按名字找流体。query 按空白分成几个词，每个词都要出现在注册名、中文名或英文名里（不分大小写）。
-   * exact：整个 query 正好是注册名、中文名或英文名的；partial：其余对得上的，名字短的在前。
+   * Finds fluids by name. query is split into words at whitespace, and every word has to appear in the registry name,
+   * the display name or the English name (ignoring case).
+   * exact: those whose registry, display or English name is exactly the whole query; partial: the other matches,
+   * shorter names first.
    */
   search(query: string): { exact: FluidInfo[]; partial: FluidInfo[] } {
     const whole = query.trim().toLowerCase()
@@ -96,7 +105,7 @@ export class FluidTable {
     return { exact, partial }
   }
 
-  /** 名字和 query 只差一两个字的流体（记错一个字时用），最像的在前。 */
+  /** Fluids whose name differs from query by only a character or two (for a misremembered character), closest first. */
   closest(query: string, limit = 5): FluidInfo[] {
     const text = query.trim().toLowerCase()
     if (text.length < 2) return []
@@ -112,14 +121,20 @@ export class FluidTable {
       .map((f) => f.info)
   }
 
-  /** 这件物品是不是 NEI 的流体展示物品；是的话它代表哪种流体（同名的可能不止一种；一种都对不上是空的）。 */
+  /**
+   * Whether this item is an NEI fluid display item, and if so which fluid it stands for (several when they share a
+   * name; empty when none matches).
+   */
   ofDisplayItem(id: string, meta: number): FluidInfo[] | undefined {
     if (id !== FLUID_DISPLAY_ID) return undefined
     const name = this.displayName.get(meta)
     return name === undefined ? [] : (this.byName.get(name.toLowerCase()) ?? [])
   }
 
-  /** 代表这种流体的流体展示物品（不是 GregTech 的配方页把流体画成物品，查配方时要把它们也算上）。 */
+  /**
+   * The fluid display items that stand for this fluid (non-GregTech recipe pages draw fluids as items, so recipe
+   * lookups have to include them).
+   */
   displayItems(fluid: string): { id: string; meta: number }[] {
     const info = this.byKey.get(fluid)
     if (!info) return []

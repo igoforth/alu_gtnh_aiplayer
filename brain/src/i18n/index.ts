@@ -120,8 +120,8 @@ export class TextError extends Error {
   }
 }
 
-// The language a setting falls back to when it is missing: English, or AIPLAYER_LANGUAGE when set. Tests use
-// Chinese, because the suites were written against the Chinese text and keep checking it word for word.
+// The language a setting falls back to when it is missing: English, or AIPLAYER_LANGUAGE when set. Tests set
+// it: English in general, Chinese in those whose subject is the Chinese text.
 let fallbackLanguage: Language = isLanguage(process.env.AIPLAYER_LANGUAGE) ? process.env.AIPLAYER_LANGUAGE : 'eng'
 export function setFallbackLanguage(lang: Language): void {
   fallbackLanguage = lang

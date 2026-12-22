@@ -1,24 +1,25 @@
-// 唤醒策略：一个事件要不要触发一轮决策。纯函数，不碰任何外部状态。
-// 不触发的事件由调用方放进“最近发生的事”，下一轮一并给模型看。
+// Wake policy: whether an event should trigger a turn. A pure function that touches no outside state.
+// Events that don't trigger one are put into "what happened recently" by the caller and shown to the model with the
+// next turn.
 
 import type { AgentEvent } from './events.ts'
 
 export interface WakePolicy {
   botName: string
   aliases: string[]
-  /** 主人名单。非空时只有名单里的玩家能指挥，其他人的话只作为背景。 */
+  /** Owner list. When not empty, only players on it can give orders, and what others say is background only. */
   owners: string[]
-  /** mention：提到名字或刚对话过才触发；all：所有聊天都触发。 */
+  /** mention: triggers only when its name is mentioned or they just talked; all: every chat message triggers. */
   mode: 'mention' | 'all'
-  /** 玩家和 bot 对话后，这么久之内的话不用再叫名字。 */
+  /** After a player talks with the bot, how long their messages don't need its name. */
   conversationWindowMs: number
-  /** 聊天和私聊超过这么久（断线后补发的旧消息）就只当背景。 */
+  /** Chat and whispers older than this (old messages replayed after a disconnect) are background only. */
   staleChatMs: number
-  /** 受伤后血量不高于这个值才触发。 */
+  /** Being hurt triggers only when health afterwards is at most this value. */
   hurtWakeHealth: number
-  /** 两次因受伤触发之间的最短间隔。 */
+  /** Minimum interval between two triggers by being hurt. */
   hurtCooldownMs: number
-  /** 没有人介入的情况下，任务连续失败超过这么多次就不再自动触发。 */
+  /** When nobody steps in, tasks failing more than this many times in a row no longer trigger by themselves. */
   maxFailureStreak: number
 }
 
@@ -31,21 +32,23 @@ export const DEFAULT_WAKE_TUNING = {
 
 export interface WakeState {
   now: number
-  /** 玩家名（小写）→ 上次和 bot 对话的时间。 */
+  /** Player name (lower case) → when they last talked with the bot. */
   lastExchange: ReadonlyMap<string, number>
-  /** 上次因受伤触发的时间；没有则为 0。 */
+  /** When being hurt last triggered a turn; 0 if never. */
   lastHurtWake: number
-  /** 这个事件是不是 bot 自己（或面板）取消任务造成的。只对“任务被取消”有意义。 */
+  /**
+   * Whether the bot (or the panel) caused this event itself by canceling a task. Only meaningful for "task canceled".
+   */
   canceledBySelf: boolean
-  /** 到这个事件为止，任务连续失败了几次（含本次）。 */
+  /** How many times in a row tasks have failed up to this event (this one included). */
   failureStreak: number
-  /** bot 是否在线；不知道时为 undefined。 */
+  /** Whether the bot is online; undefined when unknown. */
   botOnline: boolean | undefined
 }
 
 export interface WakeDecision {
   wake: boolean
-  /** 给日志和测试看的原因。 */
+  /** The reason, for logs and tests. */
   reason:
     | 'mention'
     | 'conversation'
@@ -77,7 +80,7 @@ export interface WakeDecision {
 const yes = (reason: WakeDecision['reason']): WakeDecision => ({ wake: true, reason })
 const no = (reason: WakeDecision['reason']): WakeDecision => ({ wake: false, reason })
 
-/** 主人名单为空时人人都算；否则按名字（不分大小写）匹配。 */
+/** With an empty owner list everyone counts; otherwise the name has to match (ignoring case). */
 export function isOwner(player: string, owners: readonly string[]): boolean {
   if (owners.length === 0) return true
   const p = player.toLowerCase()
@@ -89,8 +92,8 @@ function escapeRegExp(text: string): string {
 }
 
 /**
- * 这句话有没有提到 bot。英文数字的名字要求是完整的词（"Alu" 不匹配 "value"），
- * 中文等其他名字按子串匹配。都不分大小写。
+ * Whether this message mentions the bot. Names made of Latin letters and digits have to appear as a whole word ("Alu"
+ * doesn't match "value"); other names, such as Chinese ones, match as substrings. Case is ignored in both.
  */
 export function mentions(message: string, names: readonly string[]): boolean {
   for (const raw of names) {
@@ -119,7 +122,8 @@ export function decideWake(ev: AgentEvent, policy: WakePolicy, state: WakeState)
       return no('not_addressed')
     }
     case 'whisper': {
-      // 另一个 bot（或者它自己）发来的悄悄话不叫醒它：两个 bot 互相私聊会一来一回停不下来
+      // A whisper from another bot (or from itself) doesn't wake it: two bots whispering to each other would go back
+      // and forth without end
       if (ev.isBot === true || ev.from.toLowerCase() === policy.botName.toLowerCase()) return no('other_bot')
       if (!isOwner(ev.from, policy.owners)) return no('not_owner')
       if (state.botOnline === false) return no('bot_offline')
@@ -146,31 +150,37 @@ export function decideWake(ev: AgentEvent, policy: WakePolicy, state: WakeState)
     }
     case 'notice':
       return ev.wake ? yes('notice') : no('background')
-    // 两条线之间的往来：交来的事、汇报和提问都要处理；“被叫停了”只是让它知道，不为它另想一轮
+    // Exchanges between the two lines: jobs, reports and questions all have to be handled; "you were stopped" is only
+    // for its information and gets no turn of its own
     case 'told':
       return yes('told')
-    // 干活线还在等自己的任务或例程时留下的话、中途的普通汇报只作背景：它们不等谁回话（任务结束时它自己会接着做），
-    // 不用对话线为这句话想一轮。叫醒对话线的是提问、它停下来留的话、出了状况
+    // Words the work line leaves while still waiting for its own task or routine, and ordinary reports midway, are
+    // background only: they wait for no reply (it carries on by itself when the task ends), so the talk line needn't
+    // spend a turn on them. What wakes the talk line is a question, the words it leaves when it stops, and trouble
     case 'worker':
       return ev.kind === 'progress' || ev.kind === 'report' ? no('background') : yes('worker')
     case 'halted':
       return no('background')
-    // 工作清单上还有没做的：程序叫醒干活线（只在它停下来时才发）
+    // The to-do list still has open items: the program wakes the work line (sent only when it has stopped)
     case 'todo':
       return yes('todo')
     // From another bot of the squad: what needs an answer or a decision wakes the line it is for (store/squad.ts decides)
     case 'squad':
       return ev.wake ? yes('squad') : no('background')
-    // 对话线派出去的子思维结束了：它交回的话要对话线来定说不说、记不记
+    // A helper the talk line sent off has finished: the talk line has to decide whether to say or record what it
+    // handed back
     case 'helper':
       return yes('helper')
-    // 有人进服：真人进服叫醒对话线一次（打不打招呼由它定）。叫不叫由 agent/lines.ts 定好写在 wake 上：
-    // 别的 bot 不叫，同一个人 10 分钟内再进服不叫，身体自动下线时等它上线了才交过来。断线期间补发的旧事件也不叫
+    // Someone joined: a real person wakes the talk line once (whether to say hello is up to it). agent/lines.ts has
+    // already decided whether to wake and written it in wake: not for another bot, not when the same person rejoins
+    // within 10 minutes, and when the body is offline automatically the event is handed over only once it is online.
+    // Old events replayed after a disconnect don't wake it either
     case 'player_join':
       if (ev.isBot === true || ev.wake !== true) return no('background')
       if (state.now - ev.time > policy.staleChatMs) return no('stale')
       return yes('player_join')
-    // 放下就走的那一批做完、电路改回去了（或者没改回去）：她知道就行，没有要她做的
+    // The batch that was dropped off and left is done and the circuit was changed back (or wasn't): she only needs to
+    // know, there is nothing for her to do
     case 'machine_circuit':
     case 'task_started':
     case 'bot_message':

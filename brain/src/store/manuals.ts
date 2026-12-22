@@ -1,8 +1,11 @@
 // i18n-domain: agent
-// 手册：某一类活具体怎么做。模型要干那类事时才去读（read_manual），不是每一轮都塞进提示词。
-// 两处来源：随代码发布的默认手册（brain/manuals/*.md），和数据目录里主人自己写的（<数据目录>/manuals/*.md）。
-// 同名时主人的那本盖住默认的；删掉主人的那本就恢复默认。
-// 文件格式：第一行是一句“什么时候看这本”，会出现在提示词的手册目录里；后面是正文（Markdown）。
+// Manuals: how to do a certain kind of work. The model reads one (read_manual) only when it is about to do that kind
+// of thing; they aren't put into the prompt every turn.
+// There are two sources: default manuals shipped with the code (brain/manuals/*.md), and those the owner wrote in the
+// data directory (<data directory>/manuals/*.md).
+// With the same name, the owner's overrides the default; deleting the owner's restores the default.
+// File format: the first line is a sentence saying when to read it, which appears in the prompt's table of contents;
+// the body (Markdown) follows.
 // A default manual can have a translation beside it (<name>.en.md), read in its place when the bot speaks that
 // language; the name stays the same. The owner's manuals are read as written, whatever the bot's language.
 
@@ -16,13 +19,22 @@ import { ensureDir, writeFileAtomic } from './files.ts'
 
 export const MANUAL_NAME_MAX_CHARS = 40
 export const MANUAL_SUMMARY_MAX_CHARS = 150
-/** 一本手册是整本给模型看的（不受“单个工具结果上限”截断），所以正文自己要有上限。 */
+/**
+ * A manual is given to the model whole (the "size limit for a single tool result" doesn't cut it), so the body needs
+ * a limit of its own.
+ */
 export const MANUAL_BODY_MAX_CHARS = 12_000
 export const USER_MANUALS_MAX = 50
-/** 它自己写的手册（把主人教的做法记成一篇）：最多这么多本，每本正文最长这么多字符。 */
+/**
+ * Manuals it wrote itself (writing down a method the owner taught it): at most this many, each body at most this many
+ * characters.
+ */
 export const SELF_MANUALS_MAX = 20
 export const SELF_MANUAL_BODY_MAX_CHARS = 4000
-/** 记着哪几本是它自己写的（和主人写的放在同一个目录里，面板上主人一样能看、能改、能删）。 */
+/**
+ * Records which ones it wrote itself (they are in the same directory as the owner's, and the owner can view, change
+ * and delete them on the panel just the same).
+ */
 const SELF_INDEX = '.self.json'
 
 const SUFFIX = '.md'
@@ -31,14 +43,14 @@ const TRANSLATION_SUFFIX: Partial<Record<Language, string>> = { eng: '.en.md' }
 
 export interface Manual {
   name: string
-  /** 一句话：什么时候看这本。 */
+  /** One sentence: when to read this one. */
   summary: string
   body: string
-  /** default：随代码发布的；user：主人在面板上写的，或者改过的默认手册。 */
+  /** default: shipped with the code; user: written by the owner on the panel, or a default manual they changed. */
   source: 'default' | 'user'
-  /** 主人的这本盖住了一本同名的默认手册。 */
+  /** This one of the owner's overrides a default manual of the same name. */
   overridesDefault: boolean
-  /** 这本是它（模型）自己写的：主人教过的做法，它记成了一篇。 */
+  /** It (the model) wrote this one itself: a method the owner taught it, written down. */
   self?: boolean
 }
 
@@ -58,8 +70,9 @@ export class ManualError extends Error {
 }
 
 /**
- * 手册名就是文件名（不带后缀）：字母、数字、汉字、下划线和连字符，以字母、数字或汉字开头。
- * 没有点、斜杠和空白，所以拼成路径后出不了手册目录。
+ * A manual's name is its file name (without the extension): letters, digits, Chinese characters, underscores and
+ * hyphens, starting with a letter, digit or Chinese character.
+ * Without dots, slashes and whitespace, a path built from it can't leave the manuals directory.
  */
 export function isValidManualName(name: string): boolean {
   return name.length <= MANUAL_NAME_MAX_CHARS && /^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(name)
@@ -72,7 +85,9 @@ function parse(text: string): { summary: string; body: string } {
   return { summary, body: lines.join('\n').trim() }
 }
 
-/** 内容的指纹：手册被改过以后，模型手里那份旧的就不算“看过”了。 */
+/**
+ * Fingerprint of the content: once a manual has been changed, the old copy the model has no longer counts as "read".
+ */
 export function manualVersion(m: Pick<Manual, 'summary' | 'body'>): string {
   return crypto.createHash('sha256').update(`${m.summary}\n${m.body}`).digest('hex').slice(0, 8)
 }
@@ -81,13 +96,16 @@ function endMarker(name: string, version: string): string {
   return `[end of manual "${name}", version ${version}]`
 }
 
-/** read_manual 给模型看的整本手册。结尾的那一行用来认出“这段工具结果是某本手册完整的原文”。 */
+/**
+ * The whole manual as read_manual gives it to the model. The last line is used to recognize that "this tool result is
+ * the complete original text of a manual".
+ */
 export function manualText(m: Manual): string {
   const by = m.self ? ' (written by you, from what your owner taught you)' : m.source === 'user' ? ' (written by your owner)' : ''
   return `Manual "${m.name}"${by}: ${m.summary}\n\n${m.body}\n\n${endMarker(m.name, manualVersion(m))}`
 }
 
-/** 一段工具结果如果是一本手册完整的原文（没被截断），返回是哪一本、哪个版本。 */
+/** If a tool result is the complete original text of a manual (not cut), returns which one and which version. */
 export function manualInText(content: string): { name: string; version: string } | undefined {
   const m = /\[end of manual "([^"\n]+)", version ([0-9a-f]{8})\]\s*$/.exec(content)
   return m ? { name: m[1]!, version: m[2]! } : undefined
@@ -98,7 +116,7 @@ function readFile(file: string): { summary: string; body: string } | undefined {
     const text = parse(fs.readFileSync(file, 'utf8'))
     return text.summary.length > 0 ? text : undefined
   } catch {
-    return undefined /* 读不了的文件当它不存在 */
+    return undefined /* a file that can't be read counts as absent */
   }
 }
 
@@ -112,7 +130,7 @@ function readDir(dir: string, source: Manual['source'], translation?: string): M
   try {
     names = fs.readdirSync(dir)
   } catch {
-    return [] // 目录还不存在：没有手册
+    return [] // the directory doesn't exist yet: no manuals
   }
   const present = new Set(names)
   const out: Manual[] = []
@@ -136,12 +154,18 @@ export class ManualStore {
     this.userDir = userDir
   }
 
-  /** 随代码发布的默认手册。In the bot's language when they are translated into it, otherwise the Chinese originals. */
+  /**
+   * Default manuals shipped with the code. In the bot's language when they are translated into it, otherwise the
+   * Chinese originals.
+   */
   defaults(): Manual[] {
     return readDir(this.defaultDir, 'default', TRANSLATION_SUFFIX[currentBotLanguage()])
   }
 
-  /** 模型能看到的全部手册：默认的在前（被主人改过的换成主人的那本），主人自己新写的在后。 */
+  /**
+   * All manuals the model can see: the defaults first (with the owner's version in place of any they changed), those
+   * the owner wrote themselves after.
+   */
   list(): Manual[] {
     const own = this.selfNames()
     const user = new Map(readDir(this.userDir, 'user').map((m) => [m.name, own.has(m.name) ? { ...m, self: true } : m]))
@@ -155,14 +179,17 @@ export class ManualStore {
     return out
   }
 
-  /** 按名字找一本；名字的大小写、多写的 .md 后缀都不计较。 */
+  /** Finds one by name, disregarding case and an extra .md at the end. */
   get(name: string): Manual | undefined {
     const wanted = name.trim().replace(/\.md$/i, '')
     const all = this.list()
     return all.find((m) => m.name === wanted) ?? all.find((m) => m.name.toLowerCase() === wanted.toLowerCase())
   }
 
-  /** 新建或改写主人的手册。名字和默认手册一样时就是盖住那本默认的。不合规时抛 ManualError。 */
+  /**
+   * Creates or rewrites one of the owner's manuals. With the same name as a default manual it overrides that default.
+   * Throws a ManualError when it is invalid.
+   */
   save(input: { name: string; summary: string; body: string }): Manual {
     const name = input.name.trim()
     if (!isValidManualName(name)) {
@@ -177,7 +204,7 @@ export class ManualStore {
       throw new ManualError(N_('The text of the manual is {{length}} characters; it can be at most {{max}}. If it is too long, split it into several manuals'), { length: body.length, max: MANUAL_BODY_MAX_CHARS })
     }
     const existing = this.list()
-    // 名字不分大小写：免得出现 Base 和 base 两本，模型和人都分不清
+    // Names ignore case: this avoids having both Base and base, which neither the model nor people could tell apart
     const clash = existing.find((m) => m.name !== name && m.name.toLowerCase() === name.toLowerCase())
     if (clash) throw new ManualError(N_('There is already a manual named "{{name}}" (names ignore case)'), { name: clash.name })
     const mine = existing.filter((m) => m.source === 'user')
@@ -189,8 +216,9 @@ export class ManualStore {
   }
 
   /**
-   * 它自己写一本（或者改写它自己写过的那本）。不能盖住默认手册和主人写的；有本数和长度上限。
-   * 不合规时抛 ManualError，消息是给模型看的（英文）。
+   * It writes a manual itself (or rewrites one it wrote). It can't override default manuals or the owner's; there are
+   * limits on number and length.
+   * Throws a ManualError when it is invalid, with a message for the model (English).
    */
   saveOwn(input: { name: string; summary: string; body: string }): Manual {
     const name = input.name.trim()
@@ -220,7 +248,7 @@ export class ManualStore {
     return { ...saved, self: true }
   }
 
-  /** 哪几本是它自己写的（文件已经不在的不算）。 */
+  /** Which ones it wrote itself (those whose file is gone don't count). */
   private selfNames(): Set<string> {
     try {
       const raw: unknown = JSON.parse(fs.readFileSync(path.join(this.userDir, SELF_INDEX), 'utf8'))
@@ -230,7 +258,10 @@ export class ManualStore {
     }
   }
 
-  /** 删掉主人的那本。它盖着一本默认手册的话，默认的就回来了。返回有没有删到东西。 */
+  /**
+   * Deletes the owner's version. If it overrides a default manual, the default comes back. Returns whether anything
+   * was deleted.
+   */
   remove(name: string): boolean {
     if (!isValidManualName(name)) throw new ManualError(N_('Invalid manual name'))
     const file = this.userFile(name)
@@ -242,7 +273,8 @@ export class ManualStore {
   private userFile(name: string): string {
     ensureDir(this.userDir)
     const file = path.join(this.userDir, `${name}${SUFFIX}`)
-    // 名字已经校验过；这里再确认一次拼出来的路径就在手册目录里
+    // The name has already been checked; confirm once more here that the resulting path is inside the manuals
+    // directory
     if (path.dirname(path.resolve(file)) !== path.resolve(this.userDir)) throw new ManualError(N_('Invalid manual name'))
     return file
   }

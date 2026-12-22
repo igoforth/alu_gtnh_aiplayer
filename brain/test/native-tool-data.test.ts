@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { it } from 'vitest'
+import { setFallbackLanguage } from '../src/i18n/index.ts'
 import { runTool, schemaForModel } from '../src/tools/index.ts'
 import type { Tool, ToolContext } from '../src/tools/index.ts'
 import { useLocalNames } from '../src/tools/format.ts'
@@ -39,6 +40,11 @@ it('ordinary tool data still uses local display names and drops undeclared argum
   const result = await runTool([tool], {} as ToolContext, tool.name, { limit: '3', ignored: true })
   const data = result.data as { input: unknown; item: { name: string; en?: string } }
   assert.deepEqual(data.input, { limit: 3 })
-  assert.equal(data.item.name, '煤')
-  assert.equal(data.item.en, 'Coal')
+  assert.equal(data.item.name, 'Coal')
+  assert.equal('en' in data.item, false)
+  // In Chinese the display name is the Chinese one, and the English one is kept beside it
+  setFallbackLanguage('zho')
+  t.onTestFinished(() => setFallbackLanguage('eng'))
+  const zh = (await runTool([tool], {} as ToolContext, tool.name, {})).data as typeof data
+  assert.deepEqual([zh.item.name, zh.item.en], ['煤', 'Coal'])
 })

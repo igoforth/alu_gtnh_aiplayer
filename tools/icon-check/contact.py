@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Contact sheet of chosen icons: each on a checkerboard (shows transparency), on slot grey and on white.
 
-  contact.py PACKDATA OUT.png SPEC...     SPEC = id/meta | id (first row with that id) | name:中文名 | row:N
+  contact.py PACKDATA OUT.png SPEC...     SPEC = id/meta | id (first row with that id) | name:DISPLAY_NAME | row:N
 """
 import json, os, sys
 from PIL import Image, ImageDraw, ImageFont

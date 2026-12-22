@@ -106,17 +106,17 @@ async function main() {
         stage = pond ? 2 : 1
         return { toolCalls: [{ name: pond ? 'collect_items' : 'dig_blocks', input: pond ? {x:-448,y:61,z:111,radius:6,...(terrain ? {dig:true,climb:true} : {})} : { blocks: clay.map(([x,y,z]) => ({x,y,z})) } }] }
       }
-      if (stage === 1 && /任务 \w+（dig）完成/.test(seen)) {
+      if (stage === 1 && /Task \w+ \(dig\) finished/.test(seen)) {
         stage++
         return { toolCalls: [{ name: 'collect_items', input: { x:-448,y:61,z:111,radius:6,...(terrain ? {dig:true,climb:true} : {}) } }] }
       }
-      if (stage === 2 && /任务 \w+（collect）(?:完成|失败)/.test(seen)) stage++
+      if (stage === 2 && /Task \w+ \(collect\) (?:finished|failed)/.test(seen)) stage++
       return { text: '' }
     }
     timer = setInterval(() => {
       void Promise.all([game.botStatus(BOT), game.worldEntities({ x:-448,y:61,z:111 }, { radius:8 })]).then(([status, entities]) => tracks.push({ at:Date.now(), pos:status.pos, inWater:status.inWater, inventory:status.inventory, entities })).catch(() => {})
     }, 500)
-    await brain.call('POST','/command',{text:'采这六块黏土，再捡回掉落。'})
+    await brain.call('POST','/command',{text:'Dig these six clay blocks, then pick up what drops.'})
     if (lost) {
       await until('collect has selected its target', async () => (await game.taskList(BOT)).active?.type==='collect',10000,50)
       await sleep(100)

@@ -8,13 +8,13 @@ import type { Message, ProviderConfig } from '../src/llm/index.ts'
 import { readBlueprintAnswer } from './mock-bridge.ts'
 import type { MockBlueprint } from './mock-bridge.ts'
 
-/** 建一个临时数据目录，测试结束时由调用方用 t.onTestFinished(cleanup) 删掉。 */
+/** Creates a temporary data directory; the caller deletes it at the end of the test with t.onTestFinished(cleanup). */
 export function tmpDir(prefix = 'aiplayer-test-'): { dir: string; cleanup: () => void } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
   return { dir, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) }
 }
 
-/** 轮询等一个条件成立；超时则抛错并带上说明。 */
+/** Polls until a condition holds; on a timeout throws an error with the description. */
 export async function waitFor<T>(
   what: string,
   probe: () => T | undefined | false | null,
@@ -54,7 +54,7 @@ export function anthropicConfig(baseUrl: string, extra: Partial<ProviderConfig> 
   }
 }
 
-/** 找一个当前没人监听的端口（用来测“连不上”）。 */
+/** Finds a port nobody is listening on right now (for testing "can't connect"). */
 export async function freePort(): Promise<number> {
   const net = await import('node:net')
   return new Promise((resolve, reject) => {
@@ -68,9 +68,10 @@ export async function freePort(): Promise<number> {
 }
 
 /**
- * 造一个 Schematica 的 .schematic 文件（gzip 压缩的 NBT）：一个 width×height×length 的盒子，每一格由 blockAt 决定。
- * blockAt 返回方块的注册名，或者 [注册名, meta]；返回 undefined 是空气。
- * 和真文件一样：Blocks 里是数字 id，哪个数字是哪种方块写在 SchematicaMapping 里；格子的顺序是 x + (y * length + z) * width。
+ * Makes a Schematica .schematic file (gzipped NBT): a width×height×length box with each cell decided by blockAt.
+ * blockAt returns the block's registry name or [registry name, meta]; undefined is air.
+ * As in a real file, Blocks has numeric ids, SchematicaMapping says which number is which block, and cells are
+ * ordered x + (y * length + z) * width.
  */
 export function makeSchematic(
   size: { width: number; height: number; length: number },
@@ -127,7 +128,7 @@ export function makeSchematic(
   return zlib.gzipSync(Buffer.concat(parts))
 }
 
-/** 造一个 zip 文件（deflate 压缩，文件名 UTF-8）。条目按给的顺序写。 */
+/** Makes a zip file (deflate, UTF-8 file names). Entries are written in the given order. */
 export function makeZip(entries: readonly { name: string; data: Buffer | string }[]): Buffer {
   const locals: Buffer[] = []
   const central: Buffer[] = []
@@ -136,7 +137,7 @@ export function makeZip(entries: readonly { name: string; data: Buffer | string 
     const name = Buffer.from(entry.name)
     const raw = typeof entry.data === 'string' ? Buffer.from(entry.data) : entry.data
     const packed = zlib.deflateRawSync(raw)
-    // 两种头里从“需要的版本”到“扩展区长度”这 26 个字节是一样的
+    // The 26 bytes from "version needed" to "extra field length" are the same in both headers
     const common = Buffer.alloc(26)
     common.writeUInt16LE(20, 0)
     common.writeUInt16LE(0x0800, 2)
@@ -169,7 +170,10 @@ export function makeZip(entries: readonly { name: string; data: Buffer | string 
   return Buffer.concat([...locals, directory, end])
 }
 
-/** 把 RGBA 像素（一行接一行，每像素 4 字节）写成一个 PNG：8 位 RGBA，不滤波。测试里用它造“主人传的图片”。 */
+/**
+ * Writes RGBA pixels (row by row, 4 bytes per pixel) as a PNG: 8-bit RGBA, no filter. Tests use it to make "images
+ * uploaded by the owner".
+ */
 export function encodePng(image: { width: number; height: number; rgba: Buffer }): Buffer {
   const { width, height, rgba } = image
   const raw = Buffer.alloc(height * (width * 4 + 1))
@@ -192,8 +196,10 @@ export function encodePng(image: { width: number; height: number; rgba: Buffer }
 }
 
 /**
- * 假装是身体的 world.blocks：世界里只有 blocks 说的这些方块（"x,y,z" → "注册名" 或 "注册名/meta"；"?" 是没加载的区块），别的都是空气。
- * 回应照协议的约定：最小角、各边格数、调色板（0 号是空气）、“下标, 连续几格”的序列（x 最快，其次 z，最后 y）。
+ * Acts as the body's world.blocks: the world has only the blocks listed in blocks ("x,y,z" → "registry name" or
+ * "registry name/meta"; "?" is a chunk that isn't loaded), and everything else is air.
+ * The answer follows the protocol: lowest corner, blocks per side, palette (number 0 is air), and a sequence of
+ * "index, run length" (x fastest, then z, then y).
  */
 export function worldBlocksAnswer(p: Record<string, unknown>, blocks: Readonly<Record<string, string>>): Record<string, unknown> {
   const n = (key: string): number => Number(p[key])
@@ -226,7 +232,8 @@ export function worldBlocksAnswer(p: Record<string, unknown>, blocks: Readonly<R
 }
 
 /**
- * 一张假图纸（mock-bridge 的 MockBlueprint）：kinds[0] 是空，at(x, y, z) 给每一格是 kinds 的第几种。
+ * A fake blueprint (mock-bridge's MockBlueprint): kinds[0] is empty, and at(x, y, z) says which of kinds each cell
+ * is.
  */
 export function mockBlueprint(name: string, size: { x: number; y: number; z: number }, kinds: MockBlueprint['kinds'], at: (x: number, y: number, z: number) => number): MockBlueprint {
   const cells = new Uint16Array(size.x * size.y * size.z)
@@ -235,8 +242,10 @@ export function mockBlueprint(name: string, size: { x: number; y: number; z: num
 }
 
 /**
- * 假装是身体的 blueprint.read（给 agent-harness 的 FakeGame 用）：照 mock-bridge 的答法答（和真身体一样，一次最多 262144 格，
- * 超了 too_large），身体回的错（没有这张图纸、from/to 不对、太大）变成大脑那头收到的 BridgeError。
+ * Acts as the body's blueprint.read (for agent-harness's FakeGame): answers as mock-bridge does (like the real body,
+ * at most 262144 blocks at a time,
+ * and too_large beyond), and errors from the body (no such blueprint, wrong from/to, too large) become the
+ * BridgeError the brain receives.
  */
 export function blueprintReadAnswer(blueprints: Readonly<Record<string, MockBlueprint>>): (p: Record<string, unknown>) => unknown {
   return (p) => {

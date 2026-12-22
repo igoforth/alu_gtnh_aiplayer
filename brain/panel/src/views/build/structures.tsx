@@ -145,8 +145,8 @@ export function StructuresPane({ active, visit }: { active: boolean; visit: unkn
           <div className="fill">
             <input
               type="search"
-              // The example is a machine name from the packdata (game data), so it stays as written
-              placeholder={_('Machine name, e.g. {{example}}', { example: '蒸汽离心机' })}
+              // The example is a machine's name as the game has it in the viewer's language
+              placeholder={_('Machine name, e.g. {{example}}', { example: _('Steam Centrifuge') })}
               value={search}
               aria-label={_('Search multiblock machines')}
               onChange={(e) => setSearch(e.target.value)}

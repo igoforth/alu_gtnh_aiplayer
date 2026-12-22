@@ -1,12 +1,16 @@
-// 模拟 bridge：按 docs/PROTOCOL.md 实现的服务端，代替游戏里的 mod。
-// 行为向真实 mod 看齐（响应的字段、事件和响应的先后顺序、指令回显、任务结果的形状都是对着测试服实测过的），
-// 世界本身是假的：一小块固定地形、一个箱子、一组抽屉、一个工作台、一张图纸、一本只有十来种物品的配方书、
-// 一本只有六个任务的任务书、两台 GregTech 机器（一台有电的车床、一台没电的组装机）、一个真人玩家。
-// 测试里可以脚本化地推事件、让任务按设定结束、断开连接、模拟服务器重启。
-// 也能独立运行，方便手动看面板：
+// Mock bridge: a server implemented by docs/PROTOCOL.md that stands in for the mod in the game.
+// Its behavior follows the real mod (response fields, the order of events and responses, command echoes and the shape
+// of task results were all measured against the test server),
+// while the world itself is fake: a small piece of fixed terrain, a chest, a set of drawers, a crafting table, a
+// blueprint, a recipe book with only a dozen items,
+// a quest book with only six quests, two GregTech machines (a lathe with power and an assembler without) and one real
+// player.
+// Tests can push events by script, have tasks end as set, drop connections and simulate a server restart.
+// It also runs on its own, for looking at the panel by hand:
 //   npm run mock-bridge -- [--port 25600] [--token mock-token] [--auto 5000] [--bot Alu]
-// 默认端口 25600。模拟服务只用 25600–25699 或临时端口；游戏服务器和真实 mod 用的端口一律拒绝（见 ports.ts）。
-// 独立运行时从标准输入读指令，输入 help 看列表。
+// The default port is 25600. Mock services use only 25600–25699 or temporary ports; the ports of game servers and the
+// real mod are always refused (see ports.ts).
+// When run on its own it reads commands from standard input; type help for the list.
 
 import crypto from 'node:crypto'
 import net from 'node:net'
@@ -19,7 +23,7 @@ type Json = Record<string, unknown>
 export interface MockTask {
   id: string
   type: string
-  /** 和真实 mod 一样，type 也在 params 里。 */
+  /** As in the real mod, type is in params too. */
   params: Json
   state: 'queued' | 'running' | 'done' | 'failed' | 'canceled'
   progress: { done: number; total: number; phase: string; note: string }
@@ -41,9 +45,9 @@ export interface MockItem {
 
 export interface MockBot {
   name: string
-  /** 它是哪个玩家：建出来时定下，改名不变。 */
+  /** Which player it is: decided when created, unchanged by renaming. */
   uuid: string
-  /** 签过名的皮肤（bot.spawn、bot.profile 给的）。 */
+  /** The signed skin (given by bot.spawn or bot.profile). */
   skin?: { value: string; signature: string }
   online: boolean
   dim: number
@@ -55,9 +59,12 @@ export interface MockBot {
   homes: string[]
   task: MockTask | null
   queue: MockTask[]
-  /** 最近结束的，新的在前。 */
+  /** Those that ended recently, newest first. */
   recent: MockTask[]
-  /** 背在背上的东西（探险背包 mod 的那一格）：测试里放上去。data 照真的身体给的原样（直升机背包的 wearableData.status 0 关、1 普通、2 悬停）。 */
+  /**
+   * What is worn on the back (the slot of the Adventure Backpack mod): put there by tests. data is exactly as the
+   * real body gives it (a copter pack's wearableData.status is 0 off, 1 normal, 2 hover).
+   */
   worn?: { slot: string; id: string; meta: number; count: number; name: string; tanks?: MockTank[]; data?: Json }[]
 }
 
@@ -69,100 +76,131 @@ export interface MockContainer {
   name: string
   slots: number
   items: { id: string; meta: number; count: number; name: string }[]
-  /** 抽屉（Storage Drawers）是 "drawers"：count 是真实库存，slots 是抽屉格数。"drawer_controller" 是抽屉管理器：自己不装东西，管着所有抽屉。 */
+  /**
+   * Drawers (Storage Drawers) are "drawers": count is the real stock and slots the number of compartments.
+   * "drawer_controller" is a drawer controller: it holds nothing itself and manages all drawers.
+   */
   kind?: 'drawers' | 'drawer_controller'
-  /** 旁边接着的漏斗、管道（有的话这是个自动化的容器）。 */
+  /** Hoppers and pipes attached to it (then it is an automated container). */
   attached?: { x: number; y: number; z: number; name: string; kind: string }[]
-  /** 它的流体罐（储罐、超级缸）。 */
+  /** Its fluid tanks (tanks, super tanks). */
   tanks?: MockTank[]
 }
 
-/** 假图纸。读得了的有尺寸和每一格是什么；读不了的只有名字和原因。 */
+/** A fake blueprint. A readable one has a size and what each cell is; an unreadable one only a name and the reason. */
 export interface MockBlueprint {
   name: string
   size: { x: number; y: number; z: number }
-  /** kinds[0] 是“这里没有方块”。byHand：得由人来放的原因。 */
+  /** kinds[0] is "no block here". byHand: why a person has to place it. */
   kinds: { id: string; meta: number; name: string; byHand?: string }[]
-  /** 每格是 kinds 的下标：cells[x + (y * size.z + z) * size.x]，和 .schematic 文件里的顺序一样。 */
+  /**
+   * Each cell is an index into kinds: cells[x + (y * size.z + z) * size.x], in the same order as in a .schematic
+   * file.
+   */
   cells: Uint16Array
 }
 export type MockBlueprintFile = MockBlueprint | { name: string; error: string }
 
-/** 假配方书里的一种物品，和它的做法。 */
+/** An item in the fake recipe book, with how it is made. */
 export interface MockRecipeItem {
   id: string
   meta: number
   name: string
-  /** 登记在哪些矿辞名下。 */
+  /** The ore dictionary names it is registered under. */
   ores?: string[]
   crafting?: MockCrafting[]
-  /** 机器配方，形状就是协议里 recipe.find 的 machines 的一项。 */
+  /** Machine recipes in the shape of an entry of machines in the protocol's recipe.find. */
   machines?: Json[]
   smeltedFrom?: { id: string; meta: number; name: string; count: number }[]
 }
 
-/** 一台 GregTech 单方块加工机器。 */
+/** A GregTech single-block processing machine. */
 export interface MockMachine {
   x: number
   y: number
   z: number
   name: string
-  /** 跑哪种配方：和配方书里机器配方的 machine 是同一个词。 */
+  /** Which kind of recipe it runs: the same word as machine in the recipe book's machine recipes. */
   recipes: string
-  /** 这台机器作为物品时的 id + meta，和它跑的配方在配方册里的页（和本地配方册比对用）。 */
+  /**
+   * The id + meta of this machine as an item, and the page of the recipes it runs in the recipe book (for matching
+   * with the local one).
+   */
   id?: string
   meta?: number
   recipeKey?: string
-  /** 机器的等级：ULV、LV、MV…… */
+  /** The machine's tier: ULV, LV, MV, … */
   tier: string
   inputSlots: number
-  /** 为 0 就是没电。 */
+  /** 0 means no power. */
   storedEU: number
   inputVoltage: number
-  /** 正在加工别的东西。 */
+  /** Processing something else. */
   active?: boolean
-  /** 被人关掉了。 */
+  /** Switched off by someone. */
   switchedOff?: boolean
   /**
-   * 原料格里现在放着的东西（主人留在里面的模具、模头）。给了它，这台机器就会像真的那样出现在 world.containers 里（kind:"machine"），
-   * withdraw 带 fromInputs 能把它们取出来，deposit 能放回去；占着的格子连同这次要放的超过 inputSlots 时，process 一样都放不进去。
+   * What is in the input slots now (molds and dies the owner left there). With it the machine appears in
+   * world.containers like a real one (kind:"machine"),
+   * withdraw with fromInputs can take them out, and deposit can put them back; when the occupied slots plus what is
+   * to be put in exceed inputSlots, process can't put anything in.
    */
   inputs?: { id: string; meta: number; count: number; name: string }[]
-  /** 产物格里现在放着的东西：process 带 leave 时产物留在这里，withdraw（不带 fromInputs）从这里取。 */
+  /**
+   * What is in the output slots now: with leave, process leaves the products here, and withdraw (without fromInputs)
+   * takes from here.
+   */
   outputs?: { id: string; meta: number; count: number; name: string }[]
-  /** 界面上设着的编程电路（0 或不给是没设）。process 带 leave 时设了不恢复。 */
+  /** The programmed circuit set in the GUI (0 or absent is none). Set by process with leave, it isn't changed back. */
   circuit?: number
   /**
-   * world.machines 里这台机器另外带的字段，原样给出去。多方块机器的主机靠它：
-   * kind:"multiblock"、formed、heat、idleReason、inputBuses / outputBuses / inputHatches（总线和仓，可以带 attached）。
+   * Further fields of this machine in world.machines, given out as they are. Controllers of multiblock machines
+   * depend on it:
+   * kind:"multiblock", formed, heat, idleReason, inputBuses / outputBuses / inputHatches (buses and hatches, which
+   * can have attached).
    */
   more?: Json
-  /** 它各个面上的覆盖板。能装东西的（槽位扩展）带 slots 和 items：这些东西不在机器自己的格子里，要蹲着点那个面才拿得到。 */
+  /**
+   * Covers on its sides. Those that hold items (slot extensions) have slots and items: these aren't in the machine's
+   * own slots, and getting them takes clicking that side while sneaking.
+   */
   covers?: MockCover[]
-  /** 它的流体罐里现在有什么（空罐只有 capacity）。 */
+  /** What is in its fluid tanks now (an empty tank has only capacity). */
   tanks?: MockTank[]
-  /** 它自己知道的全部（world.block 带 detail 时给出去）：对扫描器说的话、存档里的数据。 */
+  /**
+   * Everything it knows about itself (given out when world.block has detail): what it tells a scanner, and the saved
+   * data.
+   */
   says?: string[]
   saved?: Json
   /**
-   * 它界面上格子以外的东西（开关、选项、按钮……）。给了它，screen.open 对着这台机器就打开它自己的界面：
-   * 原料格和一个产物格，加上这些控件、每个罐一个流体格、每块能装东西的覆盖板一个页签（cover_panel_<面>）。
+   * What its GUI has besides slots (switches, options, buttons, …). With it, screen.open on this machine opens its
+   * own GUI:
+   * the input slots and an output slot, plus these controls, a fluid slot per tank and a tab per cover that holds
+   * items (cover_panel_<side>).
    */
   controls?: MockControl[]
-  /** fluidAutoOutput 这个开关打开以后，它罐里的流体进到哪台机器的罐里（真的机器是朝它的输出面推）。 */
+  /**
+   * Once the switch fluidAutoOutput is on, which machine's tank the fluid in its tank goes into (a real machine
+   * pushes it out of its output side).
+   */
   autoOutputTo?: { x: number; y: number; z: number }
   /**
-   * 物品自动输出开着：做出来的东西从这一面推进挨着的那个容器（containers 里同一位置的那个），不留在产物格里。
-   * 和真的身体一样，world.machines 里带 autoOutput，process 的结果里产物不在 outputs 里，在 elsewhere 里。
+   * Item auto output is on: what it makes is pushed from this side into the container next to it (the one at that
+   * position in containers) and doesn't stay in the output slots.
+   * As with the real body, world.machines has autoOutput, and in process's result the products are in elsewhere and
+   * not in outputs.
    */
   itemAutoOutput?: { side: string; to: { x: number; y: number; z: number; name: string } }
-  /** 它能把哪些东西化成流体（process 放进这种东西，没有物品出来，罐里多出流体）。 */
+  /**
+   * What it can melt into a fluid (when process puts such a thing in, no item comes out and the tank has more fluid).
+   */
   melts?: { id: string; meta: number; fluid: string; name: string; mb: number }[]
-  /** 被按过的按钮（测试看用）。 */
+  /** The buttons that were pressed (for tests to look at). */
   pressed?: string[]
 }
 
-/** 机器界面上的一个控件：名字（panel、key）是界面自己起的。 */
+/** A control in a machine's GUI: its names (panel, key) are the GUI's own. */
 export interface MockControl {
   panel: string
   key: string
@@ -172,13 +210,13 @@ export interface MockControl {
   readOnly?: boolean
 }
 
-/** 机器某个面上的一块覆盖板。 */
+/** A cover on one side of a machine. */
 export interface MockCover {
   side: string
   id: string
   meta: number
   name: string
-  /** 能装东西的覆盖板才有。 */
+  /** Only covers that hold items have it. */
   slots?: number
   items?: { id: string; meta: number; count: number; name: string }[]
 }
@@ -190,7 +228,7 @@ export interface MockTank {
   capacity: number
 }
 
-/** 覆盖板、流体罐照协议的样子给出去（world.block、world.containers、world.machines 都带）。 */
+/** Gives out covers and fluid tanks in the protocol's form (in world.block, world.containers and world.machines). */
 function attachments(x: { covers?: MockCover[]; tanks?: MockTank[] }): Json {
   return {
     ...(x.covers && x.covers.length > 0
@@ -210,8 +248,10 @@ function attachments(x: { covers?: MockCover[]; tanks?: MockTank[] }): Json {
 }
 
 /**
- * 身体不认识的机器：一个带界面的方块（原版熔炉、别的 mod 的机器）。身体只知道它界面里有哪些格子、哪些格子放不进东西（产物格）。
- * 它自己会做什么写在 recipes 里：能放东西的格子里凑齐 inputs（要 fuel 的还得有燃料）就把它们变成 outputs，放进产物格。
+ * A machine the body doesn't know: a block with a GUI (a vanilla furnace, another mod's machine). The body only knows
+ * which slots its GUI has and which of them accept nothing (output slots).
+ * What it does by itself is in recipes: once the slots that accept things have all of inputs (and fuel for those that
+ * need it), they become outputs in the output slot.
  */
 export interface MockDevice {
   x: number
@@ -219,34 +259,43 @@ export interface MockDevice {
   z: number
   id: string
   name: string
-  /** 界面里它自己的格子，编号就是下标：in 能放东西，out 只出产物（takesNothing），ghost 只显示。 */
+  /**
+   * Its own slots in the GUI, numbered by index: in accepts things, out only gives products (takesNothing), ghost
+   * only displays.
+   */
   slots: { kind: 'in' | 'out' | 'ghost'; item?: { id: string; meta: number; count: number; name: string } }[]
   recipes: { inputs: { id: string; meta: number; count: number }[]; fuel?: { id: string; meta: number }; outputs: { id: string; meta: number; count: number; name: string }[] }[]
-  /** 烧着的那份燃料还够做几轮（一份燃料烧 8 轮）。 */
+  /** How many more rounds the fuel that is burning lasts (one piece of fuel burns for 8 rounds). */
   burning?: number
 }
 
-/** 假任务书里的一个任务。tasks / rewards 的形状就是协议里 quest.get 的（不带 complete，那是按玩家算的）。 */
+/**
+ * A quest in the fake quest book. tasks / rewards have the shape of the protocol's quest.get (without complete, which
+ * is worked out per player).
+ */
 export interface MockQuest {
-  /** 任务书自己的编号：老任务是一小段十六进制数，新任务是完整的 UUID。 */
+  /** The quest book's own number: a short hexadecimal number for old quests and a full UUID for new ones. */
   id: string
   name: string
-  /** 所在的章节。 */
+  /** The chapter it is in. */
   line: string
   description: string
-  /** 前置任务的 id。 */
+  /** The ids of the prerequisites. */
   requires: string[]
   tasks: Json[]
   rewards: Json[]
 }
 
 export interface MockCrafting {
-  /** 做一次出几个。 */
+  /** How many one craft gives. */
   gives: number
   grid: '2x2' | '3x3'
-  /** 一样原料：一种确定的物品（id，meta 缺省是任何变体），或者一个矿辞名（ore）。tool 是只磨损不消耗的工具。 */
+  /**
+   * An ingredient: a definite item (id; without meta any variant), or an ore dictionary name (ore). tool is a tool
+   * that only wears and isn't consumed.
+   */
   ingredients: { count: number; id?: string; meta?: number; ore?: string; tool?: boolean }[]
-  /** 某个 mod 自己的配方类型，读不出原料。 */
+  /** Another mod's own recipe type whose ingredients can't be read. */
   unreadable?: boolean
 }
 
@@ -260,9 +309,9 @@ export interface MockBridgeOptions {
   host?: string
   port?: number
   token?: string
-  /** 任务开始后过这么久自动完成；不给则要测试自己调 finishTask。 */
+  /** Tasks finish automatically this long after they start; without it the test has to call finishTask itself. */
   autoFinishMs?: number
-  /** 一开始就在线的 bot。 */
+  /** The bots that are online from the start. */
   bots?: string[]
 }
 
@@ -283,13 +332,16 @@ class RpcError extends Error {
 
 const TASK_TYPES = new Set(['goto', 'goto_player', 'follow', 'home', 'dig', 'place', 'clear', 'fill', 'flatten', 'deposit', 'withdraw', 'haul', 'collect', 'give', 'blueprint', 'craft', 'process', 'use', 'hold', 'wait'])
 
-/** 真实 mod 在装了探险背包的服务器上报的键（bot.keys）。 */
+/** The keys the real mod reports on a server with Adventure Backpack (bot.keys). */
 export const MOCK_KEYS = [
   { key: 'keys.adventureBackpack.openInventory', name: 'Open Inventory', category: 'Adventure Backpack' },
   { key: 'keys.adventureBackpack.toggleActions', name: 'Toggle Actions', category: 'Adventure Backpack' },
 ]
 
-/** 只在客户端里画的界面（真的身体对 bot.keys、拿着任务书 screen.open 这样说）。 */
+/**
+ * GUIs drawn only in the client (the real body says this in bot.keys and for screen.open with the quest book in
+ * hand).
+ */
 export const MOCK_CLIENT_ONLY = {
   screen: 'the quest book (BetterQuesting)',
   item: { id: 'questbook:ItemQuestBook' },
@@ -298,71 +350,71 @@ export const MOCK_CLIENT_ONLY = {
   instead: ['quest.submit', 'quest.check', 'quest.choose', 'quest.claim'],
 }
 
-/** 真实 mod 默认的 allowedCommands。一项可以是几个词：team join 只放行 team join …。 */
+/** The real mod's default allowedCommands. An entry can have several words: team join only allows team join …. */
 const ALLOWED_COMMANDS = ['home', 'sethome', 'delhome', 'homes', 'spawn', 'back', 'tell', 'msg', 'w', 'tpa', 'tpaccept', 'team join']
 
-/** 指令连斜杠最多 100 个字符。 */
+/** A command has at most 100 characters including the slash. */
 const COMMAND_MAX_CHARS = 99
-/** 实测：一口气发 9 条都行，第 10 条起被拒；过 1 秒就恢复了。 */
+/** Measured: 9 messages at once all go through and the 10th is refused; it recovers after 1 second. */
 const CHAT_BURST = 9
 const CHAT_BURST_WINDOW_MS = 1000
-/** 步行上限（配置 maxTravel）。 */
+/** The walking limit (config maxTravel). */
 const MAX_TRAVEL = 256
-/** 假世界里能拿在手里放下的方块物品（use 对着方块右键时会放进一格）。 */
+/** Block items that can be held and placed in the fake world (use right-clicking a block places one). */
 const MOCK_BLOCK_ITEM = /stairs|slab|minecraft:log|planks|minecraft:stone$|cobblestone|minecraft:dirt$|ladder|blockcasings/
-/** GregTech 的扳手（gt.metatool.01 的一种）：假世界里拆机器外壳的工具。 */
+/** GregTech's wrench (one of gt.metatool.01): the tool that takes machine casings apart in the fake world. */
 const MOCK_WRENCH = 'gregtech:gt.metatool.01'
-/** 任务队列上限。 */
+/** The limit of the task queue. */
 const MAX_QUEUE = 32
 
-/** bot 上线时服务器发给它的欢迎语（真实服务器上有十来行）。 */
+/** The welcome messages the server sends the bot when it comes online (a dozen lines on a real server). */
 const JOIN_MESSAGES = ['A magic bubble of protection appears...', 'Welcome to GregTech: New Horizons 2.9.0', 'Visit our Discord at https://discord.gg/gtnh']
 
-/** 这个范围以外算“区块没加载”。 */
+/** Beyond this range counts as "chunk not loaded". */
 const LOADED_RADIUS = 1000
 
-/** 图纸文件的上限，和真实 mod 一样。 */
+/** The size limit of blueprint files, the same as the real mod's. */
 const BLUEPRINT_MAX_BYTES = 2 * 1024 * 1024
-/** blueprint 任务一次最多处理这么宽的范围。 */
+/** The widest area the blueprint task handles at once. */
 const BLUEPRINT_MAX_SIDE = 64
-/** blueprint.check 的各张表最多 30 种；任务结果里最多 8 种。 */
+/** Each table of blueprint.check has at most 30 kinds, and in task results at most 8. */
 const BLUEPRINT_LIST_LIMIT = 30
 const BLUEPRINT_SUMMARY_LIMIT = 8
 const BLUEPRINT_FOLDER = 'config/aiplayer/schematics'
-/** GregTech 的电压等级，由低到高。 */
+/** GregTech's voltage tiers from low to high. */
 const TIERS = ['ULV', 'LV', 'MV', 'HV', 'EV', 'IV', 'LuV', 'ZPM', 'UV', 'UHV']
-/** craft 任务找工作台的范围。 */
+/** The range in which the craft task looks for a crafting table. */
 const CRAFT_TABLE_SEARCH = 24
-/** clear 里的 "natural"：配置的天然方块。 */
+/** "natural" in clear: the configured natural blocks. */
 const NATURAL_BLOCKS = new Set(['minecraft:dirt', 'minecraft:grass', 'minecraft:sand', 'minecraft:gravel', 'minecraft:snow_layer', 'minecraft:leaves'])
-/** clear 里的 "plants"：长出来的东西。 */
+/** "plants" in clear: what grows. */
 const PLANT_BLOCKS = new Set(['minecraft:leaves', 'minecraft:tallgrass', 'minecraft:red_flower', 'minecraft:yellow_flower', 'minecraft:wheat'])
 
 export class MockBridge {
   readonly token: string
   epoch = crypto.randomBytes(9).toString('hex')
-  /** 已经发出的最后一个事件的序号。 */
+  /** The number of the last event sent. */
   seq = 0
   port = 0
-  /** 收到的全部请求（不含 hello），按到达顺序。 */
+  /** All requests received (without hello), in order of arrival. */
   readonly requests: RecordedRequest[] = []
-  /** 收到的每一次 hello 的参数。 */
+  /** The parameters of each hello received. */
   readonly hellos: Json[] = []
-  /** bot 在公共聊天里说过的话。 */
+  /** What the bots said in public chat. */
   readonly chatLog: { bot: string; message: string }[] = []
-  /** bot 执行过的指令。 */
+  /** The commands the bots ran. */
   readonly commandLog: { bot: string; command: string }[] = []
   readonly bots = new Map<string, MockBot>()
   players: { name: string; uuid: string; dim: number; pos: { x: number; y: number; z: number } }[] = [
     { name: 'Steve', uuid: 'uuid-steve', dim: 0, pos: { x: 12.5, y: 64, z: 3.5 } },
   ]
-  /** 一个真人进了服务器（bot 在不在线，这个事件都照发）。 */
+  /** A real person joins the server (the event is sent whether or not the bot is online). */
   playerJoin(name: string): void {
     if (!this.players.some((p) => p.name === name)) this.players.push({ name, uuid: `uuid-${name.toLowerCase()}`, dim: 0, pos: { x: 12.5, y: 64, z: 3.5 } })
     this.emit('player.join', { player: name, uuid: `uuid-${name.toLowerCase()}` })
   }
 
-  /** 一个真人离开了服务器。 */
+  /** A real person leaves the server. */
   playerLeave(name: string): void {
     this.players = this.players.filter((p) => p.name !== name)
     this.emit('player.leave', { player: name, uuid: `uuid-${name.toLowerCase()}` })
@@ -379,15 +431,15 @@ export class MockBridge {
       items: [
         { id: 'minecraft:cobblestone', meta: 0, count: 320, name: 'Cobblestone' },
         { id: 'minecraft:torch', meta: 0, count: 12, name: 'Torch' },
-        // 做 Copter Blades 的料：轴、螺丝、一把螺丝刀（配方见 defaultRecipeBook）
+        // The materials for Copter Blades: shafts, screws, a screwdriver (for the recipe see defaultRecipeBook)
         { id: 'IC2:itemRecipePart', meta: 12, count: 8, name: 'Shaft (Refined Iron)' },
         { id: 'gregtech:gt.metaitem.01', meta: 27305, count: 16, name: 'Steel Screw' },
         { id: 'gregtech:gt.metatool.01', meta: 22, count: 1, name: 'Screwdriver' },
-        // 车床的料：钢锭车成钢杆
+        // The lathe's material: steel ingots are turned into steel rods
         { id: 'gregtech:gt.metaitem.01', meta: 11305, count: 8, name: 'Steel Ingot' },
       ],
     },
-    // 一组抽屉：两格，一格装着上万的圆石，另一格还没指定物品
+    // A set of drawers: two compartments, one with over ten thousand cobblestone and one without an item assigned
     {
       x: 14,
       y: 64,
@@ -399,43 +451,61 @@ export class MockBridge {
       items: [{ id: 'minecraft:cobblestone', meta: 0, count: 12800, name: 'Cobblestone' }],
     },
   ]
-  /** GregTech 单方块机器：一台有电的 MV 车床，一台没电的 LV 组装机。 */
-  /** 身体不认识的机器（熔炉、别的 mod 的机器）：world.machines 里没有它们，world.containers 里有；process、存取、界面动作都能对着它们用。 */
+  /** GregTech single-block machines: an MV lathe with power and an LV assembler without. */
+  /**
+   * Machines the body doesn't know (furnaces, other mods' machines): they aren't in world.machines but in
+   * world.containers; process, storing, retrieving and GUI actions all work on them.
+   */
   devices: MockDevice[] = []
-  /** 每个 bot 现在开着的界面（screen.open 打开的）。 */
+  /** The GUI each bot has open now (opened by screen.open). */
   private readonly screens = new Map<string, { title: string; slots: MockDevice['slots']; device?: MockDevice; cursor?: { id: string; meta: number; count: number; name: string }; machine?: MockMachine; panels?: Map<string, number> }>()
   machines: MockMachine[] = [
     { x: 16, y: 64, z: -4, name: 'Advanced Lathe', recipes: 'Lathe', tier: 'MV', inputSlots: 1, storedEU: 51200, inputVoltage: 128 },
     { x: 18, y: 64, z: -4, name: 'Basic Assembling Machine', recipes: 'Assembler', tier: 'LV', inputSlots: 6, storedEU: 0, inputVoltage: 0 },
   ]
   /**
-   * 随身的包：右键会打开一个界面的物品，物品 id → 包里的东西。deposit / withdraw 的 container 写成 {item:{id}} 时存取的就是它。
+   * Bags that are carried: items whose right-click opens a GUI, item id → what is in the bag. When container in
+   * deposit / withdraw is {item:{id}}, this is what they work on.
    */
   readonly bags = new Map<string, { id: string; meta: number; count: number; name: string }[]>([['Backpack:backpack', []]])
-  /** use 任务：这件东西右键用了会怎样。food：吃掉一个，饱食度加这么多；wear：穿到身上（从背包里消失）。包是打开界面；别的东西用了没有看得见的变化。 */
-  /** use 任务对着方块点过的每一下（空手按按钮、拿着东西点方块）：谁、点的哪个方块、哪个面、几下。 */
+  /**
+   * The use task: what right-clicking with this item does. food: one is eaten and the food level rises by this much;
+   * wear: it is put on (and disappears from the inventory). A bag opens a GUI; anything else has no visible change.
+   */
+  /**
+   * Every click of the use task on a block (pressing buttons with an empty hand, clicking blocks with something in
+   * hand): who, which block, which side, how many.
+   */
   readonly clickLog: Json[] = []
   readonly usable = new Map<string, { food?: number; wear?: boolean }>([
     ['minecraft:bread', { food: 5 }],
     ['minecraft:iron_helmet', { wear: true }],
   ])
-  /** 工作台（3x3 的配方要走到一个旁边才能做）。 */
+  /** Crafting tables (a 3x3 recipe can only be made next to one, after walking there). */
   craftingTables: { x: number; y: number; z: number }[] = [{ x: 8, y: 64, z: -4 }]
-  /** 配方书：item.search / recipe.find / craft 任务都查它。 */
+  /** The recipe book: used by item.search, recipe.find and the craft task. */
   recipeBook: MockRecipeItem[] = defaultRecipeBook()
-  /** 服务器刚启动时配方索引还没建好：设成 false，item.search 和 recipe.find 就返回 busy。 */
+  /**
+   * Right after the server starts the recipe index isn't built yet: set to false, item.search and recipe.find return
+   * busy.
+   */
   recipesReady = true
-  /** 任务书（BetterQuesting）。设成 undefined 就是服务器没装任务书。 */
+  /** The quest book (BetterQuesting). undefined means that the server has no quest book. */
   questBook: MockQuest[] | undefined = defaultQuestBook()
-  /** 每个玩家的进度：玩家名（小写）→ 做完了哪些任务、其中哪些已经领了奖励。任务书只认识这里有的和在线的玩家。 */
+  /**
+   * Each player's progress: player name (lower case) → which quests are complete and for which of them the reward was
+   * claimed. The quest book only knows the players here and those online.
+   */
   readonly questProgress = new Map<string, { complete: Set<string>; claimed: Set<string> }>([
     ['steve', { complete: new Set(['1', '2']), claimed: new Set(['1']) }],
   ])
-  /** 服务器上的图纸（config/aiplayer/schematics 里的文件），按名字。 */
+  /** The blueprints on the server (the files in config/aiplayer/schematics), by name. */
   readonly blueprints = new Map<string, MockBlueprintFile>([['hut', hutBlueprint('hut')]])
-  /** blueprint 任务放下或挖掉的方块，盖在假地形上："x,y,z" → 方块；null 是挖成了空气。 */
+  /**
+   * The blocks the blueprint task placed or dug, laid over the fake terrain: "x,y,z" → block; null was dug into air.
+   */
   readonly changedBlocks = new Map<string, { id: string; meta: number; name: string } | null>()
-  /** 测试里放的液体（"x,y,z" → 水、岩浆；meta 0 是源方块）。 */
+  /** Liquids put there by tests ("x,y,z" → water, lava; meta 0 is a source block). */
   readonly liquids = new Map<string, { id: string; meta: number; name: string; fluid: string }>()
   autoFinishMs: number | undefined
 
@@ -448,9 +518,9 @@ export class MockBridge {
   private readonly overrides = new Map<string, (params: Json) => unknown>()
   private readonly waiters: { test: (r: RecordedRequest) => boolean; resolve: (r: RecordedRequest) => void }[] = []
   private readonly timers = new Set<NodeJS.Timeout>()
-  /** 每个 bot 最近说话、执行指令的时刻，用来模拟“太密了就拒绝”。 */
+  /** When each bot last spoke or ran a command, for simulating "refused when too frequent". */
   private readonly chatTimes = new Map<string, number[]>()
-  /** 已经邀请了某个 bot 的队伍：队伍 id → bot 名。 */
+  /** Teams that have invited a bot: team id → bot name. */
   readonly teamInvites = new Map<string, string>()
 
   constructor(opts: MockBridgeOptions = {}) {
@@ -461,7 +531,7 @@ export class MockBridge {
     for (const name of opts.bots ?? []) this.addBot(name, true)
   }
 
-  // ── 生命周期 ──
+  // ── Life cycle ──
 
   start(): Promise<number> {
     return new Promise((resolve, reject) => {
@@ -475,7 +545,7 @@ export class MockBridge {
     })
   }
 
-  /** 停止监听并断开所有连接（端口号保留，可以再 start 回同一个端口）。 */
+  /** Stops listening and closes all connections (the port number is kept, so start can go back to the same port). */
   stop(): Promise<void> {
     for (const t of this.timers) clearTimeout(t)
     this.timers.clear()
@@ -485,18 +555,20 @@ export class MockBridge {
     return new Promise((resolve) => (server ? server.close(() => resolve()) : resolve()))
   }
 
-  /** 断开所有客户端，服务端照常运行（模拟网络闪断）。 */
+  /** Disconnects all clients while the server keeps running (simulates a short network failure). */
   dropConnections(): void {
     for (const c of this.conns) c.socket.destroy()
     this.conns.clear()
   }
 
   /**
-   * 模拟服务器重启：新的 epoch，seq 从 1 重新数，事件缓冲清空。
-   * 和真实 mod 一样：重启前在线的 bot 自动上线，没做完的任务从头重新开始（任务和队列存在世界存档里）。
+   * Simulates a server restart: a new epoch, seq counted from 1 again, the event buffer cleared.
+   * As with the real mod, bots that were online before the restart come online by themselves, and unfinished tasks
+   * start over (tasks and the queue are stored in the world save).
    */
   restart(): void {
-    // 真实 mod 关服时：先发 server.stopping，再给每个在线的 bot 发一个 reason 是 “server stopping” 的 bot.despawned
+    // When the real mod shuts down, it first sends server.stopping and then for each bot that is online a
+    // bot.despawned with the reason "server stopping"
     this.emit('server.stopping', {})
     for (const bot of this.bots.values()) if (bot.online) this.emit('bot.despawned', { bot: bot.name, reason: 'server stopping' })
     this.dropConnections()
@@ -523,9 +595,12 @@ export class MockBridge {
     return [...this.conns].filter((c) => c.authed).length
   }
 
-  // ── 脚本化 ──
+  // ── Scripting ──
 
-  /** 换掉某个方法的实现。返回值作为 result；抛 rpcError(...) 则返回错误。 */
+  /**
+   * Replaces the implementation of a method. The return value becomes result; throwing rpcError(...) returns an
+   * error.
+   */
   on(method: string, handler: (params: Json) => unknown): void {
     this.overrides.set(method, handler)
   }
@@ -534,7 +609,7 @@ export class MockBridge {
     return new RpcError(code, message)
   }
 
-  /** 推一个事件：进缓冲、广播给所有已认证的客户端。 */
+  /** Pushes an event: into the buffer and to all authenticated clients. */
   emit(event: string, data: Json): number {
     const msg = { event, seq: ++this.seq, time: Date.now(), data }
     this.buffer.push(msg)
@@ -555,8 +630,9 @@ export class MockBridge {
   }
 
   /**
-   * 一个在线玩家站在哪、朝哪看、指着什么（world.player 的结果，也是聊天事件里的 speaker）。
-   * 假世界里他总是面朝北，准星指着离他最近的那个容器，面前是最近的几个容器。
+   * Where an online player stands, looks and points (the result of world.player, and speaker in chat events).
+   * In the fake world he always faces north, with the crosshair on the container nearest to him and the nearest
+   * containers in front of him.
    */
   private playerView(name: string): Json | undefined {
     const player = this.players.find((pl) => pl.name.toLowerCase() === name.toLowerCase())
@@ -587,7 +663,7 @@ export class MockBridge {
       pos: { x: 10.5, y: 64, z: -3.5 },
       health: 20,
       food: 20,
-      // GTNH 里能用的只有匠魂工具
+      // In GTNH only Tinkers' tools are usable
       inventory: [
         { slot: 0, id: 'TConstruct:pickaxe', meta: 0, count: 1, name: 'Steel Pickaxe', durability: 0.85 },
         { slot: 1, id: 'TConstruct:shovel', meta: 0, count: 1, name: 'Steel Shovel', durability: 0.97 },
@@ -607,7 +683,7 @@ export class MockBridge {
     return bot
   }
 
-  /** 让某个 bot 当前的任务结束。不给 id 就是正在执行的那个。 */
+  /** Ends a bot's current task. Without an id it is the one being executed. */
   finishTask(
     botName: string,
     outcome: { state?: 'done' | 'failed' | 'canceled'; result?: Json; error?: { code: string; message: string; detail?: Json } } = {},
@@ -622,8 +698,10 @@ export class MockBridge {
   }
 
   /**
-   * 让当前任务“自然结束”：blueprint 任务按假世界算出结果（材料不够就以 no_material 失败），
-   * 其余任务给一个形状和真实 mod 一致的样例结果。自动完成和独立运行时的 done 指令用的就是它。
+   * Has the current task "end naturally": the blueprint task's result is worked out from the fake world (failing with
+   * no_material when materials are missing),
+   * and the others get a sample result in the real mod's shape. Automatic completion and the done command when run on
+   * its own use it.
    */
   completeTask(botName: string): MockTask {
     const task = this.bot(botName).task
@@ -636,7 +714,10 @@ export class MockBridge {
     return this.finishTask(botName, { result: sampleResult(task) })
   }
 
-  /** bot 死亡：当前任务以 interrupted 失败、队列清空，约 1.5 秒后自动重生。 */
+  /**
+   * The bot dies: the current task fails with interrupted, the queue is cleared, and it respawns by itself after
+   * about 1.5 seconds.
+   */
   kill(botName: string, cause = 'Zombie'): void {
     const bot = this.onlineBot(botName)
     bot.health = 0
@@ -658,7 +739,7 @@ export class MockBridge {
     this.timers.add(timer)
   }
 
-  /** bot 被踢：变为离线并保持离线。 */
+  /** The bot is kicked: it goes offline and stays offline. */
   kick(botName: string, reason = 'Kicked by an operator.'): void {
     const bot = this.onlineBot(botName)
     this.interrupt(bot, 'the bot went offline')
@@ -666,7 +747,7 @@ export class MockBridge {
     this.emit('bot.despawned', { bot: bot.name, reason })
   }
 
-  /** 等一个满足条件的请求到来（已经到过的也算）。 */
+  /** Waits for a request that meets a condition (one that has already arrived counts too). */
   waitForRequest(method: string, test: (params: Json) => boolean = () => true, timeoutMs = 5000): Promise<RecordedRequest> {
     const match = (r: RecordedRequest) => r.method === method && test(r.params)
     const seen = this.requests.find(match)
@@ -685,7 +766,7 @@ export class MockBridge {
     return this.requests.filter((r) => r.method === method).map((r) => r.params)
   }
 
-  // ── 连接 ──
+  // ── Connections ──
 
   private onConnection(socket: net.Socket): void {
     const conn: Conn = { socket, authed: false, client: '', buffer: '' }
@@ -740,8 +821,9 @@ export class MockBridge {
         serverEpoch: this.epoch,
         seq: this.seq,
       })
-      // 补发，紧跟在 hello 响应之后：
-      //   带了 epoch 且一致 → seq > lastSeq 的；带了但不一致 → 这次启动以来缓冲里的全部；没带 → 不补发。
+      // Replay, right after the hello response:
+      //   with an epoch that matches → those with seq > lastSeq; with one that doesn't → everything in the buffer
+      //   since this start; without one → nothing.
       if (typeof params.serverEpoch === 'string') {
         const after = params.serverEpoch === this.epoch && typeof params.lastSeq === 'number' ? params.lastSeq : 0
         for (const e of this.buffer) {
@@ -768,11 +850,11 @@ export class MockBridge {
       if (e instanceof RpcError) this.replyError(conn, msg.id, e.code, e.message)
       else this.replyError(conn, msg.id, 'internal', e instanceof Error ? e.message : String(e))
     }
-    // 响应写出去之后才发生的事（比如新任务的 running 事件）
+    // What happens only after the response is written (such as the running event of a new task)
     for (const fn of after) fn()
   }
 
-  // ── 协议方法 ──
+  // ── Protocol methods ──
 
   private bot(name: unknown): MockBot {
     const bot = this.bots.get(String(name))
@@ -790,7 +872,7 @@ export class MockBridge {
     return { x: Math.floor(bot.pos.x), y: Math.floor(bot.pos.y), z: Math.floor(bot.pos.z) }
   }
 
-  /** world.find / containers / entities 的中心：{x,y,z}，或者 {bot}。 */
+  /** The center of world.find / containers / entities: {x,y,z} or {bot}. */
   private center(p: Json): { x: number; y: number; z: number } {
     if (typeof p.bot === 'string') return this.blockOf(this.onlineBot(p.bot))
     for (const k of ['x', 'y', 'z']) {
@@ -806,7 +888,7 @@ export class MockBridge {
 
   private statusOf(bot: MockBot): Json {
     const base = { name: bot.name, uuid: bot.uuid, online: bot.online, settings: bot.settings, task: bot.task, queue: bot.queue, ...(bot.skin ? { skin: true } : {}) }
-    // 离线的 bot 只有上面这几项
+    // A bot that is offline has only the fields above
     if (!bot.online) return base
     return {
       ...base,
@@ -833,8 +915,10 @@ export class MockBridge {
   }
 
   /**
-   * 按一下 mod 的键（bot.key）：照真的身体，有任务在跑是 busy、没有这个键是 bad_request；
-   * 穿着直升机背包时 toggleActions 蹲着按是开关、不蹲按是普通和悬停之间切换，结果里是数据里变了的值和游戏说的话。别的情况什么都不变。
+   * Presses a mod key once (bot.key), like the real body: busy while a task runs, bad_request for a key that doesn't
+   * exist;
+   * with a copter pack on, toggleActions while sneaking switches it on or off and without sneaking between normal and
+   * hover, and the result has the values that changed in its data and what the game said. Otherwise nothing changes.
    */
   private pressKey(bot: MockBot, p: Json): Json {
     if (bot.task) throw new RpcError('busy', 'a task is running; keys are pressed when the bot is idle')
@@ -850,7 +934,10 @@ export class MockBridge {
     return { key, changed: [{ slot: copter!.slot, key: 'wearableData.status', was: String(was), now: String(now) }], said: [`CopterPack: ${['Off', 'Normal Mode', 'Hover Mode'][now]}.`] }
   }
 
-  /** 假世界里某一格是什么：y=64 是草地，往下是石头，往上是空气；blueprint 任务动过的格子以动过的为准。 */
+  /**
+   * What a cell of the fake world is: y=64 is grass, below it stone, above it air; cells the blueprint task changed
+   * are as changed.
+   */
   private blockAt(x: number, y: number, z: number, detail = false, path?: string): Json {
     if (Math.abs(x) > LOADED_RADIUS || Math.abs(z) > LOADED_RADIUS) return { x, y, z, loaded: false }
     const chest = this.containers.find((c) => c.x === x && c.y === y && c.z === z)
@@ -861,7 +948,8 @@ export class MockBridge {
     if (machine) {
       const block = { x, y, z, id: 'gregtech:gt.blockmachines', meta: 0, name: machine.name, air: false, solid: true, liquid: false, replaceable: false, hardness: 2, tileEntity: true, inventory: true, ...attachments(machine) }
       if (!detail) return block
-      // 它自己知道的全部：照真的身体，path 只看存档数据里的一个键（这里只认顶层的键）
+      // Everything it knows about itself: like the real body, path looks at just one key of the saved data (only
+      // top-level keys here)
       const saved = (machine.saved ?? {}) as Json
       const part = path !== undefined && path.length > 0 ? saved[path] : saved
       return {
@@ -924,7 +1012,7 @@ export class MockBridge {
       case 'world.block': {
         const path = typeof p.path === 'string' ? p.path.trim() : undefined
         const block = this.blockAt(this.num(p, 'x'), this.num(p, 'y'), this.num(p, 'z'), p.detail === true || (path !== undefined && path.length > 0), path)
-        // 没有自己数据的方块：只有原有字段，外加一句说明
+        // A block without data of its own: only the usual fields plus a sentence saying so
         if ((p.detail === true || path) && block.loaded !== false && block.saved === undefined) return { ...block, detail: 'this block keeps no data of its own: its id and meta are all there is' }
         return block
       }
@@ -940,7 +1028,7 @@ export class MockBridge {
           const hr: number[] = []
           const tr: number[] = []
           for (let x = x1; x <= x2; x++) {
-            // 一个固定的小地形：大部分是 y=64 的草地，一个小土包，角上一格水
+            // A small fixed terrain: mostly grass at y=64, a small mound, a cell of water in the corner
             const hill = Math.max(0, 3 - Math.floor(Math.hypot(x - (x1 + 4), z - (z1 + 4))))
             const pond = x === x2 && z === z2
             hr.push(pond ? 63 : 64 + hill)
@@ -965,7 +1053,8 @@ export class MockBridge {
         }
       }
       case 'world.blocks': {
-        // 一个盒子里的全部方块：调色板加“下标, 连续几格”，x 最快、其次 z、最后 y；没加载的格子记成 {id:"?"}
+        // All blocks in a box: the palette plus "index, run length", x fastest, then z, then y; cells that aren't
+        // loaded are {id:"?"}
         const lo = (a: string, b: string): number => Math.min(this.num(p, a), this.num(p, b))
         const hi = (a: string, b: string): number => Math.max(this.num(p, a), this.num(p, b))
         const [x1, y1, z1, x2, y2, z2] = [lo('x1', 'x2'), lo('y1', 'y2'), lo('z1', 'z2'), hi('x1', 'x2'), hi('y1', 'y2'), hi('z1', 'z2')]
@@ -1012,7 +1101,8 @@ export class MockBridge {
         const limit = Math.max(1, Math.min(100, typeof p.limit === 'number' ? p.limit : 40))
         const controller = this.containers.find((x) => x.kind === 'drawer_controller')
         const drawers = this.containers.filter((x) => x.kind === 'drawers')
-        // 由近到远；抽屉带 kind:"drawers"，普通箱子没有这一项；抽屉管理器自己不装东西
+        // From near to far; drawers have kind:"drawers", which ordinary chests don't; the drawer controller holds
+        // nothing itself
         const containers = [...this.containers]
           .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y, a.z - c.z) - Math.hypot(b.x - c.x, b.y - c.y, b.z - c.z))
           .map((box) => ({
@@ -1030,22 +1120,25 @@ export class MockBridge {
             ...(box.attached ? { attached: box.attached } : {}),
             ...attachments(box),
           }))
-        // 原料格里放着东西的机器也是容器（原料格、产物格不分，合在一起列）；带覆盖板、带罐的机器也列，覆盖板和罐照样带着
+        // Machines with something in their input slots are containers too (input and output slots listed together);
+        // so are machines with covers or tanks, which come along as usual
         const machines = this.machines.filter((m) => m.inputs !== undefined || m.covers !== undefined || m.tanks !== undefined).map((m) => ({ ...attachments(m), x: m.x, y: m.y, z: m.z, id: m.id ?? 'gregtech:gt.blockmachines', name: m.name, kind: 'machine', slots: m.inputSlots + 1, usedSlots: (m.inputs ?? []).length, items: m.inputs ?? [] }))
         const merge = (slots: MockDevice['slots']): { id: string; meta: number; count: number; name: string }[] => slots.filter((x) => x.item && x.kind !== 'ghost').map((x) => ({ ...x.item! }))
         const devices = this.devices.map((d) => ({ x: d.x, y: d.y, z: d.z, id: d.id, name: d.name, slots: d.slots.length, usedSlots: merge(d.slots).length, items: merge(d.slots) }))
-        // 和真的身体一样：以中心为心、每个方向 radius 格的立方体里的才算（radius 0 就是中心那一格上的那个容器）
+        // Like the real body: only those in the cube of radius blocks in each direction around the center (radius 0
+        // is the container on the center block itself)
         const radius = Math.max(0, typeof p.radius === 'number' ? p.radius : 12)
         if (radius > 32) throw new RpcError('too_large', 'radius is limited to 32')
         const all = [...containers, ...machines, ...devices].filter((box) => Math.max(Math.abs(box.x - c.x), Math.abs(box.y - c.y), Math.abs(box.z - c.z)) <= radius)
-        // 每个容器最多列 kinds 种（默认 60），没列的记在 moreKinds 里
+        // At most kinds kinds are listed per container (60 by default), with those not listed counted in moreKinds
         const kinds = Math.max(1, Math.min(2000, typeof p.kinds === 'number' ? p.kinds : 60))
         const listed = all.slice(offset, offset + limit).map((box) => (box.items.length > kinds ? { ...box, items: box.items.slice(0, kinds), moreKinds: box.items.length - kinds } : box))
-        // total 是范围里的总数，containers 只是从 offset 起的一页
+        // total is the number in range, containers just the page from offset on
         return { containers: listed, total: all.length, offset }
       }
       case 'world.drawers': {
-        // 一个抽屉管理器管着的全部抽屉，逐格列出；给的位置是普通抽屉时只有它自己
+        // All drawers a drawer controller manages, compartment by compartment; when the given position is an ordinary
+        // drawer, only that one
         const at = { x: this.num(p, 'x'), y: this.num(p, 'y'), z: this.num(p, 'z') }
         const here = this.containers.find((box) => box.x === at.x && box.y === at.y && box.z === at.z)
         if (!here || (here.kind !== 'drawers' && here.kind !== 'drawer_controller')) throw new RpcError('bad_request', 'there are no drawers at that position')
@@ -1058,11 +1151,12 @@ export class MockBridge {
           slotsTotal += box.slots
           slotsUsed += box.items.length
           box.items.forEach((item, slot) => {
-            // front / hit：玩家点这一格时点的面和位置（这里的抽屉都朝南，一个方块里的几格从上往下排）
+            // front / hit: the side and position a player clicks for this compartment (the drawers here all face
+            // south, and a block's compartments are arranged from top to bottom)
             const hit = { x: 0.5, y: Math.round((1 - (slot + 0.5) / box.slots) * 100) / 100, z: 1 }
             if (below === undefined || item.count < below) slots.push({ x: box.x, y: box.y, z: box.z, slot, id: item.id, meta: item.meta, name: item.name, count: item.count, room: Math.max(0, 2048 - item.count), front: 'south', hit })
           })
-          // 没指定物品的空格（只在不筛数量时列）
+          // Empty compartments without an item assigned (only listed when not filtering by count)
           if (below === undefined) for (let slot = box.items.length; slot < box.slots; slot++) slots.push({ x: box.x, y: box.y, z: box.z, slot, empty: true })
         }
         const offset = Math.max(0, typeof p.offset === 'number' ? p.offset : 0)
@@ -1089,7 +1183,8 @@ export class MockBridge {
         if (query.length < 2) throw new RpcError('bad_request', 'query needs at least two characters')
         const limit = Math.max(1, Math.min(40, typeof p.limit === 'number' ? p.limit : 12))
         const words = query.split(/\s+/)
-        // 名字或 id 里包含 query 的每个词；名字完全一样的最前，其次是以它开头的，做得出来的排在做不出来的前面
+        // The name or id contains every word of query; an exact name comes first, then names that begin with it, and
+        // those that can be made come before those that can't
         const hits = this.recipeBook
           .filter((e) => words.every((w) => e.name.toLowerCase().includes(w) || e.id.toLowerCase().includes(w)))
           .map((e) => {
@@ -1114,7 +1209,7 @@ export class MockBridge {
         const meta = typeof p.meta === 'number' ? Math.max(0, p.meta) : 0
         const entry = this.recipeEntry(p.id, meta)
         if (!entry) throw new RpcError('not_found', `no such item is known: ${String(p.id)}/${meta}; item.search finds ids`)
-        // 带了 bot 时它必须在线，原料里有它身上现有的数量
+        // A bot that is given has to be online, and the ingredients have how many of each it carries
         const bot = p.bot !== undefined ? this.onlineBot(p.bot) : undefined
         const craftingLimit = Math.max(0, Math.min(12, typeof p.crafting === 'number' ? p.crafting : 4))
         const machineLimit = Math.max(0, Math.min(24, typeof p.machines === 'number' ? p.machines : 8))
@@ -1124,7 +1219,7 @@ export class MockBridge {
             ? { index, gives: r.gives, unreadable: true }
             : { index, gives: r.gives, grid: r.grid, ingredients: r.ingredients.map((ing) => this.ingredientJson(ing, ing.count, bot)) },
         )
-        // 每种机器先各列两条；指定了 machine 就只列那种机器的
+        // Two of each kind of machine are listed first; with machine only those of that kind
         const all = [...(entry.machines ?? [])].sort((a, b) => Number(a.eut) - Number(b.eut) || Number(a.seconds) - Number(b.seconds))
         const perMachine: Record<string, number> = {}
         for (const m of all) perMachine[String(m.machine)] = (perMachine[String(m.machine)] ?? 0) + 1
@@ -1152,7 +1247,7 @@ export class MockBridge {
         if (radius > 64) throw new RpcError('too_large', 'radius is limited to 64')
         const want = typeof p.name === 'string' && p.name.trim().length > 0 ? p.name.trim().toLowerCase() : undefined
         const limit = Math.max(1, Math.min(60, typeof p.limit === 'number' ? p.limit : 30))
-        // 由近到远；name 给了就只列名字或配方种类里含它的
+        // From near to far; with name only those whose name or kind of recipe contains it
         const found = this.machines
           .filter((m) => Math.max(Math.abs(m.x - c.x), Math.abs(m.y - c.y), Math.abs(m.z - c.z)) <= radius)
           .filter((m) => want === undefined || `${m.name} ${m.recipes}`.toLowerCase().includes(want))
@@ -1182,11 +1277,12 @@ export class MockBridge {
               container: box.name,
               ...(box.kind ? { kind: box.kind } : {}),
               count: found.reduce((n, i) => n + i.count, 0),
-              // 按矿辞名或不带 meta 查时，说清这一处具体是哪几种
+              // For a search by ore dictionary name or without meta, say which kinds this place has
               ...(ore !== undefined || meta === undefined ? { items: found.slice(0, 4).map((i) => ({ id: i.id, meta: i.meta, count: i.count, name: i.name })) } : {}),
             }))
             .sort((a, b) => b.count - a.count)
-          // 机器各个面上能装东西的覆盖板：里面的东西也算存货，那个存放点带 kind:"cover"、覆盖板的名字和哪个面
+          // Covers on a machine's sides that hold items: what is in them counts as stock too, and that place has
+          // kind:"cover", the cover's name and the side
           for (const m of this.machines) {
             if (Math.max(Math.abs(m.x - c.x), Math.abs(m.y - c.y), Math.abs(m.z - c.z)) > radius) continue
             for (const cover of m.covers ?? []) {
@@ -1216,16 +1312,17 @@ export class MockBridge {
         return { items, containersLookedInto: near.length }
       }
       case 'quest.progress': {
-        // 谁做完了哪些任务。任务的内容大脑自己有（本地资料），所以这里只有 id。
+        // Who completed which quests. The brain has the quests' content itself (local packdata), so there are only
+        // ids here.
         this.quests()
         if (typeof p.player !== 'string' || p.player.length === 0) throw new RpcError('bad_request', 'missing or non-text field: player')
         const key = p.player.toLowerCase()
         const known = this.questProgress.get(key)
         const online = this.players.some((pl) => pl.name.toLowerCase() === key) || [...this.bots.values()].some((b) => b.online && b.name.toLowerCase() === key)
-        // 从没上过线的玩家不是错误：没有做完的任务，并带 known:false
+        // A player who was never online isn't an error: no completed quests, with known:false
         if (!known && !online) return { player: p.player, completed: [], known: false }
         const completed = [...(known?.complete ?? [])]
-        // 做完了、有奖励、还没领的
+        // Complete, with a reward that hasn't been claimed yet
         const withReward = new Set(this.quests().filter((q) => q.rewards.length > 0).map((q) => q.id))
         return { player: p.player, completed, unclaimed: completed.filter((id) => withReward.has(id) && !known?.claimed.has(id)) }
       }
@@ -1239,7 +1336,7 @@ export class MockBridge {
           lines.push({
             name,
             quests: inLine.length,
-            // complete / available 只在给了 player 时有
+            // complete / available only when player is given
             ...(who ? { complete: states.filter((st) => st?.startsWith('complete')).length, available: states.filter((st) => st === 'available').length } : {}),
           })
         }
@@ -1262,7 +1359,7 @@ export class MockBridge {
           const title = q.name.toLowerCase()
           const text = q.description.toLowerCase()
           if (!words.every((w) => title.includes(w) || text.includes(w))) continue
-          // 只在说明里出现的词，比标题里出现的排得靠后
+          // Words that only occur in the description rank lower than those in the title
           hits.push({ q, st, score: words.filter((w) => !title.includes(w)).length * 10 + (words.length > 0 ? Math.floor(title.length / 8) : 0) })
         }
         hits.sort((a, b) => a.score - b.score)
@@ -1290,7 +1387,7 @@ export class MockBridge {
             .map((r) => book.find((x) => x.id === r))
             .filter((r): r is MockQuest => r !== undefined)
             .map((r) => ({ id: r.id, name: r.name, ...(who ? { complete: who.complete.has(r.id) } : {}) })),
-          // 这里简化成：任务做完了，它的每个子任务就都算完成
+          // Simplified here: when the quest is complete, each of its tasks counts as complete
           tasks: q.tasks.map((t) => ({ type: t.type, ...(done !== undefined ? { complete: done } : {}), ...t })),
           rewards: q.rewards,
         }
@@ -1311,7 +1408,7 @@ export class MockBridge {
       }
       case 'blueprint.check': {
         const plan = this.blueprintPlan(p)
-        // 带了 bot 时它必须在线，materials 里有它身上的数量
+        // A bot that is given has to be online, and materials has how many of each it carries
         const bot = p.bot !== undefined ? this.onlineBot(p.bot) : undefined
         return this.surveyBlueprint(plan, bot, p.layers !== false)
       }
@@ -1344,7 +1441,8 @@ export class MockBridge {
       case 'bot.spawn': {
         const name = String(p.name ?? '')
         if (!/^[A-Za-z0-9_]{1,16}$/.test(name)) throw new RpcError('bad_request', 'invalid bot name')
-        // 和在这个服务器玩过的真人重名：离线模式下名字就是身份，会接管对方的存档
+        // The same name as a real person who has played on this server: in offline mode the name is the identity, and
+        // it would take over that person's save
         if (this.players.some((pl) => pl.name.toLowerCase() === name.toLowerCase())) {
           throw new RpcError('denied', `${name} is the name of a real player on this server`)
         }
@@ -1353,18 +1451,19 @@ export class MockBridge {
           throw new RpcError('bad_request', 'skin needs both value and signature')
         }
         const bot = this.bots.get(name) ?? this.addBot(name, false)
-        // 真实 mod：已经在线的 bot 不能再 spawn
+        // The real mod: a bot that is online can't be spawned again
         if (bot.online) throw new RpcError('bad_request', `bot is already online: ${name}`)
         if (skin !== undefined) bot.skin = { value: String(skin.value), signature: String(skin.signature) }
         if (typeof p.x === 'number' && typeof p.y === 'number' && typeof p.z === 'number') bot.pos = { x: p.x + 0.5, y: p.y, z: p.z + 0.5 }
         bot.online = true
         bot.health = 20
-        // 欢迎语在 bot.spawned 之前到
+        // The welcome messages arrive before bot.spawned
         for (const text of JOIN_MESSAGES) this.emit('bot.message', { bot: name, text })
         this.emit('bot.spawned', { bot: name })
         return this.statusOf(bot)
       }
-      // 和真实 mod 一样：同一个玩家（uuid 不变）；在线时下线再上线，任务中断、队列取消，事件在响应之前
+      // As with the real mod: the same player (uuid unchanged); when online it goes offline and online again, the
+      // task is interrupted and the queue cancelled, with the events before the response
       case 'bot.profile': {
         const bot = this.bot(p.bot)
         const name = p.name === undefined ? undefined : String(p.name)
@@ -1432,7 +1531,7 @@ export class MockBridge {
       case 'screen.close': {
         const bot = this.onlineBot(p.bot)
         const open = this.screens.get(bot.name)
-        // 鼠标上还拿着的东西放回背包
+        // What is still held on the cursor goes back into the inventory
         if (open?.cursor) putInInventory(bot, open.cursor, open.cursor.count)
         this.screens.delete(bot.name)
         return {}
@@ -1447,7 +1546,8 @@ export class MockBridge {
       case 'bot.chat': {
         const bot = this.onlineBot(p.bot)
         this.throttle(bot)
-        // 一次最多 1000 字；每一行开头的 / 和空白都被去掉，聊天内容不会被当成指令
+        // At most 1000 characters at a time; the / and whitespace at the start of each line are removed, so chat is
+        // never taken for a command
         const whole = String(p.message ?? '')
         const message = whole
           .slice(0, 1000)
@@ -1457,7 +1557,8 @@ export class MockBridge {
           .join(' ')
         this.chatLog.push({ bot: bot.name, message })
         this.emit('chat', { player: bot.name, uuid: `uuid-${bot.name}`, message, isBot: true })
-        // 和真的身体一样回话：分成了几行（一行最多 100 字，尽量断在标点或空格后面）、超过 1000 字截掉了多少
+        // Answers like the real body: how many lines it was split into (at most 100 characters each, broken after
+        // punctuation or a space where possible) and how many characters beyond 1000 were cut
         let lines = 0
         for (let rest = message.trim(); rest.length > 0; lines++) {
           let end = Math.min(rest.length, 100)
@@ -1490,7 +1591,8 @@ export class MockBridge {
         const bot = this.onlineBot(p.bot)
         const block = this.blockAt(this.num(p, 'x'), this.num(p, 'y'), this.num(p, 'z'))
         if (block.loaded === false || block.air === true) return { ...block, canDig: false, digTicks: 0, toolSlot: -1, inReach: true, candidates: [] }
-        // 石头要匠魂镐；泥土草地徒手也行，有铲子更快；GregTech 的机器外壳要扳手（它自己说的工具类别 wrench，2 级）
+        // Stone needs a Tinkers' pickaxe; dirt and grass can be dug by hand and faster with a shovel; GregTech
+        // machine casings need a wrench (the tool class they name themselves is wrench, level 2)
         const stone = block.id === 'minecraft:stone'
         const casing = typeof block.id === 'string' && block.id.startsWith('gregtech:gt.blockcasings')
         const needs = casing ? { tool: 'wrench', level: 2, toolRequired: true } : stone ? { tool: 'pickaxe', level: 0, toolRequired: true } : { tool: 'shovel', level: 0, toolRequired: false }
@@ -1527,7 +1629,7 @@ export class MockBridge {
         } else {
           ids = this.cancelAll(bot)
         }
-        // “任务被取消”的事件已经在上面发出去了，响应在它们之后
+        // The "task cancelled" events were already sent above, and the response comes after them
         return { canceled: ids.length, ids }
       }
       case 'task.list': {
@@ -1539,8 +1641,8 @@ export class MockBridge {
     }
   }
 
-  /** 以 bot 身份执行指令。回显既在 output 里，也作为 bot.message 事件发出（事件在响应之前）。 */
-  /** 短时间内说话和指令太多：拒绝（真实服务器再多会把它当刷屏踢掉）。 */
+  /** Runs a command as the bot. The echo is both in output and sent as a bot.message event (before the response). */
+  /** Too much speaking and too many commands in a short time: refused (a real server would kick it for spamming). */
   private throttle(bot: MockBot): void {
     const now = Date.now()
     const recent = (this.chatTimes.get(bot.name) ?? []).filter((t) => now - t < CHAT_BURST_WINDOW_MS)
@@ -1556,7 +1658,7 @@ export class MockBridge {
     const words = command.trim().split(/\s+/)
     const [verb = '', ...args] = words
     if (command.length > COMMAND_MAX_CHARS) throw new RpcError('bad_request', 'the command is too long for a chat line')
-    // 指令必须以允许列表里某一项的全部单词开头
+    // A command has to begin with all words of an entry on the allow list
     const allowed = ALLOWED_COMMANDS.some((entry) => {
       const parts = entry.split(' ')
       return parts.every((w, i) => words[i] === w)
@@ -1595,7 +1697,7 @@ export class MockBridge {
     return output
   }
 
-  // ── 任务 ──
+  // ── Tasks ──
 
   private taskStart(p: Json, after: (() => void)[]): unknown {
     const bot = this.bot(p.bot)
@@ -1614,7 +1716,8 @@ export class MockBridge {
       if (inputs.some((i) => typeof i.count !== 'number' || i.count <= 0)) throw new RpcError('bad_request', 'each input needs a count')
     }
     if (type === 'use') {
-      // 手里拿着 item（不给就是空手，这时必须给 on）；可以指定点哪个面、点哪一点、连点几下
+      // Holds item (without it an empty hand, and then on is required); which side to click, where on it and how many
+      // times can be given
       const item = spec.item as Json | undefined
       if (item !== undefined && (item === null || typeof item !== 'object' || typeof item.id !== 'string')) throw new RpcError('bad_request', 'item must be {id, meta?}')
       if (item === undefined && positions(spec.on).length === 0) throw new RpcError('bad_request', 'an empty hand needs a block to click: give on')
@@ -1625,20 +1728,21 @@ export class MockBridge {
       throw new RpcError('bad_request', 'ticks is how long to hold the keys: 1 to 1200 (20 make a second)')
     }
     if ((type === 'deposit' || type === 'withdraw') && (spec.container as Json | undefined)?.item !== undefined) {
-      // 随身的包当容器：{item:{id, meta?}}；往里放必须列出放什么
+      // A carried bag as the container: {item:{id, meta?}}; storing in it requires a list of what to store
       const item = (spec.container as Json).item as Json | null
       if (item === null || typeof item !== 'object' || typeof item.id !== 'string') throw new RpcError('bad_request', 'container.item must be {id, meta?}')
       if (type === 'deposit' && !(Array.isArray(spec.items) && spec.items.length > 0)) throw new RpcError('bad_request', 'items must list what goes into the bag')
     }
     if (type === 'craft' && spec.grid !== undefined) {
-      // 调用方把摆法说出来的写法：3×3 一行一行数的 9 格
+      // The form in which the caller gives the layout: the 9 cells of the 3×3, row by row
       if (!Array.isArray(spec.grid) || spec.grid.length !== 9) throw new RpcError('bad_request', 'grid must list the 9 cells of a 3x3 grid, row by row')
       if (spec.grid.every((cell) => cell === null)) throw new RpcError('bad_request', 'the grid is empty')
     } else if (type === 'craft' && !this.recipeBook.some((e) => e.id === spec.id)) {
       throw new RpcError('bad_request', `unknown item id: ${String(spec.id)}`)
     }
     if (type === 'blueprint') {
-      // 和真实 mod 一样：参数不对、没有这张图纸、范围超过 64×64 列，都在启动时就以 bad_request 拒绝
+      // As with the real mod: wrong arguments, no such blueprint and an area beyond 64×64 columns are all refused
+      // with bad_request at the start
       const plan = this.blueprintPlan(spec)
       const wide = plan.x2 - plan.x1 + 1
       const deep = plan.z2 - plan.z1 + 1
@@ -1656,7 +1760,7 @@ export class MockBridge {
       id: `t${this.nextTask++}`,
       type,
       params: { ...spec },
-      // 响应里总是 queued；真正开始时另发一个 running 的 task.update
+      // The response always says queued; a task.update with running is sent when it really starts
       state: 'queued',
       progress: { done: 0, total: 100, phase: '', note: '' },
       createdAt: Date.now(),
@@ -1670,7 +1774,7 @@ export class MockBridge {
         after.push(() => this.run(bot, task))
       }
     } else {
-      // 被顶掉的任务的 canceled 事件在响应之前发出
+      // The canceled events of tasks that are replaced are sent before the response
       replaced = this.cancelAll(bot)
       bot.task = task
       after.push(() => this.run(bot, task))
@@ -1685,13 +1789,14 @@ export class MockBridge {
     this.emit('task.update', { bot: bot.name, task: { ...task } })
   }
 
-  /** 任务开始执行：发 running；有些任务像真实 mod 那样立刻就有结果。 */
+  /** A task begins: sends running; some tasks have a result at once, as with the real mod. */
   private run(bot: MockBot, task: MockTask): void {
     if (bot.task !== task || task.state !== 'queued') return
     bot.task = task
     const p = task.params
 
-    // 一开始就注定失败的任务。真实 mod 这时会连发两次 failed 的 task.update，第一次没有 finishedAt。
+    // A task bound to fail from the start. The real mod then sends two task.updates with failed in a row, the first
+    // without finishedAt.
     const doomed = this.failsAtOnce(bot, task)
     if (doomed) {
       task.state = 'failed'
@@ -1715,7 +1820,8 @@ export class MockBridge {
     }
     if (task.type === 'withdraw' || task.type === 'deposit') {
       const at = (p.container ?? {}) as Json
-      // 容器是一个位置，或者“身上这件东西右键打开的界面”（随身的包）
+      // The container is a position or "the GUI that opens when right-clicking with this carried item" (a carried
+      // bag)
       const opener = at.item as { id: string; meta?: number } | undefined
       let box: { items: { id: string; meta: number; count: number; name: string }[]; kind?: string; slots?: number } | undefined
       if (opener) {
@@ -1730,7 +1836,8 @@ export class MockBridge {
         }
         box = { items: inside }
       } else if (typeof at.side === 'string') {
-        // 点那个面（蹲着）：打开的是那个面上覆盖板自己的界面，往它里面存取。没蹲、或者那个面没有能装东西的覆盖板，就没有界面可用
+        // Clicking that side (while sneaking) opens the GUI of the cover on it, for storing and retrieving there.
+        // When not sneaking, or when the side has no cover that holds items, there is no GUI to use
         const owner = this.machines.find((m) => m.x === at.x && m.y === at.y && m.z === at.z)
         const cover = at.sneak === true ? owner?.covers?.find((cv) => cv.side === at.side && cv.slots !== undefined) : undefined
         if (!cover) {
@@ -1740,10 +1847,14 @@ export class MockBridge {
         box = { items: (cover.items ??= []), kind: 'machine', slots: cover.slots! }
       } else {
         box = this.containers.find((c) => c.x === at.x && c.y === at.y && c.z === at.z)
-        // GregTech 机器：放是放进原料格；取默认只从产物格取（process 不带 leave 时做完就取空了，带 leave 的产物留在里面），fromInputs 才从原料格取
+        // GregTech machine: storing puts things into the input slots; retrieving takes only from the output slots by
+        // default (process without leave empties them when done, with leave the products stay there), and from the
+        // input slots only with fromInputs
         const machine = box ? undefined : this.machines.find((m) => m.x === at.x && m.y === at.y && m.z === at.z)
         if (machine) box = task.type === 'deposit' || p.fromInputs === true ? { items: (machine.inputs ??= []), kind: 'machine', slots: machine.inputSlots } : { items: (machine.outputs ??= []) }
-        // 身体不认识的机器：界面里有“放不进东西的格子”的就是机器——取默认只取这些产物格，fromInputs 取其余的；放是放进能放的格子
+        // A machine the body doesn't know: a GUI with "slots that accept nothing" is a machine's; retrieving takes
+        // only from these output slots by default and from the others with fromInputs, and storing puts things into
+        // the slots that accept them
         const device = box ? undefined : this.devices.find((d) => d.x === at.x && d.y === at.y && d.z === at.z)
         if (device) {
           this.endTask(bot, task, 'done', { result: task.type === 'deposit' ? this.deviceDeposit(bot, device, (Array.isArray(p.items) ? p.items : []) as Json[]) : this.deviceWithdraw(bot, device, (Array.isArray(p.items) ? p.items : []) as Json[], p.fromInputs === true) })
@@ -1755,7 +1866,8 @@ export class MockBridge {
         return
       }
       if (task.type === 'deposit') {
-        // 东西真的从背包挪进容器。不给 items：除工具（带耐久的）、食物和 keep 以外的全部；包本身不会被放进它自己里面
+        // Things really move from the inventory into the container. Without items: everything but tools (with
+        // durability), food and keep; the bag itself isn't put into itself
         const keep = new Set((Array.isArray(p.keep) ? p.keep : []) as string[])
         const isBag = (i: MockItem): boolean => opener !== undefined && i.id === opener.id
         const wanted: Json[] = Array.isArray(p.items)
@@ -1768,7 +1880,8 @@ export class MockBridge {
           const have = bot.inventory.filter(fits).reduce((n, i) => n + i.count, 0)
           for (const got of takeItems(bot.inventory, fits, typeof want.count === 'number' ? want.count : have)) {
             const stack = box.items.find((i) => i.id === got.id && i.meta === got.meta)
-            // 抽屉：只收已经装着的那几种，或者放进还没指定物品的空格
+            // Drawers accept only the kinds they already hold, or take the item into a compartment without one
+            // assigned
             if (!stack && (box.kind === 'drawers' || box.kind === 'machine') && box.items.length >= (box.slots ?? 0)) {
               putInInventory(bot, got, got.count)
               full = true
@@ -1786,7 +1899,8 @@ export class MockBridge {
         return
       }
       if (task.type === 'withdraw') {
-        // 东西真的从箱子（或抽屉）挪到背包里。箱子里不够的部分记在 missing 里，任务照样是 done
+        // Things really move from the chest (or drawers) into the inventory. What the chest is short of is noted in
+        // missing, and the task is done all the same
         const missing: Json[] = []
         let moved = 0
         for (const want of (Array.isArray(p.items) ? p.items : []) as Json[]) {
@@ -1799,14 +1913,15 @@ export class MockBridge {
           }
           if (have < count) missing.push({ id: want.id, ...(typeof want.meta === 'number' ? { meta: want.meta } : {}), count: count - have })
         }
-        // 原地清掉拿空了的（包里的东西和 bags 里记的是同一个数组）
+        // Clear emptied entries in place (what is in a bag and what bags has are the same array)
         for (let n = box.items.length - 1; n >= 0; n--) if (box.items[n]!.count <= 0) box.items.splice(n, 1)
         this.endTask(bot, task, 'done', { result: missing.length > 0 ? { moved, missing } : { moved } })
         return
       }
     }
     if (task.type === 'use') {
-      // 把身上的一件东西拿到手里（或者空手）右键：结果只报看得见的变化，加上点了几下、点的哪个面
+      // Takes a carried item into the hand (or an empty hand) and right-clicks: the result reports only visible
+      // changes, plus how many clicks and on which side
       const want = p.item as { id: string; meta?: number } | undefined
       const on = positions(p.on)[0]
       const clicks = typeof p.times === 'number' ? p.times : 1
@@ -1821,7 +1936,8 @@ export class MockBridge {
         this.endTask(bot, task, 'failed', { error: { code: 'no_material', message: 'the bot carries no such item' } })
         return
       }
-      // 对着抽屉右键：第一下把手里这一组放进去，紧接着的第二下是“双击”，身上所有同类的都放进去
+      // Right-clicking drawers: the first click stores the stack in hand, and a second right after is a "double
+      // click" that stores all of that kind being carried
       const drawer = on ? this.containers.find((box) => box.kind === 'drawers' && box.x === on.x && box.y === on.y && box.z === on.z) : undefined
       if (drawer) {
         const moved = clicks >= 2 ? held.count : Math.min(64, held.count)
@@ -1836,7 +1952,9 @@ export class MockBridge {
       if (on) this.clickLog.push({ bot: bot.name, on, item: held.id, ...clicked, ...(p.hit !== undefined ? { hit: p.hit as Json } : {}) })
       const liquid = on ? this.liquids.get(`${on.x},${on.y},${on.z}`) : undefined
       if (on && liquid) {
-        // 对着液体：像真的身体那样看着它的上表面右键，准星落在下面的方块上，没起作用就对着视线再用一次；空桶、空单元在源方块上装满
+        // At a liquid: like the real body, look at its upper surface and right-click, and when the crosshair falls on
+        // the block below and nothing happens, use it once more along the line of sight; empty buckets and cells are
+        // filled at a source block
         const filledIs = held.id === 'minecraft:bucket' ? { id: `minecraft:${liquid.fluid}_bucket`, meta: 0, name: `${liquid.name} Bucket` } : held.id === 'IC2:itemCellEmpty' && held.meta === 0 ? { id: 'IC2:itemCellEmpty', meta: 1, name: `${liquid.name} Cell` } : undefined
         const before = `${liquid.id}/${liquid.meta}`
         const gained: Json[] = []
@@ -1867,7 +1985,8 @@ export class MockBridge {
         return
       }
       if (on && MOCK_BLOCK_ITEM.test(held.id)) {
-        // 手里是方块：放进点的那个面外面的一格（和真的身体一样报那一格点之前、现在是什么，没放进去的写原因）
+        // A block in hand: placed into the cell outside the clicked side (reporting what that cell was before and is
+        // now like the real body, with the reason when it wasn't placed)
         const side = typeof p.side === 'string' ? p.side : 'north'
         const d = ({ down: [0, -1, 0], up: [0, 1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] } as Record<string, number[]>)[side] ?? [0, 1, 0]
         const cell = { x: on.x + d[0]!, y: on.y + d[1]!, z: on.z + d[2]! }
@@ -1908,7 +2027,8 @@ export class MockBridge {
       return
     }
     if (task.type === 'craft') {
-      // 配方读不了、材料不够、要工作台而附近没有：真实 mod 在第一刻就失败。grid 写法（调用方给摆法）走它自己的那套检查
+      // A recipe that can't be read, missing materials, or no crafting table nearby when one is needed: the real mod
+      // fails in the first moment. The grid form (the caller gives the layout) has checks of its own
       const plan = Array.isArray(p.grid) ? this.craftGrid(bot, task, false) : this.craftPlan(bot, task)
       if ('error' in plan && plan.error) {
         this.endTask(bot, task, 'failed', { error: plan.error, result: plan.result })
@@ -1916,21 +2036,23 @@ export class MockBridge {
       }
     }
     if (task.type === 'process' && this.deviceAt(p.machine)) {
-      // 身体不认识的机器：照玩家的办法试——开工不了的（10 秒里面什么都没变）当场失败，原料还在身上
+      // A machine the body doesn't know: tried as a player would; one that doesn't start (nothing changed inside for
+      // 10 seconds) fails on the spot with the ingredients still carried
       const tried = this.processOnDevice(bot, task, this.deviceAt(p.machine)!, false)
       if (tried.error) {
         this.endTask(bot, task, 'failed', tried)
         return
       }
     } else if (task.type === 'process') {
-      // 不是机器、原料没带、机器没开工（真实 mod 等 3 秒看它开不开工，这里立刻知道）
+      // Not a machine, ingredients not carried, or the machine didn't start (the real mod waits 3 seconds to see,
+      // here it is known at once)
       const plan = this.processPlan(bot, task)
       if ('error' in plan) {
         this.endTask(bot, task, 'failed', plan)
         return
       }
     }
-    // 和真的身体一样：给了 meta 就只认那一种
+    // Like the real body: with meta, only that kind counts
     const meta = typeof p.meta === 'number' ? p.meta : undefined
     if (task.type === 'fill' && typeof p.item === 'string' && !bot.inventory.some((i) => i.id === p.item && (meta === undefined || i.meta === meta))) {
       this.endTask(bot, task, 'failed', {
@@ -1991,7 +2113,7 @@ export class MockBridge {
     }
   }
 
-  /** 取消当前任务和整个队列，返回被取消的 id。 */
+  /** Cancels the current task and the whole queue and returns the ids cancelled. */
   private cancelAll(bot: MockBot): string[] {
     const ids: string[] = []
     const queued = bot.queue
@@ -2009,14 +2131,14 @@ export class MockBridge {
     return ids
   }
 
-  // ── 任务书 ──
+  // ── Quest book ──
 
   private quests(): MockQuest[] {
     if (!this.questBook) throw new RpcError('not_found', 'this server has no quest book (BetterQuesting)')
     return this.questBook
   }
 
-  /** 看谁的进度：在线的，或者任务书见过的。没给名字就是不看进度。 */
+  /** Whose progress to look at: someone online or known to the quest book. Without a name, no progress. */
   private questPlayer(name: unknown): { complete: Set<string>; claimed: Set<string> } | undefined {
     if (typeof name !== 'string' || name.length === 0) return undefined
     const key = name.toLowerCase()
@@ -2027,14 +2149,19 @@ export class MockBridge {
     return { complete: new Set(), claimed: new Set() }
   }
 
-  /** 每个玩家每个任务的子任务：做完没、交了几个（按 tasks 的顺序）；挑一样的奖励选了第几样。 */
+  /**
+   * The tasks of each quest for each player: whether done and how many were handed in (in the order of tasks); for a
+   * reward to choose, which was chosen.
+   */
   private readonly questTasks = new Map<string, { done: boolean[]; counted: number[][] }>()
   private readonly questChoices = new Map<string, number>()
 
   /**
-   * 任务书的按钮（quest.submit / check / choose / claim），照真的身体：只动 bot 自己的进度，按钮在客户端里是灰的时 pressed:false 带原因；
-   * 交了东西、打了勾以后子任务都满足的，任务书下一次查（这里就是下一次问）时才是 complete，这一次的结果带 tasksDone。
-   * 简化：retrieval 类按物品 id 数；别的子任务（合成、猎杀）不会被“检测”完成。
+   * The quest book's buttons (quest.submit / check / choose / claim), like the real body: only the bot's own progress
+   * changes, and a button that is grayed out in the client gives pressed:false with the reason;
+   * when handing in or ticking has met all tasks, the quest is complete at the quest book's next check (here: the
+   * next request), and this result has tasksDone.
+   * Simplified: retrieval tasks count by item id, and other tasks (crafting, hunting) are never "detected" as done.
    */
   private questPress(bot: MockBot, p: Json, button: 'submit' | 'check' | 'choose' | 'claim'): Json {
     if (bot.task) throw new RpcError('busy', 'a task is running; the quest book is for when the bot is idle')
@@ -2121,7 +2248,8 @@ export class MockBridge {
       })
       who.claimed.add(q.id)
     }
-    // 子任务都满足了：结果里任务还是原来的状态，任务书下一次查时才标完成
+    // All tasks are met: the quest still has its old state in the result and is marked complete at the quest book's
+    // next check
     const now = button === 'claim' ? this.questState(q, who)! : before
     const out: Json = { pressed: true, quest: quest(now) }
     if (button === 'submit' || button === 'check') {
@@ -2157,7 +2285,7 @@ export class MockBridge {
     return q.requires.every((r) => who.complete.has(r)) ? 'available' : 'locked'
   }
 
-  // ── 物品、配方、合成 ──
+  // ── Items, recipes, crafting ──
 
   private requireRecipes(): void {
     if (!this.recipesReady) throw new RpcError('busy', 'the recipe index is still being built; try again in a few seconds')
@@ -2167,18 +2295,18 @@ export class MockBridge {
     return this.recipeBook.find((e) => e.id === id && e.meta === meta)
   }
 
-  /** 这个物品是不是登记在这个矿辞名下。 */
+  /** Whether this item is registered under this ore dictionary name. */
   private hasOre(item: { id: string; meta: number }, ore: string): boolean {
     return this.recipeEntry(item.id, item.meta)?.ores?.includes(ore) === true
   }
 
-  /** 一件物品合不合一样原料的要求。 */
+  /** Whether an item meets an ingredient's requirement. */
   private fitsIngredient(item: { id: string; meta: number }, ing: MockCrafting['ingredients'][number]): boolean {
     if (ing.ore !== undefined) return this.hasOre(item, ing.ore)
     return item.id === ing.id && (ing.meta === undefined || item.meta === ing.meta)
   }
 
-  /** 配方里的一样原料，形状和真实 mod 的 ingredients / missing 一样；给了 bot 时带 have。 */
+  /** An ingredient of a recipe in the shape of the real mod's ingredients / missing; with a bot it has have. */
   private ingredientJson(ing: MockCrafting['ingredients'][number], count: number, bot?: MockBot): Json {
     const out: Json = { count }
     if (ing.ore !== undefined) {
@@ -2188,7 +2316,7 @@ export class MockBridge {
       if (fits[0]) out.example = { id: fits[0].id, meta: fits[0].meta }
       if (fits.length > 1) out.alternatives = fits.length
     } else {
-      // 没有 meta 表示任何变体都行
+      // No meta means that any variant will do
       const known = this.recipeBook.find((e) => e.id === ing.id && (ing.meta === undefined || e.meta === ing.meta))
       out.name = ing.meta === undefined ? `${known?.name ?? ing.id} (any variant)` : (known?.name ?? ing.id)
       out.id = ing.id
@@ -2200,7 +2328,8 @@ export class MockBridge {
   }
 
   /**
-   * craft 任务第一刻做的事：找到配方、数清材料、找到工作台。哪一步不行就是任务失败的原因（原话照真实 mod 的）。
+   * What the craft task does in the first moment: find the recipe, count the materials, find a crafting table.
+   * Whichever step fails is the reason the task fails (in the real mod's words).
    */
   private craftPlan(
     bot: MockBot,
@@ -2221,7 +2350,7 @@ export class MockBridge {
     if (!recipe) return invalid(`it has ${entry.crafting.length} crafting recipes; there is no number ${index}`, { crafted: 0, freeSlots })
     if (recipe.unreadable) return invalid('this recipe is of a kind the bot cannot lay out by itself', { crafted: 0, freeSlots })
     const rounds = Math.ceil(wanted / recipe.gives)
-    // 工具每一轮都放在那一格里，只要一件；别的原料每轮用掉一份
+    // A tool is put into its cell each round, so one is enough; the other ingredients are used up once per round
     const missing: Json[] = []
     for (const ing of recipe.ingredients) {
       const need = ing.tool ? ing.count : ing.count * rounds
@@ -2244,9 +2373,11 @@ export class MockBridge {
   }
 
   /**
-   * craft 任务的 grid 写法：调用方说每一格放什么（{id, meta?}、{ore} 或 null），做 rounds 轮。
-   * 摆好以后出什么由“游戏”说了算：这里是看这些原料凑不凑得出 gives 那个物品的某条合成配方；凑不出就失败，材料不动。
-   * apply 为 false 时只检查（任务第一刻做的事），不动背包。
+   * The craft task's grid form: the caller says what goes into each cell ({id, meta?}, {ore} or null) and it is made
+   * for rounds rounds.
+   * What comes out of the layout is up to "the game": here, whether the ingredients match one of the crafting recipes
+   * of the item in gives; when they don't, it fails and the materials aren't touched.
+   * With apply false it only checks (what the task does in the first moment) and doesn't touch the inventory.
    */
   private craftGrid(bot: MockBot, task: MockTask, apply = true): { result: Json; error?: NonNullable<MockTask['error']> } {
     const p = task.params
@@ -2256,7 +2387,7 @@ export class MockBridge {
     const fits = (item: { id: string; meta: number }, cell: Json): boolean =>
       typeof cell.ore === 'string' ? this.hasOre(item, cell.ore) : item.id === cell.id && (cell.meta === undefined || item.meta === cell.meta)
     const isTool = (cell: Json): boolean => typeof cell.ore === 'string' && cell.ore.startsWith('craftingTool')
-    // 同一样原料占了几格就要几份；工具只要一件，不消耗
+    // An ingredient takes as many as the cells it occupies; of a tool one is enough, and it isn't consumed
     const groups = new Map<string, { cell: Json; cells: number }>()
     for (const { cell } of cells) {
       const key = JSON.stringify(cell)
@@ -2271,7 +2402,7 @@ export class MockBridge {
       if (have < need) missing.push({ count: need - have, ...(typeof cell.ore === 'string' ? { ore: cell.ore } : { id: cell.id, ...(cell.meta !== undefined ? { meta: cell.meta } : {}) }) })
     }
     if (missing.length > 0) return { error: { code: 'no_material', message: `the inventory lacks ingredients for ${rounds} round(s) of this recipe`, detail: { missing } }, result: { crafted: 0, freeSlots } }
-    // 摆不摆得进 2×2：占的行、列各不超过两排
+    // Whether it fits into 2×2: no more than two rows and two columns are occupied
     const rows = cells.map((c) => Math.floor(c.g / 3))
     const columns = cells.map((c) => c.g % 3)
     const pocket = Math.max(...rows) - Math.min(...rows) <= 1 && Math.max(...columns) - Math.min(...columns) <= 1
@@ -2280,7 +2411,8 @@ export class MockBridge {
       const table = positions(p.table)[0] ?? this.craftingTables.find((t) => Math.max(Math.abs(t.x - here.x), Math.abs(t.y - here.y), Math.abs(t.z - here.z)) <= CRAFT_TABLE_SEARCH)
       if (!table) return { error: { code: 'invalid', message: `this recipe needs a crafting table and none is within ${CRAFT_TABLE_SEARCH} blocks; give the position of one` }, result: { crafted: 0, freeSlots } }
     }
-    // “游戏”出什么：配方书里 gives 那个物品的合成配方，原料的份数对得上才算
+    // What "the game" gives: the crafting recipes of the item in gives, which only count when the amounts of the
+    // ingredients match
     const gives = p.gives as Json | undefined
     const entry = gives ? this.recipeEntry(gives.id, typeof gives.meta === 'number' ? gives.meta : 0) : undefined
     const recipe = entry?.crafting?.find(
@@ -2295,7 +2427,10 @@ export class MockBridge {
     return { result: { crafted, item: { id: entry.id, meta: entry.meta, name: entry.name }, freeSlots: 36 - bot.inventory.length } }
   }
 
-  /** craft 任务做完时的样子：原料从背包里用掉（工具留着），成品进背包。 */
+  /**
+   * When the craft task is done: the ingredients are used up from the inventory (tools stay) and the product goes
+   * into it.
+   */
   private craft(bot: MockBot, task: MockTask): { result: Json; error?: NonNullable<MockTask['error']> } {
     if (Array.isArray(task.params.grid)) return this.craftGrid(bot, task)
     const plan = this.craftPlan(bot, task)
@@ -2309,14 +2444,17 @@ export class MockBridge {
     return { result: { crafted, item: { id: plan.entry.id, meta: plan.entry.meta, name: plan.entry.name }, freeSlots: 36 - bot.inventory.length } }
   }
 
-  // ── 身体不认识的机器、通用的界面 ──
+  // ── Machines the body doesn't know, and GUIs in general ──
 
   private deviceAt(at: unknown): MockDevice | undefined {
     const pos = (at ?? {}) as Json
     return this.devices.find((d) => d.x === pos.x && d.y === pos.y && d.z === pos.z)
   }
 
-  /** 机器自己干活：能放东西的格子里凑齐一条配方的原料（要燃料的还得有燃料），就做到做不动为止。返回做了几轮。 */
+  /**
+   * The machine works by itself: whenever the slots that accept things have a recipe's ingredients (and fuel for
+   * those that need it), it goes on until it can't. Returns the number of rounds.
+   */
   private runDevice(d: MockDevice): number {
     const ins = d.slots.filter((x) => x.kind === 'in')
     const have = (want: { id: string; meta: number }): number => ins.reduce((n, x) => (x.item && x.item.id === want.id && x.item.meta === want.meta ? n + x.item.count : n), 0)
@@ -2334,7 +2472,7 @@ export class MockBridge {
     for (;;) {
       const recipe = d.recipes.find((r) => r.inputs.every((i) => have(i) >= i.count) && (!r.fuel || (d.burning ?? 0) > 0 || have(r.fuel) >= 1))
       if (!recipe || rounds >= 256) return rounds
-      // 一份燃料烧 8 轮
+      // One piece of fuel burns for 8 rounds
       if (recipe.fuel) {
         if ((d.burning ?? 0) <= 0) {
           take(recipe.fuel, 1)
@@ -2353,7 +2491,10 @@ export class MockBridge {
     }
   }
 
-  /** 把一组东西放进机器能放东西的格子：同种的叠上去，否则占一个空格；没地方就放不进去。返回放进去几个。 */
+  /**
+   * Puts a stack into the slots of a machine that accept things: onto the same kind, otherwise into an empty slot;
+   * without room it isn't put in. Returns how many were.
+   */
   private putIntoDevice(d: MockDevice, item: { id: string; meta: number; name: string }, count: number): number {
     const same = d.slots.find((x) => x.kind === 'in' && x.item && x.item.id === item.id && x.item.meta === item.meta)
     const free = same ?? d.slots.find((x) => x.kind === 'in' && !x.item)
@@ -2400,12 +2541,14 @@ export class MockBridge {
   }
 
   /**
-   * 对着身体不认识的机器 process：把原料点进去 → 等里面不再变化 → 把产物格里的东西取回来。
-   * apply 为 false 只看它开不开工（不动任何东西）。10 秒里面什么都没变就是没开工：原料取回来，以 invalid 失败。
+   * process on a machine the body doesn't know: click the ingredients in → wait until nothing changes inside any more
+   * → fetch what is in the output slots.
+   * With apply false it only looks at whether it starts (without touching anything). Nothing changing for 10 seconds
+   * means that it didn't start: the ingredients are taken back and it fails with invalid.
    */
   private processOnDevice(bot: MockBot, task: MockTask, d: MockDevice, apply: boolean): { result: Json; error?: NonNullable<MockTask['error']> } {
     const wanted = (Array.isArray(task.params.inputs) ? task.params.inputs : []) as Json[]
-    // 在一份副本上试
+    // tried on a copy
     const trial: MockDevice = apply ? d : { ...d, slots: d.slots.map((x) => ({ kind: x.kind, ...(x.item ? { item: { ...x.item } } : {}) })) }
     const pack: MockBot = apply ? bot : { ...bot, inventory: bot.inventory.map((i) => ({ ...i })) }
     let put = 0
@@ -2419,13 +2562,14 @@ export class MockBridge {
     }
     pack.inventory = pack.inventory.filter((i) => i.count > 0)
     const rounds = put > 0 ? this.runDevice(trial) : 0
-    // 放下就走：身体读不懂这种机器开没开工，东西放进去就算数；产物留在它的产物格里
+    // Leaving after loading: the body can't tell whether such a machine has started, so putting things in is enough;
+    // the products stay in its output slot
     if (task.params.leave === true && put > 0) {
       if (apply) bot.inventory = pack.inventory
       return { result: { put, left: true, note: 'the things are in and the task ended without waiting; whether this machine started cannot be read. What it makes stays in it until it is taken out', freeSlots: 36 - pack.inventory.length } }
     }
     if (rounds === 0) {
-      // 放进去的原样取回
+      // What was put in is taken back as it was
       if (apply) for (const want of wanted) this.deviceWithdraw(bot, d, [want], true)
       return {
         error: { code: 'invalid', message: put > 0 ? 'the machine did not start: nothing inside it changed in 10 seconds. It may need fuel, power, or something these inputs do not include. The inputs are back in the inventory.' : 'the machine took none of the inputs', detail: { x: d.x, y: d.y, z: d.z, name: d.name } },
@@ -2448,12 +2592,12 @@ export class MockBridge {
     const opener = p.item as { id: string; meta?: number } | undefined
     if (opener) {
       if (!bot.inventory.some((i) => i.id === opener.id && (typeof opener.meta !== 'number' || i.meta === opener.meta))) throw new RpcError('no_material', 'the bot carries no such item')
-      // 任务书：界面只在客户端里画，真的身体照实这样说
+      // Quest book: its GUI is drawn only in the client, and the real body says so truthfully
       if (opener.id === MOCK_CLIENT_ONLY.item.id) {
         return { open: false, clientOnly: { screen: MOCK_CLIENT_ONLY.screen, instead: MOCK_CLIENT_ONLY.instead, text: `${MOCK_CLIENT_ONLY.screen} is a screen drawn only by a game client` } }
       }
       const inside = this.bags.get(opener.id)
-      // 右键后没有界面打开的东西：open 是 false
+      // An item whose right-click opens no GUI: open is false
       if (!inside) return { open: false }
       this.screens.set(bot.name, { title: opener.id, slots: Array.from({ length: 27 }, (_, n) => (inside[n] ? { kind: 'in' as const, item: inside[n]! } : { kind: 'in' as const })) })
       return this.screenLook(bot)
@@ -2461,7 +2605,7 @@ export class MockBridge {
     const at = { x: Number(p.x), y: Number(p.y), z: Number(p.z) }
     const me = this.blockOf(bot)
     if (Math.max(Math.abs(at.x - me.x), Math.abs(at.y - me.y), Math.abs(at.z - me.z)) > 5) throw new RpcError('out_of_reach', `the block at ${at.x},${at.y},${at.z} is too far to reach`)
-    // 蹲着点机器上有覆盖板的那个面：打开的是覆盖板自己的界面（它那几格）
+    // Clicking the side of a machine with a cover while sneaking: the cover's own GUI opens (its few slots)
     if (typeof p.side === 'string' && p.sneak === true) {
       const cover = this.machines.find((m) => m.x === at.x && m.y === at.y && m.z === at.z)?.covers?.find((cv) => cv.side === p.side && cv.slots !== undefined)
       if (!cover) return { open: false }
@@ -2469,7 +2613,8 @@ export class MockBridge {
       this.screens.set(bot.name, { title: cover.name, slots: Array.from({ length: cover.slots! }, (_, n) => (items[n] ? { kind: 'in' as const, item: items[n]! } : { kind: 'in' as const })) })
       return this.screenLook(bot)
     }
-    // 一台带控件的 GregTech 机器：它自己的界面——原料格、一个产物格，加上格子以外的那些东西
+    // A GregTech machine with controls: its own GUI, with the input slots, an output slot and what there is besides
+    // slots
     const machine = this.machines.find((m) => m.x === at.x && m.y === at.y && m.z === at.z)
     if (machine?.controls) {
       const inputs = machine.inputs ?? []
@@ -2493,7 +2638,7 @@ export class MockBridge {
       slotCount: open.slots.length + 36,
       slots: [
         ...open.slots.map((x, slot) => ({ slot, ...(x.item ? { item: { ...x.item } } : {}), ...(x.kind === 'out' ? { takesNothing: true } : {}), ...(x.kind === 'ghost' ? { ghost: true } : {}) })),
-        // 自己背包的格子排在后面；空格不列
+        // The slots of its own inventory come after them; empty ones aren't listed
         ...own.map((i) => ({ slot: open.slots.length + i.slot, own: true, item: { id: i.id, meta: i.meta, count: i.count, name: i.name } })),
       ],
       ...(open.cursor ? { cursor: { ...open.cursor } } : {}),
@@ -2501,7 +2646,10 @@ export class MockBridge {
     }
   }
 
-  /** 一台机器界面上格子以外的东西：它自己的控件、每个罐一个流体格、每块能装东西的覆盖板一个页签。 */
+  /**
+   * What a machine's GUI has besides slots: its own controls, a fluid slot per tank, a tab per cover that holds
+   * items.
+   */
   private controlsOf(machine: MockMachine, panels: Map<string, number>): Json[] {
     const main = machine.controls?.[0]?.panel ?? machine.name
     return [
@@ -2511,7 +2659,10 @@ export class MockBridge {
     ]
   }
 
-  /** 按名字找一个控件：写全（fluidAutoOutput:0），或者只写冒号前的那一段（不重名时）；panel 只在重名时需要。 */
+  /**
+   * Finds a control by name: in full (fluidAutoOutput:0) or only the part before the colon (when it is unique); panel
+   * is needed only when the name isn't unique.
+   */
   private findControl(machine: MockMachine | undefined, panels: Map<string, number>, p: Json): Json {
     if (!machine) throw new RpcError('bad_request', 'this screen has no controls of that kind (only its slots can be clicked)')
     const key = String(p.key ?? '')
@@ -2522,7 +2673,10 @@ export class MockBridge {
     return found[0]!
   }
 
-  /** 按一下：开关翻过来、页签打开或关上、按钮做它的事。照真的身体的原话拒绝。 */
+  /**
+   * Presses it once: a switch flips, a tab opens or closes, a button does its thing. Refuses in the real body's
+   * words.
+   */
   private screenPress(bot: MockBot, p: Json): Json {
     const open = this.screens.get(bot.name)
     if (!open) throw new RpcError('bad_request', 'no screen is open; open one first')
@@ -2531,7 +2685,7 @@ export class MockBridge {
     const machine = open.machine!
     const own = machine.controls?.find((c) => c.key === control.key && c.panel === control.panel)
     if (control.kind === 'panel') {
-      // 覆盖板的页签：打开以后它那几格接在机器自己的格子后面；再按一下收起来
+      // A cover's tab: once open, its slots come after the machine's own; pressing it again closes it
       const cover = machine.covers!.find((cv) => `cover_panel_${cv.side}` === control.key)!
       const at = panels.get(String(control.key))
       if (at !== undefined) {
@@ -2556,7 +2710,7 @@ export class MockBridge {
     return this.screenLook(bot)
   }
 
-  /** 设成一个值：开关、数字、文字、选项。 */
+  /** Sets a value: a switch, a number, a text, an option. */
   private screenSet(bot: MockBot, p: Json): Json {
     const open = this.screens.get(bot.name)
     if (!open) throw new RpcError('bad_request', 'no screen is open; open one first')
@@ -2582,7 +2736,10 @@ export class MockBridge {
     return this.screenLook(bot)
   }
 
-  /** 开关变了以后机器跟着做的事：流体自动输出打开，罐里的流体进了隔壁那台的罐。 */
+  /**
+   * What the machine does after a switch changes: with fluid auto output on, the fluid in the tank goes into the tank
+   * of the machine next to it.
+   */
   private afterSwitch(machine: MockMachine, control: MockControl): void {
     if (!control.key.startsWith('fluidAutoOutput') || control.value !== true || !machine.autoOutputTo) return
     const to = machine.autoOutputTo
@@ -2601,7 +2758,10 @@ export class MockBridge {
     }
   }
 
-  /** 点一格，和游戏自己的界面一样：Shift 点是整组挪到另一边；左键拿起或放下一整组，右键拿一半或放一个。 */
+  /**
+   * Clicks a slot, as in the game's own GUIs: Shift-click moves the whole stack to the other side; left-click picks
+   * up or puts down a whole stack, right-click takes half or puts down one.
+   */
   private screenClick(bot: MockBot, p: Json): Json {
     const open = this.screens.get(bot.name)
     if (!open) throw new RpcError('invalid', 'no screen is open')
@@ -2614,7 +2774,7 @@ export class MockBridge {
         putInInventory(bot, theirs.item, theirs.item.count)
         delete theirs.item
       } else if (mine) {
-        // 进界面里“该去的地方”：能放东西的格子
+        // Going into the GUI, "where it belongs": the slots that accept things
         const target = open.slots.find((x) => x.kind === 'in' && x.item && x.item.id === mine.id && x.item.meta === mine.meta) ?? open.slots.find((x) => x.kind === 'in' && !x.item)
         if (target) {
           if (target.item) target.item.count += mine.count
@@ -2652,12 +2812,14 @@ export class MockBridge {
     return this.screenLook(bot)
   }
 
-  // ── 机器 ──
+  // ── Machines ──
 
   /**
-   * process 任务开头做的事：走到机器跟前把原料放进去，看它开不开工。
-   * 开工的条件：有电、没被关掉、没在忙，而且放进去的东西凑得出它的一条配方（等级够、不带流体；不消耗的电路和模具也得在）。
-   * 不开工时原料拿回来，以 invalid 失败，detail 是机器的状态（原话照真实 mod 的）。
+   * What the process task does first: walk to the machine, put the ingredients in, see whether it starts.
+   * It starts when it has power, isn't switched off and isn't busy, and what was put in matches one of its recipes
+   * (of a sufficient tier, without fluids; circuits and molds that aren't consumed have to be there too).
+   * When it doesn't start, the ingredients are taken back and it fails with invalid, with the machine's state in
+   * detail (in the real mod's words).
    */
   private processPlan(
     bot: MockBot,
@@ -2670,13 +2832,14 @@ export class MockBridge {
     if (!machine) {
       return { error: { code: 'invalid', message: 'that is not a processing machine', detail: { x: at.x, y: at.y, z: at.z } }, result: { put: 0, outputs: [], freeSlots } }
     }
-    // 每样原料实际放得进去多少：以身上有的为限
+    // How many of each ingredient can really be put in: limited to what is carried
     const given = ((Array.isArray(p.inputs) ? p.inputs : []) as Json[]).map((want) => {
       const meta = typeof want.meta === 'number' ? want.meta : undefined
       const have = bot.inventory.filter((i) => i.id === want.id && (meta === undefined || i.meta === meta)).reduce((n, i) => n + i.count, 0)
       return { id: String(want.id), meta, count: Math.min(Number(want.count), have) }
     })
-    // 原料格被别的东西（主人留在里面的模具）占着，这次要放的几样放不下：一样都放不进去
+    // The input slots are occupied by something else (molds the owner left there) and what is to be put in doesn't
+    // fit: nothing can be put in
     const inside = machine.inputs ?? []
     const fresh = given.filter((g) => g.count > 0 && !inside.some((i) => i.id === g.id && (g.meta === undefined || i.meta === g.meta))).length
     const put = inside.length + fresh > machine.inputSlots ? 0 : given.reduce((n, g) => n + g.count, 0)
@@ -2686,19 +2849,21 @@ export class MockBridge {
         result: { put: 0, outputs: [], freeSlots },
       }
     }
-    // 产物是流体的加工（流体提取机把钢板化成熔融钢）：没有物品出来，罐里的东西变了
+    // Processing whose product is a fluid (a fluid extractor melting steel plates into molten steel): no item comes
+    // out, and what is in the tank changes
     const melted = (machine.melts ?? []).find((m) => given.some((g) => g.count > 0 && g.id === m.id && (g.meta === undefined || g.meta === m.meta)))
     if (melted && machine.storedEU > 0 && machine.switchedOff !== true && machine.active !== true) {
       const rounds = given.filter((g) => g.id === melted.id && (g.meta === undefined || g.meta === melted.meta)).reduce((n, g) => n + g.count, 0)
       return { machine, recipe: { inputs: [{ id: melted.id, meta: melted.meta, count: 1 }], outputs: [], melts: melted }, rounds, given }
     }
-    // 编程电路可以不带在身上：circuit 参数像玩家点机器界面上的电路格一样直接设（做完恢复原样）
+    // A programmed circuit needn't be carried: the circuit parameter sets it directly, like a player clicking the
+    // circuit slot in the machine's GUI (and it is changed back when done)
     const circuit = typeof p.circuit === 'number' ? p.circuit : undefined
     const has = (need: Json): number =>
       need.id === 'gregtech:gt.integrated_circuit' && circuit !== undefined && need.meta === circuit
         ? 1
         : given.filter((g) => g.id === need.id && (g.meta === undefined || g.meta === need.meta)).reduce((n, g) => n + g.count, 0) +
-          // 模具已经在机器里的，不用再放
+          // A mold that is already in the machine needn't be put in again
           (need.notConsumed === true ? inside.filter((i) => i.id === need.id && i.meta === need.meta).reduce((n, i) => n + i.count, 0) : 0)
     const recipe = this.recipeBook
       .flatMap((e) => e.machines ?? [])
@@ -2725,16 +2890,21 @@ export class MockBridge {
     return { machine, recipe, rounds, given }
   }
 
-  /** process 任务做完时的样子：原料用掉，产物进背包；没被消耗的电路、模具和没用完的原料也一并“取回来”，算在 outputs 里。 */
+  /**
+   * When the process task is done: the ingredients are used up and the products go into the inventory; circuits and
+   * molds that weren't consumed and leftover ingredients are "taken back" too and count in outputs.
+   */
   private process(bot: MockBot, task: MockTask): { result: Json; error?: NonNullable<MockTask['error']> } {
     const plan = this.processPlan(bot, task)
     if ('error' in plan) return plan
     const put = plan.given.reduce((n, g) => n + g.count, 0)
     if (task.params.leave === true) return { result: this.processAndLeave(bot, task, plan, put) }
     const outputs: Json[] = []
-    // 机器自己记着的：做完了几轮、一共做出了什么（真的身体看着机器转时读的）
+    // What the machine recorded itself: how many rounds it finished and what it made in all (which the real body
+    // reads by watching the machine run)
     const made: Json[] = []
-    // 物品自动输出开着：产物进了输出面挨着的那个容器，一个也不留在产物格里
+    // Item auto output is on: the products went into the container at the output side, and none stay in the output
+    // slots
     const away = plan.machine.itemAutoOutput
     const into = away ? this.containers.find((c) => c.x === away.to.x && c.y === away.to.y && c.z === away.to.z) : undefined
     for (const out of (plan.recipe.outputs ?? []) as Json[]) {
@@ -2755,14 +2925,15 @@ export class MockBridge {
       const g = plan.given.find((x) => x.id === need.id && (x.meta === undefined || x.meta === need.meta))
       const used = need.notConsumed === true ? 0 : Number(need.count) * plan.rounds
       takeItems(bot.inventory, fits, used)
-      // 放进去却没被用掉的，做完后原样取回
+      // What was put in and not used is taken back unchanged when done
       const back = (g?.count ?? 0) - used
       if (back > 0) outputs.push({ id: String(need.id), meta: Number(need.meta ?? 0), name: String(need.name ?? need.id), count: back })
     }
     bot.inventory = bot.inventory.filter((i) => i.count > 0)
     const melts = plan.recipe.melts as { fluid: string; name: string; mb: number } | undefined
     if (melts && outputs.length === 0) {
-      // 没有物品可取，罐里的东西变了：算做成，结果带 note 和 fluids（罐里现在有什么），和真的身体一样
+      // There is no item to take and what is in the tank changed: that counts as done, and the result has note and
+      // fluids (what is in the tank now), like the real body
       const tanks = (plan.machine.tanks ??= [{ capacity: 16000 }])
       const tank = tanks.find((t) => t.fluid === melts.fluid) ?? tanks.find((t) => !((t.amount ?? 0) > 0)) ?? tanks[0]!
       tank.fluid = melts.fluid
@@ -2795,8 +2966,11 @@ export class MockBridge {
   }
 
   /**
-   * process 带 leave：原料放进去、电路设好、机器开工，任务就结束。产物和没消耗的东西（模具、没用完的原料）留在机器里，电路不恢复。
-   * 结果里的 machine 是开工那一刻的状态（第一轮刚转了 1 秒）；这里的机器不走时间，之后去取时它已经做完了。
+   * process with leave: once the ingredients are in, the circuit is set and the machine has started, the task ends.
+   * The products and what isn't consumed (molds, leftover ingredients) stay in the machine, and the circuit isn't
+   * changed back.
+   * machine in the result is the state at the moment it started (1 second into the first round); no time passes for
+   * the machines here, so it is done whenever someone comes to fetch it.
    */
   private processAndLeave(bot: MockBot, task: MockTask, plan: { machine: MockMachine; recipe: Json; rounds: number; given: { id: string; meta: number | undefined; count: number }[] }, put: number): Json {
     const m = plan.machine
@@ -2810,7 +2984,7 @@ export class MockBridge {
       const fits = (i: { id: string; meta: number }) => i.id === need.id && i.meta === Number(need.meta ?? 0)
       const g = plan.given.find((x) => x.id === need.id && (x.meta === undefined || x.meta === need.meta))
       const used = need.notConsumed === true ? 0 : Number(need.count) * plan.rounds
-      // 放进去的都离开了背包；没被用掉的留在原料格里
+      // Everything put in has left the inventory; what wasn't used stays in the input slots
       takeItems(bot.inventory, fits, g?.count ?? 0)
       const stays = (g?.count ?? 0) - used
       if (stays > 0) into((m.inputs ??= []), { id: String(need.id), meta: Number(need.meta ?? 0), name: String(need.name ?? need.id) }, stays)
@@ -2830,9 +3004,12 @@ export class MockBridge {
     }
   }
 
-  // ── 图纸 ──
+  // ── Blueprints ──
 
-  /** blueprint.check 和 blueprint 任务共用的参数：哪张图纸、放在哪、只处理哪一部分、哪些方块管不管、允许挖什么。 */
+  /**
+   * The parameters shared by blueprint.check and the blueprint task: which blueprint, where it goes, which part to
+   * handle, which blocks matter, what may be dug.
+   */
   private blueprintPlan(p: Json): BlueprintPlan {
     const name = blueprintName(p.name)
     const file = this.blueprints.get(name)
@@ -2883,7 +3060,10 @@ export class MockBridge {
     }
   }
 
-  /** 图纸在世界的这一格要什么：kinds 的下标（0 是“要空着”）；undefined 是图纸不管这一格。 */
+  /**
+   * What the blueprint wants in this cell of the world: an index into kinds (0 is "should be empty"); undefined means
+   * that the blueprint doesn't care about it.
+   */
   private blueprintWant(plan: BlueprintPlan, x: number, y: number, z: number): number | undefined {
     const b = plan.blueprint
     const index = b.cells[x - plan.ox + ((y - plan.oy) * b.size.z + (z - plan.oz)) * b.size.x]!
@@ -2893,12 +3073,15 @@ export class MockBridge {
     return index
   }
 
-  /** 挡路的这种方块，clear 允不允许挖。 */
+  /** Whether clear allows digging this kind of block when it is in the way. */
   private blueprintMayRemove(plan: BlueprintPlan, id: string): boolean {
     return plan.clear.has(id) || (plan.clearNatural && NATURAL_BLOCKS.has(id)) || (plan.clearPlants && PLANT_BLOCKS.has(id))
   }
 
-  /** 把假世界和图纸逐格对比，结果的形状和真实 mod 的 blueprint.check 一样。 */
+  /**
+   * Compares the fake world with the blueprint cell by cell, with a result in the shape of the real mod's
+   * blueprint.check.
+   */
   private surveyBlueprint(plan: BlueprintPlan, bot: MockBot | undefined, layers: boolean): Json {
     const kinds = plan.blueprint.kinds
     let cells = 0
@@ -2919,14 +3102,14 @@ export class MockBridge {
       const t = into.get(id) ?? { id, name: String(block.name), count: 0, removable: 0, holdsData: 0 }
       into.set(id, t)
       t.count++
-      // 带数据的方块谁也不动，哪怕 clear 里写了它
+      // Nobody touches blocks with data, even when clear names them
       if (block.tileEntity === true) t.holdsData++
       else if (removable) t.removable++
       return removable && block.tileEntity !== true
     }
     const perLayer: number[][] = []
     for (let y = plan.y1; y <= plan.y2; y++) {
-      const row = [y, 0, 0, 0, 0, 0] // [y, 图纸方块数, done, toPlace, blocked, extra]
+      const row = [y, 0, 0, 0, 0, 0] // [y, blocks of the blueprint, done, toPlace, blocked, extra]
       for (let x = plan.x1; x <= plan.x2; x++) {
         for (let z = plan.z1; z <= plan.z2; z++) {
           const want = this.blueprintWant(plan, x, y, z)
@@ -2953,7 +3136,7 @@ export class MockBridge {
             row[4]!++
             if (tally(blockedBy, block, this.blueprintMayRemove(plan, String(block.id)))) {
               willRemove++
-              // 挖掉以后这一格也要放
+              // Once dug, this cell has to be placed too
               if (kinds[want]!.byHand === undefined) need[want]!++
             }
           }
@@ -2997,9 +3180,9 @@ export class MockBridge {
       blocked,
       extra,
       willRemove,
-      // 为 0 时省略
+      // left out when 0
       ...(unloaded > 0 ? { unloaded } : {}),
-      // have 只在给了 bot 时有
+      // have only when a bot is given
       materials: byCount(need).map(({ k, n }) => ({ id: k.id, meta: k.meta, name: k.name, need: n, ...(bot ? { have: carried(bot, k) } : {}) })),
       ...(byHandBlocks.length > 0 ? { byHandBlocks } : {}),
       ...(blockedBy.size > 0 ? { blockedBy: tallies(blockedBy) } : {}),
@@ -3009,9 +3192,12 @@ export class MockBridge {
   }
 
   /**
-   * blueprint 任务做完时的样子：先挖掉挡路又允许挖的，再放方块，材料从背包拿、不够时从 supply 的容器拿。
-   * 哪种都拿不到的先跳过，最后以 no_material 失败，detail.missing 列出每种缺多少。
-   * 结果里的 now 是做完以后再对比一次得到的。（够不着、没工具、背包满这些情况这里不模拟。）
+   * When the blueprint task is done: first dig what is in the way and may be dug, then place blocks, with materials
+   * from the inventory and, when those run out, from the supply containers.
+   * A kind that can't be had anywhere is skipped, and at the end it fails with no_material, with detail.missing
+   * listing how many of each are missing.
+   * now in the result comes from comparing once more afterwards. (Out of reach, no tool and a full inventory aren't
+   * simulated here.)
    */
   private buildBlueprint(bot: MockBot, task: MockTask): { result: Json; error?: NonNullable<MockTask['error']> } {
     const plan = this.blueprintPlan(task.params)
@@ -3074,7 +3260,10 @@ export class MockBridge {
     }
   }
 
-  /** 下线或死亡：当前任务以 interrupted 失败。（下线时任务留在存档里，这里简化成直接结束。） */
+  /**
+   * Going offline or dying: the current task fails with interrupted. (Going offline, a task stays in the save;
+   * simplified here to ending it directly.)
+   */
   private interrupt(bot: MockBot, message: string): void {
     if (!bot.task) return
     const task = bot.task
@@ -3084,7 +3273,7 @@ export class MockBridge {
   }
 }
 
-/** 一个形状和真实 mod 一致的任务结果，给自动完成和手动 done 用。 */
+/** A task result in the real mod's shape, for automatic completion and a manual done. */
 export function sampleResult(task: MockTask): Json {
   const p = task.params
   switch (task.type) {
@@ -3100,7 +3289,7 @@ export function sampleResult(task: MockTask): Json {
     case 'clear':
       return { removed: 120, placed: 0, freeSlots: 12, clearedDownTo: Math.min(Number(p.y1 ?? 0), Number(p.y2 ?? 0)) }
     case 'fill':
-      // 放下去的方块是从哪种物品放的（真的身体照放的时候手里那一组记）
+      // From which item the blocks were placed (the real body goes by the stack in hand while placing)
       return { removed: 0, placed: 64, ...(typeof p.item === 'string' ? { placedItems: [{ id: p.item, meta: typeof p.meta === 'number' ? p.meta : 0, count: 64 }] } : {}), freeSlots: 30 }
     case 'place': {
       const kinds = new Map<string, { id: string; meta: number; count: number }>()
@@ -3128,7 +3317,8 @@ export function sampleResult(task: MockTask): Json {
     case 'home':
       return { dim: 0, block: { x: 0, y: 64, z: 0 } }
     case 'hold': {
-      // 假世界里按键不让它动：在原地站满时间（真的身体在这里照世界和背上的东西动）
+      // In the fake world pressing keys doesn't move it: it stands in place for the full time (the real body moves by
+      // the world and what it wears here)
       const here = { x: 10.5, y: 64, z: -3.5 }
       return { held: Number(p.ticks ?? 0), stopped: 'ticks', from: here, pos: here, block: { x: 10, y: 64, z: -4 }, onGround: true, aboveGround: 0, motion: { x: 0, y: 0, z: 0 }, lowest: 64, highest: 64, track: [{ ...here, t: 0, above: 0 }] }
     }
@@ -3137,12 +3327,12 @@ export function sampleResult(task: MockTask): Json {
   }
 }
 
-/** 在 on() 的处理函数里返回它，表示这条请求不回复（用来测超时）。 */
+/** Returned in a handler of on(), it means that this request gets no answer (for testing timeouts). */
 export const NO_REPLY = Symbol('no-reply')
 
-// ── 机器 ──
+// ── Machines ──
 
-/** world.machines 里一台机器的样子；process 任务失败时的 detail 也是它。 */
+/** What a machine looks like in world.machines, which is also the detail when a process task fails. */
 function describeMachine(m: MockMachine): Json {
   return {
     x: m.x,
@@ -3164,11 +3354,13 @@ function describeMachine(m: MockMachine): Json {
   }
 }
 
-// ── 任务书 ──
+// ── Quest book ──
 
 /**
- * 模拟 bridge 自带的任务书：两章六个任务，各种子任务类型都有一个。
- * 自带的进度里 Steve 做完了前两个（第二个的奖励还没领），所以他现在能做的是 43、4a 和那个 UUID 任务，47 还锁着。
+ * The quest book that comes with the mock bridge: two chapters with six quests, with each type of task occurring
+ * once.
+ * In the progress that comes with it Steve has completed the first two (and hasn't claimed the reward of the second),
+ * so what he can do now is 43, 4a and the UUID quest, while 47 is still locked.
  */
 export function defaultQuestBook(): MockQuest[] {
   const GT = 'gregtech:gt.metaitem.01'
@@ -3237,9 +3429,9 @@ export function defaultQuestBook(): MockQuest[] {
   ]
 }
 
-// ── 物品、配方、合成 ──
+// ── Items, recipes, crafting ──
 
-/** 从一组物品里拿走最多 n 个符合条件的，返回拿到的（按种类）。 */
+/** Takes up to n matching ones from a group of items and returns what was taken (by kind). */
 function takeItems<T extends { id: string; meta: number; name: string; count: number }>(
   items: T[],
   fits: (item: T) => boolean,
@@ -3257,7 +3449,10 @@ function takeItems<T extends { id: string; meta: number; name: string; count: nu
   return taken
 }
 
-/** 往背包里放东西：同种的叠在已有的那一格上（这里不管一组 64 个的上限），否则占一个空格。 */
+/**
+ * Puts something into the inventory: stacked onto the slot that has the same kind (the limit of 64 per stack is
+ * ignored here), otherwise into an empty slot.
+ */
 function putInInventory(bot: MockBot, item: { id: string; meta: number; name: string }, count: number): void {
   if (count <= 0) return
   const stack = bot.inventory.find((i) => i.id === item.id && i.meta === item.meta)
@@ -3271,9 +3466,10 @@ function putInInventory(bot: MockBot, item: { id: string; meta: number; name: st
 }
 
 /**
- * 模拟 bridge 自带的配方书：够走一遍“给一个目标它自己去办”——
- * Copter Pack 要 Copter Blades（手工 3x3，要螺丝和一把只磨损不消耗的螺丝刀）和 Copter Engine（只有机器配方）；
- * 螺丝只有机器配方；木板、木棍是 2x2 的；铁锭是熔炉烧的。
+ * The recipe book that comes with the mock bridge: enough to go through "give it a goal and it does the rest":
+ * Copter Pack needs Copter Blades (3x3 by hand, with screws and a screwdriver that only wears and isn't consumed) and
+ * a Copter Engine (only a machine recipe);
+ * screws only have a machine recipe; planks and sticks are 2x2; iron ingots are smelted in a furnace.
  */
 export function defaultRecipeBook(): MockRecipeItem[] {
   const GT = 'gregtech:gt.metaitem.01'
@@ -3351,7 +3547,8 @@ export function defaultRecipeBook(): MockRecipeItem[] {
     { id: GT, meta: 17305, name: 'Steel Plate', ores: ['plateSteel'] },
     { id: GT, meta: 11305, name: 'Steel Ingot', ores: ['ingotSteel'] },
     {
-      // 真实基地里验证过的那条：车床把钢锭车成钢杆，带出两小堆钢粉
+      // The one verified in the real base: a lathe turns steel ingots into steel rods and gives two small piles of
+      // steel dust along with them
       id: GT,
       meta: 23305,
       name: 'Steel Rod',
@@ -3379,15 +3576,15 @@ export function defaultRecipeBook(): MockRecipeItem[] {
   ]
 }
 
-// ── 图纸 ──
+// ── Blueprints ──
 
 interface BlueprintPlan {
   blueprint: MockBlueprint
-  /** 图纸最小角落在世界里的位置。 */
+  /** Where the blueprint's lowest corner is in the world. */
   ox: number
   oy: number
   oz: number
-  /** 实际处理的范围（世界坐标）。 */
+  /** The area really handled (world coordinates). */
   x1: number
   y1: number
   z1: number
@@ -3401,7 +3598,7 @@ interface BlueprintPlan {
   clearPlants: boolean
 }
 
-/** 图纸名就是去掉后缀的文件名：不能带目录，不能是隐藏文件。 */
+/** A blueprint's name is its file name without the extension: no directories and no hidden files. */
 function blueprintName(raw: unknown): string {
   if (typeof raw !== 'string') throw new RpcError('bad_request', 'missing or non-text field: name')
   const name = raw.endsWith('.schematic') ? raw.slice(0, -'.schematic'.length) : raw
@@ -3415,14 +3612,17 @@ function describeBlueprint(b: MockBlueprint): Json {
   return { size: { ...b.size }, blocks: b.cells.reduce((n, kind) => n + (kind === 0 ? 0 : 1), 0) }
 }
 
-/** 这种方块 bot 放不了的原因（带内容或设置、朝向取决于怎么放）；能放的返回 undefined。 */
+/**
+ * Why the bot can't place this kind of block (it has contents or settings, or its orientation depends on how it is
+ * placed); undefined when it can.
+ */
 function byHandReason(id: string): string | undefined {
   if (/chest|drawers|furnace|hopper|dispenser|blockmachines/i.test(id)) return 'it holds contents or settings'
   if (/stairs|log|torch|ladder|door|lever|button|rail|sign|piston/i.test(id)) return 'which way it faces depends on how it is placed'
   return undefined
 }
 
-/** minecraft:stone_slab → Stone Slab：给图纸里的方块编一个显示名。 */
+/** minecraft:stone_slab → Stone Slab: makes up a display name for the blocks of a blueprint. */
 function blockLabel(id: string): string {
   return id
     .slice(id.indexOf(':') + 1)
@@ -3432,12 +3632,12 @@ function blockLabel(id: string): string {
     .join(' ')
 }
 
-/** 背包里有多少个这种方块。 */
+/** How many blocks of this kind the inventory has. */
 function carried(bot: MockBot, kind: { id: string; meta: number }): number {
   return bot.inventory.filter((i) => i.id === kind.id && i.meta === kind.meta).reduce((n, i) => n + i.count, 0)
 }
 
-/** 从一组物品里拿走一个这种方块；没有就返回 false。 */
+/** Takes one block of this kind from a group of items; returns false when there is none. */
 function takeOne(items: { id: string; meta: number; count: number }[], kind: { id: string; meta: number }): boolean {
   const stack = items.find((i) => i.id === kind.id && i.meta === kind.meta && i.count > 0)
   if (!stack) return false
@@ -3445,15 +3645,16 @@ function takeOne(items: { id: string; meta: number; count: number }[], kind: { i
   return true
 }
 
-/** supply / dropoff：一个坐标或坐标数组。 */
+/** supply / dropoff: a position or an array of positions. */
 function positions(v: unknown): { x: number; y: number; z: number }[] {
   const list = Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]
   return list.filter((p): p is { x: number; y: number; z: number } => p !== null && typeof p === 'object' && typeof (p as Json).x === 'number')
 }
 
 /**
- * 模拟 bridge 自带的一张图纸：5×4×5 的圆石小屋（地板、四面墙、屋顶），屋里一个箱子，南墙上留了一个两格高的门洞。
- * 圆石 bot 能放，箱子得由人放。
+ * A blueprint that comes with the mock bridge: a 5×4×5 cobblestone hut (floor, four walls, roof) with a chest inside
+ * and a doorway two blocks high in the south wall.
+ * The bot can place cobblestone; the chest has to be placed by a person.
  */
 export function hutBlueprint(name: string): MockBlueprint {
   const size = { x: 5, y: 4, z: 5 }
@@ -3480,7 +3681,10 @@ export function hutBlueprint(name: string): MockBlueprint {
   }
 }
 
-/** 读未压缩的 NBT，返回根复合标签。字节数组是 Buffer，整数数组不需要所以跳过。数据不完整时抛错。 */
+/**
+ * Reads uncompressed NBT and returns the root compound tag. Byte arrays are Buffers, integer arrays aren't needed and
+ * are skipped. Throws when the data is incomplete.
+ */
 function readNbt(buf: Buffer): Json {
   let at = 0
   const text = (): string => {
@@ -3547,12 +3751,15 @@ function readNbt(buf: Buffer): Json {
 }
 
 /**
- * 把一个 Schematica 的 .schematic 文件读成假图纸。和真实 mod 一样：方块按文件自带的注册名（SchematicaMapping）对应，
- * 不是能用的图纸时以 bad_request 说明原因（原话照真实 mod 的）。
+ * Reads a Schematica .schematic file into a fake blueprint. As with the real mod, blocks are matched by the registry
+ * names in the file (SchematicaMapping),
+ * and anything that isn't a usable blueprint gives bad_request with the reason (in the real mod's words).
  */
 /**
- * blueprint.read 的回答，照真的身体：整张图纸的材料表（多的在前，得由人放的带 byHand），加上 from..to 这个盒子里的格子
- * （调色板 + “下标, 连续几格”，和 world.blocks 同一种写法）。一次最多 262144 格；cells:false 只给材料表。
+ * The answer of blueprint.read, like the real body: the material list of the whole blueprint (largest first, with
+ * byHand for what a person has to place), plus the cells in the box from..to
+ * (palette + "index, run length", written as in world.blocks). At most 262144 cells at a time; cells:false gives only
+ * the material list.
  */
 export function readBlueprintAnswer(b: MockBlueprint, p: Record<string, unknown>): Record<string, unknown> {
   const counts = new Array<number>(b.kinds.length).fill(0)
@@ -3619,7 +3826,8 @@ export function readSchematic(name: string, bytes: Buffer): MockBlueprint {
     for (const [blockId, n] of Object.entries(mapping as Json)) if (typeof n === 'number') names.set(n & 0xffff, blockId)
   }
   if (names.size === 0) throw bad('the file does not say which blocks its numbers stand for; save it with Schematica')
-  // 255 以上的 id，高位存在 AddBlocks 的半字节里。哪个半字节对应哪一格有两种习惯，每个 id 都有名字的那种才对。
+  // Ids above 255 have their high bits in the nibbles of AddBlocks. There are two habits of which nibble belongs to
+  // which cell, and the right one is where every id has a name.
   const nibbles = Buffer.isBuffer(tag.AddBlocks) && tag.AddBlocks.length >= Math.floor((volume + 1) / 2) ? tag.AddBlocks : undefined
   const idAt = (i: number, schematicaOrder: boolean): number => {
     if (!nibbles) return ids[i]!
@@ -3657,7 +3865,7 @@ export function readSchematic(name: string, bytes: Buffer): MockBlueprint {
   return { name, size, kinds, cells }
 }
 
-// ── 独立运行 ──
+// ── Running on its own ──
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`)
@@ -3667,7 +3875,7 @@ function arg(name: string): string | undefined {
 async function standalone(): Promise<void> {
   const botName = arg('bot') ?? 'Alu'
   const wantPort = Number(arg('port') ?? process.env.MOCK_BRIDGE_PORT ?? MOCK_BRIDGE_DEFAULT_PORT)
-  checkMockPort(wantPort, '模拟 bridge')
+  checkMockPort(wantPort, 'the mock bridge')
   const bridge = new MockBridge({
     port: wantPort,
     token: arg('token') ?? 'mock-token',
@@ -3675,22 +3883,22 @@ async function standalone(): Promise<void> {
     bots: [botName],
   })
   const port = await bridge.start()
-  console.log(`模拟 bridge 在 127.0.0.1:${port} 监听，口令 ${bridge.token}，bot ${botName} 已在线，任务 ${bridge.autoFinishMs} ms 后自动完成。`)
-  console.log(`启动大脑：AIPLAYER_BRIDGE_PORT=${port} AIPLAYER_BRIDGE_TOKEN=${bridge.token} npm start`)
-  console.log('输入 help 看可用指令。')
+  console.log(`The mock bridge listens on 127.0.0.1:${port}, token ${bridge.token}; the bot ${botName} is online, and tasks finish by themselves after ${bridge.autoFinishMs} ms.`)
+  console.log(`Start the brain: AIPLAYER_BRIDGE_PORT=${port} AIPLAYER_BRIDGE_TOKEN=${bridge.token} npm start`)
+  console.log('Type help to see the commands.')
 
   const help = [
-    'chat <玩家> <话>        在公共聊天说一句',
-    'whisper <玩家> <话>     私聊 bot',
-    'done                   当前任务完成（照图纸建的任务按背包和 supply 里的材料算结果，不够就是 no_material）',
-    'fail <错误码> [说明]    当前任务失败（如 fail no_tool 没有镐子）',
-    'join <玩家> / leave <玩家>',
-    'hurt <血量>            bot 受伤后剩余血量',
-    'die                    bot 死亡（一秒多后自动重生）',
-    'kick                   bot 被踢下线',
-    'drop                   断开所有连接（模拟闪断）',
-    'restart                模拟服务器重启（新的 epoch）',
-    'status                 打印 bot 状态',
+    'chat <player> <text>     say something in public chat',
+    'whisper <player> <text>  whisper to the bot',
+    'done                     the current task finishes (a blueprint task goes by the materials in the inventory and supply; too few is no_material)',
+    'fail <code> [text]       the current task fails (e.g. fail no_tool there is no pickaxe)',
+    'join <player> / leave <player>',
+    'hurt <health>            the bot is hurt and has this much health left',
+    'die                      the bot dies (and respawns by itself after a second or so)',
+    'kick                     the bot is kicked',
+    'drop                     breaks all connections (a short disconnect)',
+    'restart                  the server restarts (a new epoch)',
+    'status                   prints the state of the bot',
   ].join('\n')
 
   const rl = readline.createInterface({ input: process.stdin })
@@ -3742,13 +3950,13 @@ async function standalone(): Promise<void> {
         case '':
           break
         default:
-          console.log(`不认识的指令：${cmd}\n${help}`)
+          console.log(`unknown command: ${cmd}\n${help}`)
       }
     } catch (e) {
-      console.log(`没办成：${e instanceof Error ? e.message : String(e)}`)
+      console.log(`failed: ${e instanceof Error ? e.message : String(e)}`)
     }
   })
-  // 把 bot 说的话和执行的指令打到终端上
+  // Print what the bot says and the commands it runs to the terminal
   let printedChat = 0
   let printedCommands = 0
   setInterval(() => {
@@ -3758,7 +3966,7 @@ async function standalone(): Promise<void> {
     }
     while (printedCommands < bridge.commandLog.length) {
       const c = bridge.commandLog[printedCommands++]!
-      console.log(`${c.bot} 执行指令：/${c.command}`)
+      console.log(`${c.bot} runs the command /${c.command}`)
     }
   }, 200)
 }
