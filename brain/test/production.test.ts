@@ -4,11 +4,13 @@ import path from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { BridgeApi } from '../src/bridge/api.ts'
+import { BridgeError } from '../src/bridge/protocol.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { loadPackData, RecipeBook } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
 import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
 import { PlannerEngine } from '../src/planner/engine.ts'
+import { decodePlan } from '../src/planner/share.ts'
 import type { PlannerCalculateOptions } from '../src/planner/engine.ts'
 import type { DescribedRecipe, FactoryProject, ReportSummary } from '../src/planner/model.ts'
 import type { PlannerRecord } from '../src/planner/store.ts'
@@ -565,4 +567,73 @@ test('forced disposal qualifies solve, read and list even when all numeric goals
   }
   const listed = await s.planner.list()
   assert.deepEqual(listed.items.map(row => row.status), ['requires-forced-flow', 'requires-forced-flow'])
+})
+
+test('share posts a saved analysis in chat as the planner mod reads it, and says what the game server answers', async (t) => {
+  const s = setup(t)
+  const solved = await s.run({ action: 'solve', project: oneRecipeProject(s.planner.describe([0]).recipes[0]) })
+  assert.equal(solved.isError, undefined, solved.content)
+  const id = record(solved.data).id
+  const sent: Array<{ method: string; params: Record<string, unknown> }> = []
+  let answer: (params: Record<string, unknown>) => unknown = params => ({ name: params.name, chars: String(params.data).length })
+  s.ctx.bridge = new BridgeApi({ async request(method, params) { sent.push({ method, params: params as Record<string, unknown> }); return answer(params as Record<string, unknown>) } })
+  const spoken: string[] = []
+  s.ctx.hooks = { spoke: info => { spoken.push(info.text) } }
+
+  const shared = await s.run({ action: 'share', id, places: { bender: [{ x: 10, y: 64, z: -3, facing: 1 }] } })
+  assert.equal(shared.isError, undefined, shared.content)
+  assert.deepEqual(sent.map(call => [call.method, call.params.bot, call.params.name]), [['plan.share', 'Alu', 'Steel Plate Line']])
+  const graph = decodePlan(String(sent[0]!.params.data)) as { name: string; nodes: Array<Record<string, unknown>>; drawers: unknown[] }
+  assert.equal(graph.name, 'Steel Plate Line')
+  assert.equal(graph.nodes.length, 1)
+  assert.deepEqual(graph.nodes[0]!.worldLinks, [[0, 10, 64, -3, 1]])
+  assert.equal(graph.nodes[0]!.machineCount, 4)
+  assert.equal(graph.drawers.length, 2)
+  assert.match(shared.content, /Shared "Steel Plate Line" in chat with everyone online: 1 card\(s\), 0 wire\(s\), 2 drawer\(s\), 1 ghost spot\(s\)\./)
+  assert.match(shared.content, /Alu shared the plan \[Steel Plate Line\]/)
+  assert.match(shared.content, /A ghost is only a picture at its spot: nothing is built\./)
+  assert.deepEqual(spoken, ['[shared a production plan: "Steel Plate Line"]'])
+  assert.deepEqual((shared.data as { cards: number; ghosts: number }).ghosts, 1)
+
+  sent.length = 0
+  const misplaced = await s.run({ action: 'share', id, places: { press: [{ x: 0, y: 64, z: 0 }] } })
+  assert.equal(misplaced.isError, true)
+  assert.match(misplaced.content, /share failed \(bad_places\): places names "press", which is not a node of this plan\. Its nodes: bender\./)
+  assert.deepEqual(sent, [], 'nothing is sent when a spot is wrong')
+
+  answer = () => { throw new BridgeError('unknown_method', 'unknown method: plan.share') }
+  const old = await s.run({ action: 'share', id })
+  assert.equal(old.isError, true)
+  assert.match(old.content, /Not shared: the body on the game server is older than plan sharing\./)
+  answer = () => { throw new BridgeError('not_found', 'this server\'s Not Enough Items cannot link a plan in chat') }
+  assert.match((await s.run({ action: 'share', id })).content, /Not shared: this server's Not Enough Items cannot link a plan in chat\./)
+  answer = () => { throw new BridgeError('too_large', 'the plan takes 30000 characters') }
+  assert.match((await s.run({ action: 'share', id })).content, /Not shared: the game server refused the plan as too large for a chat link \(\d+ characters\)\./)
+  assert.equal(spoken.length, 1, 'only a plan that went out counts as said')
+
+  answer = () => ({})
+  sent.length = 0
+  s.ctx.helper = 'h1'
+  assert.match((await s.run({ action: 'share', id })).content, /Not shared: a helper does not speak in the game\./)
+  assert.deepEqual(sent, [])
+  delete s.ctx.helper
+
+  const missing = await s.run({ action: 'share', id: 'pp_00000000000000000000000000000000' })
+  assert.match(missing.content, /share failed \(not_found\)/)
+})
+
+test('a plan too large for a chat link is not sent', async (t) => {
+  const s = setup(t)
+  const d = s.planner.describe([0]).recipes[0]
+  const project = oneRecipeProject(d)
+  // Each card has its own incompressible ids, so a few hundred of them outgrow a link.
+  project.nodes = Array.from({ length: 900 }, (_, index) => ({ ...project.nodes[0]!, id: `bender-${index}` }))
+  project.edges = []
+  const saved = await s.planner.store.save({ createdAt: new Date(0).toISOString(), durationMs: 0, project, provenance: [], engine: {}, outcome: 'calculated', report: null, explanation: {}, issues: [] })
+  const sent: string[] = []
+  s.ctx.bridge = new BridgeApi({ async request(method) { sent.push(method); return {} } })
+  const refused = await s.run({ action: 'share', id: saved.id })
+  assert.equal(refused.isError, true)
+  assert.match(refused.content, /Not shared: this plan takes \d+ characters as the planner's text and a chat link holds at most 28000\./)
+  assert.deepEqual(sent, [])
 })

@@ -106,6 +106,9 @@ msgstr "用信标指出了一个位置：{{pos}}，在 {{dim}}"
 msgid "shared a map waypoint: \"{{name}}\" at {{pos}} in {{dim}}"
 msgstr "分享了一个地图路径点：“{{name}}”，位置 {{pos}}，在 {{dim}}"
 
+msgid "shared a production plan: \"{{name}}\""
+msgstr "分享了一份产线规划：“{{name}}”"
+
 msgid "the last character was cut off (at most {{max}} characters at a time, {{perLine}} to a line{{sent}})"
 msgstr "最后 1 个字被截掉了（一次最多说 {{max}} 字，每 {{perLine}} 字一行{{sent}}）"
 

@@ -360,6 +360,7 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 | 方法 | 参数 | 结果 |
 |---|---|---|
 | `waypoint.share` | `{bot, name, x,y,z, dim?, color?=0xFFFFFF, note?}` | `{name, x,y,z, dim, note?}`：发出去的内容。以这个 bot 的身份把这个位置分享给所有在线玩家。`dim` 默认是 bot 所在的维度；`name` 截到 64 个字符、`note` 截到 200 个，都压成一行、去掉格式码；`y` 不在 0–255 或 `name` 为空是 `bad_request` |
+| `plan.share` | `{bot, name, data}` | `{name, chars}`：发出去的内容。以这个 bot 的身份把一份产线规划分享给所有在线玩家，走的是 Not Enough Items 的聊天物品链接，和客户端 mod GTNH Planner 的 Share in chat 一样：装了 planner 的客户端打印 `<bot> shared the plan [name]`，点一下就打开这份规划；其他客户端看到的是 NEI 自己的链接，指向一张以规划命名的纸。`data` 是 planner 自己的规划文本（它的存档，gzip 后 base64），原样转交，不读；`name` 截到 64 个字符并压成一行。这个服务器的 NEI 不能链接 payload 时是 `not_found`，`data` 超过 28000 个字符是 `too_large`，`name` 或 `data` 为空是 `bad_request`。有没有人打开，看不出来。之前的身体回 `unknown_method`。还没在游戏里测过 |
 
 还没有在游戏里实测：照 Share Where I am 2.1.11 和 JourneyMap 5.2.24 的源码写的。
 

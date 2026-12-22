@@ -2183,6 +2183,11 @@ msgstr ""
 msgid "shared a map waypoint: \"{{name}}\" at {{pos}} in {{dim}}"
 msgstr ""
 
+#. Keep the placeholders: {{name}}
+#: src/tools/production.ts:195
+msgid "shared a production plan: \"{{name}}\""
+msgstr ""
+
 #: src/agent/agent.ts:2233
 msgid "shortened 1 old tool result"
 msgstr ""

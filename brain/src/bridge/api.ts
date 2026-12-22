@@ -294,6 +294,15 @@ export class BridgeApi {
   waypointShare(bot: string, waypoint: { name: string; x: number; y: number; z: number; dim?: number; color?: number; note?: string }): Promise<{ name: string; x: number; y: number; z: number; dim: number; note?: string }> {
     return this.call('waypoint.share', { bot, ...waypoint })
   }
+  /**
+   * Shares a production plan with every player as the bot, on Not Enough Items' chat item link, as the GTNH Planner
+   * client mod's Share in chat does: a client with the planner opens the plan on a click. data is the planner's own
+   * plan text. not_found when the server's NEI links no payloads, too_large beyond what a link holds; older bodies
+   * answer unknown_method.
+   */
+  planShare(bot: string, name: string, data: string): Promise<{ name: string; chars: number }> {
+    return this.call('plan.share', { bot, name, data })
+  }
   botCommand(bot: string, command: string): Promise<{ output?: string[] }> {
     return this.call('bot.command', { bot, command })
   }

@@ -346,6 +346,10 @@ public final class BridgeApi {
                 J.i(p, "color", 0xFFFFFF) & 0xFFFFFF,
                 J.str(p, "note", ""));
         });
+        bridge.register("plan.share", p -> alu.aiplayer.bot.PlanShare.share(
+            bots.requireOnline(J.reqStr(p, "bot")),
+            J.reqStr(p, "name"),
+            J.reqStr(p, "data")));
         bridge.register("bot.command", p -> {
             Bot b = bots.requireOnline(J.reqStr(p, "bot"));
             String command = J.reqStr(p, "command")

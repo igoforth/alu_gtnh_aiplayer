@@ -216,3 +216,18 @@ export function validateMachineSettings(recipe: Recipe, node: FactoryNode): Plan
   if (node.energyHatches !== undefined && (!Number.isInteger(node.energyHatches) || node.energyHatches < 1)) add('INVALID_HATCH_COUNT', 'energyHatches must be a positive integer.')
   return issues
 }
+
+/** A machine of the original catalog as a plan's card names it: its blocks, and for a single block its tiers. */
+export interface CatalogMachine { id: string; label: string; kind: MachineHandler['kind']; items: string[]; availableTiers?: string[] }
+/** The machine a card runs a local recipe on: the named handler, else the map's primary one, else its first. */
+export function catalogMachine(local: Pick<LocalRecipe, 'handler' | 'width'>, handlerId: string | undefined): CatalogMachine | undefined {
+  const map = recipeMapOf(local)
+  // Crafting has no machines of its own in the catalog, only the ones the original planner offers for it.
+  const handlers: Array<Template | AppHandler> = map?.handlers?.length ? map.handlers : map?.app ?? []
+  const found = handlerId !== undefined ? handlers.find(handler => handler.id === handlerId) : handlers.find(handler => 'primary' in handler && handler.primary) ?? handlers[0]
+  return found && { id: found.id, label: found.label, kind: found.kind, items: found.items ?? [], ...('availableTiers' in found && found.availableTiers ? { availableTiers: found.availableTiers } : {}) }
+}
+export const tierName = (index: number): string | undefined => data.tiers[index]
+/** The lowest tier whose voltage covers a recipe's EU/t. */
+export const recipeTierIndex = (eut: number): number => tierIndex(recipeMinimumTier(eut))
+export const isCoilTier = (key: string): boolean => data.coils.some(coil => coil.key === key)

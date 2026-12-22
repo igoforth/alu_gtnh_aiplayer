@@ -99,3 +99,17 @@ Keep to `FactoryProject schemaVersion:1`. Internally, don't invent a field proto
 - Timeout, engine busy, cancelled or an error: look at the error code; no report means no computed conclusion. Reduce the size of the graph, change the constraints or reasonably raise the time limit, then compute again; what you get is another record. run_program also has its own time limit; for long computations call production_plan directly, and don't mistake a program timeout for the engine succeeding.
 
 Reporting to the owner: first say whether the targets are reached and which continuous input or constraint is still missing; then give the machine counts, steady-state flows, power use and the main assumptions; finally, give the on-site checks you suggest as the next step. Display names are only notes for display; keep the original identities used in the computation.
+
+# Sharing a plan with players
+
+`production_plan {action:"share", id}` posts a saved analysis in chat as you. Players who run the GTNH Planner client mod see "<your name> shared the plan [name]" and open it in their planner with a click: the cards, the wires between them and the drawers. Other players see a link to a paper of that name. Share when a player wants to look at the line themselves or build from it; nothing shows whether anyone opened it.
+
+- The planner works the plan out again from the game's own recipes, so the numbers the player sees are the planner's. Say which numbers are yours when they differ.
+- `places` shows where each machine goes: `{"<nodeId>":[{x,y,z,dim?,facing?}]}`, one spot for each machine of that card, with facing 0 south, 1 west, 2 north, 3 east. The player then sees a see-through ghost of the machine on that spot, a multiblock as its whole structure standing on it. A ghost is only a picture: players walk through it and nothing is built. Choose spots you have looked at (free ground, room for the structure, where the player is building), and give each machine its own spot.
+- The result lists what may not come through as planned; pass the ones that matter on to the player:
+  - a card on a machine whose recipes GregTech files under several pages (macerator, arc furnace, fluid extractor, alloy smelter, forge hammer, extruder, fluid solidifier, alloy blast smelter) can open empty, and the player then picks its recipe;
+  - a wire or drawer on a centrifuge, multiblock centrifuge or Eye of Harmony card with several outputs can sit on another of its outputs;
+  - bee, crop, power and custom-rate cards and recipes from other mods' pages are left out, with their wires;
+  - a single-block machine above its lowest tier may show the ghost of another tier.
+- A chat link holds a plan of up to 28,000 characters of the planner's text; share a larger line in parts, each as its own analysis. An older game server, or one whose Not Enough Items links no plans, answers that it cannot share: tell the player the plan in words then.
+- Sharing speaks in chat, so a helper hands back the analysis id and the spots, and you share.

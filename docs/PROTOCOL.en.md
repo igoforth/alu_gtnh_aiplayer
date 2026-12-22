@@ -362,6 +362,7 @@ In-game testing (test server): the copter pack filled to 16000 mB with 16 diesel
 | Method | Params | Result |
 |---|---|---|
 | `waypoint.share` | `{bot, name, x,y,z, dim?, color?=0xFFFFFF, note?}` | `{name, x,y,z, dim, note?}`: what was sent. Shares the place with every online player as that bot. `dim` defaults to the dimension the bot is in; `name` is cut to 64 characters and `note` to 200, both made one line without formatting codes; `y` outside 0–255 or an empty `name` is `bad_request` |
+| `plan.share` | `{bot, name, data}` | `{name, chars}`: what was sent. Shares a production plan with every online player as that bot, on Not Enough Items' chat item link, the way the GTNH Planner client mod's Share in chat does: a client with the planner prints `<bot> shared the plan [name]` and opens the plan on a click, any other client sees NEI's own link to a paper named after the plan. `data` is the planner's own plan text (its save, gzipped and base64-encoded) and is passed on unread; `name` is cut to 64 characters and made one line. `not_found` when this server's NEI links no payloads, `too_large` beyond 28000 characters of `data`, `bad_request` for an empty `name` or `data`. Nothing shows whether anyone opened it. Bodies from before it answer `unknown_method`. Not yet tested in the game |
 
 Not yet tested in the game: written from the source of Share Where I am 2.1.11 and JourneyMap 5.2.24.
 
