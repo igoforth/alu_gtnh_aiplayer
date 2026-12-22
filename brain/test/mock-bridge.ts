@@ -3875,7 +3875,7 @@ function arg(name: string): string | undefined {
 async function standalone(): Promise<void> {
   const botName = arg('bot') ?? 'Alu'
   const wantPort = Number(arg('port') ?? process.env.MOCK_BRIDGE_PORT ?? MOCK_BRIDGE_DEFAULT_PORT)
-  checkMockPort(wantPort, '模拟 bridge')
+  checkMockPort(wantPort, 'the mock bridge')
   const bridge = new MockBridge({
     port: wantPort,
     token: arg('token') ?? 'mock-token',
@@ -3883,22 +3883,22 @@ async function standalone(): Promise<void> {
     bots: [botName],
   })
   const port = await bridge.start()
-  console.log(`模拟 bridge 在 127.0.0.1:${port} 监听，口令 ${bridge.token}，bot ${botName} 已在线，任务 ${bridge.autoFinishMs} ms 后自动完成。`)
-  console.log(`启动大脑：AIPLAYER_BRIDGE_PORT=${port} AIPLAYER_BRIDGE_TOKEN=${bridge.token} npm start`)
-  console.log('输入 help 看可用指令。')
+  console.log(`The mock bridge listens on 127.0.0.1:${port}, token ${bridge.token}; the bot ${botName} is online, and tasks finish by themselves after ${bridge.autoFinishMs} ms.`)
+  console.log(`Start the brain: AIPLAYER_BRIDGE_PORT=${port} AIPLAYER_BRIDGE_TOKEN=${bridge.token} npm start`)
+  console.log('Type help to see the commands.')
 
   const help = [
-    'chat <玩家> <话>        在公共聊天说一句',
-    'whisper <玩家> <话>     私聊 bot',
-    'done                   当前任务完成（照图纸建的任务按背包和 supply 里的材料算结果，不够就是 no_material）',
-    'fail <错误码> [说明]    当前任务失败（如 fail no_tool 没有镐子）',
-    'join <玩家> / leave <玩家>',
-    'hurt <血量>            bot 受伤后剩余血量',
-    'die                    bot 死亡（一秒多后自动重生）',
-    'kick                   bot 被踢下线',
-    'drop                   断开所有连接（模拟闪断）',
-    'restart                模拟服务器重启（新的 epoch）',
-    'status                 打印 bot 状态',
+    'chat <player> <text>     say something in public chat',
+    'whisper <player> <text>  whisper to the bot',
+    'done                     the current task finishes (a blueprint task goes by the materials in the inventory and supply; too few is no_material)',
+    'fail <code> [text]       the current task fails (e.g. fail no_tool there is no pickaxe)',
+    'join <player> / leave <player>',
+    'hurt <health>            the bot is hurt and has this much health left',
+    'die                      the bot dies (and respawns by itself after a second or so)',
+    'kick                     the bot is kicked',
+    'drop                     breaks all connections (a short disconnect)',
+    'restart                  the server restarts (a new epoch)',
+    'status                   prints the state of the bot',
   ].join('\n')
 
   const rl = readline.createInterface({ input: process.stdin })
@@ -3950,10 +3950,10 @@ async function standalone(): Promise<void> {
         case '':
           break
         default:
-          console.log(`不认识的指令：${cmd}\n${help}`)
+          console.log(`unknown command: ${cmd}\n${help}`)
       }
     } catch (e) {
-      console.log(`没办成：${e instanceof Error ? e.message : String(e)}`)
+      console.log(`failed: ${e instanceof Error ? e.message : String(e)}`)
     }
   })
   // Print what the bot says and the commands it runs to the terminal
@@ -3966,7 +3966,7 @@ async function standalone(): Promise<void> {
     }
     while (printedCommands < bridge.commandLog.length) {
       const c = bridge.commandLog[printedCommands++]!
-      console.log(`${c.bot} 执行指令：/${c.command}`)
+      console.log(`${c.bot} runs the command /${c.command}`)
     }
   }, 200)
 }

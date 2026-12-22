@@ -17,11 +17,11 @@ export const MOCK_LLM_DEFAULT_PORT = 25601
  */
 export function checkMockPort(port: number, what: string): void {
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    console.error(`${what}：端口 ${port} 不合法。`)
+    console.error(`${what}: port ${port} is not valid.`)
     process.exit(2)
   }
   if (RESERVED_PORTS.includes(port)) {
-    console.error(`${what}：端口 ${port} 是留给游戏服务器或真实 mod 的，模拟服务不能占。请用 25600–25699 之间的端口。`)
+    console.error(`${what}: port ${port} is reserved for the game server or the real mod, and mock services must not take it. Use a port between 25600 and 25699.`)
     process.exit(2)
   }
 }

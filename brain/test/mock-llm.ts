@@ -436,21 +436,21 @@ function systemOf(req: RecordedLlmRequest): string {
   return first && (first.role === 'system' || first.role === 'developer') ? (typeof first.content === 'string' ? first.content : JSON.stringify(first.content)) : ''
 }
 
-/** This request was sent by the talk line (its system prompt says "You are the talk line"). */
+/** This request was sent by the talk line (its system prompt says "You are the talk line", in English or Chinese). */
 export function isTalkLine(req: RecordedLlmRequest): boolean {
-  return systemOf(req).includes('# 你是对话线')
+  return /# (?:You are the talk line|你是对话线)/.test(systemOf(req))
 }
 
 /**
- * The items under "Things that need you" (at the start, and those that arrived during the last step), without the
+ * The items under "For you to handle" (at the start, and those that arrived during the last step), without the
  * times. An item can have several lines.
  */
 function thingsToHandle(text: string): string[] {
   const out: string[] = []
   for (const section of text.split(/\n\n(?=\[)/)) {
-    if (!section.startsWith('[需要你处理的事')) continue
+    if (!/^\[(?:For you to handle|需要你处理的事)/.test(section)) continue
     const body = section.slice(section.indexOf('\n') + 1)
-    out.push(...body.split(/^\[(?:\d+月\d+日 )?\d\d:\d\d:\d\d\] /m).map((part) => part.trim()).filter((part) => part.length > 0))
+    out.push(...body.split(/^\[(?:\d+\/\d+ |\d+月\d+日 )?\d\d:\d\d:\d\d\] /m).map((part) => part.trim()).filter((part) => part.length > 0))
   }
   return out
 }
@@ -468,8 +468,11 @@ export function talkRelay(opts: { whisperTo?: string } = {}): Responder {
     const { text } = lastUserTurn(req)
     const toolCalls: MockToolCall[] = []
     for (const thing of thingsToHandle(text)) {
-      const fromWorker = /^干活线(?:汇报：|提问（[^）]*）：|停下来了（[^）]*），它留下的话：|出了状况（[^）]*）：)([\s\S]*)$/.exec(thing)
-      const said = /^(?:\S+(?:（另一个 bot）)? 说：|\S+ 私聊你：|主人通过控制面板对你说：)([^\n]*)/.exec(thing)
+      // In both languages the bot can speak
+      const fromWorker = /^(?:The work line reports|The work line asks \([^)]*\)|The work line has stopped \([^)]*\); it left this|Something went wrong with the work line \([^)]*\)): ([\s\S]*)$/.exec(thing)
+        ?? /^干活线(?:汇报：|提问（[^）]*）：|停下来了（[^）]*），它留下的话：|出了状况（[^）]*）：)([\s\S]*)$/.exec(thing)
+      const said = /^(?:\S+(?: \(another bot\))? says|\S+ whispers to you|Your owner says to you from the panel): ([^\n]*)/.exec(thing)
+        ?? /^(?:\S+(?:（另一个 bot）)? 说：|\S+ 私聊你：|主人通过控制面板对你说：)([^\n]*)/.exec(thing)
       if (fromWorker) {
         if (opts.whisperTo !== undefined) toolCalls.push({ name: 'whisper', input: { player: opts.whisperTo, message: fromWorker[1]! } })
         else toolCalls.push({ name: 'say', input: { text: fromWorker[1]! } })
@@ -490,21 +493,21 @@ export const demoResponder: Responder = (req) => {
   const { text, afterTool } = lastUserTurn(req)
   if (afterTool) return { text: '' }
   if (!Array.isArray(req.body?.tools) || req.body.tools.length === 0) return { text: 'pong' }
-  const todo = text.split('[最近发生的事')[0]?.split('[当前状态]')[0] ?? ''
-  if (/完成了/.test(todo)) return { text: '搞定了。' }
-  if (/失败了/.test(todo)) return { text: '刚才那个活没干成，你来看看？' }
-  if (/平/.test(todo)) {
+  const todo = text.split(/\[(?:Recent events|最近发生的事|Current state\]|当前状态\])/)[0] ?? ''
+  if (/\) finished\.|完成了/.test(todo)) return { text: 'All done.' }
+  if (/\) failed: |失败了/.test(todo)) return { text: 'That job did not work out, can you come and look?' }
+  if (/flatten|平/i.test(todo)) {
     return {
       toolCalls: [
-        { name: 'report', input: { text: '好，我把脚下这块 8×8 平到 y=64。' } },
+        { name: 'report', input: { text: 'OK, I will flatten the 8×8 under my feet to y=64.' } },
         { name: 'flatten_area', input: { x1: 6, z1: -8, x2: 13, z2: -1, y: 64 } },
       ],
     }
   }
-  if (/跟/.test(todo)) return { toolCalls: [{ name: 'follow_player', input: { player: 'Steve' } }] }
-  if (/停/.test(todo)) return { toolCalls: [{ name: 'cancel_task', input: {} }] }
-  if (/看看|周围/.test(todo)) return { toolCalls: [{ name: 'look_around', input: {} }] }
-  return { text: '我是模拟模型，只认得“平”“跟”“停”“看看”这几个字。' }
+  if (/follow|跟/i.test(todo)) return { toolCalls: [{ name: 'follow_player', input: { player: 'Steve' } }] }
+  if (/stop|停/i.test(todo)) return { toolCalls: [{ name: 'cancel_task', input: {} }] }
+  if (/look|看看|周围/i.test(todo)) return { toolCalls: [{ name: 'look_around', input: {} }] }
+  return { text: 'I am a mock model and only know the words "flatten", "follow", "stop" and "look".' }
 }
 
 if (import.meta.main) {
@@ -512,17 +515,17 @@ if (import.meta.main) {
   const llm = new MockLlm()
   llm.fallback = demoResponder
   const wantPort = Number(i !== -1 ? process.argv[i + 1] : (process.env.MOCK_LLM_PORT ?? MOCK_LLM_DEFAULT_PORT))
-  checkMockPort(wantPort, '模拟模型服务')
+  checkMockPort(wantPort, 'the mock model service')
   const port = await llm.start(wantPort)
-  console.log(`模拟模型服务在 127.0.0.1:${port} 监听。在面板“设置”里的“模型”页添加：`)
-  console.log(`  OpenAI 兼容：   服务地址 ${llm.openaiBaseUrl}   key 随便填，模型名随便填`)
-  console.log(`  Anthropic 兼容：服务地址 ${llm.anthropicBaseUrl}        key 随便填，模型名随便填`)
-  console.log('它不是模型，只按几条固定规则回应：对话线只传话，干活线认得 平/跟/停/看看。两条线可以都选它。')
+  console.log(`The mock model service listens on 127.0.0.1:${port}. Add it on the panel, under Settings, Models:`)
+  console.log(`  OpenAI-compatible:    address ${llm.openaiBaseUrl}   any key, any model name`)
+  console.log(`  Anthropic-compatible: address ${llm.anthropicBaseUrl}        any key, any model name`)
+  console.log('It is not a model and only answers by a few fixed rules: the talk line only relays, and the work line knows flatten/follow/stop/look. Both lines can use it.')
   let printed = 0
   setInterval(() => {
     while (printed < llm.requests.length) {
       const r = llm.requests[printed++]!
-      console.log(`收到 ${r.api} 请求，model=${r.body?.model}，${Array.isArray(r.body?.messages) ? r.body.messages.length : 0} 条消息`)
+      console.log(`received an ${r.api} request, model=${r.body?.model}, ${Array.isArray(r.body?.messages) ? r.body.messages.length : 0} messages`)
     }
   }, 300)
 }

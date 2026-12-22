@@ -54,7 +54,7 @@ function useTalk(dataDir: string, talk: MockLlm): void {
   fs.writeFileSync(file, JSON.stringify(config), { mode: 0o600 })
 }
 
-function startBrain(dataDir: string, bridge: MockBridge, opts: { packdata?: string; talk?: MockLlm } = {}): Brain {
+function startBrain(dataDir: string, bridge: MockBridge, opts: { packdata?: string; talk?: MockLlm; language?: 'eng' | 'zho' } = {}): Brain {
   if (opts.talk) useTalk(dataDir, opts.talk)
   const env = { ...process.env }
   delete env.NODE_USE_ENV_PROXY
@@ -68,6 +68,7 @@ function startBrain(dataDir: string, bridge: MockBridge, opts: { packdata?: stri
       AIPLAYER_BRIDGE_HOST: '127.0.0.1',
       AIPLAYER_BRIDGE_PORT: String(bridge.port),
       AIPLAYER_BRIDGE_TOKEN: bridge.token,
+      AIPLAYER_LANGUAGE: opts.language ?? 'eng',
       // brain/packdata on a development machine was made from the real modpack and mustn't get into the tests: unless
       // specified, point to a directory that doesn't exist
       AIPLAYER_PACKDATA: opts.packdata ?? path.join(dataDir, 'no-packdata'),
@@ -81,7 +82,7 @@ function startBrain(dataDir: string, bridge: MockBridge, opts: { packdata?: stri
   return { child, output: () => out, exited }
 }
 
-it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启动任务 → 任务结束再唤醒它 → 它的话由对话线说出去（两条线各用各的模型；中途把干活线的模型从 OpenAI 兼容换成 Anthropic 兼容）', async (t) => {
+it("end to end: chat → the talk line answers and hands the job to the work line → the work line starts a task → the end of the task wakes it again → what it says goes out through the talk line (each line with its own model; midway the work line's model is switched from OpenAI-compatible to Anthropic-compatible)", async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge()
   const llm = new MockLlm()
@@ -130,22 +131,22 @@ it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启
   // 4. Configure an OpenAI-compatible provider and test the connection; configure another one for the talk line and
   //    switch only the talk line to it; bring the bot online
   llm.enqueue({ text: 'pong' })
-  const created = await call('POST', '/providers', { kind: 'openai-chat', label: '模拟 OpenAI', baseUrl: llm.openaiBaseUrl, apiKey: 'sk-e2e-openai-key-0001', model: 'gpt-e2e' })
-  const test = await call('POST', '/providers/test', { id: created.json.provider.id, kind: 'openai-chat', label: '模拟 OpenAI', baseUrl: llm.openaiBaseUrl, apiKey: '', model: 'gpt-e2e' })
+  const created = await call('POST', '/providers', { kind: 'openai-chat', label: 'Mock OpenAI', baseUrl: llm.openaiBaseUrl, apiKey: 'sk-e2e-openai-key-0001', model: 'gpt-e2e' })
+  const test = await call('POST', '/providers/test', { id: created.json.provider.id, kind: 'openai-chat', label: 'Mock OpenAI', baseUrl: llm.openaiBaseUrl, apiKey: '', model: 'gpt-e2e' })
   assert.equal(test.json.ok, true)
   assert.equal(llm.requests[0]!.headers.authorization, 'Bearer sk-e2e-openai-key-0001')
   // Once the first provider is configured both lines use it; the talk line gets another one that answers faster
   assert.deepEqual(created.json.lines, { talk: { providerId: created.json.provider.id, modelId: created.json.provider.models[0].id }, work: { providerId: created.json.provider.id, modelId: created.json.provider.models[0].id }, helper: { providerId: '', modelId: '', followsTalk: true } })
-  const forTalk = await call('POST', '/providers', { kind: 'anthropic-messages', label: '对话用的', baseUrl: talk.anthropicBaseUrl, apiKey: 'sk-ant-e2e-talk-key-0009', model: 'claude-talk' })
+  const forTalk = await call('POST', '/providers', { kind: 'anthropic-messages', label: 'For talking', baseUrl: talk.anthropicBaseUrl, apiKey: 'sk-ant-e2e-talk-key-0009', model: 'claude-talk' })
   await call('POST', '/models/use', { providerId: forTalk.json.provider.id, modelId: forTalk.json.provider.models[0].id, line: 'talk' })
   await call('POST', '/bot/spawn', {})
   assert.equal(bridge.bots.get('Alu')?.online, true)
 
   // 5. Someone in the game asks it to work: in one step the talk line answers and hands the job over; the work line
   //    starts the task
-  talk.enqueue({ toolCalls: [{ name: 'say', input: { text: '好，我来平。' } }, { name: 'tell_worker', input: { text: '把 (0,0)-(15,15) 平到 y=64，挖出来的放 (20,64,0) 的箱子' } }] }, { text: '' })
+  talk.enqueue({ toolCalls: [{ name: 'say', input: { text: 'OK, I will flatten it.' } }, { name: 'tell_worker', input: { text: 'Flatten (0,0)-(15,15) to y=64 and put what is dug out into the chest at (20,64,0)' } }] }, { text: '' })
   llm.enqueue({ toolCalls: [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 15, z2: 15, y: 64, dropoff: [{ x: 20, y: 64, z: 0 }] } }] }, { text: '' })
-  bridge.chat('Steve', 'Alu 把 0,0 到 15,15 这块平到 64')
+  bridge.chat('Steve', 'Alu flatten the area from 0,0 to 15,15 to 64')
   const startReq = await bridge.waitForRequest('task.start', () => true, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   assert.deepEqual(startReq.params, {
     bot: 'Alu',
@@ -153,14 +154,14 @@ it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启
     mode: 'replace',
   })
   await waitFor('first turns finished', () => llm.requests.length === 3 && talk.requests.length === 2, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  assert.deepEqual(bridge.chatLog, [{ bot: 'Alu', message: '好，我来平。' }])
+  assert.deepEqual(bridge.chatLog, [{ bot: 'Alu', message: 'OK, I will flatten it.' }])
   // What the talk line sees is that chat message and the current state (with how the work line is doing); its list
   // has the tools for handing over jobs and none for flattening
   const talkTurn = talk.requests[0]!
   assert.equal(talkTurn.headers['x-api-key'], 'sk-ant-e2e-talk-key-0009')
   const talkSaw = JSON.stringify(talkTurn.body.messages.at(-1))
-  assert.match(talkSaw, /Steve 说：Alu 把 0,0 到 15,15 这块平到 64/)
-  assert.match(talkSaw, /干活线：空闲，没有在想（大脑启动以后它还没有做过事）；身体上没有它开的任务，也没有例程在跑。/)
+  assert.match(talkSaw, /Steve says: Alu flatten the area from 0,0 to 15,15 to 64/)
+  assert.match(talkSaw, /Work line: idle, not thinking \(it has done nothing since the brain started\); no task of its own is on the body and no routine is running\./)
   const talkTools = (talkTurn.body.tools as { name: string }[]).map((x) => x.name)
   assert.ok(talkTools.includes('tell_worker') && talkTools.includes('find_recipes') && !talkTools.includes('flatten_area') && talkTools.includes('say'), talkTools.join(' '))
   // The first thing the work line sees is the job handed over (a sentence by the talk line, and the owner's original
@@ -168,8 +169,8 @@ it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启
   const firstTurn = llm.requests[1]!
   assert.equal(firstTurn.api, 'openai')
   const firstUser = firstTurn.body.messages.at(-1)
-  assert.match(firstUser.content, /对话线交给你的（这一句是它写的）：把 \(0,0\)-\(15,15\) 平到 y=64，挖出来的放 \(20,64,0\) 的箱子/)
-  assert.match(firstUser.content, /Steve 说：Alu 把 0,0 到 15,15 这块平到 64/)
+  assert.match(firstUser.content, /From the talk line \(it wrote this sentence\): Flatten \(0,0\)-\(15,15\) to y=64 and put what is dug out into the chest at \(20,64,0\)/)
+  assert.match(firstUser.content, /Steve says: Alu flatten the area from 0,0 to 15,15 to 64/)
   assert.match(firstUser.content, /Alu: online in overworld/)
   const workTools = (firstTurn.body.tools as { function: { name: string } }[]).map((x) => x.function.name)
   assert.ok(workTools.includes('flatten_area') && workTools.includes('report') && !workTools.includes('say') && !workTools.includes('whisper') && !workTools.includes('tell_worker'), workTools.join(' '))
@@ -178,23 +179,23 @@ it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启
 
   // 6. While the task is running, switch the work line's model to the Anthropic-compatible one on the panel (leaving
   //    the talk line's alone)
-  const second = await call('POST', '/providers', { kind: 'anthropic-messages', label: '模拟 Anthropic', baseUrl: llm.anthropicBaseUrl, apiKey: 'sk-ant-e2e-key-0002', model: 'claude-e2e' })
+  const second = await call('POST', '/providers', { kind: 'anthropic-messages', label: 'Mock Anthropic', baseUrl: llm.anthropicBaseUrl, apiKey: 'sk-ant-e2e-key-0002', model: 'claude-e2e' })
   await call('POST', '/models/use', { providerId: second.json.provider.id, modelId: second.json.provider.models[0].id, line: 'work' })
 
   // 7. The task ends → only the work line is woken → it reports (background only), stops and leaves a sentence → that
   //    sentence wakes the talk line, which speaks in the game
-  llm.enqueue({ thinking: { thinking: '任务完成了，告诉对话线。', signature: 'sig-e2e' }, toolCalls: [{ name: 'report', input: { text: '平好了：挖了 37 格、填了 4 格。' } }] }, { text: '都做完了。' })
-  talk.enqueue({ toolCalls: [{ name: 'say', input: { text: '平好了。' } }] }, { text: '' })
+  llm.enqueue({ thinking: { thinking: 'The task is done, tell the talk line.', signature: 'sig-e2e' }, toolCalls: [{ name: 'report', input: { text: 'Flattened: 37 cells dug, 4 filled.' } }] }, { text: 'All of it is done.' })
+  talk.enqueue({ toolCalls: [{ name: 'say', input: { text: 'Flattened.' } }] }, { text: '' })
   bridge.finishTask('Alu', { result: { dug: 37, placed: 4, skipped: [] } })
   await waitFor('bot reported back', () => bridge.chatLog.length === 2, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  assert.deepEqual(bridge.chatLog[1], { bot: 'Alu', message: '平好了。' })
+  assert.deepEqual(bridge.chatLog[1], { bot: 'Alu', message: 'Flattened.' })
   await waitFor('second turn finished', () => llm.requests.length === 5, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
 
   const wake = llm.requests[3]!
   assert.equal(wake.api, 'anthropic')
   assert.equal(wake.headers['x-api-key'], 'sk-ant-e2e-key-0002')
   const wakeText = JSON.stringify(wake.body.messages.at(-1))
-  assert.match(wakeText, /任务 t1（flatten）完成了/)
+  assert.match(wakeText, /Task t1 \(flatten\) finished\./)
   assert.match(wakeText, /\\"dug\\":37/)
   // The previous turn's tool calls and results (produced on the OpenAI side) were translated into Anthropic's format
   // and carried over
@@ -203,14 +204,14 @@ it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启
   assert.match(earlier, /"type":"tool_result"/)
   // The tool loop with thinking: the thinking block is sent back unchanged in the next request
   const followUp = llm.requests[4]!.body.messages.at(-2)
-  assert.deepEqual(followUp.content[0], { type: 'thinking', thinking: '任务完成了，告诉对话线。', signature: 'sig-e2e' })
+  assert.deepEqual(followUp.content[0], { type: 'thinking', thinking: 'The task is done, tell the talk line.', signature: 'sig-e2e' })
   // The talk line was woken by what the work line left when it stopped, with the report in the background; the end of
   // the task itself didn't reach it; it kept using the API of its own model throughout
   await waitFor('the talk line finished', () => talk.requests.length === 4, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   const reported = JSON.parse(JSON.stringify(talk.requests[2]!.body.messages.at(-1).content.map((b: { text?: string }) => b.text ?? '').join('\n'))) as string
-  assert.match(reported, /干活线停下来了（身体上没有它开的任务，也没有例程在跑），它留下的话：都做完了。/)
-  assert.match(reported.split('[最近发生的事')[1] ?? '', /干活线汇报：平好了：挖了 37 格、填了 4 格。/)
-  assert.equal(talk.requests.some((r) => /任务 t1（flatten）完成了/.test(JSON.stringify(r.body.messages))), false)
+  assert.match(reported, /The work line has stopped \(no task of its own on the body, no routine running\); it left this: All of it is done\./)
+  assert.match(reported.split('[Recent events')[1] ?? '', /The work line reports: Flattened: 37 cells dug, 4 filled\./)
+  assert.equal(talk.requests.some((r) => /Task t1 \(flatten\) finished\./.test(JSON.stringify(r.body.messages))), false)
   assert.ok(talk.requests.every((r) => r.api === 'anthropic' && r.body.model === 'claude-talk'))
 
   // 8. The whole course is visible on the panel (each entry with the line it belongs to), and each exchange between
@@ -219,17 +220,17 @@ it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启
   const fetchLog = async (): Promise<LogEntry[]> => (await call('GET', '/log')).json.entries
   // The brain logs a chat message only after sending it: wait until it is logged
   let log = await fetchLog()
-  for (let i = 0; i < 100 && !log.some((e) => e.kind === 'say' && e.text === '平好了。'); i++) {
+  for (let i = 0; i < 100 && !log.some((e) => e.kind === 'say' && e.text === 'Flattened.'); i++) {
     await sleep(20)
     log = await fetchLog()
   }
   const seen = (kind: string, agent: string, re: RegExp) => assert.ok(log.some((e) => e.kind === kind && e.agent === agent && re.test(`${e.who ?? ''} ${e.text}`)), `log has ${kind} of ${agent} ${re}${diag()}`)
-  seen('chat', 'talk', /Steve Alu 把 0,0 到 15,15/)
-  seen('say', 'talk', /好，我来平。/)
+  seen('chat', 'talk', /Steve Alu flatten the area from 0,0 to 15,15/)
+  seen('say', 'talk', /OK, I will flatten it\./)
   seen('tool_call', 'work', /flatten_area/)
   seen('tool_result', 'work', /Task t1 \(flatten\) started/)
-  seen('event', 'work', /任务 t1（flatten）完成了/)
-  seen('say', 'talk', /平好了。/)
+  seen('event', 'work', /Task t1 \(flatten\) finished\./)
+  seen('say', 'talk', /Flattened\./)
   assert.deepEqual(log.filter((e) => e.kind === 'relay').map((e) => [e.agent, e.relay]), [
     ['talk', { type: 'tell', from: 'talk', to: 'work', quotes: 1 }],
     ['work', { type: 'report', from: 'work', to: 'talk' }],
@@ -237,7 +238,7 @@ it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启
   ])
   const overview = (await call('GET', '/overview')).json
   assert.equal(overview.usage.today.calls, 9)
-  assert.deepEqual([overview.provider.kind, overview.lineModels.talk.label], ['anthropic-messages', '对话用的'])
+  assert.deepEqual([overview.provider.kind, overview.lineModels.talk.label], ['anthropic-messages', 'For talking'])
   assert.deepEqual([overview.agent.lastCall.ok, overview.talk.lastCall.ok], [true, true])
   assert.equal(JSON.stringify(overview).includes('sk-ant-e2e-key-0002'), false)
   assert.equal(JSON.stringify(overview).includes('sk-ant-e2e-talk-key-0009'), false)
@@ -258,7 +259,7 @@ it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启
     assert.fail(`brain never logged: ${what}${diag()}`)
   }
   // bot.spawned after the restart happened before the brain reconnected and arrives by being replayed
-  await untilLogged('the replayed spawn event', /你上线了/)
+  await untilLogged('the replayed spawn event', /You came online/)
   assert.equal(bridge.requestsOf('bot.spawn').length, spawnsBefore, 'the bot came back by itself; the brain must not spawn it again')
 
   // A server restart doesn't count as "taken offline": the choice on the panel is still "online"
@@ -267,7 +268,7 @@ it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启
   // 9b. The bot is kicked: the choice becomes "offline", and after that reconnecting (even when the server restarts)
   // doesn't bring it back until someone clicks "Go online" on the panel
   bridge.kick('Alu', 'Kicked by an operator.')
-  await untilLogged('the kick', /Alu 被弄下线了（Kicked by an operator\.）。它会一直保持下线/)
+  await untilLogged('the kick', /Alu was taken offline \(Kicked by an operator\.\)\. It stays offline/)
   assert.equal((await call('GET', '/bot')).json.bot.wantOnline, false)
   bridge.restart()
   await waitFor('brain reconnected again', () => bridge.hellos.length === 3 && bridge.connectedClients === 1, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -279,7 +280,7 @@ it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启
   assert.equal(bridge.bots.get('Alu')?.online, true)
   assert.equal(bridge.requestsOf('bot.spawn').length, spawnsBefore + 1)
   assert.equal((await call('GET', '/bot')).json.bot.wantOnline, true)
-  await untilLogged('the spawn event after the owner brought it back', /在面板上让 Alu 上线了/)
+  await untilLogged('the spawn event after the owner brought it back', /Alu was brought online from the panel/)
 
   // 10. A normal exit: the data is on disk with tightened permissions
   brain.child.kill('SIGTERM')
@@ -297,13 +298,13 @@ it('端到端：聊天 → 对话线应一声并交给干活线 → 干活线启
   assert.equal(JSON.stringify(talkHistory).includes('flatten_area'), false)
   // The chat log has what the owner said and what it said itself
   const chatLines = JSON.parse(fs.readFileSync(path.join(tmp.dir, 'chat-log.json'), 'utf8')) as { kind: string; who: string; text: string }[]
-  assert.deepEqual(chatLines.map((l) => [l.kind, l.who, l.text]), [['chat', 'Steve', 'Alu 把 0,0 到 15,15 这块平到 64'], ['said', 'Alu', '好，我来平。'], ['said', 'Alu', '平好了。']])
+  assert.deepEqual(chatLines.map((l) => [l.kind, l.who, l.text]), [['chat', 'Steve', 'Alu flatten the area from 0,0 to 15,15 to 64'], ['said', 'Alu', 'OK, I will flatten it.'], ['said', 'Alu', 'Flattened.']])
   const resume = JSON.parse(fs.readFileSync(path.join(tmp.dir, 'bridge-state.json'), 'utf8'))
   assert.equal(resume.serverEpoch, bridge.epoch)
   assert.equal(resume.lastSeq, bridge.seq)
 })
 
-it('端到端：大脑进程重启后，重启期间结束的任务照样把它叫醒', async (t) => {
+it('end to end: after the brain process restarts, a task that ended during the restart still wakes it', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -333,7 +334,7 @@ it('端到端：大脑进程重启后，重启期间结束的任务照样把它�
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
 
   llm.enqueue({ toolCalls: [{ name: 'go_to', input: { x: 30, y: 64, z: 30 } }] }, { text: '' })
-  bridge.whisper('Alu', 'Steve', '到 30 64 30 来')
+  bridge.whisper('Alu', 'Steve', 'Come to 30 64 30')
   await bridge.waitForRequest('task.start', () => true, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('first turn finished', () => llm.requests.length === 2, 10_000)
 
@@ -343,11 +344,11 @@ it('端到端：大脑进程重启后，重启期间结束的任务照样把它�
   bridge.finishTask('Alu', { error: { code: 'unreachable', message: 'no path to 30,64,30' } })
 
   // Start again: resuming brings back the missed event, and the model is woken to deal with the failure
-  llm.enqueue({ text: '过不去，路被挡住了。' })
+  llm.enqueue({ text: 'I cannot get there, the way is blocked.' })
   brain = startBrain(tmp.dir, bridge, { talk })
   await waitFor('brain told Steve', () => bridge.commandLog.length === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  assert.deepEqual(bridge.commandLog[0], { bot: 'Alu', command: 'tell Steve 过不去，路被挡住了。' })
-  assert.match(JSON.stringify(llm.requests[2]!.body.messages.at(-1)), /任务 t1（goto）失败了：unreachable/)
+  assert.deepEqual(bridge.commandLog[0], { bot: 'Alu', command: 'tell Steve I cannot get there, the way is blocked.' })
+  assert.match(JSON.stringify(llm.requests[2]!.body.messages.at(-1)), /Task t1 \(goto\) failed: unreachable/)
   // The second handshake has the resume position that was saved
   assert.equal(bridge.hellos[1]!.serverEpoch, bridge.epoch)
   assert.equal(typeof bridge.hellos[1]!.lastSeq, 'number')
@@ -356,7 +357,7 @@ it('端到端：大脑进程重启后，重启期间结束的任务照样把它�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：主人在面板上传图纸 → 叫它照着盖 → 先对比（库函数，写一行程序调）再动手 → 材料不够时它被叫醒，看到每种还缺多少', async (t) => {
+it('end to end: the owner uploads a blueprint on the panel → tells it to build from it → it compares first (a library function, called in a one-line program) and then starts → when the materials run out it is woken and sees how many of each are missing', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -421,7 +422,7 @@ it('端到端：主人在面板上传图纸 → 叫它照着盖 → 先对比（
     { toolCalls: [{ name: 'build_blueprint', input: { name: 'cabin', x: 30, y: 65, z: 30, supply } }] },
     { text: '' },
   )
-  bridge.whisper('Alu', 'Steve', '照 cabin 那张图纸在 30 65 30 盖，石砖在你旁边的箱子里')
+  bridge.whisper('Alu', 'Steve', 'Build the cabin blueprint at 30 65 30, the stone bricks are in the chest next to you')
   const startReq = await bridge.waitForRequest('task.start', () => true, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   assert.deepEqual(startReq.params, { bot: 'Alu', task: { type: 'blueprint', name: 'cabin', x: 30, y: 65, z: 30, supply, dig: false, climb: false, maxDrop: 3 }, mode: 'replace' })
   await waitFor('first turn finished', () => llm.requests.length === 3, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -433,11 +434,11 @@ it('端到端：主人在面板上传图纸 → 叫它照着盖 → 先对比（
 
   // 4. Having done what it can, the task fails with no_material: it is woken, sees what is missing and tells the
   //    owner
-  llm.enqueue({ text: '还差 15 块石砖，箱子得你自己放。' })
+  llm.enqueue({ text: '15 stone bricks are missing, and you have to place the chest yourself.' })
   bridge.completeTask('Alu')
   await waitFor('brain told Steve', () => bridge.commandLog.length === 1, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   const woken = JSON.stringify(llm.requests[3]!.body.messages.at(-1))
-  assert.match(woken, /任务 t1（blueprint）失败了：no_material — 15 blocks were left unplaced for want of material/)
+  assert.match(woken, /Task t1 \(blueprint\) failed: no_material — 15 blocks were left unplaced for want of material/)
   assert.match(woken, /missing \(left unplaced for want of material\): 15× minecraft:stonebrick/)
   assert.match(woken, /removed 0, placed 25, freeSlots \d+/)
   assert.match(woken, /now \(the world compared with the blueprint\): cells 41, done 25, toPlace 15, byHand 1, blocked 0, extra 0/)
@@ -447,7 +448,7 @@ it('端到端：主人在面板上传图纸 → 叫它照着盖 → 先对比（
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：主人只给目标（做一个 Copter Blades）→ 它查物品、查配方、找库存、取料、合成 → 做成后告诉主人', async (t) => {
+it('end to end: the owner gives only the goal (make a Copter Blades) → it looks up the item, the recipe and the stock, takes the materials and crafts → tells the owner when it is made', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -502,7 +503,7 @@ it('端到端：主人只给目标（做一个 Copter Blades）→ 它查物品�
     },
     { text: '' },
   )
-  bridge.whisper('Alu', 'Steve', '做一个直升机桨叶')
+  bridge.whisper('Alu', 'Steve', 'Make a copter blade')
   await waitFor('goal turn finished', () => llm.requests.length === 5, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   assert.match(seen(1), /adventurebackpack:backpackComponent\/6 \\"Copter Blades\\": recipes: 1 crafting/)
   assert.match(seen(2), /recipe 0: gives 1, 3x3 grid/)
@@ -523,14 +524,14 @@ it('端到端：主人只给目标（做一个 Copter Blades）→ 它查物品�
   //    is still in this step:
   //    the message follows this step's tool results, so it sees it within this turn and no other turn is started for
   //    it
-  assert.match(seen(4), /需要你处理的事（你做上一步的时候新到的）[^"]*任务 t1（withdraw）完成了。 结果：\{\\"moved\\":8\}/)
+  assert.match(seen(4), /For you to handle \(arrived while you were on your last step\)[^"]*Task t1 \(withdraw\) finished\. Result: \{\\"moved\\":8\}/)
   assert.equal(bridge.bots.get('Alu')?.task?.type, 'craft')
 
   // 3. The crafting is done: it is woken, sees what was made and tells the owner
-  llm.enqueue({ text: '桨叶做好了。' })
+  llm.enqueue({ text: 'The blades are done.' })
   bridge.completeTask('Alu')
   await waitFor('brain told Steve', () => bridge.commandLog.length === 1, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  assert.match(seen(5), /任务 t2（craft）完成了。 结果：crafted 1× adventurebackpack:backpackComponent\/6 \\"Copter Blades\\", freeSlots \d+/)
+  assert.match(seen(5), /Task t2 \(craft\) finished\. Result: crafted 1× adventurebackpack:backpackComponent\/6 \\"Copter Blades\\", freeSlots \d+/)
   // The end of the fetch didn't wake it again: it is "5 for the goal's turn + 1 for the turn when crafting was done"
   // in all (what it leaves when it stops is what the owner is told)
   await waitFor('the last turn finished', () => llm.requests.length >= 6, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -547,7 +548,7 @@ it('端到端：主人只给目标（做一个 Copter Blades）→ 它查物品�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：大脑带着本地配方册启动，主人指着箱子说“做一个直升机桨叶” → 它用中文名找到物品、看到所有做法和附近做得了的、照配方的编号合成（摆法是大脑给身体的）→ 做成', async (t) => {
+it('end to end, in Chinese: the brain starts with a local recipe book, and the owner points at a chest and says "make a copter blade" in Chinese → it finds the item by its Chinese name, sees all the ways of making it and which can be done nearby, and crafts by the number of the recipe (the brain gives the body the layout) → made', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -580,7 +581,7 @@ it('端到端：大脑带着本地配方册启动，主人指着箱子说“做�
     path.join(packdata, 'recipes.jsonl'),
     `${JSON.stringify({ h: 'codechicken.nei.recipe.ShapedRecipeHandler', in: [shaft(0), screw(1), shaft(2), screw(3), screw(5), shaft(6), { ore: 'craftingToolScrewdriver', n: 1, g: 7, any: [['gregtech:gt.metatool.01', 22]], more: 0 }, shaft(8)], out: [{ id: 'adventurebackpack:backpackComponent', meta: 6, n: 1 }] })}\n`,
   )
-  const brain = startBrain(tmp.dir, bridge, { packdata, talk })
+  const brain = startBrain(tmp.dir, bridge, { language: 'zho', packdata, talk })
   t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
@@ -654,7 +655,7 @@ it('端到端：大脑带着本地配方册启动，主人指着箱子说“做�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：主人在面板写了一本手册，然后问“任务书下一步做什么” → 它先翻手册再查任务书（本地没有资料，问的是服务器）→ 把能做的任务告诉主人', async (t) => {
+it('end to end: the owner writes a manual on the panel and then asks "what comes next in the quest book" → it opens the manual first and then looks up the quest book (no local data, so the server is asked) → tells the owner which quests can be done', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -696,10 +697,10 @@ it('端到端：主人在面板写了一本手册，然后问“任务书下一�
   cookie = (await call('POST', '/login', { password: 'preset-password-for-e2e' })).headers.getSetCookie()[0]!.split(';')[0]!
   const shipped = (await call('GET', '/manuals')).json.manuals.map((m: { name: string }) => m.name)
   for (const name of ['blueprint', 'crafting', 'containers', 'terrain', 'travel', 'quests']) assert.ok(shipped.includes(name), `the panel shows the default manual ${name}${diag()}`)
-  const saved = await call('PUT', '/manuals', { name: '基地布局', summary: '要在基地里找仓库、机器、工作台时看。', body: '仓库在 (12,64,-4) 那一排箱子。' })
+  const saved = await call('PUT', '/manuals', { name: 'base-layout', summary: 'When you need to find the storage, machines or crafting tables in the base.', body: 'The storage is the row of chests at (12,64,-4).' })
   assert.equal(saved.status, 200, JSON.stringify(saved.json))
   // It is in the data directory
-  assert.equal(fs.readFileSync(path.join(tmp.dir, 'manuals', '基地布局.md'), 'utf8'), '要在基地里找仓库、机器、工作台时看。\n\n仓库在 (12,64,-4) 那一排箱子。\n')
+  assert.equal(fs.readFileSync(path.join(tmp.dir, 'manuals', 'base-layout.md'), 'utf8'), 'When you need to find the storage, machines or crafting tables in the base.\n\nThe storage is the row of chests at (12,64,-4).\n')
 
   // 2. The owner asks what to do next: it reads the quest book manual first, then looks up the quests available to
   //    him now, reads the details of one of them and answers
@@ -707,9 +708,9 @@ it('端到端：主人在面板写了一本手册，然后问“任务书下一�
     { toolCalls: [{ name: 'read_manual', input: { name: 'quests' } }] },
     { toolCalls: [{ name: 'find_quests', input: { state: 'available' } }] },
     { toolCalls: [{ name: 'get_quest', input: { id: '4a' } }] },
-    { text: '能做的有 3 个，最近的是做个直升机背包交任务。' },
+    { text: '3 can be done, the nearest is making a copter pack and handing it in.' },
   )
-  bridge.whisper('Alu', 'Steve', '任务书下一步做什么')
+  bridge.whisper('Alu', 'Steve', 'What comes next in the quest book')
   await waitFor('brain told Steve', () => bridge.commandLog.length === 1, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('turn finished', () => llm.requests.length === 4, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   const seen = (n: number) => JSON.stringify(llm.requests[n]!.body.messages.at(-1))
@@ -717,14 +718,14 @@ it('端到端：主人在面板写了一本手册，然后问“任务书下一�
   // The prompt has only the table of manuals: the default ones and the one the owner just wrote; the bodies weren't
   // put in
   const system = JSON.stringify(llm.requests[0]!.body.system)
-  assert.match(system, /# 手册/)
-  assert.match(system, /- quests：[^\\]+/)
-  assert.match(system, /- 基地布局（主人写的）：要在基地里找仓库、机器、工作台时看。/)
-  assert.equal(system.includes('仓库在 (12,64,-4)'), false)
-  assert.match(seen(0), /手册：这段对话里现在没有任何一本手册的内容/)
+  assert.match(system, /# Manuals/)
+  assert.match(system, /- quests: [^\\]+/)
+  assert.match(system, /- base-layout \(written by the owner\): When you need to find the storage, machines or crafting tables in the base\./)
+  assert.equal(system.includes('The storage is the row of chests at (12,64,-4)'), false)
+  assert.match(seen(0), /Manuals: no manual's text is in this conversation right now/)
   // What it read is the whole quest book manual
   assert.match(seen(1), /Manual \\"quests\\": /)
-  assert.match(seen(1), /任务书的内容你本地有一份中文的/)
+  assert.match(seen(1), /You have a local copy of the quest book's content in Chinese/)
   // This brain started without local packdata (the log says so), so the quest book is asked from the server
   assert.match(brain.output(), /\[packdata\] No packdata \([^)]*no-packdata does not exist\): the quest book is asked of the server/)
   // No owner list is set: the progress looked at is that of whoever just spoke with it
@@ -737,13 +738,13 @@ it('端到端：主人在面板写了一本手册，然后问“任务书下一�
   assert.match(seen(3), /Quest 4a \\"Take to the Skies\\", chapter \\"Tier 0\.5 - Steam\\"\. State for Steve: available/)
   assert.match(seen(3), /- task 1: retrieval, not done, the items are kept: 1× adventurebackpack:copterPack \\"Copter Pack\\"/)
   assert.match(seen(3), /- reward 1: item: 10× gregtech:gt\.metaitem\.01\/32000 \\"Copper Coin\\"/)
-  assert.deepEqual(bridge.commandLog[0], { bot: 'Alu', command: 'tell Steve 能做的有 3 个，最近的是做个直升机背包交任务。' })
+  assert.deepEqual(bridge.commandLog[0], { bot: 'Alu', command: 'tell Steve 3 can be done, the nearest is making a copter pack and handing it in.' })
 
   brain.child.kill('SIGTERM')
   assert.equal(await brain.exited, 0, diag())
 })
 
-it.skipIf(pythonMissing())('端到端：大脑带着本地任务书资料启动，主人问“任务书下一步做什么” → 它查的是本地的中文任务书，只向服务器问谁做完了哪些', async (t) => {
+it.skipIf(pythonMissing())('end to end, in Chinese: the brain starts with local quest book data, and the owner asks "what comes next in the quest book" in Chinese → it looks in the local Chinese quest book and only asks the server who has completed what', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   // The data is made by the generator from a small client pack and is the same book as the one the mock bridge has
   // (Steve completed 1 and 2)
@@ -764,7 +765,7 @@ it.skipIf(pythonMissing())('端到端：大脑带着本地任务书资料启动�
     }),
     { mode: 0o600 },
   )
-  const brain = startBrain(dataDir, bridge, { packdata, talk })
+  const brain = startBrain(dataDir, bridge, { language: 'zho', packdata, talk })
   t.onTestFinished(async () => {
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
@@ -805,7 +806,7 @@ it.skipIf(pythonMissing())('端到端：大脑带着本地任务书资料启动�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：主人在面板传一张图，叫它做成像素画 → 它写程序出草稿、报给主人 → 主人同意后发布成图纸、对比、开工（它照旧习惯直接调了两个已经不在工具清单里的名字，照常执行）', async (t) => {
+it('end to end: the owner uploads an image on the panel and asks for pixel art → it writes a program that makes a draft and tells the owner → once the owner agrees it publishes the draft as a blueprint, compares and starts building (out of habit it calls two names directly that are no longer in the list of tools, and they work as usual)', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -872,20 +873,20 @@ it('端到端：主人在面板传一张图，叫它做成像素画 → 它写�
   llm.enqueue(
     { toolCalls: [{ name: 'list_images', input: {} }] },
     { toolCalls: [{ name: 'run_program', input: { code: program } }] },
-    { text: '画好了：3×3 的红心，要 6 块红色羊毛，立在 40 65 40。你去面板图纸页看看草稿，行我就盖。' },
+    { text: 'Drawn: a 3×3 red heart, 6 red wool, standing at 40 65 40. Look at the draft on the schematics page of the panel, and I will build it if you like it.' },
   )
-  bridge.whisper('Alu', 'Steve', '把我传的 heart 那张图做成像素画，竖着立起来')
+  bridge.whisper('Alu', 'Steve', 'Make pixel art of the heart image I uploaded, standing upright')
   await waitFor('brain asked Steve', () => bridge.commandLog.length === 1, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('first turn finished', () => llm.requests.length === 3, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   const seen = (n: number) => JSON.stringify(llm.requests[n]!.body.messages.at(-1))
   // The prompt shows the way: design is in the table of manuals
-  assert.match(JSON.stringify(llm.requests[0]!.body.messages[0]), /- design：[^\\]+/)
+  assert.match(JSON.stringify(llm.requests[0]!.body.messages[0]), /- design: [^\\]+/)
   // Neither name is in the tool list sent to it
   const offered = (llm.requests[0]!.body.tools as { function: { name: string } }[]).map((tool) => tool.function.name)
   assert.deepEqual([offered.includes('list_images'), offered.includes('check_blueprint'), offered.includes('list_designs'), offered.includes('build_blueprint')], [false, false, true, true])
   assert.match(seen(1), /1 image\(s\) \(name: width×height in pixels\):\\n- heart: 3×3/)
   assert.match(seen(2), /Saved draft \\"heart-art\\": 3×3×1 \(x east-west × y up × z north-south\), 6 block\(s\) of 1 kind\(s\)\./)
-  assert.match(seen(2), /- 6× minecraft:wool\/14 \\"红色羊毛\\"/)
+  assert.match(seen(2), /- 6× minecraft:wool\/14 \\"Red Wool\\"/)
   // The preview is the whole picture seen from the south: like the image, two points at the top and a tip at the
   // bottom
   assert.match(seen(2), /z=0:\\nA\.A\\nAAA\\n\.A\./)
@@ -900,7 +901,7 @@ it('端到端：主人在面板传一张图，叫它做成像素画 → 它写�
     { toolCalls: [{ name: 'build_blueprint', input: { name: 'heart-art', x: 40, y: 65, z: 40 } }] },
     { text: '' },
   )
-  bridge.whisper('Alu', 'Steve', '可以，盖吧')
+  bridge.whisper('Alu', 'Steve', 'Yes, build it')
   const startReq = await bridge.waitForRequest('task.start', () => true, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   assert.deepEqual(startReq.params, { bot: 'Alu', task: { type: 'blueprint', name: 'heart-art', x: 40, y: 65, z: 40, dig: false, climb: false, maxDrop: 3 }, mode: 'replace' })
   await waitFor('second turn finished', () => llm.requests.length === 7, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -919,7 +920,7 @@ it('端到端：主人在面板传一张图，叫它做成像素画 → 它写�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：它干活时往意见簿里记了一条 → 主人在面板上看得到，带着这一轮的原话、刚才的工具调用和两边的版本', async (t) => {
+it('end to end: it notes something in the feedback book while working → the owner sees it on the panel with the words of that turn, the latest tool calls and the versions of both sides', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -954,13 +955,13 @@ it('端到端：它干活时往意见簿里记了一条 → 主人在面板上�
       toolCalls: [
         {
           name: 'report_problem',
-          input: { title: '看不出附魔书是什么附魔', category: 'missing_tool', goal: '把时运书拿给主人', problem: 'list_containers 只给物品 id', wish: '带上 NBT 摘要' },
+          input: { title: 'Cannot see which enchantment an enchanted book has', category: 'missing_tool', goal: 'Give the owner the Fortune book', problem: 'list_containers only gives the item id', wish: 'Come with an NBT summary' },
         },
       ],
     },
-    { text: '我分不出哪本是时运，你自己来拿一下' },
+    { text: 'I cannot tell which one is Fortune, come and get it yourself' },
   )
-  bridge.whisper('Alu', 'Steve', '把箱子里那本时运书给我')
+  bridge.whisper('Alu', 'Steve', 'Give me the Fortune book from the chest')
   await waitFor('brain told Steve', () => bridge.commandLog.length === 1, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('turn finished', () => llm.requests.length === 3, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
 
@@ -970,22 +971,22 @@ it('端到端：它干活时往意见簿里记了一条 → 主人在面板上�
   const get = async (route: string) => (await (await fetch(`${origin}/api${route}`, { headers: { cookie } })).json()) as any
   assert.deepEqual((await get('/overview')).feedback, { unread: 1 })
   const listed = await get('/feedback')
-  assert.deepEqual(listed.reports.map((r: Record<string, unknown>) => [r.id, r.title, r.category, r.status]), [['f1', '看不出附魔书是什么附魔', 'missing_tool', 'new']])
+  assert.deepEqual(listed.reports.map((r: Record<string, unknown>) => [r.id, r.title, r.category, r.status]), [['f1', 'Cannot see which enchantment an enchanted book has', 'missing_tool', 'new']])
   const report = await get('/feedback/view?id=f1')
-  assert.deepEqual([report.goal, report.problem, report.wish], ['把时运书拿给主人', 'list_containers 只给物品 id', '带上 NBT 摘要'])
+  assert.deepEqual([report.goal, report.problem, report.wish], ['Give the owner the Fortune book', 'list_containers only gives the item id', 'Come with an NBT summary'])
   assert.deepEqual([report.context.bot, report.context.brainVersion, report.context.modVersion], ['Alu', '0.1.0', 'v0.1.0-mock'])
-  assert.match(report.context.instruction, /Steve 私聊你：把箱子里那本时运书给我/)
+  assert.match(report.context.instruction, /Steve whispers to you: Give me the Fortune book from the chest/)
   assert.deepEqual(report.context.recentTools.map((c: { tool: string; input: string }) => [c.tool, c.input]), [['list_containers', '{"radius":8}']])
   // It is in the data directory, without the API key in it
   const saved = fs.readFileSync(path.join(tmp.dir, 'feedback.jsonl'), 'utf8')
-  assert.match(saved, /看不出附魔书是什么附魔/)
+  assert.match(saved, /Cannot see which enchantment an enchanted book has/)
   assert.equal(saved.includes('sk-e2e-anthropic-key-0002'), false)
 
   brain.child.kill('SIGTERM')
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：两条线各用各的模型，主人在面板上只换了干活线的 → 不用重启，干活线下一轮用的就是新模型和它自己的设置，对话线的没动；日志里每一轮写着是哪条线、用的是哪个', async (t) => {
+it("end to end: each line has its own model, and the owner only switches the work line's on the panel → without a restart the work line's next turn uses the new model with its own settings, and the talk line's isn't touched; every turn in the log says which line it was and which model it used", async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -1001,13 +1002,13 @@ it('端到端：两条线各用各的模型，主人在面板上只换了干活�
       providers: [
         {
           id: 'mock',
-          label: '模拟接口',
+          label: 'Mock API',
           kind: 'openai-chat',
           baseUrl: llm.openaiBaseUrl,
           apiKey: 'sk-e2e-switch-key-0003',
           models: [
             { id: 'fast', name: 'gpt-fast', maxOutputTokens: 1111 },
-            { id: 'think', name: 'gpt-think', label: '思考版', maxOutputTokens: 2222, extraBody: { reasoning_effort: 'high' }, options: { maxTokensField: 'max_completion_tokens' } },
+            { id: 'think', name: 'gpt-think', label: 'Thinking', maxOutputTokens: 2222, extraBody: { reasoning_effort: 'high' }, options: { maxTokensField: 'max_completion_tokens' } },
           ],
         },
       ],
@@ -1040,8 +1041,8 @@ it('端到端：两条线各用各的模型，主人在面板上只换了干活�
 
   // 1. First turn: the talk line uses its own API (the one that only relays), the work line the chosen gpt-fast with
   //    its output limit
-  llm.enqueue({ text: '在' })
-  bridge.whisper('Alu', 'Steve', '在吗')
+  llm.enqueue({ text: 'Here' })
+  bridge.whisper('Alu', 'Steve', 'Are you there')
   await waitFor('first turn finished', () => llm.requests.length === 1, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   assert.deepEqual([llm.requests[0]!.body.model, llm.requests[0]!.body.max_tokens, llm.requests[0]!.body.reasoning_effort], ['gpt-fast', 1111, undefined])
   await waitFor('the talk line passed the answer on', () => bridge.commandLog.length === 1, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -1049,18 +1050,18 @@ it('端到端：两条线各用各的模型，主人在面板上只换了干活�
   // 2. In the page header the owner switches the work line's model to the "thinking" one: everything that can be
   //    chosen is in the list; afterwards the overview has it for the work line, and the talk line's is unchanged
   const before = (await call('GET', '/overview')).json
-  assert.deepEqual(before.models.map((m: { modelId: string; label: string }) => [m.modelId, m.label]), [['fast', 'gpt-fast'], ['think', '思考版'], ['t', 'talk-e2e']])
+  assert.deepEqual(before.models.map((m: { modelId: string; label: string }) => [m.modelId, m.label]), [['fast', 'gpt-fast'], ['think', 'Thinking'], ['t', 'talk-e2e']])
   assert.deepEqual([before.provider.modelId, before.lineModels.work.modelId, before.lineModels.talk.modelId], ['fast', 'fast', 't'])
   const switched = await call('POST', '/models/use', { providerId: 'mock', modelId: 'think', line: 'work' })
   assert.equal(switched.status, 200, JSON.stringify(switched.json))
   assert.deepEqual(switched.json.lines, { talk: { providerId: 'talk', modelId: 't' }, work: { providerId: 'mock', modelId: 'think' }, helper: { providerId: '', modelId: '', followsTalk: true } })
   const after = (await call('GET', '/overview')).json
-  assert.deepEqual([after.provider.model, after.provider.modelLabel, after.lineModels.talk.model], ['gpt-think', '思考版', 'talk-e2e'])
+  assert.deepEqual([after.provider.model, after.provider.modelLabel, after.lineModels.talk.model], ['gpt-think', 'Thinking', 'talk-e2e'])
 
   // 3. The brain wasn't restarted; the next turn's request uses the new model with its own settings (the name of the
   //    output limit field, the thinking parameters)
-  llm.enqueue({ text: '还在' })
-  bridge.whisper('Alu', 'Steve', '还在吗')
+  llm.enqueue({ text: 'Yes, still here' })
+  bridge.whisper('Alu', 'Steve', 'Still there?')
   await waitFor('second turn finished', () => llm.requests.length === 2, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   const second = llm.requests[1]!.body
   assert.deepEqual([second.model, second.max_completion_tokens, second.max_tokens, second.reasoning_effort], ['gpt-think', 2222, undefined, 'high'])
@@ -1073,14 +1074,15 @@ it('端到端：两条线各用各的模型，主人在面板上只换了干活�
 
   // 4. In the log each turn says which line it is and which model of which provider it used, and switching the model
   //    is recorded too
-  const entries = (await call('GET', '/log')).json.entries as { kind: string; text: string; agent?: string }[]
+  const entries = (await call('GET', '/log')).json.entries as { kind: string; text: string; detail?: string; agent?: string }[]
   const log = entries.map((e) => e.text)
-  const turnStart = (agent: string, re: RegExp) => assert.ok(entries.some((e) => e.kind === 'turn' && e.agent === agent && re.test(e.text)), `${agent} ${re}\n${log.join('\n')}`)
-  turnStart('talk', /^第 \d+ 轮开始（talk \/ talk-e2e）：Steve 私聊你：在吗/)
-  turnStart('work', /^第 \d+ 轮开始（模拟接口 \/ gpt-fast）：对话线交给你的（这一句是它写的）：在吗/)
-  turnStart('work', /^第 \d+ 轮开始（模拟接口 \/ 思考版）：对话线交给你的（这一句是它写的）：还在吗/)
-  turnStart('talk', /^第 \d+ 轮开始（talk \/ talk-e2e）：干活线停下来了（身体上没有它开的任务，也没有例程在跑），它留下的话：还在/)
-  assert.ok(log.includes('在面板上把干活线的模型换成了 模拟接口 / 思考版，下一轮起生效。'))
+  // The entry shows the beginning of what started the turn, and its detail all of it
+  const turnStart = (agent: string, re: RegExp, all: RegExp) => assert.ok(entries.some((e) => e.kind === 'turn' && e.agent === agent && re.test(e.text) && all.test(e.detail ?? '')), `${agent} ${re} ${all}\n${log.join('\n')}`)
+  turnStart('talk', /^Turn \d+ started \(talk \/ talk-e2e\): Steve whispers to you: Are you there/, /Steve whispers to you: Are you there/)
+  turnStart('work', /^Turn \d+ started \(Mock API \/ gpt-fast\): From the talk line \(it wrote this senten…$/, /From the talk line \(it wrote this sentence\): Are you there/)
+  turnStart('work', /^Turn \d+ started \(Mock API \/ Thinking\): From the talk line \(it wrote this senten…$/, /From the talk line \(it wrote this sentence\): Still there\?/)
+  turnStart('talk', /^Turn \d+ started \(talk \/ talk-e2e\): The work line has stopped \(no task of it…$/, /The work line has stopped \(no task of its own on the body, no routine running\); it left this: Yes, still here/)
+  assert.ok(log.includes("The work line's model was switched to Mock API / Thinking on the panel; it takes effect from the next turn."))
 
   // 5. When adding a model, the API can be asked which ones it has: with the key that is stored
   llm.modelList = [{ id: 'gpt-think' }, { id: 'gpt-fast' }, { id: 'gpt-other' }]
@@ -1096,7 +1098,7 @@ it('端到端：两条线各用各的模型，主人在面板上只换了干活�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：主人让它看看周围 → 它要一张简图 → 能看图的模型真的收到这张图（下一轮不再重发）；换成看不了图的模型，工具清单里就没有看图的工具了，它照旧直接调也只给文字；面板上看得到它看的图', async (t) => {
+it("end to end: the owner tells it to look around → it asks for a sketch → a model that can see pictures really gets it (and the next turn doesn't send it again); with a model that can't, the list of tools has none for pictures, and calling one directly as before only gives text; the panel shows the pictures it saw", async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -1110,8 +1112,8 @@ it('端到端：主人让它看看周围 → 它要一张简图 → 能看图的
       version: 2,
       panel: { password: 'preset-password-for-e2e' },
       providers: [
-        { id: 'ant', label: '能看图的', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'sk-e2e-vision-key-0004', models: [{ id: 'eyes', name: 'claude-eyes', vision: true }] },
-        { id: 'oa', label: '只认字的', kind: 'openai-chat', baseUrl: llm.openaiBaseUrl, apiKey: 'sk-e2e-vision-key-0005', models: [{ id: 'text', name: 'gpt-text' }, { id: 'eyes', name: 'gpt-eyes', vision: true }] },
+        { id: 'ant', label: 'Can see pictures', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'sk-e2e-vision-key-0004', models: [{ id: 'eyes', name: 'claude-eyes', vision: true }] },
+        { id: 'oa', label: 'Text only', kind: 'openai-chat', baseUrl: llm.openaiBaseUrl, apiKey: 'sk-e2e-vision-key-0005', models: [{ id: 'text', name: 'gpt-text' }, { id: 'eyes', name: 'gpt-eyes', vision: true }] },
       ],
       activeProviderId: 'ant',
       activeModelId: 'eyes',
@@ -1143,7 +1145,7 @@ it('端到端：主人让它看看周围 → 它要一张简图 → 能看图的
   /** Has it look around and waits for the turn to finish; returns the requests this turn sent to the model. */
   const look = async (words: string, input: Record<string, unknown>) => {
     const before = llm.requests.length
-    llm.enqueue({ toolCalls: [{ name: 'view_area', input }] }, { text: '看到了' })
+    llm.enqueue({ toolCalls: [{ name: 'view_area', input }] }, { text: 'I see it' })
     bridge.whisper('Alu', 'Steve', words)
     await waitFor(`turn "${words}" finished`, () => llm.requests.length === before + 2, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
     return llm.requests.slice(before)
@@ -1151,7 +1153,7 @@ it('端到端：主人让它看看周围 → 它要一张简图 → 能看图的
 
   // 1. Anthropic-compatible, able to see images: the body was asked for that box, and the picture was sent to the
   //    model inside tool_result (the mock service checked the image as the real API does)
-  const first = await look('看看你周围', { radius: 6 })
+  const first = await look('Look around you', { radius: 6 })
   assert.deepEqual(llm.rejected, [], diag())
   // The bot stands at (10, 64, -4): 6 blocks to each side, 3 layers below its feet, 8 layers up
   assert.deepEqual(bridge.requestsOf('world.blocks'), [{ x1: 4, z1: -10, x2: 16, z2: 2, y1: 61, y2: 72, dim: 0 }])
@@ -1172,7 +1174,7 @@ it('端到端：主人让它看看周围 → 它要一张简图 → 能看图的
 
   // 2. The next turn: the earlier picture isn't sent any more and has a placeholder in its place; the picture newly
   //    asked for in this turn is sent as usual
-  const second = await look('再从上面看看', { radius: 6, view: 'top' })
+  const second = await look('And now from above', { radius: 6, view: 'top' })
   assert.deepEqual(llm.rejected, [], diag())
   assert.deepEqual(second.map((r) => imagesInRequest(r).length), [0, 1])
   assert.equal(JSON.stringify(second[0]!.body).includes(sent.bytes.toString('base64').slice(0, 300)), false)
@@ -1194,7 +1196,7 @@ it('端到端：主人让它看看周围 → 它要一张简图 → 能看图的
   //    list any more (view_draft stays, text only);
   //    calling view_area directly out of old habit still runs, gives only text, and there is no image in the request
   assert.equal((await call('POST', '/models/use', { providerId: 'oa', modelId: 'text' })).status, 200)
-  const blind = await look('现在呢', { radius: 6 })
+  const blind = await look('And now?', { radius: 6 })
   assert.deepEqual(['view_area', 'view_image', 'view_draft'].map((name) => namesIn(blind[0]!).includes(name)), [false, false, true])
   assert.deepEqual(llm.rejected, [], diag())
   assert.deepEqual(blind.map((r) => [r.api, imagesInRequest(r).length]), [['openai', 0], ['openai', 0]])
@@ -1206,7 +1208,7 @@ it('端到端：主人让它看看周围 → 它要一张简图 → 能看图的
   // 5. Switched to the model of the same provider that can see images: in OpenAI's format the image is in a user
   //    message right after the tool result
   assert.equal((await call('POST', '/models/use', { providerId: 'oa', modelId: 'eyes' })).status, 200)
-  const again = await look('再看一眼', { radius: 6, view: 'side', from: 'south' })
+  const again = await look('Take another look', { radius: 6, view: 'side', from: 'south' })
   assert.deepEqual(llm.rejected, [], diag())
   assert.deepEqual(again.map((r) => imagesInRequest(r).length), [0, 1])
   const tail = again[1]!.body.messages.slice(-2)
@@ -1221,7 +1223,7 @@ it('端到端：主人让它看看周围 → 它要一张简图 → 能看图的
   assert.ok(history.includes('picture seen earlier, no longer attached'))
 })
 
-it('端到端：只有机器配方的东西（钢杆）→ 它查配方、找机器、取料、用车床加工 → 取回产物后告诉主人；没电的机器开不了工', async (t) => {
+it("end to end: something with only machine recipes (steel rods) → it looks up the recipe, finds the machine, takes the materials and processes them on the lathe → tells the owner once it has the products; a machine without power can't start", async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -1265,7 +1267,7 @@ it('端到端：只有机器配方的东西（钢杆）→ 它查配方、找机
     },
     { text: '' },
   )
-  bridge.whisper('Alu', 'Steve', '车两根钢杆')
+  bridge.whisper('Alu', 'Steve', 'Make two steel rods on the lathe')
   await waitFor('first turn finished', () => llm.requests.length === 4, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   assert.match(seen(1), /Lathe, LV \(16 EU\/t\), 8 s: 1× gregtech:gt\.metaitem\.01\/11305 \\"Steel Ingot\\" -> 1× gregtech:gt\.metaitem\.01\/23305 \\"Steel Rod\\" \+ 2× gregtech:gt\.metaitem\.01\/1305 \\"Small Pile of Steel Dust\\"/)
   assert.match(seen(2), /- \(16,64,-4\) \\"Advanced Lathe\\": runs Lathe recipes, tier MV, 1 input slot\(s\), has power \(51200 EU stored\), idle, 6 blocks away/)
@@ -1290,23 +1292,23 @@ it('端到端：只有机器配方的东西（钢杆）→ 它查配方、找机
   )
   // Seeing that the assembler's task failed, it stops and leaves a sentence (which wakes the talk line, and that
   // tells the owner); what it leaves while a task is still running is only background
-  llm.fallback = (req) => (JSON.stringify(req.body.messages.at(-1)).includes('任务 t3（process）失败了') ? { text: '钢杆车好了两根；组装机没电，开不了。' } : { text: '' })
+  llm.fallback = (req) => (JSON.stringify(req.body.messages.at(-1)).includes('Task t3 (process) failed') ? { text: 'Two steel rods are done; the assembler has no power and cannot start.' } : { text: '' })
   bridge.completeTask('Alu')
   await waitFor('second process task ended', () => bridge.bots.get('Alu')?.recent.some((x) => x.id === 't3'), 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  assert.match(seen(4), /任务 t2（process）完成了。 结果：put 2 item\(s\) into the machine; it finished 2 round\(s\) of a recipe, making 2× gregtech:gt\.metaitem\.01\/23305 \\"Steel Rod\\", 4× gregtech:gt\.metaitem\.01\/1305 \\"Small Pile of Steel Dust\\" in all; net inventory gain: 2× gregtech:gt\.metaitem\.01\/23305 \\"Steel Rod\\", 4× gregtech:gt\.metaitem\.01\/1305 \\"Small Pile of Steel Dust\\"; freeSlots \d+/)
+  assert.match(seen(4), /Task t2 \(process\) finished\. Result: put 2 item\(s\) into the machine; it finished 2 round\(s\) of a recipe, making 2× gregtech:gt\.metaitem\.01\/23305 \\"Steel Rod\\", 4× gregtech:gt\.metaitem\.01\/1305 \\"Small Pile of Steel Dust\\" in all; net inventory gain: 2× gregtech:gt\.metaitem\.01\/23305 \\"Steel Rod\\", 4× gregtech:gt\.metaitem\.01\/1305 \\"Small Pile of Steel Dust\\"; freeSlots \d+/)
 
   // 3. The machine without power: the task fails with invalid, it sees the machine's state and tells the owner
   await waitFor('brain told Steve', () => bridge.commandLog.length === 1, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('the turn finished', () => llm.requests.length >= 6, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   // The failure message reaches only the work line, and only once: after the tool results of one of its steps, or by
   // waking it once more when the turn had already ended
-  const newest = (): string[] => llm.requests.map((_, n) => seen(n)).filter((text) => /任务 t3（process）失败了/.test(text))
+  const newest = (): string[] => llm.requests.map((_, n) => seen(n)).filter((text) => /Task t3 \(process\) failed/.test(text))
   await waitFor('the failure reached the worker', () => newest().length > 0, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   const failed = newest()[0]!
-  assert.equal(llm.requests.filter((_, n) => seen(n).includes('任务 t3（process）失败了') && seen(n).includes('需要你处理的事')).length, 1)
-  assert.equal(talk.requests.some((r) => JSON.stringify(r.body.messages).includes('任务 t3')), false)
-  assert.match(failed, /需要你处理的事/)
-  assert.match(failed, /任务 t3（process）失败了：invalid — the machine did not start/)
+  assert.equal(llm.requests.filter((_, n) => seen(n).includes('Task t3 (process) failed') && seen(n).includes('For you to handle')).length, 1)
+  assert.equal(talk.requests.some((r) => JSON.stringify(r.body.messages).includes('Task t3')), false)
+  assert.match(failed, /For you to handle/)
+  assert.match(failed, /Task t3 \(process\) failed: invalid — the machine did not start/)
   assert.match(failed, /machine \\"Basic Assembling Machine\\" at \(18,64,-4\): runs Assembler recipes, tier LV, 6 input slot\(s\), NO POWER \(0 EU stored\), idle/)
   // The ingredients were taken back: the two steel rods are still carried, and the steel ingots are used up
   const carried = (meta: number) => bridge.bots.get('Alu')!.inventory.filter((i) => i.id === GT && i.meta === meta).reduce((n, i) => n + i.count, 0)
@@ -1316,7 +1318,7 @@ it('端到端：只有机器配方的东西（钢杆）→ 它查配方、找机
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：主人指着一个箱子说“把抽屉管理器管着的、不到 128 个的东西都搬到这个箱子里” → 它看清哪个箱子没接管道、写一行程序调库函数列出不到 128 的格子、写一个例程一样样搬 → 例程在后台跑完才把它叫醒 → 东西真的搬过去了', async (t) => {
+it('end to end: the owner points at a chest and says "move everything under 128 that the drawer controller manages into this chest" → it sees which chest has no pipe, writes a one-line program calling a library function for the cells under 128, and writes a routine that moves them one by one → only when the routine in the background is done is it woken → the things were really moved', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -1359,8 +1361,8 @@ it('端到端：主人指着一个箱子说“把抽屉管理器管着的、不�
 
   // The routine's program is the very example in the routines manual, with just the two coordinates replaced by those
   // here
-  const manual = fs.readFileSync(path.join(BRAIN_ROOT, 'manuals', 'routines.md'), 'utf8')
-  const example = /# 例子：把抽屉里不到 128 个的东西都搬到一个箱子里\n```js\n([\s\S]*?)```/.exec(manual)?.[1]
+  const manual = fs.readFileSync(path.join(BRAIN_ROOT, 'manuals', 'routines.en.md'), 'utf8')
+  const example = /# Example: move everything under 128 in the drawers to one chest\n```js\n([\s\S]*?)```/.exec(manual)?.[1]
   assert.ok(example, 'the routines manual has the example')
   const code = example.replace(/const controller = \{[^}]*\}/, `const controller = ${JSON.stringify(CONTROLLER)}`).replace(/const chest = \{[^}]*\}/, `const chest = ${JSON.stringify(CHEST)}`)
   assert.notEqual(code, example)
@@ -1372,17 +1374,17 @@ it('端到端：主人指着一个箱子说“把抽屉管理器管着的、不�
   llm.enqueue(
     { toolCalls: [{ name: 'list_containers', input: {} }] },
     { toolCalls: [{ name: 'run_program', input: { code: `return (await tool("list_drawers", ${JSON.stringify({ ...CONTROLLER, below: 128 })})).text` } }] },
-    { toolCalls: [{ name: 'start_routine', input: { code, name: '整理抽屉' } }] },
+    { toolCalls: [{ name: 'start_routine', input: { code, name: 'Sort the drawers' } }] },
     { text: '' },
   )
   // 2. The routine finishes and wakes it: it tells the owner
-  llm.enqueue({ text: '搬完了，两样。' })
-  bridge.whisper('Alu', 'Steve', '把抽屉管理器管着的、不到 128 个的东西都搬到这个箱子里')
-  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('搬完了，两样。')), 20_000).catch((e) => assert.fail(`${e.message}\n${llm.requests.map((_, n) => seen(n)).join('\n---\n')}${diag()}`))
+  llm.enqueue({ text: 'Done moving, two kinds.' })
+  bridge.whisper('Alu', 'Steve', 'Move everything under 128 that the drawer controller manages into this chest')
+  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('Done moving, two kinds.')), 20_000).catch((e) => assert.fail(`${e.message}\n${llm.requests.map((_, n) => seen(n)).join('\n---\n')}${diag()}`))
 
   // The owner pointed at the near chest without a pipe; the other one has a pipe attached, which the message states
-  assert.match(seen(0), /Steve 站在 \(12,64,3\) 面朝北，指着 Compressed Chest \(12,64,-4\)［容器］；面前还有：/)
-  assert.match(seen(0), /Compressed Chest \(6,66,-6\)［容器］（接着Brass Item Pipe）/)
+  assert.match(seen(0), /Steve standing at \(12,64,3\) facing north, pointing at Compressed Chest \(12,64,-4\) \[container\]; also in front: /)
+  assert.match(seen(0), /Compressed Chest \(6,66,-6\) \[container\] \(connected to Brass Item Pipe\)/)
   assert.match(seen(1), /\n- \(6,66,-6\) Compressed Chest \[IronChest:BlockIronChest\] 0\/243 slots used \(AUTOMATED: Brass Item Pipe at \(6,66,-7\) feeds or drains it\): empty/)
   // list_drawers isn't in the tool list it gets; it knows about the function from the library index after
   // run_program's description and from list_containers's result
@@ -1395,7 +1397,7 @@ it('端到端：主人指着一个箱子说“把抽屉管理器管着的、不�
     '- (15,64,-6) slot 0: 40× Coal [minecraft:coal], room for 2008 more',
     '- (16,64,-6) slot 0: 7× Steel Ingot [gregtech:gt.metaitem.01/11305], room for 2041 more',
   ])
-  assert.match(seen(3), /^Routine r1 \("整理抽屉"\) started in the background\. It may run for up to 120 minutes\. It runs on its own: when it finishes, fails or is stopped, its outcome and log come to you by themselves/)
+  assert.match(seen(3), /^Routine r1 \("Sort the drawers"\) started in the background\. It may run for up to 120 minutes\. It runs on its own: when it finishes, fails or is stopped, its outcome and log come to you by themselves/)
 
   // The routine did it step by step by itself, one fetched and one stored at a time. None of the four tasks woke the
   // model separately, and the model was only called for two turns in all
@@ -1410,10 +1412,10 @@ it('端到端：主人指着一个箱子说“把抽屉管理器管着的、不�
   )
   await waitFor('second turn finished', () => llm.requests.length === 5, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   const woken = seen(4)
-  assert.match(woken, /你启动的例程有结果了/)
-  assert.match(woken, /Routine r1 \("整理抽屉"\) finished: the program finished\. 5 tool call\(s\), 4 task\(s\), \d+ s in all\.\nIt returned: 搬完 2 格\n/)
-  assert.match(woken, /Its log \(last 1 line\(s\)\):\n {2}要搬 2 格/)
-  assert.equal(llm.requests.some((_, n) => /任务 t\d+（(withdraw|deposit)）/.test(seen(n))), false, 'no task of the routine woke the model by itself')
+  assert.match(woken, /The routine you started has an outcome/)
+  assert.match(woken, /Routine r1 \("Sort the drawers"\) finished: the program finished\. 5 tool call\(s\), 4 task\(s\), \d+ s in all\.\nIt returned: Moved 2 slots\n/)
+  assert.match(woken, /Its log \(last 1 line\(s\)\):\n {2}To move: 2 slots/)
+  assert.equal(llm.requests.some((_, n) => /Task t\d+ \((withdraw|deposit)\)/.test(seen(n))), false, 'no task of the routine woke the model by itself')
 
   // In the game: the two kinds with fewer than 128 are in the chest the owner pointed at, the two with enough are
   // still in the drawers, and nothing is left on it
@@ -1427,7 +1429,7 @@ it('端到端：主人指着一个箱子说“把抽屉管理器管着的、不�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：主人指着一个装了 102 种东西的压缩箱问“里面都有什么” → 它看附近的容器，那一行只列了前 30 种并写明怎么看全 → 它以那个箱子为中心、radius 0 再看一次，102 种一样不少', async (t) => {
+it('end to end: the owner points at a compressed chest with 102 kinds of things and asks "what is all in there" → it looks at the containers nearby, where that line lists only the first 30 kinds and says how to see all → it looks again centered on that chest with radius 0, and not one of the 102 kinds is missing', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -1462,10 +1464,10 @@ it('端到端：主人指着一个装了 102 种东西的压缩箱问“里面�
   llm.enqueue(
     { toolCalls: [{ name: 'list_containers', input: {} }] },
     { toolCalls: [{ name: 'list_containers', input: { at: BIG, radius: 0 } }] },
-    { text: '一共 102 种，最多的是 Thing 0（200 个）。' },
+    { text: '102 kinds in all, the most is Thing 0 (200).' },
   )
-  bridge.whisper('Alu', 'Steve', '那个压缩箱里都有什么')
-  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('一共 102 种')), 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  bridge.whisper('Alu', 'Steve', 'What is all in that compressed chest')
+  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('102 kinds in all')), 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
 
   // The first look around: the large chest's line stops at the 30th kind and states that there are 72 more, and the
   // end of the result says how to see everything
@@ -1486,7 +1488,7 @@ it('端到端：主人指着一个装了 102 种东西的压缩箱问“里面�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：主人说“做一个小背包，做好后把圆石放进去” → 它照本地配方册手工合成 → 右键试了一下新做的包 → 把圆石放进身上的包里（不用走到哪个箱子）→ 告诉主人', async (t) => {
+it('end to end: the owner says "make a small backpack and put the cobblestone into it" → it crafts by hand from the local recipe book → right-clicks once to try the new bag → puts the cobblestone into the bag it carries (without walking to a chest) → tells the owner', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -1561,9 +1563,9 @@ it('端到端：主人说“做一个小背包，做好后把圆石放进去” 
     },
     { text: '' },
   )
-  bridge.whisper('Alu', 'Steve', '做一个小背包，做好后把圆石放进去')
+  bridge.whisper('Alu', 'Steve', 'Make a small backpack and put the cobblestone into it')
   await waitFor('the goal turn finished', () => llm.requests.length === 3, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  assert.match(seen(1), /\n {3}#0: 5× 鞣制皮革 \[Backpack:tannedLeather\] \+ 3× 织棉 \[harvestcraft:wovencottonItem\] \+ 1× 钢环 \[gregtech:gt\.metaitem\.01\/28305\] → 1× 小背包 — needs a crafting table \(3x3\)/)
+  assert.match(seen(1), /\n {3}#0: 5× Tanned Leather \[Backpack:tannedLeather\] \+ 3× Woven Cotton \[harvestcraft:wovencottonItem\] \+ 1× Steel Ring \[gregtech:gt\.metaitem\.01\/28305\] → 1× Backpack — needs a crafting table \(3x3\)/)
   assert.equal(bridge.bots.get('Alu')?.task?.type, 'craft', `the craft task is running${diag()}`)
 
   // 2. The crafting is done → right-click with the bag once (to see what it is) → learn that it can be opened → put
@@ -1573,14 +1575,14 @@ it('端到端：主人说“做一个小背包，做好后把圆石放进去” 
   llm.enqueue(
     { toolCalls: [{ name: 'use_item', input: BAG }] },
     { toolCalls: [{ name: 'deposit_items', input: { bag: BAG, items: [{ id: 'minecraft:cobblestone', count: 64 }] } }] },
-    { text: '小背包做好了，圆石放进去了。' },
+    { text: 'The backpack is done, and the cobblestone is in it.' },
   )
   bridge.completeTask('Alu')
-  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('小背包做好了')), 15_000).catch((e) => assert.fail(`${e.message}\n${all()}${diag()}`))
-  assert.match(all(), /任务 t2（craft）完成了。 结果：crafted 1× Backpack:backpack "小背包", freeSlots \d+/)
+  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('The backpack is done')), 15_000).catch((e) => assert.fail(`${e.message}\n${all()}${diag()}`))
+  assert.match(all(), /Task t2 \(craft\) finished\. Result: crafted 1× Backpack:backpack "Backpack", freeSlots \d+/)
   // The visible changes after right-clicking: nothing gained or lost, and a GUI was opened
-  assert.match(all(), /任务 t3（use）完成了。 结果：used "小背包"; gained: nothing; lost: nothing; it opened a screen, which was closed again: open_screen with the same item,.*bag opens an item by using it in air only; health 20; food 20; freeSlots \d+/)
-  assert.match(all(), /任务 t4（deposit）完成了。 结果：\{"moved":64,"freeSlots":\d+\}/)
+  assert.match(all(), /Task t3 \(use\) finished\. Result: used "Backpack"; gained: nothing; lost: nothing; it opened a screen, which was closed again: open_screen with the same item,.*bag opens an item by using it in air only; health 20; food 20; freeSlots \d+/)
+  assert.match(all(), /Task t4 \(deposit\) finished\. Result: \{"moved":64,"freeSlots":\d+\}/)
   // The task given to the body: the bag is "the GUI that opens when right-clicking with this carried item" and not a
   // position
   assert.deepEqual(
@@ -1600,7 +1602,7 @@ it('端到端：主人说“做一个小背包，做好后把圆石放进去” 
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：例程在后台跑的时候，主人在面板概览页看得到它做到哪一步，点“停止例程” → 例程停下、它正在做的任务被取消、它被叫醒时知道是主人停的', async (t) => {
+it('end to end: while a routine runs in the background, the owner sees on the panel\'s overview which step it is on and clicks "stop routine" → the routine stops, the task it was on is canceled, and when woken it knows that the owner stopped it', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -1641,8 +1643,8 @@ it('端到端：例程在后台跑的时候，主人在面板概览页看得到�
 
   // 1. It starts a routine that walks somewhere (with the mock body a walking task ends only when someone says it is
   //    done, so the routine keeps waiting in this step)
-  llm.enqueue({ toolCalls: [{ name: 'start_routine', input: { code: `log('出发'); await tool('go_to', { x: 40, z: 40 }); return '到了'`, name: '走一趟' } }] }, { text: '' })
-  bridge.whisper('Alu', 'Steve', '去那边转一圈')
+  llm.enqueue({ toolCalls: [{ name: 'start_routine', input: { code: `log('off we go'); await tool('go_to', { x: 40, z: 40 }); return 'arrived'`, name: 'A walk' } }] }, { text: '' })
+  bridge.whisper('Alu', 'Steve', 'Take a walk over there')
   await waitFor('the routine started walking', () => bridge.bots.get('Alu')?.task?.type === 'goto', 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
 
   // 2. The panel's overview: the routine is running, which step and which task it is waiting for, and the program's
@@ -1657,22 +1659,22 @@ it('端到端：例程在后台跑的时候，主人在面板概览页看得到�
   assert.ok(shown?.current, `the panel shows the routine and the step it waits for: ${JSON.stringify(shown)}${diag()}`)
   assert.deepEqual(
     { id: shown.id, name: shown.name, status: shown.status, calls: shown.calls, actions: shown.actions, tool: shown.current.tool, task: shown.current.taskId, logs: shown.logs },
-    { id: 'r1', name: '走一趟', status: 'running', calls: 1, actions: 1, tool: 'go_to', task: 't1', logs: ['出发'] },
+    { id: 'r1', name: 'A walk', status: 'running', calls: 1, actions: 1, tool: 'go_to', task: 't1', logs: ['off we go'] },
   )
 
   // 3. The owner clicks "Stop routine": the routine stops and the task it was doing is cancelled; it is woken and
   //    knows that the owner stopped it
-  llm.enqueue({ text: '好，不走了。' })
+  llm.enqueue({ text: 'OK, I will stay.' })
   assert.deepEqual((await call('POST', '/routine/stop', {})).json, { stopped: true })
-  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('好，不走了。')), 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('OK, I will stay.')), 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   assert.deepEqual(bridge.requestsOf('task.cancel'), [{ bot: 'Alu', id: 't1' }])
   assert.equal(bridge.bots.get('Alu')?.task, null)
   await waitFor('wake turn finished', () => llm.requests.length === 3, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  assert.match(seen(2), /你启动的例程有结果了/)
-  assert.match(seen(2), /Routine r1 \("走一趟"\) was STOPPED: your owner stopped it on the control panel\. 1 tool call\(s\), 1 task\(s\)/)
+  assert.match(seen(2), /The routine you started has an outcome/)
+  assert.match(seen(2), /Routine r1 \("A walk"\) was STOPPED: your owner stopped it on the control panel\. 1 tool call\(s\), 1 task\(s\)/)
   // The cancelled task is only background and didn't wake it for another turn (three model calls in all is what was
   // waited for above)
-  assert.match(seen(2), /\[最近发生的事（只是背景，不需要回应）\]\n\[[\d:]+\] 任务 t1（goto）被取消了。/)
+  assert.match(seen(2), /\[Recent events \(background only; no response needed\)\]\n\[[\d:]+\] Task t1 \(goto\) was canceled\./)
   const after = (await call('GET', '/overview')).json.agent.routine
   assert.deepEqual([after.status, after.ending], ['stopped', 'your owner stopped it on the control panel'])
   // None is running any more
@@ -1682,7 +1684,7 @@ it('端到端：例程在后台跑的时候，主人在面板概览页看得到�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：主人说“做一个直升机桨叶” → 它自己一层层查做法、查库存，自己挑 → 查到模头（杆）没有库存也没有配方，卡住了：把查到的链作为提问交给对话线，由它问主人 → 主人说压模机里有一个，这句话原样带回给它 → 它把这条做法写成自己的手册，从压模机原料格里取出来，接着做完', async (t) => {
+it('end to end: the owner says "make a copter blade" → it looks up recipes and stock layer by layer and chooses by itself → it finds neither stock nor a recipe for the extruder shape (rod) and is stuck: it hands the chain it found to the talk line as a question, which asks the owner → the owner says that there is one in the extruder, and this sentence goes back to it unchanged → it writes this into a manual of its own, takes the shape out of the extruder\'s input slots and finishes the job', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'], autoFinishMs: 30 })
   const llm = new MockLlm()
@@ -1720,31 +1722,31 @@ it('端到端：主人说“做一个直升机桨叶” → 它自己一层层�
   // an answer is sent as a question
   const say = (message: string): Step => ({ text: message })
   const ask = (message: string) => call('report', { text: message, question: true })
-  const done = /任务 \w+（\w+）完成了/
+  const done = /Task \w+ \(\w+\) finished/
   const script: [RegExp, Step][] = [
-    [/Steve 私聊你：做一个直升机桨叶/, call('find_recipes', P.blades)],
+    [/Steve whispers to you: Make a copter blade/, call('find_recipes', P.blades)],
     // The blade: 4 wrought iron shafts + 3 steel screws + a steel gear, with a screwdriver → is there stock of these
-    [/^直升机桨叶 \[/, call('find_in_storage', { items: [P.shaft, P.steelScrew, P.steelGear, { ore: 'craftingToolScrewdriver' }] })],
+    [/^Copter Blades \[/, call('find_in_storage', { items: [P.shaft, P.steelScrew, P.steelGear, { ore: 'craftingToolScrewdriver' }] })],
     // No shafts → look up how shafts are made
     [/IC2:itemRecipePart\/12[^\n]*: none in storage here/, call('find_recipes', P.shaft)],
     // Extruder, 9 steel ingots each, needs a die (shaft) → check steel ingots and the die (shaft)
-    [/^精炼铁柄 \[/, call('find_in_storage', { items: [P.steelIngot, P.shaftShape] })],
+    [/^Shaft \(Refined Iron\) \[/, call('find_in_storage', { items: [P.steelIngot, P.shaftShape] })],
     [/miscutils:MU-metaitem\.01\/32040[^\n]*: none in storage here/, call('find_recipes', P.shaftShape)],
     // Die (shaft): by hand, 4 dark steel plates + die (rod), needs a hammer → check these three
-    [/^模头（转轴） \[/, call('find_in_storage', { items: [P.darkPlate, P.rodShape, { ore: 'craftingToolHardHammer' }] })],
+    [/^Extruder Shape \(Shaft\) \[/, call('find_in_storage', { items: [P.darkPlate, P.rodShape, { ore: 'craftingToolHardHammer' }] })],
     // No die (rod) in stock → look up how it is made
     [/gregtech:gt\.metaitem\.01\/32351[^\n]*: none in storage here/, call('find_recipes', P.rodShape)],
     // No recipe. Stuck: it sends the chain it found and where it is stuck to the talk line as a question (and waits
     // for the answer), and the talk line asks the owner
-    [/模头（杆） \[gregtech:gt\.metaitem\.01\/32351\]/, ask('查到这了：桨叶要 4 根精炼铁柄，柄用压模机做、要模头（转轴），模头（转轴）要 4 玄钢板加 1 个模头（杆）。模头（杆）仓库里没有，配方册里也没有做法。卡在这，你那有现成的吗？')],
+    [/Extruder Shape \(Rod\) \[gregtech:gt\.metaitem\.01\/32351\]/, ask('This is what I found: the blades take 4 refined iron shafts, shafts an extruder shape (shaft), and that an extruder shape (rod). The storage has no rod shape and the recipe book no way to make it. Do you have one?')],
     // The owner taught it: it records that as a manual of its own and then fetches as he said
-    [/Steve 私聊你：压模机里有一个/, call('write_manual', { name: '模具从哪来', when: '缺模具、模头的时候', text: '主人说：缺模头时先看压模机的原料格里有没有（withdraw_items 给压模机的坐标，带 fromInputs）。那是他留在机器里的，拿之前问他。' })],
-    [/^Saved as your manual "模具从哪来"/, call('withdraw_items', { container: EXTRUDER_AT, items: [stack(P.rodShape, 1)], fromInputs: true })],
+    [/Steve whispers to you: There is one in the extruder/, call('write_manual', { name: 'mold-sources', when: 'When a mold or an extruder shape is missing', text: 'The owner says: when an extruder shape is missing, first look into the input slots of the extruder (withdraw_items with the position of the extruder and fromInputs). He left it in the machine, so ask him before taking it.' })],
+    [/^Saved as your manual "mold-sources"/, call('withdraw_items', { container: EXTRUDER_AT, items: [stack(P.rodShape, 1)], fromInputs: true })],
     [done, call('withdraw_items', { container: CHEST_AT, items: [stack(P.darkPlate, 4), stack(P.hammer, 1), stack(P.steelIngot, 36), stack(P.steelScrew, 3), stack(P.steelGear, 1), stack(P.screwdriver, 1)] })],
     [done, call('craft_item', { recipe: R.shaftShape })],
     [done, call('process_items', { machine: EXTRUDER_AT, recipe: R.shaft, rounds: 4, wait: 400 })],
     [done, call('craft_item', { recipe: R.blades })],
-    [done, say('直升机桨叶做好了。')],
+    [done, say('The copter blades are done.')],
   ]
   const seen: string[] = []
   let next = 0
@@ -1758,28 +1760,29 @@ it('端到端：主人说“做一个直升机桨叶” → 它自己一层层�
 
   // 1. It looks things up to the end by itself, gets stuck at the die (rod) and asks the owner; not a single task was
   //    started before that
-  bridge.whisper('Alu', 'Steve', '做一个直升机桨叶')
-  await waitFor('it asked the owner', () => bridge.commandLog.some((c) => c.command.includes('卡在这')), 20_000).catch((e) => assert.fail(`${e.message}\n(script stopped at step ${next})\n${seen.at(-1)}${diag()}`))
+  bridge.whisper('Alu', 'Steve', 'Make a copter blade')
+  // A long question goes out as several messages: read them as one
+  const told = (): string => bridge.commandLog.map((c) => c.command.replace(/^tell Steve /, '').trim()).join(' ')
+  await waitFor('it asked the owner', () => told().includes('Do you have one?'), 20_000).catch((e) => assert.fail(`${e.message}\n(script stopped at step ${next})\n${seen.at(-1)}${diag()}`))
   assert.equal(bridge.requestsOf('task.start').length, 0, 'nothing is started before the owner answers')
   // What it asks has the chain it found and the thing it is stuck at, by the display names the tools gave
-  // A long question goes out as several messages: read them as one
-  const asked = bridge.commandLog.map((c) => c.command.replace(/^tell Steve /, '')).join('')
-  assert.match(asked, /精炼铁柄.*模头（转轴）.*模头（杆）仓库里没有，配方册里也没有做法/)
+  const asked = told()
+  assert.match(asked, /refined iron shafts.*extruder shape \(shaft\).*extruder shape \(rod\)\. The storage has no rod shape and the recipe book no way to make it/)
   // The work line sent this to the talk line as a question (it doesn't speak to players itself), and the talk line
   // said it to the owner for it
-  assert.ok(talk.requests.some((r) => /干活线提问（它在等回答，用 tell_worker 带话给它）：查到这了/.test(JSON.stringify(r.body.messages.at(-1)))))
+  assert.ok(talk.requests.some((r) => /The work line asks \(it is waiting for an answer; pass one to it with tell_worker\): This is what I found/.test(JSON.stringify(r.body.messages.at(-1)))))
   assert.ok(seen.some((x) => x.startsWith('Sent to the talk line as a question.')))
   // The tools told it facts and chose nothing for it: at the shafts it says where the extruder is and what state it
   // is in
-  assert.match(seen.find((x) => x.startsWith('精炼铁柄 ['))!, /\n1\. 压模机 — 1 recipe\(s\); CAN RUN NOW on 进阶压模机 at \(18,64,-8\) MV\n/)
+  assert.match(seen.find((x) => x.startsWith('Shaft (Refined Iron) ['))!, /\n1\. 压模机 — 1 recipe\(s\); CAN RUN NOW on Advanced Extruder at \(18,64,-8\) MV\n/)
 
   // 2. The owner taught it with one sentence: it records it as a manual of its own, fetches accordingly and then
   //    finishes the rest
-  bridge.whisper('Alu', 'Steve', '压模机里有一个，拿出来用吧')
-  await waitFor('it reported the blades done', () => bridge.commandLog.some((c) => c.command.includes('直升机桨叶做好了')), 30_000).catch((e) => assert.fail(`${e.message}\n(script stopped at step ${next})\n${seen.at(-1)}${diag()}`))
+  bridge.whisper('Alu', 'Steve', 'There is one in the extruder, take it out and use it')
+  await waitFor('it reported the blades done', () => bridge.commandLog.some((c) => c.command.includes('The copter blades are done')), 30_000).catch((e) => assert.fail(`${e.message}\n(script stopped at step ${next})\n${seen.at(-1)}${diag()}`))
   // The owner's answer was brought back by the talk line with the original words attached; the work line's context
   // continues, and it goes on from where it was stuck
-  assert.ok(seen.some((x) => /对话线交给你的（这一句是它写的）：压模机里有一个，拿出来用吧\n[^\n]*\n {4}\[[\d:]+\] Steve 私聊你：压模机里有一个，拿出来用吧/.test(x)), seen.join('\n---\n'))
+  assert.ok(seen.some((x) => /From the talk line \(it wrote this sentence\): There is one in the extruder, take it out and use it\n[^\n]*\n {4}\[[\d:]+\] Steve whispers to you: There is one in the extruder, take it out and use it/.test(x)), seen.join('\n---\n'))
   assert.deepEqual(bridge.requestsOf('task.start').map((p) => (p.task as { type: string }).type), ['withdraw', 'withdraw', 'craft', 'process', 'craft'])
   assert.deepEqual(bridge.requestsOf('task.start')[0]!.task, { type: 'withdraw', container: EXTRUDER_AT, items: [stack(P.rodShape, 1)], fromInputs: true })
   assert.deepEqual([...bridge.bots.get('Alu')!.recent].reverse().map((task) => task.state), ['done', 'done', 'done', 'done', 'done'])
@@ -1788,14 +1791,14 @@ it('端到端：主人说“做一个直升机桨叶” → 它自己一层层�
   assert.deepEqual([has(P.blades), has(P.shaftShape), has(P.rodShape), has(P.steelIngot)], [1, 1, 0, 0])
   // What the owner taught became a manual of its own: in the data directory, marked as written by it (the owner can
   // see, change and delete it on the panel)
-  assert.match(fs.readFileSync(path.join(tmp.dir, 'manuals', '模具从哪来.md'), 'utf8'), /^缺模具、模头的时候\n\n主人说：缺模头时先看压模机的原料格里有没有/)
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(tmp.dir, 'manuals', '.self.json'), 'utf8')), ['模具从哪来'])
+  assert.match(fs.readFileSync(path.join(tmp.dir, 'manuals', 'mold-sources.md'), 'utf8'), /^When a mold or an extruder shape is missing\n\nThe owner says: when an extruder shape is missing, first look into the input slots of the extruder/)
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(tmp.dir, 'manuals', '.self.json'), 'utf8')), ['mold-sources'])
 
   brain.child.kill('SIGTERM')
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：主人让它压 4 根精炼铁柄、别站在机器前干等 → process_items 带 leave：料放进去、压模机开工，任务就结束，它被告知一轮多久、四轮大概多久、产物和模头留在机器里 → 趁这会儿去卷板机压 2 块钢板（也是放下就走，电路设成 1 不恢复）→ 回头从两台机器里把产物取回来，模头带 fromInputs 取回', async (t) => {
+it('end to end: the owner wants 4 refined iron shafts pressed without waiting at the machine → process_items with leave: the materials go in, the extruder starts and the task ends, telling it how long one round and all four take and that products and shape stay in the machine → meanwhile it presses 2 steel plates on the bending machine (put in and leave too, with circuit 1 not set back) → it comes back for the products in both machines, and the shape with fromInputs', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'], autoFinishMs: 30 })
   const llm = new MockLlm()
@@ -1824,16 +1827,16 @@ it('端到端：主人让它压 4 根精炼铁柄、别站在机器前干等 →
 
   type Step = { toolCalls?: { name: string; input: unknown }[]; text?: string }
   const call = (name: string, input: unknown): Step => ({ toolCalls: [{ name, input }] })
-  const done = /任务 \w+（withdraw）完成了/
+  const done = /Task \w+ \(withdraw\) finished/
   const script: [RegExp, Step][] = [
-    [/Steve 私聊你：压 4 根精炼铁柄/, call('withdraw_items', { container: CHEST_AT, items: [stack(P.steelIngot, 38), stack(P.shaftShape, 1)] })],
+    [/Steve whispers to you: Press 4 refined iron shafts/, call('withdraw_items', { container: CHEST_AT, items: [stack(P.steelIngot, 38), stack(P.shaftShape, 1)] })],
     [done, call('process_items', { machine: at(extruder), recipe: R.shaft, rounds: 4, leave: true })],
     // The extruder was left after loading: while it runs, press two steel plates at the bending machine
-    [/任务 \w+（process）完成了。 结果：put 37 item/, call('process_items', { machine: at(bender), recipe: R.bendSteel, rounds: 2, leave: true })],
-    [/任务 \w+（process）完成了。 结果：put 2 item/, call('withdraw_items', { container: at(bender), items: [stack(P.steelPlate, 2)] })],
+    [/Task \w+ \(process\) finished\. Result: put 37 item/, call('process_items', { machine: at(bender), recipe: R.bendSteel, rounds: 2, leave: true })],
+    [/Task \w+ \(process\) finished\. Result: put 2 item/, call('withdraw_items', { container: at(bender), items: [stack(P.steelPlate, 2)] })],
     [done, call('withdraw_items', { container: at(extruder), items: [stack(P.shaft, 4)] })],
     [done, call('withdraw_items', { container: at(extruder), items: [stack(P.shaftShape, 1)], fromInputs: true })],
-    [done, { text: '4 根柄和 2 块钢板都取回来了。' }],
+    [done, { text: 'All fetched: 4 shafts and 2 steel plates.' }],
   ]
   const seen: string[] = []
   let next = 0
@@ -1845,8 +1848,8 @@ it('端到端：主人让它压 4 根精炼铁柄、别站在机器前干等 →
     return { text: '' }
   }
 
-  bridge.whisper('Alu', 'Steve', '压 4 根精炼铁柄，别站在机器前干等')
-  await waitFor('it reported everything fetched', () => bridge.commandLog.some((c) => c.command.includes('都取回来了')), 30_000).catch((e) => assert.fail(`${e.message}\n(script stopped at step ${next})\n${seen.at(-1)}${diag()}`))
+  bridge.whisper('Alu', 'Steve', 'Press 4 refined iron shafts, do not wait at the machine')
+  await waitFor('it reported everything fetched', () => bridge.commandLog.some((c) => c.command.includes('All fetched')), 30_000).catch((e) => assert.fail(`${e.message}\n(script stopped at step ${next})\n${seen.at(-1)}${diag()}`))
 
   // What the body was given: leave, and how many rounds of which recipe this batch is (the body doesn't use it and
   // returns it as it is); this recipe needs no circuit, so the circuit is cleared to 0
@@ -1855,13 +1858,13 @@ it('端到端：主人让它压 4 根精炼铁柄、别站在机器前干等 →
   assert.deepEqual(started[1], { type: 'process', machine: at(extruder), inputs: [stack(P.steelIngot, 36), { ...stack(P.shaftShape, 1), stays: true }], circuit: 0, expect: [stack(P.shaft, 4)], leave: true, recipe: { ref: R.shaft, rounds: 4, ticks: 1280 } })
   // A round on the extruder is 1280 ticks (64 seconds), and at the moment of leaving the first had run 1 second: 63
   // seconds left in this round, and 4×64−1 = 255 seconds for all four
-  const left = seen.find((x) => /结果：put 37 item/.test(x))!
+  const left = seen.find((x) => /Result: put 37 item/.test(x))!
   assert.match(left, /put 37 item\(s\) into the machine; it started, and the task ended there without waiting for it\. On this machine a round takes 1 min 4 s; the one running has about 1 min 3 s left, all 4 rounds about 4 min 15 s from now\. Nothing reports when it finishes: find_machines or inspect_block shows whether it is still busy, and set_reminder wakes you after the minutes you give\./)
   // The circuit was cleared to 0 and was 0 before: nothing changed, so it isn't mentioned
   assert.doesNotMatch(left, /Programmed circuit/)
   assert.match(left, /withdraw_items with container \(18,64,-8\) takes the products \(a multiblock: from its output bus\), and with fromInputs: true what sits in its input slots; freeSlots \d+/)
   // The bending machine's circuit was set to 1 and not changed back
-  assert.match(seen.find((x) => /结果：put 2 item/.test(x))!, /a round takes 2\.8 s; the one running has about 1\.8 s left, all 2 rounds about 4\.6 s from now\..*Programmed circuit: now 1, it was 0 \(none\); it stays 1 until someone sets it again/)
+  assert.match(seen.find((x) => /Result: put 2 item/.test(x))!, /a round takes 2\.8 s; the one running has about 1\.8 s left, all 2 rounds about 4\.6 s from now\..*Programmed circuit: now 1, it was 0 \(none\); it stays 1 until someone sets it again/)
   assert.equal(bender.circuit, 1)
   // Everything was in the machine when it came back to fetch it: the products in the output slot, the die in the
   // input slot
@@ -1881,7 +1884,7 @@ it('端到端：主人让它压 4 根精炼铁柄、别站在机器前干等 →
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：自动上下线开着 → 服务器上没有真人、它也没事，过几秒自己下线（不算“被弄下线”）→ 主人在面板上发指令：它先上线，指令照常到对话线 → 办完又下线 → 大脑重启：它还是下线，不被叫出来 → 有真人进服：它上线 → 主人手动点下线后，再有人进服也不上来', async (t) => {
+it('end to end: going online and offline automatically is on → with no real people on the server and nothing to do it goes offline by itself after a few seconds (not "taken offline") → the owner sends an instruction from the panel: it comes online first and the instruction reaches the talk line as usual → it goes offline again when done → the brain restarts: it stays offline and isn\'t called up → a real person joins: it comes online → after the owner takes it offline by hand, it doesn\'t come up when someone joins', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   bridge.players = []
@@ -1899,7 +1902,7 @@ it('端到端：自动上下线开着 → 服务器上没有真人、它也没�
     JSON.stringify({
       providers: [{ id: 'mock', label: 'mock', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'k', model: 'claude-e2e' }],
       activeProviderId: 'mock',
-      bot: { name: 'Alu', wantOnline: true, presence: { idleOffline: true, idleMinutes: 0.05 }, environment: { name: '测试服', rules: '材料随便用。' } },
+      bot: { name: 'Alu', wantOnline: true, presence: { idleOffline: true, idleMinutes: 0.05 }, environment: { name: 'Test server', rules: 'Use materials freely.' } },
       panel: { password },
     }),
     { mode: 0o600 },
@@ -1944,25 +1947,25 @@ it('端到端：自动上下线开着 → 服务器上没有真人、它也没�
   cookie = (await call('POST', '/login', { password })).headers.getSetCookie()[0]!.split(';')[0]!
   await waitFor('it came online', () => alu().online, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await waitFor('it went offline by itself', () => !alu().online, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  const first = await untilLogged('Alu 自动下线了：服务器上没有真人，它手上也没有事，已经 0.05 分钟。有真人进服、主人在面板上发指令、或者它定的提醒到点，它会自己再上来。')
+  const first = await untilLogged('Alu went offline by itself: no real players on the server and nothing on its hands for 0.05 minutes. It comes back by itself when a real player joins, the owner sends an instruction from the panel, or one of its reminders is due.')
   // It went offline by itself: the owner's choice is still "online", and it wasn't taken for "taken offline by
   // someone"
   assert.deepEqual(saved(), { ...saved(), wantOnline: true, awayIdle: true })
-  assert.equal(first.some((x) => x.includes('被弄下线了')), false)
+  assert.equal(first.some((x) => x.includes('was taken offline')), false)
   assert.equal((await call('GET', '/status')).json.agents[1].body.awayIdle, true)
   // On the panel the owner records an entry in the base methods (what a machine is for): it is the same list the bot
   // uses
-  assert.equal((await call('PUT', '/methods', { machine: { x: 1, y: 64, z: 2 }, does: '专门做导线' })).json.entry.key, 'machine:1,64,2')
+  assert.equal((await call('PUT', '/methods', { machine: { x: 1, y: 64, z: 2 }, does: 'only makes wires' })).json.entry.key, 'machine:1,64,2')
 
   // 2. The owner sends a command on the panel: it comes online first, and the command reaches the talk line as usual
-  await call('POST', '/command', { text: '看一眼仓库还剩多少钢锭' })
+  await call('POST', '/command', { text: 'See how many steel ingots the storage still has' })
   assert.equal(alu().online, true)
-  await waitFor('the command reached the talk line', () => talk.requests.some((r) => JSON.stringify(r.body.messages).includes('看一眼仓库还剩多少钢锭')), 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  await untilLogged('Alu 自动上线了：主人在面板上发了指令。')
+  await waitFor('the command reached the talk line', () => talk.requests.some((r) => JSON.stringify(r.body.messages).includes('See how many steel ingots the storage still has')), 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  await untilLogged('Alu came online by itself: The owner sent an instruction from the panel.')
   // "This server" from the settings is in the prompt of its turn
-  assert.ok(talk.requests.some((r) => JSON.stringify(r.body).includes('主人叫它「测试服」') && JSON.stringify(r.body).includes('材料随便用。')))
+  assert.ok(talk.requests.some((r) => JSON.stringify(r.body).includes('The owner calls the server you are on now \\"Test server\\"') && JSON.stringify(r.body).includes('Use materials freely.')))
   // The entry just recorded on the panel is there too: the prompt says that 1 machine has a recorded purpose
-  assert.ok(talk.requests.some((r) => JSON.stringify(r.body).includes('# 基地的做法') && JSON.stringify(r.body).includes('另外记着 1 台机器各是干什么的')))
+  assert.ok(talk.requests.some((r) => JSON.stringify(r.body).includes('# Base methods') && JSON.stringify(r.body).includes('Also recorded: what 1 machine is for')))
   // The job is done and still nobody is there: offline again
   await waitFor('it went offline again', () => !alu().online, 20_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   assert.equal(saved().awayIdle, true)
@@ -1982,7 +1985,7 @@ it('端到端：自动上下线开着 → 服务器上没有真人、它也没�
   // 4. A real person joins: it comes online (the body tells the brain about people joining even when it isn't online)
   bridge.playerJoin('Steve')
   await waitFor('it came back for Steve', () => alu().online, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  await untilLogged('Alu 自动上线了：Steve 进了服务器。')
+  await untilLogged('Alu came online by itself: Steve joined the server.')
   assert.equal(saved().awayIdle, false)
   // It doesn't go offline while people are there
   await new Promise((r) => setTimeout(r, 3600))
@@ -2001,7 +2004,7 @@ it('端到端：自动上下线开着 → 服务器上没有真人、它也没�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：主人让它用旁边的熔炉（身体不认识的机器）烧钢锭 → find_machines 照配方册认出它 → process_items 直接试，没放燃料所以没开工 → 它打开熔炉的界面自己看格子，把木炭 Shift 点进去，关掉 → 再试一次就烧出来了', async (t) => {
+it("end to end: the owner has it smelt steel ingots in the furnace nearby (a machine the body doesn't know) → find_machines recognises it by the recipe book → process_items simply tries, and nothing starts without fuel → it opens the furnace's screen, looks at the slots, shift-clicks the charcoal in and closes it → the next try smelts them", async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'], autoFinishMs: 30 })
   const llm = new MockLlm()
@@ -2053,27 +2056,27 @@ it('端到端：主人让它用旁边的熔炉（身体不认识的机器）烧�
   llm.fallback = (req) => {
     const text = lastText(req)
     seen.push(text)
-    if (/Steve 私聊你：用旁边的熔炉/.test(text)) return { toolCalls: [{ name: 'find_machines', input: {} }] }
+    if (/Steve whispers to you: Use the furnace nearby/.test(text)) return { toolCalls: [{ name: 'find_machines', input: {} }] }
     // The furnace was recognized: try it right away by the recipe
     if (/other machine\(s\)/.test(text)) return { toolCalls: [smelt] }
     // It didn't start: open the GUI and look
-    if (/任务 \w+（process）失败了/.test(text)) return { toolCalls: [{ name: 'open_screen', input: { at: FURNACE } }] }
+    if (/Task \w+ \(process\) failed/.test(text)) return { toolCalls: [{ name: 'open_screen', input: { at: FURNACE } }] }
     if (/^Screen "Furnace" is open/.test(text)) {
       // The charcoal is still in its own inventory: Shift-click it into the furnace; once it is in, close the GUI
-      const mine = /^- slot (\d+): \d+× 木炭 /m.exec(text.slice(text.indexOf('Your own inventory')))
+      const mine = /^- slot (\d+): \d+× Charcoal /m.exec(text.slice(text.indexOf('Your own inventory')))
       return mine ? { toolCalls: [{ name: 'click_slot', input: { slot: Number(mine[1]), shift: true } }] } : { toolCalls: [{ name: 'close_screen', input: {} }] }
     }
     if (text === 'The screen is closed.') return { toolCalls: [smelt] }
-    if (/任务 \w+（process）完成了/.test(text)) return say('钢锭烧好了。')
+    if (/Task \w+ \(process\) finished/.test(text)) return say('The steel ingots are done.')
     return { text: '' }
   }
 
-  bridge.whisper('Alu', 'Steve', '用旁边的熔炉把钢粉烧成钢锭')
-  await waitFor('it reported the ingots done', () => bridge.commandLog.some((c) => c.command.includes('钢锭烧好了')), 30_000).catch((e) => assert.fail(`${e.message}\n${seen.join('\n---\n')}${diag()}`))
+  bridge.whisper('Alu', 'Steve', 'Use the furnace nearby to smelt the steel dust into ingots')
+  await waitFor('it reported the ingots done', () => bridge.commandLog.some((c) => c.command.includes('The steel ingots are done')), 30_000).catch((e) => assert.fail(`${e.message}\n${seen.join('\n---\n')}${diag()}`))
 
   // find_machines: the body has none, and this furnace was recognized by the recipe book
   const found = seen.find((x) => /other machine\(s\)/.test(x))!
-  assert.match(found, new RegExp(`\\n- \\(${FURNACE.x},${FURNACE.y},${FURNACE.z}\\) "熔炉": runs "烧制" recipes$`))
+  assert.match(found, new RegExp(`\\n- \\(${FURNACE.x},${FURNACE.y},${FURNACE.z}\\) "Furnace": runs "烧制" recipes$`))
   // Two process tasks: the body is given the machine's position and the ingredients worked out from the recipe,
   // without a programmed circuit
   const tasks = bridge.requestsOf('task.start').map((p) => p.task)
@@ -2084,7 +2087,7 @@ it('端到端：主人让它用旁边的熔炉（身体不认识的机器）烧�
   assert.deepEqual([...alu.recent].reverse().map((task) => [task.type, task.state]), [['process', 'failed'], ['process', 'done']])
   // The reason it was given when the first one failed is the body's wording for "machines it doesn't know": nothing
   // inside changed
-  assert.match(seen.find((x) => /（process）失败了/.test(x))!, /nothing inside it changed in 10 seconds/)
+  assert.match(seen.find((x) => /\(process\) failed/.test(x))!, /nothing inside it changed in 10 seconds/)
   // The GUI: it sees the furnace's own three slots (two that accept things, one output) and what is in its inventory;
   // it clicks the charcoal slot of its own inventory
   const opened = seen.find((x) => x.startsWith('Screen "Furnace" is open'))!
@@ -2093,8 +2096,8 @@ it('端到端：主人让它用旁边的熔炉（身体不认识的机器）烧�
     '- slots 0–1: empty (2)',
     '- slot 2 (OUTPUT: products appear here, nothing can be put in): empty',
     'Your own inventory (only the slots holding something):',
-    '- slot 3: 2× 钢粉 [gregtech:gt.metaitem.01/2305]',
-    '- slot 7: 1× 木炭 [minecraft:coal/1]',
+    '- slot 3: 2× Steel Dust [gregtech:gt.metaitem.01/2305]',
+    '- slot 7: 1× Charcoal [minecraft:coal/1]',
     'Nothing on your cursor.',
   ])
   assert.deepEqual(bridge.requestsOf('screen.click'), [{ bot: 'Alu', slot: 7, shift: true }])
@@ -2107,7 +2110,7 @@ it('端到端：主人让它用旁边的熔炉（身体不认识的机器）烧�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：面板拿到的数据——模型还在想时状态里看得出是第几轮第几步；每次模型调用在日志里一条（用时、token、缓存命中、怎么结束的），它直接调的工具标着是哪一步的；例程是一条跟着更新的汇总加出错的那一步，每一步的明细翻得到；状态里两条线各一项，例程和身体挂在干活线下面', async (t) => {
+it('end to end: the data the panel gets: while the model is thinking the state shows which step of which turn; every model call is one entry in the log (time, tokens, cache hits, how it ended), and tools it called directly are marked with their step; a routine is one summary that is updated plus the step that failed, and the details of every step can be looked up; the state has an entry for each line, with the routine and the body under the work line', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -2117,7 +2120,7 @@ it('端到端：面板拿到的数据——模型还在想时状态里看得出�
   await talk.start()
   fs.writeFileSync(
     path.join(tmp.dir, 'config.json'),
-    JSON.stringify({ panel: { password: 'preset-password-for-e2e' }, providers: [{ id: 'mock', label: '主力', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'k', model: 'claude-e2e' }], activeProviderId: 'mock' }),
+    JSON.stringify({ panel: { password: 'preset-password-for-e2e' }, providers: [{ id: 'mock', label: 'Main', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'k', model: 'claude-e2e' }], activeProviderId: 'mock' }),
     { mode: 0o600 },
   )
   const brain = startBrain(tmp.dir, bridge, { talk })
@@ -2158,25 +2161,25 @@ it('端到端：面板拿到的数据——模型还在想时状态里看得出�
   // Nothing to do: both lines' models are idle, each the one chosen for it; there is no routine, and the body is
   // idle. The talk line's entry has no routine and no body
   const [talkIdle, idle] = await lines()
-  assert.deepEqual([idle.agent, idle.name, idle.model.state, idle.model.provider, idle.model.model, idle.turn, idle.routine, idle.lastRoutine, idle.waitingAnswer, idle.lastReport], ['work', 'Alu', 'idle', '主力', 'claude-e2e', null, null, null, null, null])
+  assert.deepEqual([idle.agent, idle.name, idle.model.state, idle.model.provider, idle.model.model, idle.turn, idle.routine, idle.lastRoutine, idle.waitingAnswer, idle.lastReport], ['work', 'Alu', 'idle', 'Main', 'claude-e2e', null, null, null, null, null])
   assert.deepEqual(idle.body, { online: true, task: null, queue: [] })
-  assert.deepEqual([talkIdle.agent, talkIdle.title, talkIdle.model.state, talkIdle.model.provider, talkIdle.model.model, talkIdle.turn, 'routine' in talkIdle, 'body' in talkIdle], ['talk', '对话线', 'idle', 'talk', 'talk-e2e', null, false, false])
+  assert.deepEqual([talkIdle.agent, talkIdle.title, talkIdle.model.state, talkIdle.model.provider, talkIdle.model.model, talkIdle.turn, 'routine' in talkIdle, 'body' in talkIdle], ['talk', 'Talk line', 'idle', 'talk', 'talk-e2e', null, false, false])
   assert.deepEqual([talkIdle.history, idle.history], [{ turns: 0, hasSummary: false, estimatedTokens: 0, threshold: 120000 }, { turns: 0, hasSummary: false, estimatedTokens: 0, threshold: 240000 }])
 
   // The routine: look at itself → a step with wrong arguments (an error) → walk somewhere (which the mock body ends
   // only when told, so it stays in this step)
-  const code = `await tool('get_status')\nlog('看过了')\nawait tool('withdraw_items', { container: { x: 1 } })\nawait tool('go_to', { x: 40, z: 40 })\nreturn '到了'`
+  const code = `await tool('get_status')\nlog('had a look')\nawait tool('withdraw_items', { container: { x: 1 } })\nawait tool('go_to', { x: 40, z: 40 })\nreturn 'arrived'`
   llm.enqueue(
     // Step 1 thinks a little longer: meanwhile the state shows "thinking"
     { toolCalls: [{ name: 'get_status', input: {} }], usage: { input: 200, output: 20, cacheRead: 800 }, delayMs: 700 },
-    { toolCalls: [{ name: 'start_routine', input: { code, name: '走一趟' } }], usage: { input: 300, output: 30 } },
+    { toolCalls: [{ name: 'start_routine', input: { code, name: 'A walk' } }], usage: { input: 300, output: 30 } },
     { text: '', usage: { input: 310, output: 5 } },
   )
-  bridge.whisper('Alu', 'Steve', '去那边转一圈')
+  bridge.whisper('Alu', 'Steve', 'Take a walk over there')
 
   // 1. The work line's model is thinking: which turn, which step, since when, and why this turn was started
   const thinking = await until('the model thinking', (a) => a.model.state === 'thinking')
-  assert.deepEqual([thinking.model.step, thinking.model.purpose, thinking.turn.steps, thinking.turn.maxSteps, thinking.turn.about], [1, 'turn', 0, 60, '对话线交给你的（这一句是它写的）：去那边转一圈'])
+  assert.deepEqual([thinking.model.step, thinking.model.purpose, thinking.turn.steps, thinking.turn.maxSteps, thinking.turn.about], [1, 'turn', 0, 60, 'From the talk line (it wrote this sentence): Take a walk over there'])
   assert.equal(thinking.model.turn, thinking.turn.id)
   assert.ok(Math.abs(Date.now() - thinking.model.since) < 5000, JSON.stringify(thinking.model))
 
@@ -2186,7 +2189,7 @@ it('端到端：面板拿到的数据——模型还在想时状态里看得出�
   const walking = await until('the routine waiting for its task', (a) => a.model.state === 'idle' && a.routine?.waitingTask === 't1' && a.body.task?.id === 't1')
   assert.deepEqual(
     { id: walking.routine.id, name: walking.routine.name, status: walking.routine.status, calls: walking.routine.calls, tasks: walking.routine.tasks, errors: walking.routine.errors, limitMs: walking.routine.limitMs },
-    { id: 'r1', name: '走一趟', status: 'running', calls: 3, tasks: 1, errors: 1, limitMs: 120 * 60_000 },
+    { id: 'r1', name: 'A walk', status: 'running', calls: 3, tasks: 1, errors: 1, limitMs: 120 * 60_000 },
   )
   assert.match(walking.routine.waiting, /^go_to \{"x":40,"z":40\}$/)
   assert.deepEqual([walking.body.online, walking.body.task.type, walking.body.task.state, walking.body.queue], [true, 'goto', 'running', []])
@@ -2207,8 +2210,8 @@ it('端到端：面板拿到的数据——模型还在想时状态里看得出�
     ],
   )
   assert.ok(calls[0].call.ms >= 700 && calls[0].call.ms < 10_000, `the first call took ${calls[0].call.ms} ms`)
-  assert.match(calls[0].text, /^第 1 步：\d+\.\d 秒，输入 1000（缓存命中 800） \/ 输出 20 token，要调 1 个工具$/)
-  assert.match(calls[2].text, /^第 3 步：\d+\.\d 秒，输入 310 \/ 输出 5 token，说完了$/)
+  assert.match(calls[0].text, /^Step 1: \d+\.\d s, 1000 \(800 from cache\) in \/ 20 out tokens, wants to call 1 tool$/)
+  assert.match(calls[2].text, /^Step 3: \d+\.\d s, 310 in \/ 5 out tokens, done talking$/)
   assert.deepEqual(
     log.filter((e) => e.source === 'model' && e.agent === 'work').map((e) => [e.kind, e.who, e.turn, e.step]),
     [
@@ -2225,7 +2228,7 @@ it('端到端：面板拿到的数据——模型还在想时状态里看得出�
   // marked as the talk line's; handing over is a relay
   const talkCalls = log.filter((e) => e.kind === 'model_call' && e.agent === 'talk')
   assert.ok(talkCalls.length >= 1 && talkCalls.every((e) => e.turn !== turn && e.call.model === 'talk-e2e'), JSON.stringify(talkCalls))
-  assert.deepEqual(log.filter((e) => e.kind === 'relay').map((e) => [e.agent, e.turn, e.relay.type, e.relay.quotes, e.text]), [['talk', talkCalls[0].turn, 'tell', 1, '对话线 → 干活线：去那边转一圈']])
+  assert.deepEqual(log.filter((e) => e.kind === 'relay').map((e) => [e.agent, e.turn, e.relay.type, e.relay.quotes, e.text]), [['talk', talkCalls[0].turn, 'tell', 1, 'Talk line → work line: Take a walk over there']])
   assert.deepEqual(log.filter((e) => e.who === 'tell_worker').map((e) => [e.kind, e.agent, e.source]), [['tool_call', 'talk', 'model'], ['tool_result', 'talk', 'model']])
 
   // The routine's three calls don't have two entries each: there is one summary that keeps updating (running), plus
@@ -2236,32 +2239,32 @@ it('端到端：面板拿到的数据——模型还在想时状态里看得出�
     ['run', 'routine', null, false],
     ['tool_result', 'routine', 'withdraw_items', true],
   ])
-  assert.deepEqual([ofRun[0].text, ofRun[0].detail, ofRun[0].run.status, ofRun[0].run.calls], ['例程 r1（走一趟）开始在后台跑。', code, 'running', 0])
-  assert.equal(ofRun[2].text, '[例程 r1 #2] Invalid arguments for withdraw_items: items is required; container.y is required; container.z is required')
+  assert.deepEqual([ofRun[0].text, ofRun[0].detail, ofRun[0].run.status, ofRun[0].run.calls], ['Routine r1 (A walk) started running in the background.', code, 'running', 0])
+  assert.equal(ofRun[2].text, '[routine r1 #2] Invalid arguments for withdraw_items: items is required; container.y is required; container.z is required')
   const summaryId = ofRun[1].id
-  assert.deepEqual([ofRun[1].run.id, ofRun[1].run.kind, ofRun[1].run.name, ofRun[1].run.status], ['r1', 'routine', '走一趟', 'running'])
+  assert.deepEqual([ofRun[1].run.id, ofRun[1].run.kind, ofRun[1].run.name, ofRun[1].run.status], ['r1', 'routine', 'A walk', 'running'])
 
   // 4. It arrived: the routine finishes. The summary becomes final in place (with the same id), and there is another
   //    entry for the end
   llm.enqueue({ text: '', usage: { input: 400, output: 3 } })
   bridge.completeTask('Alu')
   const done = await until('the routine finished', (a) => a.lastRoutine?.status === 'done' && a.model.state === 'idle' && a.turn === null && a.model.lastCall?.inputTokens === 400)
-  assert.deepEqual([done.routine, done.lastRoutine.calls, done.lastRoutine.tasks, done.lastRoutine.errors, done.lastRoutine.ending, done.lastRoutine.endingText, done.body.task], [null, 3, 1, 1, 'the program finished', '程序跑到头了', null])
+  assert.deepEqual([done.routine, done.lastRoutine.calls, done.lastRoutine.tasks, done.lastRoutine.errors, done.lastRoutine.ending, done.lastRoutine.endingText, done.body.task], [null, 3, 1, 1, 'the program finished', 'the program ran to its end', null])
   const later = (await call('GET', '/log')).json.entries as any[]
   const summary = later.filter((e) => e.kind === 'run')
   assert.deepEqual(summary.map((e) => [e.id, e.run.status, e.run.calls, e.run.tasks, e.run.errors, typeof e.run.endedAt]), [[summaryId, 'done', 3, 1, 1, 'number']])
-  assert.match(summary[0].text, /^例程 r1（走一趟）：跑完了，调了 3 次工具，开了 1 个任务，1 次出错，\d+ 秒$/)
+  assert.match(summary[0].text, /^Routine r1 \(A walk\): finished, tool calls: 3, tasks started: 1, errors: 1, \d+ s$/)
   const ended = later.filter((e) => e.runId === 'r1').at(-1)
-  assert.deepEqual([ended.kind, ended.source, ended.text, ended.run.status, ended.run.calls], ['info', 'routine', '例程 r1（走一趟）跑完了：调了 3 次工具，开了 1 个任务', 'done', 3])
+  assert.deepEqual([ended.kind, ended.source, ended.text, ended.run.status, ended.run.calls], ['info', 'routine', 'Routine r1 (A walk) finished (tool calls: 3, tasks started: 1)', 'done', 3])
 
   // 5. The details of each step can be read page by page for a run (arguments, full results, durations, tasks
   //    started)
   const runs = (await call('GET', '/runs')).json.runs as any[]
-  assert.deepEqual(runs.map((r) => [r.id, r.kind, r.name, r.status, r.calls, r.tasks, r.errors]), [['r1', 'routine', '走一趟', 'done', 3, 1, 1]])
+  assert.deepEqual(runs.map((r) => [r.id, r.kind, r.name, r.status, r.calls, r.tasks, r.errors]), [['r1', 'routine', 'A walk', 'done', 3, 1, 1]])
   assert.equal(runs[0].file, summary[0].run.file)
   const first = (await call('GET', `/runs/records?file=${encodeURIComponent(runs[0].file)}&limit=3`)).json
   assert.deepEqual([first.file, first.total, first.next], [runs[0].file, 6, 3])
-  assert.deepEqual(first.records.map((r: any) => [r.t, r.tool ?? r.text ?? r.name]), [['start', '走一趟'], ['call', 'get_status'], ['log', '看过了']])
+  assert.deepEqual(first.records.map((r: any) => [r.t, r.tool ?? r.text ?? r.name]), [['start', 'A walk'], ['call', 'get_status'], ['log', 'had a look']])
   assert.equal(first.records[0].code, code)
   assert.match(first.records[1].text, /^Alu: online in overworld \(dim 0\) at block \(10,64,-4\), health 20\/20, food 20\nHolding: /)
   // Read the next page; it can also be found by number (the most recent run with that number)
@@ -2272,7 +2275,7 @@ it('端到端：面板拿到的数据——模型还在想时状态里看得出�
     [
       [2, 'withdraw_items', false, { container: { x: 1 } }, null],
       [3, 'go_to', true, { x: 40, z: 40 }, 't1'],
-      ['done', 3, 1, 1, '到了'],
+      ['done', 3, 1, 1, 'arrived'],
     ],
   )
   assert.equal((await call('GET', '/runs/records?id=r9')).status, 404)
@@ -2292,7 +2295,7 @@ it('端到端：面板拿到的数据——模型还在想时状态里看得出�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：带着只有一条线时留下的数据目录启动 → 配置自动补上对话线的那几项、原文件留底、改过的旧人设清空并在日志里说明；老历史和任务的事归干活线，排着的那句聊天归对话线；之后两条线照常干活', async (t) => {
+it("end to end: starting with a data directory from when there was only one line → the configuration gets the talk line's settings, the original file is kept, and an old persona the owner edited is cleared with a note in the log; the old history and what concerns tasks go to the work line, and the chat sentence queued goes to the talk line; afterwards both lines work as usual", async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   // After the upgrade both lines use the one model that was chosen by default: the same API answers by "which line
@@ -2302,7 +2305,7 @@ it('端到端：带着只有一条线时留下的数据目录启动 → 配置�
   llm.fallback = (req) => {
     if (isTalkLine(req)) return relay(req)
     const last = JSON.stringify(req.body.messages.at(-1))
-    return /圆石也放进去/.test(last) ? { text: '圆石也放进去了。' } : { text: '' }
+    return /put the cobblestone in too/.test(last) ? { text: 'The cobblestone is in too.' } : { text: '' }
   }
   await bridge.start()
   await llm.start()
@@ -2311,8 +2314,8 @@ it('端到端：带着只有一条线时留下的数据目录启动 → 配置�
   const oldConfig = JSON.stringify({
     version: 2,
     panel: { password: 'preset-password-for-e2e' },
-    bot: { name: 'Alu', systemPrompt: '你是 {{name}}。玩家只能看到你用 say 说的话。干活靠任务。', limits: { maxSteps: 40, historyTokenThreshold: 180_000 } },
-    providers: [{ id: 'mock', label: '主力', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'k', models: [{ id: 'm1', name: 'claude-e2e', label: '' }] }],
+    bot: { name: 'Alu', systemPrompt: 'You are {{name}}. Players only see what you say with say. Work goes through tasks.', limits: { maxSteps: 40, historyTokenThreshold: 180_000 } },
+    providers: [{ id: 'mock', label: 'Main', kind: 'anthropic-messages', baseUrl: llm.anthropicBaseUrl, apiKey: 'k', models: [{ id: 'm1', name: 'claude-e2e', label: '' }] }],
     activeProviderId: 'mock',
     activeModelId: 'm1',
   })
@@ -2325,8 +2328,8 @@ it('端到端：带着只有一条线时留下的数据目录启动 → 配置�
         id: 7,
         startedAt: Date.now() - 3_600_000,
         messages: [
-          { role: 'user', content: [{ type: 'text', text: '[需要你处理的事]\n[10:00:00] Steve 说：Alu 把土放进箱子' }] },
-          { role: 'assistant', content: [{ type: 'tool_call', id: 'old1', name: 'say', input: { message: '好' } }] },
+          { role: 'user', content: [{ type: 'text', text: '[For you to handle]\n[10:00:00] Steve says: Alu put the dirt into the chest' }] },
+          { role: 'assistant', content: [{ type: 'tool_call', id: 'old1', name: 'say', input: { message: 'OK' } }] },
           { role: 'user', content: [{ type: 'tool_result', toolCallId: 'old1', content: 'Said in public chat.' }] },
         ],
       },
@@ -2340,7 +2343,7 @@ it('端到端：带着只有一条线时留下的数据目录启动 → 配置�
       tracked: [],
       endedSeen: ['t7'],
       queue: [
-        { type: 'chat', time: now, player: 'Steve', message: 'Alu 圆石也放进去', isBot: false },
+        { type: 'chat', time: now, player: 'Steve', message: 'Alu put the cobblestone in too', isBot: false },
         { type: 'task_ended', time: now, task: { id: 't7', type: 'deposit', state: 'done', result: { moved: 64 } } },
       ],
     }),
@@ -2368,20 +2371,20 @@ it('端到端：带着只有一条线时留下的数据目录启动 → 配置�
 
   // 1. The queued chat message goes to the talk line, which hands it to the work line; what the work line says when
   //    done is told to the owner by the talk line
-  await waitFor('the owner was told', () => bridge.commandLog.some((c) => c.command === 'tell Steve 圆石也放进去了。'), 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  await waitFor('the owner was told', () => bridge.commandLog.some((c) => c.command === 'tell Steve The cobblestone is in too.'), 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   const talkSaw = llm.requests.filter(isTalkLine).map((r) => JSON.stringify(r.body.messages))
   const workSaw = llm.requests.filter((r) => !isTalkLine(r)).map((r) => JSON.stringify(r.body.messages))
   // The talk line starts with an empty history: the first time it sees only that chat message, neither the old
   // history nor the task event
   assert.equal(llm.requests.filter(isTalkLine)[0]!.body.messages.length, 1)
-  assert.match(talkSaw[0]!, /大脑刚重启过/)
-  assert.match(talkSaw[0]!, /Steve 说：Alu 圆石也放进去/)
-  assert.equal(talkSaw.some((x) => x.includes('把土放进箱子') || x.includes('任务 t7')), false)
+  assert.match(talkSaw[0]!, /The brain has just restarted/)
+  assert.match(talkSaw[0]!, /Steve says: Alu put the cobblestone in too/)
+  assert.equal(talkSaw.some((x) => x.includes('put the dirt into the chest') || x.includes('Task t7')), false)
   // The work line continues the old history: it has the turn from before the upgrade in which it spoke with say; the
   // end of the task is its business; and it is told where this history comes from
-  assert.ok(workSaw[0]!.includes('Alu 把土放进箱子') && workSaw[0]!.includes('"name":"say"'), workSaw[0])
-  assert.ok(workSaw.some((x) => /任务 t7（deposit）完成了/.test(x)))
-  assert.ok(workSaw.some((x) => x.includes('大脑升级过：从现在起“跟人说话”和“操作身体干活”分成了两条线，你是干活线。')))
+  assert.ok(workSaw[0]!.includes('Alu put the dirt into the chest') && workSaw[0]!.includes('"name":"say"'), workSaw[0])
+  assert.ok(workSaw.some((x) => /Task t7 \(deposit\) finished/.test(x)))
+  assert.ok(workSaw.some((x) => x.includes('The brain has been upgraded: \\"talking to people\\" and \\"operating the body\\" are now two separate lines, and you are the work line.')))
   // The work line's list doesn't have say any more
   assert.equal(llm.requests.filter((r) => !isTalkLine(r)).some((r) => (r.body.tools as { name: string }[]).some((x) => x.name === 'say')), false)
 
@@ -2394,12 +2397,12 @@ it('端到端：带着只有一条线时留下的数据目录启动 → 配置�
   assert.equal(fs.statSync(path.join(tmp.dir, 'config.json.v2.bak')).mode & 0o777, 0o600)
   // The talk line uses the new default speaking style and not the old persona
   const talkSystem = JSON.stringify(llm.requests.filter(isTalkLine)[0]!.body.system)
-  assert.ok(talkSystem.includes('你写的字只有主人在面板上看得到') && !talkSystem.includes('玩家只能看到你用 say 说的话'))
+  assert.ok(talkSystem.includes('The text you write is seen only by the owner, on the panel') && !talkSystem.includes('Players only see what you say with say'))
 
   // 3. The log tells both; in the state each line has a history of its own
   const log = ((await call('GET', '/log')).json.entries as { kind: string; text: string }[]).map((e) => e.text)
-  assert.ok(log.some((text) => text.startsWith('大脑升级：从这次启动起分成对话线和干活线。')), log.join('\n'))
-  assert.ok(log.some((text) => /^配置升级：原来面板上改过的人设提示词是分成对话线、干活线之前的整段核心提示词.*留在 .*config\.json\.v2\.bak 的 bot\.systemPrompt 里/.test(text)), log.join('\n'))
+  assert.ok(log.some((text) => text.startsWith('Brain upgrade: from this start on, the brain has a talk line and a work line.')), log.join('\n'))
+  assert.ok(log.some((text) => /^Config upgrade: the persona prompt edited on the panel was the whole core prompt from before the split into a talk line and a work line.*is kept in bot\.systemPrompt in .*config\.json\.v2\.bak/.test(text)), log.join('\n'))
   const [talkState, workState] = (await call('GET', '/status')).json.agents
   assert.ok(talkState.history.turns >= 1 && workState.history.turns >= 2, JSON.stringify([talkState.history, workState.history]))
   assert.equal(workState.history.threshold, 180_000)
@@ -2417,13 +2420,13 @@ it('端到端：带着只有一条线时留下的数据目录启动 → 配置�
   const cookie2 = res.headers.getSetCookie()[0]!.split(';')[0]!
   const page2 = (await (await fetch(`${origin2}/api/log`, { headers: { cookie: cookie2 } })).json()) as { entries: { text: string }[] }
   const log2 = page2.entries.map((e) => e.text)
-  assert.equal(log2.filter((text) => text.startsWith('大脑升级：')).length, 1)
-  assert.equal(log2.filter((text) => text.startsWith('配置升级：')).length, 1)
+  assert.equal(log2.filter((text) => text.startsWith('Brain upgrade: ')).length, 1)
+  assert.equal(log2.filter((text) => text.startsWith('Config upgrade: ')).length, 1)
   again.child.kill('SIGTERM')
   assert.equal(await again.exited, 0)
 })
 
-it('端到端：主人说模具在流体固化器的覆盖板里 → 它搜库存搜到“在那台机器西面的覆盖板里” → 照结果里写的容器（带着面和“蹲着”）去取 → 模具到了身上；它再看那台机器，罐里的流体和各面的覆盖板都看得到，还能把机器自己存的全部数据调出来', async (t) => {
+it('end to end: the owner says that the mold is in a cover of the fluid solidifier → searching the storage it finds it "in the cover on the west side of that machine" → it takes it from the container the result names (with the side and "sneaking") → the mold is in its inventory; looking at the machine again it sees the fluids in the tanks and the covers on every side, and can bring up all the data the machine stores', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -2466,10 +2469,10 @@ it('端到端：主人说模具在流体固化器的覆盖板里 → 它搜库�
     // The container to fetch from is written as in the line that was found
     { toolCalls: [{ name: 'withdraw_items', input: { container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322, count: 1 }] } }] },
     { toolCalls: [{ name: 'inspect_block', input: SOLIDIFIER }, { name: 'inspect_block', input: { ...SOLIDIFIER, detail: true } }] },
-    { text: '模具拿到了。' },
+    { text: 'Got the mold.' },
   )
-  bridge.whisper('Alu', 'Steve', '模具（环）在流体固化器的覆盖板里，拿出来')
-  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('模具拿到了')), 15_000).catch((e) => assert.fail(`${e.message}\n${llm.requests.map((_, n) => seen(n)).join('\n---\n')}${diag()}`))
+  bridge.whisper('Alu', 'Steve', 'The mold (ring) is in a cover of the fluid solidifier, take it out')
+  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('Got the mold')), 15_000).catch((e) => assert.fail(`${e.message}\n${llm.requests.map((_, n) => seen(n)).join('\n---\n')}${diag()}`))
 
   // The line found: which machine, which side, which cover, and the container to fetch it with
   assert.match(seen(1), /\n {2}- \(20,65,-8\) Basic Fluid Solidifier, in the cover "Basic Item Holder" on its west face: 1 — container \{x: 20, y: 65, z: -8, side: "west", sneak: true\}\n/)
@@ -2488,7 +2491,7 @@ it('端到端：主人说模具在流体固化器的覆盖板里 → 它搜库�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：压缩机的物品自动输出开着，做出的钢块全进了下面的输入总线（意见簿：两个 bot 都报过“机器转了却取不出”）→ 加工算做成，结果里写着做了几个、现在在哪 → 它从那个总线里取回来', async (t) => {
+it('end to end: the compressor\'s item auto-output is on, and all the steel blocks it makes go into the input bus below (feedback book: both bots reported "the machine ran but nothing can be taken out") → the processing counts as done, and the result says how many were made and where they are now → it takes them back out of that bus', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -2524,7 +2527,7 @@ it('端到端：压缩机的物品自动输出开着，做出的钢块全进了�
 
   // 1. 54 steel ingots into the compressor
   llm.enqueue({ toolCalls: [{ name: 'process_items', input: { machine: COMPRESSOR, inputs: [{ id: GT, meta: 11305, count: 54 }] } }] }, { text: '' })
-  bridge.whisper('Alu', 'Steve', '把钢锭压成钢块')
+  bridge.whisper('Alu', 'Steve', 'Press the steel ingots into blocks')
   await waitFor('the first turn ended', () => llm.requests.length === 2, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
 
   // 2. Done: the task is "done", and the result says that 6 were made, one was not taken back, and it is in the input
@@ -2532,12 +2535,12 @@ it('端到端：压缩机的物品自动输出开着，做出的钢块全进了�
   llm.enqueue(
     { toolCalls: [{ name: 'withdraw_items', input: { container: { x: BUS.x, y: BUS.y, z: BUS.z }, items: [{ id: BLOCK.id, meta: BLOCK.meta, count: 6 }] } }] },
     { text: '' },
-    { text: '做好了 6 个钢块，压缩机把它们推进了下面的输入总线，我取回来了。' },
+    { text: '6 steel blocks are done, the compressor pushed them into the input bus below, and I fetched them.' },
   )
   bridge.completeTask('Alu')
-  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('我取回来了')), 15_000).catch((e) => assert.fail(`${e.message}\n${all()}${diag()}`))
+  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('and I fetched them')), 15_000).catch((e) => assert.fail(`${e.message}\n${all()}${diag()}`))
   const text = all()
-  assert.match(text, /任务 t1（process）完成了。 结果：put 54 item\(s\) into the machine; it finished 6 round\(s\) of a recipe, making 6× gregtech:gt\.blockmetal6\/13 "Block of Steel" in all; net inventory gain: none; nearby containers gained matching items: 6× gregtech:gt\.blockmetal6\/13 "Block of Steel" in "Input Bus \(LV\)" at \(10,64,-8\), against the down face of the machine; AUTO-OUTPUT of items on: output face down, facing Input Bus \(LV\) at \(10,64,-8\); freeSlots \d+/)
+  assert.match(text, /Task t1 \(process\) finished\. Result: put 54 item\(s\) into the machine; it finished 6 round\(s\) of a recipe, making 6× gregtech:gt\.blockmetal6\/13 "Block of Steel" in all; net inventory gain: none; nearby containers gained matching items: 6× gregtech:gt\.blockmetal6\/13 "Block of Steel" in "Input Bus \(LV\)" at \(10,64,-8\), against the down face of the machine; AUTO-OUTPUT of items on: output face down, facing Input Bus \(LV\) at \(10,64,-8\); freeSlots \d+/)
   assert.equal(alu.inventory.filter((i) => i.id === BLOCK.id && i.meta === BLOCK.meta).reduce((n, i) => n + i.count, 0), 6)
   assert.deepEqual(bridge.containers.find((c) => c.x === BUS.x && c.y === BUS.y && c.z === BUS.z)!.items, [])
 
@@ -2545,7 +2548,7 @@ it('端到端：压缩机的物品自动输出开着，做出的钢块全进了�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：钢板在流体提取机里化成了熔融钢，隔壁的固化器却是空的 → 加工的结果告诉它“做成了，产物是流体，在提取机的罐里” → 它打开提取机的界面，看到“流体自动输出”关着，按开 → 再看固化器，罐里有熔融钢了', async (t) => {
+it('end to end: the steel plates melted into molten steel in the fluid extractor, but the solidifier next to it is empty → the result of processing tells it "done, the product is a fluid in the extractor\'s tank" → it opens the extractor\'s screen, sees "fluid auto-output" off and switches it on → looking at the solidifier again, there is molten steel in the tank', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -2594,7 +2597,7 @@ it('端到端：钢板在流体提取机里化成了熔融钢，隔壁的固化�
 
   // 1. Put the two steel plates into the fluid extractor
   llm.enqueue({ toolCalls: [{ name: 'process_items', input: { machine: EXTRACTOR, inputs: [{ id: GT, meta: 17305, count: 2 }] } }] }, { text: '' })
-  bridge.whisper('Alu', 'Steve', '把这两个钢板做成钢环')
+  bridge.whisper('Alu', 'Steve', 'Make steel rings from these two steel plates')
   await waitFor('the first turn ended', () => llm.requests.length === 2, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
 
   // 2. Processing is done: no items came out, and the tank has molten steel: the task is "done", and the result says
@@ -2605,13 +2608,13 @@ it('端到端：钢板在流体提取机里化成了熔融钢，隔壁的固化�
     { toolCalls: [{ name: 'open_screen', input: { at: EXTRACTOR } }] },
     { toolCalls: [{ name: 'use_control', input: { key: 'fluidAutoOutput' } }] },
     { toolCalls: [{ name: 'close_screen', input: {} }, { name: 'inspect_block', input: SOLIDIFIER }] },
-    { text: '熔融钢已经到固化器了。' },
+    { text: 'The molten steel is in the solidifier now.' },
   )
   bridge.completeTask('Alu')
-  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('熔融钢已经到固化器了')), 15_000).catch((e) => assert.fail(`${e.message}\n${all()}${diag()}`))
+  await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('The molten steel is in the solidifier now')), 15_000).catch((e) => assert.fail(`${e.message}\n${all()}${diag()}`))
 
   const text = all()
-  assert.match(text, /任务 t1（process）完成了。 结果：put 2 item\(s\) into the machine; net inventory gain: none; tank stock at end: 288 of 16000 mB Molten Steel \[fluid molten\.steel\]; freeSlots 36/)
+  assert.match(text, /Task t1 \(process\) finished\. Result: put 2 item\(s\) into the machine; net inventory gain: none; tank stock at end: 288 of 16000 mB Molten Steel \[fluid molten\.steel\]; freeSlots 36/)
   // What the GUI has besides slots: the switch that is off, the one only for display, the tank slot
   assert.match(text, /Its controls besides slots \(3; the names are the screen's own, use_control works them\):\non panel "basicmachine\.fluidextractor\.tier\.02":\n- fluidAutoOutput:0 \[switch\]: off\n- powerfail:0 \[switch, display only\]: off\n- auto_sync:tank:0 \[fluid slot\]: 288 of 16000 mB Molten Steel \[fluid molten\.steel\]; gives to a fluid container on your cursor\n/)
   // The body received exactly "press this control"; after that the switch is on and the extractor's tank is empty
@@ -2626,7 +2629,7 @@ it('端到端：钢板在流体提取机里化成了熔融钢，隔壁的固化�
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('端到端：主人在面板上给在线的它改名 → 身体让它用新名字重新上线，还是同一个玩家（uuid 不变）→ 大脑不把这次下线当成“被弄下线”，它在线、知道自己换了名字，之后上线、下线都用新名字', async (t) => {
+it('end to end: the owner renames it on the panel while it is online → the body has it come online again under the new name, still the same player (the uuid stays) → the brain doesn\'t take this as "taken offline", it is online and knows that it changed its name, and afterwards goes online and offline under the new name', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -2683,8 +2686,8 @@ it('端到端：主人在面板上给在线的它改名 → 身体让它用新�
   // Going offline in order to come back online doesn't count as "taken offline": the owner's choice is still "online"
   assert.deepEqual([saved().name, saved().wantOnline], ['Lua', true])
   const logged = async () => ((await call('GET', '/log')).json.entries as { text: string }[]).map((e) => e.text)
-  await until('the rejoin under the new name reached it', async () => (await logged()).includes('你用新名字 Lua 重新上线了（原来叫 Alu）；你还是同一个玩家'), async () => (await logged()).join('\n'))
-  assert.equal((await logged()).some((x) => x.includes('被弄下线了')), false)
+  await until('the rejoin under the new name reached it', async () => (await logged()).includes('You came back online under a new name, Lua (you were Alu); you are the same player'), async () => (await logged()).join('\n'))
+  assert.equal((await logged()).some((x) => x.includes('was taken offline')), false)
   const status = (await call('GET', '/status')).json
   assert.deepEqual([status.agents[1].name, status.agents[1].body.online], ['Lua', true])
 
