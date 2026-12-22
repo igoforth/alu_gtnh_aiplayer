@@ -76,3 +76,14 @@ export function getVoltageTierMaxEuT(tier: VoltageTier): number;
 export function getVoltageTierIndex(tier: VoltageTier): number;
 export function getMachineParallelMultiplier(recipe: Recipe, node: FactoryNode): number;
 export function getMachineOutputMultiplier(recipe: Recipe, node: FactoryNode, output: RecipeOutput, tier: VoltageTier): number;
+export function enrichPassiveProductionRecipe(recipe: Recipe): Recipe;
+export interface CropHarvesterSetup { id: string; tierIndex: number }
+export function getCropsNhStats(recipe: Pick<Recipe, 'metadata'>): { minSeedBedTier?: number; subSoil?: unknown } | undefined;
+export function cropsNhHarvesterFromTiers(tiers: Record<string, string | undefined> | undefined, handlerId: string | undefined, minSeedBedTier?: number, subSoil?: boolean): CropHarvesterSetup;
+/** Machines needed for that many plants. */
+export function cropsNhHarvesterMachineCount(setup: CropHarvesterSetup, plants: number): number;
+/** EU/t of one whole Industrial Farm, however many plants it holds. */
+export function cropsNhFarmEut(setup: CropHarvesterSetup): number;
+export function cropsNhManagerEuPerHarvest(setup: CropHarvesterSetup): number;
+export interface VatRequirements { glass: number; sievert: number; exact: boolean; cleanroom: boolean; culture?: string; known: boolean }
+export function getVatRequirements(recipe: Partial<Pick<Recipe, 'inputs' | 'outputs' | 'durationTicks' | 'eut' | 'machineType'>>): VatRequirements;

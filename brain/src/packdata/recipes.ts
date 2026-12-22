@@ -83,7 +83,12 @@ export interface Recipe {
   out: RecipeStack[]
   fin: RecipeFluid[]
   fout: RecipeFluid[]
-  /** Power use per tick and duration (ticks): only on GregTech's pages. */
+  /** Bees and crops read for planning: the species or crop id, and a bee's specialty products. */
+  natural?: string
+  /** English name of that species or of the crop's seed. */
+  label?: string
+  other?: RecipeStack[]
+  /** Power use per tick and duration (ticks): on GregTech's pages; a bee's work cycle for planning. */
   eut?: number
   ticks?: number
   /** The recipe page's own extra value (furnace heat for blast furnaces). */
@@ -98,7 +103,7 @@ export interface Recipe {
   fake?: true
   /** GT hidden recipe flag (`recipes.hidden === 1`). */
   hidden?: true
-  /** Category-specific metadata (`recipes.extra`: `fusion_threshold`, `GLASS`, `cleanroom`, etc.). */
+  /** Category-specific metadata (`recipes.extra`: `fusion_threshold`, `GLASS`, `SIEVERT`, `cleanroom`, etc.). */
   extra?: Record<string, unknown>
 }
 
@@ -249,6 +254,8 @@ export interface RecipeBookBackend {
   fluidEntries(): IterableIterator<[string, string]>
   get(ref: number): Recipe | undefined
   getByKey?(key: string): Recipe | undefined
+  planningRecipe?(ref: number): Recipe | undefined
+  planningRecipeByKey?(key: string): Recipe | undefined
   refOfKey?(key: string): number | undefined
   rawSnapshot?(ref: number): Record<string, unknown> | undefined
   datasetInfo?(): Record<string, string>
@@ -535,6 +542,19 @@ export class RecipeBook {
   /** Look up a recipe by its stable gtnh-almanac content key (SQLite mode only). */
   getByKey(key: string): Recipe | undefined {
     return this.backend?.getByKey?.(key)
+  }
+
+  /**
+   * The recipe to plan with for a listed ref. A bee or crop page of the recipe book states no growth or work cycle, so
+   * its registry record (hidden from listings) is returned in its place; every other ref gives the same as `get`.
+   */
+  planningRecipe(ref: number): Recipe | undefined {
+    return this.backend?.planningRecipe ? this.backend.planningRecipe(ref) : this.get(ref)
+  }
+
+  /** `getByKey`, which also finds the registry records `planningRecipe` returns (SQLite mode only). */
+  planningRecipeByKey(key: string): Recipe | undefined {
+    return this.backend?.planningRecipeByKey ? this.backend.planningRecipeByKey(key) : this.getByKey(key)
   }
 
   /** Resolve a stable gtnh-almanac content key to its local numeric ref (SQLite mode only). */

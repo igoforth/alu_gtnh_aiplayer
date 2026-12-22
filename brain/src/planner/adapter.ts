@@ -3,13 +3,15 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import type { PackData } from '../packdata/index.ts'
 import { ANY_META, CIRCUIT_ID } from '../packdata/recipes.ts'
-import type { Recipe as LocalRecipe, RecipeSlot } from '../packdata/recipes.ts'
+import type { Recipe as LocalRecipe, RecipeSlot, RecipeStack } from '../packdata/recipes.ts'
+import { isTool } from '../tools/recipe-book.ts'
 import { isRecord } from '../util.ts'
 import { resourceMatchesInput, canonicalizeResourceHandleId, getRecipeMachineHandlers } from '../../vendor/gtnh-planner/dist/catalog.mjs'
-import { CATALOG_VERSION, machineOptionsFor, overclockTierIndex, recipeMapFor, resolvedMachineSettings, tierIndex, validateMachineSettings } from './catalog.ts'
+import { CATALOG_VERSION, CRAFTING, HAND_CRAFTING_RATE, SMELTING, isHandCrafting, machineOptionsFor, overclockTierIndex, recipeMapOf, resolvedMachineSettings, tierIndex, validateMachineSettings } from './catalog.ts'
+import { isPassive, passiveRecipe } from './passive.ts'
 import type {
   DescribeOptions, DescribeResult, DescribedRecipe, FactoryProject, FactoryNode, LocalRecipeBinding,
-  PlannerIssue, PrepareOptions, PreparedProject, Recipe, RecipeInput, RecipePort, RecipeProvenance, ResourceAmount,
+  PlannerIssue, PrepareOptions, PreparedProject, Recipe, RecipeInput, RecipeOutput, RecipePort, RecipeProvenance, ResourceAmount,
 } from './model.ts'
 
 /** Stable JSON hashing: object key order is not identity; array/slot order is. */
@@ -93,11 +95,20 @@ function localSnapshot(packdata: PackData, local: LocalRecipe): LocalRecipeBindi
 export function itemResourceId(id: string, meta: number): string { return meta === 0 ? id : `${id}@${meta}` }
 export function portHandle(side: 'input' | 'output', kind: string, id: string): string { return `${side}:${kind}:${encodeURIComponent(id)}` }
 
-function slotInput(slot: RecipeSlot, packdata: PackData): RecipeInput {
+function stackOutput(stack: RecipeStack, chance: number | undefined, packdata: PackData): RecipeOutput {
+  return { kind: 'item', id: stack.stackKey ?? itemResourceId(stack.id, stack.meta), amount: stack.n,
+    displayName: packdata.items?.get(stack.id, stack.meta)?.en ?? stack.id, ...(chance !== undefined ? { chance } : {}) }
+}
+
+function slotInput(slot: RecipeSlot, packdata: PackData, crafting = false): RecipeInput {
   // Native schema requires positive amounts even for tools. One installed item, consumed:false;
   // the exact exported n:0 remains in localSlot and the signed snapshot.
-  const base = { kind: 'item' as const, amount: slot.n === 0 ? 1 : slot.n, consumed: slot.n !== 0 }
-  if (slot.kind === 'item') return { ...base, id: slot.stackKey ?? itemResourceId(slot.id, slot.meta), displayName: packdata.items?.get(slot.id, slot.meta)?.en ?? slot.id }
+  const base = { kind: 'item' as const, amount: slot.n === 0 ? 1 : slot.n, consumed: slot.n !== 0 && !(crafting && isTool(slot)) }
+  if (slot.kind === 'item') {
+    // The original planner tells the cultures of a Bacterial Vat apart by this tooltip line.
+    const culture = slot.n === 0 && isRecord(slot.nbt) && isRecord(slot.nbt.Name) && typeof slot.nbt.Name.str === 'string' ? slot.nbt.Name.str : undefined
+    return { ...base, id: slot.stackKey ?? itemResourceId(slot.id, slot.meta), displayName: packdata.items?.get(slot.id, slot.meta)?.en ?? slot.id, ...(culture ? { tooltip: [`Name:"${culture}"`] } : {}) }
+  }
   return {
     ...base,
     id: slot.kind === 'ore' ? `oredict:${slot.ore}` : `any:${fingerprint({ any: slot.any, more: slot.more })}`,
@@ -128,13 +139,19 @@ function describeOne(packdata: PackData, local: LocalRecipe, options: DescribeOp
   const id = `local:${digest}`
   const issues: PlannerIssue[] = []
   const add = (severity: PlannerIssue['severity'], code: string, message: string) => issues.push({ severity, code, message, recipeId: id })
-  const map = recipeMapFor(local.handler.key)
+  const passive = isPassive(local) ? passiveRecipe(local, (stack, chance) => stackOutput(stack, chance, packdata)) : undefined
+  const map = recipeMapOf(local)
+  // Crafting and furnace recipes carry no time of their own: a craft takes the original planner's one tick and vanilla's
+  // furnace 200 ticks, both without EU. The machine options hold the powered machines' own times.
+  const crafting = local.handler.key === CRAFTING
+  const [ticks, eut] = crafting ? [1, 0] : local.handler.key === SMELTING ? [200, 0] : passive ? [passive.recipe?.durationTicks, 0] : local.handler.gregtech ? [local.ticks, local.eut] : []
   // NeiExport omits a GT mSpecialValue of zero. This is an observed zero, not missing metadata.
   const special = local.special ?? (local.handler.gregtech ? 0 : undefined)
-  if (!local.handler.gregtech || !Number.isInteger(local.ticks) || (local.ticks ?? 0) <= 0 || !Number.isFinite(local.eut) || (local.eut ?? 0) < 0) {
+  if (passive?.missing.length) add('error', 'MISSING_RECIPE_MATH', passive.missing.join(' '))
+  else if (!Number.isInteger(ticks) || (ticks ?? 0) <= 0 || !Number.isFinite(eut) || (eut ?? 0) < 0) {
     add('error', 'MISSING_RECIPE_MATH', 'The local export has no complete positive durationTicks and EU/t baseline for this recipe. No generic speed is assumed.')
   }
-  if (!map) add('error', 'MISSING_MACHINE_MAP', `No authoritative machine map for local handler ${local.handler.key}.`)
+  if (!map && !passive) add('error', 'MISSING_MACHINE_MAP', `No authoritative machine map for local handler ${local.handler.key}.`)
   // NeiExport.stack writes name only for a tagged stack whose name differs from the
   // canonical item table. Handler/fluid/item-table names are ordinary labels, not this signal.
   const instanced = [...local.in.filter((s): s is Extract<RecipeSlot, { kind: 'item' }> => s.kind === 'item'), ...local.out].filter(s => {
@@ -156,18 +173,19 @@ function describeOne(packdata: PackData, local: LocalRecipe, options: DescribeOp
     ...(glassTier !== undefined ? [`Glass tier: ${glassTier}`] : []),
     ...(requiresCleanroom ? ['Requires cleanroom'] : []),
     ...(requiresLowGravity ? ['Requires low gravity'] : []),
+    ...(typeof extra?.SIEVERT === 'number' && extra.SIEVERT > 0 ? [`Radiation: ${extra['SIEVERT.exact'] === true ? 'exactly ' : ''}${extra.SIEVERT} Sv`] : []),
+    ...(passive?.recipe?.additionalInfo ?? []),
   ]
   const recipe: Recipe = {
     id, name: `${map?.name ?? local.handler.key} / ${digest.slice(0, 12)}`,
     kind: local.handler.gregtech ? 'gregtech_machine' : 'unknown',
     machineType: map?.name ?? local.handler.key, minimumTier: 'ULV',
-    durationTicks: local.ticks ?? 0, eut: local.eut ?? 0,
-    inputs: [...local.in.map(slot => slotInput(slot, packdata)), ...local.fin.map(fluid => ({ kind: 'fluid' as const, id: fluid.f, amount: fluid.mb, displayName: fluid.f }))],
+    durationTicks: ticks ?? 0, eut: eut ?? 0,
+    inputs: [...local.in.map(slot => slotInput(slot, packdata, crafting)), ...local.fin.map(fluid => ({ kind: 'fluid' as const, id: fluid.f, amount: fluid.mb, displayName: fluid.f }))],
     outputs: [...local.out.map((stack, index) => {
       const raw = rawOutputs[index]
       const chance = isRecord(raw) && typeof raw.chance === 'number' ? raw.chance : stack.chance
-      return { kind: 'item' as const, id: stack.stackKey ?? itemResourceId(stack.id, stack.meta), amount: stack.n,
-        displayName: packdata.items?.get(stack.id, stack.meta)?.en ?? stack.id, ...(chance !== undefined ? { chance } : {}) }
+      return stackOutput(stack, chance, packdata)
     }),
     ...local.fout.map(fluid => ({ kind: 'fluid' as const, id: fluid.f, amount: fluid.mb, displayName: fluid.f }))],
     ...(special !== undefined ? { specialValue: special } : {}),
@@ -185,6 +203,10 @@ function describeOne(packdata: PackData, local: LocalRecipe, options: DescribeOp
       ...(glassTier !== undefined ? { glassTier } : {}),
     },
   }
+  if (passive?.recipe) {
+    const { additionalInfo: _info, metadata, ...fields } = passive.recipe
+    Object.assign(recipe, fields, { metadata: { ...recipe.metadata, ...metadata }, minimumTier: 'NONE', source: { ...recipe.source, recipeMap: fields.machineType } })
+  }
   const circuit = local.in.filter((s): s is Extract<RecipeSlot, { kind: 'item' }> => s.kind === 'item' && s.id === CIRCUIT_ID && s.n === 0)
   if (circuit.length === 1) recipe.programmedCircuit = String(circuit[0].meta)
   const machineOptions = machineOptionsFor(local, recipe)
@@ -192,15 +214,25 @@ function describeOne(packdata: PackData, local: LocalRecipe, options: DescribeOp
   const selected = options.machineHandlerId ? machineOptions.find(option => option.handler.id === options.machineHandlerId) : machineOptions[0]
   if (!selected) add('error', 'MISSING_MACHINE_PROFILE', options.machineHandlerId ? `Machine handler ${options.machineHandlerId} is not available for this map.` : 'No usable original machine profile is available.')
   else if (!selected.supported) add('error', 'MISSING_MACHINE_METADATA', selected.missing.join('; '))
+  if (crafting) {
+    if (selected && isHandCrafting(selected.handler.id)) add('warning', 'HAND_CRAFTING_RATE', HAND_CRAFTING_RATE)
+    if (!options.machineHandlerId && selected) add('warning', 'CRAFTING_MACHINE_CHOICE', `No crafting machine was chosen; this uses ${selected.handler.label}. Set machineHandlerId to one of: ${machineOptions.map(option => option.handler.id).join(', ')}.`)
+    if (local.in.some(isTool)) add('warning', 'CRAFTING_TOOLS', 'Hand tools stay in the grid and are not counted as used up, but they wear out. Their replacement is not in the plan.')
+    add('info', 'CRAFTING_REMAINDERS', 'The local export does not say which ingredients hand back an empty container, such as a bucket. The plan counts every ingredient that is not a tool as used up and returns nothing.')
+  }
+  if (passive?.recipe) add('warning', 'PASSIVE_ASSUMPTIONS', passive.recipe.kind === 'bee_produce'
+    ? 'Bee output depends on the housing, frames, speed gene and environment, set through machineConfigTiers. The defaults are the original planner\'s, not a hive seen in the world.'
+    : 'Crop output depends on growth and gain stats, water, fertilizer, sky and biome, set through machineConfigTiers. The defaults are the original planner\'s good conditions, not a field seen in the world.')
+  if (passive?.recipe?.additionalInfo.length) add('warning', 'PASSIVE_REQUIREMENTS', `${passive.recipe.additionalInfo.join('; ')}.`)
   if (local.fake) add('warning', 'DISPLAY_RECIPE', 'Local fake:true is an NEI display recipe: the real machine uses special matching/processing logic. This is a static baseline, not confirmation that it can run unchanged.')
-  if (local.in.some(slot => slot.kind !== 'item' || slot.meta === ANY_META)) add('warning', 'EQUIVALENCE_CLASS', 'Unselected ore/candidate/wildcard inputs remain explicit equivalence classes. Connect compatible resources or use native recipeInputOverrides; no candidate has been chosen for you.')
+  if (!passive && local.in.some(slot => slot.kind !== 'item' || slot.meta === ANY_META)) add('warning', 'EQUIVALENCE_CLASS', 'Unselected ore/candidate/wildcard inputs remain explicit equivalence classes. Connect compatible resources or use native recipeInputOverrides; no candidate has been chosen for you.')
   if (local.out.some(o => o.alt === undefined && (o.meta === ANY_META || o.sameAsInput))) add('warning', 'OUTPUT_VARIANT', 'An output is recorded only as any meta of its item, or as the same kind as an input. Its resource id does not name the exact variant: connect it to a compatible resource explicitly.')
   const fluidGroups = [...local.fin, ...local.fout].filter(fluid => fluid.alt !== undefined)
   if (fluidGroups.length) add('warning', 'FLUID_ALTERNATIVES', `The plan uses the first listed fluid of each group; the machine takes any one of them, each at its own amount: ${fluidGroups.map(fluid => fluid.alt!.map(c => `${c.mb} mB ${c.f}`).join(' or ')).join('; ')}. To plan with another one, change that fluid and its amount and remove metadata.localBinding.`)
   if (local.in.some(slot => slot.kind !== 'item' && slot.more > 0)) add('warning', 'INCOMPLETE_CANDIDATES', 'The local exporter truncated some candidate lists (more > 0). The complete ore/candidate identity and exported candidates are retained; missing candidates are not guessed.')
   if (recipe.outputs.some(stack => (stack.chance ?? 1) < 1)) add('warning', 'EXPECTED_OUTPUT', 'Chanced outputs are long-run expectations (amount × chance), not a guarantee that a short batch will yield them.')
   const ports = recipePorts(recipe)
-  ports.forEach(port => { port.localSlot = port.side === 'input' ? [...local.in, ...local.fin][port.index] : [...local.out, ...local.fout][port.index] })
+  if (!passive) ports.forEach(port => { port.localSlot = port.side === 'input' ? [...local.in, ...local.fin][port.index] : [...local.out, ...local.fout][port.index] })
   if (new Set(ports.map(p => p.handle)).size !== ports.length) add('info', 'AGGREGATED_PORTS', 'Native flow rows aggregate slots with the same kind/id. Repeated handles below deliberately name the same summed row; original slot indices remain in the snapshot.')
   add('info', 'STATIC_MACHINE_DEFAULTS', 'Machine/config defaults are the original planner defaults, not machines, hatches, coils or supplies observed in the world.')
   const binding: LocalRecipeBinding = {
@@ -226,7 +258,7 @@ export function describeRecipes(packdata: PackData | undefined, refs: readonly n
   if (!packdata.recipes.isSourceCurrent()) { result.issues.push({ severity: 'error', code: 'PACKDATA_RELOAD_REQUIRED', message: 'Recipe export files changed since RecipeBook was loaded. Restart/reload packdata before describing local bindings; no hot reload is performed.' }); return result }
   const dataset = datasetFingerprint(packdata)
   for (const ref of refs) {
-    const local = packdata.recipes.get(ref)
+    const local = packdata.recipes.planningRecipe(ref)
     if (!local) { result.issues.push({ severity: 'error', code: 'RECIPE_NOT_FOUND', message: `No local recipe at ref ${ref}.` }); continue }
     const described = describeOne(packdata, local, options, dataset)
     result.recipes.push(described)
@@ -253,6 +285,9 @@ function bindingOf(recipe: Recipe): LocalRecipeBinding | undefined {
   const b = recipe.metadata?.localBinding
   return isRecord(b) && b.version === 1 && typeof b.ref === 'number' && typeof b.fingerprint === 'string' && typeof b.datasetFingerprint === 'string' && typeof b.nativeFingerprint === 'string' && isRecord(b.snapshot) ? b as unknown as LocalRecipeBinding : undefined
 }
+
+/** Issues about the machine describe picked by default; the project's nodes choose their own and are checked themselves. */
+const DEFAULT_MACHINE_ISSUES = new Set(['MISSING_MACHINE_METADATA', 'CRAFTING_MACHINE_CHOICE', 'HAND_CRAFTING_RATE'])
 
 /** Validation and provenance only: never silently changes pins, wires, recipes, groups or settings. */
 export function prepareProject(packdata: PackData | undefined, value: unknown, options: PrepareOptions = {}): PreparedProject {
@@ -286,7 +321,8 @@ export function prepareProject(packdata: PackData | undefined, value: unknown, o
       error('INVALID_NODE', 'Node requires recipeId, enabled, machineCount >= 0, integer parallel >= 1, overclockTier and position.', `nodes[${i}]`)
       continue
     }
-    if (overclockTierIndex(node.overclockTier) < 0 && node.overclockTier !== 'DEMO') {
+    const unpowered = node.overclockTier === 'NONE' && project.recipes.some(r => r.id === node.recipeId && (r.minimumTier === 'NONE' || r.machineHandlers?.some(h => h.minimumTier === 'NONE')))
+    if (overclockTierIndex(node.overclockTier) < 0 && node.overclockTier !== 'DEMO' && !unpowered) {
       error('INVALID_MACHINE_TIER', `Unknown voltage tier ${node.overclockTier}.`, `nodes[${i}].overclockTier`)
     }
     if (node.hatchVoltageTier !== undefined && tierIndex(node.hatchVoltageTier) < 0) {
@@ -309,7 +345,7 @@ export function prepareProject(packdata: PackData | undefined, value: unknown, o
     }
     if (nativeFingerprint(recipe) !== binding.nativeFingerprint || fingerprint(binding.snapshot) !== binding.fingerprint) error('BINDING_CHANGED', `Bound recipe ${recipe.id} was edited. Refresh describe, or remove localBinding to declare an unverified recipe.`)
     const current = binding.recipeKey && packdata?.recipes?.isSqlite
-      ? packdata.recipes.getByKey(binding.recipeKey)
+      ? packdata.recipes.planningRecipeByKey(binding.recipeKey)
       : packdata?.recipes?.get(binding.ref)
     let currentFingerprint: string | undefined
     try { currentFingerprint = current && packdata ? fingerprint(localSnapshot(packdata, current)) : undefined }
@@ -320,7 +356,7 @@ export function prepareProject(packdata: PackData | undefined, value: unknown, o
     if (!stale && packdata && current) {
       const described = describeOne(packdata, current, {}, binding.datasetFingerprint)
       if (nativeFingerprint(recipe) !== nativeFingerprint(described.recipe)) error('LOCAL_RECIPE_MISMATCH', `Bound recipe ${recipe.id} differs from the native conversion of its current local snapshot. Refresh describe or explicitly declare an unverified recipe.`)
-      issues.push(...described.issues.filter(i => i.code !== 'MISSING_MACHINE_METADATA'))
+      issues.push(...described.issues.filter(i => !DEFAULT_MACHINE_ISSUES.has(i.code)))
     }
   }
   const recipes = new Map(project.recipes.map(r => [r.id, r]))

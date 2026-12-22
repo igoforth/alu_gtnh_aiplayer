@@ -776,6 +776,7 @@ interface RecipeRow {
   id: number
   key: string
   category: number
+  natural: string | null
   eut: number | null
   ticks: number | null
   special: number | null
@@ -805,6 +806,29 @@ interface SlotRow {
  */
 const REGISTRY_TWIN_FAMILIES: ReadonlySet<string> = new Set(['thaumcraft', 'bees', 'crops', 'mobs'])
 
+/** The registry records a production plan reads, by the NEI page class that lists the same recipes. */
+const PLANNING_TWINS: Readonly<Record<string, { records: string; natural: (nbt: unknown) => string | undefined }>> = {
+  'net.bdew.neiaddons.forestry.bees.BeeProduceHandler': { records: 'forestry:bees', natural: beeSpeciesOf },
+  'com.gtnewhorizon.cropsnh.compatibility.NEI.NEICropsNHCropHandler': { records: 'cropsnh:crops', natural: cropOf },
+}
+
+/** Walks typed NBT JSON (`{"Genome":{"c":{…}}}`). */
+function nbtAt(value: unknown, ...steps: string[]): unknown {
+  return steps.reduce<unknown>((at, step) => isRecord(at) ? at[step] : undefined, value)
+}
+/** The species a bee stack is: the active allele of its first chromosome. */
+function beeSpeciesOf(nbt: unknown): string | undefined {
+  const chromosomes = nbtAt(nbt, 'Genome', 'c', 'Chromosomes', 'list')
+  const species = Array.isArray(chromosomes) ? chromosomes.find((c) => nbtAt(c, 'c', 'Slot', 'b') === 0) : undefined
+  const uid = nbtAt(species, 'c', 'UID0', 'str')
+  return typeof uid === 'string' ? uid : undefined
+}
+/** The crop a CropsNH seed stack grows. */
+function cropOf(nbt: unknown): string | undefined {
+  const crop = nbtAt(nbt, 'crop', 'str')
+  return typeof crop === 'string' ? crop : undefined
+}
+
 class SqliteRecipeBackend implements RecipeBookBackend {
   readonly handlers: readonly RecipeHandler[]
   readonly size: number
@@ -820,12 +844,20 @@ class SqliteRecipeBackend implements RecipeBookBackend {
   private readonly categoryIdByHandlerKey = new Map<string, number[]>()
   private readonly handlerByKey = new Map<string, RecipeHandler>()
   private readonly recipeCache = new Map<number, Recipe>()
+  /** Registry records for planning, apart from recipeCache so that no listing or lookup returns them. */
+  private readonly planningCache = new Map<number, Recipe>()
+  private readonly planningHandlers = new Map<number, RecipeHandler>()
+  /** NEI page category → how to find a listed recipe's registry record. */
+  private readonly planningPages = new Map<number, { category: number; natural: (nbt: unknown) => string | undefined }>()
+  private planningLabels: Map<string, string> | undefined
+  private radiationRecorded: boolean | undefined
   private readonly snapshotCache = new Map<number, Record<string, unknown>>()
   private cachedCounts: { products: number; ingredients: number } | undefined
   private closed = false
 
   private readonly stmtRecipeById: StatementSync
   private readonly stmtRecipeByKey: StatementSync
+  private readonly stmtRecipeByNatural: StatementSync
   private readonly stmtRefByKey: StatementSync
   private readonly stmtCategoryOfRef: StatementSync
   private readonly stmtSlotsByRecipe: StatementSync
@@ -897,14 +929,22 @@ class SqliteRecipeBackend implements RecipeBookBackend {
       pushMulti(this.categoryIdByHandlerKey, uniqueKey, c.subject)
     }
     this.handlers = handlers
+    for (const page of catRows) {
+      const twin = page.handler_class ? PLANNING_TWINS[page.handler_class] : undefined
+      const record = twin && allCategories.find((c) => c.key === twin.records)
+      if (!twin || !record) continue
+      this.planningPages.set(page.subject, { category: record.subject, natural: twin.natural })
+      this.planningHandlers.set(record.subject, { key: record.key, name: names.get(record.subject)?.name ?? record.key, machines: [], grid: false, gregtech: false })
+    }
     this.stmtVendingCategory = vendingCats
 
     const stats = db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(r.display_only), 0) AS fake FROM recipes r WHERE ${this.listed}`).get() as { total: number; fake: number }
     this.size = Number(stats.total)
     this.fake = Number(stats.fake)
 
-    this.stmtRecipeById = db.prepare('SELECT id, key, category, eut, ticks, special, width, height, display_only, hidden, extra FROM recipes WHERE id = ?')
-    this.stmtRecipeByKey = db.prepare('SELECT id, key, category, eut, ticks, special, width, height, display_only, hidden, extra FROM recipes WHERE key = ?')
+    this.stmtRecipeById = db.prepare('SELECT id, key, category, natural, eut, ticks, special, width, height, display_only, hidden, extra FROM recipes WHERE id = ?')
+    this.stmtRecipeByKey = db.prepare('SELECT id, key, category, natural, eut, ticks, special, width, height, display_only, hidden, extra FROM recipes WHERE key = ?')
+    this.stmtRecipeByNatural = db.prepare('SELECT id, key, category, natural, eut, ticks, special, width, height, display_only, hidden, extra FROM recipes WHERE category = ? AND natural = ?')
     this.stmtRefByKey = db.prepare('SELECT id FROM recipes WHERE key = ?')
     this.stmtCategoryOfRef = db.prepare('SELECT category FROM recipes WHERE id = ?')
     this.stmtSlotsByRecipe = db.prepare(
@@ -1049,7 +1089,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
   getByKey(key: string): Recipe | undefined {
     if (this.closed || !key) return undefined
     const row = this.stmtRecipeByKey.get(key) as unknown as RecipeRow | undefined
-    return row ? this.hydrateRow(row) : undefined
+    return row && this.handlerByCategoryId.has(row.category) ? this.hydrateRow(row) : undefined
   }
 
   get(ref: number): Recipe | undefined {
@@ -1062,7 +1102,58 @@ class SqliteRecipeBackend implements RecipeBookBackend {
       return cached
     }
     const row = this.stmtRecipeById.get(ref) as unknown as RecipeRow | undefined
-    return row ? this.hydrateRow(row) : undefined
+    return row && this.handlerByCategoryId.has(row.category) ? this.hydrateRow(row) : undefined
+  }
+
+  planningRecipe(ref: number): Recipe | undefined {
+    if (this.closed || !Number.isInteger(ref) || ref <= 0) return undefined
+    const category = (this.stmtCategoryOfRef.get(ref) as { category: number } | undefined)?.category
+    const page = category !== undefined ? this.planningPages.get(category) : undefined
+    if (!page) return this.get(ref)
+    for (const slot of this.stmtSlotsByRecipe.all(ref) as unknown as SlotRow[]) {
+      const natural = slot.side === 'in' ? page.natural(parseJson(slot.nbt ?? slot.stack_nbt)) : undefined
+      if (natural === undefined) continue
+      const row = this.stmtRecipeByNatural.get(page.category, natural) as unknown as RecipeRow | undefined
+      if (row) return this.planningRow(row)
+    }
+    return this.get(ref)
+  }
+
+  planningRecipeByKey(key: string): Recipe | undefined {
+    if (this.closed || !key) return undefined
+    const row = this.stmtRecipeByKey.get(key) as unknown as RecipeRow | undefined
+    return row && this.planningHandlers.has(row.category) ? this.planningRow(row) : this.getByKey(key)
+  }
+
+  /**
+   * A vat recipe that needs no radiation has no SIEVERT, and neither has any recipe of a build that didn't export it.
+   * Where the build has it, the absence is a requirement of 0.
+   */
+  private withRadiation(extra: Record<string, unknown>): Record<string, unknown> {
+    if (typeof extra.GLASS !== 'number' || extra.SIEVERT !== undefined) return extra
+    this.radiationRecorded ??= this.db.prepare(`SELECT 1 FROM recipes WHERE extra LIKE '%"SIEVERT":%' LIMIT 1`).get() !== undefined
+    return this.radiationRecorded ? { ...extra, SIEVERT: 0 } : extra
+  }
+
+  /** A species' own name; a crop record has none, so it takes the name of the seed on its listed page. */
+  private planningLabel(natural: string, extra: Record<string, unknown> | undefined): { label?: string } {
+    if (typeof extra?.name === 'string' && extra.name) return { label: extra.name }
+    if (!this.planningLabels) {
+      this.planningLabels = new Map()
+      const stacks = this.db.prepare("SELECT DISTINCT st.nbt, n.name FROM recipes r JOIN slots sl ON sl.recipe = r.id AND sl.side = 'in' JOIN stacks st ON st.subject = sl.subject JOIN names n ON n.subject = st.subject AND n.lang = 'en_US' WHERE r.category = ? ORDER BY st.subject")
+      for (const [category, page] of this.planningPages) {
+        for (const stack of stacks.all(category) as { nbt: string | null; name: string }[]) {
+          const key = page.natural(parseJson(stack.nbt))
+          if (key !== undefined && !this.planningLabels.has(key)) this.planningLabels.set(key, stack.name)
+        }
+      }
+    }
+    const label = this.planningLabels.get(natural)
+    return label ? { label } : {}
+  }
+
+  private planningRow(row: RecipeRow): Recipe | undefined {
+    return this.planningCache.get(row.id) ?? this.hydrateRow(row)
   }
 
   rawSnapshot(ref: number): Record<string, unknown> | undefined {
@@ -1084,7 +1175,8 @@ class SqliteRecipeBackend implements RecipeBookBackend {
   }
 
   private hydrateRow(row: RecipeRow): Recipe | undefined {
-    const handler = this.handlerByCategoryId.get(row.category)
+    const planning = this.planningHandlers.get(row.category)
+    const handler = planning ?? this.handlerByCategoryId.get(row.category)
     if (!handler) return undefined
     const slotRows = this.stmtSlotsByRecipe.all(row.id) as unknown as SlotRow[]
     const isVending = handler.key === VENDING_HANDLER
@@ -1096,6 +1188,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     const outputs: RecipeStack[] = []
     const fin: RecipeFluid[] = []
     const fout: RecipeFluid[] = []
+    const other: RecipeStack[] = []
     const rawSlots: Record<string, unknown>[] = []
 
     for (const s of slotRows) {
@@ -1196,6 +1289,9 @@ class SqliteRecipeBackend implements RecipeBookBackend {
             ...(parsed.stackKey ? { stackKey: parsed.stackKey } : {}),
           })
         }
+      } else if (planning && (s.kind === 'item' || s.kind === 'stack')) {
+        const parsed = splitItemKey(s.key)
+        other.push({ id: parsed.id, meta: parsed.meta, n: s.amount, ...(chance !== undefined ? { chance } : {}), ...(parsed.stackKey ? { stackKey: parsed.stackKey } : {}) })
       }
     }
 
@@ -1208,13 +1304,15 @@ class SqliteRecipeBackend implements RecipeBookBackend {
       fin,
       fout,
       ...(row.eut !== null && handler.gregtech ? { eut: row.eut } : {}),
-      ...(row.ticks !== null && handler.gregtech ? { ticks: row.ticks } : {}),
+      ...(row.ticks !== null && (handler.gregtech || planning) ? { ticks: row.ticks } : {}),
       ...(row.special !== null && row.special !== 0 ? { special: row.special } : {}),
       ...(row.width !== null ? { width: row.width } : {}),
       ...(row.height !== null ? { height: row.height } : {}),
       ...(row.display_only === 1 ? { fake: true as const } : {}),
       ...(row.hidden === 1 ? { hidden: true as const } : {}),
-      ...(extra ? { extra } : {}),
+      ...(extra ? { extra: this.withRadiation(extra) } : {}),
+      ...(planning && row.natural ? { natural: row.natural, ...this.planningLabel(row.natural, extra) } : {}),
+      ...(other.length > 0 ? { other } : {}),
     }
 
     const rawSnapshot: Record<string, unknown> = {
@@ -1231,7 +1329,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
       slots: rawSlots,
       out: outputs.map((o) => ({ ...(o.alt ? { any: o.alt } : { id: o.id, meta: o.meta }), n: o.n, ...(o.chance !== undefined ? { chance: o.chance } : {}), ...(o.stackKey ? { stackKey: o.stackKey } : {}) })),
     }
-    this.rememberCache(this.recipeCache, row.id, recipe)
+    this.rememberCache(planning ? this.planningCache : this.recipeCache, row.id, recipe)
     this.rememberCache(this.snapshotCache, row.id, rawSnapshot)
     return recipe
   }
@@ -1239,6 +1337,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
   close(): void {
     this.closed = true
     this.recipeCache.clear()
+    this.planningCache.clear()
     this.snapshotCache.clear()
   }
 }

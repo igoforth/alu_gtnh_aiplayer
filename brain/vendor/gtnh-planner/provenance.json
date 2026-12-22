@@ -55,7 +55,7 @@
     "inputHashes": {
       "generate.mjs": "fa95dfd44b0a300397273fafa55ba7532acf34dfb48000b507847305ca1a8092",
       "runtime-entry.ts": "704ee9b31d28e4aa4368cc5771bcd4f05db86a3fb03e9db4e9bcb8c727b1d8c0",
-      "catalog-entry.ts": "24dab312d38358f015e8d195c4b1559893aecb5b704892707b44392de3d68a9e",
+      "catalog-entry.ts": "fbee06074179faf2c2b2cb2e7bdfa90f1b848d1242ab37bbc296730875c881c8",
       "test-entry.ts": "fc9e0776532d1a96a61bb073f719264dfbc6f4d4274c46d0fea1eff5f9139c58",
       "budget.ts": "c5cdd1347b4544e950af4f674345d2e6c781baa79c89a854b51d80b1459cc499",
       "limits.mjs": "d661309fe1200cf73e9d9fbb5dbd723d959514673d00489710a435094640eee2",
@@ -64,14 +64,14 @@
       "shape-budget.d.mts": "7f219607f5b65f98a18076fe59adf0e870cf4bbccdde12fe49fea65a8c493f28",
       "package.json": "04a4312cf87fdceac8ad330588726de9e5a208e8d6d7d05cef8c5f74a68f9cd7",
       "lp-observability.json": "3cccbc6313afa861efce332c7ba4a771003294f37bf5f7fe13bd1f991c60f1b8",
-      "dist/catalog.d.mts": "277f81ab357a1ec0a5d3c654c91a633059eacae328ad8818f87b31c129322f47",
+      "dist/catalog.d.mts": "1a738bab3e84a6ab0ee5bbaa995d0606a6c92757f681628146e8dc70a72f81b2",
       "toolchain/package.json": "83b0a2f3e7827d4e224ca1e8a1b5b7b7552e229503edb7f7824adbd0873b511e",
       "toolchain/package-lock.json": "4de41254c285b32b53a70fc4fcdecab05173f9191bc84903b4c2ae147d0918a1"
     },
     "outputHashes": {
       "dist/runtime.cjs": "5965e880c2992db755822902e9751efb81d12fd319e791aa1dafd82fd72ef025",
       "dist/test-support.cjs": "4a9c6810a3399c1fa88e2934eedf0b625833fdaa65e892200f34180759a00e01",
-      "dist/catalog.mjs": "0cc9cfdce27a5aa7aa4fcb7ae1d5e2d873d849558eaf8a852759468e2f6cd90d",
+      "dist/catalog.mjs": "c2b70d649fc3e3b8da24049188a00e58acfe7265307f380f69e524ebc55b9333",
       "dist/highs.wasm": "7e6432b2b26f4fab9f6d9bac55da43307c7a4b1b071cb204cb4d23e1901bc4d0",
       "types/model.d.ts": "e174e0c0321200a3004aea7d5010bf5082a4e614d9212e4109e69779df46316e",
       "types/plan-types.d.ts": "309108501828d431d0e3fa6ee0760db6e89bb0d6c8fc2e325b2f809f3298b090",

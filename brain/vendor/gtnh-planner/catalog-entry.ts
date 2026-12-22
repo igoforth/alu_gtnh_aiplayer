@@ -22,3 +22,7 @@ export { getNodePowerReport, getNodeSteamReport, hasPowerReport, isPowerStalled,
 export { getNodePowerBudget, getNodePowerAmps, getNodeRunTier, getPowerPoolEuT, isMultiblockRecipe } from './upstream/src/lib/solver/power';
 export { getVoltageTierMaxEuT, getVoltageTierIndex } from './upstream/src/lib/model/tiers';
 export { getMachineParallelMultiplier, getMachineOutputMultiplier } from './upstream/src/lib/solver/machine-effects';
+export {
+  enrichPassiveProductionRecipe, getCropsNhStats, cropsNhFarmEut, cropsNhHarvesterFromTiers, cropsNhHarvesterMachineCount, cropsNhManagerEuPerHarvest,
+} from './upstream/src/lib/model/passive-production';
+export { getVatRequirements } from './upstream/src/lib/machines/bacterial-vat';

@@ -654,6 +654,137 @@ describe('SQLite PackData loader', () => {
     assert.deepEqual(read(), before)
   })
 
+  /** Adds recipes with their category, items and stacks to a synthetic database. */
+  function addRecipes(dir: string, rows: { id: number; category: string; family?: string; handlerClass?: string; native?: string; natural?: string; eut?: number; ticks?: number; width?: number; extra?: object
+    slots: { side: string; kind?: string; key: string; amount?: number; kept?: boolean; chance?: number; nbt?: object; name?: string }[] }[]) {
+    const db = new DatabaseSync(path.join(dir, 'data.sqlite'))
+    let next = 91_000
+    const subject = (kind: string, key: string): number => {
+      const known = db.prepare('SELECT id FROM subjects WHERE kind = ? AND key = ?').get(kind, key) as { id: number } | undefined
+      if (known) return known.id
+      db.prepare('INSERT INTO subjects (id, kind, key) VALUES (?, ?, ?)').run(++next, kind, key)
+      return next
+    }
+    for (const r of rows) {
+      const isNew = !db.prepare("SELECT 1 FROM subjects WHERE kind = 'category' AND key = ?").get(r.category)
+      const category = subject('category', r.category)
+      if (isNew) db.prepare('INSERT INTO categories VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(category, r.native ?? r.category, r.handlerClass ? 'nei' : 'registry', r.family ?? 'minecraft', r.family ?? 'minecraft', r.handlerClass ?? null, 0, 'registry', 0, 1)
+      db.prepare('INSERT INTO recipes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(r.id, `key-${r.id}`, category, r.natural ?? null, r.eut ?? null, r.ticks ?? null, null, r.width ?? null, r.width ?? null, 1, 0, 0, r.extra ? JSON.stringify(r.extra) : null)
+      r.slots.forEach((slot, index) => {
+        const id = subject(slot.kind ?? 'item', slot.key)
+        if (slot.kind === 'stack') {
+          db.prepare('INSERT INTO stacks (subject, item, nbt) VALUES (?, ?, ?)').run(id, subject('item', slot.key.slice(0, slot.key.indexOf('#'))), JSON.stringify(slot.nbt))
+          if (slot.name) db.prepare("INSERT INTO names (subject, lang, name, source) VALUES (?, 'en_US', ?, 'game')").run(id, slot.name)
+        }
+        db.prepare('INSERT INTO slots VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(r.id, slot.side, index, id, slot.amount ?? 1, slot.kept ? 0 : 1, slot.chance ?? null, null)
+      })
+    }
+    db.close()
+  }
+  const errors = (result: { issues: { severity: string; code: string }[] }) => result.issues.filter((i) => i.severity === 'error').map((i) => i.code)
+  const planOf = (d: DescribedRecipe, patch: object = {}) => ({ schemaVersion: 1, id: 'p', name: 'p', recipes: [d.recipe], nodes: [{ ...d.nodeTemplate, ...patch }], storages: [], edges: [], fuelProfiles: [] })
+
+  it('plans crafting and furnace recipes, which carry no time of their own', (t) => {
+    const tmp = tmpDir('sqlite-craft-')
+    t.onTestFinished(tmp.cleanup)
+    buildSyntheticDb(tmp.dir)
+    addRecipes(tmp.dir, [
+      { id: 700, category: 'minecraft:crafting', width: 3, slots: [{ side: 'in', key: 'minecraft:stone@0' }, { side: 'in', kind: 'ore', key: 'craftingToolSaw' }, { side: 'out', key: 'minecraft:slab@0', amount: 2 }] },
+      { id: 701, category: 'minecraft:crafting', slots: [{ side: 'in', key: 'minecraft:stone@0' }, { side: 'out', key: 'minecraft:button@0' }] },
+      { id: 702, category: 'minecraft:smelting', slots: [{ side: 'in', key: 'minecraft:cobblestone@0' }, { side: 'out', key: 'minecraft:stone@0' }] },
+    ])
+    const data = loadPackData(tmp.dir, () => {})
+    try {
+      const [shaped, shapeless, smelt] = describeRecipes(data, [700, 701, 702]).recipes as [DescribedRecipe, DescribedRecipe, DescribedRecipe]
+      assert.deepEqual([shaped, shapeless, smelt].map((d) => [errors(d), d.recipe.machineType]), [[[], 'Shaped Crafting'], [[], 'Shapeless Crafting'], [[], 'Furnace']])
+      assert.deepEqual(shaped.recipe.inputs.map((i) => i.consumed), [true, false])
+      assert.ok(shaped.issues.some((i) => i.code === 'CRAFTING_TOOLS') && !shapeless.issues.some((i) => i.code === 'CRAFTING_TOOLS'))
+      assert.ok(shaped.issues.some((i) => i.code === 'CRAFTING_MACHINE_CHOICE'))
+      assert.deepEqual([shaped.nodeTemplate.machineHandlerId, shaped.nodeTemplate.overclockTier], ['auto-workbench', 'LV'])
+
+      const byHand = describeRecipes(data, [700], { machineHandlerId: 'shaped-crafting' }).recipes[0] as DescribedRecipe
+      assert.ok(byHand.issues.some((i) => i.code === 'HAND_CRAFTING_RATE') && !byHand.issues.some((i) => i.code === 'CRAFTING_MACHINE_CHOICE'))
+      assert.deepEqual(errors(prepareProject(data, planOf(byHand))), [])
+      assert.ok(prepareProject(data, planOf(byHand)).issues.some((i) => i.code === 'HAND_CRAFTING_RATE'))
+      assert.ok(!prepareProject(data, planOf(shaped)).issues.some((i) => i.code === 'HAND_CRAFTING_RATE'))
+
+      assert.deepEqual([smelt.recipe.durationTicks, smelt.recipe.eut, smelt.nodeTemplate.overclockTier], [200, 0, 'NONE'])
+      assert.deepEqual(errors(prepareProject(data, planOf(smelt))), [])
+      assert.deepEqual(errors(prepareProject(data, planOf(smelt, { machineHandlerId: 'electric-furnace' }))), ['INVALID_MACHINE_TIER'])
+      const handler = (id: string) => smelt.machineOptions.find((o) => o.handler.id === id)
+      assert.deepEqual([handler('electric-furnace')?.handler.durationTicks, handler('electric-furnace')?.handler.eut], [128, 4])
+      assert.deepEqual([handler('multi-smelter')?.handler.durationTicks, handler('multi-smelter')?.handler.eut, handler('multi-smelter')?.supported], [128, 4, true])
+      assert.equal(handler('steam-furnace')?.supported, false)
+    } finally { data.close?.() }
+  })
+
+  it('plans a listed bee or crop page from its registry record, without listing that record', (t) => {
+    const tmp = tmpDir('sqlite-passive-')
+    t.onTestFinished(tmp.cleanup)
+    buildSyntheticDb(tmp.dir)
+    const queen = (uid: string) => ({ Genome: { c: { Chromosomes: { list: [{ c: { Slot: { b: 1 }, UID0: { str: 'speed' } } }, { c: { Slot: { b: 0 }, UID0: { str: uid } } }] } } } })
+    const beePage = { category: 'nei:bees', family: 'nei', handlerClass: 'net.bdew.neiaddons.forestry.bees.BeeProduceHandler' }
+    const cropPage = { category: 'nei:crops', family: 'nei', handlerClass: 'com.gtnewhorizon.cropsnh.compatibility.NEI.NEICropsNHCropHandler' }
+    const crop = { tier: 3, growth_duration: 600, drop_chance: 9500, growth_cycle_ticks: 256, growth_multiplier: 10000, min_seed_bed_tier: -1, machine_only: false, liked_biomes: 'WET,PLAINS' }
+    addRecipes(tmp.dir, [
+      { id: 710, ...beePage, slots: [{ side: 'in', kind: 'stack', key: 'Forestry:beeQueenGE@0#aa', nbt: queen('mod.speciesTest') }, { side: 'out', key: 'test:comb@0', chance: 3000 }] },
+      { id: 711, ...beePage, slots: [{ side: 'in', kind: 'stack', key: 'Forestry:beeQueenGE@0#bb', nbt: queen('mod.speciesUnknown') }, { side: 'out', key: 'test:comb@0' }] },
+      { id: 712, ...cropPage, slots: [{ side: 'in', kind: 'stack', key: 'cropsnh:genericSeed@0#cc', nbt: { crop: { str: 'cropsnh:testReed' } }, name: 'Test Reed Seeds' }, { side: 'out', key: 'minecraft:reeds@0' }] },
+      { id: 713, ...cropPage, slots: [{ side: 'in', kind: 'stack', key: 'cropsnh:genericSeed@0#dd', nbt: { crop: { str: 'cropsnh:farmOnly' } }, name: 'Farm Only Seeds' }, { side: 'out', key: 'minecraft:reeds@0' }] },
+      { id: 720, category: 'forestry:bees', family: 'bees', natural: 'mod.speciesTest', ticks: 550, extra: { name: 'Test', lifespan: 30, jubilance: 'JubilanceMegaApiary' },
+        slots: [{ side: 'in', key: 'Forestry:beePrincessGE@0' }, { side: 'out', key: 'test:comb@0', chance: 3000 }, { side: 'other', key: 'test:jelly@0', chance: 500 }] },
+      { id: 722, category: 'cropsnh:crops', family: 'crops', natural: 'cropsnh:testReed', extra: { ...crop, requirements: 'Needs sand under it to grow' }, slots: [{ side: 'in', key: 'cropsnh:genericSeed@0', kept: true }, { side: 'out', key: 'minecraft:reeds@0', amount: 2, chance: 5000 }] },
+      { id: 723, category: 'cropsnh:crops', family: 'crops', natural: 'cropsnh:farmOnly', extra: { ...crop, machine_only: true, min_seed_bed_tier: 3 }, slots: [{ side: 'in', key: 'cropsnh:genericSeed@0', kept: true }, { side: 'out', key: 'minecraft:reeds@0' }] },
+    ])
+    const data = loadPackData(tmp.dir, () => {})
+    try {
+      const [bee, unknown, reed, farmOnly] = describeRecipes(data, [710, 711, 712, 713]).recipes as [DescribedRecipe, DescribedRecipe, DescribedRecipe, DescribedRecipe]
+      assert.deepEqual(errors(bee), [])
+      assert.deepEqual([bee.recipe.kind, bee.recipe.name, bee.recipe.durationTicks, bee.recipe.metadata?.beeLifespan], ['bee_produce', 'Test Produce', 550, 30])
+      assert.deepEqual(bee.recipe.inputs.map((i) => [i.id, i.consumed]), [['factoryflow:bee_species:mod-speciestest', false]])
+      assert.deepEqual(bee.recipe.outputs.map((o) => [o.id, o.chance, o.byproduct === true]), [['test:comb', 0.3, false], ['test:jelly', 0.05, true]])
+      assert.ok(bee.issues.some((i) => i.code === 'PASSIVE_REQUIREMENTS' && /Mega Apiary/.test(i.message)))
+      assert.ok(errors(unknown).includes('MISSING_RECIPE_MATH'))
+
+      // Supply (5 + 10 + 10 + 2 + 28) × 5 = 275 against a demand of 30: 37 × 3.45 = 127 points a cycle, 5 cycles for 600.
+      assert.deepEqual(errors(reed), [])
+      assert.deepEqual([reed.recipe.name, reed.recipe.durationTicks], ['Crop Farm: Test Reed', 5 * 256])
+      assert.equal(reed.recipe.outputs[0]?.amount, Number((0.95 * 1.03 ** 31 * 0.5 * 2.32).toFixed(6)))
+      assert.deepEqual(reed.machineOptions.map((o) => o.handler.id), ['crop-manager', 'crop-industrial-farm'])
+      assert.deepEqual(farmOnly.machineOptions.map((o) => o.handler.id), ['crop-industrial-farm'])
+
+      for (const d of [bee, reed, farmOnly]) assert.deepEqual(errors(prepareProject(data, JSON.parse(JSON.stringify(planOf(d))))), [])
+      const note = prepareProject(data, planOf(reed, reed.machineOptions[1]?.defaults)).issues.find((i) => i.code === 'CROP_COUNTS_PLANTS')
+      assert.match(note?.message ?? '', /up to 225 plants and draws 120 EU\/t/)
+
+      const book = data.recipes!
+      assert.ok(!book.handlers.some((h) => h.key === 'forestry:bees' || h.key === 'cropsnh:crops'))
+      for (const ref of [720, 722]) assert.deepEqual([book.get(ref), book.getByKey(`key-${ref}`), book.refOfKey(`key-${ref}`)], [undefined, undefined, undefined])
+      assert.equal(book.get(710)?.handler.key, beePage.handlerClass)
+    } finally { data.close?.() }
+  })
+
+  it('plans a vat recipe only where the planner\'s glass and radiation table agrees with the export', (t) => {
+    // xenoxene in the original planner's table: glass 8, 140 Sv.
+    const vat = (id: number, extra: object) => ({ id, category: 'gt:bw.recipe.BacteriaVat', eut: 7864320, ticks: 3600, extra, slots: [
+      { side: 'in', kind: 'fluid', key: 'oil', amount: 20 }, { side: 'in', kind: 'stack', key: `bartworks:BioLabParts@0#${id}`, nbt: { Name: { str: 'Xenoxene Xenoxsis' } }, kept: true },
+      { side: 'out', kind: 'fluid', key: 'xenoxene', amount: 20 },
+    ] })
+    const missing = (rows: ReturnType<typeof vat>[]) => {
+      const tmp = tmpDir('sqlite-vat-')
+      t.onTestFinished(tmp.cleanup)
+      buildSyntheticDb(tmp.dir)
+      addRecipes(tmp.dir, rows)
+      const data = loadPackData(tmp.dir, () => {})
+      try { return describeRecipes(data, rows.map((r) => r.id)).recipes.map((d) => d.issues.find((i) => i.code === 'MISSING_MACHINE_METADATA')?.message) } finally { data.close?.() }
+    }
+    const [agrees, tooLow, none] = missing([vat(730, { GLASS: 8, SIEVERT: 140 }), vat(731, { GLASS: 8, SIEVERT: 100 }), vat(732, { GLASS: 8 })])
+    assert.equal(agrees, undefined)
+    assert.match(tooLow ?? '', /140 Sv.*differs.*100 Sv/)
+    assert.match(none ?? '', /differs from the local export \(glass 8, 0 Sv\)/)
+    assert.match(missing([vat(733, { GLASS: 8 })])[0] ?? '', /no radiation requirements/)
+  })
+
   it('prefers zh_CN when available and uses search_cjk for CJK queries', (t) => {
     const tmp = tmpDir('sqlite-zh-')
     t.onTestFinished(tmp.cleanup)

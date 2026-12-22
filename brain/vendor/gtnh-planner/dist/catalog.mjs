@@ -2042,7 +2042,40 @@ function normalizeMachineName(name) {
   return name.trim().toLowerCase().replace(/[^a-z0-9^]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
+// upstream/src/lib/model/input-chance.ts
+var KNOWN_INPUT_CHANCES = {
+  Boldarnator: [
+    { id: "thaumicbases:genleaves@2", amount: 1, chance: 0.1 },
+    { id: "thaumicbases:genleaves@3", amount: 1, chance: 0.1 }
+  ]
+};
+function applyInputConsumeChances(recipe) {
+  const known = KNOWN_INPUT_CHANCES[recipe.source?.recipeMap ?? recipe.machineType];
+  if (!known) {
+    return recipe;
+  }
+  let changed = false;
+  const inputs = recipe.inputs.map((input) => {
+    if (input.consumeChance !== void 0 || input.consumed === false) {
+      return input;
+    }
+    const entry = known.find((candidate) => candidate.id === input.id && candidate.amount === input.amount);
+    if (!entry) {
+      return input;
+    }
+    changed = true;
+    return { ...input, amount: input.amount * entry.chance, consumeChance: entry.chance };
+  });
+  return changed ? { ...recipe, inputs } : recipe;
+}
+
 // upstream/src/lib/model/passive-production.ts
+var CROP_STATS_CONTROL_ID = "cropStats";
+var CROP_HYDRATION_CONTROL_ID = "cropHydration";
+var CROP_NUTRIENTS_CONTROL_ID = "cropNutrients";
+var CROP_SOIL_CONTROL_ID = "cropSoil";
+var CROP_SOIL_DEPTH_CONTROL_ID = "cropSoilDepth";
+var CROP_AIR_QUALITY_CONTROL_ID = "cropAirQuality";
 var CROP_GROWTH_STAT_CONTROL_ID = "cropGrowthStat";
 var CROP_GAIN_STAT_CONTROL_ID = "cropGainStat";
 var CROP_WATER_CONTROL_ID = "cropWater";
@@ -2066,14 +2099,29 @@ var BEE_ENVIRONMENT_CONTROL_ID = "beeEnvironment";
 var BEE_MAGIC_AURA_CONTROL_ID = "beeMagicAura";
 var BEE_ALVEARY_FRAME_HOUSING_CONTROL_ID = "beeAlvearyFrameHousing";
 var BEE_ALVEARY_STIMULATOR_CONTROL_ID = "beeAlvearyStimulator";
+var BEE_ALVEARY_SUPPORT_CONTROL_ID = "beeAlvearySupport";
 var BEE_INDUSTRIAL_SPEED_CONTROL_ID = "beeIndustrialSpeed";
 var BEE_INDUSTRIAL_PRODUCTION_CONTROL_ID = "beeIndustrialProduction";
+var BEE_MEGA_ROYAL_JELLY_CONTROL_ID = "beeMegaRoyalJelly";
 var BEE_APIARY_BASE_PRODUCTION_TERM = 0.1;
 var BEE_MAGIC_APIARY_BASE_PRODUCTION_TERM = 0.9;
 var BEE_ALVEARY_BASE_PRODUCTION_TERM = 1;
 var BEE_INDUSTRIAL_APIARY_BASE_PRODUCTION_TERM = 10;
 var BEE_MEGA_APIARY_BASE_PRODUCTION_TERM = 17.19926784 + 6;
 var MEGA_APIARY_BATCH_CYCLES = 6400 / 550;
+var INDUSTRIAL_APIARY_BASE_EUT = 37;
+var INDUSTRIAL_APIARY_ACCELERATION_AMP_EUT = [32, 128, 512, 2048, 8192, 32768, 131072, 524288];
+var INDUSTRIAL_APIARY_PRODUCTION_EUT_MULTIPLIER = 1.4;
+var IC2_STICKREED_PROFILE = {
+  tier: 4,
+  environmentScore: 120,
+  baselineStats: { growth: 23, gain: 31, resistance: 0 }
+};
+var CROPNH_GENERIC_PROFILE = {
+  tier: 1,
+  environmentScore: 120,
+  baselineStats: { growth: 31, gain: 31, resistance: 31 }
+};
 var CROPSNH_REFERENCE_ENVIRONMENT = {
   growth: 31,
   gain: 31,
@@ -2177,6 +2225,9 @@ function cropsNhEnvironmentFromTiers(tiers) {
   };
 }
 var CROP_MANAGER_HARVEST_BONUS_PER_TIER = 0.05;
+var CROP_MANAGER_LAYERS = 3;
+var CROP_MANAGER_SUBSOIL_LAYERS = 2;
+var CROP_MANAGER_OWN_BLOCK = 1;
 var SEED_BED_HARVEST_ROUND_BONUS_PER_TIER = 0.2;
 var GROWTH_ACCELERATION_SPEED_BONUS = 1;
 var FERTILIZER_UNIT_SPEED_MULTIPLIER = 0.5;
@@ -2185,6 +2236,10 @@ var ADVANCED_HARVESTING_ROUND_MULTIPLIER = 0.2;
 var MAX_ADVANCED_HARVESTING_UNITS = 2;
 var MAX_ENVIRONMENTAL_UNITS = 2;
 var MAX_FERTILIZER_UNITS = 1;
+var ENVIRONMENTAL_UNIT_POWER_INCREASE = 0.5;
+var GROWTH_UNIT_POWER_INCREASE = 1.25;
+var FERTILIZER_UNIT_POWER_INCREASE = 0.5;
+var HARVEST_UNIT_POWER_INCREASE = 0.5;
 var INDUSTRIAL_FARM_SIMULATED_STORAGE = 200;
 var CROP_BIOME_BONUS_PER_TAG = 14;
 var SEED_BED_MIN_TIER_INDEX = 2;
@@ -2219,8 +2274,31 @@ var CROP_MANAGER_ITEM_NAMES = {
   ZPM: "Elite Crop Manager II",
   UV: "Ultimate Crop Manager"
 };
+function cropsNhManagerLayers(subSoil) {
+  return subSoil ? CROP_MANAGER_SUBSOIL_LAYERS : CROP_MANAGER_LAYERS;
+}
+function cropsNhSquarePerTier(tierIndex) {
+  const radius = 3 + Math.max(0, 2 * tierIndex);
+  const side = radius * 2 + 1;
+  return side * side;
+}
 function cropsNhIsHandPicked(setup) {
   return setup.id === CROP_HARVESTER_MANAGER_ID && setup.tierIndex < 0;
+}
+function cropsNhCropsPerMachine(setup) {
+  if (cropsNhIsHandPicked(setup)) {
+    return 1;
+  }
+  if (setup.id === CROP_HARVESTER_MANAGER_ID) {
+    return cropsNhSquarePerTier(setup.tierIndex) * cropsNhManagerLayers(setup.subSoil) - CROP_MANAGER_OWN_BLOCK;
+  }
+  return cropsNhSquarePerTier(setup.tierIndex);
+}
+function cropsNhHarvesterMachineCount(setup, cropCount) {
+  if (cropsNhIsHandPicked(setup) || !(cropCount > 0)) {
+    return 0;
+  }
+  return Math.ceil(cropCount / cropsNhCropsPerMachine(setup));
 }
 function cropsNhUpgradeSlots(tierIndex) {
   return clampInt(tierIndex - SEED_BED_MIN_TIER_INDEX + 1, 1, 1 + SEED_BED_MAX_TIER_INDEX - SEED_BED_MIN_TIER_INDEX);
@@ -2301,8 +2379,25 @@ function cropsNhHarvestRoundMultiplier(setup) {
   const additive = 1 + SEED_BED_HARVEST_ROUND_BONUS_PER_TIER * setup.tierIndex + setup.fertilizerUnits * FERTILIZER_UNIT_HARVEST_ROUND_BONUS;
   return additive * (1 + setup.harvestUnits * ADVANCED_HARVESTING_ROUND_MULTIPLIER);
 }
+function cropsNhEutPerCrop(setup) {
+  if (setup.id !== CROP_HARVESTER_INDUSTRIAL_FARM_ID) {
+    return 0;
+  }
+  const base = Math.floor(gtVoltage(setup.tierIndex) * 30 / 32);
+  const withUnits = base + base * (setup.environmentUnits * ENVIRONMENTAL_UNIT_POWER_INCREASE + setup.growthUnits * GROWTH_UNIT_POWER_INCREASE + setup.fertilizerUnits * FERTILIZER_UNIT_POWER_INCREASE + setup.harvestUnits * HARVEST_UNIT_POWER_INCREASE);
+  return withUnits * 4 ** setup.overclocks / cropsNhSquarePerTier(setup.tierIndex);
+}
+function cropsNhFarmEut(setup) {
+  return cropsNhEutPerCrop(setup) * cropsNhSquarePerTier(setup.tierIndex);
+}
+function cropsNhManagerEuPerHarvest(setup) {
+  return setup.id === CROP_HARVESTER_MANAGER_ID && setup.tierIndex >= 0 ? gtVoltage(setup.tierIndex) / 8 : 0;
+}
 function cropsNhHarvesterTierName(tierIndex) {
   return VOLTAGE_TIER_NAMES[tierIndex] ?? "MAX";
+}
+function gtVoltage(tierIndex) {
+  return 8 * 4 ** Math.max(0, tierIndex);
 }
 function clampInt(value, min, max) {
   if (!Number.isFinite(value)) {
@@ -2315,8 +2410,37 @@ function toPositiveNumber(value) {
   return Number.isFinite(number) && number > 0 ? number : void 0;
 }
 var SQRT_2_PI = Math.sqrt(2 * Math.PI);
+var ic2DropMultiplierCache = /* @__PURE__ */ new Map();
+var ic2GrowthCycleCache = /* @__PURE__ */ new Map();
+function enrichPassiveProductionRecipe(recipe) {
+  recipe = applyInputConsumeChances(recipe);
+  if (recipe.machineType === TGS_MACHINE_TYPE && recipe.minimumTier === "ULV") {
+    return { ...recipe, minimumTier: "LV" };
+  }
+  if (isCropProductionRecipe(recipe)) {
+    return enrichCropProductionRecipe(recipe);
+  }
+  if (isBeeProductionRecipe(recipe)) {
+    return enrichBeeProductionRecipe(recipe);
+  }
+  return recipe;
+}
+function isCropProductionRecipe(recipe) {
+  const label = passiveProductionLabel(recipe);
+  if (label === "tree growth simulator") {
+    return false;
+  }
+  return /\bic2 crops?\b/.test(label) || /\bcrops?nh\b/.test(label) || /\bcrop production\b/.test(label) || /\bcrop farm\b/.test(label);
+}
+function isCropNhRecipe(recipe) {
+  const label = passiveProductionLabel(recipe);
+  return /\bcrops?nh\b/.test(label) || /\bcrop farm\b/.test(label);
+}
 var CROP_FARM_RECIPE_MAP = "Crop Farm";
 var CROP_FARM_PLACEHOLDER_RECIPE_ID = "factoryflow:crop-farm:empty";
+function isCropFarmRecipe(recipe) {
+  return /\bcrop farm\b/.test(passiveProductionLabel(recipe));
+}
 function createCropFarmPlaceholderRecipe() {
   return {
     id: CROP_FARM_PLACEHOLDER_RECIPE_ID,
@@ -2405,6 +2529,35 @@ function getBeeProductionTermModifier(controlId, key) {
     default:
       return 0;
   }
+}
+function enrichCropProductionRecipe(recipe) {
+  const analyticStats = getCropsNhStats(recipe);
+  if (!analyticStats && isCropFarmRecipe(recipe)) {
+    return {
+      ...recipe,
+      minimumTier: "NONE",
+      eut: 0,
+      machineHandlers: recipe.id === CROP_FARM_PLACEHOLDER_RECIPE_ID ? createCropFarmPlaceholderRecipe().machineHandlers : []
+    };
+  }
+  const controls = analyticStats ? cropsNhAnalyticControls("world") : cropProductionControls(recipe);
+  const machineConfigControls = mergeMachineConfigControls(recipe.machineConfigControls, controls);
+  const baseMachine = "Crop Manager";
+  return {
+    ...recipe,
+    inputs: sanitizeCropProductionInputs(recipe.inputs),
+    machineType: isPassiveBaseMachine(recipe.machineType) ? baseMachine : recipe.machineType,
+    minimumTier: "NONE",
+    eut: 0,
+    // Only the analytic CropsNH cards get harvesters: the legacy IC2 crop
+    // approximation has no Crop Manager or Industrial Farm behind it.
+    machineHandlers: analyticStats ? cropHarvesterHandlers(analyticStats) : [],
+    machineConfigControls,
+    notes: withPassiveProductionNote(
+      recipe.notes,
+      analyticStats ? "Rates use the exact CropsNH growth and gain formulas from the game (256-tick cycles, nutrient supply vs Tier x 10 demand, dropChance x 1.03^Gain drop rounds). Machine count = number of planted crops. Resistance does not affect steady-state rates." : recipe.runtimeCalculation?.status === "computed" ? "Crop production uses GTNH runtime baseline data when a matching oracle variant exists; unmatched controls fall back to passive averages." : "Crop production controls are best-effort passive averages. Seed count multiplies output without adding power draw."
+    )
+  };
 }
 function cropsNhAnalyticControls(mode = "world") {
   const statTiers = (controlId, itemName) => Array.from({ length: 31 }, (_unused, index) => {
@@ -2625,6 +2778,295 @@ function cropHarvesterHandlers(stats) {
     }
   ];
 }
+function enrichBeeProductionRecipe(recipe) {
+  const controls = apiaryProductionControls();
+  return {
+    ...recipe,
+    inputs: sanitizeBeeProductionInputs(recipe.inputs),
+    machineType: isPassiveBaseMachine(recipe.machineType) ? "Apiary" : recipe.machineType,
+    minimumTier: recipe.minimumTier === "UNKNOWN" ? "NONE" : recipe.minimumTier,
+    eut: recipe.eut > 0 ? recipe.eut : 0,
+    machineHandlers: mergeMachineHandlers(recipe.machineHandlers, beeMachineHandlers()),
+    machineConfigControls: mergeMachineConfigControls(recipe.machineConfigControls, controls),
+    notes: withPassiveProductionNote(
+      recipe.notes,
+      recipe.runtimeCalculation?.status === "computed" ? "Bee production uses GTNH runtime baseline data when a matching oracle variant exists; unmatched controls fall back to Forestry production modifiers." : "Bee production controls are best-effort averages based on Forestry production chance modifiers."
+    )
+  };
+}
+function cropProductionControls(recipe) {
+  return [
+    cropStatsControl(recipe),
+    selectControl({
+      id: CROP_HYDRATION_CONTROL_ID,
+      label: "Hydration",
+      defaultKey: "normal",
+      tiers: [
+        option3("dry", "Dry", "crop_hydration_dry", "Dry", { durationMultiplier: 1.25 }),
+        option3("normal", "Normal", "crop_hydration_normal", "Normal"),
+        option3("hydrated", "Hydrated", "crop_hydration_hydrated", "Hydrated", {
+          durationMultiplier: 0.92
+        }),
+        option3("constant", "Constant Water", "crop_hydration_constant", "Constant Water", {
+          durationMultiplier: 0.85
+        })
+      ]
+    }),
+    selectControl({
+      id: CROP_NUTRIENTS_CONTROL_ID,
+      label: "Nutrients",
+      defaultKey: "none",
+      tiers: [
+        option3("none", "None", "crop_nutrients_none", "No Fertilizer"),
+        option3("fertilized", "Fertilized", "crop_nutrients_fertilized", "Fertilized", {
+          durationMultiplier: 0.9
+        }),
+        option3(
+          "constant",
+          "Constant Fertilizer",
+          "crop_nutrients_constant",
+          "Constant Fertilizer",
+          {
+            durationMultiplier: 0.82
+          }
+        )
+      ]
+    }),
+    selectControl({
+      id: CROP_SOIL_CONTROL_ID,
+      label: "Soil",
+      defaultKey: "farmland",
+      tiers: [
+        option3("dirt", "Dirt", "minecraft:dirt", "Dirt", { durationMultiplier: 1.15 }),
+        option3("farmland", "Farmland", "minecraft:farmland", "Farmland"),
+        option3(
+          "hydrated-farmland",
+          "Hydrated Farmland",
+          "minecraft:farmland@7",
+          "Hydrated Farmland",
+          {
+            durationMultiplier: 0.95
+          }
+        )
+      ]
+    }),
+    selectControl({
+      id: CROP_SOIL_DEPTH_CONTROL_ID,
+      label: "Soil Depth",
+      defaultKey: "1",
+      tiers: [
+        option3("0", "0", "crop_depth_0", "Depth 0", { durationMultiplier: 1.12 }),
+        option3("1", "1", "crop_depth_1", "Depth 1"),
+        option3("2", "2", "crop_depth_2", "Depth 2", { durationMultiplier: 0.96 }),
+        option3("3-plus", "3+", "crop_depth_3_plus", "Depth 3+", { durationMultiplier: 0.92 })
+      ]
+    }),
+    selectControl({
+      id: CROP_AIR_QUALITY_CONTROL_ID,
+      label: "Air Quality",
+      defaultKey: "normal",
+      tiers: [
+        option3("poor", "Poor", "crop_air_poor", "Poor Air", { durationMultiplier: 1.2 }),
+        option3("normal", "Normal", "crop_air_normal", "Normal Air"),
+        option3("good", "Good", "crop_air_good", "Good Air", { durationMultiplier: 0.96 }),
+        option3("optimal", "Optimal", "crop_air_optimal", "Optimal Air", {
+          durationMultiplier: 0.9
+        })
+      ]
+    })
+  ];
+}
+function cropStatsControl(recipe) {
+  const tiers = isCropNhRecipe(recipe) ? [
+    cropStatsOption({ growth: 1, gain: 1, resistance: 1 }, CROPNH_GENERIC_PROFILE),
+    cropStatsOption({ growth: 23, gain: 31, resistance: 0 }, CROPNH_GENERIC_PROFILE),
+    cropStatsOption({ growth: 31, gain: 31, resistance: 31 }, CROPNH_GENERIC_PROFILE)
+  ] : [
+    cropStatsOption({ growth: 1, gain: 1, resistance: 1 }, IC2_STICKREED_PROFILE),
+    cropStatsOption({ growth: 23, gain: 31, resistance: 0 }, IC2_STICKREED_PROFILE)
+  ];
+  return {
+    id: CROP_STATS_CONTROL_ID,
+    label: "Crop Stats",
+    minimumKey: tiers[0]?.key ?? "1-1-1",
+    defaultKey: isCropNhRecipe(recipe) ? "31-31-31" : "23-31-0",
+    tiers
+  };
+}
+function apiaryProductionControls() {
+  return [
+    beeSpeedGeneControl(),
+    beeFrameSlotControl(1),
+    beeFrameSlotControl(2),
+    beeFrameSlotControl(3),
+    beeEnvironmentControl()
+  ];
+}
+function sanitizeCropProductionInputs(inputs) {
+  return inputs.map((input) => {
+    if (!isIc2CropSeedInput(input)) {
+      return input;
+    }
+    return withoutTooltipLines(input, (line) => /^IC2:itemCropSeed(?:@|$)/i.test(line.trim()));
+  });
+}
+function sanitizeBeeProductionInputs(inputs) {
+  return inputs.map((input) => {
+    if (!input.id.startsWith("factoryflow:bee_species:")) {
+      return input;
+    }
+    return { ...input, tooltip: void 0 };
+  });
+}
+function isIc2CropSeedInput(input) {
+  return /^IC2:itemCropSeed(?:@|$)/i.test(input.id) || input.id.startsWith("factoryflow:ic2_crop_seed:");
+}
+function withoutTooltipLines(input, shouldRemove) {
+  const tooltip = input.tooltip?.filter((line) => !shouldRemove(line));
+  if (!tooltip || tooltip.length === input.tooltip?.length) {
+    return input;
+  }
+  return { ...input, tooltip: tooltip.length > 0 ? tooltip : void 0 };
+}
+function magicApiaryProductionControls() {
+  return [
+    beeSpeedGeneControl(),
+    beeFrameSlotControl(1),
+    beeFrameSlotControl(2),
+    beeFrameSlotControl(3),
+    selectControl({
+      id: BEE_MAGIC_AURA_CONTROL_ID,
+      label: "Aura",
+      defaultKey: "none",
+      tiers: [
+        option3("none", "No Aura", "bee_magic_aura_none", "No Production Aura"),
+        option3(
+          "production-aura",
+          "Production Aura",
+          "MagicBees:visAuraProvider",
+          "Production Aura Provider"
+        )
+      ]
+    }),
+    beeEnvironmentControl()
+  ];
+}
+function alvearyProductionControls() {
+  return [
+    beeSpeedGeneControl(),
+    selectControl({
+      id: BEE_ALVEARY_FRAME_HOUSING_CONTROL_ID,
+      label: "Frame Housings",
+      defaultKey: "none",
+      tiers: [
+        option3("none", "None", "bee_alveary_frame_none", "No Frame Housing"),
+        option3("proven", "1x Proven Frame", "ExtraBees:alveary@1", "Alveary Frame Housing"),
+        option3("magic", "1x Magic Frame", "ExtraBees:alveary@1", "Alveary Frame Housing"),
+        option3("four-proven", "4x Proven Frames", "ExtraBees:alveary@1", "Alveary Frame Housings")
+      ]
+    }),
+    selectControl({
+      id: BEE_ALVEARY_STIMULATOR_CONTROL_ID,
+      label: "Stimulators",
+      defaultKey: "none",
+      tiers: [
+        option3("none", "None", "bee_alveary_stimulator_none", "No Stimulator"),
+        option3("low-voltage", "1x Low Voltage", "ExtraBees:alveary@4", "Alveary Stimulator"),
+        option3("high-voltage", "1x High Voltage", "ExtraBees:alveary@4", "Alveary Stimulator"),
+        option3(
+          "four-high-voltage",
+          "4x High Voltage",
+          "ExtraBees:alveary@4",
+          "Alveary Stimulators"
+        )
+      ]
+    }),
+    selectControl({
+      id: BEE_ALVEARY_SUPPORT_CONTROL_ID,
+      label: "Utility Blocks",
+      defaultKey: "plain",
+      tiers: [
+        option3("plain", "Plain", "Forestry:alveary", "Plain Alveary"),
+        option3("climate", "Climate", "Forestry:alveary@5", "Hygroregulator"),
+        option3("lighting-rain", "Light/Rain", "ExtraBees:alveary@2", "Rain Shield / Lighting"),
+        option3("sieve", "Sieve", "Forestry:alveary@7", "Alveary Sieve")
+      ]
+    }),
+    beeEnvironmentControl()
+  ];
+}
+function industrialApiaryControls() {
+  return [
+    beeSpeedGeneControl(),
+    selectControl({
+      id: BEE_INDUSTRIAL_SPEED_CONTROL_ID,
+      label: "Acceleration",
+      defaultKey: "none",
+      tiers: [
+        option3("none", "0", "bee_industrial_speed_none", "No Acceleration Upgrade"),
+        ...Array.from({ length: 8 }, (_unused, index) => {
+          const speed = index + 1;
+          const multiplier = 2 ** speed;
+          return option3(
+            `speed-${speed}`,
+            `x${multiplier}`,
+            `gregtech:gt.metaitem.03@${32199 + speed}`,
+            `Acceleration Upgrade x${multiplier}`,
+            {
+              durationMultiplier: 1 / multiplier,
+              eutMultiplier: industrialApiaryAccelerationEutMultiplier(speed)
+            }
+          );
+        }),
+        option3(
+          "speed-8-upgraded",
+          "Upgraded x256",
+          "gregtech:gt.metaitem.03@32208",
+          "Upgraded Acceleration Upgrade x256",
+          {
+            durationMultiplier: 1 / 256,
+            eutMultiplier: industrialApiaryAccelerationEutMultiplier(8)
+          }
+        )
+      ]
+    }),
+    selectControl({
+      id: BEE_INDUSTRIAL_PRODUCTION_CONTROL_ID,
+      label: "Production",
+      defaultKey: "0",
+      tiers: Array.from(
+        { length: 9 },
+        (_unused, count) => option3(
+          String(count),
+          String(count),
+          count === 0 ? "bee_industrial_production_none" : "gregtech:gt.metaitem.03@32209",
+          count === 0 ? "No Production Upgrades" : `${count} Production Upgrade${count > 1 ? "s" : ""}`,
+          count === 0 ? {} : { eutMultiplier: INDUSTRIAL_APIARY_PRODUCTION_EUT_MULTIPLIER ** count }
+        )
+      )
+    }),
+    beeEnvironmentControl()
+  ];
+}
+function megaApiaryControls() {
+  return [
+    beeSpeedGeneControl(),
+    selectControl({
+      id: BEE_MEGA_ROYAL_JELLY_CONTROL_ID,
+      label: "Royal Jelly",
+      defaultKey: "none",
+      tiers: [
+        option3("none", "None", "bee_mega_jelly_none", "No Royal Jelly"),
+        option3("partial", "Partial", "Forestry:royalJelly", "Royal Jelly", {
+          outputMultiplier: 2
+        }),
+        option3("full", "Full", "Forestry:royalJelly", "Royal Jelly", {
+          outputMultiplier: 3
+        })
+      ]
+    })
+  ];
+}
 var BEE_SPEED_GENES = [
   { key: "slowest", label: "Slowest", value: 0.3 },
   { key: "slower", label: "Slower", value: 0.6 },
@@ -2637,6 +3079,109 @@ var BEE_SPEED_GENES = [
 ];
 function getBeeSpeedGeneValueByKey(key) {
   return BEE_SPEED_GENES.find((gene) => gene.key === key)?.value ?? 1;
+}
+function beeSpeedGeneControl() {
+  return selectControl({
+    id: BEE_SPEED_GENE_CONTROL_ID,
+    label: "Speed Gene",
+    defaultKey: "normal",
+    tiers: BEE_SPEED_GENES.map(
+      (gene) => option3(
+        gene.key,
+        gene.label,
+        `bee_speed_${gene.key}`,
+        `${gene.label} Speed Gene (${gene.value})`,
+        { outputMultiplier: gene.value ** 0.37 }
+      )
+    )
+  });
+}
+function beeEnvironmentControl() {
+  return selectControl({
+    id: BEE_ENVIRONMENT_CONTROL_ID,
+    label: "Climate",
+    defaultKey: "preferred",
+    tiers: [
+      option3("wrong", "Wrong", "bee_environment_wrong", "Wrong Climate"),
+      option3("tolerated", "Tolerated", "bee_environment_tolerated", "Tolerated Climate"),
+      option3("preferred", "Preferred", "bee_environment_preferred", "Preferred Climate"),
+      option3("controlled", "Controlled", "bee_environment_controlled", "Controlled Climate")
+    ]
+  });
+}
+function beeFrameSlotControl(slotIndex) {
+  return selectControl({
+    id: `${BEE_FRAME_SLOT_CONTROL_PREFIX}${slotIndex}`,
+    label: `Frame ${slotIndex}`,
+    defaultKey: "none",
+    tiers: [
+      option3("none", "Empty", "bee_frame_empty", "Empty Frame Slot"),
+      option3("forestry:untreated", "Untreated", "Forestry:frameUntreated", "Untreated Frame"),
+      option3(
+        "forestry:impregnated",
+        "Impregnated",
+        "Forestry:frameImpregnated",
+        "Impregnated Frame"
+      ),
+      option3("forestry:proven", "Proven", "Forestry:frameProven", "Proven Frame"),
+      option3("extrabees:cocoa", "Chocolate", "ExtraBees:hiveFrame.cocoa", "Chocolate Frame"),
+      option3("extrabees:cage", "Restraint", "ExtraBees:hiveFrame.cage", "Restraint Frame"),
+      option3("extrabees:soul", "Soul", "ExtraBees:hiveFrame.soul", "Soul Frame"),
+      option3("extrabees:clay", "Healing", "ExtraBees:hiveFrame.clay", "Healing Frame"),
+      option3("magicbees:magic", "Magic", "MagicBees:frameMagic", "Magic Frame"),
+      option3("magicbees:resilient", "Resilient", "MagicBees:frameResilient", "Resilient Frame"),
+      option3("magicbees:gentle", "Gentle", "MagicBees:frameGentle", "Gentle Frame"),
+      option3("magicbees:metabolic", "Metabolic", "MagicBees:frameMetabolic", "Metabolic Frame"),
+      option3("magicbees:necrotic", "Necrotic", "MagicBees:frameNecrotic", "Necrotic Frame"),
+      option3("magicbees:temporal", "Temporal", "MagicBees:frameTemporal", "Temporal Frame"),
+      option3("magicbees:oblivion", "Oblivion", "MagicBees:frameOblivion", "Oblivion Frame")
+    ]
+  });
+}
+function beeMachineHandlers() {
+  return [
+    {
+      id: "magic-apiary",
+      label: "Magic Apiary",
+      machineType: "Magic Apiary",
+      minimumTier: "NONE",
+      eut: 0,
+      kind: "single",
+      machineConfigControls: magicApiaryProductionControls()
+    },
+    {
+      id: "alveary",
+      label: "Alveary",
+      machineType: "Alveary",
+      minimumTier: "NONE",
+      eut: 0,
+      kind: "multiblock",
+      machineConfigControls: alvearyProductionControls()
+    },
+    {
+      id: "industrial-apiary",
+      label: "Industrial Apiary",
+      machineType: "Industrial Apiary",
+      minimumTier: "MV",
+      eut: INDUSTRIAL_APIARY_BASE_EUT,
+      kind: "automation",
+      machineConfigControls: industrialApiaryControls()
+    },
+    {
+      id: "mega-apiary",
+      label: "Mega Apiary",
+      machineType: "Mega Apiary",
+      minimumTier: "LuV",
+      durationTicks: 100,
+      eut: 8110,
+      kind: "multiblock",
+      machineConfigControls: megaApiaryControls()
+    }
+  ];
+}
+function industrialApiaryAccelerationEutMultiplier(speed) {
+  const addedEut = INDUSTRIAL_APIARY_ACCELERATION_AMP_EUT[speed - 1] ?? 0;
+  return (INDUSTRIAL_APIARY_BASE_EUT + addedEut) / INDUSTRIAL_APIARY_BASE_EUT;
 }
 function getAlvearyFrameHousingProductionModifier(key) {
   switch (key) {
@@ -2676,6 +3221,186 @@ function getIndustrialApiaryProductionUpgradeModifier(key) {
   const clampedCount = Math.max(0, Math.min(8, count));
   return 4 * 1.2 ** clampedCount + 8 - BEE_INDUSTRIAL_APIARY_BASE_PRODUCTION_TERM;
 }
+function cropStatsOption(stats, profile) {
+  const label = `${stats.growth}/${stats.gain}/${stats.resistance}`;
+  const effect = ic2CropStatsEffect(stats, profile);
+  return {
+    key: `${stats.growth}-${stats.gain}-${stats.resistance}`,
+    label,
+    ...effect,
+    resource: configResource2(
+      `crop_stats_${stats.growth}_${stats.gain}_${stats.resistance}`,
+      label,
+      [
+        "Crop stat preset",
+        `Growth: ${stats.growth}`,
+        `Gain: ${stats.gain}`,
+        `Resistance: ${stats.resistance}`
+      ]
+    )
+  };
+}
+function ic2CropStatsEffect(stats, profile) {
+  const baselineCycles = ic2AverageGrowthCycles(profile.baselineStats, profile);
+  const cycles = ic2AverageGrowthCycles(stats, profile);
+  const durationMultiplier = cycles > 0 && baselineCycles > 0 ? cycles / baselineCycles : 1;
+  return {
+    durationMultiplier: roundMultiplier(durationMultiplier),
+    outputMultiplier: roundMultiplier(ic2ExpectedHarvestOutput(stats.gain, profile.tier))
+  };
+}
+function ic2ExpectedHarvestOutput(gain, tier) {
+  const cacheKey = `${tier}:${gain}`;
+  const cached = ic2DropMultiplierCache.get(cacheKey);
+  if (cached !== void 0) {
+    return cached;
+  }
+  const baseDropGainChance = 0.95 ** tier;
+  const dropRounds = ic2AverageDropRounds(baseDropGainChance * 1.03 ** gain);
+  const stackIncrease = (gain + 1) / 100;
+  const multiplier = dropRounds * (1 + stackIncrease);
+  ic2DropMultiplierCache.set(cacheKey, multiplier);
+  return multiplier;
+}
+function ic2AverageDropRounds(chance) {
+  const min = -10;
+  const max = 10;
+  const steps = 1e4;
+  const stepSize = (max - min) / steps;
+  let sum = 0;
+  for (let step = 1; step <= steps - 1; step += 1) {
+    sum += weightedDropChance(min + step * stepSize, chance);
+  }
+  return stepSize * ((weightedDropChance(min, chance) + weightedDropChance(max, chance)) / 2 + sum);
+}
+function weightedDropChance(x, chance) {
+  return Math.max(0, Math.round(x * chance * 0.6827 + chance)) * standardNormalDistribution(x);
+}
+function standardNormalDistribution(x) {
+  return Math.exp(-0.5 * x * x) / SQRT_2_PI;
+}
+function ic2AverageGrowthCycles(stats, profile) {
+  const cacheKey = `${profile.tier}:${profile.environmentScore}:${stats.growth}:${stats.gain}:${stats.resistance}`;
+  const cached = ic2GrowthCycleCache.get(cacheKey);
+  if (cached !== void 0) {
+    return cached;
+  }
+  const growthSpeeds = Array.from(
+    { length: 7 },
+    (_unused, roll) => ic2AverageGrowthRate(stats, profile, roll)
+  );
+  if (growthSpeeds.some((speed) => speed < 0)) {
+    ic2GrowthCycleCache.set(cacheKey, -1);
+    return -1;
+  }
+  const nonZeroSpeeds = growthSpeeds.filter((speed) => speed > 0);
+  const zeroRolls = growthSpeeds.length - nonZeroSpeeds.length;
+  if (zeroRolls >= growthSpeeds.length) {
+    ic2GrowthCycleCache.set(cacheKey, -1);
+    return -1;
+  }
+  const stageGoal = profile.tier * 200;
+  const stageGoals = [0, stageGoal, stageGoal, stageGoal];
+  const startStageFrequency = /* @__PURE__ */ new Map([
+    [1, 1],
+    [2, 1],
+    [3, 1]
+  ]);
+  const frequencySum = [...startStageFrequency.values()].reduce((sum, value) => sum + value, 0);
+  const averageCyclesByStage = stageGoals.map((goal) => averageCyclesToGoal(nonZeroSpeeds, goal));
+  const normalizedStageFrequencies = stageGoals.map(
+    (_goal, stage) => (startStageFrequency.get(stage) ?? 0) * stageGoals.length / frequencySum
+  );
+  const frequencyMultipliers = new Array(averageCyclesByStage.length).fill(1);
+  convolveSignalInPlace(
+    frequencyMultipliers,
+    normalizedStageFrequencies,
+    new Array(averageCyclesByStage.length).fill(0),
+    0,
+    frequencyMultipliers.length,
+    0
+  );
+  const average = averageCyclesByStage.reduce(
+    (sum, value, index) => sum + value * (frequencyMultipliers[index] ?? 1),
+    0
+  ) / averageCyclesByStage.length;
+  const zeroRollAdjustedAverage = zeroRolls > 0 ? average / nonZeroSpeeds.length * growthSpeeds.length : average;
+  ic2GrowthCycleCache.set(cacheKey, zeroRollAdjustedAverage);
+  return zeroRollAdjustedAverage;
+}
+function ic2AverageGrowthRate(stats, profile, rngRoll) {
+  const base = 3 + rngRoll + stats.growth;
+  const need = Math.max(0, (profile.tier - 1) * 4 + stats.growth + stats.gain + stats.resistance);
+  const have = profile.environmentScore;
+  if (have >= need) {
+    return Math.trunc(base * (100 + (have - need)) / 100);
+  }
+  const penalty = (need - have) * 4;
+  if (penalty > 100) {
+    return stats.resistance >= 31 ? 0 : -1;
+  }
+  return Math.max(0, Math.trunc(base * (100 - penalty) / 100));
+}
+function averageCyclesToGoal(speeds, goal) {
+  if (goal <= 0) {
+    return 1;
+  }
+  const maxSpeed = speeds[speeds.length - 1] ?? 1;
+  const goalCap = maxSpeed * 1e3;
+  let cappedGoal = goal;
+  let multiplier = 1;
+  if (goal > goalCap) {
+    multiplier = goal / goalCap;
+    cappedGoal = goalCap;
+  }
+  const signal = new Array(cappedGoal).fill(0);
+  signal[0] = 1;
+  const kernel = tabulate(speeds, 1 / speeds.length);
+  const target = new Array(signal.length).fill(0);
+  const min = speeds[0] ?? 0;
+  const max = maxSpeed;
+  let averageRolls = 1;
+  let iteration = 0;
+  let probability;
+  do {
+    probability = convolveSignalInPlace(signal, kernel, target, min, max, iteration);
+    averageRolls += probability;
+    iteration += 1;
+  } while (probability >= 0.1 / cappedGoal);
+  return averageRolls * multiplier;
+}
+function tabulate(values, multiplier) {
+  const max = Math.max(...values);
+  const tabulated = new Array(max + 1).fill(0);
+  for (const value of values) {
+    tabulated[value] += multiplier;
+  }
+  return tabulated;
+}
+function convolveSignalInPlace(signal, kernel, target, minValue, maxValue, iteration) {
+  let sum = 0;
+  const maxK = Math.min(signal.length, (iteration + 1) * maxValue + 1);
+  const startAt = Math.min(signal.length, minValue * (iteration + 1));
+  let k = Math.max(0, startAt - kernel.length);
+  for (; k < startAt; k += 1) {
+    target[k] = 0;
+  }
+  for (; k < maxK; k += 1) {
+    target[k] = 0;
+    for (let i = Math.max(0, k - kernel.length + 1); i <= k; i += 1) {
+      const value = (signal[i] ?? 0) * (kernel[k - i] ?? 0);
+      sum += value;
+      target[k] = (target[k] ?? 0) + value;
+    }
+  }
+  for (let index = 0; index < signal.length; index += 1) {
+    signal[index] = target[index] ?? 0;
+  }
+  return sum;
+}
+function roundMultiplier(value) {
+  return Math.round(value * 1e3) / 1e3;
+}
 function selectControl({
   id,
   label,
@@ -2706,6 +3431,38 @@ function configResource2(id, displayName, tooltip = []) {
     displayName,
     tooltip
   };
+}
+function mergeMachineHandlers(existing, incoming) {
+  const handlersById = /* @__PURE__ */ new Map();
+  for (const handler of [...existing ?? [], ...incoming]) {
+    if (isManualHandler(handler)) {
+      continue;
+    }
+    handlersById.set(handler.id, handler);
+  }
+  return [...handlersById.values()];
+}
+function mergeMachineConfigControls(existing, incoming) {
+  const controlsById = /* @__PURE__ */ new Map();
+  for (const control of [...incoming, ...existing ?? []]) {
+    controlsById.set(control.id, control);
+  }
+  return [...controlsById.values()];
+}
+function isManualHandler(handler) {
+  const label = normalizeLabel(`${handler.id} ${handler.label} ${handler.machineType}`);
+  return /\bmanual\b/.test(label);
+}
+function isPassiveBaseMachine(machineType) {
+  const label = normalizeLabel(machineType);
+  return label === "ic2 crop" || label === "ic2 crops" || label === "cropnh" || label === "cropsnh" || label === "cropsnh crop" || label === "crop production" || label === "bee produce" || label === "bee production" || label === "bee products";
+}
+function withPassiveProductionNote(notes, note) {
+  if (!notes) {
+    return note;
+  }
+  return notes.includes(note) ? notes : `${notes}
+${note}`;
 }
 function passiveProductionLabel(recipe) {
   return normalizeLabel(
@@ -3053,7 +3810,7 @@ function getRecipeCoilTierControl(recipe, node) {
 function getRecipeMachineConfigTierControls(recipe, node) {
   const settings = getMachineBehaviour(recipe.machineType)?.normalizeConfig?.(node.machineConfigTiers ?? {}) ?? node.machineConfigTiers;
   const controls = dropHiddenControls(
-    mergeMachineConfigControls(
+    mergeMachineConfigControls2(
       recipe.machineConfigControls ?? [],
       getMachineTableControls(recipe.machineType, recipe)
     ),
@@ -3066,7 +3823,7 @@ function getRecipeMachineConfigTierControls(recipe, node) {
     )
   ).filter((control) => Boolean(control));
 }
-function mergeMachineConfigControls(fromDataset, fromTable) {
+function mergeMachineConfigControls2(fromDataset, fromTable) {
   if (fromTable.length === 0) {
     return fromDataset;
   }
@@ -4600,8 +5357,14 @@ export {
   TICKS_PER_SECOND,
   applyMachineHandlerToRecipe,
   canonicalizeResourceHandleId,
+  cropsNhFarmEut,
+  cropsNhHarvesterFromTiers,
+  cropsNhHarvesterMachineCount,
+  cropsNhManagerEuPerHarvest,
   describePowerStall,
+  enrichPassiveProductionRecipe,
   getChanceMultiplier,
+  getCropsNhStats,
   getMachineBehaviour,
   getMachineHiddenControlIds,
   getMachineOutputMultiplier,
@@ -4620,6 +5383,7 @@ export {
   getResourceKey,
   getSelectedMachineHandler,
   getStorageRoles,
+  getVatRequirements,
   getVoltageTierIndex,
   getVoltageTierMaxEuT,
   hasPowerReport,
