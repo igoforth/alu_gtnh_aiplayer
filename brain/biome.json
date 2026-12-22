@@ -44,6 +44,7 @@
       "!**/node_modules",
       "!data",
       "!packdata",
+      "!dist",
       "!vendor",
       "!manuals",
       "!test/fixtures",

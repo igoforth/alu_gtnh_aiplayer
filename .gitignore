@@ -29,3 +29,5 @@ __pycache__/
 /brain/panel/out/
 /brain/panel/next-env.d.ts
 /brain/panel/*.tsbuildinfo
+# the packed brain that `pnpm dist` writes
+/brain/dist/

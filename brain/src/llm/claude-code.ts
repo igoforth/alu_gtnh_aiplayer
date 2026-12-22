@@ -29,7 +29,7 @@
 import { mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { query as sdkQuery } from '@anthropic-ai/claude-agent-sdk'
+import { sdkQuery } from './agent-sdk.ts'
 import type { EffortLevel, Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
@@ -606,11 +606,11 @@ async function turnDone(session: Session): Promise<boolean> {
 }
 
 function createClaudeCodeClient(config: ProviderConfig, deps: AdapterDeps): LlmClient {
-  const query = deps.claudeQuery ?? sdkQuery
+  const loadQuery = async (): Promise<QueryFn> => deps.claudeQuery ?? sdkQuery()
   /** Sessions waiting for the brain to bring tool results. */
   const waiting: Session[] = []
 
-  const start = (req: GenerateRequest, key: string, maxTokens: number): Session => {
+  const start = (query: QueryFn, req: GenerateRequest, key: string, maxTokens: number): Session => {
     const abort = new AbortController()
     const desk = new ToolDesk()
     const stderr: string[] = []
@@ -713,7 +713,7 @@ function createClaudeCodeClient(config: ProviderConfig, deps: AdapterDeps): LlmC
           }
         }
         if (!session || !assembler) {
-          session = start(req, key, maxTokens)
+          session = start(await loadQuery(), req, key, maxTokens)
           if (timedOut || req.signal?.aborted) stop()
           assembler = await readReply(session)
         }
@@ -753,7 +753,7 @@ function createClaudeCodeClient(config: ProviderConfig, deps: AdapterDeps): LlmC
 
 /** The models this login can use, as Claude Code lists them. Starts a session that sends nothing. */
 async function listClaudeCodeModels(config: ProviderConfig, deps: AdapterDeps & { signal?: AbortSignal }): Promise<RemoteModel[]> {
-  const query = deps.claudeQuery ?? sdkQuery
+  const query = deps.claudeQuery ?? (await sdkQuery())
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), LIST_MODELS_TIMEOUT_MS)
   const onAbort = () => abort.abort()

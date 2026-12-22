@@ -57,6 +57,7 @@ cd brain && pnpm install                    # once and after dependency changes:
 cd brain && pnpm test                       # Vitest, all unit tests (the brain's and the panel's); a few are skipped when real packdata or Chrome is missing
 cd brain && pnpm typecheck                  # tsc --noEmit, the brain and the panel
 cd brain && pnpm build:panel                # next build → panel/out, the static export the brain serves
+cd brain && pnpm dist                       # after build:panel: dist/brain.zip + manifest.json, the brain packed to run with nothing but Node (no Agent SDK; addons.json pins it)
 cd brain && pnpm translations:check         # every key translated, none called at module load
 cd brain && pnpm lint                       # Biome lint; the formatter is off so the code keeps upstream's hand formatting, except in panel/ (pnpm check:fix formats it)
 cd brain && pnpm translations:collect       # regenerate locales/*.pot after changing any _() / N_() text
