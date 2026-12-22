@@ -442,6 +442,29 @@ function PersonaForm({ data, two }: { data: BotData; two: boolean }) {
   )
 }
 
+/** What a member of a squad mainly does there: its prompt shows it every turn. */
+function JobForm({ bot }: { bot: BotConfig }) {
+  const { _ } = useTranslation()
+  const [v, edit] = useDraft('bot-job', { job: bot.job ?? '' })
+  const [saving, save] = useSave('bot-job', _('Saved; takes effect from the next turn'), false)
+  return (
+    <form className="card" onSubmit={(ev) => void save(ev, () => ({ job: v.job }))}>
+      <h2>{_('Job in the squad')}</h2>
+      <textarea id="bf-job" maxLength={600} value={v.job} onChange={(ev) => edit({ job: ev.currentTarget.value })} aria-label={_('Job in the squad')} />
+      <p className="hint">
+        {_(
+          'What it mainly does in the squad, in a sentence or two: it reads this every turn, next to what the leader asks of it. Empty: no job of its own. What the leader sets when it starts this member replaces it.',
+        )}
+      </p>
+      <div className="row">
+        <button type="submit" className="primary" disabled={saving}>
+          {_('Save')}
+        </button>
+      </div>
+    </form>
+  )
+}
+
 export function PlayerTab({ shown }: { shown: boolean }) {
   const { _ } = useTranslation()
   const s = usePanel()
@@ -458,6 +481,7 @@ export function PlayerTab({ shown }: { shown: boolean }) {
       <PresenceForm bot={data.bot} />
       <IdentityForm bot={data.bot} />
       <LanguageCard bot={data.bot} />
+      {data.squadRole === 'member' ? <JobForm bot={data.bot} /> : null}
       <PersonaForm data={data} two={two} />
     </div>
   )

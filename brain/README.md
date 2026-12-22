@@ -72,6 +72,7 @@ pnpm dev:testserver
 | `AIPLAYER_CLAUDE_CODE_PATH` | 另外指定一个 Claude Code 可执行文件，代替 Agent SDK 自带的 | Agent SDK 自带的 |
 | `AIPLAYER_PACK_VERSION` | 服务器跑的 GTNH 版本，比如 `2.9.3`；游戏服务器的 mod 启动大脑时会设好。有了它，资料目录里没有数据集时就按这个版本下载钉好的那一份（见下面“数据集自己下载”） | 不设（什么都不下载） |
 | `AIPLAYER_SQUAD_DIR`、`AIPLAYER_SQUAD_ROLE` | 小队共用的文件夹和这个 bot 的角色（`leader` / `member`），见 [docs/SQUAD.md](../docs/SQUAD.md) | 空（不在小队里） |
+| `AIPLAYER_IDENTITY`、`AIPLAYER_SEED_FROM` | mod 启动小队队员时设的：队员所存身份的 id，以及队长的数据目录（新队员的配置按它生成一次：模型和密钥、主人、语言、各项上限），见 [docs/SQUAD.md](../docs/SQUAD.md) | 不设 |
 | `AIPLAYER_VIEW_CHROME` | 第一人称重建使用的Chrome/Chromium可执行文件；仅该模式需要 | 探测常见安装位置 |
 | `AIPLAYER_VIEW_TIMEOUT_MS` | 一次第一人称观察的总时限，正整数毫秒 | `45000` |
 | `AIPLAYER_LANGUAGE` | 设置里没写语言时用哪种：`eng` 或 `zho`。bot 自己的语言是 `bot.language`（设置 → 玩家 → 语言），面板的语言每个人在同一张卡片里自己选 | `eng` |

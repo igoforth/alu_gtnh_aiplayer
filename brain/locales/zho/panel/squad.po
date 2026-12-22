@@ -4,20 +4,50 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "A bot of its own in the game, with its own memory and to-do list. It starts with the models, owners, language and limits of the leader, which you can change on its own pages afterwards."
+msgstr "游戏里一个独立的 bot，有自己的记忆和工作清单。它一开始沿用队长的模型、主人、语言和各项上限，之后可以在它自己的页面里改。"
+
 msgid "An order for {{name}}"
 msgstr "给 {{name}} 的指令"
+
+msgid "As many members are running as the game server allows at once"
+msgstr "运行中的队员已经到了游戏服务器允许的上限"
 
 msgid "Could not stop {{names}}; the others stopped"
 msgstr "没能停下 {{names}}，其余的停下了"
 
+msgid "Create and start"
+msgstr "新建并启动"
+
 msgid "Everyone stopped"
 msgstr "全都停下了"
+
+msgid "Its body leaves the game and its brain ends. Its memory and settings are kept."
+msgstr "它的身体退出游戏，大脑随之结束。记忆和设置都留着。"
 
 msgid "Its brain is not running"
 msgstr "大脑没在运行"
 
+msgid "Its player name in the game: 1–16 characters, no spaces."
+msgstr "它在游戏里的玩家名：1–16 个字符，不能有空格。"
+
+msgid "Job"
+msgstr "分工"
+
+msgid "Job in the squad"
+msgstr "在小队里的分工"
+
+msgid "Keeps failing to start"
+msgstr "一直启动失败"
+
 msgid "Leader"
 msgstr "队长"
+
+msgid "Managed by the game server"
+msgstr "由游戏服务器管理"
+
+msgid "New member"
+msgstr "新队员"
 
 msgid "No squad to show"
 msgstr "没有小队可看"
@@ -25,20 +55,50 @@ msgstr "没有小队可看"
 msgid "Not in the game"
 msgstr "不在游戏里"
 
+msgid "Not started"
+msgstr "没有启动"
+
 msgid "On a task"
 msgstr "在做一个任务"
 
 msgid "Only the panel of a bot that leads a squad shows it."
 msgstr "只有队长的面板显示小队。"
 
+msgid "Restarting"
+msgstr "正在重启"
+
 msgid "Running a routine"
 msgstr "在跑例程"
+
+msgid "Send out"
+msgstr "让它离开"
+
+msgid "Send {{name}} out? The task it is doing will be interrupted, and its brain ends."
+msgstr "让 {{name}} 离开吗？它正在做的任务会被打断，大脑也会结束。"
 
 msgid "Sent to {{name}}"
 msgstr "发给 {{name}} 了"
 
+msgid "Sent {{name}} out"
+msgstr "已让 {{name}} 离开"
+
+msgid "Set up by"
+msgstr "由谁设置"
+
+msgid "Speaking style"
+msgstr "说话风格"
+
 msgid "Squad"
 msgstr "小队"
+
+msgid "Start"
+msgstr "启动"
+
+msgid "Starting"
+msgstr "正在启动"
+
+msgid "Starting {{name}}"
+msgstr "正在启动 {{name}}"
 
 msgid "Stop everyone"
 msgstr "全队停下"
@@ -49,11 +109,38 @@ msgstr "小队里每个 bot 正在做的全部停下"
 msgid "Stop {{name}}"
 msgstr "停下 {{name}}"
 
+msgid "Stopping"
+msgstr "正在停止"
+
 msgid "Tell {{name}} what you want done; it hands out the work"
 msgstr "告诉 {{name}} 要做什么，由它分派"
+
+msgid "The game server started this brain and gave it the address and the token, anew at each start. There is nothing to set here: the port is bridgePort in the game server’s config/aiplayer/aiplayer.json."
+msgstr "这个大脑是游戏服务器启动的，地址和令牌也是它给的，每次启动都重新给。这里没有要设置的东西：端口是游戏服务器 config/aiplayer/aiplayer.json 里的 bridgePort。"
+
+msgid "The game server starts its brain, and it comes into the game"
+msgstr "游戏服务器启动它的大脑，它随后进入游戏"
+
+msgid "The name of a Minecraft account whose skin it wears. Empty: the default skin."
+msgstr "它穿哪个 Minecraft 账号的皮肤，填账号名。留空：默认皮肤。"
 
 msgid "The squad"
 msgstr "小队成员"
 
+msgid "What it mainly does in the squad, in a sentence or two. It reads this every turn."
+msgstr "它在小队里主要做什么，一两句话。它每一轮都会读到。"
+
+msgid "What it mainly does in the squad, in a sentence or two: it reads this every turn, next to what the leader asks of it. Empty: no job of its own. What the leader sets when it starts this member replaces it."
+msgstr "它在小队里主要做什么，一两句话：它每一轮都会读到，和队长交代的事放在一起。留空：没有自己的分工。队长启动这个队员时设的分工会替换这里写的。"
+
+msgid "Who it is and how it talks. Empty: the default style."
+msgstr "它是谁、怎么说话。留空：默认风格。"
+
+msgid "{{name}} is created and starting"
+msgstr "已新建 {{name}}，正在启动"
+
 msgid "{{name}} stopped"
 msgstr "{{name}} 停下了"
+
+msgid "{{running}} of at most {{max}} members running"
+msgstr "最多 {{max}} 个队员，{{running}} 个在运行"

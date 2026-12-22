@@ -6,6 +6,7 @@
 // never sees a member's address, key or session.
 
 import http from 'node:http'
+import type { SquadIdentity, SquadListResult } from '../bridge/protocol.ts'
 import type { SquadMember, SquadStore } from '../store/squad.ts'
 import { SQUAD_GONE_MS } from '../store/squad.ts'
 
@@ -68,13 +69,21 @@ export function passOn(req: http.IncomingMessage, res: http.ServerResponse, door
   })
 }
 
-/** GET /api/squad: everyone in the squad and what each is doing, for the leader's panel. */
+/** A stored identity of a managed squad as the panel shows it: without its speaking style, which is long and not shown. */
+export type BoardIdentity = Omit<SquadIdentity, 'style'>
+
+/**
+ * GET /api/squad: everyone in the squad and what each is doing, for the leader's panel. managed: what the game server
+ * keeps and runs (squad.list), when it does; a member's `identity` is the id of its entry there.
+ */
 export interface SquadBoard {
-  members: (Pick<SquadMember, 'id' | 'name' | 'role' | 'doing' | 'seenAt'> & { running: boolean })[]
+  members: (Pick<SquadMember, 'id' | 'name' | 'role' | 'doing' | 'seenAt' | 'identity'> & { running: boolean })[]
+  managed?: { max: number; running: number; identities: BoardIdentity[] }
 }
 
-export function squadBoard(store: SquadStore, now: number): SquadBoard {
+export function squadBoard(store: SquadStore, now: number, list?: SquadListResult): SquadBoard {
   return {
     members: store.members().map((m) => ({ ...m, running: now - m.seenAt < SQUAD_GONE_MS })),
+    ...(list ? { managed: { max: list.max, running: list.running, identities: list.identities.map(({ style: _style, ...shown }) => shown) } } : {}),
   }
 }

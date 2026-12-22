@@ -22,8 +22,8 @@ import type { AgentEvent } from '../agent/events.ts'
 import { defaultPersona } from '../agent/prompt.ts'
 import type { BridgeApi } from '../bridge/api.ts'
 import type { BridgeStatus } from '../bridge/client.ts'
-import { BridgeError } from '../bridge/protocol.ts'
-import type { BotStatus } from '../bridge/protocol.ts'
+import { BridgeError, SQUAD_JOB_MAX_CHARS, SQUAD_STYLE_MAX_CHARS } from '../bridge/protocol.ts'
+import type { BotStatus, SquadCustomization, SquadListResult, SquadStartParams } from '../bridge/protocol.ts'
 import { DRAFTS_MAX, DRAFT_MAX_SIDE, DesignStoreError, IMAGES_MAX, IMAGE_MAX_BYTES, IMAGE_MAX_SIDE, SCHEMATIC_MAX_BYTES, blockCount, kindKey, materialsOf, storeDraft, toSchematic } from '../design/index.ts'
 import type { DesignWorkspace } from '../design/index.ts'
 import { listAdapters } from '../llm/index.ts'
@@ -36,7 +36,7 @@ import type { PlannerWorkspace, PlannerReadSection } from '../planner/workspace.
 import { BlockLooks, GridError, gridFromBlocks, gridFromDraft, renderView, sceneOf } from '../render/index.ts'
 import type { BlockKind, Scene, VoxelGrid } from '../render/index.ts'
 import type { ActivityEntry, ActivityLog } from '../store/activity-log.ts'
-import { isAccountName, isValidPlayerName, maskSecret, modelDisplayName, resolveModel, sanitizeModel, sanitizeProvider, spawnParams } from '../store/config.ts'
+import { JOB_MAX_CHARS, isAccountName, isValidPlayerName, maskSecret, modelDisplayName, resolveModel, sanitizeModel, sanitizeProvider, spawnParams } from '../store/config.ts'
 import type { BotConfig, BotSkin, ConfigStore, ModelConfig, StoredProvider } from '../store/config.ts'
 import { FEEDBACK_CATEGORIES } from '../store/feedback.ts'
 import type { FeedbackCategory, FeedbackReport, FeedbackStatus, FeedbackStore } from '../store/feedback.ts'
@@ -118,6 +118,8 @@ export interface PanelDeps {
   icons?: ItemIcons | false
   /** The squad this bot is in: the leader's panel shows all of it, a member's lets the leader's in (gateway.ts). */
   squad?: SquadStore
+  /** The game server's mod started this brain: how it reaches the game is not set here. */
+  managed?: boolean
   bridge: BridgeApi
   bridgeStatus(): BridgeStatus
   /** Brings it up if it is offline automatically (agent/presence.ts); does nothing otherwise. */
@@ -186,6 +188,9 @@ type ProfileOutcome = {
 } & ({ state: 'applied'; online: boolean; rejoinError?: string } | { state: 'not_in_game' | 'old_body' | 'disconnected' })
 
 const MAX_BODY_BYTES = 1024 * 1024
+/** How long an answer to squad.list is shown before the game is asked again; longer when the body keeps no squad. */
+const SQUAD_LIST_MS = 2000
+const SQUAD_UNMANAGED_MS = 60_000
 /** Upper limit for a blueprint file, set by the protocol (blueprint.put takes at most 2 MiB). */
 export const BLUEPRINT_MAX_BYTES = 2 * 1024 * 1024
 /**
@@ -369,6 +374,8 @@ export class PanelServer {
   private readonly skinPictures: SkinPictures
   /** What the leader's panel shows to be let in here; only a member of a squad has one. */
   private squadKey: string | undefined
+  /** The last answer to squad.list, and until when it is shown. */
+  private squadListed: { list: SquadListResult | undefined; until: number } | undefined
 
   constructor(deps: PanelDeps) {
     this.deps = deps
@@ -555,6 +562,108 @@ export class PanelServer {
     }
   }
 
+  // ── A managed squad: the members the game server keeps and runs (squad.list, squad.start, squad.stop) ──
+
+  /**
+   * What the game server keeps, asked at most every few seconds however many browsers look; undefined when this
+   * brain is not connected, or the body does not manage squads (it is from before that, or this brain is not the
+   * one it started as the leader).
+   */
+  private async squadList(): Promise<SquadListResult | undefined> {
+    const now = this.now()
+    if (this.squadListed && now < this.squadListed.until) return this.squadListed.list
+    let list: SquadListResult | undefined
+    let keepMs = SQUAD_LIST_MS
+    try {
+      list = await this.deps.bridge.squadList()
+    } catch (e) {
+      // An older body stays older until it is replaced, which reconnects: asked again only now and then
+      if (e instanceof BridgeError && (e.code === 'unknown_method' || e.code === 'denied')) keepMs = SQUAD_UNMANAGED_MS
+    }
+    this.squadListed = { list, until: now + keepMs }
+    return list
+  }
+
+  private leaderOnly(): void {
+    if (this.deps.squad?.role !== 'leader') throw new HttpError(404, 'not_found', N_('No such endpoint'))
+  }
+
+  /** What the game server said instead of doing it, as an answer for the panel. */
+  private squadRefused(e: unknown): never {
+    if (e instanceof BridgeError) {
+      if (e.code === 'unknown_method') throw new HttpError(501, 'old_body', N_("The mod on the game server is from before it ran squads itself: it cannot start or stop a member's brain"))
+      if (e.code === 'busy') throw new HttpError(503, 'preparing', N_("The game server is still preparing what a member's brain runs on; try again in a few minutes ({{message}})"), { message: e.message })
+      if (e.code === 'denied') throw new HttpError(409, 'refused', N_('The game server refused it: {{message}}'), { message: e.message })
+      if (e.code === 'not_found') throw new HttpError(404, 'no_such_bot', N_('There is no such bot in the squad'))
+      if (e.code === 'bad_request') throw new HttpError(400, 'bad_request', N_('The game server did not accept it: {{message}}'), { message: e.message })
+      if (e.code === 'disconnected') throw new HttpError(503, 'disconnected', N_('The game is not connected'))
+    }
+    throw e
+  }
+
+  /** job, style and skin of a request, within the body's limits. */
+  private squadCustomization(body: Record<string, unknown>): SquadCustomization {
+    const out: SquadCustomization = {}
+    if (body.job !== undefined) {
+      if (typeof body.job !== 'string' || body.job.length > SQUAD_JOB_MAX_CHARS) throw new HttpError(400, 'bad_request', N_('A job is text of at most {{max}} characters'), { max: SQUAD_JOB_MAX_CHARS })
+      out.job = body.job.trim()
+    }
+    if (body.style !== undefined) {
+      if (typeof body.style !== 'string' || body.style.length > SQUAD_STYLE_MAX_CHARS) throw new HttpError(400, 'bad_request', N_('A speaking style is text of at most {{max}} characters'), { max: SQUAD_STYLE_MAX_CHARS })
+      out.style = body.style.trim()
+    }
+    if (body.skin !== undefined) {
+      if (typeof body.skin !== 'string' || (body.skin.trim() !== '' && !isAccountName(body.skin.trim()))) {
+        throw new HttpError(400, 'bad_request', N_('A skin is given by the name of a Minecraft account: 1–16 letters, digits or _'))
+      }
+      out.skin = body.skin.trim()
+    }
+    return out
+  }
+
+  /** Starts a member's brain: { id, job?, style?, skin? } for a stored one, { create: { name, job?, style?, skin? } } for a new one. */
+  private async squadStart(body: Record<string, unknown>): Promise<unknown> {
+    this.leaderOnly()
+    let params: SquadStartParams
+    if (isRecord(body.create)) {
+      const name = typeof body.create.name === 'string' ? body.create.name.trim() : ''
+      if (!isValidPlayerName(name)) throw new HttpError(400, 'bad_request', N_('A name is 1–16 characters with no spaces, slashes or § (it can be Chinese on an offline-mode server)'))
+      const custom = this.squadCustomization(body.create)
+      // An empty field of the form is one not filled in
+      params = { create: { name, ...Object.fromEntries(Object.entries(custom).filter(([, value]) => value !== '')) } }
+    } else {
+      if (typeof body.id !== 'string' || body.id === '') throw new HttpError(400, 'bad_request', N_('Say which bot: id, or create with a name'))
+      const set = this.squadCustomization(body)
+      params = { id: body.id, ...(Object.keys(set).length > 0 ? { set } : {}) }
+    }
+    try {
+      const started = await this.deps.bridge.squadStart(params)
+      this.squadListed = undefined
+      this.deps.log.add({
+        kind: 'info',
+        text: 'create' in params ? _('{{name}} was created as a new member of the squad and started from the panel.', { name: started.name }) : _("{{name}}'s brain was started from the panel.", { name: started.name }),
+      })
+      return started
+    } catch (e) {
+      this.squadRefused(e)
+    }
+  }
+
+  /** Sends a member out: its body leaves the game and its brain ends. */
+  private async squadStop(body: Record<string, unknown>): Promise<unknown> {
+    this.leaderOnly()
+    if (typeof body.id !== 'string' || body.id === '') throw new HttpError(400, 'bad_request', N_('Say which bot: id'))
+    try {
+      const name = this.squadListed?.list?.identities.find((m) => m.id === body.id)?.name ?? body.id
+      const stopped = await this.deps.bridge.squadStop(body.id)
+      this.squadListed = undefined
+      this.deps.log.add({ kind: 'info', text: _('{{name}} was sent out from the panel: its body leaves the game and its brain ends.', { name }) })
+      return stopped
+    } catch (e) {
+      this.squadRefused(e)
+    }
+  }
+
   /** The request comes from the panel of this bot's leader, which has checked the login and the Origin itself. */
   private fromLeader(req: http.IncomingMessage): boolean {
     const key = req.headers[SQUAD_KEY_HEADER]
@@ -726,7 +835,11 @@ export class PanelServer {
         return this.overview()
       // Everyone in the squad this bot leads; null for a bot in no squad, and for a member (its leader's panel has them)
       case 'GET /squad':
-        return { squad: this.deps.squad?.role === 'leader' ? squadBoard(this.deps.squad, this.now()) : null }
+        return { squad: this.deps.squad?.role === 'leader' ? squadBoard(this.deps.squad, this.now(), await this.squadList()) : null }
+      case 'POST /squad/start':
+        return this.squadStart(body)
+      case 'POST /squad/stop':
+        return this.squadStop(body)
       case 'GET /live':
         return this.live.live(t)
       case 'GET /minimap':
@@ -1294,7 +1407,7 @@ export class PanelServer {
 
   private botInfo(): unknown {
     const bot = this.deps.config.get().bot
-    return { bot, defaultPersona: defaultPersona() }
+    return { bot, defaultPersona: defaultPersona(), squadRole: this.deps.squad?.role ?? null }
   }
 
   private async updateBot(body: Record<string, unknown>): Promise<unknown> {
@@ -1307,6 +1420,9 @@ export class PanelServer {
     }
     if (body.systemPrompt !== undefined && typeof body.systemPrompt !== 'string') {
       throw new HttpError(400, 'bad_request', N_('The persona prompt must be text'))
+    }
+    if (body.job !== undefined && (typeof body.job !== 'string' || body.job.trim().length > JOB_MAX_CHARS)) {
+      throw new HttpError(400, 'bad_request', N_('A job is text of at most {{max}} characters'), { max: JOB_MAX_CHARS })
     }
     if (body.language !== undefined && !isLanguage(body.language)) {
       throw new HttpError(400, 'bad_request', N_('language must be one of: {{languages}}'), { languages: LANGUAGES })
@@ -1335,6 +1451,7 @@ export class PanelServer {
         const submitted = body.systemPrompt.trim()
         c.bot.systemPrompt = LANGUAGES.some((lang) => submitted === defaultPersona(lang).trim()) ? '' : body.systemPrompt
       }
+      if (typeof body.job === 'string') c.bot.job = body.job
       if (isRecord(body.wake)) Object.assign(c.bot.wake, body.wake)
       if (isRecord(body.limits)) Object.assign(c.bot.limits, body.limits)
       if (isRecord(body.presence)) Object.assign(c.bot.presence, body.presence)
@@ -1342,7 +1459,7 @@ export class PanelServer {
       if (isLanguage(body.language)) c.bot.language = body.language
     })
     if (game) this.overviewCache = undefined
-    return { bot: next.bot, defaultPersona: defaultPersona(), ...(game ? { game } : {}) }
+    return { bot: next.bot, defaultPersona: defaultPersona(), squadRole: this.deps.squad?.role ?? null, ...(game ? { game } : {}) }
   }
 
   /**
@@ -1922,6 +2039,8 @@ export class PanelServer {
         configured: effective.token.length > 0 || effective.tokenFile.length > 0,
       },
       overridden: this.deps.config.overridden(),
+      // The game server started this brain and handed it the connection: there is nothing to set
+      managed: this.deps.managed === true,
       status: this.deps.bridgeStatus(),
     }
   }
@@ -1932,6 +2051,7 @@ export class PanelServer {
    * a port on this machine.
    */
   private updateBridge(body: Record<string, unknown>): unknown {
+    if (this.deps.managed === true) throw new HttpError(409, 'managed', N_('The game server started this brain and gave it the connection to the game: there is nothing to set here'))
     const port = typeof body.port === 'string' && body.port.trim() !== '' ? Number(body.port) : body.port
     if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) {
       throw new HttpError(400, 'bad_request', N_('The port must be a whole number from 1 to 65535'))

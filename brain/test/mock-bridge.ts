@@ -16,6 +16,7 @@ import crypto from 'node:crypto'
 import net from 'node:net'
 import readline from 'node:readline'
 import zlib from 'node:zlib'
+import { MockSquad } from './mock-squad.ts'
 import { MOCK_BRIDGE_DEFAULT_PORT, checkMockPort } from './ports.ts'
 
 type Json = Record<string, unknown>
@@ -402,10 +403,12 @@ export class MockBridge {
   readonly hellos: Json[] = []
   /** What the bots said in public chat. */
   readonly chatLog: { bot: string; message: string }[] = []
-  /** Whether the body starts brains itself (managed mode); without it brain.ready answers unknown_method. */
+  /** Whether the body starts brains itself (managed mode); without it brain.ready and squad.* answer unknown_method. */
   managesBrains = true
   /** What a body with managed mode adds to its hello response (role, managed, identity); none by default. */
   helloExtra: Json = {}
+  /** The managed squad's stored identities (squad.list, squad.start, squad.stop); only the leader's role may ask. */
+  readonly squad = new MockSquad({ fail: (code, message) => new RpcError(code, message), emit: (event, data) => void this.emit(event, data) })
   /** Whether the server has the Share Where I am mod; without it waypoint.share answers not_found. */
   waypointSharing = true
   /** The commands the bots ran. */
@@ -1659,6 +1662,12 @@ export class MockBridge {
       case 'task.list': {
         const bot = this.bot(p.bot)
         return { active: bot.task, queue: bot.queue, recent: bot.recent.slice(0, 10) }
+      }
+      case 'squad.list':
+      case 'squad.start':
+      case 'squad.stop': {
+        if (!this.managesBrains) throw new RpcError('unknown_method', `unknown method: ${method}`)
+        return this.squad.handle(method, p, typeof this.helloExtra.role === 'string' ? this.helloExtra.role : undefined)
       }
       case 'brain.ready': {
         if (!this.managesBrains) throw new RpcError('unknown_method', `unknown method: ${method}`)

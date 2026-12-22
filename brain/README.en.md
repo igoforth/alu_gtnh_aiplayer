@@ -72,6 +72,7 @@ The data directory is the separate `brain/data/testserver/`, so memory, conversa
 | `AIPLAYER_CLAUDE_CODE_PATH` | A Claude Code executable to run in place of the one that comes with the Agent SDK | the Agent SDK's own |
 | `AIPLAYER_PACK_VERSION` | The GTNH version the server runs, such as `2.9.3`; the game server's mod sets it for the brains it starts. With it, a packdata directory that has no dataset gets the one pinned for that version by download (see "The dataset, downloaded by itself" below) | unset (nothing is downloaded) |
 | `AIPLAYER_SQUAD_DIR`, `AIPLAYER_SQUAD_ROLE` | The folder a squad shares and this bot's role in it (`leader` / `member`); see [docs/SQUAD.en.md](../docs/SQUAD.en.md) | empty (in no squad) |
+| `AIPLAYER_IDENTITY`, `AIPLAYER_SEED_FROM` | Set by the mod for a squad member it starts: the id of the member's stored identity, and the leader's data directory, from which a new member's config is made once (models and keys, owners, language, limits); see [docs/SQUAD.en.md](../docs/SQUAD.en.md) | unset |
 | `AIPLAYER_VIEW_CHROME` | Chrome/Chromium executable used for first-person reconstruction; only that mode needs it | Probes common install locations |
 | `AIPLAYER_VIEW_TIMEOUT_MS` | Total time limit for one first-person observation, positive integer milliseconds | `45000` |
 | `AIPLAYER_LANGUAGE` | Language used when a setting has none: `eng` or `zho`. The bot's own language is `bot.language` (Settings → Player → Language), and each panel viewer picks the panel's language in the same card | `eng` |

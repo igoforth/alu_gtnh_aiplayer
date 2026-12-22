@@ -110,12 +110,10 @@ export interface ProgramToolResult {
 /** Which line: the one that talks (talk) or the one that works (work). See docs/TALK_WORK.md. */
 export type LineName = 'talk' | 'work'
 
-/**
- * The bot's place in its squad (agent/squad.ts). The strings are what the model reads as the result; a change that is
- * refused throws SquadRefused (store/squad.ts).
- */
+/** The bot's place in its squad (agent/squad.ts). */
 export interface SquadAccess {
-  summon(name: string, come: boolean): string
+  /** A line for the activity log. */
+  log(text: string): void
   /** Another bot of the squad by that name, spelled as it is; undefined: there is none. */
   mate(name: string): string | undefined
 }

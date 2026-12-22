@@ -121,6 +121,8 @@ export interface BotConfig {
   owners: string[]
   wake: { mode: 'mention' | 'all' | string; conversationWindowSec: number }
   systemPrompt: string
+  /** What it mainly does in its squad; absent on older brains. */
+  job?: string
   limits: Limits
   presence?: { idleOffline: boolean; idleMinutes: number }
   environment?: { name: string; rules: string }
@@ -144,6 +146,8 @@ export interface ProfileOutcome {
 export interface BotData {
   bot: BotConfig
   defaultPersona: string
+  /** Its place in a squad; null (or absent on older brains) for a bot in none. */
+  squadRole?: 'leader' | 'member' | null
   /** Only in a save's answer that changed the name or the skin. */
   game?: ProfileOutcome
 }
@@ -162,6 +166,8 @@ export interface GameSettings {
   bridge: { port: number; tokenFile: string }
   effective: { host: string; port: number; tokenFile: string }
   overridden: { bridgePort?: boolean; bridgeTokenFile?: boolean; bridgeToken?: boolean }
+  /** The game server started this brain and gave it the connection: nothing of it is set here. Absent on older brains. */
+  managed?: boolean
   status: BridgeStatus
 }
 

@@ -1,7 +1,8 @@
 'use client'
 
 // Settings → Game connection: the current connection to the body, and how to reach it (the bridge's port and token
-// file). The host is fixed to what config.json or the environment says.
+// file). The host is fixed to what config.json or the environment says. A brain the game server started itself got
+// all of it from there: it is shown, with nothing to set.
 
 import { type SubmitEvent, useEffect } from 'react'
 import { Kv } from '@/components/ui'
@@ -171,6 +172,32 @@ function BridgeForm({ data }: { data: GameSettings }) {
   )
 }
 
+/** A brain the game server started: the port and the token came from it, and change with it. */
+function ManagedCard({ data }: { data: GameSettings }) {
+  const { _ } = useTranslation()
+  return (
+    <div className="card">
+      <h2>{_('How to reach the game (bridge)')}</h2>
+      <Kv
+        pairs={[
+          [_('Set up by'), _('Managed by the game server')],
+          [
+            _('Address'),
+            <span key="v" className="mono">
+              {data.effective.host}:{data.effective.port}
+            </span>,
+          ],
+        ]}
+      />
+      <p className="hint">
+        {_(
+          'The game server started this brain and gave it the address and the token, anew at each start. There is nothing to set here: the port is bridgePort in the game server’s config/aiplayer/aiplayer.json.',
+        )}
+      </p>
+    </div>
+  )
+}
+
 export function GameTab({ shown }: { shown: boolean }) {
   const { _ } = useTranslation()
   const data = gameStore.use()
@@ -181,7 +208,7 @@ export function GameTab({ shown }: { shown: boolean }) {
   return (
     <div className="stack">
       <StatusCard data={data} />
-      <BridgeForm data={data} />
+      {data.managed ? <ManagedCard data={data} /> : <BridgeForm data={data} />}
     </div>
   )
 }

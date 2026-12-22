@@ -15,7 +15,7 @@ import path from 'node:path'
 import type { AgentSettings, AgentTiming, PersistedAgentState } from '../src/agent/agent.ts'
 import type { AgentEvent, SaidEvent } from '../src/agent/events.ts'
 import { Lines } from '../src/agent/lines.ts'
-import type { LinesDeps, LinkState } from '../src/agent/lines.ts'
+import type { LinkState } from '../src/agent/lines.ts'
 import type { RoutineLimits } from '../src/agent/routine.ts'
 import { RunLogStore } from '../src/agent/run-log.ts'
 import type { DesignWorkspace } from '../src/design/index.ts'
@@ -298,7 +298,6 @@ export interface MakeAgentOptions {
   now?: () => number
   /** The squad the bot is in (store/squad.ts). */
   squad?: SquadStore
-  squadBody?: LinesDeps['squadBody']
 }
 
 export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
@@ -383,7 +382,7 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     ...(opts.packdata ? { packdata: opts.packdata } : {}),
     ...(opts.migrated ? { migrated: true } : {}),
     ...(opts.now ? { now: opts.now } : {}),
-    ...(opts.squad ? { squad: opts.squad, squadPollMs: 10, ...(opts.squadBody ? { squadBody: opts.squadBody } : {}) } : {}),
+    ...(opts.squad ? { squad: opts.squad, squadPollMs: 10 } : {}),
   })
   agent.start()
   const harness: AgentHarness = {

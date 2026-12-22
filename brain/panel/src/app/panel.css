@@ -3977,6 +3977,12 @@ a.pick:hover {
   gap: 8px;
   font-size: 15px;
 }
+.squad-job {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 
 @media (max-width: 940px) {
   .app.with-squad {

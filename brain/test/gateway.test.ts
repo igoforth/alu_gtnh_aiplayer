@@ -7,6 +7,8 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
+import { BridgeError } from '../src/bridge/protocol.ts'
+import type { BridgeErrorCode } from '../src/bridge/protocol.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { doorUrl } from '../src/panel/gateway.ts'
 import { PanelServer } from '../src/panel/server.ts'
@@ -21,16 +23,18 @@ import { SQUAD_GONE_MS, SquadStore } from '../src/store/squad.ts'
 import { UsageStore } from '../src/store/usage.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
+import { MockSquad } from './mock-squad.ts'
 
 type T = { onTestFinished(fn: () => void | Promise<void>): void }
 
-async function brain(t: T, shared: string, name: string, role: 'leader' | 'member') {
+async function brain(t: T, shared: string, name: string, role: 'leader' | 'member', more: { identity?: string; managed?: boolean } = {}) {
   const tmp = tmpDir()
   const config = new ConfigStore(tmp.dir, overridesFromEnv({}))
   config.update((c) => {
     c.bot.name = name
   })
-  const squad = new SquadStore(shared, { id: `id-${name}`, name, role })
+  const squad = new SquadStore(shared, { id: `id-${name}`, name, role, ...(more.identity ? { identity: more.identity } : {}) })
+  const game = new FakeGame()
   squad.join(Date.now())
   const log = new ActivityLog()
   const said: string[] = []
@@ -46,7 +50,8 @@ async function brain(t: T, shared: string, name: string, role: 'leader' | 'membe
     feedback: new FeedbackStore(tmp.dir),
     icons: false,
     squad,
-    bridge: new BridgeApi(new FakeGame()),
+    ...(more.managed ? { managed: true } : {}),
+    bridge: new BridgeApi(game),
     bridgeStatus: () => ({ state: 'connected', address: '127.0.0.1:1' }),
     agent: {
       handleEvent: (ev) => void (ev.type === 'panel_command' && said.push(ev.text)),
@@ -74,13 +79,13 @@ async function brain(t: T, shared: string, name: string, role: 'leader' | 'membe
     await state.panel.close()
     Object.assign(state, await start())
   }
-  return { config, squad, log, said, clock, state, restart, origin: () => `http://127.0.0.1:${state.port}` }
+  return { config, squad, game, log, said, clock, state, restart, origin: () => `http://127.0.0.1:${state.port}` }
 }
 
-async function pair(t: T) {
+async function pair(t: T, more: { managed?: boolean } = {}) {
   const shared = tmpDir()
-  const alpha = await brain(t, shared.dir, 'Alpha', 'leader')
-  const beta = await brain(t, shared.dir, 'Beta', 'member')
+  const alpha = await brain(t, shared.dir, 'Alpha', 'leader', more)
+  const beta = await brain(t, shared.dir, 'Beta', 'member', more.managed ? { identity: 'beta', managed: true } : {})
   t.onTestFinished(() => shared.cleanup())
   const login = await fetch(`${alpha.origin()}/api/login`, {
     method: 'POST',
@@ -99,6 +104,13 @@ async function pair(t: T) {
     return { status: res.status, headers: res.headers, text, json: text.startsWith('{') ? JSON.parse(text) : undefined }
   }
   return { shared: shared.dir, alpha, beta, cookie, ask }
+}
+
+/** The game server keeps the squad's members and runs them: its three methods on a fake game. */
+function keptBy(game: FakeGame): MockSquad {
+  const kept = new MockSquad({ fail: (code, message) => new BridgeError(code as BridgeErrorCode, message), emit: () => {} })
+  Object.assign(game.handlers, kept.handlers())
+  return kept
 }
 
 const keyOf = (shared: string): string => {
@@ -190,6 +202,90 @@ describe("the leader's panel for the whole squad", () => {
     assert.deepEqual(Object.keys(squad), ['members'])
     assert.deepEqual(squad.members.map((m: { id: string; role: string; running: boolean }) => [m.id, m.role, m.running]), [['id-Alpha', 'leader', true], ['id-Beta', 'member', true]])
     assert.deepEqual((await ask('GET', '/bots/id-Beta/api/squad')).json, { squad: null })
+  })
+
+  it('GET /api/squad on a game server that runs the squad: every member it keeps, running or not, without the speaking styles', async (t) => {
+    const { alpha, ask } = await pair(t, { managed: true })
+    const kept = keptBy(alpha.game)
+    kept.add('Beta', { state: 'running', botOnline: true, job: 'Mines ores.', style: 'Gruff. '.repeat(200) })
+    kept.add('Gamma', { skin: 'Notch' })
+    const { squad } = (await ask('GET', '/api/squad')).json
+    assert.deepEqual(squad.members.map((m: { name: string; identity?: string }) => [m.name, m.identity]), [['Alpha', undefined], ['Beta', 'beta']])
+    assert.deepEqual([squad.managed.max, squad.managed.running], [6, 1])
+    assert.deepEqual(squad.managed.identities.map(({ createdAt: _at, ...m }: { createdAt: number }) => m), [
+      { id: 'beta', name: 'Beta', state: 'running', botOnline: true, job: 'Mines ores.' },
+      { id: 'gamma', name: 'Gamma', state: 'stopped', skin: 'Notch' },
+    ])
+    // Asked of the game once for several looks in a row
+    await ask('GET', '/api/squad')
+    assert.equal(alpha.game.callsOf('squad.list').length, 1)
+  })
+
+  it('POST /api/squad/start and /stop: the leader starts a member that exists, makes a new one and sends one out; what the game server refuses comes back with its reason', async (t) => {
+    const { alpha, beta, ask } = await pair(t, { managed: true })
+    const kept = keptBy(alpha.game)
+    kept.add('Beta')
+    const started = await ask('POST', '/api/squad/start', { id: 'beta', job: 'Smelts.' })
+    assert.deepEqual([started.status, started.json], [200, { id: 'beta', name: 'Beta', state: 'starting' }])
+    // The form's empty fields are fields not filled in
+    const made = await ask('POST', '/api/squad/start', { create: { name: ' Delta ', job: 'Mines ores.', style: '', skin: '' } })
+    assert.deepEqual([made.status, made.json], [200, { id: 'delta', name: 'Delta', state: 'starting' }])
+    assert.deepEqual(alpha.game.callsOf('squad.start'), [{ id: 'beta', set: { job: 'Smelts.' } }, { create: { name: 'Delta', job: 'Mines ores.' } }])
+    // The change shows at once, not when the last answer has aged
+    assert.deepEqual((await ask('GET', '/api/squad')).json.squad.managed.running, 2)
+    const stopped = await ask('POST', '/api/squad/stop', { id: 'delta' })
+    assert.deepEqual([stopped.status, stopped.json], [200, { id: 'delta', state: 'stopping' }])
+    assert.deepEqual(alpha.log.recent(0, 10).map((e) => e.text).slice(-3), ["Beta's brain was started from the panel.", 'Delta was created as a new member of the squad and started from the panel.', 'Delta was sent out from the panel: its body leaves the game and its brain ends.'])
+
+    const errorOf = async (route: string, body: unknown, headers: Record<string, string> = {}) => {
+      const res = await ask('POST', route, body, headers)
+      return [res.status, res.json?.error?.code]
+    }
+    assert.deepEqual(await errorOf('/api/squad/start', { id: 'nobody' }), [404, 'no_such_bot'])
+    assert.deepEqual(await errorOf('/api/squad/stop', { id: 'nobody' }), [404, 'no_such_bot'])
+    assert.deepEqual(await errorOf('/api/squad/start', { create: { name: 'two words' } }), [400, 'bad_request'])
+    assert.deepEqual(await errorOf('/api/squad/start', { create: { name: 'Eta', job: 'x'.repeat(601) } }), [400, 'bad_request'])
+    assert.deepEqual(await errorOf('/api/squad/start', { id: 'beta', skin: 'not a name' }), [400, 'bad_request'])
+    assert.deepEqual(await errorOf('/api/squad/start', {}), [400, 'bad_request'])
+    kept.humans.add('steve')
+    const person = await ask('POST', '/api/squad/start', { create: { name: 'Steve' } })
+    assert.deepEqual([person.status, person.json.error.code, person.json.error.message], [409, 'refused', 'The game server refused it: Steve is the name of a player who has played here'])
+    kept.max = 1
+    assert.deepEqual(await errorOf('/api/squad/start', { create: { name: 'Eta' } }), [409, 'refused'])
+    kept.max = 6
+    kept.preparing = true
+    assert.deepEqual(await errorOf('/api/squad/start', { create: { name: 'Eta' } }), [503, 'preparing'])
+    // Only the leader's panel, only logged in, only from its own pages
+    assert.deepEqual(await errorOf('/bots/id-Beta/api/squad/start', { id: 'beta' }), [404, 'not_found'])
+    assert.deepEqual(await errorOf('/api/squad/stop', { id: 'beta' }, { cookie: '' }), [401, 'unauthorized'])
+    assert.deepEqual(await errorOf('/api/squad/stop', { id: 'beta' }, { origin: 'http://elsewhere.example' }), [403, 'bad_origin'])
+    assert.equal(beta.game.callsOf('squad.start').length, 0)
+    assert.equal(alpha.game.callsOf('squad.stop').length, 2)
+  })
+
+  it('a game server from before it ran squads: the squad shows as it did, and starting or sending out says what is missing', async (t) => {
+    const { alpha, ask } = await pair(t)
+    assert.deepEqual(Object.keys((await ask('GET', '/api/squad')).json.squad), ['members'])
+    const old = await ask('POST', '/api/squad/start', { id: 'beta' })
+    assert.deepEqual([old.status, old.json.error.code], [501, 'old_body'])
+    assert.equal((await ask('POST', '/api/squad/stop', { id: 'beta' })).status, 501)
+    // Not asked again with every look
+    await ask('GET', '/api/squad')
+    assert.equal(alpha.game.callsOf('squad.list').length, 1)
+  })
+
+  it("a managed brain's game connection is shown and not set; a member's job is set on its own settings", async (t) => {
+    const { ask } = await pair(t, { managed: true })
+    assert.equal((await ask('GET', '/api/settings')).json.managed, true)
+    const refused = await ask('PUT', '/api/settings/bridge', { port: 25591, tokenFile: '/tmp/token.txt' })
+    assert.deepEqual([refused.status, refused.json.error.code], [409, 'managed'])
+    assert.equal((await ask('GET', '/api/bot')).json.squadRole, 'leader')
+    assert.deepEqual([(await ask('GET', '/bots/id-Beta/api/bot')).json.squadRole, (await ask('GET', '/bots/id-Beta/api/bot')).json.bot.job], ['member', ''])
+    const saved = await ask('PUT', '/bots/id-Beta/api/bot', { job: ' Mines ores. ' })
+    assert.deepEqual([saved.status, saved.json.bot.job], [200, 'Mines ores.'])
+    assert.equal((await ask('PUT', '/bots/id-Beta/api/bot', { job: 'x'.repeat(601) })).status, 400)
+    const plain = await pair(t)
+    assert.equal((await plain.ask('GET', '/api/settings')).json.managed, false)
   })
 
   it('a shared file from before the panels were joined gets what is missing', (t) => {

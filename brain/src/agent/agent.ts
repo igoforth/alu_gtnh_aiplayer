@@ -53,6 +53,8 @@ export interface AgentSettings {
   owners: string[]
   /** The speaking style the owner wrote (used by the talk line); an empty string means the default. */
   persona: string
+  /** What it mainly does in its squad; shown to a member of one. */
+  job?: string
   /** Which server this instance is connected to: the name the owner gave it and the rules they wrote for it. */
   environment?: { name: string; rules: string }
   /**
@@ -1453,7 +1455,7 @@ export class Agent {
       ...(settings.environment ? { environment: settings.environment } : {}),
       ...(this.deps.methods ? { methods: this.deps.methods.list() } : {}),
       ...(settings.lineSteps ? { steps: settings.lineSteps } : {}),
-      ...(links?.squad ? { squad: links.squad.role } : {}),
+      ...(links?.squad ? { squad: links.squad.role, ...(settings.job ? { job: settings.job } : {}) } : {}),
     })
     const userText = composeTurnMessage(triggers, shownBackground, stateText, startedAt, talk ? talkClosing(triggers) : undefined, changes)
     const turnMessages: Message[] = [{ role: 'user', content: [{ type: 'text', text: userText }] }]

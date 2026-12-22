@@ -1,6 +1,7 @@
-// What a squad of bots shares (docs/SQUAD.md): who is in it, what each is doing, who is called into the game, and where
-// each one's panel is. One SQLite file that every brain of the squad opens; each brain is its own process. What the bots
-// tell each other goes through the game, as whispers and chat, not through here.
+// What a squad of bots shares (docs/SQUAD.md): who is in it, what each is doing, and where each one's panel is. One
+// SQLite file that every brain of the squad opens; each brain is its own process. What the bots tell each other goes
+// through the game, as whispers and chat, not through here. Which members run is the game server's business
+// (squad.start and squad.stop in the protocol), not this file's.
 
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -23,6 +24,8 @@ export interface SquadMember {
   /** When its brain last showed a sign of life (epoch ms). */
   seenAt: number
   doing: Doing
+  /** Which of the game server's stored identities it runs as; none for a brain someone started by hand. */
+  identity?: string
 }
 
 /** The change was refused; the message is for the model. */
@@ -49,21 +52,23 @@ export class SquadStore {
   /** Which bot this is, whatever it is called. */
   private readonly id: string
   private name: string
+  private readonly identity: string | undefined
 
-  constructor(dir: string, self: { id: string; name: string; role: SquadRole }) {
+  constructor(dir: string, self: { id: string; name: string; role: SquadRole; identity?: string }) {
     ensureDir(dir)
     this.role = self.role
     this.id = self.id
     this.name = self.name
+    this.identity = self.identity
     this.db = new DatabaseSync(path.join(dir, 'squad.db'))
     this.db.exec('PRAGMA busy_timeout = 3000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;')
     this.db.exec(`
-      CREATE TABLE IF NOT EXISTS member (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, role TEXT NOT NULL, seen_at INTEGER NOT NULL, doing TEXT NOT NULL, call INTEGER);
+      CREATE TABLE IF NOT EXISTS member (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, role TEXT NOT NULL, seen_at INTEGER NOT NULL, doing TEXT NOT NULL, panel_url TEXT, panel_key TEXT, identity TEXT);
     `)
-    // Where the member's panel is, for the leader's (panel/gateway.ts). A file from before this has no such columns
+    // A file from before the panels' addresses (panel/gateway.ts) or the identities has no such columns
     this.write(() => {
       const has = new Set(this.rows('PRAGMA table_info(member)').map((r) => String(r.name)))
-      for (const column of ['panel_url', 'panel_key']) if (!has.has(column)) this.db.exec(`ALTER TABLE member ADD COLUMN ${column} TEXT`)
+      for (const column of ['panel_url', 'panel_key', 'identity']) if (!has.has(column)) this.db.exec(`ALTER TABLE member ADD COLUMN ${column} TEXT`)
     })
   }
 
@@ -96,7 +101,15 @@ export class SquadStore {
         this.name = wanted
         throw e
       }
-      this.run('INSERT INTO member (id, name, role, seen_at, doing) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET role = excluded.role, seen_at = excluded.seen_at', this.id, this.name, this.role, now, '{"state":"idle"}')
+      this.run(
+        'INSERT INTO member (id, name, role, seen_at, doing, identity) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET role = excluded.role, seen_at = excluded.seen_at, identity = excluded.identity',
+        this.id,
+        this.name,
+        this.role,
+        now,
+        '{"state":"idle"}',
+        this.identity ?? null,
+      )
     })
   }
 
@@ -122,7 +135,7 @@ export class SquadStore {
   }
 
   members(): SquadMember[] {
-    return this.rows("SELECT * FROM member ORDER BY role = 'leader' DESC, name").map((r) => ({ id: String(r.id), name: String(r.name), role: r.role as SquadRole, seenAt: Number(r.seen_at), doing: parseDoing(r.doing) }))
+    return this.rows("SELECT * FROM member ORDER BY role = 'leader' DESC, name").map((r) => ({ id: String(r.id), name: String(r.name), role: r.role as SquadRole, seenAt: Number(r.seen_at), doing: parseDoing(r.doing), ...(typeof r.identity === 'string' ? { identity: r.identity } : {}) }))
   }
 
   self(): string {
@@ -142,38 +155,6 @@ export class SquadStore {
     if (!row) return undefined
     const open = now - Number(row.seen_at) < SQUAD_GONE_MS && typeof row.panel_url === 'string' && typeof row.panel_key === 'string'
     return { name: String(row.name), ...(open ? { door: { url: String(row.panel_url), key: String(row.panel_key) } } : {}) }
-  }
-
-  // ── Coming into the game and leaving it ──
-
-  /** The leader calls a member into the game (true) or sends it out. Refused while its brain is down: a call kept for later would come as a surprise. */
-  summon(name: string, come: boolean, now: number): SquadMember {
-    return this.write(() => {
-      const member = this.memberNamed(name)
-      if (now - member.seenAt >= SQUAD_GONE_MS) throw new SquadRefused(`${member.name}'s brain is not running, and only your owner can start it`)
-      this.run('UPDATE member SET call = ? WHERE name = ?', Number(come), member.name)
-      return member
-    })
-  }
-
-  /** What the leader last asked of this bot and it has not done yet: to come (true), to leave (false). */
-  called(): boolean | undefined {
-    const call = this.rows('SELECT call FROM member WHERE id = ?', this.id)[0]?.call
-    return typeof call === 'number' ? call === 1 : undefined
-  }
-
-  /** The call was carried out; one that came meanwhile and says otherwise stays. */
-  answered(come: boolean): void {
-    this.run('UPDATE member SET call = NULL WHERE id = ? AND call = ?', this.id, Number(come))
-  }
-
-  // ── The leader ──
-
-  private memberNamed(name: string): SquadMember {
-    const members = this.members().filter((m) => m.role === 'member')
-    const member = members.find((m) => m.name.toLowerCase() === name.trim().toLowerCase())
-    if (!member) throw new SquadRefused(`there is no member named "${name}" (${members.length > 0 ? `members: ${members.map((m) => m.name).join(', ')}` : 'no one has joined yet'})`)
-    return member
   }
 
   private rows(sql: string, ...args: SQLInputValue[]): Row[] {

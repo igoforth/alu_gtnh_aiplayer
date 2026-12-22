@@ -35,6 +35,10 @@ import type {
   WorldBlocks,
   ServerInfo,
   SkinProperty,
+  SquadListResult,
+  SquadStartParams,
+  SquadStartResult,
+  SquadStopResult,
   StockArea,
   StockQuery,
   StockResult,
@@ -338,6 +342,23 @@ export class BridgeApi {
    */
   brainReady(name: string, panel: { host: string; port: number }): Promise<Record<string, never>> {
     return this.call('brain.ready', { name, panel })
+  }
+
+  /** The stored identities of the squad and which of them run. Only for the leader's connection (denied otherwise). */
+  squadList(): Promise<SquadListResult> {
+    return this.call('squad.list')
+  }
+  /**
+   * Starts a member's brain: a stored identity, or a new one made here. denied: the cap is reached, the name is a
+   * person's, or this is not the leader's connection; busy: the runtime is still being prepared. One that already
+   * runs answers with its state.
+   */
+  squadStart(params: SquadStartParams): Promise<SquadStartResult> {
+    return this.call('squad.start', params)
+  }
+  /** Takes a member's body out of the game and ends its brain. */
+  squadStop(id: string): Promise<SquadStopResult> {
+    return this.call('squad.stop', { id })
   }
 
   // Tasks

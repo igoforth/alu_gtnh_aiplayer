@@ -812,6 +812,9 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
 | 方法 | 参数 | 结果 |
 |---|---|---|
 | `brain.ready` | `{name, panel:{host,port}}` | `{}`。托管的大脑每次 `hello` 之后发一次：`name` 是它的 bot 的名字，`panel` 是面板实际监听的地址（端口可能是系统选的），mod 据此告诉管理员面板在哪。托管模式之前的身体返回 `unknown_method`，大脑只记一行日志，照常工作。尚未进游戏测试 |
+| `squad.list` | – | `{max, running, identities:[{id, name, job?, style?, skin?, state, createdAt, lastStartedAt?, botOnline?, error?}]}`。mod 存成身份的队员。`max`：最多同时运行几个（6，`maxSubordinates` 调小时更少）；`running`：现在有进程的有几个。`state` 是 `stopped`、`starting`、`running`、`restarting`、`stopping`、`failed` 之一；`createdAt`、`lastStartedAt` 是 epoch 毫秒；`skin` 是 Minecraft 账号的名字；`error` 说明为什么是 `failed`。三个 `squad.*` 方法只有队长的连接能调（否则 `denied`）。大脑这一侧是对着模拟的身体写的，尚未进游戏测试 |
+| `squad.start` | `{id, set?:{job?, style?, skin?}}` 或 `{create:{name, job?, style?, skin?}}` | `{id, name, state:"starting"}`。启动一个已存身份的大脑，或者新建一个身份并启动。`set` 从这次启动起修改这个身份（`job` 最多 600 字符，`style` 最多 2000）。启动一个已经在运行的，返回它当前的状态。错误：`denied`（到了上限，或者名字属于玩过的真人，或者已有身份用了这个名字）、`not_found`（没有这个 id）、`bad_request`（名字不合法或字段太长）、`busy`（运行环境还在准备） |
+| `squad.stop` | `{id}` | `{id, state:"stopping"}`。mod 先让这个身份的身体退出游戏，再结束它的大脑。没在运行的返回它当前的状态 |
 
 ## 事件
 
@@ -823,6 +826,7 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
 | `bot.message` | `{bot, text}` | 发给 bot 的其他系统消息（指令回显、死亡信息等） |
 | `task.update` | `{bot, task:TaskInfo}` | 任务开始、完成、失败、取消时各发一次；进度变化不推送 |
 | `machine.circuit` | `{bot, task, machine:{x,y,z}, bus?:{x,y,z}, dim, set, was, now?, restored, reason?}` | 带 `leave` 的 `process` 设过的编程电路，在那一批做完后设回去了（`restored:true`，`now` 就是 `was`），或者没设回去（`restored:false`，`reason` 说为什么：中途被设成了 `now`、那里没有电路设置了）。`bus` 是电路在的输入总线（多方块）；`set` 是那个任务设的 |
+| `squad.changed` | `{id, name, state, reason?}` | 一个队员的大脑换了状态（见 `squad.list`）：开始启动、起来了、被停掉、自己结束后正在重启，或者彻底失败 |
 | `bot.spawned` | `{bot, was?}` | 上线，以及死亡后重生。`was`：`bot.profile` 改名之后的那次上线，带上它原来的名字 |
 | `bot.despawned` | `{bot, reason, rejoin?}` | `rejoin:true`：`bot.profile` 重新上线的下线那一半；同一个 tick 里它就又上线了（后面跟着 `bot.spawned`） |
 | `bot.hurt` | `{bot, source, amount, health}` | 每个 bot 最多每 2 秒一次 |

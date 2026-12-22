@@ -814,6 +814,9 @@ Used by managed mode, where the mod starts the brain as its own child process. T
 | Method | Params | Result |
 |---|---|---|
 | `brain.ready` | `{name, panel:{host,port}}` | `{}`. Sent by a managed brain after each `hello`: `name` is its bot's name, `panel` the address its panel really listens on (the port may have been picked by the system), so that the mod can tell the admin where the panel is. Bodies from before managed mode answer `unknown_method`; the brain logs that once and works as usual. Not yet tested in the game |
+| `squad.list` | – | `{max, running, identities:[{id, name, job?, style?, skin?, state, createdAt, lastStartedAt?, botOnline?, error?}]}`. The members the mod keeps as stored identities. `max`: how many may run at once (6, or less when `maxSubordinates` lowers it); `running`: how many have a process now. `state` is one of `stopped`, `starting`, `running`, `restarting`, `stopping`, `failed`; `createdAt` and `lastStartedAt` are epoch ms; `skin` is the name of a Minecraft account; `error` says why it is `failed`. Only the leader's connection may call the three `squad.*` methods (`denied` otherwise). The brain's side is written against the mock body; not yet tested in the game |
+| `squad.start` | `{id, set?:{job?, style?, skin?}}` or `{create:{name, job?, style?, skin?}}` | `{id, name, state:"starting"}`. Starts a stored identity's brain, or creates an identity and starts it. `set` changes the identity from this start on (`job` at most 600 characters, `style` at most 2,000). Starting one that already runs answers with its state. Errors: `denied` (the cap is reached, or the name belongs to a person who has played, or an identity has it), `not_found` (no such id), `bad_request` (a bad name or an over-long field), `busy` (the runtime is still being prepared) |
+| `squad.stop` | `{id}` | `{id, state:"stopping"}`. The mod takes that identity's body out of the game, then ends its brain. One that is not running answers with its state |
 
 ## Events
 
@@ -825,6 +828,7 @@ Used by managed mode, where the mod starts the brain as its own child process. T
 | `bot.message` | `{bot, text}` | Other system messages sent to the bot (command echoes, death messages, etc.) |
 | `task.update` | `{bot, task:TaskInfo}` | Sent once each when a task starts, completes, fails or is canceled; progress changes are not pushed |
 | `machine.circuit` | `{bot, task, machine:{x,y,z}, bus?:{x,y,z}, dim, set, was, now?, restored, reason?}` | A programmed circuit set by a `process` with `leave` was set back after that batch finished (`restored:true`, `now` equals `was`), or was not set back (`restored:false`, with `reason` saying why: it was changed to `now` partway, or there is no circuit setting there anymore). `bus` is the input bus the circuit is on (multiblock); `set` is what that task set |
+| `squad.changed` | `{id, name, state, reason?}` | A member's brain changed state (see `squad.list`): started, came up, was stopped, ended unasked and is being started again, or failed for good |
 | `bot.spawned` | `{bot, was?}` | Came online, and respawned after death. `was`: the name it had before `bot.profile` renamed it, on the login that follows the rename |
 | `bot.despawned` | `{bot, reason, rejoin?}` | `rejoin:true`: the logout half of a `bot.profile` rejoin; it is back online in the same tick (`bot.spawned` follows) |
 | `bot.hurt` | `{bot, source, amount, health}` | At most once every 2 seconds per bot |

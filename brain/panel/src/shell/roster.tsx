@@ -9,12 +9,12 @@ import type { ReactNode } from 'react'
 import { PlayerHead } from '@/components/sprites'
 import { useTranslation } from '@/i18n'
 import { botHref } from '@/lib/bot'
-import { type SquadBot, type SquadView, addressOf, doingOf, isShown, skinOf } from '@/lib/squad'
+import { type SquadBot, type SquadIdentity, type SquadView, addressOf, doingOf, identityOf, isShown, processOf, skinOf, unjoined } from '@/lib/squad'
 import type { Route } from './route'
 
-function RosterBot({ bot, hash, card }: { bot: SquadBot; hash: string; card: ReactNode }) {
+function RosterBot({ bot, member, hash, card }: { bot: SquadBot; member: SquadIdentity | undefined; hash: string; card: ReactNode }) {
   const { _ } = useTranslation()
-  const doing = doingOf(bot)
+  const doing = member && !bot.running ? processOf(member) : doingOf(bot)
   const role = bot.role === 'leader' ? <span className="roster-role">{_('Leader')}</span> : null
   const now = (
     <span className={`state ${doing.tone}`}>
@@ -50,6 +50,28 @@ function RosterBot({ bot, hash, card }: { bot: SquadBot; hash: string; card: Rea
   )
 }
 
+/** A member the game server keeps whose brain has not joined yet: there is no bot to show, so it leads to the Squad page, where it is started. */
+function RosterKept({ member, small }: { member: SquadIdentity; small: boolean }) {
+  const state = processOf(member)
+  return (
+    <li className="member kept">
+      <a className="roster-bot" href="#squad" title={state.hint}>
+        <span className="roster-head">
+          <PlayerHead name={member.name} scale={small ? 4 : 3} />
+        </span>
+        <span className="roster-text">
+          <span className="roster-name">
+            <span>{member.name}</span>
+          </span>
+          <span className={`state ${state.tone}`}>
+            <span className="roster-doing">{state.text}</span>
+          </span>
+        </span>
+      </a>
+    </li>
+  )
+}
+
 export function Roster({ squad, route, card = null }: { squad: SquadView; route: Route; card?: ReactNode }) {
   const { _ } = useTranslation()
   const onSquad = route.page === 'squad'
@@ -62,7 +84,10 @@ export function Roster({ squad, route, card = null }: { squad: SquadView; route:
       </a>
       <ul>
         {squad.members.map((bot) => (
-          <RosterBot key={bot.id} bot={bot} hash={hash} card={card} />
+          <RosterBot key={bot.id} bot={bot} member={identityOf(squad, bot)} hash={hash} card={card} />
+        ))}
+        {unjoined(squad).map((member) => (
+          <RosterKept key={member.id} member={member} small={card === null} />
         ))}
       </ul>
     </nav>

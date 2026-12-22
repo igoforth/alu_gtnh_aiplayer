@@ -4,11 +4,50 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "A job is text of at most {{max}} characters"
+msgstr "分工是一段文字，最多 {{max}} 个字符"
+
+msgid "A speaking style is text of at most {{max}} characters"
+msgstr "说话风格是一段文字，最多 {{max}} 个字符"
+
+msgid "Say which bot: id"
+msgstr "要指明是哪个 bot：给 id"
+
+msgid "Say which bot: id, or create with a name"
+msgstr "要指明是哪个 bot：给 id，或者用 create 带上名字"
+
+msgid "The game is not connected"
+msgstr "没有连上游戏"
+
+msgid "The game server did not accept it: {{message}}"
+msgstr "游戏服务器不接受：{{message}}"
+
+msgid "The game server is still preparing what a member's brain runs on; try again in a few minutes ({{message}})"
+msgstr "游戏服务器还在准备队员大脑运行所需的东西，过几分钟再试（{{message}}）"
+
+msgid "The game server refused it: {{message}}"
+msgstr "游戏服务器拒绝了：{{message}}"
+
+msgid "The game server started this brain and gave it the connection to the game: there is nothing to set here"
+msgstr "这个大脑是游戏服务器启动的，和游戏的连接也是它给的：这里没有要设置的东西"
+
+msgid "The mod on the game server is from before it ran squads itself: it cannot start or stop a member's brain"
+msgstr "游戏服务器上的 mod 版本还不会自己运行小队：没法启动或停掉队员的大脑"
+
 msgid "There is no such bot in the squad"
 msgstr "小队里没有这个 bot"
+
+msgid "{{name}} was created as a new member of the squad and started from the panel."
+msgstr "在面板上新建了小队队员 {{name}} 并启动了它。"
+
+msgid "{{name}} was sent out from the panel: its body leaves the game and its brain ends."
+msgstr "在面板上让 {{name}} 离开了：它的身体退出游戏，大脑随之结束。"
 
 msgid "{{name}}'s brain does not answer; it may be restarting"
 msgstr "{{name}} 的大脑没有回应，可能正在重启"
 
 msgid "{{name}}'s brain is not running"
 msgstr "{{name}} 的大脑没在运行"
+
+msgid "{{name}}'s brain was started from the panel."
+msgstr "在面板上启动了 {{name}} 的大脑。"

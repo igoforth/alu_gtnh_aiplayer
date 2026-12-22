@@ -5,7 +5,9 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { PassThrough } from 'node:stream'
 import { it } from 'vitest'
 import type { TestContext } from 'vitest'
@@ -55,18 +57,22 @@ function startBrain(dataDir: string, bridge: MockBridge, opts: { managed: boolea
   return { child, output: () => out, exited }
 }
 
-async function setUp(t: TestContext, opts: { managed: boolean; tokenInEnv?: boolean; env?: Record<string, string> }): Promise<{ bridge: MockBridge; brain: Brain; diag: () => string }> {
+async function setUp(
+  t: TestContext,
+  opts: { managed: boolean; tokenInEnv?: boolean; env?: Record<string, string>; prepare?: (dir: string) => { dataDir: string; env: Record<string, string> } },
+): Promise<{ bridge: MockBridge; brain: Brain; dir: string; diag: () => string }> {
   const tmp = tmpDir('aiplayer-managed-')
   const bridge = new MockBridge()
   await bridge.start()
-  const brain = startBrain(tmp.dir, bridge, opts)
+  const prepared = opts.prepare?.(tmp.dir)
+  const brain = startBrain(prepared?.dataDir ?? tmp.dir, bridge, { ...opts, env: { ...opts.env, ...prepared?.env } })
   t.onTestFinished(async () => {
     if (brain.child.exitCode === null && brain.child.signalCode === null) brain.child.kill('SIGKILL')
     await brain.exited
     await bridge.stop()
     tmp.cleanup()
   })
-  return { bridge, brain, diag: () => `\n--- brain output ---\n${brain.output()}` }
+  return { bridge, brain, dir: tmp.dir, diag: () => `\n--- brain output ---\n${brain.output()}` }
 }
 
 function panelPort(brain: Brain): number | undefined {
@@ -210,4 +216,43 @@ it('hello: what the body says about the connection (role, managed, identity) is 
   assert.deepEqual(await hello(), { ...plain, role: 'member', managed: true, identity: 'beta' })
   bridge.helloExtra = { role: 'admin', managed: 'yes', identity: 7 }
   assert.deepEqual(await hello(), plain)
+})
+
+it('managed member: its config is made from its identity and the leader\'s settings, it joins the squad as that identity, and its body comes into the game whenever it connects', async (t) => {
+  const { bridge, brain, dir, diag } = await setUp(t, {
+    managed: true,
+    prepare: (root) => {
+      const leaderDir = path.join(root, 'bots', 'leader')
+      const dataDir = path.join(root, 'bots', 'beta')
+      fs.mkdirSync(leaderDir, { recursive: true })
+      fs.mkdirSync(dataDir, { recursive: true })
+      fs.writeFileSync(path.join(leaderDir, 'config.json'), JSON.stringify({ version: 3, bot: { name: 'Alpha', owners: ['Steve'], language: 'eng' } }))
+      fs.writeFileSync(path.join(dataDir, 'identity.json'), JSON.stringify({ id: 'beta', name: 'Beta', job: 'Mines ores.', style: 'Gruff.', createdAt: 1 }))
+      return { dataDir, env: { AIPLAYER_IDENTITY: 'beta', AIPLAYER_SEED_FROM: leaderDir, AIPLAYER_SQUAD_DIR: path.join(root, 'shared'), AIPLAYER_SQUAD_ROLE: 'member' } }
+    },
+  })
+  bridge.helloExtra = { role: 'member', managed: true, identity: 'beta' }
+  brain.child.stdin!.write(`${JSON.stringify({ token: bridge.token })}\n`)
+
+  // Nobody pressed "Bring online": its brain running is the leader's summons
+  const spawned = await bridge.waitForRequest('bot.spawn', () => true, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  assert.equal(spawned.params.name, 'Beta')
+  const config = JSON.parse(fs.readFileSync(path.join(dir, 'bots', 'beta', 'config.json'), 'utf8'))
+  assert.deepEqual([config.bot.name, config.bot.job, config.bot.systemPrompt, config.bot.owners, config.bot.wantOnline], ['Beta', 'Mines ores.', 'Gruff.', ['Steve'], true])
+  assert.match(brain.output(), /\[identity\] made the config of Beta from the leader's/)
+  const db = new DatabaseSync(path.join(dir, 'shared', 'squad.db'))
+  const row = db.prepare("SELECT role, identity FROM member WHERE name = 'Beta'").get()
+  db.close()
+  assert.deepEqual({ ...row }, { role: 'member', identity: 'beta' })
+
+  // Thrown out of the game, it stays out until it connects again: then it is back
+  await waitFor('it is in the game', () => [...bridge.bots.values()].some((b) => b.name === 'Beta' && b.online), 5000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  bridge.kick('Beta')
+  await sleep(300)
+  assert.equal(bridge.requestsOf('bot.spawn').length, 1)
+  bridge.dropConnections()
+  await waitFor('it came back in', () => bridge.requestsOf('bot.spawn').length === 2, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+
+  brain.child.stdin!.end()
+  assert.equal(await brain.exited, 0, diag())
 })
