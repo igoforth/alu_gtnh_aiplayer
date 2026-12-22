@@ -331,6 +331,15 @@ export class BridgeApi {
     return this.call('bot.key', { bot, key, ...(sneak === true ? { sneak: true } : {}) })
   }
 
+  // Managed mode
+  /**
+   * A brain the mod started tells it that it is up, and where its panel really listens (the port may have been
+   * picked by the system). Bodies from before managed mode answer unknown_method.
+   */
+  brainReady(name: string, panel: { host: string; port: number }): Promise<Record<string, never>> {
+    return this.call('brain.ready', { name, panel })
+  }
+
   // Tasks
   /** replaced: ids of the tasks it canceled in replace mode. */
   taskStart(bot: string, task: TaskSpec, mode: 'replace' | 'append' = 'replace'): Promise<{ task: TaskInfo; replaced?: string[] }> {

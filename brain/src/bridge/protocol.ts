@@ -1334,7 +1334,18 @@ export interface HelloResult {
   mcVersion?: string
   serverEpoch: string
   seq: number
+  /**
+   * Who the body takes this connection for, from the token it came with: the leader's or a member's brain that the
+   * mod started itself, or a tool (the token file). Bodies from before managed mode don't send it.
+   */
+  role?: BridgeRole
+  /** true when the mod started this brain itself. */
+  managed?: boolean
+  /** Which stored identity the mod started this brain as. */
+  identity?: string
 }
+
+export type BridgeRole = 'leader' | 'member' | 'tool'
 
 export interface BridgeEvent {
   event: string

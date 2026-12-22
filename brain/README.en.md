@@ -66,6 +66,7 @@ The data directory is the separate `brain/data/testserver/`, so memory, conversa
 | `AIPLAYER_BRIDGE_HOST` / `AIPLAYER_BRIDGE_PORT` | The body's bridge address | `127.0.0.1` / `25590` |
 | `AIPLAYER_BRIDGE_TOKEN_FILE` | Bridge password file (relative paths are relative to `brain/`) | None; not connecting if unset |
 | `AIPLAYER_BRIDGE_TOKEN` | Bridge password given directly (takes precedence over the file) | – |
+| `AIPLAYER_MANAGED` | `1` when the game server's mod starts the brain as its child: the bridge password is then read from one line on standard input, `{"token":"…"}`, and takes precedence over both entries above; the brain shuts down when standard input ends, and exits with code 78 when that line is missing or wrong | unset |
 | `AIPLAYER_PACKDATA` | Directory of the local packdata (quest book, item table, recipe book, etc.) (relative paths are relative to `brain/`) | `brain/packdata/` |
 | `AIPLAYER_SQUAD_DIR`, `AIPLAYER_SQUAD_ROLE` | The folder a squad shares and this bot's role in it (`leader` / `member`); see [docs/SQUAD.en.md](../docs/SQUAD.en.md) | empty (in no squad) |
 | `AIPLAYER_VIEW_CHROME` | Chrome/Chromium executable used for first-person reconstruction; only that mode needs it | Probes common install locations |
