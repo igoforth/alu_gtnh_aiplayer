@@ -458,15 +458,21 @@ async function main(): Promise<void> {
   // doesn't change), or it was kicked or logged out by another client. In the last case the choice has to change to
   // offline: otherwise the brain would call it out again at the next reconnect, working against whoever kicked it.
   let serverStopping = false
+  // The last event the body had sent when this brain connected: what comes with a seq up to it is replayed
+  let connectedAtSeq = 0
   bridgeClient.onEvent((event) => {
     if (event.event === 'server.stopping') serverStopping = true
     if (event.event === 'bot.despawned') {
       const { name, wantOnline, awayIdle } = config.get().bot
       const mine = typeof event.data.bot === 'string' && event.data.bot.toLowerCase() === name.toLowerCase()
       const reason = typeof event.data.reason === 'string' ? event.data.reason : ''
+      // A member the game server starts is in the game for as long as its brain runs. Among the events it missed is
+      // the logout the server gave its body when its brain last ended (it was sent out, or given up after ending
+      // too often): that is why it was out, not someone taking it out of the game now
+      const beforeThisStart = summoned && typeof event.seq === 'number' && event.seq <= connectedAtSeq
       // Going offline automatically by itself doesn't count as "being taken offline"; nor does the logout during a
       // rename or skin change, which is followed at once by a login (rejoin)
-      if (mine && wantOnline && !awayIdle && !serverStopping && reason !== 'server stopping' && event.data.rejoin !== true) {
+      if (mine && wantOnline && !awayIdle && !serverStopping && reason !== 'server stopping' && event.data.rejoin !== true && !beforeThisStart) {
         config.update((c) => {
           c.bot.wantOnline = false
         })
@@ -484,6 +490,7 @@ async function main(): Promise<void> {
   })
   bridgeClient.onReady((ready) => {
     serverStopping = false
+    connectedAtSeq = ready.hello.seq
     log.add({ kind: 'info', text: _('Connected to the game server (mod {{version}}).', { version: ready.hello.modVersion ?? '?' }) })
     void ensureBotOnline()
       .then(() => agent.onBridgeReady(ready))
