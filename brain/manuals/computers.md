@@ -1,7 +1,5 @@
 要用 OpenComputers 的电脑时看：开机、跑 OpenOS 命令、写改文件和 Lua 程序、装系统、查它为什么停了。
 
-这些都还没有在游戏里试过，是照着 mod 和 OpenOS 的源码写的（OpenComputers 1.12.72-GTNH，OpenOS 1.8.9）。所以每一步都从屏幕或盘上核对；实际和这里写的不一样时，以看到的为准，并用 report_problem 记下来。
-
 # 找到电脑和开机
 - 一台电脑是一个机箱（`OpenComputers:case1`、`case2`、`case3`），加一块屏幕（`OpenComputers:screen1`…`screen3`）和一个贴在屏幕上或挨着屏幕的键盘（`OpenComputers:keyboard`）。`find_blocks` 能找到它们。每个电脑工具都要 `at`：机箱、屏幕或键盘的位置，三个里任何一个指的都是同一台电脑。
 - 要能运行，机箱里得有 CPU、内存、带 Lua BIOS 的 EEPROM、装了操作系统的盘（或者软驱里放着 OpenOS 软盘）、给屏幕用的显卡，还要有电。机箱是个容器：这些零件就在它的格子里。
@@ -11,7 +9,7 @@
 # 三个工具
 - `computer_shell { at, command }` 跑一行命令，给出 stdout、stderr 和退出状态。只有屏幕最后一行是 shell 提示符（一个路径，后面 ` #`，比如 `/home #`）时才能用。它是这样做的：把一个小脚本敲进 `/tmp`，运行它并把输出送进 `/tmp` 里的文件，读这些文件，再删掉。这几行你会在屏幕上看到滚过去。命令里的相对路径从提示符显示的目录算起。
 - `computer_edit` 是文本编辑器工具：`view`（带行号，`view_range`）、`create`（`file_text`）、`str_replace`（`old_str` 必须恰好出现一次）、`insert`（`insert_line`、`new_str`）。路径是绝对路径。三个会写的命令把整个文件经键盘送过去，再从盘上读回来；结果里说盘上的是不是和送的一样。文件在 shell 所在目录之下时，是原样拖到屏幕上的；在别处时，是敲进 `cat` 的，`cat` 总会给最后一行补上换行。这一点要紧时，先 `cd` 到文件所在的目录。
-- `computer_screen { at, text?, keys? }` 给出屏幕；给了 `text`（原样敲，不加回车）或 `keys`（`enter`、`tab`、`backspace`、`up`、`down`、`ctrl+c`、`ctrl+d`、`ctrl+alt+c`、`f1`…）就先打字。凡是不是一行普通命令的事都用它：回答程序问的问题、在屏幕上画东西的程序（`edit`、`less`、不带文件的 `lua`）、打断程序。
+- `computer_screen { at, text?, keys? }` 给出屏幕；给了 `text`（原样敲，不加回车）或 `keys`（`enter`、`tab`、`backspace`、`up`、`down`、`ctrl+c`、`ctrl+d`、`ctrl+alt+c`、`f1`…）就先打字。结果回来时屏幕可能还没变：先再看一次，再判断是不是什么都没发生。凡是不是一行普通命令的事都用它：回答程序问的问题、在屏幕上画东西的程序（`edit`、`less`、不带文件的 `lua`）、打断程序。
 - 没有哪个工具能知道电脑收没收到敲的东西：忙着的电脑最多排 1,024 个信号，多的一声不响就丢了。所以每个结果报的都是读回来的东西；读回来什么都没有，就是什么都没发生，看一眼屏幕再试。
 
 # OpenOS 不是 bash
@@ -39,15 +37,26 @@
 # 装 OpenOS
 1. 把 OpenOS 软盘放进机箱旁边的软驱（三级机箱自己有软盘格），把一块空硬盘放进机箱；开机。它从软盘启动到 shell 提示符。
 2. `install` 会问问题，所以不是 computer_shell 的活：用 `computer_screen { at, text: "install", keys: ["enter"] }` 敲进去。
-3. 有得选的时候，它列出能装什么、装到哪（`Please enter a number between 1 and N`）：回答数字和 `enter`。然后是 `Install OpenOS to …? [Y/n]`：回答 `y`、`enter`。复制要一会儿：隔一阵再看屏幕，直到它说 `Installation complete!`。
+3. 有得选的时候，它列出能装什么、装到哪（`Please enter a number between 1 and N`）：回答数字和 `enter`。然后是一个以 `[Y/n]` 结尾的问题（`Install OpenOS? [Y/n]`）：回答 `y`、`enter`。复制要一会儿：隔一阵再看屏幕，直到它说 `Installation complete!`。
 4. `Reboot now? [Y/n]`：`y`、`enter`。之后软盘可以拿出来；电脑从硬盘启动。
 
 # 写和运行 Lua 程序
 - `computer_edit { at, command: "create", path: "/home/hello.lua", file_text: "print('hello')\n" }`，然后 `computer_shell { at, command: "lua /home/hello.lua" }`。在 `/home` 里单敲 `hello` 也能运行它（shell 会在工作目录里找 `<名字>.lua`）。
 - 参数在 `...` 里；`return 1` 或 `os.exit(1)` 设置退出状态；`io.stderr:write(…)` 写到 stderr。
 - 读键盘或者用 `term`、`gpu` 库画东西的程序，在 computer_shell 的结果里什么都没有，并且一直等到超时：用 computer_screen 启动它，看屏幕。
-- 库用 `require` 加载：`component`、`computer`、`event`、`filesystem`、`shell`、`term`、`serialization`、`sides`、`colors`、`internet`、`robot`（在机器人上）。shell 里的 `components` 列出电脑有什么；`lshw` 说得更细。
+- 库用 `require` 加载：`component`、`computer`、`event`、`filesystem`、`shell`、`term`、`serialization`、`sides`、`colors`、`internet`、`robot`（在机器人上）。
 - 不带文件的 `lua` 是一个有自己提示符（`lua>`）的解释器：它在屏幕上时 computer_shell 不干。用 `ctrl+d` 退出。
+
+# 在程序里和机器打交道
+- 程序能用的东西都是组件，各有名字和地址：电脑自己的部件，以及它通过线缆连到的方块。适配器（`OpenComputers:adapter`）贴着机器、箱子、储罐或 ME 方块放，那个方块就成了组件。shell 里的 `components` 列出名字和地址。
+- `local component = require("component")`。`component.list("名字")` 逐个给出地址、名字；`component.proxy(地址)` 给出带方法的对象；`component.<名字>` 是这个名字的第一个（先用 `component.isAvailable("名字")` 问有没有）。
+- 方法名因 mod 和版本而异：从机器上读，不要猜。`for k in pairs(component.methods(地址)) do print(k) end`，`component.doc(地址, "方法")` 说明其中一个。
+- 这里常见的名字：`redstone`（红石 I/O 或红石卡：`getInput(side)`、`setOutput(side, n)`）、`transposer` 和 `inventory_controller`（在相邻容器之间搬物品、读物品）、`tank_controller`、`me_controller` 和 `me_interface`（AE2 网络：物品、可合成项、下单）、`gt_energyContainer` 等 `gt_` 开头的 GregTech 方块、`internet`。面是数字 0–5，`require("sides")` 给它们起了名字。
+- 长时间运行的程序必须在循环里等一下：`os.sleep(秒)` 或 `event.pull(超时, "名字")`。`event.pull` 返回事件名和它的值（有人按 ctrl+c 时是 `"interrupted"`）；`event.listen` 注册处理函数。
+- 要在重启之间保留状态，用 `require("serialization").serialize(t)` 把表写进盘上的文件，再用 `unserialize` 读回来。
+- 要让程序开机就运行，把它的命令作为一行加进 `/home/.shrc`，或者把它做成 `/etc/rc.d/<名字>.lua` 里的服务（函数 `start` 和 `stop`），用 `rc <名字> enable` 启用。
+- 调试时把内容追加到盘上的日志文件，用 computer_edit view 读：在屏幕上画东西的程序，computer_shell 拿不到它的输出。
+- 机器人和无人机的程序写法一样；无人机和微控制器没有盘，只有 EEPROM（4 KB）：写好文件，把空白 EEPROM 放进电脑，`flash <文件>`。
 
 # 下载
 - `wget` 需要电脑里有因特网卡；没有时它在 stderr 上说一声，状态照样报 0。
