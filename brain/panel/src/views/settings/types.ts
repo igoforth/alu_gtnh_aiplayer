@@ -183,6 +183,12 @@ export interface ProfileOutcome {
   skin?: string | null
 }
 
+/** What is set once for the whole game server. timezone is an IANA name, empty for the host's zone, which hostTimezone names. */
+export interface ServerSettings {
+  timezone: string
+  hostTimezone: string
+}
+
 export interface BotData {
   bot: BotConfig
   defaultPersona: string
@@ -190,6 +196,8 @@ export interface BotData {
   squadRole?: 'leader' | 'member' | null
   /** The world the game server has loaded, whose name and rules bot.environment holds; null (or absent on older brains) when the game's mod does not report it. */
   world?: WorldRef | null
+  /** Absent on older brains, which read the host's clock. */
+  server?: ServerSettings
   /** Only in a save's answer that changed the name or the skin. */
   game?: ProfileOutcome
 }

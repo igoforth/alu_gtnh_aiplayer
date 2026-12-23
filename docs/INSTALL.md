@@ -212,6 +212,7 @@ AI 玩家的所有东西都在 `<服务器目录>/aiplayer/` 里，不在 `confi
 | `aiplayer/bots/<id>/worlds/<世界 id>/` | 这个 bot 给一个世界留着的东西：记忆、工作清单、提醒和条件监视器、两条线的对话、子思维 | **要**；它就在 bot 的目录里 |
 | `aiplayer/bots/<id>/world.json` | 这个 bot 到过哪些世界、上一次在哪个 | 跟其余的一起 |
 | `aiplayer/shared/worlds/<世界 id>/` | 小队给一个世界留着的东西：基地的做法连同地点和布局（`methods.json`），以及你给这个世界起的名字和写的规矩（`world-settings.json`） | **要**；它就在 `aiplayer/shared/` 里 |
+| `aiplayer/shared/server-settings.json` | 你给整个服务器设的东西：bot 看的时钟用哪个时区（“设置 → 玩家”里的“这个服务器”；没设时是这台机器的时区） | **要**；它就在 `aiplayer/shared/` 里 |
 | `aiplayer/bots/<id>/worlds/adoption-backup/`、`aiplayer/shared/worlds/adoption-backup/` | 第一次带着世界 id 启动、把文件搬进世界的文件夹之前留的一份副本 | 还可能退回旧版本时留着；之后可以删 |
 | `<世界存档>/aiplayer/world-id` | 世界的 id，存在存档里 | 跟着世界的备份走。让它留在存档里：没有它的存档会得到一个新 id，bot 会把它当成从没来过的世界 |
 

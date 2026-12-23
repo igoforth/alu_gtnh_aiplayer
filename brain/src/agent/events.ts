@@ -5,6 +5,7 @@ import type { BridgeEvent, PlayerView, TaskInfo } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
 import { compactJson, dimName, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
 import { waypointText } from '../tools/waypoints.ts'
+import { clockText, sameDate, wallTime } from '../time-zone.ts'
 import { firstLine } from '../util.ts'
 
 export type AgentEvent =
@@ -468,18 +469,15 @@ function saidBlock(said: readonly SaidEvent[], none: string): string {
   return `\n  ${_('What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood):')}\n${lines.join('\n')}`
 }
 
+/** The time of day with seconds, on the clock the model reads (time-zone.ts). */
 export function clockTime(time: number): string {
-  const d = new Date(time)
-  const pad = (x: number) => String(x).padStart(2, '0')
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  return clockText(time, true)
 }
 
 /** One line with the time; the date is added when it isn't today. */
 export function eventLine(ev: AgentEvent, now: number): string {
-  const d = new Date(ev.time)
-  const today = new Date(now)
-  const sameDay = d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate()
-  const date = sameDay ? '' : `${_('{{month}}/{{day}}', { month: d.getMonth() + 1, day: d.getDate() })} `
+  const d = wallTime(ev.time)
+  const date = sameDate(ev.time, now) ? '' : `${_('{{month}}/{{day}}', { month: d.month, day: d.day })} `
   return `[${date}${clockTime(ev.time)}] ${describeEvent(ev)}`
 }
 

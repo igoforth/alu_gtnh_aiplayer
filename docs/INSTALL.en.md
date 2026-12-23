@@ -214,6 +214,7 @@ Everything the AI players own is in `<server>/aiplayer/`, outside `config/`, so 
 | `aiplayer/bots/<id>/worlds/<world id>/` | What that bot keeps for one world: memory, to-do list, reminders and watchers, the conversations of both lines, helpers | **Yes**; it is inside the bot's directory |
 | `aiplayer/bots/<id>/world.json` | Which worlds the bot has been in, and which one last | With the rest |
 | `aiplayer/shared/worlds/<world id>/` | What the squad keeps for one world: the base's methods with their locations and setups (`methods.json`), and your name and rules for the world (`world-settings.json`) | **Yes**; it is inside `aiplayer/shared/` |
+| `aiplayer/shared/server-settings.json` | What you set for the whole server: the time zone of the clock the bots read ("This server" on Settings → Player; the machine's zone while unset) | **Yes**; it is inside `aiplayer/shared/` |
 | `aiplayer/bots/<id>/worlds/adoption-backup/`, `aiplayer/shared/worlds/adoption-backup/` | A copy of the files as they were before the first start with world ids moved them into a world's folder | Keep it while you may still go back to an older version; after that you can delete it |
 | `<world save>/aiplayer/world-id` | The world's id, kept inside the save | It goes with the world's backup. Keep it with the save: a save without it gets a new id, and the bots take it for a world they have never been in |
 

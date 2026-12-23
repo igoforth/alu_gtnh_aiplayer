@@ -31,6 +31,7 @@ import { preparePackData } from './packdata/fetch.ts'
 import { loadPackData } from './packdata/index.ts'
 import { useLocalNames } from './tools/format.ts'
 import { tunnelKey } from './panel/auth.ts'
+import { ServerSettingsStore } from './store/server-settings.ts'
 import { WorldSettingsStore } from './store/world-settings.ts'
 import { openWorld, worldFromEnv, worldLabel, worldOf } from './store/world.ts'
 import { PanelServer } from './panel/server.ts'
@@ -60,6 +61,7 @@ import { MemoryStore } from './store/memory.ts'
 import { WatcherStore } from './store/watchers.ts'
 import { UsageStore } from './store/usage.ts'
 import type { LineName } from './tools/index.ts'
+import { useTimeZone } from './time-zone.ts'
 import { errorText, isRecord, stringsOf } from './util.ts'
 import { VERSION } from './version.ts'
 
@@ -225,6 +227,9 @@ async function main(): Promise<void> {
   useChatGptAccount(chatgpt)
   // The full record of every run of the programs it writes (routines, run_program): logs/runs/
   const runLogs = new RunLogStore(dataDir)
+  // What the owner set for the whole server, shared by the squad: the time zone of the clock the bots read
+  const serverSettings = new ServerSettingsStore(sharedDir)
+  useTimeZone(() => serverSettings.get().timezone)
   // The owner's name and rules for this world, shared by the squad
   const worldSettings = new WorldSettingsStore({ worldDir: world ? worldShared : undefined, config, adopt: opened.adoptedHere && squad?.role !== 'member' })
   const memory = new MemoryStore(worldData, () => config.get().bot.limits.memoryMaxChars)
@@ -617,6 +622,7 @@ async function main(): Promise<void> {
     comeBack: (reason) => presence?.comeBack(reason) ?? Promise.resolve(),
     config,
     worldSettings,
+    serverSettings,
     world: () => world,
     memory,
     usage,

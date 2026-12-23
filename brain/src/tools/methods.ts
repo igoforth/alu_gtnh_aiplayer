@@ -26,7 +26,8 @@ import { N_, _ } from '../i18n/agent.ts'
 import { arr, bool, int, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext } from './types.ts'
-import { errorText, localDateKey, trimmedText } from '../util.ts'
+import { dateText } from '../time-zone.ts'
+import { errorText, trimmedText } from '../util.ts'
 
 /** Access to the base methods: MethodStore satisfies it. */
 export interface MethodAccess {
@@ -48,7 +49,7 @@ const ORDER_MAX = 40
 
 const formatPos = (p: MethodPos): string => `(${p.x},${p.y},${p.z})`
 /** Who decided it, when, and why: follows every entry. */
-export const methodSource = (m: Method): string => `${m.by === 'owner' ? 'your owner' : 'you'}, ${localDateKey(m.at)}${m.why ? `: ${m.why}` : ''}`
+export const methodSource = (m: Method): string => `${m.by === 'owner' ? 'your owner' : 'you'}, ${dateText(m.at)}${m.why ? `: ${m.why}` : ''}`
 
 // ── Names of methods ──
 

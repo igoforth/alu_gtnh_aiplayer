@@ -38,6 +38,7 @@ import type { BlockKind, Scene, VoxelGrid } from '../render/index.ts'
 import type { ActivityEntry, ActivityLog } from '../store/activity-log.ts'
 import { JOB_MAX_CHARS, isAccountName, isValidPlayerName, maskSecret, modelDisplayName, resolveModel, sanitizeModel, sanitizeProvider, spawnParams } from '../store/config.ts'
 import type { BotConfig, BotSkin, ConfigStore, ModelConfig, StoredProvider } from '../store/config.ts'
+import type { ServerSettingsStore } from '../store/server-settings.ts'
 import type { WorldSettingsStore } from '../store/world-settings.ts'
 import type { World } from '../store/world.ts'
 import { FEEDBACK_CATEGORIES } from '../store/feedback.ts'
@@ -76,6 +77,7 @@ import type { HelperStatus, MethodsEnv, PanelVars, Reject, TodoPanelAccess } fro
 import type { MethodAccess } from '../tools/methods.ts'
 import { CAUSE_ONLY, blueprintRead, guideBooks, guidePage, guideSearch, helperStop, helperView, historyCompact, itemTooltips, logPage, methodsDelete, methodsList, methodsPut, panelStatus, runList, runRecords, todoDelete, todoEdit, todoList } from './data-api.ts'
 import type { HistorySize } from './data-api.ts'
+import { hostTimeZone, timeZoneNamed } from '../time-zone.ts'
 import { errorText, isRecord } from '../util.ts'
 
 export interface PanelDeps {
@@ -90,6 +92,11 @@ export interface PanelDeps {
    * assemblies) they are the config's bot.environment.
    */
   worldSettings?: WorldSettingsStore
+  /**
+   * What the owner set for the whole server ("This server" on the Player page): the time zone of the clock the bots
+   * read. When absent (tests) there is nowhere to keep it: the host's zone is in use and a change is not taken.
+   */
+  serverSettings?: ServerSettingsStore
   /** The world the game server has loaded, as the body reported it; undefined from a body that reports none. */
   world?(): World | undefined
   memory: MemoryStore
@@ -1523,8 +1530,25 @@ export class PanelServer {
     return { name: set.name || (this.deps.world?.()?.name ?? ''), rules: set.rules }
   }
 
-  private botInfo(bot: BotConfig = this.deps.config.get().bot): { bot: BotConfig; defaultPersona: string; squadRole: string | null; world: World | null } {
-    return { bot: { ...bot, environment: this.worldSettings() }, defaultPersona: defaultPersona(), squadRole: this.deps.squad?.role ?? null, world: this.deps.world?.() ?? null }
+  /** The server's time zone as stored (empty: the host's), and the host's zone by name. */
+  private serverSettings(): { timezone: string; hostTimezone: string } {
+    return { timezone: this.deps.serverSettings?.get().timezone ?? '', hostTimezone: hostTimeZone() }
+  }
+
+  private botInfo(bot: BotConfig = this.deps.config.get().bot): {
+    bot: BotConfig
+    defaultPersona: string
+    squadRole: string | null
+    world: World | null
+    server: { timezone: string; hostTimezone: string }
+  } {
+    return {
+      bot: { ...bot, environment: this.worldSettings() },
+      defaultPersona: defaultPersona(),
+      squadRole: this.deps.squad?.role ?? null,
+      world: this.deps.world?.() ?? null,
+      server: this.serverSettings(),
+    }
   }
 
   private async updateBot(body: Record<string, unknown>): Promise<unknown> {
@@ -1543,6 +1567,13 @@ export class PanelServer {
     }
     if (body.language !== undefined && !isLanguage(body.language)) {
       throw new HttpError(400, 'bad_request', N_('language must be one of: {{languages}}'), { languages: LANGUAGES })
+    }
+    // server.timezone: an IANA zone name, or empty for the host's zone
+    const timezone = isRecord(body.server) ? body.server.timezone : undefined
+    if (timezone !== undefined && (typeof timezone !== 'string' || (timezone.trim() !== '' && timeZoneNamed(timezone) === undefined))) {
+      throw new HttpError(400, 'bad_request', N_('{{zone}} is not a time zone. Give an IANA name such as America/Chicago or Asia/Kolkata, or leave it empty for the zone of the machine the brain runs on.'), {
+        zone: typeof timezone === 'string' ? timezone.trim() : JSON.stringify(timezone),
+      })
     }
     const list = (v: unknown): string[] | undefined => {
       if (v === undefined) return undefined
@@ -1577,6 +1608,8 @@ export class PanelServer {
     })
     // "This world" is saved with the rest of the page, but kept with the world and not in the config
     if (isRecord(body.environment)) this.deps.worldSettings?.set(body.environment)
+    // "This server" too: kept in the folder the squad shares, for every bot of the server
+    if (typeof timezone === 'string') this.deps.serverSettings?.set({ timezone })
     if (game) this.overviewCache = undefined
     return { ...this.botInfo(next.bot), ...(game ? { game } : {}) }
   }

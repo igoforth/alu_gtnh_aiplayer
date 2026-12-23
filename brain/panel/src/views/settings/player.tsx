@@ -1,8 +1,8 @@
 'use client'
 
-// Settings → Player: this world (its name and the rules here); it in the game (online or offline, invulnerable,
-// gets hungry); automatic presence; its name, skin, aliases, owners and when it answers chat; the languages; the
-// persona prompt.
+// Settings → Player: this world (its name and the rules here); this server (the time zone of its clock); it in the
+// game (online or offline, invulnerable, gets hungry); automatic presence; its name, skin, aliases, owners and when it
+// answers chat; the languages; the persona prompt.
 
 import { type SubmitEvent, useEffect, useState } from 'react'
 import { ActButton, Field } from '@/components/ui'
@@ -14,6 +14,7 @@ import { toast } from '@/lib/toast'
 import { botStore, loadBot, saveBot } from './bot'
 import { dropDraft, useBusy, useDraft } from './forms'
 import { LanguageCard } from './language'
+import { ServerCard } from './server'
 import type { WorldRef } from '@/lib/types'
 import type { BotConfig, BotData, ProfileOutcome, SettingsOverview } from './types'
 
@@ -497,6 +498,7 @@ export function PlayerTab({ shown }: { shown: boolean }) {
   return (
     <div className="stack">
       <EnvironmentForm bot={data.bot} world={data.world ?? null} />
+      {data.server ? <ServerCard name={data.bot.name} server={data.server} /> : null}
       <LiveCard bot={data.bot} />
       <PresenceForm bot={data.bot} />
       <IdentityForm bot={data.bot} />
