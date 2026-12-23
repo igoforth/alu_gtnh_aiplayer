@@ -11,7 +11,6 @@ import java.util.UUID;
 
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.inventory.Container;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 
@@ -68,31 +67,6 @@ public final class BetterQuestingClient implements ModClient {
     static final String KEY = "key.betterquesting.quests";
 
     // ---- ModClient: nothing of it reaches the server except the screen's buttons ----------------------------------
-
-    @Override
-    public void keys(JsonArray out) {}
-
-    @Override
-    public boolean press(Bot bot, String key) {
-        return false;
-    }
-
-    @Override
-    public void usedInAir(BotConnection conn, ItemStack held) {}
-
-    @Override
-    public void tick(Bot bot, EntityPlayerMP p) {}
-
-    @Override
-    public void worn(EntityPlayerMP p, List<Worn> out) {}
-
-    @Override
-    public void controls(Container c, JsonArray out) {}
-
-    @Override
-    public boolean pressControl(Bot bot, Container c, String key) {
-        return false;
-    }
 
     @Override
     public void clientScreens(JsonArray out) {

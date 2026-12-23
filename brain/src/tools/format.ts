@@ -446,6 +446,8 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number } = {
   const flags: string[] = []
   if (status.inWater) flags.push('in water')
   if (status.onGround === false) flags.push(airText(status.aboveGround, status.motion))
+  if (status.flying === true) flags.push('flying (hold_keys: jump climbs, sneak sinks, fly: false ends it)')
+  else if (status.canFly === true) flags.push('able to fly (hold_keys with fly: true starts it)')
   lines.push(
     `${status.name}: online in ${dimName(status.dim)} at block ${formatPos(status.block ?? status.pos)}` +
       `, health ${status.health ?? '?'}/${status.maxHealth ?? '?'}, food ${status.food ?? '?'}` +
@@ -1678,6 +1680,23 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
 
 export const HOLD_TRACK_SHOWN = 12
 
+/**
+ * What became of the flight a player starts with two taps of jump, when the task tapped or the bot is in it. A body
+ * that does not know that flight says nothing of it.
+ */
+function flightLine(result: Record<string, unknown>, fly: unknown): string | undefined {
+  if (typeof result.flying !== 'boolean') {
+    return typeof fly === 'boolean' ? 'jump was not tapped twice: the body on the game server is older than that flight' : undefined
+  }
+  if (fly === true) {
+    if (result.flying) return 'flying: jump climbs, sneak sinks, with neither you stay at this height'
+    if (result.canFly !== true) return 'not flying: the two taps of jump did nothing, because nothing you wear or carry lets you fly that way now'
+    return 'not flying now, though you may fly: a flight ends when you touch the ground'
+  }
+  if (fly === false) return result.flying ? 'still flying' : 'not flying'
+  return result.flying ? 'flying' : undefined
+}
+
 /** Why the keys were released (stopped in a hold task's result). */
 const HOLD_STOPS: Record<string, string> = {
   ticks: 'the time was up',
@@ -1702,6 +1721,8 @@ export function holdResultLines(result: Record<string, unknown>, params?: Record
   const motion = isRecord(result.motion) ? (result.motion as unknown as Vec3) : undefined
   const above = typeof result.aboveGround === 'number' ? result.aboveGround : undefined
   lines.push(`now at ${at}: ${result.onGround === true ? `on the ground${motion ? `, ${motionText(motion)}` : ''}` : airText(above, motion)}`)
+  const flight = flightLine(result, params?.fly)
+  if (flight) lines.push(flight)
   if (isRecord(result.from)) lines.push(`started at ${exactPos(result.from as unknown as Vec3)}; lowest y ${String(result.lowest)}, highest y ${String(result.highest)}`)
   const track = Array.isArray(result.track) ? result.track.filter(isRecord) : []
   if (track.length > 1) {

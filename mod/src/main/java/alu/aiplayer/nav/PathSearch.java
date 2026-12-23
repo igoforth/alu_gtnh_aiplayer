@@ -12,7 +12,8 @@ import java.util.PriorityQueue;
  * <p>
  * Moves: walk to a neighbour on the same level, step or jump up one, walk off an edge and drop up to three, build a
  * one-block pillar under the feet, dig straight down one, climb up or down a ladder (and step off it onto a floor
- * beside it, or from a floor onto it). Any of them may first break blocks that are in the way when the
+ * beside it, or from a floor onto it), and, for a bot the game lets fly as in creative mode, fly in a straight line
+ * through open cells in any of the six directions. Any of them but flying may first break blocks that are in the way when the
  * {@link NavWorld} allows it. Each step records only where it goes and how; the follower works out at the
  * time what has to be cleared, since the world may have changed.
  */
@@ -41,6 +42,12 @@ public final class PathSearch {
     public static final byte CLIMB_DOWN = 8;
     /** In a liquid column: hold jump to rise, release it to sink. */
     public static final byte SWIM = 9;
+    /**
+     * In the flight of creative mode, straight to an open cell beside, above or below this one, up to
+     * {@link #FLY_RUNS the longest run} away with every cell between open too. From the ground it takes off first;
+     * a flight that is followed by another kind of step, or by none, lands in its cell.
+     */
+    public static final byte FLY = 10;
 
     public static final class Step {
 
@@ -65,12 +72,24 @@ public final class PathSearch {
     /** Ticks per block: a player pushing into a ladder rises about 0.12 a tick, and slides down at 0.15. */
     private static final double LADDER_UP_COST = 8.5;
     private static final double LADDER_DOWN_COST = 7.0;
+    /** Ticks per block flown: a flying player reaches about 0.54 blocks a tick, and gives some of it up at turns. */
+    private static final double FLY_COST = 2.5;
+    /** Leaving the ground and coming to rest on it again, counted once, at take-off. */
+    private static final double TAKE_OFF_COST = 14.0;
+    /**
+     * How far one step of flight goes: each of these many cells along a straight open run. Open sky is crossed in
+     * few nodes, and every length up to the longest can be put together from them.
+     */
+    private static final int[] FLY_RUNS = { 1, 2, 4, 8, 16 };
+    /** Flight is planned below this height only. */
+    private static final int FLY_CEILING = 250;
     private static final double HEURISTIC_WEIGHT = 1.3;
     /** How far a bot that can be hurt will let itself fall. */
     public static final int SAFE_DROP = 3;
     /** How far one that cannot be hurt will: off a roof, not down a ravine. */
     public static final int FEARLESS_DROP = 40;
     private static final int[][] DIRS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+    private static final int[][] FLY_DIRS = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 }, { 0, -1, 0 } };
 
     private static final class Node {
 
@@ -110,6 +129,7 @@ public final class PathSearch {
     private final int maxNodes;
     private final int maxDrop;
     private final boolean swim;
+    private final boolean fly;
     private final Map<Long, Node> nodes = new HashMap<>();
     private final PriorityQueue<Entry> open = new PriorityQueue<>();
     private final Node start;
@@ -126,7 +146,16 @@ public final class PathSearch {
 
     public PathSearch(NavWorld nav, int sx, int sy, int sz, Goal goal, boolean canPillar, int maxNodes,
         int maxDrop, boolean swim) {
+        this(nav, sx, sy, sz, goal, canPillar, maxNodes, maxDrop, swim, false);
+    }
+
+    /**
+     * @param fly the bot may fly as in creative mode, so the way may go through the air
+     */
+    public PathSearch(NavWorld nav, int sx, int sy, int sz, Goal goal, boolean canPillar, int maxNodes,
+        int maxDrop, boolean swim, boolean fly) {
         this.swim = swim;
+        this.fly = fly;
         this.maxDrop = maxDrop;
         this.nav = nav;
         this.goal = goal;
@@ -173,8 +202,8 @@ public final class PathSearch {
             }
             if (n.closed || e.f > n.f) continue;
             n.closed = true;
-            // A cell where the bot only hangs on a ladder is no place to stop.
-            if (goal.reached(n.x, n.y, n.z) && stand(n.x, n.y, n.z) != HANGING) return finish(n, Status.FOUND);
+            // A cell where the bot only hangs on a ladder, or hovers, is no place to stop.
+            if (goal.reached(n.x, n.y, n.z) && stand(n.x, n.y, n.z) != HANGING && !inAir(n)) return finish(n, Status.FOUND);
             if (n.h < best.h) best = n;
             if (++expanded >= maxNodes) {
                 return best != start && best.h < start.h - 0.5 ? finish(best, Status.PARTIAL)
@@ -191,6 +220,8 @@ public final class PathSearch {
     private Status finish(Node end, Status result) {
         status = result;
         if (end != null) {
+            // A way that only gets closer does not end in the air: it ends at the last place to stand.
+            while (end.parent != null && inAir(end)) end = end.parent;
             progress = start.h - end.h;
             List<Step> steps = new ArrayList<>();
             for (Node n = end; n != null && n.parent != null; n = n.parent) steps.add(new Step(n.x, n.y, n.z, n.move));
@@ -229,6 +260,39 @@ public final class PathSearch {
         return nav.nearHazard(x, y, z) ? 0 : 1;
     }
 
+    /** Whether the bot is in flight at this node with nothing to stand on: flown to, or where a flying bot starts. */
+    private boolean inAir(Node n) {
+        return fly && (n.move == FLY || n == start) && stand(n.x, n.y, n.z) == 0;
+    }
+
+    /**
+     * A cell to fly through: open for the body and one more above it, since a hovering body does not keep to an exact
+     * height.
+     */
+    private boolean flyable(int x, int y, int z) {
+        return y >= 1 && y < FLY_CEILING
+            && nav.cls(x, y, z) == NavWorld.OPEN
+            && nav.cls(x, y + 1, z) == NavWorld.OPEN
+            && nav.cls(x, y + 2, z) == NavWorld.OPEN
+            && !nav.nearHazard(x, y, z);
+    }
+
+    private void flyOn(Node n) {
+        double first = n.move == FLY || inAir(n) ? 0 : TAKE_OFF_COST;
+        int longest = FLY_RUNS[FLY_RUNS.length - 1];
+        for (int[] d : FLY_DIRS) {
+            int run = 0;
+            for (int k = 1; k <= longest; k++) {
+                int x = n.x + d[0] * k, y = n.y + d[1] * k, z = n.z + d[2] * k;
+                if (!flyable(x, y, z)) break;
+                if (k == FLY_RUNS[run]) {
+                    relax(n, x, y, z, FLY, first + FLY_COST * k);
+                    run++;
+                }
+            }
+        }
+    }
+
     private static boolean openOrWater(byte c) {
         return c == NavWorld.OPEN || c == NavWorld.WATER;
     }
@@ -248,6 +312,11 @@ public final class PathSearch {
 
     private void expand(Node n) {
         int x = n.x, y = n.y, z = n.z;
+        if (fly) {
+            flyOn(n);
+            // In the air there is nothing to walk on, dig or build from.
+            if (inAir(n)) return;
+        }
         int here = n == start ? Math.max(1, stand(x, y, z)) : stand(x, y, z);
         if (here == 0) here = 1; // reached by breaking into a cell whose floor is solid
         boolean inWater = here == 3;

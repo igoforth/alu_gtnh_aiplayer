@@ -125,7 +125,20 @@ public final class Bot implements BotConnection.Listener {
         if (p.getHealth() <= 0.0F || p.isDead) return;
         motion.apply(p);
         step(scm, p);
+        // A client ends its flight when it touches the ground.
+        if (p == player() && p.onGround && p.capabilities.isFlying) fly(false);
         motion.clear();
+    }
+
+    /**
+     * Starts or ends the flight the game lets a player start by itself, as the second of two quick taps of jump does
+     * in a client: the client only tells the server, which allows flying to whoever may fly (creative mode, or
+     * something worn or carried that grants it). Returns whether the bot flies now.
+     */
+    public boolean fly(boolean flying) {
+        EntityPlayerMP p = player();
+        p.capabilities.isFlying = flying && p.capabilities.allowFlying;
+        return p.capabilities.isFlying;
     }
 
     /** One tick of player physics, standing in for the movement packets a client would send. */
@@ -544,6 +557,8 @@ public final class Bot implements BotConnection.Listener {
         o.addProperty("yaw", J.round(MathHelper.wrapAngleTo180_float(p.rotationYaw)));
         o.addProperty("pitch", J.round(p.rotationPitch));
         o.addProperty("onGround", p.onGround);
+        if (p.capabilities.allowFlying) o.addProperty("canFly", true);
+        if (p.capabilities.isFlying) o.addProperty("flying", true);
         o.addProperty("sprinting", p.isSprinting());
         o.addProperty("inWater", p.isInWater());
         o.addProperty("health", J.round(p.getHealth()));

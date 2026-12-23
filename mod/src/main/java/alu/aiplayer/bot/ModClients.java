@@ -10,6 +10,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.IChatComponent;
+import net.minecraft.util.StatCollector;
 import net.minecraftforge.fluids.FluidTank;
 
 import com.google.gson.JsonArray;
@@ -39,43 +40,59 @@ public final class ModClients {
 
     private static final List<ModClient> ALL = load();
 
+    /** A mod's client parts: made when the mod is here, and what bots go without when they cannot be reached. */
+    private interface Maker {
+
+        ModClient make() throws ReflectiveOperationException;
+    }
+
+    private static void add(List<ModClient> out, String modId, Maker maker, String without) {
+        if (!Loader.isModLoaded(modId)) return;
+        try {
+            out.add(maker.make());
+        } catch (Throwable t) {
+            AiPlayerMod.LOG.warn(without, t);
+        }
+    }
+
     private static List<ModClient> load() {
         List<ModClient> out = new ArrayList<>();
-        if (Loader.isModLoaded("adventurebackpack")) {
-            try {
-                out.add(new AdventureBackpackClient());
-            } catch (Throwable t) {
-                AiPlayerMod.LOG.warn("Adventure Backpack is here but its client parts cannot be reached; bots cannot press its keys", t);
-            }
-        }
-        if (Loader.isModLoaded("betterquesting")) {
-            try {
-                out.add(new BetterQuestingClient());
-            } catch (Throwable t) {
-                AiPlayerMod.LOG.warn("BetterQuesting is here but its client parts cannot be reached; bots cannot use the quest book", t);
-            }
-        }
-        if (Loader.isModLoaded("cosmeticarmorreworked")) {
-            try {
-                out.add(new CosmeticArmorClient());
-            } catch (Throwable t) {
-                AiPlayerMod.LOG.warn("Cosmetic Armor is here but its client parts cannot be reached; bots cannot hide their armor, and what players show in place of theirs is not told", t);
-            }
-        }
-        if (Loader.isModLoaded("TConstruct")) {
-            try {
-                out.add(new TinkersClient());
-            } catch (Throwable t) {
-                AiPlayerMod.LOG.warn("Tinkers Construct is here but its stencil controls cannot be reached", t);
-            }
-        }
-        if (Loader.isModLoaded("StevesCarts")) {
-            try {
-                out.add(new StevesCartsClient());
-            } catch (Throwable t) {
-                AiPlayerMod.LOG.warn("Steve's Carts is here but its cart assembler's button cannot be reached", t);
-            }
-        }
+        add(
+            out,
+            "adventurebackpack",
+            AdventureBackpackClient::new,
+            "Adventure Backpack is here but its client parts cannot be reached; bots cannot press its keys");
+        add(
+            out,
+            "betterquesting",
+            BetterQuestingClient::new,
+            "BetterQuesting is here but its client parts cannot be reached; bots cannot use the quest book");
+        add(
+            out,
+            "cosmeticarmorreworked",
+            CosmeticArmorClient::new,
+            "Cosmetic Armor is here but its client parts cannot be reached; bots cannot hide their armor, and what players show in place of theirs is not told");
+        add(out, "TConstruct", TinkersClient::new, "Tinkers Construct is here but its stencil controls cannot be reached");
+        add(
+            out,
+            "ThaumicTinkerer",
+            ThaumicTinkererClient::new,
+            "Thaumic Tinkerer is here but its client parts cannot be reached; bots cannot switch its awakened armor off and on");
+        add(
+            out,
+            "ae2fc",
+            FluidCraftClient::new,
+            "AE2 Fluid Crafting is here but its client parts cannot be reached; bots cannot press the keys of its wireless universal terminal");
+        add(
+            out,
+            "ae2wct",
+            WirelessCraftingTerminalClient::new,
+            "Wireless Crafting Terminal is here but its client parts cannot be reached; bots cannot press its key");
+        add(
+            out,
+            "StevesCarts",
+            StevesCartsClient::new,
+            "Steve's Carts is here but its cart assembler's button cannot be reached");
         return out;
     }
 
@@ -129,6 +146,15 @@ public final class ModClients {
         return screen.get("screen")
             .getAsString() + " is a screen drawn only by a game client; the server has no such screen to open. What its buttons do: "
             + instead;
+    }
+
+    /** One key of a mod as {key, name, category}: the game's name for the binding, and what a client shows for it. */
+    static void key(JsonArray out, String key, String category) {
+        JsonObject o = new JsonObject();
+        o.addProperty("key", key);
+        o.addProperty("name", StatCollector.translateToLocal(key));
+        o.addProperty("category", StatCollector.translateToLocal(category));
+        out.add(o);
     }
 
     /** Every key a bot can press: [{key, name, category}]. */
@@ -336,7 +362,11 @@ public final class ModClients {
      * handed to the server's handlers of that channel, on this thread, the way a packet from a client reaches them.
      */
     static void send(BotConnection conn, Object network, Object message) {
-        FMLProxyPacket out = (FMLProxyPacket) ((SimpleNetworkWrapper) network).getPacketFrom((IMessage) message);
+        deliver(conn, (FMLProxyPacket) ((SimpleNetworkWrapper) network).getPacketFrom((IMessage) message));
+    }
+
+    /** Hands the server a packet of a mod's channel as one arriving from this player's client, on this thread. */
+    static void deliver(BotConnection conn, FMLProxyPacket out) {
         FMLProxyPacket in = new FMLProxyPacket(
             out.payload()
                 .copy(),

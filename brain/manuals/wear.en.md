@@ -32,6 +32,13 @@ Read this when you need to put a copter pack, jetpack or adventure backpack on y
 - Falling into water switches it off by itself. When out of fuel: on the ground it switches off, and hover drops back to normal (slowly sinking). While it is on you take no fall damage.
 - Example (tested on the test server): pressing toggleActions while sneaking switched it on, pressing again without sneaking switched to hover; `hold_keys { seconds: 15, jump: true, above: 10 }` rose to 10.08 blocks above the ground in 2.8 seconds and stayed there; `hold_keys { seconds: 3 }` hovered for 3 seconds without moving at all; `hold_keys { seconds: 15, toward: { x: 33, z: -10 }, range: 8 }` flew 22.5 blocks west (2 seconds) and let go, then while coming down glided on to 0.05 blocks from the centre of that point; `hold_keys { seconds: 20, sneak: true, above: 0 }` landed in 1.7 seconds; pressing toggleActions while sneaking switched it off. The whole trip used 115 mB of Diesel.
 
+# Flying as in creative mode
+- Some things you wear or carry let you fly the way a player flies in creative mode (the Robes of the Stratosphere, for one; whatever grants it works the same). get_status then says `able to fly`.
+- A player starts that flight by tapping jump twice. `hold_keys { fly: true }` taps for you: from the ground the first tap is a jump, and the flight starts once your feet have left it. `fly: false` ends it and you fall.
+- In flight, hold jump to climb and sneak to sink; with neither you stay at that height, also between tasks. `toward` flies forward, with no path finding. The flight ends by itself when you touch the ground.
+- You seldom need to fly by hand: while you are able to fly, go_to and the tasks that walk somewhere fly by themselves where it helps (travel manual).
+- The result of hold_keys says whether you are flying. If it says nothing lets you fly, look at what you wear: its own switch may be off (a key in press_key), or it may need something it lacks.
+
 # Coal jetpack
 - Its screen has two slots for adding water (water buckets and water cells pour into the 8000 mB water tank, and the empty ones drop into the slot below) and one fuel slot (coal and other things that burn). The other tank is steam (16000 mB).
 - While on (press toggleActions while sneaking) it burns fuel and the temperature slowly rises (`temperature` in its data; tested in game, going from 0 to 100 took over 80 seconds), and above 100 it starts boiling water into steam (tested in game, about 80 mB more per second).
