@@ -68,7 +68,10 @@ describe('the roster: what is always in the list', () => {
   // looks up where things are), and remember says that its notes are this world's and the bot's own and that places go
   // to the base's locations (+61). work 19,302 → 20,830 (ceiling 19,350 → 20,850), talk 8,580 → 10,108 (ceiling
   // 8,600 → 10,150); helpers load neither and are unchanged.
-  for (const [line, ceiling] of [['work', 20_850], ['talk', 10_150], ['helper', 13_400]] as const) {
+  // The talk line chooses what it listens to: tell_worker gains reports, say and whisper gain listen (+934 together),
+  // and report says that whether a plain note wakes the talk line is the talk line's choice for the job (+202).
+  // work 20,830 → 21,032 (ceiling 20,850 → 21,050), talk 10,108 → 11,042 (ceiling 10,150 → 11,050).
+  for (const [line, ceiling] of [['work', 21_050], ['talk', 11_050], ['helper', 13_400]] as const) {
     it(`Against growing back: what the ${line} line is sent every turn is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const specs = lineToolSpecs(LISTS[line], { canSee: false, line })
       const sizes = specs.tools.map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length })).sort((a, b) => b.chars - a.chars)

@@ -2,7 +2,7 @@ Read this before you start a job that changes the terrain, such as levelling, cl
 
 # Look carefully first
 - When you aren't sure of the range or height, first look at the terrain with scan_area, or just ask someone; don't guess coordinates. When someone says "here", "this patch of land" or "next to me", first find where they are with inspect_entity, then confirm with scan_area or look_around (give look_around or find_blocks at to look around that position, without walking there first).
-- When the range or height is your own guess, have someone confirm it before you start: ask with report and question: true (a report without question just leaves a note, which the talk line only sees the next time it is woken).
+- When the range or height is your own guess, have someone confirm it before you start: ask with report and question: true (whether a report without question wakes the talk line depends on the job; a question always does).
 - To see what an area looks like as a whole (the lie of the land, what buildings there are, whether finished work is right): when your model can see images, you can ask for a picture with view_area; exact heights and blocks still go by scan_area and inspect_block. How to read the pictures, and what to do when you can't see images, is in the pictures manual.
 - The ranges of these tools are all given as two opposite corners, any two: flatten_area takes (x1, z1) and (x2, z2), clear_area and fill_area take (x1, y1, z1) and (x2, y2, z2).
 - flatten_area fills holes with common filler by default (dirt, cobblestone and the like); to use only certain kinds, give fillItems (a list of block ids, such as ["minecraft:dirt"]). When you aren't sure what height (y) to level to, look with scan_area first.

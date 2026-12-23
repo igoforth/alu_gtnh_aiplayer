@@ -35,9 +35,15 @@ export interface BridgeConfig {
 }
 
 export interface WakeConfig {
-  /** mention: triggers only when its name is mentioned or they just talked; all: every chat message triggers. */
+  /**
+   * mention: chat triggers only when its name is mentioned, or the talk line asked to hear that player's reply; all:
+   * every chat message triggers.
+   */
   mode: 'mention' | 'all'
-  /** After a player talks with the bot, for how many seconds its name isn't needed. */
+  /**
+   * How many seconds the talk line listens for a reply it asked to hear (say and whisper with listen); 0: it does not
+   * listen. The key is from when this was a fixed window after every exchange, and stays so stored configs keep working.
+   */
   conversationWindowSec: number
 }
 
@@ -287,7 +293,7 @@ export const DEFAULT_LIMITS: LimitsConfig = {
 export const ROUTINE_MINUTES_LIMIT = 7 * 24 * 60
 
 /**
- * The conversation window is 5 minutes by default: 60 seconds proved too short in practice, since it ignored messages
+ * It listens for a reply for 5 minutes by default: 60 seconds proved too short in practice, since it ignored answers
  * without its name that came a little over a minute later.
  */
 export const DEFAULT_WAKE: WakeConfig = { mode: 'mention', conversationWindowSec: 300 }

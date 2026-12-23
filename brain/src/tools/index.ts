@@ -460,7 +460,7 @@ export function otherLine(line: ToolLine, name: string): string | undefined {
     return undefined
   }
   if (!TALK_ONLY.includes(name)) return undefined
-  if (SPEAKING_TOOLS.includes(name)) return `Not done: "${name}" is not yours. The worker line does not speak to players; the talk line does. Tell it in the text that ends your turn, or with report (a plain report waits until the talk line is next woken; question: true wakes it), and it decides what to say to whom.`
+  if (SPEAKING_TOOLS.includes(name)) return `Not done: "${name}" is not yours. The worker line does not speak to players; the talk line does. Tell it in the text that ends your turn, or with report (question: true when you need an answer), and it decides what to say to whom.`
   if (name === ask.name) return `Not done: "ask" is the talk line's. You have the lookup tools and run_program yourself; to have something thought through while you go on with the body, send a helper with start_helper.`
   return `Not done: "${name}" is the talk line's tool for handing you work and stopping you; you are the worker. To tell the talk line something, use report.`
 }

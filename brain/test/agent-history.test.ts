@@ -759,7 +759,9 @@ describe('the history after the agent has run for a long time', () => {
     // 25,000 to 15,000 with it: the prompt and the tool list are still what the number is made of
     // → 20,950: worlds. base_methods joins the loaded tools (it finds the base's locations and setups), remember and
     // the prompt say what goes where; now 20,878
-    assert.ok(h.agent.contextTokens('work') > 15_000 && h.agent.contextTokens('work') < 20_950, `context ${h.agent.contextTokens('work')}`)
+    // → 21,150: report and the prompt say what a plain report does when the talk line listens to every report of a
+    // job and when it listens for questions only; now 21,096
+    assert.ok(h.agent.contextTokens('work') > 15_000 && h.agent.contextTokens('work') < 21_150, `context ${h.agent.contextTokens('work')}`)
     for (let i = 2; i <= 12; i++) {
       h.llm.enqueue(respond(i), respond(i))
       h.agent.handleEvent(taskEnded(`t${i}`, 'done'))

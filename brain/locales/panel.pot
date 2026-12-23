@@ -468,10 +468,6 @@ msgstr ""
 msgid "Adds game events (system messages, tasks starting…) and all the notes"
 msgstr ""
 
-#: panel/src/views/settings/player.tsx:403
-msgid "After someone's message wakes it, or after it speaks in that turn, that person can keep talking for this long without calling its name again; after that they must call it again."
-msgstr ""
-
 #: panel/src/views/settings/records.tsx:154
 msgid "Alarms it set itself: when one is due, it is woken with the note it wrote at the time. They survive a brain restart."
 msgstr ""
@@ -1122,10 +1118,6 @@ msgstr ""
 
 #: panel/src/views/chat/page.tsx:191
 msgid "Conversation and activity log"
-msgstr ""
-
-#: panel/src/views/settings/player.tsx:401
-msgid "Conversation window (seconds)"
 msgstr ""
 
 #: panel/src/views/settings/models.tsx:215
@@ -2803,6 +2795,10 @@ msgstr ""
 #: panel/src/views/settings/limits.tsx:124
 #: panel/src/views/settings/page.tsx:27
 msgid "Limits"
+msgstr ""
+
+#: panel/src/views/settings/player.tsx:401
+msgid "Listen for a reply (seconds)"
 msgstr ""
 
 #: panel/src/lib/data.ts:61
@@ -6233,12 +6229,16 @@ msgstr ""
 msgid "When it answers chat"
 msgstr ""
 
+#: panel/src/views/settings/player.tsx:403
+msgid "When it asks someone a question, it can listen for their reply: for this long, or until it has answered that reply, what they say wakes it without its name. 0: it never listens, and only its name wakes it."
+msgstr ""
+
 #: panel/src/views/settings/limits.tsx:101
 msgid "When it starts a routine it can ask for more time, up to this. Default 720 (12 hours)."
 msgstr ""
 
 #: panel/src/views/settings/player.tsx:396
-msgid "When its name is called, or someone just talked to it"
+msgid "When its name is called, or it is listening for a reply"
 msgstr ""
 
 #: panel/src/views/settings/player.tsx:378
@@ -7862,5 +7862,5 @@ msgid "“Automatic presence” is on: with no real players on the server and no
 msgstr ""
 
 #: panel/src/views/settings/player.tsx:391
-msgid "“When its name is called”: a public chat message wakes it only if it mentions its name or an alias; within the conversation window, follow-ups need no name. A message after the window without its name does not wake it and is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it."
+msgid "“When its name is called”: a public chat message wakes it only if it mentions its name or an alias, or comes from someone whose reply it asked to hear (when it asks a question, it can listen for that person’s answer). Any other message is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it."
 msgstr ""
