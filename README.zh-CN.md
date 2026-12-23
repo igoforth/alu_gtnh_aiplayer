@@ -13,7 +13,7 @@ GTNH 2.9.0（Minecraft 1.7.10）服务器里的 AI 玩家。它是一个真的�
 
 大脑分两条线：**对话线**跟人说话，**干活线**操作身体。所以它干着活也能回你的话。要查、要算的事（配方、任务、扫描周围），两条线都可以派一个子思维去办，再拿回答案。
 
-模型由你提供：OpenAI 兼容接口、Anthropic 兼容接口，或者通过 Claude Code 用 Claude 订阅。bot 说中文或英文。
+模型由你提供：OpenAI 兼容接口、Anthropic 兼容接口，通过 Claude Code 用 Claude 订阅，或者通过 OpenAI 的 Sign in with ChatGPT 用你的 ChatGPT 套餐。bot 说中文或英文。
 
 一个 bot 是**队长**。它最多还能叫来 6 个，组成**小队**：每个有自己的名字、记忆和分工，彼此像玩家一样用私聊交流，队长的面板能看到所有 bot。见 [docs/SQUAD.md](docs/SQUAD.md)。
 

@@ -92,6 +92,7 @@ describe('Settings → Models: the provider form', () => {
     fireEvent.change(input('pf-kind'), { target: { value: 'claude-code' } })
     assert.equal(input('pf-url').closest('div')?.hidden, true)
     assert.equal(input('pf-key').closest('div')?.hidden, true)
+    screen.getByText('No URL or key needed: run claude auth login first.')
     assert.equal(input('pf-url').required, false)
     fireEvent.change(input('pf-kind'), { target: { value: 'openai-chat' } })
     type('pf-url', 'https://gateway.example.com/v1')

@@ -1,5 +1,6 @@
 // The common types of the model call layer. This layer knows nothing of Minecraft or of the agent.
 
+import type { ChatGptAccount } from './chatgpt-account.ts'
 import type { QueryFn } from './claude-code.ts'
 import type { ProviderKind } from './registry.ts'
 
@@ -197,14 +198,25 @@ export interface AdapterDeps {
   fetch?: typeof fetch
   /** Replaces the Agent SDK's query() for the claude-code adapter (tests). */
   claudeQuery?: QueryFn
+  /** The ChatGPT sign-in the chatgpt adapter uses in place of the process's own (tests). */
+  chatgptAccount?: ChatGptAccount
 }
 
 /** The adapter for one API. Adding one = writing an object like this and registering it in registry.ts. */
 export interface Adapter {
   label: string
   baseUrlExample: string
-  /** Runs on this machine with its own login: the provider has no base URL and no API key. */
-  local?: boolean
+  /** Has a sign-in of its own (a subscription): the provider has no base URL and no API key. */
+  local?: {
+    /** What it is called; a provider without a label is named after it. */
+    name: string
+    /** Whose login it uses, for the panel's provider card (translatable via N_). */
+    signIn: string
+    /** What to do before using it, shown in the panel's provider form in place of the address and key (translatable via N_). */
+    hint: string
+    /** The sign-in is made on the panel itself: which account box the provider's card shows. */
+    account?: string
+  }
   /** Example JSON placeholder shown in the panel's "Extra request parameters" box. */
   extraBodyPlaceholder?: string
   /** Short hint shown under the panel's "Extra request parameters" box (translatable via N_). */

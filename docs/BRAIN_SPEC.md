@@ -81,8 +81,8 @@ interface LlmClient { generate(req: GenerateRequest): Promise<GenerateResult> }
 ```ts
 interface ProviderConfig {
   id: string; label: string
-  kind: 'openai-chat' | 'anthropic-messages'
-  baseUrl: string            // openai-chat 例: https://api.openai.com/v1   anthropic-messages 例: https://api.anthropic.com
+  kind: 'openai-chat' | 'anthropic-messages' | 'claude-code' | 'chatgpt'
+  baseUrl: string            // claude-code 和 chatgpt 为空；openai-chat 例: https://api.openai.com/v1   anthropic-messages 例: https://api.anthropic.com
   apiKey: string
   model: string
   maxOutputTokens?: number; temperature?: number; timeoutMs?: number
@@ -102,6 +102,9 @@ interface ProviderConfig {
   开关：`authStyle`（`x-api-key` 默认 / `bearer`，后者给第三方网关用）、`promptCaching`（默认开：给 system 和最后一个工具定义加 `cache_control`）。
   `thinking` / `redacted_thinking` 块必须存成 OpaquePart 并在后续请求里原样、原位置回传，否则带思考的工具循环会被接口拒绝。
   连续的同角色消息要合并，工具结果必须紧跟对应的工具调用，这些格式约束在适配器里保证。
+- `chatgpt`：通过 OpenAI 的 Sign in with ChatGPT 使用主人的 ChatGPT 套餐。没有 `baseUrl`，也没有 `apiKey`：主人在面板上登录（`llm/chatgpt-account.ts`），请求带着这次登录的访问令牌发到 `POST https://api.openai.com/v1/responses`，`store: false`、`stream: true`，系统提示词作为 `instructions`，整段对话作为 `input` 的各项。
+  开关：`effort`（`reasoning.effort`；`default` 不设）、`replayReasoning`（默认开：reasoning 项存成 OpaquePart 并原样回传）。
+  `maxOutputTokens` 和 `temperature` 不会发出去：套餐这条线路不接受。回复从事件流里收集，只有 `response.completed` 才算成功。遇到 401 刷新一次令牌；`subscription_sharing_usage_limit_exceeded` 是不重试的 `rate_limit`。
 - 新增一家 = 加一个文件并在注册表登记。写一段 README 说明怎么加。
 
 共用部分：
@@ -392,6 +395,13 @@ interface ProviderConfig {
   - `body`：`task` 是身体正在做的任务（`progress` 身体给了才有），`queue` 是排队的。连不上身体时是 `{ "online": false, "task": null, "queue": [], "error": "…" }`。取消是 `POST /api/tasks/cancel`。
 
 **总停止** `POST /api/work/stop`，body 可带 `{ "reason": "…" }` → `{ "ok": true, "turn": true, "routine": "r3", "tasks": 2, "dropped": 1, "helpers": 1 }`（打断了正在跑的一轮没有 / 停掉的例程编号或 `null` / 取消了几个身体任务 / 放下了几件它还没处理的事 / 一起停了几个在想的子思维；身体的任务没取消成时 `ok: false` 并带 `error`）。除了子思维，和对话线的 `stop_work` 是同一件事（`stop_work` 不停子思维）；停掉的子思维到现在想到的照样交回派它的那条线，`note` 写着“主人在面板上点“全部停下”时一起停的”。日志里是一条 `relay`（`type: "stop"`, `from: "panel"`，停了子思维时正文末尾写着“一起停了子思维 h3”）。
+
+**ChatGPT 套餐的登录**（`/api/chatgpt…`，给 `chatgpt` 这种接口的服务商用；整个小队共用一个账号）。任何回答里都没有令牌、代码或校验码。
+
+- `GET /api/chatgpt` → `{ signedIn, planEnabled, email, consent: { agreedAt } | null, welcomed, registered: { email } | null, limit: { code, message, at } | null, login: { id, state: "pending" | "exchanging" | "done" | "failed" | "cancelled", leg: 1 | 2, url?, redirect?, port?, listening, errorCode?, error? } | null, owners: string[], usageUrl }`。下面每个端点都返回同样的内容。
+- `POST /api/chatgpt/consent { agree: true }`：记下主人同意了那份说明（只记一次，带时间，日志里有一行）。`POST /api/chatgpt/welcomed`：记下第一次登录后的确认已经看过。
+- `POST /api/chatgpt/login { fresh?: true }`：开始一次登录（还没同意说明时是 409 `consent_required`），要打开的页面在 `login.url` 里；`fresh` 为另一个账号重新登记应用。`POST /api/chatgpt/login/complete { url }`：用主人浏览器最后停在的地址完成登录（400 `not_callback` / `state_mismatch`，409 `no_login`）。`POST /api/chatgpt/login/cancel`：放弃这次登录，或者清掉已经结束的那次。
+- `POST /api/chatgpt/logout`：结束 OpenAI 那边的会话并删除令牌；回答里多一个 `revoked: boolean`（OpenAI 是否确认）。
 
 **两条线各选一个模型。**
 

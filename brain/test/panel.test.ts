@@ -8,7 +8,8 @@ import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { setFallbackLanguage } from '../src/i18n/index.ts'
 import type { ProviderConfig, RemoteModelsResult, TestConnectionResult } from '../src/llm/index.ts'
-import { LlmError } from '../src/llm/index.ts'
+import { ChatGptAccount, LlmError } from '../src/llm/index.ts'
+import { TOKEN_URL } from '../src/llm/chatgpt-auth.ts'
 import { DesignWorkspace, decodePng } from '../src/design/index.ts'
 import { itemLines, parseItemIcons } from '../src/packdata/icons.ts'
 import type { ItemIcons } from '../src/packdata/icons.ts'
@@ -34,6 +35,7 @@ import { UsageStore } from '../src/store/usage.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame, chat, makeAgent, relays, reply, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
+import { FakeOpenAi, ISSUED_CLIENT, credentials } from './fixture-chatgpt.ts'
 import { buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
 import { P, R, writePlanFixture } from './fixture-plan.ts'
 import { S, writeStructureFixture } from './fixture-structures.ts'
@@ -53,7 +55,7 @@ const skinValue = (hash: string, timestamp = 1) =>
  */
 const PANEL_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'panel-export')
 
-async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtlas; structures?: StructureBook; guide?: GuideBook; tooltips?: TooltipTable; log?: ActivityLog; dir?: { dir: string; cleanup(): void }; lines?: AgentHarness; icons?: ItemIcons; packdata?: PackData; planner?: PlannerWorkspace; skinPictures?: SkinPictures } = {}) {
+async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtlas; structures?: StructureBook; guide?: GuideBook; tooltips?: TooltipTable; log?: ActivityLog; dir?: { dir: string; cleanup(): void }; lines?: AgentHarness; icons?: ItemIcons; packdata?: PackData; planner?: PlannerWorkspace; skinPictures?: SkinPictures; chatgpt?: ChatGptAccount } = {}) {
   /**
    * What Mojang pretends to answer when a skin is looked up (by account name in lower case); accounts not listed are
    * no_account.
@@ -111,6 +113,7 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
       return skins[account.toLowerCase()] ?? { ok: false, reason: 'no_account' }
     },
     ...(opts.skinPictures ? { skinPictures: opts.skinPictures } : {}),
+    ...(opts.chatgpt ? { chatgpt: opts.chatgpt } : {}),
     agent: opts.lines?.agent ?? {
       handleEvent: (ev) => events.push(ev),
       status: () => ({ busy: false, pending: 0, background: 0, botOnline: true, trackedTasks: [] }),
@@ -423,7 +426,7 @@ describe('panel: API keys can be written, not read', () => {
     assert.equal(afterDelete.json.providers.length, 1)
     assert.equal(s.config.get().activeProviderId, a)
     // The content of the API type drop-down comes from the adapter registry
-    assert.deepEqual(afterDelete.json.adapters.map((x: { kind: string }) => x.kind), ['openai-chat', 'anthropic-messages', 'claude-code'])
+    assert.deepEqual(afterDelete.json.adapters.map((x: { kind: string }) => x.kind), ['openai-chat', 'anthropic-messages', 'claude-code', 'chatgpt'])
   })
 
   it('An invalid provider configuration is refused with the reason', async (t) => {
@@ -436,6 +439,97 @@ describe('panel: API keys can be written, not read', () => {
     assert.match(badUrl.json.error.message, /URL/)
     assert.match(badKind.json.error.message, /Unsupported interface kind/)
     assert.equal(s.config.get().providers.length, 0)
+  })
+})
+
+describe('panel: the ChatGPT plan sign-in', () => {
+  /** A panel whose brain has a ChatGPT account in its data directory, with OpenAI's endpoints played by a stand-in. */
+  const withAccount = async (t: Parameters<typeof setup>[0], saved?: ReturnType<typeof credentials>) => {
+    const dir = tmpDir()
+    const fake = new FakeOpenAi()
+    const chatgpt = new ChatGptAccount({ dir: path.join(dir.dir, 'chatgpt'), fetch: fake.fetch })
+    if (saved) {
+      fs.mkdirSync(chatgpt.dir, { recursive: true })
+      fs.writeFileSync(path.join(chatgpt.dir, 'credentials.json'), JSON.stringify(saved))
+    }
+    t.onTestFinished(() => chatgpt.close())
+    const s = await setup(t, {}, { dir, chatgpt })
+    return { ...s, fake, chatgpt }
+  }
+
+  it('Needs a login like everything else, and a brain without the account says so', async (t) => {
+    const s = await withAccount(t)
+    assert.equal((await s.call('GET', '/api/chatgpt')).status, 401)
+    assert.equal((await s.call('POST', '/api/chatgpt/login', {})).status, 401)
+    const bare = await setup(t)
+    await bare.login()
+    assert.equal((await bare.call('GET', '/api/chatgpt')).status, 404)
+  })
+
+  it('The owner agrees to the notice first, which is recorded and logged; then the sign-in is finished from the pasted address, and no answer ever holds a token', async (t) => {
+    const s = await withAccount(t)
+    await s.login()
+    s.config.update((c) => {
+      c.bot.owners = ['Steve']
+    })
+    const answers: unknown[] = []
+    const call = async (method: string, route: string, body?: unknown) => {
+      const res = await s.call(method, route, body)
+      answers.push(res.json)
+      return res
+    }
+    const before = await call('GET', '/api/chatgpt')
+    assert.deepEqual(before.json, { signedIn: false, planEnabled: false, email: '', consent: null, welcomed: false, registered: null, limit: null, login: null, owners: ['Steve'], usageUrl: 'https://chatgpt.com/settings/usage' })
+
+    const early = await call('POST', '/api/chatgpt/login', {})
+    assert.deepEqual({ status: early.status, error: early.json.error }, { status: 409, error: { code: 'consent_required', message: 'Agree to the notice first' } })
+    assert.equal((await call('POST', '/api/chatgpt/consent', {})).status, 400)
+    const agreed = await call('POST', '/api/chatgpt/consent', { agree: true })
+    assert.match(agreed.json.consent.agreedAt, /^\d{4}-\d\d-\d\dT/)
+    await call('POST', '/api/chatgpt/consent', { agree: true })
+    assert.deepEqual(s.log.recent(0, 50).filter((e) => e.text.includes('ChatGPT')).map((e) => e.text), ['The owner agreed on the panel to use their own ChatGPT plan for this bot, including while they are away.'])
+
+    const started = await call('POST', '/api/chatgpt/login', {})
+    const login = started.json.login as { state: string; leg: number; url: string; redirect: string; port: number; listening: boolean }
+    assert.deepEqual({ state: login.state, leg: login.leg, listening: login.listening }, { state: 'pending', leg: 1, listening: true })
+    const asked = new URL(login.url).searchParams
+    assert.deepEqual({ host: new URL(login.url).host, name: asked.get('agent_name_hint'), redirect: asked.get('redirect_uri') }, { host: 'auth.openai.com', name: 'Alu AI Player', redirect: login.redirect })
+
+    const wrong = await call('POST', '/api/chatgpt/login/complete', { url: 'http://localhost/auth/callback?code=x&state=y' })
+    assert.deepEqual({ status: wrong.status, code: wrong.json.error.code }, { status: 400, code: 'not_callback' })
+    const stale = await call('POST', '/api/chatgpt/login/complete', { url: `${login.redirect}?code=x&state=someone-elses` })
+    assert.deepEqual({ status: stale.status, code: stale.json.error.code }, { status: 400, code: 'state_mismatch' })
+
+    s.fake.tokens.push(() => s.fake.tokenResponse(asked.get('nonce') ?? ''))
+    const done = await call('POST', '/api/chatgpt/login/complete', { url: `${login.redirect}?code=code-1&state=${asked.get('state')}&client_id=${ISSUED_CLIENT}` })
+    assert.deepEqual({ status: done.status, signedIn: done.json.signedIn, plan: done.json.planEnabled, email: done.json.email, login: done.json.login.state, welcomed: done.json.welcomed }, { status: 200, signedIn: true, plan: true, email: 'owner@example.com', login: 'done', welcomed: false })
+    assert.equal((await call('POST', '/api/chatgpt/welcomed', {})).json.welcomed, true)
+    assert.equal((await call('POST', '/api/chatgpt/login/complete', { url: `${login.redirect}?code=code-1&state=${asked.get('state')}` })).status, 409)
+
+    // The providers list, the settings and everything said on the way: no token, code or verifier anywhere
+    await call('POST', '/api/providers', { kind: 'chatgpt', label: 'My plan', model: 'gpt-a' })
+    const listed = await call('GET', '/api/providers')
+    assert.deepEqual(listed.json.providers.map((p: { kind: string; baseUrl: string; apiKeySet: boolean }) => [p.kind, p.baseUrl, p.apiKeySet]), [['chatgpt', '', false]])
+    assert.deepEqual(listed.json.adapters.find((a: { kind: string }) => a.kind === 'chatgpt').account, 'chatgpt')
+    await call('GET', '/api/settings')
+    const record = JSON.parse(fs.readFileSync(path.join(s.chatgpt.dir, 'credentials.json'), 'utf8')) as Record<string, string>
+    const said = JSON.stringify(answers)
+    for (const secret of [record.access_token, record.refresh_token, record.id_token, 'code-1', String(s.fake.to(TOKEN_URL)[0]?.body.code_verifier)]) assert.ok(secret && !said.includes(secret))
+  })
+
+  it('Signing out says whether OpenAI confirmed it, and is logged; a sign-in under way can be given up', async (t) => {
+    const s = await withAccount(t, credentials())
+    await s.login()
+    s.chatgpt.agree()
+    const started = await s.call('POST', '/api/chatgpt/login', {})
+    assert.equal(started.json.login.state, 'pending')
+    assert.equal((await s.call('POST', '/api/chatgpt/login/cancel', {})).json.login, null)
+
+    s.fake.revoke = () => new Response('', { status: 503 })
+    const out = await s.call('POST', '/api/chatgpt/logout', {})
+    assert.deepEqual({ signedIn: out.json.signedIn, revoked: out.json.revoked, consent: out.json.consent !== null }, { signedIn: false, revoked: false, consent: true })
+    assert.ok(s.log.recent(0, 50).some((e) => e.text.startsWith('Signed out of ChatGPT on the panel')))
+    assert.deepEqual((await s.call('POST', '/api/chatgpt/logout', {})).json.revoked, true)
   })
 })
 

@@ -20,8 +20,14 @@ export interface Adapter {
   kind: string
   label: string
   baseUrlExample: string
-  /** Runs on this machine (Claude Code): no URL and no key. */
+  /** Uses a subscription's own sign-in (Claude Code, ChatGPT): no URL and no key. */
   local?: boolean
+  /** Of a local adapter: whose login it uses. */
+  signIn?: string
+  /** Of a local adapter: what to do before using it. */
+  localHint?: string
+  /** The sign-in is made on the panel: which account box the provider's card shows ('chatgpt'). */
+  account?: string
   /** Example JSON placeholder shown in the "Extra request parameters" box. */
   extraBodyPlaceholder?: string
   /** Short hint shown under the "Extra request parameters" box. */
@@ -32,6 +38,39 @@ export interface Adapter {
 }
 
 export type Options = Record<string, unknown>
+
+// ── The ChatGPT plan's sign-in: GET /api/chatgpt and every endpoint that returns it. Never a token ──
+
+export interface ChatGptLogin {
+  id: string
+  state: 'pending' | 'exchanging' | 'done' | 'failed' | 'cancelled'
+  /** 1: the first page; 2: the second page, after ChatGPT registered the app but refused the first page's code. */
+  leg: 1 | 2
+  /** While it waits: the page to open, the address the browser ends on, and its port. */
+  url?: string
+  redirect?: string
+  port?: number
+  /** The brain listens on that address on its own machine. */
+  listening: boolean
+  errorCode?: string
+  error?: string
+}
+
+export interface ChatGptStatus {
+  signedIn: boolean
+  /** Signed in and allowed to use the plan. */
+  planEnabled: boolean
+  email: string
+  consent: { agreedAt: string } | null
+  welcomed: boolean
+  /** An account was signed in here before: the next sign-in continues with it. */
+  registered: { email: string } | null
+  limit: { code: string; message: string; at: string } | null
+  login: ChatGptLogin | null
+  /** Who can direct the bot: each of them causes requests on the plan. */
+  owners: string[]
+  usageUrl: string
+}
 
 export interface Model {
   id: string

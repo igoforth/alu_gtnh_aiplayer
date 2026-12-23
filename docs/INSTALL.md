@@ -2,7 +2,7 @@
 
 Alu AI Player 就是一个服务器 mod。它给 GTNH 服务器加一个 AI 玩家：一个由大模型指挥的玩家。玩家的客户端什么都不用装。
 
-你需要：一台能重启的 GTNH 服务器，系统是 Linux（x64 或 arm64，不支持 Alpine）、Windows 或 macOS；大约 350 MB 空闲内存；一个大模型接口或 Claude 订阅；服务器所在的机器能通过 HTTPS 访问 nodejs.org 和 github.com。只在 GTNH 2.9.0 上试过。
+你需要：一台能重启的 GTNH 服务器，系统是 Linux（x64 或 arm64，不支持 Alpine）、Windows 或 macOS；大约 350 MB 空闲内存；一个大模型接口，或者 Claude 订阅或 ChatGPT 订阅；服务器所在的机器能通过 HTTPS 访问 nodejs.org 和 github.com。只在 GTNH 2.9.0 上试过。
 
 ## 快速安装
 
@@ -29,7 +29,7 @@ AI 玩家会出现在出生点。别的什么都不用装：Node.js 和整合包
 - **受支持的机器。** mod 用官方的 Node.js 构建来跑大脑，官方构建有 Linux x64 和 arm64（glibc）、Windows x64 和 arm64、macOS x64 和 arm64。别的系统，包括 Alpine Linux（musl），mod 能加载，但会在日志里写 `unsupported platform`，不启动大脑。
 - **内存**：每个大脑大约 350 MB，不算游戏服务器自己用的。AI 玩家有一个大脑，以后叫来的每个队员各有一个（最多 6 个）。
 - **磁盘**：`<服务器目录>/aiplayer/` 下不到 1 GB，放 Node.js、整合包资料（约 260 MB），用 Claude 订阅时还有 Claude Code（约 320 MB）。
-- **一个模型**：OpenAI 兼容接口（Chat Completions）、Anthropic 兼容接口（Messages），或者通过 Claude Code 用 Claude 订阅。要支持工具调用，上下文越大越好。用 Claude 订阅时，运行服务器的那个系统账号要先登录好 Claude Code。
+- **一个模型**：OpenAI 兼容接口（Chat Completions）、Anthropic 兼容接口（Messages），通过 Claude Code 用 Claude 订阅，或者通过 OpenAI 的 Sign in with ChatGPT 用你自己的 ChatGPT 套餐。要支持工具调用，上下文越大越好。用 Claude 订阅时，运行服务器的那个系统账号要先登录好 Claude Code。用 ChatGPT 套餐时在面板上登录；先读下面的“使用 ChatGPT 订阅”，因为 OpenAI 的条款限制了 bot 可以回应谁。
 - **服务器机器能通过 HTTPS 访问外网**，或者手动把文件放好（见下一节）：
 
   | 访问 | 用来 | 什么时候 |
@@ -37,6 +37,7 @@ AI 玩家会出现在出生点。别的什么都不用装：Node.js 和整合包
   | `nodejs.org` | Node.js 24 | 装上或更新 jar 后的第一次启动 |
   | `github.com`，会跳转到 `*.githubusercontent.com` | 整合包资料（gtnh-almanac） | 大脑第一次启动，以及整合包升级后 |
   | `registry.npmjs.org` | Claude Agent SDK 和 Claude Code，约 160 MB | 只在配置了 Claude 订阅的模型时 |
+  | `auth.openai.com`、`api.openai.com` | ChatGPT 登录和它的模型 | 只在配置了 ChatGPT 套餐的模型时 |
   | 你的模型服务商 | 模型 | 一直 |
   | `api.mojang.com`、`sessionserver.mojang.com`、`textures.minecraft.net` | 皮肤，如果你给 AI 玩家设了的话 | 设置皮肤时 |
 
@@ -102,7 +103,7 @@ aiplayer list | spawn <名字> | despawn <名字> | stop <名字>
 
 打开面板，登录，进 **设置**：
 
-1. **模型**：添加服务商，填接口类型、服务地址、API key 和模型名，点“测试连接”。再给对话线（和人说话）、干活线（操作身体）各选一个模型。用 Claude 订阅的话，接口类型选 Claude Code；第一次使用时要下载 Agent SDK，需要几分钟，这期间的调用会等它。
+1. **模型**：添加服务商，填接口类型、服务地址、API key 和模型名，点“测试连接”。再给对话线（和人说话）、干活线（操作身体）各选一个模型。用 Claude 订阅的话，接口类型选 Claude Code；第一次使用时要下载 Agent SDK，需要几分钟，这期间的调用会等它。用 ChatGPT 套餐的话，接口类型选 ChatGPT，然后在服务商的卡片上登录（见下面的“使用 ChatGPT 订阅”）。
 2. **玩家**：在“身份和听谁的”里给它起名字，填主人名单（你们的游戏名）。填了以后，只有主人能指挥它。
 3. **游戏连接** 会显示它由游戏服务器管理，没有要填的东西。
 
@@ -115,6 +116,48 @@ aiplayer list | spawn <名字> | despawn <名字> | stop <名字>
 - **皮肤**：在面板“设置 → 玩家”的“皮肤”一栏填一个 Minecraft 正版账号的名字，它就穿那个账号的皮肤。（服务器自己装了皮肤 mod 的，也可以用那个 mod 的指令，比如 `skin <它的名字> set <正版用户名>`；GTNH 本身没有。）
 
 然后在游戏里叫它的名字说话就行。
+
+### 使用 ChatGPT 订阅
+
+**ChatGPT** 这种接口通过 OpenAI 的 [Sign in with ChatGPT](https://developers.openai.com/siwc) 计划使用你自己的 ChatGPT 套餐。你在面板上登录，大脑带着这次登录得到的令牌，把请求发到 OpenAI 公开的 Responses API（`api.openai.com/v1/responses`）。不需要 API key，也不下载任何东西。OpenAI 把这种用法开放给在用户自己机器上运行的开源程序，并称它为预览，所以模型、额度和条款都可能变。本节内容以 2026-12-23 读到的 OpenAI 页面为准。
+
+**打开之前先读条款。受约束的是你，也就是账号的主人。** [Sign in with ChatGPT Terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) 第 3.1 节（ChatGPT plan usage）原文：
+
+- “**User authorization.** Requests must be for the authenticated user and arise from their activity or expressly authorized automations or background processes. Obtain express consent before background use. Another user's activity must not trigger requests to the authenticated user's account.”（请求必须是为登录的那个用户发的，由他自己的活动、或他明确授权的自动化和后台进程引起；后台使用前要取得明确同意；别的用户的活动不得引起发往这个账号的请求。）
+- 不得允许或鼓励 “Using one user's subscription to fulfill another user's requests”（用一个用户的订阅去完成另一个用户的请求），也不得 “Pooling, transferring, reselling, gifting, or sharing ChatGPT plan usage or Authentication Tokens”（合用、转让、转卖、赠送或共享套餐用量或令牌）。
+- “**User control.** Requests must originate from the user's local runtime or a remote runtime only that user controls.”（请求必须从用户本地、或只有该用户控制的远程环境发出。）第 1 节还有：“Any persistent storage of Authentication Tokens must be local and under the user's control, not in a remote or managed environment.”（令牌只能存在本地、由用户控制的地方，不能存在远程或托管环境里。）
+- “**No charge.** Users must be able to use their ChatGPT plan through SIWC without paying you or upgrading to a paid version of your application.”（不得为此向用户收费。）
+- 第 1 节：“Use your app's own name during sign-in and activation.”（登录时用应用自己的名字。）第 7 节：违反条款时 OpenAI “may suspend or disable your application's access to SIWC”（可以暂停或停用这个应用的接入）。
+
+这对游戏服务器上的 AI 玩家意味着什么。以下是我们的理解，不是法律意见，决定权在你：
+
+- **别的玩家。** 谁跟它说话它都回答的话，别人的活动就会用你的套餐发请求，这正是条款明文禁止的。主人名单（设置 → 玩家）里只填你自己的玩家名：这样只有你能指挥它，只有你的话会让它开始思考；别人在聊天里说的话仍然会作为背景发给 OpenAI，但那是在你引起的请求里。主人名单为空、或者里面有别人时，不要用这种接口，改用 API key。面板在登录旁边显示现在谁能指挥它。
+- **你不在的时候。** 你下线以后 bot 还在干活：任务结束、提醒、条件监视器和小队成员都会让它思考。这就是条款里要你明确同意才允许的“后台使用”。面板在第一次登录前征求这个同意，并记下你同意的时间（`aiplayer/shared/chatgpt/consent.json`，日志里也有一行）。
+- **在哪里运行。** 你自己的机器，或者只有你控制的服务器，比如你自己管理的 VPS；OpenAI 的指南有一页专讲[自托管虚拟机](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms)。由服务商管理机器、服务商能读到你文件的游戏托管，不算只有你控制的环境。令牌留在 `<服务器目录>/aiplayer/shared/chatgpt/`，只有运行服务器的那个系统账号能读。
+- **费用。** 请求算在你套餐自己的额度里；本项目不收任何费用。Plus 的五小时额度和你用 ChatGPT 做的其他事共用。在 ChatGPT → Settings → Usage 里能看到这个应用占了多少，也能给它设上限。
+- **哪些套餐。** OpenAI 的帮助页面列出 Go、Plus、Pro 和 Business，并说开源工具“remain available to all ChatGPT users”（对所有 ChatGPT 用户开放）。不过维护者试过一个 Free 账号（2026 年 10 月，在另一个用同一种登录的程序里），登录时被拒；Plus 账号可以。
+
+**登录**
+
+1. 设置 → 模型 → **添加服务商**，接口类型选“ChatGPT”。它没有地址，也没有 key。保存。
+2. 在这个服务商的卡片上读那份说明，勾选，点 **用 ChatGPT 继续**。
+3. 在你自己的浏览器里打开面板给出的链接。登录 ChatGPT 并同意。ChatGPT 会问这个应用叫什么：保留“Alu AI Player”。
+4. 浏览器会被带到一个以 `http://127.0.0.1:<端口>/auth/callback` 开头的地址。OpenAI 的流程规定必须是这个地址，它指的是浏览器所在的那台机器。
+   - 浏览器和服务器在同一台机器上：页面显示“已收到登录”，面板显示你已登录。
+   - 服务器在别处（通常如此）：浏览器会说连不上。这是正常的。把地址栏里的整个地址复制下来，粘贴到面板上的输入框里，点 **完成登录**。地址里是一个一次性的代码，没有大脑手里的另一半密钥就没用，这次登录结束后也就失效了。
+   - 或者，能用 SSH 的话，在打开链接之前先转发面板显示的那个端口：`ssh -L <端口>:127.0.0.1:<端口> <服务器>`，浏览器就能直接连到大脑。
+5. 有些账号上，ChatGPT 先登记应用，再要求在第二个页面上完成登录。面板会显示“还差一步”和第二个链接：把第 3、4 步再做一遍。
+6. 添加模型：“从接口拉取”会列出你的账号能用的模型。点“测试连接”，然后给两条线选模型。
+
+对于远程机器，OpenAI 自己的指南是在你的电脑上登录，再把凭据文件复制到服务器。粘贴地址做的是同一件事，但不用搬运令牌：这次登录是大脑发起的，PKCE 的校验码在它手里，它用完全相同的回调地址去换取令牌。OpenAI 的页面没有写粘贴这种做法；第 4 步里的 SSH 转发才是和页面逐字一致的路线。
+
+**之后**
+
+- 一次登录供这个服务器上所有 bot 使用：队长和小队成员读同一个 `aiplayer/shared/chatgpt/credentials.json`，谁需要新令牌就替大家续上。不要把这个文件复制到另一个同时在运行的服务器上：两边谁先续期，另一边的会话就结束了（`refresh_token_reused`），得重新登录。
+- 只要 bot 在用，登录就一直有效：令牌会自己续期，30 天没有续期才过期。
+- 服务商卡片上的 **退出登录** 会结束 OpenAI 那边的会话并删除令牌。要把这个应用从你的账号里彻底移除：ChatGPT → Settings → Security and login → Login connections → Sign in with ChatGPT → Disconnect。
+- 模型的输出上限和温度对这种接口不起作用：套餐这条线路不接受这两个字段，所以不会发出去。思考力度用模型的“effort”选项来设。
+- 本项目还没有用真实的 ChatGPT 账号跑过这种接口。登录流程和请求格式依据的是 OpenAI 的页面，以及维护者在另一个程序里用同一流程实测的结果；可能还有毛糙的地方，遇到问题请带上日志里的内容反馈。
 
 ## 小队
 
@@ -133,7 +176,7 @@ AI 玩家的所有东西都在 `<服务器目录>/aiplayer/` 里，不在 `confi
 |---|---|---|
 | `aiplayer/bots/leader/` | 队长的设置（`config.json`，里面有 **API key 和面板口令**）、记忆、历史、工作清单、它自己的日志 | **要** |
 | `aiplayer/bots/<id>/` | 每个队员的同样内容，外加它的 `identity.json` | **要** |
-| `aiplayer/shared/` | 小队共用的：基地的做法、你写的手册、反馈簿、保存的产线方案 | **要** |
+| `aiplayer/shared/` | 小队共用的：基地的做法、你写的手册、反馈簿、保存的产线方案，以及 `chatgpt/` 里的 ChatGPT 登录（**含令牌**） | **要**；恢复出来的 `chatgpt/` 里的登录可能已经失效，重新登录即可 |
 | `aiplayer/squad-state.json` | 哪些大脑当时在运行，好让它们随服务器再启动 | 和其他的一起 |
 | `aiplayer/packdata/` | 整合包资料 | 不用：会重新下载。是你自己放的就要 |
 | `aiplayer/runtime/` | 解包出来的大脑、Node.js、Claude Code | 不用：会从 jar 和下载重新生成 |
@@ -142,7 +185,7 @@ AI 玩家的所有东西都在 `<服务器目录>/aiplayer/` 里，不在 `confi
 | `config/aiplayer/schematics/` | bot 可以照着建的图纸 | 放了东西就要 |
 | `config/aiplayer/bridge-token.txt` | 调试工具连身体用的口令 | 不用：会重新生成。**别给任何人看** |
 
-`aiplayer/bots/` 和 `aiplayer/shared/` 里有 key 和 bot 记住的东西：别提交到 git，也别发给别人。要彻底删掉一个队员，在停服时删掉它的 `aiplayer/bots/<id>/` 目录；程序自己不会删。
+`aiplayer/bots/` 和 `aiplayer/shared/` 里有 key、ChatGPT 登录和 bot 记住的东西：别提交到 git，也别发给别人。要彻底删掉一个队员，在停服时删掉它的 `aiplayer/bots/<id>/` 目录；程序自己不会删。
 
 ## 装好以后要知道的事
 
@@ -186,6 +229,11 @@ GTNH 整合包升级后，大脑会自己下载新版本的整合包资料，前
 | `… refused to start as it was set up (exit code 78)` | 大脑没有从 mod 拿到口令。重启服务器；还是这样的话，带上日志报告给我们 |
 | 模型“测试连接”失败 | 服务地址、key、模型名；要走代理时看 `brainProxy` |
 | Claude Code 模型：`cannot download the Claude Agent SDK` 或 `integrity mismatch` | 连不上 registry.npmjs.org，或者文件不是钉住的那一个。信息里写了是哪两个文件、放到哪里 |
+| ChatGPT 模型：`not signed in to ChatGPT` 或 `the ChatGPT sign-in has ended (…)` | 到 设置 → 模型 里这个服务商的卡片上登录。30 天没用过、你在 ChatGPT 的设置里断开了这个应用、或者它的文件被复制到另一个服务器上用过，登录都会结束 |
+| ChatGPT 登录：“这个 ChatGPT 套餐不包含在别的应用里使用” | 这个账号的套餐不提供在别的应用里使用（Free 账号见过这种情况）。换一个付费套餐的账号，或者用 API key |
+| ChatGPT 模型：`subscription_sharing_usage_limit_exceeded` | 到了你套餐的用量上限，或者你给这个应用设的上限。ChatGPT → Settings → Usage 里能看到是哪一个、什么时候重置。大脑不会重发被拒的那次请求，之后五分钟内什么都不发；在上限重置之前，后面的轮次同样会失败。退出再重新登录可以解除这五分钟的暂停 |
+| ChatGPT 模型：`subscription_sharing_unsupported_capability … (param …)` | 套餐这条线路不接受报错里写的那个字段。如果它是你在模型的“额外请求参数”里填的，删掉它；否则请带上这条信息反馈 |
+| ChatGPT 模型：`subscription_sharing_user_not_eligible` | OpenAI 不允许这个账号或工作区使用套餐（Business 需要管理员允许这个应用） |
 | 名字都是英文，配方很少 | 没有整合包资料：见上面讲 dataset 的两行 |
 | 在基地里什么都动不了 | 领地权限：`/team status <它的名字> ally` |
 | 挖不动方块 | 没给匠魂工具 |

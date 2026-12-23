@@ -10,6 +10,7 @@ import { type Translate, useTranslation } from '@/i18n'
 import { api } from '@/lib/api'
 import { actions, usePanel } from '@/lib/data'
 import { num } from '@/lib/format'
+import { ChatGptAccountBox, PlanLine, chatgptStore } from './chatgpt'
 import { ModelForm, ProviderForm, TestResultBox } from './model-forms'
 import {
   type LineChoice,
@@ -120,6 +121,12 @@ function LinesCard({ lines, state }: { lines: LineChoice[]; state: ProviderState
   const choices = state.providers.flatMap((p) => p.models.map((m) => ({ value: `${p.id}/${m.id}`, text: `${p.label} / ${modelLabel(m)}` })))
   const many = lines.length > 1
   const helper = helperChoice(state)
+  // OpenAI asks for this line wherever its plan is in use: shown when a line or the helpers run on it
+  const account = chatgptStore.use()
+  const onPlan = [...lines, ...(helper && !helper.followsTalk ? [helper] : [])].some((line) => {
+    const kind = state.providers.find((p) => p.id === line.providerId)?.kind
+    return state.adapters.find((a) => a.kind === kind)?.account === 'chatgpt'
+  })
   return (
     <div className="card">
       <h2>{many ? (helper ? _('Which model each line and the helpers use') : _('Which model each line uses')) : _('Which model it uses')}</h2>
@@ -140,6 +147,11 @@ function LinesCard({ lines, state }: { lines: LineChoice[]; state: ProviderState
           {helper ? <HelperSelect helper={helper} talk={lines.find((line) => line.agent === 'talk')} choices={choices} /> : null}
         </div>
       )}
+      {onPlan ? (
+        <p className="hint">
+          <PlanLine usageUrl={account?.usageUrl ?? 'https://chatgpt.com/settings/usage'} />
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -264,8 +276,10 @@ function ProviderCard({ p, lines, state, busy }: { p: Provider; lines: LineChoic
           {_('Delete')}
         </ActButton>
       </div>
-      {adapter?.local === true ? (
-        <Kv pairs={[[_('Sign-in'), <span key="v">{_('The Claude subscription of Claude Code on this machine')}</span>]]} />
+      {adapter?.account === 'chatgpt' ? (
+        <ChatGptAccountBox />
+      ) : adapter?.local === true ? (
+        <Kv pairs={[[_('Sign-in'), <span key="v">{adapter.signIn}</span>]]} />
       ) : (
         <Kv
           pairs={[

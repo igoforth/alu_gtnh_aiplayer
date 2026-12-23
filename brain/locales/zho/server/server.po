@@ -103,6 +103,9 @@ msgstr "在面板上保存了手册 {{name}}。"
 msgid "Mark the system prompt and tool definitions for caching (saves money)"
 msgstr "给系统提示词和工具定义加缓存标记（省钱）"
 
+msgid "No URL or key needed: the brain calls the model through Claude Code on this machine, using the Claude subscription that the system user running the brain is signed in with (run claude auth login as that user first)."
+msgstr "不用填地址和 key：大脑通过本机的 Claude Code 调用模型，用的是运行大脑的那个系统用户登录的 Claude 订阅（先在那个用户下运行 claude auth login）。"
+
 msgid "No file content was received"
 msgstr "没有收到文件内容"
 
@@ -183,6 +186,9 @@ msgstr "对话线"
 
 msgid "Task {{id}} was canceled on the panel."
 msgstr "在面板上取消了任务 {{id}}。"
+
+msgid "The Claude subscription of Claude Code on this machine"
+msgstr "本机 Claude Code 的 Claude 订阅"
 
 msgid "The block data saved with this picture cannot be read"
 msgstr "这张图存下的方块数据读不出来"

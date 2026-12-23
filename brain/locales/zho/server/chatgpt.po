@@ -1,0 +1,68 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Agree to the notice first"
+msgstr "先同意那份说明"
+
+msgid "ChatGPT (your ChatGPT plan, no API key)"
+msgstr "ChatGPT（你的 ChatGPT 套餐，不用 API key）"
+
+msgid "Give the model's reasoning back in later requests, so that it goes on from it after a tool call"
+msgstr "在后面的请求里把模型的思考内容交回去，让它在调用工具之后接着想"
+
+msgid "How hard the model thinks (reasoning.effort). default leaves it to the model; a value the model does not take fails with what it does take"
+msgstr "模型思考的力度（reasoning.effort）。default 由模型自己定；模型不接受的值会失败，错误里写着它接受哪些"
+
+msgid "No URL or key needed: requests use your own ChatGPT plan through OpenAI's \"Sign in with ChatGPT\". Add the provider, then sign in on its card."
+msgstr "不用填地址和 key：请求通过 OpenAI 的“Sign in with ChatGPT”使用你自己的 ChatGPT 套餐。先添加这个服务商，再在它的卡片上登录。"
+
+msgid "No sign-in is waiting; start it again"
+msgstr "没有正在等待的登录；重新开始一次"
+
+msgid "Responses API fields, e.g. {\"text\": {\"verbosity\": \"low\"}}. The output limit and the temperature are not sent: the ChatGPT plan route refuses them."
+msgstr "Responses API 的字段，例如 {\"text\": {\"verbosity\": \"low\"}}。输出上限和温度不会发出去：ChatGPT 套餐这条线路不接受。"
+
+msgid "Sign-in received."
+msgstr "已收到登录。"
+
+msgid "Sign-in was not completed."
+msgstr "登录没有完成。"
+
+msgid "Signed out of ChatGPT on the panel; models of the ChatGPT kind cannot be called until someone signs in again."
+msgstr "在面板上退出了 ChatGPT 登录；重新登录之前，ChatGPT 这一种模型都调不了。"
+
+msgid "That address belongs to another sign-in attempt. Open the link shown now and copy the address it ends on"
+msgstr "这个地址是另一次登录的。打开现在显示的链接，复制它最后停在的地址"
+
+msgid "That is not the address this sign-in ends on. Copy the whole address from the browser's address bar: it starts with http://127.0.0.1"
+msgstr "这不是这次登录最后停在的地址。把浏览器地址栏里的整个地址复制过来：它以 http://127.0.0.1 开头"
+
+msgid "The owner agreed on the panel to use their own ChatGPT plan for this bot, including while they are away."
+msgstr "主人在面板上同意了把自己的 ChatGPT 套餐用在这个 bot 上，包括不在的时候。"
+
+msgid "The sign-in could not go on: {{message}}"
+msgstr "登录进行不下去：{{message}}"
+
+msgid "This brain has no ChatGPT sign-in"
+msgstr "这个大脑没有 ChatGPT 登录"
+
+msgid "This is not the sign-in page."
+msgstr "这不是登录页面。"
+
+msgid "This sign-in link belongs to another attempt. Go back to the panel and sign in again."
+msgstr "这个登录链接是另一次登录的。回到面板重新登录。"
+
+msgid "This sign-in was already received."
+msgstr "这次登录已经收到过了。"
+
+msgid "You can close this tab and go back to the panel."
+msgstr "可以关掉这个标签页，回到面板。"
+
+msgid "Your ChatGPT plan, through Sign in with ChatGPT"
+msgstr "你的 ChatGPT 套餐，通过 Sign in with ChatGPT"
+
+msgid "agree must be true"
+msgstr "agree 必须是 true"

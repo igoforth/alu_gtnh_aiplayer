@@ -22,7 +22,7 @@ import { BridgeClient } from './bridge/client.ts'
 import { readBridgeToken } from './bridge/token.ts'
 import type { ResumeState } from './bridge/client.ts'
 import { DesignWorkspace } from './design/index.ts'
-import { createClient, listRemoteModels, testConnection } from './llm/index.ts'
+import { ChatGptAccount, createClient, listRemoteModels, testConnection, useChatGptAccount } from './llm/index.ts'
 import type { LlmClient } from './llm/index.ts'
 import { loadItemIcons } from './packdata/icons.ts'
 import { preparePackData } from './packdata/fetch.ts'
@@ -175,6 +175,10 @@ async function main(): Promise<void> {
     if (squad.role === 'leader') shareKnowledge(dataDir, sharedDir)
     info(`[squad] ${squad.self()} is a ${squad.role} of the squad in ${sharedDir}`)
   }
+  // The ChatGPT sign-in is one for the whole squad (llm/chatgpt-account.ts): every bot's models use the tokens in the
+  // shared folder, and whichever needs a fresh one renews it for all
+  const chatgpt = new ChatGptAccount({ dir: path.join(sharedDir, 'chatgpt'), log: info })
+  useChatGptAccount(chatgpt)
   // The full record of every run of the programs it writes (routines, run_program): logs/runs/
   const runLogs = new RunLogStore(dataDir)
   const memory = new MemoryStore(dataDir, () => config.get().bot.limits.memoryMaxChars)
@@ -214,7 +218,7 @@ async function main(): Promise<void> {
       } catch {
         /* The token file can't be read: then there is nothing to remove */
       }
-      return [c.panel.password, c.panel.sessionSecret, bridgeToken, ...c.providers.flatMap((p) => [p.apiKey, ...Object.values(p.extraHeaders ?? {})])]
+      return [c.panel.password, c.panel.sessionSecret, bridgeToken, ...chatgpt.secrets(), ...c.providers.flatMap((p) => [p.apiKey, ...Object.values(p.extraHeaders ?? {})])]
     },
   })
   // What this bot noted before it wrote the squad's book goes into it
@@ -564,6 +568,7 @@ async function main(): Promise<void> {
     // Testing the connection costs tokens too, so it goes on the account as well
     testConnection: (provider) => testConnection(provider, { onUsage: (record) => usage.add(record.usage) }),
     listModels: (provider) => listRemoteModels(provider),
+    chatgpt,
     skinPictures: new SkinPictures({ dir: path.join(dataDir, 'skins') }),
   })
   const want = config.panelAddress()
@@ -612,6 +617,7 @@ async function main(): Promise<void> {
       packdata.close?.()
       bridgeClient.stop()
       await panel.close()
+      chatgpt.close()
       squad?.close()
       resumeFile.flush()
       chatLog.flush()

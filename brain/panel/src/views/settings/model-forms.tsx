@@ -222,7 +222,7 @@ export function ProviderForm({ provider }: { provider: Provider | undefined }) {
   })
   const [saving, run] = useBusy()
   const adapter = adapterOf(v.kind)
-  // A local API (Claude Code) has no address or key: it uses the Claude subscription signed in on this machine
+  // A local API (Claude Code, ChatGPT) has no address or key: it uses a subscription's own sign-in
   const local = adapter?.local === true
 
   /** What is sent: the key is sent only as typed, and an empty one keeps the saved key. */
@@ -295,9 +295,7 @@ export function ProviderForm({ provider }: { provider: Provider | undefined }) {
           <p className="hint">{_('Write-only: once saved, only a mask is shown here.')}</p>
         </div>
         <p className="hint field-wide" hidden={!local}>
-          {_(
-            'No URL or key needed: the brain calls the model through Claude Code on this machine, using the Claude subscription that the system user running the brain is signed in with (run claude auth login as that user first).',
-          )}
+          {adapter?.localHint}
         </p>
         {isNew ? <ModelNameField id="pf-model" value={v.model} onChange={(model) => edit({ model })} providerDraft={collect} /> : null}
         <OptionFields adapter={adapter} scope="provider" values={v.options} onChange={(options) => edit({ options })} />

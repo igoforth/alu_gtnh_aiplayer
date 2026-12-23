@@ -2,6 +2,8 @@
 // The ProviderKind type and the panel's "API type" dropdown both come from this table; nothing else needs changing.
 
 import { anthropicMessages } from './anthropic-messages.ts'
+import { chatgpt } from './chatgpt.ts'
+import type { ChatGptAccount } from './chatgpt-account.ts'
 import { claudeCode } from './claude-code.ts'
 import { LlmError } from './errors.ts'
 import { openaiChat } from './openai-chat.ts'
@@ -16,6 +18,7 @@ export const ADAPTERS = {
   'openai-chat': openaiChat,
   'anthropic-messages': anthropicMessages,
   'claude-code': claudeCode,
+  chatgpt,
 } satisfies Record<string, Adapter>
 
 export type ProviderKind = keyof typeof ADAPTERS
@@ -29,6 +32,11 @@ export interface AdapterInfo {
   label: string
   baseUrlExample: string
   local: boolean
+  /** Of a local adapter: whose login it uses, and what to do before using it. */
+  signIn?: string
+  localHint?: string
+  /** Of an adapter whose sign-in is made on the panel: which account box its providers show. */
+  account?: string
   extraBodyPlaceholder?: string
   extraBodyHint?: string
   ignoresExtraBody?: boolean
@@ -42,7 +50,8 @@ export function listAdapters(): AdapterInfo[] {
       kind,
       label: a.label,
       baseUrlExample: a.baseUrlExample,
-      local: a.local === true,
+      local: a.local !== undefined,
+      ...(a.local ? { signIn: a.local.signIn, localHint: a.local.hint, ...(a.local.account ? { account: a.local.account } : {}) } : {}),
       ...(a.extraBodyPlaceholder ? { extraBodyPlaceholder: a.extraBodyPlaceholder } : {}),
       ...(a.extraBodyHint ? { extraBodyHint: a.extraBodyHint } : {}),
       ...(a.ignoresExtraBody ? { ignoresExtraBody: true } : {}),
@@ -64,12 +73,12 @@ export interface RemoteModelsResult {
  * get the list isn't a fault, since the name can still be typed by hand.
  * config.model isn't used and may be empty.
  */
-export async function listRemoteModels(config: ProviderConfig, opts: { fetch?: typeof fetch; signal?: AbortSignal } = {}): Promise<RemoteModelsResult> {
+export async function listRemoteModels(config: ProviderConfig, opts: { fetch?: typeof fetch; signal?: AbortSignal; chatgptAccount?: ChatGptAccount } = {}): Promise<RemoteModelsResult> {
   if (!isProviderKind(config.kind)) return { ok: false, error: { kind: 'bad_request', message: `unknown provider kind: ${String(config.kind)}` } }
   const adapter: Adapter = ADAPTERS[config.kind]
   if (!adapter.listModels) return { ok: false, error: { kind: 'unsupported', message: 'this kind of interface has no way to list its models' } }
   try {
-    const models = await adapter.listModels(config, { ...(opts.fetch ? { fetch: opts.fetch } : {}), ...(opts.signal ? { signal: opts.signal } : {}) })
+    const models = await adapter.listModels(config, { ...(opts.fetch ? { fetch: opts.fetch } : {}), ...(opts.signal ? { signal: opts.signal } : {}), ...(opts.chatgptAccount ? { chatgptAccount: opts.chatgptAccount } : {}) })
     const unique = [...new Map(models.map((m) => [m.id, m])).values()].sort((a, b) => a.id.localeCompare(b.id))
     return { ok: true, models: unique }
   } catch (e) {
@@ -89,6 +98,7 @@ export interface CreateClientOptions {
   retry?: RetryOptions | false
   fetch?: typeof fetch
   claudeQuery?: QueryFn
+  chatgptAccount?: ChatGptAccount
 }
 
 /** Builds a ready client from the config: adapter → usage callback → retries. */
@@ -97,7 +107,7 @@ export function createClient(config: ProviderConfig, opts: CreateClientOptions =
     throw new LlmError('bad_request', `unknown provider kind: ${String(config.kind)}`)
   }
   const adapter: Adapter = ADAPTERS[config.kind]
-  const raw = adapter.create(config, { ...(opts.fetch ? { fetch: opts.fetch } : {}), ...(opts.claudeQuery ? { claudeQuery: opts.claudeQuery } : {}) })
+  const raw = adapter.create(config, { ...(opts.fetch ? { fetch: opts.fetch } : {}), ...(opts.claudeQuery ? { claudeQuery: opts.claudeQuery } : {}), ...(opts.chatgptAccount ? { chatgptAccount: opts.chatgptAccount } : {}) })
   const metered: LlmClient = {
     async generate(req: GenerateRequest) {
       const started = performance.now()

@@ -1,5 +1,6 @@
 import { LlmError } from './errors.ts'
 import type { LlmErrorKind } from './errors.ts'
+import type { ChatGptAccount } from './chatgpt-account.ts'
 import { textOf } from './messages.ts'
 import { createClient } from './registry.ts'
 import type { ProviderConfig, UsageRecord, UserPart } from './types.ts'
@@ -35,7 +36,7 @@ export interface TestConnectionResult {
  */
 export async function testConnection(
   config: ProviderConfig,
-  opts: { fetch?: typeof fetch; signal?: AbortSignal; onUsage?: (record: UsageRecord) => void } = {},
+  opts: { fetch?: typeof fetch; signal?: AbortSignal; onUsage?: (record: UsageRecord) => void; chatgptAccount?: ChatGptAccount } = {},
 ): Promise<TestConnectionResult> {
   const started = performance.now()
   const elapsed = () => Math.round(performance.now() - started)
@@ -47,6 +48,7 @@ export async function testConnection(
       retry: false,
       ...(opts.fetch ? { fetch: opts.fetch } : {}),
       ...(opts.onUsage ? { onUsage: opts.onUsage } : {}),
+      ...(opts.chatgptAccount ? { chatgptAccount: opts.chatgptAccount } : {}),
     })
     const result = await client.generate({
       system: '',
