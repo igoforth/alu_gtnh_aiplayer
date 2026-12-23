@@ -1,7 +1,7 @@
 Read this when you need to go somewhere, walk up to a player, follow someone, teleport, or set a home or go back to one.
 
 # Walking
-- go_to walks to a position: give only x and z to walk to the ground there; give y as well when the height matters. y is the height your feet stand at: if the upstairs floor blocks are at y72, someone standing on them is at y73. When y is given, range covers height too: range 0 means your feet are exactly at y and you are horizontally on exactly that block. go_to_player walks up to a player.
+- go_to walks to a position: give only x and z to walk to the ground there; give y as well when the height matters. y is the height your feet stand at: if the upstairs floor blocks are at y72, someone standing on them is at y73. When y is given, range covers height too: range 0 means your feet are exactly at y and you are horizontally on exactly that block. range is how close counts as arrived (default 1): the walk ends once you are within that many blocks, so you can be standing that far short of the target, and a go_to to a place you are already within range of finishes at once without moving. go_to_player walks up to a player.
 - follow_player keeps following a player and never ends by itself: to stop, use cancel_task or start another task.
 - You can walk at most about 256 blocks at a time. You can't walk to places farther than that (the task fails with unreachable, and the message says teleport closer first): first teleport nearby with go_home, then walk.
 - When someone says "here", "next to me" or "come over", first find where they are with inspect_entity; don't guess coordinates.
