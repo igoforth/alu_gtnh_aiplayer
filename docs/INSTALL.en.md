@@ -207,8 +207,21 @@ Everything the AI players own is in `<server>/aiplayer/`, outside `config/`, so 
 | `config/aiplayer/aiplayer.json` | The mod's settings | **Yes**, and carry it over when you upgrade the pack |
 | `config/aiplayer/schematics/` | Schematics the bots can build from | If you put any there |
 | `config/aiplayer/bridge-token.txt` | The token for debugging tools that connect to the body | No: a new one is made. **Show it to no one** |
+| `aiplayer/bots/<id>/worlds/<world id>/` | What that bot keeps for one world: memory, to-do list, reminders and watchers, the conversations of both lines, helpers | **Yes**; it is inside the bot's directory |
+| `aiplayer/bots/<id>/world.json` | Which worlds the bot has been in, and which one last | With the rest |
+| `aiplayer/shared/worlds/<world id>/` | What the squad keeps for one world: the base's methods with their locations and setups (`methods.json`), and your name and rules for the world (`world-settings.json`) | **Yes**; it is inside `aiplayer/shared/` |
+| `aiplayer/bots/<id>/worlds/adoption-backup/`, `aiplayer/shared/worlds/adoption-backup/` | A copy of the files as they were before the first start with world ids moved them into a world's folder | Keep it while you may still go back to an older version; after that you can delete it |
+| `<world save>/aiplayer/world-id` | The world's id, kept inside the save | It goes with the world's backup. Keep it with the save: a save without it gets a new id, and the bots take it for a world they have never been in |
 
 `aiplayer/bots/` and `aiplayer/shared/` hold keys, the ChatGPT sign-in and what the bots remember: don't commit them to git and don't send them to anyone. To remove a squad member for good, delete its `aiplayer/bots/<id>/` directory while the server is stopped; nothing in the program deletes one.
+
+**Worlds** (added 23 Dec 2026; not yet tested in the game). The bots keep what they know about a world with that world, and tell worlds apart by the id in the save, not by the folder's name: renaming, moving or restoring a save changes nothing for them.
+
+- **The server loads a new world** (another `level-name`, a fresh save). The bots start empty there: memory, to-do list, reminders, conversations, the base's methods and "This world" on Settings → Player. Their settings, keys, skins, manuals, feedback book, production plans and logs are the same as before. Both lines are told once that this is another world, and the activity log says so. Nothing of the other world is deleted or moved.
+- **The server comes back to an old world.** The bots find everything of that world as they left it, and are told that they are back.
+- **The first start after the update.** The files the bots already have belong to the world that is loaded then. Each brain moves its own into `worlds/<world id>/`, and the squad's are moved into `aiplayer/shared/worlds/<world id>/`, once; a copy of each is put into `worlds/adoption-backup/` first and stays there. What you had written as the server's name and rules becomes that world's "This world". You do nothing for this; the brains' logs (`aiplayer/logs/<id>.log`, lines starting with `[world]`) say what was moved. Load the world the bots have been working in for this first start: the files go to whichever world is loaded then.
+- **Going back to an older version.** An older version looks for these files directly in `aiplayer/bots/<id>/` and `aiplayer/shared/` and does not see what was moved. With the server stopped, copy them back: from `worlds/adoption-backup/` for the state at the update, or from `worlds/<world id>/` for the current state of one world.
+- **A save that lost its `aiplayer/world-id`** gets a new id at the next start, and the bots start empty. What they kept is still in the folder named by the old id: stop the server, write that id into the save's `aiplayer/world-id`, and start again.
 
 ## What to know once it's installed
 
