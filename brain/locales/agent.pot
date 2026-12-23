@@ -1055,7 +1055,7 @@ msgstr ""
 msgid "Only its first {{max}} bytes were read."
 msgstr ""
 
-#: src/tools/crafting.ts:291
+#: src/tools/crafting.ts:294
 msgid "Only machines whose name or recipe type contains this, English or Chinese, e.g. \"Lathe\"."
 msgstr ""
 

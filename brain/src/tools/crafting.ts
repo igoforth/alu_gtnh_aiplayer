@@ -34,7 +34,7 @@ export const STOCK_MAX_RADIUS = 64
 export const CRAFT_MAX_COUNT = 2304
 export const CRAFT_MAX_ROUNDS = 64
 export const MACHINES_MAX_RADIUS = 64
-/** When find_in_storage looks at the whole base, how many blocks diagonally each of the four query points is offset. */
+/** When find_in_containers looks at the whole base, how many blocks diagonally each of the four query points is offset. */
 /** When looking at a large area, the text lists at most this many places for each thing (data has all of them). */
 const STOCK_PLACES_SHOWN = 6
 
@@ -159,8 +159,8 @@ export const findUses: Tool = {
   },
 }
 
-export const findInStorage: Tool = {
-  name: 'find_in_storage',
+export const findInContainers: Tool = {
+  name: 'find_in_containers',
   description: `Where things are kept around you or around "at": for each item or ore-dictionary name, the total and the containers holding the most, with the exact items found there. Looks into every chest, drawer and other inventory within the radius, and into the covers on machines that hold items (loaded chunks only).`,
   inputSchema: obj(
     {
@@ -215,6 +215,9 @@ export const findInStorage: Tool = {
     return { content: formatStock(fewPlaces(res), radius, from), data: res }
   },
 }
+
+/** The tool's name until it became `find_in_containers`: saved routines, notes and manuals still call it. */
+export const findInContainersOldName: Tool = { ...findInContainers, name: 'find_in_storage' }
 
 /**
  * The crafting table nearest to where it stands now (the kinds the body knows); undefined when there is none nearby

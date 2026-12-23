@@ -328,7 +328,7 @@ describe('helpers: look up, change nothing', () => {
   // A model that can't see images: no view_area or view_image (as with the two lines)
   const OFFERED = [
     'worker_status', 'get_status', 'look_around', 'scan_area', 'inspect_block', 'inspect_item', 'find_blocks', 'list_containers', 'inspect_entity',
-    'list_designs', 'run_program', 'view_draft', 'find_item', 'find_recipes', 'find_in_storage', 'find_machines', 'find_quests', 'get_quest',
+    'list_designs', 'run_program', 'view_draft', 'find_item', 'find_recipes', 'find_in_containers', 'find_machines', 'find_quests', 'get_quest',
     'read_guide', 'task_status', 'base_methods', 'list_manuals', 'read_manual', 'report_problem',
     // The two computer tools that read (a screen, a file); what they would type they refuse for a helper (computers.test.ts)
     'computer_edit', 'computer_screen',

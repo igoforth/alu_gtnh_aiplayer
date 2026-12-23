@@ -161,7 +161,7 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 
 **产物是流体的加工**：例程里 `await tool("process_items", …)` 等到任务结束，`data.result` 里除了 `put`、`outputs`（这时是空的）还有 `fluids`：机器的罐（`[{ fluid, name, en?, amount, capacity }]`）或者多方块的输出仓（`[{ x, y, z, kind, capacity, fluid?, fluidName?, fluidEn?, amount? }]`）现在有什么。
 
-**覆盖板**在同一批 `data` 里是 `covers: [{ side, id, meta, name, screen, slots?, usedSlots?, items?, moreKinds? }]`；`find_in_storage` 的存放点带 `kind: "cover"`、`cover`、`side`。
+**覆盖板**在同一批 `data` 里是 `covers: [{ side, id, meta, name, screen, slots?, usedSlots?, items?, moreKinds? }]`；`find_in_containers` 的存放点带 `kind: "cover"`、`cover`、`side`。
 
 **物品的提示文字**：`find_item`（在工具清单里）的 `data` 是 `{ total, page, pages, items: [{ id, meta, name, en?, ores?, tooltip?: { tip, shift?, ctrl? } }] }`。`tooltip` 是玩家把鼠标放到这件物品上看到的那几行：`tip` 是不按键时的，`shift`、`ctrl` 是按住那个键时换成的另一版；不管这一页有几个物品，程序里拿到的都是全的（文字结果里只在物品不超过 5 个时带）。`find_item` 的 `tip` 参数按提示里的字找物品。见 `docs/PACKDATA.md` 的“物品的提示文字 · 大脑怎么用”。
 
@@ -169,7 +169,7 @@ AI 玩家可以写一段 JavaScript 让大脑在沙箱里跑。两个用处：
 
 **一个方块自己存的全部数据**：`inspect_block { x, y, z, detail: true }`（在工具清单里）的 `data` 多 `class`、`says`（它对扫描器自报的那几行话）、`saved`（它存档里的全部数据，键是内部名字，值原样；`path` 只看其中一部分）。这两项在 `data` 里一个字不改（不换中文名），所以程序可以写个循环把一片机器的某个设置扫一遍：`(await tool("inspect_block", { x, y, z, detail: true })).data.saved.lockedFluidName`。
 
-合并掉的旧名字（程序里照样能调）：`list_blueprints`、`list_drafts`、`list_images`（现在是 `list_designs`，`data` 是 `{ blueprints?, drafts?, images? }`）；`set_home`、`list_homes`、`join_team`（现在是 `run_command`：发一条服务器指令，`data` 是 `{ command, output: [回显的每一行] }`。能发哪些由身体的允许列表定，协议里没有读这份列表的接口，所以被拒绝时结果里写明原因和默认的列表）。
+合并掉的旧名字（程序里照样能调）：`list_blueprints`、`list_drafts`、`list_images`（现在是 `list_designs`，`data` 是 `{ blueprints?, drafts?, images? }`）；`set_home`、`list_homes`、`join_team`（现在是 `run_command`：发一条服务器指令，`data` 是 `{ command, output: [回显的每一行] }`。能发哪些由身体的允许列表定，协议里没有读这份列表的接口，所以被拒绝时结果里写明原因和默认的列表）。改了名的工具，旧名字同样能调：`find_in_storage`（现在是 `find_in_containers`，参数和 `data` 不变）。
 
 **加一个库函数**：写成一个 `Tool`（`brain/src/tools/structures.ts` 是例子），放进 `LIBRARY_TOOLS`，写上 `brief`（索引里的那一行，尽量短：整份索引有 2200 字符的上限，有测试看着；真正的闸是清单总大小那条测试）和结构化的 `data`，把 `data` 的形状补进上面这张表和 `routines` 手册。只查不动的自动进 `QUERY_TOOLS`；会开任务的要另外登记在 `LIBRARY_TASKS`（那样它只能在例程里调）。`test/tool-list.test.ts` 里有一条防回涨的测试：发给模型的工具清单总字符数超过上限就失败，并列出各工具的大小——往 `ALL_TOOLS` 里加东西之前先想能不能做成库函数。
 

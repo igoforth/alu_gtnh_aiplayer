@@ -62,7 +62,7 @@ export const LOADED: Record<ToolLine, readonly string[]> = {
     'close_screen',
   ],
   talk: ['say', 'whisper', 'tell_worker', 'worker_status', 'stop_work', 'ask', 'todo', 'remember', 'base_methods', 'set_reminder', 'find_item', 'read_manual'],
-  helper: ['run_program', 'find_recipes', 'find_item', 'read_guide', 'inspect_block', 'read_manual', 'find_machines', 'list_containers', 'find_in_storage'],
+  helper: ['run_program', 'find_recipes', 'find_item', 'read_guide', 'inspect_block', 'read_manual', 'find_machines', 'list_containers', 'find_in_containers'],
 }
 
 /**
@@ -74,7 +74,7 @@ export const TOOL_GROUPS: Record<string, readonly string[]> = {
   terrain: ['flatten_area', 'clear_area', 'fill_area', 'dig_blocks', 'place_blocks'],
   items: ['withdraw_items', 'deposit_items', 'collect_items', 'give_items', 'haul_items', 'use_item', 'inspect_item'],
   crafting: ['craft_item', 'process_items', 'find_recipes', 'find_uses', 'find_machines', 'total_materials', 'production_plan'],
-  storage: ['find_item', 'find_in_storage', 'list_containers', 'list_stock', 'list_drawers'],
+  storage: ['find_item', 'find_in_containers', 'list_containers', 'list_stock', 'list_drawers'],
   screens: ['open_screen', 'click_slot', 'use_control', 'close_screen', 'press_key', 'hold_keys'],
   computers: ['computer_shell', 'computer_edit', 'computer_screen'],
   designs: ['list_designs', 'build_blueprint', 'check_blueprint', 'read_blueprint', 'view_image', 'view_draft', 'publish_draft', 'delete_draft'],

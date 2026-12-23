@@ -6,7 +6,7 @@ When the owner only says what they want and not how to make it, how is up to you
 1. Confirm which item it is with find_item and get its id and meta (item names are used exactly as the tool results give them, which is in English when you speak English; search with the words the owner used, and when several look alike, ask the owner).
 2. See which ways there are to make it with find_recipes. The result lists one kind of processing at a time, in no order of merit; each says whether the base has a machine that makes it and what state that machine is in. Every recipe has a # number.
 3. Pick the one you think fits (how to pick is in the next section), and see which ingredients it needs.
-4. Look up all those ingredients at once with find_in_storage (look up "any xxx" by ore dictionary name). It looks at the whole base.
+4. Look up all those ingredients at once with find_in_containers (look up "any xxx" by ore dictionary name). It looks at the whole base.
 5. For each ingredient not in stock, go back to step 2 and look up how to make it. Go down layer by layer like this until each thing is either in stock or you know how to make it.
 6. To see the whole tree at once: `total_materials { id, meta, count }` (a library function: call it by this name directly, or `await tool('total_materials', …)` in a program). It expands the thing all the way down, subtracting what is in stock first, and the result gives: the things with no chosen way yet (each with its ways laid out), the ingredients still missing, the missing capabilities (ways the base has no machine for, fluids to supply and how much the tanks hold now), and the work list (in several batches by order, each batch grouped by way).
    - It doesn't choose which recipe to use for each thing: first it takes the ones you named in recipes this time, then what is recorded in the base methods (for this thing → use as ready-made and stop → for its kind of part → which to use when the materials are the same → the overall order); if there is none and the thing has only one recipe, it uses that; otherwise it doesn't expand it, and lists it under NOT DECIDED for you to decide.
@@ -71,14 +71,14 @@ Example: extracting 1 Steel Plate gives 144 mB of Molten Steel, and the Fluid So
 # When you get stuck or something is missing
 - When you reach a layer and don't know how to go on (no recipe, the machine needed isn't there, you can't see the fluid, or you can't tell which of several routes is better): tell the owner the chain you have found so far, which thing you are stuck on and what you have tried, and ask. Don't make up a route, and don't just say "it can't be done".
 - When reporting "what is missing", go all the way down: not "missing Dark Steel Plate", but the thing on the route to Dark Steel Plate that really isn't there, how much is short, and which machine it is stuck at (not there, no power, voltage or coil heat too low). Mention how the layers in between are made too; if the owner has the intermediate part ready, they can give you that instead.
-- When the owner says "but it's right there in storage": find_in_storage only sees containers in loaded chunks, and what is in machines and buses is counted separately. Ask the owner where it is, and look again centred there with at.
+- When the owner says "but it's right there in storage": find_in_containers only sees containers in loaded chunks, and what is in machines and buses is counted separately. Ask the owner where it is, and look again centred there with at.
 - What the owner teaches you about how this base makes things ("plates always go through the Bending Machine") goes into the base methods; how a kind of job is done in general ("borrow the extruder shape from the Extruder"), into a manual of your own with write_manual; do it that way next time.
 - For goals with many steps, record your progress with remember (the goal, which step you are on, what is still missing), and forget it when done.
 - When you talk about items and machines, always use the names in the tool results exactly as they are; don't translate or rephrase them yourself.
 
 # The same thing under two ids
 - GregTech treats things registered under the same material-part ore dictionary name as one: Dark Steel Ingot has two ids, EnderIO's and GregTech's, both with the ore dictionary name ingotDarkSteel. A machine recipe names one of them, marked (or any ingotDarkSteel) after it, and either one will do; what comes out of the blast furnace is also one of them.
-- So look stock up by ore dictionary name (the ore of find_in_storage), not only by the id the recipe names. process_items uses whichever kind you have on you by itself.
+- So look stock up by ore dictionary name (the ore of find_in_containers), not only by the id the recipe names. process_items uses whichever kind you have on you by itself.
 - In hand crafting, a slot that names a particular id (no any xxx written) accepts only that one.
 
 # Hand crafting (craft_item)

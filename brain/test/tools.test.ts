@@ -360,15 +360,15 @@ describe('observing', () => {
     assert.equal((await s.run('list_stock')).content, `No containers within 16 blocks of you.${hint}`)
     assert.equal((await s.run('find_blocks', { ids: ['minecraft:chest'] })).content, `No minecraft:chest within 24 blocks of you.${hint}`)
     assert.match((await s.run('find_machines')).content, /^No GregTech machine within 32 blocks of you .* give "at"\.$/)
-    // Without a range find_in_storage looks at the whole base (160 blocks around it, in parts the body can look at in
+    // Without a range find_in_containers looks at the whole base (160 blocks around it, in parts the body can look at in
     // one go): it sees the chest fifty blocks away
-    assert.match((await s.run('find_in_storage', { items: [{ id: 'minecraft:dirt' }] })).content, /^Looked into 1 container\(s\) within 160 blocks of you \(looked in 18 piece\(s\) of 129×129×129 blocks covering x -183\.\.203, y 0\.\.241, z -197\.\.189\)\.[^\n]*\n- minecraft:dirt \(any meta\): 27 in total\n  - \(61,64,-4\) Chest: 27$/)
+    assert.match((await s.run('find_in_containers', { items: [{ id: 'minecraft:dirt' }] })).content, /^Looked into 1 container\(s\) within 160 blocks of you \(looked in 18 piece\(s\) of 129×129×129 blocks covering x -183\.\.203, y 0\.\.241, z -197\.\.189\)\.[^\n]*\n- minecraft:dirt \(any meta\): 27 in total\n  - \(61,64,-4\) Chest: 27$/)
     // A large radius for list_containers and list_stock works the same: in parts of 32 blocks in each direction (100
     // blocks each way: 201 blocks in x and z make 4 parts, 0–164 vertically makes 3)
     assert.match((await s.run('list_containers', { radius: 100 })).content, /^Within 100 blocks of you \(looked in 48 piece\(s\) of 65×65×65 blocks covering x -119\.\.140, y 0\.\.179, z -133\.\.126\): 1 container\(s\)\.\n- \(61,64,-4\) Chest/)
     assert.match((await s.run('list_stock', { radius: 100 })).content, /^Looked into 1 chest\(s\) and drawer\(s\) within 100 blocks of you \(looked in 48 piece\(s\) of 65×65×65 blocks covering x -119\.\.140, y 0\.\.179, z -133\.\.126\): 1 kind\(s\) of item\./)
     // With a radius only that far around it: nothing, and it says that another center can be given
-    assert.match((await s.run('find_in_storage', { items: [{ id: 'minecraft:dirt' }], radius: 32 })).content, /^There is no container within 32 blocks of you .*give "at" \(the position of a chest or drawer controller there, or where your owner stands\), or go there\.$/)
+    assert.match((await s.run('find_in_containers', { items: [{ id: 'minecraft:dirt' }], radius: 32 })).content, /^There is no container within 32 blocks of you .*give "at" \(the position of a chest or drawer controller there, or where your owner stands\), or go there\.$/)
     assert.match((await s.run('look_around')).content, /\nContainers: none near you \(to look around another place, give "at"\)\n/)
 
     // Around the drawer controller: all of it is visible, and the result states that it is around that place
@@ -377,7 +377,7 @@ describe('observing', () => {
     assert.match((await s.run('list_stock', { at: AT })).content, /^Looked into 1 chest\(s\) and drawer\(s\) within 16 blocks of \(60,64,-4\): 1 kind\(s\) of item\. 1 item\(s\), most first:\n- 27× /)
     assert.equal((await s.run('find_blocks', { ids: ['minecraft:chest'], at: AT })).content, 'Found 1, nearest to (60,64,-4) first:\n(61,64,-4) minecraft:chest/3 — 1 away')
     assert.match((await s.run('find_machines', { at: AT })).content, /^1 GregTech machine\(s\) within 32 blocks of \(60,64,-4\), nearest first\.[^\n]*\n- \(62,64,-4\) "Basic Lathe"/)
-    assert.deepEqual((await s.run('find_in_storage', { items: [{ id: 'minecraft:dirt' }], at: AT })).content.split('\n').map((l) => l.replace(/\. withdraw_items takes things out.*$/, '.')), ['Looked into 1 container(s) within 32 blocks of (60,64,-4).', '- minecraft:dirt: 27 in total', '  - (61,64,-4) Chest: 27'])
+    assert.deepEqual((await s.run('find_in_containers', { items: [{ id: 'minecraft:dirt' }], at: AT })).content.split('\n').map((l) => l.replace(/\. withdraw_items takes things out.*$/, '.')), ['Looked into 1 container(s) within 32 blocks of (60,64,-4).', '- minecraft:dirt: 27 in total', '  - (61,64,-4) Chest: 27'])
     const around = await s.run('look_around', { at: AT })
     assert.match(around.content, /^You are at \(10,64,-4\) in overworld \(dim 0\)\. Within 16 blocks of \(60,64,-4\):\n/)
     assert.match(around.content, /\nContainers \(1\):\n- \(61,64,-4\) Chest /)
@@ -1647,7 +1647,7 @@ describe('items, recipes, stock, crafting', () => {
     assert.match(unknown.content, /No item gregtech:gt\.metaitem\.01 is known on this server\. Use find_item to get the exact id and meta/)
   })
 
-  it('find_in_storage: how many of each item in all and in which places (coordinates, container, whether it is a drawer, count, which item exactly); missing ones are stated too', async (t) => {
+  it('find_in_containers: how many of each item in all and in which places (coordinates, container, whether it is a drawer, count, which item exactly); missing ones are stated too', async (t) => {
     const s = setup(t)
     // Like the body: only what is within radius blocks around the center is visible. These chests are all around
     // (-51..-45, 99, -87..-83)
@@ -1667,7 +1667,7 @@ describe('items, recipes, stock, crafting', () => {
       ],
       containersLookedInto: 37,
     })
-    const res = await s.run('find_in_storage', { items: [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { id: 'minecraft:wool' }] })
+    const res = await s.run('find_in_containers', { items: [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { id: 'minecraft:wool' }] })
     assert.equal(res.isError, undefined)
     // Without where or how far: the whole base is looked at. It stands at (10,64,-4), with 160 blocks in each
     // direction. The body looks at no more than 64 blocks at a time, so it is cut into parts of 129 blocks:
@@ -1693,7 +1693,7 @@ describe('items, recipes, stock, crafting', () => {
     ])
   })
 
-  it('find_in_storage with a radius larger than the body sees at once (100): it is cut into pieces of 64 blocks per direction and the counts are added up; the same item in two chests at the two ends is listed for both', async (t) => {
+  it('find_in_containers with a radius larger than the body sees at once (100): it is cut into pieces of 64 blocks per direction and the counts are added up; the same item in two chests at the two ends is listed for both', async (t) => {
     const s = setup(t)
     // It stands at (10,64,-4). One chest is in the west (-60,64,-4), one in the east (80,70,0): 100 blocks in each
     // direction, with x cut into -118..10 and 11..139,
@@ -1709,7 +1709,7 @@ describe('items, recipes, stock, crafting', () => {
       const seen = boxes.filter((b) => Math.max(Math.abs(b.x - Number(p.x)), Math.abs(b.y - Number(p.y)), Math.abs(b.z - Number(p.z))) <= Number(p.radius))
       return { containersLookedInto: seen.length, items: [{ id: 'minecraft:dirt', total: seen.reduce((n, b) => n + b.count, 0), places: seen.slice(0, 1), ...(seen.length > 1 ? { morePlaces: seen.length - 1 } : {}) }] }
     }
-    const res = await s.run('find_in_storage', { items: [{ id: 'minecraft:dirt' }], radius: 100 })
+    const res = await s.run('find_in_containers', { items: [{ id: 'minecraft:dirt' }], radius: 100 })
     assert.deepEqual(res.content.split('\n'), [
       'Looked into 3 container(s) within 100 blocks of you (looked in 8 piece(s) of 129×129×129 blocks covering x -118..139, y 0..211, z -132..125). withdraw_items takes things out (container = the position, items = the exact id/meta).',
       '- minecraft:dirt (any meta): 35 in total',
@@ -1720,13 +1720,13 @@ describe('items, recipes, stock, crafting', () => {
     assert.equal(s.game.callsOf('world.stock').length, 8)
   })
 
-  it('find_in_storage: with no container nearby it suggests going to the storage first; each entry can only be one of an item id or an ore dictionary name', async (t) => {
+  it('find_in_containers: with no container nearby it suggests going to the storage first; each entry can only be one of an item id or an ore dictionary name', async (t) => {
     const s = setup(t)
     s.game.handlers['world.stock'] = () => ({ items: [{ ore: 'screwSteel', total: 0, places: [] }], containersLookedInto: 0 })
-    const nothing = await s.run('find_in_storage', { items: [{ ore: 'screwSteel' }], radius: 48 })
+    const nothing = await s.run('find_in_containers', { items: [{ ore: 'screwSteel' }], radius: 48 })
     assert.match(nothing.content, /no container within 48 blocks of you.*Look around where the storage is instead: give "at"/)
     for (const bad of [{}, { id: 'minecraft:wool', ore: 'blockWool' }, { meta: 3 }]) {
-      const res = await s.run('find_in_storage', { items: [{ ore: 'screwSteel' }, bad] })
+      const res = await s.run('find_in_containers', { items: [{ ore: 'screwSteel' }, bad] })
       assert.equal(res.isError, true)
       assert.match(res.content, /items\[1\] needs exactly one of "id" .* or "ore"/)
     }
