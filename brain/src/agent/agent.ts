@@ -984,7 +984,7 @@ export class Agent {
 
     const decision = decideWake(ev, this.wakePolicy(), {
       now,
-      listening: new Map([...this.listens].map(([name, l]) => [name, l.until])),
+      listening: this.listening(),
       lastHurtWake: this.lastHurtWake,
       canceledBySelf:
         ev.type === 'task_ended' && ev.task.state === 'canceled' && (this.cancelsInFlight > 0 || this.selfCanceled.includes(ev.task.id)),
@@ -2634,6 +2634,20 @@ export class Agent {
       ...(heard.length > 0 ? [`Listening for a reply from ${heard.join(', ')}: their chat lines wake you without your name for the next ${span}, or until the turn their reply wakes has ended.`] : []),
       ...(others.length > 0 ? [`Not listening for ${others.join(', ')}: not on your owner list, so what they say does not wake you.`] : []),
     ].join(' ')
+  }
+
+  /**
+   * Whose chat lines wake the talk line without its name right now, and until when: the listens it asked for, and
+   * for as long as a turn is running, the players whose words that turn is about (what they add joins the turn, or
+   * starts the next one when it comes too late for that). The second kind ends with the turn.
+   */
+  private listening(): Map<string, number> {
+    const until = new Map([...this.listens].map(([name, l]) => [name, l.until]))
+    for (const ev of this.turnSaid) {
+      if (ev.type === 'chat') until.set(ev.player.toLowerCase(), Number.POSITIVE_INFINITY)
+      else if (ev.type === 'whisper') until.set(ev.from.toLowerCase(), Number.POSITIVE_INFINITY)
+    }
+    return until
   }
 
   /** The line in the talk line's "Current state" on whose reply it is listening for; undefined when for nobody. */

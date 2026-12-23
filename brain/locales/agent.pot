@@ -167,7 +167,7 @@ msgstr ""
 #: src/agent/agent.ts:579
 #: src/agent/agent.ts:1851
 #: src/agent/agent.ts:1946
-#: src/agent/agent.ts:2644
+#: src/agent/agent.ts:2658
 #: src/agent/context.ts:122
 #: src/agent/context.ts:130
 #: src/agent/context.ts:205
@@ -539,12 +539,12 @@ msgid "Did not wake the model: it is not online right now."
 msgstr ""
 
 #. Keep the placeholders: {{ago}} {{player}} {{span}}
-#: src/agent/agent.ts:2773
+#: src/agent/agent.ts:2787
 msgid "Did not wake the model: its name was not mentioned, and it was no longer listening for a reply from {{player}} (it listened for {{span}}, which ran out {{ago}} ago)."
 msgstr ""
 
 #. Keep the placeholders: {{player}}
-#: src/agent/agent.ts:2772
+#: src/agent/agent.ts:2786
 msgid "Did not wake the model: its name was not mentioned, and it was not listening for a reply from {{player}}."
 msgstr ""
 
@@ -732,7 +732,7 @@ msgid "Invalid manual name"
 msgstr ""
 
 #. Keep the placeholders: {{report}} {{title}}
-#: src/agent/agent.ts:2683
+#: src/agent/agent.ts:2697
 msgid "It added an entry to the feedback book ({{report}}): {{title}}"
 msgstr ""
 
@@ -884,7 +884,7 @@ msgid "List every member of your squad the game server has stored, running or no
 msgstr ""
 
 #. Keep the placeholders: {{who}}
-#: src/agent/agent.ts:2645
+#: src/agent/agent.ts:2659
 msgid "Listening for a reply (their chat lines wake you without your name): {{who}}."
 msgstr ""
 
@@ -1090,7 +1090,7 @@ msgstr ""
 msgid "Only this way: a name from the summary, e.g. \"Bending Machine\"."
 msgstr ""
 
-#: src/agent/agent.ts:2792
+#: src/agent/agent.ts:2806
 msgid "Panel"
 msgstr ""
 
@@ -3189,7 +3189,7 @@ msgid "{{player}} (another bot)"
 msgstr ""
 
 #. Keep the placeholders: {{left}} {{player}}
-#: src/agent/agent.ts:2644
+#: src/agent/agent.ts:2658
 msgid "{{player}} (for {{left}} more)"
 msgstr ""
 

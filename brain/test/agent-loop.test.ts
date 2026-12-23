@@ -133,7 +133,7 @@ describe("a turn of the agent's decisions", () => {
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
       // The 1st is the state snapshot at the start of this turn, the 2nd its own get_status
-      if (++asked === 2) h.agent.handleEvent({ ...chat('Steve', 'Alu wait, first tell me how much iron there is'), speaker: { dim: 0, block: { x: 12, y: 64, z: 3 }, facing: 'north' } })
+      if (++asked === 2) h.agent.handleEvent({ ...chat('Steve', 'Wait, first tell me how much iron there is'), speaker: { dim: 0, block: { x: 12, y: 64, z: 3 }, facing: 'north' } })
       return status(p)
     }
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), says('Coming'), reply(''))
@@ -145,15 +145,15 @@ describe("a turn of the agent's decisions", () => {
     const second = h.talk.requests[1]!.messages.at(-1)!
     assert.deepEqual(second.content.map((p) => p.type), ['tool_result', 'text'])
     const arrived = second.content[1]!
-    assert.match(arrived.type === 'text' ? arrived.text : '', /^\[For you to handle \(arrived while you were on your last step\)\]\n\[[\d:]+\] Steve says: Alu wait, first tell me how much iron there is\n {2}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)\n\n\[Who is talking to you\] Steve spoke to you in the game chat\. /)
+    assert.match(arrived.type === 'text' ? arrived.text : '', /^\[For you to handle \(arrived while you were on your last step\)\]\n\[[\d:]+\] Steve says: Wait, first tell me how much iron there is\n {2}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)\n\n\[Who is talking to you\] Steve spoke to you in the game chat\. /)
     // There was only this one turn (three model calls), and that sentence didn't trigger a new one
     await sleep(30)
     assert.equal(h.talk.requests.length, 3)
     assert.deepEqual(h.game.said, ['Coming'])
     // In everything given to the model this sentence appears once, and there is only one copy in the history
     const everything = JSON.stringify(h.talk.requests[1]!.messages)
-    assert.equal(everything.split('Alu wait, first tell me how much iron there is').length - 1, 1)
-    assert.equal(JSON.stringify(h.talkHistory.get().turns).split('Alu wait, first tell me how much iron there is').length - 1, 1)
+    assert.equal(everything.split('Wait, first tell me how much iron there is').length - 1, 1)
+    assert.equal(JSON.stringify(h.talkHistory.get().turns).split('Wait, first tell me how much iron there is').length - 1, 1)
     assert.equal(h.talkHistory.get().turns.length, 1)
     // The panel's log explains why no separate turn was started
     assert.ok(h.log.recent(0, 100).some((e) => e.kind === 'info' && e.text === '1 event that arrived during this step was passed to the model after the tool results (it counts as part of this turn; no new turn is started).'))
@@ -166,23 +166,23 @@ describe("a turn of the agent's decisions", () => {
     const status = h.game.handlers['bot.status']!
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
-      if (++asked === 2) h.agent.handleEvent(chat('Steve', 'Alu bring some coal too'))
+      if (++asked === 2) h.agent.handleEvent(chat('Steve', 'Bring some coal too'))
       return status(p)
     }
     // The 2nd model call never returns (the brain is stopped right then)
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), (req) => new Promise<GenerateResult>((_resolve, reject) => req.signal?.addEventListener('abort', () => reject(new LlmError('aborted', 'stopped')))))
     h.agent.handleEvent(chat('Steve', 'Alu go to the storage'))
     await waitFor('the second model call started', () => h.talk.requests.length === 2)
-    assert.match(h.talk.lastUserText(1), /Steve says: Alu bring some coal too/)
+    assert.match(h.talk.lastUserText(1), /Steve says: Bring some coal too/)
     // Both sentences are already in the state on disk at this moment: even a killed process loses nothing
-    assert.deepEqual(h.talkPersisted.state?.queue.map((e) => (e.type === 'chat' ? e.message : e.type)), ['Alu go to the storage', 'Alu bring some coal too'])
+    assert.deepEqual(h.talkPersisted.state?.queue.map((e) => (e.type === 'chat' ? e.message : e.type)), ['Alu go to the storage', 'Bring some coal too'])
     await h.agent.stop()
     // For the call aborted when the brain process stops, the log says "the brain is stopping" (not the same as being
     // halted)
     const cut = h.log.recent(0, 100).filter((e) => e.kind === 'model_call' && e.agent === 'talk').at(-1)!
     assert.deepEqual([cut.call!.state, cut.call!.errorKind, cut.call!.error, cut.isError], ['failed', 'aborted', 'The brain is stopping, so this call was aborted', true])
     // After stopping normally both sentences are in the queue on disk too
-    assert.deepEqual(h.talkPersisted.state?.queue.map((e) => (e.type === 'chat' ? e.message : e.type)), ['Alu go to the storage', 'Alu bring some coal too'])
+    assert.deepEqual(h.talkPersisted.state?.queue.map((e) => (e.type === 'chat' ? e.message : e.type)), ['Alu go to the storage', 'Bring some coal too'])
 
     const again = h.restart()
     t.onTestFinished(() => again.agent.stop())
@@ -190,7 +190,7 @@ describe("a turn of the agent's decisions", () => {
     const text = h.talk.lastUserText(2)
     assert.match(text, /The brain has just restarted/)
     assert.match(text, /Steve says: Alu go to the storage/)
-    assert.match(text, /Steve says: Alu bring some coal too/)
+    assert.match(text, /Steve says: Bring some coal too/)
   })
 
   it('The model API fails after something newly said was attached: it goes back into the queue and is dealt with as usual once the API recovers, instead of vanishing silently', async (t) => {
@@ -199,7 +199,7 @@ describe("a turn of the agent's decisions", () => {
     const status = h.game.handlers['bot.status']!
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
-      if (++asked === 2) h.agent.handleEvent(chat('Steve', 'Alu bring some coal too'))
+      if (++asked === 2) h.agent.handleEvent(chat('Steve', 'Bring some coal too'))
       return status(p)
     }
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), llmDown(), reply(''))
@@ -208,10 +208,10 @@ describe("a turn of the agent's decisions", () => {
     await h.agent.whenIdle()
     const retry = h.talk.lastUserText(2)
     assert.match(retry, /The last turn broke off partway through on a model interface error/)
-    assert.match(retry, /Steve says: Alu bring some coal too/)
+    assert.match(retry, /Steve says: Bring some coal too/)
     // The half turn stored in the history doesn't have this sentence (the model hadn't seen it): it appears only
     // once, in the turn that is retried
-    assert.equal(JSON.stringify(h.talk.requests[2]!.messages).split('Alu bring some coal too').length - 1, 1)
+    assert.equal(JSON.stringify(h.talk.requests[2]!.messages).split('Bring some coal too').length - 1, 1)
   })
 
   it('During a turn: while the model thinks the state is "thinking" (which turn and step, since when), while the tools it asked for run it is "running tools", and after the turn it is idle again', async (t) => {
@@ -1201,7 +1201,7 @@ describe('the step limit of a turn: one more step to wrap up', () => {
       reply('', [{ name: 'get_status' }]),
       // While it is thinking about step 2, Steve speaks again
       () => {
-        h.agent.handleEvent(chat('Steve', 'Alu add a chimney too'))
+        h.agent.handleEvent(chat('Steve', 'Add a chimney too'))
         return reply('', [{ name: 'get_status' }])
       },
       says("The draft is ready, it's called hut2"),
@@ -1213,8 +1213,8 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     await waitFor('the next turn ended', () => h.talk.requests.length === 5)
     await h.agent.whenIdle()
     assert.match(h.talk.lastUserText(2), /\[System\] This turn has reached the 2-step limit per turn\./)
-    assert.equal(h.talk.lastUserText(2).includes('Alu add a chimney too'), false)
-    assert.match(h.talk.lastUserText(3), /^\[For you to handle\]\n\[[\d:]+\] Steve says: Alu add a chimney too\n/)
+    assert.equal(h.talk.lastUserText(2).includes('Add a chimney too'), false)
+    assert.match(h.talk.lastUserText(3), /^\[For you to handle\]\n\[[\d:]+\] Steve says: Add a chimney too\n/)
     assert.equal(h.talk.lastUserText(3).includes('-step limit per turn'), false)
     assert.deepEqual(h.game.said, ["The draft is ready, it's called hut2", 'OK, adding a chimney to hut2'])
     assert.deepEqual(modelCalls(h, 'talk').map(([step, final]) => [step, final]), [[1, false], [2, false], [3, true], [1, false], [2, false]])

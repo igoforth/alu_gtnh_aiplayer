@@ -375,7 +375,7 @@ describe('the talk line gives jobs to the work line', () => {
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
       // While the talk line checks the state in step 2, the owner adds a sentence
-      if (++asked === 2) h.agent.handleEvent(chat('Steve', 'Alu bring some coal too'))
+      if (++asked === 2) h.agent.handleEvent(chat('Steve', 'Bring some coal too'))
       return status(p)
     }
     h.talk.enqueue(
@@ -390,7 +390,7 @@ describe('the talk line gives jobs to the work line', () => {
     assert.deepEqual(relays(h, 'tell').map((e) => e.relay!.quotes), [1, 0, 1])
     const seen = h.llm.requests.map((_, n) => h.llm.lastUserText(n)).join('\n')
     assert.match(seen, /Then put it into the chest\n {2}\(The talk line is listening for questions only on this job: a plain report waits until it is next woken\.\)\n {2}\(What people said this turn was attached to the previous message; it is not repeated here\.\)/)
-    assert.match(seen, /From the talk line \(it wrote this sentence\): Bring some coal as well\n {2}\(The talk line is listening for questions only on this job: a plain report waits until it is next woken\.\)\n {2}What was said at the time \([^\n]*\n {4}\[[\d:]+\] Steve says: Alu bring some coal too/)
+    assert.match(seen, /From the talk line \(it wrote this sentence\): Bring some coal as well\n {2}\(The talk line is listening for questions only on this job: a plain report waits until it is next woken\.\)\n {2}What was said at the time \([^\n]*\n {4}\[[\d:]+\] Steve says: Bring some coal too/)
     assert.equal(seen.split('Steve says: Alu get some iron from the storage and put it into the chest').length - 1, 1)
 
     // A reminder comes due and wakes the talk line (nobody spoke), and it decides on its own to hand over a job
@@ -1072,6 +1072,33 @@ describe('the talk line chooses whose reply it listens for', () => {
     h.agent.handleEvent(chat('Bob', 'Hello?'))
     await sleep(30)
     assert.equal(h.talk.requests.length, 8)
+  })
+
+  it("While a turn that someone's words woke is running, what he adds without its name joins that turn; someone else's line doesn't, nor one from somebody who is not an owner; once the turn has ended, his next line without its name doesn't wake it", async (t) => {
+    const h = makeAgent({ settings: { owners: ['Steve', 'Carol'] } })
+    t.onTestFinished(h.cleanup)
+    const second = held()
+    h.talk.enqueue(reply('', [{ name: 'get_status' }]), second.script)
+    h.agent.handleEvent(chat('Steve', 'Alu go to the storage'))
+    await waitFor('the second step is being thought through', second.started)
+    // Steve adds a line, Carol (an owner the turn isn't about) and Bob (not an owner) say something too
+    h.agent.handleEvent(chat('Steve', 'Bring some coal too'))
+    h.agent.handleEvent(chat('Carol', 'Nice weather today'))
+    h.agent.handleEvent(chat('Bob', 'Me too'))
+    second.answer(reply('', [{ name: 'get_status' }]))
+    await h.agent.whenIdle()
+    assert.equal(h.talk.requests.length, 3)
+    assert.match(h.talk.lastUserText(2), /^\[For you to handle \(arrived while you were on your last step\)\]\n\[[\d:]+\] Steve says: Bring some coal too\n/m)
+    assert.doesNotMatch(todo(h.talk.lastUserText(2)), /Nice weather|Me too/)
+    assert.equal(why(h, 'Bring some coal too'), undefined)
+    assert.equal(why(h, 'Nice weather today'), 'Did not wake the model: its name was not mentioned, and it was not listening for a reply from Carol.')
+    assert.equal(why(h, 'Me too'), 'Did not wake the model: the speaker is not on the owner list.')
+    assert.equal(h.talkHistory.get().turns.length, 1)
+    // The turn has ended, and with it what let him go on without the name
+    h.agent.handleEvent(chat('Steve', 'And some iron'))
+    await sleep(30)
+    assert.equal(h.talk.requests.length, 3)
+    assert.equal(why(h, 'And some iron'), 'Did not wake the model: its name was not mentioned, and it was not listening for a reply from Steve.')
   })
 
   it('A listen runs out after the time the owner set: a reply after that, without its name, does not wake it, and on the panel, below the sentence, it says for how long it listened and how long ago that ran out', async (t) => {
