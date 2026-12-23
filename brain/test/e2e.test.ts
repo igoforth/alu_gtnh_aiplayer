@@ -485,7 +485,7 @@ it('end to end: the owner gives only the goal (make a Copter Blades) → it look
   llm.enqueue(
     { toolCalls: [{ name: 'find_item', input: { query: 'copter blades' } }] },
     { toolCalls: [{ name: 'find_recipes', input: blades }] },
-    { toolCalls: [{ name: 'find_in_storage', input: { items: [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { ore: 'craftingToolScrewdriver' }] } }] },
+    { toolCalls: [{ name: 'find_in_containers', input: { items: [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { ore: 'craftingToolScrewdriver' }] } }] },
     {
       toolCalls: [
         {
@@ -1749,14 +1749,14 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   const script: [RegExp, Step][] = [
     [/Steve whispers to you: Make a copter blade/, call('find_recipes', P.blades)],
     // The blade: 4 wrought iron shafts + 3 steel screws + a steel gear, with a screwdriver → is there stock of these
-    [/^Copter Blades \[/, call('find_in_storage', { items: [P.shaft, P.steelScrew, P.steelGear, { ore: 'craftingToolScrewdriver' }] })],
+    [/^Copter Blades \[/, call('find_in_containers', { items: [P.shaft, P.steelScrew, P.steelGear, { ore: 'craftingToolScrewdriver' }] })],
     // No shafts → look up how shafts are made
     [/IC2:itemRecipePart\/12[^\n]*: none in storage here/, call('find_recipes', P.shaft)],
     // Extruder, 9 steel ingots each, needs a die (shaft) → check steel ingots and the die (shaft)
-    [/^Shaft \(Refined Iron\) \[/, call('find_in_storage', { items: [P.steelIngot, P.shaftShape] })],
+    [/^Shaft \(Refined Iron\) \[/, call('find_in_containers', { items: [P.steelIngot, P.shaftShape] })],
     [/miscutils:MU-metaitem\.01\/32040[^\n]*: none in storage here/, call('find_recipes', P.shaftShape)],
     // Die (shaft): by hand, 4 dark steel plates + die (rod), needs a hammer → check these three
-    [/^Extruder Shape \(Shaft\) \[/, call('find_in_storage', { items: [P.darkPlate, P.rodShape, { ore: 'craftingToolHardHammer' }] })],
+    [/^Extruder Shape \(Shaft\) \[/, call('find_in_containers', { items: [P.darkPlate, P.rodShape, { ore: 'craftingToolHardHammer' }] })],
     // No die (rod) in stock → look up how it is made
     [/gregtech:gt\.metaitem\.01\/32351[^\n]*: none in storage here/, call('find_recipes', P.rodShape)],
     // No recipe. Stuck: it sends the chain it found and where it is stuck to the talk line as a question (and waits
@@ -2488,7 +2488,7 @@ it('end to end: the owner says that the mold is in a cover of the fluid solidifi
   }
 
   llm.enqueue(
-    { toolCalls: [{ name: 'find_in_storage', input: { items: [{ id: GT, meta: 32322 }], radius: 32 } }] },
+    { toolCalls: [{ name: 'find_in_containers', input: { items: [{ id: GT, meta: 32322 }], radius: 32 } }] },
     // The container to fetch from is written as in the line that was found
     { toolCalls: [{ name: 'withdraw_items', input: { container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322, count: 1 }] } }] },
     { toolCalls: [{ name: 'inspect_block', input: SOLIDIFIER }, { name: 'inspect_block', input: { ...SOLIDIFIER, detail: true } }] },

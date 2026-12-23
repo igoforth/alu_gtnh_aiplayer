@@ -151,6 +151,9 @@ describe('the roster: searching', () => {
     assert.match(unwrapCall(USE_TOOL, { input: {} }).problem!, /^use_tool needs "name"/)
     assert.match(unwrapCall(USE_TOOL, { name: USE_TOOL, input: {} }).problem!, /give that tool's name/)
     assert.match(unwrapCall(USE_TOOL, { name: 'dig_blocks', input: 'not json' }).problem!, /must be a JSON object/)
+    assert.match(unwrapCall(USE_TOOL, { name: 'dig_blocks', input: '[1]' }).problem!, /must be a JSON object/)
+    // The whole of use_tool's input written as a string
+    assert.deepEqual(unwrapCall(USE_TOOL, '{"name":"dig_blocks","input":"{\\"blocks\\":[]}"}'), { name: 'dig_blocks', input: { blocks: [] }, via: USE_TOOL })
   })
 })
 
@@ -253,6 +256,10 @@ describe('the roster: in a turn', () => {
     assert.match(waypoint.content, /^Found 1 tool\.\n\n## share_waypoint \(chat\)/)
     const shared = await lineCalls(h, 'talk', USE_TOOL, { name: 'get_status' }, 'Alu how are you')
     assert.match(shared.content, /^Alu: online/)
+    // One word finds both tools that look into containers
+    const containers = await modelCalls(h, FIND_TOOLS, { query: 'container' })
+    for (const name of ['find_in_containers', 'list_containers']) assert.ok(containers.content.includes(`## ${name} (storage)`), `${name}: ${containers.content.slice(0, 200)}`)
+    assert.equal(groupOf('find_in_containers'), groupOf('list_containers'))
     const helper = await helperCalls(h, FIND_TOOLS, { query: 'quests' })
     assert.match(helper.content, /^The quests group: 2 tools. Already in your tool list: read_guide\.\n\n## find_quests \(quests\)/)
     // A helper's programs can call the library: a library function is found too, with how it is reached

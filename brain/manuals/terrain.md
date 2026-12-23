@@ -12,7 +12,7 @@
 - **挖一格要什么工具，是那个方块自己说的：** 一类工具（pickaxe 镐、axe 斧、shovel 铲，GregTech 的 wrench 扳手……）加一个最低等级。拿不准就用库函数 probe_block 看（不在工具清单里，run_program 写一行：`return (await tool("probe_block", { x, y, z })).text`）：它写着这一格要哪一类、几级，身上每件工具为什么不行（不是这一类、等级不够、一点进度都没有）。挖的任务以 no_tool 失败时，消息里也写着这些。
   - 石头、矿石这一类用匠魂（Tinkers' Construct，id 以 TConstruct: 开头）的镐。这个整合包里原版的铁镐挖石头一点进度都没有（实测 probe：它自报 pickaxe 3 级，进度 0）。
   - GregTech 的机器外壳、机器、总线、仓、管道要的是扳手（wrench 类）：实测钢管道方块要 wrench 2 级，输入总线 wrench 0 级；铁镐、匠魂镐都不是扳手。GregTech 的扳手是 gregtech:gt.metatool.01 的一种，等级看它的材料（钢扳手 3 级）；/give 出来没有材料的扳手是 0 级。
-  - 缺工具就去仓库找那一类（find_in_storage 可以按矿辞查，扳手是 craftingToolWrench），找不到问人；不要拿不是那一类的工具硬试。
+  - 缺工具就去仓库找那一类（find_in_containers 可以按矿辞查，扳手是 craftingToolWrench），找不到问人；不要拿不是那一类的工具硬试。
 - **挖得动不等于会掉所要的东西。** probe_block 的 harvest / toolRequired 是采掘资格，不是掉落表；工具不同也可能掉不同东西。方块声明能剪时，probe_block 另列原版剪刀现在能不能剪；没列不代表所有模组剪刀都不行。查询不试抽随机掉落。
   - 用指定物品左键一格：`use_item {id:"minecraft:shears", on:{x,y,z}, left:true}`。这会保持剪刀在手里，走正常点击；dig_blocks 则按速度自动选工具，对一碰就掉的植物可能选空手。硬方块只点一下不会持续挖。
   - BOP 的野生亚麻 `BiomesOPlenty:foliage/3`：本整合包的普通掉落不含亚麻植株，只在 1/8 的分支尝试从草种子表取种子，所以徒手没掉东西很正常；剪刀能取下植株（上半截 `/6` 剪下也得到 `/3`）。这是安装包的 BOP 规则，不是所有叫“亚麻”的作物都一样。实测 `/3` 用剪刀左键得到植株；9 个植株合成 1 根线，配方库也能查到。

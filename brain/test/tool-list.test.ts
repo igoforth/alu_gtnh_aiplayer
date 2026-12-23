@@ -23,6 +23,7 @@ import { DesignWorkspace } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { FIND_TOOLS, LIBRARY_INDEX_HEAD, LINE_TOOLS, USE_TOOL, modelToolSpecs } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
+import { arr, bool, int, obj, pos, str, validate } from '../src/tools/schema.ts'
 import { DEFAULT_MANUALS_DIR, chat, lineCalls, makeAgent, modelCalls, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { writeRecipeFixture } from './fixture-recipes.ts'
@@ -100,11 +101,11 @@ async function offered(h: AgentHarness, line: LineName = 'work'): Promise<{ name
 const LOOKUPS = [
   'get_status', 'look_around', 'scan_area', 'view_area', 'inspect_block', 'inspect_item', 'find_blocks', 'list_containers', 'inspect_entity',
   'list_designs', 'view_image', 'view_draft',
-  'find_item', 'find_recipes', 'find_in_storage', 'find_machines', 'find_quests', 'get_quest', 'read_guide', 'task_status',
+  'find_item', 'find_recipes', 'find_in_containers', 'find_machines', 'find_quests', 'get_quest', 'read_guide', 'task_status',
 ]
 // The lookups the talk line keeps: where the body is and what is around it, where a player is, what an item is called
 // and where the stock of it lies, the body's tasks, the chat and the log. The rest it puts to ask.
-const TALK_LOOKUPS = ['get_status', 'look_around', 'inspect_entity', 'find_item', 'find_in_storage', 'task_status', 'recent_chat', 'read_log']
+const TALK_LOOKUPS = ['get_status', 'look_around', 'inspect_entity', 'find_item', 'find_in_containers', 'task_status', 'recent_chat', 'read_log']
 // What the talk line leaves to helpers: the other lookups and programs.
 const ASKED_FOR = [...LOOKUPS.filter((name) => !TALK_LOOKUPS.includes(name)), 'run_program']
 // Those that record: memory, reminders, base methods, manuals, feedback book. Both lines have them (a reminder wakes
@@ -264,6 +265,63 @@ describe('the list of tools the model gets', () => {
     assert.equal(h.game.callsOf('task.start').length, 0)
   })
 
+  it('An object, array, number or boolean written as a string where the schema takes no string is read as what it stands for, at any depth; the tool runs with that and the log shows it; a string where a string is taken stays one, and one that does not parse gets the ordinary error', async (t) => {
+    const h = setup(t)
+    h.game.handlers['world.stock'] = (p) => ({ containersLookedInto: 1, items: (p.items as { id: string }[]).map((q) => ({ ...q, total: 0, places: [] })) })
+    // The two calls seen on the live server
+    const found = await modelCalls(h, 'find_in_containers', { items: '[{"id":"IC2:itemCellEmpty"}]', radius: '32' })
+    const plain = await modelCalls(h, 'find_in_containers', { items: [{ id: 'IC2:itemCellEmpty' }], radius: 32 })
+    assert.deepEqual([found.isError, found.content], [false, plain.content])
+    const [asString, asArray] = h.game.callsOf('world.stock')
+    assert.deepEqual(asString, asArray)
+    assert.deepEqual((asString as { items: unknown }).items, [{ id: 'IC2:itemCellEmpty' }])
+    const listed = await modelCalls(h, 'list_containers', { at: '{"x":190,"y":58,"z":-619}', radius: '0' })
+    assert.doesNotMatch(listed.content, /^Invalid arguments/)
+    // What the log and the panel show is the call that ran
+    const logged = h.log.recent().filter((e) => e.kind === 'tool_call').map((e) => [e.who, e.text])
+    assert.deepEqual(logged[0], ['find_in_containers', '{"items":[{"id":"IC2:itemCellEmpty"}],"radius":32}'])
+    assert.deepEqual(logged[2], ['list_containers', '{"at":{"x":190,"y":58,"z":-619},"radius":0}'])
+    // Through use_tool: the inner input as a string, and strings inside it
+    const through = await modelCalls(h, USE_TOOL, { name: 'find_in_containers', input: '{"items":"[{\\"id\\":\\"IC2:itemCellEmpty\\"}]","radius":32}' })
+    assert.deepEqual([through.isError, through.content], [false, plain.content])
+    assert.deepEqual(h.log.recent().filter((e) => e.kind === 'tool_call').at(-1)!.text, '{"items":[{"id":"IC2:itemCellEmpty"}],"radius":32}')
+    // A string that does not stand for an array: the ordinary error
+    const bad = await modelCalls(h, 'find_in_containers', { items: 'IC2:itemCellEmpty' })
+    assert.deepEqual([bad.isError, bad.content.split('\n')[0]], [true, 'Invalid arguments for find_in_containers: items must be an array'])
+    const wrongKind = await modelCalls(h, 'find_in_containers', { items: '{"id":"IC2:itemCellEmpty"}' })
+    assert.equal(wrongKind.content.split('\n')[0], 'Invalid arguments for find_in_containers: items must be an array')
+
+    const schema = obj({
+      where: obj({ at: pos(), sides: arr(undefined, str()), deep: bool() }, ['at']),
+      rows: arr(undefined, obj({ id: str(), count: int(), spots: arr(undefined, pos()) }, ['id'])),
+      note: str(),
+      payload: { type: 'object', properties: {}, additionalProperties: true },
+    })
+    const nested = validate(schema, {
+      where: '{"at":"{\\"x\\":\\"1\\",\\"y\\":2,\\"z\\":3}","sides":"[\\"up\\"]","deep":"true"}',
+      rows: ['{"id":"a","count":"4","spots":"[{\\"x\\":1,\\"y\\":2,\\"z\\":3}]"}', { id: 'b', spots: ['{"x":4,"y":5,"z":6}'] }],
+      // Strings where a string is taken: JSON text, a number and a boolean stay as written
+      note: '{"x":1}',
+      payload: '{"note":"[1,2]","n":"7"}',
+    })
+    assert.deepEqual(nested, {
+      ok: true,
+      value: {
+        where: { at: { x: 1, y: 2, z: 3 }, sides: ['up'], deep: true },
+        rows: [{ id: 'a', count: 4, spots: [{ x: 1, y: 2, z: 3 }] }, { id: 'b', spots: [{ x: 4, y: 5, z: 6 }] }],
+        note: '{"x":1}',
+        payload: { note: '[1,2]', n: '7' },
+      },
+    })
+    assert.deepEqual(validate(obj({ name: str(), tags: arr(undefined, str()) }), { name: '12', tags: ['[1]', 'true', '3'] }), { ok: true, value: { name: '12', tags: ['[1]', 'true', '3'] } })
+    // The whole input as a string
+    assert.deepEqual(validate(pos(), '{"x":1,"y":"2","z":3}'), { ok: true, value: { x: 1, y: 2, z: 3 } })
+    assert.deepEqual(validate(schema, { where: '{"at":{"x":1,"y":2}', rows: '[1,' }), { ok: false, errors: ['where must be an object', 'rows must be an array'] })
+    assert.deepEqual(validate(schema, { where: '[1]', rows: '{}' }), { ok: false, errors: ['where must be an object', 'rows must be an array'] })
+    assert.deepEqual(validate(pos(), { x: '1.5', y: 'two', z: '' }), { ok: false, errors: ['x must be an integer', 'y must be a number', 'z must be a number'] })
+    assert.deepEqual(validate(obj({ on: bool() }), { on: 'yes' }), { ok: false, errors: ['on must be true or false'] })
+  })
+
   it('Every name the manuals teach it to call in a program can really be called', () => {
     const callable = new Set([...WORK_TOOLS_WITH_VISION, ...LIBRARY, ...OLD_NAMES])
     for (const file of fs.readdirSync(DEFAULT_MANUALS_DIR)) {
@@ -294,7 +352,7 @@ describe('the list of tools the model gets', () => {
   //   Talk line: 20,951 in fact (28 tools), less than half of the work line's; the limit leaves about 2%. It carries
   //   this list with every sentence it answers, so how fast it answers depends on it.
   //           The largest are those it uses to answer questions itself: run_program with the library index (2,7xx),
-  //           find_in_storage, report_problem, find_recipes.
+  //           find_in_containers, report_problem, find_recipes.
   //           After the sixth batch 22,479 in fact (29 tools), limit from 21,400 to 22,800 (+1,400): the same two,
   //           read_guide and the line for read_log.
   //   After item tooltips: work line 48,710 in fact, limit 48,700 → 49,000; talk line 22,769 in fact, limit 22,800 →
@@ -321,7 +379,7 @@ describe('the list of tools the model gets', () => {
   //   work line 53,133 in fact, limit 53,000 → 53,600; talk line 26,373 in fact, limit 26,200 → 26,800.
   //           Added: set_base_method (about +500: the parameters ready, use, over and noTools and two sentences in
   //           the description), and the radius
-  //           descriptions of find_in_storage and list_containers say that the maximum is 160 (a few dozen each).
+  //           descriptions of find_in_containers and list_containers say that the maximum is 160 (a few dozen each).
   //   After the to-do list: work line 54,386 in fact, limit 53,600 → 54,800; talk line 27,259 in fact, limit 26,800 →
   //   27,600.
   //           Added: todo (about 890, in both lines, since both have to be able to write and change the list); about
@@ -621,6 +679,19 @@ describe('the merged tools', () => {
       throw new BridgeError('disconnected', 'bridge is not connected to the game server')
     }
     assert.deepEqual((await modelCalls(h, 'list_designs')).content.split('\n').slice(0, 2), ['The blueprints on the game server could not be listed (disconnected: bridge is not connected to the game server).', '1 draft(s), newest first:'])
+  })
+
+  it('find_in_storage, the name find_in_containers had, still runs: called by the work line, by the talk line, through use_tool and in a run_program program; it is in no list and no index', async (t) => {
+    const h = setup(t)
+    h.game.handlers['world.stock'] = (p) => ({ containersLookedInto: 1, items: (p.items as { id: string }[]).map((q) => ({ ...q, total: 0, places: [] })) })
+    const input = { items: [{ id: 'minecraft:dirt' }], radius: 32 }
+    const now = await modelCalls(h, 'find_in_containers', input)
+    assert.deepEqual([now.isError, /^Looked into 1 container\(s\) within 32 blocks of you/.test(now.content)], [false, true])
+    for (const old of [await modelCalls(h, 'find_in_storage', input), await modelCalls(h, USE_TOOL, { name: 'find_in_storage', input }), await lineCalls(h, 'talk', 'find_in_storage', input, 'Alu where is the dirt')]) {
+      assert.deepEqual([old.isError, old.content], [false, now.content])
+    }
+    assert.deepEqual(await program(h, `return [(await tool('find_in_storage', ${JSON.stringify(input)})).data.items.length, (await tool('find_in_containers', ${JSON.stringify(input)})).data.items.length]`), [1, 1])
+    for (const line of ['work', 'talk'] as const) assert.equal(JSON.stringify(modelToolSpecs(LINE_TOOLS[line], { canSee: true, line })).includes('find_in_storage'), false, line)
   })
 
   it('The old names set_home, list_homes and join_team still work in programs: listing homes only looks, so run_program will do; setting a home and joining a team go in a routine', async (t) => {

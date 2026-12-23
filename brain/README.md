@@ -360,7 +360,7 @@ test/              Vitest（*.test.ts）；模拟 bridge（mock-bridge.ts）和�
 
 - **工具**：连说明和参数 schema 每一轮都发给模型，它直接调。
   - **干活线**：操作身体的全部，加上查、记忆、提醒、基地的做法、手册、意见簿、`report`，还有 `start_helper` 和 `helper_status`；没有对玩家说话的（`say`、`whisper`）。不能看图的模型拿到 64 个、约 65,600 字符；能看图的 66 个、约 67,800 字符（看图的 `view_area`、`view_image` 只发给能看图的模型；`view_draft` 不能看图时只留出文字的那些参数）。
-  - **对话线**：`say`、`whisper`、`share_waypoint`、`tell_worker`、`worker_status`、`stop_work`、`ask`、`helper_status`、`get_status`、`look_around`、`get_player_position`、`find_item`、`find_in_storage`、`task_status`、`recent_chat`、`read_log`、`remember`、`forget`、`set_reminder`、`watch`、`base_methods`、`set_base_method`、`todo`、`list_manuals`、`read_manual`、`write_manual`、`report_problem`；没有任何会动身体的。存着的产线规划它可以按名字调 `planner` 读。`run_program`、`start_helper` 和别的查询（配方、任务书、指南、扫描和看一片区域、看方块、容器、机器、图纸、图片、草稿）不是它的：按名字调到时不执行，结果里一句话指给它 `ask`。27 个、约 22,400 字符，差不多是干活线的三分之一，能不能看图都一样。它每回一句话都带着这份清单。
+  - **对话线**：`say`、`whisper`、`share_waypoint`、`tell_worker`、`worker_status`、`stop_work`、`ask`、`helper_status`、`get_status`、`look_around`、`get_player_position`、`find_item`、`find_in_containers`、`task_status`、`recent_chat`、`read_log`、`remember`、`forget`、`set_reminder`、`watch`、`base_methods`、`set_base_method`、`todo`、`list_manuals`、`read_manual`、`write_manual`、`report_problem`；没有任何会动身体的。存着的产线规划它可以按名字调 `planner` 读。`run_program`、`start_helper` 和别的查询（配方、任务书、指南、扫描和看一片区域、看方块、容器、机器、图纸、图片、草稿）不是它的：按名字调到时不执行，结果里一句话指给它 `ask`。27 个、约 22,400 字符，差不多是干活线的三分之一，能不能看图都一样。它每回一句话都带着这份清单。
   - **子思维**（两条线派出去的，见上面“子思维”）：只查不改的那些工具，加上 `run_program` 和意见簿。不能看图的 23 个、约 20,500 字符。
 - **库函数**（14 个）：不发给模型，在它写的程序里 `await tool(名字, 参数)` 调。`run_program` 的说明后面带着一份索引（每个一行，整份不超过 2200 字符），模型靠它知道这些函数存在。子思维的索引里只有只查不动的（没有会开任务的 `haul_items`）；对话线不跑程序，没有索引。
 - **旧名字**（6 个）：合并掉的工具原来的名字，不发、不提，只为已经存着的例程、笔记和它自己写的手册还能用。
@@ -401,7 +401,7 @@ test/              Vitest（*.test.ts）；模拟 bridge（mock-bridge.ts）和�
 | 两条线之间 | 对话线：`tell_worker`（交事、带话；这一轮里的人的原话原样附上）`worker_status`（干活线在干什么）`stop_work`（让一切停下）`ask`（问子思维一个问题，等它的回答）。干活线：`report`（汇报、提问）`start_helper`（派一个子思维出去想一件事）。两条线都有：`helper_status`（看子思维、停一个） | |
 | 看 | `get_status` `look_around` `scan_area` `inspect_block`（一个方块是什么、罐里有什么流体、各面的覆盖板；带 `detail` 是它自己存的全部数据，原样给）`find_blocks` `get_player_position`（站在哪、朝哪、准星指着什么、面前有哪些容器）；能看图的模型还有 `view_area` | `probe_block`（现在能不能挖这一格）`read_blocks`（一个盒子的全部方块）；不能看图时 `view_area` 也在这边，给文字 |
 | 实体 | `look_around`（只给摘要） | `list_entities`（分页逐只身份/维度/精确位置/可观察状态；entity精查，detail/path读非玩家自己的状态；动作仍用use_item） |
-| 仓库 | `list_containers`（一页页列，标出接着管道的；一页里每个容器只列前 30 种，给 `at` 和 `radius: 0` 把一个容器看全，程序拿到的 `data` 一直是全的）`find_in_storage`（某几样东西在哪） | `list_drawers`（抽屉管理器管着的每一格）`list_stock`（一片仓库的存货总表，能筛能翻页） |
+| 仓库 | `list_containers`（一页页列，标出接着管道的；一页里每个容器只列前 30 种，给 `at` 和 `radius: 0` 把一个容器看全，程序拿到的 `data` 一直是全的）`find_in_containers`（某几样东西在哪） | `list_drawers`（抽屉管理器管着的每一格）`list_stock`（一片仓库的存货总表，能筛能翻页） |
 | 走动（干活线） | `go_to`（给了 `y` 时 `range` 也管高度；默认不垫方块，`climb: true` 才垫，`takeBack: true` 到了把够得着的垫脚拆掉；结果里写着和要的高度差几格、路上垫了哪几块还在不在、挖掉了哪几块）`go_to_player` `follow_player` `go_home` | |
 | 服务器指令（干活线） | `run_command`（以它的身份发一条指令：设家 `sethome`、列家 `home list`、加入队伍 `team join`……能发哪些由身体的允许列表定，被拒绝时结果里写明） | |
 | 地形（干活线） | `flatten_area` `clear_area` `fill_area` `dig_blocks` `place_blocks` | |
@@ -417,13 +417,13 @@ test/              Vitest（*.test.ts）；模拟 bridge（mock-bridge.ts）和�
 | 多方块结构 | | `find_structure` `check_structure` |
 | 任务、记忆、做法、清单、手册、意见簿 | `task_status` `remember` `forget` `todo`（工作清单，两条线共用，见下面“工作清单”）`list_manuals` `read_manual` `write_manual`（把主人教的做法写成自己的手册）`report_problem`、`base_methods` `set_base_method`（基地的做法，见“做一样东西”）、`set_reminder`（两条线都能定，到点叫醒的是定它的那条线：干活线把料放进机器就走以后靠它回来收）；干活线：`cancel_task` | |
 
-旧名字：`list_blueprints` `list_drafts` `list_images`（现在是 `list_designs`），`set_home` `list_homes` `join_team`（现在是 `run_command`）。
+旧名字：`list_blueprints` `list_drafts` `list_images`（现在是 `list_designs`），`set_home` `list_homes` `join_team`（现在是 `run_command`），`find_in_storage`（现在是 `find_in_containers`）。
 
-**看一个基地那么大。** `find_in_storage`、`list_stock`、`list_containers` 的 `radius` 最大 160（一个基地）：身体一次只看得了 64 格（库存）或 32 格（容器），工具自己把一大片切成身体看得了的立方体（一块挨一块、不重叠，同一个容器只落在一块里），各问一次再合起来，结果里写明切了几块、合起来盖住哪一片，花得久就写花了多久（`tools/reach.ts`）。`find_in_storage` 不给范围也不给 `at` 时就是看它周围 160 格。`view_area` 和 `scan_area` 的盒子超过 64 时不画，照实说要分几张、每张的两个角是什么。
+**看一个基地那么大。** `find_in_containers`、`list_stock`、`list_containers` 的 `radius` 最大 160（一个基地）：身体一次只看得了 64 格（库存）或 32 格（容器），工具自己把一大片切成身体看得了的立方体（一块挨一块、不重叠，同一个容器只落在一块里），各问一次再合起来，结果里写明切了几块、合起来盖住哪一片，花得久就写花了多久（`tools/reach.ts`）。`find_in_containers` 不给范围也不给 `at` 时就是看它周围 160 格。`view_area` 和 `scan_area` 的盒子超过 64 时不画，照实说要分几张、每张的两个角是什么。
 
-**看周围的工具可以换中心。** `look_around`、`find_blocks`、`list_containers`、`list_stock`、`find_in_storage`、`find_machines` 默认以它自己为中心；给 `at`（一个坐标）就以那个地方为中心看（`tools/where.ts`）。主人说的是某个地方的东西时该这么用：实测它站在五十格外、以自己为中心查了一圈没找到目标箱子，就停下来问主人要坐标了。所以以自己为中心什么都没找到时，结果里会提醒一句“可以给 at 看别处”。`view_area`、`scan_area` 本来就是给范围的，`list_drawers` 给的是抽屉管理器的坐标（`list_stock`、`list_drawers` 是库函数）。
+**看周围的工具可以换中心。** `look_around`、`find_blocks`、`list_containers`、`list_stock`、`find_in_containers`、`find_machines` 默认以它自己为中心；给 `at`（一个坐标）就以那个地方为中心看（`tools/where.ts`）。主人说的是某个地方的东西时该这么用：实测它站在五十格外、以自己为中心查了一圈没找到目标箱子，就停下来问主人要坐标了。所以以自己为中心什么都没找到时，结果里会提醒一句“可以给 at 看别处”。`view_area`、`scan_area` 本来就是给范围的，`list_drawers` 给的是抽屉管理器的坐标（`list_stock`、`list_drawers` 是库函数）。
 
-**ME 网络（AE2）当一个容器。** 身体把电缆上的 ME 终端照容器列出来（`kind: "me_terminal"`），内容是它那个网络里存着的物品和真实数量，所以 `list_containers`、`list_stock`、`find_in_storage` 不用另一套工具就看得到网络，`withdraw_items` / `deposit_items` 的 `container` 给终端所在的电缆就是经终端存取（`tools/storage.ts`、`tools/format.ts`）。同一个网络的几个终端只有一个带着内容，其余指到它；看得比身体一次看得了的远、切成几块各查一次时，大脑再按 `network` 合一遍（`oneListPerNetwork`，`find_in_storage` 里按 `network` 去重），一个网络不会被算两遍。黑着的终端（没电、没频道）写明看不到里面，不算进合计。怎么用写在 `containers` 手册的“ME 网络”一节；做了什么、实测到哪见 `docs/QA_AE2_TERMINAL.md`。
+**ME 网络（AE2）当一个容器。** 身体把电缆上的 ME 终端照容器列出来（`kind: "me_terminal"`），内容是它那个网络里存着的物品和真实数量，所以 `list_containers`、`list_stock`、`find_in_containers` 不用另一套工具就看得到网络，`withdraw_items` / `deposit_items` 的 `container` 给终端所在的电缆就是经终端存取（`tools/storage.ts`、`tools/format.ts`）。同一个网络的几个终端只有一个带着内容，其余指到它；看得比身体一次看得了的远、切成几块各查一次时，大脑再按 `network` 合一遍（`oneListPerNetwork`，`find_in_containers` 里按 `network` 去重），一个网络不会被算两遍。黑着的终端（没电、没频道）写明看不到里面，不算进合计。怎么用写在 `containers` 手册的“ME 网络”一节；做了什么、实测到哪见 `docs/QA_AE2_TERMINAL.md`。
 
 ### 机器：身体读得懂的，和照配方册认的
 
@@ -453,7 +453,7 @@ test/              Vitest（*.test.ts）；模拟 bridge（mock-bridge.ts）和�
 
 现在是这样：
 
-- **事实**：`find_recipes` 把一样东西的做法按加工方式一种种列（照配方册的先后，不排好坏），每种写着基地里有没有做它的机器、那台机器什么状况（没电、电压或炉温不够、结构不完整、身体读不到状态），配方要的流体写出做它的那台机器里现在有多少（多方块看输入仓，单方块看它自己的罐；身体没报罐的才说读不到）。结尾写明“CAN RUN NOW”到底判断了什么、没判断什么。`find_in_storage` 不给范围时看整个基地（往四周错开四个点各查 64 格，同一个容器只算一次）。
+- **事实**：`find_recipes` 把一样东西的做法按加工方式一种种列（照配方册的先后，不排好坏），每种写着基地里有没有做它的机器、那台机器什么状况（没电、电压或炉温不够、结构不完整、身体读不到状态），配方要的流体写出做它的那台机器里现在有多少（多方块看输入仓，单方块看它自己的罐；身体没报罐的才说读不到）。结尾写明“CAN RUN NOW”到底判断了什么、没判断什么。`find_in_containers` 不给范围时看整个基地（往四周错开四个点各查 64 格，同一个容器只算一次）。
 - **一个方块自己知道的全部**（`inspect_block` 的 `detail`）：不按方块的种类挑“该给它看哪几项”。身体把这个方块对扫描器说的话、存档里的全部数据原样给出来（键是内部名字，值原样），模型自己读；放不下时写明每一项多长，用 `path` 往里看；程序里 `data.saved` 是全的。覆盖板、流体罐这些常用的仍然在各个结果里有摘要（搜库存也要用），但不再是唯一的窗口——没摘要到的状态（输出仓锁定了哪种流体、机器的各种开关）去这里看，不用再一项项给工具补字段。
 - **流体和物品一样能查**：`find_item` 搜得到流体；`find_recipes` / `find_uses` 给 `fluid` 查它怎么来、能做什么；`circuit` 按编程电路号筛（加工方式 + 输入里的一样东西 + 电路号 = 这台机器现在在做哪条）。罐里现在有什么写在 `inspect_block`、`list_containers`、`find_machines` 里，配方要的流体后面写着做它的机器里现在有多少。流体表没有单独的文件，见 `docs/PACKDATA.md` 的“流体”。
 - **覆盖板里的东西够得着**：机器某个面上的覆盖板（槽位扩展）里的东西不在机器自己的格子里；搜库存搜得到，存取时容器带 `side` 和 `sneak`（点那个面、蹲着，打开什么界面就往什么界面里存取）。
@@ -669,7 +669,7 @@ pnpm live:testserver --transcript /tmp/live.txt   # 把每次给模型看的内�
 - 随身的包（`deposit_items` / `withdraw_items` 的 `bag`）只能往里放、往外取，看不了包里现在有什么：协议里没有这个查询。（背在背上的探险背包例外：它自己存的数据在状态的 `worn` 里，里面的东西也在，列表长了会截。）
 - mod 在客户端里做的那一半（它加的键、右键它的物品去要界面、它界面上画的按钮、按住跳时它做的事），身体现在只替探险背包（直升机背包、煤喷气背包、探险背包）、任务书的四个按钮、匠魂模具加工台的形状按钮和史蒂夫的矿车（Steve's Carts）矿车装配机的 assemble 按钮做（最后这个还没在游戏里跑过）。别的 mod 的这些身体还没做、也没试过（IC2 的喷气背包、重力背心、Backpack mod 背上那个包的键这类，各要一份自己的）。加一个是在 `mod/src/main/java/alu/aiplayer/bot/` 里照 `AdventureBackpackClient` 写一个 `ModClient`。
 - `hold_keys` 不找路，飞行时也不躲东西：路上地面多高要自己先看。在空中时 go_to 这些走路的任务（它们在地上找路）用之前先落地。
-- 配方册照的是 NEI 的画面：GregTech 的页数量是准的；别的 mod 的页只供参考。配方的编号重新导出后会变。“基地里现在做得了”只看机器和工作台（每个方向一百来格以内），不看原料够不够（那要它自己用 `find_in_storage` 查）。
+- 配方册照的是 NEI 的画面：GregTech 的页数量是准的；别的 mod 的页只供参考。配方的编号重新导出后会变。“基地里现在做得了”只看机器和工作台（每个方向一百来格以内），不看原料够不够（那要它自己用 `find_in_containers` 查）。
 - 借来的模具最后才放回去；计划做到一半失败、重排以后，“放回去”那一步就不在新计划里了（东西已经在它身上），只靠手册里的一句提醒。
 - 例程不落盘，大脑重启就停；例程在跑时干活线另开任务会把它顶停。启动例程不需要主人批准（规矩写在 routines 手册里：动别人的东西、数量大的、接着管道的容器先问）。
 - 任务书：它只能按自己任务书上的按钮（`quest_book`），替不了主人提交、领奖。任务书的队伍（建队、邀请、退出）还没做，只在结果里写它在不在队、队友是谁。挑一样的奖励的选择只在服务器内存里，重启后要重选（任务书自己就这样）。子任务都满足以后任务书每 3 秒才标一次完成，`quest_book` 最多等 4 秒。

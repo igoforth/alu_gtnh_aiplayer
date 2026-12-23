@@ -37,7 +37,7 @@ import { t } from '../i18n/agent.ts'
 import type { ToolSpec } from '../llm/index.ts'
 import { buildBlueprint, checkBlueprint, listBlueprints, readBlueprint } from './blueprint.ts'
 import { say, whisper } from './chat.ts'
-import { craftItem, findInStorage, findItem, findMachines, findRecipes, findUses, processItems } from './crafting.ts'
+import { craftItem, findInContainers, findInContainersOldName, findItem, findMachines, findRecipes, findUses, processItems } from './crafting.ts'
 import { totalMaterials } from './materials.ts'
 import { productionPlan, productionPlanOldName } from './production.ts'
 import { deleteDraft, listDesigns, listDrafts, listImages, publishDraft, routineStatus, runProgramTool, startRoutine, stopRoutine, viewDraft } from './design.ts'
@@ -71,7 +71,7 @@ import { questBook } from './quest-actions.ts'
 import { findQuests, getQuest, listQuestLines } from './quests.ts'
 import { FIND_TOOLS, LOADED, ROSTER_SCHEMAS, TOOL_GROUPS, USE_TOOL, findToolsSpec, foundText, searchRoster, unwrapCall, useToolSpec } from './roster.ts'
 import type { FoundBy, RosterEntry } from './roster.ts'
-import { validate } from './schema.ts'
+import { repair, validate } from './schema.ts'
 import type { Schema } from './schema.ts'
 import { listContainers, listDrawers, listStock } from './storage.ts'
 import { listEntities } from './entities.ts'
@@ -171,7 +171,7 @@ export const WORK_TOOLS: readonly Tool[] = [
   computerScreen,
   findItem,
   findRecipes,
-  findInStorage,
+  findInContainers,
   findMachines,
   craftItem,
   processItems,
@@ -218,7 +218,7 @@ export const TALK_TOOLS: readonly Tool[] = [
   lookAround,
   inspectEntity,
   findItem,
-  findInStorage,
+  findInContainers,
   taskStatus,
   recentChat,
   readLog,
@@ -237,9 +237,9 @@ export const TALK_TOOLS: readonly Tool[] = [
 
 /**
  * What the talk line may call by name without its being in the list: reading a saved production plan (its "current
- * state" names the plans there are).
+ * state" names the plans there are), and the old name of a lookup that is in its list.
  */
-const TALK_BY_NAME: readonly string[] = [productionPlan.name, productionPlanOldName.name]
+const TALK_BY_NAME: readonly string[] = [productionPlan.name, productionPlanOldName.name, findInContainersOldName.name]
 
 /**
  * The helpers' tools: everything the talk line has that only looks up and changes nothing (the world, chest stock,
@@ -273,7 +273,7 @@ export const HELPER_TOOLS: readonly Tool[] = [
   viewDraft,
   findItem,
   findRecipes,
-  findInStorage,
+  findInContainers,
   findMachines,
   findQuests,
   getQuest,
@@ -325,11 +325,11 @@ export const LIBRARY_TOOLS: readonly Tool[] = [
 
 /**
  * Old names: tools that were merged (listing blueprints / drafts / images became list_designs; setting a home /
- * listing homes / joining a team became run_command).
+ * listing homes / joining a team became run_command) or renamed (find_in_storage became find_in_containers).
  * Neither sent to the model nor listed in the library index; they run as usual from programs and when the model calls
  * them directly, so that saved routines and notes keep working.
  */
-export const LEGACY_TOOLS: readonly Tool[] = [getPlayerPosition, listBlueprints, listDrafts, listImages, setHome, listHomes, joinTeam, productionPlanOldName]
+export const LEGACY_TOOLS: readonly Tool[] = [getPlayerPosition, listBlueprints, listDrafts, listImages, setHome, listHomes, joinTeam, productionPlanOldName, findInContainersOldName]
 
 /**
  * Everything that can be called by name: the model's tools plus library functions and old names. tool() in programs
@@ -366,7 +366,7 @@ export const QUERY_TOOLS: readonly string[] = [
   'view_draft',
   'find_item',
   'find_recipes',
-  'find_in_storage',
+  'find_in_containers',
   'find_machines',
   'find_quests',
   'get_quest',
@@ -380,6 +380,7 @@ export const QUERY_TOOLS: readonly string[] = [
   'list_images',
   'list_homes',
   'production_plan',
+  'find_in_storage',
 ]
 
 /**
@@ -622,6 +623,18 @@ export function bridgeHint(code: string, message: string): string | undefined {
     return 'Your task queue is full. Wait for queued tasks to finish, or cancel some, before adding more.'
   }
   return BRIDGE_HINTS[code]
+}
+
+/**
+ * A model's call as it is run: a use_tool call as the call it stands for, and the input repaired against that tool's
+ * schema (schema.ts: an object, array, number or boolean the model wrote as a string). Logs and traces record this,
+ * so they show what ran. runTool does the same by itself, so its callers may pass either form.
+ */
+export function callAsRun(tools: readonly Tool[], name: string, input: unknown): ReturnType<typeof unwrapCall> {
+  const call = unwrapCall(name, input)
+  if (call.problem !== undefined) return call
+  const schema = call.name === FIND_TOOLS ? ROSTER_SCHEMAS[FIND_TOOLS] : programTools(tools).find((t) => t.name === call.name)?.inputSchema
+  return schema === undefined ? call : { ...call, input: repair(schema, call.input ?? {}) }
 }
 
 /**

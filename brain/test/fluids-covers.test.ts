@@ -169,9 +169,9 @@ const WEST = 'cover on its west face: Basic Item Holder [gregtech:gt.metaitem.01
 const SOUTH = 'cover on its south face: Basic Item Holder [gregtech:gt.metaitem.01/32380], 0/9 slots used: empty'
 
 describe('what is inside covers', () => {
-  it('Finding a mold that is in a cover on some face of a machine: find_in_storage says which machine, which face and which cover, and how to write the container to take it from; taken that way, the container the body gets has the face and "sneaking"', async (t) => {
+  it('Finding a mold that is in a cover on some face of a machine: find_in_containers says which machine, which face and which cover, and how to write the container to take it from; taken that way, the container the body gets has the face and "sneaking"', async (t) => {
     const h = setup(t)
-    const found = await modelCalls(h, 'find_in_storage', { items: [{ id: GT, meta: 32322 }], radius: 32 })
+    const found = await modelCalls(h, 'find_in_containers', { items: [{ id: GT, meta: 32322 }], radius: 32 })
     assert.deepEqual(found.content.split('\n'), [
       'Looked into 7 container(s) within 32 blocks of you. withdraw_items takes things out (container = the position, items = the exact id/meta).',
       '- gregtech:gt.metaitem.01/32322 "Mold (Ring)": 1 in total',
@@ -199,7 +199,7 @@ describe('what is inside covers', () => {
         { ...SOLIDIFIER, container: 'Basic Fluid Solidifier', kind: 'machine', count: 1 },
       ] }],
     })
-    const places = await program(h, `const r = await tool('find_in_storage', { items: [{ id: '${GT}', meta: 32322 }] }); return r.data.items[0].places.map((p) => [p.kind, p.side ?? null, p.count, p.cover ?? null])`)
+    const places = await program(h, `const r = await tool('find_in_containers', { items: [{ id: '${GT}', meta: 32322 }] }); return r.data.items[0].places.map((p) => [p.kind, p.side ?? null, p.count, p.cover ?? null])`)
     assert.deepEqual(places, [['cover', 'west', 1, 'Basic Item Holder'], ['cover', 'south', 1, 'Basic Item Holder'], ['machine', null, 1, null]])
   })
 

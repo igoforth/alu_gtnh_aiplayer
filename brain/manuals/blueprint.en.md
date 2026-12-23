@@ -2,7 +2,7 @@ Read this before you start when the owner asks you to build from a schematic (a 
 
 # What is wanted, and what you have
 - What is wanted: the building in the schematic, standing where the owner said, looking the way the schematic does; and for what is left for them to place themselves, they know which things those are.
-- What you can know: what is in the schematic (read_blueprint: size, bill of materials, every cell); what the site is missing when it is placed at a given position (check_blueprint: what already matches, what to place, what is in the way, what a person has to place); where the materials are (find_in_storage, list_stock), and how to get what isn't there (find_recipes; for different patterns of the same thing see "Chisel patterns" in the crafting manual).
+- What you can know: what is in the schematic (read_blueprint: size, bill of materials, every cell); what the site is missing when it is placed at a given position (check_blueprint: what already matches, what to place, what is in the way, what a person has to place); where the materials are (find_in_containers, list_stock), and how to get what isn't there (find_recipes; for different patterns of the same thing see "Chisel patterns" in the crafting manual).
 - What you can do: build_blueprint is the ready-made way, placing the ordinary blocks in a range as the schematic shows for you (moving into position, clearing the way and fetching materials are its job). For what it can't place, or when you want to do it another way, you have general-purpose hands: place_blocks, fill_area, use_item, and a routine for lots of repetition. Which to use and which part to do first is up to you.
 
 # Preparing
@@ -60,10 +60,10 @@ const name = "cabin"                                // schematic name (from list
 const bp = (await tool("read_blueprint", { name })).data
 const mine = (await tool("get_status")).data.inventory
 const lines = []
-for (let i = 0; i < bp.materials.length; i += 24) {  // find_in_storage looks up at most 24 things at a time
+for (let i = 0; i < bp.materials.length; i += 24) {  // find_in_containers looks up at most 24 things at a time
   const part = bp.materials.slice(i, i + 24)
   const items = part.map((m) => m.item ?? { id: m.id, meta: m.meta })   // the item that places it is in m.item when it has a different name from the block
-  const stock = (await tool("find_in_storage", { items })).data.items
+  const stock = (await tool("find_in_containers", { items })).data.items
   part.forEach((m, n) => {
     if (m.byHand) return lines.push(`${m.count}× ${m.name}: the owner has to place these (${m.byHand})`)
     const carried = mine.filter((it) => it.id === items[n].id && (it.meta ?? 0) === (items[n].meta ?? 0)).reduce((sum, it) => sum + it.count, 0)

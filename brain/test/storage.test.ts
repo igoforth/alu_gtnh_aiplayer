@@ -161,7 +161,7 @@ describe('list_containers: containers page by page', () => {
     s.game.handlers['world.containers'] = paged([chest(3, [{ ...COAL, count: 1 }], { moreKinds: 7 })])
     assert.deepEqual((await s.run('list_containers', { at: { x: 3, y: 64, z: 0 }, radius: 0 })).content.split('\n').slice(1), [
       '- (3,64,0) Chest [minecraft:chest] 1/27 slots used: 1× minecraft:coal "Coal", … and 7 more kinds',
-      'The game server did not list all of it (its mod is too old to list more than 60 kinds of a container). find_in_storage still finds a particular item in it.',
+      'The game server did not list all of it (its mod is too old to list more than 60 kinds of a container). find_in_containers still finds a particular item in it.',
     ])
   })
 })
@@ -243,7 +243,7 @@ describe('list_stock: a stretch of storage added up into one table', () => {
     // 50 kinds, each in a chest of its own, in amounts from 1 to 50
     s.game.handlers['world.containers'] = paged(Array.from({ length: 50 }, (_, n) => chest(n, [{ id: 'demo:thing', meta: n, name: `Thing ${n}`, count: n + 1 }], n === 0 ? { moreKinds: 3 } : {})))
     const few = (await s.run('list_stock', { below: 4 })).content.split('\n')
-    assert.match(few[0]!, /: 50 kind\(s\) of item\. The game server did not list everything in 1 container\(s\) \(its mod is too old to list more than 60 kinds of a container\): what it left out is missing from these totals\. find_in_storage still finds a particular item\. 3 item\(s\) with fewer than 4, most first:$/)
+    assert.match(few[0]!, /: 50 kind\(s\) of item\. The game server did not list everything in 1 container\(s\) \(its mod is too old to list more than 60 kinds of a container\): what it left out is missing from these totals\. find_in_containers still finds a particular item\. 3 item\(s\) with fewer than 4, most first:$/)
     assert.deepEqual(few.slice(1), ['- 3× Thing 2 [demo:thing/2]: (2,64,0) 3', '- 2× Thing 1 [demo:thing/1]: (1,64,0) 2', '- 1× Thing 0 [demo:thing]: (0,64,0) 1'])
     // Filtering works by name and by id
     assert.match((await s.run('list_stock', { contains: 'thing/49' })).content, /1 item\(s\) containing "thing\/49", most first:\n- 50× Thing 49 \[demo:thing\/49\]: \(49,64,0\) 50$/)
@@ -352,7 +352,7 @@ describe('display names: places with only an English name, or only an id', () =>
       containersLookedInto: 3,
       items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, total: 9, places: [{ x: 5, y: 64, z: 5, container: 'Compressed Chest', count: 8 }, { x: 6, y: 64, z: 5, container: 'Advanced Extruder', count: 1 }] }],
     })
-    assert.deepEqual((await s.run('find_in_storage', { items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305 }] })).content.split('\n').slice(1), [
+    assert.deepEqual((await s.run('find_in_containers', { items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305 }] })).content.split('\n').slice(1), [
       '- gregtech:gt.metaitem.01/11305 "Steel Ingot": 9 in total',
       '  - (5,64,5) Compressed Chest: 8',
       '  - (6,64,5) Advanced Extruder: 1',
@@ -598,17 +598,17 @@ describe('ME terminal (Applied Energistics): treated as a container holding the 
     assert.match(list.content, /\n- \(90,64,-4\) ME Terminal .*: the same ME network as the terminal at \(12,64,-4\); its contents are listed there$/)
   })
 
-  it("find_in_storage: when something is in an ME network it says which terminal to take it from; split into blocks, the same network isn't counted twice", async (t) => {
+  it("find_in_containers: when something is in an ME network it says which terminal to take it from; split into blocks, the same network isn't counted twice", async (t) => {
     const s = setup(t)
     // Each part saw a terminal of this network (at different positions) and reported the whole network's numbers
     s.game.handlers['world.stock'] = (p) => ({
       items: [{ id: 'minecraft:coal', meta: 0, total: 70000, places: [{ x: Number(p.x ?? 10), y: 64, z: Number(p.z ?? -4), container: 'ME Terminal', kind: 'me_terminal', side: 'south', network: NET, count: 70000 }] }],
       containersLookedInto: 1,
     })
-    const near = await s.run('find_in_storage', { items: [{ id: 'minecraft:coal', meta: 0 }], radius: 32 })
+    const near = await s.run('find_in_containers', { items: [{ id: 'minecraft:coal', meta: 0 }], radius: 32 })
     assert.match(near.content, /\n- minecraft:coal[^\n]*: 70000 in total\n/)
     assert.match(near.content, /ME Terminal \[ME network, through this terminal\]: 70000/)
-    const wide = await s.run('find_in_storage', { items: [{ id: 'minecraft:coal', meta: 0 }], radius: 100 })
+    const wide = await s.run('find_in_containers', { items: [{ id: 'minecraft:coal', meta: 0 }], radius: 100 })
     assert.ok(s.game.callsOf('world.stock').length > 2, 'split into blocks')
     assert.match(wide.content, /: 70000 in total/)
     assert.equal((wide.data as { items: { total: number; places: unknown[] }[] }).items[0]!.total, 70000)
@@ -619,7 +619,7 @@ describe('ME terminal (Applied Energistics): treated as a container holding the 
     const s = setup(t)
     s.game.handlers['world.containers'] = body([terminal(12, { kinds: 2300, items: STORED, moreKinds: 2298 })])
     const res = await s.run('list_stock', {})
-    assert.match(res.content, /An ME network holding more than 2000 kinds is counted only as far as that: find_in_storage still finds any particular item in it\./)
+    assert.match(res.content, /An ME network holding more than 2000 kinds is counted only as far as that: find_in_containers still finds any particular item in it\./)
     assert.doesNotMatch(res.content, /too old/)
   })
 })
@@ -650,23 +650,23 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.equal(listed[2], '- (1,64,0) Ender Chest [EnderStorage:enderChest] 1/27 slots used (one inventory shared with the blocks linked to it, such as ender chests of the same colours or linked ender barrels: what it holds is counted once, at one of them): 30× minecraft:coal "Coal"')
   })
 
-  it('When find_in_storage looks far and in blocks, the same ender chest inventory reported once in several blocks counts only once', async (t) => {
+  it('When find_in_containers looks far and in blocks, the same ender chest inventory reported once in several blocks counts only once', async (t) => {
     const s = setup(t)
     // There is an ender chest of the same color in every part: the body reports it once per part
     s.game.handlers['world.stock'] = (p) => ({
       containersLookedInto: 1,
       items: [{ ...STEEL, total: 30, places: [{ x: Number(p.x), y: 64, z: Number(p.z), container: 'Ender Chest', shared: 'ender:global/1911', count: 30 }] }],
     })
-    const res = await s.run('find_in_storage', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128 })
+    const res = await s.run('find_in_containers', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128 })
     assert.ok(s.game.callsOf('world.stock').length > 1)
     assert.equal((res.data as StockResult).items![0]!.total, 30)
     assert.equal((res.data as StockResult).items![0]!.places!.length, 1)
   })
 
-  it('When find_in_storage looks in blocks, every block tells the body the whole area they cover together: a container a storage bus faces counts only once in other blocks too', async (t) => {
+  it('When find_in_containers looks in blocks, every block tells the body the whole area they cover together: a container a storage bus faces counts only once in other blocks too', async (t) => {
     const s = setup(t)
     s.game.handlers['world.stock'] = () => ({ containersLookedInto: 0, items: [{ ...STEEL, total: 0, places: [] }] })
-    await s.run('find_in_storage', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128, at: { x: 0, y: 64, z: 0 } })
+    await s.run('find_in_containers', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128, at: { x: 0, y: 64, z: 0 } })
     const calls = s.game.callsOf('world.stock') as { x: number; y: number; z: number; radius: number; areas?: { x1: number; y1: number; z1: number; x2: number; y2: number; z2: number }[] }[]
     assert.ok(calls.length > 1)
     const area = calls[0]!.areas
@@ -721,7 +721,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.equal(merged.dropped, 80)
   })
 
-  it('find_in_storage in blocks: an ender chest reported once in the network and once in another block counts only once put together', async (t) => {
+  it('find_in_containers in blocks: an ender chest reported once in the network and once in another block counts only once put together', async (t) => {
     const s = setup(t)
     // The first part has the network's own 30 and the ender chest its bus faces (out of range, with readBy), and the
     // other part the same ender chest (within its range)
@@ -734,16 +734,16 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
           ? { containersLookedInto: 1, items: [{ ...STEEL, total: 100, places: [ender(40)] }] }
           : { containersLookedInto: 0, items: [{ ...STEEL, total: 0, places: [] }] }
     }
-    const res = await s.run('find_in_storage', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128, at: { x: 0, y: 64, z: 0 } })
+    const res = await s.run('find_in_containers', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128, at: { x: 0, y: 64, z: 0 } })
     const item = (res.data as StockResult).items![0]!
     assert.equal(item.total, 130)
     assert.deepEqual(item.places!.map((p) => p.count).sort((a, b) => a - b), [30, 100])
   })
 
-  it("find_in_storage: a network read through an interface: it says through which network's terminal it was read", async (t) => {
+  it("find_in_containers: a network read through an interface: it says through which network's terminal it was read", async (t) => {
     const s = setup(t)
     s.game.handlers['world.stock'] = () => ({ containersLookedInto: 1, items: [{ ...STEEL, total: 100, places: [{ x: 5, y: 64, z: 0, container: 'ME Terminal', kind: 'me_terminal', network: 'B', through: 'A', count: 100 }] }] })
-    const res = await s.run('find_in_storage', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 16 })
+    const res = await s.run('find_in_containers', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 16 })
     assert.match(res.content, /\(5,64,0\) ME Terminal \[ME network B, through this terminal\]: 100/)
   })
 

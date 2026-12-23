@@ -48,7 +48,7 @@ export const KINDS_PER_LINE = 30
 const cutByServer = (c: ContainerInfo): boolean => (c.moreKinds ?? 0) > 0 && c.kind !== 'me_terminal' && c.kind !== 'me_network'
 /** An ME network with more kinds than the body can give at once (the body gives the most numerous ones). */
 const hugeNetwork = (c: ContainerInfo): boolean => (c.moreKinds ?? 0) > 0 && (c.kind === 'me_terminal' || c.kind === 'me_network')
-const HUGE_NETWORK_NOTE = `An ME network holding more than ${2000} kinds is listed only as far as that, most first: find_in_storage still finds any particular item in it.`
+const HUGE_NETWORK_NOTE = `An ME network holding more than ${2000} kinds is listed only as far as that, most first: find_in_containers still finds any particular item in it.`
 
 /**
  * Only one terminal per ME network keeps its items: in the order given (nearest first), the first with items keeps
@@ -159,7 +159,7 @@ export const listContainers: Tool = {
     }
     if (paged.some(holdsCoverItems)) notes.push(COVER_NOTE)
     const old = paged.filter(cutByServer).length
-    if (whole && old > 0) notes.push('The game server did not list all of it (its mod is too old to list more than 60 kinds of a container). find_in_storage still finds a particular item in it.')
+    if (whole && old > 0) notes.push('The game server did not list all of it (its mod is too old to list more than 60 kinds of a container). find_in_containers still finds a particular item in it.')
     if (paged.some(hugeNetwork)) notes.push(HUGE_NETWORK_NOTE)
     if (whole && paged.some((c) => (c.items ?? []).some((it) => it.dataSlots?.length))) notes.push(DATA_SLOTS_NOTE)
     return { content: [`Within ${radius} blocks of ${from.of}: ${range}.`, ...lines, ...notes].join('\n'), data: { total, offset, containers: paged }, keepWhole: true }
@@ -391,7 +391,7 @@ export const listStock: Tool = {
       ...(total > containers.length ? [`Only ${containers.length} of ${total} containers were read (at most ${STOCK_MAX_CONTAINERS} at a time): the totals are not complete. Use a smaller radius, or "at" where the storage is.`] : []),
       // Every container was asked for in full: those still incomplete can only come from an older body (which doesn't
       // know kinds and gives at most 60 per container)
-      ...(truncated > 0 ? [`The game server did not list everything in ${truncated} container(s) (its mod is too old to list more than 60 kinds of a container): what it left out is missing from these totals. find_in_storage still finds a particular item.`] : []),
+      ...(truncated > 0 ? [`The game server did not list everything in ${truncated} container(s) (its mod is too old to list more than 60 kinds of a container): what it left out is missing from these totals. find_in_containers still finds a particular item.`] : []),
     ]
     const filter = [word ? `containing "${i.contains!.trim()}"` : '', i.below !== undefined ? `with fewer than ${i.below}` : ''].filter(Boolean).join(' and ')
     if (list.length === 0) return { content: `${notes.join(' ')} None ${filter || 'at all'}.`, data: { items: [] } }

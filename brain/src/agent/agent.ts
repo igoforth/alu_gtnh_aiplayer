@@ -30,7 +30,7 @@ import type { DesignWorkspace } from '../design/index.ts'
 import type { PlannerWorkspace } from '../planner/workspace.ts'
 import type { FirstPersonRenderer } from '../vision/renderer.ts'
 import type { PackData } from '../packdata/index.ts'
-import { LEGACY_TOOLS, QUERY_TOOLS, QuestProgressCache, SPEAKING_TOOLS, SurroundingsCache, lineToolSpecs, runTool, unwrapCall } from '../tools/index.ts'
+import { LEGACY_TOOLS, QUERY_TOOLS, QuestProgressCache, SPEAKING_TOOLS, SurroundingsCache, lineToolSpecs, callAsRun, runTool } from '../tools/index.ts'
 import type { HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, ReminderAccess, Tool, ToolContext, ToolResult, WatcherAccess } from '../tools/index.ts'
 import { HARD_LIMIT_SHARE, compactHistory, contextTokens, estimateTokens, historyMessages, stripThinkingInTurns } from './compaction.ts'
 import { requestTokens, windowLimits } from './window.ts'
@@ -1735,8 +1735,8 @@ export class Agent {
 
       const results: UserPart[] = []
       for (const made of calls) {
-        // A call through use_tool is logged, judged and traced as the call it stands for
-        const actual = made.invalid ? made : unwrapCall(made.name, made.input)
+        // A call through use_tool is logged, judged and traced as the call it stands for, with the input as it is run
+        const actual = made.invalid ? made : callAsRun(this.deps.tools, made.name, made.input)
         const call = { ...made, name: actual.name, input: actual.input }
         // Panel log: when it fits on one line, no "details" are attached
         const argsLine = compactJson(call.invalid ? call.invalid.raw : call.input, 160)

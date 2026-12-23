@@ -2,7 +2,7 @@
 
 # 要的是什么，你手上有什么
 - 要的是：图纸上的建筑，在主人说的位置，照图纸的样子立起来；剩下得他自己放的东西，他清楚是哪些。
-- 你能知道的：图纸里有什么（read_blueprint：尺寸、材料表、每一格）；它放在某个位置时现场差什么（check_blueprint：已经对上的、要放的、挡着的、得由人放的）；材料在哪（find_in_storage、list_stock），没有的怎么来（find_recipes；同一种东西的不同花纹见 crafting 手册的“凿子的花纹”）。
+- 你能知道的：图纸里有什么（read_blueprint：尺寸、材料表、每一格）；它放在某个位置时现场差什么（check_blueprint：已经对上的、要放的、挡着的、得由人放的）；材料在哪（find_in_containers、list_stock），没有的怎么来（find_recipes；同一种东西的不同花纹见 crafting 手册的“凿子的花纹”）。
 - 你能做的：build_blueprint 是现成的办法，替你把一片范围里的普通方块照图纸放好（走位、清障、取料都是它的事）。它放不了的、或者你想换个做法的，你有通用的手：place_blocks、fill_area、use_item，重复多的写成例程。用哪个、先做哪块由你定。
 
 # 准备
@@ -60,10 +60,10 @@ const name = "cabin"                                // 图纸名（list_designs 
 const bp = (await tool("read_blueprint", { name })).data
 const mine = (await tool("get_status")).data.inventory
 const lines = []
-for (let i = 0; i < bp.materials.length; i += 24) {  // find_in_storage 一次最多查 24 样
+for (let i = 0; i < bp.materials.length; i += 24) {  // find_in_containers 一次最多查 24 样
   const part = bp.materials.slice(i, i + 24)
   const items = part.map((m) => m.item ?? { id: m.id, meta: m.meta })   // 放它用的物品和方块不同名时在 m.item 里
-  const stock = (await tool("find_in_storage", { items })).data.items
+  const stock = (await tool("find_in_containers", { items })).data.items
   part.forEach((m, n) => {
     if (m.byHand) return lines.push(`${m.count}× ${m.name}：得主人自己放（${m.byHand}）`)
     const carried = mine.filter((it) => it.id === items[n].id && (it.meta ?? 0) === (items[n].meta ?? 0)).reduce((sum, it) => sum + it.count, 0)
