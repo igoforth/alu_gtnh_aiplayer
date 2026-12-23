@@ -61,9 +61,9 @@ abstract class MoveTask extends Task {
 
     /** Fails the task with the navigator's reason. */
     protected void failNav() {
-        JsonObject detail = null;
+        JsonObject detail = nav.failDetail;
         if (nav.failBlock != null || nav.climbingBlocksWouldTake > 0) {
-            detail = new JsonObject();
+            if (detail == null) detail = new JsonObject();
             if (nav.failBlock != null) detail.addProperty("block", nav.failBlock);
             if (nav.climbingBlocksWouldTake > 0) detail.addProperty("climbingBlocksWouldTake", nav.climbingBlocksWouldTake);
         }

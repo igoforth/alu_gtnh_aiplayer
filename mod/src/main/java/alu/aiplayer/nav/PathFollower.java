@@ -45,6 +45,7 @@ public final class PathFollower {
     private final boolean swim;
     private final Digger digger;
     private final TerrainLog log;
+    private final WalkReport report;
     /** The block being dug out of the way, as it was before digging started. */
     private int[] digging;
     private net.minecraft.block.Block diggingBlock;
@@ -62,9 +63,10 @@ public final class PathFollower {
     public String failBlock;
 
     public PathFollower(Bot bot, List<Step> steps, int ox, int oy, int oz, NavWorld.BreakRule rule, boolean gentle,
-        TerrainLog log, boolean swim, int maxDrop) {
+        TerrainLog log, WalkReport report, boolean swim, int maxDrop) {
         this.swim = swim;
         this.log = log;
+        this.report = report;
         this.gentle = gentle;
         this.bot = bot;
         this.steps = steps;
@@ -81,6 +83,51 @@ public final class PathFollower {
 
     public void stop() {
         digger.abort();
+    }
+
+    /** Whether an elevator has just been asked to carry the bot: a move by the server that the walk itself caused. */
+    public boolean riding() {
+        return rideWait > 0;
+    }
+
+    /** The step did not work out: notes what the walk knows about it, for a failure that has to say why. */
+    private Status blocked(String why, int[] cell) {
+        Step s = steps.get(Math.min(index, steps.size() - 1));
+        String block = null;
+        if (cell != null && cell.length == 3) {
+            World w = bot.player().worldObj;
+            if (w.blockExists(cell[0], cell[1], cell[2])) {
+                block = alu.aiplayer.util.Names.blockId(w.getBlock(cell[0], cell[1], cell[2])) + "/"
+                    + w.getBlockMetadata(cell[0], cell[1], cell[2]);
+            }
+        }
+        report.blocked(moveName(s.move), s.x, s.y, s.z, why, cell, block);
+        return Status.BLOCKED;
+    }
+
+    private static String moveName(byte move) {
+        switch (move) {
+            case PathSearch.TRAVERSE:
+                return "walk";
+            case PathSearch.ASCEND:
+                return "step up";
+            case PathSearch.DESCEND:
+                return "step down";
+            case PathSearch.PILLAR:
+                return "stack a block to climb";
+            case PathSearch.DIG_DOWN:
+                return "dig down";
+            case PathSearch.ELEVATOR:
+                return "ride an elevator";
+            case PathSearch.CLIMB_UP:
+                return "climb up";
+            case PathSearch.CLIMB_DOWN:
+                return "climb down";
+            case PathSearch.SWIM:
+                return "swim";
+            default:
+                return "move";
+        }
     }
 
     public Status tick() {
@@ -102,7 +149,10 @@ public final class PathFollower {
                 failCode = digger.failCode;
                 failMessage = digger.failMessage;
                 failBlock = digger.failBlock;
-                return "no_tool".equals(failCode) ? Status.FAILED : Status.BLOCKED;
+                if ("no_tool".equals(failCode)) return Status.FAILED;
+                int[] cell = digging;
+                digging = null;
+                return blocked("digging it out of the way failed (" + failCode + ": " + failMessage + ")", cell);
             }
             return Status.MOVING;
         }
@@ -124,7 +174,13 @@ public final class PathFollower {
             // one tick of braking in every block, and a run that breaks off and starts again each time.
             return tick();
         }
-        if (++stepTicks > limit(s)) return Status.BLOCKED;
+        if (++stepTicks > limit(s)) {
+            return blocked(
+                "not completed within " + limit(s)
+                    + " ticks"
+                    + (p.isCollidedHorizontally ? ", pushing against something" : ""),
+                null);
+        }
 
         NavWorld nav = new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors());
         if (s.move == PathSearch.ELEVATOR) return ride(p, s, px, py, pz);
@@ -133,12 +189,17 @@ public final class PathFollower {
             if (blocked.length == 3 && nav.cls(blocked[0], blocked[1], blocked[2]) == NavWorld.DOOR) {
                 return openDoor(p, blocked);
             }
-            if (blocked.length == 0 || nav.breakCost(blocked[0], blocked[1], blocked[2]) < 0) return Status.BLOCKED;
+            if (blocked.length == 0) return blocked("something is in the way that digging cannot open", null);
+            if (nav.breakCost(blocked[0], blocked[1], blocked[2]) < 0) {
+                return blocked("this walk may not or cannot dig what is in the way", blocked);
+            }
             if (s.move == PathSearch.DIG_DOWN && !centered(p, px, pz, 0.18)) {
                 bot.motion.moveToward(p, px + 0.5, pz + 0.5);
                 return Status.MOVING;
             }
-            if (!Reach.canReach(p, blocked[0], blocked[1], blocked[2])) return Status.BLOCKED;
+            if (!Reach.canReach(p, blocked[0], blocked[1], blocked[2])) {
+                return blocked("what is in the way is out of reach to dig", blocked);
+            }
             digging = blocked;
             diggingBlock = p.worldObj.getBlock(blocked[0], blocked[1], blocked[2]);
             diggingMeta = p.worldObj.getBlockMetadata(blocked[0], blocked[1], blocked[2]);
@@ -202,10 +263,10 @@ public final class PathFollower {
 
     /** Right-clicks a closed door in the way. One that stays shut after two tries is remembered as a wall. */
     private Status openDoor(EntityPlayerMP p, int[] door) {
-        if (!Reach.canReach(p, door[0], door[1], door[2])) return Status.BLOCKED;
+        if (!Reach.canReach(p, door[0], door[1], door[2])) return blocked("a shut door in the way is out of reach", door);
         if (doorTries >= 2 || bot.clickWasRefused(door[0], door[1], door[2])) {
             bot.noteShutDoor(door[0], door[1], door[2]);
-            return Status.BLOCKED;
+            return blocked("a door in the way stays shut", door);
         }
         doorTries++;
         alu.aiplayer.act.ContainerSession.clickEmptyHanded(bot, door[0], door[1], door[2]);
@@ -224,7 +285,7 @@ public final class PathFollower {
         if (!p.onGround) return Status.MOVING;
         if (rideWait > 0) {
             // Asked already: the server either moved the bot (and this step has been arrived at) or declined.
-            if (--rideWait == 0) return Status.BLOCKED;
+            if (--rideWait == 0) return blocked("the elevator did not carry the bot", new int[] { px, py - 1, pz });
             return Status.MOVING;
         }
         alu.aiplayer.act.Elevators.ride(p, px, py - 1, pz, s.y > py);
@@ -259,7 +320,9 @@ public final class PathFollower {
                 bot.noteScaffold(s.x, cellY, s.z);
                 log.placed(p.worldObj, s.x, cellY, s.z);
             }
-            else if (r != Placer.Result.IN_THE_WAY) return Status.BLOCKED;
+            else if (r != Placer.Result.IN_THE_WAY) {
+                return blocked("the climbing block could not be placed", new int[] { s.x, cellY, s.z });
+            }
         }
         return Status.MOVING;
     }

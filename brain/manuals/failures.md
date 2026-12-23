@@ -8,7 +8,7 @@
 # 错误码
 任务失败时会带一个错误码和一句原因：
 - unreachable：走不到目标，或者目标太远（消息里会写 teleport closer first）。太远就先 go_home 传送到附近；否则换一个能到的目标，或者问人。
-- stuck：试了多次没有进展。先 get_status、look_around 看看情况再重试一次；还不行就问人。
+- stuck：试了多次没有进展。走路卡住时会写明停在哪里、最后一步被什么挡住、是不是在流水里、服务器有没有把你移走（见 travel 手册）。先看这些，再 get_status、look_around 看看情况，然后重试一次；还不行就问人。
 - no_tool：没有能挖这种方块的工具。消息里写着这个方块要哪一类工具、几级（比如 GregTech 的机器外壳要 "wrench" 扳手 2 级），和你身上每件工具为什么不行；detail 里有方块、坐标和 needs。去仓库找那一类工具（find_in_storage 可以按矿辞查，扳手是 craftingToolWrench），找不到就问人要。石头矿石这一类用匠魂（TConstruct）的镐，见 terrain 手册。
 - no_material：要放、要用的东西不够（detail.missing 是缺多少或缺哪些）。去箱子或抽屉里取，或者问人。
 - inventory_full：没有足够的可用携带空间，可能是新堆栈、合成返还物或暂存/拆分放不下；不是每次都指36格完全满。先按消息和 get_status 整理，存放不需要的物品，再处理剩余部分。施工工具支持 dropoff 时可指定卸货容器，其他工具不一定有这个参数。

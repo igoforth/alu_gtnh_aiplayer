@@ -97,6 +97,7 @@ final class ContainerTrip {
             if (st == Navigator.Status.FAILED) {
                 failCode = nav.failCode;
                 failMessage = (approachingMachineFace ? "cannot reach a machine face without operating a cover: " : "cannot get to the container: ") + nav.failMessage;
+                failDetail = nav.failDetail;
                 return Status.FAILED;
             }
             arrived = true;

@@ -649,7 +649,7 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
 | code | 含义 | detail | 大脑通常怎么办 |
 |---|---|---|---|
 | `unreachable` | 走不到目标，或目标比步行上限（配置 `maxTravel`，默认 256 格）还远；`goto` 的目标站不住、或不垫方块上不去（见“走路的结果”） | 可能有 `x y z`；`goto` 见“走路的结果” | 太远就先 `home` 传送到附近；否则换目标或问人 |
-| `stuck` | 多次尝试后仍无进展 | | 看状态后重试或问人 |
+| `stuck` | 多次尝试后仍无进展 | 走路时：`at`、`blocked`、`blockedTimes`、`serverMoves`、`inWater`（见“走路的结果”） | 看清在哪里、被什么挡住，再换条路或换个目标，或问人 |
 | `no_tool` | 没有能挖这种方块的工具。消息写着它要什么（工具类别和等级，同 `bot.probe` 的 `needs`）和身上每件工具为什么不行 | `block`、`x y z`、`needs` | 找工具或问人 |
 | `no_material` | 要放的方块不够 | `missing`，`item` 或 `items` | 去取或问人 |
 | `inventory_full` | 背包满且没有指定卸货箱 | | 去存东西再重启任务 |
@@ -809,6 +809,7 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
   `goto` 给了 `y` 的失败：
   - 目标范围里没有一格站得住（目标格里有走路不挖的东西、头顶那格有东西、或者脚下是空的而且 `climb:false`），一开始就以 `unreachable` 失败，不去找路：消息以 `nothing to stand on at the destination:` 开头，说明是哪一格是什么；`error.detail` 是 `{x,y,z, feet, head, below}`，后三个是那三格的 `{id, meta?}`（没加载是 `{loaded:false}`）。原来这种目标会被当成到了：站在低两格的地方报完成，或者垫土把楼梯口填上。
   - `climb:false` 走不到、而允许垫方块就能到时，消息是 `no way there without stacking blocks to climb on; one that stacks N exists (climb: true allows stacking them)`，`error.detail.climbingBlocksWouldTake` 是 N；身上没有垫脚方块时消息里另说一句。
+  - **以 `stuck` 结束的走路**（任何任务都一样：走路的部分是共用的）会说出它知道的事实，写在消息里原因的后面，也写在 `goto`、`goto_player`、`give` 和走向容器的任务的 `error.detail` 里：`at:{x,y,z}` 是停下的位置；站在水里时有 `inWater:true` 和 `waterFlows`（那里的水是不是流动的水，流水会推着 bot 走）；`blocked:{x,y,z, move, why, by?:{x,y,z, block?}}` 是路线上最后没走成的那一步（它要到的格子、这一步是哪种走法、哪里不对，以及挡路的格子和它的 `id/meta`，走路说得出是哪一格时才有；只是超时的一步没有）；`blockedTimes` 是这趟路上有多少步被挡住；`serverMoves` 是走路期间服务器把 bot 传送走了几次（命令、别的 mod、插件；走路自己乘的电梯不算），不为 0 时还有 `lastServerMove:{from:{x,y,z}, to:{x,y,z}}`。bot 的移动是服务器按它按的键算出来的，没有客户端位置可供服务器纠正：身体到了它没走去的地方，要么是被传送了（这里计数），要么是被流水带走了（`waterFlows`）。原来消息只有 `kept getting blocked on the way`（意见簿 f12：一再停在水洞里的走路，分不清是不是服务器把 bot 拉了回去）。
 - `hold`：`{held, stopped, from, pos, block, onGround, aboveGround?, motion, lowest, highest, distance?, track, tanks?}`。`held` 是按了几个 tick；`stopped` 是为什么松手（`ticks` 时间到、`y` 到了那个高度、`above` 离地到了那个高度、`arrived` 到了 `toward` 的 `range` 以内）；`from`、`pos` 是开始和现在的位置（小数）；`aboveGround`、`motion` 同 `BotStatus`（松手那一刻还在动的，之后还会接着滑一段）；`lowest`、`highest` 是脚的最低、最高；`distance` 是现在离 `toward` 多远；`track` 是路上最多约 30 个点 `[{t, x,y,z, above?}]`（`t` 是第几个 tick）；`tanks` 是穿着的东西的罐 `[{slot, fluid?, name?, amount, capacity, was}]`（`was` 是开始时的量）。
 
 ### 托管的大脑

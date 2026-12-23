@@ -52,11 +52,20 @@ public final class Navigator {
     private boolean explainClimbing;
     /** A last search, with climbing blocks allowed, run only to say whether they would have helped. */
     private boolean probing;
+    /** What this walk knows about its own trouble; said when it ends stuck. */
+    private WalkReport report = new WalkReport();
+    private int teleportsSeen;
+    private int lastX, lastY, lastZ;
 
     /** unreachable, stuck, no_tool or no_material. */
     public String failCode;
     public String failMessage;
     public String failBlock;
+    /**
+     * After a stuck failure: where the walk stopped, the step that last did not work out and what was in its way,
+     * whether the bot is in flowing water, and whether the server moved it during the walk. Null otherwise.
+     */
+    public com.google.gson.JsonObject failDetail;
     /**
      * After an unreachable failure with climbing blocks not allowed and {@link #explainClimbing} asked for: how many
      * climbing blocks a way that uses them would take, or 0 when there is no such way either. -1 when not known.
@@ -96,7 +105,14 @@ public final class Navigator {
         failCode = null;
         failMessage = null;
         failBlock = null;
+        failDetail = null;
         climbingBlocksWouldTake = -1;
+        report = new WalkReport();
+        teleportsSeen = bot.conn()
+            .teleportCount();
+        lastX = bot.blockX();
+        lastY = bot.blockY();
+        lastZ = bot.blockZ();
     }
 
     /** Permissions for all subsequent routes owned by this navigator, including replans. */
@@ -154,6 +170,7 @@ public final class Navigator {
     public Status tick() {
         if (goal == null) return Status.ARRIVED;
         EntityPlayerMP p = bot.player();
+        noteServerMove();
         if (interaction && goal.reached(p)) {
             stop();
             return Status.ARRIVED;
@@ -252,10 +269,22 @@ public final class Navigator {
             rule,
             gentle,
             bot.terrain(),
+            report,
             swim,
             maxDrop());
         gentle = true;
         return Status.WORKING;
+    }
+
+    /** Whether the water in this cell or the one under it is flowing water, which pushes whatever is in it. */
+    private static boolean flows(net.minecraft.world.World w, int x, int y, int z) {
+        for (int cy = y; cy >= y - 1; cy--) {
+            if (!w.blockExists(x, cy, z)) continue;
+            if (w.getBlock(x, cy, z)
+                .getMaterial() == net.minecraft.block.material.Material.water && w.getBlockMetadata(x, cy, z) != 0)
+                return true;
+        }
+        return false;
     }
 
     /** Planning time for this tick: the normal slice, or a fraction of it while the server is behind. */
@@ -267,9 +296,35 @@ public final class Navigator {
         return mean > 45_000_000L ? SEARCH_BUDGET_NANOS / 5 : SEARCH_BUDGET_NANOS;
     }
 
+    /**
+     * Notes a teleport of the bot since the last tick. Riding an elevator is one too, but that one the walk asked
+     * for.
+     */
+    private void noteServerMove() {
+        int now = bot.conn()
+            .teleportCount();
+        if (now != teleportsSeen) {
+            teleportsSeen = now;
+            if (follower == null || !follower.riding()) {
+                report.movedByServer(lastX, lastY, lastZ, bot.blockX(), bot.blockY(), bot.blockZ());
+            }
+        }
+        lastX = bot.blockX();
+        lastY = bot.blockY();
+        lastZ = bot.blockZ();
+    }
+
     private Status fail(String code, String message, String block) {
         failCode = code;
         failMessage = message;
+        if ("stuck".equals(code)) {
+            EntityPlayerMP p = bot.player();
+            int x = bot.blockX(), y = bot.blockY(), z = bot.blockZ();
+            boolean inWater = p.isInWater();
+            boolean current = inWater && flows(p.worldObj, x, y, z);
+            failMessage += " (" + report.sentence(x, y, z, inWater, current) + ")";
+            failDetail = report.toJson(x, y, z, inWater, current);
+        }
         if ("unreachable".equals(code)) failMessage += " (walking permissions: dig=" + (rule != Rules.NO_BREAK)
             + ", climb=" + mayPillar + ", maxDrop=" + maxDrop() + ")";
         failBlock = block;
