@@ -261,7 +261,7 @@ msgid "/tmp is full ({{left}})"
 msgstr ""
 
 #. Keep the placeholders: {{left}}
-#: src/tools/computers.ts:657
+#: src/tools/computers.ts:659
 msgid "/tmp ran full while the command ran ({{left}}): stdout or stderr above may be cut short."
 msgstr ""
 
@@ -398,7 +398,7 @@ msgstr ""
 msgid "A way, e.g. \"Shaped Crafting\"."
 msgstr ""
 
-#: src/tools/computers.ts:811
+#: src/tools/computers.ts:813
 msgid "Absolute, e.g. /home/a.lua."
 msgstr ""
 
@@ -574,7 +574,7 @@ msgid "Every turn that follows the note is newer."
 msgstr ""
 
 #. Keep the placeholders: {{status}}
-#: src/tools/computers.ts:652
+#: src/tools/computers.ts:654
 msgid "Exit status the shell reported: {{status}}."
 msgstr ""
 
@@ -718,7 +718,7 @@ msgid "In this step only {{tools}} will run (spoken in the game as usual); the t
 msgstr ""
 
 #. Keep the placeholders: {{line}} {{path}}
-#: src/tools/computers.ts:849
+#: src/tools/computers.ts:851
 msgid "Inserted after line {{line}} of {{path}}."
 msgstr ""
 
@@ -750,7 +750,7 @@ msgid "It called a tool"
 msgstr ""
 
 #. Keep the placeholders: {{files}} {{reason}}
-#: src/tools/computers.ts:675
+#: src/tools/computers.ts:677
 msgid "It could no longer be followed: {{reason}} Whether it ended is not known; computer_screen shows its screen. The temporary files {{files}} may still be there."
 msgstr ""
 
@@ -831,13 +831,13 @@ msgstr ""
 msgid "It wrote nothing in the wrap-up step; the last thing it wrote this turn: {{text}}"
 msgstr ""
 
-#: src/tools/computers.ts:787
+#: src/tools/computers.ts:789
 msgid "Its bytes are not valid UTF-8 text: what could not be read as text shows as �."
 msgstr ""
 
 #: src/tools/computers.ts:474
-#: src/tools/computers.ts:689
-#: src/tools/computers.ts:809
+#: src/tools/computers.ts:691
+#: src/tools/computers.ts:811
 msgid "Its case, screen or keyboard."
 msgstr ""
 
@@ -938,7 +938,7 @@ msgstr ""
 msgid "No computer here can be used: {{reason}}."
 msgstr ""
 
-#: src/tools/computers.ts:655
+#: src/tools/computers.ts:657
 msgid "No exit status was recorded either."
 msgstr ""
 
@@ -969,12 +969,12 @@ msgid "Not done: a helper only looks, and this would type at the computer. Leave
 msgstr ""
 
 #. Keep the placeholders: {{path}}
-#: src/tools/computers.ts:797
+#: src/tools/computers.ts:799
 msgid "Not edited: {{path}} is not valid UTF-8 text, and writing it back as text would change it."
 msgstr ""
 
 #. Keep the placeholders: {{bytes}} {{max}} {{path}}
-#: src/tools/computers.ts:798
+#: src/tools/computers.ts:800
 msgid "Not edited: {{path}} is {{bytes}} bytes, and at most {{max}} are written through a keyboard."
 msgstr ""
 
@@ -993,17 +993,17 @@ msgid "Nothing of this was said: too many of your chat lines are still waiting t
 msgstr ""
 
 #. Keep the placeholders: {{line}} {{lines}} {{path}}
-#: src/tools/computers.ts:846
+#: src/tools/computers.ts:848
 msgid "Nothing was changed: insert_line {{line}} is beyond the end of {{path}}, which has {{lines}} lines."
 msgstr ""
 
 #. Keep the placeholders: {{path}}
-#: src/tools/computers.ts:834
+#: src/tools/computers.ts:836
 msgid "Nothing was changed: old_str does not occur in {{path}}. It must match the file exactly, spaces and line breaks included."
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{lines}} {{path}}
-#: src/tools/computers.ts:836
+#: src/tools/computers.ts:838
 msgid "Nothing was changed: old_str occurs {{count}} times in {{path}} (lines {{lines}}). Give more of the text around the one you mean, so that it occurs once."
 msgstr ""
 
@@ -1026,7 +1026,7 @@ msgstr ""
 msgid "Nothing was typed: /tmp on the computer has {{free}} of {{total}} bytes free, and the command needs about {{need}} there: its script and the files that catch its output and report its end (each file costs {{cost}} bytes besides what is in it). Without that room it could not report back."
 msgstr ""
 
-#: src/tools/computers.ts:699
+#: src/tools/computers.ts:701
 msgid "Nothing was typed: only the work line can be woken by a command left in the background. Run it without background."
 msgstr ""
 
@@ -1055,7 +1055,7 @@ msgid "Nothing was written: {{path}} has characters an OpenOS command line canno
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/tools/computers.ts:788
+#: src/tools/computers.ts:790
 msgid "Only its first {{max}} bytes were read."
 msgstr ""
 
@@ -1118,11 +1118,11 @@ msgid "Real players are on the server ({{players}})"
 msgstr ""
 
 #. Keep the placeholders: {{line}} {{path}}
-#: src/tools/computers.ts:840
+#: src/tools/computers.ts:842
 msgid "Replaced the text at line {{line}} of {{path}}."
 msgstr ""
 
-#: src/tools/computers.ts:692
+#: src/tools/computers.ts:694
 msgid "Return at once; the outcome wakes you."
 msgstr ""
 
@@ -1155,7 +1155,7 @@ msgstr ""
 msgid "Routine {{id}} could not cancel its task {{task}} when it stopped: {{error}}"
 msgstr ""
 
-#: src/tools/computers.ts:684
+#: src/tools/computers.ts:686
 msgid "Run a command line in the OpenOS shell of an OpenComputers computer, typed at its keyboard: gives stdout, stderr and the exit status the shell reported. Only at a shell prompt, from within reach of its screen or keyboard. A program that draws on the screen or waits for keys needs computer_screen. OpenOS is not bash: read the computers manual first."
 msgstr ""
 
@@ -1187,7 +1187,7 @@ msgstr ""
 msgid "Screen:"
 msgstr ""
 
-#: src/tools/computers.ts:691
+#: src/tools/computers.ts:693
 msgid "Seconds to wait (default 20); then it is left running."
 msgstr ""
 
@@ -1200,7 +1200,7 @@ msgstr ""
 msgid "Sent {{name}} out of the game."
 msgstr ""
 
-#: src/tools/computers.ts:690
+#: src/tools/computers.ts:692
 msgid "Several lines run one after the other."
 msgstr ""
 
@@ -1383,17 +1383,17 @@ msgid "The bridge token file {{file}} is empty"
 msgstr ""
 
 #. Keep the placeholders: {{full}}
-#: src/tools/computers.ts:643
+#: src/tools/computers.ts:645
 msgid "The command ended, but its end could not be recorded: {{full}}. stdout and stderr below may be cut short for the same reason."
 msgstr ""
 
 #. Keep the placeholders: {{script}}
-#: src/tools/computers.ts:711
+#: src/tools/computers.ts:713
 msgid "The command was not run: its script did not arrive in {{script}} as typed (is /tmp full, or did the computer drop input?)."
 msgstr ""
 
 #. Keep the placeholders: {{at}} {{command}} {{id}}
-#: src/tools/computers.ts:679
+#: src/tools/computers.ts:681
 msgid "The command you left running in the background on the computer at {{at}} ({{id}}: {{command}}) has an outcome:"
 msgstr ""
 
@@ -1637,11 +1637,11 @@ msgstr ""
 msgid "The server is shutting down"
 msgstr ""
 
-#: src/tools/computers.ts:654
+#: src/tools/computers.ts:656
 msgid "The shell came back without reporting a status: the script stopped before its last line."
 msgstr ""
 
-#: src/tools/computers.ts:644
+#: src/tools/computers.ts:646
 msgid "The shell is back at its prompt, but the command did not record its end (it was ended from the keyboard, or the line was cut short)."
 msgstr ""
 
@@ -1760,8 +1760,8 @@ msgid "There is already a manual named \"{{name}}\" (names ignore case)"
 msgstr ""
 
 #. Keep the placeholders: {{path}}
-#: src/tools/computers.ts:783
-#: src/tools/computers.ts:796
+#: src/tools/computers.ts:785
+#: src/tools/computers.ts:798
 msgid "There is no file {{path}} on the computer."
 msgstr ""
 
@@ -1899,11 +1899,11 @@ msgid "Typed as it is; no Enter is added."
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{minutes}}
-#: src/tools/computers.ts:726
+#: src/tools/computers.ts:728
 msgid "Typed, and left running in the background as {{id}}. When it ends, its exit status, stdout and stderr come to you by themselves and wake you (after {{minutes}} min at the latest, with what there is by then), so there is nothing to wait or poll for. Until then this computer's shell takes nothing else from computer_shell or computer_edit. computer_screen shows its screen; ctrl+alt+c there ends the command."
 msgstr ""
 
-#: src/tools/computers.ts:804
+#: src/tools/computers.ts:806
 msgid "View or edit a file on an OpenComputers computer, with the commands of a text editor tool. view reads from its disk (a directory is listed). create, str_replace (old_str must occur exactly once) and insert write the whole file back through the keyboard, at a shell prompt and from within reach, then read it back to confirm."
 msgstr ""
 
@@ -1951,7 +1951,7 @@ msgstr ""
 msgid "What it wrote in the wrap-up step (with no tools): {{text}}"
 msgstr ""
 
-#: src/tools/computers.ts:814
+#: src/tools/computers.ts:816
 msgid "What replaces it, or the text to insert."
 msgstr ""
 
@@ -2298,11 +2298,11 @@ msgstr ""
 msgid "could not cancel the body's tasks ({{error}})"
 msgstr ""
 
-#: src/tools/computers.ts:826
+#: src/tools/computers.ts:828
 msgid "create needs file_text: the whole content of the file."
 msgstr ""
 
-#: src/tools/computers.ts:812
+#: src/tools/computers.ts:814
 msgid "create: the whole file."
 msgstr ""
 
@@ -2344,11 +2344,11 @@ msgstr ""
 msgid "in {{dimension}}"
 msgstr ""
 
-#: src/tools/computers.ts:842
+#: src/tools/computers.ts:844
 msgid "insert needs insert_line and new_str."
 msgstr ""
 
-#: src/tools/computers.ts:815
+#: src/tools/computers.ts:817
 msgid "insert: after this line (0: at the top)."
 msgstr ""
 
@@ -2471,7 +2471,7 @@ msgstr ""
 msgid "nothing written: there are no turns to replace outside the most recent stretch"
 msgstr ""
 
-#: src/tools/computers.ts:822
+#: src/tools/computers.ts:824
 msgid "path must be absolute, starting with /."
 msgstr ""
 
@@ -2627,11 +2627,11 @@ msgstr ""
 msgid "stopped, and left this"
 msgstr ""
 
-#: src/tools/computers.ts:830
+#: src/tools/computers.ts:832
 msgid "str_replace needs old_str: the text to replace."
 msgstr ""
 
-#: src/tools/computers.ts:813
+#: src/tools/computers.ts:815
 msgid "str_replace: the text to replace."
 msgstr ""
 
@@ -2648,7 +2648,7 @@ msgid "the brain stopped or restarted"
 msgstr ""
 
 #. Keep the placeholders: {{at}} {{id}}
-#: src/tools/computers.ts:721
+#: src/tools/computers.ts:723
 msgid "the command {{id}} left running on the computer at {{at}}"
 msgstr ""
 
@@ -2793,16 +2793,16 @@ msgstr ""
 msgid "unknown reason"
 msgstr ""
 
-#: src/tools/computers.ts:816
+#: src/tools/computers.ts:818
 msgid "view: [first, last] line; -1 is the end."
 msgstr ""
 
 #. Keep the placeholders: {{first}} {{last}} {{lines}}
-#: src/tools/computers.ts:746
+#: src/tools/computers.ts:748
 msgid "view_range [{{first}}, {{last}}] is outside the file, which has {{lines}} lines."
 msgstr ""
 
-#: src/tools/computers.ts:743
+#: src/tools/computers.ts:745
 msgid "view_range is two whole numbers: [first, last], last -1 for the end."
 msgstr ""
 
@@ -3104,12 +3104,12 @@ msgid "{{n}} steps"
 msgstr ""
 
 #. Keep the placeholders: {{path}} {{total}}
-#: src/tools/computers.ts:781
+#: src/tools/computers.ts:783
 msgid "{{path}} is a directory with {{total}} entries (files with their size in bytes):"
 msgstr ""
 
 #. Keep the placeholders: {{bytes}} {{lines}} {{path}}
-#: src/tools/computers.ts:789
+#: src/tools/computers.ts:791
 msgid "{{path}}: {{bytes}} bytes, {{lines}} lines."
 msgstr ""
 
@@ -3244,6 +3244,6 @@ msgid "… (truncated; originally {{length}} characters)"
 msgstr ""
 
 #. Keep the placeholders: {{more}}
-#: src/tools/computers.ts:780
+#: src/tools/computers.ts:782
 msgid "… and {{more}} more."
 msgstr ""
