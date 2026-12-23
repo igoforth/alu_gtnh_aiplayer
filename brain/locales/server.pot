@@ -3,13 +3,13 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/panel/server.ts:260
+#: src/panel/server.ts:262
 msgid ", "
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/panel/server.ts:610
-#: src/panel/server.ts:1494
+#: src/panel/server.ts:612
+#: src/panel/server.ts:1496
 msgid "A job is text of at most {{max}} characters"
 msgstr ""
 
@@ -18,40 +18,40 @@ msgstr ""
 msgid "A large schematic ({{x}}×{{y}}×{{z}}, {{cells}} cells) gets no thumbnail in the list: click \"View\" to read it"
 msgstr ""
 
-#: src/store/config.ts:429
+#: src/store/config.ts:437
 msgid "A model config must be an object"
 msgstr ""
 
-#: src/panel/server.ts:632
-#: src/panel/server.ts:1484
+#: src/panel/server.ts:634
+#: src/panel/server.ts:1486
 msgid "A name is 1–16 characters with no spaces, slashes or § (it can be Chinese on an offline-mode server)"
 msgstr ""
 
-#: src/store/config.ts:468
+#: src/store/config.ts:479
 msgid "A provider config must be an object"
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/panel/server.ts:1418
+#: src/panel/server.ts:1420
 msgid "A provider holds at most {{max}} models"
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/panel/server.ts:1718
+#: src/panel/server.ts:1720
 msgid "A schematic name cannot contain a path or any of / \\ : * ? \" < > |, cannot start with ., and is at most {{max}} characters"
 msgstr ""
 
-#: src/panel/server.ts:619
-#: src/panel/server.ts:1488
+#: src/panel/server.ts:621
+#: src/panel/server.ts:1490
 msgid "A skin is given by the name of a Minecraft account: 1–16 letters, digits or _"
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/panel/server.ts:614
+#: src/panel/server.ts:616
 msgid "A speaking style is text of at most {{max}} characters"
 msgstr ""
 
-#: src/panel/server.ts:1262
+#: src/panel/server.ts:1264
 msgid "Agree to the notice first"
 msgstr ""
 
@@ -60,16 +60,16 @@ msgstr ""
 msgid "An image name can only have letters, digits, Chinese characters, underscores and hyphens, starts with a letter, a digit or a Chinese character, and is at most {{max}} characters long"
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:328
+#: src/llm/anthropic-messages.ts:385
 msgid "Anthropic Messages fields, e.g. {\"thinking\": {\"type\": \"enabled\", \"budget_tokens\": 4096}} or {\"cache_control\": {\"type\": \"ephemeral\", \"ttl\": \"1h\"}}. Do not use reasoning_effort here."
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:325
+#: src/llm/anthropic-messages.ts:382
 msgid "Anthropic-compatible (Messages)"
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{size}}
-#: src/panel/server.ts:1976
+#: src/panel/server.ts:1978
 msgid "As a schematic this draft is {{size}} MiB; a schematic is at most {{max}} MiB"
 msgstr ""
 
@@ -78,16 +78,16 @@ msgstr ""
 msgid "At most {{max}} cells per side can be viewed at once; {{axis}} {{low}} to {{high}} is {{cells}} cells"
 msgstr ""
 
-#: src/panel/server.ts:1036
+#: src/panel/server.ts:1038
 msgid "Both lines' conversation histories were cleared on the panel (memory is not affected)."
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{provider}}
-#: src/panel/server.ts:1389
+#: src/panel/server.ts:1391
 msgid "Both lines' models were switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:348
+#: src/llm/anthropic-messages.ts:405
 msgid "Cache the conversation history too: saves more when a turn makes several tool calls. Needs the option above turned on"
 msgstr ""
 
@@ -95,42 +95,42 @@ msgstr ""
 msgid "ChatGPT (your ChatGPT plan, no API key)"
 msgstr ""
 
-#: src/llm/claude-code.ts:788
+#: src/llm/claude-code.ts:801
 msgid "Claude Code (Claude subscription, no API key)"
 msgstr ""
 
 #. Keep the placeholders: {{backup}}
-#: src/store/config.ts:726
+#: src/store/config.ts:737
 msgid "Config upgrade: the persona prompt edited on the panel was the whole core prompt from before the split into a talk line and a work line, and cannot serve as the talk line's \"speaking style\", so it was cleared and the default style is used. The original (1 character) is kept in bot.systemPrompt in {{backup}}; you can put the parts you want back into the speaking style on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{backup}} {{count}}
-#: src/store/config.ts:730
+#: src/store/config.ts:741
 msgid "Config upgrade: the persona prompt edited on the panel was the whole core prompt from before the split into a talk line and a work line, and cannot serve as the talk line's \"speaking style\", so it was cleared and the default style is used. The original ({{count}} characters) is kept in bot.systemPrompt in {{backup}}; you can put the parts you want back into the speaking style on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: src/panel/server.ts:1546
+#: src/panel/server.ts:1548
 msgid "Could not ask Mojang for the skin: {{detail}}"
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: src/panel/server.ts:1931
+#: src/panel/server.ts:1933
 msgid "Could not fetch the skin picture from Mojang: {{detail}}"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1963
+#: src/panel/server.ts:1965
 msgid "Draft {{name}} was deleted on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1988
+#: src/panel/server.ts:1990
 msgid "Draft {{name}} was published as a schematic on the panel (1 block)."
 msgstr ""
 
 #. Keep the placeholders: {{blocks}} {{name}}
-#: src/panel/server.ts:1988
+#: src/panel/server.ts:1990
 msgid "Draft {{name}} was published as a schematic on the panel ({{blocks}} blocks)."
 msgstr ""
 
@@ -149,7 +149,7 @@ msgid "Give the model's reasoning back in later requests, so that it goes on fro
 msgstr ""
 
 #. Keep the placeholders: {{id}}
-#: src/panel/server.ts:887
+#: src/panel/server.ts:889
 msgid "Helper {{id}} was stopped on the panel; what it has thought so far goes back to the talk line."
 msgstr ""
 
@@ -157,13 +157,17 @@ msgstr ""
 msgid "How hard the model thinks (reasoning.effort). default leaves it to the model; a value the model does not take fails with what it does take"
 msgstr ""
 
+#: src/llm/anthropic-messages.ts:432
+msgid "How tools found by search are loaded. native uses the API's deferred tool definitions (Claude 4.5 and later); call runs them through use_tool; auto is native on api.anthropic.com and call elsewhere"
+msgstr ""
+
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:2018
+#: src/panel/server.ts:2020
 msgid "Image {{name}} was deleted on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{height}} {{name}} {{width}}
-#: src/panel/server.ts:2007
+#: src/panel/server.ts:2009
 msgid "Image {{name}} was uploaded on the panel ({{width}}×{{height}})."
 msgstr ""
 
@@ -175,54 +179,54 @@ msgstr ""
 msgid "It is not online"
 msgstr ""
 
-#: src/panel/server.ts:1926
+#: src/panel/server.ts:1928
 msgid "It wears the default skin; there is no skin picture"
 msgstr ""
 
-#: src/panel/server.ts:1928
+#: src/panel/server.ts:1930
 msgid "Its skin does not point to a picture on textures.minecraft.net, so the brain does not fetch it"
 msgstr ""
 
-#: src/panel/server.ts:553
-#: src/panel/server.ts:701
+#: src/panel/server.ts:555
+#: src/panel/server.ts:703
 msgid "Log in first"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1699
+#: src/panel/server.ts:1701
 msgid "Manual {{name}} was deleted on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1674
+#: src/panel/server.ts:1676
 msgid "Manual {{name}} was edited on the panel (the edited copy is in use now, not the default)."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1699
+#: src/panel/server.ts:1701
 msgid "Manual {{name}} was restored to the default on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1675
+#: src/panel/server.ts:1677
 msgid "Manual {{name}} was saved on the panel."
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:342
+#: src/llm/anthropic-messages.ts:399
 msgid "Mark the system prompt and tool definitions for caching (saves money)"
 msgstr ""
 
-#: src/panel/server.ts:491
+#: src/panel/server.ts:493
 msgid "Method not supported"
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: src/panel/server.ts:1547
+#: src/panel/server.ts:1549
 msgid "Mojang did not answer with a signed skin: {{detail}}"
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: src/panel/server.ts:1932
+#: src/panel/server.ts:1934
 msgid "Mojang did not answer with a skin picture: {{detail}}"
 msgstr ""
 
@@ -230,11 +234,11 @@ msgstr ""
 msgid "No URL or key needed: requests use your own ChatGPT plan through OpenAI's \"Sign in with ChatGPT\". Add the provider, then sign in on its card."
 msgstr ""
 
-#: src/llm/claude-code.ts:793
+#: src/llm/claude-code.ts:806
 msgid "No URL or key needed: the brain calls the model through Claude Code on this machine, using the Claude subscription that the system user running the brain is signed in with (run claude auth login as that user first)."
 msgstr ""
 
-#: src/panel/server.ts:1730
+#: src/panel/server.ts:1732
 msgid "No file content was received"
 msgstr ""
 
@@ -243,7 +247,7 @@ msgstr ""
 msgid "No helper {{id}} (only the last 60 finished ones are kept)"
 msgstr ""
 
-#: src/panel/server.ts:2003
+#: src/panel/server.ts:2005
 msgid "No image content was received"
 msgstr ""
 
@@ -252,42 +256,42 @@ msgstr ""
 msgid "No run record has the id {{id}}"
 msgstr ""
 
-#: src/panel/server.ts:1626
+#: src/panel/server.ts:1628
 msgid "No settings to change"
 msgstr ""
 
-#: src/panel/server.ts:1263
+#: src/panel/server.ts:1265
 msgid "No sign-in is waiting; start it again"
 msgstr ""
 
-#: src/panel/server.ts:1778
-#: src/panel/server.ts:1819
-#: src/panel/server.ts:1886
-#: src/panel/server.ts:1974
+#: src/panel/server.ts:1780
+#: src/panel/server.ts:1821
+#: src/panel/server.ts:1888
+#: src/panel/server.ts:1976
 msgid "No such draft"
 msgstr ""
 
-#: src/panel/server.ts:549
-#: src/panel/server.ts:555
-#: src/panel/server.ts:590
-#: src/panel/server.ts:1072
+#: src/panel/server.ts:551
+#: src/panel/server.ts:557
+#: src/panel/server.ts:592
+#: src/panel/server.ts:1074
 msgid "No such endpoint"
 msgstr ""
 
-#: src/panel/server.ts:2025
+#: src/panel/server.ts:2027
 msgid "No such image"
 msgstr ""
 
-#: src/panel/server.ts:1942
+#: src/panel/server.ts:1944
 msgid "No such item icon sheet"
 msgstr ""
 
-#: src/panel/server.ts:495
-#: src/panel/server.ts:508
+#: src/panel/server.ts:497
+#: src/panel/server.ts:510
 msgid "No such page"
 msgstr ""
 
-#: src/panel/server.ts:1281
+#: src/panel/server.ts:1283
 msgid "No such provider"
 msgstr ""
 
@@ -305,19 +309,19 @@ msgid "Not connected to the game"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/panel/server.ts:2189
+#: src/panel/server.ts:2191
 msgid "Not saved: {{error}}"
 msgstr ""
 
-#: src/llm/openai-chat.ts:279
+#: src/llm/openai-chat.ts:286
 msgid "OpenAI-compatible (Chat Completions)"
 msgstr ""
 
-#: src/llm/openai-chat.ts:282
+#: src/llm/openai-chat.ts:289
 msgid "OpenAI-compatible request fields, e.g. {\"reasoning_effort\": \"high\"} or {\"service_tier\": \"flex\"}."
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:354
+#: src/llm/anthropic-messages.ts:411
 msgid "Prompt cache lifetime. 1h avoids cold rewrites after pauses longer than 5 minutes (2x write cost vs 1.25x for 5m) and sends the extended-cache-ttl beta header"
 msgstr ""
 
@@ -325,48 +329,48 @@ msgstr ""
 msgid "Responses API fields, e.g. {\"text\": {\"verbosity\": \"low\"}}. The output limit and the temperature are not sent: the ChatGPT plan route refuses them."
 msgstr ""
 
-#: src/panel/server.ts:657
+#: src/panel/server.ts:659
 msgid "Say which bot: id"
 msgstr ""
 
-#: src/panel/server.ts:637
+#: src/panel/server.ts:639
 msgid "Say which bot: id, or create with a name"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1762
+#: src/panel/server.ts:1764
 msgid "Schematic {{name}} was deleted on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1751
+#: src/panel/server.ts:1753
 msgid "Schematic {{name}} was uploaded on the panel (1 block)."
 msgstr ""
 
 #. Keep the placeholders: {{blocks}} {{name}}
-#: src/panel/server.ts:1752
+#: src/panel/server.ts:1754
 msgid "Schematic {{name}} was uploaded on the panel ({{blocks}} blocks)."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{x}} {{y}} {{z}}
-#: src/panel/server.ts:1748
+#: src/panel/server.ts:1750
 msgid "Schematic {{name}} was uploaded on the panel ({{x}}×{{y}}×{{z}}, 1 block)."
 msgstr ""
 
 #. Keep the placeholders: {{blocks}} {{name}} {{x}} {{y}} {{z}}
-#: src/panel/server.ts:1749
+#: src/panel/server.ts:1751
 msgid "Schematic {{name}} was uploaded on the panel ({{x}}×{{y}}×{{z}}, {{blocks}} blocks)."
 msgstr ""
 
-#: src/llm/openai-chat.ts:300
+#: src/llm/openai-chat.ts:307
 msgid "Send the reasoning_content from responses back in later requests (a few services require it)"
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:375
+#: src/llm/anthropic-messages.ts:439
 msgid "Send the thinking-binding-controls beta header and ask the server to drop thinking blocks whose prefix no longer matches when thinking is configured"
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:368
+#: src/llm/anthropic-messages.ts:425
 msgid "Sets output_config.effort for adaptive thinking models. default leaves it unset"
 msgstr ""
 
@@ -378,7 +382,7 @@ msgstr ""
 msgid "Sign-in was not completed."
 msgstr ""
 
-#: src/panel/server.ts:1275
+#: src/panel/server.ts:1277
 msgid "Signed out of ChatGPT on the panel; models of the ChatGPT kind cannot be called until someone signs in again."
 msgstr ""
 
@@ -387,19 +391,19 @@ msgid "Talk line"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
-#: src/panel/server.ts:1638
+#: src/panel/server.ts:1640
 msgid "Task {{id}} was canceled on the panel."
 msgstr ""
 
-#: src/panel/server.ts:1265
+#: src/panel/server.ts:1267
 msgid "That address belongs to another sign-in attempt. Open the link shown now and copy the address it ends on"
 msgstr ""
 
-#: src/panel/server.ts:1264
+#: src/panel/server.ts:1266
 msgid "That is not the address this sign-in ends on. Copy the whole address from the browser's address bar: it starts with http://127.0.0.1"
 msgstr ""
 
-#: src/llm/claude-code.ts:792
+#: src/llm/claude-code.ts:805
 msgid "The Claude subscription of Claude Code on this machine"
 msgstr ""
 
@@ -439,85 +443,85 @@ msgid "The PNG file is incomplete"
 msgstr ""
 
 #. Keep the placeholders: {{account}}
-#: src/panel/server.ts:1545
+#: src/panel/server.ts:1547
 msgid "The account {{account}} wears the default skin; there is no skin of its own to take"
 msgstr ""
 
-#: src/panel/server.ts:1900
+#: src/panel/server.ts:1902
 msgid "The block data saved with this picture cannot be read"
 msgstr ""
 
 #. Keep the placeholders: {{port}}
-#: src/panel/server.ts:2140
+#: src/panel/server.ts:2142
 msgid "The bridge settings were changed on the panel: port {{port}}, no token file."
 msgstr ""
 
 #. Keep the placeholders: {{file}} {{port}}
-#: src/panel/server.ts:2139
+#: src/panel/server.ts:2141
 msgid "The bridge settings were changed on the panel: port {{port}}, token file {{file}}."
 msgstr ""
 
-#: src/panel/server.ts:2157
+#: src/panel/server.ts:2159
 msgid "The current password is wrong"
 msgstr ""
 
-#: src/panel/server.ts:1638
+#: src/panel/server.ts:1640
 msgid "The current task and the queue were canceled on the panel."
 msgstr ""
 
-#: src/panel/server.ts:1956
+#: src/panel/server.ts:1958
 msgid "The draft name is required"
 msgstr ""
 
-#: src/panel/server.ts:2059
-#: src/panel/server.ts:2069
+#: src/panel/server.ts:2061
+#: src/panel/server.ts:2071
 msgid "The feedback book has no such entry"
 msgstr ""
 
-#: src/panel/server.ts:1731
+#: src/panel/server.ts:1733
 msgid "The file content must be base64"
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/panel/server.ts:764
+#: src/panel/server.ts:766
 msgid "The file is too large: a schematic is at most {{max}} MiB"
 msgstr ""
 
-#: src/panel/server.ts:1580
+#: src/panel/server.ts:1582
 msgid "The game did not answer in time, so it is not known whether it changed there; nothing was saved. Look at it in the game before trying again."
 msgstr ""
 
-#: src/panel/server.ts:601
+#: src/panel/server.ts:603
 msgid "The game is not connected"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: src/panel/server.ts:600
+#: src/panel/server.ts:602
 msgid "The game server did not accept it: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: src/panel/server.ts:597
+#: src/panel/server.ts:599
 msgid "The game server is still preparing what a member's brain runs on; try again in a few minutes ({{message}})"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: src/panel/server.ts:598
+#: src/panel/server.ts:600
 msgid "The game server refused it: {{message}}"
 msgstr ""
 
-#: src/panel/server.ts:2123
+#: src/panel/server.ts:2125
 msgid "The game server started this brain and gave it the connection to the game: there is nothing to set here"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: src/panel/server.ts:1741
-#: src/panel/server.ts:1981
+#: src/panel/server.ts:1743
+#: src/panel/server.ts:1983
 msgid "The game side did not accept this schematic: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{code}} {{message}}
-#: src/panel/server.ts:465
+#: src/panel/server.ts:467
 msgid "The game side did not do it: {{message}} ({{code}})"
 msgstr ""
 
@@ -531,106 +535,106 @@ msgstr ""
 msgid "The guide has no page {{page}}"
 msgstr ""
 
-#: src/panel/server.ts:1351
+#: src/panel/server.ts:1353
 msgid "The helpers' model was set back to \"same as the talk line\" on the panel; it takes effect from the next helper sent out."
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{provider}}
-#: src/panel/server.ts:1363
+#: src/panel/server.ts:1365
 msgid "The helpers' model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next helper sent out."
 msgstr ""
 
-#: src/panel/server.ts:2004
+#: src/panel/server.ts:2006
 msgid "The image content must be base64"
 msgstr ""
 
-#: src/panel/server.ts:1194
+#: src/panel/server.ts:1196
 msgid "The instruction cannot be empty"
 msgstr ""
 
 #. Keep the placeholders: {{max}}
-#: src/panel/server.ts:1195
+#: src/panel/server.ts:1197
 msgid "The instruction is too long (at most {{max}} characters)"
 msgstr ""
 
-#: src/panel/server.ts:596
+#: src/panel/server.ts:598
 msgid "The mod on the game server is from before it ran squads itself: it cannot start or stop a member's brain"
 msgstr ""
 
-#: src/store/config.ts:431
+#: src/store/config.ts:439
 msgid "The model id is not valid"
 msgstr ""
 
-#: src/store/config.ts:433
+#: src/store/config.ts:441
 msgid "The model name cannot be empty"
 msgstr ""
 
-#: src/store/config.ts:434
+#: src/store/config.ts:442
 msgid "The model name is too long"
 msgstr ""
 
-#: src/panel/server.ts:1503
+#: src/panel/server.ts:1505
 msgid "The name list is in the wrong format"
 msgstr ""
 
-#: src/panel/server.ts:2162
+#: src/panel/server.ts:2164
 msgid "The new password cannot start or end with a space or contain a line break, and is at most 200 characters"
 msgstr ""
 
 #. Keep the placeholders: {{min}}
-#: src/panel/server.ts:2160
+#: src/panel/server.ts:2162
 msgid "The new password needs at least {{min}} characters"
 msgstr ""
 
-#: src/panel/server.ts:1252
+#: src/panel/server.ts:1254
 msgid "The owner agreed on the panel to use their own ChatGPT plan for this bot, including while they are away."
 msgstr ""
 
-#: src/panel/server.ts:1197
+#: src/panel/server.ts:1199
 msgid "The owner sent an instruction from the panel"
 msgstr ""
 
-#: src/panel/server.ts:506
+#: src/panel/server.ts:508
 msgid "The panel has not been built: run pnpm build:panel in brain/"
 msgstr ""
 
-#: src/panel/server.ts:468
+#: src/panel/server.ts:470
 msgid "The panel hit an internal error; the details are in the brain process output"
 msgstr ""
 
-#: src/panel/server.ts:2167
+#: src/panel/server.ts:2169
 msgid "The panel password was changed on the panel; every other login is now signed out."
 msgstr ""
 
-#: src/panel/server.ts:1491
+#: src/panel/server.ts:1493
 msgid "The persona prompt must be text"
 msgstr ""
 
-#: src/panel/server.ts:2126
+#: src/panel/server.ts:2128
 msgid "The port must be a whole number from 1 to 65535"
 msgstr ""
 
-#: src/store/config.ts:470
+#: src/store/config.ts:481
 msgid "The provider id is not valid"
 msgstr ""
 
-#: src/panel/server.ts:541
+#: src/panel/server.ts:543
 msgid "The request body is not a valid JSON object"
 msgstr ""
 
-#: src/panel/server.ts:524
+#: src/panel/server.ts:526
 msgid "The request body is too large"
 msgstr ""
 
-#: src/panel/server.ts:535
+#: src/panel/server.ts:537
 msgid "The request body must be JSON"
 msgstr ""
 
-#: src/panel/server.ts:308
+#: src/panel/server.ts:310
 msgid "The request is not valid"
 msgstr ""
 
-#: src/panel/server.ts:970
+#: src/panel/server.ts:972
 msgid "The running routine was stopped on the panel."
 msgstr ""
 
@@ -644,7 +648,7 @@ msgstr ""
 msgid "The schematic name (without a path) is required"
 msgstr ""
 
-#: src/panel/server.ts:1716
+#: src/panel/server.ts:1718
 msgid "The schematic name is required"
 msgstr ""
 
@@ -653,20 +657,20 @@ msgstr ""
 msgid "The schematic {{name}} from the game side has no size"
 msgstr ""
 
-#: src/store/config.ts:482
+#: src/store/config.ts:493
 msgid "The service URL is not a valid URL"
 msgstr ""
 
-#: src/panel/server.ts:338
+#: src/panel/server.ts:340
 msgid "The service URL moved to another host: enter the API key again (and the masked request headers)"
 msgstr ""
 
-#: src/store/config.ts:484
+#: src/store/config.ts:495
 msgid "The service URL must start with http:// or https://"
 msgstr ""
 
 #. Keep the placeholders: {{message}}
-#: src/panel/server.ts:1266
+#: src/panel/server.ts:1268
 msgid "The sign-in could not go on: {{message}}"
 msgstr ""
 
@@ -674,29 +678,29 @@ msgstr ""
 msgid "The surface data from the body is wrong"
 msgstr ""
 
-#: src/panel/server.ts:1033
+#: src/panel/server.ts:1035
 msgid "The talk line's conversation history was cleared on the panel (memory is not affected)."
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{provider}}
-#: src/panel/server.ts:1392
+#: src/panel/server.ts:1394
 msgid "The talk line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
 msgstr ""
 
-#: src/panel/server.ts:2130
+#: src/panel/server.ts:2132
 msgid "The token file path is not valid"
 msgstr ""
 
-#: src/panel/server.ts:2128
+#: src/panel/server.ts:2130
 msgid "The token file path is required (it can be empty)"
 msgstr ""
 
-#: src/panel/server.ts:1035
+#: src/panel/server.ts:1037
 msgid "The work line's conversation history was cleared on the panel (memory is not affected)."
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{provider}}
-#: src/panel/server.ts:1391
+#: src/panel/server.ts:1393
 msgid "The work line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn."
 msgstr ""
 
@@ -710,29 +714,29 @@ msgstr ""
 msgid "There are already {{max}} drafts: delete some you do not need first"
 msgstr ""
 
-#: src/panel/server.ts:1915
+#: src/panel/server.ts:1917
 msgid "There are no block textures"
 msgstr ""
 
 #. Keep the placeholders: {{account}}
-#: src/panel/server.ts:1544
+#: src/panel/server.ts:1546
 msgid "There is no Minecraft account named {{account}}"
 msgstr ""
 
-#: src/panel/server.ts:1869
+#: src/panel/server.ts:1871
 msgid "There is no structure for this multiblock"
 msgstr ""
 
-#: src/panel/server.ts:557
-#: src/panel/server.ts:599
+#: src/panel/server.ts:559
+#: src/panel/server.ts:601
 msgid "There is no such bot in the squad"
 msgstr ""
 
-#: src/llm/claude-code.ts:801
+#: src/llm/claude-code.ts:814
 msgid "Thinking effort. default is Claude Code's own default"
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:361
+#: src/llm/anthropic-messages.ts:418
 msgid "Thinking mode. default leaves it unset (or uses extraBody.thinking); adaptive lets supported models decide when to think; disabled turns thinking off"
 msgstr ""
 
@@ -744,7 +748,7 @@ msgstr ""
 msgid "This brain cannot compact history from the panel"
 msgstr ""
 
-#: src/panel/server.ts:1183
+#: src/panel/server.ts:1185
 msgid "This brain cannot stop everything"
 msgstr ""
 
@@ -753,12 +757,12 @@ msgstr ""
 msgid "This brain has no \"base methods\" store"
 msgstr ""
 
-#: src/panel/server.ts:1234
+#: src/panel/server.ts:1236
 msgid "This brain has no ChatGPT sign-in"
 msgstr ""
 
 #: src/panel/data-api.ts:303
-#: src/panel/server.ts:880
+#: src/panel/server.ts:882
 msgid "This brain has no helpers"
 msgstr ""
 
@@ -767,7 +771,7 @@ msgstr ""
 msgid "This brain has no in-game guide data"
 msgstr ""
 
-#: src/panel/server.ts:676
+#: src/panel/server.ts:678
 msgid "This brain has no production planner"
 msgstr ""
 
@@ -781,7 +785,7 @@ msgid "This brain keeps no program run records"
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{size}}
-#: src/panel/server.ts:1734
+#: src/panel/server.ts:1736
 msgid "This file is {{size}} MiB; a schematic is at most {{max}} MiB"
 msgstr ""
 
@@ -821,15 +825,15 @@ msgid "This kind of PNG cannot be read (unknown color format)"
 msgstr ""
 
 #. Keep the placeholders: {{tier}} {{tiers}}
-#: src/panel/server.ts:1873
+#: src/panel/server.ts:1875
 msgid "This machine has no tier {{tier}}; it has: {{tiers}}"
 msgstr ""
 
-#: src/panel/server.ts:1950
+#: src/panel/server.ts:1952
 msgid "This picture has been cleaned up"
 msgstr ""
 
-#: src/panel/server.ts:1896
+#: src/panel/server.ts:1898
 msgid "This picture has no 3D preview (it may have been cleaned up)"
 msgstr ""
 
@@ -838,7 +842,7 @@ msgstr ""
 msgid "This picture's layers are {{from}} to {{to}}"
 msgstr ""
 
-#: src/panel/server.ts:1287
+#: src/panel/server.ts:1289
 msgid "This provider has no such model"
 msgstr ""
 
@@ -850,22 +854,22 @@ msgstr ""
 msgid "This sign-in was already received."
 msgstr ""
 
-#: src/panel/server.ts:269
+#: src/panel/server.ts:271
 msgid "Too many wrong passwords: try again in 1 second"
 msgstr ""
 
 #. Keep the placeholders: {{seconds}}
-#: src/panel/server.ts:270
+#: src/panel/server.ts:272
 msgid "Too many wrong passwords: try again in {{seconds}} seconds"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
-#: src/store/config.ts:492
+#: src/store/config.ts:503
 msgid "Two models have the id {{id}}"
 msgstr ""
 
 #. Keep the placeholders: {{kind}}
-#: src/store/config.ts:471
+#: src/store/config.ts:482
 msgid "Unsupported interface kind: {{kind}}"
 msgstr ""
 
@@ -873,7 +877,7 @@ msgstr ""
 msgid "What to look for: q"
 msgstr ""
 
-#: src/llm/openai-chat.ts:286
+#: src/llm/openai-chat.ts:293
 msgid "Which field name sets the output limit. Newer OpenAI models need max_completion_tokens"
 msgstr ""
 
@@ -881,11 +885,11 @@ msgstr ""
 msgid "Which page to read: path (book:path)"
 msgstr ""
 
-#: src/llm/anthropic-messages.ts:334
+#: src/llm/anthropic-messages.ts:391
 msgid "Which request header carries the API key. Third-party gateways often use bearer"
 msgstr ""
 
-#: src/llm/openai-chat.ts:293
+#: src/llm/openai-chat.ts:300
 msgid "Which role sends the system prompt"
 msgstr ""
 
@@ -893,12 +897,12 @@ msgstr ""
 msgid "Work line"
 msgstr ""
 
-#: src/panel/server.ts:551
-#: src/panel/server.ts:686
+#: src/panel/server.ts:553
+#: src/panel/server.ts:688
 msgid "Writes must come from the panel page itself (the Origin does not match)"
 msgstr ""
 
-#: src/panel/server.ts:790
+#: src/panel/server.ts:792
 msgid "Wrong password"
 msgstr ""
 
@@ -910,7 +914,7 @@ msgstr ""
 msgid "Your ChatGPT plan, through Sign in with ChatGPT"
 msgstr ""
 
-#: src/panel/server.ts:1248
+#: src/panel/server.ts:1250
 msgid "agree must be true"
 msgstr ""
 
@@ -922,7 +926,7 @@ msgstr ""
 msgid "file (run.file in a log entry) or id (r3, p12) is required"
 msgstr ""
 
-#: src/panel/server.ts:2066
+#: src/panel/server.ts:2068
 msgid "id and status (new, seen or handled) are required"
 msgstr ""
 
@@ -931,24 +935,24 @@ msgstr ""
 msgid "id must look like h3"
 msgstr ""
 
-#: src/panel/server.ts:2184
+#: src/panel/server.ts:2186
 msgid "key and text are required"
 msgstr ""
 
-#: src/panel/server.ts:2199
+#: src/panel/server.ts:2201
 msgid "key is required"
 msgstr ""
 
 #. Keep the placeholders: {{languages}}
-#: src/panel/server.ts:1497
+#: src/panel/server.ts:1499
 msgid "language must be one of: {{languages}}"
 msgstr ""
 
-#: src/panel/server.ts:1025
+#: src/panel/server.ts:1027
 msgid "line can only be talk or work"
 msgstr ""
 
-#: src/panel/server.ts:1333
+#: src/panel/server.ts:1335
 msgid "line can only be talk, work or helper"
 msgstr ""
 
@@ -956,23 +960,23 @@ msgstr ""
 msgid "line must be talk or work"
 msgstr ""
 
-#: src/panel/server.ts:1355
+#: src/panel/server.ts:1357
 msgid "modelId is required"
 msgstr ""
 
-#: src/panel/server.ts:1689
+#: src/panel/server.ts:1691
 msgid "name is required"
 msgstr ""
 
-#: src/panel/server.ts:1663
+#: src/panel/server.ts:1665
 msgid "name, summary and body are required"
 msgstr ""
 
-#: src/panel/server.ts:1332
+#: src/panel/server.ts:1334
 msgid "providerId and modelId are required"
 msgstr ""
 
-#: src/panel/server.ts:1344
+#: src/panel/server.ts:1346
 msgid "providerId is required (an empty string means the talk line's)"
 msgstr ""
 
@@ -996,61 +1000,61 @@ msgid "{{name}} must be 0 or a positive whole number (a position in the schemati
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1602
+#: src/panel/server.ts:1604
 msgid "{{name}} was brought online from the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:646
+#: src/panel/server.ts:648
 msgid "{{name}} was created as a new member of the squad and started from the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:662
+#: src/panel/server.ts:664
 msgid "{{name}} was sent out from the panel: its body leaves the game and its brain ends."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1617
+#: src/panel/server.ts:1619
 msgid "{{name}} was taken offline from the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:1586
+#: src/panel/server.ts:1588
 msgid "{{name}} wears the default skin now (set on the panel)."
 msgstr ""
 
 #. Keep the placeholders: {{account}} {{name}}
-#: src/panel/server.ts:1585
+#: src/panel/server.ts:1587
 msgid "{{name}} wears the skin of {{account}} now (set on the panel)."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:563
+#: src/panel/server.ts:565
 msgid "{{name}}'s brain does not answer; it may be restarting"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:558
+#: src/panel/server.ts:560
 msgid "{{name}}'s brain is not running"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/server.ts:646
+#: src/panel/server.ts:648
 msgid "{{name}}'s brain was started from the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{was}}
-#: src/panel/server.ts:1563
+#: src/panel/server.ts:1565
 msgid "{{was}} was renamed {{name}} on the panel while the game was not connected, so the game was not told: if a player named {{was}} is there, it stays, and {{name}} comes online as a new player."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{was}}
-#: src/panel/server.ts:1575
+#: src/panel/server.ts:1577
 msgid "{{was}} was renamed {{name}} on the panel, but the game's mod is too old to rename a player: the player named {{was}} stays in the game, and {{name}} comes online as a new player."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{was}}
-#: src/panel/server.ts:1584
+#: src/panel/server.ts:1586
 msgid "{{was}} was renamed {{name}} on the panel; it is the same player in the game."
 msgstr ""
