@@ -70,7 +70,10 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // (ceiling 2,750 → 2,900)
     // Worlds: what is recorded where (base methods with locations and setups, manuals, memory), and on the talk line
     // where the owner writes lasting rules. Talk 3,239 → 3,436 (ceiling 3,250 → 3,450), work 2,883 → 2,991 (ceiling 2,900 → 3,000)
-    const ceilings = { talk: 3450, work: 3000 } as const
+    // The talk line chooses what it listens to: when chat wakes it and when to add listen (about 175 characters), and
+    // that reports: "all" makes each report of a job wake it (about 80); the work line is told that the job's message
+    // says which reports are heard (about 75). Talk 3,436 → 3,693 (ceiling 3,450 → 3,700), work 2,991 → 3,061 (ceiling 3,000 → 3,075)
+    const ceilings = { talk: 3700, work: 3075 } as const
     for (const line of ['talk', 'work'] as const) assert.ok(corePrompt(line, 'Alu').length <= ceilings[line], `the ${line} core prompt is ${corePrompt(line, 'Alu').length} chars`)
     // Each limit went up by 300: there is the "Base methods" section (three lines when empty, about 130 characters),
     // and the talk line has two more facts (only writing without calling a tool ends the turn; what takes many steps
@@ -88,7 +91,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // 4,300 → 4,450: the sentence on find_tools (about 160 characters), now 4,422
     // 4,450 → 4,600: worlds. What is recorded where, and the base methods' section says it holds locations and setups
     // (about 140 characters), now 4,563
-    assert.ok(work.length < 4600, `the work system prompt is ${work.length} chars`)
+    // 4,600 → 4,650: the job's message says which reports the talk line hears (about 70 characters), now 4,633
+    assert.ok(work.length < 4650, `the work system prompt is ${work.length} chars`)
     // Talk line 3,200 → 3,300: the facts "only the owner sees what you write, on the panel", "speak in the game with
     // say and whisper" and "the work line doesn't see what you write either" were added (about 80 characters), now
     // about 3,210
@@ -105,7 +109,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // 4,600 → 4,750: the sentence on find_tools (about 165 characters), now 4,745
     // 4,750 → 5,000: worlds. The three places to record things with their reach, where the owner writes rules that
     // last, and the base methods' section (about 230 characters), now 4,975
-    assert.ok(talk.length < 5000, `the talk system prompt is ${talk.length} chars`)
+    // 5,000 → 5,250: when chat wakes it and when to add listen, and reports: "all" (about 255 characters), now 5,232
+    assert.ok(talk.length < 5250, `the talk system prompt is ${talk.length} chars`)
   })
 
   it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async (t) => {
@@ -184,7 +189,9 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // Both lines are told the same fact (not an order): when a task or routine the work line started ends, it goes on
     // by itself; what it leaves while still working is only background, and only what it leaves once it has stopped
     // wakes the talk line
-    assert.match(talk, /When a task or routine the work line started ends, the work line is woken automatically to carry on; nobody needs to remind it\. Messages it leaves and progress reports while it is still working reach you only as background\. Only when it stops or asks a question does it show up under "For you to handle"\./)
+    assert.match(talk, /When a task or routine the work line started ends, the work line is woken automatically to carry on; nobody needs to remind it\. Messages it leaves while it is still working reach you only as background, and so do its plain reports, unless you handed the job over with reports: "all" \(tell_worker\): then each report wakes you, for a job where you act on what it finds as it goes\. When it stops or asks a question, that shows up under "For you to handle" either way\./)
+    // When public chat wakes it, and that listening for a reply is its own choice
+    assert.match(talk, /\n- Chat wakes you when it has your name in it\. When a say or whisper of yours asks a player something, or you expect them to continue, add listen to it: then their reply wakes you without your name\. A listen covers one reply: it ends with the turn that reply wakes, or when the wait your owner set runs out, so add it again each time you ask\. "Current state" shows who you are listening for\. Whispers from your owners and panel messages always wake you\.\n/)
     assert.match(work, /A message you leave while a task or routine you started is still running reaches the talk line only as background and does not wake it; only a message you leave once you have stopped \(no task of yours on the body and no routine running\) wakes it\./)
     assert.match(work, /# Work is done through tasks/)
     assert.equal(work.includes('# Speaking style'), false)

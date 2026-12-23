@@ -389,19 +389,19 @@ function IdentityForm({ bot }: { bot: BotConfig }) {
           label={_('When it answers chat')}
           htmlFor="bf-mode"
           hint={_(
-            '“When its name is called”: a public chat message wakes it only if it mentions its name or an alias; within the conversation window, follow-ups need no name. A message after the window without its name does not wake it and is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it.',
+            '“When its name is called”: a public chat message wakes it only if it mentions its name or an alias, or comes from someone whose reply it asked to hear (when it asks a question, it can listen for that person’s answer). Any other message is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it.',
           )}
         >
           <select id="bf-mode" value={v.mode} onChange={(ev) => edit({ mode: ev.currentTarget.value })}>
-            <option value="mention">{_('When its name is called, or someone just talked to it')}</option>
+            <option value="mention">{_('When its name is called, or it is listening for a reply')}</option>
             <option value="all">{_('Every chat message (uses tokens)')}</option>
           </select>
         </Field>
         <Field
-          label={_('Conversation window (seconds)')}
+          label={_('Listen for a reply (seconds)')}
           htmlFor="bf-window"
           hint={_(
-            "After someone's message wakes it, or after it speaks in that turn, that person can keep talking for this long without calling its name again; after that they must call it again.",
+            'When it asks someone a question, it can listen for their reply: for this long, or until it has answered that reply, what they say wakes it without its name. 0: it never listens, and only its name wakes it.',
           )}
         >
           <input id="bf-window" type="number" min={0} max={3600} value={v.windowSec} onChange={(ev) => edit({ windowSec: ev.currentTarget.value })} />

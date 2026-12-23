@@ -497,7 +497,10 @@ describe('the list of tools the model gets', () => {
   // (query by name, text or near a position), set_base_method (seven more parameters), write_manual and remember grew
   // by 2,366 characters together, the same on both lines. work 71,562 (ceiling 69,200 → 71,600), talk 25,019 (ceiling
   // 22,750 → 25,050).
-  for (const [line, ceiling] of [['work', 71_600], ['talk', 25_050]] as const) {
+  // The talk line chooses what it listens to: reports on tell_worker, listen on say and whisper (+934 on the talk
+  // line), and report's description of what a plain note does under either choice (+196 on the work line).
+  // work 71,758 (ceiling 71,600 → 71,800), talk 25,953 (ceiling 25,050 → 26,000).
+  for (const [line, ceiling] of [['work', 71_800], ['talk', 26_000]] as const) {
     it(`Against growing back: all the tools ${line === 'work' ? 'the work line' : 'the talk line'} has, those in its list and those it finds (for a model that cannot see pictures), are at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))

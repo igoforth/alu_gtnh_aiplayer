@@ -155,9 +155,10 @@ export interface HelperAccess {
 export interface WorkerAccess {
   /**
    * Hands a job to the work line or passes on a message; the original words people said at that moment are attached
-   * verbatim by the layer above. Returns at once.
+   * verbatim by the layer above. Returns at once. reports: which of the work line's reports wake the talk line from
+   * now on; left out, the choice in force stays.
    */
-  tell(text: string): string
+  tell(text: string, reports?: 'all' | 'questions'): string
   /** What the work line is doing now. */
   status(detail: boolean): Promise<string>
   /** Makes everything stop: the body's tasks, the routine, and the step the work line is thinking about. */
@@ -167,6 +168,14 @@ export interface WorkerAccess {
 /** The work line's opening to the talk line (report). */
 export interface TalkAccess {
   report(text: string, question: boolean): string
+}
+
+/**
+ * The talk line listening for a reply: after it said or whispered something, the named players' next chat lines wake
+ * it without its name. The returned sentence states what is in force now, ready-made English for the tool result.
+ */
+export interface ListenAccess {
+  listenTo(players: readonly string[]): string
 }
 
 /** Recent chat (ChatLog in store/chat-log.ts satisfies it), read-only. */
@@ -241,6 +250,8 @@ export interface ToolContext {
   worker?: WorkerAccess
   /** Only the work line has it: reporting to the talk line and asking it. */
   talk?: TalkAccess
+  /** Only the talk line has it: listening for a player's reply to what it said (say and whisper with listen). */
+  listen?: ListenAccess
   /** Only the talk line has it: sending off helpers, seeing them, stopping them. */
   helpers?: HelperAccess
   /**
