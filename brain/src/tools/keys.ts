@@ -86,22 +86,24 @@ export const HOLD_MAX_SECONDS = 60
 export const holdKeys: Tool = {
   name: 'hold_keys',
   description:
-    'Hold movement keys for a while, as a player does (task): jump, sneak, forward toward a point. No path finding: you go straight into whatever is there. Ends after "seconds", at height "y", "above" the ground, or within "range" of "toward". Flying (a pack, or "fly"): jump climbs, sneak sinks. Details: wear manual.',
+    'Hold movement keys for a while (task): jump, sneak, forward toward a point. No path finding: you go straight ahead. Ends after "seconds", at height "y", "above" the ground, or within "range" of "toward". Flying (a pack, or "fly"): jump climbs, sneak sinks. Details: wear manual.',
   inputSchema: obj(
     {
       seconds: num(`Up to ${HOLD_MAX_SECONDS}.`, { min: 0.05, max: HOLD_MAX_SECONDS }),
       jump: bool(),
       sneak: bool(),
+      sprint: bool(),
+      jumpAtEdge: bool('Jump where the floor ends.'),
       fly: bool('Tap jump twice first: start (true) or end creative-style flight.'),
-      toward: obj({ x: int(), z: int() }, ['x', 'z'], 'Hold forward toward this block column.'),
-      range: num('Let go this close to "toward" (default 1 block).', { min: 0.1, max: 32 }),
-      y: num('Let go when your feet reach this height.', { min: -64, max: 512 }),
-      above: num('Let go at this height above the ground (0: when you touch down).', { min: 0, max: 256 }),
+      toward: obj({ x: int(), z: int() }, ['x', 'z'], 'Hold forward toward this column.'),
+      range: num('Let go this close to "toward" (default 1).', { min: 0.1, max: 32 }),
+      y: num('Let go at this feet height.', { min: -64, max: 512 }),
+      above: num('Let go at this height above the ground (0: touching down).', { min: 0, max: 256 }),
       queue,
     },
     ['seconds'],
   ),
-  run: (ctx, i: { seconds: number; jump?: boolean; sneak?: boolean; fly?: boolean; toward?: { x: number; z: number }; range?: number; y?: number; above?: number; queue?: boolean }) =>
+  run: (ctx, i: { seconds: number; jump?: boolean; sneak?: boolean; sprint?: boolean; jumpAtEdge?: boolean; fly?: boolean; toward?: { x: number; z: number }; range?: number; y?: number; above?: number; queue?: boolean }) =>
     startTask(
       ctx,
       {
@@ -109,6 +111,8 @@ export const holdKeys: Tool = {
         ticks: Math.max(1, Math.round(i.seconds * 20)),
         ...(i.jump === true ? { jump: true } : {}),
         ...(i.sneak === true ? { sneak: true } : {}),
+        ...(i.sprint === true ? { sprint: true } : {}),
+        ...(i.jumpAtEdge === true ? { jumpAtEdge: true } : {}),
         ...(typeof i.fly === 'boolean' ? { fly: i.fly } : {}),
         toward: i.toward,
         range: i.range,

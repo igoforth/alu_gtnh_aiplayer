@@ -188,7 +188,7 @@ export const safeTravel = (i: TravelOptions): TravelOptions => ({ dig: i.dig ?? 
 export const goTo: Tool = {
   name: 'go_to',
   description:
-    'Walk to a position (task). x and z alone: the ground at that spot; y too when the height matters (where your feet end up). A walk covers at most about 256 blocks; farther places are reached by teleporting near first (go_home).',
+    'Walk to a position (task). x and z alone: the ground at that spot; y too when the height matters (feet). At most about 256 blocks a walk; farther: teleport near first (go_home).',
   inputSchema: obj(
     {
       x: int(),
@@ -196,12 +196,13 @@ export const goTo: Tool = {
       z: int(),
       range: int('Stop when within this many blocks (default 1); with y, of that height too.', { min: 0, max: 32 }),
       ...terrainTravel,
-      takeBack: bool('With climb: on arrival, dig out the blocks you stacked that are within reach.'),
+      fly: bool('false: stay on foot.'),
+      takeBack: bool('With climb: on arrival, dig out reachable blocks you stacked.'),
       queue,
     },
     ['x', 'z'],
   ),
-  run: (ctx, i: TravelOptions & { x: number; y?: number; z: number; range?: number; takeBack?: boolean; queue?: boolean }) =>
+  run: (ctx, i: TravelOptions & { x: number; y?: number; z: number; range?: number; fly?: boolean; takeBack?: boolean; queue?: boolean }) =>
     startTask(
       ctx,
       {
@@ -212,6 +213,7 @@ export const goTo: Tool = {
         range: i.range,
         yRange: i.y === undefined ? undefined : (i.range ?? 1),
         ...safeTravel(i),
+        ...(i.fly === false ? { fly: false } : {}),
         takeBack: i.takeBack === true ? true : undefined,
       },
       i.queue,

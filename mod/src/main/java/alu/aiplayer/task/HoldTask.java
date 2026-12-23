@@ -37,7 +37,9 @@ public final class HoldTask extends Task {
     private static final int TRACK_POINTS = 30;
 
     private final int ticks;
-    private final boolean jump, sneak;
+    private final boolean jump, sneak, sprint;
+    /** Jump only where the floor ahead ends, on the way toward the point. */
+    private final boolean jumpAtEdge;
     /** The flight to have after two taps of jump; null taps nothing. */
     private final Boolean fly;
     /** The taps are still to be made. */
@@ -67,6 +69,8 @@ public final class HoldTask extends Task {
         }
         jump = J.bool(params, "jump", false);
         sneak = J.bool(params, "sneak", false);
+        sprint = J.bool(params, "sprint", false);
+        jumpAtEdge = J.bool(params, "jumpAtEdge", false);
         fly = J.has(params, "fly") ? J.bool(params, "fly", false) : null;
         JsonObject t = J.object(params, "toward");
         toward = t == null ? null : new int[] { J.reqCoord(t, "x"), J.reqCoord(t, "z") };
@@ -108,6 +112,7 @@ public final class HoldTask extends Task {
         StringBuilder sb = new StringBuilder();
         if (jump) sb.append("jump ");
         if (sneak) sb.append("sneak ");
+        if (sprint) sb.append("sprint ");
         if (toward != null) sb.append("forward ");
         return sb.length() == 0 ? "nothing" : sb.toString()
             .trim();
@@ -147,9 +152,31 @@ public final class HoldTask extends Task {
                 tapping = false;
             }
         }
-        if (toward != null) bot.motion.moveToward(p, toward[0] + 0.5, toward[1] + 0.5);
+        if (toward != null) {
+            bot.motion.moveToward(p, toward[0] + 0.5, toward[1] + 0.5);
+            // The sprint key does what it does for a player: only forward, on a fed stomach, out of water.
+            bot.motion.sprint = sprint;
+            if (jumpAtEdge && p.onGround && floorEndsAhead(p)) bot.motion.jump = true;
+        }
         held++;
         progressDone = held;
+    }
+
+    /** How far ahead of the feet the floor is looked for: a player's feet reach 0.3 past their middle. */
+    private static final double EDGE_AHEAD = 0.45;
+
+    /** Whether nothing a player can stand on is under the spot just ahead of the feet, on the way toward the point. */
+    private boolean floorEndsAhead(EntityPlayerMP p) {
+        double dx = toward[0] + 0.5 - p.posX, dz = toward[1] + 0.5 - p.posZ;
+        double len = Math.sqrt(dx * dx + dz * dz);
+        if (len < 1.0e-3) return false;
+        int x = net.minecraft.util.MathHelper.floor_double(p.posX + dx / len * EDGE_AHEAD);
+        int z = net.minecraft.util.MathHelper.floor_double(p.posZ + dz / len * EDGE_AHEAD);
+        int y = net.minecraft.util.MathHelper.floor_double(p.posY - 0.01);
+        net.minecraft.world.World w = p.worldObj;
+        if (!w.blockExists(x, y, z)) return false;
+        return w.getBlock(x, y, z)
+            .getCollisionBoundingBoxFromPool(w, x, y, z) == null;
     }
 
     private void stop(String why) {

@@ -19,11 +19,14 @@ abstract class MoveTask extends Task {
     protected final boolean climb;
     protected final boolean dig;
     private final int maxDrop;
+    /** False keeps a bot that may fly on foot. */
+    private final boolean fly;
 
     MoveTask(String type, JsonObject params) {
         super(type, params);
         climb = J.bool(params, "climb", true);
         dig = J.bool(params, "dig", true);
+        fly = J.bool(params, "fly", true);
         maxDrop = J.has(params, "maxDrop") ? J.i(params, "maxDrop", 3) : -1;
         if (J.has(params, "maxDrop") && (maxDrop < 0 || maxDrop > 40)) throw new IllegalArgumentException("maxDrop must be 0..40");
     }
@@ -34,6 +37,7 @@ abstract class MoveTask extends Task {
         nav = new Navigator(bot);
         nav.terrain(dig, climb);
         if (maxDrop >= 0) nav.maxDrop(maxDrop);
+        nav.flight(fly);
         // Not allowed to stack blocks, a walk that finds no way finds out whether stacking them would have done.
         nav.explainClimbing(!climb);
     }

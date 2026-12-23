@@ -68,6 +68,11 @@ public final class PathFollower {
     private int flyLooked;
     private boolean flyThrough;
     private double flyFromY, flyFromAcross;
+    /** Where a jump across a gap has got to: lining up, running at the edge, in the air. */
+    private int leapStage;
+    private int leapAirTicks;
+    /** The cell a jump across a gap started from and did not make it, for the navigator to keep off; null when none. */
+    public Long missedLeapFrom;
 
     public String failCode;
     public String failMessage;
@@ -138,6 +143,8 @@ public final class PathFollower {
                 return "swim";
             case PathSearch.FLY:
                 return "fly";
+            case PathSearch.LEAP:
+                return "jump across";
             default:
                 return "move";
         }
@@ -183,6 +190,8 @@ public final class PathFollower {
             pushTicks = 0;
             doorTries = 0;
             rideWait = 0;
+            leapStage = 0;
+            leapAirTicks = 0;
             // Go straight on to the next step. Ending the tick here would leave the bot without input for it:
             // one tick of braking in every block, and a run that breaks off and starts again each time.
             return tick();
@@ -200,6 +209,7 @@ public final class PathFollower {
         if (p.capabilities.isFlying) bot.fly(false);
         NavWorld nav = new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors());
         if (s.move == PathSearch.ELEVATOR) return ride(p, s, px, py, pz);
+        if (s.move == PathSearch.LEAP) return leap(nav, p, s, px, py, pz);
         int[] blocked = firstBlocked(nav, s, px, py, pz);
         if (blocked != null) {
             if (blocked.length == 3 && nav.cls(blocked[0], blocked[1], blocked[2]) == NavWorld.DOOR) {
@@ -286,6 +296,71 @@ public final class PathFollower {
             bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
         }
         if (p.onGround) bot.motion.jump = true;
+        return Status.MOVING;
+    }
+
+    /** How far past the middle of the cell it leaves the feet are when the jump is made: the edge is at 0.5. */
+    private static final double LEAP_TAKE_OFF = 0.4;
+    /** Ticks in the air of a jump that lands at the height it left. */
+    private static final int LEAP_AIR_TICKS = 12;
+
+    /**
+     * Jumps across a gap, as a player does: stands in line with it and still (for the widest, a cell back, so that
+     * there is a run), goes at the edge, running when the gap is two cells or more, jumps just before the edge, and
+     * in the air holds forward only for as long as its speed would not carry it past the middle of the floor it
+     * lands on. A jump that comes down anywhere else is told to the navigator, which keeps off that edge.
+     */
+    private Status leap(NavWorld nav, EntityPlayerMP p, Step s, int px, int py, int pz) {
+        int dx = Integer.signum(s.x - px), dz = Integer.signum(s.z - pz);
+        int gap = Math.abs(s.x - px) + Math.abs(s.z - pz) - 1;
+        boolean run = gap >= 2;
+        double along = (p.posX - (px + 0.5)) * dx + (p.posZ - (pz + 0.5)) * dz;
+        double speed = p.motionX * dx + p.motionZ * dz;
+        if (leapStage == 0) {
+            int bx = px - dx, bz = pz - dz;
+            boolean back = gap >= 3 && nav.cls(bx, py - 1, bz) == NavWorld.SOLID
+                && nav.passable(bx, py, bz)
+                && nav.passable(bx, py + 1, bz);
+            double fx = (back ? bx : px) + 0.5, fz = (back ? bz : pz) + 0.5;
+            double ox = p.posX - fx, oz = p.posZ - fz;
+            if (!p.onGround || ox * ox + oz * oz > 0.12 * 0.12) {
+                bot.motion.moveToward(p, fx, fz);
+                return Status.MOVING;
+            }
+            // Still, and facing the way it goes, before the run starts.
+            bot.motion.lookAt(p, s.x + 0.5, p.posY + p.getEyeHeight(), s.z + 0.5);
+            if (p.motionX * p.motionX + p.motionZ * p.motionZ > 0.03 * 0.03) return Status.MOVING;
+            leapStage = 1;
+            stepTicks = 0;
+        }
+        if (leapStage == 1) {
+            bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+            bot.motion.sprint = run;
+            if (p.onGround && along >= LEAP_TAKE_OFF) {
+                bot.motion.jump = true;
+                leapStage = 2;
+                leapAirTicks = 0;
+            }
+            return Status.MOVING;
+        }
+        if (p.onGround || p.isInWater()) {
+            // Still on the floor it left: the jump has not happened yet (something overhead, a tick late).
+            if (p.onGround && along < 0.8 && MathHelper.floor_double(p.posY + 0.01) == py) {
+                bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+                bot.motion.sprint = run;
+                bot.motion.jump = true;
+                return Status.MOVING;
+            }
+            missedLeapFrom = NavWorld.key(px, py, pz);
+            return blocked("the jump across did not reach the other side", null);
+        }
+        // With the keys let go a body in the air keeps 0.91 of its speed across each tick: how far that still takes
+        // it in the ticks left of the jump.
+        double glide = 0.91 * (1 - Math.pow(0.91, Math.max(0, LEAP_AIR_TICKS - ++leapAirTicks))) / 0.09;
+        if (along + speed * glide < gap + 1) {
+            bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+            bot.motion.sprint = run;
+        }
         return Status.MOVING;
     }
 
@@ -586,6 +661,8 @@ public final class PathFollower {
     private boolean needsCentering() {
         if (index + 1 >= steps.size()) return true;
         Step s = steps.get(index);
+        // Down from a jump across a gap anywhere on the floor is there; the next step lines itself up.
+        if (s.move == PathSearch.LEAP) return false;
         Step next = steps.get(index + 1);
         if (next.move == PathSearch.PILLAR || next.move == PathSearch.DIG_DOWN) return true;
         if (s.move == PathSearch.PILLAR || s.move == PathSearch.DIG_DOWN) return false;
@@ -611,6 +688,8 @@ public final class PathFollower {
                 return 70;
             case PathSearch.FLY:
                 return 240;
+            case PathSearch.LEAP:
+                return 120;
             default:
                 return 50;
         }
