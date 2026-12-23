@@ -322,6 +322,11 @@ export interface LinePeek {
 export interface AgentDeps {
   /** Which line: talk or work. */
   line: LineName
+  /**
+   * What this line still has to be told about the server having loaded another world (agent/lines.ts). Whatever it
+   * returns is shown as background at the start of the turn that asked, and is not returned again.
+   */
+  takeWorldNote?(): string | undefined
   /** State shared by both lines; without it the line gets its own (when testing one line alone). */
   shared?: LineShared
   /** The interface to the other line; without it the tools for handing over jobs and reporting don't work. */
@@ -1498,7 +1503,12 @@ export class Agent {
     const stateText = [snapshot.text, workerLine, helperLines, links?.squad?.stateText(), plansLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
     // Talk line: in the first turn after the upgrade, the background tells it that written text is no longer spoken
     // in the game (only once, see textNotSaidTold)
-    const shownBackground: AgentEvent[] = talk && !this.textNotSaidTold ? [{ type: 'notice', time: startedAt, wake: false, text: t(TEXT_NOT_SAID_NOTE) }, ...background] : background
+    const worldNote = this.deps.takeWorldNote?.()
+    const shownBackground: AgentEvent[] = [
+      ...(worldNote !== undefined ? [{ type: 'notice' as const, time: startedAt, wake: false, text: worldNote }] : []),
+      ...(talk && !this.textNotSaidTold ? [{ type: 'notice' as const, time: startedAt, wake: false, text: t(TEXT_NOT_SAID_NOTE) }] : []),
+      ...background,
+    ]
     // Talk line: the last sentence of the message states who spoke to it in this turn, where, and who can see the
     // text it writes (closest to where it starts writing)
     // Once written, the system prompt stays fixed; what changes later is written at the start of the turn

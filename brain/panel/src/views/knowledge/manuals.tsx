@@ -110,7 +110,7 @@ function ManualForm({ manual, data, draft }: { manual: Manual | null; data: Manu
             maxLength={limits.nameMaxChars}
             required
             disabled={fixedName}
-            placeholder={_('e.g. base layout')}
+            placeholder={_('e.g. ore processing')}
             spellCheck={false}
             onChange={(ev) => edit({ name: ev.target.value })}
           />
@@ -123,7 +123,7 @@ function ManualForm({ manual, data, draft }: { manual: Manual | null; data: Manu
             value={draft.summary}
             maxLength={limits.summaryMaxChars}
             required
-            placeholder={_('e.g. Read when looking for where the storage, machines and crafting tables are in the base.')}
+            placeholder={_('e.g. Read before setting up or running an ore processing line.')}
             onChange={(ev) => edit({ summary: ev.target.value })}
           />
           <p className="hint">{_('This sentence always appears in the manual index it is given, and it decides from it whether to open this manual.')}</p>
@@ -258,13 +258,16 @@ function Manuals({ v, data }: { v: ManualsView; data: ManualsAnswer }) {
       <div className="row">
         <p className="muted fill">
           {_(
-            'Manuals are instructions it opens only when it is about to do a certain kind of work; they are not given to the model every time, and the prompt lists only the name of each manual and its "when to read" sentence. The default manuals ship with the program. You can edit them (yours is used from then on, and you can restore the default at any time) or write new ones, such as "base layout" or "where the materials storage is"; complete methods it learns by itself are written down as manuals too.',
+            'Manuals are instructions it opens only when it is about to do a certain kind of work; they are not given to the model every time, and the prompt lists only the name of each manual and its "when to read" sentence. The default manuals ship with the program. You can edit them (yours is used from then on, and you can restore the default at any time) or write new ones, such as "ore processing" or "how I want farms built"; complete methods it learns by itself are written down as manuals too.',
           )}
         </p>
         <button type="button" className="primary" disabled={editing} onClick={() => update({ editing: '', draft: EMPTY_DRAFT })}>
           {_('Write a new one')}
         </button>
       </div>
+      <p className="hint">
+        {_('Manuals hold in every world the server loads. What belongs to one world (where things are, how its base is arranged) goes into the base methods.')}
+      </p>
       <div className="split">
         <ul className="picks" aria-label={_('Manuals')}>
           {list.map((m) => (

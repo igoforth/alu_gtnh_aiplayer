@@ -41,7 +41,7 @@ function StateChip({ s }: { s: ModelStateView }) {
 
 // ── The player card ──
 
-/** Which server this panel is connected to: the band at the very top, red for production. Unnamed: a quiet pointer to where to name it. */
+/** Which world this panel is connected to: the band at the very top, red for production. Unnamed: a quiet pointer to where to name it. */
 function EnvBand({ s }: { s: PanelState }) {
   const { _ } = useTranslation()
   const env = environmentOf(s.status)
@@ -51,9 +51,9 @@ function EnvBand({ s }: { s: PanelState }) {
       <a
         className="env-band none"
         href="#settings/player"
-        title={_('Name this server under “Settings → Player” (say “Test server” or “Production server”), so two open panels are never mixed up')}
+        title={_('Name this world under “Settings → Player” (say “Test world” or “Production world”), so two open panels are never mixed up')}
       >
-        {_('This server has no name yet')}
+        {_('This world has no name yet')}
       </a>
     )
   }
@@ -63,7 +63,7 @@ function EnvBand({ s }: { s: PanelState }) {
       role="note"
       aria-label={_('This panel is connected to: {{server}}', { server: env.name })}
       title={
-        env.rules ? _('Rules here: {{rules}}', { rules: env.rules }) : _('The server this panel is connected to (change its name under “Settings → Player”)')
+        env.rules ? _('Rules here: {{rules}}', { rules: env.rules }) : _('The world this panel shows (change its name under “Settings → Player”)')
       }
     >
       <span className="env-dot" aria-hidden="true" />

@@ -32,6 +32,10 @@ export const USE_TOOL = 'use_tool'
  *   talk    81% directly (say 26, tell_worker 20, whisper 18, todo 12, …) and 94% with ask, which took over the
  *           programs and lookups the talk line still ran itself when the calls were counted
  *   helper  95% (run_program 55, find_recipes 7, find_item 7, read_guide 6, inspect_block 6, read_manual 5, …)
+ * base_methods is loaded on the work and talk lines though the count came from before it held the base's locations
+ * and setups: "where is X" is asked before most trips and by players in chat (about 1,500 characters a turn on each
+ * line). set_base_method stays deferred: at over 4,000 characters it would add half again to what the talk line is
+ * sent, and recording a place is far rarer than looking one up; remember's description and both prompts name it.
  * A name a line does not have is ignored for it.
  */
 export const LOADED: Record<ToolLine, readonly string[]> = {
@@ -45,6 +49,7 @@ export const LOADED: Record<ToolLine, readonly string[]> = {
     'cancel_task',
     'todo',
     'remember',
+    'base_methods',
     'set_reminder',
     'read_manual',
     'go_to',
@@ -56,7 +61,7 @@ export const LOADED: Record<ToolLine, readonly string[]> = {
     'use_control',
     'close_screen',
   ],
-  talk: ['say', 'whisper', 'tell_worker', 'worker_status', 'stop_work', 'ask', 'todo', 'remember', 'set_reminder', 'find_item', 'read_manual'],
+  talk: ['say', 'whisper', 'tell_worker', 'worker_status', 'stop_work', 'ask', 'todo', 'remember', 'base_methods', 'set_reminder', 'find_item', 'read_manual'],
   helper: ['run_program', 'find_recipes', 'find_item', 'read_guide', 'inspect_block', 'read_manual', 'find_machines', 'list_containers', 'find_in_storage'],
 }
 

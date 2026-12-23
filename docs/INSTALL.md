@@ -209,8 +209,21 @@ AI 玩家的所有东西都在 `<服务器目录>/aiplayer/` 里，不在 `confi
 | `config/aiplayer/aiplayer.json` | mod 的设置 | **要**，升级整合包时记得带过去 |
 | `config/aiplayer/schematics/` | bot 可以照着建的图纸 | 放了东西就要 |
 | `config/aiplayer/bridge-token.txt` | 调试工具连身体用的口令 | 不用：会重新生成。**别给任何人看** |
+| `aiplayer/bots/<id>/worlds/<世界 id>/` | 这个 bot 给一个世界留着的东西：记忆、工作清单、提醒和条件监视器、两条线的对话、子思维 | **要**；它就在 bot 的目录里 |
+| `aiplayer/bots/<id>/world.json` | 这个 bot 到过哪些世界、上一次在哪个 | 跟其余的一起 |
+| `aiplayer/shared/worlds/<世界 id>/` | 小队给一个世界留着的东西：基地的做法连同地点和布局（`methods.json`），以及你给这个世界起的名字和写的规矩（`world-settings.json`） | **要**；它就在 `aiplayer/shared/` 里 |
+| `aiplayer/bots/<id>/worlds/adoption-backup/`、`aiplayer/shared/worlds/adoption-backup/` | 第一次带着世界 id 启动、把文件搬进世界的文件夹之前留的一份副本 | 还可能退回旧版本时留着；之后可以删 |
+| `<世界存档>/aiplayer/world-id` | 世界的 id，存在存档里 | 跟着世界的备份走。让它留在存档里：没有它的存档会得到一个新 id，bot 会把它当成从没来过的世界 |
 
 `aiplayer/bots/` 和 `aiplayer/shared/` 里有 key、ChatGPT 登录和 bot 记住的东西：别提交到 git，也别发给别人。要彻底删掉一个队员，在停服时删掉它的 `aiplayer/bots/<id>/` 目录；程序自己不会删。
+
+**世界**（2026-12-23 加入；还没有进游戏测试过）。bot 对一个世界知道的事跟着那个世界存，认世界靠的是存档里的 id，不是文件夹的名字：存档改名、搬走、从备份恢复，对它们都没有影响。
+
+- **服务器载入了一个新世界**（换了 `level-name`，或是一个新存档）。bot 在那里从空的开始：记忆、工作清单、提醒、对话、基地的做法，还有“设置 → 玩家”里的“这个世界”。它们的设置、key、皮肤、手册、意见簿、产线分析和日志都和原来一样。两条线各被告知一次这是另一个世界，活动日志里也记一条。另一个世界的东西不删也不搬。
+- **服务器换回了以前的世界。** bot 发现那个世界的一切还是离开时的样子，并被告知它们回来了。
+- **更新后的第一次启动。** bot 已有的文件属于那时载入的世界。每个大脑把自己的搬进 `worlds/<世界 id>/`，小队的搬进 `aiplayer/shared/worlds/<世界 id>/`，只搬一次；搬之前每一项先在 `worlds/adoption-backup/` 里留一份副本，一直留着。你原来写的服务器名字和规矩成了这个世界的“这个世界”。这些都不用你动手；大脑的日志（`aiplayer/logs/<id>.log` 里以 `[world]` 开头的行）写着搬了什么。这第一次启动要载入 bot 一直在干活的那个世界：文件会归到那时载入的世界。
+- **退回旧版本。** 旧版本直接在 `aiplayer/bots/<id>/` 和 `aiplayer/shared/` 里找这些文件，看不到搬走的东西。停服后把它们复制回去：要更新那一刻的状态就从 `worlds/adoption-backup/` 取，要某个世界现在的状态就从 `worlds/<世界 id>/` 取。
+- **存档丢了 `aiplayer/world-id`** 时，下次启动会得到一个新 id，bot 从空的开始。它们留着的东西还在以旧 id 命名的文件夹里：停服，把那个 id 写进存档的 `aiplayer/world-id`，再启动。
 
 ## 装好以后要知道的事
 

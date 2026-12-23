@@ -276,6 +276,9 @@ export interface ServerInfo {
   difficulty?: string | number
   players?: PlayerInfo[]
   bots?: string[]
+  /** The loaded world's id and the save's name, as in the hello result. */
+  worldId?: string
+  worldName?: string
 }
 
 export interface BlockInfo {
@@ -1402,6 +1405,13 @@ export interface HelloResult {
   managed?: boolean
   /** Which stored identity the mod started this brain as. */
   identity?: string
+  /**
+   * Which world the server has loaded: an id the body keeps inside the save (it stays the same when the save is
+   * renamed, moved or restored). Bodies from before world ids don't send it.
+   */
+  worldId?: string
+  /** The name of the save, for people to read. Only with worldId. */
+  worldName?: string
 }
 
 export type BridgeRole = 'leader' | 'member' | 'tool'

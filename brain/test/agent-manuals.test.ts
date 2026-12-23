@@ -68,7 +68,9 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // Both: the sentence on the tools that are found with find_tools (about 135 characters each); the tool lists
     // are 14,000 (talk) and 50,000 (work) characters shorter for it. Talk 3,077 → 3,239 (ceiling 3,100 → 3,250), work 2,725 → 2,883
     // (ceiling 2,750 → 2,900)
-    const ceilings = { talk: 3250, work: 2900 } as const
+    // Worlds: what is recorded where (base methods with locations and setups, manuals, memory), and on the talk line
+    // where the owner writes lasting rules. Talk 3,239 → 3,436 (ceiling 3,250 → 3,450), work 2,883 → 2,991 (ceiling 2,900 → 3,000)
+    const ceilings = { talk: 3450, work: 3000 } as const
     for (const line of ['talk', 'work'] as const) assert.ok(corePrompt(line, 'Alu').length <= ceilings[line], `the ${line} core prompt is ${corePrompt(line, 'Alu').length} chars`)
     // Each limit went up by 300: there is the "Base methods" section (three lines when empty, about 130 characters),
     // and the talk line has two more facts (only writing without calling a tool ends the turn; what takes many steps
@@ -84,7 +86,9 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // 4,200 → 4,300: the table of manuals has another line for computers (OpenComputers computers and OpenOS, about
     // 75 characters; the talk line has it too), now 4,253
     // 4,300 → 4,450: the sentence on find_tools (about 160 characters), now 4,422
-    assert.ok(work.length < 4450, `the work system prompt is ${work.length} chars`)
+    // 4,450 → 4,600: worlds. What is recorded where, and the base methods' section says it holds locations and setups
+    // (about 140 characters), now 4,563
+    assert.ok(work.length < 4600, `the work system prompt is ${work.length} chars`)
     // Talk line 3,200 → 3,300: the facts "only the owner sees what you write, on the panel", "speak in the game with
     // say and whisper" and "the work line doesn't see what you write either" were added (about 80 characters), now
     // about 3,210
@@ -99,7 +103,9 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // get_player_position) tells what a player points at, holds and wears (about 90 characters), now 4,496
     // 4,550 → 4,600: the line for the computers manual (about 75 characters), now 4,572
     // 4,600 → 4,750: the sentence on find_tools (about 165 characters), now 4,745
-    assert.ok(talk.length < 4750, `the talk system prompt is ${talk.length} chars`)
+    // 4,750 → 5,000: worlds. The three places to record things with their reach, where the owner writes rules that
+    // last, and the base methods' section (about 230 characters), now 4,975
+    assert.ok(talk.length < 5000, `the talk system prompt is ${talk.length} chars`)
   })
 
   it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async (t) => {
@@ -120,14 +126,14 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     assert.match(corePrompt('talk', 'Alu'), /Your step limit per turn is 20 \(at the limit you get one more step to wrap up, talking only\), and the work line's is 60\./)
   })
 
-  it("The owner wrote in the settings what this server is called and its rules: both lines' system prompts have this section every turn, with the original words and stating that these are this server's settings and not its memory; when the owner changes it, the next turn has the new one; with neither written there is no such section", async (t) => {
+  it("The owner wrote in the settings what this world is called and its rules: both lines' system prompts have this section every turn, with the original words and stating that these are the owner's for this world and not its memory; when the owner changes it, the next turn has the new one; with neither written there is no such section", async (t) => {
     const h = makeAgent({ settings: { environment: { name: 'Test server', rules: 'Use materials freely, no need to ask me about each one.\nLeave the row of chests at (100,64,200) alone.' } } })
     t.onTestFinished(h.cleanup)
     h.memory.set('note', 'Steel ingots are in the main storage')
     h.agent.handleEvent(chat('Steve', 'Alu are you there'))
     h.agent.handleEvent(told('Go to the storage'))
     await h.agent.whenIdle()
-    const section = '# This server\nThe owner calls the server you are on now "Test server". This section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones.\nThe rules the owner wrote for this place, in their own words:\nUse materials freely, no need to ask me about each one.\nLeave the row of chests at (100,64,200) alone.\n\n# Base methods\n'
+    const section = '# This world\nYou are in the world "Test server". What follows was written by the owner for this world on the control panel; it is theirs, not your memory, and other worlds have their own.\nThe owner\'s rules for this world, in their own words:\nUse materials freely, no need to ask me about each one.\nLeave the row of chests at (100,64,200) alone.\n\n# Base methods\n'
     for (const system of [h.llm.requests[0]!.system ?? '', h.talk.requests[0]!.system ?? '']) assert.ok(system.includes(section), system.slice(-600))
 
     // Moved to production: the owner wrote only the name and no rules
@@ -135,18 +141,18 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     h.agent.handleEvent(told('Go once more'))
     await h.agent.whenIdle()
     const moved = h.llm.requests.at(-1)!.system ?? ''
-    assert.ok(moved.includes('# This server\nThe owner calls the server you are on now "Main server". This section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones.\n\n# Base methods\n'), moved.slice(-400))
+    assert.ok(moved.includes('# This world\nYou are in the world "Main server". The owner has written no rules for this world.\n\n# Base methods\n'), moved.slice(-400))
     assert.equal(moved.includes('Use materials freely'), false)
     // Only rules, no name
     h.settings.environment = { name: '', rules: 'Mine in the mining world.' }
     h.agent.handleEvent(told('Go once more'))
     await h.agent.whenIdle()
-    assert.ok((h.llm.requests.at(-1)!.system ?? '').includes('# This server\nThis section holds the settings the owner wrote for this server, not something you remembered: another server would have different ones.\nThe rules the owner wrote for this place, in their own words:\nMine in the mining world.\n\n# Base methods\n'))
+    assert.ok((h.llm.requests.at(-1)!.system ?? '').includes('# This world\nWhat follows was written by the owner for this world on the control panel; it is theirs, not your memory, and other worlds have their own.\nThe owner\'s rules for this world, in their own words:\nMine in the mining world.\n\n# Base methods\n'))
     // Both empty: the section isn't there
     h.settings.environment = { name: ' ', rules: '' }
     h.agent.handleEvent(told('Go once more'))
     await h.agent.whenIdle()
-    assert.equal((h.llm.requests.at(-1)!.system ?? '').includes('# This server'), false)
+    assert.equal((h.llm.requests.at(-1)!.system ?? '').includes('# This world'), false)
   })
 
   it("Both lines' prompts: the common part is the same; the talk line's begins with who sees what it writes and what to use for speaking in the game, the work line's says that it operates the body and how it reports; neither has the other's part", async (t) => {

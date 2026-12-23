@@ -38,6 +38,8 @@ import type { BlockKind, Scene, VoxelGrid } from '../render/index.ts'
 import type { ActivityEntry, ActivityLog } from '../store/activity-log.ts'
 import { JOB_MAX_CHARS, isAccountName, isValidPlayerName, maskSecret, modelDisplayName, resolveModel, sanitizeModel, sanitizeProvider, spawnParams } from '../store/config.ts'
 import type { BotConfig, BotSkin, ConfigStore, ModelConfig, StoredProvider } from '../store/config.ts'
+import type { WorldSettingsStore } from '../store/world-settings.ts'
+import type { World } from '../store/world.ts'
 import { FEEDBACK_CATEGORIES } from '../store/feedback.ts'
 import type { FeedbackCategory, FeedbackReport, FeedbackStatus, FeedbackStore } from '../store/feedback.ts'
 import type { HistoryStore } from '../store/history.ts'
@@ -82,6 +84,13 @@ export interface PanelDeps {
    * needs no session: the mod has checked who the player is. Absent when the mod did not start this brain.
    */
   tunnelKey?: string
+  /**
+   * The owner's name and rules for the loaded world ("This world" on the Player page). When absent (tests, older
+   * assemblies) they are the config's bot.environment.
+   */
+  worldSettings?: WorldSettingsStore
+  /** The world the game server has loaded, as the body reported it; undefined from a body that reports none. */
+  world?(): World | undefined
   memory: MemoryStore
   usage: UsageStore
   log: ActivityLog
@@ -718,7 +727,7 @@ export class PanelServer {
     // The two endpoints that need no session. The server's name is given even without logging in, so the login page
     // already tells which server's panel this is (the rules aren't given)
     if (route === '/session' && method === 'GET') {
-      const server = this.deps.config.get().bot.environment?.name ?? ''
+      const server = this.environment().name
       this.json(res, 200, { authenticated: this.hasSession(req), ...(server ? { server } : {}) })
       return
     }
@@ -896,7 +905,8 @@ export class PanelServer {
             },
             history: (line) => this.historySize(line),
             awayIdle: () => this.deps.config.get().bot.awayIdle,
-            environment: () => this.deps.config.get().bot.environment,
+            environment: () => this.environment(),
+            world: () => this.deps.world?.(),
             ...(this.deps.agent.helperOverview ? { helpers: () => this.helperStatus(8)! } : {}),
           },
           this.now(),
@@ -1503,9 +1513,19 @@ export class PanelServer {
 
   // ── AI player ──
 
-  private botInfo(): unknown {
-    const bot = this.deps.config.get().bot
-    return { bot, defaultPersona: defaultPersona(), squadRole: this.deps.squad?.role ?? null }
+  /** The owner's name and rules for the loaded world, as stored (the name may be empty). */
+  private worldSettings(): { name: string; rules: string } {
+    return this.deps.worldSettings?.get() ?? this.deps.config.get().bot.environment
+  }
+
+  /** What is shown as "this world": the owner's name for it, or the save's name while the owner gave none. */
+  private environment(): { name: string; rules: string } {
+    const set = this.worldSettings()
+    return { name: set.name || (this.deps.world?.()?.name ?? ''), rules: set.rules }
+  }
+
+  private botInfo(bot: BotConfig = this.deps.config.get().bot): { bot: BotConfig; defaultPersona: string; squadRole: string | null; world: World | null } {
+    return { bot: { ...bot, environment: this.worldSettings() }, defaultPersona: defaultPersona(), squadRole: this.deps.squad?.role ?? null, world: this.deps.world?.() ?? null }
   }
 
   private async updateBot(body: Record<string, unknown>): Promise<unknown> {
@@ -1553,11 +1573,13 @@ export class PanelServer {
       if (isRecord(body.wake)) Object.assign(c.bot.wake, body.wake)
       if (isRecord(body.limits)) Object.assign(c.bot.limits, body.limits)
       if (isRecord(body.presence)) Object.assign(c.bot.presence, body.presence)
-      if (isRecord(body.environment)) Object.assign(c.bot.environment, body.environment)
+      if (isRecord(body.environment) && !this.deps.worldSettings) Object.assign(c.bot.environment, body.environment)
       if (isLanguage(body.language)) c.bot.language = body.language
     })
+    // "This world" is saved with the rest of the page, but kept with the world and not in the config
+    if (isRecord(body.environment)) this.deps.worldSettings?.set(body.environment)
     if (game) this.overviewCache = undefined
-    return { bot: next.bot, defaultPersona: defaultPersona(), squadRole: this.deps.squad?.role ?? null, ...(game ? { game } : {}) }
+    return { ...this.botInfo(next.bot), ...(game ? { game } : {}) }
   }
 
   /**

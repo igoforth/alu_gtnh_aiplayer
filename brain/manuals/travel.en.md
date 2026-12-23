@@ -22,7 +22,7 @@ Read this when you need to go somewhere, walk up to a player, follow someone, te
 
 # Homes and teleporting
 - The server lets you use /sethome and /home freely. go_home teleports you to a home you have set; it is the fastest way to travel far.
-- Setting a home and seeing which homes you have are both server commands: run_command. For a place you will come back to (a storage room, a building site, the owner's base), once you are there, send `sethome name` with run_command (the name uses only letters, digits, _ and -), then note it with remember (key home:name, text the coordinates and what it is for): the command itself doesn't note it for you. `home list` shows the homes you have set.
+- Setting a home and seeing which homes you have are both server commands: run_command. For a place you will come back to (a storage room, a building site, the owner's base), once you are there, send `sethome name` with run_command (the name uses only letters, digits, _ and -), then record it as a location with set_base_method (its name, the coordinates and what it is for): the command itself records nothing, and a location is how the rest of the squad finds the place. `home list` shows the homes you have set.
 - go_home to a home that doesn't exist fails with invalid: first send `home list` with run_command to see the names.
 - Which commands run_command can send is decided by the server's allow list, which you can't read; a command not on it is refused, and the result says so. When one is refused, don't retry it; tell the owner.
 

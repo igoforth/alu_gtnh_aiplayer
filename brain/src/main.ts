@@ -4,6 +4,7 @@
 // Environment variables: AIPLAYER_DATA_DIR, AIPLAYER_PANEL_HOST, AIPLAYER_PANEL_PORT,
 //          AIPLAYER_BRIDGE_HOST, AIPLAYER_BRIDGE_PORT, AIPLAYER_BRIDGE_TOKEN, AIPLAYER_BRIDGE_TOKEN_FILE,
 //          AIPLAYER_PACKDATA, AIPLAYER_PACK_VERSION, AIPLAYER_SQUAD_DIR, AIPLAYER_SQUAD_ROLE,
+//          AIPLAYER_WORLD_ID, AIPLAYER_WORLD_NAME (the world the server has loaded: store/world.ts),
 //          AIPLAYER_MANAGED (started by the game server's mod: managed.ts), with AIPLAYER_IDENTITY and AIPLAYER_SEED_FROM
 
 import { useBotLanguage } from './i18n/index.ts'
@@ -19,6 +20,7 @@ import type { LinkState } from './agent/lines.ts'
 import { WatcherScheduler, watcherEvent } from './agent/watchers.ts'
 import { BridgeApi } from './bridge/api.ts'
 import { BridgeClient } from './bridge/client.ts'
+import { probeWorld } from './bridge/probe.ts'
 import { readBridgeToken } from './bridge/token.ts'
 import type { ResumeState } from './bridge/client.ts'
 import { DesignWorkspace } from './design/index.ts'
@@ -29,6 +31,8 @@ import { preparePackData } from './packdata/fetch.ts'
 import { loadPackData } from './packdata/index.ts'
 import { useLocalNames } from './tools/format.ts'
 import { tunnelKey } from './panel/auth.ts'
+import { WorldSettingsStore } from './store/world-settings.ts'
+import { openWorld, worldFromEnv, worldLabel, worldOf } from './store/world.ts'
 import { PanelServer } from './panel/server.ts'
 import { SkinPictures, lookUpSkin } from './panel/skin.ts'
 import { PanelFiles } from './panel/static.ts'
@@ -71,7 +75,7 @@ function info(message: string): void {
  * One line's settings: things like the name and owners are the same for both lines, while the step limit per turn and
  * the compaction threshold are separate.
  */
-function toAgentSettings(c: BrainConfig, line: LineName, model?: ModelConfig): AgentSettings {
+function toAgentSettings(c: BrainConfig, line: LineName, environment: { name: string; rules: string }, model?: ModelConfig): AgentSettings {
   return {
     ...(model?.contextWindow !== undefined ? { contextWindow: model.contextWindow } : {}),
     ...(model?.maxOutputTokens !== undefined ? { maxOutputTokens: model.maxOutputTokens } : {}),
@@ -80,7 +84,7 @@ function toAgentSettings(c: BrainConfig, line: LineName, model?: ModelConfig): A
     owners: c.bot.owners,
     persona: c.bot.systemPrompt,
     job: c.bot.job,
-    environment: c.bot.environment,
+    environment,
     lineSteps: { talk: c.bot.limits.talkMaxSteps, work: c.bot.limits.maxSteps },
     wakeMode: c.bot.wake.mode,
     conversationWindowSec: c.bot.wake.conversationWindowSec,
@@ -143,14 +147,23 @@ function squadId(dataDir: string): string {
   return fs.readFileSync(file, 'utf8').trim()
 }
 
-/** Copies the base's methods and the owner's manuals into the squad's folder, each only where the folder has none. */
-function shareKnowledge(from: string, to: string): void {
-  for (const name of ['methods.json', 'manuals']) {
-    const source = path.join(from, name)
-    const target = path.join(to, name)
+/**
+ * Copies what the leader knows into the squad's folder, each only where the folder has none: the owner's manuals, and
+ * the base's methods of the loaded world.
+ */
+function shareKnowledge(own: { dir: string; worldDir: string }, squad: { dir: string; worldDir: string }): void {
+  for (const [source, target] of [
+    [path.join(own.dir, 'manuals'), path.join(squad.dir, 'manuals')],
+    [path.join(own.worldDir, 'methods.json'), path.join(squad.worldDir, 'methods.json')],
+  ] as const) {
     if (fs.existsSync(source) && !fs.existsSync(target)) fs.cpSync(source, target, { recursive: true })
   }
 }
+
+/** How long a brain started by hand waits for the body to say which world is loaded before it opens its stores. */
+const WORLD_PROBE_MS = 3000
+/** The exit code for "start me again": the server has loaded another world than the one this brain opened. */
+const EXIT_OTHER_WORLD = 75
 
 async function main(): Promise<void> {
   // Started by the game server's mod: the bridge token comes on standard input, which then stays open for as long as
@@ -180,10 +193,30 @@ async function main(): Promise<void> {
   const squad = squadSettings ? new SquadStore(sharedDir, { id: squadId(dataDir), name: config.get().bot.name, role: squadSettings.role, ...(identity ? { identity } : {}) }) : undefined
   // A member the mod started is in the game for as long as its brain runs: being started is being summoned
   const summoned = managed !== undefined && squad?.role === 'member'
+  // Which world the server has loaded decides which folder the stores of one world open (store/world.ts). The mod
+  // tells the brains it starts; one started by hand asks the body, and when the body cannot be reached yet it opens
+  // the world of its last session
+  let reportedWorld = managed ? worldFromEnv(process.env) : undefined
+  if (!managed) {
+    try {
+      const b = config.bridgeSettings()
+      const token = readBridgeToken(b, BRAIN_ROOT)
+      const probed = token !== undefined ? await probeWorld({ host: b.host, port: b.port, token, clientName: `brain/${VERSION} world-probe`, timeoutMs: WORLD_PROBE_MS }) : undefined
+      reportedWorld = worldOf(probed?.worldId, probed?.worldName)
+    } catch {
+      /* No token yet: the connection made below says so */
+    }
+  }
+  const opened = openWorld({ dataDir, sharedDir, world: reportedWorld, log: (message) => info(`[world] ${message}`) })
+  const world = opened.world
+  /** This bot's files of the loaded world, and the squad's. */
+  const worldData = opened.botDir
+  const worldShared = opened.sharedDir
+  if (world) info(`[world] ${reportedWorld ? '' : 'the game server could not be asked, so this is the world of the last session: '}${worldLabel(world)} (${world.id}); its files are in ${worldData}`)
   if (squad) {
     squad.join(Date.now())
     // The leader brings what it knows about the base when the shared folder has nothing yet
-    if (squad.role === 'leader') shareKnowledge(dataDir, sharedDir)
+    if (squad.role === 'leader') shareKnowledge({ dir: dataDir, worldDir: worldData }, { dir: sharedDir, worldDir: worldShared })
     info(`[squad] ${squad.self()} is a ${squad.role} of the squad in ${sharedDir}`)
   }
   // The ChatGPT sign-in is one for the whole squad (llm/chatgpt-account.ts): every bot's models use the tokens in the
@@ -192,7 +225,9 @@ async function main(): Promise<void> {
   useChatGptAccount(chatgpt)
   // The full record of every run of the programs it writes (routines, run_program): logs/runs/
   const runLogs = new RunLogStore(dataDir)
-  const memory = new MemoryStore(dataDir, () => config.get().bot.limits.memoryMaxChars)
+  // The owner's name and rules for this world, shared by the squad
+  const worldSettings = new WorldSettingsStore({ worldDir: world ? worldShared : undefined, config, adopt: opened.adoptedHere && squad?.role !== 'member' })
+  const memory = new MemoryStore(worldData, () => config.get().bot.limits.memoryMaxChars)
   // Manuals: the defaults ship with the code (brain/manuals), those the owner wrote or changed are in the data
   // directory; with the same name, the owner's overrides the default
   const manuals = new ManualStore(path.join(BRAIN_ROOT, 'manuals'), path.join(sharedDir, 'manuals'))
@@ -200,23 +235,23 @@ async function main(): Promise<void> {
   // (history.json, agent-state.json): the history from when there was a single line is mostly records of work, so it
   // stays with it and needn't be moved; the talk line starts empty (talk-history.json, talk-state.json).
   // Both lines share one counter for turn numbers, so none repeats in the log.
-  const talkStateFile = path.join(dataDir, 'talk-state.json')
+  const talkStateFile = path.join(worldData, 'talk-state.json')
   // The first start with old data: there is a work history but no file of the talk line yet
-  const migrated = fs.existsSync(path.join(dataDir, 'history.json')) && !fs.existsSync(talkStateFile) && !fs.existsSync(path.join(dataDir, 'talk-history.json'))
+  const migrated = fs.existsSync(path.join(worldData, 'history.json')) && !fs.existsSync(talkStateFile) && !fs.existsSync(path.join(worldData, 'talk-history.json'))
   const turnIds = new TurnIds()
-  const history = new HistoryStore(dataDir, { ids: turnIds })
-  const talkHistory = new HistoryStore(dataDir, { file: 'talk-history.json', ids: turnIds })
-  const chatLog = new ChatLog(dataDir)
+  const history = new HistoryStore(worldData, { ids: turnIds })
+  const talkHistory = new HistoryStore(worldData, { file: 'talk-history.json', ids: turnIds })
+  const chatLog = new ChatLog(worldData)
   const usage = new UsageStore(dataDir)
-  const watcherStore = new WatcherStore(dataDir)
+  const watcherStore = new WatcherStore(worldData)
   // Base methods: records of how things are made, taught by the owner or decided by the bot itself
-  const methods = new MethodStore(sharedDir)
+  const methods = new MethodStore(worldShared)
   // The to-do list: what is still open of a series of things it was told to do (one list shared by both lines and the
   // owner)
-  const todo = new TodoStore(dataDir)
+  const todo = new TodoStore(worldData)
   // Helpers the talk line sent off: those still thinking (helpers-state.json) and the whole course of the finished
   // ones (helpers/)
-  const helperStore = new HelperStore(dataDir)
+  const helperStore = new HelperStore(worldData)
   // Feedback book, one for the whole squad: before saving, removes this brain's real secrets from the attached context
   // (they normally don't appear in it; this is a safety net)
   const feedback = new FeedbackStore(sharedDir, {
@@ -236,9 +271,9 @@ async function main(): Promise<void> {
   const adopted = feedback.adopt(dataDir)
   if (adopted > 0) info(`[feedback] moved ${adopted} entries of this bot's own feedback book into the squad's`)
   const resumeFile = new JsonFile<ResumeState | undefined>(path.join(dataDir, 'bridge-state.json'), parseResume, { throttleMs: 250 })
-  const agentStateFile = new JsonFile<PersistedAgentState>(path.join(dataDir, 'agent-state.json'), parseAgentState)
+  const agentStateFile = new JsonFile<PersistedAgentState>(path.join(worldData, 'agent-state.json'), parseAgentState)
   const talkState = new JsonFile<PersistedAgentState>(talkStateFile, parseAgentState)
-  const linkStateFile = new JsonFile<LinkState>(path.join(dataDir, 'lines-state.json'), parseLinkState)
+  const linkStateFile = new JsonFile<LinkState>(path.join(worldData, 'lines-state.json'), parseLinkState)
   // Write the talk line's state file at the very first start: from then on it shows that there are already two lines,
   // so a history.json that appears later isn't taken for old data
   if (!fs.existsSync(talkStateFile)) talkState.set(talkState.get())
@@ -340,6 +375,14 @@ async function main(): Promise<void> {
     window: () => windowOf(config.lineSelection(line)?.model),
   })
 
+  // What the lines read as "this world": the owner's name for it, or the save's name while the owner gave none
+  const shownWorldSettings = (): { name: string; rules: string } => {
+    const set = worldSettings.get()
+    return { name: set.name || (world?.name ?? ''), rules: set.rules }
+  }
+  // The last session was in another world: each line is told once, at its next turn
+  const worldChange = opened.record.untold()
+
   // ── agent: talk line and work line ──
   let agent: Lines
   let presence: Presence | undefined
@@ -379,7 +422,7 @@ async function main(): Promise<void> {
     removeByLabel: (label: string) => watchers.removeByLabel(label),
   }
   agent = new Lines({
-    settings: (line) => toAgentSettings(config.get(), line, config.lineSelection(line)?.model),
+    settings: (line) => toAgentSettings(config.get(), line, shownWorldSettings(), config.lineSelection(line)?.model),
     models: {
       talk: lineModel('talk'),
       work: lineModel('work'),
@@ -427,7 +470,12 @@ async function main(): Promise<void> {
     },
     runLogs,
     migrated,
+    ...(worldChange ? { worldChange, worldChangeTold: (line: LineName) => opened.record.told(line) } : {}),
   })
+  // The log is told at the first start in the world; a line that has not had a turn since is told after a restart too
+  if (worldChange && worldChange.lines.length === 2) {
+    log.add({ kind: 'info', text: _('The game server has loaded a different world: "{{world}}" (the last session was in "{{from}}"). What belongs to one world (memory, to-do list, reminders, conversations, base methods, the world\'s name and rules) is this world\'s now; the other world\'s is kept for when it is loaded again.', { world: worldLabel(worldChange.world), from: worldLabel(worldChange.from) }) })
+  }
 
   // Automatic login and logout (off by default): with no real person and nothing to do it goes offline by itself
   // after a while; it comes back when a real person joins, a command is sent from the panel, or a reminder comes due
@@ -477,7 +525,11 @@ async function main(): Promise<void> {
   let serverStopping = false
   // The last event the body had sent when this brain connected: what comes with a seq up to it is replayed
   let connectedAtSeq = 0
+  // The server turned out to have another world loaded than the one this brain opened: nothing it sends is taken
+  let otherWorld = false
+  let leave: ((signal: string, code: number) => void) | undefined
   bridgeClient.onEvent((event) => {
+    if (otherWorld) return
     if (event.event === 'server.stopping') serverStopping = true
     if (event.event === 'bot.despawned') {
       const { name, wantOnline, awayIdle } = config.get().bot
@@ -506,6 +558,18 @@ async function main(): Promise<void> {
     if (event.event === 'bot.spawned') watchers.notifyOnline()
   })
   bridgeClient.onReady((ready) => {
+    // A brain started by hand outlives the game server, which may come back with another world; and one that could
+    // not ask at startup learns the world only now. Its stores are open for one world, so it ends and is started
+    // again (the mod's own brains never get here: they end with the server)
+    const here = worldOf(ready.hello.worldId, ready.hello.worldName)
+    if (here && here.id !== world?.id) {
+      otherWorld = true
+      info(`[world] the game server has loaded ${worldLabel(here)} (${here.id}), not ${world ? `${worldLabel(world)} (${world.id})` : 'a server without world ids'}, which this brain opened: ending so that the next start opens that world's files`)
+      // Noted now, so that the next start opens it even if the server cannot be asked then
+      opened.record.enter(here, Date.now())
+      leave?.('the game server loading another world', EXIT_OTHER_WORLD)
+      return
+    }
     serverStopping = false
     connectedAtSeq = ready.hello.seq
     log.add({ kind: 'info', text: _('Connected to the game server (mod {{version}}).', { version: ready.hello.modVersion ?? '?' }) })
@@ -552,6 +616,8 @@ async function main(): Promise<void> {
   const panel = new PanelServer({
     comeBack: (reason) => presence?.comeBack(reason) ?? Promise.resolve(),
     config,
+    worldSettings,
+    world: () => world,
     memory,
     usage,
     log,
@@ -618,7 +684,7 @@ async function main(): Promise<void> {
 
   // ── Shutdown ──
   let stopping = false
-  const shutdown = (signal: string): void => {
+  const shutdown = (signal: string, code = 0): void => {
     if (stopping) return
     stopping = true
     info(`received ${signal}, shutting down`)
@@ -635,9 +701,10 @@ async function main(): Promise<void> {
       squad?.close()
       resumeFile.flush()
       chatLog.flush()
-      process.exit(0)
+      process.exit(code)
     })()
   }
+  leave = shutdown
   process.on('SIGINT', () => shutdown('SIGINT'))
   process.on('SIGTERM', () => shutdown('SIGTERM'))
   managed?.onParentGone(() => shutdown('the end of standard input'))

@@ -757,7 +757,9 @@ describe('the history after the agent has run for a long time', () => {
     // → 20,000: the tool search. The list holds the 19 loaded tools, find_tools and use_tool (19,300 characters; 69,200
     // with all 67 in it), and the prompt has one sentence on finding the rest; now 19,940. The lower bound goes from
     // 25,000 to 15,000 with it: the prompt and the tool list are still what the number is made of
-    assert.ok(h.agent.contextTokens('work') > 15_000 && h.agent.contextTokens('work') < 20_000, `context ${h.agent.contextTokens('work')}`)
+    // → 20,950: worlds. base_methods joins the loaded tools (it finds the base's locations and setups), remember and
+    // the prompt say what goes where; now 20,878
+    assert.ok(h.agent.contextTokens('work') > 15_000 && h.agent.contextTokens('work') < 20_950, `context ${h.agent.contextTokens('work')}`)
     for (let i = 2; i <= 12; i++) {
       h.llm.enqueue(respond(i), respond(i))
       h.agent.handleEvent(taskEnded(`t${i}`, 'done'))

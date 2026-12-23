@@ -435,7 +435,11 @@ describe('the list of tools the model gets', () => {
   // (work 69,196 → 19,302 characters, talk 22,653 → 8,580). The two ceilings here stay on the whole of a line's tools:
   // a model API that loads definitions on demand is still sent every one, a found tool's definition enters the
   // conversation at this size, and the advice in the message below holds for a deferred tool as it did before.
-  for (const [line, ceiling] of [['work', 69_200], ['talk', 22_750]] as const) {
+  // Worlds: the base methods gain locations and setups, and each of the three stores says its scope. base_methods
+  // (query by name, text or near a position), set_base_method (seven more parameters), write_manual and remember grew
+  // by 2,366 characters together, the same on both lines. work 71,562 (ceiling 69,200 → 71,600), talk 25,019 (ceiling
+  // 22,750 → 25,050).
+  for (const [line, ceiling] of [['work', 71_600], ['talk', 25_050]] as const) {
     it(`Against growing back: all the tools ${line === 'work' ? 'the work line' : 'the talk line'} has, those in its list and those it finds (for a model that cannot see pictures), are at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))
@@ -558,7 +562,7 @@ describe('library functions: not in the list, called in programs', () => {
 
     // Talk line: what is listed are its own tools; it runs no programs, so no library functions follow
     const talk = (await lineCalls(setup(t, { vision: false }), 'talk', 'fly_to_the_moon')).content
-    const inList = ['say', 'whisper', 'tell_worker', 'worker_status', 'stop_work', 'ask', 'find_item', 'remember', 'set_reminder', 'todo', 'read_manual', 'find_tools', 'use_tool']
+    const inList = ['say', 'whisper', 'tell_worker', 'worker_status', 'stop_work', 'ask', 'find_item', 'remember', 'set_reminder', 'base_methods', 'todo', 'read_manual', 'find_tools', 'use_tool']
     assert.equal(talk, `There is no tool named "fly_to_the_moon". Your tools: ${inList.join(', ')}. By find_tools and use_tool: ${TALK_TOOLS_LISTED.filter((name) => !inList.includes(name)).join(', ')}.`)
   })
 
