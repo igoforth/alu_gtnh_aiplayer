@@ -48,6 +48,7 @@
   - 没带（全新客户端）：不补发。
 - `protocol` 现在是 2。从 2 起，ME 网络的个数只算网络自己的存储：存储总线对着的箱子、抽屉、桶和经接口读到的别的网络各算各的存放点（见 `world.stock`、`world.containers` 的 `own`、`readBy`）。新大脑连旧身体：没有 `own`，终端列的全算网络的，和以前一样可能重复算。旧大脑连新身体：终端的个数变小，存储总线对着的东西单独报出来，加起来就是真实总数。版本不一致时大脑只在日志里警告，照常连接。
 - `packVersion`，可以没有：服务器跑的 GTNH 整合包版本（`"2.9.3"`），取自整合包核心 mod（NewHorizonsCoreMod）的配置；没有这个 mod 或者它没写版本时不带（它的占位值 `2.9.x` 算没有）。新增字段，没有升版本号：旧身体不发，旧客户端忽略。托管的大脑同时从 `AIPLAYER_PACK_VERSION` 得到同一个值。字段名对照核心 mod 2.9.108 的类核对过；尚未进游戏测试。
+- `worldId` 和 `worldName`，可以没有：服务器载入的是哪个世界（存档）。`worldId` 是 mod 存在存档里的一个 UUID，在 `<世界存档>/aiplayer/world-id`：服务器第一次带着这个存档启动时生成，存档的文件夹改名、搬走或从备份恢复时它都跟着存档，另一个存档是另一个 id（文件里不是 UUID 时会重新写一个新的）。`worldName` 是存档文件夹的名字（`level-name`），只和 `worldId` 一起发。id 读不出也写不进时两项都不带。`server.info` 带同样的两项。新增字段，没有升版本号：旧身体都不发，旧客户端忽略。托管的大脑同时从 `AIPLAYER_WORLD_ID` 和 `AIPLAYER_WORLD_NAME` 得到同样的值。大脑把属于一个世界的东西放在以这个 id 命名的文件夹里（`docs/BRAIN_SPEC.md` 的“世界”一节）；没拿到 id 的大脑和以前一样，把所有文件直接放在数据目录里。2026-12-23 加入；尚未进游戏测试。
 - 托管模式（mod 自己启动大脑）用的，都可以没有：`role` 是 mod 按连接带来的口令认定的身份：mod 启动的大脑是 `"leader"` 或 `"member"`，用口令文件连上的（调试脚本、单独运行的大脑）是 `"tool"`；`managed:true` 表示这个客户端是 mod 启动的；`identity` 是它启动时用的那个已存身份。托管模式之前的身体这几项都不发，不认识它们的客户端直接忽略。
 
 ### 角色
@@ -78,7 +79,7 @@
 
 | 方法 | 参数 | 结果 |
 |---|---|---|
-| `server.info` | – | `{tick, tps, tickMs, worldTime, dayTime, isDay, raining, difficulty, players:[{name,uuid,dim,pos,isBot}], bots:[name]}` |
+| `server.info` | – | `{tick, tps, tickMs, worldTime, dayTime, isDay, raining, difficulty, players:[{name,uuid,dim,pos,isBot}], bots:[name], worldId?, worldName?}`（后两项同 `hello`） |
 | `world.player` | `{name}` | 一个在线玩家（真人或 bot）站在哪、朝哪看、指着什么：`{name, isBot}` 加上下面的 PlayerView。不在线返回 `not_found` |
 | `world.block` | `{dim?,x,y,z, detail?=false, path?}` | `{id,meta,name,air,solid,liquid,replaceable,hardness,tileEntity,inventory,covers?,tanks?,orientation?}`；区块没加载时只有 `{loaded:false}`。`covers`、`tanks` 见下面“覆盖板和流体罐”。**`detail:true` 把这个方块自己知道的全部给出来**，见下面“一个方块的全部数据” |
 | `world.blocks` | `{dim?,x1,y1,z1,x2,y2,z2}`，每边最多 64 格 | 一个范围里的全部方块，画图用，见下 |

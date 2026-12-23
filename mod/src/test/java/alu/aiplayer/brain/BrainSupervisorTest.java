@@ -89,6 +89,8 @@ class BrainSupervisorTest {
         assertEquals(new File(home, "runtime/addons").getAbsolutePath(), env.get("AIPLAYER_ADDONS_DIR"));
         assertTrue(new File(home, "runtime/addons").isDirectory());
         assertFalse(env.containsKey("AIPLAYER_PACK_VERSION"), "left out when the pack is not known");
+        assertFalse(env.containsKey("AIPLAYER_WORLD_ID"), "left out when the world is not known");
+        assertFalse(env.containsKey("AIPLAYER_WORLD_NAME"));
         assertEquals("127.0.0.1", env.get("AIPLAYER_BRIDGE_HOST"));
         assertEquals("25777", env.get("AIPLAYER_BRIDGE_PORT"));
         assertEquals("0.0.0.0", env.get("AIPLAYER_PANEL_HOST"));
@@ -324,6 +326,15 @@ class BrainSupervisorTest {
         settings.packVersion = "2.9.3";
         startLeader();
         assertEquals("2.9.3", launcher.last().spec.environment.get("AIPLAYER_PACK_VERSION"));
+    }
+
+    @Test
+    void theWorldIsHandedOnWhenKnown() {
+        settings.worldId = "0b0e6c8e-6a2b-4b53-9d5c-3f2a8b1c7d10";
+        settings.worldName = "World";
+        startLeader();
+        assertEquals("0b0e6c8e-6a2b-4b53-9d5c-3f2a8b1c7d10", launcher.last().spec.environment.get("AIPLAYER_WORLD_ID"));
+        assertEquals("World", launcher.last().spec.environment.get("AIPLAYER_WORLD_NAME"));
     }
 
     @Test

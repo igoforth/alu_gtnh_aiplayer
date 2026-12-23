@@ -672,6 +672,10 @@ public final class BridgeApi {
         o.addProperty("isDay", worldTime % 24000L < 12500L);
         o.addProperty("raining", overworld.isRaining());
         o.addProperty("difficulty", overworld.difficultySetting.getDifficultyId());
+        if (bridge.worldId() != null) {
+            o.addProperty("worldId", bridge.worldId());
+            if (bridge.worldName() != null) o.addProperty("worldName", bridge.worldName());
+        }
         JsonArray players = new JsonArray();
         for (Object e : server.getConfigurationManager().playerEntityList) {
             EntityPlayerMP pl = (EntityPlayerMP) e;
