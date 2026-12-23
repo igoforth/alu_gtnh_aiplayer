@@ -55,16 +55,6 @@ public final class Navigator {
     private boolean explainClimbing;
     /** A last search, with climbing blocks allowed, run only to say whether they would have helped. */
     private boolean probing;
-    /** A search is finding out whether a jump across a gap with a deeper fall under it would get there. */
-    private boolean leapProbing;
-    private boolean leapProbed;
-    /** Some search of this walk left out a jump across a gap because missing it would fall too far. */
-    private boolean sawRefusedLeaps;
-    /**
-     * After a failure: the jump across a gap that would have got there, as {x, y, z of the cell it starts from, cells
-     * of gap, blocks a miss would fall}; null when there is none.
-     */
-    public int[] jumpWouldRisk;
     /** What this walk knows about its own trouble; said when it ends stuck. */
     private WalkReport report = new WalkReport();
     private int teleportsSeen;
@@ -115,10 +105,6 @@ public final class Navigator {
         plans = 0;
         airTicks = 0;
         noLeapFrom.clear();
-        leapProbing = false;
-        leapProbed = false;
-        sawRefusedLeaps = false;
-        jumpWouldRisk = null;
         ticks = 0;
         failCode = null;
         failMessage = null;
@@ -251,39 +237,13 @@ public final class Navigator {
                 maxDrop(),
                 swim,
                 mayFly,
-                noLeapFrom,
-                leapProbing ? PathSearch.FEARLESS_DROP : maxDrop());
+                noLeapFrom);
         }
 
         PathSearch.Status st = search.step(budget());
         if (st == PathSearch.Status.RUNNING) return Status.WORKING;
         PathSearch finished = search;
         search = null;
-        if (finished.refusedLeaps() > 0) sawRefusedLeaps = true;
-        if (leapProbing) {
-            leapProbing = false;
-            int[] risky = st == PathSearch.Status.FOUND ? finished.riskyLeap() : null;
-            if (risky != null) {
-                jumpWouldRisk = risky;
-                return fail(
-                    "unreachable",
-                    "no way to get there without jumping a gap of " + risky[3]
-                        + " from ("
-                        + risky[0]
-                        + ","
-                        + risky[1]
-                        + ","
-                        + risky[2]
-                        + "), where missing it is a fall of "
-                        + risky[4]
-                        + "; a way that jumps it exists (maxDrop "
-                        + risky[4]
-                        + " allows it)",
-                    null);
-            }
-            // No such jump helps: go on to what is said of a way that has none.
-            st = PathSearch.Status.NONE;
-        }
         if (probing) {
             probing = false;
             int pillars = 0;
@@ -308,11 +268,6 @@ public final class Navigator {
         if (st == PathSearch.Status.NONE) {
             if (gentle) {
                 gentle = false;
-                return Status.WORKING;
-            }
-            if (sawRefusedLeaps && !leapProbed) {
-                leapProbed = true;
-                leapProbing = true;
                 return Status.WORKING;
             }
             if (explainClimbing && (!mayPillar || Rules.scaffold(p) == null)) {

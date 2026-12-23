@@ -388,8 +388,8 @@ public final class PathFollower {
     /** How many steps of the path past the one in hand are looked at for a straight way on foot, and how often. */
     private static final int WALK_LOOK_AHEAD = 12;
     private static final int WALK_LOOK_EVERY = 4;
-    /** Half the body's width with a margin: floor is wanted under all of it, all the way. */
-    private static final double WALK_ROOM_BESIDE = 0.4;
+    /** Half the body's width, and a little: what has to be open beside the line walked. */
+    private static final double WALK_ROOM_BESIDE = 0.35;
     /** A straight way is run along until this close to its end, and walked from there. */
     private static final double WALK_RUN_UNTIL = 2.0;
     /** Ticks a block of a straight way is given at a walk, with some to spare. */
@@ -397,9 +397,9 @@ public final class PathFollower {
 
     /**
      * On level ground, makes the furthest step of the path that can be walked to in a straight line the step in
-     * hand, passing over the ones between. Only along a stretch of plain walking at one height, and only where every
-     * cell the body would touch on the way is open, with floor under it and no lava or fire by it: so it never cuts
-     * across a drop, water, a door or a corner of a wall. Returns whether the step in hand changed.
+     * hand, passing over the ones between. Only along a stretch of plain walking at one height, and only where there is
+     * floor under the line, with no lava or fire by it, and every cell the body's width touches is open: so it
+     * never cuts across a drop, water, a door or a corner of a wall, and may run along the edge of one. Returns whether the step in hand changed.
      */
     private boolean straighten(EntityPlayerMP p, Step s) {
         if (s.move != PathSearch.TRAVERSE || !p.onGround || p.isInWater() || Math.abs(p.posY - s.y) > 0.1) return false;
@@ -430,23 +430,23 @@ public final class PathFollower {
         return false;
     }
 
-    /** Whether the body can walk in a straight line from where it stands to the middle of the step's cell. */
+    /**
+     * Whether the body can walk in a straight line from where it stands to the middle of the step's cell: floor
+     * under the line it walks, with no lava or fire by it, and every cell its width touches on the way open. Floor
+     * under its middle is enough, as it is for a player: how near an edge the line runs does not count.
+     */
     private static boolean floorAllTheWay(NavWorld nav, EntityPlayerMP p, Step s) {
         double dx = s.x + 0.5 - p.posX, dz = s.z + 0.5 - p.posZ;
         int n = Math.max(1, (int) Math.ceil(Math.sqrt(dx * dx + dz * dz) * 4));
-        long seen = Long.MIN_VALUE;
         for (int i = 0; i <= n; i++) {
             double x = p.posX + dx * i / n, z = p.posZ + dz * i / n;
+            int mx = MathHelper.floor_double(x), mz = MathHelper.floor_double(z);
+            if (nav.cls(mx, s.y - 1, mz) != NavWorld.SOLID || nav.nearHazard(mx, s.y, mz)) return false;
             int x0 = MathHelper.floor_double(x - WALK_ROOM_BESIDE), x1 = MathHelper.floor_double(x + WALK_ROOM_BESIDE);
             int z0 = MathHelper.floor_double(z - WALK_ROOM_BESIDE), z1 = MathHelper.floor_double(z + WALK_ROOM_BESIDE);
-            long here = NavWorld.key(x0, 0, z0) ^ (NavWorld.key(x1, 0, z1) * 31);
-            if (here == seen) continue;
-            seen = here;
             for (int cx = x0; cx <= x1; cx++) {
                 for (int cz = z0; cz <= z1; cz++) {
-                    if (nav.cls(cx, s.y - 1, cz) != NavWorld.SOLID || nav.cls(cx, s.y, cz) != NavWorld.OPEN
-                        || nav.cls(cx, s.y + 1, cz) != NavWorld.OPEN
-                        || nav.nearHazard(cx, s.y, cz)) return false;
+                    if (nav.cls(cx, s.y, cz) != NavWorld.OPEN || nav.cls(cx, s.y + 1, cz) != NavWorld.OPEN) return false;
                 }
             }
         }
