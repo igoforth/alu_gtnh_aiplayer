@@ -1,0 +1,155 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Before you use your ChatGPT plan here"
+msgstr "在这里用你的 ChatGPT 套餐之前"
+
+msgid "Billing"
+msgstr "计费"
+
+msgid "ChatGPT refused a request because a usage limit was reached: your plan’s, or the limit set for this app. Asking again does not help; ChatGPT’s usage settings show which limit it is and when it resets."
+msgstr "ChatGPT 拒绝了一次请求，因为到了用量上限：可能是你套餐的，也可能是给这个应用设的。再问一次没有用；ChatGPT 的用量设置里能看到是哪一个上限、什么时候重置。"
+
+msgid "Continue with ChatGPT"
+msgstr "用 ChatGPT 继续"
+
+msgid "Continues with {{email}}, the account used here before."
+msgstr "接着用 {{email}}，也就是之前在这里用过的账号。"
+
+msgid "Finish sign-in"
+msgstr "完成登录"
+
+msgid "Finishing the sign-in…"
+msgstr "正在完成登录…"
+
+msgid "I have read this. I agree to use my own ChatGPT plan for this bot, including while I am away."
+msgstr "我读过了。我同意把我自己的 ChatGPT 套餐用在这个 bot 上，包括我不在的时候。"
+
+msgid "If the browser says it cannot connect instead, that is expected when the brain runs on another machine than your browser. Copy the whole address from the browser’s address bar and paste it here:"
+msgstr "如果浏览器说连不上，那是正常的：大脑和你的浏览器不在同一台机器上就会这样。把浏览器地址栏里的整个地址复制下来，粘贴到这里："
+
+msgid "Manage usage"
+msgstr "管理用量"
+
+msgid "Now: only {{name}} can direct it."
+msgstr "现在：只有 {{name}} 能指挥它。"
+
+msgid "Now: the owner list is empty, so every player can direct it."
+msgstr "现在：主人名单是空的，所以每个玩家都能指挥它。"
+
+msgid "Now: {{count}} players can direct it ({{names}})."
+msgstr "现在：有 {{count}} 个玩家能指挥它（{{names}}）。"
+
+msgid "On a server with other players that means: put only your own player name in the owner list (Settings → Player). Then only you can direct the bot, and what others say never starts it thinking. With an empty list anyone who talks to it causes requests on your plan, and with other people on the list they do; the terms do not allow either."
+msgstr "在有别的玩家的服务器上，这就是说：主人名单（设置 → 玩家）里只填你自己的玩家名。这样只有你能指挥这个 bot，别人说的话不会让它开始思考。名单是空的时候，谁跟它说话都会用你的套餐发请求；名单里有别人时，他们也会。这两种情况条款都不允许。"
+
+msgid "One more step. ChatGPT has registered this app for your account; the sign-in itself is the second page below. Open it and choose the same account."
+msgstr "还差一步。ChatGPT 已经为你的账号登记了这个应用；真正的登录是下面的第二个页面。打开它，选同一个账号。"
+
+msgid "Open the ChatGPT sign-in page"
+msgstr "打开 ChatGPT 登录页面"
+
+msgid "Open the second ChatGPT page"
+msgstr "打开第二个 ChatGPT 页面"
+
+msgid "OpenAI could not be reached from the machine the brain runs on: {{detail}}"
+msgstr "大脑所在的机器连不上 OpenAI：{{detail}}"
+
+msgid "OpenAI’s {{terms}} apply to you. They say: “Requests must be for the authenticated user and arise from their activity or expressly authorized automations or background processes. Obtain express consent before background use. Another user’s activity must not trigger requests to the authenticated user’s account.” And they forbid “Using one user’s subscription to fulfill another user’s requests.”"
+msgstr "OpenAI 的 {{terms}} 对你适用。原文是：“Requests must be for the authenticated user and arise from their activity or expressly authorized automations or background processes. Obtain express consent before background use. Another user’s activity must not trigger requests to the authenticated user’s account.”（请求必须是为登录的那个用户发的，由他自己的活动、或他明确授权的自动化和后台进程引起；后台使用前要取得明确同意；别的用户的活动不得引起发往这个账号的请求。）并且禁止 “Using one user’s subscription to fulfill another user’s requests.”（用一个用户的订阅去完成另一个用户的请求。）"
+
+msgid "Requests count against the limits of your own ChatGPT plan. This program charges nothing for it. In ChatGPT’s settings you can see how much this app used and cap it."
+msgstr "请求算在你自己 ChatGPT 套餐的额度里。这个程序不为此收任何费用。在 ChatGPT 的设置里能看到这个应用用了多少，也能给它设上限。"
+
+msgid "Requests this bot makes with a model of this provider count against your ChatGPT plan. You can review and limit this app’s usage in ChatGPT’s settings."
+msgstr "这个 bot 用这个服务商的模型发的请求，算在你的 ChatGPT 套餐里。在 ChatGPT 的设置里可以查看和限制这个应用的用量。"
+
+msgid "See plans"
+msgstr "查看套餐"
+
+msgid "Sign in with ChatGPT Terms"
+msgstr "Sign in with ChatGPT 条款"
+
+msgid "Sign out"
+msgstr "退出登录"
+
+msgid "Sign out of ChatGPT? Every bot of this server stops being able to call models of this kind until you sign in again."
+msgstr "退出 ChatGPT 登录？在重新登录之前，这个服务器上的每个 bot 都调不了这一种模型。"
+
+msgid "Signed in"
+msgstr "已登录"
+
+msgid "Signed in as {{email}}"
+msgstr "已登录：{{email}}"
+
+msgid "Signed in as {{email}}, but this app may not use the plan. Continue to allow it."
+msgstr "已登录 {{email}}，但这个应用还不能用套餐。点继续来允许。"
+
+msgid "Signed out here, but OpenAI did not confirm the end of the session. To be sure, disconnect the app in ChatGPT: Settings → Security and login → Sign in with ChatGPT."
+msgstr "这里已经退出登录，但 OpenAI 没有确认会话结束。保险起见，到 ChatGPT 里断开这个应用：Settings → Security and login → Sign in with ChatGPT。"
+
+msgid "The address is only good for this attempt and holds no password. With SSH access you can instead forward the port before opening the page, and the browser then reaches the brain itself: ssh -L {{port}}:127.0.0.1:{{port}} <server>"
+msgstr "这个地址只对这一次登录有效，里面没有密码。能用 SSH 的话，也可以在打开页面之前先转发端口，浏览器就能直接连到大脑：ssh -L {{port}}:127.0.0.1:{{port}} <server>"
+
+msgid "The address the browser ended on"
+msgstr "浏览器最后停在的地址"
+
+msgid "The bot keeps working while you are away: tasks that end, reminders, watchers and squad members all make it think. The terms allow such background use only with your express consent, and agreeing below is that consent."
+msgstr "你不在的时候 bot 还在干活：任务结束、提醒、条件监视器和小队成员都会让它思考。条款只在你明确同意的情况下允许这种后台使用，在下面点同意就是这个同意。"
+
+msgid "The brain could not listen on that address on its own machine, so pasting is the only way to finish this attempt."
+msgstr "大脑没能在它自己的机器上监听这个地址，所以这一次只能靠粘贴来完成。"
+
+msgid "The browser signed in to a different ChatGPT account than the one in use here. Sign out here first to change accounts."
+msgstr "浏览器登录的 ChatGPT 账号和这里在用的不是同一个。要换账号，先在这里退出登录。"
+
+msgid "The browser then goes to an address that starts with {{address}}. If it says “Sign-in received”, you are done: this page notices by itself."
+msgstr "然后浏览器会跳到一个以 {{address}} 开头的地址。如果页面上写着“已收到登录”，就完成了：这个页面自己会发现。"
+
+msgid "The sign-in failed: {{detail}}"
+msgstr "登录失败：{{detail}}"
+
+msgid "The sign-in was declined on the ChatGPT page."
+msgstr "在 ChatGPT 页面上拒绝了登录。"
+
+msgid "The sign-in was not finished within ten minutes."
+msgstr "十分钟内没有完成登录。"
+
+msgid "The terms also want the brain to run on your own machine or on a server only you control, and the sign-in to be stored there. It is kept in the server’s aiplayer folder, readable by the account the server runs under, and goes nowhere else."
+msgstr "条款还要求大脑跑在你自己的机器上，或者只有你控制的服务器上，登录信息也存在那里。它保存在服务器的 aiplayer 文件夹里，运行服务器的那个系统账号能读，不会去别的地方。"
+
+msgid "This ChatGPT plan does not include using it in other apps. OpenAI offers that with a paid plan (Go, Plus, Pro or Business)."
+msgstr "这个 ChatGPT 套餐不包含在别的应用里使用。OpenAI 在付费套餐（Go、Plus、Pro 或 Business）里提供这个。"
+
+msgid "This is a preview programme of OpenAI’s: it can change the terms, the models or end it. This notice is shown again when what you agree to changes."
+msgstr "这是 OpenAI 的预览计划：条款、模型都可能变，也可能停掉。你同意的内容有变化时，会再给你看这份说明。"
+
+msgid "Usage limit reached"
+msgstr "到了用量上限"
+
+msgid "Use a different account"
+msgstr "换一个账号"
+
+msgid "Using ChatGPT plan"
+msgstr "正在使用 ChatGPT 套餐"
+
+msgid "What is sent to OpenAI: everything the bot thinks with. Its instructions, its memory and manuals, what players say in chat (with their names), and what it sees and does in the game: blocks, items, positions, task results and the pictures it takes. Your panel password, your other API keys and the server’s files are not sent."
+msgstr "发给 OpenAI 的内容：bot 思考时用到的一切。它的指令、记忆和手册，玩家在聊天里说的话（带名字），还有它在游戏里看到和做的事：方块、物品、位置、任务结果和它拍的图。你的面板密码、别的 API key 和服务器上的文件不会发出去。"
+
+msgid "Who can direct it"
+msgstr "谁能指挥它"
+
+msgid "You agreed to the notice for this on {{date}}. The {{terms}} still apply."
+msgstr "你在 {{date}} 同意了这份说明。{{terms}} 仍然适用。"
+
+msgid "You signed in, but did not allow this app to use your ChatGPT plan. Without that it cannot call a model."
+msgstr "你登录了，但没有允许这个应用使用你的 ChatGPT 套餐。不允许的话它调不了模型。"
+
+msgid "You’re using your ChatGPT plan"
+msgstr "你正在使用你的 ChatGPT 套餐"
+
+msgid "{{link}} in your browser, sign in and approve. ChatGPT asks what to call this app: keep “Alu AI Player”."
+msgstr "在浏览器里{{link}}，登录并同意。ChatGPT 会问这个应用叫什么：保留“Alu AI Player”。"

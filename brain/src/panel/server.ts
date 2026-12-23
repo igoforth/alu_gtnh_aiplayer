@@ -26,8 +26,8 @@ import { BridgeError, SQUAD_JOB_MAX_CHARS, SQUAD_STYLE_MAX_CHARS } from '../brid
 import type { BotStatus, SquadCustomization, SquadListResult, SquadStartParams } from '../bridge/protocol.ts'
 import { DRAFTS_MAX, DRAFT_MAX_SIDE, DesignStoreError, IMAGES_MAX, IMAGE_MAX_BYTES, IMAGE_MAX_SIDE, SCHEMATIC_MAX_BYTES, blockCount, kindKey, materialsOf, storeDraft, toSchematic } from '../design/index.ts'
 import type { DesignWorkspace } from '../design/index.ts'
-import { listAdapters } from '../llm/index.ts'
-import type { ProviderConfig, RemoteModelsResult, TestConnectionResult } from '../llm/index.ts'
+import { ChatGptAuthError, USAGE_URL, listAdapters } from '../llm/index.ts'
+import type { ChatGptAccount, ProviderConfig, RemoteModelsResult, TestConnectionResult } from '../llm/index.ts'
 import { StructureBook } from '../packdata/index.ts'
 import type { GuideBook, TextureAtlas, TooltipTable } from '../packdata/index.ts'
 import { PlannerStoreError } from '../planner/store.ts'
@@ -167,6 +167,8 @@ export interface PanelDeps {
   testConnection(config: ProviderConfig): Promise<TestConnectionResult>
   /** Asks an API which models it has (config.model isn't used). */
   listModels(config: ProviderConfig): Promise<RemoteModelsResult>
+  /** The ChatGPT sign-in the squad shares (llm/chatgpt-account.ts). When absent /api/chatgpt says there is none. */
+  chatgpt?: ChatGptAccount
   /** Looks up the skin a Minecraft account wears (Mojang); without it, skin.ts asks Mojang itself. */
   lookUpSkin?(account: string): Promise<SkinLookup>
   /** The pictures of the skins it wears, for the panel's head (GET /api/bot/skin.png); without it, kept in memory only. */
@@ -932,6 +934,23 @@ export class PanelServer {
         return this.remoteModels(body)
       case 'POST /models/use':
         return this.useModel(body, t)
+      // The ChatGPT plan's sign-in: its state (never a token), the notice agreed to, and the sign-in's steps
+      case 'GET /chatgpt':
+        return this.chatgptStatus()
+      case 'POST /chatgpt/consent':
+        return this.chatgptConsent(body)
+      case 'POST /chatgpt/welcomed':
+        this.chatgpt().welcomed()
+        return this.chatgptStatus()
+      case 'POST /chatgpt/login':
+        return this.chatgptDo(() => this.chatgpt().startLogin({ fresh: body.fresh === true }))
+      case 'POST /chatgpt/login/complete':
+        return this.chatgptDo(() => this.chatgpt().completeLogin(typeof body.url === 'string' ? body.url : ''))
+      case 'POST /chatgpt/login/cancel':
+        this.chatgpt().cancelLogin()
+        return this.chatgptStatus()
+      case 'POST /chatgpt/logout':
+        return this.chatgptLogout()
       case 'GET /bot':
         return this.botInfo()
       case 'PUT /bot':
@@ -1207,6 +1226,54 @@ export class PanelServer {
         options: a.options.map((o) => ({ ...o, description: t(o.description) })),
       })),
     }
+  }
+
+  // ── The ChatGPT plan's sign-in ──
+
+  private chatgpt(): ChatGptAccount {
+    if (!this.deps.chatgpt) throw new HttpError(404, 'not_found', N_('This brain has no ChatGPT sign-in'))
+    return this.deps.chatgpt
+  }
+
+  /**
+   * Who is signed in and how a sign-in under way stands. Tokens are never part of it. `owners` is who can direct the
+   * bot: each of them causes requests on the plan.
+   */
+  private chatgptStatus(): unknown {
+    return { ...this.chatgpt().status(), owners: this.deps.config.get().bot.owners, usageUrl: USAGE_URL }
+  }
+
+  /** The owner agreed to the notice on the panel: recorded with the time, and in the log. */
+  private chatgptConsent(body: Record<string, unknown>): unknown {
+    if (body.agree !== true) throw new HttpError(400, 'bad_request', N_('agree must be true'))
+    const account = this.chatgpt()
+    if (!account.status().consent) {
+      account.agree()
+      this.deps.log.add({ kind: 'info', text: _('The owner agreed on the panel to use their own ChatGPT plan for this bot, including while they are away.') })
+    }
+    return this.chatgptStatus()
+  }
+
+  private async chatgptDo(step: () => Promise<unknown>): Promise<unknown> {
+    try {
+      await step()
+    } catch (e) {
+      if (!(e instanceof ChatGptAuthError)) throw e
+      if (e.code === 'consent_required') throw new HttpError(409, e.code, N_('Agree to the notice first'))
+      if (e.code === 'no_login') throw new HttpError(409, e.code, N_('No sign-in is waiting; start it again'))
+      if (e.code === 'not_callback') throw new HttpError(400, e.code, N_('That is not the address this sign-in ends on. Copy the whole address from the browser\'s address bar: it starts with http://127.0.0.1'))
+      if (e.code === 'state_mismatch') throw new HttpError(400, e.code, N_('That address belongs to another sign-in attempt. Open the link shown now and copy the address it ends on'))
+      throw new HttpError(502, e.code, N_('The sign-in could not go on: {{message}}'), { message: e.message })
+    }
+    return this.chatgptStatus()
+  }
+
+  private async chatgptLogout(): Promise<unknown> {
+    const account = this.chatgpt()
+    const was = account.status()
+    const { revoked } = await account.signOut()
+    if (was.signedIn) this.deps.log.add({ kind: 'info', text: _('Signed out of ChatGPT on the panel; models of the ChatGPT kind cannot be called until someone signs in again.') })
+    return { ...(this.chatgptStatus() as object), revoked }
   }
 
   private findProvider(id: string): StoredProvider {

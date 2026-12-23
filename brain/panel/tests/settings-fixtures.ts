@@ -6,10 +6,11 @@ import { panelStore } from '@/lib/data'
 import { toastStore } from '@/lib/toast'
 import type { StatusView } from '@/lib/types'
 import { BOT_FORMS, botStore } from '@/views/settings/bot'
+import { chatgptStore } from '@/views/settings/chatgpt'
 import { compactRuns } from '@/views/settings/compact'
 import { dropDraft } from '@/views/settings/forms'
 import { FORM_DRAFT, providerStore, startEditing, testResults } from '@/views/settings/models-state'
-import type { BotData, CompactResult, ProviderState, SettingsOverview } from '@/views/settings/types'
+import type { BotData, ChatGptStatus, CompactResult, ProviderState, SettingsOverview } from '@/views/settings/types'
 
 export interface Request {
   method: string
@@ -50,6 +51,7 @@ export function resetSettings(): void {
   for (const id of [FORM_DRAFT, ...BOT_FORMS, 'game-bridge']) dropDraft(id)
   providerStore.set({ data: { providers: [], activeProviderId: '', activeModelId: '', adapters: [] }, loaded: false })
   testResults.set({})
+  chatgptStore.set(null)
   botStore.set(null)
   compactRuns.set({})
   toastStore.set(null)
@@ -137,6 +139,38 @@ export const providers = (): ProviderState => ({
       options: [],
     },
   ],
+})
+
+/** The providers plus one of the ChatGPT kind, whose card holds the sign-in. */
+export const providersWithChatGpt = (): ProviderState => {
+  const state = providers()
+  state.providers.push({ id: 'p_chatgpt0003', kind: 'chatgpt', label: 'My plan', baseUrl: '', options: {}, models: [{ id: 'm1', name: 'gpt-a' }] })
+  state.adapters.push({
+    kind: 'chatgpt',
+    label: 'ChatGPT (your ChatGPT plan, no API key)',
+    baseUrlExample: '',
+    local: true,
+    signIn: 'Your ChatGPT plan, through Sign in with ChatGPT',
+    localHint: 'No URL or key needed: add the provider, then sign in on its card.',
+    account: 'chatgpt',
+    options: [],
+  })
+  return state
+}
+
+/** The ChatGPT account as the brain reports it: signed out and nothing agreed to, unless said otherwise. */
+export const chatgptStatus = (extra: Partial<ChatGptStatus> = {}): ChatGptStatus => ({
+  signedIn: false,
+  planEnabled: false,
+  email: '',
+  consent: null,
+  welcomed: false,
+  registered: null,
+  limit: null,
+  login: null,
+  owners: ['Steve'],
+  usageUrl: 'https://chatgpt.com/settings/usage',
+  ...extra,
 })
 
 export const botData = (): BotData => ({

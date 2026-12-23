@@ -470,7 +470,7 @@ export function sanitizeProvider(raw: unknown, opts: { lenient?: boolean } = {})
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new TextError(N_('The provider id is not valid'))
   if (!isProviderKind(raw.kind)) throw new TextError(N_('Unsupported interface kind: {{kind}}'), { kind: String(raw.kind) })
   const kind = raw.kind
-  // A local adapter (Claude Code) has no address and no key: it has a sign-in of its own.
+  // A local adapter (Claude Code, ChatGPT) has no address and no key: it has a sign-in of its own.
   const local = (ADAPTERS[kind] as Adapter).local
   const baseUrl = local ? '' : str(raw.baseUrl, '').trim()
   let host = local?.name ?? ''

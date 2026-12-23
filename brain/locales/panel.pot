@@ -116,8 +116,9 @@ msgstr ""
 #: panel/src/shell/side.tsx:412
 #: panel/src/views/knowledge/methods.tsx:689
 #: panel/src/views/now/game.tsx:69
+#: panel/src/views/settings/chatgpt.tsx:121
 #: panel/src/views/settings/game.tsx:87
-#: panel/src/views/settings/models.tsx:43
+#: panel/src/views/settings/models.tsx:44
 #: panel/src/views/squad/page.tsx:266
 msgid ", "
 msgstr ""
@@ -343,7 +344,7 @@ msgstr ""
 msgid "A bot of its own in the game, with its own memory and to-do list. It starts with the models, owners, language and limits of the leader, which you can change on its own pages afterwards."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:131
+#: panel/src/views/settings/models.tsx:138
 msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
 msgstr ""
 
@@ -367,7 +368,7 @@ msgstr ""
 msgid "A name for yourself, for example “Official API”"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:343
+#: panel/src/views/settings/models.tsx:357
 msgid "A provider (API address and key) can hold several models. Keys are write-only: once saved, only a mask is shown anywhere."
 msgstr ""
 
@@ -420,8 +421,8 @@ msgstr ""
 msgid "Add item"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:296
-#: panel/src/views/settings/models.tsx:317
+#: panel/src/views/settings/models.tsx:310
+#: panel/src/views/settings/models.tsx:331
 msgid "Add model"
 msgstr ""
 
@@ -437,8 +438,8 @@ msgstr ""
 msgid "Add one in Settings → Models so it can think."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:347
-#: panel/src/views/settings/models.tsx:352
+#: panel/src/views/settings/models.tsx:361
+#: panel/src/views/settings/models.tsx:366
 msgid "Add provider"
 msgstr ""
 
@@ -648,7 +649,7 @@ msgid "Backpack"
 msgstr ""
 
 #: panel/src/views/settings/model-forms.tsx:275
-#: panel/src/views/settings/models.tsx:273
+#: panel/src/views/settings/models.tsx:287
 msgid "Base URL"
 msgstr ""
 
@@ -665,12 +666,20 @@ msgstr ""
 msgid "Be careful with “Gets hungry” on: it can eat the food it carries, but it only eats when it is woken and sees its hunger is low; if nobody wakes it and it carries no food, it still starves once the hunger bar runs out. Keep it off unless you have a reason."
 msgstr ""
 
+#: panel/src/views/settings/chatgpt.tsx:68
+msgid "Before you use your ChatGPT plan here"
+msgstr ""
+
 #: panel/src/views/knowledge/methods.tsx:113
 msgid "Bending Machine"
 msgstr ""
 
 #: panel/src/components/items.tsx:540
 msgid "Besides the slots"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:268
+msgid "Billing"
 msgstr ""
 
 #: panel/src/lib/markdown.ts:473
@@ -802,6 +811,7 @@ msgstr ""
 #: panel/src/views/knowledge/methods.tsx:860
 #: panel/src/views/now/work.tsx:365
 #: panel/src/views/now/work.tsx:386
+#: panel/src/views/settings/chatgpt.tsx:190
 #: panel/src/views/settings/model-forms.tsx:322
 #: panel/src/views/settings/model-forms.tsx:473
 #: panel/src/views/todo/todo.tsx:216
@@ -898,6 +908,10 @@ msgstr ""
 msgid "Chat page"
 msgstr ""
 
+#: panel/src/views/settings/chatgpt.tsx:256
+msgid "ChatGPT refused a request because a usage limit was reached: your plan’s, or the limit set for this app. Asking again does not help; ChatGPT’s usage settings show which limit it is and when it resets."
+msgstr ""
+
 #: panel/src/components/items.tsx:423
 msgid "Chest"
 msgstr ""
@@ -960,7 +974,7 @@ msgstr ""
 msgid "Click that slot in the inventory to see its id."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:358
+#: panel/src/views/settings/models.tsx:372
 msgid "Click “Add provider” and fill in the API address and key. Without one it cannot think."
 msgstr ""
 
@@ -1072,6 +1086,15 @@ msgstr ""
 msgid "Context"
 msgstr ""
 
+#: panel/src/views/settings/chatgpt.tsx:322
+msgid "Continue with ChatGPT"
+msgstr ""
+
+#. Keep the placeholders: {{email}}
+#: panel/src/views/settings/chatgpt.tsx:336
+msgid "Continues with {{email}}, the account used here before."
+msgstr ""
+
 #: panel/src/views/knowledge/production.tsx:127
 msgid "Continuous load"
 msgstr ""
@@ -1088,7 +1111,7 @@ msgstr ""
 msgid "Conversation window (seconds)"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:202
+#: panel/src/views/settings/models.tsx:214
 msgid "Copy"
 msgstr ""
 
@@ -1242,7 +1265,7 @@ msgstr ""
 msgid "Current connection"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:138
+#: panel/src/views/settings/models.tsx:145
 msgid "Current model"
 msgstr ""
 
@@ -1311,8 +1334,8 @@ msgstr ""
 #: panel/src/views/build/images.tsx:177
 #: panel/src/views/knowledge/manuals.tsx:206
 #: panel/src/views/knowledge/memory.tsx:84
-#: panel/src/views/settings/models.tsx:218
-#: panel/src/views/settings/models.tsx:264
+#: panel/src/views/settings/models.tsx:230
+#: panel/src/views/settings/models.tsx:276
 msgid "Delete"
 msgstr ""
 
@@ -1337,17 +1360,17 @@ msgid "Delete the memory note \"{{note}}\"?"
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{provider}}
-#: panel/src/views/settings/models.tsx:207
+#: panel/src/views/settings/models.tsx:219
 msgid "Delete the model “{{model}}” from “{{provider}}”?"
 msgstr ""
 
 #. Keep the placeholders: {{provider}}
-#: panel/src/views/settings/models.tsx:252
+#: panel/src/views/settings/models.tsx:264
 msgid "Delete the provider “{{provider}}”? Its API key and its 1 model are deleted with it."
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{provider}}
-#: panel/src/views/settings/models.tsx:253
+#: panel/src/views/settings/models.tsx:265
 msgid "Delete the provider “{{provider}}”? Its API key and its {{count}} models are deleted with it."
 msgstr ""
 
@@ -1358,8 +1381,8 @@ msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:201
 #: panel/src/views/knowledge/memory.tsx:81
-#: panel/src/views/settings/models.tsx:211
-#: panel/src/views/settings/models.tsx:259
+#: panel/src/views/settings/models.tsx:223
+#: panel/src/views/settings/models.tsx:271
 msgid "Deleted"
 msgstr ""
 
@@ -1523,18 +1546,18 @@ msgid "Eat"
 msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:188
-#: panel/src/views/settings/models.tsx:193
-#: panel/src/views/settings/models.tsx:245
+#: panel/src/views/settings/models.tsx:205
+#: panel/src/views/settings/models.tsx:257
 msgid "Edit"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
-#: panel/src/views/settings/models.tsx:306
+#: panel/src/views/settings/models.tsx:320
 msgid "Edit model: {{model}}"
 msgstr ""
 
 #. Keep the placeholders: {{provider}}
-#: panel/src/views/settings/models.tsx:232
+#: panel/src/views/settings/models.tsx:244
 msgid "Edit provider: {{provider}}"
 msgstr ""
 
@@ -1654,7 +1677,7 @@ msgid "External outputs"
 msgstr ""
 
 #. Keep the placeholders: {{keys}}
-#: panel/src/views/settings/models.tsx:43
+#: panel/src/views/settings/models.tsx:44
 msgid "Extra parameters {{keys}}"
 msgstr ""
 
@@ -1776,6 +1799,10 @@ msgstr ""
 msgid "Fine wire"
 msgstr ""
 
+#: panel/src/views/settings/chatgpt.tsx:175
+msgid "Finish sign-in"
+msgstr ""
+
 #: panel/src/views/chat/tools.tsx:22
 #: panel/src/views/now/work.tsx:26
 msgid "Finished"
@@ -1806,6 +1833,10 @@ msgstr ""
 #. Keep the placeholders: {{n}} {{tool}}
 #: panel/src/views/now/helpers.tsx:197
 msgid "Finished {{n}} steps, checking ({{tool}})"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:129
+msgid "Finishing the sign-in…"
 msgstr ""
 
 #: panel/src/views/build/blueprints.tsx:222
@@ -2033,6 +2064,7 @@ msgstr ""
 msgid "Go online"
 msgstr ""
 
+#: panel/src/views/settings/chatgpt.tsx:248
 #: panel/src/views/todo/todo.tsx:377
 msgid "Got it"
 msgstr ""
@@ -2153,7 +2185,7 @@ msgid "Helper {{id}}"
 msgstr ""
 
 #: panel/src/views/settings/models-state.ts:122
-#: panel/src/views/settings/models.tsx:87
+#: panel/src/views/settings/models.tsx:88
 msgid "Helpers"
 msgstr ""
 
@@ -2167,7 +2199,7 @@ msgstr ""
 msgid "Helpers thinking ({{n}}): {{steps}}"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:163
+#: panel/src/views/settings/models.tsx:175
 msgid "Helpers: in use"
 msgstr ""
 
@@ -2263,6 +2295,10 @@ msgstr ""
 msgid "Hunger {{food}} / 20"
 msgstr ""
 
+#: panel/src/views/settings/chatgpt.tsx:316
+msgid "I have read this. I agree to use my own ChatGPT plan for this bot, including while I am away."
+msgstr ""
+
 #: panel/src/views/settings/player.tsx:309
 msgid "Identity and who it listens to"
 msgstr ""
@@ -2272,6 +2308,10 @@ msgstr ""
 #: panel/src/shell/bar.tsx:43
 #: panel/src/views/now/work.tsx:144
 msgid "Idle"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:159
+msgid "If the browser says it cannot connect instead, that is expected when the brain runs on another machine than your browser. Copy the whole address from the browser’s address bar and paste it here:"
 msgstr ""
 
 #: panel/src/lib/markdown.ts:470
@@ -2328,7 +2368,7 @@ msgstr ""
 msgid "In this turn"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:161
+#: panel/src/views/settings/models.tsx:173
 msgid "In use"
 msgstr ""
 
@@ -2746,9 +2786,10 @@ msgstr ""
 #: panel/src/views/chat/tools.tsx:331
 #: panel/src/views/knowledge/common.tsx:16
 #: panel/src/views/now/helpers.tsx:138
+#: panel/src/views/settings/chatgpt.tsx:223
 #: panel/src/views/settings/game.tsx:207
 #: panel/src/views/settings/limits.tsx:153
-#: panel/src/views/settings/models.tsx:333
+#: panel/src/views/settings/models.tsx:347
 #: panel/src/views/settings/player.tsx:475
 #: panel/src/views/settings/records.tsx:214
 #: panel/src/views/todo/page.tsx:55
@@ -2813,6 +2854,11 @@ msgstr ""
 
 #: panel/src/shell/side.tsx:92
 msgid "Make it leave the game (its inventory and position are saved)"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:202
+#: panel/src/views/settings/chatgpt.tsx:261
+msgid "Manage usage"
 msgstr ""
 
 #: panel/src/views/settings/game.tsx:183
@@ -2967,7 +3013,7 @@ msgstr ""
 msgid "Model name, as in the provider's docs, or fetched from the API"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:341
+#: panel/src/views/settings/models.tsx:355
 msgid "Model providers"
 msgstr ""
 
@@ -2995,7 +3041,7 @@ msgid "Models"
 msgstr ""
 
 #. Keep the placeholders: {{count}}
-#: panel/src/views/settings/models.tsx:294
+#: panel/src/views/settings/models.tsx:308
 msgid "Models ({{count}})"
 msgstr ""
 
@@ -3136,7 +3182,7 @@ msgstr ""
 msgid "No model chosen yet"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:358
+#: panel/src/views/settings/models.tsx:372
 msgid "No model provider yet"
 msgstr ""
 
@@ -3149,7 +3195,7 @@ msgstr ""
 msgid "No model set up yet"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:134
+#: panel/src/views/settings/models.tsx:141
 msgid "No models to choose from yet: add a provider and a model for it below. Until then it cannot think."
 msgstr ""
 
@@ -3276,7 +3322,7 @@ msgstr ""
 msgid "Not called yet"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:68
+#: panel/src/views/settings/models.tsx:69
 msgid "Not chosen yet"
 msgstr ""
 
@@ -3331,7 +3377,7 @@ msgstr ""
 msgid "Not seen yet"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:286
+#: panel/src/views/settings/models.tsx:300
 msgid "Not set"
 msgstr ""
 
@@ -3453,13 +3499,27 @@ msgstr ""
 msgid "Now: nobody is around, and it has gone offline by itself."
 msgstr ""
 
+#. Keep the placeholders: {{name}}
+#: panel/src/views/settings/chatgpt.tsx:119
+msgid "Now: only {{name}} can direct it."
+msgstr ""
+
 #: panel/src/views/settings/player.tsx:331
 msgid "Now: the default skin. Enter the name of a Minecraft account to wear the skin that account has now; changing it while it is online makes it rejoin the game."
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:120
+msgid "Now: the owner list is empty, so every player can direct it."
 msgstr ""
 
 #. Keep the placeholders: {{account}}
 #: panel/src/views/settings/player.tsx:325
 msgid "Now: the skin of {{account}}, as it was when you set it. Empty the field for the default skin; changing it while it is online makes it rejoin the game."
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{names}}
+#: panel/src/views/settings/chatgpt.tsx:121
+msgid "Now: {{count}} players can direct it ({{names}})."
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:95
@@ -3495,6 +3555,10 @@ msgstr ""
 msgid "On"
 msgstr ""
 
+#: panel/src/views/settings/chatgpt.tsx:91
+msgid "On a server with other players that means: put only your own player name in the owner list (Settings → Player). Then only you can direct the bot, and what others say never starts it thinking. With an empty list anyone who talks to it causes requests on your plan, and with other people on the list they do; the terms do not allow either."
+msgstr ""
+
 #: panel/src/lib/squad.ts:91
 msgid "On a task"
 msgstr ""
@@ -3510,6 +3574,10 @@ msgstr ""
 
 #: panel/src/lib/logmodel.ts:438
 msgid "One extra step given after the per-turn step limit: on the talk line only say and whisper run (what it writes is shown only to you); the work line and helpers cannot call tools. The turn ends after this step"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:141
+msgid "One more step. ChatGPT has registered this app for your account; the sign-in itself is the second page below. Open it and choose the same account."
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:226
@@ -3581,8 +3649,16 @@ msgstr ""
 msgid "Open settings"
 msgstr ""
 
+#: panel/src/views/settings/chatgpt.tsx:150
+msgid "Open the ChatGPT sign-in page"
+msgstr ""
+
 #: panel/src/views/chat/tools.tsx:99
 msgid "Open the full-size picture"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:150
+msgid "Open the second ChatGPT page"
 msgstr ""
 
 #: panel/src/views/now/activity.tsx:41
@@ -3592,6 +3668,16 @@ msgstr ""
 #. Keep the placeholders: {{n}}
 #: panel/src/views/now/activity.tsx:41
 msgid "Open the todo list ({{n}} done)"
+msgstr ""
+
+#. Keep the placeholders: {{detail}}
+#: panel/src/views/settings/chatgpt.tsx:56
+msgid "OpenAI could not be reached from the machine the brain runs on: {{detail}}"
+msgstr ""
+
+#. Keep the placeholders: {{terms}}
+#: panel/src/views/settings/chatgpt.tsx:83
+msgid "OpenAI’s {{terms}} apply to you. They say: “Requests must be for the authenticated user and arise from their activity or expressly authorized automations or background processes. Obtain express consent before background use. Another user’s activity must not trigger requests to the authenticated user’s account.” And they forbid “Using one user’s subscription to fulfill another user’s requests.”"
 msgstr ""
 
 #: panel/src/components/items.tsx:464
@@ -3645,7 +3731,7 @@ msgid "Output limit (tokens)"
 msgstr ""
 
 #. Keep the placeholders: {{tokens}}
-#: panel/src/views/settings/models.tsx:41
+#: panel/src/views/settings/models.tsx:42
 msgid "Output limit {{tokens}}"
 msgstr ""
 
@@ -4018,6 +4104,14 @@ msgstr ""
 msgid "Request failed ({{status}})"
 msgstr ""
 
+#: panel/src/views/settings/chatgpt.tsx:77
+msgid "Requests count against the limits of your own ChatGPT plan. This program charges nothing for it. In ChatGPT’s settings you can see how much this app used and cap it."
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:243
+msgid "Requests this bot makes with a model of this provider count against your ChatGPT plan. You can review and limit this app’s usage in ChatGPT’s settings."
+msgstr ""
+
 #: panel/src/lib/squad.ts:130
 msgid "Restarting"
 msgstr ""
@@ -4153,12 +4247,12 @@ msgstr ""
 msgid "Said by the program"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:106
+#: panel/src/views/settings/models.tsx:107
 msgid "Same as the talk line"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
-#: panel/src/views/settings/models.tsx:106
+#: panel/src/views/settings/models.tsx:107
 msgid "Same as the talk line (now {{model}})"
 msgstr ""
 
@@ -4306,11 +4400,15 @@ msgstr ""
 msgid "See everything on the Chat page"
 msgstr ""
 
+#: panel/src/views/settings/chatgpt.tsx:305
+msgid "See plans"
+msgstr ""
+
 #: panel/src/views/knowledge/feedback.tsx:65
 msgid "Seen, not handled"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:40
+#: panel/src/views/settings/models.tsx:41
 msgid "Sees pictures"
 msgstr ""
 
@@ -4383,7 +4481,7 @@ msgid "Set up by"
 msgstr ""
 
 #. Keep the placeholders: {{masked}}
-#: panel/src/views/settings/models.tsx:282
+#: panel/src/views/settings/models.tsx:296
 msgid "Set {{masked}}"
 msgstr ""
 
@@ -4437,8 +4535,41 @@ msgstr ""
 msgid "Show up to layer"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:268
+#: panel/src/views/settings/chatgpt.tsx:87
+#: panel/src/views/settings/chatgpt.tsx:345
+msgid "Sign in with ChatGPT Terms"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:291
+#: panel/src/views/settings/chatgpt.tsx:331
+msgid "Sign out"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:276
+msgid "Sign out of ChatGPT? Every bot of this server stops being able to call models of this kind until you sign in again."
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:267
+#: panel/src/views/settings/models.tsx:282
 msgid "Sign-in"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:267
+msgid "Signed in"
+msgstr ""
+
+#. Keep the placeholders: {{email}}
+#: panel/src/views/settings/chatgpt.tsx:267
+msgid "Signed in as {{email}}"
+msgstr ""
+
+#. Keep the placeholders: {{email}}
+#: panel/src/views/settings/chatgpt.tsx:309
+msgid "Signed in as {{email}}, but this app may not use the plan. Continue to allow it."
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:284
+msgid "Signed out here, but OpenAI did not confirm the end of the session. To be sure, disconnect the app in ChatGPT: Settings → Security and login → Sign in with ChatGPT."
 msgstr ""
 
 #: panel/src/views/build/blueprints.tsx:387
@@ -4804,11 +4935,11 @@ msgid "Temperature"
 msgstr ""
 
 #. Keep the placeholders: {{value}}
-#: panel/src/views/settings/models.tsx:42
+#: panel/src/views/settings/models.tsx:43
 msgid "Temperature {{value}}"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:190
+#: panel/src/views/settings/models.tsx:202
 msgid "Test"
 msgstr ""
 
@@ -4817,7 +4948,7 @@ msgid "Test connection"
 msgstr ""
 
 #: panel/src/views/settings/model-forms.tsx:476
-#: panel/src/views/settings/models.tsx:220
+#: panel/src/views/settings/models.tsx:232
 msgid "Testing…"
 msgstr ""
 
@@ -4858,6 +4989,15 @@ msgstr ""
 msgid "The End"
 msgstr ""
 
+#. Keep the placeholders: {{port}}
+#: panel/src/views/settings/chatgpt.tsx:182
+msgid "The address is only good for this attempt and holds no password. With SSH access you can instead forward the port before opening the page, and the browser then reaches the brain itself: ssh -L {{port}}:127.0.0.1:{{port}} <server>"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:169
+msgid "The address the browser ended on"
+msgstr ""
+
 #: panel/src/views/knowledge/production.tsx:459
 msgid "The analyses she left after building the graph, calculating and revising on her own; you do not have to draw anything first. The upstream English plans and results are kept as they are. These are static predictions, not construction drawings, and they do not prove that the machines, stock, power or piping on site are already enough."
 msgstr ""
@@ -4874,6 +5014,14 @@ msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:139
 msgid "The body, written for it to read. Markdown works."
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:97
+msgid "The bot keeps working while you are away: tasks that end, reminders, watchers and squad members all make it think. The terms allow such background use only with your express consent, and agreeing below is that consent."
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:186
+msgid "The brain could not listen on that address on its own machine, so pasting is the only way to finish this attempt."
 msgstr ""
 
 #: panel/src/views/build/structures.tsx:127
@@ -4894,6 +5042,15 @@ msgstr ""
 
 #: panel/src/views/build/shrink.ts:20
 msgid "The browser does not recognize this file as an image"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:54
+msgid "The browser signed in to a different ChatGPT account than the one in use here. Sign out here first to change accounts."
+msgstr ""
+
+#. Keep the placeholders: {{address}}
+#: panel/src/views/settings/chatgpt.tsx:154
+msgid "The browser then goes to an address that starts with {{address}}. If it says “Sign-in received”, you are done: this page notices by itself."
 msgstr ""
 
 #: panel/src/views/settings/records.tsx:65
@@ -5030,7 +5187,7 @@ msgstr ""
 msgid "The part of an ore dictionary name before the material: the plate in plateSteel, stick, screw, wireGt01."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:89
+#: panel/src/views/settings/models.tsx:90
 msgid "The part of its mind the talk line sends off to think about one thing (looking things up, designing a building); up to 3 think at once. With “Same as the talk line” they follow whatever the talk line uses. A change applies from the next helper sent out."
 msgstr ""
 
@@ -5096,6 +5253,19 @@ msgstr ""
 msgid "The server this panel is connected to (change its name under “Settings → Player”)"
 msgstr ""
 
+#. Keep the placeholders: {{detail}}
+#: panel/src/views/settings/chatgpt.tsx:58
+msgid "The sign-in failed: {{detail}}"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:50
+msgid "The sign-in was declined on the ChatGPT page."
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:52
+msgid "The sign-in was not finished within ten minutes."
+msgstr ""
+
 #: panel/src/views/knowledge/feedback.tsx:179
 msgid "The situation at the time (attached by the brain automatically)"
 msgstr ""
@@ -5116,7 +5286,7 @@ msgstr ""
 msgid "The talk line only talks and looks things up, so its turns are short anyway. Default 20."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:128
+#: panel/src/views/settings/models.tsx:135
 msgid "The talk line should answer fast and the work line should think deeply: pick a model for each, or the same one for both. A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
 msgstr ""
 
@@ -5131,6 +5301,10 @@ msgstr ""
 
 #: panel/src/views/chat/items.tsx:520
 msgid "The task the talk line gave it (full text)"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:102
+msgid "The terms also want the brain to run on your own machine or on a server only you control, and the sign-in to be stored there. It is kept in the server’s aiplayer folder, readable by the account the server runs under, and goes nowhere else."
 msgstr ""
 
 #: panel/src/views/settings/game.tsx:161
@@ -5204,6 +5378,10 @@ msgstr ""
 msgid "Thinking…"
 msgstr ""
 
+#: panel/src/views/settings/chatgpt.tsx:46
+msgid "This ChatGPT plan does not include using it in other apps. OpenAI offers that with a paid plan (Go, Plus, Pro or Business)."
+msgstr ""
+
 #: panel/src/views/build/viewer.tsx:452
 msgid "This block is not in the color table; the color only tells it apart"
 msgstr ""
@@ -5247,6 +5425,10 @@ msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:150
 msgid "This is a default manual shipped with the program. Once you save, it uses your edited copy; to switch back, click \"Restore default\" on this manual."
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:107
+msgid "This is a preview programme of OpenAI’s: it can change the terms, the models or end it. This notice is shown again when what you agree to changes."
 msgstr ""
 
 #: panel/src/views/build/viewer.tsx:439
@@ -5299,7 +5481,7 @@ msgstr ""
 msgid "This picture could not be drawn; try another view or reload the page."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:300
+#: panel/src/views/settings/models.tsx:314
 msgid "This provider has no models yet."
 msgstr ""
 
@@ -5615,15 +5797,23 @@ msgstr ""
 msgid "Upstream total EU/t: {{total}} (in Build mode, the nameplate value); the actual average and the full-speed demand of whole machines are listed separately."
 msgstr ""
 
+#: panel/src/views/settings/chatgpt.tsx:254
+msgid "Usage limit reached"
+msgstr ""
+
 #: panel/src/views/settings/records.tsx:127
 msgid "Usage today"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:326
+msgid "Use a different account"
 msgstr ""
 
 #: panel/src/lib/game.ts:45
 msgid "Use an item"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:179
+#: panel/src/views/settings/models.tsx:191
 msgid "Use this"
 msgstr ""
 
@@ -5637,6 +5827,10 @@ msgstr ""
 
 #: panel/src/views/build/viewer.tsx:315
 msgid "Uses the game textures (for blocks that have them). The other views are sketches the brain draws, which is what it sees itself."
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:202
+msgid "Using ChatGPT plan"
 msgstr ""
 
 #: panel/src/views/settings/player.tsx:418
@@ -5789,6 +5983,10 @@ msgstr ""
 
 #: panel/src/views/todo/page.tsx:44
 msgid "What has been handed down and is still left. Both lines share this list with you: the talk line and the work line both add, change and check off items, and so can you. When there are open items and the work line is idle, it is woken up to do them. Changes made here count as yours."
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:72
+msgid "What is sent to OpenAI: everything the bot thinks with. Its instructions, its memory and manuals, what players say in chat (with their names), and what it sees and does in the game: blocks, items, positions, task results and the pictures it takes. Your panel password, your other API keys and the server’s files are not sent."
 msgstr ""
 
 #: panel/src/views/knowledge/methods.tsx:792
@@ -5949,15 +6147,15 @@ msgstr ""
 msgid "Which methods come first when no more specific rule applies. There is only one of these."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:125
+#: panel/src/views/settings/models.tsx:132
 msgid "Which model each line and the helpers use"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:125
+#: panel/src/views/settings/models.tsx:132
 msgid "Which model each line uses"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:125
+#: panel/src/views/settings/models.tsx:132
 msgid "Which model it uses"
 msgstr ""
 
@@ -6001,6 +6199,10 @@ msgstr ""
 
 #: panel/src/views/knowledge/feedback.tsx:182
 msgid "Who"
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:269
+msgid "Who can direct it"
 msgstr ""
 
 #: panel/src/views/squad/page.tsx:191
@@ -6158,6 +6360,11 @@ msgstr ""
 msgid "You (panel)"
 msgstr ""
 
+#. Keep the placeholders: {{date}} {{terms}}
+#: panel/src/views/settings/chatgpt.tsx:341
+msgid "You agreed to the notice for this on {{date}}. The {{terms}} still apply."
+msgstr ""
+
 #: panel/src/views/build/blueprints.tsx:270
 msgid "You and it both refer to the schematic by this name."
 msgstr ""
@@ -6174,6 +6381,10 @@ msgstr ""
 msgid "You clicked “Take offline” on the panel. It does not come back by itself when someone joins; click “Bring online”."
 msgstr ""
 
+#: panel/src/views/settings/chatgpt.tsx:48
+msgid "You signed in, but did not allow this app to use your ChatGPT plan. Without that it cannot call a model."
+msgstr ""
+
 #: panel/src/shell/side.tsx:147
 msgid "You want it online, but it is not in the game: it may have been kicked or lost its connection. Click “Bring online” to call it back."
 msgstr ""
@@ -6184,6 +6395,10 @@ msgstr ""
 
 #: panel/src/views/settings/player.tsx:158
 msgid "Your “Go online” and “Go offline” are remembered: when the brain reconnects to the game, it brings it in or not by your last choice. If it is kicked, it only comes back when you click “Go online” here. Going offline through “Automatic presence” below is different: it comes back by itself when someone arrives. By default it is invulnerable and does not lose hunger; with invulnerability off it can get hurt and die, drops items by the server's rules and respawns automatically."
+msgstr ""
+
+#: panel/src/views/settings/chatgpt.tsx:241
+msgid "You’re using your ChatGPT plan"
 msgstr ""
 
 #: panel/src/views/knowledge/feedback.tsx:198
@@ -6488,7 +6703,7 @@ msgstr ""
 msgid "the one used"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:100
+#: panel/src/views/settings/models.tsx:101
 msgid "the same model as the talk line"
 msgstr ""
 
@@ -6830,7 +7045,7 @@ msgid "{{line}}: compaction result (started {{time}})"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
-#: panel/src/views/settings/models.tsx:161
+#: panel/src/views/settings/models.tsx:173
 msgid "{{line}}: in use"
 msgstr ""
 
@@ -6850,7 +7065,7 @@ msgid "{{line}}: trial result (started {{time}})"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
-#: panel/src/views/settings/models.tsx:179
+#: panel/src/views/settings/models.tsx:191
 msgid "{{line}}: use this"
 msgstr ""
 
@@ -6862,6 +7077,11 @@ msgstr ""
 #. Keep the placeholders: {{line}} {{state}}
 #: panel/src/views/now/work.tsx:100
 msgid "{{line}}: {{state}}"
+msgstr ""
+
+#. Keep the placeholders: {{link}}
+#: panel/src/views/settings/chatgpt.tsx:149
+msgid "{{link}} in your browser, sign in and approve. ChatGPT asks what to call this app: keep “Alu AI Player”."
 msgstr ""
 
 #. Keep the placeholders: {{does}} {{machine}} {{pos}}
@@ -6880,7 +7100,7 @@ msgid "{{memory}}; older turns are already compacted into a summary"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
-#: panel/src/views/settings/models.tsx:200
+#: panel/src/views/settings/models.tsx:212
 msgid "{{model}} (copy)"
 msgstr ""
 

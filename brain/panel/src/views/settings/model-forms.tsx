@@ -222,7 +222,7 @@ export function ProviderForm({ provider }: { provider: Provider | undefined }) {
   })
   const [saving, run] = useBusy()
   const adapter = adapterOf(v.kind)
-  // A local API (Claude Code) has no address or key: it uses a subscription's own sign-in
+  // A local API (Claude Code, ChatGPT) has no address or key: it uses a subscription's own sign-in
   const local = adapter?.local === true
 
   /** What is sent: the key is sent only as typed, and an empty one keeps the saved key. */
