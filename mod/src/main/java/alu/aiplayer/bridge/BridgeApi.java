@@ -51,6 +51,43 @@ public final class BridgeApi {
             if (J.bool(p, "detail", false) || J.has(p, "path")) return WorldQueries.blockDetail(w, x, y, z, J.str(p, "path", null));
             return WorldQueries.block(w, x, y, z);
         });
+        bridge.register("world.stacks", p -> {
+            java.util.List<Integer> slots = alu.aiplayer.world.Stacks.slots(J.array(p, "slots"));
+            String path = J.str(p, "path", null);
+            if (J.has(p, "player")) {
+                // What a player holds is in plain sight; the rest of what they carry is their own.
+                EntityPlayerMP who = MinecraftServer.getServer()
+                    .getConfigurationManager()
+                    .func_152612_a(J.reqStr(p, "player"));
+                if (who == null) throw RpcException.notFound("no player named " + J.reqStr(p, "player") + " is online");
+                JsonObject o = new JsonObject();
+                o.addProperty("where", "held");
+                JsonArray held = new JsonArray();
+                alu.aiplayer.util.Nbt.Limits limits = new alu.aiplayer.util.Nbt.Limits();
+                limits.depth = 12;
+                limits.list = 200;
+                limits.chars = 60_000;
+                held.add(alu.aiplayer.world.Stacks.one(who.inventory.getCurrentItem(), who.inventory.currentItem, path, limits));
+                o.add("stacks", held);
+                if (limits.cut) o.addProperty("dataCut", true);
+                return o;
+            }
+            if (J.has(p, "x")) {
+                WorldServer w = world(p);
+                int x = J.reqCoord(p, "x"), y = J.reqHeight(p, "y"), z = J.reqCoord(p, "z");
+                net.minecraft.tileentity.TileEntity te = y < 0 || y > 255 || !w.blockExists(x, y, z) ? null : w.getTileEntity(x, y, z);
+                if (!(te instanceof net.minecraft.inventory.IInventory)) throw RpcException.notFound("no inventory at " + x + "," + y + "," + z);
+                net.minecraft.inventory.IInventory inv = (net.minecraft.inventory.IInventory) te;
+                JsonObject o = alu.aiplayer.world.Stacks.read(inv, inv.getSizeInventory(), slots, path);
+                o.addProperty("where", "container");
+                return o;
+            }
+            Bot b = bots.requireOnline(J.reqStr(p, "bot"));
+            // The slots bot.state numbers: what it carries, without what it wears.
+            JsonObject o = alu.aiplayer.world.Stacks.read(b.player().inventory, b.player().inventory.mainInventory.length, slots, path);
+            o.addProperty("where", "inventory");
+            return o;
+        });
         bridge.register(
             "world.scan",
             p -> WorldQueries

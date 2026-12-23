@@ -91,7 +91,7 @@ async function offered(h: AgentHarness, line: LineName = 'work'): Promise<{ name
 
 // Tools that only look things up: both lines have them. view_area and view_image only for models that can see images.
 const LOOKUPS = [
-  'get_status', 'look_around', 'scan_area', 'view_area', 'inspect_block', 'find_blocks', 'list_containers', 'get_player_position',
+  'get_status', 'look_around', 'scan_area', 'view_area', 'inspect_block', 'inspect_item', 'find_blocks', 'list_containers', 'get_player_position',
   'list_designs', 'view_image', 'view_draft',
   'find_item', 'find_recipes', 'find_in_storage', 'find_machines', 'find_quests', 'get_quest', 'read_guide', 'task_status',
 ]
@@ -364,7 +364,10 @@ describe('the list of tools the model gets', () => {
   // do (+795 chars). talk 32,038 (ceiling 31,350 → 32,100); the work line is unchanged.
   // `share_waypoint` says that the chat line carries the coordinates and when to give the dimension (+186 chars).
   // talk 32,224 (ceiling 32,100 → 32,250).
-  for (const [line, ceiling] of [['work', 63_900], ['talk', 32_250]] as const) {
+  // Stack data (`inspect_item`): one read-only tool on both lines for the data single stacks carry, so that one
+  // stack's data is read by slot and the whole of a chest never has to be (+562 chars; inspect_block's detail leaves
+  // stack data out). work 64,486 (ceiling 63,900 → 64,500), talk 32,811 (ceiling 32,250 → 32,850).
+  for (const [line, ceiling] of [['work', 64_500], ['talk', 32_850]] as const) {
     it(`Against growing back: the list of tools ${line === 'work' ? 'the work line' : 'the talk line'} gets every turn (for a model that cannot see pictures) is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))

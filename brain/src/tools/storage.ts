@@ -100,6 +100,9 @@ function pages(total: number, size: number): number {
   return Math.max(1, Math.ceil(total / size))
 }
 
+/** Said under a whole container whose listing marks stacks with data. */
+export const DATA_SLOTS_NOTE = '<data: slot N> marks stacks that carry data of their own (a tool\'s parts and statistics, what a stick or cell holds): inspect_item with "at" this container and those slots reads it.'
+
 export const listContainers: Tool = {
   name: 'list_containers',
   description: `Containers around you or around "at", nearest first, a page at a time: position, name, kind (chest, [drawers], [drawer controller], [machine], [ME terminal]), slots used and contents merged per item (the first ${KINDS_PER_LINE} kinds of each; radius 0 lists one container whole). Drawer and ME network counts are what is really stored. "AUTOMATED" marks a container with a hopper or pipe attached: part of your owner's automation.`,
@@ -158,6 +161,7 @@ export const listContainers: Tool = {
     const old = paged.filter(cutByServer).length
     if (whole && old > 0) notes.push('The game server did not list all of it (its mod is too old to list more than 60 kinds of a container). find_in_storage still finds a particular item in it.')
     if (paged.some(hugeNetwork)) notes.push(HUGE_NETWORK_NOTE)
+    if (whole && paged.some((c) => (c.items ?? []).some((it) => it.dataSlots?.length))) notes.push(DATA_SLOTS_NOTE)
     return { content: [`Within ${radius} blocks of ${from.of}: ${range}.`, ...lines, ...notes].join('\n'), data: { total, offset, containers: paged }, keepWhole: true }
   },
 }

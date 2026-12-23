@@ -86,6 +86,7 @@ The token a client says `hello` with decides its role, and the `hello` result st
 | `world.scan` | `{dim?,x1,z1,x2,z2}`, at most 64×64 columns | See below |
 | `world.find` | `{blocks:[id…], radius?(≤48), limit?(≤64)}` + center | `{matches:[{x,y,z,id,meta,dist}], total}`, nearest first |
 | `world.containers` | `{radius?(≤32), offset?=0, limit?=40(≤100), kinds?=60(≤2000), areas?}` + center | `{containers:[Container…], total, offset}`, nearest first. **`total` is the count in the whole range; `containers` is just one page starting at `offset`**; page through to see everything. Container is described below |
+| `world.stacks` | `{dim?,x,y,z}` (the inventory of that block) \| `{player}` (what that player holds) \| `{bot}` (the bot's own inventory, slots as in `bot.status`); `slots?:[n…]`(≤16), `path?` | The data single stacks carry (their saved tag, as in `world.block`'s `saved`): `{where:"container"\|"inventory"\|"held", slots, stacks:[…], dataCut?}`. Without `slots`: only the stacks that carry data, each `{…Item, slot, dataChars}` and no data. With `slots`: one entry per slot asked for, `{slot, empty:true}` or `{…Item, slot, data?}` (`data` absent when the stack carries none; `path` selects one part of it, `pathNotFound` when there is none). One budget (12 levels, 200 entries, 60,000 characters) covers the whole answer. `player` always gives the one held stack. No inventory at the position, or no such player: `not_found` |
 | `world.drawers` | `{dim?,x,y,z, below?, offset?=0, limit?=200(≤500)}` | Every drawer managed by one drawer controller (when the given position is an ordinary drawer, only that drawer), listed slot by slot; see below |
 | `world.entities` | `{radius?(≤64), offset?=0, limit?=80(≤100)}` + center | `{entities:[Entity…], total, offset, more}`. Sorted by distance, ties by UUID; the count beyond this page is in `more`, never silently truncated |
 | `world.entity` | `{uuid, dim?, bot?, detail?=false, path?}` | One loaded Entity. `not_found` when it cannot be found; chunks are not loaded. `detail/path` reads a non-player entity's own saved state, with the same limits, explicit-omission marking and path syntax as `world.block`; players get only public observations, their private save data is not exposed |
@@ -101,7 +102,7 @@ Container:
   "x":-509,"y":69,"z":90, "id":"IronChest:BlockIronChest", "name":"Compressed Chest",
   "kind":"drawers",              // absent: ordinary container; "drawers": drawer; "drawer_controller": drawer controller; "machine": GregTech machine; "me_terminal": ME terminal (see below); "me_network": a network read through an interface; "deep_storage": bulk storage (see "Counting each store once" below)
   "slots":243, "usedSlots":28,
-  "items":[Item…],               // merged by item, listing at most kinds kinds (default 60); when more are unlisted it carries "moreKinds":n. To see a big chest in full: center on it, radius 0, large kinds
+  "items":[Item…],               // merged by item, listing at most kinds kinds (default 60); when more are unlisted it carries "moreKinds":n. A kind some of whose stacks carry data of their own (a tag) has "dataSlots":[slot…] (at most 8, the rest counted in "moreDataSlots"): world.stacks reads them. To see a big chest in full: center on it, radius 0, large kinds
   "covers":[Cover…],             // the covers on each of its faces, and what covers that can hold things contain; absent when none. See "Covers and fluid tanks"
   "attached":[                   // adjacent blocks that push things in or pull things out on their own; this field is absent when none
     {"x":-516,"y":71,"z":85,"name":"Brass Item Pipe","kind":"item pipe"}   // kind: hopper, item pipe, fluid pipe, pipe (pipe-like blocks from other mods)
@@ -168,12 +169,14 @@ Container:
   "class":"gregtech.api.metatileentity.BaseMetaTileEntity",
   "says":[ "Output Hatch", "Stored Fluid: No Fluid", "0 L 16,000 L", "Locked to fluid.gas_gas" ],   // what it says to a scanner (GregTech machines have this; others omit it)
   "saved":{ "lockedFluidName":"gas_gas", "mMode":9, "mFacing":5, "Inventory":[], … },           // all the data in its save
-  "savedCut":true            // parts of saved were omitted (too deep, list too long, total too large); the omitted places say how to ask for them
+  "savedCut":true,           // parts of saved were omitted (too deep, list too long, total too large); the omitted places say how to ask for them
+  "stackDataOmitted":true    // the data the stacks in it carry (each stack's "tag") was left out, said in place: see below
 }
 ```
 
 - The keys of `saved` are the block's own internal names (`mMode`, `lockedFluidName`, `gt.covers`...), and values are as is. In the save, an item is a numeric ID meaningful only on this server; here it is replaced with the readable `{item, meta, count, name, …the rest as is}`.
 - By default it goes 6 levels deep, 40 entries per list, about 40,000 characters in total; places beyond that say "ask for this path". `path` selects just one part and relaxes the limits (12 levels, 200 entries, 60,000 characters), written like `gt.covers`, `Inventory[3].tag` (key names that themselves contain dots are written as is; lists use `[n]`). When the path does not exist, the result carries `pathNotFound:true` and gives the top level.
+- Without `path`, the data each stack inside carries (its `tag`: a tool's parts and statistics, enchantments, what a data stick holds) is left out: the whole of a block is about the block, and one chest of tools is otherwise thousands of characters. The `tag` is then a sentence saying so, and the answer carries `stackDataOmitted:true`. With `path` nothing is left out on that account; `world.stacks` reads the same data by slot. A brain older than this sees the sentence in place of the tag and can still ask by path.
 - Blocks with no data of their own (ordinary blocks) have only the existing fields, plus a one-line note.
 - This is reading, not acting; operating the block is still done through screens and right-clicking.
 

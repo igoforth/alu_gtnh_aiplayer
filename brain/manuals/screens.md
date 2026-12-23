@@ -51,6 +51,7 @@
 - 任何方块都能这样看：inspect_block 带 detail: true。结果里是它对扫描器自报的那几行话（GregTech 的机器有），和它存档里的全部数据，原样给出。没有人为某种机器挑过“该给你看哪几项”，所以别的结果里没写到的状态都在这里：机器的各种开关、仓锁定了什么、覆盖板怎么设的、格子里的东西带着什么附加数据。
 - 键是这个方块自己起的内部名字（mMode、lockedFluidName、gt.covers……），值是原样的，要你自己读懂；结果末尾会把里面出现的流体内部名、物品 id 对上游戏里的中文名。物品写成 { item, meta, count, name }。
 - 数据多时放不下：结果里写着一共多长、每一项多长；用 path 只看其中一项的全部（`path: "gt.covers"`、`"Inventory[3].tag"`）。在程序里 r.data.saved、r.data.says 是全的，可以写个循环把一片机器扫一遍。
+- 方块里每一组物品自己带的数据（工具的部件和属性、附魔、数据棒里存的东西）不在这份整体数据里，那一组的位置上写着被省略了。要看就按格子看：`list_containers` 带 at 那个方块、radius 0，带数据的那几组会标 `<data: slot N>`；`inspect_item { at, slots: [N, …] }` 只给这几组的数据（一次最多 16 格；path 只看其中一部分）。不带 at 时 inspect_item 看你自己的背包（不带 slots 就列出你哪几组带数据、各有多长），带 player 时看那个玩家手里拿的那一组。例：箱子里哪把剑最强——先列出箱子，再对几把剑所在的格子 inspect_item，比 InfiTool.Attack。
 - 例：大型化学反应釜说“输出空间不足”，可五个输出仓都是空的。对每个输出仓 `inspect_block { x, y, z, detail: true }`：它的话里有一行 Locked to fluid.gas_gas，存档数据里 lockedFluidName 是 gas_gas——这个仓被锁成只收炼油气，别的流体进不来。五个仓各锁了什么，一比就知道哪种产物没有仓收。
 - 这是看，不是动。看懂了“是什么状态”，要改它还是靠界面和右键（open_screen、click_slot、use_control、use_item）。
 

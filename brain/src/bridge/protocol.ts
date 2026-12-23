@@ -28,6 +28,32 @@ export interface Item {
   count: number
   /** Display name in the server's language, only for people and the model to read, not for matching. */
   name?: string
+  /**
+   * In a container listing, where stacks of a kind are merged: the slots whose stack carries data of its own (at most
+   * 8 named; moreDataSlots counts the rest). world.stacks reads them.
+   */
+  dataSlots?: number[]
+  moreDataSlots?: number
+}
+
+/** One stack as world.stacks gives it: empty for an empty slot; data only for a slot that was asked for. */
+export interface StackInfo extends Partial<Item> {
+  slot: number
+  empty?: boolean
+  durability?: number
+  /** How long this stack's data is, in characters (the listing without slots). */
+  dataChars?: number
+  /** What the stack carries: its saved data, the keys its mod's own. */
+  data?: unknown
+  pathNotFound?: boolean
+}
+
+export interface StacksResult {
+  where?: 'container' | 'inventory' | 'held'
+  /** How many slots the inventory has. */
+  slots?: number
+  stacks?: StackInfo[]
+  dataCut?: boolean
 }
 
 export interface InventoryItem extends Item {
@@ -266,6 +292,8 @@ export interface BlockInfo {
    * them.
    */
   savedCut?: boolean
+  /** The whole listing left out the data the stacks in it carry (each says so in place): world.stacks reads it by slot. */
+  stackDataOmitted?: boolean
   /** Only this part of saved was looked at. */
   path?: string
   /** That path doesn't exist: saved shows the top level. */

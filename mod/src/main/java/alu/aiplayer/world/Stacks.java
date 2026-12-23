@@ -1,0 +1,108 @@
+package alu.aiplayer.world;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import net.minecraft.inventory.IInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTBase;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.Names;
+import alu.aiplayer.util.Nbt;
+
+/**
+ * The data single stacks carry (world.stacks): what tells two stacks of one item apart beyond their count and wear,
+ * such as a tool's parts and statistics or what a data stick holds. A listing of an inventory names its stacks; this
+ * reads the ones asked for, slot by slot, so that the data of a whole chest never has to be read to see one item's.
+ */
+public final class Stacks {
+
+    private Stacks() {}
+
+    public static final int MAX_SLOTS = 16;
+
+    /**
+     * Without slots: every stack of the inventory that carries data, with its slot and how long that data is, and
+     * none of the data itself. With slots: those stacks, each with its data (the part at {@code path} when given).
+     */
+    public static JsonObject read(IInventory inv, int size, List<Integer> slots, String path) {
+        JsonObject o = new JsonObject();
+        o.addProperty("slots", size);
+        JsonArray out = new JsonArray();
+        if (slots == null) {
+            for (int i = 0; i < size; i++) {
+                ItemStack s = inv.getStackInSlot(i);
+                if (s == null || s.stackSize <= 0 || !s.hasTagCompound()) continue;
+                JsonObject item = Names.describe(s);
+                item.addProperty("slot", i);
+                item.addProperty("dataChars", length(s.getTagCompound()));
+                out.add(item);
+            }
+            o.add("stacks", out);
+            return o;
+        }
+        if (slots.size() > MAX_SLOTS) throw RpcException.tooLarge("at most " + MAX_SLOTS + " slots at a time");
+        // One budget for the whole answer: the first stacks are whole, and a later one says where it was cut.
+        Nbt.Limits limits = new Nbt.Limits();
+        limits.depth = 12;
+        limits.list = 200;
+        limits.chars = 60_000;
+        for (int slot : slots) {
+            if (slot < 0 || slot >= size) throw RpcException.badRequest("no slot " + slot + ": the slots are 0.." + (size - 1));
+            out.add(one(inv.getStackInSlot(slot), slot, path, limits));
+        }
+        o.add("stacks", out);
+        if (limits.cut) o.addProperty("dataCut", true);
+        return o;
+    }
+
+    /** One stack with its data, as {@link #read} gives each of the slots asked for. */
+    public static JsonObject one(ItemStack s, int slot, String path, Nbt.Limits limits) {
+        if (s == null || s.stackSize <= 0) {
+            JsonObject empty = new JsonObject();
+            empty.addProperty("slot", slot);
+            empty.addProperty("empty", true);
+            return empty;
+        }
+        JsonObject item = Names.describe(s);
+        item.addProperty("slot", slot);
+        if (!s.hasTagCompound()) return item;
+        boolean part = path != null && !path.trim()
+            .isEmpty();
+        NBTBase data = part ? Nbt.at(s.getTagCompound(), path) : s.getTagCompound();
+        if (data == null) {
+            item.addProperty("pathNotFound", true);
+            data = s.getTagCompound();
+        }
+        item.add("data", Nbt.json(data, limits));
+        return item;
+    }
+
+    private static int length(NBTBase tag) {
+        Nbt.Limits limits = new Nbt.Limits();
+        limits.depth = 12;
+        limits.list = 200;
+        limits.chars = 60_000;
+        JsonElement json = Nbt.json(tag, limits);
+        return json.toString()
+            .length();
+    }
+
+    /** The slots a request names, in its order and once each; null when it names none. */
+    public static List<Integer> slots(JsonArray asked) {
+        if (asked == null || asked.size() == 0) return null;
+        List<Integer> out = new ArrayList<>();
+        for (JsonElement e : asked) {
+            if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive()
+                .isNumber()) throw RpcException.badRequest("slots are whole numbers");
+            int slot = e.getAsInt();
+            if (!out.contains(slot)) out.add(slot);
+        }
+        return out;
+    }
+}

@@ -84,6 +84,7 @@
 | `world.scan` | `{dim?,x1,z1,x2,z2}`，最多 64×64 列 | 见下 |
 | `world.find` | `{blocks:[id…], radius?(≤48), limit?(≤64)}` + 中心 | `{matches:[{x,y,z,id,meta,dist}], total}`，由近到远 |
 | `world.containers` | `{radius?(≤32), offset?=0, limit?=40(≤100), kinds?=60(≤2000), areas?}` + 中心 | `{containers:[Container…], total, offset}`，由近到远。**`total` 是范围里的总数，`containers` 只是从 `offset` 起的一页**，要看全就翻页。Container 见下 |
+| `world.stacks` | `{dim?,x,y,z}`（那个方块的物品栏）\| `{player}`（那个玩家手里拿的）\| `{bot}`（bot 自己的背包，格子号同 `bot.status`）；`slots?:[n…]`（≤16）、`path?` | 单组物品自己带的数据（它存档里的 tag，写法同 `world.block` 的 `saved`）：`{where:"container"\|"inventory"\|"held", slots, stacks:[…], dataCut?}`。不带 `slots`：只列带数据的那几组，每组 `{…Item, slot, dataChars}`，不带数据本身。带 `slots`：问到的每一格一项，`{slot, empty:true}` 或 `{…Item, slot, data?}`（这一组没有数据就没有 `data`；`path` 只取其中一部分，找不到时带 `pathNotFound`）。整个回答共用一份额度（12 层、200 项、60,000 字符）。`player` 总是只给手里那一组。那里没有物品栏、没有这个玩家：`not_found` |
 | `world.drawers` | `{dim?,x,y,z, below?, offset?=0, limit?=200(≤500)}` | 一个抽屉管理器管着的全部抽屉（给的位置是普通抽屉时只有它自己），逐格列出，见下 |
 | `world.entities` | `{radius?(≤64), offset?=0, limit?=80(≤100)}` + 中心 | `{entities:[Entity…], total, offset, more}`。按距离、同距按 UUID 排；一页之外的数量在 `more`，不静默截断 |
 | `world.entity` | `{uuid, dim?, bot?, detail?=false, path?}` | 一个已加载的 Entity。找不到是 `not_found`，不加载区块。`detail/path` 读非玩家实体自己的存档状态，限额/显式省略/路径语法同 `world.block`；玩家只给公开观察，不暴露私人存档 |
@@ -99,7 +100,7 @@ Container：
   "x":-509,"y":69,"z":90, "id":"IronChest:BlockIronChest", "name":"Compressed Chest",
   "kind":"drawers",              // 没有：普通容器；"drawers"：抽屉；"drawer_controller"：抽屉管理器；"machine"：GregTech 机器；"me_terminal"：ME 终端（见下）；"me_network"：经接口读到的网络；"deep_storage"：大容量存储（见下“几处算一处”）
   "slots":243, "usedSlots":28,
-  "items":[Item…],               // 按物品合并，最多列 kinds 种（默认 60）；还有没列的时带 "moreKinds":n。要把一个大箱子看全：以它为中心、radius 0、kinds 给大
+  "items":[Item…],               // 按物品合并，最多列 kinds 种（默认 60）；还有没列的时带 "moreKinds":n。某一种里有几组自己带数据（tag）时带 "dataSlots":[格子…]（最多 8 个，其余计入 "moreDataSlots"）：world.stacks 按格子读。要把一个大箱子看全：以它为中心、radius 0、kinds 给大
   "covers":[Cover…],             // 它各个面上的覆盖板，以及能装东西的覆盖板里装着什么；没有就不带。见“覆盖板和流体罐”
   "attached":[                   // 紧挨着它、会自己往里送或往外抽东西的方块；没有就不带这个字段
     {"x":-516,"y":71,"z":85,"name":"Brass Item Pipe","kind":"item pipe"}   // kind：hopper、item pipe、fluid pipe、pipe（其他 mod 的管道类）
@@ -166,12 +167,14 @@ Container：
   "class":"gregtech.api.metatileentity.BaseMetaTileEntity",
   "says":[ "Output Hatch", "Stored Fluid: No Fluid", "0 L 16,000 L", "Locked to fluid.gas_gas" ],   // 它对扫描器说的话（GregTech 的机器有；别的没有就不带）
   "saved":{ "lockedFluidName":"gas_gas", "mMode":9, "mFacing":5, "Inventory":[], … },           // 它存档里的全部数据
-  "savedCut":true            // saved 里有被省略的部分（太深、列表太长、总量太大），省略处写着怎么要
+  "savedCut":true,           // saved 里有被省略的部分（太深、列表太长、总量太大），省略处写着怎么要
+  "stackDataOmitted":true    // 里面每组物品自己带的数据（那一组的 "tag"）被省略了，原位写明：见下
 }
 ```
 
 - `saved` 的键是方块自己起的内部名字（`mMode`、`lockedFluidName`、`gt.covers`……），值是原样的。物品在存档里是一个只在本服有意义的数字编号，这里换成了看得懂的 `{item, meta, count, name, …其余原样}`。
 - 默认给到 6 层深、每个列表 40 项、一共约 4 万字符；超出的地方写着“ask for this path”。`path` 指定只看其中一部分并放宽限制（12 层、200 项、6 万字符），写法如 `gt.covers`、`Inventory[3].tag`（键名里本身带点的照写；列表用 `[n]`）。路径不存在时带 `pathNotFound:true` 并给出顶层。
+- 不带 `path` 时，里面每组物品自己带的数据（它的 `tag`：工具的部件和属性、附魔、数据棒里存的东西）不给：整体数据说的是这个方块，而一箱工具光这些就有几千字符。这时 `tag` 是一句说明，回答带 `stackDataOmitted:true`。带 `path` 时不因此省略；`world.stacks` 按格子读同样的数据。比这早的大脑看到的是 tag 位置上的那句话，仍然可以按 path 要。
 - 没有自己数据的方块（普通方块）只有原有字段，外加一句说明。
 - 这是读，不是动；怎么操作它仍然是界面和右键那一套。
 

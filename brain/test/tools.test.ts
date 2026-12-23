@@ -2165,3 +2165,48 @@ describe('tool results', () => {
     assert.match(bad.content, /x must be a number; y must be an integer/)
   })
 })
+
+describe('inspect_item', () => {
+  const SWORD = { id: 'TConstruct:broadsword', meta: 0, count: 1, name: 'Bronze Broadsword', durability: 0.35 }
+  const DATA = { InfiTool: { Attack: 7, MiningSpeed: 650, TotalDurability: 427 } }
+  const at = { x: 5, y: 64, z: 5 }
+
+  it('A whole container marks the stacks that carry data with their slots, and inspect_item reads those slots', async (t) => {
+    const h = setup(t)
+    h.game.handlers['world.containers'] = () => ({ containers: [{ ...at, id: 'minecraft:chest', name: 'Chest', slots: 27, usedSlots: 2, items: [{ ...SWORD, count: 2, dataSlots: [9, 12] }] }], total: 1, offset: 0 })
+    h.game.handlers['world.stacks'] = (p) =>
+      Array.isArray(p.slots)
+        ? { where: 'container', slots: 27, stacks: [{ ...SWORD, slot: 9, data: DATA }, { ...SWORD, name: 'Steel Broadsword', slot: 12, data: { InfiTool: { Attack: 9 } } }, { slot: 3, empty: true }] }
+        : { where: 'container', slots: 27, stacks: [{ ...SWORD, slot: 9, dataChars: 61 }] }
+    const listed = await h.run('list_containers', { at, radius: 0 })
+    assert.match(listed.content, /2× TConstruct:broadsword "Bronze Broadsword" \(35% durability\) <data: slot 9, 12>/)
+    assert.match(listed.content, /inspect_item with "at" this container and those slots reads it/)
+    const index = await h.run('inspect_item', { at })
+    assert.match(index.content, /- slot 9: 1× TConstruct:broadsword "Bronze Broadsword" \(35% durability\), 61 characters of data/)
+    assert.doesNotMatch(index.content, /Attack/)
+    const read = await h.run('inspect_item', { at, slots: [9, 12, 3] })
+    assert.deepEqual(h.game.calls.at(-1), { method: 'world.stacks', params: { ...at, dim: 0, slots: [9, 12, 3] } })
+    assert.match(read.content, /slot 9: 1× TConstruct:broadsword "Bronze Broadsword" \(35% durability\):\n {2}InfiTool: \{"Attack":7,"MiningSpeed":650,"TotalDurability":427\}/)
+    assert.match(read.content, /slot 12: 1× TConstruct:broadsword "Steel Broadsword"[^\n]*:\n {2}InfiTool: \{"Attack":9\}/)
+    assert.match(read.content, /slot 3: empty/)
+  })
+
+  it('Reads its own inventory and what a player holds; an old body says so', async (t) => {
+    const h = setup(t)
+    const old = await h.run('inspect_item', {})
+    assert.equal(old.isError, true)
+    assert.match(old.content, /too old to read the data of single stacks/)
+    h.game.handlers['world.stacks'] = (p) => {
+      if (p.player === 'Nobody') throw new BridgeError('not_found', 'no player named Nobody is online')
+      if (p.player) return { where: 'held', stacks: [{ ...SWORD, slot: 0, data: DATA }] }
+      return Array.isArray(p.slots) ? { where: 'inventory', slots: 36, stacks: [{ ...SWORD, slot: 4, data: DATA }] } : { where: 'inventory', slots: 36, stacks: [{ ...SWORD, slot: 4, dataChars: 61 }] }
+    }
+    assert.match((await h.run('inspect_item', {})).content, /Stacks in your inventory that carry data of their own \(give "slots" to read it\):\n- slot 4:/)
+    assert.match((await h.run('inspect_item', { slots: [4] })).content, /In your inventory:\nslot 4: [^\n]*:\n {2}InfiTool: /)
+    assert.deepEqual(h.game.calls.at(-1), { method: 'world.stacks', params: { bot: 'Alu', slots: [4] } })
+    assert.match((await h.run('inspect_item', { player: 'Steve' })).content, /In Steve's hand:\nslot 0: [^\n]*:\n {2}InfiTool: /)
+    const none = await h.run('inspect_item', { player: 'Nobody' })
+    assert.equal(none.isError, true)
+    assert.match(none.content, /no player named Nobody is online/)
+  })
+})

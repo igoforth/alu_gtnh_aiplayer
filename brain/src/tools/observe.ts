@@ -1,6 +1,6 @@
 import { boxPieces, pieceCount } from './reach.ts'
 import { BridgeError } from '../bridge/protocol.ts'
-import type { BlockInfo, BlockPos, ProbeCandidate, ProbeNeeds } from '../bridge/protocol.ts'
+import type { BlockInfo, BlockPos, ProbeCandidate, ProbeNeeds, StackInfo, StacksResult } from '../bridge/protocol.ts'
 import {
   compactJson,
   COVER_NOTE,
@@ -234,6 +234,7 @@ function describeDetail(ctx: ToolContext, block: BlockInfo, room: number): strin
   lines.push(where)
   const body = savedLines(block.saved)
   const cutNote = block.savedCut === true ? ['Where an entry says "ask for this path" or "more entr(ies)", that part was left out: give it as "path" (written like gt.covers or Inventory[3].tag).'] : []
+  if (block.stackDataOmitted === true) cutNote.push('The data each stack in it carries is left out here: inspect_item reads it by slot (the stack\'s "Slot"), or give its path.')
   const used = (list: readonly string[]): number => list.reduce((n, line) => n + line.length + 1, 0)
   const total = used(body)
   const budget = room - used(lines) - used(cutNote) - used(tail)
@@ -401,6 +402,77 @@ export const findBlocks: Tool = {
     )
     const more = total > matches.length ? ` (${total} in range, showing the nearest ${matches.length})` : ''
     return `Found ${matches.length}${more}, nearest ${input.at ? `to ${from.of} ` : ''}first:\n${lines.join('\n')}`
+  },
+}
+
+const INSPECT_ITEM_MAX_SLOTS = 16
+
+/** One stack as inspect_item names it: slot, count, id, name, wear. */
+function stackLine(s: StackInfo): string {
+  if (s.empty === true || typeof s.id !== 'string') return `slot ${s.slot}: empty`
+  const name = nameOf(s)
+  const wear = typeof s.durability === 'number' ? ` (${Math.round(s.durability * 100)}% durability)` : ''
+  return `slot ${s.slot}: ${s.count ?? 1}× ${itemKey({ id: s.id, meta: s.meta ?? 0 })}${name ? ` "${name}"` : ''}${wear}`
+}
+
+export const inspectItem: Tool = {
+  name: 'inspect_item',
+  description:
+    'The data single stacks carry (a tool\'s statistics, enchantments, what a data stick holds), in your inventory, the container "at", or a player\'s hand. Without "slots": which stacks have data. With "slots": the data.',
+  inputSchema: obj({
+    at: obj({ x: { type: 'integer' }, y: { type: 'integer' }, z: { type: 'integer' } }, ['x', 'y', 'z']),
+    player: str(),
+    slots: arr(undefined, { type: 'integer' }, { max: INSPECT_ITEM_MAX_SLOTS }),
+    path: str('One part of the data.'),
+  }),
+  async run(ctx, input: { at?: At; player?: string; slots?: number[]; path?: string }): Promise<ToolResult | string> {
+    if (input.at && input.player) return fail('Give "at" or "player", not both.')
+    const path = input.path?.trim()
+    const slots = input.slots && input.slots.length > 0 ? input.slots : undefined
+    const pick = { ...(slots ? { slots } : {}), ...(path ? { path } : {}) }
+    let res: StacksResult
+    let of: string
+    try {
+      if (input.player) {
+        res = await ctx.bridge.worldStacks({ player: input.player, ...(path ? { path } : {}) })
+        of = `${input.player}'s hand`
+      } else if (input.at) {
+        const from = await lookFrom(ctx, input.at)
+        res = await ctx.bridge.worldStacks({ ...(from.center as BlockPos & { dim?: number }), ...pick })
+        of = `the container at ${formatPos(input.at)}`
+      } else {
+        res = await ctx.bridge.worldStacks({ bot: ctx.botName, ...pick })
+        of = 'your inventory'
+      }
+    } catch (e) {
+      if (e instanceof BridgeError && e.code === 'unknown_method') return fail('The game server\'s mod is too old to read the data of single stacks. inspect_block with "path" still reads one stack of a block (e.g. "Items[3].tag").')
+      if (e instanceof BridgeError && (e.code === 'not_found' || e.code === 'bad_request' || e.code === 'too_large')) return fail(e.message)
+      throw e
+    }
+    const stacks = res.stacks ?? []
+    const data = { ...(input.at ?? {}), ...res }
+    // What a player holds, or the slots asked for: each stack with its data
+    if (input.player || slots) {
+      const room = (ctx.maxResultChars?.() ?? DEFAULT_RESULT_MAX_CHARS) - 300
+      const lines: string[] = [`In ${of}:`]
+      let left = room
+      let dropped = 0
+      for (const s of stacks) {
+        const head = stackLine(s)
+        if (s.empty === true || typeof s.id !== 'string') { lines.push(head); continue }
+        if (s.data === undefined) { lines.push(`${head}: carries no data of its own.`); continue }
+        const body = savedLines(s.data)
+        const size = body.reduce((n, line) => n + line.length + 1, 0)
+        if (size > left) { dropped++; lines.push(`${head}: its data is ${size} characters, more than fits here with the others: ask for this slot alone, or for one "path" of it.`); continue }
+        left -= size
+        lines.push(`${head}${s.pathNotFound ? `: nothing at "${path}" in its data; all of it:` : path ? `, under "${path}":` : ':'}`, ...body)
+      }
+      if (res.dataCut === true && dropped === 0) lines.push('Where an entry says "ask for this path" or "more entr(ies)", that part was left out: give it as "path".')
+      return { content: lines.join('\n'), data, keepWhole: true }
+    }
+    if (stacks.length === 0) return { content: `No stack in ${of} carries data of its own${typeof res.slots === 'number' ? ` (${res.slots} slots)` : ''}.`, data }
+    const lines = stacks.map((s) => `- ${stackLine(s)}${typeof s.dataChars === 'number' ? `, ${s.dataChars} characters of data` : ''}`)
+    return { content: [`Stacks in ${of} that carry data of their own (give "slots" to read it):`, ...lines].join('\n'), data }
   },
 }
 

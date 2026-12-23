@@ -166,7 +166,7 @@ describe('helpers: sent out, handing back when done', () => {
 describe('helpers: look up, change nothing', () => {
   // A model that can't see images: no view_area or view_image (as with the two lines)
   const OFFERED = [
-    'worker_status', 'get_status', 'look_around', 'scan_area', 'inspect_block', 'find_blocks', 'list_containers', 'get_player_position',
+    'worker_status', 'get_status', 'look_around', 'scan_area', 'inspect_block', 'inspect_item', 'find_blocks', 'list_containers', 'get_player_position',
     'list_designs', 'run_program', 'view_draft', 'find_item', 'find_recipes', 'find_in_storage', 'find_machines', 'find_quests', 'get_quest',
     'read_guide', 'task_status', 'base_methods', 'list_manuals', 'read_manual', 'report_problem',
   ]

@@ -45,6 +45,7 @@ import type {
   TaskInfo,
   TaskList,
   TaskSpec,
+  StacksResult,
 } from './protocol.ts'
 
 /** BridgeClient satisfies this interface; tests can substitute a fake. */
@@ -76,6 +77,14 @@ export class BridgeApi {
    */
   worldBlock(p: Dim & BlockPos & { detail?: boolean; path?: string }): Promise<BlockInfo> {
     return this.call('world.block', p)
+  }
+  /**
+   * The data single stacks carry. At a block position: that inventory's; with player: what that player holds;
+   * otherwise the bot's own. Without slots: which stacks carry data, and how much. With slots (at most 16): those
+   * stacks with their data, path selecting one part of it.
+   */
+  worldStacks(p: ({ bot: string } | (Dim & BlockPos) | { player: string }) & { slots?: number[]; path?: string }): Promise<StacksResult> {
+    return this.call('world.stacks', p)
   }
   worldScan(p: Dim & { x1: number; z1: number; x2: number; z2: number }): Promise<ScanResult> {
     return this.call('world.scan', p)

@@ -103,7 +103,10 @@ public final class WorldQueries {
             te.writeToNBT(tag);
             net.minecraft.nbt.NBTBase part = alu.aiplayer.util.Nbt.at(tag, path);
             alu.aiplayer.util.Nbt.Limits limits = new alu.aiplayer.util.Nbt.Limits();
+            // The whole of a block is about the block: what each stack in it carries is asked for by path or by slot.
+            limits.stackData = false;
             if (path != null && !path.trim().isEmpty()) {
+                limits.stackData = true;
                 o.addProperty("path", path.trim());
                 limits.depth = 12;
                 limits.list = 200;
@@ -116,6 +119,7 @@ public final class WorldQueries {
             }
             o.add("saved", alu.aiplayer.util.Nbt.json(part, limits));
             if (limits.cut) o.addProperty("savedCut", true);
+            if (limits.stackDataOmitted) o.addProperty("stackDataOmitted", true);
         } catch (Throwable t) {
             o.addProperty("savedError", String.valueOf(t));
         }
@@ -1103,6 +1107,9 @@ public final class WorldQueries {
         }
     }
 
+    /** How many of a kind's slots with data a container listing names; the rest are counted. */
+    private static final int DATA_SLOTS_LISTED = 8;
+
     private static void tallyKind(Map<String, JsonObject> into, ItemStack s, long count) {
         String key = Names.itemId(s.getItem()) + "@" + Names.meta(s);
         JsonObject k = into.get(key);
@@ -1302,6 +1309,14 @@ public final class WorldQueries {
                         "count",
                         item.get("count")
                             .getAsLong() + s.stackSize);
+                }
+                // Stacks told apart only by what they carry are one line here: which slots hold such stacks
+                // (world.stacks reads them one by one).
+                if (s.hasTagCompound()) {
+                    JsonArray dataSlots = item.getAsJsonArray("dataSlots");
+                    if (dataSlots == null) item.add("dataSlots", dataSlots = new JsonArray());
+                    if (dataSlots.size() < DATA_SLOTS_LISTED) dataSlots.add(new com.google.gson.JsonPrimitive(i));
+                    else item.addProperty("moreDataSlots", (item.has("moreDataSlots") ? item.get("moreDataSlots").getAsInt() : 0) + 1);
                 }
             }
         } catch (Throwable t) {

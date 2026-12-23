@@ -29,6 +29,9 @@ public final class Nbt {
         public int depth = 6;
         public int list = 40;
         public int chars = 40_000;
+        /** Whether the data stacks carry is written out; when not, each says so and {@link #stackDataOmitted} is set. */
+        public boolean stackData = true;
+        public boolean stackDataOmitted;
         int used;
         public boolean cut;
     }
@@ -115,6 +118,12 @@ public final class Nbt {
                     break;
                 }
                 l.used += key.length() + 4;
+                if (stack != null && !l.stackData && key.equals("tag")) {
+                    o.addProperty(key, "(this stack's data is left out here: ask for this path, or read the stack by its slot)");
+                    l.used += 90;
+                    l.stackDataOmitted = true;
+                    continue;
+                }
                 o.add(key, json(c.getTag(key), l, depth + 1));
             }
             return o;

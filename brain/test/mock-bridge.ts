@@ -76,7 +76,7 @@ export interface MockContainer {
   id: string
   name: string
   slots: number
-  items: { id: string; meta: number; count: number; name: string }[]
+  items: { id: string; meta: number; count: number; name: string; dataSlots?: number[]; moreDataSlots?: number }[]
   /**
    * Drawers (Storage Drawers) are "drawers": count is the real stock and slots the number of compartments.
    * "drawer_controller" is a drawer controller: it holds nothing itself and manages all drawers.
@@ -429,6 +429,11 @@ export class MockBridge {
     this.emit('player.leave', { player: name, uuid: `uuid-${name.toLowerCase()}` })
   }
 
+  /**
+   * Stacks that carry data of their own (world.stacks), put there by tests: in the bot's inventory ("inventory"), in
+   * the container at a position, or in a player's hand.
+   */
+  stacks: { where: 'inventory' | { x: number; y: number; z: number } | { player: string }; slot: number; item: { id: string; meta: number; count: number; name: string; durability?: number }; data?: Json }[] = []
   containers: MockContainer[] = [
     {
       x: 12,
@@ -1025,6 +1030,25 @@ export class MockBridge {
         // A block without data of its own: only the usual fields plus a sentence saying so
         if ((p.detail === true || path) && block.loaded !== false && block.saved === undefined) return { ...block, detail: 'this block keeps no data of its own: its id and meta are all there is' }
         return block
+      }
+      case 'world.stacks': {
+        const slots = Array.isArray(p.slots) && p.slots.length > 0 ? (p.slots as number[]) : undefined
+        if (slots && slots.length > 16) throw new RpcError('too_large', 'at most 16 slots at a time')
+        const one = (s: (typeof this.stacks)[number] | undefined, slot: number): Json => (s ? { ...s.item, slot, ...(s.data !== undefined ? { data: s.data } : {}) } : { slot, empty: true })
+        if (typeof p.player === 'string') {
+          const name = p.player
+          if (!this.players.some((pl) => pl.name.toLowerCase() === name.toLowerCase())) throw new RpcError('not_found', `no player named ${name} is online`)
+          const held = this.stacks.find((s) => typeof s.where === 'object' && 'player' in s.where && s.where.player.toLowerCase() === name.toLowerCase())
+          return { where: 'held', stacks: [one(held, held?.slot ?? 0)] }
+        }
+        const at = typeof p.x === 'number' ? { x: this.num(p, 'x'), y: this.num(p, 'y'), z: this.num(p, 'z') } : undefined
+        const box = at ? this.containers.find((c) => c.x === at.x && c.y === at.y && c.z === at.z) : undefined
+        if (at && !box) throw new RpcError('not_found', `no inventory at ${at.x},${at.y},${at.z}`)
+        const here = this.stacks.filter((s) => (at ? typeof s.where === 'object' && 'x' in s.where && s.where.x === at.x && s.where.y === at.y && s.where.z === at.z : s.where === 'inventory'))
+        const size = box ? box.slots : 36
+        if (!slots) return { where: at ? 'container' : 'inventory', slots: size, stacks: here.filter((s) => s.data !== undefined).map((s) => ({ ...s.item, slot: s.slot, dataChars: JSON.stringify(s.data).length })) }
+        for (const slot of slots) if (slot < 0 || slot >= size) throw new RpcError('bad_request', `no slot ${slot}: the slots are 0..${size - 1}`)
+        return { where: at ? 'container' : 'inventory', slots: size, stacks: slots.map((slot) => one(here.find((s) => s.slot === slot), slot)) }
       }
       case 'world.scan': {
         const x1 = Math.min(this.num(p, 'x1'), this.num(p, 'x2'))

@@ -82,6 +82,9 @@ export interface MergedItem {
   /** The lowest remaining durability among items of the same kind (tools only). */
   minDurability?: number
   damageRanges?: { min: number; max: number; limit: number }[]
+  /** The slots of this kind whose stack carries data of its own (a container listing), and how many more there are. */
+  dataSlots?: number[]
+  moreDataSlots?: number
 }
 
 /** Merges counts by item (id + meta). */
@@ -99,6 +102,8 @@ export function mergeItems(items: readonly (Item | InventoryItem)[]): MergedItem
       map.set(key, m)
     }
     m.count += count
+    if (Array.isArray(it.dataSlots)) (m.dataSlots ??= []).push(...it.dataSlots)
+    if (typeof it.moreDataSlots === 'number') m.moreDataSlots = (m.moreDataSlots ?? 0) + it.moreDataSlots
     const durability = (it as InventoryItem).durability
     if (typeof durability === 'number') m.minDurability = Math.min(m.minDurability ?? 1, durability)
     if (typeof it.rawDamage === 'number' && typeof it.maxDamage === 'number') {
@@ -197,7 +202,7 @@ export function coverText(c: Cover, itemLimit = 12): string {
   if (c.slots !== undefined) {
     const merged = mergeItems(c.items ?? [])
     const hidden = Math.max(0, merged.length - itemLimit) + count(c.moreKinds)
-    const listed = merged.slice(0, itemLimit).map(formatItem).join(', ')
+    const listed = merged.slice(0, itemLimit).map((m) => formatItem(m)).join(', ')
     s += `, ${c.usedSlots ?? '?'}/${c.slots} slots used: ${merged.length === 0 && hidden === 0 ? 'empty' : `${listed}${hidden > 0 ? `${listed ? ', ' : ''}… and ${hidden} more kinds` : ''}`}`
   } else if (c.screen === true) s += ' (has a screen of its own)'
   return s
@@ -314,20 +319,22 @@ export function dataWithLocalNames(value: unknown, depth = 0, key = ''): unknown
   return out
 }
 
-export function formatItem(m: MergedItem): string {
+/** dataSlots: also which slots hold stacks with data of their own (for the listing of one whole container). */
+export function formatItem(m: MergedItem, opts: { dataSlots?: boolean } = {}): string {
   let s = `${m.count}× ${itemKey(m)}`
   const name = nameOf(m)
   if (name) s += ` "${name}"`
   if (m.minDurability !== undefined) s += ` (${Math.round(m.minDurability * 100)}% durability)`
   if (m.damageRanges?.length) s += ` [raw damage ${m.damageRanges.map((r) => `${r.min}${r.max !== r.min ? `–${r.max}` : ''}/${r.limit}`).join(', ')}]`
   if (m.fluidContainer) s += ` {container: ${tankText(m.fluidContainer)}}`
+  if (opts.dataSlots && m.dataSlots?.length) s += ` <data: slot ${m.dataSlots.join(', ')}${m.moreDataSlots ? ` and ${m.moreDataSlots} more` : ''}>`
   return s
 }
 
 export function formatItems(items: readonly (Item | InventoryItem)[], limit: number): string {
   const merged = mergeItems(items)
   if (merged.length === 0) return 'empty'
-  const shown = merged.slice(0, limit).map(formatItem).join(', ')
+  const shown = merged.slice(0, limit).map((m) => formatItem(m)).join(', ')
   return merged.length > limit ? `${shown}, … and ${merged.length - limit} more kinds` : shown
 }
 
@@ -649,7 +656,9 @@ export function formatContainer(c: ContainerInfo, itemLimit: number): string {
   // itself didn't give (moreKinds). How to see everything is for the calling tool to say in its result
   const merged = mergeItems(c.items ?? [])
   const hidden = Math.max(0, merged.length - itemLimit) + count(c.moreKinds)
-  const listed = merged.slice(0, itemLimit).map(formatItem).join(', ')
+  // One container listed whole: the stacks that carry data of their own are marked with their slots
+  const whole = itemLimit === Number.POSITIVE_INFINITY
+  const listed = merged.slice(0, itemLimit).map((m) => formatItem(m, { dataSlots: whole })).join(', ')
   return `${head}${note}: ${merged.length === 0 && hidden === 0 ? 'empty' : `${listed}${hidden > 0 ? `${listed ? ', ' : ''}… and ${hidden} more kinds` : ''}`}${covers}`
 }
 
