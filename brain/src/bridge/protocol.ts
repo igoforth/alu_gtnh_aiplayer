@@ -165,6 +165,10 @@ export interface BotStatus {
   yaw?: number
   pitch?: number
   onGround?: boolean
+  /** The game lets it start flying by itself (creative mode, or something worn or carried grants it); absent when not. */
+  canFly?: boolean
+  /** It is in that flight; absent when not. */
+  flying?: boolean
   sprinting?: boolean
   inWater?: boolean
   health?: number

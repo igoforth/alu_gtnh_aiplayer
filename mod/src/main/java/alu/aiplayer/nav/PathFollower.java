@@ -22,6 +22,10 @@ import alu.aiplayer.nav.PathSearch.Step;
  * Walks a path by pressing movement keys, so the body moves under ordinary player physics. Before each step it
  * looks at the world as it is now and digs away whatever blocks the way, if allowed; when a step does not work out
  * within its time it reports BLOCKED and the navigator plans again from wherever the bot ended up.
+ * <p>
+ * Steps of flight start the flight of creative mode as two taps of jump do and steer it with jump and sneak, aiming
+ * at the furthest step of the flight that lies in a straight open line; the flight is ended before any other kind
+ * of step and at the end of the way.
  */
 public final class PathFollower {
 
@@ -57,6 +61,11 @@ public final class PathFollower {
     private int doorWait;
     private int doorTries;
     private int rideWait;
+    /** The step of a flight being flown to (-1 before any), and what was so when it was chosen. */
+    private int flyAim = -1;
+    private int flyLooked;
+    private boolean flyThrough;
+    private double flyFromY, flyFromAcross;
 
     public String failCode;
     public String failMessage;
@@ -125,6 +134,8 @@ public final class PathFollower {
                 return "climb down";
             case PathSearch.SWIM:
                 return "swim";
+            case PathSearch.FLY:
+                return "fly";
             default:
                 return "move";
         }
@@ -182,6 +193,9 @@ public final class PathFollower {
                 null);
         }
 
+        if (s.move == PathSearch.FLY) return fly(p);
+        // Walking is done on the ground: let go of the flight and come down the little that is left.
+        if (p.capabilities.isFlying) bot.fly(false);
         NavWorld nav = new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors());
         if (s.move == PathSearch.ELEVATOR) return ride(p, s, px, py, pz);
         int[] blocked = firstBlocked(nav, s, px, py, pz);
@@ -260,6 +274,133 @@ public final class PathFollower {
         if (p.onGround) bot.motion.jump = true;
         return Status.MOVING;
     }
+
+    /** Whether the flight ends in this step's cell: no step of flight follows it. */
+    private boolean landing() {
+        return index + 1 >= steps.size() || steps.get(index + 1).move != PathSearch.FLY;
+    }
+
+    /** The last step of the flight the current step belongs to: where it lands. */
+    private int lastOfFlight() {
+        int last = index;
+        while (last + 1 < steps.size() && steps.get(last + 1).move == PathSearch.FLY) last++;
+        return last;
+    }
+
+    /**
+     * Flies toward the step's cell. Off the ground first, as the first of a player's two taps of jump takes it, then
+     * the flight is started.
+     * <p>
+     * It does not fly from cell to cell: every few ticks it looks along the flight for the furthest step it can
+     * reach in a straight line with room around the body, and makes that the step in hand. Height follows the line
+     * from where that step was chosen to its cell, going by where the present upward speed will leave the body once
+     * it has glided out. Toward a step it has to stop or turn at it lets the speed fall with the distance left,
+     * since a flying body glides on for about ten times its speed. Over the cell the flight ends in, and slow, it
+     * sinks until it stands, which ends the flight.
+     */
+    private Status fly(EntityPlayerMP p) {
+        Step s = steps.get(index);
+        boolean lands = landing();
+        if (!p.capabilities.isFlying) {
+            // Down already, beside the middle of the cell the flight ends in: the rest is a step on foot.
+            if (lands && p.onGround && MathHelper.floor_double(p.posX) == s.x && MathHelper.floor_double(p.posZ) == s.z) {
+                bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+                return Status.MOVING;
+            }
+            if (!p.capabilities.allowFlying) return blocked("the bot may no longer fly", null);
+            if (p.onGround) {
+                bot.motion.jump = true;
+                return Status.MOVING;
+            }
+            bot.fly(true);
+        }
+        if (flyAim != index || ++flyLooked >= FLY_LOOK_EVERY) {
+            flyLooked = 0;
+            int last = lastOfFlight();
+            int furthest = Math.min(last, index + FLY_LOOK_AHEAD);
+            int aim = index;
+            NavWorld nav = new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors());
+            for (int j = furthest; j > index; j--) {
+                if (clearFlight(nav, p, steps.get(j))) {
+                    aim = j;
+                    break;
+                }
+            }
+            // Past the step aimed at the way goes on in sight only when the look-ahead, not a wall, ended the look.
+            flyThrough = aim == furthest && aim < last;
+            if (aim != flyAim) {
+                stepsDone += aim - index;
+                index = aim;
+                flyAim = aim;
+                stepTicks = 0;
+                s = steps.get(index);
+                lands = landing();
+                flyFromY = p.posY;
+                flyFromAcross = across(p, s);
+            }
+        }
+        double across = across(p, s);
+        double toY = s.y + FLY_HEIGHT_IN_CELL;
+        double lineY = flyFromAcross < 0.5 ? toY : toY + (flyFromY - toY) * Math.min(1.0, across / flyFromAcross);
+        double settles = p.posY + p.motionY * FLY_GLIDE;
+        double speed = Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ);
+        boolean over = across <= 0.3;
+        if (lands && over) {
+            if (speed < FLY_SLOWEST) bot.motion.sneak = true;
+            return Status.MOVING;
+        }
+        if (settles < lineY - FLY_HEIGHT_SLACK) bot.motion.jump = true;
+        else if (settles > lineY + FLY_HEIGHT_SLACK) bot.motion.sneak = true;
+        // Far off the line in height, the body waits where it is across until it is back on it.
+        if (over || Math.abs(p.posY - lineY) > 1.0) return Status.MOVING;
+        double toward = (p.motionX * (s.x + 0.5 - p.posX) + p.motionZ * (s.z + 0.5 - p.posZ)) / across;
+        double fastest = flyThrough ? Double.MAX_VALUE : Math.max(FLY_SLOWEST, across * FLY_SLOWING);
+        if (toward < fastest) bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
+        return Status.MOVING;
+    }
+
+    private static double across(EntityPlayerMP p, Step s) {
+        double dx = s.x + 0.5 - p.posX, dz = s.z + 0.5 - p.posZ;
+        return Math.sqrt(dx * dx + dz * dz);
+    }
+
+    /**
+     * Whether the body can fly in a straight line from where it is into the step's cell: at every half block of the
+     * way, the cells its box would be in, with a margin beside and above it, are open.
+     */
+    private static boolean clearFlight(NavWorld nav, EntityPlayerMP p, Step s) {
+        double dx = s.x + 0.5 - p.posX, dy = s.y + FLY_HEIGHT_IN_CELL - p.posY, dz = s.z + 0.5 - p.posZ;
+        int n = Math.max(1, (int) Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz) * 2));
+        for (int i = 1; i <= n; i++) {
+            double x = p.posX + dx * i / n, y = p.posY + dy * i / n, z = p.posZ + dz * i / n;
+            int x0 = MathHelper.floor_double(x - FLY_ROOM_BESIDE), x1 = MathHelper.floor_double(x + FLY_ROOM_BESIDE);
+            int z0 = MathHelper.floor_double(z - FLY_ROOM_BESIDE), z1 = MathHelper.floor_double(z + FLY_ROOM_BESIDE);
+            int y0 = MathHelper.floor_double(y + 0.05), y1 = MathHelper.floor_double(y + FLY_ROOM_ABOVE);
+            for (int cx = x0; cx <= x1; cx++) {
+                for (int cz = z0; cz <= z1; cz++) {
+                    for (int cy = y0; cy <= y1; cy++) {
+                        if (nav.cls(cx, cy, cz) != NavWorld.OPEN) return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /** How many times its present upward speed a flying body still rises once the keys are let go (it keeps 0.6 a tick). */
+    private static final double FLY_GLIDE = 2.5;
+    /** How many steps of the flight past the one in hand are looked at for a straight way, and how often in ticks. */
+    private static final int FLY_LOOK_AHEAD = 6;
+    private static final int FLY_LOOK_EVERY = 4;
+    /** Where in a cell's height the feet are flown to, and how far from the line they may settle before a key is pressed. */
+    private static final double FLY_HEIGHT_IN_CELL = 0.5;
+    private static final double FLY_HEIGHT_SLACK = 0.25;
+    /** Half the body's width with a margin, and its height with one: the room a straight way needs. */
+    private static final double FLY_ROOM_BESIDE = 0.45;
+    private static final double FLY_ROOM_ABOVE = 2.1;
+    /** Speed across allowed per block still to go toward a step to stop or turn at, and the least it is let fall to. */
+    private static final double FLY_SLOWING = 0.12;
+    private static final double FLY_SLOWEST = 0.12;
 
     /** Right-clicks a closed door in the way. One that stays shut after two tries is remembered as a wall. */
     private Status openDoor(EntityPlayerMP p, int[] door) {
@@ -371,6 +512,9 @@ public final class PathFollower {
 
     private boolean arrived(EntityPlayerMP p, Step s) {
         if (MathHelper.floor_double(p.posX) != s.x || MathHelper.floor_double(p.posZ) != s.z) return false;
+        // Passing through in flight: there once the body is within the cell's height. A flight that ends here has
+        // arrived as any step has, standing.
+        if (s.move == PathSearch.FLY && !landing()) return p.posY > s.y - 0.05 && p.posY < s.y + 1.0;
         if (!(p.onGround || p.isInWater())) {
             // Holding on to a ladder: there once the feet are in the step's cell.
             return p.isOnLadder() && MathHelper.floor_double(p.posY + 0.01) == s.y && index + 1 < steps.size();
@@ -451,6 +595,8 @@ public final class PathFollower {
                 return 80;
             case PathSearch.PILLAR:
                 return 70;
+            case PathSearch.FLY:
+                return 240;
             default:
                 return 50;
         }

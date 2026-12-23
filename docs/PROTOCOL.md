@@ -321,6 +321,7 @@ PlayerView（`world.player` 的结果，也是 `chat`、`whisper` 事件里的 `
   "name":"Alu","uuid":"…","online":true,"dim":0,
   "pos":{"x":10.5,"y":64.0,"z":-3.5},"block":{"x":10,"y":64,"z":-4},
   "yaw":90.0,"pitch":0.0,"onGround":true,"sprinting":false,"inWater":false,   // sprinting：正在疾跑（平直路段自动跑，见配置 sprint）
+  "canFly":true,"flying":true,   // canFly：游戏允许它开始创造模式的那种飞行（就是那个模式，或者穿戴、携带的东西给的）；flying：它正在这样飞。为 false 时不出现
   "health":20.0,"maxHealth":20.0,"food":20,"xpLevel":0,
   "heldSlot":0,"held":Item|null,
   "inventory":[{"slot":0,"id":"…","meta":0,"count":1,"name":"…","durability":0.83}],  // slot 0–8 快捷栏，9–35 背包；durability 是剩余比例，仅工具有
@@ -733,7 +734,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `craft` | `{id, meta?=0, count?=1, recipe?=0, table?:{x,y,z}}`，或 `{grid:[9 格], gives?:{id,meta?,count?}, rounds?=1, table?}` | 手工合成：用身上的材料按配方摆好、取成品。第一种写法按服务器自己知道的配方：`count` 是想要的个数，`recipe` 是 `recipe.find` 里的 `index`。第二种写法由调用方把摆法说出来，见下 |
 | `process` | `{machine:{x,y,z}, inputs:[{id,meta?,count}], circuit?, fluids?:[{id,meta?,count}], expect?:[{id,meta?,count}], bus?:{x,y,z}, wait?=180, leave?=false}` | 用一台 GT 机器加工一批：把原料放进去，等它做完，把产物取回来。`machine` 是单方块机器，或多方块机器的主机。`wait` 是最多等多少秒（5–3600）。其余见下 |
 | `use` | `{item?:{id,meta?}, on?:{x,y,z}, entity?:{uuid,dim}, approach?:"walk"\|"current", side?, hit?:{x,y,z}, times?=1(≤64), every?=4(1–40 tick), sneak?=false, left?=false}` | 右键一下，像玩家那样：手里拿着 `item`（不给就是空手，这时必须给 `on` 或 `entity`），对着空中（不给目标：吃、喝、穿戴、打开它自己的界面）、方块 `on` 或实体 `entity`（会先走过去）。可以指定点哪个面、点面上的哪一点、连点几下。见下 |
-| `hold` | `{ticks(1–1200), jump?, sneak?, toward?:{x,z}, range?=1, y?, above?}` | 按住几个键一段时间，像玩家那样：`jump` 跳（空格）、`sneak` 潜行（Shift）、`toward` 朝那一列方块的中心按住前进（边走边转向它）。不找路、不挖不放，前面有什么就撞上什么。按了会怎样由世界和身上穿的东西决定（穿着开着的直升机背包，按住跳是往上升、按住潜行是往下降）。到 `ticks`、脚到 `y`（从下往上升到它，或从上往下降到它）、离地高度到 `above`（同样两个方向；0 是落地）、或者离 `toward` 水平不到 `range` 格时松手结束。见下 |
+| `hold` | `{ticks(1–1200), jump?, sneak?, fly?, toward?:{x,z}, range?=1, y?, above?}` | 按住几个键一段时间，像玩家那样：`jump` 跳（空格）、`sneak` 潜行（Shift）、`toward` 朝那一列方块的中心按住前进（边走边转向它）。不找路、不挖不放，前面有什么就撞上什么。按了会怎样由世界和身上穿的东西决定（穿着开着的直升机背包，按住跳是往上升、按住潜行是往下降）。`fly`（true 或 false）先连按两下跳，像玩家开始或结束创造模式的那种飞行一样：只对可以飞的 bot 生效（`BotStatus` 的 `canFly`），不管是什么给的；不能飞时什么也不做。在地上时第一下是起跳，脚离地后飞行才开始。飞行中按住跳上升、按住潜行下降，每 tick 给速度加减 0.15 格，和客户端的做法一样；都不按就悬停，任务结束后也一样；碰到地面时飞行结束。不认识 `fly` 的旧身体会忽略它，结果里也没有 `flying`。到 `ticks`、脚到 `y`（从下往上升到它，或从上往下降到它）、离地高度到 `above`（同样两个方向；0 是落地）、或者离 `toward` 水平不到 `range` 格时松手结束。见下 |
 | `wait` | `{ticks}` | 原地等待 |
 
 规则和边界：
@@ -838,6 +839,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
   - process不自动代办单方块装液或额外按钮操作；已支持的流体格、按钮可通过screen.*按玩家方式另做，不是整台机器都不能用。
 - **门和电梯**：走路时会开门（原版木门、栅栏门、以及配置 `doorBlocks` 里的门，如木匠方块的卷帘门），走过去以后随手关上；铁门这类只能用红石开的不行。会走楼梯、爬梯子（见上）。
   会坐 OpenBlocks 电梯（站上去，相当于跳一下上楼、蹲一下下楼）。门打不开或电梯不动时换别的路。
+- **飞行**：对游戏允许像创造模式那样飞的 bot（`BotStatus` 的 `canFly`：就是那个模式，或者任何穿戴、携带的东西给的），路线可以穿过空中。一步飞行是沿六个方向之一直飞 1、2、4、8 或 16 格，经过的格要有三格净空；飞一格算 2.5 tick，走一格算 4.7，起飞和降落另加 14，所以大约七格以上的路段会飞，只有飞才到得了的地方也会飞。起飞和操控与客户端的做法一样（见 `hold` 任务的 `fly`）：瞄准这段飞行里能沿直线、身体周围留有余地到达的最远一步，在必须停下或转弯的点之前减速，在每段飞行的最后一格落地，路线从不在空中结束，在空中从不挖也不放方块。不能再飞时这一步受阻，路线会不带飞行重新规划。步行报告里这种移动叫 `fly`。
 - **从高处下来**：直接协议旧调用省略maxDrop时，无敌最多40格、非无敌3格；大脑在支持该参数的入口明确给默认3，模型可显式选择。收尾拆脚下支撑也不能突破所选落差。
   数量按 bot 背包里实际增减的数目计。
 
@@ -855,7 +857,7 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
   - 目标范围里没有一格站得住（目标格里有走路不挖的东西、头顶那格有东西、或者脚下是空的而且 `climb:false`），一开始就以 `unreachable` 失败，不去找路：消息以 `nothing to stand on at the destination:` 开头，说明是哪一格是什么；`error.detail` 是 `{x,y,z, feet, head, below}`，后三个是那三格的 `{id, meta?}`（没加载是 `{loaded:false}`）。原来这种目标会被当成到了：站在低两格的地方报完成，或者垫土把楼梯口填上。
   - `climb:false` 走不到、而允许垫方块就能到时，消息是 `no way there without stacking blocks to climb on; one that stacks N exists (climb: true allows stacking them)`，`error.detail.climbingBlocksWouldTake` 是 N；身上没有垫脚方块时消息里另说一句。
   - **以 `stuck` 结束的走路**（任何任务都一样：走路的部分是共用的）会说出它知道的事实，写在消息里原因的后面，也写在 `goto`、`goto_player`、`give` 和走向容器的任务的 `error.detail` 里：`at:{x,y,z}` 是停下的位置；站在水里时有 `inWater:true` 和 `waterFlows`（那里的水是不是流动的水，流水会推着 bot 走）；`blocked:{x,y,z, move, why, by?:{x,y,z, block?}}` 是路线上最后没走成的那一步（它要到的格子、这一步是哪种走法、哪里不对，以及挡路的格子和它的 `id/meta`，走路说得出是哪一格时才有；只是超时的一步没有）；`blockedTimes` 是这趟路上有多少步被挡住；`serverMoves` 是走路期间服务器把 bot 传送走了几次（命令、别的 mod、插件；走路自己乘的电梯不算），不为 0 时还有 `lastServerMove:{from:{x,y,z}, to:{x,y,z}}`。bot 的移动是服务器按它按的键算出来的，没有客户端位置可供服务器纠正：身体到了它没走去的地方，要么是被传送了（这里计数），要么是被流水带走了（`waterFlows`）。原来消息只有 `kept getting blocked on the way`（意见簿 f12：一再停在水洞里的走路，分不清是不是服务器把 bot 拉了回去）。
-- `hold`：`{held, stopped, from, pos, block, onGround, aboveGround?, motion, lowest, highest, distance?, track, tanks?}`。`held` 是按了几个 tick；`stopped` 是为什么松手（`ticks` 时间到、`y` 到了那个高度、`above` 离地到了那个高度、`arrived` 到了 `toward` 的 `range` 以内）；`from`、`pos` 是开始和现在的位置（小数）；`aboveGround`、`motion` 同 `BotStatus`（松手那一刻还在动的，之后还会接着滑一段）；`lowest`、`highest` 是脚的最低、最高；`distance` 是现在离 `toward` 多远；`track` 是路上最多约 30 个点 `[{t, x,y,z, above?}]`（`t` 是第几个 tick）；`tanks` 是穿着的东西的罐 `[{slot, fluid?, name?, amount, capacity, was}]`（`was` 是开始时的量）。
+- `hold`：`{held, stopped, from, pos, block, onGround, canFly, flying, aboveGround?, motion, lowest, highest, distance?, track, tanks?}`。`held` 是按了几个 tick；`canFly`、`flying` 是现在游戏是否允许 bot 像创造模式那样飞、它是否正在这样飞（认识 `fly` 的身体总会给出这两项）；`stopped` 是为什么松手（`ticks` 时间到、`y` 到了那个高度、`above` 离地到了那个高度、`arrived` 到了 `toward` 的 `range` 以内）；`from`、`pos` 是开始和现在的位置（小数）；`aboveGround`、`motion` 同 `BotStatus`（松手那一刻还在动的，之后还会接着滑一段）；`lowest`、`highest` 是脚的最低、最高；`distance` 是现在离 `toward` 多远；`track` 是路上最多约 30 个点 `[{t, x,y,z, above?}]`（`t` 是第几个 tick）；`tanks` 是穿着的东西的罐 `[{slot, fluid?, name?, amount, capacity, was}]`（`was` 是开始时的量）。
 
 ### 托管的大脑
 

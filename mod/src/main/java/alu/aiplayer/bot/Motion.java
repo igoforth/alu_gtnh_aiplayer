@@ -13,6 +13,8 @@ public final class Motion {
     private static final float MAX_TURN_PER_TICK = 50.0F;
     private static final float SPRINT_FORWARD = 0.8F;
     private static final int SPRINT_MIN_FOOD = 6;
+    /** What a client adds to or takes from the upward speed each tick that jump or sneak is held in flight. */
+    private static final double FLY_LIFT = 0.15;
 
     private boolean moving;
     private double dirX;
@@ -89,6 +91,12 @@ public final class Motion {
         p.moveForward = forward;
         p.moveStrafing = strafe;
         p.setJumping(jump);
+        // The flight a player may start by itself (creative mode, and whatever grants it in survival) is steered by
+        // the client: the game then moves the body by this speed and lets it hover.
+        if (p.capabilities.isFlying) {
+            if (sneak) p.motionY -= FLY_LIFT;
+            if (jump) p.motionY += FLY_LIFT;
+        }
         if (p.isSneaking() != sneak) p.setSneaking(sneak);
         // The conditions a client holds its own player to: moving forward, fed, able to see, not using an item, not in
         // water. The flag is what makes the server move the body faster and what other players' clients show as

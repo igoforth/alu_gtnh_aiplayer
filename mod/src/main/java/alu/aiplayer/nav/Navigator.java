@@ -132,7 +132,7 @@ public final class Navigator {
         return maxDrop >= 0 ? maxDrop : bot.invulnerable ? PathSearch.FEARLESS_DROP : PathSearch.SAFE_DROP;
     }
 
-    /** Interactions may use an already reachable airborne position; this never plans a flight. */
+    /** Interactions may use an already reachable airborne position. */
     public void interaction(boolean currentOnly) {
         this.interaction = true;
         this.currentOnly = currentOnly;
@@ -176,10 +176,12 @@ public final class Navigator {
             return Status.ARRIVED;
         }
         if (currentOnly) return fail("out_of_reach", "the target is not reachable from the current position (distance, requested face or line of sight); approach=current does not move", null);
-        if (++ticks > MAX_TICKS) return fail("stuck", "walking approach timed out after 90 seconds of game ticks; no flight route was attempted", null);
-        // A walking plan cannot control a hovering body. Allow a normal jump/fall to settle, but do not
-        // repeatedly search from mid-air while a backpack spends fuel. Stopping does not switch equipment off.
-        if (!(p.onGround || p.isInWater() || p.isOnLadder())) {
+        // The flight of creative mode is part of the plan for a bot the game lets fly that way, whatever grants it.
+        boolean mayFly = p.capabilities.allowFlying;
+        if (++ticks > MAX_TICKS) return fail("stuck", "the approach timed out after 90 seconds of game ticks" + (mayFly ? "" : "; no flight route was attempted"), null);
+        // A walking plan cannot control a body that a pack keeps in the air. Allow a normal jump/fall to settle, but
+        // do not repeatedly search from mid-air while a backpack spends fuel. Stopping does not switch equipment off.
+        if (!mayFly && !(p.onGround || p.isInWater() || p.isOnLadder())) {
             if (++airTicks >= 60) return fail("unreachable", "still airborne after 3 seconds; walking cannot approach from here. Reposition with movement controls or land first; flight equipment is unchanged and may keep consuming fuel", null);
             if (follower == null) return Status.WORKING;
         } else airTicks = 0;
@@ -221,7 +223,8 @@ public final class Navigator {
                 probing || (!gentle && mayPillar && Rules.scaffold(p) != null),
                 gentle ? MAX_NODES : MAX_NODES_CLIMBING,
                 maxDrop(),
-                swim);
+                swim,
+                mayFly);
         }
 
         PathSearch.Status st = search.step(budget());

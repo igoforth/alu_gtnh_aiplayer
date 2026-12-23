@@ -20,6 +20,11 @@ import alu.aiplayer.util.J;
  * straight into whatever is there. What holding them does depends on the world and on what the bot wears: on foot,
  * jump hops and sneak crouches; with a flying pack on, jump climbs and sneak sinks, as that mod has it.
  * <p>
+ * {@code fly} taps jump twice first, as a player does to start or end the flight of creative mode. It does that for
+ * whoever may fly, whatever grants it, and nothing for anyone else. From the ground the first tap is a jump and the
+ * second comes once the feet have left it, since a flight that starts on the ground ends there in the same tick.
+ * In that flight jump climbs, sneak sinks, and with neither the bot stays where it is, also after the task.
+ * <p>
  * It ends after its ticks, or sooner when the feet reach a given height, or a given height above the ground (from
  * below or from above; 0 is touching down), or when the bot is within range of the point it heads for. The result
  * says where the bot is then, how high above the ground, how it moves, the way it went, and what the tanks of what
@@ -33,6 +38,10 @@ public final class HoldTask extends Task {
 
     private final int ticks;
     private final boolean jump, sneak;
+    /** The flight to have after two taps of jump; null taps nothing. */
+    private final Boolean fly;
+    /** The taps are still to be made. */
+    private boolean tapping;
     /** The block column to head for; null holds no forward key. */
     private final int[] toward;
     private final double range;
@@ -58,6 +67,7 @@ public final class HoldTask extends Task {
         }
         jump = J.bool(params, "jump", false);
         sneak = J.bool(params, "sneak", false);
+        fly = J.has(params, "fly") ? J.bool(params, "fly", false) : null;
         JsonObject t = J.object(params, "toward");
         toward = t == null ? null : new int[] { J.reqCoord(t, "x"), J.reqCoord(t, "z") };
         range = Math.max(0.1, Math.min(32, J.d(params, "range", 1.0)));
@@ -89,6 +99,7 @@ public final class HoldTask extends Task {
         for (Map.Entry<String, FluidTank> e : ModClients.wornTanks(p)
             .entrySet()) tanksBefore.put(e.getKey(), e.getValue()
                 .getFluidAmount());
+        tapping = fly != null && p.capabilities.allowFlying && p.capabilities.isFlying != fly;
         phase = "holding " + keys();
         progressTotal = ticks;
     }
@@ -128,6 +139,14 @@ public final class HoldTask extends Task {
         }
         bot.motion.jump = jump;
         bot.motion.sneak = sneak;
+        if (tapping) {
+            if (fly && p.onGround) {
+                bot.motion.jump = true;
+            } else {
+                bot.fly(fly);
+                tapping = false;
+            }
+        }
         if (toward != null) bot.motion.moveToward(p, toward[0] + 0.5, toward[1] + 0.5);
         held++;
         progressDone = held;
@@ -166,6 +185,8 @@ public final class HoldTask extends Task {
         o.add("pos", J.pos(p.posX, p.posY, p.posZ));
         o.add("block", J.pos(bot.blockX(), bot.blockY(), bot.blockZ()));
         o.addProperty("onGround", p.onGround);
+        o.addProperty("canFly", p.capabilities.allowFlying);
+        o.addProperty("flying", p.capabilities.isFlying);
         double above = Bot.aboveGround(p);
         if (above >= 0) o.addProperty("aboveGround", J.round(above));
         o.add("motion", Bot.moved(p));

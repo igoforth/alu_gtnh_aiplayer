@@ -14,7 +14,8 @@ import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeClient } from '../src/bridge/client.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
-import { useLocalNames } from '../src/tools/format.ts'
+import type { BotStatus } from '../src/bridge/protocol.ts'
+import { formatStatus, holdResultLines, useLocalNames } from '../src/tools/format.ts'
 import { makeAgent, modelCalls, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
@@ -262,6 +263,26 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     const seen = JSON.stringify(h.llm.requests[before]!.messages.at(-1))
     assert.ok(seen.includes('held sneak for 1.7 s (34 ticks), let go because your height above the ground reached the one given'), seen)
     assert.ok(seen.includes('now at (33.48, 68, -9.3): on the ground, moving down 0.18 and 0.01 sideways (x -0.01, z 0) blocks per tick'), seen)
+  })
+
+  it('hold_keys with fly taps jump twice: it is passed to the hold task, and the result says what became of the flight, or that an older body knows none', async (t) => {
+    const h = setup(t)
+    await modelCalls(h, 'hold_keys', { seconds: 3, fly: true, jump: true, above: 10 })
+    await modelCalls(h, 'hold_keys', { seconds: 1, fly: false })
+    assert.deepEqual(h.game.callsOf('task.start'), [
+      { bot: 'Alu', task: { type: 'hold', ticks: 60, jump: true, fly: true, above: 10 }, mode: 'replace' },
+      { bot: 'Alu', task: { type: 'hold', ticks: 20, fly: false }, mode: 'replace' },
+    ])
+    const last = (result: Record<string, unknown>, fly?: boolean): string | undefined => holdResultLines({ ...RISE, ...result }, { fly })[2]
+    assert.equal(last({ canFly: true, flying: true }, true), 'flying: jump climbs, sneak sinks, with neither you stay at this height')
+    assert.equal(last({ canFly: false, flying: false }, true), 'not flying: the two taps of jump did nothing, because nothing you wear or carry lets you fly that way now')
+    assert.equal(last({ canFly: true, flying: false }, true), 'not flying now, though you may fly: a flight ends when you touch the ground')
+    assert.equal(last({ canFly: true, flying: false }, false), 'not flying')
+    assert.equal(last({ canFly: true, flying: true }), 'flying')
+    assert.equal(last({}, true), 'jump was not tapped twice: the body on the game server is older than that flight')
+    assert.ok(last({})!.startsWith('started at'))
+    assert.ok(formatStatus({ name: 'Alu', online: true, canFly: true } as BotStatus).includes('able to fly (hold_keys with fly: true starts it)'))
+    assert.ok(formatStatus({ name: 'Alu', online: true, canFly: true, flying: true, onGround: false, aboveGround: 4 } as BotStatus).includes('flying (hold_keys: jump climbs, sneak sinks, fly: false ends it)'))
   })
 
   it('The end of a hold task: when woken the work line sees what was pressed, for how long and why it was let go, where it is now, how high above the ground and how it is moving, some points on the way, and how much of the worn tank was used; get_status in the air gives the height above the ground and what is worn', async (t) => {

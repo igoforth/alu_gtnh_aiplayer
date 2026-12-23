@@ -86,12 +86,13 @@ export const HOLD_MAX_SECONDS = 60
 export const holdKeys: Tool = {
   name: 'hold_keys',
   description:
-    'Hold movement keys for a while, as a player does (task): jump, sneak, forward toward a point. No path finding: you go straight into whatever is there. Ends after "seconds", when your feet reach "y" or "above" the ground, or within "range" of "toward". With a flying pack on and running, jump climbs and sneak sinks. The result: where you are, height above the ground, how you move, the way, the tanks of what you wear. Details: wear manual.',
+    'Hold movement keys for a while, as a player does (task): jump, sneak, forward toward a point. No path finding: you go straight into whatever is there. Ends after "seconds", at height "y", "above" the ground, or within "range" of "toward". Flying (a pack, or "fly"): jump climbs, sneak sinks. Details: wear manual.',
   inputSchema: obj(
     {
       seconds: num(`Up to ${HOLD_MAX_SECONDS}.`, { min: 0.05, max: HOLD_MAX_SECONDS }),
       jump: bool(),
       sneak: bool(),
+      fly: bool('Tap jump twice first: start (true) or end creative-style flight.'),
       toward: obj({ x: int(), z: int() }, ['x', 'z'], 'Hold forward toward this block column.'),
       range: num('Let go this close to "toward" (default 1 block).', { min: 0.1, max: 32 }),
       y: num('Let go when your feet reach this height.', { min: -64, max: 512 }),
@@ -100,7 +101,7 @@ export const holdKeys: Tool = {
     },
     ['seconds'],
   ),
-  run: (ctx, i: { seconds: number; jump?: boolean; sneak?: boolean; toward?: { x: number; z: number }; range?: number; y?: number; above?: number; queue?: boolean }) =>
+  run: (ctx, i: { seconds: number; jump?: boolean; sneak?: boolean; fly?: boolean; toward?: { x: number; z: number }; range?: number; y?: number; above?: number; queue?: boolean }) =>
     startTask(
       ctx,
       {
@@ -108,6 +109,7 @@ export const holdKeys: Tool = {
         ticks: Math.max(1, Math.round(i.seconds * 20)),
         ...(i.jump === true ? { jump: true } : {}),
         ...(i.sneak === true ? { sneak: true } : {}),
+        ...(typeof i.fly === 'boolean' ? { fly: i.fly } : {}),
         toward: i.toward,
         range: i.range,
         y: i.y,
