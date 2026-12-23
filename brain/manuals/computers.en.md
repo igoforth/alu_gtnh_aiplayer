@@ -1,0 +1,61 @@
+Read this when you are about to use an OpenComputers computer: switch it on, run OpenOS commands, write or edit files and Lua programs, install the system, or find out why it stopped.
+
+None of this has been tried in the game yet. It is written from the mod's and OpenOS's source code (OpenComputers 1.12.72-GTNH, OpenOS 1.8.9), so check each step on the screen or the disk, and when something behaves differently, believe what you see and record it with report_problem.
+
+# Finding one and switching it on
+- A computer is a case (`OpenComputers:case1`, `case2`, `case3`) with a screen (`OpenComputers:screen1`…`screen3`) and a keyboard (`OpenComputers:keyboard`) placed on or beside the screen. `find_blocks` finds them. Every computer tool takes `at`: the position of the case, of the screen or of the keyboard; any of the three leads to the same computer.
+- To run, the case needs a CPU, memory, an EEPROM with the Lua BIOS, a disk with an operating system on it (or the OpenOS floppy in a disk drive), a graphics card for the screen, and power. The case is a container: these parts sit in its slots.
+- Switching on: sneak and right-click the case with an empty hand: `use_item { on: <case>, sneak: true }`. Then `computer_screen { at }`: its first line says whether the computer runs and, if it stopped, the last error.
+- Reading (computer_screen without text or keys, `computer_edit` view) works from anywhere. Typing needs you within reach of the screen or the keyboard, with no task running, and a keyboard attached to the screen; a computer with a list of users takes input only from them (`useradd` on the computer adds a name). Out of reach: walk there with `go_to`, then call again.
+
+# The three tools
+- `computer_shell { at, command }` runs a command line and gives stdout, stderr and the exit status. It works only when the last line on the screen is the shell prompt (a path, then ` #`, e.g. `/home #`). How it does it: it types a small script into `/tmp`, runs it with output sent to files in `/tmp`, reads those files and removes them. You see those lines scroll by on the screen. A relative path in the command starts from the directory the prompt shows.
+- `computer_edit` is a text editor tool: `view` (numbered lines, `view_range`), `create` (`file_text`), `str_replace` (`old_str` must occur exactly once), `insert` (`insert_line`, `new_str`). Paths are absolute. The three that write send the whole file through the keyboard and then read it back from the disk; the result says whether what is on the disk matches. A file below the directory the shell is in is dropped onto the screen exactly as it is; a file elsewhere is typed into `cat`, which always ends the last line with a line break. `cd` to the file's directory first when that matters.
+- `computer_screen { at, text?, keys? }` shows the screen and types when you give `text` (as it is, without Enter) or `keys` (`enter`, `tab`, `backspace`, `up`, `down`, `ctrl+c`, `ctrl+d`, `ctrl+alt+c`, `f1`…). Use it for whatever is not a plain command: answering a question a program asks, a program that draws on the screen (`edit`, `less`, `lua` without a file), interrupting.
+- No tool can tell whether the computer took what was typed: a busy computer queues at most 1,024 signals and drops the rest without a word. So every result reports what was read back, and when that is nothing, nothing happened; look at the screen and try again.
+
+# OpenOS is not bash
+- It has: `;` `&&` `||` `!`, pipes `|`, redirects `>` `>>` `<` `2>` `2>&1`, `$?`, `$VAR` and `${VAR}`, globs `*` and `?`, single and double quotes, backticks for command substitution, aliases, `set VAR=value`.
+- It lacks: grouping with `( )` or `{ }`, `$( )`, here-documents, background `&`, `VAR=value` before a command or as an assignment, line continuation with `\`, and the programs `sed`, `tail`, `wc`, `awk`, `sort`, `tee`, `test`, `diff`, `kill`, `xargs`. A redirect binds to one command, not to a whole line.
+- Its programs: `address alias cat cd clear components cp date df dmesg du echo edit find flash free grep head hostname install label less list ln ls lshw lua man mkdir mktmp mount mv pastebin primary ps pwd rc reboot redstone resolution rm rmdir set sh shutdown sleep source time touch tree umount unalias unset uptime useradd userdel wget which yes`. `man <name>` describes one.
+- What bash would do with one of the missing programs, do in Lua: write a small `.lua` file with computer_edit and run it.
+- Exit status: a program's first return value decides it. Nothing or `true` is 0, `false` is 1, a number is itself, any other value is 2, an uncaught Lua error is 128; a command that is not found is 1, with `file not found` on stderr. A program that returns nothing after printing its error still reports 0, and `wget` does that for every failure. So 0 is not proof: read stderr, and check the result itself (does the file exist, is it the right size).
+- `ctrl+d` at an empty prompt ends the shell, which starts again with a cleared screen. `ctrl+c` interrupts a program that waits for events or sleeps; `ctrl+alt+c` ends the running program outright. A program that computes without ever waiting hears neither.
+
+# Limits
+- A program that runs 5 seconds without yielding (no `os.sleep`, no waiting for an event) crashes the whole computer with "too long without yielding". Put `os.sleep(0)` into long loops.
+- Memory is small (192 KB to 1 MB a module here); running out crashes the computer with "not enough memory". Read big files in pieces, and do not build huge tables or strings.
+- `/tmp` holds 64 KB and is emptied at every start. A command whose output is larger than what is free there loses the rest: send big output to a file on the disk (`find / > /home/all.txt`) and read it with computer_edit.
+- Disks: 1, 2 or 4 MB for the three tiers of hard drive, 512 KB for a floppy; `df` shows what is free. A file system takes at most 16 open files at a time.
+- Screens are 50x16, 80x25 or 160x50 characters, the smaller of what the screen and the graphics card can do. A long line wraps; what scrolls off the top is gone, so send long output to a file.
+- Lua is 5.2 unless the CPU was switched.
+- One file through the keyboard: at most 65,536 bytes when dropped, 262,144 bytes when typed (in parts of up to 900 lines; the computer takes a while to read each).
+
+# Disks and paths
+- OpenOS mounts the disk it booted from at `/`, every disk also under `/mnt/<first three characters of its address>`, and the temporary file system at `/tmp`. `df` and `mount` on the computer show it; `label` names a disk.
+- The disk of a loot floppy is read-only: nothing can be written to it, and `cd` to a writable disk (`/mnt/…`, `/tmp`) before creating files.
+- `computer_edit` view reads `/…`, `/tmp/…` and `/mnt/<address>/…`. What exists only inside the running system (`/dev`, a mount made by hand, a link) it cannot read: use `cat` in computer_shell for those.
+
+# Installing OpenOS
+1. Put the OpenOS floppy into a disk drive next to the case (a tier 3 case has a floppy slot of its own) and an empty hard drive into the case; switch the computer on. It boots from the floppy to a shell prompt.
+2. `install` asks questions, so it is not a job for computer_shell: type it with `computer_screen { at, text: "install", keys: ["enter"] }`.
+3. It lists what can be installed and where, when there is a choice (`Please enter a number between 1 and N`): answer with the number and `enter`. Then `Install OpenOS to …? [Y/n]`: answer `y`, `enter`. Copying takes a while: look at the screen again until it says `Installation complete!`.
+4. `Reboot now? [Y/n]`: `y`, `enter`. The floppy can come out afterwards; the computer boots from the hard drive.
+
+# Writing and running a Lua program
+- `computer_edit { at, command: "create", path: "/home/hello.lua", file_text: "print('hello')\n" }`, then `computer_shell { at, command: "lua /home/hello.lua" }`. From `/home`, `hello` alone runs it too (the shell looks for `<name>.lua` in the working directory).
+- Arguments arrive in `...`; `return 1` or `os.exit(1)` sets the exit status; `io.stderr:write(…)` goes to stderr.
+- A program that reads the keyboard or draws with the `term` or `gpu` library shows nothing in computer_shell's result and waits until the timeout: start it with computer_screen and watch the screen.
+- Libraries are loaded with `require`: `component`, `computer`, `event`, `filesystem`, `shell`, `term`, `serialization`, `sides`, `colors`, `internet`, `robot` (on a robot). `components` in the shell lists what the computer has; `lshw` says more.
+- `lua` without a file is an interpreter with its own prompt (`lua>`): computer_shell refuses while it is on the screen. Leave it with `ctrl+d`.
+
+# Downloading
+- `wget` needs an internet card in the computer; without one it says so on stderr and still reports status 0.
+- `wget -f <url> <file>` replaces an existing file; without `-f` an existing file stops it. Give the file name: it cannot always guess one from the URL.
+- Afterwards check that the file is there and what size it is (`ls -l`, or computer_edit view). The server's settings decide which addresses may be reached; private network ranges are refused.
+
+# When it stops
+- "Unrecoverable Error" on a blue screen means the computer crashed and is off. The text under it, and `Its last error` in computer_screen, say why: `too long without yielding` (a program ran without pausing: add `os.sleep(0)`), `not enough memory`, `no bootable medium found` (no disk with an operating system: install OpenOS or put the floppy in), `gui.Error.NoEnergy` or the like (no power), `gui.Error.NoCPU`, `gui.Error.NoRAM` (parts missing).
+- Switch it on again as before. `/tmp` is empty after that; files on disks stay, except what a program had written but not yet closed.
+- A screen that stays blank on a running computer: no graphics card, or the screen is not connected to the case (a cable or direct contact is needed).
+- A prompt that never comes back after a command: a program is still running. Look with computer_screen, interrupt with `ctrl+c`, and if that does nothing `ctrl+alt+c`; `shutdown` at a prompt switches the computer off and `reboot` restarts it. A computer that hears no key at all stops by itself after 5 seconds without yielding; one that keeps yielding and ignores the keyboard can only be switched off with the power button in the case's own screen, which no tool presses: tell your owner.
