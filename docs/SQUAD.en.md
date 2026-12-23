@@ -46,6 +46,7 @@ A second leader, or a second brain for the same name, stops a brain from startin
 | Shared | Each bot's own |
 |---|---|
 | Who is in the squad, what each is doing, where each one's panel is (`squad.db`, SQLite) | Memory, to-do list, conversations, reminders |
+| The ChatGPT sign-in (`chatgpt/`), when models of the ChatGPT kind are used: one account for all, signed in on any bot's panel. Its token is renewed by whichever brain needs it, one at a time (`refresh.lock`), and the others read what was written | Which model each line uses |
 | The base's methods (`methods.json`) and the owner's manuals (`manuals/`): the leader copies in its own when the folder has none. The feedback book (`feedback.jsonl`): each bot's own earlier entries are moved in at its first start, renumbered where a number is taken. Saved production analyses (`production-plans/`): each bot's own are moved in the same way | Model choice and keys (copied from the leader once, when the member is made), limits, speaking style, job, daily token limit |
 
 ## How they talk

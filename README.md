@@ -13,7 +13,7 @@ An AI player for GTNH 2.9.0 (Minecraft 1.7.10) servers. It is a real player enti
 
 The brain runs two lines: the **talk line** talks to people, and the **work line** operates the body. That is why it can answer you while it works. For anything that takes looking up and working out (recipes, quests, scanning the world), either line sends off a helper and gets the answer back.
 
-The model is yours: an OpenAI-compatible API, an Anthropic-compatible API, or a Claude subscription through Claude Code. The bot speaks English or Chinese.
+The model is yours: an OpenAI-compatible API, an Anthropic-compatible API, a Claude subscription through Claude Code, or your ChatGPT plan through OpenAI's Sign in with ChatGPT. The bot speaks English or Chinese.
 
 One bot is the **leader**. It can call in up to 6 more, its **squad**: each has its own name, memory and job, they talk to each other in whispers as players do, and the leader's panel shows all of them. See [docs/SQUAD.en.md](docs/SQUAD.en.md).
 

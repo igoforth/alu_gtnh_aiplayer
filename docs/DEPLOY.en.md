@@ -66,7 +66,7 @@ What is on the server:
 | `$SERVER/config/aiplayer/schematics/` | The schematics directory. Just put `.schematic` files in it; no restart needed |
 | `$SERVER/config/aiplayer/bridge-token.txt` | The token for tools that connect to the body (`tools/bridge.py`), readable only by its owner. The brains do not use it: each gets a token of its own from the mod when it is started |
 | `$SERVER/aiplayer/bots/leader/`, `bots/<id>/` | Each bot's data: config (including API keys and the panel password), memory, history, logs. **The production server and a test server never share it** |
-| `$SERVER/aiplayer/shared/` | What the squad shares, `production-plans/` among it |
+| `$SERVER/aiplayer/shared/` | What the squad shares, `production-plans/` and the ChatGPT sign-in (`chatgpt/`, with its tokens) among it. **The production server and a test server never share it** |
 | `$SERVER/aiplayer/packdata/` | The pack data: downloaded by the brain, or placed by hand |
 | `$SERVER/aiplayer/runtime/` | The unpacked brain, Node, the Agent SDK; made again when missing |
 | `$SERVER/aiplayer/logs/<id>.log` | What each brain prints |

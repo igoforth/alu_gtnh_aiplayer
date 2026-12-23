@@ -143,6 +143,16 @@ bot 的皮肤在面板上设：“设置 → 玩家”的“皮肤”一栏填�
 
 开始下载时大脑记一行 `[addon]` 日志，装好时再记一行。在这之前对 Claude Code 模型的请求会等着；失败的话，模型的报错里会说原因和该怎么办，下一次请求会再试。
 
+### ChatGPT 套餐（Sign in with ChatGPT）
+
+“ChatGPT”这种模型接口（用主人的 ChatGPT 套餐，不用 API key）是 OpenAI 给开源程序的 [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) 流程，直接写在 `src/llm/` 里：不下载任何东西，也没有新增依赖。主人要做的步骤和约束他的条款见 [docs/INSTALL.md](../docs/INSTALL.md#使用-chatgpt-订阅)。
+
+- **`chatgpt-auth.ts`**：协议本身。在 `auth.openai.com` 上走 OIDC 授权码流程，带 PKCE，没有客户端密钥：第一次登录为这个账号登记应用（`client_id=dynamic_agent_client`、`agent_name_hint=Alu AI Player`、这个安装自己的 `ext_agent_host_id`），拿回一个签发的 client id；回调地址是 `http://127.0.0.1:<端口>/auth/callback`，授权请求和换取令牌时必须一字不差；ID token 用 OpenAI 公布的密钥验证（RS256、签发者、受众、过期时间、nonce）；授予的 scope 里有 `chatgpt.tokens.use.direct` 才能用套餐。
+- **`chatgpt-account.ts`**：账号。放在小队共享目录的 `chatgpt/` 里（不在小队里的 bot 放在数据目录里）：`host-id`、`registration.json`（签发的 client id，退出登录后仍保留）、`credentials.json`（令牌，按 OpenAI 指南给的记录格式）、`consent.json`（主人何时同意了面板上的说明），文件权限都是 600，目录是 700。登录时在 `127.0.0.1` 上监听，也接受在面板上粘贴的回调地址，给浏览器在另一台机器上的情况用。登记时拿到的代码如果被令牌端点以 `invalid_grant` 拒绝，会自动用签发的 client id 再走一次“回访”授权；这一次被拒绝或者一直没回来，失败原因就是 `plan_required`。refresh token 每次刷新都会换新，所以刷新要排队：进程内共用一个 promise，小队的各个大脑之间用 `refresh.lock`，拿到锁的先重读文件再决定要不要请求。遇到终止性的刷新错误（`invalid_grant`、`refresh_token_reused`、`refresh_token_expired` 等）就删掉令牌。
+- **`responses.ts`** 和 **`chatgpt.ts`**：请求。`POST https://api.openai.com/v1/responses`，访问令牌放在 Bearer 里，`store: false`、`stream: true`，系统提示词作为 `instructions`，每次把整段对话作为 `input` 的各项发过去（这条线路不接受 `previous_response_id`）。大脑的工具是 `strict: false` 的函数工具；工具结果里的图片放进 `function_call_output`。回复从事件流里收集，因为这条线路上 `response.completed` 的 `output` 可能是空的；reasoning 项带着 `encrypted_content`，在后面的请求里原样交回。`temperature`、`max_output_tokens` 和线路列为不支持的其他字段一律不发。
+- **错误**：遇到 401 刷新一次令牌再试一次。`subscription_sharing_usage_limit_exceeded` 是不重试的 `rate_limit`，面板上会显示它和 ChatGPT 用量设置的链接，并且暂停请求五分钟；`…_usage_unavailable` 和 `…_user_unavailable` 退避重试；`…_unsupported_capability` 带着它点名的参数失败，只有点名 `tools` 时例外：工具改放进一个 namespace 里重发，此后一直这样。
+- **绝不写进日志或返回**：令牌、代码和校验码。面板的 `/api/chatgpt` 只回邮箱、状态和要打开的页面，令牌也在保存意见簿的现场之前被去掉的秘密之列。
+
 ### 不连游戏、不用真模型，先看看面板
 
 ```sh
@@ -184,6 +194,7 @@ AIPLAYER_DATA_DIR=/tmp/aiplayer-demo AIPLAYER_BRIDGE_PORT=25600 AIPLAYER_BRIDGE_
 | `images/*.png`、`*.rgba` | 你在面板“建造 → 图片”里传给它的图片，和解好的像素 | 它读不到这些图了 |
 | `skins/*.png` | 它穿过的皮肤的图（从 textures.minecraft.net 取来的，文件名是图的 hash），面板画头像用。只留最近 8 张 | 下次要用时再去 Mojang 取一次 |
 | `pictures/*.png`、`*.json` | 它看过的图（世界和草稿的简图、你传的图片放大后的样子），给“对话”页的日志显示用；简图旁边的 `.json` 是画它用的方块数据，三维预览用。只留最近 80 张 | 日志里那些图显示“已经清理掉了” |
+| `chatgpt/` | ChatGPT 登录，在用 ChatGPT 这种接口的模型时才有：`credentials.json`（**含令牌**）、`registration.json`、`host-id`、`consent.json`。在小队里放在共享目录，所有机器人共用一个登录 | 变成未登录：到面板上重新登录。没有 `consent.json` 会再显示那份说明；没有 `host-id` 这个安装会得到一个新的 |
 | `manuals/*.md` | 你在面板“知识 → 手册”里写的手册，和你改过的默认手册（同名的盖住 `brain/manuals/` 里默认的那本） | 你写的手册没了；改过的默认手册恢复成默认的 |
 | `logs/activity-YYYY-MM-DD.jsonl` | 面板“对话”页的日志（聊天、模型文本、工具调用和结果、错误），留 14 天。它自己也读得到：库函数 `read_log`（对话历史里较早的轮换成交接记录以后，原文在这里） | 面板上看不到之前的记录；它翻不回被压掉的轮的原文 |
 

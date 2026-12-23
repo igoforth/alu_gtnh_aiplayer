@@ -4,7 +4,7 @@
 
 Alu AI Player is one server mod. It adds an AI player to a GTNH server: a player that a language model directs. Players' clients install nothing.
 
-You need a GTNH server you can restart, on Linux (x64 or arm64, not Alpine), Windows or macOS; about 350 MB of free memory; a model API or a Claude subscription; and outbound HTTPS from the server machine to nodejs.org and github.com. It has been tried on GTNH 2.9.0 only.
+You need a GTNH server you can restart, on Linux (x64 or arm64, not Alpine), Windows or macOS; about 350 MB of free memory; a model API, or a Claude or ChatGPT subscription; and outbound HTTPS from the server machine to nodejs.org and github.com. It has been tried on GTNH 2.9.0 only.
 
 ## Quick install
 
@@ -31,7 +31,7 @@ The AI player appears at spawn. You install nothing else: Node.js and the pack d
 - **A supported machine.** The mod runs the brain on the official Node.js build, which exists for Linux x64 and arm64 (glibc), Windows x64 and arm64, and macOS x64 and arm64. On anything else, Alpine Linux (musl) included, the mod loads, says `unsupported platform` in the log and starts no brain.
 - **Memory**: about 350 MB for each brain, beside what the game server itself takes. There is one brain for the AI player and one for each squad member you call in later (at most 6).
 - **Disk**: under 1 GB in `<server>/aiplayer/` for Node.js, the pack data (about 260 MB) and, with a Claude subscription, Claude Code (about 320 MB).
-- **A model**: an OpenAI-compatible API (Chat Completions), an Anthropic-compatible API (Messages), or a Claude subscription through Claude Code. It must support tool calls; the larger the context, the better. For a Claude subscription, the account the server runs under must be logged in to Claude Code.
+- **A model**: an OpenAI-compatible API (Chat Completions), an Anthropic-compatible API (Messages), a Claude subscription through Claude Code, or your own ChatGPT plan through OpenAI's Sign in with ChatGPT. It must support tool calls; the larger the context, the better. For a Claude subscription, the account the server runs under must be logged in to Claude Code. For a ChatGPT plan you sign in on the panel; read "Using a ChatGPT subscription" below first, because OpenAI's terms limit who the bot may answer.
 - **Outbound HTTPS from the server machine**, or the files placed by hand (next section):
 
   | To | For | When |
@@ -39,6 +39,7 @@ The AI player appears at spawn. You install nothing else: Node.js and the pack d
   | `nodejs.org` | Node.js 24 | The first start after installing or updating the jar |
   | `github.com`, which redirects to `*.githubusercontent.com` | The pack data (gtnh-almanac) | The brain's first start, and after a pack upgrade |
   | `registry.npmjs.org` | The Claude Agent SDK with Claude Code, about 160 MB | Only when a Claude subscription model is set up |
+  | `auth.openai.com`, `api.openai.com` | The ChatGPT sign-in and its models | Only when a ChatGPT plan model is set up |
   | Your model provider | The model | Always |
   | `api.mojang.com`, `sessionserver.mojang.com`, `textures.minecraft.net` | A skin, when you give the AI player one | When the skin is set |
 
@@ -104,7 +105,7 @@ aiplayer list | spawn <name> | despawn <name> | stop <name>
 
 Open the panel, log in, and go to **Settings**:
 
-1. **Models**: add a provider, fill in the interface kind, service URL, API key and model name, and click "Test connection". Then pick a model each for the talk line (it talks to people) and the work line (it operates the body). With a Claude subscription, choose the Claude Code kind; the first use downloads the Agent SDK, which takes a few minutes, and calls wait for it.
+1. **Models**: add a provider, fill in the interface kind, service URL, API key and model name, and click "Test connection". Then pick a model each for the talk line (it talks to people) and the work line (it operates the body). With a Claude subscription, choose the Claude Code kind; the first use downloads the Agent SDK, which takes a few minutes, and calls wait for it. With a ChatGPT plan, choose the ChatGPT kind and sign in on the provider's card (see "Using a ChatGPT subscription" below).
 2. **Player**: under "Identity and who it listens to", give it a name and fill in the owner list (your in-game names). Once filled in, only owners can direct it.
 3. **Game connection** shows that the game server manages it. There is nothing to set.
 
@@ -117,6 +118,48 @@ To let it work in the game:
 - **Skin**: in the panel, "Settings → Player", fill in the Skin field with the name of a premium Minecraft account; it wears that account's skin. (A server with a skin mod of its own can also use that mod's command, for example `skin <its name> set <premium username>`; GTNH itself has none.)
 
 Then just say its name and talk to it in game.
+
+### Using a ChatGPT subscription
+
+The **ChatGPT** kind uses your own ChatGPT plan through OpenAI's [Sign in with ChatGPT](https://developers.openai.com/siwc) programme. You sign in on the panel, and the brain sends its requests to OpenAI's public Responses API (`api.openai.com/v1/responses`) with the token of that sign-in. There is no API key, and nothing is downloaded. OpenAI offers plan use this way to open-source programs that run on the user's own machine. It calls the programme a preview, so the models, the limits and the terms can change. Everything in this section is as OpenAI's pages read on 2026-12-23.
+
+**Read the terms before you turn it on. They bind you, the account holder.** The [Sign in with ChatGPT Terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) say, in section 3.1 on ChatGPT plan usage:
+
+- "**User authorization.** Requests must be for the authenticated user and arise from their activity or expressly authorized automations or background processes. Obtain express consent before background use. Another user's activity must not trigger requests to the authenticated user's account."
+- You must not enable or encourage "Using one user's subscription to fulfill another user's requests", nor "Pooling, transferring, reselling, gifting, or sharing ChatGPT plan usage or Authentication Tokens".
+- "**User control.** Requests must originate from the user's local runtime or a remote runtime only that user controls." And in section 1: "Any persistent storage of Authentication Tokens must be local and under the user's control, not in a remote or managed environment."
+- "**No charge.** Users must be able to use their ChatGPT plan through SIWC without paying you or upgrading to a paid version of your application."
+- In section 1: "Use your app's own name during sign-in and activation." In section 7: OpenAI "may suspend or disable your application's access to SIWC if it violates these Terms".
+
+What that means for an AI player on a game server. This is our reading, not legal advice, and the decision is yours:
+
+- **Other players.** A bot that answers whoever talks to it lets other people's activity cause requests on your plan, which the terms forbid in so many words. Put only your own player name in the owner list (Settings → Player). Then only you can direct it and only your messages start it thinking; what others say in chat is still sent to OpenAI as background, inside requests that you caused. With an empty owner list, or with other people on it, do not use this kind: use an API key. The panel shows who can direct it next to the sign-in.
+- **While you are away.** The bot keeps working when you are offline: tasks that end, reminders, watchers and squad members make it think. That is the "background use" the terms allow only with your express consent. The panel asks for that consent before the first sign-in and records when you gave it (`aiplayer/shared/chatgpt/consent.json`, and a line in the log).
+- **Where it runs.** Your own machine, or a server only you control, such as a VPS you administer yourself; OpenAI's guide has a page for [self-hosted VMs](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms). A game host where the hosting company runs the machine and can read your files is not a runtime only you control. The tokens stay in `<server>/aiplayer/shared/chatgpt/`, readable only by the account the server runs under.
+- **Cost.** Requests count against your plan's own limits; this project charges nothing. For Plus the five-hour limit is shared with everything else you do with ChatGPT. Under ChatGPT → Settings → Usage you can see this app's share and cap it.
+- **Which plans.** OpenAI's help page names Go, Plus, Pro and Business for apps, and says open-source tools "remain available to all ChatGPT users". A Free account was nevertheless turned away at sign-in when the maintainer tried one (October 2026, in another program with the same sign-in); a Plus account worked.
+
+**Signing in**
+
+1. Settings → Models → **Add provider**, kind "ChatGPT". It has no URL and no key. Save it.
+2. On the provider's card, read the notice, tick the box and click **Continue with ChatGPT**.
+3. Open the link the panel shows, in your own browser. Sign in to ChatGPT and approve. ChatGPT asks what to call the app: keep "Alu AI Player".
+4. The browser is sent to an address that starts with `http://127.0.0.1:<port>/auth/callback`. OpenAI's flow requires that address, which is the machine the browser is on.
+   - Browser and server on the same machine: the page says "Sign-in received" and the panel shows you as signed in.
+   - Server somewhere else (the usual case): the browser says it cannot connect. That is expected. Copy the whole address from the address bar, paste it into the box on the panel and click **Finish sign-in**. The address holds a one-time code that is useless without a secret the brain kept, and it stops working after this attempt.
+   - Or, with SSH access, forward the port the panel shows before you open the link, `ssh -L <port>:127.0.0.1:<port> <server>`, and the browser reaches the brain itself.
+5. On some accounts ChatGPT first registers the app and then wants the sign-in itself on a second page. The panel says "One more step" and shows the second link: do steps 3 and 4 once more.
+6. Add a model: "Fetch from the API" shows the models your account offers. Click "Test connection", then pick the model for the lines.
+
+OpenAI's own guide for a remote machine is to sign in on your computer and copy the credential file to the server. Pasting the address does the same without moving a token: the brain started the attempt, so it holds the PKCE verifier, and it exchanges the code with the identical redirect address. OpenAI's pages do not describe the paste itself; the SSH forward in step 4 is the route that matches them to the letter.
+
+**Afterwards**
+
+- One sign-in serves every bot of the server: the leader and its squad read the same `aiplayer/shared/chatgpt/credentials.json`, and whichever needs a fresh token renews it for all of them. Never copy that file to a second server that also runs: the first of the two to renew its token ends the session for the other (`refresh_token_reused`), and you sign in again.
+- The sign-in lasts as long as the bot is used: the token is renewed by itself, and expires after 30 days without a renewal.
+- **Sign out** on the provider's card ends the session at OpenAI and removes the tokens. To remove the app from your account altogether: ChatGPT → Settings → Security and login → Login connections → Sign in with ChatGPT → Disconnect.
+- A model's output limit and temperature have no effect with this kind: the plan route refuses those fields, so they are not sent. How hard it thinks is the model's "effort" option.
+- This kind has not been run against a real ChatGPT account by this project yet. The sign-in and the request format follow OpenAI's pages and what the maintainer measured with the same flow in another program; expect rough edges, and report what the log says.
 
 ## The squad
 
@@ -135,7 +178,7 @@ Everything the AI players own is in `<server>/aiplayer/`, outside `config/`, so 
 |---|---|---|
 | `aiplayer/bots/leader/` | The leader's settings (`config.json`, with **API keys and the panel password**), memory, history, to-do list, its own logs | **Yes** |
 | `aiplayer/bots/<id>/` | The same for each squad member, with its `identity.json` | **Yes** |
-| `aiplayer/shared/` | What the squad shares: the base's methods, your manuals, the feedback book, saved production plans | **Yes** |
+| `aiplayer/shared/` | What the squad shares: the base's methods, your manuals, the feedback book, saved production plans, and in `chatgpt/` the ChatGPT sign-in (**its tokens**) | **Yes**; a restored `chatgpt/` may hold a sign-in that has ended, and you sign in again |
 | `aiplayer/squad-state.json` | Which brains were running, so that they start again with the server | With the rest |
 | `aiplayer/packdata/` | The pack data | No: it is downloaded again. Yes if you placed your own |
 | `aiplayer/runtime/` | The unpacked brain, Node.js, Claude Code | No: it is made again from the jar and by download |
@@ -144,7 +187,7 @@ Everything the AI players own is in `<server>/aiplayer/`, outside `config/`, so 
 | `config/aiplayer/schematics/` | Schematics the bots can build from | If you put any there |
 | `config/aiplayer/bridge-token.txt` | The token for debugging tools that connect to the body | No: a new one is made. **Show it to no one** |
 
-`aiplayer/bots/` and `aiplayer/shared/` hold keys and what the bots remember: don't commit them to git and don't send them to anyone. To remove a squad member for good, delete its `aiplayer/bots/<id>/` directory while the server is stopped; nothing in the program deletes one.
+`aiplayer/bots/` and `aiplayer/shared/` hold keys, the ChatGPT sign-in and what the bots remember: don't commit them to git and don't send them to anyone. To remove a squad member for good, delete its `aiplayer/bots/<id>/` directory while the server is stopped; nothing in the program deletes one.
 
 ## What to know once it's installed
 
@@ -188,6 +231,11 @@ Start with `aiplayer brain status` at the console, then the brain's own log, `<s
 | `… refused to start as it was set up (exit code 78)` | The brain did not get its token from the mod. Restart the server; if it stays, report it with the log |
 | Model "Test connection" fails | Service URL, key, model name; behind a proxy, `brainProxy` |
 | Claude Code model: `cannot download the Claude Agent SDK` or `integrity mismatch` | registry.npmjs.org cannot be reached, or the file is not the pinned one. The message names the two files and where to put them |
+| ChatGPT model: `not signed in to ChatGPT` or `the ChatGPT sign-in has ended (…)` | Sign in on the provider's card in Settings → Models. A sign-in ends after 30 days without use, when you disconnect the app in ChatGPT's settings, or when a copy of its files was used on another server |
+| ChatGPT sign-in: "This ChatGPT plan does not include using it in other apps" | The account's plan does not offer plan use in other apps (seen with a Free account). Use an account with a paid plan, or an API key |
+| ChatGPT model: `subscription_sharing_usage_limit_exceeded` | Your plan's usage limit, or the cap you set for this app, is reached. ChatGPT → Settings → Usage shows which and when it resets. The brain does not repeat the refused request and sends nothing for five minutes after it; later turns fail the same way until the limit resets. Signing out and in again lifts the five-minute pause |
+| ChatGPT model: `subscription_sharing_unsupported_capability … (param …)` | The plan route refuses the named field. If it is one of your model's "extra request parameters", remove it; otherwise report it with the message |
+| ChatGPT model: `subscription_sharing_user_not_eligible` | OpenAI does not allow plan use for this account or workspace (for Business, an administrator has to allow the app) |
 | Names are all English and there are few recipes | No pack data: see the two dataset rows above |
 | It can't do anything in the base | Land claim permissions: `/team status <its name> ally` |
 | It can't dig blocks | It hasn't been given Tinkers' Construct tools |

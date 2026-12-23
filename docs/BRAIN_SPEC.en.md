@@ -83,8 +83,8 @@ Provider config (add/remove/edit in the panel; several can coexist, one is selec
 ```ts
 interface ProviderConfig {
   id: string; label: string
-  kind: 'openai-chat' | 'anthropic-messages'
-  baseUrl: string            // openai-chat e.g.: https://api.openai.com/v1   anthropic-messages e.g.: https://api.anthropic.com
+  kind: 'openai-chat' | 'anthropic-messages' | 'claude-code' | 'chatgpt'
+  baseUrl: string            // empty for claude-code and chatgpt; openai-chat e.g.: https://api.openai.com/v1   anthropic-messages e.g.: https://api.anthropic.com
   apiKey: string
   model: string
   maxOutputTokens?: number; temperature?: number; timeoutMs?: number
@@ -104,6 +104,9 @@ Adapters:
   Switches: `authStyle` (`x-api-key` default / `bearer`, the latter for third-party gateways), `promptCaching` (on by default: adds `cache_control` to the system prompt and the last tool definition).
   `thinking` / `redacted_thinking` blocks must be stored as OpaqueParts and sent back verbatim, in their original position, in later requests; otherwise the endpoint rejects tool loops that include thinking.
   Consecutive same-role messages must be merged, and a tool result must directly follow its tool call; the adapter guarantees these format constraints.
+- `chatgpt`: the owner's ChatGPT plan through OpenAI's Sign in with ChatGPT. No `baseUrl` and no `apiKey`: the owner signs in on the panel (`llm/chatgpt-account.ts`), and requests go to `POST https://api.openai.com/v1/responses` with that sign-in's access token, `store: false` and `stream: true`, the system prompt as `instructions` and the whole conversation as `input` items.
+  Switches: `effort` (`reasoning.effort`; `default` leaves it unset), `replayReasoning` (on by default: reasoning items come back as OpaqueParts and are sent back as they came).
+  `maxOutputTokens` and `temperature` are not sent: the plan route refuses them. The reply is collected from the event stream, and success is `response.completed` only. A 401 is answered by one token refresh; `subscription_sharing_usage_limit_exceeded` is a `rate_limit` that is not retried.
 - Adding a vendor = adding one file and registering it in the registry. Write a README section explaining how to add one.
 
 Shared parts:
@@ -394,6 +397,13 @@ Beyond the original ones there are two more `kind`s, and **these two are updated
   - `body`: `task` is the task the body is doing (`progress` only if the body provided it), `queue` the queued ones. When the body can't be reached it is `{ "online": false, "task": null, "queue": [], "error": "…" }`. Canceling is `POST /api/tasks/cancel`.
 
 **Stop everything** `POST /api/work/stop`, body may carry `{ "reason": "…" }` → `{ "ok": true, "turn": true, "routine": "r3", "tasks": 2, "dropped": 1, "helpers": 1 }` (whether a running turn was interrupted / the stopped routine's number or `null` / how many body tasks were canceled / how many unhandled matters were dropped / how many thinking helpers were stopped along with it; when the body's tasks failed to cancel, `ok: false` with `error`). Apart from helpers, this is the same thing as the talk line's `stop_work` (`stop_work` doesn't stop helpers); what a stopped helper has thought so far is still handed back to the line that sent it, with `note` reading "主人在面板上点“全部停下”时一起停的" ("stopped along with everything when the owner clicked 'Stop everything' on the panel"). In the log it is one `relay` (`type: "stop"`, `from: "panel"`; when helpers were stopped, the body text ends with "一起停了子思维 h3" ("also stopped helper h3")).
+
+**The ChatGPT plan's sign-in** (`/api/chatgpt…`, for providers of the `chatgpt` kind; one account for the whole squad). No answer ever holds a token, a code or a verifier.
+
+- `GET /api/chatgpt` → `{ signedIn, planEnabled, email, consent: { agreedAt } | null, welcomed, registered: { email } | null, limit: { code, message, at } | null, login: { id, state: "pending" | "exchanging" | "done" | "failed" | "cancelled", leg: 1 | 2, url?, redirect?, port?, listening, errorCode?, error? } | null, owners: string[], usageUrl }`. Every endpoint below returns the same.
+- `POST /api/chatgpt/consent { agree: true }` records that the owner agreed to the notice (once, with the time, and a line in the log). `POST /api/chatgpt/welcomed` records that the confirmation after the first sign-in was seen.
+- `POST /api/chatgpt/login { fresh?: true }` starts a sign-in (409 `consent_required` before the notice is agreed to) and returns the page to open in `login.url`; `fresh` registers the app anew for another account. `POST /api/chatgpt/login/complete { url }` finishes it from the address the owner's browser ended on (400 `not_callback` / `state_mismatch`, 409 `no_login`). `POST /api/chatgpt/login/cancel` gives it up, or clears one that is over.
+- `POST /api/chatgpt/logout` ends the session at OpenAI and removes the tokens; the answer adds `revoked: boolean` (whether OpenAI confirmed).
 
 **Each line chooses its own model.**
 

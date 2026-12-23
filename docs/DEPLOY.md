@@ -64,7 +64,7 @@ cp aiplayer-v0.2.0.jar "$SERVER/mods/aiplayer.jar"
 | `$SERVER/config/aiplayer/schematics/` | 图纸目录，把 `.schematic` 放进去即可，不用重启 |
 | `$SERVER/config/aiplayer/bridge-token.txt` | 给连身体的工具（`tools/bridge.py`）用的口令，只有属主可读。大脑不用它：每个大脑启动时从 mod 拿到自己的口令 |
 | `$SERVER/aiplayer/bots/leader/`、`bots/<id>/` | 每个 bot 的数据：配置（含 API key 和面板口令）、记忆、历史、日志。**正式服和测试服绝不共用** |
-| `$SERVER/aiplayer/shared/` | 小队共用的东西，包括 `production-plans/` |
+| `$SERVER/aiplayer/shared/` | 小队共用的东西，包括 `production-plans/` 和 ChatGPT 登录（`chatgpt/`，含令牌）。**正式服和测试服绝不共用** |
 | `$SERVER/aiplayer/packdata/` | 整合包资料：大脑下载的，或者手动放的 |
 | `$SERVER/aiplayer/runtime/` | 解包出来的大脑、Node、Agent SDK；没有了会重新生成 |
 | `$SERVER/aiplayer/logs/<id>.log` | 每个大脑打印的内容 |
