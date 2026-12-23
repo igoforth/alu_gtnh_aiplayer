@@ -423,7 +423,7 @@ export function taskLines(task: TaskInfo): { error?: string[]; result?: string[]
     const placeLike = (task.type === 'place' || task.type === 'fill') && result !== undefined && (isRecord(result.skipped) || count(result.cameOutDifferent) > 0)
     if (result && (Array.isArray(result.placedItems) || placeLike || hasTerrainLines(result))) out.result = areaResultLines(result)
   } else if (task.type === 'goto' || task.type === 'goto_player' || task.type === 'follow') {
-    if (result && isRecord(result.block)) out.result = moveResultLines(result)
+    if (result && isRecord(result.block)) out.result = moveResultLines(result, task.type === 'goto' ? task.params : undefined)
   } else if (task.type === 'use') {
     if (result && (typeof result.used === 'string' || Array.isArray(result.gained))) out.result = useResultLines(result, task.params)
   } else if (task.type === 'hold') {
@@ -1348,11 +1348,26 @@ export function terrainLines(result: Record<string, unknown>): string[] {
  * The result of a walking task: where it is, how many blocks off the wanted height, plus what was done to the terrain
  * on the way.
  */
-export function moveResultLines(result: Record<string, unknown>): string[] {
+/**
+ * How far across from the block column it was sent to a goto stopped. Arriving is being within range of it, so
+ * where the bot is is not where it was sent: said whenever the two differ. From the body's own figures, or for a
+ * body that gives none, from what the task was asked.
+ */
+function shortOfTarget(result: Record<string, unknown>, block: { x: number; z: number }, params: Record<string, unknown> | undefined): string {
+  const target = isRecord(result.target) ? result.target : params
+  if (!target || typeof target.x !== 'number' || typeof target.z !== 'number') return ''
+  const distance = typeof result.distance === 'number' ? result.distance : Math.round(Math.hypot(block.x - target.x, block.z - target.z) * 10) / 10
+  if (distance === 0) return ''
+  const range = typeof result.range === 'number' ? result.range : typeof params?.range === 'number' ? params.range : undefined
+  const within = range !== undefined && distance <= range ? `, within the range asked for (${range})` : ''
+  return `, ${distance} block${distance === 1 ? '' : 's'} short of (${target.x}, ${target.z})${within}`
+}
+
+export function moveResultLines(result: Record<string, unknown>, params?: Record<string, unknown>): string[] {
   const block = result.block as { x: number; y: number; z: number }
-  let head = `at ${formatPos(block)}`
+  let head = `at ${formatPos(block)}${shortOfTarget(result, block, params)}`
   if (typeof result.dy === 'number') head += result.dy === 0 ? ', feet at the height asked for' : `, feet ${Math.abs(result.dy)} ${result.dy > 0 ? 'above' : 'below'} the height asked for`
-  const known = new Set<string>(['block', 'dy', ...TERRAIN_KEYS])
+  const known = new Set<string>(['block', 'dy', 'target', 'range', 'distance', ...TERRAIN_KEYS])
   const rest = Object.fromEntries(Object.entries(result).filter(([k]) => !known.has(k)))
   return [head, ...terrainLines(result), ...(Object.keys(rest).length > 0 ? [`other: ${compactJson(rest, 300)}`] : [])]
 }

@@ -15,7 +15,7 @@ import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeClient } from '../src/bridge/client.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import type { BotStatus } from '../src/bridge/protocol.ts'
-import { formatStatus, holdResultLines, useLocalNames } from '../src/tools/format.ts'
+import { formatStatus, holdResultLines, moveResultLines, useLocalNames } from '../src/tools/format.ts'
 import { makeAgent, modelCalls, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
@@ -283,6 +283,16 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     assert.ok(last({})!.startsWith('started at'))
     assert.ok(formatStatus({ name: 'Alu', online: true, canFly: true } as BotStatus).includes('able to fly (hold_keys with fly: true starts it)'))
     assert.ok(formatStatus({ name: 'Alu', online: true, canFly: true, flying: true, onGround: false, aboveGround: 4 } as BotStatus).includes('flying (hold_keys: jump climbs, sneak sinks, fly: false ends it)'))
+  })
+
+  it('A go_to that arrives within range but not on the block it was sent to says how far short and of what, from the body\'s figures or, for a body that gives none, from what was asked; on the block itself it says nothing more', () => {
+    const at = { block: { x: 336, y: 4, z: 849 } }
+    assert.deepEqual(moveResultLines({ ...at, target: { x: 338, z: 849 }, range: 2, distance: 2 }), ['at (336,4,849), 2 blocks short of (338, 849), within the range asked for (2)'])
+    assert.deepEqual(moveResultLines(at, { type: 'goto', x: 338, z: 849, range: 2 }), ['at (336,4,849), 2 blocks short of (338, 849), within the range asked for (2)'])
+    assert.deepEqual(moveResultLines({ block: { x: 337, y: 4, z: 848 } }, { type: 'goto', x: 338, z: 849, range: 1 }), ['at (337,4,848), 1.4 blocks short of (338, 849)'])
+    assert.deepEqual(moveResultLines({ block: { x: 338, y: 9, z: 849 }, dy: 5, target: { x: 338, y: 4, z: 849 }, range: 1, distance: 0 }), ['at (338,9,849), feet 5 above the height asked for'])
+    // Walking to a player has no block it was sent to
+    assert.deepEqual(moveResultLines(at), ['at (336,4,849)'])
   })
 
   it('The end of a hold task: when woken the work line sees what was pressed, for how long and why it was let go, where it is now, how high above the ground and how it is moving, some points on the way, and how much of the worn tank was used; get_status in the air gives the height above the ground and what is worn', async (t) => {
