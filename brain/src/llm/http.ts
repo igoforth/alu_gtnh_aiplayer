@@ -1,4 +1,4 @@
-// The HTTP part shared by both adapters: timeouts, aborting, and turning all kinds of failures into LlmError.
+// The HTTP part shared by the adapters that speak HTTP: timeouts, aborting, and turning all kinds of failures into LlmError.
 
 import { LlmError, classifyHttpError, parseRetryAfter } from './errors.ts'
 import type { InputTransformation } from './types.ts'
@@ -109,7 +109,21 @@ export function getJson(opts: Omit<PostJsonOptions, 'body'>): Promise<PostJsonRe
   return sendJson('GET', { ...opts, body: undefined })
 }
 
-async function sendJson(method: 'GET' | 'POST', opts: PostJsonOptions): Promise<PostJsonResult> {
+interface Prepared {
+  url: URL
+  headers: Headers
+  payload: string | undefined
+  timeoutMs: number
+  signal: AbortSignal
+  /** Stops the timer; call when the exchange is over. */
+  done(): void
+  /** What went wrong, as an LlmError: aborted by the caller, timed out, or a network failure. */
+  failure(e: unknown): LlmError
+  /** Sends it. A redirect is not followed. */
+  send(): Promise<Response>
+}
+
+function prepare(method: 'GET' | 'POST', opts: PostJsonOptions): Prepared {
   const doFetch = opts.fetch ?? fetch
   const timeoutMs = opts.timeoutMs && opts.timeoutMs > 0 ? opts.timeoutMs : DEFAULT_TIMEOUT_MS
 
@@ -135,42 +149,53 @@ async function sendJson(method: 'GET' | 'POST', opts: PostJsonOptions): Promise<
   const timeoutCtl = new AbortController()
   const timer = setTimeout(() => timeoutCtl.abort(), timeoutMs)
   const signal = opts.signal ? AbortSignal.any([opts.signal, timeoutCtl.signal]) : timeoutCtl.signal
-
-  const failure = (e: unknown): LlmError => {
-    if (e instanceof LlmError) return e
-    if (opts.signal?.aborted) return new LlmError('aborted', 'request aborted', { cause: e })
-    if (timeoutCtl.signal.aborted) return new LlmError('timeout', `no response within ${timeoutMs} ms`, { cause: e })
-    return new LlmError('network', describeNetworkError(e), { cause: e })
+  const dispatcher = timeoutMs > FETCH_OWN_WAIT_MS ? patientDispatcher() : undefined
+  return {
+    url,
+    headers,
+    payload,
+    timeoutMs,
+    signal,
+    done: () => clearTimeout(timer),
+    failure: (e) => {
+      if (e instanceof LlmError) return e
+      if (opts.signal?.aborted) return new LlmError('aborted', 'request aborted', { cause: e })
+      if (timeoutCtl.signal.aborted) return new LlmError('timeout', `no response within ${timeoutMs} ms`, { cause: e })
+      return new LlmError('network', describeNetworkError(e), { cause: e })
+    },
+    send: () => doFetch(url, { method, headers, ...(payload !== undefined ? { body: payload } : {}), signal, redirect: 'manual', ...(dispatcher ? { dispatcher } : {}) } as RequestInit),
   }
+}
 
+function parseJson(text: string): { json: unknown; parsed: boolean } {
+  try {
+    return { json: JSON.parse(text), parsed: true }
+  } catch {
+    return { json: undefined, parsed: false }
+  }
+}
+
+/** Following a redirect would turn POST into GET or lose the auth header, so it is better to tell the user to change the address. */
+function refuseRedirect(res: Response): void {
+  if (res.status < 300 || res.status >= 400) return
+  const location = res.headers.get('location') ?? '(unknown)'
+  throw new LlmError('bad_request', `server redirected to ${location}; set baseUrl to the final address`, { status: res.status })
+}
+
+async function sendJson(method: 'GET' | 'POST', opts: PostJsonOptions): Promise<PostJsonResult> {
+  const request = prepare(method, opts)
   try {
     let res: Response
     let text: string
     try {
-      const dispatcher = timeoutMs > FETCH_OWN_WAIT_MS ? patientDispatcher() : undefined
-      res = await doFetch(url, { method, headers, ...(payload !== undefined ? { body: payload } : {}), signal, redirect: 'manual', ...(dispatcher ? { dispatcher } : {}) } as RequestInit)
+      res = await request.send()
       text = await res.text()
     } catch (e) {
-      throw failure(e)
+      throw request.failure(e)
     }
 
-    let json: unknown
-    let parsed = false
-    try {
-      json = JSON.parse(text)
-      parsed = true
-    } catch {
-      /* Left to be handled by status code below */
-    }
-
-    if (res.status >= 300 && res.status < 400) {
-      // Following the redirect would turn POST into GET or lose the auth header, so it is better to tell the user to
-      // change the address. (GET is treated the same: the auth header shouldn't follow along to another host.)
-      const location = res.headers.get('location') ?? '(unknown)'
-      throw new LlmError('bad_request', `server redirected to ${location}; set baseUrl to the final address`, {
-        status: res.status,
-      })
-    }
+    const { json, parsed } = parseJson(text)
+    refuseRedirect(res)
     if (!res.ok) {
       const info = extractErrorInfo(parsed ? json : undefined, text)
       throw classifyHttpError(res.status, info.message, info.type, parseRetryAfter(res.headers))
@@ -180,7 +205,85 @@ async function sendJson(method: 'GET' | 'POST', opts: PostJsonOptions): Promise<
     }
     return { json, headers: res.headers }
   } finally {
-    clearTimeout(timer)
+    request.done()
+  }
+}
+
+/** An answer that is not a success, for the caller to classify: the status, the headers, and the body as text and as JSON when it is JSON. */
+export interface HttpRefusal {
+  status: number
+  headers: Headers
+  text: string
+  json: unknown
+}
+
+export interface PostEventsOptions extends PostJsonOptions {
+  /** Each server-sent event's data, parsed; data that is not a JSON object is passed over. */
+  onEvent(event: Record<string, unknown>): void
+  /** Turns an answer that is not a success into the error to throw; classifyHttpError on the body's error by default. */
+  refused?(refusal: HttpRefusal): LlmError
+}
+
+/**
+ * POSTs a JSON body and reads the answer as a stream of server-sent events until it ends. The timeout covers the
+ * whole exchange, the stream included. Errors are classified as in postJson; a stream that breaks off is a network
+ * error.
+ */
+export async function postEvents(opts: PostEventsOptions): Promise<{ headers: Headers }> {
+  const request = prepare('POST', opts)
+  try {
+    let res: Response
+    try {
+      res = await request.send()
+    } catch (e) {
+      throw request.failure(e)
+    }
+    refuseRedirect(res)
+    if (!res.ok) {
+      let text: string
+      try {
+        text = await res.text()
+      } catch (e) {
+        throw request.failure(e)
+      }
+      const { json, parsed } = parseJson(text)
+      if (opts.refused) throw opts.refused({ status: res.status, headers: res.headers, text, json: parsed ? json : undefined })
+      const info = extractErrorInfo(parsed ? json : undefined, text)
+      throw classifyHttpError(res.status, info.message, info.type, parseRetryAfter(res.headers))
+    }
+    if (!res.body) throw new LlmError('server', 'the response has no body', { status: res.status })
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let data: string[] = []
+    const flush = (): void => {
+      if (data.length === 0) return
+      const { json } = parseJson(data.join('\n'))
+      data = []
+      if (isRecord(json)) opts.onEvent(json)
+    }
+    const take = (line: string): void => {
+      if (line === '') flush()
+      else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''))
+    }
+    try {
+      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+        buffer += decoder.decode(chunk, { stream: true })
+        for (;;) {
+          const end = buffer.indexOf('\n')
+          if (end < 0) break
+          take(buffer.slice(0, end).replace(/\r$/, ''))
+          buffer = buffer.slice(end + 1)
+        }
+      }
+    } catch (e) {
+      throw request.failure(e)
+    }
+    buffer += decoder.decode()
+    if (buffer.length > 0) take(buffer.replace(/\r$/, ''))
+    flush()
+    return { headers: res.headers }
+  } finally {
+    request.done()
   }
 }
 
