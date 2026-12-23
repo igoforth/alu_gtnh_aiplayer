@@ -71,7 +71,10 @@ public final class Stacks {
         }
         JsonObject item = Names.describe(s);
         item.addProperty("slot", slot);
+        combat(item, s);
         if (!s.hasTagCompound()) return item;
+        // A stack someone renamed: the name it shows, which a listing by kind does not tell from the item's own.
+        if (s.hasDisplayName()) item.addProperty("customName", Names.displayName(s));
         boolean part = path != null && !path.trim()
             .isEmpty();
         NBTBase data = part ? Nbt.at(s.getTagCompound(), path) : s.getTagCompound();
@@ -81,6 +84,29 @@ public final class Stacks {
         }
         item.add("data", Nbt.json(data, limits));
         return item;
+    }
+
+    /**
+     * What the stack adds to a hit, as its tooltip says: attackDamage is the item's own bonus ("+6 Attack Damage"),
+     * enchantDamage what its enchantments add against an ordinary target. Absent when there is none. Items that work
+     * their damage out themselves (Tinkers' tools keep it in their data) have neither.
+     */
+    private static void combat(JsonObject item, ItemStack s) {
+        try {
+            double bonus = 0;
+            String key = net.minecraft.entity.SharedMonsterAttributes.attackDamage.getAttributeUnlocalizedName();
+            for (Object m : s.getAttributeModifiers()
+                .get(key)) {
+                net.minecraft.entity.ai.attributes.AttributeModifier mod = (net.minecraft.entity.ai.attributes.AttributeModifier) m;
+                if (mod.getOperation() == 0) bonus += mod.getAmount();
+            }
+            if (bonus != 0) item.addProperty("attackDamage", alu.aiplayer.util.J.round(bonus));
+            float ench = net.minecraft.enchantment.EnchantmentHelper
+                .func_152377_a(s, net.minecraft.entity.EnumCreatureAttribute.UNDEFINED);
+            if (ench != 0) item.addProperty("enchantDamage", alu.aiplayer.util.J.round(ench));
+        } catch (Throwable ignored) {
+            // An item that needs a player or a client to answer: then nothing is said.
+        }
     }
 
     private static int length(NBTBase tag) {

@@ -2194,6 +2194,14 @@ describe('inspect_item', () => {
     assert.match(read.content, /slot 3: empty/)
   })
 
+  it('A renamed, enchanted stack shows its given name, what it adds to a hit, and its enchantments by name', async (t) => {
+    const h = setup(t)
+    h.game.handlers['world.stacks'] = () => ({ where: 'container', slots: 27, stacks: [{ id: 'minecraft:iron_sword', meta: 0, count: 1, name: 'Iron Sword', slot: 3, customName: '§dKusanagi-no-Tsurugi', attackDamage: 6, enchantDamage: 6.25, data: { display: { Name: '§dKusanagi-no-Tsurugi' }, ench: [{ id: 16, lvl: 5, name: 'Sharpness V' }] } }] })
+    const read = await h.run('inspect_item', { at, slots: [3] })
+    assert.match(read.content, /slot 3: 1× minecraft:iron_sword "Iron Sword" named "Kusanagi-no-Tsurugi" \[\+6 attack damage, \+6\.25 from enchantments\]:/)
+    assert.match(read.content, /ench: \[\{"id":16,"lvl":5,"name":"Sharpness V"\}\]/)
+  })
+
   it('Reads its own inventory and what a player holds; an old body says so', async (t) => {
     const h = setup(t)
     const old = await h.run('inspect_item', {})

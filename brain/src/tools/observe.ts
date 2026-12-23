@@ -412,7 +412,9 @@ function stackLine(s: StackInfo): string {
   if (s.empty === true || typeof s.id !== 'string') return `slot ${s.slot}: empty`
   const name = nameOf(s)
   const wear = typeof s.durability === 'number' ? ` (${Math.round(s.durability * 100)}% durability)` : ''
-  return `slot ${s.slot}: ${s.count ?? 1}× ${itemKey({ id: s.id, meta: s.meta ?? 0 })}${name ? ` "${name}"` : ''}${wear}`
+  const named = s.customName !== undefined && s.customName !== name ? ` named "${s.customName.replace(/§./g, '')}"` : ''
+  const hit = typeof s.attackDamage === 'number' ? ` [+${s.attackDamage} attack damage${typeof s.enchantDamage === 'number' ? `, +${s.enchantDamage} from enchantments` : ''}]` : typeof s.enchantDamage === 'number' ? ` [+${s.enchantDamage} damage from enchantments]` : ''
+  return `slot ${s.slot}: ${s.count ?? 1}× ${itemKey({ id: s.id, meta: s.meta ?? 0 })}${name ? ` "${name}"` : ''}${named}${wear}${hit}`
 }
 
 export const inspectItem: Tool = {

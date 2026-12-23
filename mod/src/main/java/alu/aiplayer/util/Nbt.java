@@ -104,6 +104,12 @@ public final class Nbt {
                 } catch (Throwable ignored) {}
                 l.used += 80;
             }
+            // An enchantment is saved as a number that means nothing to a reader: say which one it is.
+            String enchantment = enchantmentName(c);
+            if (enchantment != null) {
+                o.addProperty("name", enchantment);
+                l.used += enchantment.length() + 10;
+            }
             if (depth >= l.depth) {
                 o.addProperty("…", c.func_150296_c().size() + " key(s) not shown this deep: ask for this path");
                 l.cut = true;
@@ -235,6 +241,23 @@ public final class Nbt {
             return;
         }
         out.put(path, tag.toString());
+    }
+
+    /**
+     * The name of the enchantment a compound stands for ("Sharpness V"), when it is one saved the game's way: an id
+     * and a level and nothing else, as in a stack's "ench" and a book's "StoredEnchantments".
+     */
+    private static String enchantmentName(NBTTagCompound c) {
+        if (c.func_150296_c()
+            .size() != 2 || !c.hasKey("id", 99) || !c.hasKey("lvl", 99)) return null;
+        int id = c.getShort("id"), lvl = c.getShort("lvl");
+        try {
+            net.minecraft.enchantment.Enchantment[] all = net.minecraft.enchantment.Enchantment.enchantmentsList;
+            if (id < 0 || id >= all.length || all[id] == null) return null;
+            return all[id].getTranslatedName(lvl);
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** The stack a compound holds, if it is one saved in the game's usual form. */

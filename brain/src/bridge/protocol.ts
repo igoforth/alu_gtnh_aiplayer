@@ -41,6 +41,11 @@ export interface StackInfo extends Partial<Item> {
   slot: number
   empty?: boolean
   durability?: number
+  /** The name someone gave this stack, when it has one. */
+  customName?: string
+  /** The item's own attack damage bonus, as its tooltip says ("+6 Attack Damage"), and what its enchantments add. */
+  attackDamage?: number
+  enchantDamage?: number
   /** How long this stack's data is, in characters (the listing without slots). */
   dataChars?: number
   /** What the stack carries: its saved data, the keys its mod's own. */
