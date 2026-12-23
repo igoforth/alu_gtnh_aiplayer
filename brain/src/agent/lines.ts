@@ -64,6 +64,8 @@ export interface LineModel {
   name?(): string | undefined
   /** Whether this model can see images. */
   canSee?(): boolean
+  /** How many tokens this model's context holds and its output limit, when its settings say (agent/window.ts). */
+  window?(): { contextWindow?: number | undefined; maxOutputTokens?: number | undefined }
 }
 
 /**
@@ -371,6 +373,7 @@ export class Lines {
         llm: () => (own() ?? deps.models.talk).llm(),
         name: () => (own() ?? deps.models.talk).name?.(),
         canSee: () => (own() ?? deps.models.talk).canSee?.() === true,
+        window: () => (own() ?? deps.models.talk).window?.() ?? {},
       },
       bridge: deps.bridge,
       memory: deps.memory,
@@ -643,6 +646,11 @@ export class Lines {
    */
   contextTokens(line: LineName): number {
     return this[line].contextTokens()
+  }
+
+  /** The compaction threshold a line runs with: the configured one, or less for a model with a small window. */
+  historyThreshold(line: LineName): number {
+    return this[line].historyThreshold()
   }
 
   /** Writes a line's history into a handoff note now (dryRun: writes without storing). */

@@ -16,7 +16,7 @@ import path from 'node:path'
 import { it } from 'vitest'
 import { buildFixturePackdata, pythonMissing } from './fixture-pack.ts'
 import { P, R, installMockBase, stack, writePlanFixture } from './fixture-plan.ts'
-import { encodePng, makeSchematic, sleep, tmpDir, waitFor } from './helpers.ts'
+import { encodePng, makeSchematic, reachable, sleep, tmpDir, waitFor } from './helpers.ts'
 import { MockBridge } from './mock-bridge.ts'
 import { MockLlm, imagesInRequest, isTalkLine, talkRelay } from './mock-llm.ts'
 
@@ -172,7 +172,8 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
   assert.match(firstUser.content, /From the talk line \(it wrote this sentence\): Flatten \(0,0\)-\(15,15\) to y=64 and put what is dug out into the chest at \(20,64,0\)/)
   assert.match(firstUser.content, /Steve says: Alu flatten the area from 0,0 to 15,15 to 64/)
   assert.match(firstUser.content, /Alu: online in overworld/)
-  const workTools = (firstTurn.body.tools as { function: { name: string } }[]).map((x) => x.function.name)
+  // flatten_area is one it finds by searching: it is named in find_tools' description, and called by name all the same
+  const workTools = reachable((firstTurn.body.tools as { function: { name: string; description: string } }[]).map((x) => x.function))
   assert.ok(workTools.includes('flatten_area') && workTools.includes('report') && !workTools.includes('say') && !workTools.includes('whisper') && !workTools.includes('tell_worker'), workTools.join(' '))
   // The task is running, and the model wasn't called again
   assert.equal(bridge.bots.get('Alu')?.task?.type, 'flatten')
@@ -892,7 +893,7 @@ it('end to end: the owner uploads an image on the panel and asks for pixel art �
   // The prompt shows the way: design is in the table of manuals
   assert.match(JSON.stringify(llm.requests[0]!.body.messages[0]), /- design: [^\\]+/)
   // Neither name is in the tool list sent to it
-  const offered = (llm.requests[0]!.body.tools as { function: { name: string } }[]).map((tool) => tool.function.name)
+  const offered = reachable((llm.requests[0]!.body.tools as { function: { name: string; description: string } }[]).map((tool) => tool.function))
   assert.deepEqual([offered.includes('list_images'), offered.includes('check_blueprint'), offered.includes('list_designs'), offered.includes('build_blueprint')], [false, false, true, true])
   assert.match(seen(1), /1 image\(s\) \(name: width×height in pixels\):\\n- heart: 3×3/)
   assert.match(seen(2), /Saved draft \\"heart-art\\": 3×3×1 \(x east-west × y up × z north-south\), 6 block\(s\) of 1 kind\(s\)\./)
@@ -1199,7 +1200,7 @@ it("end to end: the owner tells it to look around → it asks for a sketch → a
   assert.deepEqual(Buffer.from(await shown.arrayBuffer()), sent.bytes)
 
   // For a model that can see images the tool list has all three picture tools
-  const namesIn = (request: (typeof first)[number]): string[] => (request.body.tools as { name?: string; function?: { name: string } }[]).map((tool) => tool.name ?? tool.function!.name)
+  const namesIn = (request: (typeof first)[number]): string[] => reachable((request.body.tools as { name?: string; description?: string; function?: { name: string; description: string } }[]).map((tool) => tool.function ?? { name: tool.name!, description: tool.description! }))
   assert.deepEqual(['view_area', 'view_image', 'view_draft'].map((name) => namesIn(first[0]!).includes(name)), [true, true, true])
 
   // 4. The work line is switched to a model that can't see images (OpenAI-compatible): view_area and view_image

@@ -39,6 +39,7 @@ function modelSummary(m: Model, _: Translate): string {
   const parts: string[] = []
   if (m.label && m.label !== m.name) parts.push(m.name)
   if (m.vision) parts.push(_('Sees pictures'))
+  if (m.contextWindow) parts.push(_('Context window {{tokens}}', { tokens: num(m.contextWindow) }))
   if (m.maxOutputTokens) parts.push(_('Output limit {{tokens}}', { tokens: num(m.maxOutputTokens) }))
   if (m.temperature !== undefined) parts.push(_('Temperature {{value}}', { value: m.temperature }))
   if (m.extraBody) parts.push(_('Extra parameters {{keys}}', { keys: Object.keys(m.extraBody).join(_(', ')) }))

@@ -134,6 +134,8 @@ export function says(text: string, calls: { name: string; input?: unknown; id?: 
 export class ScriptedLlm implements LlmClient {
   readonly requests: GenerateRequest[] = []
   readonly script: Scripted[] = []
+  /** Stands for a model API that loads deferred tool definitions itself: requests then carry deferredTools. */
+  loadsFoundTools = false
   /**
    * How to answer once the script is used up. seen is all text newly seen in this step (the text and tool results in
    * the last user message).
@@ -300,6 +302,8 @@ export interface MakeAgentOptions {
   now?: () => number
   /** The squad the bot is in (store/squad.ts). */
   squad?: SquadStore
+  /** What the helpers' model settings say about its context window (agent/window.ts). */
+  helperWindow?: { contextWindow?: number; maxOutputTokens?: number }
 }
 
 export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
@@ -346,7 +350,7 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     models: {
       talk: { llm: () => (has('talk') ? talk : undefined), canSee: () => opts.vision === true },
       work: { llm: () => (has('work') ? llm : undefined), canSee: () => opts.vision === true },
-      ...(helper ? { helper: { llm: () => helper, name: () => "the helpers' model", canSee: () => opts.vision === true } } : {}),
+      ...(helper ? { helper: { llm: () => helper, name: () => "the helpers' model", canSee: () => opts.vision === true, window: () => opts.helperWindow ?? {} } } : {}),
     },
     helperSteps: () => helperSteps.value,
     ...(opts.askWaitMs !== undefined ? { askWaitMs: () => opts.askWaitMs! } : {}),

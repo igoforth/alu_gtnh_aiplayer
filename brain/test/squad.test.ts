@@ -14,7 +14,7 @@ import { MethodStore } from '../src/store/methods.ts'
 import { LINE_TOOLS } from '../src/tools/index.ts'
 import { chat, lineCalls, makeAgent, reply, told } from './agent-harness.ts'
 import type { AgentHarness, MakeAgentOptions } from './agent-harness.ts'
-import { sleep, tmpDir, waitFor } from './helpers.ts'
+import { reachable, sleep, tmpDir, waitFor } from './helpers.ts'
 import { MockBridge } from './mock-bridge.ts'
 import { MOCK_SQUAD_MAX, MockSquad } from './mock-squad.ts'
 
@@ -321,7 +321,7 @@ describe('a squad: what each sees', () => {
     }
     const extra = async (h: AgentHarness, line: 'talk' | 'work'): Promise<string[]> => {
       const own = new Set(LINE_TOOLS[line].map((x) => x.name))
-      return (await tools(h, line)).map((x) => x.name).filter((n) => !own.has(n))
+      return reachable(await tools(h, line)).filter((n) => !own.has(n))
     }
     const whisper = (list: Awaited<ReturnType<typeof tools>>) => list.filter((x) => x.name === 'whisper').map((x) => x.description.includes('bot of your squad'))
     assert.deepEqual(whisper(await tools(alpha.h, 'talk')), [true])

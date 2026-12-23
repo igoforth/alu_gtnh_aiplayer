@@ -42,6 +42,7 @@ return took.text
 # 库函数
 - 有些“查一查、算一算”的函数不在你的工具清单里，叫库函数。run_program 的说明后面有一份索引（每个一行：名字、参数、data 里有什么）。在程序里和工具一样调：`await tool("名字", { 参数 })`，一样返回 r.ok、r.text、r.data。
 - 只想看一眼结果：run_program 写一行 `return (await tool("list_stock", { contains: "钢" })).text`。要拿它的数据接着算，用 r.data。
+- 程序里按名字调工具，不管它在不在你的工具列表里：用 find_tools 找到的工具，结果里的 "input" 就是 `tool("名字", {…})` 要的参数；库函数也能用 find_tools 找。
 - 只查不动的在 run_program 和例程里都能调。haul_items 会开任务，只能在例程里调。
 - 各自的参数和 data：
   - list_stock { radius?, contains?, below?, at?, page? }：周围所有箱子和抽屉合成一张存货表。r.data.items 是 [{ id, meta, name, count, automated, places: [{ x, y, z, count, kind, automated }] }]（全部，不分页；r.text 一页 40 行）。at 是 { x, y, z }：以那个地方为中心看。

@@ -99,7 +99,7 @@ interface ProviderConfig {
   工具参数的 JSON 解析失败时不要抛错：把这次调用标记出来，让 agent 以错误工具结果回给模型重试。
   响应里若有 `reasoning_content` 之类的额外字段，存成 OpaquePart；是否回传由开关 `replayReasoning` 决定（默认否）。
 - `anthropic-messages`：`POST {baseUrl}/v1/messages`，头 `anthropic-version: 2023-06-01`。
-  开关：`authStyle`（`x-api-key` 默认 / `bearer`，后者给第三方网关用）、`promptCaching`（默认开：给 system 和最后一个工具定义加 `cache_control`）。
+  开关：`authStyle`（`x-api-key` 默认 / `bearer`，后者给第三方网关用）、`toolSearch`（默认 `auto` / `native` / `call`：搜到的工具是否通过接口的 `defer_loading` 和 `tool_reference` 加载，见下面“工具搜索”）， `promptCaching`（默认开：给 system 和最后一个工具定义加 `cache_control`）。
   `thinking` / `redacted_thinking` 块必须存成 OpaquePart 并在后续请求里原样、原位置回传，否则带思考的工具循环会被接口拒绝。
   连续的同角色消息要合并，工具结果必须紧跟对应的工具调用，这些格式约束在适配器里保证。
 - `chatgpt`：通过 OpenAI 的 Sign in with ChatGPT 使用主人的 ChatGPT 套餐。没有 `baseUrl`，也没有 `apiKey`：主人在面板上登录（`llm/chatgpt-account.ts`），请求带着这次登录的访问令牌发到 `POST https://api.openai.com/v1/responses`，`store: false`、`stream: true`，系统提示词作为 `instructions`，整段对话作为 `input` 的各项。
@@ -156,6 +156,7 @@ interface ProviderConfig {
     - 在后台写的那几次模型调用照样各有一条 `model_call`（`purpose: "compact"`），但不算进这条线的“正在想”、最近一次调用和接口故障。
     - 开关关着时：一轮结束时就地写，写完才接下一轮（下面几条说的“没写成留到下一轮再试”“超过两倍阈值才丢”是这种做法的）。
   - **量的是什么**：这条线下一次调模型时整份请求大概多少 token——提示词、工具清单、交接记录和历史里的各轮。算法：这条线最近一次一轮里的模型调用，接口报的输入 token 是多少、同一份请求按“字符 ÷ 3”估出来是多少，两者的比例拿来折算现在的历史（等于“那次接口报的数，加上之后历史增减的部分按同一个比例折算”）。带图的调用不拿来校准；比例离谱（不到 0.3 倍或超过 8 倍：有的中转不报、乱报）当它没报；大脑刚启动、这条线还没调过模型时整个按“字符 ÷ 3”，只算历史。面板 `history.estimatedTokens` 是同一个数。
+  - **上下文窗口小的模型**（`agent/window.ts`）：这条线的模型设置了 `contextWindow`（token；本地部署的模型）时，实际用的阈值是 min(设置值, (窗口 − 回复) ÷ 1.5)，回复取模型的输出上限或 4,096，最多为窗口的四分之一；工具结果截到 min(设置值, 窗口 ÷ 8 token × 3 字符，至少 2,000)；写记录的调用一次读 窗口 × 1.5 字符的对话记录（不设窗口时 240,000），输出最多要 窗口 ÷ 4 token（不设时 30,000）；一轮里每次模型调用前都量一下请求（提示词、工具、消息的字符 ÷ 3，按上次接口报的比例换算），超过 窗口 − 回复 时先就地压缩一次历史，和接口自己说上下文太长时一样。面板上的 `threshold` 是实际在用的那个。子思维同样量自己的请求；它的历史不压缩，下一次装不下时就进入写交回的话那一步（结束方式 `context`）。不设 `contextWindow` 时这些都不生效。
   - **最近的一段原样不动**：从最新往回数到阈值的 25%，至少 2 轮。下面两步都不碰它。
   - **第一步，收拾更早的轮**（不调模型）：超过 2,000 字符的工具结果留前 2,000，后面写明原来多长、要用可以重新调（手册原文整段换成一句“要用时重新读”）；每轮开头消息里的 `[当前状态]` 那一段拿掉，换成一句说明（它是那一轮开始时的样子，早就过时了；在跑久了的历史里它占的地方比工具结果还多）。`[需要你处理的事]`、`[最近发生的事]` 留着；调过什么工具、参数是什么都还在。动了东西就在活动日志里记一条：截短了多少条结果、拿掉多少段状态、历史从多少字符变成多少。
   - `auto` 模式下第一步**不再单独返回**：就地改写旧轮会重写整段提示词缓存、并使后续所有 Anthropic thinking 签名失效，不值得只为延后压缩。第一步只在第二步确实要写交接记录时一并做（以及 `overflow` / `all` 模式下兜底）；`auto` 模式下如果第二步没触发或一轮也没折成，历史原样不动。
@@ -204,6 +205,21 @@ interface ProviderConfig {
 任务类工具都带可选参数 `queue: boolean`（对应 `mode: "append"`）。
 
 上面是第一版的清单，留着当记录。现在两条线各有一份工具清单（对话线：悄悄话、交事和管干活线的三个、`ask` 和 `helper_status`、一次调用就答得上的那几样查询、记忆、提醒、基地的做法、手册、意见簿；干活线：操作身体的全部、查、`run_program`、`start_helper` 和 `helper_status`、记忆、提醒、基地的做法、手册、意见簿、`report`），另一条线的事按名字调到时不执行、如实说明归谁；对话线按名字调 `run_program`、`start_helper` 或它清单里没有的查询时，结果里写明该用 `ask` 问。工具分三层：发给模型的工具、不发给模型而在它写的程序里调的**库函数**、合并掉的工具的**旧名字**（`set_home` / `list_homes` 现在是通用的 `run_command`，`haul_items` 是库函数……）；看图的工具只发给能看图的模型。现在的清单见 `brain/README.md` 的“工具一览”，三层怎么分、库函数各给什么见 `docs/SCRIPTS.md` 的“库函数”。
+
+### 工具搜索 `tools/roster.ts`
+
+一套机制，归大脑管，三条线（对话线、干活线、子思维）和所有模型接口都一样。
+
+- **名册。** `LOADED[line]` 列出每次请求都在列表里的工具，这条线其余的工具都是延后的。每个工具恰好属于一个分组（`TOOL_GROUPS`：travel、terrain、items、crafting、storage、screens、computers、designs、world、quests、tasks、programs、helpers、records、chat、worker、squad）。
+- **发给模型的**（`lineToolSpecs`）：列表里的工具的定义，原样；`find_tools`，它的说明里按分组列出所有延后的名字；`use_tool`。`GenerateRequest.tools` 就是这份列表。只有当客户端说它的模型接口自己会加载延后的定义时（`LlmClient.loadsFoundTools`），`GenerateRequest.deferredTools` 才带上那些定义。
+- **`find_tools {query}`** 在大脑里执行（`searchRoster`）。查询全是工具名就原样给那几个；是一个分组名（单数复数都行）就给整组；其余的按词匹配：名字（每个词 10 分）、分组（8）、说明（4）、参数名（3）、参数说明（1），忽略 “-s” 和 “-ing” 词尾。按词匹配最多完整给 3 个（按名字或分组最多 8 个）；只有得分不低于最高分一半的才完整给，其余只给名字和第一句。库函数只有按名字点到、或者别的都没匹配上时才完整给。已经在列表里的名字会说明已在。
+- **结果**是文本：每个工具的名字和分组、怎么调（`use_tool {"name": …, "input": {…}}`，只有程序能调的则是 `await tool(…)`）、说明、JSON 形式的参数 schema。同一个结果还把找到的名字带在 `ToolResultPart.toolReferences` 里。
+- **`use_tool {name, input}`** 在别的逻辑看到这次调用之前就被拆开（`unwrapCall`）：步数上限后的收尾规则、“这是另一条线的事”、参数检查、活动日志和轮次轨迹，看到的都是实际运行的那个工具和它自己的名字。`input` 是一段 JSON 字符串时会解析。历史里保留的是模型自己发出的那次调用。
+- **没搜就按名字调延后的工具**照常执行（`runTool` 能找到这条线的每个名字）。参数不合法时，报错末尾带着这个工具的参数 schema。
+- **找到的工具能用多久**：搜索结果在对话里多久就多久。没有别的地方记它，所以它随历史一起经得起重启，交接记录替换掉那段历史时也就结束了。压缩的第一步像对待别的旧结果一样截短旧的搜索结果（引用还在）。
+- **适配器。** Anthropic Messages 在 `toolSearch` 为 native 时（`api.anthropic.com` 上的默认值）：`tools` = 列表里的工具（缓存标记在其中最后一个上），然后是每个带 `defer_loading: true` 的延后定义；带引用的结果以 `tool_reference` 块发出（只发在延后定义里的名字，否则发文本）。缓存前缀（tools、system）在搜索前后逐字节相同。400 里提到 `defer_loading` 或 `tool_reference` 时，这个客户端在进程余下的时间里按 `call` 走。OpenAI 兼容、ChatGPT 套餐（Responses）和 Claude Code：`tools` 原样，不发延后的定义，结果发文本。
+- **库函数索引**仍在 `run_program` 的说明后面；`find_tools` 也搜库函数。
+- **没有用真实模型验证过**：模型该搜的时候会不会搜。在线上 bot 要数的是：每轮的 `find_tools` 调用数；同一段历史里没有先搜就调延后工具的次数；“Invalid arguments … input schema” 结果；“There is no tool named” 结果；改动前后每次模型调用的输入 token。
 
 ## bridge 客户端 `bridge/`
 

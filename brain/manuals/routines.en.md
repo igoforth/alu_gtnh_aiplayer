@@ -42,6 +42,7 @@ When the machine has auto-output on, the products aren't in the machine: take th
 # Library functions
 - Some "look it up, work it out" functions aren't in your tool list; they are called library functions. The description of run_program is followed by an index of them (one line each: name, arguments, what is in data). In a program, call them just like tools: `await tool("<name>", { arguments })`, which also returns r.ok, r.text and r.data.
 - To just take a look at the result: write the one line `return (await tool("list_stock", { contains: "steel" })).text` in run_program. To keep computing with its data, use r.data.
+- A program calls a tool by its name whether or not that tool is in your tool list: for one you find with find_tools, the "input" schema in its result is what `tool("<name>", {…})` takes, and find_tools finds library functions too.
 - The ones that only look and change nothing can be called both in run_program and in routines. haul_items starts a task and can only be called in a routine.
 - Their arguments and data:
   - list_stock { radius?, contains?, below?, at?, page? }: all the chests and drawers around, merged into one stock list. r.data.items is [{ id, meta, name, count, automated, places: [{ x, y, z, count, kind, automated }] }] (everything, not paged; r.text has 40 lines per page). at is { x, y, z }: look around that place.

@@ -109,6 +109,9 @@ export function createClient(config: ProviderConfig, opts: CreateClientOptions =
   const adapter: Adapter = ADAPTERS[config.kind]
   const raw = adapter.create(config, { ...(opts.fetch ? { fetch: opts.fetch } : {}), ...(opts.claudeQuery ? { claudeQuery: opts.claudeQuery } : {}), ...(opts.chatgptAccount ? { chatgptAccount: opts.chatgptAccount } : {}) })
   const metered: LlmClient = {
+    get loadsFoundTools() {
+      return raw.loadsFoundTools === true
+    },
     async generate(req: GenerateRequest) {
       const started = performance.now()
       const result = await raw.generate(req)

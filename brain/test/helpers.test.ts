@@ -17,7 +17,7 @@ import { HelperStore } from '../src/store/helpers.ts'
 import { HELPER_TOOLS, TALK_TOOLS, WORK_TOOLS } from '../src/tools/index.ts'
 import { chat, lineCalls, llmDown, makeAgent, reply, told } from './agent-harness.ts'
 import type { AgentHarness, MakeAgentOptions, ScriptedLlm } from './agent-harness.ts'
-import { tmpDir, waitFor } from './helpers.ts'
+import { reachable, tmpDir, waitFor } from './helpers.ts'
 
 const TASK = 'The owner Steve wants 64 steel plates and asks whether the steel ingots in the storage are enough.\nLook up how steel plates are made and how many steel ingots the storage has, and work out how many are missing.'
 const HELPER_SYSTEM = /^You are the part of Alu's mind that she sent out to think about one thing\./
@@ -342,7 +342,8 @@ describe('helpers: look up, change nothing', () => {
     h.helper!.enqueue(reply('Nothing to look up.'))
     h.agent.helpers.access('talk').start('Just take a look')
     await waitFor('the helper was asked', () => h.helper!.requests.length === 1)
-    const names = h.helper!.requests[0]!.tools.map((tool) => tool.name)
+    // In its list or found by searching (find_tools names them)
+    const names = reachable(h.helper!.requests[0]!.tools)
     assert.deepEqual([...names].sort(), [...OFFERED].sort())
     for (const name of ['say', 'whisper', 'tell_worker', 'stop_work', 'ask', 'start_helper', 'helper_status', 'remember', 'forget', 'set_reminder', 'set_base_method', 'todo', 'write_manual', 'publish_draft', 'delete_draft', 'go_to', 'start_routine', 'run_command']) {
       assert.equal(names.includes(name), false, name)

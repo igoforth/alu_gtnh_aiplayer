@@ -151,6 +151,8 @@ export interface PanelDeps {
      * compaction threshold. When absent it is estimated from the history's characters.
      */
     contextTokens?(line: LineName): number
+    /** The compaction threshold a line runs with (less than the configured one for a model with a small window). */
+    historyThreshold?(line: LineName): number
     /** Writes a line's history into a handoff note now (dryRun: writes without storing). */
     compactNow?(line: LineName, opts: { dryRun?: boolean }): Promise<CompactNowResult>
     /** Helpers the talk line sent off: those thinking and those finished recently (without the course). */
@@ -1170,7 +1172,7 @@ export class PanelServer {
       // The number compared with the threshold: roughly how large this line's context will be at its next model call
       // (see contextTokens in the agent)
       estimatedTokens: this.deps.agent.contextTokens?.(line) ?? historyTokens(h.summary, h.turns),
-      threshold: line === 'talk' ? limits.talkHistoryTokenThreshold : limits.historyTokenThreshold,
+      threshold: this.deps.agent.historyThreshold?.(line) ?? (line === 'talk' ? limits.talkHistoryTokenThreshold : limits.historyTokenThreshold),
       ...(h.summaryOf ? { summaryOf: h.summaryOf } : {}),
     }
   }
