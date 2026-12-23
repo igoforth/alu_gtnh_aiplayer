@@ -526,8 +526,10 @@ export interface ContainerInfo {
    * is empty (to avoid counting twice).
    */
   sameNetworkAs?: BlockPos
-  /** ME terminal: how many kinds of things the network stores in total. */
+  /** How many kinds of things it holds in total: always for an ME network, otherwise when kinds were matched or paged. */
   kinds?: number
+  /** With a match: how many of its kinds the match found. moreKinds then counts among those. */
+  matched?: number
   /** A container with this field is most likely part of automation: what is put in may be pulled out right away. */
   attached?: AttachedBlock[]
   /** Drawer: the drawer controller that manages it. */

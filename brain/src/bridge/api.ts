@@ -120,9 +120,14 @@ export class BridgeApi {
   /**
    * From near to far. total is the number within range; containers is just one page of it starting at offset.
    * kinds: how many kinds of items to list per container (60 by default, 2000 at most); those not listed are counted
-   * in moreKinds. To see one container in full: center on it, radius 0, and a large kinds.
+   * in moreKinds. To see one container in full: center on it, radius 0, and a large kinds, or page through its kinds
+   * with kindsOffset. match lists only the kinds in which every word of it is found (id, English name, ore names).
+   * A body that knows kindsOffset and match gives them back in its answer; an older one ignores both.
    */
-  worldContainers(center: Center, p: { radius?: number; offset?: number; limit?: number; kinds?: number; areas?: StockArea[] } = {}): Promise<{ containers?: ContainerInfo[]; total?: number; offset?: number }> {
+  worldContainers(
+    center: Center,
+    p: { radius?: number; offset?: number; limit?: number; kinds?: number; kindsOffset?: number; match?: string; areas?: StockArea[] } = {},
+  ): Promise<{ containers?: ContainerInfo[]; total?: number; offset?: number; kindsOffset?: number; match?: string }> {
     return this.call('world.containers', { ...center, ...p })
   }
   worldEntities(center: Center, p: { radius?: number; offset?: number; limit?: number } = {}): Promise<{ entities?: EntityInfo[]; total?: number; offset?: number; more?: number }> {

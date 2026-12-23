@@ -1452,7 +1452,7 @@ it('end to end: the owner points at a chest and says "move everything under 128 
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('end to end: the owner points at a compressed chest with 102 kinds of things and asks "what is all in there" → it looks at the containers nearby, where that line lists only the first 30 kinds and says how to see all → it looks again centered on that chest with radius 0, and not one of the 102 kinds is missing', async (t) => {
+it('end to end: the owner points at a compressed chest with 102 kinds of things and asks "what is all in there" → it looks at the containers nearby, where that line lists only the first 30 kinds and says how to see all → it looks again centered on that chest with radius 0, and gets its kinds a page at a time', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -1496,16 +1496,16 @@ it('end to end: the owner points at a compressed chest with 102 kinds of things 
   // end of the result says how to see everything
   const around = seen(1).split('\n')
   assert.match(around.find((line) => line.includes('Compressed Chest'))!, /102\/243 slots used: 200× demo:thing "Thing 0", .*, 171× demo:thing\/29 "Thing 29", … and 72 more kinds$/)
-  assert.equal(around.at(-1), 'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).')
-  // The second time only this one: all 102 kinds are there, without "more not listed"
+  assert.equal(around.at(-1), 'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 goes through all of it a page at a time, and "query" lists only the kinds that match (in a program, r.data.containers has every kind).')
+  // The second time only this one: its first 60 kinds, how many come after, and how to go on
   const whole = seen(2).split('\n')
-  assert.deepEqual([whole.length, whole[0]], [2, 'Within 0 blocks of (14,64,-6): 1 container(s).'])
-  assert.equal(whole[1]!.split(': ')[1]!.split(', ').length, 102)
-  assert.match(whole[1]!, /, 99× demo:thing\/101 "Thing 101"$/)
-  assert.doesNotMatch(seen(2), /more kinds/)
-  // What the body was asked: both times for everything in each container (kinds), the second time around that chest
-  // with radius 0
-  assert.deepEqual(bridge.requestsOf('world.containers').map((p) => [p.radius, p.kinds, p.x ?? p.bot]), [[16, 2000, 'Alu'], [0, 2000, 14]])
+  assert.deepEqual([whole.length, whole[0]], [3, 'Within 0 blocks of (14,64,-6): 1 container(s).'])
+  assert.equal(whole[1]!.split(': ')[1]!.split(', ').length, 61)
+  assert.match(whole[1]!, /, … and 42 more kinds$/)
+  assert.match(whole[2]!, /^Kinds 1 on, 60 a page: "page" 2 goes on, and "query" lists only the kinds/)
+  // What the body was asked: around the bot for everything in each container, then around that chest with radius 0
+  // for a page of its kinds; this mock body is one from before kinds were paged, so it was asked once more for all
+  assert.deepEqual(bridge.requestsOf('world.containers').map((p) => [p.radius, p.kinds, p.x ?? p.bot]), [[16, 2000, 'Alu'], [0, 60, 14], [0, 2000, 14]])
 
   brain.child.kill('SIGTERM')
   assert.equal(await brain.exited, 0, diag())

@@ -69,18 +69,34 @@ function paged(all: ContainerInfo[]) {
 /**
  * Answers world.containers like the body: only those within radius blocks (in each direction) around the center,
  * where radius 0 is the container on the center block itself;
- * at most kinds kinds per container (60 by default), with those not listed counted in moreKinds. A center of {bot} is
- * where it stands, (10,64,-4).
+ * at most kinds kinds per container (60 by default), from the kindsOffset-th on, and with match only the kinds in
+ * which every word of it is found (id, id/meta, name), with those after them counted in moreKinds; it gives
+ * kindsOffset and match back. A center of {bot} is where it stands, (10,64,-4).
+ * old: a body from before kindsOffset and match, which ignores both and gives neither back.
  */
-function body(all: ContainerInfo[]) {
+function body(all: ContainerInfo[], opts: { old?: boolean } = {}) {
   return (p: Record<string, unknown>) => {
     const at = typeof p.bot === 'string' ? { x: 10, y: 64, z: -4 } : { x: Number(p.x), y: Number(p.y), z: Number(p.z) }
     const radius = Number(p.radius ?? 12)
     const kinds = Number(p.kinds ?? 60)
     const near = all.filter((c) => Math.max(Math.abs(c.x - at.x), Math.abs(c.y - at.y), Math.abs(c.z - at.z)) <= radius)
     const offset = Number(p.offset ?? 0)
-    const listed = near.slice(offset, offset + Number(p.limit ?? 40)).map((c) => ((c.items ?? []).length > kinds ? { ...c, items: c.items!.slice(0, kinds), moreKinds: c.items!.length - kinds } : c))
-    return { containers: listed, total: near.length, offset }
+    const page = near.slice(offset, offset + Number(p.limit ?? 40))
+    if (opts.old) {
+      const listed = page.map((c) => ((c.items ?? []).length > kinds ? { ...c, items: c.items!.slice(0, kinds), moreKinds: c.items!.length - kinds } : c))
+      return { containers: listed, total: near.length, offset }
+    }
+    const words = typeof p.match === 'string' ? p.match.toLowerCase().split(/\s+/).filter(Boolean) : []
+    const kindsOffset = Number(p.kindsOffset ?? 0)
+    const listed = page.map((c) => {
+      const all = c.items ?? []
+      const found = all.filter((it) => words.every((w) => `${it.id} ${it.id}/${it.meta ?? 0} ${it.name ?? ''}`.toLowerCase().includes(w)))
+      const items = found.slice(kindsOffset, kindsOffset + kinds)
+      const after = found.length - Math.min(found.length, kindsOffset) - items.length
+      const paged = words.length > 0 || kindsOffset > 0
+      return { ...c, items, ...(paged ? { kinds: all.length } : {}), ...(words.length > 0 ? { matched: found.length } : {}), ...(after > 0 ? { moreKinds: after } : {}) }
+    })
+    return { containers: listed, total: near.length, offset, kindsOffset, ...(words.length > 0 ? { match: words.join(' ') } : {}) }
   }
 }
 
@@ -105,7 +121,7 @@ describe('list_containers: containers page by page', () => {
     assert.equal((await s.run('list_containers')).content, 'No containers within 16 blocks of you. If it is at some other place (where your owner is, or a position they named), look around that place: give "at".')
   })
 
-  it('A large chest with 102 kinds of things: when a page lists several containers each shows only its first 30 kinds and says how to see all; centered on it with radius 0 all 102 are listed; the data a program gets is always complete', async (t) => {
+  it('A large chest with 102 kinds of things: when a page lists several containers each shows only its first 30 kinds and says how to see the rest; centered on it with radius 0 its kinds come 60 a page; a query lists only the kinds that match, and says so when none do', async (t) => {
     const s = setup(t)
     const BIG = { x: 12, y: 64, z: -4 }
     const things = Array.from({ length: 102 }, (_, n) => ({ id: 'demo:thing', meta: n, name: `Thing ${n}`, count: 200 - n }))
@@ -117,19 +133,48 @@ describe('list_containers: containers page by page', () => {
     const lines = around.content.split('\n')
     assert.equal(lines.length, 4)
     assert.match(lines[1]!, /^- \(12,64,-4\) Compressed Chest \[IronChest:BlockIronChest\] 102\/243 slots used: 200× demo:thing "Thing 0", .*, 171× demo:thing\/29 "Thing 29", … and 72 more kinds$/)
-    assert.equal(lines[3], 'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).')
+    assert.equal(lines[3], 'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 goes through all of it a page at a time, and "query" lists only the kinds that match (in a program, r.data.containers has every kind).')
     // The body was asked for everything in each container, so a program gets all of it
     assert.equal((around.data as { containers: ContainerInfo[] }).containers[0]!.items!.length, 102)
 
-    // Only this one: all 102 kinds
+    // Only this one: its first 60 kinds, how many come after, and how to go on
     const whole = await s.run('list_containers', { at: BIG, radius: 0 })
-    assert.deepEqual(s.game.callsOf('world.containers').at(-1), { ...BIG, dim: 0, radius: 0, offset: 0, limit: 20, kinds: 2000 })
+    assert.deepEqual(s.game.callsOf('world.containers').at(-1), { ...BIG, dim: 0, radius: 0, offset: 0, limit: 20, kinds: 60 })
     const text = whole.content.split('\n')
-    assert.equal(text.length, 2)
+    assert.equal(text.length, 3)
     assert.equal(text[0], 'Within 0 blocks of (12,64,-4): 1 container(s).')
-    assert.equal(text[1]!.split(': ')[1]!.split(', ').length, 102)
-    assert.match(text[1]!, /, 99× demo:thing\/101 "Thing 101"$/)
-    assert.doesNotMatch(whole.content, /more kinds/)
+    assert.equal(text[1]!.split(': ')[1]!.split(', ').length, 61)
+    assert.match(text[1]!, /, 141× demo:thing\/59 "Thing 59", … and 42 more kinds$/)
+    assert.equal(text[2], 'Kinds 1 on, 60 a page: "page" 2 goes on, and "query" lists only the kinds with those words in their name, id or ore name.')
+    // The second page is the rest; there is no third
+    const second = await s.run('list_containers', { at: BIG, radius: 0, page: 2 })
+    assert.deepEqual(s.game.callsOf('world.containers').at(-1), { ...BIG, dim: 0, radius: 0, offset: 0, limit: 20, kinds: 60, kindsOffset: 60 })
+    assert.match(second.content.split('\n')[1]!, /slots used: 140× demo:thing\/60 "Thing 60", .*, 99× demo:thing\/101 "Thing 101"$/)
+    assert.deepEqual(await s.run('list_containers', { at: BIG, radius: 0, page: 3 }), { content: 'There is no page 3 of its kinds: 102 kind(s), 2 page(s).', isError: true })
+
+    // A query: the body is asked for the kinds with every word, and the line says how many of how many
+    const found = await s.run('list_containers', { at: BIG, radius: 0, query: 'Thing 10' })
+    assert.deepEqual(s.game.callsOf('world.containers').at(-1), { ...BIG, dim: 0, radius: 0, offset: 0, limit: 20, kinds: 60, match: 'thing 10' })
+    assert.equal(found.content.split('\n')[1], '- (12,64,-4) Compressed Chest [IronChest:BlockIronChest] 102/243 slots used: 3 of its 102 kinds match: 190× demo:thing/10 "Thing 10", 100× demo:thing/100 "Thing 100", 99× demo:thing/101 "Thing 101"')
+    assert.equal(found.content.split('\n').length, 2)
+    const none = await s.run('list_containers', { at: BIG, radius: 0, query: 'ingot' })
+    assert.equal(none.content.split('\n')[1], '- (12,64,-4) Compressed Chest [IronChest:BlockIronChest] 102/243 slots used: none of its 102 kinds match')
+    // Around here with a query: each container lists what matches in it
+    const nearby = (await s.run('list_containers', { query: 'coal' })).content.split('\n')
+    assert.equal(nearby[1], '- (12,64,-4) Compressed Chest [IronChest:BlockIronChest] 102/243 slots used: none of its 102 kinds match')
+    assert.match(nearby[2]!, /slots used: 1 of its 1 kinds match: 5× minecraft:coal "Coal"$/)
+
+    // A body from before kinds were paged and matched: asked again for all of it, and paged and matched here
+    s.game.handlers['world.containers'] = body([{ ...BIG, id: 'IronChest:BlockIronChest', name: 'Compressed Chest', slots: 243, usedSlots: 102, items: things }], { old: true })
+    const before = s.game.callsOf('world.containers').length
+    const older = await s.run('list_containers', { at: BIG, radius: 0, page: 2, query: 'thing' })
+    assert.deepEqual(s.game.callsOf('world.containers').slice(before).map((p) => [p.kinds, p.kindsOffset, p.match]), [[60, 60, 'thing'], [2000, undefined, undefined]])
+    assert.match(older.content.split('\n')[1]!, /slots used: 102 of its 102 kinds match: 140× demo:thing\/60 "Thing 60", .*, 99× demo:thing\/101 "Thing 101"$/)
+    // The only container in range, looked at from a distance: its first 60 kinds, and how to see the rest
+    const alone = (await s.run('list_containers', { radius: 4 })).content.split('\n')
+    assert.match(alone[1]!, /, … and 42 more kinds$/)
+    assert.equal(alone[2], 'Only its first 60 kinds are shown: list_containers with "at" it and radius 0 goes through all of them a page at a time, and "query" lists only the kinds that match.')
+    s.game.handlers['world.containers'] = body([{ ...BIG, id: 'IronChest:BlockIronChest', name: 'Compressed Chest', slots: 243, usedSlots: 102, items: things }, chest(14, [{ ...COAL, count: 5 }], { z: -4 })])
 
     // The summary of the surroundings lists only three kinds per container and also says how to see a container in
     // full
@@ -154,7 +199,7 @@ describe('list_containers: containers page by page', () => {
       '- (5,64,0) Oak Drawers 1x2 [StorageDrawers:fullDrawers2] [drawers] 1/2 drawer slots used (managed by the drawer controller at (9,64,0)): 12800× minecraft:coal "Coal"',
       '- (9,64,0) Drawer Controller [StorageDrawers:controller] [drawer controller] 166/353 drawer slots used (manages 120 drawer block(s); the library function list_drawers lists what they hold, given this position)',
       '- (3,64,0) Chest [minecraft:chest] 1/27 slots used: 1× minecraft:coal "Coal", … and 7 more kinds',
-      'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).',
+      'Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 goes through all of it a page at a time, and "query" lists only the kinds that match (in a program, r.data.containers has every kind).',
     ])
     // An old body doesn't know "how many kinds to list per container": even for just this one only what it gives is
     // available, which is stated
