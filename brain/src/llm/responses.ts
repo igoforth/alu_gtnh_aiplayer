@@ -12,6 +12,12 @@
 //   the model's reasoning         the item as it came, with its encrypted_content, so that the model goes on thinking
 //                                 from it after a tool call
 //
+// Tools found by search: `tools` is the request's list as it is, and deferredTools are not sent; a found tool is run
+// through use_tool. The Responses API has deferred functions and a tool_search tool of its own (gpt-5.4 and later,
+// developers.openai.com/api/docs/guides/tools-tool-search, read 2026-12-23), with its own items in the conversation
+// (tool_search_call, tool_search_output). Whether the plan route takes them is not documented, and it cannot be tried
+// without a sign-in, so they are not used.
+//
 // The reply is read from the stream itself: `response.output_item.done` in output order, with
 // `response.output_text.done` and `response.function_call_arguments.done` standing in for an item the stream never
 // finished that way. `response.completed` gives the usage and the model; its `output` can be empty on the plan route

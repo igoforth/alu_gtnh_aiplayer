@@ -40,7 +40,9 @@ import type { FeedbackStore, FeedbackToolCall } from '../store/feedback.ts'
 import type { HelperRecord, HelperState, HelperStep, HelperStore, HelperSummary } from '../store/helpers.ts'
 import { _, t } from '../i18n/agent.ts'
 import { clip, compactJson } from '../tools/format.ts'
-import { HELPERS_MAX, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, modelToolSpecs, runTool } from '../tools/index.ts'
+import { requestTokens, windowLimits } from './window.ts'
+import type { WindowLimits } from './window.ts'
+import { HELPERS_MAX, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, lineToolSpecs, runTool, unwrapCall } from '../tools/index.ts'
 import type { ChatLogAccess, HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, QuestProgressCache, ReminderAccess, SurroundingsCache, ToolContext, ToolResult } from '../tools/index.ts'
 import type { MethodAccess } from '../tools/methods.ts'
 import { LIVE_IMAGES_MAX, inputTransformationsText, modelCallText } from './agent.ts'
@@ -67,7 +69,7 @@ export interface HelpersDeps {
   /** How many steps each helper may take at most (helperMaxSteps in the settings). */
   maxSteps(): number
   /** The model helpers use. When the owner hasn't chosen one for them, the layer above provides the talk line's. */
-  model: { llm(): LlmClient | undefined; name?(): string | undefined; canSee?(): boolean }
+  model: { llm(): LlmClient | undefined; name?(): string | undefined; canSee?(): boolean; window?(): { contextWindow?: number | undefined; maxOutputTokens?: number | undefined } }
   bridge: BridgeApi
   memory: MemoryAccess & { lines(): MemoryLine[] }
   manuals: ManualAccess
@@ -175,10 +177,20 @@ const END_EN: Record<HelperEnd, string> = {
   interrupted: 'was cut off by a brain restart',
 }
 
+const FULL_NOTE = (): string =>
+  _('[System] Your context is nearly full. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the line that sent you as it is: what you have found and thought so far, and what you have not finished looking into.')
+
 const FINAL_NOTE = (steps: number): string =>
   _('[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the line that sent you as it is: what you have found and thought so far, and what you have not finished looking into.', { steps })
 
 export class Helpers {
+  /** The limits helpers run with: the configured ones, held to what their model's context window allows. */
+  private limits(): WindowLimits {
+    const window = this.deps.model.window?.() ?? {}
+    const settings = this.deps.settings()
+    return windowLimits(window.contextWindow, settings, window.maxOutputTokens)
+  }
+
   private readonly deps: HelpersDeps
   private readonly running = new Map<string, Running>()
   private nextId: number
@@ -409,7 +421,9 @@ export class Helpers {
       ...(settings.environment ? { environment: settings.environment } : {}),
       ...(this.deps.methods ? { methods: this.deps.methods.list() } : {}),
     })
-    const tools = modelToolSpecs(HELPER_TOOLS, { canSee, line: 'helper' })
+    const lineSpecs = lineToolSpecs(HELPER_TOOLS, { canSee, line: 'helper', foundBy: llm.loadsFoundTools ? 'reference' : 'call' })
+    const tools = lineSpecs.tools
+    const deferredTools = llm.loadsFoundTools ? lineSpecs.deferred : []
     const ctx = this.toolContext(r, settings.botName, canSee)
     r.ctx = ctx
     // Where the body is, who is online and what time it is at the moment of sending: useful for designing and for
@@ -433,14 +447,18 @@ export class Helpers {
         return this.finish(r, 'budget', lastText, sentences(_("Today's model usage reached its limit ({{limit}} tokens, the two lines and the helpers together); it stopped at step {{step}}.", { limit, step: rec.steps }), lastText ? _('Below is the last thing it wrote before that.') : ''))
       }
       // The limit is reached: one more chance, without tools, to write up what it has so far as its reply
-      const final = rec.steps >= rec.maxSteps
+      // A helper's history is not compacted: when the next request would no longer fit its model's context window, it
+      // writes up what it has, as at the step limit
+      const requestMax = this.limits().requestMax
+      const full = rec.steps > 0 && requestMax !== undefined && requestTokens({ system, tools, messages }) > requestMax
+      const final = rec.steps >= rec.maxSteps || full
       if (final) {
         const last = messages[messages.length - 1]
-        if (last && last.role === 'user') last.content.push({ type: 'text', text: FINAL_NOTE(rec.maxSteps) })
+        if (last && last.role === 'user') last.content.push({ type: 'text', text: full ? FULL_NOTE() : FINAL_NOTE(rec.maxSteps) })
       }
       let result: GenerateResult
       try {
-        result = await this.callModel(r, llm, { system, messages: keepLatestImages(messages, LIVE_IMAGES_MAX), tools, signal }, rec.steps + 1, final)
+        result = await this.callModel(r, llm, { system, messages: keepLatestImages(messages, LIVE_IMAGES_MAX), tools, ...(deferredTools.length > 0 ? { deferredTools } : {}), signal }, rec.steps + 1, final)
       } catch (e) {
         if (signal.aborted) return this.finish(r, 'stopped', lastText)
         const before = lastText ? _('Below is the last thing it wrote before that.') : ''
@@ -463,16 +481,20 @@ export class Helpers {
       const calls = result.message.content.filter((p) => p.type === 'tool_call')
       if (final) {
         const ignored = calls.length === 0 ? '' : calls.length === 1 ? _('It also wanted to call 1 tool in this step; that call was not run.') : _('It also wanted to call {{count}} tools in this step; they were not run.', { count: calls.length })
-        const limitNote =
-          text.length > 0
+        const limitNote = full
+          ? _("Its context was nearly full ({{steps}} steps in), so it wrote this without calling more tools.", { steps: rec.steps })
+          : text.length > 0
             ? _('It reached the {{max}}-step limit for each helper; this is what it wrote in the step at the limit, when it could no longer call tools.', { max: rec.maxSteps })
             : _('It reached the {{max}}-step limit for each helper; it wrote nothing in the step at the limit, so below is the last thing it wrote before that.', { max: rec.maxSteps })
-        return this.finish(r, 'limit', text.length > 0 ? text : lastText, sentences(limitNote, ignored))
+        return this.finish(r, full ? 'context' : 'limit', text.length > 0 ? text : lastText, sentences(limitNote, ignored))
       }
       if (calls.length === 0) return this.finish(r, 'done', text)
 
       const results: UserPart[] = []
-      for (const call of calls) {
+      for (const made of calls) {
+        // A call through use_tool is logged and traced as the call it stands for
+        const actual = made.invalid ? made : unwrapCall(made.name, made.input)
+        const call = { ...made, name: actual.name, input: actual.input }
         const argsLine = compactJson(call.invalid ? call.invalid.raw : call.input, 160)
         const callEntry: ActivityInput = { kind: 'tool_call', step: rec.steps, source: 'model', who: call.name, text: argsLine }
         if (call.invalid) callEntry.detail = call.invalid.raw
@@ -489,7 +511,7 @@ export class Helpers {
         } else {
           // Names not in the list are still looked up; speaking, handing over jobs, moving the body and recording
           // things aren't run, and the result says so (otherLine)
-          res = await runTool(HELPER_TOOLS, ctx, call.name, call.input, { maxResultChars: this.deps.settings().toolResultMaxChars })
+          res = await runTool(HELPER_TOOLS, ctx, call.name, call.input, { maxResultChars: this.limits().toolResultMaxChars })
         }
         const entry: ActivityInput = { kind: 'tool_result', step: rec.steps, source: 'model', who: call.name, text: firstLine(res.content, 160) }
         if (entry.text !== res.content) entry.detail = res.content
@@ -516,6 +538,7 @@ export class Helpers {
         r.trace.push({ tool: call.name, input: compactJson(call.invalid ? call.invalid.raw : call.input, 400), result: res.content.slice(0, 1500), ...(res.isError ? { isError: true } : {}) })
         if (r.trace.length > TRACE_KEPT) r.trace.shift()
         const part: ToolResultPart = res.isError ? { type: 'tool_result', toolCallId: call.id, content: res.content, isError: true } : { type: 'tool_result', toolCallId: call.id, content: res.content }
+        if (res.toolReferences && res.toolReferences.length > 0) part.toolReferences = res.toolReferences
         if (canSee && images.length > 0) part.images = images.map((image) => ({ label: image.label, mediaType: image.mediaType, data: image.data.toString('base64') }))
         results.push(part)
       }
@@ -677,7 +700,7 @@ export class Helpers {
       // Each helper's program has its own slot: it neither blocks nor is blocked by the two lines or other helpers
       programSlot: `helper:${id}`,
       canSeeImages: () => canSee,
-      maxResultChars: () => deps.settings().toolResultMaxChars,
+      maxResultChars: () => this.limits().toolResultMaxChars,
       bridge: deps.bridge,
       memory: deps.memory,
       reminders: deps.reminders,
@@ -742,7 +765,7 @@ export class Helpers {
       const lookups = QUERY_TOOLS.filter((q) => !LEGACY_TOOLS.some((old) => old.name === q))
       out = { ok: false, text: `${name} cannot be called from run_program: a program there can only look things up (${lookups.join(', ')}). Acting is the worker line's; say in what you hand back what should be done.` }
     } else {
-      const res = await runTool(HELPER_TOOLS, r.ctx, name, input, { maxResultChars: this.deps.settings().toolResultMaxChars })
+      const res = await runTool(HELPER_TOOLS, r.ctx, name, input, { maxResultChars: this.limits().toolResultMaxChars })
       out = { ok: res.isError !== true, text: res.content, ...(res.data !== undefined ? { data: res.data } : {}) }
     }
     record?.call({ n, tool: name, input, ok: out.ok, text: out.text, ms: this.now() - since })

@@ -6,6 +6,7 @@ import path from 'node:path'
 import { ADAPTERS, isProviderKind } from '../llm/index.ts'
 import type { Adapter, ProviderConfig, ProviderKind } from '../llm/index.ts'
 import { FILE_MODE, readJson, writeJsonAtomic } from './files.ts'
+import { CONTEXT_WINDOW_MAX, CONTEXT_WINDOW_MIN } from './context-window.ts'
 import type { SquadRole } from './squad.ts'
 import { errorText, isRecord } from '../util.ts'
 import { N_, TextError, defaultLanguage, isLanguage, translator } from '../i18n/index.ts'
@@ -176,6 +177,13 @@ export interface ModelConfig {
    * really sent to it; when off (the default), only a text description is given.
    */
   vision?: boolean
+  /**
+   * How many tokens this model's context holds, when that is less than the limits assume (a locally hosted model:
+   * what the server was started with, e.g. Ollama's num_ctx). With it set, the history threshold, the size of a tool
+   * result and the call that writes a handoff note are held to what fits (agent/window.ts). Absent: the configured
+   * limits are used as they are.
+   */
+  contextWindow?: number
 }
 
 /** A model service: API type, address, key, and the models under it. */
@@ -448,6 +456,9 @@ export function sanitizeModel(raw: unknown, kind: ProviderKind): ModelConfig {
   const options = pickOptions(raw.options, (key) => !providerKeys.has(key))
   if (options) out.options = options
   if (raw.vision === true) out.vision = true
+  if (raw.contextWindow !== undefined && raw.contextWindow !== null && raw.contextWindow !== '' && raw.contextWindow !== 0) {
+    out.contextWindow = int(raw.contextWindow, CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MIN, CONTEXT_WINDOW_MAX)
+  }
   return out
 }
 

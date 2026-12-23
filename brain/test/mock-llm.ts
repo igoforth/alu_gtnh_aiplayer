@@ -155,8 +155,12 @@ export function validateRequest(api: 'openai' | 'anthropic', body: any): string 
             } else if (inner?.type === 'image') {
               const bad = checkAnthropicImage(inner, `messages.${i}.tool_result`)
               if (bad) return bad
+            } else if (inner?.type === 'tool_reference') {
+              // The tool search: a reference is expanded into a definition of the request, normally a deferred one
+              const defined = Array.isArray(body.tools) && body.tools.some((tool: { name?: unknown }) => tool?.name === inner.tool_name)
+              if (!defined) return `Tool reference '${String(inner.tool_name)}' not found in available tools`
             } else {
-              return `messages.${i}: a tool_result may only contain text and image blocks`
+              return `messages.${i}: a tool_result may only contain text, image and tool_reference blocks`
             }
           }
         }

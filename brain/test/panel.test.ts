@@ -2278,7 +2278,8 @@ describe('panel: the two lines', () => {
     const [talk, work] = st.agents
     // Talk line: its own model (the fast one), idle, one turn in its history; no routine or body keys
     assert.deepEqual([talk.model.state, talk.model.provider, talk.model.model, talk.model.providerId, talk.model.modelId, talk.turn, talk.pending], ['idle', 'Main', 'gpt-fast', main.id, fast, null, 0])
-    assert.deepEqual([talk.history.turns, talk.history.hasSummary, talk.history.threshold], [1, false, 120000])
+    // The threshold shown is the one the line runs with (the harness's own settings here)
+    assert.deepEqual([talk.history.turns, talk.history.hasSummary, talk.history.threshold], [1, false, lines.settings.historyTokenThreshold])
     for (const key of ['routine', 'lastRoutine', 'body', 'waitingAnswer', 'lastReport']) assert.equal(key in talk, false, key)
     // Work line: its own model, thinking about step 2, the reason for this turn; the answer it is waiting for and the
     // latest message; the task the body is doing
@@ -2288,7 +2289,7 @@ describe('panel: the two lines', () => {
     assert.deepEqual([work.routine, work.lastRoutine, work.body.online, work.body.task.id, work.body.task.progress], [null, null, true, 't7', { done: 3, total: 8 }])
     // The tasks it started itself that haven't ended: none at the moment (the t7 on the body isn't one of them)
     assert.deepEqual(work.ownTasks, [])
-    assert.deepEqual([work.history.turns, work.history.threshold], [0, 240000])
+    assert.deepEqual([work.history.turns, work.history.threshold], [0, lines.settings.historyTokenThreshold])
     // Log entries have the line they belong to; exchanges between the lines are kind: relay; turn numbers don't
     // repeat across lines
     const log = (await s.call('GET', '/api/log')).json.entries as { kind: string; agent?: string; turn?: number; relay?: { type: string; from: string; to: string }; text: string }[]
@@ -2327,7 +2328,10 @@ describe('panel: the two lines', () => {
     // with what they hold and wear), and the prompt says that chat lines carry only the speaker's position and
     // dimension; 39,932 before, now 40,097
     // 40,300 → 41,750: the three tools for OpenComputers computers and the line for their manual, now 41,662
-    assert.ok(work.history.estimatedTokens > 30_000 && work.history.estimatedTokens < 41_750, `work ${work.history.estimatedTokens}`)
+    // 41,750 → 16,900: the tool search. Only the 19 loaded tools, find_tools and use_tool are in the list (19,300
+    // characters, 69,200 before); the other 48 are named in find_tools' description. Now 16,945; the lower bound
+    // goes from 30,000 to 12,000 with it
+    assert.ok(work.history.estimatedTokens > 12_000 && work.history.estimatedTokens < 17_000, `work ${work.history.estimatedTokens}`)
     // The work line's field in the overview has the same number
     assert.equal((await s.call('GET', '/api/overview')).json.histories.work.estimatedTokens, work.history.estimatedTokens)
     // The talk line was woken for one turn by what the work line left; the number its fake model reports is absurd

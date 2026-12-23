@@ -251,7 +251,9 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
       { bot: 'Alu', task: { type: 'hold', ticks: 400, sneak: true, above: 0 }, mode: 'replace' },
     ])
     const tooLong = await modelCalls(h, 'hold_keys', { seconds: 61, jump: true })
-    assert.deepEqual([tooLong.isError, tooLong.content], [true, 'Invalid arguments for hold_keys: seconds must be <= 60'])
+    // hold_keys is one it finds by searching, so the error comes with what the tool takes
+    assert.equal(tooLong.isError, true)
+    assert.match(tooLong.content, /^Invalid arguments for hold_keys: seconds must be <= 60\nhold_keys's input schema: \{"type":"object","properties":\{"seconds":/)
     // The moment of landing: let go when the height above ground is 0 (numbers from that run)
     const before = h.llm.requests.length
     h.llm.enqueue({ message: { role: 'assistant', content: [] }, stopReason: 'end', usage: { inputTokens: 1, outputTokens: 1 }, model: 'scripted' })

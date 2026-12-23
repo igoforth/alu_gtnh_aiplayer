@@ -47,7 +47,7 @@ import { seedIdentity } from './store/identity.ts'
 import { SquadStore } from './store/squad.ts'
 import { TodoStore } from './store/todo.ts'
 import { PictureStore } from './store/pictures.ts'
-import type { BrainConfig } from './store/config.ts'
+import type { BrainConfig, ModelConfig } from './store/config.ts'
 import { ensureDir } from './store/files.ts'
 import { HistoryStore, TurnIds } from './store/history.ts'
 import { JsonFile } from './store/json-file.ts'
@@ -71,8 +71,10 @@ function info(message: string): void {
  * One line's settings: things like the name and owners are the same for both lines, while the step limit per turn and
  * the compaction threshold are separate.
  */
-function toAgentSettings(c: BrainConfig, line: LineName): AgentSettings {
+function toAgentSettings(c: BrainConfig, line: LineName, model?: ModelConfig): AgentSettings {
   return {
+    ...(model?.contextWindow !== undefined ? { contextWindow: model.contextWindow } : {}),
+    ...(model?.maxOutputTokens !== undefined ? { maxOutputTokens: model.maxOutputTokens } : {}),
     botName: c.bot.name,
     aliases: c.bot.aliases,
     owners: c.bot.owners,
@@ -89,6 +91,14 @@ function toAgentSettings(c: BrainConfig, line: LineName): AgentSettings {
     toolResultMaxChars: c.bot.limits.toolResultMaxChars,
     routineMinutes: c.bot.limits.routineMinutes,
     routineMaxMinutes: c.bot.limits.routineMaxMinutes,
+  }
+}
+
+/** What a model's settings say about its context, for the limits that follow from it (agent/window.ts). */
+function windowOf(model: ModelConfig | undefined): { contextWindow?: number; maxOutputTokens?: number } {
+  return {
+    ...(model?.contextWindow !== undefined ? { contextWindow: model.contextWindow } : {}),
+    ...(model?.maxOutputTokens !== undefined ? { maxOutputTokens: model.maxOutputTokens } : {}),
   }
 }
 
@@ -327,6 +337,7 @@ async function main(): Promise<void> {
       return active ? `${active.provider.label} / ${modelDisplayName(active.model)}` : undefined
     },
     canSee: () => config.lineSelection(line)?.model.vision === true,
+    window: () => windowOf(config.lineSelection(line)?.model),
   })
 
   // ── agent: talk line and work line ──
@@ -368,7 +379,7 @@ async function main(): Promise<void> {
     removeByLabel: (label: string) => watchers.removeByLabel(label),
   }
   agent = new Lines({
-    settings: (line) => toAgentSettings(config.get(), line),
+    settings: (line) => toAgentSettings(config.get(), line, config.lineSelection(line)?.model),
     models: {
       talk: lineModel('talk'),
       work: lineModel('work'),
@@ -379,6 +390,7 @@ async function main(): Promise<void> {
           return picked ? `${picked.provider.label} / ${modelDisplayName(picked.model)}` : undefined
         },
         canSee: () => config.helperSelection()?.model.vision === true,
+        window: () => windowOf(config.helperSelection()?.model),
       },
     },
     helperSteps: () => config.get().bot.limits.helperMaxSteps,

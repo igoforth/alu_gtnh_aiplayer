@@ -437,7 +437,7 @@ async function summarizeSegment(
   llm: LlmClient,
   previousSummary: string,
   transcript: string,
-  opts: { signal?: AbortSignal | undefined; talk: boolean; capChars: number; part?: { n: number; of: number }; roomy: boolean; spent: Spent },
+  opts: { signal?: AbortSignal | undefined; talk: boolean; capChars: number; part?: { n: number; of: number }; roomy: boolean; outputTokens?: number | undefined; spent: Spent },
 ): Promise<{ summary: string; analysis?: string }> {
   const part = opts.part
   const heading = part && part.of > 1 ? _('[What happened next (part {{part}} of {{parts}})]', { part: part.n, parts: part.of }) : _('[What happened next]')
@@ -452,7 +452,7 @@ async function summarizeSegment(
       system: summarySystem(opts.talk, opts.capChars),
       messages: [{ role: 'user', content: [{ type: 'text', text }] }],
       tools: [],
-      ...(opts.roomy ? { minOutputTokens: SUMMARY_OUTPUT_TOKENS } : {}),
+      ...(opts.roomy ? { minOutputTokens: opts.outputTokens ?? SUMMARY_OUTPUT_TOKENS } : {}),
       // It takes long to write, so the timeout is raised to twenty minutes; after a real timeout it isn't retried
       // unchanged (same input, same timeout, same outcome) and the segment counts as not written
       minTimeoutMs: SUMMARY_TIMEOUT_MS,
@@ -482,6 +482,8 @@ export interface SummarizeOptions {
   textSaidBefore?: number | undefined
   /** Maximum characters per segment (default SEGMENT_MAX_CHARS). */
   segmentChars?: number | undefined
+  /** The output tokens the writing call is given at least (default SUMMARY_OUTPUT_TOKENS). */
+  outputTokens?: number | undefined
   /** Limit for the handoff note (characters). */
   capChars: number
 }
@@ -544,7 +546,7 @@ export async function summarize(llm: LlmClient, previousSummary: string, turns: 
     let out: { summary: string; analysis?: string }
     try {
       calls++
-      out = await summarizeSegment(llm, summary, seg.text, { signal: opts.signal, talk, capChars: opts.capChars, part: { n: written + 1, of: written + segments.length - at }, roomy, spent })
+      out = await summarizeSegment(llm, summary, seg.text, { signal: opts.signal, talk, capChars: opts.capChars, part: { n: written + 1, of: written + segments.length - at }, roomy, outputTokens: opts.outputTokens, spent })
     } catch (e) {
       const kind = e instanceof LlmError ? e.kind : undefined
       if (kind === 'context_length' && segmentChars > SEGMENT_MIN_CHARS) {
@@ -585,6 +587,11 @@ export interface CompactOptions {
    * How many characters of transcript the model writing the handoff note reads at a time (default SEGMENT_MAX_CHARS).
    */
   segmentChars?: number
+  /**
+   * The output tokens the call that writes the note is given at least (default SUMMARY_OUTPUT_TOKENS); less for a
+   * model whose context is small.
+   */
+  outputTokens?: number
   /**
    * Numbers from this line's most recent model call, for calibrating sizes; without them everything is "characters ÷
    * 3".
@@ -758,7 +765,7 @@ export async function compactHistory(summary: string, turns: readonly Turn[], op
   const old = current.slice(0, cut)
 
   opts.onSummarize?.(rangeOf(old)!)
-  const wrote = await summarize(opts.llm, summary, old, { signal: opts.signal, talk, textSaidBefore: opts.textSaidBefore, segmentChars: opts.segmentChars, capChars })
+  const wrote = await summarize(opts.llm, summary, old, { signal: opts.signal, talk, textSaidBefore: opts.textSaidBefore, segmentChars: opts.segmentChars, outputTokens: opts.outputTokens, capChars })
   const cost: Partial<CompactResult> = { calls: wrote.calls, capChars, inputChars: wrote.inputChars, usage: wrote.usage, ms: wrote.ms, ...(wrote.analysis.length > 0 ? { analysis: wrote.analysis } : {}) }
   if (wrote.error === undefined) {
     return done('summarized', wrote.summary, stripThinkingInTurns(current.slice(cut)), { removedTurns: cut, folded: rangeOf(old)!, ...cost })

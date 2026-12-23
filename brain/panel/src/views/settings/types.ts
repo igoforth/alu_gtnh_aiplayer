@@ -82,6 +82,7 @@ export interface Model {
   extraBody?: Record<string, unknown>
   options?: Options
   vision?: boolean
+  contextWindow?: number
 }
 
 /** A provider as the panel sees it: the key itself never comes back, only whether it is set and a mask. */

@@ -165,6 +165,27 @@ OpenAI's own guide for a remote machine is to sign in on your computer and copy 
 - A model's output limit and temperature have no effect with this kind: the plan route refuses those fields, so they are not sent. How hard it thinks is the model's "effort" option.
 - This kind has not been run against a real ChatGPT account by this project yet. The sign-in and the request format follow OpenAI's pages and what the maintainer measured with the same flow in another program; expect rough edges, and report what the log says.
 
+### Using a locally hosted model
+
+A model you run yourself (Ollama, llama.cpp, vLLM, LM Studio) is a provider of the kind **OpenAI-compatible**: the base URL of its server (`http://127.0.0.1:11434/v1` for Ollama), any text as the key if the server wants none, and the model's name as the server knows it. Two things then decide whether it works:
+
+- **Set "Context window (tokens)" on the model** to the context length the server really runs it with: `num_ctx` in an Ollama Modelfile or `OLLAMA_CONTEXT_LENGTH`, `-c` for llama.cpp, `--max-model-len` for vLLM. Ollama's own default depends on the card (4k under 24 GiB of VRAM, 32k from 24 GiB, 256k from 48 GiB), cannot be set through this API, and a request that is too long is not refused there: the oldest messages are dropped without a word. With the window set, the brain stays inside it by its own count: the history is compacted earlier, a tool result is cut shorter, the handoff note is smaller, and a request that would not fit is compacted first.
+- **Give it at least 32,000 tokens; 64,000 is comfortable.** Every request carries about 10,000 tokens before any history on the work line and about 7,000 on the talk line (the prompt, the table of manuals, the loaded tools, the current state). At 64k the work line keeps about 30,000 tokens of history between compactions; at 32k about 9,000, which is a few turns of work, so it compacts often and long jobs lean on the todo list and memory. Below 16,000 the setting is not accepted.
+
+What the window changes, for a model set to 64,000 and to 32,000 (output limit unset):
+
+| | No window set | 64,000 | 32,000 |
+|---|---|---|---|
+| History threshold, work / talk | 240,000 / 120,000 (the limits in settings) | 39,936 / 39,936 | 18,602 / 18,602 |
+| One tool result, characters | 20,000 | 20,000 | 12,000 |
+| Handoff note, characters, work / talk | 20,000 / 10,000 | 17,971 / 10,000 | 8,370 / 8,370 |
+| Transcript the note is written from, characters at a time | 240,000 | 96,000 | 48,000 |
+
+The limits in settings stay upper bounds: a window never raises one. Leave the field empty for a hosted model with hundreds of thousands of tokens.
+
+- Only the tools a line uses most are in its tool list; it looks the others up with `find_tools` and runs them with `use_tool`. That is what makes room in a small window, and it is the same for every model.
+- Whether a given local model searches when it should, and writes a found tool's input correctly from the schema it is shown, has not been measured by this project. Watch the activity log for `find_tools` calls and for "Invalid arguments" results in the first hours.
+
 ## The squad
 
 The AI player you just set up is the **leader**. It can have up to **6** more bots beside it, its squad members. Each is a brain process of its own (about 350 MB, and it spends tokens whenever it thinks) with its own name, memory and settings. The mod starts and stops them; you never start one by hand.
