@@ -2,12 +2,14 @@ package alu.aiplayer.bot;
 
 import java.util.List;
 
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidTank;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 
 /**
  * What one mod's code in a player's game client does for that player: what its keys do, what its items do when
@@ -52,11 +54,25 @@ interface ModClient {
     /** What the player wears that it keeps outside the armor slots. */
     void worn(EntityPlayerMP p, List<Worn> out);
 
-    /** Buttons of the open screen that only its client draws: {key, kind:"button", label}. */
+    /**
+     * Buttons of the open screen that only its client draws: {key, kind:"button", label}, or {key, kind:"switch",
+     * value} for one that shows a state it flips.
+     */
     void controls(Container c, JsonArray out);
 
     /** Presses such a button, as a click on it does. False when the screen has no such button of its own. */
     boolean pressControl(Bot bot, Container c, String key);
+
+    /**
+     * Brings such a control that has a state ({kind:"switch", value}) to a value. False when the screen has no such
+     * control of its own.
+     */
+    default boolean setControl(Bot bot, Container c, String key, JsonElement value) {
+        return false;
+    }
+
+    /** What it draws on a player in place of the armor worn: see {@link ModClients.ArmorLook}. */
+    default void armorLook(EntityPlayer p, ModClients.ArmorLook out) {}
 
     /**
      * Its screens that exist only in its client and that the body does not draw: the server has nothing to open, so

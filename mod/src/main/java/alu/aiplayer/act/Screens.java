@@ -319,7 +319,7 @@ public final class Screens {
     /** Sets one of the screen's controls to a value; see {@link Controls#set}. */
     public static JsonObject set(Bot bot, String panel, String key, com.google.gson.JsonElement value) {
         Container c = open(bot);
-        Controls.set(c, panel, key, value);
+        if (!alu.aiplayer.bot.ModClients.setControl(bot, c, key, value)) Controls.set(c, panel, key, value);
         c.detectAndSendChanges();
         changed(bot);
         return look(bot);

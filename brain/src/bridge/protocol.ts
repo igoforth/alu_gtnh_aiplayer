@@ -46,6 +46,10 @@ export interface EquippedItem extends Item {
   /** For armor: feet, legs, chest or head. */
   place?: string
   data?: boolean
+  /** For a player's armor: worn but not drawn, so a bystander sees the skin there (the Cosmetic Armor mod). */
+  hidden?: boolean
+  /** For a player's armor: the cosmetic piece a bystander sees drawn in its place. */
+  shownAs?: Item
 }
 
 /** One stack as world.stacks gives it: empty for an empty slot; data only for a slot that was asked for. */
@@ -575,6 +579,8 @@ export interface PlayerView {
   /** What the player holds (null: nothing) and the armor they wear; both absent from a body too old to say. */
   held?: EquippedItem | null
   armor?: EquippedItem[]
+  /** Cosmetic pieces drawn where no armor is worn, each with its place; absent when there are none. */
+  armorShown?: EquippedItem[]
   dim?: number
   pos?: Vec3
   block?: BlockPos
@@ -1249,6 +1255,8 @@ export interface EntityInfo {
   /** What a living thing holds and the armor it wears; absent when it holds or wears nothing. */
   held?: EquippedItem
   armor?: EquippedItem[]
+  /** For a player: cosmetic pieces drawn where no armor is worn, each with its place; absent when there are none. */
+  armorShown?: EquippedItem[]
   /** Stable identity. Runtime entityId is diagnostic only and must not be used as a persistent target. */
   uuid?: string
   entityId?: number

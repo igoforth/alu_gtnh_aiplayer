@@ -338,3 +338,82 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     assert.deepEqual([ended.id, ended.state, (ended.result as { held?: number }).held], [started.task.id, 'done', 40])
   })
 })
+
+// The Cosmetic Armor screen (Cosmetic Armor Reworked): its key opens it like any screen, the four cosmetic slots are
+// slots, and the toggle buttons only its client draws come as switches with the state the mod has for them.
+describe('the Cosmetic Armor screen: hiding worn armor', () => {
+  const COS = 'cos.key.openCosArmorInventory'
+  const PLACES = ['head', 'chest', 'legs', 'feet']
+
+  function cosmetic(t: { onTestFinished(fn: () => void | Promise<void>): void }) {
+    const tmp = tmpDir()
+    const h = makeAgent({ dir: tmp.dir })
+    t.onTestFinished(async () => {
+      await h.agent.stop()
+      tmp.cleanup()
+    })
+    const state = { open: false, hidden: { head: false, chest: false, legs: false, feet: false } as Record<string, boolean> }
+    const screen = () =>
+      state.open
+        ? {
+            open: true,
+            screen: 'ContainerCosArmor',
+            slotCount: 49,
+            slots: [
+              { slot: 5, own: true, item: { id: 'minecraft:iron_helmet', meta: 0, count: 1, name: 'Iron Helmet' } },
+              ...[9, 10, 11, 12].map((slot, n) => ({ slot, x: 80, y: 8 + 18 * n, takes: [] })),
+            ],
+            controls: PLACES.map((place) => ({ key: `hideArmor:${place}`, kind: 'switch', value: state.hidden[place] })),
+          }
+        : { open: false }
+    const place = (key: unknown): string => {
+      const at = String(key).replace(/^hideArmor:/, '')
+      if (!state.open || !PLACES.includes(at) || String(key) !== `hideArmor:${at}`) throw new BridgeError('bad_request', `the screen has no control "${String(key)}"; screen.look lists them`)
+      return at
+    }
+    const g = h.game.handlers
+    g['bot.keys'] = () => ({ keys: [{ key: COS, name: 'Open Cosmetic Armor Inventory', category: 'Inventory' }] })
+    g['bot.key'] = (p) => {
+      // Like the real body: the key opens the screen, and pressed on that screen closes it
+      state.open = !state.open
+      return { key: p.key, screen: screen() }
+    }
+    g['screen.look'] = () => screen()
+    g['screen.press'] = (p) => {
+      const at = place(p.key)
+      state.hidden[at] = !state.hidden[at]
+      return screen()
+    }
+    g['screen.set'] = (p) => {
+      state.hidden[place(p.key)] = p.value === true
+      return screen()
+    }
+    return Object.assign(h, { state })
+  }
+
+  it('press_key lists its key and opens the screen: the four toggles are switches that say off; use_control flips one and the screen shows it on; with a value it is set; a name the screen does not have is refused in the body\'s words', async (t) => {
+    const h = cosmetic(t)
+    assert.match((await modelCalls(h, 'press_key', {})).content, /- cos\.key\.openCosArmorInventory "Open Cosmetic Armor Inventory" \(Inventory\)/)
+    const opened = await modelCalls(h, 'press_key', { key: COS })
+    assert.match(opened.content, /^Pressed cos\.key\.openCosArmorInventory\.\nScreen "ContainerCosArmor" is open/)
+    assert.match(opened.content, /Its controls besides slots \(4; the names are the screen's own, use_control works them\):\n- hideArmor:head \[switch\]: off\n- hideArmor:chest \[switch\]: off\n- hideArmor:legs \[switch\]: off\n- hideArmor:feet \[switch\]: off/)
+
+    const hid = await modelCalls(h, 'use_control', { key: 'hideArmor:head' })
+    assert.equal(hid.isError, false, hid.content)
+    assert.match(hid.content, /- hideArmor:head \[switch\]: on\n- hideArmor:chest \[switch\]: off/)
+    const set = await modelCalls(h, 'use_control', { key: 'hideArmor:feet', value: 'true' })
+    assert.match(set.content, /- hideArmor:head \[switch\]: on\n- hideArmor:chest \[switch\]: off\n- hideArmor:legs \[switch\]: off\n- hideArmor:feet \[switch\]: on/)
+    const back = await modelCalls(h, 'use_control', { key: 'hideArmor:head', value: 'false' })
+    assert.match(back.content, /- hideArmor:head \[switch\]: off/)
+    assert.deepEqual(h.game.callsOf('screen.press'), [{ bot: 'Alu', key: 'hideArmor:head' }])
+    assert.deepEqual(h.game.callsOf('screen.set'), [
+      { bot: 'Alu', key: 'hideArmor:feet', value: true },
+      { bot: 'Alu', key: 'hideArmor:head', value: false },
+    ])
+
+    const wrong = await modelCalls(h, 'use_control', { key: 'hideArmor:hat' })
+    assert.equal(wrong.isError, true)
+    assert.match(wrong.content, /^Not done: the screen has no control "hideArmor:hat"/)
+    assert.deepEqual(h.state.hidden, { head: false, chest: false, legs: false, feet: true })
+  })
+})

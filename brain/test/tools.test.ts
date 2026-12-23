@@ -2266,6 +2266,24 @@ describe('inspect_entity', () => {
     assert.doesNotMatch(old, /Holding|Wearing/)
   })
 
+  it('Armor a player wears that others do not see as it is: a hidden piece says so, one drawn as a cosmetic piece says which, and a cosmetic piece where nothing is worn is not counted as worn', async (t) => {
+    const h = setup(t)
+    const CAP = { id: 'minecraft:leather_helmet', meta: 0, count: 1, name: 'Leather Cap' }
+    const PLATE = { id: 'minecraft:iron_chestplate', meta: 0, count: 1, name: 'Iron Chestplate', place: 'chest', armorPoints: 6 }
+    let view: Record<string, unknown> = { ...STANDING, held: null, armor: [{ ...PLATE, hidden: true }, { ...HELMET, shownAs: CAP }] }
+    h.game.handlers['world.player'] = () => ({ name: 'Steve', isBot: false, ...view })
+    assert.equal(
+      (await h.run('inspect_entity', { player: 'Steve' })).content.split('\n').at(-1),
+      'Wearing: chest: minecraft:iron_chestplate "Iron Chestplate" (6 armor, hidden); head: minecraft:iron_helmet "Iron Helmet" (2 armor, shown as "Leather Cap").',
+    )
+    // Nothing worn on the head, a cosmetic piece drawn there; one without a name goes by its id
+    view = { ...STANDING, held: null, armor: [], armorShown: [{ ...CAP, place: 'head' }, { id: 'mod:boots', meta: 2, count: 1, place: 'feet' }] }
+    assert.equal((await h.run('inspect_entity', { player: 'Steve' })).content.split('\n').at(-1), 'Wearing: head: nothing, shown as "Leather Cap"; feet: nothing, shown as mod:boots/2.')
+    // The same for a player among the entities, who is listed with only what is there
+    h.game.handlers['world.entity'] = () => ({ uuid: 'u2', dim: 0, type: 'player', kind: 'Player', name: 'Steve', pos: { x: 4.5, y: 64, z: -2.5 }, armorShown: [{ ...CAP, place: 'head' }] })
+    assert.deepEqual((await h.run('inspect_entity', { entity: { uuid: 'u2', dim: 0 } })).content.split('\n').slice(1), ['Holding: nothing.', 'Wearing: head: nothing, shown as "Leather Cap".'])
+  })
+
   it('For a creature from list_entities it tells what it is, where, and what it holds; one of player and entity is given; get_player_position is still its name for a player', async (t) => {
     const h = setup(t)
     h.game.handlers['world.entity'] = () => ({ uuid: 'u1', dim: 0, type: 'mob', kind: 'Zombie', name: 'Zombie', pos: { x: 4.5, y: 64, z: -2.5 }, held: HELD })
