@@ -332,6 +332,8 @@ public final class BrainSupervisor {
         }
         submit(this::prepare);
         if (resume) ensureLeader();
+        else host.info(
+            "The AI player's brain and its panel start when the first player joins, or now with: aiplayer brain start");
     }
 
     /**
