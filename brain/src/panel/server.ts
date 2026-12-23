@@ -56,6 +56,7 @@ import { SkinPictures, lookUpSkin, skinPictureSource, skinTexture } from './skin
 import type { SkinLookup } from './skin.ts'
 import { BlueprintViews, pictureRequest } from './blueprint-view.ts'
 import { PanelFiles, contentSecurityPolicy } from './static.ts'
+import { sendKept } from './answer.ts'
 import { DoorClosed, SQUAD_KEY_HEADER, doorUrl, passOn, squadBoard } from './gateway.ts'
 import {
   LoginLimiter,
@@ -514,8 +515,7 @@ export class PanelServer {
     if (catalog) {
       if (!isLanguage(catalog[1])) throw new HttpError(404, 'not_found', N_('No such page'))
       const body = Buffer.from(JSON.stringify(panelCatalog(catalog[1])))
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-cache' })
-      res.end(req.method === 'HEAD' ? undefined : body)
+      sendKept(req, res, { type: 'application/json; charset=utf-8', body, cache: 'no-cache' })
       return
     }
     this.servePanel(req, res, pathname)
@@ -527,13 +527,12 @@ export class PanelServer {
     const found = this.panelFiles.resolve(relative)
     if (!found) throw new HttpError(404, 'not_found', N_('No such page'))
     const body = fs.readFileSync(found.file)
-    res.writeHead(200, {
-      'Content-Type': found.type,
-      'Content-Length': body.length,
-      'Cache-Control': found.immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
-      ...(found.policy ? { 'Content-Security-Policy': found.policy } : {}),
+    sendKept(req, res, {
+      type: found.type,
+      body,
+      cache: found.immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+      ...(found.policy ? { headers: { 'Content-Security-Policy': found.policy } } : {}),
     })
-    res.end(req.method === 'HEAD' ? undefined : body)
   }
 
   /** The request was relayed by the game server's mod for a player it let in. */
@@ -772,7 +771,7 @@ export class PanelServer {
       return
     }
     if (route === '/bot/skin.png' && method === 'GET') {
-      await this.skinPicture(res, url)
+      await this.skinPicture(req, res, url)
       return
     }
     if (route === '/production/export' && method === 'GET') {
@@ -1972,7 +1971,7 @@ export class PanelServer {
    * The picture of the skin it wears (64×64 PNG), for the panel to draw its face. Fetched from textures.minecraft.net
    * once and kept (skin.ts). An address whose v is the picture's hash may stay in the browser; any other is asked again.
    */
-  private async skinPicture(res: http.ServerResponse, url: URL): Promise<void> {
+  private async skinPicture(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
     const skin = this.deps.config.get().bot.skin
     if (!skin) throw new HttpError(404, 'no_skin', N_('It wears the default skin; there is no skin picture'))
     const source = skinPictureSource(skin.value)
@@ -1983,8 +1982,8 @@ export class PanelServer {
       throw new HttpError(502, 'bad_answer', N_('Mojang did not answer with a skin picture: {{detail}}'), { detail: picture.detail })
     }
     const lasting = url.searchParams.get('v') === source.hash
-    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': picture.png.length, 'Cache-Control': lasting ? 'private, max-age=604800, immutable' : 'private, no-cache' })
-    res.end(picture.png)
+    // Asked without the hash (the squad's faces, which know only the bot): the browser asks each time and is told it still has it
+    sendKept(req, res, { type: 'image/png', body: picture.png, cache: lasting ? 'private, max-age=604800, immutable' : 'private, no-cache', tag: source.hash })
   }
 
   /** One image of the item icon atlas, unchanged. The URL carries a version, so the browser may keep it for good. */

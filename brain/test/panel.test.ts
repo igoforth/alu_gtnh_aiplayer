@@ -996,6 +996,10 @@ describe('panel: conversation, AI player, memory', () => {
     // Without the picture's hash (or with another one) the browser asks again; the brain still has it
     assert.deepEqual(await picture('/api/bot/skin.png?v=old'), { ...lasting, cache: 'private, no-cache' })
     assert.deepEqual(asked, ['https://textures.minecraft.net/texture/a1'], 'fetched once, over https')
+    // That browser says which picture it has: the same one, so no bytes go out again
+    const kept = await globalThis.fetch(`${s.origin}/api/bot/skin.png`, { headers: { cookie: s.cookie(), 'if-none-match': 'W/"a1"' } })
+    assert.deepEqual([kept.status, kept.headers.get('etag'), kept.headers.get('cache-control')], [304, 'W/"a1"', 'private, no-cache'])
+    assert.equal((await globalThis.fetch(`${s.origin}/api/bot/skin.png`, { headers: { cookie: s.cookie(), 'if-none-match': 'W/"old"' } })).status, 200)
 
     // Mojang answers something that is not a skin picture, or cannot be reached: a plain error, and nothing is kept
     s.config.update((c) => {
