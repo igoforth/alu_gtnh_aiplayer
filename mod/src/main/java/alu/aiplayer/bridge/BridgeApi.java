@@ -525,6 +525,58 @@ public final class BridgeApi {
             p -> alu.aiplayer.act.Screens
                 .set(bots.requireOnline(J.reqStr(p, "bot")), J.str(p, "panel", null), J.reqStr(p, "key"), p.get("value")));
         bridge.register("screen.close", p -> alu.aiplayer.act.Screens.close(bots.requireOnline(J.reqStr(p, "bot"))));
+        // An OpenComputers computer, named by the position of its case, screen or keyboard (alu.aiplayer.act.Computers).
+        bridge.register(
+            "computer.state",
+            p -> alu.aiplayer.act.Computers.state(world(p), J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z")));
+        bridge.register(
+            "computer.screen",
+            p -> alu.aiplayer.act.Computers.screen(world(p), J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z")));
+        bridge.register(
+            "computer.read",
+            p -> alu.aiplayer.act.Computers.read(
+                world(p),
+                J.reqCoord(p, "x"),
+                J.reqHeight(p, "y"),
+                J.reqCoord(p, "z"),
+                J.reqStr(p, "path"),
+                J.str(p, "fs", null),
+                J.l(p, "offset", 0),
+                J.i(p, "limit", alu.aiplayer.act.Computers.READ_DEFAULT)));
+        bridge.register(
+            "computer.list",
+            p -> alu.aiplayer.act.Computers.list(
+                world(p),
+                J.reqCoord(p, "x"),
+                J.reqHeight(p, "y"),
+                J.reqCoord(p, "z"),
+                J.reqStr(p, "path"),
+                J.str(p, "fs", null),
+                J.i(p, "offset", 0),
+                J.i(p, "limit", alu.aiplayer.act.Computers.LIST_DEFAULT)));
+        bridge.register("computer.input", p -> {
+            Bot b = bots.requireOnline(J.reqStr(p, "bot"));
+            List<String> keys = new java.util.ArrayList<>();
+            JsonArray named = J.array(p, "keys");
+            if (named != null) {
+                if (named.size() > 64) throw RpcException.badRequest("keys lists at most 64 keys");
+                for (JsonElement e : named) {
+                    if (!e.isJsonPrimitive()) throw RpcException.badRequest("each key is a name such as enter or ctrl+c");
+                    keys.add(e.getAsString());
+                }
+            }
+            return alu.aiplayer.act.Computers
+                .input(b, J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z"), J.str(p, "text", null), J.str(p, "paste", null), keys);
+        });
+        bridge.register(
+            "computer.drop",
+            p -> alu.aiplayer.act.Computers.drop(
+                bots.requireOnline(J.reqStr(p, "bot")),
+                J.reqCoord(p, "x"),
+                J.reqHeight(p, "y"),
+                J.reqCoord(p, "z"),
+                J.reqStr(p, "name"),
+                J.str(p, "content", "")));
         bridge.register("task.cancel", p -> {
             Bot b = bots.require(J.reqStr(p, "bot"));
             List<String> ids = b.tasks.cancel(J.str(p, "id", null));
