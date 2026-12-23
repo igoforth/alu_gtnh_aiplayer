@@ -17,7 +17,6 @@ The body and the brain are two programs released as one file: the mod jar carrie
 | `act/` | Concrete action implementations: opening GUIs, storing/retrieving, digging, placing, machines, ME networks, OpenComputers computers |
 | `nav/` | Pathfinding |
 | `world/` | Read-only queries: blocks, containers, inventory, quest book, schematics |
-| `export/` | Loaded only in the client; exports packdata from NEI |
 
 **`brain/`: the brain**. Node 24 runs the TypeScript directly; the only build step is the web panel's static export (`pnpm build:panel`). pnpm manages its dependencies (Node pinned in `brain/.tool-versions`); `brain/` is a pnpm workspace whose second package is the panel.
 
@@ -87,7 +86,7 @@ tools/testserver rcon aiplayer brain status      # the brains the test server's 
 tools/brain build                  # copy brain/ at the current commit to .run/brain, for -Daiplayer.dev.brainDir
 tools/brain deploy                 # the same, and run it separately as a systemd user service against the test server (token file, panel 28776); also start/stop/status/log
 tools/bridge.py call <method> '<json>' | listen
-tools/client setup && tools/export-packdata   # your own client copy, exporting packdata from NEI
+tools/client setup && tools/client start --join HOST:PORT   # your own client copy, joined to a test server
 ```
 
 Set `AIPLAYER_SOURCE_INSTANCE` and `AIPLAYER_CLIENT_PACK` in `tools/local.env`. Two JVM properties of the mod, for development only, decide what brain a test server runs; pass them in `AIPLAYER_TEST_JVM_ARGS`: `-Daiplayer.dev.brainDir=<dir>` runs the brain of a working tree or of `.run/brain` in place of the jar's, unchecked, and `-Daiplayer.dev.noBrains=true` starts none (use it with a separately run brain, so that there is one brain and not two). When another git worktree needs its own test server at the same time, set `AIPLAYER_TEST_GAME_PORT`, `AIPLAYER_TEST_RCON_PORT`, `AIPLAYER_TEST_BRIDGE_PORT`, `AIPLAYER_TEST_PANEL_PORT`, `AIPLAYER_TEST_UNIT`, `AIPLAYER_BRAIN_UNIT`, `AIPLAYER_BRAIN_PANEL_PORT` and `AIPLAYER_BRAIN_PACKDATA` separately in that worktree's own `local.env`.

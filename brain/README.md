@@ -97,7 +97,7 @@ pnpm dev:testserver
 ```sh
 tools/make-packdata.py quests --client <客户端包.zip> --out brain/packdata    # 任务书。在仓库根目录执行，不到一秒
 tools/make-packdata.py guide --client <客户端包.zip> --out brain/packdata     # 游戏内指南。不到一秒
-tools/export-packdata                                                        # 物品表、配方册、方块颜色表：从一个真的客户端里导出，十来分钟，见 docs/PACKDATA.md
+pnpm almanac emit packdata <整合包版本> --out brain/packdata                 # 物品表、配方册、方块颜色表：在 gtnh-almanac 里执行，见 docs/PACKDATA.md
 ```
 
 大脑启动时读一次（日志里 `[packdata]` 开头的几行说读到了什么），所以重新生成后要重启大脑。目录不在、文件不全时照常启动，缺哪样哪样就按上表的最后一列办。文件格式见 `docs/PACKDATA.md`。

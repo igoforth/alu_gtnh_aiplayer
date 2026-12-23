@@ -1,6 +1,6 @@
 # 本地资料（packdata）
 
-> **数据集现在会自己来。** GTNH 2.9.0–2.9.3：大脑知道服务器的整合包版本、资料目录里又没有数据集时，会自己把 gtnh-almanac 的 `data.sqlite` 和 `images.sqlite` 下载到资料目录，全部从它们读；见 [brain/README.md](../brain/README.md) 的“数据集自己下载”。下面说的导出只有别的整合包版本、或者你想用自己导出的资料时才需要。
+> **数据集现在会自己来。** GTNH 2.9.0–2.9.3：大脑知道服务器的整合包版本、资料目录里又没有数据集时，会自己把 gtnh-almanac 的 `data.sqlite` 和 `images.sqlite` 下载到资料目录，全部从它们读；见 [brain/README.md](../brain/README.md) 的“数据集自己下载”。下面说的文件是同一份资料的另一种形式：大脑不会自己下载的整合包版本，或者你想用自己导出的资料时，由 [gtnh-almanac](https://github.com/igoforth/gtnh-almanac) 写出（`almanac emit packdata`）。在游戏里运行的导出代码已经搬到那边；本文讲某样东西是怎么取的，说的是它还在本仓库时的样子。
 
 静态的资料放在大脑本地，实时的东西才问服务器。
 
@@ -25,12 +25,12 @@
 | `meta.json` | 每个子命令一节：来源、生成时间、条数 | 各子命令，各写各的那一节 |
 | `quests.jsonl` `questlines.json` | 任务书，见“任务书” | `make-packdata.py quests` |
 | `guide.jsonl` | 游戏内指南（玩家按 G 打开的那本）的每一页，见“游戏内指南” | `make-packdata.py guide` |
-| `items.jsonl` | 物品表，见“物品” | `tools/export-packdata` |
-| `blocks.jsonl` | 方块颜色表，见“方块颜色” | `tools/export-packdata` |
+| `items.jsonl` | 物品表，见“物品” | gtnh-almanac（`almanac emit packdata`） |
+| `blocks.jsonl` | 方块颜色表，见“方块颜色” | gtnh-almanac（`almanac emit packdata`） |
 | `textures/atlas.png` `textures/atlas.json` | 方块贴图的图集，见“方块贴图” | `make-packdata.py textures` |
-| `icons/icons.json` `icons/icons-000.png` … | 每个物品在物品栏里的样子，见“物品图标” | `tools/export-packdata` |
-| `tooltips.jsonl` | 每个物品的悬停提示文字（名字下面的那几行，以及按住 Shift 时的那一版），见“物品的提示文字” | `tools/export-packdata` |
-| `recipes.jsonl` `handlers.json` `structures.jsonl` `carving.jsonl` | 配方册、多方块结构、凿子的组，见“配方” | `tools/export-packdata` |
+| `icons/icons.json` `icons/icons-000.png` … | 每个物品在物品栏里的样子，见“物品图标” | gtnh-almanac（`almanac emit packdata`） |
+| `tooltips.jsonl` | 每个物品的悬停提示文字（名字下面的那几行，以及按住 Shift 时的那一版），见“物品的提示文字” | gtnh-almanac（`almanac emit packdata`） |
+| `recipes.jsonl` `handlers.json` `structures.jsonl` `carving.jsonl` | 配方册、多方块结构、凿子的组，见“配方” | gtnh-almanac（`almanac emit packdata`） |
 
 `meta.json` 是一个对象，键是子命令的名字。子命令重新生成时只替换自己那一节，别的键原样保留：
 
@@ -349,7 +349,7 @@ tools/make-packdata.py guide --client <客户端整合包>.zip --out brain/packd
 - 还没有，或者行号在 `missing` 里，就没有图标，显示文字。
 
 `itemsSha1` 用来确认图标和物品表是同一份：把 `items.jsonl` 每一行的 `<id>/<meta>` 加一个换行符依次接起来（UTF-8），取 SHA-1。
-`tools/export-packdata` 把图标放进 packdata 之前核对它，对不上就不放，并且把 packdata 里旧的 `icons/` 删掉（图标是按行号找的，配错了物品表就全是错的图）。
+图标是按行号找的，配错了物品表就全是错的图。
 读的一方至少要核对 `count` 等于 `items.jsonl` 的行数。
 
 ### 画的是什么
@@ -472,12 +472,10 @@ tools/make-packdata.py guide --client <客户端整合包>.zip --out brain/packd
 
 - 物品自己的代码出错的 6 个：`Genetics:sequence` 的 5 个 meta 和 `Genetics:serum/16`（Binnie 的遗传学物品，不带 NBT 时空指针）。游戏遇到这种情况是把出错之前拼好的那几行照常显示，导出也一样；它们记在导出目录的 `tooltips.json` 的 `errors` 里，个数在 `meta.json` 的 `errors`。
 - 一个物品出错只影响它自己。整个取提示有 20 分钟的上限（实际不到 40 秒），到点就停，这一次就没有 `tooltips.jsonl`。
-- 一批几百个物品是在游戏的同一刻里取的，而有的 mod 把东西记到下一刻（GuideNH 就是这样找“鼠标下这个物品在指南里有没有页”的，不处理的话一批物品全都得到第一个的答案）。已知的这一处导出里处理了；为了发现新的，每次导出最后会挑 300 个物品照玩家的节奏（一个物品、过一刻、再下一个）重取一遍，和前面取的比。不一样的个数在导出目录 `tooltips.json` 的 `checked` 里（现在是 0），不是 0 时 `tools/export-packdata` 会说。
+- 一批几百个物品是在游戏的同一刻里取的，而有的 mod 把东西记到下一刻（GuideNH 就是这样找“鼠标下这个物品在指南里有没有页”的，不处理的话一批物品全都得到第一个的答案）。已知的这一处导出里处理了；为了发现新的，每次导出最后会挑 300 个物品照玩家的节奏（一个物品、过一刻、再下一个）重取一遍，和前面取的比。不一样的个数在导出目录 `tooltips.json` 的 `checked` 里（现在是 0）。
 
 ### 怎么核对
 
-`tools/tooltip-check/shots.py`：让游戏把物品栏真的画出来——鼠标下依次是三十来个有代表性的物品，不按键、按 Shift、按 Ctrl——把画面存下来，和 `tooltips.jsonl` 里的字左右并排拼成对照图（`client/tooltip-check/sheet-NN.png`），人看。
-它还会在客户端的桌面上真的按住 Shift 键把 Shift 那几张再拍一遍，和“在游戏里换掉按键状态”拍的逐像素比，确认两种按法看到的一样。
 `tools/tooltip-check/stats.py`：文件多大、最长多少行、出现最多的行、上面那张表里的数。
 
 ### 大脑怎么用
@@ -758,22 +756,13 @@ tools/make-packdata.py textures \
 
 ### 怎么导出
 
+导出在 [gtnh-almanac](https://github.com/igoforth/gtnh-almanac) 里做：它的 Forge mod 从服务器和进了这个服务器的客户端里取，它的命令行再把结果做成本文说的这些文件。
+
 ```bash
-tools/client setup            # 头一回：把客户端包解到 client/，从官方源取游戏的库和资源，约 1.1G
-tools/gradle build            # 导出代码在 mod 里（alu.aiplayer.export，只在客户端里加载）
-tools/export-packdata         # 约 10 分钟；结果写进 brain/packdata/
-tools/export-packdata --only icons   # 只重画图标：照 packdata 里现有的 items.jsonl 画，别的文件不动；约一分半
-tools/export-packdata --only tooltips   # 只重取提示文字，同样照现有的 items.jsonl，别的文件不动；约两分钟
+pnpm almanac export <整合包版本>                    # 在 gtnh-almanac 里：取整合包、跑游戏、生成并检查数据集
+pnpm almanac emit packdata <整合包版本> --out DIR   # 从这份数据集写出本文说的文件
 ```
 
-- 需要一个能让客户端进去的服务器（默认测试服 `127.0.0.1:10186`，`--join` 改），客户端用离线名字 `Exporter` 进，这个名字要在白名单里。
-- 客户端要一个桌面来开窗口（默认 `DISPLAY=:10`，本机的 RDP 桌面），用显卡渲染。它不走启动器，也不登录账号。
-- 游戏会启动两次：第一次中文，导出全部；第二次英文，只导名字（有些 mod 的名字在启动时就定死了，所以要两次），然后按 `id`+`meta` 并进 `items.jsonl` 和 `blocks.jsonl` 的 `en`。
-- `client/` 里是我们自己的一份客户端，为了能在这台机器上启动拿掉了两个 mod（Opis、CraftPresence，在 `client/disabled-mods/`），它们不带配方。
-- 图标是第一次启动时在别的都写完之后画的（多十来秒）。它画坏了不影响别的：那一次没画成的话，最后会再单独启动一次只画图标；还不成，这次导出就没有图标，别的文件照常。
-  第二次启动只导名字，不碰图标；把英文名并进 `items.jsonl` 时行的顺序不变。
-- `--only icons` 画的是 packdata 里那份 `items.jsonl`，只写 `icons/` 和 `meta.json` 的 `icons` 一节。
-- 提示文字和图标一样，是第一次启动时在别的都写完之后取的（多四十秒左右，在画图标之前），取坏了不影响别的，没取成会在最后单独再启动一次。
-  `--only tooltips` 取的是 packdata 里那份 `items.jsonl`，只写 `tooltips.jsonl` 和 `meta.json` 的 `tooltips` 一节；`--only icons,tooltips` 一次启动两样都做。
+- 把文件放进大脑的资料目录，然后重启大脑。
 - `meta.json` 的 `nei` 一节记着这次导出的条数：`{format, generatedAt, lang, pack, items, recipes, pages, seconds, english, blocks}`；
   `icons` 一节是图标的：`{format, generatedAt, cell, icons, sheets, missing, seconds}`（图标数、图集张数、空着的格数、画了几秒）。

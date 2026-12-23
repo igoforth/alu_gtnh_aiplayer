@@ -145,14 +145,14 @@ function describeOne(packdata: PackData, local: LocalRecipe, options: DescribeOp
   // furnace 200 ticks, both without EU. The machine options hold the powered machines' own times.
   const crafting = local.handler.key === CRAFTING
   const [ticks, eut] = crafting ? [1, 0] : local.handler.key === SMELTING ? [200, 0] : passive ? [passive.recipe?.durationTicks, 0] : local.handler.gregtech ? [local.ticks, local.eut] : []
-  // NeiExport omits a GT mSpecialValue of zero. This is an observed zero, not missing metadata.
+  // The NEI export omits a GT mSpecialValue of zero. This is an observed zero, not missing metadata.
   const special = local.special ?? (local.handler.gregtech ? 0 : undefined)
   if (passive?.missing.length) add('error', 'MISSING_RECIPE_MATH', passive.missing.join(' '))
   else if (!Number.isInteger(ticks) || (ticks ?? 0) <= 0 || !Number.isFinite(eut) || (eut ?? 0) < 0) {
     add('error', 'MISSING_RECIPE_MATH', 'The local export has no complete positive durationTicks and EU/t baseline for this recipe. No generic speed is assumed.')
   }
   if (!map && !passive) add('error', 'MISSING_MACHINE_MAP', `No authoritative machine map for local handler ${local.handler.key}.`)
-  // NeiExport.stack writes name only for a tagged stack whose name differs from the
+  // The NEI export writes a stack's name only for a tagged stack whose name differs from the
   // canonical item table. Handler/fluid/item-table names are ordinary labels, not this signal.
   const instanced = [...local.in.filter((s): s is Extract<RecipeSlot, { kind: 'item' }> => s.kind === 'item'), ...local.out].filter(s => {
     if (!s.name || s.stackKey !== undefined || s.nbt !== undefined) return false

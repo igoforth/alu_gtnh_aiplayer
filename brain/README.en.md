@@ -97,7 +97,7 @@ For content that does not change as the game is played, the brain reads a local 
 ```sh
 tools/make-packdata.py quests --client <客户端包.zip> --out brain/packdata    # quest book. Run from the repo root; under a second
 tools/make-packdata.py guide --client <客户端包.zip> --out brain/packdata     # in-game guide. Under a second
-tools/export-packdata                                                        # item table, recipe book, block color table: exported from a real client, about ten minutes, see docs/PACKDATA.md
+pnpm almanac emit packdata <pack version> --out brain/packdata               # item table, recipe book, block color table: run in gtnh-almanac, see docs/PACKDATA.md
 ```
 
 (`<客户端包.zip>` is the client pack zip.)

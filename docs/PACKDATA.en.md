@@ -2,7 +2,7 @@
 
 *English translation of [PACKDATA.md](PACKDATA.md). The Chinese original is authoritative when they differ.*
 
-> **The dataset now arrives by itself.** For GTNH 2.9.0–2.9.3 a brain that knows the server's pack version downloads gtnh-almanac's `data.sqlite` and `images.sqlite` into the packdata directory when it has none, and reads everything from them; see "The dataset, downloaded by itself" in [brain/README.en.md](../brain/README.en.md). Exporting, as described below, is only needed for other pack versions, or when you want your own export.
+> **The dataset now arrives by itself.** For GTNH 2.9.0–2.9.3 a brain that knows the server's pack version downloads gtnh-almanac's `data.sqlite` and `images.sqlite` into the packdata directory when it has none, and reads everything from them; see "The dataset, downloaded by itself" in [brain/README.en.md](../brain/README.en.md). The files described below are the same data in its other form: for a pack version the brain does not fetch, or for an export of your own, [gtnh-almanac](https://github.com/igoforth/gtnh-almanac) writes them (`almanac emit packdata`). The exporter that runs in the game moved there; the passages here on how something is captured describe it as it was in this repository.
 
 Static data lives locally in the brain; only live state is asked of the server.
 
@@ -27,12 +27,12 @@ Files:
 | `meta.json` | One section per subcommand: source, generation time, counts | Each subcommand, each writing its own section |
 | `quests.jsonl` `questlines.json` | The quest book; see "Quest book" | `make-packdata.py quests` |
 | `guide.jsonl` | Every page of the in-game guide (the book players open with G); see "In-game guide" | `make-packdata.py guide` |
-| `items.jsonl` | The item table; see "Items" | `tools/export-packdata` |
-| `blocks.jsonl` | The block color table; see "Block colors" | `tools/export-packdata` |
+| `items.jsonl` | The item table; see "Items" | gtnh-almanac (`almanac emit packdata`) |
+| `blocks.jsonl` | The block color table; see "Block colors" | gtnh-almanac (`almanac emit packdata`) |
 | `textures/atlas.png` `textures/atlas.json` | The block texture atlas; see "Block textures" | `make-packdata.py textures` |
-| `icons/icons.json` `icons/icons-000.png` … | What each item looks like in the inventory; see "Item icons" | `tools/export-packdata` |
-| `tooltips.jsonl` | Each item's hover tooltip text (the lines under the name, plus the version shown while holding Shift); see "Item tooltips" | `tools/export-packdata` |
-| `recipes.jsonl` `handlers.json` `structures.jsonl` `carving.jsonl` | The recipe book, multiblock structures, chisel groups; see "Recipes" | `tools/export-packdata` |
+| `icons/icons.json` `icons/icons-000.png` … | What each item looks like in the inventory; see "Item icons" | gtnh-almanac (`almanac emit packdata`) |
+| `tooltips.jsonl` | Each item's hover tooltip text (the lines under the name, plus the version shown while holding Shift); see "Item tooltips" | gtnh-almanac (`almanac emit packdata`) |
+| `recipes.jsonl` `handlers.json` `structures.jsonl` `carving.jsonl` | The recipe book, multiblock structures, chisel groups; see "Recipes" | gtnh-almanac (`almanac emit packdata`) |
 
 `meta.json` is an object keyed by subcommand name. When a subcommand regenerates, it replaces only its own section and leaves the other keys as they were:
 
@@ -351,7 +351,7 @@ When an item in hand has no line by `id` + `meta`:
 - failing that too, or if the line number is in `missing`, there is no icon; show text.
 
 `itemsSha1` confirms that the icons and the item table are the same copy: concatenate `<id>/<meta>` plus a newline for each line of `items.jsonl` in order (UTF-8) and take the SHA-1.
-`tools/export-packdata` checks it before putting the icons into packdata; on a mismatch it does not put them in, and it deletes the old `icons/` in packdata (icons are looked up by line number, so with the wrong item table every picture is wrong).
+Icons are looked up by line number, so with the wrong item table every picture is wrong.
 A reader should at least check that `count` equals the number of lines in `items.jsonl`.
 
 ### What is drawn
@@ -474,12 +474,10 @@ Two kinds of obviously broken lines are like that in the game itself, not broken
 
 - 6 items whose own code errors: 5 metas of `Genetics:sequence` and `Genetics:serum/16` (Binnie's Genetics items, a null pointer without NBT). When the game hits this, it shows whatever lines were assembled before the error, and the export does the same; they are recorded in `errors` in `tooltips.json` in the export directory, with the count in `errors` in `meta.json`.
 - An error in one item affects only that item. Tooltip capture as a whole has a 20-minute limit (in practice under 40 seconds); when time runs out it stops, and that run produces no `tooltips.jsonl`.
-- A batch of several hundred items is captured within the same game tick, and some mods defer work to the next tick (GuideNH works out "does the item under the mouse have a guide page" this way; left unhandled, a whole batch would get the first item's answer). The one known case is handled in the export; to catch new ones, every export ends by picking 300 items and re-capturing them at a player's pace (one item, wait a tick, next one), then comparing with the earlier capture. The number that differ is in `checked` in `tooltips.json` in the export directory (currently 0); when it is not 0, `tools/export-packdata` says so.
+- A batch of several hundred items is captured within the same game tick, and some mods defer work to the next tick (GuideNH works out "does the item under the mouse have a guide page" this way; left unhandled, a whole batch would get the first item's answer). The one known case is handled in the export; to catch new ones, every export ends by picking 300 items and re-capturing them at a player's pace (one item, wait a tick, next one), then comparing with the earlier capture. The number that differ is in `checked` in `tooltips.json` in the export directory (currently 0).
 
 ### How to verify
 
-`tools/tooltip-check/shots.py`: has the game actually draw the inventory, with the mouse over thirty-odd representative items in turn, with no key, with Shift, with Ctrl. It saves the screen and lays it side by side with the text from `tooltips.jsonl` as a comparison sheet (`client/tooltip-check/sheet-NN.png`) for a person to look at.
-It also really holds down the Shift key on the client's desktop to shoot the Shift images again, and compares them pixel by pixel with those taken by "substituting the key state in the game", confirming both ways of pressing show the same thing.
 `tools/tooltip-check/stats.py`: file size, the most lines, the most frequent lines, and the numbers in the table above.
 
 ### How the brain uses it
@@ -760,22 +758,13 @@ Each line is one Chisel "group": any block in the group can be turned by the chi
 
 ### How to export
 
+The export runs in [gtnh-almanac](https://github.com/igoforth/gtnh-almanac): its Forge mod collects from a server and from a client joined to it, and its CLI builds the files of this document from the result.
+
 ```bash
-tools/client setup            # first time: unpack the client pack into client/ and fetch the game's libraries and assets from the official sources, about 1.1G
-tools/gradle build            # the export code lives in the mod (alu.aiplayer.export, loaded only on the client)
-tools/export-packdata         # about 10 minutes; results go into brain/packdata/
-tools/export-packdata --only icons   # redraw icons only: draws from the items.jsonl already in packdata, leaves other files alone; about a minute and a half
-tools/export-packdata --only tooltips   # recapture tooltip text only, likewise from the existing items.jsonl, leaves other files alone; about two minutes
+pnpm almanac export <pack version>                    # in gtnh-almanac: fetch the pack, run the game, build and check the dataset
+pnpm almanac emit packdata <pack version> --out DIR   # the files described here, from that dataset
 ```
 
-- It needs a server the client can join (the test server `127.0.0.1:10186` by default; change it with `--join`). The client joins with the offline name `Exporter`, which must be on the whitelist.
-- The client needs a desktop to open its window on (`DISPLAY=:10` by default, this machine's RDP desktop), and renders on the GPU. It does not go through the launcher and does not log in to an account.
-- The game starts twice: the first time in Chinese, exporting everything; the second time in English, exporting only names (some mods fix their names at startup, hence two runs), which are then merged into `en` in `items.jsonl` and `blocks.jsonl` by `id`+`meta`.
-- `client/` holds our own copy of the client, with two mods removed so it can start on this machine (Opis and CraftPresence, in `client/disabled-mods/`); they carry no recipes.
-- Icons are drawn during the first start, after everything else has been written (about ten seconds more). If drawing them breaks, nothing else is affected: if that run did not produce them, a separate start at the end draws only icons; if that also fails, this export has no icons and the other files are as usual.
-  The second start only exports names and does not touch icons; merging the English names into `items.jsonl` keeps the line order unchanged.
-- `--only icons` draws from the `items.jsonl` in packdata and writes only `icons/` and the `icons` section of `meta.json`.
-- Tooltip text, like icons, is captured during the first start after everything else has been written (about forty seconds more, before the icons are drawn). If capturing breaks, nothing else is affected, and if it did not succeed, a separate start at the end tries again.
-  `--only tooltips` captures from the `items.jsonl` in packdata and writes only `tooltips.jsonl` and the `tooltips` section of `meta.json`; `--only icons,tooltips` does both in one start.
+- Put the files in the brain's packdata directory and restart the brain.
 - The `nei` section of `meta.json` records this export's counts: `{format, generatedAt, lang, pack, items, recipes, pages, seconds, english, blocks}`;
   the `icons` section is for the icons: `{format, generatedAt, cell, icons, sheets, missing, seconds}` (icon count, atlas sheet count, empty cell count, seconds spent drawing).
