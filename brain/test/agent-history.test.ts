@@ -751,7 +751,8 @@ describe('the history after the agent has run for a long time', () => {
     // → 43,200: get_player_position became inspect_entity (one tool for a player or a creature, with what they hold
     // and wear), and the prompt says that chat lines carry only the speaker's position and dimension, now 43,092
     // → 44,700: the three tools for OpenComputers computers and the line for their manual, now 44,657
-    assert.ok(h.agent.contextTokens('work') > 25_000 && h.agent.contextTokens('work') < 44_700, `context ${h.agent.contextTokens('work')}`)
+    // → 44,750: computer_shell's background parameter, now 44,701
+    assert.ok(h.agent.contextTokens('work') > 25_000 && h.agent.contextTokens('work') < 44_750, `context ${h.agent.contextTokens('work')}`)
     for (let i = 2; i <= 12; i++) {
       h.llm.enqueue(respond(i), respond(i))
       h.agent.handleEvent(taskEnded(`t${i}`, 'done'))

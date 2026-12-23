@@ -23,6 +23,7 @@ import com.google.gson.JsonObject;
 import alu.aiplayer.AiPlayerMod;
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Motion;
+import alu.aiplayer.bridge.BridgeServer;
 import alu.aiplayer.bridge.RpcException;
 import alu.aiplayer.util.J;
 import cpw.mods.fml.common.Loader;
@@ -105,6 +106,32 @@ public final class Computers {
 
     public static JsonObject list(WorldServer w, int x, int y, int z, String path, String fs, int offset, int limit) {
         return guarded(() -> Oc.list(w, x, y, z, path, fs, offset, limit));
+    }
+
+    /** The longest one wait lasts; a client that waits longer asks again. */
+    public static final int WAIT_MAX_MS = 60_000;
+
+    /**
+     * Waits for a file of the computer: the answer comes when the file is there (and, with a size of 0 or more,
+     * is exactly that many bytes), when the computer stops, restarts or is unloaded, or when the time is up,
+     * whichever is first. The computer and the disk are found once, here; each tick's look after that is a few
+     * reads of the objects found.
+     */
+    public static BridgeServer.Later await(WorldServer w, int x, int y, int z, String path, String fs, long size, int timeoutMs) {
+        require();
+        try {
+            Oc.Wait wait = Oc.await(w, x, y, z, path, fs, size, Math.max(0, Math.min(WAIT_MAX_MS, timeoutMs)));
+            return () -> {
+                try {
+                    return wait.poll();
+                } catch (LinkageError e) {
+                    throw new RpcException("not_installed", "OpenComputers is installed on this server in a version this mod does not know");
+                }
+            };
+        } catch (LinkageError e) {
+            AiPlayerMod.LOG.warn("OpenComputers is not in the form this mod knows", e);
+            throw new RpcException("not_installed", "OpenComputers is installed on this server in a version this mod does not know");
+        }
     }
 
     public static JsonObject input(Bot bot, int x, int y, int z, String text, String paste, List<String> keys) {
@@ -749,6 +776,73 @@ public final class Computers {
             }
             o.add("entries", entries);
             return o;
+        }
+
+        // ------------------------------------------------------------------ waiting
+
+        /** One wait for a file, asked every tick until it has its answer. */
+        static final class Wait {
+
+            private final WorldServer world;
+            private final int dim;
+            private final li.cil.oc.api.machine.Machine machine;
+            private final Disk disk;
+            private final String inside;
+            private final long size;
+            private final long timeoutMs;
+            private final long started = System.nanoTime();
+            private double upTime;
+
+            Wait(WorldServer world, li.cil.oc.api.machine.Machine machine, Disk disk, String inside, long size, long timeoutMs) {
+                this.world = world;
+                this.dim = world.provider.dimensionId;
+                this.machine = machine;
+                this.disk = disk;
+                this.inside = inside;
+                this.size = size;
+                this.timeoutMs = timeoutMs;
+                this.upTime = machine.upTime();
+            }
+
+            /** The answer, or null while nothing has happened and there is time left. */
+            JsonObject poll() {
+                long waited = (System.nanoTime() - started) / 1_000_000L;
+                // A computer whose chunk is unloaded stands still with its files; the objects held here are then
+                // no longer the ones it goes on with.
+                li.cil.oc.api.machine.MachineHost host = machine.host();
+                if (net.minecraftforge.common.DimensionManager.getWorld(dim) != world || (host != null && !world
+                    .blockExists((int) Math.floor(host.xPosition()), (int) Math.floor(host.yPosition()), (int) Math.floor(host.zPosition())))) {
+                    return answer("unloaded", waited, false, -1);
+                }
+                double up = machine.upTime();
+                if (!machine.isRunning() || up < upTime) return answer("stopped", waited, machine.isRunning(), -1);
+                upTime = up;
+                long have = -1;
+                synchronized (disk.fs) {
+                    if (disk.fs.exists(inside) && !disk.fs.isDirectory(inside)) have = disk.fs.size(inside);
+                }
+                if (have >= 0 && (size < 0 || have == size)) return answer("found", waited, true, have);
+                return waited >= timeoutMs ? answer("timeout", waited, true, have) : null;
+            }
+
+            private JsonObject answer(String reason, long waited, boolean running, long have) {
+                JsonObject o = new JsonObject();
+                o.addProperty("reason", reason);
+                o.addProperty("waited", waited);
+                if (!"unloaded".equals(reason)) {
+                    o.addProperty("running", running);
+                    String error = machine.lastError();
+                    if (error != null && !error.isEmpty()) o.addProperty("error", error);
+                }
+                if (have >= 0) o.addProperty("size", have);
+                return o;
+            }
+        }
+
+        static Wait await(WorldServer w, int x, int y, int z, String path, String fsAddress, long size, long timeoutMs) {
+            Target t = resolve(w, x, y, z);
+            Object[] where = locate(t, path, fsAddress);
+            return new Wait(w, t.machine, (Disk) where[0], (String) where[1], size, timeoutMs);
         }
 
         // ------------------------------------------------------------------ acting

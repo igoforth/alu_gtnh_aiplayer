@@ -17,6 +17,7 @@ import type {
   ComputerListing,
   ComputerScreen,
   ComputerState,
+  ComputerWait,
   ContainerInfo,
   DrawersResult,
   EntityInfo,
@@ -364,6 +365,14 @@ export class BridgeApi {
     return this.call('computer.list', { bot, ...at, path, ...opts })
   }
   /** Types text, pastes, then presses keys, in that order, as the bot at the keyboard (out_of_reach when it is not). */
+  /**
+   * One answer, when the file is there (with size: when it is exactly that many bytes), when the computer stops,
+   * restarts or is unloaded, or after timeoutMs (the body waits at most 60 s), whichever is first. Bodies from before
+   * it answer unknown_method.
+   */
+  computerWait(bot: string, at: BlockPos, path: string, opts: { timeoutMs: number; size?: number; fs?: string }): Promise<ComputerWait> {
+    return this.requester.request('computer.wait', { bot, ...at, path, ...opts }, { timeoutMs: opts.timeoutMs + 10_000 }) as Promise<ComputerWait>
+  }
   computerInput(bot: string, at: BlockPos, input: { text?: string; paste?: string; keys?: string[] }): Promise<ComputerInputResult> {
     return this.call('computer.input', { bot, ...at, ...input })
   }

@@ -283,6 +283,9 @@ msgstr "它还在干（{{waiting}}），这些结束时它自己会被叫醒接�
 msgid "It is waiting for your answer (asked {{ago}}): {{text}}"
 msgstr "它在等你回答（{{ago}}问的）：{{text}}"
 
+msgid "It is waiting for {{what}}, and is woken by itself when that ends."
+msgstr "它在等{{what}}，那边一结束它会自己被叫醒。"
+
 msgid "It left nothing written."
 msgstr "它没有留下话。"
 
@@ -1134,6 +1137,9 @@ msgstr "在等它开的任务结束：{{tasks}}"
 
 msgid "waiting for the tasks it started to end: {{tasks}}"
 msgstr "在等它开的任务结束：{{tasks}}"
+
+msgid "waiting for {{what}}"
+msgstr "在等{{what}}"
 
 msgid "wants to call 1 tool"
 msgstr "要调 1 个工具"

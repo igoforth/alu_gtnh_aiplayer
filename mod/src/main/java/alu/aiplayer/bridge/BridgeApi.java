@@ -554,6 +554,17 @@ public final class BridgeApi {
                 J.str(p, "fs", null),
                 J.i(p, "offset", 0),
                 J.i(p, "limit", alu.aiplayer.act.Computers.LIST_DEFAULT)));
+        bridge.registerLater(
+            "computer.wait",
+            (caller, p) -> alu.aiplayer.act.Computers.await(
+                world(p),
+                J.reqCoord(p, "x"),
+                J.reqHeight(p, "y"),
+                J.reqCoord(p, "z"),
+                J.reqStr(p, "path"),
+                J.str(p, "fs", null),
+                J.l(p, "size", -1),
+                J.i(p, "timeoutMs", 0)));
         bridge.register("computer.input", p -> {
             Bot b = bots.requireOnline(J.reqStr(p, "bot"));
             List<String> keys = new java.util.ArrayList<>();

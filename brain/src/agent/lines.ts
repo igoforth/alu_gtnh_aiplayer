@@ -742,7 +742,7 @@ export class Lines {
    */
   private workStopped(): boolean {
     const s = this.work.status()
-    return this.work.idle() && s.trackedTasks.length === 0 && s.routine?.status !== 'running' && this.links.waiting === undefined
+    return this.work.idle() && s.trackedTasks.length === 0 && s.routine?.status !== 'running' && !this.work.awaiting() && this.links.waiting === undefined
   }
 
   private canCheckTodo(checkId: number): boolean {
@@ -1112,6 +1112,7 @@ export class Lines {
     if (routine) {
       lines.push(`  ${_('Routine {{id}} ({{name}}) is running in the background: tool calls so far: {{calls}}, tasks started: {{tasks}}, started {{ago}}.', { id: routine.id, name: routine.name, calls: routine.calls, tasks: routine.actions, ago: ago(now, routine.startedAt) })}`)
     }
+    for (const what of this.work.awaitingWhat()) lines.push(`  ${_('It is waiting for {{what}}, and is woken by itself when that ends.', { what })}`)
     if (this.links.waiting) lines.push(`  ${_('It is waiting for your answer (asked {{ago}}): {{text}}', { ago: ago(now, this.links.waiting.since), text: shown(this.links.waiting.text, 300) })}`)
     const report = this.links.lastReport
     if (report && !(this.links.waiting && report.type === 'question')) {

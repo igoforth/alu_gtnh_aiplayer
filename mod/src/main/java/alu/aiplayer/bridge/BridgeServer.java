@@ -42,6 +42,11 @@ import alu.aiplayer.util.J;
  * has a few seconds to do it. After that, a client that sends faster than the server works is made to wait rather
  * than allowed to pile requests up in memory.
  * <p>
+ * A request is answered in the tick that runs it, except by a method registered with {@link #registerLater}: its
+ * handler hands back a {@link Later}, which is asked once each tick until it has the answer. That is how a client
+ * waits for something in the world without asking again and again; replies carry the request's id, so the order
+ * they come back in does not matter.
+ * <p>
  * The token a connection says hello with decides who it is ({@link Caller}): the token in the file makes it a
  * {@link Role#TOOL}, as every client was before there were roles; a token from {@link #issueToken} makes it the
  * brain process that token was handed to. A method registered for certain roles answers {@code denied} to the
@@ -58,6 +63,22 @@ public final class BridgeServer {
     public interface CallerHandler {
 
         JsonElement handle(Caller caller, JsonObject params) throws Exception;
+    }
+
+    /**
+     * An answer that may take ticks to come. It is asked on the server thread, once in the tick of its request and
+     * then once each tick, so a look must cost next to nothing; what it throws is the request's error.
+     */
+    public interface Later {
+
+        /** The result, or null while there is none yet. */
+        JsonElement poll() throws Exception;
+    }
+
+    /** A handler whose answer may come on a later tick. */
+    public interface LaterHandler {
+
+        Later handle(Caller caller, JsonObject params) throws Exception;
     }
 
     /** What a connection is, as its token says. */
@@ -102,11 +123,30 @@ public final class BridgeServer {
     private static final class Method {
 
         final Set<Role> roles;
+        /** One of the two is set. */
         final CallerHandler handler;
+        final LaterHandler later;
 
-        Method(Set<Role> roles, CallerHandler handler) {
+        Method(Set<Role> roles, CallerHandler handler, LaterHandler later) {
             this.roles = roles;
             this.handler = handler;
+            this.later = later;
+        }
+    }
+
+    /** A request whose answer has not come yet. */
+    private static final class Waiting {
+
+        final Conn conn;
+        final JsonElement id;
+        final String method;
+        final Later later;
+
+        Waiting(Conn conn, JsonElement id, String method, Later later) {
+            this.conn = conn;
+            this.id = id;
+            this.method = method;
+            this.later = later;
         }
     }
 
@@ -119,6 +159,8 @@ public final class BridgeServer {
     private static final int MAX_REQUESTS_PER_TICK = 200;
     private static final long PUMP_BUDGET_NANOS = 15_000_000L;
     private static final int MAX_QUEUED_LINES = 5000;
+    /** How many requests may wait for their answer at once; each is asked every tick. */
+    static final int MAX_WAITING = 16;
 
     private final String host;
     private final int port;
@@ -134,6 +176,8 @@ public final class BridgeServer {
     private final ConcurrentLinkedQueue<Incoming> inbox = new ConcurrentLinkedQueue<>();
     private final ConcurrentLinkedQueue<Object[]> deferredEvents = new ConcurrentLinkedQueue<>();
     private final ArrayDeque<BufferedEvent> events = new ArrayDeque<>();
+    /** Requests that wait for their answer; server thread only. */
+    private final List<Waiting> waiting = new java.util.ArrayList<>();
     private long seq;
     private volatile ServerSocket serverSocket;
     private volatile String packVersion;
@@ -150,17 +194,25 @@ public final class BridgeServer {
 
     /** A method every authenticated client may call. */
     public void register(String method, Handler handler) {
-        methods.put(method, new Method(EnumSet.allOf(Role.class), (caller, params) -> handler.handle(params)));
+        methods.put(method, new Method(EnumSet.allOf(Role.class), (caller, params) -> handler.handle(params), null));
     }
 
     /** A method every authenticated client may call, whose handler is told who calls. */
     public void register(String method, CallerHandler handler) {
-        methods.put(method, new Method(EnumSet.allOf(Role.class), handler));
+        methods.put(method, new Method(EnumSet.allOf(Role.class), handler, null));
     }
 
     /** A method only the given roles may call; a client of another role is answered {@code denied}. */
     public void register(String method, Set<Role> roles, CallerHandler handler) {
-        methods.put(method, new Method(EnumSet.copyOf(roles), handler));
+        methods.put(method, new Method(EnumSet.copyOf(roles), handler, null));
+    }
+
+    /**
+     * A method every authenticated client may call, whose answer may come on a later tick. At most
+     * {@link #MAX_WAITING} requests wait at once; one more is answered {@code too_large}.
+     */
+    public void registerLater(String method, LaterHandler handler) {
+        methods.put(method, new Method(EnumSet.allOf(Role.class), null, handler));
     }
 
     /**
@@ -279,6 +331,11 @@ public final class BridgeServer {
     public void pump() {
         Object[] ev;
         while ((ev = deferredEvents.poll()) != null) emit((String) ev[0], (JsonObject) ev[1]);
+        for (java.util.Iterator<Waiting> it = waiting.iterator(); it.hasNext();) {
+            Waiting w = it.next();
+            // A client that left, or whose token was revoked, is owed nothing.
+            if (w.conn.closed || !w.conn.authed || answered(w)) it.remove();
+        }
         long deadline = System.nanoTime() + PUMP_BUDGET_NANOS;
         for (int n = 0; n < MAX_REQUESTS_PER_TICK; n++) {
             Incoming in = inbox.poll();
@@ -347,39 +404,69 @@ public final class BridgeServer {
                 conn.send(error(id, "denied", method + " is not for a client with the role " + caller.role.id));
                 return;
             }
-            JsonElement result = m.handler.handle(caller, params);
-            JsonObject res = new JsonObject();
-            res.add("id", id);
-            res.addProperty("ok", true);
-            res.add("result", result == null ? new JsonObject() : result);
-            String line = res.toString();
-            // Each char is at most 3 bytes in UTF-8, so only a long line needs counting.
-            long bytes = (long) line.length() * 3 <= MAX_LINE_BYTES ? 0 : utf8Length(line);
-            if (bytes > MAX_LINE_BYTES) {
-                // A client reads lines of at most MAX_LINE_BYTES and drops the connection on a longer one, failing
-                // every request it has open. Saying so for this one request lets the caller ask for less.
-                AiPlayerMod.LOG
-                    .warn("Bridge reply to {} is {} bytes, over the line limit; answering too_large", method, bytes);
-                conn.send(
-                    error(
-                        id,
-                        "too_large",
-                        "the reply would be " + bytes
-                            + " bytes, more than the "
-                            + MAX_LINE_BYTES
-                            + " a line may have; ask for less (a smaller area, limit or page)"));
+            if (m.later != null) {
+                Waiting w = new Waiting(conn, id, method, m.later.handle(caller, params));
+                if (answered(w)) return;
+                if (waiting.size() >= MAX_WAITING) {
+                    conn.send(error(id, "too_large", "at most " + MAX_WAITING + " requests may wait for an answer at once"));
+                    return;
+                }
+                waiting.add(w);
                 return;
             }
-            conn.send(line);
-        } catch (RpcException e) {
-            conn.send(error(id, e.code, e.getMessage()));
-        } catch (IllegalArgumentException | IllegalStateException | ClassCastException
-            | com.google.gson.JsonParseException e) {
-                conn.send(error(id, "bad_request", String.valueOf(e.getMessage())));
-            } catch (Throwable t) {
-                AiPlayerMod.LOG.error("Bridge request failed: {}", abbreviate(in.line), t);
-                conn.send(error(id, "internal", t.getClass().getSimpleName() + ": " + t.getMessage()));
-            }
+            reply(conn, id, method, m.handler.handle(caller, params));
+        } catch (Throwable t) {
+            conn.send(failure(id, t, in.line));
+        }
+    }
+
+    /** Asks a waiting request for its answer and sends it, or its error; false while there is none. */
+    private boolean answered(Waiting w) {
+        try {
+            JsonElement result = w.later.poll();
+            if (result == null) return false;
+            reply(w.conn, w.id, w.method, result);
+        } catch (Throwable t) {
+            w.conn.send(failure(w.id, t, w.method));
+        }
+        return true;
+    }
+
+    private void reply(Conn conn, JsonElement id, String method, JsonElement result) {
+        JsonObject res = new JsonObject();
+        res.add("id", id);
+        res.addProperty("ok", true);
+        res.add("result", result == null ? new JsonObject() : result);
+        String line = res.toString();
+        // Each char is at most 3 bytes in UTF-8, so only a long line needs counting.
+        long bytes = (long) line.length() * 3 <= MAX_LINE_BYTES ? 0 : utf8Length(line);
+        if (bytes > MAX_LINE_BYTES) {
+            // A client reads lines of at most MAX_LINE_BYTES and drops the connection on a longer one, failing
+            // every request it has open. Saying so for this one request lets the caller ask for less.
+            AiPlayerMod.LOG.warn("Bridge reply to {} is {} bytes, over the line limit; answering too_large", method, bytes);
+            conn.send(
+                error(
+                    id,
+                    "too_large",
+                    "the reply would be " + bytes
+                        + " bytes, more than the "
+                        + MAX_LINE_BYTES
+                        + " a line may have; ask for less (a smaller area, limit or page)"));
+            return;
+        }
+        conn.send(line);
+    }
+
+    /** The error line for what a handler threw; what is the request, for the log. */
+    private static String failure(JsonElement id, Throwable t, String what) {
+        if (t instanceof RpcException) return error(id, ((RpcException) t).code, t.getMessage());
+        if (t instanceof IllegalArgumentException || t instanceof IllegalStateException
+            || t instanceof ClassCastException
+            || t instanceof com.google.gson.JsonParseException) {
+            return error(id, "bad_request", String.valueOf(t.getMessage()));
+        }
+        AiPlayerMod.LOG.error("Bridge request failed: {}", abbreviate(what), t);
+        return error(id, "internal", t.getClass().getSimpleName() + ": " + t.getMessage());
     }
 
     private void hello(Conn conn, JsonElement id, JsonObject params) {

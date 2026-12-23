@@ -1550,6 +1550,18 @@ export interface ComputerListing {
   more?: number
 }
 
+/** How a wait for a file ended (computer.wait). */
+export interface ComputerWait {
+  /** found: the file is there; stopped: the computer stopped or restarted; unloaded: its chunk is; timeout: none of these in time. */
+  reason?: 'found' | 'stopped' | 'unloaded' | 'timeout'
+  /** Milliseconds the body waited. */
+  waited?: number
+  running?: boolean
+  error?: string
+  /** The file's size, when it is there. */
+  size?: number
+}
+
 /** What was handed to the keyboard. Nothing in it says the computer took it. */
 export interface ComputerInputResult {
   sent?: { text?: number; paste?: number; pasteSignals?: number; keys?: string[] }

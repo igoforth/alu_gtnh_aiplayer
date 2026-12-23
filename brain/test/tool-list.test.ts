@@ -422,7 +422,9 @@ describe('the list of tools the model gets', () => {
   // coding model already knows, so that their parameters need little telling (computer_shell 870, computer_edit
   // 1,261, computer_screen 825; +2,956). How OpenOS differs from bash is in the computers manual, not here.
   // work 69,109 (ceiling 66,200 → 69,150); the talk line has none of them and is unchanged.
-  for (const [line, ceiling] of [['work', 69_150], ['talk', 22_750]] as const) {
+  // computer_shell gains background, for a command that takes long (+87 chars, the parameter and its few words).
+  // work 69,196 (ceiling 69,150 → 69,200).
+  for (const [line, ceiling] of [['work', 69_200], ['talk', 22_750]] as const) {
     it(`Against growing back: the list of tools ${line === 'work' ? 'the work line' : 'the talk line'} gets every turn (for a model that cannot see pictures) is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))

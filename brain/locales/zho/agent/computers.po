@@ -7,6 +7,18 @@ msgstr ""
 msgid "(cut: the file is {{size}} bytes)"
 msgstr "（截断了：文件有 {{size}} 字节）"
 
+msgid "/tmp holds {{total}} files, none of them this tool's. rm what is no longer needed, then call this again."
+msgstr "/tmp 里有 {{total}} 个文件，没有一个是这个工具的。把不再需要的 rm 掉，再调一次。"
+
+msgid "/tmp holds {{total}} files; {{count}} of them are left from earlier commands of this tool (/tmp/alu-*, {{bytes}} bytes with their cost). rm what is no longer needed, then call this again."
+msgstr "/tmp 里有 {{total}} 个文件；其中 {{count}} 个是这个工具以前的命令留下的（/tmp/alu-*，连同每个文件的开销共 {{bytes}} 字节）。把不再需要的 rm 掉，再调一次。"
+
+msgid "/tmp is full ({{left}})"
+msgstr "/tmp 满了（{{left}}）"
+
+msgid "/tmp ran full while the command ran ({{left}}): stdout or stderr above may be cut short."
+msgstr "命令运行时 /tmp 满了（{{left}}）：上面的 stdout 或 stderr 可能不全。"
+
 msgid "A line break was added at the end: typing into cat cannot leave the last line open."
 msgstr "末尾补了一个换行：往 cat 里敲，最后一行没法不结束。"
 
@@ -22,6 +34,9 @@ msgstr "交给键盘的：{{what}}。电脑收没收到只能从屏幕上看。"
 msgid "Inserted after line {{line}} of {{path}}."
 msgstr "已插在 {{path}} 第 {{line}} 行之后。"
 
+msgid "It could no longer be followed: {{reason}} Whether it ended is not known; computer_screen shows its screen. The temporary files {{files}} may still be there."
+msgstr "没法再跟下去了：{{reason}} 它结束没有不知道；computer_screen 能看它的屏幕。临时文件 {{files}} 可能还在。"
+
 msgid "It has no screen connected."
 msgstr "它没有连着屏幕。"
 
@@ -36,6 +51,12 @@ msgstr "它上次的错误：{{error}}。"
 
 msgid "No computer here can be used: {{reason}}."
 msgstr "这里的电脑用不了：{{reason}}。"
+
+msgid "No exit status was recorded either."
+msgstr "退出状态也没记下来。"
+
+msgid "Not back at the prompt after {{seconds}} s, and {{full}}: what the command prints from here on is lost, and its end cannot be recorded while /tmp has no room, so only the screen tells whether it still runs. ctrl+c with computer_screen asks it to stop, ctrl+alt+c ends it. Its output so far is below. The temporary files {{files}} stay until you rm them or the computer restarts."
+msgstr "{{seconds}} 秒后还没回到提示符，而且{{full}}：命令从现在起打印的东西都丢了，/tmp 没有地方时它的结束也记不下来，所以它还在不在跑只能看屏幕。用 computer_screen 发 ctrl+c 请它停下，ctrl+alt+c 结束它。到目前为止的输出在下面。临时文件 {{files}} 会留着，直到你 rm 掉或电脑重启。"
 
 msgid "Not done: a helper only looks, and this would type at the computer. Leave it to the work line."
 msgstr "没做：帮手只看不动，而这要在电脑上打字。留给干活线。"
@@ -67,6 +88,15 @@ msgstr "什么都没发：{{reason}}。"
 msgid "Nothing was sent: {{reason}}. Walk there with go_to, then call this again."
 msgstr "什么都没发：{{reason}}。先用 go_to 走过去，再调一次。"
 
+msgid "Nothing was typed: /tmp on the computer has {{free}} of {{total}} bytes free, and the command needs about {{need}} there: its script and the files that catch its output and report its end (each file costs {{cost}} bytes besides what is in it). Without that room it could not report back."
+msgstr "什么都没敲：电脑的 /tmp 共 {{total}} 字节，只剩 {{free}} 字节，而这条命令在那里大约要 {{need}} 字节：它的脚本，以及接住输出、报告结束的几个文件（每个文件除内容外还要占 {{cost}} 字节）。没有这些地方它就没法把结果报回来。"
+
+msgid "Nothing was typed: only the work line can be woken by a command left in the background. Run it without background."
+msgstr "什么都没敲：只有干活线能被留在后台的命令叫醒。不带 background 再运行。"
+
+msgid "Nothing was typed: the command you left running in the background on this computer ({{id}}: {{command}}) has not ended, and its shell takes nothing else until it has. Its outcome comes to you by itself. computer_screen shows its screen; ctrl+alt+c there ends it."
+msgstr "什么都没敲：你留在这台电脑后台跑的命令（{{id}}：{{command}}）还没结束，在那之前它的 shell 不接别的东西。结果会自己送到你这里。computer_screen 能看它的屏幕；在那里按 ctrl+alt+c 可以结束它。"
+
 msgid "Nothing was typed: the last line on the screen is not an OpenOS shell prompt (a path, then \" #\"), so a program may be running or something is half typed. Use computer_screen to see to it (ctrl+c interrupts a program), then call this again."
 msgstr "什么都没敲：屏幕最后一行不是 OpenOS 的 shell 提示符（一个路径，后面 \" #\"），可能有程序在跑，或者有东西敲了一半。用 computer_screen 处理一下（ctrl+c 打断程序），再调一次。"
 
@@ -87,6 +117,9 @@ msgstr "按顺序按，如 enter、ctrl+c、ctrl+d、up、tab。"
 
 msgid "Replaced the text at line {{line}} of {{path}}."
 msgstr "已替换 {{path}} 第 {{line}} 行处的文字。"
+
+msgid "Return at once; the outcome wakes you."
+msgstr "立刻返回；有结果时叫醒你。"
 
 msgid "Run a command line in the OpenOS shell of an OpenComputers computer, typed at its keyboard: gives stdout, stderr and the exit status the shell reported. Only at a shell prompt, from within reach of its screen or keyboard. A program that draws on the screen or waits for keys needs computer_screen. OpenOS is not bash: read the computers manual first."
 msgstr "在 OpenComputers 电脑的 OpenOS shell 里跑一行命令，是在它的键盘上敲进去的：给出 stdout、stderr 和 shell 报的退出状态。只在 shell 提示符下、够得着它的屏幕或键盘时能用。在屏幕上画东西或等按键的程序要用 computer_screen。OpenOS 不是 bash：先读 computers 手册。"
@@ -112,8 +145,14 @@ msgstr "{{seconds}} 秒后还在跑；没有动它，让它继续。用 computer
 msgid "The body on the game server is older than computers: it cannot read or use OpenComputers computers."
 msgstr "游戏服务器上的身体比电脑功能旧：它读不了也用不了 OpenComputers 的电脑。"
 
+msgid "The command ended, but its end could not be recorded: {{full}}. stdout and stderr below may be cut short for the same reason."
+msgstr "命令结束了，但它的结束没能记下来：{{full}}。出于同样的原因，下面的 stdout 和 stderr 可能不全。"
+
 msgid "The command was not run: its script did not arrive in {{script}} as typed (is /tmp full, or did the computer drop input?)."
 msgstr "命令没有运行：它的脚本没有照敲的样子到 {{script}} 里（/tmp 满了，还是电脑丢了输入？）。"
+
+msgid "The command you left running in the background on the computer at {{at}} ({{id}}: {{command}}) has an outcome:"
+msgstr "你留在 {{at}} 那台电脑后台跑的命令（{{id}}：{{command}}）有结果了："
 
 msgid "The computer at {{at}} is running (up {{seconds}} s)."
 msgstr "{{at}} 的电脑在运行（已开机 {{seconds}} 秒）。"
@@ -123,6 +162,9 @@ msgstr "{{at}} 的电脑在运行，暂停中。"
 
 msgid "The computer at {{at}} is switched off."
 msgstr "{{at}} 的电脑关着。"
+
+msgid "The computer is no longer loaded (nobody is near it and nothing keeps its chunk loaded): the command stands still with it until someone is near again, and its files cannot be read meanwhile. The temporary files {{files}} are still there."
+msgstr "这台电脑已经不在加载中了（附近没有人，也没有东西让它的区块保持加载）：命令跟它一起停着，等有人再靠近才会继续，这期间读不到它的文件。临时文件 {{files}} 还在。"
 
 msgid "The computer stopped while the command ran; what it printed went with /tmp."
 msgstr "命令运行时电脑停了；它打印的东西随 /tmp 一起没了。"
@@ -148,11 +190,17 @@ msgstr "屏幕关着。"
 msgid "The shell came back without reporting a status: the script stopped before its last line."
 msgstr "shell 回来了，但没有报状态：脚本在最后一行之前就停了。"
 
+msgid "The shell is back at its prompt, but the command did not record its end (it was ended from the keyboard, or the line was cut short)."
+msgstr "shell 已经回到提示符，但命令没有记下它的结束（它是从键盘上被结束的，或者那一行没敲全）。"
+
 msgid "The shell prompt did not come back; ctrl+d or ctrl+c with computer_screen ends what is still reading."
 msgstr "shell 提示符没有回来；用 computer_screen 发 ctrl+d 或 ctrl+c 结束还在读输入的程序。"
 
 msgid "The temporary files {{files}} are still there; rm them when the shell is free."
 msgstr "临时文件 {{files}} 还在；shell 空了以后 rm 掉。"
+
+msgid "The temporary files {{files}} were left behind ({{why}}); /tmp is small, so rm them when you are at its keyboard and the shell is free."
+msgstr "临时文件 {{files}} 留下了（{{why}}）；/tmp 很小，等你到了它的键盘前、shell 也空着时 rm 掉。"
 
 msgid "The text on the screen of an OpenComputers computer and whether it runs. With \"text\" or \"keys\": typed at its keyboard first (text, then keys; from within reach). For what computer_shell cannot do: answering a program, ctrl+c to interrupt one, ctrl+alt+c to kill it. Details: computers manual."
 msgstr "OpenComputers 电脑屏幕上的文字，以及它是否在运行。给了 \"text\" 或 \"keys\"：先在它的键盘上敲（先 text，后 keys；要够得着）。用于 computer_shell 做不了的事：回答程序的提问、ctrl+c 打断程序、ctrl+alt+c 结束程序。详见 computers 手册。"
@@ -169,6 +217,9 @@ msgstr "电脑上没有文件 {{path}}。"
 msgid "Typed as it is; no Enter is added."
 msgstr "原样敲进去；不加回车。"
 
+msgid "Typed, and left running in the background as {{id}}. When it ends, its exit status, stdout and stderr come to you by themselves and wake you (after {{minutes}} min at the latest, with what there is by then), so there is nothing to wait or poll for. Until then this computer's shell takes nothing else from computer_shell or computer_edit. computer_screen shows its screen; ctrl+alt+c there ends the command."
+msgstr "已经敲进去，留在后台运行，编号 {{id}}。它结束时，退出状态、stdout 和 stderr 会自己送到你这里并叫醒你（最迟 {{minutes}} 分钟后，届时有多少给多少），所以不用等，也不用轮询。在那之前，这台电脑的 shell 不接 computer_shell 和 computer_edit 的别的东西。computer_screen 能看它的屏幕；在那里按 ctrl+alt+c 可以结束这条命令。"
+
 msgid "View or edit a file on an OpenComputers computer, with the commands of a text editor tool. view reads from its disk (a directory is listed). create, str_replace (old_str must occur exactly once) and insert write the whole file back through the keyboard, at a shell prompt and from within reach, then read it back to confirm."
 msgstr "查看或编辑 OpenComputers 电脑上的文件，命令和文本编辑器工具一样。view 从它的盘上读（目录会列出来）。create、str_replace（old_str 必须恰好出现一次）和 insert 把整个文件经键盘写回去，要在 shell 提示符下、够得着，然后读回来核对。"
 
@@ -180,6 +231,9 @@ msgstr "已写入 {{path}}（{{bytes}} 字节），是把文件拖到屏幕上�
 
 msgid "Wrote {{path}} ({{bytes}} bytes) by typing it into cat. Read back from the disk, it matches."
 msgstr "已写入 {{path}}（{{bytes}} 字节），是敲进 cat 写的。从盘上读回来，一致。"
+
+msgid "a task of yours is running, and nothing is typed meanwhile"
+msgstr "你有任务在跑，这期间不打字"
 
 msgid "create needs file_text: the whole content of the file."
 msgstr "create 需要 file_text：文件的全部内容。"
@@ -211,11 +265,20 @@ msgstr "str_replace 需要 old_str：要替换的文字。"
 msgid "str_replace: the text to replace."
 msgstr "str_replace：要替换的文字。"
 
+msgid "the command {{id}} left running on the computer at {{at}}"
+msgstr "留在 {{at}} 那台电脑上运行的命令 {{id}}"
+
 msgid "the computer has no screen"
 msgstr "电脑没有屏幕"
 
 msgid "the computer is switched off (to switch it on, sneak and right-click its case with an empty hand: use_item with sneak)"
 msgstr "电脑关着（开机：空手潜行右键它的机箱，即带 sneak 的 use_item）"
+
+msgid "the screen says \"not enough space\""
+msgstr "屏幕上写着 \"not enough space\""
+
+msgid "the shell is not at an empty prompt"
+msgstr "shell 不在空的提示符上"
 
 msgid "view: [first, last] line; -1 is the end."
 msgstr "view：[首行, 末行]；-1 表示到末尾。"
@@ -226,11 +289,17 @@ msgstr "view_range [{{first}}, {{last}}] 在文件之外，文件有 {{lines}} �
 msgid "view_range is two whole numbers: [first, last], last -1 for the end."
 msgstr "view_range 是两个整数：[首行, 末行]，末行 -1 表示到末尾。"
 
+msgid "you are no longer within reach of its keyboard"
+msgstr "你已经够不着它的键盘了"
+
 msgid "{{chars}} characters pasted"
 msgstr "粘贴了 {{chars}} 个字符"
 
 msgid "{{chars}} characters typed"
 msgstr "敲了 {{chars}} 个字符"
+
+msgid "{{free}} of {{total}} bytes free"
+msgstr "共 {{total}} 字节，剩 {{free}} 字节"
 
 msgid "{{label}}: (nothing)"
 msgstr "{{label}}：（无）"

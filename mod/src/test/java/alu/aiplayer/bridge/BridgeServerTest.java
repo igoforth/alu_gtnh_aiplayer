@@ -268,6 +268,80 @@ class BridgeServerTest {
     }
 
     @Test
+    void aMethodThatWaitsAnswersOnALaterTickAfterRequestsSentBehindIt() throws IOException {
+        boolean[] ready = { false };
+        int[] asked = { 0 };
+        server.registerLater("wait", (caller, params) -> () -> {
+            asked[0]++;
+            return ready[0] ? params : null;
+        });
+        Client c = connect(fileToken());
+        JsonObject params = new JsonObject();
+        params.addProperty("for", "it");
+        c.send("wait", params);
+        // hello was request 1, the wait is 2, and this one, sent behind it, is answered first.
+        JsonObject echo = c.call("echo", new JsonObject());
+        assertEquals(
+            3,
+            echo.get("id")
+                .getAsInt());
+        assertTrue(asked[0] >= 2, "asked once in its own tick and once in each tick after");
+        ready[0] = true;
+        JsonObject res = c.read();
+        assertEquals(
+            2,
+            res.get("id")
+                .getAsInt());
+        assertEquals(
+            "it",
+            result(res).get("for")
+                .getAsString());
+        // Answered once: it is not asked again.
+        int after = asked[0];
+        result(c.call("echo", new JsonObject()));
+        assertEquals(after, asked[0]);
+    }
+
+    @Test
+    void aMethodThatWaitsMayAnswerAtOnceAndWhatItThrowsIsTheRequestsError() throws IOException {
+        server.registerLater("now", (caller, params) -> () -> params);
+        server.registerLater("refused", (caller, params) -> { throw RpcException.notFound("nothing there"); });
+        boolean[] broken = { false };
+        server.registerLater("breaks", (caller, params) -> () -> {
+            if (broken[0]) throw new RpcException("io_error", "it went away");
+            return null;
+        });
+        Client c = connect(fileToken());
+        result(c.call("now", new JsonObject()));
+        assertEquals("not_found", errorCode(c.call("refused", null)));
+        c.send("breaks", null);
+        result(c.call("echo", new JsonObject()));
+        broken[0] = true;
+        assertEquals("io_error", errorCode(c.read()));
+    }
+
+    @Test
+    void onlySoManyRequestsWaitAtOnceAndAClientThatLeavesIsOwedNothing() throws IOException {
+        server.registerLater("never", (caller, params) -> () -> null);
+        Client c = connect(fileToken());
+        for (int i = 0; i < BridgeServer.MAX_WAITING; i++) c.send("never", null);
+        result(c.call("echo", new JsonObject()));
+        Client other = connect(fileToken());
+        assertEquals("too_large", errorCode(other.call("never", null)));
+        c.close();
+        // Its waits go with it: the next one has room, so the first answer is the one to the request behind it.
+        sleep(150);
+        server.pump();
+        other.send("never", null);
+        JsonObject echo = other.call("echo", new JsonObject());
+        result(echo);
+        assertEquals(
+            4,
+            echo.get("id")
+                .getAsInt());
+    }
+
+    @Test
     void aTokenNeedsARoleAndAnIdentity() {
         assertThrows(IllegalArgumentException.class, () -> server.issueToken(null, "x"));
         assertThrows(IllegalArgumentException.class, () -> server.issueToken(Role.MEMBER, null));
