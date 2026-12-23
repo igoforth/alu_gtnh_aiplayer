@@ -65,7 +65,10 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // Talk line → 3,100: chat lines carry only the speaker's position and dimension, and what a player points at,
     // holds and wears is asked with inspect_entity, which took the place of get_player_position (about 90 characters
     // more, 2,987 → 3,077); the work line's core went from 2,700 to 2,725 within its limit
-    const ceilings = { talk: 3100, work: 2750 } as const
+    // Both: the sentence on the tools that are found with find_tools (about 135 characters each); the tool lists
+    // are 14,000 (talk) and 50,000 (work) characters shorter for it. Talk 3,077 → 3,239 (ceiling 3,100 → 3,250), work 2,725 → 2,883
+    // (ceiling 2,750 → 2,900)
+    const ceilings = { talk: 3250, work: 2900 } as const
     for (const line of ['talk', 'work'] as const) assert.ok(corePrompt(line, 'Alu').length <= ceilings[line], `the ${line} core prompt is ${corePrompt(line, 'Alu').length} chars`)
     // Each limit went up by 300: there is the "Base methods" section (three lines when empty, about 130 characters),
     // and the talk line has two more facts (only writing without calling a tool ends the turn; what takes many steps
@@ -80,7 +83,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // inspect_entity in place of get_player_position, and chat lines with only position and dimension: now 4,177
     // 4,200 → 4,300: the table of manuals has another line for computers (OpenComputers computers and OpenOS, about
     // 75 characters; the talk line has it too), now 4,253
-    assert.ok(work.length < 4300, `the work system prompt is ${work.length} chars`)
+    // 4,300 → 4,450: the sentence on find_tools (about 160 characters), now 4,422
+    assert.ok(work.length < 4450, `the work system prompt is ${work.length} chars`)
     // Talk line 3,200 → 3,300: the facts "only the owner sees what you write, on the panel", "speak in the game with
     // say and whisper" and "the work line doesn't see what you write either" were added (about 80 characters), now
     // about 3,210
@@ -94,7 +98,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // 4,450 → 4,550: chat lines carry only the speaker's position and dimension, and inspect_entity (in place of
     // get_player_position) tells what a player points at, holds and wears (about 90 characters), now 4,496
     // 4,550 → 4,600: the line for the computers manual (about 75 characters), now 4,572
-    assert.ok(talk.length < 4600, `the talk system prompt is ${talk.length} chars`)
+    // 4,600 → 4,750: the sentence on find_tools (about 165 characters), now 4,745
+    assert.ok(talk.length < 4750, `the talk system prompt is ${talk.length} chars`)
   })
 
   it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async (t) => {

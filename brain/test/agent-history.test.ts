@@ -719,7 +719,9 @@ describe('the history after the agent has run for a long time', () => {
     // This model's tokens are half as many again as the "characters ÷ 3" estimate (two characters per token), and
     // each time it truthfully reports the input tokens of the whole request
     const real = (req: GenerateRequest): number => Math.round((req.system.length + JSON.stringify(req.tools).length + JSON.stringify(req.messages).length) / 2)
-    const h = makeAgent({ settings: { historyTokenThreshold: 60_000 } })
+    // The threshold was 60,000 while the prompt and the tool list were 44,000 of it; with the tool search they are
+    // 20,000, and the same dozen turns reach 40,000
+    const h = makeAgent({ settings: { historyTokenThreshold: 40_000 } })
     t.onTestFinished(h.cleanup)
     let summaries = 0
     const respond = (i: number) => (req: GenerateRequest) => {
@@ -734,7 +736,7 @@ describe('the history after the agent has run for a long time', () => {
     h.llm.enqueue(respond(1))
     h.agent.handleEvent(told('Start'))
     await h.agent.whenIdle()
-    // After one call: prompt and tool list alone are over 25,000 tokens, while the history itself is only a little
+    // After one call: prompt and tool list alone are over 15,000 tokens, while the history itself is only a little
     // over 2,000 by characters
     const one = h.history.get()
     assert.ok(historyTokens(one.summary, one.turns) < 2500)
@@ -752,7 +754,10 @@ describe('the history after the agent has run for a long time', () => {
     // and wear), and the prompt says that chat lines carry only the speaker's position and dimension, now 43,092
     // → 44,700: the three tools for OpenComputers computers and the line for their manual, now 44,657
     // → 44,750: computer_shell's background parameter, now 44,701
-    assert.ok(h.agent.contextTokens('work') > 25_000 && h.agent.contextTokens('work') < 44_750, `context ${h.agent.contextTokens('work')}`)
+    // → 20,000: the tool search. The list holds the 19 loaded tools, find_tools and use_tool (19,300 characters; 69,200
+    // with all 67 in it), and the prompt has one sentence on finding the rest; now 19,940. The lower bound goes from
+    // 25,000 to 15,000 with it: the prompt and the tool list are still what the number is made of
+    assert.ok(h.agent.contextTokens('work') > 15_000 && h.agent.contextTokens('work') < 20_000, `context ${h.agent.contextTokens('work')}`)
     for (let i = 2; i <= 12; i++) {
       h.llm.enqueue(respond(i), respond(i))
       h.agent.handleEvent(taskEnded(`t${i}`, 'done'))
@@ -760,11 +765,11 @@ describe('the history after the agent has run for a long time', () => {
       if (summaries > 0) break
     }
     // When it compacts, the history by characters is less than half the threshold (by that alone it wouldn't); by
-    // what the API reports it is already past 60,000
+    // what the API reports it is already past 40,000
     assert.equal(summaries, 1)
     const line = h.log.recent(0, 500).find((e) => e.agent === 'work' && e.text.startsWith('The history is over the threshold'))!
     const reported = Number(/the context is about (\d+) tokens/.exec(line.text)![1])
-    assert.ok(reported > 60_000 && reported < 66_000, line.text)
+    assert.ok(reported > 40_000 && reported < 46_000, line.text)
     const state = h.history.get()
     assert.ok(state.summary === 'Note' && state.turns.length >= 2 && state.turns.length < 8, `${state.turns.length} turns left`)
   })

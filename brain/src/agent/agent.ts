@@ -30,7 +30,7 @@ import type { DesignWorkspace } from '../design/index.ts'
 import type { PlannerWorkspace } from '../planner/workspace.ts'
 import type { FirstPersonRenderer } from '../vision/renderer.ts'
 import type { PackData } from '../packdata/index.ts'
-import { LEGACY_TOOLS, QUERY_TOOLS, QuestProgressCache, SPEAKING_TOOLS, SurroundingsCache, modelToolSpecs, runTool } from '../tools/index.ts'
+import { LEGACY_TOOLS, QUERY_TOOLS, QuestProgressCache, SPEAKING_TOOLS, SurroundingsCache, lineToolSpecs, runTool, unwrapCall } from '../tools/index.ts'
 import type { HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, ReminderAccess, Tool, ToolContext, ToolResult, WatcherAccess } from '../tools/index.ts'
 import { HARD_LIMIT_SHARE, compactHistory, contextTokens, estimateTokens, historyMessages, stripThinkingInTurns } from './compaction.ts'
 import type { CompactResult, ContextGauge, TurnRange } from './compaction.ts'
@@ -1525,10 +1525,14 @@ export class Agent {
 
     // The tool list depends on the line and on this turn's model: tools that show images go only to models that can
     // see them; library functions aren't in the list but in the index after run_program's description
-    const toolSpecs = modelToolSpecs(this.deps.tools, { canSee, line: this.line })
+    // Only the loaded tools are in the list; the rest are found with find_tools (tools/roster.ts). Where the model API
+    // loads a found tool's definition itself, the deferred definitions go along for it to load from
+    const lineSpecs = lineToolSpecs(this.deps.tools, { canSee, line: this.line, foundBy: llm.loadsFoundTools ? 'reference' : 'call' })
+    const toolSpecs = lineSpecs.tools
+    const deferredTools = llm.loadsFoundTools ? lineSpecs.deferred : []
     // What still runs in the wrap-up step after the step limit: this line's tools for speaking in the game (say and
     // whisper for the talk line; none for the work line)
-    const speaking = toolSpecs.filter((t) => SPEAKING_TOOLS.includes(t.name)).map((t) => t.name)
+    const speaking = [...toolSpecs, ...lineSpecs.deferred].filter((t) => SPEAKING_TOOLS.includes(t.name)).map((t) => t.name)
     const ctx = this.toolContext(settings.botName, canSee, signal)
     let prior = this.priorMessages()
     this.turnSpoke = false
@@ -1636,7 +1640,7 @@ export class Agent {
         // in this step (all of them for the work line) isn't run, and the result says so. tool_choice isn't used to
         // block them: some upstreams accept only auto and answer 400 to the whole request for any other value, which
         // would leave this line stuck halfway
-        const request: GenerateRequest = { system, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)], tools: toolSpecs, lasting: true, signal }
+        const request: GenerateRequest = { system, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)], tools: toolSpecs, ...(deferredTools.length > 0 ? { deferredTools } : {}), lasting: true, signal }
         result = await this.callModel(llm, request, { purpose: 'turn', turn: turnId, step: steps + 1, ...(closing ? { final: true } : {}) })
       } catch (e) {
         returnUnanswered()
@@ -1700,7 +1704,10 @@ export class Agent {
       }
 
       const results: UserPart[] = []
-      for (const call of calls) {
+      for (const made of calls) {
+        // A call through use_tool is logged, judged and traced as the call it stands for
+        const actual = made.invalid ? made : unwrapCall(made.name, made.input)
+        const call = { ...made, name: actual.name, input: actual.input }
         // Panel log: when it fits on one line, no "details" are attached
         const argsLine = compactJson(call.invalid ? call.invalid.raw : call.input, 160)
         const callEntry: ActivityInput = { kind: 'tool_call', turn: turnId, step: steps, source: 'model', who: call.name, text: argsLine }
@@ -1763,6 +1770,7 @@ export class Agent {
         const part: ToolResultPart = res.isError
           ? { type: 'tool_result', toolCallId: call.id, content: res.content, isError: true }
           : { type: 'tool_result', toolCallId: call.id, content: res.content }
+        if (res.toolReferences && res.toolReferences.length > 0) part.toolReferences = res.toolReferences
         // Images go only to models that can see them; they stay with this turn only and are replaced by a placeholder
         // sentence when stored in the history
         if (canSee && images.length > 0) part.images = images.map((image) => ({ label: image.label, mediaType: image.mediaType, data: image.data.toString('base64') }))

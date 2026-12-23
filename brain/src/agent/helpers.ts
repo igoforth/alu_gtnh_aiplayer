@@ -40,7 +40,7 @@ import type { FeedbackStore, FeedbackToolCall } from '../store/feedback.ts'
 import type { HelperRecord, HelperState, HelperStep, HelperStore, HelperSummary } from '../store/helpers.ts'
 import { _, t } from '../i18n/agent.ts'
 import { clip, compactJson } from '../tools/format.ts'
-import { HELPERS_MAX, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, modelToolSpecs, runTool } from '../tools/index.ts'
+import { HELPERS_MAX, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, lineToolSpecs, runTool, unwrapCall } from '../tools/index.ts'
 import type { ChatLogAccess, HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, QuestProgressCache, ReminderAccess, SurroundingsCache, ToolContext, ToolResult } from '../tools/index.ts'
 import type { MethodAccess } from '../tools/methods.ts'
 import { LIVE_IMAGES_MAX, inputTransformationsText, modelCallText } from './agent.ts'
@@ -409,7 +409,9 @@ export class Helpers {
       ...(settings.environment ? { environment: settings.environment } : {}),
       ...(this.deps.methods ? { methods: this.deps.methods.list() } : {}),
     })
-    const tools = modelToolSpecs(HELPER_TOOLS, { canSee, line: 'helper' })
+    const lineSpecs = lineToolSpecs(HELPER_TOOLS, { canSee, line: 'helper', foundBy: llm.loadsFoundTools ? 'reference' : 'call' })
+    const tools = lineSpecs.tools
+    const deferredTools = llm.loadsFoundTools ? lineSpecs.deferred : []
     const ctx = this.toolContext(r, settings.botName, canSee)
     r.ctx = ctx
     // Where the body is, who is online and what time it is at the moment of sending: useful for designing and for
@@ -440,7 +442,7 @@ export class Helpers {
       }
       let result: GenerateResult
       try {
-        result = await this.callModel(r, llm, { system, messages: keepLatestImages(messages, LIVE_IMAGES_MAX), tools, signal }, rec.steps + 1, final)
+        result = await this.callModel(r, llm, { system, messages: keepLatestImages(messages, LIVE_IMAGES_MAX), tools, ...(deferredTools.length > 0 ? { deferredTools } : {}), signal }, rec.steps + 1, final)
       } catch (e) {
         if (signal.aborted) return this.finish(r, 'stopped', lastText)
         const before = lastText ? _('Below is the last thing it wrote before that.') : ''
@@ -472,7 +474,10 @@ export class Helpers {
       if (calls.length === 0) return this.finish(r, 'done', text)
 
       const results: UserPart[] = []
-      for (const call of calls) {
+      for (const made of calls) {
+        // A call through use_tool is logged and traced as the call it stands for
+        const actual = made.invalid ? made : unwrapCall(made.name, made.input)
+        const call = { ...made, name: actual.name, input: actual.input }
         const argsLine = compactJson(call.invalid ? call.invalid.raw : call.input, 160)
         const callEntry: ActivityInput = { kind: 'tool_call', step: rec.steps, source: 'model', who: call.name, text: argsLine }
         if (call.invalid) callEntry.detail = call.invalid.raw
@@ -516,6 +521,7 @@ export class Helpers {
         r.trace.push({ tool: call.name, input: compactJson(call.invalid ? call.invalid.raw : call.input, 400), result: res.content.slice(0, 1500), ...(res.isError ? { isError: true } : {}) })
         if (r.trace.length > TRACE_KEPT) r.trace.shift()
         const part: ToolResultPart = res.isError ? { type: 'tool_result', toolCallId: call.id, content: res.content, isError: true } : { type: 'tool_result', toolCallId: call.id, content: res.content }
+        if (res.toolReferences && res.toolReferences.length > 0) part.toolReferences = res.toolReferences
         if (canSee && images.length > 0) part.images = images.map((image) => ({ label: image.label, mediaType: image.mediaType, data: image.data.toString('base64') }))
         results.push(part)
       }

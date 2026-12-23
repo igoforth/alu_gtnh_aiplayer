@@ -51,6 +51,12 @@ export interface ToolResultPart {
    * sentence afterwards (see withoutImages / keepLatestImages in messages.ts).
    */
   images?: ImageAttachment[]
+  /**
+   * A tool search's result: the tools it found, by name; `content` holds them as text, each with its description and
+   * input schema. An adapter that defers tool definitions on the model API (GenerateRequest.deferredTools) sends the
+   * names as references, which the API expands into the definitions; every other adapter sends the text.
+   */
+  toolReferences?: string[]
 }
 
 /**
@@ -81,6 +87,13 @@ export interface GenerateRequest {
   system: string
   messages: Message[]
   tools: ToolSpec[]
+  /**
+   * Tools the model is not shown until it finds them through a tool search (one of `tools`): their definitions, for
+   * an adapter whose model API holds such definitions back and loads them on demand (LlmClient.loadsFoundTools).
+   * Other adapters ignore them: there a found tool is described in the search's result and run through a tool of
+   * `tools`.
+   */
+  deferredTools?: ToolSpec[]
   maxOutputTokens?: number
   /**
    * The output of this call must be allowed at least this many tokens: used when the model's configured limit is
@@ -136,6 +149,11 @@ export interface GenerateResult {
 
 export interface LlmClient {
   generate(req: GenerateRequest): Promise<GenerateResult>
+  /**
+   * This client's model API loads deferred tool definitions when a tool result refers to them (ToolResultPart.
+   * toolReferences), so the model calls a tool it found by the tool's own name.
+   */
+  loadsFoundTools?: boolean
 }
 
 export interface ProviderConfig {

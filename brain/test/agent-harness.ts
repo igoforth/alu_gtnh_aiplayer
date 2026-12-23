@@ -134,6 +134,8 @@ export function says(text: string, calls: { name: string; input?: unknown; id?: 
 export class ScriptedLlm implements LlmClient {
   readonly requests: GenerateRequest[] = []
   readonly script: Scripted[] = []
+  /** Stands for a model API that loads deferred tool definitions itself: requests then carry deferredTools. */
+  loadsFoundTools = false
   /**
    * How to answer once the script is used up. seen is all text newly seen in this step (the text and tool results in
    * the last user message).

@@ -69,6 +69,8 @@ import {
 import { viewArea, viewImage } from './pictures.ts'
 import { questBook } from './quest-actions.ts'
 import { findQuests, getQuest, listQuestLines } from './quests.ts'
+import { FIND_TOOLS, LOADED, ROSTER_SCHEMAS, TOOL_GROUPS, USE_TOOL, findToolsSpec, foundText, searchRoster, unwrapCall, useToolSpec } from './roster.ts'
+import type { FoundBy, RosterEntry } from './roster.ts'
 import { validate } from './schema.ts'
 import type { Schema } from './schema.ts'
 import { listContainers, listDrawers, listStock } from './storage.ts'
@@ -107,6 +109,8 @@ export type { WatcherAccess } from './watchers.ts'
 export { squadTools } from './squad.ts'
 export { ASK_MAX_CHARS, HELPERS_MAX, HELPER_TASK_MAX_CHARS } from './helpers.ts'
 export { DEFAULT_RESULT_MAX_CHARS } from './types.ts'
+export { FIND_TOOLS, LOADED, TOOL_GROUPS, USE_TOOL, groupOf, unwrapCall } from './roster.ts'
+export type { FoundBy } from './roster.ts'
 export { QuestProgressCache } from './quest-progress.ts'
 export { SurroundingsCache } from './recipe-book.ts'
 
@@ -385,6 +389,8 @@ export const QUERY_TOOLS: readonly string[] = [
 export interface ModelView {
   canSee: boolean
   line?: ToolLine
+  /** How this model reaches a tool it found: through use_tool ('call', the default), or by reference. */
+  foundBy?: FoundBy
 }
 
 /**
@@ -525,6 +531,62 @@ export function modelToolSpecs(tools: readonly Tool[], view: ModelView): ToolSpe
   return specs
 }
 
+/** A line's tools as the model gets them: the ones in its list, and the ones it finds by searching. */
+export interface LineToolSpecs {
+  /** Sent with every request: the loaded tools, then find_tools and use_tool when anything is deferred. */
+  tools: ToolSpec[]
+  /** The deferred tools' definitions, for a model API that loads them on demand itself. */
+  deferred: ToolSpec[]
+}
+
+/**
+ * Splits a line's list (modelToolSpecs) into what is always sent and what is found by searching (roster.ts). Without a
+ * line there is no roster, and everything is sent.
+ */
+export function lineToolSpecs(tools: readonly Tool[], view: ModelView): LineToolSpecs {
+  const all = modelToolSpecs(tools, view)
+  if (view.line === undefined) return { tools: all, deferred: [] }
+  const loaded = LOADED[view.line]
+  const deferred = all.filter((spec) => !loaded.includes(spec.name))
+  if (deferred.length === 0) return { tools: all, deferred: [] }
+  return {
+    tools: [
+      ...all.filter((spec) => loaded.includes(spec.name)),
+      findToolsSpec(deferred.map((spec) => spec.name), view.foundBy ?? 'call', schemaForModel(ROSTER_SCHEMAS[FIND_TOOLS])),
+      useToolSpec(schemaForModel(ROSTER_SCHEMAS[USE_TOOL])),
+    ],
+    deferred,
+  }
+}
+
+/** What find_tools searches for this line: its deferred tools, then the library functions its programs can call. */
+function rosterEntries(tools: readonly Tool[], view: ModelView): { entries: RosterEntry[]; loaded: string[] } {
+  const specs = lineToolSpecs(tools, view)
+  const entries: RosterEntry[] = specs.deferred.map((spec) => ({ ...spec, reach: 'call' }))
+  for (const lib of libraryFor(tools, view)) {
+    if (entries.some((e) => e.name === lib.name)) continue
+    entries.push({
+      name: lib.name,
+      description: t(lib.description),
+      inputSchema: schemaForModel(lib.inputSchema),
+      ...(lib.brief !== undefined ? { brief: lib.brief } : {}),
+      reach: LIBRARY_TASKS.includes(lib.name) ? 'routine' : 'program',
+    })
+  }
+  return { entries, loaded: specs.tools.map((spec) => spec.name) }
+}
+
+/** Runs find_tools: searches this line's roster and gives what it found as text and as references. */
+function findTools(tools: readonly Tool[], view: ModelView, input: unknown): ToolResult {
+  const checked = validate(ROSTER_SCHEMAS[FIND_TOOLS], input)
+  if (!checked.ok) return { content: `Invalid arguments for ${FIND_TOOLS}: ${checked.errors.join('; ')}`, isError: true }
+  const { query } = checked.value as { query: string }
+  const { entries, loaded } = rosterEntries(tools, view)
+  const groups = Object.keys(TOOL_GROUPS).filter((group) => entries.some((e) => TOOL_GROUPS[group]!.includes(e.name)))
+  const found = foundText(searchRoster(entries, loaded, query), query, groups)
+  return { content: found.content, keepWhole: true, ...(found.references.length > 0 ? { toolReferences: found.references } : {}) }
+}
+
 /** bridge error code → an additional explanation for the model. */
 const BRIDGE_HINTS: Record<string, string> = {
   disconnected: 'The brain is not connected to the game server right now. Nothing in the game can be done until it reconnects.',
@@ -578,19 +640,32 @@ export async function runTool(
   const max = opts.maxResultChars ?? DEFAULT_RESULT_MAX_CHARS
   // The other line's business: don't run it, say truthfully whose it is. Helpers are judged by their own list
   const who: ToolLine | undefined = ctx.helper !== undefined ? 'helper' : ctx.line
+  const view: ModelView = { canSee: ctx.canSeeImages?.() === true, ...(who !== undefined ? { line: who } : {}) }
+  // The roster's own two: a search, and a call by name that runs as the call it names
+  if (name === FIND_TOOLS && who !== undefined) return findTools(tools, view, input)
+  if (name === USE_TOOL && who !== undefined) {
+    const call = unwrapCall(name, input)
+    if (call.problem !== undefined) return { content: call.problem, isError: true }
+    return runTool(tools, ctx, call.name, call.input, opts)
+  }
   const notMine = who !== undefined ? otherLine(who, name) : undefined
   if (notMine !== undefined) return { content: notMine, isError: true }
   // Look in all three layers: a library function or old name the model called directly runs as usual
   const tool = programTools(tools).find((t) => t.name === name)
   if (!tool) {
-    const view: ModelView = { canSee: ctx.canSeeImages?.() === true, ...(who !== undefined ? { line: who } : {}) }
-    const direct = modelToolSpecs(tools, view).map((t) => t.name)
+    const specs = lineToolSpecs(tools, view)
+    const found = specs.deferred.length > 0 ? ` By ${FIND_TOOLS} and ${USE_TOOL}: ${specs.deferred.map((t) => t.name).join(', ')}.` : ''
     const library = libraryFor(tools, view).map((t) => t.name)
     const inPrograms = library.length > 0 ? ` Library functions (in a program: await tool(name, input)): ${library.join(', ')}.` : ''
-    return { content: `There is no tool named "${name}". Your tools: ${direct.join(', ')}.${inPrograms}`, isError: true }
+    return { content: `There is no tool named "${name}". Your tools: ${specs.tools.map((t) => t.name).join(', ')}.${found}${inPrograms}`, isError: true }
   }
   const checked = validate(tool.inputSchema, input)
-  if (!checked.ok) return { content: `Invalid arguments for ${name}: ${checked.errors.join('; ')}`, isError: true }
+  if (!checked.ok) {
+    // A tool that is not in the model's list was called on what the model remembers of it: show what it takes
+    const unseen = who !== undefined && !LOADED[who].includes(name)
+    const takes = unseen ? `\n${name}'s input schema: ${JSON.stringify(schemaForModel(tool.inputSchema))}` : ''
+    return { content: `Invalid arguments for ${name}: ${checked.errors.join('; ')}${takes}`, isError: true }
+  }
   try {
     const raw = await tool.run(ctx, checked.value)
     const result: ToolResult = typeof raw === 'string' ? { content: raw } : raw

@@ -54,6 +54,11 @@ export interface ToolResult {
    * so content has to have text that makes sense without the image (at least what the image is).
    */
   images?: ToolImage[]
+  /**
+   * find_tools only: the tools this result found, by name. A model API that loads tool definitions on demand is given
+   * these as references in place of the text.
+   */
+  toolReferences?: string[]
 }
 
 /** The manual interface tools need (ManualStore in store/manuals.ts satisfies it). */
