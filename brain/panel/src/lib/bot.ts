@@ -73,7 +73,10 @@ export function showBot(bot: string | null, hash: string, how: 'push' | 'replace
 }
 
 /** For a link to a bot (its href is botHref's): a plain click shows the bot in this page; any other opens the link as usual. */
-export function botLink(bot: string | null, hash: string): (event: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; preventDefault(): void }) => void {
+export function botLink(
+  bot: string | null,
+  hash: string,
+): (event: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; preventDefault(): void }) => void {
   return (event) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()

@@ -34,7 +34,13 @@ function RosterBot({ bot, member, hash, card }: { bot: SquadBot; member: SquadId
   }
   return (
     <li className={bot.role}>
-      <a className="roster-bot" href={botHref(addressOf(bot), hash)} onClick={botLink(addressOf(bot), hash)} aria-current={isShown(bot) ? 'true' : undefined} title={doing.hint}>
+      <a
+        className="roster-bot"
+        href={botHref(addressOf(bot), hash)}
+        onClick={botLink(addressOf(bot), hash)}
+        aria-current={isShown(bot) ? 'true' : undefined}
+        title={doing.hint}
+      >
         <span className="roster-head">
           <PlayerHead name={bot.name} skin={skinOf(bot)} scale={card === null ? 4 : 3} />
         </span>

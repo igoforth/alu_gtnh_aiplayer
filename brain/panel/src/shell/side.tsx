@@ -62,9 +62,7 @@ function EnvBand({ s }: { s: PanelState }) {
       className={`env-band ${env.tone}`}
       role="note"
       aria-label={_('This panel is connected to: {{server}}', { server: env.name })}
-      title={
-        env.rules ? _('Rules here: {{rules}}', { rules: env.rules }) : _('The world this panel shows (change its name under “Settings → Player”)')
-      }
+      title={env.rules ? _('Rules here: {{rules}}', { rules: env.rules }) : _('The world this panel shows (change its name under “Settings → Player”)')}
     >
       <span className="env-dot" aria-hidden="true" />
       <span className="env-name">{env.name}</span>

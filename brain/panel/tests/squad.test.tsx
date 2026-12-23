@@ -137,7 +137,7 @@ describe('going from one bot to another', () => {
     await waitFor(() => assert.equal(panelStore.get().overview?.bot?.name, 'Alpha'))
     calls = []
     const beta = within(await bar()).getAllByRole('link')[1] as HTMLAnchorElement
-    assert.equal(fireEvent.click(beta), false, 'the click is the panel\'s: the browser does not follow the link')
+    assert.equal(fireEvent.click(beta), false, "the click is the panel's: the browser does not follow the link")
     assert.equal(`${location.pathname}${location.search}${location.hash}`, '/?bot=b-2#now')
     // At once nothing of Alpha is left under Beta
     assert.equal(panelStore.get().overview, null)
