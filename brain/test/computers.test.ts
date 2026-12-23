@@ -39,6 +39,8 @@ class FakeComputer {
   dropWrites = true
   /** Changes what cat writes, to stand for input the computer lost. */
   garble: ((text: string) => string) | undefined
+  /** When above 0, cat writes a typed file one line at a time, this long apart. */
+  slowCatMs = 0
   /** Whether the computer's chunk is loaded. */
   loaded = true
   /** What /tmp holds at most, each file costing 512 bytes besides its text. */
@@ -173,7 +175,21 @@ class FakeComputer {
     else if (key === 'ctrl+d' && this.cat) {
       const { path, append, text } = this.cat
       const written = this.garble ? this.garble(text) : text
-      this.write(path, (append ? (this.files.get(path) ?? '') : '') + written)
+      const before = append ? (this.files.get(path) ?? '') : ''
+      if (this.slowCatMs > 0) {
+        // A real computer reads a long paste a few lines a second, writing as it goes, and closes the file at the end.
+        const lines = written.match(/[^\n]*\n/g) ?? [written]
+        let n = 0
+        const step = (): void => {
+          n++
+          this.write(path, before + lines.slice(0, n).join(''))
+          if (n < lines.length) setTimeout(step, this.slowCatMs)
+          else this.cat = undefined
+        }
+        step()
+        return
+      }
+      this.write(path, before + written)
       this.cat = undefined
     } else if (key === 'ctrl+c' && this.hung) {
       this.hung = undefined
@@ -523,6 +539,15 @@ describe('waiting for the computer', () => {
     const res = await pending
     assert.ok(Date.now() - started < 5000)
     assert.deepEqual([res.isError, res.content], [true, ['The computer stopped while the command ran; what it printed went with /tmp.', 'The computer at (4,64,9) is switched off. Its last error: too long without yielding. Screen 80x25, keyboard attached.', 'Screen:', 'Unrecoverable Error'].join('\n')])
+  })
+
+  it('A long file typed into cat is read slowly by the computer: while the file on the disk keeps growing the wait goes on, past the time a file may stand still', async () => {
+    const { pc, ctx } = setup()
+    pc.serveWait()
+    pc.slowCatMs = 8
+    const text = Array.from({ length: 12 }, (_, i) => `line ${i}\n`).join('')
+    const res = await run(computerEdit, ctx, { at: AT, command: 'create', path: '/etc/long', file_text: text })
+    assert.equal(res.content, `Wrote /etc/long (${text.length} bytes) by typing it into cat. Read back from the disk, it matches.`)
   })
 
   it('A file typed into cat is waited for the same way: until the disk holds as many bytes as were typed, then read back', async () => {

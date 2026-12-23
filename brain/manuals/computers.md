@@ -22,9 +22,9 @@
 - 在空的提示符上按 `ctrl+d` 会结束 shell，它会清屏重新开始。`ctrl+c` 是一个请求：在等事件或在 sleep 的程序会收到它，可以接住，也可以不理。`ctrl+alt+c` 结束正在跑的程序。只算不等的程序两个都听不到。
 
 # 限制
-- 程序连续 5 秒不让出（没有 `os.sleep`，没有等事件），整台电脑就崩溃，报"too long without yielding"。长循环里放 `os.sleep(0)`。
+- 程序连续 5 秒不让出（没有 `os.sleep`，没有等事件），就被以"too long without yielding"的错误结束；shell 接不住时，整台电脑跟着崩溃。两种情况下退出状态都可能还是 0：要看 stderr。长循环里放 `os.sleep(0)`。
 - 内存很小（这里一条内存 192 KB 到 1 MB）；用光了电脑就崩溃，报"not enough memory"。大文件分段读，不要攒巨大的表或字符串。
-- `/tmp` 只有 64 KB，每次开机清空，而且是共用的：命令运行期间，computer_shell 把它的脚本和命令的输出放在那里，和你放在那里的东西挤在一起。每个文件除内容外还要占 512 字节。剩的地方太少时 computer_shell 不干；`/tmp` 满了导致输出不全或命令的结束记不下来时，结果里会说。`df` 看还剩多少；不再需要的就 `rm`（`/tmp/alu-*` 是 computer_shell 留下的）。把大输出送到盘上的文件里（`find / > /home/all.txt`），再用 computer_edit 读。
+- `/tmp` 只有 64 KB，重启时可能清空也可能不清空（由服务器的设置决定：别把要紧的东西放在那里，也别指望它是空的），而且是共用的：命令运行期间，computer_shell 把它的脚本和命令的输出放在那里，和你放在那里的东西挤在一起。每个文件除内容外还要占 512 字节。剩的地方太少时 computer_shell 不干；`/tmp` 满了导致输出不全或命令的结束记不下来时，结果里会说。`df` 看还剩多少；不再需要的就 `rm`（`/tmp/alu-*` 是 computer_shell 留下的）。把大输出送到盘上的文件里（`find / > /home/all.txt`），再用 computer_edit 读。
 - 盘：三个等级的硬盘是 1、2、4 MB，软盘 512 KB；`df` 看还剩多少。一个文件系统同时最多开 16 个文件。
 - 屏幕是 50x16、80x25 或 160x50 个字符，取屏幕和显卡两者里小的。长行会折行；从上面滚出去的就没了，所以长输出送进文件。
 - Lua 是 5.2，除非 CPU 被切换过。
@@ -66,6 +66,6 @@
 
 # 它停了的时候
 - 蓝屏上的"Unrecoverable Error"表示电脑崩溃了，已经关机。它下面的文字，和 computer_screen 里的 `Its last error`，说的是原因：`too long without yielding`（程序一直跑不停顿：加 `os.sleep(0)`）、`not enough memory`、`no bootable medium found`（没有带操作系统的盘：装 OpenOS 或把软盘放进去）、`gui.Error.NoEnergy` 之类（没电）、`gui.Error.NoCPU`、`gui.Error.NoRAM`（缺零件）。
-- 像之前那样再开机。之后 `/tmp` 是空的；盘上的文件还在，只是程序写了还没关闭的那部分不在。
+- 像之前那样再开机。盘上的文件还在，只是程序写了还没关闭的那部分不在。
 - 电脑在运行而屏幕一直是空的：没有显卡，或者屏幕没连到机箱（要有线缆或直接挨着）。
 - 一条命令之后提示符一直不回来：有程序还在跑。用 computer_screen 看，用 `ctrl+c` 打断，没用的话 `ctrl+alt+c`；在提示符上 `shutdown` 关机，`reboot` 重启。一点键都听不到的电脑，5 秒不让出后会自己停下；一直在让出却不理键盘的，只能用机箱自己界面里的电源按钮关，没有工具能按它：告诉主人。

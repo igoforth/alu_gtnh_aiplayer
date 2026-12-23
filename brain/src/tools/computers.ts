@@ -32,8 +32,10 @@ export const computerSettings = {
   backgroundMaxMs: 30 * 60_000,
   /** How long a written file may take to show on the disk. */
   writeWaitMs: 4000,
-  /** How long the computer may take to read one part of a file typed into cat and close it. */
+  /** How long a file typed into cat may stand still before the computer is taken to have stopped reading it. */
   promptWaitMs: 30_000,
+  /** The longest one part of a typed file is waited for while it keeps growing. */
+  pasteMaxMs: 10 * 60_000,
   /** The part of a temporary file's name that tells one command from the next. */
   newId: (): string => Math.random().toString(36).slice(2, 6).padEnd(4, '0'),
 }
@@ -313,17 +315,30 @@ async function waitForFile(ctx: ToolContext, at: BlockPos, path: string, waitMs:
   }
 }
 
-/** Waits until the file on the disk reads as this text; the last thing read when it never does. */
-async function readUntil(ctx: ToolContext, at: BlockPos, path: string, expected: string, waitMs: number): Promise<WholeFile | undefined> {
-  const until = Date.now() + waitMs
+/**
+ * Waits until the file on the disk reads as this text; the last thing read when it never does. waitMs is how long
+ * the file may stand still: a computer reads a long paste a few lines a second and writes as it goes, so while the
+ * file keeps growing the wait goes on (up to maxMs in all).
+ */
+async function readUntil(ctx: ToolContext, at: BlockPos, path: string, expected: string, waitMs: number, maxMs = waitMs): Promise<WholeFile | undefined> {
+  const started = Date.now()
+  let until = started + waitMs
+  let grown = -1
   const size = Buffer.byteLength(expected, 'utf8')
   for (;;) {
     const end = await waitForFile(ctx, at, path, Math.max(0, until - Date.now()), size)
     const now = await readWhole(ctx, at, path)
     if (now && now.whole && now.text === expected) return now
-    if (end !== 'found' || Date.now() >= until || ctx.signal?.aborted === true) return now
-    // The right size and other text: something else is being written there.
-    await sleep(computerSettings.pollMs)
+    if (ctx.signal?.aborted === true) return now
+    const bytes = now ? Buffer.byteLength(now.text, 'utf8') : 0
+    if (bytes > grown) {
+      // Still being written: it gets the time to stand still again, within the whole.
+      grown = bytes
+      until = Math.min(started + maxMs, Date.now() + waitMs)
+    }
+    if (Date.now() >= until) return now
+    // The right size and other text (something else is being written there), or not there yet.
+    if (end === 'found') await sleep(computerSettings.pollMs)
   }
 }
 
@@ -385,7 +400,7 @@ async function typeIntoCat(ctx: ToolContext, at: BlockPos, word: string, path: s
     const chunk = chunks[i]
     await ctx.bridge.computerInput(ctx.botName, at, { ...(chunk ? { paste: chunk } : {}), keys: ['ctrl+d'] })
     typed += chunk ?? ''
-    now = await readUntil(ctx, at, path, typed, computerSettings.promptWaitMs)
+    now = await readUntil(ctx, at, path, typed, computerSettings.promptWaitMs, computerSettings.pasteMaxMs)
     if (!now || now.text !== typed) return now
   }
   return now
