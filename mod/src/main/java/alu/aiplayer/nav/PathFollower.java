@@ -316,6 +316,8 @@ public final class PathFollower {
 
     /** How far past the middle of the cell it leaves the feet are when the jump is made: the edge is at 0.5. */
     private static final double LEAP_TAKE_OFF = 0.4;
+    /** Speed along the line of a jump, in blocks a tick, from which a body counts as already running at it. */
+    private static final double LEAP_RUNNING = 0.18;
     /** Ticks in the air of a jump that lands at the height it left. */
     private static final int LEAP_AIR_TICKS = 12;
 
@@ -331,6 +333,10 @@ public final class PathFollower {
         boolean run = gap >= 2;
         double along = (p.posX - (px + 0.5)) * dx + (p.posZ - (pz + 0.5)) * dz;
         double speed = p.motionX * dx + p.motionZ * dz;
+        // Coming at the gap already, in line with it and at speed: that is the run. Stopping to line up is for a
+        // body that comes from the side or stands.
+        double aside = Math.abs((p.posX - (px + 0.5)) * dz) + Math.abs((p.posZ - (pz + 0.5)) * dx);
+        if (leapStage == 0 && p.onGround && aside <= 0.2 && speed >= LEAP_RUNNING && along <= LEAP_TAKE_OFF - 0.1) leapStage = 1;
         if (leapStage == 0) {
             int bx = px - dx, bz = pz - dz;
             boolean back = gap >= 3 && nav.cls(bx, py - 1, bz) == NavWorld.SOLID
