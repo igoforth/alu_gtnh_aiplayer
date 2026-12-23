@@ -38,6 +38,8 @@ public final class PathFollower {
         FAILED
     }
 
+    /** How far above a ladder cell's floor level the feet may be when the bot pushes off the ladder sideways. */
+    private static final double LADDER_LEAVE_HEIGHT = 0.2;
     /** Level steps in a line that must lie ahead before the bot runs: room to slow down again. */
     private static final int SPRINT_CLEAR_STEPS = 3;
 
@@ -222,6 +224,18 @@ public final class PathFollower {
             return Status.MOVING;
         }
 
+        // Leaving a ladder sideways on the way down. A ladder cell counts as reached as soon as the feet are in it,
+        // near its top, where the body still stands a block higher than the cells this step was planned through;
+        // pushing against whatever is beside that block makes a player on a ladder climb, back up to where it came
+        // from. So slide on until the body is down in the cell, and only then push off.
+        if (index > 0 && steps.get(index - 1).move == PathSearch.CLIMB_DOWN
+            && s.move != PathSearch.CLIMB_UP
+            && s.move != PathSearch.CLIMB_DOWN
+            && p.isOnLadder()
+            && p.posY > py + LADDER_LEAVE_HEIGHT) {
+            if (!centered(p, px, pz, 0.15)) bot.motion.moveToward(p, px + 0.5, pz + 0.5);
+            return Status.MOVING;
+        }
         if (p.isInWater()) bot.motion.jump = !swim || p.posY < s.y + 0.1;
         switch (s.move) {
             case PathSearch.SWIM:
