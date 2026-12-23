@@ -84,7 +84,7 @@ describe('routines', () => {
     // The first step is a query (world.drawers), then the first fetch task is started, and it stops there to wait
     await taskStarted(h, 1)
     assert.deepEqual(h.game.callsOf('world.drawers'), [{ bot: 'Alu', x: 1, y: 64, z: 1, below: 128, offset: 0, limit: 60 }])
-    assert.deepEqual(h.game.callsOf('task.start')[0], { bot: 'Alu', task: { type: 'withdraw', container: { x: 2, y: 64, z: 1 }, items: [{ id: 'minecraft:coal', meta: 0, count: 40 }] }, mode: 'replace' })
+    assert.deepEqual(h.game.callsOf('task.start')[0], { bot: 'Alu', task: { type: 'withdraw', container: { x: 2, y: 64, z: 1 }, items: [{ id: 'minecraft:coal', meta: 0, count: 40 }], dig: false }, mode: 'replace' })
     // The model can look at the progress now
     const status = await modelCalls(h, 'routine_status', {}, 'Alu how far are you')
     assert.match(status, /^Routine r1 \("Sort the drawers"\) is running\. 2 tool call\(s\), 1 task\(s\), \d+ s so far\.\nNow waiting for: withdraw_items .*\(task t1\), for \d+ s\./)
@@ -98,7 +98,7 @@ describe('routines', () => {
     assert.equal((h.game.callsOf('task.start')[1]!.task as { container: unknown }).container !== undefined, true)
     h.agent.handleEvent(taskEnded('t2', 'done', { type: 'withdraw', result: { moved: 7 } }))
     await taskStarted(h, 3)
-    assert.deepEqual(h.game.callsOf('task.start')[2]!.task, { type: 'deposit', container: { x: 9, y: 64, z: 9 } })
+    assert.deepEqual(h.game.callsOf('task.start')[2]!.task, { type: 'deposit', container: { x: 9, y: 64, z: 9 }, dig: false })
     assert.equal(h.llm.requests.length, afterStatus, 'the model is not woken for the tasks of the routine')
     h.llm.enqueue(reply('Done moving, 47.'))
     h.agent.handleEvent(taskEnded('t3', 'done', { type: 'deposit', result: { moved: 47 } }))
@@ -164,7 +164,7 @@ const put = await tool('use_item', { id: s.id, on: { x: s.x, y: s.y, z: s.z }, s
 return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`,
     })
     await taskStarted(h, 1)
-    assert.deepEqual(h.game.callsOf('task.start')[0]!.task, { type: 'use', item: { id: 'minecraft:dirt' }, on: { x: 2, y: 64, z: 1 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2 })
+    assert.deepEqual(h.game.callsOf('task.start')[0]!.task, { type: 'use', item: { id: 'minecraft:dirt' }, on: { x: 2, y: 64, z: 1 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2, dig: false })
     // The body has clicked: twice, and all three stacks of 192 dirt went in
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'use', result: { used: 'Dirt', gained: [], lost: [{ id: 'minecraft:dirt', meta: 0, name: 'Dirt', count: 192 }], clicks: 2, side: 'south', health: 20, food: 20, freeSlots: 33 } }))
     await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
@@ -430,7 +430,7 @@ return looked + ' looks, took ' + w.data.result.moved`
     await waitFor('it is waiting', () => h.agent.status().routine?.current?.tool === 'wait')
     assert.match(await modelCalls(h, 'routine_status', {}, 'Alu how far are you'), /\nNow waiting for: wait 0\.5 s, for \d+ s\./)
     await taskStarted(h, 2)
-    assert.deepEqual(h.game.callsOf('task.start')[1]!.task, { type: 'withdraw', container: HAMMER, items: [{ id: 'minecraft:gravel', count: 64 }] })
+    assert.deepEqual(h.game.callsOf('task.start')[1]!.task, { type: 'withdraw', container: HAMMER, items: [{ id: 'minecraft:gravel', count: 64 }], dig: false })
     const turns = h.llm.requests.length
     h.llm.enqueue(reply('Collected.'))
     h.agent.handleEvent(taskEnded('t2', 'done', { type: 'withdraw', result: { moved: 64 } }))

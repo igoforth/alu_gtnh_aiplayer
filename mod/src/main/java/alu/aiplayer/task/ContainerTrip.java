@@ -25,7 +25,8 @@ final class ContainerTrip {
     private boolean approachingMachineFace;
     private final Bot bot;
     private final int x, y, z;
-    private alu.aiplayer.nav.NavWorld.BreakRule travelRule = Rules.NATURAL_ONLY;
+    /** What the walk may dig out of its way: natural blocks when the task was allowed to dig, nothing otherwise. */
+    private final alu.aiplayer.nav.NavWorld.BreakRule travelRule;
     String failCode;
     String failMessage;
     com.google.gson.JsonObject failDetail;
@@ -49,38 +50,44 @@ final class ContainerTrip {
         this.z = 0;
         session = new ContainerSession(bot, opener);
         nav = null;
+        travelRule = Rules.NO_BREAK;
         arrived = true;
         frontChecked = true;
     }
 
-    ContainerTrip(Bot bot, int x, int y, int z) {
+    /**
+     * @param dig whether the walk may dig natural blocks out of its way. It never stacks blocks to climb: that would
+     *            use up the goods.
+     */
+    ContainerTrip(Bot bot, int x, int y, int z, boolean dig) {
         this.bot = bot;
         this.x = x;
         this.y = y;
         this.z = z;
         session = new ContainerSession(bot, x, y, z);
+        travelRule = dig ? Rules.NATURAL_ONLY : Rules.NO_BREAK;
         nav = new Navigator(bot);
-        nav.go(Goal.reach(x, y, z, false), Rules.NATURAL_ONLY, false);
+        nav.terrain(dig, false);
+        nav.go(Goal.reach(x, y, z, false), travelRule, false);
     }
 
     /** To the block, and opening it by a click on one face (sneaking or not): see {@link ContainerSession#via}. */
-    ContainerTrip(Bot bot, int x, int y, int z, int side, boolean sneak) {
+    ContainerTrip(Bot bot, int x, int y, int z, int side, boolean sneak, boolean dig) {
         this.bot = bot;
         this.x = x;
         this.y = y;
         this.z = z;
         session = new ContainerSession(bot, x, y, z).via(side, sneak);
+        travelRule = dig ? Rules.NATURAL_ONLY : Rules.NO_BREAK;
         nav = new Navigator(bot);
-        nav.go(side >= 2 ? Goal.reachFacing(x, y, z, side) : Goal.reach(x, y, z, false), Rules.NATURAL_ONLY, false);
+        nav.terrain(dig, false);
+        nav.go(side >= 2 ? Goal.reachFacing(x, y, z, side) : Goal.reach(x, y, z, false), travelRule, false);
         frontChecked = true;
     }
 
-    /** Area work's permissions also apply while fetching material or unloading. */
-    void travel(boolean dig, int maxDrop) {
-        travelRule = dig ? Rules.NATURAL_ONLY : Rules.NO_BREAK;
-        nav.terrain(dig, false);
-        if (maxDrop >= 0) nav.maxDrop(maxDrop);
-        nav.go(Goal.reach(x, y, z, false), travelRule, false);
+    /** The largest drop the walk plans, where the task was given one. Call before the first tick. */
+    void maxDrop(int blocks) {
+        nav.maxDrop(blocks);
     }
 
     Status tick() {

@@ -14,6 +14,14 @@ final class Params {
 
     private Params() {}
 
+    /**
+     * Whether a task that walks somewhere to do its work may dig natural blocks out of its way: its {@code dig}.
+     * A call that does not say keeps what such calls always got, which is yes; the brain always says.
+     */
+    static boolean walkDig(JsonObject params) {
+        return J.bool(params, "dig", true);
+    }
+
     static int[] pos(JsonObject o) {
         if (o == null) throw new IllegalArgumentException("a position {x,y,z} is required");
         int y = J.reqHeight(o, "y");

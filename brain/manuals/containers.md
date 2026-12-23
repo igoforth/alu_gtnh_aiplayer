@@ -12,6 +12,7 @@
 - deposit_items 往抽屉放某一种东西的全部（items 里那一项不给 count）时，身体对那一格双击一次就全进去了（10 组 640 个约 1 秒）；给了 count 的照样精确到个（只放其中 100 个，就是 100 个）。
 - 抽屉每一格在正面的哪里，list_drawers 的 data.slots 里写着：front 是正面朝哪，hit 是点这一格时点的位置。想自己对某一格点（比如拿着东西连点两下全放进去），把这两个原样交给 use_item 的 side 和 hit，例子在 inventory 手册。
 - deposit_items（存）、withdraw_items（取）的容器位置，还有别的任务的 supply（取材料）和 dropoff（卸货），都既可以是箱子也可以是抽屉。
+- 存、取、搬运的任务走向容器时不挖路、不垫脚。按现在的地形走不到时以 unreachable 失败，什么都没挖：怎么开路见 travel 手册。
 - 在两个容器之间来回搬（要跑几趟就跑几趟，你背包里原有的东西不动）：库函数 haul_items。它不在工具清单里，会开任务，所以写在例程里：start_routine 的程序里 `await tool("haul_items", { from: { x, y, z }, to: { x, y, z }, items: [{ id, meta, count }] })`（不给 items 就是全搬）。只搬一两样时，自己先 withdraw_items 再 deposit_items 也一样。
 - 你身上的背包这类包也能存取（deposit_items / withdraw_items 给 bag），做法在 inventory 手册里。
 - 能打开容器并识别槽位的机器，也能用存取任务：deposit_items 放进它能接受东西的格子；withdraw_items 默认只从识别出的产物格取，给 fromInputs:true 才取其余格子里的。特殊槽位未识别时不能保证分对，先看 open_screen 的实际槽位；不能仅凭“有格子不收物品”就判断整台机器的用法。主人留在里面的模具、模头、燃料，用完放回原处。

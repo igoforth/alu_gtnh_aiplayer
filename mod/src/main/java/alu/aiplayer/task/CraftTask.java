@@ -94,6 +94,7 @@ public final class CraftTask extends Task {
     public void start(Bot bot) {
         super.start(bot);
         nav = new Navigator(bot);
+        nav.terrain(Params.walkDig(params), false);
         phase = "reading the recipe";
     }
 

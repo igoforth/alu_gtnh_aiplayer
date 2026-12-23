@@ -162,6 +162,15 @@ function boxVolume(b: { x1: number; y1: number; z1: number; x2: number; y2: numb
  * default: leaving blocks in the world should be the model's own choice.
  */
 const climb = bool('true: may stack blocks (dirt, cobblestone) under you to climb. Default false.')
+/**
+ * For the tasks that walk to where their work is (a container, a machine, a crafting table, a block or an entity to
+ * click, a player to hand things to): no digging on the way. Always written out, since the body's dig defaults to yes
+ * for callers that don't say. These tools have no dig of their own: a way that has to be dug is opened with go_to
+ * (dig: true) first, so what gets dug stays the model's own choice.
+ */
+export const NO_DIG_ON_THE_WAY = { dig: false } as const
+/** Whether it may dig natural blocks out of its way while walking to a player (go_to_player and follow_player). */
+const walkDig = bool('true: may dig natural blocks out of the way. Default false.')
 export const terrainTravel = {
   dig: bool('Allow extra digging for travel (default false; requested digging is unaffected).'),
   climb,
@@ -213,12 +222,12 @@ export const goToPlayer: Tool = {
   name: 'go_to_player',
   description: 'Walk to a player and stop next to them (task). Fails with "stuck" if you cannot catch up within 5 minutes.',
   inputSchema: obj(
-    { player: str('Player name.'), range: int('Stop when within this many blocks (default 2).', { min: 1, max: 32 }), climb, queue },
+    { player: str('Player name.'), range: int('Stop when within this many blocks (default 2).', { min: 1, max: 32 }), dig: walkDig, climb, queue },
     ['player'],
   ),
-  async run(ctx, i: { player: string; range?: number; climb?: boolean; queue?: boolean }) {
+  async run(ctx, i: { player: string; range?: number; dig?: boolean; climb?: boolean; queue?: boolean }) {
     if (!PLAYER_NAME_RE.test(i.player)) return fail(`"${i.player}" is not a valid player name`)
-    return startTask(ctx, { type: 'goto_player', player: i.player, range: i.range, climb: i.climb === true }, i.queue)
+    return startTask(ctx, { type: 'goto_player', player: i.player, range: i.range, dig: i.dig === true, climb: i.climb === true }, i.queue)
   },
 }
 
@@ -226,12 +235,12 @@ export const followPlayer: Tool = {
   name: 'follow_player',
   description: 'Keep following a player until you cancel it or start another task (task that never ends by itself).',
   inputSchema: obj(
-    { player: str('Player name.'), distance: int('Distance to keep (default 3).', { min: 1, max: 32 }), climb, queue },
+    { player: str('Player name.'), distance: int('Distance to keep (default 3).', { min: 1, max: 32 }), dig: walkDig, climb, queue },
     ['player'],
   ),
-  async run(ctx, i: { player: string; distance?: number; climb?: boolean; queue?: boolean }) {
+  async run(ctx, i: { player: string; distance?: number; dig?: boolean; climb?: boolean; queue?: boolean }) {
     if (!PLAYER_NAME_RE.test(i.player)) return fail(`"${i.player}" is not a valid player name`)
-    return startTask(ctx, { type: 'follow', player: i.player, distance: i.distance, climb: i.climb === true }, i.queue)
+    return startTask(ctx, { type: 'follow', player: i.player, distance: i.distance, dig: i.dig === true, climb: i.climb === true }, i.queue)
   },
 }
 
@@ -484,7 +493,7 @@ export const depositItems: Tool = {
     // The body's rule: putting things into a bag requires saying what (otherwise "everything except tools and food"
     // would empty the whole inventory into it)
     if (i.bag && i.items === undefined) return fail('Putting things into a bag needs "items": list what goes in.')
-    return startTask(ctx, { type: 'deposit', container: where.container, items: i.items, keep: i.keep }, i.queue)
+    return startTask(ctx, { type: 'deposit', container: where.container, items: i.items, keep: i.keep, ...NO_DIG_ON_THE_WAY }, i.queue)
   },
 }
 
@@ -506,7 +515,7 @@ export const withdrawItems: Tool = {
     const where = containerOrBag(i)
     if ('error' in where) return fail(where.error)
     if (i.fromInputs === true && i.bag) return fail('"fromInputs" is for a machine: give its position as "container", not a bag.')
-    return startTask(ctx, { type: 'withdraw', container: where.container, items: i.items, ...(i.fromInputs === true ? { fromInputs: true } : {}) }, i.queue)
+    return startTask(ctx, { type: 'withdraw', container: where.container, items: i.items, ...(i.fromInputs === true ? { fromInputs: true } : {}), ...NO_DIG_ON_THE_WAY }, i.queue)
   },
 }
 
@@ -525,7 +534,7 @@ export const haulItems: Tool = {
     ['from', 'to'],
   ),
   run: (ctx, i: { from: unknown; to: unknown; items?: unknown[]; queue?: boolean }) =>
-    startTask(ctx, { type: 'haul', from: i.from, to: i.to, items: i.items }, i.queue),
+    startTask(ctx, { type: 'haul', from: i.from, to: i.to, items: i.items, ...NO_DIG_ON_THE_WAY }, i.queue),
 }
 
 export const collectItems: Tool = {
@@ -567,7 +576,7 @@ export const giveItems: Tool = {
   ),
   async run(ctx, i: { player: string; items: unknown[]; queue?: boolean }) {
     if (!PLAYER_NAME_RE.test(i.player)) return fail(`"${i.player}" is not a valid player name`)
-    return startTask(ctx, { type: 'give', player: i.player, items: i.items }, i.queue)
+    return startTask(ctx, { type: 'give', player: i.player, items: i.items, ...NO_DIG_ON_THE_WAY }, i.queue)
   },
 }
 
@@ -603,7 +612,7 @@ export const useItem: Tool = {
     if (i.id === undefined && i.on === undefined && i.entity === undefined) return fail('Give id (an item to use in air), on (a block), or entity:{uuid,dim}.')
     if (i.on === undefined && (i.side !== undefined || i.hit !== undefined)) return fail('"side" and "hit" say where on a block to click: give the block as "on".')
     const item = i.id === undefined ? undefined : i.meta === undefined ? { id: i.id } : { id: i.id, meta: i.meta }
-    return startTask(ctx, { type: 'use', item, on: i.on, approach: i.approach, ...(i.entity === undefined ? {} : { entity: i.entity }), side: i.side, hit: i.hit, times: i.times, every: i.every, sneak: i.sneak, ...(i.left === true ? { left: true } : {}) }, i.queue)
+    return startTask(ctx, { type: 'use', item, on: i.on, approach: i.approach, ...(i.entity === undefined ? {} : { entity: i.entity }), side: i.side, hit: i.hit, times: i.times, every: i.every, sneak: i.sneak, ...(i.left === true ? { left: true } : {}), ...NO_DIG_ON_THE_WAY }, i.queue)
   },
 }
 

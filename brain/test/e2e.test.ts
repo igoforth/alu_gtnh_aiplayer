@@ -631,7 +631,7 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
   const craft = bridge.requestsOf('task.start').map((r) => r.task as Record<string, unknown>).find((task) => task.type === 'craft')!
   const S = { id: 'IC2:itemRecipePart', meta: 12 }
   const W = { ore: 'screwSteel' }
-  assert.deepEqual(craft, { type: 'craft', grid: [S, W, S, W, null, W, S, { ore: 'craftingToolScrewdriver' }, S], gives: { id: 'adventurebackpack:backpackComponent', meta: 6, count: 1 }, rounds: 1 })
+  assert.deepEqual(craft, { type: 'craft', grid: [S, W, S, W, null, W, S, { ore: 'craftingToolScrewdriver' }, S], gives: { id: 'adventurebackpack:backpackComponent', meta: 6, count: 1 }, rounds: 1, dig: false })
 
   // 2. Crafting comes right after the fetch (which the mock body does at once): the message that the fetch ended
   //    follows this step's tool results and is seen within this turn
@@ -1275,8 +1275,8 @@ it("end to end: something with only machine recipes (steel rods) → it looks up
   assert.deepEqual(
     bridge.requestsOf('task.start').map((p) => p.task),
     [
-      { type: 'withdraw', container: { x: chest.x, y: chest.y, z: chest.z }, items: [{ id: GT, meta: 11305, count: 2 }] },
-      { type: 'process', machine: { x: lathe.x, y: lathe.y, z: lathe.z }, inputs: [{ id: GT, meta: 11305, count: 2 }] },
+      { type: 'withdraw', container: { x: chest.x, y: chest.y, z: chest.z }, items: [{ id: GT, meta: 11305, count: 2 }], dig: false },
+      { type: 'process', machine: { x: lathe.x, y: lathe.y, z: lathe.z }, inputs: [{ id: GT, meta: 11305, count: 2 }], dig: false },
     ],
   )
 
@@ -1404,10 +1404,10 @@ it('end to end: the owner points at a chest and says "move everything under 128 
   assert.deepEqual(
     bridge.requestsOf('task.start').map((p) => p.task),
     [
-      { type: 'withdraw', container: { x: 15, y: 64, z: -6 }, items: [{ id: 'minecraft:coal', meta: 0, count: 40 }] },
-      { type: 'deposit', container: CHEST, items: [{ id: 'minecraft:coal', meta: 0 }] },
-      { type: 'withdraw', container: { x: 16, y: 64, z: -6 }, items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 7 }] },
-      { type: 'deposit', container: CHEST, items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305 }] },
+      { type: 'withdraw', container: { x: 15, y: 64, z: -6 }, items: [{ id: 'minecraft:coal', meta: 0, count: 40 }], dig: false },
+      { type: 'deposit', container: CHEST, items: [{ id: 'minecraft:coal', meta: 0 }], dig: false },
+      { type: 'withdraw', container: { x: 16, y: 64, z: -6 }, items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 7 }], dig: false },
+      { type: 'deposit', container: CHEST, items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305 }], dig: false },
     ],
   )
   await waitFor('second turn finished', () => llm.requests.length === 5, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -1588,8 +1588,8 @@ it('end to end: the owner says "make a small backpack and put the cobblestone in
   assert.deepEqual(
     bridge.requestsOf('task.start').slice(2).map((p) => p.task),
     [
-      { type: 'use', item: BAG },
-      { type: 'deposit', container: { item: BAG }, items: [{ id: 'minecraft:cobblestone', count: 64 }] },
+      { type: 'use', item: BAG, dig: false },
+      { type: 'deposit', container: { item: BAG }, items: [{ id: 'minecraft:cobblestone', count: 64 }], dig: false },
     ],
   )
   // In the game: the bag is carried, the 64 cobblestone are in the bag, and none are carried loose any more
@@ -1784,7 +1784,7 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   // continues, and it goes on from where it was stuck
   assert.ok(seen.some((x) => /From the talk line \(it wrote this sentence\): There is one in the extruder, take it out and use it\n[^\n]*\n {4}\[[\d:]+\] Steve whispers to you: There is one in the extruder, take it out and use it/.test(x)), seen.join('\n---\n'))
   assert.deepEqual(bridge.requestsOf('task.start').map((p) => (p.task as { type: string }).type), ['withdraw', 'withdraw', 'craft', 'process', 'craft'])
-  assert.deepEqual(bridge.requestsOf('task.start')[0]!.task, { type: 'withdraw', container: EXTRUDER_AT, items: [stack(P.rodShape, 1)], fromInputs: true })
+  assert.deepEqual(bridge.requestsOf('task.start')[0]!.task, { type: 'withdraw', container: EXTRUDER_AT, items: [stack(P.rodShape, 1)], fromInputs: true, dig: false })
   assert.deepEqual([...bridge.bots.get('Alu')!.recent].reverse().map((task) => task.state), ['done', 'done', 'done', 'done', 'done'])
   const inventory = bridge.bots.get('Alu')!.inventory
   const has = (p: { id: string; meta: number }) => inventory.filter((i) => i.id === p.id && i.meta === p.meta).reduce((n, i) => n + i.count, 0)
@@ -1855,7 +1855,7 @@ it('end to end: the owner wants 4 refined iron shafts pressed without waiting at
   // returns it as it is); this recipe needs no circuit, so the circuit is cleared to 0
   const started = bridge.requestsOf('task.start').map((p) => p.task as Record<string, unknown>)
   assert.deepEqual(started.map((task) => task.type), ['withdraw', 'process', 'process', 'withdraw', 'withdraw', 'withdraw'])
-  assert.deepEqual(started[1], { type: 'process', machine: at(extruder), inputs: [stack(P.steelIngot, 36), { ...stack(P.shaftShape, 1), stays: true }], circuit: 0, expect: [stack(P.shaft, 4)], leave: true, recipe: { ref: R.shaft, rounds: 4, ticks: 1280 } })
+  assert.deepEqual(started[1], { type: 'process', machine: at(extruder), inputs: [stack(P.steelIngot, 36), { ...stack(P.shaftShape, 1), stays: true }], circuit: 0, expect: [stack(P.shaft, 4)], leave: true, recipe: { ref: R.shaft, rounds: 4, ticks: 1280 }, dig: false })
   // A round on the extruder is 1280 ticks (64 seconds), and at the moment of leaving the first had run 1 second: 63
   // seconds left in this round, and 4×64−1 = 255 seconds for all four
   const left = seen.find((x) => /Result: put 37 item/.test(x))!
@@ -2081,8 +2081,8 @@ it("end to end: the owner has it smelt steel ingots in the furnace nearby (a mac
   // without a programmed circuit
   const tasks = bridge.requestsOf('task.start').map((p) => p.task)
   assert.deepEqual(tasks, [
-    { type: 'process', machine: FURNACE, inputs: [stack(P.steelDust, 2)], expect: [stack(P.steelIngot, 2)] },
-    { type: 'process', machine: FURNACE, inputs: [stack(P.steelDust, 2)], expect: [stack(P.steelIngot, 2)] },
+    { type: 'process', machine: FURNACE, inputs: [stack(P.steelDust, 2)], expect: [stack(P.steelIngot, 2)], dig: false },
+    { type: 'process', machine: FURNACE, inputs: [stack(P.steelDust, 2)], expect: [stack(P.steelIngot, 2)], dig: false },
   ])
   assert.deepEqual([...alu.recent].reverse().map((task) => [task.type, task.state]), [['process', 'failed'], ['process', 'done']])
   // The reason it was given when the first one failed is the body's wording for "machines it doesn't know": nothing
@@ -2478,7 +2478,7 @@ it('end to end: the owner says that the mold is in a cover of the fluid solidifi
   assert.match(seen(1), /\n {2}- \(20,65,-8\) Basic Fluid Solidifier, in the cover "Basic Item Holder" on its west face: 1 — container \{x: 20, y: 65, z: -8, side: "west", sneak: true\}\n/)
   // The fetch task the body received has the side and "sneaking"; the mold really went from the cover into the
   // inventory
-  assert.deepEqual(bridge.requestsOf('task.start').map((p) => p.task), [{ type: 'withdraw', container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322, count: 1 }] }])
+  assert.deepEqual(bridge.requestsOf('task.start').map((p) => p.task), [{ type: 'withdraw', container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322, count: 1 }], dig: false }])
   assert.equal(bridge.bots.get('Alu')!.inventory.filter((i) => i.id === GT && i.meta === 32322).reduce((n, i) => n + i.count, 0), 1)
   assert.deepEqual(bridge.machines[0]!.covers![0]!.items, [])
   // Looking at the machine again after fetching: the fluid in its tank, and the cover on its west side (now empty);

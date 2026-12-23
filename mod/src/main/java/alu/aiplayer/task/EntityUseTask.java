@@ -66,6 +66,7 @@ public final class EntityUseTask extends Task {
     public void start(Bot bot) {
         super.start(bot);
         nav = new Navigator(bot);
+        nav.terrain(Params.walkDig(params), false);
         wasSneaking = bot.player().isSneaking();
         started = true;
         phase = "approaching entity";

@@ -747,7 +747,8 @@ describe('the history after the agent has run for a long time', () => {
     // 37,000 → 38,000: the watch tool, now about 37,050
     // All of those are the Chinese text's; the English text is longer, about 41,600, with an upper bound of 42,500
     // → 42,900: the work line sends helpers too (start_helper, helper_status and a sentence on them), now 42,826 with inspect_item
-    assert.ok(h.agent.contextTokens('work') > 25_000 && h.agent.contextTokens('work') < 42_900, `context ${h.agent.contextTokens('work')}`)
+    // → 43,000: dig on go_to_player and follow_player, now 42,927
+    assert.ok(h.agent.contextTokens('work') > 25_000 && h.agent.contextTokens('work') < 43_000, `context ${h.agent.contextTokens('work')}`)
     for (let i = 2; i <= 12; i++) {
       h.llm.enqueue(respond(i), respond(i))
       h.agent.handleEvent(taskEnded(`t${i}`, 'done'))

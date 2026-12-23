@@ -154,6 +154,7 @@ public final class UseTask extends Task {
             if (!withinTravel(on[0], on[2])) return;
             phase = "going there";
             nav = new Navigator(bot);
+            nav.terrain(Params.walkDig(params), false);
             nav.interaction(currentPosition);
             net.minecraft.world.World w = bot.player().worldObj;
             liquid = !left && w.blockExists(on[0], on[1], on[2]) && w.getBlock(on[0], on[1], on[2])

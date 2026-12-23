@@ -33,8 +33,8 @@ it('f30: a program looks up entities with exact positions, stable identities and
   assert.notEqual((await run('use_item', { id: 'minecraft:shears', entity })).isError, true)
   assert.notEqual((await run('use_item', { entity, left: true, times: 2, every: 20 })).isError, true)
   assert.deepEqual(game.callsOf('task.start').map((p) => p.task), [
-    { type: 'use', item: { id: 'minecraft:shears' }, entity },
-    { type: 'use', entity, left: true, times: 2, every: 20 },
+    { type: 'use', item: { id: 'minecraft:shears' }, entity, dig: false },
+    { type: 'use', entity, left: true, times: 2, every: 20, dig: false },
   ])
 })
 

@@ -261,7 +261,7 @@ describe('find_recipes: how to make something', () => {
     // Using it by this recipe: like other machines, with the machine's position and the recipe number (without a
     // programmed circuit)
     await s.run('process_items', { machine: { x: 14, y: 64, z: -4 }, recipe: 24, rounds: 4 })
-    assert.deepEqual(s.lastTask(), { type: 'process', machine: { x: 14, y: 64, z: -4 }, inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 2032, count: 4 }], expect: [{ id: 'minecraft:iron_ingot', meta: 0, count: 4 }] })
+    assert.deepEqual(s.lastTask(), { type: 'process', machine: { x: 14, y: 64, z: -4 }, inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 2032, count: 4 }], expect: [{ id: 'minecraft:iron_ingot', meta: 0, count: 4 }], dig: false })
     s.game.handlers['world.containers'] = () => ({ containers: [], total: 0, offset: 0 })
     // A recipe that needs tools says so truthfully
     assert.equal((await s.run('find_recipes', { id: 'adventurebackpack:backpackComponent', meta: 6 })).content.split('\n')[1], '1. 有序合成 — 1 recipe(s); needs a crafting table: none within 88 blocks; uses hand tools (may wear out or be consumed)')
@@ -374,6 +374,7 @@ describe('craft_item: crafting by hand from a recipe in the recipe book', () => 
     const screw = { id: 'gregtech:gt.metaitem.01', meta: 27305 }
     assert.deepEqual(s.lastTask(), {
       type: 'craft',
+      dig: false,
       // The 3×3 row by row: shaft screw shaft / screw gear screw / shaft screwdriver shaft
       grid: [shaft, screw, shaft, screw, { id: 'gregtech:gt.metaitem.02', meta: 31305 }, screw, shaft, { ore: 'craftingToolScrewdriver' }, shaft],
       gives: { id: 'adventurebackpack:backpackComponent', meta: 6, count: 1 },
@@ -397,6 +398,7 @@ describe('craft_item: crafting by hand from a recipe in the recipe book', () => 
     await s.run('craft_item', { recipe: 3, count: 3, table: { x: 8, y: 64, z: -4 }, queue: true })
     assert.deepEqual(s.lastTask(), {
       type: 'craft',
+      dig: false,
       grid: [{ ore: 'craftingToolHardHammer' }, null, null, { ore: 'ingotSteel' }, null, null, { ore: 'ingotSteel' }, null, null],
       gives: { ...PLATE, count: 1 },
       rounds: 3,
@@ -408,7 +410,7 @@ describe('craft_item: crafting by hand from a recipe in the recipe book', () => 
   it('Shapeless crafting fills from the start; when a round gives 2 and 5 are wanted, 3 rounds are done; three or four ingredients are laid out as 2×2 (the body can do it in its own crafting grid, in agreement with what looking up the recipe says)', async (t) => {
     const s = setup(t)
     await s.run('craft_item', { recipe: 10, count: 5 })
-    assert.deepEqual(s.lastTask(), { type: 'craft', grid: [PLATE, { ore: 'stickWood' }, null, null, null, null, null, null, null], gives: { id: 'demo:plateOnAStick', meta: 0, count: 2 }, rounds: 3 })
+    assert.deepEqual(s.lastTask(), { type: 'craft', grid: [PLATE, { ore: 'stickWood' }, null, null, null, null, null, null, null], gives: { id: 'demo:plateOnAStick', meta: 0, count: 2 }, rounds: 3, dig: false })
     // Three dusts: the 2×2 in the upper left (two cells in the first row, one in the second) instead of three in a
     // row
     await s.run('craft_item', { recipe: 28 })
@@ -486,6 +488,7 @@ describe('process_items: processing in a machine from a recipe in the recipe boo
     assert.match(furnace.content, /^Task t1 \(process\) started\..* This recipe also takes 3000 mB 氧气 in all, from inside the machine \(its tank, or a multiblock's input hatch\)\. Its input hatches now hold 8000 mB 氧气\.$/)
     assert.deepEqual(s.lastTask(), {
       type: 'process',
+      dig: false,
       machine: { x: -5, y: 64, z: 9 },
       inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 2364, count: 3 }],
       circuit: 11,
@@ -518,6 +521,7 @@ describe('process_items: processing in a machine from a recipe in the recipe boo
     await s.run('process_items', { machine: { x: 16, y: 64, z: -4 }, recipe: 0, rounds: 5, leave: true })
     assert.deepEqual(s.lastTask(), {
       type: 'process',
+      dig: false,
       machine: { x: 16, y: 64, z: -4 },
       inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 5 }],
       circuit: 1,
@@ -530,6 +534,7 @@ describe('process_items: processing in a machine from a recipe in the recipe boo
     await s.run('process_items', { machine: { x: 16, y: 64, z: -4 }, recipe: 0, inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 7 }], leave: true })
     assert.deepEqual(s.lastTask(), {
       type: 'process',
+      dig: false,
       machine: { x: 16, y: 64, z: -4 },
       inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 7 }],
       circuit: 1,
@@ -538,7 +543,7 @@ describe('process_items: processing in a machine from a recipe in the recipe boo
     })
     // Without leave neither of the two is there
     await s.run('process_items', { machine: { x: 16, y: 64, z: -4 }, recipe: 0, rounds: 5 })
-    assert.deepEqual(Object.keys(s.lastTask()).sort(), ['circuit', 'expect', 'inputs', 'machine', 'type'])
+    assert.deepEqual(Object.keys(s.lastTask()).sort(), ['circuit', 'dig', 'expect', 'inputs', 'machine', 'type'])
   })
 
   it("The id the recipe names isn't carried but another id of the same thing is: the kind that is carried is put in", async (t) => {
@@ -563,6 +568,7 @@ describe('process_items: processing in a machine from a recipe in the recipe boo
     })
     assert.deepEqual(s.lastTask(), {
       type: 'process',
+      dig: false,
       machine: { x: -5, y: 64, z: 9 },
       inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 2364, count: 2 }],
       circuit: 1,
@@ -599,7 +605,7 @@ describe('without a local recipe book', () => {
     assert.match((await run('find_recipes', { id: 'x' })).content, /^No item x is known on this server\. Use find_item/)
     assert.match((await run('find_uses', { id: 'x' })).content, /^There is no recipe book on this brain/)
     await run('craft_item', { id: 'minecraft:stick', count: 4, recipe: 0 })
-    assert.deepEqual(game.callsOf('task.start').at(-1)!.task, { type: 'craft', id: 'minecraft:stick', count: 4, recipe: 0 })
+    assert.deepEqual(game.callsOf('task.start').at(-1)!.task, { type: 'craft', id: 'minecraft:stick', count: 4, recipe: 0, dig: false })
     assert.equal((await run('craft_item', { recipe: 3 })).isError, true)
     assert.equal((await run('process_items', { machine: { x: 1, y: 1, z: 1 }, recipe: 3 })).content, 'There is no recipe book on this brain: give "inputs" (and "circuit") yourself.')
   })

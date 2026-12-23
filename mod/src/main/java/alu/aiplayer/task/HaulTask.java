@@ -53,7 +53,7 @@ public final class HaulTask extends Task {
         phase = "fetching";
         delivering = false;
         before = counts();
-        trip = new ContainerTrip(bot, from[0], from[1], from[2]);
+        trip = new ContainerTrip(bot, from[0], from[1], from[2], Params.walkDig(params));
         if (items.isEmpty()) {
             trip.session.withdrawAll();
             return;
@@ -104,7 +104,7 @@ public final class HaulTask extends Task {
             }
             phase = "delivering";
             delivering = true;
-            trip = new ContainerTrip(bot, to[0], to[1], to[2]);
+            trip = new ContainerTrip(bot, to[0], to[1], to[2], Params.walkDig(params));
             trip.session.deposit(new ContainerSession.DepositPlan() {
 
                 @Override

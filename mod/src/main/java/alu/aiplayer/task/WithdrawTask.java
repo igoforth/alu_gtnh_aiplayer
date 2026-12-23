@@ -38,8 +38,8 @@ public final class WithdrawTask extends Task {
             if (!withinTravel(at[0], at[2])) return;
             phase = "going to the container";
             int[] face = Params.face(params, "container");
-            trip = face[0] >= 0 || face[1] == 1 ? new ContainerTrip(bot, at[0], at[1], at[2], face[0], face[1] == 1)
-                : new ContainerTrip(bot, at[0], at[1], at[2]);
+            trip = face[0] >= 0 || face[1] == 1 ? new ContainerTrip(bot, at[0], at[1], at[2], face[0], face[1] == 1, Params.walkDig(params))
+                : new ContainerTrip(bot, at[0], at[1], at[2], Params.walkDig(params));
         }
         trip.session.withdraw(items);
         // At a machine a plain withdrawal takes products. A mould or shape left in its input slots is taken out

@@ -666,11 +666,13 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
 
 `goto`、`collect`及六种区域施工（dig/place/clear/fill/flatten/blueprint）支持通用 `dig?`、`climb?`、`maxDrop?`：dig只管额外挖路，不取消任务明确指定的挖掘；climb管垫脚；maxDrop为0–40的单次规划落差。身体省略参数保持旧调用的允许挖/垫与无敌40格、非无敌3格落差；大脑明确传false/false/3。施工补料、卸货、拾物及收尾走路也沿用所选约束。共享Navigator单段接近最多90游戏秒，空路径无进展和空中无法步行会如实退出；不规划自动飞行。
 
+走到干活的地方去的任务类型（`goto_player`、`follow`、`give`、`deposit`、`withdraw`、`haul`、`craft`、`process`、`use`）也接受同样含义的 `dig?=true`：走路时能不能挖开挡路的天然方块。`dig:false` 而只有挖路才到得了时以 `unreachable` 失败，消息里带着这趟路的许可（`dig=false`）。省略时身体保持旧调用的行为，也就是会挖；大脑总是明确传：走到容器、机器、工作台或点击处的任务传 `false`，`go_to_player` 和 `follow_player` 传模型选的（不给就是 `false`）。原来只有 `goto`、`collect` 和区域任务能被告知不挖（意见簿 f11：一个往抽屉存东西的 `deposit` 在路上挖了草方块、沙砾和泥土，其中有别人房子地板下的泥土）。
+
 | type | 参数 | 行为 |
 |---|---|---|
 | `goto` | `{x,z, y?, range?=1, yRange?, dig?=true, climb?=true, maxDrop?, takeBack?=false, dim?}` | 走到离目标水平 range 格以内。给了 `y`（脚的高度）时，脚和 `y` 的高度差不超过 `yRange`；不给 `yRange` 时是 2（range 大于 2 时至多 4）。不给 `y` 则以该处地面为准。`climb:false` 时不垫方块往上爬；`takeBack:true` 时到了以后把这次垫的、站着够得着的方块挖掉。见下“走路的结果” |
-| `goto_player` | `{player, range?=2, climb?=true}` | 走到某玩家身边；5 分钟追不上以 `stuck` 失败。`climb` 同 `goto`；`climb:false` 而垫块才走得到时以 `unreachable` 失败，消息和 `detail.climbingBlocksWouldTake` 同 `goto` |
-| `follow` | `{player, distance?=3, climb?=true}` | 一直跟着，直到被取消。对方离线、在别的维度或暂时走不到时原地等，`progress.note` 写着为什么（走不到时是 `cannot reach <名字> right now: ` 加原因；`climb:false` 而垫块才跟得上时原因同 `goto` 的那句） |
+| `goto_player` | `{player, range?=2, dig?=true, climb?=true}` | 走到某玩家身边；5 分钟追不上以 `stuck` 失败。`climb` 同 `goto`；`climb:false` 而垫块才走得到时以 `unreachable` 失败，消息和 `detail.climbingBlocksWouldTake` 同 `goto` |
+| `follow` | `{player, distance?=3, dig?=true, climb?=true}` | 一直跟着，直到被取消。对方离线、在别的维度或暂时走不到时原地等，`progress.note` 写着为什么（走不到时是 `cannot reach <名字> right now: ` 加原因；`climb:false` 而垫块才跟得上时原因同 `goto` 的那句） |
 | `home` | `{name}` | 执行 `/home name` 并等传送完成 |
 | `dig` | `{blocks:[{x,y,z}]}`，≤256 | 逐个挖掉，由近到远。点名的方块里装着东西（箱子、抽屉、机器）也照样挖，像玩家挖一样，里面的东西掉出来；区域类任务（`clear` `flatten` 和图纸的清障）碰到装着东西的方块是跳过的（`has contents`） |
 | `place` | `{blocks:[{x,y,z,item,meta?,blockMeta?}], supply?}`，≤256 | 逐个放置，由低到高，材料从背包拿。给了 `meta` 就只用这个 meta 的物品放（用完了去 `supply` 取这一种，取不到以 `no_material` 停下）；不给是这个 id 的哪种都行，背包里先找到哪种用哪种，可能混着放（`fill` 同）。`blockMeta`（0–15）是放下去以后那一格方块的 meta（`world.block` 读到的那个）：楼梯朝哪边升、原木横竖、台阶上半下半。给了就照它放，见下面“放成指定的 meta”；给了 `blockMeta` 不给 `meta` 时用哪种物品由身体挑（能放出这个 meta 的那种：云杉原木横放 `blockMeta` 5 用的是物品 `log` 1） |
@@ -702,7 +704,7 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
   - 实测（测试服）：一条一格宽、两边是墙、下面悬空的梯道里，四级云杉木楼梯 `blockMeta 2`（往南升）四级都是 /2；平地上四级 /0、/1、/2、/3 各是各的；原木 /4 点了它西边那块石头的侧面；云杉原木 /5 不给 `meta` 用了 `log` 1；只有地面时上半台阶 /8、倒楼梯 /4 记着要点侧面上半或上面那块的底面。
 - **服务器自己的保护**：原版服务器会不出声地丢掉玩家对它保护的方块的点击、挖掘和对着它的放置（没有事件，什么都不变，该开的界面也不开）。身体在每一次右键、挖、对着方块放之前先问服务器（`isBlockProtected`）；受保护就不点出去，这一下以 `denied` 收场：任务失败，`screen.open` 返回错误。消息写明是什么、多大范围，`error.detail.protection` 是同样的数：`{x,y,z, by:"spawn protection", spawn:{x,z}, range, x1,z1,x2,z2}`——被拒绝的那一格（放方块时是对着放的那一格），主世界里离出生点 `range` 格以内（x、z 两个方向里大的那个）、所有高度；服务器有 op 时，不是 op 的玩家在这里点、挖、放都被拒绝。`by` 是 `"the server"` 的，是服务器拒绝了、但不在出生点那一块里（别的 mod 改了规则）。实测（测试服 spawn-protection=1，出生点 (-136, 154)，范围 x -137..-135、z 153..155）：打开那里的部件加工台、空手右键、左键、挖、对着那里的方块放、往那里的箱子里放东西都以 `denied` 收场，都在 0.6 秒内；`fill` 跨进这块时外面的两格照放，碰到里面的那一格停下。
 - **走路时**先找不改动地形的路；确实走不通才挖开或垫脚。挖开、垫脚只为一条能走到目标的完整的路：找不到完整的路时，不改地形的半截路照走（走近了再找），要改地形的半截路只有能近 8 格以上才走（原来会为了近一两格从门边挖下去、在别人的地基下打洞）。
-- **走路时**只会自己挖开“天然方块”（mod 配置 `naturalBlocks`：泥土、草方块、沙子、沙砾、雪、树叶、花草等；不含石头和木头，因为人也拿它们盖房子）和任务指定要清掉的区域内的方块，不会为了抄近路拆别的东西，也不会挖掉本任务刚放下的方块。
+- **走路时**，并且只在任务的 `dig` 允许挖路的情况下，只会自己挖开“天然方块”（mod 配置 `naturalBlocks`：泥土、草方块、沙子、沙砾、雪、树叶、花草等；不含石头和木头，因为人也拿它们盖房子）和任务指定要清掉的区域内的方块，不会为了抄近路拆别的东西，也不会挖掉本任务刚放下的方块。
   够不着高处时会用填充方块（配置 `fillerBlocks`：泥土、圆石等）垫脚往上搭；去箱子存取的路上不垫脚，免得把货用掉；`goto` 给 `climb:false` 时也不垫。
 - **楼梯、梯子**：楼梯当作能站上去的方块，一级一级跳上去（真人一样，头顶要有空：从一级迈到下一级时，脚下这一级上方第三格不能有东西）。梯子和藤蔓能上下：进梯子格，朝它贴着的墙推着往上爬，到了旁边有地板的高度跨出去；从楼板的洞口下到梯子上，松手往下滑。只有梯子（下面悬空）的格子不算到达的地方。
   方块形状按游戏物理实际碰撞的盒子判断（`addCollisionBoxesToList`），不读方块的边界缓存：原版楼梯被任何东西做过一次射线检测（玩家指着它看、生物看人）以后，同一种楼梯的边界缓存就常常是一个八分之一块（有实体碰到楼梯时才暂时恢复），原来据此把楼梯当成站不上去的障碍，时好时坏（意见簿 f18/f19：门口的台阶被认错，进不了屋，从门边挖下去钻到了地基下面）。

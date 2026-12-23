@@ -412,7 +412,9 @@ describe('the list of tools the model gets', () => {
   // work 65,619 (ceiling 64,500 → 65,650). The talk line trades start_helper for ask, lists recent_chat and read_log,
   // and leaves run_program and the lookups that take working out (inspect_item among them) to helpers; talk 22,417
   // (ceiling 32,250 → 22,500).
-  for (const [line, ceiling] of [['work', 65_650], ['talk', 22_500]] as const) {
+  // Digging on the way to a player (feedback book f11): go_to_player and follow_player gain dig, off unless given, so
+  // that no walk digs without being told to (+110 chars each). work 65,839 (ceiling 65,650 → 65,850).
+  for (const [line, ceiling] of [['work', 65_850], ['talk', 22_500]] as const) {
     it(`Against growing back: the list of tools ${line === 'work' ? 'the work line' : 'the talk line'} gets every turn (for a model that cannot see pictures) is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))
@@ -506,7 +508,7 @@ describe('library functions: not in the list, called in programs', () => {
 
     await modelCalls(h, 'start_routine', { code: `const r = await tool('haul_items', ${JSON.stringify(haul)}); return [r.ok, r.data]`, name: 'Haul coal' })
     await waitFor('the routine started the task', () => h.game.callsOf('task.start').length === 1)
-    assert.deepEqual(h.game.callsOf('task.start')[0], { bot: 'Alu', task: { type: 'haul', ...haul }, mode: 'replace' })
+    assert.deepEqual(h.game.callsOf('task.start')[0], { bot: 'Alu', task: { type: 'haul', ...haul, dig: false }, mode: 'replace' })
     h.agent.handleEvent(taskEnded('t1', 'done', { type: 'haul', result: { moved: 64 } }))
     await waitFor('the routine finished', () => h.agent.status().routine?.status === 'done')
     assert.equal(h.agent.status().routine!.value, '[true,{"task":"t1","state":"done","result":{"moved":64}}]')

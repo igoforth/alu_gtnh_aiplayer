@@ -682,7 +682,7 @@ describe('task tools', () => {
   it("The choice to click a block from where it stands now isn't swallowed by the tool", async (t) => {
     const s = setup(t)
     await s.run('use_item', { on: { x: 1, y: 64, z: 1 }, side: 'south', approach: 'current' })
-    assert.deepEqual(s.game.callsOf('task.start')[0]!.task, { type: 'use', on: { x: 1, y: 64, z: 1 }, side: 'south', approach: 'current' })
+    assert.deepEqual(s.game.callsOf('task.start')[0]!.task, { type: 'use', on: { x: 1, y: 64, z: 1 }, side: 'south', approach: 'current', dig: false })
   })
 
   it('replace by default; with queue: true it is appended to the end of the queue', async (t) => {
@@ -694,7 +694,7 @@ describe('task tools', () => {
     assert.match(b.content, /Task t2 \(deposit\) added to the end of your queue/)
     assert.deepEqual(s.game.callsOf('task.start'), [
       { bot: 'Alu', task: { type: 'goto', x: 1, y: 64, z: 2, yRange: 1, dig: false, climb: false, maxDrop: 3 }, mode: 'replace' },
-      { bot: 'Alu', task: { type: 'deposit', container: { x: 5, y: 64, z: 5 }, keep: ['minecraft:torch'] }, mode: 'append' },
+      { bot: 'Alu', task: { type: 'deposit', container: { x: 5, y: 64, z: 5 }, keep: ['minecraft:torch'], dig: false }, mode: 'append' },
     ])
     assert.deepEqual(s.started, ['t1', 't2'])
     // Only replace cancels what is being done
@@ -715,17 +715,35 @@ describe('task tools', () => {
     )
   })
 
-  it("Walking after a person doesn't place blocks by default either (the same as go_to: leaving blocks behind should be its own choice): the tasks go_to_player and follow_player hand to the body always state climb, and only climb:true makes it true", async (t) => {
+  it("Walking after a person doesn't place blocks or dig by default either (the same as go_to: what it leaves behind or digs away should be its own choice): the tasks go_to_player and follow_player hand to the body always state climb and dig, and only true makes one true", async (t) => {
     const s = setup(t)
     await s.run('go_to_player', { player: 'Steve' })
     await s.run('follow_player', { player: 'Steve', climb: true })
+    await s.run('go_to_player', { player: 'Steve', dig: true })
+    await s.run('follow_player', { player: 'Steve', dig: true })
     assert.deepEqual(
       s.game.callsOf('task.start').map((p) => p.task),
       [
-        { type: 'goto_player', player: 'Steve', climb: false },
-        { type: 'follow', player: 'Steve', climb: true },
+        { type: 'goto_player', player: 'Steve', climb: false, dig: false },
+        { type: 'follow', player: 'Steve', climb: true, dig: false },
+        { type: 'goto_player', player: 'Steve', climb: false, dig: true },
+        { type: 'follow', player: 'Steve', climb: false, dig: true },
       ],
     )
+  })
+
+  it('Feedback book f11 (a deposit dug dirt from under a house floor on its way to a drawer): every task that walks to where its work is tells the body not to dig on the way, since the body digs when a call does not say', async (t) => {
+    const s = setup(t)
+    const chest = { x: 5, y: 64, z: 5 }
+    await s.run('deposit_items', { container: chest })
+    await s.run('withdraw_items', { container: chest, items: [{ id: 'minecraft:coal', count: 1 }] })
+    await s.run('haul_items', { from: chest, to: { x: 9, y: 64, z: 9 } })
+    await s.run('give_items', { player: 'Steve', items: [{ id: 'minecraft:coal' }] })
+    await s.run('use_item', { on: chest })
+    await s.run('craft_item', { id: 'minecraft:stick' })
+    await s.run('process_items', { machine: chest, inputs: [{ id: 'minecraft:coal', count: 1 }] })
+    const tasks = s.game.callsOf('task.start').map((p) => p.task as Record<string, unknown>)
+    assert.deepEqual(tasks.map((task) => [task.type, task.dig]), [['deposit', false], ['withdraw', false], ['haul', false], ['give', false], ['use', false], ['craft', false], ['process', false]])
   })
 
   it('With a height, go_to checks the height by range (feedback book f15: it wanted y73 with range 0, and the body still counted 2 blocks off as arrived and reported done at y71); by default no blocks are placed, only climb:true allows it; takeBack is passed on as it is', async (t) => {
@@ -868,8 +886,8 @@ describe('task tools', () => {
     assert.deepEqual(tasks, [
       { type: 'flatten', x1: 0, z1: 0, x2: 15, z2: 15, y: 64, fill: false, maxFillDepth: 2, dropoff: [{ x: 1, y: 65, z: 1 }], dig: false, climb: false, maxDrop: 3 },
       { type: 'fill', x1: 0, y1: 64, z1: 0, x2: 4, y2: 66, z2: 4, item: 'minecraft:cobblestone', shape: 'walls', meta: 0, dig: false, climb: false, maxDrop: 3 },
-      { type: 'haul', from: { x: 1, y: 64, z: 1 }, to: { x: 9, y: 64, z: 9 }, items: [{ id: 'minecraft:iron_ingot', count: 64 }] },
-      { type: 'follow', player: 'Steve', distance: 4, climb: false },
+      { type: 'haul', from: { x: 1, y: 64, z: 1 }, to: { x: 9, y: 64, z: 9 }, items: [{ id: 'minecraft:iron_ingot', count: 64 }], dig: false },
+      { type: 'follow', player: 'Steve', distance: 4, climb: false, dig: false },
       { type: 'home', name: 'base' },
     ])
   })
@@ -879,8 +897,8 @@ describe('task tools', () => {
     await s.run('deposit_items', { bag: { id: 'Backpack:backpack' }, items: [{ id: 'minecraft:coal', count: 16 }] })
     await s.run('withdraw_items', { bag: { id: 'Backpack:backpack', meta: 3 }, items: [{ id: 'minecraft:coal', count: 4 }], queue: true })
     assert.deepEqual(s.game.callsOf('task.start'), [
-      { bot: 'Alu', task: { type: 'deposit', container: { item: { id: 'Backpack:backpack' } }, items: [{ id: 'minecraft:coal', count: 16 }] }, mode: 'replace' },
-      { bot: 'Alu', task: { type: 'withdraw', container: { item: { id: 'Backpack:backpack', meta: 3 } }, items: [{ id: 'minecraft:coal', count: 4 }] }, mode: 'append' },
+      { bot: 'Alu', task: { type: 'deposit', container: { item: { id: 'Backpack:backpack' } }, items: [{ id: 'minecraft:coal', count: 16 }], dig: false }, mode: 'replace' },
+      { bot: 'Alu', task: { type: 'withdraw', container: { item: { id: 'Backpack:backpack', meta: 3 } }, items: [{ id: 'minecraft:coal', count: 4 }], dig: false }, mode: 'append' },
     ])
     const everything = await s.run('deposit_items', { bag: { id: 'Backpack:backpack' } })
     assert.deepEqual([everything.isError, everything.content], [true, 'Putting things into a bag needs "items": list what goes in.'])
@@ -896,8 +914,8 @@ describe('task tools', () => {
     await s.run('withdraw_items', { container: { x: -525, y: 69, z: 38 }, items: [shape], fromInputs: true })
     await s.run('withdraw_items', { container: { x: -525, y: 69, z: 38 }, items: [shape] })
     assert.deepEqual(s.game.callsOf('task.start').map((c) => c.task), [
-      { type: 'withdraw', container: { x: -525, y: 69, z: 38 }, items: [shape], fromInputs: true },
-      { type: 'withdraw', container: { x: -525, y: 69, z: 38 }, items: [shape] },
+      { type: 'withdraw', container: { x: -525, y: 69, z: 38 }, items: [shape], fromInputs: true, dig: false },
+      { type: 'withdraw', container: { x: -525, y: 69, z: 38 }, items: [shape], dig: false },
     ])
     const bag = await s.run('withdraw_items', { bag: { id: 'Backpack:backpack' }, items: [shape], fromInputs: true })
     assert.deepEqual([bag.isError, bag.content], [true, '"fromInputs" is for a machine: give its position as "container", not a bag.'])
@@ -910,8 +928,8 @@ describe('task tools', () => {
     await s.run('use_item', { id: 'minecraft:dirt', on: { x: 5, y: 64, z: 5 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2, every: 3 })
     await s.run('use_item', { on: { x: 7, y: 65, z: 5 }, side: 'west' })
     assert.deepEqual(s.game.callsOf('task.start').map((p) => p.task), [
-      { type: 'use', item: { id: 'minecraft:dirt' }, on: { x: 5, y: 64, z: 5 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2, every: 3 },
-      { type: 'use', on: { x: 7, y: 65, z: 5 }, side: 'west' },
+      { type: 'use', item: { id: 'minecraft:dirt' }, on: { x: 5, y: 64, z: 5 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2, every: 3, dig: false },
+      { type: 'use', on: { x: 7, y: 65, z: 5 }, side: 'west', dig: false },
     ])
     assert.deepEqual(await s.run('use_item', {}), { content: 'Give id (an item to use in air), on (a block), or entity:{uuid,dim}.', isError: true })
     assert.deepEqual(await s.run('use_item', { id: 'minecraft:dirt', side: 'south' }), { content: '"side" and "hit" say where on a block to click: give the block as "on".', isError: true })
@@ -924,8 +942,8 @@ describe('task tools', () => {
     await s.run('use_item', { id: 'minecraft:bread' })
     await s.run('use_item', { id: 'minecraft:flint_and_steel', meta: 0, on: { x: 3, y: 64, z: 5 }, sneak: true, queue: true })
     assert.deepEqual(s.game.callsOf('task.start'), [
-      { bot: 'Alu', task: { type: 'use', item: { id: 'minecraft:bread' } }, mode: 'replace' },
-      { bot: 'Alu', task: { type: 'use', item: { id: 'minecraft:flint_and_steel', meta: 0 }, on: { x: 3, y: 64, z: 5 }, sneak: true }, mode: 'append' },
+      { bot: 'Alu', task: { type: 'use', item: { id: 'minecraft:bread' }, dig: false }, mode: 'replace' },
+      { bot: 'Alu', task: { type: 'use', item: { id: 'minecraft:flint_and_steel', meta: 0 }, on: { x: 3, y: 64, z: 5 }, sneak: true, dig: false }, mode: 'append' },
     ])
     s.game.handlers['task.list'] = () => ({
       active: null,
@@ -947,7 +965,7 @@ describe('task tools', () => {
   it("use_item with a left click (the owner's case: left-clicking the door frame with a chisel carves the pattern in place): the body gets left; without a block it says so truthfully; the result says what the cell turned from and into, and says so when it didn't change", async (t) => {
     const s = setup(t)
     await s.run('use_item', { id: 'chisel:chisel', on: { x: -556, y: 66, z: 123 }, left: true })
-    assert.deepEqual(s.game.callsOf('task.start').map((p) => p.task), [{ type: 'use', item: { id: 'chisel:chisel' }, on: { x: -556, y: 66, z: 123 }, left: true }])
+    assert.deepEqual(s.game.callsOf('task.start').map((p) => p.task), [{ type: 'use', item: { id: 'chisel:chisel' }, on: { x: -556, y: 66, z: 123 }, left: true, dig: false }])
     assert.deepEqual(await s.run('use_item', { id: 'chisel:chisel', left: true }), { content: 'A left click needs on (a block) or entity (a stable identity from list_entities).', isError: true })
     assert.equal(s.game.callsOf('task.start').length, 1)
     s.game.handlers['task.list'] = () => ({
@@ -1092,7 +1110,7 @@ describe('task tools', () => {
     assert.match(res.content, /Task t1 \(give\) started/)
     assert.deepEqual(s.game.callsOf('task.start')[0], {
       bot: 'Alu',
-      task: { type: 'give', player: 'Steve', items: [{ id: 'minecraft:cobblestone', count: 64 }, { id: 'minecraft:torch' }] },
+      task: { type: 'give', player: 'Steve', items: [{ id: 'minecraft:cobblestone', count: 64 }, { id: 'minecraft:torch' }], dig: false },
       mode: 'replace',
     })
     assert.equal((await s.run('give_items', { player: 'not a name', items: [{ id: 'minecraft:dirt' }] })).isError, true)
@@ -1721,8 +1739,8 @@ describe('items, recipes, stock, crafting', () => {
     assert.match(queued.content, /Task t1 \(craft\) added to the end of your queue/)
     await s.run('craft_item', { id: 'minecraft:stick' })
     assert.deepEqual(s.game.callsOf('task.start'), [
-      { bot: 'Alu', task: { type: 'craft', id: 'adventurebackpack:backpackComponent', meta: 6, count: 2, recipe: 1, table: { x: -49, y: 99, z: -85 } }, mode: 'append' },
-      { bot: 'Alu', task: { type: 'craft', id: 'minecraft:stick' }, mode: 'replace' },
+      { bot: 'Alu', task: { type: 'craft', id: 'adventurebackpack:backpackComponent', meta: 6, count: 2, recipe: 1, table: { x: -49, y: 99, z: -85 }, dig: false }, mode: 'append' },
+      { bot: 'Alu', task: { type: 'craft', id: 'minecraft:stick', dig: false }, mode: 'replace' },
     ])
     assert.deepEqual(s.started, ['t1', 't2'])
   })
@@ -1789,8 +1807,8 @@ describe('items, recipes, stock, crafting', () => {
     assert.match(res.content, /Task t1 \(process\) added to the end of your queue/)
     await s.run('process_items', { machine, inputs: [{ id: GT, meta: 11305, count: 2 }] })
     assert.deepEqual(s.game.callsOf('task.start'), [
-      { bot: 'Alu', task: { type: 'process', machine, inputs, wait: 600 }, mode: 'append' },
-      { bot: 'Alu', task: { type: 'process', machine, inputs: [{ id: GT, meta: 11305, count: 2 }] }, mode: 'replace' },
+      { bot: 'Alu', task: { type: 'process', machine, inputs, wait: 600, dig: false }, mode: 'append' },
+      { bot: 'Alu', task: { type: 'process', machine, inputs: [{ id: GT, meta: 11305, count: 2 }], dig: false }, mode: 'replace' },
     ])
     const noCount = await s.run('process_items', { machine, inputs: [{ id: GT, meta: 11305 }] })
     assert.equal(noCount.isError, true)

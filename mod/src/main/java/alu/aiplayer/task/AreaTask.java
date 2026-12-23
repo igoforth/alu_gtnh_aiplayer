@@ -611,8 +611,9 @@ abstract class AreaTask extends Task {
 
     private void beginTrip() {
         int[] at = (tripIsDropoff ? dropoff : supply).get(tripIndex);
-        trip = new ContainerTrip(bot, at[0], at[1], at[2]);
-        trip.travel(travelDig, travelMaxDrop);
+        // The task's own permissions also apply while fetching material or unloading.
+        trip = new ContainerTrip(bot, at[0], at[1], at[2], travelDig);
+        if (travelMaxDrop >= 0) trip.maxDrop(travelMaxDrop);
         if (tripIsDropoff) {
             trip.session.deposit(dropPlan(dropKeep));
             return;

@@ -20,7 +20,7 @@ import { guideNote, itemOfBlock } from './guide.ts'
 import { thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
 import { methodNoteForMachine, methodNoteForThing } from './methods.ts'
 import { arr, bool, int, obj, pos, str } from './schema.ts'
-import { queue, startTask } from './tasks.ts'
+import { NO_DIG_ON_THE_WAY, queue, startTask } from './tasks.ts'
 import { fail } from './types.ts'
 import { BASE_RADIUS, eachPiece, pieces, piecesText, spotOf } from './reach.ts'
 import { AT, lookFrom } from './where.ts'
@@ -259,7 +259,7 @@ export const craftItem: Tool = {
     if (!book) {
       // No local recipe book: craft by the recipes the server itself knows
       if (i.id === undefined) return fail('There is no recipe book on this brain: give "id" (and "meta") of the item, with "recipe" as numbered by find_recipes.')
-      return startTask(ctx, { type: 'craft', id: i.id, meta: i.meta, count: i.count, recipe: i.recipe, table: i.table }, i.queue)
+      return startTask(ctx, { type: 'craft', id: i.id, meta: i.meta, count: i.count, recipe: i.recipe, table: i.table, ...NO_DIG_ON_THE_WAY }, i.queue)
     }
     if (i.recipe === undefined) return fail('Give "recipe": the # number of a hand-crafting recipe from find_recipes.')
     const recipe = book.get(i.recipe)
@@ -280,7 +280,7 @@ export const craftItem: Tool = {
     // moment and give it to the body (looking up a recipe and crafting often don't happen in the same place);
     // for a queued craft it isn't known where it will be when its turn comes, so the body is left to find one then
     const table = i.table ?? (i.queue || fitsPocketGrid(recipe) ? undefined : await nearestTable(ctx))
-    return startTask(ctx, { type: 'craft', grid, gives, rounds, table }, i.queue)
+    return startTask(ctx, { type: 'craft', grid, gives, rounds, table, ...NO_DIG_ON_THE_WAY }, i.queue)
   },
 }
 
@@ -475,7 +475,7 @@ export const processItems: Tool = {
     if (inputs === undefined) return fail('Give "recipe" (the # number from find_recipes) or "inputs".')
     if (inputs.length > PROCESS_MAX_INPUTS) return fail(`That is ${inputs.length} different inputs; a machine takes at most ${PROCESS_MAX_INPUTS}.`)
     const leave = i.leave === true
-    const started = await startTask(ctx, { type: 'process', machine: i.machine, inputs, circuit, fluids: i.fluids, expect, bus: i.bus, wait: i.wait, ...(leave ? { leave: true, ...(batch ? { recipe: batch } : {}) } : {}) }, i.queue)
+    const started = await startTask(ctx, { type: 'process', machine: i.machine, inputs, circuit, fluids: i.fluids, expect, bus: i.bus, wait: i.wait, ...NO_DIG_ON_THE_WAY, ...(leave ? { leave: true, ...(batch ? { recipe: batch } : {}) } : {}) }, i.queue)
     return typeof started === 'string' ? `${started}${fluidNote}` : started
   },
 }

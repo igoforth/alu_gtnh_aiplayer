@@ -152,7 +152,7 @@ public final class ProcessTask extends Task {
             loadAt = at;
             if (multi) for (TileEntity port : Machines.ports(te, "output bus")) unloadAt.add(new int[] { port.xCoord, port.yCoord, port.zCoord });
             if (unloadAt.isEmpty()) unloadAt.add(at);
-            trip = new ContainerTrip(bot, at[0], at[1], at[2]);
+            trip = new ContainerTrip(bot, at[0], at[1], at[2], Params.walkDig(params));
             trip.beforeSession(() -> {
                 busyBefore = Machines.working(machine());
                 existingOutputs = outputContents();
@@ -221,7 +221,7 @@ public final class ProcessTask extends Task {
             beginPouring();
         } else {
             phase = multi ? "going to the input bus" : "going to the machine";
-            trip = new ContainerTrip(bot, loadAt[0], loadAt[1], loadAt[2]);
+            trip = new ContainerTrip(bot, loadAt[0], loadAt[1], loadAt[2], Params.walkDig(params));
             inputsLeft = new int[inputs.size()];
             trip.session.deposit(plan(inputs, inputsLeft));
             if (controllerInputs) trip.session.processingSlots();
@@ -308,7 +308,7 @@ public final class ProcessTask extends Task {
 
     private void beginPouring() {
         phase = "pouring fluids into the input hatch";
-        trip = new ContainerTrip(bot, hatchAt[0], hatchAt[1], hatchAt[2]);
+        trip = new ContainerTrip(bot, hatchAt[0], hatchAt[1], hatchAt[2], Params.walkDig(params));
         // A hatch takes one cell at a time and empties it over the next moments; one cell per visit of its slot.
         trip.session.deposit(plan(fluids));
         trip.beforeSession(() -> { if (!monitoring) beginMonitoring(); return true; }, "could not observe before pouring");
@@ -641,7 +641,7 @@ public final class ProcessTask extends Task {
                     if (!still.isEmpty()) {
                         int[] where = passedTo.get(beyond);
                         phase = "looking where the output bus passes things on";
-                        trip = new ContainerTrip(bot, where[0], where[1], where[2]);
+                        trip = new ContainerTrip(bot, where[0], where[1], where[2], Params.walkDig(params));
                         trip.session.withdraw(still);
                         pickups.add(trip.session.received);
                         return;
@@ -830,7 +830,7 @@ public final class ProcessTask extends Task {
 
     private void collectObserved() {
         int[] pos = unloadAt.get(unloadIndex);
-        trip = new ContainerTrip(bot, pos[0], pos[1], pos[2]);
+        trip = new ContainerTrip(bot, pos[0], pos[1], pos[2], Params.walkDig(params));
         trip.session.withdraw(stillExpected()).boundedWithdrawal(); // output slots only; never resident moulds
         pickups.add(trip.session.received);
     }
@@ -1052,7 +1052,7 @@ public final class ProcessTask extends Task {
             trip = null;
             return;
         }
-        trip = new ContainerTrip(bot, loadAt[0], loadAt[1], loadAt[2]);
+        trip = new ContainerTrip(bot, loadAt[0], loadAt[1], loadAt[2], Params.walkDig(params));
         inputPickups.add(trip.session.received);
         trip.session.withdraw(own)
             .returnIngredients();
@@ -1120,7 +1120,7 @@ public final class ProcessTask extends Task {
     }
 
     private void collect(int[] where, boolean inputsBack) {
-        trip = new ContainerTrip(bot, where[0], where[1], where[2]);
+        trip = new ContainerTrip(bot, where[0], where[1], where[2], Params.walkDig(params));
         trip.session.withdrawAll();
         if (inputsBack) trip.session.fromInputSlots();
     }
