@@ -140,6 +140,10 @@ public final class PathSearch {
     private final boolean swim;
     private final boolean fly;
     private final java.util.Set<Long> noLeapFrom;
+    /** The deepest fall a missed jump across a gap may be. */
+    private final int leapFall;
+    private int refusedLeaps;
+    private int[] riskyLeap;
     private final Map<Long, Node> nodes = new HashMap<>();
     private final PriorityQueue<Entry> open = new PriorityQueue<>();
     private final Node start;
@@ -172,9 +176,19 @@ public final class PathSearch {
      */
     public PathSearch(NavWorld nav, int sx, int sy, int sz, Goal goal, boolean canPillar, int maxNodes,
         int maxDrop, boolean swim, boolean fly, java.util.Set<Long> noLeapFrom) {
+        this(nav, sx, sy, sz, goal, canPillar, maxNodes, maxDrop, swim, fly, noLeapFrom, maxDrop);
+    }
+
+    /**
+     * @param leapFall the deepest fall a missed jump across a gap may be: the drop limit for a walk, more for a
+     *                 search that only finds out what a deeper one would open
+     */
+    public PathSearch(NavWorld nav, int sx, int sy, int sz, Goal goal, boolean canPillar, int maxNodes,
+        int maxDrop, boolean swim, boolean fly, java.util.Set<Long> noLeapFrom, int leapFall) {
         this.swim = swim;
         this.fly = fly;
         this.noLeapFrom = noLeapFrom;
+        this.leapFall = leapFall;
         this.maxDrop = maxDrop;
         this.nav = nav;
         this.goal = goal;
@@ -198,6 +212,19 @@ public final class PathSearch {
 
     public int expanded() {
         return expanded;
+    }
+
+    /** How many jumps across a gap the search left out only because missing them would be too deep a fall. */
+    public int refusedLeaps() {
+        return refusedLeaps;
+    }
+
+    /**
+     * Of the path's jumps across a gap, the one whose miss is the deepest fall beyond the drop limit, as
+     * {x, y, z of the cell it starts from, cells of gap, blocks of fall}; null when the path has none.
+     */
+    public int[] riskyLeap() {
+        return riskyLeap;
     }
 
     /** How much nearer the goal the path's end is than its start, by the goal's own estimate. */
@@ -243,7 +270,10 @@ public final class PathSearch {
             while (end.parent != null && inAir(end)) end = end.parent;
             progress = start.h - end.h;
             List<Step> steps = new ArrayList<>();
-            for (Node n = end; n != null && n.parent != null; n = n.parent) steps.add(new Step(n.x, n.y, n.z, n.move));
+            for (Node n = end; n != null && n.parent != null; n = n.parent) {
+                steps.add(new Step(n.x, n.y, n.z, n.move));
+                if (n.move == LEAP) noteRisk(n.parent, n);
+            }
             Collections.reverse(steps);
             path = steps;
         }
@@ -321,13 +351,17 @@ public final class PathSearch {
         int x = n.x, y = n.y, z = n.z;
         if (!openAbove(x, y, z)) return;
         for (int[] d : DIRS) {
+            int worst = 0;
             for (int gap = 1; gap <= WIDEST_LEAP; gap++) {
                 int gx = x + d[0] * gap, gz = z + d[1] * gap;
-                if (!gapToLeap(gx, y, gz)) break;
+                int fall = fallInGap(gx, y, gz);
+                if (fall < 0) break;
+                worst = Math.max(worst, fall);
                 int lx = gx + d[0], lz = gz + d[1];
                 if (stand(lx, y, lz) != 1 || !openAbove(lx, y, lz)) continue;
                 if (gap == WIDEST_LEAP && stand(x - d[0], y, z - d[1]) == 0) break;
-                relax(n, lx, y, lz, LEAP, WALK * (gap + 1) + JUMP + LEAP_COST);
+                if (worst > leapFall) refusedLeaps++;
+                else relax(n, lx, y, lz, LEAP, WALK * (gap + 1) + JUMP + LEAP_COST);
                 break;
             }
         }
@@ -338,19 +372,29 @@ public final class PathSearch {
     }
 
     /**
-     * A cell to jump over: open three high, nothing to stand on, and under it, within the fall this walk may take,
-     * a place to stand or water, with no lava or fire by it.
+     * For a cell to jump over (open three high, nothing to stand on): how far a body that misses the jump falls in
+     * it before it stands, 0 when it falls into water. -1 when it is no such cell, or the fall is past any a walk
+     * takes, or lava or fire is on the way down.
      */
-    private boolean gapToLeap(int x, int y, int z) {
-        if (!openAbove(x, y, z) || stand(x, y, z) != 0 || nav.nearHazard(x, y, z)) return false;
-        for (int k = 1; k <= Math.max(1, maxDrop); k++) {
+    private int fallInGap(int x, int y, int z) {
+        if (!openAbove(x, y, z) || stand(x, y, z) != 0 || nav.nearHazard(x, y, z)) return -1;
+        for (int k = 1; k <= FEARLESS_DROP; k++) {
             byte below = nav.cls(x, y - k, z);
-            if (nav.nearHazard(x, y - k, z)) return false;
-            if (below == NavWorld.WATER) return true;
-            if (below != NavWorld.OPEN && below != NavWorld.CLIMB) return false;
-            if (stand(x, y - k, z) != 0) return true;
+            if (nav.nearHazard(x, y - k, z)) return -1;
+            if (below == NavWorld.WATER) return 0;
+            if (below != NavWorld.OPEN && below != NavWorld.CLIMB) return -1;
+            if (stand(x, y - k, z) != 0) return k;
         }
-        return false;
+        return -1;
+    }
+
+    /** Keeps the path's jump whose miss is the deepest fall past the drop limit. */
+    private void noteRisk(Node from, Node to) {
+        int dx = Integer.signum(to.x - from.x), dz = Integer.signum(to.z - from.z);
+        int gap = Math.abs(to.x - from.x) + Math.abs(to.z - from.z) - 1;
+        int worst = 0;
+        for (int i = 1; i <= gap; i++) worst = Math.max(worst, fallInGap(from.x + dx * i, from.y, from.z + dz * i));
+        if (worst > maxDrop && (riskyLeap == null || worst > riskyLeap[4])) riskyLeap = new int[] { from.x, from.y, from.z, gap, worst };
     }
 
     private static boolean openOrWater(byte c) {

@@ -66,6 +66,14 @@ abstract class MoveTask extends Task {
     /** Fails the task with the navigator's reason. */
     protected void failNav() {
         JsonObject detail = nav.failDetail;
+        if (nav.jumpWouldRisk != null) {
+            // The jump across a gap that would get there, and how far missing it falls.
+            if (detail == null) detail = new JsonObject();
+            JsonObject jump = alu.aiplayer.util.J.pos(nav.jumpWouldRisk[0], nav.jumpWouldRisk[1], nav.jumpWouldRisk[2]);
+            jump.addProperty("gap", nav.jumpWouldRisk[3]);
+            jump.addProperty("fall", nav.jumpWouldRisk[4]);
+            detail.add("jumpWouldRisk", jump);
+        }
         if (nav.failBlock != null || nav.climbingBlocksWouldTake > 0) {
             if (detail == null) detail = new JsonObject();
             if (nav.failBlock != null) detail.addProperty("block", nav.failBlock);
