@@ -8,6 +8,7 @@
 
 # 三个工具
 - `computer_shell { at, command }` 跑一行命令，给出 stdout、stderr 和退出状态。只有屏幕最后一行是 shell 提示符（一个路径，后面 ` #`，比如 `/home #`）时才能用。它是这样做的：把一个小脚本敲进 `/tmp`，运行它并把输出送进 `/tmp` 里的文件，读这些文件，再删掉。这几行你会在屏幕上看到滚过去。命令里的相对路径从提示符显示的目录算起。
+- 要跑很久的命令：`timeout`（秒，默认 20）是 computer_shell 等多久；到时它让命令继续跑，把已有的东西交回来。带 `background: true` 时它立刻返回，命令结束时退出状态、stdout 和 stderr 会自己送到你这里并叫醒你（最迟 30 分钟后，届时有多少给多少）。在那之前这台电脑的 shell 被占着：computer_shell 和 computer_edit 的写命令在那里不干，computer_screen 照常能用。结束时你要是够不着它，结果照样送到，它的文件留在 `/tmp` 里，等你以后 `rm`。
 - `computer_edit` 是文本编辑器工具：`view`（带行号，`view_range`）、`create`（`file_text`）、`str_replace`（`old_str` 必须恰好出现一次）、`insert`（`insert_line`、`new_str`）。路径是绝对路径。三个会写的命令把整个文件经键盘送过去，再从盘上读回来；结果里说盘上的是不是和送的一样。文件在 shell 所在目录之下时，是原样拖到屏幕上的；在别处时，是敲进 `cat` 的，`cat` 总会给最后一行补上换行。这一点要紧时，先 `cd` 到文件所在的目录。
 - `computer_screen { at, text?, keys? }` 给出屏幕；给了 `text`（原样敲，不加回车）或 `keys`（`enter`、`tab`、`backspace`、`up`、`down`、`ctrl+c`、`ctrl+d`、`ctrl+alt+c`、`f1`…）就先打字。结果回来时屏幕可能还没变：先再看一次，再判断是不是什么都没发生。凡是不是一行普通命令的事都用它：回答程序问的问题、在屏幕上画东西的程序（`edit`、`less`、不带文件的 `lua`）、打断程序。
 - 没有哪个工具能知道电脑收没收到敲的东西：忙着的电脑最多排 1,024 个信号，多的一声不响就丢了。所以每个结果报的都是读回来的东西；读回来什么都没有，就是什么都没发生，看一眼屏幕再试。
@@ -18,12 +19,12 @@
 - 它的程序：`address alias cat cd clear components cp date df dmesg du echo edit find flash free grep head hostname install label less list ln ls lshw lua man mkdir mktmp mount mv pastebin primary ps pwd rc reboot redstone resolution rm rmdir set sh shutdown sleep source time touch tree umount unalias unset uptime useradd userdel wget which yes`。`man <名字>` 说明其中一个。
 - bash 里靠那些缺了的程序做的事，用 Lua 做：用 computer_edit 写一个小的 `.lua` 文件，再运行它。
 - 退出状态：由程序的第一个返回值决定。什么都不返回或 `true` 是 0，`false` 是 1，数字就是它自己，别的值是 2，没接住的 Lua 错误是 128；找不到的命令是 1，stderr 上有 `file not found`。打印了错误却什么都不返回的程序照样报 0，`wget` 每一种失败都是这样。所以 0 不算证明：看 stderr，并且检查结果本身（文件在不在，大小对不对）。
-- 在空的提示符上按 `ctrl+d` 会结束 shell，它会清屏重新开始。`ctrl+c` 打断在等事件或在 sleep 的程序；`ctrl+alt+c` 直接结束正在跑的程序。只算不等的程序两个都听不到。
+- 在空的提示符上按 `ctrl+d` 会结束 shell，它会清屏重新开始。`ctrl+c` 是一个请求：在等事件或在 sleep 的程序会收到它，可以接住，也可以不理。`ctrl+alt+c` 结束正在跑的程序。只算不等的程序两个都听不到。
 
 # 限制
 - 程序连续 5 秒不让出（没有 `os.sleep`，没有等事件），整台电脑就崩溃，报"too long without yielding"。长循环里放 `os.sleep(0)`。
 - 内存很小（这里一条内存 192 KB 到 1 MB）；用光了电脑就崩溃，报"not enough memory"。大文件分段读，不要攒巨大的表或字符串。
-- `/tmp` 只有 64 KB，每次开机清空。命令的输出比那里剩的空间大，多出来的就没了：把大输出送到盘上的文件里（`find / > /home/all.txt`），再用 computer_edit 读。
+- `/tmp` 只有 64 KB，每次开机清空，而且是共用的：命令运行期间，computer_shell 把它的脚本和命令的输出放在那里，和你放在那里的东西挤在一起。每个文件除内容外还要占 512 字节。剩的地方太少时 computer_shell 不干；`/tmp` 满了导致输出不全或命令的结束记不下来时，结果里会说。`df` 看还剩多少；不再需要的就 `rm`（`/tmp/alu-*` 是 computer_shell 留下的）。把大输出送到盘上的文件里（`find / > /home/all.txt`），再用 computer_edit 读。
 - 盘：三个等级的硬盘是 1、2、4 MB，软盘 512 KB；`df` 看还剩多少。一个文件系统同时最多开 16 个文件。
 - 屏幕是 50x16、80x25 或 160x50 个字符，取屏幕和显卡两者里小的。长行会折行；从上面滚出去的就没了，所以长输出送进文件。
 - Lua 是 5.2，除非 CPU 被切换过。

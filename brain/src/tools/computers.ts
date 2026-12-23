@@ -8,12 +8,15 @@
 //
 // The shell tool has no channel of its own either. It types a small script into /tmp, runs it with `source` with
 // stdout and stderr sent to files, and reads those files from the server once a last file says the shell is back.
+// The body does the waiting for that file (computer.wait answers once, when it is there); with a body from before that
+// method the brain looks again and again instead. A command run with "background" is typed the same way and the call
+// returns at once: the wait goes on here, outside any turn, and its outcome is handed to the line that started it.
 
 import { BridgeError } from '../bridge/protocol.ts'
-import type { BlockPos, ComputerFacts, ComputerFile, ComputerScreen } from '../bridge/protocol.ts'
+import type { BlockPos, ComputerFacts, ComputerFile, ComputerScreen, ComputerWait } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
 import { formatPos } from './format.ts'
-import { arr, int, num, obj, pos, str } from './schema.ts'
+import { arr, bool, int, num, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
 
@@ -21,8 +24,12 @@ import type { Tool, ToolContext, ToolResult } from './types.ts'
 export const computerSettings = {
   /** After a line is sent, before the next: a program that has just started must be the one to read it. */
   settleMs: 400,
-  /** Between two looks at the disk or the screen while waiting. */
+  /** Between two looks at the disk or the screen while waiting, where the body cannot do the waiting. */
   pollMs: 250,
+  /** The longest the body is asked to wait in one request; a longer wait asks again. */
+  waitSliceMs: 30_000,
+  /** How long a command run in the background is watched before its outcome is handed over as it stands. */
+  backgroundMaxMs: 30 * 60_000,
   /** How long a written file may take to show on the disk. */
   writeWaitMs: 4000,
   /** How long the computer may take to read one part of a file typed into cat and close it. */
@@ -44,7 +51,37 @@ const PASTE_MAX_LINES = 900
 /** Text up to this long is typed key by key; longer text is pasted. */
 const TYPE_MAX_CHARS = 120
 
+/** What OpenComputers charges a file system for each file besides its bytes (the mod's default, and GTNH's). */
+const FILE_COST = 512
+/**
+ * What a command needs free in /tmp besides its script: the five files it leaves there (script, stdout, stderr,
+ * status, end), and room for some output.
+ */
+const TMP_ROOM = 5 * FILE_COST + 2048
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+// ── Commands left running in the background ──
+
+interface BackgroundRun {
+  id: string
+  /** The command's first line, shortened. */
+  command: string
+}
+
+/**
+ * The commands this brain started in the background and has not collected yet, by bot and computer. While one is
+ * here nothing else is typed into that computer's shell: not while it runs, and not while its files are collected.
+ * It lives as long as the brain: after a restart the command still runs on the computer, unwatched.
+ */
+export const backgroundRuns = new Map<string, BackgroundRun>()
+
+const runKey = (ctx: ToolContext, machineAt: BlockPos): string => `${ctx.botName}|${formatPos(machineAt)}`
+
+function commandLabel(command: string): string {
+  const first = command.split('\n').find((line) => line.trim() !== '')?.trim() ?? ''
+  return first.length > 60 ? `${first.slice(0, 59)}…` : first
+}
 
 // ── Facts ──
 
@@ -141,7 +178,7 @@ const HELPER_ONLY_LOOKS = N_('Not done: a helper only looks, and this would type
  * The screen as it is when a line is about to be typed into the shell: the machine running, a screen with a keyboard,
  * and a shell prompt on its last line. Otherwise why not, with what the screen shows.
  */
-async function atPrompt(ctx: ToolContext, at: BlockPos): Promise<{ cwd: string } | ToolResult> {
+async function atPrompt(ctx: ToolContext, at: BlockPos): Promise<{ cwd: string; machineAt: BlockPos } | ToolResult> {
   const s = await ctx.bridge.computerScreen(ctx.botName, at)
   const why =
     s.computer === false
@@ -154,13 +191,19 @@ async function atPrompt(ctx: ToolContext, at: BlockPos): Promise<{ cwd: string }
             ? _('no keyboard is attached to its screen')
             : undefined
   if (why) return fail(`${_('Nothing was typed: {{why}}.', { why })}\n${screenReport(at, s)}`)
+  const busy = backgroundRuns.get(runKey(ctx, s.at ?? at))
+  if (busy) {
+    return fail(
+      `${_('Nothing was typed: the command you left running in the background on this computer ({{id}}: {{command}}) has not ended, and its shell takes nothing else until it has. Its outcome comes to you by itself. computer_screen shows its screen; ctrl+alt+c there ends it.', { id: busy.id, command: busy.command })}\n${screenReport(at, s)}`,
+    )
+  }
   const prompt = shellPrompt(s.lines ?? [])
   if (!prompt) {
     return fail(
       `${_('Nothing was typed: the last line on the screen is not an OpenOS shell prompt (a path, then " #"), so a program may be running or something is half typed. Use computer_screen to see to it (ctrl+c interrupts a program), then call this again.')}\n${screenReport(at, s)}`,
     )
   }
-  return prompt
+  return { cwd: prompt.cwd, machineAt: s.at ?? at }
 }
 
 // ── Files, read from the server ──
@@ -195,14 +238,104 @@ async function readWhole(ctx: ToolContext, at: BlockPos, path: string, maxBytes 
   }
 }
 
+/** How a wait for a file ended. */
+type WaitEnd = NonNullable<ComputerWait['reason']>
+
+/** The promise's value, or undefined as soon as the signal aborts (the request itself is left to end on its own). */
+function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T | undefined> {
+  if (!signal) return promise
+  if (signal.aborted) {
+    promise.catch(() => {})
+    return Promise.resolve(undefined)
+  }
+  return new Promise((resolve, reject) => {
+    const stop = (): void => resolve(undefined)
+    signal.addEventListener('abort', stop, { once: true })
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
+  })
+}
+
+/** The file's size on the disk; undefined when there is no such file. */
+async function fileSize(ctx: ToolContext, at: BlockPos, path: string): Promise<number | undefined> {
+  try {
+    return (await ctx.bridge.computerRead(ctx.botName, at, path, { offset: 0, limit: 1 })).size ?? 0
+  } catch (e) {
+    if (e instanceof BridgeError && e.code === 'not_found' && /^no such file/.test(e.message)) return undefined
+    throw e
+  }
+}
+
+/** What a failed look at a file says about the computer, when it says something: its chunk or its /tmp is gone. */
+function goneAs(e: unknown): WaitEnd | undefined {
+  if (!(e instanceof BridgeError) || e.code !== 'not_found') return undefined
+  return /is not loaded/.test(e.message) ? 'unloaded' : 'stopped'
+}
+
+/**
+ * Waits for a file of the computer: until it is there (with size: until it is exactly that many bytes), the computer
+ * stops or is unloaded, or the time is up. The body waits, one request at a time; with a body that cannot, or that
+ * has too many waiting, the brain looks at the disk every pollMs and at the machine every eighth look.
+ */
+async function waitForFile(ctx: ToolContext, at: BlockPos, path: string, waitMs: number, size?: number): Promise<WaitEnd> {
+  const until = Date.now() + waitMs
+  let body = true
+  for (let look = 0; ; look++) {
+    const left = until - Date.now()
+    if (body) {
+      try {
+        const res = await unlessAborted(ctx.bridge.computerWait(ctx.botName, at, path, { timeoutMs: Math.max(0, Math.min(left, computerSettings.waitSliceMs)), ...(size !== undefined ? { size } : {}) }), ctx.signal)
+        if (res?.reason !== undefined && res.reason !== 'timeout') return res.reason
+      } catch (e) {
+        const gone = goneAs(e)
+        if (gone) return gone
+        if (!(e instanceof BridgeError)) throw e
+        if (e.code === 'unknown_method' || e.code === 'too_large') {
+          body = false
+          continue
+        }
+        // The connection dropped or the answer was lost: the wait goes on with the next request.
+        if (e.code !== 'timeout' && e.code !== 'disconnected') throw e
+        await sleep(computerSettings.pollMs)
+      }
+    } else {
+      try {
+        const have = await fileSize(ctx, at, path)
+        if (have !== undefined && (size === undefined || have === size)) return 'found'
+        if (look % 8 === 7 && (await ctx.bridge.computerScreen(ctx.botName, at)).running !== true) return 'stopped'
+      } catch (e) {
+        const gone = goneAs(e)
+        if (gone) return gone
+        throw e
+      }
+      if (Date.now() < until && ctx.signal?.aborted !== true) await sleep(computerSettings.pollMs)
+    }
+    if (Date.now() >= until || ctx.signal?.aborted === true) return 'timeout'
+  }
+}
+
 /** Waits until the file on the disk reads as this text; the last thing read when it never does. */
 async function readUntil(ctx: ToolContext, at: BlockPos, path: string, expected: string, waitMs: number): Promise<WholeFile | undefined> {
   const until = Date.now() + waitMs
+  const size = Buffer.byteLength(expected, 'utf8')
   for (;;) {
+    const end = await waitForFile(ctx, at, path, Math.max(0, until - Date.now()), size)
     const now = await readWhole(ctx, at, path)
     if (now && now.whole && now.text === expected) return now
-    if (Date.now() >= until || ctx.signal?.aborted === true) return now
+    if (end !== 'found' || Date.now() >= until || ctx.signal?.aborted === true) return now
+    // The right size and other text: something else is being written there.
     await sleep(computerSettings.pollMs)
+  }
+}
+
+/** Free and total bytes of the computer's /tmp; undefined when the body does not say. */
+async function tmpSpace(ctx: ToolContext, at: BlockPos): Promise<{ free: number; total: number } | undefined> {
+  try {
+    const tmp = (await ctx.bridge.computerState(ctx.botName, at)).filesystems?.find((fs) => fs.mount === '/tmp')
+    if (tmp?.used === undefined || tmp.total === undefined) return undefined
+    return { free: Math.max(0, tmp.total - tmp.used), total: tmp.total }
+  } catch (e) {
+    if (e instanceof BridgeError) return undefined
+    throw e
   }
 }
 
@@ -417,6 +550,137 @@ function shellReport(parts: { status?: number; out?: WholeFile; err?: WholeFile 
   return [head, ...section('stdout', parts.out), ...section('stderr', parts.err)].join('\n')
 }
 
+/** Why there is no room in /tmp for a command, when there is none. */
+async function noRoom(ctx: ToolContext, at: BlockPos, script: string): Promise<string | undefined> {
+  const space = await tmpSpace(ctx, at)
+  const need = Buffer.byteLength(script, 'utf8') + TMP_ROOM
+  if (!space || space.free >= need) return undefined
+  const lines = [
+    _('Nothing was typed: /tmp on the computer has {{free}} of {{total}} bytes free, and the command needs about {{need}} there: its script and the files that catch its output and report its end (each file costs {{cost}} bytes besides what is in it). Without that room it could not report back.', { ...space, need, cost: FILE_COST }),
+  ]
+  try {
+    const tmp = await ctx.bridge.computerList(ctx.botName, at, '/tmp', { limit: 200 })
+    const own = (tmp.entries ?? []).filter((entry) => entry.name.startsWith('alu-'))
+    const bytes = own.reduce((sum, entry) => sum + FILE_COST + (entry.size ?? 0), 0)
+    lines.push(
+      own.length > 0
+        ? _('/tmp holds {{total}} files; {{count}} of them are left from earlier commands of this tool (/tmp/alu-*, {{bytes}} bytes with their cost). rm what is no longer needed, then call this again.', { total: tmp.total ?? own.length, count: own.length, bytes })
+        : _('/tmp holds {{total}} files, none of them this tool\'s. rm what is no longer needed, then call this again.', { total: tmp.total ?? 0 }),
+    )
+  } catch (e) {
+    if (!(e instanceof BridgeError)) throw e
+  }
+  return lines.join(' ')
+}
+
+/**
+ * Removes a command's temporary files by typing rm, and sees that it happened. Typing needs the shell at its prompt
+ * and the bot within reach with no task running; when it cannot be typed the files stay, and the sentence returned
+ * says so and why. Empty when they are gone.
+ */
+async function removeFiles(ctx: ToolContext, at: BlockPos, files: ShellFiles): Promise<string> {
+  const left = (why: string): string => _('The temporary files {{files}} were left behind ({{why}}); /tmp is small, so rm them when you are at its keyboard and the shell is free.', { files: files.all, why })
+  try {
+    const s = await ctx.bridge.computerScreen(ctx.botName, at)
+    if (!shellPrompt(s.lines ?? [])) return left(_('the shell is not at an empty prompt'))
+    await ctx.bridge.computerInput(ctx.botName, at, { paste: `rm ${files.all}\n` })
+  } catch (e) {
+    if (!(e instanceof BridgeError)) throw e
+    return left(e.code === 'out_of_reach' ? _('you are no longer within reach of its keyboard') : e.code === 'busy' ? _('a task of yours is running, and nothing is typed meanwhile') : e.message)
+  }
+  const prefix = files.script.slice('/tmp/'.length, -'sh'.length)
+  const until = Date.now() + computerSettings.writeWaitMs
+  for (;;) {
+    await sleep(computerSettings.pollMs)
+    let count = 0
+    try {
+      const tmp = await ctx.bridge.computerList(ctx.botName, at, '/tmp', { limit: 200 })
+      count = (tmp.entries ?? []).filter((entry) => entry.name.startsWith(prefix)).length
+    } catch (e) {
+      if (!(e instanceof BridgeError)) throw e
+    }
+    if (count === 0) return ''
+    if (Date.now() >= until || ctx.signal?.aborted === true) return _('The temporary files {{files}} are still there; rm them when the shell is free.', { files: files.all })
+  }
+}
+
+/**
+ * Waits for a command that was typed to end, for at most waitMs, and tells how it went: the status, stdout and
+ * stderr once the shell is back, or why there are none.
+ */
+async function shellOutcome(ctx: ToolContext, at: BlockPos, files: ShellFiles, waitMs: number): Promise<ToolResult> {
+  const end = await waitForFile(ctx, at, files.done, waitMs)
+  if (end === 'unloaded') {
+    return fail(_('The computer is no longer loaded (nobody is near it and nothing keeps its chunk loaded): the command stands still with it until someone is near again, and its files cannot be read meanwhile. The temporary files {{files}} are still there.', { files: files.all }))
+  }
+  if (end === 'stopped') {
+    const s = await ctx.bridge.computerScreen(ctx.botName, at)
+    return fail(`${_('The computer stopped while the command ran; what it printed went with /tmp.')}\n${screenReport(at, s)}`)
+  }
+  const out = await readWhole(ctx, at, files.out, 131_072)
+  const err = await readWhole(ctx, at, files.err, 131_072)
+  const printed = { ...(out ? { out } : {}), ...(err ? { err } : {}) }
+  const data = { stdout: out?.text ?? '', stderr: err?.text ?? '' }
+  const space = await tmpSpace(ctx, at)
+  const spaceLeft = space ? _('{{free}} of {{total}} bytes free', space) : undefined
+
+  let head: string
+  let recorded = true
+  if (end === 'timeout') {
+    // No file says the shell is back. It is back all the same when its prompt shows, which is what a full /tmp
+    // looks like: the file could not be written.
+    const s = await ctx.bridge.computerScreen(ctx.botName, at)
+    const full = space !== undefined && space.free < FILE_COST ? _('/tmp is full ({{left}})', { left: spaceLeft ?? '' }) : /not enough space/i.test((s.lines ?? []).join('\n')) ? _('the screen says "not enough space"') : undefined
+    if (!shellPrompt(s.lines ?? [])) {
+      const seconds = Math.round(waitMs / 1000)
+      const still = full
+        ? _('Not back at the prompt after {{seconds}} s, and {{full}}: what the command prints from here on is lost, and its end cannot be recorded while /tmp has no room, so only the screen tells whether it still runs. ctrl+c with computer_screen asks it to stop, ctrl+alt+c ends it. Its output so far is below. The temporary files {{files}} stay until you rm them or the computer restarts.', { seconds, full, files: files.all })
+        : _('Still running after {{seconds}} s; it was left running. ctrl+c with computer_screen interrupts it (ctrl+alt+c kills it). Its output so far is below; the shell writes in blocks, so the latest may be missing. The temporary files {{files}} stay until you rm them or the computer restarts.', { seconds, files: files.all })
+      return { content: `${shellReport(printed, still)}\n${screenReport(at, s)}`, isError: true, data: { finished: false, ...data } }
+    }
+    // The prompt comes back after the file is written: one that is there now was written as the time ran out.
+    if ((await fileSize(ctx, at, files.done)) !== undefined) return shellOutcome(ctx, at, files, 0)
+    recorded = false
+    head = full
+      ? _('The command ended, but its end could not be recorded: {{full}}. stdout and stderr below may be cut short for the same reason.', { full })
+      : _('The shell is back at its prompt, but the command did not record its end (it was ended from the keyboard, or the line was cut short).')
+  } else {
+    head = ''
+  }
+
+  const status = shellStatus((await readWhole(ctx, at, files.status, 64))?.text)
+  const reported =
+    status !== undefined
+      ? _('Exit status the shell reported: {{status}}.', { status })
+      : recorded
+        ? _('The shell came back without reporting a status: the script stopped before its last line.')
+        : _('No exit status was recorded either.')
+  head = head === '' ? reported : `${head} ${reported}`
+  const cut = recorded && space !== undefined && space.free < FILE_COST ? `\n${_('/tmp ran full while the command ran ({{left}}): stdout or stderr above may be cut short.', { left: spaceLeft ?? '' })}` : ''
+  const left = await removeFiles(ctx, at, files)
+  return {
+    content: `${shellReport(printed, head)}${cut}${left === '' ? '' : `\n${left}`}`,
+    data: { finished: true, ...(status !== undefined ? { status } : {}), ...data },
+  }
+}
+
+/**
+ * Follows a command left running in the background to its end and hands its outcome to the line that started it.
+ * Nothing here belongs to a turn any more: whatever goes wrong becomes the outcome.
+ */
+async function followInBackground(ctx: ToolContext, at: BlockPos, key: string, run: BackgroundRun, files: ShellFiles, deliver: (text: string) => void): Promise<void> {
+  let outcome: string
+  try {
+    outcome = (await shellOutcome(ctx, at, files, computerSettings.backgroundMaxMs)).content
+  } catch (e) {
+    const told = explain(e, false)
+    outcome = _('It could no longer be followed: {{reason}} Whether it ended is not known; computer_screen shows its screen. The temporary files {{files}} may still be there.', { reason: told?.content ?? (e instanceof Error ? e.message : String(e)), files: files.all })
+  } finally {
+    backgroundRuns.delete(key)
+  }
+  deliver(`${_('The command you left running in the background on the computer at {{at}} ({{id}}: {{command}}) has an outcome:', { at: formatPos(at), id: run.id, command: run.command })}\n${outcome}`)
+}
+
 export const computerShell: Tool = {
   name: 'computer_shell',
   description: N_(
@@ -427,17 +691,21 @@ export const computerShell: Tool = {
       at: pos(N_('Its case, screen or keyboard.')),
       command: str(N_('Several lines run one after the other.'), { maxLength: 4000 }),
       timeout: num(N_('Seconds to wait (default 20); then it is left running.'), { min: 1, max: SHELL_TIMEOUT_MAX_SEC }),
+      background: bool(N_('Return at once; the outcome wakes you.')),
     },
     ['at', 'command'],
   ),
-  run: (ctx: ToolContext, i: { at: BlockPos; command: string; timeout?: number }) =>
+  run: (ctx: ToolContext, i: { at: BlockPos; command: string; timeout?: number; background?: boolean }) =>
     guarded(true, async () => {
       if (ctx.helper !== undefined) return fail(t(HELPER_ONLY_LOOKS))
+      if (i.background === true && !ctx.background) return fail(_('Nothing was typed: only the work line can be woken by a command left in the background. Run it without background.'))
       const at = i.at
       const prompt = await atPrompt(ctx, at)
       if ('content' in prompt) return prompt
       const files = shellFiles(computerSettings.newId())
       const script = shellScript(i.command, files)
+      const full = await noRoom(ctx, at, script)
+      if (full !== undefined) return fail(full)
 
       const written = await typeIntoCat(ctx, at, files.script, files.script, script)
       if (!written || written.text !== script) {
@@ -446,73 +714,22 @@ export const computerShell: Tool = {
       }
 
       await ctx.bridge.computerInput(ctx.botName, at, { paste: shellRunLine(files) })
-      const waitMs = Math.round((i.timeout ?? SHELL_TIMEOUT_DEFAULT_SEC) * 1000)
-      const until = Date.now() + waitMs
-      let finished = false
-      let stopped: ComputerScreen | undefined
-      for (let poll = 0; ; poll++) {
-        await sleep(computerSettings.pollMs)
-        let gone = false
-        try {
-          if (await readWhole(ctx, at, files.done, 64)) {
-            finished = true
-            break
-          }
-        } catch (e) {
-          // /tmp itself is gone: the computer stopped, and took it along.
-          if (!(e instanceof BridgeError) || e.code !== 'not_found') throw e
-          gone = true
-        }
-        if (gone || poll % 8 === 7) {
-          const s = await ctx.bridge.computerScreen(ctx.botName, at)
-          if (gone || s.running !== true) {
-            stopped = s
-            break
-          }
-        }
-        if (Date.now() >= until || ctx.signal?.aborted === true) break
-      }
+      if (i.background !== true || !ctx.background) return shellOutcome(ctx, at, files, Math.round((i.timeout ?? SHELL_TIMEOUT_DEFAULT_SEC) * 1000))
 
-      if (stopped) {
-        return fail(`${_('The computer stopped while the command ran; what it printed went with /tmp.')}\n${screenReport(at, stopped)}`)
-      }
-      const out = await readWhole(ctx, at, files.out, 131_072)
-      const err = await readWhole(ctx, at, files.err, 131_072)
-      if (!finished) {
-        const s = await ctx.bridge.computerScreen(ctx.botName, at)
-        const head = _(
-          'Still running after {{seconds}} s; it was left running. ctrl+c with computer_screen interrupts it (ctrl+alt+c kills it). Its output so far is below; the shell writes in blocks, so the latest may be missing. The temporary files {{files}} stay until you rm them or the computer restarts.',
-          { seconds: Math.round(waitMs / 1000), files: files.all },
-        )
-        return { content: `${shellReport({ ...(out ? { out } : {}), ...(err ? { err } : {}) }, head)}\n${screenReport(at, s)}`, isError: true, data: { finished: false, stdout: out?.text ?? '', stderr: err?.text ?? '' } }
-      }
-      const status = shellStatus((await readWhole(ctx, at, files.status, 64))?.text)
-
-      // Tidy up, and see that it happened: the line is typed like any other.
-      await ctx.bridge.computerInput(ctx.botName, at, { paste: `rm ${files.all}\n` })
-      const prefix = files.script.slice('/tmp/'.length, -'sh'.length)
-      const cleanUntil = Date.now() + computerSettings.writeWaitMs
-      let left = 0
-      for (;;) {
-        await sleep(computerSettings.pollMs)
-        try {
-          const tmp = await ctx.bridge.computerList(ctx.botName, at, '/tmp', { limit: 200 })
-          left = (tmp.entries ?? []).filter((entry) => entry.name.startsWith(prefix)).length
-        } catch (e) {
-          if (!(e instanceof BridgeError)) throw e
-          left = 0
-        }
-        if (left === 0 || Date.now() >= cleanUntil || ctx.signal?.aborted === true) break
-      }
-
-      const head =
-        status === undefined
-          ? _('The shell came back without reporting a status: the script stopped before its last line.')
-          : _('Exit status the shell reported: {{status}}.', { status })
-      const tail = left > 0 ? `\n${_('The temporary files {{files}} are still there; rm them when the shell is free.', { files: files.all })}` : ''
+      const id = files.script.slice('/tmp/alu-'.length, -'.sh'.length)
+      const run: BackgroundRun = { id, command: commandLabel(i.command) }
+      const key = runKey(ctx, prompt.machineAt)
+      backgroundRuns.set(key, run)
+      const deliver = ctx.background.start(_('the command {{id}} left running on the computer at {{at}}', { id, at: formatPos(prompt.machineAt) }))
+      // The turn's signal ends with the turn; the command does not.
+      const { signal: _turn, ...outside } = ctx
+      void followInBackground(outside, at, key, run, files, deliver)
       return {
-        content: `${shellReport({ ...(out ? { out } : {}), ...(err ? { err } : {}) }, head)}${tail}`,
-        data: { finished: true, ...(status !== undefined ? { status } : {}), stdout: out?.text ?? '', stderr: err?.text ?? '' },
+        content: _(
+          'Typed, and left running in the background as {{id}}. When it ends, its exit status, stdout and stderr come to you by themselves and wake you (after {{minutes}} min at the latest, with what there is by then), so there is nothing to wait or poll for. Until then this computer\'s shell takes nothing else from computer_shell or computer_edit. computer_screen shows its screen; ctrl+alt+c there ends the command.',
+          { id, minutes: Math.round(computerSettings.backgroundMaxMs / 60_000) },
+        ),
+        data: { finished: false, background: true, id },
       }
     }),
 }

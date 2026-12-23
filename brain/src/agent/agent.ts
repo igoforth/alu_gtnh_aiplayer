@@ -691,6 +691,12 @@ export class Agent {
   private unseenArrivals = 0
   /** The routine was stopped by the full stop: its outcome is kept only as background and doesn't wake the model. */
   private quietRoutineEnd = false
+  /**
+   * What tools left going in the background and this line waits for (a command on a computer), with the phrase that
+   * names each. quiet: everything was stopped since, so its outcome is kept as background and doesn't wake the model.
+   */
+  private readonly awaited = new Map<number, { what: string; quiet: boolean }>()
+  private awaitedCount = 0
   /** When and how the last turn ended. */
   private lastTurn: LinePeek['lastTurn']
   /** The last few tool calls in the running turn (used by worker_status). */
@@ -1227,11 +1233,51 @@ export class Agent {
     } finally {
       this.quietRoutineEnd = false
     }
+    for (const entry of this.awaited.values()) entry.quiet = true
     this.failureStreak = 0
     this.pushBackground(note)
     this.persist()
     this.notifyIdle()
     return { ...(turn ? { turn } : {}), toolRunning, dropped: dropped.length + unseen, ...(routineId !== undefined ? { routine: routineId } : {}), ...(routineTask !== undefined ? { routineTask } : {}), settled }
+  }
+
+  /** Whether this line waits for something a tool left going in the background. */
+  awaiting(): boolean {
+    return this.awaited.size > 0
+  }
+
+  /** What it waits for there, a phrase each. */
+  awaitingWhat(): string[] {
+    return [...this.awaited.values()].map((entry) => entry.what)
+  }
+
+  /** The interface for tools that leave something going after their call returns (ToolContext.background). */
+  private backgroundAccess(): NonNullable<ToolContext['background']> {
+    return {
+      start: (what) => {
+        const key = ++this.awaitedCount
+        this.awaited.set(key, { what, quiet: false })
+        return (outcome) => {
+          const entry = this.awaited.get(key)
+          if (!entry) return
+          this.awaited.delete(key)
+          this.deps.links?.outside?.()
+          this.log.add({ kind: 'info', text: firstLine(outcome, 160), detail: outcome })
+          const ev: AgentEvent = { type: 'notice', time: this.now(), wake: !entry.quiet, text: outcome }
+          if (entry.quiet) {
+            // Stopped by the full stop since: the outcome is there for the model to see later, without waking it
+            this.pushBackground(ev)
+            this.persist()
+          } else if (this.stopped) {
+            // The brain is shutting down: saved with the queued events, told after the next start
+            this.pending.push(ev)
+            this.persist()
+          } else {
+            this.handleEvent(ev)
+          }
+        }
+      },
+    }
   }
 
   /** The "cancel task" sent when the routine stopped has gone out (or there was none). */
@@ -1422,7 +1468,7 @@ export class Agent {
     // other events in the batch are handled as usual.
     for (let i = triggers.length - 1; i >= 0; i--) {
       const ev = triggers[i]!
-      if (ev.type === 'todo' && (!snapshot.bodyIdle || this.tracked.size > 0 || this.routine?.isRunning() || !links?.todoCurrent?.(ev))) triggers.splice(i, 1)
+      if (ev.type === 'todo' && (!snapshot.bodyIdle || this.tracked.size > 0 || this.routine?.isRunning() || this.awaited.size > 0 || !links?.todoCurrent?.(ev))) triggers.splice(i, 1)
     }
     if (triggers.length === 0) {
       giveBack()
@@ -1854,6 +1900,7 @@ export class Agent {
       parts.push(own.length === 1 ? _('waiting for the task it started to end: {{tasks}}', { tasks }) : _('waiting for the tasks it started to end: {{tasks}}', { tasks }))
     }
     if (routine) parts.push(_('its routine {{id}} ({{name}}) is running in the background', { id: routine.id, name: routine.name }))
+    for (const entry of this.awaited.values()) parts.push(_('waiting for {{what}}', { what: entry.what }))
     if (this.pending.length > 0) parts.push(this.pending.length === 1 ? _('1 event that just arrived is waiting for it') : _('{{count}} events that just arrived are waiting for it', { count: this.pending.length }))
     return parts.length > 0 ? parts.join(_('; ')) : undefined
   }
@@ -2551,6 +2598,7 @@ export class Agent {
       questProgress: this.questProgress,
       surroundings: this.surroundings,
       ...(this.routine ? { routines: this.routineAccess() } : {}),
+      ...(this.line === 'work' ? { background: this.backgroundAccess() } : {}),
       // Lookup tools called inside a program: available to both lines (only when there is a sandbox to run programs
       // in)
       ...(this.deps.design ? { queryFromProgram: (name: string, input: unknown) => this.queryFromProgram(name, input, signal) } : {}),

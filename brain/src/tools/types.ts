@@ -169,6 +169,18 @@ export interface ChatLogAccess {
   recent(opts: { since?: number; limit?: number; player?: string }): { lines: ChatLine[]; matched: number; kept: number }
 }
 
+/**
+ * For what a tool starts and leaves going after its call has returned (a command left running on a computer): the
+ * line counts as still at work until the outcome is handed over, and the outcome wakes it.
+ */
+export interface BackgroundAccess {
+  /**
+   * Notes that the line now waits for this (what: a phrase for status lines, in the bot's language). The function
+   * returned hands over the outcome, once; its text is shown to the model as it is.
+   */
+  start(what: string): (outcome: string) => void
+}
+
 export interface ReminderAccess {
   /**
    * Registers a reminder and returns when it comes due (epoch ms). line is the line that set it: that is the one
@@ -244,6 +256,8 @@ export interface ToolContext {
   bridge: BridgeApi
   memory: MemoryAccess
   reminders: ReminderAccess
+  /** Only the work line has it: being woken by what a tool left going in the background. */
+  background?: BackgroundAccess
   watchers?: WatcherAccess
   manuals: ManualAccess
   /**
