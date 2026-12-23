@@ -1732,7 +1732,8 @@ const HOLD_STOPS: Record<string, string> = {
  * What it did is decided by the world and by what it wears; only what is visible is reported here.
  */
 export function holdResultLines(result: Record<string, unknown>, params?: Record<string, unknown>): string[] {
-  const keys = ['jump', 'sneak'].filter((k) => params?.[k] === true)
+  const keys = ['jump', 'sneak', 'sprint'].filter((k) => params?.[k] === true)
+  if (params?.jumpAtEdge === true) keys.push('jump where the floor ends')
   const toward = isRecord(params?.toward) ? params.toward : undefined
   if (toward) keys.push(`forward toward (${String(toward.x)}, ${String(toward.z)})`)
   const held = typeof result.held === 'number' ? result.held : 0

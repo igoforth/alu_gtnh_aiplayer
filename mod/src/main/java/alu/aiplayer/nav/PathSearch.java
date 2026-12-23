@@ -48,6 +48,11 @@ public final class PathSearch {
      * a flight that is followed by another kind of step, or by none, lands in its cell.
      */
     public static final byte FLY = 10;
+    /**
+     * Jump across a gap of one to three cells that have no floor, straight ahead to a floor at the same height:
+     * running for the wider ones. Only where missing the jump is a fall the walk may take, or into water.
+     */
+    public static final byte LEAP = 11;
 
     public static final class Step {
 
@@ -83,6 +88,10 @@ public final class PathSearch {
     private static final int[] FLY_RUNS = { 1, 2, 4, 8, 16 };
     /** Flight is planned below this height only. */
     private static final int FLY_CEILING = 250;
+    /** The widest gap jumped: a running jump clears three cells with room to spare, four only with a long run. */
+    private static final int WIDEST_LEAP = 3;
+    /** Lining up, and what a miss would cost, on top of the way across. */
+    private static final double LEAP_COST = 12.0;
     private static final double HEURISTIC_WEIGHT = 1.3;
     /** How far a bot that can be hurt will let itself fall. */
     public static final int SAFE_DROP = 3;
@@ -130,6 +139,7 @@ public final class PathSearch {
     private final int maxDrop;
     private final boolean swim;
     private final boolean fly;
+    private final java.util.Set<Long> noLeapFrom;
     private final Map<Long, Node> nodes = new HashMap<>();
     private final PriorityQueue<Entry> open = new PriorityQueue<>();
     private final Node start;
@@ -154,8 +164,17 @@ public final class PathSearch {
      */
     public PathSearch(NavWorld nav, int sx, int sy, int sz, Goal goal, boolean canPillar, int maxNodes,
         int maxDrop, boolean swim, boolean fly) {
+        this(nav, sx, sy, sz, goal, canPillar, maxNodes, maxDrop, swim, fly, Collections.<Long>emptySet());
+    }
+
+    /**
+     * @param noLeapFrom cells a jump across a gap is not to start from: ones this walk has already missed from
+     */
+    public PathSearch(NavWorld nav, int sx, int sy, int sz, Goal goal, boolean canPillar, int maxNodes,
+        int maxDrop, boolean swim, boolean fly, java.util.Set<Long> noLeapFrom) {
         this.swim = swim;
         this.fly = fly;
+        this.noLeapFrom = noLeapFrom;
         this.maxDrop = maxDrop;
         this.nav = nav;
         this.goal = goal;
@@ -293,6 +312,47 @@ public final class PathSearch {
         }
     }
 
+    /**
+     * Jumps from a floor across cells without one. A jump rises 1.25, so the way has to be open three cells high,
+     * over the floor it leaves and the one it lands on too. The widest is run at from the cell behind, which has to
+     * be a floor as well.
+     */
+    private void leapFrom(Node n) {
+        int x = n.x, y = n.y, z = n.z;
+        if (!openAbove(x, y, z)) return;
+        for (int[] d : DIRS) {
+            for (int gap = 1; gap <= WIDEST_LEAP; gap++) {
+                int gx = x + d[0] * gap, gz = z + d[1] * gap;
+                if (!gapToLeap(gx, y, gz)) break;
+                int lx = gx + d[0], lz = gz + d[1];
+                if (stand(lx, y, lz) != 1 || !openAbove(lx, y, lz)) continue;
+                if (gap == WIDEST_LEAP && stand(x - d[0], y, z - d[1]) == 0) break;
+                relax(n, lx, y, lz, LEAP, WALK * (gap + 1) + JUMP + LEAP_COST);
+                break;
+            }
+        }
+    }
+
+    private boolean openAbove(int x, int y, int z) {
+        return nav.cls(x, y, z) == NavWorld.OPEN && nav.cls(x, y + 1, z) == NavWorld.OPEN && nav.cls(x, y + 2, z) == NavWorld.OPEN;
+    }
+
+    /**
+     * A cell to jump over: open three high, nothing to stand on, and under it, within the fall this walk may take,
+     * a place to stand or water, with no lava or fire by it.
+     */
+    private boolean gapToLeap(int x, int y, int z) {
+        if (!openAbove(x, y, z) || stand(x, y, z) != 0 || nav.nearHazard(x, y, z)) return false;
+        for (int k = 1; k <= Math.max(1, maxDrop); k++) {
+            byte below = nav.cls(x, y - k, z);
+            if (nav.nearHazard(x, y - k, z)) return false;
+            if (below == NavWorld.WATER) return true;
+            if (below != NavWorld.OPEN && below != NavWorld.CLIMB) return false;
+            if (stand(x, y - k, z) != 0) return true;
+        }
+        return false;
+    }
+
     private static boolean openOrWater(byte c) {
         return c == NavWorld.OPEN || c == NavWorld.WATER;
     }
@@ -369,6 +429,8 @@ public final class PathSearch {
                 }
             }
         }
+
+        if ((here == 1 || here == 2) && !inWater && !noLeapFrom.contains(NavWorld.key(x, y, z))) leapFrom(n);
 
         // Underwater pickups need real water-column edges, not a tunnel under the lake bed.
         if (swim && nav.cls(x, y, z) == NavWorld.WATER) {

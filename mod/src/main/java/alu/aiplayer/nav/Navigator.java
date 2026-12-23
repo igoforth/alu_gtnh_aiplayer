@@ -40,6 +40,9 @@ public final class Navigator {
     private int fruitless;
     private int plans;
     private int airTicks;
+    private boolean allowFlight = true;
+    /** Cells this walk has jumped from across a gap and missed: no route of it jumps from them again. */
+    private final java.util.Set<Long> noLeapFrom = new java.util.HashSet<>();
     private int ticks;
     private int maxDrop = -1;
     private boolean interaction;
@@ -101,6 +104,7 @@ public final class Navigator {
         fruitless = 0;
         plans = 0;
         airTicks = 0;
+        noLeapFrom.clear();
         ticks = 0;
         failCode = null;
         failMessage = null;
@@ -119,6 +123,11 @@ public final class Navigator {
     public void terrain(boolean dig, boolean climb) {
         allowDig = dig;
         allowPillar = climb;
+    }
+
+    /** Whether routes of this navigator may fly when the bot may: false keeps it on foot. */
+    public void flight(boolean allowed) {
+        allowFlight = allowed;
     }
 
     /** Optional per-route drop limit; omission retains the legacy invulnerability-based limit. */
@@ -177,7 +186,9 @@ public final class Navigator {
         }
         if (currentOnly) return fail("out_of_reach", "the target is not reachable from the current position (distance, requested face or line of sight); approach=current does not move", null);
         // The flight of creative mode is part of the plan for a bot the game lets fly that way, whatever grants it.
-        boolean mayFly = p.capabilities.allowFlying;
+        boolean mayFly = allowFlight && p.capabilities.allowFlying;
+        // Asked to stay on foot while in flight: let go of it, as the second of two taps of jump does, and come down.
+        if (!allowFlight && p.capabilities.isFlying) bot.fly(false);
         if (++ticks > MAX_TICKS) return fail("stuck", "the approach timed out after 90 seconds of game ticks" + (mayFly ? "" : "; no flight route was attempted"), null);
         // A walking plan cannot control a body that a pack keeps in the air. Allow a normal jump/fall to settle, but
         // do not repeatedly search from mid-air while a backpack spends fuel. Stopping does not switch equipment off.
@@ -195,6 +206,7 @@ public final class Navigator {
             if (st == PathFollower.Status.FAILED) {
                 return fail(done.failCode, done.failMessage, done.failBlock);
             }
+            if (done.missedLeapFrom != null) noLeapFrom.add(done.missedLeapFrom);
             if (st == PathFollower.Status.BLOCKED) {
                 fruitless = made >= 2 ? 0 : fruitless + 1;
                 if (fruitless > MAX_FRUITLESS) {
@@ -224,7 +236,8 @@ public final class Navigator {
                 gentle ? MAX_NODES : MAX_NODES_CLIMBING,
                 maxDrop(),
                 swim,
-                mayFly);
+                mayFly,
+                noLeapFrom);
         }
 
         PathSearch.Status st = search.step(budget());

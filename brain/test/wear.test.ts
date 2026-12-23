@@ -285,6 +285,19 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     assert.ok(formatStatus({ name: 'Alu', online: true, canFly: true, flying: true, onGround: false, aboveGround: 4 } as BotStatus).includes('flying (hold_keys: jump climbs, sneak sinks, fly: false ends it)'))
   })
 
+  it('hold_keys passes sprint and jumpAtEdge to the hold task and the result names them; go_to passes fly: false, which keeps a bot that may fly on foot, and nothing when it is not given', async (t) => {
+    const h = setup(t)
+    await modelCalls(h, 'hold_keys', { seconds: 2, toward: { x: 70, z: -70 }, sprint: true, jumpAtEdge: true })
+    await modelCalls(h, 'go_to', { x: 5, z: 6, fly: false })
+    await modelCalls(h, 'go_to', { x: 5, z: 6 })
+    assert.deepEqual(h.game.callsOf('task.start').map((c) => (c as { task: Record<string, unknown> }).task), [
+      { type: 'hold', ticks: 40, sprint: true, jumpAtEdge: true, toward: { x: 70, z: -70 } },
+      { type: 'goto', x: 5, z: 6, dig: false, climb: false, maxDrop: 3, fly: false },
+      { type: 'goto', x: 5, z: 6, dig: false, climb: false, maxDrop: 3 },
+    ])
+    assert.equal(holdResultLines(RISE, { sprint: true, jumpAtEdge: true, toward: { x: 70, z: -70 } })[0], 'held sprint + jump where the floor ends + forward toward (70, -70) for 2.8 s (56 ticks), let go because your height above the ground reached the one given')
+  })
+
   it('A go_to that arrives within range but not on the block it was sent to says how far short and of what, from the body\'s figures or, for a body that gives none, from what was asked; on the block itself it says nothing more', () => {
     const at = { block: { x: 336, y: 4, z: 849 } }
     assert.deepEqual(moveResultLines({ ...at, target: { x: 338, z: 849 }, range: 2, distance: 2 }), ['at (336,4,849), 2 blocks short of (338, 849), within the range asked for (2)'])
