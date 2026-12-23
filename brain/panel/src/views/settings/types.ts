@@ -2,7 +2,7 @@
 // full shapes.
 
 import type { Pos } from '@/lib/game'
-import type { Overview } from '@/lib/types'
+import type { Overview, WorldRef } from '@/lib/types'
 
 // ── Models: GET /api/providers and every endpoint that returns it ──
 
@@ -188,6 +188,8 @@ export interface BotData {
   defaultPersona: string
   /** Its place in a squad; null (or absent on older brains) for a bot in none. */
   squadRole?: 'leader' | 'member' | null
+  /** The world the game server has loaded, whose name and rules bot.environment holds; null (or absent on older brains) when the game's mod does not report it. */
+  world?: WorldRef | null
   /** Only in a save's answer that changed the name or the skin. */
   game?: ProfileOutcome
 }
