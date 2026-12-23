@@ -43,7 +43,9 @@
 - 只想知道某几样东西放在哪：find_in_containers，可以按 id 或矿辞名一次查好几样。机器上覆盖板里的东西它也搜（见下面“覆盖板里的东西”）。
 - 想知道这片仓库一共有什么：库函数 list_stock，把范围里所有箱子和抽屉的东西合成一张总表，多的在前；contains 按名字筛，below 只看少于某个数的。库函数不在工具清单里，用 run_program 写一行程序调：`return (await tool("list_stock", { contains: "钢" })).text`；要接着算就用 r.data.items（见 routines 手册的“库函数”）。
 - 一个个容器看：list_containers，由近到远一页 20 个。一页里每个容器只列前 30 种东西，行尾写着“… and N more kinds”的就是还有没列的。
-- 把一个容器看全（大箱子里上百种东西）：list_containers 给 at（那个容器的坐标）和 radius: 0，它里面的每一种都列出来。在程序里，r.data.containers 里每个容器的 items 一直是全的。
+- 只看一个容器（大箱子或 ME 网络里上百种东西）：list_containers 给 at（那个容器的坐标）和 radius: 0。它的种类一页 60 种（ME 网络数量多的在前），用 page 往后翻。
+- 只看其中一些种类：加 query，写名字、id 或矿物词典名里的词（query: "steel plate"）；每个词都能找到的种类才列出来，那一行会写匹配了多少种、一共多少种。在周围一片里也能用，对这一页的每个容器都生效。用你自己语言的名字时，只在一个容器的前 2000 种里匹配。
+- 在程序里，列出好几个容器时 r.data.containers 里每个容器的 items 是全的；radius 0 时是这一页的。
 - 抽屉管理器（[drawer controller]）自己不装东西，它管着一片抽屉：库函数 list_drawers 给它的坐标，列出它管的每一格是什么、真实有多少、在哪个抽屉方块；below 只列少于某个数的。一样用 run_program 调：`return (await tool("list_drawers", { x, y, z, below: 128 })).text`。从抽屉取货时，容器坐标用那一格所在的抽屉方块。
 - 这些结果都是分页的，开头写着一共多少、这是第几到第几个。要看全就翻页，不要把一页当成全部。
 - 抽屉的数量是真实库存（一格可以上万）。

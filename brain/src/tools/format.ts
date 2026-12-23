@@ -602,7 +602,7 @@ export function mergeStockPlaces(lists: readonly (readonly StockPlace[] | undefi
   return { places: [...places.values()], dropped }
 }
 
-export function formatContainer(c: ContainerInfo, itemLimit: number): string {
+export function formatContainer(c: ContainerInfo, itemLimit: number, opts: { dataSlots?: boolean } = {}): string {
   // Drawers (Storage Drawers) are marked: their "slots" are drawer compartments, the counts are real stock, and one
   // compartment can hold over ten thousand
   const drawers = c.kind === 'drawers' || c.kind === 'drawer_controller'
@@ -660,8 +660,14 @@ export function formatContainer(c: ContainerInfo, itemLimit: number): string {
   const merged = mergeItems(c.items ?? [])
   const hidden = Math.max(0, merged.length - itemLimit) + count(c.moreKinds)
   // One container listed whole: the stacks that carry data of their own are marked with their slots
-  const whole = itemLimit === Number.POSITIVE_INFINITY
+  const whole = opts.dataSlots ?? itemLimit === Number.POSITIVE_INFINITY
   const listed = merged.slice(0, itemLimit).map((m) => formatItem(m, { dataSlots: whole })).join(', ')
+  // Only the kinds a query found are here: say how many of how many, so that none found is not read as empty
+  if (typeof c.matched === 'number') {
+    const of = typeof c.kinds === 'number' ? ` of its ${c.kinds} kinds` : ' of its kinds'
+    if (c.matched === 0) return `${head}${note}: none${of} match${covers}`
+    return `${head}${note}: ${c.matched}${of} match: ${listed}${hidden > 0 ? `${listed ? ', ' : ''}… and ${hidden} more that match` : ''}${covers}`
+  }
   return `${head}${note}: ${merged.length === 0 && hidden === 0 ? 'empty' : `${listed}${hidden > 0 ? `${listed ? ', ' : ''}… and ${hidden} more kinds` : ''}`}${covers}`
 }
 
