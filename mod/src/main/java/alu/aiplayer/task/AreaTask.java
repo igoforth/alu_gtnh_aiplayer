@@ -135,7 +135,6 @@ abstract class AreaTask extends Task {
         if (travelMaxDrop >= 0) nav.maxDrop(travelMaxDrop);
         nav.interaction(false);
         digger = new Digger(bot, nav.maxDrop());
-        scaffoldBefore = new HashSet<>(bot.scaffoldCells());
     }
 
     @Override
@@ -788,8 +787,6 @@ abstract class AreaTask extends Task {
     private int dropsNotPickedUp;
     /** Climbing blocks that tidying could not take down. */
     private final List<int[]> scaffoldLeft = new ArrayList<>();
-    /** The climbing blocks the bot knew of when this task started; any others are this task's own. */
-    private Set<Long> scaffoldBefore = new HashSet<>();
 
     /** Whether a block at this cell is part of what the task is meant to leave behind. */
     protected boolean keepsBlock(int x, int y, int z) {
@@ -797,24 +794,24 @@ abstract class AreaTask extends Task {
     }
 
     /**
-     * Takes down the climbing blocks this task put down, wherever they are, and those the bot left standing around
-     * here earlier, highest first. Returns true while it is still at it. What it cannot get at without building
-     * more is left, listed in the result and still remembered as the bot's own.
+     * Takes down the climbing blocks this task put down, highest first. Returns true while it is still at it. What
+     * it cannot get at without building more is left and listed in the result. Climbing blocks an earlier task left
+     * standing are that task's to report, not this one's to go after: walking off to them took the bot away from
+     * its work and into places it then needed new climbing blocks to leave.
      */
     protected boolean tidying() {
         EntityPlayerMP p = bot.player();
         World w = p.worldObj;
         if (tidyList == null) {
             tidyList = new ArrayList<>();
-            for (Long k : new ArrayList<>(bot.scaffoldCells())) {
-                int x = NavWorld.keyX(k), y = NavWorld.keyY(k), z = NavWorld.keyZ(k);
-                if (!w.blockExists(x, y, z)) continue;
-                if (!Rules.isFiller(w.getBlock(x, y, z)) || keepsBlock(x, y, z)) {
-                    bot.forgetScaffold(x, y, z);
+            for (TerrainLog.Cell c : bot.terrain()
+                .stillStanding(w)) {
+                if (!w.blockExists(c.x, c.y, c.z)) continue;
+                if (keepsBlock(c.x, c.y, c.z)) {
+                    bot.forgetScaffold(c.x, c.y, c.z);
                     continue;
                 }
-                if (p.getDistanceSq(x + 0.5, y, z + 0.5) > 48.0 * 48.0 && scaffoldBefore.contains(k)) continue;
-                tidyList.add(new int[] { x, y, z });
+                tidyList.add(new int[] { c.x, c.y, c.z });
             }
             if (!tidyList.isEmpty()) phase = "tidying up";
             fillerBeforeTidying = Rules.fillerCarried(p);
