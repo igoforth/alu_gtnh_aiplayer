@@ -5,7 +5,7 @@
 
 import { currentLanguage } from '@/i18n'
 import { api } from './api'
-import { createStore } from './store'
+import { aboutBot, createStore } from './store'
 
 /** At most this many names in one request. */
 const BATCH = 150
@@ -28,8 +28,17 @@ const known = new Map<string, string | null>()
 const wanted = new Set<string>()
 let timer: ReturnType<typeof setTimeout> | undefined
 
-/** Bumped each time a batch brings names. */
-const namesStore = createStore(0)
+/** Bumped each time a batch brings names. Shared: it only counts, and goes on counting when another bot is shown. */
+const namesStore = createStore(0, 'shared')
+
+// Another bot is shown: its brain is asked anew (the one before may not have answered, which reads as "no name")
+aboutBot(() => {
+  clearTimeout(timer)
+  timer = undefined
+  known.clear()
+  wanted.clear()
+  namesStore.set((n) => n + 1)
+})
 
 async function ask(): Promise<void> {
   timer = undefined
