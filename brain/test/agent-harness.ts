@@ -302,6 +302,8 @@ export interface MakeAgentOptions {
   now?: () => number
   /** The squad the bot is in (store/squad.ts). */
   squad?: SquadStore
+  /** What the helpers' model settings say about its context window (agent/window.ts). */
+  helperWindow?: { contextWindow?: number; maxOutputTokens?: number }
 }
 
 export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
@@ -348,7 +350,7 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     models: {
       talk: { llm: () => (has('talk') ? talk : undefined), canSee: () => opts.vision === true },
       work: { llm: () => (has('work') ? llm : undefined), canSee: () => opts.vision === true },
-      ...(helper ? { helper: { llm: () => helper, name: () => "the helpers' model", canSee: () => opts.vision === true } } : {}),
+      ...(helper ? { helper: { llm: () => helper, name: () => "the helpers' model", canSee: () => opts.vision === true, window: () => opts.helperWindow ?? {} } } : {}),
     },
     helperSteps: () => helperSteps.value,
     ...(opts.askWaitMs !== undefined ? { askWaitMs: () => opts.askWaitMs! } : {}),

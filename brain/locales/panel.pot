@@ -118,7 +118,7 @@ msgstr ""
 #: panel/src/views/now/game.tsx:69
 #: panel/src/views/settings/chatgpt.tsx:121
 #: panel/src/views/settings/game.tsx:87
-#: panel/src/views/settings/models.tsx:44
+#: panel/src/views/settings/models.tsx:45
 #: panel/src/views/squad/page.tsx:266
 msgid ", "
 msgstr ""
@@ -344,7 +344,7 @@ msgstr ""
 msgid "A bot of its own in the game, with its own memory and to-do list. It starts with the models, owners, language and limits of the leader, which you can change on its own pages afterwards."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:138
+#: panel/src/views/settings/models.tsx:139
 msgid "A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
 msgstr ""
 
@@ -368,7 +368,7 @@ msgstr ""
 msgid "A name for yourself, for example “Official API”"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:357
+#: panel/src/views/settings/models.tsx:358
 msgid "A provider (API address and key) can hold several models. Keys are write-only: once saved, only a mask is shown anywhere."
 msgstr ""
 
@@ -413,7 +413,7 @@ msgstr ""
 
 #: panel/src/views/knowledge/memory.tsx:73
 #: panel/src/views/settings/model-forms.tsx:319
-#: panel/src/views/settings/model-forms.tsx:467
+#: panel/src/views/settings/model-forms.tsx:487
 msgid "Add"
 msgstr ""
 
@@ -421,8 +421,8 @@ msgstr ""
 msgid "Add item"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:310
-#: panel/src/views/settings/models.tsx:331
+#: panel/src/views/settings/models.tsx:311
+#: panel/src/views/settings/models.tsx:332
 msgid "Add model"
 msgstr ""
 
@@ -438,12 +438,12 @@ msgstr ""
 msgid "Add one in Settings → Models so it can think."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:361
-#: panel/src/views/settings/models.tsx:366
+#: panel/src/views/settings/models.tsx:362
+#: panel/src/views/settings/models.tsx:367
 msgid "Add provider"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:461
+#: panel/src/views/settings/model-forms.tsx:481
 msgid "Add provider-specific request body fields as documented by the API."
 msgstr ""
 
@@ -649,7 +649,7 @@ msgid "Backpack"
 msgstr ""
 
 #: panel/src/views/settings/model-forms.tsx:275
-#: panel/src/views/settings/models.tsx:287
+#: panel/src/views/settings/models.tsx:288
 msgid "Base URL"
 msgstr ""
 
@@ -813,7 +813,7 @@ msgstr ""
 #: panel/src/views/now/work.tsx:386
 #: panel/src/views/settings/chatgpt.tsx:190
 #: panel/src/views/settings/model-forms.tsx:322
-#: panel/src/views/settings/model-forms.tsx:473
+#: panel/src/views/settings/model-forms.tsx:493
 #: panel/src/views/todo/todo.tsx:216
 #: panel/src/views/todo/todo.tsx:262
 msgid "Cancel"
@@ -974,7 +974,7 @@ msgstr ""
 msgid "Click that slot in the inventory to see its id."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:372
+#: panel/src/views/settings/models.tsx:373
 msgid "Click “Add provider” and fill in the API address and key. Without one it cannot think."
 msgstr ""
 
@@ -1086,6 +1086,15 @@ msgstr ""
 msgid "Context"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:442
+msgid "Context window (tokens)"
+msgstr ""
+
+#. Keep the placeholders: {{tokens}}
+#: panel/src/views/settings/models.tsx:42
+msgid "Context window {{tokens}}"
+msgstr ""
+
 #: panel/src/views/settings/chatgpt.tsx:322
 msgid "Continue with ChatGPT"
 msgstr ""
@@ -1111,7 +1120,7 @@ msgstr ""
 msgid "Conversation window (seconds)"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:214
+#: panel/src/views/settings/models.tsx:215
 msgid "Copy"
 msgstr ""
 
@@ -1265,7 +1274,7 @@ msgstr ""
 msgid "Current connection"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:145
+#: panel/src/views/settings/models.tsx:146
 msgid "Current model"
 msgstr ""
 
@@ -1309,7 +1318,7 @@ msgstr ""
 msgid "Default"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:435
+#: panel/src/views/settings/model-forms.tsx:438
 msgid "Default 120"
 msgstr ""
 
@@ -1334,8 +1343,8 @@ msgstr ""
 #: panel/src/views/build/images.tsx:177
 #: panel/src/views/knowledge/manuals.tsx:206
 #: panel/src/views/knowledge/memory.tsx:84
-#: panel/src/views/settings/models.tsx:230
-#: panel/src/views/settings/models.tsx:276
+#: panel/src/views/settings/models.tsx:231
+#: panel/src/views/settings/models.tsx:277
 msgid "Delete"
 msgstr ""
 
@@ -1360,17 +1369,17 @@ msgid "Delete the memory note \"{{note}}\"?"
 msgstr ""
 
 #. Keep the placeholders: {{model}} {{provider}}
-#: panel/src/views/settings/models.tsx:219
+#: panel/src/views/settings/models.tsx:220
 msgid "Delete the model “{{model}}” from “{{provider}}”?"
 msgstr ""
 
 #. Keep the placeholders: {{provider}}
-#: panel/src/views/settings/models.tsx:264
+#: panel/src/views/settings/models.tsx:265
 msgid "Delete the provider “{{provider}}”? Its API key and its 1 model are deleted with it."
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{provider}}
-#: panel/src/views/settings/models.tsx:265
+#: panel/src/views/settings/models.tsx:266
 msgid "Delete the provider “{{provider}}”? Its API key and its {{count}} models are deleted with it."
 msgstr ""
 
@@ -1381,8 +1390,8 @@ msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:201
 #: panel/src/views/knowledge/memory.tsx:81
-#: panel/src/views/settings/models.tsx:223
-#: panel/src/views/settings/models.tsx:271
+#: panel/src/views/settings/models.tsx:224
+#: panel/src/views/settings/models.tsx:272
 msgid "Deleted"
 msgstr ""
 
@@ -1441,7 +1450,7 @@ msgid "Display"
 msgstr ""
 
 #: panel/src/views/settings/model-forms.tsx:265
-#: panel/src/views/settings/model-forms.tsx:393
+#: panel/src/views/settings/model-forms.tsx:396
 msgid "Display name"
 msgstr ""
 
@@ -1546,18 +1555,18 @@ msgid "Eat"
 msgstr ""
 
 #: panel/src/views/knowledge/manuals.tsx:188
-#: panel/src/views/settings/models.tsx:205
-#: panel/src/views/settings/models.tsx:257
+#: panel/src/views/settings/models.tsx:206
+#: panel/src/views/settings/models.tsx:258
 msgid "Edit"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
-#: panel/src/views/settings/models.tsx:320
+#: panel/src/views/settings/models.tsx:321
 msgid "Edit model: {{model}}"
 msgstr ""
 
 #. Keep the placeholders: {{provider}}
-#: panel/src/views/settings/models.tsx:244
+#: panel/src/views/settings/models.tsx:245
 msgid "Edit provider: {{provider}}"
 msgstr ""
 
@@ -1592,9 +1601,13 @@ msgstr ""
 msgid "Empty slot"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:413
-#: panel/src/views/settings/model-forms.tsx:425
+#: panel/src/views/settings/model-forms.tsx:416
+#: panel/src/views/settings/model-forms.tsx:428
 msgid "Empty uses the API default"
+msgstr ""
+
+#: panel/src/views/settings/model-forms.tsx:455
+msgid "Empty: large"
 msgstr ""
 
 #: panel/src/views/chat/tools.tsx:259
@@ -1677,7 +1690,7 @@ msgid "External outputs"
 msgstr ""
 
 #. Keep the placeholders: {{keys}}
-#: panel/src/views/settings/models.tsx:44
+#: panel/src/views/settings/models.tsx:45
 msgid "Extra parameters {{keys}}"
 msgstr ""
 
@@ -1689,11 +1702,11 @@ msgstr ""
 msgid "Extra request headers (JSON object, optional)"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:366
+#: panel/src/views/settings/model-forms.tsx:369
 msgid "Extra request parameters"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:452
+#: panel/src/views/settings/model-forms.tsx:472
 msgid "Extra request parameters (JSON object, shallow-merged into the request body, optional)"
 msgstr ""
 
@@ -1887,6 +1900,10 @@ msgstr ""
 msgid "Food {{food}}/20"
 msgstr ""
 
+#: panel/src/views/settings/model-forms.tsx:444
+msgid "For a locally hosted model: the context length its server runs it with (Ollama num_ctx, llama.cpp -c, vLLM --max-model-len). The history is then compacted, and tool results cut, to fit it. Leave empty for a model with hundreds of thousands of tokens."
+msgstr ""
+
 #. Keep the placeholders: {{example}}
 #: panel/src/views/settings/game.tsx:151
 #: panel/src/views/settings/model-forms.tsx:282
@@ -2044,7 +2061,7 @@ msgstr ""
 msgid "Give it an instruction"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:428
+#: panel/src/views/settings/model-forms.tsx:431
 msgid "Give models that think for a long time more."
 msgstr ""
 
@@ -2185,7 +2202,7 @@ msgid "Helper {{id}}"
 msgstr ""
 
 #: panel/src/views/settings/models-state.ts:122
-#: panel/src/views/settings/models.tsx:88
+#: panel/src/views/settings/models.tsx:89
 msgid "Helpers"
 msgstr ""
 
@@ -2199,7 +2216,7 @@ msgstr ""
 msgid "Helpers thinking ({{n}}): {{steps}}"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:175
+#: panel/src/views/settings/models.tsx:176
 msgid "Helpers: in use"
 msgstr ""
 
@@ -2368,7 +2385,7 @@ msgstr ""
 msgid "In this turn"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:173
+#: panel/src/views/settings/models.tsx:174
 msgid "In use"
 msgstr ""
 
@@ -2789,7 +2806,7 @@ msgstr ""
 #: panel/src/views/settings/chatgpt.tsx:223
 #: panel/src/views/settings/game.tsx:207
 #: panel/src/views/settings/limits.tsx:153
-#: panel/src/views/settings/models.tsx:347
+#: panel/src/views/settings/models.tsx:348
 #: panel/src/views/settings/player.tsx:475
 #: panel/src/views/settings/records.tsx:214
 #: panel/src/views/todo/page.tsx:55
@@ -3013,7 +3030,7 @@ msgstr ""
 msgid "Model name, as in the provider's docs, or fetched from the API"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:355
+#: panel/src/views/settings/models.tsx:356
 msgid "Model providers"
 msgstr ""
 
@@ -3041,7 +3058,7 @@ msgid "Models"
 msgstr ""
 
 #. Keep the placeholders: {{count}}
-#: panel/src/views/settings/models.tsx:308
+#: panel/src/views/settings/models.tsx:309
 msgid "Models ({{count}})"
 msgstr ""
 
@@ -3182,7 +3199,7 @@ msgstr ""
 msgid "No model chosen yet"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:372
+#: panel/src/views/settings/models.tsx:373
 msgid "No model provider yet"
 msgstr ""
 
@@ -3195,7 +3212,7 @@ msgstr ""
 msgid "No model set up yet"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:141
+#: panel/src/views/settings/models.tsx:142
 msgid "No models to choose from yet: add a provider and a model for it below. Until then it cannot think."
 msgstr ""
 
@@ -3322,7 +3339,7 @@ msgstr ""
 msgid "Not called yet"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:69
+#: panel/src/views/settings/models.tsx:70
 msgid "Not chosen yet"
 msgstr ""
 
@@ -3377,7 +3394,7 @@ msgstr ""
 msgid "Not seen yet"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:300
+#: panel/src/views/settings/models.tsx:301
 msgid "Not set"
 msgstr ""
 
@@ -3568,7 +3585,7 @@ msgstr ""
 msgid "On the cursor: {{name}} ×{{n}}"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:444
+#: panel/src/views/settings/model-forms.tsx:464
 msgid "On: the pictures it looks at (sketches of the world and of drafts, pictures you upload) are really sent to it. Off: it gets only text descriptions. Pictures cost much more than text; if the model does not actually accept pictures, “Test connection” reports it."
 msgstr ""
 
@@ -3698,7 +3715,7 @@ msgstr ""
 msgid "Optional."
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:403
+#: panel/src/views/settings/model-forms.tsx:406
 msgid "Optional; when empty, the model name is shown"
 msgstr ""
 
@@ -3726,12 +3743,12 @@ msgstr ""
 msgid "Output container (x y z)"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:406
+#: panel/src/views/settings/model-forms.tsx:409
 msgid "Output limit (tokens)"
 msgstr ""
 
 #. Keep the placeholders: {{tokens}}
-#: panel/src/views/settings/models.tsx:42
+#: panel/src/views/settings/models.tsx:43
 msgid "Output limit {{tokens}}"
 msgstr ""
 
@@ -4247,12 +4264,12 @@ msgstr ""
 msgid "Said by the program"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:107
+#: panel/src/views/settings/models.tsx:108
 msgid "Same as the talk line"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
-#: panel/src/views/settings/models.tsx:107
+#: panel/src/views/settings/models.tsx:108
 msgid "Same as the talk line (now {{model}})"
 msgstr ""
 
@@ -4281,7 +4298,7 @@ msgstr ""
 #: panel/src/views/settings/language.tsx:54
 #: panel/src/views/settings/limits.tsx:140
 #: panel/src/views/settings/model-forms.tsx:319
-#: panel/src/views/settings/model-forms.tsx:467
+#: panel/src/views/settings/model-forms.tsx:487
 #: panel/src/views/settings/player.tsx:86
 #: panel/src/views/settings/player.tsx:206
 #: panel/src/views/settings/player.tsx:396
@@ -4297,7 +4314,7 @@ msgstr ""
 
 #: panel/src/views/knowledge/memory.tsx:67
 #: panel/src/views/settings/model-forms.tsx:241
-#: panel/src/views/settings/model-forms.tsx:383
+#: panel/src/views/settings/model-forms.tsx:386
 msgid "Saved"
 msgstr ""
 
@@ -4481,7 +4498,7 @@ msgid "Set up by"
 msgstr ""
 
 #. Keep the placeholders: {{masked}}
-#: panel/src/views/settings/models.tsx:296
+#: panel/src/views/settings/models.tsx:297
 msgid "Set {{masked}}"
 msgstr ""
 
@@ -4550,7 +4567,7 @@ msgid "Sign out of ChatGPT? Every bot of this server stops being able to call mo
 msgstr ""
 
 #: panel/src/views/settings/chatgpt.tsx:267
-#: panel/src/views/settings/models.tsx:282
+#: panel/src/views/settings/models.tsx:283
 msgid "Sign-in"
 msgstr ""
 
@@ -4930,25 +4947,25 @@ msgstr ""
 msgid "Tell {{name}} what you want done; it hands out the work"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:416
+#: panel/src/views/settings/model-forms.tsx:419
 msgid "Temperature"
 msgstr ""
 
 #. Keep the placeholders: {{value}}
-#: panel/src/views/settings/models.tsx:43
+#: panel/src/views/settings/models.tsx:44
 msgid "Temperature {{value}}"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:202
+#: panel/src/views/settings/models.tsx:203
 msgid "Test"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:470
+#: panel/src/views/settings/model-forms.tsx:490
 msgid "Test connection"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:476
-#: panel/src/views/settings/models.tsx:232
+#: panel/src/views/settings/model-forms.tsx:496
+#: panel/src/views/settings/models.tsx:233
 msgid "Testing…"
 msgstr ""
 
@@ -5187,7 +5204,7 @@ msgstr ""
 msgid "The part of an ore dictionary name before the material: the plate in plateSteel, stick, screw, wireGt01."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:90
+#: panel/src/views/settings/models.tsx:91
 msgid "The part of its mind the talk line sends off to think about one thing (looking things up, designing a building); up to 3 think at once. With “Same as the talk line” they follow whatever the talk line uses. A change applies from the next helper sent out."
 msgstr ""
 
@@ -5286,7 +5303,7 @@ msgstr ""
 msgid "The talk line only talks and looks things up, so its turns are short anyway. Default 20."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:135
+#: panel/src/views/settings/models.tsx:136
 msgid "The talk line should answer fast and the work line should think deeply: pick a model for each, or the same one for both. A change applies from the next turn, with no restart. You can also switch on the cards in the status area."
 msgstr ""
 
@@ -5455,7 +5472,7 @@ msgstr ""
 msgid "This method is no longer in the current recipe book"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:441
+#: panel/src/views/settings/model-forms.tsx:461
 msgid "This model can see pictures"
 msgstr ""
 
@@ -5481,7 +5498,7 @@ msgstr ""
 msgid "This picture could not be drawn; try another view or reload the page."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:314
+#: panel/src/views/settings/models.tsx:315
 msgid "This provider has no models yet."
 msgstr ""
 
@@ -5545,7 +5562,7 @@ msgstr ""
 msgid "Time"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:428
+#: panel/src/views/settings/model-forms.tsx:431
 msgid "Timeout (seconds)"
 msgstr ""
 
@@ -5561,7 +5578,7 @@ msgstr ""
 msgid "Tip"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:395
+#: panel/src/views/settings/model-forms.tsx:398
 msgid "To keep two sets of settings for the same model (say, with thinking on and off) and compare them, tell them apart by this name."
 msgstr ""
 
@@ -5813,7 +5830,7 @@ msgstr ""
 msgid "Use an item"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:191
+#: panel/src/views/settings/models.tsx:192
 msgid "Use this"
 msgstr ""
 
@@ -6147,15 +6164,15 @@ msgstr ""
 msgid "Which methods come first when no more specific rule applies. There is only one of these."
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:132
+#: panel/src/views/settings/models.tsx:133
 msgid "Which model each line and the helpers use"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:132
+#: panel/src/views/settings/models.tsx:133
 msgid "Which model each line uses"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:132
+#: panel/src/views/settings/models.tsx:133
 msgid "Which model it uses"
 msgstr ""
 
@@ -6703,7 +6720,7 @@ msgstr ""
 msgid "the one used"
 msgstr ""
 
-#: panel/src/views/settings/models.tsx:101
+#: panel/src/views/settings/models.tsx:102
 msgid "the same model as the talk line"
 msgstr ""
 
@@ -7045,7 +7062,7 @@ msgid "{{line}}: compaction result (started {{time}})"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
-#: panel/src/views/settings/models.tsx:173
+#: panel/src/views/settings/models.tsx:174
 msgid "{{line}}: in use"
 msgstr ""
 
@@ -7065,7 +7082,7 @@ msgid "{{line}}: trial result (started {{time}})"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
-#: panel/src/views/settings/models.tsx:191
+#: panel/src/views/settings/models.tsx:192
 msgid "{{line}}: use this"
 msgstr ""
 
@@ -7100,7 +7117,7 @@ msgid "{{memory}}; older turns are already compacted into a summary"
 msgstr ""
 
 #. Keep the placeholders: {{model}}
-#: panel/src/views/settings/models.tsx:212
+#: panel/src/views/settings/models.tsx:213
 msgid "{{model}} (copy)"
 msgstr ""
 

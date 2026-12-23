@@ -2278,7 +2278,8 @@ describe('panel: the two lines', () => {
     const [talk, work] = st.agents
     // Talk line: its own model (the fast one), idle, one turn in its history; no routine or body keys
     assert.deepEqual([talk.model.state, talk.model.provider, talk.model.model, talk.model.providerId, talk.model.modelId, talk.turn, talk.pending], ['idle', 'Main', 'gpt-fast', main.id, fast, null, 0])
-    assert.deepEqual([talk.history.turns, talk.history.hasSummary, talk.history.threshold], [1, false, 120000])
+    // The threshold shown is the one the line runs with (the harness's own settings here)
+    assert.deepEqual([talk.history.turns, talk.history.hasSummary, talk.history.threshold], [1, false, lines.settings.historyTokenThreshold])
     for (const key of ['routine', 'lastRoutine', 'body', 'waitingAnswer', 'lastReport']) assert.equal(key in talk, false, key)
     // Work line: its own model, thinking about step 2, the reason for this turn; the answer it is waiting for and the
     // latest message; the task the body is doing
@@ -2288,7 +2289,7 @@ describe('panel: the two lines', () => {
     assert.deepEqual([work.routine, work.lastRoutine, work.body.online, work.body.task.id, work.body.task.progress], [null, null, true, 't7', { done: 3, total: 8 }])
     // The tasks it started itself that haven't ended: none at the moment (the t7 on the body isn't one of them)
     assert.deepEqual(work.ownTasks, [])
-    assert.deepEqual([work.history.turns, work.history.threshold], [0, 240000])
+    assert.deepEqual([work.history.turns, work.history.threshold], [0, lines.settings.historyTokenThreshold])
     // Log entries have the line they belong to; exchanges between the lines are kind: relay; turn numbers don't
     // repeat across lines
     const log = (await s.call('GET', '/api/log')).json.entries as { kind: string; agent?: string; turn?: number; relay?: { type: string; from: string; to: string }; text: string }[]

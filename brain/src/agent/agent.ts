@@ -33,6 +33,8 @@ import type { PackData } from '../packdata/index.ts'
 import { LEGACY_TOOLS, QUERY_TOOLS, QuestProgressCache, SPEAKING_TOOLS, SurroundingsCache, lineToolSpecs, runTool, unwrapCall } from '../tools/index.ts'
 import type { HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, ReminderAccess, Tool, ToolContext, ToolResult, WatcherAccess } from '../tools/index.ts'
 import { HARD_LIMIT_SHARE, compactHistory, contextTokens, estimateTokens, historyMessages, stripThinkingInTurns } from './compaction.ts'
+import { requestTokens, windowLimits } from './window.ts'
+import type { WindowLimits } from './window.ts'
 import type { CompactResult, ContextGauge, TurnRange } from './compaction.ts'
 import { buildSnapshot, composeArrivals, composeTurnMessage, manualStatusLine, manualsInContext, savedPlansLine, talkClosing } from './context.ts'
 import type { ActiveWatcherSummary, PendingReminder } from './context.ts'
@@ -74,6 +76,14 @@ export interface AgentSettings {
    */
   backgroundCompaction?: boolean
   toolResultMaxChars: number
+  /**
+   * How many tokens this line's model holds, when its settings say (a locally hosted model). The threshold and the
+   * size of a tool result above are the configured ones; what the line runs with is those held to the window
+   * (window.ts). Absent: the configured limits as they are.
+   */
+  contextWindow?: number
+  /** The output limit in this line's model settings: the room kept for the reply in a window. */
+  maxOutputTokens?: number
   /**
    * How many minutes a routine may run when it doesn't say; also the most it gets when it asks for a duration. The
    * owner sets it in the panel's settings; the default in routine.ts is used when absent.
@@ -815,7 +825,7 @@ export class Agent {
           ...(deps.runLogs ? { runs: deps.runLogs } : {}),
           // Asked every time: when the owner changes the size limit for a single tool result on the panel, tool
           // results and program return values inside routines follow
-          maxResultChars: () => this.deps.settings().toolResultMaxChars,
+          maxResultChars: () => this.limits().toolResultMaxChars,
         })
       : undefined
     const saved = deps.persist?.load()
@@ -1125,7 +1135,7 @@ export class Agent {
       const act = this.line === 'talk' ? 'Acting is the worker line\'s: hand the job over with tell_worker.' : 'To act, start the program with start_routine.'
       out = { ok: false, text: `${name} cannot be called from run_program: a program there can only look things up (${lookups.join(', ')}). ${act}` }
     } else {
-      const res = await runTool(this.deps.tools, this.toolContext(this.deps.settings().botName, false, signal), name, input, { maxResultChars: this.deps.settings().toolResultMaxChars })
+      const res = await runTool(this.deps.tools, this.toolContext(this.deps.settings().botName, false, signal), name, input, { maxResultChars: this.limits().toolResultMaxChars })
       out = { ok: res.isError !== true, text: res.content, ...(res.data !== undefined ? { data: res.data } : {}) }
     }
     record?.call({ n, tool: name, input, ok: out.ok, text: out.text, ms: this.now() - since })
@@ -1640,7 +1650,17 @@ export class Agent {
         // in this step (all of them for the work line) isn't run, and the result says so. tool_choice isn't used to
         // block them: some upstreams accept only auto and answer 400 to the whole request for any other value, which
         // would leave this line stuck halfway
-        const request: GenerateRequest = { system, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)], tools: toolSpecs, ...(deferredTools.length > 0 ? { deferredTools } : {}), lasting: true, signal }
+        let request: GenerateRequest = { system, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)], tools: toolSpecs, ...(deferredTools.length > 0 ? { deferredTools } : {}), lasting: true, signal }
+        // A model whose window is set: a server that drops what does not fit says nothing about it, so the request is
+        // measured here, and the history compacted once before a call that would not fit
+        const requestMax = this.limits(settings).requestMax
+        if (requestMax !== undefined && !compactedForContext && requestTokens(request, this.gauge) > requestMax && prior.length > 0) {
+          compactedForContext = true
+          this.log.add({ kind: 'info', turn: turnId, text: _("The next request would be about {{tokens}} tokens, more than fits the model's context window with room for its reply ({{max}}); compacting the history first.", { tokens: requestTokens(request, this.gauge), max: requestMax }) })
+          await this.forceCompact(this.compactor(llm, turnId), signal)
+          prior = this.priorMessages()
+          request = { ...request, messages: [...prior, ...keepLatestImages(turnMessages, LIVE_IMAGES_MAX)] }
+        }
         result = await this.callModel(llm, request, { purpose: 'turn', turn: turnId, step: steps + 1, ...(closing ? { final: true } : {}) })
       } catch (e) {
         returnUnanswered()
@@ -1737,7 +1757,7 @@ export class Agent {
           // result says whose it is
           this.toolRunning = true
           try {
-            res = await runTool(this.deps.tools, ctx, call.name, call.input, { maxResultChars: settings.toolResultMaxChars })
+            res = await runTool(this.deps.tools, ctx, call.name, call.input, { maxResultChars: this.limits(settings).toolResultMaxChars })
           } finally {
             this.toolRunning = false
           }
@@ -2110,8 +2130,21 @@ export class Agent {
     return contextTokens(h.summary, h.turns, this.gauge)
   }
 
-  private compactOptions(settings: AgentSettings): { threshold: number; talk: boolean; gauge: ContextGauge | undefined; textSaidBefore?: number } {
-    return { threshold: settings.historyTokenThreshold, talk: this.line === 'talk', gauge: this.gauge, ...(this.textNotSaidSince !== undefined ? { textSaidBefore: this.textNotSaidSince } : {}) }
+  /** The limits this line runs with: the configured ones, held to what its model's context window allows. */
+  private limits(settings: AgentSettings = this.deps.settings()): WindowLimits {
+    return windowLimits(settings.contextWindow, settings, settings.maxOutputTokens)
+  }
+
+  /** The compaction threshold this line runs with (tokens): the configured one, or less for a model with a small window. */
+  historyThreshold(): number {
+    return this.limits().historyTokenThreshold
+  }
+
+  private compactOptions(settings: AgentSettings): { threshold: number; talk: boolean; gauge: ContextGauge | undefined; textSaidBefore?: number; segmentChars?: number; outputTokens?: number } {
+    const limits = this.limits(settings)
+    // With no window set the two stay unset, and compaction uses its own defaults
+    const sized = settings.contextWindow !== undefined ? { segmentChars: limits.segmentChars, outputTokens: limits.summaryOutputTokens } : {}
+    return { threshold: limits.historyTokenThreshold, talk: this.line === 'talk', gauge: this.gauge, ...sized, ...(this.textNotSaidSince !== undefined ? { textSaidBefore: this.textNotSaidSince } : {}) }
   }
 
   /**
@@ -2125,7 +2158,7 @@ export class Agent {
   private async maybeCompact(llm: LlmClient, settings: AgentSettings, signal: AbortSignal, turnId: number): Promise<void> {
     if (this.stopped) return
     this.adoptBackground()
-    const threshold = settings.historyTokenThreshold
+    const threshold = this.limits(settings).historyTokenThreshold
     const hard = Math.round(threshold * HARD_LIMIT_SHARE)
     const job = this.bg
     if (job) {
@@ -2578,7 +2611,7 @@ export class Agent {
       ...(this.deps.chatLog ? { chatLog: this.deps.chatLog } : {}),
       activityLog: this.deps.log,
       canSeeImages: () => canSee,
-      maxResultChars: () => this.deps.settings().toolResultMaxChars,
+      maxResultChars: () => this.limits().toolResultMaxChars,
       bridge: this.deps.bridge,
       memory: this.deps.memory,
       reminders: this.deps.reminders,
