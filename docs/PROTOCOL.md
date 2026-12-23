@@ -11,6 +11,7 @@
 - 最多 12 个客户端同时连接（各个大脑、调试脚本）。事件广播给所有已认证客户端。
 - 连接后 5 秒内必须完成 `hello`，在那之前只能发一行、不超过 4 KiB。
 - 客户端发得比服务器处理得快时会被压住（每个连接最多 64 条待处理请求），不会丢请求。
+- 请求在执行它的那个服务器 tick 里得到回答，只有一个例外：会等待的方法（`computer.wait`）在之后的 tick 才回答，排在它后面发出的请求会先得到回答。响应要按 `id` 对应请求，不要按顺序。
 - 口令：mod 首次启动生成，写在 `config/aiplayer/bridge-token.txt`（仅属主可读）。mod 自己启动的大脑进程不用它，各有一个只存在内存里的随机口令，见下面的“角色”。
 
 ## 消息形状
@@ -509,10 +510,13 @@ OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键�
 | `computer.screen` | `{x,y,z, dim?\|bot?}` | `{block, computer, at?, running, paused?, error?, uptime?, hasScreen, on?, keyboard?, width?, height?, lines?:[string], unreadable?}`。`lines` 是一行一行的文字格，行尾空格去掉，末尾的空行丢掉。程序在自己的线程里改分辨率；读的时候一再撞上，就给 `unreadable:true`、没有行（再问一次）。不报颜色和光标 |
 | `computer.read` | `{x,y,z, dim?\|bot?, path, fs?, offset?=0, limit?=32768(≤65536)}` | `{path, fs, size, offset, bytes, text, utf8?, eof, next?}`：文件从第 `offset` 字节起的 `limit` 字节，按 UTF-8 解码。会停在一个字符中间的那一段在它之前停下；`bytes` 是 `text` 有多少字节，`next` 是下一段的偏移（`eof` 时没有）。`utf8:false`：这些字节不是合法的 UTF-8，`text` 里有替换字符。没有这个文件：`not_found`；是目录：`bad_request`；读失败：`io_error` |
 | `computer.list` | `{x,y,z, dim?\|bot?, path, fs?, offset?=0, limit?=100(≤200)}` | `{path, fs, entries:[{name, dir?, size?}], total, offset, more}`，按名字排序；`total` 是目录里的总数，`entries` 是其中一页，`more` 是这一页之后还有多少 |
+| `computer.wait` | `{x,y,z, dim?\|bot?, path, fs?, size?, timeoutMs?=0(≤60000)}` | `{reason:"found"\|"stopped"\|"unloaded"\|"timeout", waited, running?, error?, size?}`，只回答一次，在其中某一条最先成立的那个 tick。见下面"等待" |
 | `computer.input` | `{bot, x,y,z, text?, paste?, keys?:[name…](≤64)}`（至少一样） | `{sent:{text?, paste?, pasteSignals?, keys?}, signals, queue}`。按这个顺序发：`text` 一个键一个键地敲，`paste` 作为一次剪贴板粘贴，然后是 `keys`。见下面"输入" |
 | `computer.drop` | `{bot, x,y,z, name, content}` | `{name, bytes}`。把一个文件拖到屏幕上，和在屏幕界面上把文件拖进游戏窗口一样。见下面"拖入的文件" |
 
 **路径。** 路径是电脑自己的绝对路径，和 OpenOS 里显示的一样；`.` 和 `..` 会被化简，不会爬到根以上。`/tmp/…` 是电脑的临时文件系统；`/mnt/<name>/…` 是地址以 `<name>`（三个字符以上）开头的那块盘；`/dev` 和 `/mnt` 本身只存在于运行着的系统里（`not_found`）；其余都在 OpenOS 挂在 `/` 的那块盘上。那是哪块盘，从 EEPROM 的数据里读，BIOS 把它启动用的地址存在那里；那里写的不是任何一块盘、而盘只有一块时，就是那一块，有好几块时不知道（哪块都没有 `root`，`/tmp` 和 `/mnt` 之外的路径回 `not_found`，要求给 `fs`）。`fs`（`filesystems` 里某个地址的开头）直接指定盘；这时 `path` 是那块盘上的路径。`filesystems` 里的 `mount`：临时文件系统是 `/tmp`，盘是 `/mnt/<地址头三个字符>`，两块盘头三个字符相同时没有（OpenOS 会给其中一块更长的名字，是哪块这里不知道）。在电脑上手动做的挂载、链接、`/dev` 下的虚拟文件，身体都不知道。文件是经电脑活着的文件系统对象读的，拿的是它自己的调用拿的那把锁，句柄读完就关；程序写了还没刷出去的内容还不在盘上。
+
+**等待。** `computer.wait` 等电脑上的一个文件，客户端不用一遍遍来问。身体在请求到达时找一次电脑和盘（这时会报 `computer.read` 的那些错误），之后每个服务器 tick 看一眼；这一眼在进程内完成，只读已经找到的对象。回答 `found`：`path` 是一个文件了（给了 `size` 时：恰好那么多字节的文件），带它的 `size`；`stopped`：机器不在运行了，或者从请求以来重启过，带 `running` 和 mod 的 `error`（如果有）；`unloaded`：电脑所在的区块或维度不再加载（机器连同它的文件停在那里，直到再被加载）；`timeout`：过了 `timeoutMs`（最多 60,000；要等更久的客户端再问一次），文件在但大小不同时带 `size`。`waited` 是毫秒。一台服务器上同时最多有 16 个请求在等；再多一个回答 `too_large`。客户端断开后它的等待被丢弃。早于这个方法的身体回答 `unknown_method`：改用 `computer.read` 去看。
 
 **输入。** 和玩家一样要满足：bot 没有任务在跑（`busy`）；屏幕上接着键盘（`no_keyboard`；没有键盘屏幕界面打不开），这个位置能找到一块屏幕（`no_screen`）；bot 够得着屏幕的某一块或某个键盘，并且站在 mod 允许的离键盘、离屏幕 8 格之内（`out_of_reach`：先走过去）；电脑开着（`not_running`：关着的机器不收信号，所以什么都不发）；电脑没有用户名单，或者 bot 在名单上，或者是管理员（`denied`）。bot 会转向那个方块，它原先开着的界面会关上。
 
