@@ -25,7 +25,7 @@
 {"event": "chat", "seq": 131, "time": 1794300000000, "data": { ... }}
 ```
 
-错误码：`unauthorized` `bad_request` `unknown_method` `not_found` `offline` `denied` `too_large` `internal`，以及几个动作专用的：`busy`（有任务在跑、或配方索引还没建好，稍后再试）、`invalid`（界面没接受这次操作）、`out_of_reach`（够不着那个方块或那一面，先走过去）、`no_material`（身上没有要用的物品）。
+错误码：`unauthorized` `bad_request` `unknown_method` `not_found` `offline` `denied` `too_large` `internal`，以及几个动作专用的：`busy`（有任务在跑、或配方索引还没建好，稍后再试）、`invalid`（界面没接受这次操作）、`out_of_reach`（够不着那个方块或那一面，先走过去）、`no_material`（身上没有要用的物品），以及电脑用的 `not_installed`、`no_screen`、`no_keyboard`、`not_running`、`io_error`（见"OpenComputers 电脑"）。
 
 一行（请求或响应）最长 4 MiB。响应超过时 mod 不发它，改回 `too_large`，请求方缩小范围（区域、`limit`、分页）再问；客户端收到超长的行会断开连接。
 
@@ -496,6 +496,34 @@ Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?
 物品与方块位置可同时给：拿着item，按side/hit/sneak点该方块，保留正常打开的界面；只给item时是在空气中使用。原use任务仍自动关屏，不偷换其含义。匠魂模具加工台的原生形状选择作为现有controls暴露，screen.press发送原生StencilTable选择消息，不直接写产物或槽位。
 
 常用的点法：按着 Shift 点自己的一格，东西会进界面里“该去的地方”（机器的原料格、熔炉的燃料格）；按着 Shift 点界面里的一格，东西回到背包；左键点一格是拿起或放下一整组，右键是拿一半或放一个。
+
+### OpenComputers 电脑
+
+OpenComputers 这个 mod 的电脑，按玩家的用法来用：坐在它的键盘前。一台电脑用一个方块位置来指：机箱、屏幕（多块拼成的屏幕里任意一块）或键盘；从其中任何一个，身体都能找到那台机器、屏幕上的文字和屏幕上接着的键盘。看不改变任何东西，直接读服务器自己的对象，所以不需要 bot 在旁边。凡是会改变电脑的，都是屏幕的界面替一个打开了它的玩家发出的东西（按键、粘贴、把文件拖到屏幕上），以 bot 这个玩家的身份、经 mod 自己的收包代码所调的那几个入口交给屏幕，所以 mod 的规矩和对玩家一样生效。这个 mod 是可选的，只在编译时引用（1.12.72-GTNH）；没装，或者装的版本对不上这些调用，这里每个方法都回 `not_installed`。早于这些方法的身体回 `unknown_method`。这些都还没有在游戏里测过。
+
+没有开机的方法：空手潜行右键机箱就开机，现有的 `use` 任务（`sneak:true`）已经能做。
+
+| 方法 | 参数 | 结果 |
+|---|---|---|
+| `computer.state` | `{x,y,z, dim?\|bot?}` | `{block:"computer"\|"screen"\|"keyboard", computer, at?:{x,y,z}, running, paused?, error?, uptime?, components?:[{name,address}], energy?:{stored,capacity}, users?:[name], filesystems?:[{address, label?, readOnly, used, total, mount?, root?}], screen?:{x,y,z, blocks?, width, height, on, keyboard, keyboards?:[{x,y,z}]}, screens?}`。`computer:false`：这块屏幕或键盘没有连着任何电脑。`at` 是机箱在哪。`error` 是它上次为什么停下，mod 自己的原话（常是 `gui.Error.NoEnergy` 这样的语言键）；下次开机时 mod 会清掉它。`uptime` 单位是秒。`energy` 是电脑取电的那个网络的缓存。`screen` 是它显示用的那块：它看得到的屏幕里第一块带键盘的，没有就第一块（有好几块时 `screens` 是数目）；`x,y,z` 是多块屏幕起始的那一块，`width`/`height` 是文字格的大小（字符）。文件系统见下面"路径" |
+| `computer.screen` | `{x,y,z, dim?\|bot?}` | `{block, computer, at?, running, paused?, error?, uptime?, hasScreen, on?, keyboard?, width?, height?, lines?:[string], unreadable?}`。`lines` 是一行一行的文字格，行尾空格去掉，末尾的空行丢掉。程序在自己的线程里改分辨率；读的时候一再撞上，就给 `unreadable:true`、没有行（再问一次）。不报颜色和光标 |
+| `computer.read` | `{x,y,z, dim?\|bot?, path, fs?, offset?=0, limit?=32768(≤65536)}` | `{path, fs, size, offset, bytes, text, utf8?, eof, next?}`：文件从第 `offset` 字节起的 `limit` 字节，按 UTF-8 解码。会停在一个字符中间的那一段在它之前停下；`bytes` 是 `text` 有多少字节，`next` 是下一段的偏移（`eof` 时没有）。`utf8:false`：这些字节不是合法的 UTF-8，`text` 里有替换字符。没有这个文件：`not_found`；是目录：`bad_request`；读失败：`io_error` |
+| `computer.list` | `{x,y,z, dim?\|bot?, path, fs?, offset?=0, limit?=100(≤200)}` | `{path, fs, entries:[{name, dir?, size?}], total, offset, more}`，按名字排序；`total` 是目录里的总数，`entries` 是其中一页，`more` 是这一页之后还有多少 |
+| `computer.input` | `{bot, x,y,z, text?, paste?, keys?:[name…](≤64)}`（至少一样） | `{sent:{text?, paste?, pasteSignals?, keys?}, signals, queue}`。按这个顺序发：`text` 一个键一个键地敲，`paste` 作为一次剪贴板粘贴，然后是 `keys`。见下面"输入" |
+| `computer.drop` | `{bot, x,y,z, name, content}` | `{name, bytes}`。把一个文件拖到屏幕上，和在屏幕界面上把文件拖进游戏窗口一样。见下面"拖入的文件" |
+
+**路径。** 路径是电脑自己的绝对路径，和 OpenOS 里显示的一样；`.` 和 `..` 会被化简，不会爬到根以上。`/tmp/…` 是电脑的临时文件系统；`/mnt/<name>/…` 是地址以 `<name>`（三个字符以上）开头的那块盘；`/dev` 和 `/mnt` 本身只存在于运行着的系统里（`not_found`）；其余都在 OpenOS 挂在 `/` 的那块盘上。那是哪块盘，从 EEPROM 的数据里读，BIOS 把它启动用的地址存在那里；那里写的不是任何一块盘、而盘只有一块时，就是那一块，有好几块时不知道（哪块都没有 `root`，`/tmp` 和 `/mnt` 之外的路径回 `not_found`，要求给 `fs`）。`fs`（`filesystems` 里某个地址的开头）直接指定盘；这时 `path` 是那块盘上的路径。`filesystems` 里的 `mount`：临时文件系统是 `/tmp`，盘是 `/mnt/<地址头三个字符>`，两块盘头三个字符相同时没有（OpenOS 会给其中一块更长的名字，是哪块这里不知道）。在电脑上手动做的挂载、链接、`/dev` 下的虚拟文件，身体都不知道。文件是经电脑活着的文件系统对象读的，拿的是它自己的调用拿的那把锁，句柄读完就关；程序写了还没刷出去的内容还不在盘上。
+
+**输入。** 和玩家一样要满足：bot 没有任务在跑（`busy`）；屏幕上接着键盘（`no_keyboard`；没有键盘屏幕界面打不开），这个位置能找到一块屏幕（`no_screen`）；bot 够得着屏幕的某一块或某个键盘，并且站在 mod 允许的离键盘、离屏幕 8 格之内（`out_of_reach`：先走过去）；电脑开着（`not_running`：关着的机器不收信号，所以什么都不发）；电脑没有用户名单，或者 bot 在名单上，或者是管理员（`denied`）。bot 会转向那个方块，它原先开着的界面会关上。
+
+- `text`：每个字符是一个键按下再抬起，键码按美式键盘（LWJGL 的编号），需要 Shift 的字符按着 Shift；换行是回车（键码 28），制表符是 Tab，美式键盘上没有的字符按输入法的方式发，键码 0。别的控制字符和基本平面以外的字符是 `bad_request`。
+- `paste`：一次剪贴板粘贴，最多到 mod 的上限（默认 65,536 个字符；超过是 `too_large`）。键盘把它变成每行一个 `clipboard` 信号。
+- `keys`：按顺序按的键名。键名是 `enter`、`tab`、`backspace`、`escape`、`space`、`up`、`down`、`left`、`right`、`home`、`end`、`pageup`、`pagedown`、`insert`、`delete`、`f1`–`f12`、`plus` 或单个字符，前面可以任意组合 `ctrl+`、`alt+`、`shift+`（`ctrl+c`、`ctrl+alt+c`、`ctrl+d`）。修饰键按写的顺序按下、倒序抬起；按着 Control 时字母以它的控制字符到达（Ctrl+C 是 3）。不认识的键名是 `bad_request`，什么都不发。
+- `signals` 是这一次产生多少个信号（每个键的按下、抬起各一个，粘贴的每一行一个），`queue` 是电脑能排多少个（GTNH 的配置里是 1,024）。一次调用的信号比队列还多是 `too_large`；信号到的时候队列已经满了，电脑会一声不响地丢掉。
+
+**结果说的是交给了键盘什么，不是电脑拿它做了什么。** mod 不给回音：队列满了、程序没在听、键盘属于另一台电脑，输入都会无声地丢掉。效果要从 `computer.screen` 或从盘上读。
+
+**拖入的文件。** 条件和输入一样。`content` 是文本，按 UTF-8 发，最多到 mod 的上限（默认 65,536 字节；`too_large`）。mod 把这次拖放变成一个 `drop_file` 信号，之后怎样由电脑上跑着的系统决定。OpenOS（它的 `boot/95_drop_file.lua`）把 `name` 按前台进程的工作目录解析，建好路上的目录，删掉已有的同名文件，把内容原样写进去；写不了时只在电脑的屏幕上说。`name` 必须是相对的，由 `/` 连起来的普通段组成（不以 `/` 开头，没有 `.` 和 `..`），最多 128 个字符；别的都是 `bad_request`。OpenOS 自己会接受绝对的名字，但游戏客户端给拖入的文件起的名字是它的文件名，或者它在拖入的文件夹里的路径，所以身体不发别的。mod 对一个玩家每秒 16 次拖放的限制，身体不计数。
 
 ### 任务书
 

@@ -44,6 +44,7 @@ import { deleteDraft, listDesigns, listDrafts, listImages, publishDraft, routine
 import { reportProblem } from './feedback.ts'
 import { clip, dataWithLocalNames } from './format.ts'
 import { ask, helperStatus, startHelper } from './helpers.ts'
+import { computerEdit, computerScreen, computerShell } from './computers.ts'
 import { holdKeys, pressKey } from './keys.ts'
 import { recentChat, report, stopWork, tellWorker, workerStatus } from './lines.ts'
 import { readGuide } from './guide.ts'
@@ -161,6 +162,9 @@ export const WORK_TOOLS: readonly Tool[] = [
   closeScreen,
   pressKey,
   holdKeys,
+  computerShell,
+  computerEdit,
+  computerScreen,
   findItem,
   findRecipes,
   findInStorage,
@@ -240,6 +244,8 @@ const TALK_BY_NAME: readonly string[] = [productionPlan.name, productionPlanOldN
  * run_program (programs can only look things up too; drawing blueprint drafts is here as well) and the feedback book
  * (it reports tool problems to the maintainers and isn't her memory; when a tool goes wrong, the helper is the one
  * with the call records at hand).
+ * Two of the computer tools are here for what they read (a screen, a file); what they would type they refuse for a
+ * helper themselves.
  * Not included: speaking, handing over jobs and halting, sending off more helpers, memory, reminders, recording and
  * changing base methods, the to-do list, writing manuals, and anything that moves the body or publishes or deletes
  * drafts.
@@ -269,6 +275,8 @@ export const HELPER_TOOLS: readonly Tool[] = [
   getQuest,
   readGuide,
   taskStatus,
+  computerEdit,
+  computerScreen,
   baseMethods,
   listManuals,
   readManual,

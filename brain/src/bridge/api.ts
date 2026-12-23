@@ -12,6 +12,11 @@ import type {
   BotStatus,
   Center,
   ClientOnlyScreen,
+  ComputerFile,
+  ComputerInputResult,
+  ComputerListing,
+  ComputerScreen,
+  ComputerState,
   ContainerInfo,
   DrawersResult,
   EntityInfo,
@@ -342,6 +347,29 @@ export class BridgeApi {
    */
   botKey(bot: string, key: string, sneak?: boolean): Promise<KeyPressResult> {
     return this.call('bot.key', { bot, key, ...(sneak === true ? { sneak: true } : {}) })
+  }
+
+  // OpenComputers computers, named by the position of the case, the screen or the keyboard. Bodies from before them
+  // answer unknown_method; a server without the mod answers not_installed.
+  computerState(bot: string, at: BlockPos): Promise<ComputerState> {
+    return this.call('computer.state', { bot, ...at })
+  }
+  computerScreen(bot: string, at: BlockPos): Promise<ComputerScreen> {
+    return this.call('computer.screen', { bot, ...at })
+  }
+  computerRead(bot: string, at: BlockPos, path: string, opts: { offset?: number; limit?: number; fs?: string } = {}): Promise<ComputerFile> {
+    return this.call('computer.read', { bot, ...at, path, ...opts })
+  }
+  computerList(bot: string, at: BlockPos, path: string, opts: { offset?: number; limit?: number; fs?: string } = {}): Promise<ComputerListing> {
+    return this.call('computer.list', { bot, ...at, path, ...opts })
+  }
+  /** Types text, pastes, then presses keys, in that order, as the bot at the keyboard (out_of_reach when it is not). */
+  computerInput(bot: string, at: BlockPos, input: { text?: string; paste?: string; keys?: string[] }): Promise<ComputerInputResult> {
+    return this.call('computer.input', { bot, ...at, ...input })
+  }
+  /** Drops a file onto the screen; OpenOS writes it under the directory its shell is in. */
+  computerDrop(bot: string, at: BlockPos, name: string, content: string): Promise<{ name?: string; bytes?: number }> {
+    return this.call('computer.drop', { bot, ...at, name, content })
   }
 
   // Managed mode

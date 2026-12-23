@@ -78,7 +78,9 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // That sentence now says when to start from planner (30 characters more), now 3,985
     // 4,000 → 4,200: the sentence on sending a helper off with start_helper (about 165 characters), now 4,152
     // inspect_entity in place of get_player_position, and chat lines with only position and dimension: now 4,177
-    assert.ok(work.length < 4200, `the work system prompt is ${work.length} chars`)
+    // 4,200 → 4,300: the table of manuals has another line for computers (OpenComputers computers and OpenOS, about
+    // 75 characters; the talk line has it too), now 4,253
+    assert.ok(work.length < 4300, `the work system prompt is ${work.length} chars`)
     // Talk line 3,200 → 3,300: the facts "only the owner sees what you write, on the panel", "speak in the game with
     // say and whisper" and "the work line doesn't see what you write either" were added (about 80 characters), now
     // about 3,210
@@ -91,7 +93,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // 3,980 → 4,450: what the talk line reads itself and what goes to ask (about 445 characters), now 4,406
     // 4,450 → 4,550: chat lines carry only the speaker's position and dimension, and inspect_entity (in place of
     // get_player_position) tells what a player points at, holds and wears (about 90 characters), now 4,496
-    assert.ok(talk.length < 4550, `the talk system prompt is ${talk.length} chars`)
+    // 4,550 → 4,600: the line for the computers manual (about 75 characters), now 4,572
+    assert.ok(talk.length < 4600, `the talk system prompt is ${talk.length} chars`)
   })
 
   it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async (t) => {

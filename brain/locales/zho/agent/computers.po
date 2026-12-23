@@ -1,0 +1,245 @@
+msgid ""
+msgstr ""
+"Language: zho\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "(cut: the file is {{size}} bytes)"
+msgstr "（截断了：文件有 {{size}} 字节）"
+
+msgid "A line break was added at the end: typing into cat cannot leave the last line open."
+msgstr "末尾补了一个换行：往 cat 里敲，最后一行没法不结束。"
+
+msgid "Absolute, e.g. /home/a.lua."
+msgstr "绝对路径，如 /home/a.lua。"
+
+msgid "Exit status the shell reported: {{status}}."
+msgstr "shell 报的退出状态：{{status}}。"
+
+msgid "Handed to the keyboard: {{what}}. Whether the computer took it shows only on the screen."
+msgstr "交给键盘的：{{what}}。电脑收没收到只能从屏幕上看。"
+
+msgid "Inserted after line {{line}} of {{path}}."
+msgstr "已插在 {{path}} 第 {{line}} 行之后。"
+
+msgid "It has no screen connected."
+msgstr "它没有连着屏幕。"
+
+msgid "Its bytes are not valid UTF-8 text: what could not be read as text shows as �."
+msgstr "它的字节不是合法的 UTF-8 文本：读不成文字的地方显示为 �。"
+
+msgid "Its case, screen or keyboard."
+msgstr "它的机箱、屏幕或键盘。"
+
+msgid "Its last error: {{error}}."
+msgstr "它上次的错误：{{error}}。"
+
+msgid "No computer here can be used: {{reason}}."
+msgstr "这里的电脑用不了：{{reason}}。"
+
+msgid "Not done: a helper only looks, and this would type at the computer. Leave it to the work line."
+msgstr "没做：帮手只看不动，而这要在电脑上打字。留给干活线。"
+
+msgid "Not edited: {{path}} is not valid UTF-8 text, and writing it back as text would change it."
+msgstr "没改：{{path}} 不是合法的 UTF-8 文本，当作文本写回去会把它改掉。"
+
+msgid "Not edited: {{path}} is {{bytes}} bytes, and at most {{max}} are written through a keyboard."
+msgstr "没改：{{path}} 有 {{bytes}} 字节，经键盘最多写 {{max}} 字节。"
+
+msgid "Not read: {{reason}}."
+msgstr "没读到：{{reason}}。"
+
+msgid "Nothing was changed: insert_line {{line}} is beyond the end of {{path}}, which has {{lines}} lines."
+msgstr "什么都没改：insert_line {{line}} 超出了 {{path}} 的末尾，它只有 {{lines}} 行。"
+
+msgid "Nothing was changed: old_str does not occur in {{path}}. It must match the file exactly, spaces and line breaks included."
+msgstr "什么都没改：{{path}} 里没有 old_str。它必须和文件一字不差，包括空格和换行。"
+
+msgid "Nothing was changed: old_str occurs {{count}} times in {{path}} (lines {{lines}}). Give more of the text around the one you mean, so that it occurs once."
+msgstr "什么都没改：old_str 在 {{path}} 里出现了 {{count}} 次（第 {{lines}} 行）。把你要改的那一处前后的文字多给一些，让它只出现一次。"
+
+msgid "Nothing was sent: a task of yours is running, and a computer is used while you have none. Wait for it to end (or cancel_task), then call this again."
+msgstr "什么都没发：你有任务在跑，电脑要在没有任务时用。等它结束（或 cancel_task），再调一次。"
+
+msgid "Nothing was sent: {{reason}}."
+msgstr "什么都没发：{{reason}}。"
+
+msgid "Nothing was sent: {{reason}}. Walk there with go_to, then call this again."
+msgstr "什么都没发：{{reason}}。先用 go_to 走过去，再调一次。"
+
+msgid "Nothing was typed: the last line on the screen is not an OpenOS shell prompt (a path, then \" #\"), so a program may be running or something is half typed. Use computer_screen to see to it (ctrl+c interrupts a program), then call this again."
+msgstr "什么都没敲：屏幕最后一行不是 OpenOS 的 shell 提示符（一个路径，后面 \" #\"），可能有程序在跑，或者有东西敲了一半。用 computer_screen 处理一下（ctrl+c 打断程序），再调一次。"
+
+msgid "Nothing was typed: {{why}}."
+msgstr "什么都没敲：{{why}}。"
+
+msgid "Nothing was written: the file would be {{bytes}} bytes, and at most {{max}} are written through a keyboard."
+msgstr "什么都没写：文件会有 {{bytes}} 字节，经键盘最多写 {{max}} 字节。"
+
+msgid "Nothing was written: {{path}} has characters an OpenOS command line cannot carry, and the shell is not in a directory above it to drop the file into. cd there first (computer_shell), then call this again."
+msgstr "什么都没写：{{path}} 里有 OpenOS 命令行带不了的字符，shell 又不在它上面的目录里，没法把文件拖进去。先 cd 过去（computer_shell），再调一次。"
+
+msgid "Only its first {{max}} bytes were read."
+msgstr "只读了它开头的 {{max}} 字节。"
+
+msgid "Pressed in order, e.g. enter, ctrl+c, ctrl+d, up, tab."
+msgstr "按顺序按，如 enter、ctrl+c、ctrl+d、up、tab。"
+
+msgid "Replaced the text at line {{line}} of {{path}}."
+msgstr "已替换 {{path}} 第 {{line}} 行处的文字。"
+
+msgid "Run a command line in the OpenOS shell of an OpenComputers computer, typed at its keyboard: gives stdout, stderr and the exit status the shell reported. Only at a shell prompt, from within reach of its screen or keyboard. A program that draws on the screen or waits for keys needs computer_screen. OpenOS is not bash: read the computers manual first."
+msgstr "在 OpenComputers 电脑的 OpenOS shell 里跑一行命令，是在它的键盘上敲进去的：给出 stdout、stderr 和 shell 报的退出状态。只在 shell 提示符下、够得着它的屏幕或键盘时能用。在屏幕上画东西或等按键的程序要用 computer_screen。OpenOS 不是 bash：先读 computers 手册。"
+
+msgid "Screen {{width}}x{{height}}, keyboard attached."
+msgstr "屏幕 {{width}}x{{height}}，接着键盘。"
+
+msgid "Screen {{width}}x{{height}}, no keyboard attached: it takes no input."
+msgstr "屏幕 {{width}}x{{height}}，没接键盘：它不收输入。"
+
+msgid "Screen:"
+msgstr "屏幕："
+
+msgid "Seconds to wait (default 20); then it is left running."
+msgstr "等多少秒（默认 20）；之后让它继续跑。"
+
+msgid "Several lines run one after the other."
+msgstr "多行会一行接一行地运行。"
+
+msgid "Still running after {{seconds}} s; it was left running. ctrl+c with computer_screen interrupts it (ctrl+alt+c kills it). Its output so far is below; the shell writes in blocks, so the latest may be missing. The temporary files {{files}} stay until you rm them or the computer restarts."
+msgstr "{{seconds}} 秒后还在跑；没有动它，让它继续。用 computer_screen 发 ctrl+c 打断它（ctrl+alt+c 结束它）。到目前为止的输出在下面；shell 是一块一块写的，最新的可能还没有。临时文件 {{files}} 会留着，直到你 rm 掉或电脑重启。"
+
+msgid "The body on the game server is older than computers: it cannot read or use OpenComputers computers."
+msgstr "游戏服务器上的身体比电脑功能旧：它读不了也用不了 OpenComputers 的电脑。"
+
+msgid "The command was not run: its script did not arrive in {{script}} as typed (is /tmp full, or did the computer drop input?)."
+msgstr "命令没有运行：它的脚本没有照敲的样子到 {{script}} 里（/tmp 满了，还是电脑丢了输入？）。"
+
+msgid "The computer at {{at}} is running (up {{seconds}} s)."
+msgstr "{{at}} 的电脑在运行（已开机 {{seconds}} 秒）。"
+
+msgid "The computer at {{at}} is running, paused."
+msgstr "{{at}} 的电脑在运行，暂停中。"
+
+msgid "The computer at {{at}} is switched off."
+msgstr "{{at}} 的电脑关着。"
+
+msgid "The computer stopped while the command ran; what it printed went with /tmp."
+msgstr "命令运行时电脑停了；它打印的东西随 /tmp 一起没了。"
+
+msgid "The file was dropped onto the screen, but {{path}} on the disk is not what was sent, and the shell prompt is gone."
+msgstr "文件拖到了屏幕上，但盘上的 {{path}} 不是送过去的内容，shell 提示符也不见了。"
+
+msgid "The keyboard at {{at}} is connected to no computer."
+msgstr "{{at}} 的键盘没有连着任何电脑。"
+
+msgid "The screen at {{at}} is connected to no computer."
+msgstr "{{at}} 的屏幕没有连着任何电脑。"
+
+msgid "The screen could not be read: its resolution kept changing. Look again."
+msgstr "屏幕没读成：它的分辨率一直在变。再看一次。"
+
+msgid "The screen is blank."
+msgstr "屏幕是空的。"
+
+msgid "The screen is switched off."
+msgstr "屏幕关着。"
+
+msgid "The shell came back without reporting a status: the script stopped before its last line."
+msgstr "shell 回来了，但没有报状态：脚本在最后一行之前就停了。"
+
+msgid "The shell prompt did not come back; ctrl+d or ctrl+c with computer_screen ends what is still reading."
+msgstr "shell 提示符没有回来；用 computer_screen 发 ctrl+d 或 ctrl+c 结束还在读输入的程序。"
+
+msgid "The temporary files {{files}} are still there; rm them when the shell is free."
+msgstr "临时文件 {{files}} 还在；shell 空了以后 rm 掉。"
+
+msgid "The text on the screen of an OpenComputers computer and whether it runs. With \"text\" or \"keys\": typed at its keyboard first (text, then keys; from within reach). For what computer_shell cannot do: answering a program, ctrl+c to interrupt one, ctrl+alt+c to kill it. Details: computers manual."
+msgstr "OpenComputers 电脑屏幕上的文字，以及它是否在运行。给了 \"text\" 或 \"keys\"：先在它的键盘上敲（先 text，后 keys；要够得着）。用于 computer_shell 做不了的事：回答程序的提问、ctrl+c 打断程序、ctrl+alt+c 结束程序。详见 computers 手册。"
+
+msgid "The text was typed at the keyboard, but there is no {{path}} on the disk."
+msgstr "文字在键盘上敲了，但盘上没有 {{path}}。"
+
+msgid "The text was typed at the keyboard, but {{path}} on the disk is not what was sent: {{have}} bytes there, {{sent}} sent, first difference at line {{line}}."
+msgstr "文字在键盘上敲了，但盘上的 {{path}} 不是送过去的内容：盘上 {{have}} 字节，送了 {{sent}} 字节，第一处不同在第 {{line}} 行。"
+
+msgid "There is no file {{path}} on the computer."
+msgstr "电脑上没有文件 {{path}}。"
+
+msgid "Typed as it is; no Enter is added."
+msgstr "原样敲进去；不加回车。"
+
+msgid "View or edit a file on an OpenComputers computer, with the commands of a text editor tool. view reads from its disk (a directory is listed). create, str_replace (old_str must occur exactly once) and insert write the whole file back through the keyboard, at a shell prompt and from within reach, then read it back to confirm."
+msgstr "查看或编辑 OpenComputers 电脑上的文件，命令和文本编辑器工具一样。view 从它的盘上读（目录会列出来）。create、str_replace（old_str 必须恰好出现一次）和 insert 把整个文件经键盘写回去，要在 shell 提示符下、够得着，然后读回来核对。"
+
+msgid "What replaces it, or the text to insert."
+msgstr "替换成的文字，或要插入的文字。"
+
+msgid "Wrote {{path}} ({{bytes}} bytes) by dropping the file onto the screen. Read back from the disk, it matches."
+msgstr "已写入 {{path}}（{{bytes}} 字节），是把文件拖到屏幕上写的。从盘上读回来，一致。"
+
+msgid "Wrote {{path}} ({{bytes}} bytes) by typing it into cat. Read back from the disk, it matches."
+msgstr "已写入 {{path}}（{{bytes}} 字节），是敲进 cat 写的。从盘上读回来，一致。"
+
+msgid "create needs file_text: the whole content of the file."
+msgstr "create 需要 file_text：文件的全部内容。"
+
+msgid "create: the whole file."
+msgstr "create：整个文件。"
+
+msgid "insert needs insert_line and new_str."
+msgstr "insert 需要 insert_line 和 new_str。"
+
+msgid "insert: after this line (0: at the top)."
+msgstr "insert：插在这一行之后（0：最前面）。"
+
+msgid "keys {{keys}}"
+msgstr "按键 {{keys}}"
+
+msgid "no computer is connected here"
+msgstr "这里没有连着电脑"
+
+msgid "no keyboard is attached to its screen"
+msgstr "它的屏幕上没接键盘"
+
+msgid "path must be absolute, starting with /."
+msgstr "path 必须是绝对路径，以 / 开头。"
+
+msgid "str_replace needs old_str: the text to replace."
+msgstr "str_replace 需要 old_str：要替换的文字。"
+
+msgid "str_replace: the text to replace."
+msgstr "str_replace：要替换的文字。"
+
+msgid "the computer has no screen"
+msgstr "电脑没有屏幕"
+
+msgid "the computer is switched off (to switch it on, sneak and right-click its case with an empty hand: use_item with sneak)"
+msgstr "电脑关着（开机：空手潜行右键它的机箱，即带 sneak 的 use_item）"
+
+msgid "view: [first, last] line; -1 is the end."
+msgstr "view：[首行, 末行]；-1 表示到末尾。"
+
+msgid "view_range [{{first}}, {{last}}] is outside the file, which has {{lines}} lines."
+msgstr "view_range [{{first}}, {{last}}] 在文件之外，文件有 {{lines}} 行。"
+
+msgid "view_range is two whole numbers: [first, last], last -1 for the end."
+msgstr "view_range 是两个整数：[首行, 末行]，末行 -1 表示到末尾。"
+
+msgid "{{chars}} characters pasted"
+msgstr "粘贴了 {{chars}} 个字符"
+
+msgid "{{chars}} characters typed"
+msgstr "敲了 {{chars}} 个字符"
+
+msgid "{{label}}: (nothing)"
+msgstr "{{label}}：（无）"
+
+msgid "{{path}} is a directory with {{total}} entries (files with their size in bytes):"
+msgstr "{{path}} 是目录，有 {{total}} 项（文件后面是字节数）："
+
+msgid "{{path}}: {{bytes}} bytes, {{lines}} lines."
+msgstr "{{path}}：{{bytes}} 字节，{{lines}} 行。"
+
+msgid "… and {{more}} more."
+msgstr "……还有 {{more}} 项。"

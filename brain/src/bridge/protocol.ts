@@ -1473,6 +1473,90 @@ export interface BridgeEvent {
 }
 
 /** Error codes of the protocol, plus two the client produces itself. */
+// ── OpenComputers computers (computer.*) ──
+
+/** What a position leads to and whether the machine there runs. Common to computer.state and computer.screen. */
+export interface ComputerFacts {
+  /** What the block at the position is. */
+  block?: 'computer' | 'screen' | 'keyboard'
+  /** False when the screen or keyboard is connected to no computer. */
+  computer?: boolean
+  /** Where the computer's case is. */
+  at?: BlockPos
+  running?: boolean
+  paused?: boolean
+  /** Why it last stopped, as the mod words it (often a key such as gui.Error.NoEnergy); gone at the next start. */
+  error?: string
+  /** Seconds since it started. */
+  uptime?: number
+}
+
+export interface ComputerFilesystem {
+  address: string
+  label?: string
+  readOnly?: boolean
+  used?: number
+  total?: number
+  /** Where OpenOS mounts it besides the root (/tmp, /mnt/abc), as far as the body can tell. */
+  mount?: string
+  /** The one OpenOS mounts at /. */
+  root?: boolean
+}
+
+export interface ComputerState extends ComputerFacts {
+  components?: { name: string; address: string }[]
+  energy?: { stored: number; capacity: number }
+  users?: string[]
+  filesystems?: ComputerFilesystem[]
+  screen?: { x?: number; y?: number; z?: number; blocks?: number; width?: number; height?: number; on?: boolean; keyboard?: boolean; keyboards?: BlockPos[] }
+  /** How many screens the computer sees, when more than the one described. */
+  screens?: number
+}
+
+export interface ComputerScreen extends ComputerFacts {
+  hasScreen?: boolean
+  on?: boolean
+  keyboard?: boolean
+  width?: number
+  height?: number
+  /** The rows of text, trailing spaces and trailing blank rows removed. */
+  lines?: string[]
+  /** The resolution kept changing while it was read: no rows. */
+  unreadable?: boolean
+}
+
+export interface ComputerFile {
+  path?: string
+  fs?: string
+  /** The file's size in bytes. */
+  size?: number
+  offset?: number
+  /** How many bytes text is. */
+  bytes?: number
+  text?: string
+  /** false: the bytes are not valid UTF-8, and text has replacement characters. */
+  utf8?: boolean
+  eof?: boolean
+  /** The offset of the next part, when eof is false. */
+  next?: number
+}
+
+export interface ComputerListing {
+  path?: string
+  fs?: string
+  entries?: { name: string; dir?: boolean; size?: number }[]
+  total?: number
+  offset?: number
+  more?: number
+}
+
+/** What was handed to the keyboard. Nothing in it says the computer took it. */
+export interface ComputerInputResult {
+  sent?: { text?: number; paste?: number; pasteSignals?: number; keys?: string[] }
+  signals?: number
+  queue?: number
+}
+
 export type BridgeErrorCode =
   | 'unauthorized'
   | 'bad_request'

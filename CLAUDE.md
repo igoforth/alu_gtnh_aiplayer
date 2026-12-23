@@ -14,7 +14,7 @@ The body and the brain are two programs released as one file: the mod jar carrie
 | `brain/` | Starting and supervising the brain processes: unpacking the brain, the pinned Node, restarts, squad identities. Free of Minecraft imports, with unit tests in `mod/src/test` |
 | `bot/` | The fake player entity, network connection, movement and key presses |
 | `task/` | Long-running actions (walk, dig, haul, process, build, etc.), executed from a queue that is stored in the world save |
-| `act/` | Concrete action implementations: opening GUIs, storing/retrieving, digging, placing, machines, ME networks |
+| `act/` | Concrete action implementations: opening GUIs, storing/retrieving, digging, placing, machines, ME networks, OpenComputers computers |
 | `nav/` | Pathfinding |
 | `world/` | Read-only queries: blocks, containers, inventory, quest book, schematics |
 | `export/` | Loaded only in the client; exports packdata from NEI |
