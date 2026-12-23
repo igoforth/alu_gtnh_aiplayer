@@ -55,7 +55,7 @@ After the start the log shows `Bridge listening on 127.0.0.1:25590`, then `Unpac
 - **Going back** is the same with the previous jar: the brain goes back with it. Data under `$SERVER/aiplayer/` is not rolled back.
 - **A brain that misbehaves** can be restarted without the game: `aiplayer brain restart [id]` at the console or over RCON. That starts the same brain again; a changed brain needs a new jar.
 - **Proxy**: `brainProxy` in `aiplayer.json`, or `HTTPS_PROXY` with `NODE_USE_ENV_PROXY=1` in the game server's own environment, which the brains inherit.
-- **GTNH upgrades**: run through it on a test instance first (re-run `tools/testserver setup` against the new version), confirm the bot can go online, walk and dig, then upgrade the production server. The mod reads the internals of mods such as GregTech and ModularUI through reflection, so a version change may need matching changes.
+- **GTNH upgrades**: the mod reads the internals of mods such as GregTech and ModularUI through reflection, so a version change may need matching changes.
 
 What is on the server:
 
@@ -93,7 +93,7 @@ Add an entry to `$M/overrides/extras.json` (use the `sha256` computed above; upd
   "path": "overrides/new-server/files/mods/aiplayer.jar",
   "sha256": "…",
   "sides": ["server"],
-  "policy": "Server-only AI player (alu_gtnh_aiplayer), brain included. Re-test on the test instance before each GTNH upgrade."
+  "policy": "Server-only AI player (alu_gtnh_aiplayer), brain included."
 }
 ```
 

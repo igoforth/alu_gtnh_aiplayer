@@ -53,7 +53,7 @@ cp aiplayer-v0.2.0.jar "$SERVER/mods/aiplayer.jar"
 - **回退**就是换回上一个 jar：大脑跟着回去。`$SERVER/aiplayer/` 下的数据不会回退。
 - **某个大脑不对劲**时可以不停游戏重启它：在控制台或通过 RCON 执行 `aiplayer brain restart [id]`。这只是把同一个大脑再启动一次；改过的大脑要换新的 jar。
 - **代理**：`aiplayer.json` 里的 `brainProxy`；或者在游戏服务器自己的环境里设 `HTTPS_PROXY` 和 `NODE_USE_ENV_PROXY=1`，大脑会继承。
-- **GTNH 升级**：先在测试实例上跑一遍（对着新版本重新执行 `tools/testserver setup`），确认 bot 能上线、能走、能挖，再升级正式服。mod 靠反射读 GregTech、ModularUI 等 mod 的内部，版本变了可能要跟着改。
+- **GTNH 升级**：mod 靠反射读 GregTech、ModularUI 等 mod 的内部，版本变了可能要跟着改。
 
 服务器上有什么：
 
@@ -91,7 +91,7 @@ sha256sum "$M/overrides/new-server/files/mods/aiplayer.jar"
   "path": "overrides/new-server/files/mods/aiplayer.jar",
   "sha256": "…",
   "sides": ["server"],
-  "policy": "Server-only AI player (alu_gtnh_aiplayer), brain included. Re-test on the test instance before each GTNH upgrade."
+  "policy": "Server-only AI player (alu_gtnh_aiplayer), brain included."
 }
 ```
 

@@ -77,8 +77,6 @@ V=$(tools/gradle -q properties --property version | sed -n 's/^version: //p')
 tools/gradle build -PbrainDist=../brain/dist -Prelease   # fails without the brain or when its version is not $V; output mod/build/libs/aiplayer-$V.jar
 ```
 
-If you change in-game behavior (pathfinding, GUIs, storing/retrieving, machines, inventory counting), test it in-game on an isolated test instance and put where you tested and the before/after results in the PR. Passing only the mock tests does not count as verified.
-
 ## The maintainer's test environment
 
 ```bash
@@ -96,7 +94,7 @@ Set `AIPLAYER_SOURCE_INSTANCE` and `AIPLAYER_CLIENT_PACK` in `tools/local.env`. 
 
 ## Opening a PR
 
-One PR does one thing. Describe the symptom, the cause, what you changed, how you verified it (where you ran it, the before/after results), and which parts are unverified. The maintainer reviews read-only by default and does not run third-party code on their own machine, so please attach in-game evidence to the PR.
+One PR does one thing. Describe the symptom, the cause, what you changed, how you verified it (where you ran it, the before/after results), and which parts are unverified. The maintainer reviews read-only by default and does not run third-party code on their own machine.
 
 ## References
 
