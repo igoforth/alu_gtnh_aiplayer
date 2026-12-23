@@ -151,6 +151,9 @@ describe('the roster: searching', () => {
     assert.match(unwrapCall(USE_TOOL, { input: {} }).problem!, /^use_tool needs "name"/)
     assert.match(unwrapCall(USE_TOOL, { name: USE_TOOL, input: {} }).problem!, /give that tool's name/)
     assert.match(unwrapCall(USE_TOOL, { name: 'dig_blocks', input: 'not json' }).problem!, /must be a JSON object/)
+    assert.match(unwrapCall(USE_TOOL, { name: 'dig_blocks', input: '[1]' }).problem!, /must be a JSON object/)
+    // The whole of use_tool's input written as a string
+    assert.deepEqual(unwrapCall(USE_TOOL, '{"name":"dig_blocks","input":"{\\"blocks\\":[]}"}'), { name: 'dig_blocks', input: { blocks: [] }, via: USE_TOOL })
   })
 })
 

@@ -23,6 +23,7 @@ import { DesignWorkspace } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import { FIND_TOOLS, LIBRARY_INDEX_HEAD, LINE_TOOLS, USE_TOOL, modelToolSpecs } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
+import { arr, bool, int, obj, pos, str, validate } from '../src/tools/schema.ts'
 import { DEFAULT_MANUALS_DIR, chat, lineCalls, makeAgent, modelCalls, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { writeRecipeFixture } from './fixture-recipes.ts'
@@ -262,6 +263,63 @@ describe('the list of tools the model gets', () => {
     const missing = await modelCalls(h, 'withdraw_items', { container: { x: 1, y: 64 }, items: [{ count: 3 }] })
     assert.deepEqual([missing.isError, missing.content], [true, 'Invalid arguments for withdraw_items: container.z is required; items[0].id is required'])
     assert.equal(h.game.callsOf('task.start').length, 0)
+  })
+
+  it('An object, array, number or boolean written as a string where the schema takes no string is read as what it stands for, at any depth; the tool runs with that and the log shows it; a string where a string is taken stays one, and one that does not parse gets the ordinary error', async (t) => {
+    const h = setup(t)
+    h.game.handlers['world.stock'] = (p) => ({ containersLookedInto: 1, items: (p.items as { id: string }[]).map((q) => ({ ...q, total: 0, places: [] })) })
+    // The two calls seen on the live server
+    const found = await modelCalls(h, 'find_in_storage', { items: '[{"id":"IC2:itemCellEmpty"}]', radius: '32' })
+    const plain = await modelCalls(h, 'find_in_storage', { items: [{ id: 'IC2:itemCellEmpty' }], radius: 32 })
+    assert.deepEqual([found.isError, found.content], [false, plain.content])
+    const [asString, asArray] = h.game.callsOf('world.stock')
+    assert.deepEqual(asString, asArray)
+    assert.deepEqual((asString as { items: unknown }).items, [{ id: 'IC2:itemCellEmpty' }])
+    const listed = await modelCalls(h, 'list_containers', { at: '{"x":190,"y":58,"z":-619}', radius: '0' })
+    assert.doesNotMatch(listed.content, /^Invalid arguments/)
+    // What the log and the panel show is the call that ran
+    const logged = h.log.recent().filter((e) => e.kind === 'tool_call').map((e) => [e.who, e.text])
+    assert.deepEqual(logged[0], ['find_in_storage', '{"items":[{"id":"IC2:itemCellEmpty"}],"radius":32}'])
+    assert.deepEqual(logged[2], ['list_containers', '{"at":{"x":190,"y":58,"z":-619},"radius":0}'])
+    // Through use_tool: the inner input as a string, and strings inside it
+    const through = await modelCalls(h, USE_TOOL, { name: 'find_in_storage', input: '{"items":"[{\\"id\\":\\"IC2:itemCellEmpty\\"}]","radius":32}' })
+    assert.deepEqual([through.isError, through.content], [false, plain.content])
+    assert.deepEqual(h.log.recent().filter((e) => e.kind === 'tool_call').at(-1)!.text, '{"items":[{"id":"IC2:itemCellEmpty"}],"radius":32}')
+    // A string that does not stand for an array: the ordinary error
+    const bad = await modelCalls(h, 'find_in_storage', { items: 'IC2:itemCellEmpty' })
+    assert.deepEqual([bad.isError, bad.content.split('\n')[0]], [true, 'Invalid arguments for find_in_storage: items must be an array'])
+    const wrongKind = await modelCalls(h, 'find_in_storage', { items: '{"id":"IC2:itemCellEmpty"}' })
+    assert.equal(wrongKind.content.split('\n')[0], 'Invalid arguments for find_in_storage: items must be an array')
+
+    const schema = obj({
+      where: obj({ at: pos(), sides: arr(undefined, str()), deep: bool() }, ['at']),
+      rows: arr(undefined, obj({ id: str(), count: int(), spots: arr(undefined, pos()) }, ['id'])),
+      note: str(),
+      payload: { type: 'object', properties: {}, additionalProperties: true },
+    })
+    const nested = validate(schema, {
+      where: '{"at":"{\\"x\\":\\"1\\",\\"y\\":2,\\"z\\":3}","sides":"[\\"up\\"]","deep":"true"}',
+      rows: ['{"id":"a","count":"4","spots":"[{\\"x\\":1,\\"y\\":2,\\"z\\":3}]"}', { id: 'b', spots: ['{"x":4,"y":5,"z":6}'] }],
+      // Strings where a string is taken: JSON text, a number and a boolean stay as written
+      note: '{"x":1}',
+      payload: '{"note":"[1,2]","n":"7"}',
+    })
+    assert.deepEqual(nested, {
+      ok: true,
+      value: {
+        where: { at: { x: 1, y: 2, z: 3 }, sides: ['up'], deep: true },
+        rows: [{ id: 'a', count: 4, spots: [{ x: 1, y: 2, z: 3 }] }, { id: 'b', spots: [{ x: 4, y: 5, z: 6 }] }],
+        note: '{"x":1}',
+        payload: { note: '[1,2]', n: '7' },
+      },
+    })
+    assert.deepEqual(validate(obj({ name: str(), tags: arr(undefined, str()) }), { name: '12', tags: ['[1]', 'true', '3'] }), { ok: true, value: { name: '12', tags: ['[1]', 'true', '3'] } })
+    // The whole input as a string
+    assert.deepEqual(validate(pos(), '{"x":1,"y":"2","z":3}'), { ok: true, value: { x: 1, y: 2, z: 3 } })
+    assert.deepEqual(validate(schema, { where: '{"at":{"x":1,"y":2}', rows: '[1,' }), { ok: false, errors: ['where must be an object', 'rows must be an array'] })
+    assert.deepEqual(validate(schema, { where: '[1]', rows: '{}' }), { ok: false, errors: ['where must be an object', 'rows must be an array'] })
+    assert.deepEqual(validate(pos(), { x: '1.5', y: 'two', z: '' }), { ok: false, errors: ['x must be an integer', 'y must be a number', 'z must be a number'] })
+    assert.deepEqual(validate(obj({ on: bool() }), { on: 'yes' }), { ok: false, errors: ['on must be true or false'] })
   })
 
   it('Every name the manuals teach it to call in a program can really be called', () => {

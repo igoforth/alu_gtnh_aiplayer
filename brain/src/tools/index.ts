@@ -71,7 +71,7 @@ import { questBook } from './quest-actions.ts'
 import { findQuests, getQuest, listQuestLines } from './quests.ts'
 import { FIND_TOOLS, LOADED, ROSTER_SCHEMAS, TOOL_GROUPS, USE_TOOL, findToolsSpec, foundText, searchRoster, unwrapCall, useToolSpec } from './roster.ts'
 import type { FoundBy, RosterEntry } from './roster.ts'
-import { validate } from './schema.ts'
+import { repair, validate } from './schema.ts'
 import type { Schema } from './schema.ts'
 import { listContainers, listDrawers, listStock } from './storage.ts'
 import { listEntities } from './entities.ts'
@@ -622,6 +622,18 @@ export function bridgeHint(code: string, message: string): string | undefined {
     return 'Your task queue is full. Wait for queued tasks to finish, or cancel some, before adding more.'
   }
   return BRIDGE_HINTS[code]
+}
+
+/**
+ * A model's call as it is run: a use_tool call as the call it stands for, and the input repaired against that tool's
+ * schema (schema.ts: an object, array, number or boolean the model wrote as a string). Logs and traces record this,
+ * so they show what ran. runTool does the same by itself, so its callers may pass either form.
+ */
+export function callAsRun(tools: readonly Tool[], name: string, input: unknown): ReturnType<typeof unwrapCall> {
+  const call = unwrapCall(name, input)
+  if (call.problem !== undefined) return call
+  const schema = call.name === FIND_TOOLS ? ROSTER_SCHEMAS[FIND_TOOLS] : programTools(tools).find((t) => t.name === call.name)?.inputSchema
+  return schema === undefined ? call : { ...call, input: repair(schema, call.input ?? {}) }
 }
 
 /**

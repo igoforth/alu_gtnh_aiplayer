@@ -42,7 +42,7 @@ import { _, t } from '../i18n/agent.ts'
 import { clip, compactJson } from '../tools/format.ts'
 import { requestTokens, windowLimits } from './window.ts'
 import type { WindowLimits } from './window.ts'
-import { HELPERS_MAX, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, lineToolSpecs, runTool, unwrapCall } from '../tools/index.ts'
+import { HELPERS_MAX, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, lineToolSpecs, callAsRun, runTool } from '../tools/index.ts'
 import type { ChatLogAccess, HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, QuestProgressCache, ReminderAccess, SurroundingsCache, ToolContext, ToolResult } from '../tools/index.ts'
 import type { MethodAccess } from '../tools/methods.ts'
 import { LIVE_IMAGES_MAX, inputTransformationsText, modelCallText } from './agent.ts'
@@ -492,8 +492,8 @@ export class Helpers {
 
       const results: UserPart[] = []
       for (const made of calls) {
-        // A call through use_tool is logged and traced as the call it stands for
-        const actual = made.invalid ? made : unwrapCall(made.name, made.input)
+        // A call through use_tool is logged and traced as the call it stands for, with the input as it is run
+        const actual = made.invalid ? made : callAsRun(HELPER_TOOLS, made.name, made.input)
         const call = { ...made, name: actual.name, input: actual.input }
         const argsLine = compactJson(call.invalid ? call.invalid.raw : call.input, 160)
         const callEntry: ActivityInput = { kind: 'tool_call', step: rec.steps, source: 'model', who: call.name, text: argsLine }

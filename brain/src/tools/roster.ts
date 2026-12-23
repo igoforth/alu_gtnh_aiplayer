@@ -16,7 +16,7 @@
 // searched for or not.
 
 import type { ToolSpec } from '../llm/index.ts'
-import { obj, str } from './schema.ts'
+import { obj, repair, str } from './schema.ts'
 import type { ObjectSchema } from './schema.ts'
 import type { ToolLine } from './types.ts'
 
@@ -339,18 +339,12 @@ export function useToolSpec(schema: object): ToolSpec {
 /** A use_tool call as the call it stands for. `problem` says why it cannot be taken as one. */
 export function unwrapCall(name: string, input: unknown): { name: string; input: unknown; via?: typeof USE_TOOL; problem?: string } {
   if (name !== USE_TOOL) return { name, input }
-  const given = typeof input === 'object' && input !== null ? (input as { name?: unknown; input?: unknown }) : {}
+  // Some models write the whole input, or the inner input below, as a JSON string
+  const given = repair(ROSTER_SCHEMAS[USE_TOOL], input ?? {}) as { name?: unknown; input?: unknown }
   if (typeof given.name !== 'string' || given.name.trim().length === 0) return { name, input, problem: 'use_tool needs "name": the name of the tool to run, and "input": that tool\'s input.' }
   const inner = given.name.trim()
   if (inner === USE_TOOL) return { name, input, problem: 'use_tool runs another tool; give that tool\'s name.' }
-  // Some models write the inner input as a JSON string
-  let args: unknown = given.input ?? {}
-  if (typeof args === 'string') {
-    try {
-      args = JSON.parse(args)
-    } catch {
-      return { name: inner, input: args, via: USE_TOOL, problem: `use_tool's "input" must be a JSON object holding ${inner}'s input, not a string.` }
-    }
-  }
+  const args: unknown = given.input ?? {}
+  if (typeof args === 'string') return { name: inner, input: args, via: USE_TOOL, problem: `use_tool's "input" must be a JSON object holding ${inner}'s input, not a string.` }
   return { name: inner, input: args, via: USE_TOOL }
 }
