@@ -24,6 +24,7 @@ import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
 import { PlannerWorkspace } from '../src/planner/workspace.ts'
 import { ActivityLog } from '../src/store/activity-log.ts'
 import { ConfigStore, overridesFromEnv } from '../src/store/config.ts'
+import { ServerSettingsStore } from '../src/store/server-settings.ts'
 import { FeedbackStore } from '../src/store/feedback.ts'
 import { HistoryStore } from '../src/store/history.ts'
 import { ManualStore } from '../src/store/manuals.ts'
@@ -84,6 +85,7 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
     // The pages: a stand-in for the static export (brain/panel/out), so these tests need no build
     panelDir: PANEL_FIXTURE,
     config,
+    serverSettings: new ServerSettingsStore(tmp.dir),
     memory,
     usage: new UsageStore(tmp.dir),
     log,
@@ -1195,6 +1197,35 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual((await s.call('PUT', '/api/bot', { environment: { rules: '' } })).json.bot.environment, { name: 'Main server', rules: '' })
     const long = (await s.call('PUT', '/api/bot', { environment: { name: '服'.repeat(50), rules: '规'.repeat(5000) } })).json.bot.environment
     assert.deepEqual([long.name.length, long.rules.length], [40, 4000])
+  })
+
+  it("The server's time zone: /api/bot gives it with the host's zone, takes an IANA name or empty for the host's, and refuses anything else", async (t) => {
+    const s = await setup(t)
+    assert.equal((await s.call('PUT', '/api/bot', { server: { timezone: 'America/Chicago' } }, { cookie: '' })).status, 401)
+    await s.login()
+    const host = new Intl.DateTimeFormat('en-US').resolvedOptions().timeZone
+    assert.deepEqual((await s.call('GET', '/api/bot')).json.server, { timezone: '', hostTimezone: host })
+    const saved = await s.call('PUT', '/api/bot', { server: { timezone: ' america/chicago ' } })
+    assert.deepEqual({ status: saved.status, server: saved.json.server }, { status: 200, server: { timezone: 'America/Chicago', hostTimezone: host } })
+    // Kept in the folder the squad shares, where another brain's store reads it
+    assert.deepEqual(new ServerSettingsStore(s.tmp.dir).get(), { timezone: 'America/Chicago' })
+    assert.equal((await s.call('PUT', '/api/bot', { server: { timezone: 'Asia/Kolkata' } })).json.server.timezone, 'Asia/Kolkata')
+    for (const bad of ['Mars/Olympus', '+05:30', 'Chicago', 7, null]) {
+      const refused = await s.call('PUT', '/api/bot', { server: { timezone: bad }, environment: { name: 'Not saved' } })
+      assert.equal(refused.status, 400, String(bad))
+      assert.equal(refused.json.error.code, 'bad_request')
+    }
+    assert.equal(
+      (await s.call('PUT', '/api/bot', { server: { timezone: 'Mars/Olympus' } })).json.error.message,
+      'Mars/Olympus is not a time zone. Give an IANA name such as America/Chicago or Asia/Kolkata, or leave it empty for the zone of the machine the brain runs on.',
+    )
+    // A refusal saves nothing, of the zone or of the rest of the request
+    const after = (await s.call('GET', '/api/bot')).json
+    assert.deepEqual([after.server.timezone, after.bot.environment.name], ['Asia/Kolkata', ''])
+    // Another setting saved alone leaves the zone as it is; empty is the host's zone again
+    assert.equal((await s.call('PUT', '/api/bot', { environment: { name: 'Main' } })).json.server.timezone, 'Asia/Kolkata')
+    assert.equal((await s.call('PUT', '/api/bot', { server: { timezone: '' } })).json.server.timezone, '')
+    assert.deepEqual(new ServerSettingsStore(s.tmp.dir).get(), { timezone: '' })
   })
 
   it("Without a login one still sees which server's panel this is (the name, not the rules); without a name nothing is given", async (t) => {
