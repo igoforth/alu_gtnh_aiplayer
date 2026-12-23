@@ -33,6 +33,13 @@ public final class ModConfig {
     public String panelHost = "127.0.0.1";
     public int panelPort = 28765;
     /**
+     * Who may have the panel through the game connection, with the mod on their client: any of {@code ops},
+     * {@code whitelist} and {@code owners}; a player who fits one is let in. Empty: nobody.
+     */
+    public List<String> panelAccess = new ArrayList<>(Arrays.asList("ops"));
+    /** The player names {@code whitelist} in {@link #panelAccess} stands for. */
+    public List<String> panelWhitelist = new ArrayList<>();
+    /**
      * How many bots the leader may call in, each with a brain process of its own (about 350 MB). At most
      * {@link alu.aiplayer.brain.BrainSupervisor#MAX_SUBORDINATES}; a lower number here lowers it, a higher one does
      * not raise it.
@@ -150,6 +157,8 @@ public final class ModConfig {
         c.panelHost = J.str(o, "panelHost", c.panelHost);
         c.panelPort = J.i(o, "panelPort", c.panelPort);
         if (c.panelPort < 0 || c.panelPort > 65535) c.panelPort = new ModConfig().panelPort;
+        c.panelAccess = stringList(o, "panelAccess", c.panelAccess);
+        c.panelWhitelist = stringList(o, "panelWhitelist", c.panelWhitelist);
         c.maxSubordinates = Math.max(0, J.i(o, "maxSubordinates", c.maxSubordinates));
         c.nodeMirror = J.str(o, "nodeMirror", c.nodeMirror);
         c.brainProxy = J.str(o, "brainProxy", c.brainProxy);
@@ -189,6 +198,14 @@ public final class ModConfig {
         return false;
     }
 
+    private static List<String> stringList(JsonObject o, String key, List<String> def) {
+        JsonArray a = J.array(o, key);
+        if (a == null) return def;
+        List<String> out = new ArrayList<>();
+        for (JsonElement e : a) out.add(e.getAsString());
+        return out;
+    }
+
     private static Set<String> stringSet(JsonObject o, String key, Set<String> def) {
         JsonArray a = J.array(o, key);
         if (a == null) return def;
@@ -204,6 +221,8 @@ public final class ModConfig {
         o.addProperty("maxBots", maxBots);
         o.addProperty("panelHost", panelHost);
         o.addProperty("panelPort", panelPort);
+        o.add("panelAccess", toArray(panelAccess));
+        o.add("panelWhitelist", toArray(panelWhitelist));
         o.addProperty("maxSubordinates", maxSubordinates);
         o.addProperty("nodeMirror", nodeMirror);
         o.addProperty("brainProxy", brainProxy);

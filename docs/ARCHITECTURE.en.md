@@ -42,7 +42,7 @@ Adding a new model API = adding one adapter file in `llm/` and registering it; t
 ## Repository layout
 
 ```
-mod/         Forge 1.7.10 server-side mod (official GTNH template); its jar carries the packed brain
+mod/         Forge 1.7.10 mod for the server (official GTNH template); its jar carries the packed brain. A client needs it only to open the panel from the game
 brain/       brain service (TypeScript / Node), packed into the jar by `pnpm dist`
 docs/        architecture, protocol, run logs
 tools/       development scripts (build, test server, bridge debugging)

@@ -80,11 +80,15 @@ When the brain is connected, the log shows the panel line from the quick install
 
 **Opening the panel from another computer.** By default it listens on `127.0.0.1:28765`, the server machine only. Either tunnel to it (`ssh -L 28765:127.0.0.1:28765 <server>`), or set `"panelHost": "0.0.0.0"` (and `"panelPort"` if you like) in `<server>/config/aiplayer/aiplayer.json` and restart the server. The panel is plain HTTP behind one password: put it behind a reverse proxy with TLS before you expose it beyond your own network.
 
+**Opening the panel from the game.** A player who also puts the mod's jar in their own client's `mods` folder can run `/aipanel` in the game. The chat then shows a link that opens the panel in their browser, signed in, for as long as they stay on the server. The panel travels through the game connection to a port on the player's own computer, so the server's panel port stays closed to the outside and the player needs no password. Who may do this is `panelAccess` below: by default the server's operators. Clients without the mod connect as before.
+
 The mod's own settings are in `<server>/config/aiplayer/aiplayer.json`. The mod fills in what is missing and keeps what it does not know.
 
 | Key | Meaning | Default |
 |---|---|---|
 | `panelHost`, `panelPort` | Where the AI player's panel listens | `127.0.0.1`, `28765` |
+| `panelAccess` | Who may open the panel from the game with `/aipanel`: any of `"ops"` (the server's operators), `"whitelist"` (the names in `panelWhitelist`) and `"owners"` (the AI player's owner list, set on the panel; nobody while that list is empty). A player who fits one of them is let in. `[]` lets nobody in | `["ops"]` |
+| `panelWhitelist` | The player names `"whitelist"` stands for | `[]` |
 | `maxSubordinates` | How many squad members may run at once; 6 at most, a lower number lowers it, 0 allows none | `6` |
 | `maxBots` | How many bots may be in the game at once, the leader included; 7 at most | `7` |
 | `brainProxy` | An HTTP proxy for the Node.js download and for everything the brains fetch | none |

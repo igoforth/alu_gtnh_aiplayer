@@ -28,6 +28,7 @@ import { loadItemIcons } from './packdata/icons.ts'
 import { preparePackData } from './packdata/fetch.ts'
 import { loadPackData } from './packdata/index.ts'
 import { useLocalNames } from './tools/format.ts'
+import { tunnelKey } from './panel/auth.ts'
 import { PanelServer } from './panel/server.ts'
 import { SkinPictures, lookUpSkin } from './panel/skin.ts'
 import { PanelFiles } from './panel/static.ts'
@@ -559,6 +560,7 @@ async function main(): Promise<void> {
     icons: itemIcons ?? false,
     ...(squad ? { squad } : {}),
     managed: managed !== undefined,
+    ...(managed ? { tunnelKey: tunnelKey(managed.token) } : {}),
     bridge,
     bridgeStatus: () => bridgeClient.status(),
     agent,

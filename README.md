@@ -8,7 +8,7 @@ An AI player for GTNH 2.9.0 (Minecraft 1.7.10) servers. It is a real player enti
 
 ## It has two parts
 
-- **Body** `mod/`: a Forge mod installed only on the server. Clients install nothing.
+- **Body** `mod/`: a Forge mod installed on the server. Clients install nothing (only a player who wants to open the panel from the game with `/aipanel` installs it too).
 - **Brain** `brain/`: a Node program that the mod carries inside its jar. The mod downloads a pinned Node 24, starts the brain as a process of its own, and restarts it when it ends unasked. The brain listens to in-game chat, calls the model to make decisions, and then directs the body. It comes with a web panel for configuring models and seeing what it is thinking and doing.
 
 The brain runs two lines: the **talk line** talks to people, and the **work line** operates the body. That is why it can answer you while it works. For anything that takes looking up and working out (recipes, quests, scanning the world), either line sends off a helper and gets the answer back.

@@ -39,7 +39,7 @@
 ## 仓库布局
 
 ```
-mod/         Forge 1.7.10 服务端 mod（GTNH 官方模板）；它的 jar 里带着打包好的大脑
+mod/         Forge 1.7.10 服务端 mod（GTNH 官方模板）；它的 jar 里带着打包好的大脑。客户端只有想从游戏里打开面板时才需要装
 brain/       大脑服务（TypeScript / Node），由 `pnpm dist` 打包进 jar
 docs/        架构、协议、运行记录
 tools/       开发脚本（构建、测试服、bridge 调试）

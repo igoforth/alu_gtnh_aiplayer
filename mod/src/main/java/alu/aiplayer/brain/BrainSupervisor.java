@@ -548,6 +548,26 @@ public final class BrainSupervisor {
         }
     }
 
+    /**
+     * Where the leader's panel is reached from this machine, unresolved, or null while its brain has not said. A
+     * panel that listens on every address is reached on this machine's own.
+     */
+    public java.net.InetSocketAddress panelAddress() {
+        synchronized (lock) {
+            if (leader.panelPort < 0) return null;
+            String host = leader.panelHost;
+            boolean every = host.equals("0.0.0.0") || host.equals("::") || host.equals("[::]");
+            return java.net.InetSocketAddress.createUnresolved(every ? "127.0.0.1" : host, leader.panelPort);
+        }
+    }
+
+    /** The bridge token the leader's brain was started with, or null while it is not running. */
+    public String leaderToken() {
+        synchronized (lock) {
+            return leader.token;
+        }
+    }
+
     /** The leader's settings file, which holds the panel's password. */
     public File leaderConfigFile() {
         return new File(dataDir(LEADER), "config.json");

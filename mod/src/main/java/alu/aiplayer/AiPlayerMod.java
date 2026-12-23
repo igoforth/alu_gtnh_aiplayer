@@ -15,18 +15,24 @@ import alu.aiplayer.brain.Platform;
 import alu.aiplayer.bridge.BridgeApi;
 import alu.aiplayer.bridge.BridgeServer;
 import alu.aiplayer.craft.RecipeBook;
+import alu.aiplayer.net.PanelTunnel;
 import alu.aiplayer.world.BlueprintStore;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
+import cpw.mods.fml.common.SidedProxy;
+import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartedEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import cpw.mods.fml.common.event.FMLServerStoppingEvent;
 
 /**
- * Server-side only. Adds no blocks, items or network channels, so clients connect without it.
+ * A server's mod. Adds no blocks or items, so clients connect without it.
  * It keeps AI players in the world (the "body"), serves the local bridge their brains talk to, and starts those
  * brains as processes of its own.
+ * <p>
+ * A client may have it too, for one thing: the AI player's panel through the game connection ({@link PanelTunnel}),
+ * over the mod's one network channel.
  */
 @Mod(
     modid = AiPlayerMod.MODID,
@@ -39,6 +45,9 @@ public class AiPlayerMod {
     public static final String MODID = "aiplayer";
     public static final Logger LOG = LogManager.getLogger(MODID);
 
+    @SidedProxy(clientSide = "alu.aiplayer.client.ClientProxy", serverSide = "alu.aiplayer.CommonProxy")
+    public static CommonProxy proxy;
+
     private static AiPlayerMod instance;
 
     private File configDir;
@@ -50,6 +59,7 @@ public class AiPlayerMod {
     private BrainHost brainHost;
     private BrainSupervisor.Settings brainSettings;
     private BrainSupervisor brains;
+    private PanelTunnel tunnel;
 
     public AiPlayerMod() {
         instance = this;
@@ -75,6 +85,15 @@ public class AiPlayerMod {
     }
 
     @Mod.EventHandler
+    public void init(FMLInitializationEvent event) {
+        tunnel = new PanelTunnel();
+        FMLCommonHandler.instance()
+            .bus()
+            .register(tunnel);
+        proxy.init(tunnel);
+    }
+
+    @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
         bridge = new BridgeServer(config.bridgeHost, config.bridgePort, new File(configDir, "bridge-token.txt"));
         bots = new BotManager(config, bridge);
@@ -85,6 +104,7 @@ public class AiPlayerMod {
             event.getServer()
                 .getFile("aiplayer"));
         alu.aiplayer.bridge.BrainApi.register(bridge, brains);
+        tunnel.serverStarting(config, brains);
         events = new ServerEvents(bridge, bots, brainHost, brains);
         MinecraftForge.EVENT_BUS.register(events);
         FMLCommonHandler.instance()
@@ -116,6 +136,7 @@ public class AiPlayerMod {
     @Mod.EventHandler
     public void serverStopping(FMLServerStoppingEvent event) {
         if (bridge == null) return;
+        tunnel.serverStopping();
         bridge.emit("server.stopping", null);
         // Their standard input ends here, which is how a brain is asked to stop; none outlives the server.
         brains.shutdown();

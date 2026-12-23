@@ -58,6 +58,9 @@ import { DoorClosed, SQUAD_KEY_HEADER, doorUrl, passOn, squadBoard } from './gat
 import {
   LoginLimiter,
   sessionCookieName,
+  TUNNEL_KEY_HEADER,
+  TUNNEL_OWNER_HEADER,
+  TUNNEL_PLAYER_HEADER,
   checkPassword,
   createSessionValue,
   originAllowed,
@@ -74,6 +77,11 @@ import { errorText, isRecord } from '../util.ts'
 
 export interface PanelDeps {
   config: ConfigStore
+  /**
+   * The key the game server's mod signs its relayed requests with (auth.ts, tunnelKey). A request that carries it
+   * needs no session: the mod has checked who the player is. Absent when the mod did not start this brain.
+   */
+  tunnelKey?: string
   memory: MemoryStore
   usage: UsageStore
   log: ActivityLog
@@ -439,6 +447,7 @@ export class PanelServer {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v)
     try {
       const url = new URL(req.url ?? '/', 'http://panel.local')
+      this.checkTunnelOwner(req)
       if (url.pathname.startsWith('/api/')) {
         res.setHeader('Cache-Control', 'no-store')
         await this.handleApi(req, res, url)
@@ -516,7 +525,25 @@ export class PanelServer {
     res.end(req.method === 'HEAD' ? undefined : body)
   }
 
+  /** The request was relayed by the game server's mod for a player it let in. */
+  private fromTunnel(req: http.IncomingMessage): boolean {
+    const key = req.headers[TUNNEL_KEY_HEADER]
+    return this.deps.tunnelKey !== undefined && typeof key === 'string' && safeEqual(key, this.deps.tunnelKey)
+  }
+
+  /** A relayed request the mod marked "owners only" is refused unless its player is on the owner list. */
+  private checkTunnelOwner(req: http.IncomingMessage): void {
+    if (!this.fromTunnel(req) || req.headers[TUNNEL_OWNER_HEADER] !== '1') return
+    // Stricter than who may give orders: an empty owner list names nobody
+    const player = req.headers[TUNNEL_PLAYER_HEADER]
+    const name = typeof player === 'string' ? player.toLowerCase() : undefined
+    if (name === undefined || !this.deps.config.get().bot.owners.some((o) => o.toLowerCase() === name)) {
+      throw new HttpError(403, 'not_owner', N_("Only this AI player's owners may open its panel from the game"))
+    }
+  }
+
   private hasSession(req: http.IncomingMessage): boolean {
+    if (this.fromTunnel(req)) return true
     const panel = this.deps.config.get().panel
     return verifySessionValue(parseCookies(req.headers.cookie)[sessionCookieName(req)], panel.sessionSecret, panel.password, this.now())
   }

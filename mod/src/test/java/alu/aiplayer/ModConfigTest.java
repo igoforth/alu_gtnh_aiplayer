@@ -35,6 +35,8 @@ class ModConfigTest {
         assertEquals("127.0.0.1", c.panelHost);
         assertEquals(28765, c.panelPort);
         assertEquals(6, c.maxSubordinates);
+        assertEquals(java.util.Arrays.asList("ops"), c.panelAccess);
+        assertTrue(c.panelWhitelist.isEmpty());
         assertEquals("", c.nodeMirror);
         assertEquals("", c.brainProxy);
         JsonObject o = read(file);

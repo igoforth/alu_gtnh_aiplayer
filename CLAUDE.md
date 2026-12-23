@@ -6,7 +6,7 @@ Development notes for the GTNH 2.9.0 (Minecraft 1.7.10) AI player. This covers o
 
 The body and the brain are two programs released as one file: the mod jar carries the brain of its own version, runs it as a child process on a Node build it downloads, and supervises it (the leader's brain, and up to 6 squad members the leader calls in). They communicate only through the Bridge: `127.0.0.1:25590`, newline-delimited JSON, where the first request is a `hello` carrying the token. A brain the mod starts gets its own token on standard input; the token file is for tools and brains run by hand. Everything a server's bots own lives in `<server>/aiplayer/`. The protocol spec is in [docs/PROTOCOL.en.md](docs/PROTOCOL.en.md).
 
-**`mod/`: the body**. A server-side Forge mod in Java, based on the GTNH mod template. Packages are under `alu.aiplayer`:
+**`mod/`: the body**. A Forge mod for the server, in Java, based on the GTNH mod template. A client needs it only for the panel through the game connection (`/aipanel`). Packages are under `alu.aiplayer`:
 
 | Package | Contents |
 |---|---|
@@ -17,6 +17,9 @@ The body and the brain are two programs released as one file: the mod jar carrie
 | `act/` | Concrete action implementations: opening GUIs, storing/retrieving, digging, placing, machines, ME networks, OpenComputers computers |
 | `nav/` | Pathfinding |
 | `world/` | Read-only queries: blocks, containers, inventory, quest book, schematics |
+| `tunnel/` | The panel through the game connection: frames, the server's relay to the panel, the client's local door, who is let in. Free of Minecraft imports, with unit tests in `mod/src/test` |
+| `net/` | The mod's one network channel, the server's side: who asked for the panel, and their relays |
+| `client/` | Loaded only in a client, through the sided proxy: the `/aipanel` command and the link in chat |
 
 **`brain/`: the brain**. Node 24 runs the TypeScript directly; the only build step is the web panel's static export (`pnpm build:panel`). pnpm manages its dependencies (Node pinned in `brain/.tool-versions`); `brain/` is a pnpm workspace whose second package is the panel.
 

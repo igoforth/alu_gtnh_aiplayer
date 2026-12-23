@@ -87,6 +87,22 @@ export function originAllowed(req: http.IncomingMessage): boolean {
   }
 }
 
+/**
+ * The game server's mod relays the panel to players it lets in, through the game connection. Its requests carry this
+ * key in place of a session, the player's name, and whether that player has to be one of the bot's owners.
+ */
+export const TUNNEL_KEY_HEADER = 'x-aiplayer-tunnel-key'
+export const TUNNEL_PLAYER_HEADER = 'x-aiplayer-tunnel-player'
+export const TUNNEL_OWNER_HEADER = 'x-aiplayer-tunnel-owner'
+
+/**
+ * The key both ends work out from the bridge token the mod gave this brain on standard input. That token exists only
+ * in the two processes' memory, so nothing else can make the key.
+ */
+export function tunnelKey(bridgeToken: string): string {
+  return crypto.createHmac('sha256', bridgeToken).update('aiplayer panel tunnel').digest('base64url')
+}
+
 /** Login rate limit: 5 wrong passwords in a row from the same source lock it for 60 seconds. */
 export class LoginLimiter {
   private readonly failures = new Map<string, { count: number; lockedUntil: number }>()

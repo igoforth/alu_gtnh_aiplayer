@@ -148,6 +148,9 @@ msgstr "没连上游戏"
 msgid "Not saved: {{error}}"
 msgstr "没存上：{{error}}"
 
+msgid "Only this AI player's owners may open its panel from the game"
+msgstr "只有这位 AI 玩家的主人才能从游戏里打开它的面板"
+
 msgid "OpenAI-compatible (Chat Completions)"
 msgstr "OpenAI 兼容（Chat Completions）"
 
