@@ -157,7 +157,7 @@ Container：
 - `key` 可以写全（`fluidAutoOutput:0`），也可以只写冒号前的名字（不重名时）；`panel` 只在重名时需要。
 - 实测：流体提取机 `screen.press {key:"fluidAutoOutput"}` 之后，它罐里的 288 mB 熔融钢几秒内进了隔壁的固化器；固化器 `screen.press {key:"cover_panel_west"}` 之后格子从 40 个变成 49 个，多出来的 9 个就是西面覆盖板里的东西。
 - 这些改的是机器的设置，和玩家点那个按钮是一回事。
-- **只画在 mod 客户端里的按钮**也在 `controls` 里：有的 mod 的界面是原版那种做法，按钮只存在于它的客户端，点了由客户端给服务器发它自己的消息。身体替 bot 做那个客户端的事（见下面“mod 的客户端”），所以这些按钮同样列出来、同样用 `screen.press` 按：`{"key":"equip","kind":"button","label":"Shoulder Copter Pack"}`，`label` 是鼠标移上去时它写的话（英文）。除了它们，还有匠魂模具加工台的 `stencil:<编号>` 和史蒂夫的矿车（Steve's Carts）矿车装配机的 `assemble`（都见“mod 的客户端”）。探险背包（Adventure Backpack）的：三样背在背上的东西的界面——从手里打开的有 `equip`（背到背上），从背上打开的有 `unequip`（卸下来）。按了以后界面关上，和客户端点完就关一样；`unequip` 是这个 mod 自己隔 0.2 秒才把东西放回背包。
+- **只画在 mod 客户端里的按钮**也在 `controls` 里：有的 mod 的界面是原版那种做法，按钮只存在于它的客户端，点了由客户端给服务器发它自己的消息。身体替 bot 做那个客户端的事（见下面“mod 的客户端”），所以这些按钮同样列出来、同样用 `screen.press` 按：`{"key":"equip","kind":"button","label":"Shoulder Copter Pack"}`，`label` 是鼠标移上去时它写的话（英文）。除了它们，还有匠魂模具加工台的 `stencil:<编号>`、史蒂夫的矿车（Steve's Carts）矿车装配机的 `assemble`，以及装饰盔甲界面的四个 `hideArmor:<位置>`（它们是带 `value` 的 `kind:"switch"`）（都见“mod 的客户端”）。探险背包（Adventure Backpack）的：三样背在背上的东西的界面——从手里打开的有 `equip`（背到背上），从背上打开的有 `unequip`（卸下来）。按了以后界面关上，和客户端点完就关一样；`unequip` 是这个 mod 自己隔 0.2 秒才把东西放回背包。
 
 `world.block.orientation` 是已识别的原生朝向事实，目前抽屉为 `{front,source,placement}`：front由tile的Dir读取，不把block meta当朝向，也不写Dir绕过正常放置。
 
@@ -245,11 +245,12 @@ PlayerView（`world.player` 的结果，也是 `chat`、`whisper` 事件里的 `
   ],
   "held":{"id":"minecraft:iron_sword","meta":0,"count":1,"name":"Iron Sword","durability":1,
           "customName":"Awakened Angon","attackDamage":6,"enchantDamage":3.75,"data":true},   // 手里拿的那一组，旁人看得到的样子；空手是 null
-  "armor":[{…Item, "place":"head","armorPoints":2}]   // 身上穿的护甲，从脚往上，只列穿着的（"place"：feet/legs/chest/head）；没穿是 []
+  "armor":[{…Item, "place":"head","armorPoints":2}],  // 身上穿的护甲，从脚往上，只列穿着的（"place"：feet/legs/chest/head）；没穿是 []
+  "armorShown":[{…Item, "place":"legs"}]             // 没穿盔甲的位置上画着的装饰件；没有就不带
 }
 ```
 
-`kind` 是 `container`、`drawers`、`drawer_controller`、`machine`、`me_terminal`（ME 终端所在的电缆），都不是就不带。人说“这个”“我面前的”时，先看 `lookingAt`，再看 `ahead`。`held` 和 `armor` 带着物品自己的数值（有才带：`attackDamage`、`enchantDamage`、`armorPoints`、`customName`），这一组自己带数据时有 `data:true`，用带 `player` 的 `world.stacks` 读；比这早的身体两个字段都不给。`world.entity` 和 `world.entities` 的每一项对任何活物同样带 `held` 和 `armor`，只在它拿着或穿着东西时才有。大脑在一句话下面只给模型看 `speaker` 的位置和维度，其余的在需要时用 `world.player` 读。
+`kind` 是 `container`、`drawers`、`drawer_controller`、`machine`、`me_terminal`（ME 终端所在的电缆），都不是就不带。人说“这个”“我面前的”时，先看 `lookingAt`，再看 `ahead`。`held` 和 `armor` 带着物品自己的数值（有才带：`attackDamage`、`enchantDamage`、`armorPoints`、`customName`），这一组自己带数据时有 `data:true`，用带 `player` 的 `world.stacks` 读；比这早的身体两个字段都不给。`world.entity` 和 `world.entities` 的每一项对任何活物同样带 `held` 和 `armor`，只在它拿着或穿着东西时才有。装了装饰盔甲（Cosmetic Armor）这个 mod 时，玩家的护甲还写着旁人看到的和穿着的不一样的地方：`armor` 里的一件，它那个位置被隐藏（露出皮肤）时有 `hidden:true`，被一件装饰件代替画出来时有 `shownAs:{…Item}`；`armorShown` 列出没穿盔甲的位置上画着的装饰件（防护只来自 `armor`）。这些是从这个 mod 在服务器上自己的记录里读的，没有这个 mod 就不带。大脑在一句话下面只给模型看 `speaker` 的位置和维度，其余的在需要时用 `world.player` 读。
 
 `world.scan` 结果：
 
@@ -362,6 +363,14 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 
 - 匠魂（Tinkers' Construct）：模具加工台的 `stencil:<编号>` 形状按钮（见下面 `screen.open`）。
 - 史蒂夫的矿车（Steve's Carts）：矿车装配机的 `{"key":"assemble","kind":"button","label":"Assemble cart"}`（里面放着要改装的矿车时 `label` 是 `Modify cart`）。`screen.press` 做的就是界面上点那一下做的事：这个 mod 的 0 号包、不带数据，交给打开着的那台装配机。装配机有错误时不理这一下，所以身体先读它的错误，有就以 `invalid` 失败，带上装配机自己的那几句话（没有车体、模块互相不搭、产物格里还有一辆车）；已经在装配、或者按完没有开始，也是 `invalid`。开始时不查燃料：没燃料会开始了却停着不动。身体不替它放模块和燃料，也不等矿车做好。照 StevesCarts 2.3.15 的字节码写的，还没在游戏里跑过。
+
+装饰盔甲（Cosmetic Armor Reworked，`cosmeticarmorreworked`）有一个键和四个开关：
+
+- 它的键 `cos.key.openCosArmorInventory`（Open Cosmetic Armor Inventory；它画在背包界面上的那个按钮做的是同一件事）：客户端发 `PacketOpenCosArmorInventory`，服务器打开装饰盔甲界面（`ContainerCosArmor`），`bot.key` 在 `screen` 里给出。这个界面开着时再按是关上。界面的格子：2×2 合成格和它的产物（0–4）、穿着的盔甲（5–8，从头到脚）、四个装饰格（9–12，从头到脚）、背包（13–48）。放在装饰格里的那件画在玩家身上，代替那个位置穿着的盔甲，不提供任何防护。
+- 装饰格旁边的四个切换按钮：`{"key":"hideArmor:head","kind":"switch","value":false}`，`chest`、`legs`、`feet` 同样。`value:true` 是这个 mod 在那个位置不画盔甲、露出皮肤，不管穿着什么、装饰格里放着什么。`screen.press` 像点那一下一样翻转它（`PacketSetSkinArmor`，带格子号和新状态，交给这个 mod 的处理器，由它记到发送者自己的记录里）；`screen.set` 给 true/false，只在状态不同时才按。`value` 每次都从这个 mod 的记录里读，按了而 mod 没有接受就以 `invalid` 失败。这个 mod 在玩家的下一 tick 告诉所有客户端，状态存在世界的 `playerdata/<uuid>.cosarmor` 里。
+- 别人于是看到什么，在 `world.player`、`world.entity`、`world.entities` 里（`hidden`、`shownAs`、`armorShown`，见 `world.player`）。
+
+这个 mod 用的是它自己的频道，身体做的就是那个频道在服务器上的处理器对客户端来的包做的事：包从客户端写的字节里读出它的字段，然后以 bot 为发送者调用它自己的服务器端处理。照 CosmeticArmorReworked 1.0.7-GTNH 的源码写的，还没在游戏里跑过。
 
 还有任务书（BetterQuesting）：它的界面整个只在客户端里画，按钮发的消息见下面“任务书的按钮”。
 
@@ -489,7 +498,7 @@ Worn：穿在盔甲格以外的一件东西。有的 mod 把玩家穿的东西�
 | `screen.look` | `{bot}` | `{open, screen?, slotCount?, slots?:[Slot…], cursor?:Item}`。有的界面点开后过一小会儿才出现，那时 `open:false`，稍后再看 |
 | `screen.click` | `{bot, slot, button?=0, shift?=false}` | 点一个格子：`button` 0 左键、1 右键，`shift` 是按着 Shift 点。和游戏自己的界面发的点击完全一样。结果是点完之后的 `screen.look` |
 | `screen.press` | `{bot, key, panel?, button?=0, shift?=false}` | 按一下界面上格子以外的东西（见下面“界面上的控件”）：开关翻过来；面板打开（已经开着就关上）；按钮做它的事；流体格照鼠标上拿着的容器装或倒（`button` 0 左键、1 右键）。结果同 `screen.look`。界面没有这个控件、或者它只是显示用的，照实拒绝 |
-| `screen.set` | `{bot, key, panel?, value}` | 把一个开关、数字、文字或选项设成 `value`。只读的控件 `denied` |
+| `screen.set` | `{bot, key, panel?, value}` | 把一个开关、数字、文字或选项设成 `value`。只读的控件 `denied`。只画在 mod 客户端里的开关（见“mod 的客户端”）不在 `value` 上时就按一下 |
 | `screen.close` | `{bot}` | 关掉；鼠标上还拿着的东西放回背包（放不下就掉在脚边） |
 
 Slot：`{slot, own?, item?:Item, x?, y?, class?, takesNothing?, takes?, accepts?, ghost?, index?, role?}`。界面自己的格子带 `x`、`y`：界面把它画在哪（从界面左上角数的像素），玩家靠位置认格子；自己摆格子的界面（GregTech 的）没有这两项。`class` 是这一格在代码里的种类（类名，如 `SlotPattern`、`SlotOnlyTake`），普通的格子不带。实测（匠魂的部件加工台）：0、1 号 `SlotPattern`（x 40，y 27 / 45），2、3 号材料格（x 58），4–7 号 `SlotOnlyTake`（x 102、120）。GregTech 机器、总线的界面上，机器自己的格子带 `index`（在机器物品栏里是第几格）和 `role`：`input` 原料格、`output` 产物格、`special` 特殊格（有的配方要读的模具、数据棒）、`battery` 电池格、`circuit` 编程电路。实测（测试服进阶组装机）：界面 0 号是特殊格（机器第 3 格）、1 号电池格（第 1 格）、2–10 号原料格（第 5–13 格）、11 号产物格（第 14 格）；编程电路不在格子里，是一个 `circuit` 控件。`slot` 是点击用的编号；`own:true` 是 bot 自己背包里的格子（自己的空格不列）；`takesNothing:true` 是放不进东西的格子，也就是机器出产物的地方；`takes:[{id,meta,name}]` 是只收某些东西的空格子（燃料格、只收装流体的单元和桶的格子、工具格、模具格）收 bot 身上的哪几种（鼠标上拿着的也算；最多 8 种，可能一种都没有）；一种都没有时 `accepts:[{id,meta,name}]` 是游戏的物品表里它收的几样（最多 4 样，各取 meta 0），看得出是哪一类东西；圆石、bot 身上的东西、几样代表（煤、空桶、水桶、铁镐、空单元）和物品表里的每一种都不收的才算 `takesNothing`；`ghost:true` 是只显示、里面没有真东西的格子（编程电路的设置）。

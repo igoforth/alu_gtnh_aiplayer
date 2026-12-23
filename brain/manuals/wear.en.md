@@ -1,4 +1,4 @@
-Read this when you need to put a copter pack, jetpack or adventure backpack on your back or take it off, refuel them, press the keys the mod adds, or fly.
+Read this when you need to put a copter pack, jetpack or adventure backpack on your back or take it off, refuel them, press the keys the mod adds, fly, or hide your armour.
 
 # The slot on your back
 - Three things from the Adventure Backpack mod (adventurebackpack) are worn on your back and don't take an armour slot: the copter pack (adventurebackpack:copterPack, flies by burning liquid fuel), the coal jetpack (adventurebackpack:coalJetpack, burns coal to boil water into steam that pushes you up), and the adventure backpack (adventurebackpack:adventureBackpack, a big bag plus two liquid tanks). Only one can be on your back at a time.
@@ -37,3 +37,10 @@ Read this when you need to put a copter pack, jetpack or adventure backpack on y
 - While on (press toggleActions while sneaking) it burns fuel and the temperature slowly rises (`temperature` in its data; tested in game, going from 0 to 100 took over 80 seconds), and above 100 it starts boiling water into steam (tested in game, about 80 mB more per second).
 - Holding jump (`hold_keys { jump: true }`) pushes you up with steam, using 13 mB per tick; below y 135 at most about 0.37 blocks per tick (tested in game, rising from y 86 to 108 in 3 seconds), and above 185 it can't push you any more.
 - It has no hover and no slow fall: let go of jump and you fall as usual, faster and faster (tested in game, letting go 22 blocks above the ground, you were back on the ground in 1.5 seconds), and you take fall damage just as you would falling from that height (no damage while your invulnerability setting is on). Distance while being pushed up doesn't count as falling.
+
+# Hiding armour (Cosmetic Armor)
+- The Cosmetic Armor mod changes how the armour you wear looks to everyone, not what it does. `press_key { key: "cos.key.openCosArmorInventory" }` opens its screen; pressing it again closes it.
+- Hiding a piece: the screen has four switches, `hideArmor:head`, `hideArmor:chest`, `hideArmor:legs`, `hideArmor:feet`. `use_control { key: "hideArmor:head" }` flips one, and with `value: true` or `false` it is set. On means nothing is drawn there and your skin shows.
+- Wearing a cosmetic piece: slots 9–12 are the cosmetic slots (head, chest, legs, feet), and slots 5–8 the armour you wear. A piece put in a cosmetic slot with `click_slot` is drawn in place of the one worn there; where the switch is on, neither is drawn.
+- Protection comes only from the armour you wear. A cosmetic piece protects from nothing, and when you die it drops like the rest of what you carry.
+- `inspect_entity {player}` tells what others see: a worn piece that is `hidden` or `shown as` another, and a cosmetic piece where nothing is worn.

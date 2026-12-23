@@ -1,4 +1,4 @@
-要把直升机背包、喷气背包、探险背包穿到背上或脱下、给它们加油，按 mod 加的键，或者要飞起来时看。
+要把直升机背包、喷气背包、探险背包穿到背上或脱下、给它们加油，按 mod 加的键、要飞起来，或者要把穿着的盔甲藏起来时看。
 
 # 背上那一格
 - 探险背包（adventurebackpack）这个 mod 的三样东西穿在背上，不占盔甲格：直升机背包（adventurebackpack:copterPack，烧液体燃料飞）、煤喷气背包（adventurebackpack:coalJetpack，烧煤把水烧成蒸汽往上推）、探险背包（adventurebackpack:adventureBackpack，一个大包加两个液体罐）。背上一次只有一件。
@@ -37,3 +37,10 @@
 - 开着时（蹲着按 toggleActions）烧燃料，温度慢慢升（数据里的 `temperature`；实测从 0 到 100 用了 80 多秒），到 100 以上开始把水烧成蒸汽（实测每秒多 80 mB 左右）。
 - 按住跳（`hold_keys { jump: true }`）用蒸汽往上推，每 tick 用 13 mB；y 135 以下最快每 tick 约 0.37 格（实测 3 秒从 y 86 升到 108），185 以上推不动。
 - 它没有悬停，也没有慢落：松开跳就照常往下掉，越掉越快（实测从离地 22 格松手，1.5 秒落回地面），和从那么高掉下来一样会摔伤（你的无敌设置开着时不受伤）。往上推的时候不算摔落的距离。
+
+# 藏起盔甲（装饰盔甲 Cosmetic Armor）
+- 装饰盔甲这个 mod 改的是你穿的盔甲在所有人眼里的样子，不改它的作用。`press_key { key: "cos.key.openCosArmorInventory" }` 打开它的界面，再按一次是关上。
+- 藏起一件：界面上有四个开关，`hideArmor:head`、`hideArmor:chest`、`hideArmor:legs`、`hideArmor:feet`。`use_control { key: "hideArmor:head" }` 翻转一个，给 `value: true` 或 `false` 是直接设成那样。开着就是那个位置什么都不画，露出你的皮肤。
+- 穿装饰件：9–12 格是装饰格（头、胸、腿、脚），5–8 格是你穿着的盔甲。用 `click_slot` 放进装饰格的那件会代替那个位置穿着的那件画出来；开关开着的位置两件都不画。
+- 防护只来自你穿着的盔甲。装饰件什么都不防，你死的时候它和身上别的东西一样掉出来。
+- `inspect_entity {player}` 写着别人看到的：穿着的某一件是 `hidden` 还是 `shown as` 另一件，以及没穿盔甲的位置上的装饰件。

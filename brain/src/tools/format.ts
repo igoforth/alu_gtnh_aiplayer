@@ -693,15 +693,25 @@ export function equippedText(w: EquippedItem): string {
     typeof w.enchantDamage === 'number' ? `+${w.enchantDamage} from enchantments` : '',
     typeof w.armorPoints === 'number' ? `${w.armorPoints} armor` : '',
     w.data === true ? 'carries data' : '',
+    // Worn, but a bystander sees the skin there, or another piece drawn over it
+    w.hidden === true ? 'hidden' : w.shownAs !== undefined ? `shown as ${shownName(w.shownAs)}` : '',
   ].filter(Boolean)
   return `${w.count > 1 ? `${w.count}× ` : ''}${itemKey({ id: w.id, meta: w.meta ?? 0 })}${name ? ` "${name}"` : ''}${given}${facts.length > 0 ? ` (${facts.join(', ')})` : ''}`
 }
 
+/** A cosmetic piece by the name a bystander would call it, or by its id when it has none. */
+function shownName(i: Item): string {
+  const name = nameOf(i)
+  return name ? `"${name}"` : itemKey({ id: i.id, meta: i.meta ?? 0 })
+}
+
 /** What someone holds and wears (a player's view, or one entity), a line each. */
-export function equipmentLines(x: { held?: EquippedItem | null; armor?: EquippedItem[] }): string[] {
+export function equipmentLines(x: { held?: EquippedItem | null; armor?: EquippedItem[]; armorShown?: EquippedItem[] }): string[] {
   // A body too old to say gives neither: then nothing is said here either
-  if (x.held === undefined && x.armor === undefined) return []
+  if (x.held === undefined && x.armor === undefined && x.armorShown === undefined) return []
   const armor = (x.armor ?? []).map((a) => `${a.place ?? 'armor'}: ${equippedText(a)}`)
+  // A cosmetic piece where nothing is worn: it looks like armor and protects from nothing
+  armor.push(...(x.armorShown ?? []).map((a) => `${a.place ?? 'armor'}: nothing, shown as ${shownName(a)}`))
   return [`Holding: ${x.held ? equippedText(x.held) : 'nothing'}.`, armor.length > 0 ? `Wearing: ${armor.join('; ')}.` : 'Wearing no armor.']
 }
 

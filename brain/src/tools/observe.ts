@@ -484,7 +484,7 @@ function entityText(e: EntityInfo): string {
   const lines = [`${e.type} ${e.name ?? e.kind ?? '?'}${e.kind && e.kind !== e.name ? ` [${e.kind}]` : ''} in ${dimName(e.dim)} at ${formatPos(e.pos)}.`]
   if (e.state && Object.keys(e.state).length > 0) lines.push(`State: ${compactJson(e.state, 600)}`)
   if (e.item) lines.push(`Item: ${e.item.count}× ${itemKey({ id: e.item.id, meta: e.item.meta ?? 0 })}${nameOf(e.item) ? ` "${nameOf(e.item)}"` : ''}`)
-  if (e.held !== undefined || e.armor !== undefined) lines.push(...equipmentLines(e))
+  if (e.held !== undefined || e.armor !== undefined || e.armorShown !== undefined) lines.push(...equipmentLines(e))
   if (e.savedUnavailable !== undefined) lines.push(`Saved data: ${e.savedUnavailable}.`)
   if (e.savedError !== undefined) lines.push(`Its saved data could not be read: ${e.savedError}`)
   if (e.saved !== undefined) lines.push(e.pathNotFound ? 'Nothing at that path in its saved data. Its top level:' : 'Its saved data (internal key names, raw values):', ...savedLines(e.saved))

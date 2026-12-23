@@ -129,21 +129,40 @@ public final class Stacks {
      * What a living thing holds and wears: held, and armor from the feet up (only the pieces worn, each with its
      * place). With {@code always}, an empty hand is a null and no armor an empty list, so that a reader can tell
      * "nothing" from "not said"; without it, nothing is added for one that holds and wears nothing.
+     *
+     * A player whose armor a mod has drawn otherwise than as worn: a piece that is not drawn has hidden, one drawn
+     * as another has shownAs, and armorShown lists the pieces drawn where none is worn.
      */
     public static void equipment(JsonObject o, net.minecraft.entity.EntityLivingBase e, boolean always) {
         try {
             ItemStack held = e.getHeldItem();
             if (held != null && held.stackSize > 0) o.add("held", worn(held));
             else if (always) o.add("held", com.google.gson.JsonNull.INSTANCE);
+            alu.aiplayer.bot.ModClients.ArmorLook look = e instanceof net.minecraft.entity.player.EntityPlayer
+                ? alu.aiplayer.bot.ModClients.armorLook((net.minecraft.entity.player.EntityPlayer) e)
+                : null;
             com.google.gson.JsonArray armor = new com.google.gson.JsonArray();
+            com.google.gson.JsonArray shown = new com.google.gson.JsonArray();
             for (int i = 1; i <= 4; i++) {
                 ItemStack piece = e.getEquipmentInSlot(i);
-                if (piece == null || piece.stackSize <= 0) continue;
+                boolean hidden = look != null && look.hidden[i - 1];
+                ItemStack instead = look == null || hidden ? null : look.instead[i - 1];
+                if (piece == null || piece.stackSize <= 0) {
+                    if (instead != null) {
+                        JsonObject item = Names.describe(instead);
+                        item.addProperty("place", ARMOR_PLACES[i - 1]);
+                        shown.add(item);
+                    }
+                    continue;
+                }
                 JsonObject item = worn(piece);
                 item.addProperty("place", ARMOR_PLACES[i - 1]);
+                if (hidden) item.addProperty("hidden", true);
+                else if (instead != null) item.add("shownAs", Names.describe(instead));
                 armor.add(item);
             }
             if (armor.size() > 0 || always) o.add("armor", armor);
+            if (shown.size() > 0) o.add("armorShown", shown);
         } catch (Throwable ignored) {
             // A creature of another mod that answers these oddly: then nothing is said of what it carries.
         }

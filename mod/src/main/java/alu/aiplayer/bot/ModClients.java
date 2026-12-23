@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.item.ItemStack;
@@ -52,6 +53,13 @@ public final class ModClients {
                 out.add(new BetterQuestingClient());
             } catch (Throwable t) {
                 AiPlayerMod.LOG.warn("BetterQuesting is here but its client parts cannot be reached; bots cannot use the quest book", t);
+            }
+        }
+        if (Loader.isModLoaded("cosmeticarmorreworked")) {
+            try {
+                out.add(new CosmeticArmorClient());
+            } catch (Throwable t) {
+                AiPlayerMod.LOG.warn("Cosmetic Armor is here but its client parts cannot be reached; bots cannot hide their armor, and what players show in place of theirs is not told", t);
             }
         }
         if (Loader.isModLoaded("TConstruct")) {
@@ -283,6 +291,44 @@ public final class ModClients {
             }
         }
         return false;
+    }
+
+    /** Brings one of those buttons that has a state to a value; false when the open screen has none of that name. */
+    public static boolean setControl(Bot bot, Container c, String key, com.google.gson.JsonElement value) {
+        for (ModClient m : ALL) {
+            try {
+                if (m.setControl(bot, c, key, value)) return true;
+            } catch (RpcException e) {
+                throw e;
+            } catch (Throwable t) {
+                throw new RpcException("invalid", "the screen did not take that: " + t);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * What a player's client draws on a player in place of the armor worn, by armor slot from the feet up: nothing
+     * where hidden, else the piece in instead when there is one.
+     */
+    public static final class ArmorLook {
+
+        public final boolean[] hidden = new boolean[4];
+        public final ItemStack[] instead = new ItemStack[4];
+    }
+
+    /** How mods have a player's armor drawn; null when none of them draws it other than as worn. */
+    public static ArmorLook armorLook(EntityPlayer p) {
+        ArmorLook look = new ArmorLook();
+        for (ModClient m : ALL) {
+            try {
+                m.armorLook(p, look);
+            } catch (Throwable t) {
+                AiPlayerMod.LOG.debug("Cannot tell how a player's armor is drawn", t);
+            }
+        }
+        for (int i = 0; i < look.hidden.length; i++) if (look.hidden[i] || look.instead[i] != null) return look;
+        return null;
     }
 
     /**
