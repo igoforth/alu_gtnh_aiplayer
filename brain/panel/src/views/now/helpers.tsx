@@ -14,7 +14,7 @@ import { actions, refresh, usePanel } from '@/lib/data'
 import { compact, duration, when } from '@/lib/format'
 import { describeArgs } from '@/lib/logmodel'
 import { itemName, useItemNames } from '@/lib/names'
-import { createStore } from '@/lib/store'
+import { aboutBot, createStore } from '@/lib/store'
 import type { HelperCall, HelperRecord, HelperStep, HelperSummary, HelpersStatus } from './types'
 
 /** How a helper ended: the word for people (a key: show it with t()) and its color. */
@@ -40,6 +40,7 @@ interface Opened {
 const openStore = createStore<ReadonlyMap<string, Opened>>(new Map())
 /** Loads under way ("id@rev"), so a poll during one does not start another. */
 const loading = new Set<string>()
+aboutBot(() => loading.clear())
 
 const setOpened = (id: string, opened: Opened): void => openStore.set((m) => new Map(m).set(id, opened))
 

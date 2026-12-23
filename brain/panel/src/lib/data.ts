@@ -13,7 +13,7 @@ import { N_, _, t } from '@/i18n'
 import { api } from './api'
 import { apiUrl } from './bot'
 import { LINE_NAMES } from './logmodel'
-import { createStore } from './store'
+import { aboutBot, createStore } from './store'
 import type { AgentView, Live, Overview, Routine, StatusView, TodoList } from './types'
 
 export interface PanelState {
@@ -365,6 +365,16 @@ export function stopPolling(): void {
   timers = []
   document.removeEventListener('visibilitychange', onVisible)
 }
+
+// Another bot is shown: what was learned about the one before goes, and the asking starts over for this one
+aboutBot(() => {
+  const was = running
+  stopPolling()
+  statusSupported = true
+  todoKey = ''
+  lastLiveAt = 0
+  if (was) startPolling()
+})
 
 /** What /api/work/stop did, or the routine and tasks stopped one by one on brains without it. */
 export interface StopAllResult {

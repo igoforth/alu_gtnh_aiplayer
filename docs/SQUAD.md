@@ -75,7 +75,7 @@
 - 队员的面板启动时，把自己的地址和一把钥匙写进 `squad.db`，钥匙每次都是新的。带着这把钥匙来的请求，队员当作队长转来的。浏览器拿不到地址和钥匙；队员自己的登录、退出和改口令也不能这样调用。
 - `GET /api/squad`：队长回 `{ squad: { members, managed? } }`，别的 bot 回 `{ squad: null }`。`managed` 是 mod 的 `squad.list` 给的 `{ max, running, identities }`，不带说话风格；没连上游戏、或者 mod 早于托管小队时没有这一项。队员的 `identity` 是它在其中那一条的 id。
 - `POST /api/squad/start` 收 `{ id, job?, style?, skin? }` 或 `{ create: { name, job?, style?, skin? } }`，`POST /api/squad/stop` 收 `{ id }`。两个都只在队长的面板上有，经队长和游戏的连接发出。mod 拒绝的会带着原因返回：409 `refused`、404 `no_such_bot`、400 `bad_request`、503 `preparing`、501 `old_body`。
-- 正在看哪个 bot 写在网页地址里（`?bot=<id>`，没有就是队长）。换一个会重新打开页面，所以一个 bot 的东西不会混到另一个那里。
+- 正在看哪个 bot 写在网页地址里（`?bot=<id>`，没有就是队长）。换一个不用重新打开页面：面板会忘掉前一个 bot 的全部内容，把各页重新建一遍，还在路上的回答也不再接收，所以一个 bot 的东西不会混到另一个那里。
 - 大脑没在运行的队员回 503 `bot_down`；它的页面写着连不上，恢复以后自己接上。
 
 队员自己的面板照样能用，端口（托管的小队里由系统在 `127.0.0.1` 上选一个）和口令都是它自己的：只有队长的需要让人连得到。

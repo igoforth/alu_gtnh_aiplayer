@@ -11,7 +11,7 @@ import { PlayerHead } from '@/components/sprites'
 import { ActButton, Badge, Empty, Field } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { act, api } from '@/lib/api'
-import { botHref } from '@/lib/bot'
+import { botHref, botLink } from '@/lib/bot'
 import {
   type SquadBot,
   type SquadIdentity,
@@ -80,7 +80,9 @@ function BotCard({ bot, squad }: { bot: SquadBot; squad: SquadView }) {
         <PlayerHead name={bot.name} skin={skinOf(bot)} scale={5} />
         <div className="fill">
           <h3>
-            <a href={botHref(addressOf(bot), '#now')}>{bot.name}</a>
+            <a href={botHref(addressOf(bot), '#now')} onClick={botLink(addressOf(bot), '#now')}>
+              {bot.name}
+            </a>
             {bot.role === 'leader' ? <Badge text={_('Leader')} /> : null}
           </h3>
           <span className={`state ${doing.tone}`} title={doing.hint}>

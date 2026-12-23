@@ -4,6 +4,7 @@
 import { _ } from '@/i18n'
 import { panelStore, serverNow } from './data'
 import type { AgentView, BodyTask } from './types'
+import { aboutBot } from '@/lib/store'
 
 /** A model step thinking this long is "longer than usual" (the default API timeout is 120 seconds). */
 export const SLOW_STEP_MS = 90_000
@@ -12,6 +13,7 @@ export const STALE_TASK_MS = 120_000
 
 /** Task id → the progress last seen and when: to notice "the progress has not moved for a long time". */
 const progressSeen = new Map<string, { mark: string; at: number }>()
+aboutBot(() => progressSeen.clear())
 
 /** How long this task's progress has not moved (ms); 0 for one with no progress to watch. */
 export function taskStaleMs(task: BodyTask | null | undefined): number {
