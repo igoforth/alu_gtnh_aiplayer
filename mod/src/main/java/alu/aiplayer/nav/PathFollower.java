@@ -23,6 +23,10 @@ import alu.aiplayer.nav.PathSearch.Step;
  * looks at the world as it is now and digs away whatever blocks the way, if allowed; when a step does not work out
  * within its time it reports BLOCKED and the navigator plans again from wherever the bot ended up.
  * <p>
+ * A path is a chain of cells in the four directions, so a way across open ground comes as a staircase. On level
+ * ground the follower does not walk it cell by cell: it looks along the path for the furthest step it can walk to in
+ * a straight line over floor, and goes there, running when that is far enough off.
+ * <p>
  * Steps of flight start the flight of creative mode as two taps of jump do and steer it with jump and sneak, aiming
  * at the furthest step of the flight that lies in a straight open line; the flight is ended before any other kind
  * of step and at the end of the way.
@@ -63,6 +67,13 @@ public final class PathFollower {
     private int doorWait;
     private int doorTries;
     private int rideWait;
+    /** The step last looked from for a straight way on foot (-1 before any), and how long ago. */
+    private int walkLookedFrom = -1;
+    private int walkLooked;
+    /** Ticks the step in hand is given beyond its own limit, for the length of a straight way to it. */
+    private int longWayTicks;
+    /** Whether the step in hand was chosen as the end of a straight way over floor. */
+    private boolean straightWay;
     /** The step of a flight being flown to (-1 before any), and what was so when it was chosen. */
     private int flyAim = -1;
     private int flyLooked;
@@ -183,6 +194,7 @@ public final class PathFollower {
             return Status.MOVING;
         }
 
+        if (straighten(p, s)) return tick();
         if (arrived(p, s)) {
             index++;
             stepsDone++;
@@ -192,13 +204,15 @@ public final class PathFollower {
             rideWait = 0;
             leapStage = 0;
             leapAirTicks = 0;
+            longWayTicks = 0;
+            straightWay = false;
             // Go straight on to the next step. Ending the tick here would leave the bot without input for it:
             // one tick of braking in every block, and a run that breaks off and starts again each time.
             return tick();
         }
-        if (++stepTicks > limit(s)) {
+        if (++stepTicks > limit(s) + longWayTicks) {
             return blocked(
-                "not completed within " + limit(s)
+                "not completed within " + (limit(s) + longWayTicks)
                     + " ticks"
                     + (p.isCollidedHorizontally ? ", pushing against something" : ""),
                 null);
@@ -276,7 +290,8 @@ public final class PathFollower {
                 } else {
                     pushTicks = 0;
                 }
-                bot.motion.sprint = pushTicks == 0 && p.onGround && straightAhead(p, SPRINT_CLEAR_STEPS);
+                bot.motion.sprint = pushTicks == 0 && p.onGround
+                    && (straightAhead(p, SPRINT_CLEAR_STEPS) || (straightWay && sprintRoom(p, s)));
                 break;
         }
         return Status.MOVING;
@@ -362,6 +377,80 @@ public final class PathFollower {
             bot.motion.sprint = run;
         }
         return Status.MOVING;
+    }
+
+    /** How many steps of the path past the one in hand are looked at for a straight way on foot, and how often. */
+    private static final int WALK_LOOK_AHEAD = 12;
+    private static final int WALK_LOOK_EVERY = 4;
+    /** Half the body's width with a margin: floor is wanted under all of it, all the way. */
+    private static final double WALK_ROOM_BESIDE = 0.4;
+    /** A straight way is run along until this close to its end, and walked from there. */
+    private static final double WALK_RUN_UNTIL = 2.0;
+    /** Ticks a block of a straight way is given at a walk, with some to spare. */
+    private static final int WALK_TICKS_PER_BLOCK = 6;
+
+    /**
+     * On level ground, makes the furthest step of the path that can be walked to in a straight line the step in
+     * hand, passing over the ones between. Only along a stretch of plain walking at one height, and only where every
+     * cell the body would touch on the way is open, with floor under it and no lava or fire by it: so it never cuts
+     * across a drop, water, a door or a corner of a wall. Returns whether the step in hand changed.
+     */
+    private boolean straighten(EntityPlayerMP p, Step s) {
+        if (s.move != PathSearch.TRAVERSE || !p.onGround || p.isInWater() || Math.abs(p.posY - s.y) > 0.1) return false;
+        if (walkLookedFrom == index && ++walkLooked < WALK_LOOK_EVERY) return false;
+        walkLookedFrom = index;
+        walkLooked = 0;
+        if ((index == 0 ? oy : steps.get(index - 1).y) != s.y || !plainGround(p, s)) return false;
+        int last = index;
+        while (last + 1 < steps.size() && last < index + WALK_LOOK_AHEAD) {
+            Step next = steps.get(last + 1);
+            if (next.move != PathSearch.TRAVERSE || next.y != s.y || !plainGround(p, next)) break;
+            last++;
+        }
+        if (last == index) return false;
+        NavWorld nav = new NavWorld(p, rule, gentle, bot.scaffoldCells(), bot.shutDoors());
+        for (int j = last; j > index; j--) {
+            Step to = steps.get(j);
+            if (!floorAllTheWay(nav, p, to)) continue;
+            stepsDone += j - index;
+            index = j;
+            walkLookedFrom = j;
+            stepTicks = 0;
+            pushTicks = 0;
+            straightWay = true;
+            longWayTicks = (int) (across(p, to) * WALK_TICKS_PER_BLOCK);
+            return true;
+        }
+        return false;
+    }
+
+    /** Whether the body can walk in a straight line from where it stands to the middle of the step's cell. */
+    private static boolean floorAllTheWay(NavWorld nav, EntityPlayerMP p, Step s) {
+        double dx = s.x + 0.5 - p.posX, dz = s.z + 0.5 - p.posZ;
+        int n = Math.max(1, (int) Math.ceil(Math.sqrt(dx * dx + dz * dz) * 4));
+        long seen = Long.MIN_VALUE;
+        for (int i = 0; i <= n; i++) {
+            double x = p.posX + dx * i / n, z = p.posZ + dz * i / n;
+            int x0 = MathHelper.floor_double(x - WALK_ROOM_BESIDE), x1 = MathHelper.floor_double(x + WALK_ROOM_BESIDE);
+            int z0 = MathHelper.floor_double(z - WALK_ROOM_BESIDE), z1 = MathHelper.floor_double(z + WALK_ROOM_BESIDE);
+            long here = NavWorld.key(x0, 0, z0) ^ (NavWorld.key(x1, 0, z1) * 31);
+            if (here == seen) continue;
+            seen = here;
+            for (int cx = x0; cx <= x1; cx++) {
+                for (int cz = z0; cz <= z1; cz++) {
+                    if (nav.cls(cx, s.y - 1, cz) != NavWorld.SOLID || nav.cls(cx, s.y, cz) != NavWorld.OPEN
+                        || nav.cls(cx, s.y + 1, cz) != NavWorld.OPEN
+                        || nav.nearHazard(cx, s.y, cz)) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Whether the end of a straight way is still far enough off to run toward. */
+    private boolean sprintRoom(EntityPlayerMP p, Step s) {
+        return bot.manager()
+            .config().sprint && across(p, s) > WALK_RUN_UNTIL;
     }
 
     /** Whether the flight ends in this step's cell: no step of flight follows it. */
