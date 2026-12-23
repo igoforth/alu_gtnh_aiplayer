@@ -28,8 +28,8 @@ msgid " (turns {{from}}–{{to}})"
 msgstr ""
 
 #. Keep the placeholders: {{count}}
-#: src/agent/context.ts:91
-#: src/agent/context.ts:95
+#: src/agent/context.ts:101
+#: src/agent/context.ts:105
 msgid " ({{count}} in all)"
 msgstr ""
 
@@ -64,7 +64,7 @@ msgid " [{{kind}}]"
 msgstr ""
 
 #. Keep the placeholders: {{minutes}} {{note}}
-#: src/agent/context.ts:90
+#: src/agent/context.ts:100
 msgid "\"{{note}}\" in {{minutes}} min"
 msgstr ""
 
@@ -111,7 +111,7 @@ msgstr ""
 msgid "# Your squad"
 msgstr ""
 
-#: src/agent/context.ts:155
+#: src/agent/context.ts:165
 msgid "(1 earlier one left out)"
 msgstr ""
 
@@ -151,7 +151,7 @@ msgid "(left nothing written)"
 msgstr ""
 
 #. Keep the placeholders: {{count}}
-#: src/agent/context.ts:155
+#: src/agent/context.ts:165
 msgid "({{count}} earlier ones left out)"
 msgstr ""
 
@@ -163,10 +163,10 @@ msgstr ""
 #: src/agent/agent.ts:546
 #: src/agent/agent.ts:1748
 #: src/agent/agent.ts:1850
-#: src/agent/context.ts:118
-#: src/agent/context.ts:126
-#: src/agent/context.ts:201
-#: src/agent/context.ts:238
+#: src/agent/context.ts:128
+#: src/agent/context.ts:136
+#: src/agent/context.ts:211
+#: src/agent/context.ts:248
 #: src/agent/events.ts:268
 #: src/agent/events.ts:286
 #: src/agent/events.ts:380
@@ -302,8 +302,8 @@ msgstr ""
 
 #: src/agent/agent.ts:1464
 #: src/agent/agent.ts:1855
-#: src/agent/context.ts:91
-#: src/agent/context.ts:95
+#: src/agent/context.ts:101
+#: src/agent/context.ts:105
 #: src/agent/events.ts:343
 #: src/agent/events.ts:397
 #: src/agent/prompt.ts:111
@@ -508,7 +508,7 @@ msgid "Could not get it: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/agent/context.ts:79
+#: src/agent/context.ts:89
 msgid "Could not get your own status: {{error}}"
 msgstr ""
 
@@ -832,21 +832,21 @@ msgstr ""
 msgid "Manuals, new or changed:"
 msgstr ""
 
-#: src/agent/context.ts:203
+#: src/agent/context.ts:213
 msgid "Manuals: no manual's text is in this conversation right now; read_manual before you start a kind of job."
 msgstr ""
 
-#: src/agent/context.ts:204
+#: src/agent/context.ts:214
 msgid "Manuals: the text of every manual is still in this conversation; no need to read them again."
 msgstr ""
 
 #. Keep the placeholders: {{names}}
-#: src/agent/context.ts:205
+#: src/agent/context.ts:215
 msgid "Manuals: the text of {{names}} is still in this conversation, so no need to read it again; read_manual the others before you use them."
 msgstr ""
 
 #. Keep the placeholders: {{names}}
-#: src/agent/context.ts:202
+#: src/agent/context.ts:212
 msgid "Manuals: the text of {{names}} is still in this conversation."
 msgstr ""
 
@@ -866,7 +866,7 @@ msgstr ""
 msgid "My tasks have failed several times in a row, so I'm stopping for now until someone takes a look."
 msgstr ""
 
-#: src/agent/context.ts:134
+#: src/agent/context.ts:144
 msgid "No one spoke to you this turn. Only your owner, on the panel, sees the text you write; people in the game do not. To speak in the game, use say or whisper."
 msgstr ""
 
@@ -980,12 +980,12 @@ msgid "Saturday"
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{names}}
-#: src/agent/context.ts:238
+#: src/agent/context.ts:248
 msgid "Saved production plans: {{count}}. Newest: {{names}}. planner list shows them all with ids, read opens one."
 msgstr ""
 
 #. Keep the placeholders: {{count}}
-#: src/agent/context.ts:237
+#: src/agent/context.ts:247
 msgid "Saved production plans: {{count}}. planner list shows them all with ids, read opens one."
 msgstr ""
 
@@ -1140,7 +1140,7 @@ msgstr ""
 msgid "The brain has just restarted. The events below arrived before the restart and may have been partly handled already; look at the current state first, then decide whether they still need doing."
 msgstr ""
 
-#: src/agent/context.ts:74
+#: src/agent/context.ts:84
 msgid "The brain is not connected to the game server right now (the bridge is down). Nothing in the game can be done and nothing can be said until it reconnects."
 msgstr ""
 
@@ -1259,7 +1259,7 @@ msgstr ""
 msgid "The member's name."
 msgstr ""
 
-#: src/agent/context.ts:133
+#: src/agent/context.ts:143
 msgid "The message on the panel is from your owner, who can see the text you write."
 msgstr ""
 
@@ -1761,7 +1761,7 @@ msgstr ""
 msgid "Your job in the squad: {{job}}"
 msgstr ""
 
-#: src/agent/context.ts:133
+#: src/agent/context.ts:143
 msgid "Your owner said this on the panel and can see the text you write."
 msgstr ""
 
@@ -1797,7 +1797,7 @@ msgid "[Changed in your memory, manuals and base methods]"
 msgstr ""
 
 #: src/agent/compaction.ts:116
-#: src/agent/context.ts:159
+#: src/agent/context.ts:169
 msgid "[Current state]"
 msgstr ""
 
@@ -1805,11 +1805,11 @@ msgstr ""
 msgid "[Existing handoff note]"
 msgstr ""
 
-#: src/agent/context.ts:171
+#: src/agent/context.ts:181
 msgid "[For you to handle (arrived while you were on your last step)]"
 msgstr ""
 
-#: src/agent/context.ts:151
+#: src/agent/context.ts:161
 msgid "[For you to handle]"
 msgstr ""
 
@@ -1825,7 +1825,7 @@ msgid ""
 "{{text}}"
 msgstr ""
 
-#: src/agent/context.ts:156
+#: src/agent/context.ts:166
 msgid "[Recent events (background only; no response needed)]"
 msgstr ""
 
@@ -1874,7 +1874,7 @@ msgstr ""
 msgid "[What happened next]"
 msgstr ""
 
-#: src/agent/context.ts:135
+#: src/agent/context.ts:145
 msgid "[Who is talking to you]"
 msgstr ""
 
@@ -2598,12 +2598,12 @@ msgid "{{month}}/{{day}}"
 msgstr ""
 
 #. Keep the placeholders: {{names}}
-#: src/agent/context.ts:121
+#: src/agent/context.ts:131
 msgid "{{names}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write."
 msgstr ""
 
 #. Keep the placeholders: {{names}}
-#: src/agent/context.ts:129
+#: src/agent/context.ts:139
 msgid "{{names}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write."
 msgstr ""
 
@@ -2618,7 +2618,7 @@ msgid "{{name}} joined the server"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/agent/context.ts:122
+#: src/agent/context.ts:132
 msgid "{{name}} spoke to you in the game chat. To answer them, use say (everyone sees it) or whisper (only that person sees it); they cannot see text you only write."
 msgstr ""
 
@@ -2638,7 +2638,7 @@ msgid "{{name}} was taken offline ({{reason}}). It stays offline until someone c
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/agent/context.ts:130
+#: src/agent/context.ts:140
 msgid "{{name}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write."
 msgstr ""
 
@@ -2729,7 +2729,7 @@ msgid "{{steps}} steps done, looking things up"
 msgstr ""
 
 #. Keep the placeholders: {{time}} {{weekday}}
-#: src/agent/context.ts:45
+#: src/agent/context.ts:55
 msgid "{{time}} ({{weekday}})"
 msgstr ""
 
