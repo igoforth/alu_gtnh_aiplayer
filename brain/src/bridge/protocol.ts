@@ -36,6 +36,18 @@ export interface Item {
   moreDataSlots?: number
 }
 
+/** A stack someone holds or wears, as a bystander sees it. data: it carries data of its own (world.stacks reads it). */
+export interface EquippedItem extends Item {
+  durability?: number
+  customName?: string
+  attackDamage?: number
+  enchantDamage?: number
+  armorPoints?: number
+  /** For armor: feet, legs, chest or head. */
+  place?: string
+  data?: boolean
+}
+
 /** One stack as world.stacks gives it: empty for an empty slot; data only for a slot that was asked for. */
 export interface StackInfo extends Partial<Item> {
   slot: number
@@ -560,6 +572,9 @@ export interface DrawersResult {
  * / whisper events).
  */
 export interface PlayerView {
+  /** What the player holds (null: nothing) and the armor they wear; both absent from a body too old to say. */
+  held?: EquippedItem | null
+  armor?: EquippedItem[]
   dim?: number
   pos?: Vec3
   block?: BlockPos
@@ -1231,6 +1246,9 @@ export interface BlueprintCheck {
 }
 
 export interface EntityInfo {
+  /** What a living thing holds and the armor it wears; absent when it holds or wears nothing. */
+  held?: EquippedItem
+  armor?: EquippedItem[]
   /** Stable identity. Runtime entityId is diagnostic only and must not be used as a persistent target. */
   uuid?: string
   entityId?: number

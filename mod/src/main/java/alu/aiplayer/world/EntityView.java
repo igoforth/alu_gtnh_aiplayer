@@ -65,6 +65,7 @@ public final class EntityView {
             ItemStack s = ((EntityItem) e).getEntityItem();
             if (s != null) o.add("item", Names.describe(s));
         }
+        if (e instanceof EntityLivingBase) Stacks.equipment(o, (EntityLivingBase) e, false);
         return o;
     }
 

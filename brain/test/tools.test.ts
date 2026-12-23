@@ -2239,3 +2239,56 @@ describe('inspect_item', () => {
     assert.match(none.content, /no player named Nobody is online/)
   })
 })
+
+describe('inspect_entity', () => {
+  const STANDING = { dim: 0, pos: { x: 12.5, y: 64, z: 3.5 }, block: { x: 12, y: 64, z: 3 }, facing: 'north' }
+  const HELD = { id: 'minecraft:iron_sword', meta: 0, count: 1, name: 'Iron Sword', customName: '§dKusanagi-no-Tsurugi', attackDamage: 6, enchantDamage: 3.75, data: true }
+  const HELMET = { id: 'minecraft:iron_helmet', meta: 0, count: 1, name: 'Iron Helmet', place: 'head', armorPoints: 2 }
+
+  it('For a player it adds what they hold and wear to where they stand and what they point at; a body too old to say gives neither line', async (t) => {
+    const h = setup(t)
+    let view: Record<string, unknown> = { ...STANDING, held: HELD, armor: [HELMET] }
+    h.game.handlers['world.player'] = () => ({ name: 'Steve', isBot: false, ...view })
+    assert.deepEqual((await h.run('inspect_entity', { player: 'Steve' })).content.split('\n'), [
+      'Steve is in overworld (dim 0) at (12,64,3), facing north.',
+      'Crosshair on nothing within reach of sight.',
+      'Holding: minecraft:iron_sword "Iron Sword" named "Kusanagi-no-Tsurugi" (+6 attack damage, +3.75 from enchantments, carries data).',
+      'Wearing: head: minecraft:iron_helmet "Iron Helmet" (2 armor).',
+    ])
+    assert.deepEqual(h.game.calls.at(-1), { method: 'world.player', params: { name: 'Steve' } })
+    // Empty hands and no armor are said, not left out
+    view = { ...STANDING, held: null, armor: [] }
+    assert.deepEqual((await h.run('inspect_entity', { player: 'Steve' })).content.split('\n').slice(2), ['Holding: nothing.', 'Wearing no armor.'])
+    // An old body reports neither field: nothing is said about either
+    view = { ...STANDING }
+    const old = (await h.run('inspect_entity', { player: 'Steve' })).content
+    assert.deepEqual(old.split('\n'), ['Steve is in overworld (dim 0) at (12,64,3), facing north.', 'Crosshair on nothing within reach of sight.'])
+    assert.doesNotMatch(old, /Holding|Wearing/)
+  })
+
+  it('For a creature from list_entities it tells what it is, where, and what it holds; one of player and entity is given; get_player_position is still its name for a player', async (t) => {
+    const h = setup(t)
+    h.game.handlers['world.entity'] = () => ({ uuid: 'u1', dim: 0, type: 'mob', kind: 'Zombie', name: 'Zombie', pos: { x: 4.5, y: 64, z: -2.5 }, held: HELD })
+    const zombie = await h.run('inspect_entity', { entity: { uuid: 'u1', dim: 0 } })
+    assert.notEqual(zombie.isError, true)
+    assert.deepEqual(zombie.content.split('\n'), [
+      'mob Zombie in overworld (dim 0) at (4,64,-3).',
+      'Holding: minecraft:iron_sword "Iron Sword" named "Kusanagi-no-Tsurugi" (+6 attack damage, +3.75 from enchantments, carries data).',
+      'Wearing no armor.',
+    ])
+    assert.deepEqual(h.game.calls.at(-1), { method: 'world.entity', params: { uuid: 'u1', dim: 0 } })
+    // Both, or neither: it asks for one of them and the body isn't asked
+    const asked = h.game.calls.length
+    for (const input of [{}, { player: 'Steve', entity: { uuid: 'u1', dim: 0 } }]) {
+      const res = await h.run('inspect_entity', input)
+      assert.deepEqual([res.isError, res.content], [true, 'Give "player" (a name) or "entity" (uuid and dim from list_entities), one of them.'])
+    }
+    assert.equal(h.game.calls.length, asked)
+    // The old name gives the same text for a player
+    h.game.handlers['world.player'] = () => ({ name: 'Steve', isBot: false, ...STANDING, held: HELD, armor: [HELMET] })
+    const now = await h.run('inspect_entity', { player: 'Steve' })
+    const former = await h.run('get_player_position', { player: 'Steve' })
+    assert.match(now.content, /^Steve is in overworld \(dim 0\) at \(12,64,3\), facing north\.\n[\s\S]*\nWearing: head: /)
+    assert.deepEqual([former.isError, former.content], [now.isError, now.content])
+  })
+})

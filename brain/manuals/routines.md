@@ -61,7 +61,7 @@ return took.text
 
 # 常用的 data
 - list_containers：r.data.containers 是 [{ x, y, z, id, name, kind, slots, usedSlots, items: [{ id, meta, count, name }], attached }]，r.data.total 是总数。每个容器的 items 是全的（文字里一个容器只列前 30 种）。
-- get_player_position：r.data 里有 block、facing、lookingAt、ahead。
+- inspect_entity 带 player：r.data 里有 block、facing、lookingAt、ahead、held、armor。
 - get_status：r.data 是你的原样状态（block、inventory: [{ slot, id, meta, count, name }]、freeSlots……）。
 - find_in_storage：r.data.items 和你问的一一对应，每项有 total 和 places: [{ x, y, z, count }]。
 - list_designs：r.data 里有 blueprints: [{ name, size, blocks }]、drafts: [{ name, size, blocks, kinds }]、images: [{ name, width, height }]（问了哪几样就有哪几样）。

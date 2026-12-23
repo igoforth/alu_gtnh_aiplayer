@@ -191,7 +191,7 @@ First-version tools:
 | `look_around(radius?)` | merges `world.entities` + `world.containers` (summary only) + a summary of the surrounding terrain |
 | `scan_area(x1,z1,x2,z2)` | `world.scan`. For an area ≤ 24×24, gives the full height grid; otherwise a height histogram and a downsampled grid |
 | `inspect_block(x,y,z)` `find_blocks(ids, radius?)` `list_containers(radius?)` | the world methods of the same names |
-| `get_player_position(player)` | from `server.info` |
+| `inspect_entity(player \| entity)` | `world.player` (position from `server.info` on an old body), `world.entity` |
 | `go_to` `go_to_player` `follow_player` `go_home(name)` | tasks `goto` `goto_player` `follow` `home` |
 | `set_home(name)` `list_homes()` | `bot.command` (command strings are defined centrally in one constants file, so they are easy to adapt to the actual server later) |
 | `flatten_area` `clear_area` `fill_area` `dig_blocks` `place_blocks` | tasks of the same names |

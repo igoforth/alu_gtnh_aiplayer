@@ -28,9 +28,11 @@ describe('agent text in English', () => {
     assert.equal(agoText(5 * 60_000), '5 minutes')
   })
 
-  it('translates table entries where they are shown, and keeps item names from packdata as they come', () => {
-    const view = { pos: { x: 1, y: 64, z: 2 }, facing: 'north', lookingAt: { x: 1, y: 64, z: 1, name: '箱子', kind: 'container' } }
-    assert.equal(speakerLine('Steve', view), 'Steve standing at (1,64,2) facing north, pointing at 箱子 (1,64,1) [container]')
+  it('says under a message where the speaker stood and in which dimension, and nothing of what they faced or pointed at', () => {
+    const view = { dim: -1, pos: { x: 1, y: 64, z: 2 }, facing: 'north', lookingAt: { x: 1, y: 64, z: 1, name: '箱子', kind: 'container' } }
+    assert.equal(speakerLine('Steve', view), 'Steve standing at (1,64,2) in nether (dim -1)')
+    // A view without a dimension: the position alone
+    assert.equal(speakerLine('Steve', { pos: { x: 1, y: 64, z: 2 } }), 'Steve standing at (1,64,2)')
   })
 
   it('labels the sections of a turn message the way the prompts name them', () => {

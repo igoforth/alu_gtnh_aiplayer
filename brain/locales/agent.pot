@@ -3,11 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#. Keep the placeholders: {{attached}}
-#: src/agent/events.ts:268
-msgid " (connected to {{attached}})"
-msgstr ""
-
 #. Keep the placeholders: {{max}}
 #: src/agent/lines.ts:1077
 msgid " (it reached the {{max}}-step limit per turn, so this is the wrap-up step: no tools, and the turn ends once it has written)"
@@ -56,11 +51,6 @@ msgstr ""
 #. Keep the placeholders: {{who}} {{why}}
 #: src/agent/prompt.ts:87
 msgid " ({{who}}: {{why}})"
-msgstr ""
-
-#. Keep the placeholders: {{kind}}
-#: src/agent/events.ts:267
-msgid " [{{kind}}]"
 msgstr ""
 
 #. Keep the placeholders: {{minutes}} {{note}}
@@ -123,7 +113,7 @@ msgstr ""
 msgid "(Nothing remembered yet)"
 msgstr ""
 
-#: src/agent/events.ts:368
+#: src/agent/events.ts:339
 msgid "(Nothing said is attached this time: the talk line was not woken this turn by anyone speaking; this was its own decision.)"
 msgstr ""
 
@@ -142,7 +132,7 @@ msgstr ""
 msgid "(Turns {{from}} to {{to}}, {{n}} turns in all, were discarded because the history had grown too long; no handoff note could be written for them at the time. The original records are still in the activity log.)"
 msgstr ""
 
-#: src/agent/events.ts:367
+#: src/agent/events.ts:338
 msgid "(What people said this turn was attached to the previous message; it is not repeated here.)"
 msgstr ""
 
@@ -157,7 +147,7 @@ msgid "({{count}} earlier ones left out)"
 msgstr ""
 
 #. Keep the placeholders: {{view}}
-#: src/agent/events.ts:298
+#: src/agent/events.ts:269
 msgid "({{view}})"
 msgstr ""
 
@@ -168,9 +158,7 @@ msgstr ""
 #: src/agent/context.ts:136
 #: src/agent/context.ts:211
 #: src/agent/context.ts:248
-#: src/agent/events.ts:268
-#: src/agent/events.ts:286
-#: src/agent/events.ts:380
+#: src/agent/events.ts:351
 #: src/agent/lines.ts:928
 #: src/agent/presence.ts:103
 #: src/agent/prompt.ts:238
@@ -252,7 +240,7 @@ msgstr ""
 msgid "- {{name}}: {{summary}}"
 msgstr ""
 
-#: src/agent/events.ts:413
+#: src/agent/events.ts:384
 msgid "0 (none)"
 msgstr ""
 
@@ -281,7 +269,7 @@ msgstr ""
 msgid "1 event that just arrived is waiting for it"
 msgstr ""
 
-#: src/agent/events.ts:443
+#: src/agent/events.ts:414
 msgid "1 model call"
 msgstr ""
 
@@ -289,11 +277,11 @@ msgstr ""
 msgid "1 page"
 msgstr ""
 
-#: src/agent/events.ts:417
+#: src/agent/events.ts:388
 msgid "1 second"
 msgstr ""
 
-#: src/agent/events.ts:438
+#: src/agent/events.ts:409
 msgid "1 step"
 msgstr ""
 
@@ -305,22 +293,12 @@ msgstr ""
 #: src/agent/agent.ts:1858
 #: src/agent/context.ts:101
 #: src/agent/context.ts:105
-#: src/agent/events.ts:343
-#: src/agent/events.ts:397
+#: src/agent/events.ts:314
+#: src/agent/events.ts:368
 #: src/agent/prompt.ts:111
 #: src/tools/chat.ts:128
 #: src/tools/waypoints.ts:37
 msgid "; "
-msgstr ""
-
-#. Keep the placeholders: {{blocks}}
-#: src/agent/events.ts:287
-msgid "; also in front: {{blocks}}"
-msgstr ""
-
-#. Keep the placeholders: {{blocks}}
-#: src/agent/events.ts:287
-msgid "; in front: {{blocks}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{later}}
@@ -370,7 +348,7 @@ msgid "A reminder it set is due"
 msgstr ""
 
 #. Keep the placeholders: {{note}}
-#: src/agent/events.ts:352
+#: src/agent/events.ts:323
 msgid "A reminder you set for yourself is due: {{note}}"
 msgstr ""
 
@@ -391,12 +369,12 @@ msgid "A way, e.g. \"Shaped Crafting\"."
 msgstr ""
 
 #. Keep the placeholders: {{now}} {{reason}} {{task}} {{was}} {{where}}
-#: src/agent/events.ts:324
+#: src/agent/events.ts:295
 msgid "After the drop-and-go batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}} (it is {{now}} now): {{reason}}"
 msgstr ""
 
 #. Keep the placeholders: {{reason}} {{task}} {{was}} {{where}}
-#: src/agent/events.ts:325
+#: src/agent/events.ts:296
 msgid "After the drop-and-go batch for task {{task}}, the programmed circuit at {{where}} was not set back to the original {{was}}: {{reason}}"
 msgstr ""
 
@@ -570,17 +548,17 @@ msgid "Friday"
 msgstr ""
 
 #. Keep the placeholders: {{text}}
-#: src/agent/events.ts:369
+#: src/agent/events.ts:340
 msgid "From the talk line (it wrote this sentence): {{text}}"
 msgstr ""
 
 #. Keep the placeholders: {{text}}
-#: src/agent/events.ts:395
+#: src/agent/events.ts:366
 msgid "From the talk line: {{text}}"
 msgstr ""
 
 #. Keep the placeholders: {{text}}
-#: src/agent/events.ts:396
+#: src/agent/events.ts:367
 msgid "From the work line: {{text}}"
 msgstr ""
 
@@ -635,12 +613,12 @@ msgid "Helper {{id}}'s task (written by the work line): {{task}}"
 msgstr ""
 
 #. Keep the placeholders: {{ending}} {{id}} {{spent}} {{steps}}
-#: src/agent/events.ts:465
+#: src/agent/events.ts:436
 msgid "Helper {{id}}, which you sent out, {{ending}} ({{steps}}, {{spent}})."
 msgstr ""
 
 #. Keep the placeholders: {{ending}} {{id}} {{note}} {{spent}} {{steps}}
-#: src/agent/events.ts:464
+#: src/agent/events.ts:435
 msgid "Helper {{id}}, which you sent out, {{ending}} ({{steps}}, {{spent}}). {{note}}"
 msgstr ""
 
@@ -744,7 +722,7 @@ msgstr ""
 msgid "It is waiting for your answer (asked {{ago}}): {{text}}"
 msgstr ""
 
-#: src/agent/events.ts:470
+#: src/agent/events.ts:441
 msgid "It left nothing written."
 msgstr ""
 
@@ -1014,7 +992,7 @@ msgid "Something seems wrong with my model interface settings. Someone needs to 
 msgstr ""
 
 #. Keep the placeholders: {{text}}
-#: src/agent/events.ts:487
+#: src/agent/events.ts:458
 msgid "Something went wrong with the work line (the program reports this for it): {{text}}"
 msgstr ""
 
@@ -1038,7 +1016,7 @@ msgid "Step {{step}} (wrap-up)"
 msgstr ""
 
 #. Keep the placeholders: {{items}}
-#: src/agent/events.ts:397
+#: src/agent/events.ts:368
 msgid "Still open: {{items}}"
 msgstr ""
 
@@ -1075,7 +1053,7 @@ msgid "Sunday"
 msgstr ""
 
 #. Keep the placeholders: {{text}}
-#: src/agent/events.ts:310
+#: src/agent/events.ts:281
 msgid "System message: {{text}}"
 msgstr ""
 
@@ -1115,7 +1093,7 @@ msgid "Task {{id}} ({{type}}) finished. Result: {{result}}"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{type}}
-#: src/agent/events.ts:312
+#: src/agent/events.ts:283
 msgid "Task {{id}} ({{type}}) started"
 msgstr ""
 
@@ -1138,7 +1116,7 @@ msgstr ""
 msgid "Text it wrote (only the owner sees it, on the panel)"
 msgstr ""
 
-#: src/agent/events.ts:375
+#: src/agent/events.ts:346
 msgid "The body's task queue and routine have been canceled, the step you were thinking through was interrupted, and the events you had not handled yet were set aside. This is only to tell you what happened; nothing needs to be done about it. Wait for new instructions before doing anything more."
 msgstr ""
 
@@ -1203,7 +1181,7 @@ msgid "The draft it made before writing the handoff note ({{count}} parts; not k
 msgstr ""
 
 #. Keep the placeholders: {{set}} {{task}} {{was}} {{where}}
-#: src/agent/events.ts:320
+#: src/agent/events.ts:291
 msgid "The drop-and-go batch for task {{task}} is done: the programmed circuit at {{where}} has been set back to the original {{was}} (this batch used {{set}})"
 msgstr ""
 
@@ -1251,7 +1229,7 @@ msgid "The last thing it sent ({{kind}}, {{ago}}): {{text}}"
 msgstr ""
 
 #. Keep the placeholders: {{text}}
-#: src/agent/events.ts:472
+#: src/agent/events.ts:443
 msgid ""
 "The last thing it wrote (verbatim; only you can see it):\n"
 "{{text}}"
@@ -1363,7 +1341,7 @@ msgstr ""
 msgid "The rules the owner wrote for this place, in their own words:"
 msgstr ""
 
-#: src/agent/events.ts:348
+#: src/agent/events.ts:319
 msgid "The server is shutting down"
 msgstr ""
 
@@ -1399,7 +1377,7 @@ msgid "The work line"
 msgstr ""
 
 #. Keep the placeholders: {{text}}
-#: src/agent/events.ts:485
+#: src/agent/events.ts:456
 msgid "The work line asks (it is waiting for an answer; pass one to it with tell_worker): {{text}}"
 msgstr ""
 
@@ -1408,12 +1386,12 @@ msgid "The work line has no model available yet (none is selected for it in the 
 msgstr ""
 
 #. Keep the placeholders: {{text}}
-#: src/agent/events.ts:486
+#: src/agent/events.ts:457
 msgid "The work line has stopped (no task of its own on the body, no routine running); it left this: {{text}}"
 msgstr ""
 
 #. Keep the placeholders: {{text}} {{waiting}}
-#: src/agent/events.ts:386
+#: src/agent/events.ts:357
 msgid "The work line is still working ({{waiting}}); this is what it left on the way: {{text}}"
 msgstr ""
 
@@ -1425,7 +1403,7 @@ msgid ""
 msgstr ""
 
 #. Keep the placeholders: {{text}}
-#: src/agent/events.ts:484
+#: src/agent/events.ts:455
 msgid "The work line reports: {{text}}"
 msgstr ""
 
@@ -1583,22 +1561,22 @@ msgid "Turn {{turn}} was stopped ({{calls}}, {{model}})"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{note}} {{summary}}
-#: src/agent/events.ts:360
+#: src/agent/events.ts:331
 msgid "Watcher {{id}} triggered ({{summary}}): {{note}}"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{note}}
-#: src/agent/events.ts:361
+#: src/agent/events.ts:332
 msgid "Watcher {{id}} triggered: {{note}}"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{note}} {{summary}}
-#: src/agent/events.ts:356
+#: src/agent/events.ts:327
 msgid "Watcher {{id}} was disabled after repeated errors ({{summary}}): {{note}}"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{note}}
-#: src/agent/events.ts:357
+#: src/agent/events.ts:328
 msgid "Watcher {{id}} was disabled after repeated errors: {{note}}"
 msgstr ""
 
@@ -1607,7 +1585,7 @@ msgid "Wednesday"
 msgstr ""
 
 #. Keep the placeholders: {{text}}
-#: src/agent/events.ts:471
+#: src/agent/events.ts:442
 msgid ""
 "What it handed back (verbatim; only you can see it):\n"
 "{{text}}"
@@ -1630,12 +1608,12 @@ msgstr ""
 msgid "What the squad shares is the base methods and the manuals; memory, todo lists and conversations are each bot's own. A whisper that only acknowledges or thanks needs no reply. Public chat reaches all of you and the players. Machines, chests and stocks are not reserved by anything: say in chat or by whisper what you are about to occupy and for how long, say when you are done, and stay off what another has said it is using."
 msgstr ""
 
-#: src/agent/events.ts:497
-msgid "What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood and what they pointed at):"
+#: src/agent/events.ts:468
+msgid "What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood):"
 msgstr ""
 
 #. Keep the placeholders: {{task}}
-#: src/agent/events.ts:467
+#: src/agent/events.ts:438
 msgid "What you gave it (as you wrote it then): {{task}}"
 msgstr ""
 
@@ -1728,36 +1706,36 @@ msgid "You belong to a squad of AI players. \"Current state\" marks who leads it
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{was}}
-#: src/agent/events.ts:332
+#: src/agent/events.ts:303
 msgid "You came back online under a new name, {{name}} (you were {{was}}); you are the same player"
 msgstr ""
 
-#: src/agent/events.ts:332
+#: src/agent/events.ts:303
 msgid "You came online"
 msgstr ""
 
 #. Keep the placeholders: {{cause}}
-#: src/agent/events.ts:330
+#: src/agent/events.ts:301
 msgid "You died ({{cause}}). What was in your inventory may have dropped where you died."
 msgstr ""
 
 #. Keep the placeholders: {{amount}} {{health}} {{source}}
-#: src/agent/events.ts:328
+#: src/agent/events.ts:299
 msgid "You took {{amount}} damage (source: {{source}}); health left: {{health}}"
 msgstr ""
 
 #. Keep the placeholders: {{reason}}
-#: src/agent/events.ts:334
+#: src/agent/events.ts:305
 msgid "You went offline ({{reason}})"
 msgstr ""
 
 #. Keep the placeholders: {{by}}
-#: src/agent/events.ts:374
+#: src/agent/events.ts:345
 msgid "You were stopped ({{by}})."
 msgstr ""
 
 #. Keep the placeholders: {{by}} {{reason}}
-#: src/agent/events.ts:374
+#: src/agent/events.ts:345
 msgid "You were stopped ({{by}}): {{reason}}"
 msgstr ""
 
@@ -1781,7 +1759,7 @@ msgid "Your owner said this on the panel and can see the text you write."
 msgstr ""
 
 #. Keep the placeholders: {{text}}
-#: src/agent/events.ts:350
+#: src/agent/events.ts:321
 msgid "Your owner says to you from the panel: {{text}}"
 msgstr ""
 
@@ -1867,12 +1845,12 @@ msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be calle
 msgstr ""
 
 #. Keep the placeholders: {{items}}
-#: src/agent/events.ts:382
+#: src/agent/events.ts:353
 msgid "[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but 1 item on the todo list is not done and not marked as waiting on someone: {{items}}"
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{items}}
-#: src/agent/events.ts:383
+#: src/agent/events.ts:354
 msgid "[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but {{count}} items on the todo list are not done and not marked as waiting on someone: {{items}}"
 msgstr ""
 
@@ -1923,10 +1901,6 @@ msgstr ""
 msgid "[routine {{id}} #{{n}}]"
 msgstr ""
 
-#: src/agent/events.ts:262
-msgid "a block"
-msgstr ""
-
 #. Keep the placeholders: {{helpers}}
 #: src/agent/lines.ts:928
 msgid "also stopped helper {{helpers}}"
@@ -1937,7 +1911,7 @@ msgstr ""
 msgid "also stopped helpers {{helpers}}"
 msgstr ""
 
-#: src/agent/events.ts:372
+#: src/agent/events.ts:343
 msgid "by the talk line"
 msgstr ""
 
@@ -1954,10 +1928,6 @@ msgstr ""
 msgid "chisel"
 msgstr ""
 
-#: src/agent/events.ts:259
-msgid "container"
-msgstr ""
-
 #. Keep the placeholders: {{error}}
 #: src/agent/lines.ts:916
 msgid "could not cancel the body's tasks ({{error}})"
@@ -1967,7 +1937,7 @@ msgstr ""
 msgid "cut off by the output limit"
 msgstr ""
 
-#: src/agent/events.ts:409
+#: src/agent/events.ts:380
 msgid "did not finish because the brain restarted and everything it had thought of is lost"
 msgstr ""
 
@@ -1975,40 +1945,8 @@ msgstr ""
 msgid "done talking"
 msgstr ""
 
-#: src/agent/events.ts:259
-msgid "drawer controller"
-msgstr ""
-
-#: src/agent/events.ts:259
-msgid "drawers"
-msgstr ""
-
 #: src/agent/agent.ts:420
 msgid "ended"
-msgstr ""
-
-#: src/agent/events.ts:257
-msgid "facing down"
-msgstr ""
-
-#: src/agent/events.ts:254
-msgid "facing east"
-msgstr ""
-
-#: src/agent/events.ts:252
-msgid "facing north"
-msgstr ""
-
-#: src/agent/events.ts:253
-msgid "facing south"
-msgstr ""
-
-#: src/agent/events.ts:256
-msgid "facing up"
-msgstr ""
-
-#: src/agent/events.ts:255
-msgid "facing west"
 msgstr ""
 
 #: src/agent/lines.ts:1082
@@ -2020,12 +1958,17 @@ msgstr ""
 msgid "failed {{count}} times in a row"
 msgstr ""
 
-#: src/agent/events.ts:403
+#: src/agent/events.ts:374
 msgid "finished thinking"
 msgstr ""
 
 #: src/agent/squad.ts:36
 msgid "idle"
+msgstr ""
+
+#. Keep the placeholders: {{dimension}}
+#: src/agent/events.ts:258
+msgid "in {{dimension}}"
 msgstr ""
 
 #. Keep the placeholders: {{step}} {{turn}}
@@ -2099,7 +2042,7 @@ msgstr ""
 msgid "its task {{id}} ({{type}}) was canceled by someone else"
 msgstr ""
 
-#: src/agent/events.ts:386
+#: src/agent/events.ts:357
 msgid "its work is not finished yet"
 msgstr ""
 
@@ -2111,21 +2054,13 @@ msgstr ""
 msgid "leaving it for the next turn"
 msgstr ""
 
-#: src/agent/events.ts:259
-msgid "machine"
-msgstr ""
-
-#: src/agent/events.ts:322
+#: src/agent/events.ts:293
 msgid "no reason given"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
 #: src/tools/methods.ts:65
 msgid "no way of making is named \"{{name}}\": use a name as find_recipes lists the ways (e.g. \"Bending Machine\", \"Shaped Crafting\")"
-msgstr ""
-
-#: src/agent/events.ts:284
-msgid "not pointing at any block"
 msgstr ""
 
 #. Keep the placeholders: {{note}}
@@ -2142,18 +2077,9 @@ msgstr ""
 msgid "nothing written: there are no turns to replace outside the most recent stretch"
 msgstr ""
 
-#: src/agent/events.ts:266
-msgid "pipe"
-msgstr ""
-
 #. Keep the placeholders: {{dim}} {{pos}}
 #: src/tools/waypoints.ts:32
 msgid "pointed out a place with a beacon: {{pos}} in {{dim}}"
-msgstr ""
-
-#. Keep the placeholders: {{block}}
-#: src/agent/events.ts:284
-msgid "pointing at {{block}}"
 msgstr ""
 
 #: src/agent/lines.ts:196
@@ -2169,7 +2095,7 @@ msgstr ""
 msgid "ran for the full {{minutes}} minutes it was given"
 msgstr ""
 
-#: src/agent/events.ts:404
+#: src/agent/events.ts:375
 msgid "reached the step limit"
 msgstr ""
 
@@ -2270,7 +2196,7 @@ msgid "something went wrong in the sandbox: {{detail}}"
 msgstr ""
 
 #. Keep the placeholders: {{pos}}
-#: src/agent/events.ts:280
+#: src/agent/events.ts:257
 msgid "standing at {{pos}}"
 msgstr ""
 
@@ -2282,15 +2208,15 @@ msgstr ""
 msgid "stopped along with everything else"
 msgstr ""
 
-#: src/agent/events.ts:407
+#: src/agent/events.ts:378
 msgid "stopped because the context outgrew the model's limit"
 msgstr ""
 
-#: src/agent/events.ts:408
+#: src/agent/events.ts:379
 msgid "stopped because today's model usage reached its limit"
 msgstr ""
 
-#: src/agent/events.ts:406
+#: src/agent/events.ts:377
 msgid "stopped on an error"
 msgstr ""
 
@@ -2388,7 +2314,7 @@ msgid "the work line was idle"
 msgstr ""
 
 #. Keep the placeholders: {{ago}}
-#: src/agent/events.ts:340
+#: src/agent/events.ts:311
 msgid "they last spoke in chat {{ago}} ago"
 msgstr ""
 
@@ -2459,7 +2385,7 @@ msgstr ""
 msgid "wants to call {{count}} tools"
 msgstr ""
 
-#: src/agent/events.ts:405
+#: src/agent/events.ts:376
 msgid "was stopped"
 msgstr ""
 
@@ -2477,12 +2403,12 @@ msgstr ""
 msgid "writing it took {{calls}}{{shown}}{{waited}}"
 msgstr ""
 
-#: src/agent/events.ts:372
+#: src/agent/events.ts:343
 msgid "your owner pressed stop on the panel"
 msgstr ""
 
 #. Keep the placeholders: {{ago}}
-#: src/agent/events.ts:339
+#: src/agent/events.ts:310
 msgid "{{ago}} since they last left the server"
 msgstr ""
 
@@ -2497,7 +2423,7 @@ msgid "{{bot}} went offline by itself: no real players on the server and nothing
 msgstr ""
 
 #. Keep the placeholders: {{bus}} {{machine}}
-#: src/agent/events.ts:317
+#: src/agent/events.ts:288
 msgid "{{bus}} (an input bus; the machine is at {{machine}})"
 msgstr ""
 
@@ -2547,7 +2473,7 @@ msgid "{{file}} does not look like a bridge token file (the token is one line of
 msgstr ""
 
 #. Keep the placeholders: {{first}} {{next}}
-#: src/agent/events.ts:448
+#: src/agent/events.ts:419
 msgid "{{first}} {{next}}"
 msgstr ""
 
@@ -2608,7 +2534,7 @@ msgid "{{line}} is writing a handoff note in the background; wait for it before 
 msgstr ""
 
 #. Keep the placeholders: {{item}} {{list}}
-#: src/agent/events.ts:453
+#: src/agent/events.ts:424
 msgid "{{list}}, {{item}}"
 msgstr ""
 
@@ -2618,7 +2544,7 @@ msgid "{{minutes}} min ago"
 msgstr ""
 
 #. Keep the placeholders: {{day}} {{month}}
-#: src/agent/events.ts:511
+#: src/agent/events.ts:482
 msgid "{{month}}/{{day}}"
 msgstr ""
 
@@ -2667,29 +2593,29 @@ msgstr ""
 msgid "{{name}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write."
 msgstr ""
 
-#. Keep the placeholders: {{ahead}} {{name}} {{pointing}} {{position}}
-#: src/agent/events.ts:288
-msgid "{{name}} {{position}}, {{pointing}}{{ahead}}"
+#. Keep the placeholders: {{name}} {{position}}
+#: src/agent/events.ts:259
+msgid "{{name}} {{position}}"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/agent/events.ts:427
+#: src/agent/events.ts:398
 msgid "{{n}} days"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/agent/events.ts:426
+#: src/agent/events.ts:397
 msgid "{{n}} hours"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/agent/events.ts:425
-#: src/agent/events.ts:433
+#: src/agent/events.ts:396
+#: src/agent/events.ts:404
 msgid "{{n}} minutes"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/agent/events.ts:443
+#: src/agent/events.ts:414
 msgid "{{n}} model calls"
 msgstr ""
 
@@ -2699,32 +2625,32 @@ msgid "{{n}} pages"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/agent/events.ts:417
+#: src/agent/events.ts:388
 msgid "{{n}} seconds"
 msgstr ""
 
 #. Keep the placeholders: {{n}}
-#: src/agent/events.ts:438
+#: src/agent/events.ts:409
 msgid "{{n}} steps"
 msgstr ""
 
 #. Keep the placeholders: {{player}}
-#: src/agent/events.ts:293
+#: src/agent/events.ts:264
 msgid "{{player}} (another bot)"
 msgstr ""
 
 #. Keep the placeholders: {{player}}
-#: src/agent/events.ts:346
+#: src/agent/events.ts:317
 msgid "{{player}} left the server"
 msgstr ""
 
 #. Keep the placeholders: {{message}} {{player}}
-#: src/agent/events.ts:308
+#: src/agent/events.ts:279
 msgid "{{player}} whispers to you: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{message}} {{player}}
-#: src/agent/events.ts:307
+#: src/agent/events.ts:278
 msgid "{{player}}, a bot of your squad, whispers to you: {{message}}"
 msgstr ""
 
@@ -2784,17 +2710,17 @@ msgid "{{what}}: {{seconds}}, {{input}}{{cache}} in / {{output}} out tokens, {{h
 msgstr ""
 
 #. Keep the placeholders: {{who}}
-#: src/agent/events.ts:343
+#: src/agent/events.ts:314
 msgid "{{who}} joined the server"
 msgstr ""
 
 #. Keep the placeholders: {{facts}} {{who}}
-#: src/agent/events.ts:343
+#: src/agent/events.ts:314
 msgid "{{who}} joined the server ({{facts}})"
 msgstr ""
 
 #. Keep the placeholders: {{message}} {{who}}
-#: src/agent/events.ts:305
+#: src/agent/events.ts:276
 msgid "{{who}} says: {{message}}"
 msgstr ""
 

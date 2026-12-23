@@ -61,7 +61,7 @@ When the machine has auto-output on, the products aren't in the machine: take th
 
 # Common data
 - list_containers: r.data.containers is [{ x, y, z, id, name, kind, slots, usedSlots, items: [{ id, meta, count, name }], attached }], and r.data.total is the total. Each container's items are complete (the text lists only the first 30 kinds per container).
-- get_player_position: r.data has block, facing, lookingAt, ahead.
+- inspect_entity with player: r.data has block, facing, lookingAt, ahead, held, armor.
 - get_status: r.data is your raw status (block, inventory: [{ slot, id, meta, count, name }], freeSlots…).
 - find_in_storage: r.data.items matches what you asked for one to one, each with total and places: [{ x, y, z, count }].
 - list_designs: r.data has blueprints: [{ name, size, blocks }], drafts: [{ name, size, blocks, kinds }], images: [{ name, width, height }] (only the kinds you asked for).

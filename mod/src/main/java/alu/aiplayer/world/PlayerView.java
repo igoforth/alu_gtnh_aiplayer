@@ -70,6 +70,8 @@ public final class PlayerView {
             // A block with an odd shape can throw here; then there is simply nothing pointed at.
         }
         o.add("ahead", ahead(w, eye, look));
+        // What they hold and wear is in plain sight; the rest of what they carry is their own.
+        Stacks.equipment(o, p, true);
         return o;
     }
 

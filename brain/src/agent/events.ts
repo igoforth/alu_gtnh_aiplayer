@@ -1,9 +1,9 @@
 // The agent's input events: game events from the bridge, plus those the brain produces itself (panel commands,
 // reminders, internal notices).
 
-import type { BridgeEvent, PlayerView, SeenBlock, TaskInfo } from '../bridge/protocol.ts'
+import type { BridgeEvent, PlayerView, TaskInfo } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
-import { compactJson, nameOf, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
+import { compactJson, dimName, taskLines, trimTaskResult, withLocalNames } from '../tools/format.ts'
 import { waypointText } from '../tools/waypoints.ts'
 import { firstLine } from '../util.ts'
 
@@ -248,44 +248,15 @@ function describeTaskEnd(task: TaskInfo): string {
   return text
 }
 
-const FACING: Record<string, string> = {
-  north: N_('facing north'),
-  south: N_('facing south'),
-  east: N_('facing east'),
-  west: N_('facing west'),
-  up: N_('facing up'),
-  down: N_('facing down'),
-}
-const SEEN_KIND: Record<string, string> = { container: N_('container'), drawers: N_('drawers'), drawer_controller: N_('drawer controller'), machine: N_('machine') }
-
-function seenText(b: SeenBlock): string {
-  const name = nameOf(b, { block: true }) ?? b.id ?? _('a block')
-  const kindKey = b.kind ? SEEN_KIND[b.kind] : undefined
-  const kind = kindKey ? t(kindKey) : undefined
-  // A hopper or pipe is attached to it: it is part of automation, so mention it
-  const auto = (b.attached ?? []).map((a) => nameOf(a, { block: true }) ?? a.kind ?? _('pipe'))
-  const tag = kind && !name.includes(kind) ? _(' [{{kind}}]', { kind }) : ''
-  const connected = auto.length > 0 ? _(' (connected to {{attached}})', { attached: auto.join(_(', ')) }) : ''
-  return `${name} (${Math.floor(b.x)},${Math.floor(b.y)},${Math.floor(b.z)})${tag}${connected}`
-}
-
 /**
- * Where the speaker stood, which way they faced, what their crosshair pointed at and which containers were in front
- * of them, as one line.
- * When someone says "this one" or "the one in front of me", the model knows from it which one is meant without
- * asking.
+ * Where the speaker stood and in which dimension, as one line. What they faced, pointed at, held and wore is not
+ * attached to their words: inspect_entity gives it when a message turns on it ("this one", "what am I holding").
  */
 export function speakerLine(name: string, view: PlayerView): string {
   const at = view.block ?? view.pos
   const where = at ? _('standing at {{pos}}', { pos: `(${Math.floor(at.x)},${Math.floor(at.y)},${Math.floor(at.z)})` }) : ''
-  const facingKey = view.facing ? FACING[view.facing] : undefined
-  const facing = facingKey ? t(facingKey) : ''
-  const looking = view.lookingAt
-  const pointing = looking ? _('pointing at {{block}}', { block: seenText(looking) }) : _('not pointing at any block')
-  const ahead = (view.ahead ?? []).filter((b) => !(looking && b.x === looking.x && b.y === looking.y && b.z === looking.z))
-  const blocks = ahead.map(seenText).join(_(', '))
-  const more = ahead.length === 0 ? '' : looking ? _('; also in front: {{blocks}}', { blocks }) : _('; in front: {{blocks}}', { blocks })
-  return _('{{name}} {{position}}, {{pointing}}{{ahead}}', { name, position: [where, facing].filter(Boolean).join(' '), pointing, ahead: more })
+  const dim = view.dim !== undefined ? _('in {{dimension}}', { dimension: dimName(view.dim) }) : ''
+  return _('{{name}} {{position}}', { name, position: [where, dim].filter(Boolean).join(' ') })
 }
 
 /** A speaker or a player who joined, marked when it is another bot. */
@@ -494,7 +465,7 @@ const WORKER_NOTE_HEAD: Record<Exclude<WorkerNote, 'progress'>, string> = {
 function saidBlock(said: readonly SaidEvent[], none: string): string {
   if (said.length === 0) return none ? `\n  ${none}` : ''
   const lines = said.map((e) => `[${clockTime(e.time)}] ${describeEvent(e)}`.split('\n').map((l) => `    ${l}`).join('\n'))
-  return `\n  ${_('What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood and what they pointed at):')}\n${lines.join('\n')}`
+  return `\n  ${_('What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood):')}\n${lines.join('\n')}`
 }
 
 export function clockTime(time: number): string {

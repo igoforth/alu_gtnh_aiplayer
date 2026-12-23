@@ -719,6 +719,9 @@ msgstr "收尾的那一步（不能再调工具）它写的话：{{text}}"
 msgid "What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood and what they pointed at):"
 msgstr "当时的原话（程序原样附上的，不是转述；括号里是说话的人站在哪、指着什么）："
 
+msgid "What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood):"
+msgstr "当时的原话（程序原样附上的，不是转述；括号里是说话的人站在哪）："
+
 msgid "What you gave it (as you wrote it then): {{task}}"
 msgstr "交给它的事（你当时写的）：{{task}}"
 
@@ -927,6 +930,9 @@ msgstr "连着失败 {{count}} 次"
 
 msgid "finished thinking"
 msgstr "想完了"
+
+msgid "in {{dimension}}"
+msgstr "在 {{dimension}}"
 
 msgid "interrupted turn {{turn}} of the work line (at step {{step}})"
 msgstr "打断了干活线的第 {{turn}} 轮（第 {{step}} 步）"
@@ -1230,6 +1236,9 @@ msgstr "{{name}} 是在游戏聊天里对你说的；要回他得用 say（所�
 
 msgid "{{name}} whispered to you in the game. To answer them, use whisper or say; they cannot see text you only write."
 msgstr "{{name}} 是在游戏里悄悄对你说的；要回他得用 whisper 或 say，只写字他看不到。"
+
+msgid "{{name}} {{position}}"
+msgstr "{{name}} {{position}}"
 
 msgid "{{name}} {{position}}, {{pointing}}{{ahead}}"
 msgstr "{{name}} {{position}}，{{pointing}}{{ahead}}"

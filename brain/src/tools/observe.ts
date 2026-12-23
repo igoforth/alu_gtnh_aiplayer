@@ -1,11 +1,12 @@
 import { boxPieces, pieceCount } from './reach.ts'
 import { BridgeError } from '../bridge/protocol.ts'
-import type { BlockInfo, BlockPos, ProbeCandidate, ProbeNeeds, StackInfo, StacksResult } from '../bridge/protocol.ts'
+import type { BlockInfo, BlockPos, EntityInfo, ProbeCandidate, ProbeNeeds, StackInfo, StacksResult } from '../bridge/protocol.ts'
 import {
   compactJson,
   COVER_NOTE,
   coverText,
   dimName,
+  equipmentLines,
   formatContainer,
   formatEntities,
   formatPlayerView,
@@ -478,12 +479,55 @@ export const inspectItem: Tool = {
   },
 }
 
+/** One entity as inspect_entity tells it: what it is, where, its state, what it holds and wears; saved data when asked. */
+function entityText(e: EntityInfo): string {
+  const lines = [`${e.type} ${e.name ?? e.kind ?? '?'}${e.kind && e.kind !== e.name ? ` [${e.kind}]` : ''} in ${dimName(e.dim)} at ${formatPos(e.pos)}.`]
+  if (e.state && Object.keys(e.state).length > 0) lines.push(`State: ${compactJson(e.state, 600)}`)
+  if (e.item) lines.push(`Item: ${e.item.count}× ${itemKey({ id: e.item.id, meta: e.item.meta ?? 0 })}${nameOf(e.item) ? ` "${nameOf(e.item)}"` : ''}`)
+  if (e.held !== undefined || e.armor !== undefined) lines.push(...equipmentLines(e))
+  if (e.savedUnavailable !== undefined) lines.push(`Saved data: ${e.savedUnavailable}.`)
+  if (e.savedError !== undefined) lines.push(`Its saved data could not be read: ${e.savedError}`)
+  if (e.saved !== undefined) lines.push(e.pathNotFound ? 'Nothing at that path in its saved data. Its top level:' : 'Its saved data (internal key names, raw values):', ...savedLines(e.saved))
+  if (e.savedCut === true) lines.push('Where an entry says "ask for this path" or "more entr(ies)", that part was left out: give it as "path".')
+  return lines.join('\n')
+}
+
+export const inspectEntity: Tool = {
+  name: 'inspect_entity',
+  description:
+    'One player or creature right now: where it is, what it holds and the armor it wears. For a player also which way they face, the block their crosshair is on and the containers in front of them: what "this", "that chest", "in front of me" point at. Chat carries only where the speaker stood. "entity": a creature from list_entities; "detail" adds its saved data.',
+  inputSchema: obj({
+    player: str('Player name.'),
+    entity: obj({ uuid: str(), dim: int() }, ['uuid', 'dim']),
+    detail: bool(),
+    path: str('One part of the saved data.', { maxLength: 200 }),
+  }),
+  async run(ctx, input: { player?: string; entity?: { uuid: string; dim: number }; detail?: boolean; path?: string }): Promise<ToolResult | string> {
+    if ((input.player === undefined) === (input.entity === undefined)) return fail('Give "player" (a name) or "entity" (uuid and dim from list_entities), one of them.')
+    if (input.entity) {
+      const path = input.path?.trim()
+      try {
+        const data = await ctx.bridge.worldEntity({ ...input.entity, ...(input.detail === true ? { detail: true } : {}), ...(path ? { path } : {}) })
+        return { content: entityText(data), data, keepWhole: input.detail === true || path !== undefined }
+      } catch (e) {
+        if (e instanceof BridgeError && (e.code === 'not_found' || e.code === 'bad_request')) return fail(e.message)
+        throw e
+      }
+    }
+    return playerView(ctx, input.player!)
+  },
+}
+
+/** The former name of inspect_entity for players: saved routines and notes still call it. */
 export const getPlayerPosition: Tool = {
   name: 'get_player_position',
-  description:
-    'Where an online player stands right now, which way they face, what block their crosshair is on, and the containers in front of them: what "this", "that chest", "in front of me" point at. A chat message already carries the same for the moment it was sent.',
+  description: 'Former name of inspect_entity with "player".',
   inputSchema: obj({ player: str('Player name.') }, ['player']),
-  async run(ctx, input: { player: string }): Promise<ToolResult | string> {
+  run: (ctx, input: { player: string }) => playerView(ctx, input.player),
+}
+
+async function playerView(ctx: ToolContext, player: string): Promise<ToolResult | string> {
+    const input = { player }
     try {
       const view = await ctx.bridge.worldPlayer(input.player)
       return { content: formatPlayerView(view.name ?? input.player, view), data: view }
@@ -500,5 +544,4 @@ export const getPlayerPosition: Tool = {
       }
       return `${p.name} is in ${dimName(p.dim)} at ${formatPos(p.pos)}.`
     }
-  },
 }

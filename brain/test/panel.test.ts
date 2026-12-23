@@ -2229,7 +2229,10 @@ describe('panel: the two lines', () => {
     assert.equal(work.history.turns, 1)
     // About 38,600 in English with the common movement parameters and the check before starting; what is verified here is that
     // the panel uses the value calibrated by the API and not the estimate by characters of the history text.
-    assert.ok(work.history.estimatedTokens > 30_000 && work.history.estimatedTokens < 40_000, `work ${work.history.estimatedTokens}`)
+    // Upper bound 40,000 → 40,300: get_player_position became inspect_entity (one tool for a player or a creature,
+    // with what they hold and wear), and the prompt says that chat lines carry only the speaker's position and
+    // dimension; 39,932 before, now 40,097
+    assert.ok(work.history.estimatedTokens > 30_000 && work.history.estimatedTokens < 40_300, `work ${work.history.estimatedTokens}`)
     // The work line's field in the overview has the same number
     assert.equal((await s.call('GET', '/api/overview')).json.histories.work.estimatedTokens, work.history.estimatedTokens)
     // The talk line was woken for one turn by what the work line left; the number its fake model reports is absurd

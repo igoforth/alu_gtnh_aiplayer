@@ -243,11 +243,14 @@ PlayerView (the result of `world.player`, and also `speaker` in `chat` and `whis
     {"x":-509,"y":69,"z":90,"id":"…","meta":3,"name":"Compressed Chest","kind":"container","dist":4.2},
     {"x":-517,"y":71,"z":85,"id":"…","meta":3,"name":"Compressed Chest","kind":"container","dist":7.9,
      "attached":[{"x":-516,"y":71,"z":85,"name":"Brass Item Pipe","kind":"item pipe"}]}
-  ]
+  ],
+  "held":{"id":"minecraft:iron_sword","meta":0,"count":1,"name":"Iron Sword","durability":1,
+          "customName":"Awakened Angon","attackDamage":6,"enchantDamage":3.75,"data":true},   // what they hold, as a bystander sees it; null for an empty hand
+  "armor":[{…Item, "place":"head","armorPoints":2}]   // the armor they wear, from the feet up, only the pieces worn ("place": feet/legs/chest/head); [] for none
 }
 ```
 
-`kind` is `container`, `drawers`, `drawer_controller`, `machine` or `me_terminal` (the cable an ME terminal is on), and is absent when it is none of these. When someone says "this one" or "the one in front of me", look at `lookingAt` first, then `ahead`.
+`kind` is `container`, `drawers`, `drawer_controller`, `machine` or `me_terminal` (the cable an ME terminal is on), and is absent when it is none of these. When someone says "this one" or "the one in front of me", look at `lookingAt` first, then `ahead`. `held` and `armor` carry the item's own figures where it has them (`attackDamage`, `enchantDamage`, `armorPoints`, `customName`) and `data:true` when the stack carries data of its own, which `world.stacks` with `player` reads; a body older than this gives neither field. `world.entity` and each entry of `world.entities` carry `held` and `armor` the same way for any living thing, there only when it holds or wears something. The brain shows the model only the position and dimension of `speaker` under a message; the rest is read with `world.player` when it is needed.
 
 `world.scan` result:
 

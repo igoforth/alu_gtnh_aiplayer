@@ -109,6 +109,48 @@ public final class Stacks {
         }
     }
 
+    /**
+     * A stack someone holds or wears, as anyone standing by sees it: what it is, its wear, the name it was given,
+     * what it adds to a hit or takes off one, and whether it carries data of its own (world.stacks reads that).
+     */
+    public static JsonObject worn(ItemStack s) {
+        JsonObject item = Names.describe(s);
+        combat(item, s);
+        if (s.hasDisplayName()) item.addProperty("customName", Names.displayName(s));
+        if (s.getItem() instanceof net.minecraft.item.ItemArmor) {
+            int points = ((net.minecraft.item.ItemArmor) s.getItem()).damageReduceAmount;
+            if (points > 0) item.addProperty("armorPoints", points);
+        }
+        if (s.hasTagCompound()) item.addProperty("data", true);
+        return item;
+    }
+
+    /**
+     * What a living thing holds and wears: held, and armor from the feet up (only the pieces worn, each with its
+     * place). With {@code always}, an empty hand is a null and no armor an empty list, so that a reader can tell
+     * "nothing" from "not said"; without it, nothing is added for one that holds and wears nothing.
+     */
+    public static void equipment(JsonObject o, net.minecraft.entity.EntityLivingBase e, boolean always) {
+        try {
+            ItemStack held = e.getHeldItem();
+            if (held != null && held.stackSize > 0) o.add("held", worn(held));
+            else if (always) o.add("held", com.google.gson.JsonNull.INSTANCE);
+            com.google.gson.JsonArray armor = new com.google.gson.JsonArray();
+            for (int i = 1; i <= 4; i++) {
+                ItemStack piece = e.getEquipmentInSlot(i);
+                if (piece == null || piece.stackSize <= 0) continue;
+                JsonObject item = worn(piece);
+                item.addProperty("place", ARMOR_PLACES[i - 1]);
+                armor.add(item);
+            }
+            if (armor.size() > 0 || always) o.add("armor", armor);
+        } catch (Throwable ignored) {
+            // A creature of another mod that answers these oddly: then nothing is said of what it carries.
+        }
+    }
+
+    private static final String[] ARMOR_PLACES = { "feet", "legs", "chest", "head" };
+
     private static int length(NBTBase tag) {
         Nbt.Limits limits = new Nbt.Limits();
         limits.depth = 12;

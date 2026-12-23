@@ -2,7 +2,7 @@
 
 # 看与点实体（动物、怪物、玩家等）
 - look_around 只是摘要。库函数 `list_entities {radius?,at?,page?}` 逐只列出稳定身份 uuid、维度 dim、注册种类 kind、名字 name、精确小数位置 pos、motion 和 state。state 有存活/燃烧/生命/幼年等观察；羊有毛色 woolColor、对应掉落方块 meta 的 woolMeta、是否已剪 sheared；动物有爱心状态 inLove。每页20只，data 是 `{entities,total,offset,more}`，more>0 继续翻页。动物会动，分页不是冻结快照；合并按 uuid 去重。
-- 只看一只：`list_entities {entity:{uuid,dim}}`；`detail:true` 给非玩家实体自己的存档状态，`path` 精查其中一部分（语法和 inspect_block 一样，省略处会写明；玩家私人存档不提供）。查询不到时如实失败，不会换成另一只。
+- 只看一只：`inspect_entity {entity:{uuid,dim}}` 给出它是什么、在哪、状态，以及它手里拿着什么、身上穿着什么护甲（`inspect_entity {player}` 对玩家也一样，还有他面朝哪、指着什么；`inspect_item {player}` 读他手里那一组的数据）。在程序里 `list_entities {entity:{uuid,dim}}` 给同样的数据；`detail:true` 给非玩家实体自己的存档状态，`path` 精查其中一部分（语法和 inspect_block 一样，省略处会写明；玩家私人存档不提供）。查询不到时如实失败，不会换成另一只。
 - 动作：`use_item {id:"minecraft:shears",entity:{uuid,dim}}` 是拿剪刀右键选中的那只；拿小麦喂动物换成 `id:"minecraft:wheat"`。`entity` 和 `on/side/hit` 不能同时用；不传 id 是空手。`left:true` 攻击该实体，伤害/保护/PvP由游戏判断。`times` 对两种按钮都是点击次数，攻击 times:2 就是打两下，默认只一下；不是自动战斗。
 - 身体会正常走近，跟着目标的新位置重新找路；每次点之前复查同维度、存活、3格实体触及距离和视线，不隔墙或隔着别的实体点。消失/换维度、走不到、追60秒没追上、被保护拒绝，都照实失败，已经点了几下也保留。
 - 结果里 clicks/entityEvents 是尝试次数/到达正常游戏事件的次数，不等于做成了目的。比较 entityBefore/entityNow 的 state、gained/lost、newNearbyDrops（点前后新出现的掉落物）。例如红羊剪成了应看到 sheared false→true、毛色仍红、新掉落 minecraft:wool meta14；已剪的羊再点没变化就没再剪出东西。掉落留在地上，需要时另用 collect_items，身体不直接发物品或任务奖励。

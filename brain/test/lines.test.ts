@@ -40,8 +40,8 @@ function held(): { script: (req: GenerateRequest) => Promise<GenerateResult>; st
   }
 }
 
-/** The owner stands at (12,64,3) facing north with the crosshair on the chest at (13,64,2). */
-const POINTING = { block: { x: 12, y: 64, z: 3 }, facing: 'north', lookingAt: { x: 13, y: 64, z: 2, id: 'minecraft:chest', name: 'Chest', kind: 'container' } }
+/** The owner stands at (12,64,3) in the overworld facing north with the crosshair on the chest at (13,64,2). */
+const POINTING = { dim: 0, block: { x: 12, y: 64, z: 3 }, facing: 'north', lookingAt: { x: 13, y: 64, z: 2, id: 'minecraft:chest', name: 'Chest', kind: 'container' } }
 
 /** The "Things that need you" section of a message (up to the next section). */
 function todo(text: string): string {
@@ -317,9 +317,12 @@ describe('the talk line speaks: the text it writes is only for the owner on the 
 })
 
 describe('the talk line gives jobs to the work line', () => {
-  it('The owner points at a chest and says "take this down": the talk line answers and passes it on in the same step; the work line gets the owner\'s own words and the position pointed at, not the talk line\'s retelling', async (t) => {
+  it('The owner points at a chest and says "take this down": the talk line answers and passes it on in the same step; the work line gets the owner\'s own words and where he stood, not the talk line\'s retelling, and learns what he points at from inspect_entity', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
+    h.game.handlers['world.player'] = () => ({ name: 'Steve', isBot: false, ...POINTING })
+    // The work line asks what the owner points at before it does anything
+    h.llm.enqueue(reply('', [{ id: 'who', name: 'inspect_entity', input: { player: 'Steve' } }]), reply(''))
     // The talk line deliberately relays it vaguely and without coordinates: the work line has to know which one from
     // the original words attached
     h.talk.enqueue(says('OK, I will take it down.', [{ id: 'tell', name: 'tell_worker', input: { text: 'Take down what the owner points at' } }]), reply(''))
@@ -330,31 +333,36 @@ describe('the talk line gives jobs to the work line', () => {
     // The answer took only one model call of the talk line, and it was said before the job was handed over
     assert.deepEqual(h.game.said, ['OK, I will take it down.'])
     assert.equal(h.talk.requests.length, 2)
-    // The work line is woken, and this is what it sees: a sentence by the talk line + the original words, position
-    // and pointing attached by the program
-    assert.equal(h.llm.requests.length, 1)
+    // The work line is woken, and this is what it sees: a sentence by the talk line + the original words and where
+    // the speaker stood, attached by the program; nothing of which way he faced or what he pointed at
+    assert.equal(h.llm.requests.length, 2)
     const clock = new Date(at).toTimeString().slice(0, 8)
     assert.equal(
       todo(h.llm.lastUserText(0)).split('\n').slice(1).join('\n'),
       [
         `[${clock}] From the talk line (it wrote this sentence): Take down what the owner points at`.replace(clock, todo(h.llm.lastUserText(0)).slice(21, 29)),
-        '  What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood and what they pointed at):',
+        '  What was said at the time (attached verbatim by the program, not retold; in brackets, where the speaker stood):',
         `    [${clock}] Steve says: Alu take this down`,
-        '      (Steve standing at (12,64,3) facing north, pointing at Chest (13,64,2) [container])',
+        '      (Steve standing at (12,64,3) in overworld (dim 0))',
       ].join('\n'),
     )
+    assert.doesNotMatch(h.llm.lastUserText(0), /facing north|Chest|13,64,2/)
+    // Which one "this" is comes from asking: the crosshair is in the result of inspect_entity
+    const pointed = h.llm.requests[1]!.messages.at(-1)!.content.find((p) => p.type === 'tool_result' && p.toolCallId === 'who')!
+    assert.equal(pointed.type === 'tool_result' ? pointed.content : '', 'Steve is in overworld (dim 0) at (12,64,3), facing north.\nCrosshair on: Chest at (13,64,2) (container).')
+    assert.deepEqual(h.game.callsOf('world.player'), [{ name: 'Steve' }])
     // The talk line knows from the tool result that it was handed over and what was attached
     const result = h.talk.requests[1]!.messages.at(-1)!.content.find((p) => p.type === 'tool_result' && p.toolCallId === 'tell')!
     assert.equal(
       result.type === 'tool_result' ? result.content : '',
-      'Handed to the worker. The worker was idle and starts on it now. Attached as they were said: 1 line(s) from the people who woke you this turn, with where they stood and what they pointed at. When a task or routine it started ends, the worker is woken by itself and carries on; nothing has to remind it. What it reports or asks, and what it leaves when it has stopped, come to you as events.',
+      'Handed to the worker. The worker was idle and starts on it now. Attached as they were said: 1 line(s) from the people who woke you this turn, with where they stood. When a task or routine it started ends, the worker is woken by itself and carries on; nothing has to remind it. What it reports or asks, and what it leaves when it has stopped, come to you as events.',
     )
     // In the panel's log this exchange is a relay: who handed it to whom and how many original sentences were
     // attached, with the full text in the details
     const relay = relays(h, 'tell')
     assert.equal(relay.length, 1)
     assert.deepEqual([relay[0]!.agent, relay[0]!.step, relay[0]!.relay, relay[0]!.text], ['talk', 1, { type: 'tell', from: 'talk', to: 'work', quotes: 1 }, 'Talk line → work line: Take down what the owner points at'])
-    assert.match(relay[0]!.detail ?? '', /Steve says: Alu take this down\n {6}\(Steve standing at \(12,64,3\) facing north, pointing at Chest \(13,64,2\) \[container\]\)/)
+    assert.match(relay[0]!.detail ?? '', /Steve says: Alu take this down\n {6}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)$/)
     // What players say goes only to the talk line: the work line didn't receive that chat message separately
     assert.equal(h.llm.lastUserText(0).split('Alu take this down').length - 1, 1)
   })
@@ -755,7 +763,7 @@ describe('the work line reports and asks', () => {
     assert.match(opening.split('[Recent events')[1] ?? '', /The work line reports: There are only 25 stone bricks in the chest, 15 more are needed, so I will dig first\./)
   })
 
-  it('The work line can read the recent chat (read-only): it finds the earlier sentence that came with pointing by itself', async (t) => {
+  it('The work line can read the recent chat (read-only): it finds the earlier sentence by itself, with where the speaker stood and nothing of what he pointed at', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.talk.enqueue(says('Which one? The chest you are pointing at?'))
@@ -764,7 +772,7 @@ describe('the work line reports and asks', () => {
     h.agent.handleEvent(chat('Bob', 'Dug up diamonds today'))
     const seen = await lineCalls(h, 'work', 'recent_chat', { minutes: 5 })
     assert.equal(seen.isError, false)
-    assert.match(seen.content, /^3 chat line\(s\) in the last 5 minute\(s\), oldest first:\n\[[\d:]+\] Steve: Alu take this down\n {4}\(Steve standing at \(12,64,3\) facing north, pointing at Chest \(13,64,2\) \[container\]\)\n\[[\d:]+\] you said: Which one\? The chest you are pointing at\?\n\[[\d:]+\] Bob: Dug up diamonds today$/)
+    assert.match(seen.content, /^3 chat line\(s\) in the last 5 minute\(s\), oldest first:\n\[[\d:]+\] Steve: Alu take this down\n {4}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)\n\[[\d:]+\] you said: Which one\? The chest you are pointing at\?\n\[[\d:]+\] Bob: Dug up diamonds today$/)
     assert.match((await lineCalls(h, 'work', 'recent_chat', { limit: 1 })).content, /^The latest 1 of 3 chat line\(s\), oldest first \(the earlier 2 are not shown: ask with a larger limit, up to 100, or with player\):\n\[[\d:]+\] Bob: Dug up diamonds today$/)
     assert.match((await lineCalls(h, 'work', 'recent_chat', { player: 'Steve' })).content, /^1 chat line\(s\) by Steve, oldest first:/)
   })

@@ -548,7 +548,7 @@ it('end to end: the owner gives only the goal (make a Copter Blades) → it look
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('end to end, in Chinese: the brain starts with a local recipe book, and the owner points at a chest and says "make a copter blade" in Chinese → it finds the item by its Chinese name, sees all the ways of making it and which can be done nearby, and crafts by the number of the recipe (the brain gives the body the layout) → made', async (t) => {
+it('end to end, in Chinese: the brain starts with a local recipe book, and the owner points at a chest and says "make a copter blade" in Chinese → it asks what he is pointing at → it finds the item by its Chinese name, sees all the ways of making it and which can be done nearby, and crafts by the number of the recipe (the brain gives the body the layout) → made', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -600,8 +600,10 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
   const chest = bridge.containers[0]!
   const at = { x: chest.x, y: chest.y, z: chest.z }
 
-  // 1. In one turn: find the item → look up how it is made → fetch → craft (the last two queued)
+  // 1. In one turn: ask what the owner points at → find the item → look up how it is made → fetch → craft (the last
+  //    two queued)
   llm.enqueue(
+    { toolCalls: [{ name: 'inspect_entity', input: { player: 'Steve' } }] },
     { toolCalls: [{ name: 'find_item', input: { query: '直升机桨叶' } }] },
     { toolCalls: [{ name: 'find_recipes', input: { id: 'adventurebackpack:backpackComponent', meta: 6 } }] },
     {
@@ -613,15 +615,23 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
     { text: '' },
   )
   bridge.whisper('Alu', 'Steve', '做一个直升机桨叶')
-  await waitFor('first turn finished', () => llm.requests.length === 4, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  // What the owner pointed at while speaking: given by the body and put into a line below the sentence (the chest is
-  // named by its display name in the item table)
-  assert.match(seen(0), /Steve 私聊你：做一个直升机桨叶\n {6}（Steve 站在 \(12,64,3\) 面朝北，指着 箱子 \(12,64,-4\)［容器］；面前还有：Oak Drawers 1x2 \(14,64,-4\)［抽屉］）/)
+  await waitFor('first turn finished', () => llm.requests.length === 5, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  // The sentence comes with where the owner stood and in which dimension, and nothing of what he pointed at
+  assert.match(seen(0), /Steve 私聊你：做一个直升机桨叶\n {6}（Steve 站在 \(12,64,3\) 在 overworld \(dim 0\)）\n/)
+  assert.doesNotMatch(seen(0), /面朝|箱子|Oak Drawers/)
+  // What he pointed at: asked from the body with inspect_entity (the chest is named by its display name in the
+  // item table)
+  assert.deepEqual(seen(1).split('\n'), [
+    'Steve is in overworld (dim 0) at (12,64,3), facing north.',
+    'Crosshair on: 箱子 at (12,64,-4) (container), 8 blocks from them.',
+    'Containers in front of them, most directly ahead first:',
+    '- Oak Drawers 1x2 at (14,64,-4) (drawers), 8 blocks from them',
+  ])
   // Finding the item: read from the local item table, without asking the server
-  assert.equal(seen(1), '"直升机桨叶" matches 1 item(s), most alike first.\n- 直升机桨叶 [adventurebackpack:backpackComponent/6]: 1 recipe(s) make it; used in none')
+  assert.equal(seen(2), '"直升机桨叶" matches 1 item(s), most alike first.\n- 直升机桨叶 [adventurebackpack:backpackComponent/6]: 1 recipe(s) make it; used in none')
   assert.equal(bridge.requestsOf('item.search').length + bridge.requestsOf('recipe.find').length, 0)
   // How it is made: the recipe in the recipe book, with a crafting table nearby
-  assert.deepEqual(seen(2).split('\n').slice(0, 3), [
+  assert.deepEqual(seen(3).split('\n').slice(0, 3), [
     "直升机桨叶 [adventurebackpack:backpackComponent/6] can be made 1 way(s), 1 recipe(s) in all. Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:",
     '1. 有序合成 — 1 recipe(s); CAN CRAFT NOW (needs a crafting table, the nearest 2 block(s) from here; craft_item walks to the nearest one by itself); uses hand tools (may wear out or be consumed)',
     '   #0: 4× 精炼铁柄 [IC2:itemRecipePart/12] + 3× any screwSteel (e.g. 钢螺丝 [gregtech:gt.metaitem.01/27305]); needs tool any craftingToolScrewdriver (e.g. 螺丝刀 [gregtech:gt.metatool.01/22]) (may wear out or be consumed) → 1× 直升机桨叶 — needs a crafting table (3x3)',
@@ -636,8 +646,8 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
   // 2. Crafting comes right after the fetch (which the mock body does at once): the message that the fetch ended
   //    follows this step's tool results and is seen within this turn
   assert.equal(bridge.requestsOf('task.start').length, 2)
-  await waitFor('the goal turn finished', () => llm.requests.length === 4, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  assert.match(seen(3), /需要你处理的事（你做上一步的时候新到的）[\s\S]*任务 t1（withdraw）完成了。 结果：\{"moved":8\}/)
+  await waitFor('the goal turn finished', () => llm.requests.length === 5, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  assert.match(seen(4), /需要你处理的事（你做上一步的时候新到的）[\s\S]*任务 t1（withdraw）完成了。 结果：\{"moved":8\}/)
   assert.equal(bridge.bots.get('Alu')?.task?.type, 'craft', `the craft task is running after the withdraw${diag()}`)
 
   // 3. The crafting is done: it is woken, and things in the result have their display names
@@ -1318,7 +1328,7 @@ it("end to end: something with only machine recipes (steel rods) → it looks up
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('end to end: the owner points at a chest and says "move everything under 128 that the drawer controller manages into this chest" → it sees which chest has no pipe, writes a one-line program calling a library function for the cells under 128, and writes a routine that moves them one by one → only when the routine in the background is done is it woken → the things were really moved', async (t) => {
+it('end to end: the owner points at a chest and says "move everything under 128 that the drawer controller manages into this chest" → it asks what he is pointing at, sees which chest has no pipe, writes a one-line program calling a library function for the cells under 128, and writes a routine that moves them one by one → only when the routine in the background is done is it woken → the things were really moved', async (t) => {
   const tmp = tmpDir('aiplayer-e2e-')
   const bridge = new MockBridge({ bots: ['Alu'] })
   const llm = new MockLlm()
@@ -1367,11 +1377,12 @@ it('end to end: the owner points at a chest and says "move everything under 128 
   const code = example.replace(/const controller = \{[^}]*\}/, `const controller = ${JSON.stringify(CONTROLLER)}`).replace(/const chest = \{[^}]*\}/, `const chest = ${JSON.stringify(CHEST)}`)
   assert.notEqual(code, example)
 
-  // 1. In one turn: look at nearby containers → look at the compartments of the drawer controller with fewer than 128
-  //    → start the routine → end the turn.
+  // 1. In one turn: ask what the owner points at → look at nearby containers → look at the compartments of the drawer
+  //    controller with fewer than 128 → start the routine → end the turn.
   //    list_drawers is a library function and not in its tool list: following the index after run_program's
   //    description, it calls it with a one-line program
   llm.enqueue(
+    { toolCalls: [{ name: 'inspect_entity', input: { player: 'Steve' } }] },
     { toolCalls: [{ name: 'list_containers', input: {} }] },
     { toolCalls: [{ name: 'run_program', input: { code: `return (await tool("list_drawers", ${JSON.stringify({ ...CONTROLLER, below: 128 })})).text` } }] },
     { toolCalls: [{ name: 'start_routine', input: { code, name: 'Sort the drawers' } }] },
@@ -1382,22 +1393,33 @@ it('end to end: the owner points at a chest and says "move everything under 128 
   bridge.whisper('Alu', 'Steve', 'Move everything under 128 that the drawer controller manages into this chest')
   await waitFor('told the owner', () => bridge.commandLog.some((c) => c.command.includes('Done moving, two kinds.')), 20_000).catch((e) => assert.fail(`${e.message}\n${llm.requests.map((_, n) => seen(n)).join('\n---\n')}${diag()}`))
 
-  // The owner pointed at the near chest without a pipe; the other one has a pipe attached, which the message states
-  assert.match(seen(0), /Steve standing at \(12,64,3\) facing north, pointing at Compressed Chest \(12,64,-4\) \[container\]; also in front: /)
-  assert.match(seen(0), /Compressed Chest \(6,66,-6\) \[container\] \(connected to Brass Item Pipe\)/)
-  assert.match(seen(1), /\n- \(6,66,-6\) Compressed Chest \[IronChest:BlockIronChest\] 0\/243 slots used \(AUTOMATED: Brass Item Pipe at \(6,66,-7\) feeds or drains it\): empty/)
+  // The message says where the owner stood, and nothing of what he pointed at
+  assert.match(seen(0), /Steve whispers to you: Move everything under 128 that the drawer controller manages into this chest\n {6}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)\n/)
+  assert.doesNotMatch(seen(0), /facing north|Compressed Chest|Brass Item Pipe/)
+  // Asked with inspect_entity: the owner points at the near chest without a pipe; the other one has a pipe attached,
+  // which the result states
+  assert.deepEqual(seen(1).split('\n'), [
+    'Steve is in overworld (dim 0) at (12,64,3), facing north.',
+    'Crosshair on: Compressed Chest at (12,64,-4) (container), 8 blocks from them.',
+    'Containers in front of them, most directly ahead first:',
+    '- Drawer Controller at (14,66,-6) (drawer controller), 10 blocks from them',
+    '- Oak Drawers 1x2 at (15,64,-6) (drawers), 10 blocks from them',
+    '- Oak Drawers 1x2 at (16,64,-6) (drawers), 10 blocks from them',
+    '- Compressed Chest at (6,66,-6) (container), 12 blocks from them; AUTOMATED: Brass Item Pipe at (6,66,-7) feeds or drains it',
+  ])
+  assert.match(seen(2), /\n- \(6,66,-6\) Compressed Chest \[IronChest:BlockIronChest\] 0\/243 slots used \(AUTOMATED: Brass Item Pipe at \(6,66,-7\) feeds or drains it\): empty/)
   // list_drawers isn't in the tool list it gets; it knows about the function from the library index after
   // run_program's description and from list_containers's result
   const offered = llm.requests[0]!.body.tools as { name: string; description: string }[]
   assert.equal(offered.some((tool) => tool.name === 'list_drawers'), false)
   assert.match(offered.find((tool) => tool.name === 'run_program')!.description, /\n- list_drawers \{x, y, z, below\?, page\?\}: /)
-  assert.match(seen(1), /\n- \(14,66,-6\) Drawer Controller \[StorageDrawers:controller\] \[drawer controller\] 4\/4 drawer slots used \(manages 2 drawer block\(s\); the library function list_drawers lists what they hold, given this position\)/)
-  assert.deepEqual(seen(2).split('\n').slice(1), [
+  assert.match(seen(2), /\n- \(14,66,-6\) Drawer Controller \[StorageDrawers:controller\] \[drawer controller\] 4\/4 drawer slots used \(manages 2 drawer block\(s\); the library function list_drawers lists what they hold, given this position\)/)
+  assert.deepEqual(seen(3).split('\n').slice(1), [
     'Returned: The drawer controller at (14,66,-6) manages 2 drawer block(s): 4 of 4 slots hold something. 2 slots holding fewer than 128:',
     '- (15,64,-6) slot 0: 40× Coal [minecraft:coal], room for 2008 more',
     '- (16,64,-6) slot 0: 7× Steel Ingot [gregtech:gt.metaitem.01/11305], room for 2041 more',
   ])
-  assert.match(seen(3), /^Routine r1 \("Sort the drawers"\) started in the background\. It may run for up to 120 minutes\. It runs on its own: when it finishes, fails or is stopped, its outcome and log come to you by themselves/)
+  assert.match(seen(4), /^Routine r1 \("Sort the drawers"\) started in the background\. It may run for up to 120 minutes\. It runs on its own: when it finishes, fails or is stopped, its outcome and log come to you by themselves/)
 
   // The routine did it step by step by itself, one fetched and one stored at a time. None of the four tasks woke the
   // model separately, and the model was only called for two turns in all
@@ -1410,8 +1432,8 @@ it('end to end: the owner points at a chest and says "move everything under 128 
       { type: 'deposit', container: CHEST, items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305 }], dig: false },
     ],
   )
-  await waitFor('second turn finished', () => llm.requests.length === 5, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
-  const woken = seen(4)
+  await waitFor('second turn finished', () => llm.requests.length === 6, 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
+  const woken = seen(5)
   assert.match(woken, /The routine you started has an outcome/)
   assert.match(woken, /Routine r1 \("Sort the drawers"\) finished: the program finished\. 5 tool call\(s\), 4 task\(s\), \d+ s in all\.\nIt returned: Moved 2 slots\n/)
   assert.match(woken, /Its log \(last 1 line\(s\)\):\n {2}To move: 2 slots/)

@@ -859,7 +859,7 @@ export class Lines {
           : 'The worker was idle and starts on it now.'
     const quotes =
       said.length > 0
-        ? `Attached as they were said: ${said.length} line(s) from the people who woke you this turn, with where they stood and what they pointed at.`
+        ? `Attached as they were said: ${said.length} line(s) from the people who woke you this turn, with where they stood.`
         : saidBefore
           ? 'What was said to you this turn went with your earlier tell_worker; it was not attached again.'
           : 'Nothing was attached: no one spoke to you this turn.'

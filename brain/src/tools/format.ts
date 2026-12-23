@@ -34,6 +34,7 @@ import type {
   TaskInfo,
   Vec3,
   WornItem,
+  EquippedItem,
 } from '../bridge/protocol.ts'
 import type { Language } from '../i18n/index.ts'
 import { gameName, localName } from '../packdata/names.ts'
@@ -678,7 +679,30 @@ export function formatPlayerView(name: string, view: PlayerView): string {
   lines.push(view.lookingAt ? `Crosshair on: ${seen(view.lookingAt)}.` : 'Crosshair on nothing within reach of sight.')
   const ahead = (view.ahead ?? []).filter((b) => !(view.lookingAt && b.x === view.lookingAt.x && b.y === view.lookingAt.y && b.z === view.lookingAt.z))
   if (ahead.length > 0) lines.push(`Containers in front of them, most directly ahead first:\n${ahead.map((b) => `- ${seen(b)}`).join('\n')}`)
+  lines.push(...equipmentLines(view))
   return lines.join('\n')
+}
+
+/** A stack someone holds or wears, in one phrase: what it is, the name it was given, wear, and what it does in a fight. */
+export function equippedText(w: EquippedItem): string {
+  const name = nameOf(w)
+  const given = w.customName !== undefined && w.customName !== name ? ` named "${w.customName.replace(/§./g, '')}"` : ''
+  const facts = [
+    typeof w.durability === 'number' ? `${Math.round(w.durability * 100)}% durability` : '',
+    typeof w.attackDamage === 'number' ? `+${w.attackDamage} attack damage` : '',
+    typeof w.enchantDamage === 'number' ? `+${w.enchantDamage} from enchantments` : '',
+    typeof w.armorPoints === 'number' ? `${w.armorPoints} armor` : '',
+    w.data === true ? 'carries data' : '',
+  ].filter(Boolean)
+  return `${w.count > 1 ? `${w.count}× ` : ''}${itemKey({ id: w.id, meta: w.meta ?? 0 })}${name ? ` "${name}"` : ''}${given}${facts.length > 0 ? ` (${facts.join(', ')})` : ''}`
+}
+
+/** What someone holds and wears (a player's view, or one entity), a line each. */
+export function equipmentLines(x: { held?: EquippedItem | null; armor?: EquippedItem[] }): string[] {
+  // A body too old to say gives neither: then nothing is said here either
+  if (x.held === undefined && x.armor === undefined) return []
+  const armor = (x.armor ?? []).map((a) => `${a.place ?? 'armor'}: ${equippedText(a)}`)
+  return [`Holding: ${x.held ? equippedText(x.held) : 'nothing'}.`, armor.length > 0 ? `Wearing: ${armor.join('; ')}.` : 'Wearing no armor.']
 }
 
 export function formatEntities(entities: readonly EntityInfo[]): string {

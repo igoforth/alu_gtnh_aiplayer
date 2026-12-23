@@ -133,7 +133,7 @@ describe("a turn of the agent's decisions", () => {
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
       // The 1st is the state snapshot at the start of this turn, the 2nd its own get_status
-      if (++asked === 2) h.agent.handleEvent({ ...chat('Steve', 'Wait, first tell me how much iron there is'), speaker: { block: { x: 12, y: 64, z: 3 }, facing: 'north' } })
+      if (++asked === 2) h.agent.handleEvent({ ...chat('Steve', 'Wait, first tell me how much iron there is'), speaker: { dim: 0, block: { x: 12, y: 64, z: 3 }, facing: 'north' } })
       return status(p)
     }
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), says('Coming'), reply(''))
@@ -145,7 +145,7 @@ describe("a turn of the agent's decisions", () => {
     const second = h.talk.requests[1]!.messages.at(-1)!
     assert.deepEqual(second.content.map((p) => p.type), ['tool_result', 'text'])
     const arrived = second.content[1]!
-    assert.match(arrived.type === 'text' ? arrived.text : '', /^\[For you to handle \(arrived while you were on your last step\)\]\n\[[\d:]+\] Steve says: Wait, first tell me how much iron there is\n {2}\(Steve standing at \(12,64,3\) facing north, not pointing at any block\)\n\n\[Who is talking to you\] Steve spoke to you in the game chat\. /)
+    assert.match(arrived.type === 'text' ? arrived.text : '', /^\[For you to handle \(arrived while you were on your last step\)\]\n\[[\d:]+\] Steve says: Wait, first tell me how much iron there is\n {2}\(Steve standing at \(12,64,3\) in overworld \(dim 0\)\)\n\n\[Who is talking to you\] Steve spoke to you in the game chat\. /)
     // There was only this one turn (three model calls), and that sentence didn't trigger a new one
     await sleep(30)
     assert.equal(h.talk.requests.length, 3)

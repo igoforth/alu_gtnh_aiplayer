@@ -241,11 +241,14 @@ PlayerView（`world.player` 的结果，也是 `chat`、`whisper` 事件里的 `
     {"x":-509,"y":69,"z":90,"id":"…","meta":3,"name":"Compressed Chest","kind":"container","dist":4.2},
     {"x":-517,"y":71,"z":85,"id":"…","meta":3,"name":"Compressed Chest","kind":"container","dist":7.9,
      "attached":[{"x":-516,"y":71,"z":85,"name":"Brass Item Pipe","kind":"item pipe"}]}
-  ]
+  ],
+  "held":{"id":"minecraft:iron_sword","meta":0,"count":1,"name":"Iron Sword","durability":1,
+          "customName":"Awakened Angon","attackDamage":6,"enchantDamage":3.75,"data":true},   // 手里拿的那一组，旁人看得到的样子；空手是 null
+  "armor":[{…Item, "place":"head","armorPoints":2}]   // 身上穿的护甲，从脚往上，只列穿着的（"place"：feet/legs/chest/head）；没穿是 []
 }
 ```
 
-`kind` 是 `container`、`drawers`、`drawer_controller`、`machine`、`me_terminal`（ME 终端所在的电缆），都不是就不带。人说“这个”“我面前的”时，先看 `lookingAt`，再看 `ahead`。
+`kind` 是 `container`、`drawers`、`drawer_controller`、`machine`、`me_terminal`（ME 终端所在的电缆），都不是就不带。人说“这个”“我面前的”时，先看 `lookingAt`，再看 `ahead`。`held` 和 `armor` 带着物品自己的数值（有才带：`attackDamage`、`enchantDamage`、`armorPoints`、`customName`），这一组自己带数据时有 `data:true`，用带 `player` 的 `world.stacks` 读；比这早的身体两个字段都不给。`world.entity` 和 `world.entities` 的每一项对任何活物同样带 `held` 和 `armor`，只在它拿着或穿着东西时才有。大脑在一句话下面只给模型看 `speaker` 的位置和维度，其余的在需要时用 `world.player` 读。
 
 `world.scan` 结果：
 

@@ -16,7 +16,7 @@ export const REPORT_MAX_CHARS = 2000
 export const tellWorker: Tool = {
   name: 'tell_worker',
   description:
-    'Hand something to the worker (the line of you that operates the body), or pass it a message: a job, one more requirement, the answer to its question, a change of plan. It returns at once: an idle worker starts right away, a busy one sees it at its next step. What the people who woke you this turn said is attached by the program as it was said (their words, where they stood, what they pointed at), so write what you want done and what you decided, not a retelling of them.',
+    'Hand something to the worker (the line of you that operates the body), or pass it a message: a job, one more requirement, the answer to its question, a change of plan. It returns at once: an idle worker starts right away, a busy one sees it at its next step. What the people who woke you this turn said is attached by the program as it was said (their words and where they stood), so write what you want done and what you decided, not a retelling of them.',
   inputSchema: obj({ text: str('What the worker should do or know.', { maxLength: TELL_MAX_CHARS }) }, ['text']),
   async run(ctx, i: { text: string }) {
     if (!ctx.worker) return fail('There is no worker line on this brain.')
@@ -97,7 +97,7 @@ export function chatLineText(l: ChatLine): string {
 export const recentChat: Tool = {
   name: 'recent_chat',
   description:
-    'The latest chat lines, oldest first: public chat, whispers to you, what your owner typed on the control panel, what you said in the game, and what the talk line wrote back on the panel (seen only by your owner). Each line of another player carries where they stood and what they pointed at when they said it.',
+    'The latest chat lines, oldest first: public chat, whispers to you, what your owner typed on the control panel, what you said in the game, and what the talk line wrote back on the panel (seen only by your owner). Each line of another player carries where they stood when they said it.',
   brief: '{minutes?, limit?, player?}: chat as said, where each speaker stood and pointed -> lines[{time, kind, who, text, speaker}]',
   inputSchema: obj({
     minutes: num('Only lines from the last so many minutes (default: any age the log still holds).', { min: 0.1, max: 100_000 }),

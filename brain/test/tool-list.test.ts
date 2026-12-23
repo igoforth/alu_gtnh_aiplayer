@@ -94,13 +94,13 @@ async function offered(h: AgentHarness, line: LineName = 'work'): Promise<{ name
 // Tools that only look things up: the work line has them all. view_area and view_image only for models that can see
 // images.
 const LOOKUPS = [
-  'get_status', 'look_around', 'scan_area', 'view_area', 'inspect_block', 'inspect_item', 'find_blocks', 'list_containers', 'get_player_position',
+  'get_status', 'look_around', 'scan_area', 'view_area', 'inspect_block', 'inspect_item', 'find_blocks', 'list_containers', 'inspect_entity',
   'list_designs', 'view_image', 'view_draft',
   'find_item', 'find_recipes', 'find_in_storage', 'find_machines', 'find_quests', 'get_quest', 'read_guide', 'task_status',
 ]
 // The lookups the talk line keeps: where the body is and what is around it, where a player is, what an item is called
 // and where the stock of it lies, the body's tasks, the chat and the log. The rest it puts to ask.
-const TALK_LOOKUPS = ['get_status', 'look_around', 'get_player_position', 'find_item', 'find_in_storage', 'task_status', 'recent_chat', 'read_log']
+const TALK_LOOKUPS = ['get_status', 'look_around', 'inspect_entity', 'find_item', 'find_in_storage', 'task_status', 'recent_chat', 'read_log']
 // What the talk line leaves to helpers: the other lookups and programs.
 const ASKED_FOR = [...LOOKUPS.filter((name) => !TALK_LOOKUPS.includes(name)), 'run_program']
 // Those that record: memory, reminders, base methods, manuals, feedback book. Both lines have them (a reminder wakes
@@ -120,7 +120,7 @@ const WORK_TOOLS_WITH_VISION = ['report', ...LOOKUPS, 'run_program', 'start_help
 // The talk line's list is the same whether or not its model can see images: none of its tools gives a picture.
 const TALK_TOOLS_LISTED = ['say', 'whisper', 'share_waypoint', 'tell_worker', 'worker_status', 'stop_work', 'ask', 'helper_status', ...TALK_LOOKUPS, ...NOTES]
 const LIBRARY = ['recent_chat', 'read_log', 'list_stock', 'list_drawers', 'list_entities', 'find_uses', 'list_quest_lines', 'probe_block', 'check_blueprint', 'read_blueprint', 'haul_items', 'read_blocks', 'find_structure', 'check_structure', 'total_materials', 'planner']
-const OLD_NAMES = ['list_blueprints', 'list_drafts', 'list_images', 'set_home', 'list_homes', 'join_team']
+const OLD_NAMES = ['get_player_position', 'list_blueprints', 'list_drafts', 'list_images', 'set_home', 'list_homes', 'join_team']
 
 describe('the list of tools the model gets', () => {
   it('Each line has its own list: the work line has everything that operates the body and report, and nothing that speaks to players; the talk line has the three for speaking in the game (say, whisper, share_waypoint), the three for handing over jobs and managing the work line, ask and helper_status, and the few lookups it answers with in one call, and not a single one that moves the body, runs a program or takes looking up at length; memory, reminders and manuals are in both', async (t) => {
@@ -414,7 +414,11 @@ describe('the list of tools the model gets', () => {
   // (ceiling 32,250 → 22,500).
   // Digging on the way to a player (feedback book f11): go_to_player and follow_player gain dig, off unless given, so
   // that no walk digs without being told to (+110 chars each). work 65,839 (ceiling 65,650 → 65,850).
-  for (const [line, ceiling] of [['work', 65_850], ['talk', 22_500]] as const) {
+  // One player or creature (`inspect_entity`): takes the place of get_player_position (432 chars, now an old name
+  // outside the list) as one tool for a player or a creature from list_entities, with what they hold and wear and a
+  // creature's saved data, and says that chat lines carry only the speaker's position and dimension (746 chars,
+  // +314 on each line). work 66,153 (ceiling 65,850 → 66,200), talk 22,697 (22,383 before; ceiling 22,500 → 22,750).
+  for (const [line, ceiling] of [['work', 66_200], ['talk', 22_750]] as const) {
     it(`Against growing back: the list of tools ${line === 'work' ? 'the work line' : 'the talk line'} gets every turn (for a model that cannot see pictures) is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))

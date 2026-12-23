@@ -399,36 +399,46 @@ describe('the owner points and speaks', () => {
     ],
   }
 
-  it('Chat and whisper events carry where the speaker stands, which way they face, what they point at and what is in front of them: made into one line in the message for the model', (t) => {
+  it('Chat and whisper events carry where the speaker stands, which way they face, what they point at and what is in front of them; the line in the message for the model says only where they stood and in which dimension', (t) => {
     setup(t, { names: true })
     const ev = fromBridgeEvent({ event: 'chat', seq: 1, time: NOW, data: { player: '阿露', uuid: 'u', message: 'Alu move everything under 128 in the drawers into this chest', isBot: false, speaker: VIEW } }, 'Alu', NOW)!
     assert.deepEqual(eventLine(ev, NOW).split('\n').slice(1), [
-      '  (阿露 standing at (-513,69,93) facing north, pointing at Compressed Chest (-509,69,90) [container]; also in front: Compressed Chest (-517,71,85) [container] (connected to Brass Item Pipe), Drawer Controller (-511,71,86) [drawer controller])',
+      '  (阿露 standing at (-513,69,93) in overworld (dim 0))',
     ])
+    // The event itself still holds the whole view
+    assert.deepEqual(ev.type === 'chat' ? ev.speaker : undefined, VIEW)
     const whisper = fromBridgeEvent({ event: 'whisper', seq: 2, time: NOW, data: { bot: 'Alu', from: 'Steve', message: 'Look here', speaker: { block: { x: 1, y: 64, z: 2 }, facing: 'up' } } }, 'Alu', NOW)!
-    assert.match(eventLine(whisper, NOW), /Steve whispers to you: Look here\n {2}\(Steve standing at \(1,64,2\) facing up, not pointing at any block\)$/)
+    assert.match(eventLine(whisper, NOW), /Steve whispers to you: Look here\n {2}\(Steve standing at \(1,64,2\)\)$/)
     // An old body has no speaker: just the sentence itself
     const plain = fromBridgeEvent({ event: 'chat', seq: 3, time: NOW, data: { player: 'Steve', uuid: 'u', message: 'Are you there', isBot: false } }, 'Alu', NOW)!
     assert.match(eventLine(plain, NOW), /Steve says: Are you there$/)
   })
 
-  it("The message the model sees when woken already has this line, so it needn't ask which one is meant", async (t) => {
+  it('The message the model sees when woken says where the speaker stood and nothing of what they point at; which one is meant comes from inspect_entity', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
-    h.talk.enqueue(reply(''))
+    h.game.handlers['world.player'] = () => ({ name: 'Steve', isBot: false, ...VIEW })
+    h.talk.enqueue(reply('', [{ id: 'who', name: 'inspect_entity', input: { player: 'Steve' } }]), reply(''))
     h.agent.handleBridgeEvent({ event: 'chat', seq: 1, time: Date.now(), data: { player: 'Steve', uuid: 'u', message: 'Alu what is in this chest', isBot: false, speaker: VIEW } })
     await h.agent.whenIdle()
-    assert.match(h.talk.lastUserText(0), /Steve says: Alu what is in this chest\n {2}\(Steve standing at \(-513,69,93\) facing north, pointing at Compressed Chest \(-509,69,90\) \[container\]; also in front: /)
+    assert.match(h.talk.lastUserText(0), /Steve says: Alu what is in this chest\n {2}\(Steve standing at \(-513,69,93\) in overworld \(dim 0\)\)\n/)
+    assert.doesNotMatch(h.talk.lastUserText(0), /facing north|Compressed Chest|Drawer Controller/)
+    const pointed = h.talk.requests[1]!.messages.at(-1)!.content.find((p) => p.type === 'tool_result' && p.toolCallId === 'who')!
+    assert.deepEqual((pointed.type === 'tool_result' ? pointed.content : '').split('\n').slice(0, 3), [
+      'Steve is in overworld (dim 0) at (-513,69,93), facing north.',
+      'Crosshair on: Compressed Chest at (-509,69,90) (container), 4 blocks from them.',
+      'Containers in front of them, most directly ahead first:',
+    ])
     void chat
   })
 
-  it('get_player_position looks up at any time where a player stands, which way they face, what they point at and which containers are in front of them; not online and an old body each have their explanation', async (t) => {
+  it('inspect_entity looks up at any time where a player stands, which way they face, what they point at and which containers are in front of them; not online and an old body each have their explanation', async (t) => {
     const s = setup(t, { names: true })
     s.game.handlers['world.player'] = (p) => {
       if (p.name !== 'Steve') throw new BridgeError('not_found', `player ${String(p.name)} is not online`)
       return { name: 'Steve', isBot: false, ...VIEW }
     }
-    const res = await s.run('get_player_position', { player: 'Steve' })
+    const res = await s.run('inspect_entity', { player: 'Steve' })
     assert.deepEqual(res.content.split('\n'), [
       'Steve is in overworld (dim 0) at (-513,69,93), facing north.',
       'Crosshair on: Compressed Chest at (-509,69,90) (container), 4 blocks from them.',
@@ -438,11 +448,11 @@ describe('the owner points and speaks', () => {
     ])
     assert.deepEqual(s.game.callsOf('world.player'), [{ name: 'Steve' }])
     // Not online: falls back to the list of who is online and says so
-    const gone = await s.run('get_player_position', { player: 'Nobody' })
+    const gone = await s.run('inspect_entity', { player: 'Nobody' })
     assert.deepEqual([gone.isError, gone.content], [true, 'Nobody is not online. Online now: Steve'])
     // An old body has no world.player: only the position is told
     delete s.game.handlers['world.player']
-    assert.equal((await s.run('get_player_position', { player: 'steve' })).content, 'Steve is in overworld (dim 0) at (12,64,3).')
+    assert.equal((await s.run('inspect_entity', { player: 'steve' })).content, 'Steve is in overworld (dim 0) at (12,64,3).')
   })
 })
 

@@ -59,6 +59,7 @@ import {
   getPlayerPosition,
   getStatus,
   inspectBlock,
+  inspectEntity,
   inspectItem,
   lookAround,
   probeBlock,
@@ -126,7 +127,7 @@ export const WORK_TOOLS: readonly Tool[] = [
   inspectItem,
   findBlocks,
   listContainers,
-  getPlayerPosition,
+  inspectEntity,
   goTo,
   goToPlayer,
   followPlayer,
@@ -207,7 +208,7 @@ export const TALK_TOOLS: readonly Tool[] = [
   helperStatus,
   getStatus,
   lookAround,
-  getPlayerPosition,
+  inspectEntity,
   findItem,
   findInStorage,
   taskStatus,
@@ -255,7 +256,7 @@ export const HELPER_TOOLS: readonly Tool[] = [
   inspectItem,
   findBlocks,
   listContainers,
-  getPlayerPosition,
+  inspectEntity,
   listDesigns,
   runProgramTool,
   viewImage,
@@ -316,7 +317,7 @@ export const LIBRARY_TOOLS: readonly Tool[] = [
  * Neither sent to the model nor listed in the library index; they run as usual from programs and when the model calls
  * them directly, so that saved routines and notes keep working.
  */
-export const LEGACY_TOOLS: readonly Tool[] = [listBlueprints, listDrafts, listImages, setHome, listHomes, joinTeam, productionPlanOldName]
+export const LEGACY_TOOLS: readonly Tool[] = [getPlayerPosition, listBlueprints, listDrafts, listImages, setHome, listHomes, joinTeam, productionPlanOldName]
 
 /**
  * Everything that can be called by name: the model's tools plus library functions and old names. tool() in programs
@@ -346,6 +347,7 @@ export const QUERY_TOOLS: readonly string[] = [
   'inspect_item',
   'find_blocks',
   'list_containers',
+  'inspect_entity',
   'get_player_position',
   'list_designs',
   'view_image',

@@ -189,7 +189,7 @@ interface ProviderConfig {
 | `look_around(radius?)` | 合并 `world.entities` + `world.containers`（只给摘要）+ 周围地形摘要 |
 | `scan_area(x1,z1,x2,z2)` | `world.scan`。区域 ≤ 24×24 时给完整高度网格，否则给高度直方图和降采样网格 |
 | `inspect_block(x,y,z)` `find_blocks(ids, radius?)` `list_containers(radius?)` | 同名 world 方法 |
-| `get_player_position(player)` | 从 `server.info` |
+| `inspect_entity(player \| entity)` | 从 `server.info` |
 | `go_to` `go_to_player` `follow_player` `go_home(name)` | 任务 `goto` `goto_player` `follow` `home` |
 | `set_home(name)` `list_homes()` | `bot.command`（指令字符串集中定义在一个常量文件里，方便以后按服务器实际情况改） |
 | `flatten_area` `clear_area` `fill_area` `dig_blocks` `place_blocks` | 同名任务 |
