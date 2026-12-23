@@ -10,8 +10,8 @@ import type { GenerateRequest, ToolResultPart } from '../src/llm/index.ts'
 import { runTool, ALL_TOOLS } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/index.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
-import { FakeGame, lineCalls, makeAgent, reply } from './agent-harness.ts'
-import { encodePng, tmpDir, waitFor, worldBlocksAnswer } from './helpers.ts'
+import { FakeGame, helperCalls, lineCalls, makeAgent } from './agent-harness.ts'
+import { encodePng, tmpDir, worldBlocksAnswer } from './helpers.ts'
 
 let executable: string | undefined
 try { executable = await chromeExecutable() } catch { /* Chrome is optional for all other brain functions. */ }
@@ -54,7 +54,7 @@ test('the configured eye-observation deadline includes waiting for the server sn
   assert.equal(result.images, undefined)
 })
 
-test.skipIf(!executable)('both lines and a real helper send the rendered JPEG to their model and retain the same image for the panel', { timeout: 90_000 }, async (t) => {
+test.skipIf(!executable)('the work line and a real helper the talk line asks send the rendered JPEG to their model and retain the same image for the panel; the talk line has no view_area', { timeout: 90_000 }, async (t) => {
   const tmp = tmpDir('eyes-integration-')
   const atlas = path.join(tmp.dir, 'atlas.png')
   fs.writeFileSync(atlas, encodePng({ width: 16, height: 16, rgba: Buffer.from(Array.from({ length: 16 * 16 }, () => [110, 120, 130, 255]).flat()) }))
@@ -66,10 +66,10 @@ test.skipIf(!executable)('both lines and a real helper send the rendered JPEG to
   // Cold-start timing belongs to the actual renderer, not the harness's short model wait budget.
   const native = await renderer.render(snapshot)
   assert.equal(pictureMediaType(native.jpeg), 'image/jpeg')
-  for (const line of ['talk', 'work'] as const) {
-    const model = line === 'talk' ? h.talk : h.llm
+  for (const line of ['work', 'helper'] as const) {
+    const model = line === 'work' ? h.llm : h.helper!
     const before = model.requests.length
-    const out = await lineCalls(h, line, 'view_area', { view: 'eyes', radius: 12 })
+    const out = line === 'work' ? await lineCalls(h, 'work', 'view_area', { view: 'eyes', radius: 12 }) : await helperCalls(h, 'view_area', { view: 'eyes', radius: 12 }, 'Alu inspect the current eye-level image, do not act')
     assert.equal(out.isError, false, out.content)
     assert.match(out.content, /tick 12345/)
     assert.match(out.content, /captured box/)
@@ -78,13 +78,11 @@ test.skipIf(!executable)('both lines and a real helper send the rendered JPEG to
     assert.equal(seen?.images?.[0]?.mediaType, 'image/jpeg')
     assert.ok(Buffer.from(seen!.images![0]!.data, 'base64').equals(native.jpeg))
   }
-  h.helper!.enqueue(reply('', [{ name: 'view_area', input: { view: 'eyes' } }]), reply('I received the frozen eye-level observation.'))
-  assert.equal((await lineCalls(h, 'talk', 'start_helper', { task: 'Inspect the current eye-level image; do not act.' })).isError, false)
-  await waitFor('helper receives the eye-level JPEG', () => h.agent.helperOverview().recent.find(row => row.id === 'h1'), 10_000)
   await h.agent.whenIdle()
-  assert.equal(results(h.helper!.requests[1]!).find(result => result.images?.length)?.images?.[0]?.mediaType, 'image/jpeg')
+  const refused = await lineCalls(h, 'talk', 'view_area', { view: 'eyes', radius: 12 })
+  assert.deepEqual([refused.isError, refused.content.startsWith('Not done: "view_area" is a helper\'s tool, not the talk line\'s.')], [true, true])
   const entries = h.log.recent(0, 500).filter(entry => entry.who === 'view_area' && entry.pictures?.length)
-  assert.equal(entries.length, 3)
+  assert.equal(entries.length, 2)
   for (const entry of entries) {
     const id = entry.pictures![0]!
     assert.equal(pictureMediaType(pictures.get(id)!), 'image/jpeg')
@@ -92,6 +90,6 @@ test.skipIf(!executable)('both lines and a real helper send the rendered JPEG to
     assert.equal(pictures.blocks(id), undefined, 'first-person still is not an orbit scene')
   }
   for (const method of ['task.start', 'bot.look', 'bot.command', 'screen.click']) assert.deepEqual(h.game.callsOf(method), [])
-  assert.deepEqual(h.game.callsOf('bot.snapshot').map(call => [call.bot, call.radius]), [['Alu', 12], ['Alu', 12], ['Alu', 12]])
+  assert.deepEqual(h.game.callsOf('bot.snapshot').map(call => [call.bot, call.radius]), [['Alu', 12], ['Alu', 12]])
   assert.equal(fs.readFileSync(path.join(tmp.dir, 'history.json'), 'utf8').includes(native.jpeg.toString('base64')), false)
 })

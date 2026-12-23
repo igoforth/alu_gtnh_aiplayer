@@ -639,11 +639,13 @@ test('a plan too large for a chat link is not sent', async (t) => {
 })
 
 test('the name it had before, production_plan, still runs for saved routines and notes', async () => {
-  const { programTools, libraryFor, TALK_TOOLS, QUERY_TOOLS } = await import('../src/tools/index.ts')
-  const callable = programTools(TALK_TOOLS)
+  const { programTools, libraryFor, otherLine, HELPER_TOOLS, QUERY_TOOLS } = await import('../src/tools/index.ts')
+  const callable = programTools(HELPER_TOOLS)
   const named = (name: string) => callable.find((tool) => tool.name === name)
   assert.ok(named('planner'))
   assert.equal(named('production_plan')?.run, named('planner')?.run)
   assert.ok(QUERY_TOOLS.includes('production_plan') && QUERY_TOOLS.includes('planner'))
-  assert.deepEqual(libraryFor(TALK_TOOLS, { canSee: false, line: 'talk' }).filter((tool) => tool.name.includes('plan')).map((tool) => tool.name), ['planner'])
+  assert.deepEqual(libraryFor(HELPER_TOOLS, { canSee: false, line: 'helper' }).filter((tool) => tool.name.includes('plan')).map((tool) => tool.name), ['planner'])
+  // The talk line has no library index, and may call both names directly to read a saved plan
+  assert.deepEqual(['planner', 'production_plan'].map((name) => otherLine('talk', name)), [undefined, undefined])
 })

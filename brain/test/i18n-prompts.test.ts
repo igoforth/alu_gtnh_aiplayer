@@ -76,7 +76,7 @@ describe('prompts in English', () => {
     const talk = corePrompt('talk', 'Alu', '', { talk: 12, work: 80 })
     assert.ok(talk.startsWith(commonPrompt('Alu')))
     assert.match(talk, /^You are Alu, a player on a GTNH server/)
-    assert.match(talk, /your step limit per turn is 12 \(at the limit you get one more step to wrap up, talking only\), and the work line's is 80\./)
+    assert.match(talk, /Your step limit per turn is 12 \(at the limit you get one more step to wrap up, talking only\), and the work line's is 80\./)
     assert.match(talk, /\n# Speaking style\n- Speak English: casual and short, like a friend typing in game\./)
     assert.match(talk, /use its name exactly as the tool results give it/)
     assert.equal(/\{\{\w+\}\}/.test(talk), false)

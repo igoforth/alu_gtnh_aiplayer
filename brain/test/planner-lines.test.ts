@@ -10,7 +10,7 @@ import { PlannerWorkspace } from '../src/planner/workspace.ts'
 import { SAVED_PLAN_NAME_CHARS, savedPlansLine } from '../src/agent/context.ts'
 import { recordSummary } from '../src/planner/store.ts'
 import type { PlannerRecordInput } from '../src/planner/store.ts'
-import { chat, lineCalls, makeAgent, reply, told } from './agent-harness.ts'
+import { chat, helperCalls, lineCalls, makeAgent, reply, told } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
 
 const PROGRAM = `
@@ -26,7 +26,7 @@ return { id:r.data.id, averageEuT:saved.data.summary.averageEuT,
   buildPeakEuT:saved.data.summary.buildPeakEuT, staticAnalysis:saved.data.summary.staticAnalysis };
 `
 
-it('both brain lines and an actual helper can construct and solve native plans without body actions', async (t) => {
+it('the work line and an actual helper the talk line asks can construct and solve native plans without body actions; the talk line runs no program and reads the saved plans by name', async (t) => {
   const tmp = tmpDir()
   const engine = new PlannerEngine()
   const planner = new PlannerWorkspace({ directory: path.join(tmp.dir, 'production-plans'), engine })
@@ -36,22 +36,27 @@ it('both brain lines and an actual helper can construct and solve native plans w
     await Promise.all([h.agent.stop(), planner.close()])
     tmp.cleanup()
   })
-  for (const line of ['talk', 'work'] as const) {
-    const result = await lineCalls(h, line, 'run_program', { code: PROGRAM })
+  const results = [await lineCalls(h, 'work', 'run_program', { code: PROGRAM }), await helperCalls(h, 'run_program', { code: PROGRAM }, 'Alu construct and calculate a native production example, then return the analysis facts')]
+  for (const result of results) {
     assert.equal(result.isError, false, result.content)
     assert.match(result.content, /"averageEuT":2/)
     assert.match(result.content, /"buildPeakEuT":2/)
     assert.match(result.content, /"staticAnalysis":true/)
   }
-  h.helper!.enqueue(reply('', [{ name: 'run_program', input: { code: PROGRAM } }]), reply('The static native analysis is saved; no world build was started.'))
-  const sent = await lineCalls(h, 'talk', 'start_helper', { task: 'Construct and calculate a native production example, then return the analysis facts.' })
-  assert.equal(sent.isError, false, sent.content)
   await waitFor('helper completed its native calculation', () => h.agent.helperOverview().recent.find((row) => row.id === 'h1'), 15_000)
   await h.agent.whenIdle()
-  assert.match(h.helper!.lastUserText(1), /"averageEuT":2/)
+  const refused = await lineCalls(h, 'talk', 'run_program', { code: PROGRAM })
+  assert.deepEqual([refused.isError, refused.content], [true, `Not done: "run_program" is a helper's tool, not the talk line's. Put what you want to know to ask in plain words: a helper looks it up with run_program and its answer comes back as that call's result.`])
   const records = await planner.list()
-  assert.equal(records.total, 3)
-  assert.equal(new Set(records.items.map((row) => row.id)).size, 3)
+  assert.equal(records.total, 2)
+  assert.equal(new Set(records.items.map((row) => row.id)).size, 2)
+  // planner is not in the talk line's list, and calling it by name still runs: it lists and opens what is saved
+  assert.equal(h.talk.requests[0]!.tools.some((tool) => tool.name === 'planner'), false)
+  const listed = await lineCalls(h, 'talk', 'planner', { action: 'list' })
+  assert.equal(listed.isError, false, listed.content)
+  for (const item of records.items) assert.ok(listed.content.includes(item.id), listed.content)
+  const opened = await lineCalls(h, 'talk', 'production_plan', { action: 'read', id: records.items[0]!.id, section: 'energy' })
+  assert.equal(opened.isError, false, opened.content)
   for (const item of records.items) {
     assert.equal(item.outcome, 'calculated')
     const record = await planner.store.get(item.id)

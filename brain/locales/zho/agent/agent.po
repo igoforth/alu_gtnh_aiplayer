@@ -229,8 +229,14 @@ msgstr "子思维 {{id}} 开始：{{task}}"
 msgid "Helper {{id}} → talk line ({{ending}}): {{text}}"
 msgstr "子思维 {{id}} → 对话线（{{ending}}）：{{text}}"
 
+msgid "Helper {{id}} → work line ({{ending}}): {{text}}"
+msgstr "子思维 {{id}} → 干活线（{{ending}}）：{{text}}"
+
 msgid "Helper {{id}}'s task (written by the talk line): {{task}}"
 msgstr "子思维 {{id}} 的任务（对话线写的）：{{task}}"
+
+msgid "Helper {{id}}'s task (written by the work line): {{task}}"
+msgstr "子思维 {{id}} 的任务（干活线写的）：{{task}}"
 
 msgid "Helper {{id}}, which you sent out, {{ending}} ({{steps}}, {{spent}})."
 msgstr "你派出去的子思维 {{id}} {{ending}}（{{steps}}，{{spent}}）。"
@@ -411,6 +417,9 @@ msgstr "主人在面板上点“全部停下”时一起停的"
 
 msgid "Stopped by the talk line with helper_status"
 msgstr "对话线用 helper_status 停的"
+
+msgid "Stopped by the work line with helper_status"
+msgstr "干活线用 helper_status 停的"
 
 msgid "Stopped by your owner on the panel"
 msgstr "主人在面板上停的"
@@ -803,6 +812,9 @@ msgstr "[系统] 这一轮在这里被叫停了：身体的任务和例程都已
 msgid "[System] Today's model usage has reached its limit; this turn ends here."
 msgstr "[系统] 今天的模型用量到上限了，这一轮到此为止。"
 
+msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the line that sent you as it is: what you have found and thought so far, and what you have not finished looking into."
+msgstr "[系统] 到了 {{steps}} 步的上限，这一步调不了工具了（调了也不会执行）。这一步写的话会原样交回给派你出来的那条线：到现在为止查到的、想到的，和还没查完的。"
+
 msgid "[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the talk line as it is: what you have found and thought so far, and what you have not finished looking into."
 msgstr "[系统] 到了 {{steps}} 步的上限，这一步调不了工具了（调了也不会执行）。这一步写的话会原样交回给对话线：到现在为止查到的、想到的，和还没查完的。"
 
@@ -823,6 +835,19 @@ msgid ""
 "{{state}}"
 msgstr ""
 "[交给你的事]（对话线写的）\n"
+"{{task}}\n"
+"\n"
+"[当前状态]（派你出去的那一刻）\n"
+"{{state}}"
+
+msgid ""
+"[Your task] (written by the work line)\n"
+"{{task}}\n"
+"\n"
+"[Current state] (when you were sent out)\n"
+"{{state}}"
+msgstr ""
+"[交给你的事]（干活线写的）\n"
 "{{task}}\n"
 "\n"
 "[当前状态]（派你出去的那一刻）\n"

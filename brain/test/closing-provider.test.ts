@@ -25,7 +25,7 @@ for (const api of ['openai', 'anthropic'] as const) {
       model.enqueue(reply('', [{ name: 'get_status' }]), req => client.generate(req))
 
       if (line === 'work') h.agent.handleEvent(told('Check the status.'))
-      else h.agent.helpers.access().start('Check the status.')
+      else h.agent.helpers.access('talk').start('Check the status.')
       await waitFor('closing request reached provider', () => server.requests.length > 0)
       const { tools, tool_choice } = server.requests[0]!.body
       assert.ok(Array.isArray(tools) && tools.length > 0, 'closing request must carry the tool list')

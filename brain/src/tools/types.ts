@@ -132,6 +132,11 @@ export interface HelperAccess {
   /** Sends one off to think about this; returns at once (its number, or why it couldn't be sent). */
   start(task: string): string
   /**
+   * Sends one off with this question and waits for what it hands back. When it takes longer than the wait, or the
+   * turn is interrupted, the text says so and what it hands back comes later as an event.
+   */
+  ask(question: string, signal?: AbortSignal): Promise<string>
+  /**
    * Without id: those thinking and those that finished recently; with id: the details of that one. stop: stop that
    * one.
    */

@@ -764,7 +764,7 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
   const talk = tools.includes('tell_worker')
   // (Opening messages of several turns may be merged into one, see below: the last part counts)
   const todo = text.split(TO_HANDLE).at(-1)?.split(BACKGROUND)[0] ?? ''
-  // A helper sent off by the talk line: looks things up step by step, draws a draft and hands back a text (a few
+  // A helper the talk line asked: looks things up step by step, draws a draft and hands back a text (a few
   // seconds per step, to see "thinking")
   const system = String(messages.find((m) => m.role === 'system')?.content ?? '')
   if (/^(?:You are the part of .+?'s mind that she sent out to think about one thing|你是 \S+ 派出去专门想一件事的那部分心思)/.test(system)) return helperResponder(messages)
@@ -790,9 +790,11 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
 
   if (talk) {
     if (afterTool) {
-      // Noted on the list, or a helper was sent off: just answer
+      // Noted on the list: just answer. A helper was asked: its answer is the tool result, so pass on its first
+      // sentence, or say that it is still thinking when the wait ran out
       const asked = messages[messages.length - 2]?.tool_calls?.[0]?.function?.name
-      return { text: asked === 'todo' ? 'Noted.' : asked === 'start_helper' ? 'Sent part of my mind to think about it; I will tell you when it is done.' : '', usage }
+      if (asked === 'ask') return { text: text.startsWith('No answer yet') ? 'Part of my mind is still working it out; I will tell you when it is done.' : (text.split('\n')[0] ?? ''), usage }
+      return { text: asked === 'todo' ? 'Noted.' : '', usage }
     }
     // The helper handed back: answer the owner with the first sentence of it (written on the panel only)
     const ended = HELPER_ENDED.exec(todo) ?? HELPER_ENDED_ZHO.exec(todo)
@@ -814,9 +816,8 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
     }
     const said = /(?:says|whispers to you|says to you from the panel|说)[:：]\s*([\s\S]*)/.exec(todo)?.[1]?.split('\n')[0]?.trim() ?? todo.trim().slice(0, 80)
     if (/\bstop\b|停/i.test(said)) return { text: 'Right, stopping everything.', toolCalls: [{ name: 'stop_work', input: { reason: 'the owner said stop' } }], usage }
-    // "think about …", "design …", "work out …": send off a helper to think (with the owner's original words in the
-    // task)
-    if (/^(?:think about|design|work out|想想|设计|算算)/i.test(said)) return { toolCalls: [{ name: 'start_helper', input: { task: `The owner said on the panel: ${said}\nThe main warehouse is the row of compressed chests south of (-522,69,43). Look things up and work them out properly, and name the draft once it is drawn.` } }], usage }
+    // "think about …", "design …", "work out …": ask a helper (with the owner's original words in the question)
+    if (/^(?:think about|design|work out|想想|设计|算算)/i.test(said)) return { toolCalls: [{ name: 'ask', input: { question: `The owner said on the panel: ${said}\nThe main warehouse is the row of compressed chests south of (-522,69,43). Look things up and work them out properly, and name the draft once it is drawn.` } }], usage }
     if (/look up|how to make|查|怎么做/i.test(said)) return { toolCalls: [{ name: 'find_item', input: { query: 'Steel Ingot' } }], usage }
     if (/\b(?:flatten|haul|move|store|ask|routine|slow|slowly|make|get|chisel|keep working)\b|y=\d+|平|搬|存|问|例程|慢|做|拿|凿|干/i.test(said)) return { text: 'Right, I will see to it.', toolCalls: [{ name: 'tell_worker', input: { text: said } }], usage }
     return { text: 'I am here. (I am a mock model and only know the words "flatten", "haul", "ask", "routine", "slow", "stop" and "look up".)', usage }

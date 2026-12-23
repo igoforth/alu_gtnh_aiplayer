@@ -1,4 +1,5 @@
 // Whole brain process + real HTTP model adapter + sandbox + native calculator.
+// The owner's command reaches the talk line, which puts the job to ask; the helper it sends runs the program.
 // The HTTP model is scripted, not a claim of autonomous model planning. No game connection or real key.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -62,7 +63,8 @@ const saved=await tool('planner',{action:'read',id:first.data.id,section:'machin
 if (!saved.ok) throw new Error(saved.text);
 return {id:first.data.id,nativeContractFound:true,staticAnalysis:saved.data.summary.staticAnalysis,averageEuT:saved.data.summary.averageEuT,machines:saved.data.items};
 `
-  let calls = 0, completed = false, toolText = '', indexVisible = false
+  const HANDED_BACK = 'Scripted QA finished. This is a saved static analysis, not a world build.'
+  let calls = 0, completed = false, toolText = '', answer = '', indexVisible = false
   const model = http.createServer(async (req, res) => {
     try {
       assert.equal(req.url, '/v1/chat/completions')
@@ -70,14 +72,21 @@ return {id:first.data.id,nativeContractFound:true,staticAnalysis:saved.data.summ
       for await (const chunk of req) chunks.push(Buffer.from(chunk))
       const body = JSON.parse(Buffer.concat(chunks).toString())
       calls++
-      indexVisible ||= body.tools.some((entry: { function?: { description?: string } }) => entry.function?.description?.includes('planner'))
+      // The helper's request is the one that has run_program; the talk line's has ask
+      const runProgram = body.tools.find((entry: { function?: { name?: string } }) => entry.function?.name === 'run_program')
+      const helper = runProgram !== undefined
+      indexVisible ||= helper && runProgram.function.description.includes('planner')
       const result = body.messages.findLast((message: { role: string }) => message.role === 'tool')
       let message
-      if (result) {
+      if (result && helper) {
         toolText = String(result.content)
+        message = { role: 'assistant', content: HANDED_BACK }
+      } else if (result) {
+        answer = String(result.content)
         completed = true
-        message = { role: 'assistant', content: 'Scripted QA finished. This is a saved static analysis, not a world build.' }
-      } else message = { role: 'assistant', content: null, tool_calls: [{ id: 'planner-qa-call', type: 'function', function: { name: 'run_program', arguments: JSON.stringify({ code: program, timeout: 30 }) } }] }
+        message = { role: 'assistant', content: 'The plan is saved.' }
+      } else if (helper) message = { role: 'assistant', content: null, tool_calls: [{ id: 'planner-qa-call', type: 'function', function: { name: 'run_program', arguments: JSON.stringify({ code: program, timeout: 30 }) } }] }
+      else message = { role: 'assistant', content: null, tool_calls: [{ id: 'planner-qa-ask', type: 'function', function: { name: 'ask', arguments: JSON.stringify({ question: 'Run the offline native production planning QA program and hand back what it returns.' }) } }] }
       res.writeHead(200, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ id: 'scripted-planner', model: 'scripted-planner', choices: [{ index: 0, message, finish_reason: result ? 'stop' : 'tool_calls' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }))
     } catch (error) { res.writeHead(500); res.end(String(error)) }
@@ -120,8 +129,9 @@ return {id:first.data.id,nativeContractFound:true,staticAnalysis:saved.data.summ
     const created = await api('POST', '/providers', { kind: 'openai-chat', label: 'Scripted QA only', baseUrl: `http://127.0.0.1:${modelPort}/v1`, apiKey: 'scripted-not-a-real-key', model: 'scripted-planner' })
     await api('POST', '/models/use', { line: 'talk', providerId: created.json.provider.id, modelId: created.json.provider.models[0].id })
     await api('POST', '/command', { text: 'Run the offline native production planning QA. Do not connect to or act in the game.' })
-    await until(async () => completed ? true : false, 'model receives the native tool result')
-    assert.ok(indexVisible, 'the actual model request must expose the production library')
+    await until(async () => completed ? true : false, 'the talk line receives what the helper handed back')
+    assert.ok(indexVisible, "the helper's actual model request must expose the production library")
+    assert.equal(answer, HANDED_BACK)
     assert.match(toolText, /"staticAnalysis":true/, toolText)
     assert.match(toolText, /"nativeContractFound":true/, toolText)
     const list = (await api('GET', '/production')).json
@@ -132,7 +142,7 @@ return {id:first.data.id,nativeContractFound:true,staticAnalysis:saved.data.summ
     assert.equal(record.report.stale ?? false, false)
     assert.ok(record.explanation.machines.some((machine: { fractionalMachines: number }) => machine.fractionalMachines > 0))
     assert.ok(record.explanation.goals.every((goal: { met: boolean }) => goal.met))
-    assert.ok(calls >= 2)
+    assert.ok(calls >= 4)
     if (ref !== undefined) assert.ok(record.provenance.some((source: { status: string }) => source.status === 'local-current'))
     if (process.env.AIPLAYER_QA_RECEIPT) fs.writeFileSync(process.env.AIPLAYER_QA_RECEIPT, JSON.stringify({ root, calls, indexVisible, toolText, record }, null, 2))
   } finally {

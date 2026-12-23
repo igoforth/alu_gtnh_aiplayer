@@ -219,10 +219,12 @@ export interface LineLinks {
   /** When the debounce or API backoff ends, a to-do reminder is worth a model call only if it is still valid. */
   todoCurrent?(ev: Extract<AgentEvent, { type: 'todo' }>): boolean
   /**
-   * The talk line's helpers (start_helper, helper_status): agent/helpers.ts does the work, this only passes it on to
-   * the tools.
+   * This line's helpers (the talk line's ask, the work line's start_helper, helper_status on both): agent/helpers.ts
+   * does the work, this only passes it on to the tools.
    */
   helpers?: HelperAccess
+  /** The lines in the work line's "current state" about the helpers it sent out; empty when none is thinking. */
+  helperLines?(now: number): string
   /** For a bot in a squad (agent/squad.ts): its role, the tools' side of it, and its lines in "Current state". */
   squad?: { role: SquadRole; access: SquadAccess; stateText(): string }
 }
@@ -1436,7 +1438,8 @@ export class Agent {
     // calling a tool
     const workerLine = talk ? await links?.workerLine?.(startedAt) : undefined
     const plansLine = await savedPlansLine(this.deps.planner?.store)
-    const stateText = [snapshot.text, workerLine, links?.squad?.stateText(), plansLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
+    const helperLines = talk ? undefined : links?.helperLines?.(startedAt)
+    const stateText = [snapshot.text, workerLine, helperLines, links?.squad?.stateText(), plansLine, manualLine].filter((part) => part !== undefined && part.length > 0).join('\n')
     // Talk line: in the first turn after the upgrade, the background tells it that written text is no longer spoken
     // in the game (only once, see textNotSaidTold)
     const shownBackground: AgentEvent[] = talk && !this.textNotSaidTold ? [{ type: 'notice', time: startedAt, wake: false, text: t(TEXT_NOT_SAID_NOTE) }, ...background] : background
@@ -2514,7 +2517,7 @@ export class Agent {
       line: this.line,
       programSlot: this.line,
       ...(this.line === 'talk' && links ? { worker: this.workerAccess(links) } : {}),
-      ...(this.line === 'talk' && links?.helpers ? { helpers: links.helpers } : {}),
+      ...(links?.helpers ? { helpers: links.helpers } : {}),
       ...(links?.squad ? { squad: links.squad.access } : {}),
       ...(this.line === 'work' && links?.toTalk ? { talk: { report: (text: string, question: boolean) => links.toTalk!(question ? 'question' : 'report', text, this.turnAt()) } } : {}),
       ...(this.deps.chatLog ? { chatLog: this.deps.chatLog } : {}),

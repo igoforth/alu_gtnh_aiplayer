@@ -216,14 +216,13 @@ describe('read_log: both lines can call it, and the original is found again afte
     assert.match(text, new RegExp(`^Activity log, turn ${folded.from}, kinds tools: 2 entries match; here are #\\d+–#\\d+ \\(2\\), oldest first\\.\\n#\\d+ \\[[\\d-]+ [\\d:]+\\] work turn ${folded.from} step 1 · tool_call scan_area: \\{"x1":0,"z1":0,"x2":19,"z2":19\\}\\n#\\d+ \\[[\\d-]+ [\\d:]+\\] work turn ${folded.from} step 1 · tool_result scan_area: `))
   })
 
-  it('The talk line has it too: it is in its index of library functions, and calling it works as usual (only looking)', async (t) => {
+  it('The talk line has it too: it is in its list of tools, and calling it works as usual (only looking)', async (t) => {
     const h = makeAgent()
     t.onTestFinished(h.cleanup)
     h.talk.enqueue(reply('', [{ name: 'read_log', input: { kinds: ['heard'] } }]), reply('Found it'))
     h.agent.handleEvent(chat('Steve', 'Alu do you remember what I said yesterday'))
     await h.agent.whenIdle()
-    const run = h.talk.requests[0]!.tools.find((tool) => tool.name === 'run_program')!.description
-    assert.match(run, /\n- read_log \{turn\?, turnTo\?, from\?, to\?, query\?, kinds\?, id\?, after\?, before\?\}: your activity log, which still holds turns that left your history -> entries\[\{id, time, kind, turn, who, text, detail\}\]\n/)
+    assert.deepEqual(['read_log', 'run_program'].map((name) => h.talk.requests[0]!.tools.some((tool) => tool.name === name)), [true, false])
     const result = h.talk.requests.at(-1)!.messages.at(-1)!.content[0]!
     assert.ok(result.type === 'tool_result' && !result.isError)
     assert.match(result.type === 'tool_result' ? result.content : '', /^Activity log, kinds heard: 1 entry matches; here is #\d+, oldest first\.\n#\d+ \[[\d-]+ [\d:]+\] talk · chat Steve: Alu do you remember what I said yesterday\n/)

@@ -59,7 +59,11 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // The talk line's says that a place a person has to find goes out as a map waypoint.
     // Both → 2,550: the sentence on planner now says when to start from it and that a saved plan is read
     // before a new one is solved (about 25 characters more on the talk line, 30 on the work line), now 2,542 and 2,533
-    for (const line of ['talk', 'work'] as const) assert.ok(corePrompt(line, 'Alu').length <= 2550, `the ${line} core prompt is ${corePrompt(line, 'Alu').length} chars`)
+    // Talk line → 3,000: what it reads itself and what goes to ask, how ask waits and what to do while an answer is
+    // still out (about 450 characters more, now 2,987); its tool list is some 9,800 characters shorter for it.
+    // Work line → 2,750: the sentence on sending a helper off with start_helper
+    const ceilings = { talk: 3000, work: 2750 } as const
+    for (const line of ['talk', 'work'] as const) assert.ok(corePrompt(line, 'Alu').length <= ceilings[line], `the ${line} core prompt is ${corePrompt(line, 'Alu').length} chars`)
     // Each limit went up by 300: there is the "Base methods" section (three lines when empty, about 130 characters),
     // and the talk line has two more facts (only writing without calling a tool ends the turn; what takes many steps
     // to look up can be given to the work line, about 130 characters)
@@ -69,7 +73,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // 3,900 → 4,000: a sentence that production lines are planned from planner's numbers (about 50
     // characters; the talk line has it too), now 3,952
     // That sentence now says when to start from planner (30 characters more), now 3,985
-    assert.ok(work.length < 4000, `the work system prompt is ${work.length} chars`)
+    // 4,000 → 4,200: the sentence on sending a helper off with start_helper (about 165 characters), now 4,152
+    assert.ok(work.length < 4200, `the work system prompt is ${work.length} chars`)
     // Talk line 3,200 → 3,300: the facts "only the owner sees what you write, on the panel", "speak in the game with
     // say and whisper" and "the work line doesn't see what you write either" were added (about 80 characters), now
     // about 3,210
@@ -79,7 +84,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // characters)
     // 3,700 → 3,800: the sentence on planner (about 60 characters), now 3,758
     // 3,950 → 3,980: that sentence says when to start from planner (22 characters more), now 3,961
-    assert.ok(talk.length < 3980, `the talk system prompt is ${talk.length} chars`)
+    // 3,980 → 4,450: what the talk line reads itself and what goes to ask (about 445 characters), now 4,406
+    assert.ok(talk.length < 4450, `the talk system prompt is ${talk.length} chars`)
   })
 
   it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async (t) => {
@@ -90,12 +96,14 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     await h.agent.whenIdle()
     const talk = h.talk.requests[0]!.system ?? ''
     const facts =
-      "- If a step only writes text and calls no tool, the turn ends there. If you said \"I'll check\" but called no tool in that step and handed nothing to the work line, nobody will follow up afterwards.\n" +
-      "- Both lines can handle lookups that take many steps: your step limit per turn is 12 (at the limit you get one more step to wrap up, talking only), and the work line's is 80. Hand it to the work line and it will report back when it's done. You can also send out a helper (start_helper) to look things up or design a draft: it starts a context of its own, your turn ends as usual, and the message it hands back wakes you.\n"
+      "- If a step only writes text and calls no tool, the turn ends there. If you said \"I'll check\" but called no tool in that step and handed nothing to the work line, nobody will follow up afterwards."
+    const steps =
+      "- When an answer takes longer than the wait, ask returns saying so; the helper goes on, and what it hands back wakes you. Until then you do not have the answer: tell whoever is waiting that you are finding out, say only what you hold, and let that helper finish (helper_status shows how far it is or stops it). Work that needs hands goes to the work line with tell_worker, and so does a lookup that is part of a job it already has. Your step limit per turn is 12 (at the limit you get one more step to wrap up, talking only), and the work line's is 80."
     assert.ok(talk.includes(facts), talk.slice(0, 1800))
+    assert.ok(talk.includes(steps), talk.slice(0, 3600))
     assert.equal((h.llm.requests[0]!.system ?? '').includes('the turn ends there'), false)
     // When nobody gives these two numbers the defaults are used: 20 and 60
-    assert.match(corePrompt('talk', 'Alu'), /your step limit per turn is 20 \(at the limit you get one more step to wrap up, talking only\), and the work line's is 60\./)
+    assert.match(corePrompt('talk', 'Alu'), /Your step limit per turn is 20 \(at the limit you get one more step to wrap up, talking only\), and the work line's is 60\./)
   })
 
   it("The owner wrote in the settings what this server is called and its rules: both lines' system prompts have this section every turn, with the original words and stating that these are this server's settings and not its memory; when the owner changes it, the next turn has the new one; with neither written there is no such section", async (t) => {
@@ -278,25 +286,35 @@ describe('quest book: whose progress is looked at by default', () => {
   const lines = () => ({ lines: [{ name: 'Tier 0 - Stone Age', quests: 52, complete: 1, available: 2 }], quests: 3814 })
 
   it('With an owner list it is that of the first person on it, even when someone else on the list said this', async (t) => {
-    const h = makeAgent({ settings: { owners: ['Steve', 'Alex'] } })
+    const h = makeAgent({ helper: true, settings: { owners: ['Steve', 'Alex'] } })
     t.onTestFinished(h.cleanup)
     h.game.handlers['quest.lines'] = lines
-    h.talk.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply(''))
+    // The talk line asks, and the helper that looks it up goes by the same rule
+    h.helper!.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply('One quest of 52 done.'))
+    h.talk.enqueue(reply('', [{ name: 'ask', input: { question: 'How far along is the quest book?' } }]), reply(''))
     h.agent.handleEvent(chat('Alex', 'Alu how far along is the quest book'))
     await h.agent.whenIdle()
     assert.deepEqual(h.game.callsOf('quest.lines'), [{ player: 'Steve' }])
+    h.llm.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply(''))
+    h.agent.handleEvent(told('See how far along the quest book is', [chat('Alex', 'Alu how far along is the quest book')]))
+    await h.agent.whenIdle()
+    assert.deepEqual(h.game.callsOf('quest.lines')[1], { player: 'Steve' })
   })
 
-  it('Without an owner list it is that of the player who just spoke with it (the same person for both lines); a command on the panel has no player, so none is given', async (t) => {
-    const h = makeAgent()
+  it('Without an owner list it is that of the player who just spoke with it (the same person for the work line and for a helper the talk line asks); a command on the panel has no player, so none is given', async (t) => {
+    const h = makeAgent({ helper: true })
     t.onTestFinished(h.cleanup)
     h.game.handlers['quest.lines'] = lines
-    h.talk.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply(''))
+    const asks = (): void => {
+      h.helper!.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply('One quest of 52 done.'))
+      h.talk.enqueue(reply('', [{ name: 'ask', input: { question: 'How far along is the quest book?' } }]), reply(''))
+    }
+    asks()
     h.agent.handleEvent({ type: 'panel_command', time: Date.now(), text: 'Look at the quest book' })
     await h.agent.whenIdle()
     assert.deepEqual(h.game.callsOf('quest.lines'), [{}])
 
-    h.talk.enqueue(reply('', [{ name: 'list_quest_lines' }]), reply(''))
+    asks()
     h.agent.handleEvent(chat('Alex', 'Alu how far along is my quest book'))
     await h.agent.whenIdle()
     assert.deepEqual(h.game.callsOf('quest.lines')[1], { player: 'Alex' })

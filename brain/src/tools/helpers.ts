@@ -1,5 +1,5 @@
-// The talk line's use of helpers (agent/helpers.ts): sending one off to think about something, seeing what they are
-// thinking and what they came up with, stopping one.
+// The two lines' use of helpers (agent/helpers.ts): the talk line asks one a question and gets its answer (ask), the
+// work line sends one off to think while it goes on (start_helper), and both see what theirs are thinking and stop one.
 // Only the parameters and the wording are here; the work itself is done by agent/helpers.ts.
 
 import { bool, obj, str } from './schema.ts'
@@ -15,11 +15,29 @@ export const HELPERS_MAX = 3
 export const HELPER_TASK_MAX_CHARS = 8000
 const HELPER_ID_RE = /^h\d+$/
 
+/** The longest a question put to ask can be: the helper knows nothing of the conversation, so it carries its background. */
+export const ASK_MAX_CHARS = 4000
+
+export const ask: Tool = {
+  name: 'ask',
+  description:
+    'Put a question to a helper and get its answer. Use it for what your other tools do not answer: recipes, quests, the guide, containers, machines, the world beyond what look_around shows, counting across many things, production plans, building drafts. ' +
+    "The helper has the lookup tools and can write programs; it knows your memory and the base's methods but has not seen this conversation: write the question so it stands alone, with the names, places and numbers it turns on, and say what form you want the answer in. " +
+    'This waits for the answer and returns it. If the helper is not finished in time, the result says so and gives its id; it carries on, and its answer reaches you later as an event (helper_status shows or stops it).',
+  inputSchema: obj({ question: str('What you want to know or have worked out, with its background.', { maxLength: ASK_MAX_CHARS }) }, ['question']),
+  async run(ctx, i: { question: string }) {
+    if (!ctx.helpers) return fail('Helpers are not set up on this brain.')
+    const question = i.question.trim()
+    if (question.length === 0) return fail('question is empty')
+    return ctx.helpers.ask(question, ctx.signal)
+  },
+}
+
 export const startHelper: Tool = {
   name: 'start_helper',
   description:
-    'Send a part of your mind off to think one thing through by itself while you go on: look things up, work something out, or design a building as a draft. ' +
-    "It starts fresh: it has your memory and the base's methods but nothing of this conversation, so the task carries the background it needs. It does not speak, act or record anything. " +
+    'Send a part of your mind off to think one thing through by itself while you go on with the body: look things up, work something out, or design a building as a draft. ' +
+    "It starts fresh: it has your memory and the base's methods but nothing of your job or history, so the task carries the background it needs. It does not speak, act or record anything. " +
     `This returns at once with its id. When it ends (done, failed, step limit, stopped), the last thing it wrote comes to you whole, as an event that wakes you. At most ${HELPERS_MAX} think at once.`,
   inputSchema: obj({ task: str('What to think through, with its background.', { maxLength: HELPER_TASK_MAX_CHARS }) }, ['task']),
   async run(ctx, i: { task: string }) {

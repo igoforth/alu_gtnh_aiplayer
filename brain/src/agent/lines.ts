@@ -93,6 +93,8 @@ export interface LinesDeps {
   models: Record<LineName, LineModel> & { helper?: LineModel }
   /** How many steps each helper may take at most (helperMaxSteps in the settings). The default is used when absent. */
   helperSteps?(): number
+  /** How long the talk line's ask waits for its helper; the default is ASK_WAIT_MS (agent/helpers.ts). */
+  askWaitMs?(): number
   /** Storage for helpers (thinking and finished); without it they are only in memory. */
   helperStore?: HelperStore
   /**
@@ -222,8 +224,10 @@ export function lineOf(ev: AgentEvent): LineName | 'both' {
     case 'player_join':
     case 'player_leave':
     case 'worker':
-    case 'helper':
       return 'talk'
+    // A helper hands back to the line that sent it
+    case 'helper':
+      return ev.line ?? 'talk'
     case 'death':
     case 'spawned':
     case 'despawned':
@@ -362,6 +366,7 @@ export class Lines {
     this.helpers = new Helpers({
       settings: () => deps.settings('talk'),
       maxSteps: () => deps.helperSteps?.() ?? DEFAULT_LIMITS.helperMaxSteps,
+      ...(deps.askWaitMs ? { askWaitMs: deps.askWaitMs } : {}),
       model: {
         llm: () => (own() ?? deps.models.talk).llm(),
         name: () => (own() ?? deps.models.talk).name?.(),
@@ -377,8 +382,8 @@ export class Lines {
       todayTokens: deps.todayTokens,
       workerStatus: (detail) => this.workerStatus(detail),
       nextProgramId: () => `p${this.shared.programSeq++}`,
-      // The helper side has already logged what was handed back (relay), so the talk line doesn't log it again
-      deliver: (ev) => this.talk.handleEvent(ev, { logged: true }),
+      // The helper side has already logged what was handed back (relay), so the line it goes to doesn't log it again
+      deliver: (ev) => (ev.line === 'work' ? this.work : this.talk).handleEvent(ev, { logged: true }),
       defaultPlayer: () => deps.settings('talk').owners[0] ?? this.shared.lastSpeaker,
       ...(deps.helperStore ? { store: deps.helperStore } : {}),
       ...(deps.pictures ? { pictures: deps.pictures } : {}),
@@ -405,6 +410,8 @@ export class Lines {
         ...squadLink(),
         toTalk: (kind, text, at, waiting) => this.toTalk(kind, text, at, waiting), outside: () => this.outside(), ended: (turn) => this.workEnded(turn.triggers),
         todoCurrent: (ev) => ev === this.todoWake && !this.closed && !this.todoHalted && !this.links.waiting && this.talk.idle(),
+        helpers: this.helpers.access('work'),
+        helperLines: (now) => this.helpers.stateLines(now, 'work'),
       },
     })
     this.talk = new Agent({
@@ -421,7 +428,7 @@ export class Lines {
         workerStatus: (detail) => this.workerStatus(detail),
         stopWork: async (reason, said, at) => this.stopText(await this.stopWork(reason, 'talk', said, at)),
         workerLine: (now) => this.workerLine(now),
-        helpers: this.helpers.access(),
+        helpers: this.helpers.access('talk'),
       },
     })
     // Old data: with only one line, "someone spoke" and "reminder due" were in that one queue too. They belong to the
@@ -1111,7 +1118,7 @@ export class Lines {
       lines.push(`  ${_('The last thing it sent ({{kind}}, {{ago}}): {{text}}', { kind: t(NOTE_WORD[report.type]), ago: ago(now, report.time), text: shown(report.text, 200) })}`)
     }
     // Helpers the talk line sent off: those still thinking (nothing is written when there are none)
-    const helpers = this.helpers.stateLines(now)
+    const helpers = this.helpers.stateLines(now, 'talk')
     if (helpers.length > 0) lines.push(helpers)
     return lines.join('\n')
   }

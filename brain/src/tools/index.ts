@@ -43,7 +43,7 @@ import { productionPlan, productionPlanOldName } from './production.ts'
 import { deleteDraft, listDesigns, listDrafts, listImages, publishDraft, routineStatus, runProgramTool, startRoutine, stopRoutine, viewDraft } from './design.ts'
 import { reportProblem } from './feedback.ts'
 import { clip, dataWithLocalNames } from './format.ts'
-import { helperStatus, startHelper } from './helpers.ts'
+import { ask, helperStatus, startHelper } from './helpers.ts'
 import { holdKeys, pressKey } from './keys.ts'
 import { recentChat, report, stopWork, tellWorker, workerStatus } from './lines.ts'
 import { readGuide } from './guide.ts'
@@ -103,7 +103,7 @@ import { errorText } from '../util.ts'
 export type { SquadAccess, ChatLogAccess, FeedbackAccess, HelperAccess, LineName, TalkAccess, ToolLine, WorkerAccess, ManualAccess, MemoryAccess, ProgramToolResult, ReminderAccess, RoutineAccess, Tool, ToolContext, ToolHooks, ToolImage, ToolResult } from './types.ts'
 export type { WatcherAccess } from './watchers.ts'
 export { squadTools } from './squad.ts'
-export { HELPERS_MAX, HELPER_TASK_MAX_CHARS } from './helpers.ts'
+export { ASK_MAX_CHARS, HELPERS_MAX, HELPER_TASK_MAX_CHARS } from './helpers.ts'
 export { DEFAULT_RESULT_MAX_CHARS } from './types.ts'
 export { QuestProgressCache } from './quest-progress.ts'
 export { SurroundingsCache } from './recipe-book.ts'
@@ -143,6 +143,8 @@ export const WORK_TOOLS: readonly Tool[] = [
   startRoutine,
   routineStatus,
   stopRoutine,
+  startHelper,
+  helperStatus,
   viewImage,
   viewDraft,
   publishDraft,
@@ -184,12 +186,15 @@ export const WORK_TOOLS: readonly Tool[] = [
 ]
 
 /**
- * The talk line's tools: the two for speaking in the game (say for public chat, whisper for whispers; text it writes
- * without calling a tool is only for the owner on the panel), the three for handing over jobs and managing the work
- * line,
- * the two for sending off helpers, everything that only looks and doesn't touch, run_program (programs can only look
- * things up too), memory, reminders, manuals, the feedback book. Nothing that moves the body: it hands those things
- * to the work line with tell_worker.
+ * The talk line's tools: the three for speaking in the game (say for public chat, whisper for whispers,
+ * share_waypoint for places; text it writes without calling a tool is only for the owner on the panel), the three for
+ * handing over jobs and managing the work line, ask and helper_status, and what it needs to answer in one call or to
+ * keep its own records: where the body is and what is around it, where a player is, what an item is called and where
+ * the stock of it lies, the body's tasks, the chat and the log, memory, reminders, base methods, the to-do list,
+ * manuals, the feedback book.
+ * Everything that takes looking up and working out (recipes, quests, the guide, scanning the world, containers,
+ * machines, designs, programs) is a helper's: the talk line says what it wants to know with ask, and the helper has
+ * those tools. Nothing that moves the body: it hands those things to the work line with tell_worker.
  */
 export const TALK_TOOLS: readonly Tool[] = [
   say,
@@ -198,29 +203,16 @@ export const TALK_TOOLS: readonly Tool[] = [
   tellWorker,
   workerStatus,
   stopWork,
-  startHelper,
+  ask,
   helperStatus,
   getStatus,
   lookAround,
-  scanArea,
-  viewArea,
-  inspectBlock,
-  inspectItem,
-  findBlocks,
-  listContainers,
   getPlayerPosition,
-  listDesigns,
-  runProgramTool,
-  viewImage,
-  viewDraft,
   findItem,
-  findRecipes,
   findInStorage,
-  findMachines,
-  findQuests,
-  getQuest,
-  readGuide,
   taskStatus,
+  recentChat,
+  readLog,
   remember,
   forget,
   setReminder,
@@ -233,6 +225,12 @@ export const TALK_TOOLS: readonly Tool[] = [
   writeManual,
   reportProblem,
 ]
+
+/**
+ * What the talk line may call by name without its being in the list: reading a saved production plan (its "current
+ * state" names the plans there are).
+ */
+const TALK_BY_NAME: readonly string[] = [productionPlan.name, productionPlanOldName.name]
 
 /**
  * The helpers' tools: everything the talk line has that only looks up and changes nothing (the world, chest stock,
@@ -392,7 +390,9 @@ function listedFor(tool: Tool, view: ModelView): boolean {
  * see images (the text and data they give are still available).
  */
 export function libraryFor(tools: readonly Tool[], view: ModelView): Tool[] {
-  const queryOnly = view.line === 'talk' || view.line === 'helper'
+  // The talk line runs no programs: what takes a program is a helper's (ask)
+  if (view.line === 'talk') return []
+  const queryOnly = view.line === 'helper'
   const library = LIBRARY_TOOLS.filter((lib) => !tools.some((t) => t.name === lib.name)).filter((lib) => !queryOnly || QUERY_TOOLS.includes(lib.name))
   return [...library, ...tools.filter((t) => !listedFor(t, view))]
 }
@@ -404,7 +404,9 @@ export function libraryFor(tools: readonly Tool[], view: ModelView): Tool[] {
  */
 export const SPEAKING_TOOLS: readonly string[] = [say.name, whisper.name, shareWaypoint.name]
 /** The talk line's alone: speaking in the game, managing the work line, sending off helpers. */
-const TALK_ONLY: readonly string[] = [...SPEAKING_TOOLS, tellWorker.name, workerStatus.name, stopWork.name, startHelper.name, helperStatus.name]
+const TALK_ONLY: readonly string[] = [...SPEAKING_TOOLS, tellWorker.name, workerStatus.name, stopWork.name, ask.name]
+/** Sending helpers off and looking at them: the two lines', never a helper's (there is a single level). */
+const SENDING: readonly string[] = [ask.name, startHelper.name, helperStatus.name]
 /**
  * Those of which a helper is told truthfully "this records things, which the talk line decides": memory, reminders,
  * base methods, the to-do list, writing manuals.
@@ -424,15 +426,17 @@ const RECORDING: readonly string[] = [remember.name, forget.name, setReminder.na
 export function otherLine(line: ToolLine, name: string): string | undefined {
   if (line === 'helper') {
     if (HELPER_TOOLS.some((t) => t.name === name) || QUERY_TOOLS.includes(name)) return undefined
-    if (RECORDING.includes(name)) return `Not done: "${name}" records something, and what gets kept is for the talk line (the part of you that sent you) to decide. Put what is worth keeping in what you hand back.`
-    if (TALK_ONLY.includes(name)) return `Not done: "${name}" is the talk line's: you do not speak in the game, hand work to the worker or send helpers. What you write last goes back to the talk line, which decides what to say, to whom, and what to hand to the worker.`
+    if (RECORDING.includes(name)) return `Not done: "${name}" records something, and what gets kept is for the line that sent you to decide. Put what is worth keeping in what you hand back.`
+    if (TALK_ONLY.includes(name) || SENDING.includes(name)) return `Not done: "${name}" is not a helper's: you do not speak in the game, hand work to the worker or send helpers. What you write last goes back to the line that sent you, which decides what to say, to whom, and what to do.`
     if ([...WORK_TOOLS, ...LIBRARY_TOOLS, ...LEGACY_TOOLS].some((t) => t.name === name)) {
       return `Not done: "${name}" acts with the body or changes something in the game or on the brain (publishing or deleting a draft included), and only the worker line does that, when the talk line hands it the job. Say in what you hand back what should be done.`
     }
     return undefined
   }
   if (line === 'talk') {
-    if (TALK_TOOLS.some((t) => t.name === name) || QUERY_TOOLS.includes(name)) return undefined
+    if (TALK_TOOLS.some((t) => t.name === name) || TALK_BY_NAME.includes(name)) return undefined
+    if (name === startHelper.name) return `Not done: the talk line's way to a helper is ask: put what you want looked up or worked out as its question. When the answer takes long, the helper goes on by itself and what it hands back wakes you.`
+    if (name === runProgramTool.name || QUERY_TOOLS.includes(name)) return `Not done: "${name}" is a helper's tool, not the talk line's. Put what you want to know to ask in plain words: a helper looks it up with ${name} and its answer comes back as that call's result.`
     if ([...WORK_TOOLS, ...LIBRARY_TOOLS, ...LEGACY_TOOLS].some((t) => t.name === name)) {
       return `Not done: "${name}" acts with the body or changes something in the game, and only the worker line does that; the talk line has no tool that does. To have it done, hand it over with tell_worker (say what you want done; the worker has ${name}).`
     }
@@ -440,7 +444,7 @@ export function otherLine(line: ToolLine, name: string): string | undefined {
   }
   if (!TALK_ONLY.includes(name)) return undefined
   if (SPEAKING_TOOLS.includes(name)) return `Not done: "${name}" is not yours. The worker line does not speak to players; the talk line does. Tell it in the text that ends your turn, or with report (a plain report waits until the talk line is next woken; question: true wakes it), and it decides what to say to whom.`
-  if (name === startHelper.name || name === helperStatus.name) return `Not done: "${name}" is the talk line's tool for sending helpers off to think; you are the worker. To tell the talk line something, use report.`
+  if (name === ask.name) return `Not done: "ask" is the talk line's. You have the lookup tools and run_program yourself; to have something thought through while you go on with the body, send a helper with start_helper.`
   return `Not done: "${name}" is the talk line's tool for handing you work and stopping you; you are the worker. To tell the talk line something, use report.`
 }
 
@@ -572,7 +576,8 @@ export async function runTool(
     const view: ModelView = { canSee: ctx.canSeeImages?.() === true, ...(who !== undefined ? { line: who } : {}) }
     const direct = modelToolSpecs(tools, view).map((t) => t.name)
     const library = libraryFor(tools, view).map((t) => t.name)
-    return { content: `There is no tool named "${name}". Your tools: ${direct.join(', ')}. Library functions (in a program: await tool(name, input)): ${library.join(', ')}.`, isError: true }
+    const inPrograms = library.length > 0 ? ` Library functions (in a program: await tool(name, input)): ${library.join(', ')}.` : ''
+    return { content: `There is no tool named "${name}". Your tools: ${direct.join(', ')}.${inPrograms}`, isError: true }
   }
   const checked = validate(tool.inputSchema, input)
   if (!checked.ok) return { content: `Invalid arguments for ${name}: ${checked.errors.join('; ')}`, isError: true }

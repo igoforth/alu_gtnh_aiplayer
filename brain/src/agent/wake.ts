@@ -165,8 +165,7 @@ export function decideWake(ev: AgentEvent, policy: WakePolicy, state: WakeState)
     case 'todo':
       return yes('todo')
     // From another bot of the squad: what needs an answer or a decision wakes the line it is for (store/squad.ts decides)
-    // A helper the talk line sent off has finished: the talk line has to decide whether to say or record what it
-    // handed back
+    // A helper has finished: the line that sent it has to decide what to do with what it handed back
     case 'helper':
       return yes('helper')
     // Someone joined: a real person wakes the talk line once (whether to say hello is up to it). agent/lines.ts has

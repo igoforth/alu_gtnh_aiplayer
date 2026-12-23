@@ -9,7 +9,9 @@
 // The principle: moving something out of the list doesn't take the ability away. The model still has to know that it
 // exists (the index after run_program's description),
 // can still use it in one step (await tool(name, arguments) in a program), and calling it directly out of old habit
-// still runs.
+// still runs. That holds for the work line. The talk line has no programs and only the lookups it answers with in one
+// call: everything else that looks things up is a helper's, which it reaches with ask, and calling one of those by
+// name tells it so.
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -89,12 +91,18 @@ async function offered(h: AgentHarness, line: LineName = 'work'): Promise<{ name
   return llm.requests[before]!.tools as never
 }
 
-// Tools that only look things up: both lines have them. view_area and view_image only for models that can see images.
+// Tools that only look things up: the work line has them all. view_area and view_image only for models that can see
+// images.
 const LOOKUPS = [
   'get_status', 'look_around', 'scan_area', 'view_area', 'inspect_block', 'inspect_item', 'find_blocks', 'list_containers', 'get_player_position',
   'list_designs', 'view_image', 'view_draft',
   'find_item', 'find_recipes', 'find_in_storage', 'find_machines', 'find_quests', 'get_quest', 'read_guide', 'task_status',
 ]
+// The lookups the talk line keeps: where the body is and what is around it, where a player is, what an item is called
+// and where the stock of it lies, the body's tasks, the chat and the log. The rest it puts to ask.
+const TALK_LOOKUPS = ['get_status', 'look_around', 'get_player_position', 'find_item', 'find_in_storage', 'task_status', 'recent_chat', 'read_log']
+// What the talk line leaves to helpers: the other lookups and programs.
+const ASKED_FOR = [...LOOKUPS.filter((name) => !TALK_LOOKUPS.includes(name)), 'run_program']
 // Those that record: memory, reminders, base methods, manuals, feedback book. Both lines have them (a reminder wakes
 // the line that set it; base methods the owner teaches in chat can be recorded by the talk line directly).
 const NOTES = ['remember', 'forget', 'set_reminder', 'watch', 'base_methods', 'set_base_method', 'todo', 'list_manuals', 'read_manual', 'write_manual', 'report_problem']
@@ -108,25 +116,25 @@ const ACTING = [
   'craft_item', 'process_items', 'cancel_task',
 ]
 // All tools a model that can see images gets. One that can't has two fewer: view_area and view_image.
-const WORK_TOOLS_WITH_VISION = ['report', ...LOOKUPS, 'run_program', ...ACTING, ...NOTES]
-const TALK_TOOLS_WITH_VISION = ['say', 'whisper', 'share_waypoint', 'tell_worker', 'worker_status', 'stop_work', 'start_helper', 'helper_status', ...LOOKUPS, 'run_program', ...NOTES]
-const TOOLS_WITH_VISION: Record<LineName, string[]> = { talk: TALK_TOOLS_WITH_VISION, work: WORK_TOOLS_WITH_VISION }
+const WORK_TOOLS_WITH_VISION = ['report', ...LOOKUPS, 'run_program', 'start_helper', 'helper_status', ...ACTING, ...NOTES]
+// The talk line's list is the same whether or not its model can see images: none of its tools gives a picture.
+const TALK_TOOLS_LISTED = ['say', 'whisper', 'share_waypoint', 'tell_worker', 'worker_status', 'stop_work', 'ask', 'helper_status', ...TALK_LOOKUPS, ...NOTES]
 const LIBRARY = ['recent_chat', 'read_log', 'list_stock', 'list_drawers', 'list_entities', 'find_uses', 'list_quest_lines', 'probe_block', 'check_blueprint', 'read_blueprint', 'haul_items', 'read_blocks', 'find_structure', 'check_structure', 'total_materials', 'planner']
 const OLD_NAMES = ['list_blueprints', 'list_drafts', 'list_images', 'set_home', 'list_homes', 'join_team']
 
 describe('the list of tools the model gets', () => {
-  it('Each line has its own list: the work line has everything that operates the body and report, and nothing that speaks to players; the talk line has the three for speaking in the game (say, whisper, share_waypoint), the three for handing over jobs and managing the work line and all that only look, and not a single one that moves the body; memory, reminders and manuals are in both', async (t) => {
+  it('Each line has its own list: the work line has everything that operates the body and report, and nothing that speaks to players; the talk line has the three for speaking in the game (say, whisper, share_waypoint), the three for handing over jobs and managing the work line, ask and helper_status, and the few lookups it answers with in one call, and not a single one that moves the body, runs a program or takes looking up at length; memory, reminders and manuals are in both', async (t) => {
     const h = setup(t, { vision: true })
     const work = (await offered(h, 'work')).map((tool) => tool.name)
     const talk = (await offered(h, 'talk')).map((tool) => tool.name)
     assert.deepEqual([...work].sort(), [...WORK_TOOLS_WITH_VISION].sort())
-    assert.deepEqual([...talk].sort(), [...TALK_TOOLS_WITH_VISION].sort())
-    for (const name of ACTING) assert.equal(talk.includes(name), false, `the talk line must not be offered ${name}`)
-    for (const name of ['say', 'whisper', 'share_waypoint', 'tell_worker', 'worker_status', 'stop_work']) assert.equal(work.includes(name), false, `the work line must not be offered ${name}`)
+    assert.deepEqual([...talk].sort(), [...TALK_TOOLS_LISTED].sort())
+    for (const name of [...ACTING, ...ASKED_FOR, 'start_helper']) assert.equal(talk.includes(name), false, `the talk line must not be offered ${name}`)
+    for (const name of ['say', 'whisper', 'share_waypoint', 'tell_worker', 'worker_status', 'stop_work', 'ask']) assert.equal(work.includes(name), false, `the work line must not be offered ${name}`)
     assert.equal(talk.includes('say'), true)
   })
 
-  it("The talk line directly calls a name that moves the body (tool, library function, old name): it isn't run, and it is told truthfully that this belongs to the work line and to pass it on with tell_worker; the same when called in a program; those that only look run as usual", async (t) => {
+  it("The talk line directly calls a name that moves the body (tool, library function, old name): it isn't run, and it is told truthfully that this belongs to the work line and to pass it on with tell_worker", async (t) => {
     const h = setup(t)
     const haul = { from: CHEST, to: BARREL, items: [{ id: 'minecraft:coal', count: 64 }] }
     const tried: [string, unknown][] = [
@@ -145,60 +153,93 @@ describe('the list of tools the model gets', () => {
       const res = await lineCalls(h, 'talk', name, input)
       assert.deepEqual([res.isError, res.content], [true, `Not done: "${name}" acts with the body or changes something in the game, and only the worker line does that; the talk line has no tool that does. To have it done, hand it over with tell_worker (say what you want done; the worker has ${name}).`], name)
     }
-    const inProgram = await lineCalls(h, 'talk', 'run_program', { code: `const r = await tool('go_to', { x: 1, y: 64, z: 1 }); return [r.ok, r.text]` })
-    assert.match(inProgram.content, /Returned: \[false,"go_to cannot be called from run_program: a program there can only look things up \(get_status, .*\)\. Acting is the worker line's: hand the job over with tell_worker\."\]$/)
     // The body did nothing at all: no task, no command, no GUI action
     for (const method of ['task.start', 'task.cancel', 'bot.command', 'screen.click', 'blueprint.put']) assert.deepEqual(h.game.callsOf(method), [], method)
-    // It can still call library functions that only look things up, and old names
-    assert.equal((await lineCalls(h, 'talk', 'list_stock', {})).isError, false)
-    assert.equal((await lineCalls(h, 'talk', 'list_blueprints', {})).isError, false)
     // The work line calling those of the talk line is told in the same way that they aren't its own
     const mine = await lineCalls(h, 'work', 'tell_worker', { text: 'Dig some dirt' })
     assert.deepEqual([mine.isError, mine.content], [true, `Not done: "tell_worker" is the talk line's tool for handing you work and stopping you; you are the worker. To tell the talk line something, use report.`])
   })
 
-  it("A model that can see pictures has all three tools for pictures; one that can't has neither view_area nor view_image, and view_draft stays with only the parameters that give text", async (t) => {
-    for (const line of ['work', 'talk'] as const) {
-      const seeing = await offered(setup(t, { vision: true }), line)
-      assert.deepEqual(seeing.map((tool) => tool.name).sort(), [...TOOLS_WITH_VISION[line]].sort())
-      assert.deepEqual(Object.keys(seeing.find((tool) => tool.name === 'view_draft')!.inputSchema.properties), ['name', 'blueprint', 'along', 'x1', 'x2', 'y1', 'y2', 'z1', 'z2', 'program', 'picture', 'from', 'layer'])
+  it("The talk line directly calls a lookup it does not have, a program or start_helper (tool, library function, old name): it isn't run, and it is told truthfully that this is a helper's and to put the question to ask; the lookups in its own list run as usual", async (t) => {
+    const h = setup(t)
+    const tried: [string, unknown][] = [
+      ['find_recipes', { item: PLATE.id, meta: PLATE.meta }],
+      ['get_quest', { id: 'q1' }],
+      ['read_guide', { query: 'steam' }],
+      ['scan_area', { x1: 0, y1: 64, z1: 0, x2: 2, y2: 64, z2: 2 }],
+      ['list_containers', {}],
+      ['list_designs', {}],
+      ['view_draft', { name: 'hut' }],
+      ['run_program', { code: `return (await tool('get_status', {})).ok` }],
+      ['list_stock', {}],
+      ['total_materials', { items: [{ id: 'minecraft:coal', count: 1 }] }],
+      ['list_blueprints', {}],
+    ]
+    for (const [name, input] of tried) {
+      const res = await lineCalls(h, 'talk', name, input)
+      assert.deepEqual([res.isError, res.content], [true, `Not done: "${name}" is a helper's tool, not the talk line's. Put what you want to know to ask in plain words: a helper looks it up with ${name} and its answer comes back as that call's result.`], name)
+    }
+    const sending = await lineCalls(h, 'talk', 'start_helper', { task: 'Look up how steel plates are made' })
+    assert.deepEqual([sending.isError, sending.content], [true, "Not done: the talk line's way to a helper is ask: put what you want looked up or worked out as its question. When the answer takes long, the helper goes on by itself and what it hands back wakes you."])
+    // Nothing was looked up, no program ran and nobody was sent
+    for (const method of ['world.containers', 'world.scan', 'blueprint.list']) assert.deepEqual(h.game.callsOf(method), [], method)
+    assert.deepEqual([h.runLogs.list().length, h.agent.helperOverview().running.length, h.helperStore.state().nextId], [0, 0, 1])
+    // Its own lookups run
+    for (const [name, input] of [['get_status', {}], ['find_item', { query: 'steel' }], ['recent_chat', {}], ['read_log', { minutes: 10 }]] as const) {
+      assert.equal((await lineCalls(h, 'talk', name, input)).isError, false, name)
+    }
+    // The work line calling ask is told which way to a helper is its own
+    const mine = await lineCalls(h, 'work', 'ask', { question: 'How are steel plates made?' })
+    assert.deepEqual([mine.isError, mine.content], [true, `Not done: "ask" is the talk line's. You have the lookup tools and run_program yourself; to have something thought through while you go on with the body, send a helper with start_helper.`])
+  })
 
-      const blind = await offered(setup(t, { vision: false }), line)
-      assert.deepEqual(blind.map((tool) => tool.name).sort(), TOOLS_WITH_VISION[line].filter((name) => name !== 'view_area' && name !== 'view_image').sort())
-      const draft = blind.find((tool) => tool.name === 'view_draft')!
-      assert.deepEqual(Object.keys(draft.inputSchema.properties), ['name', 'blueprint', 'along', 'x1', 'x2', 'y1', 'y2', 'z1', 'z2', 'program'])
-      assert.doesNotMatch(draft.description, /picture/i)
+  it("A work-line model that can see pictures has all three tools for pictures; one that can't has neither view_area nor view_image, and view_draft stays with only the parameters that give text; the talk line has none of the three either way", async (t) => {
+    const seeing = await offered(setup(t, { vision: true }), 'work')
+    assert.deepEqual(seeing.map((tool) => tool.name).sort(), [...WORK_TOOLS_WITH_VISION].sort())
+    assert.deepEqual(Object.keys(seeing.find((tool) => tool.name === 'view_draft')!.inputSchema.properties), ['name', 'blueprint', 'along', 'x1', 'x2', 'y1', 'y2', 'z1', 'z2', 'program', 'picture', 'from', 'layer'])
+
+    const blind = await offered(setup(t, { vision: false }), 'work')
+    assert.deepEqual(blind.map((tool) => tool.name).sort(), WORK_TOOLS_WITH_VISION.filter((name) => name !== 'view_area' && name !== 'view_image').sort())
+    const draft = blind.find((tool) => tool.name === 'view_draft')!
+    assert.deepEqual(Object.keys(draft.inputSchema.properties), ['name', 'blueprint', 'along', 'x1', 'x2', 'y1', 'y2', 'z1', 'z2', 'program'])
+    assert.doesNotMatch(draft.description, /picture/i)
+
+    for (const vision of [true, false]) {
+      const talk = (await offered(setup(t, { vision }), 'talk')).map((tool) => tool.name)
+      assert.deepEqual([...talk].sort(), [...TALK_TOOLS_LISTED].sort())
+      for (const name of ['view_area', 'view_image', 'view_draft']) assert.equal(talk.includes(name), false, name)
     }
   })
 
-  it("Library functions and the old names that were merged aren't in the list; the description of run_program ends with the index of library functions, one line each, no longer than 2550 characters in all; the description of start_routine points there", async (t) => {
-    for (const line of ['work', 'talk'] as const) {
-      for (const vision of [true, false]) {
-        const tools = await offered(setup(t, { vision }), line)
-        const names = tools.map((tool) => tool.name)
-        for (const name of [...LIBRARY, ...OLD_NAMES]) assert.equal(names.includes(name), false, name)
-        const run = tools.find((tool) => tool.name === 'run_program')!.description
-        const start = run.indexOf(`\n${LIBRARY_INDEX_HEAD}`)
-        assert.ok(start >= 0, 'run_program must include the library index')
-        const index = run.slice(start + 1)
-        // The limit went from 2000 to 2200: one more line for read_log (about 200 characters), which is how it gets
-        // back to the original records once history compaction has replaced earlier turns with a handoff note
-        // The limit went from 2200 to 2400: the line for total_materials grew by about 120 characters, as it now
-        // expands the whole tree by the base methods and subtracts stock, and its result also has what isn't decided,
-        // what is missing and the list of jobs
-        // f30 list_entities adds 140 characters; work without images is really 2483, with the full identity and the
-        // way to look closely kept in the library index.
-        assert.ok(index.length <= 2550, `the index is ${index.length} characters`)
-        const lines = index.split('\n')
-        assert.equal(lines[0], LIBRARY_INDEX_HEAD)
-        // The talk line's index has only those that look things up: haul_items, which starts tasks, isn't in it
-        const library = line === 'talk' ? LIBRARY.filter((name) => name !== 'haul_items') : LIBRARY
-        // When it can't see images, view_area and view_image, which aren't in the list, are in the index as well: the
-        // text they give can still be had
-        const listed = vision ? library : [...library, 'view_area', 'view_image']
-        assert.deepEqual(lines.slice(1).map((entry) => /^- (\w+) \{[^}]*\}: .+ -> .+$/.exec(entry)?.[1]), listed)
-        if (line === 'work') assert.match(tools.find((tool) => tool.name === 'start_routine')!.description, /The library functions listed under run_program can be called here too\./)
-      }
+  it("Library functions and the old names that were merged aren't in the work line's list; the description of run_program ends with the index of library functions, one line each, no longer than 2550 characters in all; the description of start_routine points there. The talk line has no run_program and no index: of the library it lists recent_chat and read_log as tools of its own", async (t) => {
+    for (const vision of [true, false]) {
+      const tools = await offered(setup(t, { vision }), 'work')
+      const names = tools.map((tool) => tool.name)
+      for (const name of [...LIBRARY, ...OLD_NAMES]) assert.equal(names.includes(name), false, name)
+      const run = tools.find((tool) => tool.name === 'run_program')!.description
+      const start = run.indexOf(`\n${LIBRARY_INDEX_HEAD}`)
+      assert.ok(start >= 0, 'run_program must include the library index')
+      const index = run.slice(start + 1)
+      // The limit went from 2000 to 2200: one more line for read_log (about 200 characters), which is how it gets
+      // back to the original records once history compaction has replaced earlier turns with a handoff note
+      // The limit went from 2200 to 2400: the line for total_materials grew by about 120 characters, as it now
+      // expands the whole tree by the base methods and subtracts stock, and its result also has what isn't decided,
+      // what is missing and the list of jobs
+      // f30 list_entities adds 140 characters; work without images is really 2483, with the full identity and the
+      // way to look closely kept in the library index.
+      assert.ok(index.length <= 2550, `the index is ${index.length} characters`)
+      const lines = index.split('\n')
+      assert.equal(lines[0], LIBRARY_INDEX_HEAD)
+      // When it can't see images, view_area and view_image, which aren't in the list, are in the index as well: the
+      // text they give can still be had
+      const listed = vision ? LIBRARY : [...LIBRARY, 'view_area', 'view_image']
+      assert.deepEqual(lines.slice(1).map((entry) => /^- (\w+) \{[^}]*\}: .+ -> .+$/.exec(entry)?.[1]), listed)
+      assert.match(tools.find((tool) => tool.name === 'start_routine')!.description, /The library functions listed under run_program can be called here too\./)
+
+      const talk = await offered(setup(t, { vision }), 'talk')
+      const talkNames = talk.map((tool) => tool.name)
+      assert.deepEqual([...LIBRARY, ...OLD_NAMES, 'run_program'].filter((name) => talkNames.includes(name)), ['recent_chat', 'read_log'])
+      assert.ok(talk.every((tool) => !tool.description.includes(LIBRARY_INDEX_HEAD)))
     }
   })
 
@@ -364,10 +405,14 @@ describe('the list of tools the model gets', () => {
   // do (+795 chars). talk 32,038 (ceiling 31,350 → 32,100); the work line is unchanged.
   // `share_waypoint` says that the chat line carries the coordinates and when to give the dimension (+186 chars).
   // talk 32,224 (ceiling 32,100 → 32,250).
-  // Stack data (`inspect_item`): one read-only tool on both lines for the data single stacks carry, so that one
-  // stack's data is read by slot and the whole of a chest never has to be (+562 chars; inspect_block's detail leaves
-  // stack data out). work 64,486 (ceiling 63,900 → 64,500), talk 32,811 (ceiling 32,250 → 32,850).
-  for (const [line, ceiling] of [['work', 64_500], ['talk', 32_850]] as const) {
+  // Stack data (`inspect_item`): one read-only tool for the data single stacks carry, so that one stack's data is
+  // read by slot and the whole of a chest never has to be (+562 chars; inspect_block's detail leaves stack data
+  // out). work 64,486 (ceiling 63,900 → 64,500).
+  // Helpers by line: the work line gains start_helper (+738) and helper_status (+413) to send helpers of its own;
+  // work 65,619 (ceiling 64,500 → 65,650). The talk line trades start_helper for ask, lists recent_chat and read_log,
+  // and leaves run_program and the lookups that take working out (inspect_item among them) to helpers; talk 22,417
+  // (ceiling 32,250 → 22,500).
+  for (const [line, ceiling] of [['work', 65_650], ['talk', 22_500]] as const) {
     it(`Against growing back: the list of tools ${line === 'work' ? 'the work line' : 'the talk line'} gets every turn (for a model that cannot see pictures) is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))
@@ -472,21 +517,21 @@ describe('library functions: not in the list, called in programs', () => {
     assert.deepEqual(h.agent.status().trackedTasks, ['t2'])
   })
 
-  it("Calling a name that doesn't exist: the error lists what can be called in two groups, this line's tools and the library functions; the two for pictures are grouped by whether it can see pictures", async (t) => {
+  it("Calling a name that doesn't exist: the work line's error lists what can be called in two groups, its tools and the library functions, with the two for pictures grouped by whether it can see pictures; the talk line's lists its tools alone", async (t) => {
     const blind = (await modelCalls(setup(t, { vision: false }), 'fly_to_the_moon')).content
     assert.match(blind, /^There is no tool named "fly_to_the_moon"\. Your tools: report, get_status, .*, report_problem\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, list_drawers, list_entities, find_uses, list_quest_lines, probe_block, check_blueprint, read_blueprint, haul_items, read_blocks, find_structure, check_structure, total_materials, planner, view_area, view_image\.$/)
     assert.doesNotMatch(/Your tools: (.*)\. Library functions/.exec(blind)![1]!, /view_area|view_image|\bsay\b|whisper/)
     // Include the new calculator's name in this one-off diagnostic; per-turn tool/index budgets are unchanged.
-    assert.ok(blind.length < 1170, `${blind.length} characters`)
+    // start_helper and helper_status are among the work line's tools: 1181 characters
+    assert.ok(blind.length < 1210, `${blind.length} characters`)
     for (const old of OLD_NAMES) assert.equal(blind.includes(old), false, old)
 
     const seeing = (await modelCalls(setup(t, { vision: true }), 'fly_to_the_moon')).content
     assert.match(seeing, /Your tools: .*\bview_area\b.*\bview_image\b.*\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, .*, total_materials, planner\.$/)
 
-    // Talk line: what is listed are its own tools and the library functions that only look things up
+    // Talk line: what is listed are its own tools; it runs no programs, so no library functions follow
     const talk = (await lineCalls(setup(t, { vision: false }), 'talk', 'fly_to_the_moon')).content
-    assert.match(talk, /^There is no tool named "fly_to_the_moon"\. Your tools: say, whisper, share_waypoint, tell_worker, worker_status, stop_work, start_helper, helper_status, get_status, .*, report_problem\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, .*, total_materials, planner, view_area, view_image\.$/)
-    assert.doesNotMatch(talk, /haul_items|go_to|start_routine/)
+    assert.equal(talk, `There is no tool named "fly_to_the_moon". Your tools: ${TALK_TOOLS_LISTED.join(', ')}.`)
   })
 
   it("For a model that can't see pictures, the text and data of view_area and view_image can be had in a program: the range, how many of each block, what is on each layer; the size and main colors of an image", async (t) => {

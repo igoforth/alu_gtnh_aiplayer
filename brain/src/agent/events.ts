@@ -87,7 +87,7 @@ export type AgentEvent =
    * sentence from the program on why it ended here. Wakes the talk line, which decides whether to say it, record it
    * or hand it to the work line.
    */
-  | { type: 'helper'; time: number; id: string; task: string; status: HelperEnd; steps: number; ms: number; text: string; note?: string }
+  | { type: 'helper'; time: number; id: string; task: string; status: HelperEnd; steps: number; ms: number; text: string; note?: string; line?: 'work' }
 
 /**
  * How a helper ended: done, it finished thinking (it stopped calling tools); limit, it hit the step limit (it gets

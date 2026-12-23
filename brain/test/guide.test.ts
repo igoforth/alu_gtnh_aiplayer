@@ -17,7 +17,7 @@ import { useLocalNames } from '../src/tools/format.ts'
 import { LINE_TOOLS, runTool } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame, chat, lineCalls, makeAgent, modelCalls, reply, told } from './agent-harness.ts'
+import { DEFAULT_MANUALS_DIR, FakeGame, chat, helperCalls, lineCalls, makeAgent, modelCalls, reply, told } from './agent-harness.ts'
 import { EBF, VF, buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
 import { writeStructureFixture } from './fixture-structures.ts'
 import { tmpDir } from './helpers.ts'
@@ -446,14 +446,14 @@ describe.skipIf(skip)('finding machines by name: Chinese and English names both 
   })
 })
 
-describe.skipIf(skip)('the in-game guide: both lines', () => {
+describe.skipIf(skip)('the in-game guide: the work line and helpers', () => {
   function agents(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: { guide?: boolean } = {}) {
     const tmp = tmpDir()
     const dir = buildGuidePackdata(tmp.dir, opts)
     writeStructureFixture(dir)
     const packdata = loadPackData(dir)
     useLocalNames(packdata.items, packdata.fluids)
-    const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir, packdata }), packdata })
+    const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir, packdata }), packdata, helper: true })
     t.onTestFinished(async () => {
       await h.agent.stop()
       useLocalNames(undefined)
@@ -463,16 +463,19 @@ describe.skipIf(skip)('the in-game guide: both lines', () => {
     return h
   }
 
-  it('Both lines have read_guide and get the same thing from it; it can be called in programs too (it only looks things up), with the full text in data', async (t) => {
+  it("The work line and a helper have read_guide and get the same thing from it; the talk line doesn't have it and asks; it can be called in programs too (it only looks things up), with the full text in data", async (t) => {
     const h = agents(t)
     const work = await modelCalls(h, 'read_guide', { id: VF.id, meta: VF.meta })
-    const talk = await lineCalls(h, 'talk', 'read_guide', { id: VF.id, meta: VF.meta }, 'Alu how does the freezer work')
-    assert.deepEqual([work.isError, talk.isError], [false, false])
-    assert.equal(work.content, talk.content)
+    const helper = await helperCalls(h, 'read_guide', { id: VF.id, meta: VF.meta }, 'Alu how does the freezer work')
+    assert.deepEqual([work.isError, helper.isError], [false, false])
+    assert.equal(work.content, helper.content)
     assert.match(work.content, /^2 guide page\(s\) about Vacuum Freezer /)
-    for (const llm of [h.llm, h.talk]) assert.ok(llm.requests[0]!.tools.some((tool) => tool.name === 'read_guide'))
-    // Called in a program written by the talk line: it gets the whole page, without the limit for a single result
-    const program = await lineCalls(h, 'talk', 'run_program', { code: `const r = await tool('read_guide', { path: '${VF_PAGE}' }); return [r.ok, r.data.text.length, r.data.text.includes('第 40 条')]` }, 'Alu look again')
+    for (const llm of [h.llm, h.helper!]) assert.ok(llm.requests[0]!.tools.some((tool) => tool.name === 'read_guide'))
+    assert.equal(h.talk.requests[0]!.tools.some((tool) => tool.name === 'read_guide'), false)
+    const talk = await lineCalls(h, 'talk', 'read_guide', { id: VF.id, meta: VF.meta }, 'Alu how does the freezer work')
+    assert.deepEqual([talk.isError, talk.content], [true, `Not done: "read_guide" is a helper's tool, not the talk line's. Put what you want to know to ask in plain words: a helper looks it up with read_guide and its answer comes back as that call's result.`])
+    // Called in a program written by a helper: it gets the whole page, without the limit for a single result
+    const program = await helperCalls(h, 'run_program', { code: `const r = await tool('read_guide', { path: '${VF_PAGE}' }); return [r.ok, r.data.text.length, r.data.text.includes('第 40 条')]` }, 'Alu look again')
     assert.match(program.content, /\[true,\d{4},true\]/)
     // data.structure in a program takes machines by name: the Chinese name and the item table's English name
     // (ignoring case) both count

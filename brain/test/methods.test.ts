@@ -160,9 +160,9 @@ describe('base methods', () => {
     // Only this line is added
     assert.deepEqual([pin.lines[0], ...pin.lines.slice(2)], plain.lines)
     // Steel plate: nothing recorded for it alone, but for its kind of part (plate)
-    assert.equal((await s.run('talk', 'find_recipes', { ...P.steelPlate })).lines[1], `The base's methods for plate parts: 卷板机, from ingot — your owner, ${DAY}: one ingot per plate.`)
+    assert.equal((await s.run('work', 'find_recipes', { ...P.steelPlate })).lines[1], `The base's methods for plate parts: 卷板机, from ingot — your owner, ${DAY}: one ingot per plate.`)
     // Steel rod: the entry limited to a material
-    assert.equal((await s.run('talk', 'find_recipes', { ...P.steelRod })).lines[1], `The base's methods for stick parts of Steel: 压模机, from ingot — your owner, ${DAY}: two rods per ingot.`)
+    assert.equal((await s.run('work', 'find_recipes', { ...P.steelRod })).lines[1], `The base's methods for stick parts of Steel: 压模机, from ingot — your owner, ${DAY}: two rods per ingot.`)
     // Something nothing is recorded for: nothing is added
     assert.equal((await s.run('work', 'find_recipes', { ...P.blades })).lines.some((line) => line.includes("base's methods")), false)
     // Looking at machines: the one with an entry has it below
@@ -170,7 +170,7 @@ describe('base methods', () => {
     const at = machines.lines.findIndex((line) => line.startsWith('- (16,64,-8) "Basic Bending Machine"'))
     assert.equal(machines.lines[at + 1], `    in the base's methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone — your owner, ${DAY}`)
     assert.equal(machines.lines.filter((line) => line.includes("base's methods")).length, 1)
-    assert.deepEqual((await s.run('talk', 'inspect_block', BENDER_AT)).lines, [
+    assert.deepEqual((await s.run('work', 'inspect_block', BENDER_AT)).lines, [
       '(16,64,-8): gregtech:gt.blockmachines/221 "Basic Bending Machine" [tileEntity]',
       `In the base's methods: only presses plates; feed: (16,65,-8); collect: (17,64,-8); do not touch: leave the circuit alone — your owner, ${DAY}`,
     ])

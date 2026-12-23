@@ -19,6 +19,8 @@ export interface HelperRunning {
   steps: number
   /** When the most recent step was (used after a restart to say how long it had been thinking). */
   updatedAt?: number
+  /** The line that sent it; absent for the talk line. */
+  from?: 'work'
 }
 
 export interface HelperState {
@@ -62,8 +64,12 @@ export interface HelperStep {
 /** The complete record of a helper. */
 export interface HelperRecord {
   id: string
-  /** The task the talk line wrote (in full). */
+  /** The task the line that sent it wrote (in full). */
   task: string
+  /** The line that sent it; absent for the talk line. */
+  from?: 'work'
+  /** Sent by the talk line's ask, which waits for what it hands back. */
+  asked?: true
   status: 'running' | HelperEnd
   startedAt: number
   endedAt?: number

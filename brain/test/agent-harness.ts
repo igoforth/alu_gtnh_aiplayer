@@ -270,6 +270,8 @@ export interface MakeAgentOptions {
   helper?: ScriptedLlm | true
   /** How many steps each helper has at most (the settings' default when absent). */
   helperSteps?: number
+  /** How long the talk line's ask waits for what its helper hands back (ASK_WAIT_MS when absent). */
+  askWaitMs?: number
   /**
    * When a real person joins while the body is offline automatically, how long to wait for it to come online
    * (JOIN_SPAWN_WAIT_MS when absent).
@@ -347,6 +349,7 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
       ...(helper ? { helper: { llm: () => helper, name: () => "the helpers' model", canSee: () => opts.vision === true } } : {}),
     },
     helperSteps: () => helperSteps.value,
+    ...(opts.askWaitMs !== undefined ? { askWaitMs: () => opts.askWaitMs! } : {}),
     helperStore,
     awayIdle: () => away.value,
     ...(opts.joinSpawnWaitMs !== undefined ? { joinSpawnWaitMs: opts.joinSpawnWaitMs } : {}),
@@ -440,6 +443,22 @@ export async function lineCalls(h: AgentHarness, line: LineName, name: string, i
   const messages = llm.requests[before + 1]!.messages
   const part = messages[messages.length - 1]!.content.find((p) => p.type === 'tool_result' && p.toolCallId === `c${line}${before}`)
   await h.agent.whenIdle()
+  return part && part.type === 'tool_result' ? { content: part.content, isError: part.isError === true } : { content: '', isError: true }
+}
+
+/**
+ * Has a helper call a tool: the talk line's model puts a question to ask, the helper's model calls this tool, sees the
+ * result and hands back. Returns the result the helper saw. Needs helpers with a model of their own
+ * (makeAgent({ helper: true })).
+ */
+export async function helperCalls(h: AgentHarness, name: string, input: unknown = {}, said = 'Alu look this up'): Promise<{ content: string; isError: boolean }> {
+  const llm = h.helper
+  if (!llm) throw new Error('helperCalls needs makeAgent({ helper: true })')
+  const before = llm.requests.length
+  llm.enqueue(reply('', [{ id: `chelper${before}`, name, input }]), reply('Looked up.'))
+  await lineCalls(h, 'talk', 'ask', { question: said }, said)
+  const messages = llm.requests[before + 1]?.messages ?? []
+  const part = messages[messages.length - 1]?.content.find((p) => p.type === 'tool_result' && p.toolCallId === `chelper${before}`)
   return part && part.type === 'tool_result' ? { content: part.content, isError: part.isError === true } : { content: '', isError: true }
 }
 

@@ -163,7 +163,7 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
   assert.match(talkSaw, /Steve says: Alu flatten the area from 0,0 to 15,15 to 64/)
   assert.match(talkSaw, /Work line: idle, not thinking \(it has done nothing since the brain started\); no task of its own is on the body and no routine is running\./)
   const talkTools = (talkTurn.body.tools as { name: string }[]).map((x) => x.name)
-  assert.ok(talkTools.includes('tell_worker') && talkTools.includes('find_recipes') && !talkTools.includes('flatten_area') && talkTools.includes('say'), talkTools.join(' '))
+  assert.ok(talkTools.includes('tell_worker') && talkTools.includes('ask') && !talkTools.includes('find_recipes') && !talkTools.includes('flatten_area') && talkTools.includes('say'), talkTools.join(' '))
   // The first thing the work line sees is the job handed over (a sentence by the talk line, and the owner's original
   // words) and the current state; its list has flattening and nothing for speaking to players
   const firstTurn = llm.requests[1]!
@@ -1192,10 +1192,10 @@ it("end to end: the owner tells it to look around → it asks for a sketch → a
   const namesIn = (request: (typeof first)[number]): string[] => (request.body.tools as { name?: string; function?: { name: string } }[]).map((tool) => tool.name ?? tool.function!.name)
   assert.deepEqual(['view_area', 'view_image', 'view_draft'].map((name) => namesIn(first[0]!).includes(name)), [true, true, true])
 
-  // 4. Switched to a model that can't see images (OpenAI-compatible): view_area and view_image aren't in the tool
-  //    list any more (view_draft stays, text only);
+  // 4. The work line is switched to a model that can't see images (OpenAI-compatible): view_area and view_image
+  //    aren't in the tool list any more (view_draft stays, text only);
   //    calling view_area directly out of old habit still runs, gives only text, and there is no image in the request
-  assert.equal((await call('POST', '/models/use', { providerId: 'oa', modelId: 'text' })).status, 200)
+  assert.equal((await call('POST', '/models/use', { line: 'work', providerId: 'oa', modelId: 'text' })).status, 200)
   const blind = await look('And now?', { radius: 6 })
   assert.deepEqual(['view_area', 'view_image', 'view_draft'].map((name) => namesIn(blind[0]!).includes(name)), [false, false, true])
   assert.deepEqual(llm.rejected, [], diag())
@@ -1207,7 +1207,7 @@ it("end to end: the owner tells it to look around → it asks for a sketch → a
 
   // 5. Switched to the model of the same provider that can see images: in OpenAI's format the image is in a user
   //    message right after the tool result
-  assert.equal((await call('POST', '/models/use', { providerId: 'oa', modelId: 'eyes' })).status, 200)
+  assert.equal((await call('POST', '/models/use', { line: 'work', providerId: 'oa', modelId: 'eyes' })).status, 200)
   const again = await look('Take another look', { radius: 6, view: 'side', from: 'south' })
   assert.deepEqual(llm.rejected, [], diag())
   assert.deepEqual(again.map((r) => imagesInRequest(r).length), [0, 1])

@@ -2433,9 +2433,9 @@ describe('panel: helpers', () => {
       asked = true
       return new Promise((_, reject) => req.signal?.addEventListener('abort', () => reject(new LlmError('aborted', 'aborted')), { once: true }))
     })
-    lines.agent.helpers.access().start('Task A: are there enough steel ingots')
+    lines.agent.helpers.access('talk').start('Task A: are there enough steel ingots')
     await waitFor('h1 ended', () => lines.helperStore.get('h1') !== undefined)
-    lines.agent.helpers.access().start('Task B: design a storage house')
+    lines.agent.helpers.access('talk').start('Task B: design a storage house')
     await waitFor('h2 is thinking', () => asked)
 
     const list = (await s.call('GET', '/api/helpers')).json
@@ -2455,7 +2455,7 @@ describe('panel: helpers', () => {
     assert.deepEqual((await s.call('POST', '/api/helpers/stop', { id: 'h2' })).json, { stopped: false })
     // "Stop everything" stops thinking helpers too, and the answer says how many were stopped
     lines.helper!.enqueue((req) => new Promise((_, reject) => req.signal?.addEventListener('abort', () => reject(new LlmError('aborted', 'aborted')), { once: true })))
-    lines.agent.helpers.access().start('Task C')
+    lines.agent.helpers.access('talk').start('Task C')
     await waitFor('h3 is thinking', () => lines.agent.helperOverview().running[0]?.thinkingSince !== undefined)
     const all = (await s.call('POST', '/api/work/stop', {})).json
     assert.deepEqual([all.ok, all.helpers], [true, 1])

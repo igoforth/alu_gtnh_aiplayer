@@ -64,7 +64,10 @@ function setup(t: { onTestFinished(fn: () => void): void }) {
 describe('how tools are written', () => {
   it('Every one that can be called by name (tools, library functions, old names): names are not repeated, the parameter schema is an object, the description is in English', () => {
     const all = programTools(ALL_TOOLS)
-    assert.equal(all.length, ALL_TOOLS.length + LIBRARY_TOOLS.length + LEGACY_TOOLS.length)
+    // Two library functions are also tools in the talk line's list, and count once
+    const listed = LIBRARY_TOOLS.filter((tool) => ALL_TOOLS.includes(tool)).map((tool) => tool.name)
+    assert.deepEqual(listed, ['recent_chat', 'read_log'])
+    assert.equal(all.length, ALL_TOOLS.length + LIBRARY_TOOLS.length - listed.length + LEGACY_TOOLS.length)
     assert.equal(new Set(all.map((x) => x.name)).size, all.length)
     for (const tool of all) {
       assert.equal(tool.inputSchema.type, 'object', tool.name)

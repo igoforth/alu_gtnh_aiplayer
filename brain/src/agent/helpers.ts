@@ -41,7 +41,7 @@ import type { HelperRecord, HelperState, HelperStep, HelperStore, HelperSummary 
 import { _, t } from '../i18n/agent.ts'
 import { clip, compactJson } from '../tools/format.ts'
 import { HELPERS_MAX, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, modelToolSpecs, runTool } from '../tools/index.ts'
-import type { ChatLogAccess, HelperAccess, ManualAccess, MemoryAccess, ProgramToolResult, QuestProgressCache, ReminderAccess, SurroundingsCache, ToolContext, ToolResult } from '../tools/index.ts'
+import type { ChatLogAccess, HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, QuestProgressCache, ReminderAccess, SurroundingsCache, ToolContext, ToolResult } from '../tools/index.ts'
 import type { MethodAccess } from '../tools/methods.ts'
 import { LIVE_IMAGES_MAX, inputTransformationsText, modelCallText } from './agent.ts'
 import type { AgentSettings } from './agent.ts'
@@ -94,8 +94,10 @@ export interface HelpersDeps {
   workerStatus?(detail: boolean): Promise<string>
   /** Number for a run_program program (p12): counted on together with the two lines, so none repeats. */
   nextProgramId(): string
-  /** A helper has finished: hand it to the talk line (waking it). */
+  /** A helper has finished: hand it to the line that sent it (waking it). */
   deliver(ev: HelperEvent): void
+  /** How long the talk line's ask waits for what a helper hands back before leaving it to think on. */
+  askWaitMs?(): number
   /** Storage on disk; without it everything stays in memory (tests, or no data directory). */
   store?: HelperStore
   /** Whose quest book progress is looked up by default. */
@@ -123,6 +125,10 @@ interface Running {
   /** The last few tool calls (attached when it writes a feedback book entry). */
   trace: FeedbackToolCall[]
   done: Promise<void>
+  /**
+   * The ask that sent it is still waiting: what it hands back goes into that tool result instead of an event.
+   */
+  waited?: { ended?: HelperEvent }
 }
 
 /**
@@ -156,6 +162,8 @@ const RECENT_IN_MEMORY = 20
 const RECENT_LISTED = 5
 /** How long to wait at most for them to wrap up when the brain is stopping. */
 const CLOSE_WAIT_MS = 3000
+/** How long ask waits by default: long enough for a few lookups and a sum, short enough to keep the talk line answering. */
+export const ASK_WAIT_MS = 90_000
 
 const END_EN: Record<HelperEnd, string> = {
   done: 'finished',
@@ -168,7 +176,7 @@ const END_EN: Record<HelperEnd, string> = {
 }
 
 const FINAL_NOTE = (steps: number): string =>
-  _('[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the talk line as it is: what you have found and thought so far, and what you have not finished looking into.', { steps })
+  _('[System] You have reached the {{steps}}-step limit. Tools cannot be called in this step (any you call will not run). What you write in this step is handed back to the line that sent you as it is: what you have found and thought so far, and what you have not finished looking into.', { steps })
 
 export class Helpers {
   private readonly deps: HelpersDeps
@@ -218,6 +226,7 @@ export class Helpers {
         ms: Math.max(0, (r.updatedAt ?? r.startedAt) - r.startedAt),
         text: '',
         note: _('Send out a new one if you still need it.'),
+        ...(r.from === 'work' ? { line: 'work' as const } : {}),
       })
     }
   }
@@ -245,8 +254,8 @@ export class Helpers {
   }
 
   /** The interface the talk line's tools need. */
-  access(): HelperAccess {
-    return { start: (task) => this.dispatch(task), status: (id, stop) => this.statusText(id, stop) }
+  access(line: LineName): HelperAccess {
+    return { start: (task) => this.dispatch(task, line).text, ask: (question, signal) => this.ask(question, signal), status: (id, stop) => this.statusText(id, stop, line) }
   }
 
   /** Stops one. why is a sentence for people to read (who stopped it). Returns false when it isn't thinking. */
@@ -284,10 +293,11 @@ export class Helpers {
   }
 
   /** The lines about helpers in the talk line's "current state" each turn; an empty string when none is thinking. */
-  stateLines(now: number): string {
-    if (this.running.size === 0) return ''
+  stateLines(now: number, line: LineName): string {
+    const mine = [...this.running.values()].filter((r) => sender(r.record) === line && !r.waited)
+    if (mine.length === 0) return ''
     const lines = [_('Helpers (the ones you sent out to think things through; at most {{max}} think at once, and what each hands back when it is done wakes you):', { max: HELPERS_MAX })]
-    for (const r of this.running.values()) {
+    for (const r of mine) {
       const rec = r.record
       const doing =
         r.thinkingSince !== undefined
@@ -304,18 +314,23 @@ export class Helpers {
 
   // ── Sending off ──
 
-  private dispatch(task: string): string {
-    if (this.closed) return 'Not started: the brain is shutting down.'
+  /**
+   * Sends one off. asked: the talk line's ask waits for it, so it doesn't take one of the places of those thinking in
+   * the background.
+   */
+  private dispatch(task: string, line: LineName, asked = false): { text: string; running?: Running } {
+    if (this.closed) return { text: 'Not started: the brain is shutting down.' }
     const now = this.now()
-    if (this.running.size >= HELPERS_MAX) {
-      const list = [...this.running.values()].map((r) => `- ${this.briefEn(r, now)}`)
-      return `Not started: ${HELPERS_MAX} helpers are already thinking, the most there can be at once:\n${list.join('\n')}\nWhen one ends, what it found comes to you. helper_status with an id and stop: true stops one.`
+    const background = [...this.running.values()].filter((r) => !r.waited)
+    if (!asked && background.length >= HELPERS_MAX) {
+      const list = background.map((r) => `- ${this.briefEn(r, now)}`)
+      return { text: `Not started: ${HELPERS_MAX} helpers are already thinking, the most there can be at once:\n${list.join('\n')}\nWhen one ends, what it found comes to the line that sent it. helper_status with an id and stop: true stops one.` }
     }
     const llm = this.deps.model.llm()
-    if (!llm) return 'Not started: there is no model for helpers to think with (none is chosen for them, nor for the talk line).'
+    if (!llm) return { text: 'Not started: there is no model for helpers to think with (none is chosen for them, nor for the talk line).' }
     const id = `h${this.nextId++}`
     const model = this.deps.model.name?.()
-    const record: HelperRecord = { id, task, status: 'running', startedAt: now, steps: 0, maxSteps: this.deps.maxSteps(), ...(model ? { model } : {}), usage: { inputTokens: 0, outputTokens: 0 }, transcript: [] }
+    const record: HelperRecord = { id, task, ...(line === 'work' ? { from: 'work' as const } : {}), ...(asked ? { asked: true as const } : {}), status: 'running', startedAt: now, steps: 0, maxSteps: this.deps.maxSteps(), ...(model ? { model } : {}), usage: { inputTokens: 0, outputTokens: 0 }, transcript: [] }
     const r: Running = {
       record,
       abort: new AbortController(),
@@ -328,6 +343,7 @@ export class Helpers {
       programCalls: 0,
       trace: [],
       done: Promise.resolve(),
+      ...(asked ? { waited: {} } : {}),
     }
     this.running.set(id, r)
     this.persist()
@@ -340,7 +356,42 @@ export class Helpers {
         this.finish(r, 'failed', this.lastText(r), sentences(_('The program hit an internal error: {{error}}.', { error: errorText(e) }), this.lastText(r) ? _('Below is the last thing it wrote before the error.') : ''))
       }
     })
-    return `Helper ${id} is thinking about it now (at most ${record.maxSteps} steps). There is nothing to wait for: when it ends, what it wrote last comes to you whole, as an event that wakes you. ${this.running.size} of ${HELPERS_MAX} helpers are thinking now.`
+    const count = [...this.running.values()].filter((x) => !x.waited).length
+    return { running: r, text: `Helper ${id} is thinking about it now (at most ${record.maxSteps} steps). There is nothing to wait for: when it ends, what it wrote last comes to you whole, as an event that wakes you. ${count} of ${HELPERS_MAX} helpers are thinking now.` }
+  }
+
+  /**
+   * The talk line's ask: sends a helper off with the question and waits for what it hands back, which becomes the
+   * tool result. When the wait runs out or the turn is interrupted, the helper thinks on and hands back with an event
+   * like any other.
+   */
+  private async ask(question: string, signal?: AbortSignal): Promise<string> {
+    const sent = this.dispatch(question, 'talk', true)
+    const r = sent.running
+    if (!r) return sent.text
+    const waited = r.waited!
+    const id = r.record.id
+    const waitMs = this.deps.askWaitMs?.() ?? ASK_WAIT_MS
+    let timer: NodeJS.Timeout | undefined
+    let onAbort: (() => void) | undefined
+    const gaveUp = await Promise.race([
+      r.done.then(() => undefined),
+      new Promise<string>((resolve) => (timer = setTimeout(() => resolve(`it has not finished after ${Math.round(waitMs / 1000)} s`), waitMs))),
+      new Promise<string>((resolve) => {
+        if (!signal) return
+        onAbort = () => resolve('your turn was interrupted')
+        if (signal.aborted) onAbort()
+        else signal.addEventListener('abort', onAbort, { once: true })
+      }),
+    ])
+    clearTimeout(timer)
+    if (onAbort) signal?.removeEventListener('abort', onAbort)
+    const ended = waited.ended
+    if (ended) return askedText(ended)
+    // Still thinking (or the brain is stopping): from here on it is one of those thinking in the background
+    delete r.waited
+    if (this.closed) return `Helper ${id} was looking into it when the brain began shutting down; it did not finish.`
+    return `No answer yet: ${gaveUp ?? 'it is still thinking'}. Helper ${id} goes on with it (${r.record.steps} of at most ${r.record.maxSteps} steps so far), and what it hands back comes to you as an event that wakes you. Until then you do not have the answer: say so if someone is waiting, and do not guess it. helper_status with id "${id}" shows how far it is.`
   }
 
   // ── One helper, from start to finish ──
@@ -367,7 +418,10 @@ export class Helpers {
       (s) => s.text,
       (e: unknown) => _('Could not get it: {{error}}', { error: errorText(e) }),
     )
-    const opening = _('[Your task] (written by the talk line)\n{{task}}\n\n[Current state] (when you were sent out)\n{{state}}', { task: rec.task, state: snapshot })
+    const opening =
+      sender(rec) === 'work'
+        ? _('[Your task] (written by the work line)\n{{task}}\n\n[Current state] (when you were sent out)\n{{state}}', { task: rec.task, state: snapshot })
+        : _('[Your task] (written by the talk line)\n{{task}}\n\n[Current state] (when you were sent out)\n{{state}}', { task: rec.task, state: snapshot })
     const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: opening }] }]
     const signal = r.abort.signal
     let lastText = ''
@@ -568,15 +622,22 @@ export class Helpers {
     this.saveRecord(rec)
     const ms = now - rec.startedAt
     const ending = t(HELPER_END_WORD[status])
+    const to = sender(rec)
     r.log.add({ kind: 'turn', text: _('Helper {{id}} ended ({{calls}}, {{spent}}): {{ending}}', { id: rec.id, calls: modelCallsText(rec.steps), spent: spentText(ms), ending }), ...(why !== undefined ? { detail: why } : {}) })
     r.log.add({
       kind: 'relay',
-      text: _('Helper {{id}} → talk line ({{ending}}): {{text}}', { id: rec.id, ending, text: firstLine(text.length > 0 ? text : _('(left nothing written)'), 120) }),
+      text:
+        to === 'work'
+          ? _('Helper {{id}} → work line ({{ending}}): {{text}}', { id: rec.id, ending, text: firstLine(text.length > 0 ? text : _('(left nothing written)'), 120) })
+          : _('Helper {{id}} → talk line ({{ending}}): {{text}}', { id: rec.id, ending, text: firstLine(text.length > 0 ? text : _('(left nothing written)'), 120) }),
       detail: [why, text].filter((x): x is string => x !== undefined && x.length > 0).join('\n\n'),
-      relay: { type: 'helper', from: 'helper', to: 'talk' },
+      relay: { type: 'helper', from: 'helper', to },
       ...(status === 'failed' || status === 'context' || status === 'budget' ? { isError: true } : {}),
     })
-    this.deps.deliver({ type: 'helper', time: now, id: rec.id, task: rec.task, status, steps: rec.steps, ms, text, ...(why !== undefined ? { note: why } : {}) })
+    const ev: HelperEvent = { type: 'helper', time: now, id: rec.id, task: rec.task, status, steps: rec.steps, ms, text, ...(why !== undefined ? { note: why } : {}), ...(to === 'work' ? { line: 'work' as const } : {}) }
+    // An ask is still waiting for it: what it hands back is that tool's result, and no event follows
+    if (r.waited) r.waited.ended = ev
+    else this.deps.deliver(ev)
   }
 
   private saveRecord(rec: HelperRecord): void {
@@ -592,7 +653,7 @@ export class Helpers {
     try {
       this.deps.store?.saveState({
         nextId: this.nextId,
-        running: [...this.running.values()].map((r) => ({ id: r.record.id, task: r.record.task, startedAt: r.record.startedAt, steps: r.record.steps, updatedAt: r.updatedAt })),
+        running: [...this.running.values()].map((r) => ({ id: r.record.id, task: r.record.task, startedAt: r.record.startedAt, steps: r.record.steps, updatedAt: r.updatedAt, ...(r.record.from ? { from: r.record.from } : {}) })),
       })
     } catch (e) {
       console.error('[helpers] could not save the helper state:', errorText(e))
@@ -635,7 +696,10 @@ export class Helpers {
                   bot: botName,
                   brainVersion: versions.brain,
                   ...(versions.mod !== undefined ? { modVersion: versions.mod } : {}),
-                  instruction: _("Helper {{id}}'s task (written by the talk line): {{task}}", { id, task: r.record.task }),
+                  instruction:
+                    sender(r.record) === 'work'
+                      ? _("Helper {{id}}'s task (written by the work line): {{task}}", { id, task: r.record.task })
+                      : _("Helper {{id}}'s task (written by the talk line): {{task}}", { id, task: r.record.task }),
                   recentTools: [...r.trace],
                   tasks: [],
                 })
@@ -704,10 +768,10 @@ export class Helpers {
     return `${rec.id}: "${firstLine(rec.task, 80)}" (thinking for ${Math.max(0, Math.round((now - rec.startedAt) / 1000))} s, ${rec.steps} of at most ${rec.maxSteps} steps)`
   }
 
-  private statusText(id: string | undefined, stop: boolean): string {
+  private statusText(id: string | undefined, stop: boolean, line: LineName): string {
     const now = this.now()
     if (id === undefined) {
-      const running = [...this.running.values()]
+      const running = [...this.running.values()].filter((x) => !x.waited)
       const ended = this.ended(RECENT_LISTED)
       const lines = [running.length === 0 ? `No helper is thinking now (at most ${HELPERS_MAX} at once).` : `Thinking now (${running.length} of at most ${HELPERS_MAX}):`]
       for (const r of running) lines.push(`- ${this.briefEn(r, now)}`)
@@ -720,8 +784,8 @@ export class Helpers {
     }
     const r = this.running.get(id)
     if (stop) {
-      if (r && this.stop(id, _('Stopped by the talk line with helper_status'))) return `Stopping ${id}. What it has so far comes to you as an event once it has stopped.`
-      if (r) return `${id} is already stopping; what it has so far comes to you as an event.`
+      if (r && this.stop(id, line === 'work' ? _('Stopped by the work line with helper_status') : _('Stopped by the talk line with helper_status'))) return `Stopping ${id}. What it has so far comes to the line that sent it as an event once it has stopped.`
+      if (r) return `${id} is already stopping; what it has so far comes to the line that sent it as an event.`
       const rec = this.view(id)
       return rec ? `${id} is not thinking any more: it ${endWord(rec.status)}.` : `There is no helper ${id}.`
     }
@@ -751,6 +815,21 @@ export class Helpers {
       `Its whole log: read_log with helper: "${id}".`,
     ].join('\n')
   }
+}
+
+/** The line that sent this helper. */
+function sender(rec: Pick<HelperRecord, 'from'>): LineName {
+  return rec.from ?? 'talk'
+}
+
+/**
+ * What ask returns when its helper ended within the wait: how it ended when that wasn't plainly done, then what it
+ * wrote, verbatim.
+ */
+function askedText(ev: HelperEvent): string {
+  const how = `Helper ${ev.id} ${endWord(ev.status)} after ${ev.steps} step(s), ${Math.max(0, Math.round(ev.ms / 1000))} s.`
+  if (ev.status === 'done') return ev.text.length > 0 ? ev.text : `${how} It left nothing written.`
+  return [ev.note ? `${how} ${ev.note}` : how, ev.text.length > 0 ? ev.text : 'It left nothing written.'].join('\n')
 }
 
 /** A model API error as one sentence: its kind, the HTTP status and the original words. */
