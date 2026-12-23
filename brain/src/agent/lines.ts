@@ -22,6 +22,8 @@
 // workspace, and the daily token limit (both lines together).
 
 import type { BridgeApi } from '../bridge/api.ts'
+import { worldLabel } from '../store/world.ts'
+import type { WorldChange } from '../store/world.ts'
 import { BridgeError } from '../bridge/protocol.ts'
 import type { BridgeEvent, TaskList } from '../bridge/protocol.ts'
 import type { DesignWorkspace } from '../design/index.ts'
@@ -147,6 +149,13 @@ export interface LinesDeps {
    * where that history came from.
    */
   migrated?: boolean
+  /**
+   * The last session was in another world than this one: each line named in it is told once, at the start of its
+   * next turn, and worldChangeTold is called when it has been (the caller keeps what is still to tell across
+   * restarts).
+   */
+  worldChange?: WorldChange
+  worldChangeTold?(line: LineName): void
 }
 
 /** The result of a full stop. */
@@ -208,6 +217,20 @@ const SELF_WAKE = 'When a task or routine it started ends, the worker is woken b
 const MIGRATION_NOTE = N_(
   'The brain has been upgraded: "talking to people" and "operating the body" are now two separate lines, and you are the work line. The history before this point was left from before the upgrade, when there was only one line, so it has records of you speaking to players directly with say and whisper. Now the talk line is the one that speaks to players: what you want people to know, send with report, or leave in the text at the end of a turn.',
 )
+
+/**
+ * What a line is told when the server has loaded another world than the one its last session was in. The same for both
+ * lines.
+ */
+export function worldChangeNote(change: WorldChange): string {
+  const vars = { world: worldLabel(change.world), from: worldLabel(change.from) }
+  const body = _("Your body is this world's: check where it is and what it carries before acting. Manuals hold in every world; coordinates in an older manual are from the world it was written in.")
+  const head = _('The game server has loaded a different world: you are now in "{{world}}", and your last session was in "{{from}}".', vars)
+  const rest = change.beenHere
+    ? _('You have been in "{{world}}" before. These are back as you left them: your memory, to-do list, reminders and conversations, the base methods with their locations and setups, and the owner\'s rules for this world. Places and machines you know from "{{from}}" are not here.', vars)
+    : _('You have not been in "{{world}}" before. These start empty here: your memory, to-do list, reminders and conversations, and the base methods with their locations and setups; the owner\'s rules for this world are theirs to write. Places and machines you know from "{{from}}" are not here, and what you kept for "{{from}}" is there again when that world is loaded.', vars)
+  return `${head} ${rest} ${body}`
+}
 
 /**
  * Which line this event goes to. both: major events of the body that both lines need to know. The work line handles
@@ -401,8 +424,15 @@ export class Lines {
       ...(deps.chatLog ? { chatLog: deps.chatLog } : {}),
       ...(deps.now ? { now: deps.now } : {}),
     })
+    const untold = new Set<LineName>(deps.worldChange?.lines ?? [])
+    const takeWorldNote = (line: LineName) => (): string | undefined => {
+      if (!deps.worldChange || !untold.delete(line)) return undefined
+      deps.worldChangeTold?.(line)
+      return worldChangeNote(deps.worldChange)
+    }
     this.work = new Agent({
       ...common,
+      takeWorldNote: takeWorldNote('work'),
       ...model('work'),
       ...persist('work'),
       line: 'work',
@@ -419,6 +449,7 @@ export class Lines {
     })
     this.talk = new Agent({
       ...common,
+      takeWorldNote: takeWorldNote('talk'),
       ...model('talk'),
       ...persist('talk'),
       line: 'talk',

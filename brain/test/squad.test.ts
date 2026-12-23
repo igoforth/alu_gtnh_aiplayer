@@ -337,7 +337,8 @@ describe('a squad: what each sees', () => {
     })
     assert.deepEqual(whisper(await tools(solo, 'talk')), [false])
     assert.deepEqual(await extra(solo, 'work'), [])
-    assert.equal((solo.llm.requests[0]!.system ?? '').includes('squad'), false)
+    // No section on a squad; that base methods and manuals are a squad's to share is said to every bot
+    assert.equal((solo.llm.requests[0]!.system ?? '').includes('# Your squad'), false)
   })
 })
 

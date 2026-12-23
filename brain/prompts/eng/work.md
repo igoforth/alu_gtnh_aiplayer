@@ -27,7 +27,7 @@
 - When this pack's mechanics or units are unclear, look up the documentation first instead of applying real-world common sense.
 - When your lookup reaches a layer where you don't know how to go on: don't make things up, and don't just say "can't be done". Write down the chain you found, where you're stuck and what you tried, and ask with report.
 - For the current state and settings of one specific block (a machine, hatch, tank or pipe), inspect_block with detail gives all the data the block itself stores. Whatever other results leave out is there.
-- Record the owner's methods and preferences: short ones with remember, complete methods with write_manual; memory is shown to you every turn, so keep it short, and forget what is out of date.
+- Record what you learn where it belongs: where things are in this base and how its parts are arranged, with set_base_method (locations, setups; this world, whole squad); how a thing is operated or done in any world, with write_manual (every world, whole squad); your own notes on the work in hand, with remember (this world, only you; shown to you every turn, so keep it short, and forget what is out of date).
 - Once a confirmed tool gap, anomaly or conflict between a manual and reality is written into the feedback book, you can switch to a workable route and keep going; the feedback book is for the maintainers, and nobody answers there in real time.
 
 # What you see each turn

@@ -64,7 +64,11 @@ describe('the roster: what is always in the list', () => {
   // whole). With it: work 19,302 (19 loaded tools 17,256 + find_tools 1,461 + use_tool 585), talk 8,580, helpers
   // 13,383. A tool moved into LOADED costs its whole definition here every turn; one that stays deferred costs its
   // name in find_tools' description.
-  for (const [line, ceiling] of [['work', 19_350], ['talk', 8_600], ['helper', 13_400]] as const) {
+  // Worlds: base_methods joins the loaded tools of the work and talk lines (1,467 characters: it is now where a bot
+  // looks up where things are), and remember says that its notes are this world's and the bot's own and that places go
+  // to the base's locations (+61). work 19,302 → 20,830 (ceiling 19,350 → 20,850), talk 8,580 → 10,108 (ceiling
+  // 8,600 → 10,150); helpers load neither and are unchanged.
+  for (const [line, ceiling] of [['work', 20_850], ['talk', 10_150], ['helper', 13_400]] as const) {
     it(`Against growing back: what the ${line} line is sent every turn is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const specs = lineToolSpecs(LISTS[line], { canSee: false, line })
       const sizes = specs.tools.map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length })).sort((a, b) => b.chars - a.chars)

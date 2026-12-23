@@ -1985,8 +1985,8 @@ it('end to end: going online and offline automatically is on → with no real pe
   assert.equal(alu().online, true)
   await waitFor('the command reached the talk line', () => talk.requests.some((r) => JSON.stringify(r.body.messages).includes('See how many steel ingots the storage still has')), 10_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   await untilLogged('Alu came online by itself: The owner sent an instruction from the panel.')
-  // "This server" from the settings is in the prompt of its turn
-  assert.ok(talk.requests.some((r) => JSON.stringify(r.body).includes('The owner calls the server you are on now \\"Test server\\"') && JSON.stringify(r.body).includes('Use materials freely.')))
+  // "This world" from the settings is in the prompt of its turn
+  assert.ok(talk.requests.some((r) => JSON.stringify(r.body).includes('You are in the world \\"Test server\\".') && JSON.stringify(r.body).includes('Use materials freely.')))
   // The entry just recorded on the panel is there too: the prompt says that 1 machine has a recorded purpose
   assert.ok(talk.requests.some((r) => JSON.stringify(r.body).includes('# Base methods') && JSON.stringify(r.body).includes('Also recorded: what 1 machine is for')))
   // The job is done and still nobody is there: offline again

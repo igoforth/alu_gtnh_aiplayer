@@ -1139,7 +1139,7 @@ describe('panel: conversation, AI player, memory', () => {
     })
     const s = await setup(t, {}, { dir, packdata })
     await s.login()
-    assert.deepEqual((await s.call('GET', '/api/methods')).json, { available: true, total: 0, counts: { part: 0, ready: 0, same: 0, order: 0, thing: 0, machine: 0 }, entries: [] })
+    assert.deepEqual((await s.call('GET', '/api/methods')).json, { available: true, total: 0, counts: { part: 0, ready: 0, same: 0, order: 0, thing: 0, machine: 0, location: 0, setup: 0 }, entries: [] })
     // Record four: a kind of part, the general order, an equally specific thing, a machine
     const plate = await s.call('PUT', '/api/methods', { part: 'plate', way: '卷板机', from: 'ingot', why: 'one ingot per plate' })
     assert.equal(plate.status, 200)
@@ -1153,7 +1153,7 @@ describe('panel: conversation, AI player, memory', () => {
     const rule = (await s.call('PUT', '/api/methods', { use: '有序合成', over: '压模机', noTools: true })).json.entry
     assert.deepEqual([rule.key, rule.kind, rule.use, rule.over, rule.noTools, rule.stale], ['same:有序合成>压模机', 'same', '有序合成', '压模机', true, false])
     const listed = (await s.call('GET', '/api/methods')).json
-    assert.deepEqual([listed.total, listed.counts], [6, { part: 1, ready: 1, same: 1, order: 1, thing: 1, machine: 1 }])
+    assert.deepEqual([listed.total, listed.counts], [6, { part: 1, ready: 1, same: 1, order: 1, thing: 1, machine: 1, location: 0, setup: 0 }])
     assert.deepEqual(listed.entries.map((m: { key: string }) => m.key), ['part:plate', 'ready:ingot', 'same:有序合成>压模机', 'order', 'thing:demo:pin/0', 'machine:16,64,-8'])
     // Each says whether it still matches (stale); a recipe for a specific thing has its current number (recipeNow)
     assert.deepEqual(listed.entries.map((m: { stale?: boolean }) => m.stale), [false, false, false, false, false, false])
@@ -2331,7 +2331,9 @@ describe('panel: the two lines', () => {
     // 41,750 → 16,900: the tool search. Only the 19 loaded tools, find_tools and use_tool are in the list (19,300
     // characters, 69,200 before); the other 48 are named in find_tools' description. Now 16,945; the lower bound
     // goes from 30,000 to 12,000 with it
-    assert.ok(work.history.estimatedTokens > 12_000 && work.history.estimatedTokens < 17_000, `work ${work.history.estimatedTokens}`)
+    // 16,900 → 17,950: worlds. base_methods joins the loaded tools, and remember and the prompt say what goes where;
+    // now 17,883
+    assert.ok(work.history.estimatedTokens > 12_000 && work.history.estimatedTokens < 17_950, `work ${work.history.estimatedTokens}`)
     // The work line's field in the overview has the same number
     assert.equal((await s.call('GET', '/api/overview')).json.histories.work.estimatedTokens, work.history.estimatedTokens)
     // The talk line was woken for one turn by what the work line left; the number its fake model reports is absurd
