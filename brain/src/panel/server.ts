@@ -1201,6 +1201,8 @@ export class PanelServer {
       adapters: listAdapters().map((a) => ({
         ...a,
         label: t(a.label),
+        ...(a.signIn ? { signIn: t(a.signIn) } : {}),
+        ...(a.localHint ? { localHint: t(a.localHint) } : {}),
         ...(a.extraBodyHint ? { extraBodyHint: t(a.extraBodyHint) } : {}),
         options: a.options.map((o) => ({ ...o, description: t(o.description) })),
       })),

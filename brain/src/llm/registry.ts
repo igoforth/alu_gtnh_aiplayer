@@ -29,6 +29,9 @@ export interface AdapterInfo {
   label: string
   baseUrlExample: string
   local: boolean
+  /** Of a local adapter: whose login it uses, and what to do before using it. */
+  signIn?: string
+  localHint?: string
   extraBodyPlaceholder?: string
   extraBodyHint?: string
   ignoresExtraBody?: boolean
@@ -42,7 +45,8 @@ export function listAdapters(): AdapterInfo[] {
       kind,
       label: a.label,
       baseUrlExample: a.baseUrlExample,
-      local: a.local === true,
+      local: a.local !== undefined,
+      ...(a.local ? { signIn: a.local.signIn, localHint: a.local.hint } : {}),
       ...(a.extraBodyPlaceholder ? { extraBodyPlaceholder: a.extraBodyPlaceholder } : {}),
       ...(a.extraBodyHint ? { extraBodyHint: a.extraBodyHint } : {}),
       ...(a.ignoresExtraBody ? { ignoresExtraBody: true } : {}),

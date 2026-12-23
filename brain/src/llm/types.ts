@@ -203,8 +203,15 @@ export interface AdapterDeps {
 export interface Adapter {
   label: string
   baseUrlExample: string
-  /** Runs on this machine with its own login: the provider has no base URL and no API key. */
-  local?: boolean
+  /** Has a sign-in of its own (a subscription): the provider has no base URL and no API key. */
+  local?: {
+    /** What it is called; a provider without a label is named after it. */
+    name: string
+    /** Whose login it uses, for the panel's provider card (translatable via N_). */
+    signIn: string
+    /** What to do before using it, shown in the panel's provider form in place of the address and key (translatable via N_). */
+    hint: string
+  }
   /** Example JSON placeholder shown in the panel's "Extra request parameters" box. */
   extraBodyPlaceholder?: string
   /** Short hint shown under the panel's "Extra request parameters" box (translatable via N_). */

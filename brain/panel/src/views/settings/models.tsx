@@ -265,7 +265,7 @@ function ProviderCard({ p, lines, state, busy }: { p: Provider; lines: LineChoic
         </ActButton>
       </div>
       {adapter?.local === true ? (
-        <Kv pairs={[[_('Sign-in'), <span key="v">{_('The Claude subscription of Claude Code on this machine')}</span>]]} />
+        <Kv pairs={[[_('Sign-in'), <span key="v">{adapter.signIn}</span>]]} />
       ) : (
         <Kv
           pairs={[

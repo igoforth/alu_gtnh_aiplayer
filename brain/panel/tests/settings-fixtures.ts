@@ -126,7 +126,16 @@ export const providers = (): ProviderState => ({
         { key: 'cacheConversation', description: 'Cache the conversation history too', type: 'boolean', default: false },
       ],
     },
-    { kind: 'claude-code', label: 'Claude Code (Claude subscription, no API key)', baseUrlExample: '', local: true, ignoresExtraBody: true, options: [] },
+    {
+      kind: 'claude-code',
+      label: 'Claude Code (Claude subscription, no API key)',
+      baseUrlExample: '',
+      local: true,
+      signIn: 'The Claude subscription of Claude Code on this machine',
+      localHint: 'No URL or key needed: run claude auth login first.',
+      ignoresExtraBody: true,
+      options: [],
+    },
   ],
 })
 

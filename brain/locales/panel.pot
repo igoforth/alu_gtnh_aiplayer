@@ -411,8 +411,8 @@ msgid "About {{before}} → {{after}} tokens (trial: this is how it would be aft
 msgstr ""
 
 #: panel/src/views/knowledge/memory.tsx:73
-#: panel/src/views/settings/model-forms.tsx:321
-#: panel/src/views/settings/model-forms.tsx:469
+#: panel/src/views/settings/model-forms.tsx:319
+#: panel/src/views/settings/model-forms.tsx:467
 msgid "Add"
 msgstr ""
 
@@ -442,7 +442,7 @@ msgstr ""
 msgid "Add provider"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:463
+#: panel/src/views/settings/model-forms.tsx:461
 msgid "Add provider-specific request body fields as documented by the API."
 msgstr ""
 
@@ -802,8 +802,8 @@ msgstr ""
 #: panel/src/views/knowledge/methods.tsx:860
 #: panel/src/views/now/work.tsx:365
 #: panel/src/views/now/work.tsx:386
-#: panel/src/views/settings/model-forms.tsx:324
-#: panel/src/views/settings/model-forms.tsx:475
+#: panel/src/views/settings/model-forms.tsx:322
+#: panel/src/views/settings/model-forms.tsx:473
 #: panel/src/views/todo/todo.tsx:216
 #: panel/src/views/todo/todo.tsx:262
 msgid "Cancel"
@@ -1286,7 +1286,7 @@ msgstr ""
 msgid "Default"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:437
+#: panel/src/views/settings/model-forms.tsx:435
 msgid "Default 120"
 msgstr ""
 
@@ -1418,7 +1418,7 @@ msgid "Display"
 msgstr ""
 
 #: panel/src/views/settings/model-forms.tsx:265
-#: panel/src/views/settings/model-forms.tsx:395
+#: panel/src/views/settings/model-forms.tsx:393
 msgid "Display name"
 msgstr ""
 
@@ -1569,8 +1569,8 @@ msgstr ""
 msgid "Empty slot"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:415
-#: panel/src/views/settings/model-forms.tsx:427
+#: panel/src/views/settings/model-forms.tsx:413
+#: panel/src/views/settings/model-forms.tsx:425
 msgid "Empty uses the API default"
 msgstr ""
 
@@ -1662,15 +1662,15 @@ msgstr ""
 msgid "Extra request headers"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:305
+#: panel/src/views/settings/model-forms.tsx:303
 msgid "Extra request headers (JSON object, optional)"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:368
+#: panel/src/views/settings/model-forms.tsx:366
 msgid "Extra request parameters"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:454
+#: panel/src/views/settings/model-forms.tsx:452
 msgid "Extra request parameters (JSON object, shallow-merged into the request body, optional)"
 msgstr ""
 
@@ -2013,7 +2013,7 @@ msgstr ""
 msgid "Give it an instruction"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:430
+#: panel/src/views/settings/model-forms.tsx:428
 msgid "Give models that think for a long time more."
 msgstr ""
 
@@ -3066,10 +3066,6 @@ msgstr ""
 msgid "Night"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:298
-msgid "No URL or key needed: the brain calls the model through Claude Code on this machine, using the Claude subscription that the system user running the brain is signed in with (run claude auth login as that user first)."
-msgstr ""
-
 #: panel/src/views/now/activity.tsx:103
 msgid "No activity yet"
 msgstr ""
@@ -3508,7 +3504,7 @@ msgstr ""
 msgid "On the cursor: {{name}} ×{{n}}"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:446
+#: panel/src/views/settings/model-forms.tsx:444
 msgid "On: the pictures it looks at (sketches of the world and of drafts, pictures you upload) are really sent to it. Off: it gets only text descriptions. Pictures cost much more than text; if the model does not actually accept pictures, “Test connection” reports it."
 msgstr ""
 
@@ -3616,7 +3612,7 @@ msgstr ""
 msgid "Optional."
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:405
+#: panel/src/views/settings/model-forms.tsx:403
 msgid "Optional; when empty, the model name is shown"
 msgstr ""
 
@@ -3644,7 +3640,7 @@ msgstr ""
 msgid "Output container (x y z)"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:408
+#: panel/src/views/settings/model-forms.tsx:406
 msgid "Output limit (tokens)"
 msgstr ""
 
@@ -3653,7 +3649,7 @@ msgstr ""
 msgid "Output limit {{tokens}}"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:317
+#: panel/src/views/settings/model-forms.tsx:315
 msgid "Output limit, temperature and thinking settings belong to each model: set them on the model after adding it."
 msgstr ""
 
@@ -4190,8 +4186,8 @@ msgstr ""
 #: panel/src/views/knowledge/methods.tsx:857
 #: panel/src/views/settings/language.tsx:54
 #: panel/src/views/settings/limits.tsx:140
-#: panel/src/views/settings/model-forms.tsx:321
-#: panel/src/views/settings/model-forms.tsx:469
+#: panel/src/views/settings/model-forms.tsx:319
+#: panel/src/views/settings/model-forms.tsx:467
 #: panel/src/views/settings/player.tsx:86
 #: panel/src/views/settings/player.tsx:206
 #: panel/src/views/settings/player.tsx:396
@@ -4207,7 +4203,7 @@ msgstr ""
 
 #: panel/src/views/knowledge/memory.tsx:67
 #: panel/src/views/settings/model-forms.tsx:241
-#: panel/src/views/settings/model-forms.tsx:385
+#: panel/src/views/settings/model-forms.tsx:383
 msgid "Saved"
 msgstr ""
 
@@ -4803,7 +4799,7 @@ msgstr ""
 msgid "Tell {{name}} what you want done; it hands out the work"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:418
+#: panel/src/views/settings/model-forms.tsx:416
 msgid "Temperature"
 msgstr ""
 
@@ -4816,11 +4812,11 @@ msgstr ""
 msgid "Test"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:472
+#: panel/src/views/settings/model-forms.tsx:470
 msgid "Test connection"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:478
+#: panel/src/views/settings/model-forms.tsx:476
 #: panel/src/views/settings/models.tsx:220
 msgid "Testing…"
 msgstr ""
@@ -4856,10 +4852,6 @@ msgstr ""
 
 #: panel/src/views/settings/model-forms.tsx:149
 msgid "The API returned an empty list; type the name in by hand."
-msgstr ""
-
-#: panel/src/views/settings/models.tsx:268
-msgid "The Claude subscription of Claude Code on this machine"
 msgstr ""
 
 #: panel/src/lib/game.ts:11
@@ -5281,7 +5273,7 @@ msgstr ""
 msgid "This method is no longer in the current recipe book"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:443
+#: panel/src/views/settings/model-forms.tsx:441
 msgid "This model can see pictures"
 msgstr ""
 
@@ -5371,7 +5363,7 @@ msgstr ""
 msgid "Time"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:430
+#: panel/src/views/settings/model-forms.tsx:428
 msgid "Timeout (seconds)"
 msgstr ""
 
@@ -5387,7 +5379,7 @@ msgstr ""
 msgid "Tip"
 msgstr ""
 
-#: panel/src/views/settings/model-forms.tsx:397
+#: panel/src/views/settings/model-forms.tsx:395
 msgid "To keep two sets of settings for the same model (say, with thinking on and off) and compare them, tell them apart by this name."
 msgstr ""
 

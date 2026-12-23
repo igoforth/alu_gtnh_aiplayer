@@ -787,7 +787,13 @@ async function listClaudeCodeModels(config: ProviderConfig, deps: AdapterDeps & 
 export const claudeCode: Adapter = {
   label: N_('Claude Code (Claude subscription, no API key)'),
   baseUrlExample: '',
-  local: true,
+  local: {
+    name: 'Claude Code',
+    signIn: N_('The Claude subscription of Claude Code on this machine'),
+    hint: N_(
+      'No URL or key needed: the brain calls the model through Claude Code on this machine, using the Claude subscription that the system user running the brain is signed in with (run claude auth login as that user first).',
+    ),
+  },
   ignoresExtraBody: true,
   options: [
     {

@@ -20,8 +20,12 @@ export interface Adapter {
   kind: string
   label: string
   baseUrlExample: string
-  /** Runs on this machine (Claude Code): no URL and no key. */
+  /** Uses a subscription's own sign-in (Claude Code): no URL and no key. */
   local?: boolean
+  /** Of a local adapter: whose login it uses. */
+  signIn?: string
+  /** Of a local adapter: what to do before using it. */
+  localHint?: string
   /** Example JSON placeholder shown in the "Extra request parameters" box. */
   extraBodyPlaceholder?: string
   /** Short hint shown under the "Extra request parameters" box. */
