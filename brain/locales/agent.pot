@@ -136,6 +136,11 @@ msgstr ""
 msgid "(What people said this turn was attached to the previous message; it is not repeated here.)"
 msgstr ""
 
+#. Keep the placeholders: {{size}}
+#: src/tools/computers.ts:414
+msgid "(cut: the file is {{size}} bytes)"
+msgstr ""
+
 #: src/agent/helpers.ts:631
 #: src/agent/helpers.ts:632
 msgid "(left nothing written)"
@@ -297,6 +302,7 @@ msgstr ""
 #: src/agent/events.ts:368
 #: src/agent/prompt.ts:111
 #: src/tools/chat.ts:128
+#: src/tools/computers.ts:362
 #: src/tools/waypoints.ts:37
 msgid "; "
 msgstr ""
@@ -328,6 +334,10 @@ msgstr ""
 
 #: src/tools/chisel.ts:21
 msgid "A chisel is a hand tool, not a machine and not a recipe: held and right-clicked it opens its own screen (open_screen with \"item\": the chisel), the blocks go in, and the variant wanted is clicked there (screens manual). Chisels are items: find_item \"chisel\"."
+msgstr ""
+
+#: src/tools/computers.ts:316
+msgid "A line break was added at the end: typing into cat cannot leave the last line open."
 msgstr ""
 
 #. Keep the placeholders: {{max}}
@@ -366,6 +376,10 @@ msgstr ""
 
 #: src/tools/methods.ts:546
 msgid "A way, e.g. \"Shaped Crafting\"."
+msgstr ""
+
+#: src/tools/computers.ts:596
+msgid "Absolute, e.g. /home/a.lua."
 msgstr ""
 
 #. Keep the placeholders: {{now}} {{reason}} {{task}} {{was}} {{where}}
@@ -539,6 +553,11 @@ msgstr ""
 msgid "Every turn that follows the note is newer."
 msgstr ""
 
+#. Keep the placeholders: {{status}}
+#: src/tools/computers.ts:511
+msgid "Exit status the shell reported: {{status}}."
+msgstr ""
+
 #: src/tools/crafting.ts:62
 msgid "Find items, and fluids, by name: words of the English or Chinese name, the id, or an ore-dictionary name (every word must match). Gives the name, id/meta, how many recipes make and use each, its ore names, and its chisel group if it is in one; a fluid with its internal name. Names are the English ones shown in the game, the ones your owner says. With 5 or fewer items listed, each also has its tooltip (what a player reads hovering over it) and its page in the in-game guide; an id/meta as query is that one item."
 msgstr ""
@@ -560,6 +579,11 @@ msgstr ""
 #. Keep the placeholders: {{text}}
 #: src/agent/events.ts:367
 msgid "From the work line: {{text}}"
+msgstr ""
+
+#. Keep the placeholders: {{what}}
+#: src/tools/computers.ts:362
+msgid "Handed to the keyboard: {{what}}. Whether the computer took it shows only on the screen."
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{report}} {{title}}
@@ -673,6 +697,11 @@ msgstr ""
 msgid "In this step only {{tools}} will run (spoken in the game as usual); the text you write is still only for your owner, on the panel. Any other tool you call will not run."
 msgstr ""
 
+#. Keep the placeholders: {{line}} {{path}}
+#: src/tools/computers.ts:634
+msgid "Inserted after line {{line}} of {{path}}."
+msgstr ""
+
 #: src/tools/crafting.ts:85
 msgid "Instead of \"id\": a fluid, by name or internal name, e.g. \"molten steel\", \"molten.steel\"."
 msgstr ""
@@ -702,6 +731,10 @@ msgstr ""
 
 #: src/agent/helpers.ts:201
 msgid "It had not finished when the brain restarted; everything it had thought of is lost."
+msgstr ""
+
+#: src/tools/computers.ts:78
+msgid "It has no screen connected."
 msgstr ""
 
 #: src/agent/agent.ts:1835
@@ -766,6 +799,21 @@ msgstr ""
 #. Keep the placeholders: {{text}}
 #: src/agent/agent.ts:1830
 msgid "It wrote nothing in the wrap-up step; the last thing it wrote this turn: {{text}}"
+msgstr ""
+
+#: src/tools/computers.ts:572
+msgid "Its bytes are not valid UTF-8 text: what could not be read as text shows as �."
+msgstr ""
+
+#: src/tools/computers.ts:341
+#: src/tools/computers.ts:427
+#: src/tools/computers.ts:594
+msgid "Its case, screen or keyboard."
+msgstr ""
+
+#. Keep the placeholders: {{error}}
+#: src/tools/computers.ts:76
+msgid "Its last error: {{error}}."
 msgstr ""
 
 #. Keep the placeholders: {{task}}
@@ -855,6 +903,11 @@ msgstr ""
 msgid "My tasks have failed several times in a row, so I'm stopping for now until someone takes a look."
 msgstr ""
 
+#. Keep the placeholders: {{reason}}
+#: src/tools/computers.ts:109
+msgid "No computer here can be used: {{reason}}."
+msgstr ""
+
 #: src/agent/context.ts:144
 msgid "No one spoke to you this turn. Only your owner, on the panel, sees the text you write; people in the game do not. To speak in the game, use say or whisper."
 msgstr ""
@@ -872,6 +925,25 @@ msgstr ""
 msgid "Not all of this was said: {{notes}}. What was not said can be said later."
 msgstr ""
 
+#: src/tools/computers.ts:138
+msgid "Not done: a helper only looks, and this would type at the computer. Leave it to the work line."
+msgstr ""
+
+#. Keep the placeholders: {{path}}
+#: src/tools/computers.ts:582
+msgid "Not edited: {{path}} is not valid UTF-8 text, and writing it back as text would change it."
+msgstr ""
+
+#. Keep the placeholders: {{bytes}} {{max}} {{path}}
+#: src/tools/computers.ts:583
+msgid "Not edited: {{path}} is {{bytes}} bytes, and at most {{max}} are written through a keyboard."
+msgstr ""
+
+#. Keep the placeholders: {{reason}}
+#: src/tools/computers.ts:122
+msgid "Not read: {{reason}}."
+msgstr ""
+
 #: src/tools/chat.ts:107
 msgid "Nothing of this was said: too many of your chat lines are still waiting to be sent, so its 1 line could not be queued. Say it again in a few seconds."
 msgstr ""
@@ -879,6 +951,59 @@ msgstr ""
 #. Keep the placeholders: {{lines}}
 #: src/tools/chat.ts:108
 msgid "Nothing of this was said: too many of your chat lines are still waiting to be sent, so its {{lines}} lines could not be queued. Say it again in a few seconds."
+msgstr ""
+
+#. Keep the placeholders: {{line}} {{lines}} {{path}}
+#: src/tools/computers.ts:631
+msgid "Nothing was changed: insert_line {{line}} is beyond the end of {{path}}, which has {{lines}} lines."
+msgstr ""
+
+#. Keep the placeholders: {{path}}
+#: src/tools/computers.ts:619
+msgid "Nothing was changed: old_str does not occur in {{path}}. It must match the file exactly, spaces and line breaks included."
+msgstr ""
+
+#. Keep the placeholders: {{count}} {{lines}} {{path}}
+#: src/tools/computers.ts:621
+msgid "Nothing was changed: old_str occurs {{count}} times in {{path}} (lines {{lines}}). Give more of the text around the one you mean, so that it occurs once."
+msgstr ""
+
+#: src/tools/computers.ts:113
+msgid "Nothing was sent: a task of yours is running, and a computer is used while you have none. Wait for it to end (or cancel_task), then call this again."
+msgstr ""
+
+#. Keep the placeholders: {{reason}}
+#: src/tools/computers.ts:122
+msgid "Nothing was sent: {{reason}}."
+msgstr ""
+
+#. Keep the placeholders: {{reason}}
+#: src/tools/computers.ts:111
+msgid "Nothing was sent: {{reason}}. Walk there with go_to, then call this again."
+msgstr ""
+
+#: src/tools/computers.ts:160
+msgid "Nothing was typed: the last line on the screen is not an OpenOS shell prompt (a path, then \" #\"), so a program may be running or something is half typed. Use computer_screen to see to it (ctrl+c interrupts a program), then call this again."
+msgstr ""
+
+#. Keep the placeholders: {{why}}
+#: src/tools/computers.ts:156
+msgid "Nothing was typed: {{why}}."
+msgstr ""
+
+#. Keep the placeholders: {{bytes}} {{max}}
+#: src/tools/computers.ts:287
+msgid "Nothing was written: the file would be {{bytes}} bytes, and at most {{max}} are written through a keyboard."
+msgstr ""
+
+#. Keep the placeholders: {{path}}
+#: src/tools/computers.ts:312
+msgid "Nothing was written: {{path}} has characters an OpenOS command line cannot carry, and the shell is not in a directory above it to drop the file into. cd there first (computer_shell), then call this again."
+msgstr ""
+
+#. Keep the placeholders: {{max}}
+#: src/tools/computers.ts:573
+msgid "Only its first {{max}} bytes were read."
 msgstr ""
 
 #: src/tools/crafting.ts:291
@@ -916,6 +1041,10 @@ msgstr ""
 msgid "Panel → work line: stop; {{what}}."
 msgstr ""
 
+#: src/tools/computers.ts:343
+msgid "Pressed in order, e.g. enter, ctrl+c, ctrl+d, up, tab."
+msgstr ""
+
 #: src/agent/run-log.ts:187
 msgid "Program"
 msgstr ""
@@ -933,6 +1062,11 @@ msgstr ""
 #. Keep the placeholders: {{players}}
 #: src/agent/presence.ts:103
 msgid "Real players are on the server ({{players}})"
+msgstr ""
+
+#. Keep the placeholders: {{line}} {{path}}
+#: src/tools/computers.ts:625
+msgid "Replaced the text at line {{line}} of {{path}}."
 msgstr ""
 
 #: src/agent/run-log.ts:187
@@ -964,6 +1098,10 @@ msgstr ""
 msgid "Routine {{id}} could not cancel its task {{task}} when it stopped: {{error}}"
 msgstr ""
 
+#: src/tools/computers.ts:422
+msgid "Run a command line in the OpenOS shell of an OpenComputers computer, typed at its keyboard: gives stdout, stderr and the exit status the shell reported. Only at a shell prompt, from within reach of its screen or keyboard. A program that draws on the screen or waits for keys needs computer_screen. OpenOS is not bash: read the computers manual first."
+msgstr ""
+
 #: src/agent/context.ts:39
 msgid "Saturday"
 msgstr ""
@@ -978,6 +1116,24 @@ msgstr ""
 msgid "Saved production plans: {{count}}. planner list shows them all with ids, read opens one."
 msgstr ""
 
+#. Keep the placeholders: {{height}} {{width}}
+#: src/tools/computers.ts:83
+msgid "Screen {{width}}x{{height}}, keyboard attached."
+msgstr ""
+
+#. Keep the placeholders: {{height}} {{width}}
+#: src/tools/computers.ts:82
+msgid "Screen {{width}}x{{height}}, no keyboard attached: it takes no input."
+msgstr ""
+
+#: src/tools/computers.ts:94
+msgid "Screen:"
+msgstr ""
+
+#: src/tools/computers.ts:429
+msgid "Seconds to wait (default 20); then it is left running."
+msgstr ""
+
 #: src/agent/helpers.ts:228
 msgid "Send out a new one if you still need it."
 msgstr ""
@@ -985,6 +1141,10 @@ msgstr ""
 #. Keep the placeholders: {{name}}
 #: src/tools/squad.ts:114
 msgid "Sent {{name}} out of the game."
+msgstr ""
+
+#: src/tools/computers.ts:428
+msgid "Several lines run one after the other."
 msgstr ""
 
 #: src/agent/agent.ts:2003
@@ -1018,6 +1178,11 @@ msgstr ""
 #. Keep the placeholders: {{items}}
 #: src/agent/events.ts:368
 msgid "Still open: {{items}}"
+msgstr ""
+
+#. Keep the placeholders: {{files}} {{seconds}}
+#: src/tools/computers.ts:483
+msgid "Still running after {{seconds}} s; it was left running. ctrl+c with computer_screen interrupts it (ctrl+alt+c kills it). Its output so far is below; the shell writes in blocks, so the latest may be missing. The temporary files {{files}} stay until you rm them or the computer restarts."
 msgstr ""
 
 #: src/agent/helpers.ts:614
@@ -1116,6 +1281,10 @@ msgstr ""
 msgid "Text it wrote (only the owner sees it, on the panel)"
 msgstr ""
 
+#: src/tools/computers.ts:107
+msgid "The body on the game server is older than computers: it cannot read or use OpenComputers computers."
+msgstr ""
+
 #: src/agent/events.ts:346
 msgid "The body's task queue and routine have been canceled, the step you were thinking through was interrupted, and the events you had not handled yet were set aside. This is only to tell you what happened; nothing needs to be done about it. Wait for new instructions before doing anything more."
 msgstr ""
@@ -1156,6 +1325,30 @@ msgstr ""
 msgid "The bridge token file {{file}} is empty"
 msgstr ""
 
+#. Keep the placeholders: {{script}}
+#: src/tools/computers.ts:445
+msgid "The command was not run: its script did not arrive in {{script}} as typed (is /tmp full, or did the computer drop input?)."
+msgstr ""
+
+#. Keep the placeholders: {{at}} {{seconds}}
+#: src/tools/computers.ts:72
+msgid "The computer at {{at}} is running (up {{seconds}} s)."
+msgstr ""
+
+#. Keep the placeholders: {{at}}
+#: src/tools/computers.ts:72
+msgid "The computer at {{at}} is running, paused."
+msgstr ""
+
+#. Keep the placeholders: {{at}}
+#: src/tools/computers.ts:74
+msgid "The computer at {{at}} is switched off."
+msgstr ""
+
+#: src/tools/computers.ts:477
+msgid "The computer stopped while the command ran; what it printed went with /tmp."
+msgstr ""
+
 #. Keep the placeholders: {{hard}} {{share}} {{tokens}} {{waiting}}
 #: src/agent/agent.ts:2101
 msgid "The context is about {{tokens}} tokens, more than {{share}} times the threshold ({{hard}} tokens), and no handoff note is being written in the background{{waiting}}: compacting in place, and taking the next turn once that is done."
@@ -1183,6 +1376,11 @@ msgstr ""
 #. Keep the placeholders: {{set}} {{task}} {{was}} {{where}}
 #: src/agent/events.ts:291
 msgid "The drop-and-go batch for task {{task}} is done: the programmed circuit at {{where}} has been set back to the original {{was}} (this batch used {{set}})"
+msgstr ""
+
+#. Keep the placeholders: {{path}}
+#: src/tools/computers.ts:306
+msgid "The file was dropped onto the screen, but {{path}} on the disk is not what was sent, and the shell prompt is gone."
 msgstr ""
 
 #: src/agent/agent.ts:1006
@@ -1221,6 +1419,11 @@ msgstr ""
 #. Keep the placeholders: {{last}} {{range}} {{tokens}}
 #: src/agent/agent.ts:2151
 msgid "The history is over the threshold (the context is about {{tokens}} tokens): started writing {{range}} into a handoff note in the background, and this line keeps running as usual. Once written, it is swapped in before the next turn, with the turns after turn {{last}} following it unchanged."
+msgstr ""
+
+#. Keep the placeholders: {{at}}
+#: src/tools/computers.ts:68
+msgid "The keyboard at {{at}} is connected to no computer."
 msgstr ""
 
 #. Keep the placeholders: {{ago}} {{kind}} {{text}}
@@ -1341,12 +1544,42 @@ msgstr ""
 msgid "The rules the owner wrote for this place, in their own words:"
 msgstr ""
 
+#. Keep the placeholders: {{at}}
+#: src/tools/computers.ts:68
+msgid "The screen at {{at}} is connected to no computer."
+msgstr ""
+
+#: src/tools/computers.ts:91
+msgid "The screen could not be read: its resolution kept changing. Look again."
+msgstr ""
+
+#: src/tools/computers.ts:93
+msgid "The screen is blank."
+msgstr ""
+
+#: src/tools/computers.ts:93
+msgid "The screen is switched off."
+msgstr ""
+
 #: src/agent/events.ts:319
 msgid "The server is shutting down"
 msgstr ""
 
+#: src/tools/computers.ts:510
+msgid "The shell came back without reporting a status: the script stopped before its last line."
+msgstr ""
+
+#: src/tools/computers.ts:328
+msgid "The shell prompt did not come back; ctrl+d or ctrl+c with computer_screen ends what is still reading."
+msgstr ""
+
 #: src/agent/agent.ts:573
 msgid "The talk line"
+msgstr ""
+
+#. Keep the placeholders: {{files}}
+#: src/tools/computers.ts:512
+msgid "The temporary files {{files}} are still there; rm them when the shell is free."
 msgstr ""
 
 #: src/store/manuals.ts:202
@@ -1356,6 +1589,20 @@ msgstr ""
 #. Keep the placeholders: {{length}} {{max}}
 #: src/store/manuals.ts:204
 msgid "The text of the manual is {{length}} characters; it can be at most {{max}}. If it is too long, split it into several manuals"
+msgstr ""
+
+#: src/tools/computers.ts:336
+msgid "The text on the screen of an OpenComputers computer and whether it runs. With \"text\" or \"keys\": typed at its keyboard first (text, then keys; from within reach). For what computer_shell cannot do: answering a program, ctrl+c to interrupt one, ctrl+alt+c to kill it. Details: computers manual."
+msgstr ""
+
+#. Keep the placeholders: {{path}}
+#: src/tools/computers.ts:321
+msgid "The text was typed at the keyboard, but there is no {{path}} on the disk."
+msgstr ""
+
+#. Keep the placeholders: {{have}} {{line}} {{path}} {{sent}}
+#: src/tools/computers.ts:322
+msgid "The text was typed at the keyboard, but {{path}} on the disk is not what was sent: {{have}} bytes there, {{sent}} sent, first difference at line {{line}}."
 msgstr ""
 
 #: src/agent/lines.ts:697
@@ -1429,6 +1676,12 @@ msgstr ""
 #. Keep the placeholders: {{name}}
 #: src/store/manuals.ts:209
 msgid "There is already a manual named \"{{name}}\" (names ignore case)"
+msgstr ""
+
+#. Keep the placeholders: {{path}}
+#: src/tools/computers.ts:568
+#: src/tools/computers.ts:581
+msgid "There is no file {{path}} on the computer."
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{newer}} {{ran}} {{seconds}}
@@ -1560,6 +1813,14 @@ msgstr ""
 msgid "Turn {{turn}} was stopped ({{calls}}, {{model}})"
 msgstr ""
 
+#: src/tools/computers.ts:342
+msgid "Typed as it is; no Enter is added."
+msgstr ""
+
+#: src/tools/computers.ts:589
+msgid "View or edit a file on an OpenComputers computer, with the commands of a text editor tool. view reads from its disk (a directory is listed). create, str_replace (old_str must occur exactly once) and insert write the whole file back through the keyboard, at a shell prompt and from within reach, then read it back to confirm."
+msgstr ""
+
 #. Keep the placeholders: {{id}} {{note}} {{summary}}
 #: src/agent/events.ts:331
 msgid "Watcher {{id}} triggered ({{summary}}): {{note}}"
@@ -1602,6 +1863,10 @@ msgstr ""
 #. Keep the placeholders: {{text}}
 #: src/agent/agent.ts:1828
 msgid "What it wrote in the wrap-up step (with no tools): {{text}}"
+msgstr ""
+
+#: src/tools/computers.ts:599
+msgid "What replaces it, or the text to insert."
 msgstr ""
 
 #: src/agent/prompt.ts:225
@@ -1691,6 +1956,16 @@ msgstr ""
 
 #: src/store/manuals.ts:200
 msgid "Write one line saying when to read this manual: it goes in the list of manuals the model sees"
+msgstr ""
+
+#. Keep the placeholders: {{bytes}} {{path}}
+#: src/tools/computers.ts:301
+msgid "Wrote {{path}} ({{bytes}} bytes) by dropping the file onto the screen. Read back from the disk, it matches."
+msgstr ""
+
+#. Keep the placeholders: {{bytes}} {{path}}
+#: src/tools/computers.ts:317
+msgid "Wrote {{path}} ({{bytes}} bytes) by typing it into cat. Read back from the disk, it matches."
 msgstr ""
 
 #: src/agent/prompt.ts:213
@@ -1933,6 +2208,14 @@ msgstr ""
 msgid "could not cancel the body's tasks ({{error}})"
 msgstr ""
 
+#: src/tools/computers.ts:611
+msgid "create needs file_text: the whole content of the file."
+msgstr ""
+
+#: src/tools/computers.ts:597
+msgid "create: the whole file."
+msgstr ""
+
 #: src/agent/agent.ts:417
 msgid "cut off by the output limit"
 msgstr ""
@@ -1969,6 +2252,14 @@ msgstr ""
 #. Keep the placeholders: {{dimension}}
 #: src/agent/events.ts:258
 msgid "in {{dimension}}"
+msgstr ""
+
+#: src/tools/computers.ts:627
+msgid "insert needs insert_line and new_str."
+msgstr ""
+
+#: src/tools/computers.ts:600
+msgid "insert: after this line (0: at the top)."
 msgstr ""
 
 #. Keep the placeholders: {{step}} {{turn}}
@@ -2050,8 +2341,21 @@ msgstr ""
 msgid "just sent out"
 msgstr ""
 
+#. Keep the placeholders: {{keys}}
+#: src/tools/computers.ts:361
+msgid "keys {{keys}}"
+msgstr ""
+
 #: src/agent/agent.ts:2262
 msgid "leaving it for the next turn"
+msgstr ""
+
+#: src/tools/computers.ts:148
+msgid "no computer is connected here"
+msgstr ""
+
+#: src/tools/computers.ts:154
+msgid "no keyboard is attached to its screen"
 msgstr ""
 
 #: src/agent/events.ts:293
@@ -2075,6 +2379,10 @@ msgstr ""
 
 #: src/agent/agent.ts:2391
 msgid "nothing written: there are no turns to replace outside the most recent stretch"
+msgstr ""
+
+#: src/tools/computers.ts:607
+msgid "path must be absolute, starting with /."
 msgstr ""
 
 #. Keep the placeholders: {{dim}} {{pos}}
@@ -2229,6 +2537,14 @@ msgstr ""
 msgid "stopped, and left this"
 msgstr ""
 
+#: src/tools/computers.ts:615
+msgid "str_replace needs old_str: the text to replace."
+msgstr ""
+
+#: src/tools/computers.ts:598
+msgid "str_replace: the text to replace."
+msgstr ""
+
 #: src/agent/lines.ts:918
 msgid "the body had no task in progress"
 msgstr ""
@@ -2239,6 +2555,14 @@ msgstr ""
 
 #: src/agent/agent.ts:869
 msgid "the brain stopped or restarted"
+msgstr ""
+
+#: src/tools/computers.ts:152
+msgid "the computer has no screen"
+msgstr ""
+
+#: src/tools/computers.ts:150
+msgid "the computer is switched off (to switch it on, sneak and right-click its case with an empty hand: use_item with sneak)"
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{perLine}} {{sent}}
@@ -2366,6 +2690,19 @@ msgstr ""
 msgid "unknown reason"
 msgstr ""
 
+#: src/tools/computers.ts:601
+msgid "view: [first, last] line; -1 is the end."
+msgstr ""
+
+#. Keep the placeholders: {{first}} {{last}} {{lines}}
+#: src/tools/computers.ts:531
+msgid "view_range [{{first}}, {{last}}] is outside the file, which has {{lines}} lines."
+msgstr ""
+
+#: src/tools/computers.ts:528
+msgid "view_range is two whole numbers: [first, last], last -1 for the end."
+msgstr ""
+
 #. Keep the placeholders: {{tasks}}
 #: src/agent/agent.ts:1854
 msgid "waiting for the task it started to end: {{tasks}}"
@@ -2435,6 +2772,16 @@ msgstr ""
 #. Keep the placeholders: {{after}} {{before}} {{cause}} {{did}} {{recent}}
 #: src/agent/agent.ts:2247
 msgid "{{cause}}, so first tidied up everything outside the last {{recent}} turns: {{did}}. The history went from {{before}} to {{after}} characters."
+msgstr ""
+
+#. Keep the placeholders: {{chars}}
+#: src/tools/computers.ts:360
+msgid "{{chars}} characters pasted"
+msgstr ""
+
+#. Keep the placeholders: {{chars}}
+#: src/tools/computers.ts:360
+msgid "{{chars}} characters typed"
 msgstr ""
 
 #. Keep the placeholders: {{count}}
@@ -2511,6 +2858,11 @@ msgstr ""
 #. Keep the placeholders: {{id}} {{kind}} {{name}}
 #: src/agent/run-log.ts:203
 msgid "{{kind}} {{id}} ({{name}})"
+msgstr ""
+
+#. Keep the placeholders: {{label}}
+#: src/tools/computers.ts:413
+msgid "{{label}}: (nothing)"
 msgstr ""
 
 #. Keep the placeholders: {{line}}
@@ -2632,6 +2984,16 @@ msgstr ""
 #. Keep the placeholders: {{n}}
 #: src/agent/events.ts:409
 msgid "{{n}} steps"
+msgstr ""
+
+#. Keep the placeholders: {{path}} {{total}}
+#: src/tools/computers.ts:566
+msgid "{{path}} is a directory with {{total}} entries (files with their size in bytes):"
+msgstr ""
+
+#. Keep the placeholders: {{bytes}} {{lines}} {{path}}
+#: src/tools/computers.ts:574
+msgid "{{path}}: {{bytes}} bytes, {{lines}} lines."
 msgstr ""
 
 #. Keep the placeholders: {{player}}
@@ -2762,4 +3124,9 @@ msgstr ""
 #. Keep the placeholders: {{length}}
 #: src/store/activity-log.ts:251
 msgid "… (truncated; originally {{length}} characters)"
+msgstr ""
+
+#. Keep the placeholders: {{more}}
+#: src/tools/computers.ts:565
+msgid "… and {{more}} more."
 msgstr ""

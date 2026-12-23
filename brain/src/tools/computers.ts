@@ -1,0 +1,636 @@
+// OpenComputers computers, worked the way a player at the keyboard works one.
+// Three tools shaped like the ones a coding model already knows: a shell (computer_shell), a text editor
+// (computer_edit) and the screen with its keyboard (computer_screen).
+// Looking is read straight from the server: the screen's text, the machine's state, the files on its disks. Everything
+// that changes the computer goes through its keyboard as the bot's player: key presses, pastes, a file dropped onto
+// the screen (computer.* in docs/PROTOCOL.md). The computer never says whether it took what was typed, so each
+// tool reads the effect back from the screen or the disk and says plainly when there is none.
+//
+// The shell tool has no channel of its own either. It types a small script into /tmp, runs it with `source` with
+// stdout and stderr sent to files, and reads those files from the server once a last file says the shell is back.
+
+import { BridgeError } from '../bridge/protocol.ts'
+import type { BlockPos, ComputerFacts, ComputerFile, ComputerScreen } from '../bridge/protocol.ts'
+import { N_, _, t } from '../i18n/agent.ts'
+import { formatPos } from './format.ts'
+import { arr, int, num, obj, pos, str } from './schema.ts'
+import { fail } from './types.ts'
+import type { Tool, ToolContext, ToolResult } from './types.ts'
+
+/** Waits and names the tools use; tests shorten the waits and fix the names. */
+export const computerSettings = {
+  /** After a line is sent, before the next: a program that has just started must be the one to read it. */
+  settleMs: 400,
+  /** Between two looks at the disk or the screen while waiting. */
+  pollMs: 250,
+  /** How long a written file may take to show on the disk. */
+  writeWaitMs: 4000,
+  /** How long the computer may take to read one part of a file typed into cat and close it. */
+  promptWaitMs: 30_000,
+  /** The part of a temporary file's name that tells one command from the next. */
+  newId: (): string => Math.random().toString(36).slice(2, 6).padEnd(4, '0'),
+}
+
+export const SHELL_TIMEOUT_DEFAULT_SEC = 20
+export const SHELL_TIMEOUT_MAX_SEC = 300
+/** The largest file computer_edit reads whole or writes back. */
+export const EDIT_MAX_BYTES = 262_144
+/** What one dropped file carries at most (the mod's default limit). */
+const DROP_MAX_BYTES = 65_536
+const DROP_NAME_MAX = 128
+/** One paste into cat: below the mod's 65,536 characters and the 1,024 signals its queue holds. */
+const PASTE_MAX_CHARS = 60_000
+const PASTE_MAX_LINES = 900
+/** Text up to this long is typed key by key; longer text is pasted. */
+const TYPE_MAX_CHARS = 120
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+// ── Facts ──
+
+/**
+ * The directory an OpenOS shell prompt shows, when the last line on the screen is one: OpenOS's prompt is the host
+ * name and a colon if it has one, the working directory, then " # ". Anything typed after it, or another program's
+ * prompt, is not a shell waiting for a line.
+ */
+export function shellPrompt(lines: readonly string[]): { cwd: string } | undefined {
+  let last = lines.length - 1
+  while (last >= 0 && lines[last]!.trim() === '') last--
+  if (last < 0) return undefined
+  const found = /^(?:[^\s/:]+:)?(\/\S*) #$/.exec(lines[last]!.trimEnd())
+  return found ? { cwd: found[1]! } : undefined
+}
+
+/** One sentence on what is at the position and whether it runs. */
+export function stateLine(at: BlockPos, s: ComputerFacts & { keyboard?: boolean; width?: number; height?: number; hasScreen?: boolean }): string {
+  const parts: string[] = []
+  if (s.computer === false) {
+    parts.push(s.block === 'keyboard' ? _('The keyboard at {{at}} is connected to no computer.', { at: formatPos(at) }) : _('The screen at {{at}} is connected to no computer.', { at: formatPos(at) }))
+  } else {
+    const where = formatPos(s.at ?? at)
+    if (s.running === true) {
+      parts.push(s.paused === true ? _('The computer at {{at}} is running, paused.', { at: where }) : _('The computer at {{at}} is running (up {{seconds}} s).', { at: where, seconds: Math.round(s.uptime ?? 0) }))
+    } else {
+      parts.push(_('The computer at {{at}} is switched off.', { at: where }))
+    }
+    if (s.error) parts.push(_('Its last error: {{error}}.', { error: s.error }))
+  }
+  if (s.hasScreen === false) parts.push(_('It has no screen connected.'))
+  else if (s.width !== undefined && s.height !== undefined) {
+    parts.push(
+      s.keyboard === false
+        ? _('Screen {{width}}x{{height}}, no keyboard attached: it takes no input.', { width: s.width, height: s.height })
+        : _('Screen {{width}}x{{height}}, keyboard attached.', { width: s.width, height: s.height }),
+    )
+  }
+  return parts.join(' ')
+}
+
+function screenText(s: ComputerScreen): string {
+  if (s.hasScreen === false) return ''
+  if (s.unreadable === true) return _('The screen could not be read: its resolution kept changing. Look again.')
+  const lines = s.lines ?? []
+  if (lines.length === 0) return s.on === false ? _('The screen is switched off.') : _('The screen is blank.')
+  return `${_('Screen:')}\n${lines.join('\n')}`
+}
+
+function screenReport(at: BlockPos, s: ComputerScreen): string {
+  const text = screenText(s)
+  return text === '' ? stateLine(at, s) : `${stateLine(at, s)}\n${text}`
+}
+
+/** What a failed computer.* call means for the model, or undefined when it is not one of the known ways. */
+function explain(e: unknown, acting: boolean): ToolResult | undefined {
+  if (!(e instanceof BridgeError)) return undefined
+  switch (e.code) {
+    case 'unknown_method':
+      return fail(_('The body on the game server is older than computers: it cannot read or use OpenComputers computers.'))
+    case 'not_installed':
+      return fail(_('No computer here can be used: {{reason}}.', { reason: e.message }))
+    case 'out_of_reach':
+      return fail(_('Nothing was sent: {{reason}}. Walk there with go_to, then call this again.', { reason: e.message }))
+    case 'busy':
+      return fail(_('Nothing was sent: a task of yours is running, and a computer is used while you have none. Wait for it to end (or cancel_task), then call this again.'))
+    case 'not_found':
+    case 'bad_request':
+    case 'too_large':
+    case 'denied':
+    case 'no_keyboard':
+    case 'no_screen':
+    case 'not_running':
+    case 'io_error':
+      return fail(acting ? _('Nothing was sent: {{reason}}.', { reason: e.message }) : _('Not read: {{reason}}.', { reason: e.message }))
+    default:
+      return undefined
+  }
+}
+
+async function guarded(acting: boolean, run: () => Promise<ToolResult>): Promise<ToolResult> {
+  try {
+    return await run()
+  } catch (e) {
+    const told = explain(e, acting)
+    if (told) return told
+    throw e
+  }
+}
+
+const HELPER_ONLY_LOOKS = N_('Not done: a helper only looks, and this would type at the computer. Leave it to the work line.')
+
+/**
+ * The screen as it is when a line is about to be typed into the shell: the machine running, a screen with a keyboard,
+ * and a shell prompt on its last line. Otherwise why not, with what the screen shows.
+ */
+async function atPrompt(ctx: ToolContext, at: BlockPos): Promise<{ cwd: string } | ToolResult> {
+  const s = await ctx.bridge.computerScreen(ctx.botName, at)
+  const why =
+    s.computer === false
+      ? _('no computer is connected here')
+      : s.running !== true
+        ? _('the computer is switched off (to switch it on, sneak and right-click its case with an empty hand: use_item with sneak)')
+        : s.hasScreen === false
+          ? _('the computer has no screen')
+          : s.keyboard === false
+            ? _('no keyboard is attached to its screen')
+            : undefined
+  if (why) return fail(`${_('Nothing was typed: {{why}}.', { why })}\n${screenReport(at, s)}`)
+  const prompt = shellPrompt(s.lines ?? [])
+  if (!prompt) {
+    return fail(
+      `${_('Nothing was typed: the last line on the screen is not an OpenOS shell prompt (a path, then " #"), so a program may be running or something is half typed. Use computer_screen to see to it (ctrl+c interrupts a program), then call this again.')}\n${screenReport(at, s)}`,
+    )
+  }
+  return prompt
+}
+
+// ── Files, read from the server ──
+
+interface WholeFile {
+  text: string
+  size: number
+  /** False when the file is longer than what was read. */
+  whole: boolean
+  utf8: boolean
+}
+
+/** A file's text, read in parts; undefined when there is no such file. */
+async function readWhole(ctx: ToolContext, at: BlockPos, path: string, maxBytes = EDIT_MAX_BYTES): Promise<WholeFile | undefined> {
+  let text = ''
+  let offset = 0
+  let utf8 = true
+  for (;;) {
+    let part: ComputerFile
+    try {
+      part = await ctx.bridge.computerRead(ctx.botName, at, path, { offset, limit: 65_536 })
+    } catch (e) {
+      if (e instanceof BridgeError && e.code === 'not_found' && /^no such file/.test(e.message)) return undefined
+      throw e
+    }
+    text += part.text ?? ''
+    if (part.utf8 === false) utf8 = false
+    const size = part.size ?? 0
+    if (part.eof !== false || part.next === undefined || part.next <= offset) return { text, size, whole: true, utf8 }
+    offset = part.next
+    if (offset >= maxBytes) return { text, size, whole: false, utf8 }
+  }
+}
+
+/** Waits until the file on the disk reads as this text; the last thing read when it never does. */
+async function readUntil(ctx: ToolContext, at: BlockPos, path: string, expected: string, waitMs: number): Promise<WholeFile | undefined> {
+  const until = Date.now() + waitMs
+  for (;;) {
+    const now = await readWhole(ctx, at, path)
+    if (now && now.whole && now.text === expected) return now
+    if (Date.now() >= until || ctx.signal?.aborted === true) return now
+    await sleep(computerSettings.pollMs)
+  }
+}
+
+// ── Files, written at the keyboard ──
+
+/** A path as a word of an OpenOS command line; undefined when the shell has no way to be given it. */
+export function shellWord(path: string): string | undefined {
+  if (/^[\w./+@%,-]+$/.test(path)) return path
+  return /["$`\\\n\r*?;|&<>!']/.test(path) ? undefined : `"${path}"`
+}
+
+/** Text cut into pastes that each fit the computer's signal queue, at line ends. */
+export function pasteChunks(text: string, maxLines = PASTE_MAX_LINES, maxChars = PASTE_MAX_CHARS): string[] {
+  const chunks: string[] = []
+  let current = ''
+  let lines = 0
+  for (const line of text.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+    if (current !== '' && (lines + 1 > maxLines || current.length + line.length > maxChars)) {
+      chunks.push(current)
+      current = ''
+      lines = 0
+    }
+    current += line
+    lines++
+  }
+  if (current !== '') chunks.push(current)
+  return chunks
+}
+
+/**
+ * Types a file through `cat`: the command line, then the text pasted into cat's input, then Ctrl+D. A long file goes
+ * in several parts, the later ones appended. The text must end with a line break: Ctrl+D drops a line left open.
+ * After each part it waits for the disk to hold everything typed so far, which is the only sign that cat has read it
+ * all and closed the file: a screen read too early still shows the prompt from before. Returns what the disk holds
+ * at the end, or undefined when there is no such file.
+ */
+async function typeIntoCat(ctx: ToolContext, at: BlockPos, word: string, path: string, text: string): Promise<WholeFile | undefined> {
+  const first = await ctx.bridge.computerInput(ctx.botName, at, { paste: `cat > ${word}\n` })
+  // The body says how many signals the computer queues; a paste is one for each line.
+  const maxLines = Math.max(16, Math.min(PASTE_MAX_LINES, (first.queue ?? 1024) - 24))
+  const chunks = pasteChunks(text, maxLines)
+  let typed = ''
+  let now: WholeFile | undefined
+  for (let i = 0; i < Math.max(1, chunks.length); i++) {
+    if (i > 0) await ctx.bridge.computerInput(ctx.botName, at, { paste: `cat >> ${word}\n` })
+    await sleep(computerSettings.settleMs)
+    const chunk = chunks[i]
+    await ctx.bridge.computerInput(ctx.botName, at, { ...(chunk ? { paste: chunk } : {}), keys: ['ctrl+d'] })
+    typed += chunk ?? ''
+    now = await readUntil(ctx, at, path, typed, computerSettings.promptWaitMs)
+    if (!now || now.text !== typed) return now
+  }
+  return now
+}
+
+/** The name a file dropped while the shell is in cwd must carry to land at path; undefined when it cannot. */
+export function dropName(cwd: string, path: string): string | undefined {
+  const base = cwd.endsWith('/') ? cwd : `${cwd}/`
+  if (!path.startsWith(base)) return undefined
+  const name = path.slice(base.length)
+  if (name === '' || name.length > DROP_NAME_MAX) return undefined
+  return name.split('/').every((part) => part !== '' && part !== '.' && part !== '..') ? name : undefined
+}
+
+function firstDifference(a: string, b: string): number {
+  const la = a.split('\n')
+  const lb = b.split('\n')
+  let i = 0
+  while (i < la.length && i < lb.length && la[i] === lb[i]) i++
+  return i + 1
+}
+
+/**
+ * Writes a whole file as a player and reads it back. Dropped onto the screen when the shell stands in a directory
+ * above it and it fits (OpenOS writes a dropped file under the shell's directory, exactly as sent); otherwise typed
+ * into cat, which always ends the last line.
+ */
+async function writeWhole(ctx: ToolContext, at: BlockPos, path: string, content: string): Promise<ToolResult> {
+  const prompt = await atPrompt(ctx, at)
+  if ('content' in prompt) return prompt
+  const bytes = Buffer.byteLength(content, 'utf8')
+  if (bytes > EDIT_MAX_BYTES) return fail(_('Nothing was written: the file would be {{bytes}} bytes, and at most {{max}} are written through a keyboard.', { bytes, max: EDIT_MAX_BYTES }))
+
+  const name = dropName(prompt.cwd, path)
+  if (name !== undefined && bytes <= DROP_MAX_BYTES) {
+    let dropped = true
+    try {
+      await ctx.bridge.computerDrop(ctx.botName, at, name, content)
+    } catch (e) {
+      if (!(e instanceof BridgeError) || (e.code !== 'too_large' && e.code !== 'bad_request')) throw e
+      dropped = false
+    }
+    if (dropped) {
+      const now = await readUntil(ctx, at, path, content, computerSettings.writeWaitMs)
+      if (now && now.whole && now.text === content) {
+        return { content: _('Wrote {{path}} ({{bytes}} bytes) by dropping the file onto the screen. Read back from the disk, it matches.', { path, bytes }) }
+      }
+      // A drop that left nothing, or something else, says why only on the screen; typing it is the other way.
+      const s = await ctx.bridge.computerScreen(ctx.botName, at)
+      if (!shellPrompt(s.lines ?? [])) {
+        return fail(`${_('The file was dropped onto the screen, but {{path}} on the disk is not what was sent, and the shell prompt is gone.', { path })}\n${screenReport(at, s)}`)
+      }
+    }
+  }
+
+  const word = shellWord(path)
+  if (word === undefined) return fail(_('Nothing was written: {{path}} has characters an OpenOS command line cannot carry, and the shell is not in a directory above it to drop the file into. cd there first (computer_shell), then call this again.', { path }))
+  const expected = content.endsWith('\n') || content === '' ? content : `${content}\n`
+  const now = await typeIntoCat(ctx, at, word, path, expected)
+  if (now && now.whole && now.text === expected) {
+    const added = expected === content ? '' : ` ${_('A line break was added at the end: typing into cat cannot leave the last line open.')}`
+    return { content: `${_('Wrote {{path}} ({{bytes}} bytes) by typing it into cat. Read back from the disk, it matches.', { path, bytes: Buffer.byteLength(expected, 'utf8') })}${added}` }
+  }
+  const s = await ctx.bridge.computerScreen(ctx.botName, at)
+  const what = !now
+    ? _('The text was typed at the keyboard, but there is no {{path}} on the disk.', { path })
+    : _('The text was typed at the keyboard, but {{path}} on the disk is not what was sent: {{have}} bytes there, {{sent}} sent, first difference at line {{line}}.', {
+        path,
+        have: now.size,
+        sent: Buffer.byteLength(expected, 'utf8'),
+        line: firstDifference(now.text, expected),
+      })
+  const stuck = shellPrompt(s.lines ?? []) ? '' : ` ${_('The shell prompt did not come back; ctrl+d or ctrl+c with computer_screen ends what is still reading.')}`
+  return fail(`${what}${stuck}\n${screenReport(at, s)}`)
+}
+
+// ── computer_screen ──
+
+export const computerScreen: Tool = {
+  name: 'computer_screen',
+  description: N_(
+    'The text on the screen of an OpenComputers computer and whether it runs. With "text" or "keys": typed at its keyboard first (text, then keys; from within reach). For what computer_shell cannot do: answering a program, ctrl+c to interrupt one, ctrl+alt+c to kill it. Details: computers manual.',
+  ),
+  inputSchema: obj(
+    {
+      at: pos(N_('Its case, screen or keyboard.')),
+      text: str(N_('Typed as it is; no Enter is added.'), { maxLength: 4000 }),
+      keys: arr(N_('Pressed in order, e.g. enter, ctrl+c, ctrl+d, up, tab.'), str(undefined, { maxLength: 24 }), { max: 32 }),
+    },
+    ['at'],
+  ),
+  run: (ctx: ToolContext, i: { at: BlockPos; text?: string; keys?: string[] }) => {
+    const typing = (i.text !== undefined && i.text !== '') || (i.keys?.length ?? 0) > 0
+    return guarded(typing, async () => {
+      const lines: string[] = []
+      if (typing) {
+        if (ctx.helper !== undefined) return fail(t(HELPER_ONLY_LOOKS))
+        const text = i.text ?? ''
+        const pasted = text.length > TYPE_MAX_CHARS
+        const sent = await ctx.bridge.computerInput(ctx.botName, i.at, {
+          ...(text === '' ? {} : pasted ? { paste: text } : { text }),
+          ...(i.keys && i.keys.length > 0 ? { keys: i.keys } : {}),
+        })
+        const what: string[] = []
+        if (text !== '') what.push(pasted ? _('{{chars}} characters pasted', { chars: text.length }) : _('{{chars}} characters typed', { chars: text.length }))
+        if (sent.sent?.keys?.length) what.push(_('keys {{keys}}', { keys: sent.sent.keys.join(', ') }))
+        lines.push(_('Handed to the keyboard: {{what}}. Whether the computer took it shows only on the screen.', { what: what.join(_('; ')) }))
+        await sleep(computerSettings.settleMs)
+      }
+      const s = await ctx.bridge.computerScreen(ctx.botName, i.at)
+      lines.push(screenReport(i.at, s))
+      return { content: lines.join('\n'), data: s }
+    })
+  },
+}
+
+// ── computer_shell ──
+
+export interface ShellFiles {
+  script: string
+  out: string
+  err: string
+  status: string
+  done: string
+  all: string
+}
+
+export function shellFiles(id: string): ShellFiles {
+  const base = `/tmp/alu-${id}`
+  return { script: `${base}.sh`, out: `${base}.out`, err: `${base}.err`, status: `${base}.rc`, done: `${base}.end`, all: `${base}.*` }
+}
+
+/**
+ * The script a command runs from: its lines, then one that writes the status the shell holds for the last of them.
+ * `source` runs each line as a command line of its own, so a redirect on `source` catches everything they print.
+ */
+export function shellScript(command: string, files: ShellFiles): string {
+  const lines = command
+    .replace(/\r/g, '')
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+  return `${[...lines, `echo $? > ${files.status}`].join('\n')}\n`
+}
+
+/** The line typed at the prompt. The second command runs whatever the first did, and tells that the shell is back. */
+export function shellRunLine(files: ShellFiles): string {
+  return `source ${files.script} > ${files.out} 2> ${files.err} < /dev/null; echo 1 > ${files.done}\n`
+}
+
+/** The status the script wrote; undefined when the file is missing or holds no number. */
+export function shellStatus(text: string | undefined): number | undefined {
+  const found = /^\s*(-?\d+)\s*$/.exec(text ?? '')
+  return found ? Number(found[1]) : undefined
+}
+
+function shellReport(parts: { status?: number; out?: WholeFile; err?: WholeFile }, head: string): string {
+  const section = (label: string, f: WholeFile | undefined): string[] => {
+    if (!f || f.text === '') return [_('{{label}}: (nothing)', { label })]
+    const cut = f.whole ? '' : ` ${_('(cut: the file is {{size}} bytes)', { size: f.size })}`
+    return [`${label}:${cut}`, f.text.replace(/\n$/, '')]
+  }
+  return [head, ...section('stdout', parts.out), ...section('stderr', parts.err)].join('\n')
+}
+
+export const computerShell: Tool = {
+  name: 'computer_shell',
+  description: N_(
+    'Run a command line in the OpenOS shell of an OpenComputers computer, typed at its keyboard: gives stdout, stderr and the exit status the shell reported. Only at a shell prompt, from within reach of its screen or keyboard. A program that draws on the screen or waits for keys needs computer_screen. OpenOS is not bash: read the computers manual first.',
+  ),
+  inputSchema: obj(
+    {
+      at: pos(N_('Its case, screen or keyboard.')),
+      command: str(N_('Several lines run one after the other.'), { maxLength: 4000 }),
+      timeout: num(N_('Seconds to wait (default 20); then it is left running.'), { min: 1, max: SHELL_TIMEOUT_MAX_SEC }),
+    },
+    ['at', 'command'],
+  ),
+  run: (ctx: ToolContext, i: { at: BlockPos; command: string; timeout?: number }) =>
+    guarded(true, async () => {
+      if (ctx.helper !== undefined) return fail(t(HELPER_ONLY_LOOKS))
+      const at = i.at
+      const prompt = await atPrompt(ctx, at)
+      if ('content' in prompt) return prompt
+      const files = shellFiles(computerSettings.newId())
+      const script = shellScript(i.command, files)
+
+      const written = await typeIntoCat(ctx, at, files.script, files.script, script)
+      if (!written || written.text !== script) {
+        const s = await ctx.bridge.computerScreen(ctx.botName, at)
+        return fail(`${_('The command was not run: its script did not arrive in {{script}} as typed (is /tmp full, or did the computer drop input?).', { script: files.script })}\n${screenReport(at, s)}`)
+      }
+
+      await ctx.bridge.computerInput(ctx.botName, at, { paste: shellRunLine(files) })
+      const waitMs = Math.round((i.timeout ?? SHELL_TIMEOUT_DEFAULT_SEC) * 1000)
+      const until = Date.now() + waitMs
+      let finished = false
+      let stopped: ComputerScreen | undefined
+      for (let poll = 0; ; poll++) {
+        await sleep(computerSettings.pollMs)
+        let gone = false
+        try {
+          if (await readWhole(ctx, at, files.done, 64)) {
+            finished = true
+            break
+          }
+        } catch (e) {
+          // /tmp itself is gone: the computer stopped, and took it along.
+          if (!(e instanceof BridgeError) || e.code !== 'not_found') throw e
+          gone = true
+        }
+        if (gone || poll % 8 === 7) {
+          const s = await ctx.bridge.computerScreen(ctx.botName, at)
+          if (gone || s.running !== true) {
+            stopped = s
+            break
+          }
+        }
+        if (Date.now() >= until || ctx.signal?.aborted === true) break
+      }
+
+      if (stopped) {
+        return fail(`${_('The computer stopped while the command ran; what it printed went with /tmp.')}\n${screenReport(at, stopped)}`)
+      }
+      const out = await readWhole(ctx, at, files.out, 131_072)
+      const err = await readWhole(ctx, at, files.err, 131_072)
+      if (!finished) {
+        const s = await ctx.bridge.computerScreen(ctx.botName, at)
+        const head = _(
+          'Still running after {{seconds}} s; it was left running. ctrl+c with computer_screen interrupts it (ctrl+alt+c kills it). Its output so far is below; the shell writes in blocks, so the latest may be missing. The temporary files {{files}} stay until you rm them or the computer restarts.',
+          { seconds: Math.round(waitMs / 1000), files: files.all },
+        )
+        return { content: `${shellReport({ ...(out ? { out } : {}), ...(err ? { err } : {}) }, head)}\n${screenReport(at, s)}`, isError: true, data: { finished: false, stdout: out?.text ?? '', stderr: err?.text ?? '' } }
+      }
+      const status = shellStatus((await readWhole(ctx, at, files.status, 64))?.text)
+
+      // Tidy up, and see that it happened: the line is typed like any other.
+      await ctx.bridge.computerInput(ctx.botName, at, { paste: `rm ${files.all}\n` })
+      const prefix = files.script.slice('/tmp/'.length, -'sh'.length)
+      const cleanUntil = Date.now() + computerSettings.writeWaitMs
+      let left = 0
+      for (;;) {
+        await sleep(computerSettings.pollMs)
+        try {
+          const tmp = await ctx.bridge.computerList(ctx.botName, at, '/tmp', { limit: 200 })
+          left = (tmp.entries ?? []).filter((entry) => entry.name.startsWith(prefix)).length
+        } catch (e) {
+          if (!(e instanceof BridgeError)) throw e
+          left = 0
+        }
+        if (left === 0 || Date.now() >= cleanUntil || ctx.signal?.aborted === true) break
+      }
+
+      const head =
+        status === undefined
+          ? _('The shell came back without reporting a status: the script stopped before its last line.')
+          : _('Exit status the shell reported: {{status}}.', { status })
+      const tail = left > 0 ? `\n${_('The temporary files {{files}} are still there; rm them when the shell is free.', { files: files.all })}` : ''
+      return {
+        content: `${shellReport({ ...(out ? { out } : {}), ...(err ? { err } : {}) }, head)}${tail}`,
+        data: { finished: true, ...(status !== undefined ? { status } : {}), stdout: out?.text ?? '', stderr: err?.text ?? '' },
+      }
+    }),
+}
+
+// ── computer_edit ──
+
+/** Text with line numbers, as a text editor tool shows it; range is [first, last], last -1 meaning the end. */
+export function numbered(text: string, range?: readonly number[]): { text: string; lines: number } | { error: string } {
+  const lines = text === '' ? [] : text.replace(/\n$/, '').split('\n')
+  let first = 1
+  let last = lines.length
+  if (range !== undefined) {
+    if (range.length !== 2 || !Number.isInteger(range[0]) || !Number.isInteger(range[1])) return { error: _('view_range is two whole numbers: [first, last], last -1 for the end.') }
+    first = range[0]!
+    last = range[1] === -1 ? lines.length : range[1]!
+    if (first < 1 || first > Math.max(1, lines.length) || last < first) return { error: _('view_range [{{first}}, {{last}}] is outside the file, which has {{lines}} lines.', { first: range[0]!, last: range[1]!, lines: lines.length }) }
+    last = Math.min(last, lines.length)
+  }
+  const width = String(last).length
+  return { text: lines.slice(first - 1, last).map((line, n) => `${String(first + n).padStart(width)}\t${line}`).join('\n'), lines: lines.length }
+}
+
+function occurrences(text: string, part: string): number[] {
+  const at: number[] = []
+  for (let from = text.indexOf(part); from >= 0; from = text.indexOf(part, from + Math.max(1, part.length))) at.push(from)
+  return at
+}
+
+const lineOf = (text: string, index: number): number => text.slice(0, index).split('\n').length
+
+interface EditInput {
+  at: BlockPos
+  command: 'view' | 'create' | 'str_replace' | 'insert'
+  path: string
+  file_text?: string
+  old_str?: string
+  new_str?: string
+  insert_line?: number
+  view_range?: number[]
+}
+
+async function view(ctx: ToolContext, i: EditInput): Promise<ToolResult> {
+  let file: WholeFile | undefined
+  try {
+    file = await readWhole(ctx, i.at, i.path)
+  } catch (e) {
+    if (!(e instanceof BridgeError) || e.code !== 'bad_request' || !/is a directory/.test(e.message)) throw e
+    const listing = await ctx.bridge.computerList(ctx.botName, i.at, i.path, { limit: 200 })
+    const entries = (listing.entries ?? []).map((entry) => (entry.dir === true ? `${entry.name}/` : `${entry.name}  ${entry.size ?? 0}`))
+    const more = (listing.more ?? 0) > 0 ? `\n${_('… and {{more}} more.', { more: listing.more ?? 0 })}` : ''
+    return { content: `${_('{{path}} is a directory with {{total}} entries (files with their size in bytes):', { path: i.path, total: listing.total ?? entries.length })}\n${entries.join('\n')}${more}`, data: listing }
+  }
+  if (!file) return fail(_('There is no file {{path}} on the computer.', { path: i.path }))
+  const shown = numbered(file.text, i.view_range)
+  if ('error' in shown) return fail(shown.error)
+  const notes: string[] = []
+  if (!file.utf8) notes.push(_('Its bytes are not valid UTF-8 text: what could not be read as text shows as �.'))
+  if (!file.whole) notes.push(_('Only its first {{max}} bytes were read.', { max: EDIT_MAX_BYTES }))
+  const head = _('{{path}}: {{bytes}} bytes, {{lines}} lines.', { path: i.path, bytes: file.size, lines: shown.lines })
+  return { content: [[head, ...notes].join(' '), shown.text].filter((part) => part !== '').join('\n'), data: { size: file.size, lines: shown.lines } }
+}
+
+/** The file as it must be to be edited: there, all of it read, and text. */
+async function editable(ctx: ToolContext, i: EditInput): Promise<WholeFile | ToolResult> {
+  const file = await readWhole(ctx, i.at, i.path)
+  if (!file) return fail(_('There is no file {{path}} on the computer.', { path: i.path }))
+  if (!file.utf8) return fail(_('Not edited: {{path}} is not valid UTF-8 text, and writing it back as text would change it.', { path: i.path }))
+  if (!file.whole) return fail(_('Not edited: {{path}} is {{bytes}} bytes, and at most {{max}} are written through a keyboard.', { path: i.path, bytes: file.size, max: EDIT_MAX_BYTES }))
+  return file
+}
+
+export const computerEdit: Tool = {
+  name: 'computer_edit',
+  description: N_(
+    'View or edit a file on an OpenComputers computer, with the commands of a text editor tool. view reads from its disk (a directory is listed). create, str_replace (old_str must occur exactly once) and insert write the whole file back through the keyboard, at a shell prompt and from within reach, then read it back to confirm.',
+  ),
+  inputSchema: obj(
+    {
+      at: pos(N_('Its case, screen or keyboard.')),
+      command: str(undefined, { enum: ['view', 'create', 'str_replace', 'insert'] }),
+      path: str(N_('Absolute, e.g. /home/a.lua.'), { maxLength: 200 }),
+      file_text: { type: 'string', description: N_('create: the whole file.') },
+      old_str: str(N_('str_replace: the text to replace.')),
+      new_str: { type: 'string', description: N_('What replaces it, or the text to insert.') },
+      insert_line: int(N_('insert: after this line (0: at the top).'), { min: 0 }),
+      view_range: arr(N_('view: [first, last] line; -1 is the end.'), { type: 'integer' }, { min: 2, max: 2 }),
+    },
+    ['at', 'command', 'path'],
+  ),
+  run: (ctx: ToolContext, i: EditInput) =>
+    guarded(i.command !== 'view', async () => {
+      if (!i.path.startsWith('/')) return fail(_('path must be absolute, starting with /.'))
+      if (i.command === 'view') return view(ctx, i)
+      if (ctx.helper !== undefined) return fail(t(HELPER_ONLY_LOOKS))
+      if (i.command === 'create') {
+        if (i.file_text === undefined) return fail(_('create needs file_text: the whole content of the file.'))
+        return writeWhole(ctx, i.at, i.path, i.file_text)
+      }
+      if (i.command === 'str_replace') {
+        if (i.old_str === undefined) return fail(_('str_replace needs old_str: the text to replace.'))
+        const file = await editable(ctx, i)
+        if ('content' in file) return file
+        const found = occurrences(file.text, i.old_str)
+        if (found.length === 0) return fail(_('Nothing was changed: old_str does not occur in {{path}}. It must match the file exactly, spaces and line breaks included.', { path: i.path }))
+        if (found.length > 1) {
+          return fail(_('Nothing was changed: old_str occurs {{count}} times in {{path}} (lines {{lines}}). Give more of the text around the one you mean, so that it occurs once.', { count: found.length, path: i.path, lines: found.map((index) => lineOf(file.text, index)).join(', ') }))
+        }
+        const index = found[0]!
+        const written = await writeWhole(ctx, i.at, i.path, file.text.slice(0, index) + (i.new_str ?? '') + file.text.slice(index + i.old_str.length))
+        return written.isError === true ? written : { content: `${_('Replaced the text at line {{line}} of {{path}}.', { line: lineOf(file.text, index), path: i.path })} ${written.content}` }
+      }
+      if (i.insert_line === undefined || i.new_str === undefined) return fail(_('insert needs insert_line and new_str.'))
+      const file = await editable(ctx, i)
+      if ('content' in file) return file
+      const lines = file.text === '' ? [] : file.text.replace(/\n$/, '').split('\n')
+      if (i.insert_line > lines.length) return fail(_('Nothing was changed: insert_line {{line}} is beyond the end of {{path}}, which has {{lines}} lines.', { line: i.insert_line, path: i.path, lines: lines.length }))
+      lines.splice(i.insert_line, 0, ...i.new_str.replace(/\n$/, '').split('\n'))
+      const written = await writeWhole(ctx, i.at, i.path, `${lines.join('\n')}\n`)
+      return written.isError === true ? written : { content: `${_('Inserted after line {{line}} of {{path}}.', { line: i.insert_line, path: i.path })} ${written.content}` }
+    }),
+}

@@ -112,7 +112,7 @@ const ACTING = [
   'flatten_area', 'clear_area', 'fill_area', 'dig_blocks', 'place_blocks', 'build_blueprint',
   'start_routine', 'routine_status', 'stop_routine', 'publish_draft', 'delete_draft',
   'deposit_items', 'withdraw_items', 'collect_items', 'give_items', 'use_item', 'open_screen', 'click_slot', 'use_control', 'close_screen',
-  'press_key', 'hold_keys', 'quest_book',
+  'press_key', 'hold_keys', 'computer_shell', 'computer_edit', 'computer_screen', 'quest_book',
   'craft_item', 'process_items', 'cancel_task',
 ]
 // All tools a model that can see images gets. One that can't has two fewer: view_area and view_image.
@@ -418,7 +418,11 @@ describe('the list of tools the model gets', () => {
   // outside the list) as one tool for a player or a creature from list_entities, with what they hold and wear and a
   // creature's saved data, and says that chat lines carry only the speaker's position and dimension (746 chars,
   // +314 on each line). work 66,153 (ceiling 65,850 → 66,200), talk 22,697 (22,383 before; ceiling 22,500 → 22,750).
-  for (const [line, ceiling] of [['work', 66_200], ['talk', 22_750]] as const) {
+  // OpenComputers computers: three tools for the work line, shaped like the shell, text editor and screen tools a
+  // coding model already knows, so that their parameters need little telling (computer_shell 870, computer_edit
+  // 1,261, computer_screen 825; +2,956). How OpenOS differs from bash is in the computers manual, not here.
+  // work 69,109 (ceiling 66,200 → 69,150); the talk line has none of them and is unchanged.
+  for (const [line, ceiling] of [['work', 69_150], ['talk', 22_750]] as const) {
     it(`Against growing back: the list of tools ${line === 'work' ? 'the work line' : 'the talk line'} gets every turn (for a model that cannot see pictures) is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))
@@ -529,7 +533,8 @@ describe('library functions: not in the list, called in programs', () => {
     assert.doesNotMatch(/Your tools: (.*)\. Library functions/.exec(blind)![1]!, /view_area|view_image|\bsay\b|whisper/)
     // Include the new calculator's name in this one-off diagnostic; per-turn tool/index budgets are unchanged.
     // start_helper and helper_status are among the work line's tools: 1181 characters
-    assert.ok(blind.length < 1210, `${blind.length} characters`)
+    // The three computer tools are too: 1238 characters
+    assert.ok(blind.length < 1250, `${blind.length} characters`)
     for (const old of OLD_NAMES) assert.equal(blind.includes(old), false, old)
 
     const seeing = (await modelCalls(setup(t, { vision: true }), 'fly_to_the_moon')).content

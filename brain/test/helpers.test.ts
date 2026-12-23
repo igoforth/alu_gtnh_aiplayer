@@ -330,6 +330,8 @@ describe('helpers: look up, change nothing', () => {
     'worker_status', 'get_status', 'look_around', 'scan_area', 'inspect_block', 'inspect_item', 'find_blocks', 'list_containers', 'inspect_entity',
     'list_designs', 'run_program', 'view_draft', 'find_item', 'find_recipes', 'find_in_storage', 'find_machines', 'find_quests', 'get_quest',
     'read_guide', 'task_status', 'base_methods', 'list_manuals', 'read_manual', 'report_problem',
+    // The two computer tools that read (a screen, a file); what they would type they refuse for a helper (computers.test.ts)
+    'computer_edit', 'computer_screen',
   ]
   const RECORDING = 'records something, and what gets kept is for the line that sent you to decide. Put what is worth keeping in what you hand back.'
   const NOT_ITS = "is not a helper's: you do not speak in the game, hand work to the worker or send helpers. What you write last goes back to the line that sent you, which decides what to say, to whom, and what to do."
