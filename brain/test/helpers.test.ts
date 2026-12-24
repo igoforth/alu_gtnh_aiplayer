@@ -10,12 +10,10 @@ import assert from 'node:assert/strict'
 import { describe, it as base } from 'vitest'
 import { Presence } from '../src/agent/presence.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
-import { LlmError } from '../src/llm/index.ts'
-import type { GenerateRequest, GenerateResult } from '../src/llm/index.ts'
 import { ConfigStore, normalizeConfig } from '../src/store/config.ts'
 import { HelperStore } from '../src/store/helpers.ts'
 import { HELPER_TOOLS, TALK_TOOLS, WORK_TOOLS } from '../src/tools/index.ts'
-import { chat, lineCalls, llmDown, makeAgent, reply, told } from './agent-harness.ts'
+import { chat, held, lineCalls, llmDown, makeAgent, reply, told } from './agent-harness.ts'
 import type { AgentHarness, MakeAgentOptions, ScriptedLlm } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
 
@@ -24,47 +22,7 @@ const it = base.extend('h', () => setup())
 const TASK = 'The owner Steve wants 64 steel plates and asks whether the steel ingots in the storage are enough.\nLook up how steel plates are made and how many steel ingots the storage has, and work out how many are missing.'
 const HELPER_SYSTEM = /^You are the part of Alu's mind that she sent out to think about one thing\./
 
-function setup(opts: MakeAgentOptions = {}): AgentHarness {
-  const h = makeAgent({ helper: true, ...opts })
-  return h
-}
-
-/**
- * A model that is "thinking" for a step: it doesn't return before it is let go (release); when stopped (the request's
- * signal aborts) it throws aborted like a real adapter.
- * then is what it answers once let go.
- */
-function held(then: () => GenerateResult = () => reply('')): { fn: (req: GenerateRequest) => Promise<GenerateResult>; release(): void; asked: Promise<void> } {
-  let release!: () => void
-  let asked!: () => void
-  const opened = new Promise<void>((resolve) => (release = resolve))
-  const askedP = new Promise<void>((resolve) => (asked = resolve))
-  const fn = (req: GenerateRequest): Promise<GenerateResult> =>
-    new Promise((resolve, reject) => {
-      asked()
-      const onAbort = (): void => reject(new LlmError('aborted', 'the request was aborted'))
-      if (req.signal?.aborted) return onAbort()
-      req.signal?.addEventListener('abort', onAbort, { once: true })
-      void opened.then(() => resolve(then()))
-    })
-  return { fn, release, asked: askedP }
-}
-
-/** The result of a certain tool call in the n-th request of a line's model. */
-function toolResult(llm: ScriptedLlm, n: number, callId: string): string {
-  const messages = llm.requests[n]!.messages
-  const part = messages[messages.length - 1]!.content.find((p) => p.type === 'tool_result' && p.toolCallId === callId)
-  assert.ok(part && part.type === 'tool_result', `no result for ${callId}`)
-  return part.content
-}
-
-/** The result of a certain tool call in a helper's n-th request. */
-function helperResult(h: AgentHarness, n: number, callId: string): { content: string; isError: boolean } {
-  const messages = h.helper!.requests[n]!.messages
-  const part = messages[messages.length - 1]!.content.find((p) => p.type === 'tool_result' && p.toolCallId === callId)
-  assert.ok(part && part.type === 'tool_result', `no result for ${callId}`)
-  return { content: part.content, isError: part.isError === true }
-}
+const setup = (opts: MakeAgentOptions = {}): AgentHarness => makeAgent({ helper: true, ...opts })
 
 /** Whether any request of this line's model shows a helper's end as an event. */
 function sawHelperEvent(llm: ScriptedLlm): boolean {
@@ -76,8 +34,8 @@ describe('helpers: the talk line asks', () => {
     h.memory.set('storage', 'The main storage is at (100,64,200)')
     // What is handed back is long: not a character may be missing
     const answer = `Conclusion: 64 steel plates take 96 steel ingots (the bending machine makes 2 plates from 3 ingots), the main storage has 64, so 32 are missing.\n${'detail;'.repeat(500)}`
-    const first = held(() => reply('First a look at the inventory', [{ id: 'k1', name: 'get_status' }]))
-    h.helper!.enqueue(first.fn, reply(answer))
+    const first = held(reply('First a look at the inventory', [{ id: 'k1', name: 'get_status' }]))
+    h.helper!.enqueue(first.script, reply(answer))
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'ask', input: { question: TASK } }]), reply('32 steel ingots are missing.'))
     h.agent.handleEvent(chat('Steve', 'Alu are there enough steel ingots for 64 steel plates'))
 
@@ -100,9 +58,9 @@ describe('helpers: the talk line asks', () => {
     // The talk line's model wasn't used to think about the helper's question (the helper has a model of its own)
     assert.ok(h.talk.requests.every((r) => !HELPER_SYSTEM.test(r.system)))
 
-    first.release()
+    first.answer()
     await waitFor('the talk line saw the answer', () => h.talk.requests.length === 2)
-    assert.equal(toolResult(h.talk, 1, 'c1'), answer)
+    assert.equal(h.talk.toolResult(1, 'c1').content, answer)
     await h.agent.whenIdle()
     assert.equal(h.agent.helpers.busy(), false)
     // The answer came as the tool result: no event woke the talk line for it, and the work line heard nothing
@@ -129,13 +87,13 @@ describe('helpers: the talk line asks', () => {
   it('The wait runs out: the result says there is no answer yet and which helper goes on with it; the turn ends as usual, the helper is listed with those thinking, and what it hands back when done wakes the talk line as an event in full', async () => {
     const h = setup({ askWaitMs: 40 })
     const answer = 'Conclusion: 32 steel ingots are missing.'
-    const second = held(() => reply(answer))
-    h.helper!.enqueue(reply('The steel ingots are in the main storage', [{ name: 'get_status' }]), second.fn)
+    const second = held(reply(answer))
+    h.helper!.enqueue(reply('The steel ingots are in the main storage', [{ name: 'get_status' }]), second.script)
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'ask', input: { question: TASK } }]), reply('Still working it out.'))
     h.agent.handleEvent(chat('Steve', 'Alu are there enough steel ingots for 64 steel plates'))
     await waitFor('the talk turn ended', () => h.talk.requests.length === 2 && h.agent.talk.idle())
     assert.match(
-      toolResult(h.talk, 1, 'c1'),
+      h.talk.toolResult(1, 'c1').content,
       /^No answer yet: it has not finished after 0 s\. Helper h1 goes on with it \([01] of at most 40 steps so far\), and what it hands back comes to you as an event that wakes you\. Until then you do not have the answer: say so if someone is waiting, and do not guess it\. helper_status with id "h1" shows how far it is\.$/,
     )
     await second.asked
@@ -147,7 +105,7 @@ describe('helpers: the talk line asks', () => {
     await waitFor('the talk turn ended', () => h.agent.talk.idle())
     assert.equal(sawHelperEvent(h.talk), false)
 
-    second.release()
+    second.answer()
     await waitFor('the talk line was woken by the helper', () => h.talk.requests.length === 4)
     const seen = h.talk.lastUserText(3)
     assert.match(seen, /\[For you to handle\]\n\[[\d:]+\] Helper h1, which you sent out, finished thinking \(2 steps, \d+ seconds?\)\.\n/)
@@ -159,24 +117,24 @@ describe('helpers: the talk line asks', () => {
   })
 
   it("The turn's abort signal fires while ask waits: ask returns saying the turn was interrupted, the helper goes on thinking, and what it hands back comes as an event", async ({ h }) => {
-    const gate = held(() => reply('Conclusion: enough.'))
-    h.helper!.enqueue(gate.fn)
+    const gate = held(reply('Conclusion: enough.'))
+    h.helper!.enqueue(gate.script)
     const turn = new AbortController()
     const asking = h.agent.helpers.access('talk').ask(TASK, turn.signal)
     await gate.asked
     turn.abort()
     assert.match(await asking, /^No answer yet: your turn was interrupted\. Helper h1 goes on with it \(0 of at most 40 steps so far\), and what it hands back comes to you as an event that wakes you\./)
     assert.deepEqual([h.agent.helpers.busy(), h.agent.helperOverview().running.map((r) => r.id)], [true, ['h1']])
-    gate.release()
+    gate.answer()
     await waitFor('the helper event reached the talk line', () => sawHelperEvent(h.talk))
     await h.agent.whenIdle()
     assert.equal(h.helperStore.get('h1')!.status, 'done')
   })
 
   it('A waiting ask does not take one of the 3 places: three more can be sent while it waits, and with three thinking an ask is still answered', async ({ h }) => {
-    const asked = held(() => reply('Answer: 12 firebricks.'))
+    const asked = held(reply('Answer: 12 firebricks.'))
     const gates = [held(), held(), held()]
-    h.helper!.enqueue(asked.fn, ...gates.map((g) => g.fn), reply('Answer: 96 steel ingots.'))
+    h.helper!.enqueue(asked.script, ...gates.map((g) => g.script), reply('Answer: 96 steel ingots.'))
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'ask', input: { question: 'What is blast furnace 1 missing?' } }]), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu what is blast furnace 1 missing'))
     await asked.asked
@@ -185,9 +143,9 @@ describe('helpers: the talk line asks', () => {
     for (const n of [1, 2, 3]) assert.match(work.start(`Task ${n}`), new RegExp(`^Helper h${n + 1} is thinking about it now .* ${n} of 3 helpers are thinking now\\.$`))
     assert.match(work.start('Task 4'), /^Not started: 3 helpers are already thinking, the most there can be at once:\n- h2: "Task 1" .*\n- h3: "Task 2" .*\n- h4: "Task 3" /)
     await Promise.all(gates.map((g) => g.asked))
-    asked.release()
+    asked.answer()
     await waitFor('the talk line saw the answer', () => h.talk.requests.length === 2)
-    assert.equal(toolResult(h.talk, 1, 'c1'), 'Answer: 12 firebricks.')
+    assert.equal(h.talk.toolResult(1, 'c1').content, 'Answer: 12 firebricks.')
     await waitFor('the talk turn ended', () => h.agent.talk.idle())
 
     // All three places taken: ask still sends one and gets its answer
@@ -206,14 +164,14 @@ describe('helpers: the talk line asks', () => {
 describe('helpers: the work line sends one out', () => {
   it('start_helper returns its number at once and the work line goes on; the helper thinks step by step with its own model, prompt and list, its opening says the work line wrote the task, and what it hands back when done wakes the work line as an event in full, not the talk line, without going into the game chat', async ({ h }) => {
     const answer = `Conclusion: 64 steel plates take 96 steel ingots (the bending machine makes 2 plates from 3 ingots), the main storage has 64, so 32 are missing.\n${'detail;'.repeat(500)}`
-    const first = held(() => reply('First a look at the inventory', [{ id: 'k1', name: 'get_status' }]))
-    h.helper!.enqueue(first.fn, reply(answer))
+    const first = held(reply('First a look at the inventory', [{ id: 'k1', name: 'get_status' }]))
+    h.helper!.enqueue(first.script, reply(answer))
     h.llm.enqueue(reply('', [{ id: 'c1', name: 'start_helper', input: { task: TASK } }]), reply(''))
     h.agent.handleEvent(told('Make 64 steel plates'))
 
     // After sending it off the work line's turn ends as usual, while the helper is still thinking
     await waitFor('the work turn ended', () => h.llm.requests.length === 2 && h.agent.work.idle())
-    assert.match(toolResult(h.llm, 1, 'c1'), /^Helper h1 is thinking about it now \(at most 40 steps\)\. There is nothing to wait for: when it ends, what it wrote last comes to you whole, as an event that wakes you\. 1 of 3 helpers are thinking now\.$/)
+    assert.match(h.llm.toolResult(1, 'c1').content, /^Helper h1 is thinking about it now \(at most 40 steps\)\. There is nothing to wait for: when it ends, what it wrote last comes to you whole, as an event that wakes you\. 1 of 3 helpers are thinking now\.$/)
     await first.asked
     assert.equal(h.agent.helpers.busy(), true)
     const req = h.helper!.requests[0]!
@@ -233,7 +191,7 @@ describe('helpers: the work line sends one out', () => {
     assert.ok(h.talk.requests.every((_, n) => !h.talk.lastUserText(n).includes('Helpers (the ones you sent out')))
 
     const before = h.llm.requests.length
-    first.release()
+    first.answer()
     await waitFor('the work line was woken by the helper', () => h.llm.requests.length === before + 1)
     const seen = h.llm.lastUserText(before)
     assert.match(seen, /\[[\d:]+\] Helper h1, which you sent out, finished thinking \(2 steps, \d+ seconds?\)\.\n/)
@@ -277,14 +235,14 @@ describe('helpers: the work line sends one out', () => {
   })
 
   it('At most 3 at the same time: the 4th truthfully gets "3 are thinking already", with which 3 and the task of each; once one is done another can be sent', async ({ h }) => {
-    const gates = [held(() => reply('Blast furnace 1: 12 firebricks are missing.')), held(), held()]
-    h.helper!.enqueue(...gates.map((g) => g.fn))
+    const gates = [held(reply('Blast furnace 1: 12 firebricks are missing.')), held(), held()]
+    h.helper!.enqueue(...gates.map((g) => g.script))
     const tasks = ['Check what blast furnace 1 is missing\n(the owner just asked)', 'Check what blast furnace 2 is missing', 'Design a 9×9 storage house', 'Work out how much copper is still needed']
     h.llm.enqueue(reply('', tasks.map((task, n) => ({ id: `c${n + 1}`, name: 'start_helper', input: { task } }))), reply(''))
     h.agent.handleEvent(told('Look into these things'))
     await waitFor('the work turn ended', () => h.llm.requests.length === 2 && h.agent.work.idle())
-    for (const n of [1, 2, 3]) assert.match(toolResult(h.llm, 1, `c${n}`), new RegExp(`^Helper h${n} is thinking about it now .* ${n} of 3 helpers are thinking now\\.$`))
-    const refused = toolResult(h.llm, 1, 'c4').split('\n')
+    for (const n of [1, 2, 3]) assert.match(h.llm.toolResult(1, `c${n}`).content, new RegExp(`^Helper h${n} is thinking about it now .* ${n} of 3 helpers are thinking now\\.$`))
+    const refused = h.llm.toolResult(1, 'c4').content.split('\n')
     assert.equal(refused[0], 'Not started: 3 helpers are already thinking, the most there can be at once:')
     assert.match(refused[1]!, /^- h1: "Check what blast furnace 1 is missing" \(thinking for \d+ s, 0 of at most 40 steps\)$/)
     assert.match(refused[2]!, /^- h2: "Check what blast furnace 2 is missing" /)
@@ -294,14 +252,14 @@ describe('helpers: the work line sends one out', () => {
     assert.equal(h.helperStore.state().nextId, 4)
 
     // Number one has finished: a place is free
-    gates[0]!.release()
+    gates[0]!.answer()
     await waitFor('h1 ended', () => h.agent.helperOverview().running.length === 2)
     assert.match(h.agent.helpers.access('work').start('Work out how much copper is still needed'), /^Helper h4 is thinking about it now/)
   })
 
   it('Stopped by the work line: helper_status with stop interrupts the step it is thinking through, and what it has so far wakes the work line, stating who stopped it', async ({ h }) => {
     const second = held()
-    h.helper!.enqueue(reply('The steel ingots are in the main storage, 64 of them.', [{ name: 'get_status' }]), second.fn)
+    h.helper!.enqueue(reply('The steel ingots are in the main storage, 64 of them.', [{ name: 'get_status' }]), second.script)
     assert.match(h.agent.helpers.access('work').start(TASK), /^Helper h1 is thinking/)
     await second.asked
     const before = h.llm.requests.length
@@ -392,17 +350,17 @@ describe('helpers: look up, change nothing', () => {
     await waitFor('the helper finished', () => h.helper!.requests.length === 4)
     await h.agent.whenIdle()
 
-    assert.match(helperResult(h, 1, 'd1').content, /^The program finished in [\d.]+ s\.\nReturned: ok\nSaved draft "hut": 2×1×1/)
-    assert.match(helperResult(h, 1, 'd1').content, /\nCheck the design\. The talk line sees only what you hand back: put in the draft's name, .* Publishing and building it are for the worker, once your owner agrees\.$/)
+    assert.match(h.helper!.toolResult(1, 'd1').content, /^The program finished in [\d.]+ s\.\nReturned: ok\nSaved draft "hut": 2×1×1/)
+    assert.match(h.helper!.toolResult(1, 'd1').content, /\nCheck the design\. The talk line sees only what you hand back: put in the draft's name, .* Publishing and building it are for the worker, once your owner agrees\.$/)
     for (const [n, [name]] of tried.entries()) {
-      const res = helperResult(h, 2, `x${n}`)
+      const res = h.helper!.toolResult(2, `x${n}`)
       const why = ['remember', 'forget', 'set_reminder', 'set_base_method', 'todo', 'write_manual'].includes(name) ? RECORDING : ['say', 'whisper', 'tell_worker', 'stop_work', 'ask', 'start_helper', 'helper_status'].includes(name) ? NOT_ITS : ACTS
       assert.deepEqual([res.isError, res.content], [true, `Not done: "${name}" ${why}`], name)
     }
-    const inProgram = helperResult(h, 3, 'p1').content
+    const inProgram = h.helper!.toolResult(3, 'p1').content
     assert.match(inProgram, /Returned: \[false,"remember cannot be called from run_program: a program there can only look things up \(get_status, .*\)\. Acting is the worker line's; say in what you hand back what should be done\.",true\]$/)
-    assert.equal(helperResult(h, 3, 'q1').isError, false)
-    assert.equal(helperResult(h, 3, 'q2').isError, false)
+    assert.equal(h.helper!.toolResult(3, 'q1').isError, false)
+    assert.equal(h.helper!.toolResult(3, 'q2').isError, false)
 
     // Nothing changed: memory, reminders, list, manuals, drafts; in the game nothing was said, no task started, no
     // command sent, no blueprint uploaded; and no other helper was sent off
@@ -454,16 +412,16 @@ describe('helpers: how they end', () => {
   it('Stopped by the talk line: an ask whose wait ran out left the helper thinking, and helper_status with stop interrupts the step it is thinking through; it hands back the last text it wrote before that, stating who stopped it and at which step', async () => {
     const h = setup({ askWaitMs: 40 })
     const second = held()
-    h.helper!.enqueue(reply('The steel ingots are in the main storage, 64 of them; working out the plates now.', [{ name: 'get_status' }]), second.fn)
+    h.helper!.enqueue(reply('The steel ingots are in the main storage, 64 of them; working out the plates now.', [{ name: 'get_status' }]), second.script)
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'ask', input: { question: TASK } }]), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu are the steel ingots enough'))
     await second.asked
     await waitFor('the talk turn ended', () => h.talk.requests.length === 2 && h.agent.talk.idle())
-    assert.match(toolResult(h.talk, 1, 'c1'), /^No answer yet: it has not finished after 0 s\. Helper h1 goes on with it /)
+    assert.match(h.talk.toolResult(1, 'c1').content, /^No answer yet: it has not finished after 0 s\. Helper h1 goes on with it /)
     h.talk.enqueue(reply('', [{ id: 'c2', name: 'helper_status', input: { id: 'h1', stop: true } }]), reply('OK, stopped.'))
     h.agent.handleEvent(chat('Steve', 'Alu no need to work it out'))
     await waitFor('the talk line saw the stop result', () => h.talk.requests.length >= 4)
-    assert.equal(toolResult(h.talk, 3, 'c2'), 'Stopping h1. What it has so far comes to the line that sent it as an event once it has stopped.')
+    assert.equal(h.talk.toolResult(3, 'c2').content, 'Stopping h1. What it has so far comes to the line that sent it as an event once it has stopped.')
     // The event that it was stopped may follow the tool results of the talk line's current turn or wake it for
     // another: any request that has it will do
     const at = await waitFor('the helper event reached the talk line', () => h.talk.requests.findIndex((_, n) => n >= 3 && h.talk.lastUserText(n).includes('Helper h1, which you sent out, was stopped')) + 1)
@@ -480,8 +438,8 @@ describe('helpers: how they end', () => {
   })
 
   it('The owner clicks "Stop everything" on the panel: the helpers thinking are stopped along with the rest, and what goes back to the talk line says that the owner stopped it on the panel; the talk line\'s stop_work only stops the body and the work line, and helpers go on thinking', async ({ h }) => {
-    const second = held(() => reply("It shouldn't get here"))
-    h.helper!.enqueue(reply('The steel ingots are in the main storage, halfway through looking.', [{ name: 'get_status' }]), second.fn)
+    const second = held(reply("It shouldn't get here"))
+    h.helper!.enqueue(reply('The steel ingots are in the main storage, halfway through looking.', [{ name: 'get_status' }]), second.script)
     h.agent.helpers.access('talk').start(TASK)
     await second.asked
     // The talk line's stop_work: the body and the work line stop, and the helper it sent off itself doesn't
@@ -535,21 +493,21 @@ describe('helpers: how they end', () => {
 
 describe('helpers: how they relate to the rest', () => {
   it('The "current state" of every turn of the talk line lists the helpers thinking: number, what they do, how many steps, how long, the first line of the task; when all are done nothing is listed', async ({ h }) => {
-    const gate = held(() => reply('Worked out'))
-    h.helper!.enqueue(reply('', [{ name: 'get_status' }]), gate.fn)
+    const gate = held(reply('Worked out'))
+    h.helper!.enqueue(reply('', [{ name: 'get_status' }]), gate.script)
     h.agent.helpers.access('talk').start(TASK)
     await gate.asked
     h.agent.handleEvent(chat('Steve', 'Alu what are you doing'))
     await waitFor('the talk line was asked', () => h.talk.requests.length === 1)
     assert.match(h.talk.lastUserText(0), /\nHelpers \(the ones you sent out to think things through; at most 3 think at once, and what each hands back when it is done wakes you\):\n {2}h1: thinking about step 2 \(40-step limit\), \d+ seconds so far: "The owner Steve wants 64 steel plates and asks whether the s…"\n/)
-    gate.release()
+    gate.answer()
     await waitFor('the helper woke the talk line', () => h.talk.requests.length === 2)
     assert.equal(h.talk.lastUserText(1).includes('Helpers (the ones you sent out'), false)
   })
 
   it("With a helper thinking it doesn't go offline automatically (for the same reason as with open items on the to-do list); once it is done and the talk line has read it, it goes offline after 5 minutes as usual", async ({ h }) => {
-    const gate = held(() => reply('Worked out'))
-    h.helper!.enqueue(gate.fn)
+    const gate = held(reply('Worked out'))
+    h.helper!.enqueue(gate.script)
     const MIN = 60_000
     const world = { now: 1_000_000, calls: [] as string[], away: false }
     const presence = new Presence({
@@ -578,7 +536,7 @@ describe('helpers: how they relate to the rest', () => {
     await after(0)
     await after(10)
     assert.deepEqual(world.calls, [], '1 helper is thinking')
-    gate.release()
+    gate.answer()
     await waitFor('the talk line looked at what it handed back', () => h.talk.requests.length === 1)
     await h.agent.whenIdle()
     await after(0)
@@ -601,7 +559,7 @@ describe('helpers: how they relate to the rest', () => {
     assert.ok(asked[0]!.tools.some((tool) => tool.name === 'find_recipes') && !asked[0]!.tools.some((tool) => tool.name === 'say'))
     // Its answer is the result of the talk line's ask
     const at = h.talk.requests.findIndex((r) => !HELPER_SYSTEM.test(r.system) && r.messages.at(-1)!.content.some((p) => p.type === 'tool_result' && p.toolCallId === 'c1'))
-    assert.equal(toolResult(h.talk, at, 'c1'), 'Conclusion: enough.')
+    assert.equal(h.talk.toolResult(at, 'c1').content, 'Conclusion: enough.')
   })
 
   it("Configuration: the helpers' model is empty when none is chosen (the talk line's is used, without storing its id); when chosen it is that one; when the chosen provider is deleted it is back to none", () => {
@@ -630,7 +588,7 @@ describe('helpers: the brain restarts', () => {
   it("Those thinking at a restart are gone: a small file is written when stopping, and after the start the talk line is told which didn't finish (woken once for all), with the numbers going on; the same when it was killed without time to wrap up, where the work line is told of the one it had sent", async () => {
     const h = makeAgent({ helper: true })
     const gates = [held(), held()]
-    h.helper!.enqueue(reply('Halfway through', [{ name: 'get_status' }]), gates[0]!.fn, gates[1]!.fn)
+    h.helper!.enqueue(reply('Halfway through', [{ name: 'get_status' }]), gates[0]!.script, gates[1]!.script)
     h.agent.helpers.access('talk').start(TASK)
     h.agent.helpers.access('talk').start('Design a 9×9 storage house')
     await Promise.all(gates.map((g) => g.asked))

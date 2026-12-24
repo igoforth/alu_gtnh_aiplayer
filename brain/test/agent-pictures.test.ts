@@ -34,8 +34,7 @@ describe('agent: showing images to the model', () => {
   it('A model that can see images: the image it asked for is sent along with the tool result; in the next turn it is replaced by a placeholder text and not sent or paid for again; the history file has no image', async () => {
     const h = agentWithWorld({ vision: true })
     h.llm.enqueue(reply('', [{ id: 'look', name: 'view_area', input: { radius: 4 } }]), reply('', [{ id: 'note', name: 'report', input: { text: 'A small pile of stone.' } }]), reply(''))
-    h.agent.handleEvent(told('Look around you'))
-    await h.agent.whenIdle()
+    await h.settle(told('Look around you'))
 
     // 1st request: no picture yet
     assert.equal(countImages(h.llm.requests[0]!.messages), 0)
@@ -51,8 +50,7 @@ describe('agent: showing images to the model', () => {
 
     // The next turn
     h.llm.enqueue(reply('', [{ name: 'report', input: { text: 'Still that pile of stone.' } }]), reply(''))
-    h.agent.handleEvent(told('And now?'))
-    await h.agent.whenIdle()
+    await h.settle(told('And now?'))
     for (const n of [3, 4]) {
       const req = h.llm.requests[n]!
       assert.equal(countImages(req.messages), 0, `request ${n} must not carry the old picture`)
@@ -71,8 +69,7 @@ describe('agent: showing images to the model', () => {
   it("A model that can't see images: the same tool gives only text (saying at the start that images can't be seen), and the request has no image; the image is stored all the same and shown in the panel's conversation log", async () => {
     const h = agentWithWorld()
     h.llm.enqueue(reply('', [{ id: 'look', name: 'view_area', input: { radius: 4 } }]), reply(''))
-    h.agent.handleEvent(told('Look around you'))
-    await h.agent.whenIdle()
+    await h.settle(told('Look around you'))
     assert.equal(countImages(h.llm.requests[1]!.messages), 0)
     const result = toolResults(h.llm.requests[1]!).find((r) => r.toolCallId === 'look')!
     assert.equal(result.images, undefined)
@@ -98,8 +95,7 @@ describe('agent: showing images to the model', () => {
     const looks = LIVE_IMAGES_MAX + 2
     for (let n = 0; n < looks; n++) h.llm.enqueue(reply('', [{ id: `look${n}`, name: 'view_area', input: { radius: 2 + n } }]))
     h.llm.enqueue(reply(''))
-    h.agent.handleEvent(told('Look a few more times'))
-    await h.agent.whenIdle()
+    await h.settle(told('Look a few more times'))
     // One more for each further look, up to the limit
     assert.deepEqual(h.llm.requests.map((r) => countImages(r.messages)), [0, 1, 2, 3, 4, 4, 4])
     const last = toolResults(h.llm.requests[looks]!)

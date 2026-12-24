@@ -9,7 +9,7 @@ import { BridgeError } from '../src/bridge/protocol.ts'
 import type { BridgeErrorCode } from '../src/bridge/protocol.ts'
 import { setFallbackLanguage } from '../src/i18n/index.ts'
 import type { ProviderConfig, RemoteModelsResult, TestConnectionResult } from '../src/llm/index.ts'
-import { ChatGptAccount, LlmError } from '../src/llm/index.ts'
+import { ChatGptAccount } from '../src/llm/index.ts'
 import { TOKEN_URL } from '../src/llm/chatgpt-auth.ts'
 import { DesignWorkspace, decodePng } from '../src/design/index.ts'
 import { itemLines, parseItemIcons } from '../src/packdata/icons.ts'
@@ -32,7 +32,7 @@ import { MethodStore } from '../src/store/methods.ts'
 import { TodoStore } from '../src/store/todo.ts'
 import { PictureStore } from '../src/store/pictures.ts'
 import { useLocalNames } from '../src/tools/format.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame, chat, makeAgent, relays, reply, told } from './agent-harness.ts'
+import { DEFAULT_MANUALS_DIR, FakeGame, chat, held, makeAgent, relays, reply, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { FakeOpenAi, ISSUED_CLIENT, credentials } from './fixture-chatgpt.ts'
 import { buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
@@ -1993,10 +1993,10 @@ describe('panel: the two lines', () => {
     lines.game.handlers['task.list'] = () => ({ active: { id: 't7', type: 'haul', state: 'running', progress: { done: 3, total: 8 } }, queue: [], recent: [] })
 
     // The work line took a job, asked a question and is thinking about the next step; the talk line is idle
-    let answer!: (r: ReturnType<typeof reply>) => void
-    lines.llm.enqueue(reply('', [{ name: 'report', input: { text: 'Which chest?', question: true } }]), () => new Promise((resolve) => (answer = resolve)))
+    const thinking = held()
+    lines.llm.enqueue(reply('', [{ name: 'report', input: { text: 'Which chest?', question: true } }]), thinking.script)
     lines.agent.handleEvent(told('Move the cobblestone into the chest'))
-    await waitFor('the worker is thinking about step 2', () => answer !== undefined)
+    await thinking.asked
     await waitFor('the talk line saw the question', () => lines.talk.requests.length === 1 && lines.agent.state('talk').turn === null)
 
     const st = (await s.call('GET', '/api/status')).json
@@ -2027,7 +2027,7 @@ describe('panel: the two lines', () => {
     const o = (await s.call('GET', '/api/overview')).json
     assert.deepEqual([o.provider.model, o.lineModels.work.model, o.lineModels.talk.model, o.lineModels.talk.modelLabel], ['gpt-x', 'gpt-x', 'gpt-fast', 'Fast'])
     assert.deepEqual([o.agent.busy, o.talk.busy, o.history.turns, o.histories.talk.turns, o.histories.work.turns], [true, false, 0, 1, 0])
-    answer(reply(''))
+    thinking.answer()
     await lines.agent.whenIdle()
   })
 
@@ -2038,8 +2038,7 @@ describe('panel: the two lines', () => {
     // The work line runs a turn; the model truthfully reports this request's input tokens (this model counts two
     // characters as one token)
     lines.llm.enqueue((req) => reply('Done', [], { usage: { inputTokens: Math.round((req.system.length + JSON.stringify(req.tools).length + JSON.stringify(req.messages).length) / 2), outputTokens: 5 } }))
-    lines.agent.handleEvent(told('Do one thing'))
-    await lines.agent.whenIdle()
+    await lines.settle(told('Do one thing'))
     const [talk, work] = (await s.call('GET', '/api/status')).json.agents
     // Only one turn in the history (some two hundred tokens estimated by characters), but the whole request is over
     // thirty thousand: the tool list alone has over forty thousand characters
@@ -2063,8 +2062,7 @@ describe('panel: the two lines', () => {
     const s = await setup({ lines })
     for (let i = 1; i <= 8; i++) {
       lines.llm.enqueue(reply(`Turn ${i} is done. ${'话'.repeat(600)}`))
-      lines.agent.handleEvent(told(`Do job ${i}`))
-      await lines.agent.whenIdle()
+      await lines.settle(told(`Do job ${i}`))
     }
     const ids = lines.history.get().turns.map((turn) => turn.id)
     const before = structuredClone(lines.history.get())
@@ -2110,13 +2108,13 @@ describe('panel: the two lines', () => {
     assert.deepEqual([work.history.turns, work.history.hasSummary, work.history.summaryOf], [2, true, { from: ids[0], to: ids[5], turns: 6 }])
 
     // The line is in the middle of a turn: compacting for real answers 409, and the history isn't touched
-    let release!: (r: ReturnType<typeof reply>) => void
-    lines.llm.enqueue(() => new Promise((resolve) => (release = resolve)))
+    const turn = held(reply('Done'))
+    lines.llm.enqueue(turn.script)
     lines.agent.handleEvent(told('Do one more'))
-    await waitFor('the worker is in a turn', () => release !== undefined)
+    await turn.asked
     const busy = await s.call('POST', '/api/history/compact', { line: 'work' })
     assert.deepEqual([busy.status, busy.json.error.code, busy.json.error.message], [409, 'busy', 'The work line is in the middle of a turn; wait for it to stop before compacting (or pass dryRun to only try it without saving)'])
-    release(reply('Done'))
+    turn.answer()
     await lines.agent.whenIdle()
   })
 
@@ -2125,17 +2123,16 @@ describe('panel: the two lines', () => {
     const s = await setup({ lines })
     for (let i = 1; i <= 5; i++) {
       lines.llm.enqueue(reply(`Turn ${i} is done. ${'话'.repeat(1500)}`))
-      lines.agent.handleEvent(told(`Do job ${i}`))
-      await lines.agent.whenIdle()
+      await lines.settle(told(`Do job ${i}`))
     }
     // The threshold was passed at the end of the sixth turn: writing starts in the background (that call is held),
     // and the line becomes idle
     lines.settings.historyTokenThreshold = lines.agent.contextTokens('work')
-    let release: (() => void) | undefined
+    const note = held(reply('<summary>The note written in the background</summary>'))
     const started = Date.now()
-    lines.llm.enqueue(reply(`Turn 6 is done. ${'话'.repeat(1500)}`), () => new Promise((resolve) => (release = () => resolve(reply('<summary>The note written in the background</summary>')))))
+    lines.llm.enqueue(reply(`Turn 6 is done. ${'话'.repeat(1500)}`), note.script)
     lines.agent.handleEvent(told('Do job 6'))
-    await waitFor('the record is being written in the background', () => release !== undefined && !lines.agent.statusOf('work').busy)
+    await waitFor('the record is being written in the background', () => note.started() && !lines.agent.statusOf('work').busy)
     const ids = lines.history.get().turns.map((turn) => turn.id)
     const [talk, work] = (await s.call('GET', '/api/status')).json.agents
     assert.equal(talk.compacting, null)
@@ -2144,7 +2141,7 @@ describe('panel: the two lines', () => {
     assert.ok(range.to < range.upTo && since >= started && since <= Date.now(), JSON.stringify(work.compacting))
     const busy = await s.call('POST', '/api/history/compact', { line: 'work' })
     assert.deepEqual([busy.status, busy.json.error.code, busy.json.error.message], [409, 'busy', 'The work line is writing a handoff note in the background; wait for it before compacting (or pass dryRun to only try it without saving)'])
-    release!()
+    note.answer()
     await lines.agent.whenIdle()
     const after = (await s.call('GET', '/api/status')).json.agents[1]
     assert.deepEqual([after.compacting, after.history.summaryOf], [null, { from: range.from, to: range.to, turns: range.turns }])
@@ -2182,8 +2179,7 @@ describe('panel: the two lines', () => {
     const fill = async () => {
       lines.talk.enqueue(reply('Here'))
       lines.agent.handleEvent(chat('Steve', 'Alu are you there'))
-      lines.agent.handleEvent(told('Take a look'))
-      await lines.agent.whenIdle()
+      await lines.settle(told('Take a look'))
     }
     const sizes = () => [lines.talkHistory.get().turns.length, lines.history.get().turns.length]
     await fill()
@@ -2201,13 +2197,13 @@ describe('panel: the two lines', () => {
 
   itWithLines("Full stop: one request cancels all of the body's tasks and interrupts the step the work line is thinking through; it doesn't go on by itself afterwards; in the log it is one relay from the panel", async ({ s, lines }) => {
     lines.game.handlers['task.cancel'] = () => ({ canceled: 1, ids: ['t1'] })
-    let aborted = false
+    const step2 = held()
     lines.llm.enqueue(
       reply('', [{ name: 'go_to', input: { x: 9, y: 64, z: 9 } }]),
-      (req) => new Promise((_resolve, reject) => req.signal?.addEventListener('abort', () => ((aborted = true), reject(new LlmError('aborted', 'stopped'))))),
+      step2.script,
     )
     lines.agent.handleEvent(told('Go over there'))
-    await waitFor('the worker is thinking about step 2', () => lines.llm.requests.length === 2)
+    await step2.asked
     const turn = lines.agent.state('work').turn!.id
     // The state shows that it started a task that hasn't ended yet
     assert.deepEqual((await s.call('GET', '/api/status')).json.agents[1].ownTasks, ['t1'])
@@ -2216,7 +2212,7 @@ describe('panel: the two lines', () => {
     const res = await s.call('POST', '/api/work/stop', { reason: 'wrong way' })
     assert.deepEqual([res.status, res.json], [200, { ok: true, turn: true, routine: null, tasks: 1, dropped: 0, helpers: 0 }])
     await lines.agent.whenIdle()
-    assert.equal(aborted, true)
+    assert.equal(step2.aborted(), true)
     assert.deepEqual(lines.game.callsOf('task.cancel'), [{ bot: 'Alu' }])
     assert.equal(lines.agent.state('work').turn, null)
     await sleep(50)
@@ -2235,15 +2231,12 @@ describe('panel: helpers', () => {
     const s = await setup({ lines })
     // h1 has finished; h2 is still thinking (the model never returns, and throws aborted like a real adapter when
     // stopped)
-    let asked = false
-    lines.helper!.enqueue(reply('Conclusion: enough steel ingots.'), (req) => {
-      asked = true
-      return new Promise((_, reject) => req.signal?.addEventListener('abort', () => reject(new LlmError('aborted', 'aborted')), { once: true }))
-    })
+    const second = held()
+    lines.helper!.enqueue(reply('Conclusion: enough steel ingots.'), second.script)
     lines.agent.helpers.access('talk').start('Task A: are there enough steel ingots')
     await waitFor('h1 ended', () => lines.helperStore.get('h1') !== undefined)
     lines.agent.helpers.access('talk').start('Task B: design a storage house')
-    await waitFor('h2 is thinking', () => asked)
+    await second.asked
 
     const list = (await s.call('GET', '/api/helpers')).json
     assert.deepEqual([list.max, list.maxSteps, list.model], [3, 40, null])
@@ -2261,7 +2254,7 @@ describe('panel: helpers', () => {
     assert.equal(lines.helperStore.get('h2')!.note, 'Stopped by your owner on the panel (at step 0).')
     assert.deepEqual((await s.call('POST', '/api/helpers/stop', { id: 'h2' })).json, { stopped: false })
     // "Stop everything" stops thinking helpers too, and the answer says how many were stopped
-    lines.helper!.enqueue((req) => new Promise((_, reject) => req.signal?.addEventListener('abort', () => reject(new LlmError('aborted', 'aborted')), { once: true })))
+    lines.helper!.enqueue(held().script)
     lines.agent.helpers.access('talk').start('Task C')
     await waitFor('h3 is thinking', () => lines.agent.helperOverview().running[0]?.thinkingSince !== undefined)
     const all = (await s.call('POST', '/api/work/stop', {})).json

@@ -204,9 +204,10 @@ export function toolResultIn(messages: readonly Message[], callId?: string): { c
 
 /**
  * A model call that is "thinking": it doesn't return before the test lets it go (answer), and it fails with aborted
- * when it is interrupted, like the real model client. asked resolves once the model was asked.
+ * when it is interrupted, like the real model client. asked resolves once the model was asked. Without its own result
+ * answer gives then.
  */
-export function held(): { script: (req: GenerateRequest) => Promise<GenerateResult>; asked: Promise<void>; started(): boolean; aborted(): boolean; answer(r?: GenerateResult): void } {
+export function held(then: GenerateResult = reply('')): { script: (req: GenerateRequest) => Promise<GenerateResult>; asked: Promise<void>; started(): boolean; aborted(): boolean; answer(r?: GenerateResult): void } {
   const asked = Promise.withResolvers<void>()
   const answer = Promise.withResolvers<GenerateResult>()
   let state: 'waiting' | 'started' | 'aborted' = 'waiting'
@@ -225,7 +226,7 @@ export function held(): { script: (req: GenerateRequest) => Promise<GenerateResu
     asked: asked.promise,
     started: () => state !== 'waiting',
     aborted: () => state === 'aborted',
-    answer: (r = reply('')) => answer.resolve(r),
+    answer: (r = then) => answer.resolve(r),
   }
 }
 

@@ -86,8 +86,7 @@ function harness(now?: () => number): SplitHarness {
 async function startWriting(h: AgentHarness, line: LineName, pen = held()): Promise<{ snapshot: number[]; threshold: number; pen: ReturnType<typeof held> }> {
   const { llm, history, settings } = lineOf(h, line)
   for (let n = 1; n <= 5; n++) {
-    h.agent.handleEvent(event(line, n))
-    await h.agent.whenIdle()
+    await h.settle(event(line, n))
   }
   settings.historyTokenThreshold = h.agent.contextTokens(line)
   llm.writer = pen.writer
@@ -172,8 +171,7 @@ describe('writing the handoff note in the background', () => {
 
       // What the next turn sends to the model: the note is at the front, opening with up to which turn it goes and
       // that the turns after it are newer
-      h.agent.handleEvent(event(line, 9))
-      await h.agent.whenIdle()
+      await h.settle(event(line, 9))
       const sent = turnCalls(llm).at(-1)!.messages
       assert.ok(
         textOf(sent[0]).startsWith(`[Handoff note for earlier history: what happened in turns ${writing.from} to ${writing.to} (${writing.turns} turns) was replaced by the note below, and the original text of those turns is no longer in your conversation history. This note covers events up to the end of turn ${writing.to}, and every turn that follows the note is newer.`),
@@ -207,8 +205,7 @@ describe('writing the handoff note in the background', () => {
         model: 'm',
       }
     }, reply('Had a look'))
-    h.agent.handleEvent(told('Take a look at the state'))
-    await h.agent.whenIdle()
+    await h.settle(told('Take a look at the state'))
     const [first, second] = turnCalls(h.llm).slice(-2)
     assert.equal(textOf(first!.messages[0]).startsWith('[Handoff note for earlier history'), false)
     assert.equal(textOf(second!.messages[0]).startsWith('[Handoff note for earlier history'), false)
@@ -233,8 +230,7 @@ describe('writing the handoff note in the background', () => {
       logOf(h, 'work').join('\n'),
     )
     // Only the next turn sees the new handoff note
-    h.agent.handleEvent(told('Take another look'))
-    await h.agent.whenIdle()
+    await h.settle(told('Take another look'))
     const nextReq = turnCalls(h.llm).at(-1)!
     assert.ok(textOf(nextReq.messages[0]).startsWith(`[Handoff note for earlier history: what happened in turns ${writing.from} to ${writing.to}`))
   })
@@ -284,8 +280,7 @@ describe('writing the handoff note in the background', () => {
 
   it('Nothing is being written in the background and the context suddenly goes over 1.5 times the threshold: compacted in place, and the next turn is taken only once it is written', async ({ h }) => {
     for (let n = 1; n <= 5; n++) {
-      h.agent.handleEvent(told(`Do job ${n}`))
-      await h.agent.whenIdle()
+      await h.settle(told(`Do job ${n}`))
     }
     const threshold = h.agent.contextTokens('work')
     h.settings.historyTokenThreshold = threshold
@@ -323,15 +318,13 @@ describe('writing the handoff note in the background', () => {
     // written
     h.llm.pad = 100
     later = 4 * 60_000
-    h.agent.handleEvent(told('Do job 7'))
-    await h.agent.whenIdle()
+    await h.settle(told('Do job 7'))
     assert.equal(h.llm.writes.length, 1)
     assert.equal(h.history.get().summary, '')
     // Five minutes have passed: at the end of this turn it writes in the background again, and this time it works
     later = 5 * 60_000 + 1000
     h.llm.writer = async () => reply('<summary>The note written the second time</summary>')
-    h.agent.handleEvent(told('Do job 8'))
-    await h.agent.whenIdle()
+    await h.settle(told('Do job 8'))
     assert.deepEqual([h.llm.writes.length, h.history.get().summary], [2, 'The note written the second time'])
   })
 
@@ -340,8 +333,7 @@ describe('writing the handoff note in the background', () => {
     await startWriting(h, 'work', pen)
     h.llm.writer = async (req, n) => (n === 1 ? pen.writer(req) : reply('<summary>The note from forced compacting</summary>'))
     h.llm.enqueue(new LlmError('context_length', 'prompt is too long', { status: 400 }), reply('OK'))
-    h.agent.handleEvent(told('Do job 7'))
-    await h.agent.whenIdle()
+    await h.settle(told('Do job 7'))
     assert.equal(pen.signals[0]!.aborted, true)
     assert.equal(h.llm.writes.length, 2)
     assert.equal(h.history.get().summary, 'The note from forced compacting')

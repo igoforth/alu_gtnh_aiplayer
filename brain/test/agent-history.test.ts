@@ -594,14 +594,12 @@ describe('the history after the agent has run for a long time', () => {
     }
     h.llm.enqueue(...Array.from({ length: 60 }, () => respond))
     for (let i = 1; i <= 7; i++) {
-      h.agent.handleEvent(i === 1 ? told('Flatten 0,0 to 19,19 to 64') : taskEnded(`t${i}`, 'done'))
-      await h.agent.whenIdle()
+      await h.settle(i === 1 ? told('Flatten 0,0 to 19,19 to 64') : taskEnded(`t${i}`, 'done'))
     }
     // Seven turns are a little over 5,600 tokens, below 6,000: nothing was compacted
     assert.deepEqual([written.length, h.history.get().turns.length], [0, 7])
     const ids = h.history.get().turns.map((turn) => turn.id)
-    h.agent.handleEvent(taskEnded('t8', 'done'))
-    await h.agent.whenIdle()
+    await h.settle(taskEnded('t8', 'done'))
 
     // The end of the eighth turn crossed the line: the first six turns are replaced by the note, the last two kept
     const state = h.history.get()
@@ -634,8 +632,7 @@ describe('the history after the agent has run for a long time', () => {
     assert.deepEqual([log[1]!.detail, log[2]!.detail], [state.summary, 'The owner wants the ground flattened; the terrain was scanned eight times.'])
 
     // One more turn, to see the messages really sent to the model
-    h.agent.handleEvent(taskEnded('t99', 'done'))
-    await h.agent.whenIdle()
+    await h.settle(taskEnded('t99', 'done'))
     const sent = h.llm.requests.filter((r) => r.tools.length > 0).at(-1)!.messages
     const head = sent[0]!.content[0]!
     assert.equal(head.type === 'text' ? head.text : '', `${headLine(`turns ${ids[0]} to ${ids[5]} (6 turns)`, ids[5])}\n${state.summary}`)
@@ -655,8 +652,7 @@ describe('the history after the agent has run for a long time', () => {
       return reply('One job done')
     }
     for (let i = 1; i <= 8; i++) {
-      h.agent.handleEvent(i === 1 ? told('Get to work') : taskEnded(`t${i}`, 'done'))
-      await h.agent.whenIdle()
+      await h.settle(i === 1 ? told('Get to work') : taskEnded(`t${i}`, 'done'))
     }
     assert.equal(summaries, 1)
     assert.equal(h.history.get().summary, 'A note')
@@ -678,8 +674,7 @@ describe('the history after the agent has run for a long time', () => {
     }
     for (let i = 1; i <= 18; i++) {
       h.llm.enqueue(respond(i))
-      h.agent.handleEvent(i === 1 ? told('Start') : taskEnded(`t${i}`, 'done'))
-      await h.agent.whenIdle()
+      await h.settle(i === 1 ? told('Start') : taskEnded(`t${i}`, 'done'))
     }
     assert.equal(seen.length, 0)
     const ids = h.history.get().turns.map((turn) => turn.id)
@@ -688,8 +683,7 @@ describe('the history after the agent has run for a long time', () => {
     // last two), a record of over 260,000 characters, of which it is shown only 240,000 at a time
     h.settings.historyTokenThreshold = 20_000
     h.llm.enqueue(respond(19), respond(19), respond(19))
-    h.agent.handleEvent(taskEnded('t19', 'done'))
-    await h.agent.whenIdle()
+    await h.settle(taskEnded('t19', 'done'))
     assert.equal(seen.length, 2)
     assert.ok(seen[0]!.startsWith(`[What happened next (part 1 of 2)]\n=== Turn ${ids[0]} ===\n`))
     assert.ok(seen[1]!.startsWith('[Existing handoff note]\nVersion 1\n\n[What happened next (part 2 of 2)]\n=== Turn '))
@@ -728,8 +722,7 @@ describe('the history after the agent has run for a long time', () => {
     // No model call yet: only the character estimate of the history (which is empty)
     assert.equal(h.agent.contextTokens('work'), 0)
     h.llm.enqueue(respond(1))
-    h.agent.handleEvent(told('Start'))
-    await h.agent.whenIdle()
+    await h.settle(told('Start'))
     // After one call: prompt and tool list alone are over 25,000 tokens, while the history itself is only a little
     // over 2,000 by characters
     const one = h.history.get()
@@ -751,8 +744,7 @@ describe('the history after the agent has run for a long time', () => {
     assert.ok(h.agent.contextTokens('work') > 25_000 && h.agent.contextTokens('work') < 44_750, `context ${h.agent.contextTokens('work')}`)
     for (let i = 2; i <= 12; i++) {
       h.llm.enqueue(respond(i), respond(i))
-      h.agent.handleEvent(taskEnded(`t${i}`, 'done'))
-      await h.agent.whenIdle()
+      await h.settle(taskEnded(`t${i}`, 'done'))
       if (summaries > 0) break
     }
     // When it compacts, the history by characters is less than half the threshold (by that alone it wouldn't); by
@@ -772,23 +764,20 @@ describe('the history after the agent has run for a long time', () => {
     fs.writeFileSync(path.join(tmp.dir, 'history.json'), JSON.stringify({ summary: 'Long ago: the owner asked me to guard the base.', turns: old, nextTurnId: 43 }))
     const h = makeAgent({ dir: tmp.dir, settings: { historyTokenThreshold: 1_000_000 } })
     h.llm.enqueue(reply('Here'))
-    h.agent.handleEvent(told('Still there?'))
-    await h.agent.whenIdle()
+    await h.settle(told('Still there?'))
     const head = h.llm.requests[0]!.messages[0]!.content[0]!
     assert.equal(head.type === 'text' ? head.text : '', `${headLine('some earlier turns (exactly which was not recorded at the time)')}\nLong ago: the owner asked me to guard the base.`)
     // With a smaller threshold it compacts again: the two turns replaced now are recorded, and it says truthfully
     // that the earlier ones weren't
     h.settings.historyTokenThreshold = 60
     h.llm.enqueue(reply('OK'), (req) => (req.tools.length === 0 ? reply('A new note') : reply("It shouldn't get here")))
-    h.agent.handleEvent(told('Carry on'))
-    await h.agent.whenIdle()
+    await h.settle(told('Carry on'))
     const state = h.history.get()
     assert.equal(state.summary, 'A new note')
     assert.deepEqual(state.summaryOf, { from: 41, to: 42, turns: 2, unknownBefore: true })
     h.settings.historyTokenThreshold = 1_000_000
     h.llm.enqueue(reply('Mm'))
-    h.agent.handleEvent(told('One more thing'))
-    await h.agent.whenIdle()
+    await h.settle(told('One more thing'))
     const later = h.llm.requests.at(-1)!.messages[0]!.content[0]!
     assert.equal(later.type === 'text' ? later.text.split('\n')[0] : '', headLine('some earlier turns (exactly which was not recorded at the time), plus turns 41 to 42 (2 turns)', 42))
   })
@@ -798,8 +787,7 @@ describe('the history after the agent has run for a long time', () => {
     const h = makeAgent({ settings: { historyTokenThreshold: 1_000_000 } })
     for (let i = 1; i <= 8; i++) {
       h.llm.enqueue(reply(`Turn ${i} is done`))
-      h.agent.handleEvent(told(`Alu do job ${i}`))
-      await h.agent.whenIdle()
+      await h.settle(told(`Alu do job ${i}`))
     }
     const ids = h.history.get().turns.map((turn) => turn.id)
     assert.equal(ids.length, 8)
@@ -810,8 +798,7 @@ describe('the history after the agent has run for a long time', () => {
       reply('', [{ name: 'get_status' }]),
       reply('OK'),
     )
-    h.agent.handleEvent(told('Alu do job 9'))
-    await h.agent.whenIdle()
+    await h.settle(told('Alu do job 9'))
 
     assert.deepEqual(sentToTalk(h).at(-1), 'OK')
     assert.equal(h.agent.status().outage, undefined)
@@ -842,8 +829,7 @@ describe('the history after the agent has run for a long time', () => {
     fs.writeFileSync(path.join(tmp.dir, 'history.json'), JSON.stringify({ summary: '', turns: old, nextTurnId: 7 }))
     const h = makeAgent({ dir: tmp.dir })
     h.llm.enqueue(new LlmError('context_length', 'prompt is too long', { status: 400 }), reply('OK'))
-    h.agent.handleEvent(told('Alu are you there'))
-    await h.agent.whenIdle()
+    await h.settle(told('Alu are you there'))
     assert.deepEqual(sentToTalk(h).at(-1), 'OK')
     const state = h.history.get()
     assert.equal(state.summary, '(Turns 5 to 6, 2 in all, were dropped because the context was too long, and could not be written into a handoff note. The original record is still in the activity log.)')
@@ -855,8 +841,7 @@ describe('the history after the agent has run for a long time', () => {
     const h = makeAgent({ settings: { historyTokenThreshold: 5000 } })
     for (let i = 1; i <= 8; i++) {
       h.llm.enqueue(reply(`Turn ${i} is done.${'话'.repeat(600)}`))
-      h.agent.handleEvent(told(`Alu do job ${i}`))
-      await h.agent.whenIdle()
+      await h.settle(told(`Alu do job ${i}`))
     }
     const before = structuredClone(h.history.get())
     const ids = before.turns.map((turn) => turn.id)
@@ -913,8 +898,7 @@ describe('the history after the agent has run for a long time', () => {
       ...reply('ok'),
       inputTransformations: [{ type: 'thinking_dropped', path: 'messages.3.content.0', reason: 'prefix_binding_mismatch' }],
     })
-    h.agent.handleEvent(told('Test the transformation log'))
-    await h.agent.whenIdle()
+    await h.settle(told('Test the transformation log'))
     const entry = h.log.recent(0, 100).find((e) => e.agent === 'work' && e.kind === 'info' && e.text.includes('input transformation'))
     assert.ok(entry, 'expected an activity log entry for input_transformations')
     assert.equal(entry.text, 'The model endpoint applied 1 input transformation: thinking_dropped at messages.3.content.0 (prefix_binding_mismatch)')

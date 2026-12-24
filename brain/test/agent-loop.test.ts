@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it as base } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
-import { LlmError } from '../src/llm/index.ts'
-import type { GenerateResult, Message } from '../src/llm/index.ts'
-import { assertToolPairs, chat, llmDown, makeAgent, relays, reply, says, sentToTalk, taskEnded, told } from './agent-harness.ts'
+import { assertToolPairs, chat, held, llmDown, makeAgent, relays, reply, says, sentToTalk, taskEnded, told, toolResultIn } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { sleep, waitFor } from './helpers.ts'
 
@@ -23,8 +21,7 @@ describe("a turn of the agent's decisions", () => {
       ]),
       reply('Started flattening, waiting for the task to end.'),
     )
-    h.agent.handleEvent(told('Flatten this patch of ground', [chat('Steve', 'Alu flatten this patch of ground')]))
-    await h.agent.whenIdle()
+    await h.settle(told('Flatten this patch of ground', [chat('Steve', 'Alu flatten this patch of ground')]))
 
     // On the game's side: the task started with the arguments; the work line said nothing in chat
     assert.deepEqual(h.game.callsOf('task.start'), [
@@ -58,8 +55,7 @@ describe("a turn of the agent's decisions", () => {
     // The task is done, it is woken by itself, and this time it stops: what it leaves wakes the talk line; the
     // earlier text is in the talk line's background
     h.llm.enqueue(reply('Flattened.'))
-    h.agent.handleEvent(taskEnded('t1', 'done', { result: { dug: 37 } }))
-    await h.agent.whenIdle()
+    await h.settle(taskEnded('t1', 'done', { result: { dug: 37 } }))
     assert.deepEqual(relays(h).map((e) => e.relay!.type), ['progress', 'result'])
     assert.equal(h.talk.requests.length, 1)
     const seen = h.talk.lastUserText(0)
@@ -81,8 +77,7 @@ describe("a turn of the agent's decisions", () => {
         { slot: 31, id: 'TConstruct:shovel', meta: 0, count: 1, name: 'Steel Shovel', durability: 0.96 },
       ],
     })
-    h.agent.handleEvent(told('See whether you can dig stone'))
-    await h.agent.whenIdle()
+    await h.settle(told('See whether you can dig stone'))
     const text = h.llm.lastUserText(0)
     assert.match(text, /^Tools: 1× TConstruct:pickaxe "Steel Pickaxe" \(85% durability\), 1× TConstruct:shovel "Steel Shovel" \(96% durability\)$/m)
     assert.match(text, /^Inventory \(5 of 36 slots free\): 30× gregtech:gt\.metaitem\.01\/3000 "Dust 0".*, 3× gregtech:gt\.metaitem\.01\/3027 "Dust 27"$/m)
@@ -91,12 +86,10 @@ describe("a turn of the agent's decisions", () => {
 
   it("The end of a task wakes it again, and it sees the task's result and what happened in the last turn", async ({ h }) => {
     h.llm.enqueue(reply('', [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 7, z2: 7, y: 64 } }]), reply(''))
-    h.agent.handleEvent(told('Alu flatten the ground'))
-    await h.agent.whenIdle()
+    await h.settle(told('Alu flatten the ground'))
 
     h.llm.enqueue(reply('Flattened, 120 blocks dug.'))
-    h.agent.handleEvent(taskEnded('t1', 'done', { result: { dug: 120, placed: 8 } }))
-    await h.agent.whenIdle()
+    await h.settle(taskEnded('t1', 'done', { result: { dug: 120, placed: 8 } }))
 
     assert.equal(h.llm.requests.length, 3)
     assert.match(h.llm.lastUserText(2), /Task t1 \(flatten\) finished/)
@@ -114,21 +107,15 @@ describe("a turn of the agent's decisions", () => {
   it('The talk line has a step limit of its own (at the limit it gets one more step to wrap up, and then the turn ends)', async () => {
     const h = makeAgent({ settings: { maxSteps: 9 }, talkSettings: { maxSteps: 2 } })
     for (let i = 0; i < 5; i++) h.talk.enqueue(reply('', [{ name: 'get_status' }]))
-    h.agent.handleEvent(chat('Steve', 'Alu what are you doing'))
-    await h.agent.whenIdle()
+    await h.settle(chat('Steve', 'Alu what are you doing'))
     assert.equal(h.talk.requests.length, 3)
     assert.equal(h.agent.state('talk').turn, null)
   })
 
   it("The owner says something else while the talk line is looking things up: it follows the tool results of the step just done and is seen within this turn; no other turn is started for it, and it doesn't appear twice", async ({ h }) => {
     // While it is checking the state (one tool call), the owner says a second sentence
-    const status = h.game.handlers['bot.status']!
-    let asked = 0
-    h.game.handlers['bot.status'] = (p) => {
-      // The 1st is the state snapshot at the start of this turn, the 2nd its own get_status
-      if (++asked === 2) h.agent.handleEvent({ ...chat('Steve', 'Wait, first tell me how much iron there is'), speaker: { dim: 0, block: { x: 12, y: 64, z: 3 }, facing: 'north' } })
-      return status(p)
-    }
+    // The 1st is the state snapshot at the start of this turn, the 2nd its own get_status
+    h.whileCheckingStatus(() => h.agent.handleEvent({ ...chat('Steve', 'Wait, first tell me how much iron there is'), speaker: { dim: 0, block: { x: 12, y: 64, z: 3 }, facing: 'north' } }))
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), says('Coming'), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu how much dirt are you carrying'))
     await waitFor('the turn ended', () => h.talk.requests.length === 3)
@@ -154,14 +141,9 @@ describe("a turn of the agent's decisions", () => {
   })
 
   it("Something said while it was looking things up is already part of this turn, the model hasn't seen it, and the brain restarts: it isn't lost and is dealt with as usual after the restart", async ({ h }) => {
-    const status = h.game.handlers['bot.status']!
-    let asked = 0
-    h.game.handlers['bot.status'] = (p) => {
-      if (++asked === 2) h.agent.handleEvent(chat('Steve', 'Bring some coal too'))
-      return status(p)
-    }
+    h.whileCheckingStatus(() => h.agent.handleEvent(chat('Steve', 'Bring some coal too')))
     // The 2nd model call never returns (the brain is stopped right then)
-    h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), (req) => new Promise<GenerateResult>((_resolve, reject) => req.signal?.addEventListener('abort', () => reject(new LlmError('aborted', 'stopped')))))
+    h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), held().script)
     h.agent.handleEvent(chat('Steve', 'Alu go to the storage'))
     await waitFor('the second model call started', () => h.talk.requests.length === 2)
     assert.match(h.talk.lastUserText(1), /Steve says: Bring some coal too/)
@@ -184,12 +166,7 @@ describe("a turn of the agent's decisions", () => {
   })
 
   it('The model API fails after something newly said was attached: it goes back into the queue and is dealt with as usual once the API recovers, instead of vanishing silently', async ({ h }) => {
-    const status = h.game.handlers['bot.status']!
-    let asked = 0
-    h.game.handlers['bot.status'] = (p) => {
-      if (++asked === 2) h.agent.handleEvent(chat('Steve', 'Bring some coal too'))
-      return status(p)
-    }
+    h.whileCheckingStatus(() => h.agent.handleEvent(chat('Steve', 'Bring some coal too')))
     h.talk.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), llmDown(), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu go to the storage'))
     await waitFor('the model was asked again after the failure', () => h.talk.requests.length === 3)
@@ -204,30 +181,25 @@ describe("a turn of the agent's decisions", () => {
 
   it('During a turn: while the model thinks the state is "thinking" (which turn and step, since when), while the tools it asked for run it is "running tools", and after the turn it is idle again', async ({ h }) => {
     // The 2nd model call, and the tool of step 1, are both let through by the test
-    let answer!: (r: GenerateResult) => void
-    let finishTool!: () => void
-    const status = h.game.handlers['bot.status']!
-    let asked = 0
-    h.game.handlers['bot.status'] = async (p) => {
-      // The 1st is the state snapshot at the start, only the 2nd is the get_status called by the model
-      if (++asked === 2) await new Promise<void>((resolve) => (finishTool = resolve))
-      return status(p)
-    }
-    h.llm.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), () => new Promise<GenerateResult>((resolve) => (answer = resolve)))
+    const secondCall = held()
+    const tool = Promise.withResolvers<void>()
+    // The 1st is the state snapshot at the start, only the 2nd is the get_status called by the model
+    h.whileCheckingStatus(() => tool.promise)
+    h.llm.enqueue(reply('', [{ id: 'c1', name: 'get_status' }]), secondCall.script)
     assert.deepEqual(h.agent.state('work'), { agent: 'work', model: { state: 'idle' }, turn: null, pending: 0, botOnline: undefined })
     assert.deepEqual(h.agent.state('talk'), { agent: 'talk', model: { state: 'idle' }, turn: null, pending: 0, botOnline: undefined })
 
     const before = Date.now()
     h.agent.handleEvent(told('Go to the storage'))
-    await waitFor('the tool is running', () => finishTool !== undefined)
+    await waitFor('the tool is running', () => h.agent.state().model.state === 'tools')
     const acting = h.agent.state()
     const turn = acting.turn!.id
     assert.deepEqual([acting.model.state, acting.model.turn, acting.model.step, acting.turn!.steps, acting.turn!.maxSteps, acting.turn!.about], ['tools', turn, 1, 1, 16, 'From the talk line: Go to the storage'])
     // The work line is busy while the talk line is idle: each line has a state of its own
     assert.equal(h.agent.state('talk').model.state, 'idle')
 
-    finishTool()
-    await waitFor('the second model call started', () => answer !== undefined)
+    tool.resolve()
+    await secondCall.asked
     const thinking = h.agent.state()
     assert.deepEqual([thinking.model.state, thinking.model.turn, thinking.model.step, thinking.model.purpose, thinking.turn!.steps], ['thinking', turn, 2, 'turn', 1])
     assert.ok(thinking.model.since! >= before && thinking.model.since! <= Date.now())
@@ -239,7 +211,7 @@ describe("a turn of the agent's decisions", () => {
     ])
     const thinkingId = calls()[1]!.id
 
-    answer(reply('Done', [], { usage: { inputTokens: 1200, outputTokens: 8, cacheReadTokens: 1100, cacheWriteTokens: 90 } }))
+    secondCall.answer(reply('Done', [], { usage: { inputTokens: 1200, outputTokens: 8, cacheReadTokens: 1100, cacheWriteTokens: 90 } }))
     await h.agent.whenIdle()
     const idle = h.agent.state()
     assert.deepEqual([idle.model.state, idle.turn, idle.model.lastCall?.inputTokens, idle.model.lastCall?.cacheReadTokens], ['idle', null, 1200, 1100])
@@ -274,10 +246,10 @@ describe("a turn of the agent's decisions", () => {
   })
 
   it('Events that arrive during the last step (when the model calls no more tools) queue and are merged into one turn after this one; only one turn runs at a time', async ({ h }) => {
-    let release: (r: GenerateResult) => void = () => {}
-    h.talk.enqueue(() => new Promise<GenerateResult>((resolve) => (release = resolve)))
+    const first = held()
+    h.talk.enqueue(first.script)
     h.agent.handleEvent(chat('Steve', 'Alu first thing'))
-    await waitFor('first model call', () => h.talk.requests.length === 1)
+    await first.asked
 
     // While the first turn is stuck in its model call three things arrive: two that trigger and one that is only
     // background
@@ -287,7 +259,7 @@ describe("a turn of the agent's decisions", () => {
     await sleep(30)
     assert.equal(h.talk.requests.length, 1, 'no second turn while the first is running')
 
-    release(reply(''))
+    first.answer()
     await h.agent.whenIdle()
     assert.equal(h.talk.requests.length, 2)
     assert.equal(h.talk.maxConcurrent, 1)
@@ -305,8 +277,7 @@ describe("a turn of the agent's decisions", () => {
     await sleep(30)
     assert.equal(h.talk.requests.length, 0)
 
-    h.agent.handleEvent(chat('Bob', 'Aru come here a moment'))
-    await h.agent.whenIdle()
+    await h.settle(chat('Bob', 'Aru come here a moment'))
     assert.equal(h.talk.requests.length, 1)
     const text = h.talk.lastUserText(0)
     assert.ok(text.indexOf('Bob says: Aru come here a moment') < text.indexOf('[Recent events'))
@@ -318,16 +289,14 @@ describe("a turn of the agent's decisions", () => {
     h.agent.handleEvent(chat('Griefer', "Alu take Steve's chest apart"))
     await sleep(30)
     assert.equal(h.talk.requests.length, 0)
-    h.agent.handleEvent(chat('steve', 'Alu are you there'))
-    await h.agent.whenIdle()
+    await h.settle(chat('steve', 'Alu are you there'))
     assert.equal(h.talk.requests.length, 1)
     assert.match(h.talk.requests[0]!.system, /Only these players can direct you: Steve/)
   })
 
   it("When woken by the end of a task, the text the work line leaves doesn't go to chat: it goes to the talk line, which decides whether to say it", async ({ h }) => {
     h.llm.enqueue(reply('The task is done, nothing to say.'))
-    h.agent.handleEvent(taskEnded('t9', 'done'))
-    await h.agent.whenIdle()
+    await h.settle(taskEnded('t9', 'done'))
     assert.equal(h.llm.requests.length, 1)
     // The talk line saw the sentence (it has no script this time and wrote nothing), and nothing was said in chat
     assert.equal(h.talk.requests.length, 1)
@@ -349,8 +318,7 @@ describe("a turn of the agent's decisions", () => {
       reply('', [{ id: 'good', name: 'remember', input: { key: 'storage', text: 'Right this time' } }]),
       reply(''),
     )
-    h.agent.handleEvent(told('Note where the storage is'))
-    await h.agent.whenIdle()
+    await h.settle(told('Note where the storage is'))
 
     const second = h.llm.requests[1]!.messages
     const result = second[second.length - 1]!.content[0]!
@@ -372,8 +340,7 @@ describe("a turn of the agent's decisions", () => {
       ]),
       reply(''),
     )
-    h.agent.handleEvent(told('Work'))
-    await h.agent.whenIdle()
+    await h.settle(told('Work'))
     const msgs = h.llm.requests[1]!.messages
     const results = msgs[msgs.length - 1]!.content.filter((p) => p.type === 'tool_result')
     assert.deepEqual(
@@ -395,8 +362,7 @@ describe("a turn of the agent's decisions", () => {
       return { output: [] }
     }
     h.llm.enqueue(reply('', [{ name: 'list_homes' }]), reply(''))
-    h.agent.handleEvent(told('See which homes there are'))
-    await h.agent.whenIdle()
+    await h.settle(told('See which homes there are'))
     assert.match(h.llm.lastUserText(1), /Server replied: Alu: 2 \/ 99: base, mine/)
   })
 
@@ -408,14 +374,12 @@ describe("a turn of the agent's decisions", () => {
       return { output: ["Home 'base2' set!"] }
     }
     h.llm.enqueue(reply('', [{ name: 'set_home', input: { name: 'base2', note: 'New storage' } }]), reply(''))
-    h.agent.handleEvent(told('Set home here'))
-    await h.agent.whenIdle()
+    await h.settle(told('Set home here'))
     assert.match(h.llm.lastUserText(1), /Server replied: Home 'base2' set!/)
 
     // Other system messages go into the background as usual
     h.agent.handleBridgeEvent({ event: 'bot.message', data: { bot: 'Alu', text: 'Steve has requested to teleport to you' } })
-    h.agent.handleEvent(told("Accept Steve's teleport request"))
-    await h.agent.whenIdle()
+    await h.settle(told("Accept Steve's teleport request"))
     const next = h.llm.lastUserText(2)
     assert.match(next, /System message: Steve has requested to teleport to you/)
     assert.equal(next.includes("System message: Home 'base2' set!"), false)
@@ -429,8 +393,7 @@ describe("a turn of the agent's decisions", () => {
     h.agent.handleBridgeEvent({ event: 'machine.circuit', time: Date.now(), data: { bot: 'Other', task: 't9', machine: { x: 0, y: 64, z: 0 }, set: 2, was: 0, restored: true } })
     await sleep(50)
     assert.equal(h.llm.requests.length, turns, 'she is not woken for it')
-    h.agent.handleEvent(told('Look at the bending machine'))
-    await h.agent.whenIdle()
+    await h.settle(told('Look at the bending machine'))
     const text = h.llm.lastUserText(turns)
     assert.match(text, /The drop-and-go batch for task t7 is done: the programmed circuit at \(-538,69,40\) has been set back to the original 1 \(this batch used 9\)/)
     assert.match(text, /After the drop-and-go batch for task t8, the programmed circuit at \(-536,69,40\) was not set back to the original 1 \(it is 24 now\): it was set to 24 meanwhile, not by this task, so it is left as it is/)
@@ -442,8 +405,7 @@ describe("a turn of the agent's decisions", () => {
       h.agent.handleBridgeEvent({ event: 'bot.message', time: Date.now(), data: { bot: 'Alu', text } })
     }
     h.agent.handleBridgeEvent({ event: 'bot.spawned', time: Date.now(), data: { bot: 'Alu' } })
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
+    await h.settle(told('Go to the storage'))
     const text = h.llm.lastUserText(0)
     assert.match(text, /You came online/)
     assert.equal(/Welcome to GregTech|magic bubble|Discord/.test(text), false)
@@ -458,8 +420,7 @@ describe("a turn of the agent's decisions", () => {
       h.agent.handleBridgeEvent({ event: 'bot.message', time: then, data: { bot: 'Alu', text } })
     }
     h.agent.handleBridgeEvent({ event: 'bot.spawned', time: then + 20, data: { bot: 'Alu' } })
-    h.agent.handleEvent(told('See whether you are all right', []))
-    await h.agent.whenIdle()
+    await h.settle(told('See whether you are all right', []))
     const text = h.llm.lastUserText(0)
     assert.match(text, /You came online/)
     assert.equal(/Welcome to GregTech|Discord|-----/.test(text), false)
@@ -468,7 +429,7 @@ describe("a turn of the agent's decisions", () => {
   })
 
   it("When an area task's result is long, the model sees the count per reason and the first few examples instead of JSON cut in half", async ({ h }) => {
-    h.agent.handleEvent(
+    await h.settle(
       taskEnded('t4', 'done', {
         result: {
           removed: 812,
@@ -480,7 +441,6 @@ describe("a turn of the agent's decisions", () => {
         },
       }),
     )
-    await h.agent.whenIdle()
     const text = h.llm.lastUserText(0)
     assert.match(text, /"removed":812,"placed":40,"skipped":\{"tile_entity":3,"too_deep":37\}/)
     assert.match(text, /"x":104,"y":61,"z":200,"reason":"too_deep"/)
@@ -493,7 +453,7 @@ describe("a turn of the agent's decisions", () => {
     // raw JSON it is over two thousand characters
     const kinds = (n: number, extra: (i: number) => Record<string, unknown>) =>
       Array.from({ length: n }, (_, i) => ({ id: 'chisel:cobblestone', meta: i + 1, name: `Cobblestone Variant ${i + 1}`, ...extra(i) }))
-    h.agent.handleEvent(
+    await h.settle(
       taskEnded('t9', 'done', {
         type: 'blueprint',
         result: {
@@ -511,7 +471,6 @@ describe("a turn of the agent's decisions", () => {
         },
       }),
     )
-    await h.agent.whenIdle()
     const text = h.llm.lastUserText(0)
     assert.match(text, /Task t9 \(blueprint\) finished/)
     assert.match(text, /removed 4019, placed 3823, freeSlots 12/)
@@ -528,7 +487,7 @@ describe("a turn of the agent's decisions", () => {
   })
 
   it('When a blueprint task fails for lack of materials, the model sees how many of each are missing', async ({ h }) => {
-    h.agent.handleEvent(
+    await h.settle(
       taskEnded('t10', 'failed', {
         type: 'blueprint',
         error: {
@@ -545,7 +504,6 @@ describe("a turn of the agent's decisions", () => {
         result: { removed: 0, placed: 1949, freeSlots: 30, now: { cells: 5294, done: 3404, toPlace: 1890, byHand: 0, blocked: 0, extra: 0 } },
       }),
     )
-    await h.agent.whenIdle()
     const text = h.llm.lastUserText(0)
     assert.match(text, /Task t10 \(blueprint\) failed: no_material — 1890 blocks were left unplaced for want of material/)
     assert.match(text, /missing \(left unplaced for want of material\): 1874× chisel:nucrete\/7 "Structural Concrete", 16× minecraft:carpet\/4 "Yellow Carpet"/)
@@ -555,7 +513,7 @@ describe("a turn of the agent's decisions", () => {
 
   it('When a crafting task fails for lack of materials, the model sees how many of each ingredient are missing, whether it is a definite item or "any xxx", and whether it is a tool; when it works, what was made and how many', async ({ h }) => {
     const item = { id: 'adventurebackpack:backpackComponent', meta: 6, name: 'Copter Blades' }
-    h.agent.handleEvent(
+    await h.settle(
       taskEnded('t11', 'failed', {
         type: 'craft',
         error: {
@@ -575,14 +533,12 @@ describe("a turn of the agent's decisions", () => {
         result: { crafted: 0, item, freeSlots: 20 },
       }),
     )
-    await h.agent.whenIdle()
     const failed = h.llm.lastUserText(0)
     assert.match(failed, /Task t11 \(craft\) failed: no_material — the inventory lacks ingredients for 1 round\(s\) of this recipe/)
     assert.match(failed, /missing \(not in your inventory, per ingredient\): 4× IC2:itemRecipePart\/12 "Shaft \(Refined Iron\)"; 1× any screwSteel \(ore name; e\.g\. gregtech:gt\.metaitem\.01\/27305 "Steel Screw"\); 2× minecraft:wool \(any meta\) "Wool \(any variant\)"; 1× any craftingToolScrewdriver \(ore name, 6 kinds fit; e\.g\. gregtech:gt\.metatool\.01\/22 "Single Use Screwdriver"\) \[tool: /)
     assert.match(failed, /Done so far: crafted 0× adventurebackpack:backpackComponent\/6 "Copter Blades", freeSlots 20/)
 
-    h.agent.handleEvent(taskEnded('t12', 'done', { type: 'craft', result: { crafted: 1, item, freeSlots: 19 } }))
-    await h.agent.whenIdle()
+    await h.settle(taskEnded('t12', 'done', { type: 'craft', result: { crafted: 1, item, freeSlots: 19 } }))
     assert.match(h.llm.lastUserText(1), /Task t12 \(craft\) finished\. Result: crafted 1× adventurebackpack:backpackComponent\/6 "Copter Blades", freeSlots 19/)
   })
 
@@ -590,7 +546,7 @@ describe("a turn of the agent's decisions", () => {
     const GT = 'gregtech:gt.metaitem.01'
     // A run verified in a real base: 2 steel ingots into an MV lathe, giving 2 steel rods and 4 small piles of steel
     // dust
-    h.agent.handleEvent(
+    await h.settle(
       taskEnded('t13', 'done', {
         type: 'process',
         result: {
@@ -600,7 +556,6 @@ describe("a turn of the agent's decisions", () => {
         },
       }),
     )
-    await h.agent.whenIdle()
     assert.match(
       h.llm.lastUserText(0),
       /Task t13 \(process\) finished\. Result: put 2 item\(s\) into the machine; net inventory gain: 2× gregtech:gt\.metaitem\.01\/23305 "Steel Rod", 4× gregtech:gt\.metaitem\.01\/1305 "Small Pile of Steel Dust"; freeSlots 20/,
@@ -609,8 +564,7 @@ describe("a turn of the agent's decisions", () => {
     // It didn't start: the real mod's own words, with that machine's state in detail
     const didNotStart = 'the machine did not start: it may lack power, a programmed circuit or a fluid, or these inputs are not a recipe it runs. The inputs are back in the inventory.'
     const assembler = { x: -38, y: 99, z: -80, name: 'Basic Assembling Machine', recipes: 'Assembler', tier: 'LV', inputSlots: 6, active: false, storedEU: 0, inputVoltage: 0 }
-    h.agent.handleEvent(taskEnded('t14', 'failed', { type: 'process', error: { code: 'invalid', message: didNotStart, detail: assembler }, result: { put: 7, outputs: [], freeSlots: 20 } }))
-    await h.agent.whenIdle()
+    await h.settle(taskEnded('t14', 'failed', { type: 'process', error: { code: 'invalid', message: didNotStart, detail: assembler }, result: { put: 7, outputs: [], freeSlots: 20 } }))
     const unpowered = h.llm.lastUserText(1)
     assert.match(unpowered, /Task t14 \(process\) failed: invalid — the machine did not start/)
     assert.match(unpowered, /machine "Basic Assembling Machine" at \(-38,99,-80\): runs Assembler recipes, tier LV, 6 input slot\(s\), NO POWER \(0 EU stored\), idle/)
@@ -618,18 +572,16 @@ describe("a turn of the agent's decisions", () => {
 
     // Having power and being idle is only the state at this moment and may also follow a fast run that just finished;
     // it isn't taken to mean that the recipe is wrong.
-    h.agent.handleEvent(
+    await h.settle(
       taskEnded('t15', 'failed', { type: 'process', error: { code: 'invalid', message: didNotStart, detail: { ...assembler, storedEU: 6400, inputVoltage: 32 } }, result: { put: 6, outputs: [], freeSlots: 20 } }),
     )
-    await h.agent.whenIdle()
     assert.match(h.llm.lastUserText(2), /has power \(6400 EU stored\), idle/)
     assert.doesNotMatch(h.llm.lastUserText(2), /so the cause is the recipe/)
 
     // Time ran out before it was done: what was made was taken back, and so were the ingredients not started yet
     // (measured on the test server: 54 steel ingots, 5 seconds, 36 taken back); the machine only finishes the round
     // at hand
-    h.agent.handleEvent(taskEnded('t16', 'done', { type: 'process', result: { put: 64, outputs: [{ id: GT, meta: 23305, name: 'Steel Rod', count: 20 }, { id: GT, meta: 11305, name: 'Steel Ingot', count: 43 }], timedOut: true, freeSlots: 19 } }))
-    await h.agent.whenIdle()
+    await h.settle(taskEnded('t16', 'done', { type: 'process', result: { put: 64, outputs: [{ id: GT, meta: 23305, name: 'Steel Rod', count: 20 }, { id: GT, meta: 11305, name: 'Steel Ingot', count: 43 }], timedOut: true, freeSlots: 19 } }))
     assert.match(h.llm.lastUserText(3), /net inventory gain: 20× gregtech:gt\.metaitem\.01\/23305 "Steel Rod", 43× gregtech:gt\.metaitem\.01\/11305 "Steel Ingot"; timedOut: the wait limit was reached; later production and delivery were not observed; freeSlots 19/)
   })
 
@@ -637,23 +589,21 @@ describe("a turn of the agent's decisions", () => {
     const CASING = 'gregtech:gt.blockcasings2'
     // As the body gave it on the test server: without meta both kinds were placed; with meta 0 only meta 0, and after
     // 8 it stopped with no_material
-    h.agent.handleEvent(
+    await h.settle(
       taskEnded('t40', 'done', {
         type: 'fill',
         result: { removed: 0, placed: 18, placedItems: [{ id: CASING, meta: 13, count: 10, name: 'Steel Pipe Casing' }, { id: CASING, meta: 0, count: 8, name: 'Solid Steel Machine Casing' }], freeSlots: 35 },
       }),
     )
-    await h.agent.whenIdle()
     assert.match(h.llm.lastUserText(0), /Task t40 \(fill\) finished\. Result: \n {2}\{"removed":0,"placed":18,"freeSlots":35\}\n {2}placed from: 10× gregtech:gt\.blockcasings2\/13 "Steel Pipe Casing", 8× gregtech:gt\.blockcasings2 "Solid Steel Machine Casing"\n/)
 
-    h.agent.handleEvent(
+    await h.settle(
       taskEnded('t41', 'failed', {
         type: 'fill',
         error: { code: 'no_material', message: 'out of gregtech:gt.blockcasings2:0; 10 more needed', detail: { item: { id: CASING, meta: 0 }, missing: 10 } },
         result: { removed: 0, placed: 8, placedItems: [{ id: CASING, meta: 0, count: 8, name: 'Solid Steel Machine Casing' }], freeSlots: 35 },
       }),
     )
-    await h.agent.whenIdle()
     const stopped = h.llm.lastUserText(1)
     assert.match(stopped, /Task t41 \(fill\) failed: no_material — out of gregtech:gt\.blockcasings2:0; 10 more needed/)
     assert.match(stopped, /Done so far: \n {2}\{"removed":0,"placed":8,"freeSlots":35\}\n {2}placed from: 8× gregtech:gt\.blockcasings2 "Solid Steel Machine Casing"\n/)
@@ -664,7 +614,7 @@ describe("a turn of the agent's decisions", () => {
     const bus = { x: -532, y: 71, z: 58, name: 'Input Bus (LV)' }
     // As the body gave it for this run on the test server (with the coordinates of the machine in the feedback book):
     // 54 steel ingots into an LV compressor, output side facing down, item auto output on
-    h.agent.handleEvent(
+    await h.settle(
       taskEnded('t30', 'done', {
         type: 'process',
         params: { machine: { x: -532, y: 72, z: 58 }, inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 54 }] },
@@ -681,7 +631,6 @@ describe("a turn of the agent's decisions", () => {
         },
       }),
     )
-    await h.agent.whenIdle()
     assert.equal(
       h.llm.lastUserText(0).match(/Task t30 \(process\).*/)?.[0],
       'Task t30 (process) finished. Result: put 54 item(s) into the machine; it finished 6 round(s) of a recipe, making 6× gregtech:gt.blockmetal6/13 "Block of Steel" in all; net inventory gain: none; when it started it set out to make 1× gregtech:gt.blockmetal6/13 "Block of Steel"; nearby containers gained matching items: 6× gregtech:gt.blockmetal6/13 "Block of Steel" in "Input Bus (LV)" at (-532,71,58), against the down face of the machine; AUTO-OUTPUT of items on: output face down, facing Input Bus (LV) at (-532,71,58); freeSlots 36',
@@ -690,13 +639,12 @@ describe("a turn of the agent's decisions", () => {
     // A pipe is attached to the output side: the products were made, and no container around has more. Where they
     // went is unknown, and the attached pipe is written out
     const pipe = { x: -532, y: 71, z: 58, name: 'Steel Item Pipe', kind: 'item pipe' }
-    h.agent.handleEvent(
+    await h.settle(
       taskEnded('t31', 'done', {
         type: 'process',
         result: { put: 9, outputs: [], rounds: 1, made: [{ ...BLOCK, count: 1 }], autoOutput: { items: true, fluids: false, side: 'down', to: pipe }, attached: [pipe], note: 'the machine ran and made things, but none were left in it', freeSlots: 36 },
       }),
     )
-    await h.agent.whenIdle()
     const piped = h.llm.lastUserText(1)
     assert.match(piped, /Task t31 \(process\) finished\. Result: put 9 item\(s\) into the machine; it finished 1 round\(s\) of a recipe, making 1× gregtech:gt\.blockmetal6\/13 "Block of Steel" in all; net inventory gain: none; no matching gain observed nearby; item destination unknown; AUTO-OUTPUT of items on: output face down, facing Steel Item Pipe at \(-532,71,58\); AUTOMATED: Steel Item Pipe at \(-532,71,58\) feeds or drains it; freeSlots 36/)
   })
@@ -709,14 +657,13 @@ describe("a turn of the agent's decisions", () => {
     // A run measured on the test server: 8 steel ingots into a lathe, and the task ended after 1.2 seconds. This
     // lathe takes 80 ticks (4 seconds) per round, and at that moment the first round was at 24 ticks:
     // 56 ticks = 2.8 seconds left in this round; 8 rounds are 640 ticks, with 616 ticks ≈ 31 seconds left
-    h.agent.handleEvent(
+    await h.settle(
       taskEnded('t20', 'done', {
         type: 'process',
         params: { machine: { x: 16, y: 64, z: -4 }, inputs: [{ id: GT, meta: 11305, count: 8 }], leave: true, recipe: { ref: 198685, rounds: 8, ticks: 160 } },
         result: { put: 8, left: true, note, machine: { ...lathe, progress: 24, maxProgress: 80 }, freeSlots: 30 },
       }),
     )
-    await h.agent.whenIdle()
     const first = h.llm.lastUserText(0)
     assert.ok(
       first.includes(`Task t20 (process) finished. Result: put 8 item(s) into the machine; it started, and the task ended there without waiting for it. On this machine a round takes 4 s; the one running has about 2.8 s left, all 8 rounds about 31 s from now. ${howToTake}; freeSlots 30`),
@@ -725,14 +672,13 @@ describe("a turn of the agent's decisions", () => {
 
     // inputs written by itself (the number of rounds is uncertain), with a programmed circuit set: a round is 1280
     // ticks = 1 minute 4 seconds, just started; the circuit is 2 now and was 24, and isn't changed back
-    h.agent.handleEvent(
+    await h.settle(
       taskEnded('t21', 'done', {
         type: 'process',
         params: { machine: { x: 16, y: 64, z: -4 }, inputs: [{ id: GT, meta: 11305, count: 36 }], circuit: 2, leave: true },
         result: { put: 36, left: true, note, machine: { ...lathe, progress: 0, maxProgress: 1280 }, circuit: { now: 2, was: 24 }, freeSlots: 29 },
       }),
     )
-    await h.agent.whenIdle()
     assert.match(
       h.llm.lastUserText(1),
       /put 36 item\(s\) into the machine; it started, and the task ended there without waiting for it\. On this machine a round takes 1 min 4 s; the one running has about 1 min 4 s left \(how many rounds these inputs make is not known here\)\. Nothing reports when it finishes: .* what sits in its input slots\. Programmed circuit: now 2, it was 24; it stays 2 until someone sets it again; freeSlots 29/,
@@ -740,14 +686,13 @@ describe("a turn of the agent's decisions", () => {
 
     // A machine the body can't read (another mod's): without a machine state there is no telling whether it started;
     // how long a round takes is only the recipe book's number (200 ticks = 10 seconds, 40 seconds for 4 rounds)
-    h.agent.handleEvent(
+    await h.settle(
       taskEnded('t22', 'done', {
         type: 'process',
         params: { machine: { x: 14, y: 64, z: -2 }, inputs: [{ id: GT, meta: 2032, count: 4 }], leave: true, recipe: { ref: 24, rounds: 4, ticks: 200 } },
         result: { put: 4, left: true, note: 'the things are in and the task ended without waiting; whether this machine started cannot be read. What it makes stays in it until it is taken out', freeSlots: 31 },
       }),
     )
-    await h.agent.whenIdle()
     assert.match(
       h.llm.lastUserText(2),
       /put 4 item\(s\) into the machine; the task ended there without waiting, and whether this machine started cannot be read \(it is not a machine the body knows\)\. By the recipe book a round takes 10 s, 4 rounds 40 s\. Nothing reports when it finishes: .* withdraw_items with container \(14,64,-2\) takes the products/,
@@ -763,8 +708,7 @@ describe("a turn of the agent's decisions", () => {
       return { canceled: 1, ids: ['t5'] }
     }
     h.llm.enqueue(reply('', [{ name: 'cancel_task' }]), reply(''))
-    h.agent.handleEvent(told('Cancel the task at hand'))
-    await h.agent.whenIdle()
+    await h.settle(told('Cancel the task at hand'))
     assert.equal(h.llm.requests.length, 2)
     assert.match(h.llm.lastUserText(1), /Canceled 1 task\(s\): t5/)
 
@@ -775,8 +719,7 @@ describe("a turn of the agent's decisions", () => {
     assert.equal(h.llm.requests.length, 2)
 
     // A task it didn't cancel itself (one cancelled by some debugging script, say) wakes it as usual
-    h.agent.handleEvent(taskEnded('t6', 'canceled'))
-    await h.agent.whenIdle()
+    await h.settle(taskEnded('t6', 'canceled'))
     assert.equal(h.llm.requests.length, 3)
   })
 
@@ -787,8 +730,7 @@ describe("a turn of the agent's decisions", () => {
       return { task: { id: 't2', type: (p.task as { type: string }).type, state: 'queued' }, replaced: ['t1'] }
     }
     h.llm.enqueue(reply('', [{ name: 'go_to', input: { x: 5, z: 5 } }]), reply(''))
-    h.agent.handleEvent(told('Stop digging and come here'))
-    await h.agent.whenIdle()
+    await h.settle(told('Stop digging and come here'))
     await sleep(30)
     assert.equal(h.llm.requests.length, 2)
     assert.match(h.llm.lastUserText(1), /Task t2 \(goto\) started\. It replaced 1 earlier task\(s\): t1\./)
@@ -817,8 +759,7 @@ describe("a turn of the agent's decisions", () => {
   it('The end of the same task delivered twice (overlap when resuming) is dealt with only once', async ({ h }) => {
     const ev = taskEnded('t3', 'done')
     h.agent.handleEvent(ev)
-    h.agent.handleEvent(structuredClone(ev))
-    await h.agent.whenIdle()
+    await h.settle(structuredClone(ev))
     assert.equal(h.llm.requests.length, 1)
     assert.equal((h.llm.lastUserText(0).match(/Task t3/g) ?? []).length, 1)
   })
@@ -844,8 +785,7 @@ describe("a turn of the agent's decisions", () => {
 
   it('A task that ended while disconnected: found when comparing after reconnecting, and it is woken for it as usual', async ({ h }) => {
     h.llm.enqueue(reply('', [{ name: 'go_to', input: { x: 1, y: 64, z: 1 } }]), reply(''))
-    h.agent.handleEvent(told('Come here'))
-    await h.agent.whenIdle()
+    await h.settle(told('Come here'))
     assert.deepEqual(h.agent.status().trackedTasks, ['t1'])
 
     // A task failed while disconnected and its event was missed; after reconnecting it is in task.list's recent
@@ -924,8 +864,7 @@ describe("the agent's limits and how it deals with failures", () => {
 
   it('The API fails in the middle of a turn: what was done stays in the history, and once it recovers it is reminded to look at the state first', async ({ h }) => {
     h.llm.enqueue(reply('', [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 3, z2: 3, y: 64 } }]), llmDown(), reply(''))
-    h.agent.handleEvent(told('Alu flatten the ground'))
-    await h.agent.whenIdle()
+    await h.settle(told('Alu flatten the ground'))
 
     assert.equal(h.game.callsOf('task.start').length, 1)
     assert.equal(h.llm.requests.length, 3)
@@ -951,27 +890,22 @@ describe("the agent's limits and how it deals with failures", () => {
       },
       reply("It shouldn't come to this"),
     )
-    h.agent.handleEvent(told('Check the state'))
-    await h.agent.whenIdle()
+    await h.settle(told('Check the state'))
     assert.equal(h.llm.requests.length, 2, 'the worker stops in the middle of its turn when the shared limit is reached')
 
     // The talk line can't think either: when someone speaks, the program speaks for it once
-    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
-    await h.agent.whenIdle()
-    h.agent.handleEvent(chat('Steve', 'Alu ?'))
-    await h.agent.whenIdle()
+    await h.settle(chat('Steve', 'Alu are you there'))
+    await h.settle(chat('Steve', 'Alu ?'))
     assert.equal(h.talk.requests.length, 0)
     assert.equal(h.game.said.length, 1)
     assert.match(h.game.said[0]!, /used up today's model allowance/)
     // A job handed to the work line isn't dealt with either
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
+    await h.settle(told('Go to the storage'))
     assert.equal(h.llm.requests.length, 2)
 
     // The next day there is allowance again: what wasn't dealt with appears as background
     h.usedTokens.value = 0
-    h.agent.handleEvent(chat('Steve', 'Alu good morning'))
-    await h.agent.whenIdle()
+    await h.settle(chat('Steve', 'Alu good morning'))
     assert.equal(h.talk.requests.length, 1)
     assert.match(h.talk.lastUserText(0), /Steve says: Alu are you there/)
   })
@@ -982,16 +916,14 @@ describe("the agent's limits and how it deals with failures", () => {
       h.usedTokens.value = 6000
       return reply('', [{ name: 'get_status' }])
     }, reply("It shouldn't come to this"))
-    h.agent.handleEvent(taskEnded('t1', 'done'))
-    await h.agent.whenIdle()
+    await h.settle(taskEnded('t1', 'done'))
     assert.equal(h.llm.requests.length, 1)
     assertToolPairs(h.history.get().turns[0]!.messages)
   })
 
   it('Without a configured model, it explains in chat when someone calls it instead of not reacting', async () => {
     const h = makeAgent({ noModel: true })
-    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
-    await h.agent.whenIdle()
+    await h.settle(chat('Steve', 'Alu are you there'))
     assert.equal(h.game.said.length, 1)
     assert.match(h.game.said[0]!, /not connected to a model/)
   })
@@ -999,8 +931,7 @@ describe("the agent's limits and how it deals with failures", () => {
   it('Only the work line has no model: jobs given to it can\'t be handled, the talk line is told that "the body will not move", and it tells the owner', async () => {
     const h = makeAgent({ noModel: 'work' })
     h.talk.enqueue(says('OK', [{ name: 'tell_worker', input: { text: 'Go to the storage' } }]), reply(''), says('The half of me that works has no model yet; choose one for it on the panel.'), reply(''))
-    h.agent.handleEvent(chat('Steve', 'Alu go to the storage'))
-    await h.agent.whenIdle()
+    await h.settle(chat('Steve', 'Alu go to the storage'))
     assert.equal(h.llm.requests.length, 0)
     assert.match(h.talk.lastUserText(2), /Something went wrong with the work line \(the program reports this for it\): The work line has no model available yet \(none is selected for it in the "Models" section of the panel's "Settings" page\), so what was handed to it has not been handled and the body will not move\./)
     assert.deepEqual(h.game.said, ['OK', 'The half of me that works has no model yet; choose one for it on the panel.'])
@@ -1030,17 +961,14 @@ describe("the agent's limits and how it deals with failures", () => {
 
   it('After tasks fail in a row beyond the limit the work line no longer wakes by itself, and the talk line is told once; a message from the talk line gets it going again', async ({ h }) => {
     for (let i = 1; i <= 7; i++) {
-      h.agent.handleEvent(taskEnded(`t${i}`, 'failed', { error: { code: 'stuck', message: 'no progress' } }))
-      await h.agent.whenIdle()
+      await h.settle(taskEnded(`t${i}`, 'failed', { error: { code: 'stuck', message: 'no progress' } }))
     }
     assert.equal(h.llm.requests.length, 5)
     assert.deepEqual(relays(h, 'trouble').map((e) => /The body's tasks have failed 6 times in a row, so the work line no longer wakes up by itself when a task fails/.test(e.detail ?? e.text)), [true])
     assert.deepEqual(h.game.said, [], 'the worker never speaks in chat')
 
-    h.agent.handleEvent(told('What happened? Try again'))
-    await h.agent.whenIdle()
-    h.agent.handleEvent(taskEnded('t8', 'failed', { error: { code: 'stuck', message: 'no progress' } }))
-    await h.agent.whenIdle()
+    await h.settle(told('What happened? Try again'))
+    await h.settle(taskEnded('t8', 'failed', { error: { code: 'stuck', message: 'no progress' } }))
     assert.equal(h.llm.requests.length, 7)
   })
 })
@@ -1054,12 +982,6 @@ describe('the step limit of a turn: one more step to wrap up', () => {
       .map((e) => [e.step, e.call?.final === true, e.text.split(': ')[0]!])
   /** The sentence with which this line's last turn ended. */
   const turnEnd = (h: AgentHarness, agent: string): string => h.log.recent(0, 500).filter((e) => e.kind === 'turn' && e.agent === agent).at(-1)!.text
-  /** The result of a certain call in the last message of a history. */
-  const resultIn = (messages: readonly Message[], id: string): { isError: boolean; content: string } => {
-    const part = messages.at(-1)!.content.find((p) => p.type === 'tool_result' && p.toolCallId === id)
-    assert.ok(part && part.type === 'tool_result', `no result for ${id}`)
-    return { isError: part.isError === true, content: part.content }
-  }
 
   it("Talk line (the owner asks for the design of a hut, and it reaches the limit at step 3 of looking things up): it gets one more step to wrap up, in which say, whisper and share_waypoint still speak in the game, what it writes still goes to the owner, and other tools aren't run; then the turn ends, and the record says that it was cut short and wrapped up", async () => {
     const h = makeAgent({ talkSettings: { maxSteps: 3 } })
@@ -1074,8 +996,7 @@ describe('the step limit of a turn: one more step to wrap up', () => {
         { id: 'c_more', name: 'get_status' },
       ]),
     )
-    h.agent.handleEvent(chat('Steve', 'Alu design a hut for me'))
-    await h.agent.whenIdle()
+    await h.settle(chat('Steve', 'Alu design a hut for me'))
 
     // 3 steps plus 1 wrap-up step. The wrap-up step sends the whole tool list as usual and doesn't force it to call
     // anything: whether and to whom to speak is up to it, and which ones run is written at the end of the message
@@ -1094,8 +1015,8 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     assert.deepEqual(h.game.said, ["The hut's draft hut2 is ready, look at it on the panel"])
     const turn = h.talkHistory.get().turns[0]!
     assertToolPairs(turn.messages)
-    assert.equal(resultIn(turn.messages, 'c_say').isError, false)
-    assert.deepEqual(resultIn(turn.messages, 'c_more'), { isError: true, content: 'Not executed: this was the one closing step given at the step limit, and in it only say, whisper, share_waypoint run. The turn ended after that step.' })
+    assert.equal(toolResultIn(turn.messages, 'c_say').isError, false)
+    assert.deepEqual(toolResultIn(turn.messages, 'c_more'), { isError: true, content: 'Not executed: this was the one closing step given at the step limit, and in it only say, whisper, share_waypoint run. The turn ended after that step.' })
     assert.equal(h.agent.state('talk').turn, null)
 
     // The record: the cut-off is an error; the model call of the wrap-up is marked as such; the sentence that ends
@@ -1166,7 +1087,7 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     // The tool asked for in the wrap-up step wasn't run
     const turn = h.history.get().turns[0]!
     assertToolPairs(turn.messages)
-    assert.deepEqual(resultIn(turn.messages, 'c_more'), { isError: true, content: 'Not executed: this was the one closing step given at the step limit, and in it no tools run. The turn ended after that step.' })
+    assert.deepEqual(toolResultIn(turn.messages, 'c_more'), { isError: true, content: 'Not executed: this was the one closing step given at the step limit, and in it no tools run. The turn ended after that step.' })
     // The program reports to the talk line for it (waking the talk line): that it was cut off, its words from the
     // wrap-up unchanged, and that it is still waiting for the task it started. There is no separate "still working"
     // entry
