@@ -109,7 +109,21 @@ class LeapsTest {
 
     @Test
     void aBodyStandsOnABlockUntilItsMiddleIsEightTenthsPastTheBlocksMiddle() {
-        assertEquals(0.8, Leaps.lastStand(Leaps.offset(3, 0)), 1e-9);
-        assertEquals(0.8 * Math.sqrt(2), Leaps.lastStand(Leaps.offset(2, 2)), 1e-9);
+        assertEquals(0.8, straight(3, 0, true, 0).last, 1e-9);
+        assertEquals(0.8 * Math.sqrt(2), Leaps.jump(Leaps.offset(2, 2), 0, true, 0, 1).last, 1e-9);
+    }
+
+    @Test
+    void fromATopThatEndsShortOfItsBlocksEdgeTheJumpStartsThereAndReachesLess() {
+        Leaps.Offset three = Leaps.offset(4, 0), two = Leaps.offset(3, 0);
+        // The upper step of a stair, with the lower step on the side of the jump: the top ends at the block's middle.
+        Leaps.Jump whole = Leaps.jump(two, 0, true, 2, 1), part = Leaps.jump(two, 0, true, 2, 1, 0.3);
+        assertNotNull(whole);
+        assertNotNull(part);
+        assertEquals(0.3, part.last, 1e-9);
+        assertTrue(part.back > whole.back || part.spare < whole.spare);
+        Leaps.Jump far = Leaps.jump(three, 0, true, 2, 1), farPart = Leaps.jump(three, 0, true, 2, 1, 0.3);
+        assertNotNull(far);
+        assertTrue(farPart == null || farPart.spare < far.spare || farPart.back > far.back);
     }
 }

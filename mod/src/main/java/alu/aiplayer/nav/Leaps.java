@@ -62,8 +62,11 @@ public final class Leaps {
         public final int airTicks;
         /** How far past the first place it can stand it comes down. */
         public final double spare;
+        /** How far past the middle of the floor it leaves the body may be, along the line, before it jumps. */
+        public final double last;
 
-        Jump(boolean run, int back, int airTicks, double spare) {
+        Jump(boolean run, int back, int airTicks, double spare, double last) {
+            this.last = last;
             this.run = run;
             this.back = back;
             this.airTicks = airTicks;
@@ -74,7 +77,7 @@ public final class Leaps {
     /** Every floor that some jump reaches, nearest first. */
     public static final Offset[] OFFSETS = offsets();
     private static final Map<Long, Jump> JUMPS = new HashMap<>();
-    private static final Jump NONE = new Jump(false, 0, 0, 0);
+    private static final Jump NONE = new Jump(false, 0, 0, 0, 0);
 
     private static Offset[] offsets() {
         List<Offset> all = new ArrayList<>();
@@ -83,7 +86,7 @@ public final class Leaps {
                 if (Math.max(Math.abs(dx), Math.abs(dz)) < 2) continue;
                 Offset o = new Offset(dx, dz);
                 // Kept: what the longest jump planned, a run from furthest back to a floor far below, still reaches.
-                if (best(o, -DEEPEST, true, FURTHEST_BACK, 1) != null) all.add(o);
+                if (best(o, -DEEPEST, true, FURTHEST_BACK, 1, o.onBlock) != null) all.add(o);
             }
         }
         all.sort((a, b) -> Double.compare(a.length, b.length));
@@ -101,20 +104,33 @@ public final class Leaps {
      * cannot run and has this many blocks of floor behind it along the line; null when it cannot be made. The
      * gentlest way that works is taken: from where it stands before from further back, at a walk before at a run.
      */
-    public static synchronized Jump jump(Offset o, double rise, boolean canRun, int floorBehind, double pace) {
+    public static Jump jump(Offset o, double rise, boolean canRun, int floorBehind, double pace) {
+        return jump(o, rise, canRun, floorBehind, pace, o.onBlock);
+    }
+
+    /**
+     * The same from a floor whose top does not reach the edge of its block on the side of the jump (the upper step of
+     * a stair): {@code reach} is how far past the block's middle, along the line, a body still stands on that top. It
+     * jumps from there, with less of a run and further to go.
+     */
+    public static synchronized Jump jump(Offset o, double rise, boolean canRun, int floorBehind, double pace,
+        double reach) {
+        // To the twentieth of a block below, so that the body is still on the floor where the jump is worked out from.
+        int twentiethsOut = reach >= o.onBlock - 1.0e-9 ? 31 : (int) Math.max(0, Math.floor(reach * 20 + 1.0e-9));
+        double last = twentiethsOut == 31 ? o.onBlock : twentiethsOut / 20.0;
         int behind = Math.max(0, Math.min(FURTHEST_BACK, floorBehind));
         // How fast the body walks against the usual, to the nearest twentieth: a slowed body jumps less far.
         int twentieths = (int) Math.max(1, Math.min(60, Math.round(pace * 20)));
-        long key = ((long) (o.dx + 8) << 40) | ((long) (o.dz + 8) << 32) | ((long) twentieths << 16) | ((long) (int) Math.round(rise * 16 + 512) << 4) | (canRun ? 4 : 0) | behind;
+        long key = ((long) (o.dx + 8) << 40) | ((long) (o.dz + 8) << 32) | ((long) twentiethsOut << 22) | ((long) twentieths << 16) | ((long) (int) Math.round(rise * 16 + 512) << 4) | (canRun ? 4 : 0) | behind;
         Jump j = JUMPS.get(key);
         if (j == null) {
-            j = best(o, rise, canRun, behind, twentieths / 20.0);
+            j = best(o, rise, canRun, behind, twentieths / 20.0, last);
             JUMPS.put(key, j == null ? NONE : j);
         }
         return j == NONE ? null : j;
     }
 
-    private static Jump best(Offset o, double rise, boolean canRun, int behind, double pace) {
+    private static Jump best(Offset o, double rise, boolean canRun, int behind, double pace, double last) {
         // First a way with room to spare, which also holds under a low ceiling; failing that, one that just works.
         for (double spare : new double[] { ROOMY, SPARE }) {
             for (int back = 0; back <= behind; back++) {
@@ -123,11 +139,14 @@ public final class Leaps {
                     double least = Double.MAX_VALUE;
                     int ticks = 0;
                     for (double off = -0.1; off <= 0.11; off += 0.1) {
-                        double[] r = fly(o, rise, back + off, run == 1, pace);
+                        // Where it starts is on the floor it leaves.
+                        if (back == 0 && off > last) continue;
+                        double[] r = fly(o, rise, back + off, run == 1, pace, last);
                         least = Math.min(least, r[0]);
                         ticks = (int) r[1];
                     }
-                    if (least >= spare) return new Jump(run == 1, back, ticks, least);
+                    if (least == Double.MAX_VALUE) continue;
+                    if (least >= spare) return new Jump(run == 1, back, ticks, least, last);
                 }
             }
         }
@@ -167,8 +186,8 @@ public final class Leaps {
      * the line, jumping on the last tick the body still stands on that floor. Gives {how far past the first place it
      * can stand on the other floor it comes down (negative: short of it, or into the side of it), ticks in the air}.
      */
-    private static double[] fly(Offset o, double rise, double back, boolean run, double pace) {
-        double last = o.onBlock, first = o.length - o.onBlock;
+    private static double[] fly(Offset o, double rise, double back, boolean run, double pace, double last) {
+        double first = o.length - o.onBlock;
         double x = -back, v = 0, push = (run ? RUN_PUSH : WALK_PUSH) * pace, air = run ? RUN_AIR : WALK_AIR;
         for (int t = 0; t < 400; t++) {
             if (x + v + push > last) break;
@@ -193,11 +212,6 @@ public final class Leaps {
             vy = (vy - 0.08) * 0.98;
         }
         return new double[] { -1, 400 };
-    }
-
-    /** How far past the middle of the floor it leaves a body may be, along the line of the jump, before it jumps. */
-    public static double lastStand(Offset o) {
-        return o.onBlock;
     }
 
     /**

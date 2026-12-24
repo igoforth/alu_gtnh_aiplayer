@@ -378,7 +378,8 @@ public final class PathSearch {
             if (dy == NO_LANDING) continue;
             if (!nav.plainFloor(lx, by + dy, lz)) continue;
             double rise = by + dy + nav.floorHeight(lx, by + dy, lz) - y - nav.floorHeight(x, y, z);
-            Leaps.Jump jump = Leaps.jump(o, rise, canRun, floorBehind(nav, o, x, y, z), pace);
+            Leaps.Jump jump = Leaps
+                .jump(o, rise, canRun, floorBehind(nav, o, x, y, z), pace, nav.floorReach(x, y, z, o.dx / o.length, o.dz / o.length));
             if (jump == null) continue;
             boolean high = Leaps.needsHeadroom(jump, rise);
             if (high && nav.cls(x, by + 3, z) != NavWorld.OPEN) continue;
