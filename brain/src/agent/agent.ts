@@ -30,7 +30,7 @@ import type { DesignWorkspace } from '../design/index.ts'
 import type { PlannerWorkspace } from '../planner/workspace.ts'
 import type { FirstPersonRenderer } from '../vision/renderer.ts'
 import type { PackData } from '../packdata/index.ts'
-import { LEGACY_TOOLS, QUERY_TOOLS, QuestProgressCache, SPEAKING_TOOLS, SurroundingsCache, lineToolSpecs, callAsRun, runTool } from '../tools/index.ts'
+import { LEGACY_TOOLS, QUERY_TOOLS, noSuchToolInProgram, QuestProgressCache, SPEAKING_TOOLS, SurroundingsCache, lineToolSpecs, callAsRun, runTool } from '../tools/index.ts'
 import type { HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, ReminderAccess, Tool, ToolContext, ToolResult, WatcherAccess } from '../tools/index.ts'
 import { HARD_LIMIT_SHARE, compactHistory, contextTokens, estimateTokens, historyMessages, stripThinkingInTurns } from './compaction.ts'
 import { requestTokens, windowLimits } from './window.ts'
@@ -1155,7 +1155,7 @@ export class Agent {
       // Lists the current names; old names that were merged away can still be called, they just aren't mentioned
       const lookups = QUERY_TOOLS.filter((query) => !LEGACY_TOOLS.some((old) => old.name === query))
       const act = this.line === 'talk' ? 'Acting is the worker line\'s: hand the job over with tell_worker.' : 'To act, start the program with start_routine.'
-      out = { ok: false, text: `${name} cannot be called from run_program: a program there can only look things up (${lookups.join(', ')})${this.line === 'work' ? ' and report to the talk line (report)' : ''}. ${act}` }
+      out = { ok: false, text: noSuchToolInProgram(name) ?? `${name} cannot be called from run_program: a program there can only look things up (${lookups.join(', ')})${this.line === 'work' ? ' and report to the talk line (report)' : ''}. ${act}` }
     } else {
       const res = await runTool(this.deps.tools, this.toolContext(this.deps.settings().botName, false, signal), name, input, { maxResultChars: this.limits().toolResultMaxChars })
       out = { ok: res.isError !== true, text: res.content, ...(res.data !== undefined ? { data: res.data } : {}) }

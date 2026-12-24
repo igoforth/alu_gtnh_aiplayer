@@ -9,7 +9,7 @@ Read this before you write a program (for run_program or a routine): what a prog
 - code is the body of an async function: write statements directly, await where needed, and `return` a value to see it. A program that returns nothing and logs nothing shows you nothing.
 - log(...) writes a line to the log; console.log is the same.
 - What you return or log is shown as JSON. A Map is shown as an object, a Set as a list.
-- When it fails, the result has the error, the line and the call stack: fix it and run it again.
+- When it fails, the result has the error, the line and the call stack: fix it and run it again. A name that is no tool gets "There is no tool named …" with the closest names.
 - Besides the JavaScript language itself (Math, JSON, Map, Date and so on), a program has only what this manual and the design manual name.
 
 # Calling tools
@@ -19,10 +19,12 @@ Read this before you write a program (for run_program or a routine): what a prog
 - A tool failing doesn't make the program fail; r.ok is just false, and r.data is then usually missing. Look at r.ok before reading r.data, and decide: skip (`if (!r.ok) { log("skipped", r.text); continue }`), retry, or return. The result of run_program names the calls that failed.
 - Something that may work a moment later (a chunk still loading) can be tried again a few times with `await wait(1)` in between.
 - Several lookups at once: `const all = await Promise.all(places.map((p) => tool("inspect_block", p)))`. This is for lookups; tools that start a task go one at a time.
-- A program calls a tool by its name whether or not that tool is in your tool list: for one you find with find_tools, the "input" schema in its result is what `tool("<name>", {…})` takes, and find_tools finds library functions too.
+- A program calls a tool by its name whether or not that tool is in your tool list. find_tools is yours to call, not the program's: call it first, and the "input" schema in its result is what `tool("<name>", {…})` takes; it finds library functions too.
+- In run_program a program can call: get_status, look_around, scan_area, view_area, inspect_block, trace_network, inspect_item, find_blocks, list_containers, inspect_entity, list_designs, view_image, view_draft, find_item, find_recipes, find_in_containers, find_machines, find_quests, get_quest, read_guide, task_status, base_methods, list_manuals, read_manual, recent_chat, read_log, list_stock, list_drawers, list_entities, find_uses, list_quest_lines, probe_block, check_blueprint, read_blueprint, read_blocks, find_structure, check_structure, total_materials, planner. A routine can call these and the tools that act.
 - Manuals can be read in a program as well (read_manual, list_manuals).
 
 # Finding out what a result holds
+- The field lists in this manual name what a result can hold; a field that does not apply is left out. shape shows what this result has.
 - shape(value) gives what a value is made of without its contents: each field with its type or a short value, a list by its length and what its entries hold, a field that only some entries have marked with ?.
 - `return shape((await tool("find_machines", { radius: 8 })).data)` gives one line of this kind: `{ machines: [3 × { x: -536, y: 69, z: 40, active: true, progress: 40, maxProgress: 200 }] }`, with every field the entries have.
 - Do this once before you write a program around a tool whose data you have not used: a guessed field name costs a failed run.
@@ -70,7 +72,7 @@ Read this before you write a program (for run_program or a routine): what a prog
   - When your model can't see images, there are also view_area { x1…z2 or radius } (a text description of a box in the world; r.data.kinds is [{ id, meta, name, count }]) and view_image { name } (a picture's size and main colours; r.data is { width, height, transparent, colors }).
 
 # Common data
-- list_containers: r.data.containers is [{ x, y, z, id, name, kind, slots, usedSlots, items: [{ id, meta, count, name }], attached }], and r.data.total is the total. Each container's items are complete (the text lists only the first 30 kinds per container).
+- list_containers: r.data.containers is [{ x, y, z, id, name, kind?, slots, usedSlots, items: [{ id, meta, count, name, en? }], attached? }] (a field with ? is there only when it applies: attached only with hoppers or pipes next to the container), and r.data.total is the total. Each container's items are complete (the text lists only the first 30 kinds per container).
 - inspect_entity with player: r.data has block, facing, lookingAt, ahead, held, armor.
 - get_status: r.data is your raw status (block, inventory: [{ slot, id, meta, count, name }], freeSlots…).
 - find_in_containers: r.data.items matches what you asked for one to one, each with total and places: [{ x, y, z, count }].

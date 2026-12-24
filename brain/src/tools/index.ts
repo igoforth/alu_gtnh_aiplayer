@@ -472,6 +472,35 @@ export function otherLine(line: ToolLine, name: string): string | undefined {
   return `Not done: "${name}" is the talk line's tool for handing you work and stopping you; you are the worker. To tell the talk line something, use report.`
 }
 
+/**
+ * A run_program program called a name that no tool, library function or old name has (a typo, a guess): says so, with
+ * the names closest to it among those a program there can call. undefined when the name is a real tool; the caller
+ * then says whose it is.
+ */
+export function noSuchToolInProgram(name: string): string | undefined {
+  if ([...ALL_TOOLS, ...LIBRARY_TOOLS, ...LEGACY_TOOLS].some((tool) => tool.name === name)) return undefined
+  const lookups = QUERY_TOOLS.filter((query) => !LEGACY_TOOLS.some((old) => old.name === query))
+  const words = new Set(name.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2))
+  const close = lookups
+    .map((query) => ({ query, distance: editDistance(name.toLowerCase(), query), shared: query.split('_').filter((word) => words.has(word)).length }))
+    .filter((c) => c.shared > 0 || c.distance <= Math.max(2, Math.floor(c.query.length / 3)))
+    .sort((a, b) => b.shared - a.shared || a.distance - b.distance)
+    .slice(0, 4)
+    .map((c) => c.query)
+  return `There is no tool named "${name}".${close.length > 0 ? ` The closest a program here can call: ${close.join(', ')}.` : ''} The "programs" manual lists them all.`
+}
+
+/** How many single-character changes turn one name into the other. */
+function editDistance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_unused, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
+    row = next
+  }
+  return row[b.length]!
+}
+
 export const LIBRARY_INDEX_HEAD =
   'Library calls: await tool(name,input). Read .text; compute with .data. Index: name {input}: purpose -> data'
 

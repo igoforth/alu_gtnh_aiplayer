@@ -637,8 +637,16 @@
   function hostWait(ms) {
     if (config.limits.waits !== true) return Promise.reject(new Error(NO_WAIT))
     const id = nextCall++
+    // The refusal arrives later, from the host's side of the stack: the error takes the stack of the place that asked
+    // to wait, so the result names the program's line
+    const asked = new Error('wait')
     return new Promise((resolve, reject) => {
-      waiting.set(id, (message) => (message.ok === true ? resolve() : reject(new Error(String(message.text ?? 'the wait did not happen')))))
+      waiting.set(id, (message) => {
+        if (message.ok === true) return resolve()
+        const error = new Error(String(message.text ?? 'the wait did not happen'))
+        error.stack = `${error.name}: ${error.message}\n${String(asked.stack ?? '').split('\n').slice(1).join('\n')}`
+        reject(error)
+      })
       host('wait', JSON.stringify({ id, ms }))
     })
   }

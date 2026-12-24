@@ -3,6 +3,7 @@
 // returned, calls that failed), and how values are shown.
 
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
@@ -11,7 +12,7 @@ import { PROGRAM_GLOBALS } from '../src/script/api.ts'
 import { ManualStore } from '../src/store/manuals.ts'
 import { MemoryStore } from '../src/store/memory.ts'
 import { PROGRAM_STORE_MAX_KEYS } from '../src/store/program-store.ts'
-import { ALL_TOOLS, HELPER_TOOLS, QUERY_TOOLS, runTool } from '../src/tools/index.ts'
+import { ALL_TOOLS, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, noSuchToolInProgram, runTool } from '../src/tools/index.ts'
 import type { ProgramToolResult, ToolContext, ToolResult } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
@@ -84,6 +85,23 @@ describe('the tools a program may call', () => {
   })
 })
 
+describe('the names a program may call, as the model is told them', () => {
+  it('The programs manual lists exactly the tools a run_program program can call, in both languages', () => {
+    const callable = QUERY_TOOLS.filter((name) => !LEGACY_TOOLS.some((old) => old.name === name))
+    for (const [file, line] of [['programs.en.md', /^- In run_program a program can call: (.+?)\. A routine/m], ['programs.md', /^- run_program 的程序能调：(.+?)。例程/m]] as const) {
+      const listed = line.exec(fs.readFileSync(path.join(DEFAULT_MANUALS_DIR, file), 'utf8'))?.[1]?.split(', ') ?? assert.fail(`${file} lists them`)
+      assert.deepEqual(listed, callable, file)
+    }
+  })
+
+  it('A name that is no tool at all is told as that, with the closest names a program can call; a real tool gets no such text', () => {
+    assert.equal(noSuchToolInProgram('list_drawer'), 'There is no tool named "list_drawer". The closest a program here can call: list_drawers, list_designs, list_stock, list_containers. The "programs" manual lists them all.')
+    assert.equal(noSuchToolInProgram('no_such_tool_xyz'), 'There is no tool named "no_such_tool_xyz". The "programs" manual lists them all.')
+    assert.equal(noSuchToolInProgram('go_to'), undefined)
+    assert.equal(noSuchToolInProgram('find_in_storage'), undefined)
+  })
+})
+
 describe('values kept between programs', () => {
   it('What one program keeps the next one finds, a brain started later on the same data directory too; keys lists them and delete forgets one', async (t) => {
     const s = setup(t)
@@ -138,11 +156,11 @@ describe('mistakes a program is told about', () => {
     assert.match(res.content, /^The program failed at line 2, column \d+: TypeError: tool\("echo"\) was not awaited: write const r = await tool\(\.\.\.\) and read r\.data from that\n/)
   })
 
-  it('A program that runs to its end while tool calls it made have no result yet is told how many and what to write', async (t) => {
+  it('A program that runs to its end while tool calls it made have no result yet is told how many, which, and what to write', async (t) => {
     const s = setup(t)
-    const res = await s.run("tool('slow', {})\ntool('slow', {})\nreturn 'done'")
+    const res = await s.run("tool('slow', { n: 1 })\ntool('slow', {})\nreturn 'done'")
     assert.equal(res.isError, undefined, res.content)
-    assert.match(res.content, /^2 tool call\(s\) had no result yet when the program ended, so it never saw what they gave: put await before every tool\(\.\.\.\)\.\nReturned: done$/m)
+    assert.match(res.content, /^2 tool call\(s\) had no result yet when the program ended \(slow \{"n":1\}; slow \{\}\), so it never saw what they gave: put await before every tool\(\.\.\.\)\.\nReturned: done$/m)
   })
 
   it('A program that returns and logs nothing is told to return a value', async (t) => {

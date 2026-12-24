@@ -85,8 +85,9 @@ export function logFullNote(dropped: number, logChars: number): string {
  * A program ran to its end while tool calls it made had no result yet (it didn't await them): what that means and
  * what to write. Not said of a program that failed: there the calls it was awaiting are cut off too.
  */
-export function unawaitedNote(count: number): string {
-  return `${count} tool call(s) had no result yet when the program ended, so it never saw what they gave: put await before every tool(...).`
+export function unawaitedNote(count: number, calls: readonly string[] = []): string {
+  const which = calls.length > 0 ? ` (${calls.join('; ')}${count > calls.length ? `; and ${count - calls.length} more` : ''})` : ''
+  return `${count} tool call(s) had no result yet when the program ended${which}, so it never saw what they gave: put await before every tool(...).`
 }
 
 /** How many of a program's failed tool calls are named in its result. */
@@ -162,7 +163,7 @@ export const runProgramTool: Tool = {
       out.push(`Log:\n${o.logs.join('\n')}${o.logDropped > 0 ? `\n${logFullNote(o.logDropped, design.logChars)}` : ''}`)
     }
     if (o.status !== 'ok') return fail(out.join('\n'))
-    if (o.unawaited !== undefined) out.push(unawaitedNote(o.unawaited))
+    if (o.unawaited !== undefined) out.push(unawaitedNote(o.unawaited, o.unawaitedCalls))
     if (o.value !== undefined) {
       // The whole result (with the log before it) stays within the limit: the part of the return value that doesn't
       // fit is cut here with a note, rather than leaving it to the outer layer to cut in the middle

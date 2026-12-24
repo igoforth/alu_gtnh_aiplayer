@@ -475,6 +475,15 @@ return out.join(' | ')` })
     assert.match(res, /^Returned: true \| wait\(600\): this program runs inside your turn and may take 90 s in all, of which about (89|9\d) s are left\. Wait less; for longer waits run the program in the background with start_routine, or end your turn \(a task that ends wakes you, and set_reminder wakes you after the minutes you give\)$/m)
   })
 
+  it('In run_program a mistyped tool name is told as a name that does not exist, not as a tool to start a routine for; a refused wait nobody caught fails the program at the line that asked', async (t) => {
+    const h = setup(t)
+    const typo = await modelCalls(h, 'run_program', { code: "return (await tool('list_drawer', { x: 1, y: 64, z: 1 })).text" })
+    assert.match(typo, /^Returned: There is no tool named "list_drawer"\. The closest a program here can call: list_drawers, /m)
+    assert.doesNotMatch(typo, /^Returned: .*start_routine/m)
+    const waited = await modelCalls(h, 'run_program', { code: 'const n = 1\nawait wait(600)\nreturn n' })
+    assert.match(waited, /^The program failed at line 2, column \d+: Error: wait\(600\): this program runs inside your turn/)
+  })
+
   it('A program in run_program can call tools too, but only those that look things up: the result comes back at once; starting a task is refused, pointing to start_routine', async (t) => {
     const h = setup(t)
     const result = await modelCalls(h, 'run_program', {

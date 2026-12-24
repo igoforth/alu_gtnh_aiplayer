@@ -149,8 +149,9 @@ export type SandboxOutcome = {
    * valueLength: how long the program's return value originally was; present only when it is longer than the value
    * handed back (it was cut).
    * unawaited: how many tool calls the program made and never awaited; their results were lost to it.
+   * unawaitedCalls: the first few of them, each as the tool's name and its input (shortened).
    */
-  | { status: 'ok'; value?: string; valueLength?: number; drafts: unknown[]; unawaited?: number }
+  | { status: 'ok'; value?: string; valueLength?: number; drafts: unknown[]; unawaited?: number; unawaitedCalls?: string[] }
   | { status: 'error'; error: ProgramError; unawaited?: number }
   /**
    * timeout: it computed too long; memory: it used too much memory; output: too much output; stopped: it was stopped
@@ -263,6 +264,8 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
     let armedAt = Date.now()
     let timer: NodeJS.Timeout | undefined = setTimeout(() => kill('timeout'), computeLeft)
     let waitingCalls = 0
+    /** Tool calls this side hasn't answered yet: id → name and input, shortened. */
+    const open = new Map<number, string>()
     const pauseClock = (): void => {
       if (timer === undefined) return
       clearTimeout(timer)
@@ -353,12 +356,14 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
         // The program called a tool: the clock stops, and once the tool has run the result is written to its standard
         // input and the clock goes on
         const call: ProgramCall = { id: m.id, name: m.name, input: m.input }
+        open.set(call.id, `${call.name} ${shortJson(call.input)}`)
         if (waitingCalls++ === 0) pauseClock()
         const run = hooks.onCall ? hooks.onCall(call) : Promise.resolve<ProgramCallResult>({ ok: false, text: 'this program cannot call tools' })
         void run
           .catch((e: unknown): ProgramCallResult => ({ ok: false, text: `the tool could not be run: ${errorText(e)}` }))
           .then((result) => {
             if (--waitingCalls === 0) resumeClock()
+            open.delete(call.id)
             write({ t: 'result', id: call.id, ok: result.ok, text: result.text, ...(result.data !== undefined ? { data: result.data } : {}) })
           })
       }
@@ -395,6 +400,7 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
           ...(typeof done.value === 'string' && typeof done.valueLength === 'number' && done.valueLength > done.value.length ? { valueLength: done.valueLength } : {}),
           drafts: Array.isArray(done.drafts) ? done.drafts : [],
           ...unawaited(done),
+          ...(unawaited(done).unawaited !== undefined && open.size > 0 ? { unawaitedCalls: [...open.values()].slice(0, UNAWAITED_SHOWN) } : {}),
         })
       }
       if (done?.timedOut === true) return finish({ ...base(), status: 'timeout' })
@@ -408,6 +414,19 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
     child.stdin.write(`${request}\n`)
     child.on('close', () => child.stdin.destroy())
   })
+}
+
+/** How many of the calls a program never awaited are named. */
+const UNAWAITED_SHOWN = 5
+
+function shortJson(value: unknown): string {
+  let text: string
+  try {
+    text = JSON.stringify(value) ?? ''
+  } catch {
+    text = ''
+  }
+  return text.length > 120 ? `${text.slice(0, 120)}…` : text
 }
 
 type Answer = { ok: true; text: string } | { ok: false; error: string }

@@ -9,7 +9,7 @@
 - code 是一个 async 函数的函数体：直接写语句，要等的地方写 await，`return` 一个值可以看到它。既不 return 也不 log 的程序，你什么都看不到。
 - log(...) 往日志里写一行；console.log 是同一回事。
 - return 和 log 的东西按 JSON 显示。Map 显示成对象，Set 显示成列表。
-- 出错时结果里有报错、行号和调用栈：改了再跑。
+- 出错时结果里有报错、行号和调用栈：改了再跑。名字不是任何工具时，会写“There is no tool named …”和最接近的几个名字。
 - 除了 JavaScript 语言自带的（Math、JSON、Map、Date 这些），程序里只有这份手册和 design 手册写到的东西。
 
 # 调工具
@@ -19,10 +19,12 @@
 - 工具失败不会让程序出错，只是 r.ok 为 false，这时 r.data 多半没有。先看 r.ok 再读 r.data，然后自己判断：跳过（`if (!r.ok) { log("跳过", r.text); continue }`）、重试，还是 return 出去。run_program 的结果里会列出失败的那几次调用。
 - 过一会儿可能就成的事（区块还在加载），可以隔 `await wait(1)` 再试几次。
 - 一次查好几样：`const all = await Promise.all(places.map((p) => tool("inspect_block", p)))`。只用于查询；开任务的工具一次一个。
-- 程序里按名字调工具，不管它在不在你的工具列表里：用 find_tools 找到的工具，结果里的 "input" 就是 `tool("名字", {…})` 要的参数；库函数也能用 find_tools 找。
+- 程序里按名字调工具，不管它在不在你的工具列表里。find_tools 是你自己调的，程序里调不了：先调它，结果里的 "input" 就是 `tool("名字", {…})` 要的参数；库函数它也找得到。
+- run_program 的程序能调：get_status, look_around, scan_area, view_area, inspect_block, trace_network, inspect_item, find_blocks, list_containers, inspect_entity, list_designs, view_image, view_draft, find_item, find_recipes, find_in_containers, find_machines, find_quests, get_quest, read_guide, task_status, base_methods, list_manuals, read_manual, recent_chat, read_log, list_stock, list_drawers, list_entities, find_uses, list_quest_lines, probe_block, check_blueprint, read_blueprint, read_blocks, find_structure, check_structure, total_materials, planner。例程能调这些，还能调会动手的工具。
 - 手册也能在程序里读（read_manual、list_manuals）。
 
 # 弄清一个结果里有什么
+- 这份手册里的字段表写的是结果里可能有什么；不适用的字段不会出现。shape 给的是这一次的结果里有什么。
 - shape(值) 给出一个值是由什么组成的，不带内容：每个字段和它的类型或者短值，列表写长度和每一项里有什么，只有部分项才有的字段带 ?。
 - `return shape((await tool("find_machines", { radius: 8 })).data)` 得到这样的一行：`{ machines: [3 × { x: -536, y: 69, z: 40, active: true, progress: 40, maxProgress: 200 }] }`，每一项有的字段都列出来。
 - 要围着一个没用过它 data 的工具写程序时，先这样看一次：字段名猜错就白跑一趟。
@@ -70,7 +72,7 @@
   - 你的模型不能看图时还有 view_area { x1…z2 或 radius }（世界里一个盒子的文字说明，r.data.kinds 是 [{ id, meta, name, count }]）和 view_image { name }（一张图片的尺寸和主要颜色，r.data 是 { width, height, transparent, colors }）。
 
 # 常用的 data
-- list_containers：r.data.containers 是 [{ x, y, z, id, name, kind, slots, usedSlots, items: [{ id, meta, count, name }], attached }]，r.data.total 是总数。每个容器的 items 是全的（文字里一个容器只列前 30 种）。
+- list_containers：r.data.containers 是 [{ x, y, z, id, name, kind?, slots, usedSlots, items: [{ id, meta, count, name, en? }], attached? }]（带 ? 的字段适用时才有：attached 只有容器旁边接着漏斗或管道时才有），r.data.total 是总数。每个容器的 items 是全的（文字里一个容器只列前 30 种）。
 - inspect_entity 带 player：r.data 里有 block、facing、lookingAt、ahead、held、armor。
 - get_status：r.data 是你的原样状态（block、inventory: [{ slot, id, meta, count, name }]、freeSlots……）。
 - find_in_containers：r.data.items 和你问的一一对应，每项有 total 和 places: [{ x, y, z, count }]。

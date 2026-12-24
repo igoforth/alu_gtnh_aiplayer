@@ -42,7 +42,7 @@ import { _, t } from '../i18n/agent.ts'
 import { clip, compactJson } from '../tools/format.ts'
 import { requestTokens, windowLimits } from './window.ts'
 import type { WindowLimits } from './window.ts'
-import { HELPERS_MAX, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, lineToolSpecs, callAsRun, runTool } from '../tools/index.ts'
+import { HELPERS_MAX, HELPER_TOOLS, LEGACY_TOOLS, QUERY_TOOLS, noSuchToolInProgram, lineToolSpecs, callAsRun, runTool } from '../tools/index.ts'
 import type { ChatLogAccess, HelperAccess, LineName, ManualAccess, MemoryAccess, ProgramToolResult, QuestProgressCache, ReminderAccess, SurroundingsCache, ToolContext, ToolResult } from '../tools/index.ts'
 import type { MethodAccess } from '../tools/methods.ts'
 import { LIVE_IMAGES_MAX, inputTransformationsText, modelCallText } from './agent.ts'
@@ -763,7 +763,7 @@ export class Helpers {
     let out: ProgramToolResult
     if (!QUERY_TOOLS.includes(name) || !r.ctx) {
       const lookups = QUERY_TOOLS.filter((q) => !LEGACY_TOOLS.some((old) => old.name === q))
-      out = { ok: false, text: `${name} cannot be called from run_program: a program there can only look things up (${lookups.join(', ')}). Acting is the worker line's; say in what you hand back what should be done.` }
+      out = { ok: false, text: noSuchToolInProgram(name) ?? `${name} cannot be called from run_program: a program there can only look things up (${lookups.join(', ')}). Acting is the worker line's; say in what you hand back what should be done.` }
     } else {
       const res = await runTool(HELPER_TOOLS, r.ctx, name, input, { maxResultChars: this.limits().toolResultMaxChars })
       out = { ok: res.isError !== true, text: res.content, ...(res.data !== undefined ? { data: res.data } : {}) }
