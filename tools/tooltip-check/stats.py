@@ -26,36 +26,42 @@ for l in open(os.path.join(out, "items.jsonl"), encoding="utf8"):
     o = json.loads(l)
     names[(o["id"], o["meta"])] = o.get("name", "")
 total_items = len(names)
-mod = lambda o: o["id"].split(":")[0]
+KINDS = ("tip", "shift", "ctrl")
+
+
+def mod(o):
+    return o["id"].split(":")[0]
+
+
+def lines(o, *kinds):
+    return [line for kind in kinds or KINDS for line in o.get(kind, [])]
+
+
+def label(o):
+    return "%s/%d %s" % (o["id"], o["meta"], names.get((o["id"], o["meta"]), ""))
+
 
 print("file: %s, %.1f MB, %d lines of it" % (path, os.path.getsize(path) / 1e6, len(rows)))
 print("items in items.jsonl: %d; with a tooltip: %d (%.0f%%); with another one for Shift: %d; for Ctrl: %d"
       % (total_items, len(rows), 100.0 * len(rows) / total_items, sum("shift" in o for o in rows), sum("ctrl" in o for o in rows)))
-n_tip = sum(len(o["tip"]) for o in rows)
-n_shift = sum(len(o.get("shift", [])) for o in rows)
-n_ctrl = sum(len(o.get("ctrl", [])) for o in rows)
-print("lines: %d in tip, %d in shift, %d in ctrl" % (n_tip, n_shift, n_ctrl))
+print("lines: %d in tip, %d in shift, %d in ctrl" % tuple(sum(len(lines(o, kind)) for o in rows) for kind in KINDS))
 sizes = sorted(len(o["tip"]) for o in rows)
 print("lines of tip per item: median %d, 90%% have at most %d, 99%% at most %d" % (sizes[len(sizes) // 2], sizes[int(len(sizes) * 0.9)], sizes[int(len(sizes) * 0.99)]))
-for key in ("tip", "shift", "ctrl"):
-    o = max(rows, key=lambda o: len(o.get(key, [])))
-    print("longest %s: %d lines, %s/%d %s" % (key, len(o.get(key, [])), o["id"], o["meta"], names.get((o["id"], o["meta"]), "")))
-chars = max(rows, key=lambda o: sum(len(l) for k in ("tip", "shift", "ctrl") for l in o.get(k, [])))
-print("most text: %d characters, %s/%d %s" % (sum(len(l) for k in ("tip", "shift", "ctrl") for l in chars.get(k, [])), chars["id"], chars["meta"], names.get((chars["id"], chars["meta"]), "")))
+for kind in KINDS:
+    o = max(rows, key=lambda o: len(lines(o, kind)))
+    print("longest %s: %d lines, %s" % (kind, len(lines(o, kind)), label(o)))
+o = max(rows, key=lambda o: len("".join(lines(o))))
+print("most text: %d characters, %s" % (len("".join(lines(o))), label(o)))
 
 # How many items a line is on (once per item, whichever of the three lists it is in).
 on = collections.Counter()
 where = {}
 mods_of = collections.defaultdict(collections.Counter)
 for o in rows:
-    seen = set()
-    for key in ("tip", "shift", "ctrl"):
-        for l in o.get(key, []):
-            if l and l not in seen:
-                seen.add(l)
-                on[l] += 1
-                where.setdefault(l, (o["id"], o["meta"]))
-                mods_of[l][mod(o)] += 1
+    for l in dict.fromkeys(filter(None, lines(o))):
+        on[l] += 1
+        where.setdefault(l, (o["id"], o["meta"]))
+        mods_of[l][mod(o)] += 1
 print("\ndistinct lines: %d" % len(on))
 print("\nthe %d lines that are on the most items (items, line, mods it is mostly on):" % top)
 for l, n in on.most_common(top):
@@ -78,14 +84,11 @@ watch = [
     ("asks for a key", r"按住|Hold |按下 |<按住"),
 ]
 print("\nlines that depend on who looks at them or on the one stack (items, pattern; examples):")
-for label, pattern in watch:
+for about, pattern in watch:
     rx = re.compile(pattern, re.I)
     hits = [(l, n) for l, n in on.items() if rx.search(l)]
-    items = set()
-    for o in rows:
-        if any(rx.search(l) for key in ("tip", "shift", "ctrl") for l in o.get(key, [])):
-            items.add((o["id"], o["meta"]))
+    items = {(o["id"], o["meta"]) for o in rows if any(map(rx.search, lines(o)))}
     hits.sort(key=lambda x: -x[1])
-    print("%6d items  %s  (%d distinct lines)" % (len(items), label, len(hits)))
+    print("%6d items  %s  (%d distinct lines)" % (len(items), about, len(hits)))
     for l, n in hits[:6]:
         print("          %5d  %s   <- %s/%d" % (n, l[:90], where[l][0], where[l][1]))
