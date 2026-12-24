@@ -437,6 +437,43 @@ public final class Placer {
         return isReplaceable(w, x, y, z) ? Result.REJECTED : Result.PLACED;
     }
 
+    /**
+     * Whether a body could stand anywhere within reach for {@link #placeBy}: a cell with room for feet and head from
+     * which the click reaches and the look is the wanted one. Whether there is a way to that cell is the walk's to
+     * find; false here means no walk can help.
+     */
+    public static boolean roomToClick(World w, int x, int y, int z, int against, int look) {
+        List<int[]> supports = supports(w, x, y, z, against);
+        if (supports.isEmpty()) return false;
+        int r = (int) Math.ceil(Reach.PLANNING_REACH) + 1;
+        for (int sy = y - r; sy <= y + r; sy++) {
+            if (sy < 0 || sy > 254) continue;
+            for (int sx = x - r; sx <= x + r; sx++) {
+                for (int sz = z - r; sz <= z + r; sz++) {
+                    if (sx == x && sz == z && (sy == y || sy + 1 == y)) continue;
+                    if (clickFrom(supports, sx + 0.5, sy, sz + 0.5, look, Reach.PLANNING_REACH) == null) continue;
+                    if (!w.blockExists(sx, sy, sz)) continue;
+                    // Standing on the block below, or half a block up on a slab or the like in the cell itself.
+                    if (roomFor(w, sx, sy + 1, sz) && (roomFor(w, sx, sy, sz) || low(w, sx, sy, sz) && roomFor(w, sx, sy + 2, sz))) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Whether nothing in the cell stops a body. */
+    private static boolean roomFor(World w, int x, int y, int z) {
+        return w.getBlock(x, y, z)
+            .getCollisionBoundingBoxFromPool(w, x, y, z) == null;
+    }
+
+    /** Whether what is in the cell is at most half a block high: something to stand on, not to stand in. */
+    private static boolean low(World w, int x, int y, int z) {
+        AxisAlignedBB box = w.getBlock(x, y, z)
+            .getCollisionBoundingBoxFromPool(w, x, y, z);
+        return box != null && box.maxY <= y + 0.5;
+    }
+
     /** Where to stand for {@link #placeBy}; null when the block to click is not there. */
     public static Goal clickGoal(World w, final int x, final int y, final int z, int against, final int look) {
         final List<int[]> supports = supports(w, x, y, z, against);

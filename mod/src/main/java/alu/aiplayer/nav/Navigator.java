@@ -43,6 +43,8 @@ public final class Navigator {
     private boolean allowFlight = true;
     /** Cells this walk has jumped from across a gap and missed: no route of it jumps from them again. */
     private final java.util.Set<Long> noLeapFrom = new java.util.HashSet<>();
+    /** From the last search that found no way: where a way gets nearest, and what lies past that. */
+    public String closest;
     private int ticks;
     private int maxDrop = -1;
     private boolean interaction;
@@ -237,7 +239,7 @@ public final class Navigator {
                 maxDrop(),
                 swim,
                 mayFly,
-                noLeapFrom);
+                noLeapFrom).body(bot.motion.canSprint(p), bot.motion.pace(p));
         }
 
         PathSearch.Status st = search.step(budget());
@@ -255,10 +257,11 @@ public final class Navigator {
                 return fail(
                     "unreachable",
                     "no way to get there without stacking blocks to climb on; a way that stacks " + pillars
-                        + " exists",
+                        + " exists"
+                        + (closest == null ? "" : " (" + closest + ")"),
                     null);
             }
-            return fail("unreachable", "no way to get there", null);
+            return fail("unreachable", "no way to get there" + (closest == null ? "" : ": " + closest), null);
         }
         boolean changesTerrain = !gentle;
         if (st == PathSearch.Status.PARTIAL && changesTerrain && finished.progress() < MIN_PROGRESS_CHANGING_TERRAIN) {
@@ -266,6 +269,7 @@ public final class Navigator {
             st = PathSearch.Status.NONE;
         }
         if (st == PathSearch.Status.NONE) {
+            closest = finished.closest();
             if (gentle) {
                 gentle = false;
                 return Status.WORKING;
@@ -274,7 +278,7 @@ public final class Navigator {
                 probing = true;
                 return Status.WORKING;
             }
-            return fail("unreachable", "no way to get there", null);
+            return fail("unreachable", "no way to get there: " + closest, null);
         }
         follower = new PathFollower(
             bot,

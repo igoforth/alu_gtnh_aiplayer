@@ -175,6 +175,10 @@ export interface BotStatus {
   maxHealth?: number
   food?: number
   xpLevel?: number
+  /** The effects on it now (potions and what mods put on a player); absent when there are none. */
+  effects?: { name: string; level: number; seconds: number }[]
+  /** How fast it walks against a player with nothing acting on them (0.5: half as fast); absent when 1. */
+  walkSpeed?: number
   heldSlot?: number
   held?: Item | null
   inventory?: InventoryItem[]

@@ -532,6 +532,17 @@ abstract class AreaTask extends Task {
                 if (bump(x, y, z) > MAX_ATTEMPTS_PER_CELL) return Act.UNREACHABLE;
                 Goal goal = null;
                 if (against >= 0 || look >= 0) {
+                    if (!Placer.roomToClick(p.worldObj, x, y, z, against, look)) {
+                        skip(
+                            x,
+                            y,
+                            z,
+                            "nowhere to stand for it: every place within reach from which the click is on "
+                                + (against >= 0 ? "the block " + Placer.AGAINST[against] + " it" : "a block beside it")
+                                + (look >= 0 ? " while looking " + Placer.LOOKS[look] : "")
+                                + " is taken up by blocks");
+                        return Act.SKIPPED;
+                    }
                     goal = Placer.clickGoal(p.worldObj, x, y, z, against, look);
                     cellWhy.put(
                         key(x, y, z),

@@ -104,11 +104,9 @@ public final class Motion {
         boolean run = sprint && !sneak
             && forward >= SPRINT_FORWARD
             && !p.isInWater()
-            && !p.isPotionActive(Potion.blindness)
             && !p.isUsingItem()
             && !p.capabilities.isFlying
-            && p.getFoodStats()
-                .getFoodLevel() > SPRINT_MIN_FOOD;
+            && canSprint(p);
         if (p.isSprinting() != run) p.setSprinting(run);
     }
 
@@ -137,5 +135,26 @@ public final class Motion {
 
     private static float clampDelta(float delta, float maxStep) {
         return delta > maxStep ? maxStep : (delta < -maxStep ? -maxStep : delta);
+    }
+
+    /** Whether the body could run if it went forward on land: fed enough and able to see. */
+    public boolean canSprint(EntityPlayerMP p) {
+        return !p.isPotionActive(Potion.blindness) && p.getFoodStats()
+            .getFoodLevel() > SPRINT_MIN_FOOD;
+    }
+
+    /**
+     * Whether a step this long along a direction would take the body off everything it stands on: nothing would be
+     * under its feet where the step ends.
+     */
+    public boolean leavesFloor(EntityPlayerMP p, double ux, double uz, double step) {
+        return p.worldObj.getCollidingBoundingBoxes(p, p.boundingBox.getOffsetBoundingBox(ux * step, -0.06, uz * step))
+            .isEmpty();
+    }
+
+    /** How fast the body walks against a player with nothing acting on them; a run is on top of this. */
+    public double pace(EntityPlayerMP p) {
+        return p.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.movementSpeed)
+            .getAttributeValue() / (p.isSprinting() ? 0.13 : 0.1);
     }
 }

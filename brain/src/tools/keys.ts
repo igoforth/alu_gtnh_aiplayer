@@ -8,7 +8,7 @@
 import { BridgeError } from '../bridge/protocol.ts'
 import type { ClientOnlyScreen, KeyInfo, KeyPressResult } from '../bridge/protocol.ts'
 import { clientOnlyText, formatScreen } from './screen.ts'
-import { bool, int, num, obj, str } from './schema.ts'
+import { bool, num, obj, str } from './schema.ts'
 import { queue, startTask } from './tasks.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
@@ -95,8 +95,8 @@ export const holdKeys: Tool = {
       sprint: bool(),
       jumpAtEdge: bool('Jump where the floor ends.'),
       fly: bool('Tap jump twice first: start (true) or end creative-style flight.'),
-      toward: obj({ x: int(), z: int() }, ['x', 'z'], 'Hold forward toward this column.'),
-      range: num('Let go this close to "toward" (default 1).', { min: 0.1, max: 32 }),
+      toward: obj({ x: num(), z: num() }, ['x', 'z'], 'Hold forward toward this column, or point (decimals).'),
+      range: num('Let go this close to "toward" (default 1).', { min: 0.05, max: 32 }),
       y: num('Let go at this feet height.', { min: -64, max: 512 }),
       above: num('Let go at this height above the ground (0: touching down).', { min: 0, max: 256 }),
       queue,

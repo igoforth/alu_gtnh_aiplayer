@@ -60,7 +60,8 @@ abstract class MoveTask extends Task {
             : "";
         return "no way there without stacking blocks to climb on; one that stacks " + nav.climbingBlocksWouldTake
             + " exists (climb: true allows stacking them)"
-            + carry;
+            + carry
+            + (nav.closest == null ? "" : "; on foot, " + nav.closest);
     }
 
     /** Fails the task with the navigator's reason. */
