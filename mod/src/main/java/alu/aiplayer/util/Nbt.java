@@ -96,9 +96,9 @@ public final class Nbt {
             // An item stack is saved under a number that means nothing outside this server: say which item it is.
             ItemStack stack = asStack(c);
             if (stack != null) {
-                o.addProperty("item", String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem())));
-                o.addProperty("meta", stack.getItemDamage());
-                o.addProperty("count", stack.stackSize);
+                J.put(o,
+                    "item", String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem())), "meta", stack.getItemDamage(),
+                    "count", stack.stackSize);
                 try {
                     o.addProperty("name", Names.displayName(stack));
                 } catch (Throwable ignored) {}

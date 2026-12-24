@@ -108,8 +108,7 @@ public final class BlueprintStore {
                 String n = f.getName();
                 if (!f.isFile() || !n.endsWith(SUFFIX) || out.size() >= MAX_FILES) continue;
                 String name = n.substring(0, n.length() - SUFFIX.length());
-                JsonObject o = new JsonObject();
-                o.addProperty("name", name);
+                JsonObject o = J.obj("name", name);
                 Cached c;
                 try {
                     c = load(checkName(name));
@@ -122,10 +121,7 @@ public final class BlueprintStore {
                 out.add(o);
             }
         }
-        JsonObject o = new JsonObject();
-        o.add("blueprints", out);
-        o.addProperty("folder", dir.getPath());
-        return o;
+        return J.obj("blueprints", out, "folder", dir.getPath());
     }
 
     /** At most this many cells are written out by one read; a larger plan is read a part at a time. */
@@ -138,8 +134,7 @@ public final class BlueprintStore {
      */
     public JsonObject read(String name, int[] from, int[] to, boolean cells) {
         Blueprint b = get(name);
-        JsonObject o = new JsonObject();
-        o.addProperty("name", b.name);
+        JsonObject o = J.obj("name", b.name);
         describe(o, b);
         List<Blueprint.Kind> kinds = new ArrayList<>();
         for (Blueprint.Kind k : b.kinds) if (!k.empty() && k.count > 0) kinds.add(k);
@@ -203,22 +198,14 @@ public final class BlueprintStore {
             runs.add(J.prim(last));
             runs.add(J.prim(run));
         }
-        o.addProperty("x", x1);
-        o.addProperty("y", y1);
-        o.addProperty("z", z1);
-        o.addProperty("sx", x2 - x1 + 1);
-        o.addProperty("sy", y2 - y1 + 1);
-        o.addProperty("sz", z2 - z1 + 1);
-        o.add("palette", palette);
-        o.add("runs", runs);
+        J.put(o,
+            "x", x1, "y", y1, "z", z1, "sx", x2 - x1 + 1, "sy", y2 - y1 + 1, "sz", z2 - z1 + 1, "palette", palette,
+            "runs", runs);
         return o;
     }
 
     private static JsonObject kind(Blueprint.Kind k) {
-        JsonObject m = new JsonObject();
-        m.addProperty("id", k.blockId);
-        m.addProperty("meta", k.meta);
-        m.addProperty("name", k.name);
+        JsonObject m = J.obj("id", k.blockId, "meta", k.meta, "name", k.name);
         // The item that places it, when that is not simply the block under the same name.
         if (k.item != null && !(k.item.id.equals(k.blockId) && k.item.meta == k.meta)) m.add("item", k.item.toJson());
         if (k.byHand != null) m.addProperty("byHand", k.byHand);
@@ -226,12 +213,7 @@ public final class BlueprintStore {
     }
 
     private static void describe(JsonObject o, Blueprint b) {
-        JsonObject size = new JsonObject();
-        size.addProperty("x", b.sx);
-        size.addProperty("y", b.sy);
-        size.addProperty("z", b.sz);
-        o.add("size", size);
-        o.addProperty("blocks", b.blocks);
+        J.put(o, "size", J.obj("x", b.sx, "y", b.sy, "z", b.sz), "blocks", b.blocks);
     }
 
     /** Stores a plan under a name, replacing any there. The bytes must be a readable schematic. */
@@ -250,8 +232,7 @@ public final class BlueprintStore {
         AtomicFile.write(file(name), bytes, false);
         cache.remove(name);
         AiPlayerMod.LOG.info("Stored blueprint {} ({} blocks)", name, b.blocks);
-        JsonObject o = new JsonObject();
-        o.addProperty("name", name);
+        JsonObject o = J.obj("name", name);
         describe(o, b);
         return o;
     }
@@ -262,8 +243,6 @@ public final class BlueprintStore {
         boolean was = f.isFile();
         if (was && !f.delete()) throw new IllegalStateException("cannot delete " + f);
         cache.remove(name);
-        JsonObject o = new JsonObject();
-        o.addProperty("removed", was);
-        return o;
+        return J.obj("removed", was);
     }
 }

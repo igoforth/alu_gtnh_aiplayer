@@ -16,6 +16,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 
+import com.google.gson.JsonObject;
+
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Motion;
 
@@ -121,7 +123,7 @@ public final class ContainerSession {
     public String failCode;
     public String failMessage;
     /** With a refusal: the container's position, and what protects it when it was the server's own protection. */
-    public com.google.gson.JsonObject failDetail;
+    public JsonObject failDetail;
 
     /** When set, the screen is the one a carried item opens when used (a backpack), not a block's. */
     private final ItemFilter opener;

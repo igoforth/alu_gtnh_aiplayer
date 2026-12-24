@@ -27,6 +27,7 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.brain.BrainRuntime.Reason;
 import alu.aiplayer.brain.BrainRuntime.Unavailable;
+import alu.aiplayer.util.J;
 
 class BrainRuntimeTest {
 
@@ -72,27 +73,19 @@ class BrainRuntimeTest {
         for (Map.Entry<String, byte[]> e : listed.entrySet()) {
             files.addProperty(e.getKey(), Fixtures.sha256(e.getValue()));
         }
-        JsonObject platforms = new JsonObject();
-        platforms.add("linux-x64", build(TAR_URL, tarGz, "node-v24.0.0-linux-x64/bin/node", nodeBinary));
-        platforms.add("win-x64", build(ZIP_URL, zip, "node-v24.0.0-win-x64/node.exe", nodeExe));
-        JsonObject node = new JsonObject();
-        node.addProperty("version", "24.0.0");
-        node.add("platforms", platforms);
-        JsonObject manifest = new JsonObject();
-        manifest.addProperty("brainSha256", Fixtures.sha256(brainZip));
-        manifest.add("files", files);
-        manifest.add("node", node);
+        JsonObject platforms = J.obj(
+            "linux-x64", build(TAR_URL, tarGz, "node-v24.0.0-linux-x64/bin/node", nodeBinary),
+            "win-x64", build(ZIP_URL, zip, "node-v24.0.0-win-x64/node.exe", nodeExe));
+        JsonObject node = J.obj("version", "24.0.0", "platforms", platforms);
+        JsonObject manifest = J.obj("brainSha256", Fixtures.sha256(brainZip), "files", files, "node", node);
         resources.put(BrainRuntime.BRAIN_RESOURCE, brainZip);
         resources.put(BrainRuntime.MANIFEST_RESOURCE, Fixtures.utf8(manifest.toString()));
     }
 
     private static JsonObject build(String url, byte[] archive, String path, byte[] binary) {
-        JsonObject b = new JsonObject();
-        b.addProperty("url", url);
-        b.addProperty("archiveSha256", Fixtures.sha256(archive));
-        b.addProperty("binaryPath", path);
-        b.addProperty("binarySha256", Fixtures.sha256(binary));
-        return b;
+        return J.obj(
+            "url", url, "archiveSha256", Fixtures.sha256(archive), "binaryPath", path,
+            "binarySha256", Fixtures.sha256(binary));
     }
 
     private BrainRuntime runtime(String platform, String mirror) {

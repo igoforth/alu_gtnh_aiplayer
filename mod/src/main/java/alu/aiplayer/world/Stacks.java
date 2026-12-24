@@ -10,8 +10,10 @@ import net.minecraft.nbt.NBTBase;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonNull;
 
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.util.Nbt;
 
@@ -31,17 +33,13 @@ public final class Stacks {
      * none of the data itself. With slots: those stacks, each with its data (the part at {@code path} when given).
      */
     public static JsonObject read(IInventory inv, int size, List<Integer> slots, String path) {
-        JsonObject o = new JsonObject();
-        o.addProperty("slots", size);
+        JsonObject o = J.obj("slots", size);
         JsonArray out = new JsonArray();
         if (slots == null) {
             for (int i = 0; i < size; i++) {
                 ItemStack s = inv.getStackInSlot(i);
                 if (s == null || s.stackSize <= 0 || !s.hasTagCompound()) continue;
-                JsonObject item = Names.describe(s);
-                item.addProperty("slot", i);
-                item.addProperty("dataChars", length(s.getTagCompound()));
-                out.add(item);
+                out.add(J.put(Names.describe(s), "slot", i, "dataChars", length(s.getTagCompound())));
             }
             o.add("stacks", out);
             return o;
@@ -64,13 +62,9 @@ public final class Stacks {
     /** One stack with its data, as {@link #read} gives each of the slots asked for. */
     public static JsonObject one(ItemStack s, int slot, String path, Nbt.Limits limits) {
         if (s == null || s.stackSize <= 0) {
-            JsonObject empty = new JsonObject();
-            empty.addProperty("slot", slot);
-            empty.addProperty("empty", true);
-            return empty;
+            return J.obj("slot", slot, "empty", true);
         }
-        JsonObject item = Names.describe(s);
-        item.addProperty("slot", slot);
+        JsonObject item = J.put(Names.describe(s), "slot", slot);
         combat(item, s);
         if (!s.hasTagCompound()) return item;
         // A stack someone renamed: the name it shows, which a listing by kind does not tell from the item's own.
@@ -137,21 +131,19 @@ public final class Stacks {
         try {
             ItemStack held = e.getHeldItem();
             if (held != null && held.stackSize > 0) o.add("held", worn(held));
-            else if (always) o.add("held", com.google.gson.JsonNull.INSTANCE);
+            else if (always) o.add("held", JsonNull.INSTANCE);
             alu.aiplayer.bot.ModClients.ArmorLook look = e instanceof net.minecraft.entity.player.EntityPlayer
                 ? alu.aiplayer.bot.ModClients.armorLook((net.minecraft.entity.player.EntityPlayer) e)
                 : null;
-            com.google.gson.JsonArray armor = new com.google.gson.JsonArray();
-            com.google.gson.JsonArray shown = new com.google.gson.JsonArray();
+            JsonArray armor = new JsonArray();
+            JsonArray shown = new JsonArray();
             for (int i = 1; i <= 4; i++) {
                 ItemStack piece = e.getEquipmentInSlot(i);
                 boolean hidden = look != null && look.hidden[i - 1];
                 ItemStack instead = look == null || hidden ? null : look.instead[i - 1];
                 if (piece == null || piece.stackSize <= 0) {
                     if (instead != null) {
-                        JsonObject item = Names.describe(instead);
-                        item.addProperty("place", ARMOR_PLACES[i - 1]);
-                        shown.add(item);
+                        shown.add(J.put(Names.describe(instead), "place", ARMOR_PLACES[i - 1]));
                     }
                     continue;
                 }

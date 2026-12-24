@@ -63,8 +63,8 @@ public final class Sight {
 
     /** {x,y,z,side,block} of a ray's hit, for a task's result. */
     public static JsonObject json(World w, MovingObjectPosition mo) {
-        JsonObject o = J.pos(mo.blockX, mo.blockY, mo.blockZ);
-        o.addProperty("side", mo.sideHit >= 0 && mo.sideHit < 6 ? SIDES[mo.sideHit] : "?");
+        JsonObject o = J.put(J.pos(mo.blockX, mo.blockY, mo.blockZ),
+            "side", mo.sideHit >= 0 && mo.sideHit < 6 ? SIDES[mo.sideHit] : "?");
         Block b = w.getBlock(mo.blockX, mo.blockY, mo.blockZ);
         o.addProperty("block", Names.blockId(b) + "/" + w.getBlockMetadata(mo.blockX, mo.blockY, mo.blockZ));
         return o;

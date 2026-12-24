@@ -23,9 +23,11 @@ import net.minecraftforge.oredict.OreDictionary;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 import alu.aiplayer.AiPlayerMod;
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 
 /**
@@ -58,11 +60,7 @@ public final class RecipeBook {
         }
 
         public JsonObject json() {
-            JsonObject o = new JsonObject();
-            o.addProperty("id", id);
-            o.addProperty("meta", meta);
-            o.addProperty("name", name);
-            return o;
+            return J.obj("id", id, "meta", meta, "name", name);
         }
     }
 
@@ -305,21 +303,16 @@ public final class RecipeBook {
         JsonArray items = new JsonArray();
         for (Entry e : hits) {
             JsonObject o = e.json();
-            JsonObject n = new JsonObject();
-            n.addProperty("crafting", e.crafting.size());
-            n.addProperty("machine", e.machine.size());
-            n.addProperty("smelting", e.smeltedFrom.size());
-            o.add("recipes", n);
+            o.add("recipes", J.obj(
+                "crafting", e.crafting.size(), "machine", e.machine.size(), "smelting", e.smeltedFrom.size()));
             if (!e.ores.isEmpty()) {
                 JsonArray ores = new JsonArray();
-                for (String s : e.ores) ores.add(new com.google.gson.JsonPrimitive(s));
+                for (String s : e.ores) ores.add(new JsonPrimitive(s));
                 o.add("ores", ores);
             }
             items.add(o);
         }
-        JsonObject o = new JsonObject();
-        o.add("items", items);
-        return o;
+        return J.obj("items", items);
     }
 
     private static final String[] TIERS = { "ULV", "LV", "MV", "HV", "EV", "IV", "LuV", "ZPM", "UV", "UHV" };
@@ -335,12 +328,8 @@ public final class RecipeBook {
     }
 
     private JsonObject stackJson(ItemStack s) {
-        JsonObject o = new JsonObject();
-        o.addProperty("id", Names.itemId(s.getItem()));
-        o.addProperty("meta", s.getItemDamage());
-        o.addProperty("name", Names.displayName(s));
-        o.addProperty("count", s.stackSize);
-        return o;
+        return J.obj(
+            "id", Names.itemId(s.getItem()), "meta", s.getItemDamage(), "name", Names.displayName(s), "count", s.stackSize);
     }
 
     private static JsonObject fluidJson(FluidStack f) {
@@ -352,8 +341,7 @@ public final class RecipeBook {
             name = f.getFluid() == null ? "?" : f.getFluid()
                 .getName();
         }
-        o.addProperty("name", name);
-        o.addProperty("mb", f.amount);
+        J.put(o, "name", name, "mb", f.amount);
         return o;
     }
 
@@ -368,13 +356,11 @@ public final class RecipeBook {
             .isEmpty() ? null
                 : machine_.trim()
                     .toLowerCase(Locale.ROOT);
-        JsonObject o = new JsonObject();
-        o.add("item", e.json());
+        JsonObject o = J.obj("item", e.json());
         JsonArray crafting = new JsonArray();
         for (int i = 0; i < e.crafting.size() && crafting.size() < craftingLimit; i++) {
             Layout l = Layout.of(e.crafting.get(i), this);
-            JsonObject r = new JsonObject();
-            r.addProperty("index", i);
+            JsonObject r = J.obj("index", i);
             ItemStack out = e.crafting.get(i)
                 .getRecipeOutput();
             r.addProperty("gives", out == null ? 1 : out.stackSize);
@@ -382,8 +368,7 @@ public final class RecipeBook {
                 // A recipe of some mod's own kind: the game can match it, but its ingredients cannot be read here.
                 r.addProperty("unreadable", true);
             } else {
-                r.addProperty("grid", l.needsTable() ? "3x3" : "2x2");
-                r.add("ingredients", l.ingredientsJson(p));
+                J.put(r, "grid", l.needsTable() ? "3x3" : "2x2", "ingredients", l.ingredientsJson(p));
             }
             crafting.add(r);
         }
@@ -401,11 +386,8 @@ public final class RecipeBook {
             if (machineFilter != null && !m.machine.toLowerCase(Locale.ROOT)
                 .contains(machineFilter)) continue;
             if (machineFilter == null && shown.merge(m.machine, 1, Integer::sum) > 2) continue;
-            JsonObject r = new JsonObject();
-            r.addProperty("machine", m.machine);
-            r.addProperty("tier", tier(m.eut));
-            r.addProperty("eut", m.eut);
-            r.addProperty("seconds", Math.round(m.ticks / 2.0) / 10.0);
+            JsonObject r = J.obj(
+                "machine", m.machine, "tier", tier(m.eut), "eut", m.eut, "seconds", Math.round(m.ticks / 2.0) / 10.0);
             JsonArray in = new JsonArray();
             if (m.in != null) for (ItemStack s : m.in) {
                 if (s == null || s.getItem() == null) continue;
@@ -441,11 +423,7 @@ public final class RecipeBook {
         for (ItemStack s : e.smeltedFrom) if (smelting.size() < 6) smelting.add(stackJson(s));
         if (smelting.size() > 0) o.add("smeltedFrom", smelting);
 
-        JsonObject total = new JsonObject();
-        total.addProperty("crafting", e.crafting.size());
-        total.addProperty("machines", e.machine.size());
-        total.addProperty("smelting", e.smeltedFrom.size());
-        o.add("total", total);
+        o.add("total", J.obj("crafting", e.crafting.size(), "machines", e.machine.size(), "smelting", e.smeltedFrom.size()));
         return o;
     }
 

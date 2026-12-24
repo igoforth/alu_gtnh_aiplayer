@@ -8,6 +8,8 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.StatCollector;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonPrimitive;
 
 import alu.aiplayer.AiPlayerMod;
 import alu.aiplayer.craft.RecipeBook;
@@ -182,8 +184,8 @@ public final class Machines {
      * What a block says about itself to a scanner: the lines a player reads off a portable scanner held to it.
      * Machines that give such information write them themselves, so nothing is known here about any kind.
      */
-    public static com.google.gson.JsonArray says(TileEntity te) {
-        com.google.gson.JsonArray out = new com.google.gson.JsonArray();
+    public static JsonArray says(TileEntity te) {
+        JsonArray out = new JsonArray();
         if (te == null) return out;
         try {
             Class<?> info = Class.forName("gregtech.api.interfaces.tileentity.IGregTechDeviceInformation");
@@ -210,15 +212,15 @@ public final class Machines {
                 // (The game's own stripping of colour codes exists on the client only.)
                 String plain = text.replaceAll("\u00a7.", "")
                     .trim();
-                if (!plain.isEmpty() && out.size() < 60) out.add(new com.google.gson.JsonPrimitive(plain));
+                if (!plain.isEmpty() && out.size() < 60) out.add(new JsonPrimitive(plain));
             }
         } catch (Throwable ignored) {}
         return out;
     }
 
     /** What a block's tanks hold, for anything that handles fluids: [{fluid, name, amount, capacity}]. */
-    public static com.google.gson.JsonArray tanks(TileEntity te) {
-        com.google.gson.JsonArray out = new com.google.gson.JsonArray();
+    public static JsonArray tanks(TileEntity te) {
+        JsonArray out = new JsonArray();
         if (!(te instanceof net.minecraftforge.fluids.IFluidHandler)) return out;
         java.util.Set<String> seen = new java.util.HashSet<>();
         try {
@@ -244,9 +246,7 @@ public final class Machines {
     public static JsonObject tank(net.minecraftforge.fluids.FluidStack f, int capacity) {
         JsonObject o = new JsonObject();
         if (f != null && f.getFluid() != null && f.amount > 0) {
-            o.addProperty("fluid", f.getFluid().getName());
-            o.addProperty("name", f.getLocalizedName());
-            o.addProperty("amount", f.amount);
+            J.put(o, "fluid", f.getFluid().getName(), "name", f.getLocalizedName(), "amount", f.amount);
         } else {
             o.addProperty("amount", 0);
         }
@@ -389,8 +389,8 @@ public final class Machines {
      * What a GregTech machine set out to make when it started the recipe it is running: the products it will put
      * out (single-block machines and multiblocks keep them from the start). Empty when it is idle or cannot be read.
      */
-    public static com.google.gson.JsonArray making(TileEntity te) {
-        com.google.gson.JsonArray out = new com.google.gson.JsonArray();
+    public static JsonArray making(TileEntity te) {
+        JsonArray out = new JsonArray();
         Object m = meta(te);
         if (m == null) return out;
         try {
@@ -491,9 +491,7 @@ public final class Machines {
                 .getMethod("doesAutoOutputFluids")
                 .invoke(m);
             if (!items && !fluids) return null;
-            JsonObject o = new JsonObject();
-            o.addProperty("items", items);
-            o.addProperty("fluids", fluids);
+            JsonObject o = J.obj("items", items, "fluids", fluids);
             Object front = te.getClass()
                 .getMethod("getFrontFacing")
                 .invoke(te);
@@ -544,21 +542,19 @@ public final class Machines {
 
     /** What is on and in a block besides its item slots: the covers on its faces and what its tanks hold. */
     public static void attachments(JsonObject o, TileEntity te) {
-        com.google.gson.JsonArray covers = coversJson(te, 60);
+        JsonArray covers = coversJson(te, 60);
         if (covers.size() > 0) o.add("covers", covers);
-        com.google.gson.JsonArray tanks = tanks(te);
+        JsonArray tanks = tanks(te);
         if (tanks.size() > 0) o.add("tanks", tanks);
     }
 
     /** The covers as data: [{side, id, meta, name, screen?, slots?, usedSlots?, items?, moreKinds?}]. */
-    public static com.google.gson.JsonArray coversJson(TileEntity te, int kinds) {
-        com.google.gson.JsonArray out = new com.google.gson.JsonArray();
+    public static JsonArray coversJson(TileEntity te, int kinds) {
+        JsonArray out = new JsonArray();
         for (Cover c : covers(te)) {
-            JsonObject j = new JsonObject();
-            j.addProperty("side", SIDES[c.side]);
-            j.addProperty("id", alu.aiplayer.util.Names.itemId(c.item.getItem()));
-            j.addProperty("meta", c.item.getItemDamage());
-            j.addProperty("name", alu.aiplayer.util.Names.displayName(c.item));
+            JsonObject j = J.obj(
+                "side", SIDES[c.side], "id", alu.aiplayer.util.Names.itemId(c.item.getItem()), "meta", c.item.getItemDamage(),
+                "name", alu.aiplayer.util.Names.displayName(c.item));
             if (c.screen) j.addProperty("screen", true);
             if (c.holds != null) {
                 java.util.Map<String, JsonObject> merged = new java.util.LinkedHashMap<>();
@@ -576,9 +572,8 @@ public final class Machines {
                         item.addProperty("count", item.get("count").getAsInt() + st.stackSize);
                     }
                 }
-                j.addProperty("slots", c.holds.length);
-                j.addProperty("usedSlots", used);
-                com.google.gson.JsonArray items = new com.google.gson.JsonArray();
+                J.put(j, "slots", c.holds.length, "usedSlots", used);
+                JsonArray items = new JsonArray();
                 for (JsonObject item : merged.values()) {
                     if (items.size() >= kinds) break;
                     items.add(item);
@@ -859,7 +854,7 @@ public final class Machines {
             String why = busy ? null : idleReason(te);
             if (why != null) o.addProperty("idleReason", why);
             for (String kind : new String[] { "input bus", "output bus", "input hatch", "output hatch" }) {
-                com.google.gson.JsonArray list = new com.google.gson.JsonArray();
+                JsonArray list = new JsonArray();
                 for (TileEntity part : ports(te, kind)) list.add(describePort(part));
                 String key = kind.startsWith("input") ? (kind.endsWith("bus") ? "inputBuses" : "inputHatches")
                     : (kind.endsWith("bus") ? "outputBuses" : "outputHatches");
@@ -889,13 +884,10 @@ public final class Machines {
                 int circuit = circuit(part);
                 if (circuit > 0) o.addProperty("circuit", circuit);
                 if (kind.startsWith("output")) {
-                    com.google.gson.JsonArray on = new com.google.gson.JsonArray();
+                    JsonArray on = new JsonArray();
                     for (TileEntity next : alu.aiplayer.world.WorldQueries.passesTo(part.getWorldObj(), part)) {
-                        JsonObject c = J.pos(next.xCoord, next.yCoord, next.zCoord);
-                        c.addProperty(
-                            "name",
-                            alu.aiplayer.world.WorldQueries.blockName(next.getBlockType(), next.getBlockMetadata()));
-                        on.add(c);
+                        on.add(J.put(J.pos(next.xCoord, next.yCoord, next.zCoord),
+                            "name", alu.aiplayer.world.WorldQueries.blockName(next.getBlockType(), next.getBlockMetadata())));
                     }
                     if (on.size() > 0) o.add("passesTo", on);
                 }
@@ -915,7 +907,7 @@ public final class Machines {
             o.addProperty("unreadable", true);
         }
         try {
-            com.google.gson.JsonArray attached = alu.aiplayer.world.WorldQueries.attached(part.getWorldObj(), part);
+            JsonArray attached = alu.aiplayer.world.WorldQueries.attached(part.getWorldObj(), part);
             if (attached.size() > 0) o.add("attached", attached);
         } catch (Throwable ignored) {}
         return o;

@@ -332,24 +332,11 @@ public final class BlueprintPlan {
             }
         }
 
-        JsonObject o = new JsonObject();
-        o.addProperty("name", blueprint.name);
-        o.add("origin", J.pos(ox, oy, oz));
-        JsonObject box = new JsonObject();
-        box.addProperty("x1", x1);
-        box.addProperty("y1", y1);
-        box.addProperty("z1", z1);
-        box.addProperty("x2", x2);
-        box.addProperty("y2", y2);
-        box.addProperty("z2", z2);
-        o.add("box", box);
-        o.addProperty("cells", cells);
-        o.addProperty("done", done);
-        o.addProperty("toPlace", toPlace);
-        o.addProperty("byHand", byHand);
-        o.addProperty("blocked", blocked);
-        o.addProperty("extra", extra);
-        o.addProperty("willRemove", willRemove);
+        JsonObject o = J.obj("name", blueprint.name, "origin", J.pos(ox, oy, oz));
+        o.add("box", J.obj("x1", x1, "y1", y1, "z1", z1, "x2", x2, "y2", y2, "z2", z2));
+        J.put(o,
+            "cells", cells, "done", done, "toPlace", toPlace, "byHand", byHand, "blocked", blocked, "extra", extra,
+            "willRemove", willRemove);
         if (unloaded > 0) o.addProperty("unloaded", unloaded);
 
         JsonArray materials = new JsonArray();
@@ -362,8 +349,7 @@ public final class BlueprintPlan {
         }
         for (Blueprint.Kind k : sortedByCount(hand)) {
             JsonObject m = kindJson(k);
-            m.addProperty("count", hand[k.index]);
-            m.addProperty("why", k.byHand);
+            J.put(m, "count", hand[k.index], "why", k.byHand);
             byHandBlocks.add(m);
         }
         o.add("materials", materials);
@@ -382,10 +368,7 @@ public final class BlueprintPlan {
     }
 
     public static JsonObject kindJson(Blueprint.Kind k) {
-        JsonObject m = new JsonObject();
-        m.addProperty("id", k.item != null ? k.item.id : k.blockId);
-        m.addProperty("meta", k.meta);
-        m.addProperty("name", k.name);
+        JsonObject m = J.obj("id", k.item != null ? k.item.id : k.blockId, "meta", k.meta, "name", k.name);
         // Placed with another variant of the item than the block's meta (a stair facing south is the plain stair
         // item; a top slab the slab item): that is what to fetch.
         if (k.item != null && k.item.meta != k.meta) m.add("item", k.item.toJson());
@@ -398,12 +381,10 @@ public final class BlueprintPlan {
         JsonArray out = new JsonArray();
         for (Tally t : list) {
             if (out.size() >= LIST_LIMIT) break;
-            JsonObject o = new JsonObject();
-            o.addProperty("id", Names.blockId(t.block));
-            o.addProperty("name", WorldQueries.blockName(t.block, t.meta));
-            o.addProperty("count", t.count);
-            // How many of them the clear list lets the bot dig out, and how many nobody may (contents, bedrock).
-            o.addProperty("removable", t.removable);
+            JsonObject o = J.obj(
+                "id", Names.blockId(t.block), "name", WorldQueries.blockName(t.block, t.meta), "count", t.count,
+                // How many of them the clear list lets the bot dig out, and how many nobody may (contents, bedrock).
+                "removable", t.removable);
             if (t.fixed > 0) o.addProperty("holdsData", t.fixed);
             if (Rules.isNatural(t.block)) o.addProperty("natural", true);
             out.add(o);

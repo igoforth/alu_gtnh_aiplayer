@@ -15,7 +15,9 @@ import net.minecraftforge.oredict.ShapelessOreRecipe;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonElement;
 
+import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 
 /**
@@ -84,12 +86,12 @@ public final class Layout {
      *
      * @throws IllegalArgumentException when a cell names nothing that exists
      */
-    public static Layout fromGrid(com.google.gson.JsonArray grid, RecipeBook book) {
+    public static Layout fromGrid(JsonArray grid, RecipeBook book) {
         if (grid.size() != 9) throw new IllegalArgumentException("grid must have 9 cells, row by row");
         Object[] all = new Object[9];
         int maxX = -1, maxY = -1;
         for (int i = 0; i < 9; i++) {
-            com.google.gson.JsonElement e = grid.get(i);
+            JsonElement e = grid.get(i);
             if (e == null || e.isJsonNull()) continue;
             JsonObject o = e.getAsJsonObject();
             if (o.has("ore")) {
@@ -272,9 +274,7 @@ public final class Layout {
     }
 
     public JsonObject ingredientJson(Object cell, int count) {
-        JsonObject o = new JsonObject();
-        o.addProperty("count", count);
-        o.addProperty("name", label(cell));
+        JsonObject o = J.obj("count", count, "name", label(cell));
         if (cell instanceof ItemStack) {
             ItemStack s = (ItemStack) cell;
             o.addProperty("id", Names.itemId(s.getItem()));
@@ -287,8 +287,7 @@ public final class Layout {
             for (Object x : list) {
                 if (!(x instanceof ItemStack)) continue;
                 ItemStack s = (ItemStack) x;
-                JsonObject eg = new JsonObject();
-                eg.addProperty("id", Names.itemId(s.getItem()));
+                JsonObject eg = J.obj("id", Names.itemId(s.getItem()));
                 if (s.getItemDamage() != OreDictionary.WILDCARD_VALUE) eg.addProperty("meta", s.getItemDamage());
                 o.add("example", eg);
                 break;

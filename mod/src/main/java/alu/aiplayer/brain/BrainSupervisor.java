@@ -22,6 +22,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 
 import alu.aiplayer.util.AtomicFile;
+import alu.aiplayer.util.J;
 
 /**
  * Keeps the brains running: the processes the mod starts itself, one for each bot it is the body of. This class
@@ -643,18 +644,14 @@ public final class BrainSupervisor {
         JsonObject o = new JsonObject();
         JsonArray list = new JsonArray();
         synchronized (lock) {
-            o.addProperty("max", maxSubordinates());
-            o.addProperty("running", held());
+            J.put(o, "max", maxSubordinates(), "running", held());
             for (Identities.Identity i : identities.list()) {
                 Child c = children.get(i.id);
-                JsonObject e = new JsonObject();
-                e.addProperty("id", i.id);
-                e.addProperty("name", i.name);
+                JsonObject e = J.obj("id", i.id, "name", i.name);
                 if (!i.job.isEmpty()) e.addProperty("job", i.job);
                 if (!i.style.isEmpty()) e.addProperty("style", i.style);
                 if (!i.skin.isEmpty()) e.addProperty("skin", i.skin);
-                e.addProperty("state", (c == null ? State.STOPPED : c.state).id);
-                e.addProperty("createdAt", i.createdAt);
+                J.put(e, "state", (c == null ? State.STOPPED : c.state).id, "createdAt", i.createdAt);
                 if (i.lastStartedAt > 0) e.addProperty("lastStartedAt", i.lastStartedAt);
                 Boolean online = host.botOnline(c == null ? i.name : botName(c));
                 if (online != null) e.addProperty("botOnline", online);
@@ -733,11 +730,7 @@ public final class BrainSupervisor {
     }
 
     private JsonObject brief(Child c) {
-        JsonObject o = new JsonObject();
-        o.addProperty("id", c.id);
-        o.addProperty("name", botName(c));
-        o.addProperty("state", c.state.id);
-        return o;
+        return J.obj("id", c.id, "name", botName(c), "state", c.state.id);
     }
 
     /** Under the lock: how many places for called-in bots are taken. */
@@ -1032,10 +1025,7 @@ public final class BrainSupervisor {
         if (c.state == state) return;
         c.state = state;
         if (c.leader) return;
-        JsonObject data = new JsonObject();
-        data.addProperty("id", c.id);
-        data.addProperty("name", botName(c));
-        data.addProperty("state", state.id);
+        JsonObject data = J.obj("id", c.id, "name", botName(c), "state", state.id);
         if (reason != null) data.addProperty("reason", reason);
         host.changed(data);
     }

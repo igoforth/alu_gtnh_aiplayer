@@ -37,13 +37,11 @@ public final class PlayerView {
     private static final String[] SIDE = { "down", "up", "north", "south", "west", "east" };
 
     public static JsonObject describe(EntityPlayer p) {
-        JsonObject o = new JsonObject();
-        o.addProperty("dim", p.dimension);
-        o.add("pos", J.pos(p.posX, p.posY, p.posZ));
-        o.add("block", J.pos((int) Math.floor(p.posX), (int) Math.floor(p.posY), (int) Math.floor(p.posZ)));
-        o.addProperty("yaw", J.round(wrap(p.rotationYaw)));
-        o.addProperty("pitch", J.round(p.rotationPitch));
-        o.addProperty("facing", p.rotationPitch < -60 ? "up" : p.rotationPitch > 60 ? "down" : compass(p.rotationYaw));
+        JsonObject o = J.obj(
+            "dim", p.dimension, "pos", J.pos(p.posX, p.posY, p.posZ),
+            "block", J.pos((int) Math.floor(p.posX), (int) Math.floor(p.posY), (int) Math.floor(p.posZ)),
+            "yaw", J.round(wrap(p.rotationYaw)), "pitch", J.round(p.rotationPitch),
+            "facing", p.rotationPitch < -60 ? "up" : p.rotationPitch > 60 ? "down" : compass(p.rotationYaw));
 
         World w = p.worldObj;
         Vec3 eye = Vec3.createVectorHelper(p.posX, p.posY + p.getEyeHeight(), p.posZ);
@@ -110,8 +108,7 @@ public final class PlayerView {
         JsonObject o = J.pos(x, y, z);
         Block b = w.getBlock(x, y, z);
         TileEntity te = w.getTileEntity(x, y, z);
-        o.addProperty("id", Names.blockId(b));
-        o.addProperty("meta", w.getBlockMetadata(x, y, z));
+        J.put(o, "id", Names.blockId(b), "meta", w.getBlockMetadata(x, y, z));
         String machine = Machines.name(te);
         o.addProperty("name", machine != null ? machine : WorldQueries.blockName(b, w.getBlockMetadata(x, y, z)));
         if (Drawers.isController(te) || Drawers.isSlave(te)) o.addProperty("kind", "drawer_controller");

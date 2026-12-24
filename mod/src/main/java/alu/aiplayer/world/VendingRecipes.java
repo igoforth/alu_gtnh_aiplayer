@@ -7,8 +7,10 @@ import net.minecraft.nbt.NBTTagCompound;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonElement;
 
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.util.Nbt;
 
@@ -19,8 +21,9 @@ public final class VendingRecipes {
     public static JsonObject rules(String id, int meta) {
         JsonObject out = new JsonObject();
         JsonArray matches = new JsonArray();
-        out.addProperty("source", "installed Vending Machine TradeDatabase");
-        out.addProperty("scope", "static trade rules, not current player unlocks, wallet, remaining quota or cooldown");
+        J.put(out,
+            "source", "installed Vending Machine TradeDatabase",
+            "scope", "static trade rules, not current player unlocks, wallet, remaining quota or cooldown");
         try {
             Class<?> dbClass = Class.forName("com.cubefury.vendingmachine.trade.TradeDatabase");
             Object db = dbClass.getField("INSTANCE").get(null);
@@ -30,18 +33,16 @@ public final class VendingRecipes {
                 for (Object trade : (Iterable<?>) gc.getMethod("getTrades").invoke(group)) {
                     JsonArray products = items(trade, "toItems");
                     boolean found = false;
-                    for (com.google.gson.JsonElement e : products) {
+                    for (JsonElement e : products) {
                         JsonObject product = e.getAsJsonObject();
                         if (product.has("id") && id.equals(product.get("id").getAsString()) && (meta < 0 || meta == product.get("meta").getAsInt())) found = true;
                     }
                     if (!found) continue;
-                    JsonObject r = new JsonObject();
-                    r.addProperty("group", gc.getMethod("getId").invoke(group).toString());
-                    r.addProperty("cooldownSeconds", gc.getField("cooldown").getInt(group));
-                    r.addProperty("maxTrades", gc.getField("maxTrades").getInt(group));
-                    r.add("products", products);
-                    r.add("inputs", items(trade, "fromItems"));
-                    r.add("nonConsumedItems", items(trade, "nonConsumedItems"));
+                    JsonObject r = J.obj(
+                        "group", gc.getMethod("getId").invoke(group).toString(),
+                        "cooldownSeconds", gc.getField("cooldown").getInt(group),
+                        "maxTrades", gc.getField("maxTrades").getInt(group), "products", products,
+                        "inputs", items(trade, "fromItems"), "nonConsumedItems", items(trade, "nonConsumedItems"));
                     JsonArray currency = new JsonArray();
                     for (Object cost : (Iterable<?>) trade.getClass().getField("fromCurrency").get(trade)) currency.add(saved(cost));
                     r.add("currency", currency);
@@ -60,13 +61,13 @@ public final class VendingRecipes {
         return out;
     }
 
-    private static com.google.gson.JsonElement saved(Object value) throws ReflectiveOperationException {
+    private static JsonElement saved(Object value) throws ReflectiveOperationException {
         NBTTagCompound tag = (NBTTagCompound) value.getClass().getMethod("writeToNBT", NBTTagCompound.class).invoke(value, new NBTTagCompound());
         Nbt.Limits limits = new Nbt.Limits();
         limits.depth = 30;
         limits.list = 10000;
         limits.chars = 1000000;
-        com.google.gson.JsonElement json = Nbt.json(tag, limits);
+        JsonElement json = Nbt.json(tag, limits);
         if (value.getClass().getName().equals("com.cubefury.vendingmachine.integration.betterquesting.BqCondition")) {
             // A string keeps UUID bits exact across JSON/JavaScript and can be used by get_quest.
             json.getAsJsonObject().addProperty("questId", value.getClass().getMethod("getQuestId").invoke(value).toString());

@@ -441,18 +441,13 @@ public final class Computers {
             if (m != null) {
                 JsonArray components = new JsonArray();
                 for (Map.Entry<String, String> c : components(m).entrySet()) {
-                    JsonObject e = new JsonObject();
-                    e.addProperty("name", c.getValue());
-                    e.addProperty("address", c.getKey());
-                    components.add(e);
+                    components.add(J.obj("name", c.getValue(), "address", c.getKey()));
                 }
                 o.add("components", components);
                 if (m.node() instanceof li.cil.oc.api.network.Connector) {
                     li.cil.oc.api.network.Connector power = (li.cil.oc.api.network.Connector) m.node();
-                    JsonObject e = new JsonObject();
-                    e.addProperty("stored", J.round(power.globalBuffer()));
-                    e.addProperty("capacity", J.round(power.globalBufferSize()));
-                    o.add("energy", e);
+                    o.add("energy", J.obj(
+                        "stored", J.round(power.globalBuffer()), "capacity", J.round(power.globalBufferSize())));
                 }
                 String[] users = m.users();
                 if (users != null && users.length > 0) {
@@ -462,13 +457,10 @@ public final class Computers {
                 }
                 JsonArray disks = new JsonArray();
                 for (Disk d : disks(m)) {
-                    JsonObject e = new JsonObject();
-                    e.addProperty("address", d.address);
+                    JsonObject e = J.obj("address", d.address);
                     if (d.label != null) e.addProperty("label", d.label);
                     synchronized (d.fs) {
-                        e.addProperty("readOnly", d.fs.isReadOnly());
-                        e.addProperty("used", d.fs.spaceUsed());
-                        e.addProperty("total", d.fs.spaceTotal());
+                        J.put(e, "readOnly", d.fs.isReadOnly(), "used", d.fs.spaceUsed(), "total", d.fs.spaceTotal());
                     }
                     if (d.mount != null) e.addProperty("mount", d.mount);
                     if (d.root) e.addProperty("root", true);
@@ -485,15 +477,12 @@ public final class Computers {
             JsonObject s = new JsonObject();
             if (!t.parts.isEmpty()) {
                 int[] at = t.parts.get(0);
-                s.addProperty("x", at[0]);
-                s.addProperty("y", at[1]);
-                s.addProperty("z", at[2]);
+                J.put(s, "x", at[0], "y", at[1], "z", at[2]);
                 if (t.parts.size() > 1) s.addProperty("blocks", t.parts.size());
             }
-            s.addProperty("width", t.buffer.getViewportWidth());
-            s.addProperty("height", t.buffer.getViewportHeight());
-            s.addProperty("on", t.buffer.getPowerState());
-            s.addProperty("keyboard", !t.keyboards.isEmpty());
+            J.put(s,
+                "width", t.buffer.getViewportWidth(), "height", t.buffer.getViewportHeight(), "on", t.buffer.getPowerState(),
+                "keyboard", !t.keyboards.isEmpty());
             if (!t.keyboards.isEmpty()) {
                 JsonArray a = new JsonArray();
                 for (int[] k : t.keyboards) a.add(J.pos(k[0], k[1], k[2]));
@@ -512,9 +501,7 @@ public final class Computers {
             }
             o.addProperty("hasScreen", true);
             JsonObject facts = screenFacts(t);
-            o.addProperty("on", facts.get("on")
-                .getAsBoolean());
-            o.addProperty("keyboard", !t.keyboards.isEmpty());
+            J.put(o, "on", facts.get("on").getAsBoolean(), "keyboard", !t.keyboards.isEmpty());
             // A program changes the resolution from its own thread: a row read across that moment may not exist.
             List<String> lines = null;
             int width = 0, height = 0;
@@ -527,8 +514,7 @@ public final class Computers {
                     lines = null;
                 }
             }
-            o.addProperty("width", width);
-            o.addProperty("height", height);
+            J.put(o, "width", width, "height", height);
             if (lines == null) {
                 o.addProperty("unreadable", true);
                 lines = new ArrayList<>();
@@ -677,9 +663,7 @@ public final class Computers {
             String inside = (String) where[1];
             int want = Math.max(1, Math.min(READ_MAX, limit));
             long from = Math.max(0, offset);
-            JsonObject o = new JsonObject();
-            o.addProperty("path", path);
-            o.addProperty("fs", disk.address);
+            JsonObject o = J.obj("path", path, "fs", disk.address);
             byte[] bytes = new byte[want];
             int got = 0;
             long size;
@@ -723,10 +707,7 @@ public final class Computers {
                 valid = false;
                 text = new String(bytes, 0, whole, StandardCharsets.UTF_8);
             }
-            o.addProperty("size", size);
-            o.addProperty("offset", from);
-            o.addProperty("bytes", whole);
-            o.addProperty("text", text);
+            J.put(o, "size", size, "offset", from, "bytes", whole, "text", text);
             if (!valid) o.addProperty("utf8", false);
             boolean eof = from + whole >= size;
             o.addProperty("eof", eof);
@@ -741,9 +722,7 @@ public final class Computers {
             String inside = (String) where[1];
             int want = Math.max(1, Math.min(LIST_MAX, limit));
             int from = Math.max(0, offset);
-            JsonObject o = new JsonObject();
-            o.addProperty("path", path);
-            o.addProperty("fs", disk.address);
+            JsonObject o = J.obj("path", path, "fs", disk.address);
             JsonArray entries = new JsonArray();
             synchronized (disk.fs) {
                 if (!disk.fs.exists(inside)) throw RpcException.notFound("no such directory on the computer: " + path);
@@ -756,15 +735,13 @@ public final class Computers {
                 }
                 if (names == null) names = new String[0];
                 Arrays.sort(names);
-                o.addProperty("total", names.length);
-                o.addProperty("offset", from);
+                J.put(o, "total", names.length, "offset", from);
                 for (int i = from; i < names.length && i < from + want; i++) {
                     String name = names[i];
                     boolean dir = name.endsWith("/");
                     if (dir) name = name.substring(0, name.length() - 1);
                     String child = inside.isEmpty() ? name : inside + "/" + name;
-                    JsonObject e = new JsonObject();
-                    e.addProperty("name", name);
+                    JsonObject e = J.obj("name", name);
                     if (dir) {
                         e.addProperty("dir", true);
                     } else {
@@ -826,9 +803,7 @@ public final class Computers {
             }
 
             private JsonObject answer(String reason, long waited, boolean running, long have) {
-                JsonObject o = new JsonObject();
-                o.addProperty("reason", reason);
-                o.addProperty("waited", waited);
+                JsonObject o = J.obj("reason", reason, "waited", waited);
                 if (!"unloaded".equals(reason)) {
                     o.addProperty("running", running);
                     String error = machine.lastError();
@@ -945,17 +920,14 @@ public final class Computers {
             JsonObject sent = new JsonObject();
             if (hasText) sent.addProperty("text", text.length());
             if (hasPaste) {
-                sent.addProperty("paste", paste.length());
-                sent.addProperty("pasteSignals", pasteSignals);
+                J.put(sent, "paste", paste.length(), "pasteSignals", pasteSignals);
             }
             if (hasKeys) {
                 JsonArray a = new JsonArray();
                 for (String key : keys) a.add(J.prim(key));
                 sent.add("keys", a);
             }
-            o.add("sent", sent);
-            o.addProperty("signals", signals);
-            o.addProperty("queue", queue);
+            J.put(o, "sent", sent, "signals", signals, "queue", queue);
             return o;
         }
 
@@ -975,10 +947,7 @@ public final class Computers {
             if (bytes.length > most) throw RpcException.tooLarge("a dropped file carries at most " + most + " bytes; this one has " + bytes.length);
             Target t = usable(bot, x, y, z);
             t.buffer.dropFile(name, bytes, bot.player());
-            JsonObject o = new JsonObject();
-            o.addProperty("name", name);
-            o.addProperty("bytes", bytes.length);
-            return o;
+            return J.obj("name", name, "bytes", bytes.length);
         }
     }
 }

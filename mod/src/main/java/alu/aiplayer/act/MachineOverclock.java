@@ -17,8 +17,7 @@ public final class MachineOverclock {
         int eut = J.i(p, "eut", 0), ticks = J.i(p, "ticks", 0);
         if (eut <= 0 || ticks <= 0) throw RpcException.badRequest("positive base eut and ticks are required");
         if (J.has(p, "machine") == J.has(p, "tier")) throw RpcException.badRequest("give machine or tier, not both");
-        out.addProperty("baseEut", eut);
-        out.addProperty("baseTicks", ticks);
+        J.put(out, "baseEut", eut, "baseTicks", ticks);
         try {
             Class<?> standard = Class.forName("gregtech.api.objects.overclockdescriber.EUOverclockDescriber");
             Object describer;

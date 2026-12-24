@@ -49,18 +49,14 @@ public final class EntityView {
     }
 
     public static JsonObject describe(Entity e) {
-        JsonObject o = new JsonObject();
-        o.addProperty("uuid", e.getUniqueID().toString());
-        o.addProperty("entityId", e.getEntityId());
-        o.addProperty("dim", e.dimension);
+        JsonObject o = J.obj("uuid", e.getUniqueID().toString(), "entityId", e.getEntityId(), "dim", e.dimension);
         String type = e instanceof EntityPlayer ? "player" : e instanceof IMob ? "mob" : e instanceof EntityAnimal ? "animal" : e instanceof EntityItem ? "item" : "other";
         o.addProperty("type", type);
         String kind = EntityList.getEntityString(e);
-        o.addProperty("kind", kind == null ? (e instanceof EntityPlayer ? "Player" : e.getClass().getName()) : kind);
-        o.addProperty("name", e.getCommandSenderName());
-        o.add("pos", vector(e.posX, e.posY, e.posZ));
-        o.add("motion", vector(e.motionX, e.motionY, e.motionZ));
-        o.add("state", state(e));
+        J.put(o,
+            "kind", kind == null ? (e instanceof EntityPlayer ? "Player" : e.getClass().getName()) : kind,
+            "name", e.getCommandSenderName(), "pos", vector(e.posX, e.posY, e.posZ),
+            "motion", vector(e.motionX, e.motionY, e.motionZ), "state", state(e));
         if (e instanceof EntityItem) {
             ItemStack s = ((EntityItem) e).getEntityItem();
             if (s != null) o.add("item", Names.describe(s));
@@ -71,41 +67,31 @@ public final class EntityView {
 
     /** Unlike block coordinates, entity positions and motion keep their full floating-point precision. */
     private static JsonObject vector(double x, double y, double z) {
-        JsonObject o = new JsonObject();
-        o.addProperty("x", x);
-        o.addProperty("y", y);
-        o.addProperty("z", z);
-        return o;
+        return J.obj("x", x, "y", y, "z", z);
     }
 
     public static JsonObject state(Entity e) {
-        JsonObject s = new JsonObject();
-        s.addProperty("alive", e.isEntityAlive());
-        s.addProperty("burning", e.isBurning());
-        s.addProperty("inWater", e.isInWater());
-        s.addProperty("onGround", e.onGround);
-        s.addProperty("sneaking", e.isSneaking());
-        s.addProperty("invisible", e.isInvisible());
+        JsonObject s = J.obj(
+            "alive", e.isEntityAlive(), "burning", e.isBurning(), "inWater", e.isInWater(), "onGround", e.onGround,
+            "sneaking", e.isSneaking(), "invisible", e.isInvisible());
         if (e.ridingEntity != null) s.addProperty("riding", e.ridingEntity.getUniqueID().toString());
         if (e.riddenByEntity != null) s.addProperty("rider", e.riddenByEntity.getUniqueID().toString());
         if (e instanceof EntityLivingBase) {
             EntityLivingBase living = (EntityLivingBase) e;
-            s.addProperty("health", J.round(living.getHealth()));
-            s.addProperty("maxHealth", J.round(living.getMaxHealth()));
-            s.addProperty("child", living.isChild());
+            J.put(s,
+                "health", J.round(living.getHealth()), "maxHealth", J.round(living.getMaxHealth()), "child", living.isChild());
         }
         if (e instanceof EntityAnimal) s.addProperty("inLove", ((EntityAnimal) e).isInLove());
         if (e instanceof EntityTameable) {
             EntityTameable tame = (EntityTameable) e;
-            s.addProperty("tamed", tame.isTamed());
-            s.addProperty("sitting", tame.isSitting());
+            J.put(s, "tamed", tame.isTamed(), "sitting", tame.isSitting());
             if (tame.isTamed()) s.addProperty("ownerUuid", tame.func_152113_b());
         }
         if (e instanceof EntitySheep) {
             EntitySheep sheep = (EntitySheep) e;
-            s.addProperty("sheared", sheep.getSheared());
-            s.addProperty("woolMeta", sheep.getFleeceColor());
-            s.addProperty("woolColor", WOOL_COLORS[sheep.getFleeceColor() & 15]);
+            J.put(s,
+                "sheared", sheep.getSheared(), "woolMeta", sheep.getFleeceColor(),
+                "woolColor", WOOL_COLORS[sheep.getFleeceColor() & 15]);
         }
         return s;
     }

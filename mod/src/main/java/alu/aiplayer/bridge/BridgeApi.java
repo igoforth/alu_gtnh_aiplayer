@@ -60,8 +60,7 @@ public final class BridgeApi {
                     .getConfigurationManager()
                     .func_152612_a(J.reqStr(p, "player"));
                 if (who == null) throw RpcException.notFound("no player named " + J.reqStr(p, "player") + " is online");
-                JsonObject o = new JsonObject();
-                o.addProperty("where", "held");
+                JsonObject o = J.obj("where", "held");
                 JsonArray held = new JsonArray();
                 alu.aiplayer.util.Nbt.Limits limits = new alu.aiplayer.util.Nbt.Limits();
                 limits.depth = 12;
@@ -287,8 +286,7 @@ public final class BridgeApi {
                 .func_152612_a(J.reqStr(p, "name"));
             if (who == null) throw RpcException.notFound("no player named " + J.reqStr(p, "name") + " is online");
             JsonObject o = PlayerView.describe(who);
-            o.addProperty("name", who.getCommandSenderName());
-            o.addProperty("isBot", bots.isBot(who));
+            J.put(o, "name", who.getCommandSenderName(), "isBot", bots.isBot(who));
             return o;
         });
         bridge.register("world.entities", p -> {
@@ -306,9 +304,7 @@ public final class BridgeApi {
         bridge.register("bot.list", p -> {
             JsonArray a = new JsonArray();
             for (JsonObject b : bots.briefs()) a.add(b);
-            JsonObject o = new JsonObject();
-            o.add("bots", a);
-            return o;
+            return J.obj("bots", a);
         });
         bridge.register("bot.spawn", p -> {
             double[] pos = null;
@@ -355,18 +351,12 @@ public final class BridgeApi {
                 b.hunger = J.bool(s, "hunger", b.hunger);
                 bots.markDirty();
             }
-            JsonObject o = new JsonObject();
-            o.add(
-                "settings",
-                b.status()
-                    .get("settings"));
-            return o;
+            return J.obj("settings", b.status().get("settings"));
         });
         bridge.register("bot.chat", p -> {
             int[] sent = bots.requireOnline(J.reqStr(p, "bot"))
                 .say(J.reqStr(p, "message"));
-            JsonObject o = new JsonObject();
-            o.addProperty("lines", sent[0]);
+            JsonObject o = J.obj("lines", sent[0]);
             if (sent[1] > 0) o.addProperty("droppedLines", sent[1]);
             if (sent[2] > 0) o.addProperty("cutChars", sent[2]);
             return o;
@@ -395,9 +385,7 @@ public final class BridgeApi {
             List<String> out = b.runCommand(command);
             JsonArray a = new JsonArray();
             for (String line : out) a.add(J.prim(line));
-            JsonObject o = new JsonObject();
-            o.add("output", a);
-            return o;
+            return J.obj("output", a);
         });
         bridge.register("bot.tell", p -> {
             Bot b = bots.requireOnline(J.reqStr(p, "bot"));
@@ -407,9 +395,7 @@ public final class BridgeApi {
             List<String> out = b.tell(to, J.reqStr(p, "message"));
             JsonArray a = new JsonArray();
             for (String line : out) a.add(J.prim(line));
-            JsonObject o = new JsonObject();
-            o.add("output", a);
-            return o;
+            return J.obj("output", a);
         });
         bridge.register("bot.look", p -> {
             Bot b = bots.requireOnline(J.reqStr(p, "bot"));
@@ -425,19 +411,13 @@ public final class BridgeApi {
                 Tools.Choice best = Tools.best(b.player(), b.world(), x, y, z);
                 o.addProperty("canDig", best != null && best.worthwhile());
                 if (best != null) {
-                    o.addProperty("digTicks", best.ticks() == Integer.MAX_VALUE ? -1 : best.ticks());
-                    o.addProperty("toolSlot", best.slot);
+                    J.put(o, "digTicks", best.ticks() == Integer.MAX_VALUE ? -1 : best.ticks(), "toolSlot", best.slot);
                 }
-                o.addProperty("inReach", Reach.canReach(b.player(), x, y, z));
-                // What the block asks of a tool (kind and level), next to what each carried tool is.
-                o.add(
-                    "needs",
-                    Tools.needs(
-                        b.world()
-                            .getBlock(x, y, z),
-                        b.world()
-                            .getBlockMetadata(x, y, z)));
-                o.add("candidates", Tools.explain(b.player(), b.world(), x, y, z));
+                J.put(o,
+                    "inReach", Reach.canReach(b.player(), x, y, z),
+                    // What the block asks of a tool (kind and level), next to what each carried tool is.
+                    "needs", Tools.needs(b.world().getBlock(x, y, z), b.world().getBlockMetadata(x, y, z)),
+                    "candidates", Tools.explain(b.player(), b.world(), x, y, z));
                 JsonObject shearing = Tools.shearing(b.world(), x, y, z);
                 if (shearing != null) o.add("shearing", shearing);
                 // Whatever the tools say, the server's own protection refuses the bot's hand on this block.
@@ -447,8 +427,7 @@ public final class BridgeApi {
             return o;
         });
         bridge.register("bot.keys", p -> {
-            JsonObject o = new JsonObject();
-            o.add("keys", alu.aiplayer.bot.ModClients.keys());
+            JsonObject o = J.obj("keys", alu.aiplayer.bot.ModClients.keys());
             // Keys a client has that open a screen only it draws: not pressable here, said so with what does their work.
             JsonArray clientOnly = new JsonArray();
             for (JsonElement e : alu.aiplayer.bot.ModClients.clientScreens()) {
@@ -465,9 +444,7 @@ public final class BridgeApi {
         bridge.register("bot.drop", p -> {
             Bot b = bots.requireOnline(J.reqStr(p, "bot"));
             int n = Inventories.drop(b, J.bool(p, "all", false) ? null : Inventories.filters(J.array(p, "items")));
-            JsonObject o = new JsonObject();
-            o.addProperty("dropped", n);
-            return o;
+            return J.obj("dropped", n);
         });
 
         bridge.register("task.start", p -> {
@@ -476,10 +453,7 @@ public final class BridgeApi {
             if (spec == null) throw RpcException.badRequest("task is required");
             Task t = TaskFactory.create(J.reqStr(spec, "type"), spec);
             List<String> replaced = b.tasks.add(t, "append".equals(J.str(p, "mode", "replace")));
-            JsonObject o = new JsonObject();
-            o.add("task", t.info());
-            o.add("replaced", strings(replaced));
-            return o;
+            return J.obj("task", t.info(), "replaced", strings(replaced));
         });
         bridge.register("recipe.tradeRules", p -> alu.aiplayer.world.VendingRecipes.rules(J.reqStr(p, "id"), J.i(p, "meta", -1)));
         bridge.register("screen.open", p -> {
@@ -591,10 +565,7 @@ public final class BridgeApi {
         bridge.register("task.cancel", p -> {
             Bot b = bots.require(J.reqStr(p, "bot"));
             List<String> ids = b.tasks.cancel(J.str(p, "id", null));
-            JsonObject o = new JsonObject();
-            o.addProperty("canceled", ids.size());
-            o.add("ids", strings(ids));
-            return o;
+            return J.obj("canceled", ids.size(), "ids", strings(ids));
         });
         bridge.register(
             "task.list",
@@ -631,7 +602,7 @@ public final class BridgeApi {
         if (a == null) return null;
         if (a.size() > 256) throw RpcException.badRequest("areas lists at most 256 boxes");
         List<int[]> out = new java.util.ArrayList<>();
-        for (com.google.gson.JsonElement e : a) {
+        for (JsonElement e : a) {
             if (!e.isJsonObject()) throw RpcException.badRequest("each area is a box: x1, y1, z1, x2, y2, z2");
             JsonObject b = e.getAsJsonObject();
             int x1 = J.reqInt(b, "x1"), y1 = J.reqInt(b, "y1"), z1 = J.reqInt(b, "z1");
@@ -659,32 +630,21 @@ public final class BridgeApi {
     private JsonObject serverInfo() {
         MinecraftServer server = MinecraftServer.getServer();
         WorldServer overworld = server.worldServerForDimension(0);
-        JsonObject o = new JsonObject();
-        o.addProperty("tick", server.getTickCounter());
+        JsonObject o = J.obj("tick", server.getTickCounter());
         long sum = 0;
         for (long t : server.tickTimeArray) sum += t;
         double meanMs = sum / (double) server.tickTimeArray.length / 1.0e6;
-        o.addProperty("tps", J.round(Math.min(20.0, 1000.0 / Math.max(meanMs, 0.001))));
-        o.addProperty("tickMs", J.round(meanMs));
+        J.put(o, "tps", J.round(Math.min(20.0, 1000.0 / Math.max(meanMs, 0.001))), "tickMs", J.round(meanMs));
         long worldTime = overworld.getWorldTime();
-        o.addProperty("worldTime", worldTime);
-        o.addProperty("dayTime", worldTime % 24000L);
-        o.addProperty("isDay", worldTime % 24000L < 12500L);
-        o.addProperty("raining", overworld.isRaining());
-        o.addProperty("difficulty", overworld.difficultySetting.getDifficultyId());
+        J.put(o,
+            "worldTime", worldTime, "dayTime", worldTime % 24000L, "isDay", worldTime % 24000L < 12500L,
+            "raining", overworld.isRaining(), "difficulty", overworld.difficultySetting.getDifficultyId());
         JsonArray players = new JsonArray();
         for (Object e : server.getConfigurationManager().playerEntityList) {
             EntityPlayerMP pl = (EntityPlayerMP) e;
-            JsonObject j = new JsonObject();
-            j.addProperty("name", pl.getCommandSenderName());
-            j.addProperty(
-                "uuid",
-                pl.getUniqueID()
-                    .toString());
-            j.addProperty("dim", pl.dimension);
-            j.add("pos", J.pos(pl.posX, pl.posY, pl.posZ));
-            j.addProperty("isBot", bots.isBot(pl));
-            players.add(j);
+            players.add(J.obj(
+                "name", pl.getCommandSenderName(), "uuid", pl.getUniqueID().toString(), "dim", pl.dimension,
+                "pos", J.pos(pl.posX, pl.posY, pl.posZ), "isBot", bots.isBot(pl)));
         }
         o.add("players", players);
         JsonArray names = new JsonArray();

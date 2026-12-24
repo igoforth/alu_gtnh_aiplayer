@@ -11,8 +11,10 @@ import net.minecraftforge.fluids.FluidStack;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.J;
 import io.netty.buffer.Unpooled;
 
 /**
@@ -89,9 +91,7 @@ public final class Controls {
                 for (Map.Entry<String, Object> h : handlers(p.getValue()).entrySet()) {
                     JsonObject o = describe(h.getValue());
                     if (o == null) continue;
-                    JsonObject j = new JsonObject();
-                    j.addProperty("panel", p.getKey());
-                    j.addProperty("key", h.getKey());
+                    JsonObject j = J.obj("panel", p.getKey(), "key", h.getKey());
                     for (Map.Entry<String, JsonElement> e : o.entrySet()) j.add(e.getKey(), e.getValue());
                     out.add(j);
                     if (out.size() >= 200) return out;
@@ -114,8 +114,7 @@ public final class Controls {
 
     private static JsonObject describe(Object h) {
         if (isCircuit(h)) {
-            JsonObject o = new JsonObject();
-            o.addProperty("kind", "circuit");
+            JsonObject o = J.obj("kind", "circuit");
             try {
                 int n = (Integer) call(call(h, "getGhostCircuitHandler"), "getCircuitConfig");
                 o.addProperty("value", n < 0 ? 0 : n);
@@ -174,7 +173,7 @@ public final class Controls {
                 o.addProperty("value", String.valueOf(v));
                 JsonArray options = new JsonArray();
                 Object[] all = ((Class<?>) call(h, "getEnumClass")).getEnumConstants();
-                if (all != null) for (Object e : all) if (options.size() < 40) options.add(new com.google.gson.JsonPrimitive(String.valueOf(e)));
+                if (all != null) for (Object e : all) if (options.size() < 40) options.add(new JsonPrimitive(String.valueOf(e)));
                 o.add("options", options);
             } else if (is(h, "api.value.sync.IBoolSyncValue")) {
                 o.addProperty("kind", "switch");
@@ -207,9 +206,7 @@ public final class Controls {
                 if (!(Boolean) call(h, "isAllowC2S")) o.addProperty("readOnly", true);
             } catch (Throwable ignored) {}
         } catch (Throwable t) {
-            o.addProperty("kind", "other");
-            o.addProperty("type", h.getClass().getSimpleName());
-            o.addProperty("unreadable", true);
+            J.put(o, "kind", "other", "type", h.getClass().getSimpleName(), "unreadable", true);
         }
         return o;
     }
@@ -347,7 +344,7 @@ public final class Controls {
         Object h = find(c, panel, key);
         if (value == null || !value.isJsonPrimitive()) throw RpcException.badRequest("value must be true/false, a number or a text");
         try {
-            com.google.gson.JsonPrimitive v = value.getAsJsonPrimitive();
+            JsonPrimitive v = value.getAsJsonPrimitive();
             if (isCircuit(h)) {
                 int n = v.isNumber() ? v.getAsInt() : "none".equalsIgnoreCase(v.getAsString()) ? 0 : Integer.parseInt(v.getAsString().trim());
                 pickCircuit(h, n);

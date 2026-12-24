@@ -47,17 +47,13 @@ public final class Names {
     }
 
     public static JsonObject describe(ItemStack stack) {
-        JsonObject o = new JsonObject();
-        o.addProperty("id", itemId(stack.getItem()));
-        o.addProperty("meta", meta(stack));
-        o.addProperty("count", stack.stackSize);
-        o.addProperty("name", displayName(stack));
+        JsonObject o = J.obj(
+            "id", itemId(stack.getItem()), "meta", meta(stack), "count", stack.stackSize, "name", displayName(stack));
         Double left = durabilityLeft(stack);
         if (left != null) o.addProperty("durability", J.round(left));
         // meta remains the legacy item selector; raw damage distinguishes real crafting-remainder states.
         if (stack.isItemStackDamageable()) {
-            o.addProperty("rawDamage", stack.getItemDamage());
-            o.addProperty("maxDamage", stack.getMaxDamage());
+            J.put(o, "rawDamage", stack.getItemDamage(), "maxDamage", stack.getMaxDamage());
         }
         // Fluid cells keep their contents in NBT, not in their display name or meta. Ask the item's own
         // interface on a copy: a named "Large Fluid Cell" is not necessarily empty.
@@ -75,12 +71,9 @@ public final class Names {
                 fluid = net.minecraftforge.fluids.FluidContainerRegistry.getFluidForFilledItem(one);
             }
             if (capacity > 0) {
-                JsonObject tank = new JsonObject();
-                tank.addProperty("capacity", capacity);
-                tank.addProperty("amount", fluid == null ? 0 : fluid.amount);
+                JsonObject tank = J.obj("capacity", capacity, "amount", fluid == null ? 0 : fluid.amount);
                 if (fluid != null && fluid.getFluid() != null) {
-                    tank.addProperty("fluid", fluid.getFluid().getName());
-                    tank.addProperty("name", fluid.getLocalizedName());
+                    J.put(tank, "fluid", fluid.getFluid().getName(), "name", fluid.getLocalizedName());
                 }
                 o.add("fluidContainer", tank);
             }

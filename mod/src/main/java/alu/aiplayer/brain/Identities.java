@@ -18,6 +18,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import alu.aiplayer.util.AtomicFile;
+import alu.aiplayer.util.J;
 
 /**
  * The bots the leader can call in. Each is a directory {@code bots/<id>/} under the server's aiplayer directory:
@@ -71,9 +72,7 @@ public final class Identities {
         }
 
         JsonObject toJson() {
-            JsonObject o = new JsonObject();
-            o.addProperty("id", id);
-            o.addProperty("name", name);
+            JsonObject o = J.obj("id", id, "name", name);
             if (!job.isEmpty()) o.addProperty("job", job);
             if (!style.isEmpty()) o.addProperty("style", style);
             if (!skin.isEmpty()) o.addProperty("skin", skin);

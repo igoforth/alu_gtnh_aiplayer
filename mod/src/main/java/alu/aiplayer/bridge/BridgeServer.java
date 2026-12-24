@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 
 import alu.aiplayer.AiPlayerMod;
 import alu.aiplayer.Tags;
@@ -358,11 +359,8 @@ public final class BridgeServer {
             deferredEvents.add(new Object[] { event, data });
             return;
         }
-        JsonObject o = new JsonObject();
-        o.addProperty("event", event);
-        o.addProperty("seq", ++seq);
-        o.addProperty("time", System.currentTimeMillis());
-        o.add("data", data == null ? new JsonObject() : data);
+        JsonObject o = J.obj(
+            "event", event, "seq", ++seq, "time", System.currentTimeMillis(), "data", data == null ? new JsonObject() : data);
         String line = o.toString();
         events.addLast(new BufferedEvent(seq, line));
         while (events.size() > EVENT_BUFFER) events.removeFirst();
@@ -433,10 +431,7 @@ public final class BridgeServer {
     }
 
     private void reply(Conn conn, JsonElement id, String method, JsonElement result) {
-        JsonObject res = new JsonObject();
-        res.add("id", id);
-        res.addProperty("ok", true);
-        res.add("result", result == null ? new JsonObject() : result);
+        JsonObject res = J.obj("id", id, "ok", true, "result", result == null ? new JsonObject() : result);
         String line = res.toString();
         // Each char is at most 3 bytes in UTF-8, so only a long line needs counting.
         long bytes = (long) line.length() * 3 <= MAX_LINE_BYTES ? 0 : utf8Length(line);
@@ -462,7 +457,7 @@ public final class BridgeServer {
         if (t instanceof RpcException) return error(id, ((RpcException) t).code, t.getMessage());
         if (t instanceof IllegalArgumentException || t instanceof IllegalStateException
             || t instanceof ClassCastException
-            || t instanceof com.google.gson.JsonParseException) {
+            || t instanceof JsonParseException) {
             return error(id, "bad_request", String.valueOf(t.getMessage()));
         }
         AiPlayerMod.LOG.error("Bridge request failed: {}", abbreviate(what), t);
@@ -503,21 +498,13 @@ public final class BridgeServer {
         try {
             conn.socket.setSoTimeout(0);
         } catch (IOException ignored) {}
-        JsonObject result = new JsonObject();
-        result.addProperty("protocol", 2);
-        result.addProperty("modVersion", Tags.VERSION);
-        result.addProperty("mcVersion", "1.7.10");
-        result.addProperty("serverEpoch", epoch);
-        result.addProperty("seq", seq);
+        JsonObject result = J.obj(
+            "protocol", 2, "modVersion", Tags.VERSION, "mcVersion", "1.7.10", "serverEpoch", epoch, "seq", seq);
         String pack = packVersion;
         if (pack != null) result.addProperty("packVersion", pack);
-        result.addProperty("role", caller.role.id);
-        result.addProperty("managed", caller.managed);
+        J.put(result, "role", caller.role.id, "managed", caller.managed);
         if (caller.identity != null) result.addProperty("identity", caller.identity);
-        JsonObject res = new JsonObject();
-        res.add("id", id);
-        res.addProperty("ok", true);
-        res.add("result", result);
+        JsonObject res = J.obj("id", id, "ok", true, "result", result);
         conn.send(res.toString());
         // A client that has been here before gets what it missed: everything after its last event if the server
         // is the same one, or everything this server has emitted so far if it restarted in between.
@@ -546,13 +533,8 @@ public final class BridgeServer {
     }
 
     private static String error(JsonElement id, String code, String message) {
-        JsonObject err = new JsonObject();
-        err.addProperty("code", code);
-        err.addProperty("message", message);
-        JsonObject res = new JsonObject();
-        res.add("id", id);
-        res.addProperty("ok", false);
-        res.add("error", err);
+        JsonObject err = J.obj("code", code, "message", message);
+        JsonObject res = J.obj("id", id, "ok", false, "error", err);
         return res.toString();
     }
 

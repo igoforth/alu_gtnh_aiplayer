@@ -25,6 +25,7 @@ import net.minecraft.world.chunk.Chunk;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 import alu.aiplayer.act.DeepStorage;
 import alu.aiplayer.act.Drawers;
@@ -51,34 +52,22 @@ public final class WorldQueries {
         }
         Block b = w.getBlock(x, y, z);
         int meta = w.getBlockMetadata(x, y, z);
-        o.addProperty("id", Names.blockId(b));
-        o.addProperty("meta", meta);
+        J.put(o, "id", Names.blockId(b), "meta", meta);
         TileEntity here = w.getTileEntity(x, y, z);
         String gregTech = Machines.name(here);
-        o.addProperty("name", gregTech != null ? gregTech : blockName(b, meta));
-        o.addProperty("air", b.isAir(w, x, y, z));
-        o.addProperty(
-            "solid",
-            b.getMaterial()
-                .isSolid());
-        o.addProperty(
-            "liquid",
-            b.getMaterial()
-                .isLiquid());
-        o.addProperty("replaceable", b.isReplaceable(w, x, y, z));
-        o.addProperty("hardness", J.round(b.getBlockHardness(w, x, y, z)));
+        J.put(o,
+            "name", gregTech != null ? gregTech : blockName(b, meta), "air", b.isAir(w, x, y, z),
+            "solid", b.getMaterial().isSolid(), "liquid", b.getMaterial().isLiquid(),
+            "replaceable", b.isReplaceable(w, x, y, z), "hardness", J.round(b.getBlockHardness(w, x, y, z)));
         TileEntity te = w.getTileEntity(x, y, z);
-        o.addProperty("tileEntity", te != null);
-        o.addProperty("inventory", te instanceof IInventory);
+        J.put(o, "tileEntity", te != null, "inventory", te instanceof IInventory);
         if (te != null) Machines.attachments(o, te);
         if (Drawers.is(te)) {
             int front = Drawers.front(te);
             if (front >= 0 && front < SIDE_NAMES.length) {
-                JsonObject orientation = new JsonObject();
-                orientation.addProperty("front", SIDE_NAMES[front]);
-                orientation.addProperty("source", "tile.Dir (not block metadata)");
-                orientation.addProperty("placement", "the drawer faces the player placing it; looking more than 65 degrees up/down makes it face down/up");
-                o.add("orientation", orientation);
+                o.add("orientation", J.obj(
+                    "front", SIDE_NAMES[front], "source", "tile.Dir (not block metadata)",
+                    "placement", "the drawer faces the player placing it; looking more than 65 degrees up/down makes it face down/up"));
             }
         }
         return o;
@@ -163,11 +152,7 @@ public final class WorldQueries {
         if ((long) x2 - x1 + 1 > 64 || (long) z2 - z1 + 1 > 64) {
             throw RpcException.tooLarge("scan area is limited to 64x64 columns");
         }
-        JsonObject o = new JsonObject();
-        o.addProperty("x1", x1);
-        o.addProperty("z1", z1);
-        o.addProperty("x2", x2);
-        o.addProperty("z2", z2);
+        JsonObject o = J.obj("x1", x1, "z1", z1, "x2", x2, "z2", z2);
         Map<String, Integer> palette = new LinkedHashMap<>();
         JsonArray heights = new JsonArray();
         JsonArray tops = new JsonArray();
@@ -209,8 +194,7 @@ public final class WorldQueries {
             heights.add(hRow);
             tops.add(tRow);
         }
-        o.add("heights", heights);
-        o.add("tops", tops);
+        J.put(o, "heights", heights, "tops", tops);
         JsonArray pal = new JsonArray();
         JsonArray liquids = new JsonArray();
         for (Map.Entry<String, Integer> e : palette.entrySet()) {
@@ -219,28 +203,22 @@ public final class WorldQueries {
             if (pb != null && pb.getMaterial()
                 .isLiquid()) liquids.add(J.prim(e.getValue()));
         }
-        o.add("palette", pal);
-        o.add("liquidPalette", liquids);
+        J.put(o, "palette", pal, "liquidPalette", liquids);
         JsonObject stats = new JsonObject();
         int mode = -1;
         for (int y = 0; y < 256; y++) if (mode < 0 || histogram[y] > histogram[mode]) mode = y;
-        stats.addProperty("minY", counted == 0 ? -1 : minY);
-        stats.addProperty("maxY", maxY);
-        stats.addProperty("modeY", counted == 0 ? -1 : mode);
-        stats.addProperty("meanY", counted == 0 ? -1 : J.round((double) sum / counted));
-        stats.addProperty("columns", (x2 - x1 + 1) * (z2 - z1 + 1));
-        stats.addProperty("unloaded", unloaded);
-        o.add("stats", stats);
-        o.addProperty("liquidColumns", liquid);
+        J.put(stats,
+            "minY", counted == 0 ? -1 : minY, "maxY", maxY, "modeY", counted == 0 ? -1 : mode,
+            "meanY", counted == 0 ? -1 : J.round((double) sum / counted), "columns", (x2 - x1 + 1) * (z2 - z1 + 1),
+            "unloaded", unloaded);
+        J.put(o, "stats", stats, "liquidColumns", liquid);
         JsonArray tes = new JsonArray();
         // Chests and machines at or near the surface matter to whoever reshapes it; things deep underground do not.
         int floor = counted == 0 ? 0 : minY - 6;
         for (TileEntity te : tileEntities(w, x1, z1, x2, z2)) {
             if (tes.size() >= 64) break;
             if (te.yCoord < floor) continue;
-            JsonObject t = J.pos(te.xCoord, te.yCoord, te.zCoord);
-            t.addProperty("id", Names.blockId(te.getBlockType()));
-            tes.add(t);
+            tes.add(J.put(J.pos(te.xCoord, te.yCoord, te.zCoord), "id", Names.blockId(te.getBlockType())));
         }
         o.add("tileEntities", tes);
         return o;
@@ -304,16 +282,11 @@ public final class WorldQueries {
         Collections.sort(hits, (a, b) -> Long.compare(dist2(a, fx, fy, fz), dist2(b, fx, fy, fz)));
         JsonArray matches = new JsonArray();
         for (int[] h : hits) {
-            JsonObject m = J.pos(h[0], h[1], h[2]);
-            m.addProperty("id", Names.blockId(w.getBlock(h[0], h[1], h[2])));
-            m.addProperty("meta", w.getBlockMetadata(h[0], h[1], h[2]));
-            m.addProperty("dist", J.round(Math.sqrt(dist2(h, fx, fy, fz))));
-            matches.add(m);
+            matches.add(J.put(J.pos(h[0], h[1], h[2]),
+                "id", Names.blockId(w.getBlock(h[0], h[1], h[2])), "meta", w.getBlockMetadata(h[0], h[1], h[2]),
+                "dist", J.round(Math.sqrt(dist2(h, fx, fy, fz)))));
         }
-        JsonObject o = new JsonObject();
-        o.add("matches", matches);
-        o.addProperty("total", total);
-        return o;
+        return J.obj("matches", matches, "total", total);
     }
 
     private static long dist2(int[] p, int x, int y, int z) {
@@ -346,8 +319,7 @@ public final class WorldQueries {
             if (kind == null) continue;
             JsonObject o = J.pos(x, y, z);
             String name = Machines.name(n);
-            o.addProperty("name", name != null ? name : blockName(n.getBlockType(), n.getBlockMetadata()));
-            o.addProperty("kind", kind);
+            J.put(o, "name", name != null ? name : blockName(n.getBlockType(), n.getBlockMetadata()), "kind", kind);
             out.add(o);
         }
         return out;
@@ -407,7 +379,7 @@ public final class WorldQueries {
         Map<String, JsonObject> out = new LinkedHashMap<>();
         if (!(te instanceof IInventory)) return out;
         JsonArray items = describeContainer(w, te, Integer.MAX_VALUE).getAsJsonArray("items");
-        for (com.google.gson.JsonElement e : items) out.put(alu.aiplayer.util.Kinds.key(e.getAsJsonObject()), e.getAsJsonObject());
+        for (JsonElement e : items) out.put(alu.aiplayer.util.Kinds.key(e.getAsJsonObject()), e.getAsJsonObject());
         return out;
     }
 
@@ -444,36 +416,24 @@ public final class WorldQueries {
                 if (holds) used++;
                 if (below > 0 && (!holds || slot.count >= below)) continue;
                 if (matched++ < offset || slots.size() >= limit) continue;
-                JsonObject o = J.pos(b[0], b[1], b[2]);
-                o.addProperty("slot", slot.index);
+                JsonObject o = J.put(J.pos(b[0], b[1], b[2]), "slot", slot.index);
                 if (slot.prototype == null) {
                     o.addProperty("empty", true);
                 } else {
-                    o.addProperty("id", Names.itemId(slot.prototype.getItem()));
-                    o.addProperty("meta", Names.meta(slot.prototype));
-                    o.addProperty("name", Names.displayName(slot.prototype));
-                    o.addProperty("count", slot.count);
-                    o.addProperty("room", slot.room);
+                    J.put(o,
+                        "id", Names.itemId(slot.prototype.getItem()), "meta", Names.meta(slot.prototype),
+                        "name", Names.displayName(slot.prototype), "count", slot.count, "room", slot.room);
                 }
                 // Where a player clicks for this slot: the face the fronts are on, and a point of it.
                 int front = Drawers.front(d);
                 float[] hit = front < 0 ? null : Drawers.hit(d, slot.index);
                 if (hit != null) {
-                    o.addProperty("front", SIDE_NAMES[front]);
-                    JsonObject h = new JsonObject();
-                    h.addProperty("x", hit[0]);
-                    h.addProperty("y", hit[1]);
-                    h.addProperty("z", hit[2]);
-                    o.add("hit", h);
+                    J.put(o, "front", SIDE_NAMES[front], "hit", J.obj("x", hit[0], "y", hit[1], "z", hit[2]));
                 }
                 slots.add(o);
             }
         }
-        out.addProperty("slotsTotal", all);
-        out.addProperty("slotsUsed", used);
-        out.add("slots", slots);
-        out.addProperty("total", matched);
-        out.addProperty("offset", offset);
+        J.put(out, "slotsTotal", all, "slotsUsed", used, "slots", slots, "total", matched, "offset", offset);
         return out;
     }
 
@@ -499,9 +459,7 @@ public final class WorldQueries {
                 unloaded++;
                 Integer known = index.get("?");
                 if (known == null) {
-                    JsonObject o = new JsonObject();
-                    o.addProperty("id", "?");
-                    palette.add(o);
+                    palette.add(J.obj("id", "?"));
                     known = palette.size() - 1;
                     index.put("?", known);
                 }
@@ -515,10 +473,7 @@ public final class WorldQueries {
                     String key = Names.blockId(b) + "/" + meta;
                     Integer known = index.get(key);
                     if (known == null) {
-                        JsonObject o = new JsonObject();
-                        o.addProperty("id", Names.blockId(b));
-                        o.addProperty("meta", meta);
-                        palette.add(o);
+                        palette.add(J.obj("id", Names.blockId(b), "meta", meta));
                         known = palette.size() - 1;
                         index.put(key, known);
                     }
@@ -540,17 +495,9 @@ public final class WorldQueries {
             runs.add(J.prim(last));
             runs.add(J.prim(run));
         }
-        JsonObject o = new JsonObject();
-        o.addProperty("x", x1);
-        o.addProperty("y", y1);
-        o.addProperty("z", z1);
-        o.addProperty("sx", x2 - x1 + 1);
-        o.addProperty("sy", y2 - y1 + 1);
-        o.addProperty("sz", z2 - z1 + 1);
-        o.add("palette", palette);
-        o.add("runs", runs);
-        o.addProperty("unloaded", unloaded);
-        return o;
+        return J.obj(
+            "x", x1, "y", y1, "z", z1, "sx", x2 - x1 + 1, "sy", y2 - y1 + 1, "sz", z2 - z1 + 1, "palette", palette,
+            "runs", runs, "unloaded", unloaded);
     }
 
     private static final String[] SIDE_NAMES = { "down", "up", "north", "south", "west", "east" };
@@ -594,11 +541,7 @@ public final class WorldQueries {
             if (p != null && !p.readBy.isEmpty()) c.add("readBy", strings(p.readBy));
             list.add(c);
         }
-        JsonObject o = new JsonObject();
-        o.add("containers", list);
-        o.addProperty("total", all.size());
-        o.addProperty("offset", Math.max(0, offset));
-        return o;
+        return J.obj("containers", list, "total", all.size(), "offset", Math.max(0, offset));
     }
 
     /**
@@ -618,12 +561,9 @@ public final class WorldQueries {
             if (!p.readBy.isEmpty()) c.add("readBy", strings(p.readBy));
             return c;
         }
-        JsonObject c = J.pos(p.te.xCoord, p.te.yCoord, p.te.zCoord);
-        c.addProperty("id", Names.blockId(p.te.getBlockType()));
-        c.addProperty("name", "ME network");
-        c.addProperty("kind", "me_network");
-        c.addProperty("side", SIDE_NAMES[p.view.side]);
-        c.addProperty("network", p.network);
+        JsonObject c = J.put(J.pos(p.te.xCoord, p.te.yCoord, p.te.zCoord),
+            "id", Names.blockId(p.te.getBlockType()), "name", "ME network", "kind", "me_network",
+            "side", SIDE_NAMES[p.view.side], "network", p.network);
         if (p.through != null) c.addProperty("through", p.through);
         Map<String, JsonObject> merged = new LinkedHashMap<>();
         for (MeNetworks.Stored st : p.items()) tallyKind(merged, st.prototype, st.count);
@@ -646,8 +586,7 @@ public final class WorldQueries {
             if (items.size() >= kinds) break;
             items.add(item);
         }
-        c.add("items", items);
-        c.addProperty("kinds", merged.size());
+        J.put(c, "items", items, "kinds", merged.size());
         if (merged.size() > items.size()) c.addProperty("moreKinds", merged.size() - items.size());
     }
 
@@ -793,10 +732,7 @@ public final class WorldQueries {
             m.addProperty("dist", J.round(Math.sqrt((Long) f[0])));
             list.add(m);
         }
-        JsonObject out = new JsonObject();
-        out.add("machines", list);
-        out.addProperty("total", found.size());
-        return out;
+        return J.obj("machines", list, "total", found.size());
     }
 
     /** One thing to look for in storage: an item (with or without a particular meta) or an ore-dictionary name. */
@@ -920,10 +856,7 @@ public final class WorldQueries {
             if (at.size() > where.size()) o.addProperty("morePlaces", at.size() - where.size());
             items.add(o);
         }
-        JsonObject out = new JsonObject();
-        out.add("items", items);
-        out.addProperty("containersLookedInto", stores.size());
-        return out;
+        return J.obj("items", items, "containersLookedInto", stores.size());
     }
 
     /** The box of a query's own range: every direction radius blocks from the centre. */
@@ -1008,10 +941,7 @@ public final class WorldQueries {
             JsonObject c = J.pos(te.xCoord, te.yCoord, te.zCoord);
             if (network != null) {
                 // In the ME network: taken through that terminal, by its position.
-                c.addProperty("container", view.name);
-                c.addProperty("kind", "me_terminal");
-                c.addProperty("side", SIDE_NAMES[view.side]);
-                c.addProperty("network", network);
+                J.put(c, "container", view.name, "kind", "me_terminal", "side", SIDE_NAMES[view.side], "network", network);
                 if (through != null) c.addProperty("through", through);
                 if (through == null && view.moreNetworks) c.addProperty("moreNetworks", true);
                 return c;
@@ -1020,9 +950,7 @@ public final class WorldQueries {
             c.addProperty("container", machine != null ? machine : blockName(te.getBlockType(), te.getBlockMetadata()));
             if (cover != null) {
                 // Inside a cover on one face of that block: sneak and right-click the face to open it.
-                c.addProperty("kind", "cover");
-                c.addProperty("cover", Names.displayName(cover.item));
-                c.addProperty("side", Machines.SIDES[cover.side]);
+                J.put(c, "kind", "cover", "cover", Names.displayName(cover.item), "side", Machines.SIDES[cover.side]);
                 return c;
             }
             if (Drawers.is(te)) c.addProperty("kind", "drawers");
@@ -1059,7 +987,7 @@ public final class WorldQueries {
 
     private static JsonArray strings(Iterable<String> all) {
         JsonArray a = new JsonArray();
-        for (String s : all) a.add(new com.google.gson.JsonPrimitive(s));
+        for (String s : all) a.add(new JsonPrimitive(s));
         return a;
     }
 
@@ -1175,31 +1103,25 @@ public final class WorldQueries {
      */
     private static JsonObject describeTerminal(TileEntity te, int kinds, Map<Object, TileEntity> lists,
         Map<TileEntity, MeNetworks.View> views, Map<String, Place> stores) {
-        JsonObject c = J.pos(te.xCoord, te.yCoord, te.zCoord);
-        c.addProperty("id", Names.blockId(te.getBlockType()));
+        JsonObject c = J.put(J.pos(te.xCoord, te.yCoord, te.zCoord), "id", Names.blockId(te.getBlockType()));
         int side = MeNetworks.terminalSide(te, null);
         MeNetworks.View glance = MeNetworks.glance(te, side);
-        c.addProperty("name", glance == null ? "ME Terminal" : glance.name);
-        c.addProperty("kind", "me_terminal");
-        c.addProperty("side", SIDE_NAMES[side]);
+        J.put(c, "name", glance == null ? "ME Terminal" : glance.name, "kind", "me_terminal", "side", SIDE_NAMES[side]);
         if (glance == null || !glance.online) {
             // Dark: no power or no channel. A player sees nothing in it either.
-            c.add("items", new JsonArray());
-            c.addProperty("online", false);
+            J.put(c, "items", new JsonArray(), "online", false);
             return c;
         }
         c.addProperty("online", true);
         if (glance.networkId != null) c.addProperty("network", glance.networkId);
         TileEntity first = lists.get(glance.network);
         if (first != null && first != te) {
-            c.add("items", new JsonArray());
-            c.add("sameNetworkAs", J.pos(first.xCoord, first.yCoord, first.zCoord));
+            J.put(c, "items", new JsonArray(), "sameNetworkAs", J.pos(first.xCoord, first.yCoord, first.zCoord));
             return c;
         }
         MeNetworks.View v = views.get(te);
         if (v == null) {
-            c.add("items", new JsonArray());
-            c.addProperty("unreadable", true);
+            J.put(c, "items", new JsonArray(), "unreadable", true);
             return c;
         }
         Map<String, JsonObject> merged = new LinkedHashMap<>();
@@ -1315,15 +1237,14 @@ public final class WorldQueries {
                 if (s.hasTagCompound()) {
                     JsonArray dataSlots = item.getAsJsonArray("dataSlots");
                     if (dataSlots == null) item.add("dataSlots", dataSlots = new JsonArray());
-                    if (dataSlots.size() < DATA_SLOTS_LISTED) dataSlots.add(new com.google.gson.JsonPrimitive(i));
+                    if (dataSlots.size() < DATA_SLOTS_LISTED) dataSlots.add(new JsonPrimitive(i));
                     else item.addProperty("moreDataSlots", (item.has("moreDataSlots") ? item.get("moreDataSlots").getAsInt() : 0) + 1);
                 }
             }
         } catch (Throwable t) {
             c.addProperty("unreadable", true);
         }
-        c.addProperty("slots", size);
-        c.addProperty("usedSlots", used);
+        J.put(c, "slots", size, "usedSlots", used);
         machineSlots(c, inv, te);
         JsonArray items = new JsonArray();
         for (JsonObject item : merged.values()) {
@@ -1361,11 +1282,8 @@ public final class WorldQueries {
             entry.addProperty("dist", J.round(Math.sqrt(en.getDistanceSq(cx, cy, cz))));
             list.add(entry);
         }
-        JsonObject o = new JsonObject();
-        o.add("entities", list);
-        o.addProperty("total", found.size());
-        o.addProperty("offset", offset);
-        o.addProperty("more", Math.max(0, found.size() - offset - list.size()));
-        return o;
+        return J.obj(
+            "entities", list, "total", found.size(), "offset", offset,
+            "more", Math.max(0, found.size() - offset - list.size()));
     }
 }

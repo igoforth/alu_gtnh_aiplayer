@@ -7,6 +7,11 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 import net.minecraftforge.common.ForgeHooks;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 
 /** Picks what to hold to break a block, by asking the game how fast each carried tool would be. */
@@ -105,8 +110,8 @@ public final class Tools {
      * ({@code getHarvestLevel(meta)}), and whether its material needs a tool at all. A block that names no kind of
      * tool leaves it to each tool to say whether it can harvest the block (vanilla tools go by the block's material).
      */
-    public static com.google.gson.JsonObject needs(Block block, int meta) {
-        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+    public static JsonObject needs(Block block, int meta) {
+        JsonObject o = new JsonObject();
         String tool = null;
         int level = -1;
         try {
@@ -116,8 +121,7 @@ public final class Tools {
             o.addProperty("unreadable", true);
         }
         if (tool != null && !tool.isEmpty()) {
-            o.addProperty("tool", tool);
-            o.addProperty("level", level);
+            J.put(o, "tool", tool, "level", level);
         }
         boolean anyTool;
         try {
@@ -134,11 +138,10 @@ public final class Tools {
      * Only asks the Forge capability whether vanilla shears can be used here. Never calls onSheared/getDrops to
      * preview drops: those can consume randomness, spawn items or change mod state. The answer is not a drop table.
      */
-    public static com.google.gson.JsonObject shearing(World w, int x, int y, int z) {
+    public static JsonObject shearing(World w, int x, int y, int z) {
         Block block = w.getBlock(x, y, z);
         if (!(block instanceof net.minecraftforge.common.IShearable)) return null;
-        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
-        o.addProperty("item", "minecraft:shears");
+        JsonObject o = J.obj("item", "minecraft:shears");
         try {
             o.addProperty("shearable", ((net.minecraftforge.common.IShearable) block)
                 .isShearable(new ItemStack(net.minecraft.init.Items.shears), w, x, y, z));
@@ -150,7 +153,7 @@ public final class Tools {
 
     /** The same in words: "a wrench (tool class "wrench") of level 2 or higher". */
     public static String needsText(Block block, int meta) {
-        com.google.gson.JsonObject n = needs(block, meta);
+        JsonObject n = needs(block, meta);
         if (!n.get("toolRequired")
             .getAsBoolean()) return "no required tool; drops still depend on the block and the tool used";
         if (!n.has("tool")) {
@@ -180,8 +183,8 @@ public final class Tools {
         }
         boolean named = tool != null && !tool.isEmpty();
         StringBuilder sb = new StringBuilder();
-        for (com.google.gson.JsonElement e : explain(p, w, x, y, z)) {
-            com.google.gson.JsonObject c = e.getAsJsonObject();
+        for (JsonElement e : explain(p, w, x, y, z)) {
+            JsonObject c = e.getAsJsonObject();
             if (c.get("slot")
                 .getAsInt() < 0) continue;
             String what = c.get("item")
@@ -210,7 +213,7 @@ public final class Tools {
      * One carried item against the block's needs: its level in the block's tool class ({@code getHarvestLevel(stack,
      * class)}, -1 when it is not that kind of tool) and the kinds of tool it calls itself.
      */
-    private static void describeTool(com.google.gson.JsonObject o, ItemStack s, Block block, int meta) {
+    private static void describeTool(JsonObject o, ItemStack s, Block block, int meta) {
         if (s == null) return;
         String tool = null;
         try {
@@ -224,7 +227,7 @@ public final class Tools {
             java.util.Set<String> classes = s.getItem()
                 .getToolClasses(s);
             if (classes != null && !classes.isEmpty()) {
-                com.google.gson.JsonObject c = new com.google.gson.JsonObject();
+                JsonObject c = new JsonObject();
                 for (String k : new java.util.TreeSet<>(classes)) c.addProperty(k, s.getItem()
                     .getHarvestLevel(s, k));
                 o.add("classes", c);
@@ -235,8 +238,8 @@ public final class Tools {
     }
 
     /** Every carried candidate with how it would do against the block; for diagnosis. */
-    public static com.google.gson.JsonArray explain(EntityPlayerMP p, World w, int x, int y, int z) {
-        com.google.gson.JsonArray out = new com.google.gson.JsonArray();
+    public static JsonArray explain(EntityPlayerMP p, World w, int x, int y, int z) {
+        JsonArray out = new JsonArray();
         Block block = w.getBlock(x, y, z);
         int meta = w.getBlockMetadata(x, y, z);
         InventoryPlayer inv = p.inventory;
@@ -250,12 +253,10 @@ public final class Tools {
                     && alu.aiplayer.AiPlayerMod.config().excludedTools.contains(Names.itemId(s.getItem()));
                 inv.mainInventory[cur] = s;
                 Choice c = evaluate(slot, block, meta, p, w, x, y, z);
-                com.google.gson.JsonObject o = new com.google.gson.JsonObject();
-                o.addProperty("slot", slot);
-                o.addProperty("item", s == null ? "hand" : Names.itemId(s.getItem()) + ":" + s.getItemDamage());
+                JsonObject o = new JsonObject();
+                J.put(o, "slot", slot, "item", s == null ? "hand" : Names.itemId(s.getItem()) + ":" + s.getItemDamage());
                 if (excluded) o.addProperty("excluded", true);
-                o.addProperty("harvest", c.harvest);
-                o.addProperty("strength", c.strength);
+                J.put(o, "harvest", c.harvest, "strength", c.strength);
                 describeTool(o, s, block, meta);
                 o.addProperty("ticks", c.ticks() == Integer.MAX_VALUE ? -1 : c.ticks());
                 out.add(o);

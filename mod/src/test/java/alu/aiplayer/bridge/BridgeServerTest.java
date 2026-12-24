@@ -31,6 +31,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import alu.aiplayer.bridge.BridgeServer.Role;
+import alu.aiplayer.util.J;
 
 /** The test's own thread stands in for the server thread: it calls {@code pump()} while a client waits. */
 class BridgeServerTest {
@@ -49,16 +50,12 @@ class BridgeServerTest {
         server = new BridgeServer("127.0.0.1", 0, tokenFile);
         server.register("echo", params -> params);
         server.register("whoami", (caller, params) -> {
-            JsonObject o = new JsonObject();
-            o.addProperty("role", caller.role.id);
-            o.addProperty("managed", caller.managed);
+            JsonObject o = J.obj("role", caller.role.id, "managed", caller.managed);
             if (caller.identity != null) o.addProperty("identity", caller.identity);
             return o;
         });
         server.register("leader.only", EnumSet.of(Role.LEADER), (caller, params) -> {
-            JsonObject o = new JsonObject();
-            o.addProperty("by", caller.identity);
-            return o;
+            return J.obj("by", caller.identity);
         });
         server.register("brains.only", EnumSet.of(Role.LEADER, Role.MEMBER), (caller, params) -> new JsonObject());
         server.start();
@@ -143,8 +140,7 @@ class BridgeServerTest {
                 .getAsBoolean());
         assertFalse(hello.has("identity"));
 
-        JsonObject params = new JsonObject();
-        params.addProperty("x", 7);
+        JsonObject params = J.obj("x", 7);
         assertEquals(params, result(c.call("echo", params)));
         JsonObject who = result(c.call("whoami", null));
         assertEquals(
@@ -276,8 +272,7 @@ class BridgeServerTest {
             return ready[0] ? params : null;
         });
         Client c = connect(fileToken());
-        JsonObject params = new JsonObject();
-        params.addProperty("for", "it");
+        JsonObject params = J.obj("for", "it");
         c.send("wait", params);
         // hello was request 1, the wait is 2, and this one, sent behind it, is answered first.
         JsonObject echo = c.call("echo", new JsonObject());
@@ -384,9 +379,7 @@ class BridgeServerTest {
         }
 
         void send(String method, JsonObject params) throws IOException {
-            JsonObject req = new JsonObject();
-            req.addProperty("id", nextId++);
-            req.addProperty("method", method);
+            JsonObject req = J.obj("id", nextId++, "method", method);
             if (params != null) req.add("params", params);
             out.write((req + "\n").getBytes(StandardCharsets.UTF_8));
             out.flush();
@@ -402,9 +395,7 @@ class BridgeServerTest {
         }
 
         JsonObject hello(String token) throws IOException {
-            JsonObject params = new JsonObject();
-            params.addProperty("token", token);
-            params.addProperty("client", "test");
+            JsonObject params = J.obj("token", token, "client", "test");
             return call("hello", params);
         }
 

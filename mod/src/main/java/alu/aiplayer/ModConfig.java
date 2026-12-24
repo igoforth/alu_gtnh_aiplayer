@@ -216,26 +216,16 @@ public final class ModConfig {
 
     /** Writes the settings into what the file held, so that keys only another version knows are kept. */
     private void save(File file, JsonObject o) {
-        o.addProperty("bridgeHost", bridgeHost);
-        o.addProperty("bridgePort", bridgePort);
-        o.addProperty("maxBots", maxBots);
-        o.addProperty("panelHost", panelHost);
-        o.addProperty("panelPort", panelPort);
-        o.add("panelAccess", toArray(panelAccess));
-        o.add("panelWhitelist", toArray(panelWhitelist));
-        o.addProperty("maxSubordinates", maxSubordinates);
-        o.addProperty("nodeMirror", nodeMirror);
-        o.addProperty("brainProxy", brainProxy);
-        o.add("newBotCommands", toArray(newBotCommands));
-        o.addProperty("defaultInvulnerable", defaultInvulnerable);
-        o.addProperty("defaultHunger", defaultHunger);
-        o.addProperty("sprint", sprint);
-        o.add("allowedCommands", toArray(new java.util.TreeSet<>(allowedCommands)));
-        o.addProperty("maxTravel", maxTravel);
-        o.add("excludedTools", toArray(new java.util.TreeSet<>(excludedTools)));
-        o.add("naturalBlocks", toArray(new java.util.TreeSet<>(naturalBlocks)));
-        o.add("doorBlocks", toArray(new java.util.TreeSet<>(doorBlocks)));
-        o.add("fillerBlocks", toArray(fillerBlocks));
+        J.put(o,
+            "bridgeHost", bridgeHost, "bridgePort", bridgePort, "maxBots", maxBots, "panelHost", panelHost,
+            "panelPort", panelPort, "panelAccess", toArray(panelAccess), "panelWhitelist", toArray(panelWhitelist),
+            "maxSubordinates", maxSubordinates, "nodeMirror", nodeMirror, "brainProxy", brainProxy,
+            "newBotCommands", toArray(newBotCommands), "defaultInvulnerable", defaultInvulnerable,
+            "defaultHunger", defaultHunger, "sprint", sprint,
+            "allowedCommands", toArray(new java.util.TreeSet<>(allowedCommands)), "maxTravel", maxTravel,
+            "excludedTools", toArray(new java.util.TreeSet<>(excludedTools)),
+            "naturalBlocks", toArray(new java.util.TreeSet<>(naturalBlocks)),
+            "doorBlocks", toArray(new java.util.TreeSet<>(doorBlocks)), "fillerBlocks", toArray(fillerBlocks));
         try {
             file.getParentFile()
                 .mkdirs();

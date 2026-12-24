@@ -7,10 +7,12 @@ import net.minecraft.item.ItemStack;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonElement;
 
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Motion;
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.J;
 import alu.aiplayer.util.Kinds;
 import alu.aiplayer.util.Names;
 
@@ -120,11 +122,9 @@ public final class Screens {
             // Some items open a screen only their mod's client draws: nothing will ever appear here.
             JsonObject screen = alu.aiplayer.bot.ModClients.clientScreenOf(p.inventory.getCurrentItem());
             if (screen != null) {
-                JsonObject c = new JsonObject();
-                c.addProperty("screen", screen.get("screen").getAsString());
-                c.add("instead", screen.get("instead"));
-                c.addProperty("text", alu.aiplayer.bot.ModClients.clientOnlyText(screen));
-                o.add("clientOnly", c);
+                o.add("clientOnly", J.obj(
+                    "screen", screen.get("screen").getAsString(), "instead", screen.get("instead"),
+                    "text", alu.aiplayer.bot.ModClients.clientOnlyText(screen)));
             }
         }
         return o;
@@ -151,8 +151,7 @@ public final class Screens {
         boolean gt = block != null && Machines.inputSlots(block) != null;
         for (Object each : c.inventorySlots) {
             Slot s = (Slot) each;
-            JsonObject j = new JsonObject();
-            j.addProperty("slot", s.slotNumber);
+            JsonObject j = J.obj("slot", s.slotNumber);
             ItemStack shown = s.getStack();
             boolean own = ContainerSession.isOwnSlot(p, s);
             if (own) j.addProperty("own", true);
@@ -165,8 +164,7 @@ public final class Screens {
                 // a player reads a screen by its layout, and the kind's name often says what the slot is for.
                 // (Screens that lay their slots out themselves, GregTech's among them, leave these at a stand-in value.)
                 if (Math.abs(s.xDisplayPosition) < 10000 && Math.abs(s.yDisplayPosition) < 10000) {
-                    j.addProperty("x", s.xDisplayPosition);
-                    j.addProperty("y", s.yDisplayPosition);
+                    J.put(j, "x", s.xDisplayPosition, "y", s.yDisplayPosition);
                 }
                 if (s.getClass() != Slot.class) j.addProperty("class", s.getClass().getSimpleName());
                 String role = null;
@@ -197,12 +195,11 @@ public final class Screens {
             if (own && shown == null) continue;
             slots.add(j);
         }
-        o.add("slots", slots);
-        o.addProperty("slotCount", c.inventorySlots.size());
+        J.put(o, "slots", slots, "slotCount", c.inventorySlots.size());
         // What the screen has besides slots: switches, choices, further panels, fluid slots, buttons; and the buttons
         // only a mod's client draws on it.
         JsonArray controls = Controls.list(c);
-        for (com.google.gson.JsonElement e : alu.aiplayer.bot.ModClients.controls(c)) controls.add(e);
+        for (JsonElement e : alu.aiplayer.bot.ModClients.controls(c)) controls.add(e);
         if (controls.size() > 0) o.add("controls", controls);
         ItemStack held = p.inventory.getItemStack();
         if (held != null) o.add("cursor", Names.describe(held));
@@ -317,7 +314,7 @@ public final class Screens {
     }
 
     /** Sets one of the screen's controls to a value; see {@link Controls#set}. */
-    public static JsonObject set(Bot bot, String panel, String key, com.google.gson.JsonElement value) {
+    public static JsonObject set(Bot bot, String panel, String key, JsonElement value) {
         Container c = open(bot);
         if (!alu.aiplayer.bot.ModClients.setControl(bot, c, key, value)) Controls.set(c, panel, key, value);
         c.detectAndSendChanges();
@@ -345,8 +342,6 @@ public final class Screens {
             .closeWindow();
         changed(bot);
         opened(bot, null);
-        JsonObject o = new JsonObject();
-        o.addProperty("open", false);
-        return o;
+        return J.obj("open", false);
     }
 }

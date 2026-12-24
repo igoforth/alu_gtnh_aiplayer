@@ -60,14 +60,9 @@ public final class ServerEvents {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onChat(ServerChatEvent event) {
         if (event.player == null) return;
-        JsonObject data = new JsonObject();
-        data.addProperty("player", event.username);
-        data.addProperty(
-            "uuid",
-            event.player.getUniqueID()
-                .toString());
-        data.addProperty("message", event.message);
-        data.addProperty("isBot", bots.isBot(event.player));
+        JsonObject data = J.obj(
+            "player", event.username, "uuid", event.player.getUniqueID().toString(), "message", event.message,
+            "isBot", bots.isBot(event.player));
         // "This chest", "over there": words that only mean something from where the speaker stands.
         if (!bots.isBot(event.player)) {
             try {
@@ -96,12 +91,7 @@ public final class ServerEvents {
 
     private void emitPlayer(String name, EntityPlayer player) {
         if (bots.isBot(player)) return;
-        JsonObject data = new JsonObject();
-        data.addProperty("player", player.getCommandSenderName());
-        data.addProperty(
-            "uuid",
-            player.getUniqueID()
-                .toString());
+        JsonObject data = J.obj("player", player.getCommandSenderName(), "uuid", player.getUniqueID().toString());
         bridge.emit(name, data);
     }
 
@@ -149,9 +139,7 @@ public final class ServerEvents {
         if (!(event.entityLiving instanceof EntityPlayer)) return;
         Bot bot = bots.botOf((EntityPlayer) event.entityLiving);
         if (bot == null) return;
-        JsonObject data = new JsonObject();
-        data.addProperty("bot", bot.name);
-        data.addProperty("cause", event.source == null ? "unknown" : event.source.getDamageType());
+        JsonObject data = J.obj("bot", bot.name, "cause", event.source == null ? "unknown" : event.source.getDamageType());
         bridge.emit("bot.death", data);
     }
 
@@ -164,11 +152,9 @@ public final class ServerEvents {
         Long last = lastHurtEvent.get(bot.name);
         if (last != null && now - last < 2000) return;
         lastHurtEvent.put(bot.name, now);
-        JsonObject data = new JsonObject();
-        data.addProperty("bot", bot.name);
-        data.addProperty("source", event.source == null ? "unknown" : event.source.getDamageType());
-        data.addProperty("amount", J.round(event.ammount));
-        data.addProperty("health", J.round(event.entityLiving.getHealth()));
+        JsonObject data = J.obj(
+            "bot", bot.name, "source", event.source == null ? "unknown" : event.source.getDamageType(),
+            "amount", J.round(event.ammount), "health", J.round(event.entityLiving.getHealth()));
         bridge.emit("bot.hurt", data);
     }
 }

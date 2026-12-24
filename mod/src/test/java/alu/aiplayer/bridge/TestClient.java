@@ -14,6 +14,8 @@ import java.util.List;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import alu.aiplayer.util.J;
+
 /**
  * A bridge client for tests. The test's own thread stands in for the server thread: while the client waits for an
  * answer it calls {@code pump()}.
@@ -38,17 +40,13 @@ final class TestClient implements Closeable {
     }
 
     JsonObject hello(String token) throws IOException {
-        JsonObject params = new JsonObject();
-        params.addProperty("token", token);
-        params.addProperty("client", "test");
+        JsonObject params = J.obj("token", token, "client", "test");
         return call("hello", params);
     }
 
     /** The answer to one request; null when the server closed the connection or stayed silent for 5 seconds. */
     JsonObject call(String method, JsonObject params) throws IOException {
-        JsonObject req = new JsonObject();
-        req.addProperty("id", nextId++);
-        req.addProperty("method", method);
+        JsonObject req = J.obj("id", nextId++, "method", method);
         if (params != null) req.add("params", params);
         out.write((req + "\n").getBytes(StandardCharsets.UTF_8));
         out.flush();

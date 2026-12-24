@@ -22,6 +22,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 import betterquesting.api.api.QuestingAPI;
 import betterquesting.api.properties.NativeProps;
@@ -103,12 +104,10 @@ public final class Quests {
      * can keep a copy; who has done what lives in the save and changes while people play.
      */
     public static JsonObject progress(String name) {
-        JsonObject out = new JsonObject();
-        out.addProperty("player", name);
+        JsonObject out = J.obj("player", name);
         JsonArray completed = new JsonArray();
         JsonArray unclaimed = new JsonArray();
-        out.add("completed", completed);
-        out.add("unclaimed", unclaimed);
+        J.put(out, "completed", completed, "unclaimed", unclaimed);
         UUID who;
         try {
             who = player(name);
@@ -144,8 +143,7 @@ public final class Quests {
     public static JsonObject lines(UUID who) {
         JsonArray lines = new JsonArray();
         for (Map.Entry<UUID, IQuestLine> line : QuestLineDatabase.INSTANCE.getOrderedEntries()) {
-            JsonObject o = new JsonObject();
-            o.addProperty("name", plain(QuestTranslation.translateQuestLineName(line)));
+            JsonObject o = J.obj("name", plain(QuestTranslation.translateQuestLineName(line)));
             int total = 0, complete = 0, available = 0;
             for (UUID id : new ArrayList<>(
                 line.getValue()
@@ -159,15 +157,11 @@ public final class Quests {
             }
             o.addProperty("quests", total);
             if (who != null) {
-                o.addProperty("complete", complete);
-                o.addProperty("available", available);
+                J.put(o, "complete", complete, "available", available);
             }
             lines.add(o);
         }
-        JsonObject out = new JsonObject();
-        out.add("lines", lines);
-        out.addProperty("quests", QuestDatabase.INSTANCE.size());
-        return out;
+        return J.obj("lines", lines, "quests", QuestDatabase.INSTANCE.size());
     }
 
     /**
@@ -220,17 +214,12 @@ public final class Quests {
         JsonArray quests = new JsonArray();
         for (Object[] h : hits) {
             if (quests.size() >= limit) break;
-            JsonObject o = new JsonObject();
-            o.addProperty("id", shortId((UUID) h[1]));
-            o.addProperty("name", (String) h[3]);
+            JsonObject o = J.obj("id", shortId((UUID) h[1]), "name", (String) h[3]);
             if (h[4] != null) o.addProperty("line", (String) h[4]);
             if (h[5] != null) o.addProperty("state", (String) h[5]);
             quests.add(o);
         }
-        JsonObject out = new JsonObject();
-        out.add("quests", quests);
-        out.addProperty("total", hits.size());
-        return out;
+        return J.obj("quests", quests, "total", hits.size());
     }
 
     private static final String LEGACY = "00000000-0000-0000-0000-";
@@ -266,9 +255,7 @@ public final class Quests {
     public static JsonObject get(String id, UUID who) {
         Map.Entry<UUID, IQuest> e = find(id);
         IQuest q = e.getValue();
-        JsonObject o = new JsonObject();
-        o.addProperty("id", shortId(e.getKey()));
-        o.addProperty("name", name(e.getKey(), q));
+        JsonObject o = J.obj("id", shortId(e.getKey()), "name", name(e.getKey(), q));
         String chapter = chapters().get(e.getKey());
         if (chapter != null) o.addProperty("line", chapter);
         String text = description(e.getKey(), q);
@@ -287,9 +274,7 @@ public final class Quests {
         for (UUID req : q.getRequirements()) {
             IQuest r = QuestDatabase.INSTANCE.get(req);
             if (r == null) continue;
-            JsonObject n = new JsonObject();
-            n.addProperty("id", shortId(req));
-            n.addProperty("name", name(req, r));
+            JsonObject n = J.obj("id", shortId(req), "name", name(req, r));
             if (who != null) n.addProperty("complete", r.isComplete(who));
             needs.add(n);
         }
@@ -299,8 +284,7 @@ public final class Quests {
         for (DBEntry<ITask> t : q.getTasks()
             .getEntries()) {
             ITask task = t.getValue();
-            JsonObject j = new JsonObject();
-            j.addProperty("type", kind(task.getUnlocalisedName()));
+            JsonObject j = J.obj("type", kind(task.getUnlocalisedName()));
             if (who != null) {
                 j.addProperty("complete", task.isComplete(who));
                 if (task.ignored(who)) j.addProperty("optional", true);
@@ -322,8 +306,7 @@ public final class Quests {
         for (DBEntry<IReward> r : q.getRewards()
             .getEntries()) {
             IReward reward = r.getValue();
-            JsonObject j = new JsonObject();
-            j.addProperty("type", kind(reward.getUnlocalisedName()));
+            JsonObject j = J.obj("type", kind(reward.getUnlocalisedName()));
             NBTTagCompound nbt = new NBTTagCompound();
             try {
                 reward.writeToNBT(nbt);
@@ -358,26 +341,14 @@ public final class Quests {
      * {@code canSubmit}, Claim when the quest has rewards and {@code canClaim} (BetterQuesting's GuiQuest.updateButtons).
      */
     public static JsonObject buttons(IQuest q, EntityPlayerMP p) {
-        JsonObject o = new JsonObject();
-        o.addProperty("submit", q.canSubmit(p));
-        o.addProperty(
-            "claim",
-            q.getRewards()
-                .size() > 0 && q.canClaim(p));
-        return o;
+        return J.obj("submit", q.canSubmit(p), "claim", q.getRewards().size() > 0 && q.canClaim(p));
     }
 
     /** {name, members:[names], claimForAll} of the player's party, or null when the player is in none. */
     public static JsonObject party(UUID who) {
         DBEntry<IParty> entry = PartyManager.INSTANCE.getParty(who);
         if (entry == null) return null;
-        JsonObject o = new JsonObject();
-        o.addProperty(
-            "name",
-            plain(
-                entry.getValue()
-                    .getProperties()
-                    .getProperty(NativeProps.NAME)));
+        JsonObject o = J.obj("name", plain(entry.getValue().getProperties().getProperty(NativeProps.NAME)));
         JsonArray members = new JsonArray();
         for (UUID m : entry.getValue()
             .getMembers()) {
@@ -385,9 +356,10 @@ public final class Quests {
             EntityPlayerMP p = online(m);
             members.add(new JsonPrimitive(p != null ? p.getCommandSenderName() : n != null ? n : m.toString()));
         }
-        o.add("members", members);
-        // Ticks and hand-ins always count for every member; a claim marks every member as claimed only with this set.
-        o.addProperty("claimForAll", drethic.questbook.config.QBConfig.syncQuestRewards);
+        J.put(o,
+            "members", members,
+            // Ticks and hand-ins always count for every member; a claim marks every member as claimed only with this set.
+            "claimForAll", drethic.questbook.config.QBConfig.syncQuestRewards);
         return o;
     }
 
@@ -448,10 +420,7 @@ public final class Quests {
             NBTTagList list = nbt.getTagList("requiredFluids", 10);
             for (int i = 0; i < list.tagCount(); i++) {
                 NBTTagCompound f = list.getCompoundTagAt(i);
-                JsonObject o = new JsonObject();
-                o.addProperty("fluid", f.getString("FluidName"));
-                o.addProperty("mb", f.getInteger("Amount"));
-                fluids.add(o);
+                fluids.add(J.obj("fluid", f.getString("FluidName"), "mb", f.getInteger("Amount")));
             }
             if (fluids.size() > 0) j.add("fluids", fluids);
         }
@@ -461,10 +430,7 @@ public final class Quests {
             if (nbt.hasKey("required")) j.addProperty("count", nbt.getInteger("required"));
         }
         if (nbt.hasKey("posX") && nbt.hasKey("posZ")) {
-            JsonObject at = new JsonObject();
-            at.addProperty("x", nbt.getInteger("posX"));
-            at.addProperty("y", nbt.getInteger("posY"));
-            at.addProperty("z", nbt.getInteger("posZ"));
+            JsonObject at = J.obj("x", nbt.getInteger("posX"), "y", nbt.getInteger("posY"), "z", nbt.getInteger("posZ"));
             if (nbt.hasKey("dimension")) at.addProperty("dim", nbt.getInteger("dimension"));
             j.add("location", at);
         }
