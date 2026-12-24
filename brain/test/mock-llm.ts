@@ -38,8 +38,10 @@ export interface MockReply {
   rawBody?: string
 }
 
+type Api = 'openai' | 'anthropic'
+
 export interface RecordedLlmRequest {
-  api: 'openai' | 'anthropic'
+  api: Api
   /** When the request arrived (epoch ms). */
   at: number
   path: string
@@ -49,6 +51,21 @@ export interface RecordedLlmRequest {
 }
 
 export type Responder = (req: RecordedLlmRequest) => MockReply
+
+const listOf = (value: unknown): any[] => (Array.isArray(value) ? value : [])
+const messagesOf = (req: { body: any }): any[] => listOf(req.body?.messages)
+/** The text of a message's content, in either wire format. */
+export const textOf = (content: unknown): string =>
+  typeof content === 'string' ? content : listOf(content).filter((part) => part?.type === 'text').map((part) => part.text).join('\n')
+
+/** An error in the wire format of the API. */
+const errorBody = (api: Api, message: string, type: string, code: string | null = null): unknown =>
+  api === 'openai' ? { error: { message, type, code } } : { type: 'error', error: { type, message } }
+
+function send(res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+  res.writeHead(status, { 'content-type': 'application/json', ...headers })
+  res.end(typeof body === 'string' ? body : JSON.stringify(body))
+}
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 
@@ -102,14 +119,12 @@ function checkAnthropicImage(block: any, where: string): string | undefined {
 /** All images in a request (in both wire formats): type and file content. */
 export function imagesInRequest(req: RecordedLlmRequest): { mediaType: string; bytes: Buffer }[] {
   const out: { mediaType: string; bytes: Buffer }[] = []
-  const messages: any[] = Array.isArray(req.body?.messages) ? req.body.messages : []
   const anthropic = (block: any): void => {
     if (block?.type === 'image' && block.source?.type === 'base64') out.push({ mediaType: block.source.media_type, bytes: Buffer.from(block.source.data, 'base64') })
     if (block?.type === 'tool_result' && Array.isArray(block.content)) block.content.forEach(anthropic)
   }
-  for (const m of messages) {
-    if (!Array.isArray(m.content)) continue
-    for (const part of m.content) {
+  for (const m of messagesOf(req)) {
+    for (const part of listOf(m.content)) {
       if (req.api === 'anthropic') anthropic(part)
       else if (part?.type === 'image_url') {
         const data = DATA_URL.exec(part.image_url?.url ?? '')
@@ -126,8 +141,8 @@ export function imagesInRequest(req: RecordedLlmRequest): { mediaType: string; b
  * Only checks what makes the real APIs refuse a request: the order of roles, the pairing of tool calls and results,
  * empty content.
  */
-export function validateRequest(api: 'openai' | 'anthropic', body: any): string | undefined {
-  const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+export function validateRequest(api: Api, body: any): string | undefined {
+  const messages = messagesOf({ body })
   if (typeof body?.model !== 'string' || body.model.length === 0) return 'model is required'
   if (messages.length === 0) return 'messages must not be empty'
 
@@ -190,7 +205,7 @@ export function validateRequest(api: 'openai' | 'anthropic', body: any): string 
     }
     if (pending.length > 0) return `messages.${i}: an assistant message with tool_calls must be followed by tool messages for ${pending.join(', ')}`
     if (m.role === 'assistant') {
-      const calls: any[] = Array.isArray(m.tool_calls) ? m.tool_calls : []
+      const calls = listOf(m.tool_calls)
       if (calls.length === 0 && (m.content === null || m.content === undefined || m.content === '')) return `messages.${i}: assistant message needs content or tool_calls`
       for (const c of calls) {
         if (typeof c.function?.arguments !== 'string') return `messages.${i}: tool call arguments must be a string`
@@ -284,8 +299,7 @@ export class MockLlm {
     }
     const api = path.endsWith('/chat/completions') ? 'openai' : path.endsWith('/messages') ? 'anthropic' : undefined
     if (req.method !== 'POST' || !api) {
-      res.writeHead(404, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ error: { message: `mock llm: no route ${req.method} ${path}` } }))
+      send(res, 404, { error: { message: `mock llm: no route ${req.method} ${path}` } })
       return
     }
     let body: unknown = {}
@@ -301,8 +315,7 @@ export class MockLlm {
       const reason = validateRequest(api, body)
       if (reason) {
         this.rejected.push({ api, reason })
-        res.writeHead(400, { 'content-type': 'application/json' })
-        res.end(JSON.stringify(api === 'openai' ? { error: { message: reason, type: 'invalid_request_error', code: null } } : { type: 'error', error: { type: 'invalid_request_error', message: reason } }))
+        send(res, 400, errorBody(api, reason, 'invalid_request_error'))
         return
       }
     }
@@ -313,24 +326,11 @@ export class MockLlm {
     if (reply.delayMs) await new Promise((r) => setTimeout(r, reply.delayMs))
     if (res.destroyed) return
 
-    const headers = { 'content-type': 'application/json', ...(reply.headers ?? {}) }
-    if (reply.rawBody !== undefined) {
-      res.writeHead(reply.status ?? 200, headers)
-      res.end(reply.rawBody)
-      return
-    }
-    if (reply.status !== undefined && reply.status >= 300) {
-      const message = reply.errorMessage ?? `mock error ${reply.status}`
-      const payload =
-        api === 'openai'
-          ? { error: { message, type: reply.errorType ?? 'mock_error', code: reply.errorType ?? null } }
-          : { type: 'error', error: { type: reply.errorType ?? 'api_error', message } }
-      res.writeHead(reply.status, headers)
-      res.end(JSON.stringify(payload))
-      return
-    }
-    res.writeHead(200, headers)
-    res.end(JSON.stringify(api === 'openai' ? this.openaiBody(record, reply) : this.anthropicBody(record, reply)))
+    if (reply.rawBody !== undefined) send(res, reply.status ?? 200, reply.rawBody, reply.headers)
+    else if (reply.status !== undefined && reply.status >= 300) {
+      const type = reply.errorType ?? (api === 'openai' ? 'mock_error' : 'api_error')
+      send(res, reply.status, errorBody(api, reply.errorMessage ?? `mock error ${reply.status}`, type, reply.errorType), reply.headers)
+    } else send(res, 200, api === 'openai' ? this.openaiBody(record, reply) : this.anthropicBody(record, reply), reply.headers)
   }
 
   /** GET …/models: OpenAI answers {object:'list', data:[{id}]}, Anthropic {data:[{id, display_name}], has_more}. */
@@ -338,19 +338,9 @@ export class MockLlm {
     const anthropic = req.headers['anthropic-version'] !== undefined
     this.modelListRequests.push({ path, query: (req.url ?? '').split('?')[1] ?? '', headers: req.headers })
     const list = this.modelList
-    if (!Array.isArray(list)) {
-      res.writeHead(list.status, { 'content-type': 'application/json' })
-      res.end(list.rawBody ?? JSON.stringify(anthropic ? { type: 'error', error: { type: 'not_found_error', message: list.message } } : { error: { message: list.message, type: 'invalid_request_error', code: null } }))
-      return
-    }
-    res.writeHead(200, { 'content-type': 'application/json' })
-    res.end(
-      JSON.stringify(
-        anthropic
-          ? { data: list.map((m) => ({ type: 'model', id: m.id, display_name: m.displayName ?? m.id, created_at: '2026-01-01T00:00:00Z' })), has_more: false, first_id: list[0]?.id ?? null, last_id: list.at(-1)?.id ?? null }
-          : { object: 'list', data: list.map((m) => ({ id: m.id, object: 'model', created: 1_700_000_000, owned_by: 'mock' })) },
-      ),
-    )
+    if (!Array.isArray(list)) send(res, list.status, list.rawBody ?? errorBody(anthropic ? 'anthropic' : 'openai', list.message, anthropic ? 'not_found_error' : 'invalid_request_error'))
+    else if (anthropic) send(res, 200, { data: list.map((m) => ({ type: 'model', id: m.id, display_name: m.displayName ?? m.id, created_at: '2026-01-01T00:00:00Z' })), has_more: false, first_id: list[0]?.id ?? null, last_id: list.at(-1)?.id ?? null })
+    else send(res, 200, { object: 'list', data: list.map((m) => ({ id: m.id, object: 'model', created: 1_700_000_000, owned_by: 'mock' })) })
   }
 
   private openaiBody(req: RecordedLlmRequest, reply: MockReply): unknown {
@@ -411,28 +401,22 @@ export class MockLlm {
  * formats.
  */
 function lastUserTurn(req: RecordedLlmRequest): { text: string; afterTool: boolean } {
-  const messages: any[] = Array.isArray(req.body?.messages) ? req.body.messages : []
-  const last = messages[messages.length - 1]
+  const messages = messagesOf(req)
+  const last = messages.at(-1)
   if (!last) return { text: '', afterTool: false }
   if (req.api === 'openai') {
     // When a tool result has images, they are in a user message right after it (with content in parts)
-    if (Array.isArray(last.content)) {
-      const text = last.content.filter((part: any) => part?.type === 'text').map((part: any) => part.text).join('\n')
-      return { text, afterTool: messages[messages.length - 2]?.role === 'tool' }
-    }
-    return { text: typeof last.content === 'string' ? last.content : '', afterTool: last.role === 'tool' }
+    const answered = Array.isArray(last.content) ? messages.at(-2) : last
+    return { text: textOf(last.content), afterTool: answered?.role === 'tool' }
   }
-  const blocks: any[] = Array.isArray(last.content) ? last.content : []
-  return {
-    text: blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n'),
-    afterTool: blocks.some((b) => b.type === 'tool_result'),
-  }
+  const blocks = listOf(last.content)
+  return { text: textOf(blocks), afterTool: blocks.some((b) => b.type === 'tool_result') }
 }
 
 /** The system prompt of a request (in both wire formats). */
 function systemOf(req: RecordedLlmRequest): string {
   if (req.api === 'anthropic') return typeof req.body?.system === 'string' ? req.body.system : JSON.stringify(req.body?.system ?? '')
-  const first = (Array.isArray(req.body?.messages) ? req.body.messages : [])[0]
+  const first = messagesOf(req)[0]
   return first && (first.role === 'system' || first.role === 'developer') ? (typeof first.content === 'string' ? first.content : JSON.stringify(first.content)) : ''
 }
 
@@ -464,7 +448,7 @@ function thingsToHandle(text: string): string[] {
  */
 export function talkRelay(opts: { whisperTo?: string } = {}): Responder {
   return (req) => {
-    if (!Array.isArray(req.body?.tools) || req.body.tools.length === 0) return { text: 'pong' }
+    if (listOf(req.body?.tools).length === 0) return { text: 'pong' }
     const { text } = lastUserTurn(req)
     const toolCalls: MockToolCall[] = []
     for (const thing of thingsToHandle(text)) {
@@ -492,7 +476,7 @@ export const demoResponder: Responder = (req) => {
   if (isTalkLine(req)) return talkRelay()(req)
   const { text, afterTool } = lastUserTurn(req)
   if (afterTool) return { text: '' }
-  if (!Array.isArray(req.body?.tools) || req.body.tools.length === 0) return { text: 'pong' }
+  if (listOf(req.body?.tools).length === 0) return { text: 'pong' }
   const todo = text.split(/\[(?:Recent events|最近发生的事|Current state\]|当前状态\])/)[0] ?? ''
   if (/\) finished\.|完成了/.test(todo)) return { text: 'All done.' }
   if (/\) failed: |失败了/.test(todo)) return { text: 'That job did not work out, can you come and look?' }
@@ -525,7 +509,7 @@ if (import.meta.main) {
   setInterval(() => {
     while (printed < llm.requests.length) {
       const r = llm.requests[printed++]!
-      console.log(`received an ${r.api} request, model=${r.body?.model}, ${Array.isArray(r.body?.messages) ? r.body.messages.length : 0} messages`)
+      console.log(`received an ${r.api} request, model=${r.body?.model}, ${messagesOf(r).length} messages`)
     }
   }, 300)
 }
