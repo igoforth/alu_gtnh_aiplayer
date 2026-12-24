@@ -158,7 +158,7 @@ describe('prompts in English', () => {
     const system = buildHelperPrompt({ botName: 'Alu', steps: 40, memory: [], manuals: [{ name: 'design', summary: 'Read before drawing a schematic.', source: 'default' }], methods: [METHODS[0]!] })
     assert.match(system, /^You are the part of Alu's mind that she sent out to think about one thing\. Alu is a player/)
     assert.match(system, /Your step limit is 40 \(each model call is one step\)\./)
-    assert.match(system, /For drawing drafts, see the design manual; for calling tools from a program, see the routines manual\./)
+    assert.match(system, /For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual\./)
     assert.match(system, /what she decided herself\), .*You can only read it here; put anything that should be recorded or changed into the text you hand back\./)
     assert.match(system, /- plate ← Bending Machine, from ingot \(set by the owner: one ingot per plate\)/)
     assert.match(system, /# Her memory \(read-only: this is the same one both lines see every turn\)\n\(Nothing remembered yet\)$/)

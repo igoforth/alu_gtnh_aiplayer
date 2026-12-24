@@ -25,6 +25,7 @@ import type { ActivityRun } from '../store/activity-log.ts'
 import { RunRecorder } from './run-log.ts'
 import type { RunLogStore } from './run-log.ts'
 import { DEFAULT_RESULT_MAX_CHARS, runTool } from '../tools/index.ts'
+import { unawaitedNote } from '../tools/programs.ts'
 import type { Tool, ToolContext, ToolResult } from '../tools/index.ts'
 import { errorText } from '../util.ts'
 
@@ -127,6 +128,8 @@ export interface RoutineView {
   valueLength?: number
   /** Blueprint drafts it saved. */
   drafts?: string[]
+  /** How many tool calls had no result yet when the program ran to its end (it didn't await them). */
+  unawaited?: number
   /** How long this run may take at most (ms). */
   limitMs?: number
   /**
@@ -500,6 +503,7 @@ export class RoutineRunner {
     const o = result.outcome
     if (result.saved.length > 0) run.view.drafts = result.saved.map((d) => d.name)
     if (o.logDropped > 0) run.view.logLost = o.logDropped
+    if (o.status === 'ok' && o.unawaited !== undefined) run.view.unawaited = o.unawaited
     if (o.status === 'ok') {
       if (o.value !== undefined) run.view.value = o.value
       if (o.valueLength !== undefined) run.view.valueLength = o.valueLength
@@ -577,6 +581,7 @@ export function describeRoutine(view: RoutineView, now: number): string {
     )
   }
   if (view.drafts && view.drafts.length > 0) lines.push(`It saved draft(s): ${view.drafts.join(', ')}.`)
+  if (view.unawaited !== undefined) lines.push(unawaitedNote(view.unawaited))
   if (view.recent.length > 0) {
     // Only the first line of each call's result is kept, and with many calls only the last few
     lines.push(`Last ${view.recent.length}${view.calls > view.recent.length ? ` of ${view.calls}` : ''} call(s), the first line of each result:`)

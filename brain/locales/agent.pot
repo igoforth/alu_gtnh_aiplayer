@@ -672,7 +672,7 @@ msgid "Helpers (the ones you sent out to think things through; at most {{max}} t
 msgstr ""
 
 #: src/agent/prompt.ts:184
-msgid "How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for calling tools from a program, see the routines manual."
+msgid "How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual."
 msgstr ""
 
 #: src/agent/prompt.ts:182
@@ -1151,7 +1151,7 @@ msgid "Routine {{id}} ({{name}}) is running in the background: tool calls so far
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{name}}
-#: src/agent/routine.ts:292
+#: src/agent/routine.ts:295
 msgid "Routine {{id}} ({{name}}) started running in the background."
 msgstr ""
 
@@ -1161,7 +1161,7 @@ msgid "Routine {{id}} ({{name}}) stopped: {{ending}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{id}} {{task}}
-#: src/agent/routine.ts:541
+#: src/agent/routine.ts:545
 msgid "Routine {{id}} could not cancel its task {{task}} when it stopped: {{error}}"
 msgstr ""
 
@@ -1773,7 +1773,7 @@ msgstr ""
 msgid "The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; retrying is unlikely to help with this kind of error, so someone needs to look at its model settings on the panel."
 msgstr ""
 
-#: src/tools/design.ts:259
+#: src/tools/design.ts:105
 msgid "There are no images. Your owner can upload some on the \"Schematics\" page of the control panel."
 msgstr ""
 
@@ -2426,7 +2426,7 @@ msgstr ""
 msgid "it shows in dimensions {{dims}}"
 msgstr ""
 
-#: src/agent/routine.ts:514
+#: src/agent/routine.ts:518
 msgid "it was stopped"
 msgstr ""
 
@@ -2479,7 +2479,7 @@ msgid "its routine {{id}} ({{name}}) is running in the background"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{type}}
-#: src/agent/routine.ts:393
+#: src/agent/routine.ts:396
 msgid "its task {{id}} ({{type}}) was canceled by someone else"
 msgstr ""
 
@@ -2544,12 +2544,12 @@ msgstr ""
 msgid "question"
 msgstr ""
 
-#: src/agent/routine.ts:550
+#: src/agent/routine.ts:554
 msgid "ran for the full minute it was given"
 msgstr ""
 
 #. Keep the placeholders: {{minutes}}
-#: src/agent/routine.ts:550
+#: src/agent/routine.ts:554
 msgid "ran for the full {{minutes}} minutes it was given"
 msgstr ""
 
@@ -2649,7 +2649,7 @@ msgid "something went wrong"
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: src/agent/routine.ts:517
+#: src/agent/routine.ts:521
 msgid "something went wrong in the sandbox: {{detail}}"
 msgstr ""
 
@@ -2744,34 +2744,34 @@ msgid "the owner stopped it on the panel"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/agent/routine.ts:317
+#: src/agent/routine.ts:320
 msgid "the program could not be run: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{line}}
-#: src/agent/routine.ts:511
+#: src/agent/routine.ts:515
 msgid "the program failed at line {{line}}: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/agent/routine.ts:511
+#: src/agent/routine.ts:515
 msgid "the program failed: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{seconds}}
-#: src/agent/routine.ts:513
+#: src/agent/routine.ts:517
 msgid "the program itself computed for more than {{seconds}} s (time spent waiting for tools does not count)"
 msgstr ""
 
-#: src/agent/routine.ts:516
+#: src/agent/routine.ts:520
 msgid "the program produced too much output"
 msgstr ""
 
-#: src/agent/routine.ts:506
+#: src/agent/routine.ts:510
 msgid "the program ran to its end"
 msgstr ""
 
-#: src/agent/routine.ts:515
+#: src/agent/routine.ts:519
 msgid "the program used too much memory"
 msgstr ""
 
@@ -2784,7 +2784,7 @@ msgstr ""
 msgid "the recipes chosen for {{n}} specific items"
 msgstr ""
 
-#: src/agent/routine.ts:517
+#: src/agent/routine.ts:521
 msgid "the sandbox process running the program ended unexpectedly"
 msgstr ""
 
@@ -2982,7 +2982,7 @@ msgid "{{count}} events that just arrived are waiting for it"
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{line}}
-#: src/agent/routine.ts:405
+#: src/agent/routine.ts:408
 msgid "{{count}} tool calls failed in a row; the last: {{line}}"
 msgstr ""
 

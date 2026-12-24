@@ -181,7 +181,7 @@ export function manualSection(manuals: readonly ManualListing[], line: ToolLine 
     line === 'talk'
       ? _('How each kind of job is done is written in the manuals, and the work line reads them itself before it acts. When you need to answer questions about such things, or want to give the work line clearer instructions, you can read them with read_manual.')
       : line === 'helper'
-        ? _('How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for calling tools from a program, see the routines manual.')
+        ? _('How each kind of job is done and how to use the tools and programs are written in the manuals, not here; read them with read_manual. For drawing drafts, see the design manual; for what a program can use and how it calls tools, see the programs manual.')
         : _('How each kind of job is done is written in the manuals, not here. Before you do one of the kinds of things below, if you have not read the matching manual in this conversation yet, read it with read_manual first, then act; "Current state" says which manuals\' text is still in this conversation, and you don\'t need to read those again.')
   const lines = [_('# Manuals'), head, ...manuals.map(manualEntry)]
   if (manuals.some((m) => m.source === 'user' && !m.self)) {

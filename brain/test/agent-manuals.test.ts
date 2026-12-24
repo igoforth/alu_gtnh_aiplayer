@@ -75,45 +75,18 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // says which reports are heard (about 75). Talk 3,436 → 3,693 (ceiling 3,450 → 3,700), work 2,991 → 3,061 (ceiling 3,000 → 3,075)
     const ceilings = { talk: 3700, work: 3075 } as const
     for (const line of ['talk', 'work'] as const) assert.ok(corePrompt(line, 'Alu').length <= ceilings[line], `the ${line} core prompt is ${corePrompt(line, 'Alu').length} chars`)
-    // Each limit went up by 300: there is the "Base methods" section (three lines when empty, about 130 characters),
-    // and the talk line has two more facts (only writing without calling a tool ends the turn; what takes many steps
-    // to look up can be given to the work line, about 130 characters)
-    // Work line 3,600 → 3,700: the table of manuals has another line for wear (putting things on the back, refueling,
-    // pressing mod keys, flying, about 55 characters), now 3,640; the talk line has it too, 3,340
-    // After the general self-check the work line is now 3,848; no separate hint was added for each incident.
-    // 3,900 → 4,000: a sentence that production lines are planned from planner's numbers (about 50
-    // characters; the talk line has it too), now 3,952
-    // That sentence now says when to start from planner (30 characters more), now 3,985
-    // 4,000 → 4,200: the sentence on sending a helper off with start_helper (about 165 characters), now 4,152
-    // inspect_entity in place of get_player_position, and chat lines with only position and dimension: now 4,177
-    // 4,200 → 4,300: the table of manuals has another line for computers (OpenComputers computers and OpenOS, about
-    // 75 characters; the talk line has it too), now 4,253
-    // 4,300 → 4,450: the sentence on find_tools (about 160 characters), now 4,422
-    // 4,450 → 4,600: worlds. What is recorded where, and the base methods' section says it holds locations and setups
-    // (about 140 characters), now 4,563
-    // 4,600 → 4,650: the job's message says which reports the talk line hears (about 70 characters), now 4,633
-    // 4,650 → 4,700: the table of manuals has another line for power (GregTech cables, transformers and what
-    // destroys them, about 50 characters; the talk line has it too), now 4,686
-    assert.ok(work.length < 4700, `the work system prompt is ${work.length} chars`)
-    // Talk line 3,200 → 3,300: the facts "only the owner sees what you write, on the panel", "speak in the game with
-    // say and whisper" and "the work line doesn't see what you write either" were added (about 80 characters), now
-    // about 3,210
-    // 3,300 → 3,400: a sentence that helpers can be sent off to look things up or design drafts, and that what they
-    // hand back wakes it (about 70 characters)
-    // 3,400 → 3,700: a sentence on the & format codes that work in chat (to highlight important words, about 250
-    // characters)
-    // 3,700 → 3,800: the sentence on planner (about 60 characters), now 3,758
-    // 3,950 → 3,980: that sentence says when to start from planner (22 characters more), now 3,961
-    // 3,980 → 4,450: what the talk line reads itself and what goes to ask (about 445 characters), now 4,406
-    // 4,450 → 4,550: chat lines carry only the speaker's position and dimension, and inspect_entity (in place of
-    // get_player_position) tells what a player points at, holds and wears (about 90 characters), now 4,496
-    // 4,550 → 4,600: the line for the computers manual (about 75 characters), now 4,572
-    // 4,600 → 4,750: the sentence on find_tools (about 165 characters), now 4,745
-    // 4,750 → 5,000: worlds. The three places to record things with their reach, where the owner writes rules that
-    // last, and the base methods' section (about 230 characters), now 4,975
-    // 5,000 → 5,250: when chat wakes it and when to add listen, and reports: "all" (about 255 characters), now 5,232
-    // 5,250 → 5,300: the table of manuals has another line for power (about 50 characters), now 5,285
-    assert.ok(talk.length < 5300, `the talk system prompt is ${talk.length} chars`)
+    // The table of manuals has one limit of its own, here and nowhere else: a manual added to brain/manuals/ adds its
+    // line (name and "when to read it") to every prompt, and this is the number to raise for it. The limits on the
+    // whole prompts below, and those on a request's tokens in agent-history.test.ts and panel.test.ts, don't count it
+    // again. The work line's table with the owner's manual of this test: 1,376 characters for 19 shipped manuals
+    const table = (system: string): string => /^# 手册\n[\s\S]*?(?=\n# |(?![\s\S]))/m.exec(system)?.[0] ?? assert.fail('the prompt has a table of manuals')
+    assert.ok(table(work).length < 1450, `the work line's table of manuals is ${table(work).length} chars`)
+    assert.ok(table(talk).length <= table(work).length + 20, `the talk line's table of manuals is ${table(talk).length} chars`)
+    // The rest of each prompt (the core, the base methods' section, memory, the current state), without the table:
+    // work 3,365, talk 3,997
+    const rest = { work: work.length - table(work).length, talk: talk.length - table(talk).length }
+    assert.ok(rest.work < 3400, `the work system prompt without its table of manuals is ${rest.work} chars`)
+    assert.ok(rest.talk < 4050, `the talk system prompt without its table of manuals is ${rest.talk} chars`)
   })
 
   it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async (t) => {

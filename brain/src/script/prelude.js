@@ -27,15 +27,105 @@
 
   // ── log ──
 
+  /**
+   * A value as the text shown in the log and in the result. JSON, with what JSON would lose written out: a Map as an
+   * object (or as pairs when its keys aren't text), a Set and a typed array as a list, an Error as "Name: message",
+   * and a value that contains itself as "[circular]".
+   */
+  function plain(value, strict = false) {
+    const open = new Set()
+    const refuse = (what) => {
+      throw new TypeError(`${what} cannot be kept: a kept value is JSON`)
+    }
+    const walk = (v) => {
+      if (v === undefined) return undefined
+      if (typeof v === 'bigint') return strict ? refuse('a big integer (write it as a number or a text)') : `${v}n`
+      if (typeof v === 'function') return strict ? refuse('a function') : `[function ${v.name || 'anonymous'}]`
+      if (typeof v === 'symbol') return strict ? refuse('a symbol') : String(v)
+      if (typeof v === 'number' && !Number.isFinite(v)) return strict ? refuse(String(v)) : String(v)
+      if (v === null || typeof v !== 'object') return v
+      if (v instanceof Error) return `${v.name}: ${v.message}`
+      if (v instanceof Date) return Number.isNaN(v.getTime()) ? 'Invalid Date' : v.toISOString()
+      if (v instanceof Promise) return strict ? refuse('a promise (await it first)') : '[promise: not awaited]'
+      if (open.has(v)) return strict ? refuse('a value that contains itself') : '[circular]'
+      open.add(v)
+      let out
+      if (v instanceof Map) {
+        const keys = [...v.keys()]
+        out = keys.every((k) => typeof k === 'string' || typeof k === 'number') ? Object.fromEntries(keys.map((k) => [k, walk(v.get(k))])) : keys.map((k) => [walk(k), walk(v.get(k))])
+      } else if (v instanceof Set) out = [...v].map(walk)
+      else if (ArrayBuffer.isView(v) && !(v instanceof DataView)) out = Array.from(v, walk)
+      else if (Array.isArray(v)) out = v.map((x) => (x === undefined ? null : walk(x)))
+      else if (typeof v.toJSON === 'function') out = walk(v.toJSON())
+      else {
+        out = {}
+        for (const key of Object.keys(v)) {
+          const x = walk(v[key])
+          if (x !== undefined) out[key] = x
+        }
+      }
+      open.delete(v)
+      return out
+    }
+    return walk(value)
+  }
   function show(value) {
     if (typeof value === 'string') return value
-    if (value instanceof Error) return `${value.name}: ${value.message}`
     try {
-      const text = JSON.stringify(value)
+      const text = JSON.stringify(plain(value))
       return text === undefined ? String(value) : text
     } catch {
       return String(value)
     }
+  }
+
+  /**
+   * What a value is made of, without its contents: each field with its type, a list by how long it is and what its
+   * first entries look like. For finding out what a tool's data holds before writing the program that uses it.
+   */
+  function shape(value, depth = 4) {
+    const levels = Number.isInteger(depth) && depth >= 0 ? Math.min(depth, 8) : 4
+    const seen = new Set()
+    const of = (v, left) => {
+      if (v === null) return 'null'
+      if (v === undefined) return 'undefined'
+      if (typeof v === 'string') return v.length > 24 ? `string(${v.length})` : JSON.stringify(v)
+      if (typeof v !== 'object') return typeof v === 'number' || typeof v === 'boolean' ? String(v) : typeof v
+      if (v instanceof Promise) return 'promise (not awaited)'
+      if (seen.has(v)) return 'circular'
+      if (v instanceof Map) return `Map(${v.size})`
+      if (v instanceof Set) return `Set(${v.size})`
+      if (ArrayBuffer.isView(v)) return `${v.constructor.name}(${v.length ?? v.byteLength})`
+      seen.add(v)
+      let out
+      if (Array.isArray(v)) {
+        if (v.length === 0) out = '[]'
+        else if (left <= 0) out = `[${v.length} entries]`
+        else {
+          // Entries of a list usually look alike: the fields of the first few are merged, and a field not in every one
+          // of them is marked optional
+          const sample = v.slice(0, 5)
+          const objects = sample.every((x) => x !== null && typeof x === 'object' && !Array.isArray(x) && !(x instanceof Map) && !(x instanceof Set) && !(x instanceof Promise) && !ArrayBuffer.isView(x))
+          if (objects) {
+            const keys = []
+            for (const x of sample) for (const k of Object.keys(x)) if (!keys.includes(k)) keys.push(k)
+            const fields = keys.map((k) => {
+              const holder = sample.find((x) => k in x)
+              return `${k}${sample.every((x) => k in x) ? '' : '?'}: ${of(holder[k], left - 1)}`
+            })
+            out = `[${v.length} × { ${fields.join(', ')} }]`
+          } else out = `[${v.length} × ${of(v[0], left - 1)}]`
+        }
+      } else {
+        const keys = Object.keys(v)
+        if (keys.length === 0) out = '{}'
+        else if (left <= 0) out = `{ ${keys.length} fields }`
+        else out = `{ ${keys.slice(0, 40).map((k) => `${k}: ${of(v[k], left - 1)}`).join(', ')}${keys.length > 40 ? `, … ${keys.length - 40} more fields` : ''} }`
+      }
+      seen.delete(v)
+      return out
+    }
+    return of(value, levels)
   }
   function log(...values) {
     host('log', values.map(show).join(' '))
@@ -496,6 +586,8 @@
   // result as data (some tools have none).
 
   const waiting = new Map()
+  /** The tool calls among them (the rest are waits). */
+  const calling = new Set()
   let nextCall = 1
   function tool(name, input) {
     if (config.limits.tools !== true) return Promise.reject(new Error('this program cannot call tools'))
@@ -507,10 +599,18 @@
     } catch {
       return Promise.reject(new TypeError('tool: the input cannot be written as JSON'))
     }
-    return new Promise((resolve) => {
+    const promise = new Promise((resolve) => {
       waiting.set(id, (message) => resolve(Object.freeze({ ok: message.ok === true, text: String(message.text ?? ''), data: message.data })))
+      calling.add(id)
       host('call', request)
     })
+    // The result is on what the promise resolves to: reading it off the promise itself is a forgotten await
+    const unawaited = (field) => ({
+      get() {
+        throw new TypeError(`tool(${JSON.stringify(name)}) was not awaited: write const r = await tool(...) and read r.${field} from that`)
+      },
+    })
+    return Object.defineProperties(promise, { ok: unawaited('ok'), text: unawaited('text'), data: unawaited('data') })
   }
   /** The host sends back a tool result (or "done waiting"), as a JSON string. */
   function deliver(text) {
@@ -523,18 +623,17 @@
     const settle = waiting.get(message.id)
     if (!settle) return
     waiting.delete(message.id)
+    calling.delete(message.id)
     settle(message)
   }
 
   // ── Waiting ──
-  // Waiting for a while in a routine (say, for a machine to finish a batch before collecting it): it goes through the
+  // Waiting for a while (say, for a machine to finish a batch before collecting it): it goes through the
   // host like a tool call, and the brain does the timing. This process stands still meanwhile, which doesn't count
-  // toward the computing limit; it does count toward the routine's total duration, and the brain refuses a single
-  // wait longer than the time left on the spot, saying how much is left. run_program programs run within a turn of
-  // the model and don't wait.
+  // toward the computing limit; it does count toward the program's total duration, and the brain refuses a single
+  // wait longer than the time left on the spot, saying how much is left.
 
-  const NO_WAIT =
-    'there is no waiting in this program: it runs inside your turn (run_program). A routine (start_routine) can wait with await wait(seconds); or end your turn: a task that ends wakes you, and set_reminder wakes you after the minutes you give'
+  const NO_WAIT = 'this program cannot wait'
   function hostWait(ms) {
     if (config.limits.waits !== true) return Promise.reject(new Error(NO_WAIT))
     const id = nextCall++
@@ -582,6 +681,50 @@
     throw new Error('setInterval is not available here: repeat in a loop with await wait(seconds)')
   }
 
+  // ── Values kept between programs ──
+  // Each program starts from nothing; what one puts here the next finds (the brain keeps it in its data directory,
+  // across restarts too). A value is kept as JSON. Every operation goes to the host at once, so what a program kept
+  // stays kept when it fails afterwards.
+
+  function storeKey(key) {
+    if (typeof key !== 'string' || key.length === 0) throw new TypeError('store: the name must be a text, e.g. store.set("stock", items)')
+    return key
+  }
+  const store = Object.freeze({
+    /** The value kept under this name; undefined when there is none. */
+    get(key) {
+      const reply = host('store', JSON.stringify({ op: 'get', key: storeKey(key) }))
+      return reply === '' ? undefined : JSON.parse(reply)
+    },
+    /** Keeps a value (anything JSON can hold) under this name, replacing what was there. */
+    set(key, value) {
+      if (value === undefined) throw new TypeError('store.set: undefined cannot be kept; store.delete(name) forgets a name')
+      const text = JSON.stringify(plain(value, true))
+      host('store', JSON.stringify({ op: 'set', key: storeKey(key), value: text }))
+    },
+    /** Forgets this name. true when there was something under it. */
+    delete(key) {
+      return host('store', JSON.stringify({ op: 'delete', key: storeKey(key) })) === 'true'
+    },
+    /** What is kept: [{ key, chars, savedAt }], savedAt in milliseconds as Date.now() gives them. */
+    keys() {
+      return JSON.parse(host('store', JSON.stringify({ op: 'keys' })))
+    },
+  })
+
+  // ── Names from other JavaScript environments that aren't here ──
+  // Calling one says what there is in its place, where a bare "is not defined" would leave the model guessing.
+
+  const absent = (name, instead) => {
+    const fn = () => {
+      throw new Error(`${name} is not available in programs: ${instead}`)
+    }
+    Object.defineProperty(fn, 'name', { value: name })
+    return fn
+  }
+  const NO_OUTSIDE = 'they have no files, network or modules. Look things up with await tool(name, input) and data.*'
+  const absentNames = { require: absent('require', NO_OUTSIDE), fetch: absent('fetch', NO_OUTSIDE) }
+
   // ── Installing on the global object ──
 
   const outcome = { state: 'pending' }
@@ -616,18 +759,20 @@
     )
   }
 
-  const api = { log, blueprint: (width, height, length) => new Blueprint(width, height, length), image, images, palette, nearestBlock, data, tool, wait, setTimeout, clearTimeout, setInterval }
+  const api = { log, shape, blueprint: (width, height, length) => new Blueprint(width, height, length), image, images, palette, nearestBlock, data, store, tool, wait, setTimeout, clearTimeout, setInterval }
   for (const [name, value] of Object.entries(api)) Object.defineProperty(globalThis, name, { value, writable: false, configurable: false, enumerable: true })
+  for (const [name, value] of Object.entries(absentNames)) Object.defineProperty(globalThis, name, { value, writable: false, configurable: false, enumerable: false })
   Object.defineProperty(globalThis, 'console', { value: Object.freeze({ log, info: log, warn: log, error: log, debug: log }), writable: false, configurable: false })
   Object.defineProperty(globalThis, config.finishName, { value: finish, writable: false, configurable: false })
 
   /**
    * The host comes for the result: a JSON string. With an argument, a tool result is delivered first.
-   * waiting is how many tool calls are still waiting for a result: when it isn't 0, an unfinished program is normal,
-   * and the host goes on to wait for results.
+   * waiting is how many tool calls and waits are still waiting for a result: when it isn't 0, an unfinished program is
+   * normal, and the host goes on to wait for results. calling is how many of them are tool calls: when the program
+   * has ended, those are calls it never awaited.
    */
   return (delivered) => {
     if (typeof delivered === 'string') deliver(delivered)
-    return JSON.stringify({ ...outcome, waiting: waiting.size })
+    return JSON.stringify({ ...outcome, waiting: waiting.size, calling: calling.size })
   }
 })

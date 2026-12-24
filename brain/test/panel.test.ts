@@ -2357,21 +2357,11 @@ describe('panel: the two lines', () => {
     // Only one turn in the history (some two hundred tokens estimated by characters), but the whole request is over
     // thirty thousand: the tool list alone has over forty thousand characters
     assert.equal(work.history.turns, 1)
-    // About 38,600 in English with the common movement parameters and the check before starting; what is verified here is that
-    // the panel uses the value calibrated by the API and not the estimate by characters of the history text.
-    // Upper bound 40,000 → 40,300: get_player_position became inspect_entity (one tool for a player or a creature,
-    // with what they hold and wear), and the prompt says that chat lines carry only the speaker's position and
-    // dimension; 39,932 before, now 40,097
-    // 40,300 → 41,750: the three tools for OpenComputers computers and the line for their manual, now 41,662
-    // 41,750 → 16,900: the tool search. Only the 19 loaded tools, find_tools and use_tool are in the list (19,300
-    // characters, 69,200 before); the other 48 are named in find_tools' description. Now 16,945; the lower bound
-    // goes from 30,000 to 12,000 with it
-    // 16,900 → 17,950: worlds. base_methods joins the loaded tools, and remember and the prompt say what goes where;
-    // now 17,883
-    // 17,950 → 18,150: report and the prompt say what a plain report does under the talk line's choice for the job;
-    // now 18,101
-    // 18,150 → 18,200: the table of manuals has a line for power; now 18,170
-    assert.ok(work.history.estimatedTokens > 12_000 && work.history.estimatedTokens < 18_200, `work ${work.history.estimatedTokens}`)
+    // What is verified here is that the panel uses the value calibrated by the API and not the estimate by
+    // characters of the history text. The upper bound is a round one: how large the tool list, the prompts and the
+    // table of manuals may get is limited where each is measured (tool-list.test.ts, agent-manuals.test.ts). About
+    // 18,200 now
+    assert.ok(work.history.estimatedTokens > 12_000 && work.history.estimatedTokens < 25_000, `work ${work.history.estimatedTokens}`)
     // The work line's field in the overview has the same number
     assert.equal((await s.call('GET', '/api/overview')).json.histories.work.estimatedTokens, work.history.estimatedTokens)
     // The talk line was woken for one turn by what the work line left; the number its fake model reports is absurd

@@ -463,14 +463,16 @@ return looked + ' looks, took ' + w.data.result.moved`
     assert.ok(Date.now() - stoppedAt < 2000)
   })
 
-  it("A program in run_program doesn't wait (it runs within this turn): waiting and setTimeout both say that waiting isn't possible here and what can be done", async (t) => {
+  it('A program in run_program can wait too, within the 90 s it has in all: a short wait and a setTimeout go through, and a wait past the time left is refused on the spot, saying how much is left and what to do for a longer one', async (t) => {
     const h = setup(t)
     const res = await modelCalls(h, 'run_program', { code: `const out = []
-try { await wait(1) } catch (e) { out.push(e.message) }
-try { setTimeout(() => {}, 10) } catch (e) { out.push(e.message) }
+const before = Date.now()
+await wait(0.2)
+await new Promise((r) => setTimeout(r, 100))
+out.push(Date.now() - before >= 290)
+try { await wait(600) } catch (e) { out.push(e.message) }
 return out.join(' | ')` })
-    const why = 'there is no waiting in this program: it runs inside your turn \\(run_program\\)\\. A routine \\(start_routine\\) can wait with await wait\\(seconds\\); or end your turn: a task that ends wakes you, and set_reminder wakes you after the minutes you give'
-    assert.match(res, new RegExp(`^Returned: ${why} \\| ${why}$`, 'm'))
+    assert.match(res, /^Returned: true \| wait\(600\): this program runs inside your turn and may take 90 s in all, of which about (89|9\d) s are left\. Wait less; for longer waits run the program in the background with start_routine, or end your turn \(a task that ends wakes you, and set_reminder wakes you after the minutes you give\)$/m)
   })
 
   it('A program in run_program can call tools too, but only those that look things up: the result comes back at once; starting a task is refused, pointing to start_routine', async (t) => {
@@ -481,7 +483,9 @@ return out.join(' | ')` })
         const walk = await tool('go_to', { x: 1, z: 1 })
         return found.data.slots.map((s) => s.count).join('+') + ' / ' + walk.ok + ' / ' + walk.text.slice(0, 60)`,
     })
-    assert.match(result, /^The program finished in [\d.]+ s\.\nReturned: 40\+7 \/ false \/ go_to cannot be called from run_program: a program there can$/)
+    // The refused call is named in the result too: a program that didn't look at walk.ok would return as if all went
+    // well
+    assert.match(result, /^The program finished in [\d.]+ s\.\n1 of its 2 tool call\(s\) failed:\n- go_to \{"x":1,"z":1\} → go_to cannot be called from run_program: a program there can only look things up [^\n]*\nReturned: 40\+7 \/ false \/ go_to cannot be called from run_program: a program there can$/)
     assert.equal(h.game.callsOf('task.start').length, 0)
     assert.equal(h.agent.status().routine, undefined)
     // The tools a program calls are gathered in one summary; the refused one counts as an error and has an entry of

@@ -40,7 +40,8 @@ import { say, whisper } from './chat.ts'
 import { craftItem, findInContainers, findInContainersOldName, findItem, findMachines, findRecipes, findUses, processItems } from './crafting.ts'
 import { totalMaterials } from './materials.ts'
 import { productionPlan, productionPlanOldName } from './production.ts'
-import { deleteDraft, listDesigns, listDrafts, listImages, publishDraft, routineStatus, runProgramTool, startRoutine, stopRoutine, viewDraft } from './design.ts'
+import { deleteDraft, listDesigns, listDrafts, listImages, publishDraft, viewDraft } from './design.ts'
+import { routineStatus, runProgramTool, startRoutine, stopRoutine } from './programs.ts'
 import { reportProblem } from './feedback.ts'
 import { clip, dataWithLocalNames } from './format.ts'
 import { ask, helperStatus, startHelper } from './helpers.ts'
@@ -377,6 +378,8 @@ export const QUERY_TOOLS: readonly string[] = [
   'read_guide',
   'task_status',
   'base_methods',
+  'list_manuals',
+  'read_manual',
   ...LIBRARY_TOOLS.map((t) => t.name).filter((name) => !LIBRARY_TASKS.includes(name)),
   // Old names that only look things up
   'list_blueprints',
@@ -478,7 +481,7 @@ export const LIBRARY_INDEX_HEAD =
  * A line each (Tool.brief). The whole index is at most 2200 characters (watched by test/tool-list.test.ts; the real
  * gate is the test on the total size of the list): it is sent every turn,
  * and a long one would spend what moving tools out of the list saved. The details of each function's parameters and
- * data are in the "Library functions" section of the routines manual.
+ * data are in the "Library functions" section of the programs manual.
  */
 export function libraryIndex(tools: readonly Tool[], view: ModelView): string {
   return [LIBRARY_INDEX_HEAD, ...libraryFor(tools, view).map((t) => `- ${t.name} ${t.brief ?? ''}`.trimEnd())].join('\n')
