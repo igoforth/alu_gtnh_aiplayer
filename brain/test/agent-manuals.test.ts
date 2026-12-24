@@ -92,7 +92,9 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // 4,450 → 4,600: worlds. What is recorded where, and the base methods' section says it holds locations and setups
     // (about 140 characters), now 4,563
     // 4,600 → 4,650: the job's message says which reports the talk line hears (about 70 characters), now 4,633
-    assert.ok(work.length < 4650, `the work system prompt is ${work.length} chars`)
+    // 4,650 → 4,700: the table of manuals has another line for power (GregTech cables, transformers and what
+    // destroys them, about 50 characters; the talk line has it too), now 4,686
+    assert.ok(work.length < 4700, `the work system prompt is ${work.length} chars`)
     // Talk line 3,200 → 3,300: the facts "only the owner sees what you write, on the panel", "speak in the game with
     // say and whisper" and "the work line doesn't see what you write either" were added (about 80 characters), now
     // about 3,210
@@ -110,7 +112,8 @@ describe('manuals: the prompt lists only a table, and they are read when needed'
     // 4,750 → 5,000: worlds. The three places to record things with their reach, where the owner writes rules that
     // last, and the base methods' section (about 230 characters), now 4,975
     // 5,000 → 5,250: when chat wakes it and when to add listen, and reports: "all" (about 255 characters), now 5,232
-    assert.ok(talk.length < 5250, `the talk system prompt is ${talk.length} chars`)
+    // 5,250 → 5,300: the table of manuals has another line for power (about 50 characters), now 5,285
+    assert.ok(talk.length < 5300, `the talk system prompt is ${talk.length} chars`)
   })
 
   it("The talk line's prompt has two facts: only writing without calling a tool ends the turn; what takes many steps to look up can be given to the work line, with the steps per turn of each line taken from the settings. The work line's prompt has neither", async (t) => {
