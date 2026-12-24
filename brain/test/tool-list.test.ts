@@ -500,7 +500,10 @@ describe('the list of tools the model gets', () => {
   // The talk line chooses what it listens to: reports on tell_worker, listen on say and whisper (+934 on the talk
   // line), and report's description of what a plain note does under either choice (+196 on the work line).
   // work 71,758 (ceiling 71,600 → 71,800), talk 25,953 (ceiling 25,050 → 26,000).
-  for (const [line, ceiling] of [['work', 71_800], ['talk', 26_000]] as const) {
+  // The neighbour clicked and the way faced, per block, on place_blocks and fill_area (against, look): what a
+  // machine's front and a pipe's first connection come from, which before only use_item could choose (+313).
+  // work 72,071 (ceiling 71,800 → 72,100).
+  for (const [line, ceiling] of [['work', 72_100], ['talk', 26_000]] as const) {
     it(`Against growing back: all the tools ${line === 'work' ? 'the work line' : 'the talk line'} has, those in its list and those it finds (for a model that cannot see pictures), are at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))

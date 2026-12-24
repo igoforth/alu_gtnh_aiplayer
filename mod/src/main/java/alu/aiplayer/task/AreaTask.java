@@ -392,6 +392,38 @@ abstract class AreaTask extends Task {
      * the face it clicks give that meta. A cell where no click can give it is skipped with the reason.
      */
     protected Act placeCell(int x, int y, int z, ItemFilter item, int want) {
+        return placeCell(x, y, z, item, want, -1, -1);
+    }
+
+    /** One of the names a parameter may have, as its index; -1 when it is not given. */
+    protected static int choice(JsonObject o, String key, String[] names) {
+        if (!J.has(o, key)) return -1;
+        String v = J.reqStr(o, key);
+        for (int i = 0; i < names.length; i++) if (names[i].equals(v)) return i;
+        throw new IllegalArgumentException(key + " is one of " + String.join(", ", names));
+    }
+
+    /** How blocks placed against a chosen neighbour or with a chosen look turned out: {x, y, z, block, …}. */
+    private final JsonArray cameOutAs = new JsonArray();
+    private int cameOutAsCount;
+    private static final int CAME_OUT_AS_LISTED = 32;
+
+    private void cameOutAs(World w, int x, int y, int z) {
+        cameOutAsCount++;
+        if (cameOutAs.size() >= CAME_OUT_AS_LISTED) return;
+        JsonObject o = J.pos(x, y, z);
+        o.addProperty("block", Names.blockId(w.getBlock(x, y, z)) + "/" + w.getBlockMetadata(x, y, z));
+        JsonObject more = alu.aiplayer.act.Machines.placedAs(w.getTileEntity(x, y, z));
+        if (more != null) for (Map.Entry<String, com.google.gson.JsonElement> e : more.entrySet()) o.add(e.getKey(), e.getValue());
+        cameOutAs.add(o);
+    }
+
+    /**
+     * Places one block as {@link #placeCell(int, int, int, ItemFilter, int)} does, or, with {@code against} (an
+     * index in {@link Placer#AGAINST}) or {@code look} (an index in {@link Placer#LOOKS}) given, by clicking that
+     * neighbour while looking that way, from a spot the bot finds for it.
+     */
+    protected Act placeCell(int x, int y, int z, ItemFilter item, int want, int against, int look) {
         EntityPlayerMP p = bot.player();
         if (p.isInWater()) bot.motion.jump = true;
         if (cooldown > 0) {
@@ -418,7 +450,9 @@ abstract class AreaTask extends Task {
         ItemStack using = from < 0 ? null : p.inventory.mainInventory[from].copy();
         Placer.Result r;
         Placer.Facing facing = new Placer.Facing();
-        if (want >= 0) {
+        if (against >= 0 || look >= 0) {
+            r = Placer.placeBy(bot, x, y, z, item, against, look, facing);
+        } else if (want >= 0) {
             World w = p.worldObj;
             if (w.blockExists(x, y, z) && !Placer.isReplaceable(w, x, y, z)
                 && w.getBlockMetadata(x, y, z) != want
@@ -451,6 +485,7 @@ abstract class AreaTask extends Task {
                 if (using != null) placedItems.add(using, 1);
                 cooldown = PLACE_COOLDOWN;
                 if (r == Placer.Result.WRONG) cameOut(x, y, z, want, facing.got, facing.why);
+                if (against >= 0 || look >= 0) cameOutAs(p.worldObj, x, y, z);
                 return Act.OK;
             case OCCUPIED: {
                 World w = p.worldObj;
@@ -496,14 +531,21 @@ abstract class AreaTask extends Task {
                     : r == Placer.Result.OFF_CENTRE ? "could not align with the required placement position" : "out of reach from the current position");
                 if (bump(x, y, z) > MAX_ATTEMPTS_PER_CELL) return Act.UNREACHABLE;
                 Goal goal = null;
-                if (want >= 0 && using != null) {
+                if (against >= 0 || look >= 0) {
+                    goal = Placer.clickGoal(p.worldObj, x, y, z, against, look);
+                    cellWhy.put(
+                        key(x, y, z),
+                        "unreachable: found nowhere to stand that is in reach of "
+                            + (against >= 0 ? "the block " + Placer.AGAINST[against] + " it" : "a block beside it")
+                            + (look >= 0 ? " and looks " + Placer.LOOKS[look] + " at it" : ""));
+                } else if (want >= 0 && using != null) {
                     goal = Placer.facingGoal(p.worldObj, x, y, z, using, want);
                     if (goal != null) {
-                        String look = Placer.lookNeeded(p.worldObj, x, y, z, using, want);
+                        String needed = Placer.lookNeeded(p.worldObj, x, y, z, using, want);
                         cellWhy.put(
                             key(x, y, z),
                             "unreachable: found nowhere to stand that is in reach and gives /" + want
-                                + (look == null ? "" : " (" + look + ")"));
+                                + (needed == null ? "" : " (" + needed + ")"));
                     }
                 }
                 if (goal == null) goal = Goal.reach(x, y, z, true);
@@ -523,6 +565,16 @@ abstract class AreaTask extends Task {
 
         /** The meta the block must come out with; -1 for any. */
         int want(int[] cell);
+
+        /** The neighbour to click, an index in {@link Placer#AGAINST}; -1 for any. */
+        default int against(int[] cell) {
+            return -1;
+        }
+
+        /** The way to look as it clicks, an index in {@link Placer#LOOKS}; -1 for any. */
+        default int look(int[] cell) {
+            return -1;
+        }
     }
 
     /** How many cells one walk is planned for: the search ends wherever the first of them can be placed from. */
@@ -585,7 +637,7 @@ abstract class AreaTask extends Task {
             double d = Reach.distanceSq(ex, ey, ez, t[0], t[1], t[2]);
             if (d > far) continue;
             if (best >= 0 && (t[1] > targets.get(best)[1] || (t[1] == targets.get(best)[1] && d >= bestDist))) continue;
-            if (!Placer.settlesFromHere(bot, t[0], t[1], t[2], how.item(t), how.want(t))) continue;
+            if (!Placer.settlesFromHere(bot, t[0], t[1], t[2], how.item(t), how.want(t), how.against(t), how.look(t))) continue;
             best = i;
             bestDist = d;
         }
@@ -615,9 +667,11 @@ abstract class AreaTask extends Task {
             Goal g = null;
             ItemFilter item = how.item(t);
             int want = how.want(t);
+            int against = how.against(t), look = how.look(t);
             int slot = want >= 0 && item != null ? Inventories.find(p, item) : -1;
-            if (slot >= 0) g = Placer.facingGoal(w, t[0], t[1], t[2], p.inventory.mainInventory[slot], want);
-            if (g == null) g = Placer.supportGoal(w, t[0], t[1], t[2]);
+            if (against >= 0 || look >= 0) g = Placer.clickGoal(w, t[0], t[1], t[2], against, look);
+            else if (slot >= 0) g = Placer.facingGoal(w, t[0], t[1], t[2], p.inventory.mainInventory[slot], want);
+            if (g == null && against < 0 && look < 0) g = Placer.supportGoal(w, t[0], t[1], t[2]);
             if (g == null) continue;
             goals.add(g);
             cells.add(t);
@@ -1036,6 +1090,10 @@ abstract class AreaTask extends Task {
         if (collectionProblem != null) o.addProperty("collectionProblem", collectionProblem);
         if (collectionSweeps.size() > 0) o.add("collectionSweeps", collectionSweeps);
         if (!placedItems.isEmpty()) o.add("placedItems", placedItems.toJson());
+        if (cameOutAsCount > 0) {
+            o.add("cameOutAs", cameOutAs);
+            if (cameOutAsCount > cameOutAs.size()) o.addProperty("cameOutAsNotListed", cameOutAsCount - cameOutAs.size());
+        }
         if (cameOutCount > 0) {
             o.addProperty("cameOutDifferent", cameOutCount);
             o.add("cameOutExamples", cameOut);

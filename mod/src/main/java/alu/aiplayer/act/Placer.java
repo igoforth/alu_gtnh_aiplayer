@@ -335,18 +335,155 @@ public final class Placer {
             .swingArm();
     }
 
+    // ---- placing against a chosen neighbour, with a chosen look ------------------------------------------------
+
+    /** The neighbours a block can be placed against, as {@code against} names them, in the order of NEIGHBOURS. */
+    public static final String[] AGAINST = { "below", "north", "south", "west", "east", "above" };
+    /** The ways a look can go, as {@code look} names them: the block sides, 0 down to 5 east. */
+    public static final String[] LOOKS = { "down", "up", "north", "south", "west", "east" };
+
+    /** Past this pitch a look counts as up or down, and no longer as one of the four ways round. */
+    private static final double STEEP = 65.0;
+    private static final double PITCH_MARGIN = 5.0;
+    /** Where on a face a click may land: the middle first, then towards its corners. */
+    private static final float[] ON_FACE = { 0.5F, 0.15F, 0.85F };
+
+    /**
+     * Which way eyes at one point look at another: a block side, 0 down to 5 east; -1 when the look is too near
+     * the line between two of them to count on.
+     */
+    static int lookFrom(double ex, double ey, double ez, double tx, double ty, double tz) {
+        double dx = tx - ex, dy = ty - ey, dz = tz - ez;
+        double flat = Math.sqrt(dx * dx + dz * dz);
+        double pitch = -Math.atan2(dy, flat) * 180.0 / Math.PI;
+        if (pitch >= STEEP + PITCH_MARGIN) return 0;
+        if (pitch <= -STEEP - PITCH_MARGIN) return 1;
+        if (Math.abs(pitch) > STEEP - PITCH_MARGIN || flat < 0.3) return -1;
+        double yaw = Math.atan2(-dx, dz) * 180.0 / Math.PI;
+        yaw = ((yaw % 360.0) + 360.0) % 360.0;
+        double inQuarter = (yaw + 45.0) % 90.0;
+        if (inQuarter < Orientation.YAW_MARGIN || inQuarter > 90.0 - Orientation.YAW_MARGIN) return -1;
+        // Yaw 0 looks south, 90 west, 180 north, 270 east.
+        return new int[] { 3, 4, 2, 5 }[(int) ((yaw + 45.0) / 90.0) & 3];
+    }
+
+    /** The blocks beside the cell that stand and may be clicked: {x, y, z, side}; only {@code against} if given. */
+    private static List<int[]> supports(World w, int x, int y, int z, int against) {
+        List<int[]> out = new ArrayList<>();
+        for (int i = 0; i < NEIGHBOURS.length; i++) {
+            if (against >= 0 && i != against) continue;
+            int[] n = NEIGHBOURS[i];
+            if (!isReplaceable(w, x + n[0], y + n[1], z + n[2])) out.add(new int[] { x + n[0], y + n[1], z + n[2], n[3] });
+        }
+        return out;
+    }
+
+    /**
+     * The point on a face of one of the blocks to click from which eyes at the given feet position reach it, see
+     * that face, and look the wanted way (-1: any): {index of the block, hx, hy, hz}; null when there is none.
+     */
+    private static float[] clickFrom(List<int[]> supports, double px, double feetY, double pz, int look, double reach) {
+        double ex = px, ey = feetY + Reach.EYE_HEIGHT, ez = pz;
+        for (int i = 0; i < supports.size(); i++) {
+            int[] s = supports.get(i);
+            int side = s[3];
+            // The eyes have to be on the side of the block that face looks at.
+            double out = side == 0 ? s[1] - ey : side == 1 ? ey - (s[1] + 1) : side == 2 ? s[2] - ez
+                : side == 3 ? ez - (s[2] + 1) : side == 4 ? s[0] - ex : ex - (s[0] + 1);
+            if (out <= 0) continue;
+            for (float a : ON_FACE) {
+                for (float b : ON_FACE) {
+                    float hx = side >= 4 ? (side == 4 ? 0F : 1F) : a;
+                    float hy = side <= 1 ? (side == 0 ? 0F : 1F) : (side >= 4 ? a : b);
+                    float hz = side == 2 || side == 3 ? (side == 2 ? 0F : 1F) : b;
+                    double tx = s[0] + hx, ty = s[1] + hy, tz = s[2] + hz;
+                    double dx = tx - ex, dy = ty - ey, dz = tz - ez;
+                    if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
+                    if (look >= 0 && lookFrom(ex, ey, ez, tx, ty, tz) != look) continue;
+                    return new float[] { i, hx, hy, hz };
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Places one block by clicking the neighbour named by {@code against} (an index in {@link #AGAINST}; -1: any
+     * that stands) while looking the way named by {@code look} (an index in {@link #LOOKS}; -1: any): what a
+     * player chooses when a block takes its facing from the look, or its first connection from the face clicked.
+     * OUT_OF_REACH means it can be done from somewhere else ({@link #clickGoal}).
+     */
+    public static Result placeBy(Bot bot, int x, int y, int z, ItemFilter item, int against, int look, Facing out) {
+        EntityPlayerMP p = bot.player();
+        World w = p.worldObj;
+        if (!w.blockExists(x, y, z)) return Result.OUT_OF_REACH;
+        if (!isReplaceable(w, x, y, z)) return Result.OCCUPIED;
+        int slot = Inventories.find(p, item);
+        if (slot < 0) return Result.NO_ITEM;
+        List<int[]> supports = supports(w, x, y, z, against);
+        if (supports.isEmpty()) {
+            if (against >= 0) out.why = "the block " + AGAINST[against] + " it, which it was to be placed against, is not there";
+            return Result.NO_SUPPORT;
+        }
+        if (bodyIntersects(p, x, y, z)) return Result.IN_THE_WAY;
+        float[] c = clickFrom(supports, p.posX, p.posY, p.posZ, look, Reach.BLOCK_REACH);
+        if (c == null) {
+            double cx = MathHelper.floor_double(p.posX) + 0.5, cz = MathHelper.floor_double(p.posZ) + 0.5;
+            return clickFrom(supports, cx, p.posY, cz, look, Reach.BLOCK_REACH) != null ? Result.OFF_CENTRE : Result.OUT_OF_REACH;
+        }
+        int[] s = supports.get((int) c[0]);
+        Inventories.hold(bot, slot);
+        click(bot, s[0], s[1], s[2], s[3], c[1], c[2], c[3]);
+        return isReplaceable(w, x, y, z) ? Result.REJECTED : Result.PLACED;
+    }
+
+    /** Where to stand for {@link #placeBy}; null when the block to click is not there. */
+    public static Goal clickGoal(World w, final int x, final int y, final int z, int against, final int look) {
+        final List<int[]> supports = supports(w, x, y, z, against);
+        if (supports.isEmpty()) return null;
+        return new Goal() {
+
+            @Override
+            public boolean reached(EntityPlayerMP p) {
+                return !bodyIntersects(p, x, y, z)
+                    && clickFrom(supports, p.posX, p.posY, p.posZ, look, Reach.BLOCK_REACH) != null;
+            }
+
+            @Override
+            public boolean reached(int sx, int sy, int sz) {
+                if (sx == x && sz == z && (sy == y || sy + 1 == y)) return false;
+                return clickFrom(supports, sx + 0.5, sy, sz + 0.5, look, Reach.PLANNING_REACH) != null;
+            }
+
+            @Override
+            public double heuristic(int sx, int sy, int sz) {
+                int flat = Math.max(0, Math.abs(sx - x) + Math.abs(sz - z) - 4);
+                int dy = y - sy;
+                int vert = dy > 5 ? dy - 5 : (dy < -3 ? -3 - dy : 0);
+                return flat * 4.7 + vert * 6.0;
+            }
+        };
+    }
+
     /**
      * Whether a try at placing the block from where the bot stands settles the cell without a walk: the block goes
      * in, or the try finds out at once why it cannot (nothing to click on, nothing to place, no click that gives
      * {@code want}). False while a block to click on exists and is out of reach, or the bot stands in the cell.
      */
-    public static boolean settlesFromHere(Bot bot, int x, int y, int z, ItemFilter item, int want) {
+    public static boolean settlesFromHere(Bot bot, int x, int y, int z, ItemFilter item, int want, int against,
+        int look) {
         EntityPlayerMP p = bot.player();
         World w = p.worldObj;
         if (!w.blockExists(x, y, z)) return false;
         if (!isReplaceable(w, x, y, z)) return true;
         int slot = item == null ? -1 : Inventories.find(p, item);
         if (slot < 0) return true;
+        if (against >= 0 || look >= 0) {
+            List<int[]> supports = supports(w, x, y, z, against);
+            if (supports.isEmpty()) return true;
+            return !bodyIntersects(p, x, y, z)
+                && clickFrom(supports, p.posX, p.posY, p.posZ, look, Reach.BLOCK_REACH) != null;
+        }
         if (want >= 0) {
             ItemStack stack = p.inventory.mainInventory[slot];
             Block b = Orientation.blockOf(stack.getItem());

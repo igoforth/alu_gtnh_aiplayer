@@ -407,6 +407,9 @@ export const clearArea: Tool = {
   },
 }
 
+/** The neighbours a block can be placed against, by the body's names for them. */
+const AGAINST = ['below', 'above', 'north', 'south', 'west', 'east']
+
 export const fillArea: Tool = {
   name: 'fill_area',
   description: `Place a block in every empty spot of a box, bottom up (task, volume at most ${BOX_MAX_VOLUME}). The blocks come from your inventory and "supply". ${BOX_WORDS}`,
@@ -416,6 +419,8 @@ export const fillArea: Tool = {
       item: str('Item id of the block to place.'),
       meta: int(`Its meta (${META_WORDS}).`, { min: 0 }),
       blockMeta: int('The meta every block must end up with, as in place_blocks.', { min: 0, max: 15 }),
+      against: str(),
+      look: str(),
       shape: str('solid (default), hollow (only the six faces) or walls (only the four sides).', { enum: ['solid', 'hollow', 'walls'] }),
       supply: supply('the block'),
       ...terrainTravel,
@@ -448,9 +453,18 @@ export const placeBlocks: Tool = {
   inputSchema: obj(
     {
       blocks: arr(
-        `Each {x, y, z, item, meta?, blockMeta?}: item is the block's item id, meta its meta (${META_WORDS}). blockMeta: the meta it must end up with (as inspect_block shows: how stairs, logs, slabs face).`,
+        `Each {x, y, z, item, meta?, blockMeta?, against?, look?}: item is the block's item id, meta its meta (${META_WORDS}). blockMeta: the meta it must end up with (how stairs, logs, slabs face). against: the neighbour clicked; look: the way you face (machines, pipes).`,
         obj(
-          { x: int(), y: int(undefined, { min: 0, max: 255 }), z: int(), item: str(), meta: int(undefined, { min: 0 }), blockMeta: int(undefined, { min: 0, max: 15 }) },
+          {
+            x: int(),
+            y: int(undefined, { min: 0, max: 255 }),
+            z: int(),
+            item: str(),
+            meta: int(undefined, { min: 0 }),
+            blockMeta: int(undefined, { min: 0, max: 15 }),
+            against: str(undefined, { enum: AGAINST }),
+            look: str(undefined, { enum: ['north', 'south', 'west', 'east', 'up', 'down'] }),
+          },
           ['x', 'y', 'z', 'item'],
         ),
         { min: 1, max: BLOCK_LIST_MAX },
