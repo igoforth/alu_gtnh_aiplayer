@@ -1426,7 +1426,7 @@ describe('blueprints', () => {
           id: 't8', type: 'blueprint', state: 'done', finishedAt: 100,
           result: {
             removed: 26, placed: 20, freeSlots: 21,
-            skipped: { unreachable: 3, 'not tried: 3 cells of this layer in a row were unreachable': 45 },
+            skipped: { unreachable: 3, 'not tried: no way was found to any of the 72 nearest and lowest cells before these': 45 },
             climbingBlocksLeftStanding: 2,
             climbingBlocksLeft: [{ x: -590, y: 75, z: 105 }, { x: -563, y: 87, z: 99 }],
             unloaded: [{ id: 'minecraft:dirt', meta: 0, name: 'Dirt', count: 287 }],
@@ -1438,7 +1438,7 @@ describe('blueprints', () => {
     const text = (await s.run('task_status')).content
     // Reasons for skipping have a line each (as written since the change for orientation), with those not tried
     // separate from those that really can't be reached
-    assert.match(text, /skipped 48 cell\(s\), by reason:; - 3× unreachable; - 45× not tried: 3 cells of this layer in a row were unreachable/)
+    assert.match(text, /skipped 48 cell\(s\), by reason:; - 3× unreachable; - 45× not tried: no way was found to any of the 72 nearest and lowest cells before these/)
     assert.match(text, /climbingBlocksLeftStanding 2 at \(-590,75,105\), \(-563,87,99\)/)
     assert.match(text, /left in the drop-off containers: 287× minecraft:dirt "Dirt"/)
     assert.doesNotMatch(text, /other:/)
