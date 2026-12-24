@@ -16,9 +16,8 @@ import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { FakeGame } from './agent-harness.ts'
 import { blueprintReadAnswer, encodePng, mockBlueprint, tmpDir, worldBlocksAnswer } from './helpers.ts'
-import { fails, ok, toolContext, without, writePackdata } from './tool-harness.ts'
+import { fails, NOW, ok, toolContext, without, writePackdata } from './tool-harness.ts'
 
-const NOW = 1_800_000_000_000
 // Wool in the built-in color table (meta → color)
 const WHITE: RGB = [222, 222, 222]
 const YELLOW: RGB = [177, 166, 39]

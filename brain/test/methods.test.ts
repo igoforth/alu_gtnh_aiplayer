@@ -20,12 +20,11 @@ import type { ToolContext } from '../src/tools/types.ts'
 import { FakeGame, chat, makeAgent, told } from './agent-harness.ts'
 import { BENDER, P, R, RECIPES, chest, installBase, stack, writePlanFixture } from './fixture-plan.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { hears, toolContext, writePackdata } from './tool-harness.ts'
+import { hears, NOW, toolContext, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
 /** 2027-01-15: the "when" written on the entries. */
-const NOW = 1_800_000_000_000
 const DAY = '2027-01-15'
 const BENDER_AT = { x: BENDER.x, y: BENDER.y, z: BENDER.z }
 

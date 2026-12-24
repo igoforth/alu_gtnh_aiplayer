@@ -10,11 +10,10 @@ import { FEEDBACK_LIMITS, FeedbackStore } from '../src/store/feedback.ts'
 import type { FeedbackContext, FeedbackInput } from '../src/store/feedback.ts'
 import { chat, makeAgent, reply, taskEnded, sentToTalk, told } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
-import { hears } from './tool-harness.ts'
+import { hears, NOW } from './tool-harness.ts'
 
 const it = base.extend('s', () => store())
 
-const NOW = 1_800_000_000_000
 const HOUR = 60 * 60 * 1000
 
 const REPORT: FeedbackInput = {

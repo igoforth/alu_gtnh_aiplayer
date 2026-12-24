@@ -1,15 +1,15 @@
 // Map waypoints: what a bot shares through the Share Where I am mod, and how it hears what players share.
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { describeEvent, fromBridgeEvent } from '../src/agent/events.ts'
 import { TALK_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/index.ts'
 import { FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
-import { fails, toolContext } from './tool-harness.ts'
+import { fails, NOW, toolContext } from './tool-harness.ts'
 
-const NOW = 1_800_000_000_000
+const it = base.extend('s', () => setup())
 
 function setup() {
   const tmp = tmpDir()
@@ -22,8 +22,7 @@ function setup() {
 const heard = (data: Record<string, unknown>) => fromBridgeEvent({ event: 'waypoint', seq: 1, time: NOW, data }, 'Alu', NOW)
 
 describe('share_waypoint', () => {
-  it('sends the place to the body, says what was shared, and logs it as something the bot said', async () => {
-    const s = setup()
+  it('sends the place to the body, says what was shared, and logs it as something the bot said', async ({ s }) => {
     s.game.handlers['waypoint.share'] = (p) => ({ name: p.name, x: p.x, y: p.y, z: p.z, dim: 0, note: p.note })
     const res = await s.run({ name: 'Oil field 3', x: 1204, y: 62, z: -880, note: 'Rich oil' })
     assert.deepEqual(s.game.callsOf('waypoint.share'), [{ bot: 'Alu', name: 'Oil field 3', x: 1204, y: 62, z: -880, note: 'Rich oil' }])
@@ -32,15 +31,13 @@ describe('share_waypoint', () => {
     assert.deepEqual(s.spoke, [{ kind: 'say', text: '[shared a map waypoint: "Oil field 3" at (1204,62,-880) in overworld (dim 0); note: Rich oil]' }])
   })
 
-  it('passes a named dimension on as dim', async () => {
-    const s = setup()
+  it('passes a named dimension on as dim', async ({ s }) => {
     s.game.handlers['waypoint.share'] = (p) => ({ name: p.name, x: p.x, y: p.y, z: p.z, dim: p.dim })
     await s.run({ name: 'Portal', x: 10, y: 70, z: 20, dimension: -1 })
     assert.equal(s.game.callsOf('waypoint.share')[0]!.dim, -1)
   })
 
-  it('says to give the coordinates in chat when the server lacks the mod or the body is older', async () => {
-    const s = setup()
+  it('says to give the coordinates in chat when the server lacks the mod or the body is older', async ({ s }) => {
     s.game.refuse('waypoint.share', 'not_found', 'this server has no Share Where I am mod, so a waypoint cannot be shared; say the coordinates in chat')
     assert.equal(await fails(s.run({ name: 'Base', x: 0, y: 64, z: 0 })), 'This server has no Share Where I am mod, so waypoints cannot be shared: say the coordinates in chat instead.')
     s.game.refuse('waypoint.share', 'unknown_method', 'unknown method waypoint.share')

@@ -20,11 +20,9 @@ import { watch } from '../src/tools/watchers.ts'
 import { FakeGame, makeAgent, reply } from './agent-harness.ts'
 import { sleep, tmpDir, waitFor } from './helpers.ts'
 import { panelClient, panelDeps, startPanel } from './panel-harness.ts'
-import { fails, hears, ok, toolContext } from './tool-harness.ts'
+import { fails, hears, NOW, ok, toolContext } from './tool-harness.ts'
 
 const it = base.extend('tmp', () => tmpDir())
-
-const NOW = 1_800_000_000_000
 
 function makeWakePolicy(): WakePolicy {
   return {

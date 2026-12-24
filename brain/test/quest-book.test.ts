@@ -14,7 +14,7 @@
 // consecutive (a6b's two tasks are stored as 1 and 2), and the body converts them.
 
 import assert from 'node:assert/strict'
-import { afterAll, beforeAll, describe, it } from 'vitest'
+import { afterAll, beforeAll, describe, it as base } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { loadPackData } from '../src/packdata/index.ts'
@@ -25,9 +25,8 @@ import { questSettle } from '../src/tools/quest-actions.ts'
 import { FakeGame } from './agent-harness.ts'
 import { buildFixturePackdata, pythonMissing } from './fixture-pack.ts'
 import { sharedTmpDir, tmpDir } from './helpers.ts'
-import { fails, ok, toolContext } from './tool-harness.ts'
+import { fails, NOW, ok, toolContext } from './tool-harness.ts'
 
-const NOW = 1_800_000_000_000
 const BOOK = 'questbook:ItemQuestBook'
 const CLIENT_ONLY = {
   screen: 'the quest book (BetterQuesting)',
@@ -60,9 +59,9 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     questSettle.pollMs = 50
     return { game, clock, run }
   }
+  const it = base.extend('s', () => setup())
 
-  it("Ticking: without task it is the quest's only checkbox; the model's task 2 is the second task, and the body gets 1, counted from 0; it reports only once the quest book marks it complete", async () => {
-    const s = setup()
+  it("Ticking: without task it is the quest's only checkbox; the model's task 2 is the second task, and the body gets 1, counted from 0; it reports only once the quest book marks it complete", async ({ s }) => {
     s.game.handlers['quest.check'] = () => ({
       pressed: true,
       quest: { id: '53', name: 'Daily Bread', state: 'available' },
@@ -96,8 +95,7 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     assert.equal(s.game.callsOf('quest.check').length, 2)
   })
 
-  it("Ticking a quest that is still locked: accepted as usual (a real player can click it in view mode too), and the result says that the tick stays and counts once unlocked; it doesn't wait for the quest book to mark it complete", async () => {
-    const s = setup()
+  it("Ticking a quest that is still locked: accepted as usual (a real player can click it in view mode too), and the result says that the tick stays and counts once unlocked; it doesn't wait for the quest book to mark it complete", async ({ s }) => {
     s.game.handlers['quest.check'] = () => ({
       pressed: true,
       quest: { id: '50', name: 'All Roads', state: 'locked' },
@@ -112,8 +110,7 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     assert.equal(s.game.callsOf('quest.get').length, 0)
   })
 
-  it("Handing in: what was handed in and the count of every task (out of how many, before and after); when the quest book doesn't mark it complete within the wait, that is said truthfully without guessing", async () => {
-    const s = setup()
+  it("Handing in: what was handed in and the count of every task (out of how many, before and after); when the quest book doesn't mark it complete within the wait, that is said truthfully without guessing", async ({ s }) => {
     // How the real body on the test server answers when handing in sticks and stones, changed to the 43 here (which
     // takes 4 tin wires)
     s.game.handlers['quest.submit'] = () => ({
@@ -137,8 +134,7 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     assert.ok(s.game.callsOf('quest.get').length >= 2, 'it looked again while waiting')
   })
 
-  it("Handed in and nothing changed (the inventory has none of what it wants): it says truthfully that nothing was handed in and the tasks didn't move, and how to see what is missing; for a locked quest it says which prerequisite it is stuck at", async () => {
-    const s = setup()
+  it("Handed in and nothing changed (the inventory has none of what it wants): it says truthfully that nothing was handed in and the tasks didn't move, and how to see what is missing; for a locked quest it says which prerequisite it is stuck at", async ({ s }) => {
     s.game.handlers['quest.submit'] = (p) =>
       p.id === '47'
         ? {
@@ -158,8 +154,7 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     await ok(s.run('quest_book', { id: '47', action: 'submit' }), /^Note: the quest is locked: the quest book takes a submission only for an unlocked quest, so nothing was looked at; it needs 43 "Wired, Weird\?!" \(requirement logic AND\)\.$/m)
   })
 
-  it("Claiming: a reward to choose one from takes choice, and option 2 is the second thing: the body gets reward 0, choice 1, then claim is pressed; what was received is written truthfully, and what doesn't fit into the inventory drops at its feet", async () => {
-    const s = setup()
+  it("Claiming: a reward to choose one from takes choice, and option 2 is the second thing: the body gets reward 0, choice 1, then claim is pressed; what was received is written truthfully, and what doesn't fit into the inventory drops at its feet", async ({ s }) => {
     s.game.handlers['quest.choose'] = () => ({
       pressed: true,
       quest: { id: '2', name: 'Tools of the Trade', state: 'complete, reward unclaimed' },
@@ -187,8 +182,7 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     assert.equal(s.game.callsOf('quest.choose').length, 1)
   })
 
-  it("The claim button is gray: why, and the quest's state for it; when a reward to choose from hasn't been chosen, the options are listed as option 1, 2", async () => {
-    const s = setup()
+  it("The claim button is gray: why, and the quest's state for it; when a reward to choose from hasn't been chosen, the options are listed as option 1, 2", async ({ s }) => {
     s.game.handlers['quest.claim'] = () => ({
       pressed: false,
       button: 'Claim',
@@ -211,8 +205,7 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     ])
   })
 
-  it('In a party: the result says that ticks and handed-in items count for the whole party, and everyone claims their own rewards', async () => {
-    const s = setup()
+  it('In a party: the result says that ticks and handed-in items count for the whole party, and everyone claims their own rewards', async ({ s }) => {
     s.game.handlers['quest.check'] = () => ({
       pressed: true,
       quest: { id: '50', name: 'All Roads', state: 'available' },
@@ -222,8 +215,7 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     await ok(s.run('quest_book', { id: '50', action: 'tick' }), /^Alu is in the quest book party "Base" with Steve: a tick or a hand-in counts for the whole party; each member claims rewards for themselves\.$/m)
   })
 
-  it('A task is running, the body is too old, or the quest id is wrong: nothing is pressed, and it says so', async () => {
-    const s = setup()
+  it('A task is running, the body is too old, or the quest id is wrong: nothing is pressed, and it says so', async ({ s }) => {
     s.game.handlers['quest.submit'] = (p) => {
       if (p.id === '43') throw new BridgeError('busy', 'a task is running; the quest book is for when the bot is idle')
       throw new BridgeError('not_found', `there is no quest with id ${String(p.id)}`)
@@ -234,8 +226,7 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     assert.equal(await fails(s.run('quest_book', { id: '43', action: 'submit' })), "The body on the game server is older than the quest book's buttons: it cannot press them.")
   })
 
-  it('After a press its own progress is asked for again at once (instead of using the old progress kept)', async () => {
-    const s = setup()
+  it('After a press its own progress is asked for again at once (instead of using the old progress kept)', async ({ s }) => {
     s.game.handlers['quest.claim'] = () => ({ pressed: true, quest: { id: '1', name: 'The Beginning', state: 'complete', was: 'complete, reward unclaimed' } })
     await s.run('find_quests', { state: 'unclaimed', player: 'Alu' })
     await s.run('find_quests', { state: 'unclaimed', player: 'Alu' })
@@ -245,8 +236,7 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     assert.equal(s.game.callsOf('quest.progress').length, 2)
   })
 
-  it('get_quest for its own: the numbers of the tasks, whether each is done and how far it has counted, what was chosen from a reward to choose, and whether the two buttons can be pressed now (quest_book presses them for it)', async () => {
-    const s = setup()
+  it('get_quest for its own: the numbers of the tasks, whether each is done and how far it has counted, what was chosen from a reward to choose, and whether the two buttons can be pressed now (quest_book presses them for it)', async ({ s }) => {
     s.game.handlers['quest.get'] = (p) =>
       p.id === '53'
         ? {
@@ -280,8 +270,7 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     await ok(s.run('get_quest', { id: '53' }), /^The quest's buttons in Steve's quest book now: Detect\/Submit can be pressed, Claim is greyed out\.$/m)
   })
 
-  it("open_screen while holding the quest book: it says truthfully that this screen is drawn only in the client and doesn't exist on the server, without waiting for nothing; its buttons go through quest_book; the list of press_key says so too", async () => {
-    const s = setup()
+  it("open_screen while holding the quest book: it says truthfully that this screen is drawn only in the client and doesn't exist on the server, without waiting for nothing; its buttons go through quest_book; the list of press_key says so too", async ({ s }) => {
     s.game.handlers['screen.open'] = () => ({ open: false, clientOnly: { screen: CLIENT_ONLY.screen, instead: CLIENT_ONLY.instead, text: 'the quest book (BetterQuesting) is a screen drawn only by a game client' } })
     s.game.handlers['screen.look'] = () => ({ open: false })
     assert.equal(

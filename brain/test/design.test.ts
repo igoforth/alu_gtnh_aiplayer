@@ -20,11 +20,9 @@ import { pythonMissing } from './fixture-pack.ts'
 import { encodePng, tmpDir } from './helpers.ts'
 import { readSchematic } from './mock-bridge.ts'
 import type { MockBlueprint } from './mock-bridge.ts'
-import { fails, ok, toolContext, writePackdata } from './tool-harness.ts'
+import { fails, NOW, ok, toolContext, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
-
-const NOW = 1_800_000_000_000
 
 function setup(opts: { packdata?: PackData; limits?: ConstructorParameters<typeof DesignWorkspace>[0]['limits'] } = {}) {
   const tmp = tmpDir()

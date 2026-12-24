@@ -19,11 +19,9 @@ import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { FakeGame, chat, makeAgent, reply } from './agent-harness.ts'
 import { writeRecipeFixture } from './fixture-recipes.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { fails, ok, toolContext, without, writePackdata } from './tool-harness.ts'
+import { fails, NOW, ok, toolContext, without, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
-
-const NOW = 1_800_000_000_000
 
 function setup(opts: { names?: boolean } = {}) {
   const tmp = tmpDir()

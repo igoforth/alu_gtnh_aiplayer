@@ -5,11 +5,9 @@ import { ALL_TOOLS, LEGACY_TOOLS, LIBRARY_TOOLS, programTools, runTool } from '.
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
-import { fails, ok, without, toolContext } from './tool-harness.ts'
+import { fails, NOW, ok, toolContext, without } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
-
-const NOW = 1_800_000_000_000
 
 function setup() {
   const tmp = tmpDir()
@@ -724,8 +722,7 @@ describe('task tools', () => {
     assert.equal(await fails(s.run('place_blocks', { blocks: [{ x: 1, y: 65, z: 1, item: 'minecraft:spruce_stairs', blockMeta: 16 }] })), 'Invalid arguments for place_blocks: blocks[0].blockMeta must be <= 15')
   })
 
-  it("fill_area can say which meta the blocks should have once placed too (a whole row of stairs facing the same way, logs lying down): blockMeta is handed to the body as it is, with it and no meta it isn't filled in with 0; with neither it is 0 as before", async () => {
-    const s = setup()
+  it("fill_area can say which meta the blocks should have once placed too (a whole row of stairs facing the same way, logs lying down): blockMeta is handed to the body as it is, with it and no meta it isn't filled in with 0; with neither it is 0 as before", async ({ s }) => {
     await s.run('fill_area', { x1: 0, y1: 70, z1: 0, x2: 8, y2: 70, z2: 0, item: 'minecraft:spruce_stairs', blockMeta: 6 })
     await s.run('fill_area', { x1: 0, y1: 64, z1: 2, x2: 4, y2: 64, z2: 2, item: 'minecraft:log', meta: 1, blockMeta: 5 })
     await s.run('fill_area', { x1: 0, y1: 64, z1: 4, x2: 4, y2: 64, z2: 4, item: 'minecraft:planks' })
