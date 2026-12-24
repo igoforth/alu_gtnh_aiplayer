@@ -12,9 +12,7 @@ const KEY = tunnelKey('a-bridge-token')
 async function panel(key: string | undefined, owners: string[] = []) {
   const { dir } = tmpDir()
   const config = new ConfigStore(dir)
-  config.update((c) => {
-    c.bot.owners = owners
-  })
+  config.update((c) => void (c.bot.owners = owners))
   const { origin } = await startPanel(panelDeps(dir, { config, ...(key !== undefined ? { tunnelKey: key } : {}), bridgeStatus: () => ({ state: 'waiting', address: '127.0.0.1:1' }) }))
   const { call } = panelClient(() => origin, () => '')
   return (route: string, headers: Record<string, string>) => call('GET', route, undefined, headers)

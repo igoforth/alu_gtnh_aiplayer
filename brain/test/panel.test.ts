@@ -6,6 +6,7 @@ import type { AgentEvent } from '../src/agent/events.ts'
 import { defaultPersona } from '../src/agent/prompt.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
+import type { BridgeErrorCode } from '../src/bridge/protocol.ts'
 import { setFallbackLanguage } from '../src/i18n/index.ts'
 import type { ProviderConfig, RemoteModelsResult, TestConnectionResult } from '../src/llm/index.ts'
 import { ChatGptAccount, LlmError } from '../src/llm/index.ts'
@@ -14,10 +15,11 @@ import { DesignWorkspace, decodePng } from '../src/design/index.ts'
 import { itemLines, parseItemIcons } from '../src/packdata/icons.ts'
 import type { ItemIcons } from '../src/packdata/icons.ts'
 import { ItemTable, StructureBook, TooltipTable } from '../src/packdata/index.ts'
-import type { GuideBook, PackData, TextureAtlas } from '../src/packdata/index.ts'
+import type { PackData } from '../src/packdata/index.ts'
 import { PanelLive } from '../src/panel/live.ts'
 import { SkinPictures } from '../src/panel/skin.ts'
 import type { SkinLookup } from '../src/panel/skin.ts'
+import type { PanelDeps } from '../src/panel/server.ts'
 import { PlannerEngine } from '../src/planner/engine.ts'
 import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
 import { PlannerWorkspace } from '../src/planner/workspace.ts'
@@ -40,7 +42,9 @@ import { blueprintReadAnswer, encodePng, mockBlueprint, openPackData, tmpDir, wa
 import { readBlueprintAnswer, readSchematic } from './mock-bridge.ts'
 import { panelClient, panelDeps, startPanel } from './panel-harness.ts'
 
-const it = base.extend('dir', () => tmpDir()).extend('s', () => setup()).extend('lines', () => makeAgent())
+const it = base.extend('dir', () => tmpDir()).extend('s', () => setup()).extend('anon', () => setup({ login: false })).extend('lines', () => makeAgent())
+/** The same, with the two real lines connected. */
+const itWithLines = it.extend('s', ({ lines }) => setup({ lines }))
 
 const FULL_KEY = 'sk-live-ABCDEFGHIJKLMNOP-9876'
 
@@ -48,26 +52,35 @@ const FULL_KEY = 'sk-live-ABCDEFGHIJKLMNOP-9876'
 const skinValue = (hash: string, timestamp = 1) =>
   Buffer.from(JSON.stringify({ timestamp, profileName: 'Notch', textures: { SKIN: { url: `http://textures.minecraft.net/texture/${hash}` } } })).toString('base64')
 
-/**
- * lines: with it the two real lines are connected (made by agent-harness's makeAgent: real Lines, two histories, a
- * fake game and fake models);
- * without it there is a stub that only notes what it received.
- */
+/** The pages: a stand-in for the static export (brain/panel/out), so these tests need no build. */
 const PANEL_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'panel-export')
 
-async function setup(env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtlas; structures?: StructureBook; guide?: GuideBook; tooltips?: TooltipTable; log?: ActivityLog; dir?: { dir: string }; lines?: AgentHarness; icons?: ItemIcons; packdata?: PackData; planner?: PlannerWorkspace; skinPictures?: SkinPictures; chatgpt?: ChatGptAccount } = {}) {
+interface SetupOptions extends Partial<Pick<PanelDeps, 'textures' | 'structures' | 'guide' | 'tooltips' | 'log' | 'icons' | 'planner' | 'skinPictures' | 'chatgpt'>> {
+  env?: NodeJS.ProcessEnv
+  dir?: { dir: string }
+  packdata?: PackData
+  /**
+   * With it the two real lines are connected (made by agent-harness's makeAgent: real Lines, two histories, a fake
+   * game and fake models); without it there is a stub that only notes what it received.
+   */
+  lines?: AgentHarness
+  /** false: nobody has logged in yet. */
+  login?: boolean
+}
+
+/** A panel with its owner logged in. */
+async function setup({ env = {}, dir, packdata, lines, login = true, ...parts }: SetupOptions = {}) {
   /**
    * What Mojang pretends to answer when a skin is looked up (by account name in lower case); accounts not listed are
    * no_account.
    */
   const skins: Record<string, SkinLookup> = {}
-  const looked: string[] = []
   /** Whether the bridge is connected (this is what the panel looks at, not the fake game's connected). */
   const link = { state: 'connected' }
-  const tmp = opts.dir ?? opts.lines ?? tmpDir()
+  const tmp = dir ?? lines ?? tmpDir()
   const config = new ConfigStore(tmp.dir, overridesFromEnv(env))
-  const game = opts.lines?.game ?? new FakeGame()
-  const log = opts.lines?.log ?? opts.log ?? new ActivityLog()
+  const game = lines?.game ?? new FakeGame()
+  const log = lines?.log ?? parts.log ?? new ActivityLog()
   const memory = new MemoryStore(tmp.dir, () => config.get().bot.limits.memoryMaxChars)
   const manuals = new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals'))
   const design = new DesignWorkspace({ dataDir: tmp.dir })
@@ -80,40 +93,28 @@ async function setup(env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtla
   const asked: ProviderConfig[] = []
   const remote: { result: RemoteModelsResult } = { result: { ok: true, models: [] } }
   let expectedCancels = 0
-  if (opts.planner) testEnd.register(() => opts.planner!.close())
+  if (parts.planner) testEnd.register(() => parts.planner!.close())
   const deps = panelDeps(tmp.dir, {
-    // The pages: a stand-in for the static export (brain/panel/out), so these tests need no build
+    ...parts,
+    ...(lines ? { history: lines.history, talkHistory: lines.talkHistory } : {}),
     panelDir: PANEL_FIXTURE,
     config,
     memory,
     log,
-    ...(opts.lines ? { history: opts.lines.history, talkHistory: opts.lines.talkHistory } : {}),
     manuals,
     design,
-    ...(opts.planner ? { planner: opts.planner } : {}),
     feedback,
     pictures,
-    ...(opts.textures ? { textures: opts.textures } : {}),
-    ...(opts.structures ? { structures: opts.structures } : {}),
-    ...(opts.guide ? { guide: opts.guide } : {}),
-    ...(opts.tooltips ? { tooltips: opts.tooltips } : {}),
     // Base methods: stored in the same data directory; the recipe book for checking entries is there only when given
     methods: new MethodStore(tmp.dir),
+    methodsEnv: () => ({ book: packdata?.recipes, items: packdata?.items, fluids: packdata?.fluids }),
     // To-do list: with the two real lines connected, use theirs (so that what is changed on the panel is seen by the
     // work line)
-    todo: opts.lines?.todo ?? new TodoStore(tmp.dir),
-    methodsEnv: () => ({ book: opts.packdata?.recipes, items: opts.packdata?.items, fluids: opts.packdata?.fluids }),
-    // Item icons: tests don't look for this machine's packdata, so they are there only when given
-    ...(opts.icons ? { icons: opts.icons } : {}),
+    todo: lines?.todo ?? new TodoStore(tmp.dir),
     bridge: new BridgeApi(game),
     bridgeStatus: () => ({ state: link.state as 'connected', address: '127.0.0.1:1' }),
-    lookUpSkin: async (account) => {
-      looked.push(account)
-      return skins[account.toLowerCase()] ?? { ok: false, reason: 'no_account' }
-    },
-    ...(opts.skinPictures ? { skinPictures: opts.skinPictures } : {}),
-    ...(opts.chatgpt ? { chatgpt: opts.chatgpt } : {}),
-    agent: opts.lines?.agent ?? {
+    lookUpSkin: async (account) => skins[account.toLowerCase()] ?? { ok: false, reason: 'no_account' },
+    agent: lines?.agent ?? {
       handleEvent: (ev) => events.push(ev),
       status: () => ({ busy: false, pending: 0, background: 0, botOnline: true, trackedTasks: [] }),
       ownCancel: async (fn) => {
@@ -130,34 +131,91 @@ async function setup(env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtla
       return remote.result
     },
   })
-  const { port, origin } = await startPanel(deps)
-  const { call, login, cookie, setCookie } = panelClient(() => origin, () => config.get().panel.password)
-  return { tmp, config, game, log, memory, manuals, design, feedback, pictures, clock, events, tested, asked, remote, skins, looked, link, call, login, origin, port, cookie, cancels: () => expectedCancels, setCookie }
+  const { origin } = await startPanel(deps)
+  const client = panelClient(() => origin, () => config.get().panel.password)
+  if (login) await client.login()
+  return {
+    ...client,
+    tmp, config, game, log, memory, manuals, design, feedback, pictures, clock, events, tested, asked, remote, skins, link, origin,
+    cancels: () => expectedCancels,
+    /** The texts of the activity log, oldest first. */
+    logged: () => log.recent(0, 100).map((e) => e.text),
+    /** What a file in the data directory holds. */
+    stored: (file: string) => JSON.parse(fs.readFileSync(path.join(tmp.dir, file), 'utf8')),
+  }
 }
+
+/** The game's side of a method it refuses. */
+const refuses = (code: BridgeErrorCode, message: string) => () => {
+  throw new BridgeError(code, message)
+}
+
+type Panel = Awaited<ReturnType<typeof setup>>
+
+/** Follows /api/events; frames are the events received so far, as they came. */
+async function follow(s: Panel) {
+  const res = await fetch(`${s.origin}/api/events`, { headers: { cookie: s.cookie() } })
+  const reader = res.body!.getReader()
+  const decoder = new TextDecoder()
+  let received = ''
+  const pump = (async () => {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) return
+      received += decoder.decode(value, { stream: true })
+    }
+  })()
+  return {
+    res,
+    until: (text: string) => waitFor(text, () => received.includes(text)),
+    frames: () => received.split('\n\n').filter((f) => f.includes('data: ')).map((raw) => ({ hasId: /^id: \d+$/m.test(raw), data: JSON.parse(raw.split('data: ')[1]!) })),
+    close: () => reader.cancel().then(() => pump),
+  }
+}
+
+/** A picture the panel answers with, decoded when it is one. */
+async function pictureOf(s: Panel, route: string) {
+  const got = await s.file(route)
+  return { ...got, image: got.status === 200 ? decodePng(got.bytes) : { width: 0, height: 0, rgba: Buffer.alloc(0) } }
+}
+
+type Pixels = { width: number; rgba: Buffer }
+const RED = [151, 52, 49]
+const BLUE = [46, 57, 142]
+/** The color in column x and row y of a picture that is three cells wide (the middle of the cell). */
+const cellColor = ({ width, rgba }: Pixels, x: number, y: number): number[] => {
+  const at = (Math.floor(((y + 0.5) * width) / 3) * width + Math.floor(((x + 0.5) * width) / 3)) * 4
+  return [...rgba.subarray(at, at + 3)]
+}
+const countPixels = ({ rgba }: Pixels, c: number[]): number => {
+  let n = 0
+  for (let at = 0; at < rgba.length; at += 4) if (rgba[at] === c[0] && rgba[at + 1] === c[1] && rgba[at + 2] === c[2]) n++
+  return n
+}
+
+/** Notch's skin as the lookup gives it. */
+const NOTCH = { account: 'Notch', value: skinValue('a1'), signature: 'c2lnMQ==' }
 
 describe('panel: static analysis of production lines', () => {
   it('Reading real calculation records, the full original plan and the report download; paging and errors are clear, and the HTTP entry starts neither calculations nor actions of the body', async ({ dir: tmp }) => {
     const engine = new PlannerEngine()
     const planner = new PlannerWorkspace({ directory: path.join(tmp.dir, 'production-plans'), engine })
-    const s = await setup({}, { dir: tmp, planner })
+    const s = await setup({ dir: tmp, planner })
     const project = structuredClone(NATIVE_PROJECT_EXAMPLE)
     project.name = '<img src=x onerror="window.injected=true"> native plan'
     project.metadata = { source: 'Do not translate this native data.' }
     const record = await planner.solve(project)
     assert.equal(record.outcome, 'calculated')
     await s.login()
-    const list = await s.call('GET', '/api/production?limit=1')
-    assert.equal(list.status, 200)
+    const list = await s.ok('GET', '/api/production?limit=1')
     assert.equal(list.json.items[0].id, record.id)
     assert.equal(list.json.items[0].namePreview, project.name)
     assert.equal(list.json.items[0].explanation, undefined)
-    const page = await s.call('GET', `/api/production/record?id=${record.id}&section=machines&limit=1`)
-    assert.equal(page.status, 200)
+    const page = await s.ok('GET', `/api/production/record?id=${record.id}&section=machines&limit=1`)
     assert.equal(page.json.items[0].buildMachines, 1)
     assert.equal(page.json.summary.staticAnalysis, true)
     assert.equal(page.json.summary.averageEuT, 2)
-    const full = await s.call('GET', `/api/production/export?id=${record.id}`)
-    assert.equal(full.status, 200)
+    const full = await s.ok('GET', `/api/production/export?id=${record.id}`)
     assert.match(full.headers.get('content-disposition') ?? '', /attachment; filename="pp_.*\.json"/)
     assert.deepEqual(full.json, record)
     const original = await s.call('GET', `/api/production/export?id=${record.id}&format=project`)
@@ -174,10 +232,7 @@ describe('panel: static analysis of production lines', () => {
   })
 
   it('When an older assembly has no calculation module it clearly says so, instead of pretending that there are no plans', async ({ s }) => {
-    await s.login()
-    const res = await s.call('GET', '/api/production')
-    assert.equal(res.status, 503)
-    assert.equal(res.json.error.code, 'unavailable')
+    assert.deepEqual(await s.refusal('GET', '/api/production'), [503, 'unavailable'])
   })
 })
 
@@ -190,12 +245,11 @@ const PROVIDER = {
 }
 
 describe('panel: authentication', () => {
-  it('Without a login the page opens, but every data endpoint returns 401', async ({ s }) => {
-    const page = await s.call('GET', '/')
-    assert.equal(page.status, 200)
+  it('Without a login the page opens, but every data endpoint returns 401', async ({ anon: s }) => {
+    const page = await s.ok('GET', '/')
     assert.match(page.text, /<title>AI player/)
-    assert.equal((await s.call('GET', '/_next/static/chunks/app.js')).status, 200)
-    assert.equal((await s.call('GET', '/_next/static/chunks/panel.css')).status, 200)
+    await s.ok('GET', '/_next/static/chunks/app.js')
+    await s.ok('GET', '/_next/static/chunks/panel.css')
     for (const route of ['/api/overview', '/api/providers', '/api/bot', '/api/memory', '/api/manuals', '/api/blueprints', '/api/drafts', '/api/drafts/view?name=x', '/api/drafts/picture?name=x', '/api/drafts/model?name=x', '/api/pictures/file?id=x', '/api/pictures/model?id=x', '/api/structures', '/api/structures/model?id=x', '/api/textures/atlas.png', '/api/images', '/api/images/file?name=x', '/api/feedback', '/api/feedback/view?id=f1', '/api/feedback/export', '/api/production', '/api/production/record?id=x', '/api/production/export?id=x', '/api/events', '/api/log', '/api/log?before=5', '/api/status', '/api/runs', '/api/runs/records?id=r1', '/api/blueprints/read?name=x', '/api/blueprints/view?name=x', '/api/blueprints/picture?name=x', '/api/blueprints/model?name=x', '/api/live', '/api/minimap', '/api/icons/sheet?n=0', '/api/items/names?q=minecraft:dirt/0']) {
       assert.equal((await s.call('GET', route)).status, 401, route)
     }
@@ -213,7 +267,7 @@ describe('panel: authentication', () => {
     assert.equal(s.game.calls.length, 0)
   })
 
-  it("A wrong password doesn't log in; the right one gets a session cookie that is HttpOnly and SameSite=Strict, and access works after that", async ({ s }) => {
+  it("A wrong password doesn't log in; the right one gets a session cookie that is HttpOnly and SameSite=Strict, and access works after that", async ({ anon: s }) => {
     const bad = await s.call('POST', '/api/login', { password: 'guess' })
     assert.equal(bad.status, 401)
     assert.equal(bad.headers.getSetCookie().length, 0)
@@ -225,12 +279,12 @@ describe('panel: authentication', () => {
     assert.match(setCookie, /^aiplayer_session_\d+=[^;]+;/)
     assert.match(setCookie, /HttpOnly/)
     assert.match(setCookie, /SameSite=Strict/)
-    assert.equal((await s.call('GET', '/api/overview')).status, 200)
+    await s.ok('GET', '/api/overview')
     assert.deepEqual((await s.call('GET', '/api/session')).json, { authenticated: true })
   })
 
-  it('The password generated at the first start is random and stored in the configuration file', async ({ s }) => {
-    const onDisk = JSON.parse(fs.readFileSync(path.join(s.tmp.dir, 'config.json'), 'utf8'))
+  it('The password generated at the first start is random and stored in the configuration file', async ({ anon: s }) => {
+    const onDisk = s.stored('config.json')
     assert.equal(onDisk.panel.password, s.config.get().panel.password)
     assert.ok(onDisk.panel.password.length >= 20)
     assert.equal(s.config.passwordGenerated, true)
@@ -240,7 +294,7 @@ describe('panel: authentication', () => {
     assert.equal(again.get().panel.password, onDisk.panel.password)
   })
 
-  it("After 5 wrong passwords in a row it is locked for a while, when even the right password doesn't work", async ({ s }) => {
+  it("After 5 wrong passwords in a row it is locked for a while, when even the right password doesn't work", async ({ anon: s }) => {
     for (let i = 0; i < 5; i++) assert.equal((await s.call('POST', '/api/login', { password: `wrong${i}` })).status, 401)
     const locked = await s.call('POST', '/api/login', { password: s.config.get().panel.password })
     assert.equal(locked.status, 429)
@@ -248,9 +302,7 @@ describe('panel: authentication', () => {
   })
 
   it('Writes need an Origin of the same site: without one or from another site they are refused, and nothing happens', async ({ s }) => {
-    await s.login()
-    const foreign = await s.call('POST', '/api/command', { text: 'Empty the chests' }, { origin: 'https://evil.example' })
-    assert.equal(foreign.status, 403)
+    assert.equal((await s.call('POST', '/api/command', { text: 'Empty the chests' }, { origin: 'https://evil.example' })).status, 403)
     const none = await fetch(`${s.origin}/api/command`, {
       method: 'POST',
       headers: { cookie: (await s.login()).headers.getSetCookie()[0]!.split(';')[0]!, 'content-type': 'application/json' },
@@ -263,15 +315,12 @@ describe('panel: authentication', () => {
   })
 
   it('After changing the password, old sessions stop working at once', async ({ s }) => {
-    await s.login()
-    assert.equal((await s.call('GET', '/api/overview')).status, 200)
-    s.config.update((c) => {
-      c.panel.password = 'a-new-password-chosen-by-owner'
-    })
+    await s.ok('GET', '/api/overview')
+    s.config.update((c) => void (c.panel.password = 'a-new-password-chosen-by-owner'))
     assert.equal((await s.call('GET', '/api/overview')).status, 401)
   })
 
-  it("Files outside the panel directory can't be read through a path", async ({ s }) => {
+  it("Files outside the panel directory can't be read through a path", async ({ anon: s }) => {
     for (const p of ['/../server.ts', '/..%2f..%2f..%2fdata%2fconfig.json', '/.env', '/public/app.js', '/config.json']) {
       const res = await fetch(`${s.origin}${p}`)
       assert.equal(res.status, 404, p)
@@ -279,22 +328,9 @@ describe('panel: authentication', () => {
   })
 })
 
-describe('panel: the page', () => {
-  it('Every script and stylesheet the front page refers to can be fetched (with one missing the whole page is blank), and it only refers to its own files', async ({ s }) => {
-    const page = (await s.call('GET', '/')).text
-    const refs = [...page.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]!)
-    assert.deepEqual(refs.filter((u) => !u.startsWith('/') && !u.startsWith('data:')), [])
-    const assets = refs.filter((u) => u.startsWith('/_next/'))
-    assert.ok(assets.length >= 2)
-    for (const file of assets) assert.equal((await s.call('GET', file)).status, 200, file)
-  })
-})
-
 describe('panel: API keys can be written, not read', () => {
   it('After saving, no endpoint gives back the whole key, only a mask and an "is set" flag; the key in the configuration file works', async ({ s }) => {
-    await s.login()
-    const created = await s.call('POST', '/api/providers', PROVIDER)
-    assert.equal(created.status, 200)
+    const created = await s.ok('POST', '/api/providers', PROVIDER)
     const listed = await s.call('GET', '/api/providers')
     const overview = await s.call('GET', '/api/overview')
     for (const res of [created, listed, overview]) {
@@ -313,11 +349,9 @@ describe('panel: API keys can be written, not read', () => {
   })
 
   it('An empty key while editing means no change; it is replaced only when a new value is filled in', async ({ s }) => {
-    await s.login()
     const id = (await s.call('POST', '/api/providers', PROVIDER)).json.provider.id as string
 
-    const renamed = await s.call('PUT', `/api/providers/${id}`, { ...PROVIDER, apiKey: '', label: 'Renamed' })
-    assert.equal(renamed.status, 200)
+    await s.ok('PUT', `/api/providers/${id}`, { ...PROVIDER, apiKey: '', label: 'Renamed' })
     assert.equal(s.config.activeProvider()?.apiKey, FULL_KEY)
     assert.equal(s.config.activeProvider()?.label, 'Renamed')
     // Changing the provider doesn't touch its models
@@ -328,20 +362,16 @@ describe('panel: API keys can be written, not read', () => {
   })
 
   it('Changing the address of the service to another host without filling in the key again is refused (or the key could be stolen that way)', async ({ s }) => {
-    await s.login()
     const id = (await s.call('POST', '/api/providers', PROVIDER)).json.provider.id as string
-    const moved = await s.call('PUT', `/api/providers/${id}`, { ...PROVIDER, apiKey: '', baseUrl: 'https://attacker.example/v1' })
-    assert.equal(moved.status, 400)
+    assert.equal((await s.call('PUT', `/api/providers/${id}`, { ...PROVIDER, apiKey: '', baseUrl: 'https://attacker.example/v1' })).status, 400)
     assert.equal(s.config.activeProvider()?.baseUrl, 'https://api.example.com/v1')
-    const probed = await s.call('POST', '/api/providers/test', { ...PROVIDER, id, apiKey: '', baseUrl: 'https://attacker.example/v1' })
-    assert.equal(probed.status, 400)
+    assert.equal((await s.call('POST', '/api/providers/test', { ...PROVIDER, id, apiKey: '', baseUrl: 'https://attacker.example/v1' })).status, 400)
     assert.equal(s.tested.length, 0)
     // Another path on the same host is allowed
-    assert.equal((await s.call('PUT', `/api/providers/${id}`, { ...PROVIDER, apiKey: '', baseUrl: 'https://api.example.com/openai/v1' })).status, 200)
+    await s.ok('PUT', `/api/providers/${id}`, { ...PROVIDER, apiKey: '', baseUrl: 'https://api.example.com/openai/v1' })
   })
 
   it('Testing the connection uses the stored key, and the result has no key in it', async ({ s }) => {
-    await s.login()
     const id = (await s.call('POST', '/api/providers', PROVIDER)).json.provider.id as string
     const res = await s.call('POST', '/api/providers/test', { ...PROVIDER, id, apiKey: '', model: 'gpt-draft' })
     assert.deepEqual(res.json, { ok: true, durationMs: 12, model: 'gpt-draft', reply: 'pong' })
@@ -352,7 +382,6 @@ describe('panel: API keys can be written, not read', () => {
   })
 
   it("Custom request headers as sensitive as a key show only a mask too, and handing it back unchanged doesn't overwrite them with the mask", async ({ s }) => {
-    await s.login()
     const headers = { 'x-api-key': 'secret-gateway-token-7777', 'anthropic-beta': 'tools-2024' }
     const created = await s.call('POST', '/api/providers', { ...PROVIDER, extraHeaders: headers })
     const shown = created.json.provider.extraHeaders
@@ -362,7 +391,6 @@ describe('panel: API keys can be written, not read', () => {
   })
 
   it('Several providers can be stored, the one in use switched, and providers deleted', async ({ s }) => {
-    await s.login()
     const a = (await s.call('POST', '/api/providers', PROVIDER)).json.provider.id as string
     const b = (await s.call('POST', '/api/providers', { ...PROVIDER, kind: 'anthropic-messages', label: 'Spare', baseUrl: 'https://api.anthropic.example', model: 'claude-x' })).json.provider.id as string
     assert.equal(s.config.get().activeProviderId, a)
@@ -376,7 +404,6 @@ describe('panel: API keys can be written, not read', () => {
   })
 
   it('An invalid provider configuration is refused with the reason', async ({ s }) => {
-    await s.login()
     const badUrl = await s.call('POST', '/api/providers', { ...PROVIDER, baseUrl: 'api.example.com' })
     const badKind = await s.call('POST', '/api/providers', { ...PROVIDER, kind: 'gemini' })
     const noModel = await s.call('POST', '/api/providers', { ...PROVIDER, model: ' ' })
@@ -389,7 +416,7 @@ describe('panel: API keys can be written, not read', () => {
 
 describe('panel: the ChatGPT plan sign-in', () => {
   /** A panel whose brain has a ChatGPT account in its data directory, with OpenAI's endpoints played by a stand-in. */
-  const withAccount = async (saved?: ReturnType<typeof credentials>) => {
+  const withAccount = async ({ saved, login }: { saved?: ReturnType<typeof credentials>; login?: boolean } = {}) => {
     const dir = tmpDir()
     const fake = new FakeOpenAi()
     const chatgpt = new ChatGptAccount({ dir: path.join(dir.dir, 'chatgpt'), fetch: fake.fetch })
@@ -398,25 +425,21 @@ describe('panel: the ChatGPT plan sign-in', () => {
       fs.writeFileSync(path.join(chatgpt.dir, 'credentials.json'), JSON.stringify(saved))
     }
     onTestFinished(() => chatgpt.close())
-    const s = await setup({}, { dir, chatgpt })
+    const s = await setup({ dir, chatgpt, ...(login !== undefined ? { login } : {}) })
     return { ...s, fake, chatgpt }
   }
 
   it('Needs a login like everything else, and a brain without the account says so', async () => {
-    const s = await withAccount()
+    const s = await withAccount({ login: false })
     assert.equal((await s.call('GET', '/api/chatgpt')).status, 401)
     assert.equal((await s.call('POST', '/api/chatgpt/login', {})).status, 401)
     const bare = await setup()
-    await bare.login()
     assert.equal((await bare.call('GET', '/api/chatgpt')).status, 404)
   })
 
   it('The owner agrees to the notice first, which is recorded and logged; then the sign-in is finished from the pasted address, and no answer ever holds a token', async () => {
     const s = await withAccount()
-    await s.login()
-    s.config.update((c) => {
-      c.bot.owners = ['Steve']
-    })
+    s.config.update((c) => void (c.bot.owners = ['Steve']))
     const answers: unknown[] = []
     const call = async (method: string, route: string, body?: unknown) => {
       const res = await s.call(method, route, body)
@@ -463,8 +486,7 @@ describe('panel: the ChatGPT plan sign-in', () => {
   })
 
   it('Signing out says whether OpenAI confirmed it, and is logged; a sign-in under way can be given up', async () => {
-    const s = await withAccount(credentials())
-    await s.login()
+    const s = await withAccount({ saved: credentials() })
     s.chatgpt.agree()
     const started = await s.call('POST', '/api/chatgpt/login', {})
     assert.equal(started.json.login.state, 'pending')
@@ -481,13 +503,11 @@ describe('panel: the ChatGPT plan sign-in', () => {
 describe('panel: several models under one provider', () => {
   /** Creates a provider (with a first model gpt-x) and returns it with that model's id. */
   async function withProvider(s: Awaited<ReturnType<typeof setup>>) {
-    const created = await s.call('POST', '/api/providers', PROVIDER)
-    assert.equal(created.status, 200, created.text)
+    const created = await s.ok('POST', '/api/providers', PROVIDER)
     return { providerId: created.json.provider.id as string, firstId: created.json.provider.models[0].id as string }
   }
 
   it("Adding more models under the same provider: each has its own name and settings (output limit, temperature, timeout, extra parameters, switches), and the provider's address and key are shared", async ({ s }) => {
-    await s.login()
     const { providerId, firstId } = await withProvider(s)
     const added = await s.call('POST', `/api/providers/${providerId}/models`, {
       name: 'gpt-x-thinking',
@@ -528,8 +548,7 @@ describe('panel: several models under one provider', () => {
     await s.call('POST', '/api/providers/test', { id: providerId, name: 'gpt-draft', maxOutputTokens: 100 })
     assert.deepEqual([s.tested[1]!.model, s.tested[1]!.maxOutputTokens, s.tested[1]!.apiKey, s.tested[1]!.extraBody], ['gpt-draft', 100, FULL_KEY, undefined])
 
-    const edited = await s.call('PUT', `/api/providers/${providerId}/models/${thinkingId}`, { name: 'gpt-x-thinking', label: 'Thinking', maxOutputTokens: 4000 })
-    assert.equal(edited.status, 200, edited.text)
+    const edited = await s.ok('PUT', `/api/providers/${providerId}/models/${thinkingId}`, { name: 'gpt-x-thinking', label: 'Thinking', maxOutputTokens: 4000 })
     assert.deepEqual(edited.json.model, { id: thinkingId, name: 'gpt-x-thinking', label: 'Thinking', maxOutputTokens: 4000 })
     assert.equal((await s.call('POST', `/api/providers/${providerId}/models`, { name: '  ' })).status, 400)
     assert.equal((await s.call('PUT', `/api/providers/${providerId}/models/nope`, { name: 'x' })).status, 404)
@@ -537,11 +556,9 @@ describe('panel: several models under one provider', () => {
   })
 
   it('The "can see pictures" switch of a model: off by default; once on it is stored, the configuration passed to the model layer has it, and testing the connection goes by it', async ({ s }) => {
-    await s.login()
     const { providerId, firstId } = await withProvider(s)
     assert.equal(s.config.activeProvider()?.vision, undefined)
-    const seeing = await s.call('POST', `/api/providers/${providerId}/models`, { name: 'gpt-x-vision', vision: true })
-    assert.equal(seeing.status, 200, seeing.text)
+    const seeing = await s.ok('POST', `/api/providers/${providerId}/models`, { name: 'gpt-x-vision', vision: true })
     assert.deepEqual(seeing.json.model, { id: seeing.json.model.id, name: 'gpt-x-vision', label: '', vision: true })
     await s.call('POST', '/api/models/use', { providerId, modelId: seeing.json.model.id })
     assert.equal(s.config.activeProvider()?.vision, true)
@@ -558,7 +575,6 @@ describe('panel: several models under one provider', () => {
   })
 
   it('Switching the model in use: the next call already uses its settings; the log notes it; the switch in the page header gets all that can be chosen', async ({ s }) => {
-    await s.login()
     const { providerId, firstId } = await withProvider(s)
     const thinkingId = (await s.call('POST', `/api/providers/${providerId}/models`, { name: 'gpt-x-thinking', label: 'Thinking', extraBody: { reasoning_effort: 'high' } })).json.model.id as string
     const other = await s.call('POST', '/api/providers', { ...PROVIDER, kind: 'anthropic-messages', label: 'Spare', baseUrl: 'https://api.anthropic.example', model: 'claude-x', options: { authStyle: 'bearer', promptCaching: false } })
@@ -568,8 +584,7 @@ describe('panel: several models under one provider', () => {
     // the model
     assert.deepEqual([other.json.provider.options, other.json.provider.models[0].options], [{ authStyle: 'bearer' }, { promptCaching: false }])
 
-    const switched = await s.call('POST', '/api/models/use', { providerId, modelId: thinkingId })
-    assert.equal(switched.status, 200, switched.text)
+    const switched = await s.ok('POST', '/api/models/use', { providerId, modelId: thinkingId })
     assert.deepEqual([switched.json.activeProviderId, switched.json.activeModelId], [providerId, thinkingId])
     assert.deepEqual([s.config.activeProvider()?.model, s.config.activeProvider()?.extraBody], ['gpt-x-thinking', { reasoning_effort: 'high' }])
     assert.ok(s.log.recent(0, 50).some((e) => e.kind === 'info' && e.text === "Both lines' models were switched to Main / Thinking on the panel; it takes effect from the next turn."))
@@ -588,7 +603,6 @@ describe('panel: several models under one provider', () => {
   })
 
   it("Deleting models: deleting the one in use switches to the first one left under the same provider; when all are deleted there is no model configured, and it doesn't jump to another provider by itself", async ({ s }) => {
-    await s.login()
     const { providerId, firstId } = await withProvider(s)
     const secondId = (await s.call('POST', `/api/providers/${providerId}/models`, { name: 'gpt-y' })).json.model.id as string
     await s.call('POST', '/api/providers', { ...PROVIDER, label: 'Spare', model: 'other-model' })
@@ -605,7 +619,6 @@ describe('panel: several models under one provider', () => {
   })
 
   it('Fetching the list of models from the API: it asks with the stored key and gives the list; when that fails people see the reason (typing it in still works); a draft being filled in can fetch too', async ({ s }) => {
-    await s.login()
     const { providerId } = await withProvider(s)
     s.remote.result = { ok: true, models: [{ id: 'gpt-x' }, { id: 'gpt-y', label: 'GPT Y' }] }
     const pulled = await s.call('POST', '/api/providers/remote-models', { id: providerId })
@@ -614,8 +627,7 @@ describe('panel: several models under one provider', () => {
     assert.equal(pulled.text.includes(FULL_KEY), false)
 
     s.remote.result = { ok: false, error: { kind: 'auth', status: 401, message: 'Incorrect API key provided' } }
-    const failed = await s.call('POST', '/api/providers/remote-models', { id: providerId })
-    assert.equal(failed.status, 200)
+    const failed = await s.ok('POST', '/api/providers/remote-models', { id: providerId })
     assert.deepEqual(failed.json, { ok: false, error: { kind: 'auth', status: 401, message: 'Incorrect API key provided' } })
 
     // A provider that isn't saved yet: asked with the address and key from the form
@@ -623,16 +635,14 @@ describe('panel: several models under one provider', () => {
     assert.deepEqual([s.asked[2]!.kind, s.asked[2]!.baseUrl, s.asked[2]!.apiKey, s.asked[2]!.options], ['anthropic-messages', 'https://gateway.example', 'sk-draft-key-000001', { authStyle: 'bearer' }])
     // When a saved provider is being edited and its address points to another host without the key being entered
     // again: the stored key isn't used for asking
-    const moved = await s.call('POST', '/api/providers/remote-models', { ...PROVIDER, id: providerId, apiKey: '', baseUrl: 'https://attacker.example/v1' })
-    assert.equal(moved.status, 400)
+    assert.equal((await s.call('POST', '/api/providers/remote-models', { ...PROVIDER, id: providerId, apiKey: '', baseUrl: 'https://attacker.example/v1' })).status, 400)
     assert.equal(s.asked.length, 3)
   })
 })
 
 describe('panel: conversation, AI player, memory', () => {
   it('What is sent in the chat box goes to the agent as an instruction from the panel', async ({ s }) => {
-    await s.login()
-    assert.equal((await s.call('POST', '/api/command', { text: '  Go home and put the things away  ' })).status, 200)
+    await s.ok('POST', '/api/command', { text: '  Go home and put the things away  ' })
     assert.equal(s.events.length, 1)
     assert.equal(s.events[0]!.type, 'panel_command')
     assert.equal((s.events[0] as { text: string }).text, 'Go home and put the things away')
@@ -640,62 +650,35 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it('Live log: on connecting the existing entries come first, and later ones are pushed as they happen', async ({ s }) => {
-    const { headers } = await s.login()
     s.log.add({ kind: 'chat', who: 'Steve', text: 'Said before' })
-    const res = await fetch(`${s.origin}/api/events`, { headers: { cookie: headers.getSetCookie()[0]!.split(';')[0]! } })
-    assert.equal(res.status, 200)
-    assert.match(res.headers.get('content-type') ?? '', /text\/event-stream/)
-    const reader = res.body!.getReader()
-    const decoder = new TextDecoder()
-    let received = ''
-    const pump = (async () => {
-      for (;;) {
-        const { value, done } = await reader.read()
-        if (done) return
-        received += decoder.decode(value, { stream: true })
-      }
-    })()
-    await waitFor('backlog', () => received.includes('Said before'))
+    const live = await follow(s)
+    assert.equal(live.res.status, 200)
+    assert.match(live.res.headers.get('content-type') ?? '', /text\/event-stream/)
+    await live.until('Said before')
     s.log.add({ kind: 'say', who: 'Alu', text: 'Said just now' })
-    await waitFor('live entry', () => received.includes('Said just now'))
-    const frames = received.split('\n\n').filter((f) => f.includes('data: '))
-    const last = JSON.parse(frames.at(-1)!.split('data: ')[1]!)
-    assert.deepEqual([last.kind, last.who, last.text], ['say', 'Alu', 'Said just now'])
-    assert.match(frames.at(-1)!, /^id: \d+$/m)
-    await reader.cancel()
-    await pump
+    await live.until('Said just now')
+    const last = live.frames().at(-1)!
+    assert.deepEqual([last.data.kind, last.data.who, last.data.text, last.hasId], ['say', 'Alu', 'Said just now', true])
+    await live.close()
   })
 
   it('Live log: entries that are updated (a model call it is thinking through, the summary of a program run) are pushed again with the same id when they change', async ({ s }) => {
-    const { headers } = await s.login()
-    const res = await fetch(`${s.origin}/api/events`, { headers: { cookie: headers.getSetCookie()[0]!.split(';')[0]! } })
-    const reader = res.body!.getReader()
-    const decoder = new TextDecoder()
-    let received = ''
-    const pump = (async () => {
-      for (;;) {
-        const { value, done } = await reader.read()
-        if (done) return
-        received += decoder.decode(value, { stream: true })
-      }
-    })()
+    const live = await follow(s)
     const entry = s.log.add({ kind: 'model_call', turn: 3, step: 1, text: 'Step 1: the model is thinking…', call: { state: 'thinking', purpose: 'turn', step: 1, startedAt: 1000 } })
-    await waitFor('the thinking entry', () => received.includes('the model is thinking'))
+    await live.until('the model is thinking')
     s.log.update(entry.id, { text: 'Step 1: 2.0 seconds, 900 in / 12 out tokens, done talking', call: { state: 'done', purpose: 'turn', step: 1, startedAt: 1000, ms: 2000, inputTokens: 900, outputTokens: 12, stop: 'end', toolCalls: 0 } })
-    await waitFor('the settled entry', () => received.includes('done talking'))
-    const raw = received.split('\n\n').filter((f) => f.includes('data: '))
+    await live.until('done talking')
+    const frames = live.frames()
     // The one for a change has no id line of SSE's own (so that reconnecting doesn't send everything after this old
     // id again); the entry's id is in the data
-    assert.deepEqual(raw.map((f) => /^id: \d+$/m.test(f)), [true, false])
-    const frames = raw.map((f) => JSON.parse(f.split('data: ')[1]!))
-    assert.deepEqual(frames.map((f) => [f.id, f.kind, f.turn, f.step, f.call.state, f.call.ms ?? null]), [
+    assert.deepEqual(frames.map((f) => f.hasId), [true, false])
+    assert.deepEqual(frames.map(({ data: f }) => [f.id, f.kind, f.turn, f.step, f.call.state, f.call.ms ?? null]), [
       [entry.id, 'model_call', 3, 1, 'thinking', null],
       [entry.id, 'model_call', 3, 1, 'done', 2000],
     ])
     // Whoever fetches the log afterwards gets the changed entry, and only one
     assert.deepEqual((await s.call('GET', '/api/log')).json.entries.map((e: { id: number; call: { state: string } }) => [e.id, e.call.state]), [[entry.id, 'done']])
-    await reader.cancel()
-    await pump
+    await live.close()
   })
 
   it('Paging back through the conversation log: with before it goes page by page to the beginning (past the 500 entries kept in memory it reads on in the files stored by day), without repeats, gaps or changes of order; updated entries come in their final form; after the brain restarts it still pages back', async ({ dir }) => {
@@ -708,8 +691,7 @@ describe('panel: conversation, AI player, memory', () => {
     for (let n = 2; n <= 400; n++) first.add({ kind: 'info', text: `Today ${n}`, time: start + day + n })
     first.update(summary.id, { text: 'Routine r1: finished' }, { persist: true })
     // Restart: only the end of the most recent file is read back into memory
-    const s = await setup({}, { dir, log: new ActivityLog(dir.dir) })
-    await s.login()
+    const s = await setup({ dir, log: new ActivityLog(dir.dir) })
     const latest = (await s.call('GET', '/api/log?limit=100')).json
     assert.deepEqual([latest.entries.length, latest.entries[0].id, latest.entries.at(-1).id, latest.more], [100, 601, 700, true])
     const seen: { id: number; text: string }[] = [...latest.entries]
@@ -729,7 +711,6 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it('What is in a blueprint: its size and list of materials (with the reason for those a person has to place); the cells too when asked for; when there is no such blueprint or draft it says so', async ({ s }) => {
-    await s.login()
     // 3×2×3: a stone brick floor with a chest on it (which a person has to place)
     const cells = new Uint16Array(18)
     cells.fill(1, 0, 9)
@@ -739,8 +720,7 @@ describe('panel: conversation, AI player, memory', () => {
       if (p.name !== 'hut') throw new BridgeError('bad_request', `no blueprint named ${String(p.name)}`)
       return readBlueprintAnswer(HUT, p)
     }
-    const read = await s.call('GET', '/api/blueprints/read?name=hut')
-    assert.equal(read.status, 200)
+    const read = await s.ok('GET', '/api/blueprints/read?name=hut')
     assert.deepEqual(read.json, {
       name: 'hut',
       source: 'server',
@@ -754,13 +734,11 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual(s.game.callsOf('blueprint.read'), [{ name: 'hut', cells: false }])
     const whole = (await s.call('GET', '/api/blueprints/read?name=hut&cells=1')).json
     assert.deepEqual([whole.sx, whole.sy, whole.sz, whole.palette.map((k: { id: string }) => k.id), whole.cells], [3, 2, 3, ['minecraft:air', 'minecraft:stonebrick', 'minecraft:chest'], [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0]])
-    const missing = await s.call('GET', '/api/blueprints/read?name=nope')
-    assert.deepEqual([missing.status, missing.json.error.code], [502, 'bad_request'])
+    assert.deepEqual(await s.refusal('GET', '/api/blueprints/read?name=nope'), [502, 'bad_request'])
     assert.deepEqual([(await s.call('GET', '/api/blueprints/read?name=../x')).status, (await s.call('GET', '/api/blueprints/read?name=nope&draft=1')).status], [400, 404])
   })
 
   it('AI player settings show in the configuration as soon as they are saved; an invalid name is refused', async ({ s }) => {
-    await s.login()
     const saved = await s.call('PUT', '/api/bot', {
       name: 'Lulu',
       aliases: 'Aru, Lulu',
@@ -781,32 +759,28 @@ describe('panel: conversation, AI player, memory', () => {
     // Limits that weren't submitted keep their values
     assert.equal(bot.limits.historyTokenThreshold, 240000)
 
-    const bad = await s.call('PUT', '/api/bot', { name: 'has space' })
-    assert.equal(bad.status, 400)
+    assert.equal((await s.call('PUT', '/api/bot', { name: 'has space' })).status, 400)
     assert.equal(s.config.get().bot.name, 'Lulu')
   })
 
   it("Renaming and changing the skin: the game changes it first (bot.profile, with its current name), and it is stored only once the game did; the answer says how it went in the game; what is the same as now doesn't bother the game", async ({ s }) => {
-    await s.login()
-    const notch = { account: 'Notch', value: skinValue('a1'), signature: 'c2lnMQ==' }
-    s.skins.notch = { ok: true, skin: notch }
+    s.skins.notch = { ok: true, skin: NOTCH }
     s.game.handlers['bot.profile'] = (p) => ({ name: p.name ?? s.config.get().bot.name, uuid: 'u-1', online: true, ...(p.skin ? { skin: true } : {}) })
 
-    const renamed = await s.call('PUT', '/api/bot', { name: 'Lua', skin: 'notch', aliases: 'Aru' })
-    assert.equal(renamed.status, 200)
-    assert.deepEqual(s.game.callsOf('bot.profile'), [{ bot: 'Alu', name: 'Lua', skin: { value: notch.value, signature: notch.signature } }])
+    const renamed = await s.ok('PUT', '/api/bot', { name: 'Lua', skin: 'notch', aliases: 'Aru' })
+    assert.deepEqual(s.game.callsOf('bot.profile'), [{ bot: 'Alu', name: 'Lua', skin: { value: NOTCH.value, signature: NOTCH.signature } }])
     assert.deepEqual(renamed.json.game, { state: 'applied', online: true, renamed: { was: 'Alu', name: 'Lua' }, skin: 'Notch' })
-    assert.deepEqual([s.config.get().bot.name, s.config.get().bot.skin, s.config.get().bot.aliases], ['Lua', notch, ['Aru']])
-    assert.deepEqual(renamed.json.bot.skin, notch)
-    const logged = s.log.recent(0, 50).map((e) => e.text)
+    assert.deepEqual([s.config.get().bot.name, s.config.get().bot.skin, s.config.get().bot.aliases], ['Lua', NOTCH, ['Aru']])
+    assert.deepEqual(renamed.json.bot.skin, NOTCH)
+    const logged = s.logged()
     assert.ok(logged.includes('Alu was renamed Lua on the panel; it is the same player in the game.'), logged.join('\n'))
     assert.ok(logged.includes('Lua wears the skin of Notch now (set on the panel).'), logged.join('\n'))
 
     // The same name, the same skin image (another signature from looking it up again counts as the same), and
     // removing a skin when there was none: none of these disturbs the game
-    s.skins.notch = { ok: true, skin: { ...notch, value: skinValue('a1', 2), signature: 'c2lnMg==' } }
+    s.skins.notch = { ok: true, skin: { ...NOTCH, value: skinValue('a1', 2), signature: 'c2lnMg==' } }
     const same = await s.call('PUT', '/api/bot', { name: 'Lua', skin: 'Notch' })
-    assert.deepEqual([same.status, same.json.game, s.game.callsOf('bot.profile').length, s.config.get().bot.skin], [200, undefined, 1, notch])
+    assert.deepEqual([same.status, same.json.game, s.game.callsOf('bot.profile').length, s.config.get().bot.skin], [200, undefined, 1, NOTCH])
 
     // Removing the skin: skin null
     const cleared = await s.call('PUT', '/api/bot', { skin: '' })
@@ -830,11 +804,8 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it("Renaming or changing the skin fails: the game refuses, the skin can't be found, or the game doesn't answer in time, and nothing is stored (nor are the other settings of the same submission)", async ({ s }) => {
-    await s.login()
     const before = structuredClone(s.config.get().bot)
-    s.game.handlers['bot.profile'] = () => {
-      throw new BridgeError('denied', 'another bot is named Bob')
-    }
+    s.game.handlers['bot.profile'] = refuses('denied', 'another bot is named Bob')
     const denied = await s.call('PUT', '/api/bot', { name: 'Bob', aliases: 'Bob' })
     assert.deepEqual([denied.status, denied.json.error.code], [502, 'denied'])
     assert.match(denied.json.error.message, /another bot is named Bob/)
@@ -847,41 +818,31 @@ describe('panel: conversation, AI player, memory', () => {
     ]
     for (const [account, answer, status, code] of lookups) {
       s.skins[account] = answer
-      const res = await s.call('PUT', '/api/bot', { name: 'Lua', skin: account })
-      assert.deepEqual([res.status, res.json.error.code], [status, code], account)
+      assert.deepEqual(await s.refusal('PUT', '/api/bot', { name: 'Lua', skin: account }), [status, code], account)
     }
     assert.equal(s.game.callsOf('bot.profile').length, 1, 'a skin that was not found never reaches the game')
     assert.equal((await s.call('PUT', '/api/bot', { skin: 'has space' })).status, 400)
 
-    s.game.handlers['bot.profile'] = () => {
-      throw new BridgeError('timeout', 'no answer within 10000 ms')
-    }
-    const slow = await s.call('PUT', '/api/bot', { name: 'Lua' })
-    assert.deepEqual([slow.status, slow.json.error.code], [504, 'timeout'])
+    s.game.handlers['bot.profile'] = refuses('timeout', 'no answer within 10000 ms')
+    assert.deepEqual(await s.refusal('PUT', '/api/bot', { name: 'Lua' }), [504, 'timeout'])
     assert.deepEqual(s.config.get().bot, before)
   })
 
   it("An old body has no bot.profile: renaming only changes the settings on the brain's side, with a note that the old player stays in the game; the skin goes along the next time it goes online", async ({ s }) => {
-    await s.login()
-    const notch = { account: 'Notch', value: skinValue('a1'), signature: 'c2lnMQ==' }
-    s.skins.notch = { ok: true, skin: notch }
+    s.skins.notch = { ok: true, skin: NOTCH }
     // FakeGame answers unknown_method for methods it doesn't know, like an old body
-    const res = await s.call('PUT', '/api/bot', { name: 'Lua', skin: 'Notch' })
-    assert.equal(res.status, 200)
+    const res = await s.ok('PUT', '/api/bot', { name: 'Lua', skin: 'Notch' })
     assert.deepEqual(res.json.game, { state: 'old_body', renamed: { was: 'Alu', name: 'Lua' }, skin: 'Notch' })
-    assert.deepEqual([s.config.get().bot.name, s.config.get().bot.skin], ['Lua', notch])
-    assert.ok(s.log.recent(0, 50).some((e) => e.text === "Alu was renamed Lua on the panel, but the game's mod is too old to rename a player: the player named Alu stays in the game, and Lua comes online as a new player."))
+    assert.deepEqual([s.config.get().bot.name, s.config.get().bot.skin], ['Lua', NOTCH])
+    assert.ok(s.logged().includes("Alu was renamed Lua on the panel, but the game's mod is too old to rename a player: the player named Alu stays in the game, and Lua comes online as a new player."))
     s.game.online = false
     s.game.handlers['bot.spawn'] = () => ({ name: 'Lua', online: true })
     await s.call('POST', '/api/bot/spawn', {})
-    assert.deepEqual(s.game.callsOf('bot.spawn'), [{ name: 'Lua', skin: { value: notch.value, signature: notch.signature } }])
+    assert.deepEqual(s.game.callsOf('bot.spawn'), [{ name: 'Lua', skin: { value: NOTCH.value, signature: NOTCH.signature } }])
   })
 
   it("The bot isn't in the game yet (not_found) or the game isn't connected: it is stored right away, and the answer says how things are on the game's side", async ({ s }) => {
-    await s.login()
-    s.game.handlers['bot.profile'] = () => {
-      throw new BridgeError('not_found', 'no such bot: Alu')
-    }
+    s.game.handlers['bot.profile'] = refuses('not_found', 'no such bot: Alu')
     assert.deepEqual((await s.call('PUT', '/api/bot', { name: 'Lua' })).json.game, { state: 'not_in_game', renamed: { was: 'Alu', name: 'Lua' } })
     assert.equal(s.config.get().bot.name, 'Lua')
     s.link.state = 'connecting'
@@ -901,41 +862,29 @@ describe('panel: conversation, AI player, memory', () => {
       if (a instanceof Error) throw a
       return a
     }) as typeof globalThis.fetch
-    const s = await setup({}, { skinPictures: new SkinPictures({ fetch }) })
-    const picture = async (route: string) => {
-      const res = await globalThis.fetch(`${s.origin}${route}`, { headers: s.cookie() ? { cookie: s.cookie() } : {} })
-      return { status: res.status, type: res.headers.get('content-type'), cache: res.headers.get('cache-control'), bytes: Buffer.from(await res.arrayBuffer()) }
-    }
-    const error = async (route: string) => {
-      const res = await s.call('GET', route)
-      return [res.status, res.json?.error?.code]
-    }
-
-    assert.deepEqual(await error('/api/bot/skin.png'), [401, 'unauthorized'])
+    const s = await setup({ skinPictures: new SkinPictures({ fetch }), login: false })
+    assert.deepEqual(await s.refusal('GET', '/api/bot/skin.png'), [401, 'unauthorized'])
     await s.login()
     assert.equal((await s.call('GET', '/api/overview')).json.bot.skinPicture, null)
-    assert.deepEqual(await error('/api/bot/skin.png'), [404, 'no_skin'])
+    assert.deepEqual(await s.refusal('GET', '/api/bot/skin.png'), [404, 'no_skin'])
 
     // The owner sets the skin on the panel: the overview says which picture it is now
-    s.skins.notch = { ok: true, skin: { account: 'Notch', value: skinValue('a1'), signature: 'c2lnMQ==' } }
-    assert.equal((await s.call('PUT', '/api/bot', { skin: 'Notch' })).status, 200)
+    s.skins.notch = { ok: true, skin: NOTCH }
+    await s.ok('PUT', '/api/bot', { skin: 'Notch' })
     assert.equal((await s.call('GET', '/api/overview')).json.bot.skinPicture, 'a1')
 
-    const lasting = await picture('/api/bot/skin.png?v=a1')
+    const lasting = await s.file('/api/bot/skin.png?v=a1')
     assert.deepEqual(lasting, { status: 200, type: 'image/png', cache: 'private, max-age=604800, immutable', bytes: png })
     // Without the picture's hash (or with another one) the browser asks again; the brain still has it
-    assert.deepEqual(await picture('/api/bot/skin.png?v=old'), { ...lasting, cache: 'private, no-cache' })
+    assert.deepEqual(await s.file('/api/bot/skin.png?v=old'), { ...lasting, cache: 'private, no-cache' })
     assert.deepEqual(asked, ['https://textures.minecraft.net/texture/a1'], 'fetched once, over https')
 
+    const wear = (hash: string) => s.config.update((c) => void (c.bot.skin = { ...NOTCH, value: skinValue(hash) }))
     // Mojang answers something that is not a skin picture, or cannot be reached: a plain error, and nothing is kept
-    s.config.update((c) => {
-      c.bot.skin = { account: 'Notch', value: skinValue('b2'), signature: 'c2lnMQ==' }
-    })
+    wear('b2')
     answer = () => new Response('<html>Bad gateway</html>', { headers: { 'content-type': 'text/html' } })
-    assert.deepEqual(await error('/api/bot/skin.png?v=b2'), [502, 'bad_answer'])
-    s.config.update((c) => {
-      c.bot.skin = { account: 'Notch', value: skinValue('c3'), signature: 'c2lnMQ==' }
-    })
+    assert.deepEqual(await s.refusal('GET', '/api/bot/skin.png?v=b2'), [502, 'bad_answer'])
+    wear('c3')
     answer = () => new TypeError('fetch failed')
     const away = await s.call('GET', '/api/bot/skin.png?v=c3')
     assert.deepEqual([away.status, away.json.error], [503, { code: 'unreachable', message: 'Could not fetch the skin picture from Mojang: fetch failed' }])
@@ -943,18 +892,17 @@ describe('panel: conversation, AI player, memory', () => {
     // A skin whose picture is anywhere but textures.minecraft.net is never fetched, and the overview has no picture for it
     const elsewhere = Buffer.from(JSON.stringify({ timestamp: 1, profileName: 'Steve', textures: { SKIN: { url: 'https://evil.example/texture/d4' } } })).toString('base64')
     s.skins.steve = { ok: true, skin: { account: 'Steve', value: elsewhere, signature: 'c2lnMQ==' } }
-    assert.equal((await s.call('PUT', '/api/bot', { skin: 'Steve' })).status, 200)
+    await s.ok('PUT', '/api/bot', { skin: 'Steve' })
     assert.equal((await s.call('GET', '/api/overview')).json.bot.skinPicture, null)
-    assert.deepEqual(await error('/api/bot/skin.png'), [404, 'not_mojang'])
+    assert.deepEqual(await s.refusal('GET', '/api/bot/skin.png'), [404, 'not_mojang'])
     assert.equal(asked.length, 3)
 
     // The default skin again: 404
-    assert.equal((await s.call('PUT', '/api/bot', { skin: '' })).status, 200)
-    assert.deepEqual(await error('/api/bot/skin.png?v=a1'), [404, 'no_skin'])
+    await s.ok('PUT', '/api/bot', { skin: '' })
+    assert.deepEqual(await s.refusal('GET', '/api/bot/skin.png?v=a1'), [404, 'no_skin'])
   })
 
   it('The persona prompt can be set back to the default: handing back the default text is stored as "use the default"', async ({ s }) => {
-    await s.login()
     const info = await s.call('GET', '/api/bot')
     assert.equal(info.json.defaultPersona, defaultPersona())
     await s.call('PUT', '/api/bot', { systemPrompt: 'My own' })
@@ -964,22 +912,21 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it('Going online and offline, the invulnerability and hunger switches and canceling tasks are all passed through to the game', async ({ s }) => {
-    await s.login()
     s.game.handlers['bot.spawn'] = () => ({ name: 'Alu', online: true })
     s.game.handlers['bot.despawn'] = () => ({})
     s.game.handlers['bot.configure'] = (p) => ({ settings: p.settings })
     s.game.handlers['task.cancel'] = (p) => ({ canceled: 1, ids: [p.id] })
 
     s.game.online = false
-    assert.equal((await s.call('POST', '/api/bot/spawn', {})).status, 200)
+    await s.ok('POST', '/api/bot/spawn', {})
     assert.equal(s.config.get().bot.wantOnline, true)
     // Clicking "Go online" when it is already online: the body would refuse to spawn it again, so the panel sends
     // nothing and only records the choice
     s.game.online = true
-    assert.equal((await s.call('POST', '/api/bot/spawn', {})).status, 200)
-    assert.equal((await s.call('POST', '/api/bot/configure', { invulnerable: false, hunger: true, fly: true })).status, 200)
+    await s.ok('POST', '/api/bot/spawn', {})
+    await s.ok('POST', '/api/bot/configure', { invulnerable: false, hunger: true, fly: true })
     assert.deepEqual((await s.call('POST', '/api/tasks/cancel', { id: 't7' })).json, { canceled: 1 })
-    assert.equal((await s.call('POST', '/api/bot/despawn', {})).status, 200)
+    await s.ok('POST', '/api/bot/despawn', {})
     assert.equal(s.config.get().bot.wantOnline, false)
 
     assert.deepEqual(s.game.callsOf('bot.spawn'), [{ name: 'Alu' }])
@@ -993,7 +940,6 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it('The settings for going online and offline automatically are in /api/bot: off and 5 minutes by default; they can be changed, and minutes out of range are pulled back; when the owner clicks online or offline by hand while it is offline automatically, it no longer counts as "offline automatically"', async ({ s }) => {
-    await s.login()
     s.game.handlers['bot.spawn'] = () => ({ name: 'Alu', online: true })
     s.game.handlers['bot.despawn'] = () => ({})
     const shown = (await s.call('GET', '/api/bot')).json.bot
@@ -1015,12 +961,9 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual([s.config.get().bot.wantOnline, s.config.get().bot.awayIdle], [true, false])
   })
 
-  it("To-do list: the owner sees the whole list on the panel and can add, change, mark done and delete (the writer is noted as the owner); a wrong change isn't made at all, with an explanation; when he adds something open, the stopped work line is woken", async ({ lines }) => {
-    const s = await setup({}, { lines })
-    await s.login()
+  itWithLines("To-do list: the owner sees the whole list on the panel and can add, change, mark done and delete (the writer is noted as the owner); a wrong change isn't made at all, with an explanation; when he adds something open, the stopped work line is woken", async ({ s, lines }) => {
     assert.deepEqual((await s.call('GET', '/api/todo')).json, { available: true, counts: { open: 0, waiting: 0, done: 0 }, items: [] })
-    const added = await s.call('POST', '/api/todo', { add: [{ text: 'Repair blast furnace 2', note: 'no hurry' }, { text: 'Finish the northern mine' }] })
-    assert.equal(added.status, 200)
+    const added = await s.ok('POST', '/api/todo', { add: [{ text: 'Repair blast furnace 2', note: 'no hurry' }, { text: 'Finish the northern mine' }] })
     assert.deepEqual([added.json.added, added.json.counts], [[1, 2], { open: 2, waiting: 0, done: 0 }])
     assert.deepEqual(
       added.json.items.map((i: { id: number; text: string; state: string; by: string; note?: string }) => [i.id, i.text, i.state, i.by, i.note ?? null]),
@@ -1049,7 +992,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual((await s.call('GET', '/api/todo')).json.items.map((i: { id: number }) => i.id), [2])
     // Stored in the data directory, and it is the one both lines use
     assert.deepEqual(lines.todo.list().map((i) => [i.id, i.state]), [[2, 'waiting']])
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.tmp.dir, 'todo.json'), 'utf8')).items.map((i: { id: number }) => i.id), [2])
+    assert.deepEqual(s.stored('todo.json').items.map((i: { id: number }) => i.id), [2])
   })
 
   it("Base methods: the owner sees all entries on the panel (each with a line for people) and can record, change and delete one (those written on the panel count as set by the owner); wrong ones aren't recorded, with an explanation, just as with the tool; they are stored in the data directory", async ({ dir }) => {
@@ -1057,12 +1000,10 @@ describe('panel: conversation, AI player, memory', () => {
     writePlanFixture(book)
     const packdata = openPackData(book)
     useLocalNames(packdata.items)
-    const s = await setup({}, { dir, packdata })
-    await s.login()
+    const s = await setup({ dir, packdata })
     assert.deepEqual((await s.call('GET', '/api/methods')).json, { available: true, total: 0, counts: { part: 0, ready: 0, same: 0, order: 0, thing: 0, machine: 0 }, entries: [] })
     // Record four: a kind of part, the general order, an equally specific thing, a machine
-    const plate = await s.call('PUT', '/api/methods', { part: 'plate', way: '卷板机', from: 'ingot', why: 'one ingot per plate' })
-    assert.equal(plate.status, 200)
+    const plate = await s.ok('PUT', '/api/methods', { part: 'plate', way: '卷板机', from: 'ingot', why: 'one ingot per plate' })
     assert.deepEqual([plate.json.replaced, plate.json.entry.key, plate.json.entry.by, plate.json.entry.kind], [false, 'part:plate', 'owner', 'part'])
     assert.match(plate.json.entry.line, /^plate ← 卷板机, from ingot — your owner, \d{4}-\d\d-\d\d: one ingot per plate \[key part:plate\]$/)
     await s.call('PUT', '/api/methods', { order: ['有序合成', '压模机'] })
@@ -1092,14 +1033,13 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual((await s.call('DELETE', '/api/methods', { key: 'order' })).json, { removed: true })
     assert.deepEqual((await s.call('DELETE', '/api/methods', { key: 'order' })).json, { removed: false })
     // Written to methods.json in the data directory
-    const saved = JSON.parse(fs.readFileSync(path.join(dir.dir, 'methods.json'), 'utf8'))
+    const saved = s.stored('methods.json')
     assert.deepEqual(saved.entries.map((m: { key: string; by: string }) => [m.key, m.by]), [['part:plate', 'owner'], ['ready:ingot', 'owner'], ['same:有序合成>压模机', 'owner'], ['thing:demo:pin/0', 'owner'], ['machine:16,64,-8', 'owner']])
     // The stored file has no recipeNow or stale (which are worked out each time from the current recipe book)
     assert.equal(JSON.stringify(saved).includes('recipeNow') || JSON.stringify(saved).includes('stale'), false)
   })
 
   it('What this server is called and the rules here: they can be read and changed in /api/bot (stored in the configuration), and /api/status has them; the name has at most 40 characters and the rules 4000, and the rest is cut', async ({ s }) => {
-    await s.login()
     assert.deepEqual((await s.call('GET', '/api/bot')).json.bot.environment, { name: '', rules: '' })
     assert.deepEqual((await s.call('GET', '/api/status')).json.environment, { name: '', rules: '' })
     const saved = await s.call('PUT', '/api/bot', { environment: { name: ' Main server ', rules: 'Ask me before touching other people\'s things.\n' } })
@@ -1112,7 +1052,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual([long.name.length, long.rules.length], [40, 4000])
   })
 
-  it("Without a login one still sees which server's panel this is (the name, not the rules); without a name nothing is given", async ({ s }) => {
+  it("Without a login one still sees which server's panel this is (the name, not the rules); without a name nothing is given", async ({ anon: s }) => {
     const anon = { cookie: '' }
     assert.deepEqual((await s.call('GET', '/api/session', undefined, anon)).json, { authenticated: false })
     await s.login()
@@ -1122,15 +1062,11 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it("When the game isn't connected, actions give an error people understand instead of a 500", async ({ s }) => {
-    await s.login()
     s.game.connected = false
-    const res = await s.call('POST', '/api/bot/spawn', {})
-    assert.equal(res.status, 503)
-    assert.equal(res.json.error.code, 'disconnected')
+    assert.deepEqual(await s.refusal('POST', '/api/bot/spawn', {}), [503, 'disconnected'])
   })
 
   it('Memory can be viewed, added to, renamed and deleted', async ({ s }) => {
-    await s.login()
     s.memory.set('home:base', '(0,64,0) main storage')
     const listed = await s.call('GET', '/api/memory')
     assert.deepEqual(listed.json.notes.map((n: { key: string; text: string }) => [n.key, n.text]), [['home:base', '(0,64,0) main storage']])
@@ -1143,30 +1079,25 @@ describe('panel: conversation, AI player, memory', () => {
 
     const afterDelete = await s.call('DELETE', '/api/memory', { key: 'job' })
     assert.equal(afterDelete.json.notes.length, 1)
-    const tooLong = await s.call('PUT', '/api/memory', { key: 'x', text: 'y'.repeat(1001) })
-    assert.equal(tooLong.status, 400)
+    assert.equal((await s.call('PUT', '/api/memory', { key: 'x', text: 'y'.repeat(1001) })).status, 400)
   })
 
   it("Manuals page: the text of default manuals can be viewed; one's own can be written, renamed and deleted", async ({ s }) => {
-    await s.login()
-    const listed = await s.call('GET', '/api/manuals')
-    assert.equal(listed.status, 200)
+    const listed = await s.ok('GET', '/api/manuals')
     const blueprint = listed.json.manuals.find((m: { name: string }) => m.name === 'blueprint')
     assert.equal(blueprint.source, 'default')
     assert.match(blueprint.summary, /schematic/)
     assert.match(blueprint.body, /check_blueprint/)
     assert.deepEqual(listed.json.limits, { nameMaxChars: 40, summaryMaxChars: 500, bodyMaxChars: 50000, maxUserManuals: 50 })
 
-    const created = await s.call('PUT', '/api/manuals', { name: 'base-layout', summary: 'When looking for the storage or machines in the base.', body: 'The storage is around (100,64,200).' })
-    assert.equal(created.status, 200)
+    const created = await s.ok('PUT', '/api/manuals', { name: 'base-layout', summary: 'When looking for the storage or machines in the base.', body: 'The storage is around (100,64,200).' })
     assert.deepEqual(created.json.saved, { name: 'base-layout', summary: 'When looking for the storage or machines in the base.', body: 'The storage is around (100,64,200).', source: 'user', overridesDefault: false })
     // This is the one it reads the next time it needs it
     assert.equal(s.manuals.get('base-layout')?.body, 'The storage is around (100,64,200).')
     assert.equal(created.json.manuals.at(-1).name, 'base-layout')
 
     // Renamed and changed: the one with the old name is gone
-    const renamed = await s.call('PUT', '/api/manuals', { name: 'base', summary: 'When looking for the storage.', body: 'The storage has moved to (300,64,200).', previousName: 'base-layout' })
-    assert.equal(renamed.status, 200)
+    await s.ok('PUT', '/api/manuals', { name: 'base', summary: 'When looking for the storage.', body: 'The storage has moved to (300,64,200).', previousName: 'base-layout' })
     assert.deepEqual(s.manuals.list().filter((m) => m.source === 'user').map((m) => [m.name, m.body]), [['base', 'The storage has moved to (300,64,200).']])
 
     const removed = await s.call('DELETE', '/api/manuals', { name: 'base' })
@@ -1176,10 +1107,8 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it('Manuals page: changing a default manual means writing one with the same name that covers it (the default text can still be seen); "restore default" deletes one\'s own', async ({ s }) => {
-    await s.login()
     const original = s.manuals.get('blueprint')!
-    const edited = await s.call('PUT', '/api/manuals', { name: 'blueprint', summary: 'Before building a house (the rules of our server).', body: 'Always ask me first, no clearing on your own.' })
-    assert.equal(edited.status, 200)
+    const edited = await s.ok('PUT', '/api/manuals', { name: 'blueprint', summary: 'Before building a house (the rules of our server).', body: 'Always ask me first, no clearing on your own.' })
     assert.equal(edited.json.saved.overridesDefault, true)
     const shown = edited.json.manuals.find((m: { name: string }) => m.name === 'blueprint')
     assert.deepEqual([shown.source, shown.overridesDefault, shown.body], ['user', true, 'Always ask me first, no clearing on your own.'])
@@ -1197,7 +1126,6 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it("Manuals page: names with a path, content that breaks the rules and anything not sent from the panel's page can't be stored", async ({ s }) => {
-    await s.login()
     // Other files in the data directory (such as config.json with its API keys) can't be changed or deleted as if
     // they were manuals
     const config = fs.readFileSync(path.join(s.tmp.dir, 'config.json'), 'utf8')
@@ -1217,7 +1145,6 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it("Schematics page: lists the blueprints on the game server (unreadable ones with the reason); an upload passes the file's content on to the game; they can be deleted", async ({ s }) => {
-    await s.login()
     const stored: Record<string, unknown>[] = [
       { name: '02_Workshop_v3', size: { x: 32, y: 27, z: 32 }, blocks: 5294 },
       { name: 'broken', error: 'not a .schematic file (it is not gzip-compressed NBT)' },
@@ -1234,8 +1161,7 @@ describe('panel: conversation, AI player, memory', () => {
       return { removed: at !== -1 }
     }
 
-    const listed = await s.call('GET', '/api/blueprints')
-    assert.equal(listed.status, 200)
+    const listed = await s.ok('GET', '/api/blueprints')
     assert.deepEqual(listed.json.blueprints, [
       { name: '02_Workshop_v3', size: { x: 32, y: 27, z: 32 }, blocks: 5294 },
       { name: 'broken', error: 'not a .schematic file (it is not gzip-compressed NBT)' },
@@ -1245,22 +1171,19 @@ describe('panel: conversation, AI player, memory', () => {
 
     // The browser reads the file as base64 and sends it; a file name with its extension is fine too
     const data = Buffer.from('pretend this is a gzip-compressed schematic').toString('base64')
-    const uploaded = await s.call('POST', '/api/blueprints', { name: 'hut.schematic', data })
-    assert.equal(uploaded.status, 200)
+    const uploaded = await s.ok('POST', '/api/blueprints', { name: 'hut.schematic', data })
     assert.deepEqual(s.game.callsOf('blueprint.put'), [{ name: 'hut', data }])
     assert.deepEqual(uploaded.json.saved, { name: 'hut', size: { x: 5, y: 4, z: 5 }, blocks: 81 })
     assert.deepEqual(uploaded.json.blueprints.map((b: { name: string }) => b.name), ['02_Workshop_v3', 'broken', 'hut'])
     assert.ok(s.log.recent(0, 50).some((e) => e.kind === 'info' && /Schematic hut was uploaded on the panel \(5×4×5, 81 blocks\)/.test(e.text)))
 
-    const removed = await s.call('DELETE', '/api/blueprints', { name: 'broken' })
-    assert.equal(removed.status, 200)
+    const removed = await s.ok('DELETE', '/api/blueprints', { name: 'broken' })
     assert.equal(removed.json.removed, true)
     assert.deepEqual(s.game.callsOf('blueprint.remove'), [{ name: 'broken' }])
     assert.deepEqual(removed.json.blueprints.map((b: { name: string }) => b.name), ['02_Workshop_v3', 'hut'])
   })
 
   it('Drafts on the schematics page: lists the drafts it designed; shows one (size, count and color of every block, cells, program); publishes it as a blueprint in the game; deletes it', async ({ s }) => {
-    await s.login()
     assert.deepEqual((await s.call('GET', '/api/drafts')).json.drafts, [])
     const code = "const b = blueprint(2, 1, 2)\nb.set(0, 0, 0, 'minecraft:wool/14').set(1, 0, 1, 'chisel:marble/3')\nb.save('sample')"
     const made = await s.design.run(code)
@@ -1268,8 +1191,7 @@ describe('panel: conversation, AI player, memory', () => {
 
     const listed = await s.call('GET', '/api/drafts')
     assert.deepEqual(listed.json.drafts.map((d: { name: string; size: unknown; blocks: number }) => [d.name, d.size, d.blocks]), [['sample', { x: 2, y: 1, z: 2 }, 2]])
-    const view = await s.call('GET', `/api/drafts/view?name=${encodeURIComponent('sample')}`)
-    assert.equal(view.status, 200)
+    const view = await s.ok('GET', `/api/drafts/view?name=${encodeURIComponent('sample')}`)
     assert.deepEqual([view.json.name, view.json.size, view.json.blocks, view.json.program], ['sample', { x: 2, y: 1, z: 2 }, 2, code])
     // Red wool is in the built-in color table; marble isn't and gets a color that only tells it apart
     assert.deepEqual(view.json.kinds[0], { key: 'minecraft:wool/14', name: 'Red Wool', count: 1, color: [151, 52, 49], colorKnown: true })
@@ -1287,8 +1209,7 @@ describe('panel: conversation, AI player, memory', () => {
       received = { name: b.name, cells: [...b.cells], kinds: b.kinds.map((k) => `${k.id}/${k.meta}`) }
       return { name: b.name, size: b.size, blocks: 2 }
     }
-    const published = await s.call('POST', '/api/drafts/publish', { name: 'sample' })
-    assert.equal(published.status, 200, published.text)
+    await s.ok('POST', '/api/drafts/publish', { name: 'sample' })
     assert.deepEqual(received, { name: 'sample', cells: [1, 0, 0, 2], kinds: ['minecraft:air/0', 'minecraft:wool/14', 'chisel:marble/3'] })
     assert.ok(s.log.recent(0, 50).some((e) => e.kind === 'info' && /Draft sample was published as a schematic/.test(e.text)))
 
@@ -1298,28 +1219,16 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it('Pictures of drafts: PNGs drawn by the brain (the same kind it sees itself), from other angles, from above and from the side, layer by layer; the list uses small ones without text', async ({ s }) => {
-    await s.login()
     // 3×2×1: a row of red wool at the bottom with a blue one on top of the west end
     const made = await s.design.run("const b = blueprint(3, 2, 1)\nb.fill(0, 0, 0, 2, 0, 0, 'minecraft:wool/14')\nb.set(0, 1, 0, 'minecraft:wool/11')\nb.save('wall')")
     assert.equal(made.outcome.status, 'ok')
-    const picture = async (query: string) => {
-      const res = await fetch(`${s.origin}/api/drafts/picture?name=wall${query}`, { headers: { cookie: s.cookie() } })
-      const bytes = Buffer.from(await res.arrayBuffer())
-      return { status: res.status, type: res.headers.get('content-type'), bytes, image: res.status === 200 ? decodePng(bytes) : undefined }
-    }
-    const count = (image: { rgba: Buffer }, c: number[]): number => {
-      let n = 0
-      for (let at = 0; at < image.rgba.length; at += 4) if (image.rgba[at] === c[0] && image.rgba[at + 1] === c[1] && image.rgba[at + 2] === c[2]) n++
-      return n
-    }
-    const RED = [151, 52, 49]
-    const BLUE = [46, 57, 142]
+    const picture = (query: string) => pictureOf(s, `/api/drafts/picture?name=wall${query}`)
 
     // Default: a 3D view with caption and legend
     const iso = await picture('')
     assert.deepEqual([iso.status, iso.type], [200, 'image/png'])
-    assert.ok(iso.image!.width <= 1024 && iso.image!.height <= 1024 && iso.image!.width >= 300)
-    assert.ok(count(iso.image!, RED) > 500 && count(iso.image!, BLUE) > 500)
+    assert.ok(iso.image.width <= 1024 && iso.image.height <= 1024 && iso.image.width >= 300)
+    assert.ok(countPixels(iso.image, RED) > 500 && countPixels(iso.image, BLUE) > 500)
     // From another corner: another image
     const turned = await picture('&view=iso&from=northwest')
     assert.equal(turned.status, 200)
@@ -1327,27 +1236,25 @@ describe('panel: conversation, AI player, memory', () => {
     // From above: the blue one covers the red one at the west end, so only two red ones are visible; with only layer
     // 0 there is no blue
     const top = await picture('&view=top&plain=1')
-    const cell = top.image!.width / 3
-    assert.equal(top.image!.height, cell)
+    const cell = top.image.width / 3
+    assert.equal(top.image.height, cell)
     // (there are thin lines between cells, so not every pixel of a cell has the plain color)
-    assert.ok(count(top.image!, BLUE) > cell * cell * 0.8 && count(top.image!, BLUE) <= cell * cell)
+    assert.ok(countPixels(top.image, BLUE) > cell * cell * 0.8 && countPixels(top.image, BLUE) <= cell * cell)
     const ground = await picture('&view=layer&layer=0&plain=1')
-    assert.equal(count(ground.image!, BLUE), 0)
-    assert.ok(count(ground.image!, RED) > cell * cell * 2.4)
+    assert.equal(countPixels(ground.image, BLUE), 0)
+    assert.ok(countPixels(ground.image, RED) > cell * cell * 2.4)
     // From the north: west is on the right, and the blue one is in the upper right corner
     const north = await picture('&view=side&from=north&plain=1')
-    const at = (x: number, y: number) => [...north.image!.rgba.subarray((y * north.image!.width + x) * 4, (y * north.image!.width + x) * 4 + 3)]
-    const c = north.image!.width / 3
-    assert.deepEqual([at(Math.floor(2.5 * c), Math.floor(0.5 * c)), at(Math.floor(0.5 * c), Math.floor(1.5 * c))], [BLUE, RED])
+    assert.deepEqual([cellColor(north.image, 2, 0), cellColor(north.image, 0, 1)], [BLUE, RED])
     // The thumbnail in the list: no larger than the size asked for, without caption or legend
     const thumb = await picture('&plain=1&size=96')
-    assert.ok(thumb.image!.width <= 96 && thumb.image!.height <= 96)
+    assert.ok(thumb.image.width <= 96 && thumb.image.height <= 96)
     assert.ok(thumb.bytes.length < iso.bytes.length)
 
     // The draft was saved again (with other content): the same address gives the new image
-    assert.equal(count(ground.image!, BLUE), 0)
+    assert.equal(countPixels(ground.image, BLUE), 0)
     await s.design.run("const b = blueprint(3, 2, 1)\nb.fill(0, 0, 0, 2, 1, 0, 'minecraft:wool/11')\nb.save('wall')")
-    assert.ok(count((await picture('&view=layer&layer=0&plain=1')).image!, BLUE) > cell * cell * 2.4)
+    assert.ok(countPixels((await picture('&view=layer&layer=0&plain=1')).image, BLUE) > cell * cell * 2.4)
 
     for (const bad of ['&view=iso&from=south', '&view=side&from=southeast', '&view=layer&layer=2', '&view=layer&layer=x', '&view=3d']) {
       assert.equal((await picture(bad)).status, 400, bad)
@@ -1357,7 +1264,6 @@ describe('panel: conversation, AI player, memory', () => {
 
   it("Viewing blueprints: reads one from the game and gives its size, the list of materials for the whole (with the reason for those a person has to place), and the color and count of every block; pictures and 3D data are the same kind as for drafts, and with the version number the game isn't asked again", async () => {
     const s = await setup()
-    await s.login()
     // 3×2×1: a row of red wool at the bottom with a blue one on top of the west end (like the draft's image above)
     // and a chest on top of the east end (which a person has to place)
     const WALL = mockBlueprint(
@@ -1373,8 +1279,7 @@ describe('panel: conversation, AI player, memory', () => {
     // other0…other9: other blueprints read in the viewer
     const DOT = mockBlueprint('dot', { x: 1, y: 1, z: 1 }, [{ id: 'minecraft:wool', meta: 4, name: 'Yellow Wool' }], () => 1)
     s.game.handlers['blueprint.read'] = blueprintReadAnswer({ wall: WALL, ...Object.fromEntries(Array.from({ length: 10 }, (_, n) => [`other${n}`, DOT])) })
-    const view = await s.call('GET', '/api/blueprints/view?name=wall')
-    assert.equal(view.status, 200, view.text)
+    const view = await s.ok('GET', '/api/blueprints/view?name=wall')
     const v = view.json
     assert.deepEqual([v.name, v.source, v.size, v.blocks, v.box, v.part, v.cells, v.reads, v.readMax, v.maxSide], ['wall', 'server', { x: 3, y: 2, z: 1 }, 5, { x1: 0, x2: 2, y1: 0, y2: 1, z1: 0, z2: 0 }, false, 6, 1, 262144, 256])
     assert.equal(typeof v.version, 'string')
@@ -1387,36 +1292,22 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual(s.game.callsOf('blueprint.read'), [{ name: 'wall', cells: false }, { name: 'wall', from: { x: 0, y: 0, z: 0 }, to: { x: 2, y: 1, z: 0 } }])
 
     const box = new URLSearchParams(Object.entries(v.box).map(([k, n]): [string, string] => [k, String(n)]))
-    const picture = async (query: string) => {
-      const res = await fetch(`${s.origin}/api/blueprints/picture?name=wall&v=${v.version}&${box}${query}`, { headers: { cookie: s.cookie() } })
-      const bytes = Buffer.from(await res.arrayBuffer())
-      return { status: res.status, type: res.headers.get('content-type'), bytes, image: res.status === 200 ? decodePng(bytes) : undefined }
-    }
-    const count = (image: { rgba: Buffer }, c: number[]): number => {
-      let n = 0
-      for (let at = 0; at < image.rgba.length; at += 4) if (image.rgba[at] === c[0] && image.rgba[at + 1] === c[1] && image.rgba[at + 2] === c[2]) n++
-      return n
-    }
-    const RED = [151, 52, 49]
-    const BLUE = [46, 57, 142]
+    const picture = (query: string) => pictureOf(s, `/api/blueprints/picture?name=wall&v=${v.version}&${box}${query}`)
     const iso = await picture('')
     assert.deepEqual([iso.status, iso.type], [200, 'image/png'])
-    assert.ok(count(iso.image!, RED) > 500 && count(iso.image!, BLUE) > 500)
+    assert.ok(countPixels(iso.image, RED) > 500 && countPixels(iso.image, BLUE) > 500)
     // From above: the blue one covers the red one at the west end; with only layer 0 there is no blue; from the
     // north, west is on the right and the blue one is in the upper right corner
     const top = await picture('&view=top&plain=1')
-    const cell = top.image!.width / 3
-    assert.ok(count(top.image!, BLUE) > cell * cell * 0.8 && count(top.image!, BLUE) <= cell * cell)
+    const cell = top.image.width / 3
+    assert.ok(countPixels(top.image, BLUE) > cell * cell * 0.8 && countPixels(top.image, BLUE) <= cell * cell)
     const ground = await picture('&view=layer&layer=0&plain=1')
-    assert.deepEqual([count(ground.image!, BLUE), count(ground.image!, RED) > cell * cell * 2.4], [0, true])
+    assert.deepEqual([countPixels(ground.image, BLUE), countPixels(ground.image, RED) > cell * cell * 2.4], [0, true])
     const north = await picture('&view=side&from=north&plain=1')
-    const at = (x: number, y: number) => [...north.image!.rgba.subarray((y * north.image!.width + x) * 4, (y * north.image!.width + x) * 4 + 3)]
-    const c = north.image!.width / 3
-    assert.deepEqual([at(Math.floor(2.5 * c), Math.floor(0.5 * c)), at(Math.floor(0.5 * c), Math.floor(1.5 * c))], [BLUE, RED])
+    assert.deepEqual([cellColor(north.image, 2, 0), cellColor(north.image, 0, 1)], [BLUE, RED])
     for (const bad of ['&view=iso&from=south', '&view=layer&layer=2', '&view=3d']) assert.equal((await picture(bad)).status, 400, bad)
     // 3D data: the same kind as a draft's, with local names and the body's where there are none
-    const model = await s.call('GET', `/api/blueprints/model?name=wall&v=${v.version}&${box}`)
-    assert.equal(model.status, 200, model.text)
+    const model = await s.ok('GET', `/api/blueprints/model?name=wall&v=${v.version}&${box}`)
     assert.deepEqual([model.json.name, model.json.size, model.json.origin, model.json.runs], ['wall', { x: 3, y: 2, z: 1 }, { x: 0, y: 0, z: 0 }, [1, 3, 2, 1, 0, 1, 3, 1]])
     assert.deepEqual(model.json.kinds.slice(1).map((k: { key: string; name?: string; count: number }) => [k.key, k.name, k.count]), [['minecraft:wool/14', 'Red Wool', 3], ['minecraft:wool/11', 'Blue Wool', 1], ['minecraft:chest/2', 'Chest', 1]])
     // Images and 3D data with the version number use what was read when viewing: the game was never asked again
@@ -1429,26 +1320,23 @@ describe('panel: conversation, AI player, memory', () => {
     // one is always used without asking the game again,
     // even when the viewer has read many other blueprints (and the cells kept have long been pushed out): it doesn't
     // expire
-    const thumb = async (t: string) => {
-      const res = await fetch(`${s.origin}/api/blueprints/picture?name=wall&plain=1&size=96&view=layer&layer=1&t=${encodeURIComponent(t)}`, { headers: { cookie: s.cookie() } })
-      return decodePng(Buffer.from(await res.arrayBuffer()))
-    }
+    const thumb = async (t: string) => (await pictureOf(s, `/api/blueprints/picture?name=wall&plain=1&size=96&view=layer&layer=1&t=${encodeURIComponent(t)}`)).image
     const reads = () => s.game.callsOf('blueprint.read').length
     let before = reads()
-    assert.ok(count(await thumb('3×2×1-5'), BLUE) > 0)
+    assert.ok(countPixels(await thumb('3×2×1-5'), BLUE) > 0)
     assert.equal(reads(), before + 2)
-    for (let n = 0; n < 10; n++) assert.equal((await s.call('GET', `/api/blueprints/view?name=other${n}`)).status, 200)
+    for (let n = 0; n < 10; n++) await s.ok('GET', `/api/blueprints/view?name=other${n}`)
     before = reads()
-    assert.ok(count(await thumb('3×2×1-5'), BLUE) > 0)
+    assert.ok(countPixels(await thumb('3×2×1-5'), BLUE) > 0)
     assert.equal(reads(), before)
 
     // The blueprint was replaced outside the panel (it overwrote one of the same name with publish_draft itself):
     // while the block count in the list is the same, the drawn one is used, and it is read again only when that
     // changes
     WALL.cells[3] = 0
-    assert.ok(count(await thumb('3×2×1-5'), BLUE) > 0)
+    assert.ok(countPixels(await thumb('3×2×1-5'), BLUE) > 0)
     assert.equal(reads(), before)
-    assert.equal(count(await thumb('3×2×1-4'), BLUE), 0)
+    assert.equal(countPixels(await thumb('3×2×1-4'), BLUE), 0)
     assert.equal(reads(), before + 2)
 
     // One of the same name was uploaded on the panel: what was drawn and read is all invalid, the next thumbnail is
@@ -1457,9 +1345,9 @@ describe('panel: conversation, AI player, memory', () => {
     WALL.cells[5] = 0
     s.game.handlers['blueprint.put'] = () => ({ name: 'wall', size: WALL.size, blocks: 4 })
     s.game.handlers['blueprint.list'] = () => ({ blueprints: [{ name: 'wall', size: WALL.size, blocks: 4 }], folder: 'config/aiplayer/schematics' })
-    assert.equal((await s.call('POST', '/api/blueprints', { name: 'wall', data: 'AAAA' })).status, 200)
+    await s.ok('POST', '/api/blueprints', { name: 'wall', data: 'AAAA' })
     before = reads()
-    assert.ok(count(await thumb('3×2×1-4'), BLUE) > 0)
+    assert.ok(countPixels(await thumb('3×2×1-4'), BLUE) > 0)
     assert.equal(reads(), before + 2)
     const changed = await s.call('GET', '/api/blueprints/view?name=wall')
     assert.deepEqual([changed.json.blocks, changed.json.version !== v.version], [4, true])
@@ -1467,14 +1355,12 @@ describe('panel: conversation, AI player, memory', () => {
 
   it('Viewing blueprints: over the number of cells that can be read at once it reads in several goes and says so; wider than 256 cells per side it gives a part first, saying which; not connected to the game, no such blueprint and a wrong name or range are stated truthfully', async () => {
     const s = await setup()
-    await s.login()
     const RED = { id: 'minecraft:wool', meta: 14, name: 'Red Wool' }
     // 70×60×70 = 294000 cells, more than one read returns; 300×1×3 is wider than 256
     const TOWER = mockBlueprint('tower', { x: 70, y: 60, z: 70 }, [RED], (x, y, z) => (x === z && y % 2 === 0 ? 1 : 0))
     const ROAD = mockBlueprint('road', { x: 300, y: 1, z: 3 }, [RED], (x) => (x % 2 === 0 ? 1 : 0))
     s.game.handlers['blueprint.read'] = blueprintReadAnswer({ tower: TOWER, road: ROAD })
-    const tower = await s.call('GET', '/api/blueprints/view?name=tower')
-    assert.equal(tower.status, 200, tower.text)
+    const tower = await s.ok('GET', '/api/blueprints/view?name=tower')
     assert.deepEqual([tower.json.part, tower.json.cells, tower.json.reads, tower.json.kinds[0].count, tower.json.blocks], [false, 294000, 2, 2100, 2100])
     assert.deepEqual(s.game.callsOf('blueprint.read').slice(1).map((p) => [p.from, p.to]), [
       [{ x: 0, y: 0, z: 0 }, { x: 69, y: 52, z: 69 }],
@@ -1520,15 +1406,13 @@ describe('panel: conversation, AI player, memory', () => {
 
   it('Multiblock structures: machines are found by name, and the materials, description and data for the 3D preview of a tier are all given; without this data it says so truthfully', async ({ dir }) => {
     writeStructureFixture(dir.dir)
-    const s = await setup({}, { structures: StructureBook.load(dir.dir)!.book })
-    await s.login()
+    const s = await setup({ structures: StructureBook.load(dir.dir)!.book })
     const all = await s.call('GET', '/api/structures')
     assert.deepEqual([all.json.available, all.json.total, all.json.machines[0]], [true, 4, { ...S.centrifuge, name: '大型蒸汽离心机', tiers: [1, 2] }])
     assert.deepEqual((await s.call('GET', `/api/structures?q=${encodeURIComponent('高炉')}`)).json.machines.map((m: { name: string; tiers: number[] }) => [m.name, m.tiers.length]), [['工业高炉', 6]])
     // Tier 2 of the small centrifuge: 3×2×3, 15 Solid Steel Machine Casings, 1 steel gearbox, 1 controller; the cells
     // are written as in a draft's preview
-    const model = await s.call('GET', `/api/structures/model?id=${encodeURIComponent(S.centrifuge.id)}&meta=${S.centrifuge.meta}&tier=2`)
-    assert.equal(model.status, 200, model.text)
+    const model = await s.ok('GET', `/api/structures/model?id=${encodeURIComponent(S.centrifuge.id)}&meta=${S.centrifuge.meta}&tier=2`)
     assert.deepEqual([model.json.name, model.json.tier, model.json.tiers, model.json.size, model.json.controller], ['大型蒸汽离心机', 2, [1, 2], { x: 3, y: 2, z: 3 }, [1, 0, 2]])
     assert.deepEqual(model.json.blocks.map((b: { name: string; n: number }) => [b.name, b.n]), [['脱氧钢机械方块', 15], ['钢齿轮箱机械方块', 1], ['大型蒸汽离心机', 1]])
     assert.deepEqual(model.json.runs, [1, 4, 2, 1, 1, 2, 3, 1, 1, 5, 0, 1, 1, 4])
@@ -1540,7 +1424,6 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal((await s.call('GET', '/api/structures/model?id=minecraft:stone&meta=0')).status, 404)
     // The brain doesn't have this data
     const bare = await setup()
-    await bare.login()
     assert.deepEqual((await bare.call('GET', '/api/structures')).json, { available: false, total: 0, machines: [] })
   })
 
@@ -1551,8 +1434,7 @@ describe('panel: conversation, AI player, memory', () => {
       { id: 'Thaumcraft:WandCap', meta: 0, tip: ['按住CTRL以显示神秘时代法杖信息'], ctrl: ['魔力减免：-10%'] },
       { id: 'Ztones:tile.auroraBlock', meta: 0, tip: ['Alt/Ctrl+Scroll to', 'Cycle Between Blocks'] },
     ])
-    const s = await setup({}, { tooltips })
-    await s.login()
+    const s = await setup({ tooltips })
     // Without a meta it is 0; those without a tooltip (stone) and those with nothing left once GUI hints are removed
     // (the aurora block) aren't in the answer
     const q = ['gregtech:gt.blockmachines/221', 'gregtech:gt.blockmachines/31080', 'Thaumcraft:WandCap', 'Ztones:tile.auroraBlock/0', 'minecraft:stone/0'].join(',')
@@ -1567,7 +1449,6 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual((await s.call('GET', '/api/items/tooltips')).json, { available: true, tooltips: {} })
     // The brain doesn't have this data
     const bare = await setup()
-    await bare.login()
     assert.deepEqual((await bare.call('GET', '/api/items/tooltips?q=minecraft:stone/0')).json, { available: false, tooltips: {} })
   })
 
@@ -1575,8 +1456,7 @@ describe('panel: conversation, AI player, memory', () => {
     setFallbackLanguage('zho')
     const dir = tmpDir()
     const packdata = openPackData(buildGuidePackdata(dir.dir))
-    const s = await setup({}, { guide: packdata.guide! })
-    await s.login()
+    const s = await setup({ guide: packdata.guide! })
     const books = await s.call('GET', '/api/guide')
     assert.deepEqual(books.json, {
       available: true,
@@ -1628,7 +1508,6 @@ describe('panel: conversation, AI player, memory', () => {
 
     // The brain doesn't have this data
     const bare = await setup()
-    await bare.login()
     assert.deepEqual((await bare.call('GET', '/api/guide')).json, { available: false, books: [] })
     assert.deepEqual([(await bare.call('GET', '/api/guide/search?q=x')).status, (await bare.call('GET', '/api/guide/page?path=gregtech:index.md')).status], [404, 404])
   })
@@ -1638,13 +1517,11 @@ describe('panel: conversation, AI player, memory', () => {
     const atlasFile = path.join(dir.dir, 'atlas.png')
     const atlasPng = encodePng({ width: 2, height: 1, rgba: Buffer.from([200, 0, 0, 255, 0, 0, 200, 255]) })
     fs.writeFileSync(atlasFile, atlasPng)
-    const s = await setup({}, { textures: { file: atlasFile, tile: 1, columns: 2, rows: 1, tiles: new Map([['wool_colored_red', 0]]), version: '2026-01-01T00:00:00Z' } })
-    await s.login()
+    const s = await setup({ textures: { file: atlasFile, tile: 1, columns: 2, rows: 1, tiles: new Map([['wool_colored_red', 0]]), version: '2026-01-01T00:00:00Z' } })
     const made = await s.design.run("const b = blueprint(2, 1, 2)\nb.set(0, 0, 0, 'minecraft:wool/14').set(1, 0, 1, 'chisel:marble/3')\nb.save('sample')")
     assert.equal(made.outcome.status, 'ok')
 
-    const model = await s.call('GET', `/api/drafts/model?name=${encodeURIComponent('sample')}`)
-    assert.equal(model.status, 200, model.text)
+    const model = await s.ok('GET', `/api/drafts/model?name=${encodeURIComponent('sample')}`)
     assert.deepEqual([model.json.name, model.json.size, model.json.origin], ['sample', { x: 2, y: 1, z: 2 }, { x: 0, y: 0, z: 0 }])
     // Cells with x fastest, then z: (0,0,0) is kind 1, the two in the middle are empty, (1,0,1) is kind 2
     assert.deepEqual(model.json.runs, [1, 1, 0, 2, 2, 1])
@@ -1657,17 +1534,15 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal((await s.call('GET', '/api/drafts/model?name=nope')).status, 404)
 
     // The atlas image: given as it is, and the browser can keep it forever (the version is in the address)
-    const atlas = await fetch(`${s.origin}${model.json.atlas.url}`, { headers: { cookie: s.cookie() } })
-    assert.deepEqual([atlas.status, atlas.headers.get('content-type')], [200, 'image/png'])
-    assert.match(atlas.headers.get('cache-control') ?? '', /immutable/)
-    assert.deepEqual(Buffer.from(await atlas.arrayBuffer()), atlasPng)
+    const atlas = await s.file(model.json.atlas.url)
+    assert.deepEqual([atlas.status, atlas.type, atlas.bytes], [200, 'image/png', atlasPng])
+    assert.match(atlas.cache ?? '', /immutable/)
 
     // A rough picture in the conversation log: the box it was drawn from is stored with it (in the form of
     // world.blocks) and fetched by id
     const blocks = { x: -3, y: 64, z: 7, sx: 2, sy: 1, sz: 1, palette: [{ id: 'minecraft:air', meta: 0 }, { id: 'minecraft:stained_glass', meta: 14 }, { id: '@Alu', meta: 0 }], runs: [1, 1, 2, 1] }
     const withScene = s.pictures.save(atlasPng, blocks)
-    const world = await s.call('GET', `/api/pictures/model?id=${withScene}`)
-    assert.equal(world.status, 200, world.text)
+    const world = await s.ok('GET', `/api/pictures/model?id=${withScene}`)
     assert.deepEqual([world.json.size, world.json.origin, world.json.runs], [{ x: 2, y: 1, z: 1 }, { x: -3, y: 64, z: 7 }, [1, 1, 2, 1]])
     // Stained glass has the wool's color and is translucent; position markers are flagged
     assert.deepEqual([world.json.kinds[1].key, world.json.kinds[1].side, world.json.kinds[1].alpha < 1], ['minecraft:stained_glass/14', [151, 52, 49], true])
@@ -1680,7 +1555,6 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it('Without a texture atlas: the data for the 3D preview has no atlas, and its picture is a 404 (the panel draws with colors)', async ({ s }) => {
-    await s.login()
     await s.design.run("const b = blueprint(1, 1, 1)\nb.set(0, 0, 0, 'minecraft:wool/14')\nb.save('dot')")
     const model = await s.call('GET', '/api/drafts/model?name=dot')
     assert.deepEqual([model.status, model.json.atlas, model.json.kinds[1].tex], [200, undefined, undefined])
@@ -1688,50 +1562,41 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it('Pictures in the conversation log: those that came with tool results can be fetched by number; cleaned up ones and wrong numbers are a 404', async ({ s }) => {
-    await s.login()
     const png = encodePng({ width: 1, height: 1, rgba: Buffer.from([1, 2, 3, 255]) })
     const id = s.pictures.save(png)
     s.log.add({ kind: 'tool_result', who: 'view_area', text: 'Picture of x 0..3', pictures: [id] })
     // The log entry has the id, which the panel uses to fetch the image
     const entry = (await s.call('GET', '/api/log')).json.entries.at(-1)
     assert.deepEqual(entry.pictures, [id])
-    const res = await fetch(`${s.origin}/api/pictures/file?id=${id}`, { headers: { cookie: s.cookie() } })
-    assert.deepEqual([res.status, res.headers.get('content-type')], [200, 'image/png'])
-    assert.deepEqual(Buffer.from(await res.arrayBuffer()), png)
+    const res = await s.file(`/api/pictures/file?id=${id}`)
+    assert.deepEqual([res.status, res.type, res.bytes], [200, 'image/png', png])
     for (const bad of ['nope', '', '../config.json', `${id}x`]) {
       assert.equal((await s.call('GET', `/api/pictures/file?id=${encodeURIComponent(bad)}`)).status, 404, bad)
     }
   })
 
   it('first-person JPEG observations are served as authenticated JPEG, including legacy mislabeled files', async ({ s }) => {
-    await s.login()
     const jpg = fs.readFileSync(new URL('./fixtures/vision-format.jpg', import.meta.url))
     const id = s.pictures.save(jpg, undefined, 'image/jpeg')
     for (const legacy of [false, true]) {
       if (legacy) fs.renameSync(path.join(s.pictures.dir, `${id}.jpg`), path.join(s.pictures.dir, `${id}.png`))
-      const res = await fetch(`${s.origin}/api/pictures/file?id=${id}`, { headers: { cookie: s.cookie() } })
-      assert.equal(res.status, 200)
-      assert.equal(res.headers.get('content-type'), 'image/jpeg')
-      assert.deepEqual(Buffer.from(await res.arrayBuffer()), jpg)
+      const res = await s.file(`/api/pictures/file?id=${id}`)
+      assert.deepEqual([res.status, res.type, res.bytes], [200, 'image/jpeg', jpg])
     }
     assert.equal((await fetch(`${s.origin}/api/pictures/file?id=${id}`)).status, 401)
   })
 
   it("Images on the schematics page: uploads the PNG the browser scaled down, lists it, shows it on the page, its programs can read it, and it can be deleted; what isn't a PNG, is too large or has a path in its name can't be stored", async ({ s }) => {
-    await s.login()
     const pixels = Buffer.from([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 0, 0, 0])
     const file = encodePng({ width: 2, height: 2, rgba: pixels })
-    const uploaded = await s.call('POST', '/api/images', { name: 'flag', data: file.toString('base64') })
-    assert.equal(uploaded.status, 200, uploaded.text)
+    const uploaded = await s.ok('POST', '/api/images', { name: 'flag', data: file.toString('base64') })
     assert.deepEqual([uploaded.json.saved.name, uploaded.json.saved.width, uploaded.json.saved.height], ['flag', 2, 2])
     assert.deepEqual(uploaded.json.images.map((i: { name: string; width: number; height: number }) => [i.name, i.width, i.height]), [['flag', 2, 2]])
     assert.deepEqual([uploaded.json.maxSide, uploaded.json.max], [256, 30])
 
     // An <img> on the page gets the original; without being logged in it can't be had
-    const shown = await fetch(`${s.origin}/api/images/file?name=${encodeURIComponent('flag')}`, { headers: { cookie: s.cookie() } })
-    assert.equal(shown.status, 200)
-    assert.equal(shown.headers.get('content-type'), 'image/png')
-    assert.ok(Buffer.from(await shown.arrayBuffer()).equals(file))
+    const shown = await s.file(`/api/images/file?name=${encodeURIComponent('flag')}`)
+    assert.deepEqual([shown.status, shown.type, shown.bytes], [200, 'image/png', file])
     assert.equal((await fetch(`${s.origin}/api/images/file?name=${encodeURIComponent('flag')}`)).status, 401)
     // A program it writes reads exactly these pixels
     const read = await s.design.run("const img = image('flag')\nreturn [img.pixel(0, 0), img.pixel(1, 0), img.pixel(0, 1), img.pixel(1, 1)]")
@@ -1752,14 +1617,12 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it("Schematics page: a file of exactly 2 MiB can be uploaded; for larger ones, names with a path and anything not sent from the panel's page, nothing reaches the game", async ({ s }) => {
-    await s.login()
     s.game.handlers['blueprint.list'] = () => ({ blueprints: [], folder: 'config/aiplayer/schematics' })
     s.game.handlers['blueprint.put'] = (p) => ({ name: p.name, size: { x: 1, y: 1, z: 1 }, blocks: 1 })
     const MiB = 1024 * 1024
 
     const largest = Buffer.alloc(2 * MiB, 7).toString('base64')
-    const ok = await s.call('POST', '/api/blueprints', { name: 'big', data: largest })
-    assert.equal(ok.status, 200, ok.text)
+    await s.ok('POST', '/api/blueprints', { name: 'big', data: largest })
     assert.equal(Buffer.from(String(s.game.callsOf('blueprint.put')[0]!.data), 'base64').length, 2 * MiB)
 
     const tooBig = await s.call('POST', '/api/blueprints', { name: 'bigger', data: Buffer.alloc(2 * MiB + 1, 7).toString('base64') })
@@ -1777,10 +1640,7 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it("Schematics page: when the game says that a file isn't a usable blueprint, the reason it gives is shown as it is", async ({ s }) => {
-    await s.login()
-    s.game.handlers['blueprint.put'] = () => {
-      throw new BridgeError('bad_request', 'the file does not say which blocks its numbers stand for; save it with Schematica')
-    }
+    s.game.handlers['blueprint.put'] = refuses('bad_request', 'the file does not say which blocks its numbers stand for; save it with Schematica')
     const res = await s.call('POST', '/api/blueprints', { name: 'worldedit-export', data: 'AAAA' })
     assert.equal(res.status, 400)
     assert.match(res.json.error.message, /the file does not say which blocks its numbers stand for; save it with Schematica/)
@@ -1790,7 +1650,6 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it("Feedback book page: lists what it noted (newest first, filtered by kind and status); opens the details; marks as read and as handled; the number in the navigation is how many weren't read yet; exports it all as a file", async ({ s }) => {
-    await s.login()
     const context = {
       bot: 'Alu',
       brainVersion: '0.1.0',
@@ -1845,26 +1704,23 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal((await s.call('POST', '/api/feedback/status', { id: 'f1', status: 'handled' }, { origin: 'https://evil.example' })).status, 403)
 
     // Export: a JSON file with every filtered entry and its context
-    const exported = await fetch(`${s.origin}/api/feedback/export?status=open`, { headers: { cookie: s.cookie() } })
-    assert.equal(exported.status, 200)
+    const exported = await s.ok('GET', '/api/feedback/export?status=open')
     assert.match(exported.headers.get('content-disposition') ?? '', /^attachment; filename="aiplayer-feedback-\d{8}-\d{4}\.json"$/)
-    const file = JSON.parse(await exported.text())
+    const file = exported.json
     assert.deepEqual([file.bot, file.filter, file.count], ['Alu', { status: 'open' }, 1])
     assert.deepEqual([file.reports[0].id, file.reports[0].count, file.reports[0].title, file.reports[0].context], ['f1', 2, book.title, context])
-    const everything = JSON.parse(await (await fetch(`${s.origin}/api/feedback/export`, { headers: { cookie: s.cookie() } })).text())
+    const everything = (await s.ok('GET', '/api/feedback/export')).json
     assert.deepEqual(everything.reports.map((r: { id: string }) => r.id), ['f1', 'f2'])
   })
 
   it('Settings page: the bridge port and the path of the token file are stored in the configuration; an invalid port is refused', async ({ s }) => {
-    await s.login()
     const before = (await s.call('GET', '/api/settings')).json
     // By default as in a production deployment: port 25590, and the token file has no default
     assert.deepEqual(before.bridge, { port: 25590, tokenFile: '' })
     assert.equal(before.effective.configured, false)
     assert.equal(before.effective.host, '127.0.0.1')
 
-    const saved = await s.call('PUT', '/api/settings/bridge', { port: 25591, tokenFile: ' /srv/gtnh/config/aiplayer/bridge-token.txt ' })
-    assert.equal(saved.status, 200)
+    const saved = await s.ok('PUT', '/api/settings/bridge', { port: 25591, tokenFile: ' /srv/gtnh/config/aiplayer/bridge-token.txt ' })
     assert.deepEqual(saved.json.bridge, { port: 25591, tokenFile: '/srv/gtnh/config/aiplayer/bridge-token.txt' })
     assert.equal(saved.json.effective.configured, true)
     assert.equal(s.config.bridgeSettings().port, 25591)
@@ -1880,8 +1736,7 @@ describe('panel: conversation, AI player, memory', () => {
   })
 
   it('Settings page: settings covered by environment variables are marked, showing the value really in use', async () => {
-    const s = await setup({ AIPLAYER_BRIDGE_PORT: '25591', AIPLAYER_BRIDGE_TOKEN_FILE: '../testserver/config/aiplayer/bridge-token.txt' })
-    await s.login()
+    const s = await setup({ env: { AIPLAYER_BRIDGE_PORT: '25591', AIPLAYER_BRIDGE_TOKEN_FILE: '../testserver/config/aiplayer/bridge-token.txt' } })
     const got = (await s.call('GET', '/api/settings')).json
     assert.deepEqual(got.bridge, { port: 25590, tokenFile: '' })
     assert.equal(got.effective.port, 25591)
@@ -1891,18 +1746,16 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(got.overridden.bridgeToken, false)
   })
 
-  it('Settings page: changing the panel password needs the right current one first; afterwards old logins stop working, this browser goes on, and the new password logs in', async ({ s }) => {
+  it('Settings page: changing the panel password needs the right current one first; afterwards old logins stop working, this browser goes on, and the new password logs in', async ({ anon: s }) => {
     const oldPassword = s.config.get().panel.password
     const oldCookie = (await s.login()).headers.getSetCookie()[0]!.split(';')[0]!
 
-    const wrong = await s.call('PUT', '/api/settings/password', { current: 'not-it', next: 'a-brand-new-password' })
-    assert.equal(wrong.status, 403)
+    assert.equal((await s.call('PUT', '/api/settings/password', { current: 'not-it', next: 'a-brand-new-password' })).status, 403)
     const short = await s.call('PUT', '/api/settings/password', { current: oldPassword, next: 'short' })
     assert.equal(short.status, 400)
     assert.equal(s.config.get().panel.password, oldPassword)
 
-    const changed = await s.call('PUT', '/api/settings/password', { current: oldPassword, next: 'a-brand-new-password' })
-    assert.equal(changed.status, 200)
+    const changed = await s.ok('PUT', '/api/settings/password', { current: oldPassword, next: 'a-brand-new-password' })
     assert.equal(s.config.get().panel.password, 'a-brand-new-password')
     const newCookie = changed.headers.getSetCookie()[0]!.split(';')[0]!
     assert.notEqual(newCookie, oldCookie)
@@ -1911,16 +1764,15 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal((await s.call('GET', '/api/overview')).status, 401)
     // The new session given in the response works
     s.setCookie(newCookie)
-    assert.equal((await s.call('GET', '/api/overview')).status, 200)
+    await s.ok('GET', '/api/overview')
     // The old password can't log in, the new one can
     assert.equal((await s.call('POST', '/api/login', { password: oldPassword })).status, 401)
-    assert.equal((await s.call('POST', '/api/login', { password: 'a-brand-new-password' })).status, 200)
+    await s.ok('POST', '/api/login', { password: 'a-brand-new-password' })
     // The password appears in no response
     assert.equal(changed.text.includes('a-brand-new-password'), false)
   })
 
   it("The overview sums up connections, bot, tasks, current model and today's usage", async ({ s }) => {
-    await s.login()
     await s.call('POST', '/api/providers', PROVIDER)
     const o = (await s.call('GET', '/api/overview')).json
     assert.equal(o.bridge.state, 'connected')
@@ -1948,7 +1800,6 @@ describe('panel: data of the "now" page (it in the game)', () => {
   }
 
   it('What it carries: for each slot what it is, how many and the durability, with the names of the local item table (the English name from the body is kept for reference), the armor, the back slot and the one in hand', async ({ s }) => {
-    await s.login()
     useLocalNames(new ItemTable([{ id: 'minecraft:dirt', meta: 0, name: '泥土', en: 'Dirt' }]))
     s.game.handlers['bot.status'] = () => ({
       name: 'Alu', online: true, dim: 0, pos: { x: 10.5, y: 64, z: -3.5 }, block: { x: 10, y: 64, z: -4 }, yaw: 90, pitch: 0, onGround: true, inWater: false,
@@ -1978,8 +1829,7 @@ describe('panel: data of the "now" page (it in the game)', () => {
   it('How icons are drawn: what the atlas has points to its number; without an atlas, blocks use their texture or color and other things a color set by the id (marked as not the real one)', async () => {
     const { icons } = fixtureIcons()
     const atlas = tmpDir()
-    const s = await setup({}, { icons, textures: { file: path.join(atlas.dir, 'atlas.png'), tile: 16, columns: 4, rows: 1, tiles: new Map([['grass_top', 2]]), version: 't1' } })
-    await s.login()
+    const s = await setup({ icons, textures: { file: path.join(atlas.dir, 'atlas.png'), tile: 16, columns: 4, rows: 1, tiles: new Map([['grass_top', 2]]), version: 't1' } })
     s.game.handlers['bot.status'] = () => ({
       name: 'Alu', online: true, dim: 0, pos: { x: 0.5, y: 64, z: 0.5 }, block: { x: 0, y: 64, z: 0 },
       inventory: [
@@ -2010,7 +1860,6 @@ describe('panel: data of the "now" page (it in the game)', () => {
 
     // A brain without atlases: dirt falls back to a color, and the image's address is 404
     const bare = await setup()
-    await bare.login()
     bare.game.handlers['bot.status'] = s.game.handlers['bot.status']!
     const without = (await bare.call('GET', '/api/live')).json
     assert.equal(without.looks.icons, null)
@@ -2020,8 +1869,7 @@ describe('panel: data of the "now" page (it in the game)', () => {
 
   it("a fluid slot on the open screen carries the fluid's icon when the pictures have one", async () => {
     const { icons } = fixtureIcons()
-    const s = await setup({}, { icons: { ...icons, indexOfFluid: (fluid: string) => (fluid === 'water' ? 1 : undefined) } })
-    await s.login()
+    const s = await setup({ icons: { ...icons, indexOfFluid: (fluid: string) => (fluid === 'water' ? 1 : undefined) } })
     s.game.handlers['screen.look'] = () => ({ open: true, screen: 'Machine', slots: [], controls: [
       { key: 'tank:0', kind: 'fluid', fluid: 'water', name: 'Water', amount: 5, capacity: 10 },
       { key: 'tank:1', kind: 'fluid', fluid: 'lava', name: 'Lava', amount: 5, capacity: 10 },
@@ -2050,7 +1898,6 @@ describe('panel: data of the "now" page (it in the game)', () => {
   })
 
   it("The slots of the open screen (which are its own inventory, which are output slots); other players sorted by distance, with the distance; when a task is running and the screen can't be seen it counts as not open", async ({ s }) => {
-    await s.login()
     s.game.handlers['server.info'] = () => ({ dayTime: 3000, isDay: true, raining: false, tps: 20, players: [
       { name: 'Far', dim: 0, pos: { x: 110.5, y: 64, z: -3.5 } },
       { name: 'Alu', dim: 0, pos: { x: 10.5, y: 64, z: -3.5 }, isBot: true },
@@ -2090,16 +1937,12 @@ describe('panel: data of the "now" page (it in the game)', () => {
 
     // The body says it can't look now (a task is running): no GUI, and everything else is given as usual
     const busy = await setup()
-    await busy.login()
-    busy.game.handlers['screen.look'] = () => {
-      throw new BridgeError('busy', 'a task is running')
-    }
+    busy.game.handlers['screen.look'] = refuses('busy', 'a task is running')
     const during = (await busy.call('GET', '/api/live')).json
     assert.deepEqual([during.online, during.screen], [true, null])
   })
 
   it("It is offline or the game isn't connected: said truthfully, not an error", async ({ s }) => {
-    await s.login()
     s.game.online = false
     const offline = await s.call('GET', '/api/live')
     assert.deepEqual([offline.status, offline.json.connected, offline.json.online], [200, true, false])
@@ -2110,7 +1953,6 @@ describe('panel: data of the "now" page (it in the game)', () => {
   })
 
   it('The view of the ground from above: for every column around it which block the surface is and how high, the name and color of every block, and where it and other players are', async ({ s }) => {
-    await s.login()
     s.game.handlers['world.scan'] = (p) => ({
       x1: p.x1, z1: p.z1, x2: Number(p.x1) + 1, z2: Number(p.z1) + 1,
       heights: [[64, 65], [63, -1]], tops: [[0, 0], [1, -1]], palette: ['minecraft:wool', 'minecraft:water'], liquidPalette: [1], stats: { unloaded: 1 },
@@ -2132,7 +1974,6 @@ describe('panel: data of the "now" page (it in the game)', () => {
   })
 
   it("Turning a batch of item ids into names (the conversation page shows items in tool parameters by name): those not found aren't returned", async ({ s }) => {
-    await s.login()
     useLocalNames(new ItemTable([{ id: 'minecraft:dirt', meta: 0, name: '泥土', en: 'Dirt' }, { id: 'gregtech:gt.metaitem.01', meta: 11305, name: '钢锭' }]))
     const got = (await s.call('GET', `/api/items/names?q=${encodeURIComponent('minecraft:dirt/0,gregtech:gt.metaitem.01/11305,minecraft:dirt,nope:thing/3')}`)).json
     assert.deepEqual(got, { names: { 'minecraft:dirt/0': 'Dirt', 'gregtech:gt.metaitem.01/11305': '钢锭' } })
@@ -2142,8 +1983,7 @@ describe('panel: data of the "now" page (it in the game)', () => {
 describe('panel: the two lines', () => {
   it('The state has two entries in the fixed order talk, work: each with its own model, turn and history; the routine, the body, the answer waited for and the last report belong to the work line only', async () => {
     const lines = makeAgent({ talkSettings: { maxSteps: 7 } })
-    const s = await setup({}, { lines })
-    await s.login()
+    const s = await setup({ lines })
     const main = (await s.call('POST', '/api/providers', PROVIDER)).json.provider
     const fast = (await s.call('POST', `/api/providers/${main.id}/models`, { name: 'gpt-fast', label: 'Fast' })).json.model.id as string
     await s.call('POST', '/api/models/use', { providerId: main.id, modelId: fast, line: 'talk' })
@@ -2188,9 +2028,7 @@ describe('panel: the two lines', () => {
     await lines.agent.whenIdle()
   })
 
-  it("How large a line's history is in the state is the number compared with the threshold: after a model call it goes by the input tokens the API reported, with the prompt and the list of tools in it", async ({ lines }) => {
-    const s = await setup({}, { lines })
-    await s.login()
+  itWithLines("How large a line's history is in the state is the number compared with the threshold: after a model call it goes by the input tokens the API reported, with the prompt and the list of tools in it", async ({ s, lines }) => {
     // No model was called yet: both lines are 0
     const idle = (await s.call('GET', '/api/status')).json.agents
     assert.deepEqual([idle[0].history.estimatedTokens, idle[1].history.estimatedTokens], [0, 0])
@@ -2219,8 +2057,7 @@ describe('panel: the two lines', () => {
 
   it('Compacting the history now (POST /api/history/compact): with dryRun it only writes without storing and returns what it would be; without, it really compacts, and the state shows which turns the note replaced; a wrong line gives a 400, and a line in the middle of a turn a 409', async () => {
     const lines = makeAgent({ settings: { historyTokenThreshold: 4000 } })
-    const s = await setup({}, { lines })
-    await s.login()
+    const s = await setup({ lines })
     for (let i = 1; i <= 8; i++) {
       lines.llm.enqueue(reply(`Turn ${i} is done. ${'话'.repeat(600)}`))
       lines.agent.handleEvent(told(`Do job ${i}`))
@@ -2232,8 +2069,7 @@ describe('panel: the two lines', () => {
     // A trial: the six turns before the recent part (two turns) are written as a note, and the history isn't changed
     // at all
     lines.llm.enqueue(reply('<analysis>Going over it</analysis><summary>## What was being done at the end of this part\n(nothing)</summary>', [], { usage: { inputTokens: 5000, outputTokens: 300 } }))
-    const tried = await s.call('POST', '/api/history/compact', { line: 'work', dryRun: true })
-    assert.equal(tried.status, 200)
+    const tried = await s.ok('POST', '/api/history/compact', { line: 'work', dryRun: true })
     const { inputChars, tokensBefore, tokensAfter, tidied, ms, ...rest } = tried.json
     assert.ok(typeof ms === 'number' && ms >= 0 && ms < 5000, `ms ${ms}`)
     assert.deepEqual(rest, {
@@ -2283,8 +2119,7 @@ describe('panel: the two lines', () => {
 
   it('While a handoff note is being written in the background: that line in GET /api/status has compacting (which turns it covers, up to which turn the snapshot goes, when it began), and really compacting gives a 409; the switch limits.backgroundCompaction is on by default and PUT /api/bot can turn it off', async () => {
     const lines = makeAgent({ settings: { historyTokenThreshold: 1_000_000 } })
-    const s = await setup({}, { lines })
-    await s.login()
+    const s = await setup({ lines })
     for (let i = 1; i <= 5; i++) {
       lines.llm.enqueue(reply(`Turn ${i} is done. ${'话'.repeat(1500)}`))
       lines.agent.handleEvent(told(`Do job ${i}`))
@@ -2317,9 +2152,7 @@ describe('panel: the two lines', () => {
     assert.deepEqual([off.limits.backgroundCompaction, s.config.get().bot.limits.backgroundCompaction], [false, false])
   })
 
-  it('Each line has its own model: with line only that one is switched, without it both (as the old interface did); the log says which line it was', async ({ lines }) => {
-    const s = await setup({}, { lines })
-    await s.login()
+  itWithLines('Each line has its own model: with line only that one is switched, without it both (as the old interface did); the log says which line it was', async ({ s }) => {
     const main = (await s.call('POST', '/api/providers', PROVIDER)).json.provider
     const first = main.models[0].id as string
     const fast = (await s.call('POST', `/api/providers/${main.id}/models`, { name: 'gpt-fast', label: 'Fast' })).json.model.id as string
@@ -2342,9 +2175,7 @@ describe('panel: the two lines', () => {
     assert.deepEqual([bot.limits.talkMaxSteps, bot.limits.talkHistoryTokenThreshold, bot.limits.maxSteps, bot.limits.historyTokenThreshold], [9, 30000, 60, 240000])
   })
 
-  it("Clearing the conversation history: with line only that line's, without it both", async ({ lines }) => {
-    const s = await setup({}, { lines })
-    await s.login()
+  itWithLines("Clearing the conversation history: with line only that line's, without it both", async ({ s, lines }) => {
     const fill = async () => {
       lines.talk.enqueue(reply('Here'))
       lines.agent.handleEvent(chat('Steve', 'Alu are you there'))
@@ -2365,9 +2196,7 @@ describe('panel: the two lines', () => {
     assert.deepEqual(sizes(), [0, 0])
   })
 
-  it("Full stop: one request cancels all of the body's tasks and interrupts the step the work line is thinking through; it doesn't go on by itself afterwards; in the log it is one relay from the panel", async ({ lines }) => {
-    const s = await setup({}, { lines })
-    await s.login()
+  itWithLines("Full stop: one request cancels all of the body's tasks and interrupts the step the work line is thinking through; it doesn't go on by itself afterwards; in the log it is one relay from the panel", async ({ s, lines }) => {
     lines.game.handlers['task.cancel'] = () => ({ canceled: 1, ids: ['t1'] })
     let aborted = false
     lines.llm.enqueue(
@@ -2400,8 +2229,7 @@ describe('panel: the two lines', () => {
 describe('panel: helpers', () => {
   it('Lists those thinking and those that ended lately (the state has them too), shows the whole course of one, stops one; the helpers\' model can be chosen separately and set back to "same as the talk line"', async () => {
     const lines = makeAgent({ helper: true })
-    const s = await setup({}, { lines })
-    await s.login()
+    const s = await setup({ lines })
     // h1 has finished; h2 is still thinking (the model never returns, and throws aborted like a real adapter when
     // stopped)
     let asked = false
@@ -2437,7 +2265,7 @@ describe('panel: helpers', () => {
     assert.deepEqual([all.ok, all.helpers], [true, 1])
     await waitFor('h3 stopped', () => lines.helperStore.get('h3')?.status === 'stopped')
     assert.equal(lines.helperStore.get('h3')!.note, 'Stopped along with everything else when your owner stopped it all from the panel (at step 0).')
-    assert.ok(s.log.recent(0, 100).some((e) => e.text === 'Helper h2 was stopped on the panel; what it has thought so far goes back to the talk line.'))
+    assert.ok(s.logged().includes('Helper h2 was stopped on the panel; what it has thought so far goes back to the talk line.'))
 
     // Model: choose one of its own, then back to the same as the talk line
     const main = (await s.call('POST', '/api/providers', PROVIDER)).json.provider
@@ -2459,14 +2287,13 @@ describe('panel: helpers', () => {
 })
 
 describe('panel languages', () => {
-  it('serves each language catalog, without a session', async ({ s }) => {
-    const zho = await s.call('GET', '/locales/panel.zho.json')
-    assert.equal(zho.status, 200)
+  it('serves each language catalog, without a session', async ({ anon: s }) => {
+    const zho = await s.ok('GET', '/locales/panel.zho.json')
     assert.equal(zho.json['Thinking'], '在想')
     assert.equal((await s.call('GET', '/locales/panel.xyz.json')).status, 404)
   })
 
-  it('error messages follow the language the panel asks for', async ({ s }) => {
+  it('error messages follow the language the panel asks for', async ({ anon: s }) => {
     const eng = await s.call('GET', '/no-such-page', undefined, { 'x-panel-lang': 'eng' })
     assert.equal(eng.status, 404)
     assert.equal(eng.json.error.message, 'No such page')

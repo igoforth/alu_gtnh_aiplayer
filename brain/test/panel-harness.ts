@@ -1,6 +1,7 @@
 // The setup for tests of the panel server: every part it needs on one data directory, with stubs for the agent and the
 // model services, and a client that sends requests as fetch does in the panel's pages.
 
+import assert from 'node:assert/strict'
 import path from 'node:path'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
@@ -83,5 +84,21 @@ export function panelClient(origin: () => string, password: () => string) {
     cookie = res.headers.getSetCookie()[0]!.split(';')[0]!
     return res
   }
-  return { call, login, cookie: () => cookie, setCookie: (value: string) => (cookie = value) }
+  /** As call, and anything but 200 fails. */
+  const ok = async (...args: Parameters<typeof call>) => {
+    const res = await call(...args)
+    assert.equal(res.status, 200, `${args[0]} ${args[1]} → ${res.status} ${res.text}`)
+    return res
+  }
+  /** How the panel says no: the status and the error's code. */
+  const refusal = async (...args: Parameters<typeof call>): Promise<[number, string | undefined]> => {
+    const res = await call(...args)
+    return [res.status, res.json?.error?.code]
+  }
+  /** GET with the session, for what isn't JSON. */
+  const file = async (route: string) => {
+    const res = await fetch(`${origin()}${route}`, { headers: { cookie } })
+    return { status: res.status, type: res.headers.get('content-type'), cache: res.headers.get('cache-control'), bytes: Buffer.from(await res.arrayBuffer()) }
+  }
+  return { call, ok, refusal, file, login, cookie: () => cookie, setCookie: (value: string) => (cookie = value) }
 }
