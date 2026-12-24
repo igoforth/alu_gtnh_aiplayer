@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.google.gson.JsonObject;
 
+import alu.aiplayer.util.AtomicFile;
 import alu.aiplayer.util.J;
 
 /**
@@ -55,9 +56,7 @@ public final class BrainProcess implements BrainSupervisor.Running {
      */
     public static BrainProcess start(List<String> command, File cwd, Map<String, String> environment, File log,
         String token) throws IOException {
-        File logs = log.getAbsoluteFile()
-            .getParentFile();
-        if (!logs.isDirectory() && !logs.mkdirs()) throw new IOException("cannot create " + logs);
+        AtomicFile.makeDir(log.getAbsoluteFile().getParentFile());
         rotate(log, LOG_ROTATE_BYTES, LOG_KEEP);
         String stamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
         try (OutputStream out = new FileOutputStream(log, true)) {

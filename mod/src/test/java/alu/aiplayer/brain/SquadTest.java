@@ -74,7 +74,7 @@ class SquadTest {
 
     private Fakes.Process processOf(String id) {
         Fakes.Process found = null;
-        for (Fakes.Process p : launcher.started) if (p.spec.id.equals(id)) found = p;
+        for (Fakes.Process p : launcher.started) if (p.spec.id().equals(id)) found = p;
         return found;
     }
 
@@ -295,7 +295,7 @@ class SquadTest {
             .getAsString();
         worker.drain();
         Fakes.Process p = processOf(id);
-        Map<String, String> env = p.spec.environment;
+        Map<String, String> env = p.spec.environment();
         assertEquals("beta", env.get("AIPLAYER_IDENTITY"));
         assertEquals("member", env.get("AIPLAYER_SQUAD_ROLE"));
         assertEquals(new File(home, "bots/beta").getAbsolutePath(), env.get("AIPLAYER_DATA_DIR"));
@@ -496,7 +496,7 @@ class SquadTest {
         brains.ensureLeader();
         worker.drain();
         assertEquals(3, launcher.started.size());
-        assertEquals("leader", launcher.started.get(0).spec.id);
+        assertEquals("leader", launcher.started.get(0).spec.id());
         assertEquals(State.STARTING, brains.state(beta));
         assertEquals(State.STARTING, brains.state(gamma));
         assertNull(brains.state("nobody"));

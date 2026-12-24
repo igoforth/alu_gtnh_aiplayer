@@ -39,7 +39,7 @@ class NodePinsTest {
                 .split("\\s+");
             if (parts.length == 2 && parts[0].equals("nodejs")) wanted = parts[1];
         }
-        assertEquals(wanted, committed().version, "run tools/pin-node after changing brain/.tool-versions");
+        assertEquals(wanted, committed().version(), "run tools/pin-node after changing brain/.tool-versions");
     }
 
     @Test
@@ -48,10 +48,10 @@ class NodePinsTest {
         assertEquals(
             new HashSet<>(
                 Arrays.asList("linux-x64", "linux-arm64", "win-x64", "win-arm64", "darwin-x64", "darwin-arm64")),
-            pins.platforms.keySet());
-        for (NodePins.Build b : pins.platforms.values()) {
-            assertTrue(b.url.startsWith("https://nodejs.org/dist/v" + pins.version + "/"), b.url);
-            assertTrue(b.binaryPath.endsWith("/bin/node") || b.binaryPath.endsWith("/node.exe"), b.binaryPath);
+            pins.platforms().keySet());
+        for (NodePins.Build b : pins.platforms().values()) {
+            assertTrue(b.url().startsWith("https://nodejs.org/dist/v" + pins.version() + "/"), b.url());
+            assertTrue(b.binaryPath().endsWith("/bin/node") || b.binaryPath().endsWith("/node.exe"), b.binaryPath());
         }
     }
 

@@ -1,6 +1,5 @@
 package alu.aiplayer.act;
 
-import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -11,14 +10,19 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 
+import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+
+import cpw.mods.fml.common.Loader;
 
 import alu.aiplayer.AiPlayerMod;
 import alu.aiplayer.bot.Bot;
@@ -26,7 +30,8 @@ import alu.aiplayer.bot.Motion;
 import alu.aiplayer.bridge.BridgeServer;
 import alu.aiplayer.bridge.RpcException;
 import alu.aiplayer.util.J;
-import cpw.mods.fml.common.Loader;
+import alu.aiplayer.util.OptionalMod;
+import alu.aiplayer.util.Reflect;
 
 /**
  * OpenComputers, used the way a player uses a computer: at its keyboard. A computer is named by the position of its
@@ -55,40 +60,28 @@ public final class Computers {
     public static final int LIST_MAX = 200;
     public static final int LIST_DEFAULT = 100;
 
-    private static boolean looked;
-    private static boolean usable;
+    private static final OptionalMod MOD = new OptionalMod(
+        "OpenComputers is installed but not in a form this mod knows; computers are not used",
+        Loader.isModLoaded("OpenComputers"),
+        () -> Oc.check());
 
-    private static synchronized void require() {
-        if (!looked) {
-            looked = true;
-            if (Loader.isModLoaded("OpenComputers")) {
-                try {
-                    Oc.check();
-                    usable = true;
-                } catch (Throwable t) {
-                    AiPlayerMod.LOG.warn("OpenComputers is installed but not in a form this mod knows; computers are not used", t);
-                }
-            }
-        }
-        if (usable) return;
-        if (Loader.isModLoaded("OpenComputers")) {
-            throw new RpcException("not_installed", "OpenComputers is installed on this server in a version this mod does not know");
-        }
+    private static void require() {
+        if (MOD.usable()) return;
+        if (Loader.isModLoaded("OpenComputers")) throw unknownVersion();
         throw new RpcException("not_installed", "OpenComputers is not installed on this server");
     }
 
-    private interface Call {
-
-        JsonObject run();
+    private static RpcException unknownVersion() {
+        return new RpcException("not_installed", "OpenComputers is installed on this server in a version this mod does not know");
     }
 
-    private static JsonObject guarded(Call call) {
+    private static <T> T guarded(Supplier<T> call) {
         require();
         try {
-            return call.run();
+            return call.get();
         } catch (LinkageError e) {
             AiPlayerMod.LOG.warn("OpenComputers is not in the form this mod knows", e);
-            throw new RpcException("not_installed", "OpenComputers is installed on this server in a version this mod does not know");
+            throw unknownVersion();
         }
     }
 
@@ -118,20 +111,14 @@ public final class Computers {
      * reads of the objects found.
      */
     public static BridgeServer.Later await(WorldServer w, int x, int y, int z, String path, String fs, long size, int timeoutMs) {
-        require();
-        try {
-            Oc.Wait wait = Oc.await(w, x, y, z, path, fs, size, Math.max(0, Math.min(WAIT_MAX_MS, timeoutMs)));
-            return () -> {
-                try {
-                    return wait.poll();
-                } catch (LinkageError e) {
-                    throw new RpcException("not_installed", "OpenComputers is installed on this server in a version this mod does not know");
-                }
-            };
-        } catch (LinkageError e) {
-            AiPlayerMod.LOG.warn("OpenComputers is not in the form this mod knows", e);
-            throw new RpcException("not_installed", "OpenComputers is installed on this server in a version this mod does not know");
-        }
+        Supplier<JsonObject> poll = guarded(() -> Oc.await(w, x, y, z, path, fs, size, Math.max(0, Math.min(WAIT_MAX_MS, timeoutMs))));
+        return () -> {
+            try {
+                return poll.get();
+            } catch (LinkageError e) {
+                throw unknownVersion();
+            }
+        };
     }
 
     public static JsonObject input(Bot bot, int x, int y, int z, String text, String paste, List<String> keys) {
@@ -178,68 +165,25 @@ public final class Computers {
 
         // ------------------------------------------------------------------ finding
 
-        private static final Map<String, Method> METHODS = new java.util.HashMap<>();
-        private static final Method NONE;
-
-        static {
-            Method none = null;
-            try {
-                none = Object.class.getMethod("hashCode");
-            } catch (NoSuchMethodException e) {
-                // Every object has it.
-            }
-            NONE = none;
-        }
-
         /**
          * A public method without parameters of the mod's own classes, which have no interface for it (the file
          * system behind a disk component, the block a multi-block screen starts at). Null when this build has none.
          */
         private static Object call(Object target, String name) {
-            if (target == null) return null;
-            String key = target.getClass()
-                .getName() + "#" + name;
-            Method m = METHODS.get(key);
-            if (m == null) {
-                try {
-                    m = target.getClass()
-                        .getMethod(name);
-                } catch (NoSuchMethodException | SecurityException e) {
-                    m = NONE;
-                }
-                METHODS.put(key, m);
-            }
-            if (m == NONE) return null;
-            try {
-                return m.invoke(target);
-            } catch (ReflectiveOperationException | RuntimeException e) {
-                return null;
-            }
+            return target == null || !Reflect.has(target, name) ? null : Reflect.or(null, () -> Reflect.call(target, name));
         }
 
         private static Object setting(String name) {
-            try {
-                Object settings = Class.forName("li.cil.oc.Settings")
-                    .getMethod("get")
-                    .invoke(null);
-                return call(settings, name);
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-                return null;
-            }
+            return Reflect.or(null, () -> call(Reflect.method(Class.forName("li.cil.oc.Settings"), "get").invoke(null), name));
         }
 
         private static int intSetting(String name, int otherwise) {
             Object v = setting(name);
-            return v instanceof Number ? ((Number) v).intValue() : otherwise;
+            return v instanceof Number n ? n.intValue() : otherwise;
         }
 
         private static li.cil.oc.api.network.Node nodeOf(Object o) {
-            if (!(o instanceof li.cil.oc.api.network.Environment)) return null;
-            try {
-                return ((li.cil.oc.api.network.Environment) o).node();
-            } catch (RuntimeException e) {
-                return null;
-            }
+            return o instanceof li.cil.oc.api.network.Environment e ? Reflect.or(null, e::node) : null;
         }
 
         private static Object hostOf(li.cil.oc.api.network.Node node) {
@@ -248,8 +192,21 @@ public final class Computers {
 
         private static int[] placeOf(Object component) {
             Object host = call(component, "host");
-            if (!(host instanceof li.cil.oc.api.network.EnvironmentHost h)) return null;
+            return host instanceof li.cil.oc.api.network.EnvironmentHost h ? blockOf(h) : null;
+        }
+
+        private static int[] blockOf(li.cil.oc.api.network.EnvironmentHost h) {
             return new int[] { (int) Math.floor(h.xPosition()), (int) Math.floor(h.yPosition()), (int) Math.floor(h.zPosition()) };
+        }
+
+        private static li.cil.oc.api.internal.TextBuffer bufferOf(Object te) {
+            return hostOf(nodeOf(te)) instanceof li.cil.oc.api.internal.TextBuffer b ? b : null;
+        }
+
+        /** The text buffer of the block a screen of several blocks starts at, or {@code own} when that has none. */
+        private static li.cil.oc.api.internal.TextBuffer originBuffer(Object part, li.cil.oc.api.internal.TextBuffer own) {
+            li.cil.oc.api.internal.TextBuffer first = bufferOf(call(part, "origin"));
+            return first == null ? own : first;
         }
 
         private static TileEntity tile(World w, int x, int y, int z) {
@@ -262,21 +219,17 @@ public final class Computers {
             }
             TileEntity te = w.getTileEntity(x, y, z);
             Target t = new Target();
-            if (te instanceof li.cil.oc.api.machine.MachineHost) {
+            if (te instanceof li.cil.oc.api.machine.MachineHost computer) {
                 t.block = "computer";
-                t.machine = ((li.cil.oc.api.machine.MachineHost) te).machine();
+                t.machine = computer.machine();
                 t.machineAt = new int[] { x, y, z };
                 if (t.machine != null) findScreen(w, t);
                 return t;
             }
             Object host = hostOf(nodeOf(te));
-            if (host instanceof li.cil.oc.api.internal.TextBuffer) {
+            if (host instanceof li.cil.oc.api.internal.TextBuffer own) {
                 t.block = "screen";
-                Object origin = call(te, "origin");
-                TileEntity first = origin instanceof TileEntity ? (TileEntity) origin : te;
-                Object buffer = hostOf(nodeOf(first));
-                useScreen(w, t, buffer instanceof li.cil.oc.api.internal.TextBuffer ? (li.cil.oc.api.internal.TextBuffer) buffer
-                    : (li.cil.oc.api.internal.TextBuffer) host);
+                useScreen(w, t, originBuffer(te, own));
                 t.screens = 1;
                 findMachine(w, t);
                 return t;
@@ -287,9 +240,7 @@ public final class Computers {
                     if (n.host() instanceof li.cil.oc.api.internal.TextBuffer near) {
                         int[] at = placeOf(near);
                         TileEntity part = at == null ? null : tile(w, at[0], at[1], at[2]);
-                        Object origin = call(part, "origin");
-                        Object buffer = origin instanceof TileEntity ? hostOf(nodeOf(origin)) : null;
-                        useScreen(w, t, buffer instanceof li.cil.oc.api.internal.TextBuffer ? (li.cil.oc.api.internal.TextBuffer) buffer : near);
+                        useScreen(w, t, originBuffer(part, near));
                         t.screens = 1;
                         break;
                     }
@@ -314,10 +265,10 @@ public final class Computers {
             for (Map.Entry<String, String> c : components(t.machine).entrySet()) {
                 if (!"screen".equals(c.getValue())) continue;
                 Object host = hostOf(net.node(c.getKey()));
-                if (!(host instanceof li.cil.oc.api.internal.TextBuffer)) continue;
+                if (!(host instanceof li.cil.oc.api.internal.TextBuffer buffer)) continue;
                 screens++;
                 Target candidate = new Target();
-                useScreen(w, candidate, (li.cil.oc.api.internal.TextBuffer) host);
+                useScreen(w, candidate, buffer);
                 if (best == null || (best.keyboards.isEmpty() && !candidate.keyboards.isEmpty())) best = candidate;
             }
             t.screens = screens;
@@ -337,10 +288,7 @@ public final class Computers {
                 if (!components(m).containsKey(address)) continue;
                 t.machine = m;
                 li.cil.oc.api.machine.MachineHost host = m.host();
-                if (host != null) {
-                    t.machineAt = new int[] { (int) Math.floor(host.xPosition()), (int) Math.floor(host.yPosition()),
-                        (int) Math.floor(host.zPosition()) };
-                }
+                if (host != null) t.machineAt = blockOf(host);
                 return;
             }
         }
@@ -371,7 +319,7 @@ public final class Computers {
             int[] at = placeOf(buffer);
             TileEntity first = at == null ? null : tile(w, at[0], at[1], at[2]);
             List<li.cil.oc.api.network.Node> nodes = new ArrayList<>();
-            if (first != null && hostOf(nodeOf(first)) instanceof li.cil.oc.api.internal.TextBuffer) {
+            if (first != null && bufferOf(first) != null) {
                 // A screen of several blocks: each block has a node of its own, and a keyboard sits on any of them.
                 Object origin = call(first, "origin");
                 Map<TileEntity, Boolean> seen = new IdentityHashMap<>();
@@ -402,9 +350,8 @@ public final class Computers {
                     int[] k = placeOf(near.host());
                     if (k == null) k = at;
                     if (k == null) continue;
-                    boolean known = false;
-                    for (int[] have : t.keyboards) known |= Arrays.equals(have, k);
-                    if (!known) t.keyboards.add(k);
+                    int[] found = k;
+                    if (t.keyboards.stream().noneMatch(have -> Arrays.equals(have, found))) t.keyboards.add(k);
                 }
             }
         }
@@ -446,11 +393,7 @@ public final class Computers {
                         "stored", J.round(power.globalBuffer()), "capacity", J.round(power.globalBufferSize())));
                 }
                 String[] users = m.users();
-                if (users != null && users.length > 0) {
-                    JsonArray a = new JsonArray();
-                    for (String u : users) a.add(J.prim(u));
-                    o.add("users", a);
-                }
+                if (users != null && users.length > 0) o.add("users", J.strings(Arrays.asList(users)));
                 JsonArray disks = new JsonArray();
                 for (Disk d : disks(m)) {
                     JsonObject e = J.obj("address", d.address);
@@ -495,9 +438,7 @@ public final class Computers {
                 o.addProperty("hasScreen", false);
                 return o;
             }
-            o.addProperty("hasScreen", true);
-            JsonObject facts = screenFacts(t);
-            J.put(o, "on", facts.get("on").getAsBoolean(), "keyboard", !t.keyboards.isEmpty());
+            J.put(o, "hasScreen", true, "on", t.buffer.getPowerState(), "keyboard", !t.keyboards.isEmpty());
             // A program changes the resolution from its own thread: a row read across that moment may not exist.
             List<String> lines = null;
             int width = 0, height = 0;
@@ -517,9 +458,7 @@ public final class Computers {
             }
             while (!lines.isEmpty() && lines.get(lines.size() - 1)
                 .isEmpty()) lines.remove(lines.size() - 1);
-            JsonArray a = new JsonArray();
-            for (String line : lines) a.add(J.prim(line));
-            o.add("lines", a);
+            o.add("lines", J.strings(lines));
             return o;
         }
 
@@ -561,22 +500,19 @@ public final class Computers {
             String boot = null;
             Map<String, String> components = components(m);
             for (Map.Entry<String, String> c : components.entrySet()) {
-                if ("eeprom".equals(c.getValue())) {
-                    // The BIOS keeps the address of the disk it booted from in the EEPROM's data.
-                    Object data = call(hostOf(net.node(c.getKey())), "volatileData");
-                    if (data instanceof byte[]) boot = new String((byte[]) data, StandardCharsets.UTF_8).trim();
+                // The BIOS keeps the address of the disk it booted from in the EEPROM's data.
+                if ("eeprom".equals(c.getValue()) && call(hostOf(net.node(c.getKey())), "volatileData") instanceof byte[] data) {
+                    boot = new String(data, StandardCharsets.UTF_8).trim();
                 }
             }
             for (Map.Entry<String, String> c : components.entrySet()) {
                 if (!"filesystem".equals(c.getValue())) continue;
                 Object host = hostOf(net.node(c.getKey()));
-                Object fs = call(host, "fileSystem");
-                if (!(fs instanceof li.cil.oc.api.fs.FileSystem)) continue;
+                if (!(call(host, "fileSystem") instanceof li.cil.oc.api.fs.FileSystem fs)) continue;
                 Disk d = new Disk();
                 d.address = c.getKey();
-                d.fs = (li.cil.oc.api.fs.FileSystem) fs;
-                Object label = call(host, "label");
-                if (label instanceof li.cil.oc.api.fs.Label) d.label = ((li.cil.oc.api.fs.Label) label).getLabel();
+                d.fs = fs;
+                if (call(host, "label") instanceof li.cil.oc.api.fs.Label label) d.label = label.getLabel();
                 out.add(d);
             }
             List<Disk> real = new ArrayList<>();
@@ -591,19 +527,29 @@ public final class Computers {
                 // OpenOS mounts each disk under /mnt by the first three characters of its address, more when two
                 // disks share them; which of two such disks got the short name is not known here.
                 String name = d.address.length() >= 3 ? d.address.substring(0, 3) : d.address;
-                boolean shared = false;
-                for (Disk other : real) shared |= other != d && other.address.startsWith(name);
-                if (!shared) d.mount = "/mnt/" + name;
+                if (real.stream().noneMatch(other -> other != d && other.address.startsWith(name))) d.mount = "/mnt/" + name;
                 d.root = d.address.equals(boot);
             }
-            boolean known = false;
-            for (Disk d : real) known |= d.root;
-            if (!known && real.size() == 1) real.get(0).root = true;
+            if (real.size() == 1) real.get(0).root = true;
             return out;
         }
 
         /** The file system a path of the computer is on, and the path inside it. */
-        private static Object[] locate(Target t, String path, String fsAddress) {
+        @Desugar
+        private record Place(Disk disk, String inside) {}
+
+        /** The one of the file systems whose address starts so, or null; more than one is an error. */
+        private static Disk byAddress(List<Disk> disks, String start, String advice) {
+            Disk on = null;
+            for (Disk d : disks) {
+                if (!d.address.startsWith(start)) continue;
+                if (on != null) throw RpcException.badRequest("more than one file system's address starts with " + start + advice);
+                on = d;
+            }
+            return on;
+        }
+
+        private static Place locate(Target t, String path, String fsAddress) {
             if (t.machine == null) throw RpcException.notFound("no computer is connected to this " + t.block + "; there are no files to read");
             List<String> segments;
             try {
@@ -616,11 +562,7 @@ public final class Computers {
             Disk on = null;
             String first = segments.isEmpty() ? "" : segments.get(0);
             if (fsAddress != null && !fsAddress.isEmpty()) {
-                for (Disk d : disks) {
-                    if (!d.address.startsWith(fsAddress)) continue;
-                    if (on != null) throw RpcException.badRequest("more than one file system's address starts with " + fsAddress);
-                    on = d;
-                }
+                on = byAddress(disks, fsAddress, "");
                 if (on == null) throw RpcException.notFound("the computer sees no file system whose address starts with " + fsAddress);
             } else if (first.equals("tmp")) {
                 for (Disk d : disks) if ("/tmp".equals(d.mount)) on = d;
@@ -629,13 +571,8 @@ public final class Computers {
             } else if (first.equals("mnt") && segments.size() >= 2) {
                 String name = segments.get(1);
                 if (name.length() >= 3) {
-                    for (Disk d : disks) {
-                        if ("/tmp".equals(d.mount) || !d.address.startsWith(name)) continue;
-                        if (on != null) {
-                            throw RpcException.badRequest("more than one file system's address starts with " + name + "; give fs with more of the address");
-                        }
-                        on = d;
-                    }
+                    List<Disk> mounted = disks.stream().filter(d -> !"/tmp".equals(d.mount)).collect(Collectors.toList());
+                    on = byAddress(mounted, name, "; give fs with more of the address");
                 }
                 if (on == null) throw RpcException.notFound("no file system of the computer is mounted at /mnt/" + name);
                 segments = segments.subList(2, segments.size());
@@ -649,14 +586,14 @@ public final class Computers {
                         .notFound("which file system is / cannot be told (the EEPROM names none of them); give fs, an address from computer.state");
                 }
             }
-            return new Object[] { on, String.join("/", segments) };
+            return new Place(on, String.join("/", segments));
         }
 
         static JsonObject read(WorldServer w, int x, int y, int z, String path, String fsAddress, long offset, int limit) {
             Target t = resolve(w, x, y, z);
-            Object[] where = locate(t, path, fsAddress);
-            Disk disk = (Disk) where[0];
-            String inside = (String) where[1];
+            Place at = locate(t, path, fsAddress);
+            Disk disk = at.disk;
+            String inside = at.inside;
             int want = Math.max(1, Math.min(READ_MAX, limit));
             long from = Math.max(0, offset);
             JsonObject o = J.obj("path", path, "fs", disk.address);
@@ -713,9 +650,9 @@ public final class Computers {
 
         static JsonObject list(WorldServer w, int x, int y, int z, String path, String fsAddress, int offset, int limit) {
             Target t = resolve(w, x, y, z);
-            Object[] where = locate(t, path, fsAddress);
-            Disk disk = (Disk) where[0];
-            String inside = (String) where[1];
+            Place at = locate(t, path, fsAddress);
+            Disk disk = at.disk;
+            String inside = at.inside;
             int want = Math.max(1, Math.min(LIST_MAX, limit));
             int from = Math.max(0, offset);
             JsonObject o = J.obj("path", path, "fs", disk.address);
@@ -754,48 +691,50 @@ public final class Computers {
         // ------------------------------------------------------------------ waiting
 
         /** One wait for a file, asked every tick until it has its answer. */
-        static final class Wait {
+        static final class Wait implements Supplier<JsonObject> {
 
             private final WorldServer world;
             private final int dim;
             private final li.cil.oc.api.machine.Machine machine;
-            private final Disk disk;
-            private final String inside;
+            private final Place at;
             private final long size;
             private final long timeoutMs;
             private final long started = System.nanoTime();
             private double upTime;
 
-            Wait(WorldServer world, li.cil.oc.api.machine.Machine machine, Disk disk, String inside, long size, long timeoutMs) {
+            Wait(WorldServer world, li.cil.oc.api.machine.Machine machine, Place at, long size, long timeoutMs) {
                 this.world = world;
                 this.dim = world.provider.dimensionId;
                 this.machine = machine;
-                this.disk = disk;
-                this.inside = inside;
+                this.at = at;
                 this.size = size;
                 this.timeoutMs = timeoutMs;
                 this.upTime = machine.upTime();
             }
 
             /** The answer, or null while nothing has happened and there is time left. */
-            JsonObject poll() {
+            @Override
+            public JsonObject get() {
                 long waited = (System.nanoTime() - started) / 1_000_000L;
                 // A computer whose chunk is unloaded stands still with its files; the objects held here are then
                 // no longer the ones it goes on with.
                 li.cil.oc.api.machine.MachineHost host = machine.host();
-                if (net.minecraftforge.common.DimensionManager.getWorld(dim) != world || (host != null && !world
-                    .blockExists((int) Math.floor(host.xPosition()), (int) Math.floor(host.yPosition()), (int) Math.floor(host.zPosition())))) {
+                if (net.minecraftforge.common.DimensionManager.getWorld(dim) != world || (host != null && !loaded(blockOf(host)))) {
                     return answer("unloaded", waited, false, -1);
                 }
                 double up = machine.upTime();
                 if (!machine.isRunning() || up < upTime) return answer("stopped", waited, machine.isRunning(), -1);
                 upTime = up;
                 long have = -1;
-                synchronized (disk.fs) {
-                    if (disk.fs.exists(inside) && !disk.fs.isDirectory(inside)) have = disk.fs.size(inside);
+                synchronized (at.disk.fs) {
+                    if (at.disk.fs.exists(at.inside) && !at.disk.fs.isDirectory(at.inside)) have = at.disk.fs.size(at.inside);
                 }
                 if (have >= 0 && (size < 0 || have == size)) return answer("found", waited, true, have);
                 return waited >= timeoutMs ? answer("timeout", waited, true, have) : null;
+            }
+
+            private boolean loaded(int[] b) {
+                return world.blockExists(b[0], b[1], b[2]);
             }
 
             private JsonObject answer(String reason, long waited, boolean running, long have) {
@@ -812,8 +751,7 @@ public final class Computers {
 
         static Wait await(WorldServer w, int x, int y, int z, String path, String fsAddress, long size, long timeoutMs) {
             Target t = resolve(w, x, y, z);
-            Object[] where = locate(t, path, fsAddress);
-            return new Wait(w, t.machine, (Disk) where[0], (String) where[1], size, timeoutMs);
+            return new Wait(w, t.machine, locate(t, path, fsAddress), size, timeoutMs);
         }
 
         // ------------------------------------------------------------------ acting
@@ -821,6 +759,10 @@ public final class Computers {
         private static double distanceSq(EntityPlayerMP p, int[] at) {
             // As the mod measures it: from the player's feet to the middle of the block.
             return p.getDistanceSq(at[0] + 0.5, at[1] + 0.5, at[2] + 0.5);
+        }
+
+        private static boolean near(EntityPlayerMP p, List<int[]> blocks) {
+            return blocks.stream().anyMatch(at -> distanceSq(p, at) <= USE_RANGE_SQ);
         }
 
         /**
@@ -846,10 +788,8 @@ public final class Computers {
                 reach |= p.worldObj.blockExists(at[0], at[1], at[2]) && Reach.canReach(p, at[0], at[1], at[2]);
                 if (distanceSq(p, at) < distanceSq(p, nearest)) nearest = at;
             }
-            boolean keyboardNear = false;
-            for (int[] k : t.keyboards) keyboardNear |= distanceSq(p, k) <= USE_RANGE_SQ;
-            boolean screenNear = t.parts.isEmpty();
-            for (int[] s : t.parts) screenNear |= distanceSq(p, s) <= USE_RANGE_SQ;
+            boolean keyboardNear = near(p, t.keyboards);
+            boolean screenNear = t.parts.isEmpty() || near(p, t.parts);
             if (!reach || !keyboardNear || !screenNear) {
                 int[] k = t.keyboards.get(0);
                 throw new RpcException(
@@ -912,19 +852,11 @@ public final class Computers {
             for (ComputerKeys.Stroke s : typed) send(t.buffer, s, p);
             if (hasPaste) t.buffer.clipboard(paste, p);
             for (ComputerKeys.Stroke s : pressed) send(t.buffer, s, p);
-            JsonObject o = new JsonObject();
             JsonObject sent = new JsonObject();
             if (hasText) sent.addProperty("text", text.length());
-            if (hasPaste) {
-                J.put(sent, "paste", paste.length(), "pasteSignals", pasteSignals);
-            }
-            if (hasKeys) {
-                JsonArray a = new JsonArray();
-                for (String key : keys) a.add(J.prim(key));
-                sent.add("keys", a);
-            }
-            J.put(o, "sent", sent, "signals", signals, "queue", queue);
-            return o;
+            if (hasPaste) J.put(sent, "paste", paste.length(), "pasteSignals", pasteSignals);
+            if (hasKeys) sent.add("keys", J.strings(keys));
+            return J.obj("sent", sent, "signals", signals, "queue", queue);
         }
 
         private static void send(li.cil.oc.api.internal.TextBuffer buffer, ComputerKeys.Stroke s, EntityPlayerMP p) {

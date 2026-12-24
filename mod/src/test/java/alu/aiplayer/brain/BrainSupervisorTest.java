@@ -79,7 +79,7 @@ class BrainSupervisorTest {
         host.port = 25777;
         startLeader();
         Fakes.Process p = launcher.last();
-        Map<String, String> env = p.spec.environment;
+        Map<String, String> env = p.spec.environment();
         assertEquals("1", env.get("AIPLAYER_MANAGED"));
         assertEquals("leader", env.get("AIPLAYER_IDENTITY"));
         assertEquals("leader", env.get("AIPLAYER_SQUAD_ROLE"));
@@ -95,7 +95,7 @@ class BrainSupervisorTest {
         assertEquals("28999", env.get("AIPLAYER_PANEL_PORT"));
         assertFalse(env.containsKey("AIPLAYER_SEED_FROM"));
         assertFalse(env.containsValue(p.token), "the token is not in the environment");
-        assertEquals(new File(home, "logs/leader.log").getAbsoluteFile(), p.spec.log);
+        assertEquals(new File(home, "logs/leader.log").getAbsoluteFile(), p.spec.log());
         // The directories the brain is pointed at exist.
         assertTrue(new File(home, "bots/leader").isDirectory());
         assertTrue(new File(home, "shared").isDirectory());
@@ -323,7 +323,7 @@ class BrainSupervisorTest {
     void thePackVersionIsHandedOnWhenKnown() {
         settings.packVersion = "2.9.3";
         startLeader();
-        assertEquals("2.9.3", launcher.last().spec.environment.get("AIPLAYER_PACK_VERSION"));
+        assertEquals("2.9.3", launcher.last().spec.environment().get("AIPLAYER_PACK_VERSION"));
     }
 
     @Test

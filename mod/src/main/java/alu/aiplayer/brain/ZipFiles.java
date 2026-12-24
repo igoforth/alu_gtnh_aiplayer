@@ -9,6 +9,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 
+import alu.aiplayer.util.AtomicFile;
+
 /** Zip extraction that never writes outside the directory it was given. */
 public final class ZipFiles {
 
@@ -29,13 +31,12 @@ public final class ZipFiles {
             String name = e.getName();
             if (e.isDirectory()) {
                 File d = EntryPaths.resolve(dir, name.substring(0, name.length() - 1));
-                if (!d.isDirectory() && !d.mkdirs()) throw new IOException("cannot create " + d);
+                AtomicFile.makeDir(d);
                 continue;
             }
             File file = EntryPaths.resolve(dir, name);
             if (file.exists()) throw new IOException("the zip has two entries named " + name);
-            File parent = file.getParentFile();
-            if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("cannot create " + parent);
+            AtomicFile.makeDir(file.getParentFile());
             try (OutputStream out = new FileOutputStream(file)) {
                 left -= EntryPaths.copy(in, out, left, "the zip's content");
             }

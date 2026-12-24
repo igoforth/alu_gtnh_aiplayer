@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -12,22 +13,25 @@ import com.google.gson.JsonObject;
  * The one Node version the brain runs on and, for each platform, where its official archive is and what it and
  * the binary inside must hash to. This is {@code mod/node-runtime.json} (written by {@code tools/pin-node}) and
  * the {@code node} object of the jar's {@code runtime.json}.
+ *
+ * @param platforms by platform id as {@link Platform#current()} gives it
  */
-public final class NodePins {
+@Desugar
+public record NodePins(String version, Map<String, Build> platforms) {
 
-    /** One platform's official build. */
-    public static final class Build {
+    /**
+     * One platform's official build.
+     *
+     * @param url         where nodejs.org serves the archive
+     * @param archiveName the archive's file name: the last part of {@code url}, and the name a dropped-in copy must
+     *                    have
+     * @param binaryPath  the {@code node} binary's path inside the archive
+     */
+    @Desugar
+    public record Build(String url, String archiveName, String archiveSha256, String binaryPath, String binarySha256) {
 
-        /** Where nodejs.org serves the archive. */
-        public final String url;
-        /** The archive's file name: the last part of {@link #url}, and the name a dropped-in copy must have. */
-        public final String archiveName;
-        public final String archiveSha256;
-        /** The {@code node} binary's path inside the archive. */
-        public final String binaryPath;
-        public final String binarySha256;
-
-        Build(String url, String archiveSha256, String binaryPath, String binarySha256) throws IOException {
+        private static Build parse(JsonObject json) throws IOException {
+            String url = string(json, "url");
             if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
                 throw new IOException("the Node pins have a build without an http(s) url");
             }
@@ -35,24 +39,13 @@ public final class NodePins {
             if (!name.matches("[A-Za-z0-9][A-Za-z0-9._-]*") || !(name.endsWith(".tar.gz") || name.endsWith(".zip"))) {
                 throw new IOException("the Node pins name an archive that is neither .tar.gz nor .zip: " + url);
             }
-            if (!Hashes.isSha256(archiveSha256) || !Hashes.isSha256(binarySha256)) {
+            String archive = string(json, "archiveSha256");
+            String binary = string(json, "binarySha256");
+            if (!Hashes.isSha256(archive) || !Hashes.isSha256(binary)) {
                 throw new IOException("the Node pins for " + name + " lack a sha256");
             }
-            this.url = url;
-            this.archiveName = name;
-            this.archiveSha256 = archiveSha256;
-            this.binaryPath = EntryPaths.checked(binaryPath);
-            this.binarySha256 = binarySha256;
+            return new Build(url, name, archive, EntryPaths.checked(string(json, "binaryPath")), binary);
         }
-    }
-
-    public final String version;
-    /** By platform id as {@link Platform#current()} gives it. */
-    public final Map<String, Build> platforms;
-
-    private NodePins(String version, Map<String, Build> platforms) {
-        this.version = version;
-        this.platforms = Collections.unmodifiableMap(platforms);
     }
 
     public static NodePins parse(JsonObject json) throws IOException {
@@ -71,17 +64,9 @@ public final class NodePins {
                     .isJsonObject()) {
                 throw new IOException("the Node pins have a malformed platform: " + e.getKey());
             }
-            JsonObject b = e.getValue()
-                .getAsJsonObject();
-            platforms.put(
-                e.getKey(),
-                new Build(
-                    string(b, "url"),
-                    string(b, "archiveSha256"),
-                    string(b, "binaryPath"),
-                    string(b, "binarySha256")));
+            platforms.put(e.getKey(), Build.parse(e.getValue().getAsJsonObject()));
         }
-        return new NodePins(version, platforms);
+        return new NodePins(version, Collections.unmodifiableMap(platforms));
     }
 
     static String string(JsonObject o, String key) {
