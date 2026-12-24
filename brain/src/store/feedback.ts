@@ -12,8 +12,9 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { appendLine, FILE_MODE } from './files.ts'
-import { isRecord } from '../util.ts'
+import { oneOf } from '../fields.ts'
+import { appendLine, FILE_MODE, fileStamp } from './files.ts'
+import { isRecord, parseJsonLines } from '../util.ts'
 
 export const FEEDBACK_CATEGORIES = ['missing_tool', 'tool_problem', 'data_or_manual', 'cannot_do', 'other'] as const
 /** Missing tool / problem with a tool / problem with the data or a manual / can't be done / other. */
@@ -110,13 +111,8 @@ function mergeKey(input: Pick<FeedbackInput, 'title' | 'category'>): string {
   return `${input.category}\n${input.title.toLowerCase().replace(/\s+/g, ' ').trim()}`
 }
 
-function isCategory(v: unknown): v is FeedbackCategory {
-  return typeof v === 'string' && (FEEDBACK_CATEGORIES as readonly string[]).includes(v)
-}
-
-function isStatus(v: unknown): v is FeedbackStatus {
-  return v === 'new' || v === 'seen' || v === 'handled'
-}
+const readCategory = oneOf(...FEEDBACK_CATEGORIES)
+const readStatus = oneOf('new', 'seen', 'handled')
 
 /** Runs fn while this process holds the file's lock, so two brains never give out the same number. */
 function locked<T>(file: string, fn: () => T): T {
@@ -168,25 +164,20 @@ export class FeedbackStore {
   /** Replays the file when it isn't as it was at the last replay: another brain of the squad, or this one, wrote it. */
   private refresh(): void {
     if (!this.file) return
-    const s = fs.statSync(this.file, { throwIfNoEntry: false })
-    const stamp = s ? `${s.ino} ${s.mtimeMs} ${s.size}` : ''
+    const stamp = fileStamp(this.file)
     if (stamp === this.stamp) return
     this.stamp = stamp
     this.reports = new Map()
     this.nextNumber = 1
-    let text: string
+    for (const event of this.events(this.file)) this.apply(event)
+  }
+
+  /** The events in a book, a broken line skipped; none when there is no file yet. */
+  private events(file: string): unknown[] {
     try {
-      text = fs.readFileSync(this.file, 'utf8')
+      return parseJsonLines(fs.readFileSync(file, 'utf8'))
     } catch {
-      return // the file doesn't exist yet
-    }
-    for (const line of text.split('\n')) {
-      if (line.trim().length === 0) continue
-      try {
-        this.apply(JSON.parse(line))
-      } catch {
-        /* A broken line: skip it, the others are used as usual */
-      }
+      return []
     }
   }
 
@@ -195,7 +186,7 @@ export class FeedbackStore {
     if (!isRecord(event) || typeof event.id !== 'string') return
     if (event.t === 'report' && isRecord(event.report)) {
       const r = event.report as unknown as FeedbackReport
-      if (typeof r.title !== 'string' || !isCategory(r.category) || typeof r.time !== 'number' || !isRecord(r.context)) return
+      if (typeof r.title !== 'string' || !readCategory(r.category) || typeof r.time !== 'number' || !isRecord(r.context)) return
       if (typeof r.goal !== 'string' || typeof r.problem !== 'string' || !Array.isArray(r.context.recentTools) || !Array.isArray(r.context.tasks)) return
       if (this.reports.has(event.id)) return
       this.reports.set(event.id, { ...r, id: event.id, lastTime: r.time, count: 1, status: 'new' })
@@ -208,8 +199,8 @@ export class FeedbackStore {
     if (event.t === 'again' && typeof event.time === 'number') {
       report.count++
       report.lastTime = event.time
-    } else if (event.t === 'status' && isStatus(event.status)) {
-      report.status = event.status
+    } else if (event.t === 'status') {
+      report.status = readStatus(event.status) ?? report.status
     }
   }
 
@@ -264,8 +255,7 @@ export class FeedbackStore {
         return { report: existing, merged: true }
       }
     }
-    let recent = 0
-    for (const r of this.reports.values()) if (r.context.bot === context.bot && now - r.time < 24 * 60 * 60 * 1000) recent++
+    const recent = [...this.reports.values()].filter((r) => r.context.bot === context.bot && now - r.time < 24 * 60 * 60 * 1000).length
     if (recent >= L.perDay) return { full: true }
 
     const attached: FeedbackContext = {
@@ -309,9 +299,7 @@ export class FeedbackStore {
   /** How many the owner hasn't seen. */
   unread(): number {
     this.refresh()
-    let n = 0
-    for (const r of this.reports.values()) if (r.status === 'new') n++
-    return n
+    return [...this.reports.values()].filter((r) => r.status === 'new').length
   }
 
   setStatus(id: string, status: FeedbackStatus): FeedbackReport | undefined {
@@ -337,13 +325,7 @@ export class FeedbackStore {
       this.refresh()
       const ids = new Map<string, string>()
       const lines: string[] = []
-      for (const line of fs.readFileSync(own, 'utf8').split('\n')) {
-        let event: unknown
-        try {
-          event = JSON.parse(line)
-        } catch {
-          continue
-        }
+      for (const event of parseJsonLines(fs.readFileSync(own, 'utf8'))) {
         if (!isRecord(event) || typeof event.id !== 'string') continue
         if (event.t === 'report' && !ids.has(event.id)) {
           const taken = this.reports.has(event.id) || [...ids.values()].includes(event.id)

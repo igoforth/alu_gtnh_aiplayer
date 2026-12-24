@@ -7,85 +7,174 @@ import { ADAPTERS, isProviderKind } from '../llm/index.ts'
 import type { Adapter, ProviderConfig, ProviderKind } from '../llm/index.ts'
 import { FILE_MODE, readJson, writeJsonAtomic } from './files.ts'
 import type { SquadRole } from './squad.ts'
-import { errorText, isRecord } from '../util.ts'
+import { boolean, fields, isTrue, string, withDefault } from '../fields.ts'
+import { errorText, isRecord, stringsOf, trimmedText } from '../util.ts'
 import { N_, TextError, defaultLanguage, isLanguage, translator } from '../i18n/index.ts'
 import type { Language } from '../i18n/index.ts'
 
-export interface PanelConfig {
-  host: string
-  port: number
-  /** The panel's access password, generated at random at the first start. */
-  password: string
-  /** Used to sign session cookies. */
-  sessionSecret: string
+// ── Tolerant reading: a field of the wrong type falls back to its default, so a config broken by hand-editing
+// doesn't keep the process from starting ──
+
+/** A number (or a string that is one) kept between min and max; fractions are rounded unless they are allowed. */
+function amount(fallback: number, min: number, max: number, round = Math.round): (raw: unknown) => number {
+  return (raw) => {
+    const n = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw
+    return typeof n === 'number' && Number.isFinite(n) ? Math.min(max, Math.max(min, round(n))) : fallback
+  }
 }
 
-export interface BridgeConfig {
-  host: string
-  port: number
+/** Like amount, but absent when nothing was given. */
+function optionalAmount(fallback: number, min: number, max: number): (raw: unknown) => number | undefined {
+  const read = amount(fallback, min, max)
+  return (raw) => (raw === undefined || raw === null || raw === '' ? undefined : read(raw))
+}
+
+const anyText = withDefault(string, '')
+const trimmed = (max = Infinity) => (raw: unknown): string => trimmedText(raw, max)
+const HOST = '127.0.0.1'
+const host = (raw: unknown): string => trimmedText(raw, Infinity) || HOST
+
+const NAMES_MAX = 50
+function names(raw: unknown): string[] {
+  const all = stringsOf(raw).map((s) => s.trim()).filter((s) => s.length > 0 && s.length <= 64)
+  return [...new Set(all)].slice(0, NAMES_MAX)
+}
+
+function stringMap(raw: unknown): Record<string, string> | undefined {
+  if (!isRecord(raw)) return undefined
+  const kept = Object.entries(raw).filter(([key, value]) => typeof value === 'string' && key.trim().length > 0)
+  return kept.length > 0 ? Object.fromEntries(kept.map(([key, value]) => [key.trim(), value as string])) : undefined
+}
+
+const readPanel = fields({
+  host,
+  port: amount(28765, 0, 65535),
+  /** The panel's access password, generated at random at the first start. */
+  password: anyText,
+  /** Used to sign session cookies. */
+  sessionSecret: anyText,
+})
+export type PanelConfig = ReturnType<typeof readPanel>
+
+/**
+ * Defaults follow the production deployment: port 25590, and no default for the token file (it has to be configured
+ * explicitly).
+ */
+export const DEFAULT_BRIDGE_PORT = 25590
+
+const readBridge = fields({
+  host,
+  port: amount(DEFAULT_BRIDGE_PORT, 1, 65535),
   /** The token written directly; when empty, tokenFile is read. */
-  token: string
+  token: trimmed(),
   /**
    * Path of the token file; relative paths are relative to brain/. When it and token are both empty nothing is
    * configured yet, and no connection is made.
    */
-  tokenFile: string
-  requestTimeoutMs: number
-}
+  tokenFile: trimmed(1000),
+  requestTimeoutMs: amount(10_000, 500, 120_000),
+})
+export type BridgeConfig = ReturnType<typeof readBridge>
 
-export interface WakeConfig {
+const readWake = fields({
   /** mention: triggers only when its name is mentioned or they just talked; all: every chat message triggers. */
-  mode: 'mention' | 'all'
-  /** After a player talks with the bot, for how many seconds its name isn't needed. */
-  conversationWindowSec: number
-}
+  mode: (raw): 'mention' | 'all' => (raw === 'all' ? 'all' : 'mention'),
+  /**
+   * After a player talks with the bot, for how many seconds its name isn't needed. 5 minutes by default: 60 seconds
+   * proved too short in practice, since it ignored messages without its name that came a little over a minute later.
+   */
+  conversationWindowSec: amount(300, 0, 3600),
+})
+export type WakeConfig = ReturnType<typeof readWake>
 
-export interface LimitsConfig {
-  /** How many model calls the work line may make per turn at most. */
-  maxSteps: number
-  /** How many model calls the talk line may make per turn at most. */
-  talkMaxSteps: number
+/** The highest value the step limit per turn can be set to. */
+export const MAX_STEPS_LIMIT = 500
+/** The highest value the duration of a routine can be set to in minutes (seven days). */
+export const ROUTINE_MINUTES_LIMIT = 7 * 24 * 60
+
+const readLimitFields = fields({
+  /**
+   * How many model calls the work line may make per turn at most. Jobs of the kind "here is a goal, go and see to it"
+   * involve looking up items and recipes, finding stock, fetching materials and crafting; dozens of steps in a turn
+   * are common.
+   */
+  maxSteps: amount(60, 1, MAX_STEPS_LIMIT),
+  /**
+   * How many model calls the talk line may make per turn at most. Its turn is just answering a sentence, looking up a
+   * few things and handing the job over.
+   */
+  talkMaxSteps: amount(20, 1, MAX_STEPS_LIMIT),
   /**
    * How many model calls each helper sent off by the talk line may make at most (at the limit it gets one more
-   * chance, without tools, to write its reply).
+   * chance, without tools, to write its reply). A helper thinks about one thing: going through recipes layer by layer
+   * and checking stock takes twenty or thirty steps, and designing a building takes several programs, looking at the
+   * draft, changing it and looking again.
    */
-  helperMaxSteps: number
+  helperMaxSteps: amount(40, 1, MAX_STEPS_LIMIT),
   /** Daily token limit (input + output, both lines together); 0 means unlimited. */
-  dailyTokenLimit: number
-  /** The work line's history is compacted when its estimated tokens exceed this. */
-  historyTokenThreshold: number
+  dailyTokenLimit: amount(0, 0, 1_000_000_000),
+  /**
+   * The work line's history is compacted when its context (prompt, tool list and history, calibrated with the input
+   * tokens the model API reported) exceeds this. Most models now have a context of a million tokens, and each
+   * compaction rewrites the whole prompt cache and loses details, so this is generous.
+   */
+  historyTokenThreshold: amount(240_000, 2000, 2_000_000),
   /**
    * The talk line's history is compacted when its estimated tokens exceed this. Its context holds only conversation,
-   * things it looked up and the work line's reports, and compacting more often keeps its replies fast.
+   * things it looked up and the work line's reports, and compacting more often keeps its replies fast: half.
    */
-  talkHistoryTokenThreshold: number
+  talkHistoryTokenThreshold: amount(120_000, 2000, 2_000_000),
   /**
    * Past the threshold, the handoff note is written in the background (one switch for both lines, on by default):
    * during the minute or two it takes, the line goes on taking turns, and the note is swapped in before the next turn
    * starts once it has returned.
-   * When off, it is written in place at the end of a turn, and the next turn waits until it is written.
+   * When off, it is written in place at the end of a turn, and the next turn waits until it is written: on production
+   * the talk line was blocked for 90–194 seconds each time (players who spoke waited a minute or two), and the work
+   * line for 107–660 seconds.
    */
-  backgroundCompaction: boolean
+  backgroundCompaction: withDefault(boolean, true),
   /** Limit on the total length of memory (characters). */
-  memoryMaxChars: number
+  memoryMaxChars: amount(4000, 200, 100_000),
   /** Limit on the length of a single tool result (characters). */
-  toolResultMaxChars: number
-  /** How many minutes a routine (a background program it wrote) may run at most when it doesn't say. */
-  routineMinutes: number
+  toolResultMaxChars: amount(20_000, 500, 100_000),
+  /**
+   * How many minutes a routine (a background program it wrote) may run at most when it doesn't say. Routines have no
+   * limit on the number of calls (hauling over ten thousand items in one go takes thousands); they are kept in check
+   * by duration, consecutive failures and being stoppable at any time.
+   */
+  routineMinutes: amount(120, 1, ROUTINE_MINUTES_LIMIT),
   /** How many minutes a routine gets at most when it asks for a duration itself. */
-  routineMaxMinutes: number
+  routineMaxMinutes: amount(720, 1, ROUTINE_MINUTES_LIMIT),
+})
+export type LimitsConfig = ReturnType<typeof readLimitFields>
+
+function readLimits(raw: unknown): LimitsConfig {
+  const limits = readLimitFields(raw)
+  // The maximum can't be shorter than the default
+  return { ...limits, routineMaxMinutes: Math.max(limits.routineMaxMinutes, limits.routineMinutes) }
 }
+export const DEFAULT_LIMITS = readLimits({})
+
+/**
+ * The shortest and longest wait in minutes before going offline automatically (3 seconds at the shortest: that is for
+ * tests, nobody would normally set it so short).
+ */
+export const PRESENCE_MINUTES_MIN = 0.05
+export const PRESENCE_MINUTES_MAX = 24 * 60
 
 /**
  * Automatic login and logout: with no real person on the server and nothing on its hands, it goes offline by itself
  * after a while; it comes back when a real person joins, a command is sent from the panel, or a reminder comes due.
  */
-export interface PresenceConfig {
+const readPresence = fields({
   /** Whether it is on. Off by default. */
-  idleOffline: boolean
+  idleOffline: isTrue,
   /** How many minutes without real people and without anything to do before going offline (fractions allowed). */
-  idleMinutes: number
-}
+  idleMinutes: amount(5, PRESENCE_MINUTES_MIN, PRESENCE_MINUTES_MAX, (n) => n),
+})
+
+export const ENVIRONMENT_NAME_MAX_CHARS = 40
+export const ENVIRONMENT_RULES_MAX_CHARS = 4000
 
 /**
  * Which server this instance is connected to: the name the owner gave it ("test server", "production"), and the rules
@@ -93,13 +182,7 @@ export interface PresenceConfig {
  * It is a setting of this instance, not part of its memory: another server has its own. It is given to it as written
  * in every turn's prompt.
  */
-export interface EnvironmentConfig {
-  name: string
-  rules: string
-}
-
-export const ENVIRONMENT_NAME_MAX_CHARS = 40
-export const ENVIRONMENT_RULES_MAX_CHARS = 4000
+const readEnvironment = fields({ name: trimmed(ENVIRONMENT_NAME_MAX_CHARS), rules: trimmed(ENVIRONMENT_RULES_MAX_CHARS) })
 
 /**
  * A skin taken from a Minecraft account: the account's name as Mojang gives it, and the signed `textures` property
@@ -120,41 +203,87 @@ export const SKIN_SIGNATURE_MAX_CHARS = 2000
 export const JOB_MAX_CHARS = 600
 export const STYLE_MAX_CHARS = 2000
 
-export interface BotConfig {
-  name: string
+/**
+ * Player names: 1–16 characters without whitespace, slashes, backslashes and §. On servers without online-mode
+ * authentication they can be Chinese; the same rule as the body's (the mod).
+ */
+export function isValidPlayerName(name: string): boolean {
+  return /^[^\s/\\§]{1,16}$/u.test(name)
+}
+
+/** A Minecraft account's name: 1–16 letters, digits or underscores. */
+export function isAccountName(name: string): boolean {
+  return /^[A-Za-z0-9_]{1,16}$/.test(name)
+}
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
+
+/** A skin as saved, or null when any part of it is missing or out of shape (then it wears the default one). */
+export function sanitizeSkin(v: unknown): BotSkin | null {
+  if (!isRecord(v)) return null
+  const account = trimmedText(v.account, Infinity)
+  const value = trimmedText(v.value, Infinity)
+  const signature = trimmedText(v.signature, Infinity)
+  if (!isAccountName(account)) return null
+  if (!BASE64.test(value) || value.length > SKIN_VALUE_MAX_CHARS) return null
+  if (!BASE64.test(signature) || signature.length > SKIN_SIGNATURE_MAX_CHARS) return null
+  return { account, value, signature }
+}
+
+const DEFAULT_NAME = 'Alu'
+
+const readBot = fields({
+  name: (raw): string => {
+    const name = trimmedText(raw, Infinity)
+    return isValidPlayerName(name) ? name : DEFAULT_NAME
+  },
   /** The skin it wears in the game; null for the default one. */
-  skin: BotSkin | null
-  aliases: string[]
+  skin: sanitizeSkin,
+  aliases: names,
   /** Owner list. When not empty, only players on it can give orders. */
-  owners: string[]
+  owners: names,
   /**
    * The talk line's speaking style (the part the owner changes on the panel); an empty string means the default. The
    * field name dates from before the split into two lines.
    */
-  systemPrompt: string
+  systemPrompt: (raw) => anyText(raw).slice(0, 20_000),
   /** What it mainly does in its squad, in a sentence or two; empty for none. Its prompt shows it to a member of a squad. */
-  job: string
-  wake: WakeConfig
-  limits: LimitsConfig
+  job: trimmed(JOB_MAX_CHARS),
+  wake: readWake,
+  limits: readLimits,
   /**
    * true after "bring online" is pressed on the panel, false after "take offline". Decides whether to call the bot
    * out when the bridge connects.
    */
-  wantOnline: boolean
-  environment: EnvironmentConfig
-  presence: PresenceConfig
+  wantOnline: isTrue,
+  environment: readEnvironment,
+  presence: readPresence,
   /**
    * It is offline automatically right now (with presence.idleOffline on, it went offline by itself when nobody was
    * there and nothing was to be done). Cleared whenever the owner brings it online or takes it offline by hand. Not a
    * setting but recorded state.
    */
-  awayIdle: boolean
+  awayIdle: isTrue,
   /** The language the bot reads and speaks: prompts, manuals, tool results, game names. */
-  language: Language
-}
+  language: (raw): Language => (isLanguage(raw) ? raw : defaultLanguage()),
+})
+export type BotConfig = ReturnType<typeof readBot>
+
+const readModelSettings = fields({
+  maxOutputTokens: optionalAmount(4096, 1, 1_000_000),
+  temperature: (raw) => (typeof raw === 'number' && Number.isFinite(raw) ? Math.min(2, Math.max(0, raw)) : undefined),
+  timeoutMs: optionalAmount(120_000, 1000, 3_600_000),
+  /** Shallow-merged into the request body: parameters about thinking (reasoning_effort, thinking, …) go here. */
+  extraBody: (raw) => (isRecord(raw) && Object.keys(raw).length > 0 ? raw : undefined),
+  /**
+   * This model can see images: when on, images it wants to look at (rough pictures, ones the owner uploaded) are
+   * really sent to it; when off (the default), only a text description is given.
+   */
+  vision: (raw): boolean | undefined => (raw === true ? true : undefined),
+})
 
 /** A model under a provider, and the settings that belong to the model. */
-export interface ModelConfig {
+export interface ModelConfig extends ReturnType<typeof readModelSettings> {
   /** Unique within the provider. */
   id: string
   /** The model name sent to the API. */
@@ -164,18 +293,8 @@ export interface ModelConfig {
    * (say, with thinking on and off), and this tells them apart.
    */
   label: string
-  maxOutputTokens?: number
-  temperature?: number
-  timeoutMs?: number
-  /** Shallow-merged into the request body: parameters about thinking (reasoning_effort, thinking, …) go here. */
-  extraBody?: Record<string, unknown>
   /** Adapter options that belong to the model (see each adapter's file). */
   options?: Record<string, unknown>
-  /**
-   * This model can see images: when on, images it wants to look at (rough pictures, ones the owner uploaded) are
-   * really sent to it; when off (the default), only a text description is given.
-   */
-  vision?: boolean
 }
 
 /** A model service: API type, address, key, and the models under it. */
@@ -238,160 +357,11 @@ export interface SquadConfig {
 /** Default location of the local packdata (relative to brain/). */
 export const DEFAULT_PACKDATA_DIR = 'packdata'
 
-/**
- * Defaults follow the production deployment: port 25590, and no default for the token file (it has to be configured
- * explicitly).
- */
-export const DEFAULT_BRIDGE_PORT = 25590
-
-/** The highest value the step limit per turn can be set to. */
-export const MAX_STEPS_LIMIT = 500
-
-export const DEFAULT_LIMITS: LimitsConfig = {
-  // Jobs of the kind "here is a goal, go and see to it" involve looking up items and recipes, finding stock, fetching
-  // materials and crafting; dozens of steps in a turn are common
-  maxSteps: 60,
-  // A talk line turn is just answering a sentence, looking up a few things and handing the job over
-  talkMaxSteps: 20,
-  // A helper thinks about one thing: going through recipes layer by layer and checking stock takes twenty or thirty
-  // steps, and designing a building takes several programs, looking at the draft, changing it and looking again
-  helperMaxSteps: 40,
-  dailyTokenLimit: 0,
-  // The history is compacted when this line's context (prompt, tool list and history, calibrated with the input
-  // tokens the model API reported) exceeds this.
-  // Most models now have a context of a million tokens, and each compaction rewrites the whole prompt cache and loses
-  // details, so this is generous; the talk line has less to deal with and gets half.
-  historyTokenThreshold: 240_000,
-  talkHistoryTokenThreshold: 120_000,
-  // When writing in place, the talk line on production was blocked for 90–194 seconds each time (players who spoke
-  // waited a minute or two), and the work line for 107–660 seconds
-  backgroundCompaction: true,
-  memoryMaxChars: 4000,
-  toolResultMaxChars: 20_000,
-  // Routines have no limit on the number of calls (hauling over ten thousand items in one go takes thousands); they
-  // are kept in check by duration, consecutive failures and being stoppable at any time: two hours by default, twelve
-  // at most
-  routineMinutes: 120,
-  routineMaxMinutes: 720,
-}
-
-/** The highest value the duration of a routine can be set to in minutes (seven days). */
-export const ROUTINE_MINUTES_LIMIT = 7 * 24 * 60
-
-/**
- * The conversation window is 5 minutes by default: 60 seconds proved too short in practice, since it ignored messages
- * without its name that came a little over a minute later.
- */
-export const DEFAULT_WAKE: WakeConfig = { mode: 'mention', conversationWindowSec: 300 }
-
-export const DEFAULT_PRESENCE: PresenceConfig = { idleOffline: false, idleMinutes: 5 }
-/**
- * The shortest and longest wait in minutes before going offline automatically (3 seconds at the shortest: that is for
- * tests, nobody would normally set it so short).
- */
-export const PRESENCE_MINUTES_MIN = 0.05
-export const PRESENCE_MINUTES_MAX = 24 * 60
-
 /** The current version of the config file. */
 export const CONFIG_VERSION = 3
 
 export function defaultConfig(): BrainConfig {
-  return {
-    version: CONFIG_VERSION,
-    panel: { host: '127.0.0.1', port: 28765, password: '', sessionSecret: '' },
-    bridge: { host: '127.0.0.1', port: DEFAULT_BRIDGE_PORT, token: '', tokenFile: '', requestTimeoutMs: 10_000 },
-    bot: {
-      name: 'Alu',
-      skin: null,
-      aliases: [],
-      owners: [],
-      systemPrompt: '',
-      job: '',
-      wake: { ...DEFAULT_WAKE },
-      limits: { ...DEFAULT_LIMITS },
-      wantOnline: false,
-      environment: { name: '', rules: '' },
-      presence: { ...DEFAULT_PRESENCE },
-      awayIdle: false,
-      language: defaultLanguage(),
-    },
-    providers: [],
-    activeProviderId: '',
-    activeModelId: '',
-    talkProviderId: '',
-    talkModelId: '',
-    helperProviderId: '',
-    helperModelId: '',
-    packdataDir: '',
-  }
-}
-
-// ── Tolerant reading: a field of the wrong type falls back to its default, so a config broken by hand-editing
-// doesn't keep the process from starting ──
-
-function str(v: unknown, fallback: string): string {
-  return typeof v === 'string' ? v : fallback
-}
-
-function int(v: unknown, fallback: number, min: number, max: number): number {
-  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v
-  if (typeof n !== 'number' || !Number.isFinite(n)) return fallback
-  return Math.min(max, Math.max(min, Math.round(n)))
-}
-
-/** Like int, but keeps fractions. */
-function num(v: unknown, fallback: number, min: number, max: number): number {
-  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v
-  if (typeof n !== 'number' || !Number.isFinite(n)) return fallback
-  return Math.min(max, Math.max(min, n))
-}
-
-function strList(v: unknown, maxItems = 50): string[] {
-  if (!Array.isArray(v)) return []
-  const out: string[] = []
-  for (const item of v) {
-    if (typeof item !== 'string') continue
-    const s = item.trim()
-    if (s.length > 0 && s.length <= 64 && !out.includes(s)) out.push(s)
-    if (out.length >= maxItems) break
-  }
-  return out
-}
-
-function stringMap(v: unknown): Record<string, string> | undefined {
-  if (!isRecord(v)) return undefined
-  const out: Record<string, string> = {}
-  for (const [k, val] of Object.entries(v)) {
-    if (typeof val === 'string' && k.trim().length > 0) out[k.trim()] = val
-  }
-  return Object.keys(out).length > 0 ? out : undefined
-}
-
-/**
- * Player names: 1–16 characters without whitespace, slashes, backslashes and §. On servers without online-mode
- * authentication they can be Chinese; the same rule as the body's (the mod).
- */
-export function isValidPlayerName(name: string): boolean {
-  return /^[^\s/\\§]{1,16}$/u.test(name)
-}
-
-/** A Minecraft account's name: 1–16 letters, digits or underscores. */
-export function isAccountName(name: string): boolean {
-  return /^[A-Za-z0-9_]{1,16}$/.test(name)
-}
-
-const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
-
-/** A skin as saved, or null when any part of it is missing or out of shape (then it wears the default one). */
-export function sanitizeSkin(v: unknown): BotSkin | null {
-  if (!isRecord(v)) return null
-  const account = str(v.account, '').trim()
-  const value = str(v.value, '').trim()
-  const signature = str(v.signature, '').trim()
-  if (!isAccountName(account)) return null
-  if (!BASE64.test(value) || value.length > SKIN_VALUE_MAX_CHARS) return null
-  if (!BASE64.test(signature) || signature.length > SKIN_SIGNATURE_MAX_CHARS) return null
-  return { account, value, signature }
+  return normalizeConfig({})
 }
 
 /** What bot.spawn is given to bring this bot in: its name, and the skin it wears when it has one. */
@@ -427,28 +397,15 @@ export function modelDisplayName(model: Pick<ModelConfig, 'name' | 'label'>): st
  */
 export function sanitizeModel(raw: unknown, kind: ProviderKind): ModelConfig {
   if (!isRecord(raw)) throw new TextError(N_('A model config must be an object'))
-  const id = str(raw.id, '').trim()
+  const id = trimmedText(raw.id, Infinity)
   if (!isValidModelId(id)) throw new TextError(N_('The model id is not valid'))
-  const name = str(raw.name, '').trim()
+  const name = trimmedText(raw.name, Infinity)
   if (name.length === 0) throw new TextError(N_('The model name cannot be empty'))
   if (name.length > 200) throw new TextError(N_('The model name is too long'))
-  const label = str(raw.label, '').trim().slice(0, 60)
-  const out: ModelConfig = { id, name, label: label === name ? '' : label }
-  if (raw.maxOutputTokens !== undefined && raw.maxOutputTokens !== null && raw.maxOutputTokens !== '') {
-    out.maxOutputTokens = int(raw.maxOutputTokens, 4096, 1, 1_000_000)
-  }
-  if (typeof raw.temperature === 'number' && Number.isFinite(raw.temperature)) {
-    out.temperature = Math.min(2, Math.max(0, raw.temperature))
-  }
-  if (raw.timeoutMs !== undefined && raw.timeoutMs !== null && raw.timeoutMs !== '') {
-    out.timeoutMs = int(raw.timeoutMs, 120_000, 1000, 3_600_000)
-  }
-  if (isRecord(raw.extraBody) && Object.keys(raw.extraBody).length > 0) out.extraBody = raw.extraBody
+  const label = trimmedText(raw.label, 60)
   const providerKeys = providerOptionKeys(kind)
   const options = pickOptions(raw.options, (key) => !providerKeys.has(key))
-  if (options) out.options = options
-  if (raw.vision === true) out.vision = true
-  return out
+  return { id, name, label: label === name ? '' : label, ...readModelSettings(raw), ...(options ? { options } : {}) }
 }
 
 /**
@@ -466,13 +423,13 @@ export function sanitizeModel(raw: unknown, kind: ProviderKind): ModelConfig {
  */
 export function sanitizeProvider(raw: unknown, opts: { lenient?: boolean } = {}): StoredProvider {
   if (!isRecord(raw)) throw new TextError(N_('A provider config must be an object'))
-  const id = str(raw.id, '').trim()
-  if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new TextError(N_('The provider id is not valid'))
+  const id = trimmedText(raw.id, Infinity)
+  if (!isValidModelId(id)) throw new TextError(N_('The provider id is not valid'))
   if (!isProviderKind(raw.kind)) throw new TextError(N_('Unsupported interface kind: {{kind}}'), { kind: String(raw.kind) })
   const kind = raw.kind
   // A local adapter (Claude Code, ChatGPT) has no address and no key: it has a sign-in of its own.
   const local = (ADAPTERS[kind] as Adapter).local
-  const baseUrl = local ? '' : str(raw.baseUrl, '').trim()
+  const baseUrl = local ? '' : trimmedText(raw.baseUrl, Infinity)
   let host = local?.name ?? ''
   if (!local) {
     let url: URL
@@ -505,18 +462,16 @@ export function sanitizeProvider(raw: unknown, opts: { lenient?: boolean } = {})
 
   const out: StoredProvider = {
     id,
-    label: str(raw.label, '').trim().slice(0, 60) || models[0]?.name || host,
+    label: trimmedText(raw.label, 60) || models[0]?.name || host,
     kind,
     baseUrl,
-    apiKey: local ? '' : str(raw.apiKey, '').trim(),
+    apiKey: local ? '' : trimmedText(raw.apiKey, Infinity),
     models,
   }
-  const headers = stringMap(raw.extraHeaders)
-  if (headers) out.extraHeaders = headers
+  const extraHeaders = stringMap(raw.extraHeaders)
   const providerKeys = providerOptionKeys(kind)
   const options = pickOptions(raw.options, (key) => providerKeys.has(key))
-  if (options) out.options = options
-  return out
+  return { ...out, ...(extraHeaders ? { extraHeaders } : {}), ...(options ? { options } : {}) }
 }
 
 /** Whether this is a provider config in the old format (one model per provider). */
@@ -526,114 +481,60 @@ function isLegacyProvider(raw: unknown): boolean {
 
 /** A provider plus one of its models → the "one API, one model" config the model call layer wants. */
 export function resolveModel(provider: StoredProvider, model: ModelConfig): ProviderConfig {
-  const out: ProviderConfig = { id: provider.id, label: provider.label, kind: provider.kind, baseUrl: provider.baseUrl, apiKey: provider.apiKey, model: model.name }
-  if (model.maxOutputTokens !== undefined) out.maxOutputTokens = model.maxOutputTokens
-  if (model.temperature !== undefined) out.temperature = model.temperature
-  if (model.timeoutMs !== undefined) out.timeoutMs = model.timeoutMs
-  if (provider.extraHeaders) out.extraHeaders = provider.extraHeaders
-  if (model.extraBody) out.extraBody = model.extraBody
-  if (provider.options || model.options) out.options = { ...(provider.options ?? {}), ...(model.options ?? {}) }
-  if (model.vision) out.vision = true
-  return out
+  const { id: _id, name, label: _label, options, ...settings } = model
+  return {
+    id: provider.id,
+    label: provider.label,
+    kind: provider.kind,
+    baseUrl: provider.baseUrl,
+    apiKey: provider.apiKey,
+    model: name,
+    ...settings,
+    ...(provider.extraHeaders ? { extraHeaders: provider.extraHeaders } : {}),
+    ...(provider.options || options ? { options: { ...provider.options, ...options } } : {}),
+  }
 }
 
 export function normalizeConfig(raw: unknown): BrainConfig {
-  const d = defaultConfig()
-  if (!isRecord(raw)) return d
-  const panel = isRecord(raw.panel) ? raw.panel : {}
-  const bridge = isRecord(raw.bridge) ? raw.bridge : {}
-  const bot = isRecord(raw.bot) ? raw.bot : {}
-  const wake = isRecord(bot.wake) ? bot.wake : {}
-  const limits = isRecord(bot.limits) ? bot.limits : {}
-  const presence = isRecord(bot.presence) ? bot.presence : {}
-  const environment = isRecord(bot.environment) ? bot.environment : {}
-
+  const from = isRecord(raw) ? raw : {}
   const providers: StoredProvider[] = []
-  if (Array.isArray(raw.providers)) {
-    for (const p of raw.providers) {
-      try {
-        const clean = sanitizeProvider(p, { lenient: true })
-        if (!providers.some((x) => x.id === clean.id)) providers.push(clean)
-      } catch (e) {
-        console.error(`[config] ignoring an invalid provider config: ${errorText(e)}`)
-      }
+  for (const p of Array.isArray(from.providers) ? from.providers : []) {
+    try {
+      const clean = sanitizeProvider(p, { lenient: true })
+      if (!providers.some((x) => x.id === clean.id)) providers.push(clean)
+    } catch (e) {
+      console.error(`[config] ignoring an invalid provider config: ${errorText(e)}`)
     }
   }
+  const chosen = (id: unknown) => providers.find((p) => p.id === id)
+  const modelOf = (provider: StoredProvider | undefined, id: unknown) => provider?.models.find((m) => m.id === id)
   // If the provider in use is gone, the first one is used; if the model in use is no longer under it, its first model
   // is used (empty when it has none). It never jumps to another provider by itself.
-  const activeProvider = providers.find((p) => p.id === str(raw.activeProviderId, '')) ?? providers[0]
-  const activeModel = activeProvider?.models.find((m) => m.id === str(raw.activeModelId, '')) ?? activeProvider?.models[0]
+  const active = chosen(from.activeProviderId) ?? providers[0]
+  const activeModel = modelOf(active, from.activeModelId) ?? active?.models[0]
   // The talk line's: when nothing was chosen (old config) or the chosen provider is gone, the same as the work line's
-  const talkPicked = providers.find((p) => p.id === str(raw.talkProviderId, ''))
-  const talkProvider = talkPicked ?? activeProvider
-  const talkModel = talkProvider?.models.find((m) => m.id === str(raw.talkModelId, '')) ?? (talkPicked ? talkPicked.models[0] : activeModel)
+  const talkPicked = chosen(from.talkProviderId)
+  const talk = talkPicked ?? active
+  const talkModel = modelOf(talk, from.talkModelId) ?? (talkPicked ? talkPicked.models[0] : activeModel)
   // The helpers': if the chosen provider is gone it is "not chosen" (the talk line's is used); if the provider is
   // there but the model was deleted, its first one is used
-  const helperProvider = providers.find((p) => p.id === str(raw.helperProviderId, ''))
-  const helperModel = helperProvider?.models.find((m) => m.id === str(raw.helperModelId, '')) ?? helperProvider?.models[0]
-  const name = str(bot.name, d.bot.name).trim()
-
+  const helper = chosen(from.helperProviderId)
+  const helperModel = modelOf(helper, from.helperModelId) ?? helper?.models[0]
+  const bot = readBot(from.bot)
   return {
     version: CONFIG_VERSION,
-    panel: {
-      host: str(panel.host, d.panel.host).trim() || d.panel.host,
-      port: int(panel.port, d.panel.port, 0, 65535),
-      password: str(panel.password, ''),
-      sessionSecret: str(panel.sessionSecret, ''),
-    },
-    bridge: {
-      host: str(bridge.host, d.bridge.host).trim() || d.bridge.host,
-      port: int(bridge.port, d.bridge.port, 1, 65535),
-      token: str(bridge.token, '').trim(),
-      tokenFile: str(bridge.tokenFile, '').trim().slice(0, 1000),
-      requestTimeoutMs: int(bridge.requestTimeoutMs, d.bridge.requestTimeoutMs, 500, 120_000),
-    },
-    bot: {
-      name: isValidPlayerName(name) ? name : d.bot.name,
-      skin: sanitizeSkin(bot.skin),
-      aliases: strList(bot.aliases),
-      owners: strList(bot.owners),
-      systemPrompt: str(bot.systemPrompt, '').slice(0, 20_000),
-      job: str(bot.job, '').trim().slice(0, JOB_MAX_CHARS),
-      wake: {
-        mode: wake.mode === 'all' ? 'all' : 'mention',
-        conversationWindowSec: int(wake.conversationWindowSec, DEFAULT_WAKE.conversationWindowSec, 0, 3600),
-      },
-      limits: {
-        maxSteps: int(limits.maxSteps, DEFAULT_LIMITS.maxSteps, 1, MAX_STEPS_LIMIT),
-        talkMaxSteps: int(limits.talkMaxSteps, DEFAULT_LIMITS.talkMaxSteps, 1, MAX_STEPS_LIMIT),
-        helperMaxSteps: int(limits.helperMaxSteps, DEFAULT_LIMITS.helperMaxSteps, 1, MAX_STEPS_LIMIT),
-        dailyTokenLimit: int(limits.dailyTokenLimit, DEFAULT_LIMITS.dailyTokenLimit, 0, 1_000_000_000),
-        historyTokenThreshold: int(limits.historyTokenThreshold, DEFAULT_LIMITS.historyTokenThreshold, 2000, 2_000_000),
-        talkHistoryTokenThreshold: int(limits.talkHistoryTokenThreshold, DEFAULT_LIMITS.talkHistoryTokenThreshold, 2000, 2_000_000),
-        backgroundCompaction: typeof limits.backgroundCompaction === 'boolean' ? limits.backgroundCompaction : DEFAULT_LIMITS.backgroundCompaction,
-        memoryMaxChars: int(limits.memoryMaxChars, DEFAULT_LIMITS.memoryMaxChars, 200, 100_000),
-        toolResultMaxChars: int(limits.toolResultMaxChars, DEFAULT_LIMITS.toolResultMaxChars, 500, 100_000),
-        routineMinutes: int(limits.routineMinutes, DEFAULT_LIMITS.routineMinutes, 1, ROUTINE_MINUTES_LIMIT),
-        // The maximum can't be shorter than the default
-        routineMaxMinutes: Math.max(int(limits.routineMaxMinutes, DEFAULT_LIMITS.routineMaxMinutes, 1, ROUTINE_MINUTES_LIMIT), int(limits.routineMinutes, DEFAULT_LIMITS.routineMinutes, 1, ROUTINE_MINUTES_LIMIT)),
-      },
-      wantOnline: bot.wantOnline === true,
-      environment: {
-        name: str(environment.name, '').trim().slice(0, ENVIRONMENT_NAME_MAX_CHARS),
-        rules: str(environment.rules, '').trim().slice(0, ENVIRONMENT_RULES_MAX_CHARS),
-      },
-      presence: {
-        idleOffline: presence.idleOffline === true,
-        idleMinutes: num(presence.idleMinutes, DEFAULT_PRESENCE.idleMinutes, PRESENCE_MINUTES_MIN, PRESENCE_MINUTES_MAX),
-      },
-      // Being offline automatically only makes sense while the owner wants it online
-      awayIdle: bot.awayIdle === true && bot.wantOnline === true,
-      language: isLanguage(bot.language) ? bot.language : defaultLanguage(),
-    },
+    panel: readPanel(from.panel),
+    bridge: readBridge(from.bridge),
+    // Being offline automatically only makes sense while the owner wants it online
+    bot: { ...bot, awayIdle: bot.awayIdle && bot.wantOnline },
     providers,
-    activeProviderId: activeProvider?.id ?? '',
+    activeProviderId: active?.id ?? '',
     activeModelId: activeModel?.id ?? '',
-    talkProviderId: talkProvider?.id ?? '',
+    talkProviderId: talk?.id ?? '',
     talkModelId: talkModel?.id ?? '',
-    helperProviderId: helperProvider && helperModel ? helperProvider.id : '',
-    helperModelId: helperProvider && helperModel ? helperModel.id : '',
-    packdataDir: str(raw.packdataDir, '').trim().slice(0, 1000),
+    helperProviderId: helper && helperModel ? helper.id : '',
+    helperModelId: helperModel?.id ?? '',
+    packdataDir: trimmedText(from.packdataDir, 1000),
   }
 }
 
@@ -780,7 +681,11 @@ export class ConfigStore {
    * no models.
    */
   lineSelection(line: 'talk' | 'work'): { provider: StoredProvider; model: ModelConfig } | undefined {
-    const [providerId, modelId] = line === 'talk' ? [this.config.talkProviderId, this.config.talkModelId] : [this.config.activeProviderId, this.config.activeModelId]
+    const { talkProviderId, talkModelId, activeProviderId, activeModelId } = this.config
+    return line === 'talk' ? this.selection(talkProviderId, talkModelId) : this.selection(activeProviderId, activeModelId)
+  }
+
+  private selection(providerId: string, modelId: string): { provider: StoredProvider; model: ModelConfig } | undefined {
     const provider = this.config.providers.find((p) => p.id === providerId)
     const model = provider?.models.find((m) => m.id === modelId)
     return provider && model ? { provider, model } : undefined
@@ -794,9 +699,7 @@ export class ConfigStore {
 
   /** The provider and model the owner chose for helpers; undefined when none was (helpers then use the talk line's). */
   helperSelection(): { provider: StoredProvider; model: ModelConfig } | undefined {
-    const provider = this.config.providers.find((p) => p.id === this.config.helperProviderId)
-    const model = provider?.models.find((m) => m.id === this.config.helperModelId)
-    return provider && model ? { provider, model } : undefined
+    return this.selection(this.config.helperProviderId, this.config.helperModelId)
   }
 
   /** The call config of the model chosen for helpers; undefined when none was. */
@@ -854,13 +757,14 @@ export class ConfigStore {
 
   /** The connection parameters the bridge actually uses (environment variables take precedence). */
   bridgeSettings(): BridgeConfig {
-    const b = this.config.bridge
+    const { bridge } = this.config
+    const o = this.overrides
     return {
-      host: this.overrides.bridgeHost ?? b.host,
-      port: this.overrides.bridgePort ?? b.port,
-      token: this.overrides.bridgeToken ?? b.token,
-      tokenFile: this.overrides.bridgeTokenFile ?? b.tokenFile,
-      requestTimeoutMs: b.requestTimeoutMs,
+      ...bridge,
+      host: o.bridgeHost ?? bridge.host,
+      port: o.bridgePort ?? bridge.port,
+      token: o.bridgeToken ?? bridge.token,
+      tokenFile: o.bridgeTokenFile ?? bridge.tokenFile,
     }
   }
 

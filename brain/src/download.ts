@@ -4,6 +4,7 @@
 
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
+import path from 'node:path'
 import { isRecord } from './util.ts'
 
 /** How long a server may take to answer, and how long a download may stand still. */
@@ -12,6 +13,7 @@ const STALL_TIMEOUT_MS = 60_000
 const LOCK_BEAT_MS = 2_000
 const LOCK_STALE_MS = 30_000
 const LOCK_POLL_MS = 250
+const ABANDONED_MS = 3_600_000
 
 /** The download did not complete. The message starts with the URL. */
 export class DownloadError extends Error {
@@ -120,5 +122,24 @@ export async function lockOrDone<T>(lock: string, done: () => T | undefined): Pr
       clearInterval(beat)
       await fs.promises.rm(lock, { force: true }).catch(() => {})
     },
+  }
+}
+
+/** Removes what downloads of `name` left behind when their brain died: `.name.….tmp`, untouched for an hour. */
+export function removeAbandoned(dir: string, name: string): void {
+  let entries: string[]
+  try {
+    entries = fs.readdirSync(dir)
+  } catch {
+    return
+  }
+  for (const entry of entries) {
+    if (!entry.startsWith(`.${name}.`) || !entry.endsWith('.tmp')) continue
+    const full = path.join(dir, entry)
+    try {
+      if (Date.now() - fs.statSync(full).mtimeMs > ABANDONED_MS) fs.rmSync(full, { recursive: true, force: true })
+    } catch {
+      // Someone else removed it
+    }
   }
 }

@@ -24,10 +24,10 @@
 // This file only stores and looks up by key; whether an entry is right (whether the method is known, whether the
 // recipe can make the thing) is checked beforehand by whoever writes it (tools/methods.ts).
 
-import fs from 'node:fs'
 import path from 'node:path'
-import { readJson, writeJsonAtomic } from './files.ts'
-import { isRecord, trimmedText } from '../util.ts'
+import { flag, listOf, needed, number, oneOf, record, string, text, withDefault, words } from '../fields.ts'
+import { fileStamp, readNumbered, writeJsonAtomic } from './files.ts'
+import { isRecord, stringsOf, trimmedText } from '../util.ts'
 
 export type MethodBy = 'owner' | 'self'
 export const METHODS_MAX = 600
@@ -152,51 +152,54 @@ export const sameKey = (use: string, over: string): string => `same:${use}>${ove
 
 const KIND_ORDER: Record<Method['kind'], number> = { part: 0, ready: 1, same: 2, order: 3, thing: 4, machine: 5 }
 
-const pos = (v: unknown): MethodPos | undefined => (isRecord(v) && typeof v.x === 'number' && typeof v.y === 'number' && typeof v.z === 'number' ? { x: v.x, y: v.y, z: v.z } : undefined)
-const pairs = (v: unknown): [string, number][] => (Array.isArray(v) ? v.filter((p): p is [string, number] => Array.isArray(p) && typeof p[0] === 'string' && typeof p[1] === 'number').map((p) => [p[0], p[1]]) : [])
+const readPos: (raw: unknown) => MethodPos | undefined = record({ x: needed(number), y: needed(number), z: needed(number) })
+const readPairs = listOf((p): [string, number] | undefined => (Array.isArray(p) && typeof p[0] === 'string' && typeof p[1] === 'number' ? [p[0], p[1]] : undefined))
+const upTo = (max: number) => (raw: unknown): string => trimmedText(raw, max)
+const name = (raw: unknown): string | undefined => (text(raw) ? trimmedText(raw, 200) : undefined)
+
+const readCommon = record({ key: needed(string), by: (raw): MethodBy => (raw === 'owner' ? 'owner' : 'self'), at: withDefault(number, 0), why: upTo(METHOD_WHY_MAX_CHARS) })
+
+const readRecipe: (raw: unknown) => RecipeMark | undefined = record({
+  ref: needed(number),
+  way: needed(string),
+  wayName: upTo(200),
+  in: readPairs,
+  out: readPairs,
+  fin: readPairs,
+  fout: readPairs,
+  text: upTo(2000),
+})
+
+/** What each kind of entry holds besides what they have in common. */
+const KINDS: { [K in Method['kind']]: (raw: unknown) => Omit<Extract<Method, { kind: K }>, keyof Common> | undefined } = {
+  part: record({ kind: needed(oneOf('part')), prefix: needed(string), way: needed(string), material: text, from: text }),
+  thing: record({ kind: needed(oneOf('thing')), thing: needed(string), name: upTo(200), recipe: needed(readRecipe) }),
+  ready: record({ kind: needed(oneOf('ready')), match: needed(oneOf('prefix', 'ore', 'item')), text: needed(string), meta: number, name }),
+  same: record({ kind: needed(oneOf('same')), use: needed(string), over: needed(string), noTools: flag }),
+  order: record({ kind: needed(oneOf('order')), ways: needed((raw) => (Array.isArray(raw) ? stringsOf(raw).filter((way) => way.trim().length > 0) : undefined)) }),
+  machine: record({
+    kind: needed(oneOf('machine')),
+    x: needed(number),
+    y: needed(number),
+    z: needed(number),
+    does: needed((raw) => (typeof raw === 'string' ? trimmedText(raw, METHOD_TEXT_MAX_CHARS) : undefined)),
+    dim: number,
+    name,
+    feed: readPos,
+    collect: readPos,
+    keep: words(METHOD_TEXT_MAX_CHARS),
+  }),
+}
 
 /**
  * Reads back one entry from the file; unrecognizable ones are dropped (a file broken by hand-editing doesn't keep the
  * process from starting).
  */
 function parse(raw: unknown): Method | undefined {
-  if (!isRecord(raw) || typeof raw.key !== 'string') return undefined
-  const common: Common = { key: raw.key, by: raw.by === 'owner' ? 'owner' : 'self', at: typeof raw.at === 'number' ? raw.at : 0, why: trimmedText(raw.why, METHOD_WHY_MAX_CHARS) }
-  if (raw.kind === 'part' && typeof raw.prefix === 'string' && typeof raw.way === 'string') {
-    return { ...common, kind: 'part', prefix: raw.prefix, way: raw.way, ...(typeof raw.material === 'string' && raw.material ? { material: raw.material } : {}), ...(typeof raw.from === 'string' && raw.from ? { from: raw.from } : {}) }
-  }
-  if (raw.kind === 'thing' && typeof raw.thing === 'string' && isRecord(raw.recipe) && typeof raw.recipe.ref === 'number' && typeof raw.recipe.way === 'string') {
-    const r = raw.recipe
-    return {
-      ...common,
-      kind: 'thing',
-      thing: raw.thing,
-      name: trimmedText(raw.name, 200),
-      recipe: { ref: r.ref as number, way: r.way as string, wayName: trimmedText(r.wayName, 200), in: pairs(r.in), out: pairs(r.out), fin: pairs(r.fin), fout: pairs(r.fout), text: trimmedText(r.text, 2000) },
-    }
-  }
-  if (raw.kind === 'ready' && typeof raw.text === 'string' && (raw.match === 'prefix' || raw.match === 'ore' || raw.match === 'item')) {
-    return { ...common, kind: 'ready', match: raw.match, text: raw.text, ...(typeof raw.meta === 'number' ? { meta: raw.meta } : {}), ...(typeof raw.name === 'string' && raw.name ? { name: trimmedText(raw.name, 200) } : {}) }
-  }
-  if (raw.kind === 'same' && typeof raw.use === 'string' && typeof raw.over === 'string') return { ...common, kind: 'same', use: raw.use, over: raw.over, ...(raw.noTools === true ? { noTools: true as const } : {}) }
-  if (raw.kind === 'order' && Array.isArray(raw.ways)) return { ...common, kind: 'order', key: ORDER_KEY, ways: raw.ways.filter((w): w is string => typeof w === 'string' && w.trim().length > 0) }
-  const at = pos(raw)
-  if (raw.kind === 'machine' && at && typeof raw.does === 'string') {
-    const feed = pos(raw.feed)
-    const collect = pos(raw.collect)
-    return {
-      ...common,
-      kind: 'machine',
-      ...at,
-      does: trimmedText(raw.does, METHOD_TEXT_MAX_CHARS),
-      ...(typeof raw.dim === 'number' ? { dim: raw.dim } : {}),
-      ...(typeof raw.name === 'string' && raw.name ? { name: trimmedText(raw.name, 200) } : {}),
-      ...(feed ? { feed } : {}),
-      ...(collect ? { collect } : {}),
-      ...(trimmedText(raw.keep, METHOD_TEXT_MAX_CHARS) ? { keep: trimmedText(raw.keep, METHOD_TEXT_MAX_CHARS) } : {}),
-    }
-  }
-  return undefined
+  const common = readCommon(raw)
+  const kind = isRecord(raw) && typeof raw.kind === 'string' && Object.hasOwn(KINDS, raw.kind) ? (raw.kind as Method['kind']) : undefined
+  const own = kind && KINDS[kind](raw)
+  return common && own ? ({ ...common, ...own, ...(kind === 'order' ? { key: ORDER_KEY } : {}) } as Method) : undefined
 }
 
 /** The file may be shared by the brains of a squad: it is read again whenever another process has written it. */
@@ -211,23 +214,11 @@ export class MethodStore {
     this.refresh()
   }
 
-  private fileStamp(): string {
-    const s = fs.statSync(this.file, { throwIfNoEntry: false })
-    return s ? `${s.ino} ${s.mtimeMs} ${s.size}` : ''
-  }
-
   private refresh(): void {
-    const stamp = this.fileStamp()
+    const stamp = fileStamp(this.file)
     if (stamp === this.stamp) return
     this.stamp = stamp
-    this.entries = new Map()
-    const raw = readJson(this.file)
-    if (isRecord(raw) && Array.isArray(raw.entries)) {
-      for (const item of raw.entries) {
-        const entry = parse(item)
-        if (entry) this.entries.set(entry.key, entry)
-      }
-    }
+    this.entries = new Map(readNumbered(this.file, 'entries', parse).items.map((entry) => [entry.key, entry]))
   }
 
   /**
@@ -283,6 +274,6 @@ export class MethodStore {
 
   private save(): void {
     writeJsonAtomic(this.file, { version: 1, entries: this.sorted() })
-    this.stamp = this.fileStamp()
+    this.stamp = fileStamp(this.file)
   }
 }

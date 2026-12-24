@@ -1264,11 +1264,11 @@ b.save('tricolor')`
     todoStore.apply({ add: [{ text: 'Make 4 basic bending machines', note: 'They go on the east side of the ground floor' }] }, 'owner', t0 - 20 * 60_000)
   }
   // Two reminders: one set by the talk line, one by the work line (each wakes the line that set it)
-  const { ReminderStore } = await import('../src/store/reminders.ts')
-  const reminders = new ReminderStore(DATA_DIR)
+  const { WatcherStore } = await import('../src/store/watchers.ts')
+  const reminders = new WatcherStore(DATA_DIR)
   if (reminders.list().length === 0) {
-    reminders.add(Date.now() + 6 * 3600_000, 'Ask 阿露 whether to go mining together tomorrow', Date.now(), 'talk')
-    reminders.add(Date.now() + 40 * 60_000, 'See whether the blast furnace has finished its steel ingots; if so, put them in the warehouse', Date.now(), 'work')
+    reminders.addTime(Date.now() + 6 * 3600_000, 'Ask 阿露 whether to go mining together tomorrow', 'talk')
+    reminders.add(Date.now() + 40 * 60_000, 'See whether the blast furnace has finished its steel ingots; if so, put them in the warehouse', 'work')
   }
   const memory = new MemoryStore(DATA_DIR, () => 4000)
   if (memory.list().length === 0) {

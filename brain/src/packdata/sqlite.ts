@@ -16,7 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { SQLInputValue, StatementSync } from 'node:sqlite'
-import { RecentMap, counted, errorText, isRecord, pushTo, stringsOf } from '../util.ts'
+import { RecentMap, counted, errorText, isRecord, parseJson, pushTo, stringsOf } from '../util.ts'
 import { BUILTIN_BLOCK_COLORS } from './blocks.ts'
 import type { BlockColor } from './blocks.ts'
 import { CarvingBook } from './carving.ts'
@@ -69,18 +69,9 @@ function fileStamp(file: string): string | undefined {
   }
 }
 
-function parseJson(text: string | null | undefined): unknown {
-  if (typeof text !== 'string' || text.length === 0) return undefined
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
-}
-
 /** The strings of a JSON array; undefined when the column holds no array. */
 function parseStrings(text: string | null | undefined): string[] | undefined {
-  const parsed = parseJson(text)
+  const parsed = parseJson(text ?? '')
   return Array.isArray(parsed) ? stringsOf(parsed) : undefined
 }
 
@@ -338,11 +329,11 @@ function loadSqliteStructures(db: DatabaseSync, names: NamesMap): { book: Struct
   const byKey = new Map<string, Structure>()
   let count = 0
   for (const r of rows) {
-    const tiers = parseJson(r.tiers)
-    const size = parseJson(r.size)
-    const origin = parseJson(r.origin)
-    const rawPalette = parseJson(r.palette)
-    const rawRuns = parseJson(r.runs)
+    const tiers = parseJson(r.tiers ?? '')
+    const size = parseJson(r.size ?? '')
+    const origin = parseJson(r.origin ?? '')
+    const rawPalette = parseJson(r.palette ?? '')
+    const rawRuns = parseJson(r.runs ?? '')
     if (!Array.isArray(tiers) || !isTriple(size) || !isTriple(origin) || !Array.isArray(rawPalette) || !Array.isArray(rawRuns)) continue
     const palette = rawPalette.map((p): StructurePart => {
       const ref = isRecord(p) ? [p.item, p.block].find((x) => typeof x === 'string' && x.length > 0) : undefined
@@ -430,7 +421,7 @@ function loadQuestItems(db: DatabaseSync, table: 'quest_task_items' | 'quest_rew
 
 function questItem(r: QuestItemRow): PackItem {
   const { id, meta } = splitItemKey(r.key)
-  const nbt = parseJson(r.nbt ?? r.stack_nbt)
+  const nbt = parseJson(r.nbt ?? r.stack_nbt ?? '')
   return {
     id,
     ...(meta !== ANY_META ? { meta } : {}),
@@ -498,7 +489,7 @@ function loadSqliteQuests(db: DatabaseSync): QuestBook | undefined {
     const items = taskItems.get(`${r.quest}\n${r.task}`)
     const fluids = taskFluids.get(`${r.quest}\n${r.task}`)
     const allow = parseStrings(r.allow)
-    const location = parseJson(r.location)
+    const location = parseJson(r.location ?? '')
     pushTo(tasksByQuest, r.quest, {
       type: stripBqPrefix(r.type),
       ...(items ? { items } : {}),
@@ -556,7 +547,7 @@ function loadSqliteGuide(db: DatabaseSync): GuideBook | undefined {
   }>(db, ['guide_pages'], 'SELECT book, path, lang, title, parent, position, items, quests, categories, author, date, markdown FROM guide_pages ORDER BY book, path, lang')
   if (rows.length === 0) return undefined
   return new GuideBook(rows.map((r): GuidePage => {
-    const items = parseJson(r.items)
+    const items = parseJson(r.items ?? '')
     return {
       book: r.book,
       lang: r.lang,
@@ -919,7 +910,7 @@ class SqliteRecipeBook extends RecipeBook {
   override planningRecipe(ref: number): Recipe | undefined {
     const page = this.planningPages.get(this.categoryOf(ref) ?? -1)
     for (const slot of page ? this.all<SlotRow>(this.stmts.slotsByRecipe, ref) : []) {
-      const natural = slot.side === 'in' ? page?.natural(parseJson(slot.nbt ?? slot.stack_nbt)) : undefined
+      const natural = slot.side === 'in' ? page?.natural(parseJson(slot.nbt ?? slot.stack_nbt ?? '')) : undefined
       const row = natural === undefined ? undefined : this.one<RecipeRow>(this.stmts.recipeByNatural, page!.category, natural)
       if (row) return this.planningRow(row)
     }
@@ -949,7 +940,7 @@ class SqliteRecipeBook extends RecipeBook {
       const stacks = this.db.prepare("SELECT DISTINCT st.nbt, n.name FROM recipes r JOIN slots sl ON sl.recipe = r.id AND sl.side = 'in' JOIN stacks st ON st.subject = sl.subject JOIN names n ON n.subject = st.subject AND n.lang = 'en_US' WHERE r.category = ? ORDER BY st.subject")
       for (const [category, page] of this.planningPages) {
         for (const stack of stacks.all(category) as { nbt: string | null; name: string }[]) {
-          const key = page.natural(parseJson(stack.nbt))
+          const key = page.natural(parseJson(stack.nbt ?? ''))
           if (key !== undefined && !this.planningLabels.has(key)) this.planningLabels.set(key, stack.name)
         }
       }
@@ -985,7 +976,7 @@ class SqliteRecipeBook extends RecipeBook {
       return handler.key === 'minecraft:crafting' ? {} : { g: slot }
     }
     const fluid = (f: string, mb: number) => ({ f, name: this.indices.fluidNames.get(f) ?? f, mb })
-    const parsedExtra = parseJson(row.extra)
+    const parsedExtra = parseJson(row.extra ?? '')
     const extra = isRecord(parsedExtra) ? parsedExtra : undefined
 
     const inputs: RecipeSlot[] = []
@@ -997,7 +988,7 @@ class SqliteRecipeBook extends RecipeBook {
 
     for (const s of slotRows) {
       const { side, slot, kind, key, amount, consumed } = s
-      const nbt = parseJson(s.nbt ?? s.stack_nbt)
+      const nbt = parseJson(s.nbt ?? s.stack_nbt ?? '')
       rawSlots.push({
         side,
         slot,
@@ -1006,8 +997,8 @@ class SqliteRecipeBook extends RecipeBook {
         amount,
         consumed,
         chance: s.chance,
-        ...(s.nbt !== null ? { nbt: parseJson(s.nbt) } : {}),
-        ...(s.stack_nbt !== null ? { stackNbt: parseJson(s.stack_nbt) } : {}),
+        ...(s.nbt !== null ? { nbt: parseJson(s.nbt ?? '') } : {}),
+        ...(s.stack_nbt !== null ? { stackNbt: parseJson(s.stack_nbt ?? '') } : {}),
       })
       const chance = s.chance !== null && s.chance >= 0 && s.chance < 10000 ? s.chance / 10000 : undefined
       const odds = chance !== undefined ? { chance } : {}

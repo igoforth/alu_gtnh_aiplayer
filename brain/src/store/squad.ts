@@ -6,7 +6,8 @@
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { SQLInputValue } from 'node:sqlite'
-import { isRecord } from '../util.ts'
+import { needed, record, string } from '../fields.ts'
+import { parseJson } from '../util.ts'
 import { ensureDir } from './files.ts'
 
 export type SquadRole = 'leader' | 'member'
@@ -36,14 +37,11 @@ export const SQUAD_GONE_MS = 60_000
 
 type Row = Record<string, unknown>
 
+const readDoing = record({ state: needed(string), detail: string })
+
 function parseDoing(text: unknown): Doing {
-  try {
-    const raw: unknown = JSON.parse(String(text))
-    if (isRecord(raw) && typeof raw.state === 'string') return { state: raw.state as Doing['state'], ...(typeof raw.detail === 'string' ? { detail: raw.detail } : {}) }
-  } catch {
-    /* an unreadable value reads as idle */
-  }
-  return { state: 'idle' }
+  // An unreadable value reads as idle
+  return (readDoing(parseJson(String(text))) as Doing | undefined) ?? { state: 'idle' }
 }
 
 export class SquadStore {

@@ -16,6 +16,7 @@ import { N_, t } from '../i18n/agent.ts'
 import { currentBotLanguage } from '../i18n/index.ts'
 import type { Language, Vars } from '../i18n/index.ts'
 import { ensureDir, writeFileAtomic } from './files.ts'
+import { parseJson, stringsOf } from '../util.ts'
 
 export const MANUAL_NAME_MAX_CHARS = 40
 export const MANUAL_SUMMARY_MAX_CHARS = 500
@@ -251,8 +252,8 @@ export class ManualStore {
   /** Which ones it wrote itself (those whose file is gone don't count). */
   private selfNames(): Set<string> {
     try {
-      const raw: unknown = JSON.parse(fs.readFileSync(path.join(this.userDir, SELF_INDEX), 'utf8'))
-      return new Set(Array.isArray(raw) ? raw.filter((n): n is string => typeof n === 'string' && fs.existsSync(path.join(this.userDir, `${n}${SUFFIX}`))) : [])
+      const names = stringsOf(parseJson(fs.readFileSync(path.join(this.userDir, SELF_INDEX), 'utf8')))
+      return new Set(names.filter((n) => fs.existsSync(path.join(this.userDir, `${n}${SUFFIX}`))))
     } catch {
       return new Set()
     }

@@ -11,7 +11,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { isRecord } from '../util.ts'
+import { isRecord, trimmedText } from '../util.ts'
 import { JOB_MAX_CHARS, STYLE_MAX_CHARS, defaultConfig, isAccountName, isValidPlayerName, normalizeConfig } from './config.ts'
 import type { BotSkin, BrainConfig } from './config.ts'
 import { readJson, writeJsonAtomic } from './files.ts'
@@ -52,16 +52,12 @@ export interface SeedOutcome {
   applied: Field[]
 }
 
-function text(raw: unknown, max: number): string {
-  return typeof raw === 'string' ? raw.trim().slice(0, max) : ''
-}
-
 function taken(raw: Record<string, unknown>, base?: Taken): Taken {
   const has = (key: Field): boolean => typeof raw[key] === 'string' || raw[key] === null
   return {
-    job: has('job') ? text(raw.job, JOB_MAX_CHARS) : (base?.job ?? ''),
-    style: has('style') ? text(raw.style, STYLE_MAX_CHARS) : (base?.style ?? ''),
-    skin: has('skin') ? text(raw.skin, 16) : (base?.skin ?? ''),
+    job: has('job') ? trimmedText(raw.job, JOB_MAX_CHARS) : (base?.job ?? ''),
+    style: has('style') ? trimmedText(raw.style, STYLE_MAX_CHARS) : (base?.style ?? ''),
+    skin: has('skin') ? trimmedText(raw.skin, 16) : (base?.skin ?? ''),
   }
 }
 
@@ -147,16 +143,8 @@ export async function seedIdentity(opts: SeedOptions): Promise<SeedOutcome> {
 
 /** What a new member has from its leader. Its panel's password and its own state are not among it. */
 function inherit(config: BrainConfig, leader: BrainConfig): void {
-  config.providers = structuredClone(leader.providers)
-  config.activeProviderId = leader.activeProviderId
-  config.activeModelId = leader.activeModelId
-  config.talkProviderId = leader.talkProviderId
-  config.talkModelId = leader.talkModelId
-  config.helperProviderId = leader.helperProviderId
-  config.helperModelId = leader.helperModelId
-  config.bot.owners = [...leader.bot.owners]
-  config.bot.language = leader.bot.language
-  config.bot.environment = { ...leader.bot.environment }
-  config.bot.limits = { ...leader.bot.limits }
-  config.bot.wake = { ...leader.bot.wake }
+  const { providers, activeProviderId, activeModelId, talkProviderId, talkModelId, helperProviderId, helperModelId } = leader
+  Object.assign(config, { providers, activeProviderId, activeModelId, talkProviderId, talkModelId, helperProviderId, helperModelId })
+  const { owners, language, environment, limits, wake } = leader.bot
+  Object.assign(config.bot, { owners, language, environment, limits, wake })
 }

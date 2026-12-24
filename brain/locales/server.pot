@@ -18,7 +18,7 @@ msgstr ""
 msgid "A large schematic ({{x}}×{{y}}×{{z}}, {{cells}} cells) gets no thumbnail in the list: click \"View\" to read it"
 msgstr ""
 
-#: src/store/config.ts:429
+#: src/store/config.ts:399
 msgid "A model config must be an object"
 msgstr ""
 
@@ -27,7 +27,7 @@ msgstr ""
 msgid "A name is 1–16 characters with no spaces, slashes or § (it can be Chinese on an offline-mode server)"
 msgstr ""
 
-#: src/store/config.ts:468
+#: src/store/config.ts:425
 msgid "A provider config must be an object"
 msgstr ""
 
@@ -100,12 +100,12 @@ msgid "Claude Code (Claude subscription, no API key)"
 msgstr ""
 
 #. Keep the placeholders: {{backup}}
-#: src/store/config.ts:726
+#: src/store/config.ts:627
 msgid "Config upgrade: the persona prompt edited on the panel was the whole core prompt from before the split into a talk line and a work line, and cannot serve as the talk line's \"speaking style\", so it was cleared and the default style is used. The original (1 character) is kept in bot.systemPrompt in {{backup}}; you can put the parts you want back into the speaking style on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{backup}} {{count}}
-#: src/store/config.ts:730
+#: src/store/config.ts:631
 msgid "Config upgrade: the persona prompt edited on the panel was the whole core prompt from before the split into a talk line and a work line, and cannot serve as the talk line's \"speaking style\", so it was cleared and the default style is used. The original ({{count}} characters) is kept in bot.systemPrompt in {{backup}}; you can put the parts you want back into the speaking style on the panel."
 msgstr ""
 
@@ -561,15 +561,15 @@ msgstr ""
 msgid "The mod on the game server is from before it ran squads itself: it cannot start or stop a member's brain"
 msgstr ""
 
-#: src/store/config.ts:431
+#: src/store/config.ts:401
 msgid "The model id is not valid"
 msgstr ""
 
-#: src/store/config.ts:433
+#: src/store/config.ts:403
 msgid "The model name cannot be empty"
 msgstr ""
 
-#: src/store/config.ts:434
+#: src/store/config.ts:404
 msgid "The model name is too long"
 msgstr ""
 
@@ -614,7 +614,7 @@ msgstr ""
 msgid "The port must be a whole number from 1 to 65535"
 msgstr ""
 
-#: src/store/config.ts:470
+#: src/store/config.ts:427
 msgid "The provider id is not valid"
 msgstr ""
 
@@ -657,7 +657,7 @@ msgstr ""
 msgid "The schematic {{name}} from the game side has no size"
 msgstr ""
 
-#: src/store/config.ts:482
+#: src/store/config.ts:439
 msgid "The service URL is not a valid URL"
 msgstr ""
 
@@ -665,7 +665,7 @@ msgstr ""
 msgid "The service URL moved to another host: enter the API key again (and the masked request headers)"
 msgstr ""
 
-#: src/store/config.ts:484
+#: src/store/config.ts:441
 msgid "The service URL must start with http:// or https://"
 msgstr ""
 
@@ -864,12 +864,12 @@ msgid "Too many wrong passwords: try again in {{seconds}} seconds"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
-#: src/store/config.ts:492
+#: src/store/config.ts:449
 msgid "Two models have the id {{id}}"
 msgstr ""
 
 #. Keep the placeholders: {{kind}}
-#: src/store/config.ts:471
+#: src/store/config.ts:428
 msgid "Unsupported interface kind: {{kind}}"
 msgstr ""
 

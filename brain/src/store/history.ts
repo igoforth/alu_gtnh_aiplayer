@@ -5,6 +5,7 @@
 import path from 'node:path'
 import { withoutImages } from '../llm/index.ts'
 import type { Message } from '../llm/index.ts'
+import { flag, listOf, needed, number, record } from '../fields.ts'
 import { readJson, writeJsonAtomic } from './files.ts'
 import { isRecord } from '../util.ts'
 
@@ -43,10 +44,7 @@ export interface HistoryState {
   nextTurnId: number
 }
 
-function parseRange(v: unknown): SummaryRange | undefined {
-  if (!isRecord(v) || typeof v.from !== 'number' || typeof v.to !== 'number' || typeof v.turns !== 'number') return undefined
-  return { from: v.from, to: v.to, turns: v.turns, ...(v.unknownBefore === true ? { unknownBefore: true } : {}) }
-}
+const parseRange: (raw: unknown) => SummaryRange | undefined = record({ from: needed(number), to: needed(number), turns: needed(number), unknownBefore: flag })
 
 function isMessage(v: unknown): v is Message {
   return isRecord(v) && (v.role === 'user' || v.role === 'assistant') && Array.isArray(v.content)
@@ -89,17 +87,8 @@ export class HistoryStore {
     this.ids = opts.ids
     const raw = readJson(this.file)
     if (isRecord(raw)) {
-      const turns: Turn[] = []
-      if (Array.isArray(raw.turns)) {
-        for (const t of raw.turns) {
-          if (!isRecord(t) || !Array.isArray(t.messages)) continue
-          turns.push({
-            id: typeof t.id === 'number' ? t.id : turns.length + 1,
-            startedAt: typeof t.startedAt === 'number' ? t.startedAt : 0,
-            messages: t.messages.filter(isMessage),
-          })
-        }
-      }
+      const read = listOf((t) => (isRecord(t) && Array.isArray(t.messages) ? { id: number(t.id), startedAt: number(t.startedAt) ?? 0, messages: t.messages.filter(isMessage) } : undefined))
+      const turns: Turn[] = read(raw.turns).map((turn, n) => ({ ...turn, id: turn.id ?? n + 1 }))
       const maxId = turns.reduce((m, t) => Math.max(m, t.id), 0)
       const summary = typeof raw.summary === 'string' ? raw.summary : ''
       const summaryOf = summary.length > 0 ? parseRange(raw.summaryOf) : undefined

@@ -142,7 +142,7 @@ export class HelperStore {
     writeJsonAtomic(path.join(this.dir, `${record.id}.json`), record)
     this.summaries = [summaryOf(record), ...this.summaries.filter((s) => s.id !== record.id)]
     const files = this.files()
-    for (const f of files.slice(0, Math.max(0, files.length - KEEP))) {
+    for (const f of files.slice(0, -KEEP)) {
       fs.rmSync(path.join(this.dir, f), { force: true })
       const id = f.replace(/\.json$/, '')
       this.summaries = this.summaries.filter((s) => s.id !== id)

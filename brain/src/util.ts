@@ -26,6 +26,20 @@ export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+/** The value of a JSON text; undefined when it is not JSON (no JSON text means undefined). */
+export function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+/** The values of a file with one JSON text per line. Empty and broken lines are skipped: each costs only itself. */
+export function parseJsonLines(text: string): unknown[] {
+  return text.split('\n').map(parseJson).filter((value) => value !== undefined)
+}
+
 /** The first line, cut to max characters with "…" when too long. */
 export function firstLine(text: string, max: number): string {
   const line = text.split('\n', 1)[0] ?? ''

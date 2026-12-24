@@ -18,7 +18,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
-import { download, lockOrDone, megabytes } from '../download.ts'
+import { download, lockOrDone, megabytes, removeAbandoned } from '../download.ts'
 import { errorText, isRecord } from '../util.ts'
 
 export interface AlmanacFile {
@@ -55,7 +55,6 @@ const MAX_COMPRESSED_BYTES = 512 * 1024 ** 2
 const MAX_DATABASE_BYTES = 4 * 1024 ** 3
 /** How long a brain's start waits for the dataset. */
 export const PACKDATA_WAIT_MS = 180_000
-const ABANDONED_MS = 3_600_000
 
 function almanacFile(value: unknown, what: string, file: string): AlmanacFile {
   if (!isRecord(value) || typeof value.url !== 'string' || typeof value.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(value.sha256)) {
@@ -201,24 +200,6 @@ async function fetchDatabase(pinned: AlmanacFile, file: string, fetchFn: typeof 
   }
 }
 
-function removeAbandoned(dir: string): void {
-  let entries: string[]
-  try {
-    entries = fs.readdirSync(dir)
-  } catch {
-    return
-  }
-  for (const entry of entries) {
-    if (!/^\.(?:data|images)\.sqlite\..*\.tmp$/.test(entry)) continue
-    const full = path.join(dir, entry)
-    try {
-      if (Date.now() - fs.statSync(full).mtimeMs > ABANDONED_MS) fs.rmSync(full, { force: true })
-    } catch {
-      // Someone else removed it
-    }
-  }
-}
-
 export interface FetchPackDataOptions {
   /** The packdata directory. */
   dir: string
@@ -240,7 +221,7 @@ export async function fetchPackData(opts: FetchPackDataOptions): Promise<Kind[]>
   if ('done' in held) return []
   const fetched: Kind[] = []
   try {
-    removeAbandoned(dir)
+    for (const { name } of KINDS) removeAbandoned(dir, name)
     const todo = wanted(dir, release)
     if (todo.length === 0) return []
     const started = Date.now()

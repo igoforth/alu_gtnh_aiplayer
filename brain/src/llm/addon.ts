@@ -28,7 +28,7 @@ import path from 'node:path'
 import { Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import zlib from 'node:zlib'
-import { DownloadError, download, lockOrDone, megabytes } from '../download.ts'
+import { DownloadError, download, lockOrDone, megabytes, removeAbandoned } from '../download.ts'
 import { errorText, isRecord } from '../util.ts'
 
 export interface AddonPackage {
@@ -71,8 +71,6 @@ const MARKER = 'installed.json'
 /** The executable is 160 MB packed and 320 MB unpacked; anything far beyond that is not what was pinned. */
 const MAX_TARBALL_BYTES = 1024 ** 3
 const MAX_UNPACKED_BYTES = 4 * 1024 ** 3
-/** A work directory this old was left by a brain that died. */
-const ABANDONED_MS = 3_600_000
 
 /** Whether this process runs on musl libc (Alpine): Node's report names the glibc it runs on, when it does. */
 export function isMusl(): boolean {
@@ -441,24 +439,6 @@ export function installedAgentSdk(target: AgentSdkTarget): InstalledAgentSdk | u
   const executable = path.join(dir, ...marker.executable.path.split('/'))
   if (sizeOf(entry) !== marker.sdk.size || sizeOf(executable) !== marker.executable.size) return undefined
   return { dir, entry, executable, version: addon.version, platform }
-}
-
-function removeAbandoned(dir: string, name: string): void {
-  let entries: string[]
-  try {
-    entries = fs.readdirSync(dir)
-  } catch {
-    return
-  }
-  for (const entry of entries) {
-    if (!entry.startsWith(`.${name}.`) || !entry.endsWith('.tmp')) continue
-    const full = path.join(dir, entry)
-    try {
-      if (Date.now() - fs.statSync(full).mtimeMs > ABANDONED_MS) fs.rmSync(full, { recursive: true, force: true })
-    } catch {
-      // Someone else removed it
-    }
-  }
 }
 
 export interface EnsureOptions extends AgentSdkTarget {

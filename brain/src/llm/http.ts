@@ -2,7 +2,7 @@
 
 import { LlmError, classifyHttpError, parseRetryAfter } from './errors.ts'
 import type { InputTransformation } from './types.ts'
-import { errorText, isRecord } from '../util.ts'
+import { errorText, isRecord, parseJson } from '../util.ts'
 
 export const DEFAULT_TIMEOUT_MS = 120_000
 /** Fetching the model list shouldn't take long: it is only a convenience while filling in a form. */
@@ -167,14 +167,6 @@ function prepare(method: 'GET' | 'POST', opts: PostJsonOptions): Prepared {
   }
 }
 
-function parseJson(text: string): { json: unknown; parsed: boolean } {
-  try {
-    return { json: JSON.parse(text), parsed: true }
-  } catch {
-    return { json: undefined, parsed: false }
-  }
-}
-
 /** Following a redirect would turn POST into GET or lose the auth header, so it is better to tell the user to change the address. */
 function refuseRedirect(res: Response): void {
   if (res.status < 300 || res.status >= 400) return
@@ -194,13 +186,12 @@ async function sendJson(method: 'GET' | 'POST', opts: PostJsonOptions): Promise<
       throw request.failure(e)
     }
 
-    const { json, parsed } = parseJson(text)
+    const json = parseJson(text)
     refuseRedirect(res)
     if (!res.ok) {
-      const info = extractErrorInfo(parsed ? json : undefined, text)
-      throw classifyHttpError(res.status, info.message, info.type, parseRetryAfter(res.headers))
+      throw refusalError({ status: res.status, headers: res.headers, text, json })
     }
-    if (!parsed || json === null || typeof json !== 'object') {
+    if (json === null || typeof json !== 'object') {
       throw new LlmError('server', `response is not JSON: ${text.trim().slice(0, 200)}`, { status: res.status })
     }
     return { json, headers: res.headers }
@@ -215,6 +206,11 @@ export interface HttpRefusal {
   headers: Headers
   text: string
   json: unknown
+}
+
+function refusalError({ status, headers, text, json }: HttpRefusal): LlmError {
+  const info = extractErrorInfo(json, text)
+  return classifyHttpError(status, info.message, info.type, parseRetryAfter(headers))
 }
 
 export interface PostEventsOptions extends PostJsonOptions {
@@ -246,10 +242,7 @@ export async function postEvents(opts: PostEventsOptions): Promise<{ headers: He
       } catch (e) {
         throw request.failure(e)
       }
-      const { json, parsed } = parseJson(text)
-      if (opts.refused) throw opts.refused({ status: res.status, headers: res.headers, text, json: parsed ? json : undefined })
-      const info = extractErrorInfo(parsed ? json : undefined, text)
-      throw classifyHttpError(res.status, info.message, info.type, parseRetryAfter(res.headers))
+      throw (opts.refused ?? refusalError)({ status: res.status, headers: res.headers, text, json: parseJson(text) })
     }
     if (!res.body) throw new LlmError('server', 'the response has no body', { status: res.status })
     const decoder = new TextDecoder()
@@ -257,7 +250,7 @@ export async function postEvents(opts: PostEventsOptions): Promise<{ headers: He
     let data: string[] = []
     const flush = (): void => {
       if (data.length === 0) return
-      const { json } = parseJson(data.join('\n'))
+      const json = parseJson(data.join('\n'))
       data = []
       if (isRecord(json)) opts.onEvent(json)
     }

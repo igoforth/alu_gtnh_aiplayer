@@ -3,7 +3,7 @@
 
 import type { BridgeApi } from '../bridge/api.ts'
 import { BridgeError } from '../bridge/protocol.ts'
-import type { Reminder } from '../store/reminders.ts'
+import type { Reminder } from '../store/watchers.ts'
 import { MAX_WATCHER_ERRORS } from '../store/watchers.ts'
 import type { AddWatcherInput, CompareOp, Watcher, WatcherLine, WatcherStore, WatcherTrigger } from '../store/watchers.ts'
 import { errorText } from '../util.ts'
@@ -379,7 +379,7 @@ export class WatcherScheduler {
     try {
       const now = this.now()
 
-      // 1. Fire due time watchers first (fire-then-remove crash semantics matching ReminderScheduler).
+      // 1. Fire due time watchers first (fire-then-remove crash semantics).
       for (const w of this.store.list()) {
         if (!w.enabled || w.trigger.kind !== 'time') continue
         if (w.trigger.dueAt > now) break
