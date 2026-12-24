@@ -1,26 +1,22 @@
 #!/usr/bin/env python3
 """Destructive fixture preparation ONLY for this isolated experiment (never observation/rendering)."""
 import pathlib
-import socket
 import sys
-import rcon
+from rcon import Rcon
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 props = (ROOT / 'testserver/server.properties').read_text()
 assert '\nserver-port=10486\n' in '\n' + props + '\n'
 assert '\nrcon.port=25607\n' in '\n' + props + '\n'
 password = (ROOT / 'testserver/.rcon-password').read_text().strip()
-sock = socket.create_connection(('127.0.0.1', 25607), timeout=15)
-rcon._send(sock, 1, 3, password)
-assert rcon._recv(sock)[0] != -1
-seq = 1
+rcon = Rcon('127.0.0.1', 25607, password, timeout=15)
+commands = 0
 
 
 def cmd(text):
-    global seq
-    seq += 1
-    rcon._send(sock, seq, 2, text)
-    result = rcon._recv(sock)[2]
+    global commands
+    commands += 1
+    result = rcon.cmd(text)
     if 'not found' in result.lower() or 'out of' in result.lower():
         raise RuntimeError(f'{text}: {result}')
     return result
@@ -66,6 +62,6 @@ try:
         box((2, 181, -2), (10, 185, -2), 'wool', 11)
     else:
         raise ValueError(action)
-    print(f'{action}: {seq - 1} fixture commands completed')
+    print(f'{action}: {commands} fixture commands completed')
 finally:
-    sock.close()
+    rcon.close()

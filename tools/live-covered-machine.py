@@ -8,8 +8,8 @@ import json
 from pathlib import Path
 import time
 
-from bridge import Bridge, ROOT, _local_env
-from rcon import run
+from bridge import Bridge
+from livetest import TOKEN_FILE, Body, server_settings, test_port
 
 BOT = 'CoverQA'
 AT = {'x': 16, 'y': 100, 'z': 8}
@@ -22,26 +22,18 @@ def main():
     ap.add_argument('--fixture-world', required=True)
     ap.add_argument('--out', type=Path, required=True)
     args = ap.parse_args()
-    server = Path(ROOT) / 'testserver'
-    props = dict(line.split('=', 1) for line in (server / 'server.properties').read_text().splitlines()
-                 if '=' in line and not line.startswith('#'))
-    cfg = json.loads((server / 'config/aiplayer/aiplayer.json').read_text())
+    props, cfg = server_settings()
     rcon_port, bridge_port = int(props['rcon.port']), cfg['bridgePort']
     if (props.get('level-name') != args.fixture_world or props.get('server-ip') != '127.0.0.1'
-            or rcon_port != int(_local_env('AIPLAYER_TEST_RCON_PORT'))
-            or bridge_port != int(_local_env('AIPLAYER_TEST_BRIDGE_PORT'))
+            or rcon_port != test_port('RCON')
+            or bridge_port != test_port('BRIDGE')
             or rcon_port in (25575, 25576) or bridge_port in (25590, 25591)):
         raise SystemExit('Expected an explicitly selected isolated loopback test world')
-    password = (server / '.rcon-password').read_text().strip()
-    b = Bridge(port=bridge_port, token_file=server / 'config/aiplayer/bridge-token.txt')
+    b = Bridge(port=bridge_port, token_file=TOKEN_FILE)
+    bot = Body(BOT, b, rcon_port)
+    rc, call = bot.rc, bot.call
     report = {'body': b.hello.get('modVersion')}
     spawned = False
-
-    def rc(cmd):
-        return run('127.0.0.1', rcon_port, password, cmd)
-
-    def call(method, **p):
-        return b.call(method, {'bot': BOT, **p})
 
     def transfer(spec):
         task_id = call('task.start', task=spec)['task']['id']
@@ -56,6 +48,9 @@ def main():
                 'observed': block.get('covers', []), 'carrying': sum(
                     i['count'] for i in call('bot.status')['inventory'] if i['id'] == 'minecraft:cobblestone')}
 
+    def at_south():
+        rc('tp ' + BOT + ' 16.5 100 11.5')
+
     def withdraw():
         return transfer({'type': 'withdraw', 'container': AT, 'fromInputs': True,
                          'items': [{'id': 'minecraft:cobblestone', 'count': 4}]})
@@ -68,7 +63,7 @@ def main():
             ',gt.covers:[{s:3b,id:%d,d:{mWhitelist:0b,filter:{Size:1,Items:[{Slot:0,id:331s,Count:1b,Damage:0s}]}}}]' % cover_id)
         rc('setblock ' + POS + ' air')
         rc('setblock ' + POS + ' gregtech:gt.blockmachines 1 replace {nbtVersion:509054265,mID:393s,mFacing:1s,mMainFacing:4' + extra + '}')
-        rc('tp ' + BOT + ' 16.5 100 11.5')
+        at_south()
         time.sleep(.4)
         # Replacing the last washer can drop its old input as an entity. A 12-item pickup while walking to
         # the machine is not a 12-item withdrawal. Capture the fixture debris, then remove it before measuring.
@@ -119,7 +114,7 @@ def main():
 
         # An automatically selected face is still a machine transfer, not an explicit cover inventory.
         # Its sole recipe input is occupied: do not park a different item in SPECIAL or BATTERY.
-        rc('tp ' + BOT + ' 16.5 100 11.5')
+        at_south()
         rc('give ' + BOT + ' minecraft:redstone 3')
         blocked = transfer({'type': 'deposit', 'container': AT, 'items': [{'id': 'minecraft:redstone', 'count': 2}]})
         bag = call('bot.status')['inventory']
@@ -137,7 +132,7 @@ def main():
         assert task['state'] == 'failed' and before == after, 'blocked transfer must leave inventory and filter unchanged'
 
         # Intentionally operating the cover is still possible: its native empty-hand click clears the filter.
-        rc('tp ' + BOT + ' 16.5 100 11.5')
+        at_south()
         time.sleep(.35)
         used = transfer({'type': 'use', 'on': AT, 'side': 'south', 'approach': 'current'})
         cleared = state()
