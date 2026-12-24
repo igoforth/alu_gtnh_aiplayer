@@ -135,19 +135,19 @@ export interface ToolCall {
   name: string
   time: number
   /** The arguments in one line (the call's text); undefined for a result whose call is not among the entries. */
-  args: string | undefined
+  args?: string | undefined
   /** The arguments in full (the call's detail). */
-  argsDetail: string | undefined
+  argsDetail?: string | undefined
   pending: boolean
   isError: boolean
-  result: string | undefined
-  resultDetail: string | undefined
-  ms: number | undefined
+  result?: string | undefined
+  resultDetail?: string | undefined
+  ms?: number | undefined
   /** Picture ids (/api/pictures/file?id=), and those of them that have a 3D scene too (/api/pictures/model?id=). */
   pictures: string[]
   scenes: string[]
   /** run_program: the run of its program. */
-  run: RunItem | undefined
+  run?: RunItem | undefined
 }
 
 /** A step's model call: the model_call entry's call, with the entry's id, text and error flag. */
@@ -168,15 +168,15 @@ export interface StepNote {
   time: number
   tone: 'info' | 'error'
   text: string
-  detail: string | undefined
+  detail?: string | undefined
 }
 
 /** One model step: its call, what it wrote, the tools it called. Old logs have no step numbers (n is undefined). */
 export interface Step {
   key: string
-  n: number | undefined
+  n?: number | undefined
   time: number
-  call: StepCall | undefined
+  call?: StepCall | undefined
   texts: StepText[]
   tools: ToolCall[]
   notes: StepNote[]
@@ -187,14 +187,14 @@ export interface TimelineTurn {
   /** The turn's number; a helper's is "h:" and its id (h:h3). */
   id: number | string
   key: string
-  agent: string | undefined
+  agent?: string | undefined
   /** A helper's id (h3); undefined for a turn. */
-  helper: string | undefined
+  helper?: string | undefined
   /** A helper: the task the talk line gave it, in full. */
-  task: string | undefined
-  startedAt: number | undefined
+  task?: string | undefined
+  startedAt?: number | undefined
   firstTime: number
-  endedAt: number | undefined
+  endedAt?: number | undefined
   open: boolean
   /** Whether the turn's start is among the entries (it may not be, halfway through paging back). */
   hasStart: boolean
@@ -202,9 +202,9 @@ export interface TimelineTurn {
   trigger: string
   model: string
   /** What the model was shown (the start entry's detail). */
-  seen: string | undefined
+  seen?: string | undefined
   /** How many times it called the model: from its end line, or counted from the model_call entries. */
-  calls: number | undefined
+  calls?: number | undefined
   steps: number
   tools: number
   errors: number
@@ -214,7 +214,7 @@ export interface TimelineTurn {
   hasTokens: boolean
   modelMs: number
   /** How it ended (the brain's words): a helper always says; a turn only when it was cut short at the step limit. */
-  ending: string | undefined
+  ending?: string | undefined
   /** Old logs: no per-step accounts. */
   legacy: boolean
   parts: WorkItem[]
@@ -232,13 +232,13 @@ export interface RunState {
   /** running, done, failed, stopped, limit. */
   status: string
   startedAt: number
-  endedAt: number | undefined
+  endedAt?: number | undefined
   calls: number
   tasks: number
   errors: number
   /** The step it is waiting on while it runs (the brain's words). */
-  waiting: string | undefined
-  file: string | undefined
+  waiting?: string | undefined
+  file?: string | undefined
   waits?: number
   waitedMs?: number
   /** Old logs, still running: when its last step came in. */
@@ -263,14 +263,14 @@ export interface MsgItem extends ItemBase {
   role: 'owner' | 'bot' | 'player'
   channel: Channel
   /** It whispered to this player. */
-  to: string | undefined
+  to?: string | undefined
   whisper: boolean
   /** A program said it for it (the model did not write it). */
   program: boolean
   who: string
   text: string
   /** A chat line: why it did not wake the model; its own: how many lines were cut when it was sent. */
-  note: string | undefined
+  note?: string | undefined
   sent: LogEntry['sent']
 }
 
@@ -281,19 +281,19 @@ export interface RelayItem extends ItemBase {
   /** tell, report, question, result, progress, trouble, stop, helper (relayLabel() names it). */
   kind: string
   /** progress: what the work line is still waiting on. */
-  waiting: string | undefined
+  waiting?: string | undefined
   from: string
   to: string
   quotes: number
   text: string
   /** A helper handing back: which one, and how it ended (the brain's words). */
-  helper: string | undefined
-  ending: string | undefined
+  helper?: string | undefined
+  ending?: string | undefined
   /** It only went into the other line's background and did not wake it. */
   background: boolean
-  detail: string | undefined
+  detail?: string | undefined
   isError: boolean
-  turn: number | undefined
+  turn?: number | undefined
 }
 
 export interface WorkItem extends ItemBase {
@@ -316,9 +316,9 @@ export interface RunItem extends ItemBase {
   /** Old logs: counted from the entries (there is no summary from the brain). */
   legacy: boolean
   /** The program; how it ended, in full and in one line (the brain's words). */
-  code: string | undefined
-  summary: string | undefined
-  ending: string | undefined
+  code?: string | undefined
+  summary?: string | undefined
+  ending?: string | undefined
   /** The steps that failed (new logs only log these; old logs: the failed ones among all its calls). */
   failed: ToolCall[]
   /** Old logs: every step. New logs keep those in /api/runs/records, so this is empty. */
@@ -340,7 +340,7 @@ export interface NoteItem extends ItemBase {
   /** Model, Tool call, Result, Error or Note (translated). */
   label: string
   text: string
-  detail: string | undefined
+  detail?: string | undefined
   /** A model call outside any turn (compacting the history). */
   call?: ModelCall
   /** Set by layoutRows on the same note several times in a row: how many, and when the last came. */
@@ -352,7 +352,7 @@ export interface EventLine {
   id: number
   time: number
   text: string
-  detail: string | undefined
+  detail?: string | undefined
   /** A system message (the "System message:" in front is taken off the text). */
   system: boolean
   kind: string
@@ -483,13 +483,50 @@ function newTool(entry: LogEntry, text: string | undefined): ToolCall {
     argsDetail: entry.detail,
     pending: true,
     isError: false,
-    result: undefined,
-    resultDetail: undefined,
-    ms: undefined,
     pictures: [],
     scenes: [],
-    run: undefined,
   }
+}
+
+/** A result whose call is not among the entries: it stands on its own. */
+function loneResult(entry: LogEntry, text: string): ToolCall {
+  const tool = newTool(entry, undefined)
+  finishTool(tool, entry, text)
+  tool.ms = undefined
+  return tool
+}
+
+/** What every item made of one entry has. */
+const fromEntry = (prefix: string, entry: LogEntry) => ({
+  key: `${prefix}${entry.id}`,
+  id: entry.id,
+  time: entry.time,
+  agent: entry.agent,
+  detail: entry.detail,
+  rev: String(seqOf(entry)),
+})
+
+const noteOf = (entry: LogEntry, level: Level, label: string, text = entry.text): NoteItem => ({
+  ...fromEntry('n', entry),
+  type: 'note',
+  level,
+  lane: laneOfAgent(entry.agent),
+  tone: entry.kind === 'error' || (entry.kind !== 'info' && entry.isError) ? 'error' : 'info',
+  label,
+  text,
+})
+
+/** A turn's steps with the stretch each is in, the latest first. */
+function* stepsFromEnd(turn: TimelineTurn): Generator<{ part: WorkItem; step: Step }> {
+  for (const part of turn.parts.toReversed()) for (const step of part.steps.toReversed()) yield { part, step }
+}
+
+const pendingTool = (turn: TimelineTurn, name: string): { part: WorkItem; tool: ToolCall } | undefined => {
+  for (const { part, step } of stepsFromEnd(turn)) {
+    const tool = step.tools.findLast((x) => x.pending && x.name === name)
+    if (tool) return { part, tool }
+  }
+  return undefined
 }
 
 function finishTool(tool: ToolCall, entry: LogEntry, text: string): void {
@@ -510,16 +547,6 @@ function applyRunSnapshot(item: RunItem, snapshot: RunSnapshot | undefined): voi
   const run = item.run as unknown as Record<string, unknown>
   for (const key of SNAPSHOT_KEYS) if (snapshot[key] !== undefined) run[key] = snapshot[key]
   item.run.waiting = snapshot.status === 'running' ? snapshot.waiting : undefined
-}
-
-interface RunFields {
-  id: string
-  kind: string
-  name: string | undefined
-  time: number
-  firstId: number
-  agent: string | undefined
-  legacy?: boolean
 }
 
 /**
@@ -551,32 +578,18 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
     if (seq > (newest.get(item) ?? 0)) newest.set(item, seq)
   }
 
-  const newRun = (key: string, fields: RunFields): RunItem => {
+  const newRun = (key: string, entry: LogEntry, about: Pick<RunState, 'id' | 'kind'> & Partial<RunState>, legacy = false): RunItem => {
+    const startedAt = about.startedAt ?? entry.time
     const run: RunItem = {
       type: 'run',
       level: LEVEL.work,
-      lane: laneOfAgent(fields.agent),
+      lane: laneOfAgent(entry.agent),
       key,
-      time: fields.time,
-      firstId: fields.firstId,
-      agent: fields.agent,
-      run: {
-        id: fields.id,
-        kind: fields.kind,
-        name: fields.name ?? '',
-        status: 'running',
-        startedAt: fields.time,
-        endedAt: undefined,
-        calls: 0,
-        tasks: 0,
-        errors: 0,
-        waiting: undefined,
-        file: undefined,
-      },
-      legacy: fields.legacy === true,
-      code: undefined,
-      summary: undefined,
-      ending: undefined,
+      time: startedAt,
+      firstId: entry.id,
+      agent: entry.agent,
+      run: { name: '', status: 'running', startedAt, calls: 0, tasks: 0, errors: 0, ...about },
+      legacy,
       failed: [],
       calls: [],
       count: 0,
@@ -593,17 +606,11 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
         id,
         key: `t${id}@${entry.id}`,
         agent: entry.agent,
-        helper: undefined,
-        task: undefined,
-        startedAt: undefined,
         firstTime: entry.time,
-        endedAt: undefined,
         open: true,
         hasStart: false,
         trigger: '',
         model: '',
-        seen: undefined,
-        calls: undefined,
         steps: 0,
         tools: 0,
         errors: 0,
@@ -612,7 +619,6 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
         cacheReadTokens: 0,
         hasTokens: false,
         modelMs: 0,
-        ending: undefined,
         legacy: false,
         parts: [],
         rev: 0,
@@ -624,8 +630,8 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
 
   /** The stretch of the turn things go into now; when something else came after it on the timeline, a new one. */
   const partOf = (turn: TimelineTurn, entry: LogEntry, startsStep: boolean): WorkItem => {
-    let part = turn.parts[turn.parts.length - 1]
-    const interrupted = part !== undefined && items[items.length - 1] !== part
+    let part = turn.parts.at(-1)
+    const interrupted = part !== undefined && items.at(-1) !== part
     if (!part || (interrupted && startsStep)) {
       part = push<WorkItem>({
         type: 'work',
@@ -647,17 +653,14 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
   }
 
   const newStep = (part: WorkItem, entry: LogEntry, n: number | undefined): Step => {
-    const step: Step = { key: `s${entry.id}`, n, time: entry.time, call: undefined, texts: [], tools: [], notes: [] }
+    const step: Step = { key: `s${entry.id}`, n, time: entry.time, texts: [], tools: [], notes: [] }
     part.steps.push(step)
     return step
   }
 
   /** New logs: the turn's step with this number (it may be in an earlier stretch); otherwise a new one in this stretch. */
   const stepByNumber = (turn: TimelineTurn, entry: LogEntry, n: number | undefined): { part: WorkItem; step: Step } => {
-    for (let p = turn.parts.length - 1; p >= 0; p--) {
-      const part = turn.parts[p]!
-      for (let s = part.steps.length - 1; s >= 0; s--) if (part.steps[s]!.n === n) return { part, step: part.steps[s]! }
-    }
+    for (const found of stepsFromEnd(turn)) if (found.step.n === n) return found
     const part = partOf(turn, entry, true)
     turn.steps++
     return { part, step: newStep(part, entry, n) }
@@ -666,7 +669,7 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
   /** Old logs have no steps: a turn's things go in order, and every model text and tool call may start a new stretch. */
   const legacyStep = (turn: TimelineTurn, entry: LogEntry, startsStep: boolean): { part: WorkItem; step: Step } => {
     const part = partOf(turn, entry, startsStep)
-    const step = part.steps[part.steps.length - 1] ?? newStep(part, entry, undefined)
+    const step = part.steps.at(-1) ?? newStep(part, entry, undefined)
     return { part, step }
   }
 
@@ -680,18 +683,22 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
     if (seq > turn.rev) turn.rev = seq
   }
 
-  const pendingTool = (turn: TimelineTurn, name: string): { part: WorkItem; tool: ToolCall } | undefined => {
-    for (let p = turn.parts.length - 1; p >= 0; p--) {
-      const part = turn.parts[p]!
-      for (let s = part.steps.length - 1; s >= 0; s--) {
-        const tools = part.steps[s]!.tools
-        for (let x = tools.length - 1; x >= 0; x--) {
-          const tool = tools[x]!
-          if (tool.pending && tool.name === name) return { part, tool }
-        }
-      }
+  /** Old logs: a tool a program or routine called, counted into its run. Returns the call a result ended. */
+  const countStep = (item: RunItem, entry: LogEntry, text: string): ToolCall | undefined => {
+    item.lastTime = entry.time
+    if (entry.kind === 'tool_call') {
+      item.calls.push(newTool(entry, text))
+      item.run.calls++
+      return undefined
     }
-    return undefined
+    const tool = item.calls.findLast((c) => c.pending && c.name === (entry.who ?? '?'))
+    if (!tool) return undefined
+    finishTool(tool, entry, text)
+    if (tool.isError) {
+      item.run.errors++
+      item.failed.push(tool)
+    }
+    return tool
   }
 
   const legacyRun = (runId: string, entry: LogEntry, name: string): RunItem => {
@@ -700,7 +707,7 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
     // stopped): another run, whose start is not among these entries
     if (run && run.run.endedAt !== undefined && entry.kind === 'tool_call' && entry.time > run.run.endedAt + 2000) run = undefined
     if (!run) {
-      run = push(newRun(`r${runId}@${entry.id}`, { id: runId, kind: 'routine', name, time: entry.time, firstId: entry.id, agent: entry.agent, legacy: true }))
+      run = push(newRun(`r${runId}@${entry.id}`, entry, { id: runId, kind: 'routine', name }, true))
       runs.set(run.key, run)
       legacyRunByName.set(runId, run)
     }
@@ -717,13 +724,11 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
     // Entries without a file (the failed steps) go to the latest run with this number
     if (!item) item = legacyRunByName.get(`new:${id}`)
     if (!item || (file !== undefined && item.run.file !== undefined && item.run.file !== file)) {
-      item = newRun(file !== undefined ? `f:${file}` : `r${id}@${entry.id}`, {
+      item = newRun(file !== undefined ? `f:${file}` : `r${id}@${entry.id}`, entry, {
         id,
         kind: snapshot?.kind ?? (entry.source === 'program' ? 'program' : 'routine'),
-        name: snapshot?.name,
-        time: snapshot?.startedAt ?? entry.time,
-        firstId: entry.id,
-        agent: entry.agent,
+        name: snapshot?.name ?? '',
+        startedAt: snapshot?.startedAt ?? entry.time,
       })
       // A run_program's program hangs under the tool call waiting for it; a routine has its own row on the timeline.
       // A helper's program hangs in the helper's own stretch
@@ -758,14 +763,12 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
       const where = whereSaid(entry)
       // Said by a program for it (not written by the model): its detail says so
       const program = (kind === 'say' || kind === 'reply') && SAID_BY_PROGRAM.test(String(entry.detail ?? ''))
+      const { detail, ...from } = fromEntry('m', entry)
       push<MsgItem>({
+        ...from,
         type: 'msg',
         level: LEVEL.talk,
         lane: 'talk',
-        key: `m${entry.id}`,
-        id: entry.id,
-        time: entry.time,
-        agent: entry.agent,
         role: kind === 'command' ? 'owner' : kind === 'say' || kind === 'reply' ? 'bot' : 'player',
         // public: public chat in the game | whisper: a whisper in the game (its own carry `to`) | panel: only on the panel
         channel: where.channel,
@@ -776,9 +779,8 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
         text: where.text,
         // A chat line: why it did not wake the model; its own: how many lines were cut when sent. A note that only says
         // a program said it is not repeated (the mark says so)
-        note: program && matchAny(ONLY_SAID_BY_PROGRAM, String(entry.detail ?? '').trim()) ? undefined : entry.detail,
+        note: program && matchAny(ONLY_SAID_BY_PROGRAM, String(detail ?? '').trim()) ? undefined : detail,
         sent: entry.sent,
-        rev: String(seqOf(entry)),
       })
       continue
     }
@@ -788,13 +790,10 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
       const text = String(entry.text ?? '')
       const prefix = matchAny(RELAY_PREFIX, text)?.[0] ?? ''
       push<RelayItem>({
+        ...fromEntry('y', entry),
         type: 'relay',
         level: LEVEL.talk,
         lane: 'both',
-        key: `y${entry.id}`,
-        id: entry.id,
-        time: entry.time,
-        agent: entry.agent,
         // tell: handing over or passing on | report: a report on the way | question: asking, waiting for the answer |
         // result: stopped, its last words | progress: still at it (waiting on a task or routine) | trouble: something
         // went wrong | stop: a halt
@@ -810,10 +809,8 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
         // With the two lines going back and forth idle, this one only went into the background and woke nobody (the
         // brain says so in parentheses at the start)
         background: RELAY_BACKGROUND.test(prefix),
-        detail: entry.detail,
         isError: entry.isError === true,
         turn: entry.turn,
-        rev: String(seqOf(entry)),
       })
       continue
     }
@@ -846,7 +843,7 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
           // "Reached the 20-step limit per turn; step 21 was the closing step"
           else if (end[4]) turn.ending = end[4]
         }
-        const part = turn.parts[turn.parts.length - 1] ?? partOf(turn, entry, true)
+        const part = turn.parts.at(-1) ?? partOf(turn, entry, true)
         stamp(turn, part, entry)
       }
       lastWork = turn
@@ -856,21 +853,7 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
     if (kind === 'model_call') {
       const call = entry.call ?? {}
       if (!hasTurn || call.purpose === 'compact') {
-        push<NoteItem>({
-          type: 'note',
-          level: LEVEL.work,
-          lane: laneOfAgent(entry.agent),
-          key: `n${entry.id}`,
-          id: entry.id,
-          time: entry.time,
-          agent: entry.agent,
-          tone: entry.isError ? 'error' : 'info',
-          label: _('Model'),
-          text: entry.text,
-          detail: entry.detail,
-          call,
-          rev: String(seqOf(entry)),
-        })
+        push({ ...noteOf(entry, LEVEL.work, _('Model')), call })
         continue
       }
       const turn = turnOf(turnKeyOf(entry), entry)
@@ -903,19 +886,14 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
           const found = pendingTool(turn, entry.who ?? '?')
           if (found) {
             finishTool(found.tool, entry, text)
-            if (found.tool.isError) turn.errors++
             stamp(turn, found.part, entry)
           } else {
-            // Its call is not among these entries (halfway through paging back): the result stands on its own
             const { part, step } = stepOf(turn, entry)
-            const tool = newTool(entry, undefined)
-            finishTool(tool, entry, text)
-            tool.ms = undefined
-            step.tools.push(tool)
+            step.tools.push(loneResult(entry, text))
             turn.tools++
-            if (tool.isError) turn.errors++
             stamp(turn, part, entry)
           }
+          if (entry.isError === true) turn.errors++
         }
         lastWork = turn
         continue
@@ -924,23 +902,9 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
       if (source === 'routine' && runId !== undefined && entry.source === undefined) {
         // Old logs: every step of the routine is in the log, so it is counted here
         const item = legacyRun(runId, entry, '')
-        if (kind === 'tool_call') {
-          item.calls.push(newTool(entry, text))
-          item.run.calls++
-          item.run.waiting = `${entry.who ?? '?'} ${text}`
-        } else {
-          const tool = item.calls.findLast((c) => c.pending && c.name === (entry.who ?? '?'))
-          if (tool) {
-            finishTool(tool, entry, text)
-            if (/\[(done|failed|canceled)\]/.test(text) || /^Task \S+ \(/.test(text)) item.run.tasks++
-            if (tool.isError) {
-              item.run.errors++
-              item.failed.push(tool)
-            }
-          }
-          item.run.waiting = undefined
-        }
-        item.lastTime = entry.time
+        const ended = countStep(item, entry, text)
+        if (ended && (/\[(done|failed|canceled)\]/.test(text) || /^Task \S+ \(/.test(text))) item.run.tasks++
+        item.run.waiting = kind === 'tool_call' ? `${entry.who ?? '?'} ${text}` : undefined
         bump(item, entry)
         continue
       }
@@ -949,12 +913,7 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
         // New logs: a failed step of a run
         const item = runByEntry(entry)
         if (item) {
-          if (kind === 'tool_result') {
-            const tool = newTool(entry, undefined)
-            finishTool(tool, entry, text)
-            tool.ms = undefined
-            item.failed.push(tool)
-          }
+          if (kind === 'tool_result') item.failed.push(loneResult(entry, text))
           bump(item, entry)
           continue
         }
@@ -965,24 +924,11 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
       if (host) {
         let item = host.tool.run
         if (!item) {
-          item = newRun(`p@${entry.id}`, { id: 'p', kind: 'program', name: '', time: entry.time, firstId: entry.id, agent: entry.agent, legacy: true })
+          item = newRun(`p@${entry.id}`, entry, { id: 'p', kind: 'program' }, true)
           item.host = host.part
           host.tool.run = item
         }
-        if (kind === 'tool_call') {
-          item.calls.push(newTool(entry, text))
-          item.run.calls++
-        } else {
-          const tool = item.calls.findLast((c) => c.pending && c.name === (entry.who ?? '?'))
-          if (tool) {
-            finishTool(tool, entry, text)
-            if (tool.isError) {
-              item.run.errors++
-              item.failed.push(tool)
-            }
-          }
-        }
-        item.lastTime = entry.time
+        countStep(item, entry, text)
         item.run.status = 'done'
         item.run.endedAt = entry.time
         bump(item, entry)
@@ -990,20 +936,7 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
       }
 
       // A tool call that fits nowhere: a note
-      push<NoteItem>({
-        type: 'note',
-        level: LEVEL.all,
-        lane: laneOfAgent(entry.agent),
-        key: `n${entry.id}`,
-        id: entry.id,
-        time: entry.time,
-        agent: entry.agent,
-        tone: entry.isError ? 'error' : 'info',
-        label: kind === 'tool_call' ? _('Tool call') : _('Result'),
-        text: `${entry.who ?? ''} ${text}`.trim(),
-        detail: entry.detail,
-        rev: String(seqOf(entry)),
-      })
+      push(noteOf(entry, LEVEL.all, kind === 'tool_call' ? _('Tool call') : _('Result'), `${entry.who ?? ''} ${text}`.trim()))
       continue
     }
 
@@ -1062,7 +995,7 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
       if (hasTurn) {
         const turn = turnOf(turnKeyOf(entry), entry)
         const part = partOf(turn, entry, false)
-        const step = part.steps[part.steps.length - 1]
+        const step = part.steps.at(-1)
         const note: StepNote = { id: entry.id, time: entry.time, tone: kind, text: entry.text, detail: entry.detail }
         if (step) step.notes.push(note)
         else part.notes.push(note)
@@ -1070,47 +1003,23 @@ export function buildTimeline(entries: readonly LogEntry[]): Timeline {
         stamp(turn, part, entry)
         continue
       }
-      push<NoteItem>({
-        type: 'note',
-        level: kind === 'error' ? LEVEL.work : LEVEL.all,
-        lane: laneOfAgent(entry.agent),
-        key: `n${entry.id}`,
-        id: entry.id,
-        time: entry.time,
-        agent: entry.agent,
-        tone: kind,
-        label: kind === 'error' ? _('Error') : _('Note'),
-        text: entry.text,
-        detail: entry.detail,
-        rev: String(seqOf(entry)),
-      })
+      push(kind === 'error' ? noteOf(entry, LEVEL.work, _('Error')) : noteOf(entry, LEVEL.all, _('Note')))
       continue
     }
 
     // Game events, and kinds this panel does not know: those in a row form one group
-    const last = items[items.length - 1]
+    const last = items.at(-1)
     const text = String(entry.text ?? '')
     const system = SYSTEM_MESSAGE.test(text)
     const line: EventLine = { id: entry.id, time: entry.time, text: system ? text.replace(SYSTEM_MESSAGE, '') : text, detail: entry.detail, system, kind }
     // Who joined or left the server is in the talk lane (it shows in chat too); other events are in the work lane
     const lane: Lane = entry.agent !== undefined ? laneOfAgent(entry.agent) : COMINGS.test(text) ? 'talk' : 'work'
-    if (last?.type === 'events' && last.lane === lane) {
-      last.lines.push(line)
-      touch(last, entry)
-    } else {
-      const group = push<EventsItem>({
-        type: 'events',
-        level: LEVEL.all,
-        lane,
-        key: `e${entry.id}`,
-        time: entry.time,
-        agent: entry.agent,
-        lines: [line],
-        count: 0,
-        rev: '',
-      })
-      touch(group, entry)
-    }
+    const group =
+      last?.type === 'events' && last.lane === lane
+        ? last
+        : push<EventsItem>({ type: 'events', level: LEVEL.all, lane, key: `e${entry.id}`, time: entry.time, agent: entry.agent, lines: [], count: 0, rev: '' })
+    group.lines.push(line)
+    touch(group, entry)
   }
 
   // Each turn's accounts: count the steps, add up the tokens
@@ -1194,7 +1103,7 @@ export function layoutRows(items: readonly TimelineItem[], maxLevel: number = LE
     const cell = left ? row.left : row.right
     // The same note or error several times in a row at this level ("Lost the connection to the game server,
     // reconnecting"): one, saying how many times and when the last came
-    const before = cell[cell.length - 1]
+    const before = cell.at(-1)
     if (item.type === 'note' && before?.type === 'note' && before.tone === item.tone && before.text === item.text && before.detail === item.detail) {
       const times = (before.times ?? 1) + 1
       cell[cell.length - 1] = { ...before, times, lastTime: item.time, rev: `${item.rev}×${times}` }
@@ -1311,10 +1220,11 @@ export function recentActivity(items: readonly TimelineItem[], limit = 12, liveT
   const rows: ActivityRow[] = []
   for (let i = items.length - 1; i >= 0 && rows.length < limit * 3; i--) {
     const item = items[i]!
+    const { key, time } = item
     if (item.type === 'msg') {
       rows.push({
-        key: item.key,
-        time: item.time,
+        key,
+        time,
         kind: item.role === 'bot' ? 'say' : 'heard',
         channel: item.channel,
         label: msgLabel(item),
@@ -1323,8 +1233,8 @@ export function recentActivity(items: readonly TimelineItem[], limit = 12, liveT
       })
     } else if (item.type === 'relay') {
       rows.push({
-        key: item.key,
-        time: item.time,
+        key,
+        time,
         kind: 'relay',
         label: relayLabel(item.kind),
         text: item.text,
@@ -1334,8 +1244,8 @@ export function recentActivity(items: readonly TimelineItem[], limit = 12, liveT
     } else if (item.type === 'run') {
       const r = item.run
       rows.push({
-        key: item.key,
-        time: r.endedAt ?? item.lastTime ?? item.time,
+        key,
+        time: r.endedAt ?? item.lastTime ?? time,
         kind: 'run',
         label: r.kind === 'program' ? _('Program') : _('Routine {{id}}', { id: r.id }),
         text: runLine(r),
@@ -1346,18 +1256,17 @@ export function recentActivity(items: readonly TimelineItem[], limit = 12, liveT
     } else if (item.type === 'note' && item.tone === 'error') {
       const times = item.times ?? 1
       rows.push({
-        key: item.key,
-        time: item.lastTime ?? item.time,
+        key,
+        time: item.lastTime ?? time,
         kind: 'error',
         label: _('Error'),
         text: times > 1 ? _('{{text}} ({{n}} times in a row)', { text: item.text, n: times }) : item.text,
         isError: true,
       })
     } else if (item.type === 'work') {
-      for (let s = item.steps.length - 1; s >= 0; s--) {
-        const step = item.steps[s]!
-        for (let x = step.tools.length - 1; x >= 0; x--) {
-          const tool = step.tools[x]!
+      for (const step of item.steps.toReversed()) {
+        const at = { turn: item.turn.id, step: step.n }
+        for (const tool of step.tools.toReversed()) {
           // What it said already has a row of its own
           if ((tool.name === 'say' || tool.name === 'whisper') && !tool.isError) continue
           rows.push({
@@ -1370,13 +1279,11 @@ export function recentActivity(items: readonly TimelineItem[], limit = 12, liveT
             argsFull: tool.argsDetail,
             isError: tool.isError,
             pending: tool.pending,
-            turn: item.turn.id,
-            step: step.n,
+            ...at,
           })
         }
-        for (let x = step.texts.length - 1; x >= 0; x--) {
-          const wrote = step.texts[x]!
-          rows.push({ key: `x${wrote.id}`, time: wrote.time, kind: 'step', label: _('Model text'), text: wrote.text, turn: item.turn.id, step: step.n })
+        for (const wrote of step.texts.toReversed()) {
+          rows.push({ key: `x${wrote.id}`, time: wrote.time, kind: 'step', label: _('Model text'), text: wrote.text, ...at })
         }
         // "Thinking" only for a turn really running (per liveTurns when given; an old record cut off halfway is not)
         if (step.call?.state === 'thinking' && (liveTurns === undefined || liveTurns.has(item.turn.id))) {
@@ -1387,8 +1294,7 @@ export function recentActivity(items: readonly TimelineItem[], limit = 12, liveT
             label: step.call.final ? _('Step {{n}} (closing)', { n: step.n ?? '?' }) : _('Step {{n}}', { n: step.n ?? '?' }),
             text: _('Thinking…'),
             pending: true,
-            turn: item.turn.id,
-            step: step.n,
+            ...at,
           })
         }
       }
@@ -1398,7 +1304,7 @@ export function recentActivity(items: readonly TimelineItem[], limit = 12, liveT
   // The same error several rows in a row (reconnecting a few times): only the last, saying how many times
   const merged: ActivityRow[] = []
   for (const row of rows) {
-    const last = merged[merged.length - 1]
+    const last = merged.at(-1)
     if (last && row.kind === 'error' && last.kind === 'error' && (last.same ?? last.text) === row.text) {
       const times = (last.times ?? 1) + 1
       merged[merged.length - 1] = { ...row, same: row.text, times, text: _('{{text}} ({{n}} times in a row)', { text: row.text, n: times }) }
@@ -1406,7 +1312,7 @@ export function recentActivity(items: readonly TimelineItem[], limit = 12, liveT
       merged.push(row)
     }
   }
-  return merged.slice(Math.max(0, merged.length - limit))
+  return merged.slice(-limit)
 }
 
 // ── Tool arguments: a sentence to read while folded, not half a JSON ──
