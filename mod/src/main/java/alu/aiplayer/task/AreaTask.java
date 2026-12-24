@@ -447,6 +447,7 @@ abstract class AreaTask extends Task {
             case PLACED:
             case WRONG:
                 placed++;
+                walksFailed = 0;
                 if (using != null) placedItems.add(using, 1);
                 cooldown = PLACE_COOLDOWN;
                 if (r == Placer.Result.WRONG) cameOut(x, y, z, want, facing.got, facing.why);
@@ -510,6 +511,140 @@ abstract class AreaTask extends Task {
                 walking = true;
                 return Act.BUSY;
         }
+    }
+
+    // ---- choosing the next cell to place --------------------------------------------------------------------
+
+    /** What a cell is placed with. */
+    protected interface Placing {
+
+        /** The item that goes into the cell; null when the bot has none of what may go there. */
+        ItemFilter item(int[] cell);
+
+        /** The meta the block must come out with; -1 for any. */
+        int want(int[] cell);
+    }
+
+    /** How many cells one walk is planned for: the search ends wherever the first of them can be placed from. */
+    private static final int WALK_CELLS = 24;
+    /** How many blocks of distance a layer of height counts for when choosing them: low work goes first. */
+    private static final double LAYER_WEIGHT = 6.0;
+    private static final int WALKS_BEFORE_GIVING_UP = 3;
+    static final String NOT_TRIED = "not tried: no way was found to any of the " + WALK_CELLS * WALKS_BEFORE_GIVING_UP
+        + " nearest and lowest cells before these";
+
+    /** On the way to where some of the cells still to do are within reach, and which cells the walk is for. */
+    private boolean walkingToWork;
+    private List<int[]> walkedFor;
+    private int walksFailed;
+    /** A way to cells was found that stacks blocks to climb on, and the bot carries none. */
+    protected boolean needsClimbingBlocks;
+
+    /**
+     * The next cell to place, taken out of {@code targets}, chosen as a player builds: from where the bot stands,
+     * the lowest cell within reach that a try settles, and of those the nearest; and when nothing is within reach,
+     * a walk to wherever any of the nearest and lowest of the rest can be placed from, one search for many cells at
+     * once. Null while that walk goes on, and when it found no way: then the cells it was for are skipped, and
+     * after three such walks in a row with nothing placed in between, the rest too, untried. Cells with nothing to
+     * go against yet are moved to {@code deferred}.
+     */
+    protected int[] nextToPlace(List<int[]> targets, List<int[]> deferred, Placing how) {
+        if (walkingToWork) {
+            Navigator.Status st = nav.tick();
+            if (st == Navigator.Status.WORKING) return null;
+            walkingToWork = false;
+            if (st == Navigator.Status.FAILED) {
+                noWayToAny(targets);
+                return null;
+            }
+        }
+        int[] cell = takeWithinReach(targets, how);
+        if (cell == null && walkedFor != null) {
+            // The walk ended and still nothing is within reach: take the cells it was for one at a time.
+            List<int[]> left = new ArrayList<>();
+            for (int[] c : walkedFor) if (targets.contains(c)) left.add(c);
+            if (!left.isEmpty()) {
+                cell = takeNearest(left, true);
+                targets.remove(cell);
+            }
+        }
+        walkedFor = null;
+        if (cell == null) walkToWork(targets, deferred, how);
+        return cell;
+    }
+
+    private int[] takeWithinReach(List<int[]> targets, Placing how) {
+        EntityPlayerMP p = bot.player();
+        double ex = p.posX, ey = p.posY + Reach.EYE_HEIGHT, ez = p.posZ;
+        // A block is placed by clicking the one beside it: the cell itself may be a block further than the arm goes.
+        double far = (Reach.BLOCK_REACH + 1) * (Reach.BLOCK_REACH + 1);
+        int best = -1;
+        double bestDist = 0;
+        for (int i = 0; i < targets.size(); i++) {
+            int[] t = targets.get(i);
+            double d = Reach.distanceSq(ex, ey, ez, t[0], t[1], t[2]);
+            if (d > far) continue;
+            if (best >= 0 && (t[1] > targets.get(best)[1] || (t[1] == targets.get(best)[1] && d >= bestDist))) continue;
+            if (!Placer.settlesFromHere(bot, t[0], t[1], t[2], how.item(t), how.want(t))) continue;
+            best = i;
+            bestDist = d;
+        }
+        if (best < 0) return null;
+        int[] t = targets.get(best);
+        targets.set(best, targets.get(targets.size() - 1));
+        targets.remove(targets.size() - 1);
+        return t;
+    }
+
+    /** Sets off to where the nearest and lowest cells that have something to go against can be placed from. */
+    private void walkToWork(List<int[]> targets, List<int[]> deferred, Placing how) {
+        if (targets.isEmpty()) return;
+        EntityPlayerMP p = bot.player();
+        World w = p.worldObj;
+        double ex = p.posX, ey = p.posY + Reach.EYE_HEIGHT, ez = p.posZ;
+        List<int[]> order = new ArrayList<>(targets);
+        final Map<int[], Double> score = new java.util.IdentityHashMap<>();
+        for (int[] t : order) {
+            score.put(t, t[1] * LAYER_WEIGHT + Math.sqrt(Reach.distanceSq(ex, ey, ez, t[0], t[1], t[2])));
+        }
+        java.util.Collections.sort(order, (a, b) -> Double.compare(score.get(a), score.get(b)));
+        List<Goal> goals = new ArrayList<>();
+        List<int[]> cells = new ArrayList<>();
+        for (int[] t : order) {
+            if (cells.size() >= WALK_CELLS) break;
+            Goal g = null;
+            ItemFilter item = how.item(t);
+            int want = how.want(t);
+            int slot = want >= 0 && item != null ? Inventories.find(p, item) : -1;
+            if (slot >= 0) g = Placer.facingGoal(w, t[0], t[1], t[2], p.inventory.mainInventory[slot], want);
+            if (g == null) g = Placer.supportGoal(w, t[0], t[1], t[2]);
+            if (g == null) continue;
+            goals.add(g);
+            cells.add(t);
+        }
+        if (cells.isEmpty()) {
+            // None of what is left has anything to go against yet.
+            deferred.addAll(targets);
+            targets.clear();
+            return;
+        }
+        walkedFor = cells;
+        nav.go(Goal.any(goals), rule);
+        walkingToWork = true;
+    }
+
+    /** The search found no way to stand within reach of any cell the walk was for. */
+    private void noWayToAny(List<int[]> targets) {
+        String why = nav.failCode + ": " + nav.failMessage;
+        if (nav.climbingBlocksWouldTake > 0 && Rules.scaffold(bot.player()) == null) needsClimbingBlocks = true;
+        for (int[] c : walkedFor) if (targets.remove(c)) skip(c[0], c[1], c[2], why);
+        walkedFor = null;
+        if (++walksFailed < WALKS_BEFORE_GIVING_UP) return;
+        // Further off and higher than all of those: most likely as far out of reach, and each search for a way
+        // costs time. Those cells were not tried, and the result says so.
+        for (int[] t : targets) skip(t[0], t[1], t[2], NOT_TRIED);
+        targets.clear();
+        walksFailed = 0;
     }
 
     /** What the placed blocks were placed from, by kind: the variants that actually went in. */

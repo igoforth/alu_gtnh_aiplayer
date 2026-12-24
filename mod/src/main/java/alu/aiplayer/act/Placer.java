@@ -345,7 +345,7 @@ public final class Placer {
         World w = p.worldObj;
         if (!w.blockExists(x, y, z)) return false;
         if (!isReplaceable(w, x, y, z)) return true;
-        int slot = Inventories.find(p, item);
+        int slot = item == null ? -1 : Inventories.find(p, item);
         if (slot < 0) return true;
         if (want >= 0) {
             ItemStack stack = p.inventory.mainInventory[slot];
