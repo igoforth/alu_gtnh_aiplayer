@@ -1,5 +1,5 @@
 import { _ } from '../i18n/agent.ts'
-import { ChatChunker, flattenChatText, normalizeChatText, splitChatText } from './chat-chunk.ts'
+import { flattenChatText, normalizeChatText, splitChatText } from './chat-chunk.ts'
 import { COMMANDS, COMMAND_MAX_CHARS, PLAYER_NAME_RE, SAY_LINE_CHARS, SAY_MAX_CHARS, WHISPER_ECHO_RE, WHISPER_FAILED_RE, WHISPER_MAX_CHARS } from './commands.ts'
 import type { BridgeApi } from '../bridge/api.ts'
 import { obj, str } from './schema.ts'
@@ -26,16 +26,6 @@ export function cleanChatText(text: string, max: number): string {
  */
 export function chunks(text: string, size: number): string[] {
   return splitChatText(text, { limit: size })
-}
-
-const PUBLIC_CHAT_CHUNKER = new ChatChunker({ limit: SAY_LINE_CHARS, balance: true, avoidLeadingSlash: true })
-
-/**
- * Text for chat: a single line (line breaks collapsed to spaces), without control characters and a leading /. Doesn't
- * shorten.
- */
-function chatLine(text: string): string {
-  return cleanChatText(text, Number.POSITIVE_INFINITY)
 }
 
 /**
@@ -84,16 +74,14 @@ export async function speakInChat(bridge: BridgeApi, botName: string, text: stri
   const normalized = normalizeChatText(plainChat(text))
   const logical = flattenChatText(normalized)
   if (logical.length === 0) return { text: '', outcome: 'empty', cutChars: 0, droppedLines: 0 }
-  const splitLines = PUBLIC_CHAT_CHUNKER.chunk(normalized)
-  const wire = splitLines.length > 1 ? splitLines.join('\n') : (splitLines[0] ?? logical)
+  const wire = chunks(normalized, SAY_LINE_CHARS).join('\n') || logical
   // Bot.java checks MAX_SAY_CHARS against the raw string including '\n': for CJK-heavy
   // 991-1000 char messages where '\n' didn't replace spaces, fall back to the unsplit line
   // so no characters are spuriously truncated.
   const payload = logical.length <= SAY_MAX_CHARS && wire.length > SAY_MAX_CHARS ? logical : wire
   const sent = await bridge.botChat(botName, payload)
   const lines = typeof sent.lines === 'number' ? sent.lines : undefined
-  const cutChars = typeof sent.cutChars === 'number' && sent.cutChars > 0 ? sent.cutChars : 0
-  const droppedLines = typeof sent.droppedLines === 'number' && sent.droppedLines > 0 ? sent.droppedLines : 0
+  const [cutChars, droppedLines] = [sent.cutChars, sent.droppedLines].map((n) => (typeof n === 'number' && n > 0 ? n : 0)) as [number, number]
   return { text: logical, outcome: lines === 0 && droppedLines > 0 ? 'unsent' : 'sent', ...(lines !== undefined ? { lines } : {}), cutChars, droppedLines }
 }
 
@@ -109,22 +97,11 @@ export function spokenTrouble(s: Spoken): string | undefined {
   }
   const sent = s.lines === undefined ? '' : s.lines === 1 ? _(', sent as 1 line this time') : _(', sent as {{lines}} lines this time', { lines: s.lines })
   const limits = { max: SAY_MAX_CHARS, perLine: SAY_LINE_CHARS, sent }
-  const notes = [
-    ...(s.cutChars > 0
-      ? [
-          s.cutChars === 1
-            ? _('the last character was cut off (at most {{max}} characters at a time, {{perLine}} to a line{{sent}})', limits)
-            : _('the last {{chars}} characters were cut off (at most {{max}} characters at a time, {{perLine}} to a line{{sent}})', { chars: s.cutChars, ...limits }),
-        ]
-      : []),
-    ...(s.droppedLines > 0
-      ? [
-          s.droppedLines === 1
-            ? _('the last line was not sent (too many of your chat lines are still waiting to be sent)')
-            : _('the last {{lines}} lines were not sent (too many of your chat lines are still waiting to be sent)', { lines: s.droppedLines }),
-        ]
-      : []),
-  ]
+  const notes: string[] = []
+  if (s.cutChars === 1) notes.push(_('the last character was cut off (at most {{max}} characters at a time, {{perLine}} to a line{{sent}})', limits))
+  else if (s.cutChars > 1) notes.push(_('the last {{chars}} characters were cut off (at most {{max}} characters at a time, {{perLine}} to a line{{sent}})', { chars: s.cutChars, ...limits }))
+  if (s.droppedLines === 1) notes.push(_('the last line was not sent (too many of your chat lines are still waiting to be sent)'))
+  else if (s.droppedLines > 1) notes.push(_('the last {{lines}} lines were not sent (too many of your chat lines are still waiting to be sent)', { lines: s.droppedLines }))
   return notes.length > 0 ? _('Not all of this was said: {{notes}}. What was not said can be said later.', { notes: notes.join(_('; ')) }) : undefined
 }
 
@@ -144,7 +121,7 @@ export const say: Tool = {
     if (spoken.outcome === 'unsent') {
       return fail(`Nothing was said: its ${spoken.droppedLines} line(s) could not be queued, because too many chat lines of yours are still waiting to go out. Say it again in a few seconds.`)
     }
-    const said = spoken.cutChars > 0 ? spoken.text.slice(0, Math.max(0, spoken.text.length - spoken.cutChars)) : spoken.text
+    const said = spoken.text.slice(0, Math.max(0, spoken.text.length - spoken.cutChars))
     const odd = spoken.cutChars > 0 || spoken.droppedLines > 0
     const note = spokenTrouble(spoken)
     ctx.hooks.spoke?.({
@@ -167,10 +144,10 @@ export const whisper: Tool = {
   inputSchema: obj({ player: str('Exact player name.'), message: str('What to tell them.') }, ['player', 'message']),
   async run(ctx, input: { player: string; message: string }) {
     if (!PLAYER_NAME_RE.test(input.player)) return fail(`"${input.player}" is not a valid player name`)
-    const whole = chatLine(input.message)
+    const whole = cleanChatText(input.message, Number.POSITIVE_INFINITY)
     if (whole.length === 0) return fail('message is empty')
     // When too long, send only the beginning and say so in the result (no silent cutting)
-    const text = whole.length > WHISPER_MAX_CHARS ? whole.slice(0, WHISPER_MAX_CHARS) : whole
+    const text = whole.slice(0, WHISPER_MAX_CHARS)
     const output: string[] = []
     const prefix = COMMANDS.whisper(input.player, '')
     ctx.hooks.commandStart?.()

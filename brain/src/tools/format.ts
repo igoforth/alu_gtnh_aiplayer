@@ -201,10 +201,7 @@ export function coverText(c: Cover, itemLimit = 12): string {
   const what = c.id !== undefined ? `${nameOf(c) ?? c.id} [${itemKey({ id: c.id, meta: c.meta ?? 0 })}]` : (displayName(c.name) ?? 'a cover')
   let s = `cover on its ${c.side} face: ${what}`
   if (c.slots !== undefined) {
-    const merged = mergeItems(c.items ?? [])
-    const hidden = Math.max(0, merged.length - itemLimit) + count(c.moreKinds)
-    const listed = merged.slice(0, itemLimit).map((m) => formatItem(m)).join(', ')
-    s += `, ${c.usedSlots ?? '?'}/${c.slots} slots used: ${merged.length === 0 && hidden === 0 ? 'empty' : `${listed}${hidden > 0 ? `${listed ? ', ' : ''}… and ${hidden} more kinds` : ''}`}`
+    s += `, ${c.usedSlots ?? '?'}/${c.slots} slots used: ${contentsText(c, itemLimit)}`
   } else if (c.screen === true) s += ' (has a screen of its own)'
   return s
 }
@@ -287,19 +284,18 @@ export function dataWithLocalNames(value: unknown, depth = 0, key = ''): unknown
   const thing = value as { id?: unknown; meta?: unknown; name?: unknown; en?: unknown; x?: unknown; count?: unknown; fluid?: unknown; fluidName?: unknown; fluidEn?: unknown }
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(value)) out[k] = dataWithLocalNames(v, depth + 1, k)
+  const rename = (key: 'name' | 'fluidName', enKey: 'en' | 'fluidEn', local: string, english: string | undefined): void => {
+    if (local !== thing[key] && english !== undefined && thing[enKey] === undefined) out[enKey] = english
+    out[key] = local
+  }
   // Fluids (in tanks, input and output hatches): the same rule, the name is the game's display name and the English
   // one from the body stays in en (fluidEn on hatches)
   if (typeof thing.fluid === 'string') {
     const info = localFluids?.get(thing.fluid)
     const local = info !== undefined ? localName(info) : undefined
     if (local !== undefined) {
-      if (typeof thing.fluidName === 'string') {
-        if (local !== thing.fluidName && thing.fluidEn === undefined) out.fluidEn = thing.fluidName
-        out.fluidName = local
-      } else if (typeof thing.name === 'string' && typeof thing.id !== 'string') {
-        if (local !== thing.name && thing.en === undefined) out.en = thing.name
-        out.name = local
-      }
+      if (typeof thing.fluidName === 'string') rename('fluidName', 'fluidEn', local, thing.fluidName)
+      else if (typeof thing.name === 'string' && typeof thing.id !== 'string') rename('name', 'en', local, thing.name)
     }
     if (typeof thing.id !== 'string') return out
   }
@@ -311,11 +307,7 @@ export function dataWithLocalNames(value: unknown, depth = 0, key = ''): unknown
     // up as an item's meta
     const block = typeof thing.x === 'number' && typeof thing.count !== 'number'
     const local = nameOf(thing, { block })
-    if (local !== undefined && local !== thing.name) {
-      const english = typeof thing.name === 'string' ? displayName(thing.name) : undefined
-      if (english !== undefined && thing.en === undefined) out.en = english
-      out.name = local
-    }
+    if (local !== undefined) rename('name', 'en', local, displayName(thing.name))
   }
   return out
 }
@@ -333,10 +325,15 @@ export function formatItem(m: MergedItem, opts: { dataSlots?: boolean } = {}): s
 }
 
 export function formatItems(items: readonly (Item | InventoryItem)[], limit: number): string {
-  const merged = mergeItems(items)
-  if (merged.length === 0) return 'empty'
-  const shown = merged.slice(0, limit).map((m) => formatItem(m)).join(', ')
-  return merged.length > limit ? `${shown}, … and ${merged.length - limit} more kinds` : shown
+  return contentsText({ items }, limit)
+}
+
+/** What is listed of a store of items: limit kinds at most, and how many more there are (moreKinds: those the body itself left out). */
+function contentsText(c: { items?: readonly (Item | InventoryItem)[]; moreKinds?: number }, limit: number, opts: { dataSlots?: boolean } = {}): string {
+  const merged = mergeItems(c.items ?? [])
+  const hidden = Math.max(0, merged.length - limit) + count(c.moreKinds)
+  const listed = merged.slice(0, limit).map((m) => formatItem(m, opts))
+  return [...listed, ...(hidden > 0 ? [`… and ${hidden} more kinds`] : [])].join(', ') || 'empty'
 }
 
 export const SKIPPED_EXAMPLES_SHOWN = 5
@@ -396,40 +393,49 @@ export function taskLines(task: TaskInfo): { error?: string[]; result?: string[]
     const rest: Record<string, unknown> = { ...task.result }
     for (const key of TERRAIN_KEYS) delete rest[key]
     const inner = taskLines({ ...task, result: rest })
-    const own = inner.result ?? (Object.keys(rest).length > 0 ? [compactJson(withLocalNames(trimTaskResult(rest)), 600)] : [])
+    const own = inner.result ?? (isFilled(rest) ? [compactJson(withLocalNames(trimTaskResult(rest)), 600)] : [])
     return { ...inner, result: [...own, ...terrainLines(task.result)] }
   }
-  const out: { error?: string[]; result?: string[] } = {}
-  const detail = task.error?.detail
-  const result = task.result
-  if (task.type === 'blueprint') {
-    if (detail && Object.keys(detail).length > 0) out.error = blueprintErrorLines(detail)
-    if (result && Object.keys(result).length > 0) out.result = blueprintResultLines(result)
-  } else if (task.type === 'collect') {
-    if (result && Object.keys(result).length > 0) out.result = collectResultLines(result)
-  } else if (task.type === 'craft') {
-    if (detail && Array.isArray(detail.missing)) out.error = craftErrorLines(detail)
-    if (result && isRecord(result.item)) out.result = craftResultLines(result)
-  } else if (task.type === 'process') {
-    // When a machine didn't take the ingredients or didn't start, detail is that machine's state
-    if (detail && (typeof detail.storedEU === 'number' || typeof detail.recipes === 'string')) out.error = processErrorLines(detail)
-    // The result of leaving after loading (leave) has no products; it is "put in, the machine started" and the
-    // machine's state at that moment
-    if (result && result.left === true) out.result = processLeftLines(result, task.params)
-    else if (result && Array.isArray(result.outputs)) out.result = processResultLines(result, task.params)
-  } else if (task.type === 'place' || task.type === 'fill' || task.type === 'flatten' || task.type === 'dig' || task.type === 'clear') {
-    // A place or fill that placed nothing also goes here: the reasons for skipping are whole sentences and would be
-    // cut inside JSON
-    const placeLike = (task.type === 'place' || task.type === 'fill') && result !== undefined && (isRecord(result.skipped) || count(result.cameOutDifferent) > 0)
-    if (result && (Array.isArray(result.placedItems) || placeLike || hasTerrainLines(result))) out.result = areaResultLines(result)
-  } else if (task.type === 'goto' || task.type === 'goto_player' || task.type === 'follow') {
-    if (result && isRecord(result.block)) out.result = moveResultLines(result)
-  } else if (task.type === 'use') {
-    if (result && (typeof result.used === 'string' || Array.isArray(result.gained))) out.result = useResultLines(result, task.params)
-  } else if (task.type === 'hold') {
-    if (result && typeof result.held === 'number') out.result = holdResultLines(result, task.params)
-  }
-  return out
+  const error = task.error?.detail && ERROR_LAYOUTS[task.type]?.(task.error.detail)
+  const result = task.result && RESULT_LAYOUTS[task.type]?.(task.result, task.params)
+  return { ...(error ? { error } : {}), ...(result ? { result } : {}) }
+}
+
+/** Lays out the result (or the error detail) of one type of task; undefined leaves it to the compact JSON. */
+type Layout = (value: Record<string, unknown>, params?: Record<string, unknown>) => string[] | undefined
+
+const isFilled = (v: Record<string, unknown>): boolean => Object.keys(v).length > 0
+
+const ERROR_LAYOUTS: Record<string, Layout> = {
+  blueprint: (d) => (isFilled(d) ? blueprintErrorLines(d) : undefined),
+  craft: (d) => (Array.isArray(d.missing) ? craftErrorLines(d) : undefined),
+  // When a machine didn't take the ingredients or didn't start, detail is that machine's state
+  process: (d) => (typeof d.storedEU === 'number' || typeof d.recipes === 'string' ? processErrorLines(d) : undefined),
+}
+
+const layoutArea: Layout = (r) => (Array.isArray(r.placedItems) || hasTerrainLines(r) ? areaResultLines(r) : undefined)
+// A place or fill that placed nothing also goes there: the reasons for skipping are whole sentences and would be cut
+// inside JSON
+const layoutPlacing: Layout = (r) => (isRecord(r.skipped) || count(r.cameOutDifferent) > 0 ? areaResultLines(r) : layoutArea(r))
+const layoutMove: Layout = (r) => (isRecord(r.block) ? moveResultLines(r) : undefined)
+
+const RESULT_LAYOUTS: Record<string, Layout> = {
+  blueprint: (r) => (isFilled(r) ? blueprintResultLines(r) : undefined),
+  collect: (r) => (isFilled(r) ? collectResultLines(r) : undefined),
+  craft: (r) => (isRecord(r.item) ? craftResultLines(r) : undefined),
+  // The result of leaving after loading (leave) has no products; it is "put in, the machine started" and the
+  // machine's state at that moment
+  process: (r, params) => (r.left === true ? processLeftLines(r, params) : Array.isArray(r.outputs) ? processResultLines(r, params) : undefined),
+  place: layoutPlacing,
+  fill: layoutPlacing,
+  flatten: layoutArea,
+  dig: layoutArea,
+  clear: layoutArea,
+  goto: layoutMove,
+  goto_player: layoutMove,
+  follow: layoutMove,
+  use: (r, params) => (typeof r.used === 'string' || Array.isArray(r.gained) ? useResultLines(r, params) : undefined),
+  hold: (r, params) => (typeof r.held === 'number' ? holdResultLines(r, params) : undefined),
 }
 
 /** Converts Minecraft's dayTime (0–23999, where 0 is 6 in the morning) to clock time. */
@@ -600,6 +606,9 @@ export function mergeStockPlaces(lists: readonly (readonly StockPlace[] | undefi
   return { places: [...places.values()], dropped }
 }
 
+/** Kinds of storage whose name isn't simply the word the body uses. */
+const STORE_KINDS: Record<string, string> = { deep_storage: 'bulk storage', drawer_controller: 'drawer controller', me_terminal: 'ME terminal' }
+
 export function formatContainer(c: ContainerInfo, itemLimit: number): string {
   // Drawers (Storage Drawers) are marked: their "slots" are drawer compartments, the counts are real stock, and one
   // compartment can hold over ten thousand
@@ -607,19 +616,12 @@ export function formatContainer(c: ContainerInfo, itemLimit: number): string {
   // ME terminal (Applied Energistics): a part on one side of a cable that lists what is stored in its network and has
   // no slots
   const terminal = c.kind === 'me_terminal'
-  const kind = c.kind === 'drawers' ? ' [drawers]' : c.kind === 'drawer_controller' ? ' [drawer controller]' : c.kind === 'deep_storage' ? ' [bulk storage]' : terminal ? ` [ME terminal${c.side ? ` on the ${c.side} face` : ''}]` : c.kind === 'me_network' ? ' [ME network]' : c.kind ? ` [${c.kind}]` : ''
+  const kind = terminal ? ` [ME terminal${c.side ? ` on the ${c.side} face` : ''}]` : c.kind === 'me_network' ? ' [ME network]' : c.kind ? ` [${STORE_KINDS[c.kind] ?? c.kind}]` : ''
   // GregTech machines: input and output slots are counted separately (the size of the whole inventory also counts
   // slots the player doesn't put things in and doesn't tell how many ingredients fit)
   const ms = c.machineSlots
-  const machineSlotText =
-    ms === undefined
-      ? undefined
-      : typeof ms.inputs === 'number' || typeof ms.outputs === 'number'
-        ? ` ${[typeof ms.inputs === 'number' ? `input slots ${ms.inputsUsed ?? '?'}/${ms.inputs} used` : '', typeof ms.outputs === 'number' ? `output slots ${ms.outputsUsed ?? '?'}/${ms.outputs} used` : ''].filter(Boolean).join(', ')}`
-        : typeof ms.slots === 'number'
-          ? ` ${ms.slotsUsed ?? '?'}/${ms.slots} slots used`
-          : undefined
-  const slots = machineSlotText ?? (c.slots !== undefined ? ` ${c.usedSlots ?? '?'}/${c.slots} ${drawers ? 'drawer slots' : 'slots'} used` : '')
+  const inOut = [typeof ms?.inputs === 'number' ? `input slots ${ms.inputsUsed ?? '?'}/${ms.inputs} used` : '', typeof ms?.outputs === 'number' ? `output slots ${ms.outputsUsed ?? '?'}/${ms.outputs} used` : ''].filter(Boolean).join(', ')
+  const slots = inOut ? ` ${inOut}` : typeof ms?.slots === 'number' ? ` ${ms.slotsUsed ?? '?'}/${ms.slots} slots used` : c.slots !== undefined ? ` ${c.usedSlots ?? '?'}/${c.slots} ${drawers ? 'drawer slots' : 'slots'} used` : ''
   const head = `${formatPos(c)} ${nameOf(c, { block: true }) ?? c.id} [${c.id}]${kind}${slots}`
   const notes: string[] = []
   // A drawer controller holds nothing itself: see what it manages with list_drawers
@@ -655,15 +657,9 @@ export function formatContainer(c: ContainerInfo, itemLimit: number): string {
   if (terminal && c.sameNetworkAs) return `${head}${note}: the same ME network as the terminal at ${formatPos(c.sameNetworkAs)}; its contents are listed there`
   // Kinds that aren't listed are counted together: only the first itemLimit are listed here, plus those the body
   // itself didn't give (moreKinds). How to see everything is for the calling tool to say in its result
-  const merged = mergeItems(c.items ?? [])
-  const hidden = Math.max(0, merged.length - itemLimit) + count(c.moreKinds)
   // One container listed whole: the stacks that carry data of their own are marked with their slots
-  const whole = itemLimit === Number.POSITIVE_INFINITY
-  const listed = merged.slice(0, itemLimit).map((m) => formatItem(m, { dataSlots: whole })).join(', ')
-  return `${head}${note}: ${merged.length === 0 && hidden === 0 ? 'empty' : `${listed}${hidden > 0 ? `${listed ? ', ' : ''}… and ${hidden} more kinds` : ''}`}${covers}`
+  return `${head}${note}: ${contentsText(c, itemLimit, { dataSlots: itemLimit === Number.POSITIVE_INFINITY })}${covers}`
 }
-
-const SEEN_KINDS: Record<string, string> = { container: 'container', drawers: 'drawers', deep_storage: 'bulk storage', drawer_controller: 'drawer controller', machine: 'machine', me_terminal: 'ME terminal' }
 
 /**
  * Where a player stands, which way they face, what their crosshair points at and which containers are in front of
@@ -672,7 +668,7 @@ const SEEN_KINDS: Record<string, string> = { container: 'container', drawers: 'd
 export function formatPlayerView(name: string, view: PlayerView): string {
   const lines = [`${name} is in ${dimName(view.dim)} at ${formatPos(view.block ?? view.pos)}${view.facing ? `, facing ${view.facing}` : ''}.`]
   const seen = (b: NonNullable<PlayerView['lookingAt']>): string => {
-    const kind = b.kind ? ` (${SEEN_KINDS[b.kind] ?? b.kind})` : ''
+    const kind = b.kind ? ` (${STORE_KINDS[b.kind] ?? b.kind})` : ''
     const auto = attachedText(b.attached)
     return `${nameOf(b, { block: true }) ?? b.id ?? 'a block'} at ${formatPos(b)}${kind}${typeof b.dist === 'number' ? `, ${b.dist.toFixed(0)} blocks from them` : ''}${auto ? `; ${auto}` : ''}`
   }
@@ -779,31 +775,24 @@ export function summarizeScan(scan: ScanResult): ScanSummary {
     })
   })
   const histogram = [...hist.entries()].sort((a, b) => a[0] - b[0])
-  let modeY = -1
-  let modeCount = -1
-  for (const [y, c] of histogram) {
-    if (c > modeCount) {
-      modeY = y
-      modeCount = c
-    }
-  }
-  const liquidIds = new Set<string>()
-  for (const idx of scan.liquidPalette ?? []) {
-    const id = scan.palette?.[idx]
-    if (id) liquidIds.add(id)
-  }
+  const mode = histogram.reduce((best, bar) => (bar[1] > best[1] ? bar : best), [-1, -1])
   return {
     width: scan.x2 - scan.x1 + 1,
     depth: scan.z2 - scan.z1 + 1,
     histogram,
-    liquidIds,
+    liquidIds: new Set((scan.liquidPalette ?? []).flatMap((idx) => scan.palette?.[idx] || [])),
     topBlocks: [...tops.entries()].sort((a, b) => b[1] - a[1]),
-    minY: histogram.length > 0 ? histogram[0]![0] : -1,
-    maxY: histogram.length > 0 ? histogram[histogram.length - 1]![0] : -1,
-    modeY,
+    minY: histogram[0]?.[0] ?? -1,
+    maxY: histogram.at(-1)?.[0] ?? -1,
+    modeY: mode[0],
     meanY: n > 0 ? sum / n : -1,
     empty,
   }
+}
+
+/** The most common surface blocks, each with how much of the area it covers. */
+function topBlocksText(s: ScanSummary, limit: number, amount: (columns: number) => string): string {
+  return s.topBlocks.slice(0, limit).map(([id, c]) => `${id}${s.liquidIds.has(id) ? ' (liquid)' : ''} ${amount(c)}`).join(', ')
 }
 
 function scanHeader(scan: ScanResult, s: ScanSummary): string[] {
@@ -818,10 +807,7 @@ function scanHeader(scan: ScanResult, s: ScanSummary): string[] {
     lines.push(`Heights: min ${s.minY}, max ${s.maxY}, most common ${s.modeY}, mean ${s.meanY.toFixed(1)}.`)
     lines.push(`Height histogram (y:columns): ${s.histogram.map(([y, c]) => `${y}:${c}`).join(' ')}`)
   }
-  if (s.topBlocks.length > 0) {
-    const shown = s.topBlocks.slice(0, 8).map(([id, c]) => `${id}${s.liquidIds.has(id) ? ' (liquid)' : ''} ${c}`)
-    lines.push(`Surface blocks (columns): ${shown.join(', ')}${s.topBlocks.length > 8 ? ', …' : ''}`)
-  }
+  if (s.topBlocks.length > 0) lines.push(`Surface blocks (columns): ${topBlocksText(s, 8, String)}${s.topBlocks.length > 8 ? ', …' : ''}`)
   const notes: string[] = []
   if (scan.liquidColumns) notes.push(`${scan.liquidColumns} columns have liquid on top${scan.liquidPalette ? ' (marked ~ in the grid)' : ''}`)
   if (scan.stats?.unloaded) notes.push(`${scan.stats.unloaded} columns are in unloaded chunks (go closer and scan again)`)
@@ -867,18 +853,8 @@ export function formatScan(scan: ScanResult): string {
       for (let zi = 0; zi < s.depth; zi += step) {
         const cells: string[] = []
         for (let xi = 0; xi < s.width; xi += step) {
-          let sum = 0
-          let n = 0
-          for (let dz = 0; dz < step && zi + dz < s.depth; dz++) {
-            for (let dx = 0; dx < step && xi + dx < s.width; dx++) {
-              const y = scan.heights[zi + dz]?.[xi + dx]
-              if (typeof y === 'number' && y >= 0) {
-                sum += y
-                n++
-              }
-            }
-          }
-          cells.push(n > 0 ? String(Math.round(sum / n)) : '--')
+          const heights = scan.heights.slice(zi, zi + step).flatMap((row) => row.slice(xi, xi + step)).filter((y) => typeof y === 'number' && y >= 0)
+          cells.push(heights.length > 0 ? String(Math.round(heights.reduce((sum, y) => sum + y, 0) / heights.length)) : '--')
         }
         lines.push(`z=${scan.z1 + zi}: ${cells.join(' ')}`)
       }
@@ -903,14 +879,7 @@ export function formatTerrainSummary(scan: ScanResult): string {
   const s = summarizeScan(scan)
   if (s.histogram.length === 0) return 'no terrain data'
   const parts = [`ground height ${s.minY}..${s.maxY} (most common ${s.modeY})`]
-  if (s.topBlocks.length > 0) {
-    parts.push(
-      `surface: ${s.topBlocks
-        .slice(0, 5)
-        .map(([id, c]) => `${id}${s.liquidIds.has(id) ? ' (liquid)' : ''} ${Math.round((c * 100) / (s.width * s.depth))}%`)
-        .join(', ')}`,
-    )
-  }
+  if (s.topBlocks.length > 0) parts.push(`surface: ${topBlocksText(s, 5, (c) => `${Math.round((c * 100) / (s.width * s.depth))}%`)}`)
   if (scan.liquidColumns) parts.push(`${scan.liquidColumns} liquid columns`)
   const tiles = scan.tileEntities?.length ?? 0
   if (tiles > 0) parts.push(`${tiles} blocks with data near the surface (chests/machines)`)
@@ -927,9 +896,29 @@ export const BLUEPRINT_LAYER_ROWS_SHOWN = 24
 /** The body puts no limit on the list of missing materials when a task fails; at most this many are listed here. */
 export const BLUEPRINT_MISSING_SHOWN = 12
 
+/** The objects of a list in a task result or error detail. */
+function recordsIn(v: unknown): Record<string, unknown>[] {
+  return Array.isArray(v) ? v.filter(isRecord) : []
+}
+
 /** A table in a task result or error detail: keeps only objects with an id. */
 function kindList(v: unknown): Record<string, unknown>[] {
-  return Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => isRecord(x) && typeof x.id === 'string') : []
+  return recordsIn(v).filter((x) => typeof x.id === 'string')
+}
+
+/** Such a table in one phrase: every kind with its count. */
+function kindsText(v: unknown): string {
+  return kindList(v).map((k) => kindText(k.count, k)).join(', ')
+}
+
+/** The fields of a result that no line above has said: what the protocol adds later must not be dropped silently. */
+function restLines(rest: Record<string, unknown>, max: number, label = 'other'): string[] {
+  return isFilled(rest) ? [`${label}: ${compactJson(rest, max)}`] : []
+}
+
+/** The fields of these names that are numbers, as "name 3, name 4". */
+function numbersText(result: Record<string, unknown>, keys: readonly string[]): string {
+  return keys.filter((k) => typeof result[k] === 'number').map((k) => `${k} ${String(result[k])}`).join(', ')
 }
 
 function count(v: unknown): number {
@@ -944,13 +933,18 @@ function kindText(n: unknown, b: { id?: unknown; meta?: unknown; name?: unknown 
 }
 
 /** Lists at most limit entries of a table, and says how many more kinds there are and how many blocks in total. */
-function capKinds<T>(items: readonly T[], limit: number, line: (item: T) => string, amount: (item: T) => number): string[] {
+function capKinds<T extends object>(items: readonly T[], limit: number, line: (item: T) => string, amount: string = 'count'): string[] {
   const out = items.slice(0, limit).map(line)
   if (items.length > limit) {
     const rest = items.slice(limit)
-    out.push(`… and ${rest.length} more kinds (${rest.reduce((n, x) => n + amount(x), 0)} blocks)`)
+    out.push(`… and ${rest.length} more kinds (${rest.reduce((n, x) => n + count((x as Record<string, unknown>)[amount]), 0)} blocks)`)
   }
   return out
+}
+
+/** A titled table of a blueprint.check result; nothing when it is empty. */
+function kindSection<T extends object>(title: string, ...table: Parameters<typeof capKinds<T>>): string[] {
+  return table[0].length > 0 ? [title, ...capKinds(...table).map((l) => `- ${l}`)] : []
 }
 
 function materialText(m: BlueprintMaterial | Record<string, unknown>): string {
@@ -1054,8 +1048,7 @@ export function formatBlueprintCheck(c: BlueprintCheck, opts: { clearGiven: bool
 
   const materials = c.materials ?? []
   if (materials.length > 0) {
-    lines.push('Materials to place (taken from your inventory, then from the supply containers):')
-    for (const l of capKinds(materials, BLUEPRINT_MATERIALS_SHOWN, materialText, (m) => count(m.need))) lines.push(`- ${l}`)
+    lines.push(...kindSection('Materials to place (taken from your inventory, then from the supply containers):', materials, BLUEPRINT_MATERIALS_SHOWN, materialText, 'need'))
     if (materials.every((m) => typeof m.have === 'number')) {
       const short = materials.reduce((n, m) => n + Math.max(0, count(m.need) - count(m.have)), 0)
       lines.push(
@@ -1068,22 +1061,13 @@ export function formatBlueprintCheck(c: BlueprintCheck, opts: { clearGiven: bool
     lines.push('Materials to place: none.')
   }
 
-  const byHand = c.byHandBlocks ?? []
-  if (byHand.length > 0) {
-    lines.push('A player has to place these (you cannot place them):')
-    for (const l of capKinds(byHand, BLUEPRINT_KINDS_SHOWN, byHandText, (b) => count(b.count))) lines.push(`- ${l}`)
-  }
-
   const blockedBy = c.blockedBy ?? []
-  if (blockedBy.length > 0) {
-    lines.push('In the way of blueprint blocks (blockedBy):')
-    for (const l of capKinds(blockedBy, BLUEPRINT_KINDS_SHOWN, obstacleText, (o) => count(o.count))) lines.push(`- ${l}`)
-  }
   const extraBlocks = c.extraBlocks ?? []
-  if (extraBlocks.length > 0) {
-    lines.push('Standing where the blueprint is empty (extraBlocks):')
-    for (const l of capKinds(extraBlocks, BLUEPRINT_KINDS_SHOWN, obstacleText, (o) => count(o.count))) lines.push(`- ${l}`)
-  }
+  lines.push(
+    ...kindSection('A player has to place these (you cannot place them):', c.byHandBlocks ?? [], BLUEPRINT_KINDS_SHOWN, byHandText),
+    ...kindSection('In the way of blueprint blocks (blockedBy):', blockedBy, BLUEPRINT_KINDS_SHOWN, obstacleText),
+    ...kindSection('Standing where the blueprint is empty (extraBlocks):', extraBlocks, BLUEPRINT_KINDS_SHOWN, obstacleText),
+  )
   // What would be dug and isn't natural terrain: it may have been built by someone, so it is pointed out separately
   const built = [...blockedBy, ...extraBlocks].filter((o) => o.natural !== true && count(o.removable) > 0)
   if (built.length > 0) {
@@ -1149,36 +1133,24 @@ const BLUEPRINT_RESULT_KEYS = new Set([
  * and what is still in the way.
  */
 export function blueprintResultLines(result: Record<string, unknown>): string[] {
-  const lines: string[] = []
-  const head: string[] = []
-  for (const key of ['removed', 'placed', 'freeSlots'] as const) {
-    if (typeof result[key] === 'number') head.push(`${key} ${result[key]}`)
-  }
-  if (head.length > 0) lines.push(head.join(', '))
-  const from = placedFromText(result.placedItems)
-  if (from) lines.push(from)
+  const lines = [numbersText(result, ['removed', 'placed', 'freeSlots']), placedFromText(result.placedItems)].filter(Boolean)
   lines.push(...skippedLines(result), ...cameOutLines(result))
   if (result.needsClimbingBlocks === true) {
     lines.push('needsClimbingBlocks: true (some spots were too high to reach and you carry no dirt or cobblestone to climb on)')
   }
   lines.push(...terrainLines(result))
   if (isRecord(result.now)) {
-    const now = result.now
-    const parts = BLUEPRINT_NOW_KEYS.filter((k) => typeof now[k] === 'number').map((k) => `${k} ${String(now[k])}`)
-    lines.push(`now (the world compared with the blueprint): ${parts.join(', ')}`)
+    lines.push(`now (the world compared with the blueprint): ${numbersText(result.now, BLUEPRINT_NOW_KEYS)}`)
   }
-  const materials = kindList(result.materials)
-  if (materials.length > 0) lines.push(`materials still to place: ${materials.map(materialText).join(', ')}`)
-  const byHand = kindList(result.byHandBlocks)
-  if (byHand.length > 0) lines.push(`byHandBlocks (a player has to place them): ${byHand.map(byHandText).join(', ')}`)
-  const blockedBy = kindList(result.blockedBy)
-  if (blockedBy.length > 0) lines.push(`blockedBy (still in the way): ${blockedBy.map(obstacleText).join(', ')}`)
-  const extraBlocks = kindList(result.extraBlocks)
-  if (extraBlocks.length > 0) lines.push(`extraBlocks (still where the blueprint is empty): ${extraBlocks.map(obstacleText).join(', ')}`)
-  // Fields the protocol adds later must not be dropped silently
-  const rest = Object.fromEntries(Object.entries(result).filter(([k]) => !BLUEPRINT_RESULT_KEYS.has(k)))
-  if (Object.keys(rest).length > 0) lines.push(`other: ${compactJson(rest, 300)}`)
-  return lines
+  const table = (title: string, v: unknown, text: (k: Record<string, unknown>) => string): string[] => (kindList(v).length > 0 ? [`${title}: ${kindList(v).map(text).join(', ')}`] : [])
+  return [
+    ...lines,
+    ...table('materials still to place', result.materials, materialText),
+    ...table('byHandBlocks (a player has to place them)', result.byHandBlocks, byHandText),
+    ...table('blockedBy (still in the way)', result.blockedBy, obstacleText),
+    ...table('extraBlocks (still where the blueprint is empty)', result.extraBlocks, obstacleText),
+    ...restLines(Object.fromEntries(Object.entries(result).filter(([k]) => !BLUEPRINT_RESULT_KEYS.has(k))), 300),
+  ]
 }
 
 /**
@@ -1187,11 +1159,9 @@ export function blueprintResultLines(result: Record<string, unknown>): string[] 
  * so a mix-up is visible at a glance. Empty when the body gave no placedItems.
  */
 function placedFromText(placedItems: unknown): string {
-  const kinds = kindList(placedItems)
-  return kinds.length > 0 ? `placed from: ${kinds.map((k) => kindText(k.count, k)).join(', ')}` : ''
+  const kinds = kindsText(placedItems)
+  return kinds ? `placed from: ${kinds}` : ''
 }
-
-const pointText = (e: Record<string, unknown>): string => `(${String(e.x)},${String(e.y)},${String(e.z)})`
 
 /**
  * Cells an area task skipped: one line per reason, with how many cells and a few example coordinates. A reason can be
@@ -1202,12 +1172,12 @@ const pointText = (e: Record<string, unknown>): string => `(${String(e.x)},${Str
 function skippedLines(result: Record<string, unknown>): string[] {
   const skipped = isRecord(result.skipped) ? result.skipped : undefined
   if (!skipped || Object.keys(skipped).length === 0) return []
-  const examples = Array.isArray(result.skippedExamples) ? result.skippedExamples.filter(isRecord) : []
+  const examples = recordsIn(result.skippedExamples)
   const total = Object.values(skipped).reduce((n: number, v) => n + count(v), 0)
   const lines = [`skipped ${total} cell(s), by reason:`]
   for (const [reason, n] of Object.entries(skipped)) {
     const at = examples.filter((e) => e.reason === reason)
-    const shown = at.slice(0, SKIPPED_EXAMPLES_SHOWN).map(pointText)
+    const shown = at.slice(0, SKIPPED_EXAMPLES_SHOWN).map(cellText)
     const more = count(n) > shown.length && shown.length > 0 ? `; ${count(n) - shown.length} more not listed` : ''
     lines.push(`- ${String(n)}× ${reason}${shown.length > 0 ? ` (at ${shown.join(', ')}${more})` : ''}`)
   }
@@ -1218,8 +1188,8 @@ function skippedLines(result: Record<string, unknown>): string[] {
 function cameOutLines(result: Record<string, unknown>): string[] {
   const n = count(result.cameOutDifferent)
   if (n === 0) return []
-  const examples = Array.isArray(result.cameOutExamples) ? result.cameOutExamples.filter(isRecord) : []
-  const shown = examples.map((e) => `${pointText(e)} wanted /${String(e.want)}, came out /${String(e.got)}${typeof e.why === 'string' ? ` (${e.why})` : ''}`)
+  const examples = recordsIn(result.cameOutExamples)
+  const shown = examples.map((e) => `${cellText(e)} wanted /${String(e.want)}, came out /${String(e.got)}${typeof e.why === 'string' ? ` (${e.why})` : ''}`)
   return [`cameOutDifferent ${n} (placed, but not as the blockMeta asked): ${shown.join('; ')}${n > shown.length ? `; ${n - shown.length} more` : ''}`]
 }
 
@@ -1242,21 +1212,11 @@ export function areaResultLines(result: Record<string, unknown>): string[] {
  * cut by compact JSON. Terrain changes are appended by the general branch of taskLines.
  */
 function collectResultLines(result: Record<string, unknown>): string[] {
-  const rest = { ...result }
-  const head: string[] = []
-  for (const key of ['pickedUpStacks', 'disappearedTargets'] as const) {
-    if (typeof result[key] === 'number') {
-      head.push(`${key} ${result[key]}`)
-      delete rest[key]
-    }
-  }
-  const lines = head.length > 0 ? [head.join(', ')] : []
-  if (Array.isArray(result.remaining)) {
-    delete rest.remaining
-    lines.push(...remainingItemLines(result.remaining, 'remaining (not picked up):'))
-  }
-  if (Object.keys(rest).length > 0) lines.push(`other: ${compactJson(withLocalNames(rest), 300)}`)
-  return lines
+  const { pickedUpStacks, disappearedTargets, remaining, ...rest } = result
+  for (const [key, value] of Object.entries({ pickedUpStacks, disappearedTargets })) if (value !== undefined && typeof value !== 'number') rest[key] = value
+  if (remaining !== undefined && !Array.isArray(remaining)) rest.remaining = remaining
+  const head = numbersText(result, ['pickedUpStacks', 'disappearedTargets'])
+  return [...(head ? [head] : []), ...remainingItemLines(remaining, 'remaining (not picked up):'), ...restLines(withLocalNames(rest) as Record<string, unknown>, 300)]
 }
 
 function remainingItemLines(items: unknown, title: string, snapshot = false): string[] {
@@ -1268,7 +1228,7 @@ function remainingItemLines(items: unknown, title: string, snapshot = false): st
         : `; inventory can accept ${item.capacity} of this exact type now (shared space)` : ''
     const cells = [item.itemCell, item.aboveItemCell].filter(isRecord).map((c) => `${cellText(c)} ${c.loaded === false ? 'not loaded' : `${String(c.id)}/${String(c.meta)}`}`)
     const nearby = cells.length > 0 ? `; item cell / above: ${cells.join(', ')}` : ''
-    return `- ${kindText(item.count, item)} at ${pointText(item)}${entity}: ${String(item.reason ?? 'reason not reported')}${capacity}${nearby}`
+    return `- ${kindText(item.count, item)} at ${cellText(item)}${entity}: ${String(item.reason ?? 'reason not reported')}${capacity}${nearby}`
   })]
 }
 
@@ -1276,17 +1236,21 @@ function hasTerrainLines(result: Record<string, unknown>): boolean {
   return TERRAIN_KEYS.some((k) => result[k] !== undefined)
 }
 
+/** The coordinates as the body gave them (formatPos rounds them down). */
 function cellText(c: Record<string, unknown>): string {
   return `(${String(c.x)},${String(c.y)},${String(c.z)})`
 }
 
 function cellsText(v: unknown, describe: (c: Record<string, unknown>) => string = cellText): string {
-  return (Array.isArray(v) ? v.filter(isRecord) : []).map(describe).join(', ')
+  return recordsIn(v).map(describe).join(', ')
 }
+
+/** How many cells of a list the body left out. */
+const notListed = (n: unknown): string => (count(n) > 0 ? `; ${count(n)} more not listed` : '')
 
 export function terrainLines(result: Record<string, unknown>): string[] {
   const lines: string[] = []
-  const sweeps = Array.isArray(result.collectionSweeps) ? result.collectionSweeps.filter(isRecord) : []
+  const sweeps = recordsIn(result.collectionSweeps)
   if (sweeps.length > 0) {
     lines.push('completed sweep snapshots; positions, capacity and reasons are observations at those times, not a current whole-task remainder:')
     for (const [index, sweep] of sweeps.entries()) {
@@ -1304,16 +1268,14 @@ export function terrainLines(result: Record<string, unknown>): string[] {
     if (typeof result.collectionProblem === 'string') lines.push(`drop collection: ${result.collectionProblem}`)
     lines.push(...remainingItemLines(result.remainingDrops, 'drops still in the work/cleanup area (not necessarily all from this task):'))
   }
-  if (Array.isArray(result.climbingBlocks) && result.climbingBlocks.length > 0) {
-    const all = result.climbingBlocks.filter(isRecord)
+  const all = recordsIn(result.climbingBlocks)
+  if (all.length > 0) {
     const total = all.length + count(result.climbingBlocksNotListed)
     const standing = typeof result.climbingBlocksStanding === 'number' ? result.climbingBlocksStanding : all.filter((c) => c.standing === true).length
     // Each block: still there, taken down by this task itself (taken down), or gone without the task having taken it
     // down (gone)
     const state = (c: Record<string, unknown>): string => (c.standing === true ? '' : c.takenDown === true ? ' (taken down)' : ' (gone)')
-    let s = `climbing blocks put down on the way: ${total}, still standing ${standing}: ${cellsText(all, (c) => `${cellText(c)} ${String(c.id)}${state(c)}`)}`
-    if (count(result.climbingBlocksNotListed) > 0) s += `; ${count(result.climbingBlocksNotListed)} more not listed`
-    lines.push(s)
+    lines.push(`climbing blocks put down on the way: ${total}, still standing ${standing}: ${cellsText(all, (c) => `${cellText(c)} ${String(c.id)}${state(c)}`)}${notListed(result.climbingBlocksNotListed)}`)
   }
   if (count(result.climbingBlockDropsNotPickedUp) > 0) {
     lines.push(`climbing blocks taken down whose drops did not come back into your inventory: ${count(result.climbingBlockDropsNotPickedUp)} (they lie on the ground nearby or are gone)`)
@@ -1327,12 +1289,10 @@ export function terrainLines(result: Record<string, unknown>): string[] {
     lines.push(`climbingBlocksLeftStanding ${count(result.climbingBlocksLeftStanding)}${at ? ` at ${at}` : ''}`)
   }
   if (Array.isArray(result.dugOnTheWay) && result.dugOnTheWay.length > 0) {
-    let s = `dug out of the way: ${cellsText(result.dugOnTheWay, (c) => `${cellText(c)} ${String(c.id)}${c.meta ? `/${String(c.meta)}` : ''}`)}`
-    if (count(result.dugOnTheWayNotListed) > 0) s += `; ${count(result.dugOnTheWayNotListed)} more not listed`
-    lines.push(s)
+    lines.push(`dug out of the way: ${cellsText(result.dugOnTheWay, (c) => `${cellText(c)} ${String(c.id)}${c.meta ? `/${String(c.meta)}` : ''}`)}${notListed(result.dugOnTheWayNotListed)}`)
   }
-  const unloaded = kindList(result.unloaded)
-  if (unloaded.length > 0) lines.push(`left in the drop-off containers: ${unloaded.map((k) => kindText(k.count, k)).join(', ')}`)
+  const unloaded = kindsText(result.unloaded)
+  if (unloaded) lines.push(`left in the drop-off containers: ${unloaded}`)
   return lines
 }
 
@@ -1346,7 +1306,7 @@ export function moveResultLines(result: Record<string, unknown>): string[] {
   if (typeof result.dy === 'number') head += result.dy === 0 ? ', feet at the height asked for' : `, feet ${Math.abs(result.dy)} ${result.dy > 0 ? 'above' : 'below'} the height asked for`
   const known = new Set<string>(['block', 'dy', ...TERRAIN_KEYS])
   const rest = Object.fromEntries(Object.entries(result).filter(([k]) => !known.has(k)))
-  return [head, ...terrainLines(result), ...(Object.keys(rest).length > 0 ? [`other: ${compactJson(rest, 300)}`] : [])]
+  return [head, ...terrainLines(result), ...restLines(rest, 300)]
 }
 
 /** detail of a failed blueprint task: missing is how many of each material are lacking. */
@@ -1355,16 +1315,13 @@ export function blueprintErrorLines(detail: Record<string, unknown>): string[] {
   const { missing, supplyProblem, ...rest } = detail
   const kinds = kindList(missing)
   if (kinds.length > 0) {
-    lines.push(
-      `missing (left unplaced for want of material): ${capKinds(kinds, BLUEPRINT_MISSING_SHOWN, (m) => kindText(m.count, m), (m) => count(m.count)).join(', ')}`,
-    )
+    lines.push(`missing (left unplaced for want of material): ${capKinds(kinds, BLUEPRINT_MISSING_SHOWN, (m) => kindText(m.count, m)).join(', ')}`)
   } else if (missing !== undefined) {
     rest.missing = missing
   }
   if (typeof supplyProblem === 'string') lines.push(`supplyProblem: ${supplyProblem}`)
   else if (supplyProblem !== undefined) rest.supplyProblem = supplyProblem
-  if (Object.keys(rest).length > 0) lines.push(`detail: ${compactJson(rest, 300)}`)
-  return lines
+  return [...lines, ...restLines(rest, 300, 'detail')]
 }
 
 // ── Items, recipes, stock ──
@@ -1394,10 +1351,7 @@ export function formatItemSearch(query: string, hits: readonly ItemSearchHit[]):
   }
   const lines = hits.map((h) => {
     const r = h.recipes ?? {}
-    const made: string[] = []
-    if (count(r.crafting) > 0) made.push(`${r.crafting} crafting`)
-    if (count(r.machine) > 0) made.push(`${r.machine} machine`)
-    if (count(r.smelting) > 0) made.push(`${r.smelting} smelting`)
+    const made = (['crafting', 'machine', 'smelting'] as const).filter((way) => count(r[way]) > 0).map((way) => `${r[way]} ${way}`)
     const ores = (h.ores ?? []).length > 0 ? `; ore names: ${h.ores!.slice(0, 6).join(', ')}${h.ores!.length > 6 ? ', …' : ''}` : ''
     return `- ${itemKey({ id: h.id, meta: count(h.meta) })}${quoted(h)}: ${made.length > 0 ? `recipes: ${made.join(', ')}` : 'no known recipe'}${ores}`
   })
@@ -1530,7 +1484,7 @@ export function formatStock(res: StockResult, radius: number, from: { of: string
     }
     lines.push(`- ${what}: ${it.total} in total`)
     for (const p of it.places ?? []) {
-      const exact = (p.items ?? []).map((x) => kindText(x.count, x)).join(', ')
+      const exact = kindsText(p.items)
       if (p.kind === 'cover') {
         // In a cover: not in the block's own slots; it can only be reached by clicking that side while sneaking to
         // open the cover's GUI
@@ -1558,11 +1512,10 @@ export function formatStock(res: StockResult, radius: number, from: { of: string
 export function craftErrorLines(detail: Record<string, unknown>): string[] {
   const lines: string[] = []
   const { missing, ...rest } = detail
-  const list = Array.isArray(missing) ? missing.filter(isRecord) : []
+  const list = recordsIn(missing)
   if (list.length > 0) lines.push(`missing (not in your inventory, per ingredient): ${list.map(ingredientText).join('; ')}`)
   else if (missing !== undefined) rest.missing = missing
-  if (Object.keys(rest).length > 0) lines.push(`detail: ${compactJson(rest, 300)}`)
-  return lines
+  return [...lines, ...restLines(rest, 300, 'detail')]
 }
 
 /** The result of a craft task: how many more of what, and how many inventory slots are free. */
@@ -1571,8 +1524,7 @@ export function craftResultLines(result: Record<string, unknown>): string[] {
   let line = `crafted ${isRecord(item) ? kindText(crafted, item) : String(crafted)}`
   if (typeof rounds === 'number' && typeof requestedRounds === 'number') line += ` (${rounds} of ${requestedRounds} round(s))`
   if (typeof freeSlots === 'number') line += `, freeSlots ${freeSlots}`
-  if (Object.keys(rest).length > 0) line += `, other: ${compactJson(rest, 200)}`
-  return [line]
+  return [[line, ...restLines(rest, 200)].join(', ')]
 }
 
 /**
@@ -1598,7 +1550,6 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
   const what = nameOf({ id: item?.id, meta: item?.meta, name: used }, { block: typeof item?.meta !== 'number' }) ?? (typeof item?.id === 'string' ? idText(item) : 'the item')
   const got = kindList(gained)
   const gone = kindList(lost)
-  const list = (items: Record<string, unknown>[]): string => (items.length > 0 ? items.map((x) => kindText(x.count, x)).join(', ') : 'nothing')
   // When a block was clicked with an empty hand there is no "what was used"; when a block was clicked, state how many
   // clicks and on which side
   const button = left === true ? 'left-clicked' : 'right-clicked'
@@ -1616,7 +1567,7 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
     const name = nameOf({ id: m[1], meta: Number(m[2]) }, { block: true })
     return `${name ? `${name} ` : ''}[${m[1]}/${m[2]}]`
   }
-  const hitText = (h: Record<string, unknown>): string => `${block(h.block)} at (${String(h.x)},${String(h.y)},${String(h.z)}), its ${String(h.side)} face`
+  const hitText = (h: Record<string, unknown>): string => `${block(h.block)} at ${cellText(h)}, its ${String(h.side)} face`
   // Aimed at a liquid: no click can target a liquid, and a player looks at it and right-clicks; the crosshair lands
   // on the solid block behind or below it (or on nothing within reach)
   if (typeof lookedAt === 'string') {
@@ -1642,7 +1593,7 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
   // something that gives way, such as grass or thin snow): what that cell was before the click and is now
   let placeChanged = false
   if (isRecord(placeCell) && typeof placeCell.before === 'string' && typeof placeCell.now === 'string') {
-    const at = `(${String(placeCell.x)},${String(placeCell.y)},${String(placeCell.z)})`
+    const at = cellText(placeCell)
     placeChanged = placeCell.before !== placeCell.now
     const where = placeCell.clicked === true ? `the clicked block gives way, so a block from the hand goes into its own cell ${at}` : `the cell on that face, ${at}, where a block from the hand goes,`
     parts.push(placeChanged ? `${where} was ${block(placeCell.before)}, now ${block(placeCell.now)}` : `${where} is still ${block(placeCell.now)}`)
@@ -1657,7 +1608,7 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
     const moving = typeof dataMovingLeftOut === 'number' && dataMovingLeftOut > 0 ? ` (${dataMovingLeftOut} value(s) that were already changing by themselves are left out)` : ''
     parts.push(changes.length > 0 ? `its saved data changed: ${changes.join(', ')}${more}${moving}` : `its saved data did not change${moving}`)
   }
-  parts.push(`gained: ${list(got)}`, `lost: ${list(gone)}`)
+  parts.push(`gained: ${kindsText(got) || 'nothing'}`, `lost: ${kindsText(gone) || 'nothing'}`)
   // Used on a liquid and the inventory didn't change: say truthfully what this item looks like filled with this
   // liquid in the game's fluid registry (an empty bucket filled with water is a water bucket)
   if (got.length === 0 && gone.length === 0 && isRecord(fluidContainer)) {
@@ -1669,11 +1620,8 @@ export function useResultLines(result: Record<string, unknown>, params?: Record<
   }
   if (openedScreen === true) parts.push('it opened a screen, which was closed again: open_screen with the same item, at (the clicked block), side/hit and sneak opens it for click_slot / use_control; bag opens an item by using it in air only')
   else if (got.length === 0 && gone.length === 0) parts.push(blockChanged || dataMoved || placeChanged ? 'nothing changed in your inventory' : 'nothing visible changed in your inventory')
-  if (typeof health === 'number') parts.push(`health ${health}`)
-  if (typeof food === 'number') parts.push(`food ${food}`)
-  if (typeof freeSlots === 'number') parts.push(`freeSlots ${freeSlots}`)
-  if (Object.keys(rest).length > 0) parts.push(`other: ${compactJson(rest, 200)}`)
-  return [parts.join('; ')]
+  for (const [key, value] of Object.entries({ health, food, freeSlots })) if (typeof value === 'number') parts.push(`${key} ${value}`)
+  return [[...parts, ...restLines(rest, 200)].join('; ')]
 }
 
 export const HOLD_TRACK_SHOWN = 12
@@ -1703,13 +1651,13 @@ export function holdResultLines(result: Record<string, unknown>, params?: Record
   const above = typeof result.aboveGround === 'number' ? result.aboveGround : undefined
   lines.push(`now at ${at}: ${result.onGround === true ? `on the ground${motion ? `, ${motionText(motion)}` : ''}` : airText(above, motion)}`)
   if (isRecord(result.from)) lines.push(`started at ${exactPos(result.from as unknown as Vec3)}; lowest y ${String(result.lowest)}, highest y ${String(result.highest)}`)
-  const track = Array.isArray(result.track) ? result.track.filter(isRecord) : []
+  const track = recordsIn(result.track)
   if (track.length > 1) {
     const step = Math.max(1, Math.ceil(track.length / HOLD_TRACK_SHOWN))
     const shown = track.filter((_, n) => n % step === 0 || n === track.length - 1)
     lines.push(`on the way: ${shown.map((p) => `${Number(p.t) / 20}s ${exactPos(p as unknown as Vec3)}${typeof p.above === 'number' ? ` ${p.above} up` : ''}`).join('; ')}`)
   }
-  const tanks = Array.isArray(result.tanks) ? result.tanks.filter(isRecord) : []
+  const tanks = recordsIn(result.tanks)
   if (tanks.length > 0) lines.push(`tanks of what you wear: ${tanks.map((t) => `${tankText(t as Tank)}${typeof t.was === 'number' ? ` (was ${t.was})` : ''}`).join('; ')}`)
   return lines
 }
@@ -2046,12 +1994,12 @@ function ticksText(ticks: number): string {
 function makingText(making: unknown, params: Record<string, unknown> | undefined): string {
   const list = kindList(making)
   if (list.length === 0) return ''
-  let text = `; when it started it set out to make ${list.map((o) => kindText(o.count, o)).join(', ')}`
-  const expect = Array.isArray(params?.expect) ? (params.expect as unknown[]).filter(isRecord) : []
+  let text = `; when it started it set out to make ${kindsText(list)}`
+  const expect = recordsIn(params?.expect)
   if (expect.length > 0) {
     const same = (e: Record<string, unknown>, m: Record<string, unknown>): boolean => e.id === m.id && (typeof e.meta !== 'number' || e.meta === m.meta)
     if (!expect.some((e) => list.some((m) => same(e, m)))) {
-      text += `: NOT what this batch was for (${kindList(expect).map((o) => kindText(o.count, o)).join(', ')}). Something else was in the machine (a pipe or cover feeding it), or it ran with the circuit it had`
+      text += `: NOT what this batch was for (${kindsText(expect)}). Something else was in the machine (a pipe or cover feeding it), or it ran with the circuit it had`
     }
   }
   return text
@@ -2088,8 +2036,7 @@ export function processLeftLines(result: Record<string, unknown>, params: Record
         : `. Programmed circuit: now ${circuitText(circuit.now)}, it was ${circuitText(count(circuit.was))}; it stays ${circuitText(circuit.now)} until someone sets it again`
   }
   if (typeof freeSlots === 'number') line += `; freeSlots ${freeSlots}`
-  if (Object.keys(rest).length > 0) line += `; other: ${compactJson(rest, 200)}`
-  return [line]
+  return [[line, ...restLines(rest, 200)].join('; ')]
 }
 
 /**
@@ -2097,13 +2044,10 @@ export function processLeftLines(result: Record<string, unknown>, params: Record
  * and on which side of the machine (of the output bus for a multiblock) it is.
  */
 function elsewhereText(p: Record<string, unknown>): string {
-  const items = kindList(p.items)
-    .map((o) => kindText(o.count, o))
-    .join(', ')
   const where = typeof p.x === 'number' ? ` at ${formatPos(p as { x: number; y: number; z: number })}` : ''
   const bus = isRecord(p.bus) && typeof p.bus.x === 'number' ? ` of the output bus at ${formatPos(p.bus as { x: number; y: number; z: number })}` : ''
   const against = typeof p.side === 'string' ? `, against the ${p.side} face${bus || ' of the machine'}` : bus ? `, reached from the output bus at ${formatPos(p.bus as { x: number; y: number; z: number })} through a hopper` : ', reached from the machine through a hopper'
-  return `${items} in${quoted(p, { block: true }) || ' a container'}${where}${against}`
+  return `${kindsText(p.items)} in${quoted(p, { block: true }) || ' a container'}${where}${against}`
 }
 
 /**
@@ -2118,8 +2062,7 @@ function notPutText(notPut: unknown, inputSlots: unknown): string {
     const carried = count((o as Record<string, unknown>).carried)
     return `${kindText(o.count, o)} did not go in (you carry ${carried}${carried < count(o.count) ? ': not enough with you' : ''})`
   })
-  const held = kindList(inputSlots)
-  return ` — NOT everything went in: ${parts.join('; ')}. Its input slots then held ${held.length > 0 ? held.map((o) => kindText(o.count, o)).join(', ') : 'nothing that could be read'}`
+  return ` — NOT everything went in: ${parts.join('; ')}. Its input slots then held ${kindsText(inputSlots) || 'nothing that could be read'}`
 }
 
 // Old bodies recorded only positive inventory deltas since loading. Do not attribute those to output-slot clicks.
@@ -2132,13 +2075,12 @@ function otherNetGains(outputs: unknown, returns: unknown): Record<string, unkno
 
 function processFluidFacts(fluids: unknown, changes: unknown, made: unknown): string[] {
   const facts: string[] = []
-  const records = (v: unknown): Record<string, unknown>[] => Array.isArray(v) ? v.filter(isRecord) : []
-  const products = records(made), stockChanges = records(changes)
+  const products = recordsIn(made), stockChanges = recordsIn(changes)
   if (products.length) facts.push(`fluid products of observed completed rounds: ${products.map(f => tankText({ fluid: String(f.fluid), amount: count(f.amount) })).join(', ')}`)
   const deltas = stockChanges.map(f => `${f.before} → ${f.after} (${count(f.delta) > 0 ? '+' : ''}${f.delta} mB) [fluid ${f.fluid}]`)
   if (deltas.length) facts.push(`net tank change: ${deltas.join(', ')}`)
   if (Array.isArray(fluids)) {
-    const holds = records(fluids).map(f => {
+    const holds = recordsIn(fluids).map(f => {
       const hatch = typeof f.x === 'number'
       const t = tankText({ fluid: typeof f.fluid === 'string' ? f.fluid : undefined, name: typeof f.fluidName === 'string' ? f.fluidName : typeof f.name === 'string' && !hatch ? f.name : undefined, amount: count(f.amount), capacity: typeof f.capacity === 'number' ? f.capacity : undefined } as Tank)
       return hatch ? `${String(f.kind ?? 'hatch')} ${formatPos(f as { x: number; y: number; z: number })}: ${f.unreadable ? 'unreadable' : t}` : t
@@ -2169,21 +2111,20 @@ export function processResultLines(result: Record<string, unknown>, params?: Rec
   }
   const { put, outputs, outputsBasis: _outputsBasis, collected, timedOut, freeSlots, fluids, fluidChanges, madeFluids, making, rounds, made, elsewhere, autoOutput, attached, notPut, inputSlots, returnedInputs, inputsNotReturned, returnFailure, passedTo, ...rest } = result
   const got = kindList(collected)
-  const list = (v: unknown): string => kindList(v).map((o) => kindText(o.count, o)).join(', ')
   let line = `put ${count(put)} item(s) into the machine${notPutText(notPut, inputSlots)}`
   // Recorded by the machine itself: how many rounds it was seen finishing this time and what it made (separate from
   // how much was taken back: products may have been moved out by the machine itself, a cover or a pipe)
-  if (count(rounds) > 0) line += `; it finished ${count(rounds)} round(s) of a recipe${kindList(made).length > 0 ? `, making ${list(made)} in all` : ''}`
-  if (Array.isArray(collected)) line += `; collected from output: ${list(got) || 'nothing'}`
+  if (count(rounds) > 0) line += `; it finished ${count(rounds)} round(s) of a recipe${kindList(made).length > 0 ? `, making ${kindsText(made)} in all` : ''}`
+  if (Array.isArray(collected)) line += `; collected from output: ${kindsText(got) || 'nothing'}`
   else {
-    const other = list(otherNetGains(outputs, returnedInputs))
+    const other = kindsText(otherNetGains(outputs, returnedInputs))
     if (other || !kindList(returnedInputs).length) line += `; ${kindList(returnedInputs).length ? 'other net inventory gain' : 'net inventory gain'}: ${other || 'none'}`
   }
-  if (Array.isArray(returnedInputs)) line += `; inputs actually returned: ${list(returnedInputs) || 'none'}`
-  if (Array.isArray(inputsNotReturned) && inputsNotReturned.length > 0) line += `; inputs NOT returned (consumed, moved on, or still inside): ${list(inputsNotReturned)}`
+  if (Array.isArray(returnedInputs)) line += `; inputs actually returned: ${kindsText(returnedInputs) || 'none'}`
+  if (Array.isArray(inputsNotReturned) && inputsNotReturned.length > 0) line += `; inputs NOT returned (consumed, moved on, or still inside): ${kindsText(inputsNotReturned)}`
   if (typeof returnFailure === 'string') line += `; return attempt stopped: ${returnFailure}`
   line += makingText(making, params)
-  const places = (Array.isArray(elsewhere) ? elsewhere : []).filter(isRecord)
+  const places = recordsIn(elsewhere)
   if (places.length > 0) {
     line += `; nearby containers gained${kindList(made).length > 0 ? ' matching items' : ' items while it ran'}: ${places.map(elsewhereText).join('; ')}`
   } else if (got.length === 0 && count(rounds) > 0 && kindList(made).length > 0 && (Array.isArray(collected) || !kindList(outputs).length)) {
@@ -2210,6 +2151,5 @@ export function processResultLines(result: Record<string, unknown>, params?: Rec
     if (got.length === 0 && count(rounds) === 0) delete rest.note
   }
   if (typeof freeSlots === 'number') line += `; freeSlots ${freeSlots}`
-  if (Object.keys(rest).length > 0) line += `; other: ${compactJson(rest, 200)}`
-  return [line]
+  return [[line, ...restLines(rest, 200)].join('; ')]
 }

@@ -186,12 +186,12 @@ msgstr ""
 msgid ", running for {{seconds}} s"
 msgstr ""
 
-#: src/tools/chat.ts:110
+#: src/tools/chat.ts:98
 msgid ", sent as 1 line this time"
 msgstr ""
 
 #. Keep the placeholders: {{lines}}
-#: src/tools/chat.ts:110
+#: src/tools/chat.ts:98
 msgid ", sent as {{lines}} lines this time"
 msgstr ""
 
@@ -321,7 +321,7 @@ msgstr ""
 #: src/agent/events.ts:314
 #: src/agent/events.ts:368
 #: src/agent/prompt.ts:111
-#: src/tools/chat.ts:128
+#: src/tools/chat.ts:105
 #: src/tools/computers.ts:510
 #: src/tools/waypoints.ts:37
 msgid "; "
@@ -955,7 +955,7 @@ msgid "No tools can be called in this step (any you call will not run); the text
 msgstr ""
 
 #. Keep the placeholders: {{notes}}
-#: src/tools/chat.ts:128
+#: src/tools/chat.ts:105
 msgid "Not all of this was said: {{notes}}. What was not said can be said later."
 msgstr ""
 
@@ -983,12 +983,12 @@ msgstr ""
 msgid "Not read: {{reason}}."
 msgstr ""
 
-#: src/tools/chat.ts:107
+#: src/tools/chat.ts:95
 msgid "Nothing of this was said: too many of your chat lines are still waiting to be sent, so its 1 line could not be queued. Say it again in a few seconds."
 msgstr ""
 
 #. Keep the placeholders: {{lines}}
-#: src/tools/chat.ts:108
+#: src/tools/chat.ts:96
 msgid "Nothing of this was said: too many of your chat lines are still waiting to be sent, so its {{lines}} lines could not be queued. Say it again in a few seconds."
 msgstr ""
 
@@ -2661,21 +2661,21 @@ msgid "the computer is switched off (to switch it on, sneak and right-click its 
 msgstr ""
 
 #. Keep the placeholders: {{max}} {{perLine}} {{sent}}
-#: src/tools/chat.ts:116
+#: src/tools/chat.ts:101
 msgid "the last character was cut off (at most {{max}} characters at a time, {{perLine}} to a line{{sent}})"
 msgstr ""
 
-#: src/tools/chat.ts:123
+#: src/tools/chat.ts:103
 msgid "the last line was not sent (too many of your chat lines are still waiting to be sent)"
 msgstr ""
 
 #. Keep the placeholders: {{chars}} {{max}} {{perLine}} {{sent}}
-#: src/tools/chat.ts:117
+#: src/tools/chat.ts:102
 msgid "the last {{chars}} characters were cut off (at most {{max}} characters at a time, {{perLine}} to a line{{sent}})"
 msgstr ""
 
 #. Keep the placeholders: {{lines}}
-#: src/tools/chat.ts:124
+#: src/tools/chat.ts:104
 msgid "the last {{lines}} lines were not sent (too many of your chat lines are still waiting to be sent)"
 msgstr ""
 
