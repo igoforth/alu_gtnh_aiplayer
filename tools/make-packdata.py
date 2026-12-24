@@ -44,15 +44,34 @@ def fail(message):
     sys.exit(1)
 
 
-def write_atomic(path, text):
+def write_atomic(path, content):
+    """Text or bytes, in one step."""
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(text)
+    with open(tmp, "wb") as fh:
+        fh.write(content if isinstance(content, bytes) else content.encode("utf-8"))
     os.replace(tmp, path)
+
+
+def open_zip(path):
+    if not os.path.isfile(path):
+        fail("no such file: " + path)
+    try:
+        return zipfile.ZipFile(path)
+    except (zipfile.BadZipFile, OSError) as e:
+        fail("cannot read %s: %s" % (path, e))
 
 
 def dump(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def write_rows(path, rows):
+    write_atomic(path, "".join(dump(row) + "\n" for row in rows))
+
+
+def given(**fields):
+    """The fields that have something to say."""
+    return {key: value for key, value in fields.items() if value not in (None, "", [])}
 
 
 def update_meta(out_dir, section, values):
@@ -116,6 +135,15 @@ def short_id(u):
     if not s.startswith(LEGACY):
         return s
     return s[len(LEGACY):].lstrip("0") or "0"
+
+
+def id_in(doc, which="questID"):
+    """The UUID a file keeps in two halves."""
+    return uuid_of(doc.get(which + "High", 0), doc.get(which + "Low", 0))
+
+
+def props(doc):
+    return (doc.get("properties") or {}).get("betterquesting") or {}
 
 
 def lang_key(u):
@@ -183,6 +211,10 @@ def plain_text(text, link=None):
 # ── Quests ──
 
 
+def at_least_one(count):
+    return max(1, count) if isinstance(count, int) else 1
+
+
 def item(raw):
     out = {}
     if isinstance(raw.get("id"), str):
@@ -190,8 +222,7 @@ def item(raw):
     meta = raw.get("Damage")
     if isinstance(meta, int) and 0 <= meta != WILDCARD_META:
         out["meta"] = meta
-    count = raw.get("Count")
-    out["count"] = max(1, count) if isinstance(count, int) else 1
+    out["count"] = at_least_one(raw.get("Count"))
     if raw.get("OreDict"):
         out["ore"] = raw["OreDict"]
     if raw.get("tag"):
@@ -232,8 +263,7 @@ def task(raw):
     if isinstance(raw.get("target"), str) and raw["target"]:
         # Hunting (kill that many) and meeting (be near that many) both name a creature.
         out["target"] = raw["target"]
-        number = raw.get("required", raw.get("amount"))
-        out["count"] = max(1, number) if isinstance(number, int) else 1
+        out["count"] = at_least_one(raw.get("required", raw.get("amount")))
         if out["type"] != "hunt" and isinstance(raw.get("range"), int):
             out["range"] = raw["range"]
     if "posX" in raw and "posZ" in raw:
@@ -285,76 +315,97 @@ def find_root(names):
     return roots[0]
 
 
-def cmd_quests(args):
-    if not os.path.isfile(args.client):
-        fail("no such file: " + args.client)
-    try:
-        pack = zipfile.ZipFile(args.client)
-    except (zipfile.BadZipFile, OSError) as e:
-        fail("cannot read %s: %s" % (args.client, e))
-    with pack:
+def read_quest_pack(client, lang_code):
+    """The quest book as the pack has it: its language file, short id -> (uuid, file contents) of the quests, and in the
+    book's order short id -> (uuid, properties, [(quest id, x, y)]) of the chapters."""
+    with open_zip(client) as pack:
         names = pack.namelist()
         root = find_root(names)
         base = root + QUEST_DIR
 
+        def text(name):
+            return pack.read(name).decode("utf-8-sig")
+
         def load(name):
             try:
-                return untyped(json.loads(pack.read(name).decode("utf-8-sig")))
+                return untyped(json.loads(text(name)))
             except (ValueError, KeyError) as e:
                 fail("cannot read %s in the pack: %s" % (name, e))
 
         lang = {}
-        lang_name = root + LANG_FILE % args.lang
+        lang_name = root + LANG_FILE % lang_code
         if lang_name in names:
-            lang = read_lang(pack.read(lang_name).decode("utf-8-sig"))
+            lang = read_lang(text(lang_name))
         else:
             print("warning: the pack has no %s; names and descriptions stay in English" % lang_name, file=sys.stderr)
 
-        raw_quests = {}  # short id -> (uuid, file contents)
+        quests = {}
         for name in names:
             if name.startswith(base + "Quests/") and name.endswith(".json"):
                 doc = load(name)
-                u = uuid_of(doc.get("questIDHigh", 0), doc.get("questIDLow", 0))
-                if short_id(u) in raw_quests:
-                    fail("two quest files have the id %s (%s)" % (short_id(u), name))
-                raw_quests[short_id(u)] = (u, doc)
-        if not raw_quests:
+                quest_id = short_id(id_in(doc))
+                if quest_id in quests:
+                    fail("two quest files have the id %s (%s)" % (quest_id, name))
+                quests[quest_id] = (id_in(doc), doc)
+        if not quests:
             fail("found no quests under %sQuests/" % base)
 
-        raw_lines = {}  # short id -> (uuid, properties, [(quest id, x, y)])
+        chapters = {}
         for name in names:
             if not (name.startswith(base + "QuestLines/") and name.endswith("/QuestLine.json")):
                 continue
             doc = load(name)
-            u = uuid_of(doc.get("questLineIDHigh", 0), doc.get("questLineIDLow", 0))
             folder = name[: -len("QuestLine.json")]
-            members = []
-            for entry in names:
-                if entry.startswith(folder) and entry.endswith(".json") and entry != name:
-                    e = load(entry)
-                    members.append((short_id(uuid_of(e.get("questIDHigh", 0), e.get("questIDLow", 0))), e.get("x", 0), e.get("y", 0)))
-            raw_lines[short_id(u)] = (u, (doc.get("properties") or {}).get("betterquesting") or {}, members)
+            entries = [load(n) for n in names if n.startswith(folder) and n.endswith(".json") and n != name]
+            members = [(short_id(id_in(e)), e.get("x", 0), e.get("y", 0)) for e in entries]
+            u = id_in(doc, "questLineID")
+            chapters[short_id(u)] = (u, props(doc), members)
 
-        order = []
         order_name = base + "QuestLinesOrder.txt"
-        if order_name in names:
-            for row in pack.read(order_name).decode("utf-8-sig").split("\n"):
-                u = uuid_from_base64(row.partition(":")[0])
-                if u is not None and short_id(u) in raw_lines and short_id(u) not in order:
-                    order.append(short_id(u))
-        # A chapter the order file does not list still belongs in the book: after the others.
-        order += sorted((i for i in raw_lines if i not in order), key=id_order)
+        rows = text(order_name).split("\n") if order_name in names else []
+    listed = [short_id(u) for u in (uuid_from_base64(row.partition(":")[0]) for row in rows) if u is not None]
+    # A chapter the order file does not list still belongs in the book: after the others.
+    order = dict.fromkeys([i for i in listed if i in chapters] + sorted(chapters, key=id_order))
+    return lang, quests, {i: chapters[i] for i in order}
 
-    def props(doc):
-        return (doc.get("properties") or {}).get("betterquesting") or {}
 
-    def names_of(kind_key, u, english_name, english_text, link):
+def depths(requires):
+    """How deep each quest sits behind its requirements: the order a player meets them in."""
+    depth = {}
+    for start in requires:
+        stack = [start]
+        while stack:
+            q = stack[-1]
+            known = [p for p in requires[q] if p in requires]
+            waiting = [p for p in known if p not in depth and p not in stack]
+            if q not in depth and waiting:
+                stack.extend(waiting)
+                continue
+            depth.setdefault(q, 1 + max((depth.get(p, 0) for p in known), default=-1))
+            stack.pop()
+    return depth
+
+
+def cmd_quests(args):
+    lang, raw_quests, raw_lines = read_quest_pack(args.client, args.lang)
+
+    def translation(kind_key, u, field):
+        return unescape_lang(lang.get("betterquesting.%s.%s.%s" % (kind_key, lang_key(u), field), ""))
+
+    def link(encoded):
+        """[questlink]…[/questlink] holds another quest's id; the reader wants its name."""
+        u = uuid_from_base64(encoded)
+        if u is None or short_id(u) not in raw_quests:
+            return encoded
+        u, doc = raw_quests[short_id(u)]
+        title = plain_name(translation("quest", u, "name")) or plain_name(props(doc).get("name"))
+        return "\u201c%s\u201d\uff08\u4efb\u52a1 %s\uff09" % (title, short_id(u))
+
+    def names_of(kind_key, u, p):
         """The Chinese name and text where the language file has them, the pack's English otherwise."""
-        key = "betterquesting.%s.%s." % (kind_key, lang_key(u))
-        en = plain_name(english_name)
-        name = plain_name(unescape_lang(lang.get(key + "name", ""))) or en
-        text_en = plain_text(english_text, link)
-        text = plain_text(unescape_lang(lang.get(key + "desc", "")), link) or text_en
+        en, text_en = plain_name(p.get("name")), plain_text(p.get("desc"), link)
+        name = plain_name(translation(kind_key, u, "name")) or en
+        text = plain_text(translation(kind_key, u, "desc"), link) or text_en
         out = {"name": name or str(u)}
         if en and en != name:
             out["en"] = en
@@ -363,65 +414,22 @@ def cmd_quests(args):
             out["descEn"] = text_en
         return out
 
-    def title(quest_id):
-        u, doc = raw_quests[quest_id]
-        return plain_name(unescape_lang(lang.get("betterquesting.quest.%s.name" % lang_key(u), ""))) or plain_name(props(doc).get("name"))
-
-    def link(encoded):
-        """[questlink]…[/questlink] holds another quest's id; the reader wants its name."""
-        u = uuid_from_base64(encoded)
-        if u is None or short_id(u) not in raw_quests:
-            return encoded
-        return "\u201c%s\u201d\uff08\u4efb\u52a1 %s\uff09" % (title(short_id(u)), short_id(u))
-
-    requires = {}
-    for quest_id, (_, doc) in raw_quests.items():
-        requires[quest_id] = [
-            short_id(uuid_of(p.get("questIDHigh", 0), p.get("questIDLow", 0))) for p in doc.get("preRequisites") or [] if isinstance(p, dict)
-        ]
-
-    # How deep each quest sits behind its requirements: the order a player meets them in.
-    depth = {}
-    for start in raw_quests:
-        stack = [start]
-        while stack:
-            q = stack[-1]
-            if q in depth:
-                stack.pop()
-                continue
-            waiting = [p for p in requires[q] if p in raw_quests and p not in depth and p not in stack]
-            if waiting:
-                stack.extend(waiting)
-                continue
-            depth[q] = 1 + max((depth.get(p, 0) for p in requires[q] if p in raw_quests), default=-1)
-            stack.pop()
+    requires = {i: [short_id(id_in(p)) for p in doc.get("preRequisites") or [] if isinstance(p, dict)] for i, (_, doc) in raw_quests.items()}
+    depth = depths(requires)
 
     lines = []
     chapters_of = {}  # quest id -> chapter ids, in the book's order
-    for line_id in order:
-        u, p, members = raw_lines[line_id]
-        seen = set()
-        placed = []
-        for quest_id, x, y in sorted(members, key=lambda m: (depth.get(m[0], 0), m[2], m[1], id_order(m[0]))):
-            if quest_id in raw_quests and quest_id not in seen:
-                seen.add(quest_id)
-                placed.append(quest_id)
-                chapters_of.setdefault(quest_id, []).append(line_id)
-        entry = {"id": line_id}
-        entry.update(names_of("questline", u, p.get("name"), p.get("desc"), link))
-        entry["quests"] = placed
-        lines.append(entry)
+    for line_id, (u, p, members) in raw_lines.items():
+        members.sort(key=lambda m: (depth.get(m[0], 0), m[2], m[1], id_order(m[0])))
+        placed = list(dict.fromkeys(m[0] for m in members if m[0] in raw_quests))
+        for quest_id in placed:
+            chapters_of.setdefault(quest_id, []).append(line_id)
+        lines.append({"id": line_id, **names_of("questline", u, p), "quests": placed})
 
     quests = {}
-    translated = 0
     for quest_id, (u, doc) in raw_quests.items():
         p = props(doc)
-        if "betterquesting.quest.%s.name" % lang_key(u) in lang:
-            translated += 1
-        q = {"id": quest_id}
-        q.update(names_of("quest", u, p.get("name"), p.get("desc"), link))
-        q["lines"] = chapters_of.get(quest_id, [])
-        q["main"] = bool(p.get("isMain"))
+        q = {"id": quest_id, **names_of("quest", u, p), "lines": chapters_of.get(quest_id, []), "main": bool(p.get("isMain"))}
         if p.get("visibility") and p["visibility"] != "NORMAL":
             q["visibility"] = p["visibility"]
         q["pre"] = requires[quest_id]
@@ -436,18 +444,12 @@ def cmd_quests(args):
         quests[quest_id] = q
 
     # The book's order: chapter by chapter, each quest where it first appears; then the ones in no chapter.
-    ordered = []
-    listed = set()
-    for entry in lines:
-        for quest_id in entry["quests"]:
-            if quest_id not in listed:
-                listed.add(quest_id)
-                ordered.append(quest_id)
-    ordered += sorted((i for i in quests if i not in listed), key=id_order)
+    ordered = dict.fromkeys([i for entry in lines for i in entry["quests"]] + sorted(quests, key=id_order))
 
     os.makedirs(args.out, exist_ok=True)
-    write_atomic(os.path.join(args.out, "quests.jsonl"), "".join(dump(quests[i]) + "\n" for i in ordered))
+    write_rows(os.path.join(args.out, "quests.jsonl"), (quests[i] for i in ordered))
     write_atomic(os.path.join(args.out, "questlines.json"), dump({"lines": lines}) + "\n")
+    translated = sum("betterquesting.quest.%s.name" % lang_key(u) in lang for u, _ in raw_quests.values())
     update_meta(
         args.out,
         "quests",
@@ -464,7 +466,7 @@ def cmd_quests(args):
     unknown = sum(1 for q in quests.values() for p in q["pre"] if p not in quests)
     print(
         "quests: %d quests in %d chapters (%d named in %s.lang, %d in no chapter, %d requirements point at quests that do not exist) -> %s"
-        % (len(quests), len(lines), translated, args.lang, len(quests) - len(listed), unknown, args.out)
+        % (len(quests), len(lines), translated, args.lang, len(quests) - len(chapters_of), unknown, args.out)
     )
 
 
@@ -476,13 +478,33 @@ def cmd_quests(args):
 TEXTURES_FORMAT = 1
 ATLAS_COLUMNS = 64
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-# Adam7: where each pass starts and how far apart its pixels are (x start, y start, x step, y step).
-ADAM7 = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
+# By interlace method (none, Adam7), where each pass starts and how far apart its pixels are (x start, y start, x step,
+# y step).
+PNG_PASSES = {
+    0: ((0, 0, 1, 1),),
+    1: ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)),
+}
 PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 
 
 class BadImage(Exception):
     pass
+
+
+def paeth(left, above, corner):
+    """Of the three neighbours, the one nearest to left + above - corner."""
+    to_left, to_above, to_corner = abs(above - corner), abs(left - corner), abs(left + above - 2 * corner)
+    return left if to_left <= to_above and to_left <= to_corner else above if to_above <= to_corner else corner
+
+
+# What each row filter adds back to a byte, from the same byte of the pixel to the left, above, and above left.
+PNG_FILTERS = (
+    lambda left, above, corner: 0,
+    lambda left, above, corner: left,
+    lambda left, above, corner: above,
+    lambda left, above, corner: (left + above) >> 1,
+    paeth,
+)
 
 
 def unfilter(data, at, width_bytes, height, bpp):
@@ -493,28 +515,13 @@ def unfilter(data, at, width_bytes, height, bpp):
         if at + 1 + width_bytes > len(data):
             raise BadImage("the pixel data is cut short")
         kind = data[at]
+        if kind >= len(PNG_FILTERS):
+            raise BadImage("unknown row filter %d" % kind)
         row = bytearray(data[at + 1 : at + 1 + width_bytes])
         at += 1 + width_bytes
-        if kind == 1:
-            for i in range(bpp, width_bytes):
-                row[i] = (row[i] + row[i - bpp]) & 255
-        elif kind == 2:
-            for i in range(width_bytes):
-                row[i] = (row[i] + previous[i]) & 255
-        elif kind == 3:
-            for i in range(width_bytes):
-                left = row[i - bpp] if i >= bpp else 0
-                row[i] = (row[i] + ((left + previous[i]) >> 1)) & 255
-        elif kind == 4:
-            for i in range(width_bytes):
-                a = row[i - bpp] if i >= bpp else 0
-                b = previous[i]
-                c = previous[i - bpp] if i >= bpp else 0
-                p = a + b - c
-                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                row[i] = (row[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-        elif kind != 0:
-            raise BadImage("unknown row filter %d" % kind)
+        for i in range(width_bytes if kind else 0):
+            left, corner = (row[i - bpp], previous[i - bpp]) if i >= bpp else (0, 0)
+            row[i] = (row[i] + PNG_FILTERS[kind](left, previous[i], corner)) & 255
         rows.append(row)
         previous = row
     return rows, at
@@ -525,97 +532,75 @@ def samples_of(row, count, depth):
     if depth == 8:
         return row[:count]
     if depth == 16:
-        return [(row[2 * i] << 8) | row[2 * i + 1] for i in range(count)]
+        return struct.unpack(">%dH" % count, row[: 2 * count])
     mask = (1 << depth) - 1
     return [(row[(i * depth) >> 3] >> (8 - depth - ((i * depth) & 7))) & mask for i in range(count)]
 
 
-def decode_png(data):
-    """Reads a PNG into (width, height, RGBA bytes). Every colour type and bit depth, interlaced or not."""
+def png_chunks(data):
+    """The chunks a picture needs, by kind; the pixel data comes in one or more pieces."""
     if data[:8] != PNG_SIGNATURE:
         raise BadImage("not a PNG file")
+    chunks = {}
     at = 8
-    header = palette = transparency = None
-    packed = []
-    while at + 12 <= len(data):
+    while at + 12 <= len(data) and b"IEND" not in chunks:
         length, kind = struct.unpack(">I4s", data[at : at + 8])
         body = data[at + 8 : at + 8 + length]
         at += 12 + length
-        if kind == b"IHDR":
-            header = struct.unpack(">IIBBBBB", body[:13])
-        elif kind == b"PLTE":
-            palette = body
-        elif kind == b"tRNS":
-            transparency = body
-        elif kind == b"IDAT":
-            packed.append(body)
-        elif kind == b"IEND":
-            break
-    if header is None:
+        chunks[kind] = chunks.get(kind, b"") + body if kind == b"IDAT" else body
+    return chunks
+
+
+def decode_png(data):
+    """Reads a PNG into (width, height, RGBA bytes). Every colour type and bit depth, interlaced or not."""
+    chunks = png_chunks(data)
+    if b"IHDR" not in chunks:
         raise BadImage("no header")
-    width, height, depth, colour, _, _, interlace = header
+    width, height, depth, colour, _, _, interlace = struct.unpack(">IIBBBBB", chunks[b"IHDR"][:13])
     if colour not in PNG_CHANNELS or depth not in (1, 2, 4, 8, 16) or width < 1 or height < 1 or width * height > 4096 * 4096:
         raise BadImage("unsupported PNG (%dx%d, colour type %d, %d bit)" % (width, height, colour, depth))
+    if interlace not in PNG_PASSES:
+        raise BadImage("unknown interlace method %d" % interlace)
+    palette, transparency = chunks.get(b"PLTE"), chunks.get(b"tRNS", b"")
     if colour == 3 and palette is None:
         raise BadImage("no palette")
     try:
-        raw = zlib.decompress(b"".join(packed))
+        raw = zlib.decompress(chunks.get(b"IDAT", b""))
     except zlib.error as e:
         raise BadImage("the pixel data does not decompress: %s" % e)
     channels = PNG_CHANNELS[colour]
-    bpp = max(1, channels * depth // 8)
     top = (1 << depth) - 1
     scale = (lambda v: v >> 8) if depth == 16 else (lambda v: v * 255 // top)
     # A colour the file declares fully transparent (grey and RGB images only); 16-bit values, compared unscaled.
     clear = None
-    if transparency is not None and colour == 0 and len(transparency) >= 2:
-        clear = (struct.unpack(">H", transparency[:2])[0],)
-    elif transparency is not None and colour == 2 and len(transparency) >= 6:
-        clear = struct.unpack(">HHH", transparency[:6])
+    if colour in (0, 2) and len(transparency) >= 2 * channels:
+        clear = struct.unpack(">%dH" % channels, transparency[: 2 * channels])
+
+    entries = [(*palette[3 * i : 3 * i + 3], transparency[i] if i < len(transparency) else 255) for i in range(len(palette or b"") // 3)]
+
+    def planes_of(values):
+        """The red, green, blue and alpha of a row of pixels."""
+        if colour == 3:
+            if max(values) >= len(entries):
+                raise BadImage("a pixel names a palette entry that does not exist")
+            return zip(*(entries[v] for v in values))
+        planes = [values[c::channels] for c in range(channels)]
+        if colour in (0, 2):
+            planes.append([0 if pixel == clear else top for pixel in zip(*planes)])
+        return [map(scale, plane) for plane in (planes if len(planes) == 4 else [planes[0]] * 3 + planes[1:])]
+
     out = bytearray(width * height * 4)
-
-    def put(row, columns, y, x_start, x_step):
-        values = samples_of(row, columns * channels, depth)
-        for i in range(columns):
-            o = (y * width + x_start + i * x_step) * 4
-            if colour == 3:
-                index = values[i]
-                if index * 3 + 2 >= len(palette):
-                    raise BadImage("a pixel names a palette entry that does not exist")
-                out[o : o + 3] = palette[index * 3 : index * 3 + 3]
-                out[o + 3] = transparency[index] if transparency is not None and index < len(transparency) else 255
-            elif colour == 0:
-                v = values[i]
-                out[o] = out[o + 1] = out[o + 2] = scale(v)
-                out[o + 3] = 0 if clear == (v,) else 255
-            elif colour == 4:
-                out[o] = out[o + 1] = out[o + 2] = scale(values[2 * i])
-                out[o + 3] = scale(values[2 * i + 1])
-            elif colour == 2:
-                r, g, b = values[3 * i], values[3 * i + 1], values[3 * i + 2]
-                out[o], out[o + 1], out[o + 2] = scale(r), scale(g), scale(b)
-                out[o + 3] = 0 if clear == (r, g, b) else 255
-            else:
-                for c in range(4):
-                    out[o + c] = scale(values[4 * i + c])
-
-    row_bytes = lambda columns: (columns * channels * depth + 7) // 8
     at = 0
-    if interlace == 0:
-        rows, at = unfilter(raw, 0, row_bytes(width), height, bpp)
+    for x0, y0, dx, dy in PNG_PASSES[interlace]:
+        columns = (width - x0 + dx - 1) // dx
+        lines = (height - y0 + dy - 1) // dy
+        if columns <= 0 or lines <= 0:
+            continue
+        rows, at = unfilter(raw, at, (columns * channels * depth + 7) // 8, lines, max(1, channels * depth // 8))
         for y, row in enumerate(rows):
-            put(row, width, y, 0, 1)
-    elif interlace == 1:
-        for x0, y0, dx, dy in ADAM7:
-            columns = (width - x0 + dx - 1) // dx
-            lines = (height - y0 + dy - 1) // dy
-            if columns <= 0 or lines <= 0:
-                continue
-            rows, at = unfilter(raw, at, row_bytes(columns), lines, bpp)
-            for n, row in enumerate(rows):
-                put(row, columns, y0 + n * dy, x0, dx)
-    else:
-        raise BadImage("unknown interlace method %d" % interlace)
+            start = (y0 + y * dy) * width * 4
+            for c, plane in enumerate(planes_of(samples_of(row, columns * channels, depth))):
+                out[start + x0 * 4 + c : start + width * 4 : dx * 4] = bytes(plane)
     return width, height, bytes(out)
 
 
@@ -626,46 +611,28 @@ def encode_png(width, height, rgba):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
 
     stride = width * 4
-    raw = bytearray()
-    for y in range(height):
-        raw.append(0)
-        raw += rgba[y * stride : (y + 1) * stride]
-    return PNG_SIGNATURE + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
+    raw = b"".join(b"\0" + rgba[y * stride : (y + 1) * stride] for y in range(height))
+    return PNG_SIGNATURE + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
 
 
 def tile_of(width, height, rgba, size):
     """One square tile of size x size out of a texture: the first frame of an animation (the square at the top),
     shrunk by averaging when it is a whole multiple bigger, sampled to the nearest pixel otherwise."""
     side = min(width, height)
-    out = bytearray(size * size * 4)
-    if side == size:
-        for y in range(size):
-            out[y * size * 4 : (y + 1) * size * 4] = rgba[y * width * 4 : y * width * 4 + size * 4]
-        return bytes(out)
-    if side % size == 0:
-        k = side // size
-        for ty in range(size):
-            for tx in range(size):
-                r = g = b = a = 0
-                for y in range(ty * k, ty * k + k):
-                    o = (y * width + tx * k) * 4
-                    for _ in range(k):
-                        alpha = rgba[o + 3]
-                        # Colours count by how opaque they are, so a clear pixel does not darken its neighbours.
-                        r += rgba[o] * alpha
-                        g += rgba[o + 1] * alpha
-                        b += rgba[o + 2] * alpha
-                        a += alpha
-                        o += 4
-                o = (ty * size + tx) * 4
-                if a > 0:
-                    out[o], out[o + 1], out[o + 2] = (r + a // 2) // a, (g + a // 2) // a, (b + a // 2) // a
-                out[o + 3] = (a + k * k // 2) // (k * k)
-        return bytes(out)
+    k = side // size
+    out = bytearray()
     for ty in range(size):
         for tx in range(size):
-            o = ((ty * side // size) * width + tx * side // size) * 4
-            out[(ty * size + tx) * 4 : (ty * size + tx) * 4 + 4] = rgba[o : o + 4]
+            if side == size or side % size:
+                o = ((ty * side // size) * width + tx * side // size) * 4
+                out += rgba[o : o + 4]
+                continue
+            # Colours count by how opaque they are, so a clear pixel does not darken its neighbours.
+            corners = (((ty * k + y) * width + tx * k + x) * 4 for y in range(k) for x in range(k))
+            pixels = [rgba[o : o + 4] for o in corners]
+            alpha = sum(p[3] for p in pixels)
+            out += bytes((sum(p[c] * p[3] for p in pixels) + alpha // 2) // alpha if alpha else 0 for c in range(3))
+            out.append((alpha + k * k // 2) // (k * k))
     return bytes(out)
 
 
@@ -694,38 +661,32 @@ def block_textures(sources):
     return found
 
 
+def textures_named(blocks_path):
+    """The textures the block colour table names, in its order (as the keys of a dict)."""
+    found = {}
+    with open(blocks_path, encoding="utf-8") as fh:
+        for line in fh:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            for name in (row.get("tex"), row.get("texTop")) if isinstance(row, dict) else ():
+                if isinstance(name, str) and name:
+                    found[name] = True
+    return found
+
+
 def cmd_textures(args):
     if not args.client and not args.jar:
         fail("give --client (the pack with the mod jars), --jar (a single jar), or both")
     blocks_path = args.blocks or os.path.join(args.out, "blocks.jsonl")
     if not os.path.isfile(blocks_path):
         fail("no such file: %s (the block colour table names the textures; export it first or give --blocks)" % blocks_path)
-    wanted = []
-    seen = set()
-    with open(blocks_path, encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                row = json.loads(line)
-            except ValueError:
-                continue
-            for key in ("tex", "texTop"):
-                name = row.get(key) if isinstance(row, dict) else None
-                if isinstance(name, str) and name and name not in seen:
-                    seen.add(name)
-                    wanted.append(name)
+    named = textures_named(blocks_path)
 
     sources = []
-    pack = None
     if args.client:
-        if not os.path.isfile(args.client):
-            fail("no such file: " + args.client)
-        try:
-            pack = zipfile.ZipFile(args.client)
-        except (zipfile.BadZipFile, OSError) as e:
-            fail("cannot read %s: %s" % (args.client, e))
+        pack = open_zip(args.client)
         # The mods' own files come before the extra jars: a mod that replaces a vanilla texture wins, as in the game.
         for name in sorted(n for n in pack.namelist() if n.lower().endswith(".jar")):
             sources.append((name, lambda name=name: zipfile.ZipFile(io.BytesIO(pack.read(name)))))
@@ -738,26 +699,20 @@ def cmd_textures(args):
     any_case = {}
     for path in files:
         any_case.setdefault(path.lower(), path)
-    named = len(wanted)
 
     # Every vanilla block texture comes along too: the brain colours common blocks that the table leaves out
     # (grass, leaves, glass, water) from them.
     vanilla = "assets/minecraft/textures/blocks/"
-    for path in sorted(files):
-        if path.startswith(vanilla) and "/" not in path[len(vanilla) :]:
-            name = path[len(vanilla) : -4]
-            if name not in seen:
-                seen.add(name)
-                wanted.append(name)
+    extra = [path[len(vanilla) : -4] for path in sorted(files) if path.startswith(vanilla) and "/" not in path[len(vanilla) :]]
 
     size = args.tile
     tiles = {}
     pixels = []
     missing = []
     unreadable = []
+    wanted = {**named, **dict.fromkeys(extra)}
     for name in wanted:
-        domain, rest = texture_path(name)
-        path = "assets/%s/textures/blocks/%s.png" % (domain, rest)
+        path = "assets/%s/textures/blocks/%s.png" % texture_path(name)
         read = files.get(path) or files.get(any_case.get(path.lower()))
         if read is None:
             missing.append(name)
@@ -769,8 +724,6 @@ def cmd_textures(args):
             print("make-packdata: cannot read the texture %s: %s" % (name, e), file=sys.stderr)
             continue
         tiles[name] = len(pixels) - 1
-    if pack is not None:
-        pack.close()
     if not pixels:
         fail("none of the %d textures was found in the jars; nothing written" % len(wanted))
 
@@ -786,32 +739,16 @@ def cmd_textures(args):
 
     out_dir = os.path.join(args.out, "textures")
     os.makedirs(out_dir, exist_ok=True)
-    png_path = os.path.join(out_dir, "atlas.png")
-    with open(png_path + ".tmp", "wb") as fh:
-        fh.write(encode_png(columns * size, rows * size, atlas))
-    os.replace(png_path + ".tmp", png_path)
-    generated = now_utc()
-    write_atomic(
-        os.path.join(out_dir, "atlas.json"),
-        dump({"format": TEXTURES_FORMAT, "generatedAt": generated, "tile": size, "columns": columns, "rows": rows, "tiles": tiles, "missing": missing + unreadable}) + "\n",
-    )
+    write_atomic(os.path.join(out_dir, "atlas.png"), encode_png(columns * size, rows * size, atlas))
+    head = {"format": TEXTURES_FORMAT, "generatedAt": now_utc(), "tile": size}
+    write_atomic(os.path.join(out_dir, "atlas.json"), dump({**head, "columns": columns, "rows": rows, "tiles": tiles, "missing": missing + unreadable}) + "\n")
     source = " + ".join(os.path.basename(p) for p in ([args.client] if args.client else []) + (args.jar or []))
-    update_meta(args.out, "textures", {"format": TEXTURES_FORMAT, "source": source, "generatedAt": generated, "tile": size, "tiles": len(tiles), "missing": len(missing) + len(unreadable)})
+    update_meta(args.out, "textures", {**head, "source": source, "tiles": len(tiles), "missing": len(missing) + len(unreadable)})
+    found = sum(1 for n in named if n in tiles)
     print(
         "textures: %d tiles of %d px in a %dx%d image (%d of the %d named in %s, %d more vanilla ones; %d not found, %d unreadable) -> %s"
-        % (
-            len(tiles),
-            size,
-            columns * size,
-            rows * size,
-            sum(1 for n in wanted[:named] if n in tiles),
-            named,
-            os.path.basename(blocks_path),
-            sum(1 for n in wanted[named:] if n in tiles),
-            len(missing),
-            len(unreadable),
-            out_dir,
-        )
+        % (len(tiles), size, columns * size, rows * size, found, len(named), os.path.basename(blocks_path), len(tiles) - found, len(missing),
+           len(unreadable), out_dir)
     )
 
 
@@ -896,22 +833,11 @@ def guide_packs(args):
     """(name, ZipFile) of every guide pack to read."""
     if args.pack:
         for path in args.pack:
-            if not os.path.isfile(path):
-                fail("no such file: " + path)
-            try:
-                yield os.path.basename(path), zipfile.ZipFile(path)
-            except (zipfile.BadZipFile, OSError) as e:
-                fail("cannot read %s: %s" % (path, e))
+            yield os.path.basename(path), open_zip(path)
         return
     if not args.client:
         fail("give --client CLIENT.zip (the guide is read from config/guidenh/ in it) or --pack GUIDE.zip")
-    if not os.path.isfile(args.client):
-        fail("no such file: " + args.client)
-    try:
-        client = zipfile.ZipFile(args.client)
-    except (zipfile.BadZipFile, OSError) as e:
-        fail("cannot read %s: %s" % (args.client, e))
-    with client:
+    with open_zip(args.client) as client:
         inner = sorted(n for n in client.namelist() if ("/" + n).find("/" + GUIDE_DIR) >= 0 and n.lower().endswith(".zip"))
         if not inner:
             fail("the pack has no guide (%s*.zip): is GuideNH part of it?" % GUIDE_DIR)
@@ -922,62 +848,53 @@ def guide_packs(args):
                 fail("cannot read %s inside %s: %s" % (name, args.client, e))
 
 
+def pack_version(pack):
+    try:
+        info = json.loads(pack.read("pack.mcmeta").decode("utf-8-sig"))
+        return (info.get("gtnh_resource_pack_updater") or {}).get("pack_version")
+    except (KeyError, ValueError):
+        return None
+
+
+def guide_row(text):
+    """What a page says of itself in front, and its text; the parent is still as the page writes it."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    head = GUIDE_HEAD.match(text)
+    meta = front_matter(head.group(1)) if head else {}
+    body = text[head.end():] if head else text
+    nav = meta.get("navigation") if isinstance(meta.get("navigation"), dict) else {}
+    h1 = re.search(r"^#\s+(.+?)\s*$", body, re.M)
+    position = str(nav.get("position", ""))
+    row = given(
+        title=str(nav.get("title") or (h1.group(1) if h1 else "")),
+        parentAsWritten=str(nav.get("parent") or ""),
+        position=int(position) if position.lstrip("-").isdigit() else None,
+        icon=guide_item(nav["icon"]) if nav.get("icon") else None,
+        items=[i for i in map(guide_item, as_list(meta.get("item_ids")) + as_list(meta.get("item_id"))) if i],
+        quests=[str(q) for q in as_list(meta.get("quest_ids"))],
+        categories=[str(c) for c in as_list(meta.get("categories"))],
+        **{key: str(meta[key]) for key in ("author", "date") if meta.get(key) and not isinstance(meta[key], (list, dict))},
+    )
+    row["text"] = body.strip("\n")
+    return row
+
+
 def cmd_guide(args):
     rows = {}
     sources = []
     others = {}
     for source, pack in guide_packs(args):
         with pack:
-            version = None
-            try:
-                info = json.loads(pack.read("pack.mcmeta").decode("utf-8-sig"))
-                version = (info.get("gtnh_resource_pack_updater") or {}).get("pack_version")
-            except (KeyError, ValueError):
-                pass
-            sources.append({"file": source, "version": version} if version else {"file": source})
+            sources.append({"file": source, **given(version=pack_version(pack))})
             for name in pack.namelist():
-                if name.endswith("/"):
-                    continue
                 m = GUIDE_PAGE.match(name)
-                if not m:
-                    if "/guidenh/" in name:
-                        kind = name.rsplit(".", 1)[-1].lower() if "." in name.rsplit("/", 1)[-1] else "other"
-                        others[kind] = others.get(kind, 0) + 1
-                    continue
-                book, lang, path = m.group(1), m.group(2), m.group(3)
-                text = pack.read(name).decode("utf-8-sig", "replace").replace("\r\n", "\n").replace("\r", "\n")
-                head = GUIDE_HEAD.match(text)
-                meta = front_matter(head.group(1)) if head else {}
-                body = text[head.end():] if head else text
-                nav = meta.get("navigation") if isinstance(meta.get("navigation"), dict) else {}
-                row = {"book": book, "lang": lang, "path": path}
-                title = nav.get("title")
-                if not title:
-                    h1 = re.search(r"^#\s+(.+?)\s*$", body, re.M)
-                    title = h1.group(1) if h1 else None
-                if title:
-                    row["title"] = str(title)
-                if nav.get("parent"):
-                    row["parentAsWritten"] = str(nav["parent"])
-                if str(nav.get("position", "")).lstrip("-").isdigit():
-                    row["position"] = int(nav["position"])
-                icon = guide_item(nav["icon"]) if nav.get("icon") else None
-                if icon:
-                    row["icon"] = icon
-                items = [i for i in (guide_item(v) for v in as_list(meta.get("item_ids")) + as_list(meta.get("item_id"))) if i]
-                if items:
-                    row["items"] = items
-                quests = [str(q) for q in as_list(meta.get("quest_ids"))]
-                if quests:
-                    row["quests"] = quests
-                categories = [str(c) for c in as_list(meta.get("categories"))]
-                if categories:
-                    row["categories"] = categories
-                for key in ("author", "date"):
-                    if meta.get(key) and not isinstance(meta[key], (list, dict)):
-                        row[key] = str(meta[key])
-                row["text"] = body.strip("\n")
-                rows[(book, lang, path)] = row  # a later pack replaces the page of an earlier one
+                if m:
+                    book, lang, path = m.groups()  # a later pack replaces the page of an earlier one
+                    rows[m.groups()] = {"book": book, "lang": lang, "path": path, **guide_row(pack.read(name).decode("utf-8-sig", "replace"))}
+                elif "/guidenh/" in name and not name.endswith("/"):
+                    _, dot, extension = name.rsplit("/", 1)[-1].rpartition(".")
+                    kind = extension.lower() if dot else "other"
+                    others[kind] = others.get(kind, 0) + 1
     if not rows:
         fail("no guide pages found (assets/<book>/guidenh/_<language>/*.md)")
     # A page names its parent from the top of the book, or from its own folder when it starts with a dot. Kept
@@ -1001,11 +918,12 @@ def cmd_guide(args):
             unknown += 1
     os.makedirs(args.out, exist_ok=True)
     ordered = [rows[k] for k in sorted(rows)]
-    write_atomic(os.path.join(args.out, "guide.jsonl"), "".join(dump(r) + "\n" for r in ordered))
+    write_rows(os.path.join(args.out, "guide.jsonl"), ordered)
     books = {}
     for r in ordered:
         b = books.setdefault(r["book"], {})
         b[r["lang"]] = b.get(r["lang"], 0) + 1
+    chars = sum(len(r["text"]) for r in ordered)
     update_meta(
         args.out,
         "guide",
@@ -1014,14 +932,14 @@ def cmd_guide(args):
             "source": sources,
             "generatedAt": now_utc(),
             "pages": len(ordered),
-            "chars": sum(len(r["text"]) for r in ordered),
+            "chars": chars,
             "books": books,
             "parentsUnknown": unknown,
             "notTaken": others,
         },
     )
     print("guide: %d pages (%d characters) of %d books; left out: %s" % (
-        len(ordered), sum(len(r["text"]) for r in ordered), len(books),
+        len(ordered), chars, len(books),
         ", ".join("%d %s" % (n, k) for k, n in sorted(others.items())) or "nothing"))
 
 
