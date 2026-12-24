@@ -1,19 +1,27 @@
 package alu.aiplayer.act;
 
+import java.util.Set;
+import java.util.TreeSet;
+
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
+import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 import net.minecraftforge.common.ForgeHooks;
+import net.minecraftforge.common.IShearable;
 
 import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import alu.aiplayer.AiPlayerMod;
+import alu.aiplayer.bot.Bot;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
+import alu.aiplayer.util.Reflect;
 
 /** Picks what to hold to break a block, by asking the game how fast each carried tool would be. */
 public final class Tools {
@@ -66,7 +74,7 @@ public final class Tools {
                 // Any single item might be a modded tool; stackable things never dig better than a hand.
                 if (s == null || s.getMaxStackSize() != 1) continue;
                 // Hammers and the like take neighbouring blocks with them, beyond what a task was given.
-                if (alu.aiplayer.AiPlayerMod.config().excludedTools.contains(Names.itemId(s.getItem()))) continue;
+                if (AiPlayerMod.config().excludedTools.contains(Names.itemId(s.getItem()))) continue;
                 Double left = Names.durabilityLeft(s);
                 if (left != null && left < MIN_DURABILITY) continue;
                 inv.mainInventory[cur] = s;
@@ -115,17 +123,8 @@ public final class Tools {
         } catch (Throwable t) {
             o.addProperty("unreadable", true);
         }
-        if (tool != null && !tool.isEmpty()) {
-            J.put(o, "tool", tool, "level", level);
-        }
-        boolean anyTool;
-        try {
-            anyTool = !block.getMaterial()
-                .isToolNotRequired();
-        } catch (Throwable t) {
-            anyTool = true;
-        }
-        o.addProperty("toolRequired", anyTool);
+        if (tool != null && !tool.isEmpty()) J.put(o, "tool", tool, "level", level);
+        o.addProperty("toolRequired", Reflect.or(true, () -> !block.getMaterial().isToolNotRequired()));
         return o;
     }
 
@@ -135,11 +134,11 @@ public final class Tools {
      */
     public static JsonObject shearing(World w, int x, int y, int z) {
         Block block = w.getBlock(x, y, z);
-        if (!(block instanceof net.minecraftforge.common.IShearable)) return null;
+        if (!(block instanceof IShearable)) return null;
         JsonObject o = J.obj("item", "minecraft:shears");
         try {
-            o.addProperty("shearable", ((net.minecraftforge.common.IShearable) block)
-                .isShearable(new ItemStack(net.minecraft.init.Items.shears), w, x, y, z));
+            o.addProperty("shearable", ((IShearable) block)
+                .isShearable(new ItemStack(Items.shears), w, x, y, z));
         } catch (Throwable t) {
             o.addProperty("unreadable", true);
         }
@@ -167,16 +166,9 @@ public final class Tools {
     public static String carriedText(EntityPlayerMP p, World w, int x, int y, int z) {
         Block block = w.getBlock(x, y, z);
         int meta = w.getBlockMetadata(x, y, z);
-        String tool;
-        int need;
-        try {
-            tool = block.getHarvestTool(meta);
-            need = block.getHarvestLevel(meta);
-        } catch (Throwable t) {
-            tool = null;
-            need = -1;
-        }
-        boolean named = tool != null && !tool.isEmpty();
+        JsonObject needs = needs(block, meta);
+        boolean named = needs.has("tool") && !needs.has("unreadable");
+        int need = J.i(needs, "level", -1);
         StringBuilder sb = new StringBuilder();
         for (JsonElement e : explain(p, w, x, y, z)) {
             JsonObject c = e.getAsJsonObject();
@@ -210,20 +202,15 @@ public final class Tools {
      */
     private static void describeTool(JsonObject o, ItemStack s, Block block, int meta) {
         if (s == null) return;
-        String tool = null;
-        try {
-            tool = block.getHarvestTool(meta);
-        } catch (Throwable t) {
-            // unreadable
-        }
+        String tool = Reflect.or(null, () -> block.getHarvestTool(meta));
         try {
             if (tool != null && !tool.isEmpty()) o.addProperty("level", s.getItem()
                 .getHarvestLevel(s, tool));
-            java.util.Set<String> classes = s.getItem()
+            Set<String> classes = s.getItem()
                 .getToolClasses(s);
             if (classes != null && !classes.isEmpty()) {
                 JsonObject c = new JsonObject();
-                for (String k : new java.util.TreeSet<>(classes)) c.addProperty(k, s.getItem()
+                for (String k : new TreeSet<>(classes)) c.addProperty(k, s.getItem()
                     .getHarvestLevel(s, k));
                 o.add("classes", c);
             }
@@ -245,7 +232,7 @@ public final class Tools {
                 ItemStack s = slot < 0 ? null : (slot == cur ? saved : inv.mainInventory[slot]);
                 if (slot >= 0 && (s == null || s.getMaxStackSize() != 1)) continue;
                 boolean excluded = s != null
-                    && alu.aiplayer.AiPlayerMod.config().excludedTools.contains(Names.itemId(s.getItem()));
+                    && AiPlayerMod.config().excludedTools.contains(Names.itemId(s.getItem()));
                 inv.mainInventory[cur] = s;
                 Choice c = evaluate(slot, block, meta, p, w, x, y, z);
                 JsonObject o = new JsonObject();
@@ -263,7 +250,7 @@ public final class Tools {
     }
 
     /** Holds the chosen tool, or puts tools away when none is needed so they are not worn for nothing. */
-    public static void hold(alu.aiplayer.bot.Bot bot, Choice choice) {
+    public static void hold(Bot bot, Choice choice) {
         EntityPlayerMP p = bot.player();
         if (choice.slot >= 0) {
             Inventories.hold(bot, choice.slot);

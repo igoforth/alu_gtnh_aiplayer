@@ -1,7 +1,7 @@
 package alu.aiplayer.world;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 import net.minecraft.block.Block;
@@ -12,6 +12,7 @@ import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
+import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
@@ -73,10 +74,13 @@ public final class PlayerView {
         return o;
     }
 
+    @Desugar
+    private record Seen(TileEntity te, double dist, double rank) {}
+
     /** The containers in front of the player, the ones most squarely in view and nearest first. */
     private static JsonArray ahead(World w, Vec3 eye, Vec3 look) {
         int ex = (int) Math.floor(eye.xCoord), ey = (int) Math.floor(eye.yCoord), ez = (int) Math.floor(eye.zCoord);
-        final List<Object[]> seen = new ArrayList<>();
+        List<Seen> seen = new ArrayList<>();
         for (TileEntity te : WorldQueries
             .tileEntities(w, ex - AHEAD_RANGE, ez - AHEAD_RANGE, ex + AHEAD_RANGE, ez + AHEAD_RANGE)) {
             if (Math.abs(te.yCoord - ey) > AHEAD_RANGE) continue;
@@ -88,15 +92,15 @@ public final class PlayerView {
             // Roughly what fills the screen: within 50 degrees of where they look.
             if (cos < 0.64) continue;
             // Squarely ahead beats near: a chest two blocks off to the side is not "the one in front of me".
-            seen.add(new Object[] { te, dist, dist * (2.0 - cos) });
+            seen.add(new Seen(te, dist, dist * (2.0 - cos)));
         }
-        Collections.sort(seen, (a, b) -> Double.compare((Double) a[2], (Double) b[2]));
+        seen.sort(Comparator.comparingDouble(Seen::rank));
         JsonArray out = new JsonArray();
-        for (Object[] s : seen) {
+        for (Seen s : seen) {
             if (out.size() >= AHEAD_LIMIT) break;
-            TileEntity te = (TileEntity) s[0];
+            TileEntity te = s.te;
             JsonObject c = thing(w, te.xCoord, te.yCoord, te.zCoord);
-            c.addProperty("dist", J.round((Double) s[1]));
+            c.addProperty("dist", J.round(s.dist));
             JsonArray attached = WorldQueries.attached(w, te);
             if (attached.size() > 0) c.add("attached", attached);
             out.add(c);

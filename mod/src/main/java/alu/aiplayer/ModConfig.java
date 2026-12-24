@@ -5,16 +5,21 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import alu.aiplayer.bot.BotManager;
+import alu.aiplayer.brain.BrainSupervisor;
 import alu.aiplayer.util.J;
+import alu.aiplayer.util.JsonFile;
 
 /**
  * Settings in config/aiplayer/aiplayer.json. Missing keys are filled with defaults and written back; keys this
@@ -26,7 +31,7 @@ public final class ModConfig {
     public int bridgePort = 25590;
     /**
      * How many bots may be online at once: the leader and those it calls in. Never more than
-     * {@link alu.aiplayer.bot.BotManager#MAX_BOTS}, whatever is written here.
+     * {@link BotManager#MAX_BOTS}, whatever is written here.
      */
     public int maxBots = 7;
     /** Where the leader's web panel listens. The bots it calls in take a free port on 127.0.0.1. */
@@ -41,7 +46,7 @@ public final class ModConfig {
     public List<String> panelWhitelist = new ArrayList<>();
     /**
      * How many bots the leader may call in, each with a brain process of its own (about 350 MB). At most
-     * {@link alu.aiplayer.brain.BrainSupervisor#MAX_SUBORDINATES}; a lower number here lowers it, a higher one does
+     * {@link BrainSupervisor#MAX_SUBORDINATES}; a lower number here lowers it, a higher one does
      * not raise it.
      */
     public int maxSubordinates = 6;
@@ -146,7 +151,7 @@ public final class ModConfig {
         JsonObject o = new JsonObject();
         try {
             if (file.isFile()) {
-                o = J.parseObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+                o = JsonFile.object(file);
             }
         } catch (Exception e) {
             AiPlayerMod.LOG.error("Cannot read {}; using defaults", file, e);
@@ -157,26 +162,21 @@ public final class ModConfig {
         c.panelHost = J.str(o, "panelHost", c.panelHost);
         c.panelPort = J.i(o, "panelPort", c.panelPort);
         if (c.panelPort < 0 || c.panelPort > 65535) c.panelPort = new ModConfig().panelPort;
-        c.panelAccess = stringList(o, "panelAccess", c.panelAccess);
-        c.panelWhitelist = stringList(o, "panelWhitelist", c.panelWhitelist);
+        c.panelAccess = strings(o, "panelAccess", c.panelAccess, new ArrayList<>());
+        c.panelWhitelist = strings(o, "panelWhitelist", c.panelWhitelist, new ArrayList<>());
         c.maxSubordinates = Math.max(0, J.i(o, "maxSubordinates", c.maxSubordinates));
         c.nodeMirror = J.str(o, "nodeMirror", c.nodeMirror);
         c.brainProxy = J.str(o, "brainProxy", c.brainProxy);
-        JsonArray first = J.array(o, "newBotCommands");
-        if (first != null) for (JsonElement e : first) c.newBotCommands.add(e.getAsString());
+        strings(o, "newBotCommands", c.newBotCommands, c.newBotCommands);
         c.defaultInvulnerable = J.bool(o, "defaultInvulnerable", c.defaultInvulnerable);
         c.defaultHunger = J.bool(o, "defaultHunger", c.defaultHunger);
         c.sprint = J.bool(o, "sprint", c.sprint);
-        c.allowedCommands = stringSet(o, "allowedCommands", c.allowedCommands);
+        c.allowedCommands = strings(o, "allowedCommands", c.allowedCommands, new HashSet<>());
         c.maxTravel = Math.max(16, J.i(o, "maxTravel", c.maxTravel));
-        c.excludedTools = stringSet(o, "excludedTools", c.excludedTools);
-        c.naturalBlocks = stringSet(o, "naturalBlocks", c.naturalBlocks);
-        c.doorBlocks = stringSet(o, "doorBlocks", c.doorBlocks);
-        JsonArray filler = J.array(o, "fillerBlocks");
-        if (filler != null) {
-            c.fillerBlocks = new ArrayList<>();
-            for (JsonElement e : filler) c.fillerBlocks.add(e.getAsString());
-        }
+        c.excludedTools = strings(o, "excludedTools", c.excludedTools, new HashSet<>());
+        c.naturalBlocks = strings(o, "naturalBlocks", c.naturalBlocks, new HashSet<>());
+        c.doorBlocks = strings(o, "doorBlocks", c.doorBlocks, new HashSet<>());
+        c.fillerBlocks = strings(o, "fillerBlocks", c.fillerBlocks, new ArrayList<>());
         c.save(file, o);
         return c;
     }
@@ -191,25 +191,15 @@ public final class ModConfig {
                 .toLowerCase()
                 .split("\\s+");
             if (want.length == 0 || want.length > words.length) continue;
-            boolean match = true;
-            for (int i = 0; i < want.length; i++) if (!want[i].equals(words[i])) match = false;
-            if (match) return true;
+            if (Arrays.asList(words).subList(0, want.length).equals(Arrays.asList(want))) return true;
         }
         return false;
     }
 
-    private static List<String> stringList(JsonObject o, String key, List<String> def) {
+    /** Fills {@code out} with the texts of a list setting; {@code def} when the file has none. */
+    private static <C extends Collection<String>> C strings(JsonObject o, String key, C def, C out) {
         JsonArray a = J.array(o, key);
         if (a == null) return def;
-        List<String> out = new ArrayList<>();
-        for (JsonElement e : a) out.add(e.getAsString());
-        return out;
-    }
-
-    private static Set<String> stringSet(JsonObject o, String key, Set<String> def) {
-        JsonArray a = J.array(o, key);
-        if (a == null) return def;
-        Set<String> out = new HashSet<>();
         for (JsonElement e : a) out.add(e.getAsString());
         return out;
     }
@@ -218,14 +208,14 @@ public final class ModConfig {
     private void save(File file, JsonObject o) {
         J.put(o,
             "bridgeHost", bridgeHost, "bridgePort", bridgePort, "maxBots", maxBots, "panelHost", panelHost,
-            "panelPort", panelPort, "panelAccess", toArray(panelAccess), "panelWhitelist", toArray(panelWhitelist),
+            "panelPort", panelPort, "panelAccess", J.strings(panelAccess), "panelWhitelist", J.strings(panelWhitelist),
             "maxSubordinates", maxSubordinates, "nodeMirror", nodeMirror, "brainProxy", brainProxy,
-            "newBotCommands", toArray(newBotCommands), "defaultInvulnerable", defaultInvulnerable,
+            "newBotCommands", J.strings(newBotCommands), "defaultInvulnerable", defaultInvulnerable,
             "defaultHunger", defaultHunger, "sprint", sprint,
-            "allowedCommands", toArray(new java.util.TreeSet<>(allowedCommands)), "maxTravel", maxTravel,
-            "excludedTools", toArray(new java.util.TreeSet<>(excludedTools)),
-            "naturalBlocks", toArray(new java.util.TreeSet<>(naturalBlocks)),
-            "doorBlocks", toArray(new java.util.TreeSet<>(doorBlocks)), "fillerBlocks", toArray(fillerBlocks));
+            "allowedCommands", J.strings(new TreeSet<>(allowedCommands)), "maxTravel", maxTravel,
+            "excludedTools", J.strings(new TreeSet<>(excludedTools)),
+            "naturalBlocks", J.strings(new TreeSet<>(naturalBlocks)),
+            "doorBlocks", J.strings(new TreeSet<>(doorBlocks)), "fillerBlocks", J.strings(fillerBlocks));
         try {
             file.getParentFile()
                 .mkdirs();
@@ -238,9 +228,4 @@ public final class ModConfig {
         }
     }
 
-    private static JsonArray toArray(Iterable<String> values) {
-        JsonArray a = new JsonArray();
-        for (String v : values) a.add(J.prim(v));
-        return a;
-    }
 }

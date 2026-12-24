@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /** JSON files that people may also read and edit: UTF-8, indented, ending in a line break. */
@@ -20,6 +21,13 @@ public final class JsonFile {
     /** What the file holds, whatever kind of JSON it is. */
     public static JsonElement read(File file) throws IOException {
         return new JsonParser().parse(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+    }
+
+    /** The object the file holds; anything else in it is an error. */
+    public static JsonObject object(File file) throws IOException {
+        JsonElement e = read(file);
+        if (!e.isJsonObject()) throw new IllegalArgumentException("expected a JSON object");
+        return e.getAsJsonObject();
     }
 
     /** Writes the file as {@link AtomicFile#write} does, without a backup. */

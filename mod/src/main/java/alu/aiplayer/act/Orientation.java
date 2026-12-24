@@ -3,8 +3,10 @@ package alu.aiplayer.act;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 
@@ -413,6 +415,23 @@ public final class Orientation {
     }
 
     /**
+     * The item damages that may place a block as this meta, in the order to try them: what the block drops first,
+     * then the meta itself, then the rest.
+     */
+    public static Set<Integer> damagesFor(Block b, Item item, int meta) {
+        Set<Integer> order = new LinkedHashSet<>();
+        try {
+            order.add(b.damageDropped(meta));
+        } catch (Throwable t) {
+            // a block that cannot say
+        }
+        order.add(meta);
+        for (int d = 0; d < 16; d++) order.add(d);
+        order.removeIf(d -> d < 0 || (d > 0 && !item.getHasSubtypes()));
+        return order;
+    }
+
+    /**
      * The item damage to place {@code want} with, when the caller did not say: the variant whose clicks can give
      * that meta in this cell (what the block drops first, then the meta itself, then the rest). -1 when none can,
      * or when the block's placing code is one the body cannot foresee.
@@ -422,16 +441,7 @@ public final class Orientation {
         if (b == null) return -1;
         Rule r = rule(b);
         if (r == Rule.UNKNOWN) return -1;
-        List<Integer> order = new ArrayList<>();
-        try {
-            order.add(b.damageDropped(want));
-        } catch (Throwable t) {
-            // a block that cannot say
-        }
-        order.add(want);
-        for (int d = 0; d < 16; d++) if (!order.contains(d)) order.add(d);
-        for (int d : order) {
-            if (d < 0 || (d > 0 && !item.getHasSubtypes())) continue;
+        for (int d : damagesFor(b, item, want)) {
             Integer pm = Reflect.or(null, () -> placedMeta(item, d));
             if (pm != null && allOutcomes(r, ways(w, x, y, z, b, pm)).contains(want)) return d;
         }

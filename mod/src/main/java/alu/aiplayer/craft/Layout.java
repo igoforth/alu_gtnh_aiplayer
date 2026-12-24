@@ -14,8 +14,8 @@ import net.minecraftforge.oredict.ShapedOreRecipe;
 import net.minecraftforge.oredict.ShapelessOreRecipe;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
@@ -134,13 +134,9 @@ public final class Layout {
 
     public static boolean matches(Object cell, ItemStack stack) {
         if (stack == null) return false;
-        if (cell instanceof ItemStack) return OreDictionary.itemMatches((ItemStack) cell, stack, false);
-        if (cell instanceof List) {
-            for (Object o : (List<?>) cell) {
-                if (o instanceof ItemStack && OreDictionary.itemMatches((ItemStack) o, stack, false)) return true;
-            }
-        }
-        return false;
+        if (cell instanceof ItemStack s) return OreDictionary.itemMatches(s, stack, false);
+        return cell instanceof List<?> any
+            && any.stream().anyMatch(o -> o instanceof ItemStack s && OreDictionary.itemMatches(s, stack, false));
     }
 
     /**
@@ -154,11 +150,7 @@ public final class Layout {
         boolean changed = false;
         for (int i = 0; i < cells.length; i++) {
             Object given = cells[i], real = nativeLayout.cells[i];
-            if (given == null || real == null) {
-                if (given != real) return this;
-                continue;
-            }
-            if (given instanceof List) {
+            if (given == null || real == null || given instanceof List) {
                 // An ore choice must be the same registered list, not merely overlap a different ingredient.
                 if (given != real) return this;
                 continue;
@@ -224,26 +216,17 @@ public final class Layout {
         List<Object> out = new ArrayList<>();
         for (Object c : cells) {
             if (c == null) continue;
-            boolean seen = false;
-            for (Object o : out) {
-                if (same(o, c)) {
-                    seen = true;
-                    break;
-                }
-            }
-            if (!seen) out.add(c);
+            if (out.stream().noneMatch(o -> same(o, c))) out.add(c);
         }
         return out;
     }
 
     public static boolean same(Object a, Object b) {
         if (a == b) return true;
-        if (a instanceof ItemStack && b instanceof ItemStack) {
-            ItemStack x = (ItemStack) a, y = (ItemStack) b;
-            return x.getItem() == y.getItem() && x.getItemDamage() == y.getItemDamage()
-                && ItemStack.areItemStackTagsEqual(x, y);
-        }
-        return false;
+        return a instanceof ItemStack x && b instanceof ItemStack y
+            && x.getItem() == y.getItem()
+            && x.getItemDamage() == y.getItemDamage()
+            && ItemStack.areItemStackTagsEqual(x, y);
     }
 
     public int cellsWanting(Object kind) {
