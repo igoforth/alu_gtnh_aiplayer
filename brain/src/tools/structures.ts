@@ -19,7 +19,9 @@
 //     casing and the world a machine part (the owner put a hatch there), that counts as right too and not as
 //     something to replace.
 
-import { BridgeError } from '../bridge/protocol.ts'
+import { expandRuns } from './blueprint.ts'
+import { unlessRefused } from './refusals.ts'
+import type { At } from './where.ts'
 import type { InventoryItem } from '../bridge/protocol.ts'
 import { N_, _ } from '../i18n/agent.ts'
 import { StructureBook, structureCells } from '../packdata/index.ts'
@@ -208,12 +210,6 @@ export const findStructure: Tool = {
 export type Facing = 'south' | 'west' | 'north' | 'east'
 const FACINGS: readonly Facing[] = ['south', 'west', 'north', 'east']
 
-interface At {
-  x: number
-  y: number
-  z: number
-}
-
 export interface StructureChange extends At {
   /** What is there now; null is empty. */
   from: { id: string; meta: number } | null
@@ -266,14 +262,7 @@ async function readBox(ctx: ToolContext, a: At, b: At, dim: number | undefined):
     unloaded?: number
   }
   const size = { x: max.x - min.x + 1, y: max.y - min.y + 1, z: max.z - min.z + 1 }
-  const cells = new Uint16Array(size.x * size.y * size.z)
-  const runs = raw.runs ?? []
-  let at = 0
-  for (let i = 0; i + 1 < runs.length && at < cells.length; i += 2) {
-    const count = Math.min(runs[i + 1]!, cells.length - at)
-    if (runs[i] !== 0) cells.fill(runs[i]!, at, at + count)
-    at += count
-  }
+  const cells = expandRuns(raw.runs ?? [], new Uint16Array(size.x * size.y * size.z))
   return { min, size, palette: (raw.palette ?? []).map((p) => ({ id: typeof p.id === 'string' ? p.id : '?', meta: typeof p.meta === 'number' ? p.meta : 0 })), cells, unloaded: raw.unloaded ?? 0 }
 }
 
@@ -440,10 +429,7 @@ export const checkStructure: Tool = {
       if (n) n.count++
       else need.set(itemKey(ch.to), { ...ch.to, count: 1 })
     }
-    const have = await onHand(ctx, [...need.values()]).catch((e: unknown) => {
-      if (e instanceof BridgeError) return undefined
-      throw e
-    })
+    const have = await unlessRefused(() => onHand(ctx, [...need.values()]))
     const needs = [...need.values()].map((n) => {
       const h = have?.get(itemKey(n))
       return { id: n.id, meta: n.meta, name: partName(n), count: n.count, ...(h ? { carried: h.carried, stored: h.stored, short: Math.max(0, n.count - h.carried - h.stored) } : {}) }

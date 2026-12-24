@@ -787,6 +787,13 @@ export function fluidsNamed(fluids: FluidTable | undefined, text: string): reado
   return direct ? [direct] : (fluids?.search(text).exact ?? [])
 }
 
+/** The one fluid this text names, or why it is none. */
+export function fluidNamed(fluids: FluidTable | undefined, text: string): FluidInfo | { error: string } {
+  const found = fluidsNamed(fluids, text)
+  if (found.length === 1) return found[0]!
+  return { error: found.length === 0 ? `No fluid is named "${text}": give its internal name (find_item shows it in brackets).` : `${found.length} fluids are named "${text}": ${found.map(fluidLabel).join(', ')}. Give the internal name in the brackets.` }
+}
+
 /**
  * Recipes that make (or use) this fluid: GregTech's pages have it in fout / fin; other pages draw fluids as "fluid
  * display" items, which count too.

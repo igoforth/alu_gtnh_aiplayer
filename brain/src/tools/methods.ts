@@ -19,7 +19,7 @@ import { gameName } from '../packdata/names.ts'
 import { METHOD_TEXT_MAX_CHARS, METHOD_WHY_MAX_CHARS, ORDER_KEY, machineKey, partKey, readyKey, sameKey, thingKey } from '../store/methods.ts'
 import type { MachineMethod, Method, MethodBy, MethodPos, OrderMethod, PartMethod, ReadyMethod, RecipeMark, ThingMethod } from '../store/methods.ts'
 import { serves, thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
-import { circuitOf, fluidOptions, fluidLabel, fluidText, isTool, lookAround, mergedSlots, namer, productName, quantity, slotName } from './recipe-book.ts'
+import { circuitOf, fluidOptions, fluidLabel, fluidNamed, fluidText, isTool, lookAround, mergedSlots, namer, productName, quantity, slotName } from './recipe-book.ts'
 import type { Namer } from './recipe-book.ts'
 import { N_, _ } from '../i18n/agent.ts'
 import { arr, bool, int, obj, pos, str } from './schema.ts'
@@ -284,6 +284,9 @@ export function methodState(m: Method, env: { book?: RecipeBook | undefined; ite
 /** What "ready-made" covers: ingot parts / ingotSteel / Steel Ingot [id/meta]. */
 export const readyWhat = (m: ReadyMethod): string => (m.match === 'prefix' ? `${m.text} parts` : m.match === 'ore' ? m.text : `${m.name ?? m.text} [${m.meta !== undefined ? `${m.text}/${m.meta}` : `${m.text}, any meta`}]`)
 
+/** What a machine is for, and the containers that go with it. */
+const machineUse = (m: MachineMethod): string => [m.does, ...(m.feed ? [`feed: ${formatPos(m.feed)}`] : []), ...(m.collect ? [`collect: ${formatPos(m.collect)}`] : []), ...(m.keep ? [`do not touch: ${m.keep}`] : [])].join('; ')
+
 export function methodLine(m: Method, env: { book?: RecipeBook | undefined; items?: ItemTable | undefined } = {}): string {
   const tail = ` — ${methodSource(m)} [key ${m.key}]`
   // The method's name, the item or the ore dictionary name can't be found now: say so truthfully
@@ -293,8 +296,7 @@ export function methodLine(m: Method, env: { book?: RecipeBook | undefined; item
   if (m.kind === 'ready') return `${readyWhat(m)}: taken ready-made, not made${gone}${tail}`
   if (m.kind === 'same') return `same ingredients: ${m.use} over ${m.over}${m.noTools ? ` (only when the ${m.use} recipe needs no tools)` : ''}${gone}${tail}`
   if (m.kind === 'machine') {
-    const parts = [m.does, ...(m.feed ? [`feed: ${formatPos(m.feed)}`] : []), ...(m.collect ? [`collect: ${formatPos(m.collect)}`] : []), ...(m.keep ? [`do not touch: ${m.keep}`] : [])]
-    return `${m.name ?? 'machine'} at ${formatPos(m)}: ${parts.join('; ')}${tail}`
+    return `${m.name ?? 'machine'} at ${formatPos(m)}: ${machineUse(m)}${tail}`
   }
   // Recipe: match it back to its current number; say so truthfully when that fails
   const book = env.book
@@ -443,10 +445,8 @@ export function buildMethod(input: MethodInput, env: MethodEnv): { entry: Method
   if (!recipe) return { error: `There is no recipe #${input.recipe}. Take the number from find_recipes (numbers change when the recipe book is re-exported).` }
   const nm = namer(env.items, env.fluids)
   if (input.fluid !== undefined) {
-    const wanted = input.fluid.trim()
-    const found = env.fluids?.get(wanted) ? [env.fluids.get(wanted)!] : (env.fluids?.search(wanted).exact ?? [])
-    if (found.length !== 1) return { error: found.length === 0 ? `No fluid is named "${wanted}": give its internal name (find_item shows it in brackets).` : `${found.length} fluids are named "${wanted}": ${found.map(fluidLabel).join(', ')}. Give the internal name in the brackets.` }
-    const fluid = found[0]!
+    const fluid = fluidNamed(env.fluids, input.fluid.trim())
+    if ('error' in fluid) return fluid
     if (!recipe.fout.some((f) => f.f === fluid.fluid)) return { error: `Recipe #${recipe.ref} (${recipe.handler.name}) does not give ${fluidLabel(fluid)}: it is ${recipeText(recipe, nm)}.` }
     return { entry: { ...common, kind: 'thing', key: thingKey(thingKeyOfFluid(fluid.fluid)), thing: thingKeyOfFluid(fluid.fluid), name: gameName(fluid), recipe: recipeMark(recipe, env.items, env.fluids) } }
   }
@@ -488,8 +488,7 @@ export function methodNoteForThing(methods: MethodAccess | undefined, env: { boo
 export function methodNoteForMachine(methods: MethodAccess | undefined, at: MethodPos): string | undefined {
   const m = methods?.machineAt(at)
   if (!m) return undefined
-  const parts = [m.does, ...(m.feed ? [`feed: ${formatPos(m.feed)}`] : []), ...(m.collect ? [`collect: ${formatPos(m.collect)}`] : []), ...(m.keep ? [`do not touch: ${m.keep}`] : [])]
-  return `in the base's methods: ${parts.join('; ')} — ${methodSource(m)}`
+  return `in the base's methods: ${machineUse(m)} — ${methodSource(m)}`
 }
 
 // ── Tools ──

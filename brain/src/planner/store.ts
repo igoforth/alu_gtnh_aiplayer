@@ -3,6 +3,7 @@ import { copyFile, link, lstat, mkdir, open, readdir, rmdir, unlink } from 'node
 import type { FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
+import { array, energyTotals, object } from './loose.ts'
 
 export const PLANNER_RECORD_VERSION = 1
 export const PLANNER_RECORD_MAX_BYTES = 64 * 1024 * 1024
@@ -157,11 +158,6 @@ export function plannerPage<T>(items: readonly T[], options: { offset?: number; 
   return { items: page, offset, limit, total: items.length, more, nextOffset: more ? offset + page.length : null }
 }
 
-function object(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
-}
-function array(value: unknown): unknown[] { return Array.isArray(value) ? value : [] }
-
 export function recordStatus(record: PlannerRecord): string {
   const explanation = object(record.explanation)
   const status = explanation.status
@@ -186,22 +182,18 @@ export function recordSummary(record: PlannerRecord): PlannerRecordSummary {
     status: recordStatus(record),
     counts: {
       goals: goals.length,
-      unmetGoals: goals.reduce<number>((count, goal) => count + (object(goal).met === true ? 0 : 1), 0),
+      unmetGoals: goals.filter((goal) => object(goal).met !== true).length,
       machines: array(explanation.machines).length,
       shortfalls: array(explanation.shortfalls).length,
       forcedFlows: array(explanation.forcedFlows).length,
       externalInputs: array(explanation.externalInputs).length,
       externalOutputs: array(explanation.externalOutputs).length,
       issues: issues.length,
-      errors: issues.reduce<number>((count, issue) => count + (object(issue).severity === 'error' ? 1 : 0), 0),
-      warnings: issues.reduce<number>((count, issue) => count + (object(issue).severity === 'warning' ? 1 : 0), 0),
+      errors: issues.filter((issue) => object(issue).severity === 'error').length,
+      warnings: issues.filter((issue) => object(issue).severity === 'warning').length,
       assumptions: array(explanation.assumptions).length,
     },
-    ...(typeof explanation.totalEuT === 'number' && Number.isFinite(explanation.totalEuT) ? { totalEuT: explanation.totalEuT } : {}),
-    ...(typeof explanation.averageEuT === 'number' && Number.isFinite(explanation.averageEuT) ? { averageEuT: explanation.averageEuT } : {}),
-    ...(typeof explanation.buildPeakEuT === 'number' && Number.isFinite(explanation.buildPeakEuT) ? { buildPeakEuT: explanation.buildPeakEuT } : {}),
-    ...(typeof explanation.averageSteamMbPerSecond === 'number' && Number.isFinite(explanation.averageSteamMbPerSecond) ? { averageSteamMbPerSecond: explanation.averageSteamMbPerSecond } : {}),
-    ...(typeof explanation.buildPeakSteamMbPerSecond === 'number' && Number.isFinite(explanation.buildPeakSteamMbPerSecond) ? { buildPeakSteamMbPerSecond: explanation.buildPeakSteamMbPerSecond } : {}),
+    ...energyTotals(explanation, (value): value is number => Number.isFinite(value)),
     ...(typeof name === 'string' ? { namePreview: name.slice(0, 120), namePreviewTruncated: name.length > 120 } : {}),
     ...(record.error !== undefined ? {
       errorCode: record.error.code.slice(0, 80),
@@ -230,6 +222,14 @@ async function openRecord(file: string): Promise<FileHandle> {
 
 const RECORD_FILE = /^pp_[0-9a-f]{32}\.json$/
 const UNREADABLE_RETRY_MS = 60_000
+
+/** What a folder holds: nothing when it is not there. */
+const entriesOf = (directory: string) => readdir(directory, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+  if (error.code === 'ENOENT') return []
+  throw error
+})
+const recordIds = async (directory: string): Promise<string[]> => (await entriesOf(directory)).filter((file) => RECORD_FILE.test(file.name)).map((file) => file.name.slice(0, -5))
+const newestFirst = (a: PlannerRecordSummary, b: PlannerRecordSummary): number => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
 
 /** Append-only files: publish a fully fsynced inode with link(), which never replaces an old record. */
 export class PlannerStore {
@@ -306,17 +306,9 @@ export class PlannerStore {
 
   async list(options: { offset?: number; limit?: number } = {}): Promise<PlannerPage<PlannerRecordSummary>> {
     plannerPage([], options)
-    let files
-    try { files = await readdir(this.directory, { withFileTypes: true }) } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return plannerPage([], options)
-      throw error
-    }
     const summaries: PlannerRecordSummary[] = []
-    for (const file of files) {
-      if (RECORD_FILE.test(file.name)) summaries.push(recordSummary(await this.get(file.name.slice(0, -5))))
-    }
-    summaries.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
-    return plannerPage(summaries, options)
+    for (const id of await recordIds(this.directory)) summaries.push(recordSummary(await this.get(id)))
+    return plannerPage(summaries.sort(newestFirst), options)
   }
 
   /**
@@ -333,11 +325,7 @@ export class PlannerStore {
   latestSummaries(): readonly PlannerRecordSummary[] { return this.latest }
 
   private async readSummaries(): Promise<PlannerRecordSummary[]> {
-    const names = await readdir(this.directory).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return []
-      throw error
-    })
-    const ids = new Set(names.filter((name) => RECORD_FILE.test(name)).map((name) => name.slice(0, -5)))
+    const ids = new Set(await recordIds(this.directory))
     for (const id of this.known.keys()) if (!ids.has(id)) this.known.delete(id)
     const now = Date.now()
     for (const id of ids) {
@@ -345,8 +333,7 @@ export class PlannerStore {
       if (typeof seen === 'object' || (typeof seen === 'number' && now - seen < UNREADABLE_RETRY_MS)) continue
       try { this.known.set(id, recordSummary(await this.get(id))) } catch { this.known.set(id, now) }
     }
-    this.latest = [...this.known.values()].filter((entry) => typeof entry === 'object')
-      .sort((x, y) => y.createdAt.localeCompare(x.createdAt) || y.id.localeCompare(x.id))
+    this.latest = [...this.known.values()].filter((entry) => typeof entry === 'object').sort(newestFirst)
     return this.latest
   }
 
@@ -357,13 +344,8 @@ export class PlannerStore {
   async adopt(from: string): Promise<number> {
     const source = path.resolve(from)
     if (source === this.directory) return 0
-    let files
-    try { files = await readdir(source, { withFileTypes: true }) } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
-      throw error
-    }
     let moved = 0
-    for (const file of files) {
+    for (const file of await entriesOf(source)) {
       if (!file.isFile() || !RECORD_FILE.test(file.name)) continue
       await mkdir(this.directory, { recursive: true, mode: 0o700 })
       try {

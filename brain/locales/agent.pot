@@ -216,7 +216,7 @@ msgid ", waits: {{waits}} ({{seconds}} s in all)"
 msgstr ""
 
 #. Keep the placeholders: {{cost}}
-#: src/tools/materials.ts:601
+#: src/tools/materials.ts:608
 msgid "- for the chisel steps: a chisel (an item; find_item \"chisel\"), which is not used up as an ingredient — {{cost}}."
 msgstr ""
 
@@ -394,7 +394,7 @@ msgstr ""
 msgid "A watcher it set triggered"
 msgstr ""
 
-#: src/tools/methods.ts:546
+#: src/tools/methods.ts:545
 msgid "A way, e.g. \"Shaped Crafting\"."
 msgstr ""
 
@@ -692,7 +692,7 @@ msgstr ""
 msgid "How each kind of part is made ({{n}} entries, by ore dictionary prefix):"
 msgstr ""
 
-#: src/tools/structures.ts:176
+#: src/tools/structures.ts:178
 msgid "How it is built (the machine's own notes; \"any casing\" means that part may replace any casing):"
 msgstr ""
 
@@ -1519,7 +1519,7 @@ msgstr ""
 msgid "The line saying when to read this manual can be at most {{max}} characters"
 msgstr ""
 
-#: src/tools/structures.ts:140
+#: src/tools/structures.ts:142
 msgid "The machine's name or part of it, English or Chinese, e.g. \"Electric Blast Furnace\"."
 msgstr ""
 
@@ -1573,7 +1573,7 @@ msgstr ""
 msgid "The model says the context is too long; compacting the history first, then trying again."
 msgstr ""
 
-#: src/tools/methods.ts:547
+#: src/tools/methods.ts:546
 msgid "The other way, e.g. \"Assembler\"."
 msgstr ""
 
@@ -1745,7 +1745,7 @@ msgstr ""
 msgid "The work line's model interface failed ({{error}}), so what it was doing stopped halfway. It tries again by itself in {{seconds}} s and carries on once it works again; retrying is unlikely to help with this kind of error, so someone needs to look at its model settings on the panel."
 msgstr ""
 
-#: src/tools/design.ts:259
+#: src/tools/design.ts:270
 msgid "There are no images. Your owner can upload some on the \"Schematics\" page of the control panel."
 msgstr ""
 
@@ -1987,7 +1987,7 @@ msgstr ""
 msgid "When two ways use the same materials (tools don't count as materials): use {{use}}, not {{over}}{{credit}}"
 msgstr ""
 
-#: src/tools/methods.ts:543
+#: src/tools/methods.ts:542
 msgid "With \"part\": the way, as find_recipes names it, e.g. \"Bending Machine\"."
 msgstr ""
 

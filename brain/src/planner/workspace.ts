@@ -2,6 +2,7 @@ import type { PackData } from '../packdata/index.ts'
 import { describeRecipes, prepareProject } from './adapter.ts'
 import { PlannerEngineError } from './engine.ts'
 import type { PlannerEngine } from './engine.ts'
+import { array, energyTotals, object } from './loose.ts'
 import { NATIVE_PROJECT_EXAMPLE } from './model.ts'
 import type { DescribeOptions, ReportSummary } from './model.ts'
 import { summarizeReport } from './report.ts'
@@ -58,11 +59,6 @@ export interface PlannerRecordSummaryView {
   error?: PlannerRecord['error']
 }
 
-function object(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
-}
-function array(value: unknown): unknown[] { return Array.isArray(value) ? value : [] }
-
 const operatingWarnings = new Set(['FORCED_IMPORT', 'FORCED_EXPORT', 'TIER_RAISED', 'NATIVE_MACHINE_WARNING', 'NATIVE_BOTTLENECK', 'PIN_DROPPED', 'INCOMPLETE_ALTERNATIVES'])
 
 function sortedDiagnostics(issues: unknown[]): unknown[] {
@@ -90,11 +86,7 @@ export function plannerRecordSummary(record: PlannerRecord): PlannerRecordSummar
     shortfalls: array(explanation.shortfalls), externalInputs: array(explanation.externalInputs),
     forcedFlows: array(explanation.forcedFlows), assumptions: array(explanation.assumptions),
     issues: sortedDiagnostics(array(explanation.issues).length ? array(explanation.issues) : record.issues),
-    ...(explanation.totalEuT !== undefined ? { totalEuT: explanation.totalEuT } : {}),
-    ...(explanation.averageEuT !== undefined ? { averageEuT: explanation.averageEuT } : {}),
-    ...(explanation.buildPeakEuT !== undefined ? { buildPeakEuT: explanation.buildPeakEuT } : {}),
-    ...(explanation.averageSteamMbPerSecond !== undefined ? { averageSteamMbPerSecond: explanation.averageSteamMbPerSecond } : {}),
-    ...(explanation.buildPeakSteamMbPerSecond !== undefined ? { buildPeakSteamMbPerSecond: explanation.buildPeakSteamMbPerSecond } : {}),
+    ...energyTotals(explanation),
     ...(record.error !== undefined ? { error: record.error } : {}),
   }
 }
@@ -132,8 +124,7 @@ function sectionItems(record: PlannerRecord, section: PlannerReadSection, summar
     case 'nodes': return keyed(report.nodes, 'node')
     case 'machines': return array(explanation.machines)
     case 'energy': return [
-      { kind: 'totals', ...Object.fromEntries(['totalEuT', 'averageEuT', 'buildPeakEuT', 'averageSteamMbPerSecond', 'buildPeakSteamMbPerSecond']
-        .filter((key) => explanation[key] !== undefined).map((key) => [key, explanation[key]])) },
+      { kind: 'totals', ...energyTotals(explanation) },
       ...array(explanation.machines).filter((machine) => object(machine).energy !== undefined).map((machine) => ({
         kind: 'machine', nodeId: object(machine).nodeId, energy: object(machine).energy,
       })),

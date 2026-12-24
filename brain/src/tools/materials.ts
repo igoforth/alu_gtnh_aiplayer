@@ -45,7 +45,7 @@ import {
   carried,
   fluidInside,
   fluidLabel,
-  fluidsNamed,
+  fluidNamed,
   itemRef,
   lookAround,
   machineParts,
@@ -137,6 +137,13 @@ function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | unde
   const makes = new Map<number, string>()
   const all = methods?.list() ?? []
   const order = methods?.order()
+  // The pages a way's name stands for, looked up once for the whole tree
+  const pages = new Map<string, Set<RecipeHandler>>()
+  const pagesOf = (way: string): Set<RecipeHandler> => {
+    const found = pages.get(way) ?? new Set(handlersOf(env.book, way))
+    pages.set(way, found)
+    return found
+  }
   const rules = all.filter((m): m is SameMethod => m.kind === 'same')
   return (thing, options, asked) => {
     // 1. Named this time: a recipe serves as the method for only one of its products
@@ -162,7 +169,7 @@ function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | unde
     // 3. The method for its kind of part
     const part = partMethodFor(all, oresOfThing(thing, env.items))
     if (part) {
-      const ways = new Set(handlersOf(env.book, part.entry.way))
+      const ways = pagesOf(part.entry.way)
       const recipe = options.recipes(PART_SCAN, (way) => ways.has(way)).find((r) => part.entry.from === undefined || comesFrom(r, part.entry.from, part.material, env.items))
       if (recipe) return { recipe, note: { ...note, rule: 'part', method: part.entry } }
       note.partMiss = part.entry
@@ -170,8 +177,8 @@ function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | unde
     // 3b. Which to use when two methods take the same materials: both can make it, and a pair of their recipes takes
     // the same materials (when use must need no tools, that one needs none)
     for (const rule of rules) {
-      const useWays = new Set(handlersOf(env.book, rule.use))
-      const overWays = new Set(handlersOf(env.book, rule.over))
+      const useWays = pagesOf(rule.use)
+      const overWays = pagesOf(rule.over)
       const over = options.recipes(PART_SCAN, (way) => overWays.has(way))
       if (over.length === 0) continue
       for (const recipe of options.recipes(PART_SCAN, (way) => useWays.has(way))) {
@@ -181,7 +188,7 @@ function chooseByMethods(chosen: readonly Recipe[], methods: MethodAccess | unde
     }
     // 4. Overall order
     for (const way of order?.ways ?? []) {
-      const ways = new Set(handlersOf(env.book, way))
+      const ways = pagesOf(way)
       const recipe = options.first((w) => ways.has(w))
       if (recipe) return { recipe, note: { ...note, rule: 'order', method: order!, orderWay: way } }
     }
@@ -404,9 +411,9 @@ export const totalMaterials: Tool = {
     let liquid: FluidInfo | undefined
     if (wantsFluid) {
       const text = i.fluid!.trim()
-      const found = fluidsNamed(ctx.packdata?.fluids, text)
-      if (found.length !== 1) return fail(found.length === 0 ? `No fluid is named "${text}": give its internal name (find_item shows it in brackets).` : `${found.length} fluids are named "${text}": ${found.map(fluidLabel).join(', ')}. Give the internal name in the brackets.`)
-      liquid = found[0]!
+      const found = fluidNamed(ctx.packdata?.fluids, text)
+      if ('error' in found) return fail(found.error)
+      liquid = found
     }
     const target = { id: (i.id ?? '').trim(), meta: i.meta ?? 0 }
     const targetLabel = liquid ? fluidLabel(liquid) : nm.label(target.id, target.meta)

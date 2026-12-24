@@ -5,11 +5,11 @@
 // aren't in the list any more but still run when called). haul_items is a library function: not in the list, called
 // from routines, and the model calling it directly starts the task too.
 
-import { BridgeError } from '../bridge/protocol.ts'
 import type { TaskSpec } from '../bridge/protocol.ts'
 import { COMMANDS, COMMAND_MAX_CHARS, COMMAND_REPLY_WAIT_MS, DEFAULT_ALLOWED_COMMANDS, HOME_NAME_RE, PLAYER_NAME_RE, TEAM_ID_RE, WHISPER_COMMAND_RE, WHISPER_FAILED_RE } from './commands.ts'
 import { formatPos, formatTask } from './format.ts'
 import { botBlock } from './observe.ts'
+import { answered, refusal } from './refusals.ts'
 import { arr, bool, int, num, obj, pos, str } from './schema.ts'
 import type { Schema } from './schema.ts'
 import { fail } from './types.ts'
@@ -107,9 +107,7 @@ async function sendCommand(ctx: ToolContext, command: string): Promise<string[]>
 }
 
 function withoutUndefined(task: Record<string, unknown>): TaskSpec {
-  const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(task)) if (v !== undefined) out[k] = v
-  return out as TaskSpec
+  return Object.fromEntries(Object.entries(task).filter(([, v]) => v !== undefined)) as TaskSpec
 }
 
 /** Starts or queues a task, and words the result as what the model should do next. */
@@ -150,10 +148,20 @@ export async function startTask(
  */
 const META_WORDS = 'default 0; only blocks of that meta are placed'
 
-function boxVolume(b: { x1: number; y1: number; z1: number; x2: number; y2: number; z2: number }): number {
-  return (Math.abs(b.x2 - b.x1) + 1) * (Math.abs(b.y2 - b.y1) + 1) * (Math.abs(b.z2 - b.z1) + 1)
+/** The failed result for a box too large for one task. */
+function tooLarge(b: { x1: number; y1: number; z1: number; x2: number; y2: number; z2: number }): ToolResult | undefined {
+  const volume = (Math.abs(b.x2 - b.x1) + 1) * (Math.abs(b.y2 - b.y1) + 1) * (Math.abs(b.z2 - b.z1) + 1)
+  return volume > BOX_MAX_VOLUME ? fail(`box volume is ${volume}; at most ${BOX_MAX_VOLUME} per task. Split it and queue the pieces.`) : undefined
 }
 
+const badPlayerName = (name: string): ToolResult | undefined => (PLAYER_NAME_RE.test(name) ? undefined : fail(`"${name}" is not a valid player name`))
+const badHomeName = (name: string): ToolResult | undefined => (HOME_NAME_RE.test(name) ? undefined : fail('home names may only contain letters, digits, _ and -'))
+
+/** Starts a task whose parameters are the tool's own, queue aside. */
+function startWith(ctx: ToolContext, type: string, i: TravelOptions & { queue?: boolean }, more: Record<string, unknown> = {}): Promise<ToolResult | string> {
+  const { queue: q, ...params } = i
+  return startTask(ctx, { type, ...params, ...safeTravel(i), ...more }, q)
+}
 
 // ── Moving ──
 
@@ -226,8 +234,7 @@ export const goToPlayer: Tool = {
     ['player'],
   ),
   async run(ctx, i: { player: string; range?: number; dig?: boolean; climb?: boolean; queue?: boolean }) {
-    if (!PLAYER_NAME_RE.test(i.player)) return fail(`"${i.player}" is not a valid player name`)
-    return startTask(ctx, { type: 'goto_player', player: i.player, range: i.range, dig: i.dig === true, climb: i.climb === true }, i.queue)
+    return badPlayerName(i.player) ?? startTask(ctx, { type: 'goto_player', player: i.player, range: i.range, dig: i.dig === true, climb: i.climb === true }, i.queue)
   },
 }
 
@@ -239,8 +246,7 @@ export const followPlayer: Tool = {
     ['player'],
   ),
   async run(ctx, i: { player: string; distance?: number; dig?: boolean; climb?: boolean; queue?: boolean }) {
-    if (!PLAYER_NAME_RE.test(i.player)) return fail(`"${i.player}" is not a valid player name`)
-    return startTask(ctx, { type: 'follow', player: i.player, distance: i.distance, dig: i.dig === true, climb: i.climb === true }, i.queue)
+    return badPlayerName(i.player) ?? startTask(ctx, { type: 'follow', player: i.player, distance: i.distance, dig: i.dig === true, climb: i.climb === true }, i.queue)
   },
 }
 
@@ -250,8 +256,7 @@ export const goHome: Tool = {
     'Teleport to one of your homes with /home (task). The fastest way to travel far. Homes are set with run_command ("sethome <name>"). Fails with "invalid" if there is no home of that name.',
   inputSchema: obj({ name: str('Home name.'), queue }, ['name']),
   async run(ctx, i: { name: string; queue?: boolean }) {
-    if (!HOME_NAME_RE.test(i.name)) return fail('home names may only contain letters, digits, _ and -')
-    return startTask(ctx, { type: 'home', name: i.name }, i.queue)
+    return badHomeName(i.name) ?? startTask(ctx, { type: 'home', name: i.name }, i.queue)
   },
 }
 
@@ -272,20 +277,15 @@ export const runCommand: Tool = {
     if (command.length === 0) return fail('The command is empty.')
     if (/[\u0000-\u001f\u007f\u00a7]/.test(command)) return fail('A command is one line of plain text: no line breaks, control characters or colour codes.')
     if (command.length > COMMAND_MAX_CHARS) return fail(`The command is ${command.length} characters; the game server takes at most ${COMMAND_MAX_CHARS}.`)
-    let output: string[]
-    try {
-      output = await sendCommand(ctx, command)
-    } catch (e) {
-      // Not on the allow list: say so truthfully and give the default list for reference (the body doesn't tell us
-      // the current one)
-      if (e instanceof BridgeError && e.code === 'denied' && /allow list/i.test(e.message)) {
-        return fail(
-          `The game server refused "/${command}": it is not on its allow list of commands for bots. Asking again gives the same answer. ` +
-            `The list is in the mod's config (allowedCommands) and cannot be read from here; unless your owner changed it, it holds: ${DEFAULT_ALLOWED_COMMANDS.join(', ')}. A player can run the command, or your owner can add it to the list.`,
-        )
-      }
-      throw e
-    }
+    // Not on the allow list: say so truthfully and give the default list for reference (the body doesn't tell us
+    // the current one)
+    const output = await answered(() => sendCommand(ctx, command), refusal({
+      denied: (why) => (/allow list/i.test(why)
+        ? `The game server refused "/${command}": it is not on its allow list of commands for bots. Asking again gives the same answer. ` +
+          `The list is in the mod's config (allowedCommands) and cannot be read from here; unless your owner changed it, it holds: ${DEFAULT_ALLOWED_COMMANDS.join(', ')}. A player can run the command, or your owner can add it to the list.`
+        : undefined),
+    }))
+    if ('content' in output) return output
     // A whisper sent this way (tell / msg / w) also counts as "already spoke to someone": otherwise the text it
     // leaves at the end of this turn would be said publicly once more as a fallback.
     // One that wasn't delivered because the other person is offline doesn't count (judged by the echo, as in
@@ -315,7 +315,8 @@ export const setHome: Tool = {
     ['name'],
   ),
   async run(ctx, i: { name: string; note?: string }) {
-    if (!HOME_NAME_RE.test(i.name)) return fail('home names may only contain letters, digits, _ and -')
+    const badName = badHomeName(i.name)
+    if (badName) return badName
     const me = await botBlock(ctx)
     const output = (await sendCommand(ctx, COMMANDS.setHome(i.name))).join(' | ')
     let remembered = ''
@@ -388,8 +389,7 @@ export const flattenArea: Tool = {
     if (width > FLATTEN_MAX_SIDE || depth > FLATTEN_MAX_SIDE) {
       return fail(`area is ${width}×${depth}; at most ${FLATTEN_MAX_SIDE}×${FLATTEN_MAX_SIDE} per task. Split it and queue the pieces.`)
     }
-    const { queue: q, ...params } = i
-    return startTask(ctx, { type: 'flatten', ...params, ...safeTravel(i) }, q)
+    return startWith(ctx, 'flatten', i)
   },
 }
 
@@ -398,10 +398,7 @@ export const clearArea: Tool = {
   description: `Dig out every block in a box, from the top down (task, volume at most ${BOX_MAX_VOLUME}). Chests, drawers, machines, liquids and bedrock are left alone. ${BOX_WORDS}`,
   inputSchema: obj({ ...boxProps, ...terrainTravel, dropoff, overflow, queue }, boxRequired),
   async run(ctx, i) {
-    const volume = boxVolume(i)
-    if (volume > BOX_MAX_VOLUME) return fail(`box volume is ${volume}; at most ${BOX_MAX_VOLUME} per task. Split it and queue the pieces.`)
-    const { queue: q, ...params } = i
-    return startTask(ctx, { type: 'clear', ...params, ...safeTravel(i) }, q)
+    return tooLarge(i) ?? startWith(ctx, 'clear', i)
   },
 }
 
@@ -422,14 +419,11 @@ export const fillArea: Tool = {
     [...boxRequired, 'item'],
   ),
   async run(ctx, i) {
-    const volume = boxVolume(i)
-    if (volume > BOX_MAX_VOLUME) return fail(`box volume is ${volume}; at most ${BOX_MAX_VOLUME} per task. Split it and queue the pieces.`)
-    const { queue: q, ...params } = i
     // Without a meta the body takes it as "any kind will do" and would mix several blocks of the same id; the default
     // 0 written in the description has to be really passed to it.
     // With blockMeta but no meta, the body chooses which item to use (one that can come out with that facing), as in
     // place_blocks
-    return startTask(ctx, { type: 'fill', ...params, ...safeTravel(i), ...(i.meta === undefined && i.blockMeta !== undefined ? {} : { meta: i.meta ?? 0 }) }, q)
+    return tooLarge(i) ?? startWith(ctx, 'fill', i, i.meta === undefined && i.blockMeta !== undefined ? {} : { meta: i.meta ?? 0 })
   },
 }
 
@@ -549,16 +543,10 @@ export const collectItems: Tool = {
     queue,
   }),
   async run(ctx, i: TravelOptions & { x?: number; y?: number; z?: number; radius?: number; queue?: boolean }) {
-    let center: { x: number; y: number; z: number }
-    if (i.x !== undefined && i.y !== undefined && i.z !== undefined) {
-      center = { x: i.x, y: i.y, z: i.z }
-    } else if (i.x === undefined && i.y === undefined && i.z === undefined) {
-      const me = await botBlock(ctx)
-      center = { x: me.x, y: me.y, z: me.z }
-    } else {
-      return fail('give all of x, y, z or none of them')
-    }
-    return startTask(ctx, { type: 'collect', ...center, radius: i.radius, ...safeTravel(i) }, i.queue)
+    const given = [i.x, i.y, i.z].filter((v) => v !== undefined).length
+    if (given !== 0 && given !== 3) return fail('give all of x, y, z or none of them')
+    const { x, y, z } = given === 3 ? i : await botBlock(ctx)
+    return startTask(ctx, { type: 'collect', x, y, z, radius: i.radius, ...safeTravel(i) }, i.queue)
   },
 }
 
@@ -575,8 +563,7 @@ export const giveItems: Tool = {
     ['player', 'items'],
   ),
   async run(ctx, i: { player: string; items: unknown[]; queue?: boolean }) {
-    if (!PLAYER_NAME_RE.test(i.player)) return fail(`"${i.player}" is not a valid player name`)
-    return startTask(ctx, { type: 'give', player: i.player, items: i.items, ...NO_DIG_ON_THE_WAY }, i.queue)
+    return badPlayerName(i.player) ?? startTask(ctx, { type: 'give', player: i.player, items: i.items, ...NO_DIG_ON_THE_WAY }, i.queue)
   },
 }
 
@@ -624,18 +611,15 @@ export const taskStatus: Tool = {
   inputSchema: obj({}),
   async run(ctx) {
     const list = await ctx.bridge.taskList(ctx.botName)
-    const lines: string[] = []
-    lines.push(`Running: ${list.active ? formatTask(list.active, { params: true }) : 'nothing'}`)
     const queued = list.queue ?? []
-    lines.push(queued.length > 0 ? `Queue (${queued.length}):` : 'Queue: empty')
-    for (const t of queued.slice(0, 20)) lines.push(`- ${formatTask(t, { params: true })}`)
-    const recent = list.recent ?? []
-    if (recent.length > 0) {
-      lines.push('Recently ended (newest first):')
-      const sorted = [...recent].sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
-      for (const t of sorted.slice(0, 10)) lines.push(`- ${formatTask(t)}`)
-    }
-    return lines.join('\n')
+    const recent = [...(list.recent ?? [])].sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
+    return [
+      `Running: ${list.active ? formatTask(list.active, { params: true }) : 'nothing'}`,
+      queued.length > 0 ? `Queue (${queued.length}):` : 'Queue: empty',
+      ...queued.slice(0, 20).map((t) => `- ${formatTask(t, { params: true })}`),
+      ...(recent.length > 0 ? ['Recently ended (newest first):'] : []),
+      ...recent.slice(0, 10).map((t) => `- ${formatTask(t)}`),
+    ].join('\n')
   },
 }
 

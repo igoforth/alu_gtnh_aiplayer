@@ -15,8 +15,9 @@ import { nameOf } from './format.ts'
 import { DesignBusyError, PROGRAM_TIMEOUT_MAX_MS, PreviewError, SCHEMATIC_MAX_BYTES, blockCount, isValidDraftName, kindKey, materialsOf, renderPreview, toSchematic } from '../design/index.ts'
 import type { Axis, DesignWorkspace, Draft, DraftSummary, ProgramRun } from '../design/index.ts'
 import { GridError, cropGrid, gridFromDraft, kindKey as blockKey, legendLines, renderView } from '../render/index.ts'
-import type { BlockKind, VoxelGrid } from '../render/index.ts'
+import type { BlockKind, BlockLooks, GridBox, VoxelGrid } from '../render/index.ts'
 import { VIEW_PARAMS, looksFor, looksForTable, pictureResult, toImage, viewSpec, viewWords } from './pictures.ts'
+import { answered, refusal } from './refusals.ts'
 import { bool, int, obj, str } from './schema.ts'
 import { DEFAULT_RESULT_MAX_CHARS, ToolFailure, fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
@@ -44,6 +45,14 @@ function workspace(ctx: ToolContext): DesignWorkspace {
   return ctx.design
 }
 
+/** The draft of this name, with how it was made; a name there is no draft of ends the call. */
+function draftNamed(design: DesignWorkspace, name: string): NonNullable<ReturnType<DesignWorkspace['drafts']['get']>> {
+  const record = design.drafts.get(name.trim())
+  if (!record) throw new ToolFailure(noDraft(name))
+  return record
+}
+const noDraft = (name: string): string => `There is no draft named "${name.trim()}". list_designs shows the ones there are.`
+
 function sizeText(size: { x: number; y: number; z: number }): string {
   return `${size.x}×${size.y}×${size.z}`
 }
@@ -63,6 +72,8 @@ function thinnestAxis(draft: Draft): Axis {
   return y <= x && y <= z ? 'y' : z <= x ? 'z' : 'x'
 }
 
+const moreKinds = (rest: readonly { count: number }[]): string => `- … and ${rest.length} more kinds (${rest.reduce((n, m) => n + m.count, 0)} blocks)`
+
 /** Material list: how many of each kind, with the display name (when it can be found). */
 function materialLines(design: DesignWorkspace, draft: Draft): string[] {
   const all = materialsOf(draft)
@@ -72,7 +83,7 @@ function materialLines(design: DesignWorkspace, draft: Draft): string[] {
   })
   if (all.length > MATERIALS_SHOWN) {
     const rest = all.slice(MATERIALS_SHOWN)
-    lines.push(`- … and ${rest.length} more kinds (${rest.reduce((n, m) => n + m.count, 0)} blocks)`)
+    lines.push(moreKinds(rest))
   }
   return lines
 }
@@ -383,6 +394,44 @@ const viewDraftTextParams = {
   program: bool('true: also show the program that made it.'),
 }
 
+/** Which part to show, as given: x1..x2, y1..y2, z1..z2. */
+const rangeGiven = (i: ViewInput): GridBox => Object.fromEntries((['x1', 'x2', 'y1', 'y2', 'z1', 'z2'] as const).flatMap((k) => (i[k] === undefined ? [] : [[k, i[k]]])))
+
+const notDrawable = (e: unknown): ToolResult | undefined => (e instanceof PreviewError || e instanceof GridError ? fail(`${e.message}.`) : undefined)
+
+/** What a drawing is of, and the words around it. */
+interface Subject {
+  what: 'draft' | 'blueprint'
+  name: string
+  nameOf: (kind: BlockKind) => string | undefined
+  head: string[]
+  tail: string[]
+  /** The same in characters, for a model that cannot see pictures. */
+  preview: () => string
+}
+
+/** The picture asked for, of a draft or of a blueprint, with its legend. */
+function drawn(ctx: ToolContext, i: ViewInput, grid: VoxelGrid, looks: BlockLooks, of: Subject): ToolResult {
+  const spec = viewSpec({ view: i.picture, from: i.from, layer: i.layer }, grid, (layer) => layer - grid.origin.y)
+  const label = of.what === 'draft' ? 'Draft' : 'Blueprint'
+  // Text on the picture is ASCII only: when the name has other characters it isn't written
+  const picture = renderView(grid, looks, spec, { title: /^[\x20-\x7e]+$/.test(of.name) ? `${label} "${of.name}"` : label })
+  const words = viewWords(spec, grid)
+  return pictureResult(
+    ctx,
+    [
+      ...of.head,
+      ...(ctx.canSeeImages?.() === true ? [`Picture: ${words}, ${picture.width}×${picture.height} px, 1 block = ${picture.cell} px.`] : []),
+      `${spec.view === 'layer' ? 'In that layer' : 'In it'} (most common first):`,
+      ...legendLines(picture.legend, of.nameOf),
+      'The picture is a schematic drawing made from block colours, not what it will look like in the game: use it for shape and looks; the materials list is what counts.',
+      ...of.tail,
+    ],
+    toImage(picture, `${words} of the ${of.what} "${of.name}"`, grid),
+    () => [of.preview()],
+  )
+}
+
 /**
  * Looks at a draft. The text half (size, material list, character drawing, the program that made it) is useful to
  * everyone, so it stays in the list when the model can't see images,
@@ -406,45 +455,25 @@ export const viewDraft: Tool = {
   async run(ctx, i: ViewInput): Promise<ToolResult | string> {
     if (i.blueprint === true) return viewBlueprint(ctx, i)
     const design = workspace(ctx)
-    const record = design.drafts.get(i.name.trim())
-    if (!record) return fail(`There is no draft named "${i.name.trim()}". list_designs shows the ones there are.`)
+    const record = draftNamed(design, i.name)
     const { draft } = record
     // data: the half for programs (size and material list; what each cell is, a program knows itself for a draft it
     // drew)
     const data = { name: draft.name, size: draft.size, blocks: blockCount(draft), materials: materialsOf(draft).map((m) => ({ id: m.id, meta: m.meta, ...(design.nameOf(m) ? { name: design.nameOf(m) } : {}), count: m.count })) }
     const head = `Draft "${draft.name}": ${sizeText(draft.size)} (x east-west × y up × z north-south), ${blockCount(draft)} block(s) of ${draft.kinds.length} kind(s). It is a draft on the brain, not in the game.`
-    const box = Object.fromEntries((['x1', 'x2', 'y1', 'y2', 'z1', 'z2'] as const).flatMap((k) => (i[k] === undefined ? [] : [[k, i[k]]])))
+    const box = rangeGiven(i)
     const preview = (): string => renderPreview(draft, { along: (i.along as Axis | undefined) ?? thinnestAxis(draft), box, budget: PREVIEW_BUDGET_CHARS, nameOf: (k) => design.nameOf(k) })
     const program = i.program ? [record.program !== undefined ? `Program that made it:\n${record.program}` : 'The program that made it was not kept.'] : []
-    try {
+    return answered(async () => {
       if (i.picture !== undefined) {
         const grid = cropGrid(gridFromDraft(draft), box)
-        const spec = viewSpec({ view: i.picture, from: i.from, layer: i.layer }, grid, (layer) => layer - grid.origin.y)
-        // Text on the picture is ASCII only: when the name has other characters it isn't written
-        const picture = renderView(grid, looksForTable(design.colors()), spec, { title: /^[\x20-\x7e]+$/.test(draft.name) ? `Draft "${draft.name}"` : 'Draft' })
-        const words = viewWords(spec, grid)
-        const result = pictureResult(
-          ctx,
-          [
-            head,
-            ...(ctx.canSeeImages?.() === true ? [`Picture: ${words}, ${picture.width}×${picture.height} px, 1 block = ${picture.cell} px.`] : []),
-            `${spec.view === 'layer' ? 'In that layer' : 'In it'} (most common first):`,
-            ...legendLines(picture.legend, (k) => design.nameOf(k)),
-            'The picture is a schematic drawing made from block colours, not what it will look like in the game: use it for shape and looks; the materials list is what counts.',
-            ...program,
-          ],
-          toImage(picture, `${words} of the draft "${draft.name}"`, grid),
-          () => [preview()],
-        )
+        const result = drawn(ctx, i, grid, looksForTable(design.colors()), { what: 'draft', name: draft.name, nameOf: (k) => design.nameOf(k), head: [head], tail: program, preview })
         return { ...result, data }
       }
       // The preview has already cropped itself to its budget; it must not be cut again in the middle by the "limit
       // for a single tool result"
       return { content: [head, 'Materials:', ...materialLines(design, draft), preview(), ...program].join('\n'), data, keepWhole: true }
-    } catch (e) {
-      if (e instanceof PreviewError || e instanceof GridError) return fail(`${e.message}.`)
-      throw e
-    }
+    }, notDrawable)
   },
 }
 
@@ -492,8 +521,8 @@ async function viewBlueprint(ctx: ToolContext, i: ViewInput): Promise<ToolResult
   // data: the half for programs (size and material list; read_blueprint tells what each cell is)
   const data: BlueprintData = head
   const program = i.program ? ['A blueprint on the server keeps no program; read_blueprint gives its cells.'] : []
-  const asked = Object.fromEntries((['x1', 'x2', 'y1', 'y2', 'z1', 'z2'] as const).flatMap((k) => (i[k] === undefined ? [] : [[k, i[k]]])))
-  try {
+  const asked = rangeGiven(i)
+  return answered(async () => {
     const box = boxInPlan(size, asked)
     const part = boxSize(box)
     if (i.picture !== undefined && Math.max(part.x, part.y, part.z) > PLAN_PICTURE_MAX_SIDE) {
@@ -514,34 +543,15 @@ async function viewBlueprint(ctx: ToolContext, i: ViewInput): Promise<ToolResult
       return renderPreview(draft, { along: (i.along as Axis | undefined) ?? thinnestAxis(draft), box: asked, budget: PREVIEW_BUDGET_CHARS, nameOf: names, order: head.materials.map(blockKey) })
     }
     if (i.picture !== undefined) {
-      const spec = viewSpec({ view: i.picture, from: i.from, layer: i.layer }, grid, (layer) => layer - grid.origin.y)
       const looks = ctx.design ? looksForTable(ctx.design.colors()) : looksFor(ctx.packdata)
-      const picture = renderView(grid, looks, spec, { title: /^[\x20-\x7e]+$/.test(head.name) ? `Blueprint "${head.name}"` : 'Blueprint' })
-      const words = viewWords(spec, grid)
-      const result = pictureResult(
-        ctx,
-        [
-          top,
-          ...readNote,
-          ...(ctx.canSeeImages?.() === true ? [`Picture: ${words}, ${picture.width}×${picture.height} px, 1 block = ${picture.cell} px.`] : []),
-          `${spec.view === 'layer' ? 'In that layer' : 'In it'} (most common first):`,
-          ...legendLines(picture.legend, names),
-          'The picture is a schematic drawing made from block colours, not what it will look like in the game: use it for shape and looks; the materials list is what counts.',
-          ...program,
-        ],
-        toImage(picture, `${words} of the blueprint "${head.name}"`, grid),
-        () => [preview()],
-      )
+      const result = drawn(ctx, i, grid, looks, { what: 'blueprint', name: head.name, nameOf: names, head: [top, ...readNote], tail: program, preview })
       return { ...result, data }
     }
     const shown = head.materials.slice(0, MATERIALS_SHOWN).map(materialLine)
     const rest = head.materials.slice(MATERIALS_SHOWN)
-    if (rest.length > 0) shown.push(`- … and ${rest.length} more kinds (${rest.reduce((n, m) => n + m.count, 0)} blocks): every kind is in the result data (data.materials)`)
+    if (rest.length > 0) shown.push(`${moreKinds(rest)}: every kind is in the result data (data.materials)`)
     return { content: [top, ...readNote, 'Materials, for the whole of it:', ...shown, preview(), ...program].join('\n'), data, keepWhole: true }
-  } catch (e) {
-    if (e instanceof PreviewError || e instanceof GridError) return fail(`${e.message}.`)
-    throw e
-  }
+  }, notDrawable)
 }
 
 export const publishDraft: Tool = {
@@ -557,22 +567,16 @@ export const publishDraft: Tool = {
   ),
   async run(ctx, i: { name: string; as?: string }): Promise<ToolResult | string> {
     const design = workspace(ctx)
-    const record = design.drafts.get(i.name.trim())
-    if (!record) return fail(`There is no draft named "${i.name.trim()}". list_designs shows the ones there are.`)
+    const record = draftNamed(design, i.name)
     const target = (i.as ?? record.draft.name).trim()
     if (!isValidDraftName(target)) return fail(`"${target}" cannot be a blueprint name: no / \\ : * ? " < > | and no leading dot.`)
     const file = toSchematic(record.draft)
     if (file.length > SCHEMATIC_MAX_BYTES) {
       return fail(`The draft makes a ${(file.length / 1024 / 1024).toFixed(1)} MiB file; the server takes at most ${SCHEMATIC_MAX_BYTES / 1024 / 1024} MiB. Split the design into parts.`)
     }
-    let saved: Awaited<ReturnType<ToolContext['bridge']['blueprintPut']>>
-    try {
-      saved = await ctx.bridge.blueprintPut(target, file.toString('base64'))
-    } catch (e) {
-      // The body doesn't accept this file: give its own words to the model; the draft is still there
-      if (e instanceof BridgeError && e.code === 'bad_request') return fail(`The game server did not accept the blueprint: ${e.message}. The draft is still there.`)
-      throw e
-    }
+    // The body doesn't accept this file: give its own words to the model; the draft is still there
+    const saved = await answered(() => ctx.bridge.blueprintPut(target, file.toString('base64')), refusal({ bad_request: (why) => `The game server did not accept the blueprint: ${why}. The draft is still there.` }))
+    if ('content' in saved) return saved
     const size = saved.size ? `${sizeText(saved.size)}, ` : ''
     return (
       `Published draft "${record.draft.name}" as blueprint "${saved.name ?? target}" on the server (${size}${saved.blocks ?? blockCount(record.draft)} blocks). ` +
@@ -587,6 +591,6 @@ export const deleteDraft: Tool = {
   inputSchema: obj({ name: str('Draft name as list_designs shows it.', { maxLength: 60 }) }, ['name']),
   async run(ctx, i: { name: string }) {
     const removed = workspace(ctx).drafts.remove(i.name.trim())
-    return removed ? `Deleted draft "${i.name.trim()}".` : fail(`There is no draft named "${i.name.trim()}". list_designs shows the ones there are.`)
+    return removed ? `Deleted draft "${i.name.trim()}".` : fail(noDraft(i.name))
   },
 }

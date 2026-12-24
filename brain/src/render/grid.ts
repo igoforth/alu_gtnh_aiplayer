@@ -94,19 +94,30 @@ export interface GridBox {
   z2?: number
 }
 
-/** Cuts out a part. Throws a GridError when the range is entirely outside the box. */
-export function cropGrid(grid: VoxelGrid, box: GridBox): VoxelGrid {
+/**
+ * The range given → the actual range in something of this size: an end that isn't given goes to the edge, and what
+ * reaches outside is cropped.
+ * Throws a GridError (with a message for the model, in English) when the ends are the wrong way round or the range is
+ * entirely outside; of: what it is a range of, for that message.
+ */
+export function rangeWithin(size: { x: number; y: number; z: number }, box: GridBox, of = ''): Required<GridBox> {
   const range = (axis: 'x' | 'y' | 'z'): [number, number] => {
-    const max = grid.size[axis] - 1
+    const max = size[axis] - 1
     const lo = box[`${axis}1`] ?? 0
     const hi = box[`${axis}2`] ?? max
     if (lo > hi) throw new GridError(`${axis}1 (${lo}) is above ${axis}2 (${hi})`)
-    if (hi < 0 || lo > max) throw new GridError(`${axis} ${lo} to ${hi} is outside, which spans ${axis} 0 to ${max}`)
+    if (hi < 0 || lo > max) throw new GridError(`${axis} ${lo} to ${hi} is outside${of}, which spans ${axis} 0 to ${max}`)
     return [Math.max(0, lo), Math.min(max, hi)]
   }
   const [x1, x2] = range('x')
   const [y1, y2] = range('y')
   const [z1, z2] = range('z')
+  return { x1, x2, y1, y2, z1, z2 }
+}
+
+/** Cuts out a part. Throws a GridError when the range is entirely outside the box. */
+export function cropGrid(grid: VoxelGrid, box: GridBox): VoxelGrid {
+  const { x1, x2, y1, y2, z1, z2 } = rangeWithin(grid.size, box)
   if (x1 === 0 && y1 === 0 && z1 === 0 && x2 === grid.size.x - 1 && y2 === grid.size.y - 1 && z2 === grid.size.z - 1) return grid
   const size = { x: x2 - x1 + 1, y: y2 - y1 + 1, z: z2 - z1 + 1 }
   const cells = new Uint16Array(size.x * size.y * size.z)
