@@ -52,12 +52,10 @@ NUM = {1: Byte, 2: Short, 3: Int, 4: Long, 5: Float, 6: Double}
 
 
 def _kind(v):
-    if isinstance(v, dict):
-        return 10
-    for t, k in TAG.items():
-        if type(v) is t:
-            return k
-    raise TypeError(f"not an NBT value: {v!r}")
+    kind = 10 if isinstance(v, dict) else TAG.get(type(v))
+    if kind is None:
+        raise TypeError(f"not an NBT value: {v!r}")
+    return kind
 
 
 def _read(buf, kind):
@@ -139,9 +137,9 @@ def read_file(path):
     return loads(gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data)
 
 
-def write_file(path, root):
+def write_file(path, root, name=""):
     with open(path, "wb") as fh:
-        fh.write(gzip.compress(dumps(root)))
+        fh.write(gzip.compress(dumps(root, name)))
 
 
 def read_region(path):
