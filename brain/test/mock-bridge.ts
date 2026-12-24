@@ -178,22 +178,6 @@ export interface MockMachine extends BlockPos {
    * items (cover_panel_<side>).
    */
   controls?: MockControl[]
-  /**
-   * Once the switch fluidAutoOutput is on, which machine's tank the fluid in its tank goes into (a real machine
-   * pushes it out of its output side).
-   */
-  autoOutputTo?: BlockPos
-  /**
-   * Item auto output is on: what it makes is pushed from this side into the container next to it (the one at that
-   * position in containers) and doesn't stay in the output slots.
-   * As with the real body, world.machines has autoOutput, and in process's result the products are in elsewhere and
-   * not in outputs.
-   */
-  itemAutoOutput?: { side: string; to: BlockPos & { name: string } }
-  /**
-   * What it can melt into a fluid (when process puts such a thing in, no item comes out and the tank has more fluid).
-   */
-  melts?: (Kind & { fluid: string; name: string; mb: number })[]
   /** The buttons that were pressed (for tests to look at). */
   pressed?: string[]
 }
@@ -2756,7 +2740,6 @@ export class MockBridge {
     } else if (control.kind === 'switch' && own) {
       refuseReadOnly(own, p)
       own.value = own.value !== true
-      this.afterSwitch(machine, own)
     } else {
       throw badRequest(`"${String(p.key)}" is not something a click works; set its value instead`)
     }
@@ -2765,7 +2748,7 @@ export class MockBridge {
 
   /** Sets a value: a switch, a number, a text, an option. */
   private screenSet(bot: MockBot, p: Json): Json {
-    const { machine, own } = this.findControl(bot, p)
+    const { own } = this.findControl(bot, p)
     const value = p.value
     if (typeof value !== 'boolean' && typeof value !== 'number' && typeof value !== 'string') throw badRequest('value must be true/false, a number or a text')
     if (!own || own.kind === 'button' || own.kind === 'value') throw badRequest(`"${String(p.key)}" is not a value that can be set; press it, or look at what kind it is`)
@@ -2777,32 +2760,10 @@ export class MockBridge {
       own.value = pick
     } else if (own.kind === 'switch') {
       own.value = typeof value === 'string' ? value === 'true' : Boolean(value)
-      this.afterSwitch(machine, own)
     } else {
       own.value = own.kind === 'number' ? Number(value) : String(value)
     }
     return this.screenLook(bot)
-  }
-
-  /**
-   * What the machine does after a switch changes: with fluid auto output on, the fluid in the tank goes into the tank
-   * of the machine next to it.
-   */
-  private afterSwitch(machine: MockMachine, control: MockControl): void {
-    if (!control.key.startsWith('fluidAutoOutput') || control.value !== true || !machine.autoOutputTo) return
-    const target = findAt(this.machines, machine.autoOutputTo)
-    if (!target) return
-    for (const tank of machine.tanks ?? []) {
-      if (!tank.fluid || !((tank.amount ?? 0) > 0)) continue
-      const into = (target.tanks ??= [{ capacity: 16000 }]).find((t) => t.fluid === tank.fluid || !((t.amount ?? 0) > 0))
-      if (!into) continue
-      into.fluid = tank.fluid
-      if (tank.name !== undefined) into.name = tank.name
-      into.amount = (into.amount ?? 0) + tank.amount!
-      tank.amount = 0
-      delete tank.fluid
-      delete tank.name
-    }
   }
 
   /**
@@ -2868,10 +2829,6 @@ export class MockBridge {
     const put = inside.length + fresh > machine.inputSlots ? 0 : total(given)
     if (put <= 0) return refused(0, 'the machine took none of the inputs: they are not in the inventory, or its input slots are occupied', describeMachine(machine))
     const runs = machine.storedEU > 0 && machine.switchedOff !== true && machine.active !== true
-    // Processing whose product is a fluid (a fluid extractor melting steel plates into molten steel): no item comes
-    // out, and what is in the tank changes
-    const melted = (machine.melts ?? []).find((m) => putIn(m) > 0)
-    if (melted && runs) return { machine, recipe: { inputs: [{ id: melted.id, meta: melted.meta, count: 1 }], outputs: [], melts: melted }, rounds: putIn(melted), given }
     // A programmed circuit needn't be carried: the circuit parameter sets it directly, like a player clicking the
     // circuit slot in the machine's GUI (and it is changed back when done)
     const has = (need: Json): number => {
@@ -2903,7 +2860,7 @@ export class MockBridge {
   private process(bot: MockBot, task: MockTask): Outcome {
     const plan = this.processPlan(bot, task)
     if ('error' in plan) return plan
-    const { machine, rounds } = plan
+    const { rounds } = plan
     const put = total(plan.given)
     // What the machine recorded itself: how many rounds it finished and what it made in all (which the real body
     // reads by watching the machine run)
@@ -2914,38 +2871,11 @@ export class MockBridge {
       return { loaded, used, left: recipeItem(need, loaded - used) }
     })
     if (task.params.leave === true) return { result: this.processAndLeave(bot, task, plan, put, made, inputs) }
-    // Item auto output is on: the products went into the container at the output side, and none stay in the output
-    // slots
-    const away = machine.itemAutoOutput
-    const into = away && findAt(this.containers, away.to)
-    for (const item of made) {
-      if (!away) putInInventory(bot, item)
-      else if (into) addTo(into.items, item)
-    }
+    for (const item of made) putInInventory(bot, item)
     for (const { left, used } of inputs) spend(bot, sameKind(left), used)
     // What was put in and not used is taken back unchanged when done
-    const outputs = [...(away ? [] : made), ...inputs.map((i) => i.left).filter((i) => i.count > 0)]
-    const result = { put, outputs, freeSlots: freeSlots(bot) }
-    const melts = plan.recipe.melts as { fluid: string; name: string; mb: number } | undefined
-    if (melts && outputs.length === 0) {
-      // There is no item to take and what is in the tank changed: that counts as done, and the result has note and
-      // fluids (what is in the tank now), like the real body
-      const tanks = (machine.tanks ??= [{ capacity: 16000 }])
-      const tank = tanks.find((t) => t.fluid === melts.fluid) ?? tanks.find((t) => !((t.amount ?? 0) > 0)) ?? tanks[0]
-      Object.assign(tank, { fluid: melts.fluid, name: melts.name, amount: (tank.amount ?? 0) + melts.mb * rounds })
-      return { result: { ...result, note: 'the machine ran and gave no item: what it made is a fluid, which stays in its tank (fluids shows what is there now)', fluids: tanks.map(describeTank) } }
-    }
-    const watched = rounds > 0 && made.length > 0 ? { rounds, made } : {}
-    if (!away) return { result: { ...result, ...watched } }
-    return {
-      result: {
-        ...result,
-        ...watched,
-        ...(into ? { elsewhere: [{ ...away.to, side: away.side, items: made }] } : {}),
-        autoOutput: { items: true, fluids: false, side: away.side, to: away.to },
-        note: 'the machine ran and made things, but none were left in it to take out: something moved them on while it worked (its auto-output, a cover or a pipe). elsewhere lists the containers around it that gained them; what is not there went further than can be seen from the machine',
-      },
-    }
+    const outputs = [...made, ...inputs.map((i) => i.left).filter((i) => i.count > 0)]
+    return { result: { put, outputs, freeSlots: freeSlots(bot), ...(rounds > 0 && made.length > 0 ? { rounds, made } : {}) } }
   }
 
   /**
@@ -3227,7 +3157,6 @@ function describeMachine(m: MockMachine): Json {
     storedEU: m.storedEU,
     inputVoltage: m.inputVoltage,
     ...(m.switchedOff ? { switchedOff: true } : {}),
-    ...(m.itemAutoOutput ? { autoOutput: { items: true, fluids: false, side: m.itemAutoOutput.side, to: m.itemAutoOutput.to } } : {}),
     ...(m.id !== undefined ? { id: m.id, meta: m.meta ?? 0 } : {}),
     ...(m.recipeKey !== undefined ? { recipeKey: m.recipeKey } : {}),
     ...(m.more ?? {}),
