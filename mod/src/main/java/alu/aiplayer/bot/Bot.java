@@ -608,8 +608,7 @@ public final class Bot implements BotConnection.Listener {
         if (effects.size() > 0) o.add("effects", effects);
         // How fast it walks against a player with nothing acting on them: effects, what it wears and what mods add
         // all end up in this one number. A run is on top of it.
-        double pace = motion.pace(p);
-        if (Math.abs(pace - 1) > 0.01) o.addProperty("walkSpeed", J.round(pace));
+        o.addProperty("walkSpeed", J.round(motion.pace(p)));
         o.addProperty("heldSlot", p.inventory.currentItem);
         ItemStack held = p.inventory.getCurrentItem();
         o.add("held", held == null ? JsonNull.INSTANCE : Names.describe(held));

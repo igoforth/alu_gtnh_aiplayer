@@ -78,6 +78,14 @@ public abstract class Task {
     /** Called every server tick while running. */
     public abstract void tick();
 
+    /**
+     * Whether the task ended in {@link #tick()} without doing anything with that tick. The queue then starts the task
+     * waiting behind it in the same tick instead of the next.
+     */
+    public boolean leftTickUnused() {
+        return false;
+    }
+
     /** Called once when the task stops for any reason; release whatever it holds (open chests, digging). */
     public void cleanup() {}
 

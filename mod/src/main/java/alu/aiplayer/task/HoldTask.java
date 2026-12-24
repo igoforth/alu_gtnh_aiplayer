@@ -4,6 +4,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.MathHelper;
 import net.minecraftforge.fluids.FluidTank;
 
 import com.google.gson.JsonArray;
@@ -25,10 +27,12 @@ import alu.aiplayer.util.J;
  * second comes once the feet have left it, since a flight that starts on the ground ends there in the same tick.
  * In that flight jump climbs, sneak sinks, and with neither the bot stays where it is, also after the task.
  * <p>
- * It ends after its ticks, or sooner when the feet reach a given height, or a given height above the ground (from
- * below or from above; 0 is touching down), or when the bot is within range of the point it heads for. The result
- * says where the bot is then, how high above the ground, how it moves, the way it went, and what the tanks of what
- * it wears held before and hold now.
+ * Its keys are down for exactly its ticks: it ends as the tick after the last of them begins, which reports where
+ * those ticks took the body, and a task queued behind it starts in that same tick, so that keys held by one hold after
+ * another are never up in between. It ends sooner when the feet reach a given height, or a given height above the
+ * ground (from below or from above; 0 is touching down), or when the bot is within range of the point it heads for.
+ * The result says where the bot is then, how high above the ground, how it moves, what it is against, the way it went,
+ * and what the tanks of what it wears held before and hold now.
  */
 public final class HoldTask extends Task {
 
@@ -55,6 +59,8 @@ public final class HoldTask extends Task {
 
     private int held;
     private String stopped;
+    /** Where the body was when the last tick began, and how far it went over the ground in the tick before that. */
+    private double lastX, lastZ, lastStep = Double.NaN;
     private double fromX, fromY, fromZ, fromAbove, lowest, highest;
     private int every;
     private final JsonArray track = new JsonArray();
@@ -122,6 +128,9 @@ public final class HoldTask extends Task {
     @Override
     public void tick() {
         EntityPlayerMP p = bot.player();
+        lastStep = held == 0 ? Double.NaN : Math.sqrt((p.posX - lastX) * (p.posX - lastX) + (p.posZ - lastZ) * (p.posZ - lastZ));
+        lastX = p.posX;
+        lastZ = p.posZ;
         lowest = Math.min(lowest, p.posY);
         highest = Math.max(highest, p.posY);
         if (held % every == 0) point(p);
@@ -166,7 +175,7 @@ public final class HoldTask extends Task {
     /**
      * Whether this is the last tick the body stands on what is under it, on the way toward the point: the step it
      * is about to make would leave nothing under its feet. That is where a player jumps a gap from, whichever way
-     * the edge runs.
+     * the edge runs. Only what is under the feet counts: a block beside the body is not floor.
      */
     private boolean floorEndsAhead(EntityPlayerMP p) {
         double dx = toward[0] - p.posX, dz = toward[1] - p.posZ;
@@ -175,7 +184,7 @@ public final class HoldTask extends Task {
         double ux = dx / len, uz = dz / len;
         double speed = p.motionX * ux + p.motionZ * uz;
         boolean runs = sprint && bot.motion.canSprint(p);
-        return bot.motion.leavesFloor(p, ux, uz, alu.aiplayer.nav.Leaps.nextStep(Math.max(0, speed), runs, bot.motion.pace(p)));
+        return bot.motion.leavesFooting(p, ux, uz, alu.aiplayer.nav.Leaps.nextStep(Math.max(0, speed), runs, bot.motion.pace(p)));
     }
 
     /** A whole number names a column and means its middle; any other number is the point itself. */
@@ -189,18 +198,47 @@ public final class HoldTask extends Task {
     /** The block the body is pressed against, when it is: the first whose shape touches the body's sides. */
     private static JsonObject pushingAgainst(EntityPlayerMP p) {
         if (!p.isCollidedHorizontally) return null;
+        AxisAlignedBB b = p.boundingBox;
+        return firstBlockIn(p, AxisAlignedBB.getBoundingBox(b.minX - 0.05, b.minY + 0.01, b.minZ - 0.05, b.maxX + 0.05, b.maxY - 0.01, b.maxZ + 0.05));
+    }
+
+    /** The block right above the head, when one is: the first whose shape the body would hit by rising 0.05. */
+    private static JsonObject headAgainst(EntityPlayerMP p) {
+        AxisAlignedBB b = p.boundingBox;
+        return firstBlockIn(p, AxisAlignedBB.getBoundingBox(b.minX, b.maxY, b.minZ, b.maxX, b.maxY + 0.05, b.maxZ));
+    }
+
+    /**
+     * Whether the body, sneaking on the ground with forward held, stood still through the last tick because the floor
+     * ends ahead: the game does not let a sneaking player step off what it stands on, and stops it along each axis
+     * on which the step would leave nothing within a block under the body.
+     */
+    private boolean stoppedAtEdge(EntityPlayerMP p) {
+        if (!sneak || toward == null || !p.onGround || p.isCollidedHorizontally || p.capabilities.isFlying) return false;
+        if (Double.isNaN(lastStep) || lastStep > 0.003) return false;
+        double dx = toward[0] - p.posX, dz = toward[1] - p.posZ;
+        if (Math.sqrt(dx * dx + dz * dz) < 0.05) return false;
         net.minecraft.world.World w = p.worldObj;
-        net.minecraft.util.AxisAlignedBB wider = p.boundingBox.expand(0.05, 0, 0.05);
-        int x0 = net.minecraft.util.MathHelper.floor_double(wider.minX), x1 = net.minecraft.util.MathHelper.floor_double(wider.maxX);
-        int z0 = net.minecraft.util.MathHelper.floor_double(wider.minZ), z1 = net.minecraft.util.MathHelper.floor_double(wider.maxZ);
-        int y0 = net.minecraft.util.MathHelper.floor_double(p.boundingBox.minY + 0.01), y1 = net.minecraft.util.MathHelper.floor_double(p.boundingBox.maxY - 0.01);
-        java.util.List<net.minecraft.util.AxisAlignedBB> boxes = new java.util.ArrayList<>();
+        return Math.abs(dx) > 0.01 && w.getCollidingBoundingBoxes(p, p.boundingBox.getOffsetBoundingBox(Math.signum(dx) * 0.05, -1.0, 0))
+            .isEmpty()
+            || Math.abs(dz) > 0.01 && w.getCollidingBoundingBoxes(p, p.boundingBox.getOffsetBoundingBox(0, -1.0, Math.signum(dz) * 0.05))
+                .isEmpty();
+    }
+
+    /** The first block with a shape a player collides with inside the box: its place and id; null when none has. */
+    private static JsonObject firstBlockIn(EntityPlayerMP p, AxisAlignedBB box) {
+        net.minecraft.world.World w = p.worldObj;
+        int x0 = MathHelper.floor_double(box.minX), x1 = MathHelper.floor_double(box.maxX);
+        int z0 = MathHelper.floor_double(box.minZ), z1 = MathHelper.floor_double(box.maxZ);
+        // From a cell lower: a fence or a wall is taller than its cell.
+        int y0 = MathHelper.floor_double(box.minY) - 1, y1 = MathHelper.floor_double(box.maxY);
+        java.util.List<AxisAlignedBB> boxes = new java.util.ArrayList<>();
         for (int y = y0; y <= y1; y++) {
             for (int x = x0; x <= x1; x++) {
                 for (int z = z0; z <= z1; z++) {
                     if (!w.blockExists(x, y, z)) continue;
                     boxes.clear();
-                    w.getBlock(x, y, z).addCollisionBoxesToList(w, x, y, z, wider, boxes, p);
+                    w.getBlock(x, y, z).addCollisionBoxesToList(w, x, y, z, box, boxes, p);
                     if (boxes.isEmpty()) continue;
                     JsonObject o = J.pos(x, y, z);
                     o.addProperty("id", alu.aiplayer.util.Names.blockId(w.getBlock(x, y, z)));
@@ -209,6 +247,12 @@ public final class HoldTask extends Task {
             }
         }
         return null;
+    }
+
+    /** The keys are let go when a tick begins, before anything is pressed in it: that tick is the next task's. */
+    @Override
+    public boolean leftTickUnused() {
+        return stopped != null;
     }
 
     private void stop(String why) {
@@ -251,6 +295,9 @@ public final class HoldTask extends Task {
         o.add("motion", Bot.moved(p));
         JsonObject pushing = pushingAgainst(p);
         if (pushing != null) o.add("pushing", pushing);
+        JsonObject head = headAgainst(p);
+        if (head != null) o.add("headAgainst", head);
+        if (stoppedAtEdge(p)) o.addProperty("atEdge", true);
         o.addProperty("lowest", J.round(lowest));
         o.addProperty("highest", J.round(highest));
         if (toward != null) o.addProperty("distance", J.round(flat(p)));

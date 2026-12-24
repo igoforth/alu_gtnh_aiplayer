@@ -2,6 +2,7 @@ package alu.aiplayer.bot;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.potion.Potion;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MathHelper;
 
 /**
@@ -149,6 +150,19 @@ public final class Motion {
      */
     public boolean leavesFloor(EntityPlayerMP p, double ux, double uz, double step) {
         return p.worldObj.getCollidingBoundingBoxes(p, p.boundingBox.getOffsetBoundingBox(ux * step, -0.06, uz * step))
+            .isEmpty();
+    }
+
+    /**
+     * Whether a step this long along a direction would leave nothing right under the feet: only what the soles would
+     * rest on counts, not what the body would touch beside it or above.
+     */
+    public boolean leavesFooting(EntityPlayerMP p, double ux, double uz, double step) {
+        AxisAlignedBB b = p.boundingBox;
+        double dx = ux * step, dz = uz * step;
+        AxisAlignedBB soles = AxisAlignedBB
+            .getBoundingBox(b.minX + dx, b.minY - 0.06, b.minZ + dz, b.maxX + dx, b.minY, b.maxZ + dz);
+        return p.worldObj.getCollidingBoundingBoxes(p, soles)
             .isEmpty();
     }
 

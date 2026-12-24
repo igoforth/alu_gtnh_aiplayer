@@ -13,6 +13,7 @@ import net.minecraft.world.World;
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Motion;
 import alu.aiplayer.nav.Goal;
+import alu.aiplayer.nav.NavWorld;
 import alu.aiplayer.util.Names;
 
 /**
@@ -459,6 +460,50 @@ public final class Placer {
             }
         }
         return false;
+    }
+
+    /** What the cells a click for {@link #placeBy} could be made from offer a body to stand on. */
+    public static final class Footing {
+
+        /** How many cells there are with the eyes in reach of the face and the wanted look. */
+        public int cells;
+        /** The lowest and the highest height of the feet among them. */
+        public int lowest = Integer.MAX_VALUE, highest = Integer.MIN_VALUE;
+        /** One of them has a floor: a whole block under it, a slab in it, water to float in, or a ladder to hold on to. */
+        public boolean any;
+    }
+
+    /**
+     * Whether any cell the click for {@link #placeBy} could be made from has a floor, by the classes the walk's search
+     * stands on. It asks for the floor only, not for room: what stands in a cell with a floor a walk may dig away, but
+     * no walk ends where there is none. Stops at the first cell that has one.
+     */
+    public static Footing footingToClick(World w, EntityPlayerMP who, int x, int y, int z, int against, int look) {
+        Footing f = new Footing();
+        List<int[]> supports = supports(w, x, y, z, against);
+        if (supports.isEmpty()) return f;
+        int r = (int) Math.ceil(Reach.PLANNING_REACH) + 1;
+        for (int sy = y - r; sy <= y + r; sy++) {
+            if (sy < 0 || sy > 254) continue;
+            for (int sx = x - r; sx <= x + r; sx++) {
+                for (int sz = z - r; sz <= z + r; sz++) {
+                    if (sx == x && sz == z && (sy == y || sy + 1 == y)) continue;
+                    if (clickFrom(supports, sx + 0.5, sy, sz + 0.5, look, Reach.PLANNING_REACH) == null) continue;
+                    if (!w.blockExists(sx, sy, sz)) continue;
+                    f.cells++;
+                    f.lowest = Math.min(f.lowest, sy);
+                    f.highest = Math.max(f.highest, sy);
+                    byte feet = NavWorld.classify(w, sx, sy, sz, who);
+                    if (feet == NavWorld.SLAB || feet == NavWorld.WATER
+                        || feet == NavWorld.CLIMB
+                        || NavWorld.classify(w, sx, sy - 1, sz, who) == NavWorld.SOLID) {
+                        f.any = true;
+                        return f;
+                    }
+                }
+            }
+        }
+        return f;
     }
 
     /** Whether nothing in the cell stops a body. */
