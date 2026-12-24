@@ -2355,12 +2355,13 @@ describe('trace_network: a cable, pipe or conduit followed along its real joins'
         min: { x: 0, y: 64, z: 0 }, max: { x: 11, y: 64, z: 0 }, branches: 0,
         ends: [{ x: -1, y: 64, z: 0, name: 'Basic Steam Turbine', face: 'east' }],
         notJoined: [{ a: { x: 11, y: 64, z: 0 }, b: { x: 12, y: 64, z: 0 }, side: 'east', reachedAnotherWay: false }],
+        loose: [{ x: 5, y: 64, z: 0, side: 'up' }, { x: 6, y: 64, z: 0, side: 'down', next: 'Dirt' }],
         deadEnds: [{ x: 11, y: 64, z: 0 }],
       }],
     })
     const traced = await s.run('trace_network', { x: 3, y: 64, z: 0 })
     assert.deepEqual(s.game.callsOf('world.wiring').at(-1), { bot: 'Alu', x: 3, y: 64, z: 0 })
-    assert.match(traced.content, /^GregTech cable: 12 piece\(s\) joined together \(12× 1x Tin Cable\), from \(0,64,0\) to \(11,64,0\), 0 branch point\(s\)\.\nJoined to: Basic Steam Turbine at \(-1,64,0\) \(entered on its east face\)\nSide by side but NOT joined \(a = the first, b = the second\): \(11,64,0\) and \(12,64,0\) \(east of the first\)\nEnds joined to nothing: \(11,64,0\)$/)
+    assert.match(traced.content, /^GregTech cable: 12 piece\(s\) joined together \(12× 1x Tin Cable\), from \(0,64,0\) to \(11,64,0\), 0 branch point\(s\)\.\nJoined to: Basic Steam Turbine at \(-1,64,0\) \(entered on its east face\)\nSide by side but NOT joined \(a = the first, b = the second\): \(11,64,0\) and \(12,64,0\) \(east of the first\)\nOpened toward nothing that takes a join \(a loose end left on that side\): \(5,64,0\) up; \(6,64,0\) down \(onto Dirt\)\nEnds joined to nothing: \(11,64,0\)$/)
 
     s.game.handlers['world.wiring'] = (p) => ({ x: p.x, y: p.y, z: p.z, piece: false })
     const not = await s.run('trace_network', { x: 3, y: 70, z: 0 })

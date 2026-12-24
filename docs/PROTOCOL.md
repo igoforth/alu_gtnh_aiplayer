@@ -184,10 +184,11 @@ Container：
 **线缆、管道和导管的网络**（`world.wiring`，以及 `world.block` 里的 `wiring`）。相邻的两段只有在接上的地方才是一个网络，这是各个模组按面记录的；身体只读它，不改任何东西。能读的有：格雷科技线缆和管道、EnderIO 导管（一个导管束里每种导管各算一段）、ME 线缆、OpenComputers 线缆、BuildCraft 管道、物流管道、IC2 线缆、神秘时代源质管道、星系的铝线和氧气管；模组没装，或者是身体不认识的版本，就不读。
 
 - 方块是网络的一段时，`world.block` 给出 `wiring:[{kind, name, joined:[面…], notes?:{面:文字}, parts?:{面:名字}, idle?}]`：`kind` 是网络的种类（只有同一种的段才会相接，如 `"GregTech cable"`、`"EnderIO item conduit"`），`joined` 是接上的面，`notes` 是关于某个连接的说明（EnderIO 导管对方块的模式、格雷科技流体管道被禁用的输入），`parts` 是这一段自己面上的设备（线缆上的 ME 终端），`idle` 表示网络现在没有给这一段供能或频道。
-- `world.wiring` 给出 `{x,y,z, piece}`；方块不是身体能读的一段时 `piece:false`，所在区块没加载时只有 `{x,y,z, loaded:false}`。否则有 `networks:[…]`，方块里每一段一个（`kind` 只保留种类或名字包含它的段，其余的列在 `notTraced`），每个是 `{kind, pieces, whole, names:[{name,count}], min, max, branches, idle?, ends?, notJoined?, open?, deadEnds?, notes?, beyond?, unloaded?}`：
+- `world.wiring` 给出 `{x,y,z, piece}`；方块不是身体能读的一段时 `piece:false`，所在区块没加载时只有 `{x,y,z, loaded:false}`。否则有 `networks:[…]`，方块里每一段一个（`kind` 只保留种类或名字包含它的段，其余的列在 `notTraced`），每个是 `{kind, pieces, whole, names:[{name,count}], min, max, branches, idle?, ends?, notJoined?, open?, loose?, deadEnds?, notes?, beyond?, unloaded?}`：
   - `ends`：网络接到的、不属于它自己的东西：方块是 `{x,y,z,name,face,note?}`（`face`：网络从那个方块的哪个面接入），那个位置的段自己面上的设备是 `{x,y,z,name,onFace}`。
   - `notJoined`：`{a,b,side,reachedAnotherWay?,why?}`，同一种的两段相邻（`b` 在 `a` 的 `side` 面）却没接上。`reachedAnotherWay`：这次还是沿别的段走到了 `b`；没走到而且没走完整时不给。只沿着段走，所以经过设备（ME 控制器、中继器）相连的两段线路是两次走查。只有这两段自己给得出原因时才有 `why`（颜色、等级、关闭的面、堵头、只有一边接着）。
   - `open`：`{x,y,z,side,next}`，一段的某个面没有接上旁边的方块，而这一段自己说可以接。只覆盖说得出这一点的模组（格雷科技、EnderIO、ME、OpenComputers）。
+  - `loose`：`{x,y,z,side,next?}`，一段的某个面设成了连接，那里却没有能接的方块：空气，或普通方块（`next`：它的名字）。只针对会保留人手设下的连接的段（格雷科技：用工具打开的管道或线缆端口，或旁边的方块被拆掉后留下的）；别的模组按旁边有什么来算连接，不会出现这种面。
   - `deadEnds`：只接着另一段、别的什么都没接的段。`branches`：接着三段或更多段的段数。
   - `whole:false`：走到 `limit` 段就停了（`beyond`：接下来本该走的段；`limit` 是整个结果里所有网络共用的额度），或者某一段有一面挨着没加载的区块（`unloaded`：这些位置，不论那一面接没接上）；那之后的端点和缺口不在结果里。
   - 每个列表最多 24 项；`<列表>NotListed` 是其余的数量。
