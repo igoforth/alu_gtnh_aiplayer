@@ -18,7 +18,9 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { errorText, isRecord } from '../util.ts'
+import { fields, flag, isTrue, listOf, number, string, text, withDefault } from '../fields.ts'
+import { errorText, isRecord, isWhole, pushTo } from '../util.ts'
+import { readText } from './load.ts'
 
 export interface RecipeHandler {
   /** The recipe page's key, by which recipes.jsonl refers back to it. */
@@ -140,27 +142,20 @@ function fileIdentity(file: string): string | undefined {
   try { return sourceIdentity(fs.statSync(file)) } catch { return undefined }
 }
 
-function count(v: unknown): number {
-  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 1
-}
+const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 1)
+const chance = (v: unknown): number | undefined => (typeof v === 'number' && v > 0 && v < 1 ? v : undefined)
+const pairs = listOf((p): [string, number] | undefined => (Array.isArray(p) && typeof p[0] === 'string' ? [p[0], typeof p[1] === 'number' ? p[1] : 0] : undefined))
 
-function pairs(v: unknown): [string, number][] {
-  if (!Array.isArray(v)) return []
-  const out: [string, number][] = []
-  for (const p of v) if (Array.isArray(p) && typeof p[0] === 'string') out.push([p[0], typeof p[1] === 'number' ? p[1] : 0])
-  return out
-}
+const readSlot = fields({ n: count, g: (v) => (isWhole(v) && v >= 0 ? v : undefined) })
 
 function slot(raw: unknown): RecipeSlot | undefined {
   if (!isRecord(raw)) return undefined
-  const g = typeof raw.g === 'number' && Number.isInteger(raw.g) && raw.g >= 0 ? { g: raw.g } : {}
-  const n = count(raw.n)
-  if (typeof raw.ore === 'string' && raw.ore.length > 0) return { kind: 'ore', ore: raw.ore, n, ...g, any: pairs(raw.any), more: typeof raw.more === 'number' ? raw.more : 0 }
-  if (typeof raw.id === 'string' && raw.id.length > 0) {
-    return { kind: 'item', id: raw.id, meta: typeof raw.meta === 'number' ? raw.meta : 0, n, ...g, ...(typeof raw.name === 'string' ? { name: raw.name } : {}) }
-  }
-  const any = pairs(raw.any)
-  return any.length > 0 ? { kind: 'any', n, ...g, any, more: typeof raw.more === 'number' ? raw.more : 0 } : undefined
+  const cell = readSlot(raw)
+  const meta = withDefault(number, 0)(raw.meta)
+  const choice = { any: pairs(raw.any), more: withDefault(number, 0)(raw.more) }
+  if (text(raw.ore)) return { kind: 'ore', ore: raw.ore as string, ...cell, ...choice }
+  if (text(raw.id)) return { kind: 'item', id: raw.id as string, meta, ...cell, ...(typeof raw.name === 'string' ? { name: raw.name } : {}) }
+  return choice.any.length > 0 ? { kind: 'any', ...cell, ...choice } : undefined
 }
 
 /** A slot that lists several items as one stack: the first item, with the whole list in alt when there is more than one. */
@@ -181,60 +176,37 @@ export const isCertain = (o: RecipeStack): boolean => o.chance === undefined && 
 /** Whether this product is the item: the same id, and the same meta or a product of any meta. */
 export const isProduct = (o: { id: string; meta: number }, id: string, meta: number): boolean => o.id === id && (o.meta === meta || o.meta === ANY_META)
 
+const readStack = fields({ id: withDefault(text, ''), meta: withDefault(number, 0), n: count, chance, name: string })
+
 function stack(raw: unknown): RecipeStack | undefined {
   if (!isRecord(raw)) return undefined
-  if (typeof raw.id !== 'string' || raw.id.length === 0) {
-    return choiceStack(pairs(raw.any), count(raw.n), typeof raw.chance === 'number' && raw.chance > 0 && raw.chance < 1 ? raw.chance : undefined)
-  }
-  const out: RecipeStack = { id: raw.id, meta: typeof raw.meta === 'number' ? raw.meta : 0, n: count(raw.n) }
-  if (typeof raw.chance === 'number' && raw.chance > 0 && raw.chance < 1) out.chance = raw.chance
-  if (typeof raw.name === 'string') out.name = raw.name
-  return out
+  return text(raw.id) ? readStack(raw) : choiceStack(pairs(raw.any), count(raw.n), chance(raw.chance))
 }
 
-function fluids(raw: unknown): RecipeFluid[] {
-  if (!Array.isArray(raw)) return []
-  const out: RecipeFluid[] = []
-  for (const f of raw) {
-    if (!isRecord(f) || typeof f.f !== 'string') continue
-    const entry: RecipeFluid = { f: f.f, name: typeof f.name === 'string' && f.name.length > 0 ? f.name : f.f, mb: count(f.mb) }
-    if (typeof f.chance === 'number' && f.chance > 0 && f.chance < 1) entry.chance = f.chance
-    if (Array.isArray(f.alt)) {
-      const alt = f.alt.flatMap((a) =>
-        isRecord(a) && typeof a.f === 'string'
-          ? [{ f: a.f, name: typeof a.name === 'string' && a.name.length > 0 ? a.name : a.f, mb: count(a.mb) }]
-          : [],
-      )
-      if (alt.length > 1) entry.alt = alt
-    }
-    out.push(entry)
-  }
-  return out
-}
+const plainFluid = (raw: unknown): { f: string; name: string; mb: number } | undefined =>
+  isRecord(raw) && typeof raw.f === 'string' ? { f: raw.f, name: text(raw.name) ?? raw.f, mb: count(raw.mb) } : undefined
 
-function list<T>(raw: unknown, read: (v: unknown) => T | undefined): T[] {
-  const out: T[] = []
-  if (Array.isArray(raw)) {
-    for (const v of raw) {
-      const item = read(v)
-      if (item !== undefined) out.push(item)
-    }
-  }
-  return out
-}
+const readFluids = listOf((raw): RecipeFluid | undefined => {
+  const fluid = plainFluid(raw)
+  if (!fluid || !isRecord(raw)) return undefined
+  const odds = chance(raw.chance)
+  const alt = listOf(plainFluid)(raw.alt)
+  return { ...fluid, ...(odds !== undefined ? { chance: odds } : {}), ...(alt.length > 1 ? { alt } : {}) }
+})
+
+const readHandler = fields({
+  key: withDefault(text, ''),
+  name: withDefault(text, ''),
+  mod: text,
+  machines: listOf((m) => (isRecord(m) && typeof m.id === 'string' ? { id: m.id, meta: withDefault(number, 0)(m.meta) } : undefined)),
+  grid: isTrue,
+  gregtech: () => false,
+})
 
 /** One entry of handlers.json. Those without a key are dropped. */
 export function parseHandler(raw: unknown): RecipeHandler | undefined {
-  if (!isRecord(raw) || typeof raw.key !== 'string' || raw.key.length === 0) return undefined
-  const handler: RecipeHandler = {
-    key: raw.key,
-    name: typeof raw.name === 'string' && raw.name.length > 0 ? raw.name : raw.key,
-    machines: list(raw.machines, (m) => (isRecord(m) && typeof m.id === 'string' ? { id: m.id, meta: typeof m.meta === 'number' ? m.meta : 0 } : undefined)),
-    grid: raw.grid === true,
-    gregtech: raw.read === 'gregtech',
-  }
-  if (typeof raw.mod === 'string' && raw.mod.length > 0) handler.mod = raw.mod
-  return handler
+  const handler = readHandler(raw)
+  return handler.key && isRecord(raw) ? { ...handler, name: handler.name || handler.key, gregtech: raw.read === 'gregtech' } : undefined
 }
 
 /** Keys of the inverted tables. */
@@ -247,74 +219,14 @@ function add(map: Map<string, number[]>, key: string, ref: number): void {
   else if (refs[refs.length - 1] !== ref) refs.push(ref)
 }
 
-/** Internal backing store for RecipeBook, implemented by the flat-file index or SQLite queries. */
-export interface RecipeBookBackend {
-  readonly handlers: readonly RecipeHandler[]
-  readonly size: number
-  readonly fake: number
-  readonly isSqlite?: boolean
-  readonly counts: { products: number; ingredients: number }
-  isSourceCurrent(): boolean
-  handler(key: string): RecipeHandler | undefined
-  handlerOfRecipe(ref: number): RecipeHandler | undefined
-  performedBy(id: string, meta: number): { handler: RecipeHandler; refs: number[] }[]
-  makesOf(id: string, meta: number): readonly number[]
-  usesOf(id: string, meta: number, ores?: readonly string[]): number[]
-  makesFluid(fluid: string): readonly number[]
-  usesFluid(fluid: string): readonly number[]
-  fluidName(fluid: string): string | undefined
-  fluidEntries(): IterableIterator<[string, string]>
-  get(ref: number): Recipe | undefined
-  getByKey?(key: string): Recipe | undefined
-  planningRecipe?(ref: number): Recipe | undefined
-  planningRecipeByKey?(key: string): Recipe | undefined
-  refOfKey?(key: string): number | undefined
-  gamePage?(key: string): GamePage | undefined
-  rawSnapshot?(ref: number): Record<string, unknown> | undefined
-  datasetInfo?(): Record<string, string>
-  close(): void
-}
-
-export class RecipeBook {
-  readonly handlers: readonly RecipeHandler[]
-  /** How many recipes recipes.jsonl has in total. */
-  readonly size: number
+/** Recipes by number, item and fluid. The flat files (FlatRecipeBook) and data.sqlite (sqlite.ts) each hold one. */
+export abstract class RecipeBook {
+  abstract readonly handlers: readonly RecipeHandler[]
+  /** How many recipes there are in total. */
+  abstract readonly size: number
   /** How many of them the game marks as "for display in NEI" (fake:true). They can be found as usual. */
-  readonly fake: number
-  readonly isSqlite: boolean
-  private readonly backend?: RecipeBookBackend
-  private readonly fd: number
-  private readonly offsets: Uint32Array
-  private readonly lengths: Uint32Array
-  private readonly handlerOf: Uint16Array
-  private readonly makes: Map<string, number[]>
-  private readonly used: Map<string, number[]>
-  /** Fluid (registry name) → the recipes that make it, the recipes that use it. */
-  private readonly fluidMakes: Map<string, number[]>
-  private readonly fluidUsed: Map<string, number[]>
-  /** Fluid registry name → its name in the recipe book (in the pack's language). */
-  private readonly fluidNames: Map<string, string>
-  private readonly byKey: Map<string, RecipeHandler>
-  private buffer = Buffer.allocUnsafe(64 * 1024)
-  private readonly loadedSource: { dir: string; recipes: string; handlers: string | undefined }
-
-  /** Construct a RecipeBook backed by an external store (e.g., node:sqlite). */
-  static fromBackend(backend: RecipeBookBackend): RecipeBook {
-    const empty = new Map<string, number[]>()
-    return new RecipeBook(
-      -1,
-      [...backend.handlers],
-      new Uint32Array(0),
-      new Uint32Array(0),
-      new Uint16Array(0),
-      empty,
-      empty,
-      backend.fake,
-      { makes: empty, used: empty, names: new Map() },
-      { dir: '', recipes: '', handlers: undefined },
-      backend,
-    )
-  }
+  abstract readonly fake: number
+  readonly isSqlite: boolean = false
 
   /**
    * Reads handlers.json and recipes.jsonl in dir and builds the indexes. Returns undefined when recipes.jsonl is
@@ -322,239 +234,61 @@ export class RecipeBook {
    * Lines that can't be read (not JSON, no h) are skipped, and bad holds their number.
    */
   static load(dir: string): { book: RecipeBook; bad: number; ms: number } | undefined {
-    const file = path.join(dir, 'recipes.jsonl')
-    if (!fs.existsSync(file)) return undefined
+    if (!fs.existsSync(path.join(dir, 'recipes.jsonl'))) return undefined
     const started = performance.now()
-    const handlersIdentity = fileIdentity(path.join(dir, 'handlers.json'))
-    const handlers: RecipeHandler[] = []
-    const index = new Map<string, number>()
-    try {
-      const raw: unknown = JSON.parse(fs.readFileSync(path.join(dir, 'handlers.json'), 'utf8'))
-      for (const h of list(raw, parseHandler)) {
-        if (index.has(h.key)) continue
-        index.set(h.key, handlers.length)
-        handlers.push(h)
-      }
-    } catch (e) {
-      // It works without the descriptions of recipe pages too: the key serves as the page name, and only which
-      // machines can do it is unknown
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`handlers.json: ${errorText(e)}`)
-    }
-    const offsets: number[] = []
-    const lengths: number[] = []
-    const handlerOf: number[] = []
-    const makes = new Map<string, number[]>()
-    const used = new Map<string, number[]>()
-    const fluidMakes = new Map<string, number[]>()
-    const fluidUsed = new Map<string, number[]>()
-    const fluidNames = new Map<string, string>()
-    const fluidsOf = (raw: unknown, into: Map<string, number[]>, ref: number): void => {
-      if (!Array.isArray(raw)) return
-      for (const f of raw) {
-        if (!isRecord(f) || typeof f.f !== 'string') continue
-        add(into, f.f, ref)
-        if (typeof f.name === 'string' && f.name.length > 0 && !fluidNames.has(f.f)) fluidNames.set(f.f, f.name)
-      }
-    }
-    let bad = 0
-    let fake = 0
-    const onLine = (text: string, offset: number, length: number): void => {
-      // Every line takes a number (bad ones too): the number is the line number
-      const ref = offsets.length
-      offsets.push(offset)
-      lengths.push(length)
-      let r: unknown
-      try {
-        r = JSON.parse(text)
-      } catch {
-        r = undefined
-      }
-      if (!isRecord(r) || typeof r.h !== 'string') {
-        bad++
-        handlerOf.push(0xffff)
-        return
-      }
-      let h = index.get(r.h)
-      if (h === undefined) {
-        h = handlers.length
-        index.set(r.h, h)
-        handlers.push({ key: r.h, name: r.h, machines: [], grid: false, gregtech: false })
-      }
-      handlerOf.push(h)
-      if (r.fake === true) fake++
-      const outputs = products(r)
-      if (Array.isArray(outputs)) {
-        for (const o of outputs) {
-          if (!isRecord(o)) continue
-          if (typeof o.id === 'string') add(makes, itemPosting(o.id, typeof o.meta === 'number' ? o.meta : 0), ref)
-          else for (const [id, meta] of pairs(o.any)) add(makes, itemPosting(id, meta), ref)
-        }
-      }
-      if (Array.isArray(r.in)) {
-        for (const i of r.in) {
-          if (!isRecord(i)) continue
-          if (typeof i.ore === 'string') add(used, orePosting(i.ore), ref)
-          else if (typeof i.id === 'string') add(used, itemPosting(i.id, typeof i.meta === 'number' ? i.meta : 0), ref)
-          else for (const [id, meta] of pairs(i.any)) add(used, itemPosting(id, meta), ref)
-        }
-      }
-      fluidsOf(r.fout, fluidMakes, ref)
-      fluidsOf(r.fin, fluidUsed, ref)
-    }
-
-    const fd = fs.openSync(file, 'r')
-    const recipesIdentity = sourceIdentity(fs.fstatSync(fd))
-    try {
-      const chunk = Buffer.allocUnsafe(READ_CHUNK)
-      let carry: Buffer | undefined
-      let position = 0
-      let lineStart = 0
-      for (;;) {
-        const got = fs.readSync(fd, chunk, 0, READ_CHUNK, position)
-        if (got <= 0) break
-        position += got
-        let start = 0
-        for (;;) {
-          const end = chunk.indexOf(10, start)
-          if (end === -1 || end >= got) break
-          const piece = chunk.subarray(start, end)
-          const line = carry ? Buffer.concat([carry, piece]) : piece
-          carry = undefined
-          if (line.length > 0) onLine(line.toString('utf8'), lineStart, line.length)
-          lineStart += line.length + 1
-          start = end + 1
-        }
-        if (start < got) carry = carry ? Buffer.concat([carry, chunk.subarray(start, got)]) : Buffer.from(chunk.subarray(start, got))
-      }
-      if (carry && carry.length > 0) onLine(carry.toString('utf8'), lineStart, carry.length)
-    } catch (e) {
-      fs.closeSync(fd)
-      throw e
-    }
-    const book = new RecipeBook(fd, handlers, Uint32Array.from(offsets), Uint32Array.from(lengths), Uint16Array.from(handlerOf), makes, used, fake, { makes: fluidMakes, used: fluidUsed, names: fluidNames }, { dir: path.resolve(dir), recipes: recipesIdentity, handlers: handlersIdentity })
-    return { book, bad, ms: Math.round(performance.now() - started) }
-  }
-
-  private constructor(
-    fd: number,
-    handlers: RecipeHandler[],
-    offsets: Uint32Array,
-    lengths: Uint32Array,
-    handlerOf: Uint16Array,
-    makes: Map<string, number[]>,
-    used: Map<string, number[]>,
-    fake: number,
-    fluids: { makes: Map<string, number[]>; used: Map<string, number[]>; names: Map<string, string> },
-    loadedSource: { dir: string; recipes: string; handlers: string | undefined },
-    backend?: RecipeBookBackend,
-  ) {
-    this.backend = backend
-    this.isSqlite = backend?.isSqlite === true
-    this.fd = fd
-    this.loadedSource = loadedSource
-    this.handlers = handlers
-    this.offsets = offsets
-    this.lengths = lengths
-    this.handlerOf = handlerOf
-    this.makes = makes
-    this.used = used
-    this.fluidMakes = fluids.makes
-    this.fluidUsed = fluids.used
-    this.fluidNames = fluids.names
-    this.fake = fake
-    this.size = backend ? backend.size : offsets.length
-    this.byKey = new Map(handlers.map((h) => [h.key, h]))
+    const book = new FlatRecipeBook(path.resolve(dir))
+    return { book, bad: book.bad, ms: Math.round(performance.now() - started) }
   }
 
   /** Planner snapshots must not mix this loaded fd/index with files replaced by a later export. No hot reload. */
-  isSourceCurrent(): boolean {
-    if (this.backend) return this.backend.isSourceCurrent()
-    return fileIdentity(path.join(this.loadedSource.dir, 'recipes.jsonl')) === this.loadedSource.recipes
-      && fileIdentity(path.join(this.loadedSource.dir, 'handlers.json')) === this.loadedSource.handlers
-  }
+  abstract isSourceCurrent(): boolean
 
-  handler(key: string): RecipeHandler | undefined {
-    return this.backend ? this.backend.handler(key) : this.byKey.get(key)
-  }
+  abstract handler(key: string): RecipeHandler | undefined
 
-  /** Which page a recipe belongs to (without reading the file). */
-  handlerOfRecipe(ref: number): RecipeHandler | undefined {
-    if (this.backend) return this.backend.handlerOfRecipe(ref)
-    return this.handlers[this.handlerOf[ref] ?? 0xffff]
-  }
+  /** Which page a recipe belongs to (without reading the recipe). */
+  abstract handlerOfRecipe(ref: number): RecipeHandler | undefined
 
   /** Recipes shown under this machine/catalyst in NEI, separate from ingredient uses. */
-  performedBy(id: string, meta: number): { handler: RecipeHandler; refs: number[] }[] {
-    if (this.backend) return this.backend.performedBy(id, meta)
-    const handlers = new Set(this.handlers.filter((h) => h.machines.some((m) => m.id === id && (m.meta === meta || m.meta === ANY_META))))
-    if (handlers.size === 0) return []
-    const groups = new Map<RecipeHandler, number[]>()
-    for (let ref = 0; ref < this.size; ref++) {
-      const handler = this.handlerOfRecipe(ref)
-      if (!handler || !handlers.has(handler)) continue
-      const list = groups.get(handler)
-      if (list) list.push(ref)
-      else groups.set(handler, [ref])
-    }
-    return [...groups].map(([handler, refs]) => ({ handler, refs }))
+  abstract performedBy(id: string, meta: number): { handler: RecipeHandler; refs: number[] }[]
+
+  /** The recipe pages this machine/catalyst is shown on. */
+  protected pagesWith(id: string, meta: number): RecipeHandler[] {
+    return this.handlers.filter((h) => h.machines.some((m) => m.id === id && (m.meta === meta || m.meta === ANY_META)))
   }
 
-  /** Numbers of the recipes that make this item, in the order of the file. */
-  makesOf(id: string, meta: number): readonly number[] {
-    if (this.backend) return this.backend.makesOf(id, meta)
-    const exact = this.makes.get(itemPosting(id, meta)) ?? EMPTY
-    const wild = meta === ANY_META ? undefined : this.makes.get(itemPosting(id, ANY_META))
-    return wild === undefined ? exact : [...new Set([...exact, ...wild])].sort((a, b) => a - b)
-  }
+  /** Numbers of the recipes that make this item, in the order of the book. */
+  abstract makesOf(id: string, meta: number): readonly number[]
 
   /**
    * Numbers of the recipes that use this item: those asking for it by name, for any meta of its id, or for one of its
    * ore dictionary names.
    * ores is the ore dictionary names the item is registered under (the item table has them).
    */
-  usesOf(id: string, meta: number, ores: readonly string[] = []): number[] {
-    if (this.backend) return this.backend.usesOf(id, meta, ores)
-    const lists = [this.used.get(itemPosting(id, meta)), this.used.get(itemPosting(id, ANY_META)), ...ores.map((o) => this.used.get(orePosting(o)))].filter((l) => l !== undefined)
-    if (lists.length === 0) return []
-    if (lists.length === 1) return [...lists[0]!]
-    return [...new Set(lists.flat())].sort((a, b) => a - b)
-  }
+  abstract usesOf(id: string, meta: number, ores?: readonly string[]): number[]
 
-  /** Numbers of the recipes that make this fluid (registry name, such as molten.steel), in the order of the file. */
-  makesFluid(fluid: string): readonly number[] {
-    if (this.backend) return this.backend.makesFluid(fluid)
-    return this.fluidMakes.get(fluid) ?? EMPTY
-  }
+  /** Numbers of the recipes that make this fluid (registry name, such as molten.steel), in the order of the book. */
+  abstract makesFluid(fluid: string): readonly number[]
 
   /** Numbers of the recipes that use this fluid. */
-  usesFluid(fluid: string): readonly number[] {
-    if (this.backend) return this.backend.usesFluid(fluid)
-    return this.fluidUsed.get(fluid) ?? EMPTY
-  }
+  abstract usesFluid(fluid: string): readonly number[]
 
   /**
    * A fluid's name (the display name in the recipe book); undefined when the fluid never appears in the recipe book.
    */
-  fluidName(fluid: string): string | undefined {
-    if (this.backend) return this.backend.fluidName(fluid)
-    return this.fluidNames.get(fluid)
-  }
+  abstract fluidName(fluid: string): string | undefined
 
   /** All fluids that appear in the recipe book: registry name and name. */
-  fluidEntries(): IterableIterator<[string, string]> {
-    if (this.backend) return this.backend.fluidEntries()
-    return this.fluidNames.entries()
-  }
+  abstract fluidEntries(): IterableIterator<[string, string]>
 
   /** How many kinds of items can be made, and how many (with ore dictionary names) are used as ingredients. */
-  get counts(): { products: number; ingredients: number } {
-    if (this.backend) return this.backend.counts
-    return { products: this.makes.size, ingredients: this.used.size }
-  }
+  abstract get counts(): { products: number; ingredients: number }
+
+  /** Reads one recipe. Returns undefined when the number is wrong or the recipe can't be read. */
+  abstract get(ref: number): Recipe | undefined
 
   /** Look up a recipe by its stable gtnh-almanac content key (SQLite mode only). */
-  getByKey(key: string): Recipe | undefined {
-    return this.backend?.getByKey?.(key)
+  getByKey(_key: string): Recipe | undefined {
+    return undefined
   }
 
   /**
@@ -562,38 +296,194 @@ export class RecipeBook {
    * its registry record (hidden from listings) is returned in its place; every other ref gives the same as `get`.
    */
   planningRecipe(ref: number): Recipe | undefined {
-    return this.backend?.planningRecipe ? this.backend.planningRecipe(ref) : this.get(ref)
+    return this.get(ref)
   }
 
   /** `getByKey`, which also finds the registry records `planningRecipe` returns (SQLite mode only). */
-  planningRecipeByKey(key: string): Recipe | undefined {
-    return this.backend?.planningRecipeByKey ? this.backend.planningRecipeByKey(key) : this.getByKey(key)
+  planningRecipeByKey(_key: string): Recipe | undefined {
+    return undefined
   }
 
   /** The recipe's NEI page and the game's order of its outputs, as far as the data records them (SQLite mode only). */
-  gamePage(key: string): GamePage | undefined {
-    return this.backend?.gamePage?.(key)
+  gamePage(_key: string): GamePage | undefined {
+    return undefined
   }
 
   /** Resolve a stable gtnh-almanac content key to its local numeric ref (SQLite mode only). */
-  refOfKey(key: string): number | undefined {
-    return this.backend?.refOfKey?.(key)
+  refOfKey(_key: string): number | undefined {
+    return undefined
   }
 
   /** Return the canonical raw row for planner binding snapshots (SQLite mode only). */
-  rawSnapshot(ref: number): Record<string, unknown> | undefined {
-    return this.backend?.rawSnapshot?.(ref)
+  rawSnapshot(_ref: number): Record<string, unknown> | undefined {
+    return undefined
   }
 
   /** Return dataset table metadata for planner dataset fingerprinting (SQLite mode only). */
   datasetInfo(): Record<string, string> | undefined {
-    return this.backend?.datasetInfo?.()
+    return undefined
   }
 
-  /** Reads one recipe. Returns undefined when the number is wrong or the line can't be read. */
+  abstract close(): void
+}
+
+/** The book in handlers.json and recipes.jsonl. */
+class FlatRecipeBook extends RecipeBook {
+  readonly handlers: RecipeHandler[] = []
+  readonly size: number
+  fake = 0
+  /** How many lines could not be read. */
+  bad = 0
+  private readonly dir: string
+  private readonly identity: { recipes: string; handlers: string | undefined }
+  private readonly fd: number
+  private readonly offsets: Uint32Array
+  private readonly lengths: Uint32Array
+  private readonly handlerOf: Uint16Array
+  private readonly makes = new Map<string, number[]>()
+  private readonly used = new Map<string, number[]>()
+  /** Fluid (registry name) → the recipes that make it, the recipes that use it. */
+  private readonly fluidMakes = new Map<string, number[]>()
+  private readonly fluidUsed = new Map<string, number[]>()
+  /** Fluid registry name → its name in the recipe book (in the pack's language). */
+  private readonly fluidNames = new Map<string, string>()
+  /** Position of each recipe page in handlers. */
+  private readonly indexOf = new Map<string, number>()
+  private buffer = Buffer.allocUnsafe(64 * 1024)
+
+  constructor(dir: string) {
+    super()
+    this.dir = dir
+    const handlersFile = path.join(dir, 'handlers.json')
+    const handlersIdentity = fileIdentity(handlersFile)
+    try {
+      // It works without the descriptions of recipe pages too: the key serves as the page name, and only which
+      // machines can do it is unknown
+      for (const h of listOf(parseHandler)(JSON.parse(readText(handlersFile) ?? '[]'))) this.pageIndex(h)
+    } catch (e) {
+      throw new Error(`handlers.json: ${errorText(e)}`)
+    }
+    const offsets: number[] = []
+    const lengths: number[] = []
+    const handlerOf: number[] = []
+    this.fd = fs.openSync(path.join(dir, 'recipes.jsonl'), 'r')
+    this.identity = { recipes: sourceIdentity(fs.fstatSync(this.fd)), handlers: handlersIdentity }
+    try {
+      for (const { line, offset } of linesOf(this.fd)) {
+        // Every line takes a number (bad ones too): the number is the line number
+        handlerOf.push(this.index(line.toString('utf8'), offsets.length))
+        offsets.push(offset)
+        lengths.push(line.length)
+      }
+    } catch (e) {
+      this.close()
+      throw e
+    }
+    this.size = offsets.length
+    this.offsets = Uint32Array.from(offsets)
+    this.lengths = Uint32Array.from(lengths)
+    this.handlerOf = Uint16Array.from(handlerOf)
+  }
+
+  /** The position of a recipe page, which is added when it is new. */
+  private pageIndex(page: RecipeHandler): number {
+    const known = this.indexOf.get(page.key)
+    if (known !== undefined) return known
+    this.indexOf.set(page.key, this.handlers.length)
+    return this.handlers.push(page) - 1
+  }
+
+  /** Puts one line into the tables. Returns the position of its recipe page; 0xffff when it can't be read. */
+  private index(line: string, ref: number): number {
+    let r: unknown
+    try {
+      r = JSON.parse(line)
+    } catch {
+      r = undefined
+    }
+    if (!isRecord(r) || typeof r.h !== 'string') {
+      this.bad++
+      return 0xffff
+    }
+    if (r.fake === true) this.fake++
+    const things = (raw: unknown, into: Map<string, number[]>): void => {
+      for (const o of Array.isArray(raw) ? raw.filter(isRecord) : []) {
+        if (into === this.used && typeof o.ore === 'string') add(into, orePosting(o.ore), ref)
+        else if (typeof o.id === 'string') add(into, itemPosting(o.id, withDefault(number, 0)(o.meta)), ref)
+        else for (const [id, meta] of pairs(o.any)) add(into, itemPosting(id, meta), ref)
+      }
+    }
+    const fluids = (raw: unknown, into: Map<string, number[]>): void => {
+      for (const f of Array.isArray(raw) ? raw.filter(isRecord) : []) {
+        if (typeof f.f !== 'string') continue
+        add(into, f.f, ref)
+        if (text(f.name) && !this.fluidNames.has(f.f)) this.fluidNames.set(f.f, f.name as string)
+      }
+    }
+    things(products(r), this.makes)
+    things(r.in, this.used)
+    fluids(r.fout, this.fluidMakes)
+    fluids(r.fin, this.fluidUsed)
+    return this.pageIndex({ key: r.h, name: r.h, machines: [], grid: false, gregtech: false })
+  }
+
+  isSourceCurrent(): boolean {
+    return fileIdentity(path.join(this.dir, 'recipes.jsonl')) === this.identity.recipes && fileIdentity(path.join(this.dir, 'handlers.json')) === this.identity.handlers
+  }
+
+  handler(key: string): RecipeHandler | undefined {
+    return this.handlers[this.indexOf.get(key) ?? -1]
+  }
+
+  handlerOfRecipe(ref: number): RecipeHandler | undefined {
+    return this.handlers[this.handlerOf[ref] ?? 0xffff]
+  }
+
+  performedBy(id: string, meta: number): { handler: RecipeHandler; refs: number[] }[] {
+    const wanted = new Set(this.pagesWith(id, meta))
+    if (wanted.size === 0) return []
+    const groups = new Map<RecipeHandler, number[]>()
+    for (let ref = 0; ref < this.size; ref++) {
+      const handler = this.handlerOfRecipe(ref)
+      if (handler && wanted.has(handler)) pushTo(groups, handler, ref)
+    }
+    return [...groups].map(([handler, refs]) => ({ handler, refs }))
+  }
+
+  makesOf(id: string, meta: number): readonly number[] {
+    return this.found(this.makes, [itemPosting(id, meta), itemPosting(id, ANY_META)])
+  }
+
+  usesOf(id: string, meta: number, ores: readonly string[] = []): number[] {
+    return this.found(this.used, [itemPosting(id, meta), itemPosting(id, ANY_META), ...ores.map(orePosting)])
+  }
+
+  /** The recipes under any of these keys, each once, in the order of the file. */
+  private found(table: ReadonlyMap<string, number[]>, keys: readonly string[]): number[] {
+    return [...new Set(keys.flatMap((key) => table.get(key) ?? []))].sort((a, b) => a - b)
+  }
+
+  makesFluid(fluid: string): readonly number[] {
+    return this.fluidMakes.get(fluid) ?? EMPTY
+  }
+
+  usesFluid(fluid: string): readonly number[] {
+    return this.fluidUsed.get(fluid) ?? EMPTY
+  }
+
+  fluidName(fluid: string): string | undefined {
+    return this.fluidNames.get(fluid)
+  }
+
+  fluidEntries(): IterableIterator<[string, string]> {
+    return this.fluidNames.entries()
+  }
+
+  get counts(): { products: number; ingredients: number } {
+    return { products: this.makes.size, ingredients: this.used.size }
+  }
+
   get(ref: number): Recipe | undefined {
-    if (this.backend) return this.backend.get(ref)
-    if (!Number.isInteger(ref) || ref < 0 || ref >= this.size) return undefined
     const handler = this.handlerOfRecipe(ref)
     if (!handler) return undefined
     const length = this.lengths[ref]!
@@ -606,23 +496,40 @@ export class RecipeBook {
       return undefined
     }
     if (!isRecord(r)) return undefined
-    const recipe: Recipe = { ref, handler, in: list(r.in, slot), out: list(products(r), stack), fin: fluids(r.fin), fout: fluids(r.fout) }
-    if (typeof r.eut === 'number') recipe.eut = r.eut
-    if (typeof r.ticks === 'number') recipe.ticks = r.ticks
-    if (typeof r.special === 'number' && r.special !== 0) recipe.special = r.special
-    if (r.fake === true) recipe.fake = true
-    return recipe
+    return { ref, handler, in: listOf(slot)(r.in), out: listOf(stack)(products(r)), fin: readFluids(r.fin), fout: readFluids(r.fout), ...readExtras(r) }
   }
 
   close(): void {
-    if (this.backend) {
-      this.backend.close()
-      return
-    }
     try {
       fs.closeSync(this.fd)
     } catch {
       /* Already closed */
     }
   }
+}
+
+const readExtras = fields({ eut: number, ticks: number, special: (v) => number(v) || undefined, fake: flag })
+
+/** The non-empty lines of a file, with where each starts. A line is valid until the next one is asked for. */
+function* linesOf(fd: number): Generator<{ line: Buffer; offset: number }> {
+  const chunk = Buffer.allocUnsafe(READ_CHUNK)
+  let carry: Buffer = Buffer.alloc(0)
+  let position = 0
+  let offset = 0
+  for (;;) {
+    const got = fs.readSync(fd, chunk, 0, READ_CHUNK, position)
+    if (got <= 0) break
+    position += got
+    let start = 0
+    for (let end = chunk.indexOf(10); end !== -1 && end < got; end = chunk.indexOf(10, start)) {
+      const piece = chunk.subarray(start, end)
+      const line = carry.length > 0 ? Buffer.concat([carry, piece]) : piece
+      carry = Buffer.alloc(0)
+      if (line.length > 0) yield { line, offset }
+      offset += line.length + 1
+      start = end + 1
+    }
+    carry = Buffer.concat([carry, chunk.subarray(start, got)])
+  }
+  if (carry.length > 0) yield { line: carry, offset }
 }

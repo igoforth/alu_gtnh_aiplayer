@@ -15,8 +15,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { StatementSync } from 'node:sqlite'
-import { errorText, isRecord } from '../util.ts'
+import type { SQLInputValue, StatementSync } from 'node:sqlite'
+import { RecentMap, counted, errorText, isRecord, pushTo, stringsOf } from '../util.ts'
 import { BUILTIN_BLOCK_COLORS } from './blocks.ts'
 import type { BlockColor } from './blocks.ts'
 import { CarvingBook } from './carving.ts'
@@ -31,11 +31,12 @@ import { composeAtlasPng } from './png.ts'
 import { QuestBook } from './quests.ts'
 import type { PackItem, PackQuest, PackQuestLine, PackQuestReward, PackQuestTask } from './quests.ts'
 import { ANY_META, RecipeBook, VENDING_HANDLER, choiceStack, uniquePairs } from './recipes.ts'
-import type { GamePage, Recipe, RecipeBookBackend, RecipeFluid, RecipeHandler, RecipeSlot, RecipeStack } from './recipes.ts'
+import type { GamePage, Recipe, RecipeFluid, RecipeHandler, RecipeSlot, RecipeStack } from './recipes.ts'
 import { StructureBook } from './structures.ts'
-import type { Structure, StructurePart, StructureRow } from './structures.ts'
+import type { Structure, StructurePart } from './structures.ts'
 import type { TextureAtlas } from './textures.ts'
 import { TooltipTable } from './tooltips.ts'
+import type { ItemTooltip } from './tooltips.ts'
 import type { PackData } from './index.ts'
 
 /** ASCII "GTNH" — written by gtnh-almanac into PRAGMA application_id. */
@@ -50,18 +51,13 @@ const ICON_SHEET_CELL = 32
 const ICON_SHEET_CACHE_SIZE = 4
 const BLOCK_TILE_SIZE = 16
 
-const EMPTY_NUMS: readonly number[] = []
-const counted = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
 
 /** Split an almanac item/stack key (`<registry>@<meta>` or `<registry>@<meta>#<h16>`) into id and meta. */
 export function splitItemKey(key: string): { id: string; meta: number; stackKey?: string } {
-  const hashAt = key.indexOf('#')
-  const base = hashAt >= 0 ? key.slice(0, hashAt) : key
+  const [base = key, hash] = key.split('#', 2)
   const at = base.lastIndexOf('@')
-  if (at <= 0) return { id: base, meta: 0, ...(hashAt >= 0 ? { stackKey: key } : {}) }
-  const metaText = base.slice(at + 1)
-  const meta = /^\d+$/.test(metaText) ? Number(metaText) : 0
-  return { id: base.slice(0, at), meta, ...(hashAt >= 0 ? { stackKey: key } : {}) }
+  const metaText = at > 0 ? base.slice(at + 1) : ''
+  return { id: at > 0 ? base.slice(0, at) : base, meta: /^\d+$/.test(metaText) ? Number(metaText) : 0, ...(hash !== undefined ? { stackKey: key } : {}) }
 }
 
 function fileStamp(file: string): string | undefined {
@@ -82,6 +78,12 @@ function parseJson(text: string | null | undefined): unknown {
   }
 }
 
+/** The strings of a JSON array; undefined when the column holds no array. */
+function parseStrings(text: string | null | undefined): string[] | undefined {
+  const parsed = parseJson(text)
+  return Array.isArray(parsed) ? stringsOf(parsed) : undefined
+}
+
 function colorTuple(rgb: number): [number, number, number] {
   return [(rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff]
 }
@@ -91,48 +93,38 @@ export function hasTable(db: DatabaseSync, name: string): boolean {
   return row !== undefined
 }
 
+/** The rows a query gives, or none when one of the tables it needs is not in this build. */
+function rowsOf<T>(db: DatabaseSync, tables: readonly string[], sql: string, ...params: SQLInputValue[]): T[] {
+  return tables.every((name) => hasTable(db, name)) ? (db.prepare(sql).all(...params) as unknown as T[]) : []
+}
+
+/** Closes a database that may be closed already, or was never opened. */
+function closeQuietly(db: DatabaseSync | undefined): void {
+  try { db?.close() } catch { /* already closed */ }
+}
+
 /** Open a gtnh-almanac SQLite file read-only and validate its application_id and user_version. */
 export function openAlmanacDb(file: string): DatabaseSync {
   const db = new DatabaseSync(file, { readOnly: true })
+  const pragma = (name: string): number => Number((db.prepare(`PRAGMA ${name}`).get() as Record<string, number> | undefined)?.[name] ?? 0)
   try {
-    const appRow = db.prepare('PRAGMA application_id').get() as { application_id?: number } | undefined
-    const appId = Number(appRow?.application_id ?? 0)
+    const appId = pragma('application_id')
     if (appId !== ALMANAC_APP_ID) {
       throw new Error(`${path.basename(file)} has unexpected application_id ${appId} (expected ${ALMANAC_APP_ID})`)
     }
-    const verRow = db.prepare('PRAGMA user_version').get() as { user_version?: number } | undefined
-    const version = Number(verRow?.user_version ?? 0)
+    const version = pragma('user_version')
     if (!KNOWN_SCHEMA_VERSIONS.has(version)) {
       throw new Error(`${path.basename(file)} uses schema user_version ${version}; supported: ${[...KNOWN_SCHEMA_VERSIONS].join(', ')}`)
     }
     return db
   } catch (e) {
-    try { db.close() } catch { /* ignore */ }
+    closeQuietly(db)
     throw e
   }
 }
 
 export function readDatasetMeta(db: DatabaseSync): Record<string, string> {
-  if (!hasTable(db, 'dataset')) return {}
-  const out: Record<string, string> = {}
-  for (const row of db.prepare('SELECT key, value FROM dataset').all() as { key: string; value: string }[]) {
-    out[row.key] = row.value
-  }
-  return out
-}
-
-interface CollectorRow {
-  side: string
-  collector: string
-  status: string
-  rows: number
-  ms: number
-  notes: string
-}
-
-function readCollectors(db: DatabaseSync): CollectorRow[] {
-  if (!hasTable(db, 'collectors')) return []
-  return db.prepare('SELECT side, collector, status, rows, ms, notes FROM collectors ORDER BY side, collector').all() as unknown as CollectorRow[]
+  return Object.fromEntries(rowsOf<{ key: string; value: string }>(db, ['dataset'], 'SELECT key, value FROM dataset').map((row) => [row.key, row.value]))
 }
 
 /**
@@ -144,37 +136,21 @@ interface LocalizedName {
   en?: string
 }
 
-function loadNamesMap(db: DatabaseSync): { names: Map<number, LocalizedName>; hasZh: boolean } {
-  const names = new Map<number, LocalizedName>()
-  let hasZh = false
-  if (!hasTable(db, 'names')) return { names, hasZh }
-  const rows = db.prepare("SELECT subject, lang, name FROM names WHERE lang IN ('en_US', 'zh_CN')").all() as { subject: number; lang: string; name: string }[]
-  for (const row of rows) {
-    const existing = names.get(row.subject)
-    if (row.lang === 'zh_CN') {
-      hasZh = true
-      if (existing) {
-        const en = existing.en ?? existing.name
-        names.set(row.subject, en !== row.name ? { name: row.name, en } : { name: row.name })
-      } else {
-        names.set(row.subject, { name: row.name })
-      }
-    } else if (existing) {
-      // en_US arrived after zh_CN
-      if (existing.name !== row.name) existing.en = row.name
-    } else {
-      names.set(row.subject, { name: row.name })
-    }
-  }
-  return { names, hasZh }
-}
+type NamesMap = Map<number, LocalizedName>
 
-/** Build the same `name` / `en` pair for rows keyed by text (quest_text, quest_line_text). */
-function pickLangPair(enText: string | undefined, zhText: string | undefined): { text: string; en?: string } {
-  if (zhText !== undefined && zhText.length > 0) {
-    return enText !== undefined && enText.length > 0 && enText !== zhText ? { text: zhText, en: enText } : { text: zhText }
+function loadNamesMap(db: DatabaseSync): NamesMap {
+  const names: NamesMap = new Map()
+  const english = new Map<number, string>()
+  for (const row of rowsOf<{ subject: number; lang: string; name: string }>(db, ['names'], "SELECT subject, lang, name FROM names WHERE lang IN ('en_US', 'zh_CN')")) {
+    if (row.lang === 'zh_CN') names.set(row.subject, { name: row.name })
+    else english.set(row.subject, row.name)
   }
-  return { text: enText ?? '' }
+  for (const [subject, en] of english) {
+    const own = names.get(subject)
+    if (!own) names.set(subject, { name: en })
+    else if (en && own.name !== en) own.en = en
+  }
+  return names
 }
 
 // ── Shared lookup indices (lightweight integer maps avoiding full scans on unindexed tables) ──
@@ -190,58 +166,44 @@ interface SubjectIndices {
   fluidNames: Map<string, string>
 }
 
-function pushMulti<K, V>(map: Map<K, V[]>, key: K, value: V): void {
-  const list = map.get(key)
-  if (list) list.push(value)
-  else map.set(key, [value])
+function buildIndices(db: DatabaseSync, names: NamesMap): SubjectIndices {
+  const indices: SubjectIndices = {
+    itemSubject: new Map(rowsOf<ItemRow>(db, ['items'], 'SELECT subject, registry, meta FROM items').map((r) => [`${r.registry}/${r.meta}`, r.subject])),
+    fluidSubject: new Map(),
+    oreSubject: new Map(),
+    stacksOfItem: new Map(),
+    choicesOfMember: new Map(),
+    oresOfItem: new Map(),
+    fluidNames: new Map(),
+  }
+  const subjects = (where: string, ...params: SQLInputValue[]) => rowsOf<{ id: number; key: string }>(db, ['subjects'], `SELECT id, key FROM subjects WHERE ${where}`, ...params)
+  // "Any meta of this item" is a subject of its own, with no row in items
+  for (const r of subjects("kind = 'item' AND key LIKE ?", `%@${ANY_META}`)) {
+    const { id, meta } = splitItemKey(r.key)
+    indices.itemSubject.set(`${id}/${meta}`, r.id)
+  }
+  for (const r of subjects("kind = 'fluid'")) {
+    indices.fluidSubject.set(r.key, r.id)
+    indices.fluidNames.set(r.key, names.get(r.id)?.name ?? r.key)
+  }
+  for (const r of subjects("kind = 'ore'")) indices.oreSubject.set(r.key, r.id)
+  for (const r of rowsOf<{ item: number; subject: number }>(db, ['stacks'], 'SELECT st.item, st.subject FROM stacks st JOIN subjects s ON s.id = st.subject ORDER BY s.key')) {
+    pushTo(indices.stacksOfItem, r.item, r.subject)
+  }
+  for (const r of rowsOf<{ member: number; choice: number }>(db, ['choice_members'], 'SELECT member, choice FROM choice_members')) {
+    pushTo(indices.choicesOfMember, r.member, r.choice)
+  }
+  for (const r of rowsOf<{ ore: string; registry: string; meta: number }>(db, ['ore_members'], 'SELECT s.key AS ore, om.registry, om.meta FROM ore_members om JOIN subjects s ON s.id = om.ore ORDER BY s.key')) {
+    pushTo(indices.oresOfItem, `${r.registry}/${r.meta}`, r.ore)
+  }
+  return indices
 }
 
-function buildIndices(db: DatabaseSync, names: Map<number, LocalizedName>): SubjectIndices {
-  const itemSubject = new Map<string, number>()
-  const fluidSubject = new Map<string, number>()
-  const oreSubject = new Map<string, number>()
-  const stacksOfItem = new Map<number, number[]>()
-  const choicesOfMember = new Map<number, number[]>()
-  const oresOfItem = new Map<string, string[]>()
-  const fluidNames = new Map<string, string>()
-
-  if (hasTable(db, 'items')) {
-    for (const r of db.prepare('SELECT subject, registry, meta FROM items').all() as { subject: number; registry: string; meta: number }[]) {
-      itemSubject.set(`${r.registry}/${r.meta}`, r.subject)
-    }
-  }
-  if (hasTable(db, 'subjects')) {
-    // "Any meta of this item" is a subject of its own, with no row in items
-    for (const r of db.prepare("SELECT id, key FROM subjects WHERE kind = 'item' AND key LIKE ?").all(`%@${ANY_META}`) as { id: number; key: string }[]) {
-      const { id, meta } = splitItemKey(r.key)
-      itemSubject.set(`${id}/${meta}`, r.id)
-    }
-    for (const r of db.prepare("SELECT id, key FROM subjects WHERE kind = 'fluid'").all() as { id: number; key: string }[]) {
-      fluidSubject.set(r.key, r.id)
-      const n = names.get(r.id)
-      fluidNames.set(r.key, n?.name ?? r.key)
-    }
-    for (const r of db.prepare("SELECT id, key FROM subjects WHERE kind = 'ore'").all() as { id: number; key: string }[]) {
-      oreSubject.set(r.key, r.id)
-    }
-  }
-  if (hasTable(db, 'stacks')) {
-    for (const r of db.prepare('SELECT st.item, st.subject FROM stacks st JOIN subjects s ON s.id = st.subject ORDER BY s.key').all() as { item: number; subject: number }[]) {
-      pushMulti(stacksOfItem, r.item, r.subject)
-    }
-  }
-  if (hasTable(db, 'choice_members')) {
-    for (const r of db.prepare('SELECT member, choice FROM choice_members').all() as { member: number; choice: number }[]) {
-      pushMulti(choicesOfMember, r.member, r.choice)
-    }
-  }
-  if (hasTable(db, 'ore_members')) {
-    const rows = db.prepare('SELECT s.key AS ore, om.registry, om.meta FROM ore_members om JOIN subjects s ON s.id = om.ore ORDER BY s.key').all() as { ore: string; registry: string; meta: number }[]
-    for (const r of rows) {
-      pushMulti(oresOfItem, `${r.registry}/${r.meta}`, r.ore)
-    }
-  }
-  return { itemSubject, fluidSubject, oreSubject, stacksOfItem, choicesOfMember, oresOfItem, fluidNames }
+/** What identifies an item in the rows below. */
+interface ItemRow {
+  subject: number
+  registry: string
+  meta: number
 }
 
 /** Optional FTS5 lookup returning matching subject keys for queries >= 3 chars (or CJK via search_cjk). */
@@ -249,47 +211,38 @@ export interface SqliteSearchHelper {
   itemKeysMatching(query: string, limit: number): string[] | undefined
 }
 
+/** Overlapping pairs of characters from each run of Chinese, Japanese or Korean text. */
 function buildCjkGrams(text: string): string[] {
-  const grams: string[] = []
-  for (const run of text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu) ?? []) {
-    if (run.length === 1) grams.push(run)
-    else {
-      for (let i = 0; i < run.length - 1; i++) grams.push(run.slice(i, i + 2))
-    }
-  }
-  return grams
+  return (text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu) ?? []).flatMap((run) =>
+    run.length === 1 ? [run] : Array.from({ length: run.length - 1 }, (_, i) => run.slice(i, i + 2)),
+  )
 }
 
 function createSearchHelper(db: DatabaseSync): SqliteSearchHelper | undefined {
-  const hasFts = hasTable(db, 'search')
-  const hasCjk = hasTable(db, 'search_cjk')
-  if (!hasFts && !hasCjk) return undefined
-  const stmtFts = hasFts ? db.prepare("SELECT DISTINCT key FROM search WHERE kind IN ('item', 'stack') AND search MATCH ? LIMIT ?") : undefined
-  const stmtCjk = hasCjk ? db.prepare("SELECT DISTINCT key FROM search_cjk WHERE kind IN ('item', 'stack') AND search_cjk MATCH ? LIMIT ?") : undefined
-  return {
-    itemKeysMatching(query: string, limit: number): string[] | undefined {
-      const trimmed = query.trim()
-      if (!trimmed) return undefined
-      const hasNonAscii = /[^\x00-\x7f]/.test(trimmed)
-      if (hasNonAscii && stmtCjk) {
-        const grams = buildCjkGrams(trimmed)
-        if (grams.length > 0) {
-          try {
-            const rows = stmtCjk.all(grams.map((g) => `"${g.replaceAll('"', '""')}"`).join(' AND '), limit) as { key: string }[]
-            return rows.map((r) => r.key)
-          } catch {
-            return undefined
-          }
-        }
-      }
-      if (!stmtFts || trimmed.length < 3 || hasNonAscii) return undefined
+  /** Looks up quoted words in one FTS table; undefined when the build lacks it. */
+  const finder = (table: 'search' | 'search_cjk') => {
+    if (!hasTable(db, table)) return undefined
+    const stmt = db.prepare(`SELECT DISTINCT key FROM ${table} WHERE kind IN ('item', 'stack') AND ${table} MATCH ? LIMIT ?`)
+    return (words: readonly string[], limit: number): string[] | undefined => {
       try {
-        const safe = `"${trimmed.replaceAll('"', '""')}"`
-        const rows = stmtFts.all(safe, limit) as { key: string }[]
+        const rows = stmt.all(words.map((w) => `"${w.replaceAll('"', '""')}"`).join(' AND '), limit) as { key: string }[]
         return rows.map((r) => r.key)
       } catch {
         return undefined
       }
+    }
+  }
+  const findText = finder('search')
+  const findCjk = finder('search_cjk')
+  if (!findText && !findCjk) return undefined
+  return {
+    itemKeysMatching(query: string, limit: number): string[] | undefined {
+      const trimmed = query.trim()
+      if (/[^\x00-\x7f]/.test(trimmed)) {
+        const grams = findCjk ? buildCjkGrams(trimmed) : []
+        return grams.length > 0 ? findCjk?.(grams, limit) : undefined
+      }
+      return trimmed.length < 3 ? undefined : findText?.([trimmed], limit)
     },
   }
 }
@@ -300,136 +253,86 @@ function createSearchHelper(db: DatabaseSync): SqliteSearchHelper | undefined {
  * The subject whose name and tooltip stand for an item: the item itself, or for one that only has names with NBT
  * (tool parts, assembled tools) its first named stack. Undefined when nothing names it.
  */
-function formOfItem(subject: number, names: Map<number, LocalizedName>, indices: SubjectIndices): number | undefined {
+function formOfItem(subject: number, names: NamesMap, indices: SubjectIndices): number | undefined {
   if (names.has(subject)) return subject
   return indices.stacksOfItem.get(subject)?.find((stack) => names.has(stack))
 }
 
-function loadSqliteItems(db: DatabaseSync, names: Map<number, LocalizedName>, indices: SubjectIndices): ItemTable | undefined {
-  if (!hasTable(db, 'items')) return undefined
+function loadSqliteItems(db: DatabaseSync, names: NamesMap, indices: SubjectIndices): ItemTable | undefined {
   // Order NEI-listed items first by nei_index, then non-NEI items by subject id.
-  const rows = db.prepare('SELECT subject, registry, meta, in_nei, nei_index FROM items ORDER BY CASE WHEN in_nei = 1 THEN 0 ELSE 1 END, COALESCE(nei_index, 0), subject').all() as {
-    subject: number
-    registry: string
-    meta: number
-    in_nei: number
-    nei_index: number | null
-  }[]
+  const rows = rowsOf<ItemRow>(db, ['items'], 'SELECT subject, registry, meta FROM items ORDER BY CASE WHEN in_nei = 1 THEN 0 ELSE 1 END, COALESCE(nei_index, 0), subject')
   if (rows.length === 0) return undefined
-  const items: PackItemInfo[] = []
-  for (const r of rows) {
+  return new ItemTable(rows.map((r): PackItemInfo => {
     const form = formOfItem(r.subject, names, indices)
     const localized = form === undefined ? undefined : names.get(form)
-    const fallbackName = r.meta === 0 ? r.registry : `${r.registry}@${r.meta}`
-    const name = localized?.name ?? fallbackName
-    const key = `${r.registry}/${r.meta}`
-    const exactOres = indices.oresOfItem.get(key)
+    const name = localized?.name ?? (r.meta === 0 ? r.registry : `${r.registry}@${r.meta}`)
+    const exactOres = indices.oresOfItem.get(`${r.registry}/${r.meta}`)
     const wildOres = r.meta === ANY_META ? undefined : indices.oresOfItem.get(`${r.registry}/${ANY_META}`)
     const ores = exactOres && wildOres ? [...new Set([...exactOres, ...wildOres])] : (exactOres ?? wildOres)
     const variants = (indices.stacksOfItem.get(r.subject) ?? []).filter((stack) => {
       const other = names.get(stack)?.name
       return stack !== form && other !== undefined && other !== name
     }).length
-    const info: PackItemInfo = {
+    return {
       id: r.registry,
       meta: r.meta,
       name,
       ...(localized?.en ? { en: localized.en } : {}),
-      ...(ores && ores.length > 0 ? { ores } : {}),
+      ...(ores ? { ores } : {}),
       ...(variants > 0 ? { variants } : {}),
     }
-    items.push(info)
-  }
-  return new ItemTable(items)
+  }))
 }
 
-function loadSqliteFluids(db: DatabaseSync, names: Map<number, LocalizedName>, items: ItemTable | undefined): FluidTable | undefined {
-  if (!hasTable(db, 'fluids')) return undefined
-  const rows = db.prepare('SELECT f.subject, s.key FROM fluids f JOIN subjects s ON s.id = f.subject ORDER BY s.key').all() as { subject: number; key: string }[]
+function loadSqliteFluids(db: DatabaseSync, names: NamesMap, items: ItemTable | undefined): FluidTable | undefined {
+  const rows = rowsOf<{ subject: number; key: string }>(db, ['fluids'], 'SELECT f.subject, s.key FROM fluids f JOIN subjects s ON s.id = f.subject ORDER BY s.key')
   if (rows.length === 0) return undefined
-  const entries: [string, string][] = rows.map((r) => [r.key, names.get(r.subject)?.name ?? r.key])
-  const table = new FluidTable(entries, items)
+  const table = new FluidTable(rows.map((r) => [r.key, names.get(r.subject)?.name ?? r.key]), items)
   // Attach English name from names table when zh_CN is primary.
   for (const r of rows) {
-    const n = names.get(r.subject)
-    if (n?.en) {
-      const info = table.get(r.key)
-      if (info && info.en === undefined) info.en = n.en
-    }
+    const en = names.get(r.subject)?.en
+    const info = en ? table.get(r.key) : undefined
+    if (info) info.en ??= en
   }
   return table
 }
 
-function loadSqliteBlocks(db: DatabaseSync, names: Map<number, LocalizedName>): BlockColor[] | undefined {
-  if (!hasTable(db, 'blocks')) return undefined
-  const rows = db.prepare(
+function loadSqliteBlocks(db: DatabaseSync, names: NamesMap): BlockColor[] | undefined {
+  const rows = rowsOf<ItemRow & { color: number; color_top: number | null; texture: string; texture_top: string | null }>(
+    db,
+    ['blocks'],
     'SELECT b.subject, i.registry, i.meta, b.color, b.color_top, b.texture, b.texture_top FROM blocks b JOIN items i ON i.subject = b.subject WHERE i.meta >= 0 AND i.meta <= 15 ORDER BY i.registry, i.meta',
-  ).all() as {
-    subject: number
-    registry: string
-    meta: number
-    color: number
-    color_top: number | null
-    texture: string
-    texture_top: string | null
-  }[]
+  )
   if (rows.length === 0) return undefined
-  return rows.map((r): BlockColor => {
-    const localized = names.get(r.subject)
-    const block: BlockColor = {
-      id: r.registry,
-      meta: r.meta,
-      color: colorTuple(r.color),
-      ...(localized ? { name: localized.name, ...(localized.en ? { en: localized.en } : {}) } : {}),
-      ...(r.color_top !== null ? { top: colorTuple(r.color_top) } : {}),
-      ...(r.texture ? { tex: r.texture } : {}),
-      ...(r.texture_top ? { texTop: r.texture_top } : {}),
-    }
-    return block
-  })
+  return rows.map((r): BlockColor => ({
+    id: r.registry,
+    meta: r.meta,
+    color: colorTuple(r.color),
+    ...names.get(r.subject),
+    ...(r.color_top !== null ? { top: colorTuple(r.color_top) } : {}),
+    ...(r.texture ? { tex: r.texture } : {}),
+    ...(r.texture_top ? { texTop: r.texture_top } : {}),
+  }))
 }
 
-function loadSqliteStructures(db: DatabaseSync, names: Map<number, LocalizedName>): { book: StructureBook; rows: number } | undefined {
-  if (!hasTable(db, 'structures')) return undefined
-  const rows = db.prepare(
-    'SELECT st.controller, i.registry, i.meta, st.tiers, st.max_tier, st.size, st.origin, st.palette, st.runs FROM structures st JOIN items i ON i.subject = st.controller ORDER BY i.registry, i.meta',
-  ).all() as {
-    controller: number
-    registry: string
-    meta: number
-    tiers: string
-    max_tier: number
-    size: string
-    origin: string
-    palette: string
-    runs: string
-  }[]
+function loadSqliteStructures(db: DatabaseSync, names: NamesMap): { book: StructureBook; rows: number } | undefined {
+  const rows = rowsOf<ItemRow & Record<'tiers' | 'size' | 'origin' | 'palette' | 'runs', string> & { max_tier: number }>(
+    db,
+    ['structures'],
+    'SELECT st.controller AS subject, i.registry, i.meta, st.tiers, st.max_tier, st.size, st.origin, st.palette, st.runs FROM structures st JOIN items i ON i.subject = st.controller ORDER BY i.registry, i.meta',
+  )
   if (rows.length === 0) return undefined
 
-  // Attach controller tooltips (plain -> info, shift -> structureInfo) when tooltips table is present.
-  const tooltipsByCtrl = new Map<number, { info: string[]; structureInfo: string[] }>()
-  if (hasTable(db, 'tooltips')) {
-    const tipRows = db.prepare(
-      "SELECT t.subject, t.lang, t.mode, t.lines FROM tooltips t WHERE t.subject IN (SELECT DISTINCT controller FROM structures) AND t.mode IN ('plain', 'shift') AND t.lang IN ('en_US', 'zh_CN')",
-    ).all() as { subject: number; lang: string; mode: string; lines: string }[]
-    const best = new Map<string, { lang: string; lines: string[] }>()
-    for (const tr of tipRows) {
-      const k = `${tr.subject}:${tr.mode}`
-      const prev = best.get(k)
-      if (!prev || (tr.lang === 'zh_CN' && prev.lang !== 'zh_CN')) {
-        const parsed = parseJson(tr.lines)
-        if (Array.isArray(parsed)) best.set(k, { lang: tr.lang, lines: parsed.filter((x): x is string => typeof x === 'string') })
-      }
-    }
-    for (const [k, v] of best) {
-      const sep = k.lastIndexOf(':')
-      const subject = Number(k.slice(0, sep))
-      const mode = k.slice(sep + 1)
-      let entry = tooltipsByCtrl.get(subject)
-      if (!entry) { entry = { info: [], structureInfo: [] }; tooltipsByCtrl.set(subject, entry) }
-      if (mode === 'plain') entry.info = v.lines
-      else if (mode === 'shift') entry.structureInfo = v.lines
-    }
+  // Attach controller tooltips (plain -> info, shift -> structureInfo) when tooltips table is present; Chinese ones,
+  // which come last, replace the English.
+  const tips = new Map<string, string[]>()
+  for (const r of rowsOf<Pick<TooltipRow, 'subject' | 'mode' | 'lines'>>(
+    db,
+    ['tooltips'],
+    "SELECT t.subject, t.mode, t.lines FROM tooltips t WHERE t.subject IN (SELECT DISTINCT controller FROM structures) AND t.mode IN ('plain', 'shift') AND t.lang IN ('en_US', 'zh_CN') ORDER BY t.lang",
+  )) {
+    const lines = parseStrings(r.lines)
+    if (lines) tips.set(`${r.subject}:${r.mode}`, lines)
   }
 
   const byKey = new Map<string, Structure>()
@@ -440,16 +343,11 @@ function loadSqliteStructures(db: DatabaseSync, names: Map<number, LocalizedName
     const origin = parseJson(r.origin)
     const rawPalette = parseJson(r.palette)
     const rawRuns = parseJson(r.runs)
-    if (!Array.isArray(tiers) || !Array.isArray(size) || size.length !== 3 || !Array.isArray(origin) || origin.length !== 3 || !Array.isArray(rawPalette) || !Array.isArray(rawRuns)) {
-      continue
-    }
-    const palette: StructurePart[] = rawPalette.map((p): StructurePart => {
-      if (isRecord(p)) {
-        const ref = typeof p.item === 'string' && p.item.length > 0 ? p.item : (typeof p.block === 'string' ? p.block : 'minecraft:air@0')
-        const parsed = splitItemKey(ref)
-        return { id: parsed.id, meta: parsed.meta }
-      }
-      return { id: 'minecraft:air', meta: 0 }
+    if (!Array.isArray(tiers) || !isTriple(size) || !isTriple(origin) || !Array.isArray(rawPalette) || !Array.isArray(rawRuns)) continue
+    const palette = rawPalette.map((p): StructurePart => {
+      const ref = isRecord(p) ? [p.item, p.block].find((x) => typeof x === 'string' && x.length > 0) : undefined
+      const { id, meta } = splitItemKey(typeof ref === 'string' ? ref : 'minecraft:air@0')
+      return { id, meta }
     })
     const runs = Int32Array.from(rawRuns.map((n) => (typeof n === 'number' ? n : 0)))
     const cells = new Map<number, number>()
@@ -465,29 +363,20 @@ function loadSqliteStructures(db: DatabaseSync, names: Map<number, LocalizedName
     const key = `${r.registry}/${r.meta}`
     let machine = byKey.get(key)
     if (!machine) {
-      const tips = tooltipsByCtrl.get(r.controller)
       machine = {
         id: r.registry,
         meta: r.meta,
-        name: names.get(r.controller)?.name ?? key,
+        name: names.get(r.subject)?.name ?? key,
         maxTier: r.max_tier,
         rows: [],
-        info: tips?.info ?? [],
-        structureInfo: tips?.structureInfo ?? [],
+        info: tips.get(`${r.subject}:plain`) ?? [],
+        structureInfo: tips.get(`${r.subject}:shift`) ?? [],
       }
       byKey.set(key, machine)
     }
     const tierNums = tiers.filter((t): t is number => typeof t === 'number')
     machine.maxTier = Math.max(machine.maxTier, r.max_tier, ...tierNums)
-    const row: StructureRow = {
-      tiers: tierNums,
-      size: [Number(size[0]), Number(size[1]), Number(size[2])],
-      controller: [Number(origin[0]), Number(origin[1]), Number(origin[2])],
-      blocks,
-      palette,
-      runs,
-    }
-    machine.rows.push(row)
+    machine.rows.push({ tiers: tierNums, size: size.map(Number) as Triple, controller: origin.map(Number) as Triple, blocks, palette, runs })
     count++
   }
   if (count === 0) return undefined
@@ -495,267 +384,228 @@ function loadSqliteStructures(db: DatabaseSync, names: Map<number, LocalizedName
   return { book: StructureBook.fromMachines([...byKey.values()]), rows: count }
 }
 
-function loadSqliteCarving(db: DatabaseSync, names: Map<number, LocalizedName>): CarvingBook | undefined {
-  if (!hasTable(db, 'carving_groups') || !hasTable(db, 'carving_members')) return undefined
-  const groups = db.prepare('SELECT grp, ore FROM carving_groups ORDER BY grp').all() as { grp: string; ore: string | null }[]
-  if (groups.length === 0) return undefined
+type Triple = [number, number, number]
+const isTriple = (v: unknown): v is unknown[] => Array.isArray(v) && v.length === 3
+
+function loadSqliteCarving(db: DatabaseSync, names: NamesMap): CarvingBook | undefined {
+  const tables = ['carving_groups', 'carving_members']
   const membersByGrp = new Map<string, CarvingVariant[]>()
-  const memberRows = db.prepare(
+  for (const r of rowsOf<{ grp: string; subject: number; key: string }>(
+    db,
+    tables,
     'SELECT cm.grp, cm.subject, s.key FROM carving_members cm JOIN subjects s ON s.id = cm.subject ORDER BY cm.grp, s.key',
-  ).all() as { grp: string; subject: number; key: string }[]
-  for (const r of memberRows) {
-    const parsed = splitItemKey(r.key)
+  )) {
+    const { id, meta } = splitItemKey(r.key)
     const name = names.get(r.subject)?.name
-    pushMulti(membersByGrp, r.grp, { id: parsed.id, meta: parsed.meta, ...(name ? { name } : {}) })
+    pushTo(membersByGrp, r.grp, { id, meta, ...(name ? { name } : {}) })
   }
-  const result: CarvingGroup[] = []
-  for (const g of groups) {
+  const groups = rowsOf<{ grp: string; ore: string | null }>(db, tables, 'SELECT grp, ore FROM carving_groups ORDER BY grp').flatMap((g): CarvingGroup[] => {
     const variants = membersByGrp.get(g.grp)
-    if (!variants || variants.length === 0) continue
-    result.push({ group: g.grp, ...(g.ore ? { ore: g.ore } : {}), variants })
-  }
-  return result.length > 0 ? new CarvingBook(result) : undefined
+    return variants ? [{ group: g.grp, ...(g.ore ? { ore: g.ore } : {}), variants }] : []
+  })
+  return groups.length > 0 ? new CarvingBook(groups) : undefined
 }
 
-function stripBqPrefix(type: string): string {
-  return type.startsWith('bq_standard:') ? type.slice('bq_standard:'.length) : type
+const stripBqPrefix = (type: string): string => type.replace(/^bq_standard:/, '')
+
+/** One item (or fluid) a quest task asks for or a reward gives. */
+interface QuestItemRow {
+  /** Which task or reward it belongs to: quest, line break, number. */
+  owner: string
+  kind: string
+  key: string
+  amount: number
+  ore: string | null
+  nbt: string | null
+  stack_nbt: string | null
+}
+
+function loadQuestItems(db: DatabaseSync, table: 'quest_task_items' | 'quest_reward_items', part: 'task' | 'reward'): QuestItemRow[] {
+  return rowsOf(
+    db,
+    [table],
+    `SELECT qi.quest || char(10) || qi.${part} AS owner, s.kind, s.key, qi.amount, qi.ore, qi.nbt, st.nbt AS stack_nbt FROM ${table} qi JOIN subjects s ON s.id = qi.subject LEFT JOIN stacks st ON st.subject = qi.subject ORDER BY qi.quest, qi.${part}, qi.slot`,
+  )
+}
+
+function questItem(r: QuestItemRow): PackItem {
+  const { id, meta } = splitItemKey(r.key)
+  const nbt = parseJson(r.nbt ?? r.stack_nbt)
+  return {
+    id,
+    ...(meta !== ANY_META ? { meta } : {}),
+    count: r.amount,
+    ...(r.ore ? { ore: r.ore } : {}),
+    ...(nbt !== undefined ? { nbt } : {}),
+  }
+}
+
+/**
+ * The names and descriptions of quests or of quest lines, as fields of their records: the Chinese text when there is
+ * any, with a differing English one beside it.
+ */
+function loadQuestTexts(db: DatabaseSync, table: 'quest_text' | 'quest_line_text', column: 'quest' | 'line'): (id: string) => Pick<PackQuest, 'name' | 'en' | 'desc' | 'descEn'> {
+  type TextRow = { id: string; lang: 'en_US' | 'zh_CN'; title: string; description: string }
+  const texts = new Map<string, Partial<Record<TextRow['lang'], TextRow>>>()
+  for (const r of rowsOf<TextRow>(db, [table], `SELECT ${column} AS id, lang, title, description FROM ${table} WHERE lang IN ('en_US', 'zh_CN')`)) {
+    texts.set(r.id, { ...texts.get(r.id), [r.lang]: r })
+  }
+  return (id) => {
+    const { en_US: en, zh_CN: zh } = texts.get(id) ?? {}
+    const name = zh?.title || en?.title || id
+    const desc = zh?.description || en?.description || ''
+    return {
+      name,
+      ...(en?.title && en.title !== name ? { en: en.title } : {}),
+      desc,
+      ...(en?.description && en.description !== desc ? { descEn: en.description } : {}),
+    }
+  }
 }
 
 function loadSqliteQuests(db: DatabaseSync): QuestBook | undefined {
-  if (!hasTable(db, 'quests') || !hasTable(db, 'quest_lines')) return undefined
-
-  const lineRows = db.prepare('SELECT line, ordinal FROM quest_lines ORDER BY ordinal').all() as { line: string; ordinal: number }[]
-  const questRows = db.prepare('SELECT quest, main, visibility, logic, task_logic, repeat, auto_claim FROM quests ORDER BY quest').all() as {
-    quest: string; main: number; visibility: string | null; logic: string; task_logic: string; repeat: number | null; auto_claim: number
-  }[]
+  const tables = ['quests', 'quest_lines']
+  const lineRows = rowsOf<{ line: string }>(db, tables, 'SELECT line FROM quest_lines ORDER BY ordinal')
+  const questRows = rowsOf<{ quest: string; main: number; visibility: string | null; logic: string; task_logic: string; repeat: number | null; auto_claim: number }>(
+    db,
+    tables,
+    'SELECT quest, main, visibility, logic, task_logic, repeat, auto_claim FROM quests ORDER BY quest',
+  )
   if (lineRows.length === 0 || questRows.length === 0) return undefined
 
-  const lineText = new Map<string, { enTitle?: string; enDesc?: string; zhTitle?: string; zhDesc?: string }>()
-  if (hasTable(db, 'quest_line_text')) {
-    for (const r of db.prepare("SELECT line, lang, title, description FROM quest_line_text WHERE lang IN ('en_US', 'zh_CN')").all() as { line: string; lang: string; title: string; description: string }[]) {
-      let t = lineText.get(r.line)
-      if (!t) { t = {}; lineText.set(r.line, t) }
-      if (r.lang === 'zh_CN') { t.zhTitle = r.title; t.zhDesc = r.description }
-      else { t.enTitle = r.title; t.enDesc = r.description }
-    }
-  }
-
-  const questText = new Map<string, { enTitle?: string; enDesc?: string; zhTitle?: string; zhDesc?: string }>()
-  if (hasTable(db, 'quest_text')) {
-    for (const r of db.prepare("SELECT quest, lang, title, description FROM quest_text WHERE lang IN ('en_US', 'zh_CN')").all() as { quest: string; lang: string; title: string; description: string }[]) {
-      let t = questText.get(r.quest)
-      if (!t) { t = {}; questText.set(r.quest, t) }
-      if (r.lang === 'zh_CN') { t.zhTitle = r.title; t.zhDesc = r.description }
-      else { t.enTitle = r.title; t.enDesc = r.description }
-    }
-  }
-
+  const lineText = loadQuestTexts(db, 'quest_line_text', 'line')
+  const questText = loadQuestTexts(db, 'quest_text', 'quest')
   const lineMembers = new Map<string, string[]>()
-  if (hasTable(db, 'quest_line_members')) {
-    for (const r of db.prepare('SELECT line, quest FROM quest_line_members ORDER BY line, ordinal').all() as { line: string; quest: string }[]) {
-      pushMulti(lineMembers, r.line, r.quest)
-    }
+  for (const r of rowsOf<{ line: string; quest: string }>(db, ['quest_line_members'], 'SELECT line, quest FROM quest_line_members ORDER BY line, ordinal')) {
+    pushTo(lineMembers, r.line, r.quest)
   }
-
   const prereqs = new Map<string, string[]>()
-  if (hasTable(db, 'quest_prerequisites')) {
-    for (const r of db.prepare('SELECT quest, prerequisite FROM quest_prerequisites ORDER BY quest, ordinal').all() as { quest: string; prerequisite: string }[]) {
-      pushMulti(prereqs, r.quest, r.prerequisite)
-    }
+  for (const r of rowsOf<{ quest: string; prerequisite: string }>(db, ['quest_prerequisites'], 'SELECT quest, prerequisite FROM quest_prerequisites ORDER BY quest, ordinal')) {
+    pushTo(prereqs, r.quest, r.prerequisite)
   }
 
-  const taskItems = new Map<string, { items: PackItem[]; fluids: { fluid: string; mb: number }[] }>()
-  if (hasTable(db, 'quest_task_items')) {
-    const rows = db.prepare(
-      'SELECT qi.quest, qi.task, s.kind, s.key, qi.amount, qi.ore, qi.nbt, st.nbt AS stack_nbt FROM quest_task_items qi JOIN subjects s ON s.id = qi.subject LEFT JOIN stacks st ON st.subject = qi.subject ORDER BY qi.quest, qi.task, qi.slot',
-    ).all() as { quest: string; task: number; kind: string; key: string; amount: number; ore: string | null; nbt: string | null; stack_nbt: string | null }[]
-    for (const r of rows) {
-      const k = `${r.quest}\n${r.task}`
-      let entry = taskItems.get(k)
-      if (!entry) { entry = { items: [], fluids: [] }; taskItems.set(k, entry) }
-      if (r.kind === 'fluid') {
-        entry.fluids.push({ fluid: r.key, mb: r.amount })
-      } else {
-        const parsed = splitItemKey(r.key)
-        const nbt = parseJson(r.nbt ?? r.stack_nbt)
-        const item: PackItem = {
-          id: parsed.id,
-          ...(parsed.meta !== ANY_META ? { meta: parsed.meta } : {}),
-          count: r.amount,
-          ...(r.ore ? { ore: r.ore } : {}),
-          ...(nbt !== undefined ? { nbt } : {}),
-        }
-        entry.items.push(item)
-      }
-    }
+  const taskItems = new Map<string, PackItem[]>()
+  const taskFluids = new Map<string, { fluid: string; mb: number }[]>()
+  for (const r of loadQuestItems(db, 'quest_task_items', 'task')) {
+    if (r.kind === 'fluid') pushTo(taskFluids, r.owner, { fluid: r.key, mb: r.amount })
+    else pushTo(taskItems, r.owner, questItem(r))
   }
-
   const tasksByQuest = new Map<string, PackQuestTask[]>()
-  if (hasTable(db, 'quest_tasks')) {
-    const rows = db.prepare('SELECT quest, task, type, consume, any_one, ignore_nbt, allow, target, count, range, location FROM quest_tasks ORDER BY quest, task').all() as {
-      quest: string; task: number; type: string; consume: number | null; any_one: number; ignore_nbt: number
-      allow: string | null; target: string | null; count: number | null; range: number | null; location: string | null
-    }[]
-    for (const r of rows) {
-      const task: PackQuestTask = { type: stripBqPrefix(r.type) }
-      const refs = taskItems.get(`${r.quest}\n${r.task}`)
-      if (refs && refs.items.length > 0) task.items = refs.items
-      if (refs && refs.fluids.length > 0) task.fluids = refs.fluids
-      if (r.any_one === 1) task.anyOne = true
-      if (r.ignore_nbt === 1) task.ignoreNBT = true
-      if (r.consume !== null) task.consume = r.consume === 1
-      const allow = parseJson(r.allow)
-      if (Array.isArray(allow)) task.allow = allow.filter((x): x is string => typeof x === 'string')
-      if (r.target) task.target = r.target
-      if (r.count !== null) task.count = r.count
-      if (r.range !== null) task.range = r.range
-      const loc = parseJson(r.location)
-      if (isRecord(loc)) task.location = loc as NonNullable<PackQuestTask['location']>
-      pushMulti(tasksByQuest, r.quest, task)
-    }
+  for (const r of rowsOf<{
+    quest: string; task: number; type: string; consume: number | null; any_one: number; ignore_nbt: number
+    allow: string | null; target: string | null; count: number | null; range: number | null; location: string | null
+  }>(db, ['quest_tasks'], 'SELECT quest, task, type, consume, any_one, ignore_nbt, allow, target, count, range, location FROM quest_tasks ORDER BY quest, task')) {
+    const items = taskItems.get(`${r.quest}\n${r.task}`)
+    const fluids = taskFluids.get(`${r.quest}\n${r.task}`)
+    const allow = parseStrings(r.allow)
+    const location = parseJson(r.location)
+    pushTo(tasksByQuest, r.quest, {
+      type: stripBqPrefix(r.type),
+      ...(items ? { items } : {}),
+      ...(fluids ? { fluids } : {}),
+      ...(r.any_one === 1 ? { anyOne: true } : {}),
+      ...(r.ignore_nbt === 1 ? { ignoreNBT: true } : {}),
+      ...(r.consume !== null ? { consume: r.consume === 1 } : {}),
+      ...(allow ? { allow } : {}),
+      ...(r.target ? { target: r.target } : {}),
+      ...(r.count !== null ? { count: r.count } : {}),
+      ...(r.range !== null ? { range: r.range } : {}),
+      ...(isRecord(location) ? { location: location as NonNullable<PackQuestTask['location']> } : {}),
+    })
   }
 
   const rewardItems = new Map<string, PackItem[]>()
-  if (hasTable(db, 'quest_reward_items')) {
-    const rows = db.prepare(
-      'SELECT ri.quest, ri.reward, s.key, ri.amount, ri.ore, ri.nbt, st.nbt AS stack_nbt FROM quest_reward_items ri JOIN subjects s ON s.id = ri.subject LEFT JOIN stacks st ON st.subject = ri.subject ORDER BY ri.quest, ri.reward, ri.slot',
-    ).all() as { quest: string; reward: number; key: string; amount: number; ore: string | null; nbt: string | null; stack_nbt: string | null }[]
-    for (const r of rows) {
-      const parsed = splitItemKey(r.key)
-      const nbt = parseJson(r.nbt ?? r.stack_nbt)
-      const item: PackItem = {
-        id: parsed.id,
-        ...(parsed.meta !== ANY_META ? { meta: parsed.meta } : {}),
-        count: r.amount,
-        ...(r.ore ? { ore: r.ore } : {}),
-        ...(nbt !== undefined ? { nbt } : {}),
-      }
-      pushMulti(rewardItems, `${r.quest}\n${r.reward}`, item)
-    }
-  }
-
+  for (const r of loadQuestItems(db, 'quest_reward_items', 'reward')) pushTo(rewardItems, r.owner, questItem(r))
   const rewardsByQuest = new Map<string, PackQuestReward[]>()
-  if (hasTable(db, 'quest_rewards')) {
-    const rows = db.prepare('SELECT quest, reward, type, completes, amount, levels FROM quest_rewards ORDER BY quest, reward').all() as {
-      quest: string; reward: number; type: string; completes: string | null; amount: number | null; levels: number | null
-    }[]
-    for (const r of rows) {
-      const reward: PackQuestReward = { type: stripBqPrefix(r.type) }
-      const items = rewardItems.get(`${r.quest}\n${r.reward}`)
-      if (items && items.length > 0) reward.items = items
-      if (r.completes) reward.quest = r.completes
-      if (r.amount !== null) {
-        reward.amount = r.amount
-        reward.levels = r.levels === 1
-      }
-      pushMulti(rewardsByQuest, r.quest, reward)
-    }
+  for (const r of rowsOf<{ quest: string; reward: number; type: string; completes: string | null; amount: number | null; levels: number | null }>(
+    db,
+    ['quest_rewards'],
+    'SELECT quest, reward, type, completes, amount, levels FROM quest_rewards ORDER BY quest, reward',
+  )) {
+    const items = rewardItems.get(`${r.quest}\n${r.reward}`)
+    pushTo(rewardsByQuest, r.quest, {
+      type: stripBqPrefix(r.type),
+      ...(items ? { items } : {}),
+      ...(r.completes ? { quest: r.completes } : {}),
+      ...(r.amount !== null ? { amount: r.amount, levels: r.levels === 1 } : {}),
+    })
   }
 
-  const lines: PackQuestLine[] = lineRows.map((r) => {
-    const txt = lineText.get(r.line) ?? {}
-    const title = pickLangPair(txt.enTitle, txt.zhTitle)
-    const desc = pickLangPair(txt.enDesc, txt.zhDesc)
-    return {
-      id: r.line,
-      name: title.text || r.line,
-      ...(title.en ? { en: title.en } : {}),
-      desc: desc.text,
-      ...(desc.en ? { descEn: desc.en } : {}),
-      quests: lineMembers.get(r.line) ?? [],
-    }
-  })
-
-  const quests: PackQuest[] = questRows.map((r) => {
-    const txt = questText.get(r.quest) ?? {}
-    const title = pickLangPair(txt.enTitle, txt.zhTitle)
-    const desc = pickLangPair(txt.enDesc, txt.zhDesc)
-    return {
-      id: r.quest,
-      name: title.text || r.quest,
-      ...(title.en ? { en: title.en } : {}),
-      desc: desc.text,
-      ...(desc.en ? { descEn: desc.en } : {}),
-      lines: [],
-      main: r.main === 1,
-      ...(r.visibility && r.visibility !== 'NORMAL' ? { visibility: r.visibility } : {}),
-      pre: prereqs.get(r.quest) ?? [],
-      logic: r.logic || 'AND',
-      taskLogic: r.task_logic || 'AND',
-      ...(r.repeat !== null && r.repeat >= 0 ? { repeat: r.repeat } : {}),
-      ...(r.auto_claim === 1 ? { autoClaim: true } : {}),
-      tasks: tasksByQuest.get(r.quest) ?? [],
-      rewards: rewardsByQuest.get(r.quest) ?? [],
-    }
-  })
-
+  const lines = lineRows.map((r): PackQuestLine => ({ id: r.line, ...lineText(r.line), quests: lineMembers.get(r.line) ?? [] }))
+  const quests = questRows.map((r): PackQuest => ({
+    id: r.quest,
+    ...questText(r.quest),
+    lines: [],
+    main: r.main === 1,
+    ...(r.visibility && r.visibility !== 'NORMAL' ? { visibility: r.visibility } : {}),
+    pre: prereqs.get(r.quest) ?? [],
+    logic: r.logic || 'AND',
+    taskLogic: r.task_logic || 'AND',
+    ...(r.repeat !== null && r.repeat >= 0 ? { repeat: r.repeat } : {}),
+    ...(r.auto_claim === 1 ? { autoClaim: true } : {}),
+    tasks: tasksByQuest.get(r.quest) ?? [],
+    rewards: rewardsByQuest.get(r.quest) ?? [],
+  }))
   return new QuestBook(quests, lines)
 }
 
-function loadSqliteGuide(db: DatabaseSync): { guide: GuideBook; rows: number } | undefined {
-  if (!hasTable(db, 'guide_pages')) return undefined
-  const rows = db.prepare(
-    'SELECT book, path, lang, title, parent, position, items, quests, categories, author, date, markdown FROM guide_pages ORDER BY book, path, lang',
-  ).all() as {
+function loadSqliteGuide(db: DatabaseSync): GuideBook | undefined {
+  const rows = rowsOf<{
     book: string; path: string; lang: string; title: string | null; parent: string | null; position: number | null
     items: string; quests: string; categories: string; author: string | null; date: string | null; markdown: string
-  }[]
+  }>(db, ['guide_pages'], 'SELECT book, path, lang, title, parent, position, items, quests, categories, author, date, markdown FROM guide_pages ORDER BY book, path, lang')
   if (rows.length === 0) return undefined
-  const pages: GuidePage[] = rows.map((r) => {
-    const rawItems = parseJson(r.items)
-    const rawQuests = parseJson(r.quests)
-    const rawCategories = parseJson(r.categories)
+  return new GuideBook(rows.map((r): GuidePage => {
+    const items = parseJson(r.items)
     return {
       book: r.book,
       lang: r.lang,
       path: r.path,
-      title: r.title && r.title.trim().length > 0 ? r.title.trim() : r.path,
+      title: r.title?.trim() || r.path,
       ...(r.parent ? { parent: r.parent } : {}),
       ...(r.position !== null ? { position: r.position } : {}),
-      items: Array.isArray(rawItems) ? rawItems.filter((x): x is GuideItemRef => isRecord(x) && typeof x.id === 'string') : [],
-      quests: Array.isArray(rawQuests) ? rawQuests.filter((x): x is string => typeof x === 'string') : [],
-      categories: Array.isArray(rawCategories) ? rawCategories.filter((x): x is string => typeof x === 'string') : [],
+      items: Array.isArray(items) ? items.filter((x): x is GuideItemRef => isRecord(x) && typeof x.id === 'string') : [],
+      quests: parseStrings(r.quests) ?? [],
+      categories: parseStrings(r.categories) ?? [],
       ...(r.author ? { author: r.author } : {}),
       ...(r.date ? { date: r.date } : {}),
       text: r.markdown,
     }
-  })
-  return { guide: new GuideBook(pages), rows: pages.length }
+  }))
 }
 
-function loadSqliteTooltips(db: DatabaseSync, names: Map<number, LocalizedName>, indices: SubjectIndices): { table: TooltipTable; rows: number } | undefined {
-  if (!hasTable(db, 'tooltips')) return undefined
-  const rows = db.prepare("SELECT t.subject, s.key, t.lang, t.mode, t.lines FROM tooltips t JOIN subjects s ON s.id = t.subject WHERE s.kind IN ('item', 'stack') AND t.lang IN ('en_US', 'zh_CN') ORDER BY t.subject, CASE WHEN t.lang = 'zh_CN' THEN 0 ELSE 1 END").all() as {
-    subject: number; key: string; lang: string; mode: string; lines: string
-  }[]
+interface TooltipRow {
+  subject: number
+  key: string
+  lang: string
+  mode: string
+  lines: string
+}
+
+/** Which field of an item's tooltip each view of it goes in. */
+const TOOLTIP_FIELDS: Readonly<Record<string, 'tip' | 'shift' | 'ctrl'>> = { plain: 'tip', shift: 'shift', ctrl: 'ctrl' }
+
+function loadSqliteTooltips(db: DatabaseSync, names: NamesMap, indices: SubjectIndices): { table: TooltipTable; rows: number } | undefined {
+  const rows = rowsOf<TooltipRow>(db, ['tooltips'], "SELECT t.subject, s.key, t.lang, t.mode, t.lines FROM tooltips t JOIN subjects s ON s.id = t.subject WHERE s.kind IN ('item', 'stack') AND t.lang IN ('en_US', 'zh_CN') ORDER BY t.subject, CASE WHEN t.lang = 'zh_CN' THEN 0 ELSE 1 END")
   if (rows.length === 0) return undefined
   // A stack's tooltip counts only when that stack stands for its item
-  const forms = new Set<number>()
-  for (const item of indices.stacksOfItem.keys()) {
-    const form = formOfItem(item, names, indices)
-    if (form !== undefined) forms.add(form)
-  }
-  const chosenLang = new Map<string, string>()
-  const grouped = new Map<string, { id: string; meta: number; tip?: string[]; shift?: string[]; ctrl?: string[] }>()
+  const forms = new Set([...indices.stacksOfItem.keys()].map((item) => formOfItem(item, names, indices)))
+  // One language for all views of an item: the one of its first row
+  const grouped = new Map<string, { lang: string; tooltip: { id: string; meta: number } & Partial<ItemTooltip> }>()
   for (const r of rows) {
     if (r.key.includes('#') && !forms.has(r.subject)) continue
-    const lang = chosenLang.get(r.key)
-    if (lang !== undefined && lang !== r.lang) continue
-    chosenLang.set(r.key, r.lang)
     let entry = grouped.get(r.key)
     if (!entry) {
-      const parsed = splitItemKey(r.key)
-      entry = { id: parsed.id, meta: parsed.meta }
+      const { id, meta } = splitItemKey(r.key)
+      entry = { lang: r.lang, tooltip: { id, meta } }
       grouped.set(r.key, entry)
     }
-    const parsedLines = parseJson(r.lines)
-    if (!Array.isArray(parsedLines)) continue
-    const lines = parsedLines.filter((x): x is string => typeof x === 'string')
-    if (r.mode === 'plain') entry.tip = lines
-    else if (r.mode === 'shift') entry.shift = lines
-    else if (r.mode === 'ctrl') entry.ctrl = lines
+    if (entry.lang !== r.lang) continue
+    const lines = parseStrings(r.lines)
+    const field = TOOLTIP_FIELDS[r.mode]
+    if (lines && field) entry.tooltip[field] = lines
   }
-  return { table: new TooltipTable(grouped.values()), rows: rows.length }
+  return { table: new TooltipTable([...grouped.values()].map((entry) => entry.tooltip)), rows: rows.length }
 }
 
 // ── SQLite RecipeBook backend (on-demand prepared statements, small LRU cache) ──
@@ -829,11 +679,11 @@ function cropOf(nbt: unknown): string | undefined {
   return typeof crop === 'string' ? crop : undefined
 }
 
-class SqliteRecipeBackend implements RecipeBookBackend {
+class SqliteRecipeBook extends RecipeBook {
   readonly handlers: readonly RecipeHandler[]
   readonly size: number
   readonly fake: number
-  readonly isSqlite = true
+  override readonly isSqlite = true
 
   private readonly db: DatabaseSync
   private readonly dbFile: string
@@ -843,31 +693,23 @@ class SqliteRecipeBackend implements RecipeBookBackend {
   private readonly handlerByCategoryId = new Map<number, RecipeHandler>()
   private readonly categoryIdByHandlerKey = new Map<string, number[]>()
   private readonly handlerByKey = new Map<string, RecipeHandler>()
-  private readonly recipeCache = new Map<number, Recipe>()
+  private readonly recipeCache = new RecentMap<number, Recipe>(RECIPE_CACHE_SIZE)
   /** Registry records for planning, apart from recipeCache so that no listing or lookup returns them. */
-  private readonly planningCache = new Map<number, Recipe>()
+  private readonly planningCache = new RecentMap<number, Recipe>(RECIPE_CACHE_SIZE)
   private readonly planningHandlers = new Map<number, RecipeHandler>()
   /** NEI page category → how to find a listed recipe's registry record. */
   private readonly planningPages = new Map<number, { category: number; natural: (nbt: unknown) => string | undefined }>()
   private planningLabels: Map<string, string> | undefined
   private radiationRecorded: boolean | undefined
-  private readonly snapshotCache = new Map<number, Record<string, unknown>>()
+  private readonly snapshotCache = new RecentMap<number, Record<string, unknown>>(RECIPE_CACHE_SIZE)
   private cachedCounts: { products: number; ingredients: number } | undefined
   private closed = false
 
-  private readonly stmtRecipeById: StatementSync
-  private readonly stmtRecipeByKey: StatementSync
-  private readonly stmtRecipeByNatural: StatementSync
-  private readonly stmtRefByKey: StatementSync
-  private readonly stmtCategoryOfRef: StatementSync
-  private readonly stmtSlotsByRecipe: StatementSync
+  private readonly stmts: ReturnType<typeof prepareRecipeStatements>
   /** Prepared on first use; null when the build does not record it. */
   private stmtGameCategory: StatementSync | null | undefined
   private stmtGameOutputs: StatementSync | null | undefined
-  private readonly stmtChoiceMembers: StatementSync
-  private readonly stmtOreMembers: StatementSync
-  private readonly stmtRecipesByCategory: StatementSync
-  private readonly stmtVendingCategory: number[]
+  private readonly vendingCategories: number[] = []
   /** SQL for a `recipes r` in the book: not hidden, and not in a category the book leaves out. */
   private readonly listed: string
 
@@ -876,9 +718,10 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     dbFile: string,
     loadedStamp: string | undefined,
     dataset: Record<string, string>,
-    names: Map<number, LocalizedName>,
+    names: NamesMap,
     indices: SubjectIndices,
   ) {
+    super()
     this.db = db
     this.dbFile = dbFile
     this.loadedStamp = loadedStamp
@@ -886,52 +729,43 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     this.indices = indices
 
     // Load categories and category_machines once (only ~364 rows).
-    const allCategories = db.prepare(
+    const allCategories = rowsOf<CategoryRow>(
+      db,
+      ['categories'],
       'SELECT c.subject, s.key, c.native, c.source, c.family, c.mod_id, c.handler_class, c.grid, c.recipes FROM categories c JOIN subjects s ON s.id = c.subject ORDER BY c.subject',
-    ).all() as unknown as CategoryRow[]
+    )
     const catRows = allCategories.filter((c) => !REGISTRY_TWIN_FAMILIES.has(c.family))
     const leftOut = allCategories.filter((c) => REGISTRY_TWIN_FAMILIES.has(c.family)).map((c) => c.subject)
     this.listed = leftOut.length > 0 ? `r.hidden = 0 AND r.category NOT IN (${leftOut.join(',')})` : 'r.hidden = 0'
 
     const machinesByCat = new Map<number, { id: string; meta: number }[]>()
-    if (hasTable(db, 'category_machines')) {
-      const mRows = db.prepare(
-        'SELECT cm.category, i.registry, i.meta FROM category_machines cm JOIN items i ON i.subject = cm.machine ORDER BY cm.category, cm.ordinal',
-      ).all() as { category: number; registry: string; meta: number }[]
-      for (const m of mRows) pushMulti(machinesByCat, m.category, { id: m.registry, meta: m.meta })
+    for (const m of rowsOf<{ category: number; registry: string; meta: number }>(
+      db,
+      ['category_machines'],
+      'SELECT cm.category, i.registry, i.meta FROM category_machines cm JOIN items i ON i.subject = cm.machine ORDER BY cm.category, cm.ordinal',
+    )) {
+      pushTo(machinesByCat, m.category, { id: m.registry, meta: m.meta })
     }
 
-    const handlers: RecipeHandler[] = []
-    const vendingCats: number[] = []
-    const usedKeys = new Set<string>()
-    for (const c of catRows) {
-      let key: string
-      if (c.family === 'gregtech') key = c.native
-      else if (c.family === 'nei') key = c.handler_class || c.native || c.key
-      else key = c.key
+    this.handlers = catRows.map((c) => {
+      const base = c.family === 'gregtech' ? c.native : c.family === 'nei' ? c.handler_class || c.native || c.key : c.key
       // Guarantee handler key uniqueness even if two NEI pages share a handler_class.
-      let uniqueKey = key
-      if (usedKeys.has(uniqueKey)) {
-        let n = 2
-        while (usedKeys.has(`${key}#${n}`)) n++
-        uniqueKey = `${key}#${n}`
-      }
-      usedKeys.add(uniqueKey)
-      if (c.handler_class === VENDING_HANDLER || uniqueKey === VENDING_HANDLER) vendingCats.push(c.subject)
+      let key = base
+      for (let n = 2; this.handlerByKey.has(key); n++) key = `${base}#${n}`
+      if (c.handler_class === VENDING_HANDLER || key === VENDING_HANDLER) this.vendingCategories.push(c.subject)
       const handler: RecipeHandler = {
-        key: uniqueKey,
-        name: names.get(c.subject)?.name ?? c.native ?? uniqueKey,
+        key,
+        name: names.get(c.subject)?.name ?? c.native ?? key,
         ...(c.mod_id ? { mod: c.mod_id } : {}),
         machines: machinesByCat.get(c.subject) ?? [],
         grid: c.grid === 1,
         gregtech: c.family === 'gregtech',
       }
-      handlers.push(handler)
       this.handlerByCategoryId.set(c.subject, handler)
-      this.handlerByKey.set(uniqueKey, handler)
-      pushMulti(this.categoryIdByHandlerKey, uniqueKey, c.subject)
-    }
-    this.handlers = handlers
+      this.handlerByKey.set(key, handler)
+      pushTo(this.categoryIdByHandlerKey, key, c.subject)
+      return handler
+    })
     for (const page of catRows) {
       const twin = page.handler_class ? PLANNING_TWINS[page.handler_class] : undefined
       const record = twin && allCategories.find((c) => c.key === twin.records)
@@ -939,140 +773,93 @@ class SqliteRecipeBackend implements RecipeBookBackend {
       this.planningPages.set(page.subject, { category: record.subject, natural: twin.natural })
       this.planningHandlers.set(record.subject, { key: record.key, name: names.get(record.subject)?.name ?? record.key, machines: [], grid: false, gregtech: false })
     }
-    this.stmtVendingCategory = vendingCats
 
     const stats = db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(r.display_only), 0) AS fake FROM recipes r WHERE ${this.listed}`).get() as { total: number; fake: number }
     this.size = Number(stats.total)
     this.fake = Number(stats.fake)
+    this.stmts = prepareRecipeStatements(db)
+  }
 
-    this.stmtRecipeById = db.prepare('SELECT id, key, category, natural, eut, ticks, special, width, height, display_only, hidden, extra FROM recipes WHERE id = ?')
-    this.stmtRecipeByKey = db.prepare('SELECT id, key, category, natural, eut, ticks, special, width, height, display_only, hidden, extra FROM recipes WHERE key = ?')
-    this.stmtRecipeByNatural = db.prepare('SELECT id, key, category, natural, eut, ticks, special, width, height, display_only, hidden, extra FROM recipes WHERE category = ? AND natural = ?')
-    this.stmtRefByKey = db.prepare('SELECT id FROM recipes WHERE key = ?')
-    this.stmtCategoryOfRef = db.prepare('SELECT category FROM recipes WHERE id = ?')
-    this.stmtSlotsByRecipe = db.prepare(
-      'SELECT sl.side, sl.slot, su.kind, su.key, sl.subject, sl.amount, sl.consumed, sl.chance, sl.nbt, st.nbt AS stack_nbt FROM slots sl JOIN subjects su ON su.id = sl.subject LEFT JOIN stacks st ON st.subject = sl.subject WHERE sl.recipe = ? ORDER BY sl.side, sl.slot',
-    )
-    this.stmtChoiceMembers = db.prepare(
-      'SELECT ms.kind, ms.key, cm.amount FROM choice_members cm JOIN subjects ms ON ms.id = cm.member WHERE cm.choice = ? ORDER BY cm.ordinal',
-    )
-    this.stmtOreMembers = db.prepare(
-      'SELECT om.registry, om.meta FROM ore_members om WHERE om.ore = ? ORDER BY om.registry, om.meta',
-    )
-    this.stmtRecipesByCategory = db.prepare('SELECT id FROM recipes WHERE category = ? AND hidden = 0 ORDER BY id')
+  /** The rows of a prepared statement; none once the book is closed. */
+  private all<T>(stmt: StatementSync, ...params: SQLInputValue[]): T[] {
+    return this.closed ? [] : (stmt.all(...params) as unknown as T[])
+  }
+
+  private one<T>(stmt: StatementSync, ...params: SQLInputValue[]): T | undefined {
+    return this.closed ? undefined : (stmt.get(...params) as unknown as T | undefined)
   }
 
   get counts(): { products: number; ingredients: number } {
-    if (!this.cachedCounts) {
-      const prod = this.db.prepare(`SELECT COUNT(DISTINCT sl.subject) AS n FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.side = 'out' AND ${this.listed}`).get() as { n: number }
-      const ing = this.db.prepare(`SELECT COUNT(DISTINCT sl.subject) AS n FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.side = 'in' AND ${this.listed}`).get() as { n: number }
-      this.cachedCounts = { products: Number(prod.n), ingredients: Number(ing.n) }
-    }
+    const subjects = (side: 'in' | 'out'): number =>
+      Number((this.db.prepare(`SELECT COUNT(DISTINCT sl.subject) AS n FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.side = '${side}' AND ${this.listed}`).get() as { n: number }).n)
+    this.cachedCounts ??= { products: subjects('out'), ingredients: subjects('in') }
     return this.cachedCounts
   }
 
-  datasetInfo(): Record<string, string> {
+  override datasetInfo(): Record<string, string> {
     return { ...this.dataset }
   }
 
   isSourceCurrent(): boolean {
-    if (this.closed) return false
-    return fileStamp(this.dbFile) === this.loadedStamp
+    return !this.closed && fileStamp(this.dbFile) === this.loadedStamp
   }
 
   handler(key: string): RecipeHandler | undefined {
     return this.handlerByKey.get(key)
   }
 
+  private categoryOf(ref: number): number | undefined {
+    return this.one<{ category: number }>(this.stmts.categoryOfRef, ref)?.category
+  }
+
   handlerOfRecipe(ref: number): RecipeHandler | undefined {
-    if (this.closed || !Number.isInteger(ref) || ref <= 0) return undefined
-    const cached = this.recipeCache.get(ref)
-    if (cached) return cached.handler
-    const row = this.stmtCategoryOfRef.get(ref) as { category: number } | undefined
-    return row ? this.handlerByCategoryId.get(row.category) : undefined
+    return this.recipeCache.get(ref)?.handler ?? this.handlerByCategoryId.get(this.categoryOf(ref) ?? -1)
   }
 
   performedBy(id: string, meta: number): { handler: RecipeHandler; refs: number[] }[] {
-    if (this.closed) return []
-    const matched = this.handlers.filter((h) => h.machines.some((m) => m.id === id && (m.meta === meta || m.meta === ANY_META)))
-    if (matched.length === 0) return []
-    const out: { handler: RecipeHandler; refs: number[] }[] = []
-    for (const handler of matched) {
-      const cats = this.categoryIdByHandlerKey.get(handler.key) ?? []
-      const refs: number[] = []
-      for (const cat of cats) {
-        for (const r of this.stmtRecipesByCategory.all(cat) as { id: number }[]) refs.push(r.id)
-      }
-      if (refs.length > 0) out.push({ handler, refs })
-    }
-    return out
+    return this.pagesWith(id, meta)
+      .map((handler) => ({
+        handler,
+        refs: (this.categoryIdByHandlerKey.get(handler.key) ?? []).flatMap((cat) => this.all<{ id: number }>(this.stmts.recipesByCategory, cat).map((r) => r.id)),
+      }))
+      .filter((page) => page.refs.length > 0)
   }
 
-  private expandItemSubjects(id: string, meta: number, includeWild: boolean, ores: readonly string[] = []): number[] {
-    const out = new Set<number>()
-    const exact = this.indices.itemSubject.get(`${id}/${meta}`)
-    if (exact !== undefined) {
-      out.add(exact)
-      for (const st of this.indices.stacksOfItem.get(exact) ?? []) out.add(st)
-    }
-    if (includeWild) {
-      const wild = this.indices.itemSubject.get(`${id}/${ANY_META}`)
-      if (wild !== undefined) out.add(wild)
-    }
-    for (const ore of ores) {
-      const oreId = this.indices.oreSubject.get(ore)
-      if (oreId !== undefined) out.add(oreId)
-    }
-    // Include choice subjects referencing any of the matched item/stack subjects.
-    const base = [...out]
-    for (const subj of base) {
-      for (const ch of this.indices.choicesOfMember.get(subj) ?? []) out.add(ch)
-    }
-    return [...out]
+  /** An item's subjects, those of its NBT stacks, of "any meta" and of its ore names, and every choice with one of them. */
+  private itemSubjects(id: string, meta: number, ores: readonly string[] = []): number[] {
+    const { itemSubject, oreSubject, stacksOfItem, choicesOfMember } = this.indices
+    const exact = itemSubject.get(`${id}/${meta}`)
+    const own = [exact, ...(exact !== undefined ? (stacksOfItem.get(exact) ?? []) : []), itemSubject.get(`${id}/${ANY_META}`), ...ores.map((ore) => oreSubject.get(ore))].filter((s) => s !== undefined)
+    return [...new Set([...own, ...own.flatMap((subject) => choicesOfMember.get(subject) ?? [])])]
   }
 
-  private queryRecipesBySubjects(subjects: readonly number[], side: 'in' | 'out', includeVendingOther = false): number[] {
+  private fluidSubjects(fluid: string): number[] {
+    const id = this.indices.fluidSubject.get(fluid)
+    return id === undefined ? [] : [id, ...(this.indices.choicesOfMember.get(id) ?? [])]
+  }
+
+  /** Recipes with one of these subjects on a side. `vending`: a vending machine's trades list what they give as "other". */
+  private recipesWith(subjects: readonly number[], side: 'in' | 'out', vending: readonly number[] = []): number[] {
     if (this.closed || subjects.length === 0) return []
-    const placeholders = subjects.map(() => '?').join(',')
-    if (includeVendingOther && this.stmtVendingCategory.length > 0) {
-      const catPlaceholders = this.stmtVendingCategory.map(() => '?').join(',')
-      const sql = `SELECT DISTINCT sl.recipe FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.subject IN (${placeholders}) AND ${this.listed} AND (sl.side = 'out' OR (sl.side = 'other' AND r.category IN (${catPlaceholders}))) ORDER BY sl.recipe`
-      const rows = this.db.prepare(sql).all(...subjects, ...this.stmtVendingCategory) as { recipe: number }[]
-      return rows.map((r) => r.recipe)
-    }
-    const rows = this.db.prepare(`SELECT DISTINCT sl.recipe FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.subject IN (${placeholders}) AND sl.side = ? AND ${this.listed} ORDER BY sl.recipe`).all(...subjects, side) as { recipe: number }[]
-    return rows.map((r) => r.recipe)
+    const placed = vending.length > 0 ? `(sl.side = '${side}' OR (sl.side = 'other' AND r.category IN (${vending.join(',')})))` : `sl.side = '${side}'`
+    const sql = `SELECT DISTINCT sl.recipe FROM slots sl JOIN recipes r ON r.id = sl.recipe WHERE sl.subject IN (${subjects.map(() => '?').join(',')}) AND ${this.listed} AND ${placed} ORDER BY sl.recipe`
+    return this.all<{ recipe: number }>(this.db.prepare(sql), ...subjects).map((r) => r.recipe)
   }
 
   makesOf(id: string, meta: number): readonly number[] {
-    if (this.closed) return EMPTY_NUMS
-    const subjects = this.expandItemSubjects(id, meta, true)
-    return subjects.length === 0 ? EMPTY_NUMS : this.queryRecipesBySubjects(subjects, 'out', true)
+    return this.recipesWith(this.itemSubjects(id, meta), 'out', this.vendingCategories)
   }
 
   usesOf(id: string, meta: number, ores: readonly string[] = []): number[] {
-    if (this.closed) return []
-    const subjects = this.expandItemSubjects(id, meta, true, ores)
-    return this.queryRecipesBySubjects(subjects, 'in', false)
-  }
-
-  private expandFluidSubjects(fluid: string): number[] {
-    const id = this.indices.fluidSubject.get(fluid)
-    if (id === undefined) return []
-    const choices = this.indices.choicesOfMember.get(id)
-    return choices && choices.length > 0 ? [id, ...choices] : [id]
+    return this.recipesWith(this.itemSubjects(id, meta, ores), 'in')
   }
 
   makesFluid(fluid: string): readonly number[] {
-    if (this.closed) return EMPTY_NUMS
-    const subjects = this.expandFluidSubjects(fluid)
-    return subjects.length === 0 ? EMPTY_NUMS : this.queryRecipesBySubjects(subjects, 'out', false)
+    return this.recipesWith(this.fluidSubjects(fluid), 'out')
   }
 
   usesFluid(fluid: string): readonly number[] {
-    if (this.closed) return EMPTY_NUMS
-    const subjects = this.expandFluidSubjects(fluid)
-    return subjects.length === 0 ? EMPTY_NUMS : this.queryRecipesBySubjects(subjects, 'in', false)
+    return this.recipesWith(this.fluidSubjects(fluid), 'in')
   }
 
   fluidName(fluid: string): string | undefined {
@@ -1083,15 +870,17 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     return this.indices.fluidNames.entries()
   }
 
-  refOfKey(key: string): number | undefined {
-    if (this.closed || !key) return undefined
-    const row = this.stmtRefByKey.get(key) as { id: number } | undefined
-    return row && this.handlerOfRecipe(row.id) ? row.id : undefined
+  private rowOfKey(key: string): RecipeRow | undefined {
+    return this.one<RecipeRow>(this.stmts.recipeByKey, key)
   }
 
-  gamePage(key: string): GamePage | undefined {
-    if (this.closed || !key) return undefined
-    const ref = (this.stmtRefByKey.get(key) as { id: number } | undefined)?.id
+  override refOfKey(key: string): number | undefined {
+    const row = this.rowOfKey(key)
+    return row && this.handlerByCategoryId.has(row.category) ? row.id : undefined
+  }
+
+  override gamePage(key: string): GamePage | undefined {
+    const ref = this.rowOfKey(key)?.id
     if (ref === undefined) return undefined
     this.stmtGameCategory ??= hasTable(this.db, 'gt_recipe_categories') ? this.db.prepare('SELECT DISTINCT name FROM gt_recipe_categories WHERE recipe = ? ORDER BY name') : null
     this.stmtGameOutputs ??= (this.db.prepare('PRAGMA table_info(slots)').all() as { name: string }[]).some((column) => column.name === 'position')
@@ -1099,64 +888,47 @@ class SqliteRecipeBackend implements RecipeBookBackend {
       : null
     const page: GamePage = {}
     if (this.stmtGameCategory) {
-      const names = this.stmtGameCategory.all(ref) as { name: string }[]
+      const names = this.all<{ name: string }>(this.stmtGameCategory, ref)
       page.category = names.length === 1 ? names[0]!.name : null
     }
     if (this.stmtGameOutputs) {
       // The same walk as hydrateRow's, so that the places line up with the recipe's out and fout.
-      const out: (number | null)[] = [], fout: (number | null)[] = []
-      for (const row of this.stmtGameOutputs.all(ref) as { kind: string; subject: number; position: number | null }[]) {
-        if (row.kind === 'fluid') fout.push(row.position)
-        else if (row.kind === 'item' || row.kind === 'stack') out.push(row.position)
-        else if (row.kind === 'choice') {
-          const members = this.stmtChoiceMembers.all(row.subject) as { kind: string }[]
-          if (members.some((member) => member.kind === 'item' || member.kind === 'stack')) out.push(row.position)
-          if (members.some((member) => member.kind === 'fluid')) fout.push(row.position)
-        }
+      page.out = []
+      page.fout = []
+      for (const row of this.all<{ kind: string; subject: number; position: number | null }>(this.stmtGameOutputs, ref)) {
+        const kinds = row.kind === 'choice' ? this.all<ChoiceMember>(this.stmts.choiceMembers, row.subject).map((member) => member.kind) : [row.kind]
+        if (kinds.some(isItemKind)) page.out.push(row.position)
+        if (kinds.includes('fluid')) page.fout.push(row.position)
       }
-      page.out = out
-      page.fout = fout
     }
     return page
   }
 
-  getByKey(key: string): Recipe | undefined {
-    if (this.closed || !key) return undefined
-    const row = this.stmtRecipeByKey.get(key) as unknown as RecipeRow | undefined
+  private listedRow(row: RecipeRow | undefined): Recipe | undefined {
     return row && this.handlerByCategoryId.has(row.category) ? this.hydrateRow(row) : undefined
+  }
+
+  override getByKey(key: string): Recipe | undefined {
+    return this.listedRow(this.rowOfKey(key))
   }
 
   get(ref: number): Recipe | undefined {
-    if (this.closed || !Number.isInteger(ref) || ref <= 0) return undefined
-    const cached = this.recipeCache.get(ref)
-    if (cached) {
-      // Touch LRU position.
-      this.recipeCache.delete(ref)
-      this.recipeCache.set(ref, cached)
-      return cached
-    }
-    const row = this.stmtRecipeById.get(ref) as unknown as RecipeRow | undefined
-    return row && this.handlerByCategoryId.has(row.category) ? this.hydrateRow(row) : undefined
+    return this.recipeCache.get(ref) ?? this.listedRow(this.one<RecipeRow>(this.stmts.recipeById, ref))
   }
 
-  planningRecipe(ref: number): Recipe | undefined {
-    if (this.closed || !Number.isInteger(ref) || ref <= 0) return undefined
-    const category = (this.stmtCategoryOfRef.get(ref) as { category: number } | undefined)?.category
-    const page = category !== undefined ? this.planningPages.get(category) : undefined
-    if (!page) return this.get(ref)
-    for (const slot of this.stmtSlotsByRecipe.all(ref) as unknown as SlotRow[]) {
-      const natural = slot.side === 'in' ? page.natural(parseJson(slot.nbt ?? slot.stack_nbt)) : undefined
-      if (natural === undefined) continue
-      const row = this.stmtRecipeByNatural.get(page.category, natural) as unknown as RecipeRow | undefined
+  override planningRecipe(ref: number): Recipe | undefined {
+    const page = this.planningPages.get(this.categoryOf(ref) ?? -1)
+    for (const slot of page ? this.all<SlotRow>(this.stmts.slotsByRecipe, ref) : []) {
+      const natural = slot.side === 'in' ? page?.natural(parseJson(slot.nbt ?? slot.stack_nbt)) : undefined
+      const row = natural === undefined ? undefined : this.one<RecipeRow>(this.stmts.recipeByNatural, page!.category, natural)
       if (row) return this.planningRow(row)
     }
     return this.get(ref)
   }
 
-  planningRecipeByKey(key: string): Recipe | undefined {
-    if (this.closed || !key) return undefined
-    const row = this.stmtRecipeByKey.get(key) as unknown as RecipeRow | undefined
-    return row && this.planningHandlers.has(row.category) ? this.planningRow(row) : this.getByKey(key)
+  override planningRecipeByKey(key: string): Recipe | undefined {
+    const row = this.rowOfKey(key)
+    return row && this.planningHandlers.has(row.category) ? this.planningRow(row) : this.listedRow(row)
   }
 
   /**
@@ -1190,31 +962,20 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     return this.planningCache.get(row.id) ?? this.hydrateRow(row)
   }
 
-  rawSnapshot(ref: number): Record<string, unknown> | undefined {
-    if (this.closed || !Number.isInteger(ref) || ref <= 0) return undefined
-    const cached = this.snapshotCache.get(ref)
-    if (cached) return cached
-    const row = this.stmtRecipeById.get(ref) as unknown as RecipeRow | undefined
-    if (!row) return undefined
-    this.hydrateRow(row)
-    return this.snapshotCache.get(ref)
-  }
-
-  private rememberCache<T>(map: Map<number, T>, key: number, value: T): void {
-    if (map.size >= RECIPE_CACHE_SIZE) {
-      const oldest = map.keys().next().value
-      if (oldest !== undefined) map.delete(oldest)
+  override rawSnapshot(ref: number): Record<string, unknown> | undefined {
+    if (!this.snapshotCache.has(ref)) {
+      const row = this.one<RecipeRow>(this.stmts.recipeById, ref)
+      if (row) this.hydrateRow(row)
     }
-    map.set(key, value)
+    return this.snapshotCache.get(ref)
   }
 
   private hydrateRow(row: RecipeRow): Recipe | undefined {
     const planning = this.planningHandlers.get(row.category)
     const handler = planning ?? this.handlerByCategoryId.get(row.category)
     if (!handler) return undefined
-    const slotRows = this.stmtSlotsByRecipe.all(row.id) as unknown as SlotRow[]
-    const isVending = handler.key === VENDING_HANDLER
-    const hasOut = slotRows.some((s) => s.side === 'out')
+    const slotRows = this.all<SlotRow>(this.stmts.slotsByRecipe, row.id)
+    const otherIsOut = handler.key === VENDING_HANDLER && !slotRows.some((s) => s.side === 'out')
     // A shaped recipe numbers its slots row by row over its own width; g is the cell of the 3-wide grid. A recipe
     // without a width is shapeless at the crafting table (no cell: any free one does), and on a page that draws its
     // own grid the slot is the cell already.
@@ -1223,6 +984,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
       if (row.width !== null && row.width > 0) return { g: Math.floor(slot / row.width) * 3 + (slot % row.width) }
       return handler.key === 'minecraft:crafting' ? {} : { g: slot }
     }
+    const fluid = (f: string, mb: number) => ({ f, name: this.indices.fluidNames.get(f) ?? f, mb })
     const parsedExtra = parseJson(row.extra)
     const extra = isRecord(parsedExtra) ? parsedExtra : undefined
 
@@ -1234,106 +996,48 @@ class SqliteRecipeBackend implements RecipeBookBackend {
     const rawSlots: Record<string, unknown>[] = []
 
     for (const s of slotRows) {
+      const { side, slot, kind, key, amount, consumed } = s
       const nbt = parseJson(s.nbt ?? s.stack_nbt)
       rawSlots.push({
-        side: s.side,
-        slot: s.slot,
-        kind: s.kind,
-        key: s.key,
-        amount: s.amount,
-        consumed: s.consumed,
+        side,
+        slot,
+        kind,
+        key,
+        amount,
+        consumed,
         chance: s.chance,
         ...(s.nbt !== null ? { nbt: parseJson(s.nbt) } : {}),
         ...(s.stack_nbt !== null ? { stackNbt: parseJson(s.stack_nbt) } : {}),
       })
       const chance = s.chance !== null && s.chance >= 0 && s.chance < 10000 ? s.chance / 10000 : undefined
-      const effectiveAmount = s.side === 'in' && s.consumed === 0 ? 0 : s.amount
-      const isOut = s.side === 'out' || (isVending && !hasOut && s.side === 'other')
-
-      if (s.side === 'in') {
-        if (s.kind === 'fluid') {
-          fin.push({ f: s.key, name: this.indices.fluidNames.get(s.key) ?? s.key, mb: s.amount, ...(chance !== undefined ? { chance } : {}) })
-        } else if (s.kind === 'ore') {
-          const oreRows = this.stmtOreMembers.all(s.subject) as { registry: string; meta: number }[]
-          const any: [string, number][] = oreRows.map((m) => [m.registry, m.meta])
-          inputs.push({ kind: 'ore', ore: s.key, n: effectiveAmount, ...cell(s.slot), any, more: 0 })
-        } else if (s.kind === 'choice') {
-          const cRows = this.stmtChoiceMembers.all(s.subject) as { kind: string; key: string; amount: number | null }[]
-          const itemAny: [string, number][] = []
-          const fluidAlts: { f: string; name: string; mb: number }[] = []
-          for (const m of cRows) {
-            if (m.kind === 'fluid') {
-              fluidAlts.push({ f: m.key, name: this.indices.fluidNames.get(m.key) ?? m.key, mb: m.amount ?? s.amount })
-            } else if (m.kind === 'item' || m.kind === 'stack') {
-              const parsed = splitItemKey(m.key)
-              itemAny.push([parsed.id, parsed.meta])
-            }
-          }
-          if (fluidAlts.length > 0) {
-            const first = fluidAlts[0]!
-            fin.push({
-              ...first,
-              ...(chance !== undefined ? { chance } : {}),
-              ...(fluidAlts.length > 1 ? { alt: fluidAlts } : {}),
-            })
-          }
-          if (itemAny.length > 0) {
-            inputs.push({ kind: 'any', n: effectiveAmount, ...cell(s.slot), any: uniquePairs(itemAny), more: 0 })
-          }
-        } else if (s.kind === 'item' || s.kind === 'stack') {
-          const parsed = splitItemKey(s.key)
-          inputs.push({
-            kind: 'item',
-            id: parsed.id,
-            meta: parsed.meta,
-            n: effectiveAmount,
-            ...cell(s.slot),
-            ...(nbt !== undefined ? { nbt } : {}),
-            ...(parsed.stackKey ? { stackKey: parsed.stackKey } : {}),
-          })
+      const odds = chance !== undefined ? { chance } : {}
+      const isIn = side === 'in'
+      const n = isIn && consumed === 0 ? 0 : amount
+      if (!isIn && side !== 'out' && !(otherIsOut && side === 'other')) {
+        if (planning && isItemKind(kind)) other.push({ ...splitItemKey(key), n, ...odds })
+        continue
+      }
+      const fluids = isIn ? fin : fout
+      if (kind === 'fluid') fluids.push({ ...fluid(key, amount), ...odds })
+      else if (kind === 'ore' && isIn) {
+        const any = this.all<{ registry: string; meta: number }>(this.stmts.oreMembers, s.subject).map((m): [string, number] => [m.registry, m.meta])
+        inputs.push({ kind: 'ore', ore: key, n, ...cell(slot), any, more: 0 })
+      } else if (kind === 'choice') {
+        const members = this.all<ChoiceMember>(this.stmts.choiceMembers, s.subject)
+        const alt = members.filter((m) => m.kind === 'fluid').map((m) => fluid(m.key, m.amount ?? amount))
+        if (alt[0]) fluids.push({ ...alt[0], ...odds, ...(alt.length > 1 ? { alt } : {}) })
+        const any = members.filter((m) => isItemKind(m.kind)).map((m) => splitItemKey(m.key)).map((m): [string, number] => [m.id, m.meta])
+        const chosen = choiceStack(any, amount, chance)
+        if (!chosen) continue
+        if (isIn) inputs.push({ kind: 'any', n, ...cell(slot), any: uniquePairs(any), more: 0 })
+        else {
+          const sameAsInput = members.length > 1 && slotRows.some((i) => i.side === 'in' && i.subject === s.subject)
+          outputs.push({ ...chosen, ...(sameAsInput ? { sameAsInput } : {}) })
         }
-      } else if (isOut) {
-        if (s.kind === 'fluid') {
-          fout.push({ f: s.key, name: this.indices.fluidNames.get(s.key) ?? s.key, mb: s.amount, ...(chance !== undefined ? { chance } : {}) })
-        } else if (s.kind === 'choice') {
-          const cRows = this.stmtChoiceMembers.all(s.subject) as { kind: string; key: string; amount: number | null }[]
-          const itemAny: [string, number][] = []
-          const fluidAlts: { f: string; name: string; mb: number }[] = []
-          for (const m of cRows) {
-            if (m.kind === 'fluid') {
-              fluidAlts.push({ f: m.key, name: this.indices.fluidNames.get(m.key) ?? m.key, mb: m.amount ?? s.amount })
-            } else if (m.kind === 'item' || m.kind === 'stack') {
-              const parsed = splitItemKey(m.key)
-              itemAny.push([parsed.id, parsed.meta])
-            }
-          }
-          const chosen = choiceStack(itemAny, s.amount, chance)
-          if (chosen) {
-            const sameAsInput = cRows.length > 1 && slotRows.some((i) => i.side === 'in' && i.subject === s.subject)
-            outputs.push({ ...chosen, ...(sameAsInput ? { sameAsInput: true as const } : {}) })
-          }
-          if (fluidAlts.length > 0) {
-            const first = fluidAlts[0]!
-            fout.push({
-              ...first,
-              ...(chance !== undefined ? { chance } : {}),
-              ...(fluidAlts.length > 1 ? { alt: fluidAlts } : {}),
-            })
-          }
-        } else if (s.kind === 'item' || s.kind === 'stack') {
-          const parsed = splitItemKey(s.key)
-          outputs.push({
-            id: parsed.id,
-            meta: parsed.meta,
-            n: s.amount,
-            ...(chance !== undefined ? { chance } : {}),
-            ...(nbt !== undefined ? { nbt } : {}),
-            ...(parsed.stackKey ? { stackKey: parsed.stackKey } : {}),
-          })
-        }
-      } else if (planning && (s.kind === 'item' || s.kind === 'stack')) {
-        const parsed = splitItemKey(s.key)
-        other.push({ id: parsed.id, meta: parsed.meta, n: s.amount, ...(chance !== undefined ? { chance } : {}), ...(parsed.stackKey ? { stackKey: parsed.stackKey } : {}) })
+      } else if (isItemKind(kind)) {
+        const stack = { ...splitItemKey(key), n, ...(nbt !== undefined ? { nbt } : {}) }
+        if (isIn) inputs.push({ kind: 'item', ...stack, ...cell(slot) })
+        else outputs.push({ ...stack, ...odds })
       }
     }
 
@@ -1347,7 +1051,7 @@ class SqliteRecipeBackend implements RecipeBookBackend {
       fout,
       ...(row.eut !== null && handler.gregtech ? { eut: row.eut } : {}),
       ...(row.ticks !== null && (handler.gregtech || planning) ? { ticks: row.ticks } : {}),
-      ...(row.special !== null && row.special !== 0 ? { special: row.special } : {}),
+      ...(row.special ? { special: row.special } : {}),
       ...(row.width !== null ? { width: row.width } : {}),
       ...(row.height !== null ? { height: row.height } : {}),
       ...(row.display_only === 1 ? { fake: true as const } : {}),
@@ -1356,201 +1060,165 @@ class SqliteRecipeBackend implements RecipeBookBackend {
       ...(planning && row.natural ? { natural: row.natural, ...this.planningLabel(row.natural, extra) } : {}),
       ...(other.length > 0 ? { other } : {}),
     }
-
-    const rawSnapshot: Record<string, unknown> = {
-      key: row.key,
+    const { key, eut, ticks, special, width, height, display_only, hidden } = row
+    ;(planning ? this.planningCache : this.recipeCache).set(row.id, recipe)
+    this.snapshotCache.set(row.id, {
+      key,
       h: handler.key,
-      eut: row.eut,
-      ticks: row.ticks,
-      special: row.special,
-      width: row.width,
-      height: row.height,
-      display_only: row.display_only,
-      hidden: row.hidden,
+      eut,
+      ticks,
+      special,
+      width,
+      height,
+      display_only,
+      hidden,
       extra: extra ?? null,
       slots: rawSlots,
       out: outputs.map((o) => ({ ...(o.alt ? { any: o.alt } : { id: o.id, meta: o.meta }), n: o.n, ...(o.chance !== undefined ? { chance: o.chance } : {}), ...(o.stackKey ? { stackKey: o.stackKey } : {}) })),
-    }
-    this.rememberCache(planning ? this.planningCache : this.recipeCache, row.id, recipe)
-    this.rememberCache(this.snapshotCache, row.id, rawSnapshot)
+    })
     return recipe
   }
 
   close(): void {
     this.closed = true
-    this.recipeCache.clear()
-    this.planningCache.clear()
-    this.snapshotCache.clear()
+    for (const cache of [this.recipeCache, this.planningCache, this.snapshotCache]) cache.clear()
+  }
+}
+
+interface ChoiceMember {
+  kind: string
+  key: string
+  amount: number | null
+}
+
+const isItemKind = (kind: string): boolean => kind === 'item' || kind === 'stack'
+
+function prepareRecipeStatements(db: DatabaseSync) {
+  const recipe = (where: string) => db.prepare(`SELECT id, key, category, natural, eut, ticks, special, width, height, display_only, hidden, extra FROM recipes WHERE ${where}`)
+  return {
+    recipeById: recipe('id = ?'),
+    recipeByKey: recipe('key = ?'),
+    recipeByNatural: recipe('category = ? AND natural = ?'),
+    categoryOfRef: db.prepare('SELECT category FROM recipes WHERE id = ?'),
+    slotsByRecipe: db.prepare(
+      'SELECT sl.side, sl.slot, su.kind, su.key, sl.subject, sl.amount, sl.consumed, sl.chance, sl.nbt, st.nbt AS stack_nbt FROM slots sl JOIN subjects su ON su.id = sl.subject LEFT JOIN stacks st ON st.subject = sl.subject WHERE sl.recipe = ? ORDER BY sl.side, sl.slot',
+    ),
+    choiceMembers: db.prepare('SELECT ms.kind, ms.key, cm.amount FROM choice_members cm JOIN subjects ms ON ms.id = cm.member WHERE cm.choice = ? ORDER BY cm.ordinal'),
+    oreMembers: db.prepare('SELECT om.registry, om.meta FROM ore_members om WHERE om.ore = ? ORDER BY om.registry, om.meta'),
+    recipesByCategory: db.prepare('SELECT id FROM recipes WHERE category = ? AND hidden = 0 ORDER BY id'),
   }
 }
 
 // ── images.sqlite: block texture atlas & item icons ──
 
-function loadSqliteTextures(dataDb: DatabaseSync, imagesDb: DatabaseSync): TextureAtlas | undefined {
-  if (!hasTable(imagesDb, 'block_textures') || !hasTable(imagesDb, 'images')) return undefined
-  const wanted = new Set<string>()
-  if (hasTable(dataDb, 'blocks')) {
-    for (const r of dataDb.prepare('SELECT texture, texture_top FROM blocks').all() as { texture: string; texture_top: string | null }[]) {
-      if (r.texture) wanted.add(r.texture)
-      if (r.texture_top) wanted.add(r.texture_top)
-    }
-  }
-  const allRows = imagesDb.prepare('SELECT texture, image FROM block_textures ORDER BY texture').all() as { texture: string; image: string }[]
-  if (allRows.length === 0) return undefined
+interface ImageRow {
+  key: string
+  image: string
+}
 
+/** Draws the images with these hashes onto one sheet, in order; a missing one leaves its cell empty. */
+function composeSheet(imagesDb: DatabaseSync, hashes: readonly string[], cell: number, columns: number, rows: number): Buffer {
+  const stmt = imagesDb.prepare('SELECT png FROM images WHERE sha256 = ?')
+  const read = new Map<string, Buffer | null>()
+  for (const sha of new Set(hashes)) {
+    const png = (stmt.get(sha) as { png: Uint8Array | null } | undefined)?.png
+    read.set(sha, png ? Buffer.from(png.buffer, png.byteOffset, png.byteLength) : null)
+  }
+  return composeAtlasPng(hashes.map((sha) => read.get(sha) ?? null), cell, columns, rows)
+}
+
+/** What tells one set of images from another: the panel puts it in the addresses of the sheets. */
+function imagesVersion(imagesDb: DatabaseSync, count: number): string {
+  const meta = readDatasetMeta(imagesDb)
+  return meta.content_hash ?? meta.build_key ?? String(count)
+}
+
+function loadSqliteTextures(dataDb: DatabaseSync, imagesDb: DatabaseSync): TextureAtlas | undefined {
+  const wanted = new Set(rowsOf<{ texture: string; texture_top: string | null }>(dataDb, ['blocks'], 'SELECT texture, texture_top FROM blocks').flatMap((r) => [r.texture, r.texture_top]).filter((name) => name))
   // Include textures referenced by blocks plus vanilla minecraft:* textures used by render/looks.ts BUILTIN.
-  const selected = wanted.size > 0
-    ? allRows.filter((r) => wanted.has(r.texture) || r.texture.startsWith('minecraft:'))
-    : allRows
+  const selected = rowsOf<ImageRow>(imagesDb, ['block_textures', 'images'], 'SELECT texture AS key, image FROM block_textures ORDER BY texture').filter(
+    (r) => wanted.size === 0 || wanted.has(r.key) || r.key.startsWith('minecraft:'),
+  )
   if (selected.length === 0) return undefined
 
   const tiles = new Map<string, number>()
-  const shaByIndex: string[] = []
-  for (let i = 0; i < selected.length; i++) {
-    const r = selected[i]!
-    tiles.set(r.texture, i)
-    if (r.texture.startsWith('minecraft:')) {
-      const bare = r.texture.slice('minecraft:'.length)
-      if (!tiles.has(bare)) tiles.set(bare, i)
-    }
-    shaByIndex.push(r.image)
-  }
-
+  selected.forEach((r, i) => {
+    tiles.set(r.key, i)
+    const bare = r.key.replace(/^minecraft:/, '')
+    if (!tiles.has(bare)) tiles.set(bare, i)
+  })
   const columns = Math.ceil(Math.sqrt(selected.length))
   const rows = Math.ceil(selected.length / columns)
-  const meta = readDatasetMeta(imagesDb)
-  const version = meta.content_hash ?? meta.build_key ?? String(selected.length)
-  const stmtPng = imagesDb.prepare('SELECT png FROM images WHERE sha256 = ?')
   let cachedPng: Buffer | undefined
-
   return {
     file: '',
     tile: BLOCK_TILE_SIZE,
     columns,
     rows,
     tiles,
-    version,
+    version: imagesVersion(imagesDb, selected.length),
     readPng(): Buffer {
-      if (cachedPng) return cachedPng
-      const blobs: (Buffer | null)[] = new Array(shaByIndex.length)
-      const blobCache = new Map<string, Buffer>()
-      for (let i = 0; i < shaByIndex.length; i++) {
-        const sha = shaByIndex[i]!
-        let buf = blobCache.get(sha)
-        if (!buf) {
-          const row = stmtPng.get(sha) as { png: Uint8Array } | undefined
-          if (row?.png) {
-            buf = Buffer.from(row.png.buffer, row.png.byteOffset, row.png.byteLength)
-            blobCache.set(sha, buf)
-          }
-        }
-        blobs[i] = buf ?? null
-      }
-      cachedPng = composeAtlasPng(blobs, BLOCK_TILE_SIZE, columns, rows)
+      cachedPng ??= composeSheet(imagesDb, selected.map((r) => r.image), BLOCK_TILE_SIZE, columns, rows)
       return cachedPng
     },
   }
 }
 
 function createSqliteIcons(dir: string, imagesDb: DatabaseSync, ownsDb: boolean): ItemIcons | undefined {
-  if (!hasTable(imagesDb, 'icons') || !hasTable(imagesDb, 'images')) {
-    if (ownsDb) try { imagesDb.close() } catch { /* ignore */ }
-    return undefined
-  }
-  const itemRows = imagesDb.prepare("SELECT key, image FROM icons WHERE kind = 'item' ORDER BY key").all() as { key: string; image: string }[]
-  const stackRows = imagesDb.prepare("SELECT key, image FROM icons WHERE kind = 'stack' ORDER BY key").all() as { key: string; image: string }[]
-  if (itemRows.length === 0 && stackRows.length === 0) {
-    if (ownsDb) try { imagesDb.close() } catch { /* ignore */ }
-    return undefined
-  }
+  const icons = (kinds: string) => rowsOf<ImageRow>(imagesDb, ['icons', 'images'], `SELECT key, image FROM icons WHERE kind IN (${kinds}) ORDER BY kind, key`)
+  // NBT-only items (e.g. TConstruct tools, amazingtrophies) have no `kind = 'item'` icon; keep one representative stack icon as fallback.
+  const itemRows = icons("'item', 'stack'")
+  if (itemRows.length === 0) return undefined
   const byKey = new Map<string, number>()
   const first = new Map<string, number>()
-  const shaByIndex: string[] = []
-  const addRow = (key: string, image: string): void => {
-    const parsed = splitItemKey(key)
-    const k = `${parsed.id}/${parsed.meta}`
-    if (byKey.has(k)) return
-    const idx = shaByIndex.length
-    byKey.set(k, idx)
-    if (!first.has(parsed.id)) first.set(parsed.id, idx)
-    shaByIndex.push(image)
+  const hashes: string[] = []
+  for (const r of itemRows) {
+    const { id, meta } = splitItemKey(r.key)
+    if (byKey.has(`${id}/${meta}`)) continue
+    byKey.set(`${id}/${meta}`, hashes.length)
+    if (!first.has(id)) first.set(id, hashes.length)
+    hashes.push(r.image)
   }
-  for (const r of itemRows) addRow(r.key, r.image)
-  // NBT-only items (e.g. TConstruct tools, amazingtrophies) have no `kind = 'item'` icon; keep one representative stack icon as fallback.
-  for (const r of stackRows) addRow(r.key, r.image)
   const fluids = new Map<string, number>()
-  for (const r of imagesDb.prepare("SELECT key, image FROM icons WHERE kind = 'fluid' ORDER BY key").all() as { key: string; image: string }[]) {
-    fluids.set(r.key, shaByIndex.length)
-    shaByIndex.push(r.image)
+  for (const r of icons("'fluid'")) {
+    fluids.set(r.key, hashes.length)
+    hashes.push(r.image)
   }
-  const totalCount = shaByIndex.length
 
   const perSheet = ICON_SHEET_COLUMNS * ICON_SHEET_ROWS
-  const sheetCount = Math.ceil(totalCount / perSheet)
-  const meta = readDatasetMeta(imagesDb)
-  const version = `${meta.content_hash ?? meta.build_key ?? String(totalCount)}-s1`
-  const stmtPng = imagesDb.prepare('SELECT png FROM images WHERE sha256 = ?')
-  const sheetCache = new Map<number, Buffer>()
+  const sheetCount = Math.ceil(hashes.length / perSheet)
+  const sheetCache = new RecentMap<number, Buffer>(ICON_SHEET_CACHE_SIZE)
   const dbFile = path.join(dir, 'images.sqlite')
-  const loadedMtimeMs = fileStamp(dbFile) ? fs.statSync(dbFile).mtimeMs : undefined
   let closed = false
-
   return {
     dir,
     cell: ICON_SHEET_CELL,
     columns: ICON_SHEET_COLUMNS,
     rows: ICON_SHEET_ROWS,
     files: Array.from({ length: sheetCount }, (_, n) => path.join(dir, `images.sqlite#sheet-${n}.png`)),
-    count: totalCount,
-    version,
-    loadedMtimeMs,
+    count: hashes.length,
+    version: `${imagesVersion(imagesDb, hashes.length)}-s1`,
+    loadedMtimeMs: fs.statSync(dbFile, { throwIfNoEntry: false })?.mtimeMs,
     sourceFile: dbFile,
-    indexOf(id: string, metaVal?: number): number | undefined {
-      const m = metaVal === undefined ? 0 : metaVal
-      return byKey.get(`${id}/${m}`) ?? byKey.get(`${id}/0`) ?? byKey.get(`${id}/${ANY_META}`) ?? first.get(id)
-    },
+    indexOf: (id: string, meta = 0) => byKey.get(`${id}/${meta}`) ?? byKey.get(`${id}/0`) ?? byKey.get(`${id}/${ANY_META}`) ?? first.get(id),
     indexOfFluid: (fluid: string) => fluids.get(fluid),
     readSheet(n: number): Buffer | undefined {
       if (closed || !Number.isInteger(n) || n < 0 || n >= sheetCount) return undefined
       const cached = sheetCache.get(n)
-      if (cached) {
-        sheetCache.delete(n)
-        sheetCache.set(n, cached)
-        return cached
-      }
-      const start = n * perSheet
-      const end = Math.min(totalCount, start + perSheet)
-      const blobs: (Buffer | null)[] = new Array(end - start)
-      const localCache = new Map<string, Buffer>()
-      for (let i = start; i < end; i++) {
-        const sha = shaByIndex[i]!
-        let buf = localCache.get(sha)
-        if (!buf) {
-          const row = stmtPng.get(sha) as { png: Uint8Array } | undefined
-          if (row?.png) {
-            buf = Buffer.from(row.png.buffer, row.png.byteOffset, row.png.byteLength)
-            localCache.set(sha, buf)
-          }
-        }
-        blobs[i - start] = buf ?? null
-      }
-      const png = composeAtlasPng(blobs, ICON_SHEET_CELL, ICON_SHEET_COLUMNS, ICON_SHEET_ROWS)
-      if (sheetCache.size >= ICON_SHEET_CACHE_SIZE) {
-        const oldest = sheetCache.keys().next().value
-        if (oldest !== undefined) sheetCache.delete(oldest)
-      }
+      if (cached) return cached
+      const png = composeSheet(imagesDb, hashes.slice(n * perSheet, (n + 1) * perSheet), ICON_SHEET_CELL, ICON_SHEET_COLUMNS, ICON_SHEET_ROWS)
       sheetCache.set(n, png)
       return png
     },
     close(): void {
       closed = true
       sheetCache.clear()
-      if (ownsDb) {
-        try { imagesDb.close() } catch { /* already closed */ }
-      }
+      if (ownsDb) closeQuietly(imagesDb)
     },
   }
 }
+
+const iconsLoaded = (icons: ItemIcons): string => `Item icons (SQLite): ${counted(icons.count, 'icon')} (${icons.cell} px, ${counted(icons.files.length, 'virtual sheet')}).`
 
 /** Open images.sqlite directly for callers like PanelLive that invoke loadItemIcons(dir). */
 export function loadSqliteIconsFromDir(dir: string, log: (message: string) => void = () => {}): ItemIcons | undefined {
@@ -1563,11 +1231,8 @@ export function loadSqliteIconsFromDir(dir: string, log: (message: string) => vo
     return undefined
   }
   const icons = createSqliteIcons(dir, db, true)
-  if (!icons) {
-    log('images.sqlite has no item icons; the panel\'s inventory draws items another way (block textures, or a colored square with a letter).')
-    return undefined
-  }
-  log(`Item icons (SQLite): ${counted(icons.count, 'icon')} (${icons.cell} px, ${counted(icons.files.length, 'virtual sheet')}).`)
+  if (!icons) closeQuietly(db)
+  log(icons ? iconsLoaded(icons) : 'images.sqlite has no item icons; the panel\'s inventory draws items another way (block textures, or a colored square with a letter).')
   return icons
 }
 
@@ -1576,7 +1241,7 @@ export function loadPackDataSqlite(dir: string, log: (message: string) => void =
   const dataFile = path.join(dir, 'data.sqlite')
   const data: PackData = { dir, source: 'sqlite' }
   const started = performance.now()
-  let dataDb: DatabaseSync | undefined
+  let dataDb: DatabaseSync
   let imagesDb: DatabaseSync | undefined
   try {
     dataDb = openAlmanacDb(dataFile)
@@ -1588,146 +1253,94 @@ export function loadPackDataSqlite(dir: string, log: (message: string) => void =
   const stamp = fileStamp(dataFile)
   const dataset = readDatasetMeta(dataDb)
   data.datasetInfo = dataset
-  const collectors = readCollectors(dataDb)
-  const release = dataset.release ?? 'unknown'
-  const buildKey = dataset.build_key ? dataset.build_key.slice(0, 12) : 'unknown'
-  const langs = dataset.languages ?? '["en_US"]'
-  log(`SQLite packdata: release ${release}, build ${buildKey}, languages ${langs}.`)
+  log(`SQLite packdata: release ${dataset.release ?? 'unknown'}, build ${dataset.build_key ? dataset.build_key.slice(0, 12) : 'unknown'}, languages ${dataset.languages ?? '["en_US"]'}.`)
 
-  const incomplete = collectors.filter((c) => c.status !== 'complete')
+  const incomplete = rowsOf<{ side: string; collector: string; status: string }>(dataDb, ['collectors'], "SELECT side, collector, status FROM collectors WHERE status <> 'complete' ORDER BY side, collector")
   if (incomplete.length > 0) {
     log(`Collector completeness: ${incomplete.map((c) => `${c.side}/${c.collector}=${c.status}`).join(', ')}.`)
   }
-  if (hasTable(dataDb, 'categories')) {
-    const truncated = dataDb.prepare('SELECT native FROM categories WHERE truncated = 1 ORDER BY native').all() as { native: string }[]
-    if (truncated.length > 0) {
-      log(`Truncated recipe categories (${truncated.length}): ${truncated.slice(0, 10).map((t) => t.native).join(', ')}${truncated.length > 10 ? ', …' : ''}.`)
-    }
+  const truncated = rowsOf<{ native: string }>(dataDb, ['categories'], 'SELECT native FROM categories WHERE truncated = 1 ORDER BY native')
+  if (truncated.length > 0) {
+    log(`Truncated recipe categories (${truncated.length}): ${truncated.slice(0, 10).map((t) => t.native).join(', ')}${truncated.length > 10 ? ', …' : ''}.`)
   }
 
-  const { names } = loadNamesMap(dataDb)
+  const names = loadNamesMap(dataDb)
   const indices = buildIndices(dataDb, names)
   const search = createSearchHelper(dataDb)
 
-  try {
+  /** Reads one part of the data and says in the log what came of it; a part that cannot be read is left out. */
+  const part = (what: string, load: () => string | undefined): void => {
+    try {
+      const said = load()
+      if (said !== undefined) log(said)
+    } catch (e) {
+      log(`Cannot read ${what} from data.sqlite (${errorText(e)}); going on without them.`)
+    }
+  }
+  part('items', () => {
     const items = loadSqliteItems(dataDb, names, indices)
-    if (items) {
-      if (search) items.setSearchKeys?.((q, limit) => search.itemKeysMatching(q, limit))
-      data.items = items
-      log(`Item table: ${counted(items.size, 'item')}.`)
-    }
-  } catch (e) {
-    log(`Cannot read items from data.sqlite (${errorText(e)}); going on without them.`)
-  }
-
-  try {
+    if (!items) return undefined
+    if (search) items.setSearchKeys((q, limit) => search.itemKeysMatching(q, limit))
+    data.items = items
+    return `Item table: ${counted(items.size, 'item')}.`
+  })
+  part('blocks', () => {
     const blocks = loadSqliteBlocks(dataDb, names)
-    if (blocks) {
-      data.blocks = blocks
-      log(`Block color table: ${counted(blocks.length, 'block')}.`)
-    } else {
-      log(`No block colors in data.sqlite; pixel art uses the ${BUILTIN_BLOCK_COLORS.length} built-in blocks.`)
-    }
-  } catch (e) {
-    log(`Cannot read blocks from data.sqlite (${errorText(e)}); going on without them.`)
-  }
-
-  try {
-    if (hasTable(dataDb, 'recipes') && hasTable(dataDb, 'categories') && hasTable(dataDb, 'slots')) {
-      const backend = new SqliteRecipeBackend(dataDb, dataFile, stamp, dataset, names, indices)
-      if (backend.size > 0) {
-        const book = RecipeBook.fromBackend(backend)
-        data.recipes = book
-        log(`Recipe book: ${counted(book.size, 'recipe')}, ${counted(book.handlers.length, 'recipe page')}${book.fake > 0 ? ` (${book.fake} NEI display)` : ''} (indexed in ${Math.round(performance.now() - started)} ms).`)
-      } else {
-        backend.close()
-        log('No recipes in data.sqlite.')
-      }
-    }
-  } catch (e) {
-    log(`Cannot read recipes from data.sqlite (${errorText(e)}); going on without them.`)
-  }
-
-  try {
-    const fluids = loadSqliteFluids(dataDb, names, data.items)
-    if (fluids) {
-      data.fluids = fluids
-      log(`Fluids: ${counted(fluids.size, 'fluid')}.`)
-    }
-  } catch (e) {
-    log(`Cannot read fluids from data.sqlite (${errorText(e)}); going on without them.`)
-  }
-
-  try {
+    if (!blocks) return `No block colors in data.sqlite; pixel art uses the ${BUILTIN_BLOCK_COLORS.length} built-in blocks.`
+    data.blocks = blocks
+    return `Block color table: ${counted(blocks.length, 'block')}.`
+  })
+  part('recipes', () => {
+    if (!['recipes', 'categories', 'slots'].every((table) => hasTable(dataDb, table))) return undefined
+    const book = new SqliteRecipeBook(dataDb, dataFile, stamp, dataset, names, indices)
+    if (book.size === 0) return 'No recipes in data.sqlite.'
+    data.recipes = book
+    return `Recipe book: ${counted(book.size, 'recipe')}, ${counted(book.handlers.length, 'recipe page')}${book.fake > 0 ? ` (${book.fake} NEI display)` : ''} (indexed in ${Math.round(performance.now() - started)} ms).`
+  })
+  part('fluids', () => {
+    data.fluids = loadSqliteFluids(dataDb, names, data.items)
+    return data.fluids && `Fluids: ${counted(data.fluids.size, 'fluid')}.`
+  })
+  part('structures', () => {
     const loaded = loadSqliteStructures(dataDb, names)
-    if (loaded) {
-      data.structures = loaded.book
-      log(`Multiblock structures: ${counted(loaded.book.machines.length, 'machine')}, ${counted(loaded.rows, 'tier structure')}.`)
-    }
-  } catch (e) {
-    log(`Cannot read structures from data.sqlite (${errorText(e)}); going on without them.`)
-  }
-
-  try {
-    const carving = loadSqliteCarving(dataDb, names)
-    if (carving) {
-      data.carving = carving
-      log(`Chisel groups: ${counted(carving.groups.length, 'group')}, ${counted(carving.variants, 'block')}.`)
-    }
-  } catch (e) {
-    log(`Cannot read chisel groups from data.sqlite (${errorText(e)}); going on without them.`)
-  }
-
-  try {
-    const quests = loadSqliteQuests(dataDb)
-    if (quests) {
-      data.quests = quests
-      log(`Quest book: ${counted(quests.size, 'quest')}, ${counted(quests.lines.length, 'chapter')}.`)
-    }
-  } catch (e) {
-    log(`Cannot read quests from data.sqlite (${errorText(e)}); going on without them.`)
-  }
-
-  try {
-    const loaded = loadSqliteGuide(dataDb)
-    if (loaded) {
-      loaded.guide.bind({ items: data.items, fluids: data.fluids, quests: data.quests })
-      data.guide = loaded.guide
-      const books = loaded.guide.books()
-      log(`In-game guide: ${counted(books.length, 'book')}, ${counted(loaded.guide.size, 'page')}.`)
-    }
-  } catch (e) {
-    log(`Cannot read guide pages from data.sqlite (${errorText(e)}); going on without them.`)
-  }
-
-  try {
+    data.structures = loaded?.book
+    return loaded && `Multiblock structures: ${counted(loaded.book.machines.length, 'machine')}, ${counted(loaded.rows, 'tier structure')}.`
+  })
+  part('chisel groups', () => {
+    data.carving = loadSqliteCarving(dataDb, names)
+    return data.carving && `Chisel groups: ${counted(data.carving.groups.length, 'group')}, ${counted(data.carving.variants, 'block')}.`
+  })
+  part('quests', () => {
+    data.quests = loadSqliteQuests(dataDb)
+    return data.quests && `Quest book: ${counted(data.quests.size, 'quest')}, ${counted(data.quests.lines.length, 'chapter')}.`
+  })
+  part('guide pages', () => {
+    const guide = loadSqliteGuide(dataDb)
+    guide?.bind({ items: data.items, fluids: data.fluids, quests: data.quests })
+    data.guide = guide
+    return guide && `In-game guide: ${counted(guide.books().length, 'book')}, ${counted(guide.size, 'page')}.`
+  })
+  part('tooltips', () => {
     const loaded = loadSqliteTooltips(dataDb, names, indices)
-    if (loaded) {
-      data.tooltips = loaded.table
-      const { shift, ctrl } = loaded.table.counts()
-      log(`Item tooltips: ${counted(loaded.table.size, 'item has them', 'items have them')} (${shift} shift, ${ctrl} ctrl; ${counted(loaded.rows, 'row')} in SQLite).`)
-    }
-  } catch (e) {
-    log(`Cannot read tooltips from data.sqlite (${errorText(e)}); going on without them.`)
-  }
+    data.tooltips = loaded?.table
+    if (!loaded) return undefined
+    const { shift, ctrl } = loaded.table.counts()
+    return `Item tooltips: ${counted(loaded.table.size, 'item has them', 'items have them')} (${shift} shift, ${ctrl} ctrl; ${counted(loaded.rows, 'row')} in SQLite).`
+  })
 
   const imagesFile = path.join(dir, 'images.sqlite')
   if (fs.existsSync(imagesFile)) {
     try {
       imagesDb = openAlmanacDb(imagesFile)
       const textures = loadSqliteTextures(dataDb, imagesDb)
-      if (textures) {
-        data.textures = textures
-        log(`Block textures (SQLite): ${counted(textures.tiles.size, 'tile mapping')} (${textures.tile} px each).`)
-      }
+      data.textures = textures
+      if (textures) log(`Block textures (SQLite): ${counted(textures.tiles.size, 'tile mapping')} (${textures.tile} px each).`)
       const icons = createSqliteIcons(dir, imagesDb, false)
-      if (icons) {
-        data.icons = icons
-        log(`Item icons (SQLite): ${counted(icons.count, 'icon')} (${icons.cell} px, ${counted(icons.files.length, 'virtual sheet')}).`)
-      }
+      data.icons = icons
+      if (icons) log(iconsLoaded(icons))
     } catch (e) {
       log(`Cannot read images.sqlite (${errorText(e)}); continuing without SQLite icons/textures.`)
-      try { imagesDb?.close() } catch { /* ignore */ }
+      closeQuietly(imagesDb)
       imagesDb = undefined
     }
   }
@@ -1738,9 +1351,8 @@ export function loadPackDataSqlite(dir: string, log: (message: string) => void =
     closed = true
     data.recipes?.close()
     data.icons?.close?.()
-    try { imagesDb?.close() } catch { /* already closed */ }
-    try { dataDb?.close() } catch { /* already closed */ }
+    closeQuietly(imagesDb)
+    closeQuietly(dataDb)
   }
-
   return data
 }

@@ -5,9 +5,10 @@
 // Some groups also accept an ore dictionary name: anything registered under it can be carved into this group too,
 // even if it isn't in the group itself.
 
-import fs from 'node:fs'
 import path from 'node:path'
-import { isRecord } from '../util.ts'
+import { fields, listOf, text, withDefault } from '../fields.ts'
+import { isRecord, isWhole, pushTo } from '../util.ts'
+import { readJsonLines } from './load.ts'
 
 export interface CarvingVariant {
   id: string
@@ -31,15 +32,16 @@ export interface CarvingMatch {
   member: boolean
 }
 
+const readGroup = fields({
+  group: withDefault(text, ''),
+  ore: text,
+  variants: listOf((v): CarvingVariant | undefined => (isRecord(v) && text(v.id) ? readVariant(v) : undefined)),
+})
+const readVariant = fields({ id: withDefault(text, ''), meta: (v) => (isWhole(v) ? v : 0), name: text })
+
 function parseGroup(raw: unknown): CarvingGroup | undefined {
-  if (!isRecord(raw) || typeof raw.group !== 'string' || raw.group.length === 0 || !Array.isArray(raw.variants)) return undefined
-  const variants: CarvingVariant[] = []
-  for (const v of raw.variants) {
-    if (!isRecord(v) || typeof v.id !== 'string' || v.id.length === 0) continue
-    variants.push({ id: v.id, meta: typeof v.meta === 'number' && Number.isInteger(v.meta) ? v.meta : 0, ...(typeof v.name === 'string' && v.name.length > 0 ? { name: v.name } : {}) })
-  }
-  if (variants.length === 0) return undefined
-  return { group: raw.group, ...(typeof raw.ore === 'string' && raw.ore.length > 0 ? { ore: raw.ore } : {}), variants }
+  const group = readGroup(raw)
+  return group.group && group.variants.length > 0 ? group : undefined
 }
 
 const keyOf = (id: string, meta: number): string => `${id}/${meta}`
@@ -52,42 +54,15 @@ export class CarvingBook {
   constructor(groups: readonly CarvingGroup[]) {
     this.groups = groups
     for (const g of groups) {
-      for (const v of g.variants) {
-        const list = this.byItem.get(keyOf(v.id, v.meta))
-        if (!list) this.byItem.set(keyOf(v.id, v.meta), [g])
-        else if (!list.includes(g)) list.push(g)
-      }
-      if (g.ore !== undefined) {
-        const list = this.byOre.get(g.ore)
-        if (list) list.push(g)
-        else this.byOre.set(g.ore, [g])
-      }
+      for (const key of new Set(g.variants.map((v) => keyOf(v.id, v.meta)))) pushTo(this.byItem, key, g)
+      if (g.ore !== undefined) pushTo(this.byOre, g.ore, g)
     }
   }
 
   /** Reads carving.jsonl. Returns undefined when the file is missing. */
   static load(dir: string): { book: CarvingBook; bad: number } | undefined {
-    let content: string
-    try {
-      content = fs.readFileSync(path.join(dir, 'carving.jsonl'), 'utf8')
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-      throw e
-    }
-    const groups: CarvingGroup[] = []
-    let bad = 0
-    for (const line of content.split('\n')) {
-      if (line.trim().length === 0) continue
-      let group: CarvingGroup | undefined
-      try {
-        group = parseGroup(JSON.parse(line))
-      } catch {
-        group = undefined
-      }
-      if (group) groups.push(group)
-      else bad++
-    }
-    return groups.length > 0 ? { book: new CarvingBook(groups), bad } : undefined
+    const read = readJsonLines(path.join(dir, 'carving.jsonl'), parseGroup)
+    return read && read.rows.length > 0 ? { book: new CarvingBook(read.rows), bad: read.bad } : undefined
   }
 
   /** How many kinds of blocks in total (one that is in two groups counts twice). */

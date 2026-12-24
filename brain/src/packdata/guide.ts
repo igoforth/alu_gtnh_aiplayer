@@ -12,7 +12,6 @@
 // This layer knows nothing of the tools and doesn't touch the bridge. Names of items and quests come from the other
 // data (bind); where one is missing, the id stays as it is.
 
-import fs from 'node:fs'
 import path from 'node:path'
 import { _ } from '../i18n/agent.ts'
 import { currentBotLanguage } from '../i18n/index.ts'
@@ -23,7 +22,9 @@ import type { FluidTable } from './fluids.ts'
 import type { ItemTable } from './items.ts'
 import { normalizeQuestId } from './quests.ts'
 import type { QuestBook } from './quests.ts'
-import { isRecord, isWhole, stringsOf } from '../util.ts'
+import { fields, listOf, number, someOf, string, text as textOf, withDefault } from '../fields.ts'
+import { isRecord, isWhole, pushTo, stringsOf } from '../util.ts'
+import { readJsonLines } from './load.ts'
 
 /**
  * The item a page describes: {id, meta}, {id} (any damage value), or {id, metas: [516, [520, 536]]} (a list of damage
@@ -124,38 +125,31 @@ export interface GuideNames {
   quests?: QuestBook | undefined
 }
 
-function parseItemRef(v: unknown): GuideItemRef | undefined {
-  if (!isRecord(v) || typeof v.id !== 'string') return undefined
-  const ref: GuideItemRef = { id: v.id }
-  if (isWhole(v.meta)) ref.meta = v.meta
-  if (Array.isArray(v.metas)) {
-    const metas: (number | [number, number])[] = []
-    for (const m of v.metas) {
-      if (isWhole(m)) metas.push(m)
-      else if (Array.isArray(m) && m.length === 2 && isWhole(m[0]) && isWhole(m[1])) metas.push([m[0], m[1]])
-    }
-    if (metas.length > 0) ref.metas = metas
-  }
-  return ref
-}
+type MetaRange = NonNullable<GuideItemRef['metas']>[number]
+const metaRange = (m: unknown): MetaRange | undefined =>
+  isWhole(m) ? m : Array.isArray(m) && m.length === 2 && m.every(isWhole) ? (m as [number, number]) : undefined
+
+const readItemRef = fields({ id: withDefault(string, ''), meta: (v) => (isWhole(v) ? v : undefined), metas: someOf(metaRange) })
+
+const readPage = fields({
+  book: withDefault(string, ''),
+  lang: withDefault(string, ''),
+  path: withDefault(string, ''),
+  title: (v) => (typeof v === 'string' ? v.trim() : ''),
+  parent: textOf,
+  position: number,
+  items: listOf((v): GuideItemRef | undefined => (isRecord(v) && typeof v.id === 'string' ? readItemRef(v) : undefined)),
+  quests: stringsOf,
+  categories: stringsOf,
+  author: string,
+  date: string,
+  text: withDefault(string, ''),
+})
 
 export function parseGuidePage(raw: unknown): GuidePage | undefined {
-  if (!isRecord(raw) || typeof raw.book !== 'string' || typeof raw.lang !== 'string' || typeof raw.path !== 'string' || typeof raw.text !== 'string') return undefined
-  const page: GuidePage = {
-    book: raw.book,
-    lang: raw.lang,
-    path: raw.path,
-    title: typeof raw.title === 'string' && raw.title.trim().length > 0 ? raw.title.trim() : raw.path,
-    items: (Array.isArray(raw.items) ? raw.items : []).map(parseItemRef).filter((r): r is GuideItemRef => r !== undefined),
-    quests: stringsOf(raw.quests),
-    categories: stringsOf(raw.categories),
-    text: raw.text,
-  }
-  if (typeof raw.parent === 'string' && raw.parent.length > 0) page.parent = raw.parent
-  if (typeof raw.position === 'number') page.position = raw.position
-  if (typeof raw.author === 'string') page.author = raw.author
-  if (typeof raw.date === 'string') page.date = raw.date
-  return page
+  if (!isRecord(raw) || ![raw.book, raw.lang, raw.path, raw.text].every((v) => typeof v === 'string')) return undefined
+  const page = readPage(raw)
+  return { ...page, title: page.title || page.path }
 }
 
 /** Whether this item is among those the page describes. Without meta only the id counts. */
@@ -202,11 +196,12 @@ const KNOWN_TAGS = new Set([
   'Category', 'SubPages', 'KeyBind', 'QuestLink', 'PlayerName',
 ]) // prettier-ignore
 
+type TagNode = { kind: 'tag'; name: string; attrs: Record<string, string>; children: Node[]; closed: boolean }
 type Node =
   | { kind: 'text'; text: string }
   /** Code (inline `…` and fenced with ```): what is inside is treated neither as tags nor as links. */
   | { kind: 'code'; text: string }
-  | { kind: 'tag'; name: string; attrs: Record<string, string>; children: Node[]; closed: boolean }
+  | TagNode
 
 /** Reads the opening or closing of a known tag starting at text[at] (a <); returns undefined when it isn't one. */
 function readTag(text: string, at: number): { close: boolean; name: string; attrs: Record<string, string>; selfClosing: boolean; end: number } | undefined {
@@ -272,7 +267,7 @@ function unwrap(list: Node[]): void {
 
 export function parseGuideText(text: string): Node[] {
   const root: Node[] = []
-  const stack: Extract<Node, { kind: 'tag' }>[] = []
+  const stack: TagNode[] = []
   const out = (): Node[] => (stack.length > 0 ? stack[stack.length - 1]!.children : root)
   let from = 0
   const literal = (to: number): void => {
@@ -323,7 +318,7 @@ export function parseGuideText(text: string): Node[] {
       stack.length = at
     } else {
       literal(i)
-      const node: Extract<Node, { kind: 'tag' }> = { kind: 'tag', name: tag.name, attrs: tag.attrs, children: [], closed: tag.selfClosing }
+      const node: TagNode = { kind: 'tag', name: tag.name, attrs: tag.attrs, children: [], closed: tag.selfClosing }
       out().push(node)
       if (!tag.selfClosing) stack.push(node)
     }
@@ -364,6 +359,18 @@ interface RenderContext {
   page: GuidePage
 }
 
+/** Where in its scene each kind of annotation points. */
+const NOTE_PLACES: Readonly<Record<string, (a: Record<string, string>) => string>> = {
+  BoxAnnotation: (a) => `box (${a.min ?? '?'}) to (${a.max ?? '?'})`,
+  DiamondAnnotation: (a) => `point (${a.pos ?? '?'})`,
+  LineAnnotation: (a) => `line ${a.points ?? `(${a.from ?? '?'}) to (${a.to ?? '?'})`}`,
+  BlockAnnotation: (a) => `block (${a.pos ?? '?'})`,
+  TextAnnotation: (a) => `label at (${a.pos ?? '?'})`,
+}
+
+/** The pieces that say something, joined. */
+const joined = (pieces: readonly (string | undefined)[], by: string): string => pieces.filter((piece) => piece).join(by)
+
 export class GuideBook {
   /** All lines (each language counted separately). */
   readonly pages: readonly GuidePage[]
@@ -381,41 +388,31 @@ export class GuideBook {
 
   constructor(pages: readonly GuidePage[]) {
     this.pages = pages
-    const chinese = (p: GuidePage): boolean => p.lang.toLowerCase().startsWith('zh')
     for (const page of pages) {
       const ref = `${page.book}:${page.path}`
       const had = this.byRef.get(ref)
       if (!had) this.byRef.set(ref, { book: page.book, path: page.path, ref, page })
-      else if (chinese(page) && !chinese(had.page)) {
+      else if (isChinese(page) && !isChinese(had.page)) {
         had.english = had.page
         had.page = page
-      } else if (!chinese(page) && chinese(had.page)) had.english ??= page
+      } else if (!isChinese(page) && isChinese(had.page)) had.english ??= page
     }
     const books = new Map<string, GuideEntry[]>()
     for (const entry of this.byRef.values()) {
-      const list = books.get(entry.book) ?? []
-      list.push(entry)
-      books.set(entry.book, list)
-      for (const ref of entry.page.items) {
-        const about = this.byItem.get(ref.id) ?? []
-        if (!about.includes(entry)) about.push(entry)
-        this.byItem.set(ref.id, about)
-      }
-      for (const category of entry.page.categories) {
-        const key = `${entry.book}\n${category.toLowerCase()}`
-        this.byCategory.set(key, [...(this.byCategory.get(key) ?? []), entry])
-      }
+      pushTo(books, entry.book, entry)
+      for (const id of new Set(entry.page.items.map((ref) => ref.id))) pushTo(this.byItem, id, entry)
+      for (const category of entry.page.categories) pushTo(this.byCategory, `${entry.book}\n${category.toLowerCase()}`, entry)
     }
     // Order among siblings: those with a Chinese version first and English-only ones after, each by the position
     // written in the page, then by path
     const order = (a: GuideEntry, b: GuideEntry): number =>
-      Number(!chinese(a.page)) - Number(!chinese(b.page)) || (a.page.position ?? 1e9) - (b.page.position ?? 1e9) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
+      Number(!isChinese(a.page)) - Number(!isChinese(b.page)) || (a.page.position ?? 1e9) - (b.page.position ?? 1e9) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
     for (const [book, list] of [...books].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
       const roots: GuideEntry[] = []
       for (const entry of list) {
-        const parent = entry.page.parent !== undefined && entry.page.parent !== entry.path ? this.byRef.get(`${book}:${entry.page.parent}`) : undefined
+        const parent = this.parentOf(entry)
         if (!parent) roots.push(entry)
-        else this.kids.set(parent.ref, [...(this.kids.get(parent.ref) ?? []), entry])
+        else pushTo(this.kids, parent.ref, entry)
       }
       for (const children of this.kids.values()) children.sort(order)
       const ordered: GuideEntry[] = []
@@ -438,27 +435,8 @@ export class GuideBook {
 
   /** Reads guide.jsonl. Returns undefined when the file is missing. */
   static load(dir: string): { guide: GuideBook; rows: number; bad: number } | undefined {
-    let content: string
-    try {
-      content = fs.readFileSync(path.join(dir, 'guide.jsonl'), 'utf8')
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-      throw e
-    }
-    const pages: GuidePage[] = []
-    let bad = 0
-    for (const line of content.split('\n')) {
-      if (line.trim().length === 0) continue
-      let page: GuidePage | undefined
-      try {
-        page = parseGuidePage(JSON.parse(line))
-      } catch {
-        page = undefined
-      }
-      if (page) pages.push(page)
-      else bad++
-    }
-    return { guide: new GuideBook(pages), rows: pages.length, bad }
+    const read = readJsonLines(path.join(dir, 'guide.jsonl'), parseGuidePage)
+    return read && { guide: new GuideBook(read.rows), rows: read.rows.length, bad: read.bad }
   }
 
   /**
@@ -599,7 +577,7 @@ export class GuideBook {
   private renderText(text: string, ctx: RenderContext): string {
     return text
       .replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (_all, alt: string, src: string, title: string | undefined) => {
-        const what = [alt.trim(), (title ?? '').trim()].filter((x) => x.length > 0).join(' — ')
+        const what = joined([alt.trim(), title?.trim()], ' — ')
         return `[image shown here in the game: ${what.length > 0 ? `${what} (${fileName(src)})` : fileName(src)}]`
       })
       .replace(/\]\(([^)\s]+)((?:\s+"[^"]*")?)\)/g, (all, target: string, title: string) => {
@@ -639,16 +617,23 @@ export class GuideBook {
   }
 
   /** The text of an annotation. */
-  private noteText(node: Extract<Node, { kind: 'tag' }>, ctx: RenderContext): string {
+  private noteText(node: TagNode, ctx: RenderContext): string {
     return [node.attrs.text ?? '', this.renderNodes(node.children, ctx)]
       .join(' ')
       .replace(/\s+/g, ' ')
       .trim()
   }
 
-  private renderTag(node: Extract<Node, { kind: 'tag' }>, ctx: RenderContext): string {
+  private renderTag(node: TagNode, ctx: RenderContext): string {
     const a = node.attrs
     const inner = (): string => this.renderNodes(node.children, ctx)
+    // These normally appear only inside a scene; on their own each becomes a sentence
+    const content = this.sceneContent(node)
+    if (content !== undefined) return `[3D scene shown here in the game: ${content}]`
+    if (node.name in NOTE_PLACES) {
+      const note = this.sceneNote(node, ctx)
+      return note !== undefined ? `\n${note}\n` : ''
+    }
     switch (node.name) {
       case 'ItemLink':
       case 'ItemImage': {
@@ -666,45 +651,26 @@ export class GuideBook {
       case 'RecipeUsage': {
         const item = a.id !== undefined ? this.itemText(a.id) : '?'
         const uses = node.name === 'RecipesUsage' || node.name === 'RecipeUsage'
-        const narrow = [
+        const narrow = joined([
           a.handlerId !== undefined ? `handler ${a.handlerId}` : '',
           a.handlerName !== undefined ? `handler "${a.handlerName}"` : '',
           a.input !== undefined ? `with input ${this.itemText(a.input)}` : '',
           a.output !== undefined ? `with output ${this.itemText(a.output)}` : '',
           a.handlerBlacklist !== undefined ? `not the handlers ${a.handlerBlacklist}` : '',
           a.limit !== undefined ? `at most ${a.limit}` : '',
-        ].filter((x) => x.length > 0)
+        ], '; ')
         const which = uses ? `the recipes that use ${item}` : node.name === 'RecipesFor' ? `the recipes for ${item}` : `a recipe for ${item}`
-        return `[${which} ${uses || node.name === 'RecipesFor' ? 'are' : 'is'} shown here in the game${narrow.length > 0 ? ` (${narrow.join('; ')})` : ''}]`
+        return `[${which} ${uses || node.name === 'RecipesFor' ? 'are' : 'is'} shown here in the game${narrow ? ` (${narrow})` : ''}]`
       }
       case 'GameScene':
         return this.renderScene(node, ctx)
-      // These normally appear only inside a scene; on their own each becomes a sentence
-      case 'ImportStructureLib':
-      case 'ImportStructure':
-      case 'ImportPonder':
-      case 'Block':
-      case 'RemoveBlocks':
-        return `[3D scene shown here in the game: ${this.sceneContent(node)}]`
       case 'IsometricCamera':
         return ''
-      case 'BoxAnnotation':
-      case 'DiamondAnnotation':
-      case 'LineAnnotation':
-      case 'BlockAnnotation':
-      case 'TextAnnotation': {
-        const note = this.sceneNote(node, ctx)
-        return note !== undefined ? `\n${note}\n` : ''
-      }
-      case 'ImageAnnotation':
-        return inner()
       case 'FloatingImage': {
-        const what = [a.title ?? '', a.src !== undefined ? `(${fileName(a.src)})` : ''].filter((x) => x.length > 0).join(' ')
+        const what = joined([a.title, a.src !== undefined ? `(${fileName(a.src)})` : ''], ' ')
         const note = inner().replace(/\s+/g, ' ').trim()
         return `[image shown here in the game: ${what}]${note.length > 0 && note !== (a.title ?? '') ? ` ${note}` : ''}`
       }
-      case 'Color':
-        return inner()
       // Boxes used for layout: keep the text inside and remove the few spaces it was indented by to sit inside the
       // tag
       case 'Row':
@@ -716,23 +682,23 @@ export class GuideBook {
         return `${a.title !== undefined ? `\n**${a.title}**\n` : ''}${dedent(inner())}`
       case 'Tooltip': {
         const tip = inner().replace(/\s+/g, ' ').trim()
-        return [a.label ?? '', tip.length > 0 ? `(${tip})` : ''].filter((x) => x.length > 0).join(' ')
+        return joined([a.label, tip ? `(${tip})` : ''], ' ')
       }
       case 'Latex': {
-        const more = [a.tooltip !== undefined ? `(${a.tooltip})` : '', inner().trim()].filter((x) => x.length > 0).join('\n')
+        const more = joined([a.tooltip !== undefined ? `(${a.tooltip})` : '', inner().trim()], '\n')
         return `${a.formula !== undefined ? `$${a.formula}$` : ''}${more.length > 0 ? `\n${more}` : ''}`
       }
       case 'FunctionGraph':
       case 'LineChart': {
-        const about = [
-          a.title ?? '',
+        const about = joined([
+          a.title,
           a.xLabel !== undefined || a.xAxisLabel !== undefined ? `x: ${a.xLabel ?? a.xAxisLabel}` : '',
           a.yLabel !== undefined || a.yAxisLabel !== undefined ? `y: ${a.yLabel ?? a.yAxisLabel}` : '',
           a.xRange !== undefined ? `x from ${a.xRange}` : a.xMax !== undefined ? `x up to ${a.xMax}` : '',
           a.categories !== undefined ? `x values ${a.categories}` : '',
-        ].filter((x) => x.length > 0)
-        const curves = node.children.map((child) => (child.kind === 'tag' ? this.renderTag(child, ctx) : '')).filter((x) => x.length > 0)
-        return `[graph shown here in the game${about.length > 0 ? `: ${about.join('; ')}` : ''}]${curves.length > 0 ? `\n${curves.join('\n')}` : ''}`
+        ], '; ')
+        const curves = joined(node.children.map((child) => (child.kind === 'tag' ? this.renderTag(child, ctx) : '')), '\n')
+        return `[graph shown here in the game${about ? `: ${about}` : ''}]${curves ? `\n${curves}` : ''}`
       }
       case 'Function':
       case 'Plot':
@@ -746,7 +712,7 @@ export class GuideBook {
         return a.text !== undefined && a.text.length > 0 ? `${a.text} (${quest})` : quest
       }
       case 'PlayerName':
-        return ctx.page.lang.toLowerCase().startsWith('zh') ? '玩家' : 'player'
+        return isChinese(ctx.page) ? '玩家' : 'player'
       case 'SubPages':
         return this.pageList(this.childrenOf(ctx.entry))
       case 'Category':
@@ -756,8 +722,8 @@ export class GuideBook {
     }
   }
 
-  /** What is placed in a scene, as one sentence. */
-  private sceneContent(node: Extract<Node, { kind: 'tag' }>): string {
+  /** What a tag places in a scene, as one sentence; undefined for a tag that places nothing. */
+  private sceneContent(node: TagNode): string | undefined {
     const a = node.attrs
     const at = ['x', 'y', 'z'].some((k) => a[k] !== undefined) ? ` at (${a.x ?? 0},${a.y ?? 0},${a.z ?? 0})` : ''
     switch (node.name) {
@@ -772,7 +738,7 @@ export class GuideBook {
       case 'RemoveBlocks':
         return `without the blocks ${a.id !== undefined ? this.itemText(a.id, a.meta) : '?'}`
       default:
-        return ''
+        return undefined
     }
   }
 
@@ -780,47 +746,33 @@ export class GuideBook {
    * One annotation in a scene: where it points and what it says. Those without text (just a line or a box) aren't
    * kept.
    */
-  private sceneNote(node: Extract<Node, { kind: 'tag' }>, ctx: RenderContext): string | undefined {
+  private sceneNote(node: TagNode, ctx: RenderContext): string | undefined {
     const text = this.noteText(node, ctx)
     if (text.length === 0) return undefined
-    const a = node.attrs
-    const where =
-      node.name === 'BoxAnnotation'
-        ? `box (${a.min ?? '?'}) to (${a.max ?? '?'})`
-        : node.name === 'LineAnnotation'
-          ? `line ${a.points !== undefined ? a.points : `(${a.from ?? '?'}) to (${a.to ?? '?'})`}`
-          : node.name === 'BlockAnnotation'
-            ? `block (${a.pos ?? '?'})`
-            : node.name === 'DiamondAnnotation'
-              ? `point (${a.pos ?? '?'})`
-              : `label at (${a.pos ?? '?'})`
-    return `- note on the scene, ${where}: ${text}`
+    return `- note on the scene, ${NOTE_PLACES[node.name]!(node.attrs)}: ${text}`
   }
 
-  private renderScene(node: Extract<Node, { kind: 'tag' }>, ctx: RenderContext): string {
+  private renderScene(node: TagNode, ctx: RenderContext): string {
     const content: string[] = []
-    const notes: string[] = []
+    const notes: (string | undefined)[] = []
     const other: string[] = []
     const visit = (children: readonly Node[]): void => {
       for (const child of children) {
         if (child.kind !== 'tag') {
-          const text = child.kind === 'code' ? child.text : this.renderText(child.text, ctx).trim()
-          if (text.trim().length > 0) other.push(text.trim())
-        } else if (['ImportStructureLib', 'ImportStructure', 'ImportPonder', 'Block', 'RemoveBlocks'].includes(child.name)) {
-          content.push(this.sceneContent(child))
-          visit(child.children)
-        } else if (['BoxAnnotation', 'DiamondAnnotation', 'LineAnnotation', 'BlockAnnotation', 'TextAnnotation'].includes(child.name)) {
-          const note = this.sceneNote(child, ctx)
-          if (note !== undefined) notes.push(note)
-        } else if (child.name !== 'IsometricCamera') {
-          const text = this.renderTag(child, ctx).trim()
-          if (text.length > 0) other.push(text)
+          other.push((child.kind === 'code' ? child.text : this.renderText(child.text, ctx)).trim())
+          continue
         }
+        const placed = this.sceneContent(child)
+        if (placed !== undefined) {
+          content.push(placed)
+          visit(child.children)
+        } else if (child.name in NOTE_PLACES) notes.push(this.sceneNote(child, ctx))
+        else other.push(this.renderTag(child, ctx).trim())
       }
     }
     visit(node.children)
     const head = `[3D scene shown here in the game${content.length > 0 ? `: ${content.join('; ')}` : ''}]`
-    return [head, ...notes, ...other].join('\n')
+    return joined([head, ...notes, ...other], '\n')
   }
 
   // ── Searching ──

@@ -59,7 +59,7 @@ msgid "\"{{note}}\" in {{minutes}} min"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{quest}}
-#: src/packdata/guide.ts:543
+#: src/packdata/guide.ts:521
 msgid "\"{{quest}}\" [quest {{id}}]"
 msgstr ""
 

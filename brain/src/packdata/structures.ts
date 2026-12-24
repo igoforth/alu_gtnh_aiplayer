@@ -4,9 +4,10 @@
 // Structures are written the same way as the body's world.blocks: palette + runs, with index = (y*sz + z)*sx + x. In
 // the data the controller always faces south.
 
-import fs from 'node:fs'
 import path from 'node:path'
+import { listOf } from '../fields.ts'
 import { isRecord, isWhole, stringsOf } from '../util.ts'
+import { readJsonLines } from './load.ts'
 
 export interface StructurePart {
   id: string
@@ -44,11 +45,35 @@ export interface Structure {
   structureInfo: string[]
 }
 
-const triple = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every(isWhole)
+type Triple = [number, number, number]
+const triple = (v: unknown): Triple | undefined => (Array.isArray(v) && v.length === 3 && v.every(isWhole) ? (v as Triple) : undefined)
 
 function part(v: unknown): StructurePart | undefined {
   if (!isRecord(v) || typeof v.id !== 'string') return undefined
   return { id: v.id, meta: isWhole(v.meta) ? v.meta : 0, ...(typeof v.name === 'string' ? { name: v.name } : {}) }
+}
+
+/** One line of structures.jsonl: a machine and its structure at some tiers. */
+function parseStructure(raw: unknown): (Omit<Structure, 'rows'> & { row: StructureRow }) | undefined {
+  if (!isRecord(raw) || typeof raw.id !== 'string' || !isWhole(raw.meta) || !Array.isArray(raw.palette) || !Array.isArray(raw.runs) || !raw.runs.every(isWhole)) return undefined
+  const size = triple(raw.size)
+  const controller = triple(raw.controller)
+  const palette = listOf(part)(raw.palette)
+  const tiers = Array.isArray(raw.tiers) ? raw.tiers.filter(isWhole) : []
+  if (!size || !controller || palette.length < raw.palette.length || tiers.length === 0) return undefined
+  const blocks = listOf((b) => {
+    const p = part(b)
+    return p && isRecord(b) && isWhole(b.n) ? { ...p, n: b.n } : undefined
+  })(raw.blocks)
+  return {
+    id: raw.id,
+    meta: raw.meta,
+    name: typeof raw.name === 'string' ? raw.name : `${raw.id}/${raw.meta}`,
+    maxTier: Math.max(isWhole(raw.maxTier) ? raw.maxTier : 0, ...tiers),
+    info: stringsOf(raw.info),
+    structureInfo: stringsOf(raw.structureInfo),
+    row: { tiers, size, controller, blocks, palette, runs: Int32Array.from(raw.runs) },
+  }
 }
 
 /** Expands a line's runs into one palette index per position. */
@@ -82,49 +107,21 @@ export class StructureBook {
    * skipped (bad is how many).
    */
   static load(dir: string): { book: StructureBook; rows: number; bad: number } | undefined {
-    const file = path.join(dir, 'structures.jsonl')
-    if (!fs.existsSync(file)) return undefined
+    const read = readJsonLines(path.join(dir, 'structures.jsonl'), parseStructure)
+    if (!read) return undefined
     const machines = new Map<string, Structure>()
-    let rows = 0
-    let bad = 0
-    for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
-      if (line.trim().length === 0) continue
-      let raw: unknown
-      try {
-        raw = JSON.parse(line)
-      } catch {
-        bad++
-        continue
-      }
-      if (!isRecord(raw) || typeof raw.id !== 'string' || !isWhole(raw.meta) || !triple(raw.size) || !triple(raw.controller) || !Array.isArray(raw.palette) || !Array.isArray(raw.runs) || !raw.runs.every(isWhole)) {
-        bad++
-        continue
-      }
-      const palette = raw.palette.map(part)
-      const tiers = Array.isArray(raw.tiers) ? raw.tiers.filter(isWhole) : []
-      if (palette.some((p) => p === undefined) || tiers.length === 0) {
-        bad++
-        continue
-      }
-      const key = `${raw.id}/${raw.meta}`
-      let machine = machines.get(key)
-      if (!machine) {
-        machine = { id: raw.id, meta: raw.meta, name: typeof raw.name === 'string' ? raw.name : key, maxTier: 0, rows: [], info: [], structureInfo: [] }
-        machines.set(key, machine)
-      }
+    for (const { row, ...given } of read.rows) {
+      const key = `${given.id}/${given.meta}`
+      const machine = machines.get(key) ?? { ...given, rows: [] }
+      machines.set(key, machine)
       // Only the machine's first line carries the description
-      if (machine.info.length === 0) machine.info = stringsOf(raw.info)
-      if (machine.structureInfo.length === 0) machine.structureInfo = stringsOf(raw.structureInfo)
-      machine.maxTier = Math.max(machine.maxTier, isWhole(raw.maxTier) ? raw.maxTier : 0, ...tiers)
-      const blocks = (Array.isArray(raw.blocks) ? raw.blocks : []).flatMap((b) => {
-        const p = part(b)
-        return p && isRecord(b) && isWhole(b.n) ? [{ ...p, n: b.n }] : []
-      })
-      machine.rows.push({ tiers, size: raw.size, controller: raw.controller, blocks, palette: palette as StructurePart[], runs: Int32Array.from(raw.runs as number[]) })
-      rows++
+      if (machine.info.length === 0) machine.info = given.info
+      if (machine.structureInfo.length === 0) machine.structureInfo = given.structureInfo
+      machine.maxTier = Math.max(machine.maxTier, given.maxTier)
+      machine.rows.push(row)
     }
     for (const m of machines.values()) m.rows.sort((a, b) => a.tiers[0]! - b.tiers[0]!)
-    return { book: new StructureBook([...machines.values()]), rows, bad }
+    return { book: new StructureBook([...machines.values()]), rows: read.rows.length, bad: read.bad }
   }
 
   get(id: string, meta: number): Structure | undefined {

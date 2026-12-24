@@ -25,10 +25,11 @@ import { RecipeBook } from './recipes.ts'
 import { parseAtlas } from './textures.ts'
 import type { TextureAtlas } from './textures.ts'
 import { ItemTable, parseItem } from './items.ts'
-import type { PackItemInfo } from './items.ts'
 import { QuestBook, parseQuest, parseQuestLine } from './quests.ts'
-import type { PackQuest, PackQuestLine } from './quests.ts'
-import { errorText, isRecord } from '../util.ts'
+import { attempt, readJsonLines, readText } from './load.ts'
+import type { Log } from './load.ts'
+import { fields, listOf } from '../fields.ts'
+import { counted, errorText, isRecord } from '../util.ts'
 
 export { BUILTIN_BLOCK_COLORS } from './blocks.ts'
 export type { BlockColor } from './blocks.ts'
@@ -107,153 +108,84 @@ export function blockColors(data: PackData | undefined): readonly BlockColor[] {
   return data?.blocks ?? BUILTIN_BLOCK_COLORS
 }
 
-/** "1 recipe", "2 recipes": counts in the log lines. */
-const counted = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
 const skipped = (bad: number, of = ''): string => `skipped ${counted(bad, 'unreadable line')}${of}`
 
 /** The format version of quests.jsonl / questlines.json this brain understands (quests.format in meta.json). */
 export const QUESTS_FORMAT = 1
 
-/** Returns undefined when the file doesn't exist; other read errors are thrown as usual. */
-function readText(file: string): string | undefined {
-  try {
-    return fs.readFileSync(file, 'utf8')
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-    throw e
-  }
-}
-
-/** A file with one JSON value per line: the lines that could be recognized, and the number of those that couldn't. */
-function parseJsonLines<T>(content: string, parse: (raw: unknown) => T | undefined): { rows: T[]; bad: number } {
-  const rows: T[] = []
-  let bad = 0
-  for (const line of content.split('\n')) {
-    if (line.trim().length === 0) continue
-    let row: T | undefined
-    try {
-      row = parse(JSON.parse(line))
-    } catch {
-      row = undefined
-    }
-    if (row === undefined) bad++
-    else rows.push(row)
-  }
-  return { rows, bad }
-}
-
-function loadQuests(dir: string, meta: Record<string, unknown>, log: (message: string) => void): QuestBook | undefined {
+function loadQuests(dir: string, meta: Record<string, unknown>, log: Log): QuestBook | undefined {
   const fallback = 'the quest book is asked of the server instead (its content is in English)'
-  try {
-    const questsText = readText(path.join(dir, 'quests.jsonl'))
+  return attempt(log, (error) => `Cannot read the quest book data (${error}); ${fallback}.`, () => {
+    const questRows = readJsonLines(path.join(dir, 'quests.jsonl'), parseQuest)
     const linesText = readText(path.join(dir, 'questlines.json'))
-    if (questsText === undefined || linesText === undefined) {
-      const missing = [questsText === undefined ? 'quests.jsonl' : '', linesText === undefined ? 'questlines.json' : ''].filter((n) => n.length > 0)
-      log(`No quest book data (${dir} lacks ${missing.join(' and ')}); ${fallback}.`)
-      return undefined
+    if (questRows === undefined || linesText === undefined) {
+      const missing = [questRows === undefined ? 'quests.jsonl' : '', linesText === undefined ? 'questlines.json' : ''].filter((n) => n.length > 0)
+      return `No quest book data (${dir} lacks ${missing.join(' and ')}); ${fallback}.`
     }
     const info = isRecord(meta.quests) ? meta.quests : {}
     if (typeof info.format === 'number' && info.format !== QUESTS_FORMAT) {
-      log(`The quest book data is in format version ${info.format}, but this brain reads only version ${QUESTS_FORMAT}; ${fallback}. Regenerate it with tools/make-packdata.py.`)
-      return undefined
+      return `The quest book data is in format version ${info.format}, but this brain reads only version ${QUESTS_FORMAT}; ${fallback}. Regenerate it with tools/make-packdata.py.`
     }
-    const { rows: quests, bad } = parseJsonLines<PackQuest>(questsText, parseQuest)
-    const rawLines: unknown = JSON.parse(linesText)
-    const lines = (isRecord(rawLines) && Array.isArray(rawLines.lines) ? rawLines.lines : []).map(parseQuestLine).filter((l): l is PackQuestLine => l !== undefined)
+    const { rows: quests, bad } = questRows
+    const { lines } = fields({ lines: listOf(parseQuestLine) })(JSON.parse(linesText))
     if (quests.length === 0 || lines.length === 0) {
-      log(`The quest book data is empty (${counted(quests.length, 'quest')}, ${counted(lines.length, 'chapter')}); ${fallback}.`)
-      return undefined
+      return `The quest book data is empty (${counted(quests.length, 'quest')}, ${counted(lines.length, 'chapter')}); ${fallback}.`
     }
     const book = new QuestBook(quests, lines)
     const from = [typeof info.source === 'string' ? `from ${info.source}` : '', typeof info.generatedAt === 'string' ? `generated ${info.generatedAt}` : ''].filter((s) => s.length > 0)
     log(`Quest book: ${counted(book.size, 'quest')}, ${counted(book.lines.length, 'chapter')}${from.length > 0 ? ` (${from.join(', ')})` : ''}${bad > 0 ? `; ${skipped(bad, ' of quests.jsonl')}` : ''}.`)
     return book
-  } catch (e) {
-    log(`Cannot read the quest book data (${errorText(e)}); ${fallback}.`)
-    return undefined
-  }
+  })
 }
 
-function loadItems(dir: string, log: (message: string) => void): ItemTable | undefined {
-  try {
-    const content = readText(path.join(dir, 'items.jsonl'))
-    if (content === undefined) {
-      log('No item table (items.jsonl): items are searched on the server instead (English names only), and item names are the English ones the server gives.')
-      return undefined
-    }
-    const { rows, bad } = parseJsonLines<PackItemInfo>(content, parseItem)
-    if (rows.length === 0) {
-      log('The item table (items.jsonl) is empty: items are searched on the server instead (English names only), and item names are the English ones the server gives.')
-      return undefined
-    }
-    const table = new ItemTable(rows)
-    log(`Item table: ${counted(table.size, 'item')}${bad > 0 ? `; ${skipped(bad, ' of items.jsonl')}` : ''}.`)
+function loadItems(dir: string, log: Log): ItemTable | undefined {
+  const fallback = 'items are searched on the server instead (English names only), and item names are the English ones the server gives'
+  return attempt(log, (error) => `Cannot read the item table (${error}): ${fallback}.`, () => {
+    const read = readJsonLines(path.join(dir, 'items.jsonl'), parseItem)
+    if (!read) return `No item table (items.jsonl): ${fallback}.`
+    if (read.rows.length === 0) return `The item table (items.jsonl) is empty: ${fallback}.`
+    const table = new ItemTable(read.rows)
+    log(`Item table: ${counted(table.size, 'item')}${read.bad > 0 ? `; ${skipped(read.bad, ' of items.jsonl')}` : ''}.`)
     return table
-  } catch (e) {
-    log(`Cannot read the item table (${errorText(e)}): items are searched on the server instead (English names only), and item names are the English ones the server gives.`)
-    return undefined
-  }
+  })
 }
 
-function loadBlocks(dir: string, log: (message: string) => void): BlockColor[] | undefined {
+function loadBlocks(dir: string, log: Log): BlockColor[] | undefined {
   const builtin = `pixel art uses the ${BUILTIN_BLOCK_COLORS.length} built-in blocks (wool and stained clay)`
-  try {
-    const content = readText(path.join(dir, 'blocks.jsonl'))
-    if (content === undefined) {
-      log(`No block color table (blocks.jsonl); ${builtin}.`)
-      return undefined
-    }
-    const { rows, bad } = parseJsonLines<BlockColor>(content, parseBlockColor)
-    if (rows.length === 0) {
-      log(`The block color table (blocks.jsonl) is empty; ${builtin}.`)
-      return undefined
-    }
-    log(`Block color table: ${counted(rows.length, 'block')}${bad > 0 ? `; ${skipped(bad, ' of blocks.jsonl')}` : ''}.`)
-    return rows
-  } catch (e) {
-    log(`Cannot read the block color table (${errorText(e)}); ${builtin}.`)
-    return undefined
-  }
+  return attempt(log, (error) => `Cannot read the block color table (${error}); ${builtin}.`, () => {
+    const read = readJsonLines(path.join(dir, 'blocks.jsonl'), parseBlockColor)
+    if (!read) return `No block color table (blocks.jsonl); ${builtin}.`
+    if (read.rows.length === 0) return `The block color table (blocks.jsonl) is empty; ${builtin}.`
+    log(`Block color table: ${counted(read.rows.length, 'block')}${read.bad > 0 ? `; ${skipped(read.bad, ' of blocks.jsonl')}` : ''}.`)
+    return read.rows
+  })
 }
 
-function loadRecipes(dir: string, log: (message: string) => void): RecipeBook | undefined {
+function loadRecipes(dir: string, log: Log): RecipeBook | undefined {
   const fallback = 'how things are made and used is asked of the server instead (English only, and incomplete)'
-  try {
+  return attempt(log, (error) => `Cannot read the recipe book (${error}); ${fallback}.`, () => {
     const loaded = RecipeBook.load(dir)
-    if (!loaded) {
-      log(`No recipe book (recipes.jsonl); ${fallback}.`)
-      return undefined
-    }
+    if (!loaded) return `No recipe book (recipes.jsonl); ${fallback}.`
     const { book, bad, ms } = loaded
     if (book.size - bad <= 0) {
       book.close()
-      log(`The recipe book (recipes.jsonl) is empty; ${fallback}.`)
-      return undefined
+      return `The recipe book (recipes.jsonl) is empty; ${fallback}.`
     }
     log(`Recipe book: ${counted(book.size - bad, 'recipe')}, ${counted(book.handlers.length, 'recipe page')}, ${counted(book.counts.products, 'item')} made (read in ${ms} ms${book.fake > 0 ? `; ${book.fake} of the recipes the game marks as "shown in NEI for display", looked up as usual` : ''}${bad > 0 ? `; ${skipped(bad)}` : ''}).`)
     return book
-  } catch (e) {
-    log(`Cannot read the recipe book (${errorText(e)}); ${fallback}.`)
-    return undefined
-  }
+  })
 }
 
-function loadTextures(dir: string, log: (message: string) => void): TextureAtlas | undefined {
+function loadTextures(dir: string, log: Log): TextureAtlas | undefined {
   const flat = "the panel's 3D preview is drawn in block colors"
-  try {
+  return attempt(log, (error) => `Cannot read the block textures (${error}); ${flat}.`, () => {
     const index = readText(path.join(dir, 'textures', 'atlas.json'))
     const file = path.join(dir, 'textures', 'atlas.png')
-    if (index === undefined || !fs.existsSync(file)) {
-      log(`No block textures (textures/atlas.json and atlas.png); ${flat}. docs/PACKDATA.md says how to generate them.`)
-      return undefined
-    }
+    if (index === undefined || !fs.existsSync(file)) return `No block textures (textures/atlas.json and atlas.png); ${flat}. docs/PACKDATA.md says how to generate them.`
     const atlas = parseAtlas(JSON.parse(index), file)
     log(`Block textures: ${counted(atlas.tiles.size, 'tile')} (${atlas.tile} pixels each).`)
     return atlas
-  } catch (e) {
-    log(`Cannot read the block textures (${errorText(e)}); ${flat}.`)
-    return undefined
-  }
+  })
 }
 
 /**
@@ -276,77 +208,55 @@ export function loadPackData(dir: string, log: (message: string) => void = () =>
   } catch (e) {
     log(`Cannot read meta.json (${errorText(e)}); going on without it.`)
   }
-  const quests = loadQuests(dir, meta, log)
-  if (quests) data.quests = quests
-  const items = loadItems(dir, log)
-  if (items) data.items = items
-  const blocks = loadBlocks(dir, log)
-  if (blocks) data.blocks = blocks
-  const textures = loadTextures(dir, log)
-  if (textures) data.textures = textures
-  const recipes = loadRecipes(dir, log)
-  if (recipes) {
-    data.recipes = recipes
-    // Fluids have no file of their own: they are the fluids that appear in the recipe book, plus the English names of
-    // the "fluid display" items in the item table
-    const fluids = new FluidTable(recipes.fluidEntries(), items)
-    if (fluids.size > 0) {
-      data.fluids = fluids
-      log(`Fluids: ${counted(fluids.size, 'fluid')} in the recipe book.`)
-    }
+  data.quests = loadQuests(dir, meta, log)
+  data.items = loadItems(dir, log)
+  data.blocks = loadBlocks(dir, log)
+  data.textures = loadTextures(dir, log)
+  data.recipes = loadRecipes(dir, log)
+  // Fluids have no file of their own: they are the fluids that appear in the recipe book, plus the English names of
+  // the "fluid display" items in the item table
+  const fluids = new FluidTable(data.recipes?.fluidEntries() ?? [], data.items)
+  if (fluids.size > 0) {
+    data.fluids = fluids
+    log(`Fluids: ${counted(fluids.size, 'fluid')} in the recipe book.`)
   }
-  try {
+  /** These parts are said to be missing nowhere: a missing file simply counts as absent. */
+  const optional = <T extends object>(what: string, them: string, load: () => T | undefined): T | undefined =>
+    attempt(log, (error) => `Cannot read ${what} (${error}); going on without ${them}.`, load)
+  data.structures = optional('the multiblock structures in structures.jsonl', 'them', () => {
     const loaded = StructureBook.load(dir)
-    // A missing file counts as absent and needn't be mentioned
-    if (loaded) {
-      data.structures = loaded.book
-      log(`Multiblock structures: ${counted(loaded.book.machines.length, 'machine')}, ${counted(loaded.rows, 'tier structure')}${loaded.bad > 0 ? ` (${skipped(loaded.bad)})` : ''}.`)
-    }
-  } catch (e) {
-    log(`Cannot read the multiblock structures in structures.jsonl (${errorText(e)}); going on without them.`)
-  }
-  try {
+    if (loaded) log(`Multiblock structures: ${counted(loaded.book.machines.length, 'machine')}, ${counted(loaded.rows, 'tier structure')}${loaded.bad > 0 ? ` (${skipped(loaded.bad)})` : ''}.`)
+    return loaded?.book
+  })
+  data.carving = optional('the chisel groups in carving.jsonl', 'them', () => {
     const loaded = CarvingBook.load(dir)
-    // A missing file counts as absent and needn't be mentioned
-    if (loaded) {
-      data.carving = loaded.book
-      log(`Chisel groups: ${counted(loaded.book.groups.length, 'group')}, ${counted(loaded.book.variants, 'block')}${loaded.bad > 0 ? ` (${skipped(loaded.bad)})` : ''}.`)
-    }
-  } catch (e) {
-    log(`Cannot read the chisel groups in carving.jsonl (${errorText(e)}); going on without them.`)
-  }
-  try {
+    if (loaded) log(`Chisel groups: ${counted(loaded.book.groups.length, 'group')}, ${counted(loaded.book.variants, 'block')}${loaded.bad > 0 ? ` (${skipped(loaded.bad)})` : ''}.`)
+    return loaded?.book
+  })
+  data.guide = optional('the in-game guide in guide.jsonl', 'it', () => {
     const loaded = GuideBook.load(dir)
-    // A missing file counts as absent and needn't be mentioned
-    if (loaded) {
-      // Names of items and quests in the guide come from the item table, fluid table and quest book read above; where
-      // one is missing, the id stays as it is
-      loaded.guide.bind({ items: data.items, fluids: data.fluids, quests: data.quests })
-      data.guide = loaded.guide
-      const books = loaded.guide.books()
-      const english = books.reduce((n, b) => n + b.englishOnly, 0)
-      log(`In-game guide: ${counted(books.length, 'book')}, ${counted(loaded.guide.size, 'page')} (${english > 0 ? `${english} of them in English only; ` : ''}${counted(loaded.rows, 'line')} in the file for both languages${loaded.bad > 0 ? `, ${skipped(loaded.bad)}` : ''}).`)
-    }
-  } catch (e) {
-    log(`Cannot read the in-game guide in guide.jsonl (${errorText(e)}); going on without it.`)
-  }
-  try {
+    if (!loaded) return undefined
+    // Names of items and quests in the guide come from the item table, fluid table and quest book read above; where
+    // one is missing, the id stays as it is
+    loaded.guide.bind({ items: data.items, fluids: data.fluids, quests: data.quests })
+    const books = loaded.guide.books()
+    const english = books.reduce((n, b) => n + b.englishOnly, 0)
+    log(`In-game guide: ${counted(books.length, 'book')}, ${counted(loaded.guide.size, 'page')} (${english > 0 ? `${english} of them in English only; ` : ''}${counted(loaded.rows, 'line')} in the file for both languages${loaded.bad > 0 ? `, ${skipped(loaded.bad)}` : ''}).`)
+    return loaded.guide
+  })
+  data.tooltips = optional('the item tooltips in tooltips.jsonl', 'them', () => {
     const loaded = TooltipTable.load(dir)
-    // A missing file counts as absent and needn't be mentioned
-    if (loaded) {
-      data.tooltips = loaded.table
-      const { shift, ctrl } = loaded.table.counts()
-      // It goes by id + meta, so it is used even when it isn't from the same export as the item table; a mismatch
-      // only gets a remark (some items may lack tooltips, some tooltips may match no item)
-      const info = isRecord(meta.tooltips) ? meta.tooltips : {}
-      const itemsText = typeof info.itemsSha1 === 'string' && info.itemsSha1.length > 0 ? readText(path.join(dir, 'items.jsonl')) : undefined
-      const other = itemsText !== undefined && itemLines(itemsText).sha1 !== String(info.itemsSha1).toLowerCase()
-      log(
-        `Item tooltips: ${counted(loaded.table.size, 'item has them', 'items have them')} (${shift} with another version while Shift is held, ${ctrl} while Ctrl is held; that is what is left of the ${counted(loaded.rows, 'line')} of the file after dropping the lines that are only interface hints${loaded.bad > 0 ? `; ${skipped(loaded.bad)}` : ''})${other ? '; they were not taken against the current item table (itemsSha1 differs), so they are matched by id/meta anyway' : ''}.`,
-      )
-    }
-  } catch (e) {
-    log(`Cannot read the item tooltips in tooltips.jsonl (${errorText(e)}); going on without them.`)
-  }
+    if (!loaded) return undefined
+    const { shift, ctrl } = loaded.table.counts()
+    // It goes by id + meta, so it is used even when it isn't from the same export as the item table; a mismatch
+    // only gets a remark (some items may lack tooltips, some tooltips may match no item)
+    const info = isRecord(meta.tooltips) ? meta.tooltips : {}
+    const itemsText = typeof info.itemsSha1 === 'string' && info.itemsSha1.length > 0 ? readText(path.join(dir, 'items.jsonl')) : undefined
+    const other = itemsText !== undefined && itemLines(itemsText).sha1 !== String(info.itemsSha1).toLowerCase()
+    log(
+      `Item tooltips: ${counted(loaded.table.size, 'item has them', 'items have them')} (${shift} with another version while Shift is held, ${ctrl} while Ctrl is held; that is what is left of the ${counted(loaded.rows, 'line')} of the file after dropping the lines that are only interface hints${loaded.bad > 0 ? `; ${skipped(loaded.bad)}` : ''})${other ? '; they were not taken against the current item table (itemsSha1 differs), so they are matched by id/meta anyway' : ''}.`,
+    )
+    return loaded.table
+  })
   return data
 }
