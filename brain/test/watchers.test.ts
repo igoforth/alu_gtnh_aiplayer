@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base, onTestFinished } from 'vitest'
 import { buildSnapshot } from '../src/agent/context.ts'
 import { describeEvent } from '../src/agent/events.ts'
 import { VOLLEY_MAX, lineOf } from '../src/agent/lines.ts'
@@ -11,27 +11,22 @@ import { WatcherScheduler, watcherEvent } from '../src/agent/watchers.ts'
 import type { WatcherFireMeta } from '../src/agent/watchers.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
-import { ActivityLog } from '../src/store/activity-log.ts'
 import { ConfigStore } from '../src/store/config.ts'
-import { FeedbackStore } from '../src/store/feedback.ts'
-import { HistoryStore } from '../src/store/history.ts'
 import { ManualStore } from '../src/store/manuals.ts'
 import { MemoryStore } from '../src/store/memory.ts'
 import { ReminderStore } from '../src/store/reminders.ts'
-import { UsageStore } from '../src/store/usage.ts'
 import { MAX_WATCHERS, WatcherStore } from '../src/store/watchers.ts'
 import type { Watcher } from '../src/store/watchers.ts'
-import { PanelServer } from '../src/panel/server.ts'
-import { DesignWorkspace } from '../src/design/index.ts'
-import { PictureStore } from '../src/store/pictures.ts'
 import { otherLine, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/index.ts'
 import { watch } from '../src/tools/watchers.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame, makeAgent, reply } from './agent-harness.ts'
 import { sleep, tmpDir, waitFor } from './helpers.ts'
+import { panelClient, panelDeps, startPanel } from './panel-harness.ts'
+
+const it = base.extend('tmp', () => tmpDir())
 
 const NOW = 1_800_000_000_000
-const PANEL_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'panel-export')
 
 function makeWakePolicy(): WakePolicy {
   return {
@@ -49,9 +44,7 @@ function makeWakeState(): WakeState {
 }
 
 describe('WatcherStore', () => {
-  it('persists watchers atomically across reloads with mode 600', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('persists watchers atomically across reloads with mode 600', ({ tmp }) => {
     const store = new WatcherStore(tmp.dir, { minIntervalMs: 10 })
     const { watcher } = store.add({
       line: 'work',
@@ -73,9 +66,7 @@ describe('WatcherStore', () => {
     assert.deepEqual(reloaded.list(), [watcher])
   })
 
-  it('migrates reminders.json seamlessly without deleting it or colliding IDs', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('migrates reminders.json seamlessly without deleting it or colliding IDs', ({ tmp }) => {
     const legacy = new ReminderStore(tmp.dir)
     const r1 = legacy.add(NOW + 60_000, 'Talk reminder', NOW, 'talk')
     const r2 = legacy.add(NOW + 120_000, 'Work reminder', NOW, 'work')
@@ -106,9 +97,7 @@ describe('WatcherStore', () => {
     assert.ok(reloaded.get(r2.id))
   })
 
-  it('enforces MAX_WATCHERS cap and supports label dedupe/replace even at capacity', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('enforces MAX_WATCHERS cap and supports label dedupe/replace even at capacity', ({ tmp }) => {
     const store = new WatcherStore(tmp.dir, { minIntervalMs: 10 })
     for (let i = 0; i < MAX_WATCHERS; i++) {
       store.add({
@@ -137,9 +126,7 @@ describe('WatcherStore', () => {
     assert.equal(store.findByLabel('replaceable')?.line, 'talk')
   })
 
-  it('validates invalid notes, modes, and triggers', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('validates invalid notes, modes, and triggers', ({ tmp }) => {
     const store = new WatcherStore(tmp.dir)
     assert.throws(() => store.add({ line: 'talk', note: '   ', trigger: { kind: 'time', dueAt: NOW } }), /empty/)
     assert.throws(() => store.add({ line: 'talk', note: 'x'.repeat(301), trigger: { kind: 'time', dueAt: NOW } }), /too long/)
@@ -149,9 +136,8 @@ describe('WatcherStore', () => {
 })
 
 describe('WatcherScheduler', () => {
-  function setupScheduler(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: { globalMinPollGapMs?: number; maxConsecutiveErrors?: number; realClock?: boolean } = {}) {
+  function setupScheduler(opts: { globalMinPollGapMs?: number; maxConsecutiveErrors?: number; realClock?: boolean } = {}) {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const game = new FakeGame()
     const bridge = new BridgeApi(game)
     const store = new WatcherStore(tmp.dir, { minIntervalMs: 15 })
@@ -171,12 +157,12 @@ describe('WatcherScheduler', () => {
       globalMinPollGapMs: opts.globalMinPollGapMs ?? 0,
       maxConsecutiveErrors: opts.maxConsecutiveErrors ?? 3,
     })
-    t.onTestFinished(() => scheduler.stop())
+    onTestFinished(() => scheduler.stop())
     return { tmp, game, bridge, store, fired, logs, conn, scheduler, setNow: (v: number) => { now = v }, getNow: () => now }
   }
 
-  it('fires time triggers once and removes them (including overdue on restart)', async (t) => {
-    const s = setupScheduler(t)
+  it('fires time triggers once and removes them (including overdue on restart)', async () => {
+    const s = setupScheduler()
     s.store.addTime(NOW - 500, 'Overdue reminder', 'work', NOW - 1000)
     s.store.addTime(NOW + 60_000, 'Future reminder', 'talk', NOW)
     s.scheduler.start()
@@ -186,8 +172,8 @@ describe('WatcherScheduler', () => {
     assert.deepEqual(s.store.listReminders().map((r) => r.note), ['Future reminder'])
   })
 
-  it('evaluates machine predicate (idle, busy, progress_gte, unformed, switched_off) and removes once-watchers on fire', async (t) => {
-    const s = setupScheduler(t)
+  it('evaluates machine predicate (idle, busy, progress_gte, unformed, switched_off) and removes once-watchers on fire', async () => {
+    const s = setupScheduler()
     let active = true
     let progress = 40
     s.game.handlers['world.machines'] = () => ({
@@ -214,8 +200,8 @@ describe('WatcherScheduler', () => {
     assert.equal(s.store.listActive().length, 0)
   })
 
-  it('handles edge mode with confirmPolls debounce, cooldownMs, and restart persistence', async (t) => {
-    const s = setupScheduler(t)
+  it('handles edge mode with confirmPolls debounce, cooldownMs, and restart persistence', async () => {
+    const s = setupScheduler()
     let count = 10
     s.game.handlers['world.containers'] = () => ({
       containers: [{ x: 5, y: 64, z: 5, id: 'minecraft:chest', items: [{ id: 'minecraft:iron_ingot', meta: 0, count }] }],
@@ -254,15 +240,15 @@ describe('WatcherScheduler', () => {
       now: s.getNow,
       globalMinPollGapMs: 0,
     })
-    t.onTestFinished(() => restarted.stop())
+    onTestFinished(() => restarted.stop())
     s.setNow(NOW + 500)
     restarted.start()
     await waitFor('polled after restart', () => (new WatcherStore(s.tmp.dir, { minIntervalMs: 15 }).get(watcher.id)?.lastCheckedAt ?? 0) >= NOW + 500)
     assert.equal(firedAfterRestart.length, 0)
   })
 
-  it('evaluates fluid_level and player_nearby predicates', async (t) => {
-    const s = setupScheduler(t)
+  it('evaluates fluid_level and player_nearby predicates', async () => {
+    const s = setupScheduler()
     s.game.handlers['world.block'] = () => ({
       x: 2, y: 64, z: 3, id: 'gregtech:gt.blockmachines', loaded: true,
       tanks: [{ fluid: 'water', amount: 4000, capacity: 8000 }],
@@ -290,8 +276,8 @@ describe('WatcherScheduler', () => {
     assert.deepEqual(s.fired.map((f) => f.watcher.note).sort(), ['Steve arrived', 'Water tank ready'])
   })
 
-  it('pauses predicate polls when disconnected or bot offline without incrementing errors', async (t) => {
-    const s = setupScheduler(t)
+  it('pauses predicate polls when disconnected or bot offline without incrementing errors', async () => {
+    const s = setupScheduler()
     let calls = 0
     s.game.handlers['world.block'] = () => {
       calls++
@@ -321,8 +307,8 @@ describe('WatcherScheduler', () => {
     await waitFor('poll resumed when online', () => calls >= 1)
   })
 
-  it('treats unloaded chunks and transient BridgeErrors as unknown/backoff, NOT hard errors', async (t) => {
-    const s = setupScheduler(t, { maxConsecutiveErrors: 2 })
+  it('treats unloaded chunks and transient BridgeErrors as unknown/backoff, NOT hard errors', async () => {
+    const s = setupScheduler({ maxConsecutiveErrors: 2 })
     s.game.handlers['world.machines'] = () => ({ machines: [] })
     s.game.handlers['world.block'] = () => ({ x: 9, y: 64, z: 9, loaded: false })
     const { watcher } = s.scheduler.addWatcher({
@@ -348,8 +334,8 @@ describe('WatcherScheduler', () => {
     assert.equal(s.fired.length, 0)
   })
 
-  it('auto-disables watcher after N consecutive genuine hard errors and emits disabled notice', async (t) => {
-    const s = setupScheduler(t, { maxConsecutiveErrors: 2 })
+  it('auto-disables watcher after N consecutive genuine hard errors and emits disabled notice', async () => {
+    const s = setupScheduler({ maxConsecutiveErrors: 2 })
     s.game.handlers['world.block'] = () => {
       throw new BridgeError('bad_request', 'invalid coords')
     }
@@ -377,8 +363,8 @@ describe('WatcherScheduler', () => {
     assert.match(describeEvent(ev), /bad_request/)
   })
 
-  it('expires watchers at expiresAt without firing', async (t) => {
-    const s = setupScheduler(t)
+  it('expires watchers at expiresAt without firing', async () => {
+    const s = setupScheduler()
     const { watcher } = s.scheduler.addWatcher({
       line: 'work',
       note: 'Temporary watch',
@@ -392,8 +378,8 @@ describe('WatcherScheduler', () => {
     assert.equal(s.fired.length, 0)
   })
 
-  it('enforces global poll rate cap across multiple watchers', async (t) => {
-    const s = setupScheduler(t, { globalMinPollGapMs: 80, realClock: true })
+  it('enforces global poll rate cap across multiple watchers', async () => {
+    const s = setupScheduler({ globalMinPollGapMs: 80, realClock: true })
     const timestamps: number[] = []
     s.game.handlers['world.block'] = () => {
       timestamps.push(Date.now())
@@ -417,9 +403,8 @@ describe('Events, Wake, Routing & Volley Safety', () => {
     assert.deepEqual(decideWake(talkEv, makeWakePolicy(), makeWakeState()), { wake: true, reason: 'watcher' })
   })
 
-  it('does NOT reset VOLLEY_MAX counter when watcher events fire', async (t) => {
+  it('does NOT reset VOLLEY_MAX counter when watcher events fire', async () => {
     const h = makeAgent()
-    t.onTestFinished(h.cleanup)
     // Interleave a watcher event between each talk <-> work volley step.
     let step = 0
     h.talk.auto = (seen) => {
@@ -460,9 +445,7 @@ describe('Events, Wake, Routing & Volley Safety', () => {
 })
 
 describe('watch tool & compatibility', () => {
-  it('supports add (all kinds + label replace), list, remove, and blocks helpers', async (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('supports add (all kinds + label replace), list, remove, and blocks helpers', async ({ tmp }) => {
     const store = new WatcherStore(tmp.dir, { minIntervalMs: 10 })
     const game = new FakeGame()
     const ctx: ToolContext = {
@@ -528,53 +511,22 @@ describe('watch tool & compatibility', () => {
     assert.match(otherLine('helper', 'watch') ?? '', /records something/)
   })
 
-  it('keeps panel reminders & watchers API working against WatcherStore', async (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('keeps panel reminders & watchers API working against WatcherStore', async ({ tmp }) => {
     const config = new ConfigStore(tmp.dir)
     const store = new WatcherStore(tmp.dir, { minIntervalMs: 10 })
     const r = store.addTime(NOW + 60_000, 'Panel reminder', 'talk', NOW)
     const { watcher: w } = store.add({ line: 'work', note: 'Panel watcher', trigger: { kind: 'fluid_level', at: { x: 0, y: 64, z: 0 }, op: 'gte', mb: 500 }, now: NOW })
-    const panel = new PanelServer({
-      panelDir: PANEL_FIXTURE,
+    const { origin } = await startPanel(panelDeps(tmp.dir, {
       config,
-      memory: new MemoryStore(tmp.dir, () => 2000),
-      usage: new UsageStore(tmp.dir),
-      log: new ActivityLog(),
-      history: new HistoryStore(tmp.dir),
-      manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')),
-      design: new DesignWorkspace({ dataDir: tmp.dir }),
-      feedback: new FeedbackStore(tmp.dir),
-      pictures: new PictureStore(tmp.dir),
-      icons: false,
-      bridge: new BridgeApi(new FakeGame()),
-      bridgeStatus: () => ({ state: 'connected', address: '127.0.0.1:1' }),
-      agent: { handleEvent: () => {}, status: () => ({ busy: false, pending: 0, background: 0, botOnline: true, trackedTasks: [] }), ownCancel: async (fn) => fn() },
       reminders: { list: () => store.listReminders(), remove: (id) => store.remove(id) },
       watchers: { list: () => store.list(), remove: (id) => store.remove(id) },
-      testConnection: async () => ({ ok: true, durationMs: 1, model: 'm', reply: 'ok' }),
-      listModels: async () => ({ ok: true, models: [] }),
-    })
-    const { port } = await panel.listen('127.0.0.1', 0)
-    t.onTestFinished(() => panel.close())
-    const base = `http://127.0.0.1:${port}`
-    const login = await fetch(`${base}/api/login`, {
-      method: 'POST',
-      headers: { origin: base, 'content-type': 'application/json' },
-      body: JSON.stringify({ password: config.get().panel.password }),
-    })
-    assert.equal(login.status, 200)
-    const cookie = login.headers.getSetCookie()[0]!.split(';')[0]!
-    const ov = (await (await fetch(`${base}/api/overview`, { headers: { cookie } })).json()) as { reminders: { id: string }[] }
-    assert.deepEqual(ov.reminders.map((x) => x.id), [r.id])
-    const wl = (await (await fetch(`${base}/api/watchers`, { headers: { cookie } })).json()) as { watchers: { id: string }[] }
-    assert.deepEqual(wl.watchers.map((x) => x.id).sort(), [r.id, w.id].sort())
-    const del = (await (await fetch(`${base}/api/watchers`, {
-      method: 'DELETE',
-      headers: { cookie, origin: base, 'content-type': 'application/json' },
-      body: JSON.stringify({ id: w.id }),
-    })).json()) as { removed: boolean }
-    assert.equal(del.removed, true)
+    }))
+    const { call, login } = panelClient(() => origin, () => config.get().panel.password)
+    await login()
+    const ids = (list: { id: string }[]) => list.map((x) => x.id).sort()
+    assert.deepEqual(ids((await call('GET', '/api/overview')).json.reminders), [r.id])
+    assert.deepEqual(ids((await call('GET', '/api/watchers')).json.watchers), [r.id, w.id].sort())
+    assert.equal((await call('DELETE', '/api/watchers', { id: w.id })).json.removed, true)
     assert.equal(store.get(w.id), undefined)
   })
 })

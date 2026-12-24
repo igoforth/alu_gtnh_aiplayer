@@ -9,10 +9,12 @@
 // e2e.test.ts's test on automatic login and logout, with the real process.
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { Presence } from '../src/agent/presence.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import type { PresenceSettings } from '../src/agent/presence.ts'
+
+const it = base.extend('s', () => setup())
 
 const MIN = 60_000
 
@@ -82,8 +84,7 @@ function setup(init: Partial<PresenceSettings> = {}) {
 }
 
 describe('going online and offline automatically', () => {
-  it("While switched on: with no real players on the server and nothing on its hands, it goes offline by itself after 5 minutes, and the log says why and when it will come back; before 5 minutes it doesn't", async () => {
-    const s = setup()
+  it("While switched on: with no real players on the server and nothing on its hands, it goes offline by itself after 5 minutes, and the log says why and when it will come back; before 5 minutes it doesn't", async ({ s }) => {
     await s.presence.onReady()
     await s.after(0)
     await s.after(4.9)
@@ -105,8 +106,7 @@ describe('going online and offline automatically', () => {
     assert.deepEqual([s.spawned, plain.spawned], [[{ name: 'Alu', skin: { value: 'dmFsdWU=', signature: 'c2ln' } }], [{ name: 'Alu' }]])
   })
 
-  it("With a real person there, something on its hands or tasks queued on the body it doesn't go offline, and the 5 minutes are counted anew once all of that is gone; another bot being there doesn't count as someone", async () => {
-    const s = setup()
+  it("With a real person there, something on its hands or tasks queued on the body it doesn't go offline, and the 5 minutes are counted anew once all of that is gone; another bot being there doesn't count as someone", async ({ s }) => {
     s.world.players = [{ name: 'Steve' }, { name: 'Robo', isBot: true }]
     await s.presence.onReady()
     await s.after(0)
@@ -152,8 +152,7 @@ describe('going online and offline automatically', () => {
     assert.deepEqual(s.calls, ['despawn', 'spawn', 'despawn'])
   })
 
-  it('One join event was missed (the brain thinks that nobody is on the server): before going offline it asks the body once more, someone is there after all, and it stays', async () => {
-    const s = setup()
+  it('One join event was missed (the brain thinks that nobody is on the server): before going offline it asks the body once more, someone is there after all, and it stays', async ({ s }) => {
     await s.presence.onReady()
     await s.after(0)
     // Alex joined, but the event didn't reach the brain
@@ -163,8 +162,7 @@ describe('going online and offline automatically', () => {
     assert.deepEqual([s.calls, s.settings.away], [[], false])
   })
 
-  it("After going offline automatically: when a real person joins it comes up, and the log says who; another bot joining doesn't count", async () => {
-    const s = setup()
+  it("After going offline automatically: when a real person joins it comes up, and the log says who; another bot joining doesn't count", async ({ s }) => {
     await s.presence.onReady()
     await s.after(0)
     await s.after(5)
@@ -181,8 +179,7 @@ describe('going online and offline automatically', () => {
     assert.deepEqual(s.calls, ['despawn', 'spawn'])
   })
 
-  it('After going offline automatically: when the owner sends an instruction from the panel or a reminder it set is due, it is brought up first (the log says why); when it is online already this step does nothing', async () => {
-    const s = setup()
+  it('After going offline automatically: when the owner sends an instruction from the panel or a reminder it set is due, it is brought up first (the log says why); when it is online already this step does nothing', async ({ s }) => {
     await s.presence.onReady()
     await s.presence.comeBack('The owner sent an instruction from the panel')
     assert.deepEqual([s.calls, s.log], [[], []])
@@ -246,8 +243,7 @@ describe('going online and offline automatically', () => {
     assert.equal(someone.log.at(-1), 'info: Alu came online by itself: Real players are on the server (steve, alex).')
   })
 
-  it("Time isn't counted while disconnected from the game; when the body refuses to go online or offline the state stays right, the log notes that it failed, and it tries again the next time something happens", async () => {
-    const s = setup()
+  it("Time isn't counted while disconnected from the game; when the body refuses to go online or offline the state stays right, the log notes that it failed, and it tries again the next time something happens", async ({ s }) => {
     await s.presence.onReady()
     s.world.connected = false
     await s.after(0)
@@ -275,9 +271,8 @@ describe('going online and offline automatically', () => {
     assert.deepEqual([s.world.online, s.settings.away], [true, false])
   })
 
-  it('The request to go offline went out and no answer came back (the connection broke just then, or the brain was just stopping): when it did go offline it still counts as offline automatically; when it is in fact online, the next check asks the body and it no longer counts', async () => {
+  it('The request to go offline went out and no answer came back (the connection broke just then, or the brain was just stopping): when it did go offline it still counts as offline automatically; when it is in fact online, the next check asks the body and it no longer counts', async ({ s }) => {
     // The body did it, and the answer was lost
-    const s = setup()
     await s.presence.onReady()
     await s.after(0)
     s.world.lost = true

@@ -10,7 +10,7 @@
 // that mod's business, and the brain only tells the visible changes as they are.
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'vitest'
+import { describe, it as base, onTestFinished } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeClient } from '../src/bridge/client.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
@@ -19,6 +19,8 @@ import { makeAgent, modelCalls, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
 import { MockBridge } from './mock-bridge.ts'
+
+const it = base.extend('h', () => setup())
 
 const GT = 'gregtech:gt.metaitem.01'
 const COPTER = 'adventurebackpack:copterPack'
@@ -88,18 +90,13 @@ function body() {
   return { state, screen, status }
 }
 
-function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }): AgentHarness & { b: ReturnType<typeof body> } {
+function setup(): AgentHarness & { b: ReturnType<typeof body> } {
   const tmp = tmpDir()
   useLocalNames(
     { get: (id, meta) => (NAMES[`${id}/${meta ?? 0}`] ? { name: NAMES[`${id}/${meta ?? 0}`]! } : undefined), byEnglishName: () => undefined },
     { get: (fluid) => (fluid === 'fuel' ? { name: '柴油' } : undefined) },
   )
   const h = makeAgent({ dir: tmp.dir })
-  t.onTestFinished(async () => {
-    await h.agent.stop()
-    useLocalNames(undefined)
-    tmp.cleanup()
-  })
   const b = body()
   const s = b.state
   const g = h.game.handlers
@@ -178,8 +175,7 @@ const RISE = {
 }
 
 describe("what is worn on the body, and the player's keyboard (copter pack, feedback entry f22)", () => {
-  it('Opening the copter pack\'s screen from the hand: the two fuel slots say they take the diesel cells carried (not "nothing can be put in"), and the buttons come with their in-game descriptions; Shift-clicking a diesel cell puts it in, the empty cells are taken back, and after pressing equip it says what is worn on the back and how much is in the tank', async (t) => {
-    const h = setup(t)
+  it('Opening the copter pack\'s screen from the hand: the two fuel slots say they take the diesel cells carried (not "nothing can be put in"), and the buttons come with their in-game descriptions; Shift-clicking a diesel cell puts it in, the empty cells are taken back, and after pressing equip it says what is worn on the back and how much is in the tank', async ({ h }) => {
     const opened = await modelCalls(h, 'open_screen', { item: { id: COPTER } })
     assert.equal(opened.isError, false, opened.content)
     assert.match(opened.content, /- slots 36–37 \(takes only some things; of what you carry: 柴油单元 \[gregtech:gt\.metaitem\.01\/30708\]\): empty \(2\)/)
@@ -199,8 +195,7 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     assert.deepEqual(h.game.callsOf('screen.press'), [{ bot: 'Alu', key: 'equip' }])
   })
 
-  it("press_key without a key lists the keys the body can press; pressing one: the body gets the key's name and sneak, and the result says which value of the worn item's data changed and what the game said; when a screen opened, what it looks like; when nothing changed, that is said truthfully", async (t) => {
-    const h = setup(t)
+  it("press_key without a key lists the keys the body can press; pressing one: the body gets the key's name and sneak, and the result says which value of the worn item's data changed and what the game said; when a screen opened, what it looks like; when nothing changed, that is said truthfully", async ({ h }) => {
     const list = await modelCalls(h, 'press_key', {})
     assert.equal(list.content, ['The keys mods add here that you can press (press_key with "key"):', `- ${OPEN} "Open Inventory" (Adventure Backpack)`, `- ${ACTION} "Toggle Actions" (Adventure Backpack)`].join('\n'))
 
@@ -226,8 +221,7 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     assert.match(screen.content, /- unequip \[button\]: "Unshoulder Copter Pack"/)
   })
 
-  it('press_key is refused by the body: a task is running, there is no such key, or the body is older than the keys; each says truthfully what to do', async (t) => {
-    const h = setup(t)
+  it('press_key is refused by the body: a task is running, there is no such key, or the body is older than the keys; each says truthfully what to do', async ({ h }) => {
     h.b.state.busy = true
     const busy = await modelCalls(h, 'press_key', { key: ACTION })
     assert.deepEqual([busy.isError, busy.content], [true, 'A task of yours is running: keys are pressed while you have no task. Wait for it to end (or cancel_task), then press it.'])
@@ -240,8 +234,7 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     assert.deepEqual([old.isError, old.content], [true, 'The body on the game server is older than mod keys: it has no keys to press.'])
   })
 
-  it('hold_keys starts a hold task: seconds become ticks, only the keys held are included, and toward, range, y and above are passed on as given; queue means queueing', async (t) => {
-    const h = setup(t)
+  it('hold_keys starts a hold task: seconds become ticks, only the keys held are included, and toward, range, y and above are passed on as given; queue means queueing', async ({ h }) => {
     await modelCalls(h, 'hold_keys', { seconds: 10, jump: true, y: 104 })
     await modelCalls(h, 'hold_keys', { seconds: 2.5, toward: { x: 70, z: -70 }, range: 8, sneak: false, queue: true })
     await modelCalls(h, 'hold_keys', { seconds: 20, sneak: true, above: 0 })
@@ -262,8 +255,7 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     assert.ok(seen.includes('now at (33.48, 68, -9.3): on the ground, moving down 0.18 and 0.01 sideways (x -0.01, z 0) blocks per tick'), seen)
   })
 
-  it('The end of a hold task: when woken the work line sees what was pressed, for how long and why it was let go, where it is now, how high above the ground and how it is moving, some points on the way, and how much of the worn tank was used; get_status in the air gives the height above the ground and what is worn', async (t) => {
-    const h = setup(t)
+  it('The end of a hold task: when woken the work line sees what was pressed, for how long and why it was let go, where it is now, how high above the ground and how it is moving, some points on the way, and how much of the worn tank was used; get_status in the air gives the height above the ground and what is worn', async ({ h }) => {
     h.llm.enqueue({ message: { role: 'assistant', content: [] }, stopReason: 'end', usage: { inputTokens: 1, outputTokens: 1 }, model: 'scripted' })
     h.agent.handleEvent(taskEnded('t9', 'done', { type: 'hold', params: { type: 'hold', ticks: 300, jump: true, above: 10 }, result: RISE }))
     await waitFor('the work line was woken', () => h.llm.requests.length > 0)
@@ -286,8 +278,7 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     assert.match(status.content, /\nWorn on your back: "直升机背包" \[adventurebackpack:copterPack\]; tank: 15969 of 16000 mB Fuel \[fluid fuel\]; its data: .*wearableData\.status=2/)
   })
 
-  it('One turn of the work line following the manual: open, fill, put on, start, switch to hover, hold jump; what reaches the body at each step is exactly what a player would do', async (t) => {
-    const h = setup(t)
+  it('One turn of the work line following the manual: open, fill, put on, start, switch to hover, hold jump; what reaches the body at each step is exactly what a player would do', async ({ h }) => {
     const steps: [string, unknown][] = [
       ['open_screen', { item: { id: COPTER } }],
       ['click_slot', { slot: 2, shift: true }],
@@ -313,12 +304,12 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     assert.deepEqual([h.b.state.worn, h.b.state.fuel, h.b.state.status], [true, 16000, 2])
   })
 
-  it("The mock body (npm run mock-bridge, used for panel development) answers by the protocol: listing keys, pressing keys (busy while a task runs, bad_request for a key that doesn't exist), the switch of the copter pack on the back, worn and the height above the ground in the status, and hold tasks", async (t) => {
+  it("The mock body (npm run mock-bridge, used for panel development) answers by the protocol: listing keys, pressing keys (busy while a task runs, bad_request for a key that doesn't exist), the switch of the copter pack on the back, worn and the height above the ground in the status, and hold tasks", async () => {
     const bridge = new MockBridge({ bots: ['Alu'] })
     await bridge.start()
     const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: bridge.port }), token: () => bridge.token, clientName: 'brain/test', requestTimeoutMs: 2000, reconnectMinMs: 20, reconnectMaxMs: 100, resume: { load: () => undefined, save: () => {} } })
     client.start()
-    t.onTestFinished(async () => {
+    onTestFinished(async () => {
       client.stop()
       await bridge.stop()
     })
@@ -345,13 +336,9 @@ describe('the Cosmetic Armor screen: hiding worn armor', () => {
   const COS = 'cos.key.openCosArmorInventory'
   const PLACES = ['head', 'chest', 'legs', 'feet']
 
-  function cosmetic(t: { onTestFinished(fn: () => void | Promise<void>): void }) {
+  function cosmetic() {
     const tmp = tmpDir()
     const h = makeAgent({ dir: tmp.dir })
-    t.onTestFinished(async () => {
-      await h.agent.stop()
-      tmp.cleanup()
-    })
     const state = { open: false, hidden: { head: false, chest: false, legs: false, feet: false } as Record<string, boolean> }
     const screen = () =>
       state.open
@@ -391,8 +378,8 @@ describe('the Cosmetic Armor screen: hiding worn armor', () => {
     return Object.assign(h, { state })
   }
 
-  it('press_key lists its key and opens the screen: the four toggles are switches that say off; use_control flips one and the screen shows it on; with a value it is set; a name the screen does not have is refused in the body\'s words', async (t) => {
-    const h = cosmetic(t)
+  it('press_key lists its key and opens the screen: the four toggles are switches that say off; use_control flips one and the screen shows it on; with a value it is set; a name the screen does not have is refused in the body\'s words', async () => {
+    const h = cosmetic()
     assert.match((await modelCalls(h, 'press_key', {})).content, /- cos\.key\.openCosArmorInventory "Open Cosmetic Armor Inventory" \(Inventory\)/)
     const opened = await modelCalls(h, 'press_key', { key: COS })
     assert.match(opened.content, /^Pressed cos\.key\.openCosArmorInventory\.\nScreen "ContainerCosArmor" is open/)

@@ -15,9 +15,8 @@ import { tmpDir } from './helpers.ts'
 
 const NOW = 1_800_000_000_000
 
-function setup(t: { onTestFinished(fn: () => void): void }) {
+function setup() {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   const game = new FakeGame()
   const spoke: { kind: string; text: string }[] = []
   const ctx: ToolContext = {
@@ -41,8 +40,8 @@ describe('share_waypoint', () => {
     assert.ok(!WORK_TOOLS.some((tool) => tool.name === 'share_waypoint'))
   })
 
-  it('sends the place to the body, says what was shared, and logs it as something the bot said', async (t) => {
-    const s = setup(t)
+  it('sends the place to the body, says what was shared, and logs it as something the bot said', async () => {
+    const s = setup()
     s.game.handlers['waypoint.share'] = (p) => ({ name: p.name, x: p.x, y: p.y, z: p.z, dim: 0, note: p.note })
     const res = await s.run({ name: 'Oil field 3', x: 1204, y: 62, z: -880, note: 'Rich oil' })
     assert.deepEqual(s.game.callsOf('waypoint.share'), [{ bot: 'Alu', name: 'Oil field 3', x: 1204, y: 62, z: -880, note: 'Rich oil' }])
@@ -51,15 +50,15 @@ describe('share_waypoint', () => {
     assert.deepEqual(s.spoke, [{ kind: 'say', text: '[shared a map waypoint: "Oil field 3" at (1204,62,-880) in overworld (dim 0); note: Rich oil]' }])
   })
 
-  it('passes a named dimension on as dim', async (t) => {
-    const s = setup(t)
+  it('passes a named dimension on as dim', async () => {
+    const s = setup()
     s.game.handlers['waypoint.share'] = (p) => ({ name: p.name, x: p.x, y: p.y, z: p.z, dim: p.dim })
     await s.run({ name: 'Portal', x: 10, y: 70, z: 20, dimension: -1 })
     assert.equal(s.game.callsOf('waypoint.share')[0]!.dim, -1)
   })
 
-  it('says to give the coordinates in chat when the server lacks the mod or the body is older', async (t) => {
-    const s = setup(t)
+  it('says to give the coordinates in chat when the server lacks the mod or the body is older', async () => {
+    const s = setup()
     s.game.handlers['waypoint.share'] = () => {
       throw new BridgeError('not_found', 'this server has no Share Where I am mod, so a waypoint cannot be shared; say the coordinates in chat')
     }

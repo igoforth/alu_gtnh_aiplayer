@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import path from 'node:path'
@@ -10,11 +10,12 @@ import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
 
+const it = base.extend('s', () => setup())
+
 const NOW = 1_800_000_000_000
 
-function setup(t: { onTestFinished(fn: () => void): void }) {
+function setup() {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   const game = new FakeGame()
   const memory = new MemoryStore(tmp.dir, () => 300)
   // The default manuals are those released with the code; those the owner writes go into this test's temporary
@@ -90,16 +91,14 @@ describe('how tools are written', () => {
 describe('speaking', () => {
   // Public chat isn't in this suite: the talk line speaks there with say (joined into one line, leading / removed,
   // what was cut or dropped told truthfully), see lines.test.ts.
-  it('When a whisper is too long only the beginning is sent, and it says how much was sent and how much there was', async (t) => {
-    const s = setup(t)
+  it('When a whisper is too long only the beginning is sent, and it says how much was sent and how much there was', async ({ s }) => {
     s.game.handlers['bot.command'] = () => ({ output: [] })
     const res = await s.run('whisper', { player: 'Steve', message: '字'.repeat(300) })
     assert.equal(res.content, 'Whisper sent. Only the first 220 of 300 characters were sent: a whisper holds at most 220. Send the rest in another whisper.')
     assert.equal(s.game.callsOf('bot.command').map((p) => String(p.command).slice('tell Steve '.length)).join(''), '字'.repeat(220))
   })
 
-  it("whisper sends private words to a named player with the tell command; when the name isn't valid, no command is run", async (t) => {
-    const s = setup(t)
+  it("whisper sends private words to a named player with the tell command; when the name isn't valid, no command is run", async ({ s }) => {
     s.game.handlers['bot.command'] = (p) => ({ output: [`You whisper to Steve: ${String(p.command).slice('tell Steve '.length)}`] })
     const ok = await s.run('whisper', { player: 'Steve', message: 'Put it in your chest' })
     assert.deepEqual(ok, { content: 'Whisper sent.' })
@@ -111,8 +110,7 @@ describe('speaking', () => {
     assert.deepEqual(s.open(), { cancels: 0, commands: 0 })
   })
 
-  it('On a server without account verification players can have Chinese names: whispering, walking over, following and handing things all accept them', async (t) => {
-    const s = setup(t)
+  it('On a server without account verification players can have Chinese names: whispering, walking over, following and handing things all accept them', async ({ s }) => {
     s.game.handlers['bot.command'] = () => ({ output: ['You whisper to 阿露: Here'] })
     assert.deepEqual(await s.run('whisper', { player: '阿露', message: 'Here' }), { content: 'Whisper sent.' })
     assert.deepEqual(s.game.callsOf('bot.command'), [{ bot: 'Alu', command: 'tell 阿露 Here' }])
@@ -127,8 +125,7 @@ describe('speaking', () => {
     assert.equal((await s.run('whisper', { player: '阿露 op', message: 'x' })).isError, true)
   })
 
-  it('A long whisper is split into several tell commands, none longer than the 99 characters the body allows', async (t) => {
-    const s = setup(t)
+  it('A long whisper is split into several tell commands, none longer than the 99 characters the body allows', async ({ s }) => {
     s.game.handlers['bot.command'] = () => ({ output: [] })
     const long = 'Aquietlongwhisper'.repeat(10).slice(0, 165) // 165 characters
     const res = await s.run('whisper', { player: 'LongPlayerName16', message: long })
@@ -143,8 +140,7 @@ describe('speaking', () => {
     assert.equal(commands.map((c) => c.slice('tell LongPlayerName16 '.length)).join(''), long)
   })
 
-  it('When the body refuses because of speaking or commanding too often, the model learns to "wait a few seconds and say it again" rather than that it "isn\'t allowed"', async (t) => {
-    const s = setup(t)
+  it('When the body refuses because of speaking or commanding too often, the model learns to "wait a few seconds and say it again" rather than that it "isn\'t allowed"', async ({ s }) => {
     // The real mod's two kinds of denied, with the original messages
     s.game.handlers['bot.command'] = () => {
       throw new BridgeError('denied', 'too many chat lines and commands in a short time; try again in a few seconds')
@@ -164,8 +160,7 @@ describe('speaking', () => {
     assert.equal(/wait a few seconds/.test(forbidden.content), false)
   })
 
-  it("When the one whispered to is offline, the model learns that it wasn't delivered, and it doesn't count as having spoken", async (t) => {
-    const s = setup(t)
+  it("When the one whispered to is offline, the model learns that it wasn't delivered, and it doesn't count as having spoken", async ({ s }) => {
     s.game.handlers['bot.command'] = () => ({ output: ['That player cannot be found'] })
     const res = await s.run('whisper', { player: 'Herobrine', message: 'Are you there' })
     assert.equal(res.isError, true)
@@ -175,8 +170,7 @@ describe('speaking', () => {
 })
 
 describe('observing', () => {
-  it('get_status merges the inventory by item', async (t) => {
-    const s = setup(t)
+  it('get_status merges the inventory by item', async ({ s }) => {
     s.game.handlers['bot.status'] = () => ({
       name: 'Alu',
       online: true,
@@ -213,8 +207,7 @@ describe('observing', () => {
     assert.match(res.content, /Queued tasks: t8 deposit/)
   })
 
-  it('scan_area: up to 24×24 it gives the exact height of every column', async (t) => {
-    const s = setup(t)
+  it('scan_area: up to 24×24 it gives the exact height of every column', async ({ s }) => {
     s.game.handlers['world.scan'] = () => ({
       x1: 100,
       z1: 200,
@@ -245,8 +238,7 @@ describe('observing', () => {
     assert.match(res.content, /Blocks with data near the surface.*: minecraft:chest \(101,65,200\)$/m)
   })
 
-  it('scan_area: for a larger area it gives a histogram and a downsampled grid, not the full grid', async (t) => {
-    const s = setup(t)
+  it('scan_area: for a larger area it gives a histogram and a downsampled grid, not the full grid', async ({ s }) => {
     s.game.handlers['world.scan'] = () => ({
       x1: 0,
       z1: 0,
@@ -264,8 +256,7 @@ describe('observing', () => {
     assert.equal(rows[19]!.startsWith('z=38: '), true)
   })
 
-  it('scan_area: over 64×64 it is an error right away telling the model to split it, without asking the game', async (t) => {
-    const s = setup(t)
+  it('scan_area: over 64×64 it is an error right away telling the model to split it, without asking the game', async ({ s }) => {
     const res = await s.run('scan_area', { x1: 0, z1: 0, x2: 64, z2: 10 })
     assert.equal(res.isError, true)
     assert.equal(res.content, 'The area is 65×11; one scan covers at most 64×64, so this area is 2 scans: (0, 0)–(63, 10); (64, 0)–(64, 10).')
@@ -281,8 +272,7 @@ describe('observing', () => {
     assert.ok(Date.now() - started < 1000)
   })
 
-  it("look_around combines entities, a summary of the chests and a summary of the terrain; when one of them can't be had the others are still given", async (t) => {
-    const s = setup(t)
+  it("look_around combines entities, a summary of the chests and a summary of the terrain; when one of them can't be had the others are still given", async ({ s }) => {
     s.game.handlers['world.entities'] = () => ({
       entities: [
         { type: 'player', name: 'Alu', pos: { x: 10.5, y: 64, z: -3.5 }, dist: 0 },
@@ -308,8 +298,7 @@ describe('observing', () => {
     assert.deepEqual(s.game.callsOf('world.entities')[0], { bot: 'Alu', radius: 16 })
   })
 
-  it('find_blocks / list_containers are centred on the bot; when there are more results than shown, the total is stated', async (t) => {
-    const s = setup(t)
+  it('find_blocks / list_containers are centred on the bot; when there are more results than shown, the total is stated', async ({ s }) => {
     s.game.handlers['world.find'] = () => ({
       matches: [
         { x: -47, y: 99, z: -83, id: 'minecraft:chest', meta: 3, dist: 22.02 },
@@ -333,8 +322,7 @@ describe('observing', () => {
     assert.equal(s.game.callsOf('bot.status').length, 0)
   })
 
-  it('The owner means things at a place over fifty blocks away: centred on itself nothing is seen, and the result suggests another centre; with at it looks around there, the same for all six tools that look around', async (t) => {
-    const s = setup(t)
+  it('The owner means things at a place over fifty blocks away: centred on itself nothing is seen, and the result suggests another centre; with at it looks around there, the same for all six tools that look around', async ({ s }) => {
     // The drawer controller is at (60,64,-4) with the owner's chest and a lathe next to it; it stands at (10,64,-4),
     // fifty blocks away.
     // Like the body, each query sees only what is within radius blocks around the center, and a center of {bot} is
@@ -390,8 +378,7 @@ describe('observing', () => {
     assert.equal(half.isError, true)
   })
 
-  it('Drawers are marked [drawers] in list_containers and look_around, and the counts are the real stock in the drawers; chests are as before', async (t) => {
-    const s = setup(t)
+  it('Drawers are marked [drawers] in list_containers and look_around, and the counts are the real stock in the drawers; chests are as before', async ({ s }) => {
     s.game.handlers['world.containers'] = () => ({
       containers: [
         { x: -47, y: 99, z: -83, id: 'minecraft:chest', name: 'Chest', slots: 27, usedSlots: 1, items: [{ id: 'minecraft:dirt', meta: 0, count: 27, name: 'Dirt' }] },
@@ -407,9 +394,8 @@ describe('observing', () => {
     assert.match(around.content, /^- \(-45,99,-83\) Oak Drawers 1x2 \[StorageDrawers:fullDrawers2\] \[drawers\] .*12800× minecraft:cobblestone/m)
   })
 
-  it('JABBA barrels are marked [bulk storage] in list_containers, and the count is the real amount in the barrel, not the one stack in the output slot', async (t) => {
+  it('JABBA barrels are marked [bulk storage] in list_containers, and the count is the real amount in the barrel, not the one stack in the output slot', async ({ s }) => {
     // Feedback f2: the barrel has 914 steel ingots, and only the 64 in the output slot were reported
-    const s = setup(t)
     s.game.handlers['world.containers'] = () => ({
       containers: [
         { x: 176, y: 58, z: 406, id: 'JABBA:barrel', name: 'Better Barrel', kind: 'deep_storage', capacity: 4096, slots: 1, usedSlots: 1, items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 914, name: 'Steel Ingot' }] },
@@ -435,8 +421,7 @@ describe('observing', () => {
     }
   })
 
-  it("inspect_block: when the chunk isn't loaded it says that it can't be seen, instead of reporting an empty block", async (t) => {
-    const s = setup(t)
+  it("inspect_block: when the chunk isn't loaded it says that it can't be seen, instead of reporting an empty block", async ({ s }) => {
     s.game.handlers['world.block'] = (p) => ({ x: p.x, y: p.y, z: p.z, loaded: false })
     const far = await s.run('inspect_block', { x: 5000, y: 64, z: 5000 })
     assert.match(far.content, /\(5000,64,5000\): unknown: that chunk is not loaded/)
@@ -445,8 +430,7 @@ describe('observing', () => {
     assert.equal(chest.content, '(-51,99,-87): minecraft:chest/3 "Chest" [solid, tileEntity, inventory] hardness 2.5')
   })
 
-  it('What is asked about a place is asked in the dimension the bot is in', async (t) => {
-    const s = setup(t)
+  it('What is asked about a place is asked in the dimension the bot is in', async ({ s }) => {
     s.game.handlers['world.block'] = (p) => ({ x: p.x, y: p.y, z: p.z, loaded: false })
     s.game.handlers['world.scan'] = () => ({ heights: [[64]] })
     s.game.handlers['world.drawers'] = () => ({ slots: [] })
@@ -466,8 +450,7 @@ describe('observing', () => {
     assert.equal(s.game.callsOf('world.scan').at(-1)?.dim, -1)
   })
 
-  it('probe_block: a block inside spawn protection is reported truthfully as not allowed by the server even when a tool could dig it: what it is, where the spawn point is, how far it reaches, whom it is for; it doesn\'t say "you can dig it"', async (t) => {
-    const s = setup(t)
+  it('probe_block: a block inside spawn protection is reported truthfully as not allowed by the server even when a tool could dig it: what it is, where the spawn point is, how far it reaches, whom it is for; it doesn\'t say "you can dig it"', async ({ s }) => {
     // Exactly what the body gave on the test server (spawn-protection=1, spawn point (-136, 154))
     s.game.handlers['bot.probe'] = () => ({
       id: 'TConstruct:ToolStationBlock', meta: 10, name: 'Stencil Table', air: false, solid: true, hardness: 2, tileEntity: true, inventory: true,
@@ -483,8 +466,7 @@ describe('observing', () => {
     assert.equal(lines.length, 2)
   })
 
-  it('probe_block: says whether it can be dug now, with which tool and how long it takes', async (t) => {
-    const s = setup(t)
+  it('probe_block: says whether it can be dug now, with which tool and how long it takes', async ({ s }) => {
     s.game.handlers['bot.probe'] = () => ({
       id: 'minecraft:grass', meta: 0, name: 'Grass Block', air: false, solid: true, hardness: 0.6,
       canDig: true, digTicks: 3, toolSlot: 1, inReach: true,
@@ -522,8 +504,7 @@ describe('observing', () => {
     assert.match(hammer.content, /TConstruct:hammer:0 is never used \(it breaks several blocks at once\)/)
   })
 
-  it("Looking up how to harvest flax: breaking by hand doesn't mean flax drops, whether shears can harvest it is said separately, and the lookup doesn't promise a drop table", async (t) => {
-    const s = setup(t)
+  it("Looking up how to harvest flax: breaking by hand doesn't mean flax drops, whether shears can harvest it is said separately, and the lookup doesn't promise a drop table", async ({ s }) => {
     const block = { id: 'BiomesOPlenty:foliage', meta: 3, name: 'Flax', hardness: 0, canDig: true, digTicks: 1, toolSlot: -1,
       needs: { toolRequired: false }, candidates: [{ slot: -1, item: 'hand', harvest: true, ticks: 1 }],
       shearing: { item: 'minecraft:shears', shearable: true } }
@@ -535,8 +516,7 @@ describe('observing', () => {
     assert.deepEqual(r.data, block)
   })
 
-  it("probe_block states which tool at which level the block needs, and why each tool in the inventory won't do (while the video was filmed the steel pipe casing only gave harvest:false, and it didn't know that it needed a wrench)", async (t) => {
-    const s = setup(t)
+  it("probe_block states which tool at which level the block needs, and why each tool in the inventory won't do (while the video was filmed the steel pipe casing only gave harvest:false, and it didn't know that it needed a wrench)", async ({ s }) => {
     // Exactly what the body gave on the test server: an iron pickaxe, a wrench without a material (level 0) and a
     // steel wrench (level 3) on a Steel Pipe Casing
     const casing = { id: 'gregtech:gt.blockcasings2', meta: 13, name: 'Steel Pipe Casing', air: false, solid: true, hardness: 5, inReach: false, needs: { tool: 'wrench', level: 2, toolRequired: true } }
@@ -570,8 +550,7 @@ describe('observing', () => {
     assert.ok((await s.run('probe_block', { x: 0, y: 60, z: 0 })).content.includes('It needs no required tool; drops still depend on the block and the tool used.'))
   })
 
-  it('use_item right-clicks a face while holding a block: the result says which cell the block went into and what that cell was before and is now; when it didn\'t go in, it says why (feedback book f16: the ladder had in fact been placed, but the result only said "the clicked cell is still concrete", so it thought it had missed)', async (t) => {
-    const s = setup(t)
+  it('use_item right-clicks a face while holding a block: the result says which cell the block went into and what that cell was before and is now; when it didn\'t go in, it says why (feedback book f16: the ladder had in fact been placed, but the result only said "the clicked cell is still concrete", so it thought it had missed)', async ({ s }) => {
     // That click on production as it was, plus the cell the body reports now
     const ladder = { used: 'Ladder', clicks: 1, side: 'west', blockBefore: 'chisel:cobblestone/14', blockNow: 'chisel:cobblestone/14', placeCell: { x: -622, y: 69, z: 134, before: 'minecraft:air/0', now: 'minecraft:ladder/5' }, gained: [], lost: [{ id: 'minecraft:ladder', meta: 0, name: 'Ladder', count: 1 }], health: 20, food: 20, freeSlots: 15 }
     const refused = { used: 'Ladder', clicks: 1, side: 'up', blockBefore: 'minecraft:stone/0', blockNow: 'minecraft:stone/0', placeCell: { x: 22, y: 131, z: -110, before: 'minecraft:air/0', now: 'minecraft:air/0' }, notPlaced: "the block's own rule says it cannot stand in (22,131,-110) placed against that face (some blocks need a solid block behind them, or a certain ground)", gained: [], lost: [], health: 20, food: 20, freeSlots: 15 }
@@ -591,8 +570,7 @@ describe('observing', () => {
     assert.ok(lines.at(-3)!.includes('the clicked block gives way, so a block from the hand goes into its own cell (5,64,5) was [minecraft:tallgrass/1], now [minecraft:stone/0]'), lines.at(-3))
   })
 
-  it('check_blueprint: blocks of a blueprint whose facing depends on how they are placed (stairs, slabs, logs) are now placed by the body following the picture, and the materials state which item to fetch (a stair facing south is the ordinary stair item with meta 0, an upper slab the ordinary slab item)', async (t) => {
-    const s = setup(t)
+  it('check_blueprint: blocks of a blueprint whose facing depends on how they are placed (stairs, slabs, logs) are now placed by the body following the picture, and the materials state which item to fetch (a stair facing south is the ordinary stair item with meta 0, an upper slab the ordinary slab item)', async ({ s }) => {
     s.game.handlers['blueprint.check'] = () => ({
       name: 'cabin', origin: { x: 30, y: 65, z: 30 }, cells: 12, done: 0, toPlace: 12, byHand: 0, blocked: 0, extra: 0, willRemove: 0,
       materials: [
@@ -605,8 +583,7 @@ describe('observing', () => {
     assert.ok(text.includes('8× minecraft:stone_slab/8 "Stone Slab" (placed with [minecraft:stone_slab]) (you carry 0)'), text)
   })
 
-  it("use_item on water (feedback book f24: an empty cell on a water source clicked 8 times and a bucket on a water source once, all without effect): the result says which face of the water was right-clicked, where the crosshair fell, that the item was used again along the line of sight, and which water cell it saw; when it was filled that is stated; flowing water and an item that can't hold water are stated truthfully too", async (t) => {
-    const s = setup(t)
+  it("use_item on water (feedback book f24: an empty cell on a water source clicked 8 times and a bucket on a water source once, all without effect): the result says which face of the water was right-clicked, where the crosshair fell, that the item was used again along the line of sight, and which water cell it saw; when it was filled that is stated; flowing water and an item that can't hold water are stated truthfully too", async ({ s }) => {
     // Exactly what the body gave on the test server (a copy of production's save): the same bucket, the same water
     // source
     const water = { fluid: 'water', name: 'Water', source: true }
@@ -638,8 +615,7 @@ describe('observing', () => {
     assert.ok((await s.run('task_status')).content.includes('1 click(s) on the up face; you found nowhere to stand with that face in sight, so you clicked it from within reach through what is in front of it'))
   })
 
-  it('get_player_position: when the player is offline it says who is online', async (t) => {
-    const s = setup(t)
+  it('get_player_position: when the player is offline it says who is online', async ({ s }) => {
     const there = await s.run('get_player_position', { player: 'steve' })
     assert.match(there.content, /Steve is in overworld \(dim 0\) at \(12,64,3\)/)
     const gone = await s.run('get_player_position', { player: 'Herobrine' })
@@ -647,8 +623,7 @@ describe('observing', () => {
     assert.match(gone.content, /Online now: Steve/)
   })
 
-  it('When the bot is offline, tools that need a position give a clear error', async (t) => {
-    const s = setup(t)
+  it('When the bot is offline, tools that need a position give a clear error', async ({ s }) => {
     s.game.online = false
     const res = await s.run('look_around')
     assert.equal(res.isError, true)
@@ -657,8 +632,7 @@ describe('observing', () => {
 })
 
 describe('task tools', () => {
-  it('Building, picking up and positioning hand the explicit choices on digging a way, scaffolding and drops to the body', async (t) => {
-    const s = setup(t)
+  it('Building, picking up and positioning hand the explicit choices on digging a way, scaffolding and drops to the body', async ({ s }) => {
     const options = { dig: true, climb: true, maxDrop: 1 }
     const box = { x1: 0, y1: 64, z1: 0, x2: 1, y2: 65, z2: 1 }
     await s.run('go_to', { x: 1, z: 1, ...options })
@@ -679,14 +653,12 @@ describe('task tools', () => {
     }
   })
 
-  it("The choice to click a block from where it stands now isn't swallowed by the tool", async (t) => {
-    const s = setup(t)
+  it("The choice to click a block from where it stands now isn't swallowed by the tool", async ({ s }) => {
     await s.run('use_item', { on: { x: 1, y: 64, z: 1 }, side: 'south', approach: 'current' })
     assert.deepEqual(s.game.callsOf('task.start')[0]!.task, { type: 'use', on: { x: 1, y: 64, z: 1 }, side: 'south', approach: 'current', dig: false })
   })
 
-  it('replace by default; with queue: true it is appended to the end of the queue', async (t) => {
-    const s = setup(t)
+  it('replace by default; with queue: true it is appended to the end of the queue', async ({ s }) => {
     const a = await s.run('go_to', { x: 1, y: 64, z: 2 })
     const b = await s.run('deposit_items', { container: { x: 5, y: 64, z: 5 }, keep: ['minecraft:torch'], queue: true })
     // The body always reports queued in the response; the tool says it by "how it was started"
@@ -702,8 +674,7 @@ describe('task tools', () => {
     assert.deepEqual(s.open(), { cancels: 0, commands: 0 })
   })
 
-  it('go_to can take only x and z (walk to the ground there); place_blocks can come with supply chests', async (t) => {
-    const s = setup(t)
+  it('go_to can take only x and z (walk to the ground there); place_blocks can come with supply chests', async ({ s }) => {
     await s.run('go_to', { x: -60, z: -60 })
     await s.run('place_blocks', { blocks: [{ x: 1, y: 65, z: 1, item: 'minecraft:cobblestone' }], supply: [{ x: 5, y: 64, z: 5 }] })
     assert.deepEqual(
@@ -715,8 +686,7 @@ describe('task tools', () => {
     )
   })
 
-  it("Walking after a person doesn't place blocks or dig by default either (the same as go_to: what it leaves behind or digs away should be its own choice): the tasks go_to_player and follow_player hand to the body always state climb and dig, and only true makes one true", async (t) => {
-    const s = setup(t)
+  it("Walking after a person doesn't place blocks or dig by default either (the same as go_to: what it leaves behind or digs away should be its own choice): the tasks go_to_player and follow_player hand to the body always state climb and dig, and only true makes one true", async ({ s }) => {
     await s.run('go_to_player', { player: 'Steve' })
     await s.run('follow_player', { player: 'Steve', climb: true })
     await s.run('go_to_player', { player: 'Steve', dig: true })
@@ -732,8 +702,7 @@ describe('task tools', () => {
     )
   })
 
-  it('Feedback book f11 (a deposit dug dirt from under a house floor on its way to a drawer): every task that walks to where its work is tells the body not to dig on the way, since the body digs when a call does not say', async (t) => {
-    const s = setup(t)
+  it('Feedback book f11 (a deposit dug dirt from under a house floor on its way to a drawer): every task that walks to where its work is tells the body not to dig on the way, since the body digs when a call does not say', async ({ s }) => {
     const chest = { x: 5, y: 64, z: 5 }
     await s.run('deposit_items', { container: chest })
     await s.run('withdraw_items', { container: chest, items: [{ id: 'minecraft:coal', count: 1 }] })
@@ -746,8 +715,7 @@ describe('task tools', () => {
     assert.deepEqual(tasks.map((task) => [task.type, task.dig]), [['deposit', false], ['withdraw', false], ['haul', false], ['give', false], ['use', false], ['craft', false], ['process', false]])
   })
 
-  it('With a height, go_to checks the height by range (feedback book f15: it wanted y73 with range 0, and the body still counted 2 blocks off as arrived and reported done at y71); by default no blocks are placed, only climb:true allows it; takeBack is passed on as it is', async (t) => {
-    const s = setup(t)
+  it('With a height, go_to checks the height by range (feedback book f15: it wanted y73 with range 0, and the body still counted 2 blocks off as arrived and reported done at y71); by default no blocks are placed, only climb:true allows it; takeBack is passed on as it is', async ({ s }) => {
     await s.run('go_to', { x: -622, y: 73, z: 134, range: 0 })
     await s.run('go_to', { x: -622, y: 73, z: 134 })
     await s.run('go_to', { x: -576, y: 89, z: 97, range: 2, climb: true, takeBack: true })
@@ -761,8 +729,7 @@ describe('task tools', () => {
     )
   })
 
-  it('The result of go_to says where it got to, how far that is from the height wanted, which blocks it placed on the way (and whether they are still there) and what it dug (feedback book f15/f17: it placed dirt without a word about it, and she only found it by scanning herself)', async (t) => {
-    const s = setup(t)
+  it('The result of go_to says where it got to, how far that is from the height wanted, which blocks it placed on the way (and whether they are still there) and what it dug (feedback book f15/f17: it placed dirt without a word about it, and she only found it by scanning herself)', async ({ s }) => {
     s.game.handlers['task.list'] = () => ({
       active: null,
       queue: [],
@@ -792,8 +759,7 @@ describe('task tools', () => {
     assert.match(text, /t2 goto \[failed\] error=unreachable: no way there without stacking blocks to climb on; one that stacks 2 exists \(climb: true allows stacking them\).*partial result: at \(-623,69,131\), feet 4 below the height asked for/)
   })
 
-  it('Placing blocks without a meta means 0 (feedback book: the description said 0 by default while the body got "any kind will do", and steel pipe casings got mixed into the steel machine casings): every cell fill_area and place_blocks hand to the body has a meta, and a given one is used as it is', async (t) => {
-    const s = setup(t)
+  it('Placing blocks without a meta means 0 (feedback book: the description said 0 by default while the body got "any kind will do", and steel pipe casings got mixed into the steel machine casings): every cell fill_area and place_blocks hand to the body has a meta, and a given one is used as it is', async ({ s }) => {
     await s.run('fill_area', { x1: 0, y1: 64, z1: 0, x2: 8, y2: 65, z2: 0, item: 'gregtech:gt.blockcasings2' })
     await s.run('fill_area', { x1: 0, y1: 64, z1: 0, x2: 8, y2: 65, z2: 0, item: 'gregtech:gt.blockcasings2', meta: 13 })
     await s.run('place_blocks', { blocks: [{ x: 1, y: 65, z: 1, item: 'gregtech:gt.blockcasings2' }, { x: 2, y: 65, z: 1, item: 'gregtech:gt.blockcasings2', meta: 13 }] })
@@ -801,8 +767,7 @@ describe('task tools', () => {
     assert.deepEqual([tasks[0]!.meta, tasks[1]!.meta, tasks[2]!.blocks!.map((b) => b.meta)], [0, 13, [0, 13]])
   })
 
-  it("In place_blocks each cell can say which meta it should have once placed (feedback book f16: the facing of stairs depends on where one stands, so the model couldn't set it): blockMeta is handed to the body as it is; with blockMeta and no meta it isn't filled in with 0 (the body picks the item), and with neither it is 0 as before", async (t) => {
-    const s = setup(t)
+  it("In place_blocks each cell can say which meta it should have once placed (feedback book f16: the facing of stairs depends on where one stands, so the model couldn't set it): blockMeta is handed to the body as it is; with blockMeta and no meta it isn't filled in with 0 (the body picks the item), and with neither it is 0 as before", async ({ s }) => {
     await s.run('place_blocks', {
       blocks: [
         { x: -623, y: 69, z: 130, item: 'minecraft:spruce_stairs', blockMeta: 2 },
@@ -821,8 +786,8 @@ describe('task tools', () => {
     assert.equal(bad.content, 'Invalid arguments for place_blocks: blocks[0].blockMeta must be <= 15')
   })
 
-  it("fill_area can say which meta the blocks should have once placed too (a whole row of stairs facing the same way, logs lying down): blockMeta is handed to the body as it is, with it and no meta it isn't filled in with 0; with neither it is 0 as before", async (t) => {
-    const s = setup(t)
+  it("fill_area can say which meta the blocks should have once placed too (a whole row of stairs facing the same way, logs lying down): blockMeta is handed to the body as it is, with it and no meta it isn't filled in with 0; with neither it is 0 as before", async () => {
+    const s = setup()
     await s.run('fill_area', { x1: 0, y1: 70, z1: 0, x2: 8, y2: 70, z2: 0, item: 'minecraft:spruce_stairs', blockMeta: 6 })
     await s.run('fill_area', { x1: 0, y1: 64, z1: 2, x2: 4, y2: 64, z2: 2, item: 'minecraft:log', meta: 1, blockMeta: 5 })
     await s.run('fill_area', { x1: 0, y1: 64, z1: 4, x2: 4, y2: 64, z2: 4, item: 'minecraft:planks' })
@@ -833,8 +798,7 @@ describe('task tools', () => {
     assert.equal(bad.content, 'Invalid arguments for fill_area: blockMeta must be <= 15')
   })
 
-  it('The result of placing blocks: when the reason for skipping is a whole sentence, one line per kind, not cut off, saying how many cells and where; those placed but facing the wrong way are listed too; when not a single one was placed it says so in the same way', async (t) => {
-    const s = setup(t)
+  it('The result of placing blocks: when the reason for skipping is a whole sentence, one line per kind, not cut off, saying how many cells and where; those placed but facing the wrong way are listed too; when not a single one was placed it says so in the same way', async ({ s }) => {
     // Exactly what the body gave on the test server (one cell with nothing to click, one stair to be /9)
     const needs = 'to come out as /8 it has to be placed by clicking the upper half of the side of a block north, south, west or east of it; or the underside of the block above it; there is no such block there'
     const never = 'no variant of minecraft:spruce_stairs can come out as /9 in this cell (minecraft:spruce_stairs:0 comes out as /0, /1, /2, /3, /4, /5, /6, /7)'
@@ -867,16 +831,14 @@ describe('task tools', () => {
     assert.equal(text.includes('…'), false, 'nothing was cut off')
   })
 
-  it('When an old task is pushed out, the canceled tasks the body reports are told to the upper layer and to the model', async (t) => {
-    const s = setup(t)
+  it('When an old task is pushed out, the canceled tasks the body reports are told to the upper layer and to the model', async ({ s }) => {
     s.game.handlers['task.start'] = () => ({ task: { id: 't9', type: 'goto', state: 'queued' }, replaced: ['t7', 't8'] })
     const res = await s.run('go_to', { x: 1, z: 2 })
     assert.match(res.content, /Task t9 \(goto\) started\. It replaced 2 earlier task\(s\): t7, t8\./)
     assert.deepEqual(s.cancels, [['t7', 't8']])
   })
 
-  it('Every task tool maps its parameters unchanged to the task type in the protocol', async (t) => {
-    const s = setup(t)
+  it('Every task tool maps its parameters unchanged to the task type in the protocol', async ({ s }) => {
     await s.run('flatten_area', { x1: 0, z1: 0, x2: 15, z2: 15, y: 64, fill: false, maxFillDepth: 2, dropoff: [{ x: 1, y: 65, z: 1 }] })
     await s.run('fill_area', { x1: 0, y1: 64, z1: 0, x2: 4, y2: 66, z2: 4, item: 'minecraft:cobblestone', shape: 'walls' })
     await s.run('haul_items', { from: { x: 1, y: 64, z: 1 }, to: { x: 9, y: 64, z: 9 }, items: [{ id: 'minecraft:iron_ingot', count: 64 }] })
@@ -892,8 +854,7 @@ describe('task tools', () => {
     ])
   })
 
-  it('A bag carried along as a container: when deposit_items / withdraw_items are given bag, the container handed to the body is "the screen this item opens"; putting into the bag without listing items, or giving both or neither of position and bag, starts no task', async (t) => {
-    const s = setup(t)
+  it('A bag carried along as a container: when deposit_items / withdraw_items are given bag, the container handed to the body is "the screen this item opens"; putting into the bag without listing items, or giving both or neither of position and bag, starts no task', async ({ s }) => {
     await s.run('deposit_items', { bag: { id: 'Backpack:backpack' }, items: [{ id: 'minecraft:coal', count: 16 }] })
     await s.run('withdraw_items', { bag: { id: 'Backpack:backpack', meta: 3 }, items: [{ id: 'minecraft:coal', count: 4 }], queue: true })
     assert.deepEqual(s.game.callsOf('task.start'), [
@@ -908,8 +869,7 @@ describe('task tools', () => {
     assert.equal(s.game.callsOf('task.start').length, 2)
   })
 
-  it("Taking from a machine's input slots (molds and extruder shapes the owner left in there): withdraw_items with fromInputs is handed to the body as it is; without it the field is absent; it means nothing for a carried bag", async (t) => {
-    const s = setup(t)
+  it("Taking from a machine's input slots (molds and extruder shapes the owner left in there): withdraw_items with fromInputs is handed to the body as it is; without it the field is absent; it means nothing for a carried bag", async ({ s }) => {
     const shape = { id: 'gregtech:gt.metaitem.01', meta: 32351, count: 1 }
     await s.run('withdraw_items', { container: { x: -525, y: 69, z: 38 }, items: [shape], fromInputs: true })
     await s.run('withdraw_items', { container: { x: -525, y: 69, z: 38 }, items: [shape] })
@@ -922,8 +882,7 @@ describe('task tools', () => {
     assert.equal(s.game.callsOf('task.start').length, 2)
   })
 
-  it('In use_item it decides which face of the block, which point and how many clicks: double-clicking the front of a drawer with an item, pressing a button with an empty hand; saying neither what to hold nor where to click is reported truthfully', async (t) => {
-    const s = setup(t)
+  it('In use_item it decides which face of the block, which point and how many clicks: double-clicking the front of a drawer with an item, pressing a button with an empty hand; saying neither what to hold nor where to click is reported truthfully', async ({ s }) => {
     // The compartment's front / hit are given unchanged as side / hit (they are in list_drawers's data)
     await s.run('use_item', { id: 'minecraft:dirt', on: { x: 5, y: 64, z: 5 }, side: 'south', hit: { x: 0.25, y: 0.75, z: 1 }, times: 2, every: 3 })
     await s.run('use_item', { on: { x: 7, y: 65, z: 5 }, side: 'west' })
@@ -937,8 +896,7 @@ describe('task tools', () => {
     assert.equal(s.game.callsOf('task.start').length, 2)
   })
 
-  it('use_item takes something from the inventory into the hand and right-clicks with it: into the air, on a block, sneaking; afterwards the model sees what the inventory gained and lost, health and food, and whether a screen was opened', async (t) => {
-    const s = setup(t)
+  it('use_item takes something from the inventory into the hand and right-clicks with it: into the air, on a block, sneaking; afterwards the model sees what the inventory gained and lost, health and food, and whether a screen was opened', async ({ s }) => {
     await s.run('use_item', { id: 'minecraft:bread' })
     await s.run('use_item', { id: 'minecraft:flint_and_steel', meta: 0, on: { x: 3, y: 64, z: 5 }, sneak: true, queue: true })
     assert.deepEqual(s.game.callsOf('task.start'), [
@@ -962,8 +920,7 @@ describe('task tools', () => {
     ])
   })
 
-  it("use_item with a left click (the owner's case: left-clicking the door frame with a chisel carves the pattern in place): the body gets left; without a block it says so truthfully; the result says what the cell turned from and into, and says so when it didn't change", async (t) => {
-    const s = setup(t)
+  it("use_item with a left click (the owner's case: left-clicking the door frame with a chisel carves the pattern in place): the body gets left; without a block it says so truthfully; the result says what the cell turned from and into, and says so when it didn't change", async ({ s }) => {
     await s.run('use_item', { id: 'chisel:chisel', on: { x: -556, y: 66, z: 123 }, left: true })
     assert.deepEqual(s.game.callsOf('task.start').map((p) => p.task), [{ type: 'use', item: { id: 'chisel:chisel' }, on: { x: -556, y: 66, z: 123 }, left: true, dig: false }])
     assert.deepEqual(await s.run('use_item', { id: 'chisel:chisel', left: true }), { content: 'A left click needs on (a block) or entity (a stable identity from list_entities).', isError: true })
@@ -990,8 +947,7 @@ describe('task tools', () => {
     ])
   })
 
-  it("After use_item clicked a block, the result says which values of the data the block stores changed (the owner's case: a wrench on the middle of the top of a bus turned its facing from down to up); when nothing changed it says so; values changing on their own were already removed by the body, and it says how many were", async (t) => {
-    const s = setup(t)
+  it("After use_item clicked a block, the result says which values of the data the block stores changed (the owner's case: a wrench on the middle of the top of a bus turned its facing from down to up); when nothing changed it says so; values changing on their own were already removed by the body, and it says how many were", async ({ s }) => {
     const done = (id: string, finishedAt: number, extra: Record<string, unknown>) => ({ id, type: 'use', state: 'done', finishedAt, params: { type: 'use', item: { id: 'gregtech:gt.metatool.01', meta: 16 }, on: { x: 1, y: 64, z: 1 }, side: 'up' }, result: { used: 'Wrench', clicks: 1, side: 'up', blockBefore: 'gregtech:gt.blockmachines/0', blockNow: 'gregtech:gt.blockmachines/0', gained: [], lost: [], health: 20, food: 20, freeSlots: 30, ...extra } })
     s.game.handlers['task.list'] = () => ({
       active: null,
@@ -1010,8 +966,7 @@ describe('task tools', () => {
     ])
   })
 
-  it("Processing in a machine: the result says what the machine meant to make when it started; when that doesn't match what was asked for, it says so truthfully (the owner's case: the bending machine still had circuit 1 and first made foil from 9 obsidian plates; a pipe fed the extruder, which made something else)", async (t) => {
-    const s = setup(t)
+  it("Processing in a machine: the result says what the machine meant to make when it started; when that doesn't match what was asked for, it says so truthfully (the owner's case: the bending machine still had circuit 1 and first made foil from 9 obsidian plates; a pipe fed the extruder, which made something else)", async ({ s }) => {
     const M = { x: -538, y: 69, z: 40 }
     const plates = [{ id: 'gregtech:gt.metaitem.01', meta: 17804, count: 9 }]
     const dense = [{ id: 'IC2:itemDensePlates', meta: 7, count: 1 }]
@@ -1034,8 +989,7 @@ describe('task tools', () => {
     assert.match(t1!, /set out to make 4× gregtech:gt\.metaitem\.01\/29804 "Obsidian Foil": NOT what this batch was for/)
   })
 
-  it("Put in and leave: after the batch the body sets the circuit back to its old value and the result says so; when not all materials went in, it says which didn't and what was in the input slots then (feedback book f1: someone else's extruder shape was in the extruder)", async (t) => {
-    const s = setup(t)
+  it("Put in and leave: after the batch the body sets the circuit back to its old value and the result says so; when not all materials went in, it says which didn't and what was in the input slots then (feedback book f1: someone else's extruder shape was in the extruder)", async ({ s }) => {
     const M = { x: -538, y: 69, z: 40 }
     const plates = [{ id: 'gregtech:gt.metaitem.01', meta: 17804, count: 9 }]
     const machine = { x: -538, y: 69, z: 40, name: 'Advanced Bending Machine II', active: true, progress: 10, maxProgress: 112 }
@@ -1052,8 +1006,7 @@ describe('task tools', () => {
     assert.match(t2!, /partial result: put 2 item\(s\) into the machine — NOT everything went in: 1× gregtech:gt\.metaitem\.01\/32350 "Extruder Shape \(Plate\)" did not go in \(you carry 1\)\. Its input slots then held 1× gregtech:gt\.metaitem\.01\/32351 "Extruder Shape \(Rod\)", 2× gregtech:gt\.metaitem\.01\/11305 "Steel Ingot"; net inventory gain: none/)
   })
 
-  it('The machine made something other than what was asked for (feedback book f5: the assembler had circuit 1 and made iron bars from iron rods and rings, pushed into a chest by its auto-output): the task failed, unused materials taken back aren\'t called "some more output", and it says where the iron bars are', async (t) => {
-    const s = setup(t)
+  it('The machine made something other than what was asked for (feedback book f5: the assembler had circuit 1 and made iron bars from iron rods and rings, pushed into a chest by its auto-output): the task failed, unused materials taken back aren\'t called "some more output", and it says where the iron bars are', async ({ s }) => {
     const M = { x: -536, y: 69, z: 40 }
     const fence = { id: 'gregtech:gt.blockfencemetal', meta: 0, name: 'Iron Fence' }
     // What the body answered on the test server when it was tried (that entry of task.list)
@@ -1087,8 +1040,7 @@ describe('task tools', () => {
     assert.match(line, /; nearby containers gained matching items: 1× gregtech:gt\.blockfencemetal "Iron Fence" in "Diamond Chest" at \(-537,69,40\), against the west face/)
   })
 
-  it('Area tasks that dig can say what to do when the inventory is full (overflow); other values are refused', async (t) => {
-    const s = setup(t)
+  it('Area tasks that dig can say what to do when the inventory is full (overflow); other values are refused', async ({ s }) => {
     await s.run('clear_area', { x1: 0, y1: 60, z1: 0, x2: 3, y2: 62, z2: 3, overflow: 'leave' })
     await s.run('flatten_area', { x1: 0, z1: 0, x2: 3, z2: 3, y: 64, overflow: 'fail' })
     assert.deepEqual(
@@ -1104,8 +1056,7 @@ describe('task tools', () => {
     assert.equal(s.game.callsOf('task.start').length, 2)
   })
 
-  it('give_items hands things to a player; when the task queue is full, the model learns that it has to wait or cancel first', async (t) => {
-    const s = setup(t)
+  it('give_items hands things to a player; when the task queue is full, the model learns that it has to wait or cancel first', async ({ s }) => {
     const res = await s.run('give_items', { player: 'Steve', items: [{ id: 'minecraft:cobblestone', count: 64 }, { id: 'minecraft:torch' }] })
     assert.match(res.content, /Task t1 \(give\) started/)
     assert.deepEqual(s.game.callsOf('task.start')[0], {
@@ -1123,8 +1074,7 @@ describe('task tools', () => {
     assert.match(full.content, /^too_large: at most 32 tasks may wait in the queue \(Your task queue is full/)
   })
 
-  it("Parameters over the protocol's limits are refused locally, and the model is told how to split them", async (t) => {
-    const s = setup(t)
+  it("Parameters over the protocol's limits are refused locally, and the model is told how to split them", async ({ s }) => {
     const clear = await s.run('clear_area', { x1: 0, y1: 60, z1: 0, x2: 63, y2: 70, z2: 63 })
     const flatten = await s.run('flatten_area', { x1: 0, z1: 0, x2: 64, z2: 3, y: 64 })
     const dig = await s.run('dig_blocks', { blocks: Array.from({ length: 257 }, (_, i) => ({ x: i, y: 64, z: 0 })) })
@@ -1135,16 +1085,14 @@ describe('task tools', () => {
     assert.equal(s.game.callsOf('task.start').length, 0)
   })
 
-  it('collect_items without coordinates picks up around its feet and by default neither digs nor places; digging a way and placing blocks can be allowed explicitly', async (t) => {
-    const s = setup(t)
+  it('collect_items without coordinates picks up around its feet and by default neither digs nor places; digging a way and placing blocks can be allowed explicitly', async ({ s }) => {
     await s.run('collect_items', { radius: 6 })
     assert.deepEqual(s.game.callsOf('task.start')[0]!.task, { type: 'collect', x: 10, y: 64, z: -4, radius: 6, dig: false, climb: false, maxDrop: 3 })
     await s.run('collect_items', { x: -448, y: 61, z: 111, radius: 6, dig: true, climb: true })
     assert.deepEqual(s.game.callsOf('task.start')[1]!.task, { type: 'collect', x: -448, y: 61, z: 111, radius: 6, dig: true, climb: true, maxDrop: 3 })
   })
 
-  it('When the game refuses a task, the model sees the error code', async (t) => {
-    const s = setup(t)
+  it('When the game refuses a task, the model sees the error code', async ({ s }) => {
     s.game.handlers['task.start'] = () => {
       throw new BridgeError('offline', 'Alu is offline')
     }
@@ -1154,8 +1102,7 @@ describe('task tools', () => {
     assert.deepEqual(s.started, [])
   })
 
-  it('task_status lists what is running, queued and recently ended (with the reasons of failures)', async (t) => {
-    const s = setup(t)
+  it('task_status lists what is running, queued and recently ended (with the reasons of failures)', async ({ s }) => {
     s.game.handlers['task.list'] = () => ({
       active: { id: 't3', type: 'clear', state: 'running', progress: { done: 10, total: 90, phase: 'digging' }, params: { x1: 0 } },
       queue: [{ id: 't4', type: 'deposit', state: 'queued' }],
@@ -1171,8 +1118,7 @@ describe('task tools', () => {
     assert.ok(res.content.indexOf('t2 fill') < res.content.indexOf('t1 goto'), 'newest first')
   })
 
-  it('cancel_task can cancel a single task or all of them', async (t) => {
-    const s = setup(t)
+  it('cancel_task can cancel a single task or all of them', async ({ s }) => {
     s.game.handlers['task.cancel'] = (p) => (p.id ? { canceled: 1, ids: [p.id] } : { canceled: 2, ids: ['t5', 't6'] })
     const one = await s.run('cancel_task', { id: 't4' })
     const all = await s.run('cancel_task')
@@ -1182,8 +1128,7 @@ describe('task tools', () => {
     assert.deepEqual(s.cancels, [['t4'], ['t5', 't6']])
   })
 
-  it('After the game refused a task, the "canceling" state doesn\'t get stuck', async (t) => {
-    const s = setup(t)
+  it('After the game refused a task, the "canceling" state doesn\'t get stuck', async ({ s }) => {
     s.game.handlers['task.start'] = () => {
       throw new BridgeError('bad_request', 'unknown task type: goto')
     }
@@ -1236,8 +1181,7 @@ const WORKSHOP_CHECK = {
 }
 
 describe('blueprints', () => {
-  it('list_blueprints lists the name, size and block count of every blueprint; for unreadable ones it says why', async (t) => {
-    const s = setup(t)
+  it('list_blueprints lists the name, size and block count of every blueprint; for unreadable ones it says why', async ({ s }) => {
     s.game.handlers['blueprint.list'] = () => ({
       blueprints: [
         { name: '02_Workshop_v3', size: { x: 32, y: 27, z: 32 }, blocks: 5294 },
@@ -1254,8 +1198,7 @@ describe('blueprints', () => {
     assert.match((await s.run('list_blueprints')).content, /no blueprints on the server yet.*upload/)
   })
 
-  it('A blueprint name written like the file name "cabin.schematic": the suffix is dropped and it works as usual; when there is no such blueprint it points to list_designs', async (t) => {
-    const s = setup(t)
+  it('A blueprint name written like the file name "cabin.schematic": the suffix is dropped and it works as usual; when there is no such blueprint it points to list_designs', async ({ s }) => {
     // The real mod's words
     s.game.handlers['blueprint.check'] = (p) => {
       if (p.name !== 'cabin') throw new BridgeError('bad_request', `there is no blueprint named "${String(p.name)}"; blueprint.list shows the ones there are`)
@@ -1268,8 +1211,7 @@ describe('blueprints', () => {
     assert.deepEqual([missing.isError, missing.content], [true, 'bad_request: there is no blueprint named "castle"; blueprint.list shows the ones there are (list_designs shows the blueprints on the server; a name is the file name without ".schematic".)'])
   })
 
-  it('check_blueprint compares with the bot and puts the result in short text: counts, materials (how many needed, how many carried), what a person has to place, what is in the way', async (t) => {
-    const s = setup(t)
+  it('check_blueprint compares with the bot and puts the result in short text: counts, materials (how many needed, how many carried), what a person has to place, what is in the way', async ({ s }) => {
     s.game.handlers['blueprint.check'] = () => WORKSHOP_CHECK
     const res = await s.run('check_blueprint', { name: '02_Workshop_v3', x: -592, y: 63, z: 80, clear: ['natural'] })
     assert.equal(res.isError, undefined)
@@ -1305,15 +1247,13 @@ describe('blueprints', () => {
     assert.equal(text.includes('INCOMPLETE'), false)
   })
 
-  it("check_blueprint: when chunks of some cells aren't loaded, it warns that the result is incomplete and to go closer and check again", async (t) => {
-    const s = setup(t)
+  it("check_blueprint: when chunks of some cells aren't loaded, it warns that the result is incomplete and to go closer and check again", async ({ s }) => {
     s.game.handlers['blueprint.check'] = () => ({ ...WORKSHOP_CHECK, unloaded: 1820 })
     const res = await s.run('check_blueprint', { name: '02_Workshop_v3', x: -592, y: 63, z: 80 })
     assert.match(res.content, /INCOMPLETE: 1820 cells are in chunks that are not loaded.*only be compared from near enough for the chunks to be loaded/)
   })
 
-  it("check_blueprint: without clear it says that not a single block will be dug; when clear would dig blocks that aren't natural terrain, they are pointed out separately", async (t) => {
-    const s = setup(t)
+  it("check_blueprint: without clear it says that not a single block will be dug; when clear would dig blocks that aren't natural terrain, they are pointed out separately", async ({ s }) => {
     s.game.handlers['blueprint.check'] = () => ({ ...WORKSHOP_CHECK, willRemove: 0 })
     const none = await s.run('check_blueprint', { name: '02_Workshop_v3', x: -592, y: 63, z: 80 })
     assert.match(none.content, /No clear list was given, so nothing would be dug out/)
@@ -1327,8 +1267,7 @@ describe('blueprints', () => {
     assert.match(planks.content, /this clear list would dig out blocks that are not natural terrain \(35× minecraft:planks "Oak Wood Planks"\)\. Someone may have built them\./)
   })
 
-  it('build_blueprint starts a blueprint task: position, range of the part, block options, and supply and unloading containers are passed on unchanged; with queue it goes to the end of the queue', async (t) => {
-    const s = setup(t)
+  it('build_blueprint starts a blueprint task: position, range of the part, block options, and supply and unloading containers are passed on unchanged; with queue it goes to the end of the queue', async ({ s }) => {
     const res = await s.run('build_blueprint', {
       name: '02_Workshop_v3', x: -592, y: 63, z: 80,
       x1: -592, x2: -561, z1: 80, z2: 111, y1: 63, y2: 68,
@@ -1355,8 +1294,7 @@ describe('blueprints', () => {
     assert.deepEqual(s.started, ['t1', 't2'])
   })
 
-  it('When the model writes "no limit" as an empty list it is taken as not given (for the body only: [] means that no kind of block counts)', async (t) => {
-    const s = setup(t)
+  it('When the model writes "no limit" as an empty list it is taken as not given (for the body only: [] means that no kind of block counts)', async ({ s }) => {
     s.game.handlers['blueprint.check'] = () => WORKSHOP_CHECK
     const check = await s.run('check_blueprint', { name: 'hut', x: 20, y: 65, z: 20, only: [], skip: [], clear: [] })
     assert.deepEqual(s.game.callsOf('blueprint.check'), [{ name: 'hut', x: 20, y: 65, z: 20, bot: 'Alu' }])
@@ -1365,8 +1303,7 @@ describe('blueprints', () => {
     assert.deepEqual(s.game.callsOf('task.start')[0]!.task, { type: 'blueprint', name: 'hut', x: 20, y: 65, z: 20, dig: false, climb: false, maxDrop: 3 })
   })
 
-  it("A blueprint over 64×64 columns and a blueprint that doesn't exist: the body's own words are passed to the model", async (t) => {
-    const s = setup(t)
+  it("A blueprint over 64×64 columns and a blueprint that doesn't exist: the body's own words are passed to the model", async ({ s }) => {
     // The real mod's words
     const tooWide = 'one task works on at most 64x64 columns and this covers 160x160; give x1, x2, z1, z2 to take it a part at a time'
     const unknown = 'there is no blueprint named "castle"; blueprint.list shows the ones there are'
@@ -1385,8 +1322,7 @@ describe('blueprints', () => {
     assert.ok(check.content.includes(unknown), check.content)
   })
 
-  it('A blueprint task in task_status: the missing materials and the current comparison are laid out as text, not JSON cut off halfway', async (t) => {
-    const s = setup(t)
+  it('A blueprint task in task_status: the missing materials and the current comparison are laid out as text, not JSON cut off halfway', async ({ s }) => {
     s.game.handlers['task.list'] = () => ({
       active: null,
       queue: [],
@@ -1416,8 +1352,7 @@ describe('blueprints', () => {
     assert.match(text, /extraBlocks \(still where the blueprint is empty\): 14× gregtech:gt\.blockmachines \(not natural terrain, clear digs 0, 14 of them hold data and are never dug\)$/m)
   })
 
-  it('The result of building from a blueprint: scaffold blocks not taken down are listed with coordinates, and what was unloaded is stated truthfully (feedback book f21: it only said "2 blocks" and she found 13 by scanning herself; most of the 327 dirt she had brought was probably unloaded into the chest, and she thought it was used up)', async (t) => {
-    const s = setup(t)
+  it('The result of building from a blueprint: scaffold blocks not taken down are listed with coordinates, and what was unloaded is stated truthfully (feedback book f21: it only said "2 blocks" and she found 13 by scanning herself; most of the 327 dirt she had brought was probably unloaded into the chest, and she thought it was used up)', async ({ s }) => {
     s.game.handlers['task.list'] = () => ({
       active: null,
       queue: [],
@@ -1444,8 +1379,7 @@ describe('blueprints', () => {
     assert.doesNotMatch(text, /other:/)
   })
 
-  it("Blocks placed and dug on the way to water, a chest or a machine are listed truthfully as with walking (test server: after fetching water with empty cells it had 10 dirt and 4 gravel more, and the result didn't say where they were dug, so they couldn't be put back)", async (t) => {
-    const s = setup(t)
+  it("Blocks placed and dug on the way to water, a chest or a machine are listed truthfully as with walking (test server: after fetching water with empty cells it had 10 dirt and 4 gravel more, and the result didn't say where they were dug, so they couldn't be put back)", async ({ s }) => {
     s.game.handlers['task.list'] = () => ({
       active: null,
       queue: [],
@@ -1470,8 +1404,7 @@ describe('blueprints', () => {
     assert.doesNotMatch(text, /dugOnTheWay|"climbingBlocks"/)
   })
 
-  it("The result of building from a blueprint lists every block placed as scaffolding this time: where, whether it is still there, whether it took it down itself, and for how many the drops didn't come back to it (feedback book f25: placing one iron bar only said removed 6 with 5 dirt fewer, and one couldn't tell which were scaffolding)", async (t) => {
-    const s = setup(t)
+  it("The result of building from a blueprint lists every block placed as scaffolding this time: where, whether it is still there, whether it took it down itself, and for how many the drops didn't come back to it (feedback book f25: placing one iron bar only said removed 6 with 5 dirt fewer, and one couldn't tell which were scaffolding)", async ({ s }) => {
     s.game.handlers['task.list'] = () => ({
       active: null,
       queue: [],
@@ -1563,8 +1496,7 @@ const SCREW_RECIPES = {
 }
 
 describe('items, recipes, stock, crafting', () => {
-  it('find_item finds items by name: it gives id/meta, the name, how many recipes of each kind and the ore dictionary names; when a Chinese name finds nothing it suggests the English one', async (t) => {
-    const s = setup(t)
+  it('find_item finds items by name: it gives id/meta, the name, how many recipes of each kind and the ore dictionary names; when a Chinese name finds nothing it suggests the English one', async ({ s }) => {
     s.game.handlers['item.search'] = (p) =>
       p.query === 'copter'
         ? {
@@ -1590,8 +1522,7 @@ describe('items, recipes, stock, crafting', () => {
     assert.equal(/in English/.test((await s.run('find_item', { query: 'helicopter' })).content), false)
   })
 
-  it('find_recipes: for crafting recipes each ingredient states how many are needed, whether it is a certain item or "any xxx", that tools may wear out, and how many are carried', async (t) => {
-    const s = setup(t)
+  it('find_recipes: for crafting recipes each ingredient states how many are needed, whether it is a certain item or "any xxx", that tools may wear out, and how many are carried', async ({ s }) => {
     s.game.handlers['recipe.find'] = () => BLADES_RECIPES
     const res = await s.run('find_recipes', { id: 'adventurebackpack:backpackComponent', meta: 6 })
     assert.equal(res.isError, undefined)
@@ -1612,8 +1543,7 @@ describe('items, recipes, stock, crafting', () => {
     assert.equal(/"ingredients"|"example"|\{"count"/.test(text), false)
   })
 
-  it('find_recipes: machine recipes state the machine, tier, voltage, time, inputs (marking those not consumed), fluids and outputs; the count per machine fits on one line', async (t) => {
-    const s = setup(t)
+  it('find_recipes: machine recipes state the machine, tier, voltage, time, inputs (marking those not consumed), fluids and outputs; the count per machine fits on one line', async ({ s }) => {
     s.game.handlers['recipe.find'] = () => SCREW_RECIPES
     const text = (await s.run('find_recipes', { id: GT, meta: 27305 })).content
     assert.match(text, /^Crafting by hand: no recipe\. craft_item cannot make it\.$/m)
@@ -1633,8 +1563,7 @@ describe('items, recipes, stock, crafting', () => {
     assert.deepEqual(s.game.callsOf('recipe.find')[1], { id: GT, meta: 27305, machine: 'Fluid Solidifier', bot: 'Alu' })
   })
 
-  it("find_recipes: an item with no way of making it and an id the server doesn't know both say what to do next", async (t) => {
-    const s = setup(t)
+  it("find_recipes: an item with no way of making it and an id the server doesn't know both say what to do next", async ({ s }) => {
     s.game.handlers['recipe.find'] = () => ({ item: { id: 'IC2:itemRecipePart', meta: 12, name: 'Shaft (Refined Iron)' }, crafting: [], machines: [], total: { crafting: 0, machines: 0, smelting: 0 } })
     const raw = await s.run('find_recipes', { id: 'IC2:itemRecipePart', meta: 12 })
     assert.match(raw.content, /^No recipe is known for IC2:itemRecipePart\/12 "Shaft \(Refined Iron\)" in this index:.*this is not a check of whether you can obtain it\.$/)
@@ -1647,8 +1576,7 @@ describe('items, recipes, stock, crafting', () => {
     assert.match(unknown.content, /No item gregtech:gt\.metaitem\.01 is known on this server\. Use find_item to get the exact id and meta/)
   })
 
-  it('find_in_storage: how many of each item in all and in which places (coordinates, container, whether it is a drawer, count, which item exactly); missing ones are stated too', async (t) => {
-    const s = setup(t)
+  it('find_in_storage: how many of each item in all and in which places (coordinates, container, whether it is a drawer, count, which item exactly); missing ones are stated too', async ({ s }) => {
     // Like the body: only what is within radius blocks around the center is visible. These chests are all around
     // (-51..-45, 99, -87..-83)
     const sees = (p: Record<string, unknown>): boolean => Math.max(Math.abs(-48 - Number(p.x)), Math.abs(99 - Number(p.y)), Math.abs(-85 - Number(p.z))) <= Number(p.radius) - 3
@@ -1693,8 +1621,7 @@ describe('items, recipes, stock, crafting', () => {
     ])
   })
 
-  it('find_in_storage with a radius larger than the body sees at once (100): it is cut into pieces of 64 blocks per direction and the counts are added up; the same item in two chests at the two ends is listed for both', async (t) => {
-    const s = setup(t)
+  it('find_in_storage with a radius larger than the body sees at once (100): it is cut into pieces of 64 blocks per direction and the counts are added up; the same item in two chests at the two ends is listed for both', async ({ s }) => {
     // It stands at (10,64,-4). One chest is in the west (-60,64,-4), one in the east (80,70,0): 100 blocks in each
     // direction, with x cut into -118..10 and 11..139,
     // and 0–164 vertically made up to two parts (-46..82, 83..211)
@@ -1720,8 +1647,7 @@ describe('items, recipes, stock, crafting', () => {
     assert.equal(s.game.callsOf('world.stock').length, 8)
   })
 
-  it('find_in_storage: with no container nearby it suggests going to the storage first; each entry can only be one of an item id or an ore dictionary name', async (t) => {
-    const s = setup(t)
+  it('find_in_storage: with no container nearby it suggests going to the storage first; each entry can only be one of an item id or an ore dictionary name', async ({ s }) => {
     s.game.handlers['world.stock'] = () => ({ items: [{ ore: 'screwSteel', total: 0, places: [] }], containersLookedInto: 0 })
     const nothing = await s.run('find_in_storage', { items: [{ ore: 'screwSteel' }], radius: 48 })
     assert.match(nothing.content, /no container within 48 blocks of you.*Look around where the storage is instead: give "at"/)
@@ -1733,8 +1659,7 @@ describe('items, recipes, stock, crafting', () => {
     assert.equal(s.game.callsOf('world.stock').length, 1)
   })
 
-  it("craft_item starts a craft task: how many, which recipe and which crafting table are passed on; with only an id the body's defaults are used for the rest", async (t) => {
-    const s = setup(t)
+  it("craft_item starts a craft task: how many, which recipe and which crafting table are passed on; with only an id the body's defaults are used for the rest", async ({ s }) => {
     const queued = await s.run('craft_item', { id: 'adventurebackpack:backpackComponent', meta: 6, count: 2, recipe: 1, table: { x: -49, y: 99, z: -85 }, queue: true })
     assert.match(queued.content, /Task t1 \(craft\) added to the end of your queue/)
     await s.run('craft_item', { id: 'minecraft:stick' })
@@ -1745,8 +1670,7 @@ describe('items, recipes, stock, crafting', () => {
     assert.deepEqual(s.started, ['t1', 't2'])
   })
 
-  it("When the server just started and the recipe index isn't built yet (busy), the model learns that nothing is wrong and to try again in a few seconds", async (t) => {
-    const s = setup(t)
+  it("When the server just started and the recipe index isn't built yet (busy), the model learns that nothing is wrong and to try again in a few seconds", async ({ s }) => {
     // The real mod's words
     const busy = () => {
       throw new BridgeError('busy', 'the recipe index is still being built; try again in a few seconds')
@@ -1759,8 +1683,7 @@ describe('items, recipes, stock, crafting', () => {
     }
   })
 
-  it('find_machines: coordinates, name, recipes run, tier, whether it has power, whether it is busy or switched off, for each machine; can be filtered by name', async (t) => {
-    const s = setup(t)
+  it('find_machines: coordinates, name, recipes run, tier, whether it has power, whether it is busy or switched off, for each machine; can be filtered by name', async ({ s }) => {
     // A result of world.machines in the shape of docs/PROTOCOL.md
     s.game.handlers['world.machines'] = (p) =>
       p.name === 'Centrifuge'
@@ -1794,8 +1717,7 @@ describe('items, recipes, stock, crafting', () => {
     assert.match(none.content, /Any block with a screen can still be used as a machine: give its position to process_items, or open it with open_screen\./)
   })
 
-  it("process_items starts a process task: which machine, what to put in (with programmed circuits that aren't consumed) and how long to wait at most; inputs without a count aren't sent", async (t) => {
-    const s = setup(t)
+  it("process_items starts a process task: which machine, what to put in (with programmed circuits that aren't consumed) and how long to wait at most; inputs without a count aren't sent", async ({ s }) => {
     const machine = { x: -38, y: 99, z: -80 }
     const inputs = [
       { id: GT, meta: 32600, count: 2 },
@@ -1816,8 +1738,7 @@ describe('items, recipes, stock, crafting', () => {
     assert.equal(s.game.callsOf('task.start').length, 2)
   })
 
-  it('A failed crafting task in task_status: the missing ingredients are laid out as text (how many, what, whether it is a tool)', async (t) => {
-    const s = setup(t)
+  it('A failed crafting task in task_status: the missing ingredients are laid out as text (how many, what, whether it is a tool)', async ({ s }) => {
     s.game.handlers['task.list'] = () => ({
       active: null,
       queue: [],
@@ -1847,8 +1768,7 @@ describe('items, recipes, stock, crafting', () => {
 })
 
 describe('manuals', () => {
-  it('list_manuals lists the name and "when to read" of every manual, marking those written by the owner', async (t) => {
-    const s = setup(t)
+  it('list_manuals lists the name and "when to read" of every manual, marking those written by the owner', async ({ s }) => {
     s.manuals.save({ name: 'base-layout', summary: 'When you need to find the storage, machines or crafting tables in the base.', body: 'The storage is around (100,64,200), with the crafting table at its door.' })
     const res = await s.run('list_manuals')
     assert.equal(res.isError, undefined)
@@ -1860,8 +1780,7 @@ describe('manuals', () => {
     assert.equal(lines.at(-1), '- base-layout (written by your owner): When you need to find the storage, machines or crafting tables in the base.')
   })
 
-  it("It writes what the owner taught it into a manual of its own (write_manual): afterwards it is listed and readable, marked as written by it; it can't cover default ones or the owner's; there are limits on length and number", async (t) => {
-    const s = setup(t)
+  it("It writes what the owner taught it into a manual of its own (write_manual): afterwards it is listed and readable, marked as written by it; it can't cover default ones or the owner's; there are limits on length and number", async ({ s }) => {
     const saved = await s.run('write_manual', { name: 'mold-sources', when: 'When a mold or an extruder shape is missing', text: 'The owner says: look at the input slots of the extruder first.' })
     assert.equal(saved.content, 'Saved as your manual "mold-sources" (62 characters). It is in the list of manuals from now on, and your owner can see and edit it on the control panel.')
     assert.match((await s.run('list_manuals')).content, /\n- mold-sources \(written by you\): When a mold or an extruder shape is missing$/m)
@@ -1881,8 +1800,7 @@ describe('manuals', () => {
     assert.match(full.content, /^you have written 20 manuals, the most you can keep \(20\): rewrite one of yours instead/)
   })
 
-  it('read_manual gives the whole manual, not cut off even when longer than the "limit for a single tool result"; for a default manual the owner changed, the owner\'s is what is read', async (t) => {
-    const s = setup(t)
+  it('read_manual gives the whole manual, not cut off even when longer than the "limit for a single tool result"; for a default manual the owner changed, the owner\'s is what is read', async ({ s }) => {
     const whole = await s.run('read_manual', { name: 'blueprint' }, 300)
     assert.equal(whole.isError, undefined)
     assert.match(whole.content, /^Manual "blueprint": /)
@@ -1896,8 +1814,7 @@ describe('manuals', () => {
     assert.match(mine.content, /^Manual "blueprint" \(written by your owner\): Before building a house \(the rules of our server\)\.\n\nAlways ask me first, no clearing on your own\.\n\n\[end of manual/)
   })
 
-  it('read_manual: when there is no such manual it lists those there are', async (t) => {
-    const s = setup(t)
+  it('read_manual: when there is no such manual it lists those there are', async ({ s }) => {
     const res = await s.run('read_manual', { name: 'cooking' })
     assert.equal(res.isError, true)
     assert.match(res.content, /There is no manual named "cooking"\. The manuals are: .*blueprint.*quests/)
@@ -1907,8 +1824,7 @@ describe('manuals', () => {
 // The fallback without local quest book data: everything is asked from the server (in English). The main way, with
 // local data, is in packdata.test.ts.
 describe('quest book (no local data, asks the server)', () => {
-  it('list_quest_lines: the total of every chapter, how many the owner completed and how many can be done now', async (t) => {
-    const s = setup(t)
+  it('list_quest_lines: the total of every chapter, how many the owner completed and how many can be done now', async ({ s }) => {
     s.who.defaultPlayer = 'Steve'
     s.game.handlers['quest.lines'] = () => ({
       lines: [
@@ -1926,8 +1842,7 @@ describe('quest book (no local data, asks the server)', () => {
     assert.match(res.content, /^- Tier 0\.5 - Steam: 12 \/ 8 \/ 80$/m)
   })
 
-  it('find_quests: can list by status alone (those the owner can do now), or filter by chapter and words; the result is id, title, chapter and status', async (t) => {
-    const s = setup(t)
+  it('find_quests: can list by status alone (those the owner can do now), or filter by chapter and words; the result is id, title, chapter and status', async ({ s }) => {
     s.who.defaultPlayer = 'Steve'
     s.game.handlers['quest.search'] = () => ({
       quests: [
@@ -1961,8 +1876,7 @@ describe('quest book (no local data, asks the server)', () => {
     assert.equal(s.game.callsOf('quest.search').length, 3)
   })
 
-  it('get_quest: description, whether prerequisites are done, what every task wants (type, items, whether they are taken, whether it is done), rewards', async (t) => {
-    const s = setup(t)
+  it('get_quest: description, whether prerequisites are done, what every task wants (type, items, whether they are taken, whether it is done), rewards', async ({ s }) => {
     s.who.defaultPlayer = 'Steve'
     // The example in docs/PROTOCOL.md with the omitted parts filled in
     s.game.handlers['quest.get'] = () => ({
@@ -2009,8 +1923,7 @@ describe('quest book (no local data, asks the server)', () => {
     ])
   })
 
-  it('Whose progress: without a default person no player is sent; filtering by status without knowing whose says that player is needed', async (t) => {
-    const s = setup(t)
+  it('Whose progress: without a default person no player is sent; filtering by status without knowing whose says that player is needed', async ({ s }) => {
     s.game.handlers['quest.lines'] = () => ({ lines: [{ name: 'Tier 0 - Stone Age', quests: 52 }], quests: 3814 })
     s.game.handlers['quest.search'] = () => ({ quests: [], total: 0 })
     const lines = await s.run('list_quest_lines')
@@ -2023,8 +1936,7 @@ describe('quest book (no local data, asks the server)', () => {
     assert.equal(s.game.callsOf('quest.search').length, 0)
   })
 
-  it("When the quest book doesn't know the default player (never joined the server), the result without progress is still given, with a note; when the server has no quest book it says so", async (t) => {
-    const s = setup(t)
+  it("When the quest book doesn't know the default player (never joined the server), the result without progress is still given, with a note; when the server has no quest book it says so", async ({ s }) => {
     s.who.defaultPlayer = 'Ghost'
     // The real mod's words
     s.game.handlers['quest.lines'] = (p) => {
@@ -2051,8 +1963,7 @@ describe('quest book (no local data, asks the server)', () => {
 })
 
 describe('sending server commands (run_command)', () => {
-  it("Setting homes, listing homes and joining teams are all this: the command is sent as it is (without the leading /), the server's echo is passed on as it is, and programs get data", async (t) => {
-    const s = setup(t)
+  it("Setting homes, listing homes and joining teams are all this: the command is sent as it is (without the leading /), the server's echo is passed on as it is, and programs get data", async ({ s }) => {
     const replies: Record<string, string[]> = { 'sethome base': ["Home 'base' set!"], 'home list': ['Alu: 2 / 99: base, mine'], 'team join steves_base': ["You joined team 'steves_base'"], 'team join nope': ["Team 'nope' not found!"] }
     s.game.handlers['bot.command'] = (p) => ({ output: replies[String(p.command)] ?? [] })
     assert.deepEqual(await s.run('run_command', { command: 'sethome base' }), { content: "Ran /sethome base. The server replied: Home 'base' set!", data: { command: 'sethome base', output: ["Home 'base' set!"] } })
@@ -2065,8 +1976,7 @@ describe('sending server commands (run_command)', () => {
     assert.deepEqual(s.open(), { cancels: 0, commands: 0 })
   })
 
-  it("A command not on the server's allow list: when refused, the result says why, what is allowed by default, and that trying again is no use", async (t) => {
-    const s = setup(t)
+  it("A command not on the server's allow list: when refused, the result says why, what is allowed by default, and that trying again is no use", async ({ s }) => {
     // The real mod's words
     s.game.handlers['bot.command'] = (p) => {
       throw new BridgeError('denied', `command is not on the bot allow list: ${String(p.command)}`)
@@ -2080,8 +1990,7 @@ describe('sending server commands (run_command)', () => {
     )
   })
 
-  it("Commands that are empty, contain line breaks or are too long aren't sent", async (t) => {
-    const s = setup(t)
+  it("Commands that are empty, contain line breaks or are too long aren't sent", async ({ s }) => {
     for (const command of ['/', 'sethome a\nop Steve', `tell Steve ${'x'.repeat(95)}`]) assert.equal((await s.run('run_command', { command })).isError, true, command)
     assert.equal(s.game.callsOf('bot.command').length, 0)
   })
@@ -2091,8 +2000,7 @@ describe('sending server commands (run_command)', () => {
 // list sent to the model any more,
 // and stored routines and notes that call them (or the model calling them directly out of old habit) still run.
 describe('home, memory, reminders', () => {
-  it('set_home runs the sethome command and puts the place and what it is for into memory', async (t) => {
-    const s = setup(t)
+  it('set_home runs the sethome command and puts the place and what it is for into memory', async ({ s }) => {
     s.game.handlers['bot.command'] = () => ({ output: ["Home 'base' set!"] })
     const res = await s.run('set_home', { name: 'base', note: 'main storage' })
     assert.deepEqual(s.game.callsOf('bot.command'), [{ bot: 'Alu', command: 'sethome base' }])
@@ -2100,9 +2008,8 @@ describe('home, memory, reminders', () => {
     assert.equal(s.memory.get('home:base')?.text, '(10,64,-4) dim 0 — main storage')
   })
 
-  it('When the command has no echo at once and it arrives a moment later, list_homes gets it too', async (t) => {
+  it('When the command has no echo at once and it arrives a moment later, list_homes gets it too', async () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const game = new FakeGame()
     game.handlers['bot.command'] = () => ({ output: [] })
     const asked: [number, number][] = []
@@ -2126,8 +2033,7 @@ describe('home, memory, reminders', () => {
     assert.ok(asked[0]![1] > 0)
   })
 
-  it("join_team runs team join; when the team doesn't exist the model learns that it didn't join", async (t) => {
-    const s = setup(t)
+  it("join_team runs team join; when the team doesn't exist the model learns that it didn't join", async ({ s }) => {
     s.game.handlers['bot.command'] = (p) => ({ output: String(p.command).endsWith('steves_base') ? ["You joined team 'steves_base'"] : ["Team 'nope' not found!"] })
     const ok = await s.run('join_team', { team: 'steves_base' })
     assert.equal(ok.isError, undefined)
@@ -2141,15 +2047,13 @@ describe('home, memory, reminders', () => {
     assert.equal(s.game.callsOf('bot.command').length, 2)
   })
 
-  it('A home name with spaces or the like is refused, and no command is run', async (t) => {
-    const s = setup(t)
+  it('A home name with spaces or the like is refused, and no command is run', async ({ s }) => {
     const res = await s.run('set_home', { name: 'base; op Steve' })
     assert.equal(res.isError, true)
     assert.equal(s.game.callsOf('bot.command').length, 0)
   })
 
-  it('remember / forget read and write memory; when memory is full the model is told why', async (t) => {
-    const s = setup(t)
+  it('remember / forget read and write memory; when memory is full the model is told why', async ({ s }) => {
     await s.run('remember', { key: 'job', text: 'Flattening 0,0 to 31,31 for Steve' })
     assert.equal(s.memory.get('job')?.text, 'Flattening 0,0 to 31,31 for Steve')
     const full = await s.run('remember', { key: 'big', text: 'x'.repeat(400) })
@@ -2160,24 +2064,21 @@ describe('home, memory, reminders', () => {
     assert.equal((await s.run('forget', { key: 'job' })).isError, true)
   })
 
-  it('set_reminder registers a reminder for some minutes later', async (t) => {
-    const s = setup(t)
+  it('set_reminder registers a reminder for some minutes later', async ({ s }) => {
     await s.run('set_reminder', { minutes: 30, note: 'Look at the furnace' })
     assert.deepEqual(s.reminders, [{ dueAt: NOW + 30 * 60_000, note: 'Look at the furnace' }])
   })
 })
 
 describe('tool results', () => {
-  it('A result that is too long is cut off, stating how much was cut', async (t) => {
-    const s = setup(t)
+  it('A result that is too long is cut off, stating how much was cut', async ({ s }) => {
     s.game.handlers['bot.command'] = () => ({ output: ['h'.repeat(5000)] })
     const res = await s.run('list_homes', {}, 800)
     assert.ok(res.content.length < 900)
     assert.match(res.content, /\[truncated: \d+ more characters\]$/)
   })
 
-  it('Numbers written as strings work too; when types are entirely wrong the problems are listed', async (t) => {
-    const s = setup(t)
+  it('Numbers written as strings work too; when types are entirely wrong the problems are listed', async ({ s }) => {
     const ok = await s.run('go_to', { x: '12', y: '64', z: '-3' })
     assert.equal(ok.isError, undefined)
     assert.deepEqual(s.game.callsOf('task.start')[0]!.task, { type: 'goto', x: 12, y: 64, z: -3, yRange: 1, dig: false, climb: false, maxDrop: 3 })
@@ -2192,8 +2093,7 @@ describe('inspect_item', () => {
   const DATA = { InfiTool: { Attack: 7, MiningSpeed: 650, TotalDurability: 427 } }
   const at = { x: 5, y: 64, z: 5 }
 
-  it('A whole container marks the stacks that carry data with their slots, and inspect_item reads those slots', async (t) => {
-    const h = setup(t)
+  it('A whole container marks the stacks that carry data with their slots, and inspect_item reads those slots', async ({ s: h }) => {
     h.game.handlers['world.containers'] = () => ({ containers: [{ ...at, id: 'minecraft:chest', name: 'Chest', slots: 27, usedSlots: 2, items: [{ ...SWORD, count: 2, dataSlots: [9, 12] }] }], total: 1, offset: 0 })
     h.game.handlers['world.stacks'] = (p) =>
       Array.isArray(p.slots)
@@ -2212,16 +2112,14 @@ describe('inspect_item', () => {
     assert.match(read.content, /slot 3: empty/)
   })
 
-  it('A renamed, enchanted stack shows its given name, what it adds to a hit, and its enchantments by name', async (t) => {
-    const h = setup(t)
+  it('A renamed, enchanted stack shows its given name, what it adds to a hit, and its enchantments by name', async ({ s: h }) => {
     h.game.handlers['world.stacks'] = () => ({ where: 'container', slots: 27, stacks: [{ id: 'minecraft:iron_sword', meta: 0, count: 1, name: 'Iron Sword', slot: 3, customName: '§dKusanagi-no-Tsurugi', attackDamage: 6, enchantDamage: 6.25, data: { display: { Name: '§dKusanagi-no-Tsurugi' }, ench: [{ id: 16, lvl: 5, name: 'Sharpness V' }] } }] })
     const read = await h.run('inspect_item', { at, slots: [3] })
     assert.match(read.content, /slot 3: 1× minecraft:iron_sword "Iron Sword" named "Kusanagi-no-Tsurugi" \[\+6 attack damage, \+6\.25 from enchantments\]:/)
     assert.match(read.content, /ench: \[\{"id":16,"lvl":5,"name":"Sharpness V"\}\]/)
   })
 
-  it('Reads its own inventory and what a player holds; an old body says so', async (t) => {
-    const h = setup(t)
+  it('Reads its own inventory and what a player holds; an old body says so', async ({ s: h }) => {
     const old = await h.run('inspect_item', {})
     assert.equal(old.isError, true)
     assert.match(old.content, /too old to read the data of single stacks/)
@@ -2245,8 +2143,7 @@ describe('inspect_entity', () => {
   const HELD = { id: 'minecraft:iron_sword', meta: 0, count: 1, name: 'Iron Sword', customName: '§dKusanagi-no-Tsurugi', attackDamage: 6, enchantDamage: 3.75, data: true }
   const HELMET = { id: 'minecraft:iron_helmet', meta: 0, count: 1, name: 'Iron Helmet', place: 'head', armorPoints: 2 }
 
-  it('For a player it adds what they hold and wear to where they stand and what they point at; a body too old to say gives neither line', async (t) => {
-    const h = setup(t)
+  it('For a player it adds what they hold and wear to where they stand and what they point at; a body too old to say gives neither line', async ({ s: h }) => {
     let view: Record<string, unknown> = { ...STANDING, held: HELD, armor: [HELMET] }
     h.game.handlers['world.player'] = () => ({ name: 'Steve', isBot: false, ...view })
     assert.deepEqual((await h.run('inspect_entity', { player: 'Steve' })).content.split('\n'), [
@@ -2266,8 +2163,7 @@ describe('inspect_entity', () => {
     assert.doesNotMatch(old, /Holding|Wearing/)
   })
 
-  it('Armor a player wears that others do not see as it is: a hidden piece says so, one drawn as a cosmetic piece says which, and a cosmetic piece where nothing is worn is not counted as worn', async (t) => {
-    const h = setup(t)
+  it('Armor a player wears that others do not see as it is: a hidden piece says so, one drawn as a cosmetic piece says which, and a cosmetic piece where nothing is worn is not counted as worn', async ({ s: h }) => {
     const CAP = { id: 'minecraft:leather_helmet', meta: 0, count: 1, name: 'Leather Cap' }
     const PLATE = { id: 'minecraft:iron_chestplate', meta: 0, count: 1, name: 'Iron Chestplate', place: 'chest', armorPoints: 6 }
     let view: Record<string, unknown> = { ...STANDING, held: null, armor: [{ ...PLATE, hidden: true }, { ...HELMET, shownAs: CAP }] }
@@ -2284,8 +2180,7 @@ describe('inspect_entity', () => {
     assert.deepEqual((await h.run('inspect_entity', { entity: { uuid: 'u2', dim: 0 } })).content.split('\n').slice(1), ['Holding: nothing.', 'Wearing: head: nothing, shown as "Leather Cap".'])
   })
 
-  it('For a creature from list_entities it tells what it is, where, and what it holds; one of player and entity is given; get_player_position is still its name for a player', async (t) => {
-    const h = setup(t)
+  it('For a creature from list_entities it tells what it is, where, and what it holds; one of player and entity is given; get_player_position is still its name for a player', async ({ s: h }) => {
     h.game.handlers['world.entity'] = () => ({ uuid: 'u1', dim: 0, type: 'mob', kind: 'Zombie', name: 'Zombie', pos: { x: 4.5, y: 64, z: -2.5 }, held: HELD })
     const zombie = await h.run('inspect_entity', { entity: { uuid: 'u1', dim: 0 } })
     assert.notEqual(zombie.isError, true)

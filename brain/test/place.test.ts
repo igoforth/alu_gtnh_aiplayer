@@ -12,7 +12,7 @@
 // in tools.test.ts.
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'vitest'
+import { describe, it, onTestFinished } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeClient } from '../src/bridge/client.ts'
 import { waitFor } from './helpers.ts'
@@ -21,12 +21,12 @@ import { MockBridge } from './mock-bridge.ts'
 const WRENCH = 'gregtech:gt.metatool.01'
 
 describe('the simulated body: the cell a block is placed in, and which tool digging needs', () => {
-  it("probing a GregTech machine casing: it states that a wrench of level 2 is needed, that the wrench can dig it and that a Tinkers' pickaxe isn't a wrench; clicking the top of the ground with a stair puts it into the cell above; when that cell is taken it states why it didn't go in", async (t) => {
+  it("probing a GregTech machine casing: it states that a wrench of level 2 is needed, that the wrench can dig it and that a Tinkers' pickaxe isn't a wrench; clicking the top of the ground with a stair puts it into the cell above; when that cell is taken it states why it didn't go in", async () => {
     const bridge = new MockBridge({ bots: ['Alu'] })
     await bridge.start()
     const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: bridge.port }), token: () => bridge.token, clientName: 'brain/test', requestTimeoutMs: 2000, reconnectMinMs: 20, reconnectMaxMs: 100, resume: { load: () => undefined, save: () => {} } })
     client.start()
-    t.onTestFinished(async () => {
+    onTestFinished(async () => {
       client.stop()
       await bridge.stop()
     })
@@ -59,12 +59,12 @@ describe('the simulated body: the cell a block is placed in, and which tool digg
     assert.equal(second.notPlaced, 'the cell the block would go into, (0,65,0), is taken by minecraft:spruce_stairs/0 "Spruce Wood Stairs"')
   })
 
-  it("An empty bucket on water (feedback book f24): right-clicking the top of the water fills the bucket and that water is gone; flowing water can't be scooped, and it says truthfully that it isn't a source block", async (t) => {
+  it("An empty bucket on water (feedback book f24): right-clicking the top of the water fills the bucket and that water is gone; flowing water can't be scooped, and it says truthfully that it isn't a source block", async () => {
     const bridge = new MockBridge({ bots: ['Alu'] })
     await bridge.start()
     const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: bridge.port }), token: () => bridge.token, clientName: 'brain/test', requestTimeoutMs: 2000, reconnectMinMs: 20, reconnectMaxMs: 100, resume: { load: () => undefined, save: () => {} } })
     client.start()
-    t.onTestFinished(async () => {
+    onTestFinished(async () => {
       client.stop()
       await bridge.stop()
     })

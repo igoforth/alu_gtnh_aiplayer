@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict'
 import type { AgentEvent } from '../src/agent/events.ts'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { Presence } from '../src/agent/presence.ts'
 import { LlmError } from '../src/llm/index.ts'
 import { TODO_DONE_KEPT } from '../src/store/todo.ts'
@@ -16,17 +16,15 @@ import { chat, lineCalls, makeAgent, reply, taskEnded, told } from './agent-harn
 import type { AgentHarness, MakeAgentOptions } from './agent-harness.ts'
 import { sleep, waitFor } from './helpers.ts'
 
+const it = base.extend('s', () => setup())
+
 /** The brain's clock: from 2025-01-15 22:30 (local time), moved forward by the tests. */
 const T0 = new Date(2025, 0, 15, 22, 30).getTime()
 const MIN = 60_000
 
-function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: MakeAgentOptions = {}) {
+function setup(opts: MakeAgentOptions = {}) {
   const clock = { t: T0 }
   const h = makeAgent({ now: () => clock.t, ...opts })
-  t.onTestFinished(async () => {
-    await h.agent.stop()
-    h.cleanup()
-  })
   return { h, clock }
 }
 
@@ -45,9 +43,9 @@ function nudges(h: AgentHarness): string[] {
 }
 
 describe('the to-do list: both lines write and see it', () => {
-  it('What the talk line adds and the work line changes is the same list; the result of a change says what changed and lists only the items touched, and without parameters it is the whole list; the first "current state" both lines see lists the unfinished ones, those waiting for someone and those done lately', async (t) => {
+  it('What the talk line adds and the work line changes is the same list; the result of a change says what changed and lists only the items touched, and without parameters it is the whole list; the first "current state" both lines see lists the unfinished ones, those waiting for someone and those done lately', async () => {
     // Waking the work line isn't looked at here: the wait is long enough that it doesn't happen during the test
-    const { h, clock } = setup(t, { timing: { todoNudgeMs: 600_000 } })
+    const { h, clock } = setup({ timing: { todoNudgeMs: 600_000 } })
     const added = await lineCalls(h, 'talk', 'todo', {
       add: [{ text: 'Move the steel ingots from the east chest to the storage' }, { text: 'Repair blast furnace 2', note: 'The owner says there is no hurry' }, { text: 'Finish the northern mine' }],
     })
@@ -118,8 +116,8 @@ describe('the to-do list: both lines write and see it', () => {
     ])
   })
 
-  it("When one part of a change is wrong the whole change isn't made, and it says which parts; of the finished ones only the last 20 are kept, and those cleared are listed truthfully", async (t) => {
-    const { h, clock } = setup(t, { timing: { todoNudgeMs: 600_000 } })
+  it("When one part of a change is wrong the whole change isn't made, and it says which parts; of the finished ones only the last 20 are kept, and those cleared are listed truthfully", async () => {
+    const { h, clock } = setup({ timing: { todoNudgeMs: 600_000 } })
     await lineCalls(h, 'work', 'todo', { add: [{ text: 'Move steel ingots' }, { text: 'Repair the blast furnace' }] })
     const refused = await lineCalls(h, 'work', 'todo', { change: [{ id: 1, state: 'done' }, { id: 2, state: 'waiting' }, { id: 9, text: 'Something else' }] })
     assert.equal(refused.isError, true)
@@ -145,12 +143,11 @@ describe('the to-do list: both lines write and see it', () => {
     assert.equal(h.todo.list().find((i) => i.id === 21)?.doneAt, undefined)
   })
 
-  it('After a restart the list is still there: the state lists it as before, and the numbers go on from there', async (t) => {
-    const { h } = setup(t, { timing: { todoNudgeMs: 600_000 } })
+  it('After a restart the list is still there: the state lists it as before, and the numbers go on from there', async () => {
+    const { h } = setup({ timing: { todoNudgeMs: 600_000 } })
     await lineCalls(h, 'talk', 'todo', { add: [{ text: 'Move the steel ingots from the east chest to the storage' }, { text: 'Repair blast furnace 2' }] })
     await h.agent.stop()
     const again = h.restart({ timing: { todoNudgeMs: 600_000 }, now: () => T0 })
-    t.onTestFinished(() => again.agent.stop())
     again.agent.handleEvent(told('Carry on'))
     await again.agent.whenIdle()
     assert.deepEqual(listInState(again.llm.lastUserText(again.llm.requests.length - 1)), [
@@ -164,8 +161,8 @@ describe('the to-do list: both lines write and see it', () => {
 })
 
 describe('the to-do list: prompts', () => {
-  it('The prompts of both lines say that there is this list (only facts): shared by both lines and the owner, visible every turn, no going offline automatically with open items, the work line is woken when it stops', async (t) => {
-    const { h } = setup(t, { timing: { todoNudgeMs: 600_000 } })
+  it('The prompts of both lines say that there is this list (only facts): shared by both lines and the owner, visible every turn, no going offline automatically with open items, the work line is woken when it stops', async () => {
+    const { h } = setup({ timing: { todoNudgeMs: 600_000 } })
     await lineCalls(h, 'talk', 'todo', {})
     await lineCalls(h, 'work', 'todo', {})
     for (const req of [h.talk.requests[0]!, h.llm.requests[0]!]) {
@@ -215,8 +212,8 @@ describe('the to-do list: going offline automatically', () => {
     return { world, presence, after }
   }
 
-  it("With something open on the list it doesn't go offline; when all the rest is marked as waiting for someone, it goes offline after 5 minutes as usual", async (t) => {
-    const { h } = setup(t, { timing: { todoNudgeMs: 600_000 } })
+  it("With something open on the list it doesn't go offline; when all the rest is marked as waiting for someone, it goes offline after 5 minutes as usual", async () => {
+    const { h } = setup({ timing: { todoNudgeMs: 600_000 } })
     const p = presenceOf(h)
     await p.presence.onReady()
     h.todo.apply({ add: [{ text: 'Repair blast furnace 2' }] }, 'owner', T0)
@@ -229,8 +226,7 @@ describe('the to-do list: going offline automatically', () => {
     assert.deepEqual(p.world.calls, ['despawn'])
   })
 
-  it('With no new instructions from anyone: when it only answered that it had looked at the cotton it is woken again, sets the cotton aside and goes on collecting cobblestone; only once that is marked done do the five minutes of rest begin', async (t) => {
-    const { h } = setup(t)
+  it('With no new instructions from anyone: when it only answered that it had looked at the cotton it is woken again, sets the cotton aside and goes on collecting cobblestone; only once that is marked done do the five minutes of rest begin', async ({ s: { h } }) => {
     const p = presenceOf(h)
     await p.presence.onReady()
     h.llm.enqueue(
@@ -258,8 +254,8 @@ describe('the to-do list: going offline automatically', () => {
     assert.deepEqual(p.world.calls, ['despawn'])
   })
 
-  it('It looks once more before going offline: in just that moment an open item was added to the list, so it stays', async (t) => {
-    const { h } = setup(t, { timing: { todoNudgeMs: 600_000 } })
+  it('It looks once more before going offline: in just that moment an open item was added to the list, so it stays', async () => {
+    const { h } = setup({ timing: { todoNudgeMs: 600_000 } })
     const p = presenceOf(h)
     await p.presence.onReady()
     await p.after(0)
@@ -272,8 +268,7 @@ describe('the to-do list: going offline automatically', () => {
 })
 
 describe('the to-do list: being woken after the work line stopped', () => {
-  it("With only waiting items left it isn't urged; when the same item is opened again it goes on, although the number didn't change", async (t) => {
-    const { h } = setup(t)
+  it("With only waiting items left it isn't urged; when the same item is opened again it goes on, although the number didn't change", async ({ s: { h } }) => {
     h.llm.enqueue(reply('', [{ name: 'todo', input: { change: [{ id: 1, waitingFor: 'the key of the blast furnace' }] } }]), reply(''))
     h.todo.apply({ add: [{ text: 'Repair the blast furnace' }] }, 'owner', T0)
     await waitFor('item marked waiting', () => h.todo.list()[0]?.state === 'waiting')
@@ -285,8 +280,8 @@ describe('the to-do list: being woken after the work line stopped', () => {
     assert.match(nudges(h)[1]!, /#1 Repair the blast furnace/)
   })
 
-  it("The reminder of the list is already queued and then the only item is set aside: the model isn't called for the old reminder, while something a real person asked for in the same batch is still handled", async (t) => {
-    const { h } = setup(t, { timing: { debounceMs: 100, todoNudgeMs: 5 } })
+  it("The reminder of the list is already queued and then the only item is set aside: the model isn't called for the old reminder, while something a real person asked for in the same batch is still handled", async () => {
+    const { h } = setup({ timing: { debounceMs: 100, todoNudgeMs: 5 } })
     h.todo.apply({ add: [{ text: 'Find the key and open the door' }] }, 'owner', T0)
     const queued = () => h.persisted.state?.queue.some(ev => ev.type === 'todo')
     await waitFor('nudge queued before model dispatch', queued)
@@ -303,8 +298,8 @@ describe('the to-do list: being woken after the work line stopped', () => {
     assert.deepEqual(nudges(h), [])
   })
 
-  it("With today's quota used up the model isn't urged; once the quota is back, it goes on with the open items without anyone speaking", async (t) => {
-    const { h } = setup(t, { settings: { dailyTokenLimit: 100 }, timing: { retryDelaysMs: [50] } })
+  it("With today's quota used up the model isn't urged; once the quota is back, it goes on with the open items without anyone speaking", async () => {
+    const { h } = setup({ settings: { dailyTokenLimit: 100 }, timing: { retryDelaysMs: [50] } })
     h.usedTokens.value = 100
     h.todo.apply({ add: [{ text: 'Take stock of the storage' }] }, 'owner', T0)
     await sleep(120)
@@ -313,8 +308,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     await waitFor('todo resumed when quota became available', () => nudges(h).length > 0)
   })
 
-  it("The body's query fails now and then, or it has a task nobody tracks: it doesn't take the body over, and once that is free again no new event is needed", async (t) => {
-    const { h } = setup(t)
+  it("The body's query fails now and then, or it has a task nobody tracks: it doesn't take the body over, and once that is free again no new event is needed", async ({ s: { h } }) => {
     let checks = 0
     h.game.handlers['task.list'] = () => {
       if (++checks === 1) throw new Error('one query got no answer')
@@ -327,8 +321,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     await waitFor('free body available for open work', () => nudges(h).length > 0)
   })
 
-  it("The list changes while the talk line is thinking: it isn't woken yet but only when the talk line is done (which may be just about to hand the job over)", async (t) => {
-    const { h } = setup(t)
+  it("The list changes while the talk line is thinking: it isn't woken yet but only when the talk line is done (which may be just about to hand the job over)", async ({ s: { h } }) => {
     let answer: ((r: ReturnType<typeof reply>) => void) | undefined
     // A model call that doesn't return: the test lets it go; when a failing test wraps up (stop) it is interrupted
     // and fails with aborted like the real model client
@@ -348,12 +341,11 @@ describe('the to-do list: being woken after the work line stopped', () => {
     await waitFor('woken by the list after the talk line was done', () => nudges(h).length === 1)
   })
 
-  it("The brain restarts with something open on the list and nothing else for the work line to go on with: it is woken a little while after the start; when it is offline (the body says it isn't in the game) it isn't", async (t) => {
-    const { h } = setup(t, { timing: { todoNudgeMs: 600_000 } })
+  it("The brain restarts with something open on the list and nothing else for the work line to go on with: it is woken a little while after the start; when it is offline (the body says it isn't in the game) it isn't", async () => {
+    const { h } = setup({ timing: { todoNudgeMs: 600_000 } })
     h.todo.apply({ add: [{ text: 'Repair blast furnace 2' }] }, 'owner', T0)
     await h.agent.stop()
     const again = h.restart({ now: () => T0, timing: {} })
-    t.onTestFinished(() => again.agent.stop())
     await waitFor('woken by the list after the restart', () => nudges(again).length === 1)
     assert.equal(nudges(again)[0], '[System] You have stopped (no task running or queued on the body, no routine, no answer you are waiting for), but 1 item on the todo list is not done and not marked as waiting on someone: #1 Repair blast furnace 2')
     await again.agent.whenIdle()
@@ -368,8 +360,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     assert.deepEqual([again.llm.requests.length, nudges(again).length], [2, 1])
   })
 
-  it("After being stopped (three ways found in review): restarting the brain still doesn't wake it; the turn that was wrapping up when it was stopped (its job came before the stop) doesn't lift the stop when it ends; only finishing a turn for a job given after the stop lifts it", async (t) => {
-    const { h } = setup(t)
+  it("After being stopped (three ways found in review): restarting the brain still doesn't wake it; the turn that was wrapping up when it was stopped (its job came before the stop) doesn't lift the stop when it ends; only finishing a turn for a job given after the stop lifts it", async ({ s: { h } }) => {
     h.todo.apply({ add: [{ text: 'Take down that old machine' }] }, 'owner', T0)
     await waitFor('woken by the list', () => nudges(h).length === 1)
     await h.agent.whenIdle()
@@ -382,7 +373,6 @@ describe('the to-do list: being woken after the work line stopped', () => {
     // The brain restarts: still halted
     await h.agent.stop()
     const again = h.restart({ timing: {} })
-    t.onTestFinished(() => again.agent.stop())
     await sleep(300)
     // The same fake model is used before and after the restart: this still counts the one from before
     assert.equal(nudges(again).length, 1)
@@ -392,8 +382,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     await waitFor('woken by the list after new work', () => nudges(again).length === 2)
   })
 
-  it("Something open was added to the list while offline: it isn't woken then (waking it could do nothing), but as soon as it is online (found in review: before, it was only looked at again when something else came in)", async (t) => {
-    const { h } = setup(t)
+  it("Something open was added to the list while offline: it isn't woken then (waking it could do nothing), but as soon as it is online (found in review: before, it was only looked at again when something else came in)", async ({ s: { h } }) => {
     h.game.online = false
     h.agent.handleEvent({ type: 'despawned', time: Date.now(), reason: 'idle' })
     await h.agent.whenIdle()
@@ -405,8 +394,8 @@ describe('the to-do list: being woken after the work line stopped', () => {
     await waitFor('woken by the list after coming online', () => nudges(h).length === 1)
   })
 
-  it('Only adding to the list without handling it: reminders slow down with a note in the log, and past the former eight times it can still go on by itself', async (t) => {
-    const { h } = setup(t, { timing: { todoNudgeMs: 5, retryDelaysMs: [25, 55] } })
+  it('Only adding to the list without handling it: reminders slow down with a note in the log, and past the former eight times it can still go on by itself', async () => {
+    const { h } = setup({ timing: { todoNudgeMs: 5, retryDelaysMs: [25, 55] } })
     const times: number[] = []
     h.llm.auto = (seen) => {
       if (!seen.includes('[System] You have stopped')) return
@@ -421,8 +410,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     assert.equal(h.log.recent(0, 500).filter(e => e.kind === 'info' && e.text.includes('slow down')).length, 1)
   })
 
-  it("When it isn't woken: only waiting items left; a task still running on the body; it asked a question and waits for the answer; it was stopped (until something new is given to it)", async (t) => {
-    const { h } = setup(t)
+  it("When it isn't woken: only waiting items left; a task still running on the body; it asked a question and waits for the answer; it was stopped (until something new is given to it)", async ({ s: { h } }) => {
     // Only what waits for someone is left
     h.todo.apply({ add: [{ text: 'Repair blast furnace 2' }] }, 'owner', T0)
     h.todo.apply({ change: [{ id: 1, waitingFor: 'Steve to give me the key' }] }, 'owner', T0)

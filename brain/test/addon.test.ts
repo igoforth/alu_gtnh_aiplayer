@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import zlib from 'node:zlib'
-import { describe, it } from 'vitest'
+import { describe, it as base, onTestFinished } from 'vitest'
 import { AddonError, addonPlatform, addonsDir, ensureAgentSdk, extractTarGz, installedAgentSdk, readAddons } from '../src/llm/addon.ts'
 import type { Addons } from '../src/llm/addon.ts'
 import { loadSdkQuery } from '../src/llm/agent-sdk.ts'
@@ -15,17 +15,18 @@ import type { QueryFn } from '../src/llm/claude-code.ts'
 import { SDK, VERSION, fakePlatformTarball, fakeRegistry, integrity, tarGz } from './fixture-addon.ts'
 import { tmpDir } from './helpers.ts'
 
+const it = base.extend('s', () => setup())
+
 const BRAIN_ROOT = path.resolve(import.meta.dirname, '..')
 
 const PLATFORM = 'linux-x64'
 const leftovers = (dir: string) => fs.readdirSync(dir).filter((name) => name.startsWith('.'))
 
-async function setup(t: { onTestFinished: (fn: () => void | Promise<void>) => void }, tarballs: { sdk?: Buffer; platform?: Buffer } = {}) {
+async function setup(tarballs: { sdk?: Buffer; platform?: Buffer } = {}) {
   const tmp = tmpDir('aiplayer-addon-')
   const registry = await fakeRegistry(PLATFORM, tarballs)
-  t.onTestFinished(async () => {
+  onTestFinished(async () => {
     await registry.stop()
-    tmp.cleanup()
   })
   const dir = path.join(tmp.dir, 'addons')
   const lines: string[] = []
@@ -33,8 +34,7 @@ async function setup(t: { onTestFinished: (fn: () => void | Promise<void>) => vo
 }
 
 describe('the Agent SDK add-on', () => {
-  it('is downloaded, checked and unpacked into one tree, with a line when it starts and one when it is ready; the next load only looks at the tree', async (t) => {
-    const { registry, dir, lines, opts } = await setup(t)
+  it('is downloaded, checked and unpacked into one tree, with a line when it starts and one when it is ready; the next load only looks at the tree', async ({ s: { registry, dir, lines, opts } }) => {
     const installed = await ensureAgentSdk(opts)
     const tree = path.join(dir, `claude-agent-sdk-${VERSION}-${PLATFORM}`)
     assert.deepEqual(installed, {
@@ -61,8 +61,7 @@ describe('the Agent SDK add-on', () => {
     assert.equal(lines.length, 2)
   })
 
-  it('callers in one process share one download', async (t) => {
-    const { registry, opts } = await setup(t)
+  it('callers in one process share one download', async ({ s: { registry, opts } }) => {
     registry.delayMs = 100
     const [a, b, c] = await Promise.all([ensureAgentSdk(opts), ensureAgentSdk(opts), ensureAgentSdk(opts)])
     assert.deepEqual(a, b)
@@ -70,8 +69,7 @@ describe('the Agent SDK add-on', () => {
     assert.equal(registry.requests.length, 2)
   })
 
-  it('a tree that is cut short or made from other tarballs is not used, and is replaced', async (t) => {
-    const { registry, dir, opts } = await setup(t)
+  it('a tree that is cut short or made from other tarballs is not used, and is replaced', async ({ s: { registry, dir, opts } }) => {
     const installed = await ensureAgentSdk(opts)
     fs.writeFileSync(installed.executable, 'cut')
     assert.equal(installedAgentSdk(opts), undefined)
@@ -89,8 +87,7 @@ describe('the Agent SDK add-on', () => {
     assert.deepEqual(leftovers(dir), [])
   })
 
-  it('a tarball that is not the pinned one is named and not unpacked', async (t) => {
-    const { registry, dir, opts } = await setup(t)
+  it('a tarball that is not the pinned one is named and not unpacked', async ({ s: { registry, dir, opts } }) => {
     const nativePath = `/${SDK}-${PLATFORM}/-/claude-agent-sdk-${PLATFORM}-${VERSION}.tgz`
     registry.files.set(nativePath, fakePlatformTarball('other'))
     await assert.rejects(ensureAgentSdk(opts), (e: Error) => {
@@ -101,7 +98,7 @@ describe('the Agent SDK add-on', () => {
     assert.deepEqual(fs.readdirSync(dir), [])
   })
 
-  it('an entry that would be written outside the tree refuses the whole archive', async (t) => {
+  it('an entry that would be written outside the tree refuses the whole archive', async () => {
     for (const [name, entry] of [
       ['parent', { name: 'package/../../evil.txt', data: 'x' }],
       ['absolute', { name: '/tmp/evil.txt', data: 'x' }],
@@ -109,7 +106,7 @@ describe('the Agent SDK add-on', () => {
       ['drive', { name: 'C:/evil.txt', data: 'x' }],
       ['link', { name: 'package/claude', type: '2', link: '/bin/sh' }],
     ] as const) {
-      const { tmp, dir, opts } = await setup(t, { platform: tarGz([{ name: 'package/package.json', data: '{}' }, entry, { name: 'package/claude', data: 'x' }]) })
+      const { tmp, dir, opts } = await setup({ platform: tarGz([{ name: 'package/package.json', data: '{}' }, entry, { name: 'package/claude', data: 'x' }]) })
       await assert.rejects(ensureAgentSdk(opts), (e: Error) => {
         assert.ok(e instanceof AddonError, name)
         assert.match(e.message, name === 'link' ? /is refused: the entry "package\/claude" is a link or a device/ : /is refused: the entry .* would be written outside the directory it is unpacked into/, name)
@@ -120,9 +117,8 @@ describe('the Agent SDK add-on', () => {
     }
   })
 
-  it('unpacks long names, directories and empty files, and says when an archive is cut short', async (t) => {
+  it('unpacks long names, directories and empty files, and says when an archive is cut short', async () => {
     const tmp = tmpDir('aiplayer-addon-')
-    t.onTestFinished(tmp.cleanup)
     const long = `package/${'d'.repeat(60)}/${'e'.repeat(60)}/file.txt`
     const pax = `path=${long}\n`
     const record = `${pax.length + 4} ${pax}`
@@ -153,8 +149,7 @@ describe('the Agent SDK add-on', () => {
     await assert.rejects(extractTarGz(cut, path.join(tmp.dir, 'out2')), /cut\.tgz cannot be unpacked: /)
   })
 
-  it('several brains started together end with one good tree, downloaded once', async (t) => {
-    const { tmp, registry, dir, opts } = await setup(t)
+  it('several brains started together end with one good tree, downloaded once', async ({ s: { tmp, registry, dir, opts } }) => {
     registry.delayMs = 300
     const addonsFile = path.join(tmp.dir, 'addons.json')
     fs.writeFileSync(addonsFile, JSON.stringify(opts.addons))
@@ -195,8 +190,7 @@ describe('the Agent SDK add-on', () => {
     assert.ok(installedAgentSdk(opts))
   }, 60_000)
 
-  it('a lock left by a brain that died is taken over', async (t) => {
-    const { dir, opts } = await setup(t)
+  it('a lock left by a brain that died is taken over', async ({ s: { dir, opts } }) => {
     fs.mkdirSync(dir, { recursive: true })
     const lock = path.join(dir, `.claude-agent-sdk-${VERSION}-${PLATFORM}.lock`)
     fs.writeFileSync(lock, '1\n')
@@ -210,8 +204,7 @@ describe('the Agent SDK add-on', () => {
     assert.deepEqual(fs.readdirSync(dir), [`claude-agent-sdk-${VERSION}-${PLATFORM}`])
   })
 
-  it('without a connection it says which two files to put where, and uses them once they are there', async (t) => {
-    const { registry, dir, lines, opts } = await setup(t)
+  it('without a connection it says which two files to put where, and uses them once they are there', async ({ s: { registry, dir, lines, opts } }) => {
     const sdkUrl = opts.addons['claude-agent-sdk'].sdk.url
     const nativeUrl = opts.addons['claude-agent-sdk'].platforms[PLATFORM]!.url
     const files = new Map(registry.files)
@@ -244,8 +237,7 @@ describe('the Agent SDK add-on', () => {
     assert.deepEqual(fs.readdirSync(dir).sort(), [`claude-agent-sdk-${VERSION}`, `claude-agent-sdk-${PLATFORM}-${VERSION}.tgz`, `claude-agent-sdk-${VERSION}.tgz`].map((n) => (n === `claude-agent-sdk-${VERSION}` ? `${n}-${PLATFORM}` : n)).sort())
   })
 
-  it('a platform without a Claude Code build is said to be one, and nothing is fetched', async (t) => {
-    const { registry, dir, opts } = await setup(t)
+  it('a platform without a Claude Code build is said to be one, and nothing is fetched', async ({ s: { registry, dir, opts } }) => {
     await assert.rejects(ensureAgentSdk({ ...opts, platform: 'freebsd-x64' }), (e: Error) => {
       assert.ok(e instanceof AddonError)
       assert.equal(e.message, 'the Claude Agent SDK 9.8.7 has no Claude Code build for this platform (freebsd-x64); it has them for linux-x64. Claude Code cannot be used from this machine; choose a provider with an API key instead')
@@ -268,9 +260,8 @@ describe('the Agent SDK add-on', () => {
     assert.throws(() => addonsDir({ AIPLAYER_ADDONS_DIR: 'relative/addons' }), /AIPLAYER_ADDONS_DIR must be an absolute path/)
   })
 
-  it('reads addons.json and refuses one that pins nothing', (t) => {
+  it('reads addons.json and refuses one that pins nothing', () => {
     const tmp = tmpDir('aiplayer-addon-')
-    t.onTestFinished(tmp.cleanup)
     const file = path.join(tmp.dir, 'addons.json')
     const good: Addons = {
       'claude-agent-sdk': {
@@ -299,9 +290,9 @@ describe('loading the Agent SDK', () => {
   const never: typeof fetch = () => Promise.reject(new Error('nothing may be fetched'))
   const notInstalled = () => Promise.reject(Object.assign(new Error(`Cannot find package '${SDK}' imported from /brain/src/llm/agent-sdk.ts`), { code: 'ERR_MODULE_NOT_FOUND' }))
 
-  it('takes the installed package when there is one, and leaves the add-on alone', async (t) => {
-    if (!fs.existsSync(path.join(BRAIN_ROOT, 'node_modules', SDK, 'package.json'))) return t.skip('the Agent SDK is not installed')
-    const { tmp, registry, dir, opts } = await setup(t)
+  it('takes the installed package when there is one, and leaves the add-on alone', async ({ skip }) => {
+    if (!fs.existsSync(path.join(BRAIN_ROOT, 'node_modules', SDK, 'package.json'))) return skip('the Agent SDK is not installed')
+    const { tmp, registry, dir, opts } = await setup()
     const addonsFile = path.join(tmp.dir, 'addons.json')
     fs.writeFileSync(addonsFile, JSON.stringify(opts.addons))
     const real = await import('@anthropic-ai/claude-agent-sdk')
@@ -310,8 +301,7 @@ describe('loading the Agent SDK', () => {
     assert.equal(fs.existsSync(dir), false)
   })
 
-  it("without one it installs the add-on and loads the SDK from it; query() starts the add-on's executable unless the options name another", async (t) => {
-    const { tmp, dir, lines, opts } = await setup(t)
+  it("without one it installs the add-on and loads the SDK from it; query() starts the add-on's executable unless the options name another", async ({ s: { tmp, dir, lines, opts } }) => {
     const addonsFile = path.join(tmp.dir, 'addons.json')
     fs.writeFileSync(addonsFile, JSON.stringify(opts.addons))
     const query = (await loadSdkQuery({ importInstalled: notInstalled, addonsFile, env: { AIPLAYER_ADDONS_DIR: dir }, platform: PLATFORM, log: (line) => void lines.push(line) })) as unknown as (
@@ -326,8 +316,7 @@ describe('loading the Agent SDK', () => {
     assert.equal(lines.length, 2)
   })
 
-  it('a working tree without the package says to install it; an installed SDK that breaks is not papered over by the add-on', async (t) => {
-    const { tmp, registry } = await setup(t)
+  it('a working tree without the package says to install it; an installed SDK that breaks is not papered over by the add-on', async ({ s: { tmp, registry } }) => {
     await assert.rejects(loadSdkQuery({ importInstalled: notInstalled, addonsFile: path.join(tmp.dir, 'none.json'), env: {}, fetch: never }), /@anthropic-ai\/claude-agent-sdk is not installed \(run pnpm install in the brain's directory\), and this is not a packaged brain/)
     await assert.rejects(loadSdkQuery({ importInstalled: () => Promise.reject(new SyntaxError('Unexpected token')), env: {}, fetch: never }), /Unexpected token/)
     await assert.rejects(loadSdkQuery({ importInstalled: () => Promise.resolve({}), env: {}, fetch: never }), /is not the Claude Agent SDK: it exports no query\(\)/)

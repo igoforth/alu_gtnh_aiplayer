@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, it } from 'vitest'
+import { beforeEach, describe, it } from 'vitest'
 import { _ } from '../src/i18n/agent.ts'
 import { TextError, languageOf, loadResources, setFallbackLanguage, translator } from '../src/i18n/index.ts'
 import { domainOf, extract, placeholders, template } from '../scripts/i18n/collect.ts'
@@ -10,7 +10,6 @@ import { tmpDir } from './helpers.ts'
 
 describe('translations', () => {
   beforeEach(() => setFallbackLanguage('zho'))
-  afterEach(() => setFallbackLanguage('eng'))
 
   it('reads a language from a tag or an Accept-Language list; Chinese of any region is zho', () => {
     assert.equal(languageOf('zh-CN,zh;q=0.9,en;q=0.8', 'eng'), 'zho')
@@ -40,9 +39,8 @@ describe('translations', () => {
     assert.equal(translator('server', 'eng')(e.key, e.vars), 'Steve joined the server')
   })
 
-  it('catalog parts under <lang>/<domain>/ merge with the main file', (t) => {
+  it('catalog parts under <lang>/<domain>/ merge with the main file', () => {
     const tmp = tmpDir()
-    t.onTestFinished(() => tmp.cleanup())
     writeCatalog(path.join(tmp.dir, 'zho', 'panel.po'), { One: '一' }, 'zho')
     writeCatalog(path.join(tmp.dir, 'zho', 'panel', 'a.po'), { Two: '二' }, 'zho')
     assert.deepEqual(loadResources(tmp.dir).zho?.panel, { One: '一', Two: '二' })
@@ -66,11 +64,10 @@ describe('collector', () => {
     assert.equal(domainOf('src/tools/recipe-book.ts', '// i18n-domain: server\n'), 'server')
   })
 
-  it('reads the web panel: its .tsx, its domain, and a _() that would run at module load', (t) => {
+  it('reads the web panel: its .tsx, its domain, and a _() that would run at module load', () => {
     assert.equal(domainOf('panel/src/views/now/page.tsx', ''), 'panel')
     assert.equal(domainOf('panel/src/lib/format.ts', ''), 'panel')
     const tmp = tmpDir()
-    t.onTestFinished(() => tmp.cleanup())
     const file = path.join(tmp.dir, 'page.tsx')
     fs.writeFileSync(
       file,
@@ -81,9 +78,8 @@ describe('collector', () => {
     assert.deepEqual(found.atLoad.map((u) => [u.line, u.text]), [[3, "_('Too early')"]])
   })
 
-  it('collects literal keys from _() and N_(), and reports any other first argument', (t) => {
+  it('collects literal keys from _() and N_(), and reports any other first argument', () => {
     const tmp = tmpDir()
-    t.onTestFinished(() => tmp.cleanup())
     const file = path.join(tmp.dir, 'sample.ts')
     fs.writeFileSync(file, "const a = _('Hello {{who}}', { who })\nconst b = N_('Marked')\nconst c = _(dynamic)\nconst d = t(dynamic)\n")
     const found = extract([file])

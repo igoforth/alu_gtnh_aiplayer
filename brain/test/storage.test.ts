@@ -8,13 +8,12 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { eventLine, fromBridgeEvent } from '../src/agent/events.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import type { ContainerInfo, StockPlace, StockResult } from '../src/bridge/protocol.ts'
 import { setFallbackLanguage } from '../src/i18n/index.ts'
-import { loadPackData } from '../src/packdata/index.ts'
 import { ManualStore } from '../src/store/manuals.ts'
 import { MemoryStore } from '../src/store/memory.ts'
 import { mergeStockPlaces, useLocalNames } from '../src/tools/format.ts'
@@ -24,21 +23,18 @@ import { oneListPerNetwork } from '../src/tools/storage.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame, chat, makeAgent, reply } from './agent-harness.ts'
 import { writeRecipeFixture } from './fixture-recipes.ts'
-import { tmpDir } from './helpers.ts'
+import { openPackData, tmpDir } from './helpers.ts'
+
+const it = base.extend('s', () => setup())
 
 const NOW = 1_800_000_000_000
 
-function setup(t: { onTestFinished(fn: () => void): void }, opts: { names?: boolean } = {}) {
+function setup(opts: { names?: boolean } = {}) {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   if (opts.names) {
     writeRecipeFixture(tmp.dir)
-    const packdata = loadPackData(tmp.dir)
+    const packdata = openPackData(tmp.dir)
     useLocalNames(packdata.items)
-    t.onTestFinished(() => {
-      useLocalNames(undefined)
-      packdata.recipes?.close()
-    })
   }
   const game = new FakeGame()
   const ctx: ToolContext = {
@@ -85,8 +81,7 @@ function body(all: ContainerInfo[]) {
 }
 
 describe('list_containers: containers page by page', () => {
-  it('It says which ones of how many these are; going to the next page; when there is no such page it says how many there are', async (t) => {
-    const s = setup(t)
+  it('It says which ones of how many these are; going to the next page; when there is no such page it says how many there are', async ({ s }) => {
     s.game.handlers['world.containers'] = paged(Array.from({ length: 45 }, (_, n) => chest(n, [{ ...COAL, count: n + 1 }])))
     const first = await s.run('list_containers', { radius: 24 })
     assert.deepEqual(s.game.callsOf('world.containers')[0], { bot: 'Alu', radius: 24, offset: 0, limit: 20, kinds: 2000 })
@@ -105,8 +100,7 @@ describe('list_containers: containers page by page', () => {
     assert.equal((await s.run('list_containers')).content, 'No containers within 16 blocks of you. If it is at some other place (where your owner is, or a position they named), look around that place: give "at".')
   })
 
-  it('A large chest with 102 kinds of things: when a page lists several containers each shows only its first 30 kinds and says how to see all; centered on it with radius 0 all 102 are listed; the data a program gets is always complete', async (t) => {
-    const s = setup(t)
+  it('A large chest with 102 kinds of things: when a page lists several containers each shows only its first 30 kinds and says how to see all; centered on it with radius 0 all 102 are listed; the data a program gets is always complete', async ({ s }) => {
     const BIG = { x: 12, y: 64, z: -4 }
     const things = Array.from({ length: 102 }, (_, n) => ({ id: 'demo:thing', meta: n, name: `Thing ${n}`, count: 200 - n }))
     s.game.handlers['world.containers'] = body([{ ...BIG, id: 'IronChest:BlockIronChest', name: 'Compressed Chest', slots: 243, usedSlots: 102, items: things }, chest(14, [{ ...COAL, count: 5 }], { z: -4 })])
@@ -140,8 +134,7 @@ describe('list_containers: containers page by page', () => {
     assert.equal((await s.run('list_containers', { at: { x: 40, y: 64, z: 40 }, radius: 0 })).content, 'There is no container at (40,64,40).')
   })
 
-  it('Containers with a hopper or pipe attached are marked AUTOMATED; a drawer says which controller it belongs to; a drawer controller holds nothing itself and points to the library function list_drawers; kinds an old body left out are said truthfully', async (t) => {
-    const s = setup(t)
+  it('Containers with a hopper or pipe attached are marked AUTOMATED; a drawer says which controller it belongs to; a drawer controller holds nothing itself and points to the library function list_drawers; kinds an old body left out are said truthfully', async ({ s }) => {
     s.game.handlers['world.containers'] = paged([
       chest(1, [{ ...COAL, count: 5 }], { attached: [{ x: 1, y: 65, z: 0, name: 'Hopper', kind: 'hopper' }, { x: 2, y: 64, z: 0, name: 'Brass Item Pipe', kind: 'item pipe' }] }),
       { x: 5, y: 64, z: 0, id: 'StorageDrawers:fullDrawers2', name: 'Oak Drawers 1x2', kind: 'drawers', slots: 2, usedSlots: 1, items: [{ ...COAL, count: 12800 }], controller: { x: 9, y: 64, z: 0 } },
@@ -167,8 +160,7 @@ describe('list_containers: containers page by page', () => {
 })
 
 describe('list_drawers: every slot a drawer controller manages', () => {
-  it('What each slot holds, the real count, and in which drawer block; below lists only those under a number; empty slots become one sentence; paging says the total', async (t) => {
-    const s = setup(t)
+  it('What each slot holds, the real count, and in which drawer block; below lists only those under a number; empty slots become one sentence; paging says the total', async ({ s }) => {
     s.game.handlers['world.drawers'] = (p) => ({
       controller: { x: 9, y: 64, z: 0 },
       drawers: 120,
@@ -202,8 +194,7 @@ describe('list_drawers: every slot a drawer controller manages', () => {
 })
 
 describe('list_stock: a stretch of storage added up into one table', () => {
-  it("It reads the chests and drawers in range page by page, adds up by item, most first, and says where most of it is; machines and drawer controllers don't count; what is in automated containers is marked", async (t) => {
-    const s = setup(t)
+  it("It reads the chests and drawers in range page by page, adds up by item, most first, and says where most of it is; machines and drawer controllers don't count; what is in automated containers is marked", async ({ s }) => {
     const all: ContainerInfo[] = [
       // 130 chests: a page asks for 50 (everything in each chest is needed, and a page shouldn't be too large), so it
       // takes three pages to read them all
@@ -229,8 +220,7 @@ describe('list_stock: a stretch of storage added up into one table', () => {
     assert.deepEqual((res.data as { items: { id: string; count: number }[] }).items.map((i) => [i.id, i.count]), [['minecraft:coal', 5260], ['gregtech:gt.metaitem.01', 64]])
   })
 
-  it("Nothing in a large chest is left out: a chest of 102 kinds has all 102 in the table, without a sentence that some aren't listed", async (t) => {
-    const s = setup(t)
+  it("Nothing in a large chest is left out: a chest of 102 kinds has all 102 in the table, without a sentence that some aren't listed", async ({ s }) => {
     const things = Array.from({ length: 102 }, (_, n) => ({ id: 'demo:thing', meta: n, name: `Thing ${n}`, count: 200 - n }))
     s.game.handlers['world.containers'] = body([{ x: 12, y: 64, z: -4, id: 'IronChest:BlockIronChest', name: 'Compressed Chest', slots: 243, usedSlots: 102, items: things }])
     const res = await s.run('list_stock', { page: 3 })
@@ -238,8 +228,7 @@ describe('list_stock: a stretch of storage added up into one table', () => {
     assert.equal((res.data as { items: unknown[] }).items.length, 102)
   })
 
-  it("Filtering by name, only those under a number, and paging; with too many containers, or an old body that doesn't list a container fully, it says that the totals are incomplete", async (t) => {
-    const s = setup(t)
+  it("Filtering by name, only those under a number, and paging; with too many containers, or an old body that doesn't list a container fully, it says that the totals are incomplete", async ({ s }) => {
     // 50 kinds, each in a chest of its own, in amounts from 1 to 50
     s.game.handlers['world.containers'] = paged(Array.from({ length: 50 }, (_, n) => chest(n, [{ id: 'demo:thing', meta: n, name: `Thing ${n}`, count: n + 1 }], n === 0 ? { moreKinds: 3 } : {})))
     const few = (await s.run('list_stock', { below: 4 })).content.split('\n')
@@ -263,10 +252,9 @@ describe('list_stock: a stretch of storage added up into one table', () => {
 })
 
 describe('display names: what the server returns is called by its name in the local item table', () => {
-  it("Items in the inventory and chests, machines and things in task results all get their Chinese names; blocks in the world are matched under the same id by the English name the server gives; what the item table doesn't have stays as it is", async (t) => {
+  it("Items in the inventory and chests, machines and things in task results all get their Chinese names; blocks in the world are matched under the same id by the English name the server gives; what the item table doesn't have stays as it is", async () => {
     setFallbackLanguage('zho')
-    t.onTestFinished(() => setFallbackLanguage('eng'))
-    const s = setup(t, { names: true })
+    const s = setup({ names: true })
     const status = s.game.handlers['bot.status']!
     s.game.handlers['bot.status'] = (p) => ({
       ...(status(p) as object),
@@ -319,10 +307,9 @@ describe('display names: places with only an English name, or only an id', () =>
    * A small item table: chests have another entry of the same name for "any meta" (in the real item table everything
    * a recipe refers to has one), and pipes and machines are GregTech's.
    */
-  function names(t: { onTestFinished(fn: () => void): void }) {
-    const s = setup(t)
+  function names() {
+    const s = setup()
     const dir = tmpDir()
-    t.onTestFinished(dir.cleanup)
     const items = [
       { id: 'minecraft:chest', meta: 0, name: '箱子', en: 'Chest' },
       { id: 'minecraft:chest', meta: 32767, name: '箱子', en: 'Chest' },
@@ -336,13 +323,12 @@ describe('display names: places with only an English name, or only an id', () =>
       { id: 'othermod:hopper', meta: 0, name: '料斗', en: 'Hopper' },
     ]
     fs.writeFileSync(path.join(dir.dir, 'items.jsonl'), items.map((i) => JSON.stringify(i)).join('\n'))
-    useLocalNames(loadPackData(dir.dir).items)
-    t.onTestFinished(() => useLocalNames(undefined))
+    useLocalNames(openPackData(dir.dir).items)
     return s
   }
 
-  it("Chests, attached pipes, the chest an output bus pushes into, and the containers and machines things are in: where the body gave only an English name, it becomes the item table's display name; what can't be recognized for certain stays as it is", async (t) => {
-    const s = names(t)
+  it("Chests, attached pipes, the chest an output bus pushes into, and the containers and machines things are in: where the body gave only an English name, it becomes the item table's display name; what can't be recognized for certain stays as it is", async () => {
+    const s = names()
     s.game.handlers['world.containers'] = paged([chest(1, [], { attached: [{ x: 1, y: 65, z: 0, name: 'Brass Item Pipe', kind: 'item pipe' }, { x: 2, y: 64, z: 0, name: 'Hopper', kind: 'hopper' }] })])
     assert.equal((await s.run('list_containers')).content.split('\n')[1], '- (1,64,0) Chest [minecraft:chest] 0/27 slots used (AUTOMATED: Brass Item Pipe at (1,65,0), Hopper at (2,64,0) feeds or drains it): empty')
 
@@ -367,8 +353,8 @@ describe('display names: places with only an English name, or only an id', () =>
     assert.equal(machines[2], '    output bus (1,64,0), 0/4 slots used, keeps nothing: pushes into Chest at (1,64,1)')
   })
 
-  it('Things that have only an id in task results and failure details get their display names: what a withdrawal is missing, and in task parameters', async (t) => {
-    const s = names(t)
+  it('Things that have only an id in task results and failure details get their display names: what a withdrawal is missing, and in task parameters', async () => {
+    const s = names()
     s.game.handlers['task.list'] = () => ({
       active: { id: 't3', type: 'withdraw', state: 'running', params: { type: 'withdraw', container: { x: 1, y: 64, z: 1 }, items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 5 }] } },
       queue: [],
@@ -399,8 +385,8 @@ describe('the owner points and speaks', () => {
     ],
   }
 
-  it('Chat and whisper events carry where the speaker stands, which way they face, what they point at and what is in front of them; the line in the message for the model says only where they stood and in which dimension', (t) => {
-    setup(t, { names: true })
+  it('Chat and whisper events carry where the speaker stands, which way they face, what they point at and what is in front of them; the line in the message for the model says only where they stood and in which dimension', () => {
+    setup({ names: true })
     const ev = fromBridgeEvent({ event: 'chat', seq: 1, time: NOW, data: { player: '阿露', uuid: 'u', message: 'Alu move everything under 128 in the drawers into this chest', isBot: false, speaker: VIEW } }, 'Alu', NOW)!
     assert.deepEqual(eventLine(ev, NOW).split('\n').slice(1), [
       '  (阿露 standing at (-513,69,93) in overworld (dim 0))',
@@ -414,9 +400,8 @@ describe('the owner points and speaks', () => {
     assert.match(eventLine(plain, NOW), /Steve says: Are you there$/)
   })
 
-  it('The message the model sees when woken says where the speaker stood and nothing of what they point at; which one is meant comes from inspect_entity', async (t) => {
+  it('The message the model sees when woken says where the speaker stood and nothing of what they point at; which one is meant comes from inspect_entity', async () => {
     const h = makeAgent()
-    t.onTestFinished(h.cleanup)
     h.game.handlers['world.player'] = () => ({ name: 'Steve', isBot: false, ...VIEW })
     h.talk.enqueue(reply('', [{ id: 'who', name: 'inspect_entity', input: { player: 'Steve' } }]), reply(''))
     h.agent.handleBridgeEvent({ event: 'chat', seq: 1, time: Date.now(), data: { player: 'Steve', uuid: 'u', message: 'Alu what is in this chest', isBot: false, speaker: VIEW } })
@@ -432,8 +417,8 @@ describe('the owner points and speaks', () => {
     void chat
   })
 
-  it('inspect_entity looks up at any time where a player stands, which way they face, what they point at and which containers are in front of them; not online and an old body each have their explanation', async (t) => {
-    const s = setup(t, { names: true })
+  it('inspect_entity looks up at any time where a player stands, which way they face, what they point at and which containers are in front of them; not online and an old body each have their explanation', async () => {
+    const s = setup({ names: true })
     s.game.handlers['world.player'] = (p) => {
       if (p.name !== 'Steve') throw new BridgeError('not_found', `player ${String(p.name)} is not online`)
       return { name: 'Steve', isBot: false, ...VIEW }
@@ -478,8 +463,8 @@ describe('general screen actions: open, look at the slots, click, close', () => 
     ...more,
   })
 
-  it("What a screen looks like is clear: its own slots and your inventory's are listed separately, output slots and display-only slots are marked, what the cursor holds is said, and items have their display names; clicking a slot gives the body exactly left click, right click or Shift", async (t) => {
-    const s = setup(t, { names: true })
+  it("What a screen looks like is clear: its own slots and your inventory's are listed separately, output slots and display-only slots are marked, what the cursor holds is said, and items have their display names; clicking a slot gives the body exactly left click, right click or Shift", async () => {
+    const s = setup({ names: true })
     s.game.handlers['screen.open'] = () => screen()
     s.game.handlers['screen.look'] = () => screen()
     s.game.handlers['screen.click'] = () => screen({ cursor: { ...COAL, count: 8 } })
@@ -514,8 +499,7 @@ describe('general screen actions: open, look at the slots, click, close', () => 
     assert.deepEqual(s.game.callsOf('screen.open').at(-1), { bot: 'Alu', item: { id: 'Backpack:backpack' } })
   })
 
-  it("When it can't be opened the reason is given; without a target it looks at the screen already open; an item can be opened in the context of clicking a block", async (t) => {
-    const s = setup(t)
+  it("When it can't be opened the reason is given; without a target it looks at the screen already open; an item can be opened in the context of clicking a block", async ({ s }) => {
     s.game.handlers['screen.open'] = () => {
       throw new BridgeError('busy', 'a task is running')
     }
@@ -555,8 +539,7 @@ describe('ME terminal (Applied Energistics): treated as a container holding the 
   const terminal = (x: number, extra: Partial<ContainerInfo> = {}): ContainerInfo => ({ x, y: 64, z: -4, id: BUS, name: 'ME Terminal', kind: 'me_terminal', side: 'south', online: true, network: NET, items: [], ...extra })
   const STORED = [{ ...COAL, count: 70000 }, { ...STEEL, count: 12 }]
 
-  it('list_containers: a terminal says which face it is on and that what is listed is in the network; another terminal of the same network points to it instead of saying "empty"; a dark terminal says that it can\'t be seen into', async (t) => {
-    const s = setup(t)
+  it('list_containers: a terminal says which face it is on and that what is listed is in the network; another terminal of the same network points to it instead of saying "empty"; a dark terminal says that it can\'t be seen into', async ({ s }) => {
     s.game.handlers['world.containers'] = body([
       terminal(12, { kinds: 2, items: STORED }),
       terminal(14, { sameNetworkAs: { x: 12, y: 64, z: -4 } }),
@@ -571,8 +554,7 @@ describe('ME terminal (Applied Energistics): treated as a container holding the 
     ])
   })
 
-  it('list_stock: a network counts only once and says that it is an ME network, taken from through the terminal; a dark terminal is said not to be in the totals', async (t) => {
-    const s = setup(t)
+  it('list_stock: a network counts only once and says that it is an ME network, taken from through the terminal; a dark terminal is said not to be in the totals', async ({ s }) => {
     s.game.handlers['world.containers'] = body([
       chest(11, [{ ...COAL, count: 2 }], { z: -4 }),
       terminal(12, { kinds: 2, items: STORED }),
@@ -587,8 +569,7 @@ describe('ME terminal (Applied Energistics): treated as a container holding the 
     ])
   })
 
-  it('When looking farther than the body can at once, split into blocks: with a terminal of the same network in each of two blocks, each comes with the things, and together they still count only once', async (t) => {
-    const s = setup(t)
+  it('When looking farther than the body can at once, split into blocks: with a terminal of the same network in each of two blocks, each comes with the things, and together they still count only once', async ({ s }) => {
     // The body is asked once per part, and in each the nearest terminal has the whole network's contents
     s.game.handlers['world.containers'] = body([terminal(12, { kinds: 2, items: STORED }), terminal(90, { kinds: 2, items: STORED })])
     const stock = await s.run('list_stock', { radius: 100 })
@@ -598,8 +579,7 @@ describe('ME terminal (Applied Energistics): treated as a container holding the 
     assert.match(list.content, /\n- \(90,64,-4\) ME Terminal .*: the same ME network as the terminal at \(12,64,-4\); its contents are listed there$/)
   })
 
-  it("find_in_storage: when something is in an ME network it says which terminal to take it from; split into blocks, the same network isn't counted twice", async (t) => {
-    const s = setup(t)
+  it("find_in_storage: when something is in an ME network it says which terminal to take it from; split into blocks, the same network isn't counted twice", async ({ s }) => {
     // Each part saw a terminal of this network (at different positions) and reported the whole network's numbers
     s.game.handlers['world.stock'] = (p) => ({
       items: [{ id: 'minecraft:coal', meta: 0, total: 70000, places: [{ x: Number(p.x ?? 10), y: 64, z: Number(p.z ?? -4), container: 'ME Terminal', kind: 'me_terminal', side: 'south', network: NET, count: 70000 }] }],
@@ -615,8 +595,7 @@ describe('ME terminal (Applied Energistics): treated as a container holding the 
     assert.equal((wide.data as { items: { total: number; places: unknown[] }[] }).items[0]!.places.length, 1)
   })
 
-  it('A network with more kinds than the body gives at once: it says that only this many are listed, and not that the body is too old', async (t) => {
-    const s = setup(t)
+  it('A network with more kinds than the body gives at once: it says that only this many are listed, and not that the body is too old', async ({ s }) => {
     s.game.handlers['world.containers'] = body([terminal(12, { kinds: 2300, items: STORED, moreKinds: 2298 })])
     const res = await s.run('list_stock', {})
     assert.match(res.content, /An ME network holding more than 2000 kinds is counted only as far as that: find_in_storage still finds any particular item in it\./)
@@ -631,8 +610,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
   // Ender chests with the same owner and color: several blocks open the same inventory
   const ender = (n: number, items: ContainerInfo['items']): ContainerInfo => ({ x: n, y: 64, z: 0, id: 'EnderStorage:enderChest', name: 'Ender Chest', slots: 27, usedSlots: items?.length ?? 0, items, shared: 'ender:global/1911' })
 
-  it('list_stock counts a super chest as storage with its real amount; ender chests of the same color count only once', async (t) => {
-    const s = setup(t)
+  it('list_stock counts a super chest as storage with its real amount; ender chests of the same color count only once', async ({ s }) => {
     s.game.handlers['world.containers'] = paged([superChest(0, 10000), ender(1, [{ ...COAL, count: 30 }]), ender(2, [{ ...COAL, count: 30 }]), chest(3, [{ ...COAL, count: 5 }])])
     const res = await s.run('list_stock', { radius: 32 })
     assert.deepEqual(res.content.split('\n'), [
@@ -642,16 +620,14 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     ])
   })
 
-  it("list_containers gives a super chest's real amount and capacity, and says that an ender chest is the same one as those of its color", async (t) => {
-    const s = setup(t)
+  it("list_containers gives a super chest's real amount and capacity, and says that an ender chest is the same one as those of its color", async ({ s }) => {
     s.game.handlers['world.containers'] = () => ({ containers: [superChest(0, 10000), ender(1, [{ ...COAL, count: 30 }])], total: 2 })
     const listed = (await s.run('list_containers')).content.split('\n')
     assert.equal(listed[1], '- (0,64,0) 超级箱 I [gregtech:gt.blockmachines] [bulk storage] 1/1 slots used (holds one kind of item in bulk; real count, room for 4000000 in all): 10000× gregtech:gt.metaitem.01/11305 "Steel Ingot"')
     assert.equal(listed[2], '- (1,64,0) Ender Chest [EnderStorage:enderChest] 1/27 slots used (one inventory shared with the blocks linked to it, such as ender chests of the same colours or linked ender barrels: what it holds is counted once, at one of them): 30× minecraft:coal "Coal"')
   })
 
-  it('When find_in_storage looks far and in blocks, the same ender chest inventory reported once in several blocks counts only once', async (t) => {
-    const s = setup(t)
+  it('When find_in_storage looks far and in blocks, the same ender chest inventory reported once in several blocks counts only once', async ({ s }) => {
     // There is an ender chest of the same color in every part: the body reports it once per part
     s.game.handlers['world.stock'] = (p) => ({
       containersLookedInto: 1,
@@ -663,8 +639,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.equal((res.data as StockResult).items![0]!.places!.length, 1)
   })
 
-  it('When find_in_storage looks in blocks, every block tells the body the whole area they cover together: a container a storage bus faces counts only once in other blocks too', async (t) => {
-    const s = setup(t)
+  it('When find_in_storage looks in blocks, every block tells the body the whole area they cover together: a container a storage bus faces counts only once in other blocks too', async ({ s }) => {
     s.game.handlers['world.stock'] = () => ({ containersLookedInto: 0, items: [{ ...STEEL, total: 0, places: [] }] })
     await s.run('find_in_storage', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 128, at: { x: 0, y: 64, z: 0 } })
     const calls = s.game.callsOf('world.stock') as { x: number; y: number; z: number; radius: number; areas?: { x1: number; y1: number; z1: number; x2: number; y2: number; z2: number }[] }[]
@@ -680,8 +655,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.ok(area![0]!.x1 <= -128 && area![0]!.x2 >= 128)
   })
 
-  it('When list_stock reads in blocks, every block tells the body the whole area they cover together', async (t) => {
-    const s = setup(t)
+  it('When list_stock reads in blocks, every block tells the body the whole area they cover together', async ({ s }) => {
     s.game.handlers['world.containers'] = () => ({ containers: [], total: 0, offset: 0 })
     await s.run('list_stock', { radius: 64, at: { x: 0, y: 64, z: 0 } })
     const calls = s.game.callsOf('world.containers') as { areas?: { x1: number; x2: number }[] }[]
@@ -721,8 +695,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.equal(merged.dropped, 80)
   })
 
-  it('find_in_storage in blocks: an ender chest reported once in the network and once in another block counts only once put together', async (t) => {
-    const s = setup(t)
+  it('find_in_storage in blocks: an ender chest reported once in the network and once in another block counts only once put together', async ({ s }) => {
     // The first part has the network's own 30 and the ender chest its bus faces (out of range, with readBy), and the
     // other part the same ender chest (within its range)
     s.game.handlers['world.stock'] = (p) => {
@@ -740,15 +713,13 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.deepEqual(item.places!.map((p) => p.count).sort((a, b) => a - b), [30, 100])
   })
 
-  it("find_in_storage: a network read through an interface: it says through which network's terminal it was read", async (t) => {
-    const s = setup(t)
+  it("find_in_storage: a network read through an interface: it says through which network's terminal it was read", async ({ s }) => {
     s.game.handlers['world.stock'] = () => ({ containersLookedInto: 1, items: [{ ...STEEL, total: 100, places: [{ x: 5, y: 64, z: 0, container: 'ME Terminal', kind: 'me_terminal', network: 'B', through: 'A', count: 100 }] }] })
     const res = await s.run('find_in_storage', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 16 })
     assert.match(res.content, /\(5,64,0\) ME Terminal \[ME network B, through this terminal\]: 100/)
   })
 
-  it('list_stock: whichever one of a shared inventory has a hopper attached, the whole of it counts as automated, no matter which is listed first', async (t) => {
-    const s = setup(t)
+  it('list_stock: whichever one of a shared inventory has a hopper attached, the whole of it counts as automated, no matter which is listed first', async ({ s }) => {
     const hopper = [{ x: 2, y: 65, z: 0, name: 'Hopper', kind: 'hopper' }]
     s.game.handlers['world.containers'] = paged([ender(1, [{ ...COAL, count: 30 }]), { ...ender(2, [{ ...COAL, count: 30 }]), attached: hopper }])
     const res = await s.run('list_stock', { radius: 32 })
@@ -757,8 +728,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
 
   const terminalOf = (x: number, network: string, items: ContainerInfo['items'], extra: Partial<ContainerInfo> = {}): ContainerInfo => ({ x, y: 64, z: 0, id: 'appliedenergistics2:tile.BlockCableBus', name: 'ME Terminal', kind: 'me_terminal', side: 'north', online: true, network, items, ...extra })
 
-  it("list_stock: an ME terminal counts only what is in the network's own storage (own), and a super chest its bus faces counts as a super chest", async (t) => {
-    const s = setup(t)
+  it("list_stock: an ME terminal counts only what is in the network's own storage (own), and a super chest its bus faces counts as a super chest", async ({ s }) => {
     // The network lists 10500, of which 10000 are in the super chest seen by a storage bus
     s.game.handlers['world.containers'] = paged([{ ...superChest(0, 10000), readBy: ['A'] }, terminalOf(5, 'A', [{ ...STEEL, count: 10500, own: 500 }])])
     const res = await s.run('list_stock', { radius: 32 })
@@ -768,15 +738,13 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.match(listed, /an ME network's storage bus faces it \(A\)/)
   })
 
-  it("list_stock: without own, everything in a terminal counts as the network's own", async (t) => {
-    const s = setup(t)
+  it("list_stock: without own, everything in a terminal counts as the network's own", async ({ s }) => {
     s.game.handlers['world.containers'] = paged([terminalOf(5, 'A', [{ ...COAL, count: 130 }])])
     const res = await s.run('list_stock', { radius: 32 })
     assert.match(res.content, /^- 130× Coal \[minecraft:coal\]: \(5,64,0\) ME network 130$/m)
   })
 
-  it('list_stock: a network read through an interface (me_network) counts only once: when its terminal is listed in another block too, the first stays', async (t) => {
-    const s = setup(t)
+  it('list_stock: a network read through an interface (me_network) counts only once: when its terminal is listed in another block too, the first stays', async ({ s }) => {
     const reached: ContainerInfo = { x: 5, y: 64, z: 0, id: 'appliedenergistics2:tile.BlockCableBus', name: 'ME Terminal', kind: 'me_network', network: 'B', through: 'A', items: [{ ...COAL, count: 100 }] }
     const a = terminalOf(5, 'A', [{ ...COAL, count: 130, own: 30 }])
     const b = terminalOf(90, 'B', [{ ...COAL, count: 100 }])
@@ -786,8 +754,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.match((await s.run('list_containers')).content, /ME network B, reached through an interface by the network of the terminal at \(5,64,0\); withdraw there/)
   })
 
-  it('list_stock in blocks: a network read through an interface and the terminal that read it are at the same position, and both stay', async (t) => {
-    const s = setup(t)
+  it('list_stock in blocks: a network read through an interface and the terminal that read it are at the same position, and both stay', async ({ s }) => {
     // Only in the first part: A's terminal (30 of its own) and B read through A (100, with no terminal here), with
     // entries at the same position; B in turn reads C (20)
     const reached = (network: string, count: number): ContainerInfo => ({ x: 5, y: 64, z: 0, id: 'appliedenergistics2:tile.BlockCableBus', name: 'ME network', kind: 'me_network', network, through: 'A', items: [{ ...COAL, count }] })
@@ -801,8 +768,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.match(res.content, /^- 150× Coal \[minecraft:coal\]: /m)
   })
 
-  it("list_containers in blocks: a chest outside the range that several blocks report, and a network that already has a terminal, are listed only once, and it isn't said that not everything was read", async (t) => {
-    const s = setup(t)
+  it("list_containers in blocks: a chest outside the range that several blocks report, and a network that already has a terminal, are listed only once, and it isn't said that not everything was read", async ({ s }) => {
     // Each part reports the same chest out of range; the first has B's terminal, the second reads B through A
     // (me_network)
     const far = chest(500, [{ ...COAL, count: 10 }], { readBy: ['B'], outOfRange: true })
@@ -819,20 +785,19 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.equal((res.content.match(/\(500,64,0\)/g) ?? []).length, 1)
   })
 
-  it('A block in another dimension and one at the same position here are two places: neither merging world.stock nor reading in blocks makes them one', async (t) => {
+  it('A block in another dimension and one at the same position here are two places: neither merging world.stock nor reading in blocks makes them one', async () => {
     const here = { x: 1, y: 64, z: 0, container: 'Chest', count: 12 }
     const nether = { x: 1, y: 64, z: 0, container: 'Chest', count: 40, dim: -1, readBy: ['A'] }
     const merged = mergeStockPlaces([[here], [nether], [{ ...nether }]])
     assert.deepEqual(merged.places.map((p) => p.count), [12, 40])
     assert.equal(merged.dropped, 40)
-    const s = setup(t)
+    const s = setup()
     s.game.handlers['world.containers'] = paged([chest(1, [{ ...COAL, count: 12 }]), chest(1, [{ ...COAL, count: 40 }], { dim: -1, readBy: ['A'], outOfRange: true })])
     const res = await s.run('list_stock', { radius: 64, at: { x: 0, y: 64, z: 0 } })
     assert.match(res.content, /^- 52× Coal \[minecraft:coal\]: \(1,64,0\) in dim -1 40, \(1,64,0\) 12$/m)
   })
 
-  it('list_containers radius 0: everything in a terminal is listed', async (t) => {
-    const s = setup(t)
+  it('list_containers radius 0: everything in a terminal is listed', async ({ s }) => {
     const many = Array.from({ length: 40 }, (_, k) => ({ id: `minecraft:item${k}`, meta: 0, name: `Item ${k}`, count: 100 - k }))
     s.game.handlers['world.containers'] = paged([terminalOf(5, 'A', many)])
     const res = await s.run('list_containers', { radius: 0, at: { x: 5, y: 64, z: 0 } })
@@ -840,8 +805,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.doesNotMatch(res.content, /more kinds/)
   })
 
-  it('list_stock: a machine counts as storage only when an ME storage bus faces it', async (t) => {
-    const s = setup(t)
+  it('list_stock: a machine counts as storage only when an ME storage bus faces it', async ({ s }) => {
     const machine = (x: number, extra: Partial<ContainerInfo> = {}): ContainerInfo => ({ x, y: 64, z: 0, id: 'gregtech:gt.blockmachines', name: 'Output Bus', kind: 'machine', slots: 1, usedSlots: 1, items: [{ ...COAL, count: 64 }], ...extra })
     s.game.handlers['world.containers'] = paged([machine(1), machine(2, { readBy: ['A'] })])
     const res = await s.run('list_stock', { radius: 32 })
@@ -849,8 +813,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.match(res.content, /the own slots of 1 machine\(s\) and drawer controller\(s\) not counted/)
   })
 
-  it('list_stock: the same block read in several blocks (the same position) counts only once, and the readBy are merged', async (t) => {
-    const s = setup(t)
+  it('list_stock: the same block read in several blocks (the same position) counts only once, and the readBy are merged', async ({ s }) => {
     // The same chest in two answers: one with A's bus, one without
     s.game.handlers['world.containers'] = paged([chest(1, [{ ...COAL, count: 100 }], { readBy: ['A'] }), chest(1, [{ ...COAL, count: 100 }], { readBy: ['B'] })])
     const res = await s.run('list_stock', { radius: 32 })
@@ -867,8 +830,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.equal(out[2]!.items!.length, 0)
   })
 
-  it("list_containers: a drawer controller's slave block says which controller it is connected to", async (t) => {
-    const s = setup(t)
+  it("list_containers: a drawer controller's slave block says which controller it is connected to", async ({ s }) => {
     const slave: ContainerInfo = { x: 4, y: 64, z: 0, id: 'StorageDrawers:controllerSlave', name: 'Controller Slave', kind: 'drawer_controller', slaveOf: { x: 5, y: 64, z: 0 }, slots: 0, usedSlots: 0, items: [] }
     s.game.handlers['world.containers'] = () => ({ containers: [slave], total: 1 })
     const listed = (await s.run('list_containers')).content

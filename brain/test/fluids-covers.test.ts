@@ -9,14 +9,15 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { setFallbackLanguage } from '../src/i18n/index.ts'
-import { loadPackData } from '../src/packdata/index.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { makeAgent, modelCalls } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
-import { tmpDir } from './helpers.ts'
+import { openPackData, tmpDir } from './helpers.ts'
+
+const it = base.extend('h', () => setup())
 
 const GT = 'gregtech:gt.metaitem.01'
 const NEI = 'NotEnoughItems:neiFluidDisplay'
@@ -100,7 +101,7 @@ const HATCH_SAVED = {
   'gt.covers': [{ side: 4, item: { item: GT, meta: 32380, count: 1, name: 'Basic Item Holder' } }],
 }
 
-function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, settings: { toolResultMaxChars?: number } = {}): AgentHarness {
+function setup(settings: { toolResultMaxChars?: number } = {}): AgentHarness {
   const tmp = tmpDir()
   const dir = path.join(tmp.dir, 'packdata')
   fs.mkdirSync(dir, { recursive: true })
@@ -108,16 +109,10 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, sett
   fs.writeFileSync(path.join(dir, 'items.jsonl'), lines(ITEMS))
   fs.writeFileSync(path.join(dir, 'handlers.json'), JSON.stringify(HANDLERS))
   fs.writeFileSync(path.join(dir, 'recipes.jsonl'), lines(RECIPES))
-  const packdata = loadPackData(dir)
+  const packdata = openPackData(dir)
   // This is how it is set when the brain starts: items and fluids are both called by their display names
   useLocalNames(packdata.items, packdata.fluids)
   const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir, packdata }), packdata, settings })
-  t.onTestFinished(async () => {
-    await h.agent.stop()
-    useLocalNames(undefined)
-    packdata.recipes?.close()
-    tmp.cleanup()
-  })
   const g = h.game.handlers
   g['world.machines'] = () => ({ machines: MACHINES, total: MACHINES.length })
   g['world.find'] = () => ({ matches: [], total: 0 })
@@ -169,8 +164,7 @@ const WEST = 'cover on its west face: Basic Item Holder [gregtech:gt.metaitem.01
 const SOUTH = 'cover on its south face: Basic Item Holder [gregtech:gt.metaitem.01/32380], 0/9 slots used: empty'
 
 describe('what is inside covers', () => {
-  it('Finding a mold that is in a cover on some face of a machine: find_in_storage says which machine, which face and which cover, and how to write the container to take it from; taken that way, the container the body gets has the face and "sneaking"', async (t) => {
-    const h = setup(t)
+  it('Finding a mold that is in a cover on some face of a machine: find_in_storage says which machine, which face and which cover, and how to write the container to take it from; taken that way, the container the body gets has the face and "sneaking"', async ({ h }) => {
     const found = await modelCalls(h, 'find_in_storage', { items: [{ id: GT, meta: 32322 }], radius: 32 })
     assert.deepEqual(found.content.split('\n'), [
       'Looked into 7 container(s) within 32 blocks of you. withdraw_items takes things out (container = the position, items = the exact id/meta).',
@@ -189,8 +183,7 @@ describe('what is inside covers', () => {
     assert.equal((await modelCalls(h, 'withdraw_items', { container: { ...SOLIDIFIER, side: 'left' }, items: [{ id: GT }] })).content, 'Invalid arguments for withdraw_items: container.side must be one of: down, up, north, south, west, east')
   })
 
-  it("Without a range (looking over the whole base): a machine's own slots and the covers on its faces are different places, and the same place found in all four overlapping directions counts only once", async (t) => {
-    const h = setup(t)
+  it("Without a range (looking over the whole base): a machine's own slots and the covers on its faces are different places, and the same place found in all four overlapping directions counts only once", async ({ h }) => {
     h.game.handlers['world.stock'] = () => ({
       containersLookedInto: 3,
       items: [{ id: GT, meta: 32322, total: 3, places: [
@@ -203,8 +196,7 @@ describe('what is inside covers', () => {
     assert.deepEqual(places, [['cover', 'west', 1, 'Basic Item Holder'], ['cover', 'south', 1, 'Basic Item Holder'], ['machine', null, 1, null]])
   })
 
-  it("Opening a cover's own screen: open_screen passes on which face, which point and whether to sneak to the body; when the block isn't given it says so", async (t) => {
-    const h = setup(t)
+  it("Opening a cover's own screen: open_screen passes on which face, which point and whether to sneak to the body; when the block isn't given it says so", async ({ h }) => {
     const opened = await modelCalls(h, 'open_screen', { at: SOLIDIFIER, side: 'west', sneak: true })
     assert.match(opened.content, /^Screen "Basic Item Holder"/)
     await modelCalls(h, 'open_screen', { at: SOLIDIFIER, side: 'up', hit: { x: 0.5, y: 1, z: 0.25 } })
@@ -216,8 +208,7 @@ describe('what is inside covers', () => {
     assert.deepEqual([lost.isError, lost.content], [true, '"side" and "hit" say how to click a block: give the block as "at".'])
   })
 
-  it('Looking at a machine, at a stretch of containers and at the machines nearby: the covers on each face and what is in them are all listed, with how to reach them; the stock table counts what is in covers', async (t) => {
-    const h = setup(t)
+  it('Looking at a machine, at a stretch of containers and at the machines nearby: the covers on each face and what is in them are all listed, with how to reach them; the stock table counts what is in covers', async ({ h }) => {
     assert.deepEqual((await modelCalls(h, 'inspect_block', SOLIDIFIER)).content.split('\n'), [
       '(-525,70,41): gregtech:gt.blockmachines "Basic Fluid Solidifier" [solid, tileEntity, inventory] hardness 2',
       'tank: 144 of 16000 mB Molten Steel [fluid molten.steel]',
@@ -256,10 +247,9 @@ describe('what is inside covers', () => {
 })
 
 describe('fluids', () => {
-  it("In Chinese, fluids in a machine's status have the Chinese name from the game (石油, 含硫轻燃油), and the data a program gets keeps the English original; tanks and covers are complete in the data", async (t) => {
+  it("In Chinese, fluids in a machine's status have the Chinese name from the game (石油, 含硫轻燃油), and the data a program gets keeps the English original; tanks and covers are complete in the data", async () => {
     setFallbackLanguage('zho')
-    t.onTestFinished(() => setFallbackLanguage('eng'))
-    const h = setup(t)
+    const h = setup()
     const tower = (await modelCalls(h, 'find_machines', { radius: 32 })).content.split('\n').slice(7, 12)
     assert.deepEqual(tower, [
       '- (-518,69,56) "蒸馏塔": multiblock, formed, runs "蒸馏塔" recipes, tier HV (512 V), idle (it says: Not enough output space), 16 blocks away',
@@ -280,8 +270,7 @@ describe('fluids', () => {
     })
   })
 
-  it('Fluids can be found by Chinese name, English name or internal name; it says that it is a fluid and how to look up recipes with it; NEI\'s "fluid display" item says which fluid it pictures; with one character wrong it gives similar names', async (t) => {
-    const h = setup(t)
+  it('Fluids can be found by Chinese name, English name or internal name; it says that it is a fluid and how to look up recipes with it; NEI\'s "fluid display" item says which fluid it pictures; with one character wrong it gives similar names', async ({ h }) => {
     const HOW = 'A fluid is not an item: find_recipes (how it is made) and the library function find_uses (what takes it) are asked with "fluid" instead of "id": its name, or the internal name in the brackets.'
     assert.deepEqual((await modelCalls(h, 'find_item', { query: '含硫轻燃油' })).content.split('\n'), [
       '"含硫轻燃油" matches 1 item(s), most alike first.',
@@ -308,8 +297,7 @@ describe('fluids', () => {
     )
   })
 
-  it("Looking up recipes by fluid: how molten steel is made: which machine, what it takes, and how much is in the tank of the machine nearby now; of two fluids with the same name it has to choose; asked with NEI's fluid display item, the answer is about that fluid; recipes in which another mod draws the fluid as an item count too", async (t) => {
-    const h = setup(t)
+  it("Looking up recipes by fluid: how molten steel is made: which machine, what it takes, and how much is in the tank of the machine nearby now; of two fluids with the same name it has to choose; asked with NEI's fluid display item, the answer is about that fluid; recipes in which another mod draws the fluid as an item count too", async ({ h }) => {
     const made = (await modelCalls(h, 'find_recipes', { fluid: 'molten.steel' })).content.split('\n')
     assert.deepEqual(made.slice(0, 3), [
       "Molten Steel [fluid molten.steel] can be made 1 way(s), 1 recipe(s) in all. Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:",
@@ -333,8 +321,7 @@ describe('fluids', () => {
     assert.equal((await modelCalls(h, 'find_recipes', { id: GT, fluid: 'oil' })).content, 'Give exactly one of "id" (an item) or "fluid" (a fluid: its name, or its internal name such as molten.steel).')
   })
 
-  it('The fluid a recipe needs is no longer "can\'t be seen": how much molten steel is in the solidifier\'s tank now and how much a round takes is written truthfully; starting work by the recipe says how much is in the tank too; only when the body reported no tank does it say that none was reported', async (t) => {
-    const h = setup(t)
+  it('The fluid a recipe needs is no longer "can\'t be seen": how much molten steel is in the solidifier\'s tank now and how much a round takes is written truthfully; starting work by the recipe says how much is in the tank too; only when the body reported no tank does it say that none was reported', async ({ h }) => {
     const ring = (await modelCalls(h, 'find_recipes', { id: GT, meta: 28305 })).content.split('\n')
     assert.deepEqual(ring.slice(1, 3), [
       '1. 流体固化器 — 1 recipe(s); CAN RUN NOW on Basic Fluid Solidifier at (-525,70,41) LV',
@@ -345,8 +332,7 @@ describe('fluids', () => {
     assert.match(started.content, / This recipe also takes 72 mB Molten Steel in all, from inside the machine \(its tank, or a multiblock's input hatch\)\. Its tanks now hold 144 mB Molten Steel\.$/)
   })
 
-  it('The body didn\'t report a machine\'s tanks: it says truthfully that they can\'t be read and points to how to see all its data, instead of saying "none"', async (t) => {
-    const h = setup(t)
+  it('The body didn\'t report a machine\'s tanks: it says truthfully that they can\'t be read and points to how to see all its data, instead of saying "none"', async ({ h }) => {
     // The same solidifier, only this time the body gave no tanks
     const solidifier: Record<string, unknown> = { ...MACHINES[0]! }
     delete solidifier.tanks
@@ -357,8 +343,7 @@ describe('fluids', () => {
     assert.match((await modelCalls(h, 'process_items', { machine: SOLIDIFIER, recipe: 1, moldInside: true })).content, / What its tanks hold is not reported; inspect_block with "detail" shows everything the machine keeps\.$/)
   })
 
-  it('Which recipe a machine is on now: filtering by way of making + the fluid that goes in + the circuit number leaves exactly that one, with all products and amounts; filtering by product and by ingredient works too', async (t) => {
-    const h = setup(t)
+  it('Which recipe a machine is on now: filtering by way of making + the fluid that goes in + the circuit number leaves exactly that one, with all products and amounts; filtering by product and by ingredient works too', async ({ h }) => {
     // The query find_machines gives below the distillation tower, copied as it is
     const running = await program(h, `const r = await tool('find_uses', { fluid: "oil", way: "蒸馏塔", circuit: 9 }); return { text: r.text.split('\\n'), data: r.data }`)
     assert.deepEqual(running.text, [
@@ -399,8 +384,7 @@ describe('fluids', () => {
     assert.equal((await modelCalls(h, 'find_recipes', { fluid: LIGHT, circuit: 5 })).content.split('\n')[0], 'No recipe for Sulfuric Light Fuel [fluid liquid_sufluriclight_fuel] with programmed circuit 5 (3 recipe(s) before the "contains" and "circuit" filter; 3 in all). Try another word: part of an ingredient\'s Chinese or English name, id or ore name.')
   })
 
-  it('Counting total materials with a fluid step: 5 steel rings need 180 mB of molten steel, and with the recipe that gives it named, it is multiplied down by mB: a round of the extractor gives 144, so 2 steel plates are melted (108 mB more than needed); a fluid without a named recipe is recorded as to be supplied, with which tank holds how much now; fluids with the same name can be told apart by the registry name', async (t) => {
-    const h = setup(t)
+  it('Counting total materials with a fluid step: 5 steel rings need 180 mB of molten steel, and with the recipe that gives it named, it is multiplied down by mB: a round of the extractor gives 144, so 2 steel plates are melted (108 mB more than needed); a fluid without a named recipe is recorded as to be supplied, with which tank holds how much now; fluids with the same name can be told apart by the registry name', async ({ h }) => {
     // Computed from zero (without looking at stock): the solidifier's recipe is named for the steel ring and the
     // extractor's for the molten steel
     const sum = await program(h, `const r = await tool('total_materials', { id: '${GT}', meta: 28305, count: 5, stock: false, recipes: [1, 0] }); return { text: r.text.split('\\n'), data: r.data }`)
@@ -448,8 +432,7 @@ describe('fluids', () => {
 })
 
 describe("all of a block's data (inspect_block's detail)", () => {
-  it('Looking into why an output hatch is empty and still says "not enough output space": what it says itself and all the data in its save are given as they are (the locked fluid is in there), with the display names of internal names; path looks at only a part', async (t) => {
-    const h = setup(t)
+  it('Looking into why an output hatch is empty and still says "not enough output space": what it says itself and all the data in its save are given as they are (the locked fluid is in there), with the display names of internal names; path looks at only a part', async ({ h }) => {
     const plain = (await modelCalls(h, 'inspect_block', HATCH)).content
     assert.equal(plain, '(-518,70,58): gregtech:gt.blockmachines "Output Hatch (HV)" [solid, tileEntity, inventory] hardness 2\ntank: empty (holds up to 16000 mB)')
     const detail = await modelCalls(h, 'inspect_block', { ...HATCH, detail: true })
@@ -491,8 +474,7 @@ describe("all of a block's data (inspect_block's detail)", () => {
     assert.equal((await modelCalls(h, 'inspect_block', { x: 0, y: 60, z: 0, detail: true })).content, '(0,60,0): minecraft:stone "Stone" [solid] hardness 1.5\nIt keeps no data of its own (this block keeps no data of its own: its id and meta are all there is).')
   })
 
-  it('A program gets the same data with no key missing and nothing changed: a loop can scan one setting over a stretch of machines', async (t) => {
-    const h = setup(t)
+  it('A program gets the same data with no key missing and nothing changed: a loop can scan one setting over a stretch of machines', async ({ h }) => {
     const got = await program(h, `const r = await tool('inspect_block', { x: ${HATCH.x}, y: ${HATCH.y}, z: ${HATCH.z}, detail: true }); return { locked: r.data.saved.lockedFluidName, keys: Object.keys(r.data.saved), says: r.data.says, cover: r.data.saved['gt.covers'][0].item, shown: r.data.saved.mDisplayed, name: r.data.name }`)
     assert.deepEqual(got, {
       locked: 'gas_gas',
@@ -506,8 +488,8 @@ describe("all of a block's data (inspect_block's detail)", () => {
     })
   })
 
-  it('The saved data is more than a result can hold: as many entries as fit, saying how long it is in all and how long each entry is, so one can be picked to look into with path; the data a program gets is complete all the same', async (t) => {
-    const h = setup(t, { toolResultMaxChars: 900 })
+  it('The saved data is more than a result can hold: as many entries as fit, saying how long it is in all and how long each entry is, so one can be picked to look into with path; the data a program gets is complete all the same', async () => {
+    const h = setup({ toolResultMaxChars: 900 })
     const big = { mMode: 9, Inventory: Array.from({ length: 30 }, (_, n) => ({ item: 'minecraft:cobblestone', meta: 0, count: 64, name: 'Cobblestone', Slot: n })), lockedFluidName: 'gas_gas' }
     h.game.handlers['world.block'] = (p) => ({ ...BLOCK, id: 'gregtech:gt.blockmachines', meta: 0, name: 'Output Hatch (HV)', ...(p.detail === true ? { class: 'X', saved: big, savedCut: true } : {}) })
     const res = await modelCalls(h, 'inspect_block', { ...HATCH, detail: true })

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
@@ -18,12 +18,13 @@ import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
 import { S, writeStructureFixture } from './fixture-structures.ts'
 import { tmpDir } from './helpers.ts'
 
+const it = base.extend('s', () => setup())
+
 type Block = { id: string; meta: number }
 const HATCH: Block = { id: 'gregtech:gt.blockmachines', meta: 5 }
 
-function setup(t: { onTestFinished(fn: () => void): void }, opts: { structures?: boolean; badLine?: boolean } = {}) {
+function setup(opts: { structures?: boolean; badLine?: boolean } = {}) {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   if (opts.structures !== false) writeStructureFixture(tmp.dir, opts.badLine ? ['{"id":"x","size":"not a size"}'] : [])
   const said: string[] = []
   const packdata = loadPackData(tmp.dir, (m) => said.push(m))
@@ -104,11 +105,11 @@ function buildFacingWest(put: (x: number, y: number, z: number, b: Block | null)
 }
 
 describe('multiblock structures: local packdata', () => {
-  it("structures.jsonl is loaded when it is there (lines that aren't recognized are skipped, which is said), and counts as absent when it isn't; the three library functions aren't in the tool list sent to the model, and can be called in programs (also in the query-only run_program)", (t) => {
-    const s = setup(t, { badLine: true })
+  it("structures.jsonl is loaded when it is there (lines that aren't recognized are skipped, which is said), and counts as absent when it isn't; the three library functions aren't in the tool list sent to the model, and can be called in programs (also in the query-only run_program)", () => {
+    const s = setup({ badLine: true })
     assert.ok(s.said.includes('Multiblock structures: 4 machines, 10 tier structures (skipped 1 unreadable line).'), s.said.join('\n'))
     assert.deepEqual(s.packdata.structures!.get(S.centrifuge.id, S.centrifuge.meta)!.rows.map((r) => [r.tiers, r.size, r.blocks.map((b) => b.n)]), [[[1], [3, 2, 3], [15, 1, 1]], [[2], [3, 2, 3], [15, 1, 1]]])
-    const none = setup(t, { structures: false })
+    const none = setup({ structures: false })
     assert.equal(none.packdata.structures, undefined)
     assert.equal(none.said.some((m) => m.includes('多方块')), false)
     // They aren't in the model's tool list (whether or not it can see images); run_program may call them
@@ -118,8 +119,7 @@ describe('multiblock structures: local packdata', () => {
     }
   })
 
-  it("Taken as data in a program: data.structure takes a machine by Chinese name or the controller's id/meta and gives the structure, materials and notes of each tier; when several share a name the id/meta is needed", async (t) => {
-    const s = setup(t)
+  it("Taken as data in a program: data.structure takes a machine by Chinese name or the controller's id/meta and gives the structure, materials and notes of each tier; when several share a name the id/meta is needed", async ({ s }) => {
     const res = await s.model('run_program', {
       code: `
         const m = data.structure('大型蒸汽离心机')
@@ -151,8 +151,7 @@ describe('multiblock structures: local packdata', () => {
 })
 
 describe('multiblock structures: library functions (called in a program with await tool(…))', () => {
-  it('find_structure: which tiers there are, which blocks each needs, the machine\'s own notes on its structure, and what differs between two tiers; with many tiers it separates "the same in every tier" from "changes with the tier"; machines sharing a name are listed for it to choose', async (t) => {
-    const s = setup(t)
+  it('find_structure: which tiers there are, which blocks each needs, the machine\'s own notes on its structure, and what differs between two tiers; with many tiers it separates "the same in every tier" from "changes with the tier"; machines sharing a name are listed for it to choose', async ({ s }) => {
     const overview = (await s.lib('find_structure', { name: '蒸汽离心' })).content.split('\n')
     assert.deepEqual(overview, [
       '大型蒸汽离心机 [gregtech:gt.blockmachines/31080]: a multiblock machine with 2 tier(s) (1–2; the tier is how many Multiblock Structure Hologram Projectors are stacked when it is built).',
@@ -178,11 +177,10 @@ describe('multiblock structures: library functions (called in a program with awa
     assert.deepEqual(twins, ['2 multiblock machines match "工业离心机" (several machines share that very name). Ask again with the id and meta of the one you mean:', '- 工业离心机 [gregtech:gt.blockmachines/790], 1 tier(s)', '- 工业离心机 [gregtech:gt.blockmachines/31027], 1 tier(s)'])
     assert.equal((await s.lib('find_structure', { name: '聚变' })).isError, true)
     // Without this data it says so
-    assert.match((await setup(t, { structures: false }).lib('find_structure', { name: '工业高炉' })).content, /^There is no multiblock structure data on this brain/)
+    assert.match((await setup({ structures: false }).lib('find_structure', { name: '工业高炉' })).content, /^There is no multiblock structure data on this brain/)
   })
 
-  it('check_structure: it also matches when the controller in the world faces west (south in the data); positions where the preview has a machine casing and the world a hatch count as right; it lists which positions have to become what, and works out from the inventory and storage how much material is still missing', async (t) => {
-    const s = setup(t)
+  it('check_structure: it also matches when the controller in the world faces west (south in the data); positions where the preview has a machine casing and the world a hatch count as right; it lists which positions have to become what, and works out from the inventory and storage how much material is still missing', async ({ s }) => {
     buildFacingWest(s.put)
     // The owner put a hatch at a corner of the back's upper layer ((0,1,0) in the data, (102,65,199) in the world);
     // the other corner of the back's bottom layer, (2,0,0) → (102,64,201), is still empty
@@ -225,8 +223,7 @@ describe('multiblock structures: library functions (called in a program with awa
     assert.equal((await s.lib('check_structure', { at: AT, tier: 2, ...S.centrifuge })).isError, undefined)
   })
 
-  it('The example program in the manual ("what has to be replaced to bring this machine to a tier") really runs: copied as it is into run_program, its conclusion is the same as check_structure\'s', async (t) => {
-    const s = setup(t)
+  it('The example program in the manual ("what has to be replaced to bring this machine to a tier") really runs: copied as it is into run_program, its conclusion is the same as check_structure\'s', async ({ s }) => {
     buildFacingWest(s.put)
     s.put(102, 65, 199, HATCH)
     s.put(102, 64, 201, null)
@@ -241,8 +238,7 @@ describe('multiblock structures: library functions (called in a program with awa
     assert.deepEqual(/^Returned: ([\s\S]*)$/m.exec(res)![1]!.split('\n').slice(0, 3), ['主机朝西，现在是 1 级的样子；对着 2 级要换 15 处', '14× 脱氧钢机械方块：身上 3，仓库 5，还差 6', '1× 钢齿轮箱机械方块：身上 0，仓库 0，还差 1'])
   })
 
-  it('read_blocks: what is in each position of a box, for programs to compare structures and count blocks themselves', async (t) => {
-    const s = setup(t)
+  it('read_blocks: what is in each position of a box, for programs to compare structures and count blocks themselves', async ({ s }) => {
     s.put(10, 64, 10, S.copper)
     s.put(11, 65, 10, S.steel)
     const res = await s.lib('read_blocks', { x1: 11, y1: 65, z1: 11, x2: 10, y2: 64, z2: 10 })

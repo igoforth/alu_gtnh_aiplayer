@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base, onTestFinished } from 'vitest'
 import type { AgentEvent } from '../src/agent/events.ts'
 import { defaultPersona } from '../src/agent/prompt.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
@@ -13,10 +13,9 @@ import { TOKEN_URL } from '../src/llm/chatgpt-auth.ts'
 import { DesignWorkspace, decodePng } from '../src/design/index.ts'
 import { itemLines, parseItemIcons } from '../src/packdata/icons.ts'
 import type { ItemIcons } from '../src/packdata/icons.ts'
-import { ItemTable, StructureBook, TooltipTable, loadPackData } from '../src/packdata/index.ts'
+import { ItemTable, StructureBook, TooltipTable } from '../src/packdata/index.ts'
 import type { GuideBook, PackData, TextureAtlas } from '../src/packdata/index.ts'
 import { PanelLive } from '../src/panel/live.ts'
-import { PanelServer } from '../src/panel/server.ts'
 import { SkinPictures } from '../src/panel/skin.ts'
 import type { SkinLookup } from '../src/panel/skin.ts'
 import { PlannerEngine } from '../src/planner/engine.ts'
@@ -25,13 +24,11 @@ import { PlannerWorkspace } from '../src/planner/workspace.ts'
 import { ActivityLog } from '../src/store/activity-log.ts'
 import { ConfigStore, overridesFromEnv } from '../src/store/config.ts'
 import { FeedbackStore } from '../src/store/feedback.ts'
-import { HistoryStore } from '../src/store/history.ts'
 import { ManualStore } from '../src/store/manuals.ts'
 import { MemoryStore } from '../src/store/memory.ts'
 import { MethodStore } from '../src/store/methods.ts'
 import { TodoStore } from '../src/store/todo.ts'
 import { PictureStore } from '../src/store/pictures.ts'
-import { UsageStore } from '../src/store/usage.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame, chat, makeAgent, relays, reply, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
@@ -39,8 +36,11 @@ import { FakeOpenAi, ISSUED_CLIENT, credentials } from './fixture-chatgpt.ts'
 import { buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
 import { P, R, writePlanFixture } from './fixture-plan.ts'
 import { S, writeStructureFixture } from './fixture-structures.ts'
-import { blueprintReadAnswer, encodePng, mockBlueprint, tmpDir, waitFor } from './helpers.ts'
+import { blueprintReadAnswer, encodePng, mockBlueprint, openPackData, tmpDir, waitFor, testEnd } from './helpers.ts'
 import { readBlueprintAnswer, readSchematic } from './mock-bridge.ts'
+import { panelClient, panelDeps, startPanel } from './panel-harness.ts'
+
+const it = base.extend('dir', () => tmpDir()).extend('s', () => setup()).extend('lines', () => makeAgent())
 
 const FULL_KEY = 'sk-live-ABCDEFGHIJKLMNOP-9876'
 
@@ -55,7 +55,7 @@ const skinValue = (hash: string, timestamp = 1) =>
  */
 const PANEL_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'panel-export')
 
-async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtlas; structures?: StructureBook; guide?: GuideBook; tooltips?: TooltipTable; log?: ActivityLog; dir?: { dir: string; cleanup(): void }; lines?: AgentHarness; icons?: ItemIcons; packdata?: PackData; planner?: PlannerWorkspace; skinPictures?: SkinPictures; chatgpt?: ChatGptAccount } = {}) {
+async function setup(env: NodeJS.ProcessEnv = {}, opts: { textures?: TextureAtlas; structures?: StructureBook; guide?: GuideBook; tooltips?: TooltipTable; log?: ActivityLog; dir?: { dir: string }; lines?: AgentHarness; icons?: ItemIcons; packdata?: PackData; planner?: PlannerWorkspace; skinPictures?: SkinPictures; chatgpt?: ChatGptAccount } = {}) {
   /**
    * What Mojang pretends to answer when a skin is looked up (by account name in lower case); accounts not listed are
    * no_account.
@@ -64,7 +64,7 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
   const looked: string[] = []
   /** Whether the bridge is connected (this is what the panel looks at, not the fake game's connected). */
   const link = { state: 'connected' }
-  const tmp = opts.dir ?? (opts.lines ? { dir: opts.lines.dir, cleanup: opts.lines.cleanup } : tmpDir())
+  const tmp = opts.dir ?? opts.lines ?? tmpDir()
   const config = new ConfigStore(tmp.dir, overridesFromEnv(env))
   const game = opts.lines?.game ?? new FakeGame()
   const log = opts.lines?.log ?? opts.log ?? new ActivityLog()
@@ -80,15 +80,14 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
   const asked: ProviderConfig[] = []
   const remote: { result: RemoteModelsResult } = { result: { ok: true, models: [] } }
   let expectedCancels = 0
-  const panel = new PanelServer({
+  if (opts.planner) testEnd.register(() => opts.planner!.close())
+  const deps = panelDeps(tmp.dir, {
     // The pages: a stand-in for the static export (brain/panel/out), so these tests need no build
     panelDir: PANEL_FIXTURE,
     config,
     memory,
-    usage: new UsageStore(tmp.dir),
     log,
-    history: opts.lines?.history ?? new HistoryStore(tmp.dir),
-    ...(opts.lines ? { talkHistory: opts.lines.talkHistory } : {}),
+    ...(opts.lines ? { history: opts.lines.history, talkHistory: opts.lines.talkHistory } : {}),
     manuals,
     design,
     ...(opts.planner ? { planner: opts.planner } : {}),
@@ -105,7 +104,7 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
     todo: opts.lines?.todo ?? new TodoStore(tmp.dir),
     methodsEnv: () => ({ book: opts.packdata?.recipes, items: opts.packdata?.items, fluids: opts.packdata?.fluids }),
     // Item icons: tests don't look for this machine's packdata, so they are there only when given
-    icons: opts.icons ?? false,
+    ...(opts.icons ? { icons: opts.icons } : {}),
     bridge: new BridgeApi(game),
     bridgeStatus: () => ({ state: link.state as 'connected', address: '127.0.0.1:1' }),
     lookUpSkin: async (account) => {
@@ -122,7 +121,6 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
         return fn()
       },
     },
-    reminders: { list: () => [], remove: () => false },
     testConnection: async (p): Promise<TestConnectionResult> => {
       tested.push(p)
       return { ok: true, durationMs: 12, model: p.model, reply: 'pong' }
@@ -132,53 +130,16 @@ async function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }
       return remote.result
     },
   })
-  const { port } = await panel.listen('127.0.0.1', 0)
-  t.onTestFinished(async () => {
-    await panel.close()
-    await opts.planner?.close()
-    tmp.cleanup()
-  })
-  const origin = `http://127.0.0.1:${port}`
-  let cookie = ''
-
-  /**
-   * Sends requests as fetch does in the panel's pages: with the session cookie, and for writes with an Origin of the
-   * same site.
-   */
-  const call = async (method: string, route: string, body?: unknown, headers: Record<string, string> = {}) => {
-    const res = await fetch(`${origin}${route}`, {
-      method,
-      headers: {
-        ...(cookie ? { cookie } : {}),
-        ...(method !== 'GET' ? { origin, 'content-type': 'application/json' } : {}),
-        ...headers,
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    })
-    const text = await res.text()
-    let json: any
-    try {
-      json = JSON.parse(text)
-    } catch {
-      json = undefined
-    }
-    return { status: res.status, json, text, headers: res.headers }
-  }
-  const login = async () => {
-    const res = await call('POST', '/api/login', { password: config.get().panel.password })
-    assert.equal(res.status, 200)
-    cookie = res.headers.getSetCookie()[0]!.split(';')[0]!
-    return res
-  }
-  return { tmp, config, game, log, memory, manuals, design, feedback, pictures, clock, events, tested, asked, remote, skins, looked, link, call, login, origin, port, cookie: () => cookie, cancels: () => expectedCancels, setCookie: (c: string) => (cookie = c) }
+  const { port, origin } = await startPanel(deps)
+  const { call, login, cookie, setCookie } = panelClient(() => origin, () => config.get().panel.password)
+  return { tmp, config, game, log, memory, manuals, design, feedback, pictures, clock, events, tested, asked, remote, skins, looked, link, call, login, origin, port, cookie, cancels: () => expectedCancels, setCookie }
 }
 
 describe('panel: static analysis of production lines', () => {
-  it('Reading real calculation records, the full original plan and the report download; paging and errors are clear, and the HTTP entry starts neither calculations nor actions of the body', async (t) => {
-    const tmp = tmpDir()
+  it('Reading real calculation records, the full original plan and the report download; paging and errors are clear, and the HTTP entry starts neither calculations nor actions of the body', async ({ dir: tmp }) => {
     const engine = new PlannerEngine()
     const planner = new PlannerWorkspace({ directory: path.join(tmp.dir, 'production-plans'), engine })
-    const s = await setup(t, {}, { dir: tmp, planner })
+    const s = await setup({}, { dir: tmp, planner })
     const project = structuredClone(NATIVE_PROJECT_EXAMPLE)
     project.name = '<img src=x onerror="window.injected=true"> native plan'
     project.metadata = { source: 'Do not translate this native data.' }
@@ -212,8 +173,7 @@ describe('panel: static analysis of production lines', () => {
     assert.deepEqual(s.game.calls, [])
   })
 
-  it('When an older assembly has no calculation module it clearly says so, instead of pretending that there are no plans', async (t) => {
-    const s = await setup(t)
+  it('When an older assembly has no calculation module it clearly says so, instead of pretending that there are no plans', async ({ s }) => {
     await s.login()
     const res = await s.call('GET', '/api/production')
     assert.equal(res.status, 503)
@@ -230,8 +190,7 @@ const PROVIDER = {
 }
 
 describe('panel: authentication', () => {
-  it('Without a login the page opens, but every data endpoint returns 401', async (t) => {
-    const s = await setup(t)
+  it('Without a login the page opens, but every data endpoint returns 401', async ({ s }) => {
     const page = await s.call('GET', '/')
     assert.equal(page.status, 200)
     assert.match(page.text, /<title>AI player/)
@@ -254,8 +213,7 @@ describe('panel: authentication', () => {
     assert.equal(s.game.calls.length, 0)
   })
 
-  it("A wrong password doesn't log in; the right one gets a session cookie that is HttpOnly and SameSite=Strict, and access works after that", async (t) => {
-    const s = await setup(t)
+  it("A wrong password doesn't log in; the right one gets a session cookie that is HttpOnly and SameSite=Strict, and access works after that", async ({ s }) => {
     const bad = await s.call('POST', '/api/login', { password: 'guess' })
     assert.equal(bad.status, 401)
     assert.equal(bad.headers.getSetCookie().length, 0)
@@ -271,8 +229,7 @@ describe('panel: authentication', () => {
     assert.deepEqual((await s.call('GET', '/api/session')).json, { authenticated: true })
   })
 
-  it('The password generated at the first start is random and stored in the configuration file', async (t) => {
-    const s = await setup(t)
+  it('The password generated at the first start is random and stored in the configuration file', async ({ s }) => {
     const onDisk = JSON.parse(fs.readFileSync(path.join(s.tmp.dir, 'config.json'), 'utf8'))
     assert.equal(onDisk.panel.password, s.config.get().panel.password)
     assert.ok(onDisk.panel.password.length >= 20)
@@ -283,16 +240,14 @@ describe('panel: authentication', () => {
     assert.equal(again.get().panel.password, onDisk.panel.password)
   })
 
-  it("After 5 wrong passwords in a row it is locked for a while, when even the right password doesn't work", async (t) => {
-    const s = await setup(t)
+  it("After 5 wrong passwords in a row it is locked for a while, when even the right password doesn't work", async ({ s }) => {
     for (let i = 0; i < 5; i++) assert.equal((await s.call('POST', '/api/login', { password: `wrong${i}` })).status, 401)
     const locked = await s.call('POST', '/api/login', { password: s.config.get().panel.password })
     assert.equal(locked.status, 429)
     assert.ok(Number(locked.headers.get('retry-after')) > 0)
   })
 
-  it('Writes need an Origin of the same site: without one or from another site they are refused, and nothing happens', async (t) => {
-    const s = await setup(t)
+  it('Writes need an Origin of the same site: without one or from another site they are refused, and nothing happens', async ({ s }) => {
     await s.login()
     const foreign = await s.call('POST', '/api/command', { text: 'Empty the chests' }, { origin: 'https://evil.example' })
     assert.equal(foreign.status, 403)
@@ -307,8 +262,7 @@ describe('panel: authentication', () => {
     assert.equal((await s.call('POST', '/api/login', { password: s.config.get().panel.password }, { origin: 'https://evil.example' })).status, 403)
   })
 
-  it('After changing the password, old sessions stop working at once', async (t) => {
-    const s = await setup(t)
+  it('After changing the password, old sessions stop working at once', async ({ s }) => {
     await s.login()
     assert.equal((await s.call('GET', '/api/overview')).status, 200)
     s.config.update((c) => {
@@ -317,8 +271,7 @@ describe('panel: authentication', () => {
     assert.equal((await s.call('GET', '/api/overview')).status, 401)
   })
 
-  it("Files outside the panel directory can't be read through a path", async (t) => {
-    const s = await setup(t)
+  it("Files outside the panel directory can't be read through a path", async ({ s }) => {
     for (const p of ['/../server.ts', '/..%2f..%2f..%2fdata%2fconfig.json', '/.env', '/public/app.js', '/config.json']) {
       const res = await fetch(`${s.origin}${p}`)
       assert.equal(res.status, 404, p)
@@ -327,8 +280,7 @@ describe('panel: authentication', () => {
 })
 
 describe('panel: the page', () => {
-  it('Every script and stylesheet the front page refers to can be fetched (with one missing the whole page is blank), and it only refers to its own files', async (t) => {
-    const s = await setup(t)
+  it('Every script and stylesheet the front page refers to can be fetched (with one missing the whole page is blank), and it only refers to its own files', async ({ s }) => {
     const page = (await s.call('GET', '/')).text
     const refs = [...page.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]!)
     assert.deepEqual(refs.filter((u) => !u.startsWith('/') && !u.startsWith('data:')), [])
@@ -339,8 +291,7 @@ describe('panel: the page', () => {
 })
 
 describe('panel: API keys can be written, not read', () => {
-  it('After saving, no endpoint gives back the whole key, only a mask and an "is set" flag; the key in the configuration file works', async (t) => {
-    const s = await setup(t)
+  it('After saving, no endpoint gives back the whole key, only a mask and an "is set" flag; the key in the configuration file works', async ({ s }) => {
     await s.login()
     const created = await s.call('POST', '/api/providers', PROVIDER)
     assert.equal(created.status, 200)
@@ -361,8 +312,7 @@ describe('panel: API keys can be written, not read', () => {
     assert.equal(fs.statSync(path.join(s.tmp.dir, 'config.json')).mode & 0o777, 0o600)
   })
 
-  it('An empty key while editing means no change; it is replaced only when a new value is filled in', async (t) => {
-    const s = await setup(t)
+  it('An empty key while editing means no change; it is replaced only when a new value is filled in', async ({ s }) => {
     await s.login()
     const id = (await s.call('POST', '/api/providers', PROVIDER)).json.provider.id as string
 
@@ -377,8 +327,7 @@ describe('panel: API keys can be written, not read', () => {
     assert.equal(s.config.activeProvider()?.apiKey, 'sk-brand-new-key-0001')
   })
 
-  it('Changing the address of the service to another host without filling in the key again is refused (or the key could be stolen that way)', async (t) => {
-    const s = await setup(t)
+  it('Changing the address of the service to another host without filling in the key again is refused (or the key could be stolen that way)', async ({ s }) => {
     await s.login()
     const id = (await s.call('POST', '/api/providers', PROVIDER)).json.provider.id as string
     const moved = await s.call('PUT', `/api/providers/${id}`, { ...PROVIDER, apiKey: '', baseUrl: 'https://attacker.example/v1' })
@@ -391,8 +340,7 @@ describe('panel: API keys can be written, not read', () => {
     assert.equal((await s.call('PUT', `/api/providers/${id}`, { ...PROVIDER, apiKey: '', baseUrl: 'https://api.example.com/openai/v1' })).status, 200)
   })
 
-  it('Testing the connection uses the stored key, and the result has no key in it', async (t) => {
-    const s = await setup(t)
+  it('Testing the connection uses the stored key, and the result has no key in it', async ({ s }) => {
     await s.login()
     const id = (await s.call('POST', '/api/providers', PROVIDER)).json.provider.id as string
     const res = await s.call('POST', '/api/providers/test', { ...PROVIDER, id, apiKey: '', model: 'gpt-draft' })
@@ -403,8 +351,7 @@ describe('panel: API keys can be written, not read', () => {
     assert.equal(s.config.activeProvider()?.model, 'gpt-x')
   })
 
-  it("Custom request headers as sensitive as a key show only a mask too, and handing it back unchanged doesn't overwrite them with the mask", async (t) => {
-    const s = await setup(t)
+  it("Custom request headers as sensitive as a key show only a mask too, and handing it back unchanged doesn't overwrite them with the mask", async ({ s }) => {
     await s.login()
     const headers = { 'x-api-key': 'secret-gateway-token-7777', 'anthropic-beta': 'tools-2024' }
     const created = await s.call('POST', '/api/providers', { ...PROVIDER, extraHeaders: headers })
@@ -414,8 +361,7 @@ describe('panel: API keys can be written, not read', () => {
     assert.deepEqual(s.config.activeProvider()?.extraHeaders, headers)
   })
 
-  it('Several providers can be stored, the one in use switched, and providers deleted', async (t) => {
-    const s = await setup(t)
+  it('Several providers can be stored, the one in use switched, and providers deleted', async ({ s }) => {
     await s.login()
     const a = (await s.call('POST', '/api/providers', PROVIDER)).json.provider.id as string
     const b = (await s.call('POST', '/api/providers', { ...PROVIDER, kind: 'anthropic-messages', label: 'Spare', baseUrl: 'https://api.anthropic.example', model: 'claude-x' })).json.provider.id as string
@@ -429,8 +375,7 @@ describe('panel: API keys can be written, not read', () => {
     assert.deepEqual(afterDelete.json.adapters.map((x: { kind: string }) => x.kind), ['openai-chat', 'anthropic-messages', 'claude-code', 'chatgpt'])
   })
 
-  it('An invalid provider configuration is refused with the reason', async (t) => {
-    const s = await setup(t)
+  it('An invalid provider configuration is refused with the reason', async ({ s }) => {
     await s.login()
     const badUrl = await s.call('POST', '/api/providers', { ...PROVIDER, baseUrl: 'api.example.com' })
     const badKind = await s.call('POST', '/api/providers', { ...PROVIDER, kind: 'gemini' })
@@ -444,7 +389,7 @@ describe('panel: API keys can be written, not read', () => {
 
 describe('panel: the ChatGPT plan sign-in', () => {
   /** A panel whose brain has a ChatGPT account in its data directory, with OpenAI's endpoints played by a stand-in. */
-  const withAccount = async (t: Parameters<typeof setup>[0], saved?: ReturnType<typeof credentials>) => {
+  const withAccount = async (saved?: ReturnType<typeof credentials>) => {
     const dir = tmpDir()
     const fake = new FakeOpenAi()
     const chatgpt = new ChatGptAccount({ dir: path.join(dir.dir, 'chatgpt'), fetch: fake.fetch })
@@ -452,22 +397,22 @@ describe('panel: the ChatGPT plan sign-in', () => {
       fs.mkdirSync(chatgpt.dir, { recursive: true })
       fs.writeFileSync(path.join(chatgpt.dir, 'credentials.json'), JSON.stringify(saved))
     }
-    t.onTestFinished(() => chatgpt.close())
-    const s = await setup(t, {}, { dir, chatgpt })
+    onTestFinished(() => chatgpt.close())
+    const s = await setup({}, { dir, chatgpt })
     return { ...s, fake, chatgpt }
   }
 
-  it('Needs a login like everything else, and a brain without the account says so', async (t) => {
-    const s = await withAccount(t)
+  it('Needs a login like everything else, and a brain without the account says so', async () => {
+    const s = await withAccount()
     assert.equal((await s.call('GET', '/api/chatgpt')).status, 401)
     assert.equal((await s.call('POST', '/api/chatgpt/login', {})).status, 401)
-    const bare = await setup(t)
+    const bare = await setup()
     await bare.login()
     assert.equal((await bare.call('GET', '/api/chatgpt')).status, 404)
   })
 
-  it('The owner agrees to the notice first, which is recorded and logged; then the sign-in is finished from the pasted address, and no answer ever holds a token', async (t) => {
-    const s = await withAccount(t)
+  it('The owner agrees to the notice first, which is recorded and logged; then the sign-in is finished from the pasted address, and no answer ever holds a token', async () => {
+    const s = await withAccount()
     await s.login()
     s.config.update((c) => {
       c.bot.owners = ['Steve']
@@ -517,8 +462,8 @@ describe('panel: the ChatGPT plan sign-in', () => {
     for (const secret of [record.access_token, record.refresh_token, record.id_token, 'code-1', String(s.fake.to(TOKEN_URL)[0]?.body.code_verifier)]) assert.ok(secret && !said.includes(secret))
   })
 
-  it('Signing out says whether OpenAI confirmed it, and is logged; a sign-in under way can be given up', async (t) => {
-    const s = await withAccount(t, credentials())
+  it('Signing out says whether OpenAI confirmed it, and is logged; a sign-in under way can be given up', async () => {
+    const s = await withAccount(credentials())
     await s.login()
     s.chatgpt.agree()
     const started = await s.call('POST', '/api/chatgpt/login', {})
@@ -541,8 +486,7 @@ describe('panel: several models under one provider', () => {
     return { providerId: created.json.provider.id as string, firstId: created.json.provider.models[0].id as string }
   }
 
-  it("Adding more models under the same provider: each has its own name and settings (output limit, temperature, timeout, extra parameters, switches), and the provider's address and key are shared", async (t) => {
-    const s = await setup(t)
+  it("Adding more models under the same provider: each has its own name and settings (output limit, temperature, timeout, extra parameters, switches), and the provider's address and key are shared", async ({ s }) => {
     await s.login()
     const { providerId, firstId } = await withProvider(s)
     const added = await s.call('POST', `/api/providers/${providerId}/models`, {
@@ -592,8 +536,7 @@ describe('panel: several models under one provider', () => {
     assert.equal((await s.call('POST', '/api/providers/p_nope/models', { name: 'x' })).status, 404)
   })
 
-  it('The "can see pictures" switch of a model: off by default; once on it is stored, the configuration passed to the model layer has it, and testing the connection goes by it', async (t) => {
-    const s = await setup(t)
+  it('The "can see pictures" switch of a model: off by default; once on it is stored, the configuration passed to the model layer has it, and testing the connection goes by it', async ({ s }) => {
     await s.login()
     const { providerId, firstId } = await withProvider(s)
     assert.equal(s.config.activeProvider()?.vision, undefined)
@@ -614,8 +557,7 @@ describe('panel: several models under one provider', () => {
     assert.equal(s.config.activeProvider()?.vision, undefined)
   })
 
-  it('Switching the model in use: the next call already uses its settings; the log notes it; the switch in the page header gets all that can be chosen', async (t) => {
-    const s = await setup(t)
+  it('Switching the model in use: the next call already uses its settings; the log notes it; the switch in the page header gets all that can be chosen', async ({ s }) => {
     await s.login()
     const { providerId, firstId } = await withProvider(s)
     const thinkingId = (await s.call('POST', `/api/providers/${providerId}/models`, { name: 'gpt-x-thinking', label: 'Thinking', extraBody: { reasoning_effort: 'high' } })).json.model.id as string
@@ -645,8 +587,7 @@ describe('panel: several models under one provider', () => {
     assert.equal(s.config.activeProvider()?.model, 'claude-x')
   })
 
-  it("Deleting models: deleting the one in use switches to the first one left under the same provider; when all are deleted there is no model configured, and it doesn't jump to another provider by itself", async (t) => {
-    const s = await setup(t)
+  it("Deleting models: deleting the one in use switches to the first one left under the same provider; when all are deleted there is no model configured, and it doesn't jump to another provider by itself", async ({ s }) => {
     await s.login()
     const { providerId, firstId } = await withProvider(s)
     const secondId = (await s.call('POST', `/api/providers/${providerId}/models`, { name: 'gpt-y' })).json.model.id as string
@@ -663,8 +604,7 @@ describe('panel: several models under one provider', () => {
     assert.equal((await s.call('DELETE', `/api/providers/${providerId}/models/${firstId}`, {})).status, 404)
   })
 
-  it('Fetching the list of models from the API: it asks with the stored key and gives the list; when that fails people see the reason (typing it in still works); a draft being filled in can fetch too', async (t) => {
-    const s = await setup(t)
+  it('Fetching the list of models from the API: it asks with the stored key and gives the list; when that fails people see the reason (typing it in still works); a draft being filled in can fetch too', async ({ s }) => {
     await s.login()
     const { providerId } = await withProvider(s)
     s.remote.result = { ok: true, models: [{ id: 'gpt-x' }, { id: 'gpt-y', label: 'GPT Y' }] }
@@ -690,8 +630,7 @@ describe('panel: several models under one provider', () => {
 })
 
 describe('panel: conversation, AI player, memory', () => {
-  it('What is sent in the chat box goes to the agent as an instruction from the panel', async (t) => {
-    const s = await setup(t)
+  it('What is sent in the chat box goes to the agent as an instruction from the panel', async ({ s }) => {
     await s.login()
     assert.equal((await s.call('POST', '/api/command', { text: '  Go home and put the things away  ' })).status, 200)
     assert.equal(s.events.length, 1)
@@ -700,8 +639,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal((await s.call('POST', '/api/command', { text: '   ' })).status, 400)
   })
 
-  it('Live log: on connecting the existing entries come first, and later ones are pushed as they happen', async (t) => {
-    const s = await setup(t)
+  it('Live log: on connecting the existing entries come first, and later ones are pushed as they happen', async ({ s }) => {
     const { headers } = await s.login()
     s.log.add({ kind: 'chat', who: 'Steve', text: 'Said before' })
     const res = await fetch(`${s.origin}/api/events`, { headers: { cookie: headers.getSetCookie()[0]!.split(';')[0]! } })
@@ -728,8 +666,7 @@ describe('panel: conversation, AI player, memory', () => {
     await pump
   })
 
-  it('Live log: entries that are updated (a model call it is thinking through, the summary of a program run) are pushed again with the same id when they change', async (t) => {
-    const s = await setup(t)
+  it('Live log: entries that are updated (a model call it is thinking through, the summary of a program run) are pushed again with the same id when they change', async ({ s }) => {
     const { headers } = await s.login()
     const res = await fetch(`${s.origin}/api/events`, { headers: { cookie: headers.getSetCookie()[0]!.split(';')[0]! } })
     const reader = res.body!.getReader()
@@ -761,8 +698,7 @@ describe('panel: conversation, AI player, memory', () => {
     await pump
   })
 
-  it('Paging back through the conversation log: with before it goes page by page to the beginning (past the 500 entries kept in memory it reads on in the files stored by day), without repeats, gaps or changes of order; updated entries come in their final form; after the brain restarts it still pages back', async (t) => {
-    const dir = tmpDir()
+  it('Paging back through the conversation log: with before it goes page by page to the beginning (past the 500 entries kept in memory it reads on in the files stored by day), without repeats, gaps or changes of order; updated entries come in their final form; after the brain restarts it still pages back', async ({ dir }) => {
     const first = new ActivityLog(dir.dir)
     // Yesterday 300 entries, today 400; one of them (the summary of a program run) was changed later
     const day = 24 * 3600_000
@@ -772,7 +708,7 @@ describe('panel: conversation, AI player, memory', () => {
     for (let n = 2; n <= 400; n++) first.add({ kind: 'info', text: `Today ${n}`, time: start + day + n })
     first.update(summary.id, { text: 'Routine r1: finished' }, { persist: true })
     // Restart: only the end of the most recent file is read back into memory
-    const s = await setup(t, {}, { dir, log: new ActivityLog(dir.dir) })
+    const s = await setup({}, { dir, log: new ActivityLog(dir.dir) })
     await s.login()
     const latest = (await s.call('GET', '/api/log?limit=100')).json
     assert.deepEqual([latest.entries.length, latest.entries[0].id, latest.entries.at(-1).id, latest.more], [100, 601, 700, true])
@@ -792,8 +728,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual((await s.call('GET', '/api/log?before=1')).json, { entries: [], more: false })
   })
 
-  it('What is in a blueprint: its size and list of materials (with the reason for those a person has to place); the cells too when asked for; when there is no such blueprint or draft it says so', async (t) => {
-    const s = await setup(t)
+  it('What is in a blueprint: its size and list of materials (with the reason for those a person has to place); the cells too when asked for; when there is no such blueprint or draft it says so', async ({ s }) => {
     await s.login()
     // 3×2×3: a stone brick floor with a chest on it (which a person has to place)
     const cells = new Uint16Array(18)
@@ -824,8 +759,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual([(await s.call('GET', '/api/blueprints/read?name=../x')).status, (await s.call('GET', '/api/blueprints/read?name=nope&draft=1')).status], [400, 404])
   })
 
-  it('AI player settings show in the configuration as soon as they are saved; an invalid name is refused', async (t) => {
-    const s = await setup(t)
+  it('AI player settings show in the configuration as soon as they are saved; an invalid name is refused', async ({ s }) => {
     await s.login()
     const saved = await s.call('PUT', '/api/bot', {
       name: 'Lulu',
@@ -852,8 +786,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(s.config.get().bot.name, 'Lulu')
   })
 
-  it("Renaming and changing the skin: the game changes it first (bot.profile, with its current name), and it is stored only once the game did; the answer says how it went in the game; what is the same as now doesn't bother the game", async (t) => {
-    const s = await setup(t)
+  it("Renaming and changing the skin: the game changes it first (bot.profile, with its current name), and it is stored only once the game did; the answer says how it went in the game; what is the same as now doesn't bother the game", async ({ s }) => {
     await s.login()
     const notch = { account: 'Notch', value: skinValue('a1'), signature: 'c2lnMQ==' }
     s.skins.notch = { ok: true, skin: notch }
@@ -896,8 +829,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual(s.game.callsOf('bot.spawn'), [{ name: 'Alu', skin: { value: skinValue('a1', 2), signature: 'c2lnMg==' } }])
   })
 
-  it("Renaming or changing the skin fails: the game refuses, the skin can't be found, or the game doesn't answer in time, and nothing is stored (nor are the other settings of the same submission)", async (t) => {
-    const s = await setup(t)
+  it("Renaming or changing the skin fails: the game refuses, the skin can't be found, or the game doesn't answer in time, and nothing is stored (nor are the other settings of the same submission)", async ({ s }) => {
     await s.login()
     const before = structuredClone(s.config.get().bot)
     s.game.handlers['bot.profile'] = () => {
@@ -929,8 +861,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual(s.config.get().bot, before)
   })
 
-  it("An old body has no bot.profile: renaming only changes the settings on the brain's side, with a note that the old player stays in the game; the skin goes along the next time it goes online", async (t) => {
-    const s = await setup(t)
+  it("An old body has no bot.profile: renaming only changes the settings on the brain's side, with a note that the old player stays in the game; the skin goes along the next time it goes online", async ({ s }) => {
     await s.login()
     const notch = { account: 'Notch', value: skinValue('a1'), signature: 'c2lnMQ==' }
     s.skins.notch = { ok: true, skin: notch }
@@ -946,8 +877,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual(s.game.callsOf('bot.spawn'), [{ name: 'Lua', skin: { value: notch.value, signature: notch.signature } }])
   })
 
-  it("The bot isn't in the game yet (not_found) or the game isn't connected: it is stored right away, and the answer says how things are on the game's side", async (t) => {
-    const s = await setup(t)
+  it("The bot isn't in the game yet (not_found) or the game isn't connected: it is stored right away, and the answer says how things are on the game's side", async ({ s }) => {
     await s.login()
     s.game.handlers['bot.profile'] = () => {
       throw new BridgeError('not_found', 'no such bot: Alu')
@@ -961,7 +891,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(s.game.callsOf('bot.profile').length, 1)
   })
 
-  it('GET /api/bot/skin.png: the picture of the skin it wears, fetched once from textures.minecraft.net and kept; the overview has the hash of the picture, and with it in the address a browser can keep it for good', async (t) => {
+  it('GET /api/bot/skin.png: the picture of the skin it wears, fetched once from textures.minecraft.net and kept; the overview has the hash of the picture, and with it in the address a browser can keep it for good', async () => {
     const png = encodePng({ width: 64, height: 64, rgba: Buffer.alloc(64 * 64 * 4, 0x80) })
     const asked: string[] = []
     let answer = (): Response | Error => new Response(png, { headers: { 'content-type': 'image/png' } })
@@ -971,7 +901,7 @@ describe('panel: conversation, AI player, memory', () => {
       if (a instanceof Error) throw a
       return a
     }) as typeof globalThis.fetch
-    const s = await setup(t, {}, { skinPictures: new SkinPictures({ fetch }) })
+    const s = await setup({}, { skinPictures: new SkinPictures({ fetch }) })
     const picture = async (route: string) => {
       const res = await globalThis.fetch(`${s.origin}${route}`, { headers: s.cookie() ? { cookie: s.cookie() } : {} })
       return { status: res.status, type: res.headers.get('content-type'), cache: res.headers.get('cache-control'), bytes: Buffer.from(await res.arrayBuffer()) }
@@ -1023,8 +953,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual(await error('/api/bot/skin.png?v=a1'), [404, 'no_skin'])
   })
 
-  it('The persona prompt can be set back to the default: handing back the default text is stored as "use the default"', async (t) => {
-    const s = await setup(t)
+  it('The persona prompt can be set back to the default: handing back the default text is stored as "use the default"', async ({ s }) => {
     await s.login()
     const info = await s.call('GET', '/api/bot')
     assert.equal(info.json.defaultPersona, defaultPersona())
@@ -1034,8 +963,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(s.config.get().bot.systemPrompt, '')
   })
 
-  it('Going online and offline, the invulnerability and hunger switches and canceling tasks are all passed through to the game', async (t) => {
-    const s = await setup(t)
+  it('Going online and offline, the invulnerability and hunger switches and canceling tasks are all passed through to the game', async ({ s }) => {
     await s.login()
     s.game.handlers['bot.spawn'] = () => ({ name: 'Alu', online: true })
     s.game.handlers['bot.despawn'] = () => ({})
@@ -1064,8 +992,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(s.cancels(), 1)
   })
 
-  it('The settings for going online and offline automatically are in /api/bot: off and 5 minutes by default; they can be changed, and minutes out of range are pulled back; when the owner clicks online or offline by hand while it is offline automatically, it no longer counts as "offline automatically"', async (t) => {
-    const s = await setup(t)
+  it('The settings for going online and offline automatically are in /api/bot: off and 5 minutes by default; they can be changed, and minutes out of range are pulled back; when the owner clicks online or offline by hand while it is offline automatically, it no longer counts as "offline automatically"', async ({ s }) => {
     await s.login()
     s.game.handlers['bot.spawn'] = () => ({ name: 'Alu', online: true })
     s.game.handlers['bot.despawn'] = () => ({})
@@ -1088,10 +1015,8 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual([s.config.get().bot.wantOnline, s.config.get().bot.awayIdle], [true, false])
   })
 
-  it("To-do list: the owner sees the whole list on the panel and can add, change, mark done and delete (the writer is noted as the owner); a wrong change isn't made at all, with an explanation; when he adds something open, the stopped work line is woken", async (t) => {
-    const lines = makeAgent()
-    const s = await setup(t, {}, { lines })
-    t.onTestFinished(() => lines.agent.stop())
+  it("To-do list: the owner sees the whole list on the panel and can add, change, mark done and delete (the writer is noted as the owner); a wrong change isn't made at all, with an explanation; when he adds something open, the stopped work line is woken", async ({ lines }) => {
+    const s = await setup({}, { lines })
     await s.login()
     assert.deepEqual((await s.call('GET', '/api/todo')).json, { available: true, counts: { open: 0, waiting: 0, done: 0 }, items: [] })
     const added = await s.call('POST', '/api/todo', { add: [{ text: 'Repair blast furnace 2', note: 'no hurry' }, { text: 'Finish the northern mine' }] })
@@ -1127,17 +1052,12 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.tmp.dir, 'todo.json'), 'utf8')).items.map((i: { id: number }) => i.id), [2])
   })
 
-  it("Base methods: the owner sees all entries on the panel (each with a line for people) and can record, change and delete one (those written on the panel count as set by the owner); wrong ones aren't recorded, with an explanation, just as with the tool; they are stored in the data directory", async (t) => {
-    const dir = tmpDir()
+  it("Base methods: the owner sees all entries on the panel (each with a line for people) and can record, change and delete one (those written on the panel count as set by the owner); wrong ones aren't recorded, with an explanation, just as with the tool; they are stored in the data directory", async ({ dir }) => {
     const book = path.join(dir.dir, 'packdata')
     writePlanFixture(book)
-    const packdata = loadPackData(book)
+    const packdata = openPackData(book)
     useLocalNames(packdata.items)
-    t.onTestFinished(() => {
-      useLocalNames(undefined)
-      packdata.recipes?.close()
-    })
-    const s = await setup(t, {}, { dir, packdata })
+    const s = await setup({}, { dir, packdata })
     await s.login()
     assert.deepEqual((await s.call('GET', '/api/methods')).json, { available: true, total: 0, counts: { part: 0, ready: 0, same: 0, order: 0, thing: 0, machine: 0 }, entries: [] })
     // Record four: a kind of part, the general order, an equally specific thing, a machine
@@ -1178,8 +1098,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(JSON.stringify(saved).includes('recipeNow') || JSON.stringify(saved).includes('stale'), false)
   })
 
-  it('What this server is called and the rules here: they can be read and changed in /api/bot (stored in the configuration), and /api/status has them; the name has at most 40 characters and the rules 4000, and the rest is cut', async (t) => {
-    const s = await setup(t)
+  it('What this server is called and the rules here: they can be read and changed in /api/bot (stored in the configuration), and /api/status has them; the name has at most 40 characters and the rules 4000, and the rest is cut', async ({ s }) => {
     await s.login()
     assert.deepEqual((await s.call('GET', '/api/bot')).json.bot.environment, { name: '', rules: '' })
     assert.deepEqual((await s.call('GET', '/api/status')).json.environment, { name: '', rules: '' })
@@ -1193,8 +1112,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual([long.name.length, long.rules.length], [40, 4000])
   })
 
-  it("Without a login one still sees which server's panel this is (the name, not the rules); without a name nothing is given", async (t) => {
-    const s = await setup(t)
+  it("Without a login one still sees which server's panel this is (the name, not the rules); without a name nothing is given", async ({ s }) => {
     const anon = { cookie: '' }
     assert.deepEqual((await s.call('GET', '/api/session', undefined, anon)).json, { authenticated: false })
     await s.login()
@@ -1203,8 +1121,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual((await s.call('GET', '/api/session', undefined, anon)).json, { authenticated: false, server: 'Main server' })
   })
 
-  it("When the game isn't connected, actions give an error people understand instead of a 500", async (t) => {
-    const s = await setup(t)
+  it("When the game isn't connected, actions give an error people understand instead of a 500", async ({ s }) => {
     await s.login()
     s.game.connected = false
     const res = await s.call('POST', '/api/bot/spawn', {})
@@ -1212,8 +1129,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(res.json.error.code, 'disconnected')
   })
 
-  it('Memory can be viewed, added to, renamed and deleted', async (t) => {
-    const s = await setup(t)
+  it('Memory can be viewed, added to, renamed and deleted', async ({ s }) => {
     await s.login()
     s.memory.set('home:base', '(0,64,0) main storage')
     const listed = await s.call('GET', '/api/memory')
@@ -1231,8 +1147,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(tooLong.status, 400)
   })
 
-  it("Manuals page: the text of default manuals can be viewed; one's own can be written, renamed and deleted", async (t) => {
-    const s = await setup(t)
+  it("Manuals page: the text of default manuals can be viewed; one's own can be written, renamed and deleted", async ({ s }) => {
     await s.login()
     const listed = await s.call('GET', '/api/manuals')
     assert.equal(listed.status, 200)
@@ -1260,8 +1175,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.ok(s.log.recent(0, 50).some((e) => e.kind === 'info' && /Manual base was deleted/.test(e.text)))
   })
 
-  it('Manuals page: changing a default manual means writing one with the same name that covers it (the default text can still be seen); "restore default" deletes one\'s own', async (t) => {
-    const s = await setup(t)
+  it('Manuals page: changing a default manual means writing one with the same name that covers it (the default text can still be seen); "restore default" deletes one\'s own', async ({ s }) => {
     await s.login()
     const original = s.manuals.get('blueprint')!
     const edited = await s.call('PUT', '/api/manuals', { name: 'blueprint', summary: 'Before building a house (the rules of our server).', body: 'Always ask me first, no clearing on your own.' })
@@ -1282,8 +1196,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual(s.manuals.get('blueprint'), original)
   })
 
-  it("Manuals page: names with a path, content that breaks the rules and anything not sent from the panel's page can't be stored", async (t) => {
-    const s = await setup(t)
+  it("Manuals page: names with a path, content that breaks the rules and anything not sent from the panel's page can't be stored", async ({ s }) => {
     await s.login()
     // Other files in the data directory (such as config.json with its API keys) can't be changed or deleted as if
     // they were manuals
@@ -1303,8 +1216,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(fs.existsSync(path.join(s.tmp.dir, 'manuals')) ? fs.readdirSync(path.join(s.tmp.dir, 'manuals')).length : 0, 0)
   })
 
-  it("Schematics page: lists the blueprints on the game server (unreadable ones with the reason); an upload passes the file's content on to the game; they can be deleted", async (t) => {
-    const s = await setup(t)
+  it("Schematics page: lists the blueprints on the game server (unreadable ones with the reason); an upload passes the file's content on to the game; they can be deleted", async ({ s }) => {
     await s.login()
     const stored: Record<string, unknown>[] = [
       { name: '02_Workshop_v3', size: { x: 32, y: 27, z: 32 }, blocks: 5294 },
@@ -1347,8 +1259,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual(removed.json.blueprints.map((b: { name: string }) => b.name), ['02_Workshop_v3', 'hut'])
   })
 
-  it('Drafts on the schematics page: lists the drafts it designed; shows one (size, count and color of every block, cells, program); publishes it as a blueprint in the game; deletes it', async (t) => {
-    const s = await setup(t)
+  it('Drafts on the schematics page: lists the drafts it designed; shows one (size, count and color of every block, cells, program); publishes it as a blueprint in the game; deletes it', async ({ s }) => {
     await s.login()
     assert.deepEqual((await s.call('GET', '/api/drafts')).json.drafts, [])
     const code = "const b = blueprint(2, 1, 2)\nb.set(0, 0, 0, 'minecraft:wool/14').set(1, 0, 1, 'chisel:marble/3')\nb.save('sample')"
@@ -1386,8 +1297,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal((await s.call('POST', '/api/drafts/publish', { name: 'sample' })).status, 404)
   })
 
-  it('Pictures of drafts: PNGs drawn by the brain (the same kind it sees itself), from other angles, from above and from the side, layer by layer; the list uses small ones without text', async (t) => {
-    const s = await setup(t)
+  it('Pictures of drafts: PNGs drawn by the brain (the same kind it sees itself), from other angles, from above and from the side, layer by layer; the list uses small ones without text', async ({ s }) => {
     await s.login()
     // 3×2×1: a row of red wool at the bottom with a blue one on top of the west end
     const made = await s.design.run("const b = blueprint(3, 2, 1)\nb.fill(0, 0, 0, 2, 0, 0, 'minecraft:wool/14')\nb.set(0, 1, 0, 'minecraft:wool/11')\nb.save('wall')")
@@ -1445,8 +1355,8 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal((await s.call('GET', '/api/drafts/picture?name=nope')).status, 404)
   })
 
-  it("Viewing blueprints: reads one from the game and gives its size, the list of materials for the whole (with the reason for those a person has to place), and the color and count of every block; pictures and 3D data are the same kind as for drafts, and with the version number the game isn't asked again", async (t) => {
-    const s = await setup(t)
+  it("Viewing blueprints: reads one from the game and gives its size, the list of materials for the whole (with the reason for those a person has to place), and the color and count of every block; pictures and 3D data are the same kind as for drafts, and with the version number the game isn't asked again", async () => {
+    const s = await setup()
     await s.login()
     // 3×2×1: a row of red wool at the bottom with a blue one on top of the west end (like the draft's image above)
     // and a chest on top of the east end (which a person has to place)
@@ -1555,8 +1465,8 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual([changed.json.blocks, changed.json.version !== v.version], [4, true])
   })
 
-  it('Viewing blueprints: over the number of cells that can be read at once it reads in several goes and says so; wider than 256 cells per side it gives a part first, saying which; not connected to the game, no such blueprint and a wrong name or range are stated truthfully', async (t) => {
-    const s = await setup(t)
+  it('Viewing blueprints: over the number of cells that can be read at once it reads in several goes and says so; wider than 256 cells per side it gives a part first, saying which; not connected to the game, no such blueprint and a wrong name or range are stated truthfully', async () => {
+    const s = await setup()
     await s.login()
     const RED = { id: 'minecraft:wool', meta: 14, name: 'Red Wool' }
     // 70×60×70 = 294000 cells, more than one read returns; 300×1×3 is wider than 256
@@ -1608,11 +1518,9 @@ describe('panel: conversation, AI player, memory', () => {
     }
   })
 
-  it('Multiblock structures: machines are found by name, and the materials, description and data for the 3D preview of a tier are all given; without this data it says so truthfully', async (t) => {
-    const dir = tmpDir()
-    t.onTestFinished(dir.cleanup)
+  it('Multiblock structures: machines are found by name, and the materials, description and data for the 3D preview of a tier are all given; without this data it says so truthfully', async ({ dir }) => {
     writeStructureFixture(dir.dir)
-    const s = await setup(t, {}, { structures: StructureBook.load(dir.dir)!.book })
+    const s = await setup({}, { structures: StructureBook.load(dir.dir)!.book })
     await s.login()
     const all = await s.call('GET', '/api/structures')
     assert.deepEqual([all.json.available, all.json.total, all.json.machines[0]], [true, 4, { ...S.centrifuge, name: '大型蒸汽离心机', tiers: [1, 2] }])
@@ -1631,19 +1539,19 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal((await s.call('GET', `/api/structures/model?id=${encodeURIComponent(S.centrifuge.id)}&meta=${S.centrifuge.meta}&tier=9`)).status, 404)
     assert.equal((await s.call('GET', '/api/structures/model?id=minecraft:stone&meta=0')).status, 404)
     // The brain doesn't have this data
-    const bare = await setup(t)
+    const bare = await setup()
     await bare.login()
     assert.deepEqual((await bare.call('GET', '/api/structures')).json, { available: false, total: 0, machines: [] })
   })
 
-  it('Tooltips of items (read-only): asks for a batch of items at once and gets those that have one; the three screens each have their own; lines that are only hints of the interface are left out; without this data it says so truthfully', async (t) => {
+  it('Tooltips of items (read-only): asks for a batch of items at once and gets those that have one; the three screens each have their own; lines that are only hints of the interface are left out; without this data it says so truthfully', async () => {
     const tooltips = new TooltipTable([
       { id: 'gregtech:gt.blockmachines', meta: 221, tip: ['机器类型: 卷板机', '电压输入：32 (LV)'] },
       { id: 'gregtech:gt.blockmachines', meta: 31080, tip: ['长按 [G] 打开指南', '机器类型: 离心机'], shift: ['长按 [G] 打开指南', '大小: 5x5x5 (LxWxH)'] },
       { id: 'Thaumcraft:WandCap', meta: 0, tip: ['按住CTRL以显示神秘时代法杖信息'], ctrl: ['魔力减免：-10%'] },
       { id: 'Ztones:tile.auroraBlock', meta: 0, tip: ['Alt/Ctrl+Scroll to', 'Cycle Between Blocks'] },
     ])
-    const s = await setup(t, {}, { tooltips })
+    const s = await setup({}, { tooltips })
     await s.login()
     // Without a meta it is 0; those without a tooltip (stone) and those with nothing left once GUI hints are removed
     // (the aurora block) aren't in the answer
@@ -1658,19 +1566,16 @@ describe('panel: conversation, AI player, memory', () => {
     })
     assert.deepEqual((await s.call('GET', '/api/items/tooltips')).json, { available: true, tooltips: {} })
     // The brain doesn't have this data
-    const bare = await setup(t)
+    const bare = await setup()
     await bare.login()
     assert.deepEqual((await bare.call('GET', '/api/items/tooltips?q=minecraft:stone/0')).json, { available: false, tooltips: {} })
   })
 
-  it.skipIf(pythonMissing())('The in-game guide in Chinese (read-only): which books there are, the pages of a book (with the parent, so the front end builds a tree), finding by words and reading a page, given as text; without this data it says so truthfully', async (t) => {
+  it.skipIf(pythonMissing())('The in-game guide in Chinese (read-only): which books there are, the pages of a book (with the parent, so the front end builds a tree), finding by words and reading a page, given as text; without this data it says so truthfully', async () => {
     setFallbackLanguage('zho')
-    t.onTestFinished(() => setFallbackLanguage('eng'))
     const dir = tmpDir()
-    t.onTestFinished(dir.cleanup)
-    const packdata = loadPackData(buildGuidePackdata(dir.dir))
-    t.onTestFinished(() => packdata.recipes?.close())
-    const s = await setup(t, {}, { guide: packdata.guide! })
+    const packdata = openPackData(buildGuidePackdata(dir.dir))
+    const s = await setup({}, { guide: packdata.guide! })
     await s.login()
     const books = await s.call('GET', '/api/guide')
     assert.deepEqual(books.json, {
@@ -1722,20 +1627,18 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal((await s.call('GET', '/api/guide/page?path=gregtech:nope.md')).status, 404)
 
     // The brain doesn't have this data
-    const bare = await setup(t)
+    const bare = await setup()
     await bare.login()
     assert.deepEqual((await bare.call('GET', '/api/guide')).json, { available: false, books: [] })
     assert.deepEqual([(await bare.call('GET', '/api/guide/search?q=x')).status, (await bare.call('GET', '/api/guide/page?path=gregtech:index.md')).status], [404, 404])
   })
 
-  it('Data for the 3D preview: drafts and sketches in the conversation log both give "what each cell is and how each block is drawn"; with a texture atlas it points to the cell in it, and the atlas picture can be fetched too', async (t) => {
+  it('Data for the 3D preview: drafts and sketches in the conversation log both give "what each cell is and how each block is drawn"; with a texture atlas it points to the cell in it, and the atlas picture can be fetched too', async ({ dir }) => {
     // An atlas with only two cells: cell 0 is the texture of red wool
-    const dir = tmpDir()
-    t.onTestFinished(dir.cleanup)
     const atlasFile = path.join(dir.dir, 'atlas.png')
     const atlasPng = encodePng({ width: 2, height: 1, rgba: Buffer.from([200, 0, 0, 255, 0, 0, 200, 255]) })
     fs.writeFileSync(atlasFile, atlasPng)
-    const s = await setup(t, {}, { textures: { file: atlasFile, tile: 1, columns: 2, rows: 1, tiles: new Map([['wool_colored_red', 0]]), version: '2026-01-01T00:00:00Z' } })
+    const s = await setup({}, { textures: { file: atlasFile, tile: 1, columns: 2, rows: 1, tiles: new Map([['wool_colored_red', 0]]), version: '2026-01-01T00:00:00Z' } })
     await s.login()
     const made = await s.design.run("const b = blueprint(2, 1, 2)\nb.set(0, 0, 0, 'minecraft:wool/14').set(1, 0, 1, 'chisel:marble/3')\nb.save('sample')")
     assert.equal(made.outcome.status, 'ok')
@@ -1776,8 +1679,7 @@ describe('panel: conversation, AI player, memory', () => {
     for (const id of [plain, 'nope', broken]) assert.equal((await s.call('GET', `/api/pictures/model?id=${id}`)).status, 404, id)
   })
 
-  it('Without a texture atlas: the data for the 3D preview has no atlas, and its picture is a 404 (the panel draws with colors)', async (t) => {
-    const s = await setup(t)
+  it('Without a texture atlas: the data for the 3D preview has no atlas, and its picture is a 404 (the panel draws with colors)', async ({ s }) => {
     await s.login()
     await s.design.run("const b = blueprint(1, 1, 1)\nb.set(0, 0, 0, 'minecraft:wool/14')\nb.save('dot')")
     const model = await s.call('GET', '/api/drafts/model?name=dot')
@@ -1785,8 +1687,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal((await s.call('GET', '/api/textures/atlas.png')).status, 404)
   })
 
-  it('Pictures in the conversation log: those that came with tool results can be fetched by number; cleaned up ones and wrong numbers are a 404', async (t) => {
-    const s = await setup(t)
+  it('Pictures in the conversation log: those that came with tool results can be fetched by number; cleaned up ones and wrong numbers are a 404', async ({ s }) => {
     await s.login()
     const png = encodePng({ width: 1, height: 1, rgba: Buffer.from([1, 2, 3, 255]) })
     const id = s.pictures.save(png)
@@ -1802,8 +1703,7 @@ describe('panel: conversation, AI player, memory', () => {
     }
   })
 
-  it('first-person JPEG observations are served as authenticated JPEG, including legacy mislabeled files', async (t) => {
-    const s = await setup(t)
+  it('first-person JPEG observations are served as authenticated JPEG, including legacy mislabeled files', async ({ s }) => {
     await s.login()
     const jpg = fs.readFileSync(new URL('./fixtures/vision-format.jpg', import.meta.url))
     const id = s.pictures.save(jpg, undefined, 'image/jpeg')
@@ -1817,8 +1717,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal((await fetch(`${s.origin}/api/pictures/file?id=${id}`)).status, 401)
   })
 
-  it("Images on the schematics page: uploads the PNG the browser scaled down, lists it, shows it on the page, its programs can read it, and it can be deleted; what isn't a PNG, is too large or has a path in its name can't be stored", async (t) => {
-    const s = await setup(t)
+  it("Images on the schematics page: uploads the PNG the browser scaled down, lists it, shows it on the page, its programs can read it, and it can be deleted; what isn't a PNG, is too large or has a path in its name can't be stored", async ({ s }) => {
     await s.login()
     const pixels = Buffer.from([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 0, 0, 0])
     const file = encodePng({ width: 2, height: 2, rgba: pixels })
@@ -1852,8 +1751,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual(fs.readdirSync(path.join(s.tmp.dir, 'images')), [])
   })
 
-  it("Schematics page: a file of exactly 2 MiB can be uploaded; for larger ones, names with a path and anything not sent from the panel's page, nothing reaches the game", async (t) => {
-    const s = await setup(t)
+  it("Schematics page: a file of exactly 2 MiB can be uploaded; for larger ones, names with a path and anything not sent from the panel's page, nothing reaches the game", async ({ s }) => {
     await s.login()
     s.game.handlers['blueprint.list'] = () => ({ blueprints: [], folder: 'config/aiplayer/schematics' })
     s.game.handlers['blueprint.put'] = (p) => ({ name: p.name, size: { x: 1, y: 1, z: 1 }, blocks: 1 })
@@ -1878,8 +1776,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(s.game.callsOf('blueprint.remove').length, 0)
   })
 
-  it("Schematics page: when the game says that a file isn't a usable blueprint, the reason it gives is shown as it is", async (t) => {
-    const s = await setup(t)
+  it("Schematics page: when the game says that a file isn't a usable blueprint, the reason it gives is shown as it is", async ({ s }) => {
     await s.login()
     s.game.handlers['blueprint.put'] = () => {
       throw new BridgeError('bad_request', 'the file does not say which blocks its numbers stand for; save it with Schematica')
@@ -1892,8 +1789,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal((await s.call('GET', '/api/blueprints')).status, 503)
   })
 
-  it("Feedback book page: lists what it noted (newest first, filtered by kind and status); opens the details; marks as read and as handled; the number in the navigation is how many weren't read yet; exports it all as a file", async (t) => {
-    const s = await setup(t)
+  it("Feedback book page: lists what it noted (newest first, filtered by kind and status); opens the details; marks as read and as handled; the number in the navigation is how many weren't read yet; exports it all as a file", async ({ s }) => {
     await s.login()
     const context = {
       bot: 'Alu',
@@ -1959,8 +1855,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.deepEqual(everything.reports.map((r: { id: string }) => r.id), ['f1', 'f2'])
   })
 
-  it('Settings page: the bridge port and the path of the token file are stored in the configuration; an invalid port is refused', async (t) => {
-    const s = await setup(t)
+  it('Settings page: the bridge port and the path of the token file are stored in the configuration; an invalid port is refused', async ({ s }) => {
     await s.login()
     const before = (await s.call('GET', '/api/settings')).json
     // By default as in a production deployment: port 25590, and the token file has no default
@@ -1984,8 +1879,8 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(s.config.get().bridge.host, '127.0.0.1')
   })
 
-  it('Settings page: settings covered by environment variables are marked, showing the value really in use', async (t) => {
-    const s = await setup(t, { AIPLAYER_BRIDGE_PORT: '25591', AIPLAYER_BRIDGE_TOKEN_FILE: '../testserver/config/aiplayer/bridge-token.txt' })
+  it('Settings page: settings covered by environment variables are marked, showing the value really in use', async () => {
+    const s = await setup({ AIPLAYER_BRIDGE_PORT: '25591', AIPLAYER_BRIDGE_TOKEN_FILE: '../testserver/config/aiplayer/bridge-token.txt' })
     await s.login()
     const got = (await s.call('GET', '/api/settings')).json
     assert.deepEqual(got.bridge, { port: 25590, tokenFile: '' })
@@ -1996,8 +1891,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(got.overridden.bridgeToken, false)
   })
 
-  it('Settings page: changing the panel password needs the right current one first; afterwards old logins stop working, this browser goes on, and the new password logs in', async (t) => {
-    const s = await setup(t)
+  it('Settings page: changing the panel password needs the right current one first; afterwards old logins stop working, this browser goes on, and the new password logs in', async ({ s }) => {
     const oldPassword = s.config.get().panel.password
     const oldCookie = (await s.login()).headers.getSetCookie()[0]!.split(';')[0]!
 
@@ -2025,8 +1919,7 @@ describe('panel: conversation, AI player, memory', () => {
     assert.equal(changed.text.includes('a-brand-new-password'), false)
   })
 
-  it("The overview sums up connections, bot, tasks, current model and today's usage", async (t) => {
-    const s = await setup(t)
+  it("The overview sums up connections, bot, tasks, current model and today's usage", async ({ s }) => {
     await s.login()
     await s.call('POST', '/api/providers', PROVIDER)
     const o = (await s.call('GET', '/api/overview')).json
@@ -2045,9 +1938,8 @@ describe('panel: conversation, AI player, memory', () => {
 
 describe('panel: data of the "now" page (it in the game)', () => {
   /** An item table with two items and an icon atlas: dirt is icon number 1; steel ingots aren't in the atlas. */
-  function fixtureIcons(t: { onTestFinished(fn: () => void): void }): { icons: ItemIcons; dir: string } {
+  function fixtureIcons(): { icons: ItemIcons; dir: string } {
     const dir = tmpDir()
-    t.onTestFinished(dir.cleanup)
     const items = '{"id":"minecraft:stone","meta":0,"name":"石头"}\n{"id":"minecraft:dirt","meta":0,"name":"泥土"}\n'
     fs.mkdirSync(path.join(dir.dir, 'icons'))
     fs.writeFileSync(path.join(dir.dir, 'icons', 'icons-000.png'), 'not really a png')
@@ -2055,11 +1947,9 @@ describe('panel: data of the "now" page (it in the game)', () => {
     return { icons, dir: dir.dir }
   }
 
-  it('What it carries: for each slot what it is, how many and the durability, with the names of the local item table (the English name from the body is kept for reference), the armor, the back slot and the one in hand', async (t) => {
-    const s = await setup(t)
+  it('What it carries: for each slot what it is, how many and the durability, with the names of the local item table (the English name from the body is kept for reference), the armor, the back slot and the one in hand', async ({ s }) => {
     await s.login()
     useLocalNames(new ItemTable([{ id: 'minecraft:dirt', meta: 0, name: '泥土', en: 'Dirt' }]))
-    t.onTestFinished(() => useLocalNames(undefined))
     s.game.handlers['bot.status'] = () => ({
       name: 'Alu', online: true, dim: 0, pos: { x: 10.5, y: 64, z: -3.5 }, block: { x: 10, y: 64, z: -4 }, yaw: 90, pitch: 0, onGround: true, inWater: false,
       health: 17, maxHealth: 20, food: 15, xpLevel: 7, heldSlot: 1, freeSlots: 34, settings: { invulnerable: true, hunger: false },
@@ -2085,11 +1975,10 @@ describe('panel: data of the "now" page (it in the game)', () => {
     assert.deepEqual(live.worn.map((w: { slot: string; item: { id: string; name: string }; tanks: { amount: number }[] }) => [w.slot, w.item.id, w.item.name, w.tanks[0]!.amount]), [['back', 'adventurebackpack:copterPack', 'Copter Pack', 15806]])
   })
 
-  it('How icons are drawn: what the atlas has points to its number; without an atlas, blocks use their texture or color and other things a color set by the id (marked as not the real one)', async (t) => {
-    const { icons } = fixtureIcons(t)
+  it('How icons are drawn: what the atlas has points to its number; without an atlas, blocks use their texture or color and other things a color set by the id (marked as not the real one)', async () => {
+    const { icons } = fixtureIcons()
     const atlas = tmpDir()
-    t.onTestFinished(atlas.cleanup)
-    const s = await setup(t, {}, { icons, textures: { file: path.join(atlas.dir, 'atlas.png'), tile: 16, columns: 4, rows: 1, tiles: new Map([['grass_top', 2]]), version: 't1' } })
+    const s = await setup({}, { icons, textures: { file: path.join(atlas.dir, 'atlas.png'), tile: 16, columns: 4, rows: 1, tiles: new Map([['grass_top', 2]]), version: 't1' } })
     await s.login()
     s.game.handlers['bot.status'] = () => ({
       name: 'Alu', online: true, dim: 0, pos: { x: 0.5, y: 64, z: 0.5 }, block: { x: 0, y: 64, z: 0 },
@@ -2120,7 +2009,7 @@ describe('panel: data of the "now" page (it in the game)', () => {
     assert.equal((await s.call('GET', '/api/icons/sheet?n=5')).status, 404)
 
     // A brain without atlases: dirt falls back to a color, and the image's address is 404
-    const bare = await setup(t)
+    const bare = await setup()
     await bare.login()
     bare.game.handlers['bot.status'] = s.game.handlers['bot.status']!
     const without = (await bare.call('GET', '/api/live')).json
@@ -2129,9 +2018,9 @@ describe('panel: data of the "now" page (it in the game)', () => {
     assert.equal((await bare.call('GET', '/api/icons/sheet?n=0')).status, 404)
   })
 
-  it("a fluid slot on the open screen carries the fluid's icon when the pictures have one", async (t) => {
-    const { icons } = fixtureIcons(t)
-    const s = await setup(t, {}, { icons: { ...icons, indexOfFluid: (fluid: string) => (fluid === 'water' ? 1 : undefined) } })
+  it("a fluid slot on the open screen carries the fluid's icon when the pictures have one", async () => {
+    const { icons } = fixtureIcons()
+    const s = await setup({}, { icons: { ...icons, indexOfFluid: (fluid: string) => (fluid === 'water' ? 1 : undefined) } })
     await s.login()
     s.game.handlers['screen.look'] = () => ({ open: true, screen: 'Machine', slots: [], controls: [
       { key: 'tank:0', kind: 'fluid', fluid: 'water', name: 'Water', amount: 5, capacity: 10 },
@@ -2142,13 +2031,12 @@ describe('panel: data of the "now" page (it in the game)', () => {
     assert.deepEqual(live.screen.controls.map((c: { fluid: { look?: unknown } }) => c.fluid.look ?? null), [{ icon: 1 }, null, null])
   })
 
-  it('The atlas was exported again while the brain runs: old line numbers no longer point into the new picture (better no picture than a wrong one)', async (t) => {
-    const { icons, dir } = fixtureIcons(t)
+  it('The atlas was exported again while the brain runs: old line numbers no longer point into the new picture (better no picture than a wrong one)', async () => {
+    const { icons, dir } = fixtureIcons()
     const file = path.join(dir, 'icons', 'icons.json')
     fs.writeFileSync(file, '{}')
     icons.loadedMtimeMs = fs.statSync(file).mtimeMs
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const game = new FakeGame()
     const clock = { now: 1_000_000 }
     const live = new PanelLive({ config: new ConfigStore(tmp.dir, {}), bridge: new BridgeApi(game), bridgeStatus: () => ({ state: 'connected', address: 'x' }), design: new DesignWorkspace({ dataDir: tmp.dir }), icons, now: () => clock.now })
@@ -2161,8 +2049,7 @@ describe('panel: data of the "now" page (it in the game)', () => {
     assert.equal(live.looksInfo().icons, null)
   })
 
-  it("The slots of the open screen (which are its own inventory, which are output slots); other players sorted by distance, with the distance; when a task is running and the screen can't be seen it counts as not open", async (t) => {
-    const s = await setup(t)
+  it("The slots of the open screen (which are its own inventory, which are output slots); other players sorted by distance, with the distance; when a task is running and the screen can't be seen it counts as not open", async ({ s }) => {
     await s.login()
     s.game.handlers['server.info'] = () => ({ dayTime: 3000, isDay: true, raining: false, tps: 20, players: [
       { name: 'Far', dim: 0, pos: { x: 110.5, y: 64, z: -3.5 } },
@@ -2202,7 +2089,7 @@ describe('panel: data of the "now" page (it in the game)', () => {
     ])
 
     // The body says it can't look now (a task is running): no GUI, and everything else is given as usual
-    const busy = await setup(t)
+    const busy = await setup()
     await busy.login()
     busy.game.handlers['screen.look'] = () => {
       throw new BridgeError('busy', 'a task is running')
@@ -2211,8 +2098,7 @@ describe('panel: data of the "now" page (it in the game)', () => {
     assert.deepEqual([during.online, during.screen], [true, null])
   })
 
-  it("It is offline or the game isn't connected: said truthfully, not an error", async (t) => {
-    const s = await setup(t)
+  it("It is offline or the game isn't connected: said truthfully, not an error", async ({ s }) => {
     await s.login()
     s.game.online = false
     const offline = await s.call('GET', '/api/live')
@@ -2223,8 +2109,7 @@ describe('panel: data of the "now" page (it in the game)', () => {
     assert.deepEqual([down.status, down.json.online, typeof down.json.reason], [200, false, 'string'])
   })
 
-  it('The view of the ground from above: for every column around it which block the surface is and how high, the name and color of every block, and where it and other players are', async (t) => {
-    const s = await setup(t)
+  it('The view of the ground from above: for every column around it which block the surface is and how high, the name and color of every block, and where it and other players are', async ({ s }) => {
     await s.login()
     s.game.handlers['world.scan'] = (p) => ({
       x1: p.x1, z1: p.z1, x2: Number(p.x1) + 1, z2: Number(p.z1) + 1,
@@ -2246,20 +2131,18 @@ describe('panel: data of the "now" page (it in the game)', () => {
     assert.deepEqual([none.available, none.reason], [false, 'It is not online'])
   })
 
-  it("Turning a batch of item ids into names (the conversation page shows items in tool parameters by name): those not found aren't returned", async (t) => {
-    const s = await setup(t)
+  it("Turning a batch of item ids into names (the conversation page shows items in tool parameters by name): those not found aren't returned", async ({ s }) => {
     await s.login()
     useLocalNames(new ItemTable([{ id: 'minecraft:dirt', meta: 0, name: '泥土', en: 'Dirt' }, { id: 'gregtech:gt.metaitem.01', meta: 11305, name: '钢锭' }]))
-    t.onTestFinished(() => useLocalNames(undefined))
     const got = (await s.call('GET', `/api/items/names?q=${encodeURIComponent('minecraft:dirt/0,gregtech:gt.metaitem.01/11305,minecraft:dirt,nope:thing/3')}`)).json
     assert.deepEqual(got, { names: { 'minecraft:dirt/0': 'Dirt', 'gregtech:gt.metaitem.01/11305': '钢锭' } })
   })
 })
 
 describe('panel: the two lines', () => {
-  it('The state has two entries in the fixed order talk, work: each with its own model, turn and history; the routine, the body, the answer waited for and the last report belong to the work line only', async (t) => {
+  it('The state has two entries in the fixed order talk, work: each with its own model, turn and history; the routine, the body, the answer waited for and the last report belong to the work line only', async () => {
     const lines = makeAgent({ talkSettings: { maxSteps: 7 } })
-    const s = await setup(t, {}, { lines })
+    const s = await setup({}, { lines })
     await s.login()
     const main = (await s.call('POST', '/api/providers', PROVIDER)).json.provider
     const fast = (await s.call('POST', `/api/providers/${main.id}/models`, { name: 'gpt-fast', label: 'Fast' })).json.model.id as string
@@ -2305,9 +2188,8 @@ describe('panel: the two lines', () => {
     await lines.agent.whenIdle()
   })
 
-  it("How large a line's history is in the state is the number compared with the threshold: after a model call it goes by the input tokens the API reported, with the prompt and the list of tools in it", async (t) => {
-    const lines = makeAgent()
-    const s = await setup(t, {}, { lines })
+  it("How large a line's history is in the state is the number compared with the threshold: after a model call it goes by the input tokens the API reported, with the prompt and the list of tools in it", async ({ lines }) => {
+    const s = await setup({}, { lines })
     await s.login()
     // No model was called yet: both lines are 0
     const idle = (await s.call('GET', '/api/status')).json.agents
@@ -2335,9 +2217,9 @@ describe('panel: the two lines', () => {
     assert.ok(talk.history.estimatedTokens < 1000, `talk ${talk.history.estimatedTokens}`)
   })
 
-  it('Compacting the history now (POST /api/history/compact): with dryRun it only writes without storing and returns what it would be; without, it really compacts, and the state shows which turns the note replaced; a wrong line gives a 400, and a line in the middle of a turn a 409', async (t) => {
+  it('Compacting the history now (POST /api/history/compact): with dryRun it only writes without storing and returns what it would be; without, it really compacts, and the state shows which turns the note replaced; a wrong line gives a 400, and a line in the middle of a turn a 409', async () => {
     const lines = makeAgent({ settings: { historyTokenThreshold: 4000 } })
-    const s = await setup(t, {}, { lines })
+    const s = await setup({}, { lines })
     await s.login()
     for (let i = 1; i <= 8; i++) {
       lines.llm.enqueue(reply(`Turn ${i} is done. ${'话'.repeat(600)}`))
@@ -2399,9 +2281,9 @@ describe('panel: the two lines', () => {
     await lines.agent.whenIdle()
   })
 
-  it('While a handoff note is being written in the background: that line in GET /api/status has compacting (which turns it covers, up to which turn the snapshot goes, when it began), and really compacting gives a 409; the switch limits.backgroundCompaction is on by default and PUT /api/bot can turn it off', async (t) => {
+  it('While a handoff note is being written in the background: that line in GET /api/status has compacting (which turns it covers, up to which turn the snapshot goes, when it began), and really compacting gives a 409; the switch limits.backgroundCompaction is on by default and PUT /api/bot can turn it off', async () => {
     const lines = makeAgent({ settings: { historyTokenThreshold: 1_000_000 } })
-    const s = await setup(t, {}, { lines })
+    const s = await setup({}, { lines })
     await s.login()
     for (let i = 1; i <= 5; i++) {
       lines.llm.enqueue(reply(`Turn ${i} is done. ${'话'.repeat(1500)}`))
@@ -2435,9 +2317,8 @@ describe('panel: the two lines', () => {
     assert.deepEqual([off.limits.backgroundCompaction, s.config.get().bot.limits.backgroundCompaction], [false, false])
   })
 
-  it('Each line has its own model: with line only that one is switched, without it both (as the old interface did); the log says which line it was', async (t) => {
-    const lines = makeAgent()
-    const s = await setup(t, {}, { lines })
+  it('Each line has its own model: with line only that one is switched, without it both (as the old interface did); the log says which line it was', async ({ lines }) => {
+    const s = await setup({}, { lines })
     await s.login()
     const main = (await s.call('POST', '/api/providers', PROVIDER)).json.provider
     const first = main.models[0].id as string
@@ -2461,9 +2342,8 @@ describe('panel: the two lines', () => {
     assert.deepEqual([bot.limits.talkMaxSteps, bot.limits.talkHistoryTokenThreshold, bot.limits.maxSteps, bot.limits.historyTokenThreshold], [9, 30000, 60, 240000])
   })
 
-  it("Clearing the conversation history: with line only that line's, without it both", async (t) => {
-    const lines = makeAgent()
-    const s = await setup(t, {}, { lines })
+  it("Clearing the conversation history: with line only that line's, without it both", async ({ lines }) => {
+    const s = await setup({}, { lines })
     await s.login()
     const fill = async () => {
       lines.talk.enqueue(reply('Here'))
@@ -2485,9 +2365,8 @@ describe('panel: the two lines', () => {
     assert.deepEqual(sizes(), [0, 0])
   })
 
-  it("Full stop: one request cancels all of the body's tasks and interrupts the step the work line is thinking through; it doesn't go on by itself afterwards; in the log it is one relay from the panel", async (t) => {
-    const lines = makeAgent()
-    const s = await setup(t, {}, { lines })
+  it("Full stop: one request cancels all of the body's tasks and interrupts the step the work line is thinking through; it doesn't go on by itself afterwards; in the log it is one relay from the panel", async ({ lines }) => {
+    const s = await setup({}, { lines })
     await s.login()
     lines.game.handlers['task.cancel'] = () => ({ canceled: 1, ids: ['t1'] })
     let aborted = false
@@ -2519,10 +2398,9 @@ describe('panel: the two lines', () => {
 })
 
 describe('panel: helpers', () => {
-  it('Lists those thinking and those that ended lately (the state has them too), shows the whole course of one, stops one; the helpers\' model can be chosen separately and set back to "same as the talk line"', async (t) => {
+  it('Lists those thinking and those that ended lately (the state has them too), shows the whole course of one, stops one; the helpers\' model can be chosen separately and set back to "same as the talk line"', async () => {
     const lines = makeAgent({ helper: true })
-    t.onTestFinished(() => lines.agent.stop())
-    const s = await setup(t, {}, { lines })
+    const s = await setup({}, { lines })
     await s.login()
     // h1 has finished; h2 is still thinking (the model never returns, and throws aborted like a real adapter when
     // stopped)
@@ -2581,16 +2459,14 @@ describe('panel: helpers', () => {
 })
 
 describe('panel languages', () => {
-  it('serves each language catalog, without a session', async (t) => {
-    const s = await setup(t)
+  it('serves each language catalog, without a session', async ({ s }) => {
     const zho = await s.call('GET', '/locales/panel.zho.json')
     assert.equal(zho.status, 200)
     assert.equal(zho.json['Thinking'], '在想')
     assert.equal((await s.call('GET', '/locales/panel.xyz.json')).status, 404)
   })
 
-  it('error messages follow the language the panel asks for', async (t) => {
-    const s = await setup(t)
+  it('error messages follow the language the panel asks for', async ({ s }) => {
     const eng = await s.call('GET', '/no-such-page', undefined, { 'x-panel-lang': 'eng' })
     assert.equal(eng.status, 404)
     assert.equal(eng.json.error.message, 'No such page')

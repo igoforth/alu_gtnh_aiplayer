@@ -575,11 +575,10 @@ function compactionLog(h: ReturnType<typeof makeAgent>): string[] {
 }
 
 describe('the history after the agent has run for a long time', () => {
-  it('The context is over the threshold: the earlier turns are replaced with a handoff note and the last two stay unchanged; messages sent to the model after that begin with the note, whose first sentence states the facts in full; the log explains each step', async (t) => {
+  it('The context is over the threshold: the earlier turns are replaced with a handoff note and the last two stay unchanged; messages sent to the model after that begin with the note, whose first sentence states the facts in full; the log explains each step', async () => {
     // This is about what compacting gives and how the log words it: the switch is off, so it compacts in place at the
     // end of a turn (for the background see "Writing the handoff note in the background" below)
     const h = makeAgent({ settings: { historyTokenThreshold: 6000, backgroundCompaction: false } })
-    t.onTestFinished(h.cleanup)
     // Each turn: scan the terrain once (a result of about 800 tokens), then end. The call that writes the note
     // (without tools) answers with a draft and the text in their tags.
     h.game.handlers['world.scan'] = (p) => ({ x1: p.x1, z1: p.z1, x2: p.x2, z2: p.z2, heights: Array.from({ length: 20 }, () => Array.from({ length: 20 }, () => 64)) })
@@ -643,11 +642,10 @@ describe('the history after the agent has run for a long time', () => {
     assertToolPairs(sent)
   })
 
-  it("When taking out the state snapshots of old turns would be enough: auto mode still doesn't store the first step by itself and writes the handoff note directly, tidying old turns along with it (instead of only rewriting messages[0] and breaking the cache)", async (t) => {
+  it("When taking out the state snapshots of old turns would be enough: auto mode still doesn't store the first step by itself and writes the handoff note directly, tidying old turns along with it (instead of only rewriting messages[0] and breaking the cache)", async () => {
     // A turn (one that ends with a sentence) is a little under 190 tokens with its state, which is most of it: a
     // threshold of 1500 is crossed at turn 8
     const h = makeAgent({ settings: { historyTokenThreshold: 1500, backgroundCompaction: false } })
-    t.onTestFinished(h.cleanup)
     let summaries = 0
     h.llm.auto = (_seen, req) => {
       if (req.tools.length === 0) {
@@ -669,9 +667,8 @@ describe('the history after the agent has run for a long time', () => {
     ])
   })
 
-  it("Many turns piled up before compacting (the threshold was lowered): what can't be read in one go is written in several, and the log says which turns were replaced and how many calls it took; every turn was in one of them", async (t) => {
+  it("Many turns piled up before compacting (the threshold was lowered): what can't be read in one go is written in several, and the log says which turns were replaced and how many calls it took; every turn was in one of them", async () => {
     const h = makeAgent({ settings: { historyTokenThreshold: 1_000_000_000 } })
-    t.onTestFinished(h.cleanup)
     const seen: string[] = []
     // Each turn leaves a text of 15,000 characters
     const respond = (i: number) => (req: GenerateRequest) => {
@@ -715,12 +712,11 @@ describe('the history after the agent has run for a long time', () => {
     ])
   })
 
-  it('What is compared with the threshold is the real size the API reports: the prompt and tool list are included, and what the estimate by characters misses is made up for', async (t) => {
+  it('What is compared with the threshold is the real size the API reports: the prompt and tool list are included, and what the estimate by characters misses is made up for', async () => {
     // This model's tokens are half as many again as the "characters ÷ 3" estimate (two characters per token), and
     // each time it truthfully reports the input tokens of the whole request
     const real = (req: GenerateRequest): number => Math.round((req.system.length + JSON.stringify(req.tools).length + JSON.stringify(req.messages).length) / 2)
     const h = makeAgent({ settings: { historyTokenThreshold: 60_000 } })
-    t.onTestFinished(h.cleanup)
     let summaries = 0
     const respond = (i: number) => (req: GenerateRequest) => {
       if (req.tools.length === 0) {
@@ -769,14 +765,12 @@ describe('the history after the agent has run for a long time', () => {
     assert.ok(state.summary === 'Note' && state.turns.length >= 2 && state.turns.length < 8, `${state.turns.length} turns left`)
   })
 
-  it("Old data: the history has a summary without saying which turns it was compacted from: read as usual; the first sentence truthfully says that it wasn't recorded; compacted again after that, the range is recorded from then on", async (t) => {
+  it("Old data: the history has a summary without saying which turns it was compacted from: read as usual; the first sentence truthfully says that it wasn't recorded; compacted again after that, the range is recorded from then on", async () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     // A history.json from before this was recorded: a summary and two turns
     const old: Turn[] = [41, 42].map((id) => ({ id, startedAt: id, messages: [{ role: 'user', content: [{ type: 'text', text: `[For you to handle]\nOld turn ${id}` }] }, { role: 'assistant', content: [{ type: 'text', text: `Old answer ${id}` }] }] }))
     fs.writeFileSync(path.join(tmp.dir, 'history.json'), JSON.stringify({ summary: 'Long ago: the owner asked me to guard the base.', turns: old, nextTurnId: 43 }))
     const h = makeAgent({ dir: tmp.dir, settings: { historyTokenThreshold: 1_000_000 } })
-    t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('Here'))
     h.agent.handleEvent(told('Still there?'))
     await h.agent.whenIdle()
@@ -799,10 +793,9 @@ describe('the history after the agent has run for a long time', () => {
     assert.equal(later.type === 'text' ? later.text.split('\n')[0] : '', headLine('some earlier turns (exactly which was not recorded at the time), plus turns 41 to 42 (2 turns)', 42))
   })
 
-  it('When the model says the context is too long, the history is compacted first and the same turn is tried again: the most recent stretch stays, and everything earlier is replaced with a handoff note', async (t) => {
+  it('When the model says the context is too long, the history is compacted first and the same turn is tried again: the most recent stretch stays, and everything earlier is replaced with a handoff note', async () => {
     // The threshold is very high, so it normally doesn't compact
     const h = makeAgent({ settings: { historyTokenThreshold: 1_000_000 } })
-    t.onTestFinished(h.cleanup)
     for (let i = 1; i <= 8; i++) {
       h.llm.enqueue(reply(`Turn ${i} is done`))
       h.agent.handleEvent(told(`Alu do job ${i}`))
@@ -841,15 +834,13 @@ describe('the history after the agent has run for a long time', () => {
     ])
   })
 
-  it("The model says the context is too long and nothing in the history can be tidied: the history's turns are dropped, and both the note and the log truthfully say which turns were dropped", async (t) => {
+  it("The model says the context is too long and nothing in the history can be tidied: the history's turns are dropped, and both the note and the log truthfully say which turns were dropped", async () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     // The history has only two turns (both in "the most recent stretch"), with no state snapshot to remove at the
     // start and no long tool results
     const old: Turn[] = [5, 6].map((id) => ({ id, startedAt: id, messages: [{ role: 'user', content: [{ type: 'text', text: `[For you to handle]\nJob ${id}` }] }, { role: 'assistant', content: [{ type: 'text', text: `Answer ${id}` }] }] }))
     fs.writeFileSync(path.join(tmp.dir, 'history.json'), JSON.stringify({ summary: '', turns: old, nextTurnId: 7 }))
     const h = makeAgent({ dir: tmp.dir })
-    t.onTestFinished(h.cleanup)
     h.llm.enqueue(new LlmError('context_length', 'prompt is too long', { status: 400 }), reply('OK'))
     h.agent.handleEvent(told('Alu are you there'))
     await h.agent.whenIdle()
@@ -860,9 +851,8 @@ describe('the history after the agent has run for a long time', () => {
     assert.ok(h.log.recent(0, 100).some((e) => e.kind === 'error' && e.text === 'The model says the context is too long, and the history (turns 5–6, 2 in all) cannot be compacted any further, so it was dropped (the activity log still has it).'))
   })
 
-  it('"Compact now" on the panel: first a trial (written but not stored) to see what it would write, with the history unchanged; then for real, and the history is replaced; while this line is in a turn it refuses to do it for real and says so, and a trial isn\'t affected', async (t) => {
+  it('"Compact now" on the panel: first a trial (written but not stored) to see what it would write, with the history unchanged; then for real, and the history is replaced; while this line is in a turn it refuses to do it for real and says so, and a trial isn\'t affected', async () => {
     const h = makeAgent({ settings: { historyTokenThreshold: 5000 } })
-    t.onTestFinished(h.cleanup)
     for (let i = 1; i <= 8; i++) {
       h.llm.enqueue(reply(`Turn ${i} is done.${'话'.repeat(600)}`))
       h.agent.handleEvent(told(`Alu do job ${i}`))
@@ -917,9 +907,8 @@ describe('the history after the agent has run for a long time', () => {
     assert.equal(compactionLog(h).filter((text) => text.startsWith('Trial-wrote a handoff note from the panel (the history is untouched): ')).length, 2)
   })
 
-  it('When a model response has input_transformations (such as the server dropping thinking blocks that are no longer valid), it is noted in the activity log', async (t) => {
+  it('When a model response has input_transformations (such as the server dropping thinking blocks that are no longer valid), it is noted in the activity log', async () => {
     const h = makeAgent()
-    t.onTestFinished(h.cleanup)
     h.llm.enqueue({
       ...reply('ok'),
       inputTransformations: [{ type: 'thinking_dropped', path: 'messages.3.content.0', reason: 'prefix_binding_mismatch' }],

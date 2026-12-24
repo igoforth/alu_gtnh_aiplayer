@@ -2,7 +2,7 @@
 // Only the model and game boundary are scripted; this does not claim autonomous LLM acceptance.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { it } from 'vitest'
+import { it, onTestFinished } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { PlannerEngine } from '../src/planner/engine.ts'
 import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
@@ -26,15 +26,14 @@ return { id:r.data.id, averageEuT:saved.data.summary.averageEuT,
   buildPeakEuT:saved.data.summary.buildPeakEuT, staticAnalysis:saved.data.summary.staticAnalysis };
 `
 
-it('the work line and an actual helper the talk line asks can construct and solve native plans without body actions; the talk line runs no program and reads the saved plans by name', async (t) => {
+it('the work line and an actual helper the talk line asks can construct and solve native plans without body actions; the talk line runs no program and reads the saved plans by name', async () => {
   const tmp = tmpDir()
   const engine = new PlannerEngine()
   const planner = new PlannerWorkspace({ directory: path.join(tmp.dir, 'production-plans'), engine })
   const design = new DesignWorkspace({ dataDir: tmp.dir })
   const h = makeAgent({ dir: tmp.dir, planner, design, helper: true })
-  t.onTestFinished(async () => {
+  onTestFinished(async () => {
     await Promise.all([h.agent.stop(), planner.close()])
-    tmp.cleanup()
   })
   const results = [await lineCalls(h, 'work', 'run_program', { code: PROGRAM }), await helperCalls(h, 'run_program', { code: PROGRAM }, 'Alu construct and calculate a native production example, then return the analysis facts')]
   for (const result of results) {
@@ -65,7 +64,7 @@ it('the work line and an actual helper the talk line asks can construct and solv
   for (const method of ['task.start', 'bot.command', 'screen.click', 'blueprint.put']) assert.deepEqual(h.game.callsOf(method), [], method)
 })
 
-it('stopping a brain turn cancels its planner invocation and does not poison the next turn', async (t) => {
+it('stopping a brain turn cancels its planner invocation and does not poison the next turn', async () => {
   const tmp = tmpDir()
   const engine = new PlannerEngine()
   // Pause at the scheduling boundary, then forward to the real native engine.
@@ -82,10 +81,9 @@ it('stopping a brain turn cancels its planner invocation and does not poison the
   }
   const planner = new PlannerWorkspace({ directory: path.join(tmp.dir, 'production-plans'), engine })
   const h = makeAgent({ dir: tmp.dir, planner })
-  t.onTestFinished(async () => {
+  onTestFinished(async () => {
     release()
     await Promise.all([h.agent.stop(), planner.close()])
-    tmp.cleanup()
   })
   h.llm.enqueue(reply('', [{ name: 'planner', input: { action: 'solve', project: NATIVE_PROJECT_EXAMPLE } }]))
   h.agent.handleEvent(told('Calculate a production plan, without starting any world action.'))
@@ -113,13 +111,12 @@ function savedPlan(index: number, name: string | undefined, outcome: PlannerReco
   }
 }
 
-it('"Current state" tells both lines how many production plans are saved and names the newest, and says nothing when there are none', async (t) => {
+it('"Current state" tells both lines how many production plans are saved and names the newest, and says nothing when there are none', async () => {
   const tmp = tmpDir()
   const planner = new PlannerWorkspace({ directory: path.join(tmp.dir, 'production-plans'), engine: new PlannerEngine() })
   const h = makeAgent({ dir: tmp.dir, planner })
-  t.onTestFinished(async () => {
+  onTestFinished(async () => {
     await Promise.all([h.agent.stop(), planner.close()])
-    tmp.cleanup()
   })
   const stateOf = async (line: 'talk' | 'work'): Promise<string> => {
     const llm = line === 'talk' ? h.talk : h.llm

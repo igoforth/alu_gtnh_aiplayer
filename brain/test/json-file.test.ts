@@ -1,21 +1,20 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it, onTestFinished } from 'vitest'
 import { JsonFile } from '../src/store/json-file.ts'
 import { tmpDir, waitFor } from './helpers.ts'
 
 const parse = (raw: unknown) => (raw as { n: number } | undefined) ?? { n: 0 }
 
 describe('JsonFile saving at intervals', () => {
-  it("A failed timed save doesn't throw out of the timer; the change is kept and a later retry writes it", async (t) => {
+  it("A failed timed save doesn't throw out of the timer; the change is kept and a later retry writes it", async () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const file = path.join(tmp.dir, 'state.json')
     const errors: unknown[][] = []
     const original = console.error
     console.error = (...args: unknown[]) => errors.push(args)
-    t.onTestFinished(() => {
+    onTestFinished(() => {
       console.error = original
     })
     const store = new JsonFile(file, parse, { throttleMs: 10, retryMs: 30 })
@@ -29,9 +28,8 @@ describe('JsonFile saving at intervals', () => {
     assert.deepEqual(fs.readdirSync(tmp.dir), ['state.json'], 'no temporary file is left')
   })
 
-  it('When the write in flush fails it throws, the change still counts as unwritten, and the next flush writes it', (t) => {
+  it('When the write in flush fails it throws, the change still counts as unwritten, and the next flush writes it', () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const file = path.join(tmp.dir, 'state.json')
     const store = new JsonFile(file, parse, { throttleMs: 60_000 })
     fs.mkdirSync(path.join(file, 'x'), { recursive: true })

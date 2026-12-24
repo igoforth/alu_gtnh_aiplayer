@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it, onTestFinished } from 'vitest'
 import { AGENT_SDK, PANEL_INDEX, addonsFromLockfile, buildDist, importedPackages, plannerReferences } from '../scripts/dist.ts'
 import type { Addons, Manifest } from '../scripts/dist.ts'
 import { readZip, writeZip } from '../scripts/zip.ts'
@@ -87,9 +87,8 @@ describe('what the sources need', () => {
 })
 
 describe('the version', () => {
-  it("is what the packed brain's VERSION file says, and the development version in a working tree", (t) => {
+  it("is what the packed brain's VERSION file says, and the development version in a working tree", () => {
     const tmp = tmpDir('aiplayer-version-')
-    t.onTestFinished(tmp.cleanup)
     const file = path.join(tmp.dir, 'VERSION')
     assert.equal(brainVersion(file), DEVELOPMENT_VERSION)
     fs.writeFileSync(file, '2.9.0-7\n')
@@ -199,7 +198,7 @@ describe.skipIf(!available)('the packed brain', () => {
     await assert.rejects(buildDist({ version: 'two words' }), /not a usable version/)
   })
 
-  it('unpacked somewhere else and started with nothing but Node: it connects to the body, serves the panel, reads a manual in the language set, and solves a production plan from a program (the sandbox and the planner both find their files); a Claude Code provider fetches the Agent SDK as an add-on', async (t) => {
+  it('unpacked somewhere else and started with nothing but Node: it connects to the body, serves the panel, reads a manual in the language set, and solves a production plan from a program (the sandbox and the planner both find their files); a Claude Code provider fetches the Agent SDK as an add-on', async () => {
     const { manifest, entries } = await dist()
     const tmp = tmpDir('aiplayer-dist-')
     const root = path.join(tmp.dir, 'brain')
@@ -275,14 +274,13 @@ describe.skipIf(!available)('the packed brain', () => {
     child.stdout.on('data', (d: Buffer) => (out += d.toString()))
     child.stderr.on('data', (d: Buffer) => (out += d.toString()))
     const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)))
-    t.onTestFinished(async () => {
+    onTestFinished(async () => {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
       await exited
       await registry.stop()
       await bridge.stop()
       await llm.stop()
       await talk.stop()
-      tmp.cleanup()
     })
     const diag = () => `\n--- brain output ---\n${out}`
     const packed = (p: string) => fs.readFileSync(path.join(root, ...p.split('/')), 'utf8')

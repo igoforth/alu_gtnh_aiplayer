@@ -12,9 +12,8 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
-import { loadPackData } from '../src/packdata/index.ts'
 import { ManualStore } from '../src/store/manuals.ts'
 import { MemoryStore } from '../src/store/memory.ts'
 import { MethodStore } from '../src/store/methods.ts'
@@ -24,7 +23,9 @@ import type { ToolContext } from '../src/tools/types.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
 import { BENDER, MACERATOR, MIXER, P, R, RECIPES, chest, furnace, inside, installBase, stack, writePlanFixture } from './fixture-plan.ts'
 import type { Box } from './fixture-plan.ts'
-import { tmpDir } from './helpers.ts'
+import { openPackData, tmpDir } from './helpers.ts'
+
+const it = base.extend('s', () => setup())
 
 const DAY = '2027-01-15'
 /**
@@ -44,14 +45,11 @@ const TABLE = 'CAN CRAFT NOW (needs a crafting table, the nearest 2 block(s) fro
 const AUTOMATED = "In containers with pipes or hoppers attached (your owner's automation: not counted, not used): 64× Steel Ingot [gregtech:gt.metaitem.01/11305] ((14,64,-4), Hopper)"
 const SCREWDRIVER = 'any craftingToolScrewdriver (e.g. Screwdriver [gregtech:gt.metatool.01/22])'
 
-function setup(t: { onTestFinished(fn: () => void): void }, init: Parameters<typeof installBase>[1] = {}) {
+function setup(init: Parameters<typeof installBase>[1] = {}) {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   writePlanFixture(tmp.dir)
-  let packdata = loadPackData(tmp.dir)
-  t.onTestFinished(() => packdata.recipes?.close())
+  let packdata = openPackData(tmp.dir)
   useLocalNames(packdata.items)
-  t.onTestFinished(() => useLocalNames(undefined))
   const game = new FakeGame()
   const world = installBase(game, { boxes: STORE, ...init })
   const methods = new MethodStore(tmp.dir)
@@ -89,14 +87,13 @@ function setup(t: { onTestFinished(fn: () => void): void }, init: Parameters<typ
   const reexport = (recipes: Record<string, unknown>[]) => {
     fs.writeFileSync(path.join(tmp.dir, 'recipes.jsonl'), `${recipes.map((r) => JSON.stringify(r)).join('\n')}\n`)
     packdata.recipes?.close()
-    packdata = loadPackData(tmp.dir)
+    packdata = openPackData(tmp.dir)
   }
   return { game, world, run, total, teach, reexport, limit: (chars: number) => (cap = chars) }
 }
 
 describe("total_materials: expanding the whole tree by the base's methods", () => {
-  it('The base\'s methods are still empty and "what does making a copter blade need" is asked without recipe numbers: what has a single recipe follows it, what has a choice isn\'t expanded and its ways are laid out; the stock is used first, and what is in chests with a hopper attached is counted separately and not included', async (t) => {
-    const s = setup(t)
+  it('The base\'s methods are still empty and "what does making a copter blade need" is asked without recipe numbers: what has a single recipe follows it, what has a choice isn\'t expanded and its ways are laid out; the stock is used first, and what is in chests with a hopper attached is counted separately and not included', async ({ s }) => {
     const res = await s.total({ ...P.blades })
     assert.deepEqual(res.lines, [
       "For 1× Copter Blades [adventurebackpack:backpackComponent/6]: 2 thing(s) to make in 2 wave(s) (2 with only one recipe); 2 thing(s) NOT DECIDED — the tree stops at them. This adds up amounts by the base's methods (0 entries); it chooses no recipe.",
@@ -137,10 +134,10 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.deepEqual(res.data.missing, [{ id: 'gregtech:gt.metaitem.02', meta: 31305, name: 'Steel Gear', count: 1, needed: 1, why: 'none', inStorage: 0 }])
   })
 
-  it('total_materials: two ender chests share an inventory, and the body reports the one without a hopper while the other has one: all of it counts as automated', async (t) => {
+  it('total_materials: two ender chests share an inventory, and the body reports the one without a hopper while the other has one: all of it counts as automated', async () => {
     const ender = { id: 'EnderStorage:enderChest', name: 'Ender Chest', shared: 'ender:global/7' }
     const hopper = [{ x: 14, y: 65, z: -4, name: 'Hopper', kind: 'hopper' }]
-    const s = setup(t, {
+    const s = setup({
       boxes: [chest([stack(P.steelIngot, 20)], { ...ender, x: 12 }), chest([stack(P.steelIngot, 20)], { ...ender, x: 14, attached: hopper })],
     })
     const res = await s.total({ ...P.steelIngot, count: 5 })
@@ -151,9 +148,9 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.doesNotMatch(res.text, /20 in storage/)
   })
 
-  it("total_materials: a chest a network read in another dimension isn't the one with a hopper at the same position here: its steel ingots count as stock", async (t) => {
+  it("total_materials: a chest a network read in another dimension isn't the one with a hopper at the same position here: its steel ingots count as stock", async () => {
     const hopper = [{ x: 13, y: 64, z: -4, name: 'Hopper', kind: 'hopper' }]
-    const s = setup(t, {
+    const s = setup({
       boxes: [chest([stack(P.steelIngot, 20)], { x: 12, attached: hopper }), chest([stack(P.steelIngot, 30)], { x: 12, dim: -1 })],
     })
     const res = await s.total({ ...P.steelIngot, count: 5 })
@@ -162,8 +159,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.match(res.text, /need 5, 30 in storage; 20 more in automated containers, not counted/)
   })
 
-  it('With automated: true the steel ingots in the chest with a hopper count as stock too, and when they are enough none have to be made; where it was used it says what is attached to it', async (t) => {
-    const s = setup(t)
+  it('With automated: true the steel ingots in the chest with a hopper count as stock too, and when they are enough none have to be made; where it was used it says what is attached to it', async ({ s }) => {
     const res = await s.total({ ...P.blades, automated: true })
     assert.deepEqual(
       res.data.undecided.map((u: any) => u.name),
@@ -174,8 +170,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.equal(res.lines.includes(AUTOMATED), false)
   })
 
-  it("Making 3 blades after the owner taught a few entries: everything goes to the end by the base's methods, and each step says which entry decided it; jobs are in batches by order and grouped by way, and machines with a recorded purpose come with where their materials go in and products come out; only the part the stock lacks is worked out further", async (t) => {
-    const s = setup(t)
+  it("Making 3 blades after the owner taught a few entries: everything goes to the end by the base's methods, and each step says which entry decided it; jobs are in batches by order and grouped by way, and machines with a recorded purpose come with where their materials go in and products come out; only the part the stock lacks is worked out further", async ({ s }) => {
     await s.teach()
     const res = await s.total({ ...P.blades, count: 3 })
     assert.deepEqual(res.lines, [
@@ -232,8 +227,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     )
   })
 
-  it("Recipes named this time come before the base's methods; stock: false counts from nothing (what is in storage isn't deducted either, and tools not at hand become something to decide too)", async (t) => {
-    const s = setup(t)
+  it("Recipes named this time come before the base's methods; stock: false counts from nothing (what is in storage isn't deducted either, and tools not at hand become something to decide too)", async ({ s }) => {
     await s.teach()
     // Steel ingots name the furnace recipe, dark steel ingots the one with oxygen, dark steel dust mixing by hand (2
     // per round)
@@ -266,9 +260,9 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.equal(job(zero, R.smeltSteel), `  - #${R.smeltSteel} × 108 → 108× Steel Ingot [gregtech:gt.metaitem.01/11305] [base order: 工业高炉] — takes NOT DECIDED: Steel Dust`)
   })
 
-  it("Missing capabilities are listed truthfully: a way used for which the base has no machine, a machine whose heat isn't enough, and for a fluid that is needed, which tank holds how much now", async (t) => {
+  it("Missing capabilities are listed truthfully: a way used for which the base has no machine, a machine whose heat isn't enough, and for a fluid that is needed, which tank holds how much now", async () => {
     // The extruder is gone; the blast furnace's heat is only 1900 K, and its input hatch has 8000 mB of oxygen
-    const s = setup(t, { machines: [BENDER, MIXER, MACERATOR, furnace({ heat: 1900, oxygen: 8000 })] })
+    const s = setup({ machines: [BENDER, MIXER, MACERATOR, furnace({ heat: 1900, oxygen: 8000 })] })
     await s.teach()
     const lacking = (res: Awaited<ReturnType<typeof s.total>>) => res.lines.slice(res.lines.indexOf('Missing capability:') + 1, res.lines.findIndex((line) => line.startsWith('Used from storage')))
     // Dark steel ingots go by the blast furnace according to the general order: the first in the list needs 2200 K
@@ -289,8 +283,8 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.ok(oxygen.lines.includes('- 压模机 (1 job(s)) — no such machine within 112 blocks'))
   })
 
-  it('a fluid slot that takes any of several: all of them with their amounts and what the tanks hold, nothing chosen', async (t) => {
-    const s = setup(t, { machines: [BENDER, MIXER, MACERATOR, furnace({ heat: 2700, oxygen: 8000 })] })
+  it('a fluid slot that takes any of several: all of them with their amounts and what the tanks hold, nothing chosen', async () => {
+    const s = setup({ machines: [BENDER, MIXER, MACERATOR, furnace({ heat: 2700, oxygen: 8000 })] })
     await s.teach()
     const alt = [{ f: 'argon', name: '氩', mb: 500 }, { f: 'oxygen', name: '氧', mb: 1000 }]
     s.reexport(RECIPES.map((r, n) => (n === R.smeltDarkOxygen ? { ...r, fin: [{ ...alt[0]!, alt }] } : r)) as Record<string, unknown>[])
@@ -299,9 +293,9 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.deepEqual(res.data.fluids, [{ fluid: 'argon', name: '氩', mb: 2000, alt: [{ fluid: 'argon', name: '氩', mb: 2000 }, { fluid: 'oxygen', name: '氧', mb: 4000 }] }])
   })
 
-  it('How an entry for a kind of part matches a thing: with "from which material" it picks that recipe (not the first one listed for the way); an entry limited to a material comes first; what is carried counts as stock too', async (t) => {
+  it('How an entry for a kind of part matches a thing: with "from which material" it picks that recipe (not the first one listed for the way); an entry limited to a material comes first; what is carried counts as stock too', async () => {
     // Carrying 1 steel gear and 2 steel screws
-    const s = setup(t, { inventory: [stack(P.steelGear, 1), stack(P.steelScrew, 2)] })
+    const s = setup({ inventory: [stack(P.steelGear, 1), stack(P.steelScrew, 2)] })
     // One exported again: another recipe at the very front, in which the bending machine presses steel plates from
     // steel dust (#0), and all old numbers are one higher
     s.reexport([{ h: 'gt.recipe.metalbender', in: [{ ...P.steelDust, n: 1 }, { id: 'gregtech:gt.integrated_circuit', meta: 2, n: 0 }], out: [{ ...P.steelPlate, n: 1 }], eut: 24, ticks: 56 }, ...RECIPES])
@@ -326,8 +320,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.match(blades.text, /3× Steel Screw \[gregtech:gt\.metaitem\.01\/27305\] \(there are 2 on you, 3 at \(12,64,-4\)\)/)
   })
 
-  it('"Taken ready-made": counting a whole line from nothing stops at ingots; steel ingots and dark steel ingots aren\'t made and are recorded as needed ready-made, saying by which entry (a specific ore name comes before a prefix); when the target itself is an ingot it is still worked out', async (t) => {
-    const s = setup(t)
+  it('"Taken ready-made": counting a whole line from nothing stops at ingots; steel ingots and dark steel ingots aren\'t made and are recorded as needed ready-made, saying by which entry (a specific ore name comes before a prefix); when the target itself is an ingot it is still worked out', async ({ s }) => {
     await s.teach()
     await s.run('set_base_method', { ready: 'ingot', by: 'owner', why: 'counting from nothing, stop at ingots' })
     await s.run('set_base_method', { ready: 'ingotSteel', by: 'owner' })
@@ -349,8 +342,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.equal(ingot.lines.at(-1), `  - #${R.smeltSteel} × 5 → 5× Steel Ingot [gregtech:gt.metaitem.01/11305] [base order: 工业高炉] — takes NOT DECIDED: Steel Dust`)
   })
 
-  it('"Which way when two use the same ingredients": dark steel dust by hand and in the mixer use the same ingredients (one each of three dusts, giving 3), so with "shapeless crafting over the mixer, only when the hand recipe needs no tools" recorded it goes by hand and says that this entry decided it; when the hand recipe needs a tool or the ingredients differ the entry has no effect, and the general order comes next', async (t) => {
-    const s = setup(t)
+  it('"Which way when two use the same ingredients": dark steel dust by hand and in the mixer use the same ingredients (one each of three dusts, giving 3), so with "shapeless crafting over the mixer, only when the hand recipe needs no tools" recorded it goes by hand and says that this entry decided it; when the hand recipe needs a tool or the ingredients differ the entry has no effect, and the general order comes next', async ({ s }) => {
     const dusts = [{ ...P.magneticDust, n: 1 }, { ore: 'dustCoal', n: 1, any: [[P.coalDust.id, P.coalDust.meta]], more: 0 }, { ore: 'dustObsidian', n: 1, any: [[P.obsidianDust.id, P.obsidianDust.meta]], more: 0 }]
     const SHAPELESS = 'codechicken.nei.recipe.ShapelessRecipeHandler'
     const SHAPED = 'codechicken.nei.recipe.ShapedRecipeHandler'
@@ -375,8 +367,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.equal(await darkDust(), `  - #${HAND} × 2 → 6× Dark Steel Dust [gregtech:gt.metaitem.01/2364]; 2 left over [base rule: same ingredients → 有序合成]`)
   })
 
-  it("When one result can't hold all jobs: what isn't decided and what is missing come first, as many jobs as fit are listed, with how many there are and how to get the rest; the data a program gets is complete", async (t) => {
-    const s = setup(t)
+  it("When one result can't hold all jobs: what isn't decided and what is missing come first, as many jobs as fit are listed, with how many there are and how to get the rest; the data a program gets is complete", async ({ s }) => {
     await s.teach()
     s.limit(2800)
     const first = await s.total({ ...P.blades, count: 3 })
@@ -398,8 +389,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.equal(rest.lines.at(-1), `  - #${R.blades} × 3 → 3× Copter Blades [adventurebackpack:backpackComponent/6] [only recipe]`)
   })
 
-  it("When it isn't in the game: neither stock nor machines can be seen, which is said truthfully, and the amounts are counted from nothing as usual", async (t) => {
-    const s = setup(t)
+  it("When it isn't in the game: neither stock nor machines can be seen, which is said truthfully, and the amounts are counted from nothing as usual", async ({ s }) => {
     await s.teach()
     s.game.online = false
     const res = await s.total({ ...P.blades })
@@ -411,8 +401,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.equal(res.data.summary.stock, 'unknown')
   })
 
-  it("A recipe recorded in the base's methods is gone from the re-exported recipe book: it says truthfully which entry is void and what it was, and the thing goes on by the rules after it", async (t) => {
-    const s = setup(t)
+  it("A recipe recorded in the base's methods is gone from the re-exported recipe book: it says truthfully which entry is void and what it was, and the thing goes on by the rules after it", async ({ s }) => {
     await s.teach()
     // A new book: one more at the front (so all numbers changed), the dark steel plate recipe for the die (shaft) is
     // gone and only the titanium one is left
@@ -431,8 +420,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.deepEqual(res.data.stale, [{ id: 'miscutils:MU-metaitem.01', meta: 32040, name: 'Extruder Shape (Shaft)', key: 'thing:miscutils:MU-metaitem.01/32040', was: '4× Dark Steel Plate + 1× Extruder Shape (Rod) + any craftingToolHardHammer (e.g. Hammer) (not used up) → 1× Extruder Shape (Shaft)' }])
   })
 
-  it("Recycling pages (taking a steel gear apart into ingots) don't count as a way of making: when a steel ingot has only one other recipe, there is no choice", async (t) => {
-    const s = setup(t)
+  it("Recycling pages (taking a steel gear apart into ingots) don't count as a way of making: when a steel ingot has only one other recipe, there is no choice", async ({ s }) => {
     // A book exported again without the furnace recipe that smelts steel dust: for steel ingots only the blast
     // furnace recipe is left, and the page that recycles gears
     s.reexport(RECIPES.filter((_, n) => n !== R.furnaceSteel))
@@ -443,8 +431,7 @@ describe("total_materials: expanding the whole tree by the base's methods", () =
     assert.equal(res.text.includes('回收'), false)
   })
 
-  it("The target itself has no recipe, the recipes named form a circle, or the target isn't clear: each is said for what it is without guessing; when storage has enough, nothing is missing", async (t) => {
-    const s = setup(t)
+  it("The target itself has no recipe, the recipes named form a circle, or the target isn't clear: each is said for what it is without guessing; when storage has enough, nothing is missing", async ({ s }) => {
     await s.teach()
     assert.deepEqual((await s.total({ ...P.steelGear })).lines, [
       "For 1× Steel Gear [gregtech:gt.metaitem.02/31305]: 0 thing(s) to make; 0 thing(s) NOT DECIDED. This adds up amounts by the base's methods (4 entries); it chooses no recipe.",

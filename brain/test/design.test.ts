@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base, onTestFinished } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { DesignWorkspace, DraftError, decodePng, parseDraft } from '../src/design/index.ts'
@@ -25,11 +25,12 @@ import { encodePng, tmpDir } from './helpers.ts'
 import { readSchematic } from './mock-bridge.ts'
 import type { MockBlueprint } from './mock-bridge.ts'
 
+const it = base.extend('s', () => setup())
+
 const NOW = 1_800_000_000_000
 
-function setup(t: { onTestFinished(fn: () => void): void }, opts: { packdata?: PackData; limits?: ConstructorParameters<typeof DesignWorkspace>[0]['limits'] } = {}) {
+function setup(opts: { packdata?: PackData; limits?: ConstructorParameters<typeof DesignWorkspace>[0]['limits'] } = {}) {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   const game = new FakeGame()
   const design = new DesignWorkspace({ dataDir: tmp.dir, now: () => NOW, ...(opts.packdata ? { packdata: opts.packdata } : {}), ...(opts.limits ? { limits: opts.limits } : {}) })
   /** Blueprints the body received: as the mod reads them (with the reader in the mock bridge). */
@@ -116,8 +117,7 @@ describe('PNG decoding', () => {
 })
 
 describe('designing with a program', () => {
-  it('A program draws a small shed: it is saved as a draft, and the result has the size, the materials and a preview layer by layer', async (t) => {
-    const s = setup(t)
+  it('A program draws a small shed: it is saved as a draft, and the result has the size, the materials and a preview layer by layer', async ({ s }) => {
     const res = await s.program(
       [
         "const b = blueprint(3, 2, 3)",
@@ -151,8 +151,7 @@ describe('designing with a program', () => {
     assert.match((await s.run('list_designs', { kind: 'drafts' })).content, /^1 draft\(s\), newest first:\n- hut: 3×2×3 \(x east-west × y up × z north-south\), 16 block\(s\) of 2 kind\(s\), saved 0 min ago$/)
   })
 
-  it('What solid boxes, hollow boxes, four walls and lines draw', async (t) => {
-    const s = setup(t)
+  it('What solid boxes, hollow boxes, four walls and lines draw', async ({ s }) => {
     await s.program(`
       blueprint(3, 3, 3).box(0, 0, 0, 2, 2, 2, 'minecraft:stone').save('box')
       blueprint(3, 2, 3).walls(2, 1, 2, 0, 0, 0, 'minecraft:stone').save('walls')
@@ -169,8 +168,7 @@ describe('designing with a program', () => {
     assert.deepEqual(await view('line', 'z'), { 'z=0': ['...A', '..A.', '.A..', 'A...'] })
   })
 
-  it('Mistakes in the program: syntax errors and runtime errors both say which line, and nothing is saved', async (t) => {
-    const s = setup(t)
+  it('Mistakes in the program: syntax errors and runtime errors both say which line, and nothing is saved', async ({ s }) => {
     const syntax = await s.run('run_program', { code: "const b = blueprint(2, 2, 2)\nb.set(0, 0, 0 'minecraft:stone')\nb.save('x')" })
     assert.equal(syntax.isError, true)
     assert.match(syntax.content, /^The program failed at line 2: SyntaxError: /)
@@ -186,8 +184,7 @@ describe('designing with a program', () => {
     assert.match((await s.run('list_designs', { kind: 'drafts' })).content, /^There are no drafts\./)
   })
 
-  it('Pixel art: it reads a picture the owner uploaded, a block of the closest color for each pixel, with transparent places left empty', async (t) => {
-    const s = setup(t)
+  it('Pixel art: it reads a picture the owner uploaded, a block of the closest color for each pixel, with transparent places left empty', async ({ s }) => {
     // The colors are exactly the average colors of red wool, blue wool, white stained clay and black wool; the top
     // right corner is transparent
     s.design.images.save(
@@ -219,8 +216,7 @@ describe('designing with a program', () => {
     assert.deepEqual(slices(res), { 'z=0': ['AC.', 'BDA'] })
   })
 
-  it("When img.resize shrinks, each pixel takes the average color of the piece it covers; transparent pixels don't take part", async (t) => {
-    const s = setup(t)
+  it("When img.resize shrinks, each pixel takes the average color of the piece it covers; transparent pixels don't take part", async ({ s }) => {
     const a = [200, 0, 0, 255]
     const b = [100, 40, 0, 255]
     const clear = [9, 9, 9, 0]
@@ -237,9 +233,8 @@ describe('designing with a program', () => {
     assert.match(res, /^Returned: \[2,1,\[150,20,0,255\],\[0,0,255,64\]\]$/m)
   })
 
-  it('With local packdata: colors come from the table in blocks.jsonl, the materials have display names from the item table, and programs can look up items', async (t) => {
+  it('With local packdata: colors come from the table in blocks.jsonl, the materials have display names from the item table, and programs can look up items', async () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const lines = (rows: object[]) => rows.map((r) => `${JSON.stringify(r)}\n`).join('')
     fs.writeFileSync(
       path.join(tmp.dir, 'blocks.jsonl'),
@@ -250,7 +245,7 @@ describe('designing with a program', () => {
     )
     fs.writeFileSync(path.join(tmp.dir, 'items.jsonl'), lines([{ id: 'chisel:marble', meta: 3, name: '大理石砖', en: 'Marble Bricks', ores: ['blockMarble'] }]))
     const said: string[] = []
-    const s = setup(t, { packdata: loadPackData(tmp.dir, (m) => said.push(m)) })
+    const s = setup({ packdata: loadPackData(tmp.dir, (m) => said.push(m)) })
     assert.match(said.join('\n'), /Block color table: 2 blocks/)
     const res = await s.program(`
       const b = blueprint(2, 1, 1)
@@ -266,14 +261,12 @@ describe('designing with a program', () => {
     assert.match(quests.content, /Error: the quests data is not loaded on this brain; data\.available\(\) says what is/)
   })
 
-  it('Without an item table and a table of block colors: the built-in 16 colors of wool and 16 of stained clay are used', async (t) => {
-    const s = setup(t)
+  it('Without an item table and a table of block colors: the built-in 16 colors of wool and 16 of stained clay are used', async ({ s }) => {
     const res = await s.program('return [palette().length, palette()[14], data.available()]')
     assert.match(res, /^Returned: \[32,\{"id":"minecraft:wool","meta":14,"name":"Red Wool","color":\[151,52,49\]\},\[\]\]$/m)
   })
 
-  it("A large draft isn't poured out all at once: it says what wasn't drawn and how to ask for it; which layers and from which side can be given", async (t) => {
-    const s = setup(t)
+  it("A large draft isn't poured out all at once: it says what wasn't drawn and how to ask for it; which layers and from which side can be given", async ({ s }) => {
     await s.program(`
       const b = blueprint(40, 12, 30)
       for (let y = 0; y < 12; y++) b.fill(0, y, 0, 39, y, 29, y % 2 ? 'minecraft:stone' : 'minecraft:planks/' + (y % 4))
@@ -306,8 +299,7 @@ describe('designing with a program', () => {
     assert.equal((await s.run('view_draft', { name: 'nope' })).isError, true)
   })
 
-  it('view_draft can get back the program that made a draft (to change and run again); delete_draft deletes a draft', async (t) => {
-    const s = setup(t)
+  it('view_draft can get back the program that made a draft (to change and run again); delete_draft deletes a draft', async ({ s }) => {
     const code = "const b = blueprint(1, 1, 1)\nb.set(0, 0, 0, 'minecraft:wool/4')\nb.save('dot')"
     await s.program(code)
     const res = await s.run('view_draft', { name: 'dot', program: true })
@@ -317,8 +309,7 @@ describe('designing with a program', () => {
     assert.match((await s.run('list_designs', { kind: 'drafts' })).content, /^There are no drafts\./)
   })
 
-  it('The two examples in the manual run as they are: the hut and the pixel art each save a draft', async (t) => {
-    const s = setup(t)
+  it('The two examples in the manual run as they are: the hut and the pixel art each save a draft', async ({ s }) => {
     s.design.images.save('cat', png(Array.from({ length: 6 }, (_, y) => Array.from({ length: 8 }, (_, x) => [x * 30, y * 40, 200, x === 0 ? 0 : 255]))))
     const manual = fs.readFileSync(path.join(DEFAULT_MANUALS_DIR, 'design.md'), 'utf8')
     const examples = [...manual.matchAll(/```js\n([\s\S]*?)```/g)].map((m) => m[1]!)
@@ -333,8 +324,7 @@ describe('designing with a program', () => {
 })
 
 describe('publishing a draft', () => {
-  it('publish_draft turns a draft into a .schematic and sends it to the game: read the way the body does, every position is the same as in the draft', async (t) => {
-    const s = setup(t)
+  it('publish_draft turns a draft into a .schematic and sends it to the game: read the way the body does, every position is the same as in the draft', async ({ s }) => {
     await s.program(`
       const b = blueprint(4, 3, 2)
       b.fill(0, 0, 0, 3, 0, 1, 'minecraft:planks/2')
@@ -367,8 +357,7 @@ describe('publishing a draft', () => {
     assert.match((await s.run('list_designs', { kind: 'drafts' })).content, /^1 draft\(s\)/)
   })
 
-  it('A draft with three hundred kinds of blocks (numeric ids beyond a byte) can be published and read back unchanged too', async (t) => {
-    const s = setup(t)
+  it('A draft with three hundred kinds of blocks (numeric ids beyond a byte) can be published and read back unchanged too', async ({ s }) => {
     await s.program(`
       const b = blueprint(20, 1, 15)
       for (let i = 0; i < 300; i++) b.set(i % 20, 0, Math.floor(i / 20), 'somemod:block_' + i + '/' + (i % 16))
@@ -383,8 +372,7 @@ describe('publishing a draft', () => {
     }
   })
 
-  it.skipIf(pythonMissing())('The reference blueprint made by tools/make-test-schematic.py (which the real mod can read) reads out exactly the same', async (t) => {
-    const s = setup(t)
+  it.skipIf(pythonMissing())('The reference blueprint made by tools/make-test-schematic.py (which the real mod can read) reads out exactly the same', async ({ s }) => {
     const reference = path.join(s.tmp.dir, 'reference.schematic')
     const made = spawnSync('python3', [path.resolve(import.meta.dirname, '../../tools/make-test-schematic.py'), reference], { encoding: 'utf8' })
     assert.equal(made.status, 0, made.stderr)
@@ -410,8 +398,7 @@ describe('publishing a draft', () => {
     assert.deepEqual(cells(got), cells(want))
   })
 
-  it("When the game doesn't accept the blueprint, its own words are told to the model; the draft isn't lost", async (t) => {
-    const s = setup(t)
+  it("When the game doesn't accept the blueprint, its own words are told to the model; the draft isn't lost", async ({ s }) => {
     await s.program("blueprint(1, 1, 1).set(0, 0, 0, 'minecraft:stone').save('dot')")
     s.game.handlers['blueprint.put'] = () => {
       throw new BridgeError('bad_request', 'the plan is 300 high; the world is 256')
@@ -445,8 +432,7 @@ describe("drafts handed in by a program aren't trusted", () => {
 })
 
 describe('a program tampers with the draft it hands back', () => {
-  it("The draft's name is changed to one with a path: the brain doesn't store it and tells the model why; nothing appears outside the data directory", async (t) => {
-    const s = setup(t)
+  it("The draft's name is changed to one with a path: the brain doesn't store it and tells the model why; nothing appears outside the data directory", async ({ s }) => {
     // The program and the API are in the same context, so it can change things the API uses internally: here it turns
     // "the saved draft" into a forged one
     const res = await s.program(`
@@ -466,8 +452,7 @@ describe('the sandbox', () => {
   // Tests lower the limits, otherwise those that run out of memory would take several seconds
   const tight = { heapMb: 64, rssMb: 300 }
 
-  it("A program in an endless loop is stopped when its time is up; the brain isn't affected and can run other programs afterwards", async (t) => {
-    const s = setup(t)
+  it("A program in an endless loop is stopped when its time is up; the brain isn't affected and can run other programs afterwards", async ({ s }) => {
     const started = Date.now()
     const res = await s.run('run_program', { code: "log('working')\nfor (;;) {}", timeout: 1 })
     assert.equal(res.isError, true)
@@ -478,8 +463,7 @@ describe('the sandbox', () => {
     assert.match(await s.program('return 6 * 7'), /^Returned: 42$/m)
   })
 
-  it("A program that gets its wrap-up stuck too (beyond the reach of vm's own timeout): past the time limit the brain kills the child process", async (t) => {
-    const s = setup(t)
+  it("A program that gets its wrap-up stuck too (beyond the reach of vm's own timeout): past the time limit the brain kills the child process", async ({ s }) => {
     const started = Date.now()
     // The program itself returned at once; what hangs is converting the result to JSON afterwards
     const res = await s.run('run_program', { code: 'Object.prototype.toJSON = function () { for (;;) {} }\nreturn 1', timeout: 1 })
@@ -489,8 +473,8 @@ describe('the sandbox', () => {
     assert.match(await s.program('return 6 * 7'), /^Returned: 42$/m)
   })
 
-  it('A program that eats memory is stopped, whether it fills the JS heap or creates a pile of large arrays', async (t) => {
-    const s = setup(t, { limits: tight })
+  it('A program that eats memory is stopped, whether it fills the JS heap or creates a pile of large arrays', async () => {
+    const s = setup({ limits: tight })
     const heap = await s.run('run_program', { code: "const all = []\nfor (;;) all.push({ n: all.length, text: 'x'.repeat(20) + all.length })" })
     assert.equal(heap.isError, true)
     assert.match(heap.content, /^The program was stopped: it used too much memory\. Nothing was saved\./)
@@ -504,15 +488,14 @@ describe('the sandbox', () => {
     assert.match(await s.program('return 1 + 1'), /^Returned: 2$/m)
   })
 
-  it('There is no way to files, processes or the network in a program: ways to read files or go online all fail, and not a single connection goes out', async (t) => {
-    const s = setup(t)
+  it('There is no way to files, processes or the network in a program: ways to read files or go online all fail, and not a single connection goes out', async ({ s }) => {
     let connections = 0
     const server = net.createServer((socket) => {
       connections++
       socket.destroy()
     })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    t.onTestFinished(() => { server.close() })
+    onTestFinished(() => { server.close() })
     const port = (server.address() as net.AddressInfo).port
     const secret = path.join(s.tmp.dir, 'config.json')
     fs.writeFileSync(secret, '{"apiKey":"sk-very-secret"}')
@@ -545,8 +528,7 @@ describe('the sandbox', () => {
     assert.equal(res.includes('sk-very-secret'), false)
   })
 
-  it("The sandbox process itself (even if a program escaped the vm): it can't read the config in the data directory, write files, or start processes and threads", async (t) => {
-    const s = setup(t)
+  it("The sandbox process itself (even if a program escaped the vm): it can't read the config in the data directory, write files, or start processes and threads", async ({ s }) => {
     const secret = path.join(s.tmp.dir, 'config.json')
     fs.writeFileSync(secret, '{"apiKey":"sk-very-secret"}')
     const allowed = fs.realpathSync(s.design.images.dir.replace(/images$/, '')) + '/images'
@@ -587,8 +569,7 @@ describe('the sandbox', () => {
     })
   })
 
-  it('Of too much logging only the start is kept, and of a too long return value only the start is given: both say how much there was, how much was kept and how to get the rest, instead of cutting silently', async (t) => {
-    const s = setup(t)
+  it('Of too much logging only the start is kept, and of a too long return value only the start is given: both say how much there was, how much was kept and how to get the rest, instead of cutting silently', async ({ s }) => {
     const res = await s.program("for (let i = 0; i < 5000; i++) log('line ' + i)\nreturn 'y'.repeat(100000)")
     const log = /^Log:\n([\s\S]*?)\n… \(the log is full: it holds 4000 characters in all, so (\d+) log line\(s\) after this point were cut short or dropped\. Log less, or return what you need\)$/m.exec(res)
     assert.ok(log, res.slice(0, 300))
@@ -603,23 +584,20 @@ describe('the sandbox', () => {
     assert.ok(Number(returned[1]) > 15000 && res.length <= 20000, `${returned[1]} shown, ${res.length} in all`)
   })
 
-  it("When a program's error message is too long only the start is kept, saying how much", async (t) => {
-    const s = setup(t)
+  it("When a program's error message is too long only the start is kept, saying how much", async ({ s }) => {
     const res = await s.run('run_program', { code: "throw new Error('e'.repeat(3000))" })
     assert.equal(res.isError, true)
     assert.match(res.content, /^The program failed at line 1, column \d+: Error: e{1000}… \[only the first 1000 of the 3000 characters of this message are kept\]\n/)
   })
 
-  it("What is returned is given whole as long as it fits into a tool result: a text of five thousand characters isn't cut", async (t) => {
-    const s = setup(t)
+  it("What is returned is given whole as long as it fits into a tool result: a text of five thousand characters isn't cut", async ({ s }) => {
     const res = await s.program("return 'line of a long table\\n'.repeat(250)")
     assert.equal(res.split('\n').filter((line) => line === 'line of a long table').length, 249)
     assert.match(res, /^Returned: line of a long table$/m)
     assert.doesNotMatch(res, /CUT/)
   })
 
-  it("Only one program runs at a time: while the last one isn't done, the second is told to wait", async (t) => {
-    const s = setup(t)
+  it("Only one program runs at a time: while the last one isn't done, the second is told to wait", async ({ s }) => {
     const first = s.run('run_program', { code: 'const end = Date.now() + 400\nwhile (Date.now() < end) {}\nreturn 1' })
     const second = await s.run('run_program', { code: 'return 2' })
     assert.equal(second.isError, true)

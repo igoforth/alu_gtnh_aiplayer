@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base, onTestFinished } from 'vitest'
 import { lineOf } from '../src/agent/lines.ts'
 import { ReminderScheduler, reminderEvent } from '../src/agent/reminders.ts'
 import { setFallbackLanguage } from '../src/i18n/index.ts'
@@ -17,12 +17,12 @@ import { UsageStore } from '../src/store/usage.ts'
 import { DEFAULT_MANUALS_DIR } from './agent-harness.ts'
 import { sleep, tmpDir, waitFor } from './helpers.ts'
 
+const it = base.extend('tmp', () => tmpDir())
+
 const mode = (file: string) => fs.statSync(file).mode & 0o777
 
 describe('the data directory', () => {
-  it('The directory has mode 700 and every file in it mode 600', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('The directory has mode 700 and every file in it mode 600', ({ tmp }) => {
     const dir = path.join(tmp.dir, 'data')
     fs.mkdirSync(dir, { mode: 0o755 }) // created with 755 by something else before
     ensureDir(dir)
@@ -43,18 +43,14 @@ describe('the data directory', () => {
     for (const f of files) assert.equal(mode(path.join(f.parentPath, f.name)), 0o600, f.name)
   })
 
-  it('When the configuration file was broken by hand, the process still starts and the broken file is kept', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('When the configuration file was broken by hand, the process still starts and the broken file is kept', ({ tmp }) => {
     fs.writeFileSync(path.join(tmp.dir, 'config.json'), '{ "panel": { "port": 9000, ')
     const config = new ConfigStore(tmp.dir)
     assert.equal(config.get().panel.port, 28765)
     assert.ok(fs.readdirSync(tmp.dir).some((f) => f.startsWith('config.json.corrupt-')))
   })
 
-  it('Fields of the wrong type in the configuration fall back to their defaults, and the other fields are kept', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('Fields of the wrong type in the configuration fall back to their defaults, and the other fields are kept', ({ tmp }) => {
     fs.writeFileSync(
       path.join(tmp.dir, 'config.json'),
       JSON.stringify({
@@ -75,9 +71,7 @@ describe('the data directory', () => {
     assert.equal(c.activeProviderId, 'ok')
   })
 
-  it('An old configuration (one model per provider) is converted to the new format: the old model becomes the first model of that provider, and calls use exactly the same settings as before; the original file is kept', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('An old configuration (one model per provider) is converted to the new format: the old model becomes the first model of that provider, and calls use exactly the same settings as before; the original file is kept', ({ tmp }) => {
     const file = path.join(tmp.dir, 'config.json')
     const old = JSON.stringify({
       version: 1,
@@ -146,9 +140,7 @@ describe('the data directory', () => {
     assert.equal(fs.readFileSync(`${file}.v1.bak`, 'utf8'), 'untouched')
   })
 
-  it("A configuration from when there was only one line gets the talk line's settings: both lines use the model chosen before, and the talk line has its own step limit and compaction threshold; the original file is kept; an old persona the owner edited is cleared, saying where the original is", (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it("A configuration from when there was only one line gets the talk line's settings: both lines use the model chosen before, and the talk line has its own step limit and compaction threshold; the original file is kept; an old persona the owner edited is cleared, saying where the original is", ({ tmp }) => {
     const file = path.join(tmp.dir, 'config.json')
     const providers = [
       { id: 'main', label: 'Main', kind: 'openai-chat', baseUrl: 'https://api.example.com/v1', apiKey: 'sk-key-123456', models: [{ id: 'a', name: 'gpt-a', label: '' }, { id: 'b', name: 'gpt-b', label: 'Fast' }] },
@@ -201,11 +193,8 @@ describe('the data directory', () => {
     assert.deepEqual([again.get().talkProviderId, again.get().talkModelId, again.lineProvider('talk')?.model], ['main', 'b', 'gpt-b'])
   })
 
-  it("An old configuration whose persona wasn't changed: there is nothing to explain; an entirely new data directory keeps no copy", (t) => {
-    const tmp = tmpDir()
+  it("An old configuration whose persona wasn't changed: there is nothing to explain; an entirely new data directory keeps no copy", ({ tmp }) => {
     const fresh = tmpDir()
-    t.onTestFinished(tmp.cleanup)
-    t.onTestFinished(fresh.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'config.json'), JSON.stringify({ version: 2, bot: { systemPrompt: '' } }))
     assert.deepEqual(new ConfigStore(tmp.dir).upgradeNotes, [])
     assert.ok(fs.existsSync(path.join(tmp.dir, 'config.json.v2.bak')))
@@ -213,9 +202,7 @@ describe('the data directory', () => {
     assert.deepEqual(fs.readdirSync(fresh.dir), ['config.json'])
   })
 
-  it("The model in use no longer exists (the configuration was edited by hand and broken): the first one of the provider is used; one broken model doesn't take the whole provider and its key with it", (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it("The model in use no longer exists (the configuration was edited by hand and broken): the first one of the provider is used; one broken model doesn't take the whole provider and its key with it", ({ tmp }) => {
     fs.writeFileSync(
       path.join(tmp.dir, 'config.json'),
       JSON.stringify({
@@ -230,9 +217,7 @@ describe('the data directory', () => {
     assert.deepEqual([store.get().activeModelId, store.activeProvider()?.model, store.activeProvider()?.apiKey], ['a', 'gpt-a', 'sk-key-123456'])
   })
 
-  it("Skin: none by default; the stored account name and signed textures are read back unchanged; with one missing, an invalid account name, something other than base64 or longer than the body's limit it counts as none", (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it("Skin: none by default; the stored account name and signed textures are read back unchanged; with one missing, an invalid account name, something other than base64 or longer than the body's limit it counts as none", ({ tmp }) => {
     assert.equal(new ConfigStore(tmp.dir).get().bot.skin, null)
     const skin = { account: 'Notch', value: 'eyJ0ZXh0dXJlcyI6e319', signature: 'c2lnbmVk/+==' }
     const read = (s: unknown) => {
@@ -256,11 +241,8 @@ describe('the data directory', () => {
     }
   })
 
-  it("The conversation window is 5 minutes by default (after talking, one can go on a minute or two later without the name again); a value already in the configuration file isn't touched", (t) => {
-    const fresh = tmpDir()
+  it("The conversation window is 5 minutes by default (after talking, one can go on a minute or two later without the name again); a value already in the configuration file isn't touched", ({ tmp: fresh }) => {
     const existing = tmpDir()
-    t.onTestFinished(fresh.cleanup)
-    t.onTestFinished(existing.cleanup)
     assert.equal(new ConfigStore(fresh.dir).get().bot.wake.conversationWindowSec, 300)
     // An earlier version had a default of 60 seconds and had written 60 into the config file: the owner didn't choose
     // it, and it isn't changed for him either
@@ -268,19 +250,14 @@ describe('the data directory', () => {
     assert.equal(new ConfigStore(existing.dir).get().bot.wake.conversationWindowSec, 60)
   })
 
-  it("By default a turn calls the model at most 60 times (a goal of looking up recipes and finding materials takes many steps, and what arrives during work goes into the same turn); a value already in the configuration file isn't touched", (t) => {
-    const fresh = tmpDir()
+  it("By default a turn calls the model at most 60 times (a goal of looking up recipes and finding materials takes many steps, and what arrives during work goes into the same turn); a value already in the configuration file isn't touched", ({ tmp: fresh }) => {
     const existing = tmpDir()
-    t.onTestFinished(fresh.cleanup)
-    t.onTestFinished(existing.cleanup)
     assert.equal(new ConfigStore(fresh.dir).get().bot.limits.maxSteps, 60)
     fs.writeFileSync(path.join(existing.dir, 'config.json'), JSON.stringify({ bot: { limits: { maxSteps: 16 } } }))
     assert.equal(new ConfigStore(existing.dir).get().bot.limits.maxSteps, 16)
   })
 
-  it('Environment variables override the addresses of the panel and the bridge without being written back to the configuration file', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('Environment variables override the addresses of the panel and the bridge without being written back to the configuration file', ({ tmp }) => {
     const config = new ConfigStore(
       tmp.dir,
       overridesFromEnv({ AIPLAYER_PANEL_HOST: '0.0.0.0', AIPLAYER_PANEL_PORT: '9001', AIPLAYER_BRIDGE_PORT: '26000', AIPLAYER_BRIDGE_TOKEN_FILE: '/tmp/token.txt' }),
@@ -306,9 +283,7 @@ describe('the data directory', () => {
 })
 
 describe('memory, history, usage', () => {
-  it('Memory is still there after a restart; when the total length limit would be exceeded, the write is refused', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('Memory is still there after a restart; when the total length limit would be exceeded, the write is refused', ({ tmp }) => {
     const a = new MemoryStore(tmp.dir, () => 50)
     a.set('home:base', '(0,64,0) storage')
     assert.throws(() => a.set('long', 'x'.repeat(60)), /memory is full/)
@@ -322,9 +297,7 @@ describe('memory, history, usage', () => {
     assert.deepEqual(b.lines(), [{ key: 'home:base', line: '- home:base: z' }])
   })
 
-  it('The history is still there after a restart, and the turn numbers go on from there', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('The history is still there after a restart, and the turn numbers go on from there', ({ tmp }) => {
     const a = new HistoryStore(tmp.dir)
     a.appendTurn({ id: a.newTurnId(), startedAt: 5, messages: [{ role: 'user', content: [{ type: 'text', text: 'one' }] }] })
     a.replace('summary so far', a.get().turns)
@@ -336,9 +309,7 @@ describe('memory, history, usage', () => {
     assert.deepEqual([new HistoryStore(tmp.dir).get().summary, new HistoryStore(tmp.dir).get().turns.length], ['', 0])
   })
 
-  it('Usage adds up by day and starts from zero on a new day', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('Usage adds up by day and starts from zero on a new day', ({ tmp }) => {
     const day1 = new Date(2026, 10, 10, 23, 50).getTime()
     const day2 = new Date(2026, 10, 11, 0, 10).getTime()
     const u = new UsageStore(tmp.dir)
@@ -350,9 +321,7 @@ describe('memory, history, usage', () => {
     assert.equal(new UsageStore(tmp.dir).todayTokens(day1), 1650)
   })
 
-  it('After a restart the activity log still has the earlier entries, and the numbers go on from there', (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('After a restart the activity log still has the earlier entries, and the numbers go on from there', ({ tmp }) => {
     const a = new ActivityLog(tmp.dir)
     a.add({ kind: 'chat', who: 'Steve', text: 'hello' })
     a.add({ kind: 'say', who: 'Alu', text: 'hi' })
@@ -365,9 +334,8 @@ describe('memory, history, usage', () => {
 
 describe('manuals', () => {
   /** A temporary directory of "default manuals" and a temporary data directory. */
-  function setup(t: { onTestFinished(fn: () => void): void }) {
+  function setup() {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const defaults = path.join(tmp.dir, 'shipped')
     const mine = path.join(tmp.dir, 'data', 'manuals')
     fs.mkdirSync(defaults)
@@ -376,9 +344,8 @@ describe('manuals', () => {
     return { tmp, defaults, mine, store: new ManualStore(defaults, mine) }
   }
 
-  for (const lang of ['zho', 'eng'] as const) it(`The default manuals shipped with the code (${lang}): all those required are there, the first line of each is "when to read", and an edited copy of each can be saved`, (t) => {
+  for (const lang of ['zho', 'eng'] as const) it(`The default manuals shipped with the code (${lang}): all those required are there, the first line of each is "when to read", and an edited copy of each can be saved`, () => {
     setFallbackLanguage(lang)
-    t.onTestFinished(() => setFallbackLanguage('eng'))
     const shipped = new ManualStore(DEFAULT_MANUALS_DIR, path.join(DEFAULT_MANUALS_DIR, 'no-such-user-dir')).list()
     const names = shipped.map((m) => m.name)
     for (const name of ['blueprint', 'crafting', 'containers', 'terrain', 'travel', 'quests']) assert.ok(names.includes(name), `${name} is shipped`)
@@ -387,14 +354,14 @@ describe('manuals', () => {
       assert.ok(m.summary.length >= 8 && m.summary.length <= MANUAL_SUMMARY_MAX_CHARS, `${m.name} starts with a one-line "when to read": ${m.summary}`)
       assert.equal(m.summary.startsWith('#'), false, `${m.name}: the first line is a sentence, not a heading`)
       assert.ok(m.body.length > 100 && m.body.length <= MANUAL_BODY_MAX_CHARS, `${m.name} body is ${m.body.length} chars`)
-      const mine = setup(t).store
+      const mine = setup().store
       mine.save({ name: m.name, summary: m.summary, body: `${m.body}\n${'x'.repeat(2000)}` })
       assert.equal(mine.get(m.name)?.source, 'user')
     }
   })
 
-  it('The first line of the file is "when to read" and the rest is the text; default manuals and the owner\'s are listed together, the owner\'s new ones after the others', (t) => {
-    const s = setup(t)
+  it('The first line of the file is "when to read" and the rest is the text; default manuals and the owner\'s are listed together, the owner\'s new ones after the others', () => {
+    const s = setup()
     assert.deepEqual(s.store.list(), [
       { name: 'blueprint', summary: 'Before building from a blueprint.', body: '# Preparation\ncheck_blueprint first.', source: 'default', overridesDefault: false },
       { name: 'travel', summary: 'When going somewhere.', body: 'Teleport first when you cannot walk there.', source: 'default', overridesDefault: false },
@@ -407,8 +374,8 @@ describe('manuals', () => {
     assert.equal(mode(s.mine), 0o700)
   })
 
-  it("The owner wrote a manual with the name of a default one: the owner's is what is read; when it is deleted, the default one is back", (t) => {
-    const s = setup(t)
+  it("The owner wrote a manual with the name of a default one: the owner's is what is read; when it is deleted, the default one is back", () => {
+    const s = setup()
     const saved = s.store.save({ name: 'blueprint', summary: 'Before building a house (the rules of our server).', body: 'Always ask me first.' })
     assert.equal(saved.overridesDefault, true)
     assert.deepEqual(s.store.get('blueprint'), { name: 'blueprint', summary: 'Before building a house (the rules of our server).', body: 'Always ask me first.', source: 'user', overridesDefault: true })
@@ -424,8 +391,8 @@ describe('manuals', () => {
     assert.equal(fs.existsSync(path.join(s.defaults, 'blueprint.md')), true)
   })
 
-  it("A manual name with a path, a dot or a space can be neither saved nor deleted: files outside the data directory aren't affected", (t) => {
-    const s = setup(t)
+  it("A manual name with a path, a dot or a space can be neither saved nor deleted: files outside the data directory aren't affected", () => {
+    const s = setup()
     const outside = path.join(s.tmp.dir, 'data', 'config.md')
     fs.mkdirSync(path.dirname(outside), { recursive: true })
     fs.writeFileSync(outside, 'keep me')
@@ -438,8 +405,8 @@ describe('manuals', () => {
     assert.deepEqual(fs.readdirSync(path.join(s.tmp.dir, 'data')), ['config.md'])
   })
 
-  it('A manual without "when to read", with empty text or too long can\'t be saved; two names that differ only in case can\'t exist side by side', (t) => {
-    const s = setup(t)
+  it('A manual without "when to read", with empty text or too long can\'t be saved; two names that differ only in case can\'t exist side by side', () => {
+    const s = setup()
     assert.throws(() => s.store.save({ name: 'base', summary: '  ', body: 'Text' }), /when to read/)
     assert.throws(() => s.store.save({ name: 'base', summary: 'When looking for the storage', body: '   ' }), /The text of the manual cannot be empty/)
     assert.throws(() => s.store.save({ name: 'base', summary: 'When looking for the storage', body: '长'.repeat(MANUAL_BODY_MAX_CHARS + 1) }), /can be at most/)
@@ -451,13 +418,11 @@ describe('manuals', () => {
 })
 
 describe('reminders', () => {
-  it('It fires once when due and then disappears from the list', async (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('It fires once when due and then disappears from the list', async ({ tmp }) => {
     const fired: Reminder[] = []
     const s = new ReminderScheduler(new ReminderStore(tmp.dir), (r) => fired.push(r))
     s.start()
-    t.onTestFinished(() => s.stop())
+    onTestFinished(() => s.stop())
     s.add(Date.now() + 60, 'Look at the furnace')
     s.add(Date.now() + 3_600_000, 'Something an hour later')
     assert.equal(fired.length, 0)
@@ -468,9 +433,7 @@ describe('reminders', () => {
     assert.deepEqual(s.list().map((r) => r.note), ['Something an hour later'])
   })
 
-  it('Not lost when the process restarts: those not yet due keep waiting, and those that became due during the restart fire right after the start', async (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it('Not lost when the process restarts: those not yet due keep waiting, and those that became due during the restart fire right after the start', async ({ tmp }) => {
     // The previous process registered two reminders and exited
     const before = new ReminderStore(tmp.dir)
     before.add(Date.now() - 5000, 'Due during the restart')
@@ -479,15 +442,13 @@ describe('reminders', () => {
     const fired: Reminder[] = []
     const s = new ReminderScheduler(new ReminderStore(tmp.dir), (r) => fired.push(r))
     s.start()
-    t.onTestFinished(() => s.stop())
+    onTestFinished(() => s.stop())
     await waitFor('overdue reminder fired', () => fired.length === 1)
     assert.equal(fired[0]!.note, 'Due during the restart')
     assert.deepEqual(new ReminderStore(tmp.dir).list().map((r) => r.note), ['Not due yet'])
   })
 
-  it("Which line set it is noted on the reminder and survives a restart: when due, the work line's go to the work line, while the talk line's and those from before, which didn't note a line, go to the talk line", async (t) => {
-    const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
+  it("Which line set it is noted on the reminder and survives a restart: when due, the work line's go to the work line, while the talk line's and those from before, which didn't note a line, go to the talk line", async ({ tmp }) => {
     // In the previous process the work line set one and the talk line set one; another is left from before both lines
     // could set them (without line in the file)
     const before = new ReminderScheduler(new ReminderStore(tmp.dir), () => undefined)
@@ -497,7 +458,7 @@ describe('reminders', () => {
     const fired: Reminder[] = []
     const s = new ReminderScheduler(new ReminderStore(tmp.dir), (r) => fired.push(r))
     s.start()
-    t.onTestFinished(() => s.stop())
+    onTestFinished(() => s.stop())
     await waitFor('the three overdue reminders fired', () => fired.length === 3)
     assert.deepEqual(
       fired.map((r) => {

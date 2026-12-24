@@ -270,17 +270,16 @@ describe('sketches: position marks', () => {
 })
 
 describe('sketches: where the colors come from', () => {
-  function packWith(t: { onTestFinished(fn: () => void): void }, rows: unknown[]): PackData {
+  function packWith(rows: unknown[]): PackData {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'blocks.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n'))
     const data = loadPackData(tmp.dir, () => {})
     assert.ok(data?.blocks, 'the block colour table should load')
     return data
   }
 
-  it('What the color table has is taken from it: color for the sides, top for the top (without top it is like the sides)', (t) => {
-    const data = packWith(t, [
+  it('What the color table has is taken from it: color for the sides, top for the top (without top it is like the sides)', () => {
+    const data = packWith([
       { id: 'minecraft:dirt', meta: 2, name: 'Podzol', color: [122, 87, 57], top: [90, 63, 28], en: 'Podzol', falls: false },
       { id: 'chisel:nucrete', meta: 7, name: '核凝土', color: [40, 160, 200], light: 15 },
     ])
@@ -324,9 +323,8 @@ describe('sketches: where the colors come from', () => {
 
 // ── Tools ──
 
-function setup(t: { onTestFinished(fn: () => void): void }, opts: { vision?: boolean; packdata?: PackData } = {}) {
+function setup(opts: { vision?: boolean; packdata?: PackData } = {}) {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   const game = new FakeGame()
   const design = new DesignWorkspace({ dataDir: tmp.dir, now: () => NOW, ...(opts.packdata ? { packdata: opts.packdata } : {}) })
   /** The fake world: only the blocks written here, everything else is air. */
@@ -349,8 +347,8 @@ function setup(t: { onTestFinished(fn: () => void): void }, opts: { vision?: boo
 }
 
 describe('view_area: looking at a place in the world', () => {
-  it('Without a range it looks around itself: it asks the body for the blocks of that box and draws them; the text has the range and the legend, and it and the players nearby are marked in the picture', async (t) => {
-    const s = setup(t, { vision: true })
+  it('Without a range it looks around itself: it asks the body for the blocks of that box and draws them; the text has the range and the legend, and it and the players nearby are marked in the picture', async () => {
+    const s = setup({ vision: true })
     // The bot stands at (10, 64, -4) on stone ground, with a low wall of red wool next to it
     for (let x = -2; x <= 22; x++) for (let z = -16; z <= 8; z++) s.world[`${x},63,${z}`] = 'minecraft:stone'
     for (let x = 5; x <= 8; x++) for (let y = 64; y <= 65; y++) s.world[`${x},${y},0`] = 'minecraft:wool/14'
@@ -376,8 +374,8 @@ describe('view_area: looking at a place in the world', () => {
     assert.ok(p.count([255, 0, 200]) > 10 && p.count([0, 220, 255]) > 10)
   })
 
-  it('With two corners and a view: exactly that box is requested (whichever corner comes first); top view, elevation and layer are each their own picture; layer takes the y of the world', async (t) => {
-    const s = setup(t, { vision: true })
+  it('With two corners and a view: exactly that box is requested (whichever corner comes first); top view, elevation and layer are each their own picture; layer takes the y of the world', async () => {
+    const s = setup({ vision: true })
     s.world['100,70,200'] = 'minecraft:wool/14'
     s.world['101,71,200'] = 'minecraft:wool/11'
     const box = { x1: 103, y1: 72, z1: 203, x2: 100, y2: 70, z2: 200 }
@@ -398,8 +396,8 @@ describe('view_area: looking at a place in the world', () => {
     assert.equal(p.count(RED), 0)
   })
 
-  it('Chunks not loaded are stated truthfully; so is a box with nothing in it', async (t) => {
-    const s = setup(t, { vision: true })
+  it('Chunks not loaded are stated truthfully; so is a box with nothing in it', async () => {
+    const s = setup({ vision: true })
     for (let y = 60; y <= 61; y++) for (let z = 0; z <= 1; z++) s.world[`0,${y},${z}`] = '?'
     const res = await s.run('view_area', { x1: 0, y1: 60, z1: 0, x2: 3, y2: 61, z2: 1 })
     assert.match(res.content, /\n4 of its cells are in chunks that are not loaded; go closer to see them\.\n/)
@@ -409,8 +407,8 @@ describe('view_area: looking at a place in the world', () => {
     assert.equal(empty.images?.length, 1)
   })
 
-  it("With wrong parameters the body isn't asked, and it says how to fix them; when the body's data doesn't match what was agreed, nothing is drawn", async (t) => {
-    const s = setup(t, { vision: true })
+  it("With wrong parameters the body isn't asked, and it says how to fix them; when the body's data doesn't match what was agreed, nothing is drawn", async () => {
+    const s = setup({ vision: true })
     const refused = async (input: unknown, why: RegExp) => {
       const res = await s.run('view_area', input)
       assert.equal(res.isError, true, res.content)
@@ -446,12 +444,11 @@ describe('view_area: looking at a place in the world', () => {
     await refused({}, /You are not in the game world, so there is no "around you": give x1, y1, z1, x2, y2, z2\./)
   })
 
-  it("With the modpack's block color table: the picture uses the colors of the table, the legend its names, and it no longer says that the colors are made up", async (t) => {
+  it("With the modpack's block color table: the picture uses the colors of the table, the legend its names, and it no longer says that the colors are made up", async () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'blocks.jsonl'), `${JSON.stringify({ id: 'chisel:nucrete', meta: 7, name: '核凝土', color: [40, 160, 200], top: [250, 250, 20], en: 'Nucrete' })}\n`)
     const packdata = loadPackData(tmp.dir, () => {})
-    const s = setup(t, { vision: true, packdata: packdata! })
+    const s = setup({ vision: true, packdata: packdata! })
     s.world['0,60,0'] = 'chisel:nucrete/7'
     s.world['1,60,0'] = 'chisel:nucrete/8'
     const res = await s.run('view_area', { x1: 0, y1: 60, z1: 0, x2: 1, y2: 60, z2: 0, view: 'top' })
@@ -462,8 +459,8 @@ describe('view_area: looking at a place in the world', () => {
     assert.ok(pixelsOf(res.images![0]!.data).count([250, 250, 20]) > 500)
   })
 
-  it("When the model can't see pictures: the beginning says so and a text description is given (range, legend, what is on each layer); the picture is still drawn (the owner sees it on the panel)", async (t) => {
-    const s = setup(t)
+  it("When the model can't see pictures: the beginning says so and a text description is given (range, legend, what is on each layer); the picture is still drawn (the owner sees it on the panel)", async () => {
+    const s = setup()
     for (let x = 0; x <= 3; x++) for (let z = 0; z <= 3; z++) for (let y = 60; y <= 61; y++) s.world[`${x},${y},${z}`] = 'minecraft:stone'
     for (let x = 0; x <= 3; x++) s.world[`${x},62,0`] = 'minecraft:wool/14'
     s.world['3,62,3'] = 'gregtech:gt.blockmachines/3'
@@ -498,8 +495,8 @@ describe('picture of view_draft, and view_image', () => {
     b.set(2, 0, 2, "minecraft:wool/4")
     b.save("hut")`
 
-  it('Drawing a draft: the whole, the inside with the roof cut off, a single layer; the text with the picture has the name of the draft', async (t) => {
-    const s = setup(t, { vision: true })
+  it('Drawing a draft: the whole, the inside with the roof cut off, a single layer; the text with the picture has the name of the draft', async () => {
+    const s = setup({ vision: true })
     assert.equal((await s.run('run_program', { code: HUT })).isError, undefined)
     const whole = await s.run('view_draft', { name: 'hut', picture: 'iso' })
     assert.equal(whole.isError, undefined, whole.content)
@@ -527,8 +524,8 @@ describe('picture of view_draft, and view_image', () => {
     assert.match((await s.run('run_program', { code: HUT })).content, /To see what it looks like, view_draft with name "hut" and picture "iso"\./)
   })
 
-  it("Asking for a draft's picture when the model can't see pictures: it says so and gives the character preview", async (t) => {
-    const s = setup(t)
+  it("Asking for a draft's picture when the model can't see pictures: it says so and gives the character preview", async () => {
+    const s = setup()
     const made = await s.run('run_program', { code: HUT })
     assert.doesNotMatch(made.content, /picture "iso"/)
     const res = await s.run('view_draft', { name: 'hut', picture: 'iso' })
@@ -556,8 +553,8 @@ describe('picture of view_draft, and view_image', () => {
   )
   const HUT_WITH_CHEST = HUT.replace('b.save("hut")', 'b.set(1, 0, 1, "minecraft:chest/2")\n    b.save("hut")')
 
-  it('Blueprints on the server can be viewed too: view_draft with blueprint gives the same picture as a draft of the same content; the list of materials has the reasons why a person has to place something; cutting off the roof and a single layer work the same', async (t) => {
-    const s = setup(t, { vision: true })
+  it('Blueprints on the server can be viewed too: view_draft with blueprint gives the same picture as a draft of the same content; the list of materials has the reasons why a person has to place something; cutting off the roof and a single layer work the same', async () => {
+    const s = setup({ vision: true })
     s.game.handlers['blueprint.read'] = blueprintReadAnswer({ hut: HUT_PLAN })
     const res = await s.run('view_draft', { name: 'hut', blueprint: true, picture: 'iso' })
     assert.equal(res.isError, undefined, res.content)
@@ -601,8 +598,8 @@ describe('picture of view_draft, and view_image', () => {
     assert.deepEqual([(words.data as { source: string }).source, (words.data as { materials: unknown[] }).materials.length], ['server', 4])
   })
 
-  it("A large blueprint that can't be read at once (over 262144 cells) is read in several goes and put together; the result says how many", async (t) => {
-    const s = setup(t, { vision: true })
+  it("A large blueprint that can't be read at once (over 262144 cells) is read in several goes and put together; the result says how many", async () => {
+    const s = setup({ vision: true })
     // 70×60×70 = 294000 cells: a solid blue tower with a few red layers on top (only in the part returned by the
     // second read)
     const TOWER = mockBlueprint('tower', { x: 70, y: 60, z: 70 }, [{ id: 'minecraft:wool', meta: 11, name: 'Blue Wool' }, { id: 'minecraft:wool', meta: 14, name: 'Red Wool' }], (x, y, z) =>
@@ -623,8 +620,8 @@ describe('picture of view_draft, and view_image', () => {
     assert.ok(res.content.includes('- 4500× minecraft:wool/14'), res.content)
   })
 
-  it("A picture has at most 256 cells per side: asking for one of a wider blueprint says so and shows how to pick a part, and with a part only that part is read; the character drawing is given as usual (stating what doesn't fit)", async (t) => {
-    const s = setup(t, { vision: true })
+  it("A picture has at most 256 cells per side: asking for one of a wider blueprint says so and shows how to pick a part, and with a part only that part is read; the character drawing is given as usual (stating what doesn't fit)", async () => {
+    const s = setup({ vision: true })
     const LONG = mockBlueprint('road', { x: 300, y: 1, z: 3 }, [{ id: 'minecraft:wool', meta: 11, name: 'Blue Wool' }, { id: 'minecraft:wool', meta: 14, name: 'Red Wool' }], (x) => (x >= 250 ? 2 : 1))
     s.game.handlers['blueprint.read'] = blueprintReadAnswer({ road: LONG })
     const wide = await s.run('view_draft', { name: 'road', blueprint: true, picture: 'top' })
@@ -644,8 +641,8 @@ describe('picture of view_draft, and view_image', () => {
     assert.match(text.content, /Only x 0 to 127 is drawn of x 0 to 299: give x1 and x2 for the rest\./)
   })
 
-  it("Something is wrong on the game's side while viewing a blueprint: no such blueprint and not connected to the game are both stated truthfully; when the model can't see pictures it gets the character drawing", async (t) => {
-    const s = setup(t, { vision: true })
+  it("Something is wrong on the game's side while viewing a blueprint: no such blueprint and not connected to the game are both stated truthfully; when the model can't see pictures it gets the character drawing", async () => {
+    const s = setup({ vision: true })
     s.game.handlers['blueprint.read'] = blueprintReadAnswer({ hut: HUT_PLAN })
     const missing = await s.run('view_draft', { name: 'nope', blueprint: true, picture: 'iso' })
     assert.deepEqual([missing.isError, missing.content.startsWith('bad_request: there is no blueprint named "nope"')], [true, true])
@@ -656,7 +653,7 @@ describe('picture of view_draft, and view_image', () => {
     assert.equal(away.isError, true)
     assert.match(away.content, /^disconnected: bridge is not connected to the game server/)
 
-    const blind = setup(t)
+    const blind = setup()
     blind.game.handlers['blueprint.read'] = blueprintReadAnswer({ hut: HUT_PLAN })
     const words = await blind.run('view_draft', { name: 'hut', blueprint: true, picture: 'iso' })
     assert.equal(words.isError, undefined, words.content)
@@ -664,10 +661,10 @@ describe('picture of view_draft, and view_image', () => {
     assert.match(words.content, /\ny=3:\nBBBBB\n/)
   })
 
-  it("Viewing an image the owner uploaded: small ones are enlarged until they are clear, transparent parts get a grey and white checkerboard; when it can't see pictures it gets the size and the main colors", async (t) => {
+  it("Viewing an image the owner uploaded: small ones are enlarged until they are clear, transparent parts get a grey and white checkerboard; when it can't see pictures it gets the size and the main colors", async () => {
     // 2×2: red top left, blue top right, transparent bottom left, red bottom right
     const png = encodePng({ width: 2, height: 2, rgba: Buffer.from([255, 0, 0, 255, 0, 0, 255, 255, 9, 9, 9, 0, 255, 0, 0, 255]) })
-    const s = setup(t, { vision: true })
+    const s = setup({ vision: true })
     s.design.images.save('flag', png)
     const res = await s.run('view_image', { name: 'flag' })
     assert.equal(res.isError, undefined, res.content)
@@ -678,7 +675,7 @@ describe('picture of view_draft, and view_image', () => {
     assert.deepEqual([p.at(8, 8), p.at(24, 8), p.at(24, 24), p.at(8, 24)], [[255, 0, 0], [0, 0, 255], [255, 0, 0], [255, 255, 255]])
     assert.deepEqual([(await s.run('view_image', { name: 'nope' })).isError, (await s.run('view_image', { name: 'nope' })).content], [true, 'There is no image named "nope". list_designs shows the ones there are.'])
 
-    const blind = setup(t)
+    const blind = setup()
     blind.design.images.save('flag', png)
     const words = await blind.run('view_image', { name: 'flag' })
     assert.deepEqual(words.content.split('\n'), [

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it, onTestFinished } from 'vitest'
 import { PanelServer } from '../src/panel/server.ts'
 import type { PanelDeps } from '../src/panel/server.ts'
 import { PANEL_EXPORT_DIR, PanelFiles, contentSecurityPolicy, inlineScriptHashes } from '../src/panel/static.ts'
@@ -35,15 +35,14 @@ function fixtureExport(): { dir: string; cleanup(): void } {
   return { dir: root, cleanup: tmp.cleanup }
 }
 
-async function serve(t: { onTestFinished(fn: () => void | Promise<void>): void }, panelDir: string) {
+async function serve(panelDir: string) {
   const tmp = tmpDir()
   // Serving pages needs none of the brain's parts but the log the server subscribes to and the config
   const deps = { config: new ConfigStore(tmp.dir), log: new ActivityLog(), panelDir } as unknown as PanelDeps
   const panel = new PanelServer(deps)
   const { port } = await panel.listen('127.0.0.1', 0)
-  t.onTestFinished(async () => {
+  onTestFinished(async () => {
     await panel.close()
-    tmp.cleanup()
   })
   return `http://127.0.0.1:${port}`
 }
@@ -69,10 +68,10 @@ describe('the inline scripts of a page', () => {
 })
 
 describe('serving the export', () => {
-  it('answers a page with the CSP its inline scripts need, and its assets as immutable', async (t) => {
+  it('answers a page with the CSP its inline scripts need, and its assets as immutable', async () => {
     const out = fixtureExport()
-    t.onTestFinished(out.cleanup)
-    const origin = await serve(t, out.dir)
+    onTestFinished(out.cleanup)
+    const origin = await serve(out.dir)
     for (const route of ['/', '/index.html']) {
       const page = await fetch(`${origin}${route}`)
       assert.equal(page.status, 200, route)
@@ -97,31 +96,30 @@ describe('serving the export', () => {
     assert.equal((await fetch(`${origin}/api/session`)).headers.get('content-security-policy'), contentSecurityPolicy())
   })
 
-  it('works the hashes out again when the page is rebuilt', async (t) => {
+  it('works the hashes out again when the page is rebuilt', async () => {
     const out = fixtureExport()
-    t.onTestFinished(out.cleanup)
-    const origin = await serve(t, out.dir)
+    onTestFinished(out.cleanup)
+    const origin = await serve(out.dir)
     assert.equal((await fetch(`${origin}/`)).headers.get('content-security-policy'), contentSecurityPolicy([sha(BOOT), sha(FLIGHT)]))
     fs.writeFileSync(path.join(out.dir, 'index.html'), '<html><body><script>rebuilt()</script></body></html>')
     assert.equal((await fetch(`${origin}/`)).headers.get('content-security-policy'), contentSecurityPolicy([sha('rebuilt()')]))
   })
 
-  it('serves nothing outside the export, no dot files and no unknown types', async (t) => {
+  it('serves nothing outside the export, no dot files and no unknown types', async () => {
     const out = fixtureExport()
-    t.onTestFinished(out.cleanup)
+    onTestFinished(out.cleanup)
     fs.writeFileSync(path.join(out.dir, '.env'), 'X=1')
     fs.writeFileSync(path.join(out.dir, 'notes.md'), '# x')
-    const origin = await serve(t, out.dir)
+    const origin = await serve(out.dir)
     for (const p of ['/../secret.json', '/..%2fsecret.json', '/%2e%2e/secret.json', '/.env', '/notes.md', '/_next', '/nothing.html', '/%E0%A4%A', '/vendor/i18next.js', '/app.js']) {
       const res = await fetch(`${origin}${p}`)
       assert.equal(res.status, 404, p)
     }
   })
 
-  it('says how to build the pages when the export is missing, and the API still answers', async (t) => {
+  it('says how to build the pages when the export is missing, and the API still answers', async () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
-    const origin = await serve(t, path.join(tmp.dir, 'out'))
+    const origin = await serve(path.join(tmp.dir, 'out'))
     const page = await fetch(`${origin}/`, { headers: { 'x-panel-lang': 'eng' } })
     assert.equal(page.status, 503)
     assert.equal(((await page.json()) as { error: { message: string } }).error.message, 'The panel has not been built: run pnpm build:panel in brain/')
@@ -131,8 +129,8 @@ describe('serving the export', () => {
 
 describe('the real export', () => {
   const files = new PanelFiles(PANEL_EXPORT_DIR)
-  it.skipIf(!files.built())('names every inline script of the built page in its CSP, and every script and stylesheet it loads is served', async (t) => {
-    const origin = await serve(t, PANEL_EXPORT_DIR)
+  it.skipIf(!files.built())('names every inline script of the built page in its CSP, and every script and stylesheet it loads is served', async () => {
+    const origin = await serve(PANEL_EXPORT_DIR)
     const res = await fetch(`${origin}/`)
     assert.equal(res.status, 200)
     const html = await res.text()

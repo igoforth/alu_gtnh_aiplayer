@@ -9,8 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { PassThrough } from 'node:stream'
-import { it } from 'vitest'
-import type { TestContext } from 'vitest'
+import { it, onTestFinished } from 'vitest'
 import { BridgeClient } from '../src/bridge/client.ts'
 import type { HelloResult } from '../src/bridge/protocol.ts'
 import { EXIT_CONFIG, Managed, ManagedStartError } from '../src/managed.ts'
@@ -58,7 +57,6 @@ function startBrain(dataDir: string, bridge: MockBridge, opts: { managed: boolea
 }
 
 async function setUp(
-  t: TestContext,
   opts: { managed: boolean; tokenInEnv?: boolean; env?: Record<string, string>; prepare?: (dir: string, bridge: MockBridge) => { dataDir: string; env: Record<string, string> } },
 ): Promise<{ bridge: MockBridge; brain: Brain; dir: string; diag: () => string }> {
   const tmp = tmpDir('aiplayer-managed-')
@@ -66,11 +64,10 @@ async function setUp(
   await bridge.start()
   const prepared = opts.prepare?.(tmp.dir, bridge)
   const brain = startBrain(prepared?.dataDir ?? tmp.dir, bridge, { ...opts, env: { ...opts.env, ...prepared?.env } })
-  t.onTestFinished(async () => {
+  onTestFinished(async () => {
     if (brain.child.exitCode === null && brain.child.signalCode === null) brain.child.kill('SIGKILL')
     await brain.exited
     await bridge.stop()
-    tmp.cleanup()
   })
   return { bridge, brain, dir: tmp.dir, diag: () => `\n--- brain output ---\n${brain.output()}` }
 }
@@ -80,8 +77,8 @@ function panelPort(brain: Brain): number | undefined {
   return m ? Number(m[1]) : undefined
 }
 
-it('managed: takes the token from standard input, connects, tells the body where the panel listens, and shuts down when standard input ends', async (t) => {
-  const { bridge, brain, dir, diag } = await setUp(t, { managed: true })
+it('managed: takes the token from standard input, connects, tells the body where the panel listens, and shuts down when standard input ends', async () => {
+  const { bridge, brain, dir, diag } = await setUp({ managed: true })
   brain.child.stdin!.write(`${JSON.stringify({ token: bridge.token })}\n`)
 
   const ready = await waitFor('brain.ready', () => bridge.requests.find((r) => r.method === 'brain.ready'), 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -106,8 +103,8 @@ it('managed: takes the token from standard input, connects, tells the body where
   assert.match(brain.output(), /shutting down/)
 })
 
-it('managed: a body from before managed mode answers unknown_method, and the brain carries on with one log line', async (t) => {
-  const { bridge, brain, diag } = await setUp(t, { managed: true })
+it('managed: a body from before managed mode answers unknown_method, and the brain carries on with one log line', async () => {
+  const { bridge, brain, diag } = await setUp({ managed: true })
   bridge.managesBrains = false
   brain.child.stdin!.write(`${JSON.stringify({ token: bridge.token })}\n`)
 
@@ -124,8 +121,8 @@ it('managed: a body from before managed mode answers unknown_method, and the bra
   assert.equal(await brain.exited, 0)
 })
 
-it('managed: a squad member that is started again comes into the game, though the events it missed tell of the logout its body got when its brain last ended', async (t) => {
-  const { bridge, brain, dir, diag } = await setUp(t, {
+it('managed: a squad member that is started again comes into the game, though the events it missed tell of the logout its body got when its brain last ended', async () => {
+  const { bridge, brain, dir, diag } = await setUp({
     managed: true,
     prepare: (dir, bridge) => {
       const dataDir = path.join(dir, 'member')
@@ -156,24 +153,24 @@ it('managed: a squad member that is started again comes into the game, though th
   assert.equal(await brain.exited, 0, diag())
 })
 
-it('managed: a first line that is not a token line ends the start with exit code 78 and says why', async (t) => {
-  const { bridge, brain, diag } = await setUp(t, { managed: true })
+it('managed: a first line that is not a token line ends the start with exit code 78 and says why', async () => {
+  const { bridge, brain, diag } = await setUp({ managed: true })
   brain.child.stdin!.write('{"password":"x"}\n')
   assert.equal(await brain.exited, EXIT_CONFIG, diag())
   assert.match(brain.output(), /cannot start in managed mode: the first line on standard input has no "token" string/)
   assert.equal(bridge.hellos.length, 0)
 })
 
-it('managed: standard input that ends without a token line ends the start with exit code 78 and says why', async (t) => {
-  const { bridge, brain, diag } = await setUp(t, { managed: true })
+it('managed: standard input that ends without a token line ends the start with exit code 78 and says why', async () => {
+  const { bridge, brain, diag } = await setUp({ managed: true })
   brain.child.stdin!.end()
   assert.equal(await brain.exited, EXIT_CONFIG, diag())
   assert.match(brain.output(), /cannot start in managed mode: standard input ended before the token line/)
   assert.equal(bridge.hellos.length, 0)
 })
 
-it('managed: a token in the environment is not used in place of the one on standard input', async (t) => {
-  const { bridge, brain, diag } = await setUp(t, { managed: true, env: { AIPLAYER_BRIDGE_TOKEN: 'from-the-environment' } })
+it('managed: a token in the environment is not used in place of the one on standard input', async () => {
+  const { bridge, brain, diag } = await setUp({ managed: true, env: { AIPLAYER_BRIDGE_TOKEN: 'from-the-environment' } })
   brain.child.stdin!.write(`${JSON.stringify({ token: bridge.token })}\n`)
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   assert.equal(bridge.hellos[0]!.token, bridge.token)
@@ -181,8 +178,8 @@ it('managed: a token in the environment is not used in place of the one on stand
   assert.equal(await brain.exited, 0)
 })
 
-it('not managed: starts with the token from the environment and no standard input, never calls brain.ready, and stops on SIGTERM', async (t) => {
-  const { bridge, brain, diag } = await setUp(t, { managed: false, tokenInEnv: true })
+it('not managed: starts with the token from the environment and no standard input, never calls brain.ready, and stops on SIGTERM', async () => {
+  const { bridge, brain, diag } = await setUp({ managed: false, tokenInEnv: true })
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
   // Its standard input is /dev/null, which ends at once: that means nothing outside managed mode
   await sleep(1000)
@@ -231,11 +228,11 @@ it('the token line: refused when it is not JSON, has no usable token, is too lon
   await refused(() => {}, /no token line arrived on standard input within 30 ms/, 30)
 })
 
-it('hello: what the body says about the connection (role, managed, identity) is kept when it is well-formed, and absent otherwise', async (t) => {
+it('hello: what the body says about the connection (role, managed, identity) is kept when it is well-formed, and absent otherwise', async () => {
   const bridge = new MockBridge()
   await bridge.start()
   const clients: BridgeClient[] = []
-  t.onTestFinished(async () => {
+  onTestFinished(async () => {
     for (const c of clients) c.stop()
     await bridge.stop()
   })
@@ -254,8 +251,8 @@ it('hello: what the body says about the connection (role, managed, identity) is 
   assert.deepEqual(await hello(), plain)
 })
 
-it('managed member: its config is made from its identity and the leader\'s settings, it joins the squad as that identity, and its body comes into the game whenever it connects', async (t) => {
-  const { bridge, brain, dir, diag } = await setUp(t, {
+it('managed member: its config is made from its identity and the leader\'s settings, it joins the squad as that identity, and its body comes into the game whenever it connects', async () => {
+  const { bridge, brain, dir, diag } = await setUp({
     managed: true,
     prepare: (root) => {
       const leaderDir = path.join(root, 'bots', 'leader')

@@ -330,9 +330,8 @@ describe('the bridge client', () => {
 })
 
 describe('the bridge token', () => {
-  it('Without configuration it returns undefined; a token written directly takes precedence over the file', (t) => {
+  it('Without configuration it returns undefined; a token written directly takes precedence over the file', () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'token.txt'), 'from-file-123\n')
     assert.equal(readBridgeToken({ token: '', tokenFile: '' }, tmp.dir), undefined)
     assert.equal(readBridgeToken({ token: '', tokenFile: 'token.txt' }, tmp.dir), 'from-file-123')
@@ -340,17 +339,15 @@ describe('the bridge token', () => {
     assert.equal(readBridgeToken({ token: 'inline-456', tokenFile: 'token.txt' }, tmp.dir), 'inline-456')
   })
 
-  it("When the token file doesn't exist or is empty, it says why", (t) => {
+  it("When the token file doesn't exist or is empty, it says why", () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'empty.txt'), '  \n')
     assert.throws(() => readBridgeToken({ token: '', tokenFile: 'missing.txt' }, tmp.dir), /Cannot read the bridge token file .*missing\.txt \(ENOENT\)/)
     assert.throws(() => readBridgeToken({ token: '', tokenFile: 'empty.txt' }, tmp.dir), /is empty/)
   })
 
-  it("When the path points to something that isn't a token file (several lines, with spaces), its content isn't sent as the token", (t) => {
+  it("When the path points to something that isn't a token file (several lines, with spaces), its content isn't sent as the token", () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     fs.writeFileSync(path.join(tmp.dir, 'passwd'), 'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1::/usr/sbin:/usr/sbin/nologin\n')
     fs.writeFileSync(path.join(tmp.dir, 'note.txt'), 'this is a sentence with spaces')
     fs.writeFileSync(path.join(tmp.dir, 'huge.txt'), 'a'.repeat(300))

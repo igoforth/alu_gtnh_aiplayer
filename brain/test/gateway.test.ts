@@ -5,29 +5,20 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { describe, it } from 'vitest'
+import { describe, it, onTestFinished } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import type { BridgeErrorCode } from '../src/bridge/protocol.ts'
-import { DesignWorkspace } from '../src/design/index.ts'
 import { doorUrl } from '../src/panel/gateway.ts'
-import { PanelServer } from '../src/panel/server.ts'
-import type { PanelDeps } from '../src/panel/server.ts'
 import { ActivityLog } from '../src/store/activity-log.ts'
 import { ConfigStore, overridesFromEnv } from '../src/store/config.ts'
-import { FeedbackStore } from '../src/store/feedback.ts'
-import { HistoryStore } from '../src/store/history.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { SQUAD_GONE_MS, SquadStore } from '../src/store/squad.ts'
-import { UsageStore } from '../src/store/usage.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
-import { tmpDir, waitFor } from './helpers.ts'
+import { FakeGame } from './agent-harness.ts'
+import { testEnd, tmpDir, waitFor } from './helpers.ts'
 import { MockSquad } from './mock-squad.ts'
+import { panelClient, panelDeps, startPanel } from './panel-harness.ts'
 
-type T = { onTestFinished(fn: () => void | Promise<void>): void }
-
-async function brain(t: T, shared: string, name: string, role: 'leader' | 'member', more: { identity?: string; managed?: boolean } = {}) {
+async function brain(shared: string, name: string, role: 'leader' | 'member', more: { identity?: string; managed?: boolean } = {}) {
   const tmp = tmpDir()
   const config = new ConfigStore(tmp.dir, overridesFromEnv({}))
   config.update((c) => {
@@ -35,75 +26,41 @@ async function brain(t: T, shared: string, name: string, role: 'leader' | 'membe
   })
   const squad = new SquadStore(shared, { id: `id-${name}`, name, role, ...(more.identity ? { identity: more.identity } : {}) })
   const game = new FakeGame()
+  testEnd.register(() => squad.close())
   squad.join(Date.now())
   const log = new ActivityLog()
   const said: string[] = []
   const clock = { ahead: 0 }
-  const deps: PanelDeps = {
+  const deps = panelDeps(tmp.dir, {
     config,
-    memory: new MemoryStore(tmp.dir, () => 4000),
-    usage: new UsageStore(tmp.dir),
     log,
-    history: new HistoryStore(tmp.dir),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')),
-    design: new DesignWorkspace({ dataDir: tmp.dir }),
-    feedback: new FeedbackStore(tmp.dir),
-    icons: false,
     squad,
     ...(more.managed ? { managed: true } : {}),
     bridge: new BridgeApi(game),
-    bridgeStatus: () => ({ state: 'connected', address: '127.0.0.1:1' }),
     agent: {
       handleEvent: (ev) => void (ev.type === 'panel_command' && said.push(ev.text)),
       status: () => ({ busy: false, pending: 0, background: 0, botOnline: true, trackedTasks: [] }),
       ownCancel: async (fn) => fn(),
     },
-    reminders: { list: () => [], remove: () => false },
-    testConnection: async (p) => ({ ok: true, durationMs: 1, model: p.model, reply: 'pong' }),
-    listModels: async () => ({ ok: true, models: [] }),
     now: () => Date.now() + clock.ahead,
-  }
-  const start = async () => {
-    const panel = new PanelServer(deps)
-    const { port } = await panel.listen('127.0.0.1', 0)
-    return { panel, port }
-  }
-  const running = await start()
-  const state = { ...running }
-  t.onTestFinished(async () => {
-    await state.panel.close()
-    squad.close()
-    tmp.cleanup()
   })
+  const start = () => startPanel(deps)
+  const state = { ...(await start()) }
   const restart = async () => {
     await state.panel.close()
     Object.assign(state, await start())
   }
-  return { config, squad, game, log, said, clock, state, restart, origin: () => `http://127.0.0.1:${state.port}` }
+  return { config, squad, game, log, said, clock, state, restart, origin: () => state.origin }
 }
 
-async function pair(t: T, more: { managed?: boolean } = {}) {
+async function pair(more: { managed?: boolean } = {}) {
   const shared = tmpDir()
-  const alpha = await brain(t, shared.dir, 'Alpha', 'leader', more)
-  const beta = await brain(t, shared.dir, 'Beta', 'member', more.managed ? { identity: 'beta', managed: true } : {})
-  t.onTestFinished(() => shared.cleanup())
-  const login = await fetch(`${alpha.origin()}/api/login`, {
-    method: 'POST',
-    headers: { origin: alpha.origin(), 'content-type': 'application/json' },
-    body: JSON.stringify({ password: alpha.config.get().panel.password }),
-  })
-  const cookie = login.headers.getSetCookie()[0]!.split(';')[0]!
+  const alpha = await brain(shared.dir, 'Alpha', 'leader', more)
+  const beta = await brain(shared.dir, 'Beta', 'member', more.managed ? { identity: 'beta', managed: true } : {})
   /** A request to the leader's panel, as its pages send it. */
-  const ask = async (method: string, route: string, body?: unknown, headers: Record<string, string> = {}) => {
-    const res = await fetch(`${alpha.origin()}${route}`, {
-      method,
-      headers: { cookie, ...(method === 'GET' ? {} : { origin: alpha.origin(), 'content-type': 'application/json' }), ...headers },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    })
-    const text = await res.text()
-    return { status: res.status, headers: res.headers, text, json: text.startsWith('{') ? JSON.parse(text) : undefined }
-  }
-  return { shared: shared.dir, alpha, beta, cookie, ask }
+  const { call: ask, login, cookie } = panelClient(alpha.origin, () => alpha.config.get().panel.password)
+  await login()
+  return { shared: shared.dir, alpha, beta, cookie: cookie(), ask }
 }
 
 /** The game server keeps the squad's members and runs them: its three methods on a fake game. */
@@ -121,8 +78,8 @@ const keyOf = (shared: string): string => {
 }
 
 describe("the leader's panel for the whole squad", () => {
-  it("reads and writes go to the member's brain with the leader's login alone", async (t) => {
-    const { alpha, beta, ask } = await pair(t)
+  it("reads and writes go to the member's brain with the leader's login alone", async () => {
+    const { alpha, beta, ask } = await pair()
     assert.equal((await ask('GET', '/api/overview')).json.bot.name, 'Alpha')
     assert.equal((await ask('GET', '/bots/id-Beta/api/overview')).json.bot.name, 'Beta')
     const sent = await ask('POST', '/bots/id-Beta/api/command', { text: 'Beta, come home' })
@@ -135,15 +92,15 @@ describe("the leader's panel for the whole squad", () => {
     assert.match(wrong.json.error.message, /[一-鿿]/)
   })
 
-  it('without a login, or with a write from another site, nothing reaches the member', async (t) => {
-    const { beta, ask } = await pair(t)
+  it('without a login, or with a write from another site, nothing reaches the member', async () => {
+    const { beta, ask } = await pair()
     assert.equal((await ask('GET', '/bots/id-Beta/api/overview', undefined, { cookie: '' })).status, 401)
     assert.equal((await ask('POST', '/bots/id-Beta/api/command', { text: 'x' }, { origin: 'http://elsewhere.example' })).status, 403)
     assert.deepEqual(beta.said, [])
   })
 
-  it("a member's panel lets in only who shows its key, and only itself knows its login", async (t) => {
-    const { shared, alpha, beta, ask } = await pair(t)
+  it("a member's panel lets in only who shows its key, and only itself knows its login", async () => {
+    const { shared, alpha, beta, ask } = await pair()
     const direct = (headers: Record<string, string>) => fetch(`${beta.origin()}/api/overview`, { headers }).then((r) => r.status)
     assert.equal(await direct({}), 401)
     assert.equal(await direct({ 'x-aiplayer-squad-key': 'guess' }), 401)
@@ -155,8 +112,8 @@ describe("the leader's panel for the whole squad", () => {
     assert.ok(!(await ask('GET', '/api/squad')).text.includes(keyOf(shared)))
   })
 
-  it("the member's live log streams through, and the member stops streaming when the browser leaves", async (t) => {
-    const { alpha, beta, cookie } = await pair(t)
+  it("the member's live log streams through, and the member stops streaming when the browser leaves", async () => {
+    const { alpha, beta, cookie } = await pair()
     let got = ''
     const req = http.get(`${alpha.origin()}/bots/id-Beta/api/events`, { headers: { cookie } }, (res) => {
       assert.match(String(res.headers['content-type']), /event-stream/)
@@ -175,8 +132,8 @@ describe("the leader's panel for the whole squad", () => {
     await waitFor('the member lets go', () => streams.size === 0)
   })
 
-  it("a member that restarts gets a new key and is reached again; one that is down is said to be, without logging the browser out", async (t) => {
-    const { shared, alpha, beta, ask } = await pair(t)
+  it("a member that restarts gets a new key and is reached again; one that is down is said to be, without logging the browser out", async () => {
+    const { shared, alpha, beta, ask } = await pair()
     const before = keyOf(shared)
     await beta.restart()
     assert.notEqual(keyOf(shared), before)
@@ -196,16 +153,16 @@ describe("the leader's panel for the whole squad", () => {
     assert.equal((await ask('GET', '/bots/id-Alpha/api/overview')).status, 404)
   })
 
-  it('GET /api/squad: everyone and what each is doing; a member and a bot on its own have none to show', async (t) => {
-    const { ask } = await pair(t)
+  it('GET /api/squad: everyone and what each is doing; a member and a bot on its own have none to show', async () => {
+    const { ask } = await pair()
     const { squad } = (await ask('GET', '/api/squad')).json
     assert.deepEqual(Object.keys(squad), ['members'])
     assert.deepEqual(squad.members.map((m: { id: string; role: string; running: boolean }) => [m.id, m.role, m.running]), [['id-Alpha', 'leader', true], ['id-Beta', 'member', true]])
     assert.deepEqual((await ask('GET', '/bots/id-Beta/api/squad')).json, { squad: null })
   })
 
-  it('GET /api/squad on a game server that runs the squad: every member it keeps, running or not, without the speaking styles', async (t) => {
-    const { alpha, ask } = await pair(t, { managed: true })
+  it('GET /api/squad on a game server that runs the squad: every member it keeps, running or not, without the speaking styles', async () => {
+    const { alpha, ask } = await pair({ managed: true })
     const kept = keptBy(alpha.game)
     kept.add('Beta', { state: 'running', botOnline: true, job: 'Mines ores.', style: 'Gruff. '.repeat(200) })
     kept.add('Gamma', { skin: 'Notch' })
@@ -221,8 +178,8 @@ describe("the leader's panel for the whole squad", () => {
     assert.equal(alpha.game.callsOf('squad.list').length, 1)
   })
 
-  it('POST /api/squad/start and /stop: the leader starts a member that exists, makes a new one and sends one out; what the game server refuses comes back with its reason', async (t) => {
-    const { alpha, beta, ask } = await pair(t, { managed: true })
+  it('POST /api/squad/start and /stop: the leader starts a member that exists, makes a new one and sends one out; what the game server refuses comes back with its reason', async () => {
+    const { alpha, beta, ask } = await pair({ managed: true })
     const kept = keptBy(alpha.game)
     kept.add('Beta')
     const started = await ask('POST', '/api/squad/start', { id: 'beta', job: 'Smelts.' })
@@ -263,8 +220,8 @@ describe("the leader's panel for the whole squad", () => {
     assert.equal(alpha.game.callsOf('squad.stop').length, 2)
   })
 
-  it('a game server from before it ran squads: the squad shows as it did, and starting or sending out says what is missing', async (t) => {
-    const { alpha, ask } = await pair(t)
+  it('a game server from before it ran squads: the squad shows as it did, and starting or sending out says what is missing', async () => {
+    const { alpha, ask } = await pair()
     assert.deepEqual(Object.keys((await ask('GET', '/api/squad')).json.squad), ['members'])
     const old = await ask('POST', '/api/squad/start', { id: 'beta' })
     assert.deepEqual([old.status, old.json.error.code], [501, 'old_body'])
@@ -274,8 +231,8 @@ describe("the leader's panel for the whole squad", () => {
     assert.equal(alpha.game.callsOf('squad.list').length, 1)
   })
 
-  it("a managed brain's game connection is shown and not set; a member's job is set on its own settings", async (t) => {
-    const { ask } = await pair(t, { managed: true })
+  it("a managed brain's game connection is shown and not set; a member's job is set on its own settings", async () => {
+    const { ask } = await pair({ managed: true })
     assert.equal((await ask('GET', '/api/settings')).json.managed, true)
     const refused = await ask('PUT', '/api/settings/bridge', { port: 25591, tokenFile: '/tmp/token.txt' })
     assert.deepEqual([refused.status, refused.json.error.code], [409, 'managed'])
@@ -284,19 +241,18 @@ describe("the leader's panel for the whole squad", () => {
     const saved = await ask('PUT', '/bots/id-Beta/api/bot', { job: ' Mines ores. ' })
     assert.deepEqual([saved.status, saved.json.bot.job], [200, 'Mines ores.'])
     assert.equal((await ask('PUT', '/bots/id-Beta/api/bot', { job: 'x'.repeat(601) })).status, 400)
-    const plain = await pair(t)
+    const plain = await pair()
     assert.equal((await plain.ask('GET', '/api/settings')).json.managed, false)
   })
 
-  it('a shared file from before the panels were joined gets what is missing', (t) => {
+  it('a shared file from before the panels were joined gets what is missing', () => {
     const shared = tmpDir()
     const old = new DatabaseSync(path.join(shared.dir, 'squad.db'))
     old.exec("CREATE TABLE member (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, role TEXT NOT NULL, seen_at INTEGER NOT NULL, doing TEXT NOT NULL, call INTEGER); INSERT INTO member VALUES ('b', 'Beta', 'member', 1, '{}', NULL)")
     old.close()
     const store = new SquadStore(shared.dir, { id: 'b', name: 'Beta', role: 'member' })
-    t.onTestFinished(() => {
+    onTestFinished(() => {
       store.close()
-      shared.cleanup()
     })
     store.join(1000)
     store.openDoor('http://127.0.0.1:1', 'k')

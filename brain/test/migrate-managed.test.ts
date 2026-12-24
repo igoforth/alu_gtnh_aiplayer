@@ -6,11 +6,12 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { pythonMissing } from './fixture-pack.ts'
 import { tmpDir } from './helpers.ts'
 
-type T = { onTestFinished(fn: () => void): void }
+const it = base.extend('s', () => setup())
+
 
 const SCRIPT = path.resolve(import.meta.dirname, '../../tools/migrate-managed')
 const SECRETS = ['PANEL-SECRET-LEADER', 'PANEL-SECRET-BETA', 'sk-SECRET-LEADER', 'sk-SECRET-BETA', 'SESSION-SECRET']
@@ -22,9 +23,8 @@ function write(file: string, content: unknown): void {
 }
 
 /** An old install: a game server that has run the mod, a leader and two members with their own data directories. */
-function setup(t: T) {
+function setup() {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   const at = (...parts: string[]) => path.join(tmp.dir, ...parts)
   fs.mkdirSync(at('server', 'mods'), { recursive: true })
   write(at('server', 'config', 'aiplayer', 'aiplayer.json'), {
@@ -60,8 +60,7 @@ function noSecret(out: string): void {
 }
 
 describe.skipIf(unusable)('tools/migrate-managed', () => {
-  it('A run without --apply says what it would do and changes nothing', (t) => {
-    const s = setup(t)
+  it('A run without --apply says what it would do and changes nothing', ({ s }) => {
     const before = fs.readFileSync(s.at('server', 'config', 'aiplayer', 'aiplayer.json'), 'utf8')
     const done = s.run('--resume')
     assert.equal(done.status, 0, done.out)
@@ -74,8 +73,7 @@ describe.skipIf(unusable)('tools/migrate-managed', () => {
     noSecret(done.out)
   })
 
-  it('--apply copies every directory, writes the identities and leaves the old directories as they were', (t) => {
-    const s = setup(t)
+  it('--apply copies every directory, writes the identities and leaves the old directories as they were', ({ s }) => {
     const done = s.run('--apply')
     assert.equal(done.status, 0, done.out)
     noSecret(done.out)
@@ -102,8 +100,7 @@ describe.skipIf(unusable)('tools/migrate-managed', () => {
     }
   })
 
-  it("The mod's settings get the three values, keep every other key and are saved beside themselves first", (t) => {
-    const s = setup(t)
+  it("The mod's settings get the three values, keep every other key and are saved beside themselves first", ({ s }) => {
     const file = s.at('server', 'config', 'aiplayer', 'aiplayer.json')
     const before = fs.readFileSync(file, 'utf8')
     const done = s.run('--apply')
@@ -123,8 +120,7 @@ describe.skipIf(unusable)('tools/migrate-managed', () => {
     assert.ok(done.out.includes(backups[0]!), 'the way back names the saved copy')
   })
 
-  it('--panel-port and --panel-host go before what the old config says, and --resume notes who starts with the server', (t) => {
-    const s = setup(t)
+  it('--panel-port and --panel-host go before what the old config says, and --resume notes who starts with the server', ({ s }) => {
     const done = s.run('--apply', '--resume', '--panel-port', '28765', '--panel-host', '127.0.0.1')
     assert.equal(done.status, 0, done.out)
     const settings = JSON.parse(fs.readFileSync(s.at('server', 'config', 'aiplayer', 'aiplayer.json'), 'utf8')) as Record<string, unknown>
@@ -134,8 +130,7 @@ describe.skipIf(unusable)('tools/migrate-managed', () => {
     assert.deepEqual(JSON.parse(fs.readFileSync(s.at('server', 'aiplayer', 'squad-state.json'), 'utf8')), { leader: true, subordinates: ['beta', 'gamma'] })
   })
 
-  it('A second --apply is refused and changes nothing', (t) => {
-    const s = setup(t)
+  it('A second --apply is refused and changes nothing', ({ s }) => {
     assert.equal(s.run('--apply').status, 0)
     const file = s.at('server', 'config', 'aiplayer', 'aiplayer.json')
     const after = fs.readFileSync(file, 'utf8')
@@ -150,8 +145,7 @@ describe.skipIf(unusable)('tools/migrate-managed', () => {
     assert.equal(fs.readdirSync(path.dirname(file)).length, 2)
   })
 
-  it('What cannot become a stored member is refused before anything is copied', (t) => {
-    const s = setup(t)
+  it('What cannot become a stored member is refused before anything is copied', ({ s }) => {
     const run = (...args: string[]) => {
       const done = spawnSync('bash', [SCRIPT, '--server', s.at('server'), '--leader', s.at('old', 'leader'), ...args, '--apply'], { encoding: 'utf8' })
       return { status: done.status, out: `${done.stdout}${done.stderr}` }

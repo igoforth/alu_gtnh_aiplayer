@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { test } from 'vitest'
+import { test, onTestFinished } from 'vitest'
 import { RecipeBook } from '../src/packdata/recipes.ts'
 import { ItemTable } from '../src/packdata/items.ts'
 import type { PackData } from '../src/packdata/index.ts'
@@ -234,12 +234,12 @@ test('source caps can produce forced imports without native shortfalls, and the 
   } finally { await engine.close() }
 })
 
-test('local pyrolyse oven reports the tier the engine used despite its fallback handler', async (t) => {
+test('local pyrolyse oven reports the tier the engine used despite its fallback handler', async () => {
   const key = 'gt.recipe.pyro'
   const f = fixture([{ ...row, h: key, eut: 60 }], [{ ...handlers[0], key }])
-  t.onTestFinished(() => f.close())
+  onTestFinished(() => f.close())
   const engine = new PlannerEngine()
-  t.onTestFinished(() => engine.close())
+  onTestFinished(() => engine.close())
   const p = projectFrom(describeRecipes(f.packdata, [0]).recipes[0])
   p.nodes[0].overclockTier = 'LV'
   const prepared = prepareProject(f.packdata, p)

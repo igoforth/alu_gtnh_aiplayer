@@ -17,9 +17,8 @@ import type { MakeAgentOptions } from './agent-harness.ts'
 import { tmpDir, worldBlocksAnswer } from './helpers.ts'
 
 /** The fake world has a small pile of stone, which view_area can see. */
-function agentWithWorld(t: { onTestFinished(fn: () => void): void }, opts: MakeAgentOptions = {}) {
+function agentWithWorld(opts: MakeAgentOptions = {}) {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   const pictures = new PictureStore(tmp.dir)
   const h = makeAgent({ dir: tmp.dir, pictures, ...opts })
   h.game.handlers['world.blocks'] = (p) => worldBlocksAnswer(p, { '10,63,-4': 'minecraft:stone', '11,63,-4': 'minecraft:stone' })
@@ -32,8 +31,8 @@ function toolResults(req: GenerateRequest): ToolResultPart[] {
 }
 
 describe('agent: showing images to the model', () => {
-  it('A model that can see images: the image it asked for is sent along with the tool result; in the next turn it is replaced by a placeholder text and not sent or paid for again; the history file has no image', async (t) => {
-    const h = agentWithWorld(t, { vision: true })
+  it('A model that can see images: the image it asked for is sent along with the tool result; in the next turn it is replaced by a placeholder text and not sent or paid for again; the history file has no image', async () => {
+    const h = agentWithWorld({ vision: true })
     h.llm.enqueue(reply('', [{ id: 'look', name: 'view_area', input: { radius: 4 } }]), reply('', [{ id: 'note', name: 'report', input: { text: 'A small pile of stone.' } }]), reply(''))
     h.agent.handleEvent(told('Look around you'))
     await h.agent.whenIdle()
@@ -69,8 +68,8 @@ describe('agent: showing images to the model', () => {
     assert.ok(saved.length < 30_000, `history.json is ${saved.length} chars`)
   })
 
-  it("A model that can't see images: the same tool gives only text (saying at the start that images can't be seen), and the request has no image; the image is stored all the same and shown in the panel's conversation log", async (t) => {
-    const h = agentWithWorld(t)
+  it("A model that can't see images: the same tool gives only text (saying at the start that images can't be seen), and the request has no image; the image is stored all the same and shown in the panel's conversation log", async () => {
+    const h = agentWithWorld()
     h.llm.enqueue(reply('', [{ id: 'look', name: 'view_area', input: { radius: 4 } }]), reply(''))
     h.agent.handleEvent(told('Look around you'))
     await h.agent.whenIdle()
@@ -94,8 +93,8 @@ describe('agent: showing images to the model', () => {
     assert.equal(h.log.recent(0, 100).filter((e) => e.pictures !== undefined).length, 1)
   })
 
-  it(`Many images asked for in one turn: at most ${LIVE_IMAGES_MAX} are sent at the same time, and earlier ones are replaced by placeholder text`, async (t) => {
-    const h = agentWithWorld(t, { vision: true })
+  it(`Many images asked for in one turn: at most ${LIVE_IMAGES_MAX} are sent at the same time, and earlier ones are replaced by placeholder text`, async () => {
+    const h = agentWithWorld({ vision: true })
     const looks = LIVE_IMAGES_MAX + 2
     for (let n = 0; n < looks; n++) h.llm.enqueue(reply('', [{ id: `look${n}`, name: 'view_area', input: { radius: 2 + n } }]))
     h.llm.enqueue(reply(''))
@@ -114,9 +113,8 @@ describe('agent: showing images to the model', () => {
     ])
   })
 
-  it('JPEG observation bytes remain JPEG across restart and are pruned together with older PNG observations', (t) => {
+  it('JPEG observation bytes remain JPEG across restart and are pruned together with older PNG observations', () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const jpg = fs.readFileSync(new URL('./fixtures/vision-format.jpg', import.meta.url))
     const store = new PictureStore(tmp.dir)
     const id = store.save(jpg, undefined, 'image/jpeg')
@@ -130,9 +128,8 @@ describe('agent: showing images to the model', () => {
     assert.equal(fs.readdirSync(store.dir).filter(file => /\.(png|jpg)$/.test(file)).length, PICTURES_KEPT)
   })
 
-  it('Only the most recent images are kept for the panel, and old ones are cleaned up automatically; an invalid id gets nothing', (t) => {
+  it('Only the most recent images are kept for the panel, and old ones are cleaned up automatically; an invalid id gets nothing', () => {
     const tmp = tmpDir()
-    t.onTestFinished(tmp.cleanup)
     const store = new PictureStore(tmp.dir)
     const ids: string[] = []
     for (let n = 0; n < PICTURES_KEPT + 5; n++) ids.push(store.save(Buffer.from(`picture ${n}`)))

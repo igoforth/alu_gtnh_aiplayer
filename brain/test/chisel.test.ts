@@ -8,12 +8,13 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
-import { loadPackData } from '../src/packdata/index.ts'
 import { makeAgent, modelCalls } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
-import { tmpDir } from './helpers.ts'
+import { openPackData, tmpDir } from './helpers.ts'
+
+const it = base.extend('h', () => setup())
 
 const NUCRETE = (meta: number) => ({ id: 'chisel:nucrete', meta, name: 'Nucrete' })
 const ITEMS = [
@@ -48,7 +49,7 @@ const HOW =
 const COST = 'one block gives one block, nothing else is used up; what a conversion costs the chisel in durability is not in the data'
 const POINTER = `   ${HOW} Every block of the group with its id and meta: way "chisel"; in a program, data.chisel of this result, or data.chiselGroupsOf(id, meta).`
 
-function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: { carving?: boolean } = {}): AgentHarness & { loaded: string[] } {
+function setup(opts: { carving?: boolean } = {}): AgentHarness & { loaded: string[] } {
   const tmp = tmpDir()
   const dir = path.join(tmp.dir, 'packdata')
   fs.mkdirSync(dir, { recursive: true })
@@ -58,13 +59,8 @@ function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts
   fs.writeFileSync(path.join(dir, 'recipes.jsonl'), lines(RECIPES))
   if (opts.carving !== false) fs.writeFileSync(path.join(dir, 'carving.jsonl'), lines(CARVING))
   const loaded: string[] = []
-  const packdata = loadPackData(dir, (line) => loaded.push(line))
+  const packdata = openPackData(dir, (line) => loaded.push(line))
   const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir, packdata }), packdata })
-  t.onTestFinished(async () => {
-    await h.agent.stop()
-    packdata.recipes?.close()
-    tmp.cleanup()
-  })
   // No machines nearby; there is a crafting table
   h.game.handlers['world.machines'] = () => ({ machines: [], total: 0 })
   h.game.handlers['world.find'] = () => ({ matches: [{ x: 8, y: 64, z: -4, id: 'minecraft:crafting_table', meta: 0, dist: 3 }], total: 1 })
@@ -80,8 +76,7 @@ async function program(h: AgentHarness, code: string): Promise<any> {
 }
 
 describe('chisel groups', () => {
-  it('Looking up how a pattern is made: when the recipe book has no recipe for it, it says truthfully in which chisel group it is, what else is in the group and how a chisel is used; all variants are in way "chisel" and in data', async (t) => {
-    const h = setup(t)
+  it('Looking up how a pattern is made: when the recipe book has no recipe for it, it says truthfully in which chisel group it is, what else is in the group and how a chisel is used; all variants are in way "chisel" and in data', async ({ h }) => {
     assert.ok(h.loaded.includes('Chisel groups: 2 groups, 7 blocks (skipped 1 unreadable line).'), h.loaded.join('\n'))
     const res = await modelCalls(h, 'find_recipes', { id: 'chisel:nucrete', meta: 3 })
     assert.equal(res.isError, false)
@@ -108,8 +103,7 @@ describe('chisel groups', () => {
     })
   })
 
-  it('The one that has a recipe: the recipe is listed as usual, and the chisel comes last as another way (without ranking); a group that takes an ore name says so', async (t) => {
-    const h = setup(t)
+  it('The one that has a recipe: the recipe is listed as usual, and the chisel comes last as another way (without ranking); a group that takes an ore name says so', async ({ h }) => {
     const made = (await modelCalls(h, 'find_recipes', { id: 'chisel:nucrete' })).content.split('\n')
     assert.equal(made[0], "Nucrete [chisel:nucrete] can be made 1 way(s), 1 recipe(s) in all, and with a chisel (last entry). Listed by way of making, in the recipe book's order; what stands in your base for each way is stated, nothing is ranked or recommended:")
     assert.match(made[1]!, /^1\. 有序合成 — 1 recipe\(s\); /)
@@ -131,8 +125,7 @@ describe('chisel groups', () => {
     assert.match(found, /\n- Nucrete \[chisel:nucrete\]: 1 recipe\(s\) make it; used in none; chisel group "nucrete"$/)
   })
 
-  it("Looking up what something is good for: besides the recipes that use it, it lists what in its group it can be chiselled into; something that only carries the ore name and isn't in the group can be chiselled into that group too", async (t) => {
-    const h = setup(t)
+  it("Looking up what something is good for: besides the recipes that use it, it lists what in its group it can be chiselled into; something that only carries the ore name and isn't in the group can be chiselled into that group too", async ({ h }) => {
     const stone = await program(h, `const r = await tool('find_uses', { id: 'minecraft:cobblestone' }); return { text: r.text.split('\\n'), data: r.data }`)
     assert.deepEqual(stone.text, [
       'Cobblestone [minecraft:cobblestone] is an ingredient of 1 recipe(s), in 1 way(s) (the same recipe can be listed more than once in the book):',
@@ -157,8 +150,7 @@ describe('chisel groups', () => {
     assert.doesNotMatch((await modelCalls(h, 'find_recipes', { id: 'minecraft:furnace' })).content, /chisel|凿子/i)
   })
 
-  it('Looking up groups by item in a program: data.chiselGroupsOf gives the groups it is in with all variants, data.chiselGroups is all groups; these data are listed in data.available', async (t) => {
-    const h = setup(t)
+  it('Looking up groups by item in a program: data.chiselGroupsOf gives the groups it is in with all variants, data.chiselGroups is all groups; these data are listed in data.available', async ({ h }) => {
     const got = await program(
       h,
       `return {
@@ -178,8 +170,7 @@ describe('chisel groups', () => {
     })
   })
 
-  it('Counting total materials with a step "chiselled from another of the same group": multiplied down one for one, the chisel doesn\'t count as used up, and its durability is truthfully said to be unknown; things of different groups can\'t be chiselled into each other, and it says which group each is in', async (t) => {
-    const h = setup(t)
+  it('Counting total materials with a step "chiselled from another of the same group": multiplied down one for one, the chisel doesn\'t count as used up, and its durability is truthfully said to be unknown; things of different groups can\'t be chiselled into each other, and it says which group each is in', async ({ h }) => {
     // 5 of /3 wanted: carved from 5 of /0; /0 is made by #0, 2 per round, so 3 rounds (1 left over) and 12 gravel
     const sum = await program(h, `const r = await tool('total_materials', { id: 'chisel:nucrete', meta: 3, count: 5, stock: false, recipes: [0], chisel: [{ id: 'chisel:nucrete', meta: 3, from: { id: 'chisel:nucrete', meta: 0 } }] }); return { ok: r.ok, text: r.text.split('\\n'), data: r.data }`)
     assert.deepEqual(sum.text, [
@@ -223,8 +214,8 @@ describe('chisel groups', () => {
     assert.deepEqual(nothing, ['Nothing is expanded: no recipe is settled for the target itself — nothing in the recipe book makes it.', 'Raw materials needed (1):', '- nothing in the recipe book makes it (1): 1× Nucrete [chisel:nucrete/3]'])
   })
 
-  it("Without these data (carving.jsonl isn't there): everything is as before, looking up how to make something doesn't mention the chisel, and in a program there are no groups", async (t) => {
-    const h = setup(t, { carving: false })
+  it("Without these data (carving.jsonl isn't there): everything is as before, looking up how to make something doesn't mention the chisel, and in a program there are no groups", async () => {
+    const h = setup({ carving: false })
     assert.equal(h.loaded.some((line) => /chisel/i.test(line)), false)
     assert.equal((await modelCalls(h, 'find_recipes', { id: 'chisel:nucrete', meta: 3 })).content, "The recipe book has no recipe that makes Nucrete [chisel:nucrete/3] (the recipe book is what this client's NEI shows, exported). The library function find_uses shows what it is used for.")
     assert.deepEqual(await program(h, `return [data.available(), data.chiselGroups(), data.chiselGroupsOf('chisel:nucrete', 3)]`), [['items'], [], []])

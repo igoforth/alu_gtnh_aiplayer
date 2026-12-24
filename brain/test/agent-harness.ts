@@ -39,7 +39,7 @@ import { MemoryStore } from '../src/store/memory.ts'
 import { MethodStore } from '../src/store/methods.ts'
 import { TodoStore } from '../src/store/todo.ts'
 import type { LineName } from '../src/tools/index.ts'
-import { tmpDir, waitFor } from './helpers.ts'
+import { testEnd, tmpDir, waitFor } from './helpers.ts'
 
 type Json = Record<string, unknown>
 
@@ -244,7 +244,6 @@ export interface AgentHarness {
    * process restart).
    */
   restart(overrides?: MakeAgentOptions): AgentHarness
-  cleanup(): void
 }
 
 export interface MakeAgentOptions {
@@ -303,7 +302,7 @@ export interface MakeAgentOptions {
 }
 
 export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
-  const tmp = opts.dir ? { dir: opts.dir, cleanup: () => {} } : tmpDir()
+  const tmp = opts.dir ? { dir: opts.dir } : tmpDir()
   const settings: AgentSettings = { ...BASE_SETTINGS, ...(opts.settings ?? {}) }
   const talkSettings: AgentSettings = { ...settings, ...(opts.talkSettings ?? {}) }
   const game = opts.game ?? new FakeGame()
@@ -388,6 +387,7 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     ...(opts.squad ? { squad: opts.squad, squadPollMs: 10 } : {}),
   })
   agent.start()
+  testEnd.register(() => agent.stop())
   const harness: AgentHarness = {
     agent,
     game,
@@ -415,7 +415,6 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     usedTokens,
     dir: tmp.dir,
     restart: (overrides = {}) => makeAgent({ ...opts, migrated: false, ...overrides, dir: tmp.dir, persisted, talkPersisted, links, game, llm, talk, ...(helper ? { helper } : {}) }),
-    cleanup: tmp.cleanup,
   }
   return harness
 }

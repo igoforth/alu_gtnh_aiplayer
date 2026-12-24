@@ -16,37 +16,33 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import type { AgentSettings } from '../src/agent/agent.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
-import { loadPackData } from '../src/packdata/index.ts'
 import { LIBRARY_INDEX_HEAD, LINE_TOOLS, modelToolSpecs } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR, chat, lineCalls, makeAgent, modelCalls, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { writeRecipeFixture } from './fixture-recipes.ts'
-import { encodePng, tmpDir, waitFor, worldBlocksAnswer } from './helpers.ts'
+import { encodePng, openPackData, tmpDir, waitFor, worldBlocksAnswer } from './helpers.ts'
 import { readBlueprintAnswer } from './mock-bridge.ts'
 import type { MockBlueprint } from './mock-bridge.ts'
+
+const it = base.extend('h', () => setup())
 
 const PLATE = { id: 'gregtech:gt.metaitem.01', meta: 17305 }
 const CHEST = { x: 5, y: 64, z: 5 }
 const BARREL = { x: 9, y: 64, z: 9 }
 
-function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, opts: { vision?: boolean; settings?: Partial<AgentSettings> } = {}): AgentHarness & { design: DesignWorkspace } {
+function setup(opts: { vision?: boolean; settings?: Partial<AgentSettings> } = {}): AgentHarness & { design: DesignWorkspace } {
   const tmp = tmpDir()
   // Local packdata: a small recipe book (needed for looking up uses); no quest book, so the server is asked
   const packdataDir = path.join(tmp.dir, 'packdata')
   writeRecipeFixture(packdataDir)
-  const packdata = loadPackData(packdataDir, () => {})
+  const packdata = openPackData(packdataDir, () => {})
   const design = new DesignWorkspace({ dataDir: tmp.dir, packdata })
   const h = makeAgent({ dir: tmp.dir, design, packdata, ...(opts.vision !== undefined ? { vision: opts.vision } : {}), ...(opts.settings ? { settings: opts.settings } : {}) })
-  t.onTestFinished(async () => {
-    await h.agent.stop()
-    packdata.recipes?.close()
-    tmp.cleanup()
-  })
   // A chest with 64 steel ingots
   h.game.handlers['world.containers'] = () => ({ containers: [{ ...CHEST, id: 'minecraft:chest', name: 'Chest', slots: 27, usedSlots: 1, items: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 64, name: 'Steel Ingot' }] }], total: 1, offset: 0 })
   // A drawer controller that manages two compartments
@@ -123,8 +119,8 @@ const LIBRARY = ['recent_chat', 'read_log', 'list_stock', 'list_drawers', 'list_
 const OLD_NAMES = ['get_player_position', 'list_blueprints', 'list_drafts', 'list_images', 'set_home', 'list_homes', 'join_team']
 
 describe('the list of tools the model gets', () => {
-  it('Each line has its own list: the work line has everything that operates the body and report, and nothing that speaks to players; the talk line has the three for speaking in the game (say, whisper, share_waypoint), the three for handing over jobs and managing the work line, ask and helper_status, and the few lookups it answers with in one call, and not a single one that moves the body, runs a program or takes looking up at length; memory, reminders and manuals are in both', async (t) => {
-    const h = setup(t, { vision: true })
+  it('Each line has its own list: the work line has everything that operates the body and report, and nothing that speaks to players; the talk line has the three for speaking in the game (say, whisper, share_waypoint), the three for handing over jobs and managing the work line, ask and helper_status, and the few lookups it answers with in one call, and not a single one that moves the body, runs a program or takes looking up at length; memory, reminders and manuals are in both', async () => {
+    const h = setup({ vision: true })
     const work = (await offered(h, 'work')).map((tool) => tool.name)
     const talk = (await offered(h, 'talk')).map((tool) => tool.name)
     assert.deepEqual([...work].sort(), [...WORK_TOOLS_WITH_VISION].sort())
@@ -134,8 +130,7 @@ describe('the list of tools the model gets', () => {
     assert.equal(talk.includes('say'), true)
   })
 
-  it("The talk line directly calls a name that moves the body (tool, library function, old name): it isn't run, and it is told truthfully that this belongs to the work line and to pass it on with tell_worker", async (t) => {
-    const h = setup(t)
+  it("The talk line directly calls a name that moves the body (tool, library function, old name): it isn't run, and it is told truthfully that this belongs to the work line and to pass it on with tell_worker", async ({ h }) => {
     const haul = { from: CHEST, to: BARREL, items: [{ id: 'minecraft:coal', count: 64 }] }
     const tried: [string, unknown][] = [
       ['go_to', { x: 1, y: 64, z: 1 }],
@@ -160,8 +155,7 @@ describe('the list of tools the model gets', () => {
     assert.deepEqual([mine.isError, mine.content], [true, `Not done: "tell_worker" is the talk line's tool for handing you work and stopping you; you are the worker. To tell the talk line something, use report.`])
   })
 
-  it("The talk line directly calls a lookup it does not have, a program or start_helper (tool, library function, old name): it isn't run, and it is told truthfully that this is a helper's and to put the question to ask; the lookups in its own list run as usual", async (t) => {
-    const h = setup(t)
+  it("The talk line directly calls a lookup it does not have, a program or start_helper (tool, library function, old name): it isn't run, and it is told truthfully that this is a helper's and to put the question to ask; the lookups in its own list run as usual", async ({ h }) => {
     const tried: [string, unknown][] = [
       ['find_recipes', { item: PLATE.id, meta: PLATE.meta }],
       ['get_quest', { id: 'q1' }],
@@ -193,27 +187,27 @@ describe('the list of tools the model gets', () => {
     assert.deepEqual([mine.isError, mine.content], [true, `Not done: "ask" is the talk line's. You have the lookup tools and run_program yourself; to have something thought through while you go on with the body, send a helper with start_helper.`])
   })
 
-  it("A work-line model that can see pictures has all three tools for pictures; one that can't has neither view_area nor view_image, and view_draft stays with only the parameters that give text; the talk line has none of the three either way", async (t) => {
-    const seeing = await offered(setup(t, { vision: true }), 'work')
+  it("A work-line model that can see pictures has all three tools for pictures; one that can't has neither view_area nor view_image, and view_draft stays with only the parameters that give text; the talk line has none of the three either way", async () => {
+    const seeing = await offered(setup({ vision: true }), 'work')
     assert.deepEqual(seeing.map((tool) => tool.name).sort(), [...WORK_TOOLS_WITH_VISION].sort())
     assert.deepEqual(Object.keys(seeing.find((tool) => tool.name === 'view_draft')!.inputSchema.properties), ['name', 'blueprint', 'along', 'x1', 'x2', 'y1', 'y2', 'z1', 'z2', 'program', 'picture', 'from', 'layer'])
 
-    const blind = await offered(setup(t, { vision: false }), 'work')
+    const blind = await offered(setup({ vision: false }), 'work')
     assert.deepEqual(blind.map((tool) => tool.name).sort(), WORK_TOOLS_WITH_VISION.filter((name) => name !== 'view_area' && name !== 'view_image').sort())
     const draft = blind.find((tool) => tool.name === 'view_draft')!
     assert.deepEqual(Object.keys(draft.inputSchema.properties), ['name', 'blueprint', 'along', 'x1', 'x2', 'y1', 'y2', 'z1', 'z2', 'program'])
     assert.doesNotMatch(draft.description, /picture/i)
 
     for (const vision of [true, false]) {
-      const talk = (await offered(setup(t, { vision }), 'talk')).map((tool) => tool.name)
+      const talk = (await offered(setup({ vision }), 'talk')).map((tool) => tool.name)
       assert.deepEqual([...talk].sort(), [...TALK_TOOLS_LISTED].sort())
       for (const name of ['view_area', 'view_image', 'view_draft']) assert.equal(talk.includes(name), false, name)
     }
   })
 
-  it("Library functions and the old names that were merged aren't in the work line's list; the description of run_program ends with the index of library functions, one line each, no longer than 2550 characters in all; the description of start_routine points there. The talk line has no run_program and no index: of the library it lists recent_chat and read_log as tools of its own", async (t) => {
+  it("Library functions and the old names that were merged aren't in the work line's list; the description of run_program ends with the index of library functions, one line each, no longer than 2550 characters in all; the description of start_routine points there. The talk line has no run_program and no index: of the library it lists recent_chat and read_log as tools of its own", async () => {
     for (const vision of [true, false]) {
-      const tools = await offered(setup(t, { vision }), 'work')
+      const tools = await offered(setup({ vision }), 'work')
       const names = tools.map((tool) => tool.name)
       for (const name of [...LIBRARY, ...OLD_NAMES]) assert.equal(names.includes(name), false, name)
       const run = tools.find((tool) => tool.name === 'run_program')!.description
@@ -236,15 +230,14 @@ describe('the list of tools the model gets', () => {
       assert.deepEqual(lines.slice(1).map((entry) => /^- (\w+) \{[^}]*\}: .+ -> .+$/.exec(entry)?.[1]), listed)
       assert.match(tools.find((tool) => tool.name === 'start_routine')!.description, /The library functions listed under run_program can be called here too\./)
 
-      const talk = await offered(setup(t, { vision }), 'talk')
+      const talk = await offered(setup({ vision }), 'talk')
       const talkNames = talk.map((tool) => tool.name)
       assert.deepEqual([...LIBRARY, ...OLD_NAMES, 'run_program'].filter((name) => talkNames.includes(name)), ['recent_chat', 'read_log'])
       assert.ok(talk.every((tool) => !tool.description.includes(LIBRARY_INDEX_HEAD)))
     }
   })
 
-  it("The parameter schema sent to it has no keys that don't help in calling it right (additionalProperties, minLength:1, an empty required), and the checks are as before: empty strings and missing required fields are still caught and explained", async (t) => {
-    const h = setup(t)
+  it("The parameter schema sent to it has no keys that don't help in calling it right (additionalProperties, minLength:1, an empty required), and the checks are as before: empty strings and missing required fields are still caught and explained", async ({ h }) => {
     const sent = JSON.stringify(await offered(h))
     for (const key of ['"additionalProperties"', '"minLength"', '"required":[]']) assert.equal(sent.includes(key), false, key)
     // Ranges, required fields and enums, "needed to call it correctly", are still there
@@ -451,8 +444,7 @@ describe('the list of tools the model gets', () => {
 })
 
 describe('library functions: not in the list, called in programs', () => {
-  it('Library functions that only look can all be called in run_program, and the program takes its numbers directly from data', async (t) => {
-    const h = setup(t)
+  it('Library functions that only look can all be called in run_program, and the program takes its numbers directly from data', async ({ h }) => {
     const got = await program(
       h,
       `
@@ -484,8 +476,7 @@ describe('library functions: not in the list, called in programs', () => {
     })
   })
 
-  it('The model calls a library function by name out of habit: it runs as usual, and what it sees is the same text a program gets', async (t) => {
-    const h = setup(t)
+  it('The model calls a library function by name out of habit: it runs as usual, and what it sees is the same text a program gets', async ({ h }) => {
     const calls: [string, unknown][] = [
       ['list_stock', {}],
       ['list_drawers', { x: 1, y: 64, z: 1 }],
@@ -508,8 +499,7 @@ describe('library functions: not in the list, called in programs', () => {
     assert.deepEqual([bad.isError, bad.content], [true, 'Invalid arguments for list_drawers: y is required; z is required'])
   })
 
-  it("haul_items starts a task: called in a routine it waits until the task is done and gets its outcome; in run_program it can't be called and points to start_routine; called by the model directly it starts the task as usual", async (t) => {
-    const h = setup(t)
+  it("haul_items starts a task: called in a routine it waits until the task is done and gets its outcome; in run_program it can't be called and points to start_routine; called by the model directly it starts the task as usual", async ({ h }) => {
     const haul = { from: CHEST, to: BARREL, items: [{ id: 'minecraft:coal', count: 64 }] }
     const refused = await program(h, `const r = await tool('haul_items', ${JSON.stringify(haul)}); return [r.ok, r.text]`)
     assert.equal(refused[0], false)
@@ -529,8 +519,8 @@ describe('library functions: not in the list, called in programs', () => {
     assert.deepEqual(h.agent.status().trackedTasks, ['t2'])
   })
 
-  it("Calling a name that doesn't exist: the work line's error lists what can be called in two groups, its tools and the library functions, with the two for pictures grouped by whether it can see pictures; the talk line's lists its tools alone", async (t) => {
-    const blind = (await modelCalls(setup(t, { vision: false }), 'fly_to_the_moon')).content
+  it("Calling a name that doesn't exist: the work line's error lists what can be called in two groups, its tools and the library functions, with the two for pictures grouped by whether it can see pictures; the talk line's lists its tools alone", async () => {
+    const blind = (await modelCalls(setup({ vision: false }), 'fly_to_the_moon')).content
     assert.match(blind, /^There is no tool named "fly_to_the_moon"\. Your tools: report, get_status, .*, report_problem\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, list_drawers, list_entities, find_uses, list_quest_lines, probe_block, check_blueprint, read_blueprint, haul_items, read_blocks, find_structure, check_structure, total_materials, planner, view_area, view_image\.$/)
     assert.doesNotMatch(/Your tools: (.*)\. Library functions/.exec(blind)![1]!, /view_area|view_image|\bsay\b|whisper/)
     // Include the new calculator's name in this one-off diagnostic; per-turn tool/index budgets are unchanged.
@@ -539,16 +529,16 @@ describe('library functions: not in the list, called in programs', () => {
     assert.ok(blind.length < 1250, `${blind.length} characters`)
     for (const old of OLD_NAMES) assert.equal(blind.includes(old), false, old)
 
-    const seeing = (await modelCalls(setup(t, { vision: true }), 'fly_to_the_moon')).content
+    const seeing = (await modelCalls(setup({ vision: true }), 'fly_to_the_moon')).content
     assert.match(seeing, /Your tools: .*\bview_area\b.*\bview_image\b.*\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, .*, total_materials, planner\.$/)
 
     // Talk line: what is listed are its own tools; it runs no programs, so no library functions follow
-    const talk = (await lineCalls(setup(t, { vision: false }), 'talk', 'fly_to_the_moon')).content
+    const talk = (await lineCalls(setup({ vision: false }), 'talk', 'fly_to_the_moon')).content
     assert.equal(talk, `There is no tool named "fly_to_the_moon". Your tools: ${TALK_TOOLS_LISTED.join(', ')}.`)
   })
 
-  it("For a model that can't see pictures, the text and data of view_area and view_image can be had in a program: the range, how many of each block, what is on each layer; the size and main colors of an image", async (t) => {
-    const h = setup(t, { vision: false })
+  it("For a model that can't see pictures, the text and data of view_area and view_image can be had in a program: the range, how many of each block, what is on each layer; the size and main colors of an image", async () => {
+    const h = setup({ vision: false })
     // A small pile in the world: 8 stone in the lower layer, 2 planks in the upper
     const blocks: Record<string, string> = {}
     for (let x = 0; x < 4; x++) for (let z = 0; z < 2; z++) blocks[`${x},60,${z}`] = 'minecraft:stone'
@@ -571,8 +561,7 @@ describe('library functions: not in the list, called in programs', () => {
 })
 
 describe('the merged tools', () => {
-  it('list_designs: the blueprints on the server, the drafts it saved and the images the owner uploaded are listed together, or only one kind; the three old names still work in programs with the same content', async (t) => {
-    const h = setup(t)
+  it('list_designs: the blueprints on the server, the drafts it saved and the images the owner uploaded are listed together, or only one kind; the three old names still work in programs with the same content', async ({ h }) => {
     await modelCalls(h, 'run_program', { code: `blueprint(2, 1, 1).fill(0, 0, 0, 1, 0, 0, 'minecraft:planks').save('step')` })
     h.design.images.save('flag', encodePng({ width: 2, height: 1, rgba: Buffer.from([151, 52, 49, 255, 0, 0, 0, 0]) }))
 
@@ -604,8 +593,7 @@ describe('the merged tools', () => {
     assert.deepEqual((await modelCalls(h, 'list_designs')).content.split('\n').slice(0, 2), ['The blueprints on the game server could not be listed (disconnected: bridge is not connected to the game server).', '1 draft(s), newest first:'])
   })
 
-  it('The old names set_home, list_homes and join_team still work in programs: listing homes only looks, so run_program will do; setting a home and joining a team go in a routine', async (t) => {
-    const h = setup(t)
+  it('The old names set_home, list_homes and join_team still work in programs: listing homes only looks, so run_program will do; setting a home and joining a team go in a routine', async ({ h }) => {
     const replies: Record<string, string[]> = { 'home list': ['Alu: 1 / 99: base'], 'sethome mine': ["Home 'mine' set!"], 'team join steves_base': ["You joined team 'steves_base'"] }
     h.game.handlers['bot.command'] = (p) => ({ output: replies[String(p.command)] ?? [] })
     const looked = await program(h, `const homes = await tool('list_homes', {}); const set = await tool('set_home', { name: 'mine' }); return [homes.ok, homes.text, set.ok]`)
@@ -632,8 +620,8 @@ describe('what is in a blueprint (read_blueprint)', () => {
     for (let y = 0; y < size.y; y++) for (let z = 0; z < size.z; z++) for (let x = 0; x < size.x; x++) cells[x + (y * size.z + z) * size.x] = at(x, y, z)
     return { name, size, kinds: [{ id: 'minecraft:air', meta: 0, name: 'Air' }, { id: 'minecraft:stonebrick', meta: 0, name: 'Stone Bricks' }, { id: 'minecraft:chest', meta: 3, name: 'Chest', byHand: 'it holds contents or settings' }], cells }
   }
-  function withBlueprints(t: { onTestFinished(fn: () => void): void }) {
-    const h = setup(t)
+  function withBlueprints() {
+    const h = setup()
     h.game.handlers['blueprint.read'] = (p) => readBlueprintAnswer(p.name === 'hall' ? HALL : CABIN, p)
     return h
   }
@@ -651,8 +639,8 @@ describe('what is in a blueprint (read_blueprint)', () => {
     return code
   }
 
-  it('The owner asks "which materials does this blueprint need": without knowing where it goes, it gets the list of materials for the whole (and which a person has to place); a program gets every cell; its own drafts are read the same way', async (t) => {
-    const h = withBlueprints(t)
+  it('The owner asks "which materials does this blueprint need": without knowing where it goes, it gets the list of materials for the whole (and which a person has to place); a program gets every cell; its own drafts are read the same way', async () => {
+    const h = withBlueprints()
     const text = (await modelCalls(h, 'read_blueprint', { name: 'cabin.schematic' })).content.split('\n')
     assert.deepEqual(text, [
       'Blueprint "cabin" (on the server): 4×3×4 (x × y × z), 41 block(s) of 2 kind(s), 1 of them for a player to place by hand.',
@@ -675,8 +663,8 @@ describe('what is in a blueprint (read_blueprint)', () => {
     assert.equal((await modelCalls(h, 'read_blueprint', { name: 'nope', draft: true })).content, 'There is no draft named "nope". list_designs shows the ones there are.')
   })
 
-  it("A large blueprint whose cells can't be read at once: the list of materials is still given, stating how to read it part by part; with from and to only that part is read", async (t) => {
-    const h = withBlueprints(t)
+  it("A large blueprint whose cells can't be read at once: the list of materials is still given, stating how to read it part by part; with from and to only that part is read", async () => {
+    const h = withBlueprints()
     const whole = (await modelCalls(h, 'read_blueprint', { name: 'hall' })).content.split('\n')
     assert.deepEqual(whole, [
       'Blueprint "hall" (on the server): 128×40×128 (x × y × z), 16384 block(s) of 1 kind(s).',
@@ -688,8 +676,8 @@ describe('what is in a blueprint (read_blueprint)', () => {
     assert.deepEqual(floor, [128, 2, 128, 32768, 1, 0])
   })
 
-  it("The manual's example of adding up a blueprint's materials and comparing with the inventory and storage runs as copied: how many of each are needed, how many are in the inventory and the storage, how many are missing, and those a person has to place listed separately", async (t) => {
-    const h = withBlueprints(t)
+  it("The manual's example of adding up a blueprint's materials and comparing with the inventory and storage runs as copied: how many of each are needed, how many are in the inventory and the storage, how many are missing, and those a person has to place listed separately", async () => {
+    const h = withBlueprints()
     const status = h.game.handlers['bot.status']!
     h.game.handlers['bot.status'] = (p) => ({ ...(status(p) as object), inventory: [{ slot: 0, id: 'minecraft:stonebrick', meta: 0, count: 10, name: 'Stone Bricks' }] })
     // Like the body, sees only what is within radius blocks around the center: the chest is at (12,64,-4)
@@ -699,8 +687,8 @@ describe('what is in a blueprint (read_blueprint)', () => {
     assert.deepEqual((await returned(h, example('算一张图纸的材料', 'blueprint.md'))).split('\n'), ['40× Stone Bricks：身上 10，仓库 25，还差 5', '1× Chest：得主人自己放（it holds contents or settings）'])
   })
 
-  it("The manual's example for comparing a blueprint with the site without knowing the origin runs as copied: the hut stands at (30,65,30), and knowing only roughly where it is, its lowest corner is found", async (t) => {
-    const h = withBlueprints(t)
+  it("The manual's example for comparing a blueprint with the site without knowing the origin runs as copied: the hut stands at (30,65,30), and knowing only roughly where it is, its lowest corner is found", async () => {
+    const h = withBlueprints()
     const blocks: Record<string, string> = {}
     for (let y = 0; y < 3; y++) for (let z = 0; z < 4; z++) for (let x = 0; x < 4; x++) {
       const kind = CABIN.kinds[CABIN.cells[x + (y * 4 + z) * 4]!]!
@@ -715,8 +703,7 @@ describe('what is in a blueprint (read_blueprint)', () => {
 })
 
 describe('whispering with run_command', () => {
-  it("The work line has no whisper, but a tell / msg / w it sent with run_command and that was delivered is noted in the log and the chat record as said by it; when the other is offline and it wasn't delivered, it isn't noted", async (t) => {
-    const h = setup(t)
+  it("The work line has no whisper, but a tell / msg / w it sent with run_command and that was delivered is noted in the log and the chat record as said by it; when the other is offline and it wasn't delivered, it isn't noted", async ({ h }) => {
     h.game.handlers['bot.command'] = (p) => ({ output: String(p.command).includes('Herobrine') ? ['That player cannot be found'] : [`You whisper to Steve: ${String(p.command).slice('tell Steve '.length)}`] })
     await modelCalls(h, 'run_command', { command: 'tell Steve Put it in your chest' })
     await modelCalls(h, 'run_command', { command: 'msg Herobrine are you there' })
@@ -729,12 +716,12 @@ describe('whispering with run_command', () => {
 })
 
 describe('the value a program returns can be as long as a tool result', () => {
-  it('A result of five thousand characters is given whole; once the owner lowers the "limit for a single tool result" it is cut at the new limit, stating how much there is, how much was given and how to get the rest', async (t) => {
+  it('A result of five thousand characters is given whole; once the owner lowers the "limit for a single tool result" it is cut at the new limit, stating how much there is, how much was given and how to get the rest', async () => {
     const code = `return 'x'.repeat(5000)`
-    const whole = await modelCalls(setup(t), 'run_program', { code })
+    const whole = await modelCalls(setup(), 'run_program', { code })
     assert.match(whole.content, /^The program finished in [\d.]+ s\.\nReturned: x{5000}$/)
 
-    const h = setup(t, { settings: { toolResultMaxChars: 1000 } })
+    const h = setup({ settings: { toolResultMaxChars: 1000 } })
     const cut = await modelCalls(h, 'run_program', { code })
     const shown = /^The program finished in [\d.]+ s\.\nReturned \(CUT: this is only the first (\d+) of 5000 characters; one result holds at most 1000 characters\. To get the rest, return less at a time: pick the fields you need from r\.data, narrow the tool call with its own filters or its page argument, or return a later slice of the text\): (x+)$/.exec(cut.content)
     assert.ok(shown, cut.content)

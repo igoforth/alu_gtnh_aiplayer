@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { LlmError } from '../src/llm/index.ts'
 import type { GenerateResult, Message } from '../src/llm/index.ts'
@@ -7,15 +7,15 @@ import { assertToolPairs, chat, llmDown, makeAgent, relays, reply, says, sentToT
 import type { AgentHarness } from './agent-harness.ts'
 import { sleep, waitFor } from './helpers.ts'
 
+const it = base.extend('h', () => makeAgent())
+
 // How a line's own turn goes (receiving events, calling the model, running tools, writing history, what happens on
 // failures), mostly with the work line:
 // jobs are handed over by the talk line (told), and it operates the body. How the two lines exchange messages and how
 // the talk line speaks is in lines.test.ts.
 
 describe("a turn of the agent's decisions", () => {
-  it("The talk line hands over a job: the work line starts a task, tool results go back to the model, and the turn ends when the model calls no more tools; the text it leaves isn't spoken: left while a task is still running it is only background for the talk line and doesn't wake it, and only what it leaves once stopped does", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("The talk line hands over a job: the work line starts a task, tool results go back to the model, and the turn ends when the model calls no more tools; the text it leaves isn't spoken: left while a task is still running it is only background for the talk line and doesn't wake it, and only what it leaves once stopped does", async ({ h }) => {
     h.llm.enqueue(
       reply('', [
         { id: 'c_look', name: 'get_status' },
@@ -68,9 +68,7 @@ describe("a turn of the agent's decisions", () => {
     assert.deepEqual(sentToTalk(h).at(-1), 'Flattened.')
   })
 
-  it('However much clutter is in the inventory, the state snapshot lists the tool in hand and every kind of item carried (the 2 overclocker upgrades the owner handed over came late in the list, and with only the first 15 kinds listed it said it had none)', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('However much clutter is in the inventory, the state snapshot lists the tool in hand and every kind of item carried (the 2 overclocker upgrades the owner handed over came late in the list, and with only the first 15 kinds listed it said it had none)', async ({ h }) => {
     const status = h.game.handlers['bot.status']!
     h.game.handlers['bot.status'] = (p) => ({
       ...(status(p) as object),
@@ -91,9 +89,7 @@ describe("a turn of the agent's decisions", () => {
     assert.equal(text.includes('more kinds'), false)
   })
 
-  it("The end of a task wakes it again, and it sees the task's result and what happened in the last turn", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("The end of a task wakes it again, and it sees the task's result and what happened in the last turn", async ({ h }) => {
     h.llm.enqueue(reply('', [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 7, z2: 7, y: 64 } }]), reply(''))
     h.agent.handleEvent(told('Alu flatten the ground'))
     await h.agent.whenIdle()
@@ -115,9 +111,8 @@ describe("a turn of the agent's decisions", () => {
     assert.equal(/Task t1/.test(h.talk.lastUserText(0)), false)
   })
 
-  it('The talk line has a step limit of its own (at the limit it gets one more step to wrap up, and then the turn ends)', async (t) => {
+  it('The talk line has a step limit of its own (at the limit it gets one more step to wrap up, and then the turn ends)', async () => {
     const h = makeAgent({ settings: { maxSteps: 9 }, talkSettings: { maxSteps: 2 } })
-    t.onTestFinished(h.cleanup)
     for (let i = 0; i < 5; i++) h.talk.enqueue(reply('', [{ name: 'get_status' }]))
     h.agent.handleEvent(chat('Steve', 'Alu what are you doing'))
     await h.agent.whenIdle()
@@ -125,9 +120,7 @@ describe("a turn of the agent's decisions", () => {
     assert.equal(h.agent.state('talk').turn, null)
   })
 
-  it("The owner says something else while the talk line is looking things up: it follows the tool results of the step just done and is seen within this turn; no other turn is started for it, and it doesn't appear twice", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("The owner says something else while the talk line is looking things up: it follows the tool results of the step just done and is seen within this turn; no other turn is started for it, and it doesn't appear twice", async ({ h }) => {
     // While it is checking the state (one tool call), the owner says a second sentence
     const status = h.game.handlers['bot.status']!
     let asked = 0
@@ -160,9 +153,7 @@ describe("a turn of the agent's decisions", () => {
     assert.deepEqual(h.talkPersisted.state?.queue, [])
   })
 
-  it("Something said while it was looking things up is already part of this turn, the model hasn't seen it, and the brain restarts: it isn't lost and is dealt with as usual after the restart", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("Something said while it was looking things up is already part of this turn, the model hasn't seen it, and the brain restarts: it isn't lost and is dealt with as usual after the restart", async ({ h }) => {
     const status = h.game.handlers['bot.status']!
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
@@ -184,8 +175,7 @@ describe("a turn of the agent's decisions", () => {
     // After stopping normally both sentences are in the queue on disk too
     assert.deepEqual(h.talkPersisted.state?.queue.map((e) => (e.type === 'chat' ? e.message : e.type)), ['Alu go to the storage', 'Bring some coal too'])
 
-    const again = h.restart()
-    t.onTestFinished(() => again.agent.stop())
+    h.restart()
     await waitFor('the restarted brain asked the model', () => h.talk.requests.length === 3)
     const text = h.talk.lastUserText(2)
     assert.match(text, /The brain has just restarted/)
@@ -193,9 +183,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(text, /Steve says: Bring some coal too/)
   })
 
-  it('The model API fails after something newly said was attached: it goes back into the queue and is dealt with as usual once the API recovers, instead of vanishing silently', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('The model API fails after something newly said was attached: it goes back into the queue and is dealt with as usual once the API recovers, instead of vanishing silently', async ({ h }) => {
     const status = h.game.handlers['bot.status']!
     let asked = 0
     h.game.handlers['bot.status'] = (p) => {
@@ -214,9 +202,7 @@ describe("a turn of the agent's decisions", () => {
     assert.equal(JSON.stringify(h.talk.requests[2]!.messages).split('Bring some coal too').length - 1, 1)
   })
 
-  it('During a turn: while the model thinks the state is "thinking" (which turn and step, since when), while the tools it asked for run it is "running tools", and after the turn it is idle again', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('During a turn: while the model thinks the state is "thinking" (which turn and step, since when), while the tools it asked for run it is "running tools", and after the turn it is idle again', async ({ h }) => {
     // The 2nd model call, and the tool of step 1, are both let through by the test
     let answer!: (r: GenerateResult) => void
     let finishTool!: () => void
@@ -266,9 +252,7 @@ describe("a turn of the agent's decisions", () => {
     assert.equal(calls().length, 2)
   })
 
-  it('The call on which the model API failed: its entry in the log is marked as failed, with the kind of error and the original message; the one cut off by the output limit says "cut off"', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('The call on which the model API failed: its entry in the log is marked as failed, with the kind of error and the original message; the one cut off by the output limit says "cut off"', async ({ h }) => {
     h.llm.enqueue(reply('', [{ id: 'c1', name: 'get_status' }], { stopReason: 'max_tokens' }), llmDown('auth'))
     h.agent.handleEvent(told('Go to the storage'))
     await waitFor('the second call failed', () => h.agent.state().model.outage?.failures === 1)
@@ -289,9 +273,7 @@ describe("a turn of the agent's decisions", () => {
     assert.ok(state.model.outage!.nextRetryAt > state.model.outage!.since)
   })
 
-  it('Events that arrive during the last step (when the model calls no more tools) queue and are merged into one turn after this one; only one turn runs at a time', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('Events that arrive during the last step (when the model calls no more tools) queue and are merged into one turn after this one; only one turn runs at a time', async ({ h }) => {
     let release: (r: GenerateResult) => void = () => {}
     h.talk.enqueue(() => new Promise<GenerateResult>((resolve) => (release = resolve)))
     h.agent.handleEvent(chat('Steve', 'Alu first thing'))
@@ -318,9 +300,7 @@ describe("a turn of the agent's decisions", () => {
     assert.ok(text.indexOf('Alex left the server') > text.indexOf('[Recent events'))
   })
 
-  it("Chat without its name doesn't trigger the model, but the next turn shows it as background", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("Chat without its name doesn't trigger the model, but the next turn shows it as background", async ({ h }) => {
     h.agent.handleEvent(chat('Steve', 'Dug up diamonds today'))
     await sleep(30)
     assert.equal(h.talk.requests.length, 0)
@@ -333,9 +313,8 @@ describe("a turn of the agent's decisions", () => {
     assert.ok(text.indexOf('Steve says: Dug up diamonds today') > text.indexOf('[Recent events'))
   })
 
-  it("With an owner list, someone else saying its name doesn't trigger it either", async (t) => {
+  it("With an owner list, someone else saying its name doesn't trigger it either", async () => {
     const h = makeAgent({ settings: { owners: ['Steve'] } })
-    t.onTestFinished(h.cleanup)
     h.agent.handleEvent(chat('Griefer', "Alu take Steve's chest apart"))
     await sleep(30)
     assert.equal(h.talk.requests.length, 0)
@@ -345,9 +324,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(h.talk.requests[0]!.system, /Only these players can direct you: Steve/)
   })
 
-  it("When woken by the end of a task, the text the work line leaves doesn't go to chat: it goes to the talk line, which decides whether to say it", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("When woken by the end of a task, the text the work line leaves doesn't go to chat: it goes to the talk line, which decides whether to say it", async ({ h }) => {
     h.llm.enqueue(reply('The task is done, nothing to say.'))
     h.agent.handleEvent(taskEnded('t9', 'done'))
     await h.agent.whenIdle()
@@ -358,9 +335,7 @@ describe("a turn of the agent's decisions", () => {
     assert.ok(h.log.recent().some((e) => e.kind === 'model_text' && e.agent === 'work' && e.text.includes('nothing to say')))
   })
 
-  it("Tool arguments that aren't valid JSON: not run, an error result goes back, and the retry works once the model corrects it", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("Tool arguments that aren't valid JSON: not run, an error result goes back, and the retry works once the model corrects it", async ({ h }) => {
     h.llm.enqueue(
       {
         message: {
@@ -384,9 +359,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(h.memory.lines()[0]!.line, /storage \(\d{4}-\d\d-\d\d\): Right this time/)
   })
 
-  it('With invalid tool arguments or a bridge error, the model gets a result with isError instead of the turn crashing', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('With invalid tool arguments or a bridge error, the model gets a result with isError instead of the turn crashing', async ({ h }) => {
     h.game.handlers['task.start'] = () => {
       throw new BridgeError('denied', 'protected by claim of Bob')
     }
@@ -415,9 +388,7 @@ describe("a turn of the agent's decisions", () => {
     assert.equal(h.game.callsOf('task.start').length, 1)
   })
 
-  it("When a command's echo doesn't come with the response but arrives afterwards as a system message, the model still sees it in the tool result", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("When a command's echo doesn't come with the response but arrives afterwards as a system message, the model still sees it in the tool result", async ({ h }) => {
     h.game.handlers['bot.command'] = () => {
       // The body: no message at the moment the command runs; a little later the echo is pushed as a bot.message event
       setTimeout(() => h.agent.handleBridgeEvent({ event: 'bot.message', data: { bot: 'Alu', text: 'Alu: 2 / 99: base, mine' } }), 40)
@@ -429,9 +400,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(h.llm.lastUserText(1), /Server replied: Alu: 2 \/ 99: base, mine/)
   })
 
-  it('The echo of its own command appears only in the tool result and not once more as a "system message" in the next turn', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('The echo of its own command appears only in the tool result and not once more as a "system message" in the next turn', async ({ h }) => {
     h.game.handlers['bot.command'] = () => {
       // The real mod: the echo is in output and is also sent as a bot.message event, and the event arrives before the
       // response
@@ -452,9 +421,7 @@ describe("a turn of the agent's decisions", () => {
     assert.equal(next.includes("System message: Home 'base2' set!"), false)
   })
 
-  it("The batch left after loading is done and the body has set the programmed circuit back (feedback entry f3: return other people's machines the way they were): she isn't woken, and the next turn's background says that it was set back; when it couldn't be, it says why", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("The batch left after loading is done and the body has set the programmed circuit back (feedback entry f3: return other people's machines the way they were): she isn't woken, and the next turn's background says that it was set back; when it couldn't be, it says why", async ({ h }) => {
     const turns = h.llm.requests.length
     h.agent.handleBridgeEvent({ event: 'machine.circuit', time: Date.now(), data: { bot: 'Alu', task: 't7', machine: { x: -538, y: 69, z: 40 }, dim: 0, set: 9, was: 1, now: 1, restored: true } })
     h.agent.handleBridgeEvent({ event: 'machine.circuit', time: Date.now(), data: { bot: 'Alu', task: 't8', machine: { x: -536, y: 69, z: 40 }, dim: 0, set: 0, was: 1, now: 24, restored: false, reason: 'it was set to 24 meanwhile, not by this task, so it is left as it is' } })
@@ -470,9 +437,7 @@ describe("a turn of the agent's decisions", () => {
     assert.equal(text.includes('t9'), false)
   })
 
-  it("The welcome messages the server sends on coming online aren't put into the background the model sees", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("The welcome messages the server sends on coming online aren't put into the background the model sees", async ({ h }) => {
     for (const text of ['A magic bubble of protection appears...', 'Welcome to GregTech: New Horizons 2.9.0', 'Visit our Discord at https://discord.gg/gtnh']) {
       h.agent.handleBridgeEvent({ event: 'bot.message', time: Date.now(), data: { bot: 'Alu', text } })
     }
@@ -484,9 +449,7 @@ describe("a turn of the agent's decisions", () => {
     assert.equal(/Welcome to GregTech|magic bubble|Discord/.test(text), false)
   })
 
-  it("The welcome messages replayed after a server restart (from some tens of seconds ago) aren't put into the background either", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("The welcome messages replayed after a server restart (from some tens of seconds ago) aren't put into the background either", async ({ h }) => {
     // When the brain reconnects, these events are sent again all at once, with event times from when the server
     // started
     const then = Date.now() - 40_000
@@ -504,9 +467,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(text, /System message: Steve has requested to teleport to you/)
   })
 
-  it("When an area task's result is long, the model sees the count per reason and the first few examples instead of JSON cut in half", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("When an area task's result is long, the model sees the count per reason and the first few examples instead of JSON cut in half", async ({ h }) => {
     h.agent.handleEvent(
       taskEnded('t4', 'done', {
         result: {
@@ -527,9 +488,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(text, /"freeSlots":9,"level":64,"skippedExamplesNotShown":35/)
   })
 
-  it('When a blueprint task ends, the model sees a tidy result: how much still differs from the blueprint, what still has to be placed, what a person has to place, what is still in the way', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('When a blueprint task ends, the model sees a tidy result: how much still differs from the blueprint, what still has to be placed, what a person has to place, what is still in the way', async ({ h }) => {
     // A result of the real mod: the fields of an area task, plus now and four tables of at most 8 entries each. As
     // raw JSON it is over two thousand characters
     const kinds = (n: number, extra: (i: number) => Record<string, unknown>) =>
@@ -568,9 +527,7 @@ describe("a turn of the agent's decisions", () => {
     assert.equal(text.includes('…'), false, 'nothing was cut off')
   })
 
-  it('When a blueprint task fails for lack of materials, the model sees how many of each are missing', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('When a blueprint task fails for lack of materials, the model sees how many of each are missing', async ({ h }) => {
     h.agent.handleEvent(
       taskEnded('t10', 'failed', {
         type: 'blueprint',
@@ -596,9 +553,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(text, /now \(the world compared with the blueprint\): cells 5294, done 3404, toPlace 1890/)
   })
 
-  it('When a crafting task fails for lack of materials, the model sees how many of each ingredient are missing, whether it is a definite item or "any xxx", and whether it is a tool; when it works, what was made and how many', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('When a crafting task fails for lack of materials, the model sees how many of each ingredient are missing, whether it is a definite item or "any xxx", and whether it is a tool; when it works, what was made and how many', async ({ h }) => {
     const item = { id: 'adventurebackpack:backpackComponent', meta: 6, name: 'Copter Blades' }
     h.agent.handleEvent(
       taskEnded('t11', 'failed', {
@@ -631,9 +586,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(h.llm.lastUserText(1), /Task t12 \(craft\) finished\. Result: crafted 1× adventurebackpack:backpackComponent\/6 "Copter Blades", freeSlots 19/)
   })
 
-  it("Machine processing tasks: when done, the model sees how much was put in and what was taken back; when the machine didn't start, the machine's state and the most likely reason", async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it("Machine processing tasks: when done, the model sees how much was put in and what was taken back; when the machine didn't start, the machine's state and the most likely reason", async ({ h }) => {
     const GT = 'gregtech:gt.metaitem.01'
     // A run verified in a real base: 2 steel ingots into an MV lathe, giving 2 steel rods and 4 small piles of steel
     // dust
@@ -680,9 +633,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(h.llm.lastUserText(3), /net inventory gain: 20× gregtech:gt\.metaitem\.01\/23305 "Steel Rod", 43× gregtech:gt\.metaitem\.01\/11305 "Steel Ingot"; timedOut: the wait limit was reached; later production and delivery were not observed; freeSlots 19/)
   })
 
-  it('Block placing tasks (feedback book: fill_area reported 18 placed, of which the first 10 were Steel Pipe Casings): the model sees which items the blocks were placed from; when only the requested kind is placed and it runs out, which meta is missing', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('Block placing tasks (feedback book: fill_area reported 18 placed, of which the first 10 were Steel Pipe Casings): the model sees which items the blocks were placed from; when only the requested kind is placed and it runs out, which meta is missing', async ({ h }) => {
     const CASING = 'gregtech:gt.blockcasings2'
     // As the body gave it on the test server: without meta both kinds were placed; with meta 0 only meta 0, and after
     // 8 it stopped with no_material
@@ -708,9 +659,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(stopped, /Done so far: \n {2}\{"removed":0,"placed":8,"freeSlots":35\}\n {2}placed from: 8× gregtech:gt\.blockcasings2 "Solid Steel Machine Casing"\n/)
   })
 
-  it('The products were sent off by the machine\'s own auto output (feedback book: a compressor pushed 6 steel blocks into the input bus below, which used to be reported as the failure "can\'t take them out"): the model sees that the task worked, how many rounds ran, what was made, that none was taken back, which container on which side has them now, and where the machine\'s auto output faces', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('The products were sent off by the machine\'s own auto output (feedback book: a compressor pushed 6 steel blocks into the input bus below, which used to be reported as the failure "can\'t take them out"): the model sees that the task worked, how many rounds ran, what was made, that none was taken back, which container on which side has them now, and where the machine\'s auto output faces', async ({ h }) => {
     const BLOCK = { id: 'gregtech:gt.blockmetal6', meta: 13, name: 'Block of Steel' }
     const bus = { x: -532, y: 71, z: 58, name: 'Input Bus (LV)' }
     // As the body gave it for this run on the test server (with the coordinates of the machine in the feedback book):
@@ -752,9 +701,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(piped, /Task t31 \(process\) finished\. Result: put 9 item\(s\) into the machine; it finished 1 round\(s\) of a recipe, making 1× gregtech:gt\.blockmetal6\/13 "Block of Steel" in all; net inventory gain: none; no matching gain observed nearby; item destination unknown; AUTO-OUTPUT of items on: output face down, facing Steel Item Pipe at \(-532,71,58\); AUTOMATED: Steel Item Pipe at \(-532,71,58\) feeds or drains it; freeSlots 36/)
   })
 
-  it('A processing task that leaves after loading (leave): when it ends, the model sees that the materials went in and the machine started, about how long this round and all rounds will take, how to fetch the products and mold left in the machine, and what the circuit is now and was before', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('A processing task that leaves after loading (leave): when it ends, the model sees that the materials went in and the machine started, about how long this round and all rounds will take, how to fetch the products and mold left in the machine, and what the circuit is now and was before', async ({ h }) => {
     const GT = 'gregtech:gt.metaitem.01'
     const lathe = { x: 16, y: 64, z: -4, name: 'Advanced Lathe', recipes: 'Lathe', tier: 'MV', inputSlots: 2, active: true, storedEU: 51200, inputVoltage: 128 }
     const note = 'the machine has started and the task ended without waiting for it. What it makes stays in it until it is taken out (withdraw with the machine as the container); what was put in and is not used up, such as a mould, stays in it too'
@@ -809,9 +756,7 @@ describe("a turn of the agent's decisions", () => {
     assert.doesNotMatch(h.llm.lastUserText(2), /other:/)
   })
 
-  it('"The task was cancelled" after cancelling a task itself doesn\'t wake it again; when someone else cancels it, it does as usual', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('"The task was cancelled" after cancelling a task itself doesn\'t wake it again; when someone else cancels it, it does as usual', async ({ h }) => {
     // The real mod's order: first the event of the cancelled task, then the response (which has the ids)
     h.game.handlers['task.cancel'] = () => {
       h.agent.handleEvent(taskEnded('t5', 'canceled'))
@@ -835,9 +780,7 @@ describe("a turn of the agent's decisions", () => {
     assert.equal(h.llm.requests.length, 3)
   })
 
-  it('When a new task replaces an old one, "cancelled" for the old one doesn\'t wake it again', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('When a new task replaces an old one, "cancelled" for the old one doesn\'t wake it again', async ({ h }) => {
     h.game.handlers['task.start'] = (p) => {
       // The old task t1 is replaced: the canceled event arrives first, replaced in the response afterwards
       h.agent.handleEvent(taskEnded('t1', 'canceled'))
@@ -852,9 +795,8 @@ describe("a turn of the agent's decisions", () => {
     assert.deepEqual(h.agent.status().trackedTasks, ['t2'])
   })
 
-  it('After dying it waits until the body has respawned before deciding, and the model sees the state after respawning', async (t) => {
+  it('After dying it waits until the body has respawned before deciding, and the model sees the state after respawning', async () => {
     const h = makeAgent({ timing: { afterDeathDelayMs: 150 } })
-    t.onTestFinished(h.cleanup)
     let health = 0
     const status = h.game.handlers['bot.status']!
     h.game.handlers['bot.status'] = (p) => ({ ...(status(p) as object), health })
@@ -872,9 +814,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(text, /health 20\/20/)
   })
 
-  it('The end of the same task delivered twice (overlap when resuming) is dealt with only once', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('The end of the same task delivered twice (overlap when resuming) is dealt with only once', async ({ h }) => {
     const ev = taskEnded('t3', 'done')
     h.agent.handleEvent(ev)
     h.agent.handleEvent(structuredClone(ev))
@@ -883,9 +823,7 @@ describe("a turn of the agent's decisions", () => {
     assert.equal((h.llm.lastUserText(0).match(/Task t3/g) ?? []).length, 1)
   })
 
-  it('When a task fails at the very start the body sends failed twice (the first without an end time): the model sees it only once', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('When a task fails at the very start the body sends failed twice (the first without an end time): the model sees it only once', async ({ h }) => {
     // The two events received on the real mod when going to coordinates 5000 blocks away
     const task = {
       id: 'tmwalfw9s',
@@ -904,9 +842,7 @@ describe("a turn of the agent's decisions", () => {
     assert.match(text, /unreachable — that is 5000 blocks away and the bot walks at most 256; teleport closer first/)
   })
 
-  it('A task that ended while disconnected: found when comparing after reconnecting, and it is woken for it as usual', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('A task that ended while disconnected: found when comparing after reconnecting, and it is woken for it as usual', async ({ h }) => {
     h.llm.enqueue(reply('', [{ name: 'go_to', input: { x: 1, y: 64, z: 1 } }]), reply(''))
     h.agent.handleEvent(told('Come here'))
     await h.agent.whenIdle()
@@ -927,9 +863,8 @@ describe("a turn of the agent's decisions", () => {
 })
 
 describe("the agent's limits and how it deals with failures", () => {
-  it("The talk line's model API is down (someone in the game calls it): the program says so in chat for it just once, retries automatically after a while, and deals with the original message once it recovers", async (t) => {
+  it("The talk line's model API is down (someone in the game calls it): the program says so in chat for it just once, retries automatically after a while, and deals with the original message once it recovers", async () => {
     const h = makeAgent({ timing: { retryDelaysMs: [30, 30, 30] } })
-    t.onTestFinished(h.cleanup)
     h.talk.enqueue(llmDown(), llmDown(), says("I'm back, on my way."), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu go dig some dirt'))
 
@@ -947,9 +882,8 @@ describe("the agent's limits and how it deals with failures", () => {
     assert.equal(h.agent.status().outage, undefined)
   })
 
-  it("The work line's model API is down: it doesn't speak in chat, and the talk line is told once (which error, when it tries again); once it recovers it deals with the job it was given", async (t) => {
+  it("The work line's model API is down: it doesn't speak in chat, and the talk line is told once (which error, when it tries again); once it recovers it deals with the job it was given", async () => {
     const h = makeAgent({ timing: { retryDelaysMs: [30, 30, 30] } })
-    t.onTestFinished(h.cleanup)
     h.llm.enqueue(llmDown(), llmDown(), reply('', [{ name: 'go_to', input: { x: 1, y: 64, z: 1 } }]), reply(''))
     h.agent.handleEvent(told('Go dig some dirt'))
     await waitFor('outage visible', () => h.agent.status().outage?.failures === 2)
@@ -964,12 +898,8 @@ describe("the agent's limits and how it deals with failures", () => {
     assert.match(h.llm.lastUserText(2), /Steve says: Go dig some dirt/)
   })
 
-  it("While the API is down it doesn't retry more often than the backoff allows", async (t) => {
+  it("While the API is down it doesn't retry more often than the backoff allows", async () => {
     const h = makeAgent({ timing: { retryDelaysMs: [10_000], humanRetryGapMs: 10_000 } })
-    t.onTestFinished(async () => {
-      await h.agent.stop()
-      h.cleanup()
-    })
     h.llm.enqueue(llmDown())
     h.agent.handleEvent(told('Are you there'))
     await waitFor('first failure', () => h.agent.status().outage?.failures === 1)
@@ -980,9 +910,8 @@ describe("the agent's limits and how it deals with failures", () => {
     assert.equal(h.agent.status().pending, 3)
   })
 
-  it('After the model configuration changes it retries at once without waiting for the backoff', async (t) => {
+  it('After the model configuration changes it retries at once without waiting for the backoff', async () => {
     const h = makeAgent({ timing: { retryDelaysMs: [10_000], nonRetryableDelayMs: 10_000, humanRetryGapMs: 10_000 } })
-    t.onTestFinished(h.cleanup)
     h.llm.enqueue(llmDown('auth'), reply('Done'))
     h.agent.handleEvent(told('Are you there'))
     await waitFor('auth failure', () => h.agent.status().outage?.failures === 1)
@@ -993,9 +922,7 @@ describe("the agent's limits and how it deals with failures", () => {
     assert.equal(h.agent.status().lastCall?.ok, true)
   })
 
-  it('The API fails in the middle of a turn: what was done stays in the history, and once it recovers it is reminded to look at the state first', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('The API fails in the middle of a turn: what was done stays in the history, and once it recovers it is reminded to look at the state first', async ({ h }) => {
     h.llm.enqueue(reply('', [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 3, z2: 3, y: 64 } }]), llmDown(), reply(''))
     h.agent.handleEvent(told('Alu flatten the ground'))
     await h.agent.whenIdle()
@@ -1010,9 +937,8 @@ describe("the agent's limits and how it deals with failures", () => {
     assert.equal(/Steve says: Alu flatten the ground/.test(h.llm.lastUserText(2)), false)
   })
 
-  it('The daily token limit is for both lines together: once used up neither line calls the model any more, and it is said in chat only once; when there is an allowance again, messages not dealt with appear as background', async (t) => {
+  it('The daily token limit is for both lines together: once used up neither line calls the model any more, and it is said in chat only once; when there is an allowance again, messages not dealt with appear as background', async () => {
     const h = makeAgent({ settings: { dailyTokenLimit: 5000 } })
-    t.onTestFinished(h.cleanup)
     // The work line alone used up the limit (its two calls count 2500 each), and the talk line hasn't made a call yet
     h.llm.enqueue(
       () => {
@@ -1050,9 +976,8 @@ describe("the agent's limits and how it deals with failures", () => {
     assert.match(h.talk.lastUserText(0), /Steve says: Alu are you there/)
   })
 
-  it('Tokens reach the limit in the middle of a turn: it stops after the step at hand', async (t) => {
+  it('Tokens reach the limit in the middle of a turn: it stops after the step at hand', async () => {
     const h = makeAgent({ settings: { dailyTokenLimit: 5000 } })
-    t.onTestFinished(h.cleanup)
     h.llm.enqueue(() => {
       h.usedTokens.value = 6000
       return reply('', [{ name: 'get_status' }])
@@ -1063,18 +988,16 @@ describe("the agent's limits and how it deals with failures", () => {
     assertToolPairs(h.history.get().turns[0]!.messages)
   })
 
-  it('Without a configured model, it explains in chat when someone calls it instead of not reacting', async (t) => {
+  it('Without a configured model, it explains in chat when someone calls it instead of not reacting', async () => {
     const h = makeAgent({ noModel: true })
-    t.onTestFinished(h.cleanup)
     h.agent.handleEvent(chat('Steve', 'Alu are you there'))
     await h.agent.whenIdle()
     assert.equal(h.game.said.length, 1)
     assert.match(h.game.said[0]!, /not connected to a model/)
   })
 
-  it('Only the work line has no model: jobs given to it can\'t be handled, the talk line is told that "the body will not move", and it tells the owner', async (t) => {
+  it('Only the work line has no model: jobs given to it can\'t be handled, the talk line is told that "the body will not move", and it tells the owner', async () => {
     const h = makeAgent({ noModel: 'work' })
-    t.onTestFinished(h.cleanup)
     h.talk.enqueue(says('OK', [{ name: 'tell_worker', input: { text: 'Go to the storage' } }]), reply(''), says('The half of me that works has no model yet; choose one for it on the panel.'), reply(''))
     h.agent.handleEvent(chat('Steve', 'Alu go to the storage'))
     await h.agent.whenIdle()
@@ -1083,9 +1006,8 @@ describe("the agent's limits and how it deals with failures", () => {
     assert.deepEqual(h.game.said, ['OK', 'The half of me that works has no model yet; choose one for it on the panel.'])
   })
 
-  it("After a brain restart each line goes on with what it hadn't dealt with before", async (t) => {
+  it("After a brain restart each line goes on with what it hadn't dealt with before", async () => {
     const h = makeAgent({ timing: { debounceMs: 10_000 } })
-    t.onTestFinished(h.cleanup)
     h.agent.handleEvent(chat('Steve', 'Alu help me move things'))
     h.agent.handleEvent(told('Move the cobblestone into the chest'))
     await h.agent.stop() // stopped before its turn came
@@ -1106,9 +1028,7 @@ describe("the agent's limits and how it deals with failures", () => {
     assert.equal(/help me move things/.test(h.llm.lastUserText(0)), false)
   })
 
-  it('After tasks fail in a row beyond the limit the work line no longer wakes by itself, and the talk line is told once; a message from the talk line gets it going again', async (t) => {
-    const h = makeAgent()
-    t.onTestFinished(h.cleanup)
+  it('After tasks fail in a row beyond the limit the work line no longer wakes by itself, and the talk line is told once; a message from the talk line gets it going again', async ({ h }) => {
     for (let i = 1; i <= 7; i++) {
       h.agent.handleEvent(taskEnded(`t${i}`, 'failed', { error: { code: 'stuck', message: 'no progress' } }))
       await h.agent.whenIdle()
@@ -1141,9 +1061,8 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     return { isError: part.isError === true, content: part.content }
   }
 
-  it("Talk line (the owner asks for the design of a hut, and it reaches the limit at step 3 of looking things up): it gets one more step to wrap up, in which say, whisper and share_waypoint still speak in the game, what it writes still goes to the owner, and other tools aren't run; then the turn ends, and the record says that it was cut short and wrapped up", async (t) => {
+  it("Talk line (the owner asks for the design of a hut, and it reaches the limit at step 3 of looking things up): it gets one more step to wrap up, in which say, whisper and share_waypoint still speak in the game, what it writes still goes to the owner, and other tools aren't run; then the turn ends, and the record says that it was cut short and wrapped up", async () => {
     const h = makeAgent({ talkSettings: { maxSteps: 3 } })
-    t.onTestFinished(h.cleanup)
     h.talk.enqueue(
       reply('', [{ name: 'get_status' }]),
       reply('First a look around', [{ name: 'get_status' }]),
@@ -1194,9 +1113,8 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     )
   })
 
-  it("What newly arrives during the step at the limit isn't attached to the wrap-up (that step can only speak, and attaching it would count it as dealt with in this turn): another turn is started for it after this one", async (t) => {
+  it("What newly arrives during the step at the limit isn't attached to the wrap-up (that step can only speak, and attaching it would count it as dealt with in this turn): another turn is started for it after this one", async () => {
     const h = makeAgent({ talkSettings: { maxSteps: 2 } })
-    t.onTestFinished(h.cleanup)
     h.talk.enqueue(
       reply('', [{ name: 'get_status' }]),
       // While it is thinking about step 2, Steve speaks again
@@ -1220,9 +1138,8 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     assert.deepEqual(modelCalls(h, 'talk').map(([step, final]) => [step, final]), [[1, false], [2, false], [3, true], [1, false], [2, false]])
   })
 
-  it('Work line (started a task and reached the limit two lookups later): the wrap-up step is still sent the whole tool list, and the tools it calls aren\'t run; what it writes goes to the talk line through the program along with "cut short" and "still waiting for a task"; while it wraps up, the talk line\'s state says that this is the wrap-up step', async (t) => {
+  it('Work line (started a task and reached the limit two lookups later): the wrap-up step is still sent the whole tool list, and the tools it calls aren\'t run; what it writes goes to the talk line through the program along with "cut short" and "still waiting for a task"; while it wraps up, the talk line\'s state says that this is the wrap-up step', async () => {
     const h = makeAgent({ settings: { maxSteps: 3 } })
-    t.onTestFinished(h.cleanup)
     h.llm.enqueue(
       reply('', [{ name: 'flatten_area', input: { x1: 0, z1: 0, x2: 7, z2: 7, y: 64 } }]),
       reply('', [{ name: 'get_status' }]),
@@ -1262,9 +1179,8 @@ describe('the step limit of a turn: one more step to wrap up', () => {
     assert.deepEqual(h.game.said, [])
   })
 
-  it("Today's model usage reaches its limit along with the step limit: the model isn't called for a wrap-up, and it truthfully says that there was none; the talk line gets what it last wrote in this turn", async (t) => {
+  it("Today's model usage reaches its limit along with the step limit: the model isn't called for a wrap-up, and it truthfully says that there was none; the talk line gets what it last wrote in this turn", async () => {
     const h = makeAgent({ settings: { maxSteps: 2, dailyTokenLimit: 10_000 } })
-    t.onTestFinished(h.cleanup)
     h.llm.enqueue(reply('', [{ name: 'get_status' }]), () => {
       h.usedTokens.value = 10_000
       return reply('Checked the state twice, all normal', [{ name: 'get_status' }])

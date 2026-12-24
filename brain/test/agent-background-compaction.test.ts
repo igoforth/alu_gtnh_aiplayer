@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { LlmError } from '../src/llm/index.ts'
 import type { GenerateRequest, GenerateResult, Message } from '../src/llm/index.ts'
 import { DEFAULT_LIMITS, normalizeConfig } from '../src/store/config.ts'
@@ -16,6 +16,8 @@ import type { LineName } from '../src/tools/index.ts'
 import { ScriptedLlm, assertToolPairs, chat, makeAgent, reply, sentToTalk, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { sleep, waitFor } from './helpers.ts'
+
+const it = base.extend('h', () => harness())
 
 /**
  * The fake model of one line: calls within a turn (with tools) answer by script, and once the script is used up with
@@ -121,9 +123,7 @@ const turnCalls = (llm: SplitLlm): GenerateRequest[] => llm.requests.filter((r) 
 
 describe('writing the handoff note in the background', () => {
   for (const line of ['work', 'talk'] as const) {
-    it(`${NAME[line]}: past the threshold it is written in the background while this line takes its next turn as usual; when it comes back it is swapped in: the note + the turns of the snapshot that weren't replaced + the turns new in the meantime (unchanged, in order, none twice and none missing)`, async (t) => {
-      const h = harness()
-      t.onTestFinished(h.cleanup)
+    it(`${NAME[line]}: past the threshold it is written in the background while this line takes its next turn as usual; when it comes back it is swapped in: the note + the turns of the snapshot that weren't replaced + the turns new in the meantime (unchanged, in order, none twice and none missing)`, async ({ h }) => {
       const { llm, history } = lineOf(h, line)
       const started = Date.now()
       const { snapshot, pen } = await startWriting(h, line)
@@ -184,9 +184,7 @@ describe('writing the handoff note in the background', () => {
     })
   }
 
-  it("A turn of the work line is long, and the note comes back in the middle of it: within this turn the prefix and thinking blocks stay as they are (without breaking this turn's cache), it is swapped in at the end of the turn, and only the next turn uses the new history", async (t) => {
-    const h = harness()
-    t.onTestFinished(h.cleanup)
+  it("A turn of the work line is long, and the note comes back in the middle of it: within this turn the prefix and thinking blocks stay as they are (without breaking this turn's cache), it is swapped in at the end of the turn, and only the next turn uses the new history", async ({ h }) => {
     const { snapshot, pen } = await startWriting(h, 'work')
     const upTo = snapshot[snapshot.length - 1]!
     const writing = h.agent.state('work').compacting!
@@ -241,9 +239,7 @@ describe('writing the handoff note in the background', () => {
     assert.ok(textOf(nextReq.messages[0]).startsWith(`[Handoff note for earlier history: what happened in turns ${writing.from} to ${writing.to}`))
   })
 
-  it('While it is written, the history is replaced entirely some other way (cleared on the panel): the note that comes back isn\'t used, the history stays as it is now, and the log says why; meanwhile "compact now" on the panel truthfully says that it is being written in the background', async (t) => {
-    const h = harness()
-    t.onTestFinished(h.cleanup)
+  it('While it is written, the history is replaced entirely some other way (cleared on the panel): the note that comes back isn\'t used, the history stays as it is now, and the log says why; meanwhile "compact now" on the panel truthfully says that it is being written in the background', async ({ h }) => {
     const { pen } = await startWriting(h, 'work')
     // A line writes only one at a time: a real compaction from the panel answers busy
     assert.deepEqual(await h.agent.compactNow('work', {}), { ok: false, reason: 'busy', message: 'The work line is writing a handoff note in the background; wait for it before compacting (or pass dryRun to only try it without saving)' })
@@ -261,9 +257,7 @@ describe('writing the handoff note in the background', () => {
     assert.equal(logOf(h, 'work').some((text) => text.startsWith('This handoff note was written in the background')), false)
   })
 
-  it("The one in the background isn't back yet and the context is over 1.5 times the threshold: this line waits for it before taking the next turn, and the log says that it is waiting", async (t) => {
-    const h = harness()
-    t.onTestFinished(h.cleanup)
+  it("The one in the background isn't back yet and the context is over 1.5 times the threshold: this line waits for it before taking the next turn, and the log says that it is waiting", async ({ h }) => {
     const { threshold, pen } = await startWriting(h, 'work')
     // This turn wrote a very long text: past 1.5 times the threshold at once
     h.llm.enqueue(reply(`Long.${'话'.repeat(Math.round(threshold * 1.4))}`))
@@ -288,9 +282,7 @@ describe('writing the handoff note in the background', () => {
     assert.ok(logOf(h, 'work').some((text) => text.startsWith('This handoff note was written in the background')))
   })
 
-  it('Nothing is being written in the background and the context suddenly goes over 1.5 times the threshold: compacted in place, and the next turn is taken only once it is written', async (t) => {
-    const h = harness()
-    t.onTestFinished(h.cleanup)
+  it('Nothing is being written in the background and the context suddenly goes over 1.5 times the threshold: compacted in place, and the next turn is taken only once it is written', async ({ h }) => {
     for (let n = 1; n <= 5; n++) {
       h.agent.handleEvent(told(`Do job ${n}`))
       await h.agent.whenIdle()
@@ -314,10 +306,9 @@ describe('writing the handoff note in the background', () => {
     assert.ok(textOf(turnCalls(h.llm)[asked]!.messages[0]).startsWith('[Handoff note for earlier history'))
   })
 
-  it("Writing in the background failed: the history isn't touched at all and no turn is lost, and the log says in how many minutes it is tried again; at the end of turns before that it isn't tried, and at the end of a turn after that it is written in the background again", async (t) => {
+  it("Writing in the background failed: the history isn't touched at all and no turn is lost, and the log says in how many minutes it is tried again; at the end of turns before that it isn't tried, and at the end of a turn after that it is written in the background again", async () => {
     let later = 0
     const h = harness(() => Date.now() + later)
-    t.onTestFinished(h.cleanup)
     const { pen } = await startWriting(h, 'work')
     const before = structuredClone(h.history.get())
     pen.open(new Error('model is down'))
@@ -344,9 +335,7 @@ describe('writing the handoff note in the background', () => {
     assert.deepEqual([h.llm.writes.length, h.history.get().summary], [2, 'The note written the second time'])
   })
 
-  it('The model says the context is too long: the one being written in the background is stopped first (its request is aborted and its result not used), it is compacted by force in place instead, and then this step is tried again', async (t) => {
-    const h = harness()
-    t.onTestFinished(h.cleanup)
+  it('The model says the context is too long: the one being written in the background is stopped first (its request is aborted and its result not used), it is compacted by force in place instead, and then this step is tried again', async ({ h }) => {
     const pen = held("<summary>The one in the background (which shouldn't be used)</summary>")
     await startWriting(h, 'work', pen)
     h.llm.writer = async (req, n) => (n === 1 ? pen.writer(req) : reply('<summary>The note from forced compacting</summary>'))
@@ -368,9 +357,7 @@ describe('writing the handoff note in the background', () => {
     assert.equal(h.history.get().summary, 'The note from forced compacting')
   })
 
-  it("Halting the work line doesn't affect the one in the background: it is still written and swapped in", async (t) => {
-    const h = harness()
-    t.onTestFinished(h.cleanup)
+  it("Halting the work line doesn't affect the one in the background: it is still written and swapped in", async ({ h }) => {
     const { pen } = await startWriting(h, 'work')
     await h.agent.stopWork('The owner halted it on the panel', 'panel')
     assert.equal(pen.signals[0]!.aborted, false)
@@ -380,9 +367,7 @@ describe('writing the handoff note in the background', () => {
     assert.equal(h.history.get().summary, 'The note written in the background')
   })
 
-  it('When the brain stops, the one in the background is stopped: not swapped in and not stored on disk', async (t) => {
-    const h = harness()
-    t.onTestFinished(h.cleanup)
+  it('When the brain stops, the one in the background is stopped: not swapped in and not stored on disk', async ({ h }) => {
     const { pen } = await startWriting(h, 'work')
     const file = path.join(h.dir, 'history.json')
     const onDisk = fs.readFileSync(file, 'utf8')

@@ -1,7 +1,7 @@
 // The agent area in English: event lines, turn messages, status lines and activity-log text read as English when
 // the bot's language is English, and switch back to Chinese with it. The rest of the suites check the Chinese.
 import assert from 'node:assert/strict'
-import { afterEach, beforeEach, describe, it } from 'vitest'
+import { beforeEach, describe, it } from 'vitest'
 import { modelCallText } from '../src/agent/agent.ts'
 import { composeArrivals, composeTurnMessage, manualStatusLine, talkClosing } from '../src/agent/context.ts'
 import { HELPER_END_WORD, agoText, describeEvent, speakerLine } from '../src/agent/events.ts'
@@ -15,7 +15,6 @@ const chat: AgentEvent = { type: 'chat', time: NOW, player: 'Steve', message: 'c
 
 describe('agent text in English', () => {
   beforeEach(() => setFallbackLanguage('eng'))
-  afterEach(() => setFallbackLanguage('eng'))
 
   it('describes events, with singular and plural counts', () => {
     assert.equal(describeEvent({ type: 'task_ended', time: NOW, task: { id: 't3', type: 'walk', state: 'done' } }), 'Task t3 (walk) finished.')

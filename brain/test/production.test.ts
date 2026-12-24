@@ -1,4 +1,4 @@
-import { test, vi } from 'vitest'
+import { test as base, vi, onTestFinished } from 'vitest'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
-import { loadPackData, RecipeBook } from '../src/packdata/index.ts'
+import { RecipeBook } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
 import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
 import { PlannerEngine } from '../src/planner/engine.ts'
@@ -23,18 +23,18 @@ import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
 import { DEFAULT_MANUALS_DIR } from './agent-harness.ts'
 import { writeRecipeFixture } from './fixture-recipes.ts'
-import { tmpDir } from './helpers.ts'
+import { openPackData, tmpDir } from './helpers.ts'
 
-function setup(t: { onTestFinished(fn: () => void | Promise<void>): void }, local: boolean | string = true) {
-  const { dir, cleanup } = tmpDir('production-tools-')
-  t.onTestFinished(cleanup)
+const test = base.extend('s', () => setup())
+
+function setup(local: boolean | string = true) {
+  const { dir } = tmpDir('production-tools-')
   if (local === true) writeRecipeFixture(dir)
   const packdata: PackData | undefined = typeof local === 'string'
     ? { dir: local, recipes: RecipeBook.load(local)!.book }
-    : local ? loadPackData(dir, () => {}) : undefined
-  t.onTestFinished(() => packdata?.recipes?.close())
+    : local ? openPackData(dir, () => {}) : undefined
   const engine = new PlannerEngine()
-  t.onTestFinished(() => engine.close())
+  onTestFinished(() => engine.close())
   const directory = path.join(dir, 'production')
   const planner = new PlannerWorkspace({ directory, engine, packdata })
   const calls: string[] = []
@@ -74,11 +74,9 @@ function oneRecipeProject(description: DescribedRecipe): FactoryProject {
 function record(data: unknown): PlannerRecord { return data as PlannerRecord }
 function explanation(data: unknown): Omit<ReportSummary, 'nativeReport'> { return record(data).explanation as Omit<ReportSummary, 'nativeReport'> }
 
-test('native local describe → construct → solve → read → constrain again preserves old results and never contacts the body', async (t) => {
-  const s = setup(t)
+test('native local describe → construct → solve → read → constrain again preserves old results and never contacts the body', async ({ s }) => {
   // The tool gateway normally localizes data. Planner data must stay native even with a local item table active.
   useLocalNames(s.packdata?.items)
-  t.onTestFinished(() => useLocalNames(undefined))
   const described = await s.run({ action: 'describe', refs: [0] })
   assert.equal(described.isError, undefined, described.content)
   const d = (described.data as { recipes: DescribedRecipe[] }).recipes[0]
@@ -116,8 +114,8 @@ test('native local describe → construct → solve → read → constrain again
   assert.deepEqual(s.calls, [], 'Static planning must not call task.start or even query the game.')
 })
 
-test('read pages and complete exports remain available after restart without packdata or a client', async (t) => {
-  const s = setup(t, false)
+test('read pages and complete exports remain available after restart without packdata or a client', async () => {
+  const s = setup(false)
   const described = await s.run({ action: 'describe' })
   assert.equal(described.isError, undefined, described.content)
   const project = (described.data as { exampleProject: FactoryProject }).exampleProject
@@ -128,7 +126,7 @@ test('read pages and complete exports remain available after restart without pac
   const before = await s.planner.export(id)
   await s.planner.close()
   const nextEngine = new PlannerEngine()
-  t.onTestFinished(() => nextEngine.close())
+  onTestFinished(() => nextEngine.close())
   const restarted = new PlannerWorkspace({ directory: s.directory, engine: nextEngine })
   s.ctx.planner = restarted
   const collected: { path: string; value: unknown }[] = []
@@ -154,8 +152,8 @@ test('read pages and complete exports remain available after restart without pac
   assert.deepEqual(s.calls, [])
 })
 
-test('timeout, rejection and cancellation are saved as failed analyses; the next real solve can recover', async (t) => {
-  const s = setup(t, false)
+test('timeout, rejection and cancellation are saved as failed analyses; the next real solve can recover', async () => {
+  const s = setup(false)
   const project = s.planner.describe().exampleProject
   // A fresh worker cannot load the vendored WASM within this deliberate one-millisecond deadline.
   const timed = await s.run({ action: 'solve', project, timeoutMs: 1 })
@@ -184,8 +182,8 @@ test('timeout, rejection and cancellation are saved as failed analyses; the next
   assert.deepEqual(s.calls, [])
 })
 
-test('a helper sandbox program can construct and calculate native projects using the production library function', async (t) => {
-  const s = setup(t, false)
+test('a helper sandbox program can construct and calculate native projects using the production library function', async () => {
+  const s = setup(false)
   s.ctx.helper = 'planner-helper'
   s.ctx.design = new DesignWorkspace({ dataDir: s.dir })
   s.ctx.queryFromProgram = async (name, input) => {
@@ -211,8 +209,7 @@ test('a helper sandbox program can construct and calculate native projects using
   assert.deepEqual(s.calls, [])
 })
 
-test('changed local data requires an explicit old-snapshot assumption rather than silently replacing a recipe', async (t) => {
-  const s = setup(t)
+test('changed local data requires an explicit old-snapshot assumption rather than silently replacing a recipe', async ({ s }) => {
   const described = await s.run({ action: 'describe', refs: [0] })
   assert.equal(described.isError, undefined, described.content)
   const project = oneRecipeProject((described.data as { recipes: DescribedRecipe[] }).recipes[0])
@@ -240,8 +237,8 @@ test('changed local data requires an explicit old-snapshot assumption rather tha
 
 const realPackDir = path.resolve(import.meta.dirname, '../packdata')
 test.skipIf(!existsSync(path.join(realPackDir, 'recipes.jsonl')))('real packdata recipes travel through the registered tool into a native plan and retain mold and water assumptions',
-  async (t) => {
-    const s = setup(t, realPackDir)
+  async () => {
+    const s = setup(realPackDir)
     const book = s.packdata!.recipes!
     const choose = (id: string, handler: string, ingredient: string): number => {
       const ref = book.makesOf(id, 0).find((candidate) => {
@@ -292,8 +289,8 @@ test.skipIf(!existsSync(path.join(realPackDir, 'recipes.jsonl')))('real packdata
     assert.deepEqual(s.calls, [])
   })
 
-test('tool summaries and compact lists distinguish average energy from native nameplate and page complete per-machine energy', async (t) => {
-  const s = setup(t, false)
+test('tool summaries and compact lists distinguish average energy from native nameplate and page complete per-machine energy', async () => {
+  const s = setup(false)
   const project: FactoryProject = {
     schemaVersion: 1, id: 'half-fed', name: 'Half-fed Build mode line',
     recipes: [
@@ -343,8 +340,7 @@ test('tool summaries and compact lists distinguish average energy from native na
   assert.deepEqual(s.calls, [])
 })
 
-test('oversized, deeply nested and already-cancelled projects are refused before local lookups or saving payloads', async (t) => {
-  const s = setup(t)
+test('oversized, deeply nested and already-cancelled projects are refused before local lookups or saving payloads', async ({ s }) => {
   const d = s.planner.describe([0]).recipes[0]
   const project = oneRecipeProject(d)
   const book = s.packdata!.recipes!
@@ -375,8 +371,7 @@ test('oversized, deeply nested and already-cancelled projects are refused before
   assert.deepEqual(s.calls, [])
 })
 
-test('local preparation spends the same deadline as the real engine, including exhaustion before dispatch', async (t) => {
-  const s = setup(t)
+test('local preparation spends the same deadline as the real engine, including exhaustion before dispatch', async ({ s }) => {
   const project = oneRecipeProject(s.planner.describe([0]).recipes[0])
   const book = s.packdata!.recipes!
   const get = book.get.bind(book)
@@ -404,8 +399,8 @@ test('local preparation spends the same deadline as the real engine, including e
   assert.deepEqual(s.calls, [])
 })
 
-test('closing the workspace waits for the interrupted analysis to be saved', async (t) => {
-  const s = setup(t, false)
+test('closing the workspace waits for the interrupted analysis to be saved', async () => {
+  const s = setup(false)
   const running = s.planner.solve(s.planner.describe().exampleProject)
   await s.planner.close()
   const interrupted = await running
@@ -418,8 +413,7 @@ test('closing the workspace waits for the interrupted analysis to be saved', asy
   assert.deepEqual(s.calls, [])
 })
 
-test('solve and read flag targets that depend on forced supply', async (t) => {
-  const s = setup(t)
+test('solve and read flag targets that depend on forced supply', async ({ s }) => {
   const d = ((await s.run({ action: 'describe', refs: [0] })).data as { recipes: DescribedRecipe[] }).recipes[0]
 
   const healthy = await s.run({ action: 'solve', project: oneRecipeProject(d) })
@@ -466,8 +460,7 @@ test('solve and read flag targets that depend on forced supply', async (t) => {
   assert.deepEqual(s.calls, [])
 })
 
-test('diagnostic preview shows the invalid connection before recipe notes', async (t) => {
-  const s = setup(t)
+test('diagnostic preview shows the invalid connection before recipe notes', async ({ s }) => {
   const d = ((await s.run({ action: 'describe', refs: [0] })).data as { recipes: DescribedRecipe[] }).recipes[0]
   const miswired = oneRecipeProject(d)
   miswired.edges[0].targetHandle = 'input:item:nope%400'
@@ -481,8 +474,8 @@ test('diagnostic preview shows the invalid connection before recipe notes', asyn
   assert.match(firstEntry, /input:item:nope%400/)
 })
 
-test('declared recipes report the actual machine tier in solve and read', async (t) => {
-  const s = setup(t, false)
+test('declared recipes report the actual machine tier in solve and read', async () => {
+  const s = setup(false)
   const p = structuredClone(NATIVE_PROJECT_EXAMPLE)
   p.recipes[0].eut = 120
   const solved = await s.run({ action: 'solve', project: p })
@@ -498,8 +491,7 @@ test('declared recipes report the actual machine tier in solve and read', async 
   assert.ok(!explanation(matched.data).issues.some(i => i.code === 'TIER_RAISED'))
 })
 
-test('blast furnace power follows the hatches or input budget', async (t) => {
-  const s = setup(t)
+test('blast furnace power follows the hatches or input budget', async ({ s }) => {
   const furnace = ((await s.run({ action: 'describe', refs: [6] })).data as { recipes: DescribedRecipe[] }).recipes[0]
   const p = oneRecipeProject(furnace)
   // 120 EU/t on two LV hatches. The small product target stays within the build capacity.
@@ -527,8 +519,8 @@ test('blast furnace power follows the hatches or input budget', async (t) => {
   }
 })
 
-test('forced disposal qualifies solve, read and list even when all numeric goals are met', async (t) => {
-  const s = setup(t, false)
+test('forced disposal qualifies solve, read and list even when all numeric goals are met', async () => {
+  const s = setup(false)
   const p = structuredClone(NATIVE_PROJECT_EXAMPLE)
   const [generator] = p.recipes
   generator.inputs = []
@@ -569,8 +561,7 @@ test('forced disposal qualifies solve, read and list even when all numeric goals
   assert.deepEqual(listed.items.map(row => row.status), ['requires-forced-flow', 'requires-forced-flow'])
 })
 
-test('share posts a saved analysis in chat as the planner mod reads it, and says what the game server answers', async (t) => {
-  const s = setup(t)
+test('share posts a saved analysis in chat as the planner mod reads it, and says what the game server answers', async ({ s }) => {
   const solved = await s.run({ action: 'solve', project: oneRecipeProject(s.planner.describe([0]).recipes[0]) })
   assert.equal(solved.isError, undefined, solved.content)
   const id = record(solved.data).id
@@ -622,8 +613,7 @@ test('share posts a saved analysis in chat as the planner mod reads it, and says
   assert.match(missing.content, /share failed \(not_found\)/)
 })
 
-test('a plan too large for a chat link is not sent', async (t) => {
-  const s = setup(t)
+test('a plan too large for a chat link is not sent', async ({ s }) => {
   const d = s.planner.describe([0]).recipes[0]
   const project = oneRecipeProject(d)
   // Each card has its own incompressible ids, so a few hundred of them outgrow a link.

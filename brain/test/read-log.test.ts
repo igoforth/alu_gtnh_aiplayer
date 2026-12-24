@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { ActivityLog } from '../src/store/activity-log.ts'
 import type { ActivityInput } from '../src/store/activity-log.ts'
@@ -12,6 +12,8 @@ import { DEFAULT_MANUALS_DIR, FakeGame, chat, makeAgent, reply, taskEnded, told 
 import type { GenerateRequest } from '../src/llm/index.ts'
 import { tmpDir } from './helpers.ts'
 
+const it = base.extend('s', () => setup())
+
 /** A moment in local time (months count from 1). */
 const at = (month: number, day: number, hour: number, minute: number, second = 0): number => new Date(2026, month - 1, day, hour, minute, second).getTime()
 const NOW = at(11, 11, 18, 0)
@@ -21,9 +23,8 @@ const NOW = at(11, 11, 18, 0)
  * asked for something and a chest was looked up; today in turn 7 the talk line handed over a job,
  * and in turn 8 the work line looked something up with a very long result.
  */
-function setup(t: { onTestFinished(fn: () => void): void }, opts: { line?: LineName; memoryLimit?: number; maxResultChars?: number } = {}) {
+function setup(opts: { line?: LineName; memoryLimit?: number; maxResultChars?: number } = {}) {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   const log = new ActivityLog(tmp.dir, { memoryLimit: opts.memoryLimit ?? 4 })
   const add = (time: number, entry: ActivityInput) => log.add({ ...entry, time })
   // Yesterday
@@ -60,8 +61,7 @@ function setup(t: { onTestFinished(fn: () => void): void }, opts: { line?: LineN
 }
 
 describe('read_log: paging through its own activity log', () => {
-  it("Reading by turn number (a turn no longer in the conversation history nor in memory): the message at its start, every tool call and result and the text it wrote, in order from the beginning; the accounting of model calls isn't given unless asked for", async (t) => {
-    const { read } = setup(t)
+  it("Reading by turn number (a turn no longer in the conversation history nor in memory): the message at its start, every tool call and result and the text it wrote, in order from the beginning; the accounting of model calls isn't given unless asked for", async ({ s: { read } }) => {
     const res = await read({ turn: 3 })
     assert.equal(
       res.text,
@@ -90,8 +90,7 @@ describe('read_log: paging through its own activity log', () => {
     assert.match(calls.text, /1 entry matches; here is #6, oldest first\.\n#6 \[11-10 09:00:10\] work turn 3 step 2 · model_call: Step 2: thought for 3 s\n/)
   })
 
-  it('Finding what the owner said by words: only the kind that others said; all the words have to be there', async (t) => {
-    const { read } = setup(t)
+  it('Finding what the owner said by words: only the kind that others said; all the words have to be there', async ({ s: { read } }) => {
     const res = await read({ query: 'steel red', kinds: ['heard'] })
     assert.equal(
       res.text,
@@ -111,8 +110,7 @@ describe('read_log: paging through its own activity log', () => {
     assert.equal((await read({ query: 'diamond' })).text, 'No entries match (asked for: containing "diamond"). The log goes back to 11-10 09:00:00; now is 11-11 18:00:00.')
   })
 
-  it("Both lines' entries are visible (what others say is noted under the talk line, and the work line finds it too), each stating whose it is; line shows only one line's, along with those of neither", async (t) => {
-    const { read } = setup(t)
+  it("Both lines' entries are visible (what others say is noted under the talk line, and the work line finds it too), each stating whose it is; line shows only one line's, along with those of neither", async ({ s: { read } }) => {
     const all = await read({ from: '11-11 14:00' })
     assert.deepEqual(all.data.entries.map((e: any) => `${e.agent ?? '-'}:${e.kind}`), ['-:command', 'talk:say', 'talk:relay', 'work:tool_call', 'work:tool_result', 'work:error'])
     assert.match(all.text, /\n#8 \[11-11 14:30:02\] talk turn 7 step 1 · say Alu: OK, I will have the body look at the blast furnace\.\n/)
@@ -124,8 +122,7 @@ describe('read_log: paging through its own activity log', () => {
     assert.deepEqual(talk.data.entries.map((e: any) => `${e.agent ?? '-'}:${e.kind}`), ['-:command', 'talk:say', 'talk:relay'])
   })
 
-  it("Reading by time: from / to take local time (with or without the date), minutes is the last so many minutes; when it can't be understood it says truthfully how to write it", async (t) => {
-    const { read } = setup(t)
+  it("Reading by time: from / to take local time (with or without the date), minutes is the last so many minutes; when it can't be understood it says truthfully how to write it", async ({ s: { read } }) => {
     const ids = async (input: unknown) => (await read(input)).data.entries.map((e: any) => e.id)
     assert.deepEqual(await ids({ from: '2026-11-10 09:00:05', to: '2026-11-10 09:00:09' }), [3, 4, 5])
     // Only a time means today; a to given to the minute includes that whole minute
@@ -139,8 +136,7 @@ describe('read_log: paging through its own activity log', () => {
     assert.equal(bad.text, 'from: "yesterday" is not a time I can read. Write it like "2026-11-11 14:30", "11-11 14:30" or "14:30" (local time; now is 11-11 18:00:00).')
   })
 
-  it('Not fitting on one page: with a start it reads on from there, stating how much follows and how to go on; without one it gives the latest, stating how much came before', async (t) => {
-    const { read } = setup(t)
+  it('Not fitting on one page: with a start it reads on from there, stating how much follows and how to go on; without one it gives the latest, stating how much came before', async ({ s: { read } }) => {
     const first = await read({ turn: 3, limit: 2 })
     assert.match(first.text, /4 entries match; here are #2–#3 \(2\), oldest first\./)
     assert.match(first.text, /\n2 later one\(s\) match: the same input with after: 3\. The log goes back to/)
@@ -156,8 +152,8 @@ describe('read_log: paging through its own activity log', () => {
     assert.deepEqual(earlier.data.entries.map((e: any) => e.id), [8, 9, 10])
   })
 
-  it("On a page each entry shows only the beginning of its detail; id reads the full text of one, and when it doesn't fit it states how much is left and how to go on; what was cut when the log was written is stated truthfully", async (t) => {
-    const { read } = setup(t, { maxResultChars: 3000 })
+  it("On a page each entry shows only the beginning of its detail; id reads the full text of one, and when it doesn't fit it states how much is left and how to go on; what was cut when the log was written is stated truthfully", async () => {
+    const { read } = setup({ maxResultChars: 3000 })
     const page = await read({ turn: 8, kinds: ['tools'] })
     // The details have over 12,000 characters, of which the log keeps the first 8000; a page shows only the first 300
     assert.match(page.text, /#11 \[11-11 14:30:09\] work turn 8 step 1 · tool_result inspect_block: Electric Blast Furnace at \(5,64,9\): incomplete structure\.\n    detail \(8000 chars, the log kept that much of 12071; id: 11 shows it whole\): Electric Blast Furnace at \(5,64,9\): incomplete structure\.\n    (coil row\. ){24}co…\n/)
@@ -175,8 +171,8 @@ describe('read_log: paging through its own activity log', () => {
     assert.equal((await read({ id: 999 })).text, 'There is no entry #999 in the log (it goes back to 11-10 09:00:00; older days are deleted).')
   })
 
-  it("The text of a page doesn't exceed the limit for a single result: it gives as many entries as fit, and the start for reading on follows the last entry really given", async (t) => {
-    const { read, log } = setup(t, { maxResultChars: 1500 })
+  it("The text of a page doesn't exceed the limit for a single result: it gives as many entries as fit, and the start for reading on follows the last entry really given", async () => {
+    const { read, log } = setup({ maxResultChars: 1500 })
     for (let n = 0; n < 12; n++) log.add({ time: at(11, 11, 15, n), kind: 'model_text', agent: 'work', turn: 9, text: `Thought number ${n}: ${'想'.repeat(300)}` })
     const res = await read({ turn: 9 })
     assert.ok(res.text.length <= 1500, `${res.text.length} chars`)
@@ -188,9 +184,8 @@ describe('read_log: paging through its own activity log', () => {
 })
 
 describe('read_log: both lines can call it, and the original is found again after the history was replaced by a handoff note', () => {
-  it('After the earlier turns were replaced by a handoff note, the work line finds the result of that tool call by turn number with read_log', async (t) => {
+  it('After the earlier turns were replaced by a handoff note, the work line finds the result of that tool call by turn number with read_log', async () => {
     const h = makeAgent({ settings: { historyTokenThreshold: 6000 } })
-    t.onTestFinished(h.cleanup)
     h.game.handlers['world.scan'] = (p) => ({ x1: p.x1, z1: p.z1, x2: p.x2, z2: p.z2, heights: Array.from({ length: 20 }, () => Array.from({ length: 20 }, () => 64)) })
     const respond = (req: GenerateRequest) => {
       if (req.tools.length === 0) return reply('<summary>## Work done\nScanned the terrain a few times.</summary>')
@@ -216,9 +211,8 @@ describe('read_log: both lines can call it, and the original is found again afte
     assert.match(text, new RegExp(`^Activity log, turn ${folded.from}, kinds tools: 2 entries match; here are #\\d+–#\\d+ \\(2\\), oldest first\\.\\n#\\d+ \\[[\\d-]+ [\\d:]+\\] work turn ${folded.from} step 1 · tool_call scan_area: \\{"x1":0,"z1":0,"x2":19,"z2":19\\}\\n#\\d+ \\[[\\d-]+ [\\d:]+\\] work turn ${folded.from} step 1 · tool_result scan_area: `))
   })
 
-  it('The talk line has it too: it is in its list of tools, and calling it works as usual (only looking)', async (t) => {
+  it('The talk line has it too: it is in its list of tools, and calling it works as usual (only looking)', async () => {
     const h = makeAgent()
-    t.onTestFinished(h.cleanup)
     h.talk.enqueue(reply('', [{ name: 'read_log', input: { kinds: ['heard'] } }]), reply('Found it'))
     h.agent.handleEvent(chat('Steve', 'Alu do you remember what I said yesterday'))
     await h.agent.whenIdle()

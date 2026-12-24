@@ -420,9 +420,8 @@ function buildSyntheticDb(dir: string, opts: { withZh?: boolean; withImages?: bo
 }
 
 describe('SQLite PackData loader', () => {
-  it('validates application_id and user_version strictly', (t) => {
+  it('validates application_id and user_version strictly', () => {
     const tmp = tmpDir('sqlite-hdr-')
-    t.onTestFinished(tmp.cleanup)
 
     const badApp = path.join(tmp.dir, 'bad-app.sqlite')
     const d1 = new DatabaseSync(badApp)
@@ -445,9 +444,8 @@ describe('SQLite PackData loader', () => {
     assert.match(logs.join('\n'), /application_id/)
   })
 
-  it('loads all domains, handles missing optional M8/M9 tables, and closes cleanly', (t) => {
+  it('loads all domains, handles missing optional M8/M9 tables, and closes cleanly', () => {
     const tmp = tmpDir('sqlite-all-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir, { withImages: true })
 
     const logs: string[] = []
@@ -615,9 +613,8 @@ describe('SQLite PackData loader', () => {
     assert.equal(data.recipes?.get(1), undefined)
   })
 
-  it('leaves out the registry families whose recipes the NEI pages already list', (t) => {
+  it('leaves out the registry families whose recipes the NEI pages already list', () => {
     const tmp = tmpDir('sqlite-twins-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir)
     const read = () => {
       const data = loadPackData(tmp.dir, () => {})
@@ -654,9 +651,8 @@ describe('SQLite PackData loader', () => {
     assert.deepEqual(read(), before)
   })
 
-  it('gives a recipe\'s NEI page and the game\'s order of its outputs where the build records them', (t) => {
+  it('gives a recipe\'s NEI page and the game\'s order of its outputs where the build records them', () => {
     const tmp = tmpDir('sqlite-game-page-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir)
     const page = (key: string) => {
       const data = loadPackData(tmp.dir, () => {})
@@ -705,9 +701,8 @@ describe('SQLite PackData loader', () => {
   const errors = (result: { issues: { severity: string; code: string }[] }) => result.issues.filter((i) => i.severity === 'error').map((i) => i.code)
   const planOf = (d: DescribedRecipe, patch: object = {}) => ({ schemaVersion: 1, id: 'p', name: 'p', recipes: [d.recipe], nodes: [{ ...d.nodeTemplate, ...patch }], storages: [], edges: [], fuelProfiles: [] })
 
-  it('lays a shaped recipe out by its own width, and leaves a shapeless one to the free cells', (t) => {
+  it('lays a shaped recipe out by its own width, and leaves a shapeless one to the free cells', () => {
     const tmp = tmpDir('sqlite-shape-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir)
     const stone = { side: 'in', key: 'minecraft:stone@0' }
     const out = { side: 'out', key: 'minecraft:slab@0' }
@@ -727,9 +722,8 @@ describe('SQLite PackData loader', () => {
     } finally { data.close?.() }
   })
 
-  it('plans crafting and furnace recipes, which carry no time of their own', (t) => {
+  it('plans crafting and furnace recipes, which carry no time of their own', () => {
     const tmp = tmpDir('sqlite-craft-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir)
     addRecipes(tmp.dir, [
       { id: 700, category: 'minecraft:crafting', width: 3, slots: [{ side: 'in', key: 'minecraft:stone@0' }, { side: 'in', kind: 'ore', key: 'craftingToolSaw' }, { side: 'out', key: 'minecraft:slab@0', amount: 2 }] },
@@ -761,9 +755,8 @@ describe('SQLite PackData loader', () => {
     } finally { data.close?.() }
   })
 
-  it('plans a listed bee or crop page from its registry record, without listing that record', (t) => {
+  it('plans a listed bee or crop page from its registry record, without listing that record', () => {
     const tmp = tmpDir('sqlite-passive-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir)
     const queen = (uid: string) => ({ Genome: { c: { Chromosomes: { list: [{ c: { Slot: { b: 1 }, UID0: { str: 'speed' } } }, { c: { Slot: { b: 0 }, UID0: { str: uid } } }] } } } })
     const beePage = { category: 'nei:bees', family: 'nei', handlerClass: 'net.bdew.neiaddons.forestry.bees.BeeProduceHandler' }
@@ -807,7 +800,7 @@ describe('SQLite PackData loader', () => {
     } finally { data.close?.() }
   })
 
-  it('plans a vat recipe only where the planner\'s glass and radiation table agrees with the export', (t) => {
+  it('plans a vat recipe only where the planner\'s glass and radiation table agrees with the export', () => {
     // xenoxene in the original planner's table: glass 8, 140 Sv.
     const vat = (id: number, extra: object) => ({ id, category: 'gt:bw.recipe.BacteriaVat', eut: 7864320, ticks: 3600, extra, slots: [
       { side: 'in', kind: 'fluid', key: 'oil', amount: 20 }, { side: 'in', kind: 'stack', key: `bartworks:BioLabParts@0#${id}`, nbt: { Name: { str: 'Xenoxene Xenoxsis' } }, kept: true },
@@ -815,7 +808,6 @@ describe('SQLite PackData loader', () => {
     ] })
     const missing = (rows: ReturnType<typeof vat>[]) => {
       const tmp = tmpDir('sqlite-vat-')
-      t.onTestFinished(tmp.cleanup)
       buildSyntheticDb(tmp.dir)
       addRecipes(tmp.dir, rows)
       const data = loadPackData(tmp.dir, () => {})
@@ -828,9 +820,8 @@ describe('SQLite PackData loader', () => {
     assert.match(missing([vat(733, { GLASS: 8 })])[0] ?? '', /no radiation requirements/)
   })
 
-  it('prefers zh_CN when available and uses search_cjk for CJK queries', (t) => {
+  it('prefers zh_CN when available and uses search_cjk for CJK queries', () => {
     const tmp = tmpDir('sqlite-zh-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir, { withZh: true, withCjkFts: true })
 
     const data = loadPackData(tmp.dir)
@@ -848,9 +839,8 @@ describe('SQLite PackData loader', () => {
     }
   })
 
-  it('integrates with planner: recipeKey, fusion_threshold, GLASS/cleanroom/SIEVERT, stack NBT, and provenance', (t) => {
+  it('integrates with planner: recipeKey, fusion_threshold, GLASS/cleanroom/SIEVERT, stack NBT, and provenance', () => {
     const tmp = tmpDir('sqlite-plan-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir)
 
     const data = loadPackData(tmp.dir)
@@ -898,9 +888,8 @@ describe('SQLite PackData loader', () => {
     }
   })
 
-  it('serves sandbox data.* from the database, also while a tool result is on its way', async (t) => {
+  it('serves sandbox data.* from the database, also while a tool result is on its way', async () => {
     const tmp = tmpDir('sqlite-sandbox-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir)
     const data = loadPackData(tmp.dir)
     try {
@@ -942,9 +931,8 @@ describe('SQLite PackData loader', () => {
     assert.deepEqual(splitItemKey('mod:thing'), { id: 'mod:thing', meta: 0 })
   })
 
-  it('an item that only has names with NBT: its first named stack gives it its name and tooltip; fluids have icons of their own', (t) => {
+  it('an item that only has names with NBT: its first named stack gives it its name and tooltip; fluids have icons of their own', () => {
     const tmp = tmpDir('sqlite-forms-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir, { withImages: true })
     const db = new DatabaseSync(path.join(tmp.dir, 'data.sqlite'))
     const subject = (kind: string, key: string) => Number(db.prepare('INSERT INTO subjects (kind, key) VALUES (?, ?)').run(kind, key).lastInsertRowid)
@@ -979,9 +967,8 @@ describe('SQLite PackData loader', () => {
     }
   })
 
-  it('falls back to representative stack icons for NBT-only items without overriding item icons', (t) => {
+  it('falls back to representative stack icons for NBT-only items without overriding item icons', () => {
     const tmp = tmpDir('sqlite-stack-icons-')
-    t.onTestFinished(tmp.cleanup)
     buildSyntheticDb(tmp.dir, { withImages: true })
     const data = loadPackData(tmp.dir)
     try {

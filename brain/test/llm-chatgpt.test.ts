@@ -5,14 +5,15 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
-import type { TestContext } from 'vitest'
+import { describe, it as base, onTestFinished } from 'vitest'
 import { ChatGptAccount, LIMIT_PAUSE_MS } from '../src/llm/chatgpt-account.ts'
 import { TOKEN_URL } from '../src/llm/chatgpt-auth.ts'
 import { LlmError, createClient, listAdapters, listRemoteModels, testConnection } from '../src/llm/index.ts'
 import type { GenerateRequest, LlmClient, Message, ProviderConfig, ToolSpec, UsageRecord } from '../src/llm/index.ts'
 import { FakeOpenAi, MODELS_URL, RESPONSES_URL, answer, apiError, completed, credentials, jsonResponse, messageItem, sse } from './fixture-chatgpt.ts'
 import { tmpDir, user } from './helpers.ts'
+
+const it = base.extend('s', () => setup())
 
 const TOOLS: ToolSpec[] = [
   { name: 'say', description: 'Say something', inputSchema: { type: 'object', properties: { message: { type: 'string' } }, required: ['message'] } },
@@ -34,7 +35,7 @@ interface Setup {
   calls(): number
 }
 
-function setup(t: TestContext, saved: ReturnType<typeof credentials> | null = credentials(), now?: () => number): Setup {
+function setup(saved: ReturnType<typeof credentials> | null = credentials(), now?: () => number): Setup {
   const { dir, cleanup } = tmpDir('aiplayer-chatgpt-')
   const fake = new FakeOpenAi()
   const account = new ChatGptAccount({ dir: path.join(dir, 'chatgpt'), fetch: fake.fetch, ...(now ? { now } : {}) })
@@ -42,7 +43,7 @@ function setup(t: TestContext, saved: ReturnType<typeof credentials> | null = cr
     fs.mkdirSync(account.dir, { recursive: true })
     fs.writeFileSync(path.join(account.dir, 'credentials.json'), JSON.stringify(saved))
   }
-  t.onTestFinished(() => {
+  onTestFinished(() => {
     account.close()
     cleanup()
   })
@@ -82,8 +83,7 @@ describe('the ChatGPT plan adapter: the request', () => {
     assert.deepEqual({ local: info?.local, account: info?.account, url: info?.baseUrlExample, options: info?.options.map((o) => o.key) }, { local: true, account: 'chatgpt', url: '', options: ['effort', 'replayReasoning'] })
   })
 
-  it('Sends the whole conversation to the public Responses endpoint with the sign-in\'s token, store off and stream on, and none of the fields the route refuses', async (t) => {
-    const s = setup(t)
+  it('Sends the whole conversation to the public Responses endpoint with the sign-in\'s token, store off and stream on, and none of the fields the route refuses', async ({ s }) => {
     s.fake.replies.push(answer('done'))
     const history: Message[] = [
       { role: 'user', content: [{ type: 'text', text: 'Steve: look around' }, { type: 'image', image: { label: 'a map', mediaType: 'image/png', data: 'TUFQ' } }] },
@@ -132,15 +132,13 @@ describe('the ChatGPT plan adapter: the request', () => {
     ])
   })
 
-  it('Leaves out what is not set: no instructions without a system prompt, no tools, no effort, no cache key', async (t) => {
-    const s = setup(t)
+  it('Leaves out what is not set: no instructions without a system prompt, no tools, no effort, no cache key', async ({ s }) => {
     s.fake.replies.push(answer('pong'))
     await s.client().generate({ system: '', messages: [user('ping')], tools: [] })
     assert.deepEqual(s.sent(), { model: 'gpt-test', input: [{ role: 'user', content: [{ type: 'input_text', text: 'ping' }] }], store: false, stream: true })
   })
 
-  it('The connection test goes through the same route, with a small picture for a model that sees', async (t) => {
-    const s = setup(t)
+  it('The connection test goes through the same route, with a small picture for a model that sees', async ({ s }) => {
     s.fake.replies.push(answer('pong'))
     const records: UsageRecord[] = []
     const result = await testConnection(config({ vision: true }), { fetch: s.fake.fetch, chatgptAccount: s.account, onUsage: (r) => records.push(r) })
@@ -149,7 +147,7 @@ describe('the ChatGPT plan adapter: the request', () => {
     assert.deepEqual(content, ['input_text', 'input_image'])
     assert.deepEqual(records.map((r) => ({ kind: r.kind, model: r.model, usage: r.usage })), [{ kind: 'chatgpt', model: 'gpt-test', usage: { inputTokens: 20, outputTokens: 4, cacheReadTokens: 8 } }])
 
-    const signedOut = setup(t, null)
+    const signedOut = setup(null)
     const refusedResult = await testConnection(config(), { fetch: signedOut.fake.fetch, chatgptAccount: signedOut.account })
     assert.deepEqual({ ok: refusedResult.ok, kind: refusedResult.error?.kind }, { ok: false, kind: 'auth' })
     assert.match(refusedResult.error?.message ?? '', /not signed in to ChatGPT/)
@@ -158,8 +156,7 @@ describe('the ChatGPT plan adapter: the request', () => {
 })
 
 describe('the ChatGPT plan adapter: the reply, read from the stream', () => {
-  it('A plain reply: the message item of the stream, the usage and the model of response.completed', async (t) => {
-    const s = setup(t)
+  it('A plain reply: the message item of the stream, the usage and the model of response.completed', async ({ s }) => {
     const text = 'Blue.'
     s.fake.replies.push(
       sse(
@@ -179,8 +176,7 @@ describe('the ChatGPT plan adapter: the reply, read from the stream', () => {
     assert.deepEqual(result, { message: { role: 'assistant', content: [{ type: 'text', text }] }, stopReason: 'end', usage: { inputTokens: 12, outputTokens: 3, cacheReadTokens: 0 }, model: 'gpt-test-2026-12-01' })
   })
 
-  it('A reply behind a reasoning item, with an EMPTY output in response.completed: read from the stream, and the reasoning and the phase go back in the next request', async (t) => {
-    const s = setup(t)
+  it('A reply behind a reasoning item, with an EMPTY output in response.completed: read from the stream, and the reasoning and the phase go back in the next request', async ({ s }) => {
     const text = 'jade'
     s.fake.replies.push(
       sse(
@@ -213,20 +209,17 @@ describe('the ChatGPT plan adapter: the reply, read from the stream', () => {
     assert.deepEqual((s.sent(2).input as unknown[])[1], { role: 'assistant', content: text, phase: 'final_answer' })
   })
 
-  it('A reasoning item without its encrypted content cannot be given back and is not kept', async (t) => {
-    const s = setup(t)
+  it('A reasoning item without its encrypted content cannot be given back and is not kept', async ({ s }) => {
     s.fake.replies.push(sse({ type: 'response.output_item.done', output_index: 0, item: { id: 'rs_1', type: 'reasoning', status: 'completed', summary: [] } }, { type: 'response.output_item.done', output_index: 1, item: messageItem('hi') }, completed([])))
     assert.deepEqual((await s.client().generate(request([user('hello')]))).message.content, [{ type: 'text', text: 'hi' }])
   })
 
-  it('A message the stream never finished as an item is taken from output_text.done', async (t) => {
-    const s = setup(t)
+  it('A message the stream never finished as an item is taken from output_text.done', async ({ s }) => {
     s.fake.replies.push(sse({ type: 'response.output_text.delta', output_index: 1, delta: 'te' }, { type: 'response.output_text.done', output_index: 1, text: 'text' }, completed([], PLAN_USAGE)))
     assert.deepEqual((await s.client().generate(request([user('hello')]))).message.content, [{ type: 'text', text: 'text' }])
   })
 
-  it('Tool calls are read from the stream in output order, and the usage from the attribution when the totals are absent', async (t) => {
-    const s = setup(t)
+  it('Tool calls are read from the stream in output order, and the usage from the attribution when the totals are absent', async ({ s }) => {
     s.fake.replies.push(
       sse(
         { type: 'response.output_item.done', output_index: 2, item: { id: 'fc_2', type: 'function_call', call_id: 'call_2', name: 'look', arguments: '{bad' } },
@@ -249,14 +242,12 @@ describe('the ChatGPT plan adapter: the reply, read from the stream', () => {
     assert.deepEqual(third, { type: 'tool_call', id: 'call_3', name: 'look', input: {} })
   })
 
-  it('A stream that carried no items falls back to the output of response.completed', async (t) => {
-    const s = setup(t)
+  it('A stream that carried no items falls back to the output of response.completed', async ({ s }) => {
     s.fake.replies.push(sse({ type: 'response.created', response: {} }, completed([messageItem('from completed')])))
     assert.deepEqual((await s.client().generate(request([user('hello')]))).message.content, [{ type: 'text', text: 'from completed' }])
   })
 
-  it('Events are read across chunk boundaries, with CRLF and data on several lines', async (t) => {
-    const s = setup(t)
+  it('Events are read across chunk boundaries, with CRLF and data on several lines', async ({ s }) => {
     const item = JSON.stringify({ type: 'response.output_item.done', output_index: 0, item: messageItem('split') }, null, 1).split('\n')
     const raw = `: comment\r\nevent: x\r\n${item.map((line) => `data: ${line}`).join('\r\n')}\r\n\r\ndata: not json\r\n\r\ndata: ${JSON.stringify(completed([]))}`
     const bytes = new TextEncoder().encode(raw)
@@ -276,8 +267,7 @@ describe('the ChatGPT plan adapter: the reply, read from the stream', () => {
     assert.deepEqual((await s.client().generate(request([user('hello')]))).message.content, [{ type: 'text', text: 'split' }])
   })
 
-  it('A reply cut at the output limit is given as far as it got; what the model declines is its text', async (t) => {
-    const s = setup(t)
+  it('A reply cut at the output limit is given as far as it got; what the model declines is its text', async ({ s }) => {
     s.fake.replies.push(
       sse({ type: 'response.output_text.done', output_index: 0, text: 'Once upon a' }, { type: 'response.incomplete', response: { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [], usage: { input_tokens: 5, output_tokens: 9 } } }),
       sse({ type: 'response.output_item.done', output_index: 0, item: { type: 'message', content: [{ type: 'refusal', refusal: 'I cannot help with that.' }] } }, completed([])),
@@ -287,8 +277,7 @@ describe('the ChatGPT plan adapter: the reply, read from the stream', () => {
     assert.deepEqual((await s.client().generate(request([user('x')]))).message.content, [{ type: 'text', text: 'I cannot help with that.' }])
   })
 
-  it('Success is response.completed only: a stream that ends without it is a failure worth another try', async (t) => {
-    const s = setup(t)
+  it('Success is response.completed only: a stream that ends without it is a failure worth another try', async ({ s }) => {
     s.fake.replies.push(sse({ type: 'response.output_item.done', output_index: 0, item: messageItem('half') }))
     const error = await failure(s.client().generate(request([user('hello')])))
     assert.deepEqual({ kind: error.kind, retryable: error.retryable }, { kind: 'network', retryable: true })
@@ -297,7 +286,7 @@ describe('the ChatGPT plan adapter: the reply, read from the stream', () => {
 })
 
 describe('the ChatGPT plan adapter: errors and recovery', () => {
-  it('Each documented code becomes the error the brain acts on, with OpenAI\'s code and parameter in the message', async (t) => {
+  it('Each documented code becomes the error the brain acts on, with OpenAI\'s code and parameter in the message', async () => {
     const cases: [Response, { kind: string; retryable: boolean; status?: number }, RegExp][] = [
       [apiError(429, 'subscription_sharing_usage_limit_exceeded', 'cap reached'), { kind: 'rate_limit', retryable: false, status: 429 }, /usage_limit_exceeded: cap reached.*chatgpt\.com\/settings\/usage/],
       [apiError(403, 'subscription_sharing_user_not_eligible', 'not for this workspace'), { kind: 'auth', retryable: false, status: 403 }, /user_not_eligible/],
@@ -323,7 +312,7 @@ describe('the ChatGPT plan adapter: errors and recovery', () => {
       [sse({ type: 'error', error: { code: 'invalid_prompt', message: 'no' } }), { kind: 'bad_request', retryable: false }, /invalid_prompt: no/],
     ]
     for (const [reply, expected, message] of cases) {
-      const s = setup(t)
+      const s = setup()
       s.fake.replies.push(reply)
       const error = await failure(s.client().generate(request([user('hello')])))
       assert.deepEqual({ kind: error.kind, retryable: error.retryable, ...(error.status !== undefined ? { status: error.status } : {}) }, expected, error.message)
@@ -332,14 +321,14 @@ describe('the ChatGPT plan adapter: errors and recovery', () => {
       // None of them is a reason to forget the account
       assert.equal(s.account.status().signedIn, true)
     }
-    const s = setup(t)
+    const s = setup()
     s.fake.replies.push(apiError(429, 'rate_limit_exceeded', 'slow down', undefined, { 'retry-after': '7' }))
     assert.equal((await failure(s.client().generate(request([user('hello')])))).retryAfterMs, 7000)
   })
 
-  it('The usage limit is remembered for the panel until a request succeeds, is not asked again by the retries, and pauses requests for a few minutes; an outage is retried', async (t) => {
+  it('The usage limit is remembered for the panel until a request succeeds, is not asked again by the retries, and pauses requests for a few minutes; an outage is retried', async () => {
     let now = Date.now()
-    const s = setup(t, credentials(), () => now)
+    const s = setup(credentials(), () => now)
     const waits: number[] = []
     const client = createClient(config(), { fetch: s.fake.fetch, chatgptAccount: s.account, retry: { sleep: async (ms) => void waits.push(ms), random: () => 0 } })
     s.fake.replies.push(apiError(429, 'subscription_sharing_usage_limit_exceeded', 'cap reached'))
@@ -359,16 +348,15 @@ describe('the ChatGPT plan adapter: errors and recovery', () => {
     assert.equal(s.account.status().limit, null)
   })
 
-  it('Signed out, nothing is sent', async (t) => {
-    const s = setup(t, null)
+  it('Signed out, nothing is sent', async () => {
+    const s = setup(null)
     const error = await failure(s.client().generate(request([user('hello')])))
     assert.deepEqual({ kind: error.kind, retryable: error.retryable }, { kind: 'auth', retryable: false })
     assert.match(error.message, /not signed in to ChatGPT: open the panel's Settings → Models/)
     assert.equal(s.fake.requests.length, 0)
   })
 
-  it('A refused token is refreshed once and the request repeated with the new one; a second refusal is an auth error', async (t) => {
-    const s = setup(t)
+  it('A refused token is refreshed once and the request repeated with the new one; a second refusal is an auth error', async ({ s }) => {
     const rotated = jsonResponse(200, { access_token: 'access-2', refresh_token: 'refresh-2', expires_in: 3600 })
     s.fake.tokens.push(rotated)
     s.fake.replies.push(jsonResponse(401, { detail: 'token not accepted' }), answer('after refresh'))
@@ -385,8 +373,7 @@ describe('the ChatGPT plan adapter: errors and recovery', () => {
     assert.equal(s.account.status().signedIn, true)
   })
 
-  it('When the refresh itself says the session is over, the account is signed out and the error says to sign in again', async (t) => {
-    const s = setup(t)
+  it('When the refresh itself says the session is over, the account is signed out and the error says to sign in again', async ({ s }) => {
     s.fake.tokens.push(jsonResponse(400, { error: 'refresh_token_reused' }))
     s.fake.replies.push(jsonResponse(401, { detail: 'token not accepted' }))
     const error = await failure(s.client().generate(request([user('hello')])))
@@ -394,14 +381,13 @@ describe('the ChatGPT plan adapter: errors and recovery', () => {
     assert.match(error.message, /sign-in has ended \(refresh_token_reused\).*sign in with ChatGPT again/)
     assert.equal(s.account.status().signedIn, false)
 
-    const offline = setup(t, credentials({ saved_at: new Date(Date.now() - 2 * 3600_000).toISOString() }))
+    const offline = setup(credentials({ saved_at: new Date(Date.now() - 2 * 3600_000).toISOString() }))
     offline.fake.down = true
     const unreachable = await failure(offline.client().generate(request([user('hello')])))
     assert.deepEqual({ kind: unreachable.kind, retryable: unreachable.retryable, signedIn: offline.account.status().signedIn }, { kind: 'network', retryable: true, signedIn: true })
   })
 
-  it('Two requests refused at the same moment for the same reason both go on in the form the route takes', async (t) => {
-    const s = setup(t)
+  it('Two requests refused at the same moment for the same reason both go on in the form the route takes', async ({ s }) => {
     const client = s.client()
     const refusal = () => apiError(400, 'subscription_sharing_unsupported_capability', 'unsupported tool', 'tools')
     s.fake.replies.push(refusal, refusal, answer('one'), answer('two'))
@@ -410,8 +396,8 @@ describe('the ChatGPT plan adapter: errors and recovery', () => {
     assert.deepEqual([0, 1, 2, 3].map((n) => (s.sent(n).tools as { type: string }[])[0]?.type), ['function', 'function', 'namespace', 'namespace'])
   })
 
-  it('A token endpoint in trouble is worth another try and says nothing against the sign-in; a token that still works is used meanwhile', async (t) => {
-    const expired = setup(t, credentials({ saved_at: new Date(Date.now() - 2 * 3600_000).toISOString() }))
+  it('A token endpoint in trouble is worth another try and says nothing against the sign-in; a token that still works is used meanwhile', async () => {
+    const expired = setup(credentials({ saved_at: new Date(Date.now() - 2 * 3600_000).toISOString() }))
     expired.fake.tokens.push(jsonResponse(503, { error: 'temporarily_unavailable' }), jsonResponse(429, { error: 'slow_down' }))
     const down = await failure(expired.client().generate(request([user('hello')])))
     assert.deepEqual({ kind: down.kind, retryable: down.retryable }, { kind: 'server', retryable: true })
@@ -419,15 +405,14 @@ describe('the ChatGPT plan adapter: errors and recovery', () => {
     assert.deepEqual({ kind: throttled.kind, retryable: throttled.retryable, signedIn: expired.account.status().signedIn, calls: expired.calls() }, { kind: 'rate_limit', retryable: true, signedIn: true, calls: 0 })
 
     // One minute left: inside the refresh margin, but the token is good until it expires
-    const soon = setup(t, credentials({ saved_at: new Date(Date.now() - 59 * 60_000).toISOString() }))
+    const soon = setup(credentials({ saved_at: new Date(Date.now() - 59 * 60_000).toISOString() }))
     soon.fake.tokens.push(jsonResponse(503, { error: 'temporarily_unavailable' }))
     soon.fake.replies.push(answer('still fine'))
     await soon.client().generate(request([user('hello')]))
     assert.equal(soon.fake.to(RESPONSES_URL)[0]?.headers.get('authorization'), 'Bearer access-1')
   })
 
-  it('Top-level function tools the route refuses go in one namespace from then on, and earlier calls are replayed in it', async (t) => {
-    const s = setup(t)
+  it('Top-level function tools the route refuses go in one namespace from then on, and earlier calls are replayed in it', async ({ s }) => {
     const client = s.client()
     s.fake.replies.push(apiError(400, 'subscription_sharing_unsupported_capability', 'unsupported tool', 'tools[0]'), answer('ok'), answer('again'))
     const history: Message[] = [user('hello'), { role: 'assistant', content: [{ type: 'tool_call', id: 'call_a', name: 'look', input: {} }] }, { role: 'user', content: [{ type: 'tool_result', toolCallId: 'call_a', content: 'grass' }] }]
@@ -446,8 +431,7 @@ describe('the ChatGPT plan adapter: errors and recovery', () => {
     assert.equal(s.calls(), 4)
   })
 
-  it('A refused cache key is left out from then on, and reasoning the API refuses is left out of that request', async (t) => {
-    const s = setup(t)
+  it('A refused cache key is left out from then on, and reasoning the API refuses is left out of that request', async ({ s }) => {
     const client = s.client()
     s.fake.replies.push(apiError(400, 'unknown_parameter', "Unknown parameter: 'prompt_cache_key'.", 'prompt_cache_key'), answer('ok'), answer('again'))
     await client.generate(request([user('hello')]))
@@ -461,8 +445,7 @@ describe('the ChatGPT plan adapter: errors and recovery', () => {
     assert.deepEqual([types(3), types(4)], [['user', 'reasoning', 'assistant', 'user'], ['user', 'assistant', 'user']])
   })
 
-  it('A call can be given up while the reply streams, and a reply that takes too long is a timeout', async (t) => {
-    const s = setup(t)
+  it('A call can be given up while the reply streams, and a reply that takes too long is a timeout', async ({ s }) => {
     /** Answers with the start of a stream that never ends, until the request is aborted. */
     const hanging: typeof fetch = async (_input, init) =>
       new Response(
@@ -484,8 +467,7 @@ describe('the ChatGPT plan adapter: errors and recovery', () => {
 })
 
 describe("the ChatGPT plan adapter: the account's models", () => {
-  it('Lists the models the account shows in a picker, with their display names', async (t) => {
-    const s = setup(t)
+  it('Lists the models the account shows in a picker, with their display names', async ({ s }) => {
     const listed = await listRemoteModels(config({ model: '' }), { fetch: s.fake.fetch, chatgptAccount: s.account })
     assert.deepEqual(listed, { ok: true, models: [{ id: 'gpt-a', label: 'GPT A' }, { id: 'gpt-b' }] })
     assert.equal(s.fake.to(MODELS_URL)[0]?.headers.get('authorization'), 'Bearer access-1')
@@ -495,15 +477,14 @@ describe("the ChatGPT plan adapter: the account's models", () => {
     assert.deepEqual((await listRemoteModels(config(), { fetch: s.fake.fetch, chatgptAccount: s.account })).models, [{ id: 'gpt-z' }])
   })
 
-  it('Refreshes a refused token once, and says why when it cannot list', async (t) => {
-    const s = setup(t)
+  it('Refreshes a refused token once, and says why when it cannot list', async ({ s }) => {
     let asked = 0
     s.fake.models = () => (asked++ === 0 ? jsonResponse(401, { detail: 'token not accepted' }) : jsonResponse(200, { models: [{ slug: 'gpt-a' }] }))
     s.fake.tokens.push(jsonResponse(200, { access_token: 'access-2', refresh_token: 'refresh-2', expires_in: 3600 }))
     assert.deepEqual((await listRemoteModels(config(), { fetch: s.fake.fetch, chatgptAccount: s.account })).models, [{ id: 'gpt-a' }])
     assert.deepEqual(s.fake.to(MODELS_URL).map((r) => r.headers.get('authorization')), ['Bearer access-1', 'Bearer access-2'])
 
-    const signedOut = setup(t, null)
+    const signedOut = setup(null)
     const refusedResult = await listRemoteModels(config(), { fetch: signedOut.fake.fetch, chatgptAccount: signedOut.account })
     assert.deepEqual({ ok: refusedResult.ok, kind: refusedResult.error?.kind }, { ok: false, kind: 'auth' })
     assert.match(refusedResult.error?.message ?? '', /not signed in to ChatGPT/)

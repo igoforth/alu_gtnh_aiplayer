@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, it } from 'vitest'
+import { beforeEach, describe, it } from 'vitest'
 import { compactHistory, dropOldStates, stateDroppedNote, summaryMessage, summarySystem, transcriptSegments } from '../src/agent/compaction.ts'
 import { buildHelperPrompt, buildSystemPrompt, commonPrompt, corePrompt, defaultPersona } from '../src/agent/prompt.ts'
 import { PROMPTS_DIR, PROMPT_NAMES, fillPlaceholders, promptFiles, promptText } from '../src/agent/prompt-text.ts'
@@ -44,7 +44,6 @@ function stateTurn(id: number, opening: string): Turn {
 
 describe('prompts in English', () => {
   beforeEach(() => setFallbackLanguage('zho'))
-  afterEach(() => setFallbackLanguage('eng'))
 
   it('every prompt has an English and a Chinese file, with the same placeholders', () => {
     for (const name of PROMPT_NAMES) {
@@ -54,9 +53,8 @@ describe('prompts in English', () => {
     }
   })
 
-  it('a prompt file is read once per language; a language without the file gets the English one', (t) => {
+  it('a prompt file is read once per language; a language without the file gets the English one', () => {
     const tmp = tmpDir()
-    t.onTestFinished(() => tmp.cleanup())
     fs.mkdirSync(path.join(tmp.dir, 'eng'), { recursive: true })
     fs.mkdirSync(path.join(tmp.dir, 'zho'), { recursive: true })
     fs.writeFileSync(path.join(tmp.dir, 'eng', 'common.md'), 'Hello {{name}}.\r\n\r\n')

@@ -16,10 +16,9 @@ function setup() {
   return { game, run }
 }
 
-it('f30: a program looks up entities with exact positions, stable identities and the state of the wool, then right-clicks this entity to shear it or left-clicks to attack', async (t) => {
+it('f30: a program looks up entities with exact positions, stable identities and the state of the wool, then right-clicks this entity to shear it or left-clicks to attack', async () => {
   const tmp = tmpDir()
   const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir }) })
-  t.onTestFinished(async () => { await h.agent.stop(); tmp.cleanup() })
   const game = h.game
   const run = (name: string, input: unknown) => modelCalls(h, name, input)
   game.handlers['world.entities'] = () => ({ entities: [sheep], total: 21, offset: 20, more: 0 })

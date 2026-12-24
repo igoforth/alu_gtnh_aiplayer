@@ -5,13 +5,35 @@ import zlib from 'node:zlib'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import type { BridgeErrorCode } from '../src/bridge/protocol.ts'
 import type { Message, ProviderConfig } from '../src/llm/index.ts'
+import { loadPackData } from '../src/packdata/index.ts'
+import type { PackData } from '../src/packdata/index.ts'
 import { readBlueprintAnswer } from './mock-bridge.ts'
 import type { MockBlueprint } from './mock-bridge.ts'
 
-/** Creates a temporary data directory; the caller deletes it at the end of the test with t.onTestFinished(cleanup). */
-export function tmpDir(prefix = 'aiplayer-test-'): { dir: string; cleanup: () => void } {
+/**
+ * What the helpers clean up after a test goes through here, last made first. test/setup.ts connects it to Vitest; a
+ * script run with plain node (eval-talk-channels.ts) has no tests, and there nothing is cleaned up.
+ */
+export const testEnd: { register(clean: () => void | Promise<void>): void } = { register: () => {} }
+
+/** Creates a temporary directory outside a test (for a whole describe); the caller deletes it with cleanup. */
+export function sharedTmpDir(prefix = 'aiplayer-test-'): { dir: string; cleanup: () => void } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
   return { dir, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) }
+}
+
+/** Creates a temporary data directory, deleted when the test ends. */
+export function tmpDir(prefix?: string): ReturnType<typeof sharedTmpDir> {
+  const tmp = sharedTmpDir(prefix)
+  testEnd.register(tmp.cleanup)
+  return tmp
+}
+
+/** loadPackData, with the recipe database closed when the test ends. */
+export function openPackData(...args: Parameters<typeof loadPackData>): PackData {
+  const packdata = loadPackData(...args)
+  testEnd.register(() => packdata.recipes?.close())
+  return packdata
 }
 
 /** Polls until a condition holds; on a timeout throws an error with the description. */

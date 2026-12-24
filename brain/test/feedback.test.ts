@@ -5,12 +5,14 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it as base } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { FEEDBACK_LIMITS, FeedbackStore } from '../src/store/feedback.ts'
 import type { FeedbackContext, FeedbackInput } from '../src/store/feedback.ts'
 import { chat, makeAgent, reply, taskEnded, sentToTalk, told } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
+
+const it = base.extend('s', () => store())
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60 * 1000
@@ -24,19 +26,16 @@ const REPORT: FeedbackInput = {
 }
 const CONTEXT: FeedbackContext = { bot: 'Alu', brainVersion: '0.1.0', modVersion: '0.3.1', turn: 7, instruction: '[12:00:00] Steve says: Alu give me the Fortune book', recentTools: [], tasks: [] }
 
-function store(t: { onTestFinished(fn: () => void): void }, opts: { secrets?: string[] } = {}) {
+function store(opts: { secrets?: string[] } = {}) {
   const tmp = tmpDir()
-  t.onTestFinished(tmp.cleanup)
   const clock = { now: NOW }
   const open = () => new FeedbackStore(tmp.dir, { now: () => clock.now, secrets: () => opts.secrets ?? [] })
   return { tmp, clock, open, book: open(), file: path.join(tmp.dir, 'feedback.jsonl') }
 }
 
 describe('feedback book: submitting', () => {
-  it('The model notes something down while working: what it filled in is kept as it is, and the brain attaches the instruction of this turn verbatim, the latest tool calls and results, related tasks with failure codes, and versions; then it goes on working as usual', async (t) => {
-    const s = store(t)
+  it('The model notes something down while working: what it filled in is kept as it is, and the brain attaches the instruction of this turn verbatim, the latest tool calls and results, related tasks with failure codes, and versions; then it goes on working as usual', async ({ s }) => {
     const h = makeAgent({ feedback: s.book })
-    t.onTestFinished(h.cleanup)
     // A task failing with no_material wakes it; it looks up an item and the tool reports an error; it records an
     // entry and then tells the owner as usual
     h.game.handlers['item.search'] = () => {
@@ -75,10 +74,8 @@ describe('feedback book: submitting', () => {
     assert.ok(h.log.recent(0, 100).some((e) => e.kind === 'info' && e.text === `It added an entry to the feedback book (f1): ${REPORT.title}`))
   })
 
-  it('The core prompts of both lines tell it when to note something down; the talk line can do it too, with the words of its own turn attached', async (t) => {
-    const s = store(t)
+  it('The core prompts of both lines tell it when to note something down; the talk line can do it too, with the words of its own turn attached', async ({ s }) => {
     const h = makeAgent({ feedback: s.book })
-    t.onTestFinished(h.cleanup)
     h.talk.enqueue(reply('', [{ name: 'report_problem', input: REPORT }]), reply('Noted'))
     h.agent.handleEvent(chat('Steve', 'Alu can you not look up stone bricks'))
     h.agent.handleEvent(told('Go to the storage'))
@@ -91,8 +88,7 @@ describe('feedback book: submitting', () => {
 })
 
 describe("feedback book: the same problem doesn't flood it", () => {
-  it('With the same kind and title, submitting again within a day only adds to the count; another title, a day later, or the earlier entry having been dealt with makes a new entry', async (t) => {
-    const s = store(t)
+  it('With the same kind and title, submitting again within a day only adds to the count; another title, a day later, or the earlier entry having been dealt with makes a new entry', async ({ s }) => {
     const first = s.book.submit(REPORT, CONTEXT)
     assert.deepEqual('full' in first ? null : [first.report.id, first.merged], ['f1', false])
     s.clock.now += 2 * HOUR
@@ -120,8 +116,7 @@ describe("feedback book: the same problem doesn't flood it", () => {
     assert.deepEqual(s.book.list().map((r) => r.id), ['f5', 'f4', 'f2', 'f3', 'f1'])
   })
 
-  it("The number of new entries per day is limited: more aren't noted, and the model is told", async (t) => {
-    const s = store(t)
+  it("The number of new entries per day is limited: more aren't noted, and the model is told", async ({ s }) => {
     for (let i = 0; i < FEEDBACK_LIMITS.perDay; i++) assert.equal('full' in s.book.submit({ ...REPORT, title: `Problem ${i}` }, CONTEXT), false)
     assert.deepEqual(s.book.submit({ ...REPORT, title: 'Yet another' }, CONTEXT), { full: true })
     // Problems already recorded can still go up in count
@@ -133,8 +128,7 @@ describe("feedback book: the same problem doesn't flood it", () => {
 })
 
 describe('feedback book: the scene attached', () => {
-  it('What is too long is cut, stating how much was cut: the instruction and the parameters and results of tools each have a limit, and only the latest tool calls are kept', (t) => {
-    const s = store(t)
+  it('What is too long is cut, stating how much was cut: the instruction and the parameters and results of tools each have a limit, and only the latest tool calls are kept', ({ s }) => {
     const calls = Array.from({ length: 10 }, (_, i) => ({ tool: `tool_${i}`, input: `{"n":${i},"pad":"${'p'.repeat(1000)}"}`, result: `result ${i} ${'r'.repeat(3000)}`, ...(i === 9 ? { isError: true } : {}) }))
     const res = s.book.submit({ ...REPORT, problem: 'x'.repeat(5000) }, { ...CONTEXT, instruction: `Your owner says:${' a long sentence'.repeat(400)}`, recentTools: calls, tasks: Array.from({ length: 30 }, (_, i) => ({ id: `t${i}` })) })
     assert.ok(!('full' in res))
@@ -160,8 +154,8 @@ describe('feedback book: the scene attached', () => {
     assert.ok(JSON.stringify(report).length < budget, `one report stays within ${budget} characters (${JSON.stringify(report).length})`)
   })
 
-  it("No secrets: this brain's real keys and passwords, and strings that look like keys, are removed before saving", (t) => {
-    const s = store(t, { secrets: ['panel-password-123', 'bridge-token-abcdef', 'my-api-key-0001'] })
+  it("No secrets: this brain's real keys and passwords, and strings that look like keys, are removed before saving", () => {
+    const s = store({ secrets: ['panel-password-123', 'bridge-token-abcdef', 'my-api-key-0001'] })
     const res = s.book.submit(
       { ...REPORT, problem: 'The owner sent me the password panel-password-123' },
       {
@@ -181,8 +175,7 @@ describe('feedback book: the scene attached', () => {
 })
 
 describe('feedback book: saving', () => {
-  it("Entries, counts added and statuses set are all there after the brain restarts; the file is only appended to, and one broken line doesn't affect the others", (t) => {
-    const s = store(t)
+  it("Entries, counts added and statuses set are all there after the brain restarts; the file is only appended to, and one broken line doesn't affect the others", ({ s }) => {
     s.book.submit(REPORT, { ...CONTEXT, recentTools: [{ tool: 'find_item', input: '{}', result: 'ok' }], tasks: [{ id: 't1', error: 'stuck' }] })
     const afterFirst = fs.readFileSync(s.file, 'utf8')
     s.clock.now += HOUR
@@ -209,8 +202,7 @@ describe('feedback book: saving', () => {
 })
 
 describe('feedback book: one for a squad', () => {
-  it('Two brains write the same file: each sees what the other noted and marked, numbers never repeat, the same problem from another bot adds to the count, and the daily limit is per bot', (t) => {
-    const s = store(t)
+  it('Two brains write the same file: each sees what the other noted and marked, numbers never repeat, the same problem from another bot adds to the count, and the daily limit is per bot', ({ s }) => {
     const alpha = s.book
     const beta = s.open()
     const a = alpha.submit(REPORT, CONTEXT)
@@ -237,18 +229,16 @@ describe('feedback book: one for a squad', () => {
     assert.equal(fs.existsSync(`${s.file}.lock`), false)
   })
 
-  it("A lock left by a brain that died doesn't stop the others for long", (t) => {
-    const s = store(t)
+  it("A lock left by a brain that died doesn't stop the others for long", ({ s }) => {
     fs.writeFileSync(`${s.file}.lock`, '')
     const old = new Date(Date.now() - 60_000)
     fs.utimesSync(`${s.file}.lock`, old, old)
     assert.ok('report' in s.book.submit(REPORT, CONTEXT))
   })
 
-  it("A bot's own book goes into the squad's once: entries keep their number where it is free and get a new one where it isn't, with their counts and statuses", (t) => {
-    const squad = store(t)
-    const leader = store(t)
-    const member = store(t)
+  it("A bot's own book goes into the squad's once: entries keep their number where it is free and get a new one where it isn't, with their counts and statuses", ({ s: squad }) => {
+    const leader = store()
+    const member = store()
     leader.book.submit(REPORT, CONTEXT)
     leader.book.submit({ ...REPORT, title: 'Second' }, CONTEXT)
     leader.book.setStatus('f2', 'handled')

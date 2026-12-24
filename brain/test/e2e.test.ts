@@ -98,7 +98,6 @@ it("end to end: chat → the talk line answers and hands the job to the work lin
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
 
@@ -328,7 +327,6 @@ it('end to end: after the brain process restarts, a task that ended during the r
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -380,7 +378,6 @@ it('end to end: the owner uploads a blueprint on the panel → tells it to build
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -470,7 +467,6 @@ it('end to end: the owner gives only the goal (make a Copter Blades) → it look
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -587,7 +583,6 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -688,7 +683,6 @@ it('end to end: the owner writes a manual on the panel and then asks "what comes
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -781,7 +775,6 @@ it.skipIf(pythonMissing())('end to end, in Chinese: the brain starts with local 
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -839,7 +832,6 @@ it('end to end: the owner uploads an image on the panel and asks for pixel art �
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -953,7 +945,6 @@ it('end to end: it notes something in the feedback book while working → the ow
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -1033,7 +1024,6 @@ it("end to end: each line has its own model, and the owner only switches the wor
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -1136,7 +1126,6 @@ it("end to end: the owner tells it to look around → it asks for a sketch → a
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}\n--- rejected by the mock llm ---\n${JSON.stringify(llm.rejected)}`
   const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -1255,7 +1244,6 @@ it("end to end: something with only machine recipes (steel rods) → it looks up
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -1360,7 +1348,6 @@ it('end to end: the owner points at a chest and says "move everything under 128 
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -1474,7 +1461,6 @@ it('end to end: the owner points at a compressed chest with 102 kinds of things 
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -1561,7 +1547,6 @@ it('end to end: the owner says "make a small backpack and put the cobblestone in
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -1643,7 +1628,6 @@ it('end to end: while a routine runs in the background, the owner sees on the pa
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -1726,7 +1710,6 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -1838,7 +1821,6 @@ it('end to end: the owner wants 4 refined iron shafts pressed without waiting at
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -1935,7 +1917,6 @@ it('end to end: going online and offline automatically is on → with no real pe
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   const alu = () => bridge.bots.get('Alu')!
@@ -2062,7 +2043,6 @@ it("end to end: the owner has it smelt steel ingots in the furnace nearby (a mac
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -2151,7 +2131,6 @@ it('end to end: the data the panel gets: while the model is thinking the state s
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -2376,7 +2355,6 @@ it("end to end: starting with a data directory from when there was only one line
     if (brain.child.exitCode === null) brain.child.kill('SIGKILL')
     await bridge.stop()
     await llm.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   const origin = await waitFor('panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(brain.output())?.[1], 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -2477,7 +2455,6 @@ it('end to end: the owner says that the mold is in a cover of the fluid solidifi
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -2535,7 +2512,6 @@ it('end to end: the compressor\'s item auto-output is on, and all the steel bloc
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -2605,7 +2581,6 @@ it('end to end: the steel plates melted into molten steel in the fluid extractor
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   await waitFor('bridge connected', () => bridge.connectedClients === 1, 15_000).catch((e) => assert.fail(`${e.message}${diag()}`))
@@ -2677,7 +2652,6 @@ it('end to end: the owner renames it on the panel while it is online → the bod
     await bridge.stop()
     await llm.stop()
     await talk.stop()
-    tmp.cleanup()
   })
   const diag = () => `\n--- brain output ---\n${brain.output()}`
   const saved = () => JSON.parse(fs.readFileSync(path.join(tmp.dir, 'config.json'), 'utf8')).bot as { name: string; wantOnline: boolean }
