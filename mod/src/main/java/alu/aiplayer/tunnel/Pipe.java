@@ -1,5 +1,6 @@
 package alu.aiplayer.tunnel;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -81,13 +82,17 @@ public final class Pipe {
     public void close() {
         if (!over.compareAndSet(false, true)) return;
         waiting.add(FINISH);
-        Socket s = socket;
-        if (s != null) try {
-            s.close();
+        shut(socket);
+        listener.ended();
+    }
+
+    /** Closes it if there is one, whatever comes of that: closed is all it has to be. */
+    static void shut(Closeable open) {
+        try {
+            if (open != null) open.close();
         } catch (IOException e) {
             // Closed is all it has to be.
         }
-        listener.ended();
     }
 
     private void run() {

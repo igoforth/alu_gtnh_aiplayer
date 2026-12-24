@@ -9,6 +9,7 @@ import net.minecraft.command.ICommandSender;
 import net.minecraft.event.ClickEvent;
 import net.minecraft.network.play.client.C17PacketCustomPayload;
 import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.ChatStyle;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.IChatComponent;
 import net.minecraftforge.client.ClientCommandHandler;
@@ -16,12 +17,12 @@ import net.minecraftforge.client.ClientCommandHandler;
 import alu.aiplayer.AiPlayerMod;
 import alu.aiplayer.tunnel.Frames;
 import alu.aiplayer.tunnel.LocalDoor;
+
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.network.FMLEventChannel;
 import cpw.mods.fml.common.network.FMLNetworkEvent;
-import io.netty.buffer.ByteBuf;
 
 /**
  * The panel through the game connection, the client's side: {@code /aipanel} asks the server for it, and when the
@@ -94,9 +95,7 @@ public final class PanelClient {
 
     @SubscribeEvent
     public void onPacket(FMLNetworkEvent.ClientCustomPacketEvent event) {
-        ByteBuf payload = event.packet.payload();
-        byte[] frame = new byte[payload.readableBytes()];
-        payload.getBytes(payload.readerIndex(), frame);
+        byte[] frame = Frames.read(event.packet.payload());
         if (Frames.type(frame) == Frames.WELCOME) {
             Minecraft.getMinecraft()
                 .func_152344_a(() -> welcome(Frames.welcomed(frame), Frames.message(frame)));
@@ -148,7 +147,7 @@ public final class PanelClient {
         show(
             link.appendSibling(
                 new ChatComponentText(" It opens in your browser and works while you stay on this server.")
-                    .setChatStyle(new net.minecraft.util.ChatStyle().setColor(EnumChatFormatting.GRAY).setUnderlined(false))));
+                    .setChatStyle(new ChatStyle().setColor(EnumChatFormatting.GRAY).setUnderlined(false))));
     }
 
     private static void say(String text) {

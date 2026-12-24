@@ -2,6 +2,8 @@ package alu.aiplayer.tunnel;
 
 import java.util.Collection;
 import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Who may have the panel through the game, by {@code panelAccess} in aiplayer.json: any of {@code ops} (the
@@ -23,18 +25,13 @@ public final class PanelAccess {
     }
 
     public static Decision decide(Collection<String> access, Collection<String> whitelist, String player, boolean op) {
-        boolean ops = false, listed = false, owners = false;
-        for (String rule : access) {
-            String r = rule.trim()
-                .toLowerCase(Locale.ROOT);
-            ops |= r.equals("ops");
-            listed |= r.equals("whitelist");
-            owners |= r.equals("owners");
-        }
+        Set<String> rules = access.stream()
+            .map(rule -> rule.trim().toLowerCase(Locale.ROOT))
+            .collect(Collectors.toSet());
+        boolean ops = rules.contains("ops"), listed = rules.contains("whitelist"), owners = rules.contains("owners");
         if (!ops && !listed && !owners) return Decision.OFF;
         if (ops && op) return Decision.ALLOWED;
-        if (listed) for (String name : whitelist) if (name.trim()
-            .equalsIgnoreCase(player)) return Decision.ALLOWED;
+        if (listed && whitelist.stream().anyMatch(name -> name.trim().equalsIgnoreCase(player))) return Decision.ALLOWED;
         return owners ? Decision.IF_OWNER : Decision.REFUSED;
     }
 }
