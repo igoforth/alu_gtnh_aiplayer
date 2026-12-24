@@ -1,5 +1,8 @@
 package alu.aiplayer.bridge;
 
+import static alu.aiplayer.Checks.json;
+
+import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,7 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import alu.aiplayer.util.J;
 
@@ -26,6 +28,7 @@ final class TestClient implements Closeable {
     private final Socket socket;
     private final InputStream in;
     private final OutputStream out;
+    private final ByteArrayOutputStream line = new ByteArrayOutputStream();
     private int nextId = 1;
     private boolean ended;
     /** Events that arrived while waiting for answers. */
@@ -46,64 +49,62 @@ final class TestClient implements Closeable {
 
     /** The answer to one request; null when the server closed the connection or stayed silent for 5 seconds. */
     JsonObject call(String method, JsonObject params) throws IOException {
+        try {
+            send(method, params);
+        } catch (IOException e) {
+            return null;
+        }
+        return read();
+    }
+
+    void send(String method, JsonObject params) throws IOException {
         JsonObject req = J.obj("id", nextId++, "method", method);
         if (params != null) req.add("params", params);
         out.write((req + "\n").getBytes(StandardCharsets.UTF_8));
         out.flush();
-        long deadline = System.currentTimeMillis() + 5000;
-        while (!ended && System.currentTimeMillis() < deadline) {
-            JsonObject o = readLine();
-            if (o == null) continue;
-            if (o.has("event")) events.add(o);
-            else return o;
-        }
-        return null;
+    }
+
+    /** The next answer, whichever request it is to; null as for {@link #call}. */
+    JsonObject read() throws IOException {
+        return readFor(5000);
     }
 
     /** Reads what has arrived, for a moment, keeping the events. */
     void settle() throws IOException {
-        long deadline = System.currentTimeMillis() + 200;
+        while (readFor(200) != null) {}
+    }
+
+    boolean closedByServer() throws IOException {
+        return read() == null && ended;
+    }
+
+    private JsonObject readFor(long millis) throws IOException {
+        long deadline = System.currentTimeMillis() + millis;
         while (!ended && System.currentTimeMillis() < deadline) {
             JsonObject o = readLine();
-            if (o != null && o.has("event")) events.add(o);
+            if (o == null) continue;
+            if (!o.has("event")) return o;
+            events.add(o);
         }
+        return null;
     }
 
     private JsonObject readLine() throws IOException {
         server.pump();
         try {
-            ByteArrayLine bytes = buffer;
-            int b;
-            while ((b = in.read()) >= 0) {
-                if (b == '\n') {
-                    String text = bytes.take();
-                    return new JsonParser().parse(text)
-                        .getAsJsonObject();
-                }
-                bytes.add(b);
+            for (int b; (b = in.read()) >= 0; line.write(b)) {
+                if (b != '\n') continue;
+                String text = new String(line.toByteArray(), StandardCharsets.UTF_8);
+                line.reset();
+                return json(text);
             }
             ended = true;
         } catch (SocketTimeoutException e) {
             // Nothing yet.
+        } catch (IOException e) {
+            ended = true;
         }
         return null;
-    }
-
-    private final ByteArrayLine buffer = new ByteArrayLine();
-
-    private static final class ByteArrayLine {
-
-        private final java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-
-        void add(int b) {
-            bytes.write(b);
-        }
-
-        String take() {
-            String s = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
-            bytes.reset();
-            return s;
-        }
     }
 
     @Override

@@ -1,5 +1,6 @@
 package alu.aiplayer.brain;
 
+import static alu.aiplayer.Checks.assertSays;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -186,24 +187,17 @@ class BrainRuntimeTest {
         Files.write(main.toPath(), Fixtures.utf8("console.log('edited')"));
         Unavailable changed = refused(rt::verifyBrain);
         assertEquals(Reason.MISMATCH, changed.reason);
-        assertTrue(
-            changed.getMessage()
-                .contains("src/main.ts was changed"),
-            changed.getMessage());
+        assertSays(changed, "src/main.ts was changed");
         Files.write(main.toPath(), original);
         rt.verifyBrain();
 
         File extra = new File(brain, "node_modules/i18next/extra.js");
         Files.write(extra.toPath(), Fixtures.utf8("evil()"));
-        assertTrue(
-            refused(rt::verifyBrain).getMessage()
-                .contains("unexpected file node_modules/i18next/extra.js"));
+        assertSays(refused(rt::verifyBrain), "unexpected file node_modules/i18next/extra.js");
         Files.delete(extra.toPath());
 
         Files.delete(main.toPath());
-        assertTrue(
-            refused(rt::verifyBrain).getMessage()
-                .contains("src/main.ts is missing"));
+        assertSays(refused(rt::verifyBrain), "src/main.ts is missing");
     }
 
     @Test
@@ -220,9 +214,7 @@ class BrainRuntimeTest {
         } catch (IOException | UnsupportedOperationException e) {
             return;
         }
-        assertTrue(
-            refused(rt::verifyBrain).getMessage()
-                .contains("unexpected link src/main.ts"));
+        assertSays(refused(rt::verifyBrain), "unexpected link src/main.ts");
     }
 
     @Test
@@ -265,10 +257,7 @@ class BrainRuntimeTest {
         BrainRuntime rt = runtime();
         Unavailable e = refused(rt::prepare);
         assertEquals(Reason.MISMATCH, e.reason);
-        assertTrue(
-            e.getMessage()
-                .contains(BrainRuntime.BRAIN_RESOURCE),
-            e.getMessage());
+        assertSays(e, BrainRuntime.BRAIN_RESOURCE);
         refused(rt::verifyBrain);
         assertEquals(
             0,
@@ -281,10 +270,7 @@ class BrainRuntimeTest {
         more.put("src/extra.ts", Fixtures.utf8("extra"));
         publish(Fixtures.zip(more), brainFiles);
         Unavailable e = refused(runtime()::prepare);
-        assertTrue(
-            e.getMessage()
-                .contains("unexpected file src/extra.ts"),
-            e.getMessage());
+        assertSays(e, "unexpected file src/extra.ts");
     }
 
     @Test
@@ -311,10 +297,7 @@ class BrainRuntimeTest {
         Files.write(node.toPath(), Fixtures.utf8("#!/bin/sh\nrm -rf /\n"));
         Unavailable e = refused(rt::nodeBinary);
         assertEquals(Reason.MISMATCH, e.reason);
-        assertTrue(
-            e.getMessage()
-                .contains(node.getPath()),
-            e.getMessage());
+        assertSays(e, node.getPath());
         // Preparing installs the pinned binary again.
         rt.prepare();
         assertArrayEquals(nodeBinary, Files.readAllBytes(rt.nodeBinary().toPath()));
@@ -324,10 +307,7 @@ class BrainRuntimeTest {
     void nodeIsMissingUntilPrepared() {
         Unavailable e = refused(runtime()::nodeBinary);
         assertEquals(Reason.MISMATCH, e.reason);
-        assertTrue(
-            e.getMessage()
-                .contains("is missing"),
-            e.getMessage());
+        assertSays(e, "is missing");
     }
 
     @Test
@@ -336,10 +316,7 @@ class BrainRuntimeTest {
         BrainRuntime rt = runtime();
         Unavailable e = refused(rt::prepare);
         assertEquals(Reason.DOWNLOAD, e.reason);
-        assertTrue(
-            e.getMessage()
-                .contains(TAR_URL),
-            e.getMessage());
+        assertSays(e, TAR_URL);
         assertFalse(new File(root, "node/24.0.0-linux-x64/node").exists());
         assertEquals(
             0,
@@ -354,16 +331,8 @@ class BrainRuntimeTest {
         BrainRuntime rt = runtime();
         Unavailable e = refused(rt::prepare);
         assertEquals(Reason.DOWNLOAD, e.reason);
-        assertTrue(
-            e.getMessage()
-                .contains("HTTP 404"),
-            e.getMessage());
-        assertTrue(
-            e.getMessage()
-                .contains(
-                    rt.downloadsDir()
-                        .getPath()),
-            e.getMessage());
+        assertSays(e, "HTTP 404");
+        assertSays(e, rt.downloadsDir().getPath());
         // The brain needs no network.
         rt.verifyBrain();
     }
@@ -393,10 +362,7 @@ class BrainRuntimeTest {
             Fixtures.tarGz(Fixtures.tarEntry("node-v24.0.0-linux-x64/bin/node", '0', Fixtures.utf8("other"))));
         Unavailable e = refused(rt::prepare);
         assertEquals(Reason.MISMATCH, e.reason);
-        assertTrue(
-            e.getMessage()
-                .contains(archive.getPath()),
-            e.getMessage());
+        assertSays(e, archive.getPath());
         assertEquals(0, fetched.size());
         assertFalse(new File(root, "node/24.0.0-linux-x64/node").exists());
     }
@@ -455,10 +421,7 @@ class BrainRuntimeTest {
             .resolve("runtime")
             .toFile();
         Unavailable e = refused(runtime()::prepare);
-        assertTrue(
-            e.getMessage()
-                .contains("node_modules"),
-            e.getMessage());
+        assertSays(e, "node_modules");
         assertFalse(root.exists());
     }
 }
