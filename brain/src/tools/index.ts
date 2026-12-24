@@ -359,6 +359,7 @@ export const QUERY_TOOLS: readonly string[] = [
   'scan_area',
   'view_area',
   'inspect_block',
+  'trace_network',
   'inspect_item',
   'find_blocks',
   'list_containers',
