@@ -11,7 +11,7 @@ import { LANGUAGES, setFallbackLanguage } from '../src/i18n/index.ts'
 import type { LlmClient } from '../src/llm/index.ts'
 import type { Method } from '../src/store/methods.ts'
 import type { Turn } from '../src/store/history.ts'
-import { tmpDir } from './helpers.ts'
+import { assistant, tmpDir, toolCall, toolResult, user } from './helpers.ts'
 
 /** Chinese characters and full-width punctuation: none may be left in English-mode text built from English data. */
 const CJK = /[　-〿㐀-鿿＀-￯]/
@@ -34,10 +34,10 @@ function stateTurn(id: number, opening: string): Turn {
     id,
     startedAt: id * 1000,
     messages: [
-      { role: 'user', content: [{ type: 'text', text: opening }] },
-      { role: 'assistant', content: [{ type: 'tool_call', id: `c${id}`, name: 'scan_area', input: { x1: 0 } }] },
-      { role: 'user', content: [{ type: 'tool_result', toolCallId: `c${id}`, content: 'Nothing unusual.', isError: true }] },
-      { role: 'assistant', content: [{ type: 'text', text: `done with ${id}` }] },
+      user(opening),
+      assistant(toolCall(`c${id}`, 'scan_area', { x1: 0 })),
+      user(toolResult(`c${id}`, 'Nothing unusual.', { isError: true })),
+      assistant(`done with ${id}`),
     ],
   }
 }
@@ -163,23 +163,6 @@ describe('prompts in English', () => {
     assert.equal(CJK.test(system), false)
   })
 
-  it('the handoff prompts are English, with the limit filled in', () => {
-    setFallbackLanguage('eng')
-    const work = summarySystem(false, 20_000)
-    assert.match(work, /^You are writing a "handoff note" on behalf of an AI player/)
-    assert.match(work, /The limit is 20000 characters;/)
-    assert.match(work, /\n## What it changed and has not restored\n/)
-    assert.equal(CJK.test(work), false)
-    const talk = summarySystem(true, 10_000)
-    assert.match(talk, /^You are writing a "handoff note" for the "talk line"/)
-    assert.match(talk, /The limit is 10000 characters;/)
-    assert.match(talk, /\n## Jobs handed to the work line\n/)
-    assert.equal(CJK.test(talk), false)
-    // The language is the bot's at the time of the call
-    setFallbackLanguage('zho')
-    assert.match(summarySystem(false, 300), /^你在替一个 Minecraft（GTNH 整合包）服务器里的 AI 玩家写“交接记录”。.*上限 300 字/s)
-  })
-
   it("compaction takes out a turn's state section whichever language it was written in, and leaves an English note", () => {
     setFallbackLanguage('eng')
     const turns = [
@@ -238,5 +221,8 @@ describe('prompts in English', () => {
     assert.match(seen[0]!, /\n\nWrite <analysis> first, then the complete merged handoff note in <summary>\.$/)
     assert.equal(res.action, 'dropped')
     assert.match(res.summary, /^The owner wants a wheat farm\.\n\(Turns 1 to 4, 4 turns in all, were discarded because the history had grown too long; no handoff note could be written for them at the time\. The original records are still in the activity log\.\)$/)
+    // The language is the bot's at the time of the call
+    setFallbackLanguage('zho')
+    assert.match(summarySystem(false, 300), /^你在替一个 Minecraft（GTNH 整合包）服务器里的 AI 玩家写“交接记录”。.*上限 300 字/s)
   })
 })

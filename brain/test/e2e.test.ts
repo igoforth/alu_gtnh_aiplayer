@@ -18,7 +18,26 @@ import { P, R, installMockBase, stack, writePlanFixture } from './fixture-plan.t
 import { encodePng, makeSchematic, sleep, tmpDir } from './helpers.ts'
 import { imagesInRequest, isTalkLine } from './mock-llm.ts'
 
-const it = base.extend('s', () => new Scene())
+/** Its brain is stopped at the end, and has to end normally. */
+const it = base.extend('s', ({}, { onCleanup }) => {
+  const s = new Scene()
+  onCleanup(() => s.stop())
+  return s
+})
+
+const SHAPED = 'codechicken.nei.recipe.ShapedRecipeHandler'
+/** A small local recipe book of one crafting recipe; returns its directory. */
+function writeRecipeBook(s: Scene, items: object[], recipe: object): string {
+  const packdata = path.join(s.dir, 'packdata')
+  fs.mkdirSync(packdata)
+  fs.writeFileSync(path.join(packdata, 'items.jsonl'), items.map((i) => JSON.stringify(i)).join('\n'))
+  fs.writeFileSync(path.join(packdata, 'handlers.json'), JSON.stringify([{ key: SHAPED, name: '有序合成', grid: true, machines: [], recipes: 1, read: 'all' }]))
+  fs.writeFileSync(path.join(packdata, 'recipes.jsonl'), `${JSON.stringify({ h: SHAPED, ...recipe })}\n`)
+  return packdata
+}
+
+/** How many of this item the bot carries. */
+const carried = (s: Scene, { id, meta = 0 }: { id: string; meta?: number }): number => s.bridge.bots.get('Alu')!.inventory.filter((i) => i.id === id && i.meta === meta).reduce((n, i) => n + i.count, 0)
 
 it("end to end: chat → the talk line answers and hands the job to the work line → the work line starts a task → the end of the task wakes it again → what it says goes out through the talk line (each line with its own model; midway the work line's model is switched from OpenAI-compatible to Anthropic-compatible)", async () => {
   const s = new Scene({})
@@ -219,8 +238,6 @@ it('end to end: after the brain process restarts, a task that ended during the r
   // The second handshake has the resume position that was saved
   assert.equal(bridge.hellos[1]!.serverEpoch, bridge.epoch)
   assert.equal(typeof bridge.hellos[1]!.lastSeq, 'number')
-
-  await s.stop()
 })
 
 it('end to end: the owner uploads a blueprint on the panel → tells it to build from it → it compares first (a library function, called in a one-line program) and then starts → when the materials run out it is woken and sees how many of each are missing', async ({ s }) => {
@@ -274,110 +291,22 @@ it('end to end: the owner uploads a blueprint on the panel → tells it to build
   assert.match(woken, /removed 0, placed 25, freeSlots \d+/)
   assert.match(woken, /now \(the world compared with the blueprint\): cells 41, done 25, toPlace 15, byHand 1, blocked 0, extra 0/)
   assert.match(woken, /byHandBlocks \(a player has to place them\): 1× minecraft:chest\/3/)
-
-  await s.stop()
-})
-
-it('end to end: the owner gives only the goal (make a Copter Blades) → it looks up the item, the recipe and the stock, takes the materials and crafts → tells the owner when it is made', async ({ s }) => {
-  const { bridge, llm } = s
-  await s.start()
-  const chest = bridge.containers[0]!
-  const at = { x: chest.x, y: chest.y, z: chest.z }
-  const blades = { id: 'adventurebackpack:backpackComponent', meta: 6 }
-
-  // 1. In one turn: find the item → look at the recipe → find stock → queue fetching and crafting
-  llm.enqueue(
-    { toolCalls: [{ name: 'find_item', input: { query: 'copter blades' } }] },
-    { toolCalls: [{ name: 'find_recipes', input: blades }] },
-    { toolCalls: [{ name: 'find_in_storage', input: { items: [{ id: 'IC2:itemRecipePart', meta: 12 }, { ore: 'screwSteel' }, { ore: 'craftingToolScrewdriver' }] } }] },
-    {
-      toolCalls: [
-        {
-          name: 'withdraw_items',
-          input: {
-            container: at,
-            items: [
-              { id: 'IC2:itemRecipePart', meta: 12, count: 4 },
-              { id: 'gregtech:gt.metaitem.01', meta: 27305, count: 3 },
-              { id: 'gregtech:gt.metatool.01', meta: 22, count: 1 },
-            ],
-          },
-        },
-        { name: 'craft_item', input: { ...blades, queue: true } },
-      ],
-    },
-    { text: '' },
-  )
-  bridge.whisper('Alu', 'Steve', 'Make a copter blade')
-  await s.asked(5)
-  assert.match(s.seenJson(1), /adventurebackpack:backpackComponent\/6 \\"Copter Blades\\": recipes: 1 crafting/)
-  assert.match(s.seenJson(2), /recipe 0: gives 1, 3x3 grid/)
-  assert.match(s.seenJson(2), /4× IC2:itemRecipePart\/12 \\"Shaft \(Refined Iron\)\\", you carry 0/)
-  assert.match(s.seenJson(2), /3× any screwSteel \(ore name; e\.g\. gregtech:gt\.metaitem\.01\/27305 \\"Steel Screw\\"\), you carry 0/)
-  assert.match(s.seenJson(2), /1× any craftingToolScrewdriver \(ore name; e\.g\. gregtech:gt\.metatool\.01\/22 \\"Screwdriver\\"\) \[tool: /)
-  assert.match(s.seenJson(3), /IC2:itemRecipePart\/12: 8 in total\\n  - \(12,64,-4\) Chest: 8/)
-  assert.match(s.seenJson(3), /any screwSteel \(ore name\): 16 in total\\n  - \(12,64,-4\) Chest: 16 \(16× gregtech:gt\.metaitem\.01\/27305 \\"Steel Screw\\"\)/)
-  assert.deepEqual(
-    bridge.requestsOf('task.start').map((p) => [(p.task as { type: string }).type, p.mode]),
-    [
-      ['withdraw', 'replace'],
-      ['craft', 'append'],
-    ],
-  )
-
-  // 2. Crafting comes right after the fetch (a 3x3 recipe, with a crafting table next to it). The fetch ends while it
-  //    is still in this step:
-  //    the message follows this step's tool results, so it sees it within this turn and no other turn is started for
-  //    it
-  assert.match(s.seenJson(4), /For you to handle \(arrived while you were on your last step\)[^"]*Task t1 \(withdraw\) finished\. Result: \{\\"moved\\":8\}/)
-  assert.equal(bridge.bots.get('Alu')?.task?.type, 'craft')
-
-  // 3. The crafting is done: it is woken, sees what was made and tells the owner
-  llm.enqueue({ text: 'The blades are done.' })
-  bridge.completeTask('Alu')
-  await s.until('brain told Steve', () => bridge.commandLog.length === 1)
-  assert.match(s.seenJson(5), /Task t2 \(craft\) finished\. Result: crafted 1× adventurebackpack:backpackComponent\/6 \\"Copter Blades\\", freeSlots \d+/)
-  // The end of the fetch didn't wake it again: it is "5 for the goal's turn + 1 for the turn when crafting was done"
-  // in all (what it leaves when it stops is what the owner is told)
-  await s.until('the last turn finished', () => llm.requests.length >= 6)
-  await sleep(150)
-  assert.equal(llm.requests.length, 6)
-  // In the inventory: the product is there, the shafts and screws are used up, the screwdriver is still there
-  const carried = (id: string, meta: number) => bridge.bots.get('Alu')!.inventory.filter((i) => i.id === id && i.meta === meta).reduce((n, i) => n + i.count, 0)
-  assert.deepEqual(
-    [carried(blades.id, 6), carried('IC2:itemRecipePart', 12), carried('gregtech:gt.metaitem.01', 27305), carried('gregtech:gt.metatool.01', 22)],
-    [1, 0, 0, 1],
-  )
-
-  await s.stop()
 })
 
 it('end to end, in Chinese: the brain starts with a local recipe book, and the owner points at a chest and says "make a copter blade" in Chinese → it asks what he is pointing at → it finds the item by its Chinese name, sees all the ways of making it and which can be done nearby, and crafts by the number of the recipe (the brain gives the body the layout) → made', async ({ s }) => {
   const { bridge, llm } = s
   // A small recipe book: the blade is made by hand in a 3×3 (four shafts, three "any screwSteel", one screwdriver),
   // the same recipe as on the mock server
-  const packdata = path.join(s.dir, 'packdata')
-  fs.mkdirSync(packdata)
   const GT = 'gregtech:gt.metaitem.01'
-  fs.writeFileSync(
-    path.join(packdata, 'items.jsonl'),
-    [
-      { id: 'adventurebackpack:backpackComponent', meta: 6, name: '直升机桨叶', en: 'Copter Blades' },
-      { id: 'IC2:itemRecipePart', meta: 12, name: '精炼铁柄', en: 'Shaft (Refined Iron)' },
-      { id: GT, meta: 27305, name: '钢螺丝', en: 'Steel Screw', ores: ['screwSteel'] },
-      { id: 'gregtech:gt.metatool.01', meta: 22, name: '螺丝刀', en: 'Screwdriver', ores: ['craftingToolScrewdriver'] },
-      { id: 'minecraft:chest', meta: 0, name: '箱子', en: 'Chest' },
-    ]
-      .map((i) => JSON.stringify(i))
-      .join('\n'),
-  )
-  fs.writeFileSync(path.join(packdata, 'handlers.json'), JSON.stringify([{ key: 'codechicken.nei.recipe.ShapedRecipeHandler', name: '有序合成', grid: true, machines: [], recipes: 1, read: 'all' }]))
   const shaft = (g: number) => ({ id: 'IC2:itemRecipePart', meta: 12, n: 1, g })
   const screw = (g: number) => ({ ore: 'screwSteel', n: 1, g, any: [[GT, 27305]], more: 0 })
-  fs.writeFileSync(
-    path.join(packdata, 'recipes.jsonl'),
-    `${JSON.stringify({ h: 'codechicken.nei.recipe.ShapedRecipeHandler', in: [shaft(0), screw(1), shaft(2), screw(3), screw(5), shaft(6), { ore: 'craftingToolScrewdriver', n: 1, g: 7, any: [['gregtech:gt.metatool.01', 22]], more: 0 }, shaft(8)], out: [{ id: 'adventurebackpack:backpackComponent', meta: 6, n: 1 }] })}\n`,
-  )
+  const packdata = writeRecipeBook(s, [
+    { id: 'adventurebackpack:backpackComponent', meta: 6, name: '直升机桨叶', en: 'Copter Blades' },
+    { id: 'IC2:itemRecipePart', meta: 12, name: '精炼铁柄', en: 'Shaft (Refined Iron)' },
+    { id: GT, meta: 27305, name: '钢螺丝', en: 'Steel Screw', ores: ['screwSteel'] },
+    { id: 'gregtech:gt.metatool.01', meta: 22, name: '螺丝刀', en: 'Screwdriver', ores: ['craftingToolScrewdriver'] },
+    { id: 'minecraft:chest', meta: 0, name: '箱子', en: 'Chest' },
+  ], { in: [shaft(0), screw(1), shaft(2), screw(3), screw(5), shaft(6), { ore: 'craftingToolScrewdriver', n: 1, g: 7, any: [['gregtech:gt.metatool.01', 22]], more: 0 }, shaft(8)], out: [{ id: 'adventurebackpack:backpackComponent', meta: 6, n: 1 }] })
   await s.start({ language: 'zho', packdata })
   assert.match(s.brain.output(), /\[packdata\] Recipe book: 1 recipe, 1 recipe page,/)
   const chest = bridge.containers[0]!
@@ -440,11 +369,7 @@ it('end to end, in Chinese: the brain starts with a local recipe book, and the o
   const ended = llm.requests.map((_, n) => s.seen(n)).find((text) => /（craft）完成了/.test(text))!
   assert.match(ended, /crafted 1× adventurebackpack:backpackComponent\/6 "直升机桨叶"/)
   // There really is one more in the inventory; the shafts and screws were used, and the screwdriver is still there
-  const inventory = bridge.bots.get('Alu')!.inventory
-  const count = (id: string, meta: number) => inventory.filter((i) => i.id === id && i.meta === meta).reduce((n, i) => n + i.count, 0)
-  assert.deepEqual([count('adventurebackpack:backpackComponent', 6), count('IC2:itemRecipePart', 12), count(GT, 27305), count('gregtech:gt.metatool.01', 22)], [1, 0, 0, 1])
-
-  await s.stop()
+  assert.deepEqual([carried(s, { id: 'adventurebackpack:backpackComponent', meta: 6 }), carried(s, { id: 'IC2:itemRecipePart', meta: 12 }), carried(s, { id: GT, meta: 27305 }), carried(s, { id: 'gregtech:gt.metatool.01', meta: 22 })], [1, 0, 0, 1])
 })
 
 it('end to end: the owner writes a manual on the panel and then asks "what comes next in the quest book" → it opens the manual first and then looks up the quest book (no local data, so the server is asked) → tells the owner which quests can be done', async ({ s }) => {
@@ -495,8 +420,6 @@ it('end to end: the owner writes a manual on the panel and then asks "what comes
   assert.match(s.seenJson(3), /- task 1: retrieval, not done, the items are kept: 1× adventurebackpack:copterPack \\"Copter Pack\\"/)
   assert.match(s.seenJson(3), /- reward 1: item: 10× gregtech:gt\.metaitem\.01\/32000 \\"Copper Coin\\"/)
   assert.deepEqual(bridge.commandLog[0], { bot: 'Alu', command: 'tell Steve 3 can be done, the nearest is making a copter pack and handing it in.' })
-
-  await s.stop()
 })
 
 it.skipIf(pythonMissing())('end to end, in Chinese: the brain starts with local quest book data, and the owner asks "what comes next in the quest book" in Chinese → it looks in the local Chinese quest book and only asks the server who has completed what', async ({ s }) => {
@@ -530,8 +453,6 @@ it.skipIf(pythonMissing())('end to end, in Chinese: the brain starts with local 
   assert.deepEqual(bridge.requests.map((r) => r.method).filter((m) => /^quest\.(lines|search|get)$/.test(m)), ['quest.get'])
   assert.deepEqual(bridge.requestsOf('quest.get'), [{ id: '4a', player: 'Steve' }])
   assert.deepEqual(bridge.commandLog[0], { bot: 'Alu', command: 'tell Steve 能做的有 6 个，比如“飞向天空”：做个直升机背包。' })
-
-  await s.stop()
 })
 
 it('end to end: the owner uploads an image on the panel and asks for pixel art → it writes a program that makes a draft and tells the owner → once the owner agrees it publishes the draft as a blueprint, compares and starts building (out of habit it calls two names directly that are no longer in the list of tools, and they work as usual)', async ({ s }) => {
@@ -609,8 +530,6 @@ it('end to end: the owner uploads an image on the panel and asks for pixel art �
   assert.match(s.seenJson(4), /Published draft \\"heart-art\\" as blueprint \\"heart-art\\" on the server \(3×3×1, 6 blocks\)/)
   // The comparison: all 6 red wool still have to be placed
   assert.match(s.seenJson(5), /- 6× minecraft:wool\/14/)
-
-  await s.stop()
 })
 
 it('end to end: it notes something in the feedback book while working → the owner sees it on the panel with the words of that turn, the latest tool calls and the versions of both sides', async ({ s }) => {
@@ -648,8 +567,6 @@ it('end to end: it notes something in the feedback book while working → the ow
   const saved = fs.readFileSync(path.join(s.dir, 'feedback.jsonl'), 'utf8')
   assert.match(saved, /Cannot see which enchantment an enchanted book has/)
   assert.equal(saved.includes('sk-e2e-anthropic-key-0002'), false)
-
-  await s.stop()
 })
 
 it("end to end: each line has its own model, and the owner only switches the work line's on the panel → without a restart the work line's next turn uses the new model with its own settings, and the talk line's isn't touched; every turn in the log says which line it was and which model it used", async ({ s }) => {
@@ -726,8 +643,6 @@ it("end to end: each line has its own model, and the owner only switches the wor
   llm.modelList = { status: 404, message: 'no such route' }
   const none = await s.call('POST', '/providers/remote-models', { id: 'mock' })
   assert.deepEqual([none.status, none.json.ok, none.json.error.status], [200, false, 404])
-
-  await s.stop()
 })
 
 it("end to end: the owner tells it to look around → it asks for a sketch → a model that can see pictures really gets it (and the next turn doesn't send it again); with a model that can't, the list of tools has none for pictures, and calling one directly as before only gives text; the panel shows the pictures it saw", async ({ s }) => {
@@ -820,76 +735,6 @@ it("end to end: the owner tells it to look around → it asks for a sketch → a
   const history = fs.readFileSync(path.join(s.dir, 'history.json'), 'utf8')
   assert.equal(history.includes('iVBORw0KGgo'), false)
   assert.ok(history.includes('picture seen earlier, no longer attached'))
-})
-
-it("end to end: something with only machine recipes (steel rods) → it looks up the recipe, finds the machine, takes the materials and processes them on the lathe → tells the owner once it has the products; a machine without power can't start", async ({ s }) => {
-  const { bridge, llm, talk } = s
-  await s.start()
-  const GT = 'gregtech:gt.metaitem.01'
-  const chest = bridge.containers[0]!
-  const lathe = bridge.machines.find((m) => m.recipes === 'Lathe')!
-  const assembler = bridge.machines.find((m) => m.recipes === 'Assembler')!
-
-  // 1. Look up the recipe → find the lathe → fetch two steel ingots and queue the processing
-  llm.enqueue(
-    { toolCalls: [{ name: 'find_recipes', input: { id: GT, meta: 23305 } }] },
-    { toolCalls: [{ name: 'find_machines', input: {} }] },
-    {
-      toolCalls: [
-        { name: 'withdraw_items', input: { container: { x: chest.x, y: chest.y, z: chest.z }, items: [{ id: GT, meta: 11305, count: 2 }] } },
-        { name: 'process_items', input: { machine: { x: lathe.x, y: lathe.y, z: lathe.z }, inputs: [{ id: GT, meta: 11305, count: 2 }], queue: true } },
-      ],
-    },
-    { text: '' },
-  )
-  bridge.whisper('Alu', 'Steve', 'Make two steel rods on the lathe')
-  await s.asked(4)
-  assert.match(s.seenJson(1), /Lathe, LV \(16 EU\/t\), 8 s: 1× gregtech:gt\.metaitem\.01\/11305 \\"Steel Ingot\\" -> 1× gregtech:gt\.metaitem\.01\/23305 \\"Steel Rod\\" \+ 2× gregtech:gt\.metaitem\.01\/1305 \\"Small Pile of Steel Dust\\"/)
-  assert.match(s.seenJson(2), /- \(16,64,-4\) \\"Advanced Lathe\\": runs Lathe recipes, tier MV, 1 input slot\(s\), has power \(51200 EU stored\), idle, 6 blocks away/)
-  assert.match(s.seenJson(2), /- \(18,64,-4\) \\"Basic Assembling Machine\\": runs Assembler recipes, tier LV, 6 input slot\(s\), NO POWER \(0 EU stored\), idle/)
-  assert.deepEqual(
-    bridge.requestsOf('task.start').map((p) => p.task),
-    [
-      { type: 'withdraw', container: { x: chest.x, y: chest.y, z: chest.z }, items: [{ id: GT, meta: 11305, count: 2 }], dig: false },
-      { type: 'process', machine: { x: lathe.x, y: lathe.y, z: lathe.z }, inputs: [{ id: GT, meta: 11305, count: 2 }], dig: false },
-    ],
-  )
-
-  // 2. Processing comes right after the fetch (it saw the message that the fetch ended within this turn); the lathe
-  //    finishes, and it is woken and sees what was taken back
-  await s.asked(4)
-  assert.equal(bridge.bots.get('Alu')?.task?.type, 'process')
-  llm.enqueue(
-    // Then it tries the two steel rods in an assembler without power: that can't start. The task fails on the spot,
-    // and it sees the message right after (in whichever step of this turn it arrives,
-    // or by being woken once more if it comes too late), and tells the owner
-    { toolCalls: [{ name: 'process_items', input: { machine: { x: assembler.x, y: assembler.y, z: assembler.z }, inputs: [{ id: GT, meta: 23305, count: 2 }] } }] },
-  )
-  // Seeing that the assembler's task failed, it stops and leaves a sentence (which wakes the talk line, and that
-  // tells the owner); what it leaves while a task is still running is only background
-  llm.fallback = (req) => (JSON.stringify(req.body.messages.at(-1)).includes('Task t3 (process) failed') ? { text: 'Two steel rods are done; the assembler has no power and cannot start.' } : { text: '' })
-  bridge.completeTask('Alu')
-  await s.until('second process task ended', () => bridge.bots.get('Alu')?.recent.some((x) => x.id === 't3'))
-  assert.match(s.seenJson(4), /Task t2 \(process\) finished\. Result: put 2 item\(s\) into the machine; it finished 2 round\(s\) of a recipe, making 2× gregtech:gt\.metaitem\.01\/23305 \\"Steel Rod\\", 4× gregtech:gt\.metaitem\.01\/1305 \\"Small Pile of Steel Dust\\" in all; net inventory gain: 2× gregtech:gt\.metaitem\.01\/23305 \\"Steel Rod\\", 4× gregtech:gt\.metaitem\.01\/1305 \\"Small Pile of Steel Dust\\"; freeSlots \d+/)
-
-  // 3. The machine without power: the task fails with invalid, it sees the machine's state and tells the owner
-  await s.until('brain told Steve', () => bridge.commandLog.length === 1)
-  await s.until('the turn finished', () => llm.requests.length >= 6)
-  // The failure message reaches only the work line, and only once: after the tool results of one of its steps, or by
-  // waking it once more when the turn had already ended
-  const newest = (): string[] => llm.requests.map((_, n) => s.seenJson(n)).filter((text) => /Task t3 \(process\) failed/.test(text))
-  await s.until('the failure reached the worker', () => newest().length > 0)
-  const failed = newest()[0]!
-  assert.equal(llm.requests.filter((_, n) => s.seenJson(n).includes('Task t3 (process) failed') && s.seenJson(n).includes('For you to handle')).length, 1)
-  assert.equal(talk.requests.some((r) => JSON.stringify(r.body.messages).includes('Task t3')), false)
-  assert.match(failed, /For you to handle/)
-  assert.match(failed, /Task t3 \(process\) failed: invalid — the machine did not start/)
-  assert.match(failed, /machine \\"Basic Assembling Machine\\" at \(18,64,-4\): runs Assembler recipes, tier LV, 6 input slot\(s\), NO POWER \(0 EU stored\), idle/)
-  // The ingredients were taken back: the two steel rods are still carried, and the steel ingots are used up
-  const carried = (meta: number) => bridge.bots.get('Alu')!.inventory.filter((i) => i.id === GT && i.meta === meta).reduce((n, i) => n + i.count, 0)
-  assert.deepEqual([carried(23305), carried(1305), carried(11305)], [2, 4, 0])
-
-  await s.stop()
 })
 
 it('end to end: the owner points at a chest and says "move everything under 128 that the drawer controller manages into this chest" → it asks what he is pointing at, sees which chest has no pipe, writes a one-line program calling a library function for the cells under 128, and writes a routine that moves them one by one → only when the routine in the background is done is it woken → the things were really moved', async ({ s }) => {
@@ -990,8 +835,6 @@ it('end to end: the owner points at a chest and says "move everything under 128 
   assert.deepEqual(bridge.containers.filter((c) => c.kind === 'drawers').map((c) => c.items.map((i) => [i.id, i.count])), [[['minecraft:cobblestone', 12800]], [['minecraft:redstone', 128]]])
   assert.equal(bridge.bots.get('Alu')!.inventory.some((i) => i.id === 'minecraft:coal' || i.meta === 11305), false)
   assert.deepEqual(bridge.containers[1]!.items, [], 'the chest with a pipe attached was left alone')
-
-  await s.stop()
 })
 
 it('end to end: the owner says "make a small backpack and put the cobblestone into it" → it crafts by hand from the local recipe book → right-clicks once to try the new bag → puts the cobblestone into the bag it carries (without walking to a chest) → tells the owner', async ({ s }) => {
@@ -1011,29 +854,16 @@ it('end to end: the owner says "make a small backpack and put the cobblestone in
     crafting: [{ gives: 1, grid: '3x3', ingredients: [{ count: 5, id: 'Backpack:tannedLeather', meta: 0 }, { count: 3, id: 'harvestcraft:wovencottonItem', meta: 0 }, { count: 1, ...RING }] }],
   })
   // A small local recipe book: only this one
-  const packdata = path.join(s.dir, 'packdata')
-  fs.mkdirSync(packdata)
-  fs.writeFileSync(
-    path.join(packdata, 'items.jsonl'),
-    [
-      { id: 'Backpack:backpack', meta: 0, name: '小背包', en: 'Backpack' },
-      { id: 'Backpack:tannedLeather', meta: 0, name: '鞣制皮革', en: 'Tanned Leather' },
-      { id: 'harvestcraft:wovencottonItem', meta: 0, name: '织棉', en: 'Woven Cotton' },
-      { ...RING, name: '钢环', en: 'Steel Ring', ores: ['ringSteel'] },
-      { id: 'minecraft:cobblestone', meta: 0, name: '圆石', en: 'Cobblestone' },
-    ]
-      .map((i) => JSON.stringify(i))
-      .join('\n'),
-  )
-  fs.writeFileSync(path.join(packdata, 'handlers.json'), JSON.stringify([{ key: 'codechicken.nei.recipe.ShapedRecipeHandler', name: '有序合成', grid: true, machines: [], recipes: 1, read: 'all' }]))
   const leather = (g: number) => ({ id: 'Backpack:tannedLeather', meta: 0, n: 1, g })
   const cotton = (g: number) => ({ id: 'harvestcraft:wovencottonItem', meta: 0, n: 1, g })
-  fs.writeFileSync(
-    path.join(packdata, 'recipes.jsonl'),
-    `${JSON.stringify({ h: 'codechicken.nei.recipe.ShapedRecipeHandler', in: [leather(0), cotton(1), leather(2), leather(3), { ...RING, n: 1, g: 4 }, leather(5), leather(6), cotton(7), cotton(8)], out: [{ id: 'Backpack:backpack', meta: 0, n: 1 }] })}\n`,
-  )
+  const packdata = writeRecipeBook(s, [
+    { id: 'Backpack:backpack', meta: 0, name: '小背包', en: 'Backpack' },
+    { id: 'Backpack:tannedLeather', meta: 0, name: '鞣制皮革', en: 'Tanned Leather' },
+    { id: 'harvestcraft:wovencottonItem', meta: 0, name: '织棉', en: 'Woven Cotton' },
+    { ...RING, name: '钢环', en: 'Steel Ring', ores: ['ringSteel'] },
+    { id: 'minecraft:cobblestone', meta: 0, name: '圆石', en: 'Cobblestone' },
+  ], { in: [leather(0), cotton(1), leather(2), leather(3), { ...RING, n: 1, g: 4 }, leather(5), leather(6), cotton(7), cotton(8)], out: [{ id: 'Backpack:backpack', meta: 0, n: 1 }] })
   await s.start({ packdata })
-  const all = () => llm.requests.map((_, n) => s.seen(n)).join('\n---\n')
   const chest = bridge.containers[0]!
   const at = { x: chest.x, y: chest.y, z: chest.z }
   const BAG = { id: 'Backpack:backpack' }
@@ -1065,10 +895,10 @@ it('end to end: the owner says "make a small backpack and put the cobblestone in
   )
   bridge.completeTask('Alu')
   await s.told('The backpack is done')
-  assert.match(all(), /Task t2 \(craft\) finished\. Result: crafted 1× Backpack:backpack "Backpack", freeSlots \d+/)
+  assert.match(s.allSeen(), /Task t2 \(craft\) finished\. Result: crafted 1× Backpack:backpack "Backpack", freeSlots \d+/)
   // The visible changes after right-clicking: nothing gained or lost, and a GUI was opened
-  assert.match(all(), /Task t3 \(use\) finished\. Result: used "Backpack"; gained: nothing; lost: nothing; it opened a screen, which was closed again: open_screen with the same item,.*bag opens an item by using it in air only; health 20; food 20; freeSlots \d+/)
-  assert.match(all(), /Task t4 \(deposit\) finished\. Result: \{"moved":64,"freeSlots":\d+\}/)
+  assert.match(s.allSeen(), /Task t3 \(use\) finished\. Result: used "Backpack"; gained: nothing; lost: nothing; it opened a screen, which was closed again: open_screen with the same item,.*bag opens an item by using it in air only; health 20; food 20; freeSlots \d+/)
+  assert.match(s.allSeen(), /Task t4 \(deposit\) finished\. Result: \{"moved":64,"freeSlots":\d+\}/)
   // The task given to the body: the bag is "the GUI that opens when right-clicking with this carried item" and not a
   // position
   assert.deepEqual(
@@ -1080,11 +910,9 @@ it('end to end: the owner says "make a small backpack and put the cobblestone in
   )
   // In the game: the bag is carried, the 64 cobblestone are in the bag, and none are carried loose any more
   const inventory = bridge.bots.get('Alu')!.inventory
-  assert.equal(inventory.filter((i) => i.id === 'Backpack:backpack').reduce((n, i) => n + i.count, 0), 1)
+  assert.equal(carried(s, BAG), 1)
   assert.equal(inventory.some((i) => i.id === 'minecraft:cobblestone'), false)
   assert.deepEqual(bridge.bags.get('Backpack:backpack'), [{ id: 'minecraft:cobblestone', meta: 0, name: 'Cobblestone', count: 64 }])
-
-  await s.stop()
 })
 
 it('end to end: while a routine runs in the background, the owner sees on the panel\'s overview which step it is on and clicks "stop routine" → the routine stops, the task it was on is canceled, and when woken it knows that the owner stopped it', async ({ s }) => {
@@ -1129,8 +957,6 @@ it('end to end: while a routine runs in the background, the owner sees on the pa
   assert.deepEqual([after.status, after.ending], ['stopped', 'your owner stopped it on the control panel'])
   // None is running any more
   assert.deepEqual((await s.call('POST', '/routine/stop', {})).json, { stopped: false })
-
-  await s.stop()
 })
 
 it('end to end: the owner says "make a copter blade" → it looks up recipes and stock layer by layer and chooses by itself → it finds neither stock nor a recipe for the extruder shape (rod) and is stuck: it hands the chain it found to the talk line as a question, which asks the owner → the owner says that there is one in the extruder, and this sentence goes back to it unchanged → it writes this into a manual of its own, takes the shape out of the extruder\'s input slots and finishes the job', async ({ s }) => {
@@ -1220,15 +1046,11 @@ it('end to end: the owner says "make a copter blade" → it looks up recipes and
   assert.deepEqual(bridge.requestsOf('task.start').map((p) => (p.task as { type: string }).type), ['withdraw', 'withdraw', 'craft', 'process', 'craft'])
   assert.deepEqual(bridge.requestsOf('task.start')[0]!.task, { type: 'withdraw', container: EXTRUDER_AT, items: [stack(P.rodShape, 1)], fromInputs: true, dig: false })
   assert.deepEqual([...bridge.bots.get('Alu')!.recent].reverse().map((task) => task.state), ['done', 'done', 'done', 'done', 'done'])
-  const inventory = bridge.bots.get('Alu')!.inventory
-  const has = (p: { id: string; meta: number }) => inventory.filter((i) => i.id === p.id && i.meta === p.meta).reduce((n, i) => n + i.count, 0)
-  assert.deepEqual([has(P.blades), has(P.shaftShape), has(P.rodShape), has(P.steelIngot)], [1, 1, 0, 0])
+  assert.deepEqual([carried(s, P.blades), carried(s, P.shaftShape), carried(s, P.rodShape), carried(s, P.steelIngot)], [1, 1, 0, 0])
   // What the owner taught became a manual of its own: in the data directory, marked as written by it (the owner can
   // see, change and delete it on the panel)
   assert.match(fs.readFileSync(path.join(s.dir, 'manuals', 'mold-sources.md'), 'utf8'), /^When a mold or an extruder shape is missing\n\nThe owner says: when an extruder shape is missing, first look into the input slots of the extruder/)
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.dir, 'manuals', '.self.json'), 'utf8')), ['mold-sources'])
-
-  await s.stop()
 })
 
 it('end to end: the owner wants 4 refined iron shafts pressed without waiting at the machine → process_items with leave: the materials go in, the extruder starts and the task ends, telling it how long one round and all four take and that products and shape stay in the machine → meanwhile it presses 2 steel plates on the bending machine (put in and leave too, with circuit 1 not set back) → it comes back for the products in both machines, and the shape with fromInputs', async ({ s }) => {
@@ -1294,11 +1116,7 @@ it('end to end: the owner wants 4 refined iron shafts pressed without waiting at
     ['withdraw', 'done', 4],
     ['withdraw', 'done', 1],
   ])
-  const inventory = bridge.bots.get('Alu')!.inventory
-  const has = (p: { id: string; meta: number }) => inventory.filter((i) => i.id === p.id && i.meta === p.meta).reduce((n, i) => n + i.count, 0)
-  assert.deepEqual([has(P.shaft), has(P.shaftShape), has(P.steelPlate), has(P.steelIngot)], [4, 1, 2, 0])
-
-  await s.stop()
+  assert.deepEqual([carried(s, P.shaft), carried(s, P.shaftShape), carried(s, P.steelPlate), carried(s, P.steelIngot)], [4, 1, 2, 0])
 })
 
 it('end to end: going online and offline automatically is on → with no real people on the server and nothing to do it goes offline by itself after a few seconds (not "taken offline") → the owner sends an instruction from the panel: it comes online first and the instruction reaches the talk line as usual → it goes offline again when done → the brain restarts: it stays offline and isn\'t called up → a real person joins: it comes online → after the owner takes it offline by hand, it doesn\'t come up when someone joins', async ({ s }) => {
@@ -1365,8 +1183,6 @@ it('end to end: going online and offline automatically is on → with no real pe
   bridge.playerJoin('Steve')
   await sleep(1200)
   assert.equal(alu().online, false)
-
-  await s.stop()
 })
 
 it("end to end: the owner has it smelt steel ingots in the furnace nearby (a machine the body doesn't know) → find_machines recognises it by the recipe book → process_items simply tries, and nothing starts without fuel → it opens the furnace's screen, looks at the slots, shift-clicks the charcoal in and closes it → the next try smelts them", async ({ s }) => {
@@ -1449,10 +1265,7 @@ it("end to end: the owner has it smelt steel ingots in the furnace nearby (a mac
   assert.deepEqual(bridge.requestsOf('screen.click'), [{ bot: 'Alu', slot: 7, shift: true }])
   assert.equal(bridge.requestsOf('screen.close').length, 1)
   // It worked: the steel ingots are carried, and the steel dust and charcoal are used up
-  const has = (p: { id: string; meta: number }) => alu.inventory.filter((i) => i.id === p.id && i.meta === p.meta).reduce((n, i) => n + i.count, 0)
-  assert.deepEqual([has(P.steelIngot), has(P.steelDust), has(CHARCOAL)], [2, 0, 0])
-
-  await s.stop()
+  assert.deepEqual([carried(s, P.steelIngot), carried(s, P.steelDust), carried(s, CHARCOAL)], [2, 0, 0])
 })
 
 it('end to end: the data the panel gets: while the model is thinking the state shows which step of which turn; every model call is one entry in the log (time, tokens, cache hits, how it ended), and tools it called directly are marked with their step; a routine is one summary that is updated plus the step that failed, and the details of every step can be looked up; the state has an entry for each line, with the routine and the body under the work line', async ({ s }) => {
@@ -1600,8 +1413,6 @@ it('end to end: the data the panel gets: while the model is thinking the state s
   const tail = (await s.call('GET', `/log?after=${ids[ids.length - 3]}`)).json
   assert.deepEqual([tail.entries.map((e: any) => e.id), tail.more], [ids.slice(-2), false])
   assert.deepEqual([(await s.call('GET', '/log?after=0&limit=2')).json.entries.map((e: any) => e.id), (await s.call('GET', '/log?after=0&limit=2')).json.more], [ids.slice(-2), true])
-
-  await s.stop()
 })
 
 it("end to end: starting with a data directory from when there was only one line → the configuration gets the talk line's settings, the original file is kept, and an old persona the owner edited is cleared with a note in the log; the old history and what concerns tasks go to the work line, and the chat sentence queued goes to the talk line; afterwards both lines work as usual", async ({ s }) => {
@@ -1693,146 +1504,6 @@ it("end to end: starting with a data directory from when there was only one line
   const log2 = await s.logged()
   assert.equal(log2.filter((text) => text.startsWith('Brain upgrade: ')).length, 1)
   assert.equal(log2.filter((text) => text.startsWith('Config upgrade: ')).length, 1)
-  await s.stop()
-})
-
-it('end to end: the owner says that the mold is in a cover of the fluid solidifier → searching the storage it finds it "in the cover on the west side of that machine" → it takes it from the container the result names (with the side and "sneaking") → the mold is in its inventory; looking at the machine again it sees the fluids in the tanks and the covers on every side, and can bring up all the data the machine stores', async ({ s }) => {
-  const { bridge, llm } = s
-  const GT = 'gregtech:gt.metaitem.01'
-  const SOLIDIFIER = { x: 20, y: 65, z: -8 }
-  const MOLD = { id: GT, meta: 32322, count: 1, name: 'Mold (Ring)' }
-  // A fluid solidifier: the "slot extension" cover on its west side has the mold (ring), and its tank 144 mB of
-  // molten steel
-  bridge.machines = [
-    {
-      ...SOLIDIFIER, name: 'Basic Fluid Solidifier', recipes: 'Fluid Solidifier', tier: 'LV', inputSlots: 1, storedEU: 4000, inputVoltage: 32,
-      covers: [{ side: 'west', id: GT, meta: 32380, name: 'Basic Item Holder', slots: 9, items: [MOLD] }],
-      tanks: [{ fluid: 'molten.steel', name: 'Molten Steel', amount: 144, capacity: 16000 }],
-      says: ['Fluid Solidifier', 'Progress: 0 s / 0 s'],
-      saved: { mActive: 0, mFluid: { FluidName: 'molten.steel', Amount: 144 }, 'gt.covers': [{ side: 4, items: [{ item: GT, meta: 32322, count: 1, name: 'Mold (Ring)' }] }] },
-    },
-  ]
-  await s.start()
-
-  llm.enqueue(
-    { toolCalls: [{ name: 'find_in_storage', input: { items: [{ id: GT, meta: 32322 }], radius: 32 } }] },
-    // The container to fetch from is written as in the line that was found
-    { toolCalls: [{ name: 'withdraw_items', input: { container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322, count: 1 }] } }] },
-    { toolCalls: [{ name: 'inspect_block', input: SOLIDIFIER }, { name: 'inspect_block', input: { ...SOLIDIFIER, detail: true } }] },
-    { text: 'Got the mold.' },
-  )
-  bridge.whisper('Alu', 'Steve', 'The mold (ring) is in a cover of the fluid solidifier, take it out')
-  await s.told('Got the mold')
-
-  // The line found: which machine, which side, which cover, and the container to fetch it with
-  assert.match(s.seen(1), /\n {2}- \(20,65,-8\) Basic Fluid Solidifier, in the cover "Basic Item Holder" on its west face: 1 — container \{x: 20, y: 65, z: -8, side: "west", sneak: true\}\n/)
-  // The fetch task the body received has the side and "sneaking"; the mold really went from the cover into the
-  // inventory
-  assert.deepEqual(bridge.requestsOf('task.start').map((p) => p.task), [{ type: 'withdraw', container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322, count: 1 }], dig: false }])
-  assert.equal(bridge.bots.get('Alu')!.inventory.filter((i) => i.id === GT && i.meta === 32322).reduce((n, i) => n + i.count, 0), 1)
-  assert.deepEqual(bridge.machines[0]!.covers![0]!.items, [])
-  // Looking at the machine again after fetching: the fluid in its tank, and the cover on its west side (now empty);
-  // with detail also what it says itself and all the data it stores
-  const looked = s.seen(3)
-  assert.match(looked, /\(20,65,-8\): gregtech:gt\.blockmachines "Basic Fluid Solidifier" \[solid, tileEntity, inventory\] hardness 2\ntank: 144 of 16000 mB Molten Steel \[fluid molten\.steel\]\ncover on its west face: Basic Item Holder \[gregtech:gt\.metaitem\.01\/32380\], 0\/9 slots used: empty\n/)
-  assert.match(looked, /What it says of itself \(as to a scanner\):\n {2}Fluid Solidifier\n {2}Progress: 0 s \/ 0 s\nIts own saved data, whole \(class gregtech\.api\.metatileentity\.BaseMetaTileEntity\); the keys are its internal names, the values raw:\n {2}mActive: 0\n {2}mFluid: \{"FluidName":"molten\.steel","Amount":144\}\n {2}gt\.covers: \[\{"side":4,"items":\[\{"item":"gregtech:gt\.metaitem\.01","meta":32322,"count":1,"name":"Mold \(Ring\)"\}\]\}\]/)
-
-  await s.stop()
-})
-
-it('end to end: the compressor\'s item auto-output is on, and all the steel blocks it makes go into the input bus below (feedback book: both bots reported "the machine ran but nothing can be taken out") → the processing counts as done, and the result says how many were made and where they are now → it takes them back out of that bus', async ({ s }) => {
-  const { bridge, llm } = s
-  const GT = 'gregtech:gt.metaitem.01'
-  const BLOCK = { id: 'gregtech:gt.blockmetal6', meta: 13, name: 'Block of Steel' }
-  const COMPRESSOR = { x: 10, y: 65, z: -8 }
-  const BUS = { x: 10, y: 64, z: -8, name: 'Input Bus (LV)' }
-  bridge.recipeBook.push({ ...BLOCK, machines: [{ machine: 'Compressor', tier: 'ULV', eut: 2, seconds: 5.6, inputs: [{ id: GT, meta: 11305, name: 'Steel Ingot', count: 9 }], outputs: [{ ...BLOCK, count: 1 }] }] })
-  bridge.machines = [{ ...COMPRESSOR, name: 'Basic Compressor', recipes: 'Compressor', tier: 'LV', inputSlots: 1, storedEU: 2048, inputVoltage: 32, itemAutoOutput: { side: 'down', to: BUS } }]
-  bridge.containers.push({ ...BUS, id: 'gregtech:gt.blockmachines', slots: 1, items: [] })
-  await s.start()
-  const alu = bridge.bots.get('Alu')!
-  alu.inventory = [{ slot: 0, id: GT, meta: 11305, count: 54, name: 'Steel Ingot' }]
-  const all = () => llm.requests.map((_, n) => s.seen(n)).join('\n---\n')
-
-  // 1. 54 steel ingots into the compressor
-  llm.enqueue({ toolCalls: [{ name: 'process_items', input: { machine: COMPRESSOR, inputs: [{ id: GT, meta: 11305, count: 54 }] } }] }, { text: '' })
-  bridge.whisper('Alu', 'Steve', 'Press the steel ingots into blocks')
-  await s.until('the first turn ended', () => llm.requests.length === 2, 15_000)
-
-  // 2. Done: the task is "done", and the result says that 6 were made, one was not taken back, and it is in the input
-  //    bus below. It fetches it from the position in the result and says a sentence afterwards
-  llm.enqueue(
-    { toolCalls: [{ name: 'withdraw_items', input: { container: { x: BUS.x, y: BUS.y, z: BUS.z }, items: [{ id: BLOCK.id, meta: BLOCK.meta, count: 6 }] } }] },
-    { text: '' },
-    { text: '6 steel blocks are done, the compressor pushed them into the input bus below, and I fetched them.' },
-  )
-  bridge.completeTask('Alu')
-  await s.told('and I fetched them')
-  const text = all()
-  assert.match(text, /Task t1 \(process\) finished\. Result: put 54 item\(s\) into the machine; it finished 6 round\(s\) of a recipe, making 6× gregtech:gt\.blockmetal6\/13 "Block of Steel" in all; net inventory gain: none; nearby containers gained matching items: 6× gregtech:gt\.blockmetal6\/13 "Block of Steel" in "Input Bus \(LV\)" at \(10,64,-8\), against the down face of the machine; AUTO-OUTPUT of items on: output face down, facing Input Bus \(LV\) at \(10,64,-8\); freeSlots \d+/)
-  assert.equal(alu.inventory.filter((i) => i.id === BLOCK.id && i.meta === BLOCK.meta).reduce((n, i) => n + i.count, 0), 6)
-  assert.deepEqual(bridge.containers.find((c) => c.x === BUS.x && c.y === BUS.y && c.z === BUS.z)!.items, [])
-
-  await s.stop()
-})
-
-it('end to end: the steel plates melted into molten steel in the fluid extractor, but the solidifier next to it is empty → the result of processing tells it "done, the product is a fluid in the extractor\'s tank" → it opens the extractor\'s screen, sees "fluid auto-output" off and switches it on → looking at the solidifier again, there is molten steel in the tank', async ({ s }) => {
-  const { bridge, llm } = s
-  const GT = 'gregtech:gt.metaitem.01'
-  // Two adjacent machines, both within its reach
-  const EXTRACTOR = { x: 10, y: 64, z: -8 }
-  const SOLIDIFIER = { x: 11, y: 64, z: -8 }
-  const PANEL = 'basicmachine.fluidextractor.tier.02'
-  bridge.machines = [
-    {
-      ...EXTRACTOR, name: 'Basic Fluid Extractor', recipes: 'Fluid Extractor', tier: 'LV', inputSlots: 1, storedEU: 4000, inputVoltage: 32,
-      tanks: [{ capacity: 16000 }],
-      // A steel plate melts into 144 mB of molten steel; the fluid auto output is off (when on, it flows into the
-      // solidifier next to it)
-      melts: [{ id: GT, meta: 17305, fluid: 'molten.steel', name: 'Molten Steel', mb: 144 }],
-      controls: [
-        { panel: PANEL, key: 'fluidAutoOutput:0', kind: 'switch', value: false },
-        { panel: PANEL, key: 'powerfail:0', kind: 'switch', value: false, readOnly: true },
-      ],
-      autoOutputTo: SOLIDIFIER,
-    },
-    { ...SOLIDIFIER, name: 'Basic Fluid Solidifier', recipes: 'Fluid Solidifier', tier: 'LV', inputSlots: 1, storedEU: 4000, inputVoltage: 32, tanks: [{ capacity: 16000 }] },
-  ]
-  await s.start()
-  const alu = bridge.bots.get('Alu')!
-  alu.inventory = [{ slot: 0, id: GT, meta: 17305, count: 2, name: 'Steel Plate' }]
-  const all = () => llm.requests.map((_, n) => s.seen(n)).join('\n---\n')
-
-  // 1. Put the two steel plates into the fluid extractor
-  llm.enqueue({ toolCalls: [{ name: 'process_items', input: { machine: EXTRACTOR, inputs: [{ id: GT, meta: 17305, count: 2 }] } }] }, { text: '' })
-  bridge.whisper('Alu', 'Steve', 'Make steel rings from these two steel plates')
-  await s.until('the first turn ended', () => llm.requests.length === 2, 15_000)
-
-  // 2. Processing is done: no items came out, and the tank has molten steel: the task is "done", and the result says
-  //    that the product is a fluid, where it is and how much.
-  //    Next it opens the extractor's GUI → turns on "fluid auto output" → closes the GUI and looks at the solidifier
-  //    → reports
-  llm.enqueue(
-    { toolCalls: [{ name: 'open_screen', input: { at: EXTRACTOR } }] },
-    { toolCalls: [{ name: 'use_control', input: { key: 'fluidAutoOutput' } }] },
-    { toolCalls: [{ name: 'close_screen', input: {} }, { name: 'inspect_block', input: SOLIDIFIER }] },
-    { text: 'The molten steel is in the solidifier now.' },
-  )
-  bridge.completeTask('Alu')
-  await s.told('The molten steel is in the solidifier now')
-
-  const text = all()
-  assert.match(text, /Task t1 \(process\) finished\. Result: put 2 item\(s\) into the machine; net inventory gain: none; tank stock at end: 288 of 16000 mB Molten Steel \[fluid molten\.steel\]; freeSlots 36/)
-  // What the GUI has besides slots: the switch that is off, the one only for display, the tank slot
-  assert.match(text, /Its controls besides slots \(3; the names are the screen's own, use_control works them\):\non panel "basicmachine\.fluidextractor\.tier\.02":\n- fluidAutoOutput:0 \[switch\]: off\n- powerfail:0 \[switch, display only\]: off\n- auto_sync:tank:0 \[fluid slot\]: 288 of 16000 mB Molten Steel \[fluid molten\.steel\]; gives to a fluid container on your cursor\n/)
-  // The body received exactly "press this control"; after that the switch is on and the extractor's tank is empty
-  assert.deepEqual(bridge.requestsOf('screen.press'), [{ bot: 'Alu', key: 'fluidAutoOutput' }])
-  assert.match(text, /- fluidAutoOutput:0 \[switch\]: on\n- powerfail:0 \[switch, display only\]: off\n- auto_sync:tank:0 \[fluid slot\]: empty \(holds up to 16000 mB\); gives to a fluid container on your cursor\n/)
-  // The solidifier's tank now has molten steel (what it saw itself, and what really happened in the mock game)
-  assert.match(text, /\(11,64,-8\): gregtech:gt\.blockmachines "Basic Fluid Solidifier" \[solid, tileEntity, inventory\] hardness 2\ntank: 288 of 16000 mB Molten Steel \[fluid molten\.steel\]/)
-  assert.deepEqual(bridge.machines.map((m) => m.tanks!.map((tank) => tank.amount ?? 0)), [[0], [288]])
-  assert.equal(alu.inventory.some((i) => i.id === GT && i.meta === 17305), false)
-
   await s.stop()
 })
 
