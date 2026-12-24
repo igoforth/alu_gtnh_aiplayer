@@ -21,6 +21,7 @@ import net.minecraft.util.StatCollector;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.oredict.OreDictionary;
 
+import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -65,24 +66,9 @@ public final class RecipeBook {
     }
 
     /** One recipe of a GregTech machine. */
-    public static final class Machine {
-
-        public final String machine;
-        public final ItemStack[] in, out;
-        public final FluidStack[] fluidIn, fluidOut;
-        public final int eut, ticks;
-
-        Machine(String machine, ItemStack[] in, ItemStack[] out, FluidStack[] fluidIn, FluidStack[] fluidOut, int eut,
-            int ticks) {
-            this.machine = machine;
-            this.in = in;
-            this.out = out;
-            this.fluidIn = fluidIn;
-            this.fluidOut = fluidOut;
-            this.eut = eut;
-            this.ticks = ticks;
-        }
-    }
+    @Desugar
+    public record Machine(
+        String machine, ItemStack[] in, ItemStack[] out, FluidStack[] fluidIn, FluidStack[] fluidOut, int eut, int ticks) {}
 
     private static volatile RecipeBook ready;
     private static volatile boolean building;
@@ -184,8 +170,7 @@ public final class RecipeBook {
         for (Object o : new ArrayList<Object>(
             CraftingManager.getInstance()
                 .getRecipeList())) {
-            if (!(o instanceof IRecipe)) continue;
-            IRecipe r = (IRecipe) o;
+            if (!(o instanceof IRecipe r)) continue;
             ItemStack out;
             try {
                 out = r.getRecipeOutput();

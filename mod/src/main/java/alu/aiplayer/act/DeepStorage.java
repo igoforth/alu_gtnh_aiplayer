@@ -8,6 +8,8 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 
+import com.github.bsideup.jabel.Desugar;
+
 import alu.aiplayer.AiPlayerMod;
 
 /**
@@ -81,16 +83,8 @@ public final class DeepStorage {
     }
 
     /** One kind of item it holds and how many: the item's own stack size means nothing. */
-    public static final class Held {
-
-        public final ItemStack item;
-        public final long count;
-
-        Held(ItemStack item, long count) {
-            this.item = item;
-            this.count = count;
-        }
-    }
+    @Desugar
+    public record Held(ItemStack item, long count) {}
 
     /** What it holds, each kind once with its real count; empty when it is empty or cannot be read. */
     public static List<Held> contents(TileEntity te) {

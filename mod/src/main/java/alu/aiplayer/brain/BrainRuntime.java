@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -112,18 +113,8 @@ public final class BrainRuntime {
         }
     }
 
-    private static final class Manifest {
-
-        final String brainSha256;
-        final Map<String, String> files;
-        final NodePins node;
-
-        Manifest(String brainSha256, Map<String, String> files, NodePins node) {
-            this.brainSha256 = brainSha256;
-            this.files = files;
-            this.node = node;
-        }
-    }
+    @Desugar
+    private record Manifest(String brainSha256, Map<String, String> files, NodePins node) {}
 
     private final File root;
     private final String platform;

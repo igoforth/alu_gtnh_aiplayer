@@ -27,6 +27,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -101,19 +102,13 @@ public final class BridgeServer {
     }
 
     /** The client behind a request. */
-    public static final class Caller {
-
-        public final Role role;
+    @Desugar
+    public record Caller(
+        Role role,
         /** Which of the mod's brain identities this is; null for the token file's clients. */
-        public final String identity;
+        String identity,
         /** Whether the mod started this client and gave it its token. */
-        public final boolean managed;
-
-        Caller(Role role, String identity, boolean managed) {
-            this.role = role;
-            this.identity = identity;
-            this.managed = managed;
-        }
+        boolean managed) {
 
         @Override
         public String toString() {
@@ -121,35 +116,15 @@ public final class BridgeServer {
         }
     }
 
-    private static final class Method {
-
-        final Set<Role> roles;
+    @Desugar
+    private record Method(
+        Set<Role> roles,
         /** One of the two is set. */
-        final CallerHandler handler;
-        final LaterHandler later;
-
-        Method(Set<Role> roles, CallerHandler handler, LaterHandler later) {
-            this.roles = roles;
-            this.handler = handler;
-            this.later = later;
-        }
-    }
+        CallerHandler handler, LaterHandler later) {}
 
     /** A request whose answer has not come yet. */
-    private static final class Waiting {
-
-        final Conn conn;
-        final JsonElement id;
-        final String method;
-        final Later later;
-
-        Waiting(Conn conn, JsonElement id, String method, Later later) {
-            this.conn = conn;
-            this.id = id;
-            this.method = method;
-            this.later = later;
-        }
-    }
+    @Desugar
+    private record Waiting(Conn conn, JsonElement id, String method, Later later) {}
 
     private static final int MAX_LINE_BYTES = 4 * 1024 * 1024;
     private static final int MAX_HELLO_BYTES = 4096;
@@ -589,27 +564,11 @@ public final class BridgeServer {
         return sb.toString();
     }
 
-    private static final class BufferedEvent {
+    @Desugar
+    private record BufferedEvent(long seq, String line) {}
 
-        final long seq;
-        final String line;
-
-        BufferedEvent(long seq, String line) {
-            this.seq = seq;
-            this.line = line;
-        }
-    }
-
-    private static final class Incoming {
-
-        final Conn conn;
-        final String line;
-
-        Incoming(Conn conn, String line) {
-            this.conn = conn;
-            this.line = line;
-        }
-    }
+    @Desugar
+    private record Incoming(Conn conn, String line) {}
 
     private final class Conn {
 

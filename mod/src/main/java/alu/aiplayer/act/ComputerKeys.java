@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import com.github.bsideup.jabel.Desugar;
+
 /**
  * What a client sends to an OpenComputers screen for a key: a character and a key code, once going down and once
  * coming up. The codes are LWJGL 2's, laid out as on a US keyboard, since that is what the programs on the computer
@@ -21,17 +23,8 @@ public final class ComputerKeys {
     public static final int ENTER = 28;
 
     /** One key going down or coming up. */
-    public static final class Stroke {
-
-        public final boolean down;
-        public final char character;
-        public final int code;
-
-        Stroke(boolean down, char character, int code) {
-            this.down = down;
-            this.character = character;
-            this.code = code;
-        }
+    @Desugar
+    public record Stroke(boolean down, char character, int code) {
 
         @Override
         public String toString() {

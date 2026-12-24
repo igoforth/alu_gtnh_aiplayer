@@ -87,8 +87,7 @@ public final class CommandAiPlayer extends CommandBase {
                     String name = arg(sender, args);
                     double[] pos = null;
                     Integer dim = null;
-                    if (sender instanceof EntityPlayerMP) {
-                        EntityPlayerMP p = (EntityPlayerMP) sender;
+                    if (sender instanceof EntityPlayerMP p) {
                         pos = new double[] { p.posX, p.posY, p.posZ };
                         dim = p.dimension;
                     }

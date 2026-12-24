@@ -59,8 +59,7 @@ public final class Nbt {
                 if (rest.startsWith(".")) rest = rest.substring(1);
                 continue;
             }
-            if (!(here instanceof NBTTagCompound)) return null;
-            NBTTagCompound c = (NBTTagCompound) here;
+            if (!(here instanceof NBTTagCompound c)) return null;
             // Keys may hold dots themselves ("gt.covers"): the longest key that fits wins.
             String key = null;
             for (Object k : c.func_150296_c()) {
@@ -90,8 +89,7 @@ public final class Nbt {
 
     private static JsonElement json(NBTBase tag, Limits l, int depth) {
         if (tag == null) return new JsonPrimitive("(nothing)");
-        if (tag instanceof NBTTagCompound) {
-            NBTTagCompound c = (NBTTagCompound) tag;
+        if (tag instanceof NBTTagCompound c) {
             JsonObject o = new JsonObject();
             // An item stack is saved under a number that means nothing outside this server: say which item it is.
             ItemStack stack = asStack(c);
@@ -177,8 +175,7 @@ public final class Nbt {
             l.used += v.length * 6;
             return a;
         }
-        if (tag instanceof NBTBase.NBTPrimitive) {
-            NBTBase.NBTPrimitive p = (NBTBase.NBTPrimitive) tag;
+        if (tag instanceof NBTBase.NBTPrimitive p) {
             l.used += 8;
             byte id = tag.getId();
             if (id == 5 || id == 6) return new JsonPrimitive(p.func_150286_g());
@@ -200,8 +197,7 @@ public final class Nbt {
 
     private static void flatten(NBTBase tag, String path, java.util.Map<String, String> out, int depth) {
         if (tag == null || out.size() >= 4000) return;
-        if (tag instanceof NBTTagCompound) {
-            NBTTagCompound c = (NBTTagCompound) tag;
+        if (tag instanceof NBTTagCompound c) {
             if (depth >= 10) {
                 out.put(path, "(" + c.func_150296_c().size() + " keys, " + c.hashCode() + ")");
                 return;
@@ -234,8 +230,7 @@ public final class Nbt {
             out.put(path, v.length <= 16 ? java.util.Arrays.toString(v) : "(" + v.length + " numbers, " + java.util.Arrays.hashCode(v) + ")");
             return;
         }
-        if (tag instanceof NBTBase.NBTPrimitive) {
-            NBTBase.NBTPrimitive v = (NBTBase.NBTPrimitive) tag;
+        if (tag instanceof NBTBase.NBTPrimitive v) {
             byte id = tag.getId();
             out.put(path, id == 5 || id == 6 ? String.valueOf(v.func_150286_g()) : String.valueOf(v.func_150291_c()));
             return;

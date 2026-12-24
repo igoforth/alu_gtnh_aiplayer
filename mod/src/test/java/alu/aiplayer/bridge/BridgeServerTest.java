@@ -50,12 +50,12 @@ class BridgeServerTest {
         server = new BridgeServer("127.0.0.1", 0, tokenFile);
         server.register("echo", params -> params);
         server.register("whoami", (caller, params) -> {
-            JsonObject o = J.obj("role", caller.role.id, "managed", caller.managed);
-            if (caller.identity != null) o.addProperty("identity", caller.identity);
+            JsonObject o = J.obj("role", caller.role().id, "managed", caller.managed());
+            if (caller.identity() != null) o.addProperty("identity", caller.identity());
             return o;
         });
         server.register("leader.only", EnumSet.of(Role.LEADER), (caller, params) -> {
-            return J.obj("by", caller.identity);
+            return J.obj("by", caller.identity());
         });
         server.register("brains.only", EnumSet.of(Role.LEADER, Role.MEMBER), (caller, params) -> new JsonObject());
         server.start();

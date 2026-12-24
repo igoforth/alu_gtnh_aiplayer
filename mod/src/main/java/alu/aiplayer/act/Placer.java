@@ -108,7 +108,7 @@ public final class Placer {
             if (!Orientation.stanceGives(w, b, r, way, x, y, z, p.posX, p.posY, p.posZ, want, Reach.BLOCK_REACH)) continue;
             if (dry) return Result.OUT_OF_REACH;
             Inventories.hold(bot, slot);
-            click(bot, way.sx, way.sy, way.sz, way.side, way.hx, way.hy, way.hz);
+            click(bot, way.sx(), way.sy(), way.sz(), way.side(), way.hx(), way.hy(), way.hz());
             if (isReplaceable(w, x, y, z)) return Result.REJECTED;
             return checked(w, x, y, z, want, out);
         }
@@ -152,9 +152,9 @@ public final class Placer {
         List<Orientation.Way> present = new ArrayList<>();
         boolean joins = false;
         for (Orientation.Way way : giving) {
-            if (isReplaceable(w, way.sx, way.sy, way.sz)) continue;
+            if (isReplaceable(w, way.sx(), way.sy(), way.sz())) continue;
             // Clicking the top or bottom of a slab of the same kind makes the two one double slab instead.
-            if (way.side <= 1 && Orientation.joinsSlab(stack.getItem(), w.getBlock(way.sx, way.sy, way.sz))) {
+            if (way.side() <= 1 && Orientation.joinsSlab(stack.getItem(), w.getBlock(way.sx(), way.sy(), way.sz()))) {
                 joins = true;
                 continue;
             }
@@ -294,9 +294,9 @@ public final class Placer {
         if (present == null || present.isEmpty()) return null;
         java.util.TreeSet<Integer> looks = new java.util.TreeSet<>();
         for (Orientation.Way way : present) {
-            if (!Orientation.readsLook(r, way.m0)) return null;
+            if (!Orientation.readsLook(r, way.m0())) return null;
             for (int q = 0; q < 4; q++) {
-                if (Orientation.apply(r, way.m0, w, b, x, y, z, 1.0e6, 0, 1.0e6, q * 90.0F) == want) looks.add(q);
+                if (Orientation.apply(r, way.m0(), w, b, x, y, z, 1.0e6, 0, 1.0e6, q * 90.0F) == want) looks.add(q);
             }
         }
         if (looks.isEmpty()) return null;

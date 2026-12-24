@@ -22,6 +22,7 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
 
+import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -412,21 +413,21 @@ public final class WorldQueries {
             if (!Drawers.is(d)) continue;
             for (Drawers.Slot slot : Drawers.slots(d)) {
                 all++;
-                boolean holds = slot.prototype != null && slot.count > 0;
+                boolean holds = slot.prototype() != null && slot.count() > 0;
                 if (holds) used++;
-                if (below > 0 && (!holds || slot.count >= below)) continue;
+                if (below > 0 && (!holds || slot.count() >= below)) continue;
                 if (matched++ < offset || slots.size() >= limit) continue;
-                JsonObject o = J.put(J.pos(b[0], b[1], b[2]), "slot", slot.index);
-                if (slot.prototype == null) {
+                JsonObject o = J.put(J.pos(b[0], b[1], b[2]), "slot", slot.index());
+                if (slot.prototype() == null) {
                     o.addProperty("empty", true);
                 } else {
                     J.put(o,
-                        "id", Names.itemId(slot.prototype.getItem()), "meta", Names.meta(slot.prototype),
-                        "name", Names.displayName(slot.prototype), "count", slot.count, "room", slot.room);
+                        "id", Names.itemId(slot.prototype().getItem()), "meta", Names.meta(slot.prototype()),
+                        "name", Names.displayName(slot.prototype()), "count", slot.count(), "room", slot.room());
                 }
                 // Where a player clicks for this slot: the face the fronts are on, and a point of it.
                 int front = Drawers.front(d);
-                float[] hit = front < 0 ? null : Drawers.hit(d, slot.index);
+                float[] hit = front < 0 ? null : Drawers.hit(d, slot.index());
                 if (hit != null) {
                     J.put(o, "front", SIDE_NAMES[front], "hit", J.obj("x", hit[0], "y", hit[1], "z", hit[2]));
                 }
@@ -566,7 +567,7 @@ public final class WorldQueries {
             "side", SIDE_NAMES[p.view.side], "network", p.network);
         if (p.through != null) c.addProperty("through", p.through);
         Map<String, JsonObject> merged = new LinkedHashMap<>();
-        for (MeNetworks.Stored st : p.items()) tallyKind(merged, st.prototype, st.count);
+        for (MeNetworks.Stored st : p.items()) tallyKind(merged, st.prototype(), st.count());
         listMostFirst(c, merged, kinds);
         return c;
     }
@@ -596,29 +597,10 @@ public final class WorldQueries {
      * is the costly part, and every page needs all of it; a later page of the same question (offset above 0) asked
      * within a second reuses that question's survey, which also keeps the pages of one listing to one moment.
      */
-    private static final class Survey {
-
-        final String key;
-        final World world;
-        final long made;
-        final List<Object> all;
-        final Map<Long, TileEntity> controllerOf;
-        final Map<Object, TileEntity> lists;
-        final Map<TileEntity, MeNetworks.View> views;
-        final Map<String, Place> stores;
-
-        Survey(String key, World world, long made, List<Object> all, Map<Long, TileEntity> controllerOf, Map<Object, TileEntity> lists,
-            Map<TileEntity, MeNetworks.View> views, Map<String, Place> stores) {
-            this.key = key;
-            this.world = world;
-            this.made = made;
-            this.all = all;
-            this.controllerOf = controllerOf;
-            this.lists = lists;
-            this.views = views;
-            this.stores = stores;
-        }
-    }
+    @Desugar
+    private record Survey(
+        String key, World world, long made, List<Object> all, Map<Long, TileEntity> controllerOf,
+        Map<Object, TileEntity> lists, Map<TileEntity, MeNetworks.View> views, Map<String, Place> stores) {}
 
     /**
      * The latest surveys, by query: a listing cut into pieces asks for the pages of several pieces in turn, and each
@@ -825,9 +807,9 @@ public final class WorldQueries {
                 long count = 0;
                 Map<String, JsonObject> kinds = new LinkedHashMap<>();
                 for (MeNetworks.Stored st : p.items()) {
-                    if (!want.matches(st.prototype)) continue;
-                    count += st.count;
-                    tallyKind(kinds, st.prototype, st.count);
+                    if (!want.matches(st.prototype())) continue;
+                    count += st.count();
+                    tallyKind(kinds, st.prototype(), st.count());
                 }
                 if (count <= 0) continue;
                 total += count;
@@ -1125,11 +1107,11 @@ public final class WorldQueries {
             return c;
         }
         Map<String, JsonObject> merged = new LinkedHashMap<>();
-        for (MeNetworks.Stored st : v.stored) tallyKind(merged, st.prototype, st.count);
+        for (MeNetworks.Stored st : v.stored) tallyKind(merged, st.prototype(), st.count());
         Place home = v.networkId == null ? null : stores.get("me:" + v.networkId);
         if (home != null) {
             Map<String, Long> own = new HashMap<>();
-            for (MeNetworks.Stored st : home.items()) own.merge(Names.itemId(st.prototype.getItem()) + "@" + Names.meta(st.prototype), st.count, Long::sum);
+            for (MeNetworks.Stored st : home.items()) own.merge(Names.itemId(st.prototype().getItem()) + "@" + Names.meta(st.prototype()), st.count(), Long::sum);
             for (Map.Entry<String, JsonObject> e : merged.entrySet()) {
                 long count = e.getValue()
                     .get("count")
@@ -1171,7 +1153,7 @@ public final class WorldQueries {
             for (int[] at : managed) {
                 for (Drawers.Slot d : Drawers.slots(w.getTileEntity(at[0], at[1], at[2]))) {
                     size++;
-                    if (d.prototype != null && d.count > 0) used++;
+                    if (d.prototype() != null && d.count() > 0) used++;
                 }
             }
         } else if (Drawers.is(te)) {
@@ -1179,19 +1161,19 @@ public final class WorldQueries {
             c.addProperty("kind", "drawers");
             for (Drawers.Slot d : Drawers.slots(te)) {
                 size++;
-                if (d.prototype == null || d.count <= 0) continue;
+                if (d.prototype() == null || d.count() <= 0) continue;
                 used++;
-                String key = Names.itemId(d.prototype.getItem()) + "@" + Names.meta(d.prototype);
+                String key = Names.itemId(d.prototype().getItem()) + "@" + Names.meta(d.prototype());
                 JsonObject item = merged.get(key);
                 long already = item == null ? 0
                     : item.get("count")
                         .getAsLong();
                 if (item == null) {
-                    item = Names.describe(d.prototype);
+                    item = Names.describe(d.prototype());
                     item.remove("durability");
                     merged.put(key, item);
                 }
-                item.addProperty("count", already + d.count);
+                item.addProperty("count", already + d.count());
             }
         } else if (DeepStorage.is(te)) {
             // A barrel: one kind of item in bulk, its slots showing only the stack in the output slot.
@@ -1202,17 +1184,17 @@ public final class WorldQueries {
             for (DeepStorage.Held h : DeepStorage.contents(te)) {
                 used = 1;
                 // Kinds told apart only by their tags are one line here, as in any chest.
-                String key = Names.itemId(h.item.getItem()) + "@" + Names.meta(h.item);
+                String key = Names.itemId(h.item().getItem()) + "@" + Names.meta(h.item());
                 JsonObject item = merged.get(key);
                 long already = item == null ? 0
                     : item.get("count")
                         .getAsLong();
                 if (item == null) {
-                    item = Names.describe(h.item);
+                    item = Names.describe(h.item());
                     item.remove("durability");
                     merged.put(key, item);
                 }
-                item.addProperty("count", already + h.count);
+                item.addProperty("count", already + h.count());
             }
         } else try {
             size = inv.getSizeInventory();

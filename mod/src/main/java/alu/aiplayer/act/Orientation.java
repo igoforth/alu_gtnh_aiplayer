@@ -35,6 +35,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
+import com.github.bsideup.jabel.Desugar;
+
 /**
  * Which way a block comes out when a player places it, and so where to stand and what to click to have it come out
  * a given way (its meta: a stair's facing, a slab's half, a log's axis).
@@ -218,25 +220,14 @@ public final class Orientation {
     // ---- ways to click --------------------------------------------------------------------------------------
 
     /** One click that places into the cell: a face of a neighbouring block, and the point on it. */
-    public static final class Way {
-
+    @Desugar
+    public record Way(
         /** The block clicked, and its face that looks at the cell (0 down .. 5 east). */
-        public final int sx, sy, sz, side;
+        int sx, int sy, int sz, int side,
         /** The point on it, each 0..1 from its lowest corner. */
-        public final float hx, hy, hz;
+        float hx, float hy, float hz,
         /** What onBlockPlaced gives for this click. */
-        public final int m0;
-
-        Way(int sx, int sy, int sz, int side, float hx, float hy, float hz, int m0) {
-            this.sx = sx;
-            this.sy = sy;
-            this.sz = sz;
-            this.side = side;
-            this.hx = hx;
-            this.hy = hy;
-            this.hz = hz;
-            this.m0 = m0;
-        }
+        int m0) {
 
         public double px() {
             return sx + hx;

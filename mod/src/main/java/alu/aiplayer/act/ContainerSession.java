@@ -457,20 +457,20 @@ public final class ContainerSession {
                 // A drawer already holding this kind comes first; an unassigned one only when none does.
                 Drawers.Slot target = null;
                 for (Drawers.Slot s : slots) {
-                    if (s.prototype != null && s.room > 0 && sameItem(s.prototype, stack)) {
+                    if (s.prototype() != null && s.room() > 0 && sameItem(s.prototype(), stack)) {
                         target = s;
                         break;
                     }
                 }
                 if (target == null) {
                     for (Drawers.Slot s : slots) {
-                        if (s.prototype == null && Drawers.accepts(te, s.index, stack)) {
+                        if (s.prototype() == null && Drawers.accepts(te, s.index(), stack)) {
                             target = s;
                             break;
                         }
                     }
                 }
-                float[] hit = target == null ? null : Drawers.hit(te, target.index);
+                float[] hit = target == null ? null : Drawers.hit(te, target.index());
                 if (hit == null) {
                     unplaceable.add(stack);
                     rejected++;
@@ -517,23 +517,23 @@ public final class ContainerSession {
         }
         if (withdraw != null && !inventoryFull) {
             for (Drawers.Slot s : slots) {
-                if (s.prototype == null || s.count <= 0 || deadDrawers.contains(s.index)) continue;
-                int f = matchingFilter(s.prototype);
+                if (s.prototype() == null || s.count() <= 0 || deadDrawers.contains(s.index())) continue;
+                int f = matchingFilter(s.prototype());
                 if (f < 0) continue;
-                int room = roomFor(p, s.prototype);
+                int room = roomFor(p, s.prototype());
                 if (room <= 0) {
                     inventoryFull = true;
                     break;
                 }
-                float[] hit = Drawers.hit(te, s.index);
+                float[] hit = Drawers.hit(te, s.index());
                 if (hit == null) {
-                    deadDrawers.add(s.index);
+                    deadDrawers.add(s.index());
                     continue;
                 }
                 // A punch gives a whole stack or a single item, nothing in between.
-                int stack = Math.min(s.prototype.getMaxStackSize(), s.count);
+                int stack = Math.min(s.prototype().getMaxStackSize(), s.count());
                 boolean whole = Math.min(withdrawLeft[f], room) >= stack;
-                ItemFilter kind = exact(s.prototype);
+                ItemFilter kind = exact(s.prototype());
                 int had = Inventories.count(p, kind);
                 Motion.face(p, x + hit[0], y + hit[1], z + hit[2]);
                 Drawers.punch(te, p, hit, whole);
@@ -543,11 +543,11 @@ public final class ContainerSession {
                 interval = CLICK_INTERVAL;
                 if (got <= 0) {
                     // Locked, protected, or otherwise not giving: leave this drawer be.
-                    deadDrawers.add(s.index);
+                    deadDrawers.add(s.index());
                     return true;
                 }
                 moved += got;
-                received.add(s.prototype, got);
+                received.add(s.prototype(), got);
                 if (withdrawLeft[f] != Integer.MAX_VALUE) withdrawLeft[f] = Math.max(0, withdrawLeft[f] - got);
                 return true;
             }
@@ -1118,21 +1118,21 @@ public final class ContainerSession {
         }
         if (withdraw != null && !inventoryFull) {
             for (MeNetworks.Stored kind : MeNetworks.stored(c)) {
-                String key = alu.aiplayer.util.Kinds.key(kind.prototype) + (kind.prototype.hasTagCompound() ? "#" + kind.prototype.getTagCompound()
+                String key = alu.aiplayer.util.Kinds.key(kind.prototype()) + (kind.prototype().hasTagCompound() ? "#" + kind.prototype().getTagCompound()
                     .hashCode() : "");
                 if (deadKinds.contains(key)) continue;
-                int f = matchingFilter(kind.prototype);
+                int f = matchingFilter(kind.prototype());
                 if (f < 0) continue;
-                ItemStack type = kind.prototype.copy();
+                ItemStack type = kind.prototype().copy();
                 int room = roomFor(p, type);
-                int want = (int) Math.min(withdrawLeft[f], Math.min((long) room, kind.count));
+                int want = (int) Math.min(withdrawLeft[f], Math.min((long) room, kind.count()));
                 if (want <= 0) {
                     inventoryFull = true;
                     break;
                 }
                 int had = Inventories.count(p, exact(type));
                 // One click gives a stack, or all there is when that is less.
-                int stack = (int) Math.min(type.getMaxStackSize(), kind.count);
+                int stack = (int) Math.min(type.getMaxStackSize(), kind.count());
                 if (want >= stack) {
                     MeNetworks.click(c, p, type, MeNetworks.Click.TAKE_STACK);
                 } else {

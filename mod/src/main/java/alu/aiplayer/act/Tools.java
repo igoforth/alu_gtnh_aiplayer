@@ -7,6 +7,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 import net.minecraftforge.common.ForgeHooks;
 
+import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -23,20 +24,14 @@ public final class Tools {
     private static final double MIN_DURABILITY = 0.02;
     private static final int QUICK_BY_HAND = 40;
 
-    public static final class Choice {
-
+    @Desugar
+    public record Choice(
         /** Inventory slot of the tool to hold, or -1 for "no tool needed". */
-        public final int slot;
+        int slot,
         /** Fraction of the block broken per tick. */
-        public final float strength;
+        float strength,
         /** Whether breaking it this way yields drops. False means a tool is required that the bot lacks. */
-        public final boolean harvest;
-
-        Choice(int slot, float strength, boolean harvest) {
-            this.slot = slot;
-            this.strength = strength;
-            this.harvest = harvest;
-        }
+        boolean harvest) {
 
         /**
          * Whether to go ahead and break the block this way. Without the right tool that is only sensible for

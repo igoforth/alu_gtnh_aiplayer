@@ -76,19 +76,16 @@ public final class EntityView {
             "sneaking", e.isSneaking(), "invisible", e.isInvisible());
         if (e.ridingEntity != null) s.addProperty("riding", e.ridingEntity.getUniqueID().toString());
         if (e.riddenByEntity != null) s.addProperty("rider", e.riddenByEntity.getUniqueID().toString());
-        if (e instanceof EntityLivingBase) {
-            EntityLivingBase living = (EntityLivingBase) e;
+        if (e instanceof EntityLivingBase living) {
             J.put(s,
                 "health", J.round(living.getHealth()), "maxHealth", J.round(living.getMaxHealth()), "child", living.isChild());
         }
         if (e instanceof EntityAnimal) s.addProperty("inLove", ((EntityAnimal) e).isInLove());
-        if (e instanceof EntityTameable) {
-            EntityTameable tame = (EntityTameable) e;
+        if (e instanceof EntityTameable tame) {
             J.put(s, "tamed", tame.isTamed(), "sitting", tame.isSitting());
             if (tame.isTamed()) s.addProperty("ownerUuid", tame.func_152113_b());
         }
-        if (e instanceof EntitySheep) {
-            EntitySheep sheep = (EntitySheep) e;
+        if (e instanceof EntitySheep sheep) {
             J.put(s,
                 "sheared", sheep.getSheared(), "woolMeta", sheep.getFleeceColor(),
                 "woolColor", WOOL_COLORS[sheep.getFleeceColor() & 15]);

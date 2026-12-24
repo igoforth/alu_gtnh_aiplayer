@@ -248,8 +248,7 @@ public final class Computers {
 
         private static int[] placeOf(Object component) {
             Object host = call(component, "host");
-            if (!(host instanceof li.cil.oc.api.network.EnvironmentHost)) return null;
-            li.cil.oc.api.network.EnvironmentHost h = (li.cil.oc.api.network.EnvironmentHost) host;
+            if (!(host instanceof li.cil.oc.api.network.EnvironmentHost h)) return null;
             return new int[] { (int) Math.floor(h.xPosition()), (int) Math.floor(h.yPosition()), (int) Math.floor(h.zPosition()) };
         }
 
@@ -285,8 +284,7 @@ public final class Computers {
             if (host instanceof li.cil.oc.api.internal.Keyboard) {
                 t.block = "keyboard";
                 for (li.cil.oc.api.network.Node n : nodeOf(te).neighbors()) {
-                    if (n.host() instanceof li.cil.oc.api.internal.TextBuffer) {
-                        li.cil.oc.api.internal.TextBuffer near = (li.cil.oc.api.internal.TextBuffer) n.host();
+                    if (n.host() instanceof li.cil.oc.api.internal.TextBuffer near) {
                         int[] at = placeOf(near);
                         TileEntity part = at == null ? null : tile(w, at[0], at[1], at[2]);
                         Object origin = call(part, "origin");
@@ -335,8 +333,7 @@ public final class Computers {
             if (node == null || node.network() == null) return;
             String address = node.address();
             for (li.cil.oc.api.network.Node n : node.reachableNodes()) {
-                if (!(n.host() instanceof li.cil.oc.api.machine.Machine)) continue;
-                li.cil.oc.api.machine.Machine m = (li.cil.oc.api.machine.Machine) n.host();
+                if (!(n.host() instanceof li.cil.oc.api.machine.Machine m)) continue;
                 if (!components(m).containsKey(address)) continue;
                 t.machine = m;
                 li.cil.oc.api.machine.MachineHost host = m.host();
@@ -444,8 +441,7 @@ public final class Computers {
                     components.add(J.obj("name", c.getValue(), "address", c.getKey()));
                 }
                 o.add("components", components);
-                if (m.node() instanceof li.cil.oc.api.network.Connector) {
-                    li.cil.oc.api.network.Connector power = (li.cil.oc.api.network.Connector) m.node();
+                if (m.node() instanceof li.cil.oc.api.network.Connector power) {
                     o.add("energy", J.obj(
                         "stored", J.round(power.globalBuffer()), "capacity", J.round(power.globalBufferSize())));
                 }
@@ -932,10 +928,10 @@ public final class Computers {
         }
 
         private static void send(li.cil.oc.api.internal.TextBuffer buffer, ComputerKeys.Stroke s, EntityPlayerMP p) {
-            if (s.down) {
-                buffer.keyDown(s.character, s.code, p);
+            if (s.down()) {
+                buffer.keyDown(s.character(), s.code(), p);
             } else {
-                buffer.keyUp(s.character, s.code, p);
+                buffer.keyUp(s.character(), s.code(), p);
             }
         }
 

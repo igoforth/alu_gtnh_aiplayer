@@ -10,6 +10,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.github.bsideup.jabel.Desugar;
+
 import alu.aiplayer.AiPlayerMod;
 import cpw.mods.fml.common.Loader;
 
@@ -36,17 +38,10 @@ public final class MeNetworks {
     private MeNetworks() {}
 
     /** One kind of item a network stores. */
-    public static final class Stored {
-
+    @Desugar
+    public record Stored(
         /** One item of the kind. */
-        public final ItemStack prototype;
-        public final long count;
-
-        public Stored(ItemStack prototype, long count) {
-            this.prototype = prototype;
-            this.count = count;
-        }
-    }
+        ItemStack prototype, long count) {}
 
     /** What one terminal shows of its network, without opening it. */
     public static final class View {
@@ -292,8 +287,7 @@ public final class MeNetworks {
         }
 
         static int[] terminalSides(TileEntity te) {
-            if (!(te instanceof appeng.api.parts.IPartHost)) return NONE;
-            appeng.api.parts.IPartHost host = (appeng.api.parts.IPartHost) te;
+            if (!(te instanceof appeng.api.parts.IPartHost host)) return NONE;
             int n = 0;
             int[] found = new int[6];
             for (ForgeDirection d : ForgeDirection.VALID_DIRECTIONS) {
@@ -474,8 +468,7 @@ public final class MeNetworks {
                     net.own.addAll(seenThrough((appeng.api.storage.ICellProvider) m));
                     continue;
                 }
-                if (!(m instanceof appeng.parts.AEBasePart) || !readsItems(m)) continue;
-                appeng.parts.AEBasePart bus = (appeng.parts.AEBasePart) m;
+                if (!(m instanceof appeng.parts.AEBasePart bus) || !readsItems(m)) continue;
                 TileEntity host = bus.getTile();
                 ForgeDirection side = bus.getSide();
                 if (host == null || side == null || side == ForgeDirection.UNKNOWN) continue;

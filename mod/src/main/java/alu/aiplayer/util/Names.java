@@ -62,8 +62,7 @@ public final class Names {
             one.stackSize = 1;
             net.minecraftforge.fluids.FluidStack fluid;
             int capacity;
-            if (one.getItem() instanceof net.minecraftforge.fluids.IFluidContainerItem) {
-                net.minecraftforge.fluids.IFluidContainerItem container = (net.minecraftforge.fluids.IFluidContainerItem) one.getItem();
+            if (one.getItem() instanceof net.minecraftforge.fluids.IFluidContainerItem container) {
                 capacity = container.getCapacity(one);
                 fluid = container.getFluid(one);
             } else {

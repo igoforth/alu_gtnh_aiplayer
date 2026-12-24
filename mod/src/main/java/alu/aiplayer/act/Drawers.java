@@ -10,6 +10,8 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 
+import com.github.bsideup.jabel.Desugar;
+
 import alu.aiplayer.AiPlayerMod;
 
 /**
@@ -25,21 +27,11 @@ public final class Drawers {
 
     private Drawers() {}
 
-    public static final class Slot {
-
-        public final int index;
+    @Desugar
+    public record Slot(
+        int index,
         /** One item of the kind stored; null when the drawer is empty and unassigned. */
-        public final ItemStack prototype;
-        public final int count;
-        public final int room;
-
-        Slot(int index, ItemStack prototype, int count, int room) {
-            this.index = index;
-            this.prototype = prototype;
-            this.count = count;
-            this.room = room;
-        }
-    }
+        ItemStack prototype, int count, int room) {}
 
     private static final String PKG = "com.jaquadro.minecraft.storagedrawers.";
     private static boolean looked;

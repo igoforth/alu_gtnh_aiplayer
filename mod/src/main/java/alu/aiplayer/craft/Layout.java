@@ -43,8 +43,7 @@ public final class Layout {
     /** The layout of a recipe, or null for kinds of recipe whose ingredients cannot be read. */
     public static Layout of(IRecipe r, RecipeBook book) {
         try {
-            if (r instanceof ShapedRecipes) {
-                ShapedRecipes s = (ShapedRecipes) r;
+            if (r instanceof ShapedRecipes s) {
                 return new Layout(s.recipeWidth, s.recipeHeight, s.recipeItems.clone(), book);
             }
             if (r instanceof ShapedOreRecipe) {
@@ -181,8 +180,7 @@ public final class Layout {
     /** Actual carried stacks of this item which do not match this ingredient's exact state. */
     public JsonArray incompatibleCarried(EntityPlayerMP p, Object cell) {
         JsonArray out = new JsonArray();
-        if (!(cell instanceof ItemStack)) return out;
-        ItemStack wanted = (ItemStack) cell;
+        if (!(cell instanceof ItemStack wanted)) return out;
         for (ItemStack s : p.inventory.mainInventory) {
             if (s != null && s.getItem() == wanted.getItem() && !matches(cell, s)) out.add(Names.describe(s));
         }
@@ -198,8 +196,7 @@ public final class Layout {
     public boolean isTool(Object cell) {
         String ore = ore(cell);
         if (ore != null) return ore.startsWith("craftingTool");
-        if (!(cell instanceof ItemStack)) return false;
-        ItemStack s = (ItemStack) cell;
+        if (!(cell instanceof ItemStack s)) return false;
         if (s.getItem() == null) return false;
         ItemStack probe = s.getItemDamage() == OreDictionary.WILDCARD_VALUE ? new ItemStack(s.getItem(), 1, 0) : s.copy();
         try {
@@ -212,8 +209,7 @@ public final class Layout {
     }
 
     public String label(Object cell) {
-        if (cell instanceof ItemStack) {
-            ItemStack s = (ItemStack) cell;
+        if (cell instanceof ItemStack s) {
             if (s.getItemDamage() != OreDictionary.WILDCARD_VALUE) return Names.displayName(s);
             return Names.displayName(new ItemStack(s.getItem(), 1, 0)) + " (any variant)";
         }
@@ -275,8 +271,7 @@ public final class Layout {
 
     public JsonObject ingredientJson(Object cell, int count) {
         JsonObject o = J.obj("count", count, "name", label(cell));
-        if (cell instanceof ItemStack) {
-            ItemStack s = (ItemStack) cell;
+        if (cell instanceof ItemStack s) {
             o.addProperty("id", Names.itemId(s.getItem()));
             if (s.getItemDamage() != OreDictionary.WILDCARD_VALUE) o.addProperty("meta", s.getItemDamage());
         } else {
@@ -285,8 +280,7 @@ public final class Layout {
             // One concrete item that fits, so the ingredient can be looked up or searched for in storage.
             List<?> list = (List<?>) cell;
             for (Object x : list) {
-                if (!(x instanceof ItemStack)) continue;
-                ItemStack s = (ItemStack) x;
+                if (!(x instanceof ItemStack s)) continue;
                 JsonObject eg = J.obj("id", Names.itemId(s.getItem()));
                 if (s.getItemDamage() != OreDictionary.WILDCARD_VALUE) eg.addProperty("meta", s.getItemDamage());
                 o.add("example", eg);
