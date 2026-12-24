@@ -27,13 +27,14 @@ export interface Brain {
 
 /**
  * Starts a brain with nothing of the calling environment's own bridge settings. stdin: standard input is a pipe, as
- * when the mod starts it.
+ * when the mod starts it. root: another brain than this checkout's, e.g. a packed one.
  */
-export function spawnBrain(env: NodeJS.ProcessEnv, opts: { cwd?: string; stdin?: boolean } = {}): Brain {
+export function spawnBrain(env: NodeJS.ProcessEnv, opts: { root?: string; cwd?: string; stdin?: boolean } = {}): Brain {
   const base = { ...process.env }
   for (const key of ['NODE_USE_ENV_PROXY', 'AIPLAYER_BRIDGE_TOKEN', 'AIPLAYER_BRIDGE_TOKEN_FILE', 'AIPLAYER_MANAGED']) delete base[key]
-  const child = spawn(process.execPath, ['--disable-sigusr1', 'src/main.ts'], {
-    cwd: opts.cwd ?? BRAIN_ROOT,
+  const root = opts.root ?? BRAIN_ROOT
+  const child = spawn(process.execPath, ['--disable-sigusr1', path.join(root, 'src/main.ts')], {
+    cwd: opts.cwd ?? root,
     env: { ...base, AIPLAYER_PANEL_HOST: '127.0.0.1', AIPLAYER_PANEL_PORT: '0', AIPLAYER_BRIDGE_HOST: '127.0.0.1', ...env },
     stdio: [opts.stdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
   })

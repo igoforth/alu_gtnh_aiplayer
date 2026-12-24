@@ -5,15 +5,17 @@
 // None of this is part of npm test: it needs the real game server. Only the test server is connected to: production's
 // ports are hard-coded in ports.ts and always refused.
 
-import { execFile, spawn } from 'node:child_process'
-import type { ChildProcess } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
+import { BRAIN_ROOT, panelOrigin, spawnBrain } from './brain-process.ts'
+import type { Brain as SpawnedBrain } from './brain-process.ts'
 import type { MockReply, RecordedLlmRequest } from './mock-llm.ts'
+import { panelClient } from './panel-harness.ts'
 import { RESERVED_PORTS } from './ports.ts'
 
-export const BRAIN_ROOT = path.resolve(import.meta.dirname, '..')
+export { BRAIN_ROOT }
 export const REPO_ROOT = path.resolve(BRAIN_ROOT, '..')
 
 /**
@@ -152,50 +154,30 @@ export type Step = MockReply | ((text: string, req: RecordedLlmRequest) => MockR
 
 // ── The brain process ──
 
-export interface Brain {
-  child: ChildProcess
-  output: () => string
-  exited: Promise<number | null>
+export interface Brain extends Pick<SpawnedBrain, 'child' | 'output' | 'exited'> {
   origin: string
   call: (method: string, route: string, body?: unknown) => Promise<any>
 }
 
 /** Without panelPort the system assigns one (listening only on 127.0.0.1). */
 export async function startBrain(dataDir: string, password?: string, panelPort = 0): Promise<Brain> {
-  const env = { ...process.env }
-  delete env.NODE_USE_ENV_PROXY
-  const child = spawn(process.execPath, ['src/main.ts'], {
-    cwd: BRAIN_ROOT,
-    env: {
-      ...env,
-      AIPLAYER_DATA_DIR: dataDir,
-      AIPLAYER_PANEL_HOST: '127.0.0.1',
-      AIPLAYER_PANEL_PORT: String(panelPort),
-      AIPLAYER_BRIDGE_HOST: '127.0.0.1',
-      AIPLAYER_BRIDGE_PORT: String(TESTSERVER_BRIDGE_PORT),
-      AIPLAYER_BRIDGE_TOKEN_FILE: TOKEN_FILE,
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
+  const { child, output, exited } = spawnBrain({
+    AIPLAYER_DATA_DIR: dataDir,
+    AIPLAYER_PANEL_PORT: String(panelPort),
+    AIPLAYER_BRIDGE_PORT: String(TESTSERVER_BRIDGE_PORT),
+    AIPLAYER_BRIDGE_TOKEN_FILE: TOKEN_FILE,
   })
-  let out = ''
-  child.stdout!.on('data', (d: Buffer) => (out += d.toString()))
-  child.stderr!.on('data', (d: Buffer) => (out += d.toString()))
-  const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)))
-  const origin = await until('the brain to print the panel address', () => /panel address: (http:\/\/127\.0\.0\.1:\d+)\//.exec(out)?.[1], 15_000)
-  const pw = password ?? (await until('the brain to print the panel password', () => /generated the panel password: (\S+)/.exec(out)?.[1], 5000))
-  let cookie = ''
+  const origin = await until('the brain to print the panel address', () => panelOrigin(output()), 15_000)
+  const pw = password ?? (await until('the brain to print the panel password', () => /generated the panel password: (\S+)/.exec(output())?.[1], 5000))
+  const panel = panelClient(() => origin, () => pw)
+  await panel.login()
   const call = async (method: string, route: string, body?: unknown) => {
-    const res = await fetch(`${origin}/api${route}`, {
-      method,
-      headers: { ...(cookie ? { cookie } : {}), ...(method !== 'GET' ? { origin, 'content-type': 'application/json' } : {}) },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    })
-    const json: any = await res.json().catch(() => undefined)
-    if (!res.ok) throw new Error(`Panel ${method} ${route} → ${res.status} ${JSON.stringify(json)}`)
-    const set = res.headers.getSetCookie()[0]
-    if (set) cookie = set.split(';')[0]!
+    const { status, json, headers } = await panel.call(method, `/api${route}`, body)
+    if (status < 200 || status >= 300) throw new Error(`Panel ${method} ${route} → ${status} ${JSON.stringify(json)}`)
+    // A new password comes with a new session
+    const set = headers.getSetCookie()[0]
+    if (set) panel.setCookie(set.split(';')[0]!)
     return json
   }
-  await call('POST', '/login', { password: pw })
-  return { child, output: () => out, exited, origin, call }
+  return { child, output, exited, origin, call }
 }
