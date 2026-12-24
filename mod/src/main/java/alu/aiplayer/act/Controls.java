@@ -1,21 +1,29 @@
 package alu.aiplayer.act;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import net.minecraft.inventory.Container;
+import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketBuffer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.IFluidContainerItem;
+import net.minecraftforge.fluids.IFluidTank;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
+import cpw.mods.fml.relauncher.Side;
+import io.netty.buffer.Unpooled;
+
 import alu.aiplayer.bridge.RpcException;
 import alu.aiplayer.util.J;
-import io.netty.buffer.Unpooled;
+import alu.aiplayer.util.Reflect;
 
 /**
  * What a screen has besides slots: its switches, numbers, choices, the further panels it can open, its fluid
@@ -32,53 +40,29 @@ public final class Controls {
     private static final String PKG = "com.cleanroommc.modularui.";
 
     private static Class<?> cls(String name) {
-        try {
-            return Class.forName(PKG + name);
-        } catch (Throwable t) {
-            return null;
-        }
+        return Reflect.or(null, () -> Class.forName(PKG + name));
     }
 
-    private static Object field(Object o, String name) throws Exception {
-        for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
-            try {
-                Field f = c.getDeclaredField(name);
-                f.setAccessible(true);
-                return f.get(o);
-            } catch (NoSuchFieldException ignored) {}
+    /** ModularUI 2 marks what a thing is by its class or interface; false too when this version lacks that one. */
+    private static boolean is(Object o, String... names) {
+        for (String name : names) {
+            Class<?> c = cls(name);
+            if (c != null && c.isInstance(o)) return true;
         }
-        throw new NoSuchFieldException(name);
-    }
-
-    private static Object call(Object o, String name) throws Exception {
-        Method m = o.getClass()
-            .getMethod(name);
-        m.setAccessible(true);
-        return m.invoke(o);
+        return false;
     }
 
     /** The panels of an open screen and the handlers of each, or null when it is not such a screen. */
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> panels(Container c) {
-        Class<?> container = cls("screen.ModularContainer");
-        if (container == null || !container.isInstance(c)) return null;
-        try {
-            Object manager = call(c, "getSyncManager");
-            if (manager == null) return null;
-            return (Map<String, Object>) field(manager, "panelSyncManagerMap");
-        } catch (Throwable t) {
-            return null;
-        }
+        if (!is(c, "screen.ModularContainer")) return null;
+        return Reflect.or(null, () -> {
+            Object manager = Reflect.call(c, "getSyncManager");
+            return manager == null ? null : Reflect.field(manager, "panelSyncManagerMap");
+        });
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> handlers(Object panel) throws Exception {
-        return (Map<String, Object>) field(panel, "syncHandlers");
-    }
-
-    private static boolean is(Object o, String name) {
-        Class<?> c = cls(name);
-        return c != null && c.isInstance(o);
+        return Reflect.field(panel, "syncHandlers");
     }
 
     /** [{panel, key, kind, value?, …}] for every control of the open screen; empty for a screen without any. */
@@ -103,110 +87,82 @@ public final class Controls {
 
     /** GregTech's programmed-circuit setting: a ghost slot the player picks a number for. */
     private static boolean isCircuit(Object h) {
-        try {
-            h.getClass()
-                .getMethod("getGhostCircuitHandler");
-            return true;
-        } catch (Throwable t) {
-            return false;
-        }
+        return Reflect.or(false, () -> Reflect.method(h.getClass(), "getGhostCircuitHandler") != null);
     }
 
     private static JsonObject describe(Object h) {
         if (isCircuit(h)) {
             JsonObject o = J.obj("kind", "circuit");
             try {
-                int n = (Integer) call(call(h, "getGhostCircuitHandler"), "getCircuitConfig");
-                o.addProperty("value", n < 0 ? 0 : n);
+                int n = Reflect.call(Reflect.call(h, "getGhostCircuitHandler"), "getCircuitConfig");
+                o.addProperty("value", Math.max(n, 0));
             } catch (Throwable t) {
                 o.addProperty("unreadable", true);
             }
-            o.addProperty("range", "0 (none) or 1-24");
-            return o;
+            return J.put(o, "range", "0 (none) or 1-24");
         }
         // Item slots are the screen's slots already; the cursor is the bot's own hand.
-        if (is(h, "value.sync.ItemSlotSH") || is(h, "value.sync.CursorSlotSyncHandler")) return null;
+        if (is(h, "value.sync.ItemSlotSH", "value.sync.CursorSlotSyncHandler")) return null;
         JsonObject o = new JsonObject();
         try {
-            if (is(h, "value.sync.PanelSyncHandler")) {
-                o.addProperty("kind", "panel");
-                o.addProperty("open", (Boolean) call(h, "isPanelOpen"));
-                return o;
-            }
-            if (is(h, "value.sync.FluidSlotSyncHandler")) {
-                o.addProperty("kind", "fluid");
-                FluidStack f = (FluidStack) call(h, "getValue");
-                if (f != null && f.getFluid() != null && f.amount > 0) {
-                    o.addProperty("fluid", f.getFluid().getName());
-                    o.addProperty("name", f.getLocalizedName());
-                    o.addProperty("amount", f.amount);
-                } else {
-                    o.addProperty("amount", 0);
-                }
-                try {
-                    Object tank = call(h, "getFluidTank");
-                    o.addProperty("capacity", ((net.minecraftforge.fluids.IFluidTank) tank).getCapacity());
-                } catch (Throwable ignored) {}
-                o.addProperty("fills", (Boolean) call(h, "canFillSlot"));
-                o.addProperty("drains", (Boolean) call(h, "canDrainSlot"));
-                if ((Boolean) call(h, "isPhantom")) o.addProperty("phantom", true);
-                else if (f != null && (Boolean) call(h, "canDrainSlot")) {
-                    net.minecraft.item.ItemStack cursor = (net.minecraft.item.ItemStack) call(call(h, "getSyncManager"), "getCursorItem");
-                    if (cursor != null && cursor.getItem() instanceof net.minecraftforge.fluids.IFluidContainerItem) {
-                        // Some item implementations modify even a simulated stack. Never pass the real cursor
-                        // or the real tank's FluidStack into their probe.
-                        net.minecraft.item.ItemStack copy = cursor.copy();
-                        copy.stackSize = 1;
-                        int accepted = ((net.minecraftforge.fluids.IFluidContainerItem) copy.getItem()).fill(copy, f.copy(), false);
-                        o.addProperty("cursorFillableMb", accepted);
-                    }
-                }
-                return o;
-            }
-            if (is(h, "value.sync.InteractionSyncHandler")) {
-                o.addProperty("kind", "button");
-                return o;
-            }
+            if (is(h, "value.sync.PanelSyncHandler")) return J.put(o, "kind", "panel", "open", Reflect.<Boolean>call(h, "isPanelOpen"));
+            if (is(h, "value.sync.FluidSlotSyncHandler")) return fluidSlot(o, h);
+            if (is(h, "value.sync.InteractionSyncHandler")) return J.put(o, "kind", "button");
             if (is(h, "value.sync.EnumSyncValue")) {
-                o.addProperty("kind", "choice");
-                Object v = call(h, "getValue");
-                o.addProperty("value", String.valueOf(v));
+                J.put(o, "kind", "choice", "value", String.valueOf(Reflect.<Object>call(h, "getValue")));
                 JsonArray options = new JsonArray();
-                Object[] all = ((Class<?>) call(h, "getEnumClass")).getEnumConstants();
+                Object[] all = Reflect.<Class<?>>call(h, "getEnumClass").getEnumConstants();
                 if (all != null) for (Object e : all) if (options.size() < 40) options.add(new JsonPrimitive(String.valueOf(e)));
                 o.add("options", options);
             } else if (is(h, "api.value.sync.IBoolSyncValue")) {
-                o.addProperty("kind", "switch");
-                o.addProperty("value", (Boolean) call(h, "getBoolValue"));
+                J.put(o, "kind", "switch", "value", Reflect.<Boolean>call(h, "getBoolValue"));
             } else if (is(h, "api.value.sync.IStringSyncValue")) {
-                o.addProperty("kind", "text");
-                o.addProperty("value", clip(String.valueOf(call(h, "getStringValue"))));
-            } else if (is(h, "api.value.sync.IIntSyncValue") || is(h, "api.value.sync.ILongSyncValue")
-                || is(h, "api.value.sync.IDoubleSyncValue")
-                || is(h, "api.value.sync.IFloatSyncValue")
-                || is(h, "api.value.sync.IShortSyncValue")
-                || is(h, "api.value.sync.IByteSyncValue")) {
-                    o.addProperty("kind", "number");
-                    Object v = call(h, "getValue");
-                    if (v instanceof Number) o.addProperty("value", (Number) v);
-                    else o.addProperty("value", String.valueOf(v));
-                } else if (is(h, "api.value.sync.IValueSyncHandler")) {
-                    // Something the screen shows and keeps in step; what it is, is the screen's business.
-                    o.addProperty("kind", "value");
-                    o.addProperty("value", clip(String.valueOf(call(h, "getValue"))));
-                    o.addProperty("type", h.getClass().getSimpleName());
-                    return o;
-                } else {
-                    o.addProperty("kind", "other");
-                    o.addProperty("type", h.getClass().getSimpleName());
-                    return o;
-                }
+                J.put(o, "kind", "text", "value", clip(String.valueOf(Reflect.<Object>call(h, "getStringValue"))));
+            } else if (is(h, NUMBERS)) {
+                Object v = Reflect.call(h, "getValue");
+                J.put(o, "kind", "number", "value", v instanceof Number ? v : String.valueOf(v));
+            } else if (is(h, "api.value.sync.IValueSyncHandler")) {
+                // Something the screen shows and keeps in step; what it is, is the screen's business.
+                return J.put(o,
+                    "kind", "value", "value", clip(String.valueOf(Reflect.<Object>call(h, "getValue"))),
+                    "type", h.getClass().getSimpleName());
+            } else {
+                return J.put(o, "kind", "other", "type", h.getClass().getSimpleName());
+            }
             // Whether the screen takes a change of this from the player at all.
-            try {
-                if (!(Boolean) call(h, "isAllowC2S")) o.addProperty("readOnly", true);
-            } catch (Throwable ignored) {}
+            if (!Reflect.or(true, () -> Reflect.call(h, "isAllowC2S"))) o.addProperty("readOnly", true);
         } catch (Throwable t) {
             J.put(o, "kind", "other", "type", h.getClass().getSimpleName(), "unreadable", true);
+        }
+        return o;
+    }
+
+    private static final String[] NUMBERS = { "api.value.sync.IIntSyncValue", "api.value.sync.ILongSyncValue",
+        "api.value.sync.IDoubleSyncValue", "api.value.sync.IFloatSyncValue", "api.value.sync.IShortSyncValue",
+        "api.value.sync.IByteSyncValue" };
+
+    private static JsonObject fluidSlot(JsonObject o, Object h) throws Exception {
+        o.addProperty("kind", "fluid");
+        FluidStack f = Reflect.call(h, "getValue");
+        if (f != null && f.getFluid() != null && f.amount > 0) {
+            J.put(o, "fluid", f.getFluid().getName(), "name", f.getLocalizedName(), "amount", f.amount);
+        } else {
+            o.addProperty("amount", 0);
+        }
+        try {
+            o.addProperty("capacity", Reflect.<IFluidTank>call(h, "getFluidTank").getCapacity());
+        } catch (Throwable ignored) {}
+        boolean drains = Reflect.call(h, "canDrainSlot");
+        J.put(o, "fills", Reflect.<Boolean>call(h, "canFillSlot"), "drains", drains);
+        if ((Boolean) Reflect.call(h, "isPhantom")) return J.put(o, "phantom", true);
+        if (f == null || !drains) return o;
+        ItemStack cursor = Reflect.call(Reflect.call(h, "getSyncManager"), "getCursorItem");
+        if (cursor != null && cursor.getItem() instanceof IFluidContainerItem container) {
+            // Some item implementations modify even a simulated stack. Never pass the real cursor
+            // or the real tank's FluidStack into their probe.
+            ItemStack copy = cursor.copy();
+            copy.stackSize = 1;
+            o.addProperty("cursorFillableMb", container.fill(copy, f.copy(), false));
         }
         return o;
     }
@@ -223,8 +179,7 @@ public final class Controls {
         for (Map.Entry<String, Object> p : panels.entrySet()) {
             if (panel != null && !panel.equals(p.getKey())) continue;
             try {
-                Map<String, Object> hs = handlers(p.getValue());
-                for (Map.Entry<String, Object> h : hs.entrySet()) {
+                for (Map.Entry<String, Object> h : handlers(p.getValue()).entrySet()) {
                     // The full key, or the name before its ":number" when that is unambiguous.
                     String k = h.getKey();
                     if (k.equals(key) || (k.contains(":") && k.substring(0, k.lastIndexOf(':')).equals(key))) {
@@ -243,64 +198,26 @@ public final class Controls {
         return new PacketBuffer(Unpooled.buffer());
     }
 
-    private static PacketBuffer mouse(int button, boolean shift) throws Exception {
-        Class<?> data = Class.forName(PKG + "utils.MouseData");
-        Object m = data.getConstructor(cpw.mods.fml.relauncher.Side.class, int.class, boolean.class, boolean.class, boolean.class)
-            .newInstance(cpw.mods.fml.relauncher.Side.SERVER, button, shift, false, false);
-        PacketBuffer buf = buffer();
-        data.getMethod("writeToPacket", PacketBuffer.class)
-            .invoke(m, buf);
-        return buf;
+    /** A mouse click as ModularUI sends it. */
+    private static Object click(int button, boolean shift) throws Exception {
+        return Class.forName(PKG + "utils.MouseData")
+            .getConstructor(Side.class, int.class, boolean.class, boolean.class, boolean.class)
+            .newInstance(Side.SERVER, button, shift, false, false);
     }
 
     private static void send(Object handler, int id, PacketBuffer buf) throws Exception {
-        Method m = handler.getClass()
-            .getMethod("readOnServer", int.class, PacketBuffer.class);
-        m.setAccessible(true);
-        m.invoke(handler, id, buf);
+        Reflect.method(handler.getClass(), "readOnServer", int.class, PacketBuffer.class).invoke(handler, id, buf);
     }
 
-    /**
-     * Presses a control as a click does: a switch flips, a panel opens (or closes when it is open), a button does
-     * what it does, a fluid slot takes from or gives to the container on the cursor.
-     */
-    public static void press(Container c, String panel, String key, int button, boolean shift) {
-        Object h = find(c, panel, key);
+    private interface Change {
+
+        void make() throws Throwable;
+    }
+
+    /** Hands a change to the screen; what it throws is told as the screen's refusal. */
+    private static void tell(Change change) {
         try {
-            if (is(h, "value.sync.PanelSyncHandler")) {
-                boolean open = (Boolean) call(h, "isPanelOpen");
-                send(h, open ? 2 : 0, buffer());
-            } else if (is(h, "value.sync.FluidSlotSyncHandler")) {
-                send(h, 1, mouse(button, shift));
-            } else if (is(h, "value.sync.InteractionSyncHandler")) {
-                boolean did = false;
-                for (String action : new String[] { "mousePressed", "mouseReleased", "mouseTapped" }) {
-                    Object a = field(h, action);
-                    if (a == null) continue;
-                    Class<?> data = Class.forName(PKG + "utils.MouseData");
-                    Object m = data.getConstructor(cpw.mods.fml.relauncher.Side.class, int.class, boolean.class, boolean.class, boolean.class)
-                        .newInstance(cpw.mods.fml.relauncher.Side.SERVER, button, shift, false, false);
-                    for (Method method : a.getClass()
-                        .getMethods()) {
-                        if (method.getParameterTypes().length == 1 && method.getParameterTypes()[0].isAssignableFrom(data)
-                            && method.getDeclaringClass() != Object.class) {
-                            method.setAccessible(true);
-                            method.invoke(a, m);
-                            did = true;
-                            break;
-                        }
-                    }
-                }
-                if (!did) throw RpcException.badRequest("that button does nothing on the server when clicked");
-            } else if (is(h, "api.value.sync.IBoolSyncValue")) {
-                requireWritable(h, key);
-                boolean now = (Boolean) call(h, "getBoolValue");
-                h.getClass()
-                    .getMethod("setBoolValue", boolean.class, boolean.class, boolean.class)
-                    .invoke(h, !now, true, true);
-            } else {
-                throw RpcException.badRequest("\"" + key + "\" is not something a click works; set its value instead");
-            }
+            change.make();
         } catch (RpcException e) {
             throw e;
         } catch (Throwable t) {
@@ -309,21 +226,67 @@ public final class Controls {
         }
     }
 
+    private static void assign(Object h, String setter, Class<?> type, Object value) throws Exception {
+        Reflect.method(h.getClass(), setter, type, boolean.class, boolean.class).invoke(h, value, true, true);
+    }
+
+    /**
+     * Presses a control as a click does: a switch flips, a panel opens (or closes when it is open), a button does
+     * what it does, a fluid slot takes from or gives to the container on the cursor.
+     */
+    public static void press(Container c, String panel, String key, int button, boolean shift) {
+        Object h = find(c, panel, key);
+        tell(() -> {
+            if (is(h, "value.sync.PanelSyncHandler")) {
+                send(h, (Boolean) Reflect.call(h, "isPanelOpen") ? 2 : 0, buffer());
+            } else if (is(h, "value.sync.FluidSlotSyncHandler")) {
+                Object click = click(button, shift);
+                PacketBuffer buf = buffer();
+                Reflect.method(click.getClass(), "writeToPacket", PacketBuffer.class).invoke(click, buf);
+                send(h, 1, buf);
+            } else if (is(h, "value.sync.InteractionSyncHandler")) {
+                boolean did = false;
+                for (String action : new String[] { "mousePressed", "mouseReleased", "mouseTapped" }) {
+                    Object a = Reflect.field(h, action);
+                    if (a != null) did |= run(a, click(button, shift));
+                }
+                if (!did) throw RpcException.badRequest("that button does nothing on the server when clicked");
+            } else if (is(h, "api.value.sync.IBoolSyncValue")) {
+                requireWritable(h, key);
+                assign(h, "setBoolValue", boolean.class, !(Boolean) Reflect.call(h, "getBoolValue"));
+            } else {
+                throw RpcException.badRequest("\"" + key + "\" is not something a click works; set its value instead");
+            }
+        });
+    }
+
+    /** Runs a button's action, an object with one method of its own that takes the click. */
+    private static boolean run(Object action, Object click) throws Exception {
+        for (Method method : action.getClass().getMethods()) {
+            Class<?>[] takes = method.getParameterTypes();
+            if (takes.length != 1 || !takes[0].isInstance(click) || method.getDeclaringClass() == Object.class) continue;
+            method.setAccessible(true);
+            method.invoke(action, click);
+            return true;
+        }
+        return false;
+    }
+
     private static void requireWritable(Object h, String key) throws Exception {
         try {
-            if (!(Boolean) call(h, "isAllowC2S")) {
+            if (!(Boolean) Reflect.call(h, "isAllowC2S")) {
                 throw RpcException.denied("the screen only shows \"" + key + "\"; it does not take a change of it from a player");
             }
         } catch (NoSuchMethodException ignored) {}
     }
 
     /** Only a circuit control bound to this exact machine/bus, on the screen the player actually opened. */
-    public static boolean selectMachineCircuit(Container c, net.minecraft.tileentity.TileEntity target, int number) {
+    public static boolean selectMachineCircuit(Container c, TileEntity target, int number) {
         Map<String, Object> panels = panels(c);
         if (panels == null || target == null) return false;
         try {
             for (Object panel : panels.values()) for (Object h : handlers(panel).values()) {
-                if (!isCircuit(h) || call(field(h, "mte"), "getBaseMetaTileEntity") != target) continue;
+                if (!isCircuit(h) || Reflect.call(Reflect.field(h, "mte"), "getBaseMetaTileEntity") != target) continue;
                 pickCircuit(h, number);
                 return Machines.circuit(target) == number;
             }
@@ -339,12 +302,28 @@ public final class Controls {
         send(handler, 10, buf);
     }
 
+    /** The setters of the values that are not choices or switches, by the interface that has them. */
+    private interface Setter {
+
+        void set(Object h, JsonPrimitive v) throws Exception;
+    }
+
+    private static final Map<String, Setter> SETTERS = new LinkedHashMap<>();
+
+    static {
+        SETTERS.put("api.value.sync.IStringSyncValue", (h, v) -> assign(h, "setStringValue", String.class, v.getAsString()));
+        SETTERS.put("api.value.sync.IIntSyncValue", (h, v) -> assign(h, "setIntValue", int.class, v.getAsInt()));
+        SETTERS.put("api.value.sync.ILongSyncValue", (h, v) -> assign(h, "setLongValue", long.class, v.getAsLong()));
+        SETTERS.put("api.value.sync.IDoubleSyncValue", (h, v) -> assign(h, "setDoubleValue", double.class, v.getAsDouble()));
+        SETTERS.put("api.value.sync.IFloatSyncValue", (h, v) -> assign(h, "setFloatValue", float.class, v.getAsFloat()));
+    }
+
     /** Sets a switch, number, text or choice to a value, as typing or picking it does. */
     public static void set(Container c, String panel, String key, JsonElement value) {
         Object h = find(c, panel, key);
         if (value == null || !value.isJsonPrimitive()) throw RpcException.badRequest("value must be true/false, a number or a text");
-        try {
-            JsonPrimitive v = value.getAsJsonPrimitive();
+        JsonPrimitive v = value.getAsJsonPrimitive();
+        tell(() -> {
             if (isCircuit(h)) {
                 int n = v.isNumber() ? v.getAsInt() : "none".equalsIgnoreCase(v.getAsString()) ? 0 : Integer.parseInt(v.getAsString().trim());
                 pickCircuit(h, n);
@@ -352,47 +331,25 @@ public final class Controls {
             }
             requireWritable(h, key);
             if (is(h, "value.sync.EnumSyncValue")) {
-                Object[] all = ((Class<?>) call(h, "getEnumClass")).getEnumConstants();
+                Object[] all = Reflect.<Class<?>>call(h, "getEnumClass").getEnumConstants();
                 Object pick = null;
                 for (Object e : all) if (String.valueOf(e).equalsIgnoreCase(v.getAsString()) || ((Enum<?>) e).name().equalsIgnoreCase(v.getAsString())) pick = e;
                 if (pick == null && v.isNumber() && v.getAsInt() >= 0 && v.getAsInt() < all.length) pick = all[v.getAsInt()];
-                if (pick == null) throw RpcException.badRequest("\"" + key + "\" is one of: " + java.util.Arrays.toString(all));
-                h.getClass()
-                    .getMethod("setValue", Object.class, boolean.class, boolean.class)
-                    .invoke(h, pick, true, true);
-            } else if (is(h, "api.value.sync.IBoolSyncValue")) {
-                boolean b = v.isBoolean() ? v.getAsBoolean() : v.isNumber() ? v.getAsInt() != 0 : Boolean.parseBoolean(v.getAsString());
-                h.getClass()
-                    .getMethod("setBoolValue", boolean.class, boolean.class, boolean.class)
-                    .invoke(h, b, true, true);
-            } else if (is(h, "api.value.sync.IStringSyncValue")) {
-                h.getClass()
-                    .getMethod("setStringValue", String.class, boolean.class, boolean.class)
-                    .invoke(h, v.getAsString(), true, true);
-            } else if (is(h, "api.value.sync.IIntSyncValue")) {
-                h.getClass()
-                    .getMethod("setIntValue", int.class, boolean.class, boolean.class)
-                    .invoke(h, v.getAsInt(), true, true);
-            } else if (is(h, "api.value.sync.ILongSyncValue")) {
-                h.getClass()
-                    .getMethod("setLongValue", long.class, boolean.class, boolean.class)
-                    .invoke(h, v.getAsLong(), true, true);
-            } else if (is(h, "api.value.sync.IDoubleSyncValue")) {
-                h.getClass()
-                    .getMethod("setDoubleValue", double.class, boolean.class, boolean.class)
-                    .invoke(h, v.getAsDouble(), true, true);
-            } else if (is(h, "api.value.sync.IFloatSyncValue")) {
-                h.getClass()
-                    .getMethod("setFloatValue", float.class, boolean.class, boolean.class)
-                    .invoke(h, v.getAsFloat(), true, true);
-            } else {
-                throw RpcException.badRequest("\"" + key + "\" is not a value that can be set; press it, or look at what kind it is");
+                if (pick == null) throw RpcException.badRequest("\"" + key + "\" is one of: " + Arrays.toString(all));
+                assign(h, "setValue", Object.class, pick);
+                return;
             }
-        } catch (RpcException e) {
-            throw e;
-        } catch (Throwable t) {
-            Throwable cause = t.getCause() != null ? t.getCause() : t;
-            throw new RpcException("invalid", "the screen did not take that: " + cause);
-        }
+            if (is(h, "api.value.sync.IBoolSyncValue")) {
+                boolean b = v.isBoolean() ? v.getAsBoolean() : v.isNumber() ? v.getAsInt() != 0 : Boolean.parseBoolean(v.getAsString());
+                assign(h, "setBoolValue", boolean.class, b);
+                return;
+            }
+            for (Map.Entry<String, Setter> s : SETTERS.entrySet()) {
+                if (!is(h, s.getKey())) continue;
+                s.getValue().set(h, v);
+                return;
+            }
+            throw RpcException.badRequest("\"" + key + "\" is not a value that can be set; press it, or look at what kind it is");
+        });
     }
 }

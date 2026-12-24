@@ -2,7 +2,9 @@ package alu.aiplayer.act;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayer;
@@ -13,6 +15,8 @@ import net.minecraft.tileentity.TileEntity;
 import com.github.bsideup.jabel.Desugar;
 
 import alu.aiplayer.AiPlayerMod;
+import alu.aiplayer.util.OptionalMod;
+import alu.aiplayer.util.Reflect;
 
 /**
  * Storage Drawers, used the way a player uses them: punch a drawer's front to take from it, right-click the front
@@ -34,61 +38,33 @@ public final class Drawers {
         ItemStack prototype, int count, int room) {}
 
     private static final String PKG = "com.jaquadro.minecraft.storagedrawers.";
-    private static boolean looked;
-    private static boolean usable;
-    private static Class<?> tileClass;
-    private static Method drawerCount, drawer, enabled, prototype, stored, remaining, canStore;
-    private static Method direction, rotation, sealed, clicked, slotAt;
+    private static Class<?> tileClass, drawerClass;
+    private static Method drawer, enabled, canStore, clicked, slotAt;
 
-    private static synchronized boolean available() {
-        if (looked) return usable;
-        looked = true;
-        try {
-            Class<?> group = Class.forName(PKG + "api.storage.IDrawerGroup");
-            Class<?> one = Class.forName(PKG + "api.storage.IDrawer");
+    private static final OptionalMod MOD = new OptionalMod(
+        "Storage Drawers is installed but not in a form this mod knows; drawers are handled as plain containers", () -> {
+            Class<?> group = Reflect.type(PKG + "api.storage.IDrawerGroup", "getDrawerCount()");
+            drawerClass = Reflect.type(
+                PKG + "api.storage.IDrawer", "getStoredItemPrototype()", "getStoredItemCount()", "getRemainingCapacity()");
             Class<?> handler = Class.forName(PKG + "block.IExtendedBlockClickHandler");
             Class<?> block = Class.forName(PKG + "block.BlockDrawers");
-            tileClass = Class.forName(PKG + "block.tile.TileEntityDrawers");
-            drawerCount = group.getMethod("getDrawerCount");
             drawer = group.getMethod("getDrawer", int.class);
             enabled = group.getMethod("isDrawerEnabled", int.class);
-            prototype = one.getMethod("getStoredItemPrototype");
-            stored = one.getMethod("getStoredItemCount");
-            remaining = one.getMethod("getRemainingCapacity");
-            canStore = one.getMethod("canItemBeStored", ItemStack.class);
-            direction = tileClass.getMethod("getDirection");
-            rotation = tileClass.getMethod("getRotation");
-            sealed = tileClass.getMethod("isSealed");
+            canStore = drawerClass.getMethod("canItemBeStored", ItemStack.class);
             clicked = handler.getMethod(
-                "onBlockClicked",
-                EntityPlayer.class,
-                int.class,
-                float.class,
-                float.class,
-                float.class,
-                boolean.class,
-                boolean.class);
+                "onBlockClicked", EntityPlayer.class, int.class, float.class, float.class, float.class, boolean.class, boolean.class);
             slotAt = block.getMethod("getDrawerSlot", int.class, int.class, float.class, float.class, float.class);
-            usable = true;
-        } catch (ClassNotFoundException e) {
-            usable = false; // the mod is not installed
-        } catch (Throwable t) {
-            usable = false;
-            AiPlayerMod.LOG.warn("Storage Drawers is installed but not in a form this mod knows; drawers are "
-                + "handled as plain containers", t);
-        }
-        return usable;
-    }
+            tileClass = Reflect
+                .type(PKG + "block.tile.TileEntityDrawers", "getDrawerCount()", "getDirection()", "getRotation()", "isSealed()");
+        });
 
     public static boolean is(TileEntity te) {
-        return te != null && available() && tileClass.isInstance(te);
+        return te != null && MOD.usable() && tileClass.isInstance(te);
     }
 
     /** The block that ties a wall of drawers into one store. It holds nothing itself. */
     public static boolean isController(TileEntity te) {
-        return te != null && te.getClass()
-            .getName()
-            .equals(PKG + "block.tile.TileEntityController");
+        return te != null && te.getClass().getName().equals(PKG + "block.tile.TileEntityController");
     }
 
     /**
@@ -96,28 +72,18 @@ public final class Drawers {
      * It holds nothing itself either.
      */
     public static boolean isSlave(TileEntity te) {
-        return te != null && te.getClass()
-            .getName()
-            .equals(PKG + "block.tile.TileEntitySlave");
+        return te != null && te.getClass().getName().equals(PKG + "block.tile.TileEntitySlave");
     }
 
     /** The controller a slave is joined to; null when it is joined to none or that cannot be told. */
     public static TileEntity controllerOfSlave(TileEntity slave) {
         if (!isSlave(slave)) return null;
-        try {
-            Object c = slave.getClass()
-                .getMethod("getController")
-                .invoke(slave);
-            return c instanceof TileEntity ? (TileEntity) c : null;
-        } catch (Throwable t) {
-            return null;
-        }
+        return Reflect.or(null, () -> Reflect.call(slave, "getController") instanceof TileEntity c ? c : null);
     }
 
     private static int coordinate(Object coord, String axis) throws Exception {
         // The class is not public, so its public getters have to be opened up before they can be called.
-        java.lang.reflect.Method m = coord.getClass()
-            .getDeclaredMethod(axis);
+        Method m = coord.getClass().getDeclaredMethod(axis);
         m.setAccessible(true);
         return (Integer) m.invoke(coord);
     }
@@ -126,59 +92,42 @@ public final class Drawers {
     public static List<int[]> managed(TileEntity controller) {
         List<int[]> out = new ArrayList<>();
         try {
-            java.lang.reflect.Field f = controller.getClass()
-                .getDeclaredField("storage");
-            f.setAccessible(true);
-            if (((java.util.Map<?, ?>) f.get(controller)).isEmpty()) {
-                // After a restart the controller has not looked around yet; it does on its next block update.
-                // This is that same look, asked for now.
-                controller.getClass()
-                    .getMethod("updateCache")
-                    .invoke(controller);
-            }
-            for (Object coord : new ArrayList<Object>(((java.util.Map<?, ?>) f.get(controller)).keySet())) {
+            // After a restart the controller has not looked around yet; it does on its next block update.
+            // This is that same look, asked for now.
+            if (Reflect.<Map<?, ?>>field(controller, "storage").isEmpty()) Reflect.call(controller, "updateCache");
+            for (Object coord : new ArrayList<Object>(Reflect.<Map<?, ?>>field(controller, "storage").keySet())) {
                 int x = coordinate(coord, "x"), y = coordinate(coord, "y"), z = coordinate(coord, "z");
-                TileEntity te = controller.getWorldObj()
-                    .getTileEntity(x, y, z);
-                if (is(te)) out.add(new int[] { x, y, z });
+                if (is(controller.getWorldObj().getTileEntity(x, y, z))) out.add(new int[] { x, y, z });
             }
         } catch (Throwable t) {
             AiPlayerMod.LOG.warn("Cannot read a drawer controller", t);
         }
-        java.util.Collections.sort(out, (a, b) -> a[1] != b[1] ? b[1] - a[1] : a[0] != b[0] ? a[0] - b[0] : a[2] - b[2]);
+        Collections.sort(out, (a, b) -> a[1] != b[1] ? b[1] - a[1] : a[0] != b[0] ? a[0] - b[0] : a[2] - b[2]);
         return out;
     }
 
     /** The face the drawer fronts are on (0 down .. 5 east), or -1 if it cannot be told. */
     public static int front(TileEntity te) {
-        try {
-            return (Integer) direction.invoke(te);
-        } catch (Throwable t) {
-            return -1;
-        }
+        return is(te) ? Reflect.or(-1, () -> Reflect.call(tileClass, te, "getDirection")) : -1;
     }
 
     /** Sealed drawers have been taped shut for moving and give nothing. */
     public static boolean isSealed(TileEntity te) {
-        try {
-            return (Boolean) sealed.invoke(te);
-        } catch (Throwable t) {
-            return false;
-        }
+        return is(te) && Reflect.or(false, () -> Reflect.call(tileClass, te, "isSealed"));
     }
 
     /** The drawers of one block with what they really hold. */
     public static List<Slot> slots(TileEntity te) {
         List<Slot> out = new ArrayList<>();
         try {
-            int n = (Integer) drawerCount.invoke(te);
+            int n = Reflect.call(tileClass, te, "getDrawerCount");
             for (int i = 0; i < n; i++) {
                 if (!(Boolean) enabled.invoke(te, i)) continue;
                 Object d = drawer.invoke(te, i);
                 if (d == null) continue;
-                ItemStack proto = (ItemStack) prototype.invoke(d);
-                int count = proto == null ? 0 : (Integer) stored.invoke(d);
-                int room = proto == null ? Integer.MAX_VALUE : (Integer) remaining.invoke(d);
+                ItemStack proto = Reflect.call(drawerClass, d, "getStoredItemPrototype");
+                int count = proto == null ? 0 : (Integer) Reflect.call(drawerClass, d, "getStoredItemCount");
+                int room = proto == null ? Integer.MAX_VALUE : (Integer) Reflect.call(drawerClass, d, "getRemainingCapacity");
                 out.add(new Slot(i, proto, count, room));
             }
         } catch (Throwable t) {
@@ -189,33 +138,24 @@ public final class Drawers {
 
     /** Whether a drawer would take this item: it stores that kind already, or it is free to be assigned. */
     public static boolean accepts(TileEntity te, int index, ItemStack stack) {
-        try {
+        return Reflect.or(false, () -> {
             Object d = drawer.invoke(te, index);
             return d != null && (Boolean) canStore.invoke(d, stack);
-        } catch (Throwable t) {
-            return false;
-        }
+        });
     }
 
     /** Whether the player's eyes are on the side of the block the fronts face. */
     public static boolean inFront(EntityPlayerMP p, int x, int y, int z, int side) {
         double ey = p.posY + Reach.EYE_HEIGHT;
-        switch (side) {
-            case 0:
-                return ey < y;
-            case 1:
-                return ey > y + 1;
-            case 2:
-                return p.posZ < z;
-            case 3:
-                return p.posZ > z + 1;
-            case 4:
-                return p.posX < x;
-            case 5:
-                return p.posX > x + 1;
-            default:
-                return false;
-        }
+        return switch (side) {
+            case 0 -> ey < y;
+            case 1 -> ey > y + 1;
+            case 2 -> p.posZ < z;
+            case 3 -> p.posZ > z + 1;
+            case 4 -> p.posX < x;
+            case 5 -> p.posX > x + 1;
+            default -> false;
+        };
     }
 
     private static final float[] SPOTS = { 0.25F, 0.75F, 0.5F };
@@ -226,7 +166,7 @@ public final class Drawers {
         if (side < 0) return null;
         Block block = te.getBlockType();
         try {
-            int rot = (Integer) rotation.invoke(te);
+            int rot = Reflect.call(tileClass, te, "getRotation");
             for (float u : SPOTS) {
                 for (float v : SPOTS) {
                     float[] h = onFace(side, u, v);
@@ -240,20 +180,14 @@ public final class Drawers {
     }
 
     private static float[] onFace(int side, float u, float v) {
-        switch (side) {
-            case 0:
-                return new float[] { u, 0.0F, v };
-            case 1:
-                return new float[] { u, 1.0F, v };
-            case 2:
-                return new float[] { u, v, 0.0F };
-            case 3:
-                return new float[] { u, v, 1.0F };
-            case 4:
-                return new float[] { 0.0F, v, u };
-            default:
-                return new float[] { 1.0F, v, u };
-        }
+        return switch (side) {
+            case 0 -> new float[] { u, 0.0F, v };
+            case 1 -> new float[] { u, 1.0F, v };
+            case 2 -> new float[] { u, v, 0.0F };
+            case 3 -> new float[] { u, v, 1.0F };
+            case 4 -> new float[] { 0.0F, v, u };
+            default -> new float[] { 1.0F, v, u };
+        };
     }
 
     /**

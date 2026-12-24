@@ -3,6 +3,8 @@ package alu.aiplayer.act;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
@@ -11,6 +13,8 @@ import net.minecraft.tileentity.TileEntity;
 import com.github.bsideup.jabel.Desugar;
 
 import alu.aiplayer.AiPlayerMod;
+import alu.aiplayer.util.OptionalMod;
+import alu.aiplayer.util.Reflect;
 
 /**
  * Blocks that hold one kind of item in bulk, far more than their slots show:
@@ -31,7 +35,7 @@ public final class DeepStorage {
     private DeepStorage() {}
 
     /** Per block class: its deep storage methods (stored item type, capacity), or none. */
-    private static final java.util.Map<Class<?>, Method[]> units = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Class<?>, Method[]> units = new ConcurrentHashMap<>();
     private static final Method[] NOT_A_UNIT = new Method[0];
 
     private static Method[] unit(TileEntity te) {
@@ -47,39 +51,22 @@ public final class DeepStorage {
         });
     }
 
-    private static boolean chestLooked;
     private static Class<?> chest;
-    private static Method chestStack, chestCount, chestMax;
 
-    private static synchronized boolean chestAvailable() {
-        if (chestLooked) return chest != null;
-        chestLooked = true;
-        try {
-            Class<?> c = Class.forName("gregtech.common.tileentities.storage.MTEDigitalChestBase");
-            chestStack = c.getMethod("getItemStack");
-            chestCount = c.getMethod("getItemCount");
-            chestMax = c.getMethod("getMaxItemCount");
-            chest = c;
-        } catch (ClassNotFoundException e) {
-            chest = null;
-        } catch (Throwable t) {
-            chest = null;
-            AiPlayerMod.LOG.warn("GregTech's digital chest is present but not in a form this mod knows", t);
-        }
-        return chest != null;
-    }
+    private static final OptionalMod CHESTS = new OptionalMod(
+        "GregTech's digital chest is present but not in a form this mod knows",
+        () -> chest = Reflect.type(
+            "gregtech.common.tileentities.storage.MTEDigitalChestBase", "getItemStack()", "getItemCount()", "getMaxItemCount()"));
 
     /** The GregTech super or quantum chest inside this block, or null. */
     private static Object digitalChest(TileEntity te) {
-        if (!chestAvailable()) return null;
+        if (!CHESTS.usable()) return null;
         Object m = Machines.meta(te);
-        return m != null && chest.isInstance(m) ? m : null;
+        return chest.isInstance(m) ? m : null;
     }
 
     public static boolean is(TileEntity te) {
-        if (te == null) return false;
-        if (digitalChest(te) != null) return true;
-        return unit(te).length == 2;
+        return te != null && (digitalChest(te) != null || unit(te).length == 2);
     }
 
     /** One kind of item it holds and how many: the item's own stack size means nothing. */
@@ -110,9 +97,9 @@ public final class DeepStorage {
      * one. The third slot only shows a copy of the counter's item and is left out.
      */
     private static void chestContents(Object m, IInventory inv, List<Held> out) throws Exception {
-        ItemStack kind = (ItemStack) chestStack.invoke(m);
+        ItemStack kind = Reflect.call(chest, m, "getItemStack");
         if (kind != null && kind.getItem() != null) {
-            long count = (Integer) chestCount.invoke(m);
+            long count = Reflect.<Integer>call(chest, m, "getItemCount");
             if (count > 0) out.add(new Held(kind.copy(), count));
         }
         for (int slot = 0; slot < 2; slot++) {
@@ -131,12 +118,9 @@ public final class DeepStorage {
 
     /** How many items it can hold in all, or -1 when it cannot be told. */
     public static int capacity(TileEntity te) {
-        try {
+        return Reflect.or(-1, () -> {
             Object m = digitalChest(te);
-            if (m != null) return (Integer) chestMax.invoke(m);
-            return (Integer) unit(te)[1].invoke(te);
-        } catch (Throwable t) {
-            return -1;
-        }
+            return (Integer) (m != null ? Reflect.call(chest, m, "getMaxItemCount") : unit(te)[1].invoke(te));
+        });
     }
 }

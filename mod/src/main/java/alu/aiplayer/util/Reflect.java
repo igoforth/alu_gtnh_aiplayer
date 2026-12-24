@@ -69,6 +69,12 @@ public final class Reflect {
         return (T) ((Field) known(on.getClass(), "." + name, () -> anyField(on.getClass(), name))).get(on);
     }
 
+    /** A static field's value: public, or of the class itself. */
+    @SuppressWarnings("unchecked")
+    public static <T> T constant(Class<?> c, String name) throws ReflectiveOperationException {
+        return (T) ((Field) known(c, "." + name, () -> anyField(c, name))).get(null);
+    }
+
     private static Field anyField(Class<?> of, String name) throws NoSuchFieldException {
         try {
             return of.getField(name);

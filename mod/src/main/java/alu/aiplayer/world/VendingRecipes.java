@@ -6,13 +6,14 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 
 import alu.aiplayer.bridge.RpcException;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.util.Nbt;
+import alu.aiplayer.util.Reflect;
 
 /** Read-only native trade rules, not a trade action or a claim that this player is eligible. */
 public final class VendingRecipes {
@@ -26,11 +27,10 @@ public final class VendingRecipes {
             "scope", "static trade rules, not current player unlocks, wallet, remaining quota or cooldown");
         try {
             Class<?> dbClass = Class.forName("com.cubefury.vendingmachine.trade.TradeDatabase");
-            Object db = dbClass.getField("INSTANCE").get(null);
-            Map<?, ?> groups = (Map<?, ?>) dbClass.getMethod("getTradeGroups").invoke(db);
+            Object db = Reflect.constant(dbClass, "INSTANCE");
+            Map<?, ?> groups = Reflect.call(dbClass, db, "getTradeGroups");
             for (Object group : groups.values()) {
-                Class<?> gc = group.getClass();
-                for (Object trade : (Iterable<?>) gc.getMethod("getTrades").invoke(group)) {
+                for (Object trade : Reflect.<Iterable<?>>call(group, "getTrades")) {
                     JsonArray products = items(trade, "toItems");
                     boolean found = false;
                     for (JsonElement e : products) {
@@ -39,15 +39,14 @@ public final class VendingRecipes {
                     }
                     if (!found) continue;
                     JsonObject r = J.obj(
-                        "group", gc.getMethod("getId").invoke(group).toString(),
-                        "cooldownSeconds", gc.getField("cooldown").getInt(group),
-                        "maxTrades", gc.getField("maxTrades").getInt(group), "products", products,
-                        "inputs", items(trade, "fromItems"), "nonConsumedItems", items(trade, "nonConsumedItems"));
+                        "group", Reflect.call(group, "getId").toString(), "cooldownSeconds", Reflect.field(group, "cooldown"),
+                        "maxTrades", Reflect.field(group, "maxTrades"), "products", products, "inputs", items(trade, "fromItems"),
+                        "nonConsumedItems", items(trade, "nonConsumedItems"));
                     JsonArray currency = new JsonArray();
-                    for (Object cost : (Iterable<?>) trade.getClass().getField("fromCurrency").get(trade)) currency.add(saved(cost));
+                    for (Object cost : Reflect.<Iterable<?>>field(trade, "fromCurrency")) currency.add(saved(cost));
                     r.add("currency", currency);
                     JsonArray requirements = new JsonArray();
-                    for (Object condition : (Iterable<?>) gc.getMethod("getRequirements").invoke(group)) requirements.add(saved(condition));
+                    for (Object condition : Reflect.<Iterable<?>>call(group, "getRequirements")) requirements.add(saved(condition));
                     r.add("requirements", requirements);
                     matches.add(r);
                 }
@@ -62,7 +61,7 @@ public final class VendingRecipes {
     }
 
     private static JsonElement saved(Object value) throws ReflectiveOperationException {
-        NBTTagCompound tag = (NBTTagCompound) value.getClass().getMethod("writeToNBT", NBTTagCompound.class).invoke(value, new NBTTagCompound());
+        NBTTagCompound tag = (NBTTagCompound) Reflect.method(value.getClass(), "writeToNBT", NBTTagCompound.class).invoke(value, new NBTTagCompound());
         Nbt.Limits limits = new Nbt.Limits();
         limits.depth = 30;
         limits.list = 10000;
@@ -70,18 +69,18 @@ public final class VendingRecipes {
         JsonElement json = Nbt.json(tag, limits);
         if (value.getClass().getName().equals("com.cubefury.vendingmachine.integration.betterquesting.BqCondition")) {
             // A string keeps UUID bits exact across JSON/JavaScript and can be used by get_quest.
-            json.getAsJsonObject().addProperty("questId", value.getClass().getMethod("getQuestId").invoke(value).toString());
+            json.getAsJsonObject().addProperty("questId", Reflect.call(value, "getQuestId").toString());
         }
         return json;
     }
 
     private static JsonArray items(Object trade, String field) throws ReflectiveOperationException {
         JsonArray out = new JsonArray();
-        for (Object big : (Iterable<?>) trade.getClass().getField(field).get(trade)) {
-            ItemStack stack = (ItemStack) big.getClass().getMethod("getBaseStack").invoke(big);
+        for (Object big : Reflect.<Iterable<?>>field(trade, field)) {
+            ItemStack stack = Reflect.call(big, "getBaseStack");
             JsonObject item = stack == null ? new JsonObject() : Names.describe(stack);
-            item.addProperty("count", big.getClass().getField("stackSize").getInt(big));
-            if ((Boolean) big.getClass().getMethod("hasOreDict").invoke(big)) item.addProperty("ore", (String) big.getClass().getMethod("getOreDict").invoke(big));
+            item.addProperty("count", (Integer) Reflect.field(big, "stackSize"));
+            if ((Boolean) Reflect.call(big, "hasOreDict")) item.addProperty("ore", (String) Reflect.call(big, "getOreDict"));
             // The native serialized item preserves data-bearing outputs and their exact identity.
             item.add("native", saved(big));
             out.add(item);
