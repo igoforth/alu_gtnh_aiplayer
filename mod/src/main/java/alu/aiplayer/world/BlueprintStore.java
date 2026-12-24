@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -138,7 +137,7 @@ public final class BlueprintStore {
         describe(o, b);
         List<Blueprint.Kind> kinds = new ArrayList<>();
         for (Blueprint.Kind k : b.kinds) if (!k.empty() && k.count > 0) kinds.add(k);
-        Collections.sort(kinds, (x, y) -> y.count - x.count);
+        kinds.sort((x, y) -> y.count - x.count);
         JsonArray materials = new JsonArray();
         for (Blueprint.Kind k : kinds) {
             JsonObject m = kind(k);
@@ -147,9 +146,10 @@ public final class BlueprintStore {
         }
         o.add("materials", materials);
         if (!cells) return o;
-        int x1 = from == null ? 0 : from[0], y1 = from == null ? 0 : from[1], z1 = from == null ? 0 : from[2];
-        int x2 = to == null ? b.sx - 1 : Math.min(to[0], b.sx - 1), y2 = to == null ? b.sy - 1 : Math.min(to[1], b.sy - 1),
-            z2 = to == null ? b.sz - 1 : Math.min(to[2], b.sz - 1);
+        if (from == null) from = new int[3];
+        if (to == null) to = new int[] { b.sx - 1, b.sy - 1, b.sz - 1 };
+        int x1 = from[0], y1 = from[1], z1 = from[2];
+        int x2 = Math.min(to[0], b.sx - 1), y2 = Math.min(to[1], b.sy - 1), z2 = Math.min(to[2], b.sz - 1);
         if (x1 < 0 || y1 < 0 || z1 < 0 || x2 < x1 || y2 < y1 || z2 < z1) {
             throw RpcException.badRequest(
                 "from and to are positions inside the plan, counted from 0 at its lowest corner; it is " + b.sx
@@ -170,10 +170,7 @@ public final class BlueprintStore {
         Arrays.fill(index, -1);
         index[0] = 0;
         JsonArray palette = new JsonArray();
-        JsonObject air = new JsonObject();
-        air.addProperty("id", "minecraft:air");
-        air.addProperty("meta", 0);
-        palette.add(air);
+        palette.add(J.obj("id", "minecraft:air", "meta", 0));
         JsonArray runs = new JsonArray();
         int last = -1, run = 0;
         for (int y = y1; y <= y2; y++) for (int z = z1; z <= z2; z++) for (int x = x1; x <= x2; x++) {
@@ -186,22 +183,22 @@ public final class BlueprintStore {
             if (i == last) {
                 run++;
             } else {
-                if (run > 0) {
-                    runs.add(J.prim(last));
-                    runs.add(J.prim(run));
-                }
+                addRun(runs, last, run);
                 last = i;
                 run = 1;
             }
         }
-        if (run > 0) {
-            runs.add(J.prim(last));
-            runs.add(J.prim(run));
-        }
+        addRun(runs, last, run);
         J.put(o,
             "x", x1, "y", y1, "z", z1, "sx", x2 - x1 + 1, "sy", y2 - y1 + 1, "sz", z2 - z1 + 1, "palette", palette,
             "runs", runs);
         return o;
+    }
+
+    private static void addRun(JsonArray runs, int kind, int length) {
+        if (length == 0) return;
+        runs.add(J.prim(kind));
+        runs.add(J.prim(length));
     }
 
     private static JsonObject kind(Blueprint.Kind k) {
@@ -223,7 +220,7 @@ public final class BlueprintStore {
             throw new IllegalArgumentException("the file is larger than " + MAX_BYTES / 1024 + " KiB");
         }
         Blueprint b = Blueprint.read(name, new ByteArrayInputStream(bytes));
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
+        AtomicFile.makeDir(dir);
         File[] existing = dir.listFiles();
         if (existing != null && existing.length >= MAX_FILES && !file(name).exists()) {
             throw new IllegalArgumentException("the folder already holds " + MAX_FILES + " files");

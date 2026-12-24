@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockAnvil;
@@ -36,6 +37,8 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
 import com.github.bsideup.jabel.Desugar;
+
+import alu.aiplayer.util.Reflect;
 
 /**
  * Which way a block comes out when a player places it, and so where to stand and what to click to have it come out
@@ -244,26 +247,23 @@ public final class Orientation {
         /** Whether eyes at this point see the face clicked from its outer side. */
         public boolean faceTurnedTo(double ex, double ey, double ez) {
             final double e = 0.05;
-            switch (side) {
-                case 0:
-                    return ey < sy - e;
-                case 1:
-                    return ey > sy + 1 + e;
-                case 2:
-                    return ez < sz - e;
-                case 3:
-                    return ez > sz + 1 + e;
-                case 4:
-                    return ex < sx - e;
-                default:
-                    return ex > sx + 1 + e;
-            }
+            return switch (side) {
+                case 0 -> ey < sy - e;
+                case 1 -> ey > sy + 1 + e;
+                case 2 -> ez < sz - e;
+                case 3 -> ez > sz + 1 + e;
+                case 4 -> ex < sx - e;
+                default -> ex > sx + 1 + e;
+            };
         }
     }
 
-    // The neighbours of a cell, and the face of each that looks at the cell: as in Placer.
-    private static final int[][] NEIGHBOURS = { { 0, -1, 0, 1 }, { 0, 0, -1, 3 }, { 0, 0, 1, 2 }, { -1, 0, 0, 5 },
+    /** The neighbours of a cell in the order they are tried for placing against, and the face of each that looks at it. */
+    static final int[][] NEIGHBOURS = { { 0, -1, 0, 1 }, { 0, 0, -1, 3 }, { 0, 0, 1, 2 }, { -1, 0, 0, 5 },
         { 1, 0, 0, 4 }, { 0, 1, 0, 0 } };
+
+    private static final float[] WHOLE = { 0.5F };
+    private static final float[] HALVES = { 0.25F, 0.75F };
 
     private static final String[] FACE_OF_CELL = { "below", "north", "south", "west", "east", "above" };
 
@@ -276,28 +276,9 @@ public final class Orientation {
         List<Way> out = new ArrayList<>();
         for (int[] n : NEIGHBOURS) {
             int sx = x + n[0], sy = y + n[1], sz = z + n[2], side = n[3];
-            float[][] hits;
-            switch (side) {
-                case 0:
-                    hits = new float[][] { { 0.5F, 0.0F, 0.5F } };
-                    break;
-                case 1:
-                    hits = new float[][] { { 0.5F, 1.0F, 0.5F } };
-                    break;
-                case 2:
-                    hits = new float[][] { { 0.5F, 0.25F, 0.0F }, { 0.5F, 0.75F, 0.0F } };
-                    break;
-                case 3:
-                    hits = new float[][] { { 0.5F, 0.25F, 1.0F }, { 0.5F, 0.75F, 1.0F } };
-                    break;
-                case 4:
-                    hits = new float[][] { { 0.0F, 0.25F, 0.5F }, { 0.0F, 0.75F, 0.5F } };
-                    break;
-                default:
-                    hits = new float[][] { { 1.0F, 0.25F, 0.5F }, { 1.0F, 0.75F, 0.5F } };
-                    break;
-            }
-            for (float[] h : hits) {
+            for (float half : side < 2 ? WHOLE : HALVES) {
+                float[] h = ContainerSession.middleOf(side);
+                if (side >= 2) h[1] = half;
                 int m0;
                 try {
                     m0 = b.onBlockPlaced(w, x, y, z, side, h[0], h[1], h[2], placedMeta);
@@ -408,12 +389,8 @@ public final class Orientation {
 
     /** "/2, /6" */
     public static String metas(java.util.Collection<Integer> ms) {
-        StringBuilder sb = new StringBuilder();
-        for (Integer m : ms) {
-            if (sb.length() > 0) sb.append(", ");
-            sb.append('/').append(m);
-        }
-        return sb.length() == 0 ? "nothing it can foresee" : sb.toString();
+        if (ms.isEmpty()) return "nothing it can foresee";
+        return ms.stream().map(m -> "/" + m).collect(Collectors.joining(", "));
     }
 
     // ---- which item, and whether it can be done at all ------------------------------------------------------
@@ -455,13 +432,8 @@ public final class Orientation {
         for (int d = 0; d < 16; d++) if (!order.contains(d)) order.add(d);
         for (int d : order) {
             if (d < 0 || (d > 0 && !item.getHasSubtypes())) continue;
-            int pm;
-            try {
-                pm = placedMeta(item, d);
-            } catch (Throwable t) {
-                continue;
-            }
-            if (allOutcomes(r, ways(w, x, y, z, b, pm)).contains(want)) return d;
+            Integer pm = Reflect.or(null, () -> placedMeta(item, d));
+            if (pm != null && allOutcomes(r, ways(w, x, y, z, b, pm)).contains(want)) return d;
         }
         return -1;
     }

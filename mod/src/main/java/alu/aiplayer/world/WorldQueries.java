@@ -49,6 +49,7 @@ import alu.aiplayer.act.SharedInventories;
 import alu.aiplayer.act.Stores;
 import alu.aiplayer.bridge.RpcException;
 import alu.aiplayer.nav.NavWorld;
+import alu.aiplayer.util.Cells;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Kinds;
 import alu.aiplayer.util.Names;
@@ -314,7 +315,6 @@ public final class WorldQueries {
         return dx * dx + dy * dy + dz * dz;
     }
 
-    private static final int[][] SIDES = { { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } };
     private static final Pattern MOVER = Pattern
         .compile("(?i)pipe|conduit|duct|tube|translocator|chute|funnel|transfernode|hopper|logistic");
 
@@ -324,7 +324,7 @@ public final class WorldQueries {
      */
     public static JsonArray attached(World w, TileEntity te) {
         JsonArray out = new JsonArray();
-        for (int[] d : SIDES) {
+        for (int[] d : Cells.SIDES) {
             int x = te.xCoord + d[0], y = te.yCoord + d[1], z = te.zCoord + d[2];
             if (!loaded(w, x, y, z)) continue;
             TileEntity n = w.getTileEntity(x, y, z);
@@ -351,7 +351,7 @@ public final class WorldQueries {
         seen.add(packed(from));
         while (!queue.isEmpty() && out.size() < 4) {
             int[] at = queue.poll();
-            for (int[] d : SIDES) {
+            for (int[] d : Cells.SIDES) {
                 int x = at[0] + d[0], y = at[1] + d[1], z = at[2] + d[2];
                 if (!loaded(w, x, y, z) || !seen.add(packed(x, y, z))) continue;
                 TileEntity n = w.getTileEntity(x, y, z);
@@ -376,8 +376,8 @@ public final class WorldQueries {
         List<int[]> out = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
         seen.add(packed(from));
-        for (int side = 0; side < SIDES.length; side++) {
-            int x = from.xCoord + SIDES[side][0], y = from.yCoord + SIDES[side][1], z = from.zCoord + SIDES[side][2];
+        for (int side = 0; side < Cells.SIDES.length; side++) {
+            int x = from.xCoord + Cells.SIDES[side][0], y = from.yCoord + Cells.SIDES[side][1], z = from.zCoord + Cells.SIDES[side][2];
             if (!loaded(w, x, y, z)) continue;
             if (w.getTileEntity(x, y, z) instanceof IInventory && seen.add(packed(x, y, z))) out.add(new int[] { x, y, z, side });
         }

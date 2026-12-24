@@ -15,7 +15,6 @@ import java.util.stream.Collectors;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 
 import com.github.bsideup.jabel.Desugar;
@@ -29,6 +28,7 @@ import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Motion;
 import alu.aiplayer.bridge.BridgeServer;
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.Cells;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.OptionalMod;
 import alu.aiplayer.util.Reflect;
@@ -209,12 +209,8 @@ public final class Computers {
             return first == null ? own : first;
         }
 
-        private static TileEntity tile(World w, int x, int y, int z) {
-            return y < 0 || y > 255 || !w.blockExists(x, y, z) ? null : w.getTileEntity(x, y, z);
-        }
-
         private static Target resolve(WorldServer w, int x, int y, int z) {
-            if (y < 0 || y > 255 || !w.blockExists(x, y, z)) {
+            if (!Cells.loaded(w, x, y, z)) {
                 throw RpcException.notFound("the chunk at " + x + "," + y + "," + z + " is not loaded");
             }
             TileEntity te = w.getTileEntity(x, y, z);
@@ -239,7 +235,7 @@ public final class Computers {
                 for (li.cil.oc.api.network.Node n : nodeOf(te).neighbors()) {
                     if (n.host() instanceof li.cil.oc.api.internal.TextBuffer near) {
                         int[] at = placeOf(near);
-                        TileEntity part = at == null ? null : tile(w, at[0], at[1], at[2]);
+                        TileEntity part = at == null ? null : Cells.tile(w, at[0], at[1], at[2]);
                         useScreen(w, t, originBuffer(part, near));
                         t.screens = 1;
                         break;
@@ -317,7 +313,7 @@ public final class Computers {
             t.parts.clear();
             t.keyboards.clear();
             int[] at = placeOf(buffer);
-            TileEntity first = at == null ? null : tile(w, at[0], at[1], at[2]);
+            TileEntity first = at == null ? null : Cells.tile(w, at[0], at[1], at[2]);
             List<li.cil.oc.api.network.Node> nodes = new ArrayList<>();
             if (first != null && bufferOf(first) != null) {
                 // A screen of several blocks: each block has a node of its own, and a keyboard sits on any of them.
@@ -332,8 +328,8 @@ public final class Computers {
                     li.cil.oc.api.network.Node n = nodeOf(p);
                     if (n != null) nodes.add(n);
                     if (origin == null) continue;
-                    for (int[] d : SIDES) {
-                        TileEntity q = tile(w, p.xCoord + d[0], p.yCoord + d[1], p.zCoord + d[2]);
+                    for (int[] d : Cells.SIDES) {
+                        TileEntity q = Cells.tile(w, p.xCoord + d[0], p.yCoord + d[1], p.zCoord + d[2]);
                         if (q == null || seen.containsKey(q) || q.getClass() != first.getClass()) continue;
                         if (call(q, "origin") != origin) continue;
                         seen.put(q, true);
@@ -355,8 +351,6 @@ public final class Computers {
                 }
             }
         }
-
-        private static final int[][] SIDES = { { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } };
 
         // ------------------------------------------------------------------ looking
 

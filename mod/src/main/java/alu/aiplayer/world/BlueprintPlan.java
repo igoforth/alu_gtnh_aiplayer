@@ -247,15 +247,16 @@ public final class BlueprintPlan {
         }
     }
 
-    private static void tally(Map<Block, Tally> into, World w, int x, int y, int z, Block b, boolean removable) {
-        Tally t = into.get(b);
-        if (t == null) {
-            t = new Tally(b, w.getBlockMetadata(x, y, z));
-            into.put(b, t);
-        }
+    /** Counts the block in a cell; whether it may be dug out and can be. */
+    private boolean tally(Map<Block, Tally> into, World w, int x, int y, int z) {
+        Block b = w.getBlock(x, y, z);
+        Tally t = into.computeIfAbsent(b, k -> new Tally(b, w.getBlockMetadata(x, y, z)));
         t.count++;
-        if (fixed(w, x, y, z, b)) t.fixed++;
-        else if (removable) t.removable++;
+        boolean fixed = fixed(w, x, y, z, b);
+        boolean removable = !fixed && mayRemove(b);
+        if (fixed) t.fixed++;
+        if (removable) t.removable++;
+        return removable;
     }
 
     private static final int LIST_LIMIT = 30;
@@ -293,23 +294,15 @@ public final class BlueprintPlan {
                             byHand++;
                             hand[k.index]++;
                             break;
-                        case BLOCKED: {
-                            lBlocked++;
-                            Block b = w.getBlock(x, y, z);
-                            boolean removable = mayRemove(b);
-                            tally(blockedBy, w, x, y, z, b, removable);
-                            if (removable && !fixed(w, x, y, z, b)) {
-                                willRemove++;
-                                if (k.byHand == null) need[k.index]++;
-                            }
-                            break;
-                        }
+                        case BLOCKED:
                         case EXTRA: {
-                            lExtra++;
-                            Block b = w.getBlock(x, y, z);
-                            boolean removable = mayRemove(b);
-                            tally(extras, w, x, y, z, b, removable);
-                            if (removable && !fixed(w, x, y, z, b)) willRemove++;
+                            boolean drawn = s == State.BLOCKED;
+                            if (drawn) lBlocked++;
+                            else lExtra++;
+                            if (tally(drawn ? blockedBy : extras, w, x, y, z)) {
+                                willRemove++;
+                                if (drawn && k.byHand == null) need[k.index]++;
+                            }
                             break;
                         }
                         case UNLOADED:

@@ -40,6 +40,7 @@ import alu.aiplayer.bot.WaypointShare;
 import alu.aiplayer.craft.RecipeBook;
 import alu.aiplayer.task.Task;
 import alu.aiplayer.task.TaskFactory;
+import alu.aiplayer.util.Cells;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.util.Nbt;
@@ -211,7 +212,7 @@ public final class BridgeApi {
         if (J.has(p, "x")) {
             WorldServer w = world(p);
             int x = J.reqCoord(p, "x"), y = J.reqHeight(p, "y"), z = J.reqCoord(p, "z");
-            TileEntity te = y < 0 || y > 255 || !w.blockExists(x, y, z) ? null : w.getTileEntity(x, y, z);
+            TileEntity te = Cells.tile(w, x, y, z);
             if (!(te instanceof IInventory inv)) throw RpcException.notFound("no inventory at " + x + "," + y + "," + z);
             return J.put(Stacks.read(inv, inv.getSizeInventory(), slots, path), "where", "container");
         }
@@ -380,7 +381,7 @@ public final class BridgeApi {
         WorldServer w = b.world();
         EntityPlayerMP body = b.player();
         JsonObject o = WorldQueries.block(w, x, y, z);
-        if (y < 0 || y > 255 || !w.blockExists(x, y, z)) return o;
+        if (!Cells.loaded(w, x, y, z)) return o;
         Tools.Choice best = Tools.best(body, w, x, y, z);
         o.addProperty("canDig", best != null && best.worthwhile());
         if (best != null) J.put(o, "digTicks", best.ticks() == Integer.MAX_VALUE ? -1 : best.ticks(), "toolSlot", best.slot());

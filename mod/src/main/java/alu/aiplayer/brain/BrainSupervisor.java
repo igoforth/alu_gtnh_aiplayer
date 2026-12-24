@@ -19,6 +19,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import alu.aiplayer.util.AtomicFile;
+import alu.aiplayer.util.Daemon;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.JsonFile;
 
@@ -255,11 +256,7 @@ public final class BrainSupervisor {
 
     /** The worker of a real server: one daemon thread named {@code aiplayer-brains}. */
     public static Worker worker() {
-        final ScheduledThreadPoolExecutor pool = new ScheduledThreadPoolExecutor(1, r -> {
-            Thread t = new Thread(r, "aiplayer-brains");
-            t.setDaemon(true);
-            return t;
-        });
+        final ScheduledThreadPoolExecutor pool = new ScheduledThreadPoolExecutor(1, r -> Daemon.thread("aiplayer-brains", r));
         return new Worker() {
 
             @Override
@@ -341,7 +338,7 @@ public final class BrainSupervisor {
             shuttingDown = true;
         }
         for (Running r : runningNow()) r.closeInput();
-        Thread t = new Thread(() -> {
+        Daemon.start("aiplayer-brains-stop", () -> {
             reap();
             if (hook != null) {
                 try {
@@ -351,9 +348,7 @@ public final class BrainSupervisor {
                 }
             }
             worker.shutdown();
-        }, "aiplayer-brains-stop");
-        t.setDaemon(true);
-        t.start();
+        });
     }
 
     /**
@@ -866,7 +861,7 @@ public final class BrainSupervisor {
             }
         }
         host.info("Started " + c.label() + "; it writes to " + spec.log);
-        Thread watcher = new Thread(() -> {
+        Daemon.start("aiplayer-brain-" + c.id, () -> {
             final int exit;
             try {
                 exit = running.waitFor();
@@ -879,9 +874,7 @@ public final class BrainSupervisor {
                 // The worker has shut down with the server; only the token is left to take back.
                 exited(c, running, exit);
             }
-        }, "aiplayer-brain-" + c.id);
-        watcher.setDaemon(true);
-        watcher.start();
+        });
         boolean late;
         synchronized (lock) {
             late = shuttingDown;

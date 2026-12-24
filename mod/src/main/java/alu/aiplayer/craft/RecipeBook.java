@@ -24,12 +24,13 @@ import net.minecraftforge.oredict.OreDictionary;
 import com.github.bsideup.jabel.Desugar;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
 
 import alu.aiplayer.AiPlayerMod;
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.util.Daemon;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
+import alu.aiplayer.util.Reflect;
 
 /**
  * What can be made and how: every crafting-table recipe, every GregTech machine recipe and every smelting recipe
@@ -60,6 +61,11 @@ public final class RecipeBook {
             this.meta = stack.getItemDamage();
         }
 
+        private boolean hasAll(String[] words) {
+            for (String w : words) if (!lower.contains(w) && !idLower.contains(w)) return false;
+            return true;
+        }
+
         public JsonObject json() {
             return J.obj("id", id, "meta", meta, "name", name);
         }
@@ -84,7 +90,7 @@ public final class RecipeBook {
         if (ready != null || building) return;
         building = true;
         failure = null;
-        Thread t = new Thread(() -> {
+        Thread t = Daemon.thread("aiplayer-recipes", () -> {
             long start = System.currentTimeMillis();
             try {
                 RecipeBook book = new RecipeBook();
@@ -103,8 +109,7 @@ public final class RecipeBook {
             } finally {
                 building = false;
             }
-        }, "aiplayer-recipes");
-        t.setDaemon(true);
+        });
         t.setPriority(Thread.MIN_PRIORITY);
         t.start();
     }
@@ -171,13 +176,7 @@ public final class RecipeBook {
             CraftingManager.getInstance()
                 .getRecipeList())) {
             if (!(o instanceof IRecipe r)) continue;
-            ItemStack out;
-            try {
-                out = r.getRecipeOutput();
-            } catch (Throwable t) {
-                continue;
-            }
-            Entry e = note(out);
+            Entry e = note(Reflect.or(null, r::getRecipeOutput));
             if (e == null) continue;
             e.crafting.add(r);
             craftingCount++;
@@ -186,21 +185,16 @@ public final class RecipeBook {
             .getSmeltingList()
             .entrySet()) {
             Map.Entry<?, ?> pair = (Map.Entry<?, ?>) o;
-            if (!(pair.getKey() instanceof ItemStack) || !(pair.getValue() instanceof ItemStack)) continue;
-            Entry e = note((ItemStack) pair.getValue());
+            if (!(pair.getKey() instanceof ItemStack from) || !(pair.getValue() instanceof ItemStack to)) continue;
+            Entry e = note(to);
             if (e == null) continue;
-            e.smeltedFrom.add((ItemStack) pair.getKey());
-            note((ItemStack) pair.getKey());
+            e.smeltedFrom.add(from);
+            note(from);
             smeltingCount++;
         }
         readGregTech();
         for (Entry e : all) {
-            String name;
-            try {
-                name = e.stack.getDisplayName();
-            } catch (Throwable t) {
-                name = e.id;
-            }
+            String name = Reflect.or(e.id, e.stack::getDisplayName);
             e.name = name == null ? e.id : name;
             e.lower = e.name.toLowerCase(Locale.ROOT);
             e.idLower = e.id.toLowerCase(Locale.ROOT);
@@ -265,14 +259,7 @@ public final class RecipeBook {
         List<Entry> hits = new ArrayList<>();
         final Map<Entry, Integer> score = new IdentityHashMap<>();
         for (Entry e : all) {
-            boolean ok = true;
-            for (String w : words) {
-                if (!e.lower.contains(w) && !e.idLower.contains(w)) {
-                    ok = false;
-                    break;
-                }
-            }
-            if (!ok) continue;
+            if (!e.hasAll(words)) continue;
             int s = e.lower.equals(q) ? 0 : (e.lower.startsWith(q) ? 1000 : 2000) + e.lower.length();
             // Something that can be made is more likely what is meant than a variant nothing produces.
             if (e.crafting.isEmpty() && e.machine.isEmpty() && e.smeltedFrom.isEmpty()) s += 500;
@@ -290,11 +277,7 @@ public final class RecipeBook {
             JsonObject o = e.json();
             o.add("recipes", J.obj(
                 "crafting", e.crafting.size(), "machine", e.machine.size(), "smelting", e.smeltedFrom.size()));
-            if (!e.ores.isEmpty()) {
-                JsonArray ores = new JsonArray();
-                for (String s : e.ores) ores.add(new JsonPrimitive(s));
-                o.add("ores", ores);
-            }
+            if (!e.ores.isEmpty()) o.add("ores", J.strings(e.ores));
             items.add(o);
         }
         return J.obj("items", items);
@@ -318,16 +301,20 @@ public final class RecipeBook {
     }
 
     private static JsonObject fluidJson(FluidStack f) {
-        JsonObject o = new JsonObject();
         String name;
         try {
             name = f.getLocalizedName();
         } catch (Throwable t) {
-            name = f.getFluid() == null ? "?" : f.getFluid()
-                .getName();
+            name = f.getFluid() == null ? "?" : f.getFluid().getName();
         }
-        J.put(o, "name", name, "mb", f.amount);
-        return o;
+        return J.obj("name", name, "mb", f.amount);
+    }
+
+    /** Adds the fluids under the key, unless there are none. */
+    private static void addFluids(JsonObject o, String key, FluidStack[] fluids) {
+        JsonArray list = new JsonArray();
+        if (fluids != null) for (FluidStack s : fluids) if (s != null) list.add(fluidJson(s));
+        if (list.size() > 0) o.add(key, list);
     }
 
     /**
@@ -382,25 +369,17 @@ public final class RecipeBook {
                 in.add(j);
             }
             r.add("inputs", in);
-            if (m.fluidIn != null && m.fluidIn.length > 0) {
-                JsonArray f = new JsonArray();
-                for (FluidStack s : m.fluidIn) if (s != null) f.add(fluidJson(s));
-                if (f.size() > 0) r.add("fluidInputs", f);
-            }
+            addFluids(r, "fluidInputs", m.fluidIn);
             JsonArray out = new JsonArray();
             for (ItemStack s : m.out) if (s != null && s.getItem() != null) out.add(stackJson(s));
             r.add("outputs", out);
-            if (m.fluidOut != null && m.fluidOut.length > 0) {
-                JsonArray f = new JsonArray();
-                for (FluidStack s : m.fluidOut) if (s != null) f.add(fluidJson(s));
-                if (f.size() > 0) r.add("fluidOutputs", f);
-            }
+            addFluids(r, "fluidOutputs", m.fluidOut);
             machine.add(r);
         }
         o.add("machines", machine);
         if (!perMachine.isEmpty()) {
             JsonObject by = new JsonObject();
-            for (Map.Entry<String, Integer> pm : perMachine.entrySet()) by.addProperty(pm.getKey(), pm.getValue());
+            perMachine.forEach(by::addProperty);
             o.add("machineRecipeCounts", by);
         }
 

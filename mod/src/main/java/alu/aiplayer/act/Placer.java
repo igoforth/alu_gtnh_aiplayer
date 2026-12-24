@@ -1,6 +1,7 @@
 package alu.aiplayer.act;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import net.minecraft.block.Block;
@@ -13,7 +14,9 @@ import net.minecraft.world.World;
 import alu.aiplayer.bot.Bot;
 import alu.aiplayer.bot.Motion;
 import alu.aiplayer.nav.Goal;
+import alu.aiplayer.util.Cells;
 import alu.aiplayer.util.Names;
+import alu.aiplayer.util.Reflect;
 
 /**
  * Places one block from the inventory by right-clicking a neighbouring block's face, as a player must: there has
@@ -52,20 +55,16 @@ public final class Placer {
         public int got = -1;
     }
 
-    // Neighbour offsets in the order they are tried, and the face of that neighbour that looks at the cell.
-    private static final int[][] NEIGHBOURS = { { 0, -1, 0, 1 }, { 0, 0, -1, 3 }, { 0, 0, 1, 2 }, { -1, 0, 0, 5 },
-        { 1, 0, 0, 4 }, { 0, 1, 0, 0 } };
-
     /** Whether a block could be placed in the cell. Cells in chunks that are not loaded count as occupied. */
     public static boolean isReplaceable(World w, int x, int y, int z) {
-        if (y < 0 || y > 255 || !w.blockExists(x, y, z)) return false;
+        if (!Cells.loaded(w, x, y, z)) return false;
         Block b = w.getBlock(x, y, z);
         return b.isAir(w, x, y, z) || b.isReplaceable(w, x, y, z);
     }
 
     /** Whether some neighbour offers a face to place against. */
     public static boolean hasSupport(World w, int x, int y, int z) {
-        for (int[] n : NEIGHBOURS) {
+        for (int[] n : Orientation.NEIGHBOURS) {
             if (!isReplaceable(w, x + n[0], y + n[1], z + n[2])) return true;
         }
         return false;
@@ -131,12 +130,7 @@ public final class Placer {
      */
     private static List<Orientation.Way> present(World w, int x, int y, int z, ItemStack stack, Block b,
         Orientation.Rule r, int want, Facing out) {
-        int placedMeta;
-        try {
-            placedMeta = Orientation.placedMeta(stack.getItem(), stack.getItemDamage());
-        } catch (Throwable t) {
-            placedMeta = 0;
-        }
+        int placedMeta = Reflect.or(0, () -> Orientation.placedMeta(stack.getItem(), stack.getItemDamage()));
         List<Orientation.Way> all = Orientation.ways(w, x, y, z, b, placedMeta);
         List<Orientation.Way> giving = new ArrayList<>();
         for (Orientation.Way way : all) if (Orientation.canGive(r, way, want)) giving.add(way);
@@ -170,6 +164,13 @@ public final class Placer {
         return present;
     }
 
+    /** The clicks that can give {@code want} now; empty when there are none or the body cannot foresee the block. */
+    private static List<Orientation.Way> foreseen(World w, int x, int y, int z, ItemStack stack, Block b, int want) {
+        Orientation.Rule r = b == null ? Orientation.Rule.UNKNOWN : Orientation.rule(b);
+        List<Orientation.Way> ways = r == Orientation.Rule.UNKNOWN ? null : present(w, x, y, z, stack, b, r, want, new Facing());
+        return ways == null ? Collections.emptyList() : ways;
+    }
+
     /**
      * Where to stand to place a block that must come out as {@code want}: in reach of a face that gives it, looking
      * the way that gives it, out of the cell, and with {@code fromAbove} feet no lower than the cell. Null when there
@@ -178,12 +179,9 @@ public final class Placer {
     public static Goal facingGoal(World w, final int x, final int y, final int z, ItemStack stack, final int want,
         final boolean fromAbove) {
         final Block b = Orientation.blockOf(stack.getItem());
-        if (b == null) return null;
+        final List<Orientation.Way> present = foreseen(w, x, y, z, stack, b, want);
+        if (present.isEmpty()) return null;
         final Orientation.Rule r = Orientation.rule(b);
-        if (r == Orientation.Rule.UNKNOWN) return null;
-        final List<Orientation.Way> present = present(w, x, y, z, stack, b, r, want, new Facing());
-        if (present == null || present.isEmpty()) return null;
-        final World world = w;
         return new Goal() {
 
             @Override
@@ -191,7 +189,7 @@ public final class Placer {
                 if (fromAbove && sy < y) return false;
                 if (sx == x && sz == z && (sy == y || sy + 1 == y)) return false;
                 for (Orientation.Way way : present) {
-                    if (Orientation.stanceGives(world, b, r, way, x, y, z, sx + 0.5, sy, sz + 0.5, want, Reach.PLANNING_REACH)) return true;
+                    if (Orientation.stanceGives(w, b, r, way, x, y, z, sx + 0.5, sy, sz + 0.5, want, Reach.PLANNING_REACH)) return true;
                 }
                 return false;
             }
@@ -217,9 +215,8 @@ public final class Placer {
             || clicked == net.minecraft.init.Blocks.tallgrass
             || clicked == net.minecraft.init.Blocks.deadbush
             || clicked.isReplaceable(w, x, y, z)) return new int[] { x, y, z };
-        int[][] off = { { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } };
-        int s = side < 0 || side > 5 ? 1 : side;
-        return new int[] { x + off[s][0], y + off[s][1], z + off[s][2] };
+        int[] off = Cells.SIDES[side < 0 || side > 5 ? 1 : side];
+        return new int[] { x + off[0], y + off[1], z + off[2] };
     }
 
     /**
@@ -250,12 +247,8 @@ public final class Placer {
                 + alu.aiplayer.world.WorldQueries.blockName(there, w.getBlockMetadata(x, y, z))
                 + "\"";
         }
-        AxisAlignedBB box = null;
-        try {
-            box = b.getCollisionBoundingBoxFromPool(w, x, y, z);
-        } catch (Throwable t) {
-            // a block that cannot say how big it is
-        }
+        // Null too for a block that cannot say how big it is.
+        AxisAlignedBB box = Reflect.or(null, () -> b.getCollisionBoundingBoxFromPool(w, x, y, z));
         if (box != null) {
             List<String> who = new ArrayList<>();
             for (Object o : w.getEntitiesWithinAABBExcludingEntity(null, box)) {
@@ -267,13 +260,7 @@ public final class Placer {
             }
             if (!who.isEmpty()) return "something stands in the cell " + cell + ": " + String.join(", ", who);
         }
-        boolean fits;
-        try {
-            fits = b.canReplace(w, x, y, z, side, stack);
-        } catch (Throwable t) {
-            fits = true;
-        }
-        if (!fits) {
+        if (!Reflect.or(true, () -> b.canReplace(w, x, y, z, side, stack))) {
             return "the block's own rule says it cannot stand in " + cell
                 + " placed against that face (some blocks need a solid block behind them, or a certain ground)";
         }
@@ -287,11 +274,9 @@ public final class Placer {
      */
     public static String lookNeeded(World w, int x, int y, int z, ItemStack stack, int want) {
         Block b = Orientation.blockOf(stack.getItem());
-        if (b == null) return null;
+        List<Orientation.Way> present = foreseen(w, x, y, z, stack, b, want);
+        if (present.isEmpty()) return null;
         Orientation.Rule r = Orientation.rule(b);
-        if (r == Orientation.Rule.UNKNOWN) return null;
-        List<Orientation.Way> present = present(w, x, y, z, stack, b, r, want, new Facing());
-        if (present == null || present.isEmpty()) return null;
         java.util.TreeSet<Integer> looks = new java.util.TreeSet<>();
         for (Orientation.Way way : present) {
             if (!Orientation.readsLook(r, way.m0())) return null;
@@ -337,7 +322,7 @@ public final class Placer {
 
         int[] support = null;
         boolean sawSupport = false;
-        for (int[] n : NEIGHBOURS) {
+        for (int[] n : Orientation.NEIGHBOURS) {
             int nx = x + n[0], ny = y + n[1], nz = z + n[2];
             if (isReplaceable(w, nx, ny, nz)) continue;
             sawSupport = true;
@@ -349,40 +334,9 @@ public final class Placer {
         if (support == null) return sawSupport ? Result.OUT_OF_REACH : Result.NO_SUPPORT;
 
         Inventories.hold(bot, slot);
-        int side = support[3];
-        float hx = 0.5F, hy = 0.5F, hz = 0.5F;
-        switch (side) {
-            case 0:
-                hy = 0.0F;
-                break;
-            case 1:
-                hy = 1.0F;
-                break;
-            case 2:
-                hz = 0.0F;
-                break;
-            case 3:
-                hz = 1.0F;
-                break;
-            case 4:
-                hx = 0.0F;
-                break;
-            default:
-                hx = 1.0F;
-                break;
-        }
-        Motion.face(p, support[0] + hx, support[1] + hy, support[2] + hz);
-        // Sneaking makes the click place the block instead of opening whatever the clicked block is.
-        boolean wasSneaking = p.isSneaking();
-        p.setSneaking(true);
-        try {
-            bot.conn()
-                .useOnBlock(support[0], support[1], support[2], side, hx, hy, hz);
-        } finally {
-            p.setSneaking(wasSneaking);
-        }
-        bot.conn()
-            .swingArm();
+        // The middle of the face; sneaking, so that the click places the block instead of opening what is clicked.
+        float[] hit = ContainerSession.middleOf(support[3]);
+        click(bot, support[0], support[1], support[2], support[3], hit[0], hit[1], hit[2]);
         return isReplaceable(w, x, y, z) ? Result.REJECTED : Result.PLACED;
     }
 }
