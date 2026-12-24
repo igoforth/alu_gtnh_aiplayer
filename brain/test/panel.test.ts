@@ -38,7 +38,7 @@ import { FakeOpenAi, ISSUED_CLIENT, credentials } from './fixture-chatgpt.ts'
 import { buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
 import { P, R, writePlanFixture } from './fixture-plan.ts'
 import { S, writeStructureFixture } from './fixture-structures.ts'
-import { blueprintReadAnswer, encodePng, mockBlueprint, openPackData, tmpDir, waitFor, testEnd } from './helpers.ts'
+import { blueprintReadAnswer, encodePng, mockBlueprint, openPackData, sleep, tmpDir, waitFor, testEnd } from './helpers.ts'
 import { readBlueprintAnswer, readSchematic } from './mock-bridge.ts'
 import { panelClient, panelDeps, startPanel } from './panel-harness.ts'
 
@@ -84,8 +84,10 @@ async function setup({ env = {}, dir, packdata, lines, login = true, ...parts }:
   const memory = new MemoryStore(tmp.dir, () => config.get().bot.limits.memoryMaxChars)
   const manuals = new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals'))
   const design = new DesignWorkspace({ dataDir: tmp.dir })
-  const clock = { now: Date.now() }
-  const feedback = new FeedbackStore(tmp.dir, { now: () => clock.now })
+  /** How far the panel's clock and the feedback book's are ahead of the real one. */
+  const clock = { ahead: 0 }
+  const now = () => Date.now() + clock.ahead
+  const feedback = new FeedbackStore(tmp.dir, { now })
   const pictures = new PictureStore(tmp.dir)
   const events: AgentEvent[] = []
   const tested: ProviderConfig[] = []
@@ -105,6 +107,7 @@ async function setup({ env = {}, dir, packdata, lines, login = true, ...parts }:
     design,
     feedback,
     pictures,
+    now,
     // Base methods: stored in the same data directory; the recipe book for checking entries is there only when given
     methods: new MethodStore(tmp.dir),
     methodsEnv: () => ({ book: packdata?.recipes, items: packdata?.items, fluids: packdata?.fluids }),
@@ -1663,9 +1666,9 @@ describe('panel: conversation, AI player, memory', () => {
     const path2 = { title: 'Cannot walk up to the Nether portal', category: 'cannot_do', goal: 'Go to the Nether', problem: 'goto is always unreachable', wish: 'Being able to go through portals' } as const
     assert.deepEqual((await s.call('GET', '/api/feedback')).json, { reports: [], more: 0, total: 0, unread: 0 })
     s.feedback.submit(book, context)
-    s.clock.now += 60_000
+    s.clock.ahead += 60_000
     s.feedback.submit(path2, context)
-    s.clock.now += 60_000
+    s.clock.ahead += 60_000
     // The first problem appeared once more: still the same entry, its count one higher, at the very top
     s.feedback.submit(book, context)
 
@@ -1947,7 +1950,7 @@ describe('panel: data of the "now" page (it in the game)', () => {
     const offline = await s.call('GET', '/api/live')
     assert.deepEqual([offline.status, offline.json.connected, offline.json.online], [200, true, false])
     s.game.connected = false
-    await new Promise((r) => setTimeout(r, 750))
+    s.clock.ahead += 750
     const down = await s.call('GET', '/api/live')
     assert.deepEqual([down.status, down.json.online, typeof down.json.reason], [200, false, 'string'])
   })
@@ -1968,7 +1971,7 @@ describe('panel: data of the "now" page (it in the game)', () => {
     assert.deepEqual([map.self.x, map.self.z], [10.5, -3.5])
 
     s.game.online = false
-    await new Promise((r) => setTimeout(r, 2600))
+    s.clock.ahead += 2600
     const none = (await s.call('GET', '/api/minimap?radius=6')).json
     assert.deepEqual([none.available, none.reason], [false, 'It is not online'])
   })
@@ -2216,7 +2219,7 @@ describe('panel: the two lines', () => {
     assert.equal(aborted, true)
     assert.deepEqual(lines.game.callsOf('task.cancel'), [{ bot: 'Alu' }])
     assert.equal(lines.agent.state('work').turn, null)
-    await new Promise((r) => setTimeout(r, 50))
+    await sleep(50)
     assert.equal(lines.llm.requests.length, 2)
     // Once stopped it isn't "waiting for its own task" but really idle
     assert.deepEqual((await s.call('GET', '/api/status')).json.agents[1].ownTasks, [])
