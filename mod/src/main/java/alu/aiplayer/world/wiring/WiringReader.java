@@ -21,6 +21,14 @@ interface WiringReader {
         return a.colour >= 0 && b.colour >= 0 && a.colour != b.colour ? "they are different colours" : null;
     }
 
+    /**
+     * Whether a piece keeps a join that someone set on a side with nothing there to take it (a pipe end wrenched open
+     * toward air). False for the mods that work their joins out from what is next to the piece.
+     */
+    default boolean keepsJoins() {
+        return false;
+    }
+
     /** Whether the piece would take a join to this block, which is not a piece of its medium, on that side. */
     default boolean couldJoin(Segment s, TileEntity te, int side, TileEntity neighbour) {
         return false;

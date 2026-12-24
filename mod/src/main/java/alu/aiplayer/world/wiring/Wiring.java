@@ -198,7 +198,7 @@ public final class Wiring {
         final java.util.Set<Long> listed = new java.util.HashSet<>();
         final Map<Long, int[]> walked = new LinkedHashMap<>();
         final Map<String, Integer> names = new LinkedHashMap<>();
-        final Listed ends = new Listed(), notJoined = new Listed(), open = new Listed(), deadEnds = new Listed(),
+        final Listed ends = new Listed(), notJoined = new Listed(), open = new Listed(), loose = new Listed(), deadEnds = new Listed(),
             notes = new Listed(), beyond = new Listed(), unloaded = new Listed();
         final List<long[]> gaps = new ArrayList<>();
         int branches, idle;
@@ -279,8 +279,14 @@ public final class Wiring {
                     } else if (n != null) {
                         // Side by side and not one network. Seen from both pieces when both are walked: kept once.
                         gaps.add(new long[] { key(p[0], p[1], p[2]), key(nx, ny, nz), side, s.joined[side] ? 1 : n.joined[back] ? 2 : 0 });
+                    } else if (s.joined[side] && w.getTileEntity(nx, ny, nz) == null && s.reader.keepsJoins()) {
+                        // A join someone set, with nothing there that could take it.
+                        JsonObject o = at(p[0], p[1], p[2]);
+                        o.addProperty("side", SIDES[side]);
+                        if (!w.isAirBlock(nx, ny, nz)) o.addProperty("next", nameOf(nx, ny, nz));
+                        loose.add(o);
                     } else if (s.joined[side] && w.isAirBlock(nx, ny, nz)) {
-                        // An open pipe end: some pipes count a side that faces air as joined.
+                        // Nothing there: not an end of the network.
                     } else if (s.joined[side]) {
                         toOthers++;
                         JsonObject e = at(nx, ny, nz);
@@ -352,6 +358,7 @@ public final class Wiring {
             ends.into(o, "ends");
             notJoined.into(o, "notJoined");
             open.into(o, "open");
+            loose.into(o, "loose");
             deadEnds.into(o, "deadEnds");
             notes.into(o, "notes");
             beyond.into(o, "beyond");

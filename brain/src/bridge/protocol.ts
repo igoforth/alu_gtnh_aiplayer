@@ -327,6 +327,9 @@ export interface WiringNetwork {
   /** A piece's side that is not joined to the block next to it though it could be. */
   open?: (BlockPos & { side: string; next: string })[]
   openNotListed?: number
+  /** A piece's side that is set to join, with no block there that can take a join (air, or next: a plain block). */
+  loose?: (BlockPos & { side: string; next?: string })[]
+  looseNotListed?: number
   deadEnds?: BlockPos[]
   deadEndsNotListed?: number
   notes?: (BlockPos & { side: string; note: string })[]
