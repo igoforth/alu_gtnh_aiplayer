@@ -36,16 +36,19 @@ export function openPackData(...args: Parameters<typeof loadPackData>): PackData
   return packdata
 }
 
+/** What a probe gives while the condition doesn't hold yet. */
+export type Pending<T> = T | undefined | false | null
+
 /** Polls until a condition holds; on a timeout throws an error with the description. */
 export async function waitFor<T>(
   what: string,
-  probe: () => T | undefined | false | null,
+  probe: () => Pending<T> | Promise<Pending<T>>,
   timeoutMs = 5000,
   intervalMs = 10,
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs
   for (;;) {
-    const value = probe()
+    const value = await probe()
     if (value) return value
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
     await new Promise((r) => setTimeout(r, intervalMs))
