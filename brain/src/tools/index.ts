@@ -64,6 +64,7 @@ import {
   inspectItem,
   lookAround,
   probeBlock,
+  traceNetwork,
   scanArea,
 } from './observe.ts'
 import { viewArea, viewImage } from './pictures.ts'
@@ -129,6 +130,7 @@ export const WORK_TOOLS: readonly Tool[] = [
   scanArea,
   viewArea,
   inspectBlock,
+  traceNetwork,
   inspectItem,
   findBlocks,
   listContainers,
@@ -263,6 +265,7 @@ export const HELPER_TOOLS: readonly Tool[] = [
   scanArea,
   viewArea,
   inspectBlock,
+  traceNetwork,
   inspectItem,
   findBlocks,
   listContainers,

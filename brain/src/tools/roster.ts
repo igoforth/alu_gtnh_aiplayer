@@ -78,7 +78,7 @@ export const TOOL_GROUPS: Record<string, readonly string[]> = {
   screens: ['open_screen', 'click_slot', 'use_control', 'close_screen', 'press_key', 'hold_keys'],
   computers: ['computer_shell', 'computer_edit', 'computer_screen'],
   designs: ['list_designs', 'build_blueprint', 'check_blueprint', 'read_blueprint', 'view_image', 'view_draft', 'publish_draft', 'delete_draft'],
-  world: ['get_status', 'look_around', 'scan_area', 'view_area', 'find_blocks', 'inspect_block', 'probe_block', 'read_blocks', 'inspect_entity', 'list_entities', 'find_structure', 'check_structure'],
+  world: ['get_status', 'look_around', 'scan_area', 'view_area', 'find_blocks', 'inspect_block', 'trace_network', 'probe_block', 'read_blocks', 'inspect_entity', 'list_entities', 'find_structure', 'check_structure'],
   quests: ['find_quests', 'get_quest', 'quest_book', 'list_quest_lines', 'read_guide'],
   tasks: ['task_status', 'cancel_task', 'run_command'],
   programs: ['run_program', 'start_routine', 'routine_status', 'stop_routine'],

@@ -2344,3 +2344,34 @@ describe('inspect_entity', () => {
     assert.deepEqual([former.isError, former.content], [now.isError, now.content])
   })
 })
+
+describe('trace_network: a cable, pipe or conduit followed along its real joins', () => {
+  it('says how large the network is, what it is joined to and where two pieces side by side are not joined; inspect_block names the joined sides of one piece', async (t) => {
+    const s = await setup(t)
+    s.game.handlers['world.wiring'] = (p) => ({
+      x: p.x, y: p.y, z: p.z, piece: true,
+      networks: [{
+        kind: 'GregTech cable', pieces: 12, whole: true, names: [{ name: '1x Tin Cable', count: 12 }],
+        min: { x: 0, y: 64, z: 0 }, max: { x: 11, y: 64, z: 0 }, branches: 0,
+        ends: [{ x: -1, y: 64, z: 0, name: 'Basic Steam Turbine', face: 'east' }],
+        notJoined: [{ a: { x: 11, y: 64, z: 0 }, b: { x: 12, y: 64, z: 0 }, side: 'east', reachedAnotherWay: false }],
+        deadEnds: [{ x: 11, y: 64, z: 0 }],
+      }],
+    })
+    const traced = await s.run('trace_network', { x: 3, y: 64, z: 0 })
+    assert.deepEqual(s.game.callsOf('world.wiring').at(-1), { bot: 'Alu', x: 3, y: 64, z: 0 })
+    assert.match(traced.content, /^GregTech cable: 12 piece\(s\) joined together \(12× 1x Tin Cable\), from \(0,64,0\) to \(11,64,0\), 0 branch point\(s\)\.\nJoined to: Basic Steam Turbine at \(-1,64,0\) \(entered on its east face\)\nSide by side but NOT joined \(a = the first, b = the second\): \(11,64,0\) and \(12,64,0\) \(east of the first\)\nEnds joined to nothing: \(11,64,0\)$/)
+
+    s.game.handlers['world.wiring'] = (p) => ({ x: p.x, y: p.y, z: p.z, piece: false })
+    const not = await s.run('trace_network', { x: 3, y: 70, z: 0 })
+    assert.equal(not.isError, true)
+    assert.match(not.content, /is not a cable, pipe or conduit of a kind this reads/)
+
+    s.game.handlers['world.block'] = () => ({
+      id: 'EnderIO:blockConduitBundle', meta: 0, name: 'Conduit Bundle', air: false, solid: true, hardness: 1.5, tileEntity: true, inventory: false,
+      wiring: [{ kind: 'EnderIO item conduit', name: 'Item Conduit', joined: ['west', 'up'], notes: { up: 'mode input' } }],
+    })
+    const block = await s.run('inspect_block', { x: 3, y: 64, z: 0 })
+    assert.match(block.content, /\nItem Conduit \(EnderIO item conduit\): joined west, up \(mode input\)$/)
+  })
+})

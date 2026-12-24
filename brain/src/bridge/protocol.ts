@@ -285,6 +285,64 @@ export interface ServerInfo {
   worldName?: string
 }
 
+/** One piece of one network in one block, and the sides it is joined on. */
+export interface WiringPiece {
+  /** The kind of network: pieces join only within one kind ("GregTech cable", "EnderIO item conduit"). */
+  kind: string
+  name: string
+  joined: string[]
+  /** Per side, something about that join ("mode input", "input disabled: …"). */
+  notes?: Record<string, string>
+  /** Per face, a device that sits on the piece inside the block itself (an ME terminal on a cable). */
+  parts?: Record<string, string>
+  /** The network does not serve this piece now (no power, no channel). */
+  idle?: boolean
+}
+
+/** One network followed from one piece along its real joins. */
+export interface WiringNetwork {
+  kind: string
+  pieces: number
+  /** False when the walk stopped short: at its limit (beyond) or at chunks that are not loaded (unloaded). */
+  whole: boolean
+  names: { name: string; count: number }[]
+  min: BlockPos
+  max: BlockPos
+  /** Pieces joined to three or more other pieces. */
+  branches: number
+  idle?: number
+  /** What the network is joined to that is not a piece of it: the block and the face entered, or a device on a piece's own face. */
+  ends?: (BlockPos & { name: string; face?: string; onFace?: string; note?: string })[]
+  endsNotListed?: number
+  /**
+   * Two pieces of this kind side by side that are not joined. reachedAnotherWay: the walk reached b all the same, along
+   * other pieces; absent when b was not reached and the walk was not whole.
+   */
+  notJoined?: { a: BlockPos; b: BlockPos; side: string; reachedAnotherWay?: boolean; why?: string }[]
+  notJoinedNotListed?: number
+  /** A piece's side that is not joined to the block next to it though it could be. */
+  open?: (BlockPos & { side: string; next: string })[]
+  openNotListed?: number
+  deadEnds?: BlockPos[]
+  deadEndsNotListed?: number
+  notes?: (BlockPos & { side: string; note: string })[]
+  notesNotListed?: number
+  beyond?: BlockPos[]
+  beyondNotListed?: number
+  unloaded?: BlockPos[]
+  unloadedNotListed?: number
+}
+
+export interface WiringTrace extends BlockPos {
+  /** False when the block is not a cable, pipe or conduit the body reads. Absent with loaded:false. */
+  piece?: boolean
+  /** Only loaded:false, when the block's chunk is not loaded. */
+  loaded?: boolean
+  networks?: WiringNetwork[]
+  /** Kinds the block also holds that "kind" left out. */
+  notTraced?: string[]
+}
+
 export interface BlockInfo {
   /** A native orientation stored separately from block meta. */
   orientation?: { front: string; source: string; placement: string }
@@ -302,6 +360,8 @@ export interface BlockInfo {
   inventory?: boolean
   covers?: Cover[]
   tanks?: Tank[]
+  /** Present when the block is a piece of a network (cable, pipe, conduit): one entry per piece it holds. */
+  wiring?: WiringPiece[]
   // ── Present only when world.block is called with detail:true (or path): everything the block knows about itself,
   // with no assumptions by kind ──
   /** A block without data of its own (an ordinary block): one sentence saying so. */

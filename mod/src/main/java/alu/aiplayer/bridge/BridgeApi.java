@@ -51,6 +51,11 @@ public final class BridgeApi {
             if (J.bool(p, "detail", false) || J.has(p, "path")) return WorldQueries.blockDetail(w, x, y, z, J.str(p, "path", null));
             return WorldQueries.block(w, x, y, z);
         });
+        bridge.register("world.wiring", p -> {
+            WorldServer w = world(p);
+            int limit = Math.max(1, Math.min(alu.aiplayer.world.wiring.Wiring.MAX_PIECES, J.i(p, "limit", alu.aiplayer.world.wiring.Wiring.DEFAULT_PIECES)));
+            return alu.aiplayer.world.wiring.Wiring.trace(w, J.reqCoord(p, "x"), J.reqHeight(p, "y"), J.reqCoord(p, "z"), J.str(p, "kind", null), limit);
+        });
         bridge.register("world.stacks", p -> {
             java.util.List<Integer> slots = alu.aiplayer.world.Stacks.slots(J.array(p, "slots"));
             String path = J.str(p, "path", null);
