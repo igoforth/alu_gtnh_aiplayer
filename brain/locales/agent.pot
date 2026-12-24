@@ -2562,7 +2562,7 @@ msgid "shared a map waypoint: \"{{name}}\" at {{pos}} in {{dim}}"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/tools/production.ts:195
+#: src/tools/production.ts:194
 msgid "shared a production plan: \"{{name}}\""
 msgstr ""
 

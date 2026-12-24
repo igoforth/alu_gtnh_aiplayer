@@ -275,6 +275,36 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
     }
     const base = () => ({ logs, logDropped, durationMs: Date.now() - started })
 
+    const answer = (message: object): void => {
+      if (!settled && !child.stdin.destroyed) child.stdin.write(`${JSON.stringify(message)}\n`)
+    }
+    /**
+     * The program called a tool or wants to wait a while: the clock stops, and once run is over the result is written
+     * to its standard input and the clock goes on.
+     */
+    const whilePaused = (id: number, run: () => Promise<ProgramCallResult>, failed: string): void => {
+      if (waitingCalls++ === 0) pauseClock()
+      void run()
+        .catch((e: unknown): ProgramCallResult => ({ ok: false, text: `${failed}: ${errorText(e)}` }))
+        .then((result) => {
+          if (--waitingCalls === 0) resumeClock()
+          answer({ t: 'result', id, ok: result.ok, text: result.text, ...(result.data !== undefined ? { data: result.data } : {}) })
+        })
+    }
+    /** The text of a data table the brain reads for the program. */
+    const dataReply = (key: string): object => {
+      const failed = (error: string): object => ({ t: 'dataResult', ok: false, error })
+      const missing = `the ${key} data is not loaded on this brain; data.available() says what is`
+      const reader = remoteData[key]
+      if (!reader) return failed(missing)
+      try {
+        const text = reader()
+        return text === undefined ? failed(missing) : { t: 'dataResult', ok: true, text }
+      } catch {
+        return failed('the sandbox could not do that')
+      }
+    }
+
     const onLine = (line: string): void => {
       let message: unknown
       try {
@@ -292,47 +322,13 @@ export function runProgram(input: SandboxInput, limits: SandboxLimits = DEFAULT_
       } else if (m.t === 'done') {
         done = m
       } else if (m.t === 'data' && typeof m.key === 'string') {
-        const reader = remoteData[m.key]
-        let reply: { t: 'dataResult'; ok: true; text: string } | { t: 'dataResult'; ok: false; error: string }
-        if (!reader) {
-          reply = { t: 'dataResult', ok: false, error: `the ${m.key} data is not loaded on this brain; data.available() says what is` }
-        } else {
-          try {
-            const text = reader()
-            reply = text === undefined
-              ? { t: 'dataResult', ok: false, error: `the ${m.key} data is not loaded on this brain; data.available() says what is` }
-              : { t: 'dataResult', ok: true, text }
-          } catch {
-            reply = { t: 'dataResult', ok: false, error: 'the sandbox could not do that' }
-          }
-        }
-        if (!settled && !child.stdin.destroyed) child.stdin.write(`${JSON.stringify(reply)}\n`)
+        answer(dataReply(m.key))
       } else if (m.t === 'wait' && typeof m.id === 'number' && typeof m.ms === 'number') {
-        // The program wants to wait a while: as with a tool result, the clock stops, and when it is over the result
-        // is written to its standard input
-        const id = m.id
-        if (waitingCalls++ === 0) pauseClock()
-        const run = hooks.onWait ? hooks.onWait(Math.max(0, m.ms)) : Promise.resolve({ ok: false, text: 'this program cannot wait' })
-        void run
-          .catch((e: unknown) => ({ ok: false, text: `the wait could not be done: ${errorText(e)}` }))
-          .then((result) => {
-            if (--waitingCalls === 0) resumeClock()
-            if (settled || child.stdin.destroyed) return
-            child.stdin.write(`${JSON.stringify({ t: 'result', id, ok: result.ok, text: result.text })}\n`)
-          })
+        const { ms } = m
+        whilePaused(m.id, () => hooks.onWait?.(Math.max(0, ms)) ?? Promise.resolve({ ok: false, text: 'this program cannot wait' }), 'the wait could not be done')
       } else if (m.t === 'call' && typeof m.id === 'number' && typeof m.name === 'string') {
-        // The program called a tool: the clock stops, and once the tool has run the result is written to its standard
-        // input and the clock goes on
         const call: ProgramCall = { id: m.id, name: m.name, input: m.input }
-        if (waitingCalls++ === 0) pauseClock()
-        const run = hooks.onCall ? hooks.onCall(call) : Promise.resolve<ProgramCallResult>({ ok: false, text: 'this program cannot call tools' })
-        void run
-          .catch((e: unknown): ProgramCallResult => ({ ok: false, text: `the tool could not be run: ${errorText(e)}` }))
-          .then((result) => {
-            if (--waitingCalls === 0) resumeClock()
-            if (settled || child.stdin.destroyed) return
-            child.stdin.write(`${JSON.stringify({ t: 'result', id: call.id, ok: result.ok, text: result.text, ...(result.data !== undefined ? { data: result.data } : {}) })}\n`)
-          })
+        whilePaused(m.id, () => hooks.onCall?.(call) ?? Promise.resolve({ ok: false, text: 'this program cannot call tools' }), 'the tool could not be run')
       }
     }
     child.stdout.setEncoding('utf8')

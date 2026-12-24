@@ -103,6 +103,40 @@ function pages(total: number, size: number): number {
 /** Said under a whole container whose listing marks stacks with data. */
 export const DATA_SLOTS_NOTE = '<data: slot N> marks stacks that carry data of their own (a tool\'s parts and statistics, what a stick or cell holds): inspect_item with "at" this container and those slots reads it.'
 
+/** A page of the containers around a place. */
+interface ContainersPage {
+  paged: ContainerInfo[]
+  /** How many can be paged through, and how many there are (more, when not all of them were read). */
+  count: number
+  total: number
+  of: string
+  /** How the area was looked at, in brackets, when it took several looks. */
+  looked: string
+  hint: string
+}
+
+/** A page of what the body sees at once. */
+async function containersPage(ctx: ToolContext, at: At | undefined, radius: number, offset: number): Promise<ContainersPage> {
+  const { center, of, hint } = await lookFrom(ctx, at)
+  // Everything in each container is wanted: the data for programs is complete, and how many kinds per container the
+  // text lists is decided by the tool
+  const res = await ctx.bridge.worldContainers(center, { radius, offset, limit: CONTAINERS_PER_PAGE, kinds: CONTAINER_KINDS_ALL })
+  // Older bodies don't know offset / limit and give everything at once: cut a page here
+  const all = res.containers ?? []
+  const paged = res.offset === undefined && all.length > CONTAINERS_PER_PAGE ? all.slice(offset, offset + CONTAINERS_PER_PAGE) : all
+  // How many containers there are in all is what the body says (when it doesn't say, it is those that came back)
+  const total = res.total ?? (res.offset === undefined ? all.length : offset + all.length)
+  return { paged, count: total, total, of, looked: '', hint }
+}
+
+/** Farther than the body can see at once: every piece is looked at once, and the page is cut from all of it. */
+async function wholePage(ctx: ToolContext, at: At | undefined, radius: number, offset: number): Promise<ContainersPage | { error: string }> {
+  const wide = await containersInPieces(ctx, at, radius)
+  if ('error' in wide) return wide
+  const { containers, total, of, looked } = wide
+  return { paged: containers.slice(offset, offset + CONTAINERS_PER_PAGE), count: containers.length, total, of, looked: ` (${looked})`, hint: '' }
+}
+
 export const listContainers: Tool = {
   name: 'list_containers',
   description: `Containers around you or around "at", nearest first, a page at a time: position, name, kind (chest, [drawers], [drawer controller], [machine], [ME terminal]), slots used and contents merged per item (the first ${KINDS_PER_LINE} kinds of each; radius 0 lists one container whole). Drawer and ME network counts are what is really stored. "AUTOMATED" marks a container with a hopper or pipe attached: part of your owner's automation.`,
@@ -117,43 +151,21 @@ export const listContainers: Tool = {
     if (radius === 0 && !input.at) return fail('radius 0 looks at one container: give its position as "at".')
     const page = input.page ?? 1
     const offset = (page - 1) * CONTAINERS_PER_PAGE
-    // Farther than the body can see at once: look at each piece once, put them together sorted by distance, and page
-    // here
-    if (radius > CONTAINERS_MAX_RADIUS) {
-      const wide = await containersInPieces(ctx, input.at, radius)
-      if ('error' in wide) return fail(wide.error)
-      const { containers, total, of, looked } = wide
-      if (total === 0) return `No containers within ${radius} blocks of ${of} (${looked}).`
-      const paged = containers.slice(offset, offset + CONTAINERS_PER_PAGE)
-      if (paged.length === 0) return fail(`There is no page ${page}: ${containers.length} container(s) within ${radius} blocks, ${pages(containers.length, CONTAINERS_PER_PAGE)} page(s).`)
-      const lines = paged.map((c) => `- ${formatContainer(c, KINDS_PER_LINE)}`)
-      const range = containers.length > paged.length ? `containers ${offset + 1}–${offset + paged.length} of ${containers.length} (page ${page} of ${pages(containers.length, CONTAINERS_PER_PAGE)}), nearest first` : `${containers.length} container(s)`
-      const notes: string[] = []
-      if (total > containers.length) notes.push(`Only ${containers.length} of the ${total} containers there were read (at most ${STOCK_MAX_CONTAINERS} at a time): give a smaller radius or "at" to see the others.`)
-      if (paged.some((c) => mergeItems(c.items ?? []).length > KINDS_PER_LINE || cutByServer(c))) notes.push('Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).')
-      if (paged.some(holdsCoverItems)) notes.push(COVER_NOTE)
-      if (paged.some(hugeNetwork)) notes.push(HUGE_NETWORK_NOTE)
-      return { content: [`Within ${radius} blocks of ${of} (${looked}): ${range}.`, ...lines, ...notes].join('\n'), data: { total, offset, containers: paged }, keepWhole: true }
-    }
-    const from = await lookFrom(ctx, input.at)
-    // Everything in each container is wanted: the data for programs is complete, and how many kinds per container the
-    // text lists is decided below
-    const res = await ctx.bridge.worldContainers(from.center, { radius, offset, limit: CONTAINERS_PER_PAGE, kinds: CONTAINER_KINDS_ALL })
-    // Older bodies don't know offset / limit and give everything at once: cut a page here
-    const all = res.containers ?? []
-    const paged = res.offset === undefined && all.length > CONTAINERS_PER_PAGE ? all.slice(offset, offset + CONTAINERS_PER_PAGE) : all
-    // How many containers there are in all is what the body says (when it doesn't say, it is those that came back)
-    const total = res.total ?? (res.offset === undefined ? all.length : offset + all.length)
-    if (total === 0) return radius === 0 ? `There is no container at ${from.of}.` : `No containers within ${radius} blocks of ${from.of}.${from.hint}`
-    if (paged.length === 0) return fail(`There is no page ${page}: ${total} container(s) within ${radius} blocks, ${pages(total, CONTAINERS_PER_PAGE)} page(s).`)
+    const wide = radius > CONTAINERS_MAX_RADIUS
+    const seen = wide ? await wholePage(ctx, input.at, radius, offset) : await containersPage(ctx, input.at, radius, offset)
+    if ('error' in seen) return fail(seen.error)
+    const { paged, count, total, of, looked } = seen
+    if (total === 0) return radius === 0 ? `There is no container at ${of}.` : `No containers within ${radius} blocks of ${of}${looked}.${seen.hint}`
+    if (paged.length === 0) return fail(`There is no page ${page}: ${count} container(s) within ${radius} blocks, ${pages(count, CONTAINERS_PER_PAGE)} page(s).`)
     // Only one container (radius 0, or it is the only one in range): list everything in it. With several, only the
     // first few kinds of each
-    const whole = radius === 0 || total === 1
+    const whole = !wide && (radius === 0 || total === 1)
     const lines = paged.map((c) => `- ${formatContainer(c, whole ? Number.POSITIVE_INFINITY : KINDS_PER_LINE)}`)
-    const range = total > paged.length ? `containers ${offset + 1}–${offset + paged.length} of ${total} (page ${page} of ${pages(total, CONTAINERS_PER_PAGE)}), nearest first` : `${total} container(s)`
+    const range = count > paged.length ? `containers ${offset + 1}–${offset + paged.length} of ${count} (page ${page} of ${pages(count, CONTAINERS_PER_PAGE)}), nearest first` : `${count} container(s)`
     // Some weren't listed completely: say how to see everything, so that "N more kinds" doesn't become something it
     // can't see
     const notes: string[] = []
+    if (total > count) notes.push(`Only ${count} of the ${total} containers there were read (at most ${STOCK_MAX_CONTAINERS} at a time): give a smaller radius or "at" to see the others.`)
     if (!whole && paged.some((c) => mergeItems(c.items ?? []).length > KINDS_PER_LINE || cutByServer(c))) {
       notes.push('Where a line ends in "… more kinds", the rest is not shown here: list_containers with "at" that container and radius 0 lists everything in it (in a program, r.data.containers has every kind).')
     }
@@ -162,7 +174,7 @@ export const listContainers: Tool = {
     if (whole && old > 0) notes.push('The game server did not list all of it (its mod is too old to list more than 60 kinds of a container). find_in_storage still finds a particular item in it.')
     if (paged.some(hugeNetwork)) notes.push(HUGE_NETWORK_NOTE)
     if (whole && paged.some((c) => (c.items ?? []).some((it) => it.dataSlots?.length))) notes.push(DATA_SLOTS_NOTE)
-    return { content: [`Within ${radius} blocks of ${from.of}: ${range}.`, ...lines, ...notes].join('\n'), data: { total, offset, containers: paged }, keepWhole: true }
+    return { content: [`Within ${radius} blocks of ${of}${looked}: ${range}.`, ...lines, ...notes].join('\n'), data: { total, offset, containers: paged }, keepWhole: true }
   },
 }
 

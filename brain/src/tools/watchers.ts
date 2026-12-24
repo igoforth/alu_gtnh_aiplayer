@@ -1,5 +1,6 @@
 // Model-facing watcher tool: add, list, and remove read-only background watchers.
 
+import { given } from './given.ts'
 import type { AddWatcherInput, CompareOp, MachineWatchState, Watcher, WatcherLine, WatcherMode, WatcherPos, WatcherTrigger } from '../store/watchers.ts'
 import { errorText } from '../util.ts'
 import { bool, int, num, obj, str } from './schema.ts'
@@ -98,37 +99,16 @@ function buildTrigger(raw: NonNullable<WatchInput['trigger']>, now: number): Wat
       if (!raw.op) return 'trigger.op is required for kind "item_count".'
       if (raw.count === undefined) return 'trigger.count is required for kind "item_count".'
       if (!raw.id && !raw.ore) return 'trigger.id or trigger.ore is required for kind "item_count".'
-      return {
-        kind: 'item_count',
-        at: raw.at,
-        op: raw.op,
-        count: raw.count,
-        ...(raw.radius !== undefined ? { radius: raw.radius } : {}),
-        ...(raw.id !== undefined ? { id: raw.id } : {}),
-        ...(raw.meta !== undefined ? { meta: raw.meta } : {}),
-        ...(raw.ore !== undefined ? { ore: raw.ore } : {}),
-      }
+      return { kind: 'item_count', at: raw.at, op: raw.op, count: raw.count, ...given(raw, 'radius', 'id', 'meta', 'ore') }
     case 'fluid_level':
       if (!raw.at) return 'trigger.at is required for kind "fluid_level".'
       if (!raw.op) return 'trigger.op is required for kind "fluid_level".'
       if (raw.mb === undefined) return 'trigger.mb is required for kind "fluid_level".'
-      return {
-        kind: 'fluid_level',
-        at: raw.at,
-        op: raw.op,
-        mb: raw.mb,
-        ...(raw.fluid !== undefined ? { fluid: raw.fluid } : {}),
-      }
+      return { kind: 'fluid_level', at: raw.at, op: raw.op, mb: raw.mb, ...given(raw, 'fluid') }
     case 'player_nearby':
       if (!raw.at) return 'trigger.at is required for kind "player_nearby".'
       if (raw.radius === undefined) return 'trigger.radius is required for kind "player_nearby".'
-      return {
-        kind: 'player_nearby',
-        at: raw.at,
-        radius: raw.radius,
-        ...(raw.player !== undefined ? { player: raw.player } : {}),
-        ...(raw.present !== undefined ? { present: raw.present } : {}),
-      }
+      return { kind: 'player_nearby', at: raw.at, radius: raw.radius, ...given(raw, 'player', 'present') }
   }
 }
 
@@ -210,11 +190,9 @@ export const watch: Tool = {
         note: input.note,
         trigger: built,
         now,
-        ...(input.label !== undefined ? { label: input.label } : {}),
-        ...(input.mode !== undefined ? { mode: input.mode } : {}),
+        ...given(input, 'label', 'mode', 'confirmPolls'),
         ...(input.intervalSec !== undefined ? { intervalMs: Math.round(input.intervalSec * 1000) } : {}),
         ...(input.cooldownSec !== undefined ? { cooldownMs: Math.round(input.cooldownSec * 1000) } : {}),
-        ...(input.confirmPolls !== undefined ? { confirmPolls: input.confirmPolls } : {}),
         ...(input.expiresMinutes !== undefined ? { expiresAt: now + Math.round(input.expiresMinutes * 60_000) } : {}),
       })
       const replaced = replacedId ? ` (replaced ${replacedId})` : ''

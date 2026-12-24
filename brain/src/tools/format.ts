@@ -1691,17 +1691,26 @@ export function formatQuestLines(res: { lines?: QuestLine[]; quests?: number }, 
   return `${head}\n${rows.join('\n')}`
 }
 
+interface QuestFilter {
+  query?: string
+  line?: string
+  state?: string
+  player?: string
+}
+
+/** What a search of the quest book was narrowed to, and whose progress it shows. */
+export function questFilterText(asked: QuestFilter): string {
+  const filters = [asked.state && `state ${asked.state}`, asked.line && `chapter contains "${asked.line}"`, asked.query && `words "${asked.query}"`].filter(Boolean)
+  return `${filters.length > 0 ? ` (${filters.join('; ')})` : ''}${asked.player ? ` for ${asked.player}` : ''}`
+}
+
 /** Search results: id, title, chapter, state. */
 export function formatQuestSearch(
   res: { quests?: QuestHit[]; total?: number },
-  asked: { query?: string; line?: string; state?: string; player?: string },
+  asked: QuestFilter,
 ): string {
   const quests = res.quests ?? []
-  const filters: string[] = []
-  if (asked.state) filters.push(`state ${asked.state}`)
-  if (asked.line) filters.push(`chapter contains "${asked.line}"`)
-  if (asked.query) filters.push(`words "${asked.query}"`)
-  const what = `${filters.length > 0 ? ` (${filters.join('; ')})` : ''}${asked.player ? ` for ${asked.player}` : ''}`
+  const what = questFilterText(asked)
   if (quests.length === 0) {
     // This function is only used when there is no local quest book data and the search goes to the server, whose book
     // is English

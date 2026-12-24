@@ -1168,6 +1168,13 @@ function lookUp(ctx: ToolContext, input: RecipeQuery, which: 'made' | 'uses'): L
 /** Whether the recipes themselves are asked for (filtered, or by page) and not the summary of the ways. */
 const wantsRecipes = (input: RecipeQuery): boolean => input.way !== undefined || Boolean(input.contains?.trim()) || input.circuit !== undefined || input.page !== undefined
 
+/** The list a map keeps under a key, a new one when it has none. */
+function listIn<K, V>(map: Map<K, V[]>, key: K): V[] {
+  const list = map.get(key) ?? []
+  if (list.length === 0) map.set(key, list)
+  return list
+}
+
 /** The filters of a lookup as its result repeats them. containing: what "contains" looks through. */
 function scopeText(ways: readonly { handler: RecipeHandler }[], chosen: readonly { handler: RecipeHandler }[], input: RecipeQuery, containing: string): string {
   return `${chosen.length === ways.length ? '' : ` by ${chosen.map((w) => `"${wayLabel(w.handler, ways)}"`).join(', ')}`}${input.contains?.trim() ? ` ${containing} "${input.contains.trim()}"` : ''}${input.circuit !== undefined ? ` with programmed circuit ${input.circuit}` : ''}`
@@ -1240,14 +1247,20 @@ async function findRecipesInBook(ctx: ToolContext, input: RecipeQuery, q: Lookup
   const wanted = asked.kind === 'item' ? { target: { id: target.id, meta: target.meta, same: twins } } : {}
   const twinNote = `${asked.note}${twins.length > 0 ? ` Recipes that make ${twins.map((o) => nm.label(o.id, o.meta)).join(', ')} are included: under the ore name ${same!.ore} it is the same thing (GregTech machines and "any ${same!.ore}" recipes take either).` : ''}`
   // Group by way, removing exact duplicates
-  const found = refs.flatMap((ref) => recipes.get(ref) ?? [])
-  const distinct = new Map<string, Recipe>()
-  for (const recipe of found) {
+  const byHandler = new Map<RecipeHandler, Recipe[]>()
+  const seen = new Set<string>()
+  let duplicates = 0
+  for (const ref of refs) {
+    const recipe = recipes.get(ref)
+    if (!recipe) continue
     const sig = signature(recipe)
-    if (!distinct.has(sig)) distinct.set(sig, recipe)
+    if (seen.has(sig)) duplicates++
+    else {
+      seen.add(sig)
+      listIn(byHandler, recipe.handler).push(recipe)
+    }
   }
-  const ways: Way[] = [...Map.groupBy(distinct.values(), (r) => r.handler)].map(([handler, list]) => ({ handler, recipes: list }))
-  const duplicates = found.length - distinct.size
+  const ways: Way[] = [...byHandler].map(([handler, list]) => ({ handler, recipes: list }))
   const total = ways.reduce((n, w) => n + w.recipes.length, 0)
   const merged = duplicates > 0 ? ` (${duplicates} exact duplicate(s) in the book are merged)` : ''
 
@@ -1433,8 +1446,12 @@ function findIngredientUses(input: RecipeQuery, q: Lookup): ToolResult {
   }
   // There can be over ten thousand recipes that use it: grouping looks only at which page each belongs to and doesn't
   // read the recipes
-  const groups = Map.groupBy(refs, (ref) => recipes.handlerOfRecipe(ref))
-  const ways = [...groups].flatMap(([handler, list]) => (handler ? [{ handler, refs: list }] : [])).sort((a, b) => b.refs.length - a.refs.length)
+  const groups = new Map<RecipeHandler, number[]>()
+  for (const ref of refs) {
+    const handler = recipes.handlerOfRecipe(ref)
+    if (handler) listIn(groups, handler).push(ref)
+  }
+  const ways = [...groups].map(([handler, list]) => ({ handler, refs: list })).sort((a, b) => b.refs.length - a.refs.length)
 
   const contains = input.contains?.trim().toLowerCase()
   if (wantsRecipes(input)) {
