@@ -4,7 +4,8 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import type { BridgeErrorCode } from '../src/bridge/protocol.ts'
-import type { Message, ProviderConfig } from '../src/llm/index.ts'
+import type { ProviderConfig } from '../src/llm/index.ts'
+import type { AssistantMessage, AssistantPart, OpaquePart, ToolCallPart, ToolResultPart, UserMessage, UserPart } from '../src/llm/types.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
 import { readBlueprintAnswer } from './mock-bridge.ts'
@@ -59,9 +60,22 @@ export function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms))
 }
 
-export function user(text: string): Message {
-  return { role: 'user', content: [{ type: 'text', text }] }
+/** A message to the model: texts, tool results and pictures, in this order. */
+export function user(...parts: (string | UserPart)[]): UserMessage {
+  return { role: 'user', content: parts.map((p) => (typeof p === 'string' ? { type: 'text', text: p } : p)) }
 }
+
+/** A message of the model: texts, tool calls and opaque blocks, in this order. */
+export function assistant(...parts: (string | AssistantPart)[]): AssistantMessage {
+  return { role: 'assistant', content: parts.map((p) => (typeof p === 'string' ? { type: 'text', text: p } : p)) }
+}
+
+export const toolCall = (id: string, name: string, input: ToolCallPart['input'] = {}): ToolCallPart => ({ type: 'tool_call', id, name, input })
+
+export const toolResult = (toolCallId: string, content: string, extra: Partial<ToolResultPart> = {}): ToolResultPart => ({ type: 'tool_result', toolCallId, content, ...extra })
+
+/** A thinking block of an Anthropic model, as the adapter stores it. */
+export const thinking = (text: string, signature: string): OpaquePart => ({ type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: text, signature } })
 
 export function openaiConfig(baseUrl: string, extra: Partial<ProviderConfig> = {}): ProviderConfig {
   return { id: 'oa', label: 'mock openai', kind: 'openai-chat', baseUrl, apiKey: 'sk-test-openai-1234', model: 'gpt-mock', ...extra }

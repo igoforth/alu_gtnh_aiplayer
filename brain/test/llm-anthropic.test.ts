@@ -1,66 +1,37 @@
 import assert from 'node:assert/strict'
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
-import { LlmError, createClient } from '../src/llm/index.ts'
-import type { GenerateRequest, Message, ToolSpec } from '../src/llm/index.ts'
-import { anthropicConfig, user } from './helpers.ts'
-import { MockLlm } from './mock-llm.ts'
-
-const TOOLS: ToolSpec[] = [
-  { name: 'say', description: 'Say something', inputSchema: { type: 'object', properties: { message: { type: 'string' } }, required: ['message'] } },
-  { name: 'go_to', description: 'Walk', inputSchema: { type: 'object', properties: { x: { type: 'integer' } } } },
-]
-
-function request(messages: Message[], extra: Partial<GenerateRequest> = {}): GenerateRequest {
-  return { system: 'You are a test bot.', messages, tools: TOOLS, ...extra }
-}
-
-async function failure(p: Promise<unknown>): Promise<LlmError> {
-  try {
-    await p
-  } catch (e) {
-    assert.ok(e instanceof LlmError, `expected LlmError, got ${String(e)}`)
-    return e
-  }
-  assert.fail('expected the call to fail')
-}
+import { describe, it } from 'vitest'
+import { createClient } from '../src/llm/index.ts'
+import { anthropicConfig, assistant, thinking, toolCall, toolResult, user } from './helpers.ts'
+import type { MockReply } from './mock-llm.ts'
+import { GO_TO, SAY, fails, mockLlm, request } from './llm-harness.ts'
 
 describe('the Anthropic-compatible adapter', () => {
-  const llm = new MockLlm()
-  beforeAll(async () => {
-    await llm.start()
-  })
-  afterAll(() => llm.stop())
-  beforeEach(() => {
-    llm.requests.length = 0
-  })
+  const llm = mockLlm()
 
   const client = (extra = {}) => createClient(anthropicConfig(llm.anthropicBaseUrl, extra), { retry: false })
 
+  const toolUse = (id: string, name: string, input: unknown) => ({ type: 'tool_use', id, name, input })
+
   it('Sent to /v1/messages with the version header and x-api-key; system and the last tool carry cache markers', async () => {
     llm.enqueue({ text: 'hi' })
-    await client({ extraBody: { top_k: 5 } }).generate(request([user('hello')]))
+    await client({ extraBody: { top_k: 5 } }).generate(request('hello'))
     const sent = llm.requests[0]!
-    assert.equal(sent.path, '/v1/messages')
-    assert.equal(sent.headers['anthropic-version'], '2023-06-01')
-    assert.equal(sent.headers['x-api-key'], 'sk-ant-test-5678')
-    assert.equal(sent.headers.authorization, undefined)
-    assert.equal(sent.body.model, 'claude-mock')
-    assert.equal(sent.body.max_tokens, 4096)
-    assert.equal(sent.body.top_k, 5)
+    assert.deepEqual([sent.path, sent.headers['anthropic-version'], sent.headers['x-api-key'], sent.headers.authorization], ['/v1/messages', '2023-06-01', 'sk-ant-test-5678', undefined])
+    assert.deepEqual([sent.body.model, sent.body.max_tokens, sent.body.top_k], ['claude-mock', 4096, 5])
     assert.deepEqual(sent.body.system, [{ type: 'text', text: 'You are a test bot.', cache_control: { type: 'ephemeral' } }])
     assert.deepEqual(sent.body.tools, [
-      { name: 'say', description: 'Say something', input_schema: TOOLS[0]!.inputSchema },
-      { name: 'go_to', description: 'Walk', input_schema: TOOLS[1]!.inputSchema, cache_control: { type: 'ephemeral' } },
+      { name: 'say', description: 'Say something', input_schema: SAY.inputSchema },
+      { name: 'go_to', description: 'Walk', input_schema: GO_TO.inputSchema, cache_control: { type: 'ephemeral' } },
     ])
     // Some upstreams accept only auto and answer 400 to the whole request for any other value: by default the field
     // isn't set
     assert.equal(sent.body.tool_choice, undefined)
-    assert.deepEqual(sent.body.messages, [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }])
+    assert.deepEqual(sent.body.messages, [user('hello')])
   })
 
   it('authStyle=bearer uses the Authorization header instead; with promptCaching off there are no cache markers', async () => {
     llm.enqueue({ text: 'hi' })
-    await client({ maxOutputTokens: 900, options: { authStyle: 'bearer', promptCaching: false } }).generate(request([user('hello')]))
+    await client({ maxOutputTokens: 900, options: { authStyle: 'bearer', promptCaching: false } }).generate(request('hello'))
     const sent = llm.requests[0]!
     assert.equal(sent.headers.authorization, 'Bearer sk-ant-test-5678')
     assert.equal(sent.headers['x-api-key'], undefined)
@@ -70,81 +41,38 @@ describe('the Anthropic-compatible adapter', () => {
   })
 
   it('This call asks for "at least this much output" (the calls that write handoff notes): used when the configured limit is smaller or missing, while a larger configured one stays', async () => {
-    llm.enqueue({ text: 'a' }, { text: 'b' }, { text: 'c' })
-    await client({ maxOutputTokens: 900 }).generate(request([user('hello')], { minOutputTokens: 30_000 }))
-    await client({}).generate(request([user('hello')], { minOutputTokens: 30_000 }))
-    await client({ maxOutputTokens: 64_000 }).generate(request([user('hello')], { minOutputTokens: 30_000 }))
+    for (const configured of [{ maxOutputTokens: 900 }, {}, { maxOutputTokens: 64_000 }]) await client(configured).generate(request('hello', { minOutputTokens: 30_000 }))
     assert.deepEqual(llm.requests.map((r) => r.body.max_tokens), [30_000, 30_000, 64_000])
   })
 
   it('Consecutive messages of the same role are merged, and tool results follow the tool calls directly, before the text', async () => {
-    llm.enqueue({ text: 'ok' })
-    await client().generate(
-      request([
-        user('first'),
-        user('second'),
-        {
-          role: 'assistant',
-          content: [
-            { type: 'text', text: 'working' },
-            { type: 'tool_call', id: 'tu_1', name: 'say', input: { message: 'a' } },
-            { type: 'tool_call', id: 'tu_2', name: 'go_to', input: { x: 1 } },
-          ],
-        },
-        // Text before the results and results in the wrong order: the adapter has to put them right
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: 'step limit reached' },
-            { type: 'tool_result', toolCallId: 'tu_2', content: 'unreachable', isError: true },
-            { type: 'tool_result', toolCallId: 'tu_1', content: 'Said.' },
-          ],
-        },
-        user('new event'),
-      ]),
-    )
+    await client().generate(request([
+      user('first'),
+      user('second'),
+      assistant('working', toolCall('tu_1', 'say', { message: 'a' }), toolCall('tu_2', 'go_to', { x: 1 })),
+      // Text before the results and results in the wrong order: the adapter has to put them right
+      user('step limit reached', toolResult('tu_2', 'unreachable', { isError: true }), toolResult('tu_1', 'Said.')),
+      user('new event'),
+    ]))
     assert.deepEqual(llm.requests[0]!.body.messages, [
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: 'first' },
-          { type: 'text', text: 'second' },
-        ],
-      },
-      {
-        role: 'assistant',
-        content: [
-          { type: 'text', text: 'working' },
-          { type: 'tool_use', id: 'tu_1', name: 'say', input: { message: 'a' } },
-          { type: 'tool_use', id: 'tu_2', name: 'go_to', input: { x: 1 } },
-        ],
-      },
+      user('first', 'second'),
+      { role: 'assistant', content: [{ type: 'text', text: 'working' }, toolUse('tu_1', 'say', { message: 'a' }), toolUse('tu_2', 'go_to', { x: 1 })] },
       {
         role: 'user',
         content: [
           { type: 'tool_result', tool_use_id: 'tu_1', content: 'Said.' },
           { type: 'tool_result', tool_use_id: 'tu_2', content: 'unreachable', is_error: true },
-          { type: 'text', text: 'step limit reached' },
-          { type: 'text', text: 'new event' },
+          ...user('step limit reached', 'new event').content,
         ],
       },
     ])
   })
 
   it("A tool call in the history without a result gets an error result, so that the API doesn't refuse because the pairs don't match", async () => {
-    llm.enqueue({ text: 'ok' })
-    await client().generate(
-      request([
-        user('go'),
-        { role: 'assistant', content: [{ type: 'tool_call', id: 'tu_lost', name: 'go_to', input: { x: 1 } }] },
-        user('next event'),
-      ]),
-    )
+    await client().generate(request([user('go'), assistant(toolCall('tu_lost', 'go_to', { x: 1 })), user('next event')]))
     const last = llm.requests[0]!.body.messages[2]
-    assert.equal(last.role, 'user')
-    assert.equal(last.content[0].type, 'tool_result')
-    assert.equal(last.content[0].tool_use_id, 'tu_lost')
-    assert.equal(last.content[0].is_error, true)
+    const { type, tool_use_id, is_error } = last.content[0]
+    assert.deepEqual([last.role, type, tool_use_id, is_error], ['user', 'tool_result', 'tu_lost', true])
     assert.deepEqual(last.content[1], { type: 'text', text: 'next event' })
   })
 
@@ -157,12 +85,8 @@ describe('the Anthropic-compatible adapter', () => {
       ],
       usage: { input: 50, output: 30, cacheRead: 2000, cacheWrite: 400 },
     })
-    const result = await client().generate(request([user('hi')]))
-    assert.deepEqual(result.message.content, [
-      { type: 'text', text: 'Starting.' },
-      { type: 'tool_call', id: 'tu_a', name: 'say', input: { message: 'OK' } },
-      { type: 'tool_call', id: 'tu_b', name: 'go_to', input: { x: 2 } },
-    ])
+    const result = await client().generate(request('hi'))
+    assert.deepEqual(result.message, assistant('Starting.', toolCall('tu_a', 'say', { message: 'OK' }), toolCall('tu_b', 'go_to', { x: 2 })))
     assert.equal(result.stopReason, 'tool_use')
     assert.deepEqual(result.usage, { inputTokens: 2450, outputTokens: 30, cacheReadTokens: 2000, cacheWriteTokens: 400 })
   })
@@ -174,63 +98,42 @@ describe('the Anthropic-compatible adapter', () => {
       text: 'Let me do it.',
       toolCalls: [{ id: 'tu_t', name: 'go_to', input: { x: 9 } }],
     })
-    const first = await client().generate(request([user('flatten please')]))
-    assert.deepEqual(
-      first.message.content.map((p) => p.type),
-      ['opaque', 'opaque', 'text', 'tool_call'],
-    )
+    const first = await client().generate(request('flatten please'))
+    assert.deepEqual(first.message.content.map((p) => p.type), ['opaque', 'opaque', 'text', 'tool_call'])
 
-    llm.enqueue({ text: 'done' })
-    await client().generate(
-      request([
-        user('flatten please'),
-        first.message,
-        { role: 'user', content: [{ type: 'tool_result', toolCallId: 'tu_t', content: 'started' }] },
-      ]),
-    )
+    await client().generate(request([user('flatten please'), first.message, user(toolResult('tu_t', 'started'))]))
     assert.deepEqual(llm.requests[1]!.body.messages[1], {
       role: 'assistant',
       content: [
         { type: 'thinking', thinking: 'I should flatten first.', signature: 'sig-abc123' },
         { type: 'redacted_thinking', data: 'ENCRYPTED==' },
         { type: 'text', text: 'Let me do it.' },
-        { type: 'tool_use', id: 'tu_t', name: 'go_to', input: { x: 9 } },
+        toolUse('tu_t', 'go_to', { x: 9 }),
       ],
     })
   })
 
   it('An OpaquePart made by another adapter is dropped', async () => {
-    llm.enqueue({ text: 'ok' })
-    await client().generate(
-      request([
-        user('q'),
-        {
-          role: 'assistant',
-          content: [
-            { type: 'opaque', provider: 'openai-chat', data: { reasoning_content: 'private reasoning' } },
-            { type: 'text', text: 'answer' },
-          ],
-        },
-        user('next'),
-      ]),
-    )
-    assert.deepEqual(llm.requests[0]!.body.messages[1], { role: 'assistant', content: [{ type: 'text', text: 'answer' }] })
+    await client().generate(request([
+      user('q'),
+      assistant({ type: 'opaque', provider: 'openai-chat', data: { reasoning_content: 'private reasoning' } }, 'answer'),
+      user('next'),
+    ]))
+    assert.deepEqual(llm.requests[0]!.body.messages[1], assistant('answer'))
   })
 
   it('With cacheConversation on, the last message carries a cache marker too', async () => {
-    llm.enqueue({ text: 'ok' })
-    await client({ options: { cacheConversation: true } }).generate(request([user('one'), { role: 'assistant', content: [{ type: 'text', text: 'two' }] }, user('three')]))
+    await client({ options: { cacheConversation: true } }).generate(request([user('one'), assistant('two'), user('three')]))
     const messages = llm.requests[0]!.body.messages
     assert.deepEqual(messages[2].content[0], { type: 'text', text: 'three', cache_control: { type: 'ephemeral' } })
     assert.equal(messages[0].content[0].cache_control, undefined)
   })
 
   it('cacheTtl=1h adds ttl: "1h" to all cache markers and merges in the extended-cache-ttl beta header', async () => {
-    llm.enqueue({ text: 'ok' }, { text: 'ok' })
     await client({
       extraHeaders: { 'Anthropic-Beta': 'interleaved-thinking-2025-05-14' },
       options: { cacheConversation: true, cacheTtl: '1h', dropMismatchedThinking: true },
-    }).generate(request([user('one')]))
+    }).generate(request('one'))
     const sent = llm.requests[0]!
     assert.equal(
       sent.headers['anthropic-beta'],
@@ -241,7 +144,7 @@ describe('the Anthropic-compatible adapter', () => {
     assert.deepEqual(sent.body.messages[0].content[0].cache_control, { type: 'ephemeral', ttl: '1h' })
 
     // The default 5m adds no ttl and sends no extended-cache-ttl beta header
-    await client({ options: { cacheTtl: '5m' } }).generate(request([user('two')]))
+    await client({ options: { cacheTtl: '5m' } }).generate(request('two'))
     const def = llm.requests[1]!
     assert.equal(def.headers['anthropic-beta'], undefined)
     assert.deepEqual(def.body.system[0].cache_control, { type: 'ephemeral' })
@@ -262,30 +165,19 @@ describe('the Anthropic-compatible adapter', () => {
         { path: 'missing-type' },
       ],
     }
-    const emptyTransform = { ...withTransform, input_transformations: [] }
-    llm.enqueue(
-      { rawBody: JSON.stringify(withTransform) },
-      { rawBody: JSON.stringify(emptyTransform) },
-      { text: 'plain' },
-    )
-    const r1 = await client().generate(request([user('hi')]))
-    assert.deepEqual(r1.inputTransformations, [
-      { type: 'thinking_dropped', path: 'messages.3.content.0', reason: 'prefix_binding_mismatch' },
-      { type: 'thinking_mismatch_allowed', path: 'messages.5.content.0' },
-    ])
-    const r2 = await client().generate(request([user('hi')]))
-    assert.equal(r2.inputTransformations, undefined)
-    const r3 = await client().generate(request([user('hi')]))
-    assert.equal(r3.inputTransformations, undefined)
+    llm.enqueue({ rawBody: JSON.stringify(withTransform) }, { rawBody: JSON.stringify({ ...withTransform, input_transformations: [] }) }, { text: 'plain' })
+    const transformations = async () => (await client().generate(request('hi'))).inputTransformations
+    assert.deepEqual(await transformations(), withTransform.input_transformations.slice(0, 2))
+    assert.equal(await transformations(), undefined)
+    assert.equal(await transformations(), undefined)
   })
 
   it('With dropMismatchedThinking on, the beta header is sent; when thinking is configured, block_binding is merged in without overwriting existing fields', async () => {
-    llm.enqueue({ text: 'ok' }, { text: 'ok' }, { text: 'ok' })
     await client({
       extraHeaders: { 'Anthropic-Beta': 'interleaved-thinking-2025-05-14' },
       extraBody: { thinking: { type: 'enabled', budget_tokens: 2048 } },
       options: { dropMismatchedThinking: true },
-    }).generate(request([user('hi')]))
+    }).generate(request('hi'))
     assert.equal(llm.requests[0]!.headers['anthropic-beta'], 'interleaved-thinking-2025-05-14,thinking-binding-controls-2026-08-01')
     assert.deepEqual(llm.requests[0]!.body.thinking, {
       type: 'enabled',
@@ -297,38 +189,33 @@ describe('the Anthropic-compatible adapter', () => {
     await client({
       extraHeaders: { 'anthropic-beta': 'thinking-binding-controls-2026-08-01' },
       options: { dropMismatchedThinking: true },
-    }).generate(request([user('hi')]))
+    }).generate(request('hi'))
     assert.equal(llm.requests[1]!.headers['anthropic-beta'], 'thinking-binding-controls-2026-08-01')
     // Without extraBody.thinking no incomplete thinking object is put in
     assert.equal(llm.requests[1]!.body.thinking, undefined)
 
     // With this switch off, neither the beta header nor thinking is changed
-    await client({ extraBody: { thinking: { type: 'adaptive' } } }).generate(request([user('hi')]))
+    await client({ extraBody: { thinking: { type: 'adaptive' } } }).generate(request('hi'))
     assert.equal(llm.requests[2]!.headers['anthropic-beta'], undefined)
     assert.deepEqual(llm.requests[2]!.body.thinking, { type: 'adaptive' })
   })
 
   it('The thinking and effort options: adaptive works together with dropMismatchedThinking, and extraBody can override', async () => {
-    llm.enqueue({ text: 'ok' }, { text: 'ok' }, { text: 'ok' }, { text: 'ok' })
-
     // By default none is sent
-    await client().generate(request([user('hi')]))
+    await client().generate(request('hi'))
     assert.equal(llm.requests[0]!.body.thinking, undefined)
     assert.equal(llm.requests[0]!.body.output_config, undefined)
 
     // thinking=adaptive + effort=medium + dropMismatchedThinking=true brings block_binding along
     await client({
       options: { thinking: 'adaptive', effort: 'medium', dropMismatchedThinking: true },
-    }).generate(request([user('hi')]))
-    assert.deepEqual(llm.requests[1]!.body.thinking, {
-      type: 'adaptive',
-      block_binding: { prefix_mismatch_behavior: 'drop_block' },
-    })
+    }).generate(request('hi'))
+    assert.deepEqual(llm.requests[1]!.body.thinking, { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } })
     assert.deepEqual(llm.requests[1]!.body.output_config, { effort: 'medium' })
     assert.equal(llm.requests[1]!.headers['anthropic-beta'], 'thinking-binding-controls-2026-08-01')
 
     // thinking=disabled
-    await client({ options: { thinking: 'disabled' } }).generate(request([user('hi')]))
+    await client({ options: { thinking: 'disabled' } }).generate(request('hi'))
     assert.deepEqual(llm.requests[2]!.body.thinking, { type: 'disabled' })
 
     // extraBody.thinking and extraBody.output_config.effort override the options; the other fields of output_config
@@ -336,7 +223,7 @@ describe('the Anthropic-compatible adapter', () => {
     await client({
       options: { thinking: 'adaptive', effort: 'low' },
       extraBody: { thinking: { type: 'enabled', budget_tokens: 2048 }, output_config: { format: 'json' } },
-    }).generate(request([user('hi')]))
+    }).generate(request('hi'))
     assert.deepEqual(llm.requests[3]!.body.thinking, { type: 'enabled', budget_tokens: 2048 })
     assert.deepEqual(llm.requests[3]!.body.output_config, { format: 'json', effort: 'low' })
   })
@@ -350,83 +237,38 @@ describe('the Anthropic-compatible adapter', () => {
       },
       { text: 'recovered' },
     )
-    const res = await client().generate(
-      request([
-        user('go'),
-        {
-          role: 'assistant',
-          content: [
-            { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: 'old thought', signature: 'stale-sig' } },
-            { type: 'opaque', provider: 'anthropic-messages', data: { type: 'redacted_thinking', data: 'ENC==' } },
-            { type: 'text', text: 'working' },
-            { type: 'tool_call', id: 'tu_1', name: 'go_to', input: { x: 1 } },
-          ],
-        },
-        { role: 'user', content: [{ type: 'tool_result', toolCallId: 'tu_1', content: 'done' }] },
-      ]),
-    )
+    const res = await client().generate(request([
+      user('go'),
+      assistant(thinking('old thought', 'stale-sig'), { type: 'opaque', provider: 'anthropic-messages', data: { type: 'redacted_thinking', data: 'ENC==' } }, 'working', toolCall('tu_1', 'go_to', { x: 1 })),
+      user(toolResult('tu_1', 'done')),
+    ]))
     assert.equal(llm.requests.length, 2)
     assert.deepEqual(llm.requests[0]!.body.messages[1].content.map((b: { type: string }) => b.type), ['thinking', 'redacted_thinking', 'text', 'tool_use'])
     assert.deepEqual(llm.requests[1]!.body.messages[1].content, [
       { type: 'text', text: 'working' },
-      { type: 'tool_use', id: 'tu_1', name: 'go_to', input: { x: 1 } },
+      toolUse('tu_1', 'go_to', { x: 1 }),
     ])
     assert.deepEqual(res.message.content, [{ type: 'text', text: 'recovered' }])
   })
 
   it("Without thinking blocks in the request, or on other 400 errors, the retry for signatures isn't triggered", async () => {
-    llm.enqueue({
-      status: 400,
-      errorType: 'invalid_request_error',
-      errorMessage: 'Invalid `signature` in `thinking` block.',
-    })
-    const e1 = await failure(client().generate(request([user('hi')])))
-    assert.equal(e1.kind, 'bad_request')
+    llm.enqueue({ status: 400, errorType: 'invalid_request_error', errorMessage: 'Invalid `signature` in `thinking` block.' })
+    await fails(client().generate(request('hi')), { kind: 'bad_request' })
     assert.equal(llm.requests.length, 1)
 
     llm.enqueue({ status: 400, errorType: 'invalid_request_error', errorMessage: 'malformed tool input' })
-    const e2 = await failure(
-      client().generate(
-        request([
-          user('go'),
-          {
-            role: 'assistant',
-            content: [
-              { type: 'opaque', provider: 'anthropic-messages', data: { type: 'thinking', thinking: 't', signature: 's' } },
-              { type: 'text', text: 'a' },
-            ],
-          },
-          user('next'),
-        ]),
-      ),
-    )
-    assert.equal(e2.kind, 'bad_request')
+    await fails(client().generate(request([user('go'), assistant(thinking('t', 's'), 'a'), user('next')])), { kind: 'bad_request' })
     assert.equal(llm.requests.length, 2)
   })
 
-  describe('classes of errors', () => {
-    it('529 overloaded_error is overloaded and can be retried', async () => {
-      llm.enqueue({ status: 529, errorType: 'overloaded_error', errorMessage: 'Overloaded' })
-      const e = await failure(client().generate(request([user('hi')])))
-      assert.deepEqual([e.kind, e.retryable, e.status], ['overloaded', true, 529])
-    })
-
-    it('401 authentication_error is auth', async () => {
-      llm.enqueue({ status: 401, errorType: 'authentication_error', errorMessage: 'invalid x-api-key' })
-      const e = await failure(client().generate(request([user('hi')])))
-      assert.deepEqual([e.kind, e.retryable], ['auth', false])
-    })
-
-    it('400 saying prompt is too long is context_length', async () => {
-      llm.enqueue({ status: 400, errorType: 'invalid_request_error', errorMessage: 'prompt is too long: 210000 tokens > 200000 maximum' })
-      const e = await failure(client().generate(request([user('hi')])))
-      assert.deepEqual([e.kind, e.retryable], ['context_length', false])
-    })
-
-    it('429 rate_limit_error is rate_limit', async () => {
-      llm.enqueue({ status: 429, errorType: 'rate_limit_error', errorMessage: 'rate limited', headers: { 'retry-after': '3' } })
-      const e = await failure(client().generate(request([user('hi')])))
-      assert.deepEqual([e.kind, e.retryable, e.retryAfterMs], ['rate_limit', true, 3000])
-    })
+  const answers: [string, MockReply, Parameters<typeof fails>[1]][] = [
+    ['529 overloaded_error is overloaded and can be retried', { status: 529, errorType: 'overloaded_error', errorMessage: 'Overloaded' }, { kind: 'overloaded', retryable: true, status: 529 }],
+    ['401 authentication_error is auth', { status: 401, errorType: 'authentication_error', errorMessage: 'invalid x-api-key' }, { kind: 'auth', retryable: false }],
+    ['400 saying prompt is too long is context_length', { status: 400, errorType: 'invalid_request_error', errorMessage: 'prompt is too long: 210000 tokens > 200000 maximum' }, { kind: 'context_length', retryable: false }],
+    ['429 rate_limit_error is rate_limit', { status: 429, errorType: 'rate_limit_error', errorMessage: 'rate limited', headers: { 'retry-after': '3' } }, { kind: 'rate_limit', retryable: true, retryAfterMs: 3000 }],
+  ]
+  it.each(answers)('classes of errors › %s', async (_, answer, error) => {
+    llm.enqueue(answer)
+    await fails(client().generate(request('hi')), error)
   })
 })

@@ -1,21 +1,14 @@
 import assert from 'node:assert/strict'
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
-import { LlmError, createClient, testConnection } from '../src/llm/index.ts'
+import { describe, it } from 'vitest'
+import { createClient, testConnection } from '../src/llm/index.ts'
 import type { UsageRecord } from '../src/llm/index.ts'
 import { anthropicConfig, openaiConfig, user } from './helpers.ts'
-import { MockLlm } from './mock-llm.ts'
+import { fails, mockLlm } from './llm-harness.ts'
 
 const REQ = { system: 's', messages: [user('hi')], tools: [] }
 
 describe('retries, usage callback, testing the connection', () => {
-  const llm = new MockLlm()
-  beforeAll(async () => {
-    await llm.start()
-  })
-  afterAll(() => llm.stop())
-  beforeEach(() => {
-    llm.requests.length = 0
-  })
+  const llm = mockLlm()
 
   it('The API recovers after being overloaded twice: the caller gets the result, with three requests in all', async () => {
     llm.enqueue({ status: 529, errorType: 'overloaded_error' }, { status: 529, errorType: 'overloaded_error' }, { text: 'finally' })
@@ -28,30 +21,21 @@ describe('retries, usage callback, testing the connection', () => {
   it("Failed authentication isn't retried: only one request", async () => {
     llm.enqueue({ status: 401, errorMessage: 'bad key' }, { text: 'should not be reached' })
     const client = createClient(openaiConfig(llm.openaiBaseUrl), { retry: { baseDelayMs: 5 } })
-    await assert.rejects(client.generate(REQ), (e: unknown) => e instanceof LlmError && e.kind === 'auth')
+    await fails(client.generate(REQ), { kind: 'auth' })
     assert.equal(llm.requests.length, 1)
-    // Clear the script entry that wasn't used
-    await createClient(openaiConfig(llm.openaiBaseUrl), { retry: false }).generate(REQ)
   })
 
   it('When it keeps failing it gives up after maxAttempts and hands the last error to the caller', async () => {
     llm.enqueue({ status: 500 }, { status: 500 }, { status: 500 })
     const client = createClient(openaiConfig(llm.openaiBaseUrl), { retry: { maxAttempts: 3, baseDelayMs: 5 } })
-    await assert.rejects(client.generate(REQ), (e: unknown) => e instanceof LlmError && e.kind === 'server')
+    await fails(client.generate(REQ), { kind: 'server' })
     assert.equal(llm.requests.length, 3)
   })
 
   it('When the server gave Retry-After it waits at least that long', async () => {
     llm.enqueue({ status: 429, headers: { 'retry-after': '2' } }, { text: 'ok' })
     const waits: number[] = []
-    const client = createClient(openaiConfig(llm.openaiBaseUrl), {
-      retry: {
-        baseDelayMs: 5,
-        sleep: async (ms) => {
-          waits.push(ms)
-        },
-      },
-    })
+    const client = createClient(openaiConfig(llm.openaiBaseUrl), { retry: { baseDelayMs: 5, sleep: async (ms) => void waits.push(ms) } })
     await client.generate(REQ)
     assert.equal(waits.length, 1)
     assert.ok(waits[0]! >= 2000, `waited ${waits[0]} ms`)
@@ -63,10 +47,9 @@ describe('retries, usage callback, testing the connection', () => {
     const ctl = new AbortController()
     const started = Date.now()
     setTimeout(() => ctl.abort(), 50)
-    await assert.rejects(client.generate({ ...REQ, signal: ctl.signal }), (e: unknown) => e instanceof LlmError && e.kind === 'aborted')
+    await fails(client.generate({ ...REQ, signal: ctl.signal }), { kind: 'aborted' })
     assert.ok(Date.now() - started < 2000)
     assert.equal(llm.requests.length, 1)
-    await createClient(openaiConfig(llm.openaiBaseUrl), { retry: false }).generate(REQ)
   })
 
   it('Timeouts are retried as usual; a call that said "don\'t retry timeouts" (the kind that writes handoff notes) makes only one request, while other retryable errors are still retried', async () => {
@@ -75,12 +58,12 @@ describe('retries, usage callback, testing the connection', () => {
     const client = (kind: 'openai' | 'anthropic') =>
       createClient(kind === 'openai' ? openaiConfig(llm.openaiBaseUrl, { timeoutMs: 60 }) : anthropicConfig(llm.anthropicBaseUrl, { timeoutMs: 60 }), { retry: { baseDelayMs: 5, maxDelayMs: 10, maxAttempts: 3 } })
     llm.enqueue(slow, slow, slow)
-    await assert.rejects(client('openai').generate(REQ), (e: unknown) => e instanceof LlmError && e.kind === 'timeout' && e.message === 'no response within 60 ms')
+    await fails(client('openai').generate(REQ), { kind: 'timeout' }, /^no response within 60 ms$/)
     assert.equal(llm.requests.length, 3)
 
     llm.requests.length = 0
     llm.enqueue(slow, { text: 'never asked' })
-    await assert.rejects(client('anthropic').generate({ ...REQ, noRetryOnTimeout: true }), (e: unknown) => e instanceof LlmError && e.kind === 'timeout')
+    await fails(client('anthropic').generate({ ...REQ, noRetryOnTimeout: true }), { kind: 'timeout' })
     assert.equal(llm.requests.length, 1)
 
     // A call that says "no retries on timeout" still retries when it meets an overload
@@ -125,17 +108,13 @@ describe('retries, usage callback, testing the connection', () => {
     const client = createClient(openaiConfig(llm.openaiBaseUrl), { retry: { baseDelayMs: 5 }, onUsage: (r) => records.push(r) })
     await client.generate(REQ)
     assert.equal(records.length, 1)
-    assert.equal(records[0]!.providerId, 'oa')
-    assert.equal(records[0]!.model, 'gpt-mock')
-    assert.deepEqual(records[0]!.usage, { inputTokens: 300, outputTokens: 12 })
+    assert.deepEqual([records[0]!.providerId, records[0]!.model, records[0]!.usage], ['oa', 'gpt-mock', { inputTokens: 300, outputTokens: 12 }])
   })
 
   it('Testing the connection: when it works it returns the model name and the time it took', async () => {
     llm.enqueue({ text: 'pong' })
     const res = await testConnection(anthropicConfig(llm.anthropicBaseUrl))
-    assert.equal(res.ok, true)
-    assert.equal(res.model, 'claude-mock')
-    assert.equal(res.reply, 'pong')
+    assert.deepEqual([res.ok, res.model, res.reply], [true, 'claude-mock', 'pong'])
     assert.ok(res.durationMs >= 0)
     // The smallest request: without tools
     assert.equal(llm.requests[0]!.body.tools, undefined)
@@ -144,9 +123,7 @@ describe('retries, usage callback, testing the connection', () => {
   it('Testing the connection: with a wrong key it returns the reason, without throwing or retrying', async () => {
     llm.enqueue({ status: 401, errorMessage: 'Incorrect API key provided' })
     const res = await testConnection(openaiConfig(llm.openaiBaseUrl))
-    assert.equal(res.ok, false)
-    assert.equal(res.error?.kind, 'auth')
-    assert.equal(res.error?.status, 401)
+    assert.deepEqual([res.ok, res.error?.kind, res.error?.status], [false, 'auth', 401])
     assert.match(res.error?.message ?? '', /Incorrect API key/)
     assert.equal(llm.requests.length, 1)
   })
@@ -161,9 +138,9 @@ describe('retries, usage callback, testing the connection', () => {
       model: 'm',
       max_tokens: 10,
       messages: [
-        { role: 'user', content: [{ type: 'text', text: 'go' }] },
+        user('go'),
         { role: 'assistant', content: [{ type: 'tool_use', id: 'tu_1', name: 'say', input: {} }] },
-        { role: 'user', content: [{ type: 'text', text: 'next' }] },
+        user('next'),
       ],
     })
     assert.equal(a.status, 400)
