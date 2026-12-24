@@ -406,7 +406,7 @@ public final class PathFollower {
         }
         if (p.onGround || p.isInWater()) {
             // Still on the floor it left: the jump has not happened yet (something overhead, a tick late).
-            if (p.onGround && along < last + 0.1) {
+            if (p.onGround && along < last + 0.1 && p.posY > py - 0.75) {
                 bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
                 bot.motion.sprint = run;
                 bot.motion.jump = true;

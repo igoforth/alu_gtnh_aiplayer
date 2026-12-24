@@ -134,14 +134,15 @@ class LeapsTest {
         Leaps.Jump whole = Leaps.jump(two, 0, true, 2, 1), part = Leaps.jump(two, 0, true, 1, stairTop(2));
         assertNotNull(whole);
         assertNotNull(part);
-        // It goes on down to the low step and leaves from the end of that, half a block lower than the top.
-        assertEquals(0.8, part.last, 1e-9);
+        // At a run the low step is too short to come down on before its end: the jump leaves from the top's end.
+        assertEquals(0.3, part.last, 1e-9);
         assertFalse(part.level);
         assertTrue(part.spare < whole.spare);
-        assertNotNull(Leaps.jump(three, 0, true, 1, stairTop(0)));
-        assertTrue(Leaps.jump(three, 0, true, 1, stairTop(0)).spare < Leaps.jump(three, 0, true, 0, 1).spare);
-        // Stage 2-1's third gap: four across and one over, onto a low step a block and a half down.
-        assertNotNull(Leaps.jump(Leaps.offset(1, 5), -1.5, true, 1, stairTop(0)));
+        // Three across needs the run that floor behind the stair gives.
+        assertNull(Leaps.jump(three, 0, true, 1, stairTop(0)));
+        Leaps.Jump run = Leaps.jump(three, 0, true, 1, stairTop(1));
+        assertNotNull(run);
+        assertEquals(1, run.back);
     }
 
     @Test
@@ -155,9 +156,14 @@ class LeapsTest {
         Leaps.Offset three = Leaps.offset(4, 0);
         Leaps.Jump down = Leaps.jump(three, 0, true, 1, flight);
         assertNotNull(down);
-        assertEquals(0.8, down.last, 1e-9);
-        // With the stair alone and nothing behind it, the same.
-        assertNotNull(Leaps.jump(three, 0, true, 1, Leaps.Ground.of(0, new double[] { -0.8, 0.3, 0 }, new double[] { -0.3, 0.8, -0.5 })));
+        // From the stair above, at a run, down half a block at a time.
+        assertEquals(1, down.back);
+        assertTrue(down.run);
+        // The stair alone, with nothing behind it to come over, is not enough for three across.
+        assertNull(Leaps.jump(three, 0, true, 1, Leaps.Ground.of(0, new double[] { -0.8, 0.3, 0 }, new double[] { -0.3, 0.8, -0.5 })));
+        // A whole block down in the run-up ends it: the body does not go on over that at a run.
+        Leaps.Ground ledge = Leaps.Ground.of(1, new double[] { -0.8, 0.8, 0 }, new double[] { -1.8, -0.2, 1 });
+        assertEquals(0, Leaps.jump(three, 0, true, 1, ledge).back);
         // A step up of a whole block in the run-up is a wall: from behind it no jump starts.
         Leaps.Ground wall = Leaps.Ground.of(1, new double[] { -0.8, 0.8, 0 }, new double[] { -1.8, -0.2, -1 });
         assertEquals(0, Leaps.jump(three, 0, true, 1, wall).back);

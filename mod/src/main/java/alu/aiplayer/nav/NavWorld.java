@@ -327,7 +327,8 @@ public final class NavWorld {
                     }
                 }
                 if (cy == Integer.MIN_VALUE) break back;
-                if (cy != y || !stretchesOf(x + c[0], cy, z + c[1], x, y, z, ux, uz, more)) flat = false;
+                boolean whole = stretchesOf(x + c[0], cy, z + c[1], x, y, z, ux, uz, more);
+                if (cy != y || !whole) flat = false;
                 next = cy;
             }
             stretches.addAll(more);
@@ -344,7 +345,7 @@ public final class NavWorld {
      */
     private boolean stretchesOf(int cx, int cy, int cz, int ox, int oy, int oz, double ux, double uz, List<double[]> out) {
         int fy = cls(cx, cy, cz) == SLAB ? cy : cy - 1;
-        List<AxisAlignedBB> boxes = collisionBoxes(world, cx, fy, cz, world.getBlock(cx, fy, cz), player);
+        List<AxisAlignedBB> boxes = boxesOf(cx, fy, cz);
         if (boxes == null || boxes.isEmpty()) return false;
         boolean whole = boxes.size() == 1;
         for (AxisAlignedBB bb : boxes) {
@@ -354,6 +355,27 @@ public final class NavWorld {
             if (bb.minX > cx + 0.01 || bb.maxX < cx + 0.99 || bb.minZ > cz + 0.01 || bb.maxZ < cz + 0.99 || Math.abs(bb.maxY - oy) > 0.001) whole = false;
         }
         return whole;
+    }
+
+    /** The boxes of the cells whose shape was asked for, each read from the world once. */
+    private final java.util.Map<Long, List<AxisAlignedBB>> boxes = new java.util.HashMap<>();
+    private static final List<AxisAlignedBB> THREW = new ArrayList<>();
+
+    private List<AxisAlignedBB> boxesOf(int x, int y, int z) {
+        long k = key(x, y, z);
+        List<AxisAlignedBB> b = boxes.get(k);
+        if (b == null) {
+            b = collisionBoxes(world, x, y, z, world.getBlock(x, y, z), player);
+            // The game hands out boxes from a pool it empties each tick: keep copies.
+            if (b == null) b = THREW;
+            else {
+                List<AxisAlignedBB> copy = new ArrayList<>(b.size());
+                for (AxisAlignedBB bb : b) copy.add(AxisAlignedBB.getBoundingBox(bb.minX, bb.minY, bb.minZ, bb.maxX, bb.maxY, bb.maxZ));
+                b = copy;
+            }
+            boxes.put(k, b);
+        }
+        return b == THREW ? null : b;
     }
 
     /** Narrows t to where start + u * t lies between low and high; false when it never does. */
@@ -384,7 +406,7 @@ public final class NavWorld {
     private double heightOf(int x, int y, int z, double ux, double uz) {
         boolean slab = cls(x, y, z) == SLAB;
         int fy = slab ? y : y - 1;
-        List<AxisAlignedBB> boxes = collisionBoxes(world, x, fy, z, world.getBlock(x, fy, z), player);
+        List<AxisAlignedBB> boxes = boxesOf(x, fy, z);
         if (boxes == null || boxes.isEmpty()) return slab ? 0.5 : 0;
         boolean alongX = Math.abs(ux) > Math.abs(uz);
         double top = Double.NEGATIVE_INFINITY;

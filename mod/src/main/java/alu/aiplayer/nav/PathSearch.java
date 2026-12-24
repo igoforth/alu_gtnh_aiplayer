@@ -428,9 +428,11 @@ public final class PathSearch {
      */
     private void noRoomOver(Node from, int x, int y, int z, Leaps.Offset o) {
         for (int fy = y + 1; fy >= y - 1; fy--) {
-            if (stand(x, fy, z) == 0) continue;
-            for (int cy = Math.max(fy + 2, y) + 1; cy > fy; cy--) {
-                if (nav.cls(x, cy, z) != NavWorld.OPEN && nav.cls(x, cy, z) != NavWorld.SLAB) {
+            byte feet = nav.cls(x, fy, z);
+            if (stand(x, fy, z) == 0 || feet != NavWorld.OPEN && feet != NavWorld.SLAB) continue;
+            // What a landing asks to be open: the body's height over the floor, and down to it from where it comes.
+            for (int cy = Math.max(fy, y) + 2; cy > fy; cy--) {
+                if (nav.cls(x, cy, z) != NavWorld.OPEN) {
                     notMade(from, x, fy, z, IN_THE_WAY, new int[] { x, cy, z }, o, 0, null);
                     return;
                 }
