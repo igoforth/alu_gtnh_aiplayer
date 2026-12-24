@@ -30,17 +30,18 @@
 // proxy 28771.
 // Another checkout (worktree) uses a port range of its own: --bridge-port, --llm-port, --brain-port, --port.
 
-import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
+import { BRAIN_ROOT, spawnBrain } from './brain-process.ts'
+import { sleep, waitFor } from './helpers.ts'
 import { MockBridge, readSchematic } from './mock-bridge.ts'
-import { MockLlm } from './mock-llm.ts'
+import { MockLlm, textOf } from './mock-llm.ts'
 import type { MockReply, RecordedLlmRequest } from './mock-llm.ts'
+import { panelClient } from './panel-harness.ts'
 
 type Json = Record<string, any>
 
-const BRAIN = path.resolve(import.meta.dirname, '..')
 const arg = (name: string, fallback: string): string => {
   const i = process.argv.indexOf(`--${name}`)
   return i !== -1 && process.argv[i + 1] !== undefined ? process.argv[i + 1]! : fallback
@@ -48,9 +49,9 @@ const arg = (name: string, fallback: string): string => {
 const SHAPE = arg('shape', 'fake')
 const LINES = Number(arg('lines', '1'))
 let scene = arg('scene', 'idle')
-const DATA_DIR = path.resolve(BRAIN, arg('data', 'data/panel-dev'))
-const SAMPLE = path.resolve(BRAIN, arg('sample', 'data/panel-sample/activity-2026-11-11.jsonl'))
-const PACKDATA = path.resolve(BRAIN, arg('packdata', process.env.AIPLAYER_PACKDATA ?? 'packdata'))
+const DATA_DIR = path.resolve(BRAIN_ROOT, arg('data', 'data/panel-dev'))
+const SAMPLE = path.resolve(BRAIN_ROOT, arg('sample', 'data/panel-sample/activity-2026-11-11.jsonl'))
+const PACKDATA = path.resolve(BRAIN_ROOT, arg('packdata', process.env.AIPLAYER_PACKDATA ?? 'packdata'))
 const BRIDGE_PORT = Number(arg('bridge-port', '25610'))
 const LLM_PORT = Number(arg('llm-port', '25611'))
 const BRAIN_PORT = Number(arg('brain-port', '28772'))
@@ -454,6 +455,23 @@ const noBody = (): Json => ({ ...(LINES === 2 ? { waitingAnswer: null, lastRepor
 /** In the two-line scene, what the work line last sent to the talk line. */
 let lastReport: Json | null = null
 
+/** One turn of a line in a scene: `line` is what each of its entries has (turn, and agent when there are two). */
+function turnOf(line: Json, model: string) {
+  return {
+    /** A finished model call; `more` can replace what is usual for it. */
+    call(step: number, time: number, ms: number, inputTokens: number, outputTokens: number, cacheReadTokens: number, more: Json = {}): void {
+      const call = { state: 'done', purpose: 'turn', step, startedAt: time, ms, model, inputTokens, outputTokens, cacheReadTokens, stop: 'tool_calls', toolCalls: 1, ...more }
+      add({ kind: 'model_call', ...line, step, time, text: callText(call), call })
+    },
+    asks(step: number, time: number, who: string, args: string): void {
+      add({ kind: 'tool_call', ...line, step, source: 'model', who, time, text: args })
+    },
+    gets(step: number, time: number, who: string, text: string, more: Json = {}): void {
+      add({ kind: 'tool_result', ...line, step, source: 'model', who, time, text, ...more })
+    },
+  }
+}
+
 function setScene(name: string): void {
   scene = name
   clearInterval(ticker)
@@ -464,42 +482,41 @@ function setScene(name: string): void {
   const w = agents[agents.length - 1]!
   const turn = ++liveTurn
   const tag = LINES === 2 ? { agent: worker } : {}
+  const work = turnOf({ turn, ...tag }, 'mock-deep')
+  const models = MODELS[worker]
   if (name === 'thinking' || name === 'tools') {
     if (LINES === 2) {
       add({ kind: 'command', who: 'Panel', time: now - 31_000, text: 'Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).' })
       add({ kind: 'turn', turn: turn + 1000, agent: 'talk', time: now - 30_500, text: `Turn ${turn + 1000} started (mock API / mock-fast): Your owner says to you from the panel: Chisel all the dirt you carry…`, detail: '[For you to handle]\nYour owner says to you from the panel: Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).\n\n[Current state]\nWork line: idle' })
-      const c = { state: 'done', purpose: 'turn', step: 1, startedAt: now - 30_000, ms: 1900, model: 'mock-fast', inputTokens: 5210, outputTokens: 96, cacheReadTokens: 4400, stop: 'tool_calls', toolCalls: 1 }
-      add({ kind: 'model_call', turn: turn + 1000, step: 1, agent: 'talk', time: now - 30_000, text: callText(c), call: c })
+      const talk = turnOf({ turn: turn + 1000, agent: 'talk' }, 'mock-fast')
+      talk.call(1, now - 30_000, 1900, 5210, 96, 4400)
       add({ kind: 'say', who: BOT, agent: 'talk', turn: turn + 1000, step: 1, time: now - 28_000, text: 'Right, I am off to chisel it.' })
-      add({ kind: 'tool_call', turn: turn + 1000, step: 1, agent: 'talk', source: 'model', who: 'tell_worker', time: now - 27_800, text: '{"text":"Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85)."}' })
+      talk.asks(1, now - 27_800, 'tell_worker', '{"text":"Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85)."}')
       add({ kind: 'relay', agent: 'talk', turn: turn + 1000, step: 1, time: now - 27_750, text: 'Talk line → work line: Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85).', detail: 'Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85).\n\n[The owner\'s own words]\n(panel) Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).', relay: { type: 'tell', from: 'talk', to: 'work', quotes: 1 } })
-      add({ kind: 'tool_result', turn: turn + 1000, step: 1, agent: 'talk', source: 'model', who: 'tell_worker', time: now - 27_700, text: 'Handed to the working line; it starts now.' })
+      talk.gets(1, now - 27_700, 'tell_worker', 'Handed to the working line; it starts now.')
       add({ kind: 'turn', turn: turn + 1000, agent: 'talk', time: now - 26_000, text: `Turn ${turn + 1000} ended (1 model call, mock API / mock-fast)` })
     } else {
       add({ kind: 'command', who: 'Panel', time: now - 27_000, text: 'Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).' })
     }
     add({ kind: 'turn', turn, ...tag, time: now - 26_000, text: `Turn ${turn} started (mock API / mock-deep): ${LINES === 2 ? 'From the talk line: Chisel all the dirt you carry into chiseled dirt…' : 'Your owner says to you from the panel: Chisel all the dirt you carry…'}`, detail: `[For you to handle]\n${LINES === 2 ? 'From the talk line: Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85).\nThe owner\'s own words: Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).' : 'Your owner says to you from the panel: Chisel all the dirt you carry into chiseled dirt and put it in the chest at (-519,69,85).'}\n\n[Current state]\nAlu: online in overworld (dim 0) at block (-522,69,43), health 17/20, food 15` })
-    const c1 = { state: 'done', purpose: 'turn', step: 1, startedAt: now - 26_000, ms: 6400, model: 'mock-deep', inputTokens: 181204, outputTokens: 412, cacheReadTokens: 176900, cacheWriteTokens: 4100, stop: 'tool_calls', toolCalls: 1 }
-    add({ kind: 'model_call', turn, step: 1, ...tag, time: now - 26_000, text: callText(c1), call: c1 })
-    add({ kind: 'tool_call', turn, step: 1, ...tag, source: 'model', who: 'read_manual', time: now - 19_500, text: '{"name":"screens"}' })
-    add({ kind: 'tool_result', turn, step: 1, ...tag, source: 'model', who: 'read_manual', time: now - 19_450, text: 'Manual "screens": read it to use a screen that no task covers (a chisel, a machine of another mod).', detail: 'Manual "screens": read it to use a screen that no task covers (a chisel, a machine of another mod).\n\nOpen it with open_screen first and look at the slots; Shift-click a slot of your own and the item goes where it belongs in the screen…' })
-    const c2 = { state: 'done', purpose: 'turn', step: 2, startedAt: now - 19_400, ms: 5100, model: 'mock-deep', inputTokens: 184460, outputTokens: 158, cacheReadTokens: 181204, stop: 'tool_calls', toolCalls: 2 }
-    add({ kind: 'model_call', turn, step: 2, ...tag, time: now - 19_400, text: callText(c2), call: c2 })
-    add({ kind: 'tool_call', turn, step: 2, ...tag, source: 'model', who: 'open_screen', time: now - 14_200, text: '{"item":{"id":"chisel:diamondChisel"}}' })
-    add({ kind: 'tool_result', turn, step: 2, ...tag, source: 'model', who: 'open_screen', time: now - 14_100, text: 'Screen "ContainerChisel" is open (97 slots in all).', detail: 'Screen "ContainerChisel" is open (97 slots in all).\nIts slots (61):\n- slot 0 (OUTPUT): empty\n- slot 60: empty\n…' })
-    add({ kind: 'tool_call', turn, step: 2, ...tag, source: 'model', who: 'click_slot', time: now - 14_000, text: '{"slot":71,"shift":true}' })
-    add({ kind: 'tool_result', turn, step: 2, ...tag, source: 'model', who: 'click_slot', time: now - 13_900, text: 'Screen "ContainerChisel" is open (97 slots in all).' })
+    work.call(1, now - 26_000, 6400, 181204, 412, 176900, { cacheWriteTokens: 4100 })
+    work.asks(1, now - 19_500, 'read_manual', '{"name":"screens"}')
+    work.gets(1, now - 19_450, 'read_manual', 'Manual "screens": read it to use a screen that no task covers (a chisel, a machine of another mod).', { detail: 'Manual "screens": read it to use a screen that no task covers (a chisel, a machine of another mod).\n\nOpen it with open_screen first and look at the slots; Shift-click a slot of your own and the item goes where it belongs in the screen…' })
+    work.call(2, now - 19_400, 5100, 184460, 158, 181204, { toolCalls: 2 })
+    work.asks(2, now - 14_200, 'open_screen', '{"item":{"id":"chisel:diamondChisel"}}')
+    work.gets(2, now - 14_100, 'open_screen', 'Screen "ContainerChisel" is open (97 slots in all).', { detail: 'Screen "ContainerChisel" is open (97 slots in all).\nIts slots (61):\n- slot 0 (OUTPUT): empty\n- slot 60: empty\n…' })
+    work.asks(2, now - 14_000, 'click_slot', '{"slot":71,"shift":true}')
+    work.gets(2, now - 13_900, 'click_slot', 'Screen "ContainerChisel" is open (97 slots in all).')
     setScreen(true)
     if (name === 'thinking') {
       const c3 = { state: 'thinking', purpose: 'turn', step: 3, startedAt: now - 8000 }
       add({ kind: 'model_call', turn, step: 3, ...tag, time: now - 8000, text: callText(c3), call: c3 })
-      w.model = { state: 'thinking', ...MODELS[worker as keyof typeof MODELS], turn, step: 3, since: now - 8000, lastCall: { time: now - 14_300, ok: true, durationMs: 5100, model: 'mock-deep', inputTokens: 184460, outputTokens: 158, cacheReadTokens: 181204 } }
+      w.model = { state: 'thinking', ...models, turn, step: 3, since: now - 8000, lastCall: { time: now - 14_300, ok: true, durationMs: 5100, model: 'mock-deep', inputTokens: 184460, outputTokens: 158, cacheReadTokens: 181204 } }
       w.turn = { id: turn, startedAt: now - 26_000, steps: 2, maxSteps: 60, ...(LINES === 2 ? { about: 'From the talk line: Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85).' } : {}) }
     } else {
-      const c3 = { state: 'done', purpose: 'turn', step: 3, startedAt: now - 13_800, ms: 4900, model: 'mock-deep', inputTokens: 186020, outputTokens: 122, cacheReadTokens: 184460, stop: 'tool_calls', toolCalls: 1 }
-      add({ kind: 'model_call', turn, step: 3, ...tag, time: now - 13_800, text: callText(c3), call: c3 })
-      add({ kind: 'tool_call', turn, step: 3, ...tag, source: 'model', who: 'deposit_items', time: now - 8800, text: '{"container":{"x":-519,"y":69,"z":85},"items":[{"id":"chisel:dirt","meta":0,"count":64}]}' })
-      w.model = { state: 'tools', ...MODELS[worker as keyof typeof MODELS], turn, step: 3, lastCall: { time: now - 8900, ok: true, durationMs: 4900, model: 'mock-deep', inputTokens: 186020, outputTokens: 122, cacheReadTokens: 184460 } }
+      work.call(3, now - 13_800, 4900, 186020, 122, 184460)
+      work.asks(3, now - 8800, 'deposit_items', '{"container":{"x":-519,"y":69,"z":85},"items":[{"id":"chisel:dirt","meta":0,"count":64}]}')
+      w.model = { state: 'tools', ...models, turn, step: 3, lastCall: { time: now - 8900, ok: true, durationMs: 4900, model: 'mock-deep', inputTokens: 186020, outputTokens: 122, cacheReadTokens: 184460 } }
       w.turn = { id: turn, startedAt: now - 26_000, steps: 3, maxSteps: 60, ...(LINES === 2 ? { about: 'From the talk line: Chisel all the dirt you carry into chiseled dirt (chisel:dirt) with the diamond chisel and put it in the chest at (-519,69,85).' } : {}) }
       w.body = { online: true, task: { id: 'tmwbq001', type: 'deposit', state: 'running', progress: { done: 2, total: 5, phase: 'walking to the chest' }, startedAt: now - 8700 }, queue: [{ id: 'tmwbq002', type: 'withdraw', state: 'queued' }] }
       w.pending = 1
@@ -542,19 +559,17 @@ function setScene(name: string): void {
     // It looked at a draft: the tool result has an image, and the block data is stored along with it
     add({ kind: 'command', who: 'Panel', time: now - 20_000, text: 'Look at the cabin draft and tell me which way the door faces.' })
     add({ kind: 'turn', turn, ...tag, time: now - 19_000, text: `Turn ${turn} started (mock API / mock-deep): Your owner says to you from the panel: Look at the cabin draft…` })
-    const c = { state: 'done', purpose: 'turn', step: 1, startedAt: now - 19_000, ms: 4200, model: 'mock-deep', inputTokens: 52000, outputTokens: 80, cacheReadTokens: 50000, stop: 'tool_calls', toolCalls: 1 }
-    add({ kind: 'model_call', turn, step: 1, ...tag, time: now - 19_000, text: callText(c), call: c })
-    add({ kind: 'tool_call', turn, step: 1, ...tag, source: 'model', who: 'view_draft', time: now - 14_500, text: '{"name":"cabin"}' })
-    add({ kind: 'tool_result', turn, step: 1, ...tag, source: 'model', who: 'view_draft', time: now - 14_300, text: 'Draft "cabin": 9×7×7, 292 blocks of 5 kinds. A picture of it is attached.', detail: 'Draft "cabin": 9×7×7, 292 blocks of 5 kinds. A picture of it is attached.\n- Oak Wood Planks × 96\n- Cobblestone × 63\n…', pictures: [samplePicture], scenes: [samplePicture] })
-    const c2 = { state: 'done', purpose: 'turn', step: 2, startedAt: now - 14_200, ms: 3100, model: 'mock-deep', inputTokens: 53100, outputTokens: 40, cacheReadTokens: 52000, stop: 'tool_calls', toolCalls: 1 }
-    add({ kind: 'model_call', turn, step: 2, ...tag, time: now - 14_200, text: callText(c2), call: c2 })
-    add({ kind: 'tool_call', turn, step: 2, ...tag, source: 'model', who: 'say', time: now - 11_000, text: '{"message":"The door is in the middle of the south side, two blocks high."}' })
+    work.call(1, now - 19_000, 4200, 52000, 80, 50000)
+    work.asks(1, now - 14_500, 'view_draft', '{"name":"cabin"}')
+    work.gets(1, now - 14_300, 'view_draft', 'Draft "cabin": 9×7×7, 292 blocks of 5 kinds. A picture of it is attached.', { detail: 'Draft "cabin": 9×7×7, 292 blocks of 5 kinds. A picture of it is attached.\n- Oak Wood Planks × 96\n- Cobblestone × 63\n…', pictures: [samplePicture], scenes: [samplePicture] })
+    work.call(2, now - 14_200, 3100, 53100, 40, 52000)
+    work.asks(2, now - 11_000, 'say', '{"message":"The door is in the middle of the south side, two blocks high."}')
     add({ kind: 'say', who: BOT, time: now - 10_950, text: 'The door is in the middle of the south side, two blocks high.' })
-    add({ kind: 'tool_result', turn, step: 2, ...tag, source: 'model', who: 'say', time: now - 10_900, text: 'Said in public chat.' })
+    work.gets(2, now - 10_900, 'say', 'Said in public chat.')
     add({ kind: 'turn', turn, ...tag, time: now - 10_000, text: `Turn ${turn} ended (2 model calls, mock API / mock-deep)` })
   } else if (name === 'outage') {
     add({ kind: 'error', ...tag, text: 'The model call failed: HTTP 529 overloaded_error: Overloaded. Trying again in 60 s, or right away if the model settings change.' })
-    w.model = { state: 'outage', ...MODELS[worker as keyof typeof MODELS], outage: { failures: 4, since: now - 240_000, nextRetryAt: now + 42_000, lastError: 'HTTP 529 overloaded_error: Overloaded' }, lastCall: { time: now - 18_000, ok: false, errorKind: 'overloaded', error: 'HTTP 529 overloaded_error: Overloaded' } }
+    w.model = { state: 'outage', ...models, outage: { failures: 4, since: now - 240_000, nextRetryAt: now + 42_000, lastError: 'HTTP 529 overloaded_error: Overloaded' }, lastCall: { time: now - 18_000, ok: false, errorKind: 'overloaded', error: 'HTTP 529 overloaded_error: Overloaded' } }
     w.pending = 2
   }
   live = { agents }
@@ -572,14 +587,14 @@ function playTwoLines(): void {
   const at = (sec: number): number => (t = t0 + sec * 1000)
   const model = (agent: string): string => (agent === 'talk' ? 'mock-fast' : 'mock-deep')
   const call = (agent: string, turn: number, step: number, ms: number, tools: number, input: number, stop = 'tool_calls'): void => {
-    const c = { state: 'done', purpose: 'turn', step, startedAt: t, ms, model: model(agent), inputTokens: input, outputTokens: 80 + step * 31, cacheReadTokens: Math.round(input * 0.9), stop, toolCalls: tools }
-    add({ kind: 'model_call', agent, turn, step, time: t, text: callText(c), call: c })
+    turnOf({ agent, turn }, model(agent)).call(step, t, ms, input, 80 + step * 31, Math.round(input * 0.9), { stop, toolCalls: tools })
     t += ms
   }
   const tool = (agent: string, turn: number, step: number, who: string, args: string, result: string, detail?: string, ms = 60): void => {
-    add({ kind: 'tool_call', agent, turn, step, source: 'model', who, time: t, text: args })
+    const { asks, gets } = turnOf({ agent, turn }, model(agent))
+    asks(step, t, who, args)
     t += ms
-    add({ kind: 'tool_result', agent, turn, step, source: 'model', who, time: t, text: result, ...(detail ? { detail } : {}) })
+    gets(step, t, who, result, detail ? { detail } : {})
   }
   const say = (turn: number, step: number, text: string): void => void add({ kind: 'say', who: BOT, agent: 'talk', turn, step, time: (t += 40), text })
   const relay = (agent: string, turn: number, step: number, type: string, text: string, extra: Json = {}): void => {
@@ -751,7 +766,7 @@ function helperResponder(messages: any[]): MockReply {
 function twoLineResponder(req: RecordedLlmRequest): MockReply {
   const messages: any[] = Array.isArray(req.body?.messages) ? req.body.messages : []
   const last = messages[messages.length - 1]
-  const text = typeof last?.content === 'string' ? last.content : Array.isArray(last?.content) ? last.content.filter((p: any) => p?.type === 'text').map((p: any) => p.text).join('\n') : ''
+  const text = textOf(last?.content)
   const afterTool = last?.role === 'tool'
   const tools: string[] = Array.isArray(req.body?.tools) ? req.body.tools.map((t: any) => t?.function?.name ?? t?.name) : []
   // Writing a handoff note (compacting history, a trial on the panel): with the sections asked for; other calls
@@ -771,10 +786,9 @@ function twoLineResponder(req: RecordedLlmRequest): MockReply {
   const usage = { input: talk ? 6200 : 48000, output: 90, cacheRead: talk ? 5400 : 45000 }
 
   // What the message that starts this turn (not what follows tool results) has to be dealt with
-  const textIn = (m: any): string => (typeof m?.content === 'string' ? m.content : Array.isArray(m?.content) ? m.content.filter((p: any) => p?.type === 'text').map((p: any) => p.text).join('\n') : '')
   // (When the last turn ended with an empty text, the opening messages of both turns are merged into one: take the
   // last part)
-  const turnOpening = textIn([...messages].reverse().find((m) => m.role === 'user' && TO_HANDLE.test(textIn(m))))
+  const turnOpening = textOf(messages.findLast((m) => m.role === 'user' && TO_HANDLE.test(textOf(m.content)))?.content)
   const openingTodo = turnOpening.split(TO_HANDLE).at(-1)?.split(BACKGROUND)[0] ?? ''
   // "keep looking" and "keep working": the step limit is reached and the wrap-up step is given; the talk line says a
   // sentence in public chat and writes one to the owner, the work line writes how far it got
@@ -910,62 +924,55 @@ function readBody(req: http.IncomingMessage): Promise<Json> {
   })
 }
 
-async function fake(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<boolean> {
-  const route = `${req.method} ${url.pathname}`
-  const q = url.searchParams
-  if (route === 'GET /api/status') {
+type Answer = (request: { req: http.IncomingMessage; res: http.ServerResponse; q: URLSearchParams }) => void | Promise<void>
+
+/** A whole number in the query, within bounds. */
+const asked = (q: URLSearchParams, name: string, fallback: number, min = 0, max = Infinity): number => Math.max(min, Math.min(max, Number(q.get(name)) || fallback))
+
+/** The endpoints about what it is doing, answered from here when the shape is fake. */
+const FAKED: Record<string, Answer> = {
+  'GET /api/status': ({ res }) => {
     for (const a of live.agents) if (a.body) a.body.online = bot.online
     json(res, 200, { time: Date.now(), agents: live.agents })
-    return true
-  }
-  if (route === 'GET /api/log') {
-    const limit = Math.max(1, Math.min(500, Number(q.get('limit') ?? 300) || 300))
-    if (q.has('before')) {
-      const before = Number(q.get('before'))
-      const older = entries.filter((e) => e.id < before)
-      json(res, 200, { entries: older.slice(Math.max(0, older.length - limit)), more: older.length > limit })
-    } else {
-      const after = Number(q.get('after') ?? 0) || 0
-      const newer = entries.filter((e) => e.id > after)
-      json(res, 200, { entries: newer.slice(Math.max(0, newer.length - limit)), more: newer.length > limit })
-    }
-    return true
-  }
-  if (route === 'GET /api/events') {
+  },
+  'GET /api/log': ({ res, q }) => {
+    const limit = asked(q, 'limit', 300, 1, 500)
+    const before = q.has('before') ? Number(q.get('before')) : Infinity
+    const after = q.has('before') ? 0 : asked(q, 'after', 0)
+    const found = entries.filter((e) => e.id < before && e.id > after)
+    json(res, 200, { entries: found.slice(-limit), more: found.length > limit })
+  },
+  'GET /api/events': ({ res, q, req }) => {
     const after = Number(req.headers['last-event-id'] ?? q.get('after') ?? 0) || 0
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
     res.write('retry: 3000\n\n')
     const frame = (e: Entry): string => `id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`
-    const newer = entries.filter((e) => e.id > after)
-    for (const e of newer.slice(Math.max(0, newer.length - 300))) res.write(frame(e))
+    for (const e of entries.filter((e) => e.id > after).slice(-300)) res.write(frame(e))
     const fn = (e: Entry): void => void res.write(frame(e))
     listeners.add(fn)
     req.on('close', () => listeners.delete(fn))
-    return true
-  }
-  if (route === 'GET /api/runs') {
+  },
+  'GET /api/runs': ({ res, q }) => {
     json(res, 200, { runs: runList.slice(0, Number(q.get('limit') ?? 50) || 50) })
-    return true
-  }
-  if (route === 'GET /api/runs/records') {
+  },
+  'GET /api/runs/records': ({ res, q }) => {
     const file = q.get('file') ?? runList.find((r) => r.id === q.get('id'))?.file ?? ''
     const records = runFiles.get(file)
     if (!records) {
       json(res, 404, { error: { code: 'not_found', message: 'There is no record of this run' } })
-      return true
+      return
     }
     const after = Number(q.get('after') ?? 0) || 0
-    const limit = Math.max(1, Math.min(1000, Number(q.get('limit') ?? 200) || 200))
+    const limit = asked(q, 'limit', 200, 1, 1000)
     const page = records.slice(after, after + limit)
     json(res, 200, { file, total: records.length, next: after + page.length, records: page })
-    return true
-  }
-  if (route === 'POST /api/command') {
+  },
+  'POST /api/command': async ({ req, res }) => {
     const body = await readBody(req)
     const text = String(body.text ?? '').trim()
     if (!text) {
       json(res, 400, { error: { code: 'bad_request', message: 'The instruction cannot be empty' } })
-      return true
+      return
     }
     add({ kind: 'command', who: 'Panel', text })
     // After a second it "thinks" for two seconds and answers with a sentence
@@ -996,26 +1003,27 @@ async function fake(req: http.IncomingMessage, res: http.ServerResponse, url: UR
       }, 2500)
     }, 800)
     json(res, 200, { ok: true })
-    return true
-  }
-  if (route === 'POST /api/work/stop') {
-    if (LINES !== 2) return false
+  },
+  'POST /api/work/stop': ({ res }) => {
     const w = live.agents[live.agents.length - 1]!
     const result = { ok: true, turn: w.model?.state === 'thinking' || w.model?.state === 'tools', routine: w.routine?.id ?? null, tasks: (w.body?.task ? 1 : 0) + (w.body?.queue?.length ?? 0), dropped: w.pending ?? 0 }
     add({ kind: 'relay', text: 'Panel → work line: stop', relay: { type: 'stop', from: 'panel', to: 'work' } })
     setScene('idle')
     json(res, 200, result)
-    return true
-  }
-  if (route === 'POST /api/routine/stop' || route === 'POST /api/tasks/cancel') {
+  },
+  'POST /api/routine/stop': ({ res }) => {
     const stopped = live.agents.some((a) => a.routine)
-    if (route === 'POST /api/routine/stop' && stopped) add({ kind: 'info', text: 'The running routine was stopped on the panel.' })
+    if (stopped) add({ kind: 'info', text: 'The running routine was stopped on the panel.' })
     setScene('idle')
-    json(res, 200, route.endsWith('stop') ? { stopped } : { canceled: 1 })
-    return true
-  }
-  return false
+    json(res, 200, { stopped })
+  },
+  'POST /api/tasks/cancel': ({ res }) => {
+    setScene('idle')
+    json(res, 200, { canceled: 1 })
+  },
 }
+// With one line there is no work line to stop: the brain answers
+if (LINES !== 2) delete FAKED['POST /api/work/stop']
 
 /** Set by POST /__dev/status: until this moment every /api/status is held back and answered only then. */
 let statusHeldUntil = 0
@@ -1050,7 +1058,7 @@ const proxy = http.createServer((req, res) => {
       else if (body.up === true) await bridge.start()
       return json(res, 200, { ok: true })
     }
-    if (url.pathname === '/api/status' && statusHeldUntil > Date.now()) await new Promise((resolve) => setTimeout(resolve, statusHeldUntil - Date.now()))
+    if (url.pathname === '/api/status' && statusHeldUntil > Date.now()) await sleep(statusHeldUntil - Date.now())
     if (url.pathname === '/__dev/bot' && req.method === 'POST') {
       // Changes the body: { health?, food?, screen?, players? }. players: false means that all real people have left
       // the server (to see automatic login and logout), true that they are back
@@ -1067,9 +1075,10 @@ const proxy = http.createServer((req, res) => {
       }
       return json(res, 200, { ok: true })
     }
-    if (SHAPE !== 'real' && url.pathname.startsWith('/api/') && ['/api/status', '/api/log', '/api/events', '/api/runs', '/api/runs/records', '/api/command', '/api/routine/stop', '/api/tasks/cancel', '/api/work/stop'].includes(url.pathname)) {
+    const answer = SHAPE !== 'real' ? FAKED[`${req.method} ${url.pathname}`] : undefined
+    if (answer) {
       if (!(await authed(req))) return json(res, 401, { error: { code: 'unauthorized', message: 'Log in first' } })
-      if (await fake(req, res, url)) return
+      return answer({ req, res, q: url.searchParams })
     }
     if (SHAPE !== 'real' && MEMBERS.length > 0 && url.pathname === '/api/squad') {
       const { status, body } = await askBrain(req, '/api/squad')
@@ -1091,36 +1100,26 @@ function readPassword(): string {
 
 // ── Start ──
 
-async function brainApi(cookie: string, method: string, route: string, body?: unknown): Promise<Json> {
-  const origin = `http://127.0.0.1:${BRAIN_PORT}`
-  const res = await fetch(`${origin}${route}`, { method, headers: { cookie, ...(method !== 'GET' ? { origin, 'content-type': 'application/json' } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
-  return (await res.json()) as Json
-}
-
 /** Once the brain is up: log in and, when there are no model providers, configure two that point to the mock model. */
 async function seedBrain(): Promise<void> {
-  const origin = `http://127.0.0.1:${BRAIN_PORT}`
-  const login = await fetch(`${origin}/api/login`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ password: readPassword() }) })
-  const cookie = login.headers.getSetCookie()[0]?.split(';')[0] ?? ''
-  const have = await brainApi(cookie, 'GET', '/api/providers')
-  if ((have.providers ?? []).length === 0) {
-    const first = await brainApi(cookie, 'POST', '/api/providers', { kind: 'openai-chat', label: 'mock API', baseUrl: `http://127.0.0.1:${LLM_PORT}/v1`, apiKey: 'sk-mock-not-a-real-key', model: 'mock-deep' })
-    const id = first.provider?.id
-    if (id) await brainApi(cookie, 'POST', `/api/providers/${id}/models`, { name: 'mock-fast', label: 'mock-fast' })
-    await brainApi(cookie, 'POST', '/api/providers', { kind: 'anthropic-messages', label: 'mock API (Anthropic wire format)', baseUrl: `http://127.0.0.1:${LLM_PORT}`, apiKey: 'sk-ant-mock-not-a-real-key', model: 'claude-mock' })
+  const panel = panelClient(() => `http://127.0.0.1:${BRAIN_PORT}`, readPassword)
+  await panel.login()
+  const brainApi = async (method: string, route: string, body?: unknown): Promise<Json> => (await panel.call(method, route, body)).json
+  const openAi = { kind: 'openai-chat', label: 'mock API', baseUrl: `http://127.0.0.1:${LLM_PORT}/v1`, apiKey: 'sk-mock-not-a-real-key', model: 'mock-deep' }
+  if (((await brainApi('GET', '/api/providers')).providers ?? []).length === 0) {
+    const id = (await brainApi('POST', '/api/providers', openAi)).provider?.id
+    if (id) await brainApi('POST', `/api/providers/${id}/models`, { name: 'mock-fast', label: 'mock-fast' })
+    await brainApi('POST', '/api/providers', { kind: 'anthropic-messages', label: 'mock API (Anthropic wire format)', baseUrl: `http://127.0.0.1:${LLM_PORT}`, apiKey: 'sk-ant-mock-not-a-real-key', model: 'claude-mock' })
     console.log('[dev] Gave the brain two providers that point to the mock model.')
   }
   // The members get theirs through the leader's panel, as the owner would do it
   for (const name of MEMBERS) {
     const at = `/bots/dev-${name.toLowerCase()}/api/providers`
-    for (let n = 0; n < 40; n++) {
-      const theirs = await brainApi(cookie, 'GET', at)
-      if (Array.isArray(theirs.providers)) {
-        if (theirs.providers.length === 0) await brainApi(cookie, 'POST', at, { kind: 'openai-chat', label: 'mock API', baseUrl: `http://127.0.0.1:${LLM_PORT}/v1`, apiKey: 'sk-mock-not-a-real-key', model: 'mock-deep' })
-        break
-      }
-      await new Promise((resolve) => setTimeout(resolve, 250))
-    }
+    const theirs = await waitFor(`the panel of ${name}`, async () => {
+      const { providers } = await brainApi('GET', at)
+      return Array.isArray(providers) && providers
+    }, 10_000, 250)
+    if (theirs.length === 0) await brainApi('POST', at, openAi)
   }
 }
 
@@ -1134,40 +1133,38 @@ async function seedMethods(packdata: ReturnType<typeof import('../src/packdata/i
   if (fs.existsSync(path.join(DATA_DIR, 'methods.json')) || !packdata.recipes) return
   const { buildMethod } = await import('../src/tools/methods.ts')
   const { MethodStore } = await import('../src/store/methods.ts')
-  {
-    const store = new MethodStore(DATA_DIR)
-    const env = { book: packdata.recipes, items: packdata.items, fluids: packdata.fluids }
-    const day = 24 * 3600 * 1000
-    const now = Date.now()
-    const plans: [Record<string, unknown>, number][] = [
-      [{ part: 'plate', way: '卷板机', from: 'ingot', by: 'owner', why: 'The bending machine takes one ingot per plate, half of what the hammer needs' }, 6],
-      [{ part: 'stick', material: 'Steel', way: '车床', from: 'ingot', by: 'self', why: 'The lathe gives a small pile of dust as well; the extruder shape is not made yet' }, 4],
-      [{ part: 'screw', way: '车床', from: 'bolt', by: 'owner', why: '' }, 3],
-      [{ part: 'ring', way: '压模机', from: 'stick', by: 'self', why: 'The extruder makes one ring per rod' }, 3.5],
-      [{ ready: 'ingot', by: 'owner', why: 'Ingots all come from the warehouse, no need to start from ore' }, 2.5],
-      [{ ready: 'minecraft:stone/0', by: 'self', why: 'There is a big chest of stone in the warehouse' }, 2.2],
-      [{ ready: 'gregtech:gt.metaitem.01/11019', by: 'owner', why: 'Ask the owner for aluminium ingots' }, 2.1],
-      [{ use: '有序合成', over: '组装机', noTools: true, by: 'owner', why: 'The assembler costs power; craft by hand whenever that takes no tools' }, 1.5],
-      [{ order: ['卷板机', '车床', '压模机', '有序合成'], by: 'owner', why: 'No crafting by hand where a machine can do it' }, 5],
-      [{ id: 'gregtech:gt.metaitem.01', meta: 23305, recipe: 198685, by: 'self', why: 'The lathe makes one rod per ingot' }, 2],
-      [{ id: 'gregtech:gt.metaitem.01', meta: 17305, recipe: 206332, by: 'owner', why: 'Cut the steel block into plates, nine at a time' }, 1],
-      [{ machine: { x: -510, y: 70, z: 84 }, does: 'Only makes steel plates: do not use it for anything else', feed: { x: -510, y: 71, z: 84 }, collect: { x: -509, y: 70, z: 84 }, keep: 'Leave the output cover on its side alone', by: 'owner', why: 'The owner built it for this' }, 0.5],
-    ]
-    for (const [input, daysAgo] of plans) {
-      const built = buildMethod(input as never, { ...env, now: now - daysAgo * day, ...(input.machine ? { machineName: 'Basic Bending Machine' } : {}) })
-      if ('error' in built) {
-        console.log(`[dev] A base method was not added: ${built.error}`)
-        continue
-      }
-      // A few are deliberately made not to match (as after the recipe book and item table are exported again): the
-      // recipe for steel plates, the way used for rings, items like aluminium ingots
-      if (built.entry.kind === 'thing' && built.entry.thing === 'ore:plateSteel') built.entry.recipe = { ...built.entry.recipe, ref: 999_999, in: built.entry.recipe.in.map(([k, n]) => [k, n + 1] as [string, number]) }
-      if (built.entry.kind === 'part' && built.entry.prefix === 'ring') built.entry.way = 'Ring Press (retired)'
-      if (built.entry.kind === 'ready' && built.entry.text === 'gregtech:gt.metaitem.01' && built.entry.meta === 11019) Object.assign(built.entry, { key: 'ready:oldmod:aluminium_ingot/0', text: 'oldmod:aluminium_ingot', meta: 0, name: 'Aluminium Ingot (retired)' })
-      store.set(built.entry)
+  const store = new MethodStore(DATA_DIR)
+  const env = { book: packdata.recipes, items: packdata.items, fluids: packdata.fluids }
+  const day = 24 * 3600 * 1000
+  const now = Date.now()
+  const plans: [Record<string, unknown>, number][] = [
+    [{ part: 'plate', way: '卷板机', from: 'ingot', by: 'owner', why: 'The bending machine takes one ingot per plate, half of what the hammer needs' }, 6],
+    [{ part: 'stick', material: 'Steel', way: '车床', from: 'ingot', by: 'self', why: 'The lathe gives a small pile of dust as well; the extruder shape is not made yet' }, 4],
+    [{ part: 'screw', way: '车床', from: 'bolt', by: 'owner', why: '' }, 3],
+    [{ part: 'ring', way: '压模机', from: 'stick', by: 'self', why: 'The extruder makes one ring per rod' }, 3.5],
+    [{ ready: 'ingot', by: 'owner', why: 'Ingots all come from the warehouse, no need to start from ore' }, 2.5],
+    [{ ready: 'minecraft:stone/0', by: 'self', why: 'There is a big chest of stone in the warehouse' }, 2.2],
+    [{ ready: 'gregtech:gt.metaitem.01/11019', by: 'owner', why: 'Ask the owner for aluminium ingots' }, 2.1],
+    [{ use: '有序合成', over: '组装机', noTools: true, by: 'owner', why: 'The assembler costs power; craft by hand whenever that takes no tools' }, 1.5],
+    [{ order: ['卷板机', '车床', '压模机', '有序合成'], by: 'owner', why: 'No crafting by hand where a machine can do it' }, 5],
+    [{ id: 'gregtech:gt.metaitem.01', meta: 23305, recipe: 198685, by: 'self', why: 'The lathe makes one rod per ingot' }, 2],
+    [{ id: 'gregtech:gt.metaitem.01', meta: 17305, recipe: 206332, by: 'owner', why: 'Cut the steel block into plates, nine at a time' }, 1],
+    [{ machine: { x: -510, y: 70, z: 84 }, does: 'Only makes steel plates: do not use it for anything else', feed: { x: -510, y: 71, z: 84 }, collect: { x: -509, y: 70, z: 84 }, keep: 'Leave the output cover on its side alone', by: 'owner', why: 'The owner built it for this' }, 0.5],
+  ]
+  for (const [input, daysAgo] of plans) {
+    const built = buildMethod(input as never, { ...env, now: now - daysAgo * day, ...(input.machine ? { machineName: 'Basic Bending Machine' } : {}) })
+    if ('error' in built) {
+      console.log(`[dev] A base method was not added: ${built.error}`)
+      continue
     }
-    console.log(`[dev] Added ${store.list().length} base methods.`)
+    // A few are deliberately made not to match (as after the recipe book and item table are exported again): the
+    // recipe for steel plates, the way used for rings, items like aluminium ingots
+    if (built.entry.kind === 'thing' && built.entry.thing === 'ore:plateSteel') built.entry.recipe = { ...built.entry.recipe, ref: 999_999, in: built.entry.recipe.in.map(([k, n]) => [k, n + 1] as [string, number]) }
+    if (built.entry.kind === 'part' && built.entry.prefix === 'ring') built.entry.way = 'Ring Press (retired)'
+    if (built.entry.kind === 'ready' && built.entry.text === 'gregtech:gt.metaitem.01' && built.entry.meta === 11019) Object.assign(built.entry, { key: 'ready:oldmod:aluminium_ingot/0', text: 'oldmod:aluminium_ingot', meta: 0, name: 'Aluminium Ingot (retired)' })
+    store.set(built.entry)
   }
+  console.log(`[dev] Added ${store.list().length} base methods.`)
 }
 
 /**
@@ -1304,12 +1301,11 @@ async function seedSquad(): Promise<void> {
 }
 
 /** Starts a real brain against the mock body; `extra` is what differs between the bots. */
-const startBrain = (extra: Record<string, string>) =>
-  spawn(process.execPath, ['--disable-sigusr1', 'src/main.ts'], {
-    cwd: BRAIN,
-    env: { ...process.env, AIPLAYER_PANEL_HOST: '127.0.0.1', AIPLAYER_BRIDGE_PORT: String(BRIDGE_PORT), AIPLAYER_BRIDGE_TOKEN: TOKEN, AIPLAYER_PACKDATA: PACKDATA, ...(MEMBERS.length > 0 ? { AIPLAYER_SQUAD_DIR: SQUAD_DIR } : {}), ...extra },
-    stdio: ['ignore', 'pipe', 'inherit'],
-  })
+const startBrain = (extra: Record<string, string>) => {
+  const { child } = spawnBrain({ AIPLAYER_BRIDGE_PORT: String(BRIDGE_PORT), AIPLAYER_BRIDGE_TOKEN: TOKEN, AIPLAYER_PACKDATA: PACKDATA, ...(MEMBERS.length > 0 ? { AIPLAYER_SQUAD_DIR: SQUAD_DIR } : {}), ...extra })
+  child.stderr!.pipe(process.stderr)
+  return child
+}
 
 async function main(): Promise<void> {
   fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 })
@@ -1333,12 +1329,10 @@ async function main(): Promise<void> {
     const dir = path.join(SQUAD_DIR, name)
     // A bot's name is only in its config
     if (!fs.existsSync(path.join(dir, 'config.json'))) fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ bot: { name } }), { mode: 0o600 })
-    const member = startBrain({ AIPLAYER_PANEL_PORT: String(BRAIN_PORT + 1 + n), AIPLAYER_DATA_DIR: dir, AIPLAYER_SQUAD_ROLE: 'member' })
-    member.stdout.resume()
-    return member
+    return startBrain({ AIPLAYER_PANEL_PORT: String(BRAIN_PORT + 1 + n), AIPLAYER_DATA_DIR: dir, AIPLAYER_SQUAD_ROLE: 'member' })
   })
   let ready = false
-  child.stdout.on('data', (chunk: Buffer) => {
+  child.stdout!.on('data', (chunk: Buffer) => {
     const text = chunk.toString()
     // the password isn't printed to the terminal
     for (const line of text.split('\n')) if (line.trim() && !line.includes('panel password')) console.log(`[brain] ${line}`)
