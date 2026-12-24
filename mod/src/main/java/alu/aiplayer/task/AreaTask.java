@@ -733,6 +733,8 @@ abstract class AreaTask extends Task {
      */
     private String noFootingToClick(EntityPlayerMP p, int x, int y, int z, int against, int look) {
         if (travelClimb && Rules.scaffold(p) != null) return null;
+        // A bot the game lets fly needs no floor.
+        if (p.capabilities.allowFlying) return null;
         Placer.Footing f = Placer.footingToClick(p.worldObj, p, x, y, z, against, look);
         if (f.any || f.cells == 0) return null;
         return "nothing to stand on for it: the click on "

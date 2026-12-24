@@ -469,7 +469,7 @@ public final class Placer {
         public int cells;
         /** The lowest and the highest height of the feet among them. */
         public int lowest = Integer.MAX_VALUE, highest = Integer.MIN_VALUE;
-        /** One of them has a floor: a whole block under it, a slab in it, or water to float in. */
+        /** One of them has a floor: a whole block under it, a slab in it, water to float in, or a ladder to hold on to. */
         public boolean any;
     }
 
@@ -495,6 +495,7 @@ public final class Placer {
                     f.highest = Math.max(f.highest, sy);
                     byte feet = NavWorld.classify(w, sx, sy, sz, who);
                     if (feet == NavWorld.SLAB || feet == NavWorld.WATER
+                        || feet == NavWorld.CLIMB
                         || NavWorld.classify(w, sx, sy - 1, sz, who) == NavWorld.SOLID) {
                         f.any = true;
                         return f;
