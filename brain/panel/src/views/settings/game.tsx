@@ -5,6 +5,7 @@
 // all of it from there: it is shown, with nothing to set.
 
 import { type SubmitEvent, useEffect } from 'react'
+import { FormCard, InputField } from '@/components/form'
 import { Kv } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { act, api } from '@/lib/api'
@@ -110,7 +111,8 @@ function BridgeForm({ data }: { data: GameSettings }) {
   const { _ } = useTranslation()
   const ov = data.overridden
   const eff = data.effective
-  const [v, edit] = useDraft(DRAFT, { port: String(data.bridge.port), tokenFile: data.bridge.tokenFile })
+  const form = useDraft(DRAFT, { port: String(data.bridge.port), tokenFile: data.bridge.tokenFile })
+  const [v] = form
   const [saving, run] = useBusy()
   const submit = async (ev: SubmitEvent) => {
     ev.preventDefault()
@@ -128,34 +130,36 @@ function BridgeForm({ data }: { data: GameSettings }) {
     }, 1200)
   }
   return (
-    <form className="card" onSubmit={(ev) => void submit(ev)}>
-      <h2>{_('How to reach the game (bridge)')}</h2>
+    <FormCard title={_('How to reach the game (bridge)')} busy={saving} submitLabel={_('Save and reconnect')} onSubmit={submit}>
       <div className="fields">
         <div>
-          <label htmlFor="sf-port">{_('Port')}</label>
-          <input id="sf-port" type="number" min={1} max={65535} value={v.port} onChange={(ev) => edit({ port: ev.currentTarget.value })} required />
-          <p className="hint">
-            {_(
+          <InputField
+            form={form}
+            name="port"
+            id="sf-port"
+            label={_('Port')}
+            hint={_(
               'The port the body (mod) listens on, set in config/aiplayer/aiplayer.json on the game server (bridgePort). The default on a production server is 25590.',
             )}
-          </p>
+            type="number"
+            min={1}
+            max={65535}
+            required
+          />
           <OverrideNote on={ov.bridgePort} name="AIPLAYER_BRIDGE_PORT" value={eff.port} />
         </div>
         <div className="field-wide">
-          <label htmlFor="sf-token-file">{_('Token file path')}</label>
-          <input
+          <InputField
+            form={form}
+            name="tokenFile"
             id="sf-token-file"
-            type="text"
-            value={v.tokenFile}
-            onChange={(ev) => edit({ tokenFile: ev.currentTarget.value })}
+            label={_('Token file path')}
+            hint={_(
+              'config/aiplayer/bridge-token.txt under the game server directory, created when the mod first starts. Use an absolute path; a relative path is relative to the brain/ directory. Leave it empty to not connect to the game.',
+            )}
             placeholder={_('For example {{example}}', { example: '/srv/gtnh/config/aiplayer/bridge-token.txt' })}
             spellCheck={false}
           />
-          <p className="hint">
-            {_(
-              'config/aiplayer/bridge-token.txt under the game server directory, created when the mod first starts. Use an absolute path; a relative path is relative to the brain/ directory. Leave it empty to not connect to the game.',
-            )}
-          </p>
           <OverrideNote on={ov.bridgeTokenFile} name="AIPLAYER_BRIDGE_TOKEN_FILE" value={eff.tokenFile} />
           {ov.bridgeToken ? (
             <p className="error">{_('The token currently comes straight from the environment variable AIPLAYER_BRIDGE_TOKEN; the token file is not used.')}</p>
@@ -163,12 +167,7 @@ function BridgeForm({ data }: { data: GameSettings }) {
         </div>
       </div>
       <p className="hint">{_('The host it connects to is {{host}}; it can only be changed in config.json or an environment variable.', { host: eff.host })}</p>
-      <div className="row">
-        <button type="submit" className="primary" disabled={saving}>
-          {_('Save and reconnect')}
-        </button>
-      </div>
-    </form>
+    </FormCard>
   )
 }
 

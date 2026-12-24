@@ -7,7 +7,7 @@
 
 import { type ButtonHTMLAttributes, type ReactNode, useState } from 'react'
 import { N_, _, t, useTranslation } from '@/i18n'
-import { ApiError } from '@/lib/api'
+import { ApiError, errorText, sessionLost } from '@/lib/api'
 import { editTodo, refreshTodo, removeTodo } from '@/lib/data'
 import { clockShort, dateTime } from '@/lib/format'
 import { createStore } from '@/lib/store'
@@ -57,8 +57,6 @@ export function clearTodoError(id: number): void {
   })
 }
 
-const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-
 /** Changes one item (or several); a refusal is kept under the item. True when it went through. */
 async function change(id: number, edits: Record<string, unknown>[]): Promise<boolean> {
   try {
@@ -70,8 +68,8 @@ async function change(id: number, edits: Record<string, unknown>[]): Promise<boo
     })
     return true
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) return false
-    setError(id, messageOf(e))
+    if (sessionLost(e)) return false
+    setError(id, errorText(e))
     // Most likely the list just changed elsewhere (both lines change it too): fetch it again to see it as it is now
     if (e instanceof ApiError && e.status === 400) void refreshTodo()
     return false
@@ -308,7 +306,7 @@ export function TodoRow({ item, compact = false }: { item: TodoItem; compact?: b
           return removeTodo(item.id).then(
             () => clearTodoError(item.id),
             (e: unknown) => {
-              if (!(e instanceof ApiError && e.status === 401)) setError(item.id, messageOf(e))
+              if (!sessionLost(e)) setError(item.id, errorText(e))
             },
           )
         }}
@@ -401,8 +399,8 @@ export function AddForm({ full = false }: { full?: boolean }) {
       todoDraft.set((d) => (full ? { text: '', note: '' } : { ...d, text: '' }))
       setAddError(null)
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return
-      setAddError(_('Could not add it: {{message}}', { message: messageOf(e) }))
+      if (sessionLost(e)) return
+      setAddError(_('Could not add it: {{message}}', { message: errorText(e) }))
     } finally {
       setBusy(false)
     }

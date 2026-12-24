@@ -3,13 +3,13 @@
 // "Knowledge → Memory": the notes it keeps for itself (key → a paragraph), shown to it every turn. You can change a
 // note's text or key (a new key renames it), delete one, or add one.
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ActButton, Empty, LoadError, ProgressBar } from '@/components/ui'
 import { _, useTranslation } from '@/i18n'
-import { api } from '@/lib/api'
+import { api, errorText, sessionLost } from '@/lib/api'
 import { dateTime, num } from '@/lib/format'
 import { createStore } from '@/lib/store'
-import { Loading, messageOf, sessionLost } from './common'
+import { Loading, useVisit } from './common'
 
 interface MemoryNote {
   key: string
@@ -30,7 +30,7 @@ async function loadMemory(): Promise<void> {
   try {
     memoryStore.set({ data: await api<MemoryAnswer>('GET', '/memory'), error: null })
   } catch (e) {
-    if (!sessionLost(e)) memoryStore.set((s) => ({ ...s, error: _('Could not load the memory: {{message}}', { message: messageOf(e) }) }))
+    if (!sessionLost(e)) memoryStore.patch({ error: _('Could not load the memory: {{message}}', { message: errorText(e) }) })
   }
 }
 
@@ -135,10 +135,7 @@ function Memory({ data }: { data: MemoryAnswer }) {
 
 export function MemoryPane({ visit }: { visit: number }) {
   const { data, error } = memoryStore.use()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every visit to the tab loads it again, as entering the page did
-  useEffect(() => {
-    void loadMemory()
-  }, [visit])
+  useVisit(loadMemory, visit)
   if (error) return <LoadError message={error} retry={() => void loadMemory()} />
   return data ? <Memory data={data} /> : <Loading />
 }

@@ -1,17 +1,15 @@
 'use client'
 
 // Images: pictures you give it to make pixel art from or to use as a reference, kept in the brain's data directory.
-
 import { type ChangeEvent, type SyntheticEvent, useRef, useState } from 'react'
 import { ActButton, Empty, Field, LoadError } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { apiUrl } from '@/lib/bot'
-import { api } from '@/lib/api'
+import { api, errorText } from '@/lib/api'
 import { fileSize, when } from '@/lib/format'
 import { toast } from '@/lib/toast'
 import { type PaneProps, usePaneList } from './pane'
 import { type Shrunk, shrinkToPng } from './shrink'
-import { errorMessage } from './text'
 import type { ImageInfo, ImageList, ImageUpload } from './types'
 
 /** The name a file suggests: only letters, digits, Chinese characters, underscores and hyphens. */
@@ -58,7 +56,7 @@ function UploadForm({ list, maxSide, onSaved }: { list: ImageInfo[]; maxSide: nu
       })
       setReady(shrunk)
     } catch (e) {
-      if (pick === picks.current) setNote({ text: errorMessage(e), bad: true })
+      if (pick === picks.current) setNote({ text: errorText(e), bad: true })
     }
   }
 
@@ -76,7 +74,7 @@ function UploadForm({ list, maxSide, onSaved }: { list: ImageInfo[]; maxSide: nu
       toast(_('Uploaded {{name}}', { name: next.saved?.name ?? wanted }))
       onSaved(next)
     } catch (e) {
-      setNote({ text: _('Upload failed: {{message}}', { message: errorMessage(e) }), bad: true })
+      setNote({ text: _('Upload failed: {{message}}', { message: errorText(e) }), bad: true })
       setSending(false)
     }
   }

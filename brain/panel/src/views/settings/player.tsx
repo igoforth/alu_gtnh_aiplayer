@@ -5,88 +5,66 @@
 // persona prompt.
 
 import { type SubmitEvent, useEffect, useState } from 'react'
-import { ActButton, Field } from '@/components/ui'
+import { FormCard, InputField, SelectField, TextField } from '@/components/form'
+import { ActButton } from '@/components/ui'
 import { type Translate, useTranslation } from '@/i18n'
 import { act, api } from '@/lib/api'
 import { actions, envTone, presenceOf, refresh, usePanel } from '@/lib/data'
 import { dimName, pos } from '@/lib/game'
 import { toast } from '@/lib/toast'
-import { botStore, loadBot, saveBot } from './bot'
+import { botStore, loadBot, saveBot, useBotForm } from './bot'
 import { dropDraft, useBusy, useDraft } from './forms'
 import { LanguageCard } from './language'
 import type { BotConfig, BotData, ProfileOutcome, SettingsOverview } from './types'
-
-/**
- * A player form's save: sends the patch, takes the settings the brain answers and forgets the form's draft. Unsaved
- * input in the other forms stays.
- */
-function useSave(draft: string, ok: string, refreshAfter: boolean) {
-  const [saving, run] = useBusy()
-  const save = async (ev: SubmitEvent, patch: () => Record<string, unknown>) => {
-    ev.preventDefault()
-    const saved = await run(() => saveBot(patch()), ok)
-    if (!saved) return
-    botStore.set(saved)
-    dropDraft(draft)
-    if (refreshAfter) await refresh()
-  }
-  return [saving, save] as const
-}
 
 /** This server: its name (at the top of the status area and on the browser tab) and the rules the owner writes for it (both lines read them every turn). */
 function EnvironmentForm({ bot }: { bot: BotConfig }) {
   const { _ } = useTranslation()
   const env = bot.environment ?? { name: '', rules: '' }
-  const [v, edit] = useDraft('bot-environment', { name: env.name, rules: env.rules })
-  const [saving, save] = useSave('bot-environment', _('Saved; it sees the new version from the next turn'), true)
+  const { form, v, saving, save } = useBotForm(
+    'bot-environment',
+    { name: env.name, rules: env.rules },
+    _('Saved; it sees the new version from the next turn'),
+    true,
+  )
   const tone = envTone(v.name.trim())
   return (
-    <form className="card" onSubmit={(ev) => void save(ev, () => ({ environment: { name: v.name, rules: v.rules } }))}>
-      <h2>{_('This server')}</h2>
+    <FormCard title={_('This server')} busy={saving} onSubmit={(ev) => save(ev, { environment: { name: v.name, rules: v.rules } })}>
       <p className="muted">
         {_(
           'Which server this brain is connected to. With two panels open at once (say one for the test server and one for production), this is how you tell them apart: the name shows at the top left and on the browser tab; a name with “prod” in it is red, one with “test” in it is green.',
         )}
       </p>
       <div className="fields">
-        <div className="field">
-          <label htmlFor="bf-env-name">{_('Name')}</label>
-          <input
-            id="bf-env-name"
-            type="text"
-            value={v.name}
-            onChange={(ev) => edit({ name: ev.currentTarget.value })}
-            maxLength={40}
-            placeholder={_('For example: Test server, Production server')}
-          />
-          <p className="hint">
-            {_('At the top left it will look like this: ')}
-            <span className={`env-band ${tone}`}>{tone === 'none' ? _('No name yet') : v.name.trim()}</span>
-          </p>
-        </div>
-        <div className="field-wide">
-          <label htmlFor="bf-env-rules">{_('House rules')}</label>
-          <textarea
-            id="bf-env-rules"
-            rows={4}
-            value={v.rules}
-            onChange={(ev) => edit({ rules: ev.currentTarget.value })}
-            maxLength={4000}
-            placeholder={_('For example: This is the test server. Use materials freely; taking things apart to try them is fine.')}
-          />
-          <p className="hint">
-            {_(
-              "Written for it: the text goes word for word into both lines' prompt every turn (before “Your memory”), marked as settings you wrote for this server, not something it noted down. It belongs to this server, not to its memory: it does not carry over to another server. Up to 4000 characters.",
-            )}
-          </p>
-        </div>
+        <InputField
+          form={form}
+          name="name"
+          id="bf-env-name"
+          label={_('Name')}
+          hint={
+            <>
+              {_('At the top left it will look like this: ')}
+              <span className={`env-band ${tone}`}>{tone === 'none' ? _('No name yet') : v.name.trim()}</span>
+            </>
+          }
+          maxLength={40}
+          placeholder={_('For example: Test server, Production server')}
+        />
+        <TextField
+          form={form}
+          name="rules"
+          id="bf-env-rules"
+          label={_('House rules')}
+          hint={_(
+            "Written for it: the text goes word for word into both lines' prompt every turn (before “Your memory”), marked as settings you wrote for this server, not something it noted down. It belongs to this server, not to its memory: it does not carry over to another server. Up to 4000 characters.",
+          )}
+          wide
+          rows={4}
+          maxLength={4000}
+          placeholder={_('For example: This is the test server. Use materials freely; taking things apart to try them is fine.')}
+        />
       </div>
-      <div className="row">
-        <button type="submit" className="primary" disabled={saving}>
-          {_('Save')}
-        </button>
-      </div>
-    </form>
+    </FormCard>
   )
 }
 
@@ -168,12 +146,15 @@ function PresenceForm({ bot }: { bot: BotConfig }) {
   const { _ } = useTranslation()
   const s = usePanel()
   const p = bot.presence ?? { idleOffline: false, idleMinutes: 5 }
-  const [v, edit] = useDraft('bot-presence', { on: p.idleOffline === true, minutes: String(p.idleMinutes) })
-  const [saving, save] = useSave('bot-presence', _('Saved; takes effect now'), true)
+  const { v, edit, saving, save } = useBotForm(
+    'bot-presence',
+    { on: p.idleOffline === true, minutes: String(p.idleMinutes) },
+    _('Saved; takes effect now'),
+    true,
+  )
   const away = presenceOf(s).why === 'idle'
   return (
-    <form className="card" onSubmit={(ev) => void save(ev, () => ({ presence: { idleOffline: v.on, idleMinutes: Number(v.minutes) } }))}>
-      <h2>{_('Automatic presence')}</h2>
+    <FormCard title={_('Automatic presence')} busy={saving} onSubmit={(ev) => save(ev, { presence: { idleOffline: v.on, idleMinutes: Number(v.minutes) } })}>
       <div className="row">
         <label className="check">
           <input id="bf-idle-on" type="checkbox" checked={v.on} onChange={(ev) => edit({ on: ev.currentTarget.checked })} />
@@ -201,12 +182,7 @@ function PresenceForm({ bot }: { bot: BotConfig }) {
         )}
       </p>
       {away ? <p className="ok">{_('Now: nobody is around, and it has gone offline by itself.')}</p> : null}
-      <div className="row">
-        <button type="submit" className="primary" disabled={saving}>
-          {_('Save')}
-        </button>
-      </div>
-    </form>
+    </FormCard>
   )
 }
 
@@ -271,7 +247,7 @@ function profileNotes(game: ProfileOutcome, _: Translate): { lines: string[]; wa
 function IdentityForm({ bot }: { bot: BotConfig }) {
   const { _ } = useTranslation()
   const wearing = bot.skin?.account ?? ''
-  const [v, edit] = useDraft('bot-identity', {
+  const form = useDraft('bot-identity', {
     name: bot.name,
     skin: wearing,
     aliases: bot.aliases.join(' '),
@@ -279,6 +255,7 @@ function IdentityForm({ bot }: { bot: BotConfig }) {
     mode: bot.wake.mode,
     windowSec: String(bot.wake.conversationWindowSec),
   })
+  const [v] = form
   const [saving, run] = useBusy()
   // What the last save that changed the name or skin came to in the game, when it needs the owner's attention
   const [notice, setNotice] = useState<string[]>([])
@@ -305,21 +282,24 @@ function IdentityForm({ bot }: { bot: BotConfig }) {
     await refresh()
   }
   return (
-    <form className="card" onSubmit={(ev) => void save(ev)}>
-      <h2>{_('Identity and who it listens to')}</h2>
+    <FormCard title={_('Identity and who it listens to')} busy={saving} onSubmit={save}>
       <div className="fields">
-        <Field
+        <InputField
+          form={form}
+          name="name"
+          id="bf-name"
           label={_('Name (player name in the game)')}
-          htmlFor="bf-name"
           hint={_(
             'Renaming keeps the same player: the same inventory, position and homes. If it is online, it logs out and straight back in under the new name, and what it was doing is interrupted.',
           )}
-        >
-          <input id="bf-name" type="text" value={v.name} onChange={(ev) => edit({ name: ev.currentTarget.value })} maxLength={16} required />
-        </Field>
-        <Field
+          maxLength={16}
+          required
+        />
+        <InputField
+          form={form}
+          name="skin"
+          id="bf-skin"
           label={_('Skin')}
-          htmlFor="bf-skin"
           hint={
             wearing
               ? _(
@@ -332,71 +312,56 @@ function IdentityForm({ bot }: { bot: BotConfig }) {
                   'Now: the default skin. Enter the name of a Minecraft account to wear the skin that account has now; changing it while it is online makes it rejoin the game.',
                 )
           }
-        >
-          <input
-            id="bf-skin"
-            type="text"
-            value={v.skin}
-            onChange={(ev) => edit({ skin: ev.currentTarget.value })}
-            maxLength={16}
-            placeholder={_('For example: Notch')}
-          />
-        </Field>
-        <Field label={_('Aliases')} htmlFor="bf-aliases" hint={_('Mentioning any of these in chat also counts as calling it.')}>
-          <input
-            id="bf-aliases"
-            type="text"
-            value={v.aliases}
-            onChange={(ev) => edit({ aliases: ev.currentTarget.value })}
-            placeholder={_('Separated by spaces, for example: alu lulu')}
-          />
-        </Field>
-        <Field
+          maxLength={16}
+          placeholder={_('For example: Notch')}
+        />
+        <InputField
+          form={form}
+          name="aliases"
+          id="bf-aliases"
+          label={_('Aliases')}
+          hint={_('Mentioning any of these in chat also counts as calling it.')}
+          placeholder={_('Separated by spaces, for example: alu lulu')}
+        />
+        <InputField
+          form={form}
+          name="owners"
+          id="bf-owners"
           label={_('Owners')}
-          htmlFor="bf-owners"
           hint={_("When not empty, only players on the list can give it orders; anyone else's words are only background to it.")}
-        >
-          <input
-            id="bf-owners"
-            type="text"
-            value={v.owners}
-            onChange={(ev) => edit({ owners: ev.currentTarget.value })}
-            placeholder={_('Empty = anyone can give it work')}
-          />
-        </Field>
-        <Field
+          placeholder={_('Empty = anyone can give it work')}
+        />
+        <SelectField
+          form={form}
+          name="mode"
+          id="bf-mode"
           label={_('When it answers chat')}
-          htmlFor="bf-mode"
           hint={_(
             '“When its name is called”: a public chat message wakes it only if it mentions its name or an alias; within the conversation window, follow-ups need no name. A message after the window without its name does not wake it and is only background (it sees it the next time it wakes; on the Chat page, the message notes why it did not wake). Whispers to it and messages from the panel always wake it.',
           )}
         >
-          <select id="bf-mode" value={v.mode} onChange={(ev) => edit({ mode: ev.currentTarget.value })}>
-            <option value="mention">{_('When its name is called, or someone just talked to it')}</option>
-            <option value="all">{_('Every chat message (uses tokens)')}</option>
-          </select>
-        </Field>
-        <Field
+          <option value="mention">{_('When its name is called, or someone just talked to it')}</option>
+          <option value="all">{_('Every chat message (uses tokens)')}</option>
+        </SelectField>
+        <InputField
+          form={form}
+          name="windowSec"
+          id="bf-window"
           label={_('Conversation window (seconds)')}
-          htmlFor="bf-window"
           hint={_(
             "After someone's message wakes it, or after it speaks in that turn, that person can keep talking for this long without calling its name again; after that they must call it again.",
           )}
-        >
-          <input id="bf-window" type="number" min={0} max={3600} value={v.windowSec} onChange={(ev) => edit({ windowSec: ev.currentTarget.value })} />
-        </Field>
+          type="number"
+          min={0}
+          max={3600}
+        />
       </div>
       {notice.map((line) => (
         <p key={line} className="warn">
           {line}
         </p>
       ))}
-      <div className="row">
-        <button type="submit" className="primary" disabled={saving}>
-          {_('Save')}
-        </button>
-      </div>
-    </form>
+    </FormCard>
   )
 }
 
@@ -404,11 +369,13 @@ function IdentityForm({ bot }: { bot: BotConfig }) {
 function PersonaForm({ data, two }: { data: BotData; two: boolean }) {
   const { _ } = useTranslation()
   const usingDefault = data.bot.systemPrompt.trim() === ''
-  const [v, edit] = useDraft('bot-persona', { text: usingDefault ? data.defaultPersona : data.bot.systemPrompt, restored: false })
-  const [saving, save] = useSave('bot-persona', _('Saved; takes effect from the next turn'), false)
+  const { v, edit, saving, save } = useBotForm(
+    'bot-persona',
+    { text: usingDefault ? data.defaultPersona : data.bot.systemPrompt, restored: false },
+    _('Saved; takes effect from the next turn'),
+  )
   return (
-    <form className="card" onSubmit={(ev) => void save(ev, () => ({ systemPrompt: v.text }))}>
-      <h2>{two ? _('How the talk line speaks') : _('Persona prompt')}</h2>
+    <FormCard title={two ? _('How the talk line speaks') : _('Persona prompt')} busy={saving} onSubmit={(ev) => save(ev, { systemPrompt: v.text })}>
       <div className="row">
         <span className="muted">
           {v.restored
@@ -439,35 +406,23 @@ function PersonaForm({ data, two }: { data: BotData; two: boolean }) {
               'Write here only what applies at all times: who it is, how it talks, its boundaries. How to do each kind of job goes in “Knowledge → Manuals”, which it looks up when it does that kind of work. {{name}} in the prompt is replaced with its name; the manual index, name, aliases, owner list and memory are appended by the program, so leave them out.',
             )}
       </p>
-      <div className="row">
-        <button type="submit" className="primary" disabled={saving}>
-          {_('Save')}
-        </button>
-      </div>
-    </form>
+    </FormCard>
   )
 }
 
 /** What a member of a squad mainly does there: its prompt shows it every turn. */
 function JobForm({ bot }: { bot: BotConfig }) {
   const { _ } = useTranslation()
-  const [v, edit] = useDraft('bot-job', { job: bot.job ?? '' })
-  const [saving, save] = useSave('bot-job', _('Saved; takes effect from the next turn'), false)
+  const { v, edit, saving, save } = useBotForm('bot-job', { job: bot.job ?? '' }, _('Saved; takes effect from the next turn'))
   return (
-    <form className="card" onSubmit={(ev) => void save(ev, () => ({ job: v.job }))}>
-      <h2>{_('Job in the squad')}</h2>
+    <FormCard title={_('Job in the squad')} busy={saving} onSubmit={(ev) => save(ev, { job: v.job })}>
       <textarea id="bf-job" maxLength={600} value={v.job} onChange={(ev) => edit({ job: ev.currentTarget.value })} aria-label={_('Job in the squad')} />
       <p className="hint">
         {_(
           'What it mainly does in the squad, in a sentence or two: it reads this every turn, next to what the leader asks of it. Empty: no job of its own. What the leader sets when it starts this member replaces it.',
         )}
       </p>
-      <div className="row">
-        <button type="submit" className="primary" disabled={saving}>
-          {_('Save')}
-        </button>
-      </div>
-    </form>
+    </FormCard>
   )
 }
 

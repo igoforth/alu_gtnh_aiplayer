@@ -658,7 +658,7 @@ async function askTooltip(key: string): Promise<void> {
     tooltipStore.set((s) => ({ ...s, available: res.available === false ? false : s.available, table: new Map(s.table).set(key, res.tooltips?.[key] ?? null) }))
   } catch {
     // This brain has no such endpoint, or could not be reached just now: show nothing
-    tooltipStore.set((s) => ({ ...s, available: false }))
+    tooltipStore.patch({ available: false })
   } finally {
     asking.delete(key)
   }
@@ -699,14 +699,7 @@ function TooltipBox({ item }: { item: ItemView }) {
       {have.length > 1 ? (
         <div className="mc-tt-tabs flex gap-1 mb-1" role="tablist" aria-label={_('Which key is held')}>
           {have.map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              className="small"
-              aria-selected={k === screen}
-              onClick={() => tooltipStore.set((s) => ({ ...s, screen: k }))}
-            >
+            <button key={k} type="button" role="tab" className="small" aria-selected={k === screen} onClick={() => tooltipStore.patch({ screen: k })}>
               {t(label)}
             </button>
           ))}

@@ -2,7 +2,7 @@
 
 import { type SubmitEvent, useRef, useState } from 'react'
 import { useTranslation } from '@/i18n'
-import { api } from '@/lib/api'
+import { api, errorText } from '@/lib/api'
 import type { EnvTone } from '@/lib/data'
 
 /** The login card. The server's name band is on it too, the same color as the status area's. */
@@ -22,7 +22,7 @@ export function Login({ env, onLoggedIn }: { env: { name: string; tone: EnvTone 
       input.value = ''
       onLoggedIn()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(errorText(e))
       input.select()
     } finally {
       setBusy(false)

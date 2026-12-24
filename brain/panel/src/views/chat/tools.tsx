@@ -9,7 +9,7 @@ import { ActButton, Since } from '@/components/ui'
 import { type Scene, Viewer3D } from '@/components/viewer3d'
 import { N_, _, useTranslation } from '@/i18n'
 import { apiUrl } from '@/lib/bot'
-import { api } from '@/lib/api'
+import { api, errorText } from '@/lib/api'
 import { actions } from '@/lib/data'
 import { duration } from '@/lib/format'
 import { type RunItem, type RunState, type ToolCall, toolHistogram } from '@/lib/logmodel'
@@ -31,8 +31,6 @@ const RUNNING_FOR = N_('Running for')
 /** A table's own entry (never one every object has, like "constructor"). */
 export const pick = <T,>(table: Readonly<Record<string, T>>, key: string | undefined): T | undefined =>
   key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined
-
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 // ── A tool call ──
 

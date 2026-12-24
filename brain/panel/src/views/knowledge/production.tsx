@@ -7,9 +7,8 @@ import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } fr
 import { Badge, Empty, Kv, LoadError } from '@/components/ui'
 import { N_, _, t, useTranslation } from '@/i18n'
 import { apiUrl } from '@/lib/bot'
-import { api } from '@/lib/api'
+import { api, errorText, sessionLost } from '@/lib/api'
 import { dateTime } from '@/lib/format'
-import { messageOf, sessionLost } from './common'
 
 interface Paged<T> {
   items: T[]
@@ -363,7 +362,7 @@ function Production({ selectedId, onRefresh }: { selectedId: string | undefined;
       if (current()) setListing({ state: 'ready', data })
     } catch (e) {
       if (current() && !sessionLost(e)) {
-        setListing({ state: 'failed', reason: messageOf(e), retry: () => void loadList(offset) })
+        setListing({ state: 'failed', reason: errorText(e), retry: () => void loadList(offset) })
       }
     }
   }, [])
@@ -382,7 +381,7 @@ function Production({ selectedId, onRefresh }: { selectedId: string | undefined;
         if (current()) setReport({ state: 'ready', data: { page, section } })
       } catch (e) {
         if (current() && !sessionLost(e)) {
-          setReport({ state: 'failed', reason: messageOf(e), retry: () => void loadReport(section, offset) })
+          setReport({ state: 'failed', reason: errorText(e), retry: () => void loadReport(section, offset) })
         }
       }
     },

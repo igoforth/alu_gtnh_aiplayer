@@ -36,10 +36,24 @@ export function Kv({ pairs }: { pairs: (readonly [ReactNode, ReactNode] | null |
   )
 }
 
-/** A form field: its label (for the control with id `htmlFor`), the control, and a hint under it. */
-export function Field({ label, htmlFor, hint, children }: { label: ReactNode; htmlFor: string; hint?: ReactNode; children: ReactNode }) {
+/** A form field: its label (for the control with id `htmlFor`), the control, and a hint under it. `wide` takes the whole width of the fields. */
+export function Field({
+  label,
+  htmlFor,
+  hint,
+  wide,
+  hidden,
+  children,
+}: {
+  label: ReactNode
+  htmlFor: string
+  hint?: ReactNode
+  wide?: boolean | undefined
+  hidden?: boolean | undefined
+  children: ReactNode
+}) {
   return (
-    <div className="field">
+    <div className={wide ? 'field-wide' : 'field'} hidden={hidden}>
       <label htmlFor={htmlFor}>{label}</label>
       {children}
       {hint ? <p className="hint">{hint}</p> : null}

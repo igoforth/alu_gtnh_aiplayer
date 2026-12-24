@@ -9,7 +9,7 @@
 import { useEffect } from 'react'
 import { ActButton, Badge, Since } from '@/components/ui'
 import { N_, _, useTranslation } from '@/i18n'
-import { api } from '@/lib/api'
+import { api, errorText } from '@/lib/api'
 import { actions, refresh, usePanel } from '@/lib/data'
 import { compact, duration, when } from '@/lib/format'
 import { describeArgs } from '@/lib/logmodel'
@@ -58,7 +58,7 @@ async function load(id: string, rev: string): Promise<void> {
     const record = await api<HelperRecord>('GET', `/helpers/view?id=${encodeURIComponent(id)}`)
     if (openStore.get().has(id)) setOpened(id, { record, rev })
   } catch (e) {
-    if (openStore.get().has(id)) setOpened(id, { error: e instanceof Error ? e.message : String(e), rev })
+    if (openStore.get().has(id)) setOpened(id, { error: errorText(e), rev })
   } finally {
     loading.delete(key)
   }

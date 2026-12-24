@@ -7,9 +7,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { LoadError } from '@/components/ui'
 import { Viewer3D } from '@/components/viewer3d'
 import { useTranslation } from '@/i18n'
-import { ApiError, api } from '@/lib/api'
+import { api, errorText, sessionLost } from '@/lib/api'
 import { num } from '@/lib/format'
-import { errorMessage, sizeText, structureProblem } from './text'
+import { sizeText, structureProblem } from './text'
 import type { Machine, StructureList, StructureModel } from './types'
 
 /** The machine shown under the list: its structure at one tier, or why it did not load. */
@@ -85,9 +85,9 @@ export function StructuresPane({ active, visit }: { active: boolean; visit: unkn
       setShown({ query, list })
       setFailed(null)
     } catch (e) {
-      if (n !== searches.current || (e instanceof ApiError && e.status === 401)) return
+      if (n !== searches.current || sessionLost(e)) return
       setShown(undefined)
-      setFailed({ query, message: errorMessage(e) })
+      setFailed({ query, message: errorText(e) })
     }
   }, [])
 

@@ -6,11 +6,12 @@
 //   A new member, when the game server runs the squad: its name, and what it does, how it speaks and what it wears.
 //   A line to the leader: that is who tells the others what to do.
 
-import { useState } from 'react'
+import { type SubmitEvent, useState } from 'react'
 import { PlayerHead } from '@/components/sprites'
-import { ActButton, Badge, Empty, Field } from '@/components/ui'
+import { FormCard, InputField, TextField, useBusy, useFields } from '@/components/form'
+import { ActButton, Badge, Empty } from '@/components/ui'
 import { useTranslation } from '@/i18n'
-import { act, api } from '@/lib/api'
+import { api } from '@/lib/api'
 import { botHref } from '@/lib/bot'
 import {
   type SquadBot,
@@ -153,53 +154,69 @@ const BLANK = { name: '', job: '', style: '', skin: '' }
 /** A new member: the game server keeps it from now on, and starts it at once. */
 function NewMember({ full }: { full: boolean }) {
   const { _ } = useTranslation()
-  const [v, setV] = useState(BLANK)
-  const [busy, setBusy] = useState(false)
-  const edit = (patch: Partial<typeof BLANK>) => setV((was) => ({ ...was, ...patch }))
+  const form = useFields(BLANK)
+  const [v, , clear] = form
+  const [busy, run] = useBusy()
+  const create = async (ev: SubmitEvent) => {
+    ev.preventDefault()
+    const made = await run(() => api('POST', '/squad/start', { create: v }), _('{{name}} is created and starting', { name: v.name.trim() }))
+    if (!made) return
+    clear()
+    void refreshSquad()
+  }
   return (
-    <form
-      className="card"
-      onSubmit={async (ev) => {
-        ev.preventDefault()
-        setBusy(true)
-        const made = await act(() => api('POST', '/squad/start', { create: v }), _('{{name}} is created and starting', { name: v.name.trim() }))
-        setBusy(false)
-        if (!made) return
-        setV(BLANK)
-        void refreshSquad()
-      }}
+    <FormCard
+      title={_('New member')}
+      busy={busy || full || v.name.trim() === ''}
+      submitLabel={_('Create and start')}
+      aside={full ? <span className="muted">{_('As many members are running as the game server allows at once')}</span> : null}
+      onSubmit={create}
     >
-      <h2>{_('New member')}</h2>
       <p className="muted">
         {_(
           'A bot of its own in the game, with its own memory and to-do list. It starts with the models, owners, language and limits of the leader, which you can change on its own pages afterwards.',
         )}
       </p>
       <div className="fields">
-        <Field label={_('Name')} htmlFor="sq-name" hint={_('Its player name in the game: 1–16 characters, no spaces.')}>
-          <input id="sq-name" type="text" maxLength={16} value={v.name} onChange={(ev) => edit({ name: ev.currentTarget.value })} required spellCheck={false} />
-        </Field>
-        <Field label={_('Skin')} htmlFor="sq-skin" hint={_('The name of a Minecraft account whose skin it wears. Empty: the default skin.')}>
-          <input id="sq-skin" type="text" maxLength={16} value={v.skin} onChange={(ev) => edit({ skin: ev.currentTarget.value })} spellCheck={false} />
-        </Field>
-        <div className="field-wide">
-          <Field label={_('Job')} htmlFor="sq-job" hint={_('What it mainly does in the squad, in a sentence or two. It reads this every turn.')}>
-            <textarea id="sq-job" maxLength={600} value={v.job} onChange={(ev) => edit({ job: ev.currentTarget.value })} />
-          </Field>
-        </div>
-        <div className="field-wide">
-          <Field label={_('Speaking style')} htmlFor="sq-style" hint={_('Who it is and how it talks. Empty: the default style.')}>
-            <textarea id="sq-style" maxLength={2000} value={v.style} onChange={(ev) => edit({ style: ev.currentTarget.value })} />
-          </Field>
-        </div>
+        <InputField
+          form={form}
+          name="name"
+          id="sq-name"
+          label={_('Name')}
+          hint={_('Its player name in the game: 1–16 characters, no spaces.')}
+          maxLength={16}
+          required
+          spellCheck={false}
+        />
+        <InputField
+          form={form}
+          name="skin"
+          id="sq-skin"
+          label={_('Skin')}
+          hint={_('The name of a Minecraft account whose skin it wears. Empty: the default skin.')}
+          maxLength={16}
+          spellCheck={false}
+        />
+        <TextField
+          form={form}
+          name="job"
+          id="sq-job"
+          label={_('Job')}
+          hint={_('What it mainly does in the squad, in a sentence or two. It reads this every turn.')}
+          maxLength={600}
+          wide
+        />
+        <TextField
+          form={form}
+          name="style"
+          id="sq-style"
+          label={_('Speaking style')}
+          hint={_('Who it is and how it talks. Empty: the default style.')}
+          maxLength={2000}
+          wide
+        />
       </div>
-      <div className="row">
-        <button type="submit" className="primary" disabled={busy || full || v.name.trim() === ''}>
-          {_('Create and start')}
-        </button>
-        {full ? <span className="muted">{_('As many members are running as the game server allows at once')}</span> : null}
-      </div>
-    </form>
+    </FormCard>
   )
 }
 
@@ -207,20 +224,14 @@ function NewMember({ full }: { full: boolean }) {
 function TellLeader({ leader }: { leader: SquadBot }) {
   const { _ } = useTranslation()
   const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [busy, run] = useBusy()
+  const send = async (ev: SubmitEvent) => {
+    ev.preventDefault()
+    const said = text.trim()
+    if (said && (await run(() => api('POST', '/command', { text: said }, addressOf(leader)), _('Sent to {{name}}', { name: leader.name })))) setText('')
+  }
   return (
-    <form
-      className="card flex gap-2"
-      onSubmit={async (ev) => {
-        ev.preventDefault()
-        const said = text.trim()
-        if (!said) return
-        setBusy(true)
-        const sent = await act(() => api('POST', '/command', { text: said }, addressOf(leader)), _('Sent to {{name}}', { name: leader.name }))
-        setBusy(false)
-        if (sent) setText('')
-      }}
-    >
+    <form className="card flex gap-2" onSubmit={(ev) => void send(ev)}>
       <input
         type="text"
         maxLength={2000}

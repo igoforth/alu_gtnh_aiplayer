@@ -7,11 +7,11 @@ import { type SyntheticEvent, useEffect, useRef, useState } from 'react'
 import { ActButton, Badge, Empty, Field, LoadError } from '@/components/ui'
 import { useTranslation } from '@/i18n'
 import { apiUrl } from '@/lib/bot'
-import { ApiError, api, fileToBase64 } from '@/lib/api'
+import { ApiError, api, errorText, fileToBase64, sessionLost } from '@/lib/api'
 import { fileSize, num } from '@/lib/format'
 import { toast } from '@/lib/toast'
 import { type PaneProps, usePaneList } from './pane'
-import { blueprintProblem, errorMessage, kindsText, sizeText } from './text'
+import { blueprintProblem, kindsText, sizeText } from './text'
 import type { BlueprintEntry, BlueprintList, BlueprintRead, BlueprintUpload, BlueprintView } from './types'
 import { ByHandHint, type Part, ViewerBox, ViewerCard } from './viewer'
 
@@ -104,7 +104,7 @@ function BlueprintRow({
         error:
           e instanceof ApiError && e.status === 404
             ? _('This version of the brain cannot read the contents of a schematic yet.')
-            : _('Could not read this schematic: {{message}}', { message: errorMessage(e) }),
+            : _('Could not read this schematic: {{message}}', { message: errorText(e) }),
       })
     }
   }
@@ -242,7 +242,7 @@ function UploadForm({ list, maxBytes, onSaved }: { list: BlueprintEntry[]; maxBy
       onSaved(next, what)
     } catch (e) {
       // A file that is not a usable schematic: why stays on the form, not in a passing notice
-      setNote({ text: _('Upload failed: {{message}}', { message: errorMessage(e) }), bad: true })
+      setNote({ text: _('Upload failed: {{message}}', { message: errorText(e) }), bad: true })
       setReady(true)
     }
   }
@@ -330,7 +330,7 @@ export function BlueprintsPane({ active, visit, viewer }: PaneProps) {
       setFailure(null)
       show({ kind: 'blueprint', data })
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return
+      if (sessionLost(e)) return
       drop('blueprint')
       failures.current += 1
       const now = shownList.current

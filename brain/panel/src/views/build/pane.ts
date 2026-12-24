@@ -2,7 +2,7 @@
 // so coming back shows the last one until the fresh one arrives (the old panel kept it in its DOM).
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, api } from '@/lib/api'
+import { api, sessionLost } from '@/lib/api'
 import type { ViewerState } from './viewer'
 
 export interface PaneProps {
@@ -58,7 +58,7 @@ export function usePaneList<T>(path: string, active: boolean, visit: unknown): P
       },
       (e: unknown) => {
         // A 401 shows the login; the page stays as it was under it
-        if (n !== latest.current || (e instanceof ApiError && e.status === 401)) return
+        if (n !== latest.current || sessionLost(e)) return
         setState((s) => ({ ...s, failed: e instanceof Error ? e : new Error(String(e)) }))
       },
     )

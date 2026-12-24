@@ -4,13 +4,14 @@
 // with the program; editing one saves your own copy (the default stays, and "Restore default" goes back to it). You can
 // write new ones, and it writes some itself.
 
-import { type ReactNode, type SubmitEvent, useEffect, useState } from 'react'
-import { ActButton, Badge, Empty, Field, LoadError } from '@/components/ui'
+import { type ReactNode, type SubmitEvent, useState } from 'react'
+import { InputField, SubmitRow } from '@/components/form'
+import { ActButton, Badge, Empty, LoadError } from '@/components/ui'
 import { _, useTranslation } from '@/i18n'
-import { act, api } from '@/lib/api'
+import { act, api, errorText, sessionLost } from '@/lib/api'
 import { num } from '@/lib/format'
 import { createStore } from '@/lib/store'
-import { Loading, messageOf, sessionLost } from './common'
+import { Loading, useVisit } from './common'
 
 interface Manual {
   name: string
@@ -50,7 +51,7 @@ interface ManualsView {
 
 const EMPTY_DRAFT: Draft = { name: '', summary: '', body: '' }
 const store = createStore<ManualsView>({ data: null, error: null, open: null, editing: null, draft: EMPTY_DRAFT })
-const update = (patch: Partial<ManualsView>) => store.set((v) => ({ ...v, ...patch }))
+const update = store.patch
 
 async function loadManuals(): Promise<void> {
   // Writing one: loading would wash out what is typed
@@ -58,7 +59,7 @@ async function loadManuals(): Promise<void> {
   try {
     update({ data: await api<ManualsAnswer>('GET', '/manuals'), error: null })
   } catch (e) {
-    if (!sessionLost(e)) update({ error: _('Could not load the manuals: {{message}}', { message: messageOf(e) }) })
+    if (!sessionLost(e)) update({ error: _('Could not load the manuals: {{message}}', { message: errorText(e) }) })
   }
 }
 
@@ -78,6 +79,7 @@ function ManualForm({ manual, data, draft }: { manual: Manual | null; data: Manu
   // A default manual's name is fixed: a different name would not cover it any more
   const fixedName = !isNew && (manual.source === 'default' || manual.overridesDefault === true)
   const edit = (patch: Partial<Draft>) => store.set((v) => ({ ...v, draft: { ...v.draft, ...patch } }))
+  const form = [draft, edit] as const
   const used = draft.body.trim().length
 
   const submit = async (ev: SubmitEvent<HTMLFormElement>) => {
@@ -94,40 +96,33 @@ function ManualForm({ manual, data, draft }: { manual: Manual | null; data: Manu
   return (
     <form className="stack" onSubmit={(ev) => void submit(ev)}>
       <div className="fields">
-        <Field
+        <InputField
+          form={form}
+          name="name"
+          id="mf-name"
           label={_('Name')}
-          htmlFor="mf-name"
           hint={
             fixedName
               ? _('A default manual cannot be renamed.')
               : _('It reads the manual by this name. Letters, digits, Chinese characters, underscores and hyphens; no spaces.')
           }
-        >
-          <input
-            id="mf-name"
-            type="text"
-            value={draft.name}
-            maxLength={limits.nameMaxChars}
-            required
-            disabled={fixedName}
-            placeholder={_('e.g. base layout')}
-            spellCheck={false}
-            onChange={(ev) => edit({ name: ev.target.value })}
-          />
-        </Field>
-        <div className="field-wide">
-          <label htmlFor="mf-summary">{_('When to read this manual (one sentence)')}</label>
-          <input
-            id="mf-summary"
-            type="text"
-            value={draft.summary}
-            maxLength={limits.summaryMaxChars}
-            required
-            placeholder={_('e.g. Read when looking for where the storage, machines and crafting tables are in the base.')}
-            onChange={(ev) => edit({ summary: ev.target.value })}
-          />
-          <p className="hint">{_('This sentence always appears in the manual index it is given, and it decides from it whether to open this manual.')}</p>
-        </div>
+          maxLength={limits.nameMaxChars}
+          required
+          disabled={fixedName}
+          placeholder={_('e.g. base layout')}
+          spellCheck={false}
+        />
+        <InputField
+          form={form}
+          name="summary"
+          id="mf-summary"
+          label={_('When to read this manual (one sentence)')}
+          hint={_('This sentence always appears in the manual index it is given, and it decides from it whether to open this manual.')}
+          wide
+          maxLength={limits.summaryMaxChars}
+          required
+          placeholder={_('e.g. Read when looking for where the storage, machines and crafting tables are in the base.')}
+        />
       </div>
       <div>
         <label htmlFor="mf-body">{_('Body text')}</label>
@@ -159,14 +154,11 @@ function ManualForm({ manual, data, draft }: { manual: Manual | null; data: Manu
           <pre className="manual-text">{manual.default.body}</pre>
         </details>
       ) : null}
-      <div className="row">
-        <button type="submit" className="primary" disabled={busy}>
-          {_('Save')}
-        </button>
+      <SubmitRow busy={busy}>
         <button type="button" onClick={() => update({ editing: null, draft: EMPTY_DRAFT })}>
           {_('Cancel')}
         </button>
-      </div>
+      </SubmitRow>
     </form>
   )
 }
@@ -293,10 +285,7 @@ function Manuals({ v, data }: { v: ManualsView; data: ManualsAnswer }) {
 
 export function ManualsPane({ visit }: { visit: number }) {
   const v = store.use()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every visit to the tab loads it again, as entering the page did
-  useEffect(() => {
-    void loadManuals()
-  }, [visit])
+  useVisit(loadManuals, visit)
   if (v.error) return <LoadError message={v.error} retry={() => void loadManuals()} />
   return v.data ? <Manuals v={v} data={v.data} /> : <Loading />
 }

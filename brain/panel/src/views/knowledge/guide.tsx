@@ -10,10 +10,10 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Empty, LoadError } from '@/components/ui'
 import { N_, _, currentLanguage, t, useTranslation } from '@/i18n'
-import { ApiError, api } from '@/lib/api'
+import { ApiError, api, errorText, sessionLost } from '@/lib/api'
 import { type Block, type Inline, linkTarget, parseBlocks, parseInline, plainText, slugOf } from '@/lib/markdown'
 import { createStore } from '@/lib/store'
-import { Loading, messageOf, sessionLost } from './common'
+import { Loading } from './common'
 
 interface GuideBook {
   book: string
@@ -179,7 +179,7 @@ async function loadBooks(): Promise<void> {
     if (data.available && !v.book) await chooseBook(v.page?.book ?? data.books.find((b) => b.book === 'gregtech')?.book ?? data.books[0]?.book)
     else render()
   } catch (e) {
-    if (!sessionLost(e)) fail(_('Could not load the guide: {{message}}', { message: messageOf(e) }), () => void loadBooks())
+    if (!sessionLost(e)) fail(_('Could not load the guide: {{message}}', { message: errorText(e) }), () => void loadBooks())
   }
 }
 
@@ -201,7 +201,7 @@ async function chooseBook(book: string | undefined): Promise<void> {
     }
     render()
   } catch (e) {
-    if (!sessionLost(e)) fail(_('Could not load the contents of this book: {{message}}', { message: messageOf(e) }), () => void chooseBook(book))
+    if (!sessionLost(e)) fail(_('Could not load the contents of this book: {{message}}', { message: errorText(e) }), () => void chooseBook(book))
   }
 }
 
@@ -233,7 +233,7 @@ async function openPage(path: string, english = currentLanguage() === 'eng'): Pr
       error:
         e instanceof ApiError && e.status === 404
           ? _('The guide has no such page ({{path}})', { path })
-          : _('Could not load this page: {{message}}', { message: messageOf(e) }),
+          : _('Could not load this page: {{message}}', { message: errorText(e) }),
     })
   }
   // Another page: go to the section asked for; without one, back to the top of the page if it has scrolled out of sight
@@ -283,7 +283,7 @@ async function search(q: string): Promise<void> {
     if (v.scope === 'book' && v.book) params.set('book', v.book)
     hold({ hits: await api<SearchAnswer>('GET', `/guide/search?${params}`) })
   } catch (e) {
-    if (!sessionLost(e)) hold({ hits: { q, matched: 0, hits: [], error: messageOf(e) } })
+    if (!sessionLost(e)) hold({ hits: { q, matched: 0, hits: [], error: errorText(e) } })
   }
   render()
 }

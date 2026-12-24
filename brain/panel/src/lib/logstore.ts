@@ -29,7 +29,7 @@ export interface LogState {
 }
 
 export const logStore = createStore<LogState>({ stream: 'off', more: undefined, canPage: undefined, loadingOlder: false, olderError: null, seq: 0 })
-const update = (patch: Partial<LogState>) => logStore.set((s) => ({ ...s, ...patch }))
+const update = logStore.patch
 
 /** The log's state in a component; it re-renders when entries arrive or the stream's state changes. */
 export const useLog = (): LogState => logStore.use()
