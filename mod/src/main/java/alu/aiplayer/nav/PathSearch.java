@@ -137,7 +137,6 @@ public final class PathSearch {
     private final int maxDrop;
     private final boolean swim;
     private final boolean fly;
-    private final java.util.Set<Long> noLeapFrom;
     /** Whether the body can run now: the long jumps are made at a run only. */
     private boolean canRun = true;
     /** How fast the body walks against the usual. */
@@ -174,17 +173,8 @@ public final class PathSearch {
      */
     public PathSearch(NavWorld nav, int sx, int sy, int sz, Goal goal, boolean canPillar, int maxNodes,
         int maxDrop, boolean swim, boolean fly) {
-        this(nav, sx, sy, sz, goal, canPillar, maxNodes, maxDrop, swim, fly, Collections.<Long>emptySet());
-    }
-
-    /**
-     * @param noLeapFrom cells a jump across a gap is not to start from: ones this walk has already missed from
-     */
-    public PathSearch(NavWorld nav, int sx, int sy, int sz, Goal goal, boolean canPillar, int maxNodes,
-        int maxDrop, boolean swim, boolean fly, java.util.Set<Long> noLeapFrom) {
         this.swim = swim;
         this.fly = fly;
-        this.noLeapFrom = noLeapFrom;
         this.maxDrop = maxDrop;
         this.nav = nav;
         this.goal = goal;
@@ -386,8 +376,8 @@ public final class PathSearch {
             int lx = x + o.dx, lz = z + o.dz;
             int dy = landing(lx, by, lz);
             if (dy == NO_LANDING) continue;
-            double rise = dy + (nav.cls(lx, by + dy, lz) == NavWorld.SLAB ? 0.5 : 0) + (by - y) - (onSlab ? 0.5 : 0);
             if (!nav.plainFloor(lx, by + dy, lz)) continue;
+            double rise = by + dy + nav.floorHeight(lx, by + dy, lz) - y - nav.floorHeight(x, y, z);
             Leaps.Jump jump = Leaps.jump(o, rise, canRun, floorBehind(nav, o, x, y, z), pace);
             if (jump == null) continue;
             boolean high = Leaps.needsHeadroom(jump, rise);
@@ -539,7 +529,7 @@ public final class PathSearch {
             }
         }
 
-        if ((here == 1 || here == 2) && !inWater && !noLeapFrom.contains(NavWorld.key(x, y, z))) leapFrom(n);
+        if ((here == 1 || here == 2) && !inWater) leapFrom(n);
 
         // Underwater pickups need real water-column edges, not a tunnel under the lake bed.
         if (swim && nav.cls(x, y, z) == NavWorld.WATER) {

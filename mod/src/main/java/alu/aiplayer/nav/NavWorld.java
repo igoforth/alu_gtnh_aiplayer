@@ -288,7 +288,34 @@ public final class NavWorld {
         }
         if (nearHazard(x, y, z)) return false;
         net.minecraft.block.Block b = world.getBlock(x, under, z);
-        return b.slipperiness == 0.6F && b != net.minecraft.init.Blocks.soul_sand && !(b.getCollisionBoundingBoxFromPool(world, x, under, z) != null && b.getCollisionBoundingBoxFromPool(world, x, under, z).maxY < under + 1 && feet != SLAB);
+        if (b.slipperiness != 0.6F || b == net.minecraft.init.Blocks.soul_sand) return false;
+        if (feet == SLAB) return true;
+        // A floor a little lower than a whole block (a path) is jumped from and onto at its own height.
+        net.minecraft.util.AxisAlignedBB box = b.getCollisionBoundingBoxFromPool(world, x, under, z);
+        return box == null || box.maxY >= under + 0.9;
+    }
+
+    /**
+     * The cell a body's feet are in, from the height it stands at. A floor that is a little lower than a whole block
+     * (a path, soul sand) is a whole block to the planner, which puts the feet in the cell above it; so a
+     * body resting up to 0.15 under a whole number is in that cell above. On a slab or a carpet it is in the cell of
+     * the slab or carpet.
+     */
+    public static int feetCell(double y) {
+        return net.minecraft.util.MathHelper.floor_double(y + 0.15);
+    }
+
+    /**
+     * How far from the bottom of its cell a body stands on this floor: half a block up on a slab, a little below on a
+     * floor lower than a whole block, 0 on a whole one.
+     */
+    public double floorHeight(int x, int y, int z) {
+        if (cls(x, y, z) == SLAB) return 0.5;
+        net.minecraft.util.AxisAlignedBB box = world.getBlock(x, y - 1, z)
+            .getCollisionBoundingBoxFromPool(world, x, y - 1, z);
+        if (box == null) return 0;
+        double h = box.maxY - y;
+        return h < 0 && h >= -0.15 ? h : 0;
     }
 
     public boolean passable(int x, int y, int z) {

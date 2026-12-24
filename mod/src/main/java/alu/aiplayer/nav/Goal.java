@@ -15,7 +15,7 @@ public abstract class Goal {
     public boolean reached(net.minecraft.entity.player.EntityPlayerMP p) {
         return reached(
             net.minecraft.util.MathHelper.floor_double(p.posX),
-            net.minecraft.util.MathHelper.floor_double(p.posY + 0.01),
+            NavWorld.feetCell(p.posY),
             net.minecraft.util.MathHelper.floor_double(p.posZ));
     }
 
@@ -33,7 +33,7 @@ public abstract class Goal {
                 // The cell the body is in counts as it stands there, which may be off the middle. Any other cell is
                 // one it walks to, and it ends a walk within ARRIVAL of the middle: in range from all of that.
                 if (x == net.minecraft.util.MathHelper.floor_double(p.posX)
-                    && y == net.minecraft.util.MathHelper.floor_double(p.posY + 0.01)
+                    && y == NavWorld.feetCell(p.posY)
                     && z == net.minecraft.util.MathHelper.floor_double(p.posZ)) return reached(p);
                 return net.minecraft.util.AxisAlignedBB
                     .getBoundingBox(x + 0.5 - half, y, z + 0.5 - half, x + 0.5 + half, y + p.height, z + 0.5 + half)

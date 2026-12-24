@@ -102,6 +102,8 @@ function wiringNetworkLines(n: WiringNetwork): string[] {
   if (gaps.length > 0) lines.push(`Side by side but NOT joined (a = the first, b = the second): ${gaps.join('; ')}${more(n.notJoinedNotListed)}`)
   const open = (n.open ?? []).map((o) => `${formatPos(o)} ${o.side} to ${o.next}`)
   if (open.length > 0) lines.push(`Not joined to a block next to it that it could join: ${open.join('; ')}${more(n.openNotListed)}`)
+  const loose = (n.loose ?? []).map((o) => `${formatPos(o)} ${o.side}${o.next ? ` (onto ${o.next})` : ''}`)
+  if (loose.length > 0) lines.push(`Opened toward nothing that takes a join (a loose end left on that side): ${loose.join('; ')}${more(n.looseNotListed)}`)
   if (n.deadEnds && n.deadEnds.length > 0) lines.push(`Ends joined to nothing: ${n.deadEnds.map(formatPos).join(', ')}${more(n.deadEndsNotListed)}`)
   return lines
 }

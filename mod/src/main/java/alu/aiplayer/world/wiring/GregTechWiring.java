@@ -58,6 +58,11 @@ final class GregTechWiring implements WiringReader {
     }
 
     @Override
+    public boolean keepsJoins() {
+        return true;
+    }
+
+    @Override
     public boolean couldJoin(Segment s, TileEntity te, int side, TileEntity neighbour) {
         try {
             return (Boolean) canConnect.invoke(s.handle, ForgeDirection.getOrientation(side), neighbour);
