@@ -506,7 +506,9 @@ describe('the list of tools the model gets', () => {
   // trace_network: a new lookup that follows a cable, pipe or conduit along its real joins and names the places
   // where two pieces side by side are not joined (+776: the tool and its name in find_tools).
   // work 72,847 (ceiling 72,100 → 72,850).
-  for (const [line, ceiling] of [['work', 72_850], ['talk', 26_000]] as const) {
+  // hold_keys heads for an exact point as well as a column's middle (+17: the two numbers and the few words).
+  // work 72,867 (ceiling 72,850 → 72,900).
+  for (const [line, ceiling] of [['work', 72_900], ['talk', 26_000]] as const) {
     it(`Against growing back: all the tools ${line === 'work' ? 'the work line' : 'the talk line'} has, those in its list and those it finds (for a model that cannot see pictures), are at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))

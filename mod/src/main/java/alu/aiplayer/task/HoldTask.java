@@ -45,7 +45,8 @@ public final class HoldTask extends Task {
     /** The taps are still to be made. */
     private boolean tapping;
     /** The block column to head for; null holds no forward key. */
-    private final int[] toward;
+    /** The point headed for: the middle of a column for whole numbers, the exact point otherwise. */
+    private final double[] toward;
     private final double range;
     /** The height of the feet that ends the hold; NaN for none. */
     private final double untilY;
@@ -73,8 +74,8 @@ public final class HoldTask extends Task {
         jumpAtEdge = J.bool(params, "jumpAtEdge", false);
         fly = J.has(params, "fly") ? J.bool(params, "fly", false) : null;
         JsonObject t = J.object(params, "toward");
-        toward = t == null ? null : new int[] { J.reqCoord(t, "x"), J.reqCoord(t, "z") };
-        range = Math.max(0.1, Math.min(32, J.d(params, "range", 1.0)));
+        toward = t == null ? null : new double[] { point(t, "x"), point(t, "z") };
+        range = Math.max(0.05, Math.min(32, J.d(params, "range", 1.0)));
         if (J.has(params, "y")) {
             untilY = J.d(params, "y", 0);
             if (untilY < -64 || untilY > 512) throw new IllegalArgumentException("y is a height of the feet, such as 74.5");
@@ -92,7 +93,7 @@ public final class HoldTask extends Task {
     @Override
     public void start(Bot bot) {
         super.start(bot);
-        if (toward != null && !withinTravel(toward[0], toward[1])) return;
+        if (toward != null && !withinTravel((int) Math.floor(toward[0]), (int) Math.floor(toward[1]))) return;
         EntityPlayerMP p = bot.player();
         fromX = p.posX;
         fromY = p.posY;
@@ -153,7 +154,7 @@ public final class HoldTask extends Task {
             }
         }
         if (toward != null) {
-            bot.motion.moveToward(p, toward[0] + 0.5, toward[1] + 0.5);
+            bot.motion.moveToward(p, toward[0], toward[1]);
             // The sprint key does what it does for a player: only forward, on a fed stomach, out of water.
             bot.motion.sprint = sprint;
             if (jumpAtEdge && p.onGround && floorEndsAhead(p)) bot.motion.jump = true;
@@ -162,21 +163,52 @@ public final class HoldTask extends Task {
         progressDone = held;
     }
 
-    /** How far ahead of the feet the floor is looked for: a player's feet reach 0.3 past their middle. */
-    private static final double EDGE_AHEAD = 0.45;
-
-    /** Whether nothing a player can stand on is under the spot just ahead of the feet, on the way toward the point. */
+    /**
+     * Whether this is the last tick the body stands on what is under it, on the way toward the point: the step it
+     * is about to make would leave nothing under its feet. That is where a player jumps a gap from, whichever way
+     * the edge runs.
+     */
     private boolean floorEndsAhead(EntityPlayerMP p) {
-        double dx = toward[0] + 0.5 - p.posX, dz = toward[1] + 0.5 - p.posZ;
+        double dx = toward[0] - p.posX, dz = toward[1] - p.posZ;
         double len = Math.sqrt(dx * dx + dz * dz);
         if (len < 1.0e-3) return false;
-        int x = net.minecraft.util.MathHelper.floor_double(p.posX + dx / len * EDGE_AHEAD);
-        int z = net.minecraft.util.MathHelper.floor_double(p.posZ + dz / len * EDGE_AHEAD);
-        int y = net.minecraft.util.MathHelper.floor_double(p.posY - 0.01);
+        double ux = dx / len, uz = dz / len;
+        double speed = p.motionX * ux + p.motionZ * uz;
+        boolean runs = sprint && bot.motion.canSprint(p);
+        return bot.motion.leavesFloor(p, ux, uz, alu.aiplayer.nav.Leaps.nextStep(Math.max(0, speed), runs, bot.motion.pace(p)));
+    }
+
+    /** A whole number names a column and means its middle; any other number is the point itself. */
+    private static double point(JsonObject t, String key) {
+        if (!J.has(t, key)) throw new IllegalArgumentException("toward." + key + " is missing");
+        double v = t.get(key).getAsDouble();
+        if (Double.isNaN(v) || Math.abs(v) > 3.0e7) throw new IllegalArgumentException("toward." + key + " is outside the world");
+        return v == Math.rint(v) ? v + 0.5 : v;
+    }
+
+    /** The block the body is pressed against, when it is: the first whose shape touches the body's sides. */
+    private static JsonObject pushingAgainst(EntityPlayerMP p) {
+        if (!p.isCollidedHorizontally) return null;
         net.minecraft.world.World w = p.worldObj;
-        if (!w.blockExists(x, y, z)) return false;
-        return w.getBlock(x, y, z)
-            .getCollisionBoundingBoxFromPool(w, x, y, z) == null;
+        net.minecraft.util.AxisAlignedBB wider = p.boundingBox.expand(0.05, 0, 0.05);
+        int x0 = net.minecraft.util.MathHelper.floor_double(wider.minX), x1 = net.minecraft.util.MathHelper.floor_double(wider.maxX);
+        int z0 = net.minecraft.util.MathHelper.floor_double(wider.minZ), z1 = net.minecraft.util.MathHelper.floor_double(wider.maxZ);
+        int y0 = net.minecraft.util.MathHelper.floor_double(p.boundingBox.minY + 0.01), y1 = net.minecraft.util.MathHelper.floor_double(p.boundingBox.maxY - 0.01);
+        java.util.List<net.minecraft.util.AxisAlignedBB> boxes = new java.util.ArrayList<>();
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                for (int z = z0; z <= z1; z++) {
+                    if (!w.blockExists(x, y, z)) continue;
+                    boxes.clear();
+                    w.getBlock(x, y, z).addCollisionBoxesToList(w, x, y, z, wider, boxes, p);
+                    if (boxes.isEmpty()) continue;
+                    JsonObject o = J.pos(x, y, z);
+                    o.addProperty("id", alu.aiplayer.util.Names.blockId(w.getBlock(x, y, z)));
+                    return o;
+                }
+            }
+        }
+        return null;
     }
 
     private void stop(String why) {
@@ -186,7 +218,7 @@ public final class HoldTask extends Task {
     }
 
     private double flat(EntityPlayerMP p) {
-        double dx = toward[0] + 0.5 - p.posX, dz = toward[1] + 0.5 - p.posZ;
+        double dx = toward[0] - p.posX, dz = toward[1] - p.posZ;
         return Math.sqrt(dx * dx + dz * dz);
     }
 
@@ -217,6 +249,8 @@ public final class HoldTask extends Task {
         double above = Bot.aboveGround(p);
         if (above >= 0) o.addProperty("aboveGround", J.round(above));
         o.add("motion", Bot.moved(p));
+        JsonObject pushing = pushingAgainst(p);
+        if (pushing != null) o.add("pushing", pushing);
         o.addProperty("lowest", J.round(lowest));
         o.addProperty("highest", J.round(highest));
         if (toward != null) o.addProperty("distance", J.round(flat(p)));

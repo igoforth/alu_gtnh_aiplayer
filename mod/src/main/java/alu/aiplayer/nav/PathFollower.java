@@ -82,6 +82,8 @@ public final class PathFollower {
     /** Where a jump across a gap has got to: lining up, running at the edge, in the air. */
     private int leapStage;
     private int leapAirTicks;
+    /** How the jump across in hand is made, settled when it starts. */
+    private Leaps.Jump leapJump;
     /** The cell a jump across a gap started from and did not make it, for the navigator to keep off; null when none. */
     public Long missedLeapFrom;
 
@@ -204,6 +206,7 @@ public final class PathFollower {
             rideWait = 0;
             leapStage = 0;
             leapAirTicks = 0;
+            leapJump = null;
             longWayTicks = 0;
             straightWay = false;
             // Go straight on to the next step. Ending the tick here would leave the bot without input for it:
@@ -321,33 +324,43 @@ public final class PathFollower {
     private static final double LEAP_RUNNING = 0.1;
 
     /**
-     * Jumps across a gap, as a player does: stands in line with it and still (for the longest, a cell back, so that
-     * there is a run), goes at the edge, running when the way is long, jumps just before the line leaves the floor,
-     * and in the air holds forward only for as long as its speed would not carry it past the middle of the floor it
-     * lands on. The floor may lie at an angle, one higher, or lower. A jump that comes down anywhere else is told
-     * to the navigator, which keeps off that edge.
+     * Jumps across a gap, as a player does: stands on the line of the jump and still (further back along it when the
+     * jump needs a run), goes at the edge, at a walk or a run as {@link Leaps} worked out for this jump, jumps on the
+     * last tick it still stands on the floor it leaves, and in the air holds forward only for as long as its speed
+     * would not carry it past the middle of the floor it lands on. That floor may lie at an angle, higher or lower.
+     * A jump that comes down anywhere else is told to the navigator, which keeps off that edge.
      */
     private Status leap(NavWorld nav, EntityPlayerMP p, Step s, int px, int py, int pz) {
-        int ox = s.x - px, oz = s.z - pz, dy = s.y - py;
-        double length = Math.sqrt(ox * ox + oz * oz), ux = ox / length, uz = oz / length;
-        boolean run = Leaps.runs(ox, oz, dy);
-        double takeOff = Leaps.takeOff(ox, oz);
+        int ox = s.x - px, oz = s.z - pz;
+        Leaps.Offset o = Leaps.offset(ox, oz);
+        if (o == null) return blocked("the jump across is not one the body makes", null);
+        double length = o.length, ux = ox / length, uz = oz / length;
+        double pace = bot.motion.pace(p);
+        // How the jump is made is settled once, before it starts: what changes on the way (food spent by the jump
+        // itself) does not unmake a jump that is under way.
+        if (leapJump == null) {
+            double rise = s.y + (nav.cls(s.x, s.y, s.z) == NavWorld.SLAB ? 0.5 : 0) - py - (nav.cls(px, py, pz) == NavWorld.SLAB ? 0.5 : 0);
+            leapJump = Leaps.jump(o, rise, bot.motion.canSprint(p), PathSearch.floorBehind(nav, o, px, py, pz), pace);
+        }
+        Leaps.Jump jump = leapJump;
+        if (jump == null) {
+            missedLeapFrom = NavWorld.key(px, py, pz);
+            return blocked("the jump across cannot be made as things are now (no run, or less floor to run on)", null);
+        }
+        boolean run = jump.run;
+        double last = Leaps.lastStand(o);
         double rx = p.posX - (px + 0.5), rz = p.posZ - (pz + 0.5);
         double along = rx * ux + rz * uz;
         double speed = p.motionX * ux + p.motionZ * uz;
-        // Coming at the gap already, in line with it and at speed: that is the run. Stopping to line up is for a
-        // body that comes from the side or stands.
+        // Coming at the gap already, on its line and at speed: that is the run. Stopping to line up is for a body
+        // that comes from the side or stands, and for a jump that has to start further back.
         double aside = Math.abs(rx * uz - rz * ux);
-        if (leapStage == 0 && p.onGround && aside <= 0.2 && speed >= LEAP_RUNNING && along <= takeOff - 0.1) leapStage = 1;
+        if (leapStage == 0 && jump.back == 0 && p.onGround && aside <= 0.2 && speed >= LEAP_RUNNING && along <= 0.3) leapStage = 1;
         if (leapStage == 0) {
-            int bx = px - (int) Math.round(ux), bz = pz - (int) Math.round(uz);
-            boolean back = length >= 3.9 && nav.cls(bx, py - 1, bz) == NavWorld.SOLID
-                && nav.passable(bx, py, bz)
-                && nav.passable(bx, py + 1, bz);
-            // A cell back along the line of the jump, which is not the middle of that cell when the line is slanted.
-            double fx = px + 0.5 - (back ? ux : 0), fz = pz + 0.5 - (back ? uz : 0);
-            double sx = p.posX - fx, sz = p.posZ - fz;
-            if (!p.onGround || sx * sx + sz * sz > 0.12 * 0.12) {
+            // The start is on the line of the jump, which is not the middle of a cell when the line is slanted.
+            double fx = px + 0.5 - jump.back * ux, fz = pz + 0.5 - jump.back * uz;
+            double dx = p.posX - fx, dz = p.posZ - fz;
+            if (!p.onGround || dx * dx + dz * dz > 0.1 * 0.1) {
                 bot.motion.moveToward(p, fx, fz);
                 return Status.MOVING;
             }
@@ -360,7 +373,8 @@ public final class PathFollower {
         if (leapStage == 1) {
             bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
             bot.motion.sprint = run;
-            if (p.onGround && along >= takeOff) {
+            // The last tick on the floor: the next step would carry the body off it, or off whatever it stands on.
+            if (p.onGround && (along + Leaps.nextStep(speed, run, pace) > last || bot.motion.leavesFloor(p, ux, uz, Leaps.nextStep(speed, run, pace)))) {
                 bot.motion.jump = true;
                 leapStage = 2;
                 leapAirTicks = 0;
@@ -369,7 +383,7 @@ public final class PathFollower {
         }
         if (p.onGround || p.isInWater()) {
             // Still on the floor it left: the jump has not happened yet (something overhead, a tick late).
-            if (p.onGround && along < takeOff + 0.4 && MathHelper.floor_double(p.posY + 0.01) == py) {
+            if (p.onGround && along < last + 0.1 && MathHelper.floor_double(p.posY + 0.01) == py) {
                 bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
                 bot.motion.sprint = run;
                 bot.motion.jump = true;
@@ -385,9 +399,9 @@ public final class PathFollower {
             missedLeapFrom = NavWorld.key(px, py, pz);
             return blocked("the jump across did not reach the other side", null);
         }
-        // With the keys let go a body in the air keeps 0.91 of its speed across each tick: how far that still takes
-        // it in the ticks left of the jump.
-        double glide = 0.91 * (1 - Math.pow(0.91, Math.max(0, Leaps.airTicks(dy) - ++leapAirTicks))) / 0.09;
+        // With the keys let go a body in the air goes its speed in the next tick and 0.91 of the last in each after:
+        // how far that still takes it in the ticks left of the jump.
+        double glide = (1 - Math.pow(0.91, Math.max(0, jump.airTicks - ++leapAirTicks))) / 0.09;
         if (along + speed * glide < length) {
             bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
             bot.motion.sprint = run;
@@ -470,7 +484,11 @@ public final class PathFollower {
         if (across(p, s) > WALK_RUN_UNTIL) return true;
         if (index + 1 >= steps.size()) return false;
         Step next = steps.get(index + 1);
-        return next.move == PathSearch.LEAP && Leaps.runs(next.x - s.x, next.z - s.z, next.y - s.y);
+        if (next.move != PathSearch.LEAP) return false;
+        Leaps.Offset o = Leaps.offset(next.x - s.x, next.z - s.z);
+        Leaps.Jump jump = o == null ? null : Leaps.jump(o, next.y - s.y, true, 0, 1);
+        // Run on into a jump that is itself made at a run from where the body comes off this way.
+        return jump != null && jump.run;
     }
 
     /** Whether the flight ends in this step's cell: no step of flight follows it. */

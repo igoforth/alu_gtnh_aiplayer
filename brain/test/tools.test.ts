@@ -2375,3 +2375,15 @@ describe('trace_network: a cable, pipe or conduit followed along its real joins'
     assert.match(block.content, /\nItem Conduit \(EnderIO item conduit\): joined west, up \(mode input\)$/)
   })
 })
+
+describe('what the body says about itself and about being stopped', () => {
+  it('get_status lists the effects on the bot and how fast it walks when that is not the usual speed', async (t) => {
+    const s = await setup(t)
+    s.game.handlers['bot.status'] = () => ({
+      name: 'Alu', online: true, dim: 0, pos: { x: 0.5, y: 64, z: 0.5 }, block: { x: 0, y: 64, z: 0 }, onGround: true, health: 2, maxHealth: 20, food: 20,
+      effects: [{ name: 'Slowness', level: 2, seconds: 45 }], walkSpeed: 0.7, inventory: [], task: null, queue: [],
+    })
+    const status = await s.run('get_status', {})
+    assert.match(status.content, /\nEffects: Slowness 2 \(45 s left\); you walk at 70% of a player's usual speed\n/)
+  })
+})

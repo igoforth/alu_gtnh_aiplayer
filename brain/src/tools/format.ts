@@ -453,6 +453,10 @@ export function formatStatus(status: BotStatus, opts: { itemLimit?: number } = {
       `, health ${status.health ?? '?'}/${status.maxHealth ?? '?'}, food ${status.food ?? '?'}` +
       (flags.length > 0 ? `, ${flags.join(', ')}` : ''),
   )
+  const effects = (status.effects ?? []).map((e) => `${e.name}${e.level > 1 ? ` ${e.level}` : ''} (${e.seconds} s left)`)
+  if (effects.length > 0 || typeof status.walkSpeed === 'number') {
+    lines.push(`${effects.length > 0 ? `Effects: ${effects.join(', ')}` : 'Effects: none'}${typeof status.walkSpeed === 'number' ? `; you walk at ${Math.round(status.walkSpeed * 100)}% of a player's usual speed` : ''}`)
+  }
   if (status.held) lines.push(`Holding: ${formatItem(mergeItems([status.held])[0]!)}`)
   // Tools get a line of their own and are all listed: what the model most needs to know before working is which tools
   // it has, and that must not be crowded out by a long string of odds and ends.
@@ -1766,7 +1770,8 @@ export function holdResultLines(result: Record<string, unknown>, params?: Record
   const at = isRecord(result.pos) ? exactPos(result.pos as unknown as Vec3) : '(?)'
   const motion = isRecord(result.motion) ? (result.motion as unknown as Vec3) : undefined
   const above = typeof result.aboveGround === 'number' ? result.aboveGround : undefined
-  lines.push(`now at ${at}: ${result.onGround === true ? `on the ground${motion ? `, ${motionText(motion)}` : ''}` : airText(above, motion)}`)
+  const pushing = isRecord(result.pushing) ? `, pressed against ${String(result.pushing.id)} at ${formatPos(result.pushing as unknown as Vec3)}` : ''
+  lines.push(`now at ${at}: ${result.onGround === true ? `on the ground${motion ? `, ${motionText(motion)}` : ''}` : airText(above, motion)}${pushing}`)
   const flight = flightLine(result, params?.fly)
   if (flight) lines.push(flight)
   if (isRecord(result.from)) lines.push(`started at ${exactPos(result.from as unknown as Vec3)}; lowest y ${String(result.lowest)}, highest y ${String(result.highest)}`)

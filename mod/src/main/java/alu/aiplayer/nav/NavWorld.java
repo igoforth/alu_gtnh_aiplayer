@@ -271,6 +271,26 @@ public final class NavWorld {
     }
 
     /** Nothing in the cell keeps the bot out of it: open, water, or something it climbs. */
+    /**
+     * Whether a body can stand in this cell to run at a jump or to make one: on a block under it or a slab in it,
+     * with room for the body, away from lava and fire, and on ground that moves a body as plain ground does (not
+     * ice, soul sand or slime, which change how fast it gets going and how far it slides).
+     */
+    public boolean plainFloor(int x, int y, int z) {
+        byte feet = cls(x, y, z);
+        int under;
+        if (feet == SLAB) {
+            if (!passable(x, y + 1, z) || !passable(x, y + 2, z)) return false;
+            under = y;
+        } else {
+            if (feet != OPEN || cls(x, y - 1, z) != SOLID || !passable(x, y + 1, z)) return false;
+            under = y - 1;
+        }
+        if (nearHazard(x, y, z)) return false;
+        net.minecraft.block.Block b = world.getBlock(x, under, z);
+        return b.slipperiness == 0.6F && b != net.minecraft.init.Blocks.soul_sand && !(b.getCollisionBoundingBoxFromPool(world, x, under, z) != null && b.getCollisionBoundingBoxFromPool(world, x, under, z).maxY < under + 1 && feet != SLAB);
+    }
+
     public boolean passable(int x, int y, int z) {
         byte c = cls(x, y, z);
         return c == OPEN || c == WATER || c == CLIMB;

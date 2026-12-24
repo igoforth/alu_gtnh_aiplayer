@@ -10,9 +10,9 @@ import org.junit.jupiter.api.Test;
 
 class LeapsTest {
 
-    private static Leaps.Offset offset(int dx, int dz) {
-        for (Leaps.Offset o : Leaps.OFFSETS) if (o.dx == dx && o.dz == dz) return o;
-        return null;
+    private static Leaps.Jump straight(int gap, double rise, boolean canRun, int behind) {
+        Leaps.Offset o = Leaps.offset(gap + 1, 0);
+        return o == null ? null : Leaps.jump(o, rise, canRun, behind, 1);
     }
 
     private static boolean passesOver(Leaps.Offset o, int cx, int cz) {
@@ -21,64 +21,95 @@ class LeapsTest {
     }
 
     @Test
-    void aStraightJumpCrossesUpToThreeCellsLevelAndTwoOntoAFloorOneHigher() {
-        assertTrue(Leaps.within(offset(4, 0), 0));
-        assertNull(offset(6, 0));
-        assertTrue(Leaps.within(offset(3, 0), 1));
-        assertFalse(Leaps.within(offset(4, 0), 1));
-        assertFalse(Leaps.within(offset(2, 0), 2));
-        assertTrue(Leaps.within(offset(2, 0), -6));
+    void aLevelJumpCrossesThreeCellsAndNotFourWhichIsOnlyMadeFromAnExactStart() {
+        assertNotNull(straight(3, 0, true, 0));
+        // Four cells are crossed with a run from one start and missed from a tenth of a block off it: not planned.
+        assertNull(straight(4, 0, true, 2));
+        assertNull(straight(5, 0, true, 2));
     }
 
     @Test
-    void aJumpAtAnAngleCountsTheOpenDistanceBetweenTheNearestEdges() {
-        Leaps.Offset o = offset(2, -3);
-        assertNotNull(o);
-        assertEquals(Math.hypot(1, 2), o.edge, 1e-9);
-        assertTrue(Leaps.within(o, 0));
-        assertFalse(Leaps.within(o, 1));
-        assertNull(offset(1, 1));
+    void ontoAFloorOneHigherItCrossesTwoCellsAndNeverGoesUpTwo() {
+        assertNotNull(straight(2, 1, true, 0));
+        assertNull(straight(3, 1, true, 2));
+        assertNull(straight(1, 2, true, 2));
+    }
+
+    @Test
+    void aJumpToALowerFloorGoesFurther() {
+        assertNull(straight(4, 0, true, 2));
+        assertNotNull(straight(4, -1, true, 0));
+        assertNotNull(straight(5, -6, true, 0));
+        assertNull(straight(5, -1, true, 2));
+    }
+
+    @Test
+    void aBodyThatCannotRunMakesOnlyTheShortJumps() {
+        Leaps.Jump one = straight(1, 0, false, 2);
+        assertNotNull(one);
+        assertFalse(one.run);
+        assertNotNull(straight(2, 0, false, 2));
+        assertNull(straight(3, 0, false, 2));
+        assertNull(straight(2, 1, false, 2));
+        // A slowed body that can still run crosses less than one at its usual pace.
+        Leaps.Offset three = Leaps.offset(4, 0);
+        Leaps.Jump slowed = Leaps.jump(three, 0, true, 0, 0.7);
+        assertTrue(slowed == null || slowed.spare < Leaps.jump(three, 0, true, 0, 1).spare);
+    }
+
+    @Test
+    void aShortJumpIsWalkedSoThatItDoesNotRunIntoTheSideOfAHigherFloor() {
+        Leaps.Jump up = straight(1, 1, true, 2);
+        assertNotNull(up);
+        assertFalse(up.run);
+        assertEquals(0, up.back);
+        // Two cells on the level are walked where there is height to spare, and run under a low ceiling's margin.
+        assertTrue(straight(2, 0, true, 0).spare >= 0.45);
+    }
+
+    @Test
+    void halfABlockOfHeightCountsForSlabs() {
+        // Onto a slab is half a block up: three cells are still crossed with a run, and a block and a half is too high.
+        assertNotNull(straight(3, 0.5, true, 2));
+        assertNull(straight(3, 0.5, true, 0));
+        assertNull(straight(1, 1.5, true, 2));
+    }
+
+    @Test
+    void aJumpAtAnAngleIsPlannedAlongItsOwnLine() {
+        assertNotNull(Leaps.offset(2, -3));
+        assertNotNull(Leaps.jump(Leaps.offset(2, -3), 0, true, 0, 1));
+        assertNotNull(Leaps.jump(Leaps.offset(2, -2), 1, true, 0, 1));
+        assertNull(Leaps.offset(1, 1));
+        assertNull(Leaps.offset(6, 6));
     }
 
     @Test
     void theBodyPassesOverTheCellsBetweenAndThoseItsWidthReachesBesideTheLine() {
-        Leaps.Offset straight = offset(3, 0);
+        Leaps.Offset straight = Leaps.offset(3, 0);
         assertEquals(2, straight.over.length);
         assertTrue(passesOver(straight, 1, 0) && passesOver(straight, 2, 0));
-        Leaps.Offset angled = offset(2, 2);
+        Leaps.Offset angled = Leaps.offset(2, 2);
         assertTrue(passesOver(angled, 1, 1));
-        // A body 0.6 wide on the diagonal passes over the two cells beside the middle one.
         assertTrue(passesOver(angled, 1, 0) && passesOver(angled, 0, 1));
         assertFalse(passesOver(angled, 2, 0));
     }
 
     @Test
     void theHalfOfACellSaysWhichFloorItIsNearer() {
-        Leaps.Offset o = offset(4, 0);
+        Leaps.Offset o = Leaps.offset(4, 0);
         for (int[] c : o.over) assertEquals(c[0] >= 3 ? 1 : 0, c[2], "cell " + c[0]);
     }
 
     @Test
     void aJumpIsInTheAirLongerTheFurtherDownItLands() {
-        assertEquals(12, Leaps.airTicks(0));
-        assertTrue(Leaps.airTicks(1) < 12 && Leaps.airTicks(1) >= 7);
-        assertTrue(Leaps.airTicks(-5) > Leaps.airTicks(-1));
+        assertTrue(straight(2, 1, true, 0).airTicks < straight(2, 0, true, 0).airTicks);
+        assertTrue(straight(2, -5, true, 0).airTicks > straight(2, -1, true, 0).airTicks);
     }
 
     @Test
-    void theJumpIsMadeJustBeforeTheLineLeavesTheFloor() {
-        assertEquals(0.4, Leaps.takeOff(3, 0), 1e-9);
-        assertEquals(0.5 * Math.sqrt(2) - 0.1, Leaps.takeOff(2, 2), 1e-9);
-    }
-
-    @Test
-    void onlyTheLongJumpsAreRunAtAndOnlyTheLongestFromFurtherBack() {
-        assertFalse(Leaps.runs(2, 0, 0));
-        assertTrue(Leaps.runs(3, 0, 0));
-        assertFalse(Leaps.runs(2, 2, 0));
-        assertTrue(Leaps.runs(2, 2, 1));
-        assertFalse(Leaps.needsRunUp(offset(3, 0), 0));
-        assertTrue(Leaps.needsRunUp(offset(4, 0), 0));
-        assertTrue(Leaps.needsRunUp(offset(3, 0), 1));
+    void aBodyStandsOnABlockUntilItsMiddleIsEightTenthsPastTheBlocksMiddle() {
+        assertEquals(0.8, Leaps.lastStand(Leaps.offset(3, 0)), 1e-9);
+        assertEquals(0.8 * Math.sqrt(2), Leaps.lastStand(Leaps.offset(2, 2)), 1e-9);
     }
 }

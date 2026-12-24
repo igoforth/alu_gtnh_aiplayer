@@ -71,7 +71,7 @@ public abstract class Task {
             "that is " + (long) Math.sqrt((double) dx * dx + (double) dz * dz)
                 + " blocks away and the bot walks at most "
                 + max
-                + "; teleport closer first");
+                + " in one go (the server's maxTravel); walk there in legs, or teleport closer first");
         return false;
     }
 
