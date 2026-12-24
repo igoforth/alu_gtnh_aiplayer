@@ -10,6 +10,7 @@ import { isAccountName, isValidPlayerName } from '../store/config.ts'
 import type { SquadRole } from '../store/squad.ts'
 import { say, whisper } from './chat.ts'
 import { WHISPER_FAILED_RE, WHISPER_MAX_CHARS } from './commands.ts'
+import { answered, refusal } from './refusals.ts'
 import { bool, obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
@@ -61,14 +62,13 @@ function known(list: SquadListResult): string {
 }
 
 /** What the game server answered instead of doing it, for the model; undefined: not a refusal, the caller throws it on. */
-function refusal(e: unknown): ToolResult | undefined {
-  if (!(e instanceof BridgeError)) return undefined
-  if (e.code === 'unknown_method') return fail(`Not done: ${OLD_BODY}`)
-  if (e.code === 'busy') return fail(`Not done: the game server is still preparing what a member's brain runs on (${e.message}). It works once that is ready, usually within a few minutes.`)
-  if (e.code === 'denied') return fail(`Not done: the game server refused it: ${e.message}.`)
-  if (e.code === 'not_found' || e.code === 'bad_request') return fail(`Not done: ${e.message}.`)
-  return undefined
-}
+const squadRefusal = refusal({
+  unknown_method: `Not done: ${OLD_BODY}`,
+  busy: (why) => `Not done: the game server is still preparing what a member's brain runs on (${why}). It works once that is ready, usually within a few minutes.`,
+  denied: (why) => `Not done: the game server refused it: ${why}.`,
+  not_found: (why) => `Not done: ${why}.`,
+  bad_request: (why) => `Not done: ${why}.`,
+})
 
 interface SummonInput extends SquadCustomization {
   name: string
@@ -162,14 +162,7 @@ export const summon: Tool = {
     ['name', 'say'],
   ),
   async run(ctx, i: SummonInput) {
-    let done: ToolResult | string
-    try {
-      done = await summonMember(ctx, i)
-    } catch (e) {
-      const refused = refusal(e)
-      if (!refused) throw e
-      done = refused
-    }
+    const done = await answered(() => summonMember(ctx, i), squadRefusal)
     // What was not done is not announced; a line that could not be said takes nothing back: the result tells of both
     if (typeof done !== 'string' || i.say.trim().length === 0) return done
     try {
@@ -187,14 +180,8 @@ export const roster: Tool = {
   inputSchema: obj({}),
   async run(ctx) {
     if (!ctx.squad) return fail('You are not in a squad.')
-    let list: SquadListResult
-    try {
-      list = await ctx.bridge.squadList()
-    } catch (e) {
-      const refused = refusal(e)
-      if (refused) return refused
-      throw e
-    }
+    const list = await answered(() => ctx.bridge.squadList(), squadRefusal)
+    if ('content' in list) return list
     const now = Date.now()
     if (list.identities.length === 0) return `No member is stored yet; ${countWords(list)}.`
     const lines = list.identities.map((m) => {

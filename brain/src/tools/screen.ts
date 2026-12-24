@@ -12,6 +12,7 @@
 import { BridgeError } from '../bridge/protocol.ts'
 import type { ClientOnlyScreen, Item, ScreenControl, ScreenSlot, ScreenState } from '../bridge/protocol.ts'
 import { compactJson, fluidName, itemKey, nameOf, tankText, wornText } from './format.ts'
+import { answered, refusal } from './refusals.ts'
 import { bool, int, num, obj, pos, str } from './schema.ts'
 import { USE_SIDES } from './tasks.ts'
 import { fail } from './types.ts'
@@ -264,49 +265,43 @@ export function clientOnlyText(c: ClientOnlyScreen): string {
 }
 
 /** The body refusing a GUI action, put so that the model knows what to do next. */
-function refusal(e: unknown): ToolResult | undefined {
-  if (!(e instanceof BridgeError)) return undefined
-  if (e.code === 'busy') return fail('A task of yours is still running: screens can only be used while you have no task. Wait for it to end (or cancel_task), then try again.')
-  if (e.code === 'out_of_reach') return fail(`That block is out of reach (${e.message}). Walk next to it first (go_to), then open it.`)
-  if (e.code === 'no_material') return fail('You do not carry that item, so its screen cannot be opened.')
-  return undefined
-}
+const screenRefusal = refusal({
+  busy: 'A task of yours is still running: screens can only be used while you have no task. Wait for it to end (or cancel_task), then try again.',
+  out_of_reach: (why) => `That block is out of reach (${why}). Walk next to it first (go_to), then open it.`,
+  no_material: 'You do not carry that item, so its screen cannot be opened.',
+})
 
 /**
  * The body refusing to "press or set a control": its own words already say which case it is (no such control, an
  * ambiguous name, display only, not a value that can be set); add how to look again.
  */
 function controlRefusal(e: unknown): ToolResult | undefined {
-  if (!(e instanceof BridgeError)) return undefined
-  if (e.code === 'denied') return fail(`Not changed: ${e.message}. A control marked "display only" shows a state and takes no change.`)
   // No GUI is open at all: open_screen first
-  if (/no screen is open/i.test(e.message)) return fail('No screen is open: open_screen opens one and lists its controls.')
-  if (e.code === 'bad_request' || e.code === 'invalid') return fail(`Not done: ${e.message}. open_screen without arguments lists the controls of the open screen with their kinds and values.`)
-  return undefined
+  if (e instanceof BridgeError && e.code !== 'denied' && /no screen is open/i.test(e.message)) return fail('No screen is open: open_screen opens one and lists its controls.')
+  const wrong = (why: string): string => `Not done: ${why}. open_screen without arguments lists the controls of the open screen with their kinds and values.`
+  return refusal({
+    denied: (why) => `Not changed: ${why}. A control marked "display only" shows a state and takes no change.`,
+    bad_request: wrong,
+    invalid: wrong,
+  })(e)
 }
 
-async function act(run: () => Promise<ScreenState>, opened?: { look(): Promise<ScreenState>; wait?: number }): Promise<ToolResult | string> {
-  try {
+const act = (run: () => Promise<ScreenState>, look?: () => Promise<ScreenState>): Promise<ToolResult> =>
+  answered(async () => {
     let state = await run()
-    if (opened) {
+    if (look) {
       // "Open" was just sent: when the GUI hasn't appeared yet, wait and look again, and once it appears that is it
-      const pause = opened.wait ?? SCREEN_SETTLE_MS
       for (let n = 0; n < SCREEN_SETTLE_TRIES && state.open !== true && !state.clientOnly; n++) {
-        await new Promise((resolve) => setTimeout(resolve, pause))
-        state = await opened.look()
+        await new Promise((resolve) => setTimeout(resolve, SCREEN_SETTLE_MS))
+        state = await look()
       }
       if (state.open !== true) {
         if (state.clientOnly) return { content: clientOnlyText(state.clientOnly), data: state }
-        return { content: `No screen opened: after asking for it, it was looked for ${SCREEN_SETTLE_TRIES} more times over ${(SCREEN_SETTLE_TRIES * pause) / 1000} s and none appeared. That block (or item) opens no screen this way.`, data: state }
+        return { content: `No screen opened: after asking for it, it was looked for ${SCREEN_SETTLE_TRIES} more times over ${(SCREEN_SETTLE_TRIES * SCREEN_SETTLE_MS) / 1000} s and none appeared. That block (or item) opens no screen this way.`, data: state }
       }
     }
     return { content: formatScreen(state), data: state, keepWhole: true }
-  } catch (e) {
-    const told = refusal(e)
-    if (told) return told
-    throw e
-  }
-}
+  }, screenRefusal)
 
 export const openScreen: Tool = {
   name: 'open_screen',
@@ -326,7 +321,7 @@ export const openScreen: Tool = {
     if (i.at === undefined && (i.side !== undefined || i.hit !== undefined)) return fail('"side" and "hit" say how to click a block: give the block as "at".')
     if (i.at === undefined && i.item === undefined) return act(() => ctx.bridge.screenLook(ctx.botName))
     const target = { ...i.at, ...(i.item ? { item: i.item } : {}), ...how }
-    return act(() => ctx.bridge.screenOpen(ctx.botName, target), { look: () => ctx.bridge.screenLook(ctx.botName) })
+    return act(() => ctx.bridge.screenOpen(ctx.botName, target), () => ctx.bridge.screenLook(ctx.botName))
   },
 }
 
@@ -362,22 +357,18 @@ export const useControl: Tool = {
   ),
   async run(ctx: ToolContext, i: { key: string; panel?: string; value?: string; right?: boolean; shift?: boolean }) {
     const which = { key: i.key.trim(), ...(i.panel !== undefined && i.panel.trim().length > 0 ? { panel: i.panel.trim() } : {}) }
-    try {
+    return answered(async () => {
       if (i.value !== undefined) {
         if (i.right === true || i.shift === true) return fail('"right" and "shift" are for pressing; with "value" the control is set, not pressed.')
         // The argument check turned values such as true and 5 into strings: hand them to the body as what they are (a
         // switch wants true or false, a number wants a number, text and options want text)
         const text = i.value
         const value = text === 'true' ? true : text === 'false' ? false : /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : text
-        return await act(() => ctx.bridge.screenSet(ctx.botName, { ...which, value }))
+        return act(() => ctx.bridge.screenSet(ctx.botName, { ...which, value }))
       }
       const pressed = await act(() => ctx.bridge.screenPress(ctx.botName, { ...which, ...(i.right === true ? { button: 1 } : {}), ...(i.shift === true ? { shift: true } : {}) }))
-      return typeof pressed !== 'string' && pressed.isError !== true && (pressed.data as ScreenState | undefined)?.open !== true ? closedBy(ctx, pressed) : pressed
-    } catch (e) {
-      const told = controlRefusal(e)
-      if (told) return told
-      throw e
-    }
+      return pressed.isError !== true && (pressed.data as ScreenState | undefined)?.open !== true ? closedBy(ctx, pressed) : pressed
+    }, controlRefusal)
   },
 }
 
@@ -402,13 +393,9 @@ export const closeScreen: Tool = {
   description: 'Close the screen you have open. Whatever is still on your cursor goes back to your inventory (dropped at your feet if it does not fit). A screen stays open until it is closed.',
   inputSchema: obj({}),
   async run(ctx: ToolContext) {
-    try {
+    return answered(async () => {
       await ctx.bridge.screenClose(ctx.botName)
       return 'The screen is closed.'
-    } catch (e) {
-      const told = refusal(e)
-      if (told) return told
-      throw e
-    }
+    }, screenRefusal)
   },
 }

@@ -9,6 +9,7 @@ import { isQuestId, normalizeQuestId } from '../packdata/index.ts'
 import { gameDescription, gameName, otherName } from '../packdata/names.ts'
 import { compactJson, dimName, formatPos, questItemText } from './format.ts'
 import { QuestProgressCache } from './quest-progress.ts'
+import { unlessRefused } from './refusals.ts'
 import { ToolFailure, fail } from './types.ts'
 import type { ToolContext, ToolResult } from './types.ts'
 
@@ -385,11 +386,6 @@ export async function getQuestLocal(ctx: ToolContext, book: QuestBook, i: { id: 
  * whether the two buttons can be pressed, whether they are in a party. When it can't be asked (an old body, no
  * connection) that is left out and the quest's content is given as usual.
  */
-async function playerDetail(ctx: ToolContext, id: string, player: string): Promise<QuestDetail | undefined> {
-  try {
-    return await ctx.bridge.questGet(id, player)
-  } catch (e) {
-    if (e instanceof BridgeError) return undefined
-    throw e
-  }
+function playerDetail(ctx: ToolContext, id: string, player: string): Promise<QuestDetail | undefined> {
+  return unlessRefused(() => ctx.bridge.questGet(id, player))
 }

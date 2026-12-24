@@ -7,18 +7,18 @@
 // How to choose a recipe is in the crafting manual; the descriptions here only say what each tool gives and what it
 // needs.
 
-import { BridgeError } from '../bridge/protocol.ts'
 import type { BlockPos, StockQuery, StockResult } from '../bridge/protocol.ts'
 import { N_ } from '../i18n/agent.ts'
 import { formatItemSearch, formatMachines, formatRecipes, formatStock, itemKey, mergeStockPlaces, nameOf, tankText } from './format.ts'
 import type { OtherMachineLine } from './format.ts'
 import { ANY_META } from '../packdata/index.ts'
 import type { RecipeFluid } from '../packdata/index.ts'
-import { carried, craftGrid, findItemLocal, findRecipesLocal, findTables, findUsesLocal, fitsPocketGrid, fluidOptions, fluidInside, fluidText, isHandCraft, isMachineWay, namer, otherMachines, processPlan, quantity, whereItStands } from './recipe-book.ts'
+import { carried, craftGrid, findItemLocal, findRecipesLocal, findTables, findUsesLocal, fitsPocketGrid, fluidOptions, fluidInside, fluidText, fluidsNamed, isHandCraft, isMachineWay, namer, otherMachines, processPlan, quantity, whereItStands } from './recipe-book.ts'
 import type { Carried, Namer } from './recipe-book.ts'
 import { guideNote, itemOfBlock } from './guide.ts'
 import { thingKeyOfFluid, thingKeyOfSlot } from './material-tree.ts'
 import { methodNoteForMachine, methodNoteForThing } from './methods.ts'
+import { answered, refusal, unlessRefused } from './refusals.ts'
 import { arr, bool, int, obj, pos, str } from './schema.ts'
 import { NO_DIG_ON_THE_WAY, queue, startTask } from './tasks.ts'
 import { fail } from './types.ts'
@@ -103,9 +103,7 @@ function withMethodNote(ctx: ToolContext, i: { id?: string; meta?: number; fluid
     const item = { id: i.id.trim(), meta: i.meta ?? 0 }
     thing = { key: thingKeyOfSlot({ kind: 'item', ...item, n: 1 }, env.items), members: [item] }
   } else if (typeof i.fluid === 'string') {
-    const table = ctx.packdata?.fluids
-    const wanted = i.fluid.trim()
-    const found = table?.get(wanted) ? [table.get(wanted)!] : (table?.search(wanted).exact ?? [])
+    const found = fluidsNamed(ctx.packdata?.fluids, i.fluid.trim())
     if (found.length === 1) thing = { key: thingKeyOfFluid(found[0]!.fluid), members: [] }
   }
   const note = thing ? methodNoteForThing(methods, env, thing) : undefined
@@ -130,16 +128,13 @@ export const findRecipes: Tool = {
     if (i.id === undefined) return fail('There is no recipe book on this brain: only an item ("id") can be asked about, from the game server.')
     const id = i.id
     const machine = i.way?.trim()
-    try {
+    return answered(async () => {
       const res = await ctx.bridge.recipeFind({ id, ...(i.meta !== undefined ? { meta: i.meta } : {}), ...(machine ? { machine } : {}), bot: ctx.botName })
       return formatRecipes(res, machine ? { machineFilter: machine } : {})
-    } catch (e) {
+    }, refusal({
       // The body's own words use the protocol's method name (item.search), while the model only knows tool names
-      if (e instanceof BridgeError && e.code === 'not_found' && /no such item/i.test(e.message)) {
-        return fail(`No item ${itemKey({ id, meta: i.meta ?? 0 })} is known on this server. Use find_item to get the exact id and meta (many GregTech items share one id and differ only in meta).`)
-      }
-      throw e
-    }
+      not_found: (why) => (/no such item/i.test(why) ? `No item ${itemKey({ id, meta: i.meta ?? 0 })} is known on this server. Use find_item to get the exact id and meta (many GregTech items share one id and differ only in meta).` : undefined),
+    }))
   },
 }
 
@@ -221,26 +216,16 @@ export const findInStorage: Tool = {
  * or the question can't be answered.
  */
 async function nearestTable(ctx: ToolContext): Promise<{ x: number; y: number; z: number } | undefined> {
-  try {
+  return unlessRefused(async () => {
     const me = await whereItStands(ctx)
     const nearest = me ? (await findTables(ctx, me, 1))[0] : undefined
     return nearest ? { x: nearest.x, y: nearest.y, z: nearest.z } : undefined
-  } catch (e) {
-    if (e instanceof BridgeError) return undefined
-    throw e
-  }
+  })
 }
 
 /** What it carries now; when that can't be asked (not connected, not online) it counts as unknown. */
-async function carriedOrNone(ctx: ToolContext): Promise<Carried | undefined> {
-  try {
-    const status = await ctx.bridge.botStatus(ctx.botName)
-    return carried(status.inventory ?? [], ctx.packdata?.items)
-  } catch (e) {
-    if (e instanceof BridgeError) return undefined
-    throw e
-  }
-}
+const carriedOrNone = (ctx: ToolContext): Promise<Carried | undefined> =>
+  unlessRefused(async () => carried((await ctx.bridge.botStatus(ctx.botName)).inventory ?? [], ctx.packdata?.items))
 
 export const craftItem: Tool = {
   name: 'craft_item',
@@ -324,17 +309,13 @@ export const findMachines: Tool = {
     // recognize them by the recipe book
     let others: OtherMachineLine[] = []
     if (book) {
-      try {
-        const seen = await ctx.bridge.worldContainers(from.center, { radius: Math.min(radius, OTHER_MACHINES_RADIUS), limit: 100 })
-        const word = name?.toLowerCase()
-        // Blocks out of range that a network's storage bus reads don't count as machines "here"
-        others = otherMachines((seen.containers ?? []).filter((c) => !c.outOfRange), asked.machines ?? [], book, ctx.packdata?.items)
-          .map((o) => ({ ...o, wayNames: o.ways.map((key) => wayName(key) ?? key) }))
-          .filter((o) => word === undefined || `${o.name ?? ''}\n${nameOf(o.item) ?? ''}\n${nameOf(o.item, { lang: 'zho' }) ?? ''}\n${o.wayNames.join('\n')}`.toLowerCase().includes(word))
-      } catch (e) {
-        // When the containers can't be seen, the machines the body knows are still given
-        if (!(e instanceof BridgeError)) throw e
-      }
+      // When the containers can't be seen, the machines the body knows are still given
+      const seen = await unlessRefused(() => ctx.bridge.worldContainers(from.center, { radius: Math.min(radius, OTHER_MACHINES_RADIUS), limit: 100 }))
+      const word = name?.toLowerCase()
+      // Blocks out of range that a network's storage bus reads don't count as machines "here"
+      others = otherMachines((seen?.containers ?? []).filter((c) => !c.outOfRange), asked.machines ?? [], book, ctx.packdata?.items)
+        .map((o) => ({ ...o, wayNames: o.ways.map((key) => wayName(key) ?? key) }))
+        .filter((o) => word === undefined || `${o.name ?? ''}\n${nameOf(o.item) ?? ''}\n${nameOf(o.item, { lang: 'zho' }) ?? ''}\n${o.wayNames.join('\n')}`.toLowerCase().includes(word))
     }
     // Pages of the in-game guide about this kind of machine: each page is mentioned only once, at the first machine
     // it applies to
@@ -376,7 +357,7 @@ async function tankNote(ctx: ToolContext, machine: unknown, fluids: readonly Rec
   const at = machine as { x?: unknown; y?: unknown; z?: unknown }
   if (typeof at.x !== 'number' || typeof at.y !== 'number' || typeof at.z !== 'number') return ''
   const pos = { x: at.x, y: at.y, z: at.z }
-  try {
+  const told = await unlessRefused(async () => {
     // Machines the body knows: for a multiblock look at the input hatches, for a single block at its own tanks
     const near = await ctx.bridge.worldMachines({ bot: ctx.botName, ...pos }, { radius: 2 })
     const m = (near.machines ?? []).find((x) => x.x === pos.x && x.y === pos.y && x.z === pos.z)
@@ -391,10 +372,8 @@ async function tankNote(ctx: ToolContext, machine: unknown, fluids: readonly Rec
       return `Its tanks now hold ${have.join(', ')} (${block.tanks.map(tankText).join('; ')}).`
     }
     return 'What its tanks hold is not reported; inspect_block with "detail" shows everything the machine keeps.'
-  } catch (e) {
-    if (!(e instanceof BridgeError)) throw e
-    return 'What its tanks hold could not be read just now.'
-  }
+  })
+  return told ?? 'What its tanks hold could not be read just now.'
 }
 
 /**

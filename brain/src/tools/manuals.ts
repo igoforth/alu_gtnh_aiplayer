@@ -4,6 +4,7 @@
 
 import { N_ } from '../i18n/agent.ts'
 import { ManualError, SELF_MANUAL_BODY_MAX_CHARS, manualText } from '../store/manuals.ts'
+import { answered } from './refusals.ts'
 import { obj, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool } from './types.ts'
@@ -48,12 +49,9 @@ export const writeManual: Tool = {
     ['name', 'when', 'text'],
   ),
   async run(ctx, i: { name: string; when: string; text: string }) {
-    try {
+    return answered(async () => {
       const saved = ctx.manuals.saveOwn({ name: i.name, summary: i.when, body: i.text })
       return `Saved as your manual "${saved.name}" (${saved.body.length} characters). It is in the list of manuals from now on, and your owner can see and edit it on the control panel.`
-    } catch (e) {
-      if (e instanceof ManualError) return fail(e.message)
-      throw e
-    }
+    }, (e) => (e instanceof ManualError ? fail(e.message) : undefined))
   },
 }

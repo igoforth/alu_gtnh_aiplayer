@@ -13,9 +13,10 @@
 // returns at once: the wait goes on here, outside any turn, and its outcome is handed to the line that started it.
 
 import { BridgeError } from '../bridge/protocol.ts'
-import type { BlockPos, ComputerFacts, ComputerFile, ComputerScreen, ComputerWait } from '../bridge/protocol.ts'
+import type { BlockPos, ComputerFacts, ComputerScreen, ComputerWait } from '../bridge/protocol.ts'
 import { N_, _, t } from '../i18n/agent.ts'
 import { formatPos } from './format.ts'
+import { answered, refusal, unlessRefused } from './refusals.ts'
 import { arr, bool, int, num, obj, pos, str } from './schema.ts'
 import { fail } from './types.ts'
 import type { Tool, ToolContext, ToolResult } from './types.ts'
@@ -134,45 +135,25 @@ function screenText(s: ComputerScreen): string {
 }
 
 function screenReport(at: BlockPos, s: ComputerScreen): string {
-  const text = screenText(s)
-  return text === '' ? stateLine(at, s) : `${stateLine(at, s)}\n${text}`
+  return [stateLine(at, s), screenText(s)].filter(Boolean).join('\n')
 }
+
+/** Why something could not be done, with what the screen shows. */
+const failSeeing = (why: string, at: BlockPos, s: ComputerScreen): ToolResult => fail(`${why}\n${screenReport(at, s)}`)
 
 /** What a failed computer.* call means for the model, or undefined when it is not one of the known ways. */
 function explain(e: unknown, acting: boolean): ToolResult | undefined {
-  if (!(e instanceof BridgeError)) return undefined
-  switch (e.code) {
-    case 'unknown_method':
-      return fail(_('The body on the game server is older than computers: it cannot read or use OpenComputers computers.'))
-    case 'not_installed':
-      return fail(_('No computer here can be used: {{reason}}.', { reason: e.message }))
-    case 'out_of_reach':
-      return fail(_('Nothing was sent: {{reason}}. Walk there with go_to, then call this again.', { reason: e.message }))
-    case 'busy':
-      return fail(_('Nothing was sent: a task of yours is running, and a computer is used while you have none. Wait for it to end (or cancel_task), then call this again.'))
-    case 'not_found':
-    case 'bad_request':
-    case 'too_large':
-    case 'denied':
-    case 'no_keyboard':
-    case 'no_screen':
-    case 'not_running':
-    case 'io_error':
-      return fail(acting ? _('Nothing was sent: {{reason}}.', { reason: e.message }) : _('Not read: {{reason}}.', { reason: e.message }))
-    default:
-      return undefined
-  }
+  const reason = (why: string): string => (acting ? _('Nothing was sent: {{reason}}.', { reason: why }) : _('Not read: {{reason}}.', { reason: why }))
+  return refusal({
+    unknown_method: () => _('The body on the game server is older than computers: it cannot read or use OpenComputers computers.'),
+    not_installed: (why) => _('No computer here can be used: {{reason}}.', { reason: why }),
+    out_of_reach: (why) => _('Nothing was sent: {{reason}}. Walk there with go_to, then call this again.', { reason: why }),
+    busy: () => _('Nothing was sent: a task of yours is running, and a computer is used while you have none. Wait for it to end (or cancel_task), then call this again.'),
+    ...Object.fromEntries(['not_found', 'bad_request', 'too_large', 'denied', 'no_keyboard', 'no_screen', 'not_running', 'io_error'].map((code) => [code, reason])),
+  })(e)
 }
 
-async function guarded(acting: boolean, run: () => Promise<ToolResult>): Promise<ToolResult> {
-  try {
-    return await run()
-  } catch (e) {
-    const told = explain(e, acting)
-    if (told) return told
-    throw e
-  }
-}
+const guarded = (acting: boolean, run: () => Promise<ToolResult>): Promise<ToolResult> => answered(run, (e) => explain(e, acting))
 
 const HELPER_ONLY_LOOKS = N_('Not done: a helper only looks, and this would type at the computer. Leave it to the work line.')
 
@@ -192,18 +173,14 @@ async function atPrompt(ctx: ToolContext, at: BlockPos): Promise<{ cwd: string; 
           : s.keyboard === false
             ? _('no keyboard is attached to its screen')
             : undefined
-  if (why) return fail(`${_('Nothing was typed: {{why}}.', { why })}\n${screenReport(at, s)}`)
+  if (why) return failSeeing(_('Nothing was typed: {{why}}.', { why }), at, s)
   const busy = backgroundRuns.get(runKey(ctx, s.at ?? at))
   if (busy) {
-    return fail(
-      `${_('Nothing was typed: the command you left running in the background on this computer ({{id}}: {{command}}) has not ended, and its shell takes nothing else until it has. Its outcome comes to you by itself. computer_screen shows its screen; ctrl+alt+c there ends it.', { id: busy.id, command: busy.command })}\n${screenReport(at, s)}`,
-    )
+    return failSeeing(_('Nothing was typed: the command you left running in the background on this computer ({{id}}: {{command}}) has not ended, and its shell takes nothing else until it has. Its outcome comes to you by itself. computer_screen shows its screen; ctrl+alt+c there ends it.', { id: busy.id, command: busy.command }), at, s)
   }
   const prompt = shellPrompt(s.lines ?? [])
   if (!prompt) {
-    return fail(
-      `${_('Nothing was typed: the last line on the screen is not an OpenOS shell prompt (a path, then " #"), so a program may be running or something is half typed. Use computer_screen to see to it (ctrl+c interrupts a program), then call this again.')}\n${screenReport(at, s)}`,
-    )
+    return failSeeing(_('Nothing was typed: the last line on the screen is not an OpenOS shell prompt (a path, then " #"), so a program may be running or something is half typed. Use computer_screen to see to it (ctrl+c interrupts a program), then call this again.'), at, s)
   }
   return { cwd: prompt.cwd, machineAt: s.at ?? at }
 }
@@ -218,19 +195,16 @@ interface WholeFile {
   utf8: boolean
 }
 
+const noSuchFile = (e: BridgeError): boolean => e.code === 'not_found' && /^no such file/.test(e.message)
+
 /** A file's text, read in parts; undefined when there is no such file. */
 async function readWhole(ctx: ToolContext, at: BlockPos, path: string, maxBytes = EDIT_MAX_BYTES): Promise<WholeFile | undefined> {
   let text = ''
   let offset = 0
   let utf8 = true
   for (;;) {
-    let part: ComputerFile
-    try {
-      part = await ctx.bridge.computerRead(ctx.botName, at, path, { offset, limit: 65_536 })
-    } catch (e) {
-      if (e instanceof BridgeError && e.code === 'not_found' && /^no such file/.test(e.message)) return undefined
-      throw e
-    }
+    const part = await unlessRefused(() => ctx.bridge.computerRead(ctx.botName, at, path, { offset, limit: 65_536 }), noSuchFile)
+    if (!part) return undefined
     text += part.text ?? ''
     if (part.utf8 === false) utf8 = false
     const size = part.size ?? 0
@@ -259,12 +233,7 @@ function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined):
 
 /** The file's size on the disk; undefined when there is no such file. */
 async function fileSize(ctx: ToolContext, at: BlockPos, path: string): Promise<number | undefined> {
-  try {
-    return (await ctx.bridge.computerRead(ctx.botName, at, path, { offset: 0, limit: 1 })).size ?? 0
-  } catch (e) {
-    if (e instanceof BridgeError && e.code === 'not_found' && /^no such file/.test(e.message)) return undefined
-    throw e
-  }
+  return unlessRefused(async () => (await ctx.bridge.computerRead(ctx.botName, at, path, { offset: 0, limit: 1 })).size ?? 0, noSuchFile)
 }
 
 /** What a failed look at a file says about the computer, when it says something: its chunk or its /tmp is gone. */
@@ -300,15 +269,12 @@ async function waitForFile(ctx: ToolContext, at: BlockPos, path: string, waitMs:
         await sleep(computerSettings.pollMs)
       }
     } else {
-      try {
+      const end = await answered(async (): Promise<WaitEnd | undefined> => {
         const have = await fileSize(ctx, at, path)
         if (have !== undefined && (size === undefined || have === size)) return 'found'
-        if (look % 8 === 7 && (await ctx.bridge.computerScreen(ctx.botName, at)).running !== true) return 'stopped'
-      } catch (e) {
-        const gone = goneAs(e)
-        if (gone) return gone
-        throw e
-      }
+        return look % 8 === 7 && (await ctx.bridge.computerScreen(ctx.botName, at)).running !== true ? 'stopped' : undefined
+      }, goneAs)
+      if (end) return end
       if (Date.now() < until && ctx.signal?.aborted !== true) await sleep(computerSettings.pollMs)
     }
     if (Date.now() >= until || ctx.signal?.aborted === true) return 'timeout'
@@ -344,15 +310,13 @@ async function readUntil(ctx: ToolContext, at: BlockPos, path: string, expected:
 
 /** Free and total bytes of the computer's /tmp; undefined when the body does not say. */
 async function tmpSpace(ctx: ToolContext, at: BlockPos): Promise<{ free: number; total: number } | undefined> {
-  try {
-    const tmp = (await ctx.bridge.computerState(ctx.botName, at)).filesystems?.find((fs) => fs.mount === '/tmp')
-    if (tmp?.used === undefined || tmp.total === undefined) return undefined
-    return { free: Math.max(0, tmp.total - tmp.used), total: tmp.total }
-  } catch (e) {
-    if (e instanceof BridgeError) return undefined
-    throw e
-  }
+  const state = await unlessRefused(() => ctx.bridge.computerState(ctx.botName, at))
+  const tmp = state?.filesystems?.find((fs) => fs.mount === '/tmp')
+  return tmp?.used === undefined || tmp.total === undefined ? undefined : { free: Math.max(0, tmp.total - tmp.used), total: tmp.total }
 }
+
+/** What lies in the computer's /tmp; undefined when the body does not say. */
+const tmpFiles = (ctx: ToolContext, at: BlockPos) => unlessRefused(() => ctx.bridge.computerList(ctx.botName, at, '/tmp', { limit: 200 }))
 
 // ── Files, written at the keyboard ──
 
@@ -436,14 +400,7 @@ async function writeWhole(ctx: ToolContext, at: BlockPos, path: string, content:
 
   const name = dropName(prompt.cwd, path)
   if (name !== undefined && bytes <= DROP_MAX_BYTES) {
-    let dropped = true
-    try {
-      await ctx.bridge.computerDrop(ctx.botName, at, name, content)
-    } catch (e) {
-      if (!(e instanceof BridgeError) || (e.code !== 'too_large' && e.code !== 'bad_request')) throw e
-      dropped = false
-    }
-    if (dropped) {
+    if (await unlessRefused(async () => { await ctx.bridge.computerDrop(ctx.botName, at, name, content); return true }, (e) => e.code === 'too_large' || e.code === 'bad_request')) {
       const now = await readUntil(ctx, at, path, content, computerSettings.writeWaitMs)
       if (now && now.whole && now.text === content) {
         return { content: _('Wrote {{path}} ({{bytes}} bytes) by dropping the file onto the screen. Read back from the disk, it matches.', { path, bytes }) }
@@ -451,7 +408,7 @@ async function writeWhole(ctx: ToolContext, at: BlockPos, path: string, content:
       // A drop that left nothing, or something else, says why only on the screen; typing it is the other way.
       const s = await ctx.bridge.computerScreen(ctx.botName, at)
       if (!shellPrompt(s.lines ?? [])) {
-        return fail(`${_('The file was dropped onto the screen, but {{path}} on the disk is not what was sent, and the shell prompt is gone.', { path })}\n${screenReport(at, s)}`)
+        return failSeeing(_('The file was dropped onto the screen, but {{path}} on the disk is not what was sent, and the shell prompt is gone.', { path }), at, s)
       }
     }
   }
@@ -474,7 +431,7 @@ async function writeWhole(ctx: ToolContext, at: BlockPos, path: string, content:
         line: firstDifference(now.text, expected),
       })
   const stuck = shellPrompt(s.lines ?? []) ? '' : ` ${_('The shell prompt did not come back; ctrl+d or ctrl+c with computer_screen ends what is still reading.')}`
-  return fail(`${what}${stuck}\n${screenReport(at, s)}`)
+  return failSeeing(`${what}${stuck}`, at, s)
 }
 
 // ── computer_screen ──
@@ -573,8 +530,8 @@ async function noRoom(ctx: ToolContext, at: BlockPos, script: string): Promise<s
   const lines = [
     _('Nothing was typed: /tmp on the computer has {{free}} of {{total}} bytes free, and the command needs about {{need}} there: its script and the files that catch its output and report its end (each file costs {{cost}} bytes besides what is in it). Without that room it could not report back.', { ...space, need, cost: FILE_COST }),
   ]
-  try {
-    const tmp = await ctx.bridge.computerList(ctx.botName, at, '/tmp', { limit: 200 })
+  const tmp = await tmpFiles(ctx, at)
+  if (tmp) {
     const own = (tmp.entries ?? []).filter((entry) => entry.name.startsWith('alu-'))
     const bytes = own.reduce((sum, entry) => sum + FILE_COST + (entry.size ?? 0), 0)
     lines.push(
@@ -582,8 +539,6 @@ async function noRoom(ctx: ToolContext, at: BlockPos, script: string): Promise<s
         ? _('/tmp holds {{total}} files; {{count}} of them are left from earlier commands of this tool (/tmp/alu-*, {{bytes}} bytes with their cost). rm what is no longer needed, then call this again.', { total: tmp.total ?? own.length, count: own.length, bytes })
         : _('/tmp holds {{total}} files, none of them this tool\'s. rm what is no longer needed, then call this again.', { total: tmp.total ?? 0 }),
     )
-  } catch (e) {
-    if (!(e instanceof BridgeError)) throw e
   }
   return lines.join(' ')
 }
@@ -607,14 +562,7 @@ async function removeFiles(ctx: ToolContext, at: BlockPos, files: ShellFiles): P
   const until = Date.now() + computerSettings.writeWaitMs
   for (;;) {
     await sleep(computerSettings.pollMs)
-    let count = 0
-    try {
-      const tmp = await ctx.bridge.computerList(ctx.botName, at, '/tmp', { limit: 200 })
-      count = (tmp.entries ?? []).filter((entry) => entry.name.startsWith(prefix)).length
-    } catch (e) {
-      if (!(e instanceof BridgeError)) throw e
-    }
-    if (count === 0) return ''
+    if (!(await tmpFiles(ctx, at))?.entries?.some((entry) => entry.name.startsWith(prefix))) return ''
     if (Date.now() >= until || ctx.signal?.aborted === true) return _('The temporary files {{files}} are still there; rm them when the shell is free.', { files: files.all })
   }
 }
@@ -630,7 +578,7 @@ async function shellOutcome(ctx: ToolContext, at: BlockPos, files: ShellFiles, w
   }
   if (end === 'stopped') {
     const s = await ctx.bridge.computerScreen(ctx.botName, at)
-    return fail(`${_('The computer stopped while the command ran; what it printed went with /tmp.')}\n${screenReport(at, s)}`)
+    return failSeeing(_('The computer stopped while the command ran; what it printed went with /tmp.'), at, s)
   }
   const out = await readWhole(ctx, at, files.out, 131_072)
   const err = await readWhole(ctx, at, files.err, 131_072)
@@ -639,7 +587,7 @@ async function shellOutcome(ctx: ToolContext, at: BlockPos, files: ShellFiles, w
   const space = await tmpSpace(ctx, at)
   const spaceLeft = space ? _('{{free}} of {{total}} bytes free', space) : undefined
 
-  let head: string
+  let head = ''
   let recorded = true
   if (end === 'timeout') {
     // No file says the shell is back. It is back all the same when its prompt shows, which is what a full /tmp
@@ -659,8 +607,6 @@ async function shellOutcome(ctx: ToolContext, at: BlockPos, files: ShellFiles, w
     head = full
       ? _('The command ended, but its end could not be recorded: {{full}}. stdout and stderr below may be cut short for the same reason.', { full })
       : _('The shell is back at its prompt, but the command did not record its end (it was ended from the keyboard, or the line was cut short).')
-  } else {
-    head = ''
   }
 
   const status = shellStatus((await readWhole(ctx, at, files.status, 64))?.text)
@@ -725,7 +671,7 @@ export const computerShell: Tool = {
       const written = await typeIntoCat(ctx, at, files.script, files.script, script)
       if (!written || written.text !== script) {
         const s = await ctx.bridge.computerScreen(ctx.botName, at)
-        return fail(`${_('The command was not run: its script did not arrive in {{script}} as typed (is /tmp full, or did the computer drop input?).', { script: files.script })}\n${screenReport(at, s)}`)
+        return failSeeing(_('The command was not run: its script did not arrive in {{script}} as typed (is /tmp full, or did the computer drop input?).', { script: files.script }), at, s)
       }
 
       await ctx.bridge.computerInput(ctx.botName, at, { paste: shellRunLine(files) })
