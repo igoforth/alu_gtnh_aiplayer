@@ -349,7 +349,7 @@ public final class PathFollower {
         // How the jump is made is settled once, before it starts: what changes on the way (food spent by the jump
         // itself) does not unmake a jump that is under way.
         if (leapJump == null) {
-            double rise = s.y + nav.floorHeight(s.x, s.y, s.z) - py - nav.floorHeight(px, py, pz);
+            double rise = s.y + nav.floorHeightFrom(s.x, s.y, s.z, ux, uz) - py - nav.floorHeight(px, py, pz);
             leapJump = Leaps
                 .jump(o, rise, bot.motion.canSprint(p), PathSearch.floorBehind(nav, o, px, py, pz), pace, nav.floorReach(px, py, pz, ux, uz));
         }
@@ -413,7 +413,7 @@ public final class PathFollower {
                 return Status.MOVING;
             }
             // Down on the lip of the floor it jumped for, short of that cell: the jump is made, walk on to the middle.
-            if (p.onGround && NavWorld.feetCell(p.posY) == s.y
+            if (p.onGround && Math.abs(p.posY - s.y) <= 0.75
                 && Math.abs(p.posX - (s.x + 0.5)) < 0.8
                 && Math.abs(p.posZ - (s.z + 0.5)) < 0.8) {
                 bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);

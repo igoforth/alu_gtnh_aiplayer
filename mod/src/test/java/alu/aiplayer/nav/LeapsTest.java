@@ -114,6 +114,16 @@ class LeapsTest {
     }
 
     @Test
+    void howFarAJumpClearsTheEdgeIsWhatDecidesWhetherItIsPlanned() {
+        Leaps.Offset three = Leaps.offset(4, 0), five = Leaps.offset(6, 0);
+        assertTrue(Leaps.clears(three, 0, true, 0, 1, 0.8) >= Leaps.SPARE);
+        assertEquals(Leaps.jump(three, 0, true, 0, 1).spare, Leaps.clears(three, 0, true, 0, 1, 0.8), 0.5);
+        // Five open blocks on the level: no way of making it comes down on the other floor.
+        assertNull(Leaps.jump(five, 0, true, 2, 1));
+        assertTrue(Leaps.clears(five, 0, true, 2, 1, 0.8) < Leaps.SPARE);
+    }
+
+    @Test
     void fromATopThatEndsShortOfItsBlocksEdgeTheJumpStartsThereAndReachesLess() {
         Leaps.Offset three = Leaps.offset(4, 0), two = Leaps.offset(3, 0);
         // The upper step of a stair, with the lower step on the side of the jump: the top ends at the block's middle.
