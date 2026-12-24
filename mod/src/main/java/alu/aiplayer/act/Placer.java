@@ -71,6 +71,14 @@ public final class Placer {
         return false;
     }
 
+    /** Whether a cell beside this one is still empty: a block to place against may yet come to stand there. */
+    public static boolean lacksNeighbour(World w, int x, int y, int z) {
+        for (int[] n : NEIGHBOURS) {
+            if (isReplaceable(w, x + n[0], y + n[1], z + n[2])) return true;
+        }
+        return false;
+    }
+
     public static boolean bodyIntersects(EntityPlayerMP p, int x, int y, int z) {
         return p.boundingBox.intersectsWith(AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 1, z + 1));
     }
@@ -145,12 +153,9 @@ public final class Placer {
                 + Orientation.metas(Orientation.allOutcomes(r, all));
             // A block that hangs on its neighbour (a ladder, a torch on a wall) comes out by what stands beside
             // it: while a cell beside it is still empty, the block that would give the meta may only be missing.
-            for (int[] n : NEIGHBOURS) {
-                if (!isReplaceable(w, x + n[0], y + n[1], z + n[2])) continue;
-                out.why += " as things stand, and a block it could go against is missing beside it";
-                return new ArrayList<>();
-            }
-            return null;
+            if (!lacksNeighbour(w, x, y, z)) return null;
+            out.why += " as things stand, and a block it could go against is missing beside it";
+            return new ArrayList<>();
         }
         List<Orientation.Way> present = new ArrayList<>();
         boolean joins = false;

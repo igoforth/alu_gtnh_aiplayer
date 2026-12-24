@@ -368,6 +368,11 @@ abstract class AreaTask extends Task {
         return w == null ? plain : w;
     }
 
+    /** Keeps what a cell that is put off is waiting for, for the result if it is given up on in the end. */
+    protected void waitsFor(int x, int y, int z, String why) {
+        cellWhy.put(key(x, y, z), why);
+    }
+
     /** Placed blocks that came out with another meta than the one wanted: {x, y, z, want, got}. */
     private final JsonArray cameOut = new JsonArray();
     private int cameOutCount;

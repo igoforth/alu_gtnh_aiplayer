@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.ItemFilter;
 import alu.aiplayer.act.Orientation;
+import alu.aiplayer.act.Placer;
 import alu.aiplayer.util.J;
 
 /**
@@ -136,18 +137,23 @@ public final class PlaceTask extends AreaTask {
             }
             java.util.Set<Integer> can = Orientation
                 .allOutcomes(Orientation.rule(b), Orientation.ways(w, cell[0], cell[1], cell[2], b, plainMeta));
-            skip(
-                cell[0],
-                cell[1],
-                cell[2],
-                "no variant of " + any.id
-                    + " can come out as /"
-                    + wants.get(i)
-                    + " in this cell ("
-                    + any.id
-                    + ":0 comes out as "
-                    + Orientation.metas(can)
-                    + ")");
+            String why = "no variant of " + any.id
+                + " can come out as /"
+                + wants.get(i)
+                + " in this cell ("
+                + any.id
+                + ":0 comes out as "
+                + Orientation.metas(can)
+                + ")";
+            if (Placer.lacksNeighbour(w, cell[0], cell[1], cell[2])) {
+                // A block that hangs on its neighbour comes out by what stands beside it, and a cell beside this
+                // one is still empty: another cell of this task may put the block there. Asked again after that.
+                open.set(i, true);
+                waitsFor(cell[0], cell[1], cell[2], why + " as things stand, and a block it could go against is missing beside it");
+                deferred.add(cell);
+            } else {
+                skip(cell[0], cell[1], cell[2], why);
+            }
             return false;
         }
         items.set(i, new ItemFilter(any.id, d, -1));
