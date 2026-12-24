@@ -112,8 +112,21 @@ public final class PlaceTask extends AreaTask {
                 return;
             }
         }
-        current = takeNearest(targets, true);
+        current = nextToPlace(targets, deferred, how);
     }
+
+    private final Placing how = new Placing() {
+
+        @Override
+        public ItemFilter item(int[] cell) {
+            return items.get(cell[3]);
+        }
+
+        @Override
+        public int want(int[] cell) {
+            return wants.get(cell[3]);
+        }
+    };
 
     /**
      * A cell that must come out as a given meta and did not say which variant of the item to use: the one whose

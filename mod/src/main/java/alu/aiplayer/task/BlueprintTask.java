@@ -18,10 +18,6 @@ import com.google.gson.JsonObject;
 
 import alu.aiplayer.act.Inventories;
 import alu.aiplayer.act.ItemFilter;
-import alu.aiplayer.act.Placer;
-import alu.aiplayer.act.Reach;
-import alu.aiplayer.nav.Goal;
-import alu.aiplayer.nav.Navigator;
 import alu.aiplayer.nav.Rules;
 import alu.aiplayer.util.Names;
 import alu.aiplayer.world.Blueprint;
@@ -29,10 +25,7 @@ import alu.aiplayer.world.BlueprintPlan;
 
 /**
  * Builds what a blueprint draws: first digs out the blocks that are in the way and that the caller offered up,
- * top layer first, then places the drawn blocks, fetching material from the supply containers as it runs out. It
- * places as a player builds: from where it stands, every block within reach that has something to go against, the
- * lowest first; and when nothing is left within reach it walks to wherever the nearest and lowest of the rest can
- * be reached from, one search for many cells at once. A block that faces one way or another by how it is placed (stairs, logs, slabs) is placed so that
+ * top layer first, then places the drawn blocks, fetching material from the supply containers as it runs out. A block that faces one way or another by how it is placed (stairs, logs, slabs) is placed so that
  * it comes out as drawn. Blocks that need a player's hand (anything with contents, a block whose placing code the
  * body cannot foresee) are left alone and reported, as is everything in the way that was not offered up.
  * <p>
@@ -56,11 +49,6 @@ public final class BlueprintTask extends ClearTask {
     private final Set<Integer> unavailable = new HashSet<>();
     /** Per kind, the cells left empty for want of material. */
     private final int[] starved;
-    /** On the way to where some of the cells still to do are within reach, and which cells the walk is for. */
-    private boolean walkingToWork;
-    private List<int[]> walkedFor;
-    private int walksFailed;
-    private boolean needsClimbingBlocks;
     private boolean relieved;
     private boolean finishing;
     /** Kinds there is no room to fetch for the moment, and the cells that wait for them. */
@@ -191,15 +179,6 @@ public final class BlueprintTask extends ClearTask {
             digging = null;
             return;
         }
-        if (walkingToWork) {
-            Navigator.Status st = nav.tick();
-            if (st == Navigator.Status.WORKING) return;
-            walkingToWork = false;
-            if (st == Navigator.Status.FAILED) {
-                noWayToAny();
-                return;
-            }
-        }
         if (current != null) {
             int x = current[0], y = current[1], z = current[2];
             Blueprint.Kind kind = plan.blueprint.kinds[current[3]];
@@ -230,7 +209,7 @@ public final class BlueprintTask extends ClearTask {
                         return;
                     }
                     if (a == Act.OK) placedOrFound(w, x, y, z, placed > before);
-                    else if (a == Act.UNREACHABLE) tooFar(current);
+                    else if (a == Act.UNREACHABLE) skip(x, y, z, why(x, y, z, "unreachable"));
                     else if (!gaveUp.contains(key(x, y, z))) deferred.add(current);
                 }
             } else if (s == BlueprintPlan.State.DONE) {
@@ -264,26 +243,27 @@ public final class BlueprintTask extends ClearTask {
                 return;
             }
         }
-        current = takeWithinReach();
-        if (current == null && walkedFor != null) {
-            // The walk ended and still nothing is within reach: take the cells it was for one at a time.
-            List<int[]> left = new ArrayList<>();
-            for (int[] c : walkedFor) if (targets.contains(c)) left.add(c);
-            if (!left.isEmpty()) {
-                current = takeNearest(left, true);
-                targets.remove(current);
-            }
-        }
-        walkedFor = null;
-        if (current == null) walkToWork();
-        else note = "layer y=" + current[1];
+        putAside();
+        current = nextToPlace(targets, deferred, how);
+        if (current != null) note = "layer y=" + current[1];
     }
 
-    /**
-     * Removes and returns the lowest cell, and of those the nearest, that a try from where the bot stands settles.
-     * Cells of a kind there is none of, or no room to fetch, are put aside on the way.
-     */
-    private int[] takeWithinReach() {
+    private final Placing how = new Placing() {
+
+        @Override
+        public ItemFilter item(int[] cell) {
+            return plan.blueprint.kinds[cell[3]].item;
+        }
+
+        @Override
+        public int want(int[] cell) {
+            Blueprint.Kind kind = plan.blueprint.kinds[cell[3]];
+            return kind.facing ? kind.meta : -1;
+        }
+    };
+
+    /** Puts aside the cells of a kind there is none of, or no room to fetch for the moment. */
+    private void putAside() {
         for (int i = targets.size() - 1; i >= 0; i--) {
             int[] t = targets.get(i);
             boolean none = unavailable.contains(t[3]);
@@ -297,92 +277,11 @@ public final class BlueprintTask extends ClearTask {
             targets.set(i, targets.get(targets.size() - 1));
             targets.remove(targets.size() - 1);
         }
-        EntityPlayerMP p = bot.player();
-        double ex = p.posX, ey = p.posY + Reach.EYE_HEIGHT, ez = p.posZ;
-        // A block is placed by clicking the one beside it: the cell itself may be a block further than the arm goes.
-        double far = (Reach.BLOCK_REACH + 1) * (Reach.BLOCK_REACH + 1);
-        int best = -1;
-        double bestDist = 0;
-        for (int i = 0; i < targets.size(); i++) {
-            int[] t = targets.get(i);
-            double d = Reach.distanceSq(ex, ey, ez, t[0], t[1], t[2]);
-            if (d > far) continue;
-            if (best >= 0 && (t[1] > targets.get(best)[1] || (t[1] == targets.get(best)[1] && d >= bestDist))) continue;
-            Blueprint.Kind kind = plan.blueprint.kinds[t[3]];
-            if (!Placer.settlesFromHere(bot, t[0], t[1], t[2], kind.item, kind.facing ? kind.meta : -1)) continue;
-            best = i;
-            bestDist = d;
-        }
-        if (best < 0) return null;
-        int[] t = targets.get(best);
-        targets.set(best, targets.get(targets.size() - 1));
-        targets.remove(targets.size() - 1);
-        return t;
-    }
-
-    /** How many cells one walk is planned for: the search ends wherever the first of them can be placed from. */
-    private static final int WALK_CELLS = 24;
-    /** How many blocks of distance a layer of height counts for when choosing them: low work goes first. */
-    private static final double LAYER_WEIGHT = 6.0;
-    private static final int WALKS_BEFORE_GIVING_UP = 3;
-
-    /** Sets off to where the nearest and lowest cells that have something to go against can be placed from. */
-    private void walkToWork() {
-        if (targets.isEmpty()) return;
-        EntityPlayerMP p = bot.player();
-        World w = p.worldObj;
-        final double ex = p.posX, ey = p.posY + Reach.EYE_HEIGHT, ez = p.posZ;
-        List<int[]> order = new ArrayList<>(targets);
-        final java.util.Map<int[], Double> score = new java.util.IdentityHashMap<>();
-        for (int[] t : order) {
-            score.put(t, t[1] * LAYER_WEIGHT + Math.sqrt(Reach.distanceSq(ex, ey, ez, t[0], t[1], t[2])));
-        }
-        Collections.sort(order, (a, b) -> Double.compare(score.get(a), score.get(b)));
-        List<Goal> goals = new ArrayList<>();
-        List<int[]> cells = new ArrayList<>();
-        for (int[] t : order) {
-            if (cells.size() >= WALK_CELLS) break;
-            Blueprint.Kind kind = plan.blueprint.kinds[t[3]];
-            Goal g = null;
-            int slot = kind.facing ? Inventories.find(p, kind.item) : -1;
-            if (slot >= 0) g = Placer.facingGoal(w, t[0], t[1], t[2], p.inventory.mainInventory[slot], kind.meta);
-            if (g == null) g = Placer.supportGoal(w, t[0], t[1], t[2]);
-            if (g == null) continue;
-            goals.add(g);
-            cells.add(t);
-        }
-        if (cells.isEmpty()) {
-            // None of what is left has anything to go against yet.
-            deferred.addAll(targets);
-            targets.clear();
-            return;
-        }
-        walkedFor = cells;
-        nav.go(Goal.any(goals), rule);
-        walkingToWork = true;
-    }
-
-    static final String NOT_TRIED = "not tried: no way was found to any of the " + WALK_CELLS * WALKS_BEFORE_GIVING_UP
-        + " nearest and lowest cells before these";
-
-    /** The search found no way to stand within reach of any cell the walk was for. */
-    private void noWayToAny() {
-        String why = nav.failCode + ": " + nav.failMessage;
-        if (nav.climbingBlocksWouldTake > 0 && Rules.scaffold(bot.player()) == null) needsClimbingBlocks = true;
-        for (int[] c : walkedFor) if (targets.remove(c)) skip(c[0], c[1], c[2], why);
-        walkedFor = null;
-        if (++walksFailed < WALKS_BEFORE_GIVING_UP) return;
-        // Further off and higher than all of those: most likely as far out of reach, and each search for a way
-        // costs time. Those cells were not tried, and the result says so.
-        for (int[] t : targets) skip(t[0], t[1], t[2], NOT_TRIED);
-        targets.clear();
-        walksFailed = 0;
     }
 
     private void placedOrFound(World w, int x, int y, int z, boolean byThisBot) {
         if (plan.state(w, x, y, z) == BlueprintPlan.State.DONE) {
             progressSinceDeferral = true;
-            walksFailed = 0;
             return;
         }
         if (byThisBot) {
@@ -393,11 +292,6 @@ public final class BlueprintTask extends ClearTask {
         } else {
             skip(x, y, z, "something else is there");
         }
-    }
-
-    private void tooFar(int[] cell) {
-        skip(cell[0], cell[1], cell[2], why(cell[0], cell[1], cell[2], "unreachable"));
-        if (nav.climbingBlocksWouldTake > 0 && Rules.scaffold(bot.player()) == null) needsClimbingBlocks = true;
     }
 
     // ---- material -------------------------------------------------------------------------------------------

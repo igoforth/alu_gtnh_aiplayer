@@ -143,8 +143,21 @@ public final class FillTask extends AreaTask {
                 return;
             }
         }
-        current = takeNearest(targets, true);
+        current = nextToPlace(targets, deferred, how);
     }
+
+    private final Placing how = new Placing() {
+
+        @Override
+        public ItemFilter item(int[] cell) {
+            return item;
+        }
+
+        @Override
+        public int want(int[] cell) {
+            return want;
+        }
+    };
 
     /**
      * The blocks must come out as {@link #want} and the variant of the item was not given: the one whose clicks can
