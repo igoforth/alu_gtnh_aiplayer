@@ -30,15 +30,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { BridgeApi } from '../src/bridge/api.ts'
-import { BridgeClient } from '../src/bridge/client.ts'
 import type { BotStatus, BridgeEvent, ScanResult, TaskInfo } from '../src/bridge/protocol.ts'
 import { REPO_ROOT, TESTSERVER_BRIDGE_PORT, TOKEN_FILE, lastTurnText, rcon, run, say, sleep, stamp, startBrain, until } from './live-brain.ts'
 import type { Step } from './live-brain.ts'
+import { BOT, arg, brainIdle, observe, sayLog, scripted as scriptedAnswer } from './live-script.ts'
 import { MockLlm, talkRelay } from './mock-llm.ts'
-import type { MockReply, RecordedLlmRequest } from './mock-llm.ts'
 import { RESERVED_PORTS } from './ports.ts'
 
-const BOT = process.env.LIVE_BOT ?? 'Alu'
 /**
  * Who give_items gives to: another bot that is online (the test server has no real people). A few snowballs are
  * thrown at its feet, and nothing else is done to it.
@@ -55,10 +53,9 @@ const CHESTS = (process.env.LIVE_CHESTS ?? '-51,99,-87;-47,99,-83').split(';').m
   const [x, y, z] = t.split(',').map(Number)
   return { x: x!, y: y!, z: z! }
 })
-const ARGS = process.argv.slice(2)
-const RESTART_SERVER = ARGS.includes('--restart-server')
-const ONLY = ARGS.includes('--only') ? (ARGS[ARGS.indexOf('--only') + 1] ?? '').split(',').filter(Boolean) : []
-const TRANSCRIPT = ARGS.includes('--transcript') ? ARGS[ARGS.indexOf('--transcript') + 1] : undefined
+const RESTART_SERVER = process.argv.includes('--restart-server')
+const ONLY = (arg('--only') ?? '').split(',').filter(Boolean)
+const TRANSCRIPT = arg('--transcript')
 
 // ── Main flow ──
 
@@ -85,16 +82,8 @@ async function main(): Promise<number> {
   // The script's own bridge connection: only for looking at the real situation (state, tasks, events) without the
   // brain
   const events: BridgeEvent[] = []
-  const observer = new BridgeClient({
-    address: () => ({ host: '127.0.0.1', port: TESTSERVER_BRIDGE_PORT }),
-    token: () => fs.readFileSync(TOKEN_FILE, 'utf8').trim(),
-    clientName: 'brain-live-driver',
-    reconnectMinMs: 500,
-    reconnectMaxMs: 3000,
-  })
+  const { observer, game } = observe('brain-live-driver')
   observer.onEvent((e) => events.push(e))
-  observer.start()
-  const game = new BridgeApi(observer)
   try {
     await until("connected to the test server's bridge", () => observer.isConnected(), 8000)
   } catch {
@@ -219,34 +208,13 @@ async function main(): Promise<number> {
    */
   const script = (...steps: Step[]) => {
     scripted += steps.length
-    llm.enqueue(
-      ...steps.map((s) => (req: RecordedLlmRequest): MockReply => {
-        const seen = lastTurnText(req)
-        let reply: MockReply
-        try {
-          reply = typeof s === 'function' ? s(seen, req) : s
-        } catch (e) {
-          scriptErrors.push(e instanceof Error ? e.message : String(e))
-          reply = { text: '' }
-        }
-        if (TRANSCRIPT) {
-          const said = [reply.text ? `text: ${reply.text}` : '', ...(reply.toolCalls ?? []).map((c) => `call ${c.name} ${JSON.stringify(c.input ?? {})}`)].filter(Boolean)
-          fs.appendFileSync(
-            TRANSCRIPT,
-            `\n━━━ Model call ${llm.requests.length} (${req.api}, ${stamp()}) ━━━\n[What the model saw (the last message)]\n${seen}\n[The model's reply (scripted)]\n${said.join('\n') || '(empty text, the turn ends)'}\n`,
-          )
-        }
-        return reply
-      }),
-    )
+    llm.enqueue(...steps.map((step) => scriptedAnswer(step, scriptErrors, TRANSCRIPT, (req) => `Model call ${llm.requests.length} (${req.api}, ${stamp()})`)))
   }
   const modelCalls = () => llm.requests.length
   const idle = async () => {
     // The brain's turn is over and the answers in the script are used up
     await until('the brain to be idle with the script used up', async () => {
-      if (llm.remaining !== 0) return false
-      const overview = await brain.call('GET', '/overview')
-      return overview.agent.busy === false && overview.agent.pending === 0 && overview.talk.busy === false && overview.talk.pending === 0
+      return llm.remaining === 0 && (await brainIdle(brain))
     }, 30_000)
   }
   const eventsSince = (mark: number) => events.slice(mark)
@@ -295,8 +263,7 @@ async function main(): Promise<number> {
       outcomes.push({ name, ok: false, seconds: (Date.now() - started) / 1000, notes, error })
       say(`  ✖ failed: ${error}`)
       for (const n of notes) say(`    · ${n}`)
-      const log = await brain.call('GET', '/log').catch(() => ({ entries: [] }))
-      for (const entry of (log.entries as { kind: string; who?: string; text: string }[]).slice(-14)) say(`    | ${entry.kind} ${entry.who ?? ''} ${entry.text.slice(0, 220)}`)
+      await sayLog(brain, 14, '    ')
       // Clear what is left of the script so it doesn't get into the next scenario, and stop the task at hand as well
       scripted -= llm.clearScript()
       await game.taskCancel(BOT).catch(() => {})

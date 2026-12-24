@@ -11,10 +11,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { BridgeClient } from '../src/bridge/client.ts'
 import type { TaskInfo, WorldBlocks } from '../src/bridge/protocol.ts'
-import { TESTSERVER_BRIDGE_PORT, TOKEN_FILE, lastTurnText, openRcon, say, sleep, startBrain, until } from './live-brain.ts'
+import { lastTurnText, openRcon, say, sleep, startBrain, until } from './live-brain.ts'
+import { observe, useModel } from './live-script.ts'
 import { MockLlm, talkRelay } from './mock-llm.ts'
 
 const BOT = 'Alu'
@@ -29,10 +28,8 @@ const damage = [[-450,59,112],[-451,62,113],[-451,61,113],[-451,60,113],[-451,59
 
 async function main() {
   assert.ok(pond || (!blocked && !lost),'--blocked/--lost require --pond')
-  const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: TESTSERVER_BRIDGE_PORT }), token: () => fs.readFileSync(TOKEN_FILE, 'utf8').trim(), clientName: 'live-collect-driver' })
-  client.start()
+  const { observer: client, game } = observe('live-collect-driver')
   await until('bridge connected', () => client.isConnected(), 10000)
-  const game = new BridgeApi(client)
   const llm = new MockLlm()
   llm.fallback = () => ({ text: '' })
   const llmPort = Number(process.env.LIVE_LLM_PORT ?? 25632)
@@ -47,10 +44,8 @@ async function main() {
   const results: TaskInfo[] = []
   let timer: ReturnType<typeof setInterval> | undefined
   try {
-    for (const [line, model] of [['work', llm], ['talk', talk]] as const) {
-      const provider = await brain.call('POST', '/providers', { kind: 'anthropic-messages', label: `script-${line}`, baseUrl: model.anthropicBaseUrl, apiKey: 'fake-local-only', model: 'script' })
-      await brain.call('POST', '/models/use', { providerId: provider.provider.id, modelId: provider.provider.models[0].id, line })
-    }
+    await useModel(brain, 'work', llm, 'script-work', 'script-work')
+    await useModel(brain, 'talk', talk, 'script-talk', 'script-talk')
     await until('brain connected', async () => (await brain.call('GET', '/overview')).bridge.state === 'connected', 10000)
     await brain.call('POST', '/bot/spawn', {})
     await until('bot online', async () => (await game.botStatus(BOT)).online, 10000)
