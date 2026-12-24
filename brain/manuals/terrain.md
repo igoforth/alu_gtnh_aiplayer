@@ -23,6 +23,7 @@
   - 放不出来的格子在结果的 skipped 里写着原因：要点在哪个邻格上而那里没有方块（先放个能点的方块，或者换个顺序）、要朝哪看站在哪边而找不到那样的站位、这种物品怎么点都放不出这个 meta。放下去了却不是这个 meta 的（身体预料不到放法的方块）在 cameOutDifferent 里，挖掉重放或者告诉主人。
   - fill_area 也有 blockMeta：一整排、一整片朝向相同的（屋檐的倒楼梯、横放的原木）用它。每一块都要有能点的邻格，原木横放要有一头先靠着东西。
   - 不给 blockMeta 时朝向由站位决定，放出来是什么样就是什么样。材料不够时会去 supply 给的容器取，都没有就以 no_material 失败（detail 里有缺什么、缺多少）：去取，或者问人。
+- **机器、仓、管道、线缆**：朝向由放法决定、又不记在 meta 里的方块。在 place_blocks（每一格）或 fill_area 里给 look 和 against，不给 blockMeta。look 是点的时候脸朝哪边（north、south、west、east、up、down；离水平约 65° 以上才算 up、down）：格雷科技机器的正面朝着你，所以 look south 正面在北侧，look down 正面朝上。against 是点哪个邻格（below、above、north、south、west、east）：管道、线缆会接到它贴着放的那个方块上。站位由身体找，点的时候蹲着，所以点带界面的方块也是贴着它放。结果里的 cameOutAs 写着每一块现在是什么样（front 正面；connected 接了哪几面）：对照你想要的，放错的挖掉重放。要点的邻格还没有的会等它，一直没有就带着原因进 skipped。
 - 同一个 id 的不同 meta 是不同的方块（gregtech:gt.blockcasings2 的 0 是坚固钢机械方块，13 是钢管道方块）。fill_area、place_blocks 只放给的那个 meta，不给就是 0；这一种用完了就以 no_material 停下，不拿别的变体顶。结果里 placed from 写着放下去的方块是从哪几种物品放的。
 
 # 大小和时间

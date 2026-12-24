@@ -821,6 +821,40 @@ describe('task tools', () => {
     assert.equal(bad.content, 'Invalid arguments for place_blocks: blocks[0].blockMeta must be <= 15')
   })
 
+  it('place_blocks and fill_area can say which neighbour is clicked and which way the bot faces as it clicks (a machine takes its front from the look, a pipe its first connection from the block clicked): against and look reach the body as given, and the result says what each such block came out as', async (t) => {
+    const s = setup(t)
+    await s.run('place_blocks', { blocks: [{ x: 5, y: 65, z: 5, item: 'gregtech:gt.blockmachines', meta: 1000, look: 'south' }, { x: 6, y: 65, z: 5, item: 'gregtech:gt.blockmachines', meta: 5122, against: 'west' }] })
+    await s.run('fill_area', { x1: 0, y1: 66, z1: 0, x2: 3, y2: 66, z2: 0, item: 'gregtech:gt.blockmachines', meta: 5122, against: 'below', look: 'east' })
+    const tasks = s.game.callsOf('task.start').map((p) => p.task as Record<string, unknown>)
+    assert.deepEqual(tasks[0]!.blocks, [
+      { x: 5, y: 65, z: 5, item: 'gregtech:gt.blockmachines', meta: 1000, look: 'south' },
+      { x: 6, y: 65, z: 5, item: 'gregtech:gt.blockmachines', meta: 5122, against: 'west' },
+    ])
+    assert.deepEqual([tasks[1]!.against, tasks[1]!.look], ['below', 'east'])
+    const bad = await s.run('place_blocks', { blocks: [{ x: 1, y: 65, z: 1, item: 'minecraft:stone', look: 'sideways' }] })
+    assert.match(bad.content, /^Invalid arguments for place_blocks: blocks\[0\]\.look /)
+
+    s.game.handlers['task.list'] = () => ({
+      active: null,
+      queue: [],
+      recent: [
+        {
+          id: 't3', type: 'place', state: 'done', finishedAt: 300,
+          result: {
+            removed: 0, placed: 2, freeSlots: 30,
+            cameOutAs: [
+              { x: 5, y: 65, z: 5, block: 'gregtech:gt.blockmachines/0', front: 'north' },
+              { x: 6, y: 65, z: 5, block: 'gregtech:gt.blockmachines/1', connections: ['west'] },
+            ],
+            cameOutAsNotListed: 3,
+          },
+        },
+      ],
+    })
+    const text = (await s.run('task_status')).content
+    assert.ok(text.includes('cameOutAs (what the blocks placed with against/look are now): (5,65,5) gregtech:gt.blockmachines/0, front north; (6,65,5) gregtech:gt.blockmachines/1, connected west; 3 more not listed'), text)
+  })
+
   it("fill_area can say which meta the blocks should have once placed too (a whole row of stairs facing the same way, logs lying down): blockMeta is handed to the body as it is, with it and no meta it isn't filled in with 0; with neither it is 0 as before", async (t) => {
     const s = setup(t)
     await s.run('fill_area', { x1: 0, y1: 70, z1: 0, x2: 8, y2: 70, z2: 0, item: 'minecraft:spruce_stairs', blockMeta: 6 })

@@ -420,7 +420,7 @@ export function taskLines(task: TaskInfo): { error?: string[]; result?: string[]
   } else if (task.type === 'place' || task.type === 'fill' || task.type === 'flatten' || task.type === 'dig' || task.type === 'clear') {
     // A place or fill that placed nothing also goes here: the reasons for skipping are whole sentences and would be
     // cut inside JSON
-    const placeLike = (task.type === 'place' || task.type === 'fill') && result !== undefined && (isRecord(result.skipped) || count(result.cameOutDifferent) > 0)
+    const placeLike = (task.type === 'place' || task.type === 'fill') && result !== undefined && (isRecord(result.skipped) || count(result.cameOutDifferent) > 0 || Array.isArray(result.cameOutAs))
     if (result && (Array.isArray(result.placedItems) || placeLike || hasTerrainLines(result))) out.result = areaResultLines(result)
   } else if (task.type === 'goto' || task.type === 'goto_player' || task.type === 'follow') {
     if (result && isRecord(result.block)) out.result = moveResultLines(result, task.type === 'goto' ? task.params : undefined)
@@ -1150,6 +1150,8 @@ const BLUEPRINT_RESULT_KEYS = new Set([
   'skippedExamples',
   'cameOutDifferent',
   'cameOutExamples',
+  'cameOutAs',
+  'cameOutAsNotListed',
   'needsClimbingBlocks',
   ...TERRAIN_KEYS,
   'now',
@@ -1240,6 +1242,19 @@ function cameOutLines(result: Record<string, unknown>): string[] {
   return [`cameOutDifferent ${n} (placed, but not as the blockMeta asked): ${shown.join('; ')}${n > shown.length ? `; ${n - shown.length} more` : ''}`]
 }
 
+/** How the blocks placed against a chosen neighbour or with a chosen look turned out: what stands there now. */
+function cameOutAsLines(result: Record<string, unknown>): string[] {
+  const cells = Array.isArray(result.cameOutAs) ? result.cameOutAs.filter(isRecord) : []
+  if (cells.length === 0) return []
+  const shown = cells.map((c) => {
+    const front = typeof c.front === 'string' ? `, front ${c.front}` : ''
+    const joined = Array.isArray(c.connections) ? `, connected ${c.connections.length > 0 ? c.connections.join(' ') : 'nowhere'}` : ''
+    return `${pointText(c)} ${String(c.block)}${front}${joined}`
+  })
+  const more = count(result.cameOutAsNotListed)
+  return [`cameOutAs (what the blocks placed with against/look are now): ${shown.join('; ')}${more > 0 ? `; ${more} more not listed` : ''}`]
+}
+
 /**
  * The result of an area task: how much was dug and placed and so on stays compact JSON; which kinds were placed, what
  * was skipped (by reason), which came out facing the wrong way, scaffolding and what was dug on the way, and what was
@@ -1247,10 +1262,10 @@ function cameOutLines(result: Record<string, unknown>): string[] {
  * each get a line of their own (coordinates and reasons in whole sentences must not be cut).
  */
 export function areaResultLines(result: Record<string, unknown>): string[] {
-  const { placedItems, skipped, skippedExamples, cameOutDifferent, cameOutExamples, remainingDrops, collectionProblem, ...rest } = result
+  const { placedItems, skipped, skippedExamples, cameOutDifferent, cameOutExamples, cameOutAs, cameOutAsNotListed, remainingDrops, collectionProblem, ...rest } = result
   const from = placedFromText(placedItems)
   for (const key of TERRAIN_KEYS) delete rest[key]
-  return [compactJson(withLocalNames(trimTaskResult(rest)), 600), ...(from ? [from] : []), ...skippedLines(result), ...cameOutLines(result), ...terrainLines(result)]
+  return [compactJson(withLocalNames(trimTaskResult(rest)), 600), ...(from ? [from] : []), ...skippedLines(result), ...cameOutLines(result), ...cameOutAsLines(result), ...terrainLines(result)]
 }
 
 
