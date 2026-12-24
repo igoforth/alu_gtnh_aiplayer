@@ -485,8 +485,7 @@ describe('stopping', () => {
     // It only goes on when told something new: then it sees that it was halted (the reason, the owner's original
     // words), where the routine stopped, and which matter it hadn't looked at
     h.llm.enqueue(reply(''))
-    await h.settle(told('Go to the storage now'))
-    const next = h.llm.lastUserText(workCalls)
+    const next = await h.workSees(told('Go to the storage now'))
     assert.match(todo(next), /From the talk line \(it wrote this sentence\): Go to the storage now/)
     const background = next.slice(next.indexOf('[Recent events'))
     assert.match(background, /You were stopped \(by the talk line\): The owner said to stop\n {2}The body's task queue and routine have been canceled, the step you were thinking through was interrupted, and the events you had not handled yet were set aside\. This is only to tell you what happened; nothing needs to be done about it\. Wait for new instructions before doing anything more\.\n {2}What was said at the time \([^\n]*\n {4}\[[\d:]+\] Steve says: Alu stop! Do not go on/)

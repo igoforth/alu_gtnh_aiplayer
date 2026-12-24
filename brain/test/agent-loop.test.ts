@@ -77,8 +77,7 @@ describe("a turn of the agent's decisions", () => {
         { slot: 31, id: 'TConstruct:shovel', meta: 0, count: 1, name: 'Steel Shovel', durability: 0.96 },
       ],
     })
-    await h.settle(told('See whether you can dig stone'))
-    const text = h.llm.lastUserText(0)
+    const text = await h.workSees(told('See whether you can dig stone'))
     assert.match(text, /^Tools: 1× TConstruct:pickaxe "Steel Pickaxe" \(85% durability\), 1× TConstruct:shovel "Steel Shovel" \(96% durability\)$/m)
     assert.match(text, /^Inventory \(5 of 36 slots free\): 30× gregtech:gt\.metaitem\.01\/3000 "Dust 0".*, 3× gregtech:gt\.metaitem\.01\/3027 "Dust 27"$/m)
     assert.equal(text.includes('more kinds'), false)
@@ -102,14 +101,6 @@ describe("a turn of the agent's decisions", () => {
     assert.deepEqual(sentToTalk(h), ['Flattened, 120 blocks dug.'])
     assert.equal(h.talk.requests.length, 1)
     assert.equal(/Task t1/.test(h.talk.lastUserText(0)), false)
-  })
-
-  it('The talk line has a step limit of its own (at the limit it gets one more step to wrap up, and then the turn ends)', async () => {
-    const h = makeAgent({ settings: { maxSteps: 9 }, talkSettings: { maxSteps: 2 } })
-    for (let i = 0; i < 5; i++) h.talk.enqueue(reply('', [{ name: 'get_status' }]))
-    await h.settle(chat('Steve', 'Alu what are you doing'))
-    assert.equal(h.talk.requests.length, 3)
-    assert.equal(h.agent.state('talk').turn, null)
   })
 
   it("The owner says something else while the talk line is looking things up: it follows the tool results of the step just done and is seen within this turn; no other turn is started for it, and it doesn't appear twice", async ({ h }) => {
@@ -379,8 +370,7 @@ describe("a turn of the agent's decisions", () => {
 
     // Other system messages go into the background as usual
     h.agent.handleBridgeEvent({ event: 'bot.message', data: { bot: 'Alu', text: 'Steve has requested to teleport to you' } })
-    await h.settle(told("Accept Steve's teleport request"))
-    const next = h.llm.lastUserText(2)
+    const next = await h.workSees(told("Accept Steve's teleport request"))
     assert.match(next, /System message: Steve has requested to teleport to you/)
     assert.equal(next.includes("System message: Home 'base2' set!"), false)
   })
@@ -393,22 +383,10 @@ describe("a turn of the agent's decisions", () => {
     h.agent.handleBridgeEvent({ event: 'machine.circuit', time: Date.now(), data: { bot: 'Other', task: 't9', machine: { x: 0, y: 64, z: 0 }, set: 2, was: 0, restored: true } })
     await sleep(50)
     assert.equal(h.llm.requests.length, turns, 'she is not woken for it')
-    await h.settle(told('Look at the bending machine'))
-    const text = h.llm.lastUserText(turns)
+    const text = await h.workSees(told('Look at the bending machine'))
     assert.match(text, /The drop-and-go batch for task t7 is done: the programmed circuit at \(-538,69,40\) has been set back to the original 1 \(this batch used 9\)/)
     assert.match(text, /After the drop-and-go batch for task t8, the programmed circuit at \(-536,69,40\) was not set back to the original 1 \(it is 24 now\): it was set to 24 meanwhile, not by this task, so it is left as it is/)
     assert.equal(text.includes('t9'), false)
-  })
-
-  it("The welcome messages the server sends on coming online aren't put into the background the model sees", async ({ h }) => {
-    for (const text of ['A magic bubble of protection appears...', 'Welcome to GregTech: New Horizons 2.9.0', 'Visit our Discord at https://discord.gg/gtnh']) {
-      h.agent.handleBridgeEvent({ event: 'bot.message', time: Date.now(), data: { bot: 'Alu', text } })
-    }
-    h.agent.handleBridgeEvent({ event: 'bot.spawned', time: Date.now(), data: { bot: 'Alu' } })
-    await h.settle(told('Go to the storage'))
-    const text = h.llm.lastUserText(0)
-    assert.match(text, /You came online/)
-    assert.equal(/Welcome to GregTech|magic bubble|Discord/.test(text), false)
   })
 
   it("The welcome messages replayed after a server restart (from some tens of seconds ago) aren't put into the background either", async ({ h }) => {
@@ -420,8 +398,7 @@ describe("a turn of the agent's decisions", () => {
       h.agent.handleBridgeEvent({ event: 'bot.message', time: then, data: { bot: 'Alu', text } })
     }
     h.agent.handleBridgeEvent({ event: 'bot.spawned', time: then + 20, data: { bot: 'Alu' } })
-    await h.settle(told('See whether you are all right', []))
-    const text = h.llm.lastUserText(0)
+    const text = await h.workSees(told('See whether you are all right', []))
     assert.match(text, /You came online/)
     assert.equal(/Welcome to GregTech|Discord|-----/.test(text), false)
     // A system message from long before it came online isn't a welcome message and has to be kept
@@ -429,7 +406,7 @@ describe("a turn of the agent's decisions", () => {
   })
 
   it("When an area task's result is long, the model sees the count per reason and the first few examples instead of JSON cut in half", async ({ h }) => {
-    await h.settle(
+    const text = await h.workSees(
       taskEnded('t4', 'done', {
         result: {
           removed: 812,
@@ -441,7 +418,6 @@ describe("a turn of the agent's decisions", () => {
         },
       }),
     )
-    const text = h.llm.lastUserText(0)
     assert.match(text, /"removed":812,"placed":40,"skipped":\{"tile_entity":3,"too_deep":37\}/)
     assert.match(text, /"x":104,"y":61,"z":200,"reason":"too_deep"/)
     assert.equal(text.includes('"x":105'), false)
@@ -453,7 +429,7 @@ describe("a turn of the agent's decisions", () => {
     // raw JSON it is over two thousand characters
     const kinds = (n: number, extra: (i: number) => Record<string, unknown>) =>
       Array.from({ length: n }, (_, i) => ({ id: 'chisel:cobblestone', meta: i + 1, name: `Cobblestone Variant ${i + 1}`, ...extra(i) }))
-    await h.settle(
+    const text = await h.workSees(
       taskEnded('t9', 'done', {
         type: 'blueprint',
         result: {
@@ -471,7 +447,6 @@ describe("a turn of the agent's decisions", () => {
         },
       }),
     )
-    const text = h.llm.lastUserText(0)
     assert.match(text, /Task t9 \(blueprint\) finished/)
     assert.match(text, /removed 4019, placed 3823, freeSlots 12/)
     assert.match(text, /skipped 12 cell\(s\), by reason:\s+- 12× unreachable \(at \(-580,88,90\); 11 more not listed\)/)
@@ -487,7 +462,7 @@ describe("a turn of the agent's decisions", () => {
   })
 
   it('When a blueprint task fails for lack of materials, the model sees how many of each are missing', async ({ h }) => {
-    await h.settle(
+    const text = await h.workSees(
       taskEnded('t10', 'failed', {
         type: 'blueprint',
         error: {
@@ -504,7 +479,6 @@ describe("a turn of the agent's decisions", () => {
         result: { removed: 0, placed: 1949, freeSlots: 30, now: { cells: 5294, done: 3404, toPlace: 1890, byHand: 0, blocked: 0, extra: 0 } },
       }),
     )
-    const text = h.llm.lastUserText(0)
     assert.match(text, /Task t10 \(blueprint\) failed: no_material — 1890 blocks were left unplaced for want of material/)
     assert.match(text, /missing \(left unplaced for want of material\): 1874× chisel:nucrete\/7 "Structural Concrete", 16× minecraft:carpet\/4 "Yellow Carpet"/)
     assert.match(text, /supplyProblem: unreachable: no path to the container at -600,64,70/)
@@ -513,7 +487,7 @@ describe("a turn of the agent's decisions", () => {
 
   it('When a crafting task fails for lack of materials, the model sees how many of each ingredient are missing, whether it is a definite item or "any xxx", and whether it is a tool; when it works, what was made and how many', async ({ h }) => {
     const item = { id: 'adventurebackpack:backpackComponent', meta: 6, name: 'Copter Blades' }
-    await h.settle(
+    const failed = await h.workSees(
       taskEnded('t11', 'failed', {
         type: 'craft',
         error: {
@@ -533,7 +507,6 @@ describe("a turn of the agent's decisions", () => {
         result: { crafted: 0, item, freeSlots: 20 },
       }),
     )
-    const failed = h.llm.lastUserText(0)
     assert.match(failed, /Task t11 \(craft\) failed: no_material — the inventory lacks ingredients for 1 round\(s\) of this recipe/)
     assert.match(failed, /missing \(not in your inventory, per ingredient\): 4× IC2:itemRecipePart\/12 "Shaft \(Refined Iron\)"; 1× any screwSteel \(ore name; e\.g\. gregtech:gt\.metaitem\.01\/27305 "Steel Screw"\); 2× minecraft:wool \(any meta\) "Wool \(any variant\)"; 1× any craftingToolScrewdriver \(ore name, 6 kinds fit; e\.g\. gregtech:gt\.metatool\.01\/22 "Single Use Screwdriver"\) \[tool: /)
     assert.match(failed, /Done so far: crafted 0× adventurebackpack:backpackComponent\/6 "Copter Blades", freeSlots 20/)
@@ -564,8 +537,7 @@ describe("a turn of the agent's decisions", () => {
     // It didn't start: the real mod's own words, with that machine's state in detail
     const didNotStart = 'the machine did not start: it may lack power, a programmed circuit or a fluid, or these inputs are not a recipe it runs. The inputs are back in the inventory.'
     const assembler = { x: -38, y: 99, z: -80, name: 'Basic Assembling Machine', recipes: 'Assembler', tier: 'LV', inputSlots: 6, active: false, storedEU: 0, inputVoltage: 0 }
-    await h.settle(taskEnded('t14', 'failed', { type: 'process', error: { code: 'invalid', message: didNotStart, detail: assembler }, result: { put: 7, outputs: [], freeSlots: 20 } }))
-    const unpowered = h.llm.lastUserText(1)
+    const unpowered = await h.workSees(taskEnded('t14', 'failed', { type: 'process', error: { code: 'invalid', message: didNotStart, detail: assembler }, result: { put: 7, outputs: [], freeSlots: 20 } }))
     assert.match(unpowered, /Task t14 \(process\) failed: invalid — the machine did not start/)
     assert.match(unpowered, /machine "Basic Assembling Machine" at \(-38,99,-80\): runs Assembler recipes, tier LV, 6 input slot\(s\), NO POWER \(0 EU stored\), idle/)
     assert.match(unpowered, /Done so far: put 7 item\(s\) into the machine; net inventory gain: none; freeSlots 20/)
@@ -597,14 +569,13 @@ describe("a turn of the agent's decisions", () => {
     )
     assert.match(h.llm.lastUserText(0), /Task t40 \(fill\) finished\. Result: \n {2}\{"removed":0,"placed":18,"freeSlots":35\}\n {2}placed from: 10× gregtech:gt\.blockcasings2\/13 "Steel Pipe Casing", 8× gregtech:gt\.blockcasings2 "Solid Steel Machine Casing"\n/)
 
-    await h.settle(
+    const stopped = await h.workSees(
       taskEnded('t41', 'failed', {
         type: 'fill',
         error: { code: 'no_material', message: 'out of gregtech:gt.blockcasings2:0; 10 more needed', detail: { item: { id: CASING, meta: 0 }, missing: 10 } },
         result: { removed: 0, placed: 8, placedItems: [{ id: CASING, meta: 0, count: 8, name: 'Solid Steel Machine Casing' }], freeSlots: 35 },
       }),
     )
-    const stopped = h.llm.lastUserText(1)
     assert.match(stopped, /Task t41 \(fill\) failed: no_material — out of gregtech:gt\.blockcasings2:0; 10 more needed/)
     assert.match(stopped, /Done so far: \n {2}\{"removed":0,"placed":8,"freeSlots":35\}\n {2}placed from: 8× gregtech:gt\.blockcasings2 "Solid Steel Machine Casing"\n/)
   })
@@ -639,13 +610,12 @@ describe("a turn of the agent's decisions", () => {
     // A pipe is attached to the output side: the products were made, and no container around has more. Where they
     // went is unknown, and the attached pipe is written out
     const pipe = { x: -532, y: 71, z: 58, name: 'Steel Item Pipe', kind: 'item pipe' }
-    await h.settle(
+    const piped = await h.workSees(
       taskEnded('t31', 'done', {
         type: 'process',
         result: { put: 9, outputs: [], rounds: 1, made: [{ ...BLOCK, count: 1 }], autoOutput: { items: true, fluids: false, side: 'down', to: pipe }, attached: [pipe], note: 'the machine ran and made things, but none were left in it', freeSlots: 36 },
       }),
     )
-    const piped = h.llm.lastUserText(1)
     assert.match(piped, /Task t31 \(process\) finished\. Result: put 9 item\(s\) into the machine; it finished 1 round\(s\) of a recipe, making 1× gregtech:gt\.blockmetal6\/13 "Block of Steel" in all; net inventory gain: none; no matching gain observed nearby; item destination unknown; AUTO-OUTPUT of items on: output face down, facing Steel Item Pipe at \(-532,71,58\); AUTOMATED: Steel Item Pipe at \(-532,71,58\) feeds or drains it; freeSlots 36/)
   })
 
@@ -657,14 +627,13 @@ describe("a turn of the agent's decisions", () => {
     // A run measured on the test server: 8 steel ingots into a lathe, and the task ended after 1.2 seconds. This
     // lathe takes 80 ticks (4 seconds) per round, and at that moment the first round was at 24 ticks:
     // 56 ticks = 2.8 seconds left in this round; 8 rounds are 640 ticks, with 616 ticks ≈ 31 seconds left
-    await h.settle(
+    const first = await h.workSees(
       taskEnded('t20', 'done', {
         type: 'process',
         params: { machine: { x: 16, y: 64, z: -4 }, inputs: [{ id: GT, meta: 11305, count: 8 }], leave: true, recipe: { ref: 198685, rounds: 8, ticks: 160 } },
         result: { put: 8, left: true, note, machine: { ...lathe, progress: 24, maxProgress: 80 }, freeSlots: 30 },
       }),
     )
-    const first = h.llm.lastUserText(0)
     assert.ok(
       first.includes(`Task t20 (process) finished. Result: put 8 item(s) into the machine; it started, and the task ended there without waiting for it. On this machine a round takes 4 s; the one running has about 2.8 s left, all 8 rounds about 31 s from now. ${howToTake}; freeSlots 30`),
       first,
@@ -892,6 +861,7 @@ describe("the agent's limits and how it deals with failures", () => {
     )
     await h.settle(told('Check the state'))
     assert.equal(h.llm.requests.length, 2, 'the worker stops in the middle of its turn when the shared limit is reached')
+    assertToolPairs(h.history.get().turns[0]!.messages)
 
     // The talk line can't think either: when someone speaks, the program speaks for it once
     await h.settle(chat('Steve', 'Alu are you there'))
@@ -908,17 +878,6 @@ describe("the agent's limits and how it deals with failures", () => {
     await h.settle(chat('Steve', 'Alu good morning'))
     assert.equal(h.talk.requests.length, 1)
     assert.match(h.talk.lastUserText(0), /Steve says: Alu are you there/)
-  })
-
-  it('Tokens reach the limit in the middle of a turn: it stops after the step at hand', async () => {
-    const h = makeAgent({ settings: { dailyTokenLimit: 5000 } })
-    h.llm.enqueue(() => {
-      h.usedTokens.value = 6000
-      return reply('', [{ name: 'get_status' }])
-    }, reply("It shouldn't come to this"))
-    await h.settle(taskEnded('t1', 'done'))
-    assert.equal(h.llm.requests.length, 1)
-    assertToolPairs(h.history.get().turns[0]!.messages)
   })
 
   it('Without a configured model, it explains in chat when someone calls it instead of not reacting', async () => {

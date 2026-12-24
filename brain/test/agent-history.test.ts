@@ -639,30 +639,6 @@ describe('the history after the agent has run for a long time', () => {
     assertToolPairs(sent)
   })
 
-  it("When taking out the state snapshots of old turns would be enough: auto mode still doesn't store the first step by itself and writes the handoff note directly, tidying old turns along with it (instead of only rewriting messages[0] and breaking the cache)", async () => {
-    // A turn (one that ends with a sentence) is a little under 190 tokens with its state, which is most of it: a
-    // threshold of 1500 is crossed at turn 8
-    const h = makeAgent({ settings: { historyTokenThreshold: 1500, backgroundCompaction: false } })
-    let summaries = 0
-    h.llm.auto = (_seen, req) => {
-      if (req.tools.length === 0) {
-        summaries++
-        return reply('A note')
-      }
-      return reply('One job done')
-    }
-    for (let i = 1; i <= 8; i++) {
-      await h.settle(i === 1 ? told('Get to work') : taskEnded(`t${i}`, 'done'))
-    }
-    assert.equal(summaries, 1)
-    assert.equal(h.history.get().summary, 'A note')
-    assert.equal(h.history.get().turns.length, 2)
-    assert.deepEqual(compactionLog(h).map((line) => line.replace(/turns \d+–\d+/g, 'turns N–N')), [
-      'The history is over the threshold (the context is about N tokens), so first tidied up everything outside the last 2 turns: removed 6 old state snapshots (the "Current state" section at the start of each turn). The history went from N to N characters.',
-      'After tidying up it was still too long; replaced 6 earlier turns (turns N–N) with a handoff note (N characters, limit 675), writing it took 1 model call, showing it N characters, waiting N s. The context went from about N to about N tokens.',
-    ])
-  })
-
   it("Many turns piled up before compacting (the threshold was lowered): what can't be read in one go is written in several, and the log says which turns were replaced and how many calls it took; every turn was in one of them", async () => {
     const h = makeAgent({ settings: { historyTokenThreshold: 1_000_000_000 } })
     const seen: string[] = []

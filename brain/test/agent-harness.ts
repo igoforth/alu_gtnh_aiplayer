@@ -299,6 +299,8 @@ export interface AgentHarness {
   dir: string
   /** Hands over these events and waits until both lines are idle again. */
   settle(...events: AgentEvent[]): Promise<void>
+  /** settle, and then everything the work line's model was shown last. */
+  workSees(...events: AgentEvent[]): Promise<string>
   /**
    * What happens while the model's own get_status of the next turn runs (the first bot.status of a turn is the state
    * snapshot it starts with). Asked for once.
@@ -482,6 +484,10 @@ export function makeAgent(opts: MakeAgentOptions = {}): AgentHarness {
     settle: (...events) => {
       for (const event of events) agent.handleEvent(event)
       return agent.whenIdle()
+    },
+    workSees: async (...events) => {
+      await harness.settle(...events)
+      return llm.lastUserText(llm.requests.length - 1)
     },
     whileCheckingStatus: (act) => {
       const status = game.handlers['bot.status']!

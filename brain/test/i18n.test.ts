@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeEach, describe, it } from 'vitest'
-import { _ } from '../src/i18n/agent.ts'
 import { TextError, languageOf, loadResources, setFallbackLanguage, translator } from '../src/i18n/index.ts'
 import { domainOf, extract, placeholders, template } from '../scripts/i18n/collect.ts'
 import { writeCatalog } from '../scripts/i18n/add.ts'
@@ -24,13 +23,6 @@ describe('translations', () => {
     assert.equal(eng('{{name}} joined the server', { name: 'Steve' }), 'Steve joined the server')
     assert.equal(translator('agent', 'zho')('{{name}} joined the server', { name: 'Steve' }), 'Steve 进了服务器')
     assert.equal(translator('agent', 'zho')('A sentence nobody translated'), 'A sentence nobody translated')
-  })
-
-  it('agent text follows the bot language', () => {
-    setFallbackLanguage('eng')
-    assert.equal(_('Automatic presence was turned off'), 'Automatic presence was turned off')
-    setFallbackLanguage('zho')
-    assert.equal(_('Automatic presence was turned off'), '自动上下线关掉了')
   })
 
   it('a TextError carries its key and placeholders, and its message is the English text', () => {

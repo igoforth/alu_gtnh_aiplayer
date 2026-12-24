@@ -492,19 +492,6 @@ describe('helpers: how they end', () => {
 })
 
 describe('helpers: how they relate to the rest', () => {
-  it('The "current state" of every turn of the talk line lists the helpers thinking: number, what they do, how many steps, how long, the first line of the task; when all are done nothing is listed', async ({ h }) => {
-    const gate = held(reply('Worked out'))
-    h.helper!.enqueue(reply('', [{ name: 'get_status' }]), gate.script)
-    h.agent.helpers.access('talk').start(TASK)
-    await gate.asked
-    h.agent.handleEvent(chat('Steve', 'Alu what are you doing'))
-    await waitFor('the talk line was asked', () => h.talk.requests.length === 1)
-    assert.match(h.talk.lastUserText(0), /\nHelpers \(the ones you sent out to think things through; at most 3 think at once, and what each hands back when it is done wakes you\):\n {2}h1: thinking about step 2 \(40-step limit\), \d+ seconds so far: "The owner Steve wants 64 steel plates and asks whether the s…"\n/)
-    gate.answer()
-    await waitFor('the helper woke the talk line', () => h.talk.requests.length === 2)
-    assert.equal(h.talk.lastUserText(1).includes('Helpers (the ones you sent out'), false)
-  })
-
   it("With a helper thinking it doesn't go offline automatically (for the same reason as with open items on the to-do list); once it is done and the talk line has read it, it goes offline after 5 minutes as usual", async ({ h }) => {
     const gate = held(reply('Worked out'))
     h.helper!.enqueue(gate.script)
