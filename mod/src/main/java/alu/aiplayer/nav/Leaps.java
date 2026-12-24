@@ -15,12 +15,10 @@ public final class Leaps {
 
     private Leaps() {}
 
-    /** Half the body's width, and what it may be off the line of the jump as it goes. */
-    private static final double BESIDE = 0.45;
+    /** Half the body's width and a little, as beside a line that is walked: what has to be open beside the jump. */
+    private static final double BESIDE = 0.35;
     /** How far the middle of a body may be from the middle of a block, on either axis, and still stand on it. */
     private static final double ON_BLOCK = 0.8;
-    /** How far past the first place it can stand a jump has to come down to be planned. */
-    public static final double SPARE = 0.12;
     /** With this much to spare a jump also holds when a ceiling cuts its top short by a tick. */
     private static final double ROOMY = 0.45;
     /** The furthest back along its line a jump is run at from, in blocks. */
@@ -132,7 +130,7 @@ public final class Leaps {
 
     private static Jump best(Offset o, double rise, boolean canRun, int behind, double pace, double last) {
         // First a way with room to spare, which also holds under a low ceiling; failing that, one that just works.
-        for (double spare : new double[] { ROOMY, SPARE }) {
+        for (double spare : new double[] { ROOMY, 0 }) {
             for (int back = 0; back <= behind; back++) {
                 for (int run = back == 0 ? 0 : 1; run <= (canRun ? 1 : 0); run++) {
                     // The body starts within a little of where it means to: the jump has to work from all of that.
@@ -155,7 +153,7 @@ public final class Leaps {
 
     /**
      * By how much the best way of making this jump clears the first place it can stand on the other floor; negative
-     * when every way falls short. A jump is planned from {@link #SPARE} up.
+     * when every way falls short, which is when the jump is not planned.
      */
     public static double clears(Offset o, double rise, boolean canRun, int floorBehind, double pace, double reach) {
         double last = Math.min(o.onBlock, Math.max(0, reach));

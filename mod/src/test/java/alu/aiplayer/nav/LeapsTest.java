@@ -69,9 +69,10 @@ class LeapsTest {
 
     @Test
     void halfABlockOfHeightCountsForSlabs() {
-        // Onto a slab is half a block up: three cells are still crossed with a run, and a block and a half is too high.
+        // Onto a slab is half a block up: three cells are still crossed at a run, with less to spare than on the
+        // level, and a block and a half is too high.
         assertNotNull(straight(3, 0.5, true, 2));
-        assertNull(straight(3, 0.5, true, 0));
+        assertTrue(straight(3, 0.5, true, 2).spare < straight(3, 0, true, 2).spare);
         assertNull(straight(1, 1.5, true, 2));
     }
 
@@ -116,11 +117,11 @@ class LeapsTest {
     @Test
     void howFarAJumpClearsTheEdgeIsWhatDecidesWhetherItIsPlanned() {
         Leaps.Offset three = Leaps.offset(4, 0), five = Leaps.offset(6, 0);
-        assertTrue(Leaps.clears(three, 0, true, 0, 1, 0.8) >= Leaps.SPARE);
+        assertTrue(Leaps.clears(three, 0, true, 0, 1, 0.8) >= 0);
         assertEquals(Leaps.jump(three, 0, true, 0, 1).spare, Leaps.clears(three, 0, true, 0, 1, 0.8), 0.5);
         // Five open blocks on the level: no way of making it comes down on the other floor.
         assertNull(Leaps.jump(five, 0, true, 2, 1));
-        assertTrue(Leaps.clears(five, 0, true, 2, 1, 0.8) < Leaps.SPARE);
+        assertTrue(Leaps.clears(five, 0, true, 2, 1, 0.8) < 0);
     }
 
     @Test

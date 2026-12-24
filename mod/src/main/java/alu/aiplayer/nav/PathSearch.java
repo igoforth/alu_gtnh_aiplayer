@@ -469,8 +469,7 @@ public final class PathSearch {
                 .append(") is in the way of the body").toString();
         }
         double clears = Leaps.clears(notMadeOffset, notMadeRise, canRun, notMadeBehind, pace, notMadeReach);
-        if (clears < 0) sb.append(clears <= -0.99 ? "it does not reach" : String.format(java.util.Locale.ROOT, "it comes down %.2f blocks short", -clears));
-        else sb.append(String.format(java.util.Locale.ROOT, "it would clear the edge by %.2f blocks, and %.2f is asked of a jump", clears, Leaps.SPARE));
+        sb.append(clears <= -0.99 ? "it does not reach" : String.format(java.util.Locale.ROOT, "it comes down %.2f blocks short", Math.max(0, -clears)));
         if (!canRun) sb.append("; the body cannot run now");
         else if (notMadeBehind < Leaps.FURTHEST_BACK) sb.append("; there is floor to run up on for ").append(notMadeBehind).append(notMadeBehind == 1 ? " block" : " blocks").append(" behind the take-off");
         if (notMadeReach < 0.79) sb.append("; the top it leaves ends short of its block's edge on that side");
