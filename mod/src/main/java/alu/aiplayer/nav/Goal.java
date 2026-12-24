@@ -19,6 +19,9 @@ public abstract class Goal {
             net.minecraft.util.MathHelper.floor_double(p.posZ));
     }
 
+    /** How far from the middle of its last cell a walk may end. */
+    private static final double ARRIVAL = 0.3;
+
     /** Pickup uses the player's collision query, not the map destination's symmetric height slack. */
     public static Goal pickup(final net.minecraft.entity.player.EntityPlayerMP p,
         final net.minecraft.util.AxisAlignedBB item) {
@@ -27,9 +30,14 @@ public abstract class Goal {
 
             @Override
             public boolean reached(int x, int y, int z) {
+                // The cell the body is in counts as it stands there, which may be off the middle. Any other cell is
+                // one it walks to, and it ends a walk within ARRIVAL of the middle: in range from all of that.
+                if (x == net.minecraft.util.MathHelper.floor_double(p.posX)
+                    && y == net.minecraft.util.MathHelper.floor_double(p.posY + 0.01)
+                    && z == net.minecraft.util.MathHelper.floor_double(p.posZ)) return reached(p);
                 return net.minecraft.util.AxisAlignedBB
                     .getBoundingBox(x + 0.5 - half, y, z + 0.5 - half, x + 0.5 + half, y + p.height, z + 0.5 + half)
-                    .expand(1, 0.5, 1).intersectsWith(item);
+                    .expand(1 - ARRIVAL, 0.5, 1 - ARRIVAL).intersectsWith(item);
             }
 
             @Override

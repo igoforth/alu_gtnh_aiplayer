@@ -314,40 +314,40 @@ public final class PathFollower {
         return Status.MOVING;
     }
 
-    /** How far past the middle of the cell it leaves the feet are when the jump is made: the edge is at 0.5. */
-    private static final double LEAP_TAKE_OFF = 0.4;
     /**
      * Speed along the line of a jump from which a body counts as already coming at it. Read between ticks, after
      * the floor has taken its share: a walk leaves 0.12 of its 0.22 blocks a tick, a run 0.15 of its 0.28.
      */
     private static final double LEAP_RUNNING = 0.1;
-    /** Ticks in the air of a jump that lands at the height it left. */
-    private static final int LEAP_AIR_TICKS = 12;
 
     /**
-     * Jumps across a gap, as a player does: stands in line with it and still (for the widest, a cell back, so that
-     * there is a run), goes at the edge, running when the gap is two cells or more, jumps just before the edge, and
-     * in the air holds forward only for as long as its speed would not carry it past the middle of the floor it
-     * lands on. A jump that comes down anywhere else is told to the navigator, which keeps off that edge.
+     * Jumps across a gap, as a player does: stands in line with it and still (for the longest, a cell back, so that
+     * there is a run), goes at the edge, running when the way is long, jumps just before the line leaves the floor,
+     * and in the air holds forward only for as long as its speed would not carry it past the middle of the floor it
+     * lands on. The floor may lie at an angle, one higher, or lower. A jump that comes down anywhere else is told
+     * to the navigator, which keeps off that edge.
      */
     private Status leap(NavWorld nav, EntityPlayerMP p, Step s, int px, int py, int pz) {
-        int dx = Integer.signum(s.x - px), dz = Integer.signum(s.z - pz);
-        int gap = Math.abs(s.x - px) + Math.abs(s.z - pz) - 1;
-        boolean run = gap >= 2;
-        double along = (p.posX - (px + 0.5)) * dx + (p.posZ - (pz + 0.5)) * dz;
-        double speed = p.motionX * dx + p.motionZ * dz;
+        int ox = s.x - px, oz = s.z - pz, dy = s.y - py;
+        double length = Math.sqrt(ox * ox + oz * oz), ux = ox / length, uz = oz / length;
+        boolean run = Leaps.runs(ox, oz, dy);
+        double takeOff = Leaps.takeOff(ox, oz);
+        double rx = p.posX - (px + 0.5), rz = p.posZ - (pz + 0.5);
+        double along = rx * ux + rz * uz;
+        double speed = p.motionX * ux + p.motionZ * uz;
         // Coming at the gap already, in line with it and at speed: that is the run. Stopping to line up is for a
         // body that comes from the side or stands.
-        double aside = Math.abs((p.posX - (px + 0.5)) * dz) + Math.abs((p.posZ - (pz + 0.5)) * dx);
-        if (leapStage == 0 && p.onGround && aside <= 0.2 && speed >= LEAP_RUNNING && along <= LEAP_TAKE_OFF - 0.1) leapStage = 1;
+        double aside = Math.abs(rx * uz - rz * ux);
+        if (leapStage == 0 && p.onGround && aside <= 0.2 && speed >= LEAP_RUNNING && along <= takeOff - 0.1) leapStage = 1;
         if (leapStage == 0) {
-            int bx = px - dx, bz = pz - dz;
-            boolean back = gap >= 3 && nav.cls(bx, py - 1, bz) == NavWorld.SOLID
+            int bx = px - (int) Math.round(ux), bz = pz - (int) Math.round(uz);
+            boolean back = length >= 3.9 && nav.cls(bx, py - 1, bz) == NavWorld.SOLID
                 && nav.passable(bx, py, bz)
                 && nav.passable(bx, py + 1, bz);
-            double fx = (back ? bx : px) + 0.5, fz = (back ? bz : pz) + 0.5;
-            double ox = p.posX - fx, oz = p.posZ - fz;
-            if (!p.onGround || ox * ox + oz * oz > 0.12 * 0.12) {
+            // A cell back along the line of the jump, which is not the middle of that cell when the line is slanted.
+            double fx = px + 0.5 - (back ? ux : 0), fz = pz + 0.5 - (back ? uz : 0);
+            double sx = p.posX - fx, sz = p.posZ - fz;
+            if (!p.onGround || sx * sx + sz * sz > 0.12 * 0.12) {
                 bot.motion.moveToward(p, fx, fz);
                 return Status.MOVING;
             }
@@ -360,7 +360,7 @@ public final class PathFollower {
         if (leapStage == 1) {
             bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
             bot.motion.sprint = run;
-            if (p.onGround && along >= LEAP_TAKE_OFF) {
+            if (p.onGround && along >= takeOff) {
                 bot.motion.jump = true;
                 leapStage = 2;
                 leapAirTicks = 0;
@@ -369,10 +369,17 @@ public final class PathFollower {
         }
         if (p.onGround || p.isInWater()) {
             // Still on the floor it left: the jump has not happened yet (something overhead, a tick late).
-            if (p.onGround && along < 0.8 && MathHelper.floor_double(p.posY + 0.01) == py) {
+            if (p.onGround && along < takeOff + 0.4 && MathHelper.floor_double(p.posY + 0.01) == py) {
                 bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
                 bot.motion.sprint = run;
                 bot.motion.jump = true;
+                return Status.MOVING;
+            }
+            // Down on the lip of the floor it jumped for, short of that cell: the jump is made, walk on to the middle.
+            if (p.onGround && MathHelper.floor_double(p.posY + 0.01) == s.y
+                && Math.abs(p.posX - (s.x + 0.5)) < 0.8
+                && Math.abs(p.posZ - (s.z + 0.5)) < 0.8) {
+                bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
                 return Status.MOVING;
             }
             missedLeapFrom = NavWorld.key(px, py, pz);
@@ -380,8 +387,8 @@ public final class PathFollower {
         }
         // With the keys let go a body in the air keeps 0.91 of its speed across each tick: how far that still takes
         // it in the ticks left of the jump.
-        double glide = 0.91 * (1 - Math.pow(0.91, Math.max(0, LEAP_AIR_TICKS - ++leapAirTicks))) / 0.09;
-        if (along + speed * glide < gap + 1) {
+        double glide = 0.91 * (1 - Math.pow(0.91, Math.max(0, Leaps.airTicks(dy) - ++leapAirTicks))) / 0.09;
+        if (along + speed * glide < length) {
             bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
             bot.motion.sprint = run;
         }
@@ -463,7 +470,7 @@ public final class PathFollower {
         if (across(p, s) > WALK_RUN_UNTIL) return true;
         if (index + 1 >= steps.size()) return false;
         Step next = steps.get(index + 1);
-        return next.move == PathSearch.LEAP && Math.abs(next.x - s.x) + Math.abs(next.z - s.z) > 2;
+        return next.move == PathSearch.LEAP && Leaps.runs(next.x - s.x, next.z - s.z, next.y - s.y);
     }
 
     /** Whether the flight ends in this step's cell: no step of flight follows it. */

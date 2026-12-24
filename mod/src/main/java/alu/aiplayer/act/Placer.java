@@ -437,6 +437,35 @@ public final class Placer {
         return isReplaceable(w, x, y, z) ? Result.REJECTED : Result.PLACED;
     }
 
+    /**
+     * Whether a body could stand anywhere within reach for {@link #placeBy}: a cell with room for feet and head from
+     * which the click reaches and the look is the wanted one. Whether there is a way to that cell is the walk's to
+     * find; false here means no walk can help.
+     */
+    public static boolean roomToClick(World w, int x, int y, int z, int against, int look) {
+        List<int[]> supports = supports(w, x, y, z, against);
+        if (supports.isEmpty()) return false;
+        int r = (int) Math.ceil(Reach.PLANNING_REACH) + 1;
+        for (int sy = y - r; sy <= y + r; sy++) {
+            if (sy < 0 || sy > 254) continue;
+            for (int sx = x - r; sx <= x + r; sx++) {
+                for (int sz = z - r; sz <= z + r; sz++) {
+                    if (sx == x && sz == z && (sy == y || sy + 1 == y)) continue;
+                    if (clickFrom(supports, sx + 0.5, sy, sz + 0.5, look, Reach.PLANNING_REACH) == null) continue;
+                    if (!w.blockExists(sx, sy, sz)) continue;
+                    if (roomFor(w, sx, sy, sz) && roomFor(w, sx, sy + 1, sz)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean roomFor(World w, int x, int y, int z) {
+        return !w.getBlock(x, y, z)
+            .getMaterial()
+            .blocksMovement();
+    }
+
     /** Where to stand for {@link #placeBy}; null when the block to click is not there. */
     public static Goal clickGoal(World w, final int x, final int y, final int z, int against, final int look) {
         final List<int[]> supports = supports(w, x, y, z, against);

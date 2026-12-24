@@ -88,8 +88,6 @@ public final class PathSearch {
     private static final int[] FLY_RUNS = { 1, 2, 4, 8, 16 };
     /** Flight is planned below this height only. */
     private static final int FLY_CEILING = 250;
-    /** The widest gap jumped: a running jump clears three cells with room to spare, four only with a long run. */
-    private static final int WIDEST_LEAP = 3;
     /** Getting in line with the gap and still, on top of the way across. */
     private static final double LEAP_COST = 6.0;
     private static final double HEURISTIC_WEIGHT = 1.3;
@@ -140,6 +138,14 @@ public final class PathSearch {
     private final boolean swim;
     private final boolean fly;
     private final java.util.Set<Long> noLeapFrom;
+    /** Whether the body can run now: the long jumps are made at a run only. */
+    private boolean canRun = true;
+
+    /** Tells the search whether the body can run (it cannot when hungry or blinded). */
+    public PathSearch canRun(boolean can) {
+        canRun = can;
+        return this;
+    }
     private final Map<Long, Node> nodes = new HashMap<>();
     private final PriorityQueue<Entry> open = new PriorityQueue<>();
     private final Node start;
@@ -313,24 +319,68 @@ public final class PathSearch {
     }
 
     /**
-     * Jumps from a floor across cells without one. A jump rises 1.25, so the way has to be open three cells high,
-     * over the floor it leaves and the one it lands on too. The widest is run at from the cell behind, which has to
-     * be a floor as well.
+     * Jumps from a floor across cells without one, straight or at an angle, onto a floor at the same height, one
+     * higher, or as far down as the drop limit lets a planned drop go. A jump rises 1.25, so the way has to be open
+     * three cells high over the floor it leaves and over the cells it crosses, and over the floor it lands on from
+     * that floor up. The longest are run at from the cell behind, which has to be a floor as well.
      */
     private void leapFrom(Node n) {
         int x = n.x, y = n.y, z = n.z;
         if (!openAbove(x, y, z)) return;
-        for (int[] d : DIRS) {
-            for (int gap = 1; gap <= WIDEST_LEAP; gap++) {
-                int gx = x + d[0] * gap, gz = z + d[1] * gap;
-                if (!gapToLeap(gx, y, gz)) break;
-                int lx = gx + d[0], lz = gz + d[1];
-                if (stand(lx, y, lz) != 1 || !openAbove(lx, y, lz)) continue;
-                if (gap == WIDEST_LEAP && stand(x - d[0], y, z - d[1]) == 0) break;
-                relax(n, lx, y, lz, LEAP, WALK * (gap + 1) + JUMP + LEAP_COST);
-                break;
+        // Only from where the floor ends: elsewhere walking is the way.
+        boolean atEdge = false;
+        for (int[] d : DIRS) if (gapToLeap(x + d[0], y, z + d[1])) atEdge = true;
+        if (!atEdge) return;
+        for (Leaps.Offset o : Leaps.OFFSETS) {
+            int lx = x + o.dx, lz = z + o.dz;
+            int dy = landing(lx, y, lz);
+            if (dy == NO_LANDING || !Leaps.within(o, dy)) continue;
+            // A body that cannot run (hungry, blinded) makes only the jumps that are walked.
+            if (!canRun && Leaps.runs(o.dx, o.dz, dy)) continue;
+            if (Leaps.needsHeadroom(o, dy) && nav.cls(x, y + 3, z) != NavWorld.OPEN) continue;
+            if (!crosses(o, x, y, z, dy)) continue;
+            if (Leaps.needsRunUp(o, dy)) {
+                int bx = x - (int) Math.round(o.dx / o.length), bz = z - (int) Math.round(o.dz / o.length);
+                if (stand(bx, y, bz) == 0) continue;
             }
+            relax(n, lx, y + dy, lz, LEAP, WALK * (o.length + 1) + JUMP + LEAP_COST + FALL_PER_BLOCK * Math.max(0, -dy));
         }
+    }
+
+    private static final int NO_LANDING = Integer.MIN_VALUE;
+
+    /**
+     * How much higher (negative: lower) than y the floor is that a jump toward this column lands on, with the way
+     * down to it open; NO_LANDING when there is none within a jump up and the drop limit.
+     */
+    private int landing(int x, int y, int z) {
+        if (stand(x, y + 1, z) == 1 && openAbove(x, y + 1, z)) return 1;
+        if (!openAbove(x, y, z)) return NO_LANDING;
+        for (int k = 0; k <= Math.min(maxDrop, Leaps.DEEPEST); k++) {
+            if (nav.cls(x, y - k, z) != NavWorld.OPEN) return NO_LANDING;
+            if (stand(x, y - k, z) == 1) return nav.nearHazard(x, y - k, z) ? NO_LANDING : -k;
+        }
+        return NO_LANDING;
+    }
+
+    /**
+     * Whether the body can pass over the cells between the two floors, and at least one of them has no floor (with
+     * a floor all the way it is a walk). The way is open from the floor it leaves up, and near a floor it comes down
+     * to, from that floor up.
+     */
+    private boolean crosses(Leaps.Offset o, int x, int y, int z, int dy) {
+        boolean gap = false;
+        for (int[] c : o.over) {
+            int cx = x + c[0], cz = z + c[1];
+            if (nav.nearHazard(cx, y, cz)) return false;
+            // Going up, the body is not yet a block higher when its front comes over the cells near the landing:
+            // they are open from the height it left, as the rest of the way is.
+            int lowest = c[2] == 1 && dy < 0 ? y + dy : y;
+            int highest = y + 2 + (Leaps.needsHeadroom(o, dy) ? 1 : 0);
+            for (int cy = lowest; cy <= highest; cy++) if (nav.cls(cx, cy, cz) != NavWorld.OPEN) return false;
+            if (stand(cx, y, cz) == 0) gap = true;
+        }
+        return gap;
     }
 
     private boolean openAbove(int x, int y, int z) {

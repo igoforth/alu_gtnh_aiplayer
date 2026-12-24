@@ -237,7 +237,7 @@ public final class Navigator {
                 maxDrop(),
                 swim,
                 mayFly,
-                noLeapFrom);
+                noLeapFrom).canRun(bot.motion.canSprint(p));
         }
 
         PathSearch.Status st = search.step(budget());

@@ -104,11 +104,9 @@ public final class Motion {
         boolean run = sprint && !sneak
             && forward >= SPRINT_FORWARD
             && !p.isInWater()
-            && !p.isPotionActive(Potion.blindness)
             && !p.isUsingItem()
             && !p.capabilities.isFlying
-            && p.getFoodStats()
-                .getFoodLevel() > SPRINT_MIN_FOOD;
+            && canSprint(p);
         if (p.isSprinting() != run) p.setSprinting(run);
     }
 
@@ -137,5 +135,11 @@ public final class Motion {
 
     private static float clampDelta(float delta, float maxStep) {
         return delta > maxStep ? maxStep : (delta < -maxStep ? -maxStep : delta);
+    }
+
+    /** Whether the body could run if it went forward on land: fed enough and able to see. */
+    public boolean canSprint(EntityPlayerMP p) {
+        return !p.isPotionActive(Potion.blindness) && p.getFoodStats()
+            .getFoodLevel() > SPRINT_MIN_FOOD;
     }
 }
