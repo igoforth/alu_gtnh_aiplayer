@@ -201,7 +201,7 @@ msgid ", showing it {{chars}} characters"
 msgstr ""
 
 #. Keep the placeholders: {{tasks}}
-#: src/agent/run-log.ts:206
+#: src/agent/run-log.ts:199
 msgid ", tasks started: {{tasks}}"
 msgstr ""
 
@@ -211,7 +211,7 @@ msgid ", waiting {{seconds}} s"
 msgstr ""
 
 #. Keep the placeholders: {{seconds}} {{waits}}
-#: src/agent/run-log.ts:207
+#: src/agent/run-log.ts:200
 msgid ", waits: {{waits}} ({{seconds}} s in all)"
 msgstr ""
 
@@ -333,7 +333,7 @@ msgid "; the rest that should have been replaced was not written ({{error}}), {{
 msgstr ""
 
 #. Keep the placeholders: {{tool}}
-#: src/agent/run-log.ts:209
+#: src/agent/run-log.ts:202
 msgid "; waiting for {{tool}}"
 msgstr ""
 
@@ -373,7 +373,7 @@ msgstr ""
 msgid "A record of how this base makes things: what the owner taught, and what you decided yourself. total_materials follows this record when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry."
 msgstr ""
 
-#: src/main.ts:342
+#: src/main.ts:317
 msgid "A reminder it set is due"
 msgstr ""
 
@@ -390,7 +390,7 @@ msgstr ""
 msgid "A trial write is already running on this line; wait for it to come back"
 msgstr ""
 
-#: src/main.ts:342
+#: src/main.ts:317
 msgid "A watcher it set triggered"
 msgstr ""
 
@@ -432,7 +432,7 @@ msgid "Also recorded: {{things}}. base_methods has the details."
 msgstr ""
 
 #. Keep the placeholders: {{input}} {{text}}
-#: src/agent/run-log.ts:280
+#: src/agent/run-log.ts:278
 msgid ""
 "Arguments: {{input}}\n"
 "\n"
@@ -465,7 +465,7 @@ msgstr ""
 msgid "Below is the last thing it wrote before the error."
 msgstr ""
 
-#: src/main.ts:238
+#: src/main.ts:222
 msgid "Brain upgrade: from this start on, the brain has a talk line and a work line. The old conversation history and unfinished events go to the work line (the queued \"someone spoke\" events go to the talk line), and the talk line starts with an empty history; memory and manuals are shared by both lines and are still there."
 msgstr ""
 
@@ -511,7 +511,7 @@ msgid "Compacting history"
 msgstr ""
 
 #. Keep the placeholders: {{version}}
-#: src/main.ts:499
+#: src/main.ts:463
 msgid "Connected to the game server (mod {{version}})."
 msgstr ""
 
@@ -879,11 +879,11 @@ msgid "List every member of your squad the game server has stored, running or no
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/main.ts:520
+#: src/main.ts:484
 msgid "Lost the connection to the game server ({{error}}); reconnecting."
 msgstr ""
 
-#: src/main.ts:521
+#: src/main.ts:485
 msgid "Lost the connection to the game server; reconnecting."
 msgstr ""
 
@@ -1098,7 +1098,7 @@ msgstr ""
 msgid "Pressed in order, e.g. enter, ctrl+c, ctrl+d, up, tab."
 msgstr ""
 
-#: src/agent/run-log.ts:187
+#: src/agent/run-log.ts:180
 msgid "Program"
 msgstr ""
 
@@ -1126,7 +1126,7 @@ msgstr ""
 msgid "Return at once; the outcome wakes you."
 msgstr ""
 
-#: src/agent/run-log.ts:187
+#: src/agent/run-log.ts:180
 msgid "Routine"
 msgstr ""
 
@@ -1151,7 +1151,7 @@ msgid "Routine {{id}} ({{name}}) stopped: {{ending}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{id}} {{task}}
-#: src/agent/routine.ts:541
+#: src/agent/routine.ts:540
 msgid "Routine {{id}} could not cancel its task {{task}} when it stopped: {{error}}"
 msgstr ""
 
@@ -1372,7 +1372,7 @@ msgstr ""
 msgid "The brain stopped or restarted before it finished."
 msgstr ""
 
-#: src/main.ts:534
+#: src/main.ts:498
 msgid "The bridge connection settings changed; reconnecting with the new settings."
 msgstr ""
 
@@ -1473,7 +1473,7 @@ msgid "The handoff note written in the background was not used: in the {{seconds
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/bridge/client.ts:333
+#: src/bridge/client.ts:332
 msgid "The handshake failed: {{error}}"
 msgstr ""
 
@@ -1689,7 +1689,7 @@ msgid "The todo list has had the same open items for two turns in a row, with no
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/bridge/client.ts:333
+#: src/bridge/client.ts:332
 msgid "The token was refused (unauthorized): {{error}}"
 msgstr ""
 
@@ -1839,7 +1839,7 @@ msgid "Tried to bring {{bot}} online by itself ({{reason}}), but it failed: {{er
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{name}}
-#: src/main.ts:457
+#: src/main.ts:421
 msgid "Tried to bring {{name}} online, but it failed: {{error}}"
 msgstr ""
 
@@ -2251,12 +2251,12 @@ msgid ""
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{n}}
-#: src/agent/run-log.ts:189
+#: src/agent/run-log.ts:182
 msgid "[program {{id}} #{{n}}]"
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{n}}
-#: src/agent/run-log.ts:189
+#: src/agent/run-log.ts:182
 msgid "[routine {{id}} #{{n}}]"
 msgstr ""
 
@@ -2364,7 +2364,7 @@ msgstr ""
 msgid "it shows in dimensions {{dims}}"
 msgstr ""
 
-#: src/agent/routine.ts:514
+#: src/agent/routine.ts:513
 msgid "it was stopped"
 msgstr ""
 
@@ -2482,12 +2482,12 @@ msgstr ""
 msgid "question"
 msgstr ""
 
-#: src/agent/routine.ts:550
+#: src/agent/routine.ts:549
 msgid "ran for the full minute it was given"
 msgstr ""
 
 #. Keep the placeholders: {{minutes}}
-#: src/agent/routine.ts:550
+#: src/agent/routine.ts:549
 msgid "ran for the full {{minutes}} minutes it was given"
 msgstr ""
 
@@ -2587,7 +2587,7 @@ msgid "something went wrong"
 msgstr ""
 
 #. Keep the placeholders: {{detail}}
-#: src/agent/routine.ts:517
+#: src/agent/routine.ts:516
 msgid "something went wrong in the sandbox: {{detail}}"
 msgstr ""
 
@@ -2687,29 +2687,29 @@ msgid "the program could not be run: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}} {{line}}
-#: src/agent/routine.ts:511
+#: src/agent/routine.ts:510
 msgid "the program failed at line {{line}}: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/agent/routine.ts:511
+#: src/agent/routine.ts:510
 msgid "the program failed: {{error}}"
 msgstr ""
 
 #. Keep the placeholders: {{seconds}}
-#: src/agent/routine.ts:513
+#: src/agent/routine.ts:512
 msgid "the program itself computed for more than {{seconds}} s (time spent waiting for tools does not count)"
 msgstr ""
 
-#: src/agent/routine.ts:516
+#: src/agent/routine.ts:515
 msgid "the program produced too much output"
 msgstr ""
 
-#: src/agent/routine.ts:506
+#: src/agent/routine.ts:505
 msgid "the program ran to its end"
 msgstr ""
 
-#: src/agent/routine.ts:515
+#: src/agent/routine.ts:514
 msgid "the program used too much memory"
 msgstr ""
 
@@ -2722,7 +2722,7 @@ msgstr ""
 msgid "the recipes chosen for {{n}} specific items"
 msgstr ""
 
-#: src/agent/routine.ts:517
+#: src/agent/routine.ts:516
 msgid "the sandbox process running the program ended unexpectedly"
 msgstr ""
 
@@ -2758,12 +2758,12 @@ msgid "thinking about step {{step}}{{closing}}"
 msgstr ""
 
 #. Keep the placeholders: {{calls}}
-#: src/agent/run-log.ts:205
+#: src/agent/run-log.ts:198
 msgid "tool calls so far: {{calls}}"
 msgstr ""
 
 #. Keep the placeholders: {{calls}}
-#: src/agent/run-log.ts:205
+#: src/agent/run-log.ts:198
 msgid "tool calls: {{calls}}"
 msgstr ""
 
@@ -2875,7 +2875,7 @@ msgid "{{bus}} (an input bus; the machine is at {{machine}})"
 msgstr ""
 
 #. Keep the placeholders: {{calls}} {{errors}} {{seconds}} {{tasks}} {{waited}}
-#: src/agent/run-log.ts:208
+#: src/agent/run-log.ts:201
 msgid "{{calls}}{{tasks}}, errors: {{errors}}{{waited}}, {{seconds}} s"
 msgstr ""
 
@@ -2920,7 +2920,7 @@ msgid "{{count}} events that just arrived are waiting for it"
 msgstr ""
 
 #. Keep the placeholders: {{count}} {{line}}
-#: src/agent/routine.ts:405
+#: src/agent/routine.ts:404
 msgid "{{count}} tool calls failed in a row; the last: {{line}}"
 msgstr ""
 
@@ -2971,7 +2971,7 @@ msgid "{{id}}: {{doing}} ({{max}}-step limit), {{spent}} so far: \"{{task}}\""
 msgstr ""
 
 #. Keep the placeholders: {{id}} {{kind}} {{name}}
-#: src/agent/run-log.ts:203
+#: src/agent/run-log.ts:196
 msgid "{{kind}} {{id}} ({{name}})"
 msgstr ""
 
@@ -3041,17 +3041,17 @@ msgid "{{name}} spoke to you in the game chat. To answer them, use say (everyone
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/main.ts:455
+#: src/main.ts:419
 msgid "{{name}} was not online after connecting to the game, so it was brought online."
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/main.ts:488
+#: src/main.ts:452
 msgid "{{name}} was taken offline (reason unknown). It stays offline until someone clicks \"Go online\" on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{name}} {{reason}}
-#: src/main.ts:487
+#: src/main.ts:451
 msgid "{{name}} was taken offline ({{reason}}). It stays offline until someone clicks \"Go online\" on the panel."
 msgstr ""
 
@@ -3202,27 +3202,27 @@ msgid "{{who}} says: {{message}}"
 msgstr ""
 
 #. Keep the placeholders: {{counts}} {{who}}
-#: src/agent/run-log.ts:193
+#: src/agent/run-log.ts:186
 msgid "{{who}}: finished, {{counts}}"
 msgstr ""
 
 #. Keep the placeholders: {{counts}} {{who}}
-#: src/agent/run-log.ts:192
+#: src/agent/run-log.ts:185
 msgid "{{who}}: running, {{counts}}"
 msgstr ""
 
 #. Keep the placeholders: {{counts}} {{who}}
-#: src/agent/run-log.ts:196
+#: src/agent/run-log.ts:189
 msgid "{{who}}: stopped at a limit, {{counts}}"
 msgstr ""
 
 #. Keep the placeholders: {{counts}} {{who}}
-#: src/agent/run-log.ts:194
+#: src/agent/run-log.ts:187
 msgid "{{who}}: stopped on an error, {{counts}}"
 msgstr ""
 
 #. Keep the placeholders: {{counts}} {{who}}
-#: src/agent/run-log.ts:195
+#: src/agent/run-log.ts:188
 msgid "{{who}}: stopped, {{counts}}"
 msgstr ""
 

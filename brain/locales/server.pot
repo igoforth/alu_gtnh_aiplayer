@@ -13,7 +13,7 @@ msgid "A job is text of at most {{max}} characters"
 msgstr ""
 
 #. Keep the placeholders: {{cells}} {{x}} {{y}} {{z}}
-#: src/panel/blueprint-view.ts:195
+#: src/panel/blueprint-view.ts:199
 msgid "A large schematic ({{x}}×{{y}}×{{z}}, {{cells}} cells) gets no thumbnail in the list: click \"View\" to read it"
 msgstr ""
 
@@ -71,7 +71,7 @@ msgid "As a schematic this draft is {{size}} MiB; a schematic is at most {{max}}
 msgstr ""
 
 #. Keep the placeholders: {{axis}} {{cells}} {{high}} {{low}} {{max}}
-#: src/panel/blueprint-view.ts:307
+#: src/panel/blueprint-view.ts:294
 msgid "At most {{max}} cells per side can be viewed at once; {{axis}} {{low}} to {{high}} is {{cells}} cells"
 msgstr ""
 
@@ -132,12 +132,12 @@ msgid "Draft {{name}} was published as a schematic on the panel ({{blocks}} bloc
 msgstr ""
 
 #. Keep the placeholders: {{corners}}
-#: src/panel/blueprint-view.ts:38
+#: src/panel/blueprint-view.ts:39
 msgid "For the isometric view, from is one of the four corners: {{corners}}"
 msgstr ""
 
 #. Keep the placeholders: {{sides}}
-#: src/panel/blueprint-view.ts:41
+#: src/panel/blueprint-view.ts:42
 msgid "For the side view, from is one of the four sides: {{sides}}"
 msgstr ""
 
@@ -164,11 +164,11 @@ msgstr ""
 msgid "Image {{name}} was uploaded on the panel ({{width}}×{{height}})."
 msgstr ""
 
-#: src/panel/blueprint-view.ts:192
+#: src/panel/blueprint-view.ts:196
 msgid "In a thumbnail address, t must be the \"size-blocks\" from the list, such as 11×12×12-496"
 msgstr ""
 
-#: src/panel/live.ts:427
+#: src/panel/live.ts:406
 msgid "It is not online"
 msgstr ""
 
@@ -236,7 +236,7 @@ msgid "No file content was received"
 msgstr ""
 
 #. Keep the placeholders: {{id}}
-#: src/panel/data-api.ts:292
+#: src/panel/data-api.ts:286
 msgid "No helper {{id}} (only the last 60 finished ones are kept)"
 msgstr ""
 
@@ -289,12 +289,12 @@ msgstr ""
 msgid "No such run record (only the last 300 runs are kept)"
 msgstr ""
 
-#: src/panel/data-api.ts:233
+#: src/panel/data-api.ts:227
 msgid "Not connected to the body in the game"
 msgstr ""
 
-#: src/panel/live.ts:299
-#: src/panel/live.ts:421
+#: src/panel/live.ts:289
+#: src/panel/live.ts:400
 msgid "Not connected to the game"
 msgstr ""
 
@@ -380,7 +380,7 @@ msgstr ""
 msgid "Signed out of ChatGPT on the panel; models of the ChatGPT kind cannot be called until someone signs in again."
 msgstr ""
 
-#: src/panel/data-api.ts:213
+#: src/panel/data-api.ts:207
 msgid "Talk line"
 msgstr ""
 
@@ -518,12 +518,12 @@ msgid "The game side did not do it: {{message}} ({{code}})"
 msgstr ""
 
 #. Keep the placeholders: {{book}}
-#: src/panel/data-api.ts:351
+#: src/panel/data-api.ts:345
 msgid "The guide has no book {{book}}"
 msgstr ""
 
 #. Keep the placeholders: {{page}}
-#: src/panel/data-api.ts:382
+#: src/panel/data-api.ts:376
 msgid "The guide has no page {{page}}"
 msgstr ""
 
@@ -631,12 +631,12 @@ msgid "The running routine was stopped on the panel."
 msgstr ""
 
 #. Keep the placeholders: {{error}}
-#: src/panel/blueprint-view.ts:318
+#: src/panel/blueprint-view.ts:305
 msgid "The schematic data from the game side cannot be read: {{error}}"
 msgstr ""
 
-#: src/panel/blueprint-view.ts:245
-#: src/panel/data-api.ts:314
+#: src/panel/blueprint-view.ts:238
+#: src/panel/data-api.ts:308
 msgid "The schematic name (without a path) is required"
 msgstr ""
 
@@ -645,7 +645,7 @@ msgid "The schematic name is required"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/blueprint-view.ts:298
+#: src/panel/blueprint-view.ts:285
 msgid "The schematic {{name}} from the game side has no size"
 msgstr ""
 
@@ -666,7 +666,7 @@ msgstr ""
 msgid "The sign-in could not go on: {{message}}"
 msgstr ""
 
-#: src/panel/live.ts:439
+#: src/panel/live.ts:418
 msgid "The surface data from the body is wrong"
 msgstr ""
 
@@ -744,8 +744,8 @@ msgstr ""
 msgid "This brain cannot stop everything"
 msgstr ""
 
-#: src/panel/data-api.ts:457
-#: src/panel/data-api.ts:471
+#: src/panel/data-api.ts:456
+#: src/panel/data-api.ts:470
 msgid "This brain has no \"base methods\" store"
 msgstr ""
 
@@ -753,13 +753,13 @@ msgstr ""
 msgid "This brain has no ChatGPT sign-in"
 msgstr ""
 
-#: src/panel/data-api.ts:303
+#: src/panel/data-api.ts:297
 #: src/panel/server.ts:905
 msgid "This brain has no helpers"
 msgstr ""
 
-#: src/panel/data-api.ts:363
-#: src/panel/data-api.ts:379
+#: src/panel/data-api.ts:357
+#: src/panel/data-api.ts:373
 msgid "This brain has no in-game guide data"
 msgstr ""
 
@@ -767,8 +767,8 @@ msgstr ""
 msgid "This brain has no production planner"
 msgstr ""
 
-#: src/panel/data-api.ts:506
-#: src/panel/data-api.ts:539
+#: src/panel/data-api.ts:505
+#: src/panel/data-api.ts:538
 msgid "This brain has no todo list"
 msgstr ""
 
@@ -830,7 +830,7 @@ msgid "This picture has no 3D preview (it may have been cleaned up)"
 msgstr ""
 
 #. Keep the placeholders: {{from}} {{to}}
-#: src/panel/blueprint-view.ts:45
+#: src/panel/blueprint-view.ts:46
 msgid "This picture's layers are {{from}} to {{to}}"
 msgstr ""
 
@@ -865,7 +865,7 @@ msgstr ""
 msgid "Unsupported interface kind: {{kind}}"
 msgstr ""
 
-#: src/panel/data-api.ts:365
+#: src/panel/data-api.ts:359
 msgid "What to look for: q"
 msgstr ""
 
@@ -873,7 +873,7 @@ msgstr ""
 msgid "Which field name sets the output limit. Newer OpenAI models need max_completion_tokens"
 msgstr ""
 
-#: src/panel/data-api.ts:382
+#: src/panel/data-api.ts:376
 msgid "Which page to read: path (book:path)"
 msgstr ""
 
@@ -885,7 +885,7 @@ msgstr ""
 msgid "Which role sends the system prompt"
 msgstr ""
 
-#: src/panel/data-api.ts:213
+#: src/panel/data-api.ts:207
 msgid "Work line"
 msgstr ""
 
@@ -922,8 +922,8 @@ msgstr ""
 msgid "id and status (new, seen or handled) are required"
 msgstr ""
 
-#: src/panel/data-api.ts:290
-#: src/panel/data-api.ts:302
+#: src/panel/data-api.ts:284
+#: src/panel/data-api.ts:296
 msgid "id must look like h3"
 msgstr ""
 
@@ -972,22 +972,22 @@ msgstr ""
 msgid "providerId is required (an empty string means the talk line's)"
 msgstr ""
 
-#: src/panel/blueprint-view.ts:50
+#: src/panel/blueprint-view.ts:51
 msgid "view is one of iso, top, side, layer"
 msgstr ""
 
 #. Keep the placeholders: {{axis}} {{low}} {{max}}
-#: src/panel/blueprint-view.ts:305
+#: src/panel/blueprint-view.ts:292
 msgid "{{axis}}1 is {{low}}, but this schematic's {{axis}} runs from 0 to {{max}}"
 msgstr ""
 
 #. Keep the placeholders: {{axis}} {{high}} {{low}}
-#: src/panel/blueprint-view.ts:306
+#: src/panel/blueprint-view.ts:293
 msgid "{{axis}}2 ({{high}}) is less than {{axis}}1 ({{low}})"
 msgstr ""
 
 #. Keep the placeholders: {{name}}
-#: src/panel/blueprint-view.ts:262
+#: src/panel/blueprint-view.ts:255
 msgid "{{name}} must be 0 or a positive whole number (a position in the schematic, counted from 0 at the lowest corner)"
 msgstr ""
 

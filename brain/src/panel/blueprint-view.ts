@@ -23,6 +23,7 @@ import { BLUEPRINT_READ_MAX_CELLS, PLAN_PICTURE_MAX_SIDE, boxSize, readPlanCells
 import type { BlueprintData, PlanBox } from '../tools/blueprint.ts'
 import { dataWithLocalNames, nameOf } from '../tools/format.ts'
 import { N_ } from '../i18n/index.ts'
+import { RecentMap } from '../util.ts'
 import { CAUSE_ONLY } from './data-api.ts'
 import type { Reject } from './data-api.ts'
 
@@ -92,8 +93,8 @@ export class BlueprintViews {
    * The key is "name + the range given in the URL". Promises are stored: several requests for the same blueprint at
    * once ask the game only once.
    */
-  private readonly loaded = new Map<string, Promise<Loaded>>()
-  private readonly pictures = new Map<string, Buffer>()
+  private readonly loaded = new RecentMap<string, Promise<Loaded>>(LOADED_KEPT)
+  private readonly pictures = new RecentMap<string, Buffer>(PICTURES_KEPT)
   /**
    * Thumbnails in the list: name → the blueprint's "size-block count" when it was drawn, and the pictures (by how
    * they were drawn). In memory only, and only the PNGs (not the blocks); after a brain restart everything is read
@@ -166,16 +167,19 @@ export class BlueprintViews {
     const key = JSON.stringify([got.head.name, got.version, got.box, spec, size, plain])
     let png = this.pictures.get(key)
     if (!png) {
-      try {
-        png = renderView(got.grid, this.deps.looks(), spec, { maxSize: size, plain, title: /^[\x20-\x7e]+$/.test(got.head.name) ? `Blueprint "${got.head.name}"` : 'Blueprint' }).png
-      } catch (e) {
-        if (e instanceof GridError) return this.deps.reject(400, 'bad_request', e.message)
-        throw e
-      }
+      png = this.draw(got, spec, size, plain)
       this.pictures.set(key, png)
-      if (this.pictures.size > PICTURES_KEPT) this.pictures.delete(this.pictures.keys().next().value!)
     }
     return png
+  }
+
+  private draw({ grid, head }: Loaded, spec: ViewSpec, size: number, plain: boolean): Buffer {
+    try {
+      return renderView(grid, this.deps.looks(), spec, { maxSize: size, plain, title: /^[\x20-\x7e]+$/.test(head.name) ? `Blueprint "${head.name}"` : 'Blueprint' }).png
+    } catch (e) {
+      if (e instanceof GridError) return this.deps.reject(400, 'bad_request', CAUSE_ONLY, undefined, e)
+      throw e
+    }
   }
 
   /**
@@ -202,22 +206,11 @@ export class BlueprintViews {
     const key = `${name}\n${stamp}`
     let reading = this.thumbReads.get(key)
     if (!reading) {
-      const started = this.read(name, {})
-      reading = started
-      this.thumbReads.set(key, started)
-      started.then(
-        () => this.thumbReads.delete(key),
-        () => this.thumbReads.delete(key),
-      )
+      reading = this.read(name, {}).finally(() => this.thumbReads.delete(key))
+      this.thumbReads.set(key, reading)
     }
     const got = await reading
-    let png: Buffer
-    try {
-      png = renderView(got.grid, this.deps.looks(), spec, { maxSize: size, plain, title: /^[\x20-\x7e]+$/.test(got.head.name) ? `Blueprint "${got.head.name}"` : 'Blueprint' }).png
-    } catch (e) {
-      if (e instanceof GridError) return reject(400, 'bad_request', CAUSE_ONLY, undefined, e)
-      throw e
-    }
+    const png = this.draw(got, spec, size, plain)
     // Stored under the "size-block count" of what was actually read (if the list was out of date, the next request
     // with the new value will match)
     const real = `${got.head.size.x}×${got.head.size.y}×${got.head.size.z}-${got.head.blocks}`
@@ -269,13 +262,13 @@ export class BlueprintViews {
       if (got && (opts.version !== undefined ? got.version === opts.version : this.deps.now() - got.at < UNVERSIONED_FRESH_MS)) return got
     }
     const reading = this.read(name, asked)
-    this.keep(key, reading)
+    this.loaded.set(key, reading)
     reading.then(
       // Once read, also store it under the actual range: when the viewer asks for pictures later it writes out all
       // six numbers (the view request may have had none)
       (got) => {
         const exact = `${name}\n${JSON.stringify(got.box)}`
-        if (exact !== key) this.keep(exact, reading)
+        if (exact !== key) this.loaded.set(exact, reading)
       },
       // A failed read isn't kept (the game is asked again next time)
       () => {
@@ -283,12 +276,6 @@ export class BlueprintViews {
       },
     )
     return reading
-  }
-
-  private keep(key: string, reading: Promise<Loaded>): void {
-    this.loaded.delete(key)
-    this.loaded.set(key, reading)
-    if (this.loaded.size > LOADED_KEPT) this.loaded.delete(this.loaded.keys().next().value!)
   }
 
   private async read(name: string, asked: Partial<Record<keyof PlanBox, number>>): Promise<Loaded> {

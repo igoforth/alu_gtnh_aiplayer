@@ -26,7 +26,7 @@ import { RunRecorder } from './run-log.ts'
 import type { RunLogStore } from './run-log.ts'
 import { DEFAULT_RESULT_MAX_CHARS, runTool } from '../tools/index.ts'
 import type { Tool, ToolContext, ToolResult } from '../tools/index.ts'
-import { errorText } from '../util.ts'
+import { errorText, keepLast } from '../util.ts'
 
 export interface RoutineLimits {
   /** The longest it may take from start to finish when no duration is given (waiting for tasks included). */
@@ -398,8 +398,7 @@ export class RoutineRunner {
     const line = result.text.split('\n')[0] ?? ''
     // Every step goes in full into this run's record; the conversation log has only the summary and the failures
     run.record.call({ n, tool: call.name, input: call.input, ok: result.ok, text: result.text, ms: this.deps.now() - since, ...(taskId ? { task: taskId } : {}) })
-    view.recent.push({ n, tool: call.name, input, ok: result.ok, result: clip(line, 200), ms: this.deps.now() - since, ...(taskId ? { taskId } : {}) })
-    if (view.recent.length > CALLS_KEPT) view.recent.shift()
+    keepLast(view.recent, CALLS_KEPT, { n, tool: call.name, input, ok: result.ok, result: clip(line, 200), ms: this.deps.now() - since, ...(taskId ? { taskId } : {}) })
     delete view.current
     run.failures = result.ok ? 0 : run.failures + 1
     if (run.failures >= limits.failuresInARow && !run.ended) this.finish(run, 'limit', `${run.failures} tool calls failed in a row; the last: ${clip(line, 200)}`, _('{{count}} tool calls failed in a row; the last: {{line}}', { count: run.failures, line: clip(line, 200) }))

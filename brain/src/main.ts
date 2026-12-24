@@ -56,7 +56,8 @@ import { MemoryStore } from './store/memory.ts'
 import { WatcherStore } from './store/watchers.ts'
 import { UsageStore } from './store/usage.ts'
 import type { LineName } from './tools/index.ts'
-import { errorText, isRecord, stringsOf } from './util.ts'
+import { boolean, fields, listOf, needed, number, oneOf, record, string } from './fields.ts'
+import { defined, errorText, isRecord, stringsOf } from './util.ts'
 import { VERSION } from './version.ts'
 
 /** How often to check whether it is time to go offline automatically. */
@@ -92,39 +93,22 @@ function toAgentSettings(c: BrainConfig, line: LineName): AgentSettings {
   }
 }
 
-function parseResume(raw: unknown): ResumeState | undefined {
-  if (isRecord(raw) && typeof raw.serverEpoch === 'string' && typeof raw.lastSeq === 'number') {
-    return { serverEpoch: raw.serverEpoch, lastSeq: raw.lastSeq }
-  }
-  return undefined
-}
+const readResume = record({ serverEpoch: needed(string), lastSeq: needed(number) })
 
-function parseAgentState(raw: unknown): PersistedAgentState {
-  if (!isRecord(raw)) return { tracked: [], endedSeen: [], queue: [] }
-  const queue = Array.isArray(raw.queue)
-    ? raw.queue.filter((e): e is AgentEvent => isRecord(e) && typeof e.type === 'string' && typeof e.time === 'number')
-    : []
-  return {
-    tracked: stringsOf(raw.tracked),
-    endedSeen: stringsOf(raw.endedSeen),
-    queue,
-    // Talk line: since when written text is no longer spoken in the game, and whether it has been told
-    ...(typeof raw.textNotSaidSince === 'number' ? { textNotSaidSince: raw.textNotSaidSince } : {}),
-    ...(typeof raw.textNotSaidTold === 'boolean' ? { textNotSaidTold: raw.textNotSaidTold } : {}),
-  }
-}
+const readAgentState = fields({
+  tracked: stringsOf,
+  endedSeen: stringsOf,
+  queue: listOf((e) => (isRecord(e) && typeof e.type === 'string' && typeof e.time === 'number' ? (e as unknown as AgentEvent) : undefined)),
+  // Talk line: since when written text is no longer spoken in the game, and whether it has been told
+  textNotSaidSince: number,
+  textNotSaidTold: boolean,
+})
 
-function parseLinkState(raw: unknown): LinkState {
-  if (!isRecord(raw)) return {}
-  const out: LinkState = {}
-  if (isRecord(raw.waiting) && typeof raw.waiting.text === 'string' && typeof raw.waiting.since === 'number') out.waiting = { text: raw.waiting.text, since: raw.waiting.since }
-  const r = raw.lastReport
-  if (isRecord(r) && typeof r.text === 'string' && typeof r.time === 'number' && (r.type === 'report' || r.type === 'question' || r.type === 'result' || r.type === 'progress' || r.type === 'trouble')) {
-    out.lastReport = { type: r.type, text: r.text, time: r.time }
-  }
-  if (typeof raw.haltedAt === 'number') out.haltedAt = raw.haltedAt
-  return out
-}
+const readLinkState = fields({
+  waiting: record({ text: needed(string), since: needed(number) }),
+  lastReport: record({ type: needed(oneOf('report', 'question', 'result', 'progress', 'trouble')), text: needed(string), time: needed(number) }),
+  haltedAt: number,
+})
 
 /** Which bot of a squad this data directory is, for good: its name can change. */
 function squadId(dataDir: string): string {
@@ -225,10 +209,10 @@ async function main(): Promise<void> {
   // What this bot noted before it wrote the squad's book goes into it
   const adopted = feedback.adopt(dataDir)
   if (adopted > 0) info(`[feedback] moved ${adopted} entries of this bot's own feedback book into the squad's`)
-  const resumeFile = new JsonFile<ResumeState | undefined>(path.join(dataDir, 'bridge-state.json'), parseResume, { throttleMs: 250 })
-  const agentStateFile = new JsonFile<PersistedAgentState>(path.join(dataDir, 'agent-state.json'), parseAgentState)
-  const talkState = new JsonFile<PersistedAgentState>(talkStateFile, parseAgentState)
-  const linkStateFile = new JsonFile<LinkState>(path.join(dataDir, 'lines-state.json'), parseLinkState)
+  const resumeFile = new JsonFile<ResumeState | undefined>(path.join(dataDir, 'bridge-state.json'), readResume, { throttleMs: 250 })
+  const agentStateFile = new JsonFile<PersistedAgentState>(path.join(dataDir, 'agent-state.json'), readAgentState)
+  const talkState = new JsonFile<PersistedAgentState>(talkStateFile, readAgentState)
+  const linkStateFile = new JsonFile<LinkState>(path.join(dataDir, 'lines-state.json'), readLinkState)
   // Write the talk line's state file at the very first start: from then on it shows that there are already two lines,
   // so a history.json that appears later isn't taken for old data
   if (!fs.existsSync(talkStateFile)) talkState.set(talkState.get())
@@ -285,49 +269,40 @@ async function main(): Promise<void> {
   })
   const bridge = new BridgeApi(bridgeClient)
 
-  // ── Models: each line uses its own. When the provider or model chosen for a line changes, its client is rebuilt,
-  // and the agent needn't know ──
-  const llms: Record<LineName, { client: LlmClient | undefined; fingerprint: string }> = { talk: { client: undefined, fingerprint: '' }, work: { client: undefined, fingerprint: '' } }
-  const refreshLlm = (line: LineName): boolean => {
-    const provider = config.lineProvider(line)
-    const fingerprint = JSON.stringify(provider ?? null)
-    if (fingerprint === llms[line].fingerprint) return false
-    llms[line].fingerprint = fingerprint
-    try {
-      // Usage goes on the same account: the daily token limit covers both lines together
-      llms[line].client = provider ? createClient(provider, { onUsage: (record) => usage.add(record.usage) }) : undefined
-    } catch (e) {
-      llms[line].client = undefined
-      info(`[llm] the provider chosen for the ${line} line cannot be used: ${errorText(e)}`)
+  // ── Models: each line uses its own, and the helpers have one of their own only when the owner chose it (Lines falls
+  // back to the talk line's otherwise). When the provider or model chosen for one changes, its client is rebuilt, and
+  // the agent needn't know. Usage goes on the same account: the daily token limit covers them all together ──
+  const onUsage = (record: { usage: Parameters<UsageStore['add']>[0] }): void => usage.add(record.usage)
+  const modelFor = (whose: string, provider: () => ReturnType<ConfigStore['lineProvider']>, selection: () => ReturnType<ConfigStore['lineSelection']>) => {
+    let client: LlmClient | undefined
+    let fingerprint = ''
+    /** Follows the settings; whether anything about this model changed. */
+    const refresh = (): boolean => {
+      const chosen = provider()
+      const next = JSON.stringify(chosen ?? null)
+      if (next === fingerprint) return false
+      fingerprint = next
+      try {
+        client = chosen ? createClient(chosen, { onUsage }) : undefined
+      } catch (e) {
+        client = undefined
+        info(`[llm] the provider chosen for ${whose}: ${errorText(e)}`)
+      }
+      return true
     }
-    return true
-  }
-  refreshLlm('talk')
-  refreshLlm('work')
-  // The helpers' model: they have a client of their own only when the owner chose a model for them; otherwise it is
-  // undefined and Lines falls back to the talk line's. Usage goes on the same account
-  const helperLlm: { client: LlmClient | undefined; fingerprint: string } = { client: undefined, fingerprint: '' }
-  const refreshHelperLlm = (): void => {
-    const provider = config.helperProvider()
-    const fingerprint = JSON.stringify(provider ?? null)
-    if (fingerprint === helperLlm.fingerprint) return
-    helperLlm.fingerprint = fingerprint
-    try {
-      helperLlm.client = provider ? createClient(provider, { onUsage: (record) => usage.add(record.usage) }) : undefined
-    } catch (e) {
-      helperLlm.client = undefined
-      info(`[llm] the provider chosen for helpers cannot be used (they use the talk line's for now): ${errorText(e)}`)
+    refresh()
+    const name = (): string | undefined => {
+      const active = selection()
+      return active && `${active.provider.label} / ${modelDisplayName(active.model)}`
     }
+    return { refresh, llm: () => client, name, canSee: () => selection()?.model.vision === true }
   }
-  refreshHelperLlm()
-  const lineModel = (line: LineName) => ({
-    llm: () => llms[line].client,
-    name: () => {
-      const active = config.lineSelection(line)
-      return active ? `${active.provider.label} / ${modelDisplayName(active.model)}` : undefined
-    },
-    canSee: () => config.lineSelection(line)?.model.vision === true,
-  })
+  const lineModel = (line: LineName) => modelFor(`the ${line} line cannot be used`, () => config.lineProvider(line), () => config.lineSelection(line))
+  const models = {
+    talk: lineModel('talk'),
+    work: lineModel('work'),
+    helper: modelFor("helpers cannot be used (they use the talk line's for now)", () => config.helperProvider(), () => config.helperSelection()),
+  }
 
   // ── agent: talk line and work line ──
   let agent: Lines
@@ -369,18 +344,7 @@ async function main(): Promise<void> {
   }
   agent = new Lines({
     settings: (line) => toAgentSettings(config.get(), line),
-    models: {
-      talk: lineModel('talk'),
-      work: lineModel('work'),
-      helper: {
-        llm: () => helperLlm.client,
-        name: () => {
-          const picked = config.helperSelection()
-          return picked ? `${picked.provider.label} / ${modelDisplayName(picked.model)}` : undefined
-        },
-        canSee: () => config.helperSelection()?.model.vision === true,
-      },
-    },
+    models,
     helperSteps: () => config.get().bot.limits.helperMaxSteps,
     helperStore,
     // The body is offline automatically: when a real person joins, presence calls it up, and the talk line is woken
@@ -524,9 +488,9 @@ async function main(): Promise<void> {
   })
   let bridgeFingerprint = JSON.stringify(config.bridgeSettings())
   config.onChange(() => {
-    const talkChanged = refreshLlm('talk')
-    if (refreshLlm('work') || talkChanged) agent.notifyConfigChanged()
-    refreshHelperLlm()
+    const talkChanged = models.talk.refresh()
+    if (models.work.refresh() || talkChanged) agent.notifyConfigChanged()
+    models.helper.refresh()
     // The bridge's port or token was changed on the panel: disconnect and reconnect with the new parameters
     const next = JSON.stringify(config.bridgeSettings())
     if (next !== bridgeFingerprint) {
@@ -550,10 +514,7 @@ async function main(): Promise<void> {
     planner,
     feedback,
     pictures,
-    ...(packdata.textures ? { textures: packdata.textures } : {}),
-    ...(packdata.structures ? { structures: packdata.structures } : {}),
-    ...(packdata.guide ? { guide: packdata.guide } : {}),
-    ...(packdata.tooltips ? { tooltips: packdata.tooltips } : {}),
+    ...defined({ textures: packdata.textures, structures: packdata.structures, guide: packdata.guide, tooltips: packdata.tooltips }),
     methods,
     methodsEnv: () => ({ book: packdata.recipes, items: packdata.items, fluids: packdata.fluids }),
     todo,
@@ -568,7 +529,7 @@ async function main(): Promise<void> {
     watchers: { list: () => watchers.list(), remove: (id: string) => watchers.remove(id) },
     runs: runLogs,
     // Testing the connection costs tokens too, so it goes on the account as well
-    testConnection: (provider) => testConnection(provider, { onUsage: (record) => usage.add(record.usage) }),
+    testConnection: (provider) => testConnection(provider, { onUsage }),
     listModels: (provider) => listRemoteModels(provider),
     chatgpt,
     skinPictures: new SkinPictures({ dir: path.join(dataDir, 'skins') }),

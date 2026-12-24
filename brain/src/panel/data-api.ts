@@ -24,7 +24,7 @@ import { TodoRefused } from '../store/todo.ts'
 import type { TodoApplied, TodoBy, TodoEdit, TodoItem } from '../store/todo.ts'
 import { todoLine } from '../tools/todo.ts'
 import type { LineName } from '../tools/index.ts'
-import { errorText } from '../util.ts'
+import { defined, errorText } from '../util.ts'
 import { N_ } from '../i18n/index.ts'
 import type { Translate } from '../i18n/index.ts'
 
@@ -181,33 +181,27 @@ export type HelperStatus = HelperOverview & { model: HelperModel }
  */
 function routineState(view: RoutineView): Record<string, unknown> {
   const run = view.run
-  return {
+  return defined({
     id: view.id,
     name: view.name,
     status: view.status,
     startedAt: view.startedAt,
-    ...(view.endedAt !== undefined ? { endedAt: view.endedAt } : {}),
+    endedAt: view.endedAt,
     calls: view.calls,
     tasks: view.actions,
     errors: run?.errors ?? 0,
     ...(view.waits ? { waits: view.waits.count, waitedMs: view.waits.ms } : {}),
     ...(view.current ? { waiting: `${view.current.tool} ${view.current.input}`, waitingSince: view.current.since, ...(view.current.taskId ? { waitingTask: view.current.taskId } : {}) } : {}),
-    ...(view.limitMs !== undefined ? { limitMs: view.limitMs } : {}),
-    ...(view.ending !== undefined ? { ending: view.ending } : {}),
-    ...(view.endingText !== undefined ? { endingText: view.endingText } : {}),
-    ...(run?.file !== undefined ? { file: run.file } : {}),
-  }
+    limitMs: view.limitMs,
+    ending: view.ending,
+    endingText: view.endingText,
+    file: run?.file,
+  })
 }
 
 function taskState(task: TaskInfo): Record<string, unknown> {
-  return {
-    id: task.id,
-    type: task.type,
-    state: task.state,
-    ...(task.progress ? { progress: task.progress } : {}),
-    ...(task.startedAt !== undefined ? { startedAt: task.startedAt } : {}),
-    ...(task.createdAt !== undefined ? { createdAt: task.createdAt } : {}),
-  }
+  const { id, type, state, progress, startedAt, createdAt } = task
+  return defined({ id, type, state, progress: progress || undefined, startedAt, createdAt })
 }
 
 const LINE_TITLE: Record<LineName, string> = { talk: N_('Talk line'), work: N_('Work line') }
@@ -387,8 +381,7 @@ export function guidePage(guide: GuideBook | undefined, params: URLSearchParams,
     ...guidePageRef(guide, entry),
     title: page.title,
     lang: page.lang,
-    ...(page.author !== undefined ? { author: page.author } : {}),
-    ...(page.date !== undefined ? { date: page.date } : {}),
+    ...defined({ author: page.author, date: page.date }),
     // The items this page describes (as the page itself states)
     items: page.items,
     children: guide.childrenOf(entry).map((e) => guidePageRef(guide, e)),
@@ -399,7 +392,17 @@ export function guidePage(guide: GuideBook | undefined, params: URLSearchParams,
 
 // ── Item tooltips (read-only) ──
 
-const TOOLTIPS_PER_REQUEST = 200
+const ITEMS_PER_REQUEST = 200
+
+/** The items of a request: "id/meta" separated by commas (meta is 0 when left out). What isn't an item is dropped. */
+export function itemKeys(q: string): { id: string; meta: number }[] {
+  return q.split(',').slice(0, ITEMS_PER_REQUEST).flatMap((key) => {
+    const slash = key.lastIndexOf('/')
+    const id = (slash > 0 ? key.slice(0, slash) : key).trim()
+    const meta = slash > 0 ? Number(key.slice(slash + 1)) : 0
+    return id.length === 0 || id.length > 200 || !Number.isInteger(meta) ? [] : [{ id, meta }]
+  })
+}
 
 /**
  * GET /api/items/tooltips?q=<id/meta separated by commas, at most 200>: the tooltips of these items (the lines
@@ -412,11 +415,7 @@ const TOOLTIPS_PER_REQUEST = 200
 export function itemTooltips(tooltips: TooltipTable | undefined, params: URLSearchParams): { available: boolean; tooltips: Record<string, ItemTooltip> } {
   const out: Record<string, ItemTooltip> = {}
   if (!tooltips) return { available: false, tooltips: out }
-  for (const key of (params.get('q') ?? '').split(',').slice(0, TOOLTIPS_PER_REQUEST)) {
-    const slash = key.lastIndexOf('/')
-    const id = (slash > 0 ? key.slice(0, slash) : key).trim()
-    const meta = slash > 0 ? Number(key.slice(slash + 1)) : 0
-    if (id.length === 0 || id.length > 200 || !Number.isInteger(meta)) continue
+  for (const { id, meta } of itemKeys(params.get('q') ?? '')) {
     const found = tooltips.get(id, meta)
     if (found) out[`${id}/${meta}`] = found
   }

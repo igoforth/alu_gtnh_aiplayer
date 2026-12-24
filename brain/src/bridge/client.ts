@@ -4,7 +4,8 @@
 import net from 'node:net'
 import { BridgeError, MAX_LINE_BYTES, PROTOCOL_VERSION } from './protocol.ts'
 import type { BridgeEvent, HelloResult } from './protocol.ts'
-import { errorText } from '../util.ts'
+import { fields, flag, needed, number, oneOf, record, string, withDefault } from '../fields.ts'
+import { errorText, parseJson } from '../util.ts'
 import { _ } from '../i18n/agent.ts'
 
 /**
@@ -56,6 +57,18 @@ export interface BridgeClientOptions {
   resume?: { load(): ResumeState | undefined; save(state: ResumeState): void }
   log?: (message: string) => void
 }
+
+const readHello = record({
+  protocol: withDefault(number, 0),
+  serverEpoch: needed(string),
+  seq: withDefault(number, 0),
+  modVersion: string,
+  mcVersion: string,
+  role: oneOf('leader', 'member', 'tool'),
+  managed: flag,
+  identity: string,
+})
+const readFailure = fields({ code: withDefault(string, 'internal'), message: string })
 
 interface Pending {
   resolve: (value: unknown) => void
@@ -187,12 +200,16 @@ export class BridgeClient {
   private setState(state: BridgeConnState): void {
     if (this.state === state) return
     this.state = state
-    const status = this.status()
-    for (const fn of this.statusListeners) {
+    this.tell(this.statusListeners, this.status(), 'status listener failed')
+  }
+
+  /** Calls every listener: one that fails is logged, and the others are called all the same. */
+  private tell<T>(listeners: ReadonlySet<(value: T) => void>, value: T, failed: string): void {
+    for (const fn of listeners) {
       try {
-        fn(status)
+        fn(value)
       } catch (e) {
-        this.log(`status listener failed: ${errorText(e)}`)
+        this.log(`${failed}: ${errorText(e)}`)
       }
     }
   }
@@ -276,20 +293,8 @@ export class BridgeClient {
   private onHello(socket: net.Socket, resume: ResumeState | undefined, raw: unknown): void {
     if (this.socket !== socket) return
     try {
-      const result = raw as Partial<HelloResult> | null
-      if (!result || typeof result.serverEpoch !== 'string') {
-        throw new BridgeError('internal', 'hello response has no serverEpoch')
-      }
-      const hello: HelloResult = {
-        protocol: typeof result.protocol === 'number' ? result.protocol : 0,
-        serverEpoch: result.serverEpoch,
-        seq: typeof result.seq === 'number' ? result.seq : 0,
-      }
-      if (typeof result.modVersion === 'string') hello.modVersion = result.modVersion
-      if (typeof result.mcVersion === 'string') hello.mcVersion = result.mcVersion
-      if (result.role === 'leader' || result.role === 'member' || result.role === 'tool') hello.role = result.role
-      if (result.managed === true) hello.managed = true
-      if (typeof result.identity === 'string') hello.identity = result.identity
+      const hello: HelloResult | undefined = readHello(raw)
+      if (!hello) throw new BridgeError('internal', 'hello response has no serverEpoch')
 
       // The body starts replaying right after this response (see the "Handshake" section of the protocol):
       // - same epoch: replays events with seq > lastSeq, and the position stays put;
@@ -312,13 +317,7 @@ export class BridgeClient {
         `connected to ${this.addressText} (mod ${hello.modVersion ?? '?'}, epoch ${hello.serverEpoch}` +
           `${!resume ? `, first contact, listening after seq ${hello.seq}` : epochChanged ? ', server restarted, replaying its events' : `, resuming after seq ${resume.lastSeq}`})`,
       )
-      for (const fn of this.readyListeners) {
-        try {
-          fn({ hello, epochChanged, firstContact: !resume })
-        } catch (e) {
-          this.log(`ready listener failed: ${errorText(e)}`)
-        }
-      }
+      this.tell(this.readyListeners, { hello, epochChanged, firstContact: !resume }, 'ready listener failed')
     } catch (e) {
       this.onHelloFailed(socket, e instanceof Error ? e : new Error(String(e)))
     }
@@ -413,10 +412,8 @@ export class BridgeClient {
   }
 
   private onLine(line: string): void {
-    let msg: unknown
-    try {
-      msg = JSON.parse(line)
-    } catch {
+    const msg = parseJson(line)
+    if (msg === undefined) {
       this.log(`ignored a line that is not JSON: ${line.slice(0, 120)}`)
       return
     }
@@ -431,9 +428,7 @@ export class BridgeClient {
       if (m.ok === true) {
         p.resolve(m.result ?? {})
       } else {
-        const err = (m.error ?? {}) as Record<string, unknown>
-        const code = typeof err.code === 'string' ? err.code : 'internal'
-        const message = typeof err.message === 'string' ? err.message : `${p.method} failed`
+        const { code, message = `${p.method} failed` } = readFailure(m.error)
         p.reject(new BridgeError(code, message))
       }
       return
@@ -452,13 +447,7 @@ export class BridgeClient {
         if (resume && m.seq <= resume.lastSeq) return
         if (resume) this.saveResume({ serverEpoch: resume.serverEpoch, lastSeq: m.seq })
       }
-      for (const fn of this.eventListeners) {
-        try {
-          fn(event)
-        } catch (e) {
-          this.log(`event listener failed on ${event.event}: ${errorText(e)}`)
-        }
-      }
+      this.tell(this.eventListeners, event, `event listener failed on ${event.event}`)
     }
   }
 

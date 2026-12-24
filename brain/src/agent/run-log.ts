@@ -16,6 +16,7 @@ import { N_, _, t } from '../i18n/agent.ts'
 import type { ActivityEntry, ActivityLog, ActivityRun } from '../store/activity-log.ts'
 import { appendLine, ensureDir } from '../store/files.ts'
 import { clip, compactJson } from '../tools/format.ts'
+import { defined, localDateKey, parseJsonLines } from '../util.ts'
 
 export type RunKind = ActivityRun['kind']
 export type RunStatus = ActivityRun['status']
@@ -59,9 +60,7 @@ const RECORD_TEXT_AFTER = 400
 const FILE_RE = /^(routine|program)-\d{8}-\d{6}-[a-z]\d+\.jsonl$/
 
 function stamp(time: number): string {
-  const d = new Date(time)
-  const pad = (n: number, width = 2) => String(n).padStart(width, '0')
-  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
+  return `${localDateKey(time).replaceAll('-', '')}-${new Date(time).toTimeString().slice(0, 8).replaceAll(':', '')}`
 }
 
 /** Stores run records on disk: one file per run. */
@@ -116,15 +115,9 @@ export class RunLogStore {
     } catch {
       return { records: [], total: 0 }
     }
-    const records: RunRecord[] = []
-    for (const line of lines.slice(Math.max(0, after), Math.max(0, after) + limit)) {
-      try {
-        records.push(JSON.parse(line) as RunRecord)
-      } catch {
-        /* Skip bad lines */
-      }
-    }
-    return { records, total: lines.length }
+    const from = Math.max(0, after)
+    // Bad lines are skipped
+    return { records: parseJsonLines(lines.slice(from, from + limit).join('\n')) as RunRecord[], total: lines.length }
   }
 
   /** Record files from earliest to latest by start time (the time in the file name comes after the kind). */
@@ -242,12 +235,17 @@ export class RunRecorder {
     this.info = { id: run.id, kind: run.kind, name: run.name, status: 'running', startedAt, calls: 0, tasks: 0, errors: 0 }
     if (deps.store) {
       this.info.file = deps.store.create(run.kind, run.id, startedAt)
-      deps.store.append(this.info.file, { t: 'start', time: startedAt, id: run.id, kind: run.kind, name: run.name, code: run.code })
+      this.write({ t: 'start', time: startedAt, id: run.id, kind: run.kind, name: run.name, code: run.code })
     }
   }
 
   view(): RunInfo {
     return { ...this.info }
+  }
+
+  /** Adds a line to the run's file, when there is one; returns how much was written. */
+  private write(record: RunRecord): number {
+    return this.info.file ? (this.deps.store?.append(this.info.file, record) ?? 0) : 0
   }
 
   /** A step begins to be waited for (tool name and arguments); when it returns, call records the result. */
@@ -268,7 +266,7 @@ export class RunRecorder {
       // original length stated
       const brief = call.ok && this.written > this.deps.store.fullTextBytes && call.text.length > RECORD_TEXT_AFTER
       const text = brief ? `${call.text.slice(0, RECORD_TEXT_AFTER)}…` : clip(call.text, RECORD_TEXT_MAX)
-      this.written += this.deps.store.append(this.info.file, { t: 'call', time, n: call.n, tool: call.tool, input: call.input, ok: call.ok, text, ms: call.ms, ...(call.task !== undefined ? { task: call.task } : {}), ...(brief ? { textLength: call.text.length } : {}) })
+      this.written += this.write({ t: 'call', time, n: call.n, tool: call.tool, input: call.input, ok: call.ok, text, ms: call.ms, ...defined({ task: call.task, textLength: brief ? call.text.length : undefined }) })
     }
     if (!call.ok) {
       // A failed call gets its own entry, visible even while the summary is collapsed
@@ -296,13 +294,13 @@ export class RunRecorder {
       this.info.waits = (this.info.waits ?? 0) + 1
       this.info.waitedMs = (this.info.waitedMs ?? 0) + wait.ms
     }
-    if (this.info.file) this.written += this.deps.store?.append(this.info.file, { t: 'wait', time: this.deps.now(), ms: wait.ms, ok: wait.ok, ...(wait.text !== undefined ? { text: wait.text } : {}) }) ?? 0
+    this.written += this.write({ t: 'wait', time: this.deps.now(), ms: wait.ms, ok: wait.ok, ...defined({ text: wait.text }) })
     this.refresh(false)
   }
 
   /** One line logged by the program (only goes into the record file). */
   logLine(text: string): void {
-    if (this.info.file) this.deps.store?.append(this.info.file, { t: 'log', time: this.deps.now(), text })
+    this.write({ t: 'log', time: this.deps.now(), text })
   }
 
   /** This run has ended. */
@@ -312,9 +310,7 @@ export class RunRecorder {
     this.info.status = status
     this.info.endedAt = this.deps.now()
     delete this.info.waiting
-    if (this.info.file) {
-      this.deps.store?.append(this.info.file, { t: 'end', time: this.info.endedAt, status, ending, calls: this.info.calls, tasks: this.info.tasks, errors: this.info.errors, ...(value !== undefined ? { value: clip(value, RECORD_TEXT_MAX) } : {}), ...(this.info.waits !== undefined ? { waits: this.info.waits, waitedMs: this.info.waitedMs ?? 0 } : {}) })
-    }
+    this.write({ t: 'end', time: this.info.endedAt, status, ending, calls: this.info.calls, tasks: this.info.tasks, errors: this.info.errors, ...(value !== undefined ? { value: clip(value, RECORD_TEXT_MAX) } : {}), ...(this.info.waits !== undefined ? { waits: this.info.waits, waitedMs: this.info.waitedMs ?? 0 } : {}) })
     this.refresh(true)
   }
 
