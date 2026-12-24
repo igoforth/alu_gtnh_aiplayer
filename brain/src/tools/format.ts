@@ -1756,7 +1756,8 @@ const HOLD_STOPS: Record<string, string> = {
 
 /**
  * The result of a hold task: which keys were held, for how long, why they were released, where it is now, how high
- * above the ground, how it is moving, a few points on the way, and the tanks of what it wears.
+ * above the ground, how it is moving, what it is against (a block beside it, one above its head, the edge of the floor
+ * while sneaking), a few points on the way, and the tanks of what it wears.
  * What it did is decided by the world and by what it wears; only what is visible is reported here.
  */
 export function holdResultLines(result: Record<string, unknown>, params?: Record<string, unknown>): string[] {
@@ -1771,7 +1772,9 @@ export function holdResultLines(result: Record<string, unknown>, params?: Record
   const motion = isRecord(result.motion) ? (result.motion as unknown as Vec3) : undefined
   const above = typeof result.aboveGround === 'number' ? result.aboveGround : undefined
   const pushing = isRecord(result.pushing) ? `, pressed against ${String(result.pushing.id)} at ${formatPos(result.pushing as unknown as Vec3)}` : ''
-  lines.push(`now at ${at}: ${result.onGround === true ? `on the ground${motion ? `, ${motionText(motion)}` : ''}` : airText(above, motion)}${pushing}`)
+  const head = isRecord(result.headAgainst) ? `, head against ${String(result.headAgainst.id)} at ${formatPos(result.headAgainst as unknown as Vec3)}` : ''
+  const edge = result.atEdge === true ? ', stopped where the floor ends ahead (the game keeps a sneaking player from stepping off)' : ''
+  lines.push(`now at ${at}: ${result.onGround === true ? `on the ground${motion ? `, ${motionText(motion)}` : ''}` : airText(above, motion)}${pushing}${head}${edge}`)
   const flight = flightLine(result, params?.fly)
   if (flight) lines.push(flight)
   if (isRecord(result.from)) lines.push(`started at ${exactPos(result.from as unknown as Vec3)}; lowest y ${String(result.lowest)}, highest y ${String(result.highest)}`)

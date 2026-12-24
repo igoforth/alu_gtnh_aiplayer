@@ -177,7 +177,7 @@ export interface BotStatus {
   xpLevel?: number
   /** The effects on it now (potions and what mods put on a player); absent when there are none. */
   effects?: { name: string; level: number; seconds: number }[]
-  /** How fast it walks against a player with nothing acting on them (0.5: half as fast); absent when 1. */
+  /** How fast it walks against a player with nothing acting on them (0.5: half as fast; 1: as fast). An older body leaves it out when it is 1, or always. */
   walkSpeed?: number
   heldSlot?: number
   held?: Item | null

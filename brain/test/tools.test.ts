@@ -7,6 +7,7 @@ import { ManualStore } from '../src/store/manuals.ts'
 import { MemoryStore } from '../src/store/memory.ts'
 import { ALL_TOOLS, LEGACY_TOOLS, LIBRARY_TOOLS, programTools, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
+import { holdResultLines } from '../src/tools/format.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
 
@@ -2386,5 +2387,27 @@ describe('what the body says about itself and about being stopped', () => {
     })
     const status = await s.run('get_status', {})
     assert.match(status.content, /\nEffects: Slowness 2 \(45 s left\); you walk at 70% of a player's usual speed\n/)
+  })
+
+  it('get_status says how fast the bot walks at the usual speed too', async (t) => {
+    const s = await setup(t)
+    s.game.handlers['bot.status'] = () => ({
+      name: 'Alu', online: true, dim: 0, pos: { x: 0.5, y: 64, z: 0.5 }, block: { x: 0, y: 64, z: 0 }, onGround: true, health: 20, maxHealth: 20, food: 20,
+      walkSpeed: 1, inventory: [], task: null, queue: [],
+    })
+    const status = await s.run('get_status', {})
+    assert.match(status.content, /\nEffects: none; you walk at 100% of a player's usual speed\n/)
+  })
+
+  it('a hold says what the body ended against: a block beside it, one above its head, the edge of the floor while sneaking', () => {
+    const base = { held: 40, stopped: 'ticks', pos: { x: 3.7, y: 64, z: 0.5 }, onGround: true, motion: { x: 0, y: 0, z: 0 } }
+    const where = (more: Record<string, unknown>): string => holdResultLines({ ...base, ...more }, { sneak: true, toward: { x: 9, z: 0 } })[1]!
+    assert.match(where({ atEdge: true }), /^now at \(3\.7, 64, 0\.5\): on the ground.*, stopped where the floor ends ahead \(the game keeps a sneaking player from stepping off\)$/)
+    assert.match(where({ headAgainst: { x: 3, y: 66, z: 0, id: 'minecraft:stone' } }), /, head against minecraft:stone at \(3,66,0\)$/)
+    assert.match(
+      where({ pushing: { x: 4, y: 64, z: 0, id: 'minecraft:fence' }, headAgainst: { x: 3, y: 66, z: 0, id: 'minecraft:stone' } }),
+      /, pressed against minecraft:fence at \(4,64,0\), head against minecraft:stone at \(3,66,0\)$/,
+    )
+    assert.doesNotMatch(where({}), /head against|floor ends/)
   })
 })

@@ -543,6 +543,11 @@ abstract class AreaTask extends Task {
                                 + " is taken up by blocks");
                         return Act.SKIPPED;
                     }
+                    String noFooting = noFootingToClick(p, x, y, z, against, look);
+                    if (noFooting != null) {
+                        skip(x, y, z, noFooting);
+                        return Act.SKIPPED;
+                    }
                     goal = Placer.clickGoal(p.worldObj, x, y, z, against, look);
                     cellWhy.put(
                         key(x, y, z),
@@ -673,6 +678,10 @@ abstract class AreaTask extends Task {
         java.util.Collections.sort(order, (a, b) -> Double.compare(score.get(a), score.get(b)));
         List<Goal> goals = new ArrayList<>();
         List<int[]> cells = new ArrayList<>();
+        // Cells whose click no walk can end at, as things stand, and why. Looked into for the first few cells only.
+        List<int[]> noFooting = new ArrayList<>();
+        List<String> noFootingWhy = new ArrayList<>();
+        int looked = 0;
         for (int[] t : order) {
             if (cells.size() >= WALK_CELLS) break;
             Goal g = null;
@@ -680,12 +689,31 @@ abstract class AreaTask extends Task {
             int want = how.want(t);
             int against = how.against(t), look = how.look(t);
             int slot = want >= 0 && item != null ? Inventories.find(p, item) : -1;
-            if (against >= 0 || look >= 0) g = Placer.clickGoal(w, t[0], t[1], t[2], against, look);
-            else if (slot >= 0) g = Placer.facingGoal(w, t[0], t[1], t[2], p.inventory.mainInventory[slot], want);
+            if (against >= 0 || look >= 0) {
+                g = Placer.clickGoal(w, t[0], t[1], t[2], against, look);
+                if (g != null && looked < WALK_CELLS) {
+                    looked++;
+                    String why = noFootingToClick(p, t[0], t[1], t[2], against, look);
+                    if (why != null) {
+                        noFooting.add(t);
+                        noFootingWhy.add(why);
+                        continue;
+                    }
+                }
+            } else if (slot >= 0) g = Placer.facingGoal(w, t[0], t[1], t[2], p.inventory.mainInventory[slot], want);
             if (g == null && against < 0 && look < 0) g = Placer.supportGoal(w, t[0], t[1], t[2]);
             if (g == null) continue;
             goals.add(g);
             cells.add(t);
+        }
+        if (cells.isEmpty() && !noFooting.isEmpty()) {
+            // Nothing a walk could be for: those cells are settled now. While other cells can be walked to they
+            // wait instead, since what is placed first may be what they are clicked from.
+            for (int i = 0; i < noFooting.size(); i++) {
+                int[] c = noFooting.get(i);
+                if (targets.remove(c)) skip(c[0], c[1], c[2], noFootingWhy.get(i));
+            }
+            return;
         }
         if (cells.isEmpty()) {
             // None of what is left has anything to go against yet.
@@ -696,6 +724,23 @@ abstract class AreaTask extends Task {
         walkedFor = cells;
         nav.go(Goal.any(goals), rule);
         walkingToWork = true;
+    }
+
+    /**
+     * Why no walk can end where the click for a cell is made from: none of the cells with the eyes in reach of the
+     * face has a floor, and the bot stacks no blocks to stand on. Null when one has, or when it may stack blocks and
+     * carries some, which is then the search's to work out.
+     */
+    private String noFootingToClick(EntityPlayerMP p, int x, int y, int z, int against, int look) {
+        if (travelClimb && Rules.scaffold(p) != null) return null;
+        Placer.Footing f = Placer.footingToClick(p.worldObj, p, x, y, z, against, look);
+        if (f.any || f.cells == 0) return null;
+        return "nothing to stand on for it: the click on "
+            + (against >= 0 ? "the block " + Placer.AGAINST[against] + " it" : "a block beside it")
+            + (look >= 0 ? " while looking " + Placer.LOOKS[look] : "")
+            + " can only be made with the feet at y " + f.lowest + (f.highest > f.lowest ? " to " + f.highest : "")
+            + ", and no place within reach at those heights has a floor; "
+            + (travelClimb ? "the bot carries no blocks to stack and stand on" : "stacking blocks to stand on is off (climb)");
     }
 
     /** The search found no way to stand within reach of any cell the walk was for. */
