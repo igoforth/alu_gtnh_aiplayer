@@ -158,7 +158,8 @@ public final class Bot implements BotConnection.Listener {
     private void applySettings() {
         EntityPlayerMP p = player();
         p.stepHeight = 0.5F;
-        p.capabilities.disableDamage = invulnerable;
+        // The setting adds immunity; a bot in creative mode keeps the immunity of that mode with the setting off.
+        p.capabilities.disableDamage = invulnerable || p.theItemInWorldManager.isCreative();
         if (!hunger && (p.getFoodStats()
             .getFoodLevel() < 20
             || p.getFoodStats()
