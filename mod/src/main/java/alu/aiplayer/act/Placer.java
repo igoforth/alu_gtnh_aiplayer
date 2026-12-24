@@ -261,6 +261,10 @@ public final class Placer {
         } catch (Throwable t) {
             // a block that cannot say how big it is
         }
+        if (box != null && box.intersectsWith(p.boundingBox)) {
+            return "the bot itself stands in the cell " + cell
+                + ": a block does not go where the one placing it stands; step out of the cell first";
+        }
         if (box != null) {
             List<String> who = new ArrayList<>();
             for (Object o : w.getEntitiesWithinAABBExcludingEntity(null, box)) {

@@ -176,7 +176,37 @@ public final class BotConnection extends NetHandlerPlayServer {
     public void useOnBlock(int x, int y, int z, int side, float hitX, float hitY, float hitZ) {
         if (refused(x, y, z, false)) return;
         ItemStack held = playerEntity.inventory.getCurrentItem();
-        processPlayerBlockPlacement(ClientPackets.placement(x, y, z, side, held, hitX, hitY, hitZ));
+        holdsBlockBack = standsWhereItGoes(playerEntity, held, x, y, z, side);
+        try {
+            processPlayerBlockPlacement(ClientPackets.placement(x, y, z, side, held, hitX, hitY, hitZ));
+        } finally {
+            holdsBlockBack = false;
+        }
+    }
+
+    private boolean holdsBlockBack;
+
+    /**
+     * Whether the click being made may not place the block in the hand, though it still goes to the block clicked.
+     * The server leaves the one who places a block out when it looks for bodies in the way; it is a player's own
+     * game that refuses to put a block where the player stands, so this body refuses it for itself.
+     */
+    public boolean holdsBlockBack() {
+        return holdsBlockBack;
+    }
+
+    /** Whether a block placed from this stack by a click on that face would stand in the player's own body. */
+    public static boolean standsWhereItGoes(EntityPlayerMP p, ItemStack held, int x, int y, int z, int side) {
+        if (held == null || !(held.getItem() instanceof net.minecraft.item.ItemBlock)) return false;
+        int[] cell = alu.aiplayer.act.Placer.targetOfClick(p.worldObj, x, y, z, side);
+        net.minecraft.util.AxisAlignedBB box;
+        try {
+            box = ((net.minecraft.item.ItemBlock) held.getItem()).field_150939_a
+                .getCollisionBoundingBoxFromPool(p.worldObj, cell[0], cell[1], cell[2]);
+        } catch (Throwable t) {
+            return false;
+        }
+        return box != null && box.intersectsWith(p.boundingBox);
     }
 
     /**
