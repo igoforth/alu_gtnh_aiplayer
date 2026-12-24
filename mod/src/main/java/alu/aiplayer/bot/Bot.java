@@ -2,24 +2,41 @@ package alu.aiplayer.bot;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
+import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.management.ServerConfigurationManager;
 import net.minecraft.util.ChatComponentTranslation;
+import net.minecraft.util.FoodStats;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.util.MathHelper;
+import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 
+import alu.aiplayer.act.ContainerSession;
+import alu.aiplayer.act.Doors;
 import alu.aiplayer.act.Inventories;
+import alu.aiplayer.act.Protection;
+import alu.aiplayer.act.Reach;
 import alu.aiplayer.bridge.RpcException;
+import alu.aiplayer.nav.NavWorld;
+import alu.aiplayer.nav.TerrainLog;
 import alu.aiplayer.task.TaskQueue;
 import alu.aiplayer.util.J;
 import alu.aiplayer.util.Names;
@@ -146,18 +163,14 @@ public final class Bot implements BotConnection.Listener {
         EntityPlayerMP p = player();
         p.stepHeight = 0.5F;
         p.capabilities.disableDamage = invulnerable;
-        if (!hunger && (p.getFoodStats()
-            .getFoodLevel() < 20
-            || p.getFoodStats()
-                .getSaturationLevel() < 2.0F)) {
+        FoodStats food = p.getFoodStats();
+        if (!hunger && (food.getFoodLevel() < 20 || food.getSaturationLevel() < 2.0F)) {
             NBTTagCompound tag = new NBTTagCompound();
-            p.getFoodStats()
-                .writeNBT(tag);
+            food.writeNBT(tag);
             tag.setInteger("foodLevel", 20);
             tag.setFloat("foodSaturationLevel", 5.0F);
             tag.setFloat("foodExhaustionLevel", 0.0F);
-            p.getFoodStats()
-                .readNBT(tag);
+            food.readNBT(tag);
         }
     }
 
@@ -248,20 +261,15 @@ public final class Bot implements BotConnection.Listener {
             .commandAllowed(command.trim())) {
             throw RpcException.denied("command is not on the bot allow list: tell");
         }
-        StringBuilder text = new StringBuilder(message.length());
-        for (int i = 0; i < message.length(); i++) {
-            char ch = message.charAt(i);
-            if (ch == '\n' || ch == '\t') text.append(ch);
-            else if (ch >= ' ' && ch != 127 && ch != '\u00a7') text.append(ch);
-        }
-        String clean = text.toString()
+        // Control characters go, line breaks and tabs aside, and so does the sign of a formatting code.
+        String clean = message.replaceAll("[\\x00-\\x08\\x0b-\\x1f\\x7f\\xa7]", "")
             .trim();
         if (clean.isEmpty()) throw RpcException.badRequest("message is empty");
         if (clean.length() > TELL_MAX_CHARS) {
             throw RpcException.tooLarge("at most " + TELL_MAX_CHARS + " characters in one whisper between bots");
         }
         long mark = heardMark();
-        net.minecraft.server.MinecraftServer.getServer()
+        MinecraftServer.getServer()
             .getCommandManager()
             .executeCommand(player(), command + clean);
         return heardSince(mark);
@@ -287,8 +295,7 @@ public final class Bot implements BotConnection.Listener {
         } catch (Throwable t) {
             return;
         }
-        if (component instanceof ChatComponentTranslation) {
-            ChatComponentTranslation tr = (ChatComponentTranslation) component;
+        if (component instanceof ChatComponentTranslation tr) {
             String key = tr.getKey();
             // Public chat reaches the brain as a chat event already.
             if ("chat.type.text".equals(key) || "chat.type.announcement".equals(key)) return;
@@ -306,7 +313,7 @@ public final class Bot implements BotConnection.Listener {
             .isEmpty() || manager.isChatBroadcast(text)) return;
         heard.addLast(new Heard(++heardSeq, text));
         while (heard.size() > HEARD_BUFFER) heard.removeFirst();
-        manager.emitBotMessage(this, text);
+        manager.emitBot("bot.message", this, "text", text);
     }
 
     private static String text(Object o) {
@@ -316,28 +323,28 @@ public final class Bot implements BotConnection.Listener {
     // ---- climbing blocks ----------------------------------------------------------------------------------------
 
     private static final int SCAFFOLD_MEMORY = 512;
-    private final java.util.LinkedHashSet<Long> scaffold = new java.util.LinkedHashSet<>();
-    private final java.util.Set<Long> scaffoldView = java.util.Collections.unmodifiableSet(scaffold);
+    private final LinkedHashSet<Long> scaffold = new LinkedHashSet<>();
+    private final Set<Long> scaffoldView = Collections.unmodifiableSet(scaffold);
     private long scaffoldCount;
 
-    private alu.aiplayer.nav.TerrainLog terrain = new alu.aiplayer.nav.TerrainLog();
+    private TerrainLog terrain = new TerrainLog();
 
     /** What the running task's walking has done to the world: climbing blocks put down and taken down, blocks dug. */
-    public alu.aiplayer.nav.TerrainLog terrain() {
+    public TerrainLog terrain() {
         return terrain;
     }
 
     /** A new task starts with nothing changed yet. */
     public void beginTerrainLog() {
-        terrain = new alu.aiplayer.nav.TerrainLog();
+        terrain = new TerrainLog();
     }
 
     /** Remembers a block this bot put down only to stand on. */
     public void noteScaffold(int x, int y, int z) {
-        scaffold.add(alu.aiplayer.nav.NavWorld.key(x, y, z));
+        scaffold.add(NavWorld.key(x, y, z));
         scaffoldCount++;
         if (scaffold.size() > SCAFFOLD_MEMORY) {
-            java.util.Iterator<Long> it = scaffold.iterator();
+            Iterator<Long> it = scaffold.iterator();
             it.next();
             it.remove();
         }
@@ -345,18 +352,18 @@ public final class Bot implements BotConnection.Listener {
 
     // ---- doors ---------------------------------------------------------------------------------------------
 
-    private final java.util.Map<Long, Long> shutDoors = new java.util.HashMap<>();
-    private final java.util.Set<Long> shutDoorView = java.util.Collections.unmodifiableSet(shutDoors.keySet());
-    private final java.util.List<int[]> openedDoors = new java.util.ArrayList<>();
+    private final Map<Long, Long> shutDoors = new HashMap<>();
+    private final Set<Long> shutDoorView = Collections.unmodifiableSet(shutDoors.keySet());
+    private final List<int[]> openedDoors = new ArrayList<>();
 
     /** Doors that would not open for this bot. Forgotten after a few minutes, in case someone unlocks them. */
-    public java.util.Set<Long> shutDoors() {
+    public Set<Long> shutDoors() {
         return shutDoorView;
     }
 
     public void noteShutDoor(int x, int y, int z) {
         if (shutDoors.size() > 256) shutDoors.clear();
-        shutDoors.put(alu.aiplayer.nav.NavWorld.key(x, y, z), ticksOnline);
+        shutDoors.put(NavWorld.key(x, y, z), ticksOnline);
     }
 
     public void noteOpenedDoor(int x, int y, int z) {
@@ -367,54 +374,64 @@ public final class Bot implements BotConnection.Listener {
     /** Shuts the doors this bot opened once it has walked on, as a person would pull one to behind them. */
     private void closeDoorsBehind(EntityPlayerMP p) {
         if (shutDoors.size() > 0 && ticksOnline % 200 == 0) {
-            for (java.util.Iterator<Long> it = shutDoors.values()
-                .iterator(); it.hasNext();) if (ticksOnline - it.next() > 20 * 300) it.remove();
+            shutDoors.values()
+                .removeIf(tick -> ticksOnline - tick > 20 * 300);
         }
         if (openedDoors.isEmpty() || ticksOnline % 5 != 0) return;
-        for (java.util.Iterator<int[]> it = openedDoors.iterator(); it.hasNext();) {
+        for (Iterator<int[]> it = openedDoors.iterator(); it.hasNext();) {
             int[] d = it.next();
             double dx = p.posX - (d[0] + 0.5), dz = p.posZ - (d[2] + 0.5);
             double flat = dx * dx + dz * dz;
             if (flat < 2.6 * 2.6) continue; // still in or right by the doorway
             it.remove();
-            net.minecraft.world.World w = p.worldObj;
+            World w = p.worldObj;
             if (!w.blockExists(d[0], d[1], d[2])) continue;
-            net.minecraft.block.Block b = w.getBlock(d[0], d[1], d[2]);
-            if (alu.aiplayer.act.Doors.state(w, d[0], d[1], d[2], b) != alu.aiplayer.act.Doors.OPEN) continue;
-            if (!alu.aiplayer.act.Reach.canReach(p, d[0], d[1], d[2])) continue;
-            alu.aiplayer.act.ContainerSession.clickEmptyHanded(this, d[0], d[1], d[2]);
+            Block b = w.getBlock(d[0], d[1], d[2]);
+            if (Doors.state(w, d[0], d[1], d[2], b) != Doors.OPEN) continue;
+            if (!Reach.canReach(p, d[0], d[1], d[2])) continue;
+            ContainerSession.clickEmptyHanded(this, d[0], d[1], d[2]);
             // One click moves the whole door; its other cells need no click of their own.
-            for (java.util.Iterator<int[]> rest = openedDoors.iterator(); rest.hasNext();) {
-                int[] o = rest.next();
-                if (Math.abs(o[0] - d[0]) + Math.abs(o[1] - d[1]) + Math.abs(o[2] - d[2]) <= 4) rest.remove();
-            }
+            openedDoors.removeIf(o -> Math.abs(o[0] - d[0]) + Math.abs(o[1] - d[1]) + Math.abs(o[2] - d[2]) <= 4);
             return;
         }
     }
 
     /** Cells where this bot has placed climbing blocks that may still be standing. */
-    public java.util.Set<Long> scaffoldCells() {
+    public Set<Long> scaffoldCells() {
         return scaffoldView;
     }
 
     public void forgetScaffold(int x, int y, int z) {
-        scaffold.remove(alu.aiplayer.nav.NavWorld.key(x, y, z));
+        scaffold.remove(NavWorld.key(x, y, z));
     }
 
     // ---- interaction results ----------------------------------------------------------------------------------
 
-    private int clickX, clickY, clickZ;
-    private boolean clickRefused;
-    private long clickTick = -1;
+    /** The bot's most recent click of one kind, and whether something refused it. */
+    private final class Click {
+
+        private long cell;
+        private boolean refused;
+        private long tick = -1;
+
+        void note(int x, int y, int z, boolean refused) {
+            cell = NavWorld.key(x, y, z);
+            this.refused = refused;
+            tick = ticksOnline;
+            refusedBy = null;
+        }
+
+        /** Whether it was on that block, within the last few ticks, and refused. */
+        boolean wasRefused(int x, int y, int z) {
+            return refused && cell == NavWorld.key(x, y, z) && ticksOnline - tick <= 10;
+        }
+    }
+
+    private final Click rightClick = new Click(), leftClick = new Click();
 
     /** Called for each right-click on a block this bot makes, with whether something refused it. */
     public void noteInteraction(int x, int y, int z, boolean refused) {
-        clickX = x;
-        clickY = y;
-        clickZ = z;
-        clickRefused = refused;
-        clickTick = ticksOnline;
-        refusedBy = null;
+        rightClick.note(x, y, z, refused);
     }
 
     /** What refused the bot's last click or dig when it was the server's own protection; with when and where. */
@@ -433,13 +450,11 @@ public final class Bot implements BotConnection.Listener {
 
     /**
      * The server's own protection that refused a click or dig of this bot in the last few ticks: the block's
-     * position and what protects it ({@link alu.aiplayer.act.Protection#of}). Null when none did.
+     * position and what protects it ({@link Protection#of}). Null when none did.
      */
     public JsonObject serverRefusal() {
         if (refusedBy == null || ticksOnline - refusedTick > 10) return null;
-        JsonObject o = J.pos(refusedAt[0], refusedAt[1], refusedAt[2]);
-        for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : refusedBy.entrySet()) o.add(e.getKey(), e.getValue());
-        return o;
+        return Json.copy(refusedBy, Json.pos(refusedAt));
     }
 
     /** The same, only when it was the block at x, y, z that the server refused. */
@@ -452,10 +467,7 @@ public final class Bot implements BotConnection.Listener {
      * (on that block, or on the one clicked to place against), {@code protection}: that block and what protects it.
      */
     public JsonObject refusalDetail(int x, int y, int z) {
-        JsonObject detail = J.pos(x, y, z);
-        JsonObject by = serverRefusal();
-        if (by != null) detail.add("protection", by);
-        return detail;
+        return Json.put(J.pos(x, y, z), "protection", serverRefusal());
     }
 
     /**
@@ -465,33 +477,24 @@ public final class Bot implements BotConnection.Listener {
      */
     public String refused(String what) {
         if (refusedBy != null && ticksOnline - refusedTick <= 10) {
-            return what + " was refused: " + alu.aiplayer.act.Protection.words(refusedBy, refusedAt[0], refusedAt[1], refusedAt[2]);
+            return what + " was refused: " + Protection.words(refusedBy, refusedAt[0], refusedAt[1], refusedAt[2]);
         }
         return what + " was refused: a mod on the server cancelled it (land claims do this), without giving a reason";
     }
 
     /** Whether this bot's most recent click on that block, within the last few ticks, was refused. */
     public boolean clickWasRefused(int x, int y, int z) {
-        return clickRefused && clickX == x && clickY == y && clickZ == z && ticksOnline - clickTick <= 10;
+        return rightClick.wasRefused(x, y, z);
     }
-
-    private int punchX, punchY, punchZ;
-    private boolean punchRefused;
-    private long punchTick = -1;
 
     /** Called for each left-click on a block this bot makes, with whether something refused it. */
     public void notePunch(int x, int y, int z, boolean refused) {
-        punchX = x;
-        punchY = y;
-        punchZ = z;
-        punchRefused = refused;
-        punchTick = ticksOnline;
-        refusedBy = null;
+        leftClick.note(x, y, z, refused);
     }
 
     /** Whether this bot's most recent left-click on that block, within the last few ticks, was refused. */
     public boolean punchWasRefused(int x, int y, int z) {
-        return punchRefused && punchX == x && punchY == y && punchZ == z && ticksOnline - punchTick <= 10;
+        return leftClick.wasRefused(x, y, z);
     }
 
     private long placeRefusedTick = -1;
@@ -502,84 +505,68 @@ public final class Bot implements BotConnection.Listener {
 
     /** Whether, this tick, a block this bot tried to place or a click it made to place one was refused. */
     public boolean placementWasRefused() {
-        return placeRefusedTick == ticksOnline || (clickRefused && clickTick == ticksOnline);
+        return placeRefusedTick == ticksOnline || (rightClick.refused && rightClick.tick == ticksOnline);
     }
 
     // ---- description ----------------------------------------------------------------------------------------
 
     public JsonObject brief() {
-        JsonObject o = new JsonObject();
-        o.addProperty("name", name);
-        o.addProperty("online", online());
-        if (online()) {
-            EntityPlayerMP p = player();
-            o.addProperty("dim", p.dimension);
-            o.add("block", J.pos(blockX(), blockY(), blockZ()));
-            o.add("task", tasks.activeInfo());
-        }
-        return o;
+        JsonObject o = Json.of("name", name, "online", online());
+        return online() ? Json.put(o, "dim", player().dimension, "block", block(), "task", tasks.activeInfo()) : o;
     }
 
     public JsonObject status() {
-        JsonObject o = new JsonObject();
-        o.addProperty("name", name);
-        o.addProperty("uuid", uuid.toString());
-        o.addProperty("online", online());
-        JsonObject settings = new JsonObject();
-        settings.addProperty("invulnerable", invulnerable);
-        settings.addProperty("hunger", hunger);
-        o.add("settings", settings);
-        o.add("task", tasks.activeInfo());
-        o.add("queue", tasks.queueInfo());
         // Online: what others are shown, the signed skin in its player's profile. Offline: the one it logs in with.
         boolean skinned = online() ? player().getGameProfile()
             .getProperties()
             .containsKey("textures") : skin != null;
-        if (skinned) o.addProperty("skin", true);
+        JsonObject o = Json.of(
+            "name", name,
+            "uuid", uuid.toString(),
+            "online", online(),
+            "settings", Json.of("invulnerable", invulnerable, "hunger", hunger),
+            "task", tasks.activeInfo(),
+            "queue", tasks.queueInfo(),
+            "skin", Json.flag(skinned));
         if (!online()) return o;
         EntityPlayerMP p = player();
-        o.addProperty("dim", p.dimension);
-        o.add("pos", J.pos(p.posX, p.posY, p.posZ));
-        o.add("block", J.pos(blockX(), blockY(), blockZ()));
-        o.addProperty("yaw", J.round(MathHelper.wrapAngleTo180_float(p.rotationYaw)));
-        o.addProperty("pitch", J.round(p.rotationPitch));
-        o.addProperty("onGround", p.onGround);
-        o.addProperty("sprinting", p.isSprinting());
-        o.addProperty("inWater", p.isInWater());
-        o.addProperty("health", J.round(p.getHealth()));
-        o.addProperty("maxHealth", J.round(p.getMaxHealth()));
-        o.addProperty(
-            "food",
-            p.getFoodStats()
-                .getFoodLevel());
-        o.addProperty("xpLevel", p.experienceLevel);
-        o.addProperty("heldSlot", p.inventory.currentItem);
-        ItemStack held = p.inventory.getCurrentItem();
-        o.add("held", held == null ? JsonNull.INSTANCE : Names.describe(held));
         JsonArray inv = new JsonArray();
         int free = 0;
         for (int i = 0; i < p.inventory.mainInventory.length; i++) {
             ItemStack s = p.inventory.mainInventory[i];
-            if (s == null) {
-                if (i < Inventories.CARRY_SLOTS) free++;
-                continue;
-            }
-            JsonObject item = Names.describe(s);
-            item.addProperty("slot", i);
-            inv.add(item);
+            if (s != null) inv.add(Json.put(Names.describe(s), "slot", i));
+            else if (i < Inventories.CARRY_SLOTS) free++;
         }
-        o.add("inventory", inv);
-        o.addProperty("freeSlots", free);
         JsonArray armor = new JsonArray();
-        for (ItemStack s : p.inventory.armorInventory) armor.add(s == null ? JsonNull.INSTANCE : Names.describe(s));
-        o.add("armor", armor);
-        // Worn somewhere other mods keep, outside the armor slots (a pack on the back), with the tanks it shows.
-        JsonArray worn = ModClients.worn(p);
-        if (worn.size() > 0) o.add("worn", worn);
+        for (ItemStack s : p.inventory.armorInventory) armor.add(described(s));
         double above = aboveGround(p);
-        if (above >= 0) o.addProperty("aboveGround", J.round(above));
-        o.add("motion", moved(p));
-        return o;
+        return Json.put(
+            o,
+            "dim", p.dimension,
+            "pos", J.pos(p.posX, p.posY, p.posZ),
+            "block", block(),
+            "yaw", J.round(MathHelper.wrapAngleTo180_float(p.rotationYaw)),
+            "pitch", J.round(p.rotationPitch),
+            "onGround", p.onGround,
+            "sprinting", p.isSprinting(),
+            "inWater", p.isInWater(),
+            "health", J.round(p.getHealth()),
+            "maxHealth", J.round(p.getMaxHealth()),
+            "food", p.getFoodStats().getFoodLevel(),
+            "xpLevel", p.experienceLevel,
+            "heldSlot", p.inventory.currentItem,
+            "held", described(p.inventory.getCurrentItem()),
+            "inventory", inv,
+            "freeSlots", free,
+            "armor", armor,
+            // Worn somewhere other mods keep, outside the armor slots (a pack on the back), with the tanks it shows.
+            "worn", Json.some(ModClients.worn(p)),
+            "aboveGround", above < 0 ? null : J.round(above),
+            "motion", moved(p));
+    }
+
+    private static JsonElement described(ItemStack s) {
+        return s == null ? JsonNull.INSTANCE : Names.describe(s);
     }
 
     /**
@@ -597,7 +584,7 @@ public final class Bot implements BotConnection.Listener {
      */
     public static double aboveGround(EntityPlayerMP p) {
         if (p.onGround) return 0;
-        return alu.aiplayer.nav.NavWorld.heightAboveSupport(p.worldObj, p.posX, p.posY, p.posZ, 256);
+        return NavWorld.heightAboveSupport(p.worldObj, p.posX, p.posY, p.posZ, 256);
     }
 
     public int blockX() {
