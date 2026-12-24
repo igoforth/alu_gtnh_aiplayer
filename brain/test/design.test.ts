@@ -20,7 +20,7 @@ import { pythonMissing } from './fixture-pack.ts'
 import { encodePng, tmpDir } from './helpers.ts'
 import { readSchematic } from './mock-bridge.ts'
 import type { MockBlueprint } from './mock-bridge.ts'
-import { fails, ok, toolContext } from './tool-harness.ts'
+import { fails, ok, toolContext, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -220,15 +220,13 @@ describe('designing with a program', () => {
 
   it('With local packdata: colors come from the table in blocks.jsonl, the materials have display names from the item table, and programs can look up items', async () => {
     const tmp = tmpDir()
-    const lines = (rows: object[]) => rows.map((r) => `${JSON.stringify(r)}\n`).join('')
-    fs.writeFileSync(
-      path.join(tmp.dir, 'blocks.jsonl'),
-      lines([
+    writePackdata(tmp.dir, {
+      blocks: [
         { id: 'minecraft:planks', meta: 0, name: '橡木木板', color: [157, 128, 79] },
         { id: 'chisel:marble', meta: 3, color: [230, 230, 228] },
-      ]),
-    )
-    fs.writeFileSync(path.join(tmp.dir, 'items.jsonl'), lines([{ id: 'chisel:marble', meta: 3, name: '大理石砖', en: 'Marble Bricks', ores: ['blockMarble'] }]))
+      ],
+      items: [{ id: 'chisel:marble', meta: 3, name: '大理石砖', en: 'Marble Bricks', ores: ['blockMarble'] }],
+    })
     const said: string[] = []
     const s = setup({ packdata: loadPackData(tmp.dir, (m) => said.push(m)) })
     assert.match(said.join('\n'), /Block color table: 2 blocks/)

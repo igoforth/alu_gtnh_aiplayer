@@ -5,8 +5,6 @@
 // For the game there is a fake server that answers by method name.
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, it } from 'vitest'
 import { DesignWorkspace, decodePng } from '../src/design/index.ts'
 import { BUILTIN_BLOCK_COLORS, loadPackData } from '../src/packdata/index.ts'
@@ -18,7 +16,7 @@ import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { FakeGame } from './agent-harness.ts'
 import { blueprintReadAnswer, encodePng, mockBlueprint, tmpDir, worldBlocksAnswer } from './helpers.ts'
-import { fails, ok, without, toolContext } from './tool-harness.ts'
+import { fails, ok, toolContext, without, writePackdata } from './tool-harness.ts'
 
 const NOW = 1_800_000_000_000
 // Wool in the built-in color table (meta → color)
@@ -270,7 +268,7 @@ describe('sketches: position marks', () => {
 describe('sketches: where the colors come from', () => {
   function packWith(rows: unknown[]): PackData {
     const tmp = tmpDir()
-    fs.writeFileSync(path.join(tmp.dir, 'blocks.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n'))
+    writePackdata(tmp.dir, { blocks: rows })
     const data = loadPackData(tmp.dir, () => {})
     assert.ok(data?.blocks, 'the block colour table should load')
     return data
@@ -431,7 +429,7 @@ describe('view_area: looking at a place in the world', () => {
 
   it("With the modpack's block color table: the picture uses the colors of the table, the legend its names, and it no longer says that the colors are made up", async () => {
     const tmp = tmpDir()
-    fs.writeFileSync(path.join(tmp.dir, 'blocks.jsonl'), `${JSON.stringify({ id: 'chisel:nucrete', meta: 7, name: '核凝土', color: [40, 160, 200], top: [250, 250, 20], en: 'Nucrete' })}\n`)
+    writePackdata(tmp.dir, { blocks: [{ id: 'chisel:nucrete', meta: 7, name: '核凝土', color: [40, 160, 200], top: [250, 250, 20], en: 'Nucrete' }] })
     const packdata = loadPackData(tmp.dir, () => {})
     const s = setup({ vision: true, packdata: packdata! })
     s.world['0,60,0'] = 'chisel:nucrete/7'

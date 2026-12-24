@@ -7,7 +7,6 @@
 // few items, a few fluids, seven recipes); the game is a fake server that answers by method name.
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it as base } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
@@ -16,7 +15,7 @@ import { useLocalNames } from '../src/tools/format.ts'
 import { makeAgent, modelCalls } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { fails, ok } from './tool-harness.ts'
+import { fails, ok, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -104,12 +103,7 @@ const HATCH_SAVED = {
 
 function setup(settings: { toolResultMaxChars?: number } = {}): AgentHarness {
   const tmp = tmpDir()
-  const dir = path.join(tmp.dir, 'packdata')
-  fs.mkdirSync(dir, { recursive: true })
-  const lines = (rows: unknown[]) => `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`
-  fs.writeFileSync(path.join(dir, 'items.jsonl'), lines(ITEMS))
-  fs.writeFileSync(path.join(dir, 'handlers.json'), JSON.stringify(HANDLERS))
-  fs.writeFileSync(path.join(dir, 'recipes.jsonl'), lines(RECIPES))
+  const dir = writePackdata(path.join(tmp.dir, 'packdata'), { items: ITEMS, handlers: HANDLERS, recipes: RECIPES })
   const packdata = openPackData(dir)
   // This is how it is set when the brain starts: items and fluids are both called by their display names
   useLocalNames(packdata.items, packdata.fluids)

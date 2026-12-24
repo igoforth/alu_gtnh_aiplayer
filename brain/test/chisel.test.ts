@@ -6,14 +6,13 @@
 // hand from it.
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it as base } from 'vitest'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { makeAgent, modelCalls } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { ok } from './tool-harness.ts'
+import { ok, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -52,13 +51,7 @@ const POINTER = `   ${HOW} Every block of the group with its id and meta: way "c
 
 function setup(opts: { carving?: boolean } = {}): AgentHarness & { loaded: string[] } {
   const tmp = tmpDir()
-  const dir = path.join(tmp.dir, 'packdata')
-  fs.mkdirSync(dir, { recursive: true })
-  const lines = (rows: unknown[]) => `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`
-  fs.writeFileSync(path.join(dir, 'items.jsonl'), lines(ITEMS))
-  fs.writeFileSync(path.join(dir, 'handlers.json'), JSON.stringify(HANDLERS))
-  fs.writeFileSync(path.join(dir, 'recipes.jsonl'), lines(RECIPES))
-  if (opts.carving !== false) fs.writeFileSync(path.join(dir, 'carving.jsonl'), lines(CARVING))
+  const dir = writePackdata(path.join(tmp.dir, 'packdata'), { items: ITEMS, handlers: HANDLERS, recipes: RECIPES, ...(opts.carving === false ? {} : { carving: CARVING }) })
   const loaded: string[] = []
   const packdata = openPackData(dir, (line) => loaded.push(line))
   const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir, packdata }), packdata })

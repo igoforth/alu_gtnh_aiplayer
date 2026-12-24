@@ -20,7 +20,7 @@ import type { ToolContext } from '../src/tools/types.ts'
 import { FakeGame, chat, makeAgent, told } from './agent-harness.ts'
 import { BENDER, P, R, RECIPES, chest, installBase, stack, writePlanFixture } from './fixture-plan.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { toolContext } from './tool-harness.ts'
+import { hears, toolContext, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -33,7 +33,7 @@ function setup(opts: { dir?: string; recipes?: Record<string, unknown>[] } = {})
   const dir = opts.dir ?? tmpDir().dir
   if (!fs.existsSync(path.join(dir, 'items.jsonl'))) writePlanFixture(dir)
   // Another recipe book (exported again: other numbers, a few recipes gone)
-  if (opts.recipes) fs.writeFileSync(path.join(dir, 'recipes.jsonl'), `${opts.recipes.map((r) => JSON.stringify(r)).join('\n')}\n`)
+  if (opts.recipes) writePackdata(dir, { recipes: opts.recipes })
   const packdata = openPackData(dir)
   useLocalNames(packdata.items)
   const game = new FakeGame()
@@ -238,9 +238,7 @@ describe('base methods', () => {
 
   it('Every turn both lines\' system prompts have the "Base methods" section: how a kind of part is made and the general order in full, and for specific things and machines only how many there are and how to see them; a new entry is listed at the start of the next turn with the prompt unchanged, and is written into it only once the history was replaced; with none it still says that nothing is recorded', async () => {
     const h = makeAgent()
-    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     const empty = '# Base methods\nA record of how this base makes things: what the owner taught, and what you decided yourself. total_materials follows this record when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry.\n(Nothing recorded yet.)\n\n# Your memory\n'
     for (const system of [h.llm.requests[0]!.system ?? '', h.talk.requests[0]!.system ?? '']) assert.ok(system.includes(empty), system.slice(-500))
     // A few entries are recorded (the store is the one both lines share)
@@ -252,9 +250,7 @@ describe('base methods', () => {
     h.methods.set({ kind: 'same', key: 'same:有序合成>组装机', use: '有序合成', over: '组装机', noTools: true, by: 'owner', at: NOW, why: 'the assembler uses power too' })
     h.methods.set({ kind: 'thing', key: 'thing:demo:pin/0', thing: 'demo:pin/0', name: '钢销', recipe: { ref: 51, way: 'k', wayName: '烧制', in: [], out: [], fin: [], fout: [], text: '1× Steel Ingot → 8× Steel Pin' }, by: 'self', at: NOW, why: '' })
     h.methods.set({ kind: 'machine', key: 'machine:16,64,-8', x: 16, y: 64, z: -8, does: 'only presses plates', by: 'owner', at: NOW, why: '' })
-    h.agent.handleEvent(chat('Steve', 'Alu still there?'))
-    h.agent.handleEvent(told('Go once more'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu still there?'), told('Go once more'))
     for (const llm of [h.llm, h.talk]) {
       assert.equal(llm.requests.at(-1)!.system, llm.requests[0]!.system)
       const opening = llm.lastUserText(llm.requests.length - 1)
@@ -263,9 +259,7 @@ describe('base methods', () => {
     }
     h.history.clear()
     h.talkHistory.clear()
-    h.agent.handleEvent(chat('Steve', 'Alu still there?'))
-    h.agent.handleEvent(told('Go once more'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu still there?'), told('Go once more'))
     const section = [
       '# Base methods',
       'A record of how this base makes things: what the owner taught, and what you decided yourself. total_materials follows this record when breaking an item down into its materials; base_methods shows all of it, and set_base_method records, changes or deletes one entry.',

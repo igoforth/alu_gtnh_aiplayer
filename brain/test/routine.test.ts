@@ -12,6 +12,7 @@ import { RunLogStore } from '../src/agent/run-log.ts'
 import { makeAgent, modelCalls as workCalls, reply, sentToTalk, taskEnded } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
+import { hears } from './tool-harness.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -291,8 +292,7 @@ return [put.ok, put.data.result.clicks, put.data.result.lost[0].count]`)
     assert.deepEqual([h.agent.status().routine!.status, h.agent.status().routine!.ending], ['stopped', 'you stopped it with stop_routine'])
     assert.deepEqual(h.game.callsOf('task.cancel'), [{ bot: 'Alu', id: 't1' }])
     // Once stopped it doesn't start a second task
-    h.agent.handleEvent(taskEnded('t1', 'canceled', { type: 'goto' }))
-    await h.agent.whenIdle()
+    await hears(h, taskEnded('t1', 'canceled', { type: 'goto' }))
     assert.equal(h.game.callsOf('task.start').length, 1)
     assert.equal(await modelCalls(h, 'stop_routine', {}, 'Alu stop again'), 'No routine is running.')
 

@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, it as base } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
-import path from 'node:path'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { ALL_TOOLS, LEGACY_TOOLS, LIBRARY_TOOLS, programTools, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
+import { FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
 import { fails, ok, without, toolContext } from './tool-harness.ts'
 
@@ -18,10 +14,6 @@ const NOW = 1_800_000_000_000
 function setup() {
   const tmp = tmpDir()
   const game = new FakeGame()
-  const memory = new MemoryStore(tmp.dir, () => 300)
-  // The default manuals are those released with the code; those the owner writes go into this test's temporary
-  // directory
-  const manuals = new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals'))
   /** Whose quest progress is looked at by default (the first on the owner list, or whoever just spoke with it). */
   const who: { defaultPlayer: string | undefined } = { defaultPlayer: undefined }
   const reminders: { dueAt: number; note: string }[] = []
@@ -31,11 +23,7 @@ function setup() {
   const cancels: string[][] = []
   let cancelsOpen = 0
   let commandsOpen = 0
-  const ctx: ToolContext = {
-    botName: 'Alu',
-    bridge: new BridgeApi(game),
-    memory,
-    manuals,
+  const ctx = toolContext(game, tmp.dir, {
     defaultPlayer: () => who.defaultPlayer,
     reminders: {
       add: (dueAt, note) => {
@@ -54,12 +42,19 @@ function setup() {
       commandStart: () => commandsOpen++,
       commandEnd: () => commandsOpen--,
     },
-    now: () => NOW,
-  }
+  })
   const run = (name: string, input: unknown = {}, max?: number): Promise<ToolResult> =>
     runTool(ALL_TOOLS, ctx, name, input, max === undefined ? {} : { maxResultChars: max })
-  return { game, memory, manuals, who, reminders, spoke, started, cancels, open: () => ({ cancels: cancelsOpen, commands: commandsOpen }), run }
+  /** What task_status answers after these tasks ended, newest first. */
+  const status = async (...ended: Parameters<FakeGame['ended']>): Promise<string> => {
+    game.ended(...ended)
+    return (await run('task_status')).content
+  }
+  return { game, memory: ctx.memory, manuals: ctx.manuals, who, reminders, spoke, started, cancels, open: () => ({ cancels: cancelsOpen, commands: commandsOpen }), run, status }
 }
+
+/** A task that ended well, for the list of tasks that ended. */
+const done = (id: string, type: string, result: Record<string, unknown>) => ({ id, type, state: 'done', finishedAt: 100, result })
 
 // Which tools the model gets, how library functions are called and whether old names still work: see
 // tool-list.test.ts. Here only whether each tool itself is written properly.
@@ -532,12 +527,11 @@ describe('observing', () => {
     const ladder = { used: 'Ladder', clicks: 1, side: 'west', blockBefore: 'chisel:cobblestone/14', blockNow: 'chisel:cobblestone/14', placeCell: { x: -622, y: 69, z: 134, before: 'minecraft:air/0', now: 'minecraft:ladder/5' }, gained: [], lost: [{ id: 'minecraft:ladder', meta: 0, name: 'Ladder', count: 1 }], health: 20, food: 20, freeSlots: 15 }
     const refused = { used: 'Ladder', clicks: 1, side: 'up', blockBefore: 'minecraft:stone/0', blockNow: 'minecraft:stone/0', placeCell: { x: 22, y: 131, z: -110, before: 'minecraft:air/0', now: 'minecraft:air/0' }, notPlaced: "the block's own rule says it cannot stand in (22,131,-110) placed against that face (some blocks need a solid block behind them, or a certain ground)", gained: [], lost: [], health: 20, food: 20, freeSlots: 15 }
     const grass = { used: 'Stone', clicks: 1, side: 'up', blockBefore: 'minecraft:tallgrass/1', blockNow: 'minecraft:stone/0', placeCell: { x: 5, y: 64, z: 5, clicked: true, before: 'minecraft:tallgrass/1', now: 'minecraft:stone/0' }, gained: [], lost: [{ id: 'minecraft:stone', meta: 0, name: 'Stone', count: 1 }], health: 20, food: 20, freeSlots: 15 }
-    s.game.ended(
+    const lines = (await s.status(
       { id: 't3', type: 'use', state: 'done', finishedAt: 300, params: { type: 'use', item: { id: 'minecraft:stone' }, on: { x: 5, y: 64, z: 5 }, side: 'up' }, result: grass },
       { id: 't2', type: 'use', state: 'done', finishedAt: 200, params: { type: 'use', item: { id: 'minecraft:ladder' }, on: { x: 22, y: 130, z: -110 }, side: 'up' }, result: refused },
       { id: 't1', type: 'use', state: 'done', finishedAt: 100, params: { type: 'use', item: { id: 'minecraft:ladder' }, on: { x: -621, y: 69, z: 134 }, side: 'west' }, result: ladder },
-    )
-    const lines = (await s.run('task_status')).content.split('\n')
+    )).split('\n')
     assert.ok(lines.at(-1)!.includes('the block there is still [chisel:cobblestone/14]; the cell on that face, (-622,69,134), where a block from the hand goes, was [minecraft:air/0], now [minecraft:ladder/5]; gained: nothing; lost: 1× minecraft:ladder "Ladder"'), lines.at(-1))
     assert.ok(lines.at(-2)!.includes("the cell on that face, (22,131,-110), where a block from the hand goes, is still [minecraft:air/0]; the block in your hand did not go in: the block's own rule says it cannot stand in (22,131,-110) placed against that face"), lines.at(-2))
     assert.ok(lines.at(-3)!.includes('the clicked block gives way, so a block from the hand goes into its own cell (5,64,5) was [minecraft:tallgrass/1], now [minecraft:stone/0]'), lines.at(-3))
@@ -566,14 +560,13 @@ describe('observing', () => {
     const stick = { used: 'Stick', clicks: 1, lookedAt: 'up', liquid: water, crosshair: { x: -481, y: 62, z: 84, side: 'east', block: 'minecraft:grass/0' }, fluidContainer: { none: true }, blockBefore: 'minecraft:water/0', blockNow: 'minecraft:water/0', alsoInAir: 1, looking: { x: -480, y: 62, z: 84, side: 'up', block: 'minecraft:water/0' }, gained: [], lost: [], health: 20, food: 20, freeSlots: 35 }
     const pour = { used: 'Water Bucket', clicks: 1, side: 'up', blockBefore: 'minecraft:grass/0', blockNow: 'minecraft:grass/0', placeCell: { x: -482, y: 63, z: 81, before: 'minecraft:air/0', now: 'minecraft:flowing_water/0' }, alsoInAir: 1, looking: { x: -482, y: 62, z: 81, side: 'up', block: 'minecraft:grass/0' }, gained: [{ id: 'minecraft:bucket', meta: 0, name: 'Bucket', count: 1 }], lost: [{ id: 'minecraft:water_bucket', meta: 0, name: 'Water Bucket', count: 1 }], health: 20, food: 20, freeSlots: 34 }
     const task = (id: string, at: number, item: string, result: Record<string, unknown>) => ({ id, type: 'use', state: 'done', finishedAt: at, params: { type: 'use', item: { id: item }, on: { x: 0, y: 62, z: 0 } }, result })
-    s.game.ended(
+    const lines = (await s.status(
       task('t5', 500, 'minecraft:water_bucket', pour),
       task('t4', 400, 'minecraft:stick', stick),
       task('t3', 300, 'minecraft:bucket', flowing),
       task('t2', 200, 'IC2:itemCellEmpty', cells),
       task('t1', 100, 'minecraft:bucket', bucket),
-    )
-    const lines = (await s.run('task_status')).content.split('\n')
+    )).split('\n')
     const [l1, l2, l3, l4, l5] = [lines.at(-1)!, lines.at(-2)!, lines.at(-3)!, lines.at(-4)!, lines.at(-5)!]
     assert.ok(l1.includes('you looked at the west face of the Water (a source block) and right-clicked, as a player does (no click is aimed at a liquid); nothing solid was under the crosshair within reach, so the item was only used in the air; the item was used in the air (1 time(s)); its look met [minecraft:water/0] at (-484,62,79), its west face; the block there was [minecraft:water/0], now [minecraft:flowing_water/1]; gained: 1× minecraft:water_bucket'), l1)
     assert.ok(l2.includes('8 click(s); you looked at the up face of the Water (a source block)'), l2)
@@ -613,14 +606,7 @@ describe('task tools', () => {
     await s.run('clear_area', { ...box, ...options })
     await s.run('flatten_area', { x1: 0, z1: 0, x2: 1, z2: 1, y: 64, ...options })
     await s.run('build_blueprint', { name: 'hut', x: 0, y: 64, z: 0, ...options })
-    const requests = s.game.callsOf('task.start')
-    assert.equal(requests.length, 8)
-    for (const { task } of requests) {
-      const request = task as Record<string, unknown>
-      assert.equal(request.dig, true)
-      assert.equal(request.climb, true)
-      assert.equal(request.maxDrop, 1)
-    }
+    assert.deepEqual(s.game.tasks.map(({ dig, climb, maxDrop }) => ({ dig, climb, maxDrop })), Array(8).fill(options))
   })
 
   it("The choice to click a block from where it stands now isn't swallowed by the tool", async ({ s }) => {
@@ -691,27 +677,23 @@ describe('task tools', () => {
   })
 
   it('The result of go_to says where it got to, how far that is from the height wanted, which blocks it placed on the way (and whether they are still there) and what it dug (feedback book f15/f17: it placed dirt without a word about it, and she only found it by scanning herself)', async ({ s }) => {
-    s.game.ended(
-      {
-        id: 't3', type: 'goto', state: 'done', finishedAt: 100,
-        result: {
-          block: { x: -622, y: 78, z: 132 }, dy: 0,
-          climbingBlocks: [
-            { x: -622, y: 69, z: 127, id: 'minecraft:dirt', standing: true },
-            { x: -622, y: 70, z: 127, id: 'minecraft:dirt', standing: false },
-          ],
-          climbingBlocksStanding: 1,
-          notTakenBack: 1,
-          dugOnTheWay: [{ x: -625, y: 68, z: 128, id: 'minecraft:grass' }],
-        },
-      },
+    const text = await s.status(
+      done('t3', 'goto', {
+        block: { x: -622, y: 78, z: 132 }, dy: 0,
+        climbingBlocks: [
+          { x: -622, y: 69, z: 127, id: 'minecraft:dirt', standing: true },
+          { x: -622, y: 70, z: 127, id: 'minecraft:dirt', standing: false },
+        ],
+        climbingBlocksStanding: 1,
+        notTakenBack: 1,
+        dugOnTheWay: [{ x: -625, y: 68, z: 128, id: 'minecraft:grass' }],
+      }),
       {
         id: 't2', type: 'goto', state: 'failed', finishedAt: 90,
         error: { code: 'unreachable', message: 'no way there without stacking blocks to climb on; one that stacks 2 exists (climb: true allows stacking them)', detail: { climbingBlocksWouldTake: 2 } },
         result: { block: { x: -623, y: 69, z: 131 }, dy: -4 },
       },
     )
-    const text = (await s.run('task_status')).content
     assert.match(text, /t3 goto \[done\]; result: at \(-622,78,132\), feet at the height asked for; climbing blocks put down on the way: 2, still standing 1: \(-622,69,127\) minecraft:dirt, \(-622,70,127\) minecraft:dirt \(gone\); not taken back[^;]*: 1; dug out of the way: \(-625,68,128\) minecraft:grass/)
     assert.match(text, /t2 goto \[failed\] error=unreachable: no way there without stacking blocks to climb on; one that stacks 2 exists \(climb: true allows stacking them\).*partial result: at \(-623,69,131\), feet 4 below the height asked for/)
   })
@@ -757,22 +739,18 @@ describe('task tools', () => {
     // Exactly what the body gave on the test server (one cell with nothing to click, one stair to be /9)
     const needs = 'to come out as /8 it has to be placed by clicking the upper half of the side of a block north, south, west or east of it; or the underside of the block above it; there is no such block there'
     const never = 'no variant of minecraft:spruce_stairs can come out as /9 in this cell (minecraft:spruce_stairs:0 comes out as /0, /1, /2, /3, /4, /5, /6, /7)'
-    s.game.ended(
-      {
-        id: 't2', type: 'place', state: 'done', finishedAt: 200,
-        result: {
-          removed: 0, placed: 3,
-          placedItems: [{ id: 'minecraft:stone_slab', meta: 0, name: 'Stone Slab', count: 3 }],
-          skipped: { [needs]: 2, [never]: 1 },
-          skippedExamples: [{ x: 22, y: 131, z: -114, reason: needs }, { x: 23, y: 131, z: -114, reason: needs }, { x: 20, y: 131, z: -112, reason: never }],
-          cameOutDifferent: 1,
-          cameOutExamples: [{ x: 20, y: 131, z: -110, want: 2, got: 3, why: 'which way it comes out is decided by its own placing code (BlockOddStairs), which the body cannot foresee' }],
-          freeSlots: 30,
-        },
-      },
+    const text = await s.status(
+      done('t2', 'place', {
+        removed: 0, placed: 3,
+        placedItems: [{ id: 'minecraft:stone_slab', meta: 0, name: 'Stone Slab', count: 3 }],
+        skipped: { [needs]: 2, [never]: 1 },
+        skippedExamples: [{ x: 22, y: 131, z: -114, reason: needs }, { x: 23, y: 131, z: -114, reason: needs }, { x: 20, y: 131, z: -112, reason: never }],
+        cameOutDifferent: 1,
+        cameOutExamples: [{ x: 20, y: 131, z: -110, want: 2, got: 3, why: 'which way it comes out is decided by its own placing code (BlockOddStairs), which the body cannot foresee' }],
+        freeSlots: 30,
+      }),
       { id: 't1', type: 'place', state: 'done', finishedAt: 100, result: { removed: 0, placed: 0, skipped: { [needs]: 1 }, skippedExamples: [{ x: 22, y: 131, z: -114, reason: needs }], freeSlots: 30 } },
     )
-    const text = (await s.run('task_status')).content
     assert.ok(text.includes('- t2 place [done]; result: {"removed":0,"placed":3,"freeSlots":30}; placed from: 3× minecraft:stone_slab "Stone Slab"; skipped 3 cell(s), by reason:; '), text)
     assert.ok(text.includes(`- 2× ${needs} (at (22,131,-114), (23,131,-114))`), text)
     assert.ok(text.includes(`- 1× ${never} (at (20,131,-112))`), text)
@@ -851,12 +829,11 @@ describe('task tools', () => {
       { bot: 'Alu', task: { type: 'use', item: { id: 'minecraft:bread' }, dig: false }, mode: 'replace' },
       { bot: 'Alu', task: { type: 'use', item: { id: 'minecraft:flint_and_steel', meta: 0 }, on: { x: 3, y: 64, z: 5 }, sneak: true, dig: false }, mode: 'append' },
     ])
-    s.game.ended(
+    const lines = (await s.status(
       { id: 't3', type: 'use', state: 'done', finishedAt: 300, params: { type: 'use', item: { id: 'Backpack:backpack' } }, result: { used: 'Backpack', gained: [], lost: [], openedScreen: true, health: 20, food: 20, freeSlots: 30 } },
       { id: 't2', type: 'use', state: 'done', finishedAt: 200, params: { type: 'use', item: { id: 'minecraft:stick' } }, result: { used: 'Stick', gained: [], lost: [], health: 20, food: 20, freeSlots: 30 } },
       { id: 't1', type: 'use', state: 'done', finishedAt: 100, params: { type: 'use', item: { id: 'minecraft:mushroom_stew' } }, result: { used: 'Mushroom Stew', gained: [{ id: 'minecraft:bowl', meta: 0, name: 'Bowl', count: 1 }], lost: [{ id: 'minecraft:mushroom_stew', meta: 0, name: 'Mushroom Stew', count: 1 }], health: 18.5, food: 16, freeSlots: 30 } },
-    )
-    const lines = (await s.run('task_status')).content.split('\n')
+    )).split('\n')
     assert.deepEqual(lines.slice(-3), [
       '- t3 use [done]; result: used "Backpack"; gained: nothing; lost: nothing; it opened a screen, which was closed again: open_screen with the same item, at (the clicked block), side/hit and sneak opens it for click_slot / use_control; bag opens an item by using it in air only; health 20; food 20; freeSlots 30',
       '- t2 use [done]; result: used "Stick"; gained: nothing; lost: nothing; nothing visible changed in your inventory; health 20; food 20; freeSlots 30',
@@ -869,13 +846,12 @@ describe('task tools', () => {
     assert.deepEqual(s.game.tasks, [{ type: 'use', item: { id: 'chisel:chisel' }, on: { x: -556, y: 66, z: 123 }, left: true, dig: false }])
     assert.deepEqual(await s.run('use_item', { id: 'chisel:chisel', left: true }), { content: 'A left click needs on (a block) or entity (a stable identity from list_entities).', isError: true })
     assert.equal(s.game.callsOf('task.start').length, 1)
-    s.game.ended(
+    const lines = (await s.status(
       { id: 't3', type: 'use', state: 'done', finishedAt: 300, params: { type: 'use', item: { id: 'JABBA:mover' }, on: { x: 1, y: 64, z: 1 } }, result: { used: 'Dolly', clicks: 1, side: 'west', blockBefore: 'StorageDrawers:fullDrawers1/0', blockNow: 'minecraft:air/0', gained: [], lost: [], health: 20, food: 20, freeSlots: 30 } },
       { id: 't2', type: 'use', state: 'done', finishedAt: 200, params: { type: 'use', item: { id: 'chisel:chisel' }, on: { x: 2, y: 64, z: 2 }, left: true }, result: { used: 'Chisel', clicks: 1, side: 'up', left: true, blockBefore: 'minecraft:stone/0', blockNow: 'minecraft:stone/0', gained: [], lost: [], health: 20, food: 20, freeSlots: 30 } },
       { id: 't1', type: 'use', state: 'done', finishedAt: 100, params: { type: 'use', item: { id: 'chisel:chisel' }, on: { x: 3, y: 64, z: 3 }, left: true }, result: { used: 'Chisel', clicks: 1, side: 'north', left: true, blockBefore: 'chisel:concrete/0', blockNow: 'chisel:concrete/7', gained: [], lost: [], health: 20, food: 20, freeSlots: 30 } },
       { id: 't0', type: 'use', state: 'done', finishedAt: 50, params: { type: 'use', item: { id: 'chisel:chisel' }, on: { x: 3, y: 64, z: 3 }, left: true }, result: { used: 'Chisel', clicks: 1, side: 'up', gained: [], lost: [], health: 20, food: 20, freeSlots: 30 } },
-    )
-    const lines = (await s.run('task_status')).content.split('\n')
+    )).split('\n')
     // Missing button metadata is unknown, not evidence of an old server or a right click.
     assert.equal(lines.at(-1), '- t0 use [done]; result: used "Chisel"; the body did not report which mouse button was used; 1 click(s) on the up face; gained: nothing; lost: nothing; nothing visible changed in your inventory; health 20; food 20; freeSlots 30')
     assert.deepEqual(lines.slice(-4, -1), [
@@ -887,12 +863,11 @@ describe('task tools', () => {
 
   it("After use_item clicked a block, the result says which values of the data the block stores changed (the owner's case: a wrench on the middle of the top of a bus turned its facing from down to up); when nothing changed it says so; values changing on their own were already removed by the body, and it says how many were", async ({ s }) => {
     const done = (id: string, finishedAt: number, extra: Record<string, unknown>) => ({ id, type: 'use', state: 'done', finishedAt, params: { type: 'use', item: { id: 'gregtech:gt.metatool.01', meta: 16 }, on: { x: 1, y: 64, z: 1 }, side: 'up' }, result: { used: 'Wrench', clicks: 1, side: 'up', blockBefore: 'gregtech:gt.blockmachines/0', blockNow: 'gregtech:gt.blockmachines/0', gained: [], lost: [], health: 20, food: 20, freeSlots: 30, ...extra } })
-    s.game.ended(
+    const lines = (await s.status(
       done('t3', 300, { dataChanged: [{ key: 'gt.covers[0].d', was: '0', now: '1' }, { key: 'gt.covers[1].id', now: '2138447175' }], dataChangedMore: 2, dataMovingLeftOut: 3 }),
       done('t2', 200, { dataChanged: [] }),
       done('t1', 100, { dataChanged: [{ key: 'mFacing', was: '0', now: '1' }] }),
-    )
-    const lines = (await s.run('task_status')).content.split('\n')
+    )).split('\n')
     assert.deepEqual(lines.slice(-3), [
       '- t3 use [done]; result: used "Wrench"; 1 click(s) on the up face; the block there is still [gregtech:gt.blockmachines/0]; its saved data changed: gt.covers[0].d 0 → 1, gt.covers[1].id (none) → 2138447175, and 2 more (3 value(s) that were already changing by themselves are left out); gained: nothing; lost: nothing; nothing changed in your inventory; health 20; food 20; freeSlots 30',
       '- t2 use [done]; result: used "Wrench"; 1 click(s) on the up face; the block there is still [gregtech:gt.blockmachines/0]; its saved data did not change; gained: nothing; lost: nothing; nothing visible changed in your inventory; health 20; food 20; freeSlots 30',
@@ -906,12 +881,11 @@ describe('task tools', () => {
     const dense = [{ id: 'IC2:itemDensePlates', meta: 7, count: 1 }]
     const foil = { id: 'gregtech:gt.metaitem.01', meta: 29804, name: 'Obsidian Foil', count: 4 }
     const densePlate = { id: 'IC2:itemDensePlates', meta: 7, name: 'Dense Obsidian Plate', count: 1 }
-    s.game.ended(
+    const lines = (await s.status(
       { id: 't3', type: 'process', state: 'done', finishedAt: 300, params: { type: 'process', machine: M, inputs: plates, circuit: 9, expect: dense }, result: { put: 9, outputs: [densePlate], making: [densePlate], freeSlots: 20 } },
       { id: 't2', type: 'process', state: 'done', finishedAt: 200, params: { type: 'process', machine: M, inputs: plates, circuit: 9, expect: dense }, result: { put: 9, outputs: [foil], making: [foil], freeSlots: 20 } },
       { id: 't1', type: 'process', state: 'done', finishedAt: 100, params: { type: 'process', machine: M, inputs: plates, circuit: 9, expect: dense, leave: true }, result: { put: 9, left: true, making: [foil], freeSlots: 20 } },
-    )
-    const lines = (await s.run('task_status')).content.split('\n')
+    )).split('\n')
     const [t3, t2, t1] = lines.slice(-3)
     assert.match(t3!, /when it started it set out to make 1× IC2:itemDensePlates\/7 "Dense Obsidian Plate"(;|$)/)
     assert.equal(t3!.includes('NOT what'), false)
@@ -923,11 +897,10 @@ describe('task tools', () => {
     const M = { x: -538, y: 69, z: 40 }
     const plates = [{ id: 'gregtech:gt.metaitem.01', meta: 17804, count: 9 }]
     const machine = { x: -538, y: 69, z: 40, name: 'Advanced Bending Machine II', active: true, progress: 10, maxProgress: 112 }
-    s.game.ended(
+    const [t2, t1] = (await s.status(
       { id: 't2', type: 'process', state: 'failed', finishedAt: 200, params: { type: 'process', machine: { x: -525, y: 69, z: 38 }, inputs: [{ id: 'gregtech:gt.metaitem.01', meta: 11305, count: 2 }, { id: 'gregtech:gt.metaitem.01', meta: 32350, count: 1, stays: true }] }, error: { code: 'invalid', message: 'the machine did not start: it may lack power, a programmed circuit or a fluid, or these inputs are not a recipe it runs. The inputs are back in the inventory.' }, result: { put: 2, outputs: [], notPut: [{ id: 'gregtech:gt.metaitem.01', meta: 32350, name: 'Extruder Shape (Plate)', count: 1, carried: 1 }], inputSlots: [{ id: 'gregtech:gt.metaitem.01', meta: 32351, name: 'Extruder Shape (Rod)', count: 1 }, { id: 'gregtech:gt.metaitem.01', meta: 11305, name: 'Steel Ingot', count: 2 }], freeSlots: 30 } },
       { id: 't1', type: 'process', state: 'done', finishedAt: 100, params: { type: 'process', machine: M, inputs: plates, circuit: 9, leave: true }, result: { put: 9, left: true, machine, circuit: { now: 9, was: 1, setBack: true }, freeSlots: 20 } },
-    )
-    const [t2, t1] = (await s.run('task_status')).content.split('\n').slice(-2)
+    )).split('\n').slice(-2)
     assert.match(t1!, /\. Programmed circuit: now 9, it was 1; it stays 9 for the rounds still to come, and the body sets it back to 1 once this batch is done \(the machine runs no recipe and nothing this batch uses up is left in its input slots\); you are told when it has, or why it could not/)
     assert.match(t2!, /partial result: put 2 item\(s\) into the machine — NOT everything went in: 1× gregtech:gt\.metaitem\.01\/32350 "Extruder Shape \(Plate\)" did not go in \(you carry 1\)\. Its input slots then held 1× gregtech:gt\.metaitem\.01\/32351 "Extruder Shape \(Rod\)", 2× gregtech:gt\.metaitem\.01\/11305 "Steel Ingot"; net inventory gain: none/)
   })
@@ -936,7 +909,7 @@ describe('task tools', () => {
     const M = { x: -536, y: 69, z: 40 }
     const fence = { id: 'gregtech:gt.blockfencemetal', meta: 0, name: 'Iron Fence' }
     // What the body answered on the test server when it was tried (that entry of task.list)
-    s.game.ended({
+    const line = (await s.status({
       id: 't1',
       type: 'process',
       state: 'failed',
@@ -953,8 +926,7 @@ describe('task tools', () => {
         autoOutput: { items: true, fluids: false, side: 'west', to: { x: -537, y: 69, z: 40, name: 'Diamond Chest' } },
         freeSlots: 34,
       },
-    })
-    const line = (await s.run('task_status')).content.split('\n').at(-1)!
+    })).split('\n').at(-1)!
     assert.match(line, /t1 process \[failed\] error=invalid: the machine ran another recipe than the one these inputs were for: it made \(or was making\) 1x Iron Fence/)
     assert.match(line, /partial result: put 6 item\(s\) into the machine; it finished 1 round\(s\) of a recipe, making 1× gregtech:gt\.blockfencemetal "Iron Fence" in all; net inventory gain: 4× gregtech:gt\.metaitem\.01\/28032 "Iron Ring", 1× gregtech:gt\.metaitem\.01\/23032 "Iron Rod"/)
     assert.match(line, /; nearby containers gained matching items: 1× gregtech:gt\.blockfencemetal "Iron Fence" in "Diamond Chest" at \(-537,69,40\), against the west face/)
@@ -1216,7 +1188,7 @@ describe('blueprints', () => {
   })
 
   it('A blueprint task in task_status: the missing materials and the current comparison are laid out as text, not JSON cut off halfway', async ({ s }) => {
-    s.game.ended({
+    const text = await s.status({
       id: 't7', type: 'blueprint', state: 'failed', finishedAt: 100,
       error: {
         code: 'no_material',
@@ -1232,7 +1204,6 @@ describe('blueprints', () => {
         extraBlocks: [{ id: 'gregtech:gt.blockmachines', name: 'gt.blockmachines.name', count: 14, removable: 0, holdsData: 14 }],
       },
     })
-    const text = (await s.run('task_status')).content
     assert.match(text, /- t7 blueprint \[failed\] error=no_material: 1874 blocks were left unplaced for want of material; no supply container was given; missing \(left unplaced for want of material\): 1874× chisel:nucrete\/7 "Structural Concrete"/)
     assert.match(text, /partial result: removed 4019, placed 1949, freeSlots 3; now \(the world compared with the blueprint\): cells 5294, done 1959, toPlace 1874, byHand 2, blocked 265, extra 14/)
     // The table that comes last is complete too
@@ -1240,18 +1211,14 @@ describe('blueprints', () => {
   })
 
   it('The result of building from a blueprint: scaffold blocks not taken down are listed with coordinates, and what was unloaded is stated truthfully (feedback book f21: it only said "2 blocks" and she found 13 by scanning herself; most of the 327 dirt she had brought was probably unloaded into the chest, and she thought it was used up)', async ({ s }) => {
-    s.game.ended({
-      id: 't8', type: 'blueprint', state: 'done', finishedAt: 100,
-      result: {
-        removed: 26, placed: 20, freeSlots: 21,
-        skipped: { unreachable: 3, 'not tried: 3 cells of this layer in a row were unreachable': 45 },
-        climbingBlocksLeftStanding: 2,
-        climbingBlocksLeft: [{ x: -590, y: 75, z: 105 }, { x: -563, y: 87, z: 99 }],
-        unloaded: [{ id: 'minecraft:dirt', meta: 0, name: 'Dirt', count: 287 }],
-        now: { cells: 1704, done: 1656, toPlace: 48, byHand: 0, blocked: 0, extra: 12 },
-      },
-    })
-    const text = (await s.run('task_status')).content
+    const text = await s.status(done('t8', 'blueprint', {
+      removed: 26, placed: 20, freeSlots: 21,
+      skipped: { unreachable: 3, 'not tried: 3 cells of this layer in a row were unreachable': 45 },
+      climbingBlocksLeftStanding: 2,
+      climbingBlocksLeft: [{ x: -590, y: 75, z: 105 }, { x: -563, y: 87, z: 99 }],
+      unloaded: [{ id: 'minecraft:dirt', meta: 0, name: 'Dirt', count: 287 }],
+      now: { cells: 1704, done: 1656, toPlace: 48, byHand: 0, blocked: 0, extra: 12 },
+    }))
     // Reasons for skipping have a line each (as written since the change for orientation), with those not tried
     // separate from those that really can't be reached
     assert.match(text, /skipped 48 cell\(s\), by reason:; - 3× unreachable; - 45× not tried: 3 cells of this layer in a row were unreachable/)
@@ -1261,43 +1228,35 @@ describe('blueprints', () => {
   })
 
   it("Blocks placed and dug on the way to water, a chest or a machine are listed truthfully as with walking (test server: after fetching water with empty cells it had 10 dirt and 4 gravel more, and the result didn't say where they were dug, so they couldn't be put back)", async ({ s }) => {
-    s.game.ended(
-      {
-        id: 't9', type: 'use', state: 'done', finishedAt: 100,
-        result: {
-          used: 'Empty Cell', clicks: 1, gained: [{ id: 'IC2:itemCellEmpty', meta: 1, name: 'Water Cell', count: 1 }], lost: [{ id: 'IC2:itemCellEmpty', meta: 0, name: 'Empty Cell', count: 1 }],
-          health: 20, food: 20, freeSlots: 14,
-          dugOnTheWay: [{ x: -545, y: 30, z: 166, id: 'minecraft:dirt' }, { x: -545, y: 31, z: 166, id: 'minecraft:gravel' }],
-        },
-      },
+    const text = await s.status(
+      done('t9', 'use', {
+        used: 'Empty Cell', clicks: 1, gained: [{ id: 'IC2:itemCellEmpty', meta: 1, name: 'Water Cell', count: 1 }], lost: [{ id: 'IC2:itemCellEmpty', meta: 0, name: 'Empty Cell', count: 1 }],
+        health: 20, food: 20, freeSlots: 14,
+        dugOnTheWay: [{ x: -545, y: 30, z: 166, id: 'minecraft:dirt' }, { x: -545, y: 31, z: 166, id: 'minecraft:gravel' }],
+      }),
       {
         id: 't10', type: 'deposit', state: 'failed', finishedAt: 90, error: { code: 'unreachable', message: 'cannot get there' },
         result: { climbingBlocks: [{ x: 1, y: 70, z: 2, id: 'minecraft:dirt', standing: true }], climbingBlocksStanding: 1 },
       },
     )
-    const text = (await s.run('task_status')).content
     assert.match(text, /- t9 use \[done\]; result: .*gained: 1× IC2:itemCellEmpty\/1 .*; dug out of the way: \(-545,30,166\) minecraft:dirt, \(-545,31,166\) minecraft:gravel/)
     assert.match(text, /- t10 deposit \[failed\] error=unreachable: cannot get there; partial result: climbing blocks put down on the way: 1, still standing 1: \(1,70,2\) minecraft:dirt/)
     assert.doesNotMatch(text, /dugOnTheWay|"climbingBlocks"/)
   })
 
   it("The result of building from a blueprint lists every block placed as scaffolding this time: where, whether it is still there, whether it took it down itself, and for how many the drops didn't come back to it (feedback book f25: placing one iron bar only said removed 6 with 5 dirt fewer, and one couldn't tell which were scaffolding)", async ({ s }) => {
-    s.game.ended({
-      id: 't9', type: 'blueprint', state: 'done', finishedAt: 100,
-      result: {
-        removed: 0, placed: 1, freeSlots: 31,
-        climbingBlocks: [
-          { x: -610, y: 70, z: 157, id: 'minecraft:dirt', standing: false, takenDown: true },
-          { x: -610, y: 71, z: 157, id: 'minecraft:dirt', standing: false },
-          { x: -611, y: 76, z: 157, id: 'minecraft:dirt', standing: true },
-        ],
-        climbingBlocksStanding: 1,
-        climbingBlockDropsNotPickedUp: 1,
-        olderClimbingBlocksTakenDown: [{ x: -590, y: 77, z: 105, id: 'minecraft:dirt' }],
-        now: { cells: 1, done: 1, toPlace: 0, byHand: 0, blocked: 0, extra: 0 },
-      },
-    })
-    const text = (await s.run('task_status')).content
+    const text = await s.status(done('t9', 'blueprint', {
+      removed: 0, placed: 1, freeSlots: 31,
+      climbingBlocks: [
+        { x: -610, y: 70, z: 157, id: 'minecraft:dirt', standing: false, takenDown: true },
+        { x: -610, y: 71, z: 157, id: 'minecraft:dirt', standing: false },
+        { x: -611, y: 76, z: 157, id: 'minecraft:dirt', standing: true },
+      ],
+      climbingBlocksStanding: 1,
+      climbingBlockDropsNotPickedUp: 1,
+      olderClimbingBlocksTakenDown: [{ x: -590, y: 77, z: 105, id: 'minecraft:dirt' }],
+      now: { cells: 1, done: 1, toPlace: 0, byHand: 0, blocked: 0, extra: 0 },
+    }))
     assert.match(text, /climbing blocks put down on the way: 3, still standing 1: \(-610,70,157\) minecraft:dirt \(taken down\), \(-610,71,157\) minecraft:dirt \(gone\), \(-611,76,157\) minecraft:dirt;/)
     assert.match(text, /climbing blocks taken down whose drops did not come back into your inventory: 1/)
     assert.match(text, /climbing blocks left by earlier work, taken down: \(-590,77,105\) minecraft:dirt/)

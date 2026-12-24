@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
 import { it as base } from 'vitest'
 import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
 import { FakeGame } from './agent-harness.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { ok, without, toolContext } from './tool-harness.ts'
+import { ok, toolContext, without, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -16,28 +14,30 @@ const machine = { id: 'gregtech:gt.blockmachines', meta: 2741 }
 
 function setup(dualUse = false) {
   const tmp = tmpDir()
-  fs.writeFileSync(path.join(tmp.dir, 'items.jsonl'), [
-    { ...copper, name: '铜矿石', en: 'Copper Ore' }, { ...machine, name: '自动售货机', en: 'Vending Machine' },
-    { id: 'dreamcraft:CoinSmith', meta: 0, name: '匠师币$1' },
-    { id: 'gregtech:gt.metaitem.03', meta: 5035, name: '粗铜矿石' },
-  ].map((r) => JSON.stringify(r)).join('\n'))
-  fs.writeFileSync(path.join(tmp.dir, 'handlers.json'), JSON.stringify([
-    { key: vending, name: '自动售货机', machines: [machine] },
-    { key: 'demo.other', name: 'Other information' },
-    ...(dualUse ? [{ key: 'demo.shared', name: 'Shared machine', machines: [machine] }, { key: 'demo.extra', name: 'Extra ingredient use' }] : []),
-  ]))
-  // The installed NEI export's shape: getOtherStacks holds this handler's goods, not its result slot.
-  fs.writeFileSync(path.join(tmp.dir, 'recipes.jsonl'), [
-    { h: vending, in: [{ id: 'gregtech:gt.metaitem.03', meta: 5035, n: 64 }, { id: 'dreamcraft:CoinSmith', meta: 0, n: 50 }], out: [], other: [{ ...copper, n: 64 }] },
-    { h: 'demo.other', in: [], out: [], other: [{ id: 'minecraft:diamond', meta: 0, n: 1 }] },
-    ...(dualUse ? [
-      ...Array.from({ length: 11 }, (_, n) => ({ h: 'demo.shared', in: [{ ...machine, n: 1 }, { id: 'gregtech:gt.integrated_circuit', meta: 2, n: 0 }], out: [{ id: `demo:keep_ingredient_${n}`, meta: 0, n: 1 }] })),
-      { h: 'demo.shared', in: [{ id: 'minecraft:stone', meta: 0, n: 1 }, { id: 'gregtech:gt.integrated_circuit', meta: 2, n: 0 }], out: [{ id: 'demo:keep_machine_only', meta: 0, n: 1 }] },
-      { h: 'demo.shared', in: [{ ...machine, n: 1 }, { id: 'gregtech:gt.integrated_circuit', meta: 2, n: 0 }], out: [{ id: 'demo:discard_product', meta: 0, n: 1 }] },
-      { h: 'demo.shared', in: [{ ...machine, n: 1 }, { id: 'gregtech:gt.integrated_circuit', meta: 3, n: 0 }], out: [{ id: 'demo:keep_wrong_circuit', meta: 0, n: 1 }] },
-      { h: 'demo.extra', in: [{ ...machine, n: 1 }, { id: 'gregtech:gt.integrated_circuit', meta: 2, n: 0 }], out: [{ id: 'demo:keep_other_way', meta: 0, n: 1 }] },
-    ] : []),
-  ].map((r) => JSON.stringify(r)).join('\n'))
+  writePackdata(tmp.dir, {
+    items: [
+      { ...copper, name: '铜矿石', en: 'Copper Ore' }, { ...machine, name: '自动售货机', en: 'Vending Machine' },
+      { id: 'dreamcraft:CoinSmith', meta: 0, name: '匠师币$1' },
+      { id: 'gregtech:gt.metaitem.03', meta: 5035, name: '粗铜矿石' },
+    ],
+    handlers: [
+      { key: vending, name: '自动售货机', machines: [machine] },
+      { key: 'demo.other', name: 'Other information' },
+      ...(dualUse ? [{ key: 'demo.shared', name: 'Shared machine', machines: [machine] }, { key: 'demo.extra', name: 'Extra ingredient use' }] : []),
+    ],
+    // The installed NEI export's shape: getOtherStacks holds this handler's goods, not its result slot.
+    recipes: [
+      { h: vending, in: [{ id: 'gregtech:gt.metaitem.03', meta: 5035, n: 64 }, { id: 'dreamcraft:CoinSmith', meta: 0, n: 50 }], out: [], other: [{ ...copper, n: 64 }] },
+      { h: 'demo.other', in: [], out: [], other: [{ id: 'minecraft:diamond', meta: 0, n: 1 }] },
+      ...(dualUse ? [
+        ...Array.from({ length: 11 }, (_, n) => ({ h: 'demo.shared', in: [{ ...machine, n: 1 }, { id: 'gregtech:gt.integrated_circuit', meta: 2, n: 0 }], out: [{ id: `demo:keep_ingredient_${n}`, meta: 0, n: 1 }] })),
+        { h: 'demo.shared', in: [{ id: 'minecraft:stone', meta: 0, n: 1 }, { id: 'gregtech:gt.integrated_circuit', meta: 2, n: 0 }], out: [{ id: 'demo:keep_machine_only', meta: 0, n: 1 }] },
+        { h: 'demo.shared', in: [{ ...machine, n: 1 }, { id: 'gregtech:gt.integrated_circuit', meta: 2, n: 0 }], out: [{ id: 'demo:discard_product', meta: 0, n: 1 }] },
+        { h: 'demo.shared', in: [{ ...machine, n: 1 }, { id: 'gregtech:gt.integrated_circuit', meta: 3, n: 0 }], out: [{ id: 'demo:keep_wrong_circuit', meta: 0, n: 1 }] },
+        { h: 'demo.extra', in: [{ ...machine, n: 1 }, { id: 'gregtech:gt.integrated_circuit', meta: 2, n: 0 }], out: [{ id: 'demo:keep_other_way', meta: 0, n: 1 }] },
+      ] : []),
+    ],
+  })
   const packdata = openPackData(tmp.dir, () => {})
   const game = new FakeGame()
   game.handlers['recipe.tradeRules'] = () => ({

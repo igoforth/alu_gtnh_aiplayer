@@ -1,15 +1,13 @@
 // Brain-facing regressions for f26/f27/f29. The bridge is the only mocked boundary;
 // live-fluid-machine.ts verifies native container transfer, process state and GT calculation on the real body.
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
 import { it as base } from 'vitest'
 import { processResultLines } from '../src/tools/format.ts'
 import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/index.ts'
 import { FakeGame } from './agent-harness.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { ok, toolContext } from './tool-harness.ts'
+import { ok, toolContext, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -17,8 +15,10 @@ const GT = 'gregtech:gt.metaitem.01'
 const machine = { x: -525, y: 70, z: 41 }
 function setup() {
   const tmp = tmpDir()
-  fs.writeFileSync(path.join(tmp.dir, 'handlers.json'), JSON.stringify([{ key: 'gt.recipe.fluidsolidifier', name: 'Fluid Solidifier', read: 'gregtech', mod: 'GregTech', machines: [] }]))
-  fs.writeFileSync(path.join(tmp.dir, 'recipes.jsonl'), JSON.stringify({ h: 'gt.recipe.fluidsolidifier', in: [{ id: GT, meta: 32301, n: 0 }], fin: [{ f: 'molten.rubber', name: 'Molten Rubber', mb: 144 }], out: [{ id: GT, meta: 17880, n: 1 }], eut: 8, ticks: 32 }) + '\n')
+  writePackdata(tmp.dir, {
+    handlers: [{ key: 'gt.recipe.fluidsolidifier', name: 'Fluid Solidifier', read: 'gregtech', mod: 'GregTech', machines: [] }],
+    recipes: [{ h: 'gt.recipe.fluidsolidifier', in: [{ id: GT, meta: 32301, n: 0 }], fin: [{ f: 'molten.rubber', name: 'Molten Rubber', mb: 144 }], out: [{ id: GT, meta: 17880, n: 1 }], eut: 8, ticks: 32 }],
+  })
   const packdata = openPackData(tmp.dir)
   const game = new FakeGame()
   game.handlers['world.machines'] = () => ({ machines: [{ ...machine, tanks: [{ fluid: 'molten.rubber', amount: 9072, capacity: 32000 }] }] })

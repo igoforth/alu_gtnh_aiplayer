@@ -16,7 +16,7 @@ import { FakeGame, chat, helperCalls, lineCalls, makeAgent, modelCalls, reply, t
 import { EBF, VF, buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
 import { writeStructureFixture } from './fixture-structures.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { ok, toolContext } from './tool-harness.ts'
+import { hears, ok, toolContext } from './tool-harness.ts'
 
 const it = base.extend('f', () => setup())
 
@@ -445,17 +445,14 @@ describe.skipIf(skip)('the in-game guide: the work line and helpers', () => {
 
   it("When the guide was read, both lines' prompts have the same statement of facts: the pack has this guide, the owner sees the same one, it was written by people, and for recipes and structures the exported data counts; without the guide there is no such section", async () => {
     const h = agents()
-    h.agent.handleEvent(chat('Steve', 'Alu are you there'))
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu are you there'), told('Go to the storage'))
     const section =
       '# In-game guide\nThis modpack comes with an in-game guide (the book players open with G in the game, 7 pages), and what read_guide reads is the same text the owner sees. It is a human-written guide for version 2.9, from around May 2026; for recipes and multiblock structures, the data exported from this client is what counts (find_recipes, find_structure).'
     for (const llm of [h.llm, h.talk]) assert.ok(llm.requests[0]!.system.includes(`\n\n${section}\n\n`), llm.requests[0]!.system.slice(-600))
 
     const bare = agents({ guide: false })
     bare.llm.enqueue(reply('OK'))
-    bare.agent.handleEvent(told('Go to the storage'))
-    await bare.agent.whenIdle()
+    await hears(bare, told('Go to the storage'))
     assert.equal(bare.llm.requests[0]!.system.includes('the in-game guide'), false)
   })
 })

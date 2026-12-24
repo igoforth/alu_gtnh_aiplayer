@@ -20,7 +20,7 @@ import { watch } from '../src/tools/watchers.ts'
 import { FakeGame, makeAgent, reply } from './agent-harness.ts'
 import { sleep, tmpDir, waitFor } from './helpers.ts'
 import { panelClient, panelDeps, startPanel } from './panel-harness.ts'
-import { fails, ok, toolContext } from './tool-harness.ts'
+import { fails, hears, ok, toolContext } from './tool-harness.ts'
 
 const it = base.extend('tmp', () => tmpDir())
 
@@ -418,8 +418,7 @@ describe('Events, Wake, Routing & Volley Safety', () => {
       return undefined
     }
     // Kick off with a watcher event (NOT chat, which resets volley).
-    h.agent.handleEvent({ type: 'watcher', time: Date.now(), id: 'w1', note: 'tick 0', line: 'talk', reason: 'triggered' })
-    await h.agent.whenIdle()
+    await hears(h, { type: 'watcher', time: Date.now(), id: 'w1', note: 'tick 0', line: 'talk', reason: 'triggered' })
     const entries = h.log.recent(0, 300).filter((e) => e.kind === 'relay')
     assert.ok(entries.some((e) => e.text.includes('background only')), `expected volley limit to trip; got: ${entries.map((e) => e.text).join(' | ')}`)
   })

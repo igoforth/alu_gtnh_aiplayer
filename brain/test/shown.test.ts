@@ -7,6 +7,7 @@ import { dropOldStates } from '../src/agent/compaction.ts'
 import { lineCalls, llmDown, makeAgent, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { waitFor } from './helpers.ts'
+import { hears } from './tool-harness.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -23,8 +24,7 @@ function setup() {
  */
 async function workTurn(h: AgentHarness, text = 'Carry on'): Promise<{ system: string; changes: string | undefined }> {
   const n = h.llm.requests.length
-  h.agent.handleEvent(told(text))
-  await h.agent.whenIdle()
+  await hears(h, told(text))
   const opening = h.llm.lastUserText(n)
   return { system: h.llm.requests[n]!.system ?? '', changes: opening.split('\n\n').find((p) => p.startsWith(HEADING)) }
 }

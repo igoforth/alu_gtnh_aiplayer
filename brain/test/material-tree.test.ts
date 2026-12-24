@@ -11,8 +11,6 @@
 // dust at 3 per mixer round = 2 rounds; …).
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, it as base } from 'vitest'
 import type { Recipe, RecipeSlot } from '../src/packdata/index.ts'
 import { useLocalNames } from '../src/tools/format.ts'
@@ -21,6 +19,7 @@ import type { Choose, TreeResult, TreeThing } from '../src/tools/material-tree.t
 import { namer, slotName } from '../src/tools/recipe-book.ts'
 import { HANDLERS, ITEMS, P, R, RECIPES } from './fixture-plan.ts'
 import { openPackData, tmpDir } from './helpers.ts'
+import { writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -93,10 +92,11 @@ const MORE_RECIPES = [
 
 function setup() {
   const tmp = tmpDir()
-  const lines = (rows: unknown[]) => `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`
-  fs.writeFileSync(path.join(tmp.dir, 'items.jsonl'), lines([...ITEMS, ...MORE_ITEMS]))
-  fs.writeFileSync(path.join(tmp.dir, 'handlers.json'), JSON.stringify([...HANDLERS, { key: 'gt.recipe.fluidextractor', name: '流体提取机', mod: 'GregTech', machines: [], read: 'gregtech' }]))
-  fs.writeFileSync(path.join(tmp.dir, 'recipes.jsonl'), lines([...RECIPES, ...MORE_RECIPES]))
+  writePackdata(tmp.dir, {
+    items: [...ITEMS, ...MORE_ITEMS],
+    handlers: [...HANDLERS, { key: 'gt.recipe.fluidextractor', name: '流体提取机', mod: 'GregTech', machines: [], read: 'gregtech' }],
+    recipes: [...RECIPES, ...MORE_RECIPES],
+  })
   const packdata = openPackData(tmp.dir)
   useLocalNames(packdata.items)
   const book = packdata.recipes!

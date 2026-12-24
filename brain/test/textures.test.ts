@@ -14,6 +14,7 @@ import { BlockLooks, gridFromBlocks, sceneOf } from '../src/render/index.ts'
 import { pythonMissing } from './fixture-pack.ts'
 import { TEXTURE_FIXTURES } from './fixture-textures.ts'
 import { makeZip, tmpDir, worldBlocksAnswer } from './helpers.ts'
+import { writePackdata } from './tool-harness.ts'
 
 const it = base.extend('tmp', () => tmpDir())
 
@@ -67,9 +68,8 @@ function writeFixture(dir: string): { client: string; vanilla: string; out: stri
   )
   const out = path.join(dir, 'packdata')
   fs.mkdirSync(out)
-  fs.writeFileSync(path.join(out, 'blocks.jsonl'), BLOCK_ROWS.map((r) => JSON.stringify(r)).join('\n'))
   // What other subcommands recorded has to stay
-  fs.writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ nei: { blocks: 7 } }))
+  writePackdata(out, { blocks: BLOCK_ROWS, meta: { nei: { blocks: 7 } } })
   return { client, vanilla, out }
 }
 

@@ -8,7 +8,6 @@
 // brain explains).
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it as base } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
@@ -17,7 +16,7 @@ import { useLocalNames } from '../src/tools/format.ts'
 import { lineCalls, makeAgent, modelCalls, reply, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { openPackData, tmpDir, waitFor } from './helpers.ts'
-import { fails, ok, without } from './tool-harness.ts'
+import { fails, hears, ok, without, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -63,11 +62,11 @@ function screen(state: { autoOutput: boolean; coverOpen: boolean; mode: string; 
 function setup(): AgentHarness & { state: Parameters<typeof screen>[0] } {
   const tmp = tmpDir()
   // A small set of local packdata: only so that the fluid has a Chinese name (熔融钢, molten steel)
-  const dir = path.join(tmp.dir, 'packdata')
-  fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'items.jsonl'), `${JSON.stringify({ id: GT, meta: 17305, name: '钢板', en: 'Steel Plate' })}\n${JSON.stringify({ id: GT, meta: 32322, name: '模具（环）', en: 'Mold (Ring)' })}\n`)
-  fs.writeFileSync(path.join(dir, 'handlers.json'), JSON.stringify([{ key: 'gt.recipe.fluidextractor', name: '流体提取机', mod: 'GregTech', machines: [], read: 'gregtech' }]))
-  fs.writeFileSync(path.join(dir, 'recipes.jsonl'), `${JSON.stringify({ h: 'gt.recipe.fluidextractor', in: [{ id: GT, meta: 17305, n: 1 }], out: [], fout: [{ f: 'molten.steel', name: '熔融钢', mb: 144 }], eut: 30, ticks: 24 })}\n`)
+  const dir = writePackdata(path.join(tmp.dir, 'packdata'), {
+    items: [{ id: GT, meta: 17305, name: '钢板', en: 'Steel Plate' }, { id: GT, meta: 32322, name: '模具（环）', en: 'Mold (Ring)' }],
+    handlers: [{ key: 'gt.recipe.fluidextractor', name: '流体提取机', mod: 'GregTech', machines: [], read: 'gregtech' }],
+    recipes: [{ h: 'gt.recipe.fluidextractor', in: [{ id: GT, meta: 17305, n: 1 }], out: [], fout: [{ f: 'molten.steel', name: '熔融钢', mb: 144 }], eut: 30, ticks: 24 }],
+  })
   const packdata = openPackData(dir)
   useLocalNames(packdata.items, packdata.fluids)
   const h = makeAgent({ dir: tmp.dir, design: new DesignWorkspace({ dataDir: tmp.dir, packdata }), packdata })
@@ -476,8 +475,7 @@ describe("a machine's own auto output", () => {
 describe('processing with a fluid as the product', () => {
   it("An old fluid extractor's receipt has only the tank contents: display name and remaining amount are reported, without copying the old body's explanation that calls the tank contents a product", async ({ h }) => {
     h.llm.enqueue(reply('', [{ name: 'process_items', input: { machine: EXTRACTOR, inputs: [{ id: GT, meta: 17305, count: 2 }] } }]), reply(''))
-    h.agent.handleEvent(told('Melt the two steel plates'))
-    await h.agent.whenIdle()
+    await hears(h, told('Melt the two steel plates'))
     const before = h.llm.requests.length
     h.llm.enqueue(reply(''))
     h.agent.handleEvent(
@@ -520,12 +518,10 @@ describe('processing with a fluid as the product', () => {
 
   it("Processing that gives items is as before: the result doesn't mention fluids", async ({ h }) => {
     h.llm.enqueue(reply('', [{ name: 'process_items', input: { machine: EXTRACTOR, inputs: [{ id: GT, meta: 17305, count: 2 }] } }]), reply(''))
-    h.agent.handleEvent(told('Process'))
-    await h.agent.whenIdle()
+    await hears(h, told('Process'))
     const before = h.llm.requests.length
     h.llm.enqueue(reply(''))
-    h.agent.handleEvent(taskEnded('t1', 'done', { type: 'process', result: { put: 2, outputs: [{ id: GT, meta: 32322, name: 'Mold (Ring)', count: 1 }], freeSlots: 34 } }))
-    await h.agent.whenIdle()
+    await hears(h, taskEnded('t1', 'done', { type: 'process', result: { put: 2, outputs: [{ id: GT, meta: 32322, name: 'Mold (Ring)', count: 1 }], freeSlots: 34 } }))
     assert.match(h.llm.lastUserText(before), /Task t1 \(process\) finished\. Result: put 2 item\(s\) into the machine; net inventory gain: 1× gregtech:gt\.metaitem\.01\/32322 "Mold \(Ring\)"; freeSlots 34$/m)
   })
 })

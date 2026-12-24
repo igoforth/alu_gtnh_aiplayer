@@ -2,18 +2,19 @@
 // directory), and checks of what a call answered, which show the whole answer when they fail.
 
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import path from 'node:path'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { ManualStore } from '../src/store/manuals.ts'
 import { MemoryStore } from '../src/store/memory.ts'
 import type { ToolContext } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR } from './agent-harness.ts'
-import type { FakeGame } from './agent-harness.ts'
+import type { AgentHarness, FakeGame } from './agent-harness.ts'
 
 export const NOW = 1_800_000_000_000
 
 /** A tool's context at NOW, with the default manuals and with memory and the owner's manuals in dir. */
-export function toolContext<More extends Partial<ToolContext>>(game: FakeGame, dir: string, more = {} as More): ToolContext & More {
+export function toolContext<More extends Partial<ToolContext>>(game: FakeGame, dir: string, more = {} as More): ToolContext & { memory: MemoryStore; manuals: ManualStore } & More {
   return {
     botName: 'Alu',
     bridge: new BridgeApi(game),
@@ -52,3 +53,19 @@ export const ok = (call: Answer | Promise<Answer>, ...says: (Piece | ReturnType<
 
 /** The call failed (isError), and its answer has each piece. Returns the answer's text. */
 export const fails = (call: Answer | Promise<Answer>, ...says: (Piece | ReturnType<typeof without>)[]): Promise<string> => answered(call, true, says)
+
+/** The agent is given these events, one right after the other, and finishes what they start. */
+export async function hears(h: Pick<AgentHarness, 'agent'>, ...events: Parameters<AgentHarness['agent']['handleEvent']>[0][]): Promise<void> {
+  for (const event of events) h.agent.handleEvent(event)
+  await h.agent.whenIdle()
+}
+
+/** Writes packdata files into dir and returns it: handlers.json and meta.json as they are, the others a row per line. */
+export function writePackdata(dir: string, files: { handlers?: unknown; meta?: unknown } & Partial<Record<'items' | 'recipes' | 'carving' | 'tooltips' | 'blocks', readonly unknown[]>>): string {
+  fs.mkdirSync(dir, { recursive: true })
+  for (const [name, what] of Object.entries(files)) {
+    const [ext, text] = name === 'handlers' || name === 'meta' ? ['json', JSON.stringify(what)] : ['jsonl', (what as unknown[]).map((row) => `${JSON.stringify(row)}\n`).join('')]
+    fs.writeFileSync(path.join(dir, `${name}.${ext}`), text)
+  }
+  return dir
+}

@@ -22,6 +22,8 @@ const it = base.extend('s', () => setup())
 /** The brain's clock: from 2025-01-15 22:30 (local time), moved forward by the tests. */
 const T0 = new Date(2025, 0, 15, 22, 30).getTime()
 const MIN = 60_000
+/** Several times the wait before the work line is woken (20 ms here): when nothing happened by then, nothing does. */
+const QUIET_MS = 100
 
 function setup(opts: MakeAgentOptions = {}) {
   const clock = { t: T0 }
@@ -318,7 +320,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     h.agent.handleEvent(chat('Steve', 'Alu note this: Repair blast furnace 2'))
     await waitFor('the talk line is thinking', () => answer !== undefined)
     h.todo.apply({ add: [{ text: 'Repair blast furnace 2' }] }, 'talk', T0)
-    await sleep(200)
+    await sleep(QUIET_MS)
     assert.equal(h.llm.requests.length, 0)
     answer!(reply(''))
     await waitFor('woken by the list after the talk line was done', () => nudges(h).length === 1)
@@ -339,7 +341,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     await waitFor('the turn after going offline', () => again.llm.requests.length >= 2)
     await again.agent.whenIdle()
     again.todo.apply({ add: [{ text: 'Dig the mine' }] }, 'owner', T0)
-    await sleep(200)
+    await sleep(QUIET_MS)
     assert.deepEqual([again.llm.requests.length, nudges(again).length], [2, 1])
   })
 
@@ -351,12 +353,12 @@ describe('the to-do list: being woken after the work line stopped', () => {
     // The turn that was finishing when it was halted: it ran for something that came before the halt
     ;(h.agent as unknown as { workEnded(triggers: AgentEvent[]): void }).workEnded([told('Take down that old machine', [], T0 - 60_000)])
     h.todo.apply({ add: [{ text: 'Place more torches' }] }, 'owner', T0)
-    await sleep(200)
+    await sleep(QUIET_MS)
     assert.equal(nudges(h).length, 1)
     // The brain restarts: still halted
     await h.agent.stop()
     const again = h.restart({ timing: {} })
-    await sleep(300)
+    await sleep(QUIET_MS)
     // The same fake model is used before and after the restart: this still counts the one from before
     assert.equal(nudges(again).length, 1)
     // Something new is handed over, and it finishes that turn: the halt is over, and open items on the list wake it
@@ -369,7 +371,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     h.game.online = false
     await hears(h, { type: 'despawned', time: Date.now(), reason: 'idle' })
     h.todo.apply({ add: [{ text: 'Repair blast furnace 2' }] }, 'owner', T0)
-    await sleep(200)
+    await sleep(QUIET_MS)
     assert.equal(nudges(h).length, 0)
     h.game.online = true
     h.agent.handleEvent({ type: 'spawned', time: Date.now() })
@@ -396,12 +398,12 @@ describe('the to-do list: being woken after the work line stopped', () => {
     // Only what waits for someone is left
     h.todo.apply({ add: [{ text: 'Repair blast furnace 2' }] }, 'owner', T0)
     h.todo.apply({ change: [{ id: 1, waitingFor: 'Steve to give me the key' }] }, 'owner', T0)
-    await sleep(200)
+    await sleep(QUIET_MS)
     assert.equal(h.llm.requests.length, 0)
     // A task is running on the body (not started in its turn, and the brain isn't watching it)
     h.game.handlers['task.list'] = () => ({ active: { id: 't7', type: 'goto', state: 'running' }, queue: [], recent: [] })
     h.todo.apply({ add: [{ text: 'Finish the northern mine' }] }, 'owner', T0)
-    await sleep(200)
+    await sleep(QUIET_MS)
     assert.equal(h.llm.requests.length, 0)
     h.game.handlers['task.list'] = () => ({ active: null, queue: [], recent: [] })
     // It asked a question and is waiting for the talk line's answer
@@ -409,7 +411,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     h.agent.handleEvent(told('Look at the mine'))
     await waitFor('the question reached the talk line', () => h.talk.requests.length >= 1)
     await h.agent.whenIdle()
-    await sleep(200)
+    await sleep(QUIET_MS)
     assert.deepEqual([h.llm.requests.length, nudges(h)], [2, []])
     // The answer is there (the talk line passed it on): it finishes this turn and stops, the list still has open
     // items, so it is woken
@@ -420,7 +422,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
     await h.agent.stopWork('Leave it for now', 'panel')
     const before = h.llm.requests.length
     h.todo.apply({ add: [{ text: 'Place more torches' }] }, 'owner', T0)
-    await sleep(200)
+    await sleep(QUIET_MS)
     assert.equal(h.llm.requests.length, before)
     h.agent.handleEvent(told('Carry on then'))
     await waitFor('woken by the list after new work', () => nudges(h).length === 2)

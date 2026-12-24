@@ -8,7 +8,7 @@ import type { ToolContext } from '../src/tools/types.ts'
 import { FakeGame, chat, makeAgent, reply, taskEnded, told } from './agent-harness.ts'
 import type { GenerateRequest } from '../src/llm/index.ts'
 import { tmpDir } from './helpers.ts'
-import { toolContext } from './tool-harness.ts'
+import { hears, toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -187,16 +187,14 @@ describe('read_log: both lines can call it, and the original is found again afte
     }
     h.llm.enqueue(...Array.from({ length: 17 }, () => respond))
     for (let i = 1; i <= 8; i++) {
-      h.agent.handleEvent(i === 1 ? told('Flatten 0,0 to 19,19 to 64') : taskEnded(`t${i}`, 'done'))
-      await h.agent.whenIdle()
+      await hears(h, i === 1 ? told('Flatten 0,0 to 19,19 to 64') : taskEnded(`t${i}`, 'done'))
     }
     const folded = h.history.get().summaryOf!
     assert.equal(folded.turns, 6)
     // The first turn isn't in the history any more: it calls read_log directly (a library function that isn't in the
     // list and still runs)
     h.llm.enqueue(reply('', [{ name: 'read_log', input: { turn: folded.from, kinds: ['tools'] } }]), reply('I see it'))
-    h.agent.handleEvent(taskEnded('t9', 'done'))
-    await h.agent.whenIdle()
+    await hears(h, taskEnded('t9', 'done'))
     const result = h.llm.requests.at(-1)!.messages.at(-1)!.content[0]!
     assert.ok(result.type === 'tool_result' && !result.isError)
     const text = result.type === 'tool_result' ? result.content : ''
@@ -206,8 +204,7 @@ describe('read_log: both lines can call it, and the original is found again afte
   it('The talk line has it too: it is in its list of tools, and calling it works as usual (only looking)', async () => {
     const h = makeAgent()
     h.talk.enqueue(reply('', [{ name: 'read_log', input: { kinds: ['heard'] } }]), reply('Found it'))
-    h.agent.handleEvent(chat('Steve', 'Alu do you remember what I said yesterday'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu do you remember what I said yesterday'))
     assert.deepEqual(['read_log', 'run_program'].map((name) => h.talk.requests[0]!.tools.some((tool) => tool.name === name)), [true, false])
     const result = h.talk.requests.at(-1)!.messages.at(-1)!.content[0]!
     assert.ok(result.type === 'tool_result' && !result.isError)

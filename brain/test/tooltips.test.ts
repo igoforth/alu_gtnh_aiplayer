@@ -4,7 +4,6 @@
 // docs/PACKDATA.en.md); the entry points are the tools the model uses and the panel's HTTP API.
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it as base } from 'vitest'
 import { itemLines } from '../src/packdata/icons.ts'
@@ -16,7 +15,7 @@ import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
 import { FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
-import { toolContext } from './tool-harness.ts'
+import { toolContext, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('f', () => setup())
 
@@ -102,14 +101,11 @@ interface Fixture {
  */
 function setup(opts: { tooltips?: boolean; sha?: 'same' | 'other' | 'none' } = {}): Fixture {
   const tmp = tmpDir()
-  const dir = path.join(tmp.dir, 'packdata')
-  fs.mkdirSync(dir, { recursive: true })
+  const dir = writePackdata(path.join(tmp.dir, 'packdata'), { items: ITEMS })
   const lines = (rows: unknown[]) => `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`
-  fs.writeFileSync(path.join(dir, 'items.jsonl'), lines(ITEMS))
   if (opts.tooltips !== false) {
-    fs.writeFileSync(path.join(dir, 'tooltips.jsonl'), lines(TOOLTIPS))
     const sha = opts.sha === 'other' ? '0000000000000000000000000000000000000000' : opts.sha === 'none' ? undefined : itemLines(lines(ITEMS)).sha1
-    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ tooltips: { format: 1, items: TOOLTIPS.length, ...(sha !== undefined ? { itemsSha1: sha } : {}) } }))
+    writePackdata(dir, { tooltips: TOOLTIPS, meta: { tooltips: { format: 1, items: TOOLTIPS.length, ...(sha !== undefined ? { itemsSha1: sha } : {}) } } })
   }
   const log: string[] = []
   const packdata = loadPackData(dir, (m) => log.push(m))

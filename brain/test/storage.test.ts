@@ -6,9 +6,7 @@
 // that answers by method name.
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { describe, it as base } from 'vitest'
+import { describe, it as base, onTestFinished, vi } from 'vitest'
 import { eventLine, fromBridgeEvent } from '../src/agent/events.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import type { ContainerInfo, StockPlace, StockResult } from '../src/bridge/protocol.ts'
@@ -21,7 +19,7 @@ import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { FakeGame, chat, makeAgent, reply } from './agent-harness.ts'
 import { writeRecipeFixture } from './fixture-recipes.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { fails, ok, without, toolContext } from './tool-harness.ts'
+import { fails, ok, toolContext, without, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -311,7 +309,7 @@ describe('display names: places with only an English name, or only an id', () =>
       { id: 'minecraft:hopper', meta: 0, name: '漏斗', en: 'Hopper' },
       { id: 'othermod:hopper', meta: 0, name: '料斗', en: 'Hopper' },
     ]
-    fs.writeFileSync(path.join(dir.dir, 'items.jsonl'), items.map((i) => JSON.stringify(i)).join('\n'))
+    writePackdata(dir.dir, { items })
     useLocalNames(openPackData(dir.dir).items)
     return s
   }
@@ -502,6 +500,8 @@ describe('general screen actions: open, look at the slots, click, close', () => 
     assert.match((await s.run('open_screen', { item: { id: 'chisel:chisel' } })).content, /^Screen "Chisel" is open \(1 slots in all\)\.\nIts slots \(1\):\n- slot 0: 64× /)
     assert.deepEqual(s.game.calls.slice(calls).map((c) => c.method), ['screen.open', 'screen.look', 'screen.look'])
     // It never appeared: says truthfully how long it waited, so that it doesn't look once more for nothing
+    vi.useFakeTimers({ toFake: ['setTimeout'] }).setTimerTickMode('nextTimerAsync')
+    onTestFinished(() => void vi.useRealTimers())
     s.game.handlers['screen.open'] = () => ({ open: false })
     s.game.handlers['screen.look'] = () => ({ open: false })
     assert.equal((await s.run('open_screen', { at: { x: 1, y: 64, z: 1 } })).content, 'No screen opened: after asking for it, it was looked for 8 more times over 1.6 s and none appeared. That block (or item) opens no screen this way.')

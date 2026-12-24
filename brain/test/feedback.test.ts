@@ -10,6 +10,7 @@ import { FEEDBACK_LIMITS, FeedbackStore } from '../src/store/feedback.ts'
 import type { FeedbackContext, FeedbackInput } from '../src/store/feedback.ts'
 import { chat, makeAgent, reply, taskEnded, sentToTalk, told } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
+import { hears } from './tool-harness.ts'
 
 const it = base.extend('s', () => store())
 
@@ -43,9 +44,7 @@ describe('feedback book: submitting', () => {
       reply('', [{ name: 'report_problem', input: REPORT }]),
       reply('Not enough stone bricks, and the item lookup failed too, so I stop for now'),
     )
-    h.agent.handleEvent(told('Finish the wall', [chat('Steve', 'Alu finish the wall')]))
-    h.agent.handleEvent(taskEnded('t9', 'failed', { error: { code: 'no_material', message: '15 blocks were left unplaced for want of material' } }))
-    await h.agent.whenIdle()
+    await hears(h, told('Finish the wall', [chat('Steve', 'Alu finish the wall')]), taskEnded('t9', 'failed', { error: { code: 'no_material', message: '15 blocks were left unplaced for want of material' } }))
 
     const [report] = s.book.list()
     assert.ok(report)
@@ -74,9 +73,7 @@ describe('feedback book: submitting', () => {
   it('The core prompts of both lines tell it when to note something down; the talk line can do it too, with the words of its own turn attached', async ({ s }) => {
     const h = makeAgent({ feedback: s.book })
     h.talk.enqueue(reply('', [{ name: 'report_problem', input: REPORT }]), reply('Noted'))
-    h.agent.handleEvent(chat('Steve', 'Alu can you not look up stone bricks'))
-    h.agent.handleEvent(told('Go to the storage'))
-    await h.agent.whenIdle()
+    await hears(h, chat('Steve', 'Alu can you not look up stone bricks'), told('Go to the storage'))
     assert.match(h.llm.requests[0]!.system, /Ordinary game difficulty is not a bug; only when something is still wrong after that, or what a tool reported contradicts what actually happened, record it with report_problem, with the evidence and what is still uncertain\./)
     assert.match(h.talk.requests[0]!.system, /When the tools fall short, a result is wrong, or a manual doesn't match reality: record it with report_problem\. It is for the maintainers to read; nobody replies there\./)
     const [report] = s.book.list()

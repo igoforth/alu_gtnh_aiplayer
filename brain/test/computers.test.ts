@@ -273,6 +273,17 @@ async function run(tool: { run(ctx: ToolContext, input: never): Promise<ToolResu
   return typeof res === 'string' ? { content: res } : res
 }
 
+const shell = (ctx: ToolContext, command: string, more: object = {}) => run(computerShell, ctx, { at: AT, command, ...more })
+const edit = (ctx: ToolContext, command: string, path: string, more: object = {}) => run(computerEdit, ctx, { at: AT, command, path, ...more })
+const screen = (ctx: ToolContext, more: object = {}) => run(computerScreen, ctx, { at: AT, ...more })
+
+// timeout: half a second is told as 1 s, so a test that waits it out waits no longer than that.
+
+/** The computer stops in a moment, with this error and this on its screen. */
+function crashSoon(pc: FakeComputer, error: string, shown: string[]): void {
+  setTimeout(() => Object.assign(pc, { running: false, error, shown }), 30)
+}
+
 const saved = { ...computerSettings }
 beforeEach(() => {
   Object.assign(computerSettings, { settleMs: 0, pollMs: 1, writeWaitMs: 20, promptWaitMs: 20, newId: () => 'k3f9' })
@@ -330,7 +341,7 @@ describe('the pieces of the shell wrapper', () => {
 describe('computer_shell', () => {
   it('Runs a command: the script is typed into cat in /tmp and ended with Ctrl+D, sourced with its output sent to files, and stdout, stderr and the status come back as the shell left them; the temporary files are removed afterwards', async ({ s: { game, pc, ctx } }) => {
     pc.commands.set('ls /home', { out: 'hello.lua\n' })
-    const res = await run(computerShell, ctx, { at: AT, command: 'ls /home' })
+    const res = await shell(ctx, 'ls /home')
     assert.equal(res.isError, undefined, res.content)
     assert.equal(res.content, ['Exit status the shell reported: 0.', 'stdout:', 'hello.lua', 'stderr: (nothing)'].join('\n'))
     assert.deepEqual(res.data, { finished: true, status: 0, stdout: 'hello.lua\n', stderr: '' })
@@ -345,18 +356,18 @@ describe('computer_shell', () => {
 
   it('A command that fails gives its stderr and the status the shell reported, as a result and not as a tool error', async ({ s: { pc, ctx } }) => {
     pc.commands.set('cat /nope', { err: 'cat: /nope: file not found\n', status: 1 })
-    assert.equal(await ok(run(computerShell, ctx, { at: AT, command: 'cat /nope' })), ['Exit status the shell reported: 1.', 'stdout: (nothing)', 'stderr:', 'cat: /nope: file not found'].join('\n'))
+    assert.equal(await ok(shell(ctx, 'cat /nope')), ['Exit status the shell reported: 1.', 'stdout: (nothing)', 'stderr:', 'cat: /nope: file not found'].join('\n'))
   })
 
   it('Several lines run one after the other and the status is the last one\'s', async ({ s: { pc, ctx } }) => {
     pc.commands.set('false', { status: 1 })
     pc.commands.set('echo done', { out: 'done\n' })
-    await ok(run(computerShell, ctx, { at: AT, command: 'false\necho done' }), /^Exit status the shell reported: 0\.\nstdout:\ndone\n/)
+    await ok(shell(ctx, 'false\necho done'), /^Exit status the shell reported: 0\.\nstdout:\ndone\n/)
   })
 
   it('Not at a shell prompt (something half typed, or a program on the screen): nothing is typed, and the result shows the screen and says why', async ({ s: { game, pc, ctx } }) => {
     pc.pending = 'rm -r /ho'
-    assert.equal(await fails(run(computerShell, ctx, { at: AT, command: 'ls' })), [
+    assert.equal(await fails(shell(ctx, 'ls')), [
         'Nothing was typed: the last line on the screen is not an OpenOS shell prompt (a path, then " #"), so a program may be running or something is half typed. Use computer_screen to see to it (ctrl+c interrupts a program), then call this again.',
         'The computer at (4,64,9) is running (up 42 s). Screen 80x25, keyboard attached.',
         'Screen:',
@@ -369,7 +380,7 @@ describe('computer_shell', () => {
     pc.running = false
     pc.error = 'gui.Error.NoEnergy'
     pc.shown = []
-    assert.equal(await fails(run(computerShell, ctx, { at: AT, command: 'ls' })), [
+    assert.equal(await fails(shell(ctx, 'ls')), [
         'Nothing was typed: the computer is switched off (to switch it on, sneak and right-click its case with an empty hand: use_item with sneak).',
         'The computer at (4,64,9) is switched off. Its last error: gui.Error.NoEnergy. Screen 80x25, keyboard attached.',
         'The screen is blank.',
@@ -377,14 +388,14 @@ describe('computer_shell', () => {
     pc.running = true
     pc.error = undefined
     pc.keyboard = false
-    await fails(run(computerShell, ctx, { at: AT, command: 'ls' }), /^Nothing was typed: no keyboard is attached to its screen\.\nThe computer at \(4,64,9\) is running \(up 42 s\)\. Screen 80x25, no keyboard attached: it takes no input\./)
+    await fails(shell(ctx, 'ls'), /^Nothing was typed: no keyboard is attached to its screen\.\nThe computer at \(4,64,9\) is running \(up 42 s\)\. Screen 80x25, no keyboard attached: it takes no input\./)
     assert.deepEqual(game.callsOf('computer.input'), [])
   })
 
   it('A command that does not come back within the timeout: says so, gives the output so far and the screen, leaves the program running and the temporary files where they are', async ({ s: { game, pc, ctx } }) => {
     pc.commands.set('echo start', { out: 'start\n' })
     pc.commands.set('lua wait.lua', 'hang')
-    const res = await run(computerShell, ctx, { at: AT, command: 'echo start\nlua wait.lua', timeout: 1 })
+    const res = await shell(ctx, 'echo start\nlua wait.lua', { timeout: 0.5 })
     assert.equal(res.isError, true)
     assert.equal(
       res.content,
@@ -408,12 +419,8 @@ describe('computer_shell', () => {
   it('The computer stops while the command runs (out of memory, too long without yielding): the result says so and shows the screen, without waiting out the timeout', async ({ s: { pc, ctx } }) => {
     pc.commands.set('lua spin.lua', 'hang')
     const started = Date.now()
-    const pending = run(computerShell, ctx, { at: AT, command: 'lua spin.lua', timeout: 60 })
-    setTimeout(() => {
-      pc.running = false
-      pc.error = 'too long without yielding'
-      pc.shown = ['Unrecoverable Error', '', 'too long without yielding']
-    }, 30)
+    const pending = shell(ctx, 'lua spin.lua', { timeout: 60 })
+    crashSoon(pc, 'too long without yielding', ['Unrecoverable Error', '', 'too long without yielding'])
     const res = await pending
     assert.ok(Date.now() - started < 5000)
     assert.equal(res.isError, true)
@@ -432,7 +439,7 @@ describe('computer_shell', () => {
 
   it('The script does not arrive as typed (the computer lost input): the command is not run, and the result says so', async ({ s: { game, pc, ctx } }) => {
     pc.garble = (text) => text.slice(0, 5)
-    const res = await run(computerShell, ctx, { at: AT, command: 'ls /home' })
+    const res = await shell(ctx, 'ls /home')
     assert.equal(res.isError, true)
     assert.match(res.content, /^The command was not run: its script did not arrive in \/tmp\/alu-k3f9\.sh as typed \(is \/tmp full, or did the computer drop input\?\)\.\n/)
     assert.equal(game.callsOf('computer.input').some((p) => String(p.paste).startsWith('source ')), false)
@@ -440,17 +447,18 @@ describe('computer_shell', () => {
 
   it('Out of reach: nothing is sent, and the error says to walk there with go_to first', async ({ s: { pc, ctx } }) => {
     pc.reach = false
-    assert.equal(await fails(run(computerShell, ctx, { at: AT, command: 'ls' })), "Nothing was sent: the computer's screen and keyboard are out of reach; go next to the keyboard at 4,64,10 first. Walk there with go_to, then call this again.")
+    assert.equal(await fails(shell(ctx, 'ls')), "Nothing was sent: the computer's screen and keyboard are out of reach; go next to the keyboard at 4,64,10 first. Walk there with go_to, then call this again.")
   })
 
   it('A server without OpenComputers, and a body from before computers: each of the three tools says which it is', async ({ s: { pc, ctx } }) => {
     pc.installed = false
-    for (const [tool, input] of [[computerShell, { at: AT, command: 'ls' }], [computerScreen, { at: AT }], [computerEdit, { at: AT, command: 'view', path: '/home/hello.lua' }]] as const) {
-      assert.equal(await fails(run(tool, ctx, input)), 'No computer here can be used: OpenComputers is not installed on this server.')
+    const each = (ctx: ToolContext) => [() => shell(ctx, 'ls'), () => screen(ctx), () => edit(ctx, 'view', '/home/hello.lua')]
+    for (const use of each(ctx)) {
+      assert.equal(await fails(use()), 'No computer here can be used: OpenComputers is not installed on this server.')
     }
     const old: ToolContext = { ...ctx, bridge: new BridgeApi(new FakeGame()) }
-    for (const [tool, input] of [[computerShell, { at: AT, command: 'ls' }], [computerScreen, { at: AT }], [computerEdit, { at: AT, command: 'view', path: '/home/hello.lua' }]] as const) {
-      assert.equal(await fails(run(tool, old, input)), 'The body on the game server is older than computers: it cannot read or use OpenComputers computers.')
+    for (const use of each(old)) {
+      assert.equal(await fails(use()), 'The body on the game server is older than computers: it cannot read or use OpenComputers computers.')
     }
   })
 })
@@ -462,7 +470,7 @@ describe('waiting for the computer', () => {
   it('A body that has computer.wait does the waiting: one request for the file that says the shell is back, and the brain does not look for it itself', async ({ s: { game, pc, ctx } }) => {
     pc.serveWait()
     pc.commands.set('ls /home', { out: 'hello.lua\n' })
-    assert.equal(await ok(run(computerShell, ctx, { at: AT, command: 'ls /home', timeout: 20 })), ['Exit status the shell reported: 0.', 'stdout:', 'hello.lua', 'stderr: (nothing)'].join('\n'))
+    assert.equal(await ok(shell(ctx, 'ls /home', { timeout: 20 })), ['Exit status the shell reported: 0.', 'stdout:', 'hello.lua', 'stderr: (nothing)'].join('\n'))
     assert.deepEqual(game.callsOf('computer.wait').filter((p) => p.path === END), [{ bot: 'Alu', ...AT, path: END, timeoutMs: 20_000 }])
     assert.equal(readsOf(game, END), 0)
     assert.deepEqual([...pc.files.keys()], ['/home/hello.lua'])
@@ -470,7 +478,7 @@ describe('waiting for the computer', () => {
 
   it('A body from before computer.wait answers unknown_method, and the brain looks at the disk itself as before', async ({ s: { game, pc, ctx } }) => {
     pc.commands.set('ls /home', { out: 'hello.lua\n' })
-    assert.equal(await ok(run(computerShell, ctx, { at: AT, command: 'ls /home' })), ['Exit status the shell reported: 0.', 'stdout:', 'hello.lua', 'stderr: (nothing)'].join('\n'))
+    assert.equal(await ok(shell(ctx, 'ls /home')), ['Exit status the shell reported: 0.', 'stdout:', 'hello.lua', 'stderr: (nothing)'].join('\n'))
     assert.ok(game.callsOf('computer.wait').length > 0)
     assert.ok(readsOf(game, END) > 0)
   })
@@ -478,29 +486,25 @@ describe('waiting for the computer', () => {
   it('A body with too many waits already answers too_large, and this wait is done by looking', async ({ s: { game, pc, ctx } }) => {
     game.refuse('computer.wait', 'too_large', 'at most 16 requests may wait for an answer at once')
     pc.commands.set('ls /home', { out: 'hello.lua\n' })
-    await ok(run(computerShell, ctx, { at: AT, command: 'ls /home' }), /^Exit status the shell reported: 0\./)
+    await ok(shell(ctx, 'ls /home'), /^Exit status the shell reported: 0\./)
   })
 
   it('A wait longer than the body takes in one request is asked again until the time is up', async ({ s: { game, pc, ctx } }) => {
     pc.serveWait()
-    computerSettings.waitSliceMs = 400
+    computerSettings.waitSliceMs = 200
     pc.commands.set('lua wait.lua', 'hang')
-    await fails(run(computerShell, ctx, { at: AT, command: 'lua wait.lua', timeout: 1 }), /^Still running after 1 s; it was left running\./)
+    await fails(shell(ctx, 'lua wait.lua', { timeout: 0.5 }), /^Still running after 1 s; it was left running\./)
     const waits = game.callsOf('computer.wait').filter((p) => p.path === END)
     assert.ok(waits.length >= 3, `${waits.length} waits`)
-    assert.ok(waits.every((p) => Number(p.timeoutMs) <= 400))
+    assert.ok(waits.every((p) => Number(p.timeoutMs) <= 200))
   })
 
   it('The computer stops during the wait: the body answers at once with that, and the result says so with the screen', async ({ s: { pc, ctx } }) => {
     pc.serveWait()
     pc.commands.set('lua spin.lua', 'hang')
     const started = Date.now()
-    const pending = run(computerShell, ctx, { at: AT, command: 'lua spin.lua', timeout: 60 })
-    setTimeout(() => {
-      pc.running = false
-      pc.error = 'too long without yielding'
-      pc.shown = ['Unrecoverable Error']
-    }, 30)
+    const pending = shell(ctx, 'lua spin.lua', { timeout: 60 })
+    crashSoon(pc, 'too long without yielding', ['Unrecoverable Error'])
     const res = await pending
     assert.ok(Date.now() - started < 5000)
     assert.deepEqual([res.isError, res.content], [true, ['The computer stopped while the command ran; what it printed went with /tmp.', 'The computer at (4,64,9) is switched off. Its last error: too long without yielding. Screen 80x25, keyboard attached.', 'Screen:', 'Unrecoverable Error'].join('\n')])
@@ -510,12 +514,12 @@ describe('waiting for the computer', () => {
     pc.serveWait()
     pc.slowCatMs = 8
     const text = Array.from({ length: 12 }, (_, i) => `line ${i}\n`).join('')
-    assert.equal(await ok(run(computerEdit, ctx, { at: AT, command: 'create', path: '/etc/long', file_text: text })), `Wrote /etc/long (${text.length} bytes) by typing it into cat. Read back from the disk, it matches.`)
+    assert.equal(await ok(edit(ctx, 'create', '/etc/long', { file_text: text })), `Wrote /etc/long (${text.length} bytes) by typing it into cat. Read back from the disk, it matches.`)
   })
 
   it('A file typed into cat is waited for the same way: until the disk holds as many bytes as were typed, then read back', async ({ s: { game, pc, ctx } }) => {
     pc.serveWait()
-    assert.equal(await ok(run(computerEdit, ctx, { at: AT, command: 'create', path: '/etc/motd', file_text: 'hello\n' })), 'Wrote /etc/motd (6 bytes) by typing it into cat. Read back from the disk, it matches.')
+    assert.equal(await ok(edit(ctx, 'create', '/etc/motd', { file_text: 'hello\n' })), 'Wrote /etc/motd (6 bytes) by typing it into cat. Read back from the disk, it matches.')
     assert.deepEqual(game.callsOf('computer.wait'), [{ bot: 'Alu', ...AT, path: '/etc/motd', timeoutMs: 20, size: 6 }])
     assert.equal(game.callsOf('computer.read').filter((p) => p.path === '/etc/motd').length, 1)
   })
@@ -546,7 +550,7 @@ describe('a command left in the background', () => {
     pc.serveWait()
     pc.commands.set('lua farm.lua', 'hang')
     const bg = background(ctx)
-    const res = await run(computerShell, bg.ctx, { at: AT, command: 'lua farm.lua', background: true })
+    const res = await shell(bg.ctx, 'lua farm.lua', { background: true })
     assert.equal(res.isError, undefined, res.content)
     assert.equal(
       res.content,
@@ -568,26 +572,26 @@ describe('a command left in the background', () => {
   it('While it runs, a second command and a file write on the same computer are refused by name and nothing is typed; computer_screen still reads and types', async ({ s: { game, pc, ctx } }) => {
     pc.commands.set('lua farm.lua', 'hang')
     const bg = background(ctx)
-    await run(computerShell, bg.ctx, { at: AT, command: 'lua farm.lua\necho done', background: true })
+    await shell(bg.ctx, 'lua farm.lua\necho done', { background: true })
     const typed = game.callsOf('computer.input').length
     const refusal = 'Nothing was typed: the command you left running in the background on this computer (k3f9: lua farm.lua) has not ended, and its shell takes nothing else until it has. Its outcome comes to you by itself. computer_screen shows its screen; ctrl+alt+c there ends it.'
-    const second = await fails(run(computerShell, ctx, { at: AT, command: 'ls' }))
+    const second = await fails(shell(ctx, 'ls'))
     assert.equal(second.split('\n')[0], refusal)
-    const write = await run(computerEdit, ctx, { at: AT, command: 'create', path: '/home/a.lua', file_text: 'x\n' })
+    const write = await edit(ctx, 'create', '/home/a.lua', { file_text: 'x\n' })
     assert.equal(write.content.split('\n')[0], refusal)
     assert.equal(game.callsOf('computer.input').length, typed)
-    assert.equal((await run(computerScreen, ctx, { at: AT })).isError, undefined)
+    assert.equal((await screen(ctx)).isError, undefined)
 
     pc.finish()
     await waitFor('the outcome was handed over', () => bg.outcomes.length > 0)
-    assert.match((await run(computerShell, ctx, { at: AT, command: 'ls' })).content, /^Exit status the shell reported/)
+    assert.match((await shell(ctx, 'ls')).content, /^Exit status the shell reported/)
   })
 
   it('The bot has walked away by the end: the outcome is still read from the disk, and says plainly that the temporary files were left behind and why', async ({ s: { pc, ctx } }) => {
     pc.serveWait()
     pc.commands.set('lua farm.lua', 'hang')
     const bg = background(ctx)
-    await run(computerShell, bg.ctx, { at: AT, command: 'lua farm.lua', background: true })
+    await shell(bg.ctx, 'lua farm.lua', { background: true })
     pc.reach = false
     pc.finish({ out: 'harvested 12\n', status: 3 })
     await waitFor('the outcome was handed over', () => bg.outcomes.length > 0)
@@ -602,7 +606,7 @@ describe('a command left in the background', () => {
     stopped.pc.serveWait()
     stopped.pc.commands.set('lua farm.lua', 'hang')
     const first = background(stopped.ctx)
-    await run(computerShell, first.ctx, { at: AT, command: 'lua farm.lua', background: true })
+    await shell(first.ctx, 'lua farm.lua', { background: true })
     stopped.pc.running = false
     stopped.pc.shown = []
     await waitFor('the outcome was handed over', () => first.outcomes.length > 0)
@@ -612,7 +616,7 @@ describe('a command left in the background', () => {
     unloaded.pc.serveWait()
     unloaded.pc.commands.set('lua farm.lua', 'hang')
     const second = background(unloaded.ctx)
-    await run(computerShell, second.ctx, { at: AT, command: 'lua farm.lua', background: true })
+    await shell(second.ctx, 'lua farm.lua', { background: true })
     unloaded.pc.loaded = false
     await waitFor('the outcome was handed over', () => second.outcomes.length > 0)
     assert.equal(second.outcomes[0], [HEAD, 'The computer is no longer loaded (nobody is near it and nothing keeps its chunk loaded): the command stands still with it until someone is near again, and its files cannot be read meanwhile. The temporary files /tmp/alu-k3f9.* are still there.'].join('\n'))
@@ -620,18 +624,18 @@ describe('a command left in the background', () => {
 
   it('It is watched for a limited time; after that the outcome says it still runs, with the output so far, and the shell is no longer held', async ({ s: { pc, ctx } }) => {
     pc.serveWait()
-    computerSettings.backgroundMaxMs = 1200
+    computerSettings.backgroundMaxMs = 500
     pc.commands.set('echo start', { out: 'start\n' })
     pc.commands.set('lua farm.lua', 'hang')
     const bg = background(ctx)
-    await run(computerShell, bg.ctx, { at: AT, command: 'echo start\nlua farm.lua', background: true })
+    await shell(bg.ctx, 'echo start\nlua farm.lua', { background: true })
     await waitFor('the outcome was handed over', () => bg.outcomes.length > 0, 5000)
     assert.match(bg.outcomes[0]!, /\(k3f9: echo start\) has an outcome:\nStill running after 1 s; it was left running\..*\nstdout:\nstart\n/)
     assert.equal(backgroundRuns.size, 0)
   })
 
   it('Only the work line can be woken: without it nothing is typed', async ({ s: { game, ctx } }) => {
-    assert.equal(await fails(run(computerShell, ctx, { at: AT, command: 'ls', background: true })), 'Nothing was typed: only the work line can be woken by a command left in the background. Run it without background.')
+    assert.equal(await fails(shell(ctx, 'ls', { background: true })), 'Nothing was typed: only the work line can be woken by a command left in the background. Run it without background.')
     assert.deepEqual(game.callsOf('computer.input'), [])
   })
 
@@ -659,7 +663,7 @@ describe('/tmp running full', () => {
     pc.files.set('/tmp/alu-aaaa.sh', 'ls\n')
     pc.files.set('/tmp/notes.txt', 'mine\n')
     assert.equal(
-      await fails(run(computerShell, ctx, { at: AT, command: 'ls /home' })),
+      await fails(shell(ctx, 'ls /home')),
       'Nothing was typed: /tmp on the computer has 3648 of 8192 bytes free, and the command needs about 4644 there: its script and the files that catch its output and report its end (each file costs 512 bytes besides what is in it). Without that room it could not report back. /tmp holds 3 files; 2 of them are left from earlier commands of this tool (/tmp/alu-*, 4027 bytes with their cost). rm what is no longer needed, then call this again.',
     )
     assert.deepEqual(game.callsOf('computer.input'), [])
@@ -669,7 +673,7 @@ describe('/tmp running full', () => {
     pc.serveWait()
     pc.tmpTotal = 8192
     pc.commands.set('lua dump.lua', { out: 'x'.repeat(6200) })
-    const res = await run(computerShell, ctx, { at: AT, command: 'lua dump.lua', timeout: 1 })
+    const res = await shell(ctx, 'lua dump.lua', { timeout: 0.5 })
     assert.equal(res.isError, undefined, res.content.slice(0, 300))
     const lines = res.content.split('\n')
     assert.equal(lines[0], 'The command ended, but its end could not be recorded: /tmp is full (416 of 8192 bytes free). stdout and stderr below may be cut short for the same reason. No exit status was recorded either.')
@@ -681,7 +685,7 @@ describe('/tmp running full', () => {
   it('The status was written before /tmp ran full and only the end could not be: the result still gives the status', async ({ s: { pc, ctx } }) => {
     pc.tmpTotal = 8192
     pc.commands.set('lua dump.lua', { out: 'x'.repeat(6000), status: 2 })
-    const res = await run(computerShell, ctx, { at: AT, command: 'lua dump.lua', timeout: 1 })
+    const res = await shell(ctx, 'lua dump.lua', { timeout: 0.5 })
     assert.equal(res.content.split('\n')[0], 'The command ended, but its end could not be recorded: /tmp is full (102 of 8192 bytes free). stdout and stderr below may be cut short for the same reason. Exit status the shell reported: 2.')
     assert.equal((res.data as { status?: number }).status, 2)
   })
@@ -689,7 +693,7 @@ describe('/tmp running full', () => {
   it('/tmp is full and the program has not come back: the result says the end cannot be recorded and that only the screen tells whether it runs', async ({ s: { pc, ctx } }) => {
     pc.tmpTotal = 8192
     pc.commands.set('lua dump.lua', 'hang')
-    const pending = run(computerShell, ctx, { at: AT, command: 'lua dump.lua', timeout: 1 })
+    const pending = shell(ctx, 'lua dump.lua', { timeout: 0.5 })
     setTimeout(() => pc.files.set('/tmp/alu-k3f9.out', 'x'.repeat(6500)), 100)
     const res = await pending
     assert.equal(res.isError, true)
@@ -699,7 +703,7 @@ describe('/tmp running full', () => {
   it('The command ends with /tmp all but full: the result adds that stdout or stderr may be cut short', async ({ s: { pc, ctx } }) => {
     pc.tmpTotal = 12_288
     pc.commands.set('lua dump.lua', { out: 'x'.repeat(9300) })
-    const res = await run(computerShell, ctx, { at: AT, command: 'lua dump.lua' })
+    const res = await shell(ctx, 'lua dump.lua')
     const lines = res.content.split('\n')
     assert.deepEqual([res.isError, lines[0], lines[3], lines[4]], [undefined, 'Exit status the shell reported: 0.', 'stderr: (nothing)', '/tmp ran full while the command ran (384 of 12288 bytes free): stdout or stderr above may be cut short.'])
   })
@@ -707,29 +711,29 @@ describe('/tmp running full', () => {
 
 describe('computer_edit', () => {
   it('view gives the file with numbered lines, a range of them, a directory as a listing, and says when there is no such file; none of it types anything', async ({ s: { game, ctx } }) => {
-    assert.equal(await ok(run(computerEdit, ctx, { at: AT, command: 'view', path: '/home/hello.lua' })), '/home/hello.lua: 25 bytes, 2 lines.\n1\tprint("hi")\n2\tprint("bye")')
-    assert.equal(await ok(run(computerEdit, ctx, { at: AT, command: 'view', path: '/home/hello.lua', view_range: [2, 2] })), '/home/hello.lua: 25 bytes, 2 lines.\n2\tprint("bye")')
-    assert.equal(await ok(run(computerEdit, ctx, { at: AT, command: 'view', path: '/home' })), '/home is a directory with 1 entries (files with their size in bytes):\nhello.lua  25')
-    assert.equal(await fails(run(computerEdit, ctx, { at: AT, command: 'view', path: '/home/nope.lua' })), 'There is no file /home/nope.lua on the computer.')
+    assert.equal(await ok(edit(ctx, 'view', '/home/hello.lua')), '/home/hello.lua: 25 bytes, 2 lines.\n1\tprint("hi")\n2\tprint("bye")')
+    assert.equal(await ok(edit(ctx, 'view', '/home/hello.lua', { view_range: [2, 2] })), '/home/hello.lua: 25 bytes, 2 lines.\n2\tprint("bye")')
+    assert.equal(await ok(edit(ctx, 'view', '/home')), '/home is a directory with 1 entries (files with their size in bytes):\nhello.lua  25')
+    assert.equal(await fails(edit(ctx, 'view', '/home/nope.lua')), 'There is no file /home/nope.lua on the computer.')
     assert.deepEqual([game.callsOf('computer.input'), game.callsOf('computer.drop')], [[], []])
   })
 
   it('A file longer than one read is put together from its parts', async ({ s: { game, pc, ctx } }) => {
     const text = `${'x'.repeat(99)}\n`.repeat(1000)
     pc.files.set('/home/big.txt', text)
-    assert.equal(await ok(run(computerEdit, ctx, { at: AT, command: 'view', path: '/home/big.txt', view_range: [1000, 1000] })), `/home/big.txt: 100000 bytes, 1000 lines.\n1000\t${'x'.repeat(99)}`)
+    assert.equal(await ok(edit(ctx, 'view', '/home/big.txt', { view_range: [1000, 1000] })), `/home/big.txt: 100000 bytes, 1000 lines.\n1000\t${'x'.repeat(99)}`)
     assert.deepEqual(game.callsOf('computer.read').map((p) => p.offset), [0, 65536])
   })
 
   it('create below the directory the shell is in: the file is dropped onto the screen under its relative name, read back, and confirmed', async ({ s: { game, pc, ctx } }) => {
-    assert.equal(await ok(run(computerEdit, ctx, { at: AT, command: 'create', path: '/home/lib/a.lua', file_text: 'return 1' })), 'Wrote /home/lib/a.lua (8 bytes) by dropping the file onto the screen. Read back from the disk, it matches.')
+    assert.equal(await ok(edit(ctx, 'create', '/home/lib/a.lua', { file_text: 'return 1' })), 'Wrote /home/lib/a.lua (8 bytes) by dropping the file onto the screen. Read back from the disk, it matches.')
     assert.deepEqual(game.callsOf('computer.drop'), [{ bot: 'Alu', ...AT, name: 'lib/a.lua', content: 'return 1' }])
     assert.equal(pc.files.get('/home/lib/a.lua'), 'return 1')
     assert.deepEqual(game.callsOf('computer.input'), [])
   })
 
   it('create elsewhere: typed into cat and ended with Ctrl+D, read back and confirmed; a last line left open gets its line break, and the result says so', async ({ s: { game, pc, ctx } }) => {
-    const res = await run(computerEdit, ctx, { at: AT, command: 'create', path: '/etc/motd.txt', file_text: 'hello\nworld' })
+    const res = await edit(ctx, 'create', '/etc/motd.txt', { file_text: 'hello\nworld' })
     assert.deepEqual([res.isError, res.content], [undefined, 'Wrote /etc/motd.txt (12 bytes) by typing it into cat. Read back from the disk, it matches. A line break was added at the end: typing into cat cannot leave the last line open.'])
     assert.deepEqual(game.callsOf('computer.input'), [
       { bot: 'Alu', ...AT, paste: 'cat > /etc/motd.txt\n' },
@@ -741,7 +745,7 @@ describe('computer_edit', () => {
 
   it('A file of more lines than the computer queues signals for is typed in parts, the later ones appended, each sent once the disk holds the ones before', async ({ s: { game, pc, ctx } }) => {
     const text = Array.from({ length: 2000 }, (_, n) => `line ${n + 1}\n`).join('')
-    assert.equal(await ok(run(computerEdit, ctx, { at: AT, command: 'create', path: '/etc/big.txt', file_text: text })), `Wrote /etc/big.txt (${text.length} bytes) by typing it into cat. Read back from the disk, it matches.`)
+    assert.equal(await ok(edit(ctx, 'create', '/etc/big.txt', { file_text: text })), `Wrote /etc/big.txt (${text.length} bytes) by typing it into cat. Read back from the disk, it matches.`)
     assert.equal(pc.files.get('/etc/big.txt'), text)
     const sent = game.callsOf('computer.input')
     assert.deepEqual(sent.map((p) => (String(p.paste).startsWith('cat ') ? p.paste : `${String(p.paste).split('\n').length - 1} lines, ${String(p.keys)}`)), [
@@ -756,39 +760,39 @@ describe('computer_edit', () => {
 
   it('A drop that leaves nothing on the disk falls back to typing the file into cat', async ({ s: { game, pc, ctx } }) => {
     pc.dropWrites = false
-    assert.equal(await ok(run(computerEdit, ctx, { at: AT, command: 'create', path: '/home/a.lua', file_text: 'return 1\n' })), 'Wrote /home/a.lua (9 bytes) by typing it into cat. Read back from the disk, it matches.')
+    assert.equal(await ok(edit(ctx, 'create', '/home/a.lua', { file_text: 'return 1\n' })), 'Wrote /home/a.lua (9 bytes) by typing it into cat. Read back from the disk, it matches.')
     assert.equal(game.callsOf('computer.drop').length, 1)
     assert.equal(game.callsOf('computer.input').length, 2)
   })
 
   it('str_replace changes the one place old_str occurs and writes the whole file back', async ({ s: { pc, ctx } }) => {
-    const res = await run(computerEdit, ctx, { at: AT, command: 'str_replace', path: '/home/hello.lua', old_str: 'print("bye")', new_str: 'print("later")' })
+    const res = await edit(ctx, 'str_replace', '/home/hello.lua', { old_str: 'print("bye")', new_str: 'print("later")' })
     assert.deepEqual([res.isError, res.content], [undefined, 'Replaced the text at line 2 of /home/hello.lua. Wrote /home/hello.lua (27 bytes) by dropping the file onto the screen. Read back from the disk, it matches.'])
     assert.equal(pc.files.get('/home/hello.lua'), 'print("hi")\nprint("later")\n')
   })
 
   it('str_replace with no match, and with several: nothing is written, and the result says how many and on which lines', async ({ s: { game, pc, ctx } }) => {
-    const none = await run(computerEdit, ctx, { at: AT, command: 'str_replace', path: '/home/hello.lua', old_str: 'print("no")', new_str: 'x' })
+    const none = await edit(ctx, 'str_replace', '/home/hello.lua', { old_str: 'print("no")', new_str: 'x' })
     assert.deepEqual([none.isError, none.content], [true, 'Nothing was changed: old_str does not occur in /home/hello.lua. It must match the file exactly, spaces and line breaks included.'])
-    const many = await run(computerEdit, ctx, { at: AT, command: 'str_replace', path: '/home/hello.lua', old_str: 'print(', new_str: 'io.write(' })
+    const many = await edit(ctx, 'str_replace', '/home/hello.lua', { old_str: 'print(', new_str: 'io.write(' })
     assert.deepEqual([many.isError, many.content], [true, 'Nothing was changed: old_str occurs 2 times in /home/hello.lua (lines 1, 2). Give more of the text around the one you mean, so that it occurs once.'])
-    assert.equal(await fails(run(computerEdit, ctx, { at: AT, command: 'str_replace', path: '/home/nope.lua', old_str: 'a', new_str: 'b' })), 'There is no file /home/nope.lua on the computer.')
+    assert.equal(await fails(edit(ctx, 'str_replace', '/home/nope.lua', { old_str: 'a', new_str: 'b' })), 'There is no file /home/nope.lua on the computer.')
     assert.equal(pc.files.get('/home/hello.lua'), 'print("hi")\nprint("bye")\n')
     assert.deepEqual([game.callsOf('computer.input'), game.callsOf('computer.drop')], [[], []])
   })
 
   it('insert puts the text after the given line (0 is the top); a line beyond the end changes nothing', async ({ s: { pc, ctx } }) => {
-    const top = await run(computerEdit, ctx, { at: AT, command: 'insert', path: '/home/hello.lua', insert_line: 0, new_str: '-- greets' })
+    const top = await edit(ctx, 'insert', '/home/hello.lua', { insert_line: 0, new_str: '-- greets' })
     assert.equal(top.isError, undefined, top.content)
     assert.match(top.content, /^Inserted after line 0 of \/home\/hello\.lua\. Wrote /)
-    await run(computerEdit, ctx, { at: AT, command: 'insert', path: '/home/hello.lua', insert_line: 3, new_str: 'print("end")\n' })
+    await edit(ctx, 'insert', '/home/hello.lua', { insert_line: 3, new_str: 'print("end")\n' })
     assert.equal(pc.files.get('/home/hello.lua'), '-- greets\nprint("hi")\nprint("bye")\nprint("end")\n')
-    assert.equal(await fails(run(computerEdit, ctx, { at: AT, command: 'insert', path: '/home/hello.lua', insert_line: 9, new_str: 'x' })), 'Nothing was changed: insert_line 9 is beyond the end of /home/hello.lua, which has 4 lines.')
+    assert.equal(await fails(edit(ctx, 'insert', '/home/hello.lua', { insert_line: 9, new_str: 'x' })), 'Nothing was changed: insert_line 9 is beyond the end of /home/hello.lua, which has 4 lines.')
   })
 
   it('What is on the disk after writing differs from what was sent: the result says so plainly, with the sizes, the first line that differs and the screen', async ({ s: { pc, ctx } }) => {
     pc.garble = (text) => text.replace('world', 'wor')
-    assert.equal(await fails(run(computerEdit, ctx, { at: AT, command: 'create', path: '/etc/motd.txt', file_text: 'hello\nworld\n' })), [
+    assert.equal(await fails(edit(ctx, 'create', '/etc/motd.txt', { file_text: 'hello\nworld\n' })), [
         'The text was typed at the keyboard, but /etc/motd.txt on the disk is not what was sent: 10 bytes there, 12 sent, first difference at line 2.',
         'The computer at (4,64,9) is running (up 42 s). Screen 80x25, keyboard attached.',
         'Screen:',
@@ -799,13 +803,13 @@ describe('computer_edit', () => {
 
   it('Writing while the shell is not at a prompt, or out of reach: nothing is written and the result says why; view still reads', async ({ s: { game, pc, ctx } }) => {
     pc.pending = 'edit x'
-    await fails(run(computerEdit, ctx, { at: AT, command: 'create', path: '/home/a.lua', file_text: 'x\n' }), /^Nothing was typed: the last line on the screen is not an OpenOS shell prompt/)
+    await fails(edit(ctx, 'create', '/home/a.lua', { file_text: 'x\n' }), /^Nothing was typed: the last line on the screen is not an OpenOS shell prompt/)
     pc.pending = ''
     pc.reach = false
-    const far = await run(computerEdit, ctx, { at: AT, command: 'create', path: '/home/a.lua', file_text: 'x\n' })
+    const far = await edit(ctx, 'create', '/home/a.lua', { file_text: 'x\n' })
     assert.deepEqual([far.isError, far.content], [true, "Nothing was sent: the computer's screen and keyboard are out of reach; go next to the keyboard at 4,64,10 first. Walk there with go_to, then call this again."])
     assert.equal(pc.files.has('/home/a.lua'), false)
-    assert.equal((await run(computerEdit, ctx, { at: AT, command: 'view', path: '/home/hello.lua' })).isError, undefined)
+    assert.equal((await edit(ctx, 'view', '/home/hello.lua')).isError, undefined)
     assert.deepEqual(game.callsOf('computer.input'), [])
   })
 })
@@ -813,12 +817,12 @@ describe('computer_edit', () => {
 describe('computer_screen', () => {
   it('Without text or keys it reads: one line on the machine and its screen, then the rows', async ({ s: { game, pc, ctx } }) => {
     pc.shown = ['OpenOS 1.8.9 (1024k RAM)']
-    assert.equal(await ok(run(computerScreen, ctx, { at: AT })), ['The computer at (4,64,9) is running (up 42 s). Screen 80x25, keyboard attached.', 'Screen:', 'OpenOS 1.8.9 (1024k RAM)', '/home #'].join('\n'))
+    assert.equal(await ok(screen(ctx)), ['The computer at (4,64,9) is running (up 42 s). Screen 80x25, keyboard attached.', 'Screen:', 'OpenOS 1.8.9 (1024k RAM)', '/home #'].join('\n'))
     assert.deepEqual(game.callsOf('computer.input'), [])
   })
 
   it('With text and keys: they are handed to the keyboard first (text typed, then the keys), and the screen read after; the result says what was handed over and that only the screen shows whether it was taken', async ({ s: { game, ctx } }) => {
-    assert.equal(await ok(run(computerScreen, ctx, { at: AT, text: 'lua', keys: ['enter'] })), [
+    assert.equal(await ok(screen(ctx, { text: 'lua', keys: ['enter'] })), [
         'Handed to the keyboard: 3 characters typed; keys enter. Whether the computer took it shows only on the screen.',
         'The computer at (4,64,9) is running (up 42 s). Screen 80x25, keyboard attached.',
         'Screen:',
@@ -831,17 +835,17 @@ describe('computer_screen', () => {
 
   it('Text longer than a line is pasted and not typed key by key; ctrl+c alone interrupts a program that hangs', async ({ s: { game, pc, ctx } }) => {
     const long = 'x'.repeat(200)
-    await run(computerScreen, ctx, { at: AT, text: long })
+    await screen(ctx, { text: long })
     assert.deepEqual(game.callsOf('computer.input')[0], { bot: 'Alu', ...AT, paste: long })
     pc.pending = ''
     pc.commands.set('lua wait.lua', 'hang')
-    await run(computerShell, ctx, { at: AT, command: 'lua wait.lua', timeout: 1 })
-    await ok(run(computerScreen, ctx, { at: AT, keys: ['ctrl+c'] }), /^Handed to the keyboard: keys ctrl\+c\. .*\n(.*\n)*\^C\n\/home #$/)
+    await shell(ctx, 'lua wait.lua', { timeout: 0.5 })
+    await ok(screen(ctx, { keys: ['ctrl+c'] }), /^Handed to the keyboard: keys ctrl\+c\. .*\n(.*\n)*\^C\n\/home #$/)
   })
 
   it('A computer that is off takes no input: the body refuses, and the result says nothing was sent', async ({ s: { pc, ctx } }) => {
     pc.running = false
-    assert.equal(await fails(run(computerScreen, ctx, { at: AT, keys: ['enter'] })), 'Nothing was sent: the computer is switched off; nothing was sent, since a computer that is not running takes no input.')
+    assert.equal(await fails(screen(ctx, { keys: ['enter'] })), 'Nothing was sent: the computer is switched off; nothing was sent, since a computer that is not running takes no input.')
   })
 })
 
@@ -855,15 +859,11 @@ describe('who gets the computer tools', () => {
 
     const { game, helper } = setup()
     const refused = 'Not done: a helper only looks, and this would type at the computer. Leave it to the work line.'
-    for (const [tool, input] of [
-      [computerShell, { at: AT, command: 'ls' }],
-      [computerScreen, { at: AT, keys: ['enter'] }],
-      [computerEdit, { at: AT, command: 'create', path: '/home/a.lua', file_text: 'x' }],
-    ] as const) {
-      assert.equal(await fails(run(tool, helper, input)), refused)
+    for (const call of [shell(helper, 'ls'), screen(helper, { keys: ['enter'] }), edit(helper, 'create', '/home/a.lua', { file_text: 'x' })]) {
+      assert.equal(await fails(call), refused)
     }
-    assert.equal((await run(computerScreen, helper, { at: AT })).isError, undefined)
-    assert.equal((await run(computerEdit, helper, { at: AT, command: 'view', path: '/home/hello.lua' })).isError, undefined)
+    assert.equal((await screen(helper)).isError, undefined)
+    assert.equal((await edit(helper, 'view', '/home/hello.lua')).isError, undefined)
     assert.deepEqual([game.callsOf('computer.input'), game.callsOf('computer.drop')], [[], []])
   })
 

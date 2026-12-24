@@ -7,6 +7,7 @@ import { DesignWorkspace } from '../src/design/index.ts'
 import type { TaskInfo } from '../src/bridge/protocol.ts'
 import { makeAgent, reply, told } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
+import { hears } from './tool-harness.ts'
 
 function captured(file: string): Record<string, TaskInfo> {
   return JSON.parse(fs.readFileSync(new URL(`./fixtures/process-receipts-${file}.json`, import.meta.url), 'utf8'))
@@ -17,8 +18,7 @@ it("An old body's notice of finished processing: two more casings in the west ch
   const tasks = captured('legacy')
   for (const task of [tasks.beforeCasings!, tasks.beforeReturn!]) {
     const before = h.llm.requests.length
-    h.agent.handleEvent({ type: 'task_ended', time: Date.now(), task })
-    await h.agent.whenIdle()
+    await hears(h, { type: 'task_ended', time: Date.now(), task })
     const text = h.llm.lastUserText(before)
     if (task.state === 'done') {
       assert.match(text, /2× gregtech:gt.blockmachines\/11.*west face/)

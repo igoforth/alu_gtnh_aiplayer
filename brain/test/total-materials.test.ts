@@ -10,8 +10,6 @@
 // material-tree.test.ts; the steps for chisel and fluids are in the chisel and fluids-covers suites.
 
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, it as base } from 'vitest'
 import { MethodStore } from '../src/store/methods.ts'
 import { useLocalNames } from '../src/tools/format.ts'
@@ -21,7 +19,7 @@ import { FakeGame } from './agent-harness.ts'
 import { BENDER, MACERATOR, MIXER, P, R, RECIPES, chest, furnace, inside, installBase, stack, writePlanFixture } from './fixture-plan.ts'
 import type { Box } from './fixture-plan.ts'
 import { openPackData, tmpDir } from './helpers.ts'
-import { toolContext } from './tool-harness.ts'
+import { toolContext, writePackdata } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -71,7 +69,7 @@ function setup(init: Parameters<typeof installBase>[1] = {}) {
   }
   /** Changes to a recipe book that was exported again. */
   const reexport = (recipes: Record<string, unknown>[]) => {
-    fs.writeFileSync(path.join(tmp.dir, 'recipes.jsonl'), `${recipes.map((r) => JSON.stringify(r)).join('\n')}\n`)
+    writePackdata(tmp.dir, { recipes })
     packdata.recipes?.close()
     packdata = openPackData(tmp.dir)
   }
