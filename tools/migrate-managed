@@ -44,16 +44,14 @@ MEMBER_IDS=() MEMBER_DIRS=()
 need() { [[ $# -ge 2 ]] || die "$1 needs a value"; }
 while (($# > 0)); do
     case $1 in
-        --server) need "$@"; SERVER=$2; shift 2 ;;
-        --leader) need "$@"; LEADER=$2; shift 2 ;;
+        --server | --leader | --shared | --packdata | --panel-host | --panel-port)
+            need "$@"
+            option=${1#--} option=${option//-/_}
+            printf -v "${option^^}" '%s' "$2"; shift 2 ;;
         --member)
             need "$@"
             [[ $2 == *=* ]] || die "--member takes <id>=<data dir>, and got: $2"
             MEMBER_IDS+=("${2%%=*}"); MEMBER_DIRS+=("${2#*=}"); shift 2 ;;
-        --shared) need "$@"; SHARED=$2; shift 2 ;;
-        --packdata) need "$@"; PACKDATA=$2; shift 2 ;;
-        --panel-host) need "$@"; PANEL_HOST=$2; shift 2 ;;
-        --panel-port) need "$@"; PANEL_PORT=$2; shift 2 ;;
         --resume) RESUME=true; shift ;;
         --dry-run) MODE=dry-run; shift ;;
         --apply) MODE=apply; shift ;;
@@ -104,6 +102,17 @@ if text and len(text) <= 255 and text.isprintable():
     print(text)
 ' "$1" "$2" "$3"
 }
+
+# The start of each python program below that writes a JSON file: in one step, readable by its owner only.
+WRITE_JSON='
+import json, os, sys, time
+def write(file, value):
+    tmp = file + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as fh:
+        json.dump(value, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    os.replace(tmp, file)
+'
 
 valid_name() { python3 -I -c 'import re, sys; sys.exit(0 if re.fullmatch(r"[^\s/\\§]{1,16}", sys.argv[1]) else 1)' "$1"; }
 
@@ -197,14 +206,9 @@ for i in "${!MEMBER_IDS[@]}"; do
     file=$HOME_DIR/bots/${MEMBER_IDS[$i]}/identity.json
     say "write $file (id ${MEMBER_IDS[$i]}, name ${MEMBER_NAMES[$i]})"
     [[ $MODE == apply ]] || continue
-    python3 -I -c '
-import json, os, sys, time
+    python3 -I -c "$WRITE_JSON"'
 file, ident, name = sys.argv[1:4]
-tmp = file + ".tmp"
-with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as fh:
-    json.dump({"id": ident, "name": name, "createdAt": int(time.time() * 1000)}, fh, ensure_ascii=False, indent=2)
-    fh.write("\n")
-os.replace(tmp, file)
+write(file, {"id": ident, "name": name, "createdAt": int(time.time() * 1000)})
 ' "$file" "${MEMBER_IDS[$i]}" "${MEMBER_NAMES[$i]}"
 done
 
@@ -213,21 +217,13 @@ say "set in $MOD_CONFIG: maxBots 7, panelHost $PANEL_HOST, panelPort $PANEL_PORT
 if [[ $MODE == apply ]]; then
     mkdir -p "$(dirname -- "$MOD_CONFIG")"
     [[ ! -f $MOD_CONFIG ]] || cp -p -- "$MOD_CONFIG" "$BACKUP"
-    python3 -I -c '
-import json, os, sys
+    python3 -I -c "$WRITE_JSON"'
 file, host, port = sys.argv[1], sys.argv[2], int(sys.argv[3])
 settings = {}
 if os.path.isfile(file):
     with open(file, encoding="utf-8") as fh:
         settings = json.load(fh)
-settings["maxBots"] = 7
-settings["panelHost"] = host
-settings["panelPort"] = port
-tmp = file + ".tmp"
-with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as fh:
-    json.dump(settings, fh, ensure_ascii=False, indent=2)
-    fh.write("\n")
-os.replace(tmp, file)
+write(file, {**settings, "maxBots": 7, "panelHost": host, "panelPort": port})
 ' "$MOD_CONFIG" "$PANEL_HOST" "$PANEL_PORT"
 fi
 
