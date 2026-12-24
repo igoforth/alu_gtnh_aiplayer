@@ -1,10 +1,12 @@
-import { test } from 'vitest'
+import { test as base } from 'vitest'
 import assert from 'node:assert/strict'
 import { readFile, readdir, symlink, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { PlannerStore, plannerJson } from '../src/planner/store.ts'
 import type { PlannerRecordInput } from '../src/planner/store.ts'
 import { tmpDir } from './helpers.ts'
+
+const test = base.extend('dir', () => tmpDir('planner-store-').dir).extend('store', ({ dir }) => new PlannerStore(dir))
 
 /** Static artifacts, not a fake solver. Numeric engine behavior is exercised by production.test.ts. */
 function artifact(index = 0): PlannerRecordInput {
@@ -21,9 +23,7 @@ function artifact(index = 0): PlannerRecordInput {
   }
 }
 
-test('saved analyses survive restart, keep native tail fields, and are independent snapshots', async () => {
-  const { dir } = tmpDir('planner-store-')
-  const store = new PlannerStore(dir)
+test('saved analyses survive restart, keep native tail fields, and are independent snapshots', async ({ dir, store }) => {
   const input = artifact()
   const first = await store.save(input)
   const bytes = await readFile(path.join(dir, `${first.id}.json`), 'utf8')
@@ -41,9 +41,7 @@ test('saved analyses survive restart, keep native tail fields, and are independe
   assert.equal((await restarted.get(second.id)).parentId, first.id)
 })
 
-test('listing concurrent saved alternatives pages through every record after restart', async () => {
-  const { dir } = tmpDir('planner-pages-')
-  const store = new PlannerStore(dir)
+test('listing concurrent saved alternatives pages through every record after restart', async ({ dir, store }) => {
   const saved = await Promise.all(Array.from({ length: 13 }, (_, i) => store.save(artifact(i))))
   await writeFile(path.join(dir, '.interrupted-write.tmp'), '{partial')
   const restarted = new PlannerStore(dir)
@@ -81,9 +79,7 @@ test('IDs never open caller-selected paths or symlink targets', async () => {
   assert.equal(await readFile(secret, 'utf8'), 'private content must not be opened')
 })
 
-test('bad numeric data, broken records and nonexistent parents produce explicit errors, not partial successes', async () => {
-  const { dir } = tmpDir('planner-invalid-')
-  const store = new PlannerStore(dir)
+test('bad numeric data, broken records and nonexistent parents produce explicit errors, not partial successes', async ({ dir, store }) => {
   await assert.rejects(store.save({ ...artifact(), report: { rate: NaN } }), { code: 'invalid_json' })
   assert.equal((await store.list()).total, 0)
   await assert.rejects(store.save({ ...artifact(), parentId: 'pp_' + 'b'.repeat(32) }), { code: 'not_found' })
@@ -99,9 +95,7 @@ test('bad numeric data, broken records and nonexistent parents produce explicit 
   assert.throws(() => plannerJson({ message: 'never truncate this' }, 8), { code: 'too_large' })
 })
 
-test('listing large analyses returns only compact directory metadata while export retains every report entry', async () => {
-  const { dir } = tmpDir('planner-compact-directory-')
-  const store = new PlannerStore(dir)
+test('listing large analyses returns only compact directory metadata while export retains every report entry', async ({ dir, store }) => {
   const name = 'Large factory '.repeat(50)
   const nodes = Array.from({ length: 600 }, (_, i) => ({ id: `machine-${i}`, notes: `node-detail-${i}` }))
   const explanation = {
@@ -149,9 +143,7 @@ test('listing large analyses returns only compact directory metadata while expor
   assert.equal(await readFile(path.join(dir, `${saved.id}.json`), 'utf8'), before)
 })
 
-test('directory failure messages are labeled previews and the full error remains readable', async () => {
-  const { dir } = tmpDir('planner-error-preview-')
-  const store = new PlannerStore(dir)
+test('directory failure messages are labeled previews and the full error remains readable', async ({ store }) => {
   const message = 'engine failure detail '.repeat(100)
   const saved = await store.save({ ...artifact(), outcome: 'failed', explanation: { status: 'failed' },
     report: null, error: { code: 'timeout', message } })
@@ -183,9 +175,7 @@ test('a bot brings its own analyses into the folder a squad shares', async () =>
   assert.equal(await squad.adopt(path.join(own.dir, 'missing')), 0)
 })
 
-test('summaries read each record once, newest first, drop removed records and skip an unreadable one', async () => {
-  const { dir } = tmpDir('planner-store-')
-  const store = new PlannerStore(dir)
+test('summaries read each record once, newest first, drop removed records and skip an unreadable one', async ({ dir, store }) => {
   assert.deepEqual(await store.summaries(), [])
   const first = await store.save(artifact(0))
   const second = await store.save(artifact(1))
