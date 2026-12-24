@@ -405,7 +405,7 @@ In-game testing (test server): the copter pack filled to 16000 mB with 16 diesel
 
 Not yet tested in the game: written from the source of Share Where I am 2.1.11 and JourneyMap 5.2.24.
 
-**Settings**: `invulnerable` (on by default) takes no damage, and monsters don't target it; `hunger` (off by default), when off, the food level does not drop.
+**Settings**: `invulnerable` (on by default) takes no damage, and monsters don't target it (off, a bot in creative mode still takes none, as any player in that mode); `hunger` (off by default), when off, the food level does not drop.
 Eat with the `use` task (hold the food and right-click); once `hunger` is on, it will starve to death if nobody tells it to eat.
 
 **Death**: same as a player. Sends `bot.death`; the current task fails with `interrupted` and the queue is cleared; it respawns automatically after about 1.5 seconds (sending `bot.spawned`), with position and drops following server rules. Between death and respawn, `health` in `bot.status` is 0.
