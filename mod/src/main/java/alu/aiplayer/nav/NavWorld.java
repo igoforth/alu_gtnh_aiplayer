@@ -305,28 +305,64 @@ public final class NavWorld {
     }
 
     /**
-     * How far past the middle of its cell, along a direction, a body still stands on the top of this floor: 0.8 along
-     * an axis for a whole block or a slab, less where the top ends short of the block's edge on that side (the upper
-     * step of a stair).
+     * The floor a jump from this cell is run at over and left from, along the line of the jump: the floor of the
+     * cell and of up to two blocks behind it, each at its own height, as the boxes the game collides a body with.
+     * A cell behind counts while it is plain floor at the same height, one higher or one lower.
      */
-    public double floorReach(int x, int y, int z, double ux, double uz) {
-        int fy = cls(x, y, z) == SLAB ? y : y - 1;
-        List<AxisAlignedBB> boxes = collisionBoxes(world, x, fy, z, world.getBlock(x, fy, z), player);
-        double whole = 0.8 / Math.max(Math.abs(ux), Math.abs(uz));
-        if (boxes == null || boxes.isEmpty()) return whole;
-        double top = Double.NEGATIVE_INFINITY;
-        for (AxisAlignedBB bb : boxes) top = Math.max(top, bb.maxY);
-        double reach = 0;
-        for (AxisAlignedBB bb : boxes) {
-            if (bb.maxY < top - 0.01) continue;
-            double t = Double.MAX_VALUE;
-            if (ux > 1.0e-9) t = Math.min(t, (bb.maxX - (x + 0.5) + 0.3) / ux);
-            if (ux < -1.0e-9) t = Math.min(t, ((x + 0.5) - bb.minX + 0.3) / -ux);
-            if (uz > 1.0e-9) t = Math.min(t, (bb.maxZ - (z + 0.5) + 0.3) / uz);
-            if (uz < -1.0e-9) t = Math.min(t, ((z + 0.5) - bb.minZ + 0.3) / -uz);
-            reach = Math.max(reach, t);
+    public Leaps.Ground ground(int x, int y, int z, Leaps.Offset o) {
+        double ux = o.dx / o.length, uz = o.dz / o.length;
+        List<double[]> stretches = new ArrayList<>();
+        boolean flat = stretchesOf(x, y, z, x, y, z, ux, uz, stretches);
+        int behind = 0;
+        int level = y;
+        back: for (int b = 1; b <= Leaps.FURTHEST_BACK; b++) {
+            List<double[]> more = new ArrayList<>();
+            int next = level;
+            for (int[] c : Leaps.behind(o, b)) {
+                int cy = Integer.MIN_VALUE;
+                for (int dy : new int[] { 0, 1, -1 }) {
+                    if (plainFloor(x + c[0], level + dy, z + c[1])) {
+                        cy = level + dy;
+                        break;
+                    }
+                }
+                if (cy == Integer.MIN_VALUE) break back;
+                if (cy != y || !stretchesOf(x + c[0], cy, z + c[1], x, y, z, ux, uz, more)) flat = false;
+                next = cy;
+            }
+            stretches.addAll(more);
+            level = next;
+            behind = b;
         }
-        return Math.min(whole, reach);
+        if (flat) return Leaps.Ground.flat(o, behind);
+        return Leaps.Ground.of(behind, stretches.toArray(new double[0][]));
+    }
+
+    /**
+     * Adds the stretches of the line from (ox, oz)'s middle over which a body stands on the floor of the cell at
+     * (cx, cy, cz), heights counted from oy. Returns whether that floor is a whole block's top at oy.
+     */
+    private boolean stretchesOf(int cx, int cy, int cz, int ox, int oy, int oz, double ux, double uz, List<double[]> out) {
+        int fy = cls(cx, cy, cz) == SLAB ? cy : cy - 1;
+        List<AxisAlignedBB> boxes = collisionBoxes(world, cx, fy, cz, world.getBlock(cx, fy, cz), player);
+        if (boxes == null || boxes.isEmpty()) return false;
+        boolean whole = boxes.size() == 1;
+        for (AxisAlignedBB bb : boxes) {
+            double[] t = { -Double.MAX_VALUE, Double.MAX_VALUE };
+            if (!within(t, ox + 0.5, ux, bb.minX - 0.3, bb.maxX + 0.3) || !within(t, oz + 0.5, uz, bb.minZ - 0.3, bb.maxZ + 0.3)) continue;
+            out.add(new double[] { t[0], t[1], bb.maxY - oy });
+            if (bb.minX > cx + 0.01 || bb.maxX < cx + 0.99 || bb.minZ > cz + 0.01 || bb.maxZ < cz + 0.99 || Math.abs(bb.maxY - oy) > 0.001) whole = false;
+        }
+        return whole;
+    }
+
+    /** Narrows t to where start + u * t lies between low and high; false when it never does. */
+    private static boolean within(double[] t, double start, double u, double low, double high) {
+        if (Math.abs(u) < 1.0e-9) return start >= low && start <= high;
+        double a = (low - start) / u, b = (high - start) / u;
+        t[0] = Math.max(t[0], Math.min(a, b));
+        t[1] = Math.min(t[1], Math.max(a, b));
+        return t[0] <= t[1];
     }
 
     /**

@@ -117,24 +117,50 @@ class LeapsTest {
     @Test
     void howFarAJumpClearsTheEdgeIsWhatDecidesWhetherItIsPlanned() {
         Leaps.Offset three = Leaps.offset(4, 0), five = Leaps.offset(6, 0);
-        assertTrue(Leaps.clears(three, 0, true, 0, 1, 0.8) >= 0);
-        assertEquals(Leaps.jump(three, 0, true, 0, 1).spare, Leaps.clears(three, 0, true, 0, 1, 0.8), 0.5);
+        assertTrue(Leaps.clears(three, 0, true, 1, Leaps.Ground.flat(three, 0)) >= 0);
         // Five open blocks on the level: no way of making it comes down on the other floor.
         assertNull(Leaps.jump(five, 0, true, 2, 1));
-        assertTrue(Leaps.clears(five, 0, true, 2, 1, 0.8) < 0);
+        assertTrue(Leaps.clears(five, 0, true, 1, Leaps.Ground.flat(five, 2)) < 0);
+    }
+
+    /** The upper step of a stair with its low step toward the jump, and whole blocks level with its top behind. */
+    private static Leaps.Ground stairTop(int behind) {
+        return Leaps.Ground.of(behind, new double[] { -0.8, 0.3, 0 }, new double[] { -0.3, 0.8, -0.5 }, new double[] { -behind - 0.8, -0.2, 0 });
     }
 
     @Test
-    void fromATopThatEndsShortOfItsBlocksEdgeTheJumpStartsThereAndReachesLess() {
-        Leaps.Offset three = Leaps.offset(4, 0), two = Leaps.offset(3, 0);
-        // The upper step of a stair, with the lower step on the side of the jump: the top ends at the block's middle.
-        Leaps.Jump whole = Leaps.jump(two, 0, true, 2, 1), part = Leaps.jump(two, 0, true, 2, 1, 0.3);
+    void fromAStairsUpperStepTheJumpLeavesWhereThatStepEndsAndReachesLess() {
+        Leaps.Offset two = Leaps.offset(3, 0), three = Leaps.offset(4, 0);
+        Leaps.Jump whole = Leaps.jump(two, 0, true, 2, 1), part = Leaps.jump(two, 0, true, 1, stairTop(2));
         assertNotNull(whole);
         assertNotNull(part);
-        assertEquals(0.3, part.last, 1e-9);
-        assertTrue(part.back > whole.back || part.spare < whole.spare);
-        Leaps.Jump far = Leaps.jump(three, 0, true, 2, 1), farPart = Leaps.jump(three, 0, true, 2, 1, 0.3);
-        assertNotNull(far);
-        assertTrue(farPart == null || farPart.spare < far.spare || farPart.back > far.back);
+        // It goes on down to the low step and leaves from the end of that, half a block lower than the top.
+        assertEquals(0.8, part.last, 1e-9);
+        assertFalse(part.level);
+        assertTrue(part.spare < whole.spare);
+        assertNotNull(Leaps.jump(three, 0, true, 1, stairTop(0)));
+        assertTrue(Leaps.jump(three, 0, true, 1, stairTop(0)).spare < Leaps.jump(three, 0, true, 0, 1).spare);
+        // Stage 2-1's third gap: four across and one over, onto a low step a block and a half down.
+        assertNotNull(Leaps.jump(Leaps.offset(1, 5), -1.5, true, 1, stairTop(0)));
     }
+
+    @Test
+    void aRunDownAFlightOfStairsIsWorkedOutStepByStep() {
+        // Stage 2-1's last gap: two stairs coming down toward the jump, a whole block behind them a block up, three
+        // open blocks to a floor level with the last stair's upper step.
+        Leaps.Ground flight = Leaps.Ground.of(2,
+            new double[] { -0.8, 0.3, 0 }, new double[] { -0.3, 0.8, -0.5 },
+            new double[] { -1.8, -0.7, 1 }, new double[] { -1.3, -0.2, 0.5 },
+            new double[] { -2.8, -1.2, 1 });
+        Leaps.Offset three = Leaps.offset(4, 0);
+        Leaps.Jump down = Leaps.jump(three, 0, true, 1, flight);
+        assertNotNull(down);
+        assertEquals(0.8, down.last, 1e-9);
+        // With the stair alone and nothing behind it, the same.
+        assertNotNull(Leaps.jump(three, 0, true, 1, Leaps.Ground.of(0, new double[] { -0.8, 0.3, 0 }, new double[] { -0.3, 0.8, -0.5 })));
+        // A step up of a whole block in the run-up is a wall: from behind it no jump starts.
+        Leaps.Ground wall = Leaps.Ground.of(1, new double[] { -0.8, 0.8, 0 }, new double[] { -1.8, -0.2, -1 });
+        assertEquals(0, Leaps.jump(three, 0, true, 1, wall).back);
+    }
+
 }

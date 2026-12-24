@@ -149,7 +149,12 @@ public final class Motion {
      * under its feet where the step ends.
      */
     public boolean leavesFloor(EntityPlayerMP p, double ux, double uz, double step) {
-        return p.worldObj.getCollidingBoundingBoxes(p, p.boundingBox.getOffsetBoundingBox(ux * step, -0.06, uz * step))
+        return leavesFloor(p, ux, uz, step, 0.06);
+    }
+
+    /** The same, counting as floor whatever the body would come to stand on within this far down. */
+    public boolean leavesFloor(EntityPlayerMP p, double ux, double uz, double step, double down) {
+        return p.worldObj.getCollidingBoundingBoxes(p, p.boundingBox.getOffsetBoundingBox(ux * step, -down, uz * step))
             .isEmpty();
     }
 

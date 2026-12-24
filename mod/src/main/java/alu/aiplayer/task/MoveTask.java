@@ -58,10 +58,10 @@ abstract class MoveTask extends Task {
             ? "; the bot carries none of the blocks it climbs with (" + String.join(", ", AiPlayerMod.config().fillerBlocks)
                 + ")"
             : "";
-        return "no way there without stacking blocks to climb on; one that stacks " + nav.climbingBlocksWouldTake
-            + " exists (climb: true allows stacking them)"
-            + carry
-            + (nav.closest == null ? "" : "; on foot, " + nav.closest);
+        // What stops the walk on foot first: that is what was asked. That stacking blocks would do comes after.
+        return "no way to get there" + (nav.closest == null ? "" : ": " + nav.closest)
+            + "; a way that stacks " + nav.climbingBlocksWouldTake + " blocks to climb on exists (climb: true allows it)"
+            + carry;
     }
 
     /** Fails the task with the navigator's reason. */

@@ -349,9 +349,8 @@ public final class PathFollower {
         // How the jump is made is settled once, before it starts: what changes on the way (food spent by the jump
         // itself) does not unmake a jump that is under way.
         if (leapJump == null) {
-            double rise = s.y + nav.floorHeightFrom(s.x, s.y, s.z, ux, uz) - py - nav.floorHeight(px, py, pz);
-            leapJump = Leaps
-                .jump(o, rise, bot.motion.canSprint(p), PathSearch.floorBehind(nav, o, px, py, pz), pace, nav.floorReach(px, py, pz, ux, uz));
+            double rise = s.y + nav.floorHeightFrom(s.x, s.y, s.z, ux, uz) - py;
+            leapJump = Leaps.jump(o, rise, bot.motion.canSprint(p), pace, nav.ground(px, py, pz, o));
         }
         Leaps.Jump jump = leapJump;
         if (jump == null) {
@@ -365,7 +364,7 @@ public final class PathFollower {
         // Coming at the gap already, on its line and at speed: that is the run. Stopping to line up is for a body
         // that comes from the side or stands, and for a jump that has to start further back.
         double aside = Math.abs(rx * uz - rz * ux);
-        if (leapStage == 0 && jump.back == 0 && p.onGround && aside <= 0.2 && speed >= LEAP_RUNNING && along <= 0.3) {
+        if (leapStage == 0 && jump.level && jump.back == 0 && p.onGround && aside <= 0.2 && speed >= LEAP_RUNNING && along <= 0.3) {
             leapStage = 1;
             leapFromRun = true;
         }
@@ -387,7 +386,8 @@ public final class PathFollower {
             bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
             bot.motion.sprint = run;
             // The last tick on the floor: the next step would carry the body off it, or off whatever it stands on.
-            if (p.onGround && (along + Leaps.nextStep(speed, run, pace) > last || bot.motion.leavesFloor(p, ux, uz, Leaps.nextStep(speed, run, pace)))) {
+            // A step down within half a block is still floor to go on over.
+            if (p.onGround && (along + Leaps.nextStep(speed, run, pace) > last || bot.motion.leavesFloor(p, ux, uz, Leaps.nextStep(speed, run, pace), 0.6))) {
                 bot.motion.jump = true;
                 leapStage = 2;
                 leapAirTicks = 0;
@@ -406,7 +406,7 @@ public final class PathFollower {
         }
         if (p.onGround || p.isInWater()) {
             // Still on the floor it left: the jump has not happened yet (something overhead, a tick late).
-            if (p.onGround && along < last + 0.1 && NavWorld.feetCell(p.posY) == py) {
+            if (p.onGround && along < last + 0.1) {
                 bot.motion.moveToward(p, s.x + 0.5, s.z + 0.5);
                 bot.motion.sprint = run;
                 bot.motion.jump = true;

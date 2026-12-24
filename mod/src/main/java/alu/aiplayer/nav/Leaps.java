@@ -62,9 +62,12 @@ public final class Leaps {
         public final double spare;
         /** How far past the middle of the floor it leaves the body may be, along the line, before it jumps. */
         public final double last;
+        /** Whether it starts from level floor of whole blocks, which a body already running may come straight off. */
+        public final boolean level;
 
-        Jump(boolean run, int back, int airTicks, double spare, double last) {
+        Jump(boolean run, int back, int airTicks, double spare, double last, boolean level) {
             this.last = last;
+            this.level = level;
             this.run = run;
             this.back = back;
             this.airTicks = airTicks;
@@ -75,7 +78,7 @@ public final class Leaps {
     /** Every floor that some jump reaches, nearest first. */
     public static final Offset[] OFFSETS = offsets();
     private static final Map<Long, Jump> JUMPS = new HashMap<>();
-    private static final Jump NONE = new Jump(false, 0, 0, 0, 0);
+    private static final Jump NONE = new Jump(false, 0, 0, 0, 0, true);
 
     private static Offset[] offsets() {
         List<Offset> all = new ArrayList<>();
@@ -84,7 +87,7 @@ public final class Leaps {
                 if (Math.max(Math.abs(dx), Math.abs(dz)) < 2) continue;
                 Offset o = new Offset(dx, dz);
                 // Kept: what the longest jump planned, a run from furthest back to a floor far below, still reaches.
-                if (best(o, -DEEPEST, true, FURTHEST_BACK, 1, o.onBlock) != null) all.add(o);
+                if (best(o, -DEEPEST, true, 1, Ground.flat(o, FURTHEST_BACK), null) != null) all.add(o);
             }
         }
         all.sort((a, b) -> Double.compare(a.length, b.length));
@@ -98,79 +101,153 @@ public final class Leaps {
     }
 
     /**
-     * How the jump to a floor {@code rise} higher (negative: lower; told apart to a sixteenth of a block) is made by a body that can or
-     * cannot run and has this many blocks of floor behind it along the line; null when it cannot be made. The
-     * gentlest way that works is taken: from where it stands before from further back, at a walk before at a run.
+     * The floor a jump is run at over and left from, along the line of the jump: stretches of it, each from where to
+     * where a body's middle can be and stand on it (0 is the middle of the cell the jump leaves) and how high it is
+     * over the bottom of that cell. A whole block is one stretch; a stair is two, half a block apart.
      */
-    public static Jump jump(Offset o, double rise, boolean canRun, int floorBehind, double pace) {
-        return jump(o, rise, canRun, floorBehind, pace, o.onBlock);
+    public static final class Ground {
+
+        final double[] from, to, height;
+        /** How many blocks behind the cell it leaves there is floor to come over. */
+        public final int behind;
+        /** Level floor of whole blocks, {@code behind} of them behind the one it leaves: what most jumps start from. */
+        final boolean flat;
+
+        private Ground(double[] from, double[] to, double[] height, int behind, boolean flat) {
+            this.from = from;
+            this.to = to;
+            this.height = height;
+            this.behind = behind;
+            this.flat = flat;
+        }
+
+        /** @param stretches each {from, to, height} */
+        public static Ground of(int behind, double[]... stretches) {
+            double[] f = new double[stretches.length], t = new double[stretches.length], h = new double[stretches.length];
+            for (int i = 0; i < stretches.length; i++) {
+                f[i] = stretches[i][0];
+                t[i] = stretches[i][1];
+                h[i] = stretches[i][2];
+            }
+            return new Ground(f, t, h, Math.max(0, Math.min(FURTHEST_BACK, behind)), false);
+        }
+
+        /** Level floor of whole blocks, this many of them behind the one the jump leaves. */
+        public static Ground flat(Offset o, int behind) {
+            int b = Math.max(0, Math.min(FURTHEST_BACK, behind));
+            return new Ground(new double[] { -b - 0.5 }, new double[] { o.onBlock }, new double[] { 0 }, b, true);
+        }
+
+        /** The highest floor under a body's middle here that it stands on or steps up to from this height; NaN: none. */
+        double under(double x, double y) {
+            double best = Double.NaN;
+            for (int i = 0; i < from.length; i++) {
+                if (x < from[i] - 1.0e-9 || x > to[i] + 1.0e-9 || height[i] > y + 0.5 + 1.0e-9) continue;
+                if (Double.isNaN(best) || height[i] > best) best = height[i];
+            }
+            return best;
+        }
+
+        /** Whether something here stands higher than a body at this height steps up. */
+        boolean wall(double x, double y) {
+            for (int i = 0; i < from.length; i++) {
+                if (x >= from[i] - 1.0e-9 && x <= to[i] + 1.0e-9 && height[i] > y + 0.5 + 1.0e-9) return true;
+            }
+            return false;
+        }
+
+        /** How far along the line its floor goes. */
+        public double end() {
+            double end = -Double.MAX_VALUE;
+            for (double t : to) end = Math.max(end, t);
+            return end;
+        }
+
+        /** The places a jump may leave from: where a stretch ends, within the block it leaves. */
+        double[] edges() {
+            double[] e = new double[to.length];
+            int n = 0;
+            for (double t : to) {
+                if (t < -0.5) continue;
+                boolean seen = false;
+                for (int i = 0; i < n; i++) if (Math.abs(e[i] - t) < 1.0e-6) seen = true;
+                if (!seen) e[n++] = t;
+            }
+            double[] out = java.util.Arrays.copyOf(e, n);
+            java.util.Arrays.sort(out);
+            return out;
+        }
     }
 
     /**
-     * The same from a floor whose top does not reach the edge of its block on the side of the jump (the upper step of
-     * a stair): {@code reach} is how far past the block's middle, along the line, a body still stands on that top. It
-     * jumps from there, with less of a run and further to go.
+     * How the jump to a floor {@code rise} higher than the level floor it leaves (negative: lower) is made by a body
+     * that can or cannot run and has this many whole blocks of floor behind it along the line; null when it cannot be
+     * made. The gentlest way that works is taken: from where it stands before from further back, at a walk before at
+     * a run.
      */
-    public static synchronized Jump jump(Offset o, double rise, boolean canRun, int floorBehind, double pace,
-        double reach) {
-        // To the twentieth of a block below, so that the body is still on the floor where the jump is worked out from.
-        int twentiethsOut = reach >= o.onBlock - 1.0e-9 ? 31 : (int) Math.max(0, Math.floor(reach * 20 + 1.0e-9));
-        double last = twentiethsOut == 31 ? o.onBlock : twentiethsOut / 20.0;
+    public static synchronized Jump jump(Offset o, double rise, boolean canRun, int floorBehind, double pace) {
         int behind = Math.max(0, Math.min(FURTHEST_BACK, floorBehind));
         // How fast the body walks against the usual, to the nearest twentieth: a slowed body jumps less far.
         int twentieths = (int) Math.max(1, Math.min(60, Math.round(pace * 20)));
-        long key = ((long) (o.dx + 8) << 40) | ((long) (o.dz + 8) << 32) | ((long) twentiethsOut << 22) | ((long) twentieths << 16) | ((long) (int) Math.round(rise * 16 + 512) << 4) | (canRun ? 4 : 0) | behind;
+        long key = ((long) (o.dx + 8) << 40) | ((long) (o.dz + 8) << 32) | ((long) twentieths << 16) | ((long) (int) Math.round(rise * 16 + 512) << 4) | (canRun ? 4 : 0) | behind;
         Jump j = JUMPS.get(key);
         if (j == null) {
-            j = best(o, rise, canRun, behind, twentieths / 20.0, last);
+            j = best(o, rise, canRun, twentieths / 20.0, Ground.flat(o, behind), null);
             JUMPS.put(key, j == null ? NONE : j);
         }
         return j == NONE ? null : j;
     }
 
-    private static Jump best(Offset o, double rise, boolean canRun, int behind, double pace, double last) {
-        // First a way with room to spare, which also holds under a low ceiling; failing that, one that just works.
-        for (double spare : new double[] { ROOMY, 0 }) {
-            for (int back = 0; back <= behind; back++) {
-                for (int run = back == 0 ? 0 : 1; run <= (canRun ? 1 : 0); run++) {
-                    // The body starts within a little of where it means to: the jump has to work from all of that.
-                    double least = Double.MAX_VALUE;
-                    int ticks = 0;
-                    for (double off = -0.1; off <= 0.11; off += 0.1) {
-                        // Where it starts is on the floor it leaves.
-                        if (back == 0 && off > last) continue;
-                        double[] r = fly(o, rise, back + off, run == 1, pace, last);
-                        least = Math.min(least, r[0]);
-                        ticks = (int) r[1];
-                    }
-                    if (least == Double.MAX_VALUE) continue;
-                    if (least >= spare) return new Jump(run == 1, back, ticks, least, last);
-                }
-            }
-        }
-        return null;
+    /**
+     * The same over the floor as it is: {@code rise} is how high the other floor is over the bottom of the cell the
+     * jump leaves, as the heights of the ground are.
+     */
+    public static Jump jump(Offset o, double rise, boolean canRun, double pace, Ground ground) {
+        if (ground.flat) return jump(o, rise, canRun, ground.behind, pace);
+        return best(o, rise, canRun, Math.max(0.05, Math.min(3, Math.round(pace * 20) / 20.0)), ground, null);
     }
 
     /**
      * By how much the best way of making this jump clears the first place it can stand on the other floor; negative
      * when every way falls short, which is when the jump is not planned.
      */
-    public static double clears(Offset o, double rise, boolean canRun, int floorBehind, double pace, double reach) {
-        double last = Math.min(o.onBlock, Math.max(0, reach));
-        double most = -Double.MAX_VALUE;
-        for (int back = 0; back <= Math.max(0, Math.min(FURTHEST_BACK, floorBehind)); back++) {
-            for (int run = back == 0 ? 0 : 1; run <= (canRun ? 1 : 0); run++) {
-                double least = Double.MAX_VALUE;
-                for (double off = -0.1; off <= 0.11; off += 0.1) {
-                    if (back == 0 && off > last) continue;
-                    double[] r = fly(o, rise, back + off, run == 1, pace, last);
-                    // Into the side of the other floor, or never down on it: by the simulation's own -1.
-                    least = Math.min(least, r[0]);
+    public static double clears(Offset o, double rise, boolean canRun, double pace, Ground ground) {
+        double[] most = { -Double.MAX_VALUE };
+        best(o, rise, canRun, pace, ground, most);
+        return most[0];
+    }
+
+    /** @param most when given, takes the most any way clears the other floor's edge by, also when none is enough */
+    private static Jump best(Offset o, double rise, boolean canRun, double pace, Ground ground, double[] most) {
+        double[] edges = ground.edges();
+        Jump found = null;
+        // First a way with room to spare, which also holds under a low ceiling; failing that, one that just works.
+        for (double spare : new double[] { ROOMY, 0 }) {
+            for (int back = 0; back <= ground.behind; back++) {
+                for (int run = back == 0 ? 0 : 1; run <= (canRun ? 1 : 0); run++) {
+                    // From the furthest place it can leave the floor first: that is the shortest way over.
+                    for (int e = edges.length - 1; e >= 0; e--) {
+                        double last = edges[e];
+                        // The body starts within a little of where it means to: the jump has to work from all of that.
+                        double least = Double.MAX_VALUE;
+                        int ticks = 0;
+                        for (double off = -0.1; off <= 0.11; off += 0.1) {
+                            // Where it starts is short of where it leaves the floor.
+                            if (back == 0 && off > last) continue;
+                            double[] r = fly(o, rise, back - off, run == 1, pace, ground, last);
+                            least = Math.min(least, r[0]);
+                            ticks = (int) r[1];
+                        }
+                        if (least == Double.MAX_VALUE) continue;
+                        if (most != null) most[0] = Math.max(most[0], least);
+                        if (found == null && least >= spare) found = new Jump(run == 1, back, ticks, least, last, ground.flat);
+                    }
+                    if (found != null && most == null) return found;
                 }
-                if (least != Double.MAX_VALUE) most = Math.max(most, least);
             }
+            if (found != null) return found;
         }
-        return most;
+        return null;
     }
 
     /** The speed a tick of holding forward adds on the ground, and in the air, at a walk and at a run. */
@@ -201,30 +278,72 @@ public final class Leaps {
         return cells.toArray(new int[0][]);
     }
 
+    /** What a body on the ground moves down each tick, which is what it starts a fall with. */
+    private static final double GROUND_PULL = 0.0784;
+
     /**
-     * One jump by the game's rules: from still, {@code back} behind the middle of the floor it leaves, forward along
-     * the line, jumping on the last tick the body still stands on that floor. Gives {how far past the first place it
-     * can stand on the other floor it comes down (negative: short of it, or into the side of it), ticks in the air}.
+     * One jump by the game's rules: from still, {@code back} behind the middle of the cell it leaves, forward along
+     * the line over the ground as it is (down a step it falls, up half a block it steps), jumping on the last tick
+     * it stands on the floor before its next step would take its middle past {@code last}. Gives {how far past the
+     * first place it can stand on the other floor it comes down (negative: short of it, into the side of it, or
+     * never on the ground to jump), ticks in the air}.
      */
-    private static double[] fly(Offset o, double rise, double back, boolean run, double pace, double last) {
+    private static double[] fly(Offset o, double rise, double back, boolean run, double pace, Ground ground,
+        double last) {
         double first = o.length - o.onBlock;
         double x = -back, v = 0, push = (run ? RUN_PUSH : WALK_PUSH) * pace, air = run ? RUN_AIR : WALK_AIR;
-        for (int t = 0; t < 400; t++) {
-            if (x + v + push > last) break;
-            v += push;
-            x += v;
-            v *= GROUND_KEEPS;
+        double y = ground.under(x, Double.MAX_VALUE / 4), vy = 0;
+        if (Double.isNaN(y)) return new double[] { -1, 0 };
+        boolean standing = true;
+        for (int t = 0;; t++) {
+            if (t >= 400) return new double[] { -1, 0 };
+            if (standing) {
+                if (x + v + push > last) break;
+                double nx = x + v + push;
+                if (ground.wall(nx, y)) return new double[] { -1, 0 };
+                v += push;
+                x = nx;
+                v *= GROUND_KEEPS;
+                double h = ground.under(x, y);
+                if (!Double.isNaN(h) && h >= y - 1.0e-6) {
+                    y = h;
+                } else {
+                    // Off the edge of what it stood on: the pull the ground took each tick now moves it.
+                    standing = false;
+                    y -= GROUND_PULL;
+                    vy = (-GROUND_PULL - 0.08) * 0.98;
+                }
+            } else {
+                // The game moves a body down before it moves it along: it lands on what is under it as the tick begins.
+                double h = ground.under(x, y);
+                if (!Double.isNaN(h) && y + vy <= h) {
+                    y = h;
+                    standing = true;
+                } else {
+                    y += vy;
+                    vy = (vy - 0.08) * 0.98;
+                    if (y < -3) return new double[] { -1, 0 };
+                }
+                if (ground.wall(x + v + air, y)) return new double[] { -1, 0 };
+                v += air;
+                x += v;
+                v *= AIR_KEEPS;
+            }
         }
         v += push + (run ? RUN_JUMP : 0);
         x += v;
         v *= GROUND_KEEPS;
-        double y = 0.42, vy = (0.42 - 0.08) * 0.98;
+        vy = (0.42 - 0.08) * 0.98;
+        y += 0.42;
         for (int t = 1; t < 400; t++) {
             // Over the other floor before being as high as it: into its side.
             if (y < rise && x > first) return new double[] { -1, t };
-            // The game moves a body down before it moves it along: it comes to stand on the other floor only if it is
-            // over that floor already, and still above it, when the tick that brings it down begins.
+            // It comes to stand on the other floor only if it is over that floor already, and still above it, when
+            // the tick that brings it down begins.
             if (vy < 0 && y + vy <= rise) return new double[] { y >= rise ? x - first : -1, t + 1 };
+            // Down again on the floor it left, short of the gap: no jump across.
+            double h = ground.under(x, y);
+            if (vy < 0 && !Double.isNaN(h) && y + vy <= h) return new double[] { -1, t };
             v += air;
             x += v;
             v *= AIR_KEEPS;
