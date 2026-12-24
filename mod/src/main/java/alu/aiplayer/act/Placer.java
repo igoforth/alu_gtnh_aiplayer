@@ -78,11 +78,10 @@ public final class Placer {
     /**
      * Places one block so that it comes out with meta {@code want}: picks a face to click and the point on it, and
      * the look, that give that meta (see {@link Orientation}), and clicks it if the bot stands where that look is
-     * its own. OUT_OF_REACH means a way exists from somewhere else ({@link #facingGoal}). With {@code dry} nothing
-     * is clicked: the result says only whether there is a way, and whether it is in reach. A block whose placing
+     * its own. OUT_OF_REACH means a way exists from somewhere else ({@link #facingGoal}). A block whose placing
      * code the body cannot foresee is placed the usual way and checked afterwards.
      */
-    public static Result placeAs(Bot bot, int x, int y, int z, ItemFilter item, int want, Facing out, boolean dry) {
+    public static Result placeAs(Bot bot, int x, int y, int z, ItemFilter item, int want, Facing out) {
         EntityPlayerMP p = bot.player();
         World w = p.worldObj;
         if (!w.blockExists(x, y, z)) return Result.OUT_OF_REACH;
@@ -96,7 +95,6 @@ public final class Placer {
             out.why = b == null ? "it is placed by an item that is not a plain block item, which the body cannot foresee"
                 : "which way it comes out is decided by its own placing code (" + Orientation.placedByClass(b)
                     .getName() + "), which the body cannot foresee";
-            if (dry) return hasSupport(w, x, y, z) ? Result.OUT_OF_REACH : Result.NO_SUPPORT;
             Result plain = place(bot, x, y, z, item);
             return plain == Result.PLACED ? checked(w, x, y, z, want, out) : plain;
         }
@@ -106,13 +104,11 @@ public final class Placer {
         if (bodyIntersects(p, x, y, z)) return Result.IN_THE_WAY;
         for (Orientation.Way way : present) {
             if (!Orientation.stanceGives(w, b, r, way, x, y, z, p.posX, p.posY, p.posZ, want, Reach.BLOCK_REACH)) continue;
-            if (dry) return Result.OUT_OF_REACH;
             Inventories.hold(bot, slot);
             click(bot, way.sx, way.sy, way.sz, way.side, way.hx, way.hy, way.hz);
             if (isReplaceable(w, x, y, z)) return Result.REJECTED;
             return checked(w, x, y, z, want, out);
         }
-        if (dry) return Result.OUT_OF_REACH;
         double cx = MathHelper.floor_double(p.posX) + 0.5, cz = MathHelper.floor_double(p.posZ) + 0.5;
         for (Orientation.Way way : present) {
             if (Orientation.stanceGives(w, b, r, way, x, y, z, cx, p.posY, cz, want, Reach.BLOCK_REACH)) return Result.OFF_CENTRE;
@@ -147,6 +143,13 @@ public final class Placer {
                 + what
                 + ": placed in this cell it comes out as "
                 + Orientation.metas(Orientation.allOutcomes(r, all));
+            // A block that hangs on its neighbour (a ladder, a torch on a wall) comes out by what stands beside
+            // it: while a cell beside it is still empty, the block that would give the meta may only be missing.
+            for (int[] n : NEIGHBOURS) {
+                if (!isReplaceable(w, x + n[0], y + n[1], z + n[2])) continue;
+                out.why += " as things stand, and a block it could go against is missing beside it";
+                return new ArrayList<>();
+            }
             return null;
         }
         List<Orientation.Way> present = new ArrayList<>();
@@ -172,11 +175,9 @@ public final class Placer {
 
     /**
      * Where to stand to place a block that must come out as {@code want}: in reach of a face that gives it, looking
-     * the way that gives it, out of the cell, and with {@code fromAbove} feet no lower than the cell. Null when there
-     * is no such way here.
+     * the way that gives it, and out of the cell. Null when there is no such way here.
      */
-    public static Goal facingGoal(World w, final int x, final int y, final int z, ItemStack stack, final int want,
-        final boolean fromAbove) {
+    public static Goal facingGoal(World w, final int x, final int y, final int z, ItemStack stack, final int want) {
         final Block b = Orientation.blockOf(stack.getItem());
         if (b == null) return null;
         final Orientation.Rule r = Orientation.rule(b);
@@ -188,7 +189,6 @@ public final class Placer {
 
             @Override
             public boolean reached(int sx, int sy, int sz) {
-                if (fromAbove && sy < y) return false;
                 if (sx == x && sz == z && (sy == y || sy + 1 == y)) return false;
                 for (Orientation.Way way : present) {
                     if (Orientation.stanceGives(world, b, r, way, x, y, z, sx + 0.5, sy, sz + 0.5, want, Reach.PLANNING_REACH)) return true;
@@ -324,6 +324,80 @@ public final class Placer {
         }
         bot.conn()
             .swingArm();
+    }
+
+    /**
+     * Whether a try at placing the block from where the bot stands settles the cell without a walk: the block goes
+     * in, or the try finds out at once why it cannot (nothing to click on, nothing to place, no click that gives
+     * {@code want}). False while a block to click on exists and is out of reach, or the bot stands in the cell.
+     */
+    public static boolean settlesFromHere(Bot bot, int x, int y, int z, ItemFilter item, int want) {
+        EntityPlayerMP p = bot.player();
+        World w = p.worldObj;
+        if (!w.blockExists(x, y, z)) return false;
+        if (!isReplaceable(w, x, y, z)) return true;
+        int slot = Inventories.find(p, item);
+        if (slot < 0) return true;
+        if (want >= 0) {
+            ItemStack stack = p.inventory.mainInventory[slot];
+            Block b = Orientation.blockOf(stack.getItem());
+            Orientation.Rule r = b == null ? Orientation.Rule.UNKNOWN : Orientation.rule(b);
+            if (r != Orientation.Rule.UNKNOWN) {
+                List<Orientation.Way> present = present(w, x, y, z, stack, b, r, want, new Facing());
+                if (present == null || present.isEmpty()) return true;
+                if (bodyIntersects(p, x, y, z)) return false;
+                for (Orientation.Way way : present) {
+                    if (Orientation.stanceGives(w, b, r, way, x, y, z, p.posX, p.posY, p.posZ, want, Reach.BLOCK_REACH)) return true;
+                }
+                return false;
+            }
+        }
+        boolean sawSupport = false;
+        for (int[] n : NEIGHBOURS) {
+            int nx = x + n[0], ny = y + n[1], nz = z + n[2];
+            if (isReplaceable(w, nx, ny, nz)) continue;
+            sawSupport = true;
+            if (Reach.canReach(p, nx, ny, nz)) return !bodyIntersects(p, x, y, z);
+        }
+        return !sawSupport;
+    }
+
+    /**
+     * Where to stand to place a block in the cell: out of it, and in reach of a block beside it to click on. Null
+     * when the cell has no such block yet.
+     */
+    public static Goal supportGoal(World w, final int x, final int y, final int z) {
+        final List<int[]> supports = new ArrayList<>();
+        for (int[] n : NEIGHBOURS) {
+            if (!isReplaceable(w, x + n[0], y + n[1], z + n[2])) supports.add(new int[] { x + n[0], y + n[1], z + n[2] });
+        }
+        if (supports.isEmpty()) return null;
+        return new Goal() {
+
+            @Override
+            public boolean reached(EntityPlayerMP p) {
+                if (bodyIntersects(p, x, y, z)) return false;
+                for (int[] s : supports) if (Reach.canReach(p, s[0], s[1], s[2])) return true;
+                return false;
+            }
+
+            @Override
+            public boolean reached(int sx, int sy, int sz) {
+                if (sx == x && sz == z && (sy == y || sy + 1 == y)) return false;
+                for (int[] s : supports) {
+                    if (Reach.canPlanReachFrom(sx + 0.5, sy, sz + 0.5, s[0], s[1], s[2])) return true;
+                }
+                return false;
+            }
+
+            @Override
+            public double heuristic(int sx, int sy, int sz) {
+                int flat = Math.max(0, Math.abs(sx - x) + Math.abs(sz - z) - 4);
+                int dy = y - sy;
+                int vert = dy > 5 ? dy - 5 : (dy < -3 ? -3 - dy : 0);
+                return flat * 4.7 + vert * 6.0;
+            }
+        };
     }
 
     public static Result place(Bot bot, int x, int y, int z, ItemFilter item) {

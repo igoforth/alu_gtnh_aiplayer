@@ -100,12 +100,6 @@ abstract class AreaTask extends Task {
     /** Why the last trip to a supply container went wrong, if one did. */
     protected String supplyProblem;
 
-    /**
-     * Set by tasks that build upward: a block is then only placed from a footing at its own level or higher, so
-     * the bot ends up on top of what it builds instead of sealed in underneath.
-     */
-    protected boolean placeFromAbove;
-
     private ContainerTrip trip;
     private Runnable afterTrip;
     private int tripIndex;
@@ -428,15 +422,7 @@ abstract class AreaTask extends Task {
                 skip(x, y, z, "the same block is already there, as /" + w.getBlockMetadata(x, y, z) + " (not /" + want + ")");
                 return Act.SKIPPED;
             }
-            r = Placer.placeAs(bot, x, y, z, item, want, facing, placeFromAbove && bot.blockY() < y);
-        } else if (placeFromAbove && bot.blockY() < y) {
-            // Standing too low. Find out what a walk up there would be for before setting off.
-            World w = p.worldObj;
-            if (!w.blockExists(x, y, z)) r = Placer.Result.OUT_OF_REACH;
-            else if (!Placer.isReplaceable(w, x, y, z)) r = Placer.Result.OCCUPIED;
-            else if (Inventories.find(p, item) < 0) r = Placer.Result.NO_ITEM;
-            else if (!Placer.hasSupport(w, x, y, z)) r = Placer.Result.NO_SUPPORT;
-            else r = Placer.Result.OUT_OF_REACH;
+            r = Placer.placeAs(bot, x, y, z, item, want, facing);
         } else {
             r = Placer.place(bot, x, y, z, item);
         }
@@ -505,17 +491,16 @@ abstract class AreaTask extends Task {
                 if (bump(x, y, z) > MAX_ATTEMPTS_PER_CELL) return Act.UNREACHABLE;
                 Goal goal = null;
                 if (want >= 0 && using != null) {
-                    goal = Placer.facingGoal(p.worldObj, x, y, z, using, want, placeFromAbove);
+                    goal = Placer.facingGoal(p.worldObj, x, y, z, using, want);
                     if (goal != null) {
                         String look = Placer.lookNeeded(p.worldObj, x, y, z, using, want);
                         cellWhy.put(
                             key(x, y, z),
                             "unreachable: found nowhere to stand that is in reach and gives /" + want
-                                + (look == null ? "" : " (" + look + ")")
-                                + (placeFromAbove ? ", with the feet no lower than the block" : ""));
+                                + (look == null ? "" : " (" + look + ")"));
                     }
                 }
-                if (goal == null) goal = placeFromAbove ? Goal.reachFromAbove(x, y, z) : Goal.reach(x, y, z, true);
+                if (goal == null) goal = Goal.reach(x, y, z, true);
                 nav.go(goal, rule);
                 walking = true;
                 return Act.BUSY;
