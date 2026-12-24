@@ -661,9 +661,9 @@ public final class Bot implements BotConnection.Listener {
         return MathHelper.floor_double(player().posX);
     }
 
-    /** The cell the feet are in. The small offset keeps a bot standing exactly on a block top in the cell above. */
+    /** The cell the feet are in, by the rule the planner goes by. */
     public int blockY() {
-        return MathHelper.floor_double(player().posY + 0.01);
+        return alu.aiplayer.nav.NavWorld.feetCell(player().posY);
     }
 
     public int blockZ() {

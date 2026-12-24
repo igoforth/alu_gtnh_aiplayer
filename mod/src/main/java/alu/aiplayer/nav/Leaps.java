@@ -97,7 +97,7 @@ public final class Leaps {
     }
 
     /**
-     * How the jump to a floor {@code rise} higher (negative: lower; halves for slabs) is made by a body that can or
+     * How the jump to a floor {@code rise} higher (negative: lower; told apart to a sixteenth of a block) is made by a body that can or
      * cannot run and has this many blocks of floor behind it along the line; null when it cannot be made. The
      * gentlest way that works is taken: from where it stands before from further back, at a walk before at a run.
      */
@@ -105,7 +105,7 @@ public final class Leaps {
         int behind = Math.max(0, Math.min(FURTHEST_BACK, floorBehind));
         // How fast the body walks against the usual, to the nearest twentieth: a slowed body jumps less far.
         int twentieths = (int) Math.max(1, Math.min(60, Math.round(pace * 20)));
-        long key = ((long) (o.dx + 8) << 40) | ((long) (o.dz + 8) << 32) | ((long) twentieths << 16) | ((long) (int) Math.round(rise * 2 + 64) << 8) | (canRun ? 4 : 0) | behind;
+        long key = ((long) (o.dx + 8) << 40) | ((long) (o.dz + 8) << 32) | ((long) twentieths << 16) | ((long) (int) Math.round(rise * 16 + 512) << 4) | (canRun ? 4 : 0) | behind;
         Jump j = JUMPS.get(key);
         if (j == null) {
             j = best(o, rise, canRun, behind, twentieths / 20.0);
