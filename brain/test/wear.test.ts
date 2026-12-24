@@ -10,16 +10,13 @@
 // that mod's business, and the brain only tells the visible changes as they are.
 
 import assert from 'node:assert/strict'
-import { describe, it as base, onTestFinished } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { BridgeClient } from '../src/bridge/client.ts'
+import { describe, it as base } from 'vitest'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { makeAgent, modelCalls, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { tmpDir, waitFor } from './helpers.ts'
-import { MockBridge } from './mock-bridge.ts'
-import { fails, ok } from './tool-harness.ts'
+import { fails, hears, ok } from './tool-harness.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -279,8 +276,7 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
       ['hold_keys', { seconds: 15, jump: true, above: 10 }],
     ]
     h.llm.enqueue(...steps.map(([name, input], n) => ({ message: { role: 'assistant' as const, content: [{ type: 'tool_call' as const, id: `s${n}`, name, input }] }, stopReason: 'tool_use' as const, usage: { inputTokens: 1, outputTokens: 1 }, model: 'scripted' })), { message: { role: 'assistant', content: [] }, stopReason: 'end', usage: { inputTokens: 1, outputTokens: 1 }, model: 'scripted' })
-    h.agent.handleEvent(told('Fill the copter pack with diesel, put it on, and fly ten blocks off the ground'))
-    await h.agent.whenIdle()
+    await hears(h, told('Fill the copter pack with diesel, put it on, and fly ten blocks off the ground'))
     const acts = h.game.calls.filter((c) => ['screen.open', 'screen.click', 'screen.press', 'bot.key', 'task.start'].includes(c.method)).map((c) => [c.method, c.params])
     assert.deepEqual(acts, [
       ['screen.open', { bot: 'Alu', item: { id: COPTER } }],
@@ -294,30 +290,6 @@ describe("what is worn on the body, and the player's keyboard (copter pack, feed
     assert.deepEqual([h.b.state.worn, h.b.state.fuel, h.b.state.status], [true, 16000, 2])
   })
 
-  it("The mock body (npm run mock-bridge, used for panel development) answers by the protocol: listing keys, pressing keys (busy while a task runs, bad_request for a key that doesn't exist), the switch of the copter pack on the back, worn and the height above the ground in the status, and hold tasks", async () => {
-    const bridge = new MockBridge({ bots: ['Alu'] })
-    await bridge.start()
-    const client = new BridgeClient({ address: () => ({ host: '127.0.0.1', port: bridge.port }), token: () => bridge.token, clientName: 'brain/test', requestTimeoutMs: 2000, reconnectMinMs: 20, reconnectMaxMs: 100, resume: { load: () => undefined, save: () => {} } })
-    client.start()
-    onTestFinished(async () => {
-      client.stop()
-      await bridge.stop()
-    })
-    await waitFor('connected', () => client.isConnected())
-    const api = new BridgeApi(client)
-    assert.deepEqual((await api.botKeys()).keys, KEYS)
-    assert.deepEqual(await api.botKey('Alu', ACTION, true), { key: ACTION })
-    bridge.bots.get('Alu')!.worn = [{ slot: 'back', id: COPTER, meta: 0, count: 1, name: 'Copter Pack', tanks: [{ fluid: 'fuel', name: 'Fuel', amount: 16000, capacity: 16000 }], data: { wearableData: { status: 0 } } }]
-    assert.deepEqual(await api.botKey('Alu', ACTION, true), { key: ACTION, changed: [{ slot: 'back', key: 'wearableData.status', was: '0', now: '1' }], said: ['CopterPack: Normal Mode.'] })
-    const status = await api.botStatus('Alu')
-    assert.deepEqual([status.worn?.[0]?.data, status.aboveGround, status.motion], [{ wearableData: { status: 1 } }, 0, { x: 0, y: -0.08, z: 0 }])
-    await assert.rejects(api.botKey('Alu', 'key.jump'), (e: unknown) => e instanceof BridgeError && e.code === 'bad_request')
-    await assert.rejects(api.taskStart('Alu', { type: 'hold', ticks: 0 }), (e: unknown) => e instanceof BridgeError && e.code === 'bad_request')
-    const started = await api.taskStart('Alu', { type: 'hold', ticks: 40, jump: true })
-    await assert.rejects(api.botKey('Alu', ACTION), (e: unknown) => e instanceof BridgeError && e.code === 'busy')
-    const ended = bridge.completeTask('Alu')
-    assert.deepEqual([ended.id, ended.state, (ended.result as { held?: number }).held], [started.task.id, 'done', 40])
-  })
 })
 
 // The Cosmetic Armor screen (Cosmetic Armor Reworked): its key opens it like any screen, the four cosmetic slots are

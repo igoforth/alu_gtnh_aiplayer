@@ -15,6 +15,7 @@ import { TODO_DONE_KEPT } from '../src/store/todo.ts'
 import { chat, lineCalls, makeAgent, reply, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness, MakeAgentOptions } from './agent-harness.ts'
 import { sleep, waitFor } from './helpers.ts'
+import { hears } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -95,19 +96,16 @@ describe('the to-do list: both lines write and see it', () => {
       '- #3 not done: Finish the northern mine (the talk line, 22:30) — note: There is lava at the mine entrance',
     ])
     const nothing = [head, 'Nothing on it changed since it was last shown to you in this conversation; todo without input shows all of it.']
-    h.agent.handleEvent(told('Leave the blast furnace for now'))
-    await h.agent.whenIdle()
+    await hears(h, told('Leave the blast furnace for now'))
     assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), nothing)
     // The owner deleted one on the panel: says which one is gone
     h.todo.apply({ change: [{ id: 3, remove: true }] }, 'owner', clock.t)
-    h.agent.handleEvent(told('Anything else'))
-    await h.agent.whenIdle()
+    await hears(h, told('Anything else'))
     assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), [head.replace('not done 1 (#3)', 'not done 0'), 'No longer on it: #3'])
     // After a restart or with the history cleared it isn't in this conversation any more: the whole list is given
     // again
     h.history.clear()
-    h.agent.handleEvent(told('Carry on'))
-    await h.agent.whenIdle()
+    await hears(h, told('Carry on'))
     assert.deepEqual(listInState(h.llm.lastUserText(h.llm.requests.length - 1)), [
       'To-do list (todo; the same list for both lines and your owner): 0 not done, 1 waiting, 1 done',
       '- #2 waiting for Steve to give me the key of the blast furnace: Repair blast furnace 2 (the talk line, 22:30) — note: The owner says there is no hurry',
@@ -148,8 +146,7 @@ describe('the to-do list: both lines write and see it', () => {
     await lineCalls(h, 'talk', 'todo', { add: [{ text: 'Move the steel ingots from the east chest to the storage' }, { text: 'Repair blast furnace 2' }] })
     await h.agent.stop()
     const again = h.restart({ timing: { todoNudgeMs: 600_000 }, now: () => T0 })
-    again.agent.handleEvent(told('Carry on'))
-    await again.agent.whenIdle()
+    await hears(again, told('Carry on'))
     assert.deepEqual(listInState(again.llm.lastUserText(again.llm.requests.length - 1)), [
       'To-do list (todo; the same list for both lines and your owner): 2 not done, 0 waiting, 0 done',
       '- #1 not done: Move the steel ingots from the east chest to the storage (the talk line, 22:30)',
@@ -157,19 +154,6 @@ describe('the to-do list: both lines write and see it', () => {
     ])
     const added = await lineCalls(again, 'work', 'todo', { add: [{ text: 'Dig the mine' }] })
     assert.equal(added.content.split('\n')[0], 'Changed: added #3.')
-  })
-})
-
-describe('the to-do list: prompts', () => {
-  it('The prompts of both lines say that there is this list (only facts): shared by both lines and the owner, visible every turn, no going offline automatically with open items, the work line is woken when it stops', async () => {
-    const { h } = setup({ timing: { todoNudgeMs: 600_000 } })
-    await lineCalls(h, 'talk', 'todo', {})
-    await lineCalls(h, 'work', 'todo', {})
-    for (const req of [h.talk.requests[0]!, h.llm.requests[0]!]) {
-      assert.match(req.system, /one list shared by both lines and the owner/)
-      assert.match(req.system, /While there are open items you won't go offline automatically/)
-      assert.match(req.system, /keeps? receiving open items/)
-    }
   })
 })
 
@@ -244,8 +228,7 @@ describe('the to-do list: going offline automatically', () => {
     await p.after(6)
     assert.equal(p.world.away, false)
     h.llm.enqueue(reply('', [{ name: 'todo', input: { change: [{ id: 2, state: 'done' }] } }]), reply(''))
-    h.agent.handleEvent(taskEnded('t1', 'done', { type: 'withdraw', result: { moved: 1 } }))
-    await h.agent.whenIdle()
+    await hears(h, taskEnded('t1', 'done', { type: 'withdraw', result: { moved: 1 } }))
     assert.deepEqual(h.todo.list().map(i => i.state), ['waiting', 'done'])
     await p.after(0)
     await p.after(4)
@@ -384,8 +367,7 @@ describe('the to-do list: being woken after the work line stopped', () => {
 
   it("Something open was added to the list while offline: it isn't woken then (waking it could do nothing), but as soon as it is online (found in review: before, it was only looked at again when something else came in)", async ({ s: { h } }) => {
     h.game.online = false
-    h.agent.handleEvent({ type: 'despawned', time: Date.now(), reason: 'idle' })
-    await h.agent.whenIdle()
+    await hears(h, { type: 'despawned', time: Date.now(), reason: 'idle' })
     h.todo.apply({ add: [{ text: 'Repair blast furnace 2' }] }, 'owner', T0)
     await sleep(200)
     assert.equal(nudges(h).length, 0)

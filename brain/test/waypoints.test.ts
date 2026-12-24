@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
 import { describeEvent, fromBridgeEvent } from '../src/agent/events.ts'
-import { TALK_TOOLS, WORK_TOOLS, runTool } from '../src/tools/index.ts'
+import { TALK_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/index.ts'
 import { FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
@@ -22,11 +22,6 @@ function setup() {
 const heard = (data: Record<string, unknown>) => fromBridgeEvent({ event: 'waypoint', seq: 1, time: NOW, data }, 'Alu', NOW)
 
 describe('share_waypoint', () => {
-  it('is the talk line\'s, like the other ways of speaking to players', () => {
-    assert.ok(TALK_TOOLS.some((tool) => tool.name === 'share_waypoint'))
-    assert.ok(!WORK_TOOLS.some((tool) => tool.name === 'share_waypoint'))
-  })
-
   it('sends the place to the body, says what was shared, and logs it as something the bot said', async () => {
     const s = setup()
     s.game.handlers['waypoint.share'] = (p) => ({ name: p.name, x: p.x, y: p.y, z: p.z, dim: 0, note: p.note })

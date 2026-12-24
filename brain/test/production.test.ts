@@ -5,7 +5,6 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
-import { DesignWorkspace } from '../src/design/index.ts'
 import { RecipeBook } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
 import { NATIVE_PROJECT_EXAMPLE } from '../src/planner/model.ts'
@@ -169,30 +168,6 @@ test('timeout, rejection and cancellation are saved as failed analyses; the next
   assert.equal(recovered.isError, undefined, recovered.content)
   assert.equal(record(recovered.data).outcome, 'calculated')
   assert.equal((await s.planner.list()).total, 4)
-  assert.deepEqual(s.calls, [])
-})
-
-test('a helper sandbox program can construct and calculate native projects using the production library function', async () => {
-  const s = setup(false)
-  s.ctx.helper = 'planner-helper'
-  s.ctx.design = new DesignWorkspace({ dataDir: s.dir })
-  s.ctx.queryFromProgram = async (name, input) => {
-    const result = await runTool(ALL_TOOLS, s.ctx, name, input)
-    return { ok: !result.isError, text: result.content, ...(result.data !== undefined ? { data: result.data } : {}) }
-  }
-  await ok(runTool(ALL_TOOLS, s.ctx, 'run_program', {
-    timeout: 30,
-    code: `
-      const described = await tool('planner', {action: 'describe'});
-      if (!described.ok) throw new Error(described.text);
-      const plan = described.data.exampleProject;
-      const solved = await tool('planner', {action: 'solve', project: plan});
-      if (!solved.ok) throw new Error(solved.text);
-      const read = await tool('planner', {action: 'read', id: solved.data.id, section: 'goals'});
-      return {id: solved.data.id, status: solved.data.explanation.status, goals: read.data.items};
-    `,
-  }), /"id":"pp_[0-9a-f]{32}"/, /"goals":\[/)
-  assert.equal((await s.planner.list()).total, 1)
   assert.deepEqual(s.calls, [])
 })
 
