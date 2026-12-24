@@ -1268,7 +1268,7 @@ b.save('tricolor')`
   const reminders = new WatcherStore(DATA_DIR)
   if (reminders.list().length === 0) {
     reminders.addTime(Date.now() + 6 * 3600_000, 'Ask 阿露 whether to go mining together tomorrow', 'talk')
-    reminders.add(Date.now() + 40 * 60_000, 'See whether the blast furnace has finished its steel ingots; if so, put them in the warehouse', 'work')
+    reminders.addTime(Date.now() + 40 * 60_000, 'See whether the blast furnace has finished its steel ingots; if so, put them in the warehouse', 'work')
   }
   const memory = new MemoryStore(DATA_DIR, () => 4000)
   if (memory.list().length === 0) {

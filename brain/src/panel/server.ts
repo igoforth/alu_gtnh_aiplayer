@@ -39,14 +39,13 @@ import type { ActivityEntry, ActivityLog } from '../store/activity-log.ts'
 import { JOB_MAX_CHARS, isAccountName, isValidPlayerName, maskSecret, modelDisplayName, resolveModel, sanitizeModel, sanitizeProvider, spawnParams } from '../store/config.ts'
 import type { BotConfig, BotSkin, ConfigStore, ModelConfig, StoredProvider } from '../store/config.ts'
 import { FEEDBACK_CATEGORIES } from '../store/feedback.ts'
-import type { FeedbackCategory, FeedbackReport, FeedbackStatus, FeedbackStore } from '../store/feedback.ts'
+import type { FeedbackReport, FeedbackStore } from '../store/feedback.ts'
 import type { HistoryStore } from '../store/history.ts'
 import { MANUAL_BODY_MAX_CHARS, MANUAL_NAME_MAX_CHARS, MANUAL_SUMMARY_MAX_CHARS, ManualError, USER_MANUALS_MAX } from '../store/manuals.ts'
 import type { ManualStore } from '../store/manuals.ts'
 import type { MemoryStore } from '../store/memory.ts'
-import type { Reminder } from '../store/watchers.ts'
 import type { SquadStore } from '../store/squad.ts'
-import type { Watcher } from '../store/watchers.ts'
+import type { Reminder, Watcher } from '../store/watchers.ts'
 import type { UsageStore } from '../store/usage.ts'
 import type { ItemIcons } from '../packdata/icons.ts'
 import { PanelLive } from './live.ts'
@@ -73,7 +72,8 @@ import type { HelperStatus, MethodsEnv, PanelVars, Reject, TodoPanelAccess } fro
 import type { MethodAccess } from '../tools/methods.ts'
 import { CAUSE_ONLY, blueprintRead, guideBooks, guidePage, guideSearch, helperStop, helperView, historyCompact, itemTooltips, logPage, methodsDelete, methodsList, methodsPut, panelStatus, runList, runRecords, todoDelete, todoEdit, todoList } from './data-api.ts'
 import type { HistorySize } from './data-api.ts'
-import { errorText, isRecord } from '../util.ts'
+import { fields, oneOf, string, withDefault } from '../fields.ts'
+import { RecentMap, errorText, isRecord, stringsOf } from '../util.ts'
 
 export interface PanelDeps {
   config: ConfigStore
@@ -251,7 +251,73 @@ const panelReject: Reject = (status, code, message, vars, cause) => {
   throw new HttpError(status, code, message, vars, cause)
 }
 
-/** What an error says in one language: a TextError by its key, anything else as it reads. */
+/** What was sent is not right. */
+const bad = (message: string, vars?: PanelVars): HttpError => new HttpError(400, 'bad_request', message, vars)
+
+/** The thing itself, or a 404 that says there is none. */
+function found<T>(thing: T | undefined | null, message: string): T {
+  if (thing === undefined || thing === null) throw new HttpError(404, 'not_found', message)
+  return thing
+}
+
+/** Runs a step whose refusals (errors of class `refusal`) are for people to read: they are passed on as they are. */
+function accepted<T>(refusal: abstract new (...args: never[]) => Error, code: string, step: () => T): T {
+  try {
+    return step()
+  } catch (e) {
+    throw e instanceof refusal ? new HttpError(400, code, CAUSE_ONLY, undefined, e) : e
+  }
+}
+
+/** By an error code of a lower layer: the status, code and message the panel answers with. */
+type Refusals = Readonly<Record<string, readonly [status: number, code: string, message: string]>>
+
+function refusal(table: Refusals, code: string, vars?: PanelVars): HttpError | undefined {
+  const answer = Object.hasOwn(table, code) ? table[code] : undefined
+  return answer && new HttpError(...answer, vars)
+}
+
+/** What the game server said instead of starting or stopping a member. */
+const SQUAD_REFUSALS: Refusals = {
+  unknown_method: [501, 'old_body', N_("The mod on the game server is from before it ran squads itself: it cannot start or stop a member's brain")],
+  busy: [503, 'preparing', N_("The game server is still preparing what a member's brain runs on; try again in a few minutes ({{message}})")],
+  denied: [409, 'refused', N_('The game server refused it: {{message}}')],
+  not_found: [404, 'no_such_bot', N_('There is no such bot in the squad')],
+  bad_request: [400, 'bad_request', N_('The game server did not accept it: {{message}}')],
+  disconnected: [503, 'disconnected', N_('The game is not connected')],
+}
+
+const CHATGPT_REFUSALS: Refusals = {
+  consent_required: [409, 'consent_required', N_('Agree to the notice first')],
+  no_login: [409, 'no_login', N_('No sign-in is waiting; start it again')],
+  not_callback: [400, 'not_callback', N_('That is not the address this sign-in ends on. Copy the whole address from the browser\'s address bar: it starts with http://127.0.0.1')],
+  state_mismatch: [400, 'state_mismatch', N_('That address belongs to another sign-in attempt. Open the link shown now and copy the address it ends on')],
+}
+
+const SKIN_REFUSALS: Refusals = {
+  no_account: [404, 'no_account', N_('There is no Minecraft account named {{account}}')],
+  default_skin: [409, 'default_skin', N_('The account {{account}} wears the default skin; there is no skin of its own to take')],
+  unreachable: [503, 'unreachable', N_('Could not ask Mojang for the skin: {{detail}}')],
+}
+
+const BAD_NAME = N_('A name is 1–16 characters with no spaces, slashes or § (it can be Chinese on an offline-mode server)')
+const BAD_SKIN = N_('A skin is given by the name of a Minecraft account: 1–16 letters, digits or _')
+const BAD_JOB = N_('A job is text of at most {{max}} characters')
+
+/** The string that was sent, or an empty one. */
+const textOf = withDefault(string, '')
+
+/** Whether it names an account whose skin to wear, or, as an empty string, the default skin. */
+const isSkinChoice = (v: unknown): v is string => typeof v === 'string' && (v.trim() === '' || isAccountName(v.trim()))
+
+/** The content of an uploaded file, as the base64 it came in. */
+function base64Of(raw: unknown, missing: string, malformed: string): string {
+  const data = textOf(raw)
+  if (data.length === 0) throw bad(missing)
+  if (data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw bad(malformed)
+  return data
+}
+
 /** A lower layer's error in one language: any error that carries its English key (TextError, ManualError) is translated. */
 function errorIn(t: Translate, e: unknown): string {
   if (e instanceof TextError) return t(e.key, e.vars)
@@ -313,13 +379,13 @@ function sameHost(a: string, b: string): boolean {
  *   for adding, changing and deleting); a new one can bring its first model along with model.
  */
 export function mergeProvider(input: unknown, existing: StoredProvider | undefined, id: string): StoredProvider {
-  if (!isRecord(input)) throw new HttpError(400, 'bad_request', N_('The request is not valid'))
+  if (!isRecord(input)) throw bad(N_('The request is not valid'))
   const raw: Record<string, unknown> = { ...input, id }
   if (existing && !Array.isArray(raw.models)) {
     raw.models = existing.models
     delete raw.model
   }
-  const newKey = typeof raw.apiKey === 'string' ? raw.apiKey.trim() : ''
+  const newKey = textOf(raw.apiKey).trim()
   const keepsSecret = newKey.length === 0 && existing !== undefined && existing.apiKey.length > 0
   raw.apiKey = newKey.length > 0 ? newKey : (existing?.apiKey ?? '')
 
@@ -336,12 +402,7 @@ export function mergeProvider(input: unknown, existing: StoredProvider | undefin
     raw.extraHeaders = headers
   }
 
-  let clean: StoredProvider
-  try {
-    clean = sanitizeProvider(raw)
-  } catch (e) {
-    throw new HttpError(400, 'bad_request', CAUSE_ONLY, undefined, e)
-  }
+  const clean = accepted(Error, 'bad_request', () => sanitizeProvider(raw))
   if (existing && (keepsSecret || keepsHeaderSecret) && !sameHost(existing.baseUrl, clean.baseUrl)) {
     throw new HttpError(400, 'key_required', N_('The service URL moved to another host: enter the API key again (and the masked request headers)'))
   }
@@ -354,6 +415,31 @@ export function mergeProvider(input: unknown, existing: StoredProvider | undefin
  */
 const DRAFT_PICTURES_CACHED = 48
 
+/** What a handler is given: the JSON body of a write ({} otherwise), the query, and the request's language for what an answer says besides its errors. */
+interface Call {
+  body: Record<string, unknown>
+  q: URLSearchParams
+  t: Translate
+  req: http.IncomingMessage
+  res: http.ServerResponse
+  /** The parts of the address that name a provider and one of its models. */
+  id: string
+  model: string
+}
+
+/** Gives what is sent as JSON; one that answered through `res` itself gives nothing. */
+type Handler = (call: Call) => unknown
+
+/** Where the config keeps which model a line (or the helpers) uses. */
+const SELECTION = {
+  talk: ['talkProviderId', 'talkModelId'],
+  work: ['activeProviderId', 'activeModelId'],
+  helper: ['helperProviderId', 'helperModelId'],
+} as const
+
+/** The version in the address changes with the content: the browser may keep it for good. */
+const FOR_GOOD = { 'Cache-Control': 'private, max-age=604800, immutable' }
+
 export class PanelServer {
   private readonly deps: PanelDeps
   private readonly panelFiles: PanelFiles
@@ -361,7 +447,7 @@ export class PanelServer {
   private readonly server: http.Server
   private readonly streams = new Set<http.ServerResponse>()
   /** Drawn draft pictures: the key is "draft name, time saved, how it is viewed, size". */
-  private readonly draftPictures = new Map<string, Buffer>()
+  private readonly draftPictures = new RecentMap<string, Buffer>(DRAFT_PICTURES_CACHED)
   private looks: { table: object; looks: BlockLooks } | undefined
   private unsubscribeLog: (() => void) | undefined
   private heartbeat: NodeJS.Timeout | undefined
@@ -386,9 +472,11 @@ export class PanelServer {
   private squadKey: string | undefined
   /** The last answer to squad.list, and until when it is shown. */
   private squadListed: { list: SquadListResult | undefined; until: number } | undefined
+  private readonly routes: Readonly<Record<string, Handler>>
 
   constructor(deps: PanelDeps) {
     this.deps = deps
+    this.routes = this.routeTable()
     this.live = new PanelLive({ ...deps, now: () => this.now() })
     this.blueprintViews = new BlueprintViews({
       bridge: deps.bridge,
@@ -480,9 +568,17 @@ export class PanelServer {
   }
 
   private json(res: http.ServerResponse, status: number, body: unknown): void {
-    const text = JSON.stringify(body)
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(text) })
-    res.end(text)
+    this.send(res, 'application/json; charset=utf-8', JSON.stringify(body), {}, status)
+  }
+
+  private send(res: http.ServerResponse, type: string, body: string | Buffer, headers: http.OutgoingHttpHeaders = {}, status = 200): void {
+    res.writeHead(status, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(body), ...headers })
+    res.end(body)
+  }
+
+  /** A line in the activity log about what was done on the panel. */
+  private note(text: string): void {
+    this.deps.log.add({ kind: 'info', text })
   }
 
   /** The language a request asks for: the panel's own header, then the browser's, then the default. */
@@ -502,27 +598,16 @@ export class PanelServer {
     const catalog = /^\/locales\/panel\.(\w+)\.json$/.exec(pathname)
     if (catalog) {
       if (!isLanguage(catalog[1])) throw new HttpError(404, 'not_found', N_('No such page'))
-      const body = Buffer.from(JSON.stringify(panelCatalog(catalog[1])))
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-cache' })
-      res.end(req.method === 'HEAD' ? undefined : body)
+      this.send(res, 'application/json; charset=utf-8', JSON.stringify(panelCatalog(catalog[1])), { 'Cache-Control': 'no-cache' })
       return
     }
-    this.servePanel(req, res, pathname)
-  }
-
-  /** A file of the panel's static export; a page comes with the CSP that lets exactly its own inline scripts run. */
-  private servePanel(req: http.IncomingMessage, res: http.ServerResponse, relative: string): void {
+    // A file of the panel's static export; a page comes with the CSP that lets exactly its own inline scripts run
     if (!this.panelFiles.built()) throw new HttpError(503, 'panel_not_built', N_('The panel has not been built: run pnpm build:panel in brain/'))
-    const found = this.panelFiles.resolve(relative)
-    if (!found) throw new HttpError(404, 'not_found', N_('No such page'))
-    const body = fs.readFileSync(found.file)
-    res.writeHead(200, {
-      'Content-Type': found.type,
-      'Content-Length': body.length,
-      'Cache-Control': found.immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
-      ...(found.policy ? { 'Content-Security-Policy': found.policy } : {}),
+    const file = found(this.panelFiles.resolve(pathname), N_('No such page'))
+    this.send(res, file.type, fs.readFileSync(file.file), {
+      'Cache-Control': file.immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+      ...(file.policy ? { 'Content-Security-Policy': file.policy } : {}),
     })
-    res.end(req.method === 'HEAD' ? undefined : body)
   }
 
   /** The request was relayed by the game server's mod for a player it let in. */
@@ -562,11 +647,11 @@ export class PanelServer {
     if (!type.toLowerCase().startsWith('application/json')) throw new HttpError(415, 'bad_request', N_('The request body must be JSON'))
     try {
       const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-      if (!isRecord(parsed)) throw new Error('not an object')
-      return parsed
+      if (isRecord(parsed)) return parsed
     } catch {
-      throw new HttpError(400, 'bad_request', N_('The request body is not a valid JSON object'))
+      /* Answered below, like JSON that is not an object */
     }
+    throw bad(N_('The request body is not a valid JSON object'))
   }
 
   /** /bots/<id>/api/…: about a member of the squad this bot leads. Logged in here is enough; the member's panel answers. */
@@ -617,36 +702,30 @@ export class PanelServer {
     if (this.deps.squad?.role !== 'leader') throw new HttpError(404, 'not_found', N_('No such endpoint'))
   }
 
-  /** What the game server said instead of doing it, as an answer for the panel. */
-  private squadRefused(e: unknown): never {
-    if (e instanceof BridgeError) {
-      if (e.code === 'unknown_method') throw new HttpError(501, 'old_body', N_("The mod on the game server is from before it ran squads itself: it cannot start or stop a member's brain"))
-      if (e.code === 'busy') throw new HttpError(503, 'preparing', N_("The game server is still preparing what a member's brain runs on; try again in a few minutes ({{message}})"), { message: e.message })
-      if (e.code === 'denied') throw new HttpError(409, 'refused', N_('The game server refused it: {{message}}'), { message: e.message })
-      if (e.code === 'not_found') throw new HttpError(404, 'no_such_bot', N_('There is no such bot in the squad'))
-      if (e.code === 'bad_request') throw new HttpError(400, 'bad_request', N_('The game server did not accept it: {{message}}'), { message: e.message })
-      if (e.code === 'disconnected') throw new HttpError(503, 'disconnected', N_('The game is not connected'))
+
+  /** Asks the game server for a change to the squad. What it says instead of doing it is an answer for the panel. */
+  private async squadAsk<T>(ask: () => Promise<T>): Promise<T> {
+    try {
+      const done = await ask()
+      this.squadListed = undefined
+      return done
+    } catch (e) {
+      throw (e instanceof BridgeError && refusal(SQUAD_REFUSALS, e.code, { message: e.message })) || e
     }
-    throw e
   }
 
   /** job, style and skin of a request, within the body's limits. */
   private squadCustomization(body: Record<string, unknown>): SquadCustomization {
     const out: SquadCustomization = {}
-    if (body.job !== undefined) {
-      if (typeof body.job !== 'string' || body.job.length > SQUAD_JOB_MAX_CHARS) throw new HttpError(400, 'bad_request', N_('A job is text of at most {{max}} characters'), { max: SQUAD_JOB_MAX_CHARS })
-      out.job = body.job.trim()
+    const take = (key: 'job' | 'style' | 'skin', valid: (v: string) => boolean, refused: HttpError): void => {
+      const value = body[key]
+      if (value === undefined) return
+      if (typeof value !== 'string' || !valid(value)) throw refused
+      out[key] = value.trim()
     }
-    if (body.style !== undefined) {
-      if (typeof body.style !== 'string' || body.style.length > SQUAD_STYLE_MAX_CHARS) throw new HttpError(400, 'bad_request', N_('A speaking style is text of at most {{max}} characters'), { max: SQUAD_STYLE_MAX_CHARS })
-      out.style = body.style.trim()
-    }
-    if (body.skin !== undefined) {
-      if (typeof body.skin !== 'string' || (body.skin.trim() !== '' && !isAccountName(body.skin.trim()))) {
-        throw new HttpError(400, 'bad_request', N_('A skin is given by the name of a Minecraft account: 1–16 letters, digits or _'))
-      }
-      out.skin = body.skin.trim()
-    }
+    take('job', (v) => v.length <= SQUAD_JOB_MAX_CHARS, bad(BAD_JOB, { max: SQUAD_JOB_MAX_CHARS }))
+    take('style', (v) => v.length <= SQUAD_STYLE_MAX_CHARS, bad(N_('A speaking style is text of at most {{max}} characters'), { max: SQUAD_STYLE_MAX_CHARS }))
+    take('skin', isSkinChoice, bad(BAD_SKIN))
     return out
   }
 
@@ -655,42 +734,30 @@ export class PanelServer {
     this.leaderOnly()
     let params: SquadStartParams
     if (isRecord(body.create)) {
-      const name = typeof body.create.name === 'string' ? body.create.name.trim() : ''
-      if (!isValidPlayerName(name)) throw new HttpError(400, 'bad_request', N_('A name is 1–16 characters with no spaces, slashes or § (it can be Chinese on an offline-mode server)'))
+      const name = textOf(body.create.name).trim()
+      if (!isValidPlayerName(name)) throw bad(BAD_NAME)
       const custom = this.squadCustomization(body.create)
       // An empty field of the form is one not filled in
       params = { create: { name, ...Object.fromEntries(Object.entries(custom).filter(([, value]) => value !== '')) } }
     } else {
-      if (typeof body.id !== 'string' || body.id === '') throw new HttpError(400, 'bad_request', N_('Say which bot: id, or create with a name'))
+      if (!textOf(body.id)) throw bad(N_('Say which bot: id, or create with a name'))
       const set = this.squadCustomization(body)
-      params = { id: body.id, ...(Object.keys(set).length > 0 ? { set } : {}) }
+      params = { id: textOf(body.id), ...(Object.keys(set).length > 0 ? { set } : {}) }
     }
-    try {
-      const started = await this.deps.bridge.squadStart(params)
-      this.squadListed = undefined
-      this.deps.log.add({
-        kind: 'info',
-        text: 'create' in params ? _('{{name}} was created as a new member of the squad and started from the panel.', { name: started.name }) : _("{{name}}'s brain was started from the panel.", { name: started.name }),
-      })
-      return started
-    } catch (e) {
-      this.squadRefused(e)
-    }
+    const started = await this.squadAsk(() => this.deps.bridge.squadStart(params))
+    this.note('create' in params ? _('{{name}} was created as a new member of the squad and started from the panel.', { name: started.name }) : _("{{name}}'s brain was started from the panel.", { name: started.name }))
+    return started
   }
 
   /** Sends a member out: its body leaves the game and its brain ends. */
   private async squadStop(body: Record<string, unknown>): Promise<unknown> {
     this.leaderOnly()
-    if (typeof body.id !== 'string' || body.id === '') throw new HttpError(400, 'bad_request', N_('Say which bot: id'))
-    try {
-      const name = this.squadListed?.list?.identities.find((m) => m.id === body.id)?.name ?? body.id
-      const stopped = await this.deps.bridge.squadStop(body.id)
-      this.squadListed = undefined
-      this.deps.log.add({ kind: 'info', text: _('{{name}} was sent out from the panel: its body leaves the game and its brain ends.', { name }) })
-      return stopped
-    } catch (e) {
-      this.squadRefused(e)
-    }
+    const id = textOf(body.id)
+    if (!id) throw bad(N_('Say which bot: id'))
+    const name = this.squadListed?.list?.identities.find((m) => m.id === id)?.name ?? id
+    const stopped = await this.squadAsk(() => this.deps.bridge.squadStop(id))
+    this.note(_('{{name}} was sent out from the panel: its body leaves the game and its brain ends.', { name }))
+    return stopped
   }
 
   /** The request comes from the panel of this bot's leader, which has checked the login and the Origin itself. */
@@ -732,55 +799,6 @@ export class PanelServer {
       this.json(res, 200, { ok: true })
       return
     }
-    if (route === '/events' && method === 'GET') {
-      this.openStream(req, res, url)
-      return
-    }
-    if (route === '/images/file' && method === 'GET') {
-      this.imageFile(res, url)
-      return
-    }
-    if (route === '/drafts/picture' && method === 'GET') {
-      this.draftPicture(res, url)
-      return
-    }
-    if (route === '/blueprints/picture' && method === 'GET') {
-      const png = await this.blueprintViews.picture(url.searchParams)
-      // The URL carries a version (it changes when the content does), so this can safely be cached for a while;
-      // thumbnails in the list don't carry one and are kept for less
-      res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': `private, max-age=${url.searchParams.has('v') ? 600 : 60}` })
-      res.end(png)
-      return
-    }
-    if (route === '/pictures/file' && method === 'GET') {
-      this.pictureFile(res, url)
-      return
-    }
-    if (route === '/textures/atlas.png' && method === 'GET') {
-      this.textureAtlas(res)
-      return
-    }
-    if (route === '/bot/skin.png' && method === 'GET') {
-      await this.skinPicture(res, url)
-      return
-    }
-    if (route === '/production/export' && method === 'GET') {
-      const data = await this.productionPlanner().export(url.searchParams.get('id') ?? '')
-      const projectOnly = url.searchParams.get('format') === 'project'
-      const text = projectOnly ? JSON.stringify(data.record.project, null, 2) : data.json
-      const filename = projectOnly ? `${data.record.id}-project.json` : data.filename
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(text), 'Content-Disposition': `attachment; filename="${filename}"` })
-      res.end(text)
-      return
-    }
-    if (route === '/feedback/export' && method === 'GET') {
-      this.feedbackExport(res, url)
-      return
-    }
-    if (route === '/icons/sheet' && method === 'GET') {
-      this.iconSheet(res, url)
-      return
-    }
 
     // By this point both the session and the Origin have been checked, and only now is the request body read; the
     // body for uploading a blueprint is larger than for other endpoints
@@ -790,16 +808,27 @@ export class PanelServer {
       : uploadsBlueprint
         ? await this.readBody(req, BLUEPRINT_BODY_MAX_BYTES, N_('The file is too large: a schematic is at most {{max}} MiB'), { max: BLUEPRINT_MAX_BYTES / 1024 / 1024 })
         : await this.readBody(req)
-    if (route === '/settings/password' && method === 'PUT') {
-      this.changePassword(req, res, body)
-      return
+    // The addresses that name a provider, and one of its models. No address holds a brace, so none is taken for a pattern
+    const [, id = '', part, model = ''] = /^\/providers\/([A-Za-z0-9_-]{1,40})(?:\/(activate|models)(?:\/([A-Za-z0-9_-]{1,40}))?)?$/.exec(route) ?? []
+    const pattern = `/providers/{id}${part ? `/${part}` : ''}${model ? '/{model}' : ''}`
+    const handler = found(this.routes[`${method} ${route}`] ?? (id ? this.routes[`${method} ${pattern}`] : undefined), N_('No such endpoint'))
+    try {
+      const result = await handler({ body, q: url.searchParams, t: this.textFor(req), req, res, id, model })
+      if (!res.headersSent) this.json(res, 200, result)
+    } finally {
+      // Whatever a write changed shows in the overview at once
+      if (isWrite) this.overviewCache = undefined
     }
-    const result = await this.dispatch(method, route, body, url, this.textFor(req))
-    this.json(res, 200, result)
   }
 
   private isSecure(req: http.IncomingMessage): boolean {
     return req.headers['x-forwarded-proto'] === 'https'
+  }
+
+  /** Gives this browser a session that is valid with the current password. */
+  private startSession(req: http.IncomingMessage, res: http.ServerResponse, now: number): void {
+    const { sessionSecret, password } = this.deps.config.get().panel
+    res.setHeader('Set-Cookie', sessionCookie(createSessionValue(sessionSecret, password, now), { secure: this.isSecure(req), name: sessionCookieName(req) }))
   }
 
   private async login(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
@@ -817,17 +846,14 @@ export class PanelServer {
       throw new HttpError(401, 'wrong_password', N_('Wrong password'))
     }
     this.limiter.succeed(key)
-    res.setHeader(
-      'Set-Cookie',
-      sessionCookie(createSessionValue(panel.sessionSecret, panel.password, now), { secure: this.isSecure(req), name: sessionCookieName(req) }),
-    )
+    this.startSession(req, res, now)
     this.json(res, 200, { ok: true })
   }
 
   // ── Live log (SSE) ──
 
-  private openStream(req: http.IncomingMessage, res: http.ServerResponse, url: URL): void {
-    const after = Number(req.headers['last-event-id'] ?? url.searchParams.get('after') ?? 0) || 0
+  private openStream({ req, res, q }: Call): void {
+    const after = Number(req.headers['last-event-id'] ?? q.get('after') ?? 0) || 0
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -856,247 +882,174 @@ export class PanelServer {
 
   // ── Routes ──
 
-  /** `t` is the request's language, for what an answer says besides its errors. */
-  private async dispatch(method: string, route: string, body: Record<string, unknown>, url: URL, t: Translate): Promise<unknown> {
-    const key = `${method} ${route}`
-    switch (key) {
-      case 'GET /overview':
-        return this.overview()
+  private routeTable(): Record<string, Handler> {
+    const { deps } = this
+    const env = (): MethodsEnv => deps.methodsEnv?.() ?? {}
+    return {
+      'GET /events': (call) => this.openStream(call),
+      'GET /overview': () => this.overview(),
       // Everyone in the squad this bot leads; null for a bot in no squad, and for a member (its leader's panel has them)
-      case 'GET /squad':
-        return { squad: this.deps.squad?.role === 'leader' ? squadBoard(this.deps.squad, this.now(), await this.squadList()) : null }
-      case 'POST /squad/start':
-        return this.squadStart(body)
-      case 'POST /squad/stop':
-        return this.squadStop(body)
-      case 'GET /live':
-        return this.live.live(t)
-      case 'GET /minimap':
-        return this.live.minimap(url.searchParams.get('radius'), t)
-      case 'GET /items/names':
-        return this.live.itemNames(url.searchParams.get('q') ?? '')
-      case 'GET /items/tooltips':
-        return itemTooltips(this.deps.tooltips, url.searchParams)
-      // The next five are the data the panel needs (shapes in "The panel's data API" in docs/BRAIN_SPEC.md),
-      // implemented in data-api.ts
-      case 'GET /log':
-        return logPage(this.deps.log, url.searchParams)
-      case 'GET /status':
-        return panelStatus(
-          {
-            agent: this.deps.agent,
-            bridge: this.deps.bridge,
-            connected: () => this.deps.bridgeStatus().state === 'connected',
-            botName: () => this.deps.config.get().bot.name,
-            model: (line) => {
-              const active = this.deps.config.lineSelection(line)
-              return active ? { provider: active.provider.label, model: active.model.name, providerId: active.provider.id, modelId: active.model.id } : undefined
-            },
-            history: (line) => this.historySize(line),
-            awayIdle: () => this.deps.config.get().bot.awayIdle,
-            environment: () => this.deps.config.get().bot.environment,
-            ...(this.deps.agent.helperOverview ? { helpers: () => this.helperStatus(8)! } : {}),
-          },
-          this.now(),
-          t,
-        )
+      'GET /squad': async () => ({ squad: deps.squad?.role === 'leader' ? squadBoard(deps.squad, this.now(), await this.squadList()) : null }),
+      'POST /squad/start': ({ body }) => this.squadStart(body),
+      'POST /squad/stop': ({ body }) => this.squadStop(body),
+      'GET /live': ({ t }) => this.live.live(t),
+      'GET /minimap': ({ q, t }) => this.live.minimap(q.get('radius'), t),
+      'GET /items/names': ({ q }) => this.live.itemNames(q.get('q') ?? ''),
+      'GET /items/tooltips': ({ q }) => itemTooltips(deps.tooltips, q),
+      'GET /icons/sheet': (call) => this.iconSheet(call),
+      'GET /textures/atlas.png': ({ res }) => this.textureAtlas(res),
+      // The data the panel needs (shapes in "The panel's data API" in docs/BRAIN_SPEC.md), implemented in data-api.ts
+      'GET /log': ({ q }) => logPage(deps.log, q),
+      'GET /status': ({ t }) => this.status(t),
       // Helpers the talk line sent off: the list (without the course), the whole course of one, stopping one
-      case 'GET /helpers': {
-        const limit = Math.min(60, Math.max(1, Number(url.searchParams.get('limit') ?? 20) || 20))
-        const helpers = this.helperStatus(limit)
-        if (!helpers) throw new HttpError(404, 'not_found', N_('This brain has no helpers'))
-        return helpers
-      }
-      case 'GET /helpers/view':
-        return helperView(this.deps.agent, url.searchParams, panelReject)
-      case 'POST /helpers/stop': {
-        const res = helperStop(this.deps.agent, body, panelReject)
-        if (res.stopped) this.deps.log.add({ kind: 'info', text: _('Helper {{id}} was stopped on the panel; what it has thought so far goes back to the talk line.', { id: String(body.id).trim() }) })
+      'GET /helpers': ({ q }) => found(this.helperStatus(Math.min(60, Math.max(1, Number(q.get('limit') ?? 20) || 20))), N_('This brain has no helpers')),
+      'GET /helpers/view': ({ q }) => helperView(deps.agent, q, panelReject),
+      'POST /helpers/stop': ({ body }) => {
+        const res = helperStop(deps.agent, body, panelReject)
+        if (res.stopped) this.note(_('Helper {{id}} was stopped on the panel; what it has thought so far goes back to the talk line.', { id: String(body.id).trim() }))
         return res
-      }
-      case 'GET /runs':
-        return runList(this.deps.runs, url.searchParams)
-      case 'GET /runs/records':
-        return runRecords(this.deps.runs, url.searchParams, panelReject)
-      case 'GET /blueprints/read':
-        return blueprintRead(this.deps, url.searchParams, panelReject)
-      case 'GET /blueprints/view':
-        return this.blueprintViews.view(url.searchParams)
-      case 'GET /blueprints/model':
-        return this.blueprintViews.model(url.searchParams)
-      case 'GET /guide':
-        return guideBooks(this.deps.guide, url.searchParams, panelReject)
-      case 'GET /guide/search':
-        return guideSearch(this.deps.guide, url.searchParams, panelReject)
-      case 'GET /guide/page':
-        return guidePage(this.deps.guide, url.searchParams, panelReject)
-      case 'GET /production':
-        return this.productionPlanner().list({ offset: Number(url.searchParams.get('offset') ?? 0), limit: Number(url.searchParams.get('limit') ?? 25) })
-      case 'GET /production/record':
-        return this.productionPlanner().read(url.searchParams.get('id') ?? '', {
-          section: (url.searchParams.get('section') ?? 'summary') as PlannerReadSection,
-          offset: Number(url.searchParams.get('offset') ?? 0), limit: Number(url.searchParams.get('limit') ?? 25),
-        })
-      case 'GET /methods':
-        return methodsList(this.deps.methods, this.deps.methodsEnv?.() ?? {})
-      case 'PUT /methods':
-        return methodsPut(this.deps.methods, body, this.deps.methodsEnv?.() ?? {}, this.now(), panelReject)
-      case 'DELETE /methods':
-        return methodsDelete(this.deps.methods, body, panelReject)
-      case 'GET /todo':
-        return todoList(this.deps.todo, this.now())
-      case 'POST /todo':
-        return todoEdit(this.deps.todo, body, this.now(), panelReject)
-      case 'DELETE /todo':
-        return todoDelete(this.deps.todo, body, this.now(), panelReject)
-      case 'POST /command':
-        return this.command(body)
-      case 'GET /providers':
-        return this.providers(t)
-      case 'POST /providers':
-        return this.createProvider(body, t)
-      case 'POST /providers/test':
-        return this.testProvider(body)
-      case 'POST /providers/remote-models':
-        return this.remoteModels(body)
-      case 'POST /models/use':
-        return this.useModel(body, t)
+      },
+      'GET /runs': ({ q }) => runList(deps.runs, q),
+      'GET /runs/records': ({ q }) => runRecords(deps.runs, q, panelReject),
+      'GET /blueprints/read': ({ q }) => blueprintRead(deps, q, panelReject),
+      'GET /blueprints/view': ({ q }) => this.blueprintViews.view(q),
+      'GET /blueprints/model': ({ q }) => this.blueprintViews.model(q),
+      // The URL carries a version (it changes when the content does), so this can safely be cached for a while;
+      // thumbnails in the list don't carry one and are kept for less
+      'GET /blueprints/picture': async ({ q, res }) => this.send(res, 'image/png', await this.blueprintViews.picture(q), { 'Cache-Control': `private, max-age=${q.has('v') ? 600 : 60}` }),
+      'GET /guide': ({ q }) => guideBooks(deps.guide, q, panelReject),
+      'GET /guide/search': ({ q }) => guideSearch(deps.guide, q, panelReject),
+      'GET /guide/page': ({ q }) => guidePage(deps.guide, q, panelReject),
+      'GET /production': ({ q }) => this.productionPlanner().list({ offset: Number(q.get('offset') ?? 0), limit: Number(q.get('limit') ?? 25) }),
+      'GET /production/record': ({ q }) =>
+        this.productionPlanner().read(q.get('id') ?? '', { section: (q.get('section') ?? 'summary') as PlannerReadSection, offset: Number(q.get('offset') ?? 0), limit: Number(q.get('limit') ?? 25) }),
+      'GET /production/export': (call) => this.productionExport(call),
+      'GET /methods': () => methodsList(deps.methods, env()),
+      'PUT /methods': ({ body }) => methodsPut(deps.methods, body, env(), this.now(), panelReject),
+      'DELETE /methods': ({ body }) => methodsDelete(deps.methods, body, panelReject),
+      'GET /todo': () => todoList(deps.todo, this.now()),
+      'POST /todo': ({ body }) => todoEdit(deps.todo, body, this.now(), panelReject),
+      'DELETE /todo': ({ body }) => todoDelete(deps.todo, body, this.now(), panelReject),
+      'POST /command': ({ body }) => this.command(body),
+      'GET /providers': ({ t }) => this.providers(t),
+      'POST /providers': ({ body, t }) => this.createProvider(body, t),
+      'POST /providers/test': ({ body }) => this.testProvider(body),
+      // Asks the API which models it has, to choose from when filling in the model name. Failing to get them (the API
+      // doesn't have this feature, the key is wrong, the network is down) isn't an error: the result says why, and the
+      // name can still be typed by hand.
+      'POST /providers/remote-models': ({ body }) => deps.listModels(resolveModel(this.providerFor(body), { id: 'draft', name: '', label: '' })),
+      'PUT /providers/{id}': ({ id, body, t }) => this.updateProvider(id, body, t),
+      'DELETE /providers/{id}': ({ id, t }) => this.deleteProvider(id, t),
+      // Switches to this provider (using the first model under it); /models/use is for choosing a specific model
+      'POST /providers/{id}/activate': ({ id, t }) => this.switchTo(t, ['talk', 'work'], this.findProvider(id), this.findProvider(id).models[0]),
+      'POST /providers/{id}/models': ({ id, body, t }) => this.addModel(id, body, t),
+      'PUT /providers/{id}/models/{model}': ({ id, model, body, t }) => this.updateModel(id, model, body, t),
+      'DELETE /providers/{id}/models/{model}': ({ id, model, t }) => this.deleteModel(id, model, t),
+      'POST /models/use': ({ body, t }) => this.useModel(body, t),
       // The ChatGPT plan's sign-in: its state (never a token), the notice agreed to, and the sign-in's steps
-      case 'GET /chatgpt':
-        return this.chatgptStatus()
-      case 'POST /chatgpt/consent':
-        return this.chatgptConsent(body)
-      case 'POST /chatgpt/welcomed':
-        this.chatgpt().welcomed()
-        return this.chatgptStatus()
-      case 'POST /chatgpt/login':
-        return this.chatgptDo(() => this.chatgpt().startLogin({ fresh: body.fresh === true }))
-      case 'POST /chatgpt/login/complete':
-        return this.chatgptDo(() => this.chatgpt().completeLogin(typeof body.url === 'string' ? body.url : ''))
-      case 'POST /chatgpt/login/cancel':
-        this.chatgpt().cancelLogin()
-        return this.chatgptStatus()
-      case 'POST /chatgpt/logout':
-        return this.chatgptLogout()
-      case 'GET /bot':
-        return this.botInfo()
-      case 'PUT /bot':
-        return this.updateBot(body)
-      case 'POST /bot/spawn':
-        return this.spawn()
-      case 'POST /bot/despawn':
-        return this.despawn()
-      case 'POST /bot/configure':
-        return this.configureBot(body)
-      case 'POST /tasks/cancel':
-        return this.cancelTask(body)
-      case 'POST /routine/stop': {
-        // Routine: a program it wrote calls tools step by step in the background. Stopping it also cancels the task
-        // it is doing, and the model is woken to look at the result
-        const stopped = this.deps.agent.stopRoutine?.() ?? false
-        if (stopped) this.deps.log.add({ kind: 'info', text: _('The running routine was stopped on the panel.') })
-        this.overviewCache = undefined
+      'GET /chatgpt': () => this.chatgptStatus(),
+      'POST /chatgpt/consent': ({ body }) => this.chatgptConsent(body),
+      'POST /chatgpt/welcomed': () => this.chatgptDo((account) => account.welcomed()),
+      'POST /chatgpt/login': ({ body }) => this.chatgptDo((account) => account.startLogin({ fresh: body.fresh === true })),
+      'POST /chatgpt/login/complete': ({ body }) => this.chatgptDo((account) => account.completeLogin(textOf(body.url))),
+      'POST /chatgpt/login/cancel': () => this.chatgptDo((account) => account.cancelLogin()),
+      'POST /chatgpt/logout': () => this.chatgptLogout(),
+      'GET /bot': () => this.botInfo(),
+      'PUT /bot': ({ body }) => this.updateBot(body),
+      'GET /bot/skin.png': (call) => this.skinPicture(call),
+      'POST /bot/spawn': () => this.spawn(),
+      'POST /bot/despawn': () => this.despawn(),
+      'POST /bot/configure': ({ body }) => this.configureBot(body),
+      'POST /tasks/cancel': ({ body }) => this.cancelTask(body),
+      // Routine: a program it wrote calls tools step by step in the background. Stopping it also cancels the task
+      // it is doing, and the model is woken to look at the result
+      'POST /routine/stop': () => {
+        const stopped = deps.agent.stopRoutine?.() ?? false
+        if (stopped) this.note(_('The running routine was stopped on the panel.'))
         return { stopped }
-      }
-      case 'POST /work/stop':
-        return this.stopWork(body)
-      case 'GET /memory':
-        return this.memoryList()
-      case 'PUT /memory':
-        return this.memorySet(body)
-      case 'DELETE /memory':
-        return this.memoryDelete(body)
-      case 'GET /manuals':
-        return this.manualList()
-      case 'PUT /manuals':
-        return this.manualSave(body)
-      case 'DELETE /manuals':
-        return this.manualDelete(body)
-      case 'GET /blueprints':
-        return this.blueprints()
-      case 'POST /blueprints':
-        return this.uploadBlueprint(body)
-      case 'DELETE /blueprints':
-        return this.deleteBlueprint(body)
-      case 'GET /drafts':
-        return this.draftList()
-      case 'GET /drafts/model':
-        return this.draftModel(url.searchParams.get('name') ?? '')
-      case 'GET /pictures/model':
-        return this.pictureModel(url.searchParams.get('id') ?? '')
-      case 'GET /structures':
-        return this.structureList(url.searchParams.get('q') ?? '')
-      case 'GET /structures/model':
-        return this.structureModel(url.searchParams.get('id') ?? '', Number(url.searchParams.get('meta') ?? 0), url.searchParams.get('tier'))
-      case 'GET /drafts/view':
-        return this.draftView(url.searchParams.get('name') ?? '')
-      case 'DELETE /drafts':
-        return this.draftDelete(body)
-      case 'POST /drafts/publish':
-        return this.draftPublish(body)
-      case 'GET /feedback':
-        return this.feedbackList(url)
-      case 'GET /feedback/view':
-        return this.feedbackGet(url.searchParams.get('id') ?? '')
-      case 'POST /feedback/status':
-        return this.feedbackStatus(body)
-      case 'GET /images':
-        return this.imageList()
-      case 'POST /images':
-        return this.imageUpload(body)
-      case 'DELETE /images':
-        return this.imageDelete(body)
-      case 'POST /history/clear': {
-        // Each line has its own history: line says which one, and without it both are cleared
-        const line = body.line
-        if (line !== undefined && line !== 'talk' && line !== 'work') throw new HttpError(400, 'bad_request', N_('line can only be talk or work'))
-        if (line !== 'talk') this.deps.history.clear()
-        if (line !== 'work') this.deps.talkHistory?.clear()
-        this.overviewCache = undefined
-        this.deps.log.add({
-          kind: 'info',
-          text:
-            line === 'talk'
-              ? _("The talk line's conversation history was cleared on the panel (memory is not affected).")
-              : line === 'work'
-                ? _("The work line's conversation history was cleared on the panel (memory is not affected).")
-                : _("Both lines' conversation histories were cleared on the panel (memory is not affected)."),
-        })
-        return { ok: true }
-      }
-      case 'POST /history/compact':
-        return historyCompact(this.deps.agent, body, panelReject).finally(() => {
-          this.overviewCache = undefined
-        })
-      case 'DELETE /reminders':
-        this.overviewCache = undefined
-        return { removed: typeof body.id === 'string' && this.deps.reminders.remove(body.id) }
-      case 'GET /watchers':
-        return { watchers: this.deps.watchers?.list() ?? [] }
-      case 'DELETE /watchers':
-        this.overviewCache = undefined
-        return { removed: typeof body.id === 'string' && (this.deps.watchers?.remove(body.id) ?? false) }
-      case 'GET /settings':
-        return this.settings()
-      case 'PUT /settings/bridge':
-        return this.updateBridge(body)
+      },
+      'POST /work/stop': ({ body }) => this.stopWork(body),
+      'GET /memory': () => this.memoryList(),
+      'PUT /memory': ({ body }) => this.memorySet(body),
+      'DELETE /memory': ({ body }) => this.memoryDelete(body),
+      'GET /manuals': () => this.manualList(),
+      'PUT /manuals': ({ body }) => this.manualSave(body),
+      'DELETE /manuals': ({ body }) => this.manualDelete(body),
+      'GET /blueprints': () => this.blueprints(),
+      'POST /blueprints': ({ body }) => this.uploadBlueprint(body),
+      'DELETE /blueprints': ({ body }) => this.deleteBlueprint(body),
+      'GET /drafts': () => this.draftList(),
+      'GET /drafts/view': ({ q }) => this.draftView(q.get('name')),
+      'GET /drafts/picture': (call) => this.draftPicture(call),
+      'GET /drafts/model': ({ q }) => {
+        const { draft } = this.findDraft(q.get('name'))
+        return { name: draft.name, ...this.model(gridFromDraft(draft)) }
+      },
+      'DELETE /drafts': ({ body }) => this.draftDelete(body),
+      'POST /drafts/publish': ({ body }) => this.draftPublish(body),
+      'GET /pictures/file': (call) => this.pictureFile(call),
+      'GET /pictures/model': ({ q }) => this.pictureModel(q.get('id') ?? ''),
+      'GET /structures': ({ q }) => this.structureList(q.get('q') ?? ''),
+      'GET /structures/model': ({ q }) => this.structureModel(q.get('id') ?? '', Number(q.get('meta') ?? 0), q.get('tier')),
+      'GET /feedback': ({ q }) => this.feedbackList(q),
+      'GET /feedback/view': ({ q }) => this.feedbackEntry(deps.feedback.get(q.get('id') ?? '')),
+      'POST /feedback/status': ({ body }) => this.feedbackStatus(body),
+      'GET /feedback/export': (call) => this.feedbackExport(call),
+      'GET /images': () => this.imageList(),
+      'POST /images': ({ body }) => this.imageUpload(body),
+      'DELETE /images': ({ body }) => this.imageDelete(body),
+      // The image itself (for <img> on the page). ImageStore checks the name, which can't leave the image directory
+      'GET /images/file': ({ q, res }) => this.send(res, 'image/png', found(deps.design.images.png(q.get('name') ?? ''), N_('No such image'))),
+      'POST /history/clear': ({ body }) => this.historyClear(body.line),
+      'POST /history/compact': ({ body }) => historyCompact(deps.agent, body, panelReject),
+      'DELETE /reminders': ({ body }) => ({ removed: typeof body.id === 'string' && deps.reminders.remove(body.id) }),
+      'GET /watchers': () => ({ watchers: deps.watchers?.list() ?? [] }),
+      'DELETE /watchers': ({ body }) => ({ removed: typeof body.id === 'string' && (deps.watchers?.remove(body.id) ?? false) }),
+      'GET /settings': () => this.settings(),
+      'PUT /settings/bridge': ({ body }) => this.updateBridge(body),
+      'PUT /settings/password': (call) => this.changePassword(call),
     }
+  }
 
-    const m = /^\/providers\/([A-Za-z0-9_-]{1,40})(\/activate)?$/.exec(route)
-    if (m) {
-      const id = m[1]!
-      if (m[2] && method === 'POST') return this.activateProvider(id, t)
-      if (!m[2] && method === 'PUT') return this.updateProvider(id, body, t)
-      if (!m[2] && method === 'DELETE') return this.deleteProvider(id, t)
-    }
-    const mm = /^\/providers\/([A-Za-z0-9_-]{1,40})\/models(?:\/([A-Za-z0-9_-]{1,40}))?$/.exec(route)
-    if (mm) {
-      const [, providerId, modelId] = mm
-      if (modelId === undefined && method === 'POST') return this.addModel(providerId!, body, t)
-      if (modelId !== undefined && method === 'PUT') return this.updateModel(providerId!, modelId, body, t)
-      if (modelId !== undefined && method === 'DELETE') return this.deleteModel(providerId!, modelId, t)
-    }
-    throw new HttpError(404, 'not_found', N_('No such endpoint'))
+  private status(t: Translate): Promise<unknown> {
+    const { deps } = this
+    return panelStatus(
+      {
+        agent: deps.agent,
+        bridge: deps.bridge,
+        connected: () => deps.bridgeStatus().state === 'connected',
+        botName: () => deps.config.get().bot.name,
+        model: (line) => this.modelInUse(deps.config.lineSelection(line)),
+        history: (line) => this.historySize(line),
+        awayIdle: () => deps.config.get().bot.awayIdle,
+        environment: () => deps.config.get().bot.environment,
+        ...(deps.agent.helperOverview ? { helpers: () => this.helperStatus(8)! } : {}),
+      },
+      this.now(),
+      t,
+    )
+  }
+
+  /** Each line has its own history: line says which one, and without it both are cleared. */
+  private historyClear(line: unknown): unknown {
+    if (line !== undefined && line !== 'talk' && line !== 'work') throw bad(N_('line can only be talk or work'))
+    if (line !== 'talk') this.deps.history.clear()
+    if (line !== 'work') this.deps.talkHistory?.clear()
+    this.note(
+      line === 'talk'
+        ? _("The talk line's conversation history was cleared on the panel (memory is not affected).")
+        : line === 'work'
+          ? _("The work line's conversation history was cleared on the panel (memory is not affected).")
+          : _("Both lines' conversation histories were cleared on the panel (memory is not affected)."),
+    )
+    return { ok: true }
+  }
+
+  private async productionExport({ q, res }: Call): Promise<void> {
+    const { record, json, filename } = await this.productionPlanner().export(q.get('id') ?? '')
+    const projectOnly = q.get('format') === 'project'
+    const name = projectOnly ? `${record.id}-project.json` : filename
+    this.send(res, 'application/json; charset=utf-8', projectOnly ? JSON.stringify(record.project, null, 2) : json, { 'Content-Disposition': `attachment; filename="${name}"` })
   }
 
   // ── Overview ──
@@ -1127,8 +1080,7 @@ export class PanelServer {
       }
     }
 
-    const active = this.deps.config.activeSelection()
-    const h = this.deps.history.get()
+    const { turns, hasSummary, estimatedTokens } = this.historySize('work')!
     const lineModel = (line: LineName) => {
       const picked = this.deps.config.lineSelection(line)
       return picked
@@ -1148,17 +1100,7 @@ export class PanelServer {
       // Which provider and model each line uses (provider is the work line's, kept for interfaces that haven't
       // switched yet)
       lineModels: { talk: lineModel('talk'), work: lineModel('work') },
-      provider: active
-        ? {
-            id: active.provider.id,
-            label: active.provider.label,
-            kind: active.provider.kind,
-            baseUrl: active.provider.baseUrl,
-            model: active.model.name,
-            modelId: active.model.id,
-            modelLabel: modelDisplayName(active.model),
-          }
-        : null,
+      provider: lineModel('work'),
       // All models that can be switched to (used by the switcher in the header)
       models: cfg.providers.flatMap((p) => p.models.map((m) => ({ providerId: p.id, providerLabel: p.label, modelId: m.id, label: modelDisplayName(m) }))),
       usage: { today: this.deps.usage.today(now), dailyTokenLimit: cfg.bot.limits.dailyTokenLimit },
@@ -1166,7 +1108,7 @@ export class PanelServer {
       feedback: { unread: this.deps.feedback.unread() },
       reminders: this.deps.reminders.list(),
       watchers: this.deps.watchers?.list() ?? [],
-      history: { turns: h.turns.length, hasSummary: h.summary.length > 0, estimatedTokens: this.deps.agent.contextTokens?.('work') ?? historyTokens(h.summary, h.turns) },
+      history: { turns, hasSummary, estimatedTokens },
       histories: { talk: this.historySize('talk') ?? null, work: this.historySize('work') ?? null },
     }
     this.overviewCache = { at: now, data }
@@ -1181,8 +1123,12 @@ export class PanelServer {
     const overview = this.deps.agent.helperOverview?.(limit)
     if (!overview) return undefined
     const own = this.deps.config.helperSelection()
-    const picked = own ?? this.deps.config.lineSelection('talk')
-    return { ...overview, model: picked ? { provider: picked.provider.label, model: picked.model.name, providerId: picked.provider.id, modelId: picked.model.id, own: own !== undefined } : null }
+    const inUse = this.modelInUse(own ?? this.deps.config.lineSelection('talk'))
+    return { ...overview, model: inUse ? { ...inUse, own: own !== undefined } : null }
+  }
+
+  private modelInUse(picked: ReturnType<ConfigStore['lineSelection']>): { provider: string; model: string; providerId: string; modelId: string } | undefined {
+    return picked && { provider: picked.provider.label, model: picked.model.name, providerId: picked.provider.id, modelId: picked.model.id }
   }
 
   /** How long a line's history is, and how far it is from compaction. */
@@ -1208,18 +1154,17 @@ export class PanelServer {
    */
   private async stopWork(body: Record<string, unknown>): Promise<unknown> {
     if (!this.deps.agent.stopWork) throw new HttpError(501, 'not_supported', N_('This brain cannot stop everything'))
-    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) : ''
+    const reason = textOf(body.reason).trim().slice(0, 300)
     const res = await this.deps.agent.stopWork(reason, 'panel')
-    this.overviewCache = undefined
     return { ok: res.error === undefined, turn: res.turn !== undefined, routine: res.routine ?? null, tasks: res.tasks.length, dropped: res.dropped, helpers: res.helpers.length, ...(res.error !== undefined ? { error: res.error } : {}) }
   }
 
   // ── Conversation ──
 
   private async command(body: Record<string, unknown>): Promise<unknown> {
-    const text = typeof body.text === 'string' ? body.text.trim() : ''
-    if (text.length === 0) throw new HttpError(400, 'bad_request', N_('The instruction cannot be empty'))
-    if (text.length > COMMAND_MAX_CHARS) throw new HttpError(400, 'bad_request', N_('The instruction is too long (at most {{max}} characters)'), { max: COMMAND_MAX_CHARS })
+    const text = textOf(body.text).trim()
+    if (text.length === 0) throw bad(N_('The instruction cannot be empty'))
+    if (text.length > COMMAND_MAX_CHARS) throw bad(N_('The instruction is too long (at most {{max}} characters)'), { max: COMMAND_MAX_CHARS })
     // If it is offline automatically, bring it up first; the command is handed to it as usual
     await this.deps.comeBack?.(_('The owner sent an instruction from the panel'))
     this.deps.agent.handleEvent({ type: 'panel_command', time: this.now(), text })
@@ -1258,8 +1203,7 @@ export class PanelServer {
   // ── The ChatGPT plan's sign-in ──
 
   private chatgpt(): ChatGptAccount {
-    if (!this.deps.chatgpt) throw new HttpError(404, 'not_found', N_('This brain has no ChatGPT sign-in'))
-    return this.deps.chatgpt
+    return found(this.deps.chatgpt, N_('This brain has no ChatGPT sign-in'))
   }
 
   /**
@@ -1272,25 +1216,22 @@ export class PanelServer {
 
   /** The owner agreed to the notice on the panel: recorded with the time, and in the log. */
   private chatgptConsent(body: Record<string, unknown>): unknown {
-    if (body.agree !== true) throw new HttpError(400, 'bad_request', N_('agree must be true'))
+    if (body.agree !== true) throw bad(N_('agree must be true'))
     const account = this.chatgpt()
     if (!account.status().consent) {
       account.agree()
-      this.deps.log.add({ kind: 'info', text: _('The owner agreed on the panel to use their own ChatGPT plan for this bot, including while they are away.') })
+      this.note(_('The owner agreed on the panel to use their own ChatGPT plan for this bot, including while they are away.'))
     }
     return this.chatgptStatus()
   }
 
-  private async chatgptDo(step: () => Promise<unknown>): Promise<unknown> {
+  private async chatgptDo(step: (account: ChatGptAccount) => unknown): Promise<unknown> {
+    const account = this.chatgpt()
     try {
-      await step()
+      await step(account)
     } catch (e) {
       if (!(e instanceof ChatGptAuthError)) throw e
-      if (e.code === 'consent_required') throw new HttpError(409, e.code, N_('Agree to the notice first'))
-      if (e.code === 'no_login') throw new HttpError(409, e.code, N_('No sign-in is waiting; start it again'))
-      if (e.code === 'not_callback') throw new HttpError(400, e.code, N_('That is not the address this sign-in ends on. Copy the whole address from the browser\'s address bar: it starts with http://127.0.0.1'))
-      if (e.code === 'state_mismatch') throw new HttpError(400, e.code, N_('That address belongs to another sign-in attempt. Open the link shown now and copy the address it ends on'))
-      throw new HttpError(502, e.code, N_('The sign-in could not go on: {{message}}'), { message: e.message })
+      throw refusal(CHATGPT_REFUSALS, e.code) ?? new HttpError(502, e.code, N_('The sign-in could not go on: {{message}}'), { message: e.message })
     }
     return this.chatgptStatus()
   }
@@ -1299,20 +1240,16 @@ export class PanelServer {
     const account = this.chatgpt()
     const was = account.status()
     const { revoked } = await account.signOut()
-    if (was.signedIn) this.deps.log.add({ kind: 'info', text: _('Signed out of ChatGPT on the panel; models of the ChatGPT kind cannot be called until someone signs in again.') })
+    if (was.signedIn) this.note(_('Signed out of ChatGPT on the panel; models of the ChatGPT kind cannot be called until someone signs in again.'))
     return { ...(this.chatgptStatus() as object), revoked }
   }
 
   private findProvider(id: string): StoredProvider {
-    const p = this.deps.config.get().providers.find((x) => x.id === id)
-    if (!p) throw new HttpError(404, 'not_found', N_('No such provider'))
-    return p
+    return found(this.deps.config.get().providers.find((p) => p.id === id), N_('No such provider'))
   }
 
   private findModel(provider: StoredProvider, modelId: string): ModelConfig {
-    const m = provider.models.find((x) => x.id === modelId)
-    if (!m) throw new HttpError(404, 'not_found', N_('This provider has no such model'))
-    return m
+    return found(provider.models.find((m) => m.id === modelId), N_('This provider has no such model'))
   }
 
   /** Creates a provider. Its first model can be brought along with model (and the output limit and so on). */
@@ -1343,106 +1280,76 @@ export class PanelServer {
     return this.providers(t)
   }
 
-  /** Switches to this provider (using the first model under it). useModel is for choosing a specific model. */
-  private activateProvider(id: string, t: Translate): unknown {
-    const provider = this.findProvider(id)
-    return this.switchTo(t, provider, provider.models[0])
-  }
-
   /**
    * The switch in the header and on the "Models" page: which line changes to which provider's which model. line is
-   * talk or work; without it both lines change together.
-   * It takes effect from that line's next turn, without a restart.
+   * talk or work; without it both lines change together. It takes effect from that line's next turn, without a restart.
+   * With line helper: which model helpers use; an empty string as providerId means not choosing separately and using
+   * the talk line's (following it when it changes). It takes effect from the next one sent off; those thinking go on
+   * with the one they started with.
    */
   private useModel(body: Record<string, unknown>, t: Translate): unknown {
-    if (body.line === 'helper') return this.useHelperModel(body, t)
-    if (typeof body.providerId !== 'string' || typeof body.modelId !== 'string') throw new HttpError(400, 'bad_request', N_('providerId and modelId are required'))
-    if (body.line !== undefined && body.line !== 'talk' && body.line !== 'work') throw new HttpError(400, 'bad_request', N_('line can only be talk, work or helper'))
-    const provider = this.findProvider(body.providerId)
-    return this.switchTo(t, provider, this.findModel(provider, body.modelId), body.line)
+    const { line, providerId, modelId } = body
+    if (line === 'helper') {
+      if (typeof providerId !== 'string') throw bad(N_("providerId is required (an empty string means the talk line's)"))
+      if (providerId === '') return this.helpersFollowTalk(t)
+      if (typeof modelId !== 'string') throw bad(N_('modelId is required'))
+    }
+    if (typeof providerId !== 'string' || typeof modelId !== 'string') throw bad(N_('providerId and modelId are required'))
+    if (line !== undefined && line !== 'talk' && line !== 'work' && line !== 'helper') throw bad(N_('line can only be talk, work or helper'))
+    const provider = this.findProvider(providerId)
+    return this.switchTo(t, line ? [line] : ['talk', 'work'], provider, this.findModel(provider, modelId))
   }
 
-  /**
-   * Which model helpers use: { line: 'helper', providerId, modelId }; an empty string as providerId means not
-   * choosing separately and using the talk line's (following it when it changes).
-   * It takes effect from the next one sent off; those thinking go on with the one they started with.
-   */
-  private useHelperModel(body: Record<string, unknown>, t: Translate): unknown {
-    if (typeof body.providerId !== 'string') throw new HttpError(400, 'bad_request', N_("providerId is required (an empty string means the talk line's)"))
-    const before = this.deps.config.get()
-    if (body.providerId === '') {
-      this.deps.config.update((c) => {
-        c.helperProviderId = ''
-        c.helperModelId = ''
-      })
-      if (before.helperProviderId !== '') this.deps.log.add({ kind: 'info', text: _('The helpers\' model was set back to "same as the talk line" on the panel; it takes effect from the next helper sent out.') })
-      this.overviewCache = undefined
-      return this.providers(t)
-    }
-    if (typeof body.modelId !== 'string') throw new HttpError(400, 'bad_request', N_('modelId is required'))
-    const provider = this.findProvider(body.providerId)
-    const model = this.findModel(provider, body.modelId)
+  private helpersFollowTalk(t: Translate): unknown {
+    const chosen = this.deps.config.get().helperProviderId !== ''
     this.deps.config.update((c) => {
-      c.helperProviderId = provider.id
-      c.helperModelId = model.id
+      c.helperProviderId = ''
+      c.helperModelId = ''
     })
-    if (before.helperProviderId !== provider.id || before.helperModelId !== model.id) {
-      this.deps.log.add({ kind: 'info', text: _("The helpers' model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next helper sent out.", { provider: provider.label, model: modelDisplayName(model) }) })
-    }
-    this.overviewCache = undefined
+    if (chosen) this.note(_('The helpers\' model was set back to "same as the talk line" on the panel; it takes effect from the next helper sent out.'))
     return this.providers(t)
   }
 
-  private switchTo(t: Translate, provider: StoredProvider, model: ModelConfig | undefined, line?: LineName): unknown {
+  private switchTo(t: Translate, lines: readonly (keyof typeof SELECTION)[], provider: StoredProvider, model: ModelConfig | undefined): unknown {
     const before = this.deps.config.get()
     const modelId = model?.id ?? ''
-    const workChanged = line !== 'talk' && (before.activeProviderId !== provider.id || before.activeModelId !== modelId)
-    const talkChanged = line !== 'work' && (before.talkProviderId !== provider.id || before.talkModelId !== modelId)
+    const changed = lines.filter((line) => before[SELECTION[line][0]] !== provider.id || before[SELECTION[line][1]] !== modelId)
     this.deps.config.update((c) => {
-      if (line !== 'talk') {
-        c.activeProviderId = provider.id
-        c.activeModelId = modelId
-      }
-      if (line !== 'work') {
-        c.talkProviderId = provider.id
-        c.talkModelId = modelId
+      for (const line of lines) {
+        c[SELECTION[line][0]] = provider.id
+        c[SELECTION[line][1]] = modelId
       }
     })
-    this.overviewCache = undefined
-    if ((workChanged || talkChanged) && model) {
+    if (changed.length > 0 && model) {
       const vars = { provider: provider.label, model: modelDisplayName(model) }
-      const text =
-        workChanged && talkChanged
+      this.note(
+        changed.length > 1
           ? _("Both lines' models were switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn.", vars)
-          : workChanged
+          : changed[0] === 'work'
             ? _("The work line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn.", vars)
-            : _("The talk line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn.", vars)
-      this.deps.log.add({ kind: 'info', text })
+            : changed[0] === 'talk'
+              ? _("The talk line's model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next turn.", vars)
+              : _("The helpers' model was switched to {{provider}} / {{model}} on the panel; it takes effect from the next helper sent out.", vars),
+      )
     }
     return this.providers(t)
   }
 
   /** Model settings submitted by the panel → a valid model config. */
   private modelFrom(body: Record<string, unknown>, provider: StoredProvider, id: string): ModelConfig {
-    try {
-      // The model's name may be given as name or as model (consistent with testing the connection and the old
-      // endpoint)
-      return sanitizeModel({ ...body, id, name: body.name ?? body.model }, provider.kind)
-    } catch (e) {
-      throw new HttpError(400, 'bad_request', CAUSE_ONLY, undefined, e)
-    }
+    // The model's name may be given as name or as model (consistent with testing the connection and the old endpoint)
+    return accepted(Error, 'bad_request', () => sanitizeModel({ ...body, id, name: body.name ?? body.model }, provider.kind))
   }
 
   private saveModels(provider: StoredProvider, models: ModelConfig[]): void {
     this.deps.config.update((c) => {
       c.providers = c.providers.map((p) => (p.id === provider.id ? { ...p, models } : p))
     })
-    this.overviewCache = undefined
   }
 
   private addModel(providerId: string, body: Record<string, unknown>, t: Translate): unknown {
     const provider = this.findProvider(providerId)
-    if (provider.models.length >= MODELS_PER_PROVIDER_MAX) throw new HttpError(400, 'bad_request', N_('A provider holds at most {{max}} models'), { max: MODELS_PER_PROVIDER_MAX })
+    if (provider.models.length >= MODELS_PER_PROVIDER_MAX) throw bad(N_('A provider holds at most {{max}} models'), { max: MODELS_PER_PROVIDER_MAX })
     const model = this.modelFrom(body, provider, `m_${crypto.randomBytes(4).toString('hex')}`)
     this.saveModels(provider, [...provider.models, model])
     return { model, ...(this.providers(t) as object) }
@@ -1473,8 +1380,7 @@ export class PanelServer {
    * the saved one.
    */
   private providerFor(body: Record<string, unknown>): StoredProvider {
-    const id = typeof body.id === 'string' ? body.id : ''
-    const existing = id.length > 0 ? this.deps.config.get().providers.find((p) => p.id === id) : undefined
+    const existing = this.deps.config.get().providers.find((p) => p.id === body.id)
     if (existing && body.baseUrl === undefined) return existing
     return mergeProvider({ ...body, models: [] }, existing, existing?.id ?? 'draft')
   }
@@ -1489,45 +1395,33 @@ export class PanelServer {
     return this.deps.testConnection(resolveModel(provider, model))
   }
 
-  /**
-   * Asks the API which models it has, to choose from when filling in the model name. Failing to get them (the API
-   * doesn't have this feature, the key is wrong, the network is down) isn't an error: the result says why, and the
-   * name can still be typed by hand.
-   */
-  private async remoteModels(body: Record<string, unknown>): Promise<unknown> {
-    const provider = this.providerFor(body)
-    return this.deps.listModels({ ...resolveModel(provider, { id: 'draft', name: '', label: '' }) })
-  }
-
   // ── AI player ──
 
-  private botInfo(): unknown {
+  private botInfo(): object {
     const bot = this.deps.config.get().bot
     return { bot, defaultPersona: defaultPersona(), squadRole: this.deps.squad?.role ?? null }
   }
 
   private async updateBot(body: Record<string, unknown>): Promise<unknown> {
     if (body.name !== undefined && (typeof body.name !== 'string' || !isValidPlayerName(body.name.trim()))) {
-      throw new HttpError(400, 'bad_request', N_('A name is 1–16 characters with no spaces, slashes or § (it can be Chinese on an offline-mode server)'))
+      throw bad(BAD_NAME)
     }
     // skin: the name of the Minecraft account whose skin it wears; null or empty for the default skin
-    if (body.skin !== undefined && body.skin !== null && (typeof body.skin !== 'string' || (body.skin.trim() !== '' && !isAccountName(body.skin.trim())))) {
-      throw new HttpError(400, 'bad_request', N_('A skin is given by the name of a Minecraft account: 1–16 letters, digits or _'))
-    }
+    if (body.skin !== undefined && body.skin !== null && !isSkinChoice(body.skin)) throw bad(BAD_SKIN)
     if (body.systemPrompt !== undefined && typeof body.systemPrompt !== 'string') {
-      throw new HttpError(400, 'bad_request', N_('The persona prompt must be text'))
+      throw bad(N_('The persona prompt must be text'))
     }
     if (body.job !== undefined && (typeof body.job !== 'string' || body.job.trim().length > JOB_MAX_CHARS)) {
-      throw new HttpError(400, 'bad_request', N_('A job is text of at most {{max}} characters'), { max: JOB_MAX_CHARS })
+      throw bad(BAD_JOB, { max: JOB_MAX_CHARS })
     }
     if (body.language !== undefined && !isLanguage(body.language)) {
-      throw new HttpError(400, 'bad_request', N_('language must be one of: {{languages}}'), { languages: LANGUAGES })
+      throw bad(N_('language must be one of: {{languages}}'), { languages: LANGUAGES })
     }
     const list = (v: unknown): string[] | undefined => {
       if (v === undefined) return undefined
       if (typeof v === 'string') return v.split(/[\s,，、]+/).filter((x) => x.length > 0)
-      if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string')
-      throw new HttpError(400, 'bad_request', N_('The name list is in the wrong format'))
+      if (Array.isArray(v)) return stringsOf(v)
+      throw bad(N_('The name list is in the wrong format'))
     }
     const aliases = list(body.aliases)
     const owners = list(body.owners)
@@ -1536,7 +1430,7 @@ export class PanelServer {
     const name = typeof body.name === 'string' && body.name.trim() !== current.name ? body.name.trim() : undefined
     const skin = await this.skinFrom(body.skin, current.skin)
     const game = name !== undefined || skin !== undefined ? await this.applyProfile(current, name, skin) : undefined
-    const next = this.deps.config.update((c) => {
+    this.deps.config.update((c) => {
       if (name !== undefined) c.bot.name = name
       if (skin !== undefined) c.bot.skin = skin
       if (aliases) c.bot.aliases = aliases
@@ -1548,14 +1442,10 @@ export class PanelServer {
         c.bot.systemPrompt = LANGUAGES.some((lang) => submitted === defaultPersona(lang).trim()) ? '' : body.systemPrompt
       }
       if (typeof body.job === 'string') c.bot.job = body.job
-      if (isRecord(body.wake)) Object.assign(c.bot.wake, body.wake)
-      if (isRecord(body.limits)) Object.assign(c.bot.limits, body.limits)
-      if (isRecord(body.presence)) Object.assign(c.bot.presence, body.presence)
-      if (isRecord(body.environment)) Object.assign(c.bot.environment, body.environment)
+      for (const part of ['wake', 'limits', 'presence', 'environment'] as const) if (isRecord(body[part])) Object.assign(c.bot[part], body[part])
       if (isLanguage(body.language)) c.bot.language = body.language
     })
-    if (game) this.overviewCache = undefined
-    return { bot: next.bot, defaultPersona: defaultPersona(), squadRole: this.deps.squad?.role ?? null, ...(game ? { game } : {}) }
+    return { ...this.botInfo(), ...(game ? { game } : {}) }
   }
 
   /**
@@ -1564,18 +1454,16 @@ export class PanelServer {
    */
   private async skinFrom(asked: unknown, wearing: BotSkin | null): Promise<BotSkin | null | undefined> {
     if (asked === undefined) return undefined
-    const account = typeof asked === 'string' ? asked.trim() : ''
+    const account = textOf(asked).trim()
     if (account === '') return wearing === null ? undefined : null
-    const found = await (this.deps.lookUpSkin ?? lookUpSkin)(account)
-    if (!found.ok) {
-      if (found.reason === 'no_account') throw new HttpError(404, 'no_account', N_('There is no Minecraft account named {{account}}'), { account })
-      if (found.reason === 'default_skin') throw new HttpError(409, 'default_skin', N_('The account {{account}} wears the default skin; there is no skin of its own to take'), { account })
-      if (found.reason === 'unreachable') throw new HttpError(503, 'unreachable', N_('Could not ask Mojang for the skin: {{detail}}'), { detail: found.detail })
-      throw new HttpError(502, 'bad_answer', N_('Mojang did not answer with a signed skin: {{detail}}'), { detail: found.detail })
+    const answer = await (this.deps.lookUpSkin ?? lookUpSkin)(account)
+    if (!answer.ok) {
+      const vars = { account, ...('detail' in answer ? { detail: answer.detail } : {}) }
+      throw refusal(SKIN_REFUSALS, answer.reason, vars) ?? new HttpError(502, 'bad_answer', N_('Mojang did not answer with a signed skin: {{detail}}'), vars)
     }
     // The same picture again: nothing to change in the game
-    if (wearing && wearing.account.toLowerCase() === found.skin.account.toLowerCase() && skinTexture(wearing.value) === skinTexture(found.skin.value)) return undefined
-    return found.skin
+    if (wearing && wearing.account.toLowerCase() === answer.skin.account.toLowerCase() && skinTexture(wearing.value) === skinTexture(answer.skin.value)) return undefined
+    return answer.skin
   }
 
   /**
@@ -1585,9 +1473,8 @@ export class PanelServer {
    */
   private async applyProfile(bot: BotConfig, name: string | undefined, skin: BotSkin | null | undefined): Promise<ProfileOutcome> {
     const changed = { ...(name !== undefined ? { renamed: { was: bot.name, name } } : {}), ...(skin !== undefined ? { skin: skin ? skin.account : null } : {}) }
-    const log = (text: string) => this.deps.log.add({ kind: 'info', text })
     if (this.deps.bridgeStatus().state !== 'connected') {
-      if (name !== undefined) log(_('{{was}} was renamed {{name}} on the panel while the game was not connected, so the game was not told: if a player named {{was}} is there, it stays, and {{name}} comes online as a new player.', { was: bot.name, name }))
+      if (name !== undefined) this.note(_('{{was}} was renamed {{name}} on the panel while the game was not connected, so the game was not told: if a player named {{was}} is there, it stays, and {{name}} comes online as a new player.', { was: bot.name, name }))
       return { state: 'disconnected', ...changed }
     }
     let status: BotStatus
@@ -1599,7 +1486,7 @@ export class PanelServer {
       })
     } catch (e) {
       if (e instanceof BridgeError && e.code === 'unknown_method') {
-        if (name !== undefined) log(_("{{was}} was renamed {{name}} on the panel, but the game's mod is too old to rename a player: the player named {{was}} stays in the game, and {{name}} comes online as a new player.", { was: bot.name, name }))
+        if (name !== undefined) this.note(_("{{was}} was renamed {{name}} on the panel, but the game's mod is too old to rename a player: the player named {{was}} stays in the game, and {{name}} comes online as a new player.", { was: bot.name, name }))
         return { state: 'old_body', ...changed }
       }
       // The game has no bot by that name yet: there is no player to keep, the first spawn makes it with these
@@ -1608,9 +1495,9 @@ export class PanelServer {
       throw e
     }
     const now = status.name
-    if (name !== undefined) log(_('{{was}} was renamed {{name}} on the panel; it is the same player in the game.', { was: bot.name, name }))
-    if (skin) log(_('{{name}} wears the skin of {{account}} now (set on the panel).', { name: now, account: skin.account }))
-    else if (skin === null) log(_('{{name}} wears the default skin now (set on the panel).', { name: now }))
+    if (name !== undefined) this.note(_('{{was}} was renamed {{name}} on the panel; it is the same player in the game.', { was: bot.name, name }))
+    if (skin) this.note(_('{{name}} wears the skin of {{account}} now (set on the panel).', { name: now, account: skin.account }))
+    else if (skin === null) this.note(_('{{name}} wears the default skin now (set on the panel).', { name: now }))
     return { state: 'applied', online: status.online === true, ...(status.rejoinError ? { rejoinError: status.rejoinError } : {}), ...changed }
   }
 
@@ -1626,9 +1513,8 @@ export class PanelServer {
     let status = await this.deps.bridge.botStatus(name).catch(() => undefined)
     if (!status?.online) {
       status = await this.deps.bridge.botSpawn(spawnParams(bot))
-      this.deps.log.add({ kind: 'info', text: _('{{name}} was brought online from the panel.', { name }) })
+      this.note(_('{{name}} was brought online from the panel.', { name }))
     }
-    this.overviewCache = undefined
     return { status }
   }
 
@@ -1640,8 +1526,7 @@ export class PanelServer {
       c.bot.wantOnline = false
     })
     await this.deps.bridge.botDespawn(name)
-    this.overviewCache = undefined
-    this.deps.log.add({ kind: 'info', text: _('{{name}} was taken offline from the panel.', { name }) })
+    this.note(_('{{name}} was taken offline from the panel.', { name }))
     return { ok: true }
   }
 
@@ -1650,19 +1535,17 @@ export class PanelServer {
     for (const key of ['invulnerable', 'hunger'] as const) {
       if (typeof body[key] === 'boolean') settings[key] = body[key]
     }
-    if (Object.keys(settings).length === 0) throw new HttpError(400, 'bad_request', N_('No settings to change'))
+    if (Object.keys(settings).length === 0) throw bad(N_('No settings to change'))
     const res = await this.deps.bridge.botConfigure(this.deps.config.get().bot.name, settings)
-    this.overviewCache = undefined
     return { settings: res.settings ?? settings }
   }
 
   private async cancelTask(body: Record<string, unknown>): Promise<unknown> {
-    const id = typeof body.id === 'string' && body.id.length > 0 ? body.id : undefined
+    const id = textOf(body.id) || undefined
     // The owner canceled it on the panel, so the model needn't be woken for it
     const name = this.deps.config.get().bot.name
     const res = await this.deps.agent.ownCancel(() => this.deps.bridge.taskCancel(name, id))
-    this.overviewCache = undefined
-    this.deps.log.add({ kind: 'info', text: id ? _('Task {{id}} was canceled on the panel.', { id }) : _('The current task and the queue were canceled on the panel.') })
+    this.note(id ? _('Task {{id}} was canceled on the panel.', { id }) : _('The current task and the queue were canceled on the panel.'))
     return { canceled: res.canceled ?? 0 }
   }
 
@@ -1687,25 +1570,23 @@ export class PanelServer {
    */
   private manualSave(body: Record<string, unknown>): unknown {
     if (typeof body.name !== 'string' || typeof body.summary !== 'string' || typeof body.body !== 'string') {
-      throw new HttpError(400, 'bad_request', N_('name, summary and body are required'))
+      throw bad(N_('name, summary and body are required'))
     }
-    const previous = typeof body.previousName === 'string' ? body.previousName.trim() : ''
-    try {
-      const saved = this.deps.manuals.save({ name: body.name, summary: body.summary, body: body.body })
+    const previous = textOf(body.previousName).trim()
+    const input = { name: body.name, summary: body.summary, body: body.body }
+    const saved = accepted(ManualError, 'bad_request', () => {
+      const saved = this.deps.manuals.save(input)
       // Rename: delete the old one after the new name is saved (if the old one is a default manual it can't be
       // deleted, and the default remains)
       if (previous.length > 0 && previous !== saved.name) this.deps.manuals.remove(previous)
-      this.deps.log.add({
-        kind: 'info',
-        text: saved.overridesDefault
-          ? _('Manual {{name}} was edited on the panel (the edited copy is in use now, not the default).', { name: saved.name })
-          : _('Manual {{name}} was saved on the panel.', { name: saved.name }),
-      })
-      return { saved, ...(this.manualList() as object) }
-    } catch (e) {
-      if (e instanceof ManualError) throw new HttpError(400, 'bad_request', CAUSE_ONLY, undefined, e)
-      throw e
-    }
+      return saved
+    })
+    this.note(
+      saved.overridesDefault
+        ? _('Manual {{name}} was edited on the panel (the edited copy is in use now, not the default).', { name: saved.name })
+        : _('Manual {{name}} was saved on the panel.', { name: saved.name }),
+    )
+    return { saved, ...(this.manualList() as object) }
   }
 
   /**
@@ -1713,17 +1594,11 @@ export class PanelServer {
    * themselves can't be deleted.
    */
   private manualDelete(body: Record<string, unknown>): unknown {
-    if (typeof body.name !== 'string') throw new HttpError(400, 'bad_request', N_('name is required'))
+    if (typeof body.name !== 'string') throw bad(N_('name is required'))
     const name = body.name.trim()
-    let removed: boolean
-    try {
-      removed = this.deps.manuals.remove(name)
-    } catch (e) {
-      if (e instanceof ManualError) throw new HttpError(400, 'bad_request', CAUSE_ONLY, undefined, e)
-      throw e
-    }
+    const removed = accepted(ManualError, 'bad_request', () => this.deps.manuals.remove(name))
     const restoredDefault = removed && this.deps.manuals.defaults().some((m) => m.name === name)
-    if (removed) this.deps.log.add({ kind: 'info', text: restoredDefault ? _('Manual {{name}} was restored to the default on the panel.', { name }) : _('Manual {{name}} was deleted on the panel.', { name }) })
+    if (removed) this.note(restoredDefault ? _('Manual {{name}} was restored to the default on the panel.', { name }) : _('Manual {{name}} was deleted on the panel.', { name }))
     return { removed, restoredDefault, ...(this.manualList() as object) }
   }
 
@@ -1739,10 +1614,10 @@ export class PanelServer {
    * with a path are blocked here first so that they never leave this process.
    */
   private blueprintName(raw: unknown): string {
-    const name = typeof raw === 'string' ? raw.trim().replace(/\.schematic$/i, '') : ''
-    if (name.length === 0) throw new HttpError(400, 'bad_request', N_('The schematic name is required'))
+    const name = textOf(raw).trim().replace(/\.schematic$/i, '')
+    if (name.length === 0) throw bad(N_('The schematic name is required'))
     if (name.length > BLUEPRINT_NAME_MAX_CHARS || name.startsWith('.') || name.includes('..') || /[/\\:*?"<>|\u0000-\u001f]/.test(name)) {
-      throw new HttpError(400, 'bad_request', N_('A schematic name cannot contain a path or any of / \\ : * ? " < > |, cannot start with ., and is at most {{max}} characters'), { max: BLUEPRINT_NAME_MAX_CHARS })
+      throw bad(N_('A schematic name cannot contain a path or any of / \\ : * ? " < > |, cannot start with ., and is at most {{max}} characters'), { max: BLUEPRINT_NAME_MAX_CHARS })
     }
     return name
   }
@@ -1753,32 +1628,35 @@ export class PanelServer {
    */
   private async uploadBlueprint(body: Record<string, unknown>): Promise<unknown> {
     const name = this.blueprintName(body.name)
-    const data = typeof body.data === 'string' ? body.data : ''
-    if (data.length === 0) throw new HttpError(400, 'bad_request', N_('No file content was received'))
-    if (data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, 'bad_request', N_('The file content must be base64'))
-    const bytes = (data.length / 4) * 3 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0)
+    const data = base64Of(body.data, N_('No file content was received'), N_('The file content must be base64'))
+    const bytes = Buffer.byteLength(data, 'base64')
     if (bytes > BLUEPRINT_MAX_BYTES) {
       throw new HttpError(413, 'too_large', N_('This file is {{size}} MiB; a schematic is at most {{max}} MiB'), { size: (bytes / 1024 / 1024).toFixed(1), max: BLUEPRINT_MAX_BYTES / 1024 / 1024 })
     }
-    let saved: Awaited<ReturnType<BridgeApi['blueprintPut']>>
+    const saved = await this.putBlueprint(name, data)
+    const vars = { name: saved.name ?? name, blocks: saved.blocks ?? '?', ...(saved.size ?? {}) }
+    this.note(
+      saved.size
+        ? saved.blocks === 1
+          ? _('Schematic {{name}} was uploaded on the panel ({{x}}×{{y}}×{{z}}, 1 block).', vars)
+          : _('Schematic {{name}} was uploaded on the panel ({{x}}×{{y}}×{{z}}, {{blocks}} blocks).', vars)
+        : saved.blocks === 1
+          ? _('Schematic {{name}} was uploaded on the panel (1 block).', vars)
+          : _('Schematic {{name}} was uploaded on the panel ({{blocks}} blocks).', vars),
+    )
+    return { saved, ...((await this.blueprints()) as object) }
+  }
+
+  private async putBlueprint(name: string, base64: string): ReturnType<BridgeApi['blueprintPut']> {
     try {
-      saved = await this.deps.bridge.blueprintPut(name, data)
+      const saved = await this.deps.bridge.blueprintPut(name, base64)
+      this.blueprintViews.forget(saved.name ?? name)
+      return saved
     } catch (e) {
       // Not a usable blueprint: the body gives the reason, and its words are shown to people as they are
       if (e instanceof BridgeError && e.code === 'bad_request') throw new HttpError(400, 'bad_blueprint', N_('The game side did not accept this schematic: {{message}}'), { message: e.message })
       throw e
     }
-    this.blueprintViews.forget(saved.name ?? name)
-    const vars = { name: saved.name ?? name, blocks: saved.blocks ?? '?', ...(saved.size ?? {}) }
-    const text = saved.size
-      ? saved.blocks === 1
-        ? _('Schematic {{name}} was uploaded on the panel ({{x}}×{{y}}×{{z}}, 1 block).', vars)
-        : _('Schematic {{name}} was uploaded on the panel ({{x}}×{{y}}×{{z}}, {{blocks}} blocks).', vars)
-      : saved.blocks === 1
-        ? _('Schematic {{name}} was uploaded on the panel (1 block).', vars)
-        : _('Schematic {{name}} was uploaded on the panel ({{blocks}} blocks).', vars)
-    this.deps.log.add({ kind: 'info', text })
-    return { saved, ...((await this.blueprints()) as object) }
   }
 
   private async deleteBlueprint(body: Record<string, unknown>): Promise<unknown> {
@@ -1786,7 +1664,7 @@ export class PanelServer {
     const res = await this.deps.bridge.blueprintRemove(name)
     this.blueprintViews.forget(name)
     const removed = res.removed === true
-    if (removed) this.deps.log.add({ kind: 'info', text: _('Schematic {{name}} was deleted on the panel.', { name }) })
+    if (removed) this.note(_('Schematic {{name}} was deleted on the panel.', { name }))
     return { removed, ...((await this.blueprints()) as object) }
   }
 
@@ -1796,13 +1674,16 @@ export class PanelServer {
     return { drafts: this.deps.design.drafts.list(), max: DRAFTS_MAX }
   }
 
+  private findDraft(name: string | null): NonNullable<ReturnType<DesignWorkspace['drafts']['get']>> {
+    return found(this.deps.design.drafts.get(name ?? ''), N_('No such draft'))
+  }
+
   /**
    * The full content of a draft, for the panel to draw its preview: the color and count of each kind of block, with
    * the cells as a sequence of "index, run length" (in the order of .schematic).
    */
-  private draftView(name: string): unknown {
-    const record = this.deps.design.drafts.get(name)
-    if (!record) throw new HttpError(404, 'not_found', N_('No such draft'))
+  private draftView(name: string | null): unknown {
+    const record = this.findDraft(name)
     const { draft } = record
     const design = this.deps.design
     const looks = this.blockLooks()
@@ -1840,10 +1721,8 @@ export class PanelServer {
    * layer: which layer; size: the longest side (64–1024); plain=1 gives only the picture without caption and legend
    * (thumbnails in the list).
    */
-  private draftPicture(res: http.ServerResponse, url: URL): void {
-    const q = url.searchParams
-    const record = this.deps.design.drafts.get(q.get('name') ?? '')
-    if (!record) throw new HttpError(404, 'not_found', N_('No such draft'))
+  private draftPicture({ q, res }: Call): void {
+    const record = this.findDraft(q.get('name'))
     const { draft } = record
     // How to view it: read the same way as for blueprint pictures (blueprint-view.ts); a draft's layers are 0 to
     // height - 1
@@ -1851,20 +1730,13 @@ export class PanelServer {
     const key = JSON.stringify([draft.name, record.savedAt, spec, size, plain])
     let png = this.draftPictures.get(key)
     if (!png) {
-      try {
-        png = renderView(gridFromDraft(draft), this.blockLooks(), spec, { maxSize: size, plain, title: /^[\x20-\x7e]+$/.test(draft.name) ? `Draft "${draft.name}"` : 'Draft' }).png
-      } catch (e) {
-        if (e instanceof GridError) throw new HttpError(400, 'bad_request', CAUSE_ONLY, undefined, e)
-        throw e
-      }
+      const title = /^[\x20-\x7e]+$/.test(draft.name) ? `Draft "${draft.name}"` : 'Draft'
+      png = accepted(GridError, 'bad_request', () => renderView(gridFromDraft(draft), this.blockLooks(), spec, { maxSize: size, plain, title }).png)
       this.draftPictures.set(key, png)
-      // When full, drop the one put in earliest
-      if (this.draftPictures.size > DRAFT_PICTURES_CACHED) this.draftPictures.delete(this.draftPictures.keys().next().value!)
     }
     // Once a draft is saved again the time in the URL changes (the panel includes savedAt), so a picture at a given
     // URL can safely be cached for a while
-    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'private, max-age=60' })
-    res.end(png)
+    this.send(res, 'image/png', png, { 'Cache-Control': 'private, max-age=60' })
   }
 
   /**
@@ -1892,26 +1764,13 @@ export class PanelServer {
    * (the same kind as for a draft's preview).
    */
   private structureModel(id: string, meta: number, tierText: string | null): unknown {
-    const machine = this.deps.structures?.get(id, meta)
-    if (!machine) throw new HttpError(404, 'not_found', N_('There is no structure for this multiblock'))
+    const machine = found(this.deps.structures?.get(id, meta), N_('There is no structure for this multiblock'))
     const tiers = StructureBook.tiersOf(machine)
     const tier = tierText === null || tierText === '' ? tiers[0]! : Number(tierText)
     const row = StructureBook.rowOf(machine, tier)
     if (!row) throw new HttpError(404, 'not_found', N_('This machine has no tier {{tier}}; it has: {{tiers}}'), { tier: String(tierText), tiers: tiers.map(String) })
-    let grid: VoxelGrid
-    try {
-      grid = gridFromBlocks({ x: 0, y: 0, z: 0, sx: row.size[0], sy: row.size[1], sz: row.size[2], palette: row.palette, runs: Array.from(row.runs) })
-    } catch (e) {
-      if (e instanceof GridError) throw new HttpError(400, 'bad_request', CAUSE_ONLY, undefined, e)
-      throw e
-    }
+    const grid = accepted(GridError, 'bad_request', () => gridFromBlocks({ x: 0, y: 0, z: 0, sx: row.size[0], sy: row.size[1], sz: row.size[2], palette: row.palette, runs: Array.from(row.runs) }))
     return { id: machine.id, meta: machine.meta, name: machine.name, tier, tiers, sameAs: row.tiers, controller: row.controller, blocks: row.blocks, info: machine.info, structureInfo: machine.structureInfo, ...this.model(grid) }
-  }
-
-  private draftModel(name: string): unknown {
-    const record = this.deps.design.drafts.get(name)
-    if (!record) throw new HttpError(404, 'not_found', N_('No such draft'))
-    return { name: record.draft.name, ...this.model(gridFromDraft(record.draft)) }
   }
 
   /**
@@ -1919,8 +1778,7 @@ export class PanelServer {
    * box, such as those the owner uploaded, give a 404.
    */
   private pictureModel(id: string): unknown {
-    const blocks = this.deps.pictures?.blocks(id)
-    if (blocks === undefined) throw new HttpError(404, 'not_found', N_('This picture has no 3D preview (it may have been cleaned up)'))
+    const blocks = found(this.deps.pictures?.blocks(id), N_('This picture has no 3D preview (it may have been cleaned up)'))
     try {
       return this.model(gridFromBlocks(blocks, DRAFT_MAX_SIDE))
     } catch (e) {
@@ -1939,16 +1797,14 @@ export class PanelServer {
     } catch {
       /* The file is gone: treat it as absent */
     }
-    if (!png) throw new HttpError(404, 'not_found', N_('There are no block textures'))
-    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'private, max-age=604800, immutable' })
-    res.end(png)
+    this.send(res, 'image/png', found(png, N_('There are no block textures')), FOR_GOOD)
   }
 
   /**
    * The picture of the skin it wears (64×64 PNG), for the panel to draw its face. Fetched from textures.minecraft.net
    * once and kept (skin.ts). An address whose v is the picture's hash may stay in the browser; any other is asked again.
    */
-  private async skinPicture(res: http.ServerResponse, url: URL): Promise<void> {
+  private async skinPicture({ q, res }: Call): Promise<void> {
     const skin = this.deps.config.get().bot.skin
     if (!skin) throw new HttpError(404, 'no_skin', N_('It wears the default skin; there is no skin picture'))
     const source = skinPictureSource(skin.value)
@@ -1958,36 +1814,30 @@ export class PanelServer {
       if (picture.reason === 'unreachable') throw new HttpError(503, 'unreachable', N_('Could not fetch the skin picture from Mojang: {{detail}}'), { detail: picture.detail })
       throw new HttpError(502, 'bad_answer', N_('Mojang did not answer with a skin picture: {{detail}}'), { detail: picture.detail })
     }
-    const lasting = url.searchParams.get('v') === source.hash
-    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': picture.png.length, 'Cache-Control': lasting ? 'private, max-age=604800, immutable' : 'private, no-cache' })
-    res.end(picture.png)
+    const lasting = q.get('v') === source.hash
+    this.send(res, 'image/png', picture.png, lasting ? FOR_GOOD : { 'Cache-Control': 'private, no-cache' })
   }
 
-  /** One image of the item icon atlas, unchanged. The URL carries a version, so the browser may keep it for good. */
-  private iconSheet(res: http.ServerResponse, url: URL): void {
-    const png = this.live.iconSheet(Number(url.searchParams.get('n') ?? 0))
-    if (!png) throw new HttpError(404, 'not_found', N_('No such item icon sheet'))
-    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'private, max-age=604800, immutable' })
-    res.end(png)
+  /** One image of the item icon atlas, unchanged. */
+  private iconSheet({ q, res }: Call): void {
+    this.send(res, 'image/png', found(this.live.iconSheet(Number(q.get('n') ?? 0)), N_('No such item icon sheet')), FOR_GOOD)
   }
 
   /** An image it looked at (from the conversation log). */
-  private pictureFile(res: http.ServerResponse, url: URL): void {
-    const bytes = this.deps.pictures?.get(url.searchParams.get('id') ?? '')
-    if (!bytes) throw new HttpError(404, 'not_found', N_('This picture has been cleaned up'))
-    res.writeHead(200, { 'Content-Type': pictureMediaType(bytes), 'Content-Length': bytes.length, 'Cache-Control': 'private, max-age=3600' })
-    res.end(bytes)
+  private pictureFile({ q, res }: Call): void {
+    const bytes = found(this.deps.pictures?.get(q.get('id') ?? ''), N_('This picture has been cleaned up'))
+    this.send(res, pictureMediaType(bytes), bytes, { 'Cache-Control': 'private, max-age=3600' })
   }
 
   private draftName(raw: unknown): string {
-    if (typeof raw !== 'string' || raw.length === 0) throw new HttpError(400, 'bad_request', N_('The draft name is required'))
+    if (typeof raw !== 'string' || raw.length === 0) throw bad(N_('The draft name is required'))
     return raw
   }
 
   private draftDelete(body: Record<string, unknown>): unknown {
     const name = this.draftName(body.name)
     const removed = this.deps.design.drafts.remove(name)
-    if (removed) this.deps.log.add({ kind: 'info', text: _('Draft {{name}} was deleted on the panel.', { name }) })
+    if (removed) this.note(_('Draft {{name}} was deleted on the panel.', { name }))
     return { removed, ...(this.draftList() as object) }
   }
 
@@ -1997,23 +1847,12 @@ export class PanelServer {
    */
   private async draftPublish(body: Record<string, unknown>): Promise<unknown> {
     const name = this.draftName(body.name)
-    const record = this.deps.design.drafts.get(name)
-    if (!record) throw new HttpError(404, 'not_found', N_('No such draft'))
-    const file = toSchematic(record.draft)
+    const { draft } = this.findDraft(name)
+    const file = toSchematic(draft)
     if (file.length > SCHEMATIC_MAX_BYTES) throw new HttpError(413, 'too_large', N_('As a schematic this draft is {{size}} MiB; a schematic is at most {{max}} MiB'), { size: (file.length / 1024 / 1024).toFixed(1), max: SCHEMATIC_MAX_BYTES / 1024 / 1024 })
-    let saved: Awaited<ReturnType<BridgeApi['blueprintPut']>>
-    try {
-      saved = await this.deps.bridge.blueprintPut(this.blueprintName(name), file.toString('base64'))
-    } catch (e) {
-      if (e instanceof BridgeError && e.code === 'bad_request') throw new HttpError(400, 'bad_blueprint', N_('The game side did not accept this schematic: {{message}}'), { message: e.message })
-      throw e
-    }
-    this.blueprintViews.forget(saved.name ?? this.blueprintName(name))
+    const saved = await this.putBlueprint(this.blueprintName(name), file.toString('base64'))
     const vars = { name, blocks: saved.blocks ?? '?' }
-    this.deps.log.add({
-      kind: 'info',
-      text: saved.blocks === 1 ? _('Draft {{name}} was published as a schematic on the panel (1 block).', vars) : _('Draft {{name}} was published as a schematic on the panel ({{blocks}} blocks).', vars),
-    })
+    this.note(saved.blocks === 1 ? _('Draft {{name}} was published as a schematic on the panel (1 block).', vars) : _('Draft {{name}} was published as a schematic on the panel ({{blocks}} blocks).', vars))
     return { saved }
   }
 
@@ -2025,33 +1864,17 @@ export class PanelServer {
   }
 
   private imageUpload(body: Record<string, unknown>): unknown {
-    const name = typeof body.name === 'string' ? body.name.trim() : ''
-    const data = typeof body.data === 'string' ? body.data : ''
-    if (data.length === 0) throw new HttpError(400, 'bad_request', N_('No image content was received'))
-    if (data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, 'bad_request', N_('The image content must be base64'))
-    try {
-      const saved = this.deps.design.images.save(name, Buffer.from(data, 'base64'))
-      this.deps.log.add({ kind: 'info', text: _('Image {{name}} was uploaded on the panel ({{width}}×{{height}}).', { name: saved.name, width: saved.width, height: saved.height }) })
-      return { saved, ...(this.imageList() as object) }
-    } catch (e) {
-      if (e instanceof DesignStoreError) throw new HttpError(400, 'bad_image', CAUSE_ONLY, undefined, e)
-      throw e
-    }
+    const data = base64Of(body.data, N_('No image content was received'), N_('The image content must be base64'))
+    const saved = accepted(DesignStoreError, 'bad_image', () => this.deps.design.images.save(textOf(body.name).trim(), Buffer.from(data, 'base64')))
+    this.note(_('Image {{name}} was uploaded on the panel ({{width}}×{{height}}).', { name: saved.name, width: saved.width, height: saved.height }))
+    return { saved, ...(this.imageList() as object) }
   }
 
   private imageDelete(body: Record<string, unknown>): unknown {
-    const name = typeof body.name === 'string' ? body.name : ''
+    const name = textOf(body.name)
     const removed = this.deps.design.images.remove(name)
-    if (removed) this.deps.log.add({ kind: 'info', text: _('Image {{name}} was deleted on the panel.', { name }) })
+    if (removed) this.note(_('Image {{name}} was deleted on the panel.', { name }))
     return { removed, ...(this.imageList() as object) }
-  }
-
-  /** The image itself (for <img> on the page). ImageStore checks the name, which can't leave the image directory. */
-  private imageFile(res: http.ServerResponse, url: URL): void {
-    const png = this.deps.design.images.png(url.searchParams.get('name') ?? '')
-    if (!png) throw new HttpError(404, 'not_found', N_('No such image'))
-    res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length })
-    res.end(png)
   }
 
   // ── Feedback book: feedback it recorded itself while working ──
@@ -2060,18 +1883,13 @@ export class PanelServer {
    * Filters in the URL: category is one of the five categories, status is new / seen / handled, or open (not handled
    * yet). Unknown values count as absent.
    */
-  private feedbackFilter(url: URL): { category?: FeedbackCategory; status?: FeedbackStatus | 'open' } {
-    const category = url.searchParams.get('category')
-    const status = url.searchParams.get('status')
-    const filter: { category?: FeedbackCategory; status?: FeedbackStatus | 'open' } = {}
-    if (category !== null && (FEEDBACK_CATEGORIES as readonly string[]).includes(category)) filter.category = category as FeedbackCategory
-    if (status === 'new' || status === 'seen' || status === 'handled' || status === 'open') filter.status = status
-    return filter
+  private feedbackFilter(q: URLSearchParams) {
+    return fields({ category: oneOf(...FEEDBACK_CATEGORIES), status: oneOf('new', 'seen', 'handled', 'open') })({ category: q.get('category'), status: q.get('status') })
   }
 
   /** The list: newest first, only with titles and the like; the attached context is in the details. */
-  private feedbackList(url: URL): unknown {
-    const all = this.deps.feedback.list(this.feedbackFilter(url))
+  private feedbackList(q: URLSearchParams): unknown {
+    const all = this.deps.feedback.list(this.feedbackFilter(q))
     const shown = all.slice(0, FEEDBACK_LIST_MAX)
     return {
       reports: shown.map((r) => ({ id: r.id, time: r.time, lastTime: r.lastTime, count: r.count, status: r.status, title: r.title, category: r.category })),
@@ -2081,40 +1899,28 @@ export class PanelServer {
     }
   }
 
-  private feedbackGet(id: string): FeedbackReport {
-    const report = this.deps.feedback.get(id)
-    if (!report) throw new HttpError(404, 'not_found', N_('The feedback book has no such entry'))
-    return report
+  private feedbackEntry(report: FeedbackReport | undefined): FeedbackReport {
+    return found(report, N_('The feedback book has no such entry'))
   }
 
   private feedbackStatus(body: Record<string, unknown>): unknown {
-    const status = body.status
-    if (typeof body.id !== 'string' || (status !== 'new' && status !== 'seen' && status !== 'handled')) {
-      throw new HttpError(400, 'bad_request', N_('id and status (new, seen or handled) are required'))
-    }
-    const report = this.deps.feedback.setStatus(body.id, status)
-    if (!report) throw new HttpError(404, 'not_found', N_('The feedback book has no such entry'))
-    this.overviewCache = undefined
-    return { report, unread: this.deps.feedback.unread() }
+    const status = oneOf('new', 'seen', 'handled')(body.status)
+    if (typeof body.id !== 'string' || !status) throw bad(N_('id and status (new, seen or handled) are required'))
+    return { report: this.feedbackEntry(this.deps.feedback.setStatus(body.id, status)), unread: this.deps.feedback.unread() }
   }
 
   /**
    * Exports to one JSON file: every entry that matches the filter, with its attached context. The owner hands the
    * whole package to someone else to look at.
    */
-  private feedbackExport(res: http.ServerResponse, url: URL): void {
-    const filter = this.feedbackFilter(url)
+  private feedbackExport({ q, res }: Call): void {
+    const filter = this.feedbackFilter(q)
     const reports = this.deps.feedback.list(filter)
     const now = new Date(this.now())
     const pad = (n: number): string => String(n).padStart(2, '0')
     const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`
     const text = `${JSON.stringify({ exportedAt: now.toISOString(), bot: this.deps.config.get().bot.name, filter, count: reports.length, reports }, null, 2)}\n`
-    res.writeHead(200, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Content-Disposition': `attachment; filename="aiplayer-feedback-${stamp}.json"`,
-      'Content-Length': Buffer.byteLength(text),
-    })
-    res.end(text)
+    this.send(res, 'application/json; charset=utf-8', text, { 'Content-Disposition': `attachment; filename="aiplayer-feedback-${stamp}.json"` })
   }
 
   // ── Settings: the bridge's port and token file, the panel password ──
@@ -2150,22 +1956,20 @@ export class PanelServer {
     if (this.deps.managed === true) throw new HttpError(409, 'managed', N_('The game server started this brain and gave it the connection to the game: there is nothing to set here'))
     const port = typeof body.port === 'string' && body.port.trim() !== '' ? Number(body.port) : body.port
     if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) {
-      throw new HttpError(400, 'bad_request', N_('The port must be a whole number from 1 to 65535'))
+      throw bad(N_('The port must be a whole number from 1 to 65535'))
     }
-    if (typeof body.tokenFile !== 'string') throw new HttpError(400, 'bad_request', N_('The token file path is required (it can be empty)'))
+    if (typeof body.tokenFile !== 'string') throw bad(N_('The token file path is required (it can be empty)'))
     const tokenFile = body.tokenFile.trim()
-    if (tokenFile.length > 1000 || /[\0\r\n]/.test(tokenFile)) throw new HttpError(400, 'bad_request', N_('The token file path is not valid'))
+    if (tokenFile.length > 1000 || /[\0\r\n]/.test(tokenFile)) throw bad(N_('The token file path is not valid'))
     this.deps.config.update((c) => {
       c.bridge.port = port
       c.bridge.tokenFile = tokenFile
     })
-    this.overviewCache = undefined
-    this.deps.log.add({
-      kind: 'info',
-      text: tokenFile
+    this.note(
+      tokenFile
         ? _('The bridge settings were changed on the panel: port {{port}}, token file {{file}}.', { port, file: tokenFile })
         : _('The bridge settings were changed on the panel: port {{port}}, no token file.', { port }),
-    })
+    )
     return this.settings()
   }
 
@@ -2173,7 +1977,7 @@ export class PanelServer {
    * Changes the panel password: the current one has to be given first. Afterwards all old logins are invalid, and
    * this browser gets a new session to go on with.
    */
-  private changePassword(req: http.IncomingMessage, res: http.ServerResponse, body: Record<string, unknown>): void {
+  private changePassword({ req, res, body }: Call): unknown {
     const key = req.socket.remoteAddress ?? 'unknown'
     const now = this.now()
     const wait = this.limiter.retryAfter(key, now)
@@ -2183,17 +1987,17 @@ export class PanelServer {
       this.limiter.fail(key, now)
       throw new HttpError(403, 'wrong_password', N_('The current password is wrong'))
     }
-    const next = typeof body.next === 'string' ? body.next : ''
-    if (next.length < PASSWORD_MIN_CHARS) throw new HttpError(400, 'bad_request', N_('The new password needs at least {{min}} characters'), { min: PASSWORD_MIN_CHARS })
+    const next = textOf(body.next)
+    if (next.length < PASSWORD_MIN_CHARS) throw bad(N_('The new password needs at least {{min}} characters'), { min: PASSWORD_MIN_CHARS })
     if (next.length > 200 || next !== next.trim() || /[\0\r\n]/.test(next)) {
-      throw new HttpError(400, 'bad_request', N_('The new password cannot start or end with a space or contain a line break, and is at most 200 characters'))
+      throw bad(N_('The new password cannot start or end with a space or contain a line break, and is at most 200 characters'))
     }
-    const updated = this.deps.config.update((c) => {
+    this.deps.config.update((c) => {
       c.panel.password = next
-    }).panel
-    this.deps.log.add({ kind: 'info', text: _('The panel password was changed on the panel; every other login is now signed out.') })
-    res.setHeader('Set-Cookie', sessionCookie(createSessionValue(updated.sessionSecret, updated.password, now), { secure: this.isSecure(req), name: sessionCookieName(req) }))
-    this.json(res, 200, { ok: true })
+    })
+    this.note(_('The panel password was changed on the panel; every other login is now signed out.'))
+    this.startSession(req, res, now)
+    return { ok: true }
   }
 
   // ── Memory ──
@@ -2208,7 +2012,7 @@ export class PanelServer {
 
   private memorySet(body: Record<string, unknown>): unknown {
     if (typeof body.key !== 'string' || typeof body.text !== 'string') {
-      throw new HttpError(400, 'bad_request', N_('key and text are required'))
+      throw bad(N_('key and text are required'))
     }
     try {
       this.deps.memory.set(body.key, body.text, this.now())
@@ -2223,7 +2027,7 @@ export class PanelServer {
   }
 
   private memoryDelete(body: Record<string, unknown>): unknown {
-    if (typeof body.key !== 'string') throw new HttpError(400, 'bad_request', N_('key is required'))
+    if (typeof body.key !== 'string') throw bad(N_('key is required'))
     this.deps.memory.delete(body.key)
     return this.memoryList()
   }
