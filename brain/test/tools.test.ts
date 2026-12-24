@@ -783,14 +783,14 @@ describe('task tools', () => {
         },
         {
           id: 't2', type: 'goto', state: 'failed', finishedAt: 90,
-          error: { code: 'unreachable', message: 'no way there without stacking blocks to climb on; one that stacks 2 exists (climb: true allows stacking them)', detail: { climbingBlocksWouldTake: 2 } },
+          error: { code: 'unreachable', message: 'no way to get there: the nearest a way gets is (-623,69,131); a way that stacks 2 blocks to climb on exists (climb: true allows it)', detail: { climbingBlocksWouldTake: 2 } },
           result: { block: { x: -623, y: 69, z: 131 }, dy: -4 },
         },
       ],
     })
     const text = (await s.run('task_status')).content
     assert.match(text, /t3 goto \[done\]; result: at \(-622,78,132\), feet at the height asked for; climbing blocks put down on the way: 2, still standing 1: \(-622,69,127\) minecraft:dirt, \(-622,70,127\) minecraft:dirt \(gone\); not taken back[^;]*: 1; dug out of the way: \(-625,68,128\) minecraft:grass/)
-    assert.match(text, /t2 goto \[failed\] error=unreachable: no way there without stacking blocks to climb on; one that stacks 2 exists \(climb: true allows stacking them\).*partial result: at \(-623,69,131\), feet 4 below the height asked for/)
+    assert.match(text, /t2 goto \[failed\] error=unreachable: no way to get there: the nearest a way gets is \(-623,69,131\); a way that stacks 2 blocks to climb on exists \(climb: true allows it\).*partial result: at \(-623,69,131\), feet 4 below the height asked for/)
   })
 
   it('Placing blocks without a meta means 0 (feedback book: the description said 0 by default while the body got "any kind will do", and steel pipe casings got mixed into the steel machine casings): every cell fill_area and place_blocks hand to the body has a meta, and a given one is used as it is', async (t) => {

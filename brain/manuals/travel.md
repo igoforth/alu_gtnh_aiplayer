@@ -18,7 +18,7 @@
 - go_to、go_to_player、follow_player 默认不垫方块。只有给了 climb: true，走不上去的地方才会在脚下叠泥土、圆石往上爬（身上要带着这些方块）。follow_player 跟不上时原地等，task_status 里它的那一行写着为什么（不垫块跟不上也写在那里）。
 - 上不去时 go_to 以 unreachable 失败，消息照实说为什么：
   - nothing to stand on at the destination：目标那一格站不住（脚下是空的、格子里有东西、头顶顶着）。消息里写着那几格是什么，多半是坐标给错了一格，或者目标在楼梯口的洞上。
-  - no way there without stacking blocks to climb on; one that stacks N exists：不垫方块上不去，垫 N 块能上。要不要垫你自己定，要垫就给 climb: true 再走一次。
+  - no way to get there: …; a way that stacks N blocks to climb on exists：走着只能到这句话里写的地方，垫 N 块能上。要不要垫你自己定，要垫就给 climb: true 再走一次。
   - no way to get there: the nearest a way gets is (x,y,z); the nearest floor past that and nearer the goal is (x,y,z), N blocks of open space away and M higher：走到哪里为止，以及从那里还得越过什么。有朝着目标、看过却不跳的跳跃时，后面接着写那一跳和不跳的原因：差多远落不到、挡路的方块，或落点的地面。跳不过去的空当或高度，要搭过去、垫方块上去，或者绕路。
 - 结果里写着到了哪、脚和你要的高度差几格（dy），路上垫了哪几块、现在还在不在，为了过去挖掉了哪几块。这些都留在世界里了：在别人的地方要说一声，或者回去收拾（dig_blocks）。
 - takeBack: true（和 climb: true 一起给）：到了以后把这次垫的、站在那里够得着的方块拆掉；脚下踩着的和够不着的照报坐标，结果里的 notTakenBack 是没拆的个数。

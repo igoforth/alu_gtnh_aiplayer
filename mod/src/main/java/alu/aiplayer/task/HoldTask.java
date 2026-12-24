@@ -184,7 +184,14 @@ public final class HoldTask extends Task {
         double ux = dx / len, uz = dz / len;
         double speed = p.motionX * ux + p.motionZ * uz;
         boolean runs = sprint && bot.motion.canSprint(p);
-        return bot.motion.leavesFooting(p, ux, uz, alu.aiplayer.nav.Leaps.nextStep(Math.max(0, speed), runs, bot.motion.pace(p)));
+        double step = alu.aiplayer.nav.Leaps.nextStep(Math.max(0, speed), runs, bot.motion.pace(p));
+        double sx = ux * step, sz = uz * step;
+        // Held by something beside it, the body does not go that way: floor that lies there is not ahead of it.
+        if (p.isCollidedHorizontally) {
+            if (Math.abs(p.posX - p.prevPosX) < 1.0e-4) sx = 0;
+            if (Math.abs(p.posZ - p.prevPosZ) < 1.0e-4) sz = 0;
+        }
+        return bot.motion.leavesFooting(p, sx, sz, 1);
     }
 
     /** A whole number names a column and means its middle; any other number is the point itself. */
