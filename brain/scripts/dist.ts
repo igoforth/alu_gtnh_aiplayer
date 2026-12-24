@@ -111,7 +111,7 @@ export function plannerReferences(sources: readonly ZipEntry[]): string[] {
   for (const source of sources) {
     const text = source.data.toString('utf8')
     for (const line of text.split('\n')) {
-      if (/^\s*import\s+type\b/.test(line)) continue
+      if (/^\s*(?:import|export)\s+type\b/.test(line)) continue
       for (const m of line.matchAll(/['"](?:\.\.\/)+vendor\/gtnh-planner\/([^'"]+)['"]/g)) found.add(m[1]!)
     }
   }
