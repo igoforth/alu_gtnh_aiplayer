@@ -35,7 +35,12 @@ public final class Drawers {
     public record Slot(
         int index,
         /** One item of the kind stored; null when the drawer is empty and unassigned. */
-        ItemStack prototype, int count, int room) {}
+        ItemStack prototype, int count, int room) {
+
+        public boolean holds() {
+            return prototype != null && count > 0;
+        }
+    }
 
     private static final String PKG = "com.jaquadro.minecraft.storagedrawers.";
     private static Class<?> tileClass, drawerClass;

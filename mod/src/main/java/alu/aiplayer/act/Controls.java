@@ -87,7 +87,7 @@ public final class Controls {
 
     /** GregTech's programmed-circuit setting: a ghost slot the player picks a number for. */
     private static boolean isCircuit(Object h) {
-        return Reflect.or(false, () -> Reflect.method(h.getClass(), "getGhostCircuitHandler") != null);
+        return Reflect.has(h, "getGhostCircuitHandler");
     }
 
     private static JsonObject describe(Object h) {

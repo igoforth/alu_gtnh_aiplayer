@@ -5,6 +5,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -17,6 +18,8 @@ public final class Reflect {
     private Reflect() {}
 
     private static final Map<Class<?>, Map<String, AccessibleObject>> KNOWN = new ConcurrentHashMap<>();
+
+    private static final Map<Class<?>, Set<String>> ABSENT = new ConcurrentHashMap<>();
 
     private interface Find {
 
@@ -49,6 +52,22 @@ public final class Reflect {
     public static Method method(Class<?> c, String name, Class<?>... parameters) throws ReflectiveOperationException {
         String key = parameters.length == 0 ? name + "()" : name + Arrays.toString(parameters);
         return (Method) known(c, key, () -> c.getMethod(name, parameters));
+    }
+
+    /** Whether the object has a public method of that name without parameters; the answer is kept too. */
+    public static boolean has(Object on, String method) {
+        Set<String> absent = ABSENT.get(on.getClass());
+        return (absent == null || !absent.contains(method)) && look(on.getClass(), method);
+    }
+
+    private static boolean look(Class<?> c, String method) {
+        try {
+            known(c, method, () -> c.getMethod(method));
+            return true;
+        } catch (ReflectiveOperationException e) {
+            ABSENT.computeIfAbsent(c, k -> ConcurrentHashMap.newKeySet()).add(method);
+            return false;
+        }
     }
 
     /** What a public method without parameters answers. */
