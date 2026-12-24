@@ -13,17 +13,15 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it as base } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { MethodStore } from '../src/store/methods.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { LINE_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
+import { FakeGame } from './agent-harness.ts'
 import { BENDER, MACERATOR, MIXER, P, R, RECIPES, chest, furnace, inside, installBase, stack, writePlanFixture } from './fixture-plan.ts'
 import type { Box } from './fixture-plan.ts'
 import { openPackData, tmpDir } from './helpers.ts'
+import { toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -54,19 +52,7 @@ function setup(init: Parameters<typeof installBase>[1] = {}) {
   const world = installBase(game, { boxes: STORE, ...init })
   const methods = new MethodStore(tmp.dir)
   let cap = 20_000
-  const ctx = (): ToolContext => ({
-    botName: 'Alu',
-    line: 'work',
-    bridge: new BridgeApi(game),
-    memory: new MemoryStore(tmp.dir, () => 300),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, `${tmp.dir}/manuals`),
-    packdata,
-    methods,
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
-    hooks: {},
-    now: () => 1_800_000_000_000,
-    maxResultChars: () => cap,
-  })
+  const ctx = (): ToolContext => toolContext(game, tmp.dir, { line: 'work', packdata, methods, maxResultChars: () => cap })
   const run = async (name: string, input: unknown) => {
     const res = await runTool(LINE_TOOLS.work, ctx(), name, input)
     return { ok: res.isError !== true, text: res.content, lines: res.content.split('\n'), data: res.data as any }

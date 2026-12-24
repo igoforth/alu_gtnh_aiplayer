@@ -17,7 +17,7 @@ import type { AgentHarness, MakeAgentOptions } from './agent-harness.ts'
 import { sleep, tmpDir, waitFor } from './helpers.ts'
 import { MockBridge } from './mock-bridge.ts'
 import { MOCK_SQUAD_MAX, MockSquad } from './mock-squad.ts'
-
+import { fails, ok } from './tool-harness.ts'
 
 function squadOf(opts: MakeAgentOptions = {}) {
   const shared = tmpDir()
@@ -86,18 +86,15 @@ describe('a squad: whispers', () => {
     assert.deepEqual(gone, { content: 'Beta did not get it: it is not in the game. A whisper does not wait for it.', isError: true })
     await lineCalls(alpha.h, 'talk', 'whisper', { player: 'Steve', message: 'hello' }, 'Alpha, say hello')
     assert.deepEqual(alpha.h.game.callsOf('bot.command').map((c) => c.command), ['tell Steve hello'])
-    const work = await lineCalls(alpha.h, 'work', 'whisper', { player: 'Beta', message: 'hello' })
-    assert.match(work.content, /^Not done: "whisper" is not yours\./)
+    await fails(lineCalls(alpha.h, 'work', 'whisper', { player: 'Beta', message: 'hello' }), /^Not done: "whisper" is not yours\./)
   })
 
   it('a body from before long whispers sends a short one as to a player, and refuses a long one', async () => {
     const { alpha } = squadOf()
     delete alpha.h.game.handlers['bot.tell']
-    const short = await lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'hello' }, 'Alpha, greet Beta')
-    assert.equal(short.isError, false)
+    await ok(lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'hello' }, 'Alpha, greet Beta'))
     assert.deepEqual(alpha.h.game.callsOf('bot.command').map((c) => c.command), ['tell Beta hello'])
-    const long = await lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'x'.repeat(300) }, 'Alpha, more')
-    assert.match(long.content, /^Not sent: the body on the game server is older than long whispers between bots/)
+    await fails(lineCalls(alpha.h, 'talk', 'whisper', { player: 'Beta', message: 'x'.repeat(300) }, 'Alpha, more'), /^Not sent: the body on the game server is older than long whispers between bots/)
   })
 
   it("a squad-mate's whisper wakes the talk line; a strange bot's does not, and neither does the mate's twenty-first in an hour", async () => {

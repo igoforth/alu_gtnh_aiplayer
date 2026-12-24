@@ -9,14 +9,10 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { describe, it as base, onTestFinished } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { BridgeError } from '../src/bridge/protocol.ts'
 import { DesignWorkspace, DraftError, decodePng, parseDraft } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
 import { sandboxSpawn } from '../src/script/sandbox.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
@@ -24,6 +20,7 @@ import { pythonMissing } from './fixture-pack.ts'
 import { encodePng, tmpDir } from './helpers.ts'
 import { readSchematic } from './mock-bridge.ts'
 import type { MockBlueprint } from './mock-bridge.ts'
+import { fails, ok, toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -40,23 +37,12 @@ function setup(opts: { packdata?: PackData; limits?: ConstructorParameters<typeo
     published.set(blueprint.name, blueprint)
     return { name: blueprint.name, size: blueprint.size, blocks: blueprint.cells.reduce((n, c) => n + (c === 0 ? 0 : 1), 0) }
   }
-  const ctx: ToolContext = {
-    botName: 'Alu',
-    bridge: new BridgeApi(game),
-    memory: new MemoryStore(tmp.dir, () => 300),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')),
-    design,
-    ...(opts.packdata ? { packdata: opts.packdata } : {}),
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
-    hooks: {},
-    now: () => NOW,
-  }
+  const ctx: ToolContext = toolContext(game, tmp.dir, { design, ...(opts.packdata ? { packdata: opts.packdata } : {}) })
   const run = (name: string, input: unknown = {}): Promise<ToolResult> => runTool(ALL_TOOLS, ctx, name, input, { maxResultChars: 30_000 })
   /** Runs a program; when it fails, the test fails with its error. */
   const program = async (code: string): Promise<string> => {
-    const res = await run('run_program', { code })
-    assert.equal(res.isError, undefined, res.content)
-    return res.content
+    const res = await ok(run('run_program', { code }))
+    return res
   }
   return { tmp, game, design, published, run, program }
 }
@@ -178,8 +164,7 @@ describe('designing with a program', () => {
     assert.equal(runtime.isError, true)
     assert.match(runtime.content, /^The program failed at line 4, column \d+: RangeError: set: y 5 is outside the blueprint \(y runs from 0 to 1\)\nCall stack: at roof line 4, column \d+; at line 6, column 1\nNothing was saved\./)
 
-    const badBlock = await s.run('run_program', { code: "blueprint(2, 2, 2).set(0, 0, 0, 'stone')" })
-    assert.match(badBlock.content, /TypeError: "stone" is not a block: write a registry name such as "minecraft:planks"/)
+    await fails(s.run('run_program', { code: "blueprint(2, 2, 2).set(0, 0, 0, 'stone')" }), /TypeError: "stone" is not a block: write a registry name such as "minecraft:planks"/)
     // What a failing program had saved before doesn't count either
     assert.match((await s.run('list_designs', { kind: 'drafts' })).content, /^There are no drafts\./)
   })
@@ -257,8 +242,7 @@ describe('designing with a program', () => {
     assert.match(res, /^- 1× chisel:marble\/3 "Marble Bricks"$/m)
     assert.match(res, /^- 1× minecraft:planks "橡木木板"$/m)
     // There is no quest book data here: looking it up gives an explanation instead of an empty result
-    const quests = await s.run('run_program', { code: 'return data.quests().length' })
-    assert.match(quests.content, /Error: the quests data is not loaded on this brain; data\.available\(\) says what is/)
+    await fails(s.run('run_program', { code: 'return data.quests().length' }), /Error: the quests data is not loaded on this brain; data\.available\(\) says what is/)
   })
 
   it('Without an item table and a table of block colors: the built-in 16 colors of wool and 16 of stained clay are used', async ({ s }) => {
@@ -273,29 +257,24 @@ describe('designing with a program', () => {
       b.set(0, 11, 0, 'minecraft:glass')
       b.save('tower')
     `)
-    const whole = await s.run('view_draft', { name: 'tower', along: 'y' })
-    assert.equal(whole.isError, undefined, whole.content)
-    assert.ok(whole.content.length < 6000, `the drawing stays within what one tool result may hold (${whole.content.length} characters)`)
-    assert.match(whole.content, /^Draft "tower": 40×12×30 \(x east-west × y up × z north-south\), 14400 block\(s\) of 4 kind\(s\)\./)
-    assert.match(whole.content, /^Not drawn: y (\d+) to 11\. Ask again with y1 and y2 to see them\.$/m)
-    const firstMissing = Number(/^Not drawn: y (\d+) to 11/m.exec(whole.content)![1])
-    assert.deepEqual(Object.keys(slices(whole.content)), Array.from({ length: firstMissing }, (_, y) => `y=${y}`))
+    const whole = await ok(s.run('view_draft', { name: 'tower', along: 'y' }))
+    assert.ok(whole.length < 6000, `the drawing stays within what one tool result may hold (${whole.length} characters)`)
+    assert.match(whole, /^Draft "tower": 40×12×30 \(x east-west × y up × z north-south\), 14400 block\(s\) of 4 kind\(s\)\./)
+    assert.match(whole, /^Not drawn: y (\d+) to 11\. Ask again with y1 and y2 to see them\.$/m)
+    const firstMissing = Number(/^Not drawn: y (\d+) to 11/m.exec(whole)![1])
+    assert.deepEqual(Object.keys(slices(whole)), Array.from({ length: firstMissing }, (_, y) => `y=${y}`))
 
     // Only the northwest corner of the top layer
-    const corner = await s.run('view_draft', { name: 'tower', along: 'y', y1: 11, x2: 3, z2: 1 })
-    assert.match(corner.content, /Rows run north to south \(z 0 to 1\), columns west to east \(x 0 to 3\)\./)
-    const top = slices(corner.content)['y=11']!
+    const corner = await ok(s.run('view_draft', { name: 'tower', along: 'y', y1: 11, x2: 3, z2: 1 }), /Rows run north to south \(z 0 to 1\), columns west to east \(x 0 to 3\)\./)
+    const top = slices(corner)['y=11']!
     assert.equal(top[0]!.length, 4)
     assert.notEqual(top[0]![0], top[0]![1], 'the glass block in the corner shows as its own letter')
     assert.equal(top[1], top[0]![1]!.repeat(4))
     // Seen from the west: each slice is north-south × height
-    const side = await s.run('view_draft', { name: 'tower', along: 'x', x1: 0, x2: 0 })
-    assert.match(side.content, /Upright slices seen from the west.*Rows run from the top down \(y 11 to 0\), columns north to south \(z 0 to 29\)\./)
-    assert.deepEqual(slices(side.content)['x=0']!.map((row) => row.length), Array(12).fill(30))
+    const side = await ok(s.run('view_draft', { name: 'tower', along: 'x', x1: 0, x2: 0 }), /Upright slices seen from the west.*Rows run from the top down \(y 11 to 0\), columns north to south \(z 0 to 29\)\./)
+    assert.deepEqual(slices(side)['x=0']!.map((row) => row.length), Array(12).fill(30))
 
-    const outside = await s.run('view_draft', { name: 'tower', y1: 40 })
-    assert.equal(outside.isError, true)
-    assert.match(outside.content, /y 40 to 11 is outside|y1 \(40\) is above y2 \(11\)/)
+    await fails(s.run('view_draft', { name: 'tower', y1: 40 }), /y 40 to 11 is outside|y1 \(40\) is above y2 \(11\)/)
     assert.equal((await s.run('view_draft', { name: 'nope' })).isError, true)
   })
 
@@ -363,8 +342,7 @@ describe('publishing a draft', () => {
       for (let i = 0; i < 300; i++) b.set(i % 20, 0, Math.floor(i / 20), 'somemod:block_' + i + '/' + (i % 16))
       b.save('many')
     `)
-    const res = await s.run('publish_draft', { name: 'many' })
-    assert.equal(res.isError, undefined, res.content)
+    await ok(s.run('publish_draft', { name: 'many' }))
     const got = s.published.get('many')!
     for (const i of [0, 1, 254, 255, 256, 257, 299]) {
       const kind = got.kinds[got.cells[(i % 20) + Math.floor(i / 20) * 20]!]!
@@ -400,12 +378,8 @@ describe('publishing a draft', () => {
 
   it("When the game doesn't accept the blueprint, its own words are told to the model; the draft isn't lost", async ({ s }) => {
     await s.program("blueprint(1, 1, 1).set(0, 0, 0, 'minecraft:stone').save('dot')")
-    s.game.handlers['blueprint.put'] = () => {
-      throw new BridgeError('bad_request', 'the plan is 300 high; the world is 256')
-    }
-    const res = await s.run('publish_draft', { name: 'dot' })
-    assert.equal(res.isError, true)
-    assert.equal(res.content, 'The game server did not accept the blueprint: the plan is 300 high; the world is 256. The draft is still there.')
+    s.game.refuse('blueprint.put', 'bad_request', 'the plan is 300 high; the world is 256')
+    assert.equal(await fails(s.run('publish_draft', { name: 'dot' })), 'The game server did not accept the blueprint: the plan is 300 high; the world is 256. The draft is still there.')
     assert.equal(s.design.drafts.list().length, 1)
     assert.equal((await s.run('publish_draft', { name: 'ghost' })).isError, true)
   })
@@ -599,9 +573,7 @@ describe('the sandbox', () => {
 
   it("Only one program runs at a time: while the last one isn't done, the second is told to wait", async ({ s }) => {
     const first = s.run('run_program', { code: 'const end = Date.now() + 400\nwhile (Date.now() < end) {}\nreturn 1' })
-    const second = await s.run('run_program', { code: 'return 2' })
-    assert.equal(second.isError, true)
-    assert.equal(second.content, 'Another program of yours is still running. Wait for it to finish.')
+    assert.equal(await fails(s.run('run_program', { code: 'return 2' })), 'Another program of yours is still running. Wait for it to finish.')
     assert.match((await first).content, /^Returned: 1$/m)
   })
 })

@@ -10,19 +10,17 @@ import type { WakePolicy, WakeState } from '../src/agent/wake.ts'
 import { WatcherScheduler, watcherEvent } from '../src/agent/watchers.ts'
 import type { WatcherFireMeta } from '../src/agent/watchers.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
-import { BridgeError } from '../src/bridge/protocol.ts'
 import { ConfigStore } from '../src/store/config.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { ReminderStore } from '../src/store/reminders.ts'
 import { MAX_WATCHERS, WatcherStore } from '../src/store/watchers.ts'
 import type { Watcher } from '../src/store/watchers.ts'
 import { otherLine, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/index.ts'
 import { watch } from '../src/tools/watchers.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame, makeAgent, reply } from './agent-harness.ts'
+import { FakeGame, makeAgent, reply } from './agent-harness.ts'
 import { sleep, tmpDir, waitFor } from './helpers.ts'
 import { panelClient, panelDeps, startPanel } from './panel-harness.ts'
+import { fails, ok, toolContext } from './tool-harness.ts'
 
 const it = base.extend('tmp', () => tmpDir())
 
@@ -324,9 +322,7 @@ describe('WatcherScheduler', () => {
     assert.equal(s.fired.length, 0)
 
     // Transient timeout must not increment errors either.
-    s.game.handlers['world.machines'] = () => {
-      throw new BridgeError('timeout', 'server lagged')
-    }
+    s.game.refuse('world.machines', 'timeout', 'server lagged')
     s.setNow(NOW + 100)
     await waitFor('retried after timeout', () => (s.store.get(watcher.id)?.lastCheckedAt ?? 0) >= NOW + 100)
     assert.equal(s.store.get(watcher.id)?.enabled, true)
@@ -336,9 +332,7 @@ describe('WatcherScheduler', () => {
 
   it('auto-disables watcher after N consecutive genuine hard errors and emits disabled notice', async () => {
     const s = setupScheduler({ maxConsecutiveErrors: 2 })
-    s.game.handlers['world.block'] = () => {
-      throw new BridgeError('bad_request', 'invalid coords')
-    }
+    s.game.refuse('world.block', 'bad_request', 'invalid coords')
     const { watcher } = s.scheduler.addWatcher({
       line: 'work',
       note: 'Broken target',
@@ -448,12 +442,8 @@ describe('watch tool & compatibility', () => {
   it('supports add (all kinds + label replace), list, remove, and blocks helpers', async ({ tmp }) => {
     const store = new WatcherStore(tmp.dir, { minIntervalMs: 10 })
     const game = new FakeGame()
-    const ctx: ToolContext = {
-      botName: 'Alu',
+    const ctx: ToolContext = toolContext(game, tmp.dir, {
       line: 'work',
-      bridge: new BridgeApi(game),
-      memory: new MemoryStore(tmp.dir, () => 2000),
-      manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')),
       reminders: { add: (dueAt, note, line) => { const w = store.addTime(dueAt, note, line, NOW); return { id: w.id, dueAt } } },
       watchers: {
         addWatcher: (input) => store.add(input),
@@ -461,34 +451,28 @@ describe('watch tool & compatibility', () => {
         remove: (id) => store.remove(id),
         removeByLabel: (label) => store.removeByLabel(label),
       },
-      hooks: {},
-      now: () => NOW,
-    }
+    })
 
-    const r1 = await runTool([watch], ctx, 'watch', {
+    await ok(runTool([watch], ctx, 'watch', {
       action: 'add',
       label: 'ebf',
       note: 'EBF idle',
       mode: 'edge',
       trigger: { kind: 'machine', at: { x: 1, y: 64, z: 2 }, state: 'idle' },
-    })
-    assert.equal(r1.isError, undefined)
-    assert.match(r1.content, /Watcher w1 added/)
+    }), /Watcher w1 added/)
 
-    const r2 = await runTool([watch], ctx, 'watch', {
+    await ok(runTool([watch], ctx, 'watch', {
       action: 'add',
       label: 'ebf',
       note: 'EBF 50%',
       trigger: { kind: 'machine', at: { x: 1, y: 64, z: 2 }, state: 'progress_gte', value: 0.5 },
-    })
-    assert.match(r2.content, /replaced w1/)
+    }), /replaced w1/)
 
-    const bad = await runTool([watch], ctx, 'watch', {
+    await fails(runTool([watch], ctx, 'watch', {
       action: 'add',
       note: 'Missing id',
       trigger: { kind: 'item_count', at: { x: 1, y: 64, z: 2 }, op: 'gte', count: 10 },
-    })
-    assert.equal(bad.isError, true)
+    }))
 
     // Set in the Nether without a dimension: it keeps looking there wherever the body goes; one that is named stays
     game.handlers['bot.status'] = () => ({ name: 'Alu', online: true, dim: -1 })
@@ -499,12 +483,9 @@ describe('watch tool & compatibility', () => {
       store.removeByLabel(label)
     }
 
-    const listed = await runTool([watch], ctx, 'watch', { action: 'list' })
-    assert.match(listed.content, /1 watcher\(s\)/)
-    assert.match(listed.content, /EBF 50%/)
+    await ok(runTool([watch], ctx, 'watch', { action: 'list' }), /1 watcher\(s\)/, /EBF 50%/)
 
-    const removed = await runTool([watch], ctx, 'watch', { action: 'remove', label: 'ebf' })
-    assert.equal(removed.isError, undefined)
+    await ok(runTool([watch], ctx, 'watch', { action: 'remove', label: 'ebf' }))
     assert.equal(store.list().length, 0)
 
     // Helpers cannot mutate watchers.

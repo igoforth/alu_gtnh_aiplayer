@@ -4,22 +4,19 @@
 // the model uses (both lines) and the panel's HTTP API.
 
 import assert from 'node:assert/strict'
-import path from 'node:path'
 import { describe, it as base } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { setFallbackLanguage } from '../src/i18n/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { LINE_TOOLS, runTool } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame, chat, helperCalls, lineCalls, makeAgent, modelCalls, reply, told } from './agent-harness.ts'
+import { FakeGame, chat, helperCalls, lineCalls, makeAgent, modelCalls, reply, told } from './agent-harness.ts'
 import { EBF, VF, buildGuidePackdata, pythonMissing } from './fixture-guide.ts'
 import { writeStructureFixture } from './fixture-structures.ts'
 import { openPackData, tmpDir } from './helpers.ts'
+import { ok, toolContext } from './tool-harness.ts'
 
 const it = base.extend('f', () => setup())
 
@@ -44,18 +41,7 @@ function setup(opts: { guide?: boolean } = {}): Fixture {
   // This is how it is set when the brain starts: items and fluids are both called by their display names
   useLocalNames(packdata.items, packdata.fluids)
   const game = new FakeGame()
-  const ctx = (line: LineName, cap: number): ToolContext => ({
-    botName: 'Alu',
-    line,
-    bridge: new BridgeApi(game),
-    memory: new MemoryStore(tmp.dir, () => 4000),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')),
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
-    packdata,
-    maxResultChars: () => cap,
-    hooks: {},
-    now: () => 0,
-  })
+  const ctx = (line: LineName, cap: number): ToolContext => toolContext(game, tmp.dir, { line, packdata, maxResultChars: () => cap, now: () => 0 })
   const call = async (name: string, input: unknown, line: LineName = 'work', cap = 20_000) => {
     const res = await runTool(LINE_TOOLS[line], ctx(line, cap), name, input)
     return { text: res.content, data: res.data as any, isError: res.isError === true }
@@ -451,12 +437,10 @@ describe.skipIf(skip)('the in-game guide: the work line and helpers', () => {
     const talk = await lineCalls(h, 'talk', 'read_guide', { id: VF.id, meta: VF.meta }, 'Alu how does the freezer work')
     assert.deepEqual([talk.isError, talk.content], [true, `Not done: "read_guide" is a helper's tool, not the talk line's. Put what you want to know to ask in plain words: a helper looks it up with read_guide and its answer comes back as that call's result.`])
     // Called in a program written by a helper: it gets the whole page, without the limit for a single result
-    const program = await helperCalls(h, 'run_program', { code: `const r = await tool('read_guide', { path: '${VF_PAGE}' }); return [r.ok, r.data.text.length, r.data.text.includes('第 40 条')]` }, 'Alu look again')
-    assert.match(program.content, /\[true,\d{4},true\]/)
+    await ok(helperCalls(h, 'run_program', { code: `const r = await tool('read_guide', { path: '${VF_PAGE}' }); return [r.ok, r.data.text.length, r.data.text.includes('第 40 条')]` }, 'Alu look again'), /\[true,\d{4},true\]/)
     // data.structure in a program takes machines by name: the Chinese name and the item table's English name
     // (ignoring case) both count
-    const named = await modelCalls(h, 'run_program', { code: `return [data.structure('工业高炉').meta, data.structure('electric blast furnace').name, data.structure('Fusion Reactor')]` }, 'Alu check the structure')
-    assert.match(named.content, /\[1000,"工业高炉",null\]/)
+    await ok(modelCalls(h, 'run_program', { code: `return [data.structure('工业高炉').meta, data.structure('electric blast furnace').name, data.structure('Fusion Reactor')]` }, 'Alu check the structure'), /\[1000,"工业高炉",null\]/)
   })
 
   it("When the guide was read, both lines' prompts have the same statement of facts: the pack has this guide, the owner sees the same one, it was written by people, and for recipes and structures the exported data counts; without the guide there is no such section", async () => {

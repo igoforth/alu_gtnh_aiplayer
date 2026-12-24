@@ -18,7 +18,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it as base } from 'vitest'
 import type { AgentSettings } from '../src/agent/agent.ts'
-import { BridgeError } from '../src/bridge/protocol.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { LIBRARY_INDEX_HEAD, LINE_TOOLS, modelToolSpecs } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
@@ -28,6 +27,7 @@ import { writeRecipeFixture } from './fixture-recipes.ts'
 import { encodePng, openPackData, tmpDir, waitFor, worldBlocksAnswer } from './helpers.ts'
 import { readBlueprintAnswer } from './mock-bridge.ts'
 import type { MockBlueprint } from './mock-bridge.ts'
+import { fails, ok } from './tool-harness.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -70,10 +70,9 @@ function setup(opts: { vision?: boolean; settings?: Partial<AgentSettings> } = {
  * fails with its error.
  */
 async function program(h: AgentHarness, code: string): Promise<any> {
-  const res = await modelCalls(h, 'run_program', { code })
-  assert.equal(res.isError, false, res.content)
-  const returned = /^Returned: (.*)$/ms.exec(res.content)
-  assert.ok(returned, res.content)
+  const res = await ok(modelCalls(h, 'run_program', { code }))
+  const returned = /^Returned: (.*)$/ms.exec(res)
+  assert.ok(returned, res)
   return JSON.parse(returned[1]!)
 }
 
@@ -151,8 +150,7 @@ describe('the list of tools the model gets', () => {
     // The body did nothing at all: no task, no command, no GUI action
     for (const method of ['task.start', 'task.cancel', 'bot.command', 'screen.click', 'blueprint.put']) assert.deepEqual(h.game.callsOf(method), [], method)
     // The work line calling those of the talk line is told in the same way that they aren't its own
-    const mine = await lineCalls(h, 'work', 'tell_worker', { text: 'Dig some dirt' })
-    assert.deepEqual([mine.isError, mine.content], [true, `Not done: "tell_worker" is the talk line's tool for handing you work and stopping you; you are the worker. To tell the talk line something, use report.`])
+    assert.equal(await fails(lineCalls(h, 'work', 'tell_worker', { text: 'Dig some dirt' })), `Not done: "tell_worker" is the talk line's tool for handing you work and stopping you; you are the worker. To tell the talk line something, use report.`)
   })
 
   it("The talk line directly calls a lookup it does not have, a program or start_helper (tool, library function, old name): it isn't run, and it is told truthfully that this is a helper's and to put the question to ask; the lookups in its own list run as usual", async ({ h }) => {
@@ -170,8 +168,7 @@ describe('the list of tools the model gets', () => {
       ['list_blueprints', {}],
     ]
     for (const [name, input] of tried) {
-      const res = await lineCalls(h, 'talk', name, input)
-      assert.deepEqual([res.isError, res.content], [true, `Not done: "${name}" is a helper's tool, not the talk line's. Put what you want to know to ask in plain words: a helper looks it up with ${name} and its answer comes back as that call's result.`], name)
+      assert.equal(await fails(lineCalls(h, 'talk', name, input)), `Not done: "${name}" is a helper's tool, not the talk line's. Put what you want to know to ask in plain words: a helper looks it up with ${name} and its answer comes back as that call's result.`)
     }
     const sending = await lineCalls(h, 'talk', 'start_helper', { task: 'Look up how steel plates are made' })
     assert.deepEqual([sending.isError, sending.content], [true, "Not done: the talk line's way to a helper is ask: put what you want looked up or worked out as its question. When the answer takes long, the helper goes on by itself and what it hands back wakes you."])
@@ -244,10 +241,8 @@ describe('the list of tools the model gets', () => {
     const fill = (await offered(h)).find((tool) => tool.name === 'fill_area')!.inputSchema as unknown as { required: string[]; properties: Record<string, Record<string, unknown>> }
     assert.deepEqual(fill.required, ['x1', 'y1', 'z1', 'x2', 'y2', 'z2', 'item'])
     assert.deepEqual([fill.properties.y1, fill.properties.shape!.enum], [{ type: 'integer', minimum: 0, maximum: 255 }, ['solid', 'hollow', 'walls']])
-    const empty = await modelCalls(h, 'fill_area', { x1: 0, y1: 64, z1: 0, x2: 1, y2: 64, z2: 1, item: '' })
-    assert.deepEqual([empty.isError, empty.content], [true, 'Invalid arguments for fill_area: item must not be empty'])
-    const missing = await modelCalls(h, 'withdraw_items', { container: { x: 1, y: 64 }, items: [{ count: 3 }] })
-    assert.deepEqual([missing.isError, missing.content], [true, 'Invalid arguments for withdraw_items: container.z is required; items[0].id is required'])
+    assert.equal(await fails(modelCalls(h, 'fill_area', { x1: 0, y1: 64, z1: 0, x2: 1, y2: 64, z2: 1, item: '' })), 'Invalid arguments for fill_area: item must not be empty')
+    assert.equal(await fails(modelCalls(h, 'withdraw_items', { container: { x: 1, y: 64 }, items: [{ count: 3 }] })), 'Invalid arguments for withdraw_items: container.z is required; items[0].id is required')
     assert.equal(h.game.callsOf('task.start').length, 0)
   })
 
@@ -495,8 +490,7 @@ describe('library functions: not in the list, called in programs', () => {
     assert.match(inProgram.list_drawers!, /^The drawer controller at \(1,64,1\) manages 2 drawer block\(s\): 2 of 4 slots hold something\. 2 slots:\n- \(2,64,1\) slot 0: 40× Coal /)
     assert.match(inProgram.check_blueprint!, /^Blueprint "hut" with its lowest corner at \(0,64,0\)\.\nBlueprint blocks in this range \(cells\): 10\n- done: 4 already in place\n- toPlace: 6 empty spots you can fill\n/)
     // Wrong arguments go through the same validation
-    const bad = await modelCalls(h, 'list_drawers', { x: 1 })
-    assert.deepEqual([bad.isError, bad.content], [true, 'Invalid arguments for list_drawers: y is required; z is required'])
+    assert.equal(await fails(modelCalls(h, 'list_drawers', { x: 1 })), 'Invalid arguments for list_drawers: y is required; z is required')
   })
 
   it("haul_items starts a task: called in a routine it waits until the task is done and gets its outcome; in run_program it can't be called and points to start_routine; called by the model directly it starts the task as usual", async ({ h }) => {
@@ -529,12 +523,10 @@ describe('library functions: not in the list, called in programs', () => {
     assert.ok(blind.length < 1250, `${blind.length} characters`)
     for (const old of OLD_NAMES) assert.equal(blind.includes(old), false, old)
 
-    const seeing = (await modelCalls(setup({ vision: true }), 'fly_to_the_moon')).content
-    assert.match(seeing, /Your tools: .*\bview_area\b.*\bview_image\b.*\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, .*, total_materials, planner\.$/)
+    await fails(modelCalls(setup({ vision: true }), 'fly_to_the_moon'), /Your tools: .*\bview_area\b.*\bview_image\b.*\. Library functions \(in a program: await tool\(name, input\)\): recent_chat, read_log, list_stock, .*, total_materials, planner\.$/)
 
     // Talk line: what is listed are its own tools; it runs no programs, so no library functions follow
-    const talk = (await lineCalls(setup({ vision: false }), 'talk', 'fly_to_the_moon')).content
-    assert.equal(talk, `There is no tool named "fly_to_the_moon". Your tools: ${TALK_TOOLS_LISTED.join(', ')}.`)
+    assert.equal(await fails(lineCalls(setup({ vision: false }), 'talk', 'fly_to_the_moon')), `There is no tool named "fly_to_the_moon". Your tools: ${TALK_TOOLS_LISTED.join(', ')}.`)
   })
 
   it("For a model that can't see pictures, the text and data of view_area and view_image can be had in a program: the range, how many of each block, what is on each layer; the size and main colors of an image", async () => {
@@ -587,9 +579,7 @@ describe('the merged tools', () => {
 
     // Without a connection to the game, blueprints can't be listed: says so truthfully and lists drafts and images as
     // usual
-    h.game.handlers['blueprint.list'] = () => {
-      throw new BridgeError('disconnected', 'bridge is not connected to the game server')
-    }
+    h.game.refuse('blueprint.list', 'disconnected', 'bridge is not connected to the game server')
     assert.deepEqual((await modelCalls(h, 'list_designs')).content.split('\n').slice(0, 2), ['The blueprints on the game server could not be listed (disconnected: bridge is not connected to the game server).', '1 draft(s), newest first:'])
   })
 
@@ -627,9 +617,8 @@ describe('what is in a blueprint (read_blueprint)', () => {
   }
   /** Runs a program that returns text with run_program (an example from a manual) and returns that text. */
   async function returned(h: AgentHarness, code: string): Promise<string> {
-    const res = await modelCalls(h, 'run_program', { code })
-    assert.equal(res.isError, false, res.content)
-    return /^Returned: ([\s\S]*)$/m.exec(res.content)![1]!
+    const res = await ok(modelCalls(h, 'run_program', { code }))
+    return /^Returned: ([\s\S]*)$/m.exec(res)![1]!
   }
   /** An example from the blueprint manual, in English or in the Chinese half of the pair. */
   const example = (title: string, file = 'blueprint.en.md'): string => {
@@ -718,8 +707,7 @@ describe('whispering with run_command', () => {
 describe('the value a program returns can be as long as a tool result', () => {
   it('A result of five thousand characters is given whole; once the owner lowers the "limit for a single tool result" it is cut at the new limit, stating how much there is, how much was given and how to get the rest', async () => {
     const code = `return 'x'.repeat(5000)`
-    const whole = await modelCalls(setup(), 'run_program', { code })
-    assert.match(whole.content, /^The program finished in [\d.]+ s\.\nReturned: x{5000}$/)
+    await ok(modelCalls(setup(), 'run_program', { code }), /^The program finished in [\d.]+ s\.\nReturned: x{5000}$/)
 
     const h = setup({ settings: { toolResultMaxChars: 1000 } })
     const cut = await modelCalls(h, 'run_program', { code })

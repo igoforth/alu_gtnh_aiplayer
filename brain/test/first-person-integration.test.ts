@@ -12,6 +12,7 @@ import type { ToolContext } from '../src/tools/index.ts'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { FakeGame, helperCalls, lineCalls, makeAgent } from './agent-harness.ts'
 import { encodePng, tmpDir, worldBlocksAnswer } from './helpers.ts'
+import { fails } from './tool-harness.ts'
 
 let executable: string | undefined
 try { executable = await chromeExecutable() } catch { /* Chrome is optional for all other brain functions. */ }
@@ -31,9 +32,7 @@ test('view_area eyes rejects contradictory cameras and unconfigured or canceled 
   assert.match((await runTool(ALL_TOOLS, ctx, 'view_area', { view: 'eyes', x1: 0 })).content, /only radius/)
   assert.match((await runTool(ALL_TOOLS, ctx, 'view_area', { view: 'eyes', radius: 32 })).content, /<= 31/)
   const neverRender = { render: async () => { throw new Error('must not render') } }
-  const canceled = await runTool(ALL_TOOLS, { ...ctx, firstPerson: neverRender, signal: controller.signal }, 'view_area', { view: 'eyes' })
-  assert.equal(canceled.isError, true)
-  assert.match(canceled.content, /canceled/)
+  await fails(runTool(ALL_TOOLS, { ...ctx, firstPerson: neverRender, signal: controller.signal }, 'view_area', { view: 'eyes' }), /canceled/)
   assert.deepEqual(game.callsOf('bot.snapshot'), [])
   assert.deepEqual(game.callsOf('task.start'), [])
 })

@@ -9,9 +9,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it as base } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { MethodStore } from '../src/store/methods.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { LINE_TOOLS, runTool } from '../src/tools/index.ts'
@@ -20,9 +17,10 @@ import { partMethodFor } from '../src/tools/methods.ts'
 import type { Method } from '../src/store/methods.ts'
 import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame, chat, makeAgent, told } from './agent-harness.ts'
+import { FakeGame, chat, makeAgent, told } from './agent-harness.ts'
 import { BENDER, P, R, RECIPES, chest, installBase, stack, writePlanFixture } from './fixture-plan.ts'
 import { openPackData, tmpDir } from './helpers.ts'
+import { toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -42,18 +40,7 @@ function setup(opts: { dir?: string; recipes?: Record<string, unknown>[] } = {})
   installBase(game, { boxes: [chest([stack(P.steelIngot, 20)])] })
   game.handlers['world.block'] = () => ({ id: 'gregtech:gt.blockmachines', meta: 221, name: 'Basic Bending Machine', loaded: true, tileEntity: true })
   const methods = new MethodStore(dir)
-  const ctx = (line: LineName): ToolContext => ({
-    botName: 'Alu',
-    line,
-    bridge: new BridgeApi(game),
-    memory: new MemoryStore(dir, () => 300),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, `${dir}/manuals`),
-    packdata,
-    methods,
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
-    hooks: {},
-    now: () => NOW,
-  })
+  const ctx = (line: LineName): ToolContext => toolContext(game, dir, { line, packdata, methods })
   const run = async (line: LineName, name: string, input: unknown) => {
     const res = await runTool(LINE_TOOLS[line], ctx(line), name, input)
     return { ok: res.isError !== true, text: res.content, lines: res.content.split('\n'), data: res.data as any }

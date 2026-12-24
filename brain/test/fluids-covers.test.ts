@@ -16,6 +16,7 @@ import { useLocalNames } from '../src/tools/format.ts'
 import { makeAgent, modelCalls } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { openPackData, tmpDir } from './helpers.ts'
+import { fails, ok } from './tool-harness.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -153,9 +154,8 @@ function setup(settings: { toolResultMaxChars?: number } = {}): AgentHarness {
 
 /** The model runs a program with run_program; returns the value it returned (JSON). */
 async function program(h: AgentHarness, code: string): Promise<any> {
-  const res = await modelCalls(h, 'run_program', { code })
-  assert.equal(res.isError, false, res.content)
-  return JSON.parse(/^Returned: (.*)$/ms.exec(res.content)![1]!)
+  const res = await ok(modelCalls(h, 'run_program', { code }))
+  return JSON.parse(/^Returned: (.*)$/ms.exec(res)![1]!)
 }
 
 const COVER_NOTE =
@@ -175,7 +175,7 @@ describe('what is inside covers', () => {
     // Fetch it as written, then put it back: container reaches the body unchanged with side and sneak
     await modelCalls(h, 'withdraw_items', { container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322, count: 1 }] })
     await modelCalls(h, 'deposit_items', { container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322 }] })
-    assert.deepEqual(h.game.callsOf('task.start').map((p) => p.task), [
+    assert.deepEqual(h.game.tasks, [
       { type: 'withdraw', container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322, count: 1 }], dig: false },
       { type: 'deposit', container: { ...SOLIDIFIER, side: 'west', sneak: true }, items: [{ id: GT, meta: 32322 }], dig: false },
     ])
@@ -197,15 +197,13 @@ describe('what is inside covers', () => {
   })
 
   it("Opening a cover's own screen: open_screen passes on which face, which point and whether to sneak to the body; when the block isn't given it says so", async ({ h }) => {
-    const opened = await modelCalls(h, 'open_screen', { at: SOLIDIFIER, side: 'west', sneak: true })
-    assert.match(opened.content, /^Screen "Basic Item Holder"/)
+    await ok(modelCalls(h, 'open_screen', { at: SOLIDIFIER, side: 'west', sneak: true }), /^Screen "Basic Item Holder"/)
     await modelCalls(h, 'open_screen', { at: SOLIDIFIER, side: 'up', hit: { x: 0.5, y: 1, z: 0.25 } })
     assert.deepEqual(h.game.callsOf('screen.open'), [
       { bot: 'Alu', ...SOLIDIFIER, side: 'west', sneak: true },
       { bot: 'Alu', ...SOLIDIFIER, side: 'up', hit: { x: 0.5, y: 1, z: 0.25 } },
     ])
-    const lost = await modelCalls(h, 'open_screen', { side: 'west', sneak: true })
-    assert.deepEqual([lost.isError, lost.content], [true, '"side" and "hit" say how to click a block: give the block as "at".'])
+    assert.equal(await fails(modelCalls(h, 'open_screen', { side: 'west', sneak: true })), '"side" and "hit" say how to click a block: give the block as "at".')
   })
 
   it('Looking at a machine, at a stretch of containers and at the machines nearby: the covers on each face and what is in them are all listed, with how to reach them; the stock table counts what is in covers', async ({ h }) => {
@@ -433,8 +431,7 @@ describe('fluids', () => {
 
 describe("all of a block's data (inspect_block's detail)", () => {
   it('Looking into why an output hatch is empty and still says "not enough output space": what it says itself and all the data in its save are given as they are (the locked fluid is in there), with the display names of internal names; path looks at only a part', async ({ h }) => {
-    const plain = (await modelCalls(h, 'inspect_block', HATCH)).content
-    assert.equal(plain, '(-518,70,58): gregtech:gt.blockmachines "Output Hatch (HV)" [solid, tileEntity, inventory] hardness 2\ntank: empty (holds up to 16000 mB)')
+    assert.equal(await ok(modelCalls(h, 'inspect_block', HATCH)), '(-518,70,58): gregtech:gt.blockmachines "Output Hatch (HV)" [solid, tileEntity, inventory] hardness 2\ntank: empty (holds up to 16000 mB)')
     const detail = await modelCalls(h, 'inspect_block', { ...HATCH, detail: true })
     assert.deepEqual(detail.content.split('\n'), [
       '(-518,70,58): gregtech:gt.blockmachines "Output Hatch (HV)" [solid, tileEntity, inventory] hardness 2',

@@ -17,6 +17,7 @@ import { useLocalNames } from '../src/tools/format.ts'
 import { lineCalls, makeAgent, modelCalls, reply, taskEnded, told } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { openPackData, tmpDir, waitFor } from './helpers.ts'
+import { fails, ok, without } from './tool-harness.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -174,8 +175,7 @@ describe('controls on a screen besides the slots', () => {
 
   it('Set: choosing an option, a number, a text, and a switch as true or false: the body gets the value in its own type (true/false as true/false, numbers as numbers); the screen that comes back has the new value', async ({ h }) => {
     await modelCalls(h, 'open_screen', { at: EXTRACTOR })
-    const mode = (await modelCalls(h, 'use_control', { key: 'outputMode', value: 'FLUIDS' })).content
-    assert.match(mode, /\n- outputMode:0 \[choice\]: "FLUIDS" of NONE, ITEMS, FLUIDS\n/)
+    await ok(modelCalls(h, 'use_control', { key: 'outputMode', value: 'FLUIDS' }), /\n- outputMode:0 \[choice\]: "FLUIDS" of NONE, ITEMS, FLUIDS\n/)
     await modelCalls(h, 'use_control', { key: 'limit', value: 64 })
     await modelCalls(h, 'use_control', { key: 'label', value: '钢水' })
     const sw = (await modelCalls(h, 'use_control', { key: 'fluidAutoOutput:0', panel: PANEL, value: true })).content
@@ -202,8 +202,7 @@ describe('controls on a screen besides the slots', () => {
       [{ key: 'limit', value: 5, right: true }, '"right" and "shift" are for pressing; with "value" the control is set, not pressed.'],
     ]
     for (const [input, expected] of cases) {
-      const res = await modelCalls(h, 'use_control', input)
-      assert.deepEqual([res.isError, res.content], [true, expected], JSON.stringify(input))
+      assert.equal(await fails(modelCalls(h, 'use_control', input)), expected)
     }
     assert.deepEqual(h.state, { autoOutput: false, coverOpen: false, mode: 'NONE', limit: 0, label: '' })
   })
@@ -274,17 +273,13 @@ describe('controls on a screen besides the slots', () => {
   })
 
   it('Pressing without a screen open: it is told to open one first', async ({ h }) => {
-    h.game.handlers['screen.press'] = () => {
-      throw new BridgeError('bad_request', 'no screen is open; open one first')
-    }
-    const res = await modelCalls(h, 'use_control', { key: 'fluidAutoOutput' })
-    assert.deepEqual([res.isError, res.content], [true, 'No screen is open: open_screen opens one and lists its controls.'])
+    h.game.refuse('screen.press', 'bad_request', 'no screen is open; open one first')
+    assert.equal(await fails(modelCalls(h, 'use_control', { key: 'fluidAutoOutput' })), 'No screen is open: open_screen opens one and lists its controls.')
   })
 
   it('A screen without any controls (not made that way): only the slots are listed, without making up a section; with neither slots nor controls that is said truthfully', async ({ h }) => {
     h.game.handlers['screen.open'] = () => ({ open: true, screen: 'Chest', slotCount: 63, slots: [{ slot: 0, item: PLATE }] })
-    const chest = (await modelCalls(h, 'open_screen', { at: EXTRACTOR })).content
-    assert.equal(/controls/i.test(chest), false)
+    await ok(modelCalls(h, 'open_screen', { at: EXTRACTOR }), without(/controls/i))
     h.game.handlers['screen.open'] = () => ({ open: true, screen: 'Odd', slotCount: 36, slots: [] })
     assert.equal((await modelCalls(h, 'open_screen', { at: EXTRACTOR })).content.split('\n')[1], 'It has no slots of its own, and lists no other controls (a screen whose buttons are not listed cannot be pressed from here).')
   })
@@ -365,11 +360,8 @@ describe("the server's own protection", () => {
     // The body's own words on the test server (spawn-protection=1, spawn at (-136, 154))
     const said =
       "opening that was refused: the server's spawn protection covers the block at (-137,70,154): in the overworld, within 1 block(s) of the world spawn (-136, 154), that is x -137 to -135 and z 153 to 155 at every height, a player who is not a server operator can neither click, dig nor place, and the bot is not an operator"
-    h.game.handlers['screen.open'] = () => {
-      throw new BridgeError('denied', said)
-    }
-    const res = await modelCalls(h, 'open_screen', { at: { x: -137, y: 70, z: 154 } })
-    assert.deepEqual([res.isError, res.content], [true, `denied: ${said} (The server refused this; asking again gives the same answer.)`])
+    h.game.refuse('screen.open', 'denied', said)
+    assert.equal(await fails(modelCalls(h, 'open_screen', { at: { x: -137, y: 70, z: 154 } })), `denied: ${said} (The server refused this; asking again gives the same answer.)`)
   })
 })
 

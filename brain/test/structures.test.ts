@@ -7,16 +7,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it as base } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
 import { DesignWorkspace } from '../src/design/index.ts'
 import { loadPackData } from '../src/packdata/index.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { ALL_TOOLS, QUERY_TOOLS, modelToolSpecs, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
 import { S, writeStructureFixture } from './fixture-structures.ts'
 import { tmpDir } from './helpers.ts'
+import { toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -50,16 +48,9 @@ function setup(opts: { structures?: boolean; badLine?: boolean } = {}) {
     }
     return { x: x0, y: y0, z: z0, sx: x1 - x0 + 1, sy: y1 - y0 + 1, sz: z1 - z0 + 1, palette, runs, unloaded: 0 }
   }
-  const ctx: ToolContext = {
-    botName: 'Alu',
-    bridge: new BridgeApi(game),
-    memory: new MemoryStore(tmp.dir, () => 300),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, `${tmp.dir}/manuals`),
+  const ctx: ToolContext = toolContext(game, tmp.dir, {
     design: new DesignWorkspace({ dataDir: tmp.dir, now: () => 1_800_000_000_000, packdata }),
     packdata,
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
-    hooks: {},
-    now: () => 1_800_000_000_000,
     // A program in run_program calls a tool: as in the brain (queryFromProgram in agent.ts), only those that look
     // things up, with the model's tools plus the library functions as the table
     queryFromProgram: async (name, input) => {
@@ -67,7 +58,7 @@ function setup(opts: { structures?: boolean; badLine?: boolean } = {}) {
       const res = await lib(name, input)
       return { ok: res.isError !== true, text: res.content, ...(res.data !== undefined ? { data: res.data } : {}) }
     },
-  }
+  })
   /**
    * This is the step a library function goes through when a program calls it (agent.ts and routine.ts both use
    * runTool: found by name, tools and library functions alike).

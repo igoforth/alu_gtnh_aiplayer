@@ -6,7 +6,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it as base } from 'vitest'
-import { BridgeError } from '../src/bridge/protocol.ts'
 import { FEEDBACK_LIMITS, FeedbackStore } from '../src/store/feedback.ts'
 import type { FeedbackContext, FeedbackInput } from '../src/store/feedback.ts'
 import { chat, makeAgent, reply, taskEnded, sentToTalk, told } from './agent-harness.ts'
@@ -38,9 +37,7 @@ describe('feedback book: submitting', () => {
     const h = makeAgent({ feedback: s.book })
     // A task failing with no_material wakes it; it looks up an item and the tool reports an error; it records an
     // entry and then tells the owner as usual
-    h.game.handlers['item.search'] = () => {
-      throw new BridgeError('internal', 'NullPointerException in ItemSearch')
-    }
+    h.game.refuse('item.search', 'internal', 'NullPointerException in ItemSearch')
     h.llm.enqueue(
       reply('', [{ name: 'find_item', input: { query: 'stone bricks' } }]),
       reply('', [{ name: 'report_problem', input: REPORT }]),

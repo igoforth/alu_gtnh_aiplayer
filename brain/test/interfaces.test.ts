@@ -2,13 +2,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { it as base } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
+import { FakeGame } from './agent-harness.ts'
 import { openPackData, tmpDir } from './helpers.ts'
+import { ok, without, toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -46,29 +44,22 @@ function setup(dualUse = false) {
     source: 'installed Vending Machine TradeDatabase', scope: 'static trade rules, not current player unlocks',
     trades: [{ group: 'ccb88bf2-9868-4b3f-b8de-62b500cf79c5', cooldownSeconds: 1200, maxTrades: -1, currency: [{ type: 'smith', value: 50 }], requirements: [{ name: 'betterquesting', questId: '00000000-0000-0000-0000-000000000339' }], products: [{ ...copper, count: 64 }], inputs: [{ id: 'gregtech:gt.metaitem.03', meta: 5035, count: 64 }], nonConsumedItems: [] }],
   })
-  const ctx: ToolContext = {
-    botName: 'Alu', bridge: new BridgeApi(game), packdata,
-    memory: new MemoryStore(tmp.dir, () => 300), manuals: new ManualStore(DEFAULT_MANUALS_DIR, `${tmp.dir}/manuals`),
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) }, hooks: {}, now: () => 1800000000000,
-  }
+  const ctx: ToolContext = toolContext(game, tmp.dir, { packdata })
   return { game, packdata, run: (name: string, input: unknown = {}) => runTool(ALL_TOOLS, ctx, name, input, { maxResultChars: 20000 }) }
 }
 
 it("Preparing an empty-handed left click fails with 0 clicks: it reports that nothing was clicked, and doesn't take the missing left flag for an old body's right click", async ({ s }) => {
-  s.game.handlers['task.list'] = () => ({ active: null, queue: [], recent: [{
+  s.game.ended({
     id: 'f49', type: 'use', state: 'failed', params: { on: { x: 1, y: 64, z: 1 }, left: true },
     error: { code: 'inventory_full', message: 'no empty hotbar slot to click with an empty hand' },
     result: { used: 'an empty hand', clicks: 0, gained: [], lost: [], freeSlots: 9 },
-  }] })
-  const answer = await s.run('task_status')
-  assert.match(answer.content, /no click was made \(left click requested\)/)
-  assert.doesNotMatch(answer.content, /older than|RIGHT click|right-clicked/)
+  })
+  await ok(s.run('task_status'), /no click was made \(left click requested\)/, without(/older than|RIGHT click|right-clicked/))
 })
 
 it('open_screen gives the item, block and sneaking context to the body together, and the screen stays open for clicking', async ({ s }) => {
   s.game.handlers['screen.open'] = () => ({ open: true, screen: 'ContainerOreFinder', slots: [{ slot: 0 }], slotCount: 37 })
-  const answer = await s.run('open_screen', { item: { id: 'ifu:ifu_buildingKit' }, at: { x: 301, y: 79, z: 300 }, side: 'up', sneak: true })
-  assert.match(answer.content, /ContainerOreFinder.*is open/)
+  await ok(s.run('open_screen', { item: { id: 'ifu:ifu_buildingKit' }, at: { x: 301, y: 79, z: 300 }, side: 'up', sneak: true }), /ContainerOreFinder.*is open/)
   assert.deepEqual(s.game.callsOf('screen.open'), [{ bot: 'Alu', item: { id: 'ifu:ifu_buildingKit' }, x: 301, y: 79, z: 300, side: 'up', sneak: true }])
 })
 

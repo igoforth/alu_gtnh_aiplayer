@@ -7,18 +7,16 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it as base } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
 import { itemLines } from '../src/packdata/icons.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { LINE_TOOLS, runTool } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
+import { FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
+import { toolContext } from './tool-harness.ts'
 
 const it = base.extend('f', () => setup())
 
@@ -116,17 +114,7 @@ function setup(opts: { tooltips?: boolean; sha?: 'same' | 'other' | 'none' } = {
   const log: string[] = []
   const packdata = loadPackData(dir, (m) => log.push(m))
   useLocalNames(packdata.items, packdata.fluids)
-  const ctx = (line: LineName): ToolContext => ({
-    botName: 'Alu',
-    line,
-    bridge: new BridgeApi(new FakeGame()),
-    memory: new MemoryStore(tmp.dir, () => 4000),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')),
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
-    packdata,
-    hooks: {},
-    now: () => 0,
-  })
+  const ctx = (line: LineName): ToolContext => toolContext(new FakeGame(), tmp.dir, { line, packdata, now: () => 0 })
   const find = async (input: unknown, line: LineName = 'work') => {
     const res = await runTool(LINE_TOOLS[line], ctx(line), 'find_item', input)
     return { text: res.content, data: res.data as any, isError: res.isError === true }

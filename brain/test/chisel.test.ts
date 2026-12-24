@@ -13,6 +13,7 @@ import { DesignWorkspace } from '../src/design/index.ts'
 import { makeAgent, modelCalls } from './agent-harness.ts'
 import type { AgentHarness } from './agent-harness.ts'
 import { openPackData, tmpDir } from './helpers.ts'
+import { ok } from './tool-harness.ts'
 
 const it = base.extend('h', () => setup())
 
@@ -70,17 +71,15 @@ function setup(opts: { carving?: boolean } = {}): AgentHarness & { loaded: strin
 
 /** The model runs a program with run_program; returns the value it returned (JSON). */
 async function program(h: AgentHarness, code: string): Promise<any> {
-  const res = await modelCalls(h, 'run_program', { code })
-  assert.equal(res.isError, false, res.content)
-  return JSON.parse(/^Returned: (.*)$/ms.exec(res.content)![1]!)
+  const res = await ok(modelCalls(h, 'run_program', { code }))
+  return JSON.parse(/^Returned: (.*)$/ms.exec(res)![1]!)
 }
 
 describe('chisel groups', () => {
   it('Looking up how a pattern is made: when the recipe book has no recipe for it, it says truthfully in which chisel group it is, what else is in the group and how a chisel is used; all variants are in way "chisel" and in data', async ({ h }) => {
     assert.ok(h.loaded.includes('Chisel groups: 2 groups, 7 blocks (skipped 1 unreadable line).'), h.loaded.join('\n'))
-    const res = await modelCalls(h, 'find_recipes', { id: 'chisel:nucrete', meta: 3 })
-    assert.equal(res.isError, false)
-    assert.deepEqual(res.content.split('\n'), [
+    const res = await ok(modelCalls(h, 'find_recipes', { id: 'chisel:nucrete', meta: 3 }))
+    assert.deepEqual(res.split('\n'), [
       'No recipe in the recipe book makes Nucrete [chisel:nucrete/3]. It is made another way:',
       `Chisel — Nucrete [chisel:nucrete/3] is one of the 4 blocks of chisel group "nucrete": a chisel turns any block of the group into any other block of the same group (${COST}).`,
       '   It can be chiselled from any of the other 3: chisel:nucrete/0–2 "Nucrete".',
@@ -121,8 +120,7 @@ describe('chisel groups', () => {
       '   The group also takes anything under the ore name cobblestone: such a block can be chiselled into Cracked Cobblestone Bricks [chisel:cobblestone/2] too.',
     ])
     // When finding items: things in a group are marked with the group they are in
-    const found = (await modelCalls(h, 'find_item', { query: 'Nucrete', limit: 1 })).content
-    assert.match(found, /\n- Nucrete \[chisel:nucrete\]: 1 recipe\(s\) make it; used in none; chisel group "nucrete"$/)
+    await ok(modelCalls(h, 'find_item', { query: 'Nucrete', limit: 1 }), /\n- Nucrete \[chisel:nucrete\]: 1 recipe\(s\) make it; used in none; chisel group "nucrete"$/)
   })
 
   it("Looking up what something is good for: besides the recipes that use it, it lists what in its group it can be chiselled into; something that only carries the ore name and isn't in the group can be chiselled into that group too", async ({ h }) => {

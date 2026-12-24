@@ -16,14 +16,12 @@ import type { DescribedRecipe, FactoryProject, ReportSummary } from '../src/plan
 import type { PlannerRecord } from '../src/planner/store.ts'
 import { PlannerWorkspace } from '../src/planner/workspace.ts'
 import type { PlannerReadResult } from '../src/planner/workspace.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { useLocalNames } from '../src/tools/format.ts'
 import { ALL_TOOLS, runTool } from '../src/tools/index.ts'
-import type { ToolContext } from '../src/tools/types.ts'
-import { DEFAULT_MANUALS_DIR } from './agent-harness.ts'
 import { writeRecipeFixture } from './fixture-recipes.ts'
 import { openPackData, tmpDir } from './helpers.ts'
+import { FakeGame } from './agent-harness.ts'
+import { fails, ok, toolContext } from './tool-harness.ts'
 
 const test = base.extend('s', () => setup())
 
@@ -39,12 +37,7 @@ function setup(local: boolean | string = true) {
   const planner = new PlannerWorkspace({ directory, engine, packdata })
   const calls: string[] = []
   const bridge = new BridgeApi({ async request(method) { calls.push(method); throw new Error('Offline: there is no game bridge in this test.') } })
-  const ctx: ToolContext & { planner: PlannerWorkspace } = {
-    botName: 'Alu', bridge, planner, packdata,
-    memory: new MemoryStore(dir, () => 300),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(dir, 'manuals')),
-    reminders: { add() { throw new Error('Planning must not create reminders.') } }, hooks: {}, now: Date.now,
-  }
+  const ctx = toolContext(new FakeGame(), dir, { bridge, planner, packdata, reminders: { add() { throw new Error('Planning must not create reminders.') } }, now: Date.now })
   const run = (input: unknown) => runTool(ALL_TOOLS, ctx, 'planner', input, { maxResultChars: 3000 })
   return { dir, directory, engine, planner, packdata, ctx, calls, run }
 }
@@ -96,9 +89,7 @@ test('native local describe → construct → solve → read → constrain again
   assert.ok(explanation(first.data).externalInputs.length > 0)
   assert.match(first.content, /External input assumptions: [1-9]/)
   const originalExport = await s.planner.export(record(first.data).id)
-  const summary = await s.run({ action: 'read', id: record(first.data).id })
-  assert.equal(summary.isError, undefined, summary.content)
-  assert.match(summary.content, /External input assumptions: [1-9]/)
+  await ok(s.run({ action: 'read', id: record(first.data).id }), /External input assumptions: [1-9]/)
   const changed = structuredClone(project)
   changed.storages!.find((storage) => storage.id === 'product')!.targetPerSecond = 2
   const second = await s.run({ action: 'solve', project: changed, parentId: record(first.data).id })
@@ -161,8 +152,7 @@ test('timeout, rejection and cancellation are saved as failed analyses; the next
   assert.equal(record(timed.data).outcome, 'failed')
   assert.equal(record(timed.data).error?.code, 'timeout')
   assert.equal(record(timed.data).report, null)
-  const timeoutRead = await s.run({ action: 'read', id: record(timed.data).id })
-  assert.match(timeoutRead.content, /ERROR timeout/)
+  await ok(s.run({ action: 'read', id: record(timed.data).id }), /ERROR timeout/)
   const controller = new AbortController()
   const running = s.planner.solve(project, { signal: controller.signal })
   controller.abort()
@@ -190,7 +180,7 @@ test('a helper sandbox program can construct and calculate native projects using
     const result = await runTool(ALL_TOOLS, s.ctx, name, input)
     return { ok: !result.isError, text: result.content, ...(result.data !== undefined ? { data: result.data } : {}) }
   }
-  const result = await runTool(ALL_TOOLS, s.ctx, 'run_program', {
+  await ok(runTool(ALL_TOOLS, s.ctx, 'run_program', {
     timeout: 30,
     code: `
       const described = await tool('planner', {action: 'describe'});
@@ -201,10 +191,7 @@ test('a helper sandbox program can construct and calculate native projects using
       const read = await tool('planner', {action: 'read', id: solved.data.id, section: 'goals'});
       return {id: solved.data.id, status: solved.data.explanation.status, goals: read.data.items};
     `,
-  })
-  assert.equal(result.isError, undefined, result.content)
-  assert.match(result.content, /"id":"pp_[0-9a-f]{32}"/)
-  assert.match(result.content, /"goals":\[/)
+  }), /"id":"pp_[0-9a-f]{32}"/, /"goals":\[/)
   assert.equal((await s.planner.list()).total, 1)
   assert.deepEqual(s.calls, [])
 })
@@ -384,8 +371,7 @@ test('local preparation spends the same deadline as the real engine, including e
     forwarded.push(options.timeoutMs!)
     return calculate(input, options)
   })
-  const solved = await s.run({ action: 'solve', project, timeoutMs: 10000 })
-  assert.equal(solved.isError, undefined, solved.content)
+  await ok(s.run({ action: 'solve', project, timeoutMs: 10000 }))
   assert.equal(forwarded.length, 1)
   assert.ok(forwarded[0] > 0 && forwarded[0] <= 9950, `Preparation was not charged to the deadline: forwarded ${forwarded[0]} ms.`)
   const timed = await s.run({ action: 'solve', project, timeoutMs: 10 })
@@ -453,8 +439,7 @@ test('solve and read flag targets that depend on forced supply', async ({ s }) =
   const warning = 'NOT MET AS DRAWN: the solver added supply or removal at a machine port.'
   assert.ok(forced.content.includes(warning), forced.content)
   assert.ok(forced.content.indexOf(warning) < forced.content.indexOf('Unmet goals:'))
-  const read = await s.run({ action: 'read', id: record(forced.data).id, section: 'goals' })
-  assert.ok(read.content.includes(warning), read.content)
+  await ok(s.run({ action: 'read', id: record(forced.data).id, section: 'goals' }), warning)
   const shown = forced.content.slice(forced.content.indexOf('Diagnostics (errors and warnings first): ')).split('\n').slice(1, 4)
   assert.ok(shown.some((line) => line.includes('FORCED_IMPORT')), shown.join('\n'))
   assert.deepEqual(s.calls, [])
@@ -593,9 +578,7 @@ test('share posts a saved analysis in chat as the planner mod reads it, and says
   assert.deepEqual(sent, [], 'nothing is sent when a spot is wrong')
 
   answer = () => { throw new BridgeError('unknown_method', 'unknown method: plan.share') }
-  const old = await s.run({ action: 'share', id })
-  assert.equal(old.isError, true)
-  assert.match(old.content, /Not shared: the body on the game server is older than plan sharing\./)
+  await fails(s.run({ action: 'share', id }), /Not shared: the body on the game server is older than plan sharing\./)
   answer = () => { throw new BridgeError('not_found', 'this server\'s Not Enough Items cannot link a plan in chat') }
   assert.match((await s.run({ action: 'share', id })).content, /Not shared: this server's Not Enough Items cannot link a plan in chat\./)
   answer = () => { throw new BridgeError('too_large', 'the plan takes 30000 characters') }
@@ -609,8 +592,7 @@ test('share posts a saved analysis in chat as the planner mod reads it, and says
   assert.deepEqual(sent, [])
   delete s.ctx.helper
 
-  const missing = await s.run({ action: 'share', id: 'pp_00000000000000000000000000000000' })
-  assert.match(missing.content, /share failed \(not_found\)/)
+  await fails(s.run({ action: 'share', id: 'pp_00000000000000000000000000000000' }), /share failed \(not_found\)/)
 })
 
 test('a plan too large for a chat link is not sent', async ({ s }) => {
@@ -622,9 +604,7 @@ test('a plan too large for a chat link is not sent', async ({ s }) => {
   const saved = await s.planner.store.save({ createdAt: new Date(0).toISOString(), durationMs: 0, project, provenance: [], engine: {}, outcome: 'calculated', report: null, explanation: {}, issues: [] })
   const sent: string[] = []
   s.ctx.bridge = new BridgeApi({ async request(method) { sent.push(method); return {} } })
-  const refused = await s.run({ action: 'share', id: saved.id })
-  assert.equal(refused.isError, true)
-  assert.match(refused.content, /Not shared: this plan takes \d+ characters as the planner's text and a chat link holds at most 28000\./)
+  await fails(s.run({ action: 'share', id: saved.id }), /Not shared: this plan takes \d+ characters as the planner's text and a chat link holds at most 28000\./)
   assert.deepEqual(sent, [])
 })
 

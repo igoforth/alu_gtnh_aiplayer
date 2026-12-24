@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict'
 import { describe, it as base } from 'vitest'
-import { BridgeApi } from '../src/bridge/api.ts'
 import { ActivityLog } from '../src/store/activity-log.ts'
 import type { ActivityInput } from '../src/store/activity-log.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { LINE_TOOLS, runTool } from '../src/tools/index.ts'
 import type { LineName } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/types.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame, chat, makeAgent, reply, taskEnded, told } from './agent-harness.ts'
+import { FakeGame, chat, makeAgent, reply, taskEnded, told } from './agent-harness.ts'
 import type { GenerateRequest } from '../src/llm/index.ts'
 import { tmpDir } from './helpers.ts'
+import { toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -41,18 +39,12 @@ function setup(opts: { line?: LineName; memoryLimit?: number; maxResultChars?: n
   add(at(11, 11, 14, 30, 8), { kind: 'tool_call', agent: 'work', turn: 8, step: 1, source: 'model', who: 'inspect_block', text: '{"x":5,"y":64,"z":9,"detail":true}' })
   add(at(11, 11, 14, 30, 9), { kind: 'tool_result', agent: 'work', turn: 8, step: 1, source: 'model', who: 'inspect_block', text: 'Electric Blast Furnace at (5,64,9): incomplete structure.', detail: `Electric Blast Furnace at (5,64,9): incomplete structure.\n${'coil row. '.repeat(1200)}END OF RESULT` })
   add(at(11, 11, 14, 31, 0), { kind: 'error', agent: 'work', turn: 8, text: 'The model call failed: timeout. Trying again in 30 s.' })
-  const ctx: ToolContext = {
-    botName: 'Alu',
+  const ctx: ToolContext = toolContext(new FakeGame(), tmp.dir, {
     line: opts.line ?? 'work',
-    bridge: new BridgeApi(new FakeGame()),
-    memory: new MemoryStore(tmp.dir, () => 4000),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, `${tmp.dir}/manuals`),
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
     activityLog: log,
-    ...(opts.maxResultChars !== undefined ? { maxResultChars: () => opts.maxResultChars! } : {}),
-    hooks: {},
     now: () => NOW,
-  }
+    ...(opts.maxResultChars !== undefined ? { maxResultChars: () => opts.maxResultChars! } : {}),
+  })
   const read = async (input: unknown) => {
     const res = await runTool(LINE_TOOLS[opts.line ?? 'work'], ctx, 'read_log', input)
     return { text: res.content, data: res.data as any, isError: res.isError === true }

@@ -1,17 +1,13 @@
 // Map waypoints: what a bot shares through the Share Where I am mod, and how it hears what players share.
 
 import assert from 'node:assert/strict'
-import path from 'node:path'
 import { describe, it } from 'vitest'
 import { describeEvent, fromBridgeEvent } from '../src/agent/events.ts'
-import { BridgeApi } from '../src/bridge/api.ts'
-import { BridgeError } from '../src/bridge/protocol.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { TALK_TOOLS, WORK_TOOLS, runTool } from '../src/tools/index.ts'
 import type { ToolContext } from '../src/tools/index.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
+import { FakeGame } from './agent-harness.ts'
 import { tmpDir } from './helpers.ts'
+import { fails, toolContext } from './tool-harness.ts'
 
 const NOW = 1_800_000_000_000
 
@@ -19,16 +15,7 @@ function setup() {
   const tmp = tmpDir()
   const game = new FakeGame()
   const spoke: { kind: string; text: string }[] = []
-  const ctx: ToolContext = {
-    botName: 'Alu',
-    bridge: new BridgeApi(game),
-    memory: new MemoryStore(tmp.dir, () => 300),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')),
-    defaultPlayer: () => undefined,
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
-    hooks: { spoke: (info) => spoke.push(info) },
-    now: () => NOW,
-  }
+  const ctx: ToolContext = toolContext(game, tmp.dir, { defaultPlayer: () => undefined, hooks: { spoke: (info) => spoke.push(info) } })
   return { game, spoke, run: (input: unknown) => runTool(TALK_TOOLS, ctx, 'share_waypoint', input) }
 }
 
@@ -59,17 +46,10 @@ describe('share_waypoint', () => {
 
   it('says to give the coordinates in chat when the server lacks the mod or the body is older', async () => {
     const s = setup()
-    s.game.handlers['waypoint.share'] = () => {
-      throw new BridgeError('not_found', 'this server has no Share Where I am mod, so a waypoint cannot be shared; say the coordinates in chat')
-    }
-    const missing = await s.run({ name: 'Base', x: 0, y: 64, z: 0 })
-    assert.equal(missing.isError, true)
-    assert.equal(missing.content, 'This server has no Share Where I am mod, so waypoints cannot be shared: say the coordinates in chat instead.')
-    s.game.handlers['waypoint.share'] = () => {
-      throw new BridgeError('unknown_method', 'unknown method waypoint.share')
-    }
-    const old = await s.run({ name: 'Base', x: 0, y: 64, z: 0 })
-    assert.equal(old.content, 'The body on the game server is older than waypoint sharing: say the coordinates in chat instead.')
+    s.game.refuse('waypoint.share', 'not_found', 'this server has no Share Where I am mod, so a waypoint cannot be shared; say the coordinates in chat')
+    assert.equal(await fails(s.run({ name: 'Base', x: 0, y: 64, z: 0 })), 'This server has no Share Where I am mod, so waypoints cannot be shared: say the coordinates in chat instead.')
+    s.game.refuse('waypoint.share', 'unknown_method', 'unknown method waypoint.share')
+    assert.equal(await fails(s.run({ name: 'Base', x: 0, y: 64, z: 0 })), 'The body on the game server is older than waypoint sharing: say the coordinates in chat instead.')
     assert.deepEqual(s.spoke, [])
   })
 })

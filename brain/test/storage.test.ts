@@ -10,20 +10,18 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it as base } from 'vitest'
 import { eventLine, fromBridgeEvent } from '../src/agent/events.ts'
-import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import type { ContainerInfo, StockPlace, StockResult } from '../src/bridge/protocol.ts'
 import { setFallbackLanguage } from '../src/i18n/index.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { mergeStockPlaces, useLocalNames } from '../src/tools/format.ts'
 import { ROUTINE_BLOCKED_TOOLS } from '../src/agent/routine.ts'
 import { ALL_TOOLS, QUERY_TOOLS, runTool } from '../src/tools/index.ts'
 import { oneListPerNetwork } from '../src/tools/storage.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame, chat, makeAgent, reply } from './agent-harness.ts'
+import { FakeGame, chat, makeAgent, reply } from './agent-harness.ts'
 import { writeRecipeFixture } from './fixture-recipes.ts'
 import { openPackData, tmpDir } from './helpers.ts'
+import { fails, ok, without, toolContext } from './tool-harness.ts'
 
 const it = base.extend('s', () => setup())
 
@@ -37,15 +35,7 @@ function setup(opts: { names?: boolean } = {}) {
     useLocalNames(packdata.items)
   }
   const game = new FakeGame()
-  const ctx: ToolContext = {
-    botName: 'Alu',
-    bridge: new BridgeApi(game),
-    memory: new MemoryStore(tmp.dir, () => 300),
-    manuals: new ManualStore(DEFAULT_MANUALS_DIR, `${tmp.dir}/manuals`),
-    reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
-    hooks: {},
-    now: () => NOW,
-  }
+  const ctx: ToolContext = toolContext(game, tmp.dir)
   const run = (name: string, input: unknown = {}): Promise<ToolResult> => runTool(ALL_TOOLS, ctx, name, input, { maxResultChars: 6000 })
   return { game, run }
 }
@@ -93,8 +83,7 @@ describe('list_containers: containers page by page', () => {
     assert.deepEqual(s.game.callsOf('world.containers')[1], { bot: 'Alu', radius: 24, offset: 40, limit: 20, kinds: 2000 })
     assert.equal(third.content.split('\n')[0], 'Within 24 blocks of you: containers 41–45 of 45 (page 3 of 3), nearest first.')
     assert.equal(third.content.split('\n').length, 6)
-    const beyond = await s.run('list_containers', { radius: 24, page: 4 })
-    assert.deepEqual([beyond.isError, beyond.content], [true, 'There is no page 4: 45 container(s) within 24 blocks, 3 page(s).'])
+    assert.equal(await fails(s.run('list_containers', { radius: 24, page: 4 })), 'There is no page 4: 45 container(s) within 24 blocks, 3 page(s).')
     s.game.handlers['world.containers'] = paged([])
     // None nearby: that doesn't mean there are none elsewhere, so it reminds that another center can be given
     assert.equal((await s.run('list_containers')).content, 'No containers within 16 blocks of you. If it is at some other place (where your owner is, or a position they named), look around that place: give "at".')
@@ -433,8 +422,7 @@ describe('the owner points and speaks', () => {
     ])
     assert.deepEqual(s.game.callsOf('world.player'), [{ name: 'Steve' }])
     // Not online: falls back to the list of who is online and says so
-    const gone = await s.run('inspect_entity', { player: 'Nobody' })
-    assert.deepEqual([gone.isError, gone.content], [true, 'Nobody is not online. Online now: Steve'])
+    assert.equal(await fails(s.run('inspect_entity', { player: 'Nobody' })), 'Nobody is not online. Online now: Steve')
     // An old body has no world.player: only the position is told
     delete s.game.handlers['world.player']
     assert.equal((await s.run('inspect_entity', { player: 'steve' })).content, 'Steve is in overworld (dim 0) at (12,64,3).')
@@ -500,13 +488,9 @@ describe('general screen actions: open, look at the slots, click, close', () => 
   })
 
   it("When it can't be opened the reason is given; without a target it looks at the screen already open; an item can be opened in the context of clicking a block", async ({ s }) => {
-    s.game.handlers['screen.open'] = () => {
-      throw new BridgeError('busy', 'a task is running')
-    }
+    s.game.refuse('screen.open', 'busy', 'a task is running')
     assert.deepEqual(await s.run('open_screen', { at: { x: 1, y: 64, z: 1 } }), { content: 'A task of yours is still running: screens can only be used while you have no task. Wait for it to end (or cancel_task), then try again.', isError: true })
-    s.game.handlers['screen.open'] = () => {
-      throw new BridgeError('out_of_reach', 'the block at 1,64,1 is 9.2 blocks away')
-    }
+    s.game.refuse('screen.open', 'out_of_reach', 'the block at 1,64,1 is 9.2 blocks away')
     assert.equal((await s.run('open_screen', { at: { x: 1, y: 64, z: 1 } })).content, 'That block is out of reach (the block at 1,64,1 is 9.2 blocks away). Walk next to it first (go_to), then open it.')
     // Some GUIs appear only a moment after clicking; one that never appears means that there is no GUI
     // The GUI appears a moment late (common when opened with an item): open_screen looks a few more times by itself,
@@ -575,8 +559,7 @@ describe('ME terminal (Applied Energistics): treated as a container holding the 
     const stock = await s.run('list_stock', { radius: 100 })
     assert.match(stock.content, /and 1 ME network\(s\) \(through a terminal\)/)
     assert.match(stock.content, /\n- 70000× Coal \[minecraft:coal\]: \(12,64,-4\) ME network 70000\n- 12× Steel Ingot /)
-    const list = await s.run('list_containers', { radius: 100 })
-    assert.match(list.content, /\n- \(90,64,-4\) ME Terminal .*: the same ME network as the terminal at \(12,64,-4\); its contents are listed there$/)
+    await ok(s.run('list_containers', { radius: 100 }), /\n- \(90,64,-4\) ME Terminal .*: the same ME network as the terminal at \(12,64,-4\); its contents are listed there$/)
   })
 
   it("find_in_storage: when something is in an ME network it says which terminal to take it from; split into blocks, the same network isn't counted twice", async ({ s }) => {
@@ -715,15 +698,13 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
 
   it("find_in_storage: a network read through an interface: it says through which network's terminal it was read", async ({ s }) => {
     s.game.handlers['world.stock'] = () => ({ containersLookedInto: 1, items: [{ ...STEEL, total: 100, places: [{ x: 5, y: 64, z: 0, container: 'ME Terminal', kind: 'me_terminal', network: 'B', through: 'A', count: 100 }] }] })
-    const res = await s.run('find_in_storage', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 16 })
-    assert.match(res.content, /\(5,64,0\) ME Terminal \[ME network B, through this terminal\]: 100/)
+    await ok(s.run('find_in_storage', { items: [{ id: STEEL.id, meta: STEEL.meta }], radius: 16 }), /\(5,64,0\) ME Terminal \[ME network B, through this terminal\]: 100/)
   })
 
   it('list_stock: whichever one of a shared inventory has a hopper attached, the whole of it counts as automated, no matter which is listed first', async ({ s }) => {
     const hopper = [{ x: 2, y: 65, z: 0, name: 'Hopper', kind: 'hopper' }]
     s.game.handlers['world.containers'] = paged([ender(1, [{ ...COAL, count: 30 }]), { ...ender(2, [{ ...COAL, count: 30 }]), attached: hopper }])
-    const res = await s.run('list_stock', { radius: 32 })
-    assert.match(res.content, /- 30× Coal \[minecraft:coal\]: \(1,64,0\) AUTOMATED 30 \(30 of them in automated containers\)/)
+    await ok(s.run('list_stock', { radius: 32 }), /- 30× Coal \[minecraft:coal\]: \(1,64,0\) AUTOMATED 30 \(30 of them in automated containers\)/)
   })
 
   const terminalOf = (x: number, network: string, items: ContainerInfo['items'], extra: Partial<ContainerInfo> = {}): ContainerInfo => ({ x, y: 64, z: 0, id: 'appliedenergistics2:tile.BlockCableBus', name: 'ME Terminal', kind: 'me_terminal', side: 'north', online: true, network, items, ...extra })
@@ -731,8 +712,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
   it("list_stock: an ME terminal counts only what is in the network's own storage (own), and a super chest its bus faces counts as a super chest", async ({ s }) => {
     // The network lists 10500, of which 10000 are in the super chest seen by a storage bus
     s.game.handlers['world.containers'] = paged([{ ...superChest(0, 10000), readBy: ['A'] }, terminalOf(5, 'A', [{ ...STEEL, count: 10500, own: 500 }])])
-    const res = await s.run('list_stock', { radius: 32 })
-    assert.match(res.content, /^- 10500× Steel Ingot .*: \(0,64,0\) bulk storage 10000, \(5,64,0\) ME network 500$/m)
+    await ok(s.run('list_stock', { radius: 32 }), /^- 10500× Steel Ingot .*: \(0,64,0\) bulk storage 10000, \(5,64,0\) ME network 500$/m)
     const listed = (await s.run('list_containers')).content
     assert.match(listed, /part of it sits in the chests, drawers, barrels or other networks its storage buses read/)
     assert.match(listed, /an ME network's storage bus faces it \(A\)/)
@@ -740,8 +720,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
 
   it("list_stock: without own, everything in a terminal counts as the network's own", async ({ s }) => {
     s.game.handlers['world.containers'] = paged([terminalOf(5, 'A', [{ ...COAL, count: 130 }])])
-    const res = await s.run('list_stock', { radius: 32 })
-    assert.match(res.content, /^- 130× Coal \[minecraft:coal\]: \(5,64,0\) ME network 130$/m)
+    await ok(s.run('list_stock', { radius: 32 }), /^- 130× Coal \[minecraft:coal\]: \(5,64,0\) ME network 130$/m)
   })
 
   it('list_stock: a network read through an interface (me_network) counts only once: when its terminal is listed in another block too, the first stays', async ({ s }) => {
@@ -749,8 +728,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     const a = terminalOf(5, 'A', [{ ...COAL, count: 130, own: 30 }])
     const b = terminalOf(90, 'B', [{ ...COAL, count: 100 }])
     s.game.handlers['world.containers'] = paged([a, reached, b])
-    const res = await s.run('list_stock', { radius: 32 })
-    assert.match(res.content, /^- 130× Coal \[minecraft:coal\]: \(5,64,0\) ME network 100, \(5,64,0\) ME network 30$/m)
+    await ok(s.run('list_stock', { radius: 32 }), /^- 130× Coal \[minecraft:coal\]: \(5,64,0\) ME network 100, \(5,64,0\) ME network 30$/m)
     assert.match((await s.run('list_containers')).content, /ME network B, reached through an interface by the network of the terminal at \(5,64,0\); withdraw there/)
   })
 
@@ -764,8 +742,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
       const offset = Number(p.offset ?? 0)
       return { containers: all.slice(offset), total: all.length, offset }
     }
-    const res = await s.run('list_stock', { radius: 64, at: { x: 0, y: 64, z: 0 } })
-    assert.match(res.content, /^- 150× Coal \[minecraft:coal\]: /m)
+    await ok(s.run('list_stock', { radius: 64, at: { x: 0, y: 64, z: 0 } }), /^- 150× Coal \[minecraft:coal\]: /m)
   })
 
   it("list_containers in blocks: a chest outside the range that several blocks report, and a network that already has a terminal, are listed only once, and it isn't said that not everything was read", async ({ s }) => {
@@ -779,10 +756,8 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
       const offset = Number(p.offset ?? 0)
       return { containers: all.slice(offset), total: all.length, offset }
     }
-    const res = await s.run('list_containers', { radius: 64, at: { x: 0, y: 64, z: 0 } })
-    assert.doesNotMatch(res.content, /Only \d+ of the/)
-    assert.doesNotMatch(res.content, /reached through an interface/)
-    assert.equal((res.content.match(/\(500,64,0\)/g) ?? []).length, 1)
+    const res = await ok(s.run('list_containers', { radius: 64, at: { x: 0, y: 64, z: 0 } }), without(/Only \d+ of the/), without(/reached through an interface/))
+    assert.equal((res.match(/\(500,64,0\)/g) ?? []).length, 1)
   })
 
   it('A block in another dimension and one at the same position here are two places: neither merging world.stock nor reading in blocks makes them one', async () => {
@@ -793,16 +768,13 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
     assert.equal(merged.dropped, 40)
     const s = setup()
     s.game.handlers['world.containers'] = paged([chest(1, [{ ...COAL, count: 12 }]), chest(1, [{ ...COAL, count: 40 }], { dim: -1, readBy: ['A'], outOfRange: true })])
-    const res = await s.run('list_stock', { radius: 64, at: { x: 0, y: 64, z: 0 } })
-    assert.match(res.content, /^- 52× Coal \[minecraft:coal\]: \(1,64,0\) in dim -1 40, \(1,64,0\) 12$/m)
+    await ok(s.run('list_stock', { radius: 64, at: { x: 0, y: 64, z: 0 } }), /^- 52× Coal \[minecraft:coal\]: \(1,64,0\) in dim -1 40, \(1,64,0\) 12$/m)
   })
 
   it('list_containers radius 0: everything in a terminal is listed', async ({ s }) => {
     const many = Array.from({ length: 40 }, (_, k) => ({ id: `minecraft:item${k}`, meta: 0, name: `Item ${k}`, count: 100 - k }))
     s.game.handlers['world.containers'] = paged([terminalOf(5, 'A', many)])
-    const res = await s.run('list_containers', { radius: 0, at: { x: 5, y: 64, z: 0 } })
-    assert.match(res.content, /Item 39/)
-    assert.doesNotMatch(res.content, /more kinds/)
+    await ok(s.run('list_containers', { radius: 0, at: { x: 5, y: 64, z: 0 } }), /Item 39/, without(/more kinds/))
   })
 
   it('list_stock: a machine counts as storage only when an ME storage bus faces it', async ({ s }) => {
@@ -816,8 +788,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
   it('list_stock: the same block read in several blocks (the same position) counts only once, and the readBy are merged', async ({ s }) => {
     // The same chest in two answers: one with A's bus, one without
     s.game.handlers['world.containers'] = paged([chest(1, [{ ...COAL, count: 100 }], { readBy: ['A'] }), chest(1, [{ ...COAL, count: 100 }], { readBy: ['B'] })])
-    const res = await s.run('list_stock', { radius: 32 })
-    assert.match(res.content, /^- 100× Coal \[minecraft:coal\]: \(1,64,0\) 100$/m)
+    await ok(s.run('list_stock', { radius: 32 }), /^- 100× Coal \[minecraft:coal\]: \(1,64,0\) 100$/m)
   })
 
   it('The same network read in blocks: every other terminal points to the one that comes with the things and not to one that was emptied', () => {
@@ -833,9 +804,7 @@ describe('bulk storage and shared inventories: counted by the real amounts', () 
   it("list_containers: a drawer controller's slave block says which controller it is connected to", async ({ s }) => {
     const slave: ContainerInfo = { x: 4, y: 64, z: 0, id: 'StorageDrawers:controllerSlave', name: 'Controller Slave', kind: 'drawer_controller', slaveOf: { x: 5, y: 64, z: 0 }, slots: 0, usedSlots: 0, items: [] }
     s.game.handlers['world.containers'] = () => ({ containers: [slave], total: 1 })
-    const listed = (await s.run('list_containers')).content
-    assert.match(listed, /opens the drawers of the controller at \(5,64,0\)/)
-    assert.doesNotMatch(listed, /manages \? drawer/)
+    await ok(s.run('list_containers'), /opens the drawers of the controller at \(5,64,0\)/, without(/manages \? drawer/))
   })
 
 })

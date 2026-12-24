@@ -14,22 +14,20 @@
 // consecutive (a6b's two tasks are stored as 1 and 2), and the body converts them.
 
 import assert from 'node:assert/strict'
-import path from 'node:path'
 import { afterAll, beforeAll, describe, it, onTestFinished } from 'vitest'
 import { BridgeApi } from '../src/bridge/api.ts'
 import { BridgeClient } from '../src/bridge/client.ts'
 import { BridgeError } from '../src/bridge/protocol.ts'
 import { loadPackData } from '../src/packdata/index.ts'
 import type { PackData } from '../src/packdata/index.ts'
-import { ManualStore } from '../src/store/manuals.ts'
-import { MemoryStore } from '../src/store/memory.ts'
 import { ALL_TOOLS, QuestProgressCache, runTool } from '../src/tools/index.ts'
 import type { ToolContext, ToolResult } from '../src/tools/index.ts'
 import { questSettle } from '../src/tools/quest-actions.ts'
-import { DEFAULT_MANUALS_DIR, FakeGame } from './agent-harness.ts'
+import { FakeGame } from './agent-harness.ts'
 import { buildFixturePackdata, pythonMissing } from './fixture-pack.ts'
 import { sharedTmpDir, tmpDir, waitFor } from './helpers.ts'
 import { MockBridge } from './mock-bridge.ts'
+import { fails, ok, toolContext } from './tool-harness.ts'
 
 const NOW = 1_800_000_000_000
 const BOOK = 'questbook:ItemQuestBook'
@@ -57,18 +55,7 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     const game = new FakeGame()
     const clock = { now: NOW }
     const bridge = new BridgeApi(game)
-    const ctx: ToolContext = {
-      botName: 'Alu',
-      bridge,
-      memory: new MemoryStore(tmp.dir, () => 300),
-      manuals: new ManualStore(DEFAULT_MANUALS_DIR, path.join(tmp.dir, 'manuals')),
-      packdata,
-      questProgress: new QuestProgressCache(bridge, () => clock.now),
-      defaultPlayer: () => 'Steve',
-      reminders: { add: (dueAt) => ({ id: 'r1', dueAt }) },
-      hooks: {},
-      now: () => clock.now,
-    }
+    const ctx: ToolContext = toolContext(game, tmp.dir, { packdata, questProgress: new QuestProgressCache(bridge, () => clock.now), defaultPlayer: () => 'Steve', now: () => clock.now })
     game.handlers['quest.progress'] = (p) => ({ player: p.player, completed: ['1', '2'], unclaimed: p.player === 'Alu' ? ['2'] : [] })
     const run = (name: string, input: unknown = {}): Promise<ToolResult> => runTool(ALL_TOOLS, ctx, name, input)
     questSettle.ms = 400
@@ -90,10 +77,9 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     })
     let asked = 0
     s.game.handlers['quest.get'] = () => ({ id: '53', name: 'Daily Bread', state: ++asked >= 2 ? 'complete, reward unclaimed' : 'available' })
-    const res = await s.run('quest_book', { id: '53', action: 'tick' })
-    assert.equal(res.isError, undefined, res.content)
+    const res = await ok(s.run('quest_book', { id: '53', action: 'tick' }))
     assert.deepEqual(s.game.callsOf('quest.check'), [{ bot: 'Alu', id: '53', task: 1 }])
-    const lines = res.content.split('\n')
+    const lines = res.split('\n')
     assert.equal(lines[0], 'Ticked task 2 on quest 53 "Daily Bread", for yourself.')
     assert.deepEqual(lines.slice(1, 4), ['Its tasks now:', '- task 1 (retrieval): not done; 0/1, 0/1', '- task 2 (checkbox): done (was not done)'])
     assert.match(lines[4]!, /^Its tasks are all done; the quest book marked the quest complete, reward unclaimed \d\.\d s later\.$/)
@@ -106,12 +92,9 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     // says so
     await s.run('quest_book', { id: '53', action: 'tick', task: 2 })
     assert.deepEqual(s.game.callsOf('quest.check')[1], { bot: 'Alu', id: '53', task: 1 })
-    const wrong = await s.run('quest_book', { id: '53', action: 'tick', task: 1 })
-    assert.deepEqual([wrong.isError, wrong.content], [true, 'Task 1 of quest 53 is a retrieval task, not a checkbox; its checkbox is task 2.'])
-    const beyond = await s.run('quest_book', { id: '53', action: 'tick', task: 3 })
-    assert.deepEqual([beyond.isError, beyond.content], [true, 'Quest 53 has 2 task(s); there is no task 3.'])
-    const none = await s.run('quest_book', { id: '43', action: 'tick' })
-    assert.deepEqual([none.isError, none.content], [true, 'Quest 43 has no checkbox task (its tasks: 1 retrieval).'])
+    assert.equal(await fails(s.run('quest_book', { id: '53', action: 'tick', task: 1 })), 'Task 1 of quest 53 is a retrieval task, not a checkbox; its checkbox is task 2.')
+    assert.equal(await fails(s.run('quest_book', { id: '53', action: 'tick', task: 3 })), 'Quest 53 has 2 task(s); there is no task 3.')
+    assert.equal(await fails(s.run('quest_book', { id: '43', action: 'tick' })), 'Quest 43 has no checkbox task (its tasks: 1 retrieval).')
     assert.equal(s.game.callsOf('quest.check').length, 2)
   })
 
@@ -174,8 +157,7 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
     const nothing = await s.run('quest_book', { id: '43', action: 'submit' })
     assert.match(nothing.content, /^- task 1 \(retrieval\): not done; 0\/4$/m)
     assert.match(nothing.content, /^Nothing changed: nothing was taken from or given to you, and no task moved\. get_quest with your own name as "player" shows what each task still needs\.$/m)
-    const locked = await s.run('quest_book', { id: '47', action: 'submit' })
-    assert.match(locked.content, /^Note: the quest is locked: the quest book takes a submission only for an unlocked quest, so nothing was looked at; it needs 43 "Wired, Weird\?!" \(requirement logic AND\)\.$/m)
+    await ok(s.run('quest_book', { id: '47', action: 'submit' }), /^Note: the quest is locked: the quest book takes a submission only for an unlocked quest, so nothing was looked at; it needs 43 "Wired, Weird\?!" \(requirement logic AND\)\.$/m)
   })
 
   it("Claiming: a reward to choose one from takes choice, and option 2 is the second thing: the body gets reward 0, choice 1, then claim is pressed; what was received is written truthfully, and what doesn't fit into the inventory drops at its feet", async () => {
@@ -202,10 +184,8 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
       'Dropped at your feet (it did not fit in your inventory): 16× minecraft:torch "Torch".',
       'Its state for you: complete (was complete, reward unclaimed).',
     ])
-    const tooMany = await s.run('quest_book', { id: '2', action: 'claim', choice: 3 })
-    assert.deepEqual([tooMany.isError, tooMany.content], [true, 'Reward 1 of quest 2 has 2 option(s); there is no option 3.'])
-    const noPick = await s.run('quest_book', { id: '43', action: 'claim', choice: 1 })
-    assert.deepEqual([noPick.isError, noPick.content], [true, 'Quest 43 has no reward to pick from; claim it without "choice".'])
+    assert.equal(await fails(s.run('quest_book', { id: '2', action: 'claim', choice: 3 })), 'Reward 1 of quest 2 has 2 option(s); there is no option 3.')
+    assert.equal(await fails(s.run('quest_book', { id: '43', action: 'claim', choice: 1 })), 'Quest 43 has no reward to pick from; claim it without "choice".')
     assert.equal(s.game.callsOf('quest.choose').length, 1)
   })
 
@@ -241,8 +221,7 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
       tasks: [{ task: 0, type: 'checkbox', complete: true, was: false }],
       party: { name: 'Base', members: ['Alu', 'Steve'], claimForAll: false },
     })
-    const res = await s.run('quest_book', { id: '50', action: 'tick' })
-    assert.match(res.content, /^Alu is in the quest book party "Base" with Steve: a tick or a hand-in counts for the whole party; each member claims rewards for themselves\.$/m)
+    await ok(s.run('quest_book', { id: '50', action: 'tick' }), /^Alu is in the quest book party "Base" with Steve: a tick or a hand-in counts for the whole party; each member claims rewards for themselves\.$/m)
   })
 
   it('A task is running, the body is too old, or the quest id is wrong: nothing is pressed, and it says so', async () => {
@@ -251,13 +230,10 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
       if (p.id === '43') throw new BridgeError('busy', 'a task is running; the quest book is for when the bot is idle')
       throw new BridgeError('not_found', `there is no quest with id ${String(p.id)}`)
     }
-    const busy = await s.run('quest_book', { id: '43', action: 'submit' })
-    assert.deepEqual([busy.isError, busy.content], [true, 'A task of yours is running: the quest book is used while you have no task. Wait for it to end (or cancel_task), then press it.'])
-    const missing = await s.run('quest_book', { id: '7777', action: 'submit' })
-    assert.deepEqual([missing.isError, missing.content], [true, 'Not pressed: there is no quest with id 7777. find_quests gives the ids; get_quest numbers the tasks and the options.'])
+    assert.equal(await fails(s.run('quest_book', { id: '43', action: 'submit' })), 'A task of yours is running: the quest book is used while you have no task. Wait for it to end (or cancel_task), then press it.')
+    assert.equal(await fails(s.run('quest_book', { id: '7777', action: 'submit' })), 'Not pressed: there is no quest with id 7777. find_quests gives the ids; get_quest numbers the tasks and the options.')
     delete s.game.handlers['quest.submit']
-    const old = await s.run('quest_book', { id: '43', action: 'submit' })
-    assert.deepEqual([old.isError, old.content], [true, "The body on the game server is older than the quest book's buttons: it cannot press them."])
+    assert.equal(await fails(s.run('quest_book', { id: '43', action: 'submit' })), "The body on the game server is older than the quest book's buttons: it cannot press them.")
   })
 
   it('After a press its own progress is asked for again at once (instead of using the old progress kept)', async () => {
@@ -301,20 +277,17 @@ describe.skipIf(pythonMissing())('the buttons of the quest book (with the quest 
       '- task 1: retrieval, the items are taken when handed in, any one of these is enough: 1× minecraft:bread, 1× minecraft:cookie [not done; so far 0/1, 0/1]',
       '- task 2: checkbox: nothing to bring: the player ticks it in the quest book [done]',
     ])
-    const tools = (await s.run('get_quest', { id: '2', player: 'Alu' })).content
-    assert.match(tools, /^- reward 1: choice \(the player picks one\): option 1: 8× minecraft:bread, option 2: 16× minecraft:torch; chosen now: option 2$/m)
+    await ok(s.run('get_quest', { id: '2', player: 'Alu' }), /^- reward 1: choice \(the player picks one\): option 1: 8× minecraft:bread, option 2: 16× minecraft:torch; chosen now: option 2$/m)
     // Looking at the owner's: the line about buttons doesn't mention quest_book (those are its own buttons)
-    const steve = (await s.run('get_quest', { id: '53' })).content
-    assert.match(steve, /^The quest's buttons in Steve's quest book now: Detect\/Submit can be pressed, Claim is greyed out\.$/m)
+    await ok(s.run('get_quest', { id: '53' }), /^The quest's buttons in Steve's quest book now: Detect\/Submit can be pressed, Claim is greyed out\.$/m)
   })
 
   it("open_screen while holding the quest book: it says truthfully that this screen is drawn only in the client and doesn't exist on the server, without waiting for nothing; its buttons go through quest_book; the list of press_key says so too", async () => {
     const s = setup()
     s.game.handlers['screen.open'] = () => ({ open: false, clientOnly: { screen: CLIENT_ONLY.screen, instead: CLIENT_ONLY.instead, text: 'the quest book (BetterQuesting) is a screen drawn only by a game client' } })
     s.game.handlers['screen.look'] = () => ({ open: false })
-    const res = await s.run('open_screen', { item: { id: BOOK } })
     assert.equal(
-      res.content,
+      await ok(s.run('open_screen', { item: { id: BOOK } })),
       'No screen opened, and none will: the quest book (BetterQuesting) is a screen drawn only by the game client, and the game server has no such screen to open. Instead, quest_book does what its buttons do (submit: Detect/Submit, tick: a checkbox, claim: Claim, with "choice" for a reward to pick); get_quest and find_quests show what is in it and your progress (give your own name as "player").',
     )
     assert.equal(s.game.callsOf('screen.look').length, 0, 'nothing will appear, so it does not wait for one')
