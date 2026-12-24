@@ -15,7 +15,7 @@ Read this before you write a program (for run_program or a routine): what a prog
 # Calling tools
 - `const r = await tool("<tool name>", { arguments })`. The arguments are exactly the same as when you call that tool yourself.
 - r has three things: r.ok (whether it worked), r.text (the text you would see if you called it yourself), and r.data (the data of the same result, handy for a program; some tools have none).
-- Always await. Reading r.data off a call that was not awaited fails and says so; a program that ends while calls it made have no result yet is told how many.
+- Always await. Reading r.data off a call that was not awaited fails and says so; a program that ends while calls it made have no result yet is told how many and which.
 - A tool failing doesn't make the program fail; r.ok is just false, and r.data is then usually missing. Look at r.ok before reading r.data, and decide: skip (`if (!r.ok) { log("skipped", r.text); continue }`), retry, or return. The result of run_program names the calls that failed.
 - Something that may work a moment later (a chunk still loading) can be tried again a few times with `await wait(1)` in between.
 - Several lookups at once: `const all = await Promise.all(places.map((p) => tool("inspect_block", p)))`. This is for lookups; tools that start a task go one at a time.

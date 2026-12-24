@@ -15,7 +15,7 @@
 # 调工具
 - `const r = await tool("工具名", { 参数 })`。参数和你自己调这个工具时完全一样。
 - r 有三样：r.ok（成没成）、r.text（你自己调时会看到的那段文字）、r.data（同一个结果的数据，方便程序用；有些工具没有）。
-- 一定要 await。没 await 就去读 r.data 会出错，错误里会写明；程序结束时还有调用没等到结果，结果里会写有几个。
+- 一定要 await。没 await 就去读 r.data 会出错，错误里会写明；程序结束时还有调用没等到结果，结果里会写有几个、是哪几个。
 - 工具失败不会让程序出错，只是 r.ok 为 false，这时 r.data 多半没有。先看 r.ok 再读 r.data，然后自己判断：跳过（`if (!r.ok) { log("跳过", r.text); continue }`）、重试，还是 return 出去。run_program 的结果里会列出失败的那几次调用。
 - 过一会儿可能就成的事（区块还在加载），可以隔 `await wait(1)` 再试几次。
 - 一次查好几样：`const all = await Promise.all(places.map((p) => tool("inspect_block", p)))`。只用于查询；开任务的工具一次一个。
