@@ -2,7 +2,7 @@
 // back as they are.
 
 import type {
-  BlockInfo,
+  BlockInfo, WiringTrace,
   BlockPos,
   BlueprintCheck,
   BlueprintContent,
@@ -83,6 +83,13 @@ export class BridgeApi {
    */
   worldBlock(p: Dim & BlockPos & { detail?: boolean; path?: string }): Promise<BlockInfo> {
     return this.call('world.block', p)
+  }
+  /**
+   * Follows the networks the block is a piece of (cable, pipe, conduit) along their real joins. kind: only the
+   * pieces of the block whose kind or name contains it. Older bodies don't have this method: unknown_method.
+   */
+  worldWiring(p: Dim & BlockPos & { kind?: string; limit?: number }): Promise<WiringTrace> {
+    return this.call('world.wiring', p)
   }
   /**
    * The data single stacks carry. At a block position: that inventory's; with player: what that player holds;

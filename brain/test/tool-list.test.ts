@@ -99,7 +99,7 @@ async function offered(h: AgentHarness, line: LineName = 'work'): Promise<{ name
 // Tools that only look things up: the work line has them all. view_area and view_image only for models that can see
 // images.
 const LOOKUPS = [
-  'get_status', 'look_around', 'scan_area', 'view_area', 'inspect_block', 'inspect_item', 'find_blocks', 'list_containers', 'inspect_entity',
+  'get_status', 'look_around', 'scan_area', 'view_area', 'inspect_block', 'trace_network', 'inspect_item', 'find_blocks', 'list_containers', 'inspect_entity',
   'list_designs', 'view_image', 'view_draft',
   'find_item', 'find_recipes', 'find_in_containers', 'find_machines', 'find_quests', 'get_quest', 'read_guide', 'task_status',
 ]
@@ -503,7 +503,10 @@ describe('the list of tools the model gets', () => {
   // The neighbour clicked and the way faced, per block, on place_blocks and fill_area (against, look): what a
   // machine's front and a pipe's first connection come from, which before only use_item could choose (+313).
   // work 72,071 (ceiling 71,800 → 72,100).
-  for (const [line, ceiling] of [['work', 72_100], ['talk', 26_000]] as const) {
+  // trace_network: a new lookup that follows a cable, pipe or conduit along its real joins and names the places
+  // where two pieces side by side are not joined (+776: the tool and its name in find_tools).
+  // work 72,847 (ceiling 72,100 → 72,850).
+  for (const [line, ceiling] of [['work', 72_850], ['talk', 26_000]] as const) {
     it(`Against growing back: all the tools ${line === 'work' ? 'the work line' : 'the talk line'} has, those in its list and those it finds (for a model that cannot see pictures), are at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const sizes = modelToolSpecs(LINE_TOOLS[line], { canSee: false, line })
         .map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length }))

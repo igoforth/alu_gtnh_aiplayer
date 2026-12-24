@@ -71,7 +71,9 @@ describe('the roster: what is always in the list', () => {
   // The talk line chooses what it listens to: tell_worker gains reports, say and whisper gain listen (+934 together),
   // and report says that whether a plain note wakes the talk line is the talk line's choice for the job (+202).
   // work 20,830 → 21,032 (ceiling 20,850 → 21,050), talk 10,108 → 11,042 (ceiling 10,150 → 11,050).
-  for (const [line, ceiling] of [['work', 21_050], ['talk', 11_050], ['helper', 13_400]] as const) {
+  // trace_network (following a cable, pipe or conduit along its joins) is a found tool of the work and helper lines:
+  // its name in find_tools' description is +15 on each. helper 13,399 → 13,414 (ceiling 13,400 → 13,450).
+  for (const [line, ceiling] of [['work', 21_050], ['talk', 11_050], ['helper', 13_450]] as const) {
     it(`Against growing back: what the ${line} line is sent every turn is at most ${ceiling.toLocaleString('en-US')} characters`, () => {
       const specs = lineToolSpecs(LISTS[line], { canSee: false, line })
       const sizes = specs.tools.map((spec) => ({ name: spec.name, chars: JSON.stringify(spec).length })).sort((a, b) => b.chars - a.chars)
@@ -87,7 +89,7 @@ describe('the roster: what is always in the list', () => {
   it('find_tools says how a found tool is reached: through use_tool, or by its own name where the model API loads it', () => {
     const call = lineToolSpecs(LINE_TOOLS.work, { canSee: false, line: 'work' }).tools.find((spec) => spec.name === FIND_TOOLS)!
     const reference = lineToolSpecs(LINE_TOOLS.work, { canSee: false, line: 'work', foundBy: 'reference' }).tools.find((spec) => spec.name === FIND_TOOLS)!
-    assert.match(call.description, /^Find a tool that is not in your tool list\. .* and you get each matching tool's description and input schema\. Then run the tool with use_tool \{name, input\}\. One lookup is enough while its result is still in the conversation\.\nTools by group:\nworld: get_status, look_around, scan_area, find_blocks, inspect_entity\n/)
+    assert.match(call.description, /^Find a tool that is not in your tool list\. .* and you get each matching tool's description and input schema\. Then run the tool with use_tool \{name, input\}\. One lookup is enough while its result is still in the conversation\.\nTools by group:\nworld: get_status, look_around, scan_area, trace_network, find_blocks, inspect_entity\n/)
     assert.match(reference.description, /and the matching tools join your tool list: call them by name from then on/)
     assert.match(call.description, /\nterrain: flatten_area, clear_area, fill_area, dig_blocks, place_blocks\n/)
     assert.match(call.description, /\ncomputers: computer_shell, computer_edit, computer_screen\n/)

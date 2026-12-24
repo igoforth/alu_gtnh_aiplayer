@@ -1,6 +1,6 @@
 import { boxPieces, pieceCount } from './reach.ts'
 import { BridgeError } from '../bridge/protocol.ts'
-import type { BlockInfo, BlockPos, EntityInfo, ProbeCandidate, ProbeNeeds, StackInfo, StacksResult } from '../bridge/protocol.ts'
+import type { BlockInfo, BlockPos, EntityInfo, WiringNetwork, WiringPiece, ProbeCandidate, ProbeNeeds, StackInfo, StacksResult } from '../bridge/protocol.ts'
 import {
   compactJson,
   COVER_NOTE,
@@ -71,8 +71,73 @@ function describeBlock(pos: BlockPos, b: BlockInfo): string {
   if (tanks) s += `\n${tanks}`
   for (const cover of b.covers ?? []) s += `\n${coverText(cover, 40)}`
   if (holdsCoverItems(b)) s += `\n${COVER_NOTE}`
+  for (const piece of b.wiring ?? []) s += `\n${wiringPieceText(piece)}`
   if (b.orientation) s += `\nFront: ${b.orientation.front}; stored in ${b.orientation.source}. Placing: ${b.orientation.placement}.`
   return s
+}
+
+/** One piece of a network in a block: what it is and the sides it is joined on. */
+function wiringPieceText(p: WiringPiece): string {
+  const sides = p.joined.map((side) => (p.notes?.[side] ? `${side} (${p.notes[side]})` : side))
+  const parts = Object.entries(p.parts ?? {}).map(([face, name]) => `${name} on its ${face} face`)
+  return `${p.name} (${p.kind}): ${sides.length > 0 ? `joined ${sides.join(', ')}` : 'joined on no side'}${parts.length > 0 ? `; ${parts.join(', ')}` : ''}${p.idle ? '; the network does not serve it now (no power or no channel)' : ''}`
+}
+
+function more(n: number | undefined): string {
+  return n !== undefined && n > 0 ? `; ${n} more not listed` : ''
+}
+
+/** One traced network as lines: its size, what it reaches, and where it is not joined. */
+function wiringNetworkLines(n: WiringNetwork): string[] {
+  const names = n.names.map((k) => `${k.count}× ${k.name}`).join(', ')
+  const lines = [
+    `${n.kind}: ${n.pieces} piece(s) joined together (${names}), from ${formatPos(n.min)} to ${formatPos(n.max)}, ${n.branches} branch point(s).${n.idle ? ` ${n.idle} of them the network does not serve now (no power or no channel).` : ''}`,
+  ]
+  if (!n.whole) {
+    lines.push(`NOT ALL OF IT: the walk stopped${n.beyond ? ` at its limit; it goes on at ${n.beyond.map(formatPos).join(', ')}${more(n.beyondNotListed)}` : ''}${n.unloaded ? `${n.beyond ? ', and' : ''} at chunks that are not loaded: ${n.unloaded.map(formatPos).join(', ')}${more(n.unloadedNotListed)}` : ''}. Ends and gaps past there are not in this answer.`)
+  }
+  const ends = (n.ends ?? []).map((e) => `${e.name} ${e.onFace !== undefined ? `on the ${e.onFace} face of the piece at ${formatPos(e)}` : `at ${formatPos(e)} (entered on its ${e.face} face)`}${e.note ? ` [${e.note}]` : ''}`)
+  lines.push(ends.length > 0 ? `Joined to: ${ends.join('; ')}${more(n.endsNotListed)}` : 'Joined to: nothing but its own pieces.')
+  const gaps = (n.notJoined ?? []).map((g) => `${formatPos(g.a)} and ${formatPos(g.b)} (${g.side} of the first)${g.reachedAnotherWay ? ', though the second is reached along other pieces' : ''}${g.why ? `: ${g.why}` : ''}`)
+  if (gaps.length > 0) lines.push(`Side by side but NOT joined (a = the first, b = the second): ${gaps.join('; ')}${more(n.notJoinedNotListed)}`)
+  const open = (n.open ?? []).map((o) => `${formatPos(o)} ${o.side} to ${o.next}`)
+  if (open.length > 0) lines.push(`Not joined to a block next to it that it could join: ${open.join('; ')}${more(n.openNotListed)}`)
+  if (n.deadEnds && n.deadEnds.length > 0) lines.push(`Ends joined to nothing: ${n.deadEnds.map(formatPos).join(', ')}${more(n.deadEndsNotListed)}`)
+  return lines
+}
+
+export const traceNetwork: Tool = {
+  name: 'trace_network',
+  description:
+    'Follows a cable, pipe or conduit from one block along its real joins (GregTech, EnderIO, ME, OpenComputers, BuildCraft, Logistics Pipes, IC2, essentia tubes, Galacticraft): how many pieces are one network, what it is joined to, and where two pieces sit side by side without being joined.',
+  inputSchema: obj(
+    {
+      x: int('x'),
+      y: int('y', { min: 0, max: 255 }),
+      z: int('z'),
+      kind: str('Only this kind of a block that holds several, e.g. "item conduit".', { maxLength: 60 }),
+      limit: int('Pieces to follow, default 1024.', { min: 1, max: 4096 }),
+    },
+    ['x', 'y', 'z'],
+  ),
+  async run(ctx, input: BlockPos & { kind?: string; limit?: number }): Promise<ToolResult> {
+    const at = { x: input.x, y: input.y, z: input.z }
+    const kind = input.kind?.trim()
+    let trace
+    try {
+      trace = await ctx.bridge.worldWiring({ bot: ctx.botName, ...at, ...(kind ? { kind } : {}), ...(input.limit !== undefined ? { limit: input.limit } : {}) })
+    } catch (e) {
+      if (e instanceof BridgeError && e.code === 'unknown_method') return fail("The game server's mod is too old to follow networks. inspect_block with detail shows one block's saved data.")
+      throw e
+    }
+    if (trace.loaded === false) return fail(`${formatPos(at)}: that chunk is not loaded (nobody is near it), so it can only be read from nearer.`)
+    if (!trace.piece) return fail(`${formatPos(at)} is not a cable, pipe or conduit of a kind this reads. inspect_block says what the block is.`)
+    const networks = trace.networks ?? []
+    if (networks.length === 0) return fail(`No piece in the block at ${formatPos(at)} matches "${kind}". It holds: ${(trace.notTraced ?? []).join(', ')}.`)
+    const lines = networks.flatMap(wiringNetworkLines)
+    if (trace.notTraced && trace.notTraced.length > 0) lines.push(`Also in this block, not followed: ${trace.notTraced.join(', ')}.`)
+    return { content: lines.join('\n'), data: trace }
+  },
 }
 
 export const getStatus: Tool = {

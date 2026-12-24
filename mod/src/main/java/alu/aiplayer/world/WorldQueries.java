@@ -71,6 +71,8 @@ public final class WorldQueries {
         o.addProperty("tileEntity", te != null);
         o.addProperty("inventory", te instanceof IInventory);
         if (te != null) Machines.attachments(o, te);
+        com.google.gson.JsonArray wiring = alu.aiplayer.world.wiring.Wiring.describe(te);
+        if (wiring != null) o.add("wiring", wiring);
         if (Drawers.is(te)) {
             int front = Drawers.front(te);
             if (front >= 0 && front < SIDE_NAMES.length) {

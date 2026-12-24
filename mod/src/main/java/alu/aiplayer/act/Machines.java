@@ -64,7 +64,8 @@ public final class Machines {
         return usable;
     }
 
-    static Object meta(TileEntity te) {
+    /** The GregTech block inside the tile (machine, pipe, cable), or null when it is not one. */
+    public static Object meta(TileEntity te) {
         if (te == null || !available() || !baseClass.isInstance(te)) return null;
         try {
             return metaOf.invoke(te);
