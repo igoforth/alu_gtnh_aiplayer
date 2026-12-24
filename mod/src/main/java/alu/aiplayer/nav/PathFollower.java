@@ -210,9 +210,9 @@ public final class PathFollower {
             pushTicks = 0;
             doorTries = 0;
             rideWait = 0;
+            if (leapTookOff != null) logJump(p, s, "landed");
             leapStage = 0;
             leapAirTicks = 0;
-            if (leapTookOff != null) logJump(p, s, "landed");
             leapTookOff = null;
             leapFromRun = false;
             leapJump = null;
@@ -350,14 +350,15 @@ public final class PathFollower {
         // itself) does not unmake a jump that is under way.
         if (leapJump == null) {
             double rise = s.y + nav.floorHeight(s.x, s.y, s.z) - py - nav.floorHeight(px, py, pz);
-            leapJump = Leaps.jump(o, rise, bot.motion.canSprint(p), PathSearch.floorBehind(nav, o, px, py, pz), pace);
+            leapJump = Leaps
+                .jump(o, rise, bot.motion.canSprint(p), PathSearch.floorBehind(nav, o, px, py, pz), pace, nav.floorReach(px, py, pz, ux, uz));
         }
         Leaps.Jump jump = leapJump;
         if (jump == null) {
             return blocked("the jump across cannot be made as things are now (no run, or less floor to run on)", null);
         }
         boolean run = jump.run;
-        double last = Leaps.lastStand(o);
+        double last = jump.last;
         double rx = p.posX - (px + 0.5), rz = p.posZ - (pz + 0.5);
         double along = rx * ux + rz * uz;
         double speed = p.motionX * ux + p.motionZ * uz;

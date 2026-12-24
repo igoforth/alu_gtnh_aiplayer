@@ -306,6 +306,31 @@ public final class NavWorld {
     }
 
     /**
+     * How far past the middle of its cell, along a direction, a body still stands on the top of this floor: 0.8 along
+     * an axis for a whole block or a slab, less where the top ends short of the block's edge on that side (the upper
+     * step of a stair).
+     */
+    public double floorReach(int x, int y, int z, double ux, double uz) {
+        int fy = cls(x, y, z) == SLAB ? y : y - 1;
+        List<AxisAlignedBB> boxes = collisionBoxes(world, x, fy, z, world.getBlock(x, fy, z), player);
+        double whole = 0.8 / Math.max(Math.abs(ux), Math.abs(uz));
+        if (boxes == null || boxes.isEmpty()) return whole;
+        double top = Double.NEGATIVE_INFINITY;
+        for (AxisAlignedBB bb : boxes) top = Math.max(top, bb.maxY);
+        double reach = 0;
+        for (AxisAlignedBB bb : boxes) {
+            if (bb.maxY < top - 0.01) continue;
+            double t = Double.MAX_VALUE;
+            if (ux > 1.0e-9) t = Math.min(t, (bb.maxX - (x + 0.5) + 0.3) / ux);
+            if (ux < -1.0e-9) t = Math.min(t, ((x + 0.5) - bb.minX + 0.3) / -ux);
+            if (uz > 1.0e-9) t = Math.min(t, (bb.maxZ - (z + 0.5) + 0.3) / uz);
+            if (uz < -1.0e-9) t = Math.min(t, ((z + 0.5) - bb.minZ + 0.3) / -uz);
+            reach = Math.max(reach, t);
+        }
+        return Math.min(whole, reach);
+    }
+
+    /**
      * How far from the bottom of its cell a body stands on this floor: half a block up on a slab, a little below on a
      * floor lower than a whole block, 0 on a whole one.
      */
