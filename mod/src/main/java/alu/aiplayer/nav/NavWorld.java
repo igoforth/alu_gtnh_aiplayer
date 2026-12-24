@@ -4,13 +4,17 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockLadder;
+import net.minecraft.block.BlockVine;
 import net.minecraft.block.material.Material;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
 import alu.aiplayer.act.Doors;
@@ -64,8 +68,8 @@ public final class NavWorld {
     private final EntityPlayerMP player;
     private final BreakRule rule;
     private final boolean gentle;
-    private final java.util.Set<Long> ownScaffold;
-    private final java.util.Set<Long> shutDoors;
+    private final Set<Long> ownScaffold;
+    private final Set<Long> shutDoors;
     private final Map<Long, Byte> classes = new HashMap<>();
     private final Map<Long, Integer> breakCosts = new HashMap<>();
     private final Map<Integer, Integer> digTicks = new HashMap<>();
@@ -75,16 +79,10 @@ public final class NavWorld {
      * @param gentle      plan without altering terrain: only the task's own work and the bot's own leftover
      *                    climbing blocks may be broken
      * @param ownScaffold cells where this bot has put climbing blocks; taking those away again is always welcome
+     * @param shutDoors   doors that did not open when tried; they count as walls
      */
-    public NavWorld(EntityPlayerMP player, BreakRule rule, boolean gentle, java.util.Set<Long> ownScaffold) {
-        this(player, rule, gentle, ownScaffold, java.util.Collections.<Long>emptySet());
-    }
-
-    /**
-     * @param shutDoors doors that did not open when tried; they count as walls
-     */
-    public NavWorld(EntityPlayerMP player, BreakRule rule, boolean gentle, java.util.Set<Long> ownScaffold,
-        java.util.Set<Long> shutDoors) {
+    public NavWorld(EntityPlayerMP player, BreakRule rule, boolean gentle, Set<Long> ownScaffold,
+        Set<Long> shutDoors) {
         this.shutDoors = shutDoors;
         this.world = player.worldObj;
         this.player = player;
@@ -95,18 +93,6 @@ public final class NavWorld {
 
     public static long key(int x, int y, int z) {
         return ((long) (x + 30000000) << 38) | ((long) (z + 30000000) << 12) | (y & 0xFFFL);
-    }
-
-    public static int keyX(long key) {
-        return (int) (key >>> 38) - 30000000;
-    }
-
-    public static int keyY(long key) {
-        return (int) (key & 0xFFFL);
-    }
-
-    public static int keyZ(long key) {
-        return (int) ((key >>> 12) & 0x3FFFFFFL) - 30000000;
     }
 
     public byte cls(int x, int y, int z) {
@@ -196,33 +182,24 @@ public final class NavWorld {
     public static int[] climbWall(World w, int x, int y, int z) {
         Block b = w.getBlock(x, y, z);
         int meta = w.getBlockMetadata(x, y, z);
-        if (b instanceof net.minecraft.block.BlockLadder) {
-            switch (meta) {
-                case 2:
-                    return new int[] { 0, 1 };
-                case 3:
-                    return new int[] { 0, -1 };
-                case 4:
-                    return new int[] { 1, 0 };
-                case 5:
-                    return new int[] { -1, 0 };
-                default:
-                    break;
-            }
-        } else if (b instanceof net.minecraft.block.BlockVine) {
-            if ((meta & 1) != 0) return new int[] { 0, 1 };
-            if ((meta & 4) != 0) return new int[] { 0, -1 };
-            if ((meta & 2) != 0) return new int[] { -1, 0 };
-            if ((meta & 8) != 0) return new int[] { 1, 0 };
+        if (b instanceof BlockLadder) {
+            if (meta >= 2 && meta <= 5) return AROUND[meta - 2];
+        } else if (b instanceof BlockVine) {
+            if ((meta & 1) != 0) return AROUND[0];
+            if ((meta & 4) != 0) return AROUND[1];
+            if ((meta & 2) != 0) return AROUND[3];
+            if ((meta & 8) != 0) return AROUND[2];
         }
         // Anything else that is climbed: whatever solid neighbour it has.
-        int[][] dirs = { { 0, 1 }, { 0, -1 }, { 1, 0 }, { -1, 0 } };
-        for (int[] d : dirs) {
+        for (int[] d : AROUND) {
             byte c = classify(w, x + d[0], y, z + d[1]);
             if (c == SOLID || c == OBSTACLE) return d;
         }
         return null;
     }
+
+    /** Toward the wall of a ladder with metadata 2, 3, 4 and 5. */
+    private static final int[][] AROUND = { { 0, 1 }, { 0, -1 }, { 1, 0 }, { -1, 0 } };
 
     /**
      * How far feet at this height are above what holds them up in their column: the top of the highest collision
@@ -230,8 +207,8 @@ public final class NavWorld {
      * world is not loaded.
      */
     public static double heightAboveSupport(World w, double px, double feetY, double pz, int depth) {
-        int x = net.minecraft.util.MathHelper.floor_double(px), z = net.minecraft.util.MathHelper.floor_double(pz);
-        int top = net.minecraft.util.MathHelper.floor_double(feetY);
+        int x = MathHelper.floor_double(px), z = MathHelper.floor_double(pz);
+        int top = MathHelper.floor_double(feetY);
         for (int y = top; y >= Math.max(0, top - depth); y--) {
             if (!w.blockExists(x, y, z)) return -1;
             Block b = w.getBlock(x, y, z);
@@ -290,12 +267,7 @@ public final class NavWorld {
      * Blocks holding data, blocks next to lava or under a liquid, and blocks the rule protects are never broken.
      */
     public int breakCost(int x, int y, int z) {
-        long k = key(x, y, z);
-        Integer cached = breakCosts.get(k);
-        if (cached != null) return cached;
-        int cost = computeBreakCost(x, y, z);
-        breakCosts.put(k, cost);
-        return cost;
+        return breakCosts.computeIfAbsent(key(x, y, z), k -> computeBreakCost(x, y, z));
     }
 
     private int computeBreakCost(int x, int y, int z) {
@@ -309,22 +281,18 @@ public final class NavWorld {
         if (!own && !(gentle ? rule.isJob(world, x, y, z, b) : rule.mayBreak(world, x, y, z, b))) return -1;
         // Opening a cell next to lava, or under any liquid, lets it flow in.
         for (int[] d : SIDES) {
-            byte n = cls(x + d[0], y + d[1], z + d[2]);
-            if (n == HAZARD) return -1;
+            if (cls(x + d[0], y + d[1], z + d[2]) == HAZARD) return -1;
         }
         if (cls(x, y + 1, z) == WATER) return -1;
         // Which tool is best depends on the kind of block, not on where it is; asking is costly, so ask once.
         int kind = Block.getIdFromBlock(b) * 16 + (world.getBlockMetadata(x, y, z) & 15);
-        Integer known = digTicks.get(kind);
-        if (known == null) {
+        int known = digTicks.computeIfAbsent(kind, k -> {
             Tools.Choice choice = Tools.best(player, world, x, y, z);
             int ticks = choice == null || !choice.worthwhile() ? -1 : choice.ticks();
-            known = ticks < 0 || ticks > 400 ? -1 : ticks + 6;
-            digTicks.put(kind, known);
-        }
+            return ticks < 0 || ticks > 400 ? -1 : ticks + 6;
+        });
         // Priced low on purpose: coming down through its own pillar tidies up after the bot.
-        if (own && known > 0) return 1;
-        return known;
+        return own && known > 0 ? 1 : known;
     }
 
     private static final int[][] SIDES = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 },

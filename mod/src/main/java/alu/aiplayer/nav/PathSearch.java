@@ -120,11 +120,6 @@ public final class PathSearch {
     private double progress;
 
     public PathSearch(NavWorld nav, int sx, int sy, int sz, Goal goal, boolean canPillar, int maxNodes,
-        int maxDrop) {
-        this(nav, sx, sy, sz, goal, canPillar, maxNodes, maxDrop, false);
-    }
-
-    public PathSearch(NavWorld nav, int sx, int sy, int sz, Goal goal, boolean canPillar, int maxNodes,
         int maxDrop, boolean swim) {
         this.swim = swim;
         this.maxDrop = maxDrop;
@@ -140,16 +135,8 @@ public final class PathSearch {
         best = start;
     }
 
-    public Status status() {
-        return status;
-    }
-
     public List<Step> path() {
         return path;
-    }
-
-    public int expanded() {
-        return expanded;
     }
 
     /** How much nearer the goal the path's end is than its start, by the goal's own estimate. */
@@ -229,10 +216,6 @@ public final class PathSearch {
         return nav.nearHazard(x, y, z) ? 0 : 1;
     }
 
-    private static boolean openOrWater(byte c) {
-        return c == NavWorld.OPEN || c == NavWorld.WATER;
-    }
-
     private static boolean passable(byte c) {
         return c == NavWorld.OPEN || c == NavWorld.WATER || c == NavWorld.CLIMB;
     }
@@ -240,10 +223,21 @@ public final class PathSearch {
     /** Cost to have a cell open: 0 if it is, the digging time if it may be broken, -1 if it cannot be. */
     private int openCost(int x, int y, int z) {
         byte c = nav.cls(x, y, z);
-        if (c == NavWorld.OPEN || c == NavWorld.WATER || c == NavWorld.CLIMB) return 0;
+        if (passable(c)) return 0;
         if (c == NavWorld.HAZARD || c == NavWorld.UNLOADED) return -1;
         if (c == NavWorld.DOOR) return DOOR_COST;
         return nav.breakCost(x, y, z);
+    }
+
+    /** How far down feet that let go in this cell find ground, or a ladder that catches them; 0 if not within the limit. */
+    private int landing(int x, int y, int z) {
+        for (int k = 1; k <= maxDrop; k++) {
+            byte below = nav.cls(x, y - k, z);
+            if (!passable(below)) return 0;
+            if (stand(x, y - k, z) != 0) return k;
+            if (below == NavWorld.CLIMB) return 0;
+        }
+        return 0;
     }
 
     private void expand(Node n) {
@@ -281,33 +275,15 @@ public final class PathSearch {
             // Off the edge and down: onto the ground, or onto a ladder below, which catches the bot.
             if (s == 0 && nav.cls(nx, y - 1, nz) != NavWorld.SOLID) {
                 int c1 = openCost(nx, y, nz), c2 = openCost(nx, y + 1, nz);
-                if (c1 >= 0 && c2 >= 0) {
-                    for (int k = 1; k <= maxDrop; k++) {
-                        byte below = nav.cls(nx, y - k, nz);
-                        if (below == NavWorld.CLIMB) {
-                            if (stand(nx, y - k, nz) != 0) {
-                                relax(n, nx, y - k, nz, DESCEND, WALK + FALL_PER_BLOCK * k + c1 + c2);
-                            }
-                            break;
-                        }
-                        if (!openOrWater(below)) break;
-                        int land = stand(nx, y - k, nz);
-                        if (land != 0) {
-                            relax(n, nx, y - k, nz, DESCEND, WALK + FALL_PER_BLOCK * k + c1 + c2);
-                            break;
-                        }
-                    }
-                }
+                int k = c1 >= 0 && c2 >= 0 ? landing(nx, y, nz) : 0;
+                if (k > 0) relax(n, nx, y - k, nz, DESCEND, WALK + FALL_PER_BLOCK * k + c1 + c2);
             }
         }
 
         // Underwater pickups need real water-column edges, not a tunnel under the lake bed.
         if (swim && nav.cls(x, y, z) == NavWorld.WATER) {
-            if (nav.cls(x, y + 1, z) == NavWorld.WATER && stand(x, y + 1, z) == 3) {
-                relax(n, x, y + 1, z, SWIM, WALK * WATER_FACTOR);
-            }
-            if (nav.cls(x, y - 1, z) == NavWorld.WATER && stand(x, y - 1, z) == 3) {
-                relax(n, x, y - 1, z, SWIM, WALK * WATER_FACTOR);
+            for (int to = y + 1; to >= y - 1; to -= 2) {
+                if (stand(x, to, z) == 3) relax(n, x, to, z, SWIM, WALK * WATER_FACTOR);
             }
         }
 
@@ -320,17 +296,10 @@ public final class PathSearch {
         }
         // Down a ladder: let go and slide, to the next cell of it or to the ground under it.
         if (here == HANGING) {
-            for (int k = 1; k <= maxDrop; k++) {
-                byte below = nav.cls(x, y - k, z);
-                if (below == NavWorld.CLIMB) {
-                    if (stand(x, y - k, z) != 0) relax(n, x, y - k, z, CLIMB_DOWN, LADDER_DOWN_COST * k);
-                    break;
-                }
-                if (!openOrWater(below)) break;
-                if (stand(x, y - k, z) != 0) {
-                    relax(n, x, y - k, z, CLIMB_DOWN, LADDER_DOWN_COST + FALL_PER_BLOCK * k);
-                    break;
-                }
+            int k = landing(x, y, z);
+            boolean ladder = k > 0 && nav.cls(x, y - k, z) == NavWorld.CLIMB;
+            if (k > 0) {
+                relax(n, x, y - k, z, CLIMB_DOWN, ladder ? LADDER_DOWN_COST * k : LADDER_DOWN_COST + FALL_PER_BLOCK * k);
             }
         }
 
